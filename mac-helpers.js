@@ -7,10 +7,11 @@ globalThis.boot = async (seed, w = 1280, h = 720) => {
   await page.goto('https://buildrlab.github.io/buildr-opus5.6/cover.jpg');
   await page.evaluate(async ([sha, q, seed]) => {
     const html = await (await fetch(`https://raw.githubusercontent.com/buildrlab/buildr-opus5.6/${sha}/index.html`)).text();
-    history.replaceState(null, '', `/buildr-opus5.6/?still${q}#${seed}`);
-    const hush = `<script>window.__errs=[];addEventListener('error',e=>__errs.push(e.message));addEventListener('unhandledrejection',e=>__errs.push(String(e.reason)));
+    const hush = `<script>window.__q=${JSON.stringify('?still' + q)};window.__errs=[];addEventListener('error',e=>__errs.push(e.message));addEventListener('unhandledrejection',e=>__errs.push(String(e.reason)));
       {const A=AudioContext;window.AudioContext=window.webkitAudioContext=class extends A{constructor(...a){super(...a);super.suspend()}resume(){return Promise.resolve()}}}</scr` + `ipt>`;
-    document.open(); document.write(html.replace(/<head[^>]*>/, (m) => m + hush)); document.close();
+    // A page of its own from memory: same site, same storage, and nothing of the live game started first.
+    const page = html.replace(/<head[^>]*>/, (m) => m + hush).replaceAll('location.search', 'window.__q');
+    location.href = URL.createObjectURL(new Blob([page], { type: 'text/html' })) + '#' + seed;
   }, [SHA, Q, seed]);
   await page.waitForFunction(() => window.__sk && document.querySelector('.layer button'), null, { timeout: 30000 });
   await page.evaluate(() => {
