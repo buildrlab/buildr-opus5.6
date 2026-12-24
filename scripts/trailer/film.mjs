@@ -24,7 +24,7 @@ for (const { name, seed, lit } of all.filter((s) => !only.length || only.include
   await page.addInitScript(([seed, lit]) => {
     if (lit) localStorage.setItem(`skerrylight:save:${seed}`, JSON.stringify({ v: 1, lit, pages: [], braziers: [], seconds: 0, finished: false }));
   }, [seed, lit]);
-  await page.goto(`${pathToFileURL(path.join(root, 'dist/index.html'))}?still&quality=high#${seed}`);
+  await page.goto(`${pathToFileURL(path.join(root, 'dist/index.html'))}?still&quality=high&date=2026-10-10#${seed}`);
   await page.waitForFunction(() => window.__sk, null, { timeout: 120000 });
   await page.evaluate(bot);
   await page.evaluate(shots);

@@ -1,0 +1,129 @@
+/* Her, and the dog: boots, wool, a wire handle, breath, and four small feet. */
+import type { Rng } from '../core/rng';
+import type { GameState, Surface, World } from '../core/types';
+import type { Mixer } from './mixer';
+
+interface Tread {
+  gain: number;
+  /** The heel under it: how much of it there is, and how deep. */
+  heel: number; deep: number;
+  room: number;
+  /** What a foot now and then finds that the last one did not. */
+  found?: readonly [key: string, gain: number, rate: number];
+}
+const TREADS: Record<Surface, Tread> = {
+  sand: { gain: 0.23, heel: 0.16, deep: 0.8, room: 0.02, found: ['shingle', 0.05, 1.5] },
+  grass: { gain: 0.19, heel: 0.24, deep: 0.92, room: 0.03, found: ['weed', 0.1, 1.3] },
+  heather: { gain: 0.22, heel: 0.2, deep: 0.88, room: 0.03, found: ['weed', 0.12, 1.05] },
+  rock: { gain: 0.26, heel: 0.2, deep: 1.3, room: 0.16, found: ['shingle', 0.08, 1.35] },
+  wood: { gain: 0.27, heel: 0.2, deep: 1.05, room: 0.16 },
+  shingle: { gain: 0.26, heel: 0.13, deep: 1.05, room: 0.05, found: ['rock', 0.09, 1.5] },
+  water: { gain: 0.25, heel: 0.08, deep: 0.8, room: 0.05 },
+};
+const DOG_STRIDE = 0.42;
+
+export class Body {
+  /** The ground underfoot, and how long it has been the same: the ear stops listening to a path after a while, so the path need not shout. */
+  worn = 0;
+  private ground: Surface | undefined;
+  private steppedAt = 0;
+  private foot = 0;
+  private loose = 9;
+  private swing = 4;
+  /** How hard she has been going, 0..1. */
+  private effort = 0;
+  private nextBreath = 0;
+  private out = false;
+  private dogWalked = 0;
+  private dogX = 0; private dogZ = 0;
+  private dogWork = 0;
+  private nextPant = 0;
+  private panting = 0;
+  private nextTag = 6;
+
+  constructor(private mixer: Mixer, private rng: Rng, private world: World | undefined) {}
+
+  private vary(by: number) { return 1 + (this.rng() * 2 - 1) * by; }
+  private get moods() { return this.world?.object?.userData.moods as { wet?: number; snow?: number } | undefined; }
+
+  /** One foot. `weight` is 1 for walking about, more for coming down from somewhere. */
+  step(under: Surface, speed: number, weight: number, state: GameState | undefined, seabed: boolean) {
+    const { mixer, rng } = this;
+    const snow = !state?.inside && (this.moods?.snow ?? 0) > 0.35 && (under === 'grass' || under === 'heather' || under === 'shingle');
+    const surface = state?.inside ? 'wood' : under, tread = TREADS[surface];
+    this.foot = -this.foot || 1;
+    const { foot } = this, run = Math.max(0, Math.min(1, (speed - 4.8) / 2.2));
+    const push = (0.52 + 0.075 * Math.min(speed, 8) + 0.16 * run) * weight;
+    const now = mixer.ac.currentTime, pan = foot * 0.09;
+    this.worn = surface === this.ground && now - this.steppedAt < 3 ? Math.min(1, this.worn + 0.018) : this.worn * 0.35;
+    this.ground = surface; this.steppedAt = now;
+    const { worn } = this, ease = 1 - 0.32 * worn;
+    const wet = state?.inside ? 0 : Math.max(this.moods?.wet ?? 0, (state?.storm ?? 0) > 0.6 ? 0.8 : 0);
+
+    // Heel, and then the rest of the foot. Running, they come down together and further forward.
+    mixer.play('heel', tread.heel * push * ease * (0.85 + 0.5 * run) * this.vary(0.22), { rate: tread.deep * (1 + 0.03 * foot) * this.vary(0.09), pan, room: tread.room * 0.5 });
+    const key = snow ? 'snow' : surface, rate = (1 + 0.025 * foot) * this.vary(0.11);
+    mixer.play(key, tread.gain * push * ease * this.vary(0.24), { rate, lowpass: worn > 0.3 ? 9000 - 4000 * worn * rng() : undefined, pan, room: tread.room, delay: 0.004 + 0.012 * rng() });
+    if (run < 0.5 && weight <= 1) mixer.play(key, tread.gain * 0.36 * push * ease * this.vary(0.35), { rate: rate * 1.16, lowpass: 7000, pan: pan * 1.4, delay: 0.1 * this.vary(0.2) * (5.6 / (speed + 1)) });
+
+    if (--this.loose < 0) {
+      this.loose = 5 + Math.floor(11 * rng());
+      const { found } = tread;
+      if (found && weight === 1) mixer.play(found[0], found[1] * push * this.vary(0.3), { rate: found[2] * this.vary(0.18), pan: foot * 0.2, delay: 0.03 + 0.07 * rng(), room: 0.08 });
+    }
+    // A wet field holds on to a boot.
+    if (wet > 0.2 && (surface === 'grass' || surface === 'heather') && !snow && rng() < 0.25 + 0.6 * wet) mixer.play('mud', 0.17 * wet * push * this.vary(0.35), { rate: this.vary(0.16), pan });
+    else if (wet > 0.4 && surface !== 'water' && !state?.inside && rng() < 0.35) mixer.play('water', 0.05 * push, { rate: 1.3 * this.vary(0.2), pan });
+    if (seabed) mixer.play('water', 0.07 * push, { rate: 1.15 * this.vary(0.2), room: 0.1 });
+
+    // The cloak, from one side to the other, and the lantern on its wire.
+    mixer.play('swish', (0.028 + 0.05 * run) * weight * this.vary(0.35), { rate: (0.85 + 0.25 * run) * this.vary(0.14), pan: -foot * 0.16, delay: 0.05 });
+    if (--this.swing < 0) { this.swing = 3 + Math.floor((8 - 4 * run) * rng()); mixer.play('lantern', (0.03 + 0.025 * run) * weight * this.vary(0.4), { rate: this.vary(0.09), pan: 0.24, delay: 0.09 * rng() }); }
+  }
+
+  /** Every frame. */
+  update(state: GameState, dt: number) {
+    const { mixer, rng } = this, { player } = state, now = mixer.ac.currentTime;
+    const afoot = player.mode === 'walk' && !player.riding && !player.boat;
+    const speed = Math.hypot(player.velocity.x, player.velocity.z);
+    // Twelve seconds of running to be out of breath, sooner uphill, and about as long again to get it back.
+    const work = afoot ? Math.max(0, Math.min(1, (speed - 5) / 2 + Math.max(0, player.velocity.y) * 0.22 * Math.min(1, speed / 4))) : player.mode === 'swim' ? 0.6 : 0;
+    this.effort += (work - this.effort) * Math.min(1, dt / (work > this.effort ? 11 : 8));
+    const hard = (this.effort - 0.42) / 0.5;
+    if (hard > 0 && now > this.nextBreath && !state.cinematic && !state.title && player.mode !== 'glide' && player.mode !== 'swim') {
+      const every = 0.98 - 0.36 * Math.min(1, hard);
+      this.nextBreath = now + every * (this.out ? 1.08 : 0.88) * this.vary(0.08);
+      mixer.play(this.out ? 'breath-out' : 'breath-in', (0.018 + 0.04 * Math.min(1, hard)) * (this.out ? 1 : 0.62) * this.vary(0.15), { rate: this.vary(0.06) * (0.95 + 0.15 * Math.min(1, hard)), room: 0.03 });
+      this.out = !this.out;
+    }
+    this.dog(state, dt, now);
+  }
+
+  private dog(state: GameState, dt: number, now: number) {
+    const { mixer, rng } = this, d = state.dog.position;
+    const moved = Math.hypot(d.x - this.dogX, d.z - this.dogZ);
+    this.dogX = d.x; this.dogZ = d.z;
+    if (moved > 1.5 || state.player.mode === 'glide') return;
+    const speed = dt > 0 ? moved / dt : 0;
+    this.dogWork += (Math.min(1, speed / 6.5) - this.dogWork) * Math.min(1, dt / 9);
+    this.dogWalked += moved;
+    if (this.dogWalked > DOG_STRIDE) {
+      this.dogWalked %= DOG_STRIDE;
+      const under = state.inside ? 'wood' : (this.world?.surfaceAt(d.x, d.z) ?? 'grass');
+      const claws = under === 'rock' || under === 'wood';
+      const at = { gain: (claws ? 0.17 : 0.13) * (1 - 0.35 * this.worn), reach: 4, room: claws ? 0.1 : 0.03, rate: (claws ? 1.25 : 0.95) * this.vary(0.2) };
+      mixer.place('paw', d, at);
+      if (under === 'water' || under === 'shingle' || under === 'sand') mixer.place(under, d, { gain: under === 'sand' ? 0.05 : 0.075, reach: 4, room: 0.02, rate: 1.55 * this.vary(0.2) });
+      if (--this.nextTag < 0) { this.nextTag = 14 + Math.floor(30 * rng()); mixer.place('tag', d, { gain: 0.045, reach: 4, room: 0.03, rate: this.vary(0.03) }); }
+    }
+    // He is not as young as he was, and he will tell you so when he stops.
+    if (state.cinematic || state.title || now < this.nextPant) return;
+    const blown = this.dogWork > 0.45 && speed < 2;
+    if (blown && this.panting < 1) this.panting = 4;
+    if (this.panting >= 1 || state.player.mode === 'still') {
+      const took = mixer.place('pant', d, { gain: this.panting >= 1 ? 0.15 : 0.12, reach: 4, room: 0.03, rate: (this.panting >= 1 ? 1.08 : 1) * this.vary(0.05) });
+      this.panting = Math.max(0, this.panting - 1);
+      this.nextPant = now + (this.panting >= 1 ? took + 0.1 : 15 + 16 * rng());
+    } else this.panting = 0;
+  }
+}

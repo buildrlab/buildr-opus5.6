@@ -328,7 +328,7 @@ class Angler implements Sport {
     const asked = hud.ask(input, this.phase === 'show' && this.t > 1.2);
     if (asked === 'leave') return this.stop();
     if (asked === 'again' && this.phase === 'show') this.ready();
-    const held = input.useHeld;
+    const held = input.useHeld || input.jumpHeld;
     const press = held && !this.wasHeld;
     this.wasHeld = held;
     input.take('use');
@@ -612,7 +612,7 @@ class Angler implements Sport {
 
   private tips(device: Input['device']): void {
     const { hud } = this;
-    const use = device === 'touch' ? 'the round button' : device === 'gamepad' ? '<kbd>X</kbd>' : '<kbd>E</kbd> or the mouse button';
+    const use = device === 'touch' ? 'the round button' : device === 'gamepad' ? '<kbd>A</kbd>' : '<kbd>Space</kbd>';
     switch (this.phase) {
       case 'aim':
       case 'load':

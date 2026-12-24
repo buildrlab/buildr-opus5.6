@@ -522,7 +522,124 @@ export function* impulse(seconds: number, sr: number, rnd: Random): Render {
   return chans;
 }
 
+export type Space = 'cave' | 'tomb' | 'alley' | 'stairs';
+
+/**
+ * What a place does to a sound made in it. The cave is long, wet and boomy; the tomb is small, close and hums low down; three
+ * walls of concrete with no roof slap once, twice, three times; and a lighthouse stair is a tall pipe.
+ */
+export function* space(kind: Space, sr: number, rnd: Random): Render {
+  const { seconds, dull, low, first, body } = ({
+    cave: { seconds: 2.9, dull: 0.42, low: [[74, 5, 0.5], [131, 6, 0.4]], first: [[11, 0.5], [17, -0.42], [29, 0.4], [41, -0.33], [57, 0.24]], body: 1 },
+    tomb: { seconds: 0.72, dull: 0.5, low: [[111, 9, 1], [168, 8, 0.45]], first: [[3.6, 0.7], [6.1, -0.6], [8.9, 0.5], [12.7, -0.4]], body: 0.9 },
+    alley: { seconds: 0.9, dull: 0.7, low: [], first: [], body: 0.22 },
+    stairs: { seconds: 2.3, dull: 0.66, low: [[96, 6, 0.3], [205, 8, 0.2]], first: [[5.2, 0.7], [9.8, -0.55], [14.1, 0.45], [21, 0.35]], body: 1 },
+  } as const)[kind];
+  const n = Math.floor(seconds * 1.15 * sr);
+  const chans: Float32Array[] = [];
+  for (let c = 0; c < 2; c++) {
+    const x = new Float32Array(n);
+    const under = new Biquad(sr, 'low', 420), mid = new Biquad(sr, 'band', 1250, 0.45), high = new Biquad(sr, 'high', 3000), cut = new Biquad(sr, 'high', 65);
+    for (let i = 0; i < n; i++) {
+      const t = i / sr, w = rnd() * 2 - 1;
+      const v = under.run(w) * 1.5 * Math.exp((-6.9 * t) / seconds) + mid.run(w) * Math.exp((-6.9 * t) / (seconds * (0.5 + 0.4 * dull))) + high.run(w) * 0.6 * Math.exp((-6.9 * t) / (seconds * 0.5 * dull));
+      x[i] = cut.run(v) * body * smooth(0.002, 0.004 + 0.03 * seconds, t);
+      if (i % (SLICE * 2) === 0) yield;
+    }
+    for (const [ms, a] of first) x[Math.floor((ms / 1000) * (1 + 0.09 * c) * sr)]! += a * 2.2;
+    // Front wall and back again, and between the two side walls, each time a little duller.
+    if (kind === 'alley') for (const [every, keep, loud] of [[0.0405, 0.62, 3.2], [0.0268, 0.55, 2.1]] as const) {
+      for (let k = 1, a = loud; k < 14; k++, a *= keep) {
+        const at = Math.floor(every * k * (1 + 0.012 * c) * sr), wide = 1 + Math.floor(k * 1.6);
+        for (let j = 0; j < wide * 2; j++) if (at + j < n) x[at + j]! += (a * Math.sin((Math.PI * (j + 0.5)) / (wide * 2))) / Math.sqrt(wide);
+      }
+    }
+    for (const [hz, q, a] of low) { const ring = q / (Math.PI * hz) * 2.2; for (let i = 0; i < n; i++) x[i]! += 0.1 * a * Math.sin((TAU * hz * i) / sr + c) * Math.exp(-i / sr / (ring * 4)) * smooth(0, 0.01, i / sr); }
+    tail(x, sr * 0.12);
+    chans.push(x);
+  }
+  let e = 0;
+  for (const c of chans) for (let i = 0; i < n; i++) e += c[i]! * c[i]!;
+  const k = 1 / Math.sqrt(e / 2);
+  for (const c of chans) for (let i = 0; i < n; i++) c[i]! *= k;
+  return chans;
+}
+
 /* ---------- weather and water ---------- */
+
+/**
+ * Moving air. Not one hiss turned up and down, but big slow lumps with small quick ones inside them, each size going past in its own
+ * time, and louder the bigger it is.
+ */
+export function* air(seconds: number, sr: number, rnd: Random): Render {
+  const over = Math.floor(sr * 2), n = Math.floor(seconds * sr) + over;
+  const chans = [new Float32Array(n), new Float32Array(n)];
+  for (let hz = 62, k = 0; hz < 5200; hz *= 1.95, k++) {
+    const amp = 0.62 ** k, rate = 0.16 * 1.62 ** k;
+    // Large eddies reach both ears together. Small ones do not.
+    const both = new Float32Array(Math.ceil(n / 32) + 1), shared = new Drift(rnd, (rate * 32) / sr);
+    for (let i = 0; i < both.length; i++) both[i] = shared.next();
+    for (const x of chans) {
+      const f = new Biquad(sr, 'band', hz, 0.75), pink = new Pink(rnd), own = new Drift(rnd, (rate * 32) / sr), mix = Math.max(0.15, 0.85 - 0.12 * k);
+      let e = 0, to = 0;
+      for (let i = 0; i < n; i++) {
+        if ((i & 31) === 0) { const v = both[i >> 5]! * mix + own.next() * (1 - mix); to = Math.exp(1.05 * v) * 0.8; }
+        e += (to - e) * 0.03;
+        x[i]! += f.run(pink.next()) * e * amp * 1.6;
+        if (i % (SLICE * 4) === 0) yield;
+      }
+    }
+  }
+  return normalise(chans.map((x) => loopable(x, over)), 0.8);
+}
+
+export type Shower = 'rain-soft' | 'rain-water' | 'hood';
+/** Rain by what it lands on: turf, open water, and the hood of a coat with somebody's ears inside it. */
+export function* shower(kind: Shower, seconds: number, sr: number, rnd: Random): Render {
+  const over = Math.floor(sr * 0.8), n = Math.floor(seconds * sr) + over;
+  const chans: Float32Array[] = [];
+  for (let c = 0; c < 2; c++) {
+    const x = new Float32Array(n), any = () => rnd() * (n / sr - 0.1);
+    if (kind !== 'hood') {
+      const a = new Biquad(sr, 'band', kind === 'rain-soft' ? 1500 : 2700, 0.35), b = new Biquad(sr, 'low', kind === 'rain-soft' ? 3600 : 5600, 0.6);
+      for (let i = 0; i < n; i++) { x[i] = b.run(a.run(rnd() * 2 - 1)) * (kind === 'rain-soft' ? 0.5 : 0.34); if (i % (SLICE * 4) === 0) yield; }
+    }
+    if (kind === 'rain-soft') for (let d = 0; d < seconds * 260; d++) { burst(x, sr, rnd, any(), 420 + 1900 * rnd() ** 1.5, 1.2, 0.003 + 0.006 * rnd(), 0.2 + 0.7 * rnd() ** 4, 0.0015); if (d % 60 === 0) yield; }
+    else if (kind === 'rain-water') for (let d = 0; d < seconds * 210; d++) { const big = rnd() ** 4; bubble(x, sr, any(), 3900 - 2600 * big - 900 * rnd(), 0.004 + 0.012 * big, 0.12 + 0.5 * big); if (d % 60 === 0) yield; }
+    else for (let d = 0; d < seconds * 21; d++) {
+      const at = any(), hard = 0.25 + 0.75 * rnd() ** 2.5;
+      burst(x, sr, rnd, at, 340 + 520 * rnd(), 1.4, 0.009, 1.6 * hard, 0.0012); burst(x, sr, rnd, at, 1900 + 1200 * rnd(), 1.2, 0.003, 0.5 * hard);
+      if (d % 40 === 0) yield;
+    }
+    chans.push(loopable(x, over));
+    yield;
+  }
+  return normalise(chans, 0.8);
+}
+
+/** Water meeting something that will not move: a thump you feel, a wall of white, and what went up coming down again. */
+export function* breaker(sr: number, rnd: Random, size: number): Render {
+  const seconds = 3.6 + 1.6 * size, n = Math.floor(seconds * sr), hit = 0.5 + 0.3 * rnd();
+  const chans: Float32Array[] = [];
+  const hz = 58 - 14 * size;
+  for (let c = 0; c < 2; c++) {
+    const x = new Float32Array(n), pink = new Pink(rnd);
+    const white = new Biquad(sr, 'low', 800, 0.5), suck = new Biquad(sr, 'band', 420, 0.8), spray = new Biquad(sr, 'band', 2500, 0.5), roll = new Drift(rnd, 9 / sr);
+    for (let i = 0; i < n; i++) {
+      const t = i / sr, u = t - hit - 0.012 * c, w = pink.next();
+      const up = u > 0 ? Math.min(1, u / 0.03) * Math.exp(-u / (0.42 + 0.3 * size)) : 0.22 * smooth(-0.5, 0, u) ** 2;
+      const down = smooth(0.35, 0.8, u) * Math.exp(-Math.max(0, u - 0.8) / 0.5), back = smooth(0.9, 1.6, u) * (1 - smooth(1.9, 2.9, u));
+      if ((i & 63) === 0) { white.set(300 + 2900 * up, 0.5); suck.set(520 - 240 * smooth(0.9, 2.6, u), 1.1); }
+      x[i] = white.run(w) * up * (1 + 0.3 * roll.next()) + spray.run(w) * down * 0.3 + suck.run(w) * back * 0.32 + (u > 0 ? Math.sin(TAU * hz * u * (1 + 0.25 * Math.exp(-u / 0.05))) * Math.exp(-u / 0.16) * (0.35 + 0.4 * size) * Math.min(1, u / 0.006) : 0);
+      if (i % (SLICE * 2) === 0) yield;
+    }
+    for (let d = 0; d < 70 + 90 * size; d++) { burst(x, sr, rnd, hit + 0.4 + 1.5 * rnd() ** 1.3, 1100 + 2600 * rnd(), 2, 0.003, 0.05 + 0.16 * rnd() ** 2); if (d % 60 === 0) yield; }
+    for (let i = 0; i < 400; i++) x[i]! *= i / 400;
+    tail(x, sr * 0.5);
+    chans.push(x);
+  }
+  return normalise(chans, 0.8);
+}
 
 /** A low room with a boarded floor and a dresser full of plates: over almost as soon as it has begun. */
 export function* parlour(sr: number, rnd: Random): Render {
@@ -746,7 +863,7 @@ const bump = (u: number, attack: number, release: number) => smooth(0, attack, u
 export type Animal =
   | 'bark' | 'yip' | 'whine' | 'howl' | 'pant' | 'gull' | 'gullfar' | 'lark' | 'sheep' | 'lamb' | 'seal' | 'puffin' | 'gannet'
   | 'wader' | 'curlew' | 'dolphin' | 'whale' | 'corncrake' | 'raven' | 'wings' | 'swan'
-  | 'whinny' | 'nicker' | 'snort' | 'huff' | 'stag' | 'deer' | 'goat' | 'fox' | 'eagle' | 'owl' | 'cheer' | 'ohh' | 'whoop' | 'robin' | 'finch' | 'pigeon' | 'puca' | 'puca-laugh' | 'laugh';
+  | 'whinny' | 'nicker' | 'snort' | 'huff' | 'stag' | 'deer' | 'goat' | 'fox' | 'eagle' | 'owl' | 'cheer' | 'ohh' | 'whoop' | 'robin' | 'finch' | 'pigeon' | 'puca' | 'puca-laugh' | 'laugh' | 'pipit' | 'wren' | 'blackbird' | 'snipe' | 'jackdaw' | 'bee' | 'breath-in' | 'breath-out';
 
 export function* animal(kind: Animal, sr: number, rnd: Random): Render {
   const v = (spread: number) => 1 + (rnd() * 2 - 1) * spread;
@@ -1101,6 +1218,87 @@ export function* animal(kind: Animal, sr: number, rnd: Random): Render {
       }
       break;
     }
+    // Up, and then down on open wings, getting faster as the ground comes.
+    case 'pipit': case 'wren': {
+      const wren = kind === 'wren';
+      out = make(wren ? 3.4 : 3);
+      let t = 0.03, phase = 0;
+      const tone = (len: number, from: number, to: number, loud: number) => {
+        const s = Math.floor(t * sr), n = Math.floor(len * sr);
+        for (let i = 0; i < n && s + i < out.length; i++) { const u = i / n; phase += (TAU * (from + (to - from) * u)) / sr; out[s + i]! += Math.sin(phase) * Math.sin(Math.PI * u) ** 0.7 * loud; }
+      };
+      if (wren) {
+        // Far too loud for the size of it: a rush of notes, a rattle, and another rush.
+        const top = 4300 * v(0.05);
+        for (let k = 0; k < 13; k++) { const hz = top * (0.72 + 0.4 * rnd()); tone(0.055, hz, hz * (0.8 + 0.35 * rnd()), 0.55 + 0.35 * rnd()); t += 0.082; }
+        yield;
+        for (let k = 0; k < 17; k++) { tone(0.022, top * 0.86, top * 0.74, 0.8); t += 0.034; }
+        yield;
+        for (let k = 0; k < 9; k++) { const hz = top * (0.7 + 0.38 * rnd()); tone(0.06, hz, hz * 0.86, 0.75 - 0.03 * k); t += 0.088; }
+      } else for (let k = 0; k < 24; k++) { const u0 = k / 23; tone(0.05, 4900 - 900 * u0, 4300 - 900 * u0, 0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, u0 * 1.1))); t += 0.17 - 0.095 * u0; }
+      break;
+    }
+    // Somebody with all evening, on a chimney. Five or six round notes, and then he forgets how it ended.
+    case 'blackbird': {
+      out = make(2.9);
+      let t = 0.03, phase = 0;
+      const key = 1950 * v(0.07), steps = [1, 1.26, 1.12, 1.5, 1.33, 0.94];
+      const notes = 4 + Math.floor(3 * rnd());
+      for (let k = 0; k < notes; k++) {
+        const len = 0.13 + 0.17 * rnd(), a = key * steps[Math.floor(rnd() * 6)]!, b = a * (0.84 + 0.34 * rnd()), s = Math.floor(t * sr), n = Math.floor(len * sr);
+        for (let i = 0; i < n && s + i < out.length; i++) { const u = i / n; phase += (TAU * (a + (b - a) * smooth(0.15, 0.9, u)) * (1 + 0.008 * Math.sin(TAU * 26 * u * len))) / sr; out[s + i]! += (Math.sin(phase) + 0.12 * Math.sin(2 * phase)) * Math.sin(Math.PI * u) ** 0.6; }
+        t += len + 0.03 + 0.07 * rnd();
+        yield;
+      }
+      for (let k = 0; k < 8; k++) { const hz = 3300 + 1300 * rnd(), s = Math.floor(t * sr), n = Math.floor(0.035 * sr); for (let i = 0; i < n && s + i < out.length; i++) { phase += (TAU * hz * (1 - 0.2 * (i / n))) / sr; out[s + i]! += 0.2 * Math.sin(phase) * Math.sin((Math.PI * i) / n); } t += 0.052; }
+      break;
+    }
+    // Not a voice at all: two tail feathers held out in a dive, over wet ground, at dusk.
+    case 'snipe': {
+      out = make(2.4);
+      let phase = 0;
+      const f = 300 * v(0.05), air = new Biquad(sr, 'band', 420, 1.2);
+      for (let i = 0; i < 2.1 * sr; i++) {
+        const t = i / sr, u = t / 2.1, beat = 0.5 - 0.5 * Math.cos(TAU * (17 * t + 1.6 * t * t)), e = smooth(0, 0.6, u) * (1 - smooth(0.82, 1, u)) * beat ** 1.3;
+        phase += (TAU * f * (0.92 + 0.2 * u)) / sr;
+        out[i] = (Math.sin(phase) + 0.45 * Math.sin(2 * phase) + 0.2 * Math.sin(3 * phase) + 0.8 * air.run(rnd() * 2 - 1)) * e;
+        if (i % SLICE === 0) yield;
+      }
+      break;
+    }
+    case 'jackdaw': {
+      const reps = 1 + Math.floor(3 * rnd()), f = 780 * v(0.08);
+      out = make(reps * 0.33 + 0.2);
+      for (let r = 0; r < reps; r++) yield* cry(out, sr, rnd, 0.01 + r * 0.31 * v(0.1), { seconds: 0.1 * v(0.15), rough: 0.35, breath: 0.2, slope: 0.35, hz: (u) => f * (1.25 - 0.5 * u), env: (u) => bump(u, 0.08, 0.5), throat: () => [[1500, 350, 1], [2900, 500, 0.6]] });
+      break;
+    }
+    // Going from flower to flower, with somewhere to be.
+    case 'bee': {
+      out = make(3.2);
+      let phase = 0;
+      const f = 205 * v(0.12), drift = new Drift(rnd, 3 / sr), top = new Biquad(sr, 'low', 1700, 0.7);
+      for (let i = 0; i < 3.1 * sr; i++) {
+        const u = i / (3.1 * sr);
+        phase += (TAU * f * (1.05 - 0.1 * u + 0.035 * drift.next())) / sr;
+        let x = 0;
+        for (let k = 1; k < 9; k++) x += Math.sin(k * phase) / k ** 0.7;
+        out[i] = top.run(x) * Math.exp(-(((u - 0.5) / 0.17) ** 2));
+        if (i % SLICE === 0) yield;
+      }
+      break;
+    }
+    // Hers, after a hill.
+    case 'breath-in': case 'breath-out': {
+      const going = kind === 'breath-out', seconds = (going ? 0.62 : 0.5) * v(0.12);
+      out = make(seconds + 0.08);
+      const a = new Biquad(sr, 'band', going ? 1000 : 1650, 1.3), b = new Biquad(sr, 'band', going ? 2300 : 2900, 2), low = new Biquad(sr, 'band', 520, 1.2);
+      for (let i = 0; i < seconds * sr; i++) {
+        const u = i / (seconds * sr), w = rnd() * 2 - 1, e = going ? smooth(0, 0.12, u) * (1 - u) ** 1.2 : smooth(0, 0.6, u) * (1 - smooth(0.8, 1, u));
+        if ((i & 63) === 0) a.set(going ? 1150 - 330 * u : 1350 + 500 * u, 1.3);
+        out[i] = (a.run(w) + 0.32 * b.run(w) + (going ? 0.7 : 0.25) * low.run(w)) * e;
+      }
+      break;
+    }
     case 'pigeon': {
       out = make(3.4);
       const f = 470 * v(0.03);
@@ -1137,6 +1335,7 @@ export type Foley =
   | 'knock' | 'shutter' | 'fingers' | 'latch-in' | 'latch-out' | 'tick' | 'tock' | 'board' | 'ember'
   | 'ratchet' | 'whip' | 'plop' | 'twang' | 'flap' | 'wellington'
   | 'shoe' | 'stamp' | 'iron-road' | 'iron-grass' | 'rolling'
+  | 'mud' | 'heel' | 'snow' | 'swish' | 'lantern' | 'tag' | 'slosh'
   | 'pier-bell' | 'flare-up' | 'flare-burst' | 'jacket-0' | 'jacket-1' | 'jacket-2' | 'haul' | 'gasp' | 'horn'
   | 'boot' | 'ash' | 'football' | 'sliotar' | 'hands' | 'post' | 'net' | 'referee'
   | 'hoof-grass' | 'hoof-rock' | 'hoof-sand' | 'hoof-water' | 'hooves' | 'tack' | 'clash';
@@ -1176,6 +1375,29 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
     case 'sand': out = make(0.35); yield* swell(out, 0, 0.17, 380, 1300, 0.6, 1, 0.6); grains(out, 26, 0.01, 0.16, 1500, 5000, 1, 0.16); thud(out, 0, 82 * v(0.1), 0.03, 0.35); break;
     case 'grass': out = make(0.36); yield* swell(out, 0, 0.13 * v(0.2), 700, 2600, 0.5, 0.8, 0.6); yield* swell(out, 0.06, 0.2, 1700, 4600 * v(0.2), 0.7, 0.45, 0.8); thud(out, 0, 74 * v(0.1), 0.035, 0.5); break;
     case 'heather': out = make(0.4); yield* swell(out, 0, 0.14, 800, 3200, 0.5, 0.6, 0.6); grains(out, 16, 0, 0.24, 1300, 5200, 3, 0.55, 0.003); thud(out, 0, 70 * v(0.1), 0.035, 0.45); break;
+    // Under every step there is a heel, and in a wet field there is what the heel is standing in.
+    case 'heel': out = make(0.26); thud(out, 0, 88 * v(0.14), 0.024, 1); burst(out, sr, rnd, 0, 330 * v(0.2), 0.9, 0.009, 0.9, 0.0015); burst(out, sr, rnd, 0.085 * v(0.2), 520 * v(0.25), 0.9, 0.012, 0.32, 0.003); break;
+    case 'mud': {
+      out = make(0.62);
+      yield* swell(out, 0, 0.12, 260, 1100, 0.9, 0.9, 0.5);
+      // It gives, and then it does not want to give back.
+      for (let k = 0, t = 0.17 + 0.06 * rnd(); k < 5; k++, t += 0.028 * v(0.4)) bubble(out, sr, t, (260 + 85 * k) * v(0.15), 0.014, 0.55 - 0.06 * k);
+      yield* swell(out, 0.16, 0.2, 700, 1900, 1.4, 0.5, 1.4);
+      for (let b = 0; b < 5; b++) bubble(out, sr, 0.05 + 0.4 * rnd(), 500 + 900 * rnd(), 0.012, 0.2 * rnd());
+      break;
+    }
+    case 'snow': out = make(0.5); for (let k = 0; k < 26; k++) burst(out, sr, rnd, 0.01 + 0.24 * (k / 26) * v(0.1), (900 + 34 * k) * v(0.12), 5, 0.006, 0.4 + 0.6 * Math.sin((Math.PI * k) / 26)); yield* swell(out, 0, 0.28, 600, 1900, 0.7, 0.7, 0.7); thud(out, 0, 80, 0.03, 0.4); break;
+    case 'swish': out = make(0.4); yield* swell(out, 0, 0.3 * v(0.15), 900, 2500 * v(0.2), 0.8, 1, 0.8 * v(0.3)); yield* swell(out, 0.02, 0.16, 350, 800, 0.8, 0.5); break;
+    // A handle of bent wire in two small holes, and once in a while the glass.
+    case 'lantern': {
+      out = make(0.7);
+      yield* cry(out, sr, rnd, 0.01, { seconds: 0.2 * v(0.2), rough: 0.5, breath: 0.05, slope: 0.6, hz: (u) => 520 * (1 + 0.3 * Math.sin(Math.PI * u)), env: (u) => bump(u, 0.3, 0.5) * 0.3, throat: () => [[1500, 300, 1], [2700, 400, 0.6]] });
+      yield* modes(out, sr, [{ hz: 1870 * v(0.05), amp: 0.5, decay: 0.09 }, { hz: 3120 * v(0.05), amp: 0.3, decay: 0.06 }, { hz: 4350, amp: 0.12, decay: 0.04 }], rnd, Math.floor(0.16 * v(0.2) * sr));
+      break;
+    }
+    case 'tag': out = make(0.4); for (let k = 0, t = 0; k < 3; k++, t += 0.045 * v(0.5)) yield* modes(out, sr, [{ hz: 3350 * v(0.03), amp: 1 - 0.25 * k, decay: 0.13 }, { hz: 4870 * v(0.03), amp: 0.5, decay: 0.08 }], rnd, Math.floor(t * sr)); break;
+    // The sea coming a long way in under a roof, and finding the end of it.
+    case 'slosh': out = make(3.4); yield* swell(out, 0, 2.2, 160, 700, 0.6, 1.3, 1.4); thud(out, 1.25, 47, 0.16, 1.3); yield* swell(out, 1.2, 1.7, 420, 1500, 0.6, 0.7, 0.5); for (let b = 0; b < 40; b++) bubble(out, sr, 1.3 + 1.8 * rnd(), 170 + 600 * rnd(), 0.05, 0.35 * rnd()); break;
     case 'rock': out = make(0.3); thud(out, 0, 130 * v(0.12), 0.018, 0.6); burst(out, sr, rnd, 0, 950 * v(0.2), 1.4, 0.011, 1.5); burst(out, sr, rnd, 0.055 * v(0.2), 1700 * v(0.2), 1.2, 0.013, 0.65); grains(out, 9, 0.01, 0.12, 2200, 5200, 2, 0.24); break;
     case 'wood': out = make(0.4); yield* modes(out, sr, [{ hz: 118 * v(0.06), amp: 1, decay: 0.2 }, { hz: 247 * v(0.06), amp: 0.6, decay: 0.14 }, { hz: 520 * v(0.08), amp: 0.3, decay: 0.08 }], rnd); burst(out, sr, rnd, 0, 1100, 0.8, 0.008, 1); break;
     case 'shingle': out = make(0.42); grains(out, 34, 0, 0.23, 900, 4200, 5, 1, 0.0055); yield* swell(out, 0, 0.2, 700, 2300, 0.6, 0.55, 0.6); thud(out, 0, 90 * v(0.1), 0.025, 0.35); break;

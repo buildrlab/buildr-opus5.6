@@ -17,6 +17,7 @@ export interface Deps {
   words: PubWords;
   say(lines: StoryLine[]): void;
   prompt(label: string | null): void;
+  hint(on: boolean): void;
   toast(text: string): void;
   /** The county colours to choose from, until she has settled on one. */
   dress(done: () => void): void;
@@ -201,6 +202,7 @@ class Pub implements Sport {
       const early = state.lit < 1 && more;
       this.deps.say(this.deps.finished() ? this.vary('in-after', undefined, more?.enterAfter) : early ? this.vary('early', undefined, more.early) : this.been ? this.vary('again', words.again, more?.again) : words.first);
       this.been = true;
+      this.telling = 11;
     } else {
       this.leave();
       const { more } = words;
@@ -220,6 +222,8 @@ class Pub implements Sport {
     const { state, room, life, world } = this.deps;
     if (!state.inside) return;
     state.inside = false;
+    this.telling = 0;
+    this.deps.hint(false);
     room.inside(false);
     this.reach(this.far);
     this.band(false);
@@ -441,8 +445,11 @@ class Pub implements Sport {
   private wantEye = new THREE.Vector3();
   private wantAim = new THREE.Vector3();
 
+  /** How much longer she is told what there is in here. */
+  private telling = 0;
   update(dt: number, state: GameState): void {
     this.slate.update(dt);
+    if (this.telling > 0) this.deps.hint((this.telling -= dt) > 0);
     if (state.inside) this.deps.room.update(dt, state);
   }
 

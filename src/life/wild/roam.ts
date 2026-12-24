@@ -164,6 +164,19 @@ class Band {
       this.near(to, b.to, 5);
     }
   }
+  /** Set down out of sight at `from`, and across to `to`. */
+  cross(from: THREE.Vector3, to: THREE.Vector3) {
+    for (const b of this.list) {
+      this.near(from, v, 4);
+      v.y = this.owner.world.heightAt(v.x, v.z);
+      b.q.place(v, Math.atan2(to.x - from.x, to.z - from.z));
+      b.yaw = b.way = b.q.yaw;
+      b.shown = false;
+    }
+    this.mid.copy(from);
+    this.bolted = 5;
+    this.go(to, MANNERS[this.kind].run * (this.kind === 'pony' ? 0.95 : 0.8));
+  }
   private near(c: THREE.Vector3, out: THREE.Vector3, r: number) {
     for (let i = 0; i < 8; i++) {
       const a = this.rng() * 6.283;
@@ -669,6 +682,7 @@ export class Roam implements Ponies {
     const high = ctx.quality === 'high';
     const low = ctx.quality === 'low';
     const rng = ctx.rng('roam');
+    this.crossing = ctx.rng('crossing');
     const hair = high ? 1 : low ? 0.5 : 0.75;
     const make = (a: Animal, max: number): [Crowd, Animal] => {
       const mat = new THREE.MeshStandardMaterial({
@@ -969,7 +983,92 @@ export class Roam implements Ponies {
   }
 
   /** Before the keeper is moved, so that the seat is where the pony has just taken it. */
+  /** Seconds since she last had an animal to look at, and since it was last thought about. */
+  private lonely = 0;
+  private crossing: Rng;
+  private wonder = 0;
+  private last: Band | null = null;
+  private frustum = new THREE.Frustum();
+  private m = new THREE.Matrix4();
+  private ball = new THREE.Sphere();
+  /** Could anybody be looking at this? */
+  private watched(x: number, z: number, far: number): boolean {
+    const c = this.ctx.camera.position;
+    const y = this.world.heightAt(x, z);
+    if (Math.hypot(x - c.x, z - c.z) > far) return false;
+    this.ball.center.set(x, y + 1, z);
+    this.ball.radius = 4;
+    return this.frustum.intersectsSphere(this.ball) && this.sees(c.x, c.y, c.z, x, y + 2, z);
+  }
+  /**
+   * The island is wide and she is mostly on her way somewhere. When she has walked a good while and met nothing,
+   * a band from far off comes over the way in front of her.
+   */
+  private wander(dt: number, st: GameState) {
+    const p = st.player;
+    this.wonder += dt;
+    if (this.wonder < 0.5) return;
+    const { x: vx, z: vz } = p.velocity;
+    const pace = Math.hypot(vx, vz);
+    const out = st.lit > 0 && p.mode === 'walk' && p.grounded && !p.riding && !p.boat && !p.play && !st.inside && !st.cinematic;
+    const cam = this.ctx.camera;
+    this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    if (out && pace > 2) this.lonely += this.wonder;
+    this.wonder = 0;
+    if (!out || this.bands.some((b) => b.list.some((q) => this.watched(q.q.at.x, q.q.at.z, 42)))) {
+      if (out) this.lonely = 0;
+      return;
+    }
+    if (this.lonely < 16 || pace < 2) return;
+    const band = this.bands
+      .filter((b, i) => i > 0 && b !== this.last && b.kind !== 'donkey' && !b.list.includes(this.friend as Beast))
+      .filter((b) => b.list.every((q) => q.do !== 'ridden' && q.do !== 'come' && q.do !== 'wait' && q.do !== 'follow'))
+      .filter((b) => b.list.every((q) => q.q.at.distanceTo(p.position) > 95 && !this.watched(q.q.at.x, q.q.at.z, 240)))
+      // A fox is easily missed, so it goes last.
+      .sort((a, b) => Number(a.kind === 'fox') - Number(b.kind === 'fox') || a.mid.distanceTo(p.position) - b.mid.distanceTo(p.position))[0];
+    if (!band) return;
+    const { steep } = MANNERS[band.kind];
+    const fx = vx / pace;
+    const fz = vz / pace;
+    const rng = this.crossing;
+    // They are to pass a little in front of her as she comes up, not behind her or under her feet.
+    const speed = MANNERS[band.kind].run * 0.85;
+    const slow = speed < 6;
+    const near = band.kind === 'fox' ? 7 : 11;
+    for (let i = 0; i < 30; i++) {
+      const side = rng() < 0.5 ? 1 : -1;
+      const off = slow ? rng.range(13, 26) : rng.range(18, 38);
+      const s0 = side * off;
+      const ahead = (pace * off) / speed + rng.range(near, near + 8);
+      const a0 = ahead + rng.range(-2, 6);
+      const a1 = ahead + rng.range(-2, 8);
+      const s1 = -side * rng.range(16, 34);
+      const x0 = p.position.x + fx * a0 - fz * s0;
+      const z0 = p.position.z + fz * a0 + fx * s0;
+      const x1 = p.position.x + fx * a1 - fz * s1;
+      const z1 = p.position.z + fz * a1 + fx * s1;
+      if (!this.fit(x0, z0, steep) || !this.fit(x1, z1, steep) || this.watched(x0, z0, 240)) continue;
+      // It has to pass where she will see it.
+      const c = cam.position;
+      let seen = 0;
+      for (let j = 3; j <= 7; j++) {
+        const mx = x0 + ((x1 - x0) * j) / 10;
+        const mz = z0 + ((z1 - z0) * j) / 10;
+        if (this.sees(c.x, c.y, c.z, mx, this.world.heightAt(mx, mz) + 0.7, mz)) seen++;
+      }
+      if (seen < 3 || !this.nav.easy(x0, z0, x1, z1)) continue;
+      band.cross(new THREE.Vector3(x0, this.world.heightAt(x0, z0), z0), new THREE.Vector3(x1, this.world.heightAt(x1, z1), z1));
+      this.call(band.kind, band.mid);
+      this.last = band;
+      this.lonely = 0;
+      return;
+    }
+    // Not the ground for it. Again in a little while.
+    this.lonely -= 1;
+  }
+
   update(dt: number, st: GameState) {
+    this.wander(dt, st);
     this.tide = st.tide;
     this.lastPlayer.copy(st.player.position);
     const cam = this.ctx.camera;

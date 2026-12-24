@@ -10,6 +10,7 @@ import { clock, Hud } from './hud';
 import { dress, GATE } from './look';
 import { pick, Throng, type Seat } from '../gaa/throng';
 import { insideCollider } from '../life/nav';
+import { Form } from '../game/form';
 
 export interface Deps {
   state: GameState;
@@ -71,6 +72,7 @@ class Race implements Sport {
   private look = new THREE.Vector3();
   private fresh = true;
   private random;
+  private form = new Form(`${KEY}form`);
 
   constructor(private ctx: Ctx, private deps: Deps, private course: Course) {
     this.random = ctx.rng('race');
@@ -179,7 +181,7 @@ class Race implements Sport {
     const first = Math.floor(this.random() * RIVALS);
     this.rivals.forEach((r, i) => {
       // One of them is good, one fair and one there for the day out, and it is not always the same one.
-      Object.assign(r, { s: 0, side: STALLS[i], speed: 0, time: 0, class: 10.3 + ((i + first) % RIVALS) * 0.5 + this.random() * 0.4, kick: 40 + this.random() * 60 });
+      Object.assign(r, { s: 0, side: STALLS[i], speed: 0, time: 0, class: 10.3 + ((i + first) % RIVALS) * 0.5 + this.random() * 0.4 + this.form.level * 0.7, kick: 40 + this.random() * 60 });
     });
   }
 
@@ -197,7 +199,7 @@ class Race implements Sport {
     // It runs of its own accord. They steer, hold it back, or let it go.
     const { move } = input;
     const back = move.y < -0.35;
-    const running = this.phase === 'race' && (input.run || input.useHeld) && !this.blown && !back;
+    const running = this.phase === 'race' && (input.run || input.useHeld || input.jumpHeld) && !this.blown && !back;
     move.x = still ? 0 : clamp(move.x, -1, 1) * 0.95;
     move.y = still ? 0 : back ? 0.2 : 0.9;
     if (this.phase === 'home' || this.phase === 'over') {
@@ -209,7 +211,9 @@ class Race implements Sport {
       if (this.t > 2.4 || this.phase === 'over') move.x = move.y = 0;
     }
     input.run = running;
-    if (still) input.take('jump');
+    // One button does it all in every game, so here it gallops.
+    input.take('jump');
+    input.jumpHeld = false;
 
     this.wind = clamp(this.wind + (running && ride.speed > 9 ? -dt / WIND : dt / REST) * (still ? 0 : 1));
     if (this.wind <= 0) this.blown = true;
@@ -237,7 +241,7 @@ class Race implements Sport {
       this.s = Math.max(this.s, near.s);
       this.lost = near.off > 17 ? this.lost + dt : 0;
       const touch = input.device === 'touch';
-      const run = touch ? 'Hold the button' : `Hold <kbd>${input.device === 'gamepad' ? 'RT' : 'Shift'}</kbd>`;
+      const run = touch ? 'Hold the button' : `Hold <kbd>${input.device === 'gamepad' ? 'A' : 'Space'}</kbd>`;
       hud.tip(
         this.lost > 1.2 ? 'Back between the flags'
         : this.time < 5 ? `${run} to gallop. Ease off before its wind is gone.`
@@ -278,8 +282,9 @@ class Race implements Sport {
     } catch { /* Private windows keep nothing. */ }
     const run = this.wisp.end(time < best);
     this.ctx.events.emit('sport:result', { id: 'race', score: [100, 75, 55, 40][this.finished - 1], note: `${['First', 'Second', 'Third', 'Last'][this.finished - 1]}, in ${clock(time)}`, run });
+    const harder = this.form.raced(this.finished, RIVALS + 1);
     hud.shout(['First home!', 'Second', 'Third', 'Last, but home'][this.finished - 1]);
-    hud.tip(`${clock(time)}. ${time < best ? (best < Infinity ? `Your best yet, by ${(best - time).toFixed(1)} seconds.` : 'That is the time to beat.') : `Your best is ${clock(best)}.`}`);
+    hud.tip(`${clock(time)}. ${time < best ? (best < Infinity ? `Your best yet, by ${(best - time).toFixed(1)} seconds.` : 'That is the time to beat.') : `Your best is ${clock(best)}.`}${harder ? ' They will ride harder for it next time.' : ''}`);
   }
 
   /** The wisp goes round as she did, at the height of a rider. */

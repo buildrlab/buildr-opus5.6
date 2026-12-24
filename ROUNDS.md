@@ -111,3 +111,14 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 105 | There was football and hurling, but no handball. | An old concrete alley near the village, and one against one, first to seven. Hit it as the ring closes, and go low into the corner for the butt. |
 | 106 | St Stephen's Day had only two straw hats and a tune. | The Wren, from 26 December to 6 January. Carry the holly bush to three doors with the straw boys behind you, and finish outside the pub. |
 | 107 | The two rival boats rowed in exactly the same time, like a machine. | One crew pulls long and slow, the other short and quick. |
+| 108 | You could walk for minutes without meeting an animal. | After a while alone, deer, goats, ponies or a fox run across the path ahead of you. |
+| 109 | The keys on screen were only letters. | A key you have to hold sinks and fills, one to tap bobs, and it lights when you press it. |
+| 110 | Every game had its own button. | Space, or one big button on a phone, now does the main thing in all of them. |
+| 111 | Four games showed no way out. | A Leave button beside the menu. |
+| 112 | The end of a game didn't say how well you did, or what to try next. | Three shells for every game, laid down at the end with what the next one takes. The title shows which you have, and 24 earn a new coat. |
+| 113 | Once you had won a race there was no reason to race again. | The other riders and crews get better each time you win, and ease off if you come last. |
+| 114 | The crowds were simple figures. | People with faces, coats, hats, scarves and shoes, who smile, and shout when it goes over. |
+| 115 | In the boat you had to guess where the lobster pots were. | A count, and an arrow to the next one. |
+| 116 | Nothing told you what to do in the sea cave or the pub. | An arrow in under the arch to the back wall, and a line in the pub about what's worth walking up to. |
+| 117 | The wind and the sea were one steady noise. | Gusts that rise with height and drop behind a wall, and each wave comes from its own place on the shore: a wash on sand, a boom on rock, a rattle on stones. |
+| 118 | Footsteps and rooms sounded much alike. | Heel and toe, mud after rain, Bosun's claws on stone, and an echo of its own for the cave, the tomb, the alley and the lighthouse stairs. |

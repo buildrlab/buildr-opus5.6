@@ -1,3 +1,5 @@
+import { allShells, ASKS, earn, shellsFor } from './game/shells';
+import { ENOUGH_SHELLS, shellCoat } from './game/ledger';
 import * as THREE from 'three';
 import { create as createBowls } from './bowls';
 import { create as createPocFada } from './pocfada';
@@ -205,7 +207,7 @@ async function start(): Promise<void> {
   const room = porch && story.pub ? makeSnug(ctx, world) : null;
   if (porch && room) {
     join(createPub(ctx, {
-      ...parts, room, words: story.pub!, say: (lines) => ui.say(lines), prompt: (label) => ui.prompt(label), toast: (text) => ui.toast(text), dress: (done) => dressInside(done),
+      ...parts, room, words: story.pub!, say: (lines) => ui.say(lines), prompt: (label) => ui.prompt(label), toast: (text) => ui.toast(text), dress: (done) => dressInside(done), hint: (on) => ui.hint(on ? 'pub' : null),
       veil: (k) => (post.fade = k), finished: () => game.finished, par: { bowls: bowls?.par ?? 7, pocfada: pocfada?.par ?? 9 },
     }, porch));
   }
@@ -708,6 +710,25 @@ async function start(): Promise<void> {
 
   /* ------------------------------------------------ the loop */
 
+  const lay = ({ id, score }: { id: string; score: number }) => {
+    const got = earn(id, score);
+    // Out in the boat only when there is a new one.
+    if (!got || (id === 'sea' && !got.fresh)) return;
+    const before = allShells() - got.fresh;
+    // After the shout, so that the two are not read at once.
+    setTimeout(() => {
+      ui.earned.show(got);
+      ctx.events.emit('shells:laid', { count: got.count, fresh: got.fresh });
+      if (before < ENOUGH_SHELLS && shellCoat()) ui.toast('New colours: mother of pearl');
+    }, 900);
+  };
+  ctx.events.on('sport:result', lay);
+  ctx.events.on('sport:done', lay);
+
+  /** These show no way out of their own while they are on. */
+  const NO_WAY_OUT = ['race', 'row', 'puca', 'callout'];
+  ui.onQuit = () => game.pastimes.find((p) => p.sport.active)?.sport.stop();
+
   let before = performance.now();
   let looping = true;
   const loop = (now: number) => {
@@ -719,6 +740,9 @@ async function start(): Promise<void> {
   };
   const frame = (real: number) => {
     ui.updatePad(real);
+    const busyWith = game.pastimes.find((p) => p.sport.active);
+    ui.quit(busyWith && NO_WAY_OUT.includes(busyWith.id) ? input.device : null);
+    if (!busyWith && !state.player.boat) ui.earned.hide();
     const free = game.started && !state.cinematic && !ui.reading && !closeWardrobe;
     if (input.take('pause')) {
       if (closeAlbum) closeAlbum();
@@ -785,7 +809,7 @@ async function start(): Promise<void> {
     },
     newIsland: () => sailTo(newSeed()),
     doors: game.doors.map(({ id, label }) => ({
-      id, label,
+      id, label, shells: id in ASKS ? shellsFor(id) : null,
       go: () => {
         wake();
         canvas.focus({ preventScroll: true });

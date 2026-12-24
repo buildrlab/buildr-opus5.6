@@ -1,5 +1,6 @@
 /** How much of the island she has seen and done, for the menu, and for what it earns her. */
 import { FISH } from '../fish/kinds';
+import { allShells, shellsIn } from './shells';
 
 export interface Line { what: string; have: number; of: number; hint: string }
 
@@ -29,10 +30,13 @@ export function see(wonder: Wonder): boolean {
   } catch { /* storage is off: she still saw it */ }
   return true;
 }
+/** Two thirds of all there are. */
+export const ENOUGH_SHELLS = 24;
+export const shellCoat = (): boolean => allShells() >= ENOUGH_SHELLS;
 export const landedSalmon = (): boolean => 'salmon' in fishCaught();
 
 /** What belongs to this island comes in from the game; the rest she carries from one island to the next. */
-export function ledger(island: { lit: number; pages: number; fires: [number, number]; places: [number, number]; pots: [number, number]; album: [number, number]; favours: [number, number]; dug: [number, number] }): Line[] {
+export function ledger(island: { lit: number; pages: number; fires: [number, number]; places: [number, number]; pots: [number, number]; album: [number, number]; favours: [number, number]; dug: [number, number]; games: string[] }): Line[] {
   const caught = fishCaught();
   return [
     { what: 'Lamps', have: island.lit, of: 5, hint: 'Light all five' },
@@ -44,6 +48,7 @@ export function ledger(island: { lit: number; pages: number; fires: [number, num
     { what: 'Fish', have: SWIMMERS.filter((f) => f.id in caught).length, of: SWIMMERS.length, hint: 'Off the rocks' },
     { what: 'Favours', have: island.favours[0], of: island.favours[1], hint: 'Ask anybody you meet' },
     { what: 'Dug up', have: island.dug[0], of: island.dug[1], hint: 'Follow Bosun when he smells something' },
+    { what: 'Shells', have: shellsIn(island.games), of: 3 * island.games.length, hint: 'Three for every game on the island' },
     { what: 'Marks beaten', have: marksBeaten(), of: MARKS, hint: "On the slate in O'Malley's" },
   ].filter((l) => l.of > 0);
 }

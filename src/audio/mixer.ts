@@ -2,6 +2,7 @@
 import type * as THREE from 'three';
 import type { Rng } from '../core/rng';
 import type { Bank } from './bank';
+import type { Space } from './dsp';
 
 export interface PlaceOptions {
   gain?: number;
@@ -11,6 +12,7 @@ export interface PlaceOptions {
   /** 0..1 into the echo. */
   room?: number;
   delay?: number;
+  to?: AudioNode;
 }
 
 /** The weather sits under the music, even at its worst. */
@@ -18,6 +20,10 @@ const WEATHER = 0.5;
 const ECHO = 0.5;
 /** Indoors, anything further off than this is on the other side of a thick wall. */
 const WALLS = 11;
+/** How strongly each place answers. */
+const SPACES: Record<Space, number> = { cave: 0.5, tomb: 0.5, alley: 0.42, stairs: 0.5 };
+/** Seconds a sound takes to go from one ear to the other. */
+const HEAD = 0.00058;
 
 export class Mixer {
   readonly music: GainNode;
@@ -45,14 +51,14 @@ export class Mixer {
   private lastPick = new Map<string, number>();
   private earX = 0; private earY = 0; private earZ = 0; private rightX = 1; private rightZ = 0; private aheadX = 0; private aheadZ = 1;
 
-  constructor(readonly ac: BaseAudioContext, private bank: Bank, private rng: Rng) {
+  constructor(readonly ac: BaseAudioContext, private bank: Bank, private rng: Rng, /** Two ears, on machines that can spare the time. */ private fine = true) {
     const gain = (v: number, to: AudioNode) => { const g = ac.createGain(); g.gain.value = v; g.connect(to); return g; };
     const limit = ac.createDynamicsCompressor();
     limit.threshold.value = -4; limit.ratio.value = 20; limit.knee.value = 0; limit.attack.value = 0.002; limit.release.value = 0.12;
     limit.connect(ac.destination);
     this.limit = limit;
     const glue = ac.createDynamicsCompressor();
-    glue.threshold.value = -20; glue.ratio.value = 2; glue.knee.value = 14; glue.attack.value = 0.02; glue.release.value = 0.35;
+    glue.threshold.value = -15; glue.ratio.value = 2; glue.knee.value = 12; glue.attack.value = 0.02; glue.release.value = 0.35;
     glue.connect(limit);
     this.master = gain(0.9, glue);
     this.duck = gain(1, this.master);
@@ -101,6 +107,37 @@ export class Mixer {
     echo.buffer = fitted;
   }
 
+  private spaces = new Map<Space, { echo: ConvolverNode; send: GainNode; out: GainNode; amount: number }>();
+  private roofed = 0;
+  /**
+   * How much of a place is round her, 0..1. Unlike the hills, a cave answers everything that sounds in it, whether or not it was asked to,
+   * and it goes on answering after she has gone.
+   */
+  space(name: Space, amount: number) {
+    const { ac } = this, t = ac.currentTime;
+    let s = this.spaces.get(name);
+    if (!s) {
+      if (amount < 0.02) return;
+      const buffer = this.bank.get(name)?.[0];
+      if (!buffer) return;
+      const echo = ac.createConvolver(), send = ac.createGain(), out = ac.createGain();
+      echo.normalize = false;
+      this.fit(buffer, echo);
+      send.gain.value = 0; out.gain.value = 0;
+      this.effects.connect(send); this.room.connect(send); this.musicRoom.connect(send);
+      if (name === 'cave') { const surge = ac.createGain(); surge.gain.value = 0.45; this.weather.connect(surge).connect(send); }
+      send.connect(echo).connect(out).connect(this.duck);
+      out.gain.value = SPACES[name];
+      this.spaces.set(name, s = { echo, send, out, amount: 0 });
+    }
+    if (Math.abs(amount - s.amount) < 0.004) return;
+    s.amount = amount;
+    s.send.gain.setTargetAtTime(amount, t, 0.12);
+    // The hills cannot be heard from under one.
+    const roofed = Math.max(...[...this.spaces].map(([k, v]) => (k === 'alley' ? 0.5 : 1) * v.amount));
+    if (roofed !== this.roofed) { this.roofed = roofed; if (!this.indoors) this.outEcho.gain.setTargetAtTime(1 - 0.9 * roofed, t, 0.15); }
+  }
+
   /** Through the door, one way or the other. */
   inside(on: boolean) {
     if (on === this.indoors) return;
@@ -110,7 +147,7 @@ export class Mixer {
     this.thatch.frequency.setTargetAtTime(on ? 340 : 20000, t, on ? ease : ease * 2);
     this.wall.gain.setTargetAtTime(on ? 0.2 : 1, t, ease);
     this.open.gain.setTargetAtTime(on ? 0 : 1, t, ease);
-    this.outEcho.gain.setTargetAtTime(on ? 0 : 1, t, ease);
+    this.outEcho.gain.setTargetAtTime(on ? 0 : 1 - 0.9 * this.roofed, t, ease);
     this.inEcho.gain.setTargetAtTime(on ? 0.9 : 0, t, ease);
   }
 
@@ -154,6 +191,9 @@ export class Mixer {
     return d < 0.01 ? 0 : ((dx * this.rightX + dz * this.rightZ) / d) * Math.min(1, d / 6);
   }
 
+  /** 1 straight ahead .. -1 behind. */
+  front(dx: number, dz: number) { return (dx * this.aheadX + dz * this.aheadZ) / (Math.hypot(dx, dz) || 1); }
+
   /** One of the takes of this sound, never the same one twice running. */
   pick(key: string): AudioBuffer | undefined {
     const takes = this.bank.get(key);
@@ -165,7 +205,7 @@ export class Mixer {
   }
 
   /** Play something that is nowhere in particular. */
-  play(key: string, gain: number, o: { rate?: number; pan?: number; room?: number; delay?: number; to?: AudioNode; lowpass?: number } = {}): number {
+  play(key: string, gain: number, o: { rate?: number; pan?: number; room?: number; delay?: number; to?: AudioNode; lowpass?: number; /** -1..1: heard by two ears with a head between them, instead of panned. */ ears?: number } = {}): number {
     const buffer = this.pick(key);
     if (!buffer || this.live > 48) return 0;
     const { ac } = this;
@@ -183,6 +223,16 @@ export class Mixer {
     }
     node = node.connect(g);
     if (o.pan) { const p = ac.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, o.pan)); node = node.connect(p); }
+    if (o.ears) {
+      const side = Math.max(-1, Math.min(1, o.ears)), far = Math.abs(side), turn = ((far * 0.78 + 1) * Math.PI) / 4;
+      const near = ac.createGain(), off = ac.createGain(), late = ac.createDelay(0.002), dull = ac.createBiquadFilter(), both = ac.createChannelMerger(2);
+      near.gain.value = Math.sin(turn); off.gain.value = Math.cos(turn) + 0.06;
+      late.delayTime.value = HEAD * far;
+      dull.type = 'lowpass'; dull.frequency.value = 15000 - 11000 * far; dull.Q.value = 0.4;
+      node.connect(near).connect(both, 0, side > 0 ? 1 : 0);
+      node.connect(late).connect(dull).connect(off).connect(both, 0, side > 0 ? 0 : 1);
+      node = both;
+    }
     node.connect(o.to ?? this.effects);
     if (o.room) { const w = ac.createGain(); w.gain.value = o.room; node.connect(w).connect(this.room); }
     this.live++;
@@ -200,8 +250,9 @@ export class Mixer {
     const g = (o.gain ?? 1) * (reach / (reach + d)) ** 1.25 * (out ? 0.3 : 1);
     if (g < 0.003) return 0;
     const behind = dx * this.aheadX + dz * this.aheadZ < 0 ? 0.8 : 1;
+    const side = this.side(dx, dz), ears = this.fine && Math.abs(side) > 0.12 && this.live < 28 && this.bank.get(key)?.[0]?.numberOfChannels === 1;
     return this.play(key, g, {
-      rate: o.rate, delay: o.delay, pan: this.side(dx, dz) * 0.8,
+      rate: o.rate, delay: o.delay, to: o.to, ...(ears ? { ears: side } : { pan: side * 0.8 }),
       room: out ? 0 : (o.room ?? 0.3) * Math.min(2.2, 0.6 + d / 45),
       lowpass: out ? 480 : (900 + 15000 * Math.exp(-d / 95)) * behind,
     });

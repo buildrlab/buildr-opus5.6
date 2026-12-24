@@ -9,33 +9,87 @@ import { damp } from '../core/math';
 import type { Ctx } from '../core/types';
 import { COUNTIES, PRIZES, worn } from '../game/colours';
 
-/** Which piece of a person a corner belongs to; the shader dyes by it. */
-const [COAT, SKIN, HAIR, LEGS, SCARF] = [0, 1, 2, 3, 4];
+/** Which piece of a person a corner belongs to; the shader dyes and shapes by it. */
+const [COAT, SKIN, HAIR, LEGS, SCARF, LONG, CAP, SHOE] = [0, 1, 2, 3, 4, 5, 6, 7];
+
+/** One ring of a limb or a body: how high, how wide, how deep, and how far over it sits. */
+type Ring = [y: number, rx: number, rz: number, x?: number, z?: number];
+
+/** A smooth skin over rings from top to bottom, with both ends closed. */
+function loft(rings: Ring[], round: number): THREE.BufferGeometry {
+  const at: number[] = [];
+  const index: number[] = [];
+  const row = round + 1;
+  const first = rings[0];
+  const last = rings[rings.length - 1];
+  const all: Ring[] = [[first[0], 1e-4, 1e-4, first[3], first[4]], ...rings, [last[0], 1e-4, 1e-4, last[3], last[4]]];
+  all.forEach(([y, rx, rz, x = 0, z = 0], j) => {
+    for (let i = 0; i <= round; i++) {
+      const a = (i / round) * Math.PI * 2;
+      at.push(x + Math.sin(a) * rx, y, z + Math.cos(a) * rz);
+      if (j && i) {
+        const n = j * row + i;
+        index.push(n - row - 1, n - 1, n - row, n - row, n - 1, n);
+      }
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  // The seam down the back is one line, not two.
+  const n = g.attributes.normal;
+  for (let j = 0; j < all.length; j++) {
+    const [p, q] = [j * row, j * row + round];
+    const [x, y, z] = [n.getX(p) + n.getX(q), n.getY(p) + n.getY(q), n.getZ(p) + n.getZ(q)];
+    const l = Math.hypot(x, y, z) || 1;
+    n.setXYZ(p, x / l, y / l, z / l);
+    n.setXYZ(q, x / l, y / l, z / l);
+  }
+  return g;
+}
 
 function person(fine: boolean): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
-  const add = (g: THREE.BufferGeometry, part: number, arm = 0) => {
-    const o = g.toNonIndexed();
-    g.dispose();
-    o.deleteAttribute('uv');
+  const add = (o: THREE.BufferGeometry, part: number, arm = 0) => {
     const n = o.attributes.position.count;
     o.setAttribute('aPart', new THREE.BufferAttribute(new Float32Array(n * 2).map((_, i) => (i % 2 ? arm : part)), 2));
     parts.push(o);
   };
-  const [u, v] = fine ? [8, 5] : [6, 4];
+  const thin = <T>(rings: T[]): T[] => (fine ? rings : rings.filter((_, i) => i % 2 === 0 || i === rings.length - 1));
+  const r = fine ? 12 : 6;
+  const limb = fine ? 8 : 5;
   for (const s of [1, -1]) {
-    add(new THREE.CylinderGeometry(0.085, 0.065, 0.86, 5, 1, true).translate(0.085 * s, 0.43, 0), LEGS);
-    // Hanging from the shoulder, for the shader to throw up in the air.
-    add(new THREE.CylinderGeometry(0.052, 0.04, 0.5, 5, 1, true).translate(0.225 * s, 1.13, 0), COAT, s);
-    add(new THREE.SphereGeometry(0.052, 5, 4).translate(0.225 * s, 0.85, 0), SKIN, s);
+    // One foot a little in front of the other, as people stand.
+    const f = s * 0.025;
+    add(loft(thin<Ring>([[0.96, 0.085, 0.08, 0.075 * s, 0], [0.82, 0.09, 0.094, 0.09 * s, f * 0.3], [0.66, 0.078, 0.085, 0.097 * s, f * 0.6], [0.52, 0.066, 0.072, 0.1 * s, 0.012 + f], [0.44, 0.064, 0.068, 0.1 * s, 0.008 + f], [0.3, 0.064, 0.072, 0.102 * s, f - 0.008], [0.14, 0.058, 0.062, 0.104 * s, f - 0.01], [0.06, 0.066, 0.076, 0.105 * s, f]]), limb), LEGS);
+    add(loft(thin<Ring>([[0.105, 0.04, 0.055, 0.108 * s, f], [0.075, 0.047, 0.105, 0.112 * s, 0.035 + f], [0.03, 0.053, 0.135, 0.114 * s, 0.045 + f], [0, 0.05, 0.13, 0.114 * s, 0.045 + f]]), limb), SHOE);
+    // Hanging from the shoulder and a little bent, for the shader to throw up in the air.
+    add(loft(thin<Ring>([[1.435, 0.03, 0.04, 0.165 * s, -0.005], [1.4, 0.062, 0.07, 0.19 * s, -0.005], [1.3, 0.06, 0.066, 0.215 * s, -0.012], [1.18, 0.053, 0.058, 0.232 * s, -0.014], [1.1, 0.05, 0.056, 0.24 * s, -0.004], [1, 0.046, 0.05, 0.246 * s, 0.03], [0.88, 0.041, 0.044, 0.246 * s, 0.072]]), limb), COAT, s);
+    add(loft(thin<Ring>([[0.885, 0.026, 0.03, 0.246 * s, 0.072], [0.845, 0.026, 0.038, 0.246 * s, 0.086], [0.8, 0.023, 0.04, 0.242 * s, 0.1], [0.755, 0.015, 0.026, 0.236 * s, 0.108]]), limb), SKIN, s);
   }
-  add(new THREE.CapsuleGeometry(0.17, 0.42, 3, u).scale(1.06, 1, 0.74).translate(0, 1.09, 0), COAT);
-  add(new THREE.SphereGeometry(0.108, u, v + 1).scale(0.95, 1.16, 1).translate(0, 1.55, 0.01), SKIN);
-  add(new THREE.SphereGeometry(0.12, u, v, 0, Math.PI * 2, 0, 1.75).scale(1, 1.12, 1.06).rotateX(-0.42).translate(0, 1.575, -0.008), HAIR);
-  add(new THREE.CylinderGeometry(0.1, 0.125, 0.09, u, 1, true).translate(0, 1.43, 0), SCARF);
-  add(new THREE.BoxGeometry(0.075, 0.34, 0.025).translate(0.05, 1.24, 0.145), SCARF);
-  const g = mergeGeometries(parts)!;
-  for (const p of parts) p.dispose();
+  // The coat: shoulders, chest, waist, and a hem that stands out from the legs.
+  add(loft(thin<Ring>([[1.475, 0.066, 0.07, 0, -0.01], [1.445, 0.13, 0.088, 0, -0.012], [1.395, 0.182, 0.108, 0, -0.008], [1.3, 0.19, 0.124, 0, 0.002], [1.18, 0.178, 0.124, 0, 0.006], [1.08, 0.168, 0.118], [0.98, 0.178, 0.128], [0.88, 0.19, 0.14], [0.8, 0.196, 0.146]]), r), COAT);
+  add(loft([[1.53, 0.052, 0.056, 0, 0], [1.42, 0.058, 0.062, 0, -0.008]], limb), SKIN);
+  // The head: crown, brow, cheeks, jaw and chin, with a nose on it.
+  add(loft(thin<Ring>([[1.752, 0.03, 0.035, 0, -0.005], [1.735, 0.062, 0.074, 0, -0.004], [1.69, 0.082, 0.098, 0, 0], [1.635, 0.086, 0.104, 0, 0.002], [1.59, 0.083, 0.1, 0, 0.005], [1.55, 0.075, 0.09, 0, 0.012], [1.515, 0.058, 0.07, 0, 0.024], [1.492, 0.032, 0.036, 0, 0.044]]), fine ? 14 : 8), SKIN);
+  if (fine) {
+    add(new THREE.ConeGeometry(0.017, 0.052, 5, 1).rotateX(-0.42).translate(0, 1.598, 0.108).deleteAttribute('uv'), SKIN);
+    for (const s of [1, -1]) add(new THREE.SphereGeometry(0.021, 6, 4).scale(0.42, 1.2, 0.8).translate(0.086 * s, 1.602, -0.004).deleteAttribute('uv'), SKIN);
+  }
+  // Hair to the collar on everybody; the shader lets some of it down, and puts a cap or a woolly hat on others.
+  add(loft(thin<Ring>([[1.776, 0.03, 0.034, 0, -0.012], [1.76, 0.068, 0.08, 0, -0.014], [1.715, 0.09, 0.106, 0, -0.014], [1.665, 0.096, 0.105, 0, -0.022], [1.62, 0.094, 0.082, 0, -0.045], [1.57, 0.085, 0.062, 0, -0.056], [1.53, 0.066, 0.04, 0, -0.062]]), r), HAIR);
+  add(loft(thin<Ring>([[1.69, 0.092, 0.07, 0, -0.045], [1.6, 0.102, 0.068, 0, -0.056], [1.5, 0.108, 0.056, 0, -0.078], [1.4, 0.108, 0.044, 0, -0.1], [1.3, 0.085, 0.03, 0, -0.112], [1.24, 0.04, 0.016, 0, -0.114]]), limb), LONG);
+  add(loft(thin<Ring>([[1.808, 0.03, 0.03, 0, -0.01], [1.792, 0.075, 0.085, 0, -0.008], [1.745, 0.1, 0.116, 0, 0], [1.7, 0.103, 0.12, 0, 0.002], [1.678, 0.102, 0.118, 0, 0.004]]), r), CAP);
+  add(loft([[1.505, 0.078, 0.084, 0, 0], [1.475, 0.096, 0.1, 0, 0.002], [1.435, 0.1, 0.106, 0, 0.004], [1.41, 0.084, 0.09, 0, 0.004]], limb), SCARF);
+  add(new THREE.BoxGeometry(0.07, 0.36, 0.02, 1, 3, 1).rotateX(0.06).translate(0.045, 1.25, 0.132).deleteAttribute('uv'), SCARF);
+  const flat = parts.map((g) => {
+    const o = g.toNonIndexed();
+    g.dispose();
+    return o;
+  });
+  const g = mergeGeometries(flat)!;
+  for (const p of flat) p.dispose();
   return g;
 }
 
@@ -55,6 +109,7 @@ export class Throng {
   private trash: { dispose(): void }[] = [];
   private crowd: THREE.InstancedMesh;
   private flags: THREE.InstancedMesh;
+  private shade: THREE.InstancedMesh;
   private home = { main: { value: new THREE.Color() }, trim: { value: new THREE.Color() } };
   private u = { uTime: { value: 0 }, uUp: { value: 0 }, uWoe: { value: 0 }, uBy: { value: new THREE.Vector3(1e6, 0, 0) } };
 
@@ -64,7 +119,7 @@ export class Throng {
     const fine = ctx.quality === 'high';
     const n = seats.length;
     const g = this.keep(person(fine));
-    const mat = this.keep(new THREE.MeshStandardMaterial({ roughness: 0.9 }));
+    const mat = this.keep(new THREE.MeshStandardMaterial({ roughness: 0.82 }));
     const dye = (name: string) => {
       const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
       g.setAttribute(name, a);
@@ -80,8 +135,8 @@ export class Throng {
           '#include <common>',
           `#include <common>
           attribute vec2 aPart; attribute vec3 aCoat, aHairC, aSkinC; attribute vec2 aOwn;
-          uniform float uTime, uUp, uWoe; uniform vec3 uHome, uTrim, uBy;
-          varying vec3 vDye;
+          uniform float uTime, uUp, uWoe; uniform vec3 uBy;
+          varying vec3 vP, vCoat, vHair, vSkin; varying vec4 vWho; varying float vGlad;
           mat2 turned(float a) { float s = sin(a), c = cos(a); return mat2(c, -s, s, c); }`,
         )
         .replace(
@@ -91,14 +146,18 @@ export class Throng {
           float near = 1.0 - smoothstep(7.0, 24.0, distance(instanceMatrix[3].xz, uBy.xz));
           float up = smoothstep(aOwn.x * 0.55, aOwn.x * 0.55 + 0.4, max(uUp, near));
           float t = uTime * (5.4 + 1.8 * aOwn.y) + aOwn.x * 40.0;
-          float arm = aPart.y * (0.1 + 0.05 * sin(t * 0.17) + up * (2.45 + 0.35 * sin(t * 1.3)) + uWoe * (1.0 - up) * step(0.45, aOwn.y) * 2.2);
+          // Right up or not at all: nobody stands with them straight out.
+          float hands = smoothstep(0.38, 0.72, up);
+          float arm = aPart.y * (0.1 + 0.05 * sin(t * 0.17) + hands * (2.5 + 0.32 * sin(t * 1.3)) + uWoe * (1.0 - up) * step(0.45, aOwn.y) * 2.2);
           if (aPart.y != 0.0) objectNormal.xy = turned(-arm) * objectNormal.xy;`,
         )
         .replace(
           '#include <begin_vertex>',
           `vec3 transformed = position;
           if (aPart.y != 0.0) {
-            vec2 joint = vec2(aPart.y * 0.19, 1.36);
+            vec2 joint = vec2(aPart.y * 0.185, 1.39);
+            // The elbow gives as it goes up.
+            transformed.z += up * 0.12 * (1.0 - smoothstep(0.75, 1.15, transformed.y));
             transformed.xy = joint + turned(-arm) * (transformed.xy - joint);
             // Woe is hands on the head.
             transformed.x = mix(transformed.x, transformed.x * 0.55, uWoe * (1.0 - up) * step(0.45, aOwn.y) * smoothstep(1.4, 1.7, transformed.y));
@@ -106,19 +165,114 @@ export class Throng {
           transformed.y += up * abs(sin(t)) * (0.1 + 0.2 * aOwn.y);
           transformed.x += 0.03 * sin(t * 0.21) * transformed.y;
           transformed.z += (0.02 * sin(t * 0.13) - 0.05 * uWoe) * transformed.y;
-          vec3 mark = aOwn.y > 0.5 ? uHome : uTrim;
-          float stripe = step(0.5, fract(position.y * 11.0));
-          vDye = aPart.x < 0.5 ? (aOwn.x < 0.42 ? (position.y > 1.17 && position.y < 1.27 && aPart.y == 0.0 ? uTrim : uHome) : aCoat)
-            : aPart.x < 1.5 ? aSkinC : aPart.x < 2.5 ? (aOwn.y > 0.72 ? mix(uTrim, uHome, step(1.62, position.y)) : aHairC)
-            : aPart.x < 3.5 ? aCoat * 0.35 + 0.012 : mix(uHome, uTrim, stripe);
-          // Darker towards the ground, where they stand in each other's light.
-          vDye *= 0.5 + 0.5 * smoothstep(0.1, 1.2, position.y);`,
+          // Everybody is cut from the one cloth, so a few things are let out, taken in or left off.
+          vec3 head = vec3(0.0, 1.62, -0.02);
+          float hat = step(0.72, aOwn.y), let = step(0.5, fract(aOwn.x * 7.31)), old = fract(aOwn.y * 13.7);
+          if (aPart.x > 4.5 && aPart.x < 5.5 && let < 0.5) transformed.xyz = head + vec3(0.0, transformed.y - position.y, 0.0);
+          if (aPart.x > 5.5 && aPart.x < 6.5 && hat < 0.5) transformed.xyz = head + vec3(0.0, transformed.y - position.y, 0.0);
+          // Not everybody has a scarf, whatever about a jersey.
+          if (aPart.x > 3.5 && aPart.x < 4.5 && fract(aOwn.x * 5.13) < 0.55) transformed = vec3(0.0, transformed.y - position.y + 1.4, 0.0);
+          // Long coats and short jackets.
+          if (aPart.x < 0.5 && aPart.y == 0.0) {
+            float hem = 1.0 - smoothstep(0.8, 1.08, position.y);
+            float drop = aOwn.x < 0.42 ? -0.05 : let > 0.5 && old > 0.35 ? 0.34 : old > 0.8 ? 0.2 : -0.04 + 0.05 * old;
+            transformed.y -= hem * drop;
+            transformed.xz *= 1.0 + hem * max(0.0, drop) * 0.35;
+            // Some eat well.
+            transformed.z += 0.05 * step(0.7, fract(aOwn.x * 3.77)) * smoothstep(0.82, 1.04, position.y) * (1.0 - smoothstep(1.04, 1.3, position.y)) * max(0.0, normal.z);
+          }
+          vP = position; vCoat = aCoat; vHair = aHairC; vSkin = aSkinC; vWho = vec4(aPart, aOwn); vGlad = up;`,
         );
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vDye;')
-        .replace('#include <color_fragment>', 'diffuseColor.rgb = vDye;');
+        .replace('#include <common>', `#include <common>
+          varying vec3 vP, vCoat, vHair, vSkin; varying vec4 vWho; varying float vGlad; uniform vec3 uHome, uTrim; float fold;
+          float blot(vec2 p, vec2 at, vec2 r) { vec2 d = (p - at) / r; return 1.0 - smoothstep(0.6, 1.15, dot(d, d)); }`)
+        .replace('#include <color_fragment>', `
+          int part = int(vWho.x + 0.5);
+          vec2 own = vWho.zw;
+          bool sleeve = abs(vWho.y) > 0.01;
+          vec3 mark = own.y > 0.5 ? uHome : uTrim;
+          float old = fract(own.y * 13.7);
+          vec3 c;
+          float ax = abs(vP.x);
+          if (part == 0) {
+            bool jersey = own.x < 0.42;
+            c = vCoat;
+            if (jersey) {
+              c = uHome * 0.86;
+              if (!sleeve && vP.y > 1.17 && vP.y < 1.27) c = uTrim;
+              if (sleeve && vP.y < 0.925) c = uTrim;
+              if (vP.y > 1.43) c = uTrim;
+            } else {
+              // A zip or buttons, a collar, a pocket and a hem.
+              if (!sleeve && vP.z > 0.0) {
+                c *= 1.0 - 0.45 * (1.0 - smoothstep(0.004, 0.009, ax));
+                c *= 1.0 - 0.35 * (1.0 - smoothstep(0.002, 0.006, abs(vP.y - 0.97 - 0.5 * (ax - 0.1)))) * step(0.075, ax) * step(ax, 0.135);
+              }
+              if (vP.y > 1.42) c *= 0.7;
+              if (sleeve && vP.y < 0.92) c *= 0.72;
+              // Wool, wax or tweed.
+              if (old > 0.6) c *= 0.86 + 0.28 * step(0.5, fract((vP.x + vP.y) * 34.0)) * step(0.5, fract((vP.y - vP.x) * 34.0));
+            }
+            // Folds, where the cloth hangs and where it is pulled in.
+            fold = sin(vP.y * 37.0 + ax * 34.0 + own.x * 60.0 + 1.5 * sin(vP.x * 19.0 + own.y * 30.0)) * (0.35 + 0.65 * smoothstep(-0.3, 0.8, sin(vP.y * 11.0 - vP.x * 14.0 + own.y * 40.0)));
+            if (sleeve) fold = sin(vP.y * 58.0 + vP.z * 40.0 + own.x * 50.0) * (0.25 + 0.75 * (1.0 - smoothstep(0.05, 0.14, abs(vP.y - 1.12))));
+            c *= 0.9 + 0.1 * fold;
+            if (!sleeve) c *= 1.0 - 0.28 * smoothstep(0.13, 0.19, ax) * (1.0 - smoothstep(1.3, 1.4, vP.y));
+          } else if (part == 1) {
+            c = vSkin;
+            if (!sleeve && vP.y > 1.48) {
+              vec2 f = vec2(ax, vP.y);
+              float front = step(0.02, vP.z);
+              c = mix(c, c * vec3(1.12, 0.72, 0.66), 0.32 * blot(f, vec2(0.05, 1.586), vec2(0.026, 0.02)) * front);
+              float eye = blot(f, vec2(0.033, 1.627), vec2(0.0155, 0.0085)) * front;
+              c = mix(c, c * 0.72, 0.8 * blot(f, vec2(0.033, 1.634), vec2(0.026, 0.018)) * front);
+              c = mix(c, vec3(0.52, 0.49, 0.46), eye);
+              c = mix(c, vec3(0.07, 0.06, 0.06), blot(f, vec2(0.032, 1.627), vec2(0.0075, 0.0085)) * front);
+              c = mix(c, vHair * 0.6, 0.85 * blot(f, vec2(0.036, 1.652 + 0.1 * (ax - 0.036)), vec2(0.024, 0.0055)) * front);
+              // Most are smiling, and they shout when it goes over.
+              vec2 lip = vec2(vP.x, vP.y - (0.35 + old) * 6.0 * ax * ax);
+              c = mix(c, vec3(0.45, 0.13, 0.11) * (0.5 + vSkin), 0.75 * blot(lip, vec2(0.0, 1.545), vec2(0.029, 0.006 + 0.01 * vGlad)) * front);
+              c = mix(c, vec3(0.1, 0.02, 0.02), blot(lip, vec2(0.0, 1.545), vec2(0.022, 0.0125)) * smoothstep(0.3, 0.8, vGlad) * front);
+              // A beard on some of those with their hair short.
+              if (fract(own.x * 7.31) < 0.5 && old > 0.62) {
+                float chin = (1.0 - smoothstep(1.545, 1.585, vP.y + 0.35 * (0.09 - ax))) * step(0.0, vP.z);
+                c = mix(c, vHair * 0.85, chin * 0.85 * (1.0 - blot(vP.xy, vec2(0.0, 1.546), vec2(0.026, 0.008))));
+              }
+              c *= 0.72 + 0.28 * smoothstep(1.48, 1.53, vP.y);
+            } else if (!sleeve) c *= 0.6;
+          } else if (part == 2 || part == 5) {
+            c = vHair * (0.78 + 0.34 * sin(vP.x * 210.0 + vP.y * 26.0 + own.x * 9.0) * 0.5 + 0.12);
+            if (part == 5) c *= 0.7 + 0.3 * smoothstep(1.25, 1.6, vP.y);
+          } else if (part == 6) {
+            c = own.y > 0.86 ? vCoat * 0.55 : mix(uTrim, uHome, step(0.5, fract(vP.y * 19.0)));
+            c *= 0.9 + 0.1 * sin(atan(vP.x, vP.z) * 40.0);
+          } else if (part == 3) {
+            // Jeans, or whatever else was clean.
+            c = own.x > 0.5 ? vec3(0.05, 0.085, 0.16) * (0.7 + old) : vCoat * 0.3 + 0.015;
+            fold = sin(vP.y * 60.0 + vP.x * 40.0) * (1.0 - smoothstep(0.1, 0.24, abs(vP.y - 0.5)));
+            c *= 1.0 + 0.1 * sin(vP.y * 60.0 + vP.x * 40.0) * (1.0 - smoothstep(0.1, 0.24, abs(vP.y - 0.5)));
+          } else if (part == 7) {
+            c = own.y > 0.6 ? vec3(0.035, 0.05, 0.03) : vec3(0.05, 0.032, 0.022);
+            if (vP.y < 0.016) c = own.x > 0.7 ? vec3(0.5) : vec3(0.02);
+          } else {
+            c = mix(uHome, uTrim, step(0.5, fract(vP.y * 11.0)));
+            fold = sin(vP.y * 90.0 + vP.x * 60.0) * 0.5;
+          }
+          // Darker towards the ground, where they stand in each other's light.
+          diffuseColor.rgb = c * (0.5 + 0.5 * smoothstep(0.1, 1.2, vP.y));`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          {
+            // The folds stand up from the cloth, as far off as they can still be made out.
+            float h = fold * 0.0055;
+            vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition);
+            vec3 r1 = cross(py, normal), r2 = cross(normal, px);
+            float det = dot(px, r1);
+            vec3 bent = normalize(abs(det) * normal - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2) * -1.0);
+            normal = normalize(mix(normal, bent, 1.0 - smoothstep(9.0, 20.0, length(vViewPosition))));
+          }`);
     };
-    mat.customProgramCacheKey = () => 'gaa-gate';
+    mat.customProgramCacheKey = () => 'gaa-gate-4';
     const crowd = (this.crowd = new THREE.InstancedMesh(g, mat, n));
     const c = new THREE.Color();
     const m = new THREE.Matrix4();
@@ -137,6 +291,21 @@ export class Throng {
       own.setXY(i, pick(i, 12), pick(i, 13));
     }
     crowd.frustumCulled = false;
+
+    // The dark patch under each of them, without which they would be floating.
+    const patch = this.keep(new THREE.CircleGeometry(0.46, 14).rotateX(-Math.PI / 2).translate(0, 0.035, 0.02));
+    const under = this.keep(new THREE.MeshBasicMaterial({ color: 0x0c1210, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+    under.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vOut;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOut = position.xz / 0.46;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vOut;')
+        .replace('#include <color_fragment>', 'float far = min(1.0, dot(vOut, vOut)); diffuseColor.a = 0.62 * (1.0 - far) * (1.0 - far);');
+    };
+    under.customProgramCacheKey = () => 'gaa-gate-under';
+    const shade = (this.shade = new THREE.InstancedMesh(patch, under, n));
+    shade.instanceMatrix = crowd.instanceMatrix;
+    shade.frustumCulled = false;
+    shade.renderOrder = 1;
     crowd.receiveShadow = fine;
 
     // One in every nine brought a flag.
@@ -182,7 +351,7 @@ export class Throng {
       flags.setMatrixAt(i, m);
     }
     flags.frustumCulled = false;
-    this.object.add(crowd, flags);
+    this.object.add(crowd, shade, flags);
     this.fill(1);
   }
 
@@ -196,6 +365,7 @@ export class Throng {
     this.home.main.value.set(mine?.main ?? 0x1d4f9e);
     this.home.trim.value.set(mine?.trim ?? 0xf1ecdc);
     this.crowd.count = Math.round(this.crowd.instanceMatrix.count * share);
+    this.shade.count = this.crowd.count;
     this.flags.count = Math.round(this.flags.instanceMatrix.count * share);
   }
 
@@ -210,6 +380,7 @@ export class Throng {
 
   dispose(): void {
     this.crowd.dispose();
+    this.shade.dispose();
     this.flags.dispose();
     for (const t of this.trash) t.dispose();
   }

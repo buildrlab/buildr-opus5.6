@@ -233,6 +233,26 @@
           return 44;
         };
       } },
+    cave: { seed: 'sedge-17', lit: 0, seconds: 3, bot: false, hands: true,
+      setup() {
+        door('cave');
+        const { beach } = k.world.sites.cave, b = k.game.currach.afloat, to = beach.position;
+        const row = () => {
+          k.rig.yaw = Math.atan2(to.x - b.position.x, to.z - b.position.z);
+          k.input.script = { x: 0, y: 1, run: false, jumpHeld: false, shield: false };
+        };
+        for (let i = 0; i < 30 * 90 && Math.hypot(b.position.x - to.x, b.position.z - to.z) > 18.5; i++) { row(); k.step(1 / 30); }
+        const at = b.position.clone(), sin = Math.sin(beach.yaw), cos = Math.cos(beach.yaw);
+        return (t, position, target) => {
+          row();
+          at.lerp(b.position, 0.3);
+          // Over her shoulder and up, towards the old boat on the wall.
+          const back = 5.8 - t * 0.35, side = 2.9 - t * 0.2;
+          position.set(at.x - sin * back + cos * side, 2.4, at.z - cos * back - sin * side);
+          target.set(at.x + sin * 4.6 + cos * 0.2, 1.45, at.z + cos * 4.6 - sin * 0.2);
+          return 56;
+        };
+      } },
     race: { seed: 'wild-gannet-7', lit: 0, seconds: 3.7, bot: false, hands: true,
       setup() {
         const sport = door('race');
@@ -247,17 +267,20 @@
           }
           k.input.script = { x, y: 0.9, run: sport.course.bend(sport.s + 6) > 16 && sport.wind > 0.2, jumpHeld: false, shield: false };
         };
-        for (let i = 0; i < 30 * 60 && !(sport.phase === 'race' && sport.s > 46); i++) { ride(); k.step(1 / 30); }
+        // Home for the first time, past everybody who came to watch.
+        for (let i = 0; i < 30 * 120 && !(sport.phase === 'race' && sport.s > sport.course.length - 34); i++) { ride(); k.step(1 / 30); }
         const p = S.player.position, at = p.clone();
-        let yaw = sport.yaw;
+        let yaw = sport.yaw, side = null;
         return (t, position, target) => {
           ride();
           at.lerp(p, 0.4);
           yaw += Math.atan2(Math.sin(sport.yaw - yaw), Math.cos(sport.yaw - yaw)) * 0.06;
-          // Ahead of them on the wet sand, looking back.
-          const a = yaw + 0.5 - t * 0.05, d = 8.6 - t * 0.5;
+          // Ahead of them on the far side from the crowd, looking back across.
+          const far = Math.atan2(at.x - sport.heart.x, at.z - sport.heart.z), turn = Math.atan2(Math.sin(far - yaw), Math.cos(far - yaw));
+          side ??= Math.sign(turn);
+          const a = yaw + side * (0.62 + t * 0.12), d = 7.4;
           position.set(at.x + Math.sin(a) * d, 0, at.z + Math.cos(a) * d);
-          position.y = Math.max(at.y - 0.3, ground(position.x, position.z) + 0.7);
+          position.y = Math.max(at.y - 0.1, ground(position.x, position.z) + 0.9);
           target.set(at.x - Math.sin(yaw) * 1.5, at.y + 0.5, at.z - Math.cos(yaw) * 1.5);
           return 46;
         };

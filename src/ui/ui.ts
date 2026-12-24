@@ -1,3 +1,5 @@
+import { ShellCard, shellRow } from './shells';
+import { LiveKeys } from './keys';
 import { PadMenu } from './pad';
 import { COUNTIES, PRIZES } from '../game/colours';
 import type { Device, Input } from '../core/input';
@@ -20,7 +22,7 @@ const named = (label: string): string => {
 };
 
 export type Hint =
-  | 'whistle' | 'move' | 'follow' | 'fire' | 'shield' | 'relight' | 'lost' | 'shards' | 'carry' | 'aim' | 'leap' | 'glide' | 'rise' | 'launch' | 'chimes' | 'gather' | 'gap' | 'stay' | 'all' | 'ride' | 'snap' | 'session' | 'row';
+  | 'whistle' | 'move' | 'follow' | 'fire' | 'shield' | 'relight' | 'lost' | 'shards' | 'carry' | 'aim' | 'leap' | 'glide' | 'rise' | 'launch' | 'chimes' | 'gather' | 'gap' | 'stay' | 'all' | 'ride' | 'snap' | 'session' | 'row' | 'cave' | 'pub';
 
 export interface EndingInfo {
   lines: string[];
@@ -61,7 +63,7 @@ export interface TitleInfo {
   finished: boolean;
   begin(fresh: boolean): void;
   /** Ways straight to one of the pleasures of the island, for those with only a few minutes. */
-  doors: { id: string; label: string; go(): void }[];
+  doors: { id: string; label: string; /** How many of its three shells she has, or null if it has none to give. */ shells: number | null; go(): void }[];
   newIsland(): void;
   /** The day's games, on the day's island. */
   pattern(): void;
@@ -134,6 +136,10 @@ const HINTS: Record<Hint, (d: Device) => string> = {
     ? 'Left thumb rows. Push right out to pull harder. Bright floats mark the lobster pots.'
     : d === 'gamepad' ? `Left stick rows. Hold ${KEY.run[d]} to pull harder. Bright floats mark the lobster pots.`
       : `${key('W')}${key('A')}${key('S')}${key('D')} row. Hold ${KEY.run[d]} to pull harder. Bright floats mark the lobster pots.`,
+  cave: (d) => d === 'touch'
+    ? 'Left thumb rows. Go in under the arch, right to the back.'
+    : `${d === 'gamepad' ? 'Left stick rows.' : `${key('W')}${key('A')}${key('S')}${key('D')} row.`} Go in under the arch, right to the back.`,
+  pub: () => 'Walk up to anything: the players, the slate, the shelf, the coats.',
   all: () => 'That is every page. All that is left is to wander.',
 };
 
@@ -165,6 +171,8 @@ export class Ui {
       <div class="hud" data-el="hud">
         <div class="lamps" data-el="lamps" role="img" aria-label="Lighthouses lit: 0 of 5">${'<i></i>'.repeat(LAMPS)}</div>
         <button class="round" data-el="menuButton" aria-label="Menu">${icons.menu}</button>
+        <button class="quit" data-el="quit"></button>
+        <p class="goal" data-el="goal"><i>${icons.way}</i><span></span></p>
         <div class="flame" data-el="flame" role="img" aria-label="Lantern flame">
           <svg viewBox="0 0 48 64"><path class="glass" d="M14 16h20l5 34H9Z"/><path class="frame" d="M14 16h20l5 34H9ZM17 16c0-8 14-8 14 0M24 4v4M8 56h32"/>
           <path class="fire" data-el="fire" d="M24 48c-6 0-8.5-3.8-8.5-7.7 0-5.5 5.6-7.8 6.3-14.3 5.6 2.8 10.7 7.6 10.7 14.3C32.5 44.2 30 48 24 48Z"/></svg>
@@ -198,10 +206,15 @@ export class Ui {
       if (this.hintNow === 'whistle' || this.hintNow === 'lost' || this.hintNow === 'gap' || this.hintNow === 'stay' || this.hintNow === 'session') input.press('whistle');
     });
     this.el.menuButton.addEventListener('click', () => input.press('pause'));
+    this.el.quit.addEventListener('click', () => this.onQuit());
+    new LiveKeys(this.root);
+    this.earned = new ShellCard(this.root);
     this.wireTouch();
     input.onDevice = (d) => this.setDevice(d);
     this.setDevice(input.device);
   }
+
+  earned!: ShellCard;
 
   private wireTouch(): void {
     this.root.querySelectorAll<HTMLElement>('[data-t]').forEach((b) => {
@@ -326,6 +339,27 @@ export class Ui {
     e.classList.add('on');
   }
 
+  /** Out of the game in hand. */
+  onQuit: () => void = () => {};
+  /** The way out, for the games that have no button of their own for it. */
+  quit(device: Device | null): void {
+    const { quit } = this.el;
+    const html = !device ? '' : `${device === 'touch' ? '' : `<kbd>${device === 'gamepad' ? 'B' : 'X'}</kbd> `}Leave`;
+    if (quit.innerHTML !== html) quit.innerHTML = html;
+  }
+
+  private aimed = '';
+  /** What there is to do out here, how far it is, and an arrow `turn` radians round to the right from straight ahead. */
+  goal(text: string | null, turn = 0): void {
+    const { goal } = this.el;
+    if (text !== this.aimed) {
+      this.aimed = text ?? '';
+      goal.classList.toggle('on', !!text);
+      if (text) goal.lastElementChild!.textContent = text;
+    }
+    if (text) (goal.firstElementChild as HTMLElement).style.transform = `rotate(${turn.toFixed(2)}rad)`;
+  }
+
   /** A place's name, large, for a few seconds. */
   place(irish: string, english: string): void {
     const box = this.el.place;
@@ -437,7 +471,7 @@ export class Ui {
         <h1><span>Skerrylight</span></h1>
         <p class="tag">${escape(info.tagline)}</p>
         <div class="row">${start}<button data-a="today">Today’s Pattern Day</button></div>
-        ${info.doors.length ? `<p class="straight">Or go straight to</p><div class="gallery">${info.doors.map((d) => `<button data-a="${d.id}">${picture(d.id)}<span>${named(d.label)}</span></button>`).join('')}</div>` : ''}
+        ${info.doors.length ? `<p class="straight">Or go straight to</p><div class="gallery">${info.doors.map((d) => `<button data-a="${d.id}">${picture(d.id)}${d.shells === null ? '' : shellRow(d.shells)}<span>${named(d.label)}</span></button>`).join('')}</div>` : ''}
         <form class="chart">
           <label for="seed">Chart of Inishfan</label>
           <input id="seed" value="${escape(info.seed)}" spellcheck="false" autocapitalize="none" autocomplete="off" maxlength="40">

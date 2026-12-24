@@ -2,6 +2,7 @@ import type { Audio, Ctx, GameEvents, GameState, Surface } from '../core/types';
 import { story } from '../story';
 import { Ambience } from './ambience';
 import { Bank } from './bank';
+import { Body } from './body';
 import { offerDesk } from './guest';
 import { Mixer } from './mixer';
 import { Music } from './music';
@@ -11,6 +12,7 @@ import { calloutSounds } from './callout';
 import { Folk } from './folk';
 import { gameSounds } from './games';
 import { pitchSounds } from './pitch';
+import { Places } from './places';
 import { Saddle } from './pony';
 import { Room } from './room';
 import { Swans } from './swans';
@@ -54,8 +56,6 @@ const CALLS: Record<string, { key: string; gain: number; reach: number; room?: n
   swallow: { key: 'finch', gain: 0.12, reach: 14, rate: 1.35 },
 };
 
-const STEP_GAIN: Record<Surface, number> = { sand: 0.2, grass: 0.19, heather: 0.19, rock: 0.2, wood: 0.24, shingle: 0.24, water: 0.24 };
-const DOG_STRIDE = 0.42;
 
 /** What is coming out of the speakers at `when`, on the audio clock. Sound leaves later than it is asked for, by far more on some headphones. */
 function heard(ac: BaseAudioContext, when: number): number {
@@ -76,16 +76,12 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   const tune = story.tune(ctx.rng('tune'));
   const { events, world } = ctx;
   const bank = new Bank(rng, tune, ctx.quality === 'low');
-  let desk: { ac: BaseAudioContext; mixer: Mixer; music: Music; ambience: Ambience; nearby: Nearby; saddle: Saddle; currach: Currach; room: Room } | undefined;
+  let desk: { ac: BaseAudioContext; mixer: Mixer; music: Music; ambience: Ambience; nearby: Nearby; saddle: Saddle; currach: Currach; room: Room; places: Places; body: Body } | undefined;
   let last: GameState | undefined;
   let ducked = 0;
   let volume: [number, number, number] = [1, 1, 1];
   let slow = 0;
-  let foot = 0;
   let hush = 0;
-  let dogWalked = 0;
-  let dogX = 0, dogZ = 0;
-  let pantAt = 0;
   let kindling = false;
   /** The sun is on the back wall of the tomb. */
   let dawned = false;
@@ -97,28 +93,10 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     desk?.mixer.place(key, at, { gain, reach, room, rate, delay });
   const vary = (by: number) => 1 + (rng() * 2 - 1) * by;
 
-  /** The ground underfoot, and how long it has been the same: the ear stops listening to a path after a while, so the path need not shout. */
-  let ground: Surface | undefined;
-  let worn = 0;
-  let steppedAt = 0;
-  let loose = 9;
-  /** What a foot now and then finds that the last one did not. */
-  const FOUND: Partial<Record<Surface, readonly [key: string, gain: number, rate: number]>> = { shingle: ['rock', 0.09, 1.5], rock: ['shingle', 0.08, 1.35], grass: ['weed', 0.1, 1.3], heather: ['weed', 0.12, 1.05], sand: ['shingle', 0.05, 1.5] };
-
   const step = (under: Surface, speed: number, weight = 1) => {
-    const surface = last?.inside ? 'wood' : under;
-    // Left foot, right foot.
-    foot = -foot || 1;
-    const push = Math.min(1.25, 0.5 + speed * 0.1) * weight;
-    const now = desk?.ac.currentTime ?? 0;
-    worn = surface === ground && now - steppedAt < 3 ? Math.min(1, worn + 0.022) : worn * 0.35;
-    ground = surface; steppedAt = now;
-    const found = FOUND[surface];
-    if (--loose < 0) { loose = 5 + Math.floor(11 * rng()); if (found && weight === 1) play(found[0], found[1] * push * vary(0.3), { rate: found[2] * vary(0.18), pan: foot * 0.2, delay: 0.03 + 0.07 * rng(), room: 0.08 }); }
-    play(surface, STEP_GAIN[surface] * push * (1 - 0.42 * worn) * vary(0.24), { rate: (1 + 0.025 * foot) * vary(0.11), lowpass: worn > 0.3 ? 9000 - 4200 * worn * rng() : undefined, pan: foot * 0.09, room: surface === 'rock' || surface === 'wood' ? 0.16 : 0.05 });
-    if (last?.inside) { desk?.room.step(push); return; }
-    if (last && desk?.nearby.onSeabed(last)) play('water', 0.07 * push, { rate: 1.15 * vary(0.2), room: 0.1 });
-    if (surface !== 'water' && (last?.storm ?? 0) > 0.6 && rng() < 0.3) play('water', 0.05 * push, { rate: 1.3 * vary(0.2) });
+    if (!desk) return;
+    desk.body.step(under, speed, weight, last, !!last && desk.nearby.onSeabed(last));
+    if (last?.inside) desk.room.step(Math.min(1.25, 0.5 + speed * 0.1) * weight);
   };
 
   const pitch = pitchSounds(events, () => desk, ctx.rng('crowd'));
@@ -258,7 +236,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   };
 
   const open = (ac: BaseAudioContext) => {
-    const mixer = new Mixer(ac, bank, rng);
+    const mixer = new Mixer(ac, bank, rng, ctx.quality !== 'low');
     desk = {
       ac, mixer,
       music: new Music(mixer, bank, ctx.rng('music'), events, tune, world?.sites, world),
@@ -266,6 +244,8 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       nearby: new Nearby(mixer, rng, world),
       saddle: new Saddle(mixer, ctx.rng('saddle')),
       currach: new Currach(mixer, ctx.rng('currach')),
+      places: new Places(mixer, ctx.rng('places'), world),
+      body: new Body(mixer, ctx.rng('body'), world),
       room: new Room(mixer, ctx.rng('room'), () => world?.object?.userData.pubRoom),
     };
     mixer.volume(...volume);
@@ -320,7 +300,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     update(dt, state) {
       last = state;
       if (!desk) return;
-      const { mixer, music, ambience, nearby, saddle, currach, room, ac } = desk;
+      const { mixer, music, ambience, nearby, saddle, currach, room, places, body, ac } = desk;
       mixer.listen(ctx.camera);
       mixer.inside(!!state.inside);
       music.update(state);
@@ -338,7 +318,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
         slow = 0;
         mixer.tryRoom();
         music.balance(state, ac.currentTime);
-        ambience.update(state, hush);
+        ambience.update(state, hush, places.update(state));
         if (!state.inside) nearby.update(state, hush);
         room.update(state);
         pitch.update();
@@ -348,18 +328,14 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       if (kindle && !kindling) {
         const p = state.player.position;
         if (world?.sites.lighthouses.some((s) => Math.hypot(s.position.x - p.x, s.position.z - p.z) < 12)) {
-          play('door', 0.4, { rate: 1.3, room: 0.7 });
-          for (let i = 0; i < 6; i++) play('rock', 0.17 + 0.012 * i, { delay: 0.75 + 0.235 * i, rate: 0.92 + 0.02 * i, pan: i % 2 ? 0.2 : -0.2, room: 0.95 });
+          mixer.space('stairs', 1);
+          play('door', 0.4, { rate: 1.3, room: 0.4 });
+          for (let i = 0; i < 6; i++) play('rock', 0.17 + 0.012 * i, { delay: 0.75 + 0.235 * i, rate: 0.92 + 0.02 * i, pan: i % 2 ? 0.2 : -0.2, room: 0.3 });
         }
       }
+      if (kindling && !kindle) mixer.space('stairs', 0);
       kindling = kindle;
-      // Four small feet.
-      const d = state.dog.position;
-      const moved = Math.hypot(d.x - dogX, d.z - dogZ);
-      dogX = d.x; dogZ = d.z;
-      if (moved < 1.5 && state.player.mode !== 'glide') dogWalked += moved;
-      if (dogWalked > DOG_STRIDE) { dogWalked %= DOG_STRIDE; place('paw', d, 0.13 * (1 - 0.4 * worn), 4, 0.03, vary(0.2)); }
-      if (state.player.mode === 'still' && !state.cinematic && ac.currentTime > pantAt) { pantAt = ac.currentTime + 14 + 16 * rng(); place('pant', d, 0.14, 4, 0.03, vary(0.05)); }
+      body.update(state, dt);
     },
 
     dispose() {

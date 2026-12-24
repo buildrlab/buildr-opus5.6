@@ -52,6 +52,7 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Unroll the chart.** Each island gets its own ink chart, which fills in as you light lamps and find things. You can keep a copy.
 - **Play Gaelic games.** There is a full pitch beside the second path, and a button on the title screen that goes straight to it. Football: frees off the ground, kicks from the hands, penalties and two-pointers. Hurling: frees, strikes from the hand, penalties and sideline cuts. Aim with the mouse or A and D, and a ring shows where the ball will go. Bosun keeps goal, and remembers your last corner.
 - **Play handball.** One against one in an old alley by the village. Hit it as the ring closes, and go low into the corner to finish it.
+- **Win the shells.** Every game has three to earn, and tells you what the next one takes. The other riders and crews get better as you do.
 - **Draw a crowd.** People come to the pitch to watch, wearing your county's colours, and more of them come the more you score.
 - **Row out to sea.** Take the currach from the pier, with Bosun in the bow, and lift five lobster pots. Dolphins ride beside you, and a basking shark lives in the deep water.
 - **Row into the sea cave.** Go at night, when the water lights up under your oars, and step ashore at the back with your lantern.
@@ -65,7 +66,7 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Run the sheepdog trial.** Send Bosun out round the sheep with A or D, walk him up with W and lie him down with S. Two gates, then the pen, for a score out of 100.
 - **Hear the session.** Once every light is lit, five musicians play outside the pub in the evenings. Sit on the bench as long as you like. The title goes straight there too.
 - **Go inside O'Malley's.** The door is always open, and there's a button for it on the title screen. Inside there's a fire, a map of the island you're on, and the five keepers on the wall. Finish the story and the band moves in.
-- **Wear your county.** Pick any of the 32 counties' colours for her coat and scarf from the menu. Seven more are earned. You can try them on at the pegs in the pub.
+- **Wear your county.** Pick any of the 32 counties' colours for her coat and scarf from the menu. Eight more are earned. You can try them on at the pegs in the pub.
 - **Challenge a friend.** Finish a game and send the link. They land in the same game on the same island with your score to beat, and in the two races a blue flame goes round exactly as you did.
 - **Play Pattern Day.** Five games a day on an island that is the same for everyone, marked out of 500, with a result to send to a friend.
 - **Ride the Púca.** At night, the black horse of the old stories takes you over bogs and walls after the fairy lights.

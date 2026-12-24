@@ -37,7 +37,7 @@ const ANIMALS: readonly [Animal, number][] = [
 
 const PONY: readonly [Animal, number][] = [['whinny', 2], ['snort', 3], ['huff', 3], ['nicker', 2]];
 const BEASTS: readonly [Animal, number][] = [
-  ['robin', 3], ['finch', 2], ['pigeon', 1], ['stag', 2], ['deer', 2], ['goat', 3], ['fox', 1], ['eagle', 2], ['owl', 2],
+  ['robin', 3], ['finch', 2], ['pigeon', 1], ['blackbird', 5], ['wren', 2], ['pipit', 2], ['snipe', 1], ['jackdaw', 3], ['bee', 2], ['stag', 2], ['deer', 2], ['goat', 3], ['fox', 1], ['eagle', 2], ['owl', 2],
 ];
 
 export class Bank {
@@ -79,12 +79,16 @@ export class Bank {
     tuned('tin', 9);
     tuned('cello', 2);
     loop('noise', low ? 7 : 11);
+    add('air', plain, () => dsp.air(low ? 11 : 19, plain, rng));
+    step('heel', low ? 3 : 5); step('swish', 3);
     tuned('concertina', 9);
     tuned('pipes', 9);
     tuned('fiddle', 9, 5);
     add('room', plain, () => dsp.impulse(low ? 1.8 : 3.1, plain, rng));
     for (let i = 0; i < 2; i++) add('whistle', high, () => dsp.whistle(whistleNotes(tune), high, rng, { small: false }));
     loop('rain', 6);
+    for (const k of ['rain-soft', 'rain-water', 'hood'] as const) add(k, high, () => dsp.shower(k, low ? 4 : 6, high, rng));
+    for (const k of ['breath-in', 'breath-out'] as const) for (let i = 0; i < 4; i++) add(k, plain, () => dsp.animal(k, plain, rng));
     add('wave', plain, () => dsp.wave(plain, rng, 0.8));
     add('thunder-near', plain, () => dsp.thunder(plain, rng, true));
     tuned('drones', 1);
@@ -101,6 +105,8 @@ export class Bank {
     loop('fire', 5);
     step('paw', 4);
     for (const k of STEPS.slice(1)) step(k, 4);
+    step('mud', 4); step('lantern', 3); step('tag', 2); step('snow', low ? 2 : 4);
+    for (let i = 0; i < (low ? 1 : 3); i++) add('breaker', plain, () => dsp.breaker(plain, rng, i * 0.5));
     // There may be a pony before there is a light.
     for (const k of ['hoof-grass', 'hoof-rock', 'hoof-sand', 'hoof-water'] as const) step(k, low ? 3 : 5);
     step('tack', 3);
@@ -132,6 +138,9 @@ export class Bank {
     for (const k of ['puca', 'puca-laugh'] as const) add(k, plain, () => dsp.animal(k, plain, rng));
     for (let i = 0; i < (low ? 2 : 4); i++) add('laugh', plain, () => dsp.animal('laugh', plain, rng));
     step('hooves', low ? 2 : 3); step('clash', 2);
+    // Under a roof of one kind or another.
+    for (const k of ['cave', 'tomb', 'alley', 'stairs'] as const) add(k, plain, () => dsp.space(k, plain, rng));
+    step('slosh', 2);
     // The night of a call-out.
     for (const k of ['pier-bell', 'flare-up', 'flare-burst', 'jacket-0', 'jacket-1', 'jacket-2', 'haul', 'gasp', 'horn'] as const) step(k, 1);
     // The room of the pub.

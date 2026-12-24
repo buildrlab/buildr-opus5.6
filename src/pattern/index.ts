@@ -1,4 +1,5 @@
 /** Pattern Day: a saint's day of games from morning to night, on an island that is the same for everyone that day. */
+import { even } from '../game/form';
 import type { EventBus } from '../core/events';
 import type { Scene } from '../core/script';
 import type { Pastime, StoryLine } from '../core/types';
@@ -53,7 +54,7 @@ export class PatternDay {
 
   *run(): Scene {
     const { deps, list } = this;
-    this.on = true;
+    this.on = even.on = true;
     for (const e of list) {
       e.score = null;
       e.note = '';
@@ -114,7 +115,7 @@ export class PatternDay {
       yield* this.run();
       return;
     }
-    this.on = false;
+    this.on = even.on = false;
     deps.settle();
   }
 }

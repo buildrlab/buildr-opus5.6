@@ -289,7 +289,7 @@ const dg = own(new THREE.BufferGeometry());
     const asked = hud.ask(input, this.phase === 'over' && this.t > 0.8);
     if (asked === 'leave') return this.stop();
     if (asked === 'again') this.afresh();
-    const held = input.useHeld;
+    const held = input.useHeld || input.jumpHeld;
     const press = held && !this.wasHeld;
     this.wasHeld = held;
     input.take('use');
@@ -452,6 +452,7 @@ const dg = own(new THREE.BufferGeometry());
     const said = throws < this.postman ? WORDS.record : WORDS.done;
     this.deps.say(said[this.told % said.length]);
     if (this.three) this.threeDone();
+    else this.ctx.events.emit('sport:done', { id: 'bowls', score: clamp(100 - (throws - this.postman + 1) * 9, 25, 100) });
     this.go('over');
     hud.over(true, 'keyboard');
   }
@@ -459,7 +460,7 @@ const dg = own(new THREE.BufferGeometry());
   private tips(device: Input['device']): void {
     const { hud } = this;
     const touch = device === 'touch';
-    const use = touch ? 'the round button' : device === 'gamepad' ? '<kbd>X</kbd>' : '<kbd>E</kbd> or the mouse button';
+    const use = touch ? 'the round button' : device === 'gamepad' ? '<kbd>A</kbd>' : '<kbd>Space</kbd>';
     if (this.phase === 'aim') {
       const turn = touch ? 'Drag to aim' : device === 'gamepad' ? 'Stick to aim' : 'Look or <kbd>A</kbd><kbd>D</kbd> to aim';
       hud.tip(this.throws < 3 ? `${turn}. Hold ${use}, and let go at the top` : `Hold ${use} to throw`);

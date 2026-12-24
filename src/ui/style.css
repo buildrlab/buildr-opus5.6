@@ -26,6 +26,13 @@ button.main:hover { background: #ffe0a6; border-color: #ffe0a6; }
 button.small { padding: 6px 12px; font-size: 16px; }
 :focus-visible, .layer.pad :focus { outline: 2px solid var(--lamp); outline-offset: 3px; }
 kbd { display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75em; padding: 0 0.45em; margin-inline-end: 3px; font: inherit; font-size: 0.86em; color: var(--foam); border: 1px solid rgb(235 230 214 / 0.6); border-radius: 4px; background: rgb(7 20 25 / 0.55); vertical-align: middle; }
+/* Hold: down it goes and fills. Press: a tap, and up again. Pressed for real, it lights. */
+kbd { transition: background 0.12s, color 0.12s, border-color 0.12s, translate 0.08s; }
+.k-hold { background-image: linear-gradient(rgb(255 190 90 / 0.75) 0 0); background-repeat: no-repeat; background-size: 0 100%; animation: k-hold 2.2s ease-in-out infinite; }
+@keyframes k-hold { 0%, 12% { background-size: 0 100%; translate: 0 0; } 20% { translate: 0 2px; } 70% { background-size: 100% 100%; translate: 0 2px; } 80%, 100% { background-size: 100% 0; translate: 0 0; } }
+.k-tap { animation: k-tap 1.1s ease-in-out infinite; }
+@keyframes k-tap { 0%, 55%, 100% { translate: 0 0; box-shadow: 0 0 0 0 rgb(255 190 90 / 0); } 68% { translate: 0 2px; box-shadow: 0 0 0 0 rgb(255 190 90 / 0.7); } 95% { box-shadow: 0 0 0 9px rgb(255 190 90 / 0); } }
+kbd.k-down { animation: none; translate: 0 2px; color: #2a1a08; border-color: var(--lamp); background: var(--lamp); }
 .ico { display: inline-block; width: 26px; height: 26px; vertical-align: middle; }
 .ico svg { width: 100%; height: 100%; display: block; }
 
@@ -44,6 +51,11 @@ kbd { display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75
 .lamps i { width: 9px; height: 9px; rotate: 45deg; border: 1px solid rgb(235 230 214 / 0.75); background: rgb(7 20 25 / 0.4); transition: background 0.8s, box-shadow 0.8s, border-color 0.8s; }
 .lamps i.on { background: var(--lamp); border-color: #fff0cf; box-shadow: 0 0 14px 3px rgb(255 190 90 / 0.65); }
 .round { top: var(--safe); right: var(--safe); width: 44px; height: 44px; padding: 9px; border-radius: 50%; }
+.quit { position: absolute; top: calc(var(--safe) + 4px); right: calc(var(--safe) + 56px); padding: 5px 12px; font-size: 16px; pointer-events: auto; }
+.quit:not(:empty) { opacity: 1; }
+/* On a narrow screen the course runs across the top, so it goes under the menu button. */
+@media (max-width: 640px) { .quit { top: calc(var(--safe) + 56px); right: calc(var(--safe) + 2px); } }
+.quit:empty, .scene .quit, .photographing .quit, #ui:has(.on.over) .quit { display: none; }
 .found { top: calc(var(--safe) + 10px); left: var(--safe); text-shadow: 0 1px 4px #000a; }
 .flame { left: var(--safe); bottom: var(--safe); width: 46px; }
 .flame svg { width: 100%; display: block; overflow: visible; filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.6)); }
@@ -265,7 +277,7 @@ select { font: inherit; font-size: 16px; color: var(--foam); background: #0b1d24
   .ending .note { margin-block: 8px 0; }
   .ending .row { margin-top: 12px; }
 }
-@media (prefers-reduced-motion: reduce) { h1 span, .hint, .card, .sheet, .flame svg { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { h1 span, .k-hold, .k-tap, .hint, .card, .sheet, .flame svg { animation: none !important; } }
 
 /* Her colours: a list beside her, so that she can be seen in them. */
 .dress-layer { place-items: stretch start; background: linear-gradient(90deg, rgb(4 12 16 / 0.8), rgb(4 12 16 / 0.55) 36%, transparent 56%); }
@@ -308,3 +320,30 @@ p.kit small { display: block; font-size: 14px; line-height: 1.2; opacity: 0.8; }
   .photo .note { display: none; }
   .photo.open .note { display: none; }
 }
+
+/* ---- the three shells for a game */
+.shells { display: inline-flex; gap: 2px; font-style: normal; }
+.shells b { display: block; width: 1em; }
+.shells svg { display: block; width: 100%; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.55)); }
+.shells .fan { fill: rgb(6 18 23 / 0.5); stroke: rgb(250 244 228 / 0.6); stroke-width: 1.6; stroke-linejoin: round; }
+.shells .ribs { fill: none; stroke: transparent; stroke-width: 1.4; stroke-linecap: round; }
+.shells .got .fan { fill: #ffd9a8; stroke: #fff3dc; }
+.shells .got .ribs { stroke: #c4733a; }
+.gallery .shells { position: absolute; top: 6px; right: 7px; font-size: 17px; }
+.earned { position: absolute; left: 0; right: 0; top: 40vh; display: grid; justify-items: center; gap: 4px; padding: 0 20px; text-align: center; pointer-events: none; opacity: 0; transition: opacity 0.4s; }
+.earned.on { opacity: 1; }
+.earned .shells { font-size: clamp(38px, 5.4vw, 58px); gap: 8px; }
+.earned.on .shells b { animation: lay-shell 0.5s cubic-bezier(0.2, 1.5, 0.5, 1) both; }
+.earned.on .shells b:nth-child(2) { animation-delay: 0.28s; }
+.earned.on .shells b:nth-child(3) { animation-delay: 0.56s; }
+.earned p { margin: 0; font-size: 19px; text-shadow: 0 0 3px #000c, 0 1px 10px #000c; text-wrap: balance; }
+@keyframes lay-shell { from { opacity: 0; transform: translateY(-26px) rotate(-24deg) scale(1.5); } }
+@media (prefers-reduced-motion: reduce) { .earned.on .shells b { animation: none; } }
+
+/* ---- what there is to do out here, and which way it is */
+.goal { left: var(--safe); top: var(--safe); margin: 0; display: flex; align-items: center; gap: 9px; padding: 6px 13px 6px 8px; font-size: 17px; background: rgb(8 22 28 / 0.62); border-radius: 4px; max-width: min(340px, 60vw); }
+.goal.on { opacity: 1; }
+.goal i { display: block; width: 24px; flex: none; color: var(--lamp); transition: transform 0.12s linear; }
+.goal svg { display: block; width: 100%; }
+.scene .goal, .photographing .goal { opacity: 0; }
+@media (max-width: 640px) { .goal { top: calc(var(--safe) + 30px); font-size: 15px; } }

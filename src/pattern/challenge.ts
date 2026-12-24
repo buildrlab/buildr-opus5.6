@@ -1,4 +1,5 @@
 /** A challenge: one game, one island and one mark to beat, all of it carried in the link. */
+import { even } from '../game/form';
 import type { EventBus } from '../core/events';
 import type { Input } from '../core/input';
 import type { Scene } from '../core/script';
@@ -92,7 +93,7 @@ export class Challenge {
     const { deps, theirs } = this;
     const { how, hour, name } = eventFor(theirs.id)!;
     const { sport } = deps.pastimes.find((p) => p.id === theirs.id)!;
-    this.on = true;
+    this.on = even.on = true;
     if (theirs.run) sport.chase?.(theirs.run);
     yield* deps.goTo(theirs.id, hour);
     let best: Mark | null = null;
@@ -119,7 +120,7 @@ export class Challenge {
       yield () => pick !== '';
       if (pick === 'stay') break;
     }
-    this.on = false;
+    this.on = even.on = false;
     sport.chase?.(null);
     deps.settle();
   }

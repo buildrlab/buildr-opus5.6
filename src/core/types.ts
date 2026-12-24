@@ -241,6 +241,10 @@ export interface GameEvents {
   'alley:wall': { position: THREE.Vector3; speed: number };
   'alley:floor': { position: THREE.Vector3; speed: number };
   /** Any of the games has been played to its end: what it was worth out of 100, and how it is told. */
+  /** Played to its end the ordinary way, where 'sport:result' is kept for the short game of Pattern Day. For the shells only. */
+  'sport:done': { id: string; score: number };
+  /** Shells have been laid down for a finished game: 0..3, and how many are new. */
+  'shells:laid': { count: number; fresh: number };
   'sport:result': { id: string; score: number; note: string; /** How a race was run, for a friend to race against: src/race/chase.ts. */ run?: string };
   /** Something worth a film begins and ends. `label` is the button that keeps it. */
   'film:roll': Record<string, never>;

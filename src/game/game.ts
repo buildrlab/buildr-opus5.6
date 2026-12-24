@@ -1,3 +1,4 @@
+import { ASKS } from './shells';
 import { Currach } from './currach';
 import { Pots } from './pots';
 import type { create as createLife } from '../life';
@@ -413,6 +414,10 @@ export class Game {
     if (!boat.manned && afloat.position.distanceTo(state.player.position) > 160 && afloat.position.distanceTo(boat.mooring.position) > 1) boat.moor();
     boat.update(dt);
     pots.update(state);
+    if (state.player.play || this.busy || state.cinematic || !this.showCave()) {
+      if (boat.manned && !state.player.play && !this.busy && !state.cinematic) this.showPots();
+      else ui.goal(null);
+    }
     if (!boat.manned) return;
     if (afloat.speed > 1) this.sea.out += dt;
     this.updateCave();
@@ -424,6 +429,41 @@ export class Game {
       this.sea.far = true;
       ui.say(this.story.boat.far);
     }
+  }
+
+  /** Near the cave, until she has found what is in it: in, to the back, and up to the wall. True if it has something to say. */
+  private showCave(): boolean {
+    const { cave } = this.world.sites;
+    const { position } = this.state.player;
+    if (!cave || !this.caved.told || seen('cave')) return false;
+    const inside = (this.world.inCave?.(position.x, position.z) ?? 0) > 0.5;
+    if (!this.currach!.manned) {
+      if (!inside) return false;
+      const { carving } = this.world.object!.userData.cave as { carving: THREE.Vector3 };
+      this.point('Something is cut into the wall', carving);
+    } else if (inside) this.point('There is a beach at the very back', cave.beach.position);
+    else {
+      const far = Math.hypot(cave.mouth.position.x - position.x, cave.mouth.position.z - position.z);
+      if (far > 140) return false;
+      this.point(`Into the sea cave, ${Math.max(10, Math.round(far / 10) * 10)} m`, cave.mouth.position);
+    }
+    return true;
+  }
+  private point(text: string, { x, z }: { x: number; z: number }): void {
+    const { position } = this.state.player;
+    this.ui.goal(text, this.camera.yaw - Math.atan2(x - position.x, z - position.z));
+  }
+
+  /** How many pots are up, and the way to the next. */
+  private showPots(): void {
+    const { pots, ui, state } = this;
+    if (!pots || !this.sea.told) return ui.goal(null);
+    const { position } = state.player;
+    const pot = pots.next(position);
+    if (!pot) return ui.goal(null);
+    const far = Math.hypot(pot.position.x - position.x, pot.position.z - position.z);
+    // Told in tens, so that it is not for ever changing.
+    this.point(`Lobster pots ${pots.lifted} of ${pots.items.length}. Next, ${far < 12 ? 'right here' : `${Math.round(far / 10) * 10} m`}`, pot.position);
   }
 
   /** Remarks on whatever has come up beside the boat. */
@@ -493,6 +533,7 @@ export class Game {
       return up >= 1;
     };
     pot.lifted = true;
+    this.ctx.events.emit('sport:done', { id: 'sea', score: (100 * pots.lifted) / pots.items.length });
     if (found) {
       this.ui.say(found.lines);
       this.ui.toast(`${found.name}. ${['One', 'Two', 'Three', 'Four', 'All'][pots.lifted - 1]} ${pots.lifted < 5 ? 'of five pots' : 'five pots'}`);
@@ -583,6 +624,7 @@ export class Game {
     return ledger({
       lit: this.state.lit, pages: this.pagesFound.size, fires: [this.litBraziers.size, this.world.sites.braziers.length],
       places: [places.named.length, places.total], pots: [pots?.items.filter((p) => p.lifted).length ?? 0, pots?.items.length ?? 0], album, favours, dug,
+      games: this.pastimes.map((p) => p.id).filter((id) => id in ASKS && id !== 'wren').concat(this.pots ? ['sea'] : []),
     });
   }
 
@@ -900,8 +942,8 @@ export class Game {
     if (door === 'sea') this.firstRow();
     if (door === 'cave') {
       this.ui.say(CAVE_WORDS.door);
-      this.ui.hint('row');
-      this.director.run(this.dropHint(() => this.sea.out > 7 || !this.currach!.manned, 16, 'row'));
+      this.ui.hint('cave');
+      this.director.run(this.dropHint(() => this.sea.out > 7 || !this.currach!.manned, 16, 'cave'));
     }
     yield* this.fade(0, 1.2);
   }

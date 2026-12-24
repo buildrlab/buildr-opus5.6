@@ -1,5 +1,5 @@
 /** What she can wear: the oilskin she came in, or any county's colours. */
-import { cupWon, landedSalmon, seen } from './ledger';
+import { cupWon, ENOUGH_SHELLS, landedSalmon, seen, shellCoat } from './ledger';
 import { wear } from '../life/player/dress';
 
 export interface Colours { id: string; name: string; main: number; trim: number }
@@ -29,6 +29,7 @@ export const PRIZES: readonly (Colours & { how: string; won(share: number): bool
   { id: 'swan', name: 'Swan', main: 0xe6e8e6, trim: 0x20242a, how: 'Wait for the evening at the lough', won: () => seen('lir') },
   { id: 'seafire', name: 'Sea fire', main: 0x10355c, trim: 0x35b6f2, how: 'Find the carving in the sea cave', won: () => seen('cave') },
   { id: 'eve', name: 'Christmas jumper', main: 0xb3171c, trim: 0xf1ece0, how: 'Light the candles in the village at Christmas', won: () => seen('eve') },
+  { id: 'shell', name: 'Mother of pearl', main: 0xe9b7ae, trim: 0xf6efe6, how: `Win ${ENOUGH_SHELLS} shells at the games`, won: shellCoat },
   { id: 'cup', name: 'The cup', main: 0x23262b, trim: 0xd8d4c4, how: 'Beat every mark on the slate', won: cupWon },
   { id: 'gold', name: "Keeper's gold", main: 0xd99a1c, trim: 0x6d1530, how: 'Do everything there is to do', won: (share) => share >= 100 },
 ];

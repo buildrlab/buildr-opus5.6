@@ -1,6 +1,7 @@
 /** The currach race: out round the buoy and home against two other boats. She pulls when the ring closes. The core hands over the player and the camera while `active`. */
 import * as THREE from 'three';
 import type { ColliderIndex } from '../core/colliders';
+import { Form } from '../game/form';
 import type { Input } from '../core/input';
 import { clamp, damp, dampAngle, lerp, smooth } from '../core/math';
 import type { Player } from '../core/player';
@@ -84,6 +85,7 @@ class Rowing implements Sport {
   private fresh = true;
   private along = [0, 0, 0];
   private mark: Mark = { x: 0, z: 0, yaw: 0 };
+  private form = new Form(`${KEY}form`);
   private random;
 
   constructor(private ctx: Ctx, private deps: Deps, private course: Course) {
@@ -184,7 +186,7 @@ class Rowing implements Sport {
     const first = this.random() < 0.5 ? 0 : 1;
     this.rivals.forEach((r, i) => {
       this.moorAt(r.boat, LANES[i]);
-      Object.assign(r, { s: 0, time: 0, beat: 0, class: (i === first ? 1.075 : 0.98) + this.random() * 0.03 });
+      Object.assign(r, { s: 0, time: 0, beat: 0, class: (i === first ? 1.075 : 0.98) + this.random() * 0.03 + this.form.level * 0.05 });
       life.crews?.set(i as 0 | 1, r.boat.afloat);
     });
     this.moorAt(boat, LANES[2]);
@@ -333,6 +335,7 @@ class Rowing implements Sport {
     this.phase = 'home';
     this.t = 0;
     const won = this.finished === 1;
+    const harder = this.form.raced(this.finished, 3);
     this.ctx.events.emit('row:finish', { position: state.player.position, won });
     let best = Infinity;
     try {
@@ -342,7 +345,7 @@ class Rowing implements Sport {
     const run = this.wisp.end(time < best);
     this.ctx.events.emit('sport:result', { id: 'row', score: [100, 70, 45][this.finished - 1], note: `${['First', 'Second', 'Third'][this.finished - 1]}, in ${clock(time)}`, run });
     hud.shout(['First home!', 'Second', 'Third, but home'][this.finished - 1]);
-    hud.tip(`${clock(time)}, with ${this.most} clean strokes together. ${time < best ? (best - time < 0.05 ? 'As near your best as makes no difference.' : best < Infinity ? `Your best yet, by ${(best - time).toFixed(1)} seconds.` : 'That is the time to beat.') : `Your best is ${clock(best)}.`}`);
+    hud.tip(`${clock(time)}, with ${this.most} clean strokes together. ${time < best ? (best - time < 0.05 ? 'As near your best as makes no difference.' : best < Infinity ? `Your best yet, by ${(best - time).toFixed(1)} seconds.` : 'That is the time to beat.') : `Your best is ${clock(best)}.`}${harder ? ' They will pull harder next time.' : ''}`);
     say([won
       ? { text: "Sorcha is looking at her own oars as if they said something.", hold: 4 }
       : { text: 'Your hands are in ribbons. You would do it again this minute.', hold: 4 }]);
