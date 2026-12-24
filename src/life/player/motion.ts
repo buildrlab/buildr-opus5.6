@@ -284,6 +284,8 @@ export class KeeperMotion {
   private eyeY = 0;
   private eyeX = 0;
   private joy = 0;
+  /** Holding up the camera, 0..1. */
+  private snapW = 0;
 
   /** Where the keeper's attention is: the way ahead, Bosun, or an animal near by. */
   private attend(dt: number, st: GameState, busy: boolean) {
@@ -378,6 +380,13 @@ export class KeeperMotion {
       phase: this.phase,
     });
     this.choose(st, air, glide, swim);
+    this.snapW = damp(this.snapW, P.camera && !air && !glide && !swim && !this.pony && !this.ball.on ? 1 : 0, 9, dt);
+    M.camera.visible = this.snapW > 0.35;
+    if (M.camera.visible) {
+      M.camera.position.set(0, 1.525, 0.285);
+      M.camera.rotation.x = 0.02 * Math.sin(this.time * 1.1);
+      M.camera.scale.setScalar(smooth(0.35, 0.7, this.snapW));
+    }
     for (const k of KEYS) this.now[k] = this.springs[k].step(this.want[k], dt * (k === 'air' ? 2.2 : 1));
     if (jump)
       for (const k of KEYS) {
@@ -460,6 +469,10 @@ export class KeeperMotion {
       W.headPitch = pose[AT.nod];
       W.headYaw = pose[AT.look];
       return;
+    }
+    if (P.camera) {
+      W.hook = 1;
+      W.rw = 0;
     }
     if (this.pony) {
       W.astride = 1;
@@ -804,7 +817,7 @@ export class KeeperMotion {
     qChest.copy(qSpine).multiply(q1);
 
     // Head: steady, looks where you are going, and into turns.
-    this.attend(dt, st, this.ball.on || N.fly > 0.3 || N.swim > 0.3 || (P.gesture !== 'none' && P.gesture !== 'pet'));
+    this.attend(dt, st, this.ball.on || this.snapW > 0.1 || N.fly > 0.3 || N.swim > 0.3 || (P.gesture !== 'none' && P.gesture !== 'pet'));
     const lw = this.lookW * upright;
     const hy = this.headY.step(N.headYaw * (1 - lw) + this.lookY * lw * 0.8 + clamp(this.yawRate * 0.16, -0.5, 0.5) * upright, dt);
     const hp = this.headX.step(N.headPitch * (1 - lw) + this.lookX * lw * 0.8 + run * 0.03 + N.swim * -0.1 - N.fly * 0.06, dt);
@@ -981,6 +994,7 @@ export class KeeperMotion {
       // hands follow the body's lean unless they hold something in front
       H.lerp(G, wgt);
       if (O) H.lerp(v5.fromArray(O, S > 0 ? AT.handL : AT.handR), clamp(O[S > 0 ? AT.holdL : AT.holdR]));
+      if (this.snapW > 0.001) H.lerp(v5.set(0.082 * S, 1.515, 0.265), smooth(0, 1, this.snapW));
       const elbowPole = v5.set(S * (0.55 + run * 0.1), -0.55 - N.air * 0.2, -0.75);
       if (N.fly > 0.5) elbowPole.set(S, -0.2, -0.3);
       const lu = this.armU;

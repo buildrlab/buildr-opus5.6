@@ -45,17 +45,19 @@ const float R = 90000.0;
 float shell(float dy, float h) { return sqrt(R * R * dy * dy + 2.0 * R * h + h * h) - R * dy; }
 float gBase, gTop, gPix; // gPix: metres covered by one texel of the map at this distance
 float dens(vec3 p, float h, float det) {
-  vec2 q = p.xz * 0.00011 + uOff;
+  vec3 e = vec3(p.xz + uOff * 7000.0, p.y).xzy;
+  float lod = log2(gPix / 34.0) + 0.3;
+  vec4 n3 = textureLod(tHeap, e / 2200.0, max(0.0, lod));
+  // the banks lean and bulge with height, so none is a cut-out pushed upward
+  vec2 q = (p.xz + (n3.rg - 0.48) * 1500.0 * h) * 0.00011 + uOff;
   float a = textureLod(tNoise, q * 0.62, 0.0).r, b = textureLod(tNoise, q * 2.1 + 0.31, 0.0).r;
   float big = a * 0.76 + b * 0.24;
   float th = mix(0.66, 0.24, aCover);
   // flat bases, heaped tops
-  float heap = mix(0.40, 0.14, aCover) * h * h + 0.06 * h + 0.012;
-  float d = min((big - th - 0.01) * 2.0, 0.46) - heap * mix(1.9, 0.55, smoothstep(0.32, 0.68, b));
+  float heap = mix(0.50, 0.18, aCover) * h * h + 0.10 * h + 0.012;
+  float d = min((big - th - 0.01) * 2.0, 0.46) - heap * mix(1.7, 0.75, smoothstep(0.32, 0.68, b));
   if (d < 0.0) return 0.0;
-  vec3 e = vec3(p.xz + uOff * 7000.0, p.y).xzy;
-  float lod = log2(gPix / 34.0) + 0.3;
-  d -= (1.0 - textureLod(tHeap, e / 2200.0, max(0.0, lod)).r) * mix(0.215, 0.24, aStorm) - 0.05;
+  d -= (1.0 - n3.r) * mix(0.215, 0.24, aStorm) - 0.05;
   if (det > 0.5) d -= (1.0 - textureLod(tHeap, e / 560.0 + 0.37, max(0.0, lod + 2.0)).g) * 0.060 - 0.018;
   return clamp(d * 15.0, 0.0, 1.0) * smoothstep(0.0, 0.05, h) * smoothstep(1.0, 0.75, h);
 }

@@ -54,7 +54,7 @@ export const TUNES: readonly Tune[] = [
     ],
   },
   {
-    name: 'Si Bheag, Si Mhor', kind: 'air', sharps: 'FC', home: 'D', pickup: 'de',
+    name: 'Sí Bheag, Sí Mhór', kind: 'air', sharps: 'FC', home: 'D', pickup: 'de',
     parts: [
       { twice: false, chords: 'D D G D G A D D G D D D G A D D', bars: 'f3ed2|d3ed2|B4A2|F4A2|BABcd2|e4de|f4e2|d4f2|B4e2|A4d2|F4E2|D4f2|B4e2|A4dc|d6|d4de' },
       { twice: false, chords: 'D A G D A D Bm D D D G D G A D D', bars: 'f3ed2|edefa2|b4a2|f4ed|e4a2|f4e2|d4B2|A4BA|F4E2|D4f2|B4e2|A4a2|bagfed|e4dc|d6|d6' },
@@ -199,6 +199,7 @@ export function playSet(tunes: readonly Tune[], plan: SetPlan, rng: Rng): Piece 
   const bpm = time.pace * (plan.pace ?? 1);
   const second = bpm / 60;
   const notes: Note[] = [];
+  const titles: { at: number; name: string }[] = [];
   const put = (part: Instrument, midi: number, at: number, length: number, force: number, slide?: number) => { notes.push({ part, midi, at, length, force, slide }); };
 
   let now = 0;
@@ -283,6 +284,7 @@ export function playSet(tunes: readonly Tune[], plan: SetPlan, rng: Rng): Piece 
   };
 
   tunes.forEach((tune, which) => {
+    titles.push({ at: now, name: tune.name });
     if (tune.pickup) {
       const steps = read(tune.pickup, tune.sharps);
       const long = steps[steps.length - 1]!.at + steps[steps.length - 1]!.length;
@@ -337,7 +339,7 @@ export function playSet(tunes: readonly Tune[], plan: SetPlan, rng: Rng): Piece 
     if (band.drum && !air) { put('bodhran', 1, landing, 1, 0.8); }
     now = Math.max(now, landing + long);
   }
-  return { notes, length: now + 1.5 * second, bpm, session: kind };
+  return { notes, length: now + 1.5 * second, bpm, session: kind, titles };
 }
 
 /** Units in a bar of this tune: airs come in threes and in fours. */

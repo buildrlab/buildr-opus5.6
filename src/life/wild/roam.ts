@@ -15,7 +15,7 @@ const v = new THREE.Vector3();
 const v2 = new THREE.Vector3();
 
 type Kind = 'pony' | 'deer' | 'goat' | 'fox';
-type Doing = 'graze' | 'stand' | 'stroll' | 'run' | 'spar' | 'come' | 'ridden' | 'wait' | 'follow';
+type Doing = 'graze' | 'stand' | 'stroll' | 'run' | 'spar' | 'come' | 'ridden' | 'wait' | 'follow' | 'pounce';
 
 interface Manner {
   /** Heads come up when someone is this near, and off they go at this distance. */
@@ -149,6 +149,7 @@ class Band {
     for (const b of this.list) {
       if (b.do === 'ridden' || b.do === 'come' || b.do === 'follow') continue;
       b.do = 'run';
+      b.q.air = b.q.rise = 0;
       b.mate = null;
       b.pace = pace * this.rng.range(0.9, 1.08);
       b.t = 14;
@@ -313,14 +314,19 @@ class Band {
       const span = 3 + this.list.length * M.room * 0.55;
       if (this.kind === 'fox') {
         // On its rounds: trot, stop, sniff, listen.
-        if (r < 0.62) {
+        if (r > 0.72) {
+          // Something moved in the grass.
+          b.do = 'pounce';
+          b.t = 9;
+          b.round = 0;
+        } else if (r < 0.45) {
           b.do = 'stroll';
           b.t = 12;
           b.pace = rng.range(1.2, 2.6);
           const to = O.spot(off > 26 ? this.now : q.at, 7, 18, M.steep, rng);
           if (to) b.to.copy(to);
         } else {
-          b.do = r < 0.8 ? 'graze' : 'stand';
+          b.do = r < 0.6 ? 'graze' : 'stand';
           b.t = rng.range(2, 5);
         }
       } else if (off > span * 1.6 || r < 0.24) {
@@ -379,6 +385,25 @@ class Band {
         }
         break;
       }
+      case 'pounce': {
+        // Stand and listen, gather, and come down on it nose first.
+        b.round += dt;
+        const t = b.round - 1.7;
+        W.lookPitch = -0.5;
+        W.ears = 1;
+        if (t < 0) W.alert = 0.7 * (1 - smooth(-0.5, 0, t));
+        else if (t < 0.88) {
+          speed = q.speed = 2.5;
+          q.air = Math.max(0.001, 4.3 * t - 4.9 * t * t);
+          q.rise = (4.3 - 9.8 * t) * 2.2;
+          W.tail = 1;
+        } else {
+          q.air = q.rise = 0;
+          b.do = 'graze';
+          b.t = 3;
+        }
+        break;
+      }
       case 'spar': {
         // Face each other, step back, and run in with heads down.
         const m = b.mate!;
@@ -412,7 +437,7 @@ class Band {
 
     // Someone is near: heads up, ears forward.
     const range = M.alert * (st.player.riding && this.kind !== 'pony' ? 0.7 : 1);
-    if (dp < range && b.do !== 'run' && b.do !== 'spar') {
+    if (dp < range && b.do !== 'run' && b.do !== 'spar' && b.do !== 'pounce') {
       const face = wrapAngle(Math.atan2(dx, dz) - q.yaw);
       const keen = this.kind !== 'pony' || dp < 7 || (q.seed + st.time) % 9 < 3.5;
       if (keen) {
@@ -439,7 +464,7 @@ class Band {
           W.graze = 0;
         }
       }
-    } else if (b.do !== 'stand' && b.do !== 'wait') W.lookYaw = W.lookPitch = 0;
+    } else if (b.do !== 'stand' && b.do !== 'wait' && b.do !== 'pounce') W.lookYaw = W.lookPitch = 0;
     if (b.cry > 0) {
       W.graze = 0;
       W.alert = 1.6;

@@ -38,7 +38,7 @@ export interface Ctx {
 }
 
 export type PlayerMode = 'walk' | 'glide' | 'swim' | 'still';
-export type PlayerGesture = 'none' | 'kindle' | 'pet' | 'read' | 'ring' | 'turn' | 'lookout' | 'whistle';
+export type PlayerGesture = 'none' | 'kindle' | 'pet' | 'read' | 'ring' | 'turn' | 'lookout' | 'whistle' | 'sit';
 
 export interface GameState {
   time: number;
@@ -150,6 +150,13 @@ export interface GameEvents {
   'photo:taken': { kind: SightKind | null; first: boolean };
   /** The background session starts a tune, such as The Kesh, a jig. */
   'music:tune': { name: string; kind: string };
+  /** Something at a place was used: a rag tied at the well, a knock at the pub. */
+  'place:used': { kind: VisitId; position: THREE.Vector3 };
+  /** The keepers' session outside the pub, after the last lamp. */
+  'session:start': { position: THREE.Vector3; players?: SessionPlayers | null };
+  'session:stop': Record<string, never>;
+  /** Audio: each beat of the session, for feet and bows. `strength` 0..1, strongest at the start of a bar. */
+  'music:beat': { bar: number; beat: number; strength: number; playing?: (keyof SessionPlayers)[] };
   'player:splash': { position: THREE.Vector3 };
   'weather:change': { storm: number };
   'weather:lightning': { position: THREE.Vector3; strength: number };
@@ -217,6 +224,8 @@ export interface Sites {
   launch: Spot;
   /** Walkable routes: landing > strand > moor > launch, moor > chimes, chimes > tide (seabed), chimes > summit. */
   paths: { from: string; to: string; points: THREE.Vector3[] }[];
+  /** The middle of the yard in front of the pub, facing away from its door. */
+  cottage?: Spot;
   /** The Gaelic pitch: middle of the field, `yaw` along its length towards the main goal. Level, short grass, nothing growing on it. */
   pitch?: Spot & { length: number; width: number };
 }
@@ -312,6 +321,8 @@ export interface Life extends Module {
   /** Put the dog somewhere at once, for the opening and for scenes. */
   placeDog(position: THREE.Vector3, yaw: number): void;
   /** Where a ball sits in his mouth. */
+  /** The five keepers playing outside the pub. `spot` is the middle of the yard, facing away from the door. */
+  session?(spot: Spot, on: boolean): SessionPlayers | null;
   dogMouth?(out: THREE.Vector3): THREE.Vector3;
   /**
    * Calls back for every animal that can be seen now, near enough to matter (about 150 m; whales 400 m).
@@ -359,7 +370,19 @@ export type BeatId =
 export type AsideId =
   | 'wreck' | 'sheep' | 'seal' | 'hare' | 'puffin' | 'dolphin' | 'whale' | 'heather' | 'high' | 'swim' | 'rain' | 'idle' | 'dusk' | 'wall' | 'fire' | 'thorn'
   | 'pitch' | 'point' | 'two' | 'goal' | 'wide' | 'saved'
-  | 'ride' | 'gallop' | 'pony' | 'stag' | 'deer' | 'goat' | 'fox' | 'eagle' | 'owl' | 'grove';
+  | 'ride' | 'gallop' | 'pony' | 'stag' | 'deer' | 'goat' | 'fox' | 'eagle' | 'owl' | 'grove'
+  | 'album' | 'albumFull';
+
+/** Where each instrument of the session is. */
+export interface SessionPlayers {
+  fiddle: THREE.Vector3;
+  flute: THREE.Vector3;
+  concertina: THREE.Vector3;
+  bodhran: THREE.Vector3;
+  pipes: THREE.Vector3;
+}
+
+export type VisitId = 'well' | 'ogham' | 'pub' | 'sit' | 'castle' | 'currach';
 
 export interface Card {
   title: string;
@@ -382,7 +405,9 @@ export interface Story {
   lastCard: Card;
   beats: Record<BeatId, StoryLine[]>;
   /** One to three ways of saying each. */
-  asides?: Record<AsideId, StoryLine[][]>;
+  asides?: Partial<Record<AsideId, StoryLine[][]>>;
+  /** What she says when she does something at a place. Several variants each. */
+  visits?: Partial<Record<VisitId, StoryLine[][]>>;
   /** The four-note tune as stone indexes, for this seed. */
   tune(rng: Rng): number[];
   /** Short lines for the end card. */

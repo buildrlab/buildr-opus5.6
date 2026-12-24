@@ -21,6 +21,7 @@ export function pitchSounds(events: EventBus, desk: () => { mixer: Mixer; music:
   const vary = (by: number) => 1 + (rng() * 2 - 1) * by;
   const place = (key: string, at: Place, gain: number, o: PlaceOptions = {}) => desk()?.mixer.place(key, at, { reach: 16, room: 0.35, rate: vary(0.05), ...o, gain });
   const hit = (speed: number) => Math.min(1, speed / 16);
+  let bouncedAt = -1, bounced = 0;
   return [
     events.on('gaa:kick', ({ position, power, from }) => {
       place('boot', position, 0.42 + 0.5 * power, { rate: (1.1 - 0.16 * power) * vary(0.04) });
@@ -28,7 +29,10 @@ export function pitchSounds(events: EventBus, desk: () => { mixer: Mixer; music:
     }),
     events.on('gaa:puck', ({ position, power }) => { place('ash', position, 0.4 + 0.55 * power, { reach: 22, room: 0.55, rate: (1.06 - 0.1 * power) * vary(0.04) }); }),
     events.on('gaa:bounce', ({ position, speed, ball }) => {
-      if (speed < 0.5) return;
+      // A ball rolling to rest reports every blade of grass. Only what an ear would call a bounce gets a sound.
+      const now = desk()?.mixer.ac.currentTime ?? 0;
+      if (speed < 1.2 || (now - bouncedAt < 0.12 && speed < bounced * 1.5)) return;
+      bouncedAt = now; bounced = speed;
       place(ball, position, (ball === 'football' ? 0.5 : 0.36) * hit(speed) ** 0.7, { reach: 12, room: 0.15, rate: (0.94 + 0.1 * hit(speed)) * vary(0.05) });
     }),
     events.on('gaa:catch', ({ position }) => { place('hands', position, 0.34, { reach: 9, room: 0.12 }); }),

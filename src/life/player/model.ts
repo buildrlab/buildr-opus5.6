@@ -42,6 +42,7 @@ export const SKIRT = { cols: 32, rows: 8 };
 
 export interface KeeperModel {
   pupils: THREE.Group[];
+  camera: THREE.Group;
   brows: THREE.Group;
   mouthLine: THREE.Mesh;
   rig: Rig;
@@ -397,6 +398,20 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   halo.renderOrder = 5;
   lantern.add(halo);
   root.add(lantern);
+  // A small folding camera in leather and brass, out only while it is being used
+  const camera = new THREE.Group();
+  const shell = new THREE.Mesh(keep(roundedBox(0.132, 0.084, 0.034, 0.012)), std(0x2a211d, 0.7));
+  const bezel = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.031, 0.034, 0.034, 20)), brass);
+  bezel.rotation.x = Math.PI / 2;
+  bezel.position.z = 0.03;
+  const lens = new THREE.Mesh(keep(new THREE.SphereGeometry(0.024, 16, 10)), std(0x0b1a26, 0.08));
+  lens.scale.z = 0.4;
+  lens.position.z = 0.045;
+  const finder = new THREE.Mesh(keep(roundedBox(0.034, 0.02, 0.03, 0.005)), brass);
+  finder.position.y = 0.05;
+  camera.add(shell, bezel, lens, finder);
+  camera.visible = false;
+  root.add(camera);
 
   const { wing, cloth: wingCloth } = buildWing(keep);
   wing.visible = false;
@@ -411,6 +426,7 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
 
   return {
     pupils,
+    camera,
     brows,
     mouthLine,
     rig,

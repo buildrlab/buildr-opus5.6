@@ -5,6 +5,8 @@ export interface SaveData {
   braziers: number[];
   seconds: number;
   finished: boolean;
+  /** Irish names of the places walked into. */
+  places?: string[];
 }
 
 export interface Settings {

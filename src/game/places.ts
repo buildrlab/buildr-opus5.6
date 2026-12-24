@@ -10,10 +10,23 @@ const LIGHTS: Record<LightId, string> = {
   summit: 'An Solas Ceolmhar',
 };
 
+const OTHERS: Record<string, [irish: string, english: string]> = {
+  pub: ['Tigh Uí Mháille', "O'Malley's pub"],
+  croft: ['An Teach Ceann Tuí', 'The thatched cottage'],
+  ringfort: ['An Lios', 'The ring fort'],
+  well: ['An Tobar Beannaithe', 'The holy well'],
+  stones: ['An Ciorcal Cloch', 'The stone circle'],
+  towerhouse: ['An Caisleán', 'The old castle'],
+  village: ['An Seanbhaile', 'The empty village'],
+  graveyard: ['An Reilig', 'The graveyard'],
+};
+
 /** Shows a place's Irish name, once, the first time the player walks into it. */
 export class Places {
   private left: Place[] = [];
   private wait = 0;
+  /** Those walked into, for the chart. Lighthouses are drawn there anyway. */
+  readonly named: { irish: string; x: number; z: number }[] = [];
 
   constructor(world: World, names: Record<LightId, string>, private show: (irish: string, english: string) => void) {
     const { lighthouses, chimes, pitch } = world.sites;
@@ -24,10 +37,29 @@ export class Places {
       middle.z += c.position.z / chimes.length;
     }
     this.left.push({ irish: 'Na Clocha Ceoil', english: 'The Singing Stones', ...middle, reach: 24 });
+    const ruins = world.object?.userData.ruins as { kind: string; position: { x: number; z: number }; radius: number }[] | undefined;
+    for (const { kind, position, radius } of ruins ?? []) {
+      const name = OTHERS[kind];
+      if (name) this.left.push({ irish: name[0], english: name[1], x: position.x, z: position.z, reach: radius + 7 });
+    }
     if (pitch) {
       const { x, z } = pitch.position;
       this.left.push({ irish: 'Páirc an Phobail', english: 'The island pitch', x, z, reach: pitch.length * 0.62 });
     }
+  }
+
+  /** From a saved voyage. */
+  recall(names: string[]): void {
+    for (const name of names) {
+      const i = this.left.findIndex((p) => p.irish === name);
+      if (i >= 0) this.meet(i);
+    }
+  }
+
+  private meet(i: number): Place {
+    const [place] = this.left.splice(i, 1);
+    if (!Object.values(LIGHTS).includes(place.irish)) this.named.push(place);
+    return place;
   }
 
   update(dt: number, at: { x: number; z: number }, free: boolean): void {
@@ -35,8 +67,8 @@ export class Places {
     if (!free || this.wait > 0) return;
     const i = this.left.findIndex((p) => Math.hypot(p.x - at.x, p.z - at.z) < p.reach);
     if (i < 0) return;
-    const [place] = this.left.splice(i, 1);
-    this.wait = 9;
+    const place = this.meet(i);
+    this.wait = 14;
     this.show(place.irish, place.english);
   }
 }

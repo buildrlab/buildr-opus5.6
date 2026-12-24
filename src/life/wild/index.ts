@@ -5,6 +5,7 @@ import type { Rng } from '../../core/rng';
 import type { DogBrain } from '../dog/brain';
 import { insideCollider } from '../nav';
 import { Flock } from './birds';
+import { Eagles } from './eagles';
 import { Crabs, Dolphins, Hares, Seals, Sheep, Whales } from './herds';
 import { GlowWorms, Moths, Owl } from './night';
 import { Spray } from './spray';
@@ -30,6 +31,7 @@ export class Wild {
   readonly moths: Moths;
   readonly worms: GlowWorms;
   readonly owl: Owl;
+  readonly eagles: Eagles;
   /** The lantern's flame, set by the owner. */
   readonly flame = new THREE.Vector3();
   private noticeT = 4;
@@ -100,6 +102,8 @@ export class Wild {
     this.owl = new Owl(world);
     this.object.add(this.moths.object, this.worms.mesh, this.owl.mesh);
     this.spray = new Spray(ctx.rng('spray'));
+    this.eagles = new Eagles(ctx, world, ctx.rng('eagles'), (at, sea) => this.spray.splash(at, sea, 1.8));
+    this.object.add(this.eagles.object);
     const moor = S.lighthouses[1].position;
     const flocks = ctx.quality === 'low' ? 3 : 5;
     const pasture = [
@@ -258,6 +262,7 @@ export class Wild {
     this.moths.update(dt, st, this.flame);
     this.worms.update(dt, st);
     this.owl.update(dt, st);
+    this.eagles.update(dt, st);
     this.crabs.target = st.tide < -1.5 ? 1 : 0;
     this.crabs.update(dt, st);
     this.seals.target = st.lit >= 1 ? 1 : 0;
@@ -306,6 +311,7 @@ export class Wild {
       this.moths,
       this.worms,
       this.owl,
+      this.eagles,
     ])
       h.dispose();
   }

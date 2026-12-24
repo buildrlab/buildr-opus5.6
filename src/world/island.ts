@@ -21,7 +21,9 @@ export type RuinKind =
   // the ten places with a page, in order
   | 'slip' | 'lightyard' | 'sheepfold' | 'chapel' | 'bench' | 'hermitage' | 'stern' | 'village' | 'doorframe' | 'cairn'
   // scenery
-  | 'boathouse' | 'stones' | 'towerhouse' | 'graveyard' | 'well';
+  | 'boathouse' | 'stones' | 'towerhouse' | 'graveyard' | 'well'
+  // people still live here
+  | 'pub' | 'croft' | 'ringfort' | 'pier';
 /** A dressed place. The first ten each hold a logbook page. */
 export interface Ruin { kind: RuinKind; position: P3; yaw: number; radius: number }
 export interface PBrazier extends PSpot { bowl: P3; /** Way the shelter wall's back faces */ back: number; plain: boolean }
@@ -31,6 +33,8 @@ export interface PSites {
   chimes: (PSpot & { top: P3 })[]; launch: PSpot; paths: PPath[];
   /** Gaelic pitch: middle, yaw along its length toward the main goal, line to line sizes. gate: where the trail comes in */
   pitch?: PSpot & { length: number; width: number; gate: { x: number; z: number } };
+  /** The clear yard before the pub's half-door, facing away from it */
+  cottage?: PSpot;
 }
 export type Biome = 'sea' | 'beach' | 'meadow' | 'moor' | 'rock' | 'cliff' | 'summit' | 'seabed';
 
@@ -613,6 +617,40 @@ export function createIsland(rng: RngFactory): Island {
   addRuin('stones', 11, moor, 120, (x, z) => prominence(heightAt, x, z) * 0.7, true, undefined, 0.85);
   addRuin('towerhouse', 9, at(route('chimes'), 0.45), 85, (x, z) => prominence(heightAt, x, z) * 0.9, true, facing(route('chimes')));
   addRuin('graveyard', 11, at(route('chimes'), 0.72), 80, none, true, facing(route('chimes')));
+  // close by the trail, where its windows can be seen and its music heard
+  const byTrail = (pts: P3[]): Score => (x, z) => { let d = 1e9; for (const p of pts) d = Math.min(d, Math.hypot(p.x - x, p.z - z)); return -Math.abs(d - 17) * 0.5; };
+  addRuin('pub', 9.5, at(route('moor'), 0.2), 60, byTrail(route('moor')), true, facing(route('moor')), 0.94);
+  addRuin('croft', 9, at(route('launch'), 0.22), 60, byTrail(route('launch')), true, facing(route('launch')), 0.9);
+  addRuin('ringfort', 17, at(route('chimes'), 0.4), 110, (x, z, h) => prominence(heightAt, x, z) * 0.25 - Math.max(0, h - 42) * 0.5 - tilt(x, z, 9) * 60, true, facing(route('chimes')), 0.85);
+  {
+    // an earthen ring with its ditch, a thousand years under grass
+    const f = ruins[ruins.length - 1].position;
+    stampDisc(heights, f.x, f.z, 20, (_x, _z, h, d) => h + 1.75 * Math.exp(-(((d - 11.5) / 2.1) ** 2)) - 0.85 * Math.exp(-(((d - 15.8) / 1.7) ** 2)));
+  }
+  {
+    // a stone pier on the far side of the beach, running out past the breakers
+    let b = { x: 0, z: 0, ox: 0, oz: 1, v: 1e9 };
+    for (let d = -46; d >= -105; d -= 4) {
+      const q = along(d, 0);
+      for (let k = -3; k <= 3; k++) {
+        const a = Math.atan2(q.z, q.x) + k * 0.12, ox = Math.cos(a), oz = Math.sin(a);
+        let s = 40; while (s > -70 && heightAt(q.x + ox * s, q.z + oz * s) < 1.5) s -= 1.5;
+        const x = q.x + ox * s, z = q.z + oz * s;
+        if (s <= -70 || !clearOf(x, z, 9) || !offPath(x, z, 5)) continue;
+        const v = Math.abs(heightAt(x + ox * 30, z + oz * 30) + 2.2) * 4 + Math.abs(d + 60) * 0.05 + tilt(x, z, 4) * 20;
+        if (v < b.v) b = { x, z, ox, oz, v };
+      }
+    }
+    if (b.v < 1e8) {
+      const L = 30;
+      stampDisc(heights, b.x + b.ox * L / 2, b.z + b.oz * L / 2, L / 2 + 14, (x, z, h) => {
+        const dx = x - b.x, dz = z - b.z, u = dx * b.ox + dz * b.oz, w = Math.abs(dx * b.oz - dz * b.ox);
+        const m = (1 - smooth(2.4, 3.6, w)) * smooth(-9, -3, u) * (1 - smooth(L, L + 1.2, u));
+        return lerp(h, Math.max(h * 0.2 + 1.3, 1.62), m);
+      });
+      put('pier', b.x, b.z, 5, Math.atan2(b.ox, b.oz));
+    }
+  }
   // side trails to the bigger places
   for (const l of links) {
     let bd = 1e9, bp = landP;
@@ -681,6 +719,13 @@ export function createIsland(rng: RngFactory): Island {
   // whatever was dug nearby since, the field is level
   if (pitch) stampDisc(heights, pitch.position.x, pitch.position.z, 80, (px, pz, h) => { const d = pitchAt(px, pz); return d < 9 ? lerp(pitch!.position.y, h, smooth(6.2, 9, d)) : h; });
 
+  // a level yard at the pub, room enough for a session
+  const yard = ruins.find((q) => q.kind === 'pub');
+  if (yard) {
+    const x = yard.position.x + Math.sin(yard.yaw) * 5.2, z = yard.position.z + Math.cos(yard.yaw) * 5.2;
+    flatten(heights, x, z, 5.6, 10, heightAt(x, z));
+  }
+
   // ---- final heights for everything placed before the last digging ------------------------------------
   const settle = (p: P3) => { p.y = heightAt(p.x, p.z); };
   for (const q of routes) q.points.forEach(settle);
@@ -700,7 +745,7 @@ export function createIsland(rng: RngFactory): Island {
   }
 
   // ---- ground cover masks ---------------------------------------------------------------
-  const low = new Float32Array(M * M);
+  const low = new Float32Array(M * M), yards = ruins.filter((q) => q.kind === 'pub' || q.kind === 'croft');
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) low[j * M + i] = heights[j * 2 * N + i * 2];
   const blur = boxBlur(boxBlur(low, M, 3), M, 3);
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
@@ -712,6 +757,11 @@ export function createIsland(rng: RngFactory): Island {
     splat[o * 4 + 1] = 255 * clamp(smooth(-0.02, 0.4, n1 * 0.9 + n2 * 0.2 - 0.16 + wild), 0, 1);
     const c = Math.atan2(z, x), cl = cliffAt(Math.cos(c), Math.sin(c));
     splat[o * 4 + 2] = 255 * clamp(smooth(5.4 - cl * 2.5, 2.3 - cl, h + n2 * 0.9), 0, 1);
+    for (const q of yards) {
+      const dx = x - q.position.x, dz = z - q.position.z, s = Math.sin(q.yaw), k = Math.cos(q.yaw), a = dx * k - dz * s, f = dx * s + dz * k;
+      // trodden earth before the door
+      splat[o * 4] = Math.max(splat[o * 4], 255 * 0.7 * smooth(1, 0.55, Math.hypot(a / 7.5, (f - 4.6) / 3.8) + n2 * 0.12));
+    }
     if (pitch) {
       // mown turf: no heather, no sand, and the trail stops at the rope
       const d = pitchAt(x, z), m = smooth(4, 12, d);
@@ -757,6 +807,7 @@ export function createIsland(rng: RngFactory): Island {
       lighthouses: lights, braziers, pages: ruins.slice(0, 10).map((q) => pageSpot(q, heightAt)), shards, chimes,
       launch: { position: p3(launchP.x, launchP.z), yaw: faceTo(launchP, stack) },
       paths: routes, pitch,
+      cottage: yard && { position: p3(yard.position.x + Math.sin(yard.yaw) * 6.4, yard.position.z + Math.cos(yard.yaw) * 6.4), yaw: yard.yaw },
     },
     ruins, stack, islet: isle,
   };

@@ -317,9 +317,13 @@ export class Seals extends Herd {
       const afloat = y < st.tide - 0.5;
       let lift = 0;
       let speed = 0;
+      let stretch = 0;
       if (s.state === 'rest') {
         // Basking like a banana; watchful when you come closer.
         lift = near < 20 ? 0.8 : s.t % 9 < 3 ? 0.55 : 0.05;
+        // A good stretch now and then, both ends up like a boat, and a scratch with one flipper.
+        stretch = smooth(0, 0.06, (this.time * 0.045 + i * 0.37) % 1) * (1 - smooth(0.2, 0.26, (this.time * 0.045 + i * 0.37) % 1));
+        lift += stretch * 0.9;
         s.look = damp(s.look, near < 20 ? clamp(wrapAngle(to - s.yaw), -1.2, 1.2) : Math.sin(this.time * 0.3 + i) * 0.5, 3, dt);
         if (near < 7.5) {
           s.state = 'flee';
@@ -396,6 +400,7 @@ export class Seals extends Herd {
       rot[B.tail] = s.lift * 0.35 + (swim ? 0.25 * Math.sin(this.time * 4 + i) : 0);
       rot[B.finL + 2] = -hump * 0.3 - s.lift * 0.25;
       rot[B.finR + 2] = -rot[B.finL + 2];
+      if (stretch > 0) rot[B.finL + 2] += stretch * (1.2 + 0.35 * Math.sin(this.time * 11));
       rot[B.finL + 1] = swim ? Math.sin(this.time * 2) * 0.3 : 0;
       rot[B.finR + 1] = -rot[B.finL + 1];
       if (this.crowd.seen(this.ctx.camera, s.p, 1.5)) this.crowd.add(s.p, s.yaw, s.pitch, 0, s.size * smooth(0, 1, show - i));
@@ -424,10 +429,14 @@ interface Jack {
   up: number;
   flee: number;
   pitch: number;
+  /** The hare it is boxing with. */
+  foe: Jack | null;
 }
 
 export class Hares extends Herd {
   private jacks: Jack[] = [];
+  private boxT = 3;
+  private round = 0;
   constructor(
     ctx: Ctx,
     private world: World,
@@ -435,7 +444,16 @@ export class Hares extends Herd {
     rng: Rng,
   ) {
     super(ctx, hare(0.0165), homes.length, rng, 'hare', 0.95);
-    for (const h of homes)
+    // They live in pairs, near enough to quarrel.
+    homes.forEach((at, i) => {
+      let h = at;
+      if (i % 2) {
+        const a = rng() * 6.283;
+        const x = homes[i - 1].x + Math.sin(a) * 5;
+        const z = homes[i - 1].z + Math.cos(a) * 5;
+        const y = world.heightAt(x, z);
+        if (Math.abs(y - homes[i - 1].y) < 1.6) h = new THREE.Vector3(x, y, z);
+      }
       this.jacks.push({
         home: h,
         p: h.clone(),
@@ -447,13 +465,37 @@ export class Hares extends Herd {
         up: 0,
         flee: 0,
         pitch: 0,
+        foe: null,
       });
+    });
   }
   protected tick(dt: number, st: GameState) {
     const { rot, off } = this.crowd;
     const B = this.bone;
     const cam = this.ctx.camera.position;
     const show = this.presence * this.jacks.length;
+    // Every so often two of them stand up and box.
+    this.boxT -= dt;
+    this.round -= dt;
+    if (this.boxT < 0) {
+      this.boxT = 3;
+      let best: Jack | null = null;
+      let least = 70;
+      for (let i = 0; i + 1 < show; i += 2) {
+        const [a, b] = [this.jacks[i], this.jacks[i + 1]];
+        const d = a.p.distanceTo(st.player.position);
+        if (a.flee > 0 || b.flee > 0 || a.p.distanceTo(b.p) > 40 || d > least) continue;
+        least = d;
+        best = a;
+      }
+      if (best) {
+        const b = this.jacks[this.jacks.indexOf(best) + 1];
+        best.foe = b;
+        b.foe = best;
+        this.round = 9 + this.rng() * 5;
+        this.boxT = this.round + 9 + this.rng() * 12;
+      }
+    }
     for (let i = 0; i < this.jacks.length; i++) {
       if (i >= show) break;
       const h = this.jacks[i];
@@ -464,6 +506,7 @@ export class Hares extends Herd {
       const dp = Math.hypot(pl.x - h.p.x, pl.z - h.p.z);
       const near = Math.min(dd, dp);
       h.t -= dt;
+      let fight = false;
       h.flee = Math.max(0, h.flee - dt);
       if (near < 8.5 && h.flee < 0.5) {
         if (h.flee === 0) this.ctx.events.emit('wildlife:call', { kind: 'hare', position: h.p });
@@ -477,7 +520,15 @@ export class Hares extends Herd {
           h.want = Math.atan2(h.p.x - t.x, h.p.z - t.z) + (this.rng() - 0.5) * 1.9;
         }
         h.speed = damp(h.speed, 11, 5, dt);
+        if (h.foe) h.foe = h.foe.foe = null;
+      } else if (h.foe && this.round > 0) {
+        const d = Math.hypot(h.foe.p.x - h.p.x, h.foe.p.z - h.p.z);
+        h.want = Math.atan2(h.foe.p.x - h.p.x, h.foe.p.z - h.p.z);
+        h.speed = damp(h.speed, d > 0.5 ? Math.min(5, 0.4 + d * 1.4) : d < 0.38 ? -0.5 : 0, 9, dt);
+        fight = d < 0.68;
+        h.t = 2;
       } else {
+        h.foe = null;
         h.speed = damp(h.speed, h.t > 2.4 && near > 15 ? 0.7 : 0, 4, dt);
         if (h.t < 0) {
           h.t = 1.5 + this.rng() * 4;
@@ -497,7 +548,7 @@ export class Hares extends Herd {
         h.p.y = y;
       } else h.want = h.yaw + 1.8;
       h.pitch = damp(h.pitch, Math.atan2(ahead - y, 0.6), 10, dt);
-      h.up = damp(h.up, h.speed < 0.2 && (near < 22 || h.t % 5 < 1.6) ? 1 : 0, 5, dt);
+      h.up = damp(h.up, fight || (!h.foe && h.speed < 0.2 && (near < 22 || h.t % 5 < 1.6)) ? 1 : 0, 5, dt);
       const run = smooth(0.2, 5, h.speed);
       if (h.speed > 0.15) h.hop += dt * (7 + h.speed * 1.35);
       const a = Math.sin(h.hop);
@@ -510,6 +561,16 @@ export class Hares extends Herd {
       rot[B.fore] = h.up * 0.7 - Math.cos(h.hop + 0.4) * 1.05 * k;
       rot[B.hind] = h.up * 0.75 + Math.cos(h.hop) * 1.0 * k;
       rot[B.shank] = Math.max(0, Math.cos(h.hop)) * 0.9 * k;
+      if (fight) {
+        // Right up on the hind legs, forepaws a blur.
+        const beat = this.time * 21 + (i % 2) * 2.2;
+        const go = Math.sin(this.time * 1.9 + i * 0.4) > -0.55 ? 1 : 0.15;
+        off[B.body + 1] += h.up * (-0.045 + 0.07 * go * Math.max(0, Math.sin(this.time * 8.5 + (i % 2) * 1.6)));
+        rot[B.body] -= 0.35 * h.up;
+        rot[B.head] += 0.25 * h.up;
+        rot[B.fore] = h.up * (-0.9 + 0.75 * go * Math.sin(beat));
+        rot[B.ears] = -0.7;
+      }
       if (this.crowd.seen(this.ctx.camera, h.p, 1)) this.crowd.add(h.p, h.yaw, h.pitch, 0, 1.15 * smooth(0, 1, show - i));
     }
   }

@@ -33,6 +33,8 @@ export interface Piece {
   bpm: number;
   /** An old tune, played for its own sake, and what kind. */
   session?: 'air' | 'jig' | 'reel' | 'hornpipe' | 'polka';
+  /** The old tunes in it, by name, and the beat each one starts on. */
+  titles?: { at: number; name: string }[];
 }
 
 /** Stones 0..3: A, D, E, F sharp. */

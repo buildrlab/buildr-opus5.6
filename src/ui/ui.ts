@@ -5,7 +5,7 @@ import type { Settings } from '../game/save';
 import { icons } from './icons';
 
 export type Hint =
-  | 'whistle' | 'move' | 'follow' | 'fire' | 'shield' | 'relight' | 'lost' | 'shards' | 'carry' | 'aim' | 'leap' | 'glide' | 'rise' | 'launch' | 'chimes' | 'gather' | 'gap' | 'stay' | 'all' | 'ride' | 'snap';
+  | 'whistle' | 'move' | 'follow' | 'fire' | 'shield' | 'relight' | 'lost' | 'shards' | 'carry' | 'aim' | 'leap' | 'glide' | 'rise' | 'launch' | 'chimes' | 'gather' | 'gap' | 'stay' | 'all' | 'ride' | 'snap' | 'session';
 
 export interface EndingInfo {
   lines: string[];
@@ -93,6 +93,7 @@ const HINTS: Record<Hint, (d: Device) => string> = {
     ? `Push the stick right out to gallop. ${KEY.jump[d]} jumps. Use the prompt to climb down.`
     : `Hold ${KEY.run[d]} to gallop. ${KEY.jump[d]} jumps, ${KEY.use[d]} climbs down.`,
   snap: (d) => `${KEY.photo[d]} Photograph it for the album`,
+  session: (d) => `Somebody is playing music at the pub. ${KEY.whistle[d]} Whistle, and Bosun will take you.`,
   all: () => 'That is every page. All that is left is to wander.',
 };
 
@@ -152,7 +153,7 @@ export class Ui {
     this.el.hint.addEventListener('click', () => {
       if (this.hintNow === 'leap') input.press('jump');
       if (this.hintNow === 'snap') input.press('photo');
-      if (this.hintNow === 'whistle' || this.hintNow === 'lost' || this.hintNow === 'gap' || this.hintNow === 'stay') input.press('whistle');
+      if (this.hintNow === 'whistle' || this.hintNow === 'lost' || this.hintNow === 'gap' || this.hintNow === 'stay' || this.hintNow === 'session') input.press('whistle');
     });
     this.el.menuButton.addEventListener('click', () => input.press('pause'));
     this.wireTouch();

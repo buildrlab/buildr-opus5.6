@@ -21,6 +21,8 @@ export class Asides {
     /** True while nothing else is being said, shown or asked. */
     private free: () => boolean,
     private say: (lines: StoryLine[]) => void,
+    /** Has every page of the album got its picture? */
+    private full: () => boolean,
   ) {
     // The wreck lies some seven tenths of the way over the part of the crossing that the sea covers.
     const walk = world.sites.paths.find((p) => p.to === 'tide')?.points.filter((p) => p.y < -1.1);
@@ -40,6 +42,7 @@ export class Asides {
       if (state.tide < -2 && !this.said.has('wreck')) return;
       if (position.distanceTo(state.player.position) < reach) this.want(id);
     });
+    ctx.events.on('photo:taken', ({ first }) => first && this.want(this.full() ? 'albumFull' : 'album', 90));
     ctx.events.on('gaa:score', ({ kind }) => this.want(kind));
     ctx.events.on('brazier:lit', ({ index }) => index > 0 && this.want('fire'));
   }
@@ -99,9 +102,9 @@ export class Asides {
     }
   }
 
-  private want(id: AsideId): void {
+  private want(id: AsideId, patience = id === 'wreck' ? 14 : 6): void {
     if (this.said.has(id) || (this.waiting && id !== 'wreck')) return;
     if (this.waiting?.id === id) return;
-    this.waiting = { id, until: this.state.time + (id === 'wreck' ? 14 : 6) };
+    this.waiting = { id, until: this.state.time + patience };
   }
 }

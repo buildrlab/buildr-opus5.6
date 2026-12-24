@@ -1,6 +1,6 @@
 import type { create as createLife } from '../life';
 import * as THREE from 'three';
-import type { Album } from './album';
+import { KINDS, type Album } from './album';
 import { Asides } from './asides';
 import { Chart, type ChartNotes } from './chart';
 import { saveChart } from './postcard';
@@ -14,7 +14,7 @@ import type { Post } from '../core/post';
 import { Director, tween, type Scene } from '../core/script';
 import {
   LIGHT_IDS, type Audio, type BeatId, type Card, type Ctx, type Gaa, type GameState, type Life, type LighthouseSite, type LightId,
-  type SightKind, type Story, type World,
+  type SightKind, type Story, type VisitId, type World,
 } from '../core/types';
 import type { Hint, Ui } from '../ui/ui';
 import { Glints, type Glint } from './glints';
@@ -23,6 +23,10 @@ import { Places } from './places';
 import { RISE, Risers } from './risers';
 import { storeSave, type SaveData } from './save';
 import { DAY, Weather } from './weather';
+
+/** When the session plays, and the hour the ending leaves the island at. */
+const EVENING = 0.785;
+const MORNING = 0.275;
 
 interface Usable {
   position: THREE.Vector3;
@@ -133,6 +137,7 @@ export class Game {
 
     this.places = new Places(world, story.lightNames, (irish, english) => {
       ui.place(irish, english);
+      this.save();
       ctx.events.emit('place:named', { position: state.player.position });
     });
     this.placePages();
@@ -140,12 +145,14 @@ export class Game {
     this.placeRisers();
     this.addPetting();
     this.addPonies();
+    this.addVisits();
     this.listen();
     this.chart = new Chart(world, ctx.rng('chart'));
     this.asides = new Asides(
       ctx, state, world, story, ctx.rng('asides'),
       () => this.started && !this.busy && !ui.reading && !ui.hintNow && !ui.promptNow,
       (lines) => ui.say(lines),
+      () => album.count === KINDS.length,
     );
   }
 
@@ -250,6 +257,109 @@ export class Game {
     this.ui.hint('ride');
     yield* this.dropHint(() => !this.state.player.riding, this.rode ? 4 : 11, 'ride');
     this.rode = true;
+  }
+
+  /** Things to do at the well, the ring fort and the pub. */
+  private addVisits(): void {
+    const { cottage } = this.world.sites;
+    const ruins = this.world.object?.userData.ruins as { kind: string; position: THREE.Vector3; yaw: number }[] | undefined;
+    const add = (kind: VisitId, position: THREE.Vector3, radius: number, label: string, scene: () => Scene) => this.usables.push({
+      position, radius, rank: 4,
+      label: () => (this.state.player.riding || !this.story.visits?.[kind] ? null : label),
+      act: () => this.director.run(this.visitPlace(kind, position, scene)),
+    });
+    const at = (kind: string) => {
+      const ruin = ruins?.find((r) => r.kind === kind);
+      return ruin && new THREE.Vector3(ruin.position.x, this.world.heightAt(ruin.position.x, ruin.position.z), ruin.position.z);
+    };
+    const well = at('well');
+    if (well) add('well', well, 3.6, 'Tie a rag and wish', () => this.pause(2.2));
+    const stone = this.world.object?.userData.ogham as THREE.Vector3 | undefined ?? at('ringfort');
+    if (stone) add('ogham', stone, 3.4, 'Read the stone', () => this.pause(2.4));
+    if (cottage) {
+      const forward = new THREE.Vector3(Math.sin(cottage.yaw), 0, Math.cos(cottage.yaw));
+      add('pub', cottage.position.clone().addScaledVector(forward, -4.9), 2.6, 'Knock', () => this.pause(1.8));
+      const bench = this.world.object?.userData.bench as { position: THREE.Vector3; yaw: number } | undefined;
+      if (bench) add('sit', new THREE.Vector3(bench.position.x, bench.position.y, bench.position.z), 2.4, 'Sit a while', () => this.sitAWhile(bench));
+    }
+  }
+
+  private *pause(seconds: number): Scene {
+    this.gesture('kindle', seconds);
+    yield seconds;
+  }
+
+  private visited: Partial<Record<VisitId, number>> = {};
+  private *visitPlace(kind: VisitId, position: THREE.Vector3, scene: () => Scene): Scene {
+    this.busy = true;
+    this.player.enabled = false;
+    const p = this.state.player;
+    p.velocity.set(0, 0, 0);
+    if (kind !== 'sit') p.yaw = Math.atan2(position.x - p.position.x, position.z - p.position.z);
+    this.ctx.events.emit('place:used', { kind, position });
+    const lines = this.story.visits?.[kind];
+    const turn = this.visited[kind] ?? 0;
+    if (lines?.length) this.ui.say(lines[turn % lines.length]);
+    this.visited[kind] = turn + 1;
+    this.asides.hush();
+    yield* scene();
+    this.gesture('none', 0);
+    this.busy = false;
+    this.player.enabled = true;
+  }
+
+  private session = { on: false, heard: 0 };
+  /** After the ending there is music in the evenings outside the pub. Walk up, and evening comes. */
+  private updateSession(dt: number): void {
+    const { cottage } = this.world.sites;
+    const s = this.session;
+    if (!cottage || !this.life.session || !this.finished || !this.started) return;
+    const away = this.state.player.position.distanceTo(cottage.position);
+    if (s.on ? away > 130 : away < 75 && !this.state.cinematic) {
+      s.on = !s.on;
+      const players = this.life.session(cottage, s.on);
+      if (s.on) this.ctx.events.emit('session:start', { position: cottage.position, players });
+      else this.ctx.events.emit('session:stop', {});
+    }
+    if (s.on && away < 14) s.heard += dt;
+    // The hour runs on to dusk as they start, and round to morning again afterwards.
+    const day = this.weather.day % 1;
+    if (s.on && Math.abs(day - EVENING) > 0.02) this.weather.day = day + dt * 0.045;
+    else if (!s.on && s.heard > 0 && Math.abs(day - MORNING) > 0.02) this.weather.day = day + dt * 0.03;
+  }
+
+  /** On the bench outside the pub, for as long as she likes. After the ending, the hours pass while she sits. */
+  private *sitAWhile(bench: { position: THREE.Vector3; yaw: number }): Scene {
+    const p = this.state.player;
+    const { x, y, z } = bench.position;
+    const dir = v1.set(Math.sin(bench.yaw), 0, Math.cos(bench.yaw)).clone();
+    p.position.set(x, y, z).addScaledVector(dir, 0.1);
+    p.yaw = bench.yaw;
+    this.gesture('sit', 9999);
+    const beside = new THREE.Vector3(x + dir.x * 1.1 + dir.z * 1.1, y, z + dir.z * 1.1 - dir.x * 1.1);
+    this.life.command({ do: 'sit', at: beside, yaw: bench.yaw });
+    this.camera.play((t, position, target) => {
+      const a = bench.yaw + 0.75 + Math.sin(t * 0.045) * 0.9;
+      const r = 5.2 + Math.sin(t * 0.06) * 0.8;
+      position.set(x + Math.sin(a) * r, y + 1.5 + Math.sin(t * 0.05) * 0.4, z + Math.cos(a) * r);
+      target.set(x, y + 1.05, z);
+      return 46;
+    }, 2);
+    const day = this.weather.day;
+    const start = this.state.time;
+    yield 1.2;
+    this.input.clear();
+    yield () => {
+      if (this.finished && !this.session.on) this.weather.day = day + Math.max(0, this.state.time - start - 3) * 0.008;
+      const { move } = this.input;
+      return Math.hypot(move.x, move.y) > 0.4 || this.input.take('use') || this.input.take('jump');
+    };
+    this.weather.day %= 1;
+    p.position.addScaledVector(dir, 0.75);
+    p.position.y = this.player.groundAt(p.position.x, p.position.z, p.position.y + 0.5);
+    this.life.command({ do: 'follow' });
+    this.camera.behindPlayer();
+    this.camera.release(1.2);
   }
 
   /** The Gaelic pitch joins once it is built. */
@@ -435,6 +545,7 @@ export class Game {
         const found = this.pagesFound.has(this.story.pages[i]?.id);
         return found || this.pageGlints[i]?.target >= 1 ? [{ x: spot.position.x, z: spot.position.z, found }] : [];
       }),
+      places: this.places.named,
       fires: [...this.litBraziers].map((i) => sites.braziers[i].position),
       you: { x: p.position.x, z: p.position.z, yaw: p.yaw },
     };
@@ -475,6 +586,7 @@ export class Game {
     storeSave(this.ctx.seed, {
       v: 1, lit: this.state.lit, pages: [...this.pagesFound], braziers: [...this.litBraziers],
       seconds: Math.round(this.seconds), finished: this.finished,
+      places: this.places.named.map((p) => p.irish),
     });
   }
 
@@ -594,6 +706,7 @@ export class Game {
         this.ctx.events.emit('brazier:lit', { index: i, position: this.world.sites.braziers[i].bowl, quiet: true });
       });
       this.seconds = save.seconds;
+      this.places.recall(save.places ?? []);
       this.ui.setFound(this.pagesFound.size);
     }
     this.litBraziers.add(0);
@@ -617,6 +730,16 @@ export class Game {
   /** With the lights lit the island is theirs, and Bosun knows where the rest of the pages are. */
   private *afterwards(): Scene {
     const spots = this.world.sites.pages;
+    const { cottage } = this.world.sites;
+    if (cottage && this.life.session) {
+      yield 2;
+      this.ui.hint('session');
+      this.director.run(this.dropHint(() => this.busy, 14, 'session'));
+      this.goal = cottage.position;
+      yield () => this.session.heard > 25;
+      this.goal = null;
+      this.leading = false;
+    }
     const missing = () => spots.map((_, i) => i).filter((i) => !this.pagesFound.has(this.story.pages[i].id));
     if (!missing().length) return;
     yield 2;
@@ -1592,6 +1715,7 @@ export class Game {
     this.updateAim(dt);
     if (this.started && !this.busy && !this.gaa?.active && this.input.take('whistle')) this.whistle();
     this.updatePitch(dt);
+    this.updateSession(dt);
     const playing = this.gaa?.active ?? false;
     if (p.mode !== 'still' && !playing) this.player.update(dt, this.input, this.camera.yaw);
     if (!playing) this.updateUse();

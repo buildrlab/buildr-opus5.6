@@ -4,7 +4,7 @@ import { ATM, LAND } from './glsl';
 import type { Rand } from './noise';
 
 /** What a surface is made of; the shader paints each differently. */
-export const enum Surf { Paint = 0, Stone = 1, Wash = 2, Wood = 3, Metal = 4, Slate = 5, Glow = 6, Pane = 7 }
+export const enum Surf { Paint = 0, Stone = 1, Wash = 2, Wood = 3, Metal = 4, Slate = 5, Glow = 6, Pane = 7, Thatch = 8 }
 
 export const rgb = (hex: number): [number, number, number] => {
   const c = new THREE.Color(hex);
@@ -65,6 +65,17 @@ export class Builder {
     this.set(Surf.Pane, 0x050505); this.glow = id;
     for (const i of [0, 1, 2, 0, 2, 3]) this.vert(P[i], n, 1, E[i][0], E[i][1]);
     this.glow = hold;
+  }
+
+  /** Thatch laid over a rib: smooth across the slope, coordinates in metres along the ridge and down the roof. */
+  thatch(rib: [number, number][], x0: number, x1: number, sag = 0.05) {
+    const n = rib.length, nor = rib.map((_, i) => { const a = rib[Math.max(0, i - 1)], b = rib[Math.min(n - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [0, (b[0] - a[0]) / l, -(b[1] - a[1]) / l]; });
+    const S = 8, down = rib.map((p) => p[0]);
+    for (let k = 0; k < S; k++) for (let i = 0; i < n - 1; i++) {
+      const X = (q: number) => x0 + ((x1 - x0) * q) / S, Y = (q: number) => -sag * Math.sin((q / S) * Math.PI) + 0.02 * Math.sin(q * 5.1);
+      const P = [[k, i], [k, i + 1], [k + 1, i + 1], [k, i], [k + 1, i + 1], [k + 1, i]];
+      for (const [q, j] of P) this.vert([X(q), rib[j][1] + Y(q), rib[j][0]], nor[j], 1, X(q), Math.abs(down[j]) * 1.35);
+    }
   }
 
   /** One face of a hand-cut stone: normals lean out at the corners so it shades as rounded, and the shader sinks its edges. */
@@ -259,7 +270,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           bc = mix(bc, vec3(0.23, 0.19, 0.15), run * 0.35);
           bc = mix(bc, vec3(0.30, 0.28, 0.26), smoothstep(0.66, 0.70, nb * 0.6 + na * 0.4) * 0.7);
         } else if (sf < 1.5) { // stone: lichen on top and to the weather
-          vec2 ed = abs(vEdge) + (nb - 0.5) * 0.34;
+          vec2 ed = abs(vEdge) + (texture2D(tNoise, tq * 0.42).r - 0.5) * 0.30;
           bc *= 1.0 - 0.72 * smoothstep(0.76, 1.06, length(pow(max(ed, 0.0), vec2(5.0))) * 0.9 + 0.12);
           float fine = texture2D(tNoise, tq * 1.3).a;
           bc *= 0.80 + 0.40 * (nb * 0.5 + fine * 0.5);
@@ -283,6 +294,13 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
         } else if (sf < 5.5) {
           float rowl = smoothstep(0.40, 0.5, abs(fract(vWP.y / 0.22) - 0.5));
           bc *= (0.8 + 0.4 * nb) * (1.0 - 0.35 * rowl);
+        } else if (sf > 7.5) { // straw thatch, combed down the roof and gone grey and mossy to the weather
+          vec2 st = vec2(vEdge.x, vEdge.y);
+          float straw = texture2D(tNoise, st * vec2(1.9, 0.16)).a * 0.6 + texture2D(tNoise, st * vec2(4.3, 0.33) + 0.4).a * 0.4, course = fract(st.y / 0.62 + (texture2D(tNoise, st * vec2(0.5, 0.05)).r - 0.5) * 0.5);
+          bc *= 0.50 + 0.95 * straw;
+          bc *= 1.0 - 0.22 * smoothstep(0.86, 1.0, course);
+          bc = mix(bc, vec3(dot(bc, vec3(0.4, 0.45, 0.15))) * vec3(1.02, 0.98, 0.90), 0.22 + smoothstep(0.38, 0.66, na) * 0.55);
+          bc = mix(bc, vec3(0.13, 0.17, 0.05) * (0.6 + 0.8 * straw), smoothstep(0.54, 0.80, texture2D(tNoise, st * 0.13 + 0.2).r * 0.65 + straw * 0.35) * 0.65);
         } else if (sf > 6.5) { // a cottage window: curtains, a jug of flowers on the sill, and a lamp once someone is home
           int gi = int(floor(fract(vSurf + 0.001) * 10.0 + 0.5));
           float home = 0.0;

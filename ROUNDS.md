@@ -16,3 +16,7 @@ Damien asked on 24 December 2026 for 25 rounds. In each one the game is played, 
 | 10 | On a phone, hints covered the pony, and nobody could tell which tune was playing. | Hints moved up into the sky on phones, buttons stay by the thumbs, and each tune shows its name as it starts. |
 | 11 | There was no reason to stop and look at the animals. | An album to fill: raise the camera when an animal comes near, and its picture goes into a book under its Irish name. |
 | 12 | The pitch had no goals and no ball. | Football and hurling with Bosun in goal: frees, kicks from the hands, penalties, two-pointers and sideline cuts, with a wind to judge, an umpire's flag and a scoreboard. |
+| 13 | It could have been an island anywhere. | O Maille's thatched pub with a turf stack and lit windows, a thatched cottage and donkey cart, a ring fort, a holy well hung with rags, and a stone pier with currachs. Irish names come up as you arrive. |
+| 14 | The animals mostly grazed. | White-tailed eagles circle and take fish off the sea, hares box, foxes pounce, puffins carry fish, and Bosun sits and tilts his head when you raise the camera. |
+| 15 | You could walk past a place and never find it again. | The chart shows the Gaelic pitch, and the Irish name of every place you have walked into. |
+| 16 | The music stopped dead when a gallop ended, and never came from anywhere. | The reel plays on as the pony slows, shorter rests between tunes, and music to hear from the pub. |

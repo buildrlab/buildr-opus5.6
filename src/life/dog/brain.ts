@@ -213,6 +213,8 @@ export class DogBrain {
   say(kind: 'alert' | 'happy' | 'whine' | 'howl', delay = 0) {
     if (this.barkQueue.length < 6) this.barkQueue.push({ at: this.time + delay, kind });
   }
+  /** How long he has been posing for a picture. */
+  private poseT = 0;
   private backT = 0;
   private backYaw = 0;
   lookBack() {
@@ -338,6 +340,25 @@ export class DogBrain {
         break;
     }
     if (this.calledT >= 0) look = this.called(dt, st, gap, look);
+    // A camera! He knows what to do about those.
+    const posing = P.camera && gap < 12 && !this.aloft && (this.cmd.do === 'follow' || this.cmd.do === 'lead' || this.cmd.do === 'sit');
+    this.poseT = posing ? this.poseT + dt : 0;
+    if (posing && this.poseT > 0.35) {
+      const c = this.ctx.camera.position;
+      this.hasGoal = false;
+      this.faceYaw = Math.atan2(c.x - pos.x, c.z - pos.z);
+      b.gaze.copy(c);
+      const side = Math.floor(this.poseT / 3.4) % 2 ? 1 : -1;
+      Object.assign(W, REST_POSE, SIT, {
+        neck: -0.15,
+        ears: 1,
+        wag: 0.8,
+        jaw: 0.25,
+        tongue: 0.5,
+        headRoll: this.poseT % 3.4 > 0.9 ? 0.4 * side : 0,
+      });
+      look = 1;
+    }
     if (this.hush > 0) {
       this.hasGoal = gap > 3.2 ? this.near2(P, 1.6) : false;
       if (!this.hasGoal) Object.assign(W, SIT, { ears: 1, wag: 0, headPitch: -0.1 });

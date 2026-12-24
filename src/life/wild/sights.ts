@@ -91,6 +91,7 @@ export class Sights {
         this.see(f.sp, b.p.x, b.p.y + (loaf ? long * 0.4 : 0), b.p.z, (loaf ? long : wide) * b.size * 1.12);
       }
     }
+    for (const e of W.eagles.pair) this.see('eagle', e.p.x, e.p.y, e.p.z, 2.6);
     const o = W.owl;
     if (o.mesh.visible) this.see('owl', o.p.x, o.p.y, o.p.z, 1.2);
   }

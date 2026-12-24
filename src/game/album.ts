@@ -22,13 +22,12 @@ export const PAGES: Record<SightKind, Page> = {
   gull: { irish: 'Faoileán', english: 'gull', where: 'Look up' },
   gannet: { irish: 'Gainéad', english: 'gannet', where: 'Off the cliffs, after the third light' },
   puffin: { irish: 'Puifín', english: 'puffin', where: 'At the cliff edge, after the third light' },
-  eagle: { irish: 'Iolar', english: 'eagle', where: 'Turning over the high ground' },
+  eagle: { irish: 'Iolar', english: 'eagle', where: 'Circling, high over your head' },
   owl: { irish: 'Ulchabhán', english: 'owl', where: 'At dusk, on the way to the summit' },
   dolphin: { irish: 'Deilf', english: 'dolphin', where: 'Offshore, after the fourth light' },
   whale: { irish: 'Míol mór', english: 'whale', where: 'Far out, once all five are lit' },
 };
-/** The eagle has no nest here yet. */
-export const KINDS = (Object.keys(PAGES) as SightKind[]).filter((k) => k !== 'eagle');
+export const KINDS = Object.keys(PAGES) as SightKind[];
 
 export interface Shot {
   picture: string;

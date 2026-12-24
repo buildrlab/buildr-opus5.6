@@ -44,6 +44,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     pitch: s.pitch && { ...spot(s.pitch), length: s.pitch.length, width: s.pitch.width },
     paths: s.paths.map((p) => ({ from: p.from, to: p.to, points: p.points.map(v3) })),
   };
+  if (s.cottage) (sites as Sites & { cottage?: Spot }).cottage = spot(s.cottage);
   shared.tNoise.value = makeNoiseTexture(ctx.rng('world/noise'));
   const atmosphere = new Atmosphere(ctx, sites.lighthouses.map((l) => l.lamp));
   const tex = makeLandTextures(island);
@@ -83,6 +84,9 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   root.userData.heath = island.heathAt;
   root.userData.climb = climb;
   root.userData.wilds = wilds;
+  root.userData.ruins = island.ruins;
+  // where music might be heard from, and where a door stands open
+  { const q = island.ruins.find((p) => p.kind === 'pub'); if (q) root.userData.pub = { x: q.position.x, y: q.position.y, z: q.position.z, yaw: q.yaw }; }
   root.userData.groves = wilds.groves;
   root.userData.strike = () => weather.strikeNow();
   ctx.scene.add(root);

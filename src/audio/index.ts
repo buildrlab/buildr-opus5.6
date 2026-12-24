@@ -154,7 +154,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     const mixer = new Mixer(ac, bank, rng);
     desk = {
       ac, mixer,
-      music: new Music(mixer, bank, ctx.rng('music'), events, tune, world?.sites),
+      music: new Music(mixer, bank, ctx.rng('music'), events, tune, world?.sites, world),
       ambience: new Ambience(mixer, bank, rng, world),
       nearby: new Nearby(mixer, rng, world),
       saddle: new Saddle(mixer, ctx.rng('saddle')),

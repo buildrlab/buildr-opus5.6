@@ -9,6 +9,8 @@ export interface ChartNotes {
   /** Finds: taken ones, and ones a beam has shown. */
   finds: { x: number; z: number; found: boolean }[];
   fires: { x: number; z: number }[];
+  /** Places walked into. */
+  places: { irish: string; x: number; z: number }[];
   you: { x: number; z: number; yaw: number } | null;
 }
 
@@ -63,6 +65,7 @@ export class Chart {
     this.contour(g, height, 0, 3.4, 0.95);
     this.crags(g, height);
     this.trails(g);
+    this.pitch(g);
     this.frame(g);
     this.compass(g, SIZE - MARGIN - 128, SIZE - MARGIN - 150, 78);
     this.cartouche(g, seed);
@@ -227,6 +230,35 @@ export class Chart {
     g.restore();
   }
 
+  /** The playing field, to scale. */
+  private pitch(g: CanvasRenderingContext2D): void {
+    const field = this.world.sites.pitch;
+    if (!field) return;
+    const w = at(field.width) - at(0);
+    const l = at(field.length) - at(0);
+    g.save();
+    g.translate(at(field.position.x), at(field.position.z));
+    g.rotate(-field.yaw);
+    g.fillStyle = 'rgb(108 138 62 / 0.4)';
+    g.strokeStyle = INK;
+    g.lineWidth = 2;
+    g.fillRect(-w / 2, -l / 2, w, l);
+    g.strokeRect(-w / 2, -l / 2, w, l);
+    g.beginPath();
+    g.moveTo(-w / 2, 0);
+    g.lineTo(w / 2, 0);
+    for (const end of [-l / 2, l / 2]) {
+      g.moveTo(-6, end - 7);
+      g.lineTo(-6, end + 7);
+      g.moveTo(6, end - 7);
+      g.lineTo(6, end + 7);
+      g.moveTo(-6, end);
+      g.lineTo(6, end);
+    }
+    g.stroke();
+    g.restore();
+  }
+
   /* ---------------------------------------------------------------- the furniture */
 
   private frame(g: CanvasRenderingContext2D): void {
@@ -312,6 +344,7 @@ export class Chart {
     for (const { id, position } of this.world.sites.lighthouses) {
       this.tower(g, at(position.x), at(position.z), notes.lit.has(id), notes.names[id]);
     }
+    this.placeNames(g, notes);
     if (notes.you) this.you(g, at(notes.you.x), at(notes.you.z), notes.you.yaw);
     g.restore();
   }
@@ -366,6 +399,64 @@ export class Chart {
       g.strokeStyle = 'rgb(236 223 192 / 0.85)';
       g.strokeText(name, shift, 36);
       g.fillText(name, shift, 36);
+    }
+    g.restore();
+  }
+
+  /** Each name goes beside its dot, where it covers nothing else. */
+  private placeNames(g: CanvasRenderingContext2D, notes: ChartNotes): void {
+    const taken: { x0: number; y0: number; x1: number; y1: number }[] = [];
+    const take = (x0: number, y0: number, x1: number, y1: number) => taken.push({ x0, y0, x1, y1 });
+    for (const { id, position } of this.world.sites.lighthouses) {
+      const x = at(position.x);
+      const y = at(position.z);
+      take(x - 20, y - 56, x + 20, y + 6);
+      if (!notes.lit.has(id)) continue;
+      g.font = `italic 35px ${FACE}`;
+      const half = g.measureText(notes.names[id]).width / 2;
+      take(x - half - 4, y + 6, x + half + 4, y + 46);
+    }
+    if (notes.you) take(at(notes.you.x) - 20, at(notes.you.z) - 20, at(notes.you.x) + 20, at(notes.you.z) + 20);
+    for (const p of notes.places) take(at(p.x) - 7, at(p.z) - 7, at(p.x) + 7, at(p.z) + 7);
+    g.save();
+    g.font = "23px 'Uncial', 'Fell', serif";
+    g.lineJoin = 'round';
+    for (const p of notes.places) {
+      const x = at(p.x);
+      const y = at(p.z);
+      const w = g.measureText(p.irish).width;
+      let best = { x, y: y + 28, cost: Infinity };
+      for (const out of [14, 40, 70, 100]) {
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2;
+          const cx = Math.max(MARGIN + w / 2, Math.min(SIZE - MARGIN - w / 2, x + Math.sin(a) * (out + w / 2)));
+          const cy = y + Math.cos(a) * (out + 12);
+          let cost = out;
+          for (const t of taken) {
+            const over = Math.min(cx + w / 2 + 4, t.x1) - Math.max(cx - w / 2 - 4, t.x0);
+            const down = Math.min(cy + 13, t.y1) - Math.max(cy - 13, t.y0);
+            if (over > 0 && down > 0) cost += 60 + over * down * 0.1;
+          }
+          if (cost < best.cost) best = { x: cx, y: cy, cost };
+        }
+      }
+      take(best.x - w / 2, best.y - 13, best.x + w / 2, best.y + 13);
+      g.fillStyle = '#5a2412';
+      if (Math.hypot(Math.max(0, Math.abs(best.x - x) - w / 2), best.y - y) > 34) {
+        g.strokeStyle = 'rgb(90 36 18 / 0.7)';
+        g.lineWidth = 1.4;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(Math.max(best.x - w / 2, Math.min(best.x + w / 2, x)), best.y + (best.y > y ? -13 : 13));
+        g.stroke();
+      }
+      g.lineWidth = 6;
+      g.strokeStyle = 'rgb(236 223 192 / 0.8)';
+      g.strokeText(p.irish, best.x, best.y + 8);
+      g.fillText(p.irish, best.x, best.y + 8);
+      g.beginPath();
+      g.arc(x, y, 4.5, 0, Math.PI * 2);
+      g.fill();
     }
     g.restore();
   }
