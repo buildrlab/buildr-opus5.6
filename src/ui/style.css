@@ -92,6 +92,9 @@ kbd { display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75
 .stick b { width: 50px; height: 50px; left: -25px; top: -25px; background: rgb(235 230 214 / 0.45); }
 [data-device='touch'] .low { bottom: 27vh; }
 [data-device='touch'].scene .low { bottom: 13vh; }
+/* On a phone the keeper stands where the words would be, so spoken lines go up into the sky. */
+[data-device='touch'].playing:not(.scene) .low { top: calc(var(--safe) + 76px); grid-template-rows: 1fr; }
+[data-device='touch'].playing:not(.scene) .say { align-self: start; }
 [data-device='touch'] .flame { bottom: auto; top: calc(var(--safe) + 34px); width: 36px; }
 
 /* Full-screen layers */
