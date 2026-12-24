@@ -164,7 +164,7 @@
       if ((visit += dt) > 4) game.gaa.stop();
       return;
     }
-    if (label && !(visit > 4 && /^Kick|^Take up/.test(label)) && !/^Pet|^Read/.test(label) && !/Ring/.test(label) && wait <= 0) {
+    if (label && !(visit > 4 && /^Kick|^Take up/.test(label)) && !/^Pet|^Read|^Kick a|^Take up|^Take the currach/.test(label) && !/Ring/.test(label) && wait <= 0) {
       input.press('use');
       wait = 0.6;
     }
