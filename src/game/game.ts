@@ -1,3 +1,4 @@
+import type { create as createLife } from '../life';
 import * as THREE from 'three';
 import type { CameraRig, Shot } from '../core/camera';
 import { ColliderIndex } from '../core/colliders';
@@ -28,6 +29,9 @@ const v1 = new THREE.Vector3();
 const v2 = new THREE.Vector3();
 
 /** The story of one play-through, from the storm to the last line in the watch book. */
+/** How far round the gallery from the way they face the two stand at the end, in radians. */
+const LOOKOUT_SIDE = 1.35;
+
 export class Game {
   readonly player: Player;
   readonly weather: Weather;
@@ -321,13 +325,31 @@ export class Game {
     else this.life.command({ do: 'follow' });
   }
 
+  /** For anyone who has got themselves into a corner: back to the nearest trail. */
+  backToPath(): void {
+    if (this.busy || !this.started) return;
+    this.player.lastSafe.copy(this.state.player.position);
+    this.director.run(this.washAshore());
+  }
+
+  private nearestPath(from: THREE.Vector3): THREE.Vector3 {
+    let best = this.world.sites.landing.position;
+    let distance = Infinity;
+    for (const path of this.world.sites.paths) {
+      for (const point of path.points) {
+        const d = point.distanceTo(from);
+        if (d < distance && point.y > this.state.tide + 0.6) [best, distance] = [point, d];
+      }
+    }
+    return best;
+  }
+
   /** The sea or a fall won. Wake up on dry land with a wet dog. */
   private *washAshore(): Scene {
     this.cinematic(true);
     this.player.stopGlide();
-    this.ctx.events.emit('player:splash', { position: this.state.player.position });
     yield* this.fade(1, 0.9);
-    const to = this.respawn ?? this.player.lastSafe.clone();
+    const to = this.respawn ?? this.nearestPath(this.player.lastSafe);
     const yaw = this.goal ? Math.atan2(this.goal.x - to.x, this.goal.z - to.z) : this.state.player.yaw;
     this.player.place(to, yaw);
     this.life.placeDog(v1.set(to.x + Math.cos(yaw) * 1.6, to.y, to.z - Math.sin(yaw) * 1.6), yaw);
@@ -351,9 +373,10 @@ export class Game {
       const drift = Math.sin(t * 0.06) * 46;
       position.copy(landing).addScaledVector(out, 78).addScaledVector(side, drift - 24);
       position.y = 5.5 + Math.sin(t * 0.5) * 0.7;
-      target.copy(strand.lamp).addScaledVector(side, 26);
-      target.y = strand.lamp.y + 12;
-      return 48;
+      // Low on the water, with the island filling the right of the picture and the words on the left.
+      target.copy(strand.lamp).addScaledVector(side, 14);
+      target.y = strand.lamp.y + 4;
+      return 46;
     };
   }
 
@@ -381,6 +404,8 @@ export class Game {
   private *play(from: number, finished: boolean): Scene {
     if (from === 0) yield* this.opening();
     else yield* this.resume(from, finished);
+    // A saved voyage picks up at the top of the last light, with the beam in hand and the leap ahead.
+    if (from > 0 && from < 5) yield* this.leapOff(LIGHT_IDS[from - 1], LIGHT_IDS[from], null);
     if (from < 1) yield* this.strand();
     if (from < 2) yield* this.moor();
     if (from < 3) yield* this.cliff();
@@ -397,19 +422,24 @@ export class Game {
     if (lit >= 4) this.state.tide = -4;
     this.player.hasWing = true;
     this.finished = finished;
-    const at = this.site(LIGHT_IDS[Math.min(lit, 5) - 1]);
-    this.player.place(at.position, at.yaw + Math.PI);
-    this.life.placeDog(v1.copy(at.position).add(v2.set(1.4, 0, 0)), at.yaw);
     this.state.player.flame = 1;
+    this.started = true;
+    this.ui.hud(true);
+    if (lit < 5) {
+      this.cinematic(true);
+      this.state.player.mode = 'still';
+      this.state.player.position.copy(this.site(LIGHT_IDS[lit - 1]).gallery.position);
+      yield 0.4;
+      return;
+    }
+    const at = finished ? this.world.sites.landing : this.site('summit');
+    this.player.place(at.position, at.yaw + (finished ? 0 : Math.PI));
+    this.life.placeDog(v1.copy(at.position).add(v2.set(1.4, 0, 0)), at.yaw);
     this.camera.release(0);
     this.camera.behindPlayer();
     this.cinematic(false);
-    this.started = true;
-    this.ui.hud(true);
-    if (finished) {
-      this.weather.day = 0.32;
-      this.onFinished();
-    }
+    this.weather.day = 0.32;
+    this.onFinished();
     yield* this.fade(0, 1.4);
   }
 
@@ -705,8 +735,9 @@ export class Game {
       const a = this.aim ?? { yaw, pitch };
       const s = Math.sin(a.yaw);
       const c = Math.cos(a.yaw);
-      position.set(lamp.x - s * 10.5, lamp.y + 4.6, lamp.z - c * 10.5);
-      target.set(lamp.x + s * 30, lamp.y + 2 + Math.sin(a.pitch) * 24, lamp.z + c * 30);
+      // Behind and to the right of the lantern room, so its roof does not hide what the beam finds.
+      position.set(lamp.x - s * 11 - c * 4.2, lamp.y + 5, lamp.z - c * 11 + s * 4.2);
+      target.set(lamp.x + s * 40, lamp.y + 3 + Math.sin(a.pitch) * 30, lamp.z + c * 40);
       return 58;
     });
   }
@@ -1080,23 +1111,13 @@ export class Game {
         t = 0;
         this.camera.play(shots[++i], 0);
       }
-      return this.heardGap || total > 110;
+      return this.heardGap || total > 62;
     };
 
     // Silence. Nobody on the island but you knows what goes here.
     const p = this.state.player;
-    const toSea = Math.atan2(this.site('strand').lamp.x - lamp.x, this.site('strand').lamp.z - lamp.z);
-    p.position.copy(this.galleryAt(site, toSea));
-    p.yaw = toSea;
-    this.gesture('lookout', 999);
-    const s = Math.sin(toSea);
-    const c = Math.cos(toSea);
-    this.camera.play((time, position, target) => {
-      const d = lerp(4.6, 3.5, smooth(time / 14));
-      position.set(p.position.x - s * d + c * 1.1, p.position.y + 1.9, p.position.z - c * d - s * 1.1);
-      target.set(p.position.x + s * 9, p.position.y + 1.6, p.position.z + c * 9);
-      return 52;
-    });
+    this.lookOut(site, Math.atan2(this.site('strand').lamp.x - lamp.x, this.site('strand').lamp.z - lamp.z));
+    this.camera.play(this.overShoulder(site, 6.4, 4.4, 16));
     this.whistled = false;
     this.whistleRest = 0;
     this.input.clear();
@@ -1139,23 +1160,19 @@ export class Game {
     );
     yield 3;
     yield* this.speak('sunrise');
-    // The full tune plays out over the island waking up.
-    const strand = this.site('strand').lamp;
-    const { landing } = this.world.sites;
+    // The full tune plays out over the island waking up, all the way down to the water.
     this.camera.play((time, position, target) => {
-      const k = smooth(time / 13);
-      position.lerpVectors(lamp, strand, lerp(0.42, 0.86, k)).setY(lerp(lamp.y - 20, strand.y + 11, k));
-      target.copy(landing.position).setY(lerp(20, 4, k));
-      return 60;
+      const k = smooth(time / 20);
+      const a = Math.atan2(sun().x, sun().z);
+      const r = lerp(60, 330, k);
+      position.set(lamp.x + Math.sin(a + 0.25) * r, lerp(lamp.y + 12, 26, k), lamp.z + Math.cos(a + 0.25) * r);
+      target.set(position.x + Math.sin(a) * 100, position.y - lerp(22, 3, k), position.z + Math.cos(a) * 100);
+      return 58;
     });
-    yield () => home > 40;
-    this.camera.play((time, position, target) => {
-      const a = p.yaw;
-      const r = lerp(9, 5.2, smooth(time / 26));
-      position.set(p.position.x - Math.sin(a + 0.5) * r, p.position.y + 2.1, p.position.z - Math.cos(a + 0.5) * r);
-      target.set(p.position.x + Math.sin(a) * 6, p.position.y + 1.3, p.position.z + Math.cos(a) * 6);
-      return 50;
-    });
+    yield () => home > 34;
+    // Back up to the two of them, watching it.
+    this.lookOut(site, Math.atan2(sun().x, sun().z));
+    this.camera.play(this.overShoulder(site, 9, 4.6, 34));
     yield () => home > 49;
     yield* this.speak('after');
     // Far off, very small, somebody whistles from a gate. That is when the last line is written.
@@ -1185,6 +1202,35 @@ export class Game {
     this.onFinished();
   }
 
+  /** Keeper and dog side by side on the gallery, clear of the lamp room, facing `yaw`. */
+  private lookOut(site: LighthouseSite, yaw: number): void {
+    const p = this.state.player;
+    p.position.copy(this.galleryAt(site, yaw + LOOKOUT_SIDE));
+    p.yaw = yaw;
+    this.gesture('lookout', 999);
+    const at = this.galleryAt(site, yaw + LOOKOUT_SIDE - 0.42);
+    this.life.placeDog(at, yaw);
+    this.life.command({ do: 'sit', at, yaw });
+  }
+
+  /** Behind the two of them, on the outer side so the lamp only warms the edge of the picture. */
+  private overShoulder(site: LighthouseSite, from: number, to: number, seconds: number): Shot {
+    const p = this.state.player;
+    const s = Math.sin(p.yaw);
+    const c = Math.cos(p.yaw);
+    const out = v1.set(p.position.x - site.lamp.x, 0, p.position.z - site.lamp.z).normalize().clone();
+    return (time, position, target) => {
+      const d = lerp(from, to, smooth(time / seconds));
+      position.set(p.position.x - s * d, p.position.y + 1.75, p.position.z - c * d).addScaledVector(out, 1.5);
+      target.set(p.position.x + s * 8, p.position.y + 1.9, p.position.z + c * 8).addScaledVector(out, 1.1);
+      return 50;
+    };
+  }
+
+  private get whales(): { first?: THREE.Vector3; breach(i?: number): void } | undefined {
+    return (this.life as Partial<ReturnType<typeof createLife>>).internals?.wild.whales;
+  }
+
   private finaleShots(site: LighthouseSite): Shot[] {
     const { lamp } = site;
     const strand = this.site('strand').lamp;
@@ -1197,6 +1243,8 @@ export class Game {
       target.set(lamp.x, lamp.y + look, lamp.z);
       return 62;
     };
+    const whale = new THREE.Vector3();
+    let leapt = false;
     const seaward = Math.atan2(strand.x - lamp.x, strand.z - lamp.z);
     return [
       // Along the first beam, up to the lens.
@@ -1212,20 +1260,31 @@ export class Game {
         target.set(lamp.x, lamp.y + 60, lamp.z);
         return 50;
       },
-      round(58, 6, seaward + 2, 0.05, 30),
+      // From out at sea, a whale answers with the island behind it.
+      (t, position, target) => {
+        if (!whale.lengthSq()) {
+          const first = this.whales?.first;
+          if (first) whale.copy(first);
+          else whale.set(Math.sin(cliff.x) * 460, 0, Math.cos(cliff.z) * 460);
+        }
+        if (t > 1 && !leapt) {
+          leapt = true;
+          this.whales?.breach(0);
+        }
+        const a = Math.atan2(whale.x, whale.z) + 0.16 + t * 0.006;
+        const r = Math.hypot(whale.x, whale.z) + 46;
+        position.set(Math.sin(a) * r, 5 + t * 0.25, Math.cos(a) * r);
+        target.copy(whale).setY(24);
+        return 54;
+      },
+      round(46, -7, seaward + 2, 0.05, 7),
       (t, position, target) => {
         toward(tide, 0.05 + t * 0.012, 16, position);
         target.copy(lamp).setY(lamp.y + 40);
         return 56;
       },
-      (t, position, target) => {
-        const a = Math.atan2(cliff.x, cliff.z) + 0.3;
-        position.set(Math.sin(a) * (560 - t * 6), 24, Math.cos(a) * (560 - t * 6));
-        target.set(Math.sin(a + 0.5) * 420, 14, Math.cos(a + 0.5) * 420);
-        return 58;
-      },
       round(150, 48, seaward - 1, 0.04, -6),
-      round(34, 12, seaward + 0.6, -0.06, 14),
+      round(40, -5, seaward + 0.6, -0.06, 8),
     ];
   }
 

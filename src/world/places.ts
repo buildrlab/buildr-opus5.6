@@ -1,0 +1,529 @@
+import * as THREE from 'three';
+import type { Collider, Ctx } from '../core/types';
+import type { Island, PLight, Ruin } from './island';
+import { Builder, Surf, makeBuiltMaterial } from './build';
+import { lerp } from './noise';
+
+const STONE = 0xa8a49a, STONE2 = 0x8e8b85, PALE = 0xaea99d, WHITE = 0xece6d6, RED = 0xb23322, BLUE = 0x2c5a86, WOOD = 0x7a6247, GREY_WOOD = 0x8b8172, IRON = 0x23282d;
+
+export interface Places {
+  object: THREE.Group;
+  colliders: Collider[];
+  /** Per tower: 0 dark .. 1 lit windows */
+  glow: { value: number[] };
+  dispose(): void;
+}
+
+export function buildPlaces(ctx: Ctx, island: Island): Places {
+  const r = ctx.rng('world/places'), object = new THREE.Group(), colliders: Collider[] = [];
+  const glow = { value: [0, 0, 0, 0, 0] }, mat = makeBuiltMaterial(glow), shadows = ctx.quality !== 'low';
+  const extra: { dispose(): void }[] = [];
+  const size = ctx.quality === 'low' ? 1.55 : ctx.quality === 'medium' ? 1.2 : 1;
+  object.name = 'places';
+  const h = island.heightAt;
+  const done = (b: Builder) => { if (b.triangles) object.add(b.mesh(mat, shadows)); };
+
+  /** Small things share one mesh per patch of island, which keeps the draw calls down */
+  const patch = ctx.quality === 'low' ? 512 : 256, cells = new Map<string, Builder>();
+  const near = (x: number, z: number) => {
+    const key = `${Math.floor((x + 768) / patch)},${Math.floor((z + 768) / patch)}`;
+    let b = cells.get(key);
+    if (!b) cells.set(key, (b = new Builder(r)));
+    return b;
+  };
+
+  /** Straight collider along a wall between two local points */
+  const wallBox = (b: Builder, x0: number, z0: number, x1: number, z1: number, height: number, thick: number) => {
+    const [ax, az] = b.world(x0, z0), [bx, bz] = b.world(x1, z1), x = (ax + bx) / 2, z = (az + bz) / 2, y = h(x, z);
+    colliders.push({ kind: 'box', x, z, hx: Math.hypot(bx - ax, bz - az) / 2, hz: thick / 2, yaw: Math.atan2(-(bz - az), bx - ax), y0: y - 1.5, y1: y + height });
+  };
+  const groundFor = (b: Builder, y: number) => (x: number, z: number) => { const [wx, wz] = b.world(x, z); return h(wx, wz) - y; };
+
+  /** Dry stone wall from local points, with colliders. Skips the part a hole opens. */
+  const dryWall = (b: Builder, y: number, pts: [number, number][], height: number, o: { thick?: number; top?: (t: number) => number; cope?: boolean; size?: number } = {}) => {
+    const thick = o.thick ?? 0.5;
+    b.wall(pts, height, thick, { size: (o.size ?? 0.38) * size, ground: groundFor(b, y), top: o.top, cope: o.cope });
+    let total = 0;
+    const L = pts.map((p, i) => (total += i ? Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0));
+    for (let i = 1; i < pts.length; i++) {
+      const tm = (L[i] + L[i - 1]) / 2 / total, hh = height * (o.top ? Math.min(1, o.top(tm)) : 1);
+      if (hh > 0.55) wallBox(b, pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], hh, thick + 0.1);
+    }
+  };
+  const arc = (rad: number, a0: number, a1: number, n: number, cx = 0, cz = 0): [number, number][] =>
+    Array.from({ length: n + 1 }, (_, i) => { const a = a0 + ((a1 - a0) * i) / n; return [cx + Math.sin(a) * rad, cz + Math.cos(a) * rad]; });
+
+  // ------------------------------------------------------------------ lighthouses
+  const railing = (b: Builder, y: number, rad: number, n: number) => {
+    b.set(Surf.Metal, IRON);
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2, a2 = ((k + 1) / n) * Math.PI * 2;
+      const p = [Math.sin(a) * rad, y, Math.cos(a) * rad], q = [Math.sin(a2) * rad, y, Math.cos(a2) * rad];
+      b.bar(p, [p[0], y + 1.05, p[2]], 0.032, 4);
+      for (const e of [0.55, 1.05]) b.bar([p[0], y + e, p[2]], [q[0], y + e, q[2]], 0.024, 4);
+    }
+  };
+  /** Lamp room: sill, glazing bars, roof, finial. The lens itself is drawn by Lamps. */
+  const lantern = (b: Builder, gy: number, rad: number, tall: number, frame: number, roof: number, panes: number, dome: number) => {
+    b.set(Surf.Paint, frame);
+    b.lathe(0, 0, [[rad + 0.12, gy], [rad + 0.12, gy + 0.62], [rad, gy + 0.66]], panes * 2);
+    const y0 = gy + 0.66, y1 = gy + 0.66 + tall;
+    for (let k = 0; k < panes; k++) {
+      const a = (k / panes) * Math.PI * 2, a2 = ((k + 1) / panes) * Math.PI * 2;
+      const p = [Math.sin(a) * rad, y0, Math.cos(a) * rad], q = [Math.sin(a2) * rad, y0, Math.cos(a2) * rad];
+      b.bar(p, [p[0], y1, p[2]], 0.045, 4);
+      b.bar([p[0], y0 + tall * 0.5, p[2]], [q[0], y0 + tall * 0.5, q[2]], 0.022, 3);
+      b.bar([p[0], y1, p[2]], [q[0], y1, q[2]], 0.06, 4);
+    }
+    b.set(Surf.Paint, roof);
+    const R = rad + 0.28;
+    b.lathe(0, 0, [[R, y1 - 0.02], [R, y1 + 0.12], [R * 0.86, y1 + 0.12 + dome * 0.42], [R * 0.52, y1 + 0.12 + dome * 0.82], [0.16, y1 + 0.12 + dome], [0.16, y1 + 0.3 + dome], [0.24, y1 + 0.42 + dome], [0.0, y1 + 0.62 + dome]], panes * 2);
+    b.lathe(0, 0, [[0.0, y1 - 0.01], [R, y1 - 0.02]], panes * 2);
+    b.set(Surf.Metal, IRON);
+    b.bar([0, y1 + 0.6 + dome, 0], [0, y1 + 1.7 + dome, 0], 0.03, 4);
+  };
+  const window = (b: Builder, id: number, rad: number, y: number, a: number, w = 0.5, t = 0.85) => {
+    const c = Math.cos(a), s = Math.sin(a), P = (u: number, v: number, d: number) => [s * (rad + d) + c * u, y + v, c * (rad + d) - s * u];
+    b.glow = id;
+    b.set(Surf.Glow, 0x12181c);
+    b.quad(P(-w / 2, 0, 0.05), P(w / 2, 0, 0.05), P(w / 2, t, 0.05), P(-w / 2, t, 0.05));
+    b.set(Surf.Paint, 0xd9d2c0);
+    b.quad(P(-w / 2 - 0.1, -0.12, 0.11), P(w / 2 + 0.1, -0.12, 0.11), P(w / 2 + 0.1, 0.0, 0.11), P(-w / 2 - 0.1, 0.0, 0.11));
+    b.set(Surf.Paint, IRON);
+    b.quad(P(-0.025, 0, 0.08), P(0.025, 0, 0.08), P(0.025, t, 0.08), P(-0.025, t, 0.08));
+    b.quad(P(-w / 2, t * 0.5 - 0.025, 0.08), P(w / 2, t * 0.5 - 0.025, 0.08), P(w / 2, t * 0.5 + 0.025, 0.08), P(-w / 2, t * 0.5 + 0.025, 0.08));
+  };
+  const door = (b: Builder, id: number, rad: number, color: number, surround: number) => {
+    const z = rad + 0.02;
+    b.set(Surf.Paint, surround);
+    b.box(-0.72, -0.2, z - 0.12, 0.26, 2.5, 0.5); b.box(0.72, -0.2, z - 0.12, 0.26, 2.5, 0.5); b.box(0, 2.3, z - 0.12, 1.8, 0.34, 0.56);
+    b.set(Surf.Wood, color);
+    for (let k = 0; k < 5; k++) b.box(-0.46 + k * 0.23, 0, z + 0.02, 0.215, 2.3, 0.08, { shade: 0.9 + r() * 0.2 });
+    b.set(Surf.Metal, 0xb98a3a);
+    b.box(0.38, 1.0, z + 0.09, 0.07, 0.14, 0.05);
+    b.glow = id;
+    b.set(Surf.Glow, 0x12181c);
+    b.quad([-0.35, 2.42, z + 0.18], [0.35, 2.42, z + 0.18], [0.35, 2.58, z + 0.18], [-0.35, 2.58, z + 0.18]);
+    b.set(Surf.Stone, PALE);
+    b.box(0, -0.35, z + 0.55, 2.0, 0.42, 1.2, { jit: 0.04 });
+  };
+  /** Keeper's cottage on the far side of the tower from the door */
+  const cottage = (b: Builder, id: number, y: number, x: number, z: number, w: number, d: number, wash: number, roof: number, trim: number) => {
+    const g = Math.min(...[[0, 0], [w / 2, d / 2], [-w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]].map(([a, c]) => groundFor(b, y)(x + a, z + c)));
+    const y0 = g - 0.3, y1 = g + 2.5, yr = y1 + d * 0.42, e = 0.25;
+    b.set(Surf.Wash, wash);
+    b.box(x, y0, z, w, y1 - y0, d);
+    for (const s of [-1, 1]) {
+      const X = x + (s * w) / 2;
+      b.tri([X, y1, z - d / 2], [X, y1, z + d / 2], [X, yr, z]);
+      b.box(X - s * 0.4, y1 + 0.2, z, 0.7, yr - y1 + 0.75, 0.75);
+    }
+    b.set(Surf.Slate, roof);
+    for (const s of [-1, 1]) {
+      const p = [x - w / 2 - 0.12, y1 - 0.12, z + s * (d / 2 + e)], q = [x + w / 2 + 0.12, y1 - 0.12, z + s * (d / 2 + e)];
+      const u = [x + w / 2 + 0.12, yr + 0.06, z], v = [x - w / 2 - 0.12, yr + 0.06, z];
+      if (s > 0) b.quad(p, q, u, v); else b.quad(q, p, v, u);
+    }
+    const keep = { x, z };
+    for (const s of [-1, 1]) for (const k of [-0.28, 0.28]) {
+      const wx = keep.x + k * w, wz = keep.z + (s * d) / 2 + s * 0.03, W = 0.42;
+      b.glow = id;
+      b.set(Surf.Glow, 0x12181c);
+      const f = (a: number, q: number, dz: number) => [wx + a * s, g + q, wz + dz * s];
+      b.quad(f(-W, 0.95, 0), f(W, 0.95, 0), f(W, 1.95, 0), f(-W, 1.95, 0));
+      b.set(Surf.Paint, trim);
+      b.quad(f(-W - 0.1, 0.83, 0.05), f(W + 0.1, 0.83, 0.05), f(W + 0.1, 0.95, 0.05), f(-W - 0.1, 0.95, 0.05));
+      b.quad(f(-0.03, 0.95, 0.03), f(0.03, 0.95, 0.03), f(0.03, 1.95, 0.03), f(-0.03, 1.95, 0.03));
+    }
+    const [cx, cz] = b.world(x, z);
+    colliders.push({ kind: 'box', x: cx, z: cz, hx: w / 2, hz: d / 2, yaw: 0, y0: y + y0 - 1, y1: y + yr - 0.3 });
+    return colliders.length - 1;
+  };
+
+  island.sites.lighthouses.forEach((l: PLight, id) => {
+    const b = new Builder(r), y = l.base.y, H = l.tower, R = l.radius, out = Math.atan2(l.position.x - l.base.x, l.position.z - l.base.z);
+    b.at(l.base.x, y, l.base.z, out);
+    const seg = ctx.quality === 'low' ? 20 : 36;
+    const stain = (yy: number) => (yy > H * 0.86 ? 0.93 : 1);
+    const fixYaw = (i: number) => { const c = colliders[i]; if (c.kind === 'box') c.yaw = out + l.annex; b.at(l.base.x, y, l.base.z, out); };
+    if (l.id === 'strand') {
+      // the postcard lighthouse: white, one broad red band, red door
+      b.set(Surf.Wash, WHITE);
+      const n = 12, p: [number, number][] = Array.from({ length: n + 1 }, (_, k) => [lerp(R, R * 0.70, Math.pow(k / n, 0.85)), -1 + (k / n) * (H + 0.4)]);
+      b.lathe(0, 0, p, seg, { shade: stain, color: (k) => (k === 6 || k === 7 || k === 8 ? RED : WHITE) });
+      b.set(Surf.Wash, 0xd8d2c4); b.lathe(0, 0, [[R + 0.35, -1], [R + 0.35, 0.35], [R, 0.6]], seg);
+      door(b, id, R - 0.03, RED, WHITE);
+      [[4.4, 2.3], [7.6, -0.9], [10.8, 2.2]].forEach(([wy, a]) => window(b, id, lerp(R, R * 0.7, wy / H) - 0.03, wy, a));
+      b.at(l.base.x, y, l.base.z, out + l.annex);
+      fixYaw(cottage(b, id, y, 0, -R - 3.6, 7.2, 4.6, WHITE, 0x4e5358, RED));
+      lantern(b, H, 1.45, 2.25, 0xe9e3d3, RED, 10, 1.25);
+    } else if (l.id === 'moor') {
+      // Peg's: squat, thick, bare granite, a rope to follow by hand
+      b.set(Surf.Wash, 0x9d978b);
+      b.lathe(0, 0, [[R + 0.25, -1], [R + 0.2, 0.5], [R, 0.7], [R * 0.93, H * 0.45], [R * 0.86, H - 0.7], [R * 0.95, H - 0.4]], seg, { shade: stain });
+      b.set(Surf.Wash, WHITE); b.lathe(0, 0, [[R * 0.862, H - 3.4], [R * 0.858, H - 1.4]].map(([a, q]) => [a + 0.04, q]) as [number, number][], seg);
+      door(b, id, R, BLUE, 0xc9c1ae);
+      window(b, id, R * 0.95, 5.2, 1.9, 0.42, 0.7); window(b, id, R * 0.9, 9, -1.4, 0.42, 0.7);
+      b.at(l.base.x, y, l.base.z, out + l.annex);
+      fixYaw(cottage(b, id, y, -1.2, -R - 3.3, 6.4, 4.4, 0xcfc7b4, 0x5b5a52, BLUE));
+      lantern(b, H, 1.5, 2.0, 0xd8d0bd, 0x3d5c55, 8, 0.95);
+      const line: [number, number][] = [[1.7, R + 1], [2.2, R + 3.4], [2.9, R + 6], [3.4, R + 8.8]];
+      const gd = groundFor(b, y);
+      line.forEach(([x, z], k) => {
+        b.set(Surf.Wood, GREY_WOOD); b.bar([x, gd(x, z) - 0.3, z], [x, gd(x, z) + 1.05, z], 0.06, 6, 0.05);
+        if (k) { const [px, pz] = line[k - 1]; b.set(Surf.Wood, 0xb39a68);
+          const m = [(x + px) / 2, (gd(x, z) + gd(px, pz)) / 2 + 0.78, (z + pz) / 2];
+          b.bar([px, gd(px, pz) + 0.98, pz], m, 0.028, 4); b.bar(m, [x, gd(x, z) + 0.98, z], 0.028, 4); }
+      });
+    } else if (l.id === 'cliff') {
+      // the Norwegian's: tall riveted iron, deep red, two white belts
+      const n = 14, prof: [number, number][] = [[R + 0.5, -1], [R + 0.5, 0.5]];
+      for (let k = 0; k <= n; k++) prof.push([lerp(R, R * 0.56, Math.pow(k / n, 0.9)), 0.5 + (k / n) * (H - 0.9)]);
+      b.set(Surf.Paint, 0xa62d1f);
+      b.lathe(0, 0, prof, seg, { color: (k) => (k < 2 ? 0x6d6a66 : k === 6 || k === 7 || k === 11 || k === 12 ? WHITE : 0xa62d1f) });
+      for (let k = 1; k < n; k++) { const q = prof[k + 2]; b.set(Surf.Paint, 0x7e241a); b.lathe(0, 0, [[q[0] + 0.07, q[1] - 0.07], [q[0] + 0.07, q[1] + 0.07]], seg); }
+      door(b, id, R - 0.02, 0x3a4a3f, WHITE);
+      [[5, 2.0], [11, -1.2], [17, 1.2], [23, -2.3]].forEach(([wy, a]) => window(b, id, lerp(R, R * 0.56, Math.pow(wy / H, 0.9)), wy, a, 0.42, 0.75));
+      lantern(b, H, 1.4, 2.3, WHITE, 0x7e241a, 10, 1.5);
+    } else if (l.id === 'tide') {
+      // Fintan's: a rock tower swept up out of the sea like a tree trunk, more glass than sense
+      const n = 14, prof: [number, number][] = [];
+      for (let k = 0; k <= n; k++) { const t = k / n; prof.push([R * 0.58 + (R * 0.5) * Math.pow(1 - t, 2.6) + 0.12 * t * t, -1 + t * (H + 0.5)]); }
+      b.set(Surf.Wash, 0xb7b3a6);
+      b.lathe(0, 0, prof, seg, { color: (k) => (k < 3 ? 0x837f77 : 0xb7b3a6) });
+      door(b, id, R * 1.0, 0x2f6b5a, 0xcfc9ba);
+      [[7, 2.4], [12, -1.9], [17, 0.9], [22, -2.8]].forEach(([wy, a]) => window(b, id, R * 0.58 + R * 0.5 * Math.pow(1 - wy / H, 2.6) + 0.02, wy, a, 0.5, 0.8));
+      lantern(b, H, 1.62, 3.0, 0x2f6b5a, 0x2f6b5a, 14, 1.3);
+      // twelve lamp glasses on the sill by the door, one with a ribbon
+      b.set(Surf.Wood, WOOD); b.box(1.95, 0.85, R * 0.86, 1.9, 0.07, 0.34, { turn: 0.45 });
+      for (let k = 0; k < 12; k++) { const u = -0.82 + k * 0.149; b.set(Surf.Paint, k === 11 ? 0xd2503c : 0xbfe0da); b.lathe(1.95 + u * 0.9, R * 0.86 - u * 0.435, [[0.05, 0.92], [0.052, 0.98 + (12 - k) * 0.012], [0.03, 1.1 + (12 - k) * 0.02]], 7); }
+    } else {
+      // Brid's: eight-sided, white, a green copper dome, built round the great lens
+      const n = 8, prof: [number, number][] = Array.from({ length: n + 1 }, (_, k) => [lerp(R, R * 0.76, k / n), -1.2 + (k / n) * (H + 0.8)]);
+      b.set(Surf.Wash, 0xf0eadb);
+      b.lathe(0, 0, prof, 8, { flat: true, shade: (yy, a) => stain(yy) * (0.96 + 0.05 * Math.sin(a * 3)) });
+      b.set(Surf.Wash, 0xbdb5a2); b.lathe(0, 0, [[R + 0.45, -1.4], [R + 0.45, 0.2], [R + 0.05, 0.5]], 8, { flat: true });
+      for (const yy of [H * 0.36, H * 0.7]) { const q = lerp(R, R * 0.76, yy / H); b.lathe(0, 0, [[q, yy - 0.2], [q + 0.16, yy - 0.05], [q + 0.16, yy + 0.12], [q, yy + 0.2]], 8, { flat: true }); }
+      door(b, id, R * 0.94, 0x37695c, WHITE);
+      [[5, 2.36], [9.4, -0.79], [12, 3.14], [15.4, 1.57]].forEach(([wy, a]) => window(b, id, lerp(R, R * 0.76, wy / H) * 0.93, wy, a, 0.55, 1.0));
+      lantern(b, H, 1.75, 2.9, 0xe9e3d3, 0x5fa08c, 12, 1.7);
+    }
+    // gallery: corbels, deck, railing
+    const top = l.id === 'moor' ? R * 0.95 : l.id === 'cliff' ? R * 0.56 : l.id === 'tide' ? R * 0.6 : l.id === 'summit' ? R * 0.76 : R * 0.7, G = 3.05;
+    b.set(Surf.Paint, l.id === 'cliff' ? 0x7e241a : l.id === 'tide' ? 0x8f8b80 : 0x4a4e50);
+    { const e = l.id === 'summit' ? { flat: true } : {}, n = l.id === 'summit' ? 8 : seg, g8 = l.id === 'summit' ? G * 1.07 : G;
+      b.lathe(0, 0, [[top, H - 0.9], [g8 - 0.25, H - 0.22], [g8, H - 0.2], [g8, H], [0, H]], n, e); }
+    railing(b, H, G - 0.08, 18);
+    colliders.push({ kind: 'cylinder', x: l.base.x, z: l.base.z, r: R, y0: y - 1.5, y1: y + H });
+    colliders.push({ kind: 'cylinder', x: l.base.x, z: l.base.z, r: 1.75, y0: y + H, y1: l.lamp.y + 2.4 });
+    done(b);
+  });
+
+  // ------------------------------------------------------------------ fires and their shelters
+  island.sites.braziers.forEach((z) => {
+    const b = near(z.bowl.x, z.bowl.z), gy = h(z.bowl.x, z.bowl.z);
+    b.at(z.bowl.x, gy, z.bowl.z, z.yaw);
+    const by = z.bowl.y - gy;
+    if (z.plain) {
+      // driftwood fire in a ring of beach stones
+      b.set(Surf.Stone, STONE2);
+      for (let k = 0; k < 11; k++) { const a = (k / 11) * 6.283; b.rock(Math.sin(a) * 0.72, -0.1, Math.cos(a) * 0.72, 0.42, 0.36, 0.36, 0.8 + r() * 0.4); }
+      b.set(Surf.Wood, 0xa39782);
+      for (let k = 0; k < 9; k++) { const a = r() * 6.283; b.bar([Math.sin(a) * 0.6, 0.05, Math.cos(a) * 0.6], [Math.sin(a) * -0.08, 0.62 + r() * 0.15, Math.cos(a) * -0.08], 0.05 + r() * 0.03, 5, 0.03); }
+      b.set(Surf.Stone, 0xa89b84);
+      const gl = groundFor(b, gy); b.bar([-2.3, gl(-2.3, 1.2) + 0.1, 1.2], [-1.5, gl(-1.5, -1.3) + 0.08, -1.3], 0.17, 7, 0.12);
+    } else {
+      b.set(Surf.Stone, STONE);
+      b.lathe(0, 0, [[0.62, -0.3], [0.5, 0.15], [0.3, by * 0.5], [0.34, by * 0.72], [0.62, by - 0.05], [0.66, by + 0.12], [0.54, by + 0.12], [0.4, by - 0.06], [0, by - 0.08]], 10, { flat: true, shade: () => 0.85 + r() * 0.25 });
+      b.set(Surf.Paint, 0x2a211b);
+      b.lathe(0, 0, [[0, by + 0.02], [0.5, by - 0.02]], 10);
+      // a curved wall at its back keeps the wind off
+      dryWall(b, gy, arc(2.15, -1.25, 1.25, 7), 1.5, { cope: true, thick: 0.55, top: (t) => 0.62 + 0.5 * Math.sin(t * Math.PI) });
+    }
+  });
+
+  // ------------------------------------------------------------------ singing stones
+  island.sites.chimes.forEach((c, i) => {
+    const b = near(c.top.x, c.top.z), gy = h(c.top.x, c.top.z), H = c.top.y - gy;
+    b.at(c.top.x, gy, c.top.z, c.yaw);
+    b.set(Surf.Stone, [0x7d8288, 0x86807c, 0x797f80, 0x8a8783][i]);
+    b.box(0, -0.6, 0, 0.98, H + 0.72, 0.6, { jit: 0.09, taper: 0.72, tilt: 0.05, roll: (i - 1.5) * 0.045 });
+    for (let k = 0; k < 5; k++) { const a = r() * 6.283; b.rock(Math.sin(a) * 0.72, -0.12, Math.cos(a) * 0.62, 0.35 + r() * 0.3, 0.3, 0.34); }
+    colliders.push({ kind: 'cylinder', x: c.top.x, z: c.top.z, r: 0.55, y0: gy - 1, y1: c.top.y + 0.1 });
+  });
+
+  // ------------------------------------------------------------------ ruins
+  /** Roofless cottage: four walls with door and window gaps and one gable still up */
+  const shell = (b: Builder, y: number, cx: number, cz: number, w: number, d: number, wallH: number, gable: boolean, face: 1 | -1) => {
+    const hx = w / 2, hz = d / 2, t = 0.62, sz = 0.42 * size, g = groundFor(b, y);
+    const ragged = (seed: number) => (u: number) => 0.80 + 0.24 * Math.sin(u * 9 + seed) * Math.sin(u * 23 + seed * 2);
+    const doorHole = (tt: number, yy: number) => Math.abs(tt - 0.5) * w < 0.62 && yy < 2.05;
+    const winHole = (tt: number, yy: number) => Math.abs(Math.abs(tt - 0.5) * w - w * 0.3) < 0.38 && yy > 0.95 && yy < 1.85;
+    const front = cz + hz * face, back = cz - hz * face;
+    b.wall([[cx - hx, front], [cx + hx, front]], wallH, t, { size: sz, ground: g, top: ragged(1), hole: (tt, yy) => doorHole(tt, yy) || winHole(tt, yy) });
+    b.wall([[cx - hx, back], [cx + hx, back]], wallH, t, { size: sz, ground: g, top: ragged(4), hole: winHole });
+    b.wall([[cx - hx, cz - hz], [cx - hx, cz + hz]], wallH + (gable ? d * 0.4 : 0), t, { size: sz, ground: g, top: (u) => (gable ? (wallH + d * 0.4 * (1 - Math.abs(u - 0.5) * 2)) / (wallH + d * 0.4) : ragged(7)(u)) });
+    b.wall([[cx + hx, cz - hz], [cx + hx, cz + hz]], wallH, t, { size: sz, ground: g, top: (u) => ragged(2)(u) * (0.72 + 0.4 * u) });
+    wallBox(b, cx - hx, front, cx - 0.7, front, wallH * 0.85, t); wallBox(b, cx + 0.7, front, cx + hx, front, wallH * 0.85, t);
+    wallBox(b, cx - hx, back, cx + hx, back, wallH * 0.85, t); wallBox(b, cx - hx, cz - hz, cx - hx, cz + hz, wallH, t); wallBox(b, cx + hx, cz - hz, cx + hx, cz + hz, wallH * 0.8, t);
+    b.set(Surf.Stone, STONE);
+    b.box(cx, g(cx, front) + 2.05, front, 1.7, 0.26, t * 1.05, { jit: 0.05 });
+  };
+  const board = (b: Builder, text: string[], w: number, hh: number, bg: string, fg: string, x: number, y: number, z: number, turn: number, tilt: number, font: string) => {
+    const c = document.createElement('canvas'), k = 512;
+    c.width = k; c.height = Math.round((k * hh) / w);
+    const g = c.getContext('2d')!;
+    g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
+    for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${r() > 0.5 ? '255,255,255' : '20,15,10'},${r() * 0.07})`; g.fillRect(r() * k, r() * c.height, 20 + r() * 160, 1 + r() * 2); }
+    g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+    text.forEach((s, i) => { g.font = font.replace('$', String(Math.round((c.height / text.length) * (i ? 0.3 : 0.62)))); g.fillText(s, k / 2, c.height * (text.length > 1 ? (i ? 0.78 : 0.38) : 0.53), k * 0.92); });
+    for (let i = 0; i < 90; i++) { g.fillStyle = bg; g.globalAlpha = 0.5; g.fillRect(r() * k, r() * c.height, 2 + r() * 9, 1 + r() * 3); }
+    const tx = new THREE.CanvasTexture(c);
+    tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+    const m = new THREE.MeshLambertMaterial({ map: tx }), geo = new THREE.BoxGeometry(w, hh, 0.05), q = new THREE.Mesh(geo, m);
+    const [wx, wz] = b.world(x, z);
+    q.position.set(wx, y, wz);
+    q.rotation.set(tilt, turn, 0, 'YXZ');
+    q.castShadow = q.receiveShadow = shadows;
+    object.add(q);
+    extra.push(tx, m, geo);
+  };
+  const boat = (b: Builder, x: number, y: number, z: number, L: number, W: number, D: number, turn: number, roll: number, hull: number, up: boolean) => {
+    // clinker hull: rows of planks between stem and stern
+    const c = Math.cos(turn), s = Math.sin(turn), cr = Math.cos(roll), sr = Math.sin(roll), n = 12, m = 6;
+    const P = (i: number, j: number) => {
+      const t = i / n, a = (j / m) * Math.PI, shape = Math.pow(Math.sin(Math.min(1, t * 1.12 + 0.06) * Math.PI), 0.55);
+      let px = -Math.cos(a) * W * 0.5 * shape, py = -Math.sin(a) * D * (0.5 + 0.5 * shape) + Math.pow(Math.abs(t - 0.5) * 2, 3) * D * 0.35;
+      if (up) py = -py;
+      [px, py] = [px * cr - py * sr, px * sr + py * cr];
+      const pz = (t - 0.5) * L;
+      return [x + px * c + pz * s, y + py, z - px * s + pz * c];
+    };
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+      b.set(Surf.Wood, j === 0 || j === m - 1 ? 0xd8cfba : hull);
+      b.quad(P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1), 0.85 + r() * 0.25);
+    }
+  };
+
+  const make: Record<Ruin['kind'], (b: Builder, q: Ruin, y: number) => void> = {
+    slip(b, q, y) {
+      b.set(Surf.Wood, GREY_WOOD);
+      const g = groundFor(b, y);
+      for (const s of [-0.95, 0.95]) b.box(s, g(s, 0) - 0.5, 0, 0.13, 2.7, 0.13, { jit: 0.05 });
+      board(b, ['INISHFAN', 'inis: an island.  fan: wait, stay.'], 2.3, 0.86, '#d9d2bd', '#1f3a4c', 0, y + 1.62, 0.09, q.yaw, 0, '700 $px Georgia, serif');
+      // a stone slip running down into the water beside it
+      const [lx, lz] = [island.sites.landing.position.x - q.position.x, island.sites.landing.position.z - q.position.z];
+      void lx; void lz;
+      const a = Math.atan2(q.position.x, q.position.z) - q.yaw; // out to sea, in the board's frame
+      b.set(Surf.Stone, PALE);
+      for (let k = 0; k < 11; k++) for (let e = -1; e <= 1; e++) {
+        const d = 2.5 + k * 1.5, x = Math.sin(a) * d + Math.cos(a) * e * 1.02 - 2.6, z = Math.cos(a) * d - Math.sin(a) * e * 1.02;
+        b.box(x, Math.max(g(x, z) - 0.25, -y - 1.6), z, 1.0, 0.5, 1.5, { jit: 0.06, turn: a, shade: 0.75 + r() * 0.35 });
+      }
+      colliders.push({ kind: 'box', x: q.position.x, z: q.position.z, hx: 1.1, hz: 0.12, yaw: q.yaw, y0: y - 1, y1: y + 2.1 });
+    },
+    lightyard(b, _q, y) {
+      const g = groundFor(b, y);
+      b.set(Surf.Stone, STONE);
+      dryWall(b, y, [[-3.2, -1.2], [0, -1.5], [3.2, -1.2]], 1.15, { cope: true });
+      // washing line and a kettle on a stone
+      b.set(Surf.Wood, GREY_WOOD);
+      for (const x of [-2.6, 2.6]) b.bar([x, g(x, 0.6) - 0.3, 0.6], [x, g(x, 0.6) + 1.9, 0.6], 0.05, 5);
+      b.set(Surf.Paint, 0xcfc8b6);
+      b.bar([-2.6, g(-2.6, 0.6) + 1.8, 0.6], [0, g(0, 0.6) + 1.62, 0.6], 0.012, 3); b.bar([0, g(0, 0.6) + 1.62, 0.6], [2.6, g(2.6, 0.6) + 1.8, 0.6], 0.012, 3);
+      b.set(Surf.Stone, STONE2); b.rock(0, -0.1, -0.7, 0.9, 0.62, 0.7);
+      b.set(Surf.Metal, 0x3a3f42); b.lathe(0.1, -0.7, [[0.12, 0.5], [0.16, 0.6], [0.13, 0.74], [0.0, 0.8]], 9);
+    },
+    sheepfold(b, _q, y) {
+      b.set(Surf.Stone, STONE);
+      dryWall(b, y, arc(9.6, 0.16, 6.12, 22), 1.25, { cope: true, top: (t) => 1 - 0.55 * Math.exp(-(((t - 0.36) * 14) ** 2)) });
+      dryWall(b, y, arc(4.2, 2.6, 5.4, 7, 2.5, -2.5), 1.15, { cope: true });
+      b.set(Surf.Stone, STONE2); b.rock(0, -0.1, -1.2, 1.1, 0.6, 0.8);
+      b.set(Surf.Wood, GREY_WOOD);
+      const g = groundFor(b, y);
+      for (const e of [0.45, 0.8, 1.1]) b.bar([-1.65, g(-1.65, 9.5) + e, 9.5], [0.35, g(0.35, 10.9) + e * 0.96, 10.9], 0.045, 4);
+      for (const u of [0.06, 0.94]) { const x = -1.65 + 2 * u, z = 9.5 + 1.4 * u; b.bar([x, g(x, z) - 0.3, z], [x, g(x, z) + 1.3, z], 0.06, 5); }
+    },
+    chapel(b, _q, y) {
+      b.set(Surf.Stone, PALE);
+      const w = 6.4, d = 11, g = groundFor(b, y), sz = 0.46 * size;
+      for (const s of [-1, 1]) {
+        b.wall([[(s * w) / 2, -d / 2], [(s * w) / 2, d / 2]], 3.0, 0.75, { size: sz, ground: g, top: (t) => (s < 0 ? 0.92 - 0.5 * t : 0.5 + 0.42 * Math.sin(t * 7)), hole: (_t, yy, m) => yy > 1 && yy < 2.3 && (Math.abs(m - 3) < 0.28 || Math.abs(m - 7.6) < 0.28) });
+        wallBox(b, (s * w) / 2, -d / 2, (s * w) / 2, d / 2, s < 0 ? 1.9 : 1.8, 0.8);
+      }
+      // east gable stands whole, with its lancet
+      b.wall([[-w / 2, -d / 2], [w / 2, -d / 2]], 6.2, 0.8, { size: sz, ground: g, top: (t) => (3 + 3.2 * (1 - Math.abs(t - 0.5) * 2)) / 6.2, hole: (t, yy) => Math.abs(t - 0.5) * w < 0.36 * (yy > 3.1 ? Math.max(0, (3.9 - yy) / 0.8) : 1) && yy > 1.3 && yy < 3.9 });
+      b.wall([[-w / 2, d / 2], [w / 2, d / 2]], 3.2, 0.8, { size: sz, ground: g, top: (t) => 0.9 - 0.4 * t, hole: (t, yy) => Math.abs(t - 0.5) * w < 0.7 && yy < 2.2 });
+      wallBox(b, -w / 2, -d / 2, w / 2, -d / 2, 4.5, 0.85); wallBox(b, -w / 2, d / 2, -0.8, d / 2, 2.4, 0.85); wallBox(b, 0.8, d / 2, w / 2, d / 2, 1.8, 0.85);
+      b.set(Surf.Stone, STONE); b.box(0, g(0, -4) - 0.1, -4, 1.7, 0.95, 0.8, { jit: 0.04 });
+      for (let k = 0; k < 9; k++) b.rock((r() - 0.5) * 9, -0.12, (r() - 0.5) * 13, 0.5 + r() * 0.6, 0.4, 0.5);
+    },
+    bench(b, _q, y) {
+      const g = groundFor(b, y);
+      b.set(Surf.Stone, STONE);
+      for (const s of [-1.05, 1.05]) b.box(s, g(s, 0) - 0.3, 0, 0.42, 0.72, 0.5, { jit: 0.1 });
+      b.set(Surf.Wood, 0x9b8a6d);
+      b.box(0, g(0, 0) + 0.42, 0, 3.0, 0.1, 0.46, { jit: 0.02 });
+      b.set(Surf.Stone, STONE2); b.rock(-2.3, -0.1, -0.3, 0.9, 0.7, 0.8);
+    },
+    hermitage(b, _q, y) {
+      const hut = (cx: number, cz: number, R: number, H: number, face: number) => {
+        const g = groundFor(b, y), rows = Math.round(9 / size);
+        for (let k = 0; k < rows; k++) {
+          const t = k / rows, rad = R * Math.sqrt(1 - Math.pow(t, 2.1)), n = Math.max(5, Math.round((rad * 6.283) / (0.5 * size)));
+          for (let i = 0; i < n; i++) {
+            const a = ((i + (k % 2) * 0.5) / n) * 6.283, da = Math.atan2(Math.sin(a - face), Math.cos(a - face));
+            if (t < 0.45 && Math.abs(da) * rad < 0.48) continue;
+            b.set(Surf.Stone, STONE);
+            const x = cx + Math.sin(a) * rad, z = cz + Math.cos(a) * rad;
+            b.box(x, g(cx, cz) - 0.2 + t * H, z, 0.56 * size, (H / rows) * 1.12, 0.62, { jit: 0.2, turn: a, shade: 0.66 + r() * 0.5 });
+          }
+        }
+        b.set(Surf.Paint, 0x0b0c0d);
+        b.lathe(cx, cz, [[R * 0.8, g(cx, cz) - 0.2], [R * 0.72, H * 0.5], [R * 0.3, H * 0.86], [0, H * 0.9]].map(([a, q]) => [a, q + 0]) as [number, number][], 10);
+        const [wx, wz] = b.world(cx, cz);
+        colliders.push({ kind: 'cylinder', x: wx, z: wz, r: R + 0.15, y0: y - 1, y1: y + H * 0.86 });
+      };
+      hut(-3.4, -1.2, 2.5, 3.3, 0.5); hut(3.2, -2.6, 2.05, 2.8, -0.4);
+      b.set(Surf.Stone, PALE);
+      b.box(0, -0.4, 2.6, 0.6, 2.1, 0.16, { jit: 0.05, roll: 0.06 }); b.box(0.02, 1.02, 2.6, 0.98, 0.24, 0.17, { jit: 0.05, roll: 0.06 });
+    },
+    stern(b, q, y) {
+      const g = groundFor(b, y);
+      b.set(Surf.Wood, 0x4e4335);
+      for (let k = 0; k < 6; k++) for (const s of [-1, 1]) {
+        const z = -1.2 - k * 0.85, w = 1.15 - k * 0.06;
+        b.bar([s * w, g(s * w, z) - 0.3, z], [s * (w + 0.28), g(s * w, z) + 0.75 + r() * 0.6 - k * 0.07, z + 0.05], 0.075, 5, 0.045);
+      }
+      b.bar([0, g(0, -0.8) + 0.02, -0.8], [0.1, g(0, -5.6) + 0.02, -5.8], 0.11, 6);
+      b.set(Surf.Wood, 0x35507a);
+      b.box(0, g(0, 0) - 0.35, -0.35, 2.5, 1.3, 0.09, { tilt: -0.28, jit: 0.03 });
+      board(b, ['MARGARET ANN'], 2.3, 0.46, '#1f4f8a', '#f7f2e4', 0, y + g(0, 0) + 0.56, -0.14, q.yaw, -0.28, '700 $px Georgia, serif');
+    },
+    village(b, _q, y) {
+      b.set(Surf.Stone, STONE);
+      shell(b, y, 0, 1.4 - 5.6 + 3.0, 8.4, 5.2, 2.5, true, 1);
+      b.set(Surf.Stone, STONE); shell(b, y, -12, -4, 7.2, 4.8, 2.3, false, 1);
+      b.set(Surf.Stone, PALE); shell(b, y, 11.5, 2.5, 7.4, 4.8, 2.4, true, -1);
+      b.set(Surf.Stone, STONE);
+      dryWall(b, y, [[-16, 5], [-10, 7.5], [-4, 8.4]], 1.05, { top: (t) => 0.7 + 0.4 * Math.sin(t * 11), cope: true });
+      dryWall(b, y, [[6, -8], [12, -7], [17, -3]], 1.05, { top: (t) => 0.75 + 0.35 * Math.sin(t * 9 + 2), cope: true });
+    },
+    doorframe(b, _q, y) {
+      const g = groundFor(b, y);
+      b.set(Surf.Stone, STONE);
+      const top = (t: number) => 0.32 + 0.5 * Math.pow(Math.abs(t - 0.5) * 2, 3) + 0.14 * Math.sin(t * 17);
+      dryWall(b, y, [[-3.8, 0], [-0.75, 0]], 1.5, { top: (t) => 0.3 + 0.25 * t }); dryWall(b, y, [[0.75, 0], [3.8, 0]], 1.5, { top: (t) => 0.55 - 0.2 * t });
+      dryWall(b, y, [[-3.8, -5], [3.8, -5]], 1.6, { top }); dryWall(b, y, [[-3.8, -5], [-3.8, 0]], 1.6, { top }); dryWall(b, y, [[3.8, -5], [3.8, 0]], 1.6, { top });
+      // the only thing still upright
+      b.set(Surf.Wood, 0xa89878);
+      for (const s of [-0.62, 0.62]) b.box(s, g(s, 0) - 0.2, 0, 0.17, 2.45, 0.2, { jit: 0.03 });
+      b.box(0, g(0, 0) + 2.2, 0, 1.62, 0.2, 0.24, { jit: 0.04 });
+      b.set(Surf.Paint, 0x3b3a38);
+      for (let k = 0; k < 9; k++) { b.box(0.62, g(0.62, 0) + 0.62 + k * 0.085, 0.105, 0.11, 0.012, 0.012); b.box(0.62, g(0.62, 0) + 0.42, 0.105, 0.07, 0.012, 0.012); }
+      const [cx, cz] = b.world(0, 0);
+      void cx; void cz;
+    },
+    cairn(b, _q, y) {
+      const g = groundFor(b, y);
+      b.set(Surf.Stone, STONE);
+      for (let k = 0; k < 60 / size; k++) {
+        const t = k / (60 / size), a = k * 2.4, rad = 1.35 * (1 - t * 0.92);
+        b.rock(Math.sin(a) * rad, g(0, 0) - 0.15 + t * 2.1, Math.cos(a) * rad, 0.75 - 0.25 * t, 0.5, 0.65 - 0.2 * t, 0.7 + r() * 0.5);
+      }
+      const [wx, wz] = b.world(0, 0);
+      colliders.push({ kind: 'cylinder', x: wx, z: wz, r: 1.4, y0: y - 1, y1: y + 1.5 });
+    },
+    boathouse(b, _q, y) {
+      const g = groundFor(b, y);
+      b.set(Surf.Stone, STONE); dryWall(b, y, [[-3.4, 3], [-3.4, -3], [3.4, -3], [3.4, 1]], 1.3, { top: (t) => 0.8 + 0.25 * Math.sin(t * 13) });
+      boat(b, -0.9, g(-0.9, 0) + 0.15, 0, 5.4, 1.5, 0.75, 0.14, 0, 0x2a2d2f, true);
+      boat(b, 1.9, g(1.9, 0.4) + 0.62, 0.6, 4.6, 1.5, 0.7, -0.35, 0.42, 0x3a6f87, false);
+      b.set(Surf.Wood, GREY_WOOD); b.bar([-3.1, g(-3.1, 2) + 0.05, 2.2], [-3.0, g(-3, -2) + 1.7, -2.6], 0.045, 5);
+      const [wx, wz] = b.world(-0.9, 0);
+      colliders.push({ kind: 'cylinder', x: wx, z: wz, r: 1.1, y0: y - 1, y1: y + 0.8 });
+    },
+    well(b, _q, y) {
+      b.set(Surf.Stone, STONE); dryWall(b, y, arc(1.15, 0, 6.283, 12), 0.85, { thick: 0.36, cope: false, size: 0.3 });
+      b.set(Surf.Paint, 0x0d2026); b.lathe(0, 0, [[1.0, 0.42], [0, 0.42]], 12);
+      b.set(Surf.Wood, GREY_WOOD);
+      for (const s of [-1.15, 1.15]) b.bar([s, -0.2, 0], [s, 2.0, 0], 0.07, 6);
+      b.bar([-1.3, 1.92, 0], [1.3, 1.92, 0], 0.08, 7);
+      b.set(Surf.Wood, 0xb39a68); b.bar([0.2, 1.9, 0], [0.2, 1.05, 0.05], 0.02, 4);
+      b.set(Surf.Metal, 0x4a5258); b.lathe(0.2, 0.05, [[0.12, 0.78], [0.17, 1.06], [0.15, 1.06], [0.1, 0.8]], 8);
+    },
+    stones(b, _q, y) {
+      const n = 9, g = groundFor(b, y);
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * 6.283 + (r() - 0.5) * 0.12, R = 8.6 + (r() - 0.5) * 0.8, x = Math.sin(a) * R, z = Math.cos(a) * R, H = k === 0 ? 3.9 : 1.5 + r() * 1.7;
+        b.set(Surf.Stone, k % 3 ? STONE2 : STONE);
+        if (k === 5) { b.box(x, g(x, z) - 0.2, z, 0.9, 0.55, 2.7, { jit: 0.14, turn: a + 0.6 }); continue; }
+        b.box(x, g(x, z) - 0.7, z, 0.95 + r() * 0.4, H + 0.7, 0.45 + r() * 0.2, { jit: 0.13, turn: a, taper: 0.66, tilt: (r() - 0.5) * 0.2, roll: (r() - 0.5) * 0.16 });
+        const [wx, wz] = b.world(x, z);
+        colliders.push({ kind: 'cylinder', x: wx, z: wz, r: 0.55, y0: y - 2, y1: y + g(x, z) + H * 0.95 });
+      }
+    },
+    towerhouse(b, _q, y) {
+      const g = groundFor(b, y), S = 4.1, H = 12.5, sz = 0.62 * size;
+      b.set(Surf.Stone, PALE);
+      const side = (a: [number, number], c: [number, number], top: (t: number) => number, dr: boolean) => {
+        b.wall([a, c], H, 1.15, { size: sz, ground: g, top, hole: (t, yy) => (dr && Math.abs(t - 0.5) * S * 2 < 0.75 && yy < 2.3) || (Math.abs(t - 0.38) * S * 2 < 0.2 && ((yy > 4 && yy < 5.3) || (yy > 8 && yy < 9.2))) });
+      };
+      side([-S, S], [S, S], (t) => 0.98 - 0.36 * t - 0.05 * Math.sin(t * 30), true);
+      side([-S, -S], [S, -S], (t) => 0.99 - 0.12 * Math.sin(t * 5) - 0.06 * Math.sin(t * 31), false);
+      side([-S, -S], [-S, S], (t) => 0.97 + 0.04 * Math.sign(Math.sin(t * 28)), false);
+      side([S, -S], [S, S], (t) => 0.86 - 0.5 * Math.pow(t, 0.7) - 0.05 * Math.sin(t * 27), false);
+      wallBox(b, -S, S, -0.8, S, H * 0.8, 1.2); wallBox(b, 0.8, S, S, S, H * 0.6, 1.2);
+      wallBox(b, -S, -S, S, -S, H * 0.85, 1.2); wallBox(b, -S, -S, -S, S, H * 0.95, 1.2); wallBox(b, S, -S, S, S, H * 0.4, 1.2);
+      b.set(Surf.Stone, STONE);
+      for (let k = 0; k < 16; k++) { const a = r() * 6.283, d = 5.5 + r() * 3; b.rock(Math.sin(a) * d, g(Math.sin(a) * d, Math.cos(a) * d) - 0.15, Math.cos(a) * d, 0.6 + r() * 0.9, 0.6, 0.7); }
+    },
+    graveyard(b, _q, y) {
+      const g = groundFor(b, y);
+      b.set(Surf.Stone, STONE); dryWall(b, y, arc(10.2, 0.14, 6.14, 20), 0.95, { cope: true, top: (t) => 0.92 + 0.12 * Math.sin(t * 40) });
+      for (let k = 0; k < 13; k++) {
+        const x = -5.4 + (k % 5) * 2.7 + (r() - 0.5) * 0.5, z = -4.6 + Math.floor(k / 5) * 3.1 + (r() - 0.5) * 0.4;
+        if (Math.abs(x) < 1.2 && z > 0) continue;
+        b.set(Surf.Stone, k % 2 ? PALE : STONE2);
+        b.box(x, g(x, z) - 0.35, z, 0.62, 1.1 + r() * 0.45, 0.15, { jit: 0.07, taper: 0.88, tilt: (r() - 0.5) * 0.25, roll: (r() - 0.5) * 0.2, turn: (r() - 0.5) * 0.2 });
+      }
+      // the high cross
+      b.set(Surf.Stone, PALE);
+      const c0 = g(0, 3.4);
+      b.box(0, c0 - 0.3, 3.4, 1.3, 0.75, 1.1, { taper: 0.75, jit: 0.04 }); b.box(0, c0 + 0.4, 3.4, 0.5, 3.1, 0.3, { taper: 0.82, jit: 0.03 }); b.box(0, c0 + 2.45, 3.4, 1.6, 0.42, 0.28, { jit: 0.03 });
+      for (let k = 0; k < 16; k++) { const a = (k / 16) * 6.283, e = ((k + 1) / 16) * 6.283; b.bar([Math.sin(a) * 0.62, c0 + 2.66 + Math.cos(a) * 0.62, 3.4], [Math.sin(e) * 0.62, c0 + 2.66 + Math.cos(e) * 0.62, 3.4], 0.085, 4); }
+      const [wx, wz] = b.world(0, 3.4);
+      colliders.push({ kind: 'cylinder', x: wx, z: wz, r: 0.6, y0: y - 1, y1: y + 3.4 });
+    },
+  };
+  for (const q of island.ruins) {
+    const b = near(q.position.x, q.position.z), y = h(q.position.x, q.position.z);
+    b.at(q.position.x, y, q.position.z, q.yaw);
+    make[q.kind](b, q, y);
+  }
+
+  // ------------------------------------------------------------------ boulders strewn over the hills
+  const want = ctx.quality === 'low' ? 170 : 420;
+  const taken = (x: number, z: number) => {
+    const s = island.sites, d = (p: { x: number; z: number }) => Math.hypot(p.x - x, p.z - z);
+    return s.braziers.some((p) => d(p.position) < 5) || s.shards.some((p) => d(p.position) < 5) || s.pages.some((p) => d(p.position) < 5)
+      || s.lighthouses.some((p) => d(p.base) < 15) || s.chimes.some((p) => d(p.top) < 5) || d(s.launch.position) < 14 || d(s.landing.position) < 12
+      || island.ruins.some((q) => d(q.position) < q.radius + 1.5);
+  };
+  for (let k = 0, tries = 0; k < want && tries < want * 14; tries++) {
+    const x = (r() - 0.5) * 1150, z = (r() - 0.5) * 1150, y = h(x, z);
+    if (y < 0.3 || island.pathAt(x, z) > 0.02) continue;
+    const sl = island.slopeAt(x, z);
+    // more of them on broken ground and along the tide line
+    if (r() > 0.12 + sl * 3.2 + (y < 3.5 ? 0.5 : 0) + (y > 80 ? 0.35 : 0) || sl > 0.42 || taken(x, z)) continue;
+    const w = 0.5 + Math.pow(r(), 3.2) * 3.6, b = near(x, z);
+    b.at(x, y, z, 0);
+    b.set(Surf.Stone, y < 3 ? 0x6c6a68 : k % 3 ? 0x83807b : 0x97938a);
+    b.rock(0, -0.22 * w, 0, w, w * (0.6 + r() * 0.35), w * (0.7 + r() * 0.4));
+    if (w > 1.1) colliders.push({ kind: 'cylinder', x, z, r: w * 0.44, y0: y - 1, y1: y + w * 0.45 });
+    k++;
+  }
+  cells.forEach(done);
+
+  return { object, colliders, glow, dispose() { extra.forEach((e) => e.dispose()); mat.dispose(); object.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); } };
+}

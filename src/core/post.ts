@@ -97,12 +97,13 @@ const FINAL = /* glsl */ `
   }
 
   vec3 curve(vec3 x) {
-    /* Filmic shoulder that keeps hue in the highlights (Hable-like fit, white at 9). */
-    const float A = 0.22, B = 0.30, C = 0.10, D = 0.20, E = 0.01, F = 0.30;
-    vec3 n = ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F;
-    const float W = 9.0;
-    float w = ((W * (A * W + C * B) + D * E) / (W * (A * W + B) + D * F)) - E / F;
-    return n / w;
+    /* Filmic fit (Narkowicz), blended with a hue-keeping version so lamps and sunsets stay coloured. */
+    x *= 0.82;
+    vec3 f = (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14);
+    float m = max(x.r, max(x.g, x.b)) + 1e-5;
+    float t = (m * (2.51 * m + 0.03)) / (m * (2.43 * m + 0.59) + 0.14);
+    vec3 k = x / m * t;
+    return mix(f, k, 0.35);
   }
 
   vec3 fetch(vec2 uv) {
@@ -144,7 +145,7 @@ const FINAL = /* glsl */ `
     c = mix(c, c * c * (3.0 - 2.0 * c), uContrast);
     c = mix(c, uFadeColor, uFade);
     c = mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-    c += (hash(gl_FragCoord.xy + fract(uTime) * 71.0) - 0.5) * 0.022;
+    c += (hash(gl_FragCoord.xy + fract(uTime) * 71.0) - 0.5) * 0.01;
     gl_FragColor = vec4(c, 1.0);
   }
 `;
@@ -174,7 +175,7 @@ export class Post {
   /** Pixels drawn per screen pixel; moved up and down to hold the frame rate. */
   scale = 1;
   readonly grade: Grade = {
-    exposure: 1.7, saturation: 1.08, contrast: 0.25,
+    exposure: 1, saturation: 1.04, contrast: 0.1,
     shadows: new THREE.Color(0.47, 0.5, 0.53), highlights: new THREE.Color(0.52, 0.5, 0.48),
   };
 
@@ -217,7 +218,7 @@ export class Post {
     this.final = material(FINAL, {
       tMap: f(null), tBloom: f(null), tShafts: f(null), uTexel: f(new THREE.Vector2()), uTime: f(0), uBloom: f(0.5),
       uShafts: f(0), uShaftColor: f(new THREE.Color()), uExposure: f(1), uSaturation: f(1), uContrast: f(0),
-      uShadowTint: f(this.grade.shadows), uLightTint: f(this.grade.highlights), uVignette: f(0.55), uFade: f(1),
+      uShadowTint: f(this.grade.shadows), uLightTint: f(this.grade.highlights), uVignette: f(0.34), uFade: f(1),
       uFadeColor: f(this.fadeColor), uWet: f(0), uFxaa: f(quality === 'high' ? 0 : 1), uAspect: f(1), uFlash: f(0),
     });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.final);
@@ -295,7 +296,7 @@ export class Post {
     camera.getWorldDirection(this.forward);
     const facing = this.forward.dot(world.sky.sunDirection);
     this.sun.copy(world.sky.sunDirection).multiplyScalar(1000).add(camera.position).project(camera);
-    const on = facing > 0.05 ? clamp((facing - 0.05) * 2) * (0.85 - 0.45 * state.storm) : 0;
+    const on = facing > 0.05 ? clamp((facing - 0.05) * 2) * (0.6 - 0.25 * state.storm) : 0;
     this.shaftAmount = damp(this.shaftAmount, on, 6, dt);
     if (this.shaftAmount < 0.01) {
       this.shaftAmount = 0;

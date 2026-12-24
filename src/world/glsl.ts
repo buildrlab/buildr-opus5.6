@@ -67,7 +67,9 @@ vec4 skHaze(vec3 cam, vec3 p) {
   od *= smoothstep(6.0, 90.0, L) * 0.85 + 0.15;
   float f = 1.0 - exp(-od);
   vec3 c = skAir(normalize(vec3(d.x, clamp(d.y, 0.0, 0.10) * 0.5, d.z)));
-  c += vec3(0.55, 0.62, 0.8) * aFlash * 0.5;
+  // in a gale the land stands dark against the pale band under the cloud
+  c *= mix(1.0, 0.24, aStorm * aStorm);
+  c += vec3(0.55, 0.62, 0.8) * aFlash * 0.35;
   return vec4(c, min(f, 0.985));
 }
 #endif
@@ -102,6 +104,9 @@ vec3 skBeams(vec3 p, vec3 n) {
     vec4 b = aBeamPos(i), q = aBeamDir(i);
     if (b.w < 0.01) continue;
     vec3 v = p - b.xyz;
+    // the lamp's own spill on its gallery
+    float dl = length(v);
+    if (dl < 22.0) sum += vec3(1.0, 0.72, 0.38) * b.w * 1.5 / (1.0 + dl * dl * 0.12) * smoothstep(-5.0, -2.0, v.y) * (0.45 + 0.55 * max(dot(n, -v / max(dl, 0.1)), 0.0));
     float along = dot(v, q.xyz);
     if (along < 1.0) continue;
     float r = length(v - q.xyz * along), w = 1.6 + along * q.w;

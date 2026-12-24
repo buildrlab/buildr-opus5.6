@@ -274,9 +274,10 @@ export class DogMotion {
   readonly seat = new THREE.Vector3();
   seatRoll = 0;
   private setCarried(on: boolean) {
-    const k = on ? 0.34 : 1;
+    const k = on ? 0.42 : 1;
     this.pel.scale.setScalar(k);
     this.boneById.neck.scale.setScalar(on ? 0.92 / k : 1);
+    for (const n of ['tail0', 'thighL', 'thighR', 'upperL', 'upperR']) this.boneById[n].scale.setScalar(on ? 0.02 : 1);
     if (on) this.swim = 0;
   }
 
@@ -398,6 +399,7 @@ export class DogMotion {
       if (f.t < 0) f.at.y = damp(f.at.y, this.ground(f.at.x, f.at.z), 30, dt);
     }
   }
+  private rise = 0;
   private gallopK = 0;
   private trotK = 0;
   private freq = 1;
@@ -436,12 +438,18 @@ export class DogMotion {
     const flR = gy(-0.075, 0.16);
     const hiL = gy(0.075, -0.27);
     const hiR = gy(-0.075, -0.27);
-    const gf = this.gFront.step((flL + flR) / 2, dt);
-    const gh = this.gHind.step((hiL + hiR) / 2, dt);
+    // Lean into what is coming: at a gallop the smoothing alone would lag a leg's length behind the hill.
+    const rise = clamp((gy(0, 0.3 + v * 0.04) - gy(0, -0.4 - v * 0.02)) / (0.7 + v * 0.06), -0.9, 0.9) * this.speed;
+    this.rise = this.carried ? 0 : damp(this.rise, rise, 16, dt);
+    const hz = 3.2 + v * 0.85;
+    this.gFront.freq = this.gHind.freq = hz;
+    const lead = (this.rise / (Math.PI * hz)) * (1 - this.swim);
+    const gf = this.gFront.step((flL + flR) / 2 + lead, dt);
+    const gh = this.gHind.step((hiL + hiR) / 2 + lead, dt);
     const gr = this.gRoll.step((flL + hiL - flR - hiR) / 0.3, dt);
     const root = this.model.root;
     const slope = clamp((gf - gh) / 0.43, -1, 1);
-    const swimY = this.waterY - 0.395;
+    const swimY = this.waterY - 0.475;
     const base = lerp((gf + gh) / 2, swimY, this.swim);
     this.position.y = base;
     root.position.set(this.position.x, base, this.position.z);
@@ -589,6 +597,7 @@ export class DogMotion {
         v3.set(f.home.x * 0.95, S.y - 0.24 + 0.075 * Math.sin(a), S.z + (f.hind ? -0.04 : 0.05) + 0.11 * Math.cos(a));
         T.lerp(v3, this.swim);
       }
+      T.y = Math.min(T.y, S.y - (f.hind ? 0.19 : 0.13));
       if (f.holdW > 0.001) T.lerp(f.hold, f.holdW);
 
       // Angle of the pastern or hock: trailing feet tip onto their toes, lifted feet fold.
@@ -605,6 +614,8 @@ export class DogMotion {
       a -= slopeA * 0.5;
       v3.copy(f.rest.ank).sub(f.rest.paw).applyAxisAngle(X, a);
       const A = v4.copy(T).add(v3);
+      // A hock level with the hip would throw the knee up over the dog's back.
+      if (f.hind && f.holdW < 0.5 && this.swim < 0.5) A.y = Math.min(A.y, S.y - 0.09 - (A.z > S.z ? 0.9 * (A.z - S.z) : 0));
       const max = (f.l1 + f.l2) * 0.995;
       const d = A.distanceTo(S);
       if (d > max) {

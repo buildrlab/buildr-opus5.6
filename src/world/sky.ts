@@ -52,7 +52,27 @@ void main() {
   vec3 c = air;
   float clear = 1.0;
   if (d.y > -0.02) {
-    vec4 cl = skCloudAt(d, 0.022);
+    vec4 cl = skCloudAt(d, 0.010);
+    if (aStorm > 0.02) {
+      // the gale's own ceiling: low, torn, streaming downwind over a thin sick band of light
+      vec2 g = d.xz / (d.y + 0.16);
+      vec2 w = normalize(aWindDir + 1e-3);
+      vec2 gs = vec2(dot(g, w) * 0.55, dot(g, vec2(-w.y, w.x))) + aCloudOff * vec2(2.4, 0.0);
+      float a = texture2D(tNoise, gs * 0.17).r, b = texture2D(tNoise, gs * 0.46 + a * 0.14).r, e = texture2D(tNoise, gs * 1.25 + b * 0.12).r;
+      float torn = a * 0.50 + b * 0.36 + e * 0.16;
+      // the light breaks low behind the island, to the north; everything above it is lid
+      float back = pow(0.5 - 0.5 * normalize(d.xz + 1e-4).y, 2.0);
+      float lum = dot(aHorizon, vec3(0.3, 0.5, 0.2));
+      vec3 band = (vec3(1.15, 1.02, 0.66) * lum * 0.75 + aHorizonSun * 0.25) * mix(0.9, 2.6, back) * (0.55 + 0.75 * exp(-max(d.y, 0.0) * 8.0));
+      float lift = d.y + (torn - 0.5) * 0.30;
+      float open = smoothstep(mix(0.13, 0.25, back), mix(0.02, 0.10, back), lift);
+      vec3 belly = mix(aCloudShade * 0.45, aCloudLit * 0.40, smoothstep(0.34, 0.92, torn + (e - 0.5) * 0.35) * (0.55 + 0.9 * abs(b - 0.5) + 0.5 * (a - 0.5)));
+      // torn edges catch the light from under the lid
+      belly += band * 0.40 * smoothstep(0.42, 0.05, d.y) * smoothstep(0.48, 0.58, torn) * smoothstep(0.74, 0.60, torn);
+      vec3 st = mix(belly, band, open);
+      float k = smoothstep(0.25, 0.85, aStorm);
+      cl = mix(cl, vec4(st, 1.0), k);
+    }
     clear = 1.0 - cl.a;
     if (aNight > 0.02) c += stars(d) * aNight * (1.0 - smoothstep(0.2, 0.7, aStorm)) * smoothstep(0.0, 0.22, d.y);
     // high mares' tails

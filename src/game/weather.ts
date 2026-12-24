@@ -7,9 +7,9 @@ import type { GameState, World } from '../core/types';
 /** Time of day once 0..5 lights are lit. */
 export const DAY = [0.222, 0.36, 0.6, 0.735, 0.802, 0.97];
 /** Storm over the whole island once 0..5 lights are lit. */
-const STORM = [0.95, 0.3, 0.12, 0.06, 0.12, 0];
+const STORM = [0.95, 0.22, 0.1, 0.05, 0.1, 0];
 /** Extra storm that still hangs around the next dark light. */
-const LOCAL = [0.05, 0.3, 0.68, 0.35, 0.6, 0];
+const LOCAL = [0.05, 0.08, 0.68, 0.12, 0.6, 0];
 
 /** Decides the hour, the storm, the wind and its gusts, and how well the player is sheltered. */
 export class Weather {

@@ -56,6 +56,7 @@ const cues: Record<string, (i: Isle, n: number) => void> = {
   catch: (i, n) => { i.state.catching = n; },
   caught: (i, n) => i.events.emit('beam:caught', { index: n }),
   climb: (i, n) => { i.state.player.position.copy(i.ctx.world!.sites.lighthouses[n]!.position); i.state.player.gesture = 'kindle'; i.state.cinematic = true; },
+  turn: (i) => i.events.emit('tide:turned', { position: HERE(i) }),
   bark: (i) => i.events.emit('dog:bark', { position: HERE(i).add(V(3, 0, -4)), kind: 'alert' }),
 };
 

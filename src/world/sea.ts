@@ -92,7 +92,7 @@ void main() {
   r.y = abs(r.y) + 0.02;
   r = normalize(r);
   vec3 sky = skAir(r);
-  { vec4 cl = skCloudAt(r, 0.05); sky = sky * (1.0 - cl.a) + cl.rgb; }
+  { vec4 cl = skCloudAt(r, 0.025); sky = sky * (1.0 - cl.a) + cl.rgb; }
   c = mix(c, sky, fr);
 
   // the sun's (or moon's) road: broken into brush dabs

@@ -18,9 +18,9 @@ sun.position.set(2, 3, 2.5);
 scene.add(sun, new THREE.HemisphereLight(0xbcd6ea, 0x6a6a4a, 1.3));
 const hill = +(q.get('hill') ?? 0);
 const ground = (x: number, z: number) => hill * (Math.sin(z * 0.9) * 0.45 + Math.sin(x * 1.3 + 1) * 0.12);
-const g = new THREE.PlaneGeometry(24, 60, 120, 300);
+const g = new THREE.PlaneGeometry(40, 160, 160, 640);
 g.rotateX(-Math.PI / 2);
-g.translate(0, 0, 20);
+g.translate(0, 0, 70);
 const gp = g.attributes.position;
 const col: number[] = [];
 for (let i = 0; i < gp.count; i++) {

@@ -103,7 +103,7 @@ const plantVertex = (kind: 0 | 1 | 2) => /* glsl */ `
   float t = min(position.y, 1.0);
   float yaw = aOff.z + aSeed.z * 6.283;
   vec2 fc = vec2(cos(yaw), sin(yaw));
-  vec2 bend = wd * lean + fc.yx * vec2(-1.0, 1.0) * (position.z - 0.5) * ${kind === 1 ? '1.3' : '0.7'};
+  vec2 bend = wd * lean + fc.yx * vec2(-1.0, 1.0) * ${kind === 2 ? '(aSeed.w - 0.5) * 0.5' : kind === 1 ? '(position.z - 0.5) * 1.3' : '(position.z - 0.5) * 0.7'};
   // the player and the dog part the grass
   vec2 dp = root - uPlayer.xz, dq = root - uDog.xz;
   float pp = smoothstep(1.0, 0.1, length(dp)) * step(abs(uPlayer.y - y), 1.6), pq = smoothstep(0.7, 0.05, length(dq)) * step(abs(uDog.y - y), 1.2);
@@ -117,8 +117,10 @@ const plantVertex = (kind: 0 | 1 | 2) => /* glsl */ `
   transformed.xz += bend * H * t * t * 0.62;
   ${kind === 2 ? /* glsl */ `
   if (position.y > 1.5) {
-    float hs = W * 2.6 * step(0.01, H);
-    transformed += vec3(position.x, (position.y - 2.0) * 0.55, position.z) * hs;
+    float hs = W * 1.9 * step(0.01, H);
+    // heads turn a little toward the eye, so they read as dots of colour from any side
+    vec3 rt = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), uv = normalize(vec3(viewMatrix[0][1], viewMatrix[1][1] + 0.7, viewMatrix[2][1]));
+    transformed += (rt * position.x + uv * position.z * 0.8 + vec3(0.0, 0.3 * (position.y - 2.0), 0.0)) * hs;
   } else transformed.xz += fc * position.x * W * 0.4;` : 'transformed.xz += fc * position.x * W;'}
 `;
 
@@ -210,7 +212,7 @@ export class Plants {
     mesh.receiveShadow = this.ctx.quality !== 'low';
     mesh.matrixAutoUpdate = false;
     this.object.add(mesh);
-    this.layers.push({ u, ahead: L.size * 0.37 });
+    this.layers.push({ u, ahead: L.size * 0.29 });
   }
 
   update(state: GameState) {

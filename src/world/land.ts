@@ -66,9 +66,9 @@ vec3 skTurf(vec2 xz, float heath, float y) {
   vec3 g = mix(vec3(0.060, 0.120, 0.030), vec3(0.135, 0.215, 0.045), smoothstep(0.34, 0.40, tone));
   g = mix(g, vec3(0.265, 0.330, 0.072), smoothstep(0.50, 0.56, tone));
   g = mix(g, vec3(0.460, 0.420, 0.130), smoothstep(0.66, 0.73, tone));
-  vec3 h = mix(vec3(0.085, 0.060, 0.035), vec3(0.185, 0.072, 0.125), smoothstep(0.36, 0.44, tone));
-  h = mix(h, vec3(0.335, 0.125, 0.235), smoothstep(0.50, 0.57, tone));
-  h = mix(h, vec3(0.210, 0.200, 0.060), smoothstep(0.66, 0.70, tone));
+  vec3 h = mix(vec3(0.085, 0.060, 0.035), vec3(0.185, 0.072, 0.125), smoothstep(0.33, 0.47, tone));
+  h = mix(h, vec3(0.335, 0.125, 0.235), smoothstep(0.46, 0.60, tone));
+  h = mix(h, vec3(0.210, 0.200, 0.060), smoothstep(0.64, 0.74, tone));
   float k = smoothstep(0.38, 0.62, heath + (b - 0.5) * 0.35);
   vec3 r = mix(g, h, k);
   return mix(r, vec3(0.30, 0.27, 0.16), smoothstep(85.0, 135.0, y) * 0.6);
@@ -88,7 +88,14 @@ vec3 skRock(vec3 p, vec3 n) {
   vec3 c = mix(vec3(0.052, 0.054, 0.068), vec3(0.130, 0.126, 0.132), smoothstep(0.34, 0.41, tone));
   c = mix(c, vec3(0.245, 0.222, 0.196), smoothstep(0.49, 0.55, tone));
   c = mix(c, vec3(0.310, 0.280, 0.235), smoothstep(0.63, 0.69, tone));
-  c *= mix(0.55, 1.0, smoothstep(0.97, 0.80, cr));
+  // level rock shows its worn top, not the edges of its beds
+  float flatk = smoothstep(0.62, 0.88, n.y);
+  float t1 = texture2D(tNoise, p.xz * 0.045).r * 0.55 + texture2D(tNoise, p.xz * 0.19).r * 0.30 + texture2D(tNoise, p.xz * 0.6).a * 0.15;
+  vec3 worn = mix(vec3(0.105, 0.105, 0.115), vec3(0.215, 0.205, 0.190), smoothstep(0.40, 0.47, t1));
+  worn = mix(worn, vec3(0.32, 0.30, 0.265), smoothstep(0.55, 0.62, t1));
+  c = mix(c, worn, flatk);
+  c *= mix(0.55, 1.0, max(smoothstep(0.97, 0.80, cr), flatk));
+  c *= 0.70 + 0.60 * smoothstep(0.32, 0.68, texture2D(tNoise, vec2(along, p.y * 1.4) * 0.45 + p.xz * 0.23).a * 0.6 + texture2D(tNoise, vec2(along, p.y) * 1.9 + p.zx * 0.9).a * 0.4);
   float lich = texture2D(tNoise, p.xz * 0.031 + p.y * 0.02).a * 0.5 + texture2D(tNoise, vec2(along, p.y) * 0.013).r * 0.5;
   // the shore's own bands: black, then orange lichen, then bare stone
   float up = p.y + (wob - 0.5) * 5.0;
@@ -119,7 +126,7 @@ export function makeTerrainMaterial(tex: LandTextures): THREE.MeshLambertMateria
 
         vec3 rock = skRock(vW, wn);
         vec3 turf = skTurf(vW.xz, spl.g, vW.y);
-        turf *= 0.86 + 0.28 * gr;
+        turf *= 0.80 + 0.40 * mix(gr, texture2D(tNoise, vW.xz * 1.7).a, 0.5);
         float rk = smoothstep(0.80, 0.70, wn.y + (n2 - 0.5) * 0.16 + (cav - 0.5) * 0.20);
         rk = max(rk, smoothstep(88.0, 128.0, vW.y + (n1 - 0.5) * 60.0) * smoothstep(0.30, 0.52, n2 + (cav - 0.5) * 1.4));
         vec3 col = mix(turf, rock, rk);
@@ -133,18 +140,30 @@ export function makeTerrainMaterial(tex: LandTextures): THREE.MeshLambertMateria
         sand = mix(sand, vec3(0.075, 0.050, 0.022), wrack * 0.8);
         // the sea floor: rippled, weedy, uncovered at low tide
         float under = smoothstep(0.0, -0.8, vW.y);
-        float rip = texture2D(tNoise, vec2(vW.x * 0.10 + n1, vW.z * 0.44)).b;
-        vec3 bed = mix(vec3(0.27, 0.225, 0.135), vec3(0.44, 0.375, 0.235), smoothstep(0.42, 0.58, rip));
-        float weed = smoothstep(0.52, 0.62, texture2D(tNoise, vW.xz * 0.028 + 0.2).r * 0.6 + n2 * 0.4);
+        float rip = texture2D(tNoise, vW.xz * vec2(0.33, 0.29) + n1 * 0.25).r;
+        vec3 bed = mix(vec3(0.40, 0.335, 0.215), vec3(0.60, 0.515, 0.345), smoothstep(0.42, 0.58, rip));
+        float weed = smoothstep(0.57, 0.66, texture2D(tNoise, vW.xz * 0.028 + 0.2).r * 0.6 + n2 * 0.4);
         bed = mix(bed, mix(vec3(0.050, 0.052, 0.016), vec3(0.145, 0.105, 0.026), smoothstep(0.4, 0.6, gr)), weed * 0.9);
         sand = mix(sand, bed, under);
         float sd = spl.b * (1.0 - rk * smoothstep(0.86, 0.74, wn.y));
         sd = smoothstep(0.35, 0.60, sd + (n2 - 0.5) * 0.35);
-        col = mix(col, sand, sd);
+        sand *= 0.74 + 0.52 * (0.55 * texture2D(tNoise, vW.xz * 1.9).a + 0.45 * gr);
+        { // close to: wind ripples, shell grit and scattered pebbles
+          float nearS = smoothstep(46.0, 8.0, distance(vW, cameraPosition)) * smoothstep(0.2, 0.5, vW.y);
+          float wp = texture2D(tNoise, vW.xz * 0.11).r * 9.0;
+          float rp = sin(dot(vW.xz, vec2(5.2, 9.1)) + wp * 2.2) * 0.5 + 0.5;
+          sand *= 1.0 + nearS * (0.30 * (rp * rp - 0.4) * smoothstep(0.35, 0.6, n1 + n2 * 0.4));
+          float peb1 = texture2D(tNoise, vW.xz * 0.9 + 0.3).g, grit = texture2D(tNoise, vW.xz * 7.0).a;
+          sand *= 1.0 + nearS * 0.35 * (grit - 0.5);
+          float pb = smoothstep(0.74, 0.79, peb1) * smoothstep(0.42, 0.60, n2);
+          sand = mix(sand, mix(vec3(0.16, 0.16, 0.18), vec3(0.62, 0.57, 0.50), smoothstep(0.35, 0.65, gr)), nearS * pb * 0.8);
+        }
+        float pool = sd * smoothstep(-0.7, -1.3, vW.y) * smoothstep(0.42, 0.39, n2) * smoothstep(0.9, 0.97, wn.y) * step(aTide + 0.1, vW.y);
+        col = mix(col, sand, sd) * (1.0 - 0.6 * pool);
 
         // worn trail: trodden earth with a pale crown and ragged edges
-        float pt = smoothstep(0.34, 0.62, spl.r + (n2 - 0.5) * 0.45 + (gr - 0.5) * 0.25);
-        vec3 trail = mix(vec3(0.30, 0.215, 0.125), vec3(0.56, 0.445, 0.285), smoothstep(0.30, 0.62, gr * 0.5 + n2 * 0.5));
+        float pt = smoothstep(0.22, 0.78, spl.r + (n2 - 0.5) * 0.40 + (gr - 0.5) * 0.12);
+        vec3 trail = mix(vec3(0.20, 0.140, 0.080), vec3(0.40, 0.305, 0.190), smoothstep(0.30, 0.66, gr * 0.2 + n2 * 0.55 + 0.25 * texture2D(tNoise, vW.xz * 2.1).a));
         trail = mix(trail, rock * 1.25 + 0.04, smoothstep(70.0, 100.0, vW.y) * 0.7);
         col = mix(col, trail, pt * (1.0 - sd * 0.55));
 
@@ -170,6 +189,11 @@ export function makeTerrainMaterial(tex: LandTextures): THREE.MeshLambertMateria
           float fr = pow(1.0 - max(dot(-sv, up), 0.0), 4.0);
           float shine = max(wet * smoothstep(-0.4, 0.0, sea) * 0.85, aStorm * (0.18 + 0.7 * pt * smoothstep(0.50, 0.40, n2)));
           outgoingLight += skAir(reflect(sv, up)) * fr * shine * 0.8;
+          if (pool > 0.01) {
+            vec3 rp = reflect(sv, normalize(vec3((gr - 0.5) * 0.03, 1.0, (n1 - 0.5) * 0.03)));
+            float pf = 0.10 + 0.90 * pow(1.0 - max(-sv.y, 0.0), 3.0);
+            outgoingLight = mix(outgoingLight, skAir(rp) + aSunCol * pow(max(dot(rp, aSunDir), 0.0), 260.0) * 3.0, pf * pool);
+          }
         }
         #include <opaque_fragment>`);
   };

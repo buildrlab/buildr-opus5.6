@@ -75,7 +75,7 @@ export class KeeperMotion {
   private yawRate = 0;
   private moving = 0;
   private time = 0;
-  private gy = new Spring(0, 5, 1);
+  private gy = new Spring(0, 13, 1);
   private land = new Spring(0, 3.1, 0.55);
   private wasAir = false;
   private fallV = 0;
@@ -584,7 +584,7 @@ export class KeeperMotion {
       }
       if (N.fly > 0.01) {
         const k = Math.sin(this.time * 1.7 + i * 1.9) * 0.035;
-        v4.set(0.085 * f.side - P.roll * 0.25, hips.y - 0.33 + k, hips.z - 0.72);
+        v4.set(0.085 * f.side - P.roll * 0.25, hips.y - 0.2 + k, hips.z - 0.84);
         T.lerp(v4, N.fly);
         tip = lerp(tip, 1.75, N.fly);
       }
@@ -653,7 +653,7 @@ export class KeeperMotion {
         G.z += a * 0.05 * m;
       }
       if (N.fly > 0.01) {
-        v5.set(0.24 * S, -0.62, 0.16).applyAxisAngle(v6.set(0, 0, 1), bank);
+        v5.set(0.24 * S, -0.78, 0.16).applyAxisAngle(v6.set(0, 0, 1), bank);
         v5.add(this.wingAt(v6, bank));
         G.lerp(v5, N.fly);
       }
@@ -690,7 +690,7 @@ export class KeeperMotion {
   }
 
   private wingAt(out: THREE.Vector3, bank: number) {
-    out.set(0, 1.86, 0.1);
+    out.set(0, 2.02, 0.1);
     // pivot the wing about the flyer's middle
     out.y -= 1.05;
     out.applyAxisAngle(v1.set(0, 0, 1), bank);
@@ -795,8 +795,9 @@ export class KeeperMotion {
     const k = this.carry;
     M.satchel.position.set(lerp(0.175, 0.0, k), lerp(-0.03, 0.2, k), lerp(-0.07, -0.21, k));
     M.satchel.rotation.set(0, lerp(1.95, Math.PI, k), 0);
-    M.satchel.scale.setScalar(lerp(1, 1.45, k));
-    this.seat.set(0, 0.32, -0.27).applyMatrix4(B.hips.matrixWorld);
+    M.pouch.visible = k > 0.4;
+    M.satchel.scale.setScalar(lerp(1, 1.5, k));
+    this.seat.set(0, 0.33, -0.2).applyMatrix4(B.hips.matrixWorld);
 
     // Cloth
     const rainy = smooth(0.35, 0.9, st.storm);

@@ -14,6 +14,8 @@ export interface PLight extends PSpot {
   id: PLightId; base: P3; lamp: P3; gallery: PSpot; radius: number;
   /** Tower height, ground to gallery floor */
   tower: number;
+  /** Turn of the keeper's cottage from straight behind the door, chosen so no trail runs through it */
+  annex: number;
 }
 export type RuinKind =
   // the ten places with a page, in order
@@ -338,6 +340,14 @@ export function createIsland(rng: RngFactory): Island {
     let raw = simplify(dijkstra(heightAt, G, GC, from, to, (x, z) => sampleTri(onPath, N, CELL, x, z) > 0.5,
       (x, z) => keep.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + 1.5)));
     raw = resample(chaikin(chaikin(raw)), 2.5);
+    // rounding the corners may cut across a tower's foot: walk round it
+    for (let it = 0; it < 4; it++) {
+      if (it) raw = resample(raw, 2.5);
+      for (const p of raw) for (const k of keep) {
+        const d = Math.hypot(p.x - k.x, p.z - k.z), R = k.r + 1.4;
+        if (d < R) { const q = d > 0.01 ? R / d : 0; p.x = q ? k.x + (p.x - k.x) * q : k.x + R; p.z = q ? k.z + (p.z - k.z) * q : k.z; }
+      }
+    }
     const pts = raw.map((p) => p3(p.x, p.z));
     const n = pts.length, fixed = pts.map((p, k) => k === 0 || k === n - 1 || sampleTri(onPath, N, CELL, p.x, p.z) > 0.5);
     const y = pts.map((p, k) => (fixed[k] ? p.y : Math.max(p.y, 1.1)));
@@ -380,7 +390,8 @@ export function createIsland(rng: RngFactory): Island {
   carve(strandDoor, moorDoor, ['strand', 'moor']);
   carve(moorDoor, launchP, ['moor', 'launch']);
   carve(moorDoor, chimeP, ['moor', 'chimes']);
-  routes.push({ from: 'chimes', to: 'tide', points: seaPts });
+  const tideDoor = toward(isle, seaPts[seaPts.length - 5], doorR);
+  routes.push({ from: 'chimes', to: 'tide', points: [...seaPts.filter((p) => Math.hypot(p.x - isle.x, p.z - isle.z) > doorR + 1), tideDoor] });
   carve(chimeP, sumDoor, ['chimes', 'summit']);
   const route = (to: string) => routes.find((q) => q.to === to)!.points;
 
@@ -389,7 +400,7 @@ export function createIsland(rng: RngFactory): Island {
   const addLight = (id: PLightId, c: { x: number; z: number }, door: P3, tower: number, radius: number, look: number) => {
     const y = heightAt(c.x, c.z), gy = y + tower, out = 2.55;
     lights.push({
-      id, tower, radius, base: { x: c.x, y, z: c.z }, position: door, yaw: faceTo(door, c),
+      id, tower, radius, annex: 0, base: { x: c.x, y, z: c.z }, position: door, yaw: faceTo(door, c),
       lamp: { x: c.x, y: gy + LAMP_ABOVE_GALLERY, z: c.z },
       gallery: { position: { x: c.x + Math.sin(look) * out, y: gy, z: c.z + Math.cos(look) * out }, yaw: look },
     });
@@ -398,7 +409,6 @@ export function createIsland(rng: RngFactory): Island {
   addLight('moor', moor, moorDoor, 14, 3.6, faceTo(moor, head));
   const cliffDoor = toward(stack, head, doorR);
   addLight('cliff', stack, cliffDoor, 30, 3.5, faceTo(stack, head));
-  const tideDoor = toward(isle, seaPts[seaPts.length - 5], doorR);
   addLight('tide', isle, tideDoor, 27, 4.1, faceTo(isle, sum));
   addLight('summit', sum, sumDoor, 19, 4.4, faceTo(sum, land));
 
@@ -409,9 +419,11 @@ export function createIsland(rng: RngFactory): Island {
   ];
   const clearOf = (x: number, z: number, rad: number) => used.every((u) => Math.hypot(u.x - x, u.z - z) > u.r + rad);
   const offPath = (x: number, z: number, rad: number) => {
-    let m = 0;
-    for (let k = 0; k < 8; k++) m = Math.max(m, sampleTri(onPath, N, CELL, x + rad * Math.cos(k * 0.785), z + rad * Math.sin(k * 0.785)));
-    return m < 0.3 && sampleTri(onPath, N, CELL, x, z) < 0.3;
+    for (let q = rad; q > 0.8; q -= 2.6) {
+      const n = Math.max(8, Math.ceil(q * 2.6));
+      for (let k = 0; k < n; k++) if (sampleTri(onPath, N, CELL, x + q * Math.cos((k / n) * TAU), z + q * Math.sin((k / n) * TAU)) > 0.3) return false;
+    }
+    return sampleTri(onPath, N, CELL, x, z) < 0.3;
   };
   const tilt = (x: number, z: number, e: number) =>
     Math.hypot(heightAt(x + e, z) - heightAt(x - e, z), heightAt(x, z + e) - heightAt(x, z - e)) / (2 * e);
@@ -544,6 +556,19 @@ export function createIsland(rng: RngFactory): Island {
     if (bd < l.r + 6 || bd > 220) continue;
     const stop = toward(l, bp, l.r * 0.8);
     carve(p3(bp.x, bp.z), stop);
+  }
+
+  // ---- keepers' cottages stand where no trail runs
+  for (const l of lights) {
+    const out = faceTo(l.base, l.position);
+    let bv = -1e9;
+    for (let k = -8; k <= 8; k++) {
+      const a = Math.PI + k * 0.16, x = l.base.x + Math.sin(out + a) * (l.radius + 3.5), z = l.base.z + Math.cos(out + a) * (l.radius + 3.5);
+      let m = 99;
+      for (const q of routes) for (const p of q.points) m = Math.min(m, Math.hypot(p.x - x, p.z - z));
+      const v = Math.min(m, 9) - Math.abs(k) * 0.08;
+      if (v > bv) { bv = v; l.annex = a - Math.PI; }
+    }
   }
 
   // ---- shards: bare turf round the moor light -----------------------------------------------------

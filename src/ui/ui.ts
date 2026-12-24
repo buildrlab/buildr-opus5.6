@@ -18,6 +18,7 @@ export interface MenuActions {
   settings: Settings;
   change(settings: Settings): void;
   restart(): void;
+  unstick(): void;
   photo(): void;
   link: string;
   seed: string;
@@ -355,7 +356,7 @@ export class Ui {
     const box = this.layer('menu-layer', /* html */ `
       <div class="menu" role="dialog" aria-label="Paused">
         <h2>Paused</h2>
-        <div class="row"><button class="main" data-a="resume">Back to the island</button><button data-a="photo">Take a photograph</button></div>
+        <div class="row"><button class="main" data-a="resume">Back to the island</button><button data-a="photo">Take a photograph</button><button data-a="unstick">I'm stuck, back to the path</button></div>
         <div class="cols">
           <section class="grid">
             ${slider('music', 'Music', 0, 1)}${slider('effects', 'Sea, wind and dog', 0, 1)}${slider('sensitivity', 'Look speed', 0.3, 2.5)}
@@ -392,6 +393,7 @@ export class Ui {
     };
     on('resume', () => m.resume());
     on('photo', () => m.photo());
+    on('unstick', () => m.unstick());
     on('copy', (b) => this.copy(m.link, b));
     on('restart', (b) => {
       if (b.dataset.sure) m.restart();

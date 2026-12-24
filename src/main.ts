@@ -203,6 +203,10 @@ async function start(): Promise<void> {
         location.reload();
       },
       photo: openPhoto,
+      unstick: () => {
+        pause(false);
+        game.backToPath();
+      },
     });
   };
 

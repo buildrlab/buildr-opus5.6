@@ -878,7 +878,7 @@ export class DogBrain {
     W.jaw = 0.3;
     W.tongue = 0.8;
     W.wag = 0;
-    W.headYaw = 0.5 * Math.sin(this.time * 0.6) + st.player.roll * -0.4;
+    W.headYaw = 0.95 * Math.sin(this.time * 0.6) + st.player.roll * -0.4;
     W.headPitch = 0.08 * Math.sin(this.time * 1.1);
     W.headRoll = -st.player.roll * 0.4;
   }
@@ -1071,7 +1071,7 @@ export class DogBrain {
       const ax = pos.x - P.position.x;
       const az = pos.z - P.position.z;
       const a = Math.hypot(ax, az);
-      const min = 0.72;
+      const min = b.swim > 0.4 ? 1.35 : 0.72;
       if (a < min && Math.abs(P.position.y - pos.y) < 1.5) {
         const k = ((min - a) / (a || 1)) * (1 - Math.exp(-14 * dt));
         pos.x += (a > 0.01 ? ax : 0.1) * k;

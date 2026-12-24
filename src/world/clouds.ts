@@ -12,7 +12,7 @@ uniform sampler2D tCloudA; uniform sampler2D tCloudB; uniform float uCloudMix;
 /** premultiplied colour, a coverage. wob smears the lookup into paint dabs. */
 vec4 skCloudAt(vec3 d, float wob) {
   vec2 q = d.xz / (1.0 + max(d.y, 0.0));
-  vec2 w = (texture2D(tNoise, q * 2.6).ba - 0.5) * wob;
+  vec2 w = (texture2D(tNoise, q * 1.9).rg - 0.5) * wob;
   vec2 uv = (q + w) * 0.5 + 0.5;
   return mix(texture2D(tCloudA, uv), texture2D(tCloudB, uv), uCloudMix);
 }
@@ -21,14 +21,14 @@ vec4 skCloudAt(vec3 d, float wob) {
 const frag = (steps: number, lightSteps: number) => /* glsl */ `
 ${ATM}
 uniform sampler2D tNoise;
-uniform vec2 uOff;
+uniform vec2 uOff; uniform float uPix;
 varying vec2 vUv;
 const float R = 90000.0;
 float shell(float dy, float h) { return sqrt(R * R * dy * dy + 2.0 * R * h + h * h) - R * dy; }
-float gBase, gTop;
+float gBase, gTop, gPix; // gPix: metres covered by one texel of the map at this distance
 float dens(vec3 p, float h, float det) {
   vec2 q = p.xz * 0.00011 + uOff;
-  float a = texture2D(tNoise, q * 0.62).r, b = texture2D(tNoise, q * 2.1 + 0.31).r;
+  float a = textureLod(tNoise, q * 0.62, 0.0).r, b = textureLod(tNoise, q * 2.1 + 0.31, 0.0).r;
   float big = a * 0.68 + b * 0.32;
   float th = mix(0.66, 0.24, aCover);
   // flat bases, heaped tops
@@ -36,13 +36,13 @@ float dens(vec3 p, float h, float det) {
   float d = big - th - heap;
   if (d < 0.0) return 0.0;
   vec3 e = p * 0.00042 + vec3(uOff.x * 1.6, 0.0, uOff.y * 1.6);
-  float n1 = texture2D(tNoise, e.xz + e.y * vec2(0.7, 0.4)).g;
+  float n1 = textureLod(tNoise, e.xz + e.y * vec2(0.7, 0.4), max(0.0, log2(gPix / 9.3) + 0.6)).g;
   d -= (1.0 - n1) * mix(0.10, 0.15, aStorm);
   if (det > 0.5) {
     vec3 f = p * 0.0015;
-    d -= (1.0 - texture2D(tNoise, f.xz + f.yx * vec2(0.6, 0.5) + uOff * 3.0).g) * 0.055;
+    d -= (1.0 - textureLod(tNoise, f.xz + f.yx * vec2(0.6, 0.5) + uOff * 3.0, max(0.0, log2(gPix / 2.6) + 0.6)).g) * 0.055;
   }
-  return clamp(d * 13.0, 0.0, 1.0) * smoothstep(0.0, 0.05, h) * smoothstep(1.0, 0.75, h);
+  return clamp(d * 9.5, 0.0, 1.0) * smoothstep(0.0, 0.05, h) * smoothstep(1.0, 0.75, h);
 }
 float h12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 void main() {
@@ -55,7 +55,7 @@ void main() {
   float t0 = shell(d.y, gBase), t1 = shell(d.y, gTop);
   t1 = min(t1, t0 + 7000.0);
   float dt = (t1 - t0) / float(${steps});
-  float t = t0 + dt * h12(gl_FragCoord.xy);
+  float t = t0 + dt * (0.36 + 0.28 * h12(gl_FragCoord.xy));
   vec3 L = normalize(vec3(aSunDir.x, max(aSunDir.y, 0.10), aSunDir.z));
   float mu = dot(d, L);
   // forward glow and an even base
@@ -65,6 +65,7 @@ void main() {
   vec3 C = vec3(0.0);
   for (int i = 0; i < ${steps}; i++) {
     vec3 p = d * t;
+    gPix = t * uPix;
     float alt = length(vec3(p.x, p.y + R, p.z)) - R;
     float h = (alt - gBase) / (gTop - gBase);
     float a = dens(p, h, 1.0);
@@ -117,7 +118,7 @@ export class CloudMap {
   constructor(private renderer: THREE.WebGLRenderer, private size: number, private strips: number, steps: number, lightSteps: number) {
     this.maps = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, depthBuffer: false }));
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { ...shared, uOff: { value: new THREE.Vector2() } },
+      uniforms: { ...shared, uOff: { value: new THREE.Vector2() }, uPix: { value: 3.2 / size } },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: frag(steps, lightSteps), depthTest: false, depthWrite: false,
     });
@@ -159,6 +160,6 @@ export class CloudMap {
     this.uniforms.uCloudMix.value = this.strip / this.strips;
   }
   /** Draw a whole sky at once: first frame, or a jump cut. */
-  prime() { this.filled = 0; this.strip = 0; this.update(false); this.update(false); }
+  prime() { this.filled = 0; this.strip = 0; this.update(false); }
   dispose() { this.maps.forEach((m) => m.dispose()); this.mat.dispose(); }
 }

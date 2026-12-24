@@ -1,0 +1,266 @@
+import * as THREE from 'three';
+import { shared } from './atmosphere';
+import { ATM, LAND } from './glsl';
+import type { Rand } from './noise';
+
+/** What a surface is made of; the shader paints each differently. */
+export const enum Surf { Paint = 0, Stone = 1, Wash = 2, Wood = 3, Metal = 4, Slate = 5, Glow = 6 }
+
+export const rgb = (hex: number): [number, number, number] => {
+  const c = new THREE.Color(hex);
+  return [c.r, c.g, c.b];
+};
+type RGB = [number, number, number];
+
+/**
+ * Collects flat-shaded shapes into one mesh. Shapes are placed in a local frame
+ * (x right, y up, z forward) set by `at`.
+ */
+export class Builder {
+  private pos: number[] = [];
+  private nor: number[] = [];
+  private col: number[] = [];
+  private sur: number[] = [];
+  private edge: number[] = [];
+  private ox = 0; private oy = 0; private oz = 0; private c = 1; private s = 0;
+  color: RGB = [1, 1, 1];
+  surf: Surf = Surf.Stone;
+  /** For Surf.Glow: which tower lights it (0..4) */
+  glow = 0;
+
+  constructor(readonly r: Rand) {}
+
+  get triangles() { return this.pos.length / 9; }
+
+  at(x: number, y: number, z: number, yaw = 0) {
+    this.ox = x; this.oy = y; this.oz = z; this.c = Math.cos(yaw); this.s = Math.sin(yaw);
+    return this;
+  }
+  set(surf: Surf, hex: number) { this.surf = surf; this.color = rgb(hex); return this; }
+  /** Local point to world */
+  world(x: number, z: number): [number, number] { return [this.ox + x * this.c + z * this.s, this.oz - x * this.s + z * this.c]; }
+
+  private vert(p: number[], n: number[], shade: number, eu = 0, ev = 0) {
+    this.edge.push(eu, ev);
+    this.pos.push(this.ox + p[0] * this.c + p[2] * this.s, this.oy + p[1], this.oz - p[0] * this.s + p[2] * this.c);
+    this.nor.push(n[0] * this.c + n[2] * this.s, n[1], -n[0] * this.s + n[2] * this.c);
+    this.col.push(this.color[0] * shade, this.color[1] * shade, this.color[2] * shade);
+    this.sur.push(this.surf + (this.surf === Surf.Glow ? this.glow * 0.1 : 0));
+  }
+  tri(a: number[], b: number[], c: number[], shade = 1, na?: number[], nb?: number[], nc?: number[]) {
+    let n = na;
+    if (!n) {
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = 1 / (Math.hypot(x, y, z) || 1);
+      n = [x * l, y * l, z * l];
+    }
+    this.vert(a, n, shade); this.vert(b, nb ?? n, shade); this.vert(c, nc ?? n, shade);
+  }
+  quad(a: number[], b: number[], c: number[], d: number[], shade = 1) { this.tri(a, b, c, shade); this.tri(a, c, d, shade); }
+
+  /** One face of a hand-cut stone: normals lean out at the corners so it shades as rounded, and the shader sinks its edges. */
+  private face(P: number[][], c: number[], k: number[], shade: number) {
+    const [a, b, , d] = k.map((i) => P[i]);
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+    let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    const l = 1 / (Math.hypot(x, y, z) || 1); x *= l; y *= l; z *= l;
+    const N = k.map((i) => {
+      const p = P[i], m = 0.5 / (Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) || 1);
+      const nx = x + (p[0] - c[0]) * m, ny = y + (p[1] - c[1]) * m, nz = z + (p[2] - c[2]) * m, q = 1 / Math.hypot(nx, ny, nz);
+      return [nx * q, ny * q, nz * q];
+    });
+    const E = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    for (const i of [0, 1, 2, 0, 2, 3]) this.vert(P[k[i]], N[i], shade, E[i][0], E[i][1]);
+  }
+
+  /** Box centred on x,z with its base at y. jit moves the corners, tilt/turn rotate it. */
+  box(x: number, y: number, z: number, w: number, h: number, d: number, o: { jit?: number; turn?: number; tilt?: number; roll?: number; shade?: number; taper?: number; round?: boolean } = {}) {
+    const { jit = 0, turn = 0, tilt = 0, roll = 0, shade = 1, taper = 1 } = o, r = this.r;
+    const ct = Math.cos(turn), st = Math.sin(turn), cx = Math.cos(tilt), sx = Math.sin(tilt), cz = Math.cos(roll), sz = Math.sin(roll);
+    const P: number[][] = [];
+    for (let k = 0; k < 8; k++) {
+      const top = k & 2 ? 1 : 0, tp = top ? taper : 1;
+      let px = (k & 1 ? 0.5 : -0.5) * w * tp + (r() - 0.5) * jit * w, py = top * h + (r() - 0.5) * jit * h, pz = (k & 4 ? 0.5 : -0.5) * d * tp + (r() - 0.5) * jit * d;
+      [py, pz] = [py * cx - pz * sx, py * sx + pz * cx];
+      [px, py] = [px * cz - py * sz, px * sz + py * cz];
+      P.push([x + px * ct + pz * st, y + py, z - px * st + pz * ct]);
+    }
+    const mid = [0, 1, 2].map((i) => P.reduce((s, p) => s + p[i], 0) / 8);
+    const f = (a: number, b: number, c: number, d: number) => (o.round ? this.face(P, mid, [a, b, c, d], shade) : this.quad(P[a], P[b], P[c], P[d], shade));
+    f(4, 5, 7, 6); f(1, 0, 2, 3); f(5, 1, 3, 7); f(0, 4, 6, 2); f(6, 7, 3, 2); f(0, 1, 5, 4);
+  }
+
+  /** Surface of revolution. prof: [radius, y] from bottom to top. Smooth round the axis. */
+  lathe(x: number, z: number, prof: [number, number][], seg: number, o: { flat?: boolean; from?: number; to?: number; shade?: (y: number, a: number) => number; color?: (k: number) => number | null } = {}) {
+    const a0 = o.from ?? 0, a1 = o.to ?? Math.PI * 2, keep = this.color;
+    for (let k = 0; k < prof.length - 1; k++) {
+      const [r0, y0] = prof[k], [r1, y1] = prof[k + 1];
+      const l = Math.hypot(r0 - r1, y1 - y0) || 1, ny = (r0 - r1) / l, nr = (y1 - y0) / l;
+      const c = o.color?.(k);
+      if (c != null) this.color = rgb(c);
+      for (let i = 0; i < seg; i++) {
+        const a = a0 + ((a1 - a0) * i) / seg, b = a0 + ((a1 - a0) * (i + 1)) / seg;
+        const sa = Math.sin(a), ca = Math.cos(a), sb = Math.sin(b), cb = Math.cos(b);
+        const p = [x + sa * r0, y0, z + ca * r0], q = [x + sb * r0, y0, z + cb * r0], u = [x + sb * r1, y1, z + cb * r1], v = [x + sa * r1, y1, z + ca * r1];
+        const sh = o.shade ? o.shade((y0 + y1) / 2, (a + b) / 2) : 1;
+        if (o.flat) { this.quad(p, q, u, v, sh); continue; }
+        const na = [sa * nr, ny, ca * nr], nb = [sb * nr, ny, cb * nr];
+        if (r0 > 1e-3) this.tri(p, q, u, sh, na, nb, nb);
+        if (r1 > 1e-3) this.tri(p, u, v, sh, na, nb, na);
+      }
+      this.color = keep;
+    }
+  }
+
+  /** Round bar between two points. */
+  bar(a: number[], b: number[], rad: number, seg = 5, rad2 = rad) {
+    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(d[0], d[1], d[2]) || 1;
+    const w = [d[0] / l, d[1] / l, d[2] / l], t = Math.abs(w[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+    let u = [w[1] * t[2] - w[2] * t[1], w[2] * t[0] - w[0] * t[2], w[0] * t[1] - w[1] * t[0]];
+    const ul = Math.hypot(u[0], u[1], u[2]); u = u.map((q) => q / ul);
+    const v = [w[1] * u[2] - w[2] * u[1], w[2] * u[0] - w[0] * u[2], w[0] * u[1] - w[1] * u[0]];
+    const P = (c: number[], k: number, r: number) => {
+      const q = (k / seg) * Math.PI * 2, x = Math.cos(q) * r, y = Math.sin(q) * r;
+      return [c[0] + u[0] * x + v[0] * y, c[1] + u[1] * x + v[1] * y, c[2] + u[2] * x + v[2] * y];
+    };
+    for (let k = 0; k < seg; k++) this.quad(P(a, k, rad), P(a, k + 1, rad), P(b, k + 1, rad2), P(b, k, rad2));
+  }
+
+  /**
+   * Dry stone wall along a line of local points, laid stone by stone.
+   * ground gives local ground height; top(t) scales the height along the wall (ruined gaps).
+   */
+  wall(pts: [number, number][], height: number, thick: number, o: { size?: number; ground?: (x: number, z: number) => number; top?: (t: number, x: number, z: number) => number; hole?: (t: number, y: number, s: number) => boolean; cope?: boolean } = {}) {
+    const r = this.r, size = o.size ?? 0.36, base = this.color;
+    let total = 0;
+    for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    const rows = Math.max(1, Math.round(height / (size * 0.62))), rh = height / rows;
+    for (let row = 0; row < rows; row++) {
+      let s = row % 2 ? -size * 0.5 : 0;
+      while (s < total) {
+        const w = size * (0.7 + r() * 0.8), m = Math.min(Math.max(s + w / 2, 0), total);
+        s += w * 0.97;
+        let q = m, i = 1, l = 0;
+        for (; i < pts.length; i++) {
+          l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+          if (q <= l || i === pts.length - 1) break;
+          q -= l;
+        }
+        const a = pts[i - 1], b = pts[i], u = l ? q / l : 0, x = a[0] + (b[0] - a[0]) * u, z = a[1] + (b[1] - a[1]) * u;
+        const t = m / total, y = row * rh, lim = height * (o.top ? o.top(t, x, z) : 1);
+        if (y > lim - rh * 0.4) continue;
+        if (o.hole?.(t, y + rh / 2, m)) continue;
+        const g = o.ground ? o.ground(x, z) : 0, turn = Math.atan2(-(b[1] - a[1]), b[0] - a[0]);
+        const sh = 0.66 + r() * 0.5, warm = (r() - 0.5) * 0.12;
+        this.color = [base[0] * (1 + warm), base[1], base[2] * (1 - warm)];
+        const narrow = 1 - 0.22 * (y / Math.max(height, 1.4));
+        this.box(x, g + y - (row === 0 ? 0.25 : 0), z, w * 1.08, rh * 1.1 + (row === 0 ? 0.25 : 0), thick * narrow * (0.86 + r() * 0.26), { jit: 0.16, turn: turn + (r() - 0.5) * 0.07, shade: sh, round: true });
+      }
+    }
+    if (o.cope) {
+      // a row of stones on edge along the top
+      for (let s = 0; s < total; s += size * 0.42) {
+        let q = s, i = 1, l = 0;
+        for (; i < pts.length; i++) { l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); if (q <= l || i === pts.length - 1) break; q -= l; }
+        const a = pts[i - 1], b = pts[i], u = l ? q / l : 0, x = a[0] + (b[0] - a[0]) * u, z = a[1] + (b[1] - a[1]) * u, t = s / total;
+        const lim = o.top ? o.top(t, x, z) : 1;
+        if (lim < 0.92 || o.hole?.(t, height, s)) continue;
+        this.color = base;
+        this.box(x, (o.ground ? o.ground(x, z) : 0) + height * 0.97, z, size * 0.4, size * (0.5 + r() * 0.35), thick * 0.95, { jit: 0.22, turn: Math.atan2(-(b[1] - a[1]), b[0] - a[0]), roll: (r() - 0.5) * 0.5, shade: 0.7 + r() * 0.5, round: true });
+      }
+    }
+    this.color = base;
+  }
+
+  /** A rough boulder: a squashed, knocked-about ball. */
+  rock(x: number, y: number, z: number, w: number, h: number, d: number, shade = 1) {
+    const r = this.r, seg = 7, rings = 4, turn = r() * 6.28, P: number[][][] = [];
+    for (let j = 0; j <= rings; j++) {
+      const a = (j / rings) * Math.PI * 0.62, row: number[][] = [];
+      for (let i = 0; i < seg; i++) {
+        const b = (i / seg) * Math.PI * 2 + turn, k = 0.8 + r() * 0.36;
+        row.push([x + Math.sin(a) * Math.cos(b) * w * 0.5 * k, y + (Math.cos(a) * 0.75 + 0.18) * h * (0.86 + r() * 0.2), z + Math.sin(a) * Math.sin(b) * d * 0.5 * k]);
+      }
+      P.push(row);
+    }
+    const top = [x, y + h * 0.93, z];
+    for (let i = 0; i < seg; i++) {
+      const n = (i + 1) % seg;
+      this.tri(top, P[1][n], P[1][i], shade * (0.9 + r() * 0.2));
+      for (let j = 1; j < rings; j++) this.quad(P[j][i], P[j][n], P[j + 1][n], P[j + 1][i], shade * (0.85 + r() * 0.25));
+    }
+  }
+
+  mesh(mat: THREE.Material, shadows: boolean): THREE.Mesh {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('aSurf', new THREE.Float32BufferAttribute(this.sur, 1));
+    g.setAttribute('aEdge', new THREE.Float32BufferAttribute(this.edge, 2));
+    const m = new THREE.Mesh(g, mat);
+    m.castShadow = shadows; m.receiveShadow = shadows;
+    m.matrixAutoUpdate = false;
+    return m;
+  }
+}
+
+/** One painted material for everything built by hand. uGlow: brightness of each tower's lit windows. */
+export function makeBuiltMaterial(uGlow: { value: number[] }): THREE.MeshLambertMaterial {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  m.customProgramCacheKey = () => 'built';
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uGlow = uGlow;
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aSurf; attribute vec2 aEdge; varying vec2 vEdge; varying float vSurf; varying vec3 vWP, vWN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf; vEdge = aEdge; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = mat3(modelMatrix) * normal;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec2 vEdge; varying float vSurf; varying vec3 vWP, vWN; uniform float uGlow[5];\n${ATM}\n${LAND}`)
+      .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+        vec3 bn = normalize(vWN);
+        if (vSurf > 0.95 && vSurf < 1.05) bn = normalize(cross(dFdx(vWP), dFdy(vWP))) * (gl_FrontFacing ? 1.0 : -1.0);
+        vec2 tq = abs(bn.y) > 0.7 ? vWP.xz : vec2(vWP.x * bn.z - vWP.z * bn.x, vWP.y);
+        float na = texture2D(tNoise, tq * 0.09).r, nb = texture2D(tNoise, tq * 0.42).a, nc = texture2D(tNoise, tq * vec2(0.35, 0.07)).r;
+        vec3 bc = diffuseColor.rgb;
+        float sf = floor(vSurf + 0.05), glowing = 0.0;
+        if (sf < 0.5) { // old paint: runs, chips, salt
+          float run = smoothstep(0.50, 0.72, nc) * 0.5;
+          bc *= 0.90 + 0.18 * nb;
+          bc = mix(bc, vec3(0.23, 0.19, 0.15), run * 0.35);
+          bc = mix(bc, vec3(0.30, 0.28, 0.26), smoothstep(0.66, 0.70, nb * 0.6 + na * 0.4) * 0.7);
+        } else if (sf < 1.5) { // stone: lichen on top and to the weather
+          vec2 ed = abs(vEdge) + (nb - 0.5) * 0.34;
+          bc *= 1.0 - 0.72 * smoothstep(0.76, 1.06, length(pow(max(ed, 0.0), vec2(5.0))) * 0.9 + 0.12);
+          float fine = texture2D(tNoise, tq * 1.3).a;
+          bc *= 0.80 + 0.40 * (nb * 0.5 + fine * 0.5);
+          float li = smoothstep(0.55, 0.68, na * 0.7 + nb * 0.3);
+          bc = mix(bc, vec3(0.42, 0.42, 0.36), li * 0.32);
+          bc = mix(bc, vec3(0.46, 0.30, 0.08), smoothstep(0.64, 0.72, texture2D(tNoise, tq * 0.11 + 0.4).r * 0.75 + nb * 0.25) * 0.42);
+          bc = mix(bc, vec3(0.12, 0.17, 0.045), smoothstep(0.35, 0.9, bn.y) * smoothstep(0.42, 0.62, na) * 0.6);
+        } else if (sf < 2.5) { // limewash over coursed blocks
+          vec2 bk = vec2(tq.x / 0.85 + floor(tq.y / 0.42) * 0.5, tq.y / 0.42);
+          vec2 fb = abs(fract(bk) - 0.5);
+          float joint = max(smoothstep(0.455, 0.49, fb.x), smoothstep(0.42, 0.48, fb.y));
+          float hb = fract(sin(dot(floor(bk), vec2(12.99, 78.2))) * 43758.5);
+          bc *= (0.92 + 0.12 * hb) * (0.90 + 0.20 * nb) * (1.0 - joint * 0.16);
+          bc = mix(bc, bc * vec3(0.66, 0.62, 0.55), smoothstep(0.52, 0.76, nc) * 0.55);
+        } else if (sf < 3.5) { // boards
+          float gr = texture2D(tNoise, vec2(tq.y * 0.35 + tq.x * 0.05, tq.x * 0.9)).b;
+          bc *= 0.66 + 0.62 * gr;
+        } else if (sf < 4.5) {
+          bc *= 0.85 + 0.3 * nb;
+          bc = mix(bc, vec3(0.27, 0.105, 0.04), smoothstep(0.58, 0.70, na) * 0.55);
+        } else if (sf < 5.5) {
+          float rowl = smoothstep(0.40, 0.5, abs(fract(vWP.y / 0.22) - 0.5));
+          bc *= (0.8 + 0.4 * nb) * (1.0 - 0.35 * rowl);
+        } else {
+          int gi = int(floor(fract(vSurf + 0.001) * 10.0 + 0.5));
+          for (int i = 0; i < 5; i++) if (i == gi) glowing = uGlow[i];
+        }
+        bc *= mix(1.0, 0.76, aStorm);
+        diffuseColor.rgb = bc;
+        totalEmissiveRadiance += vec3(1.0, 0.56, 0.20) * glowing * 2.6;`);
+  };
+  void shared;
+  return m;
+}

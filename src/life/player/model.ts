@@ -51,6 +51,8 @@ export interface KeeperModel {
   flame: THREE.Mesh;
   halo: THREE.Mesh;
   satchel: THREE.Group;
+  /** Open mouth of the bag and two paws over its edge, for when he rides. */
+  pouch: THREE.Group;
   /** Where the dog sits when he rides. */
   seat: THREE.Object3D;
   wing: THREE.Group;
@@ -201,6 +203,26 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   satchel.add(buckle);
   satchel.rotation.set(0, 1.95, 0);
   put('hips', satchel, 0.175, 0.9, -0.07);
+  const pouch = new THREE.Group();
+  const mouth = new THREE.Mesh(keep(new THREE.TorusGeometry(0.066, 0.017, 7, 20)), leather);
+  mouth.rotation.x = Math.PI / 2;
+  mouth.scale.set(1.35, 1.05, 1);
+  mouth.position.set(0, 0.092, 0.012);
+  const bulge = new THREE.Mesh(keep(new THREE.SphereGeometry(0.1, 16, 12)), leather);
+  bulge.scale.set(0.98, 0.82, 0.78);
+  bulge.position.set(0, 0.02, 0.015);
+  const pawM = std(0xf3ead9, 0.9);
+  const pawG = keep(new THREE.SphereGeometry(0.0235, 10, 8));
+  pouch.add(mouth, bulge);
+  for (const x of [1, -1]) {
+    const paw = new THREE.Mesh(pawG, pawM);
+    paw.scale.set(0.85, 0.8, 1.25);
+    paw.position.set(0.042 * x, 0.108, 0.082);
+    paw.rotation.x = 0.7;
+    pouch.add(paw);
+  }
+  pouch.visible = false;
+  satchel.add(pouch);
   const seat = new THREE.Object3D();
   put('spine', seat, 0.03, 1.2, -0.2);
 
@@ -269,6 +291,7 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
     flame,
     halo,
     satchel,
+    pouch,
     seat,
     wing,
     wingCloth,
@@ -485,22 +508,15 @@ function buildWing(keep: <T extends { dispose(): void }>(t: T) => T) {
   const C = 24;
   const R = 9;
   const pos: number[] = [];
-  const col: number[] = [];
   const idx: number[] = [];
-  const k = new THREE.Color();
-  const patches = [0xe9dcc0, 0xdccaa4, 0xe4d2ae, 0xc9543a, 0xefe6d2, 0x5f8391];
+  const uv: number[] = [];
   for (let r = 0; r <= R; r++)
     for (let c = 0; c <= C; c++) {
       const s = (c / C) * 2 - 1;
       const t = r / R;
       const [x, y, z] = wingPoint(s, t, 1);
       pos.push(x, y, z);
-      const pc = Math.floor(((c / C) * 7.99 + (t > 0.55 ? 3 : 0)) % 6);
-      k.setHex(patches[[0, 1, 4, 2, 0, 3][pc]] ?? patches[0]);
-      if (Math.abs(s) > 0.78 && t > 0.5) k.setHex(patches[5]);
-      const seam = Math.abs(((c / C) * 8) % 1) < 0.08 ? 0.8 : 1;
-      k.multiplyScalar(seam * (0.92 + 0.08 * Math.sin(r * 3 + c)));
-      col.push(k.r, k.g, k.b);
+      uv.push(s, t);
     }
   for (let r = 0; r < R; r++)
     for (let c = 0; c < C; c++) {
@@ -509,18 +525,48 @@ function buildWing(keep: <T extends { dispose(): void }>(t: T) => T) {
     }
   const g = keep(new THREE.BufferGeometry());
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
   const m = keep(
     new THREE.MeshStandardMaterial({
-      vertexColors: true,
       roughness: 0.95,
       side: THREE.DoubleSide,
       emissive: 0x3a2c18,
       emissiveIntensity: 0.35,
     }),
   );
+  // Panels, stitches and patches are drawn per pixel so their edges stay crisp.
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  m.customProgramCacheKey = () => 'life-sail';
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vSail;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSail = uv;');
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+      varying vec2 vSail;
+      vec3 sailPanel(float i){ i = mod(i, 7.0);
+        return i < 1.0 ? vec3(.80,.70,.50) : i < 2.0 ? vec3(.66,.55,.36) : i < 3.0 ? vec3(.56,.095,.045) : i < 4.0 ? vec3(.82,.76,.62)
+          : i < 5.0 ? vec3(.72,.62,.42) : i < 6.0 ? vec3(.10,.22,.28) : vec3(.86,.80,.66); }`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `
+      vec2 q = vec2(abs(vSail.x) * 5.0 + vSail.y * 0.35, vSail.y * 3.0);
+      float row = floor(q.y); q.x += row * 0.37;
+      float side = vSail.x < 0.0 ? 3.0 : 0.0;
+      vec3 sail = sailPanel(floor(q.x) * 2.0 + row * 3.0 + side);
+      vec2 f = fract(q); vec2 d = min(f, 1.0 - f) * vec2(0.36, 0.33);
+      float seam = min(d.x, d.y);
+      float dash = step(0.45, fract((d.x < d.y ? vSail.y * 1.3 : vSail.x * 1.8) * 22.0));
+      sail *= 0.93 + 0.07 * sin(vSail.x * 260.0) * sin(vSail.y * 190.0);
+      sail *= mix(0.72, 1.0, smoothstep(0.0, 0.012, seam));
+      sail = mix(sail, vec3(0.9, 0.86, 0.74), dash * step(0.016, seam) * step(seam, 0.022) * 0.8);
+      diffuseColor.rgb = sail;`,
+      );
+  };
   const cloth = new THREE.Mesh(g, m);
   cloth.castShadow = true;
   wing.add(cloth);
@@ -540,9 +586,9 @@ function buildWing(keep: <T extends { dispose(): void }>(t: T) => T) {
   spar(nose, rt, 0.017);
   spar(nose, wingPoint(0, 1, 0), 0.018);
   // control bar and its uprights
-  spar([0.32, -0.62, 0.16], [-0.32, -0.62, 0.16], 0.015);
-  spar([0.32, -0.62, 0.16], [0.02, 0.0, 0.05], 0.011);
-  spar([-0.32, -0.62, 0.16], [-0.02, 0.0, 0.05], 0.011);
+  spar([0.32, -0.78, 0.16], [-0.32, -0.78, 0.16], 0.015);
+  spar([0.32, -0.78, 0.16], [0.02, 0.0, 0.05], 0.011);
+  spar([-0.32, -0.78, 0.16], [-0.02, 0.0, 0.05], 0.011);
   return { wing, cloth };
 }
 /** s: -1..1 tip to tip, t: 0 leading edge .. 1 trailing edge, b: how full of wind. */

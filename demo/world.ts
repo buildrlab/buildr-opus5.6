@@ -96,8 +96,22 @@ const step = (dt: number) => {
   world.update(dt, state);
 };
 const frame = () => { post.render(scene, camera, state, world, 0.5); };
-Object.assign(window, { __demo: { views: Object.keys(views), go, state, setLit, step, frame, world, renderer, scene, camera, THREE, uniforms } });
-if (still) { for (let i = 0; i < num('warm', 3); i++) step(0.05); frame(); document.title = 'ready'; }
+/** Change view, hour, weather and progress without rebuilding: apply('view=launch&t=.7&storm=0&lit=2') */
+const apply = (query: string) => {
+  const p = new URLSearchParams(query), g = (k: string, d: number) => (p.has(k) ? Number(p.get(k)) : d);
+  state.dayTime = g('t', 0.36); state.storm = g('storm', 0); state.tide = g('tide', 0); state.finale = g('finale', 0);
+  setLit(g('lit', 0));
+  if (p.has('byaw')) LIGHT_IDS.forEach((id, i) => { lights[id].yaw = g('byaw', 0) + i * 1.3; });
+  S.braziers.forEach((_, i) => world.setBrazier(i, i < g('fires', 0)));
+  S.chimes.forEach((_, i) => world.setChimeGlow(i, g('glow', 0)));
+  go(p.get('view') ?? 'landing');
+  camera.fov = g('fov', 55); camera.updateProjectionMatrix();
+  t = g('time', 40); step(0.4);
+  if (p.has('bolt')) { world.object!.userData.strike(); step(0.03); }
+  frame();
+};
+Object.assign(window, { __demo: { apply, views: Object.keys(views), go, state, setLit, step, frame, world, renderer, scene, camera, THREE, uniforms } });
+if (still) document.title = 'ready';
 else {
   let last = performance.now();
   renderer.setAnimationLoop((now) => { const dt = Math.min(0.05, (now - last) / 1000); last = now; controls.update(); step(dt); frame(); document.getElementById('i')!.textContent = `${Math.round(renderer.info.render.triangles / 1000)}k tris ${renderer.info.render.calls} calls`; });
