@@ -195,3 +195,7 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 189 | A beginner who lost the first points at handball could be beaten 7–0 without ever finding out why, and the long puck said "Home" when the light had gone with the ball still on the moor. | After three points lost in a row she plays the next ball herself, on the moment, so the timing can be seen again. The long puck says how far was left. |
 | 190 | With the sun low, bright dots were scattered over the whole width of the sea. | The glitter gathers in a road under the sun, wider when the sun is high, and most of its points are faint, with a few bright ones. |
 | 191 | If a device's graphics were reset, the page came back white with white writing on it, and blamed the browser. | It says on a dark page what happened, and comes back by itself two minutes later, when browsers allow it again. |
+| 192 | The coats by the pub door came apart at the collar, with sleeves like cut paper. | They have turned-down collars and sleeves that join. |
+| 193 | Nothing below knee height threw a shadow, so on sand, stone and concrete everyone seemed to hover. | Shadows start at the sole of the boot, and are sharp enough to show legs, ears and flags. |
+| 194 | Miss everyone in the call-out and you rowed about on a black sea with nothing to steer by. | After a while she says which way the nearest whistle is, so it can be played with the sound off. |
+| 195 | On the long puck, what she says was printed across the power bar. | It sits clear above it. |

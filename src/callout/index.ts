@@ -127,6 +127,8 @@ class CallOut implements Sport {
   private flare = { at: new THREE.Vector3(), v: new THREE.Vector3(), left: 0, wait: 0 };
   private held = false;
   private saidNear = false;
+  /** Seconds since she last had a hold of anyone or was close to them. */
+  private astray = 0;
   /** 0..1 how near she is to one of them. */
   private close = 0;
   private yaw = 0;
@@ -190,6 +192,7 @@ class CallOut implements Sport {
     this.time = this.t = this.close = 0;
     this.phase = 'call';
     this.saidNear = false;
+    this.astray = 0;
     this.fresh = true;
 
     boat.moor();
@@ -343,12 +346,14 @@ class CallOut implements Sport {
       this.saidNear = true;
       deps.say([{ text: 'I hear a whistle. Keep blowing!', hold: 3 }]);
     }
+    this.astray = hauling || far < 32 ? 12 : this.astray + dt;
     const steer = touch ? 'Drag to row' : input.device === 'gamepad' ? 'Row with the stick' : 'Row with <kbd>W</kbd> <kbd>A</kbd> <kbd>D</kbd>';
     hud.tip(
       reach && !slow ? `Too fast. ${touch ? 'Let go' : input.device === 'gamepad' ? 'Pull back' : 'Hold <kbd>S</kbd>'} to slow her`
       : this.time < 7 ? `${steer}. Head for the flare`
       : this.time < 15 ? 'Watch the water: their jackets flash when a lamp sweeps over them'
       : wet === 0 ? 'Home to the light on the pier'
+      : near && this.astray > 26 ? `A whistle, ${this.toward(near)}`
       : '',
     );
     souls.forEach((s, i) => hud.person(i, s.fate, s.left));
@@ -356,6 +361,14 @@ class CallOut implements Sport {
       const d = Math.hypot(afloat.position.x - mooring.position.x, afloat.position.z - mooring.position.z);
       if (d < HOME || aboard === 0) this.finish(aboard);
     }
+  }
+
+  /** Where somebody is, as she would say it from the bow. */
+  private toward(s: Soul): string {
+    const { position } = this.deps.boat.afloat;
+    const off = angleTo(this.yaw, Math.atan2(s.at.x - position.x, s.at.z - position.z));
+    const wide = Math.abs(off);
+    return wide < 0.35 ? 'straight ahead' : wide > 2.4 ? 'behind you' : `${wide < 1 ? 'ahead and ' : ''}to the ${off > 0 ? 'left' : 'right'}`;
   }
 
   private finish(aboard: number): void {

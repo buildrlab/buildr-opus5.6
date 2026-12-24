@@ -436,7 +436,10 @@ function hungCoat(b: Builder, x: number, wall: number, hex: number, k: number) {
     const A = P(y + 1, q), B = P(y + 1, q + 1), C = P(y, q + 1), D = P(y, q), nA = N(y + 1, q), nB = N(y + 1, q + 1), nC = N(y, q + 1), nD = N(y, q);
     b.tri(A, B, C, 1, nA, nB, nC); b.tri(A, C, D, 1, nA, nC, nD);
   }
-  for (const e of [-1, 1]) b.limb([[0.10, 1.57, 0.07], [0.145, 1.47, 0.08], [0.18, 1.34, 0.088], [0.19, 1.22, 0.092], [0.193, 1.10, 0.097], [0.192, 0.99, 0.1]].map(([a, y, z]) => [x + e * a, y, wall - z]), (t) => 0.05 - 0.008 * t, 12);
+  for (const e of [-1, 1]) b.limb([[0.10, 1.57, 0.07], [0.145, 1.47, 0.08], [0.18, 1.34, 0.088], [0.19, 1.22, 0.092], [0.193, 1.10, 0.097], [0.192, 0.99, 0.1]].map(([a, y, z]) => [x + e * a, y, wall - z]), (t) => (0.05 - 0.008 * t) * Math.sqrt(Math.min(1, 0.04 + t * 5)), 14);
+  // the collar, turned down round the neck, and the loop it hangs by
+  const ring = (r: number, y: number, d: number) => Array.from({ length: 13 }, (_, i) => { const a = -0.25 + (i / 12) * (Math.PI + 0.5); return [x + Math.cos(a) * r, y - Math.sin(a) * d, wall - 0.012 - Math.sin(a) * r * 1.05]; });
+  b.limb(ring(0.056, 1.635, 0.012), () => 0.02, 10); b.limb(ring(0.074, 1.612, 0.02), () => 0.019, 10);
 }
 function cask(b: Builder, x: number, z: number, H: number) {
   const R = H * 0.33;

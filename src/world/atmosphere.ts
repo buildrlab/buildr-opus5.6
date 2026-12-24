@@ -166,13 +166,14 @@ export class Atmosphere {
     this.moods = new Moods(ctx);
     const s = this.sun;
     s.castShadow = ctx.quality !== 'low';
-    const r = ctx.quality === 'high' ? 62 : 46, m = ctx.quality === 'high' ? 2048 : 1024;
+    const r = ctx.quality === 'high' ? 62 : 46, m = ctx.quality === 'high' ? 3072 : 1536;
     s.shadow.mapSize.set(m, m);
     const c = s.shadow.camera;
     c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = 420;
-    s.shadow.bias = -0.0006;
-    s.shadow.normalBias = 0.06;
-    s.shadow.radius = 2.2;
+    // the bias is a share of the whole 420 m: any more than this and nothing below the knee throws a shadow
+    s.shadow.bias = -0.00005;
+    s.shadow.normalBias = ctx.quality === 'high' ? 0.04 : 0.06;
+    s.shadow.radius = 1.8;
     this.shadowR = r;
     ctx.scene.fog = new THREE.FogExp2(0xffffff, 0.001); // switches the haze on; values come from uAtm
   }
