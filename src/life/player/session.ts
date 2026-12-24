@@ -189,6 +189,8 @@ class Player {
   /** 1 while the instrument is up, ready or playing. */
   up = 0;
   lean = 0;
+  /** How far they are bent to it, as a part comes round. */
+  drive = 0;
   side = 0;
   headX = 0;
   headY = 0;
@@ -454,12 +456,43 @@ export class Session {
     const pulse = p.nod.step(live * (0.05 + 0.05 * p.on) * Math.cos(beats * Math.PI * 2), dt);
     const breath = Math.sin(t * 1.7) * 0.012;
     const hips = v1.set(0, SEAT / LOOKS[p.name].scale, -0.02);
+    // Sat as the instrument is held; then what the tune does to them, and whatever is held up goes with that.
     p.figure.trunk(
       hips,
-      e1.set(p.lean * 0.4, 0, p.side * 0.4 + swing * 0.02),
-      e2.set(p.lean * 0.4 + breath, swing * 0.03, p.side * 0.3 + swing * 0.02),
-      e3.set(p.lean * 0.3 + pulse * 0.35 + breath, swing * 0.04, p.side * 0.3),
+      e1.set(p.lean * 0.4, 0, p.side * 0.4),
+      e2.set(p.lean * 0.4, 0, p.side * 0.3),
+      e3.set(p.lean * 0.3, 0, p.side * 0.3),
     );
+    p.figure.frame(still).invert();
+    const [roll, turned, dip, slow] = SWAY[p.name];
+    // Four bars to a sway, over and back; deeper some of the time than others, and all of them bend to it as a part comes round.
+    const into = p.on * (0.7 + 0.3 * Math.sin(this.time * 0.19 + p.n * 2.4));
+    const over = Math.sin((beats * Math.PI) / slow + p.n * 1.3);
+    p.drive = damp(p.drive, turn ? p.on : 0, 2.2, dt);
+    const side = roll * over * into;
+    const bend = dip * Math.sin((beats * Math.PI * 2) / slow + p.n) * into + 0.07 * p.drive + 0.015 * into;
+    const twist = turned * Math.sin((beats * Math.PI) / slow + p.n * 1.3 - 0.7) * into;
+    // A flute player fills up at the end of every phrase and spends it over the next.
+    const u = ((beats + p.n) / 4) % 1;
+    const lungs = p.name === 'flute' ? lerp(breath, 0.05 * (smooth(0.88, 1, u) + (1 - smooth(0, 0.85, u)) - 0.5), p.on) : breath * 1.4;
+    p.figure.trunk(
+      hips,
+      e1.set(p.lean * 0.4 + bend * 0.45, twist * 0.3, p.side * 0.4 + side * 0.4),
+      e2.set(p.lean * 0.4 + bend * 0.4 - lungs * 0.5, twist * 0.4, p.side * 0.3 + side * 0.45),
+      e3.set(p.lean * 0.3 + bend * 0.15 + pulse * 0.35 - lungs, twist * 0.4 + swing * 0.02, p.side * 0.3 + side * 0.15),
+    );
+    p.figure.shrug = 0.004 + lungs * 0.3 + 0.007 * p.on * Math.max(0, Math.cos(beats * Math.PI * 2)) + 0.012 * p.drive;
+    if (CARRIED.includes(p.name) && p.up > 0.01) {
+      p.figure.frame(shifted).multiply(still);
+      shifted.decompose(v5, qs, v6);
+      qs.slerp(NONE, 1 - p.up);
+      shifted.makeRotationFromQuaternion(qs).setPosition(v5.multiplyScalar(p.up));
+      for (const k in p.parts) p.parts[k].applyMatrix4(shifted);
+      for (const h of [p.L, p.R]) {
+        h.at.applyMatrix4(shifted);
+        for (const d of [h.fingers, h.palm]) d.applyQuaternion(qs);
+      }
+    }
     // Between tunes they look round at one another, and now and then at you.
     const round = Math.floor(t / 3.4);
     const pick = Math.abs(Math.sin(round * 12.9898 + p.n * 78.233) * 43758.5453) % 1;
@@ -559,6 +592,21 @@ function slap(p: Player, beats: number) {
   p.sound.set(0, 1, 0.3);
   toWorld(p);
 }
+
+/** What the tune does to each: how far they roll, twist and dip, and over how many beats. */
+const SWAY: Record<Name, readonly [number, number, number, number]> = {
+  fiddle: [0.085, 0.11, 0.03, 4],
+  flute: [0.06, 0.09, 0.035, 6],
+  pipes: [0.035, 0.03, 0.03, 8],
+  concertina: [0.075, 0.06, 0.05, 4],
+  bodhran: [0.05, 0.08, 0.04, 2],
+};
+/** Held up off the lap, so that it moves with the shoulders. */
+const CARRIED: Name[] = ['fiddle', 'flute'];
+const still = new THREE.Matrix4();
+const shifted = new THREE.Matrix4();
+const qs = new THREE.Quaternion();
+const NONE = new THREE.Quaternion();
 
 const INSTRUMENT: Record<Name, (p: Player, beats: number, notes: number, time: number) => void> = {
   fiddle(p, beats, notes) {

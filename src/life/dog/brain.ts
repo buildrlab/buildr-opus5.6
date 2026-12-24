@@ -3,6 +3,7 @@
  * colours everything, small habits that fill the quiet, and reflexes that cut
  * in on top. He never speaks; where he looks and how he stands is the message.
  */
+import { seaAt } from '../../core/swell';
 import { waterAt } from '../../core/water';
 import * as THREE from 'three';
 import type { Afloat, Collider, Ctx, DogCommand, DogMood, GameState, World } from '../../core/types';
@@ -444,7 +445,8 @@ export class DogBrain {
     // Water and rain
     const water = waterAt(this.world, st.tide, pos.x, pos.z);
     const depth = water - this.world.heightAt(pos.x, pos.z);
-    b.waterY = water;
+    // Up and over the swell, not through it.
+    b.waterY = b.swim > 0.01 && water === st.tide ? lerp(water, seaAt(this.world, pos.x, pos.z, st), b.swim) : water;
     b.swim = damp(b.swim, depth > 0.42 ? 1 : 0, 6, dt);
     if (b.swim > 0.5) {
       this.wet = 1;

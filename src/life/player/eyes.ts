@@ -91,6 +91,11 @@ export class Gaze {
     private lids: THREE.Mesh,
   ) {}
 
+  /** Shuts them for a moment, unless they have just been shut. */
+  blink() {
+    if (this.flick <= -0.7) this.flick = 0.17;
+  }
+
   /** `y` and `x` are how far the eyes turn from where the head points, to the left and down; `glad` is 0..1, and `wide` keeps the lids up. */
   update(dt: number, t: number, y: number, x: number, glad: number, wide = 0) {
     y = clamp(y, -0.5, 0.5);

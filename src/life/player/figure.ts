@@ -77,7 +77,14 @@ export class Figure {
   private qChest = new THREE.Quaternion();
   private hips = new THREE.Vector3();
   private chest = new THREE.Vector3();
+  /** How far the shoulders are drawn up, in metres. */
+  shrug = 0;
   constructor(readonly rig: Rig) {}
+
+  /** Where the last `trunk` left the chest. */
+  frame(out: THREE.Matrix4): THREE.Matrix4 {
+    return out.makeRotationFromQuaternion(this.qChest).setPosition(this.chest);
+  }
 
   /** Hips and back. Each bend is on top of the one below. */
   trunk(hips: THREE.Vector3, turn: THREE.Euler, spine: THREE.Euler, chest: THREE.Euler) {
@@ -121,7 +128,10 @@ export class Figure {
     const { rig, qChest } = this;
     const n = S > 0 ? 'L' : 'R';
     const r = (k: string) => rig.rest[rig.id(k + n)];
-    v2.copy(r('arm')).sub(rig.rest[rig.id('chest')]).applyQuaternion(qChest).add(this.chest);
+    v2.copy(r('arm')).sub(rig.rest[rig.id('chest')]);
+    v2.y += this.shrug;
+    rig.get('arm' + n).position.copy(v2);
+    v2.applyQuaternion(qChest).add(this.chest);
     grip(S, h, v3, qHand);
     v5.copy(h.pole);
     v5.x *= S;

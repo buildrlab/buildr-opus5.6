@@ -49,14 +49,15 @@ export function skinRound(lon: number, y: number, out: THREE.Vector3): THREE.Vec
   return out.set(x, y, z + features(x, y) * smooth(0, 0.02, z));
 }
 
-/** With `n` round the head; the morph is a smile lifting the cheeks. */
-export function faceShape(n: number, skinColour: THREE.ColorRepresentation): THREE.BufferGeometry {
+/** With `n` round the head; the morph is a smile lifting the cheeks. Towards the hair the skin takes some of its colour, as the roots begin. */
+export function faceShape(n: number, skinColour: THREE.ColorRepresentation, hair: THREE.ColorRepresentation): THREE.BufferGeometry {
   const skin = new THREE.Color(skinColour);
   const g = new THREE.SphereGeometry(1, n, Math.round(n * 0.85));
   const p = g.attributes.position;
   const c = new Float32Array(p.count * 3);
   const glad = new Float32Array(p.count * 3);
   const col = new THREE.Color();
+  const roots = new THREE.Color(hair);
   const rosy = new THREE.Color(0xd4705a);
   const deep = skin.clone().multiply(col.setRGB(0.3, 0.16, 0.13));
   for (let i = 0; i < p.count; i++) {
@@ -81,6 +82,9 @@ export function faceShape(n: number, skinColour: THREE.ColorRepresentation): THR
       glad[i * 3 + 1] = 0.0045 * up;
       glad[i * 3 + 2] = 0.0048 * up - 0.0024 * fold;
     }
+    // How far it stands out of the skull that the hair grows on.
+    const out = Math.hypot(x, y - clamp(y, 0.013, 0.025), z + 0.038) - 0.0995;
+    col.lerp(roots, 0.85 * smooth(0.012, 0, out) * smooth(-0.075, -0.03, y));
     p.setXYZ(i, x, y, z);
     col.toArray(c, i * 3);
   }

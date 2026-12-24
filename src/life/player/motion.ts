@@ -1,6 +1,8 @@
 /** The keeper's body: planted feet, carried hips, cloth and a swinging lantern. */
 import * as THREE from 'three';
 import type { Afloat, Ctx, GameState, PlayerGesture } from '../../core/types';
+import { seaAt } from '../../core/swell';
+import { waterAt } from '../../core/water';
 import { BEND, SOAK } from './fabric';
 import { DrumPlay, STOOL, type DrumKit } from './drumming';
 import { Gaze } from './eyes';
@@ -150,6 +152,16 @@ const THIGH = 0.406;
 const SHIN = 0.388;
 /** As long as a leg gets while it is walked on. */
 const LEG = 0.782;
+
+/** The free hand turned so its fingers point along `f`, palm along `p`. At rest it hangs: fingers down, palm back. */
+function handTurned(f: THREE.Vector3, p: THREE.Vector3): THREE.Quaternion {
+  const y = f.clone().normalize().negate();
+  const z = p.clone().addScaledVector(y, -p.dot(y)).normalize().negate();
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z));
+}
+/** Flat over the brow, and two fingers up to the lips. */
+const SHADE = handTurned(new THREE.Vector3(-1, 0.12, 0.12), new THREE.Vector3(0, -1, -0.25));
+const FIFE = handTurned(new THREE.Vector3(-0.28, 0.9, -0.3), new THREE.Vector3(0, 0, -1));
 const RAD = Math.PI / 180;
 
 export class KeeperMotion {
@@ -420,6 +432,20 @@ export class KeeperMotion {
     }
     // Eyes get there first; at rest they wander a little.
     const dart = Math.floor(this.time * 0.9);
+    // On a face they go from one eye to the other and to the mouth, and now and then away to the dog for a moment.
+    const leap = Math.floor(this.time * 1.4 + 0.4 * Math.sin(this.time * 0.9));
+    const spot = hears ? Math.floor(Math.abs(Math.sin(leap * 12.9898) * 43758.5453) % 9) : -1;
+    if (spot === 8 && dogFar < 5) {
+      const d = this.toLocal(this.dogHead, v3);
+      const to = Math.atan2(d.x, d.z);
+      if (Math.abs(to) < 1.2) {
+        y = lerp(y, to, 0.75);
+        x = 0.3;
+      }
+    } else if (spot >= 0) {
+      y += spot < 3 ? 0.08 : spot < 6 ? -0.08 : 0;
+      if (spot > 5) x += 0.09;
+    }
     const ey = on > 0 ? y - this.lookY * this.lookW * 0.8 : 0.16 * Math.sin(dart * 2.4) * (dart % 3 ? 1 : 0);
     const ex = on > 0 ? x - this.lookX * this.lookW * 0.8 : 0.08 * Math.sin(dart * 4.1);
     const glad = st.player.drum
@@ -433,7 +459,11 @@ export class KeeperMotion {
           : 0;
     this.heard = damp(this.heard, hears ? 1 : 0, 4, dt);
     this.joy = damp(this.joy, glad, 4, dt);
-    M.lips.morphTargetInfluences![0] = 0.3 + 0.7 * this.joy;
+    const blow = this.atFace === FIFE ? this.faceW : 0;
+    M.lips.morphTargetInfluences![0] = (0.3 + 0.7 * this.joy) * (1 - blow);
+    // A word or two of her own, unheard: yes, and is that so.
+    M.lips.morphTargetInfluences![1] = 0.3 * this.heard * smooth(0.9, 1, Math.sin(this.time * 1.1)) * Math.abs(Math.sin(this.time * 9)) * (1 - blow);
+    M.lips.morphTargetInfluences![2] = blow;
     M.skinned.morphTargetInfluences![0] = 0.15 + 0.85 * this.joy;
     const up = clamp(0.45 * this.joy + 0.5 * this.heard * smooth(0.3, 0.9, Math.sin(this.time * 0.53 + 1)) + 0.5 * this.halt);
     // Drawn together against a gale, or when she is blown.
@@ -589,6 +619,7 @@ export class KeeperMotion {
     const W = this.want;
     const P = st.player;
     Object.assign(W, REST);
+    this.gusty = 0;
     const t = this.gestureT;
     const breathe = Math.sin(this.time * 1.7);
     if (P.boat) {
@@ -610,8 +641,8 @@ export class KeeperMotion {
         W.curve = 0.2;
         return;
       }
-      // A nod as the hands go away.
-      W.headPitch = -this.rowPitch * 0.55 + 0.1 * smooth(0.45, 0.6, Q.phase) * (1 - smooth(0.7, 0.95, Q.phase)) * clamp(Q.effort * 2);
+      // Eyes on the horizon, dipping a little with the back, and a nod as the hands go away.
+      W.headPitch = this.rowPitch * 0.2 + 0.1 * smooth(0.45, 0.6, Q.phase) * (1 - smooth(0.7, 0.95, Q.phase)) * clamp(Q.effort * 2);
       return;
     }
     if (P.drum) {
@@ -641,7 +672,9 @@ export class KeeperMotion {
       W.lw = k;
       W.curve += 0.34 * k;
       W.headPitch = 0.22 * k;
-      W.drop = 0.07 * k;
+      // Over the flame from the hips, not down on her knees.
+      W.drop = 0.018 * k;
+      W.lean += 0.1 * k;
     }
     if (air) {
       W.air = 1;
@@ -756,9 +789,9 @@ export class KeeperMotion {
       }
       case 'lookout':
         W.lw = 1;
-        W.lx = 0.085;
-        W.ly = 1.655;
-        W.lz = 0.175;
+        W.lx = 0.13;
+        W.ly = 1.575;
+        W.lz = 0.13;
         W.headPitch = -0.08;
         W.headYaw = 0.3 * Math.sin(this.time * 0.35);
         W.curve = -0.05;
@@ -781,9 +814,9 @@ export class KeeperMotion {
       case 'whistle': {
         const k = smooth(0, 0.22, t);
         W.lw = k;
-        W.lx = 0.045;
-        W.ly = 1.555;
-        W.lz = 0.165;
+        W.lx = 0.062;
+        W.ly = 1.412;
+        W.lz = 0.128;
         W.headPitch = -0.16;
         W.curve = -0.09;
         break;
@@ -826,10 +859,10 @@ export class KeeperMotion {
     // Stooping into a strong headwind
     if (this.gesture === 'none' && wind > 0.35 && this.speed < 0.4 && P.shield < 0.1) {
       const k = smooth(0.35, 0.8, wind) * smooth(0.45, 0.9, st.gust);
-      W.lw = k;
-      W.lx = 0.12;
-      W.ly = 1.66;
-      W.lz = 0.12;
+      W.lw = this.gusty = k;
+      W.lx = 0.13;
+      W.ly = 1.545;
+      W.lz = 0.17;
       W.headPitch += 0.15 * k;
     }
   }
@@ -1030,14 +1063,17 @@ export class KeeperMotion {
       (1 - N.air);
     // On a slope the back foot is lower: keep the hips low enough to reach it.
     let low = 0;
-    for (const f of this.feet) if (f.t < 0) low = Math.min(low, f.at.y - M.root.position.y);
+    // (Not for a foot that a dance or a kick is placing: on the half-door the grass below it is no business of hers.)
+    const placing = this.ball.on ? this.ball.pose : null;
+    for (const f of this.feet)
+      if (f.t < 0) low = Math.min(low, (f.at.y - M.root.position.y) * (placing ? 1 - clamp(placing[f.side > 0 ? AT.footL : AT.footR]) : 1));
     const upright = 1 - N.fly;
     const sinkTo = clamp(low, -0.35, 0) * 0.55 * (N.fly + N.swim > 0.3 ? 0 : 1);
     const turnRoll = clamp(this.yawRate * v * 0.019, -0.3, 0.3);
 
     const hips = v1.copy(this.hipBase);
     hips.y +=
-      bob - 0.018 - run * 0.03 - N.drop - N.kneel * 0.43 + squash * 0.16 + sinkTo - N.air * 0.02 - brace * (1 - N.astride - N.sit - N.row);
+      bob - lerp(0.006, 0.018, m) - run * 0.03 - N.drop - N.kneel * 0.43 + squash * 0.16 + sinkTo - N.air * 0.02 - brace * (1 - N.astride - N.sit - N.row);
     hips.x += sway;
     // Standing, the weight is on one leg at a time, and now and then it changes over.
     this.restT -= dt;
@@ -1064,9 +1100,12 @@ export class KeeperMotion {
       hipYaw *= upright;
     }
     if (N.swim > 0.001) {
-      const surf = st.tide - M.root.position.y;
-      hips.lerp(v2.set(0, surf - 0.27 + 0.035 * Math.sin(pad), -0.35), N.swim);
-      pitch = lerp(pitch, 1.22 - 0.12 * Math.sin(pad), N.swim);
+      // Chin above the water, whatever the water is doing: up with the swell, and higher on each pull of the arms.
+      const { x, z } = M.root.position;
+      const lie = waterAt(this.ctx.world!, st.tide, x, z);
+      const surf = (lie === st.tide ? seaAt(this.ctx.world!, x, z, st) : lie) - M.root.position.y;
+      hips.lerp(v2.set(0, surf - 0.21 + 0.04 * Math.sin(pad), -0.35), N.swim);
+      pitch = lerp(pitch, 1.02 - 0.1 * Math.sin(pad), N.swim);
     }
     // On a pony: hips over its back, rising to the trot, folding forward over the neck at speed.
     const Q = this.pony;
@@ -1411,6 +1450,10 @@ export class KeeperMotion {
       }
       const elbowPole = v5.set(S * (0.55 + run * 0.1), -0.55 - N.air * 0.2, -0.75);
       if (N.fly > 0.5) elbowPole.set(S, -0.2, -0.3);
+      // A hand held high keeps the elbow out to the side.
+      if (!O) elbowPole.lerp(v6.set(0.9 * S, -0.7, 0), 0.8 * smooth(0, 0.25, H.y - sh.y) * upright * (1 - N.air - N.swim * (1 - N.air)));
+      // With a hand at her face the elbow hangs, or goes out to the side; never up behind her ear.
+      if (S > 0) elbowPole.lerp(v6.set(0.8, this.atFace === SHADE ? -0.45 : -1, 0.1), this.faceW);
       const lu = this.armU;
       const lf = this.armF;
       reach(v6, sh, H, lu, lf, elbowPole);
@@ -1430,6 +1473,7 @@ export class KeeperMotion {
       // relaxed hand continues the forearm; the lantern hand hangs level
       q1.copy(q2);
       if (S < 0) q1.slerp(q4.setFromEuler(e1.set(-0.3, 0, 0)), 0.55 * N.rw * (1 - N.hook));
+      if (S > 0) q1.slerp(this.atFace, this.faceW);
       if (S > 0 && this.gesture === 'pet') q1.setFromEuler(e1.set(-1.35, -0.2, 0));
       if (N.row > 0.01 && this.boat) q1.slerp(q4.setFromEuler(e1.set(-1.2, 0, 0)).multiply(qHold.setFromAxisAngle(Y, -S * 1.45)), N.row);
       if (D.w > 0.01) q1.slerp(qGrip, D.w);
@@ -1437,12 +1481,21 @@ export class KeeperMotion {
     }
   }
 
+  /** How the free hand is turned when it is up at her face, and how far it has got. */
+  private atFace = SHADE;
+  private faceW = 0;
+  /** How hard a gust is making her cover her eyes. */
+  private gusty = 0;
+
   /** Fingers: easy when a hand hangs, loosely shut on the run, out flat to stroke a dog or shade her eyes. */
   private hands(dt: number, st: GameState, N: Pose, run: number) {
     const free = 1 - clamp(N.hook + N.astride + N.row + N.fly + this.drumming.w);
-    const flat = this.gesture === 'pet' || this.gesture === 'lookout' || (st.player.posing && this.gesture === 'none') || N.swim > 0.5;
+    const flat = this.gesture === 'pet' || this.gesture === 'lookout' || this.gusty > 0.3 || (st.player.posing && this.gesture === 'none') || N.swim > 0.5;
     const shut = this.ball.on || this.holding || this.pole >= 0 || this.snapW > 0.3 || this.gesture === 'read' || this.gesture === 'ring';
     const whistle = this.gesture === 'whistle';
+    if (whistle) this.atFace = FIFE;
+    else if (this.gesture === 'lookout' || this.gusty > 0) this.atFace = SHADE;
+    this.faceW = damp(this.faceW, whistle || this.gesture === 'lookout' ? 1 : this.gusty, 12, dt);
     const [L, R] = this.model.fingers;
     for (let i = 0; i < 4; i++) {
       const easy = lerp(0.62 - 0.1 * i, 0.16, run) + 0.05 * Math.sin(this.time * 0.8 + i) + 0.4 * this.halt;

@@ -216,3 +216,12 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 210 | The sea cave's lining stood out from the cliff like a blade, and seaweed on dry sand was ink black. | The lining turns into the cliff's own rock, and the weed is olive brown. |
 | 211 | At night the mouth of the sea cave could not be told from the cliff. | A lamp hangs inside the arch and lights the rock round it, so you can see where to row. |
 | 212 | Lanterns lit the boat and never touched the water round it. | A flame lies on the sea as a warm streak, broken by every ripple. |
+| 213 | On the half-door she danced with bent knees, as if sitting on air. | She stands up on her toes with straight legs, so the kicks go high and the stamp lands hard. |
+| 214 | Rowing, she and the others threw their heads back and stared at the sky with every stroke. | They keep their eyes on the horizon while the back swings. |
+| 215 | Sheltering the lantern from the wind, she dropped into a half squat, as if about to sit on nothing. | She curls over the flame from the hips, and stands up straight when she is only waiting. |
+| 216 | When she whistled for Bosun, her hand went over her eyes and her elbow up behind her ear. | Two fingers at pursed lips, elbow down. |
+| 217 | Looking out to sea, she held one hand straight up beside her head. | A flat hand shades her brow. |
+| 218 | In a hard gust her arm shot straight up over her head. | A hand comes up to keep the wind and hair out of her eyes. |
+| 219 | Faces were still while people talked, and a hard parting ran over the forehead. | Lips follow the voice, eyes blink and wander to the dog, eyebrows answer, and fringes are soft. |
+| 220 | The musicians only moved their arms. | They breathe and lean with the tune. |
+| 221 | She swam with her nose under water, waves passed over her head, and in the lough she used the level of the sea. | She rides the swell with her chin up, and so does Bosun. |

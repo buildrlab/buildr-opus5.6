@@ -532,7 +532,8 @@ export class BallPlay {
         const lift = Math.abs(Math.sin(Math.PI * power));
         const go = smooth(-0.02, 0.07, t) * (1 - smooth(0.2, 0.34, t));
         const snap = smooth(0.04, 0.12, t) * (1 - smooth(0.14, 0.27, t));
-        w[AT.hy] = -0.015 + 0.045 * lift;
+        // Up on her toes, so the hips ride high and the knees are all but straight.
+        w[AT.hy] = 0.05 + 0.045 * lift;
         w[AT.pitch] = -0.05;
         w[AT.nod] = -0.06;
         this.hands([0.235, 0.86, 0.0], [-0.235, 0.86, 0.0]);
@@ -566,7 +567,7 @@ export class BallPlay {
           case 4: {
             // Down on both, hard.
             const hard = smooth(-0.02, 0.03, t) * (1 - smooth(0.12, 0.3, t));
-            w[AT.hy] -= 0.09 * hard;
+            w[AT.hy] -= 0.13 * hard;
             const k = t < 0.05 ? 0.2 * (1 - smooth(0, 0.05, t)) : 0;
             [lx, ly, lz] = [lerp(lx, 0.13, hard), k, lerp(lz, 0.05, hard)];
             [rx, ry, rz] = [lerp(rx, -0.13, hard), k, lerp(rz, 0.02, hard)];

@@ -553,7 +553,7 @@ function paint(geo: THREE.BufferGeometry, prims: Prim[], tags: string[]) {
         col.copy(WOOL);
         break;
       case 'scalp':
-        col.setHex(0x5e2812);
+        col.setHex(SCALP);
         break;
       default:
         col.copy(OIL);
@@ -827,10 +827,14 @@ export function rods(keep: Keep) {
   };
 }
 
+const SCALP = 0x5e2812;
+
 export interface FaceLook {
   skin: THREE.ColorRepresentation;
   brow: THREE.ColorRepresentation;
   iris: THREE.ColorRepresentation;
+  /** Colour of the scalp, as it shows through the hair. */
+  roots?: THREE.ColorRepresentation;
   /** The hair is cut short enough to show them. */
   ears?: boolean;
 }
@@ -845,14 +849,14 @@ export function makeFace(keep: Keep, quality: 'low' | 'medium' | 'high', look?: 
   const rod = rods(keep);
   const face = new THREE.Group();
   const skinned = new THREE.Mesh(
-    keep(faceShape(mine ? (quality === 'low' ? 36 : 72) : quality === 'low' ? 28 : 48, look.skin)),
+    keep(faceShape(mine ? (quality === 'low' ? 36 : 72) : quality === 'low' ? 28 : 48, look.skin, look.roots ?? SCALP)),
     keep(
       (mine ? freckled : settle)(
         new THREE.MeshStandardMaterial({
           vertexColors: true,
           roughness: 0.62,
-          emissive: 0x4a2415,
-          emissiveIntensity: 0.5,
+          emissive: 0x46291d,
+          emissiveIntensity: 0.32,
         }),
       ),
     ),
@@ -874,6 +878,8 @@ export function makeFace(keep: Keep, quality: 'low' | 'medium' | 'high', look?: 
   const pupils: THREE.Group[] = [];
   const brows = new THREE.Group();
   const painted = keep(settle(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide })));
+  // Skin is never quite black, and lips by moonlight must not be either.
+  if (mine) painted.emissive.setHex(0x1c0b09);
   for (const e of [1, -1] as const) {
     // White, iris, pupil and the light in it, each a little further out along the way the eye looks.
     const eye = new THREE.Group();

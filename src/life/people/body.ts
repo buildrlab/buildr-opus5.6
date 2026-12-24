@@ -112,6 +112,10 @@ export class Body {
   /** 0..1, how far the mouth is open, and how round it is. */
   mouth = 0;
   round = 0;
+  /** Lips drawn wide, as for an ee. */
+  wide = 0;
+  /** Eyes that are on a face go from one part of it to another. */
+  close = false;
   /** Eyebrows: up, and drawn together. */
   brow = 0;
   frown = 0;
@@ -304,6 +308,7 @@ export class Body {
       e3.set(now.chest.x + breath, now.chest.y + twist * 1.1, now.chest.z + go * Math.cos(beat) * 0.015 - this.rest * 0.03),
     );
     void ahead;
+    figure.shrug = 0.004 + breath * 0.45;
 
     this.face(dt, time, hips.y, now.pelvis.x + now.spine.x + now.chest.x + forward, now.pelvis.y + now.spine.y + now.chest.y);
 
@@ -378,10 +383,22 @@ export class Body {
     rig.get('neck').quaternion.setFromEuler(e1.set(px * 0.42, this.headYaw * 0.42, tilt * 0.4, 'YXZ'));
     rig.get('head').quaternion.setFromEuler(e1.set(px * 0.58, this.headYaw * 0.58, tilt * 0.6, 'YXZ'));
     e1.order = 'XYZ';
-    folk.gaze.update(dt, time + this.seed * 7.3, yaw - this.headYaw, clamp((pitch - this.headPitch) * 0.6, -0.3, 0.3), this.glad);
+    // One eye, the other, the mouth: a little leap every second or so.
+    const dart = Math.floor(time * 1.35 + this.seed * 11 + 0.4 * Math.sin(time * 0.9));
+    const spot = this.close ? Math.floor(Math.abs(Math.sin(dart * 12.9898 + this.seed * 31) * 43758.5453) % 4) : -1;
+    const dy = spot === 0 ? 0.09 : spot === 1 ? -0.09 : 0;
+    const dx = spot === 2 ? 0.1 : 0;
+    folk.gaze.update(
+      dt,
+      time + this.seed * 7.3,
+      yaw - this.headYaw + dy,
+      clamp((pitch - this.headPitch) * 0.6 + dx, -0.3, 0.3),
+      this.glad,
+      this.browNow * 0.6,
+    );
     folk.hair.time.value = time + this.seed * 3;
     const lips = folk.mouth.morphTargetInfluences!;
-    lips[0] = 0.75 * this.glad * (1 - 0.7 * this.mouth);
+    lips[0] = clamp(0.75 * this.glad * (1 - 0.7 * this.mouth) + 0.4 * this.wide);
     lips[1] = this.mouth * (1 - this.round);
     lips[2] = this.mouth * this.round;
     this.browNow = damp(this.browNow, this.brow, 11, dt);
@@ -439,7 +456,8 @@ export class Body {
       e2.set(this.lay * 0.22 + 0.04 + heave, twist * 0.5, 0),
       e3.set(this.lay * 0.16 + 0.03, twist * 0.5, 0),
     );
-    now.nod = 0.1 * smooth(0.45, 0.6, boat.phase) * (1 - smooth(0.7, 0.95, boat.phase)) + this.lay * 0.45;
+    // Eyes stay on the horizon as the back goes over.
+    now.nod = 0.1 * smooth(0.45, 0.6, boat.phase) * (1 - smooth(0.7, 0.95, boat.phase)) + this.lay * (this.lay > 0 ? 0.45 : 0.1);
     now.tip = 0;
     now.nod += 0.35 * spent;
     // Teeth set through the pull, a breath on the way back.

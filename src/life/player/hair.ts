@@ -309,9 +309,11 @@ export function growHair(quality: 'low' | 'medium' | 'high', look: HairLook = CO
     const u = i / (f - 1);
     const id = i + 200;
     const lon = lerp(-1.12, 1.05, u);
+    // It falls to either side of the parting, a little at first and more further out.
+    const part = smooth(-0.25, 0.65, lon) * 2 - 1;
     locks.add({
-      from: look.capped ? dir(lon * 0.8, 0.95) : parting(0.02 + 0.3 * scatter(id, 1), lon > 0.2 ? 1 : -1),
-      to: dir(lon + (lon > 0.2 ? 0.1 : -0.16), 0.5 - 0.2 * Math.abs(u - 0.6) - 0.1 * scatter(id, 2)),
+      from: look.capped ? dir(lon * 0.8, 0.95) : parting(0.02 + 0.3 * scatter(id, 1), part),
+      to: dir(lon + (part > 0 ? 0.1 : 0.16) * part, 0.5 - 0.2 * Math.abs(u - 0.6) - 0.1 * scatter(id, 2)),
       tail: 0.012 + 0.04 * scatter(id, 3) + 0.026 * smooth(0.35, 0.5, Math.abs(u - 0.5)) * Math.min(1, long),
       width: low ? lerp(0.026, 0.046, scatter(id, 4)) : lerp(0.009, 0.019, scatter(id, 4)),
       lift: 0.006,
@@ -320,6 +322,25 @@ export function growHair(quality: 'low' | 'medium' | 'high', look: HairLook = CO
       flick: 0.7,
       wave: 0.004,
       seed: scatter(id, 7),
+    });
+  }
+  // Fine hair along the hairline, shorter and lighter, so that the forehead doesn't end at an edge.
+  const down = low || !look.fringe ? 0 : quality === 'medium' ? 18 : 30;
+  for (let i = 0; i < down; i++) {
+    const id = i + 420;
+    // Most of it where the parting would show skin.
+    const lon = i % 3 ? lerp(-0.22, 0.6, (i + scatter(id, 1)) / down) : lerp(-0.95, 0.95, (i + scatter(id, 1)) / down);
+    locks.add({
+      from: look.capped ? dir(lon * 0.9, 0.95) : parting(0.24 * scatter(id, 2), clamp((lon - 0.2) * 2.5, -1, 1)),
+      to: dir(lon + (scatter(id, 3) - 0.5) * 0.3, 0.74 - 0.3 * scatter(id, 4) ** 1.5),
+      tail: 0.004 + 0.016 * scatter(id, 5),
+      width: lerp(0.0045, 0.0095, scatter(id, 6)) * (quality === 'medium' ? 1.3 : 1),
+      lift: 0.005,
+      full: 0.0095 + 0.004 * scatter(id, 7),
+      shade: 0.4 + 0.26 * scatter(id, 8),
+      flick: 0.4,
+      wave: 0.004,
+      seed: scatter(id, 9),
     });
   }
   // Loose strands that got away.

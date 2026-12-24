@@ -3,6 +3,7 @@
  * to be at, they look up when somebody passes, and they leave off to talk. What they say
  * is somebody else's business: this is only their bodies and their days.
  */
+import { Talk } from './talk';
 import * as THREE from 'three';
 import type { Afloat, Borrowed, Ctx, GameState, People as Asked, World } from '../../core/types';
 import { people as story, type PersonId } from '../../story/people';
@@ -72,7 +73,11 @@ export class Islander {
   /** Seconds of the line still to come, and how long it has been going. */
   line = 0;
   said = 0;
+  /** Lips parted without a word. */
+  mum = 0;
   readonly eyes = new THREE.Vector3();
+  /** What their mouth does while they speak. */
+  readonly words = new Talk();
   /** Off their usual beat until nobody is looking. */
   astray = false;
   /** The stretch of trail that is theirs. */
@@ -171,7 +176,12 @@ export class People implements Asked {
     private dog: Runner,
   ) {
     this.object.name = 'people';
-    this.off = ctx.events.on('row:finish', ({ position, won }) => this.rowed(won, position));
+    const rnd = ctx.rng('talk');
+    const offs = [
+      ctx.events.on('row:finish', ({ position, won }) => this.rowed(won, position)),
+      ctx.events.on('folk:say', ({ who, text }) => this.list.find((p) => p.id === who)?.words.start(who, text, rnd)),
+    ];
+    this.off = () => offs.forEach((o) => o());
     const spots = new Spots(world);
     this.beat = { way: spots.ways[0], from: 26, far: Math.min(120, spots.ways[0].length - 40) };
     const { sites } = world;
@@ -391,9 +401,11 @@ export class People implements Asked {
         folk.root.rotation.y = p.yaw = yaw;
         p.position.copy(at);
         folk.gaze.update(dt, time + p.n * 7.3, mien.left, mien.down, mien.glad);
-        lips[0] = damp(lips[0], 0.75 * mien.glad * (1 - 0.6 * mien.open), 8, dt);
-        lips[1] = damp(lips[1], mien.open, 14, dt);
-        lips[2] = damp(lips[2], 0, 14, dt);
+        p.words.step(dt);
+        const { open, round, wide, on } = p.words;
+        lips[0] = damp(lips[0], 0.75 * mien.glad * (1 - 0.6 * mien.open) + 0.4 * wide, on ? 20 : 8, dt);
+        lips[1] = damp(lips[1], Math.max(mien.open, open * (1 - round)), on ? 40 : 14, dt);
+        lips[2] = damp(lips[2], open * round, 24, dt);
         brows[0] = damp(brows[0], mien.brow, 11, dt);
         brows[1] = damp(brows[1], mien.frown, 8, dt);
         folk.hair.time.value = time;
@@ -567,6 +579,8 @@ export class People implements Asked {
     b.busyHands = 0;
     b.quick = 5;
     b.glad = 0.4;
+    b.close = false;
+    p.mum = 0;
     b.brow = b.frown = 0;
     p.goal.speed = 0;
     p.goal.turn = 5;
@@ -575,8 +589,13 @@ export class People implements Asked {
     else if (p.cross > 0) this.shake(p, dt);
     else if (p.greet >= 0) wave(p, st);
     else if (p.heed > 0) this.heed(p, st);
-    b.mouth = damp(b.mouth, p.line > 0 ? syllable(p.said, p.round) : 0, 22, dt);
-    b.round = damp(b.round, p.line > 0 && pick(Math.floor(p.said * 4.6), p.round + 3) < 0.36 ? 1 : 0, 18, dt);
+    const { words } = p;
+    if (p.line <= 0 && !p.talking) words.stop();
+    words.step(dt);
+    b.mouth = Math.max(words.open, p.mum);
+    b.round = words.round;
+    b.wide = words.wide;
+    if (words.paused && pick(p.round, Math.floor(p.said * 10)) < 0.7) b.folk.gaze.blink();
     if (p.line > 0) {
       p.line -= dt;
       p.said += dt;
@@ -704,6 +723,7 @@ export class People implements Asked {
     const b = p.body!;
     const W = b.want;
     b.look = head(st, p.eyes);
+    b.close = true;
     b.glad = 0.75;
     const to = Math.atan2(st.player.position.x - p.position.x, st.player.position.z - p.position.z);
     const seated = W.hips.y < 0.7;
@@ -722,7 +742,21 @@ export class People implements Asked {
       // Her turn: they listen with their eyebrows, and nod.
       const beat = Math.sin(this.time * 0.83 + p.n * 2);
       b.brow = 0.55 * smooth(0.3, 0.9, beat);
-      W.nod = 0.09 * smooth(0.75, 1, Math.sin(this.time * 1.7 + p.n)) + 0.02;
+      const yes = smooth(0.75, 1, Math.sin(this.time * 1.7 + p.n));
+      W.nod = 0.09 * yes + 0.02;
+      p.mum = 0.16 * yes * smooth(0.2, 0.7, beat);
+      // The smile comes and goes, and there is always the dog, or whatever they had in hand.
+      b.glad = 0.62 + 0.3 * Math.sin(this.time * 0.47 + p.n * 5);
+      const turn = this.time * 0.21 + p.n * 0.37;
+      const aside = turn % 1 < 0.2 ? pick(Math.floor(turn), p.n + 17) : 1;
+      if (aside < 0.55 && this.dog.position.distanceTo(p.position) < 6) {
+        p.eyes.copy(this.dog.position).setY(this.dog.position.y + 0.5);
+        b.glad = 1;
+        b.close = false;
+      } else if (aside < 0.85) {
+        p.eyes.set(p.position.x + Math.sin(p.yaw) * 0.45, p.position.y + 0.95, p.position.z + Math.cos(p.yaw) * 0.45);
+        b.close = false;
+      }
       W.tip = 0.06 * Math.sin(this.time * 0.4 + p.n * 3);
       if (p.id === 'grainne') carry(W.L);
       return;
@@ -730,6 +764,7 @@ export class People implements Asked {
     // Eyes leave her while they hunt for a word, and come back to see how it went down.
     const spell = Math.floor(p.said / 0.9);
     if (spell % 5 === (p.n % 2 ? 1 : 0) || pick(spell, p.round + 11) < 0.12) {
+      b.close = false;
       const side = pick(spell, 5) < 0.5 ? 1 : -1;
       const away = Math.atan2(p.eyes.x - p.position.x, p.eyes.z - p.position.z) + side * 0.42;
       p.eyes.set(p.position.x + Math.sin(away) * 3, p.position.y + 1.2 + 0.9 * pick(spell, 2), p.position.z + Math.cos(away) * 3);
@@ -823,14 +858,6 @@ export class People implements Asked {
 
 const head = (st: GameState, out: THREE.Vector3) => out.copy(st.player.position).setY(st.player.position.y + 1.5);
 
-/** Lips: open on each syllable, shut at the end of a phrase. */
-function syllable(t: number, n: number): number {
-  const beat = t * 4.6;
-  const i = Math.floor(beat);
-  if (pick(i, n) < 0.16) return 0;
-  return (0.35 + 0.65 * pick(i, n + 7)) * Math.sin((beat - i) * Math.PI);
-}
-
 function wave(p: Islander, st: GameState): void {
   const b = p.body!;
   b.look = head(st, p.eyes);
@@ -900,7 +927,8 @@ function gesture(p: Islander, seated: boolean): void {
   const y = seated ? W.hips.y - 0.915 : 0;
   const n = Math.floor(p.said / 1.5) + p.round * 3;
   const kind = Math.floor(pick(n, p.n + 1) * 6);
-  const beat = Math.sin(p.said * 7.2) * 0.5 + Math.sin(p.said * 4.1) * 0.5;
+  // The hands, the head and the eyebrows all fall on the words that matter.
+  const beat = p.words.stress * 1.5 - 0.35;
   b.busyHands = 1;
   b.quick = 7;
   W.nod = 0.05 * beat + 0.03;

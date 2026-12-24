@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ease, share } from '../halfway';
-import { Rig, clamp } from '../rig';
+import { Rig, clamp, smooth } from '../rig';
 import { mirror, sculpt, smoothWeights, toGeometry, type Prim, type Sculpt, type V3 } from '../sculpt';
 import { settle, steady } from '../steady';
 import { Gaze, makeLids } from './eyes';
@@ -127,13 +127,14 @@ export class FolkPattern {
     const knit = new Float32Array(p.count);
     // x skin, y rubber or leather; cloth is neither.
     const stuff = new Float32Array(p.count * 2);
+    const short = look.hair.long < CROPPED;
     const dye: Record<Tag, THREE.Color> = {
       body: new THREE.Color(look.body),
       sleeve: new THREE.Color(look.sleeve),
       collar: new THREE.Color(look.collar),
       skin: new THREE.Color(look.face.skin),
       // What shows under and below the hair has to pass for more of it, in its shade.
-      scalp: new THREE.Color(look.hair.dark).lerp(new THREE.Color(look.hair.mid), 0.7).multiplyScalar(1.6),
+      scalp: scalpOf(look),
       leg: new THREE.Color(look.trousers),
       sock: new THREE.Color(look.wellies ? (look.boots ?? 0x26322a) : (look.socks ?? 0xb9ae94)),
       boot: new THREE.Color(look.boots ?? 0x2a1d15),
@@ -159,6 +160,8 @@ export class FolkPattern {
       }
       col.copy(dye[t]);
       if (t === 'skin' && Math.abs(x) > 0.3) col.copy(glove);
+      // Short hair leaves the temples clear.
+      if (t === 'scalp' && short) col.lerp(dye.skin, 0.9 * smooth(-0.01, 0.025, z));
       if (look.shorts && t === 'leg' && y < 0.575) {
         col.copy(below);
         // Shorts stand away from the leg.
@@ -177,7 +180,10 @@ export class FolkPattern {
       if (t === 'boot' && y < 0.022) col.multiplyScalar(0.5);
       col.multiplyScalar(0.84 + 0.16 * clamp(n.getY(i) * 0.6 + 0.6));
       col.toArray(c, i * 3);
-      const bare = (t === 'skin' && !(Math.abs(x) > 0.3 && look.gloves)) || (t === 'leg' && look.shorts && !look.shorts.below && y < 0.575);
+      const bare =
+        (t === 'scalp' && short) ||
+        (t === 'skin' && !(Math.abs(x) > 0.3 && look.gloves)) ||
+        (t === 'leg' && look.shorts && !look.shorts.below && y < 0.575);
       stuff[i * 2] = bare ? 1 : 0;
       stuff[i * 2 + 1] = t === 'boot' || (look.wellies && (t === 'sock' || (t === 'leg' && y < 0.36))) ? 1 : 0;
       knit[i] = look.knit && (t === 'body' || t === 'sleeve' || t === 'collar') ? 1 : 0;
@@ -508,7 +514,13 @@ export function makeFolk(
   // Parts are made with their own materials, then baked together and thrown away.
   const scrap: { dispose(): void }[] = [];
   const temp = <T extends { dispose(): void }>(t: T) => (scrap.push(t), t);
-  const { face, eyes, brows: still, pupils, lips } = makeFace(temp, quality, { ...look.face, ears: look.hair.long < CROPPED });
+  const {
+    face,
+    eyes,
+    brows: still,
+    pupils,
+    lips,
+  } = makeFace(temp, quality, { ...look.face, roots: scalpOf(look), ears: look.hair.long < CROPPED });
   // Lips move, so they are not baked in.
   face.remove(lips, still);
   if (look.cap !== undefined) face.add(flatCap(temp, look.cap));
@@ -570,6 +582,12 @@ export function makeFolk(
 }
 
 /** A tweed cap: a flat crown pulled forward over a stiff peak. In the face's own space. */
+/** What is seen between the locks: more hair in the shade, and where it is cut short some of the skin as well. */
+function scalpOf({ hair, face }: { hair: HairLook; face: FaceLook }): THREE.Color {
+  const c = new THREE.Color(hair.dark).lerp(new THREE.Color(hair.mid), 0.7).multiplyScalar(1.6);
+  return hair.long < CROPPED ? c.lerp(new THREE.Color(face.skin), 0.55) : c;
+}
+
 function flatCap(keep: <T extends { dispose(): void }>(t: T) => T, colour: number): THREE.Group {
   const g = new THREE.Group();
   const crown = keep(new THREE.SphereGeometry(1, 40, 20));
