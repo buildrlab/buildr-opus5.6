@@ -27,7 +27,7 @@ export type RuinKind =
   // people still live here
   | 'pub' | 'croft' | 'ringfort' | 'pier'
   // something to stop at where the walk was bare
-  | 'dolmen' | 'bog' | 'tractor' | 'causeway' | 'tomb';
+  | 'dolmen' | 'bog' | 'tractor' | 'causeway' | 'tomb' | 'lough';
 /** A dressed place. The first ten each hold a logbook page. */
 export interface Ruin { kind: RuinKind; position: P3; yaw: number; radius: number }
 export interface PBrazier extends PSpot { bowl: P3; /** Way the shelter wall's back faces */ back: number; plain: boolean }
@@ -43,12 +43,26 @@ export interface PSites {
   causeway?: PSpot & { tip: P3; crag: P3 };
   /** Passage tomb: before its door, yaw into the hill, which is straight away from the sunrise; the middle of its chamber */
   tomb?: PSpot & { chamber: P3 };
+  /** Mountain lough: its middle, how far the open water reaches every way, the water's height, where the trail comes down to it (yaw over the water), and the foot of its waterfall */
+  lough?: { centre: P3; radius: number; level: number; shore: PSpot; fall: P3 };
   /** The clear yard before the pub's half-door, facing away from it */
   cottage?: PSpot;
 }
 export interface Column { x: number; z: number; y: number; /** lattice place, for finding its neighbours */ i: number; j: number }
 /** x, y, z: middle of the doorway at the ground. (s, c): the way in. */
 export interface TombPlan { x: number; y: number; z: number; s: number; c: number }
+/** Dark water in a hollow under a crag. See lough.ts, which draws it. */
+export interface LoughPlan {
+  x: number; z: number; level: number;
+  /** Middling distance to the shore, which wanders a little */
+  r: number;
+  /** Way to the crag, to the beach and to where the stream leaves, as angles from +x toward +z */
+  up: number; beach: number; out: number;
+  /** The beck from its spring down to the lip and the foot of the fall, and the stream from the lough down the hill */
+  fall: P3[]; stream: P3[];
+  /** The flat stone: middle of its top, and its turn */
+  seat: P3 & { yaw: number };
+}
 /** Across the flats of one basalt column */
 export const COLUMN = 1.04;
 /** The tomb, in metres in from the door and to either side: see tomb.ts */
@@ -89,6 +103,10 @@ export interface Island {
   columns: Column[];
   /** The passage tomb's ground plan, if this island had room for it */
   tomb?: TombPlan;
+  /** The mountain lough, if this island had room for it */
+  lough?: LoughPlan;
+  /** Metres from the lough's edge, negative over its water */
+  loughAt(x: number, z: number): number;
   /** Metres outside the sheepdog field, negative within */
   fieldAt(x: number, z: number): number;
   sites: PSites;
@@ -290,6 +308,7 @@ export function createIsland(rng: RngFactory): Island {
     return Math.min(h, lerp(headH, -12, smooth(edgeR, edgeR + 7, out)));
   });
 
+  let lough: LoughPlan | undefined, loughAt = (_x: number, _z: number) => 1e3;
   const heightAt = (x: number, z: number) => sampleTri(heights, N, CELL, x, z);
   let deck: { x: number; z: number; ox: number; oz: number } | null = null;
   const pierAt = (x: number, z: number) => {
@@ -301,6 +320,7 @@ export function createIsland(rng: RngFactory): Island {
   const floorAt = (x: number, z: number) => {
     if (x > 880 && Math.hypot(x - SNUG_FLOOR.x, z - SNUG_FLOOR.z) < 12) return SNUG_FLOOR.y;
     const y = heightAt(x, z);
+    if (loughAt(x, z) < 0) return Math.max(y, lough!.level - KNEE); // its real depth is not for wading
     if (!pierAt(x, z)) return y;
     // eased over the first pace, so there is no lip to trip on
     const u = (x - deck!.x) * deck!.ox + (z - deck!.z) * deck!.oz;
@@ -889,6 +909,120 @@ export function createIsland(rng: RngFactory): Island {
     }
   }
 
+  // ---- a lough high on the mountain, under a crag with a waterfall ------------------------------------------
+  {
+    const q8 = rng('lough');
+    const around = (x: number, z: number, d: number, n: number) => Array.from({ length: n }, (_, k) => heightAt(x + Math.cos((k / n) * TAU) * d, z + Math.sin((k / n) * TAU) * d));
+    let bv = -1e9, best: { x: number; z: number; r: number; up: number; y: number } | undefined;
+    for (const r of [26, 23, 20]) {
+      for (let k = 0; k < 4200; k++) {
+        const a = q8() * TAU, R = 62 + q8() * 190, x = sum.x + Math.cos(a) * R, z = sum.z + Math.sin(a) * R, h = heightAt(x, z);
+        if (h < 34 || h > 112 || !clearOf(x, z, r + 11) || Math.hypot(x, z) > 330) continue;
+        const n = nearest(x, z).d;
+        if (n < r + 15 || n > 175) continue;
+        const ring = around(x, z, r + 3, 16);
+        let gx = 0, gz = 0; ring.forEach((v, i) => { gx += v * Math.cos((i / 16) * TAU); gz += v * Math.sin((i / 16) * TAU); });
+        const up = Math.atan2(gz, gx), cu = Math.cos(up), su = Math.sin(up);
+        // the open side holds the water in with only a little bank
+        const y = Math.min(...ring) + 1.3, crag = heightAt(x + cu * (r + 13), z + su * (r + 13)) - y;
+        if (crag < 12 || crag > 40 || !offPath(x, z, r + 12) || !offPath(x + cu * (r + 14), z + su * (r + 14), 16)) continue;
+        // the sides should not be walls as well
+        const side = Math.max(heightAt(x - su * (r + 8), z + cu * (r + 8)), heightAt(x + su * (r + 8), z - cu * (r + 8))) - y;
+        const v = -Math.abs(crag - 22) * 0.7 - Math.max(0, side - 9) * 0.6 - Math.max(0, n - 55) * 0.09 - Math.max(0, 48 - y) * 0.5 + q8() * 1.5;
+        if (v > bv) { bv = v; best = { x, z, r, up, y }; }
+      }
+      if (best) break;
+    }
+    if (best) {
+      const { x: cx, z: cz, r: R, up, y: L } = best, pa = q8() * TAU, pb = q8() * TAU, turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+      const rim = (a: number) => R * (1 + 0.052 * Math.sin(2 * a + pa) + 0.034 * Math.sin(3 * a + pb) + 0.012 * Math.sin(7 * a + pa));
+      loughAt = (x, z) => { const d = Math.hypot(x - cx, z - cz); return d > R + 90 ? d - R : d - rim(Math.atan2(z - cz, x - cx)); };
+      const at = (a: number, d: number) => ({ x: cx + Math.cos(a) * (rim(a) + d), z: cz + Math.sin(a) * (rim(a) + d) });
+      // the trail comes in from the side of the nearest way, never through the crag
+      const w0 = nearest(cx, cz).p; let beach = turn(Math.atan2(w0.z - cz, w0.x - cx) - up);
+      if (Math.abs(beach) < 1.5) beach = Math.sign(beach || 1) * 1.5;
+      beach += up;
+      const crest = up + (q8() - 0.5) * 0.24;
+      stampDisc(heights, cx, cz, R + 62, (x, z, h, dd) => {
+        const a = Math.atan2(z - cz, x - cx), d = loughAt(x, z), off = Math.abs(turn(a - up));
+        // the bed as it is drawn, deep and dark; nobody can walk on it: see floorAt
+        if (d < 0) return L - KNEE * smooth(0, 3.4, -d) - 3.4 * smooth(3.4, 9, -d);
+        const crag = 1 - smooth(0.62, 1.28, off + 0.16 * nB.at(x * 0.05, z * 0.05)), sand = 1 - smooth(0.16, 0.42, Math.abs(turn(a - beach)));
+        const rough = 2.2 * nA.at(x * 0.075, z * 0.075) + 1.3 * nC.at(x * 0.19, z * 0.19);
+        // the wall behind: fallen stones at its foot, then up it goes, ledge over ledge
+        // buttresses standing out of it, with clefts between that run from top to bottom
+        const w = turn(a - up) * R, rib = 2.7 * (1 - Math.abs(Math.sin(w * 0.21 + pa + 1.1 * nB.at(w * 0.05, pb)))) + 1.3 * Math.abs(Math.sin(w * 0.47 + pb)) - 1.2;
+        const e = Math.max(0, d - 3.2 + (rough + rib * smooth(2.0, 5.5, Math.abs(turn(a - crest)) * R)) * crag);
+        const wall = 0.30 * Math.min(d, 2.6) + e * 2.9 + 1.5 * Math.sin(e * 1.25) * smooth(0, 2, e);
+        const slope = 0.13 * Math.min(d, 7) + Math.max(0, d - 7) * lerp(0.62, 0.30, sand);
+        const hi = lerp(slope, wall, crag), lo = 0.10 * Math.min(d, 5) - Math.max(0, d - 6 - 2 * nC.at(x * 0.04, z * 0.04)) * 0.46;
+        // heads of rock to either side of the fall, standing up against the sky
+        const over = Math.abs(turn(a - crest)) * (R + d), head = 5.2 * crag * smooth(4, 9, over) * (0.62 + 0.75 * nB.at(x * 0.06 + 9, z * 0.06)) * smooth(4, 9, d) * (1 - smooth(11, 27, d));
+        const y = L + Math.max(lo, Math.min(hi, h - L + Math.max(0, head)));
+        return lerp(y, h, Math.max(smooth(R + 44, R + 62, dd), near01(onPath, x, z)));
+      });
+      // the beck: down a groove in the hill, over the lip and into the water
+      const beck: P3[] = [], cc = Math.cos(crest), sc = Math.sin(crest), ph = q8() * TAU;
+      for (let d = 40; d >= 0.5; d -= 1.5) { const s = 0.8 * Math.sin(d * 0.19 + ph) * smooth(9, 20, d), q = at(crest, d); beck.push({ x: q.x - sc * s, y: 0, z: q.z + cc * s }); }
+      const groove = (pts: P3[], deep: number, half: number, soft: number) => {
+        let y = 1e9;
+        for (const p of pts) { y = Math.min(y - 0.03, heightAt(p.x, p.z) - deep); p.y = y; }
+        // where the ground heaves up the water would back up behind it, so it is cut through
+        const box = { a: Math.min(...pts.map((p) => p.x)), b: Math.max(...pts.map((p) => p.x)), c: Math.min(...pts.map((p) => p.z)), d: Math.max(...pts.map((p) => p.z)) };
+        stampDisc(heights, (box.a + box.b) / 2, (box.c + box.d) / 2, Math.hypot(box.b - box.a, box.d - box.c) / 2 + soft + 2, (x, z, h) => {
+          let bd = soft, by = 0;
+          for (let k = 1; k < pts.length; k++) {
+            const p = pts[k - 1], q = pts[k], dx = q.x - p.x, dz = q.z - p.z, t = clamp(((x - p.x) * dx + (z - p.z) * dz) / (dx * dx + dz * dz), 0, 1), e = Math.hypot(p.x + dx * t - x, p.z + dz * t - z);
+            if (e < bd) { bd = e; by = lerp(p.y, q.y, t); }
+          }
+          return bd < soft && loughAt(x, z) > 0.4 ? Math.min(h, lerp(by - 0.12, h, Math.max(smooth(half, soft, bd), near01(onPath, x, z)))) : h;
+        });
+      };
+      groove(beck, 0.7, 1.3, 4.2);
+      const foot = at(crest, -1.2);
+      beck.push({ ...at(crest, -0.4), y: L + 0.25 }, { ...foot, y: L });
+      // the stream takes the easiest way down the open side, and is lost in the rushes if it meets a trail
+      let run: P3[] = [], rv = -1, out = up + Math.PI;
+      for (let k = -8; k <= 8; k++) {
+        const a = up + Math.PI + k * 0.13;
+        if (Math.abs(turn(a - beach)) < 0.75) continue;
+        const p0 = at(a, -1.5), pts: P3[] = [{ x: p0.x, y: 0, z: p0.z }];
+        let { x, z } = at(a, 3), dx = Math.cos(a), dz = Math.sin(a), len = 0;
+        for (; len < 420; len += 2.5) {
+          if (heightAt(x, z) < 0.3 || (len > 0 && loughAt(x, z) < 1.6) || (len > 5 && (!offPath(x, z, 5) || !clearOf(x, z, 3)))) break;
+          // going round in a hollow: it has gone to ground
+          if (pts.length > 5 && Math.hypot(x - pts[pts.length - 5].x, z - pts[pts.length - 5].z) < 5) break;
+          pts.push({ x, y: 0, z });
+          const e = 5, gx = heightAt(x - e, z) - heightAt(x + e, z), gz = heightAt(x, z - e) - heightAt(x, z + e), g = Math.hypot(gx, gz);
+          if (g / (2 * e) < 0.02 && len > 30) break;
+          dx = dx * 0.62 + (gx / (g + 0.01)) * 0.38; dz = dz * 0.62 + (gz / (g + 0.01)) * 0.38;
+          const l = Math.hypot(dx, dz) || 1; x += (dx / l) * 2.5; z += (dz / l) * 2.5;
+          if (heightAt(x, z) > heightAt(pts[pts.length - 1].x, pts[pts.length - 1].z) + 1.6) break;
+        }
+        const v = Math.min(len, 200) - Math.abs(k) * 3;
+        if (v > rv) { rv = v; run = pts; out = a; }
+      }
+      if (run.length > 6) {
+        // it leaves at the water's own level
+        run.forEach((p) => { p.y = heightAt(p.x, p.z); });
+        for (let it = 0; it < 6; it++) for (let k = 1; k < run.length - 1; k++) { run[k].x = (run[k - 1].x + 2 * run[k].x + run[k + 1].x) / 4; run[k].z = (run[k - 1].z + 2 * run[k].z + run[k + 1].z) / 4; }
+        const spill = at(out, 2.5);
+        stampDisc(heights, spill.x, spill.z, 6, (x, z, h, d) => (loughAt(x, z) > 0 ? lerp(Math.min(h, L - 0.05), h, smooth(1.2, 5.5, d)) : h));
+        groove(run, 0.42, 0.9, 4);
+        run[0].y = run[1].y = L - 0.02;
+        for (let k = 2; k < run.length; k++) run[k].y = Math.min(run[k].y, run[k - 1].y - 0.01);
+      } else run = [];
+      put('lough', cx, cz, R + 4, Math.atan2(-Math.cos(up), -Math.sin(up)));
+      const end = at(beach, 5), ring = { x: cx, z: cz, r: R * 1.09 + 0.5 };
+      keep.push(ring);
+      const near = nearest(end.x, end.z).p;
+      carve(p3(near.x, near.z), p3(end.x, end.z));
+      keep.pop();
+      const sb = beach + (Math.abs(turn(beach + 0.17 - up)) > Math.abs(turn(beach - 0.17 - up)) ? 0.17 : -0.17), st = at(sb, 2.3), sy = heightAt(st.x, st.z);
+      lough = { x: cx, z: cz, level: L, r: R, up, beach, out, fall: beck, stream: run, seat: { x: st.x, y: sy + 0.42, z: st.z, yaw: Math.atan2(cx - st.x, cz - st.z) } };
+    }
+  }
+
   // ---- keepers' cottages stand where no trail runs
   for (const l of lights) {
     const out = faceTo(l.base, l.position);
@@ -1067,6 +1201,15 @@ export function createIsland(rng: RngFactory): Island {
       if (d < TOMB.radius - 0.5) splat[o * 4] = d < TOMB.radius - 1.6 ? 255 : 255 * 0.46; // under the flags nothing grows
       splat[o * 4] = Math.max(splat[o * 4], 255 * 0.46 * smooth(4.6, 2.4, Math.hypot((u + 3.4) * 0.8, w)));
     }
+    if (lough) {
+      // stones where the trail comes in, bare mud under the water, wet moss about it
+      const d = loughAt(x, z);
+      if (d < 14) {
+        const a = Math.atan2(z - lough.z, x - lough.x), b = Math.abs(Math.atan2(Math.sin(a - lough.beach), Math.cos(a - lough.beach)));
+        splat[o * 4 + 1] *= smooth(3, 14, d);
+        splat[o * 4] = Math.max(splat[o * 4], 255 * (d < -0.6 ? 1 : 0.95 * smooth(3.4 + n2 * 1.6, 1.2, d) * smooth(0.40, 0.26, b)));
+      }
+    }
     if (pitch) {
       // mown turf: no heather, no sand, and the trail stops at the rope
       const d = pitchAt(x, z), m = smooth(4, 12, d);
@@ -1110,7 +1253,7 @@ export function createIsland(rng: RngFactory): Island {
     pathAt: (x, z) => splatAt(x, z, 0),
     heathAt: (x, z) => splatAt(x, z, 1),
     sandAt: (x, z) => splatAt(x, z, 2),
-    pitchAt, fieldAt, strandAt,
+    pitchAt, fieldAt, strandAt, loughAt: (x, z) => loughAt(x, z), lough,
     sites: {
       // up the beach, turned a little toward the strand light so both it and the summit are in view
       landing: { position: p3(land.x, land.z), yaw: lerpAngle(faceTo(land, sum), faceTo(land, strand), 0.42) },
@@ -1119,6 +1262,12 @@ export function createIsland(rng: RngFactory): Island {
       paths: routes, pitch, field,
       causeway: cause && { position: p3(cause.x - cause.ox * 16, cause.z - cause.oz * 16), yaw: Math.atan2(cause.ox, cause.oz), tip: causeTip!, crag: causeCrag! },
       tomb: tomb && { position: p3(tomb.x - tomb.s * 4.5, tomb.z - tomb.c * 4.5), yaw: Math.atan2(tomb.s, tomb.c), chamber: p3(tomb.x + tomb.s * TOMB.middle, tomb.z + tomb.c * TOMB.middle) },
+      lough: lough && (() => {
+        const l = lough, R = l.r * 0.9, s = { x: l.x + Math.cos(l.beach) * l.r, z: l.z + Math.sin(l.beach) * l.r };
+        let d = 0; while (loughAt(s.x + Math.cos(l.beach) * d, s.z + Math.sin(l.beach) * d) < 1.3) d += 0.2;
+        while (loughAt(s.x + Math.cos(l.beach) * d, s.z + Math.sin(l.beach) * d) > 1.5) d -= 0.2;
+        return { centre: { x: l.x, y: l.level, z: l.z }, radius: R, level: l.level, shore: { position: p3(s.x + Math.cos(l.beach) * d, s.z + Math.sin(l.beach) * d), yaw: Math.atan2(-Math.cos(l.beach), -Math.sin(l.beach)) }, fall: l.fall[l.fall.length - 1] };
+      })(),
       cottage: yard && { position: p3(yard.position.x + Math.sin(yard.yaw) * 6.4, yard.position.z + Math.cos(yard.yaw) * 6.4), yaw: yard.yaw },
     },
     ruins, stack, islet: isle, columns, tomb,
@@ -1187,6 +1336,8 @@ function upsample(src: Float32Array, m: number, dst: Float32Array, n: number) {
   }
 }
 
+/** How deep the lough is to walk in */
+const KNEE = 0.47;
 /** Height of the pier's paving */
 export const DECK = 1.62;
 function stampDisc(h: Float32Array, cx: number, cz: number, rad: number, f: (x: number, z: number, h: number, d: number) => number) {

@@ -1,3 +1,4 @@
+import { waterAt } from '../core/water';
 import * as THREE from 'three';
 import { clamp } from '../core/math';
 import type { Rng } from '../core/rng';
@@ -101,7 +102,7 @@ export class Kick {
       const out = (0.4 + rng()) * (0.5 + push * 0.8) * (dirt.soft === 1 ? 0.5 : 1);
       const x = at.x + Math.sin(turn) * 0.12 * weight;
       const z = at.z + Math.cos(turn) * 0.12 * weight;
-      const ground = surface === 'water' ? Math.max(state.tide, this.world.heightAt(x, z)) : at.y;
+      const ground = surface === 'water' ? Math.max(waterAt(this.world, state.tide, x, z), this.world.heightAt(x, z)) : at.y;
       this.from.setXYZ(j, x, ground + 0.04, z);
       this.velocity.setXYZW(j,
         Math.sin(turn) * out + p.velocity.x * back, dirt.up * (0.45 + rng() * 0.8) * (0.7 + push * 0.45), Math.cos(turn) * out + p.velocity.z * back,

@@ -12,11 +12,13 @@ import { gameSounds } from './games';
 import { pitchSounds } from './pitch';
 import { Saddle } from './pony';
 import { Room } from './room';
+import { Swans } from './swans';
+import { whistleNotes } from './score';
 
 type P = GameEvents['player:step']['position'];
 
 /** What the wildlife calls itself, and how it sounds. */
-const CALLS: Record<string, { key: string; gain: number; reach: number; room?: number }> = {
+const CALLS: Record<string, { key: string; gain: number; reach: number; room?: number; rate?: number }> = {
   gull: { key: 'gull', gain: 0.42, reach: 22, room: 0.5 },
   seal: { key: 'seal', gain: 0.6, reach: 20, room: 0.5 },
   wader: { key: 'wader', gain: 0.4, reach: 18 },
@@ -44,6 +46,9 @@ const CALLS: Record<string, { key: string; gain: number; reach: number; room?: n
   hooves: { key: 'hooves', gain: 0.5, reach: 13, room: 0.1 },
   eagle: { key: 'eagle', gain: 0.34, reach: 34, room: 0.7 },
   owl: { key: 'owl', gain: 0.34, reach: 26, room: 0.6 },
+  // One sharp whistle to whoever is following it, and a thread of chat over the road.
+  otter: { key: 'whine', gain: 0.2, reach: 16, rate: 2.3 },
+  swallow: { key: 'finch', gain: 0.12, reach: 14, rate: 1.35 },
 };
 
 const STEP_GAIN: Record<Surface, number> = { sand: 0.2, grass: 0.19, heather: 0.19, rock: 0.2, wood: 0.24, shingle: 0.24, water: 0.24 };
@@ -89,12 +94,25 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     desk?.mixer.place(key, at, { gain, reach, room, rate, delay });
   const vary = (by: number) => 1 + (rng() * 2 - 1) * by;
 
+  /** The ground underfoot, and how long it has been the same: the ear stops listening to a path after a while, so the path need not shout. */
+  let ground: Surface | undefined;
+  let worn = 0;
+  let steppedAt = 0;
+  let loose = 9;
+  /** What a foot now and then finds that the last one did not. */
+  const FOUND: Partial<Record<Surface, readonly [key: string, gain: number, rate: number]>> = { shingle: ['rock', 0.09, 1.5], rock: ['shingle', 0.08, 1.35], grass: ['weed', 0.1, 1.3], heather: ['weed', 0.12, 1.05], sand: ['shingle', 0.05, 1.5] };
+
   const step = (under: Surface, speed: number, weight = 1) => {
     const surface = last?.inside ? 'wood' : under;
     // Left foot, right foot.
     foot = -foot || 1;
     const push = Math.min(1.25, 0.5 + speed * 0.1) * weight;
-    play(surface, STEP_GAIN[surface] * push * vary(0.15), { rate: vary(0.09), pan: foot * 0.09, room: surface === 'rock' || surface === 'wood' ? 0.16 : 0.05 });
+    const now = desk?.ac.currentTime ?? 0;
+    worn = surface === ground && now - steppedAt < 3 ? Math.min(1, worn + 0.022) : worn * 0.35;
+    ground = surface; steppedAt = now;
+    const found = FOUND[surface];
+    if (--loose < 0) { loose = 5 + Math.floor(11 * rng()); if (found && weight === 1) play(found[0], found[1] * push * vary(0.3), { rate: found[2] * vary(0.18), pan: foot * 0.2, delay: 0.03 + 0.07 * rng(), room: 0.08 }); }
+    play(surface, STEP_GAIN[surface] * push * (1 - 0.42 * worn) * vary(0.24), { rate: (1 + 0.025 * foot) * vary(0.11), lowpass: worn > 0.3 ? 9000 - 4200 * worn * rng() : undefined, pan: foot * 0.09, room: surface === 'rock' || surface === 'wood' ? 0.16 : 0.05 });
     if (last?.inside) { desk?.room.step(push); return; }
     if (last && desk?.nearby.onSeabed(last)) play('water', 0.07 * push, { rate: 1.15 * vary(0.2), room: 0.1 });
     if (surface !== 'water' && (last?.storm ?? 0) > 0.6 && rng() < 0.3) play('water', 0.05 * push, { rate: 1.3 * vary(0.2) });
@@ -102,10 +120,11 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
 
   const pitch = pitchSounds(events, () => desk, ctx.rng('crowd'));
   const games = gameSounds(events, () => desk, ctx.rng('games'));
+  const swans = new Swans(events, () => desk, ctx.rng('swans'), world, whistleNotes(tune).map((n) => n - 12));
   const folk = new Folk(events, () => desk, ctx.rng('folk'));
   const off = [
     ...pitch.off,
-    ...games.off, ...folk.off,
+    ...games.off, ...folk.off, ...swans.off,
     events.on('place:named', () => desk?.music.onPlace()),
     events.on('pub:in', () => desk?.room.door(false)),
     events.on('pub:out', () => desk?.room.door(true)),
@@ -218,7 +237,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     }),
     events.on('wildlife:call', (e) => {
       const c = CALLS[e.kind.toLowerCase()];
-      if (c) place(c.key, e.position, c.gain, c.reach, c.room ?? 0.35, vary(0.07));
+      if (c) place(c.key, e.position, c.gain, c.reach, c.room ?? 0.35, (c.rate ?? 1) * vary(0.07));
     }),
   ];
   const waitingBraziers: number[] = [];
@@ -297,6 +316,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       saddle.update(state, dt);
       games.update(state);
       folk.update();
+      swans.update(state);
       currach.update(state);
       const sunlit = (world?.object?.userData.tomb as { sunlit?: number } | undefined)?.sunlit ?? 0;
       if (sunlit > 0.04 && !dawned) { dawned = true; if (state.cinematic) music.onSunrise(); } else if (sunlit < 0.01) dawned = false;
@@ -326,7 +346,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       const moved = Math.hypot(d.x - dogX, d.z - dogZ);
       dogX = d.x; dogZ = d.z;
       if (moved < 1.5 && state.player.mode !== 'glide') dogWalked += moved;
-      if (dogWalked > DOG_STRIDE) { dogWalked %= DOG_STRIDE; place('paw', d, 0.13, 4, 0.03, vary(0.2)); }
+      if (dogWalked > DOG_STRIDE) { dogWalked %= DOG_STRIDE; place('paw', d, 0.13 * (1 - 0.4 * worn), 4, 0.03, vary(0.2)); }
       if (state.player.mode === 'still' && !state.cinematic && ac.currentTime > pantAt) { pantAt = ac.currentTime + 14 + 16 * rng(); place('pant', d, 0.14, 4, 0.03, vary(0.05)); }
     },
 

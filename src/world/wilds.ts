@@ -39,60 +39,85 @@ class Shape {
     const at = (o: V, rr: number, t: number): [V, V] => { const cs = Math.cos(t), sn = Math.sin(t), n: V = [x[0] * cs + y[0] * sn, x[1] * cs + y[1] * sn, x[2] * cs + y[2] * sn]; return [[o[0] + n[0] * rr, o[1] + n[1] * rr, o[2] + n[2] * rr], n]; };
     for (let k = 0; k < seg; k++) {
       const t0 = (k / seg) * 6.28319, t1 = ((k + 1) / seg) * 6.28319, A = at(a, r0, t0), B = at(a, r0, t1), C = at(b, r1, t1), D = at(b, r1, t0);
-      for (const [q, s] of [[A, s0], [B, s0], [C, s1], [A, s0], [C, s1], [D, s1]] as [[V, V], number][]) this.v(q[0], q[1], c, [0, 0, 0, 0], s);
+      for (const [q, s, e, u] of [[A, s0, 0, k], [B, s0, 0, k + 1], [C, s1, l, k + 1], [A, s0, 0, k], [C, s1, l, k + 1], [D, s1, l, k]] as [[V, V], number, number, number][]) this.v(q[0], q[1], c, [(u / seg) * 6.28319 * r0, a[1] + e, 0, 0], s);
     }
   }
 }
 
 const unit = (v: V): V => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 
-/** Fill a flattened ball with leaf clusters, lit from its shape and darker underneath and inside. */
+/** Fill a flattened ball with leaf clusters: a soft skin lit from its shape, and a dark heart behind it so the gaps look into shade. */
 function puff(S: Shape, r: Rand, c: V, rx: number, ry: number, n: number, size: number, tile: Leaf, dark: V, light: V, top: number) {
+  const core = Math.round(n * 0.22);
   for (let i = 0; i < n; i++) {
+    const inner = i < core, j = inner ? i : i - core, m = inner ? core : n - core;
     // even cover of the ball, a little emptier below
-    const u = 1 - (1.72 * (i + 0.5)) / n, a = i * 2.39996 + r() * 0.5, q = Math.sqrt(Math.max(0, 1 - u * u)), k = 0.72 + r() * 0.26;
+    const u = 1 - (1.72 * (j + 0.5)) / m, a = j * 2.39996 + r() * 0.5, q = Math.sqrt(Math.max(0, 1 - u * u)), k = inner ? 0.42 : 0.74 + r() * 0.32;
     const d: V = [Math.cos(a) * q, u, Math.sin(a) * q], p: V = [c[0] + d[0] * rx * k, c[1] + d[1] * ry * k, c[2] + d[2] * rx * k];
-    const t = clamp(0.5 + 0.5 * u + (r() - 0.5) * 0.24, 0, 1), m = 0.70 + r() * 0.62;
-    S.leaf(p, unit([d[0], d[1] * (rx / ry) * 0.7 + 0.25, d[2]]), size * (0.68 + r() * 0.62), tile, [lerp(dark[0], light[0], t) * m, lerp(dark[1], light[1], t) * m, lerp(dark[2], light[2], t) * m], clamp(p[1] / top, 0, 1));
+    const t = inner ? 0 : clamp(0.46 + 0.5 * u + (r() - 0.5) * 0.30, 0, 1), g = inner ? 0.62 : 0.72 + r() * 0.62;
+    S.leaf(p, inner ? unit([d[0] * 0.5, 0.8, d[2] * 0.5]) : unit([d[0], d[1] * (rx / ry) * 0.7 + 0.35, d[2]]), size * (inner ? 1.15 : 0.66 + r() * 0.62), tile, [lerp(dark[0], light[0], t) * g, lerp(dark[1], light[1], t) * g, lerp(dark[2], light[2], t) * g], inner ? 0.05 : clamp(p[1] / top, 0.06, 1));
   }
 }
 
-const BARK: V = [0.16, 0.115, 0.085], BARK2: V = [0.145, 0.128, 0.110];
+const BARK2: V = [0.125, 0.115, 0.102];
 
 /** Scots pine, bent and flagged by the west wind; its crown streams toward +x. */
 function pine(r: Rand, full: boolean): Shape {
-  const S = new Shape(), H = 6.2, seg = full ? 7 : 3;
-  let p: V = [0, -0.4, 0], w = 0.24; const lean = 0.17 + r() * 0.12, kink = r() * 6;
+  const S = new Shape(), H = 6.2, seg = full ? 8 : 3;
+  let p: V = [0, -0.4, 0], w = 0.235; const lean = 0.17 + r() * 0.12, kink = r() * 6, K = 7;
   const T: V[] = [p];
-  for (let k = 1; k <= 5; k++) { const y = (H * k) / 5, q: V = [lean * y * y * 0.105 + Math.sin(kink + k * 1.4) * 0.13, y - 0.4, Math.cos(kink + k) * 0.15]; S.limb(p, q, w, w * 0.80, seg, BARK.map((c) => c * (0.8 + 0.22 * k)) as V, (k - 1) / 6, k / 6); p = q; w *= 0.80; T.push(q); }
-  const pads: [number, number, number, number][] = [[0.52, 2.0, 1.25, 0.2], [0.63, 1.5, 1.0, 2.6], [0.72, 2.1, 1.5, -0.35], [0.80, 1.1, 1.2, 2.0], [0.88, 1.5, 1.45, 0.6], [1.0, 0.45, 1.5, 0]];
-  for (const [t, out, rad, dir] of pads) {
-    const f = t * 5, i = Math.min(4, Math.floor(f)), u = f - i, a = T[i], b = T[i + 1], o: V = [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u)];
-    const an = dir + (r() - 0.5) * 0.7, c: V = [o[0] + Math.cos(an) * out + 0.35, o[1] + 0.35 + r() * 0.35, o[2] + Math.sin(an) * out];
-    if (t < 1) S.limb(o, [c[0] - 0.2, c[1] - 0.2, c[2]], 0.075, 0.03, full ? 5 : 2, BARK, t * 0.8, t);
-    puff(S, r, c, rad * 0.90, rad * 0.36, full ? 24 : 5, full ? 0.50 : 0.98, Leaf.Pine, [0.052, 0.098, 0.056], [0.135, 0.220, 0.090], H);
+  // grey plates at the foot, and fox-red where the bark flakes thin above
+  const bark = (t: number): V => { const e = smooth(0.25, 0.75, t); return [lerp(0.150, 0.330, e), lerp(0.125, 0.168, e), lerp(0.108, 0.086, e)]; };
+  if (full) S.limb([0.02, -0.35, 0], [0, 0.35, 0], 0.36, 0.215, seg, bark(0), 0, 0.02); // the foot spreads
+  for (let k = 1; k <= K; k++) { const y = (H * k) / K, q: V = [lean * y * y * 0.105 + Math.sin(kink + k * 1.2) * 0.15, y - 0.4, Math.cos(kink + k * 0.9) * 0.17]; S.limb(p, q, w, w * 0.86, seg, bark(k / K), (k - 1) / 8, k / 8); p = q; w *= 0.86; T.push(q); }
+  const pads = ([[0.50, 2.0, 1.15, 0.2], [0.60, 1.5, 0.95, 2.6], [0.66, 1.2, 0.8, -1.7], [0.72, 2.2, 1.45, -0.35], [0.80, 1.15, 1.1, 1.9], [0.88, 1.6, 1.35, 0.6], [1.0, 0.45, 1.4, 0]] as const).map(([t, out, rad, dir]) => ({ t, out, rad, an: dir + (r() - 0.5) * 0.7, up: 0.35 + r() * 0.35 }));
+  for (const { t, out, rad, an, up } of pads) {
+    const f = t * K, i = Math.min(K - 1, Math.floor(f)), u = f - i, a = T[i], b = T[i + 1], o: V = [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u)];
+    const c: V = [o[0] + Math.cos(an) * out + 0.35, o[1] + up, o[2] + Math.sin(an) * out];
+    if (t < 1) {
+      // a bough that sags, then turns up into its own tuft, with side shoots
+      const m: V = [lerp(o[0], c[0], 0.55), lerp(o[1], c[1], 0.30) - 0.10, lerp(o[2], c[2], 0.55)], e: V = [c[0] - 0.15, c[1] - 0.12, c[2]];
+      if (full) {
+        S.limb(o, m, 0.080, 0.055, 6, bark(0.9), t * 0.8, t * 0.9); S.limb(m, e, 0.055, 0.022, 5, bark(1), t * 0.9, t);
+        for (const g of [-1, 1]) S.limb(m, [m[0] + Math.cos(an + g * 0.75) * rad * 0.75, c[1] - 0.05, m[2] + Math.sin(an + g * 0.75) * rad * 0.75], 0.035, 0.012, 4, bark(1), t * 0.9, t);
+      } else S.limb(o, e, 0.075, 0.03, 2, bark(0.9), t * 0.8, t);
+    }
+    puff(S, r, c, rad * 0.92, rad * 0.34, full ? 34 : 9, full ? 0.46 : 0.72, Leaf.Pine, [0.044, 0.082, 0.050], [0.128, 0.204, 0.090], H);
   }
   return S;
 }
 
-/** Hawthorn: short twisted trunk, a wedge of crown sheared by the wind. */
+/** Hawthorn: a short twisted trunk forking low, and a thick wedge of crown sheared by the wind. */
 function thorn(r: Rand, full: boolean): Shape {
-  const S = new Shape(), H = 4.1, seg = full ? 6 : 4;
-  const a: V = [0, -0.3, 0], b: V = [0.10, 0.7, 0.08], c: V = [0.42 + r() * 0.2, 1.45, -0.05];
-  S.limb(a, b, 0.21, 0.15, seg, BARK2, 0, 0.1); S.limb(b, c, 0.15, 0.11, seg, BARK2, 0.1, 0.3);
-  for (let k = 0; k < 9; k++) {
+  const S = new Shape(), H = 4.1, seg = full ? 7 : 4;
+  const a: V = [0, -0.3, 0], b: V = [0.12, 0.45, 0.10], c: V = [0.06 + r() * 0.1, 0.95, -0.06], d: V = [0.36 + r() * 0.2, 1.4, 0.02];
+  const head = Array.from({ length: 11 }, (_, k) => {
     // low on the windward side, rising and reaching out to leeward
-    const u = k / 8, x = -0.80 + u * 3.3 + (r() - 0.5) * 0.4, y = 1.65 + 1.55 * Math.sin(Math.min(1, u * 1.2) * 1.45) + (r() - 0.5) * 0.55, z = ((k * 1.7) % 2 - 1) * 0.95, R = (0.60 + 0.22 * Math.sin(u * 3.1)) * (0.8 + r() * 0.4);
-    if (full || k % 2) S.limb(c, [x, y - 0.25, z], 0.075, 0.025, full ? 4 : 2, BARK2, 0.3, 0.6);
-    puff(S, r, [x, y, z], R, R * 0.55, full ? 19 : 4, full ? 0.42 : 0.80, Leaf.Round, [0.068, 0.112, 0.030], [0.195, 0.285, 0.068], H);
+    const u = k / 10, x = -0.85 + u * 3.4 + (r() - 0.5) * 0.4, y = 1.72 + 1.45 * Math.sin(Math.min(1, u * 1.2) * 1.45) + (r() - 0.5) * 0.5, z = (((k * 1.7) % 2) - 1) * 1.0;
+    return { c: [x, y, z] as V, R: (0.62 + 0.22 * Math.sin(u * 3.1)) * (0.8 + r() * 0.4), wob: (r() - 0.5) * 0.35 };
+  });
+  if (full) S.limb([0.03, -0.3, 0], [0.04, 0.2, 0.03], 0.32, 0.20, seg, BARK2, 0, 0.02);
+  S.limb(a, b, 0.21, 0.165, seg, BARK2, 0, 0.05); S.limb(b, c, 0.165, 0.14, seg, BARK2, 0.05, 0.12); S.limb(c, d, 0.13, 0.095, seg, BARK2, 0.12, 0.25);
+  // boughs fork from the trunk, and each forks again into its part of the crown
+  for (let g = 0; g < 4; g++) {
+    const mine = head.filter((_, k) => Math.min(3, Math.floor(k / 3)) === g), n = mine.length, from = g < 2 ? c : d;
+    const m: V = [0, 0, 0]; for (const q of mine) for (let i = 0; i < 3; i++) m[i] += q.c[i] / n;
+    const knee: V = [lerp(from[0], m[0], 0.42) + 0.08, lerp(from[1], m[1], 0.50) - 0.06, lerp(from[2], m[2], 0.42) + (g - 1.5) * 0.1];
+    S.limb(from, knee, 0.095, 0.060, full ? 6 : 3, BARK2, 0.2, 0.35);
+    for (const q of mine) {
+      if (!full) { S.limb(knee, [q.c[0], q.c[1] - 0.1, q.c[2]], 0.045, 0.02, 2, BARK2, 0.35, 0.6); continue; }
+      const mid: V = [lerp(knee[0], q.c[0], 0.5) - q.wob * 0.4, lerp(knee[1], q.c[1], 0.42), lerp(knee[2], q.c[2], 0.5) + q.wob];
+      S.limb(knee, mid, 0.052, 0.034, 5, BARK2, 0.35, 0.45); S.limb(mid, [q.c[0], q.c[1] + 0.05, q.c[2]], 0.034, 0.012, 4, BARK2, 0.45, 0.6);
+    }
   }
+  for (const q of head) puff(S, r, q.c, q.R, q.R * 0.62, full ? 26 : 6, full ? 0.38 : 0.62, Leaf.Round, [0.054, 0.086, 0.030], [0.148, 0.216, 0.062], H);
   return S;
 }
 
 function gorse(r: Rand, full: boolean): Shape {
   const S = new Shape();
-  for (const [x, z, R, q] of [[0, 0, 0.78, 1], [0.62, 0.28, 0.55, 0.72], [-0.52, 0.36, 0.50, 0.66]] as const)
-    puff(S, r, [x, 0.42 * q, z], R, 0.66 * q, full ? 20 : 4, full ? 0.36 : 0.70, Leaf.Gorse, [0.062, 0.102, 0.028], [0.140, 0.215, 0.050], 1.3);
+  for (const [x, z, R, q] of [[0, 0, 0.74, 1], [0.60, 0.28, 0.52, 0.74], [-0.50, 0.34, 0.48, 0.68], [0.12, -0.46, 0.44, 0.60]] as const)
+    puff(S, r, [x, 0.40 * q, z], R, 0.70 * q, full ? 20 : 5, full ? 0.33 : 0.56, Leaf.Gorse, [0.034, 0.060, 0.022], [0.105, 0.160, 0.050], 1.3);
   return S;
 }
 
@@ -150,9 +175,9 @@ const FRAG_CUT = /* glsl */ `
     float tl = floor(vLeaf.z + 0.5);
     vec2 luv = (clamp(vLeaf.xy, 0.01, 0.99) * vec2(1.0, -1.0) + vec2(0.0, 1.0) + vec2(mod(tl, 2.0), floor(tl * 0.5))) * 0.5;
     leaf = texture2D(tLeaf, luv);
-    vec2 px = fwidth(vLeaf.xy) * 256.0;
+    vec2 px = fwidth(vLeaf.xy) * 512.0;
     // far off the mask thins as it blurs: lower the bar to keep the crown as full as it is up close
-    if (leaf.r < mix(0.46, 0.20, clamp(log2(max(max(px.x, px.y), 1.0)) * 0.28, 0.0, 1.0))) discard;
+    if (leaf.r < mix(0.46, 0.20, clamp(log2(max(max(px.x, px.y), 1.0)) * 0.26, 0.0, 1.0))) discard;
   }
 `;
 
@@ -180,24 +205,38 @@ export class Wilds {
     this.object.name = 'wilds';
     this.tex = makeLeafTexture(ctx.rng('world/leaves'));
     const leafM = { value: this.tex };
-    const mk = (sway: number, brush: boolean, upright: boolean, tones: [V, V, V], thru = 1) => {
+    const mk = (sway: number, brush: boolean, upright: boolean, tones: [V, V, V], thru: number, winter: { c: V; k: number; snow: number }) => {
       const u = { tLeaf: leafM, uPlayer: ctx.uniforms.uPlayer, uDog: ctx.uniforms.uDog };
       const defs = `#define SWAY ${sway.toFixed(2)}\n#define THRU ${thru.toFixed(2)}\n${brush ? '#define BRUSH\n' : ''}${upright ? '#define UPRIGHT\n' : ''}`;
       const vec = (c: V) => `vec3(${c.map((x) => x.toFixed(3)).join(', ')})`;
       const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
-      m.customProgramCacheKey = () => `wilds${defs}${tones}`;
+      m.customProgramCacheKey = () => `wilds${defs}${tones}${winter.c}`;
       m.onBeforeCompile = (s) => {
         Object.assign(s.uniforms, u);
         s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${defs}${ATM}\n${VERT_HEAD}`)
-          .replace('#include <beginnormal_vertex>', `${VERT}\nvec3 objectNormal = wn0; vTone = aTone * mix(${vec(tones[0])}, ${vec(tones[1])}, aHow.y); vBloom = aHow.z; vThick = aCard.z == 0.0 ? 0.0 : (0.35 + 0.65 * aSway) * THRU * mix(0.45, 1.0, smoothstep(0.04, 0.40, aSunDir.y));`)
+          .replace('#include <beginnormal_vertex>', `${VERT}\nvec3 objectNormal = wn0; vTone = aTone * mix(${vec(tones[0])}, ${vec(tones[1])}, aHow.y); vBloom = aHow.z; { float hb = fract(dot(position, vec3(9.1, 4.3, 7.7)) + aHow.y * 5.0); vBloom *= mix(0.10, 1.25, smoothstep(0.32, 0.72, hb * 0.55 + 0.45 * smoothstep(-0.2, 0.7, wn0.y))); } vThick = aCard.z == 0.0 ? 0.0 : (0.35 + 0.65 * aSway) * THRU * mix(0.45, 1.0, smoothstep(0.04, 0.40, aSunDir.y));`)
           .replace('#include <begin_vertex>', 'vec3 transformed = wp0;');
         s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D tLeaf; varying vec3 vLeaf, vTone; varying float vBloom, vThick, vHide;`)
           .replace('#include <color_fragment>', /* glsl */ `${FRAG_CUT}
             if (vLeaf.z > -0.5 && vHide > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) + 0.02) discard;
-            vec3 lc = vTone * (0.45 + 0.85 * leaf.g);
-            float fl = leaf.b * vBloom;
-            lc = mix(lc, ${vec(tones[2])} * (0.55 + 0.5 * leaf.g), smoothstep(0.35, 0.6, fl));
-            if (aSnow > 0.01) lc = mix(lc, vec3(0.74, 0.79, 0.86), aSnow * 0.62 * smoothstep(0.25, 0.85, (vec4(normalize(vNormal), 0.0) * viewMatrix).y) * smoothstep(0.30, 0.62, leaf.g));
+            vec3 lc = vTone * (0.30 + 1.05 * leaf.g);
+            vec3 wup = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz);
+            float blur = clamp(log2(max(max(fwidth(vLeaf.x), fwidth(vLeaf.y)) * 512.0, 1.0)) * 0.30, 0.0, 1.0);
+            float isLeaf = step(-0.5, vLeaf.z);
+            if (isLeaf < 0.5) { // bark: long fissures and plates
+              vec2 bp = vLeaf.xy * 2.0 - 1.0; float f1 = texture2D(tNoise, bp * vec2(0.75, 0.13)).a, f2 = texture2D(tNoise, bp * vec2(2.3, 0.6) + 0.4).a;
+              lc = vTone * (0.42 + 1.25 * smoothstep(0.28, 0.72, f1 * 0.62 + f2 * 0.38));
+              lc = mix(lc, vec3(0.13, 0.17, 0.05), 0.55 * smoothstep(0.55, 0.75, f2 * 0.5 + 0.5 * smoothstep(0.2, 0.9, 0.5 - 0.5 * wup.x + 0.3 * wup.z)));
+            } else if (aSnow > 0.01) { // hard weather dulls the leaf
+              float gy = dot(lc, vec3(0.3, 0.6, 0.1)); lc = mix(lc, ${vec(winter.c)} * (0.5 + 5.5 * gy), aSnow * ${winter.k.toFixed(2)});
+            }
+            // one by one near to; from far off their share of the colour
+            float fl = leaf.b * vBloom * isLeaf, on = smoothstep(mix(0.35, 0.05, blur), mix(0.60, 0.46, blur), fl);
+            lc = mix(lc, mix(${vec(tones[2])}, vec3(0.42, 0.030, 0.018), aSnow * ${winter.c[0] > winter.c[1] && !upright ? '1.0' : '0.0'} * step(0.5, ${winter.snow.toFixed(2)})) * (0.50 + 0.55 * leaf.g), on);
+            if (aSnow > 0.01) { // it lies on the tops of the clumps, not on every leaf
+              float hold = smoothstep(0.42, 0.88, wup.y + (leaf.g - 0.5) * 0.35) * smoothstep(0.36, 0.62, texture2D(tNoise, vLeaf.xy * 0.16 + vTone.xy * 9.0).r * 0.5 + leaf.g * 0.5);
+              lc = mix(lc, vec3(0.46, 0.51, 0.58), aSnow * hold * ${(winter.snow * 0.8).toFixed(2)});
+            }
             diffuseColor.rgb = lc * mix(1.0, 0.78, aStorm);`)
           .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
           .replace('#include <opaque_fragment>', /* glsl */ `
@@ -206,7 +245,7 @@ export class Wilds {
               vec3 wn = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
               float back = clamp(0.5 - 0.5 * dot(wn, aSunDir), 0.0, 1.0), rim = pow(clamp(1.0 - abs(dot(wn, tv)), 0.0, 1.0), 2.0);
               // leaves pass light on: a green glow on the shaded side, sky from all round, a warm edge against the sun
-              vec3 lg = vec3(1.30, 1.14, 0.52) * aSunCol * vThick;
+              vec3 lg = vec3(1.16, 1.06, 0.50) * aSunCol * vThick * (0.55 + 0.9 * leaf.g);
               outgoingLight += diffuseColor.rgb * (lg * (skSun * th * (0.7 + 1.5 * rim) + (0.10 + 0.14 * skSun) * back) + aAmbSky * 0.30 * vThick); }
             #include <opaque_fragment>`);
       };
@@ -256,10 +295,10 @@ export class Wilds {
       return !(layout ? colliders.slice(0, fixed) : colliders).some(near);
     };
     const kinds: { shape: (r: Rand, full: boolean) => Shape; list: Plant[]; swap: number; reach: number; top: number; mat: ReturnType<typeof mk>; seed: string }[] = [
-      { shape: pine, list: [], swap: hi ? 55 : 34, reach: 1100, top: 7, mat: mk(1, false, true, [[0.85, 0.92, 1.0], [1.35, 1.18, 0.85], [0.8, 0.8, 0.7]]), seed: 'pine' },
-      { shape: thorn, list: [], swap: hi ? 50 : 30, reach: 900, top: 4.6, mat: mk(0.6, false, false, [[0.85, 0.95, 0.9], [1.45, 1.20, 0.75], [0.92, 0.88, 0.80]]), seed: 'thorn' },
-      { shape: gorse, list: [], swap: hi ? 34 : 20, reach: low ? 150 : 330, top: 1.6, mat: mk(0.18, true, false, [[0.9, 0.95, 0.9], [1.25, 1.2, 0.9], [1.05, 0.62, 0.03]]), seed: 'gorse' },
-      { shape: bracken, list: [], swap: hi ? 24 : 14, reach: low ? 60 : 130, top: 1.2, mat: mk(0.22, true, false, [[0.090, 0.172, 0.042], [0.230, 0.175, 0.050], [1, 1, 1]], 0.45), seed: 'bracken' },
+      { shape: pine, list: [], swap: hi ? 55 : 34, reach: 1100, top: 7, mat: mk(1, false, true, [[0.88, 0.94, 1.0], [1.25, 1.14, 0.88], [0.8, 0.8, 0.7]], 0.75, { c: [0.046, 0.072, 0.050], k: 0.55, snow: 0.95 }), seed: 'pine' },
+      { shape: thorn, list: [], swap: hi ? 50 : 30, reach: 900, top: 4.6, mat: mk(0.6, false, false, [[0.86, 0.95, 0.95], [1.32, 1.14, 0.78], [0.80, 0.77, 0.70]], 0.85, { c: [0.098, 0.078, 0.042], k: 0.80, snow: 0.6 }), seed: 'thorn' },
+      { shape: gorse, list: [], swap: hi ? 34 : 20, reach: low ? 150 : 330, top: 1.6, mat: mk(0.18, true, false, [[0.9, 0.95, 0.95], [1.2, 1.12, 0.9], [0.95, 0.56, 0.022]], 0.8, { c: [0.055, 0.076, 0.045], k: 0.55, snow: 0.45 }), seed: 'gorse' },
+      { shape: bracken, list: [], swap: hi ? 24 : 14, reach: low ? 60 : 130, top: 1.2, mat: mk(0.22, true, false, [[0.090, 0.172, 0.042], [0.230, 0.175, 0.050], [1, 1, 1]], 0.45, { c: [0.125, 0.068, 0.032], k: 0.92, snow: 0.40 }), seed: 'bracken' },
     ];
     const [PINE, THORN, GORSE, BRACKEN] = [0, 1, 2, 3];
     const add = (k: number, x: number, z: number, size: number) => {

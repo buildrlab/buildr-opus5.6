@@ -34,7 +34,7 @@ export class Asides {
       this.wreck = walk[Math.round((walk.length - 1) * Math.min(1, 0.63 + 11.75 / Math.max(30, span)))];
     }
     const met: Record<string, AsideId> = { sheep: 'sheep', seal: 'seal', hare: 'hare', puffin: 'puffin', dolphin: 'dolphin', whale: 'whale',
-      pony: 'pony', stag: 'stag', deer: 'deer', goat: 'goat', fox: 'fox', eagle: 'eagle', owl: 'owl',
+      pony: 'pony', stag: 'stag', deer: 'deer', goat: 'goat', fox: 'fox', eagle: 'eagle', owl: 'owl', otter: 'otter', swallow: 'swallow',
     };
     ctx.events.on('wildlife:call', ({ kind, position }) => {
       const id = met[kind];
@@ -91,6 +91,8 @@ export class Asides {
       if (pitch && Math.hypot(x - pitch.position.x, z - pitch.position.z) < pitch.width * 0.6) this.want('pitch');
       const groves = this.world.object?.userData.groves as { x: number; z: number; r: number }[] | undefined;
       if (groves?.some((g) => Math.hypot(x - g.x, z - g.z) < g.r)) this.want('grove');
+      const { lough } = this.world.sites;
+      if (lough && state.lit > 0 && Math.hypot(x - lough.centre.x, z - lough.centre.z) < lough.radius + 12) this.want('lough', 14);
       if (y > this.world.heightAt(x, z) + 0.6) this.want('wall');
       const biome = this.world.biomeAt(x, z);
       if (state.lit >= 1 && state.storm < 0.3 && biome === 'moor') this.want('heather');
@@ -101,7 +103,8 @@ export class Asides {
       const { id, until } = this.waiting;
       this.waiting = null;
       if (state.time > until) return;
-      const variants = this.story.asides?.[id];
+      const { lir } = this.story;
+      const variants = id === 'lough' ? lir && [lir.found] : this.story.asides?.[id];
       if (!variants?.length) return;
       this.said.add(id);
       this.quiet = 22;

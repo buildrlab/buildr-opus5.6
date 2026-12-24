@@ -83,3 +83,8 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 77 | On a phone, the walking buttons sat on top of the currach race's result. | They get out of the way. |
 | 78 | You could photograph everybody but her. | Turn the camera on her and she waves, with Bosun beside her. Soft focus, a 1960s postcard film, black and white, weather on request, and postcards you can send straight from a phone. |
 | 79 | There was nobody to stop at the pitch, and newcomers couldn't follow the score. | Keep goal: five penalties from Gráinne, at football or hurling. The total stands beside the score, and it says why a shot missed or a save failed. |
+| 80 | You could send a score, but nobody could do anything about it. | Challenge a friend: the link drops them into the same game on the same island, with your score to beat, and tells them how they did. |
+| 81 | A time to beat is only a number. | In the currach and pony races a blue flame goes round exactly as you did last time, or as your friend did if they sent the link. |
+| 82 | The lighthouses had nobody to save. | The call-out. Ring the bell on the pier and go out in a gale for three people in the water. The five beams light their jackets. Haul them in, and row home into the dawn. |
+| 83 | The middle of the island had no water, and the trees were lumps up close. | A lough under a waterfall, with ice round it at Christmas. Pines with red bark and tufts of needles, hawthorns with proper leaves, gorse in flower. |
+| 84 | None of the old stories happened to you. | The Children of Lir. Sit on the flat stone by the lough of an evening, whistle back to the four swans, and see who they were. |

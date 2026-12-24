@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { SightKind, World } from '../../core/types';
 import type { Wild } from './index';
+import type { Swans } from '../lir';
 import type { Roam } from './roam';
 
 type Each = (kind: SightKind, middle: THREE.Vector3, size: number) => void;
@@ -19,6 +20,7 @@ const BODY: Record<Exclude<SightKind, 'puffin' | 'gannet' | 'gull' | 'eagle' | '
   seal: [0.25, 1.6],
   crab: [0.05, 0.25],
   otter: [0.16, 1.1],
+  swan: [0.35, 1.5],
   dolphin: [0, 2.4],
   whale: [0, 11],
   shark: [0.2, 7.4],
@@ -38,6 +40,7 @@ export class Sights {
     private wild: Wild,
     private roam: Roam,
     private dog: { position: THREE.Vector3 },
+    private swans: () => Swans | null,
   ) {}
 
   /** In the picture, near enough, and not behind a hill. */
@@ -75,6 +78,8 @@ export class Sights {
     this.see(this.kind, x, y + up * size, z, long * size);
   };
 
+  private readonly swan = (x: number, y: number, z: number, size: number) => this.see('swan', x, y, z, size);
+
   look(each: Each, tide: number) {
     const cam = this.camera;
     this.each = each;
@@ -106,6 +111,7 @@ export class Sights {
         this.see(f.sp, b.p.x, b.p.y + (loaf ? long * 0.4 : 0), b.p.z, (loaf ? long : wide) * b.size * 1.12);
       }
     }
+    this.swans()?.sights(this.swan);
     for (const e of W.eagles.pair) this.see('eagle', e.p.x, e.p.y, e.p.z, 2.6);
     const o = W.owl;
     if (o.mesh.visible) this.see('owl', o.p.x, o.p.y, o.p.z, 1.2);

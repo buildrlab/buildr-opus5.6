@@ -15,6 +15,7 @@ import type { GuestKind, Sitting } from './guest';
 import { Company, type Hush } from './company';
 import { allIn, carol } from './song';
 import { TIME, TUNES, lilt, playSet, type Band, type Kind } from './trad';
+import { Hum } from './hum';
 
 /** How each player sits in the mix. `tail` is how long the sound takes to leave when the note
  * stops; `early` makes up for how slowly bows and voices begin. */
@@ -79,6 +80,7 @@ const YARD_SETS: readonly Kind[] = ['jig', 'reel', 'polka', 'air', 'hornpipe', '
 const GUEST_PACE: Record<GuestKind, number> = { jig: 0.82, reel: 0.8, polka: 0.86, hornpipe: 0.88 };
 
 export class Music {
+  private hum: Hum;
   private seats = new Map<Seat, { bus: GainNode; send: GainNode; pan: StereoPannerNode }>();
   private take: Take | undefined;
   /** The outermost gain of each note still ringing, so whatever has already started can be faded. */
@@ -117,6 +119,7 @@ export class Music {
       pan.connect(send).connect(mixer.musicRoom);
       this.seats.set(name, { bus, send, pan });
     }
+    this.hum = new Hum(mixer, rng);
     this.maker = new Maker(bank.rate, () => rng());
     this.rest = ac.currentTime + 0.7;
   }
@@ -586,6 +589,7 @@ export class Music {
   private season: 'none' | 'christmas' | 'wren' = 'none';
   /** The carol out of doors, the carol in the pub, and what they have had since. */
   private carolled = false;
+  private carolledAt = -1e9;
   private sungCarol = false;
   private feasts = 0;
   private feastAt = -9;
@@ -595,10 +599,12 @@ export class Music {
     if (this.season === 'none' || this.mood === 'match') return undefined;
     const { rng, mood } = this;
     if (mood === 'pub') {
-      if (!this.sungCarol) { this.sungCarol = true; this.feastAt = this.turn; return carol(this.band('jig').melody, rng); }
+      // Not on the heels of the first time she heard it.
+      if (!this.sungCarol && this.mixer.ac.currentTime - this.carolledAt > 240) { this.sungCarol = true; this.feastAt = this.turn; return carol(this.band('jig').melody, rng); }
     } else if (!this.carolled) {
       // The first quiet thing she hears.
       this.carolled = true;
+      this.carolledAt = this.mixer.ac.currentTime;
       this.feastAt = this.turn;
       this.slowLast = true;
       return this.named('The Wexford Carol', 1);
@@ -707,6 +713,17 @@ export class Music {
     const now = this.mixer.ac.currentTime + wait;
     [62, 69, 74, 81].forEach((midi, i) => this.strike({ at: 0, part: 'harp', midi, length: 2.6, force: 0.55 + 0.05 * i }, now + i * 0.11, 1));
     this.strike({ at: 0, part: 'glass', midi: 86, length: 2.4, force: 0.4 }, now + 0.44, 1);
+  }
+
+  /** Nobody is playing just now. */
+  get resting() { return !this.take && !this.busy; }
+
+  /** Somebody else has the floor for this many seconds. Nothing that belongs to a lamp or the ending gives way. */
+  makeWay(seconds: number, whatever = false) {
+    if (this.busy || this.quiet) return;
+    const until = this.mixer.ac.currentTime + seconds;
+    if (this.take && (whatever || !this.ceremony && !this.guest && !this.taken && this.mood !== 'room' && this.mood !== 'yard' && this.mood !== 'pub')) this.fade(2);
+    if (!this.take) this.rest = Math.max(this.rest, until);
   }
 
   private racingUntil = -1;
@@ -1024,6 +1041,7 @@ export class Music {
     if (this.phase === 'play' || this.phase === 'after') this.lit = Math.max(this.lit, Math.min(PARTS.length, state.lit));
 
     if (this.phase === 'answered' && now >= this.resolveAt) { this.phase = 'home'; this.events.emit('ending:resolved', {}); }
+    this.hum.update(state, !this.take && !this.busy && !this.quiet);
     const t = this.take;
     if (t) {
       const { notes, titles, session } = t.piece;
@@ -1051,7 +1069,11 @@ export class Music {
         else if (t.ending === 'home') { this.phase = 'after'; this.quiet = false; this.turn = 1; this.rest = now + 6; }
         else if (this.taken) this.begin(this.darkReel(), t.start + t.piece.length * t.beat);
         else if (this.galloping) this.begin(this.session('reel', 1.16, 1), t.start + t.piece.length * t.beat);
-        else this.rest = now + (this.mood === 'match' || this.mood === 'pub' || this.mood === 'yard' ? 3 + 3 * this.rng() : this.mood === 'room' ? 13 + 12 * this.rng() : this.lit === 0 ? 1 + 2 * this.rng() : 6 + 6 * this.rng());
+        else {
+          const out = this.mood === 'open' || this.mood === 'shore' || this.mood === 'still';
+          const hers = out && session && !this.ceremony && !this.holding ? this.hum.offer(titles![titles!.length - 1]!.name) : 0;
+          this.rest = now + Math.max(hers, this.mood === 'match' || this.mood === 'pub' || this.mood === 'yard' ? 3 + 3 * this.rng() : this.mood === 'room' ? 13 + 12 * this.rng() : this.lit === 0 ? 1 + 2 * this.rng() : 6 + 6 * this.rng());
+        }
       }
     } else if (this.phase === 'waiting') {
       // One glass, very quietly, on the note the tune stopped on.

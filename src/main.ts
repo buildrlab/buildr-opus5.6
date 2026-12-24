@@ -4,6 +4,8 @@ import { create as createAudio } from './audio';
 import { create as createBodhran } from './bodhran';
 import { create as createDance } from './dance';
 import { Fetch } from './fetch';
+import { create as createCallOut } from './callout';
+import { Currach } from './game/currach';
 import { create as createRowing } from './row';
 import { create as createFishing } from './fish';
 import { CameraRig } from './core/camera';
@@ -29,6 +31,7 @@ import { FIRST_ISLAND, newSeed, seedFromAddress, shareLink } from './game/seed';
 import { create as createLife } from './life';
 import { PatternDay } from './pattern';
 import { Board } from './pattern/board';
+import { Challenge, challengeFromAddress, Dare } from './pattern/challenge';
 import { christmas, islandOf, isPattern, PATTERN, today } from './pattern/days';
 import { create as createPuca } from './puca';
 import { Finds, rebury } from './finds';
@@ -181,7 +184,14 @@ async function start(): Promise<void> {
   join(bowls);
   join(createFishing(ctx, { ...parts, say: (lines) => ui.say(lines) }));
 
-  if (game.berth) join(createRowing(ctx, { ...parts, ...game.berth, player: game.player, say: (lines) => ui.say(lines) }));
+  if (game.berth) {
+    const { berth } = game;
+    join(createRowing(ctx, { ...parts, ...berth, player: game.player, say: (lines) => ui.say(lines) }));
+    join(createCallOut(ctx, {
+      ...parts, ...berth, player: game.player, weather: game.weather, say: (lines) => ui.say(lines), veil: (k) => (post.fade = k),
+      spare: () => new Currach(ctx, world, colliders, state, berth.pier, true),
+    }));
+  }
 
   const porch = game.porch;
   const room = porch && story.pub ? makeSnug(ctx, world) : null;
@@ -202,16 +212,20 @@ async function start(): Promise<void> {
     join(createDance(ctx, parts));
   }
 
-  const pattern = holiday ? new PatternDay({
-    events, day: holiday, link: shareLink(PATTERN), pastimes: game.pastimes,
-    board: new Board({ input, open: (name, html) => ui.ask(name, html), close: () => ui.closeLayer(), picture, click: () => events.emit('ui:click', {}) }),
-    goTo: (id, hour) => game.dayOut(id, hour), hold: (on) => game.holdStill(on),
-    say: (lines) => ui.say(lines),
+  const board = new Board({ input, open: (name, html) => ui.ask(name, html), close: () => ui.closeLayer(), picture, click: () => events.emit('ui:click', {}) });
+  /** What the Pattern and a challenge both need to take her from game to game. */
+  const outing = {
+    events, board, pastimes: game.pastimes,
+    goTo: (id: string, hour: number) => game.dayOut(id, hour), hold: (on: boolean) => game.holdStill(on),
     settle: () => {
       game.patternDay = false;
       game.holdStill(false);
     },
-  }) : null;
+  };
+  const theirs = challengeFromAddress();
+  const challenge = theirs && !holiday ? new Challenge({ ...outing, link: shareLink(seed) }, theirs) : null;
+  const pattern = holiday ? new PatternDay({ ...outing, day: holiday, link: shareLink(PATTERN), say: (lines) => ui.say(lines) }) : null;
+  const dares = new Dare(ui.root, events, input, shareLink(seed), () => !pattern?.on && !challenge?.on, () => game.playing);
 
   const folk = new Folk(ctx, {
     world, life, state, say: (lines) => ui.say(lines), next: () => ui.nextLine(), speaking: () => ui.speaking,
@@ -354,6 +368,7 @@ async function start(): Promise<void> {
     folk.update(dt);
     stick.update(dt);
     finds.update(dt);
+    dares.update(dt);
     // Mist and showers keep off the games, where she has to see what she is doing.
     if (moods) moods.hold = game.playing || !!state.player.boat;
     rig.update(dt, input);
@@ -724,7 +739,15 @@ async function start(): Promise<void> {
     canvas.focus({ preventScroll: true });
     game.director.run(pattern!.run());
   };
+  const openChallenge = async () => {
+    const play = await challenge!.open();
+    if (!play) return title();
+    wake();
+    canvas.focus({ preventScroll: true });
+    game.director.run(challenge!.run());
+  };
   if (pattern) void openPattern();
+  else if (challenge?.possible) void openChallenge();
   else title();
   addEventListener('hashchange', () => {
     const next = seedFromAddress();

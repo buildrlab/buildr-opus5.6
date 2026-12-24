@@ -12,6 +12,7 @@ import { buildKeeper } from './player/model';
 import { KeeperMotion } from './player/motion';
 import { FolkShop } from './player/folk';
 import { People } from './people';
+import { Swans, lough } from './lir';
 import { Flock } from './wild/herds';
 import { Puca } from './wild/puca';
 import { Racers } from './wild/racers';
@@ -226,9 +227,17 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
   object.add(toy.object);
   // The trial's sheep, made when the trial first sets one.
   let flock: Flock | null = null;
+  // The lough on the mountain, where there is one.
+  let swans: Swans | null = null;
+  const lir = () => {
+    const at = lough(world);
+    if (at && !swans) object.add((swans = new Swans(ctx, world, at, shop, wild.spray)).object);
+    return swans;
+  };
+  lir();
   object.add(session.object);
 
-  const sights = new Sights(ctx.camera, world, wild, roam, dog);
+  const sights = new Sights(ctx.camera, world, wild, roam, dog, () => swans);
   return {
     object,
     internals: { dog, mind, keeper, wild, roam, session, racers, puca, people, toy },
@@ -247,6 +256,9 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
     crews: people.crews,
     toy,
     puca,
+    get swans() {
+      return lir() ?? undefined;
+    },
     flock: {
       set(i, x, z, yaw, speed, graze) {
         if (!flock) object.add((flock = new Flock(ctx, world, ctx.rng('trial-sheep'))).mesh);
@@ -292,6 +304,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
       puca.update(dt, st);
       people.update(dt, st);
       flock?.update(dt, st);
+      swans?.update(dt, st);
       keeper.pony = puca.mount ?? roam.ride?.beast.q ?? null;
       keeper.dogHead.copy(dog.headWorld);
       keeper.sight.copy(roam.sight);
@@ -362,6 +375,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
       toy.dispose();
       shades.dispose();
       flock?.dispose();
+      swans?.dispose();
       shop.dispose();
       bits.dispose();
       wild.dispose();

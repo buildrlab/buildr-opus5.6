@@ -3,6 +3,7 @@
  * colours everything, small habits that fill the quiet, and reflexes that cut
  * in on top. He never speaks; where he looks and how he stands is the message.
  */
+import { waterAt } from '../../core/water';
 import * as THREE from 'three';
 import type { Afloat, Collider, Ctx, DogCommand, DogMood, GameState, World } from '../../core/types';
 import { insideCollider, type Flow, type Nav } from '../nav';
@@ -360,7 +361,8 @@ export class DogBrain {
       return;
     }
     // A camera! He knows what to do about those.
-    const posing = (P.camera || P.posing) && gap < 12 && !this.aloft && (this.cmd.do === 'follow' || this.cmd.do === 'lead' || this.cmd.do === 'sit');
+    const posing =
+      (P.camera || P.posing) && gap < 12 && !this.aloft && (this.cmd.do === 'follow' || this.cmd.do === 'lead' || this.cmd.do === 'sit');
     this.poseT = posing ? this.poseT + dt : 0;
     if (posing && this.poseT > 0.35) {
       const c = this.ctx.camera.position;
@@ -440,8 +442,9 @@ export class DogBrain {
     b.pant = damp(b.pant, panting ? 0.5 + this.effort * 0.5 : 0, 2, dt);
 
     // Water and rain
-    const depth = st.tide - this.world.heightAt(pos.x, pos.z);
-    b.waterY = st.tide;
+    const water = waterAt(this.world, st.tide, pos.x, pos.z);
+    const depth = water - this.world.heightAt(pos.x, pos.z);
+    b.waterY = water;
     b.swim = damp(b.swim, depth > 0.42 ? 1 : 0, 6, dt);
     if (b.swim > 0.5) {
       this.wet = 1;

@@ -1,3 +1,4 @@
+import { waterAt } from './water';
 import * as THREE from 'three';
 import type { Play } from '../gaa/play';
 import type { ColliderIndex } from './colliders';
@@ -277,7 +278,7 @@ export class Player {
     if (this.over) return this.crossing(dt);
     if (amount > 0.1 && this.vault(dt, wx / Math.hypot(wx, wz), wz / Math.hypot(wx, wz), amount, run)) return;
 
-    const tide = this.state.tide;
+    const tide = waterAt(this.world, this.state.tide, pos.x, pos.z);
     const terrain = this.world.heightAt(pos.x, pos.z);
     const ground = this.groundAt(pos.x, pos.z, pos.y);
     const depth = tide - ground;
@@ -618,7 +619,8 @@ export class Player {
   surface(): Surface {
     const { position: pos } = this.state.player;
     const terrain = this.world.heightAt(pos.x, pos.z);
-    if (this.state.tide - terrain > 0.12 && pos.y < this.state.tide + 0.1) return 'water';
+    const water = waterAt(this.world, this.state.tide, pos.x, pos.z);
+    if (water - terrain > 0.12 && pos.y < water + 0.1) return 'water';
     if (this.colliders.topAt(pos.x, pos.z, pos.y + STEP) > terrain + 0.1) return 'rock';
     return this.world.surfaceAt(pos.x, pos.z);
   }

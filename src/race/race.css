@@ -10,7 +10,10 @@
 .r-track { position: absolute; top: calc(var(--safe) + 6px); left: 50%; translate: -50% 0; width: min(440px, 44vw); height: 4px; border-radius: 2px; background: rgb(235 230 214 / 0.55); box-shadow: 0 1px 6px #0009; }
 .r-track::after { content: ''; position: absolute; left: 50%; top: -5px; width: 2px; height: 14px; background: #ebe6d6; }
 .r-track i { position: absolute; left: 0; top: 50%; width: 13px; height: 13px; margin: -6.5px; border-radius: 50%; border: 2px solid #fffaf0; background: var(--c); }
-.r-track i:last-child { width: 19px; height: 19px; margin: -9.5px; }
+.r-track b { position: absolute; z-index: 1; left: 0; top: 50%; width: 9px; height: 15px; margin: -9px -4.5px; border-radius: 50% 50% 50% 50% / 70% 70% 32% 32%; background: #c9f4ff; box-shadow: 0 0 9px 3px #4fc3f0; }
+.r-track b[hidden] { display: none; }
+.r-gap { position: absolute; top: calc(var(--safe) + 90px); left: calc(var(--safe) + 3px); font: 500 16px/1.2 'Alegreya Sans', sans-serif; font-variant-numeric: lining-nums tabular-nums; color: #c9f4ff; }
+.r-track i:last-of-type { width: 19px; height: 19px; margin: -9.5px; }
 .r-shout { position: absolute; top: 22vh; left: 0; right: 0; text-align: center; font: italic clamp(44px, 8vw, 104px)/1.1 'Fell', Georgia, serif; opacity: 0; transition: opacity 0.35s; }
 .r-shout.on { opacity: 1; }
 .r-shout.small { font-size: clamp(26px, 3.4vw, 44px); }

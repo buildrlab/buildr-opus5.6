@@ -8,7 +8,7 @@ import { clamp, type Rand } from './noise';
 export const enum Leaf { Pine = 0, Round = 1, Gorse = 2, Frond = 3 }
 
 export function makeLeafTexture(r: Rand): THREE.DataTexture {
-  const S = 256, W = S * 2, px = new Uint8Array(W * W * 4);
+  const S = 512, W = S * 2, px = new Uint8Array(W * W * 4);
   const tile = (t: Leaf, draw: (line: (x0: number, y0: number, x1: number, y1: number, w: number, shade: number, tip?: number) => void, oval: (cx: number, cy: number, a: number, len: number, wid: number, shade: number, fl?: number) => void) => void) => {
     const ox = (t & 1) * S, oy = (t >> 1) * S;
     const put = (x: number, y: number, a: number, shade: number, fl: number) => {
@@ -40,30 +40,49 @@ export function makeLeafTexture(r: Rand): THREE.DataTexture {
   };
   const C = S / 2;
   tile(Leaf.Pine, (line) => {
-    for (let k = 0; k < 36; k++) {
-      const a = k * 2.4 + r() * 0.6, q = Math.sqrt((k + 0.4) / 36) * 92, x = C + Math.cos(a) * q, y = C + Math.sin(a) * q * 0.8, sh = 0.36 + 0.5 * (k % 5) / 4 + 0.12 * r(), L = 15 + r() * 9;
-      if (k % 2) line(C, C + 10, x, y, 1.8, 0.28);
-      for (let n = 0; n < 15; n++) { const b = Math.PI / 2 + (n / 14 - 0.5) * 3.7 + (r() - 0.5) * 0.25, l = L * (0.75 + r() * 0.35); line(x, y, x + Math.cos(b) * l, y - Math.sin(b) * l, 1.5, sh * (0.8 + 0.4 * Math.sin(b)), 0.4); }
+    // tufts at the ends of twigs, needles fanned out and up from each, with gaps for the sky
+    for (let k = 0; k < 58; k++) {
+      const a = k * 2.4 + r() * 0.7, q = Math.sqrt((k + 0.3) / 58) * 188, x = C + Math.cos(a) * q, y = C + Math.sin(a) * q * 0.86;
+      if (k % 3 === 0) line(C + Math.cos(a) * q * 0.25, C + Math.sin(a) * q * 0.25 + 14, x, y, 2.4, 0.16);
+      const sh = 0.24 + 0.62 * (k % 7) / 6 + 0.12 * r(), L = 40 + r() * 20, aim = Math.PI / 2 + (r() - 0.5) * 1.1 - (x - C) * 0.0032;
+      for (let n = 0; n < 15; n++) { const b = aim + (n / 14 - 0.5) * 3.0 + (r() - 0.5) * 0.3, l = L * (0.62 + r() * 0.5) * (1 - 0.22 * Math.abs(n / 7 - 1)); line(x, y, x + Math.cos(b) * l, y - Math.sin(b) * l, 2.3, sh * (0.72 + 0.5 * Math.max(0, Math.sin(b)) + 0.14 * r()), 0.35); }
     }
   });
   tile(Leaf.Round, (line, oval) => {
-    for (let k = 0; k < 9; k++) { const a = r() * 6.283; line(C, C, C + Math.cos(a) * 88, C + Math.sin(a) * 88, 2.2, 0.25); }
-    for (let k = 0; k < 150; k++) {
-      // sprays reaching out along the twigs, with sky between them
-      const g = k % 9, a = g * 0.698 + 0.3 * Math.sin(g * 5) + (r() - 0.5) * 0.62, q = Math.pow(r(), 0.7) * (84 + 24 * Math.sin(g * 2.3)), l = 7.5 + r() * 5.5;
-      oval(C + Math.cos(a) * q, C + Math.sin(a) * q, a + (r() - 0.5) * 2.4, l, l * 0.58, 0.30 + 0.62 * (k / 150) + 0.12 * r());
+    // twigs that fork, and on them small leaves cut into three lobes, a few together at each spur
+    const spurs: [number, number, number][] = [];
+    for (let k = 0; k < 13; k++) {
+      let a = k * 0.4833 + (r() - 0.5) * 0.3, x = C, y = C;
+      const n = 5 + Math.floor(r() * 3);
+      for (let i = 0; i < n; i++) {
+        const X = x + Math.cos(a) * 34, Y = y + Math.sin(a) * 34; line(x, y, X, Y, 2.6 - i * 0.3, 0.14, 0.8);
+        for (let j = 0; j < 3; j++) { const b = a + (j - 1) * 0.95 + (r() - 0.5) * 0.4, l = j === 1 ? 6 : 14 + r() * 20; spurs.push([X + Math.cos(b) * l, Y + Math.sin(b) * l, b]); if (j !== 1) line(X, Y, X + Math.cos(b) * l, Y + Math.sin(b) * l, 1.3, 0.16, 0.7); }
+        x = X; y = Y; a += (r() - 0.5) * 0.62;
+      }
     }
-    for (let k = 0; k < 26; k++) { const a = r() * 6.283, q = Math.sqrt(r()) * 90, x = C + Math.cos(a) * q, y = C + Math.sin(a) * q; for (let n = 0; n < 5; n++) oval(x + Math.cos(n * 1.257) * 3.6, y + Math.sin(n * 1.257) * 3.6, n * 1.257, 3.6, 2.7, 0.9 + 0.1 * r(), 1); }
+    const leaves = spurs.flatMap(([x, y, b]) => Array.from({ length: 3 }, () => [x + (r() - 0.5) * 17, y + (r() - 0.5) * 17, b + (r() - 0.5) * 2.2, r()]));
+    leaves.forEach(([x, y, b, q], i) => {
+      const l = 7.5 + q * 3.5, sh = 0.18 + 0.60 * (i * 0.618 % 1) + 0.16 * r();
+      for (const [t, m] of [[-0.75, 0.68], [0.75, 0.68], [0, 1]]) oval(x + Math.cos(b + t) * l * 0.55, y + Math.sin(b + t) * l * 0.55, b + t, l * m, l * 0.42, sh);
+    });
+    for (let k = 0; k < 34; k++) { const [x, y] = spurs[Math.floor(r() * spurs.length)]; for (let j = 0; j < 4; j++) { const X = x + (r() - 0.5) * 20, Y = y + (r() - 0.5) * 20; for (let n = 0; n < 5; n++) oval(X + Math.cos(n * 1.257) * 3.0, Y + Math.sin(n * 1.257) * 3.0, n * 1.257, 3.0, 2.3, 0.82 + 0.18 * r(), 1); } }
   });
   tile(Leaf.Gorse, (line, oval) => {
-    for (let k = 0; k < 40; k++) {
-      const a = r() * 6.283, q = Math.sqrt(r()) * 58, x = C + Math.cos(a) * q, y = C + Math.sin(a) * q, b = a + (r() - 0.5) * 1.2, L = 28 + r() * 20, sh = 0.35 + 0.55 * (k / 58);
-      line(x, y, x + Math.cos(b) * L, y + Math.sin(b) * L, 2.4, sh);
-      for (let n = 1; n < 9; n++) { const u = n / 9, sx = x + Math.cos(b) * L * u, sy = y + Math.sin(b) * L * u, c = b + (n & 1 ? 0.85 : -0.85); line(sx, sy, sx + Math.cos(c) * 12, sy + Math.sin(c) * 12, 1.6, sh * 1.1); }
+    // dark spikes, spine upon spine, and the pea flowers crowded along the ends of them
+    const ends: [number, number, number, number, number][] = [];
+    for (let k = 0; k < 84; k++) {
+      const a = r() * 6.283, q = Math.sqrt(r()) * 128, x = C + Math.cos(a) * q, y = C + Math.sin(a) * q, b = -Math.PI / 2 + (x - C) * 0.007 + (r() - 0.5) * 1.3, L = 58 + r() * 40, sh = 0.16 + 0.60 * (k / 84);
+      line(x, y, x + Math.cos(b) * L, y + Math.sin(b) * L, 2.6, sh * 0.8);
+      for (let n = 1; n < 19; n++) { const u = n / 19, sx = x + Math.cos(b) * L * u, sy = y + Math.sin(b) * L * u, c = b + (n & 1 ? 0.8 : -0.8) + (r() - 0.5) * 0.3, l = 17 * (1 - 0.45 * u); line(sx, sy, sx + Math.cos(c) * l, sy + Math.sin(c) * l, 1.5, sh * (0.85 + 0.45 * u), 0.3); }
+      ends.push([x, y, b, L, k]);
     }
-    for (let k = 0; k < 88; k++) { const a = r() * 6.283, q = Math.sqrt(r()) * 90, l = 3.6 + r() * 2.2; oval(C + Math.cos(a) * q, C + Math.sin(a) * q, r() * 6.283, l, l * 0.72, 0.62 + 0.38 * r(), 1); }
+    for (const [x, y, b, L, k] of ends) if (k % 5 > 1) for (let n = 0; n < 4; n++) {
+      const u = 0.42 + 0.58 * r(), sd = r() < 0.5 ? -1 : 1, X = x + Math.cos(b) * L * u - Math.sin(b) * sd * 5, Y = y + Math.sin(b) * L * u + Math.cos(b) * sd * 5, c = b + sd * (0.5 + r() * 0.5), l = 5.2 + r() * 2.6, sh = 0.62 + 0.3 * r();
+      oval(X, Y, c, l, l * 0.62, sh, 1); oval(X + Math.cos(c - 0.9) * l * 0.7, Y + Math.sin(c - 0.9) * l * 0.7, c - 0.9, l * 0.62, l * 0.42, sh * 1.12, 1);
+    }
   });
-  tile(Leaf.Frond, (line) => {
+  tile(Leaf.Frond, (pen) => {
+    const S = 256, C = 128, line = (a: number, b: number, c: number, d: number, w: number, sh: number, tip?: number) => pen(a * 2, b * 2, c * 2, d * 2, w * 2, sh, tip);
     // a long triangle: side fronds in pairs with sky between them, each toothed and drawn out to a point
     line(C, S - 8, C, 12, 3.0, 0.34, 0.3);
     for (let n = 0; n < 15; n++) {

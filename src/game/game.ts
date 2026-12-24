@@ -21,7 +21,8 @@ import {
 import type { Hint, Ui } from '../ui/ui';
 import { Glints, type Glint } from './glints';
 import { Kick } from './kick';
-import { ledger, seeDawn, type Line } from './ledger';
+import { ledger, see, seen, type Line } from './ledger';
+import { childrenOfLir } from './lir';
 import { Places } from './places';
 import { RISE, Risers } from './risers';
 import { storeSave, type SaveData } from './save';
@@ -157,6 +158,7 @@ export class Game {
     this.placeRisers();
     this.addPetting();
     this.addTomb();
+    this.addLough();
     this.addPonies();
     this.addVisits();
     this.listen();
@@ -591,6 +593,33 @@ export class Game {
     });
   }
 
+  /** On the flat stone by the lough she can wait for the evening, and for who comes with it. */
+  private addLough(): void {
+    const { state, world, life } = this;
+    const seat = (world.object?.userData.lough as { seat?: { x: number; y: number; z: number } } | undefined)?.seat;
+    if (!world.sites.lough || !seat || !life.swans) return;
+    this.usables.push({
+      position: new THREE.Vector3(seat.x, seat.y, seat.z), radius: 3, rank: 2,
+      label: () => (state.player.grounded && (this.finished || (state.lit > 0 && state.lit < 5)) ? 'Wait for the evening' : null),
+      act: () => this.director.run(this.evening()),
+    });
+  }
+
+  private evenings = seen('lir') ? 1 : 0;
+  private *evening(): Scene {
+    this.asides.hush();
+    this.input.clear();
+    this.whistleRest = 0;
+    yield* childrenOfLir({
+      ctx: this.ctx, state: this.state, world: this.world, life: this.life, story: this.story, camera: this.camera, weather: this.weather, clock: this.clock,
+      fade: (to, seconds) => this.fade(to, seconds), cinematic: (on) => this.cinematic(on), place: (at, yaw) => this.player.place(at, yaw),
+      gesture: (kind, seconds) => this.gesture(kind, seconds), say: (lines) => this.ui.say(lines), hint: (on) => this.ui.hint(on ? 'whistle' : null),
+      whistled: () => this.input.take('whistle') || this.input.take('confirm') || this.input.take('use'), whistle: () => this.whistle(), before: this.evenings, finished: this.finished,
+    });
+    this.evenings += 1;
+    if (see('lir')) this.ui.toast('New colours: the swan');
+  }
+
   private *midwinter(): Scene {
     const { tomb } = this.world.sites;
     const { chamber, yaw } = tomb!;
@@ -631,7 +660,7 @@ export class Game {
       ? [{ text: 'They carried every stone of it up here, for this.', hold: 4 }, { text: "It's never once been late.", hold: 3.6 }]
       : [{ text: 'Five thousand years.', hold: 3 }, { text: "And it's never once been late.", hold: 3.8 }]);
     yield 8;
-    if (seeDawn()) this.ui.toast('New colours: the spiral');
+    if (see('dawn')) this.ui.toast('New colours: the spiral');
     yield* this.fade(1, 1.2);
     weather.day = was.day;
     weather.stormOverride = was.storm;

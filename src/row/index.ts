@@ -6,6 +6,7 @@ import { clamp, damp, dampAngle, lerp, smooth } from '../core/math';
 import type { Player } from '../core/player';
 import type { Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World } from '../core/types';
 import { Currach } from '../game/currach';
+import { Chase, gapText } from '../race/chase';
 import { findCourse, type Course, type Mark } from './course';
 import { clock, Hud } from './hud';
 import { Buoys } from './look';
@@ -57,6 +58,7 @@ class Rowing implements Sport {
 
   private hud: Hud;
   private buoys: Buoys;
+  private wisp: Chase;
   private rivals: Rival[] = [];
   private phase: Phase = 'line';
   private t = 0;
@@ -86,7 +88,8 @@ class Rowing implements Sport {
     this.random = ctx.rng('row');
     this.hud = new Hud(deps.screen);
     this.buoys = new Buoys(ctx, deps.world, deps.state, course);
-    this.object.add(this.buoys.object);
+    this.wisp = new Chase(ctx, `${KEY}run:${ctx.seed}`);
+    this.object.add(this.buoys.object, this.wisp.object);
   }
 
   prompt(): string | null {
@@ -141,6 +144,12 @@ class Rowing implements Sport {
     life.command({ do: 'follow' });
     this.hud.over(null);
     this.hud.tip('');
+    this.hud.wisp(null);
+    this.wisp.begin();
+  }
+
+  chase(run: string | null): void {
+    this.wisp.dared = run;
   }
 
   private moorAt(boat: Currach, side: number): void {
@@ -204,11 +213,13 @@ class Rowing implements Sport {
       const key = input.device === 'touch' ? 'Tap the ring' : input.device === 'gamepad' ? 'Press <kbd>A</kbd>' : 'Press <kbd>Space</kbd>';
       hud.tip(
         this.lost > 1.5 ? 'Back towards the buoy'
-        : this.time < 8 ? `${key} as the ring closes`
+        : this.time < 7 ? `${key} as the ring closes`
+        : this.time < 11 && this.wisp.on ? `The blue flame is ${this.wisp.dared ? 'your friend, rowing it' : 'you, on your best day'}`
         : this.streak > 5 && this.streak % 8 < 3 ? `${this.streak} clean strokes`
         : this.time > 11 && this.time < 16 ? 'In time is faster than hard'
         : '',
       );
+      this.wisp.track(this.time, this.s);
       if (this.s >= course.length - 1) this.home();
     }
     if (this.phase === 'home' && this.t > 3.6) {
@@ -223,6 +234,7 @@ class Rowing implements Sport {
     this.rivals.forEach((r, i) => (this.along[i] = r.s / course.length));
     this.along[2] = this.s / course.length;
     hud.race(place, this.time, this.along);
+    this.follow();
     state.player.velocity.set(Math.sin(afloat.yaw) * afloat.speed, 0, Math.cos(afloat.yaw) * afloat.speed);
   }
 
@@ -272,17 +284,30 @@ class Rowing implements Sport {
     this.t = 0;
     const won = this.finished === 1;
     this.ctx.events.emit('row:finish', { position: state.player.position, won });
-    this.ctx.events.emit('sport:result', { id: 'row', score: [100, 70, 45][this.finished - 1], note: `${['First', 'Second', 'Third'][this.finished - 1]}, in ${clock(time)}` });
     let best = Infinity;
     try {
       best = Number(localStorage.getItem(KEY + this.ctx.seed)) || Infinity;
       if (time < best) localStorage.setItem(KEY + this.ctx.seed, time.toFixed(2));
     } catch { /* Private windows keep nothing. */ }
+    const run = this.wisp.end(time < best);
+    this.ctx.events.emit('sport:result', { id: 'row', score: [100, 70, 45][this.finished - 1], note: `${['First', 'Second', 'Third'][this.finished - 1]}, in ${clock(time)}`, run });
     hud.shout(['First home!', 'Second', 'Third, but home'][this.finished - 1]);
     hud.tip(`${clock(time)}, with ${this.most} clean strokes together. ${time < best ? (best - time < 0.05 ? 'As near your best as makes no difference.' : best < Infinity ? `Your best yet, by ${(best - time).toFixed(1)} seconds.` : 'That is the time to beat.') : `Your best is ${clock(best)}.`}`);
     say([won
       ? { text: "Sorcha is looking at her own oars as if they said something.", hold: 4 }
       : { text: 'Your hands are in ribbons. You would do it again this minute.', hold: 4 }]);
+  }
+
+  /** The wisp goes round as she did, low over the water and a little to the outside. */
+  private follow(): void {
+    const { wisp, course, mark, hud } = this;
+    if (!wisp.on || this.phase === 'line') return;
+    const s = this.phase === 'race' ? wisp.at(this.time) : wisp.at(this.time + this.t);
+    if (s > course.length + 12) return wisp.hide();
+    const { position } = this.deps.boat.afloat;
+    course.at(s, LANES[2] - 0.4, mark);
+    wisp.show(mark.x, this.deps.state.tide + 0.75 + 0.12 * Math.sin(this.time * 1.9), mark.z, Math.hypot(mark.x - position.x, mark.z - position.z));
+    if (this.phase === 'race') hud.wisp(s / course.length, this.time > 4 ? gapText(wisp.gap(this.time, this.s), !!wisp.dared) : '');
   }
 
   private runRivals(dt: number, still: boolean): void {
@@ -373,9 +398,11 @@ class Rowing implements Sport {
     life.command({ do: 'follow' });
     this.rivals.forEach((r) => (r.boat.object.visible = false));
     this.hud.show(false);
+    this.wisp.hide();
   }
 
   dispose(): void {
     this.hud.dispose();
+    this.wisp.dispose();
   }
 }

@@ -4,6 +4,7 @@ import type { Input } from '../core/input';
 import { clamp, damp, dampAngle, lerp, smooth } from '../core/math';
 import type { Player } from '../core/player';
 import type { Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World } from '../core/types';
+import { Chase, gapText } from './chase';
 import { findCourse, type Course, type Mark } from './course';
 import { clock, Hud } from './hud';
 import { dress, GATE } from './look';
@@ -50,6 +51,7 @@ class Race implements Sport {
   active = false;
 
   private hud: Hud;
+  private wisp: Chase;
   private phase: Phase = 'line';
   private t = 0;
   private time = 0;
@@ -72,6 +74,8 @@ class Race implements Sport {
     this.random = ctx.rng('race');
     this.object = dress(ctx, deps.world, course);
     this.hud = new Hud(deps.screen);
+    this.wisp = new Chase(ctx, `${KEY}run:${ctx.seed}`);
+    this.object.add(this.wisp.object);
     for (const side of GATE) {
       const { x, z } = course.at(0, side, this.mark);
       const y = deps.world.heightAt(x, z);
@@ -123,6 +127,12 @@ class Race implements Sport {
     life.command({ do: 'follow' });
     this.hud.over(null);
     this.hud.tip('');
+    this.hud.wisp(null);
+    this.wisp.begin();
+  }
+
+  chase(run: string | null): void {
+    this.wisp.dared = run;
   }
 
   private toLine(): void {
@@ -196,10 +206,12 @@ class Race implements Sport {
         this.lost > 1.2 ? 'Back between the flags'
         : this.time < 5 ? `${run} to gallop. Ease off before its wind is gone.`
         : this.blown ? 'Blown. Give it a moment.'
+        : this.time > 5 && this.time < 9 && this.wisp.on ? `The blue flame is ${this.wisp.dared ? 'your friend, riding it' : 'you, on your best day'}`
         : this.time > 7 && this.time < 13 ? 'The wet sand by the water is quicker'
         : course.bend(this.s + 32) < 14 && this.s < course.lap ? 'Round the red flag. Ease off to turn'
         : '',
       );
+      this.wisp.track(this.time, this.s);
       if (this.s >= course.length - 2) this.home();
     }
     if (this.phase === 'home' && this.t > 3.4) {
@@ -212,6 +224,7 @@ class Race implements Sport {
     for (let i = 0; i < RIVALS; i++) this.along[i] = this.rivals[i].s / course.length;
     this.along[RIVALS] = this.s / course.length;
     hud.race(place, course.laps > 1 ? `Lap ${Math.min(course.laps, 1 + Math.floor(Math.max(0, this.s) / course.lap))} of ${course.laps}` : '', this.time, this.along, this.wind, this.blown);
+    this.follow();
     if (this.phase === 'home' && this.t === 0 && words) say(place === 0 ? words.won : words.lost);
   }
 
@@ -222,14 +235,27 @@ class Race implements Sport {
     this.phase = 'home';
     this.t = 0;
     this.ctx.events.emit('race:finish', { position: this.deps.state.player.position, won: this.finished === 1 });
-    this.ctx.events.emit('sport:result', { id: 'race', score: [100, 75, 55, 40][this.finished - 1], note: `${['First', 'Second', 'Third', 'Last'][this.finished - 1]}, in ${clock(time)}` });
     let best = Infinity;
     try {
       best = Number(localStorage.getItem(KEY + this.ctx.seed)) || Infinity;
       if (time < best) localStorage.setItem(KEY + this.ctx.seed, time.toFixed(2));
     } catch { /* Private windows keep nothing. */ }
+    const run = this.wisp.end(time < best);
+    this.ctx.events.emit('sport:result', { id: 'race', score: [100, 75, 55, 40][this.finished - 1], note: `${['First', 'Second', 'Third', 'Last'][this.finished - 1]}, in ${clock(time)}`, run });
     hud.shout(['First home!', 'Second', 'Third', 'Last, but home'][this.finished - 1]);
     hud.tip(`${clock(time)}. ${time < best ? (best < Infinity ? `Your best yet, by ${(best - time).toFixed(1)} seconds.` : 'That is the time to beat.') : `Your best is ${clock(best)}.`}`);
+  }
+
+  /** The wisp goes round as she did, at the height of a rider. */
+  private follow(): void {
+    const { wisp, course, mark, hud, deps } = this;
+    if (!wisp.on || this.phase === 'line') return;
+    const s = wisp.at(this.phase === 'race' ? this.time : this.time + this.t);
+    if (s > course.length + 20) return wisp.hide();
+    const { position } = deps.state.player;
+    course.at(s, STALLS[RIVALS], mark);
+    wisp.show(mark.x, deps.world.heightAt(mark.x, mark.z) + 1.35 + 0.15 * Math.sin(this.time * 1.9), mark.z, Math.hypot(mark.x - position.x, mark.z - position.z));
+    if (this.phase === 'race') hud.wisp(s / course.length, this.time > 4 ? gapText(wisp.gap(this.time, this.s), !!wisp.dared) : '');
   }
 
   private runRivals(dt: number, still: boolean): void {
@@ -317,9 +343,11 @@ class Race implements Sport {
     this.deps.player.pace = 1;
     this.deps.life.racers?.clear();
     this.hud.show(false);
+    this.wisp.hide();
   }
 
   dispose(): void {
     this.hud.dispose();
+    this.wisp.dispose();
   }
 }

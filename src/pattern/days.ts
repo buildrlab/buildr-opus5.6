@@ -27,12 +27,16 @@ const EVENTS: Event[] = [
   { id: 'bodhran', name: 'One tune on the bodhrán', about: 'As near the beat as you can', hour: 0.785, mark: '\u{1F941}' },
   { id: 'dance', name: 'One dance on the half-door', about: 'Every step in time', hour: 0.795, mark: '\u{1F483}' },
   { id: 'puca', name: 'A ride on the Púca', about: 'For the lights, and for the clock', hour: 0.9, mark: '\u{1F40E}' },
+  { id: 'callout', name: 'The call-out', about: 'Three in the water, and one boat', hour: 0.925, mark: '\u{1F6DF}' },
 ];
 /** Games that came later, and the first day they can be on: a day's five never change once it has begun. */
-const SINCE: Record<string, string> = { row: '2026-12-25' };
+const SINCE: Record<string, string> = { row: '2026-12-25', callout: '2026-12-26' };
 const ALWAYS = ['race', 'pitch'];
 
-export interface Entry extends Event { score: number | null; note: string }
+/** `picked` rings the better of two. */
+export interface Entry extends Event { score: number | null; note: string; picked?: boolean }
+/** A game that has a short, fair way of being played by two people on different days. */
+export const eventFor = (id: string): Event | undefined => (id === 'pitch' ? undefined : EVENTS.find((e) => e.id === id));
 
 const two = (n: number): string => String(n).padStart(2, '0');
 export const today = (d = new Date()): string => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;

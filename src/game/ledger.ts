@@ -16,13 +16,14 @@ const SWIMMERS = FISH.filter((f) => f.id !== 'boot');
 
 export const marksBeaten = (): number => Math.min(MARKS, read<string[]>('skerrylight:slate', []).length);
 const fishCaught = (): Record<string, number> => read('skerrylight:fish', {});
-const DAWN = 'skerrylight:dawn';
-export const dawnSeen = (): boolean => read(DAWN, false);
+/** What happens at an old place, if she waits for it. */
+export type Wonder = 'dawn' | 'lir';
+export const seen = (wonder: Wonder): boolean => read(`skerrylight:${wonder}`, false);
 /** True the first time. */
-export function seeDawn(): boolean {
-  if (dawnSeen()) return false;
+export function see(wonder: Wonder): boolean {
+  if (seen(wonder)) return false;
   try {
-    localStorage.setItem(DAWN, 'true');
+    localStorage.setItem(`skerrylight:${wonder}`, 'true');
   } catch { /* storage is off: she still saw it */ }
   return true;
 }

@@ -23,7 +23,8 @@ export class Hud {
     this.root.innerHTML = /* html */ `
       <p class="r-place" data-r="place"></p>
       <p class="r-clock" data-r="clock"></p>
-      <div class="r-track" data-r="track" aria-hidden="true">${SILKS.map((c) => `<i style="--c:${c}"></i>`).join('')}</div>
+      <p class="r-gap" data-r="gap"></p>
+      <div class="r-track" data-r="track" aria-hidden="true">${SILKS.map((c) => `<i style="--c:${c}"></i>`).join('')}<b data-r="wisp" hidden></b></div>
       <p class="r-shout" data-r="shout" aria-live="assertive"></p>
       <div class="r-foot">
         <p class="r-tip" data-r="tip"></p>
@@ -32,7 +33,7 @@ export class Hud {
       </div>`;
     parent.append(this.root);
     this.root.querySelectorAll<HTMLElement>('[data-r]').forEach((e) => (this.el[e.dataset.r!] = e));
-    this.dots = [...this.el.track.children] as HTMLElement[];
+    this.dots = [...this.el.track.querySelectorAll('i')];
     this.root.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ask]');
       if (b) this.asked = b.dataset.ask as 'again' | 'leave';
@@ -84,6 +85,14 @@ export class Hud {
       last.blown = blown;
       el.wind.classList.toggle('blown', blown);
     }
+  }
+
+  /** How far on the wisp is, 0..1, or null if there is none. */
+  wisp(along: number | null, gap = ''): void {
+    const { wisp, gap: e } = this.el;
+    wisp.hidden = along === null;
+    if (along !== null) wisp.style.left = `${(Math.min(1, along) * 100).toFixed(1)}%`;
+    if (e.textContent !== gap) e.textContent = gap;
   }
 
   tip(html: string): void {

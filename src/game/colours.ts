@@ -1,5 +1,5 @@
 /** What she can wear: the oilskin she came in, or any county's colours. */
-import { dawnSeen, landedSalmon, marksBeaten } from './ledger';
+import { landedSalmon, marksBeaten, seen } from './ledger';
 import { wear } from '../life/player/dress';
 
 export interface Colours { id: string; name: string; main: number; trim: number }
@@ -25,7 +25,8 @@ export const COUNTIES: readonly Colours[] = ([
 /** Earned, not chosen. */
 export const PRIZES: readonly (Colours & { how: string; won(share: number): boolean })[] = [
   { id: 'silver', name: 'Salmon skin', main: 0xaab7bb, trim: 0x3c5158, how: 'Land the Old Bailiff', won: () => landedSalmon() },
-  { id: 'spiral', name: 'The spiral', main: 0xb8502c, trim: 0xf0c25a, how: 'See the sun come into the tomb', won: () => dawnSeen() },
+  { id: 'spiral', name: 'The spiral', main: 0xb8502c, trim: 0xf0c25a, how: 'See the sun come into the tomb', won: () => seen('dawn') },
+  { id: 'swan', name: 'Swan', main: 0xe6e8e6, trim: 0x20242a, how: 'Wait for the evening at the lough', won: () => seen('lir') },
   { id: 'cup', name: 'The cup', main: 0x23262b, trim: 0xd8d4c4, how: 'Beat every mark on the slate', won: () => marksBeaten() >= 7 },
   { id: 'gold', name: "Keeper's gold", main: 0xd99a1c, trim: 0x6d1530, how: 'Do everything there is to do', won: (share) => share >= 100 },
 ];

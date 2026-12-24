@@ -11,7 +11,10 @@
 /* The buoy. */
 .w-track::after { content: ''; position: absolute; left: 50%; top: -5px; width: 9px; height: 14px; margin-left: -4px; border-radius: 5px 5px 2px 2px; background: #f08a2c; }
 .w-track i { position: absolute; z-index: 1; left: 0; top: 50%; width: 13px; height: 13px; margin: -6.5px; border-radius: 50%; border: 2px solid #fffaf0; background: var(--c); }
-.w-track i:last-child { width: 19px; height: 19px; margin: -9.5px; }
+.w-track b { position: absolute; z-index: 1; left: 0; top: 50%; width: 9px; height: 15px; margin: -9px -4.5px; border-radius: 50% 50% 50% 50% / 70% 70% 32% 32%; background: #c9f4ff; box-shadow: 0 0 9px 3px #4fc3f0; }
+.w-track b[hidden] { display: none; }
+.w-gap { position: absolute; top: calc(var(--safe) + 90px); left: calc(var(--safe) + 3px); font: 500 16px/1.2 'Alegreya Sans', sans-serif; font-variant-numeric: lining-nums tabular-nums; color: #c9f4ff; }
+.w-track i:last-of-type { width: 19px; height: 19px; margin: -9.5px; }
 .w-shout { position: absolute; top: 20vh; left: 0; right: 0; text-align: center; font: italic clamp(44px, 8vw, 104px)/1.1 'Fell', Georgia, serif; opacity: 0; transition: opacity 0.35s; }
 .w-shout.on { opacity: 1; }
 #ui .w-ring { position: absolute; left: 50%; bottom: calc(var(--safe) + 62px); width: 92px; height: 92px; margin-left: -46px; padding: 0; border: 3px solid rgb(235 230 214 / 0.9); border-radius: 50%; background: rgb(7 20 25 / 0.34); box-shadow: 0 0 0 5px rgb(7 20 25 / 0.22); opacity: 0; transition: opacity 0.4s; pointer-events: none; touch-action: none; }

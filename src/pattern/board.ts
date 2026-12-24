@@ -14,6 +14,7 @@ export interface Page {
   just?: number;
   /** Shown as a button that hands it to a friend. */
   share?: string;
+  shareLabel?: string;
   buttons: { label: string; go(): void }[];
 }
 
@@ -36,18 +37,18 @@ export class Board {
     deps.input.clear();
     const sum = list.reduce((n, e) => n + (e.score ?? 0), 0);
     const box = deps.open('pattern-layer', /* html */ `
-      <section class="pattern" role="dialog" aria-label="Pattern Day">
+      <section class="pattern" role="dialog" aria-label="${page.title}">
         <header><h2>${page.title}</h2><p class="when">${page.date}</p></header>
         ${page.text ? `<p class="about${page.share ? ' told' : ''}">${page.text}</p>` : ''}
         <ol>${list.map((e, i) => `
-          <li class="${e.score === null ? (i === next ? 'next' : '') : i === just ? 'done just' : 'done'}">
+          <li class="${e.score === null ? (i === next || e.picked ? 'next' : '') : i === just ? 'done just' : 'done'}">
             ${deps.picture(e.id)}
             <div><b>${e.name}</b><small>${e.score === null ? e.about : e.note}</small></div>
             <strong>${e.score === null ? '' : e.score}</strong>
           </li>`).join('')}
         </ol>
         ${just === undefined ? '' : `<p class="sum">${sum} so far</p>`}
-        <div class="row">${page.buttons.map((b, i) => `<button${i ? '' : ' class="main"'} data-i="${i}">${b.label}</button>`).join('')}${page.share ? '<button data-a="share">Send it to a friend</button>' : ''}</div>
+        <div class="row">${page.buttons.map((b, i) => `<button${i ? '' : ' class="main"'} data-i="${i}">${b.label}</button>`).join('')}${page.share ? `<button data-a="share">${page.shareLabel ?? 'Send it to a friend'}</button>` : ''}</div>
         ${page.note ? `<p class="note">${page.note}</p>` : ''}
       </section>`);
     page.buttons.forEach((b, i) => {
@@ -61,7 +62,7 @@ export class Board {
     const share = box.querySelector<HTMLButtonElement>('[data-a=share]');
     share?.addEventListener('click', () => {
       deps.click();
-      void this.send(page.share!, share);
+      void send(page.share!, share, deps.input);
     });
     const mark = just === undefined ? null : box.querySelector<HTMLElement>('.just strong');
     if (mark) this.count(mark, list[just!].score ?? 0);
@@ -79,21 +80,22 @@ export class Board {
     };
     tick();
   }
+}
 
-  private async send(text: string, button: HTMLButtonElement): Promise<void> {
-    if (this.deps.input.device === 'touch' && navigator.share) {
-      try {
-        await navigator.share({ text });
-        return;
-      } catch (e) {
-        if ((e as Error).name === 'AbortError') return;
-      }
-    }
+/** Hands words to whatever the phone shares with, or puts them on the clipboard. The button says which. */
+export async function send(text: string, button: HTMLButtonElement, input: Input): Promise<void> {
+  if (input.device === 'touch' && navigator.share) {
     try {
-      await navigator.clipboard.writeText(text);
-      button.textContent = 'Copied, ready to paste';
-    } catch {
-      button.textContent = 'This browser won’t copy it';
+      await navigator.share({ text });
+      return;
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return;
     }
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    button.textContent = 'Copied, ready to paste';
+  } catch {
+    button.textContent = 'This browser won’t copy it';
   }
 }

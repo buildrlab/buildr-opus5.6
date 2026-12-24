@@ -943,6 +943,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     },
     causeway() {}, // drawn by causeway.ts
     tomb() {}, // drawn by tomb.ts
+    lough() {}, // drawn by lough.ts
     tractor(b: Builder, _q: Ruin, y: number) {
       // the little grey tractor every farm had, left where it stopped
       const g = groundFor(b, y), y0 = Math.min(g(-0.7, -0.6), g(0.7, -0.6), g(0, 1.2)) - 0.07, GREY = 0x8d9698, RUST = 0x8a4a2a, DARK = 0x2a2b2c;

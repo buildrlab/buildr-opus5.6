@@ -23,6 +23,7 @@ export const PAGES: Record<SightKind, Page> = {
   crab: { irish: 'Portán', english: 'crab', where: 'On the seabed, while the tide is out' },
   gull: { irish: 'Faoileán', english: 'gull', where: 'Look up' },
   swallow: { irish: 'Fáinleog', english: 'swallow', where: 'Low over the moor road and round the pub, while it’s fine' },
+  swan: { irish: 'Eala', english: 'swan', where: 'On the lough under the crag, up on the mountain' },
   gannet: { irish: 'Gainéad', english: 'gannet', where: 'Off the cliffs, after the third light' },
   puffin: { irish: 'Puifín', english: 'puffin', where: 'At the cliff edge, after the third light' },
   eagle: { irish: 'Iolar', english: 'eagle', where: 'Circling, high over your head' },

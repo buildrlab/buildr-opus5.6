@@ -3,11 +3,13 @@ import * as THREE from 'three';
 import { dampAngle } from '../core/math';
 import type { Ctx, GameState, Life, StoryLine, World } from '../core/types';
 import { favours, type Favour } from '../story/favours';
+import { seen } from '../game/ledger';
+import { lir } from '../story/lir';
 import { christmas, people, type Person, type PersonId } from '../story/people';
 
 /** Asked of her, done but not told, told. */
 type Step = 'asked' | 'done' | 'told';
-interface Kept { met: PersonId[]; steps: Record<string, Step>; twist: string[]; turn: Record<string, number>; yule?: Record<string, number> }
+interface Kept { met: PersonId[]; steps: Record<string, Step>; twist: string[]; turn: Record<string, number>; yule?: Record<string, number>; lir?: PersonId[] }
 
 export interface FolkDeps {
   world: World;
@@ -188,6 +190,11 @@ export class Folk {
   private chat(who: Person, turn: number): StoryLine[] {
     const season = this.season(who);
     if (season.length) return season;
+    const heard = lir.others[who.id];
+    if (heard && seen('lir') && !this.kept.lir?.includes(who.id)) {
+      (this.kept.lir ??= []).push(who.id);
+      return heard;
+    }
     const { state } = this.deps;
     const { when } = who;
     const day = state.dayTime % 1;

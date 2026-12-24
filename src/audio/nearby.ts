@@ -12,6 +12,9 @@ const WRECK = 13;
 /** Pools ring in the tune's own notes. */
 const POOL_NOTES = [81, 83, 86, 88, 93] as const;
 
+/** Next to the streams, which go up to 1. */
+const LOUGH_FALL = 1.35;
+
 interface Grove { x: number; z: number; r: number }
 interface Fall { x: number; y: number; z: number; size: number }
 
@@ -29,6 +32,7 @@ export class Nearby {
   private nextCry = 0;
   private leaves: { level: GainNode; pan: StereoPannerNode; colour: BiquadFilterNode } | undefined;
   private water: { level: GainNode; pan: StereoPannerNode; colour: BiquadFilterNode } | undefined;
+  private weight: { level: GainNode; pan: StereoPannerNode; colour: BiquadFilterNode } | undefined;
   private nextSong = 0;
   private nextTwig = 0;
 
@@ -123,8 +127,9 @@ export class Nearby {
 
   /** The nearest falling water. */
   private falls(state: GameState, t: number, hush: number) {
-    const falls = this.world?.object?.userData.falls as Fall[] | undefined;
-    if (!falls?.length) return;
+    const streams = (this.world?.object?.userData.falls as Fall[] | undefined) ?? [], lough = this.world?.sites.lough?.fall;
+    const falls = lough ? [...streams, { x: lough.x, y: lough.y, z: lough.z, size: LOUGH_FALL }] : streams;
+    if (!falls.length) return;
     let at: Fall | undefined, d = 90;
     for (const f of falls) { const x = this.mixer.distance(f); if (x < d) { d = x; at = f; } }
     if (!at && !this.water) return;
@@ -132,6 +137,9 @@ export class Nearby {
     if (!this.water) return;
     const size = at?.size ?? 0;
     this.water.level.gain.setTargetAtTime(at ? ((0.25 + 0.75 * size) * (1 - 0.8 * hush)) / (1 + (d / (6 + 12 * size)) ** 1.7) : 0, t, 0.3);
+    // Weight, for one that has any: felt in the chest close by, and gone by the time you are round the shore.
+    if (size > 1) this.weight ??= this.noise('lowpass', 150, 0.6);
+    this.weight?.level.gain.setTargetAtTime(at && size > 1 ? (1.5 * (1 - 0.8 * hush)) / (1 + (d / 13) ** 2.2) : 0, t, 0.3);
     if (!at) return;
     const p = state.player.position;
     this.water.colour.frequency.setTargetAtTime((1500 - 700 * size) * (0.6 + 0.8 * Math.exp(-d / 25)), t, 0.4);

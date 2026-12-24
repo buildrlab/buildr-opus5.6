@@ -1,5 +1,6 @@
 import type { Story } from '../core/types';
 import type { Rng } from '../core/rng';
+import { lir } from './lir';
 
 /*
  * The player's gran was Una, the child the five keepers sent away in a storm. The keepers never learned that she
@@ -518,6 +519,15 @@ export const story: Story = {
       [{ text: 'That was an owl. It was only an owl.', hold: 3.3 }, { text: "I'm telling Bosun, not me.", hold: 3.0 }],
       [{ text: "If I made a noise like that, I'd hunt at night too.", hold: 4.3 }],
     ],
+    otter: [
+      [{ text: 'Dobharchú, Gran called them. The water hound.', hold: 4.3 }, { text: 'Bosun says there is only the one dog on this island.', hold: 4.3 }],
+      [{ text: 'An otter. He had a fish, and somewhere to be.', hold: 4.3 }],
+      [{ text: 'He looked at me the way you look at rain.', hold: 3.8 }],
+    ],
+    swallow: [
+      [{ text: 'All the way to Africa, and back to the same door.', hold: 4.3 }, { text: 'And no luggage.', hold: 2.8 }],
+      [{ text: 'Swallows. They fly like somebody signing their name.', hold: 4.6 }],
+    ],
     grove: [
       [{ text: 'Trees. They all lean the one way,', hold: 3.3 }, { text: 'like people listening at a wall.', hold: 3.3 }],
       [{ text: "It's quieter in here.", hold: 3.0 }, { text: 'The wind has to ask.', hold: 3.0 }],
@@ -534,6 +544,8 @@ export const story: Story = {
     penned: [{ text: 'Five in, and the gate shut.', hold: 2.8 }, { text: 'Bosun would like to do it again. Bosun would like to do it forever.', hold: 4.6 }],
     late: [{ text: 'Time.', hold: 1.8 }, { text: 'The sheep say it was a lovely walk.', hold: 3.4 }],
   },
+
+  lir,
 
   tune: (rng: Rng) => [...rng.pick(TUNES)],
 };
