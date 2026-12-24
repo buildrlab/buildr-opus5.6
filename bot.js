@@ -164,7 +164,9 @@
       if ((visit += dt) > 4) game.sport.stop();
       return;
     }
-    if (label && !(visit > 4 && /^Kick|^Take up|^Race|^Bowl|^Run|^Go in/.test(label)) && !/^Bowl|^Pet|^Read|^Kick a|^Take up|^Take the currach/.test(label) && !/Ring/.test(label) && wait <= 0) {
+    // A pony will not go over the cliff, so she stays off them there.
+    const brink = label === 'Ride the pony' && state.lit === 2 && game.respawn;
+    if (label && !brink && !(visit > 4 && /^Kick|^Take up|^Race|^Bowl|^Run|^Go in/.test(label)) && !/^Bowl|^Pet|^Read|^Kick a|^Take up|^Take the currach/.test(label) && !/Ring/.test(label) && wait <= 0) {
       input.press('use');
       wait = 0.6;
     }
