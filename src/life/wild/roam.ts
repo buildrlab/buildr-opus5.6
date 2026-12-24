@@ -65,7 +65,7 @@ interface Beast {
   shown: boolean;
 }
 
-const COATS: number[][] = [
+export const COATS: number[][] = [
   // coat, 0, mane, 0, patches, how much of them. Greys and duns first, as in Connemara.
   [0.58, 0.58, 0.57, 0, 0.7, 0.69, 0.66, 0, 0.2, 0.205, 0.22, -0.66], // dapple grey
   [0.46, 0.31, 0.16, 0, 0.075, 0.05, 0.034, 0, 1, 1, 1, 0], // dun
@@ -588,6 +588,8 @@ class Saddle implements Ride {
 export class Roam implements Ponies {
   readonly object = new THREE.Group();
   readonly bands: Band[] = [];
+  /** The shape of a pony, for others that need one. */
+  readonly pony: Animal;
   private crowds: Crowd[] = [];
   private geos: THREE.BufferGeometry[] = [];
   private herd: Beast[] = [];
@@ -595,6 +597,7 @@ export class Roam implements Ponies {
   ride: Saddle | null = null;
   /** The last one ridden: it is the one that comes when you whistle. */
   friend: Beast | null = null;
+  private from = new THREE.Vector3();
   closest: Beast | null = null;
   /** The head of the nearest animal, other than the one being ridden, and how far it is. */
   readonly sight = new THREE.Vector3();
@@ -642,6 +645,7 @@ export class Roam implements Ponies {
     };
 
     const P = make(pony(high ? 0.023 : low ? 0.036 : 0.028, hair), 7);
+    this.pony = P[1];
     const near = band('pony', first, 0.42, 9, 24, 0.4);
     for (let i = 0; near && i < (low ? 3 : 4); i++) this.herd.push(near.add(...P, [1, 1.04, 0.97, 0.93][i], COATS[i].slice()));
     const moor = band('pony', second, 0.45, 10, 30, 0.45);
@@ -807,12 +811,13 @@ export class Roam implements Ponies {
 
   // ---- riding ----------------------------------------------------------------------
 
+  /** With a reach of more than 100 m it is the nearest pony anywhere, to be set down where it is wanted before it is mounted. */
   near(position: THREE.Vector3, reach = 2.6): Pony | null {
     if (this.ride) return null;
     let best: Beast | null = null;
     let least = reach;
     for (const b of this.herd) {
-      if (Math.abs(b.q.at.y - position.y) > 1.6 || b.q.speed > 3) continue;
+      if (reach <= 100 && (Math.abs(b.q.at.y - position.y) > 1.6 || b.q.speed > 3)) continue;
       const d = Math.hypot(b.q.at.x - position.x, b.q.at.z - position.z);
       if (d < least) {
         least = d;
@@ -821,6 +826,7 @@ export class Roam implements Ponies {
     }
     if (!best) return null;
     const q = best.q;
+    this.from.copy(q.at);
     return {
       position: q.at,
       get yaw() {
@@ -835,6 +841,12 @@ export class Roam implements Ponies {
     const b = this.herd.find((o) => o.q.at === p.position) ?? this.herd[0];
     b.do = 'ridden';
     b.mate = null;
+    // Set down somewhere else: it stands there, with no walk to it.
+    if (b.q.at.distanceToSquared(this.from) > 4) {
+      b.q.speed = 0;
+      b.q.place(b.q.at, b.q.yaw);
+      b.shown = true;
+    }
     this.friend = b;
     this.ride = new Saddle(b, this);
     b.q.onStep = (_i, at) => {

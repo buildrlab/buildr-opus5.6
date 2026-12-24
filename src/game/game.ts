@@ -15,8 +15,8 @@ import { Player } from '../core/player';
 import type { Post } from '../core/post';
 import { Director, tween, type Scene } from '../core/script';
 import {
-  LIGHT_IDS, type Audio, type BeatId, type Card, type Ctx, type Gaa, type GameState, type Life, type LighthouseSite, type LightId,
-  type SightKind, type Spot, type Story, type VisitId, type World,
+  LIGHT_IDS, type Audio, type BeatId, type Card, type Ctx, type GameState, type Life, type LighthouseSite, type LightId,
+  type Pastime, type SightKind, type Sport, type Spot, type Story, type VisitId, type World,
 } from '../core/types';
 import type { Hint, Ui } from '../ui/ui';
 import { Glints, type Glint } from './glints';
@@ -26,7 +26,8 @@ import { RISE, Risers } from './risers';
 import { storeSave, type SaveData } from './save';
 import { DAY, Weather } from './weather';
 
-type Door = 'pitch' | 'music' | 'sea';
+/** A pastime's id, or one of the two that are part of the game itself. */
+type Door = string;
 
 /** When the session plays, and the hour the ending leaves the island at. */
 const EVENING = 0.785;
@@ -64,7 +65,6 @@ export class Game {
   /** True once the player is free to move. */
   started = false;
   onFinished: () => void = () => {};
-  private gaa: Gaa | null = null;
   /** Come for the pitch, not the story: nothing is saved over. */
   private visiting = false;
 
@@ -592,23 +592,25 @@ export class Game {
     this.camera.release(1.2);
   }
 
-  /** The Gaelic pitch joins once it is built. */
-  addPitch(gaa: Gaa): void {
-    this.gaa = gaa;
-    const spot = this.world.sites.pitch!;
+  private pastimes: Pastime[] = [];
+  /** The one they are playing at, if any. */
+  private sport: Sport | null = null;
+
+  /** Football, the race and the rest join once they are built. */
+  addPastime(pastime: Pastime): void {
+    const { sport, position, radius } = pastime;
+    this.pastimes.push(pastime);
     this.usables.push({
-      position: spot.position, radius: Math.hypot(spot.length, spot.width) * 0.6 + 6, rank: 3,
-      label: () => (this.state.player.grounded && !this.state.player.riding ? gaa.prompt(this.state.player.position) : null),
-      act: () => gaa.use(),
+      position, radius, rank: pastime.rank ?? 3,
+      label: () => (this.state.player.grounded && (pastime.mounted || !this.state.player.riding) ? sport.prompt(this.state.player.position) : null),
+      act: () => sport.use(),
     });
   }
 
-  private sport = false;
-  private updatePitch(dt: number): void {
-    const { gaa } = this;
-    if (!gaa) return;
-    if (gaa.active && !this.sport) {
-      this.sport = true;
+  private updatePastimes(dt: number): void {
+    const taken = this.pastimes.find((p) => p.sport.active)?.sport ?? null;
+    if (taken && taken !== this.sport) {
+      this.sport = taken;
       this.ui.sport(true);
       this.ui.prompt(null);
       this.ui.hint(null);
@@ -618,23 +620,22 @@ export class Game {
       this.camera.play((_, position, target) => {
         const step = clamp(this.state.time - last, 0, 0.05);
         last = this.state.time;
-        return gaa.camera(step, position, target);
+        return taken.camera(step, position, target);
       }, 0.8);
-    } else if (!gaa.active && this.sport) {
-      this.sport = false;
+    } else if (!taken && this.sport) {
+      this.sport = null;
       this.ui.sport(false);
       this.camera.behindPlayer();
       this.camera.release(0.8);
       this.input.clear();
     }
-    if (gaa.active) gaa.play(dt, this.input);
-    gaa.update(dt, this.state);
+    taken?.play(dt, this.input);
+    for (const p of this.pastimes) p.sport.update(dt, this.state);
   }
 
   /** What the title can take them straight to. */
   get doors(): { id: Door; label: string }[] {
-    const all: { id: Door; label: string }[] = [];
-    if (this.gaa && this.world.sites.pitch) all.push({ id: 'pitch', label: 'the Gaelic pitch' });
+    const all: { id: Door; label: string }[] = this.pastimes.map(({ id, label }) => ({ id, label }));
     if (this.life.session && this.bench) all.push({ id: 'music', label: 'the music at the pub' });
     if (this.currach) all.push({ id: 'sea', label: 'the currach' });
     return all;
@@ -653,22 +654,22 @@ export class Game {
     yield* this.fade(1, 0.8);
     this.undress();
     // For the music it is the evening after the story, when everybody is home.
-    const lit = door === 'music' ? 5 : 2;
+    const pastime = this.pastimes.find((p) => p.id === door);
+    const lit = pastime?.lit ?? (door === 'music' ? 5 : 2);
     LIGHT_IDS.slice(0, lit).forEach((id) => Object.assign(this.state.lights[id], { lit: 1, beam: 1 }));
     this.state.lit = lit;
     this.ui.setLit(lit);
     this.weather.advance(2, 1);
-    this.weather.day = door === 'music' ? EVENING : door === 'sea' ? 0.36 : 0.4;
+    this.weather.day = pastime?.hour ?? (door === 'music' ? EVENING : 0.36);
     this.weather.stormOverride = this.state.storm = 0;
     this.player.hasWing = true;
     this.state.player.flame = 0;
     this.started = true;
     this.ui.hud(true);
-    if (door === 'pitch') {
-      const spot = this.world.sites.pitch!;
-      // On the field, a kick away from the main goal.
-      const back = spot.length * 0.5 - 24;
-      this.arrive(spot.position.x + Math.sin(spot.yaw) * back, spot.position.z + Math.cos(spot.yaw) * back, spot.yaw);
+    if (pastime) {
+      const { x, z, yaw } = pastime.start;
+      this.arrive(x, z, yaw);
+      this.finished = lit > 4;
     } else if (door === 'music') {
       const { position, yaw } = this.bench!;
       this.arrive(position.x + Math.sin(yaw), position.z + Math.cos(yaw), yaw);
@@ -683,7 +684,7 @@ export class Game {
     this.camera.release(0);
     this.camera.behindPlayer();
     this.cinematic(false);
-    if (door === 'pitch') this.gaa?.begin?.();
+    pastime?.sport.begin?.();
     if (door === 'music') this.director.run(this.visitPlace('sit', this.bench!.position, () => this.sitAWhile(this.bench!)));
     if (door === 'sea') this.firstRow();
     yield* this.fade(0, 1.2);
@@ -754,7 +755,7 @@ export class Game {
     this.input.captureMouse = !on;
     if (on) {
       if (this.state.player.riding) this.player.dismount();
-      if (this.gaa?.active) this.gaa.stop();
+      this.pastimes.forEach((p) => p.sport.active && p.sport.stop());
       this.state.player.velocity.set(0, 0, 0);
       this.ui.prompt(null);
     }
@@ -942,6 +943,7 @@ export class Game {
   titleShot(): Shot {
     const { state } = this;
     this.weather.day = TITLE_HOUR;
+    state.title = true;
     this.weather.stormOverride = state.storm = 0.04;
     LIGHT_IDS.forEach((id) => Object.assign(state.lights[id], { lit: 1, beam: 1 }));
     const { cottage, landing } = this.world.sites;
@@ -1012,6 +1014,7 @@ export class Game {
   /** Away from the title: the light goes out of everything again. Call it in the dark. */
   private undress(): void {
     const { state } = this;
+    state.title = false;
     LIGHT_IDS.forEach((id) => Object.assign(state.lights[id], { lit: 0, beam: 0 }));
     state.player.gesture = 'none';
     this.weather.stormOverride = null;
@@ -2066,11 +2069,11 @@ export class Game {
 
     this.weather.update(dt);
     this.updateAim(dt);
-    if (this.started && !this.busy && !this.gaa?.active && this.input.take('whistle')) this.whistle();
-    this.updatePitch(dt);
+    if (this.started && !this.busy && !this.sport?.active && this.input.take('whistle')) this.whistle();
+    this.updatePastimes(dt);
     this.updateCurrach(dt);
     this.updateSession(dt);
-    const playing = this.gaa?.active ?? false;
+    const playing = !!this.sport?.active;
     if (p.mode !== 'still' && !playing) this.player.update(dt, this.input, this.camera.yaw);
     if (!playing) this.updateUse();
     this.updateFlame(dt);
@@ -2106,7 +2109,7 @@ export class Game {
     if (ui.hintNow === 'snap' && ((s.left -= dt) <= 0 || this.busy || ui.promptNow)) ui.hint(null);
     if ((s.wait -= dt) > 0) return;
     s.wait = 0.5;
-    if (!this.started || this.busy || this.gaa?.active || state.lit < 1 || ui.hintNow || ui.promptNow || ui.speaking || state.player.mode !== 'walk') return;
+    if (!this.started || this.busy || this.sport?.active || state.lit < 1 || ui.hintNow || ui.promptNow || ui.speaking || state.player.mode !== 'walk') return;
     const seen = this.album.focus(this.ctx.camera);
     if (!seen || seen.far || seen.kind === 'dog' || this.album.shots[seen.kind] || s.told.has(seen.kind)) return;
     s.told.add(seen.kind);

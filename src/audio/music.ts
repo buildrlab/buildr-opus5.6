@@ -53,6 +53,8 @@ interface Spot { x: number; y: number; z: number }
 /** The five outside it at the end, left to right. */
 const FIVE = ['fiddle', 'flute', 'concertina', 'bodhran', 'pipes'] as const;
 export type Players = Partial<Record<(typeof FIVE)[number], { x: number; z: number }>>;
+/** What the title plays, in turn: old ones that people know. */
+const TITLE_SETS = [['The Kesh', 'The Swallowtail'], ['Drowsy Maggie', 'The Wind that Shakes the Barley'], ['The Breeches Full of Stitches'], ['The Harvest Home']] as const;
 const YARD_SETS: readonly Kind[] = ['jig', 'reel', 'polka', 'air', 'hornpipe', 'reel', 'jig', 'air', 'polka'];
 
 export class Music {
@@ -186,7 +188,7 @@ export class Music {
   private parts(): Part[] { return PARTS.slice(0, this.lit) as Part[]; }
 
   /** What the island feels like just now, as a musician would put it. */
-  private mood: 'still' | 'shore' | 'open' | 'match' | 'pub' | 'yard' | 'sea' = 'still';
+  private mood: 'still' | 'shore' | 'open' | 'match' | 'pub' | 'yard' | 'sea' | 'title' = 'still';
   private pubAt = Infinity;
   /** The set being played in the pub, which stays there when the player walks on. */
   private indoors: Take | undefined;
@@ -223,6 +225,27 @@ export class Music {
     return playSet(tunes, { band: { melody, drum: true, strings: false, harp: false, drones: true, reeds: false }, times: kind === 'air' ? 1 : kind === 'polka' ? 3 : 2 }, this.rng);
   }
 
+  private titled = false;
+  private titleSets = 0;
+  /** The title: the five of them on a fine evening. Then the story begins, in the dark, with one whistle. */
+  private onTitle(on: boolean, now: number) {
+    if (on !== this.titled) {
+      this.titled = on;
+      if (!on) { this.fade(2.4); this.mood = 'still'; this.rest = now + 1.6; return; }
+      this.rest = now;
+    }
+    if (!on || this.take || now < this.rest) return;
+    // Nobody lifts a bow until everybody has something to play.
+    const here = (['concertina', 'fiddle', 'flute', 'pipes'] as const).every((p) => this.bank.note(p, 74)) && this.bank.get('bodhran2');
+    if (!here) return;
+    const names = TITLE_SETS[this.titleSets % TITLE_SETS.length]!;
+    const all: Instrument[] = ['fiddle', 'flute', 'concertina', 'pipes'];
+    const melody = all.map((_, i) => all[(i + this.titleSets) % all.length]!);
+    this.titleSets++;
+    this.begin(playSet(names.map((name) => TUNES.find((t) => t.name === name)!), { band: { melody, drum: true, strings: false, harp: false, drones: true, reeds: false }, times: 2 }, this.rng), now + 0.1);
+    this.yardTake = this.take;
+  }
+
   private feel(state: GameState) {
     const p = state.player.position;
     const pitch = this.sites?.pitch;
@@ -230,7 +253,8 @@ export class Music {
     const pub = this.world?.object?.userData.pub as Spot | undefined;
     this.pubAt = pub ? Math.hypot(pub.x - p.x, pub.z - p.z) : Infinity;
     this.yardAt = this.yard ? Math.hypot(this.yard.x - p.x, this.yard.z - p.z) : Infinity;
-    if (this.yardAt < 70) this.mood = 'yard';
+    if (state.title) this.mood = 'title';
+    else if (this.yardAt < 70) this.mood = 'yard';
     else if (state.player.boat) this.mood = 'sea';
     else if (pitch && Math.hypot(p.x - pitch.position.x, p.z - pitch.position.z) < pitch.length * 0.62) this.mood = 'match';
     // Nobody is in there until the first lamp is lit.
@@ -330,7 +354,7 @@ export class Music {
   /** Walk onto the pitch and somebody strikes up. */
   private match(dt: number, now: number) {
     // Too far down the road to hear them any more.
-    if (this.indoors && this.indoors === this.take && this.pubAt > 75 || this.yardTake && this.yardTake === this.take && this.yardAt > 95) { this.fade(3); this.rest = now + 3; }
+    if (this.indoors && this.indoors === this.take && this.pubAt > 75 || this.yard && this.yardTake && this.yardTake === this.take && this.yardAt > 95) { this.fade(3); this.rest = now + 3; }
     this.matchFor = this.mood === 'match' || this.mood === 'pub' || this.mood === 'yard' || this.mood === 'sea' ? this.matchFor + dt : 0;
     if (this.matchFor < 1.5 || this.busy || this.quiet || this.galloping || this.flying) return;
     const kind = this.take?.piece.session;
@@ -585,6 +609,7 @@ export class Music {
     }
     const dt = Math.min(0.1, Math.max(0, now - this.before));
     this.before = now;
+    this.onTitle(!!state.title, now);
     this.ride(state, dt, now);
     this.match(dt, now);
     this.reach(state.catching);
@@ -621,7 +646,7 @@ export class Music {
       // One glass, very quietly, on the note the tune stopped on.
       if (now > this.nudgeAt) { this.nudgeAt = now + 9; this.strike({ at: 0, part: 'glass', midi: 88, length: 3, force: 0.32 }, now + 0.02, 1); }
     } else if (this.holding && !this.quiet) { if (now > this.rest) this.begin(listening(this.parts(), this.rng), now + 0.1); }
-    else if (now > this.rest && !this.quiet && this.phase !== 'answered' && (this.turn > 0 || now > 8 || this.bank.note('cello', 50))) this.begin(this.choose(), now + 0.1);
+    else if (now > this.rest && !this.quiet && !state.title && this.phase !== 'answered' && (this.turn > 0 || now > 8 || this.bank.note('cello', 50))) this.begin(this.choose(), now + 0.1);
   }
 
   /** Ten times a second: lean toward the lighthouse you are standing at, and make room for the stones. */

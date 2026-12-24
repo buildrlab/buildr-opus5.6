@@ -569,6 +569,20 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
       for (let k = 0; k <= m; k++) { const X = -w / 2 + 0.25 + (k / m) * (w - 0.5); for (let i = 0; i < 12; i++) b.bar([X, R[i][1] + sagAt(X) - 0.002, R[i][0]], [X, R[i + 1][1] + sagAt(X) - 0.002, R[i + 1][0]], 0.011, 3); }
     }
     b.set(Surf.Thatch, 0xb8924a); b.thatch(Array.from({ length: 7 }, (_, i) => { const u = i / 3 - 1; return [u * 0.55, yr + 0.30 - 0.30 * u * u] as [number, number]; }), -w / 2 - 0.2, w / 2 + 0.2, 0.05);
+    if (size < 1.5) {
+      // the ridge is cut in scallops and pinned with crossed hazel rods
+      const rh = (z: number) => y1 - 0.18 + (yr - y1 + 0.42) * (1 - Math.pow(Math.abs(z) / (d / 2 + 0.42), 1.35)), n = Math.round((w + 0.3) / 0.52), sw = (w + 0.3) / n;
+      for (const s of [-1, 1]) {
+        for (let k = 0; k < n; k++) {
+          const X = -w / 2 - 0.15 + (k + 0.5) * sw, lift = sagAt(X) + 0.055, P = [[X, rh(0.4) + lift + 0.05, s * 0.4]];
+          for (let q = 0; q <= 6; q++) { const a = (q / 6) * Math.PI * s, z = 0.52 + 0.24 * Math.abs(Math.sin(a)); P.push([X - Math.cos(a) * s * sw * 0.5, rh(z) + lift, s * z]); }
+          b.set(Surf.Thatch, 0xc29b4e); b.straw(P, [0, 0.78, s * 0.62], 0.92 + r() * 0.14);
+        }
+        b.set(Surf.Wood, 0x7a5a34);
+        const rod = (x0: number, z0: number, x1: number, z1: number) => b.bar([x0, rh(z0) + sagAt(x0) + 0.10, s * z0], [x1, rh(z1) + sagAt(x1) + 0.10, s * z1], 0.012, 3);
+        for (let k = 0; k < n; k++) { const x = -w / 2 - 0.15 + k * sw; rod(x, 0.26, x + sw, 0.50); rod(x, 0.50, x + sw, 0.26); }
+      }
+    }
     for (const s of [-1, 1]) {
       b.set(Surf.Lime, 0xeae5d8); b.box(s * (w / 2 - 0.5), yr - 0.5, 0, 0.8, 1.5, 0.75); b.box(s * (w / 2 - 0.5), yr + 0.95, 0, 0.94, 0.14, 0.9);
       b.set(Surf.Paint, 0x8a4a33); b.lathe(s * (w / 2 - 0.5), 0, [[0.16, yr + 1.09], [0.13, yr + 1.42]], 8);
@@ -695,13 +709,38 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
       const g = groundFor(b, y), T = 1.62 - y;
       { const [cx, cz] = b.world(0.5, 11.5); spots.currach = { x: cx, y: h(cx, cz), z: cz, yaw: q0.yaw - Math.PI / 2 }; }
       b.set(Surf.Stone, STONE);
-      const step = 1.05 * size;
-      for (const s of [-1, 1]) for (let k = 0; k * step < 31; k++) for (let row = 0; row < 3; row++) {
-        const z = -1 + k * step, hh = 0.86, base = T + 0.1 - (row + 1) * hh * 0.98;
-        if (base + hh < g(s * 4.6, z) - 0.1) continue;
-        b.box(s * (3.0 + row * 0.12), base, z + (row % 2) * 0.4, step * 0.98, hh, 1.0, { jit: 0.07, turn: 1.571, round: true, shade: 0.72 + r() * 0.4 });
+      // two walls of old masonry, no two stones alike, with the deck paved level between them
+      const tone = () => b.set(Surf.Stone, [0x8d8a83, 0x7b7974, 0x99958b, 0x85817c][Math.floor(r() * 4)]);
+      for (const s of [-1, 1]) for (let row = 0; row < 4; row++) {
+        const hh = row ? 0.72 : 0.5, top = row ? T - 0.5 - (row - 1) * 0.71 : T + 0.015;
+        for (let z = -0.6 - r() * 0.8; z < 30.2;) {
+          const len = (0.65 + r() * r() * 1.5) * size, m = z + len / 2;
+          z += len;
+          if (top < g(s * 4.8, m) - 0.15) continue;
+          tone();
+          b.box(s * (3.0 + row * 0.10 + (r() - 0.5) * 0.10), top - hh, m, len * 1.01, hh * 1.03, 1.0, { jit: row ? 0.10 : 0.035, turn: 1.571 + (r() - 0.5) * 0.04, round: true, worn: row > 0 && size < 1.5 && r() < 0.35, shade: 0.70 + r() * 0.42 });
+        }
       }
-      for (let k = -2; k <= 2; k++) for (let row = 0; row < 3; row++) b.box(k * 1.15, T + 0.1 - (row + 1) * 0.84, 30.4 + row * 0.12, 1.15, 0.86, 1.0, { jit: 0.07, round: true, shade: 0.72 + r() * 0.4 });
+      for (let row = 0; row < 4; row++) for (let x = -3.4; x < 3.3;) {
+        const len = 0.7 + r() * 0.8, hh = row ? 0.72 : 0.5, top = row ? T - 0.5 - (row - 1) * 0.71 : T + 0.015;
+        tone(); b.box(Math.min(x + len / 2, 3.1), top - hh, 30.4 + row * 0.10 + (r() - 0.5) * 0.08, len * 1.01, hh * 1.03, 1.0, { jit: row ? 0.10 : 0.035, round: true, shade: 0.70 + r() * 0.42 });
+        x += len;
+      }
+      for (let z = 0.1; z < 29.9;) {
+        const dep = Math.min((0.75 + r() * 0.5) * size, 30.0 - z);
+        for (let x = -2.52; x < 2.5;) {
+          let len = (0.7 + r() * 0.8) * size; if (2.52 - x - len < 0.4) len = 2.52 - x;
+          tone(); b.box(x + len / 2, T - 0.40 - r() * 0.012, z + dep / 2, len * 1.005, 0.40, dep * 1.005, { jit: 0.02, round: true, shade: 0.80 + r() * 0.36 });
+          x += len;
+        }
+        z += dep;
+      }
+      // steps down to where the boat lies, on whichever side is deeper
+      const sd = g(5.2, 25) < g(-5.2, 25) ? 1 : -1;
+      for (let k = 0; k < 7; k++) { tone(); const top = T - 0.22 - k * 0.24; b.box(sd * 3.92, top - 1.6, 16.8 + k * 0.62, 1.0, 1.6, 0.66, { jit: 0.015, round: true, shade: 0.8 + r() * 0.3 }); }
+      // mooring rings
+      b.set(Surf.Metal, 0x4a3a30);
+      for (const s of [-1, 1]) for (const z of [12, 20.5, 27]) for (let k = 0; k < 8; k++) { const p = (q: number) => [s * 3.56, T - 0.42 + Math.cos(q * 0.785) * 0.13, z + Math.sin(q * 0.785) * 0.13]; b.bar(p(k), p(k + 1), 0.018, 4); }
       for (const z of [8, 16, 24, 28.6]) for (const s of [-1, 1]) { b.set(Surf.Metal, 0x2a2d2f); b.lathe(s * 2.55, z, [[0.13, T - 0.1], [0.10, T + 0.34], [0.17, T + 0.40], [0.16, T + 0.50], [0, T + 0.54]], 9); }
       // currachs carried up and turned over on the stone, coils of rope, fish boxes
       boat(b, -1.0, T + 0.28, 11.5, 5.0, 1.25, 0.62, 0.05, 0, 0x24272a, true);

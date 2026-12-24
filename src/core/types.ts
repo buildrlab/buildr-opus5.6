@@ -62,6 +62,8 @@ export interface GameState {
   catching: number;
   /** True while a camera scene plays or the title shows; hide nothing, but do not grab attention. */
   cinematic: boolean;
+  /** True while the title shows. */
+  title?: boolean;
   player: PlayerState;
   dog: DogState;
 }
@@ -171,6 +173,8 @@ export interface GameEvents {
   'place:named': { position: THREE.Vector3 };
   /** The shutter. `kind` is the animal that went into the album, if any; `first` when its page was empty. */
   'photo:taken': { kind: SightKind | null; first: boolean };
+  /** A shepherd's whistle from the handler. */
+  'trial:whistle': { command: 'come by' | 'away' | 'walk up' | 'lie down' | 'home'; position: THREE.Vector3 };
   /** The background session starts a tune, such as The Kesh, a jig. */
   'music:tune': { name: string; kind: string };
   /** Something at a place was used: a rag tied at the well, a knock at the pub. */
@@ -279,12 +283,12 @@ export interface World extends Module {
 /* ---------- the Gaelic pitch (src/gaa) ---------- */
 
 /** Football and hurling practice. The core calls it, and hands over the player and the camera while `active`. */
-export interface Gaa extends Module {
-  /** The goals, balls and hurleys stop walkers too. */
+export interface Sport extends Module {
+  /** Whatever stands about for it, which stops walkers too. */
   colliders: Collider[];
-  /** True from picking up a ball or hurley until practice ends. The core stops walking, jumping and following. */
+  /** True from taking it up until it ends. The core stops walking, jumping and following. */
   active: boolean;
-  /** Called by the core once it is built, to start at the pitch from the title. */
+  /** Starts at once, for someone who came straight from the title. */
   begin?(): void;
   /** What E would do here, or null. Asked every frame while not active. */
   prompt(position: THREE.Vector3): string | null;
@@ -296,6 +300,30 @@ export interface Gaa extends Module {
   camera(dt: number, position: THREE.Vector3, target: THREE.Vector3): number;
   /** Anything else, such as leaving through a menu or a scene starting. */
   stop(): void;
+}
+
+/** The pitch and its goals. */
+export type Gaa = Sport;
+
+/** Something to take up on the island for its own sake, with a place, a prompt and a button on the title. */
+export interface Pastime {
+  /** Also the title button's id. */
+  id: string;
+  /** The title button, after "Or go straight to". */
+  label: string;
+  sport: Sport;
+  position: THREE.Vector3;
+  /** How far from `position` its prompts can show. */
+  radius: number;
+  /** Where the title sets her down. */
+  start: { x: number; z: number; yaw: number };
+  /** The hour when they come straight from the title, 0..1, and how many lamps are lit by then. */
+  hour: number;
+  lit?: number;
+  /** Prompts with a higher rank win. The pitch is 3, a place to sit 2. */
+  rank?: number;
+  /** Its prompts also show to someone on a pony. */
+  mounted?: boolean;
 }
 
 /* ---------- life ---------- */
@@ -315,6 +343,8 @@ export type DogCommand =
   /** Run after `ball`, pick it up and bring it to `to`, both kept up to date by the caller. Emits dog:pickup and dog:drop. */
   | { do: 'fetch'; ball: THREE.Vector3; to: THREE.Vector3 }
   | { do: 'pet' }
+  /** Working sheep: go to `at` with his eye on `eye`, at `pace` metres a second, 0 to lie down. The caller keeps all three up to date. */
+  | { do: 'herd'; at: THREE.Vector3; eye: THREE.Vector3; pace: number }
   /** Curled in the player's satchel while gliding. */
   | { do: 'ride' };
 
@@ -349,10 +379,14 @@ export interface Life extends Module {
   command(command: DogCommand): void;
   /** Put the dog somewhere at once, for the opening and for scenes. */
   placeDog(position: THREE.Vector3, yaw: number): void;
-  /** Where a ball sits in his mouth. */
   /** The five keepers playing outside the pub. `spot` is the middle of the yard, facing away from the door. */
   session?(spot: Spot, on: boolean): SessionPlayers | null;
+  /** Where a ball sits in his mouth. */
   dogMouth?(out: THREE.Vector3): THREE.Vector3;
+  /** The sheep of the trial, moved by it. `graze` 0..1 is how far down their heads are. */
+  flock?: { set(i: number, x: number, z: number, yaw: number, speed: number, graze: number): void; clear(): void };
+  /** Three ponies with riders up, for the race on the strand. Nothing is made until the first `set`. */
+  racers?: { set(i: number, x: number, z: number, yaw: number, speed: number): void; clear(): void };
   /**
    * Calls back for every animal that can be seen now, near enough to matter (about 150 m; whales 400 m).
    * `middle` is the middle of its body and is reused, `size` its largest dimension in metres. Used by the camera and its album.
@@ -364,7 +398,7 @@ export interface Life extends Module {
 
 /** The animals the album has a page for. */
 export type SightKind =
-  | 'dog' | 'sheep' | 'pony' | 'deer' | 'goat' | 'fox' | 'hare' | 'seal' | 'crab'
+  | 'dog' | 'sheep' | 'pony' | 'donkey' | 'deer' | 'goat' | 'fox' | 'hare' | 'seal' | 'crab'
   | 'puffin' | 'gannet' | 'gull' | 'eagle' | 'owl' | 'dolphin' | 'whale' | 'shark';
 
 /* ---------- audio ---------- */
@@ -450,6 +484,8 @@ export interface Story {
   /** What she says when she does something at a place. Several variants each. */
   visits?: Partial<Record<VisitId, StoryLine[][]>>;
   boat?: BoatWords;
+  /** The race on the strand: at the line, and coming home first or not. */
+  race?: { ready: StoryLine[]; won: StoryLine[]; lost: StoryLine[] };
   /** The four-note tune as stone indexes, for this seed. */
   tune(rng: Rng): number[];
   /** Short lines for the end card. */

@@ -7,6 +7,8 @@ import { DogMotion } from './dog/motion';
 import { Nav, insideCollider } from './nav';
 import { buildKeeper } from './player/model';
 import { KeeperMotion } from './player/motion';
+import { FolkShop } from './player/folk';
+import { Racers } from './wild/racers';
 import { Session } from './player/session';
 import { Wild } from './wild';
 import { Roam } from './wild/roam';
@@ -24,6 +26,7 @@ export interface LifeInternals {
   wild: Wild;
   roam: Roam;
   session: Session;
+  racers: Racers;
 }
 
 export function create(ctx: Ctx): Life & { internals: LifeInternals } {
@@ -132,13 +135,16 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
     }
   };
 
-  const session = new Session(ctx);
+  const shop = new FolkShop(ctx.quality);
+  const session = new Session(ctx, shop);
+  const racers = new Racers(ctx, world, roam, shop);
+  object.add(racers.object);
   object.add(session.object);
 
   const sights = new Sights(ctx.camera, world, wild, roam, dog);
   return {
     object,
-    internals: { dog, mind, keeper, wild, roam, session },
+    internals: { dog, mind, keeper, wild, roam, session, racers },
     ponies: roam,
     command(c: DogCommand) {
       mind.command(c);
@@ -149,6 +155,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
       setDown(p, yaw);
     },
     session: (spot, on) => session.set(spot, on),
+    racers,
     sights: (each) => sights.look(each, tide),
     dogMouth(out) {
       return out.set(0, -0.045, 0.17).applyMatrix4(dog.boneById.head.matrixWorld);
@@ -180,6 +187,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
       const ride = mind.cmd.do === 'ride';
       keeper.riding = ride;
       roam.update(dt, st);
+      racers.update(dt, st);
       keeper.pony = roam.ride?.beast.q ?? null;
       keeper.dogHead.copy(dog.headWorld);
       keeper.sight.copy(roam.sight);
@@ -216,6 +224,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
       }
       if (session.pace && dog.want.wag > 0.05) dog.wagSpeed = session.pace;
       dog.update(dt);
+      dogModel.lamp.update(dt, st);
       dogModel.detail(ctx.camera.position.distanceTo(dog.headWorld));
       bits.update(dt);
       wild.flame.copy(keeper.flameWorld);
@@ -233,6 +242,8 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
       keeper.dispose();
       keeperModel.dispose();
       session.dispose();
+      racers.dispose();
+      shop.dispose();
       bits.dispose();
       wild.dispose();
       roam.dispose();

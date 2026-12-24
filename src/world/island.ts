@@ -54,6 +54,8 @@ export interface Island {
   /** RGBA on the M grid: path, heather, sand, cavity (128 = flat) */
   splat: Uint8Array;
   heightAt(x: number, z: number): number;
+  /** On the pier's paving */
+  pierAt(x: number, z: number): boolean;
   normalAt(x: number, z: number, out?: P3): P3;
   /** 0 flat .. 1 vertical */
   slopeAt(x: number, z: number): number;
@@ -264,6 +266,20 @@ export function createIsland(rng: RngFactory): Island {
   });
 
   const heightAt = (x: number, z: number) => sampleTri(heights, N, CELL, x, z);
+  let deck: { x: number; z: number; ox: number; oz: number } | null = null;
+  const pierAt = (x: number, z: number) => {
+    if (!deck) return false;
+    const dx = x - deck.x, dz = z - deck.z, u = dx * deck.ox + dz * deck.oz;
+    return u > -0.6 && u < 30.85 && Math.abs(dx * deck.oz - dz * deck.ox) < 3.42;
+  };
+  /** Ground to stand on: the terrain, or the pier's paving over it */
+  const floorAt = (x: number, z: number) => {
+    const y = heightAt(x, z);
+    if (!pierAt(x, z)) return y;
+    // eased over the first pace, so there is no lip to trip on
+    const u = (x - deck!.x) * deck!.ox + (z - deck!.z) * deck!.oz;
+    return Math.max(y, DECK - Math.max(0, 0.9 - u) * 0.3);
+  };
   const p3 = (x: number, z: number): P3 => ({ x, y: heightAt(x, z), z });
   const shoreAt = (a: number, level: number, start = 620) => {
     const c = Math.cos(a), s = Math.sin(a);
@@ -628,7 +644,7 @@ export function createIsland(rng: RngFactory): Island {
     stampDisc(heights, f.x, f.z, 20, (_x, _z, h, d) => h + 1.75 * Math.exp(-(((d - 11.5) / 2.1) ** 2)) - 0.85 * Math.exp(-(((d - 15.8) / 1.7) ** 2)));
   }
   {
-    // a stone pier on the far side of the beach, running out past the breakers
+    // a stone pier on the far side of the beach, running out past the breakers; everyone walks on its paving, not the sand below
     let b = { x: 0, z: 0, ox: 0, oz: 1, v: 1e9 };
     for (let d = -46; d >= -105; d -= 4) {
       const q = along(d, 0);
@@ -651,10 +667,12 @@ export function createIsland(rng: RngFactory): Island {
       });
       stampDisc(heights, b.x + b.ox * L / 2, b.z + b.oz * L / 2, L / 2 + 14, (x, z, h) => {
         const dx = x - b.x, dz = z - b.z, u = dx * b.ox + dz * b.oz, w = Math.abs(dx * b.oz - dz * b.ox);
-        const m = (1 - smooth(2.4, 3.6, w)) * smooth(-9, -3, u) * (1 - smooth(L, L + 1.2, u));
-        return lerp(h, Math.max(h * 0.2 + 1.3, 1.62), m);
+        const m = (1 - smooth(2.0, 3.4, w - 2.2 * (1 - smooth(0, 3, u)))) * smooth(-12, -3, u) * (1 - smooth(L - 0.8, L + 0.6, u));
+        // sand up to the paving at the landward end, then kept well under the flags
+        return lerp(h, lerp(DECK + 0.02, DECK - 0.37, smooth(1.4, 3.0, u)), m);
       });
       put('pier', b.x, b.z, 5, Math.atan2(b.ox, b.oz));
+      deck = b;
     }
   }
   // side trails to the bigger places
@@ -802,7 +820,7 @@ export function createIsland(rng: RngFactory): Island {
   };
 
   return {
-    heights, splat, heightAt, normalAt, slopeAt, biomeAt,
+    heights, splat, heightAt: floorAt, pierAt, normalAt, slopeAt, biomeAt,
     pathAt: (x, z) => splatAt(x, z, 0),
     heathAt: (x, z) => splatAt(x, z, 1),
     sandAt: (x, z) => splatAt(x, z, 2),
@@ -881,6 +899,8 @@ function upsample(src: Float32Array, m: number, dst: Float32Array, n: number) {
   }
 }
 
+/** Height of the pier's paving */
+export const DECK = 1.62;
 function stampDisc(h: Float32Array, cx: number, cz: number, rad: number, f: (x: number, z: number, h: number, d: number) => number) {
   const i0 = Math.max(0, Math.floor((cx - rad + HALF) / CELL)), i1 = Math.min(N - 1, Math.ceil((cx + rad + HALF) / CELL));
   const j0 = Math.max(0, Math.floor((cz - rad + HALF) / CELL)), j1 = Math.min(N - 1, Math.ceil((cz + rad + HALF) / CELL));

@@ -160,8 +160,8 @@
     script.shield = state.gust * (1 - state.shelter) > 0.25 && p.flame > 0;
     const label = ui.promptNow;
     // On the pitch: go in once, stand a while, and walk away again.
-    if (game.gaa?.active) {
-      if ((visit += dt) > 4) game.gaa.stop();
+    if (game.sport?.active) {
+      if ((visit += dt) > 4) game.sport.stop();
       return;
     }
     if (label && !(visit > 4 && /^Kick|^Take up/.test(label)) && !/^Pet|^Read|^Kick a|^Take up|^Take the currach/.test(label) && !/Ring/.test(label) && wait <= 0) {

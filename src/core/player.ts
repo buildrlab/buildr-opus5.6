@@ -36,6 +36,8 @@ export class Player {
   private loftTo = -Infinity;
   /** The pony being ridden. */
   ride: Ride | null = null;
+  /** How fast the ground and the pony's wind let it go, as a share of its usual speed. The race sets this. */
+  pace = 1;
   /** The currach, while she is in it. */
   boat: { row(dt: number, mx: number, my: number, hard: boolean, cameraYaw: number): void; afloat: Afloat } | null = null;
   private stride = 0;
@@ -344,7 +346,7 @@ export class Player {
       // Leaning on the reins turns it faster the slower it goes.
       const most = 2.5 - 1.35 * quick;
       this.reins = damp(this.reins, clamp(off * 3.2, -most, most), 7, dt);
-      want = (run ? GALLOP : amount < 0.5 ? 1.8 : CANTER) * clamp(1.15 - Math.abs(off) * 0.45, 0.16, 1);
+      want = (run ? GALLOP : amount < 0.5 ? 1.8 : CANTER) * clamp(1.15 - Math.abs(off) * 0.45, 0.16, 1) * this.pace;
     } else this.reins = damp(this.reins, 0, 6, dt);
     if (r.grounded) r.yaw += this.reins * dt;
     const fx = Math.sin(r.yaw);

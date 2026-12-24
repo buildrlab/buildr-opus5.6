@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { settle } from '../steady';
 import { coatMaterial, coatShown, growCoat } from './coat';
+import { CollarLamp } from './lamp';
 import { furMaterial, furUniforms, shellGeometry, type FurUniforms } from '../fur';
 import { Cloth } from '../cloth';
 import { Rig, clamp, smooth, type BoneDef } from '../rig';
@@ -49,6 +50,7 @@ export interface DogModel {
   rig: Rig;
   root: THREE.Group;
   fur: FurUniforms;
+  lamp: CollarLamp;
   lids: THREE.Object3D[];
   eyes: THREE.Object3D[];
   tongue: THREE.Object3D;
@@ -292,6 +294,11 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
   scarf.geometry.translate(-nk.x, -nk.y, -nk.z);
   trash.push(scarf.geometry);
   rig.get('nape').add(scarf);
+  const lamp = new CollarLamp(fur);
+  const hook = collar(Math.PI, 0.158, 0.052);
+  lamp.object.position.set(hook.x - nk.x, hook.y - nk.y, hook.z - nk.z);
+  trash.push(lamp);
+  rig.get('nape').add(lamp.object);
   const bibRest = bibShape();
   const bib = new Cloth(BIB, BIB, false, bibRest);
   const bibColor = new Float32Array(BIB * BIB * 3);
@@ -312,6 +319,7 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
     rig,
     root,
     fur,
+    lamp,
     lids,
     eyes,
     tongue,

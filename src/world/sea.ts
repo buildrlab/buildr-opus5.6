@@ -92,7 +92,9 @@ void main() {
   r.y = abs(r.y) + 0.02;
   r = normalize(r);
   vec3 sky = skAir(r);
-  { vec4 cl = skCloudAt(r, 0.025); sky = sky * (1.0 - cl.a) + cl.rgb; }
+  { // clouds in the water: many small facets blur them, more so far off, so they tint it and never lie on it like a sheet
+    vec4 cl = (skCloudSoft(r) * 2.0 + skCloudSoft(normalize(r + vec3(0.10, 0.03, 0.05))) + skCloudSoft(normalize(r + vec3(-0.07, 0.05, -0.09)))) * 0.25;
+    cl *= mix(0.62, 0.45, smoothstep(20.0, 300.0, L)); sky = sky * (1.0 - cl.a) + cl.rgb; }
   c = mix(c, sky, fr);
 
   // the sun's (or moon's) road: broken into brush dabs
@@ -104,13 +106,17 @@ void main() {
   // foam: lace at the edge, lines rolling in, whitecaps in the wind
   float lace = texture2D(tNoise, q * 0.12 + r1.ra * 0.12).g, fine = texture2D(tNoise, q * 0.41 - wd * aTime * 0.01).g;
   float web = lace * 0.6 + fine * 0.4;
+  // threads of foam: the thin lines between patches of clear water
+  float vein = max(smoothstep(0.075, 0.012, abs(lace - 0.5)), 0.85 * smoothstep(0.095, 0.02, abs(fine - 0.48)));
   float swash = 0.35 + 0.22 * sin(aTime * 0.55 + texture2D(tNoise, q * 0.017).r * 9.0);
-  float edge = smoothstep(0.75 + swash, 0.0, depth);
+  float edge = smoothstep(0.16 + 0.55 * swash, 0.0, depth);
   float roll = depth * 0.95 + aTime * 0.62 + (texture2D(tNoise, q * 0.013).r - 0.5) * 7.0;
-  float line = pow(0.5 + 0.5 * sin(roll), 9.0) * smoothstep(6.5 + aStorm * 6.0, 0.8, depth);
+  // each wave comes in with a bright broken front and leaves lace behind it
+  float back = fract(roll / 6.28318), run = smoothstep(3.4 + aStorm * 6.0, 0.5, depth) * smoothstep(0.36, 0.58, texture2D(tNoise, q * 0.021 + 0.4).r + 0.12 * aStorm + 0.10);
+  float front = smoothstep(0.0, 0.03, back) * smoothstep(0.13, 0.04, back) * run, trail = smoothstep(0.02, 0.08, back) * smoothstep(0.75, 0.10, back) * run;
   float cap = smoothstep(mix(0.62, 0.20, aStorm), mix(0.95, 0.62, aStorm), vCrest + (lace - 0.5) * 0.7) * smoothstep(0.05, 0.5, aStorm + 0.12);
   float streak = smoothstep(0.62, 0.80, texture2D(tNoise, vec2(dot(q, wd) * 0.006, dot(q, vec2(-wd.y, wd.x)) * 0.05) + aTime * 0.004).b) * aStorm * 0.5;
-  float foam = max(edge * smoothstep(0.30, 0.72, web + edge * 0.45), line * smoothstep(0.45, 0.75, web + line * 0.25) * 0.85);
+  float foam = max(edge * max(vein * 0.8, smoothstep(0.35, 0.75, web + edge * 0.40)), max(front * smoothstep(0.38, 0.56, web + front * 0.10) * 0.85, trail * vein * 0.55));
   foam = max(foam, max(cap * smoothstep(0.35, 0.75, web + cap * 0.3), streak * web));
   foam *= mix(1.0, 0.35, smoothstep(250.0, 1400.0, L));
   vec3 fl = vec3(0.80, 0.86, 0.86) * (aAmbSky * 0.75 + aSunCol * sun * 0.42 * (0.35 + max(aSunDir.y, 0.0)));

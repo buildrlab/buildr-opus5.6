@@ -7,8 +7,9 @@ import { Input } from './core/input';
 import { clamp, damp } from './core/math';
 import { Post } from './core/post';
 import { makeRng } from './core/rng';
-import { LIGHT_IDS, type Ctx, type Gaa, type GameState, type LightId, type LightState, type Quality } from './core/types';
+import { LIGHT_IDS, type Ctx, type GameState, type LightId, type LightState, type Pastime, type Quality } from './core/types';
 import { create as createGaa } from './gaa';
+import { create as createRace } from './race';
 import { Album, KINDS, PAGES } from './game/album';
 import { Game } from './game/game';
 import { saveChart, savePostcard } from './game/postcard';
@@ -134,12 +135,24 @@ async function start(): Promise<void> {
   const album = new Album(life, world, () => state.tide);
   const game = new Game(ctx, state, world, life, audio, story, ui, rig, input, post, colliders, album);
 
-  const gaa: Gaa | null = world.sites.pitch ? createGaa(ctx, { state, world, life, colliders, screen: ui.root }) : null;
-  if (gaa) {
-    colliders.add(gaa.colliders);
-    if (gaa.object) scene.add(gaa.object);
-    game.addPitch(gaa);
+  const parts = { state, world, life, colliders, screen: ui.root };
+  const join = (pastime: Pastime | null) => {
+    if (!pastime) return;
+    colliders.add(pastime.sport.colliders);
+    if (pastime.sport.object) scene.add(pastime.sport.object);
+    game.addPastime(pastime);
+  };
+  const { pitch } = world.sites;
+  if (pitch) {
+    const { position, yaw, length, width } = pitch;
+    // The title sets her down on the field, a kick away from the main goal.
+    const back = length * 0.5 - 24;
+    join({
+      id: 'pitch', label: 'the Gaelic pitch', sport: createGaa(ctx, parts), position, radius: Math.hypot(length, width) * 0.6 + 6,
+      start: { x: position.x + Math.sin(yaw) * back, z: position.z + Math.cos(yaw) * back, yaw }, hour: 0.4,
+    });
   }
+  join(createRace(ctx, { ...parts, player: game.player, say: (lines) => ui.say(lines), words: story.race }));
 
   const lantern = new THREE.PointLight(0xff9a48, 0, 22, 1.7);
   scene.add(lantern);

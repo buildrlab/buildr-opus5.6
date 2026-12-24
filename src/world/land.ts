@@ -242,6 +242,7 @@ export function makeTerrainMaterial(tex: LandTextures): THREE.MeshLambertMateria
           sand = mix(sand, mix(vec3(0.16, 0.16, 0.18), vec3(0.62, 0.57, 0.50), smoothstep(0.35, 0.65, gr)), nearS * pb * 0.8);
         }
         float pool = sd * smoothstep(-0.7, -1.3, vW.y) * smoothstep(0.42, 0.39, n2) * smoothstep(0.9, 0.97, wn.y) * step(aTide + 0.1, vW.y);
+        { vec3 fc = cross(dFdx(vW), dFdy(vW)); sd *= mix(1.0, smoothstep(0.50, 0.72, abs(fc.y) / max(length(fc), 1e-9)), smoothstep(-1.5, 0.4, vW.y)); } // none clings to a sheer face
         col = mix(col, sand, sd) * (1.0 - 0.6 * pool);
 
         // worn trail: trodden earth with a pale crown and ragged edges

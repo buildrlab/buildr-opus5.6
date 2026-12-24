@@ -235,7 +235,7 @@ export class KeeperMotion {
       list.push(c);
       return c;
     };
-    for (let i = 0; i < 4; i++) this.caps.push(cap(model.skirt.capsules, i < 2 ? 0.108 : 0.086, i < 2 ? 0.084 : 0.07));
+    for (let i = 0; i < 4; i++) this.caps.push(cap(model.skirt.capsules, i < 2 ? 0.116 : 0.09, i < 2 ? 0.09 : 0.072));
     this.capeCaps.push(cap(model.cape.capsules, 0.155, 0.142)); // trunk
     this.capeCaps.push(cap(model.cape.capsules, 0.115, 0.115)); // shoulders
     this.capeCaps.push(cap(model.cape.capsules, 0.092, 0.074)); // upper arms
@@ -1324,6 +1324,7 @@ export class KeeperMotion {
     this.hangCloth(M.cape, M.capeRest, 'chest', dt, st, jump);
     this.hangCloth(M.skirt, M.skirtRest, 'hips', dt, st, jump);
     this.hangCloth(M.scarf, M.scarfRest, 'chest', dt, st, jump);
+    this.layer(M.scarf, M.cape);
     // Hair: down, and wherever the wind and the running send it.
     const H = M.hair;
     H.time.value = this.time;
@@ -1372,6 +1373,75 @@ export class KeeperMotion {
   }
   private swingOf = [0, 0];
 
+  /**
+   * The cape and the scarf's end stream out behind her as she runs, in one sweep with a ripple
+   * down it. Left to the wind alone they crumple up round her neck.
+   */
+  private stream(cl: Cloth, rest: Float32Array, st: GameState) {
+    const scarf = cl === this.model.scarf;
+    const r = this.rest.chest;
+    mat.copy(this.bones.chest.matrixWorld);
+    const { velocity: v } = st.player;
+    const open = 0.3 * (1 - st.shelter * 0.75);
+    const s = Math.sin(this.yaw);
+    const c = Math.cos(this.yaw);
+    const ax = st.wind.x * open - v.x;
+    const az = st.wind.z * open - v.z;
+    // Lying along the wind under the sail, she has it running down her back instead of lifting the cloth.
+    const upright = clamp(mat.elements[5]) ** 2;
+    const back = clamp(-(ax * s + az * c) / 9) * lerp(0.15, 1, upright);
+    const side = clamp((ax * c - az * s) / 9, -1, 1);
+    this.air = damp(this.air, back, 5, this.lastDt);
+    this.airX = damp(this.airX, side, 5, this.lastDt);
+    const angle = this.air * (scarf ? 1.05 : 0.8);
+    const wave = 0.03 + 0.13 * this.air;
+    const top = 1.42;
+    for (let i = 0; i < rest.length; i += 3) {
+      const x = rest[i];
+      const z = rest[i + 2];
+      const down = Math.max(0, top - rest[i + 1]);
+      const behind = scarf ? 1 : smooth(0.08, -0.1, z);
+      const a = (angle + wave * Math.sin(this.time * 9.5 - down * 11 + x * 5) * Math.min(1, down * 5)) * behind;
+      const y = down > 0 ? top - down * Math.cos(a) : rest[i + 1];
+      v1.set(x + this.airX * down * 0.35 * behind - r.x, y - r.y, z - down * Math.sin(a) - r.z).applyMatrix4(mat);
+      cl.goal[i] = v1.x;
+      cl.goal[i + 1] = v1.y;
+      cl.goal[i + 2] = v1.z;
+    }
+    cl.shape = scarf ? lerp(0.015, 0.06, this.air) : lerp(0.05, 0.2, this.air);
+  }
+  private air = 0;
+  private airX = 0;
+  private lastDt = 0;
+
+  /** Keeps `over` lying on top of `under`. */
+  private layer(over: Cloth, under: Cloth) {
+    const p = over.p;
+    const u = under.p;
+    const N = under.geometry.attributes.normal.array;
+    v2.setFromMatrixPosition(this.bones.chest.matrixWorld);
+    for (let i = over.cols * 3; i < p.length; i += 3) {
+      let near = 1e9;
+      let k = 0;
+      for (let j = under.cols * 3; j < u.length; j += 3) {
+        const d = (p[i] - u[j]) ** 2 + (p[i + 1] - u[j + 1]) ** 2 + (p[i + 2] - u[j + 2]) ** 2;
+        if (d < near) {
+          near = d;
+          k = j;
+        }
+      }
+      v3.set(N[k], N[k + 1], N[k + 2]);
+      if (v3.x * (u[k] - v2.x) + v3.z * (u[k + 2] - v2.z) < 0) v3.negate();
+      const off = (p[i] - u[k]) * v3.x + (p[i + 1] - u[k + 1]) * v3.y + (p[i + 2] - u[k + 2]) * v3.z;
+      const along = Math.sqrt(Math.max(0, near - off * off));
+      const push = (0.02 - off) * smooth(0.1, 0.04, along);
+      if (push <= 0) continue;
+      p[i] += v3.x * push;
+      p[i + 1] += v3.y * push;
+      p[i + 2] += v3.z * push;
+    }
+  }
+
   private hangCloth(cl: Cloth, rest: Float32Array, bone: string, dt: number, st: GameState, jump: boolean) {
     const B = this.bones;
     const b = B[bone];
@@ -1395,6 +1465,8 @@ export class KeeperMotion {
       this.caps[3].a.copy(this.caps[1].b);
       at(B.ankleR, this.caps[3].b);
     } else {
+      this.lastDt = cl === this.model.cape ? dt : 0;
+      this.stream(cl, rest, st);
       const c = this.capeCaps;
       v1.set(0, 0.1, 0.02).applyMatrix4(B.chest.matrixWorld);
       c[0].a.copy(v1);
@@ -1412,7 +1484,7 @@ export class KeeperMotion {
     cl.wind.set(st.wind.x, 0, st.wind.z).multiplyScalar((0.35 + st.gust * 0.9) * open);
     cl.gust = st.gust * open * Math.min(1, Math.hypot(st.wind.x, st.wind.z));
     // moving through the air is wind too
-    cl.wind.addScaledVector(st.player.velocity, st.player.mode === 'glide' ? -0.1 : -0.13);
+    cl.wind.addScaledVector(st.player.velocity, cl !== this.model.skirt ? -0.03 : st.player.mode === 'glide' ? -0.1 : -0.13);
     cl.floor = -1e9;
     if (jump) cl.reset();
     cl.update(dt);

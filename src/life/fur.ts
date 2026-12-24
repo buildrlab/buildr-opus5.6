@@ -12,10 +12,22 @@ export interface FurUniforms {
   uWet: { value: number };
   /** How many shells are drawn; fewer when he is far away. */
   uLayers: { value: number };
+  /** A small lamp the animal carries: where it is, and how bright. */
+  uLamp: { value: THREE.Vector4 };
 }
 
+/** The lamp's light on the coat around it. Goes before the pixel is written. */
+export const lampLight = `
+  if (uLamp.w > 0.0) {
+    vec3 toLamp = (viewMatrix * vec4(uLamp.xyz, 1.0)).xyz + vViewPosition;
+    float lampFar = dot(toLamp, toLamp);
+    float lampEdge = 1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0);
+    outgoingLight += (diffuseColor.rgb + 0.035 + 0.12 * lampEdge * lampEdge) * vec3(1.0, 0.56, 0.22) * uLamp.w * 1.1 / (1.0 + lampFar * 26.0);
+  }
+  #include <opaque_fragment>`;
+
 export function furUniforms(): FurUniforms {
-  return { uLean: { value: new THREE.Vector3() }, uWet: { value: 0 }, uLayers: { value: 1 } };
+  return { uLean: { value: new THREE.Vector3() }, uWet: { value: 0 }, uLayers: { value: 1 }, uLamp: { value: new THREE.Vector4() } };
 }
 
 export function furMaterial(u: FurUniforms, strand = 0.0036, rough = 0.78): THREE.MeshStandardMaterial {
@@ -52,6 +64,7 @@ export function furMaterial(u: FurUniforms, strand = 0.0036, rough = 0.78): THRE
         '#include <common>',
         `#include <common>
         uniform float uWet;
+        uniform vec4 uLamp;
         varying vec3 vRest;
         varying float vShell;
         varying float vLen;
@@ -96,7 +109,7 @@ export function furMaterial(u: FurUniforms, strand = 0.0036, rough = 0.78): THRE
         `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, 0.38, uWet);`,
       );
-    s.fragmentShader = steady(s.fragmentShader);
+    s.fragmentShader = steady(s.fragmentShader).replace('#include <opaque_fragment>', lampLight);
   };
   return m;
 }

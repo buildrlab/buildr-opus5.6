@@ -76,6 +76,13 @@ export class Bank {
     loop('rain', 6);
     add('wave', plain, () => dsp.wave(plain, rng, 0.8));
     add('thunder-near', plain, () => dsp.thunder(plain, rng, true));
+    // The five on the title screen.
+    tuned('concertina', 9);
+    for (const n of [1, 2, 1, 2, 2, 3] as const) add(`bodhran${n}`, plain, () => dsp.bodhran(n, plain, rng));
+    tuned('fiddle', 9);
+    tuned('flute', 9);
+    tuned('pipes', 9);
+    tuned('drones', 1);
     tuned('piano', 4);
     step('sand', 4);
     add('bark', high, () => dsp.animal('bark', high, rng));
@@ -93,16 +100,10 @@ export class Bank {
     for (const [kind, n] of PONY) for (let i = 0; i < n; i++) add(kind, plain, () => dsp.animal(kind, plain, rng));
     // Then the rest, in the order the lights ask for it.
     STONE_NOTES.forEach((n, i) => add(`stone${i}`, high, () => dsp.stone(dsp.midiToHz(n), high, rng)));
-    tuned('concertina', 9);
     for (const k of TOUCH.slice(9)) step(k, 1);
-    for (const n of [1, 2, 1, 2, 2, 3] as const) add(`bodhran${n}`, plain, () => dsp.bodhran(n, plain, rng));
-    tuned('fiddle', 9);
     tuned('harp', 9);
     tuned('bouzouki', 9);
     for (const [kind, n] of ANIMALS) for (let i = kind === 'bark' || kind === 'gull' ? 1 : 0; i < (low ? Math.min(n, 2) : n); i++) add(kind, high, () => dsp.animal(kind, high, rng));
-    tuned('pipes', 9);
-    tuned('drones', 1);
-    tuned('flute', 9);
     tuned('cello', 9, 2);
     tuned('glass', 9);
     tuned('voice', 9);

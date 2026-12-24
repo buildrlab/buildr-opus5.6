@@ -12,6 +12,7 @@ interface Page {
 export const PAGES: Record<SightKind, Page> = {
   dog: { irish: 'Madra', english: 'Bosun', where: 'Never far off. Whistle.' },
   pony: { irish: 'Capaillín', english: 'pony', where: 'Beside the first path' },
+  donkey: { irish: 'Asal', english: 'donkey', where: 'Keeping its own company, not far from the first path' },
   sheep: { irish: 'Caora', english: 'sheep', where: 'Wherever the grass is short' },
   hare: { irish: 'Giorria', english: 'hare', where: 'Out in the open grass, for a moment' },
   fox: { irish: 'Sionnach', english: 'fox', where: 'Along the walls and the gorse' },

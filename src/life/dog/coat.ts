@@ -5,7 +5,7 @@
  * fur beneath.
  */
 import * as THREE from 'three';
-import type { FurUniforms } from '../fur';
+import { lampLight, type FurUniforms } from '../fur';
 import { clamp, smooth } from '../rig';
 import { steady } from '../steady';
 
@@ -161,6 +161,7 @@ export function coatMaterial(u: FurUniforms): THREE.MeshStandardMaterial {
   m.onBeforeCompile = (s) => {
     s.uniforms.uLean = u.uLean;
     s.uniforms.uWet = u.uWet;
+    s.uniforms.uLamp = u.uLamp;
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
@@ -183,6 +184,7 @@ export function coatMaterial(u: FurUniforms): THREE.MeshStandardMaterial {
         '#include <common>',
         `#include <common>
         uniform float uWet;
+        uniform vec4 uLamp;
         varying vec4 vLock;
         float lockHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float lockNoise(vec2 p) {
@@ -209,7 +211,7 @@ export function coatMaterial(u: FurUniforms): THREE.MeshStandardMaterial {
         '#include <normal_fragment_maps>',
         '#include <normal_fragment_maps>\n// Lit by the side of the dog it grows on, whichever way the lock is turned.\nnormal = normalize(vNormal + vec3(0.0, 1e-5, 0.0));',
       );
-    s.fragmentShader = steady(s.fragmentShader);
+    s.fragmentShader = steady(s.fragmentShader).replace('#include <opaque_fragment>', lampLight);
   };
   return m;
 }

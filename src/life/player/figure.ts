@@ -1,0 +1,133 @@
+/**
+ * Poses a body on the keeper's bones from a few plain wishes: where the hips are, how the
+ * back bends, where the ankles go and what the hands hold. All in the body's own space,
+ * facing +Z with the left at +X.
+ */
+import * as THREE from 'three';
+import { aim, reach, type Rig } from '../rig';
+
+const v1 = new THREE.Vector3();
+const v2 = new THREE.Vector3();
+const v3 = new THREE.Vector3();
+const v4 = new THREE.Vector3();
+const v5 = new THREE.Vector3();
+const v6 = new THREE.Vector3();
+const v7 = new THREE.Vector3();
+const side = new THREE.Vector3();
+const m1 = new THREE.Matrix4();
+const q1 = new THREE.Quaternion();
+const q2 = new THREE.Quaternion();
+const q3 = new THREE.Quaternion();
+const qHand = new THREE.Quaternion();
+
+/** Middle of a closed grip, from the wrist, in the hand's resting space. */
+const GRIP = [new THREE.Vector3(-0.004, -0.05, 0.02), new THREE.Vector3(0.004, -0.05, 0.02)];
+
+/** Where a hand holds, which way its fingers run and which way its palm looks. */
+export class Hold {
+  at = new THREE.Vector3();
+  fingers = new THREE.Vector3(0, -1, 0);
+  palm = new THREE.Vector3(-1, 0, 0);
+  /** Which way the elbow hangs. */
+  pole = new THREE.Vector3(0.6, -0.8, -0.4);
+}
+
+export class Figure {
+  private qHips = new THREE.Quaternion();
+  private qChest = new THREE.Quaternion();
+  private hips = new THREE.Vector3();
+  private chest = new THREE.Vector3();
+  constructor(readonly rig: Rig) {}
+
+  /** Hips and back. Each bend is on top of the one below. */
+  trunk(hips: THREE.Vector3, turn: THREE.Euler, spine: THREE.Euler, chest: THREE.Euler) {
+    const { rig, qHips, qChest } = this;
+    this.hips.copy(hips);
+    qHips.setFromEuler(turn);
+    const H = rig.get('hips');
+    H.position.copy(hips);
+    H.quaternion.copy(qHips);
+    q1.setFromEuler(spine);
+    rig.get('spine').quaternion.copy(q1);
+    q2.copy(qHips).multiply(q1);
+    q1.setFromEuler(chest);
+    rig.get('chest').quaternion.copy(q1);
+    qChest.copy(q2).multiply(q1);
+    const r = (k: string) => rig.rest[rig.id(k)];
+    this.chest.copy(r('spine')).sub(rig.rest[0]).applyQuaternion(qHips).add(hips);
+    this.chest.add(v1.copy(r('chest')).sub(r('spine')).applyQuaternion(q2));
+  }
+
+  /** `S` is 1 for the left. The knee points towards `pole`; `foot` turns the sole from level. */
+  foot(S: 1 | -1, ankle: THREE.Vector3, pole: THREE.Vector3, foot: THREE.Euler) {
+    const { rig, qHips } = this;
+    const n = S > 0 ? 'L' : 'R';
+    const r = (k: string) => rig.rest[rig.id(k + n)];
+    v2.copy(r('thigh')).sub(rig.rest[0]).applyQuaternion(qHips).add(this.hips);
+    v3.copy(ankle);
+    reach(v5, v2, v3, r('knee').distanceTo(r('thigh')), r('ankle').distanceTo(r('knee')), pole);
+    side
+      .set(1, 0, 0)
+      .addScaledVector(pole, -pole.x / pole.lengthSq())
+      .normalize();
+    this.limb('thigh', 'knee', 'ankle', n, v2, v5, v3, qHips);
+    rig
+      .get('ankle' + n)
+      .quaternion.copy(q3.copy(q2).invert())
+      .multiply(q1.setFromEuler(foot));
+  }
+
+  hand(S: 1 | -1, h: Hold) {
+    const { rig, qChest } = this;
+    const n = S > 0 ? 'L' : 'R';
+    const r = (k: string) => rig.rest[rig.id(k + n)];
+    v2.copy(r('arm')).sub(rig.rest[rig.id('chest')]).applyQuaternion(qChest).add(this.chest);
+    // The hand's own frame: fingers, palm and thumb.
+    const f = v3.copy(h.fingers).normalize();
+    const palm = v4.copy(h.palm).addScaledVector(f, -h.palm.dot(f)).normalize();
+    const bx = v5.copy(palm).multiplyScalar(-S);
+    const by = f.multiplyScalar(-1);
+    m1.makeBasis(bx, by, palm.crossVectors(bx, by));
+    qHand.setFromRotationMatrix(m1);
+    v3.copy(GRIP[S > 0 ? 0 : 1])
+      .applyQuaternion(qHand)
+      .negate()
+      .add(h.at);
+    v5.copy(h.pole);
+    v5.x *= S;
+    reach(v4, v2, v3, r('elbow').distanceTo(r('arm')), r('hand').distanceTo(r('elbow')), v5);
+    side.set(1, 0, 0);
+    this.limb('arm', 'elbow', 'hand', n, v2, v4, v3, qChest);
+    rig
+      .get('hand' + n)
+      .quaternion.copy(q3.copy(q2).invert())
+      .multiply(qHand);
+  }
+
+  /** Points two bones from a to b to c. Leaves the lower bone's turn in q2. */
+  private limb(
+    up: string,
+    mid: string,
+    end: string,
+    n: string,
+    a: THREE.Vector3,
+    b: THREE.Vector3,
+    c: THREE.Vector3,
+    parent: THREE.Quaternion,
+  ) {
+    const { rig } = this;
+    const r = (k: string) => rig.rest[rig.id(k + n)];
+    v6.copy(r(mid)).sub(r(up)).normalize();
+    aim(q1, v6, v7.subVectors(b, a), side);
+    rig
+      .get(up + n)
+      .quaternion.copy(q3.copy(parent).invert())
+      .multiply(q1);
+    v6.copy(r(end)).sub(r(mid)).normalize();
+    aim(q2, v6, v7.subVectors(c, b), side);
+    rig
+      .get(mid + n)
+      .quaternion.copy(q3.copy(q1).invert())
+      .multiply(q2);
+  }
+}

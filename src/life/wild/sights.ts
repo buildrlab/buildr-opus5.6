@@ -7,10 +7,11 @@ import type { Roam } from './roam';
 type Each = (kind: SightKind, middle: THREE.Vector3, size: number) => void;
 
 /** Height of the middle of the body above the feet, and the longest side, both for a size of 1. */
-const BODY: Record<Exclude<SightKind, 'puffin' | 'gannet' | 'gull' | 'eagle' | 'owl'> | 'shark', [number, number]> = {
+const BODY: Record<Exclude<SightKind, 'puffin' | 'gannet' | 'gull' | 'eagle' | 'owl'>, [number, number]> = {
   dog: [0.4, 1.05],
   sheep: [0.5, 1.15],
   pony: [0.95, 2.0],
+  donkey: [0.9, 1.9],
   deer: [0.95, 1.8],
   goat: [0.6, 1.2],
   fox: [0.3, 1.0],
@@ -64,7 +65,7 @@ export class Sights {
           ? 0.15
           : this.kind === 'seal'
             ? 0.75
-            : (this.kind as string) === 'shark'
+            : this.kind === 'shark'
               ? 1.2
               : Infinity;
     if (y < this.tide - under || size < 0.3) return;
@@ -86,8 +87,6 @@ export class Sights {
       h.each(this.stood);
     }
     for (const g of this.roam.bands) {
-      // It has no page in the album yet.
-      if (g.kind === 'donkey') continue;
       for (const b of g.list) {
         if (b.do === 'ridden') continue;
         this.kind = g.kind as SightKind;

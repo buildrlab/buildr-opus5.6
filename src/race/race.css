@@ -1,0 +1,42 @@
+/* The race on the strand. Sits in #ui, so it shares its type, colours and safe edges. */
+.race { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0.4s; text-shadow: 0 1px 8px #000c, 0 0 2px #0009; }
+.race.on { opacity: 1; visibility: visible; }
+.race p { margin: 0; }
+#ui:has(.layer.on) .race, .photographing .race { visibility: hidden; }
+.r-place { position: absolute; top: calc(var(--safe) - 6px); left: var(--safe); font: 500 64px/1 'Alegreya Sans', sans-serif; font-variant-numeric: lining-nums; }
+.r-place small { font-size: 0.42em; margin-left: 2px; }
+.r-place.first { color: var(--lamp); }
+.r-clock { white-space: pre; position: absolute; top: calc(var(--safe) + 62px); left: calc(var(--safe) + 3px); font: 500 21px/1.2 'Alegreya Sans', sans-serif; font-variant-numeric: lining-nums tabular-nums; }
+.r-track { position: absolute; top: calc(var(--safe) + 6px); left: 50%; translate: -50% 0; width: min(440px, 44vw); height: 4px; border-radius: 2px; background: rgb(235 230 214 / 0.55); box-shadow: 0 1px 6px #0009; }
+.r-track::after { content: ''; position: absolute; left: 50%; top: -5px; width: 2px; height: 14px; background: #ebe6d6; }
+.r-track i { position: absolute; left: 0; top: 50%; width: 13px; height: 13px; margin: -6.5px; border-radius: 50%; border: 2px solid #fffaf0; background: var(--c); }
+.r-track i:last-child { width: 19px; height: 19px; margin: -9.5px; }
+.r-shout { position: absolute; top: 22vh; left: 0; right: 0; text-align: center; font: italic clamp(44px, 8vw, 104px)/1.1 'Fell', Georgia, serif; opacity: 0; transition: opacity 0.35s; }
+.r-shout.on { opacity: 1; }
+.r-shout.small { font-size: clamp(26px, 3.4vw, 44px); }
+.r-foot { position: absolute; left: 0; right: 0; bottom: var(--safe); display: grid; justify-items: center; gap: 11px; padding-inline: var(--safe); }
+.r-tip { font-size: 18px; text-align: center; text-wrap: balance; padding: 6px 15px; border-radius: 3px; background: rgb(7 20 25 / 0.62); text-shadow: none; }
+.r-tip:empty { display: none; }
+.r-wind { width: min(340px, 58vw); display: grid; gap: 7px; justify-items: center; }
+.r-wind div { width: 100%; height: 13px; padding: 2px; border: 1px solid rgb(235 230 214 / 0.65); border-radius: 8px; background: rgb(7 20 25 / 0.6); }
+.r-wind b { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #ebe6d6, #8fd08a); transform-origin: left; }
+.r-wind.blown b { background: #ff7a4a; }
+.r-wind span { font: italic 17px/1 'Fell', Georgia, serif; }
+.r-bar { display: none; gap: 9px; pointer-events: auto; }
+.race.over .r-bar { display: flex; }
+.race.over .r-wind { display: none; }
+[data-device='touch'] .r-foot { padding-inline: 130px; }
+@media (max-width: 600px) {
+  .r-place { font-size: 50px; top: calc(var(--safe) + 14px); }
+  .r-clock { white-space: pre; top: calc(var(--safe) + 68px); }
+  .r-track { width: 54vw; }
+  .r-tip { font-size: 16px; }
+  .r-shout { top: 25vh; }
+  .race.over .r-foot { padding-inline: var(--safe); }
+}
+@media (max-height: 480px) {
+  .r-place { font-size: 46px; }
+  .r-clock { white-space: pre; top: calc(var(--safe) + 42px); font-size: 18px; }
+  .r-shout { top: 14vh; }
+  .r-tip { font-size: 15px; padding: 3px 11px; }
+}

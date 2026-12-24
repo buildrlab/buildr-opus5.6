@@ -373,3 +373,21 @@ function flatCap(keep: <T extends { dispose(): void }>(t: T) => T, colour: numbe
   g.add(top, peak);
   return g;
 }
+
+/** One pattern and one set of materials between everybody, made when the first of them is. */
+export class FolkShop {
+  private cutFrom: FolkPattern | null = null;
+  private mats: FolkMaterials | null = null;
+  constructor(private quality: Quality) {}
+  get pattern(): FolkPattern {
+    return (this.cutFrom ??= new FolkPattern(this.quality));
+  }
+  make(look: FolkLook, keep: <T extends { dispose(): void }>(t: T) => T): Folk {
+    this.mats ??= folkMaterials();
+    return makeFolk(look, this.pattern, this.mats, this.quality, keep);
+  }
+  dispose() {
+    this.cutFrom?.dispose();
+    for (const m of Object.values(this.mats ?? {})) m.dispose();
+  }
+}

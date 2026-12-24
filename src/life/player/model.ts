@@ -119,7 +119,6 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   pair('boot', 'knee', [0.098, 0.37, -0.002], [0.098, 0.13, -0.02], 0.07, 0.054, 0.012);
   pair('boot', 'ankle', [0.098, 0.085, -0.032], [0.1, 0.055, 0.06], 0.056, 0.05, 0.03);
   pair('boot', 'toe', [0.101, 0.05, 0.085], [0.103, 0.045, 0.13], 0.05, 0.044, 0.02, { squash: [{ n: [0, 1, 0], s: 0.85 }] });
-  add('belt', 'hips', [0, 1.005, -0.005], [0, 1.02, -0.005], 0.158, 0.158, 0.006, { squash: [{ n: [0, 0, 1], s: 0.74 }] });
 
   const cell = quality === 'high' ? 0.0135 : quality === 'medium' ? 0.0165 : 0.023;
   const s = sculpt(
@@ -135,6 +134,7 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   smoothWeights(s, rig.bones.length, 2);
   const geo = toGeometry(s);
   paint(geo, prims, tags);
+  undercut(geo);
   const trash: { dispose(): void }[] = [geo];
   const keep = <T extends { dispose(): void }>(t: T) => (trash.push(t), t);
 
@@ -197,7 +197,8 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   }
   const clasp = new THREE.Mesh(keep(new THREE.TorusGeometry(0.027, 0.0062, 6, 4)), std(0xd7a84a, 0.3, { metalness: 0.7 }));
   clasp.rotation.z = Math.PI / 4;
-  put('hips', clasp, 0, 1.013, 0.122);
+  put('hips', clasp, 0, 1.013, 0.138);
+  put('hips', new THREE.Mesh(keep(beltBand()), std(LEATHER, 0.7)), 0, 1.013, -0.004);
 
   // Hanging cloth
   const capeRest = capeShape();
@@ -481,9 +482,6 @@ function paint(geo: THREE.BufferGeometry, prims: Prim[], tags: string[]) {
       case 'cuff':
         col.setRGB(0.045, 0.12, 0.14);
         break;
-      case 'belt':
-        col.copy(LEATHER).multiplyScalar(0.8);
-        break;
       case 'boot':
         col.copy(BOOT);
         if (y < 0.022) col.multiplyScalar(0.5);
@@ -556,6 +554,47 @@ function capeShape(): Float32Array {
   }
   return out;
 }
+/** What the coat skirts hide is drawn in a little, so that a bending waist or a lifted thigh never shows through them. */
+function undercut(geo: THREE.BufferGeometry) {
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const y = p.getY(i);
+    if (Math.abs(x) > 0.23) continue;
+    const k = 0.2 * smooth(0.72, 0.82, y) * smooth(1.0, 0.965, y);
+    if (k > 0) p.setXYZ(i, x * (1 - k * 0.8), y, p.getZ(i) * (1 - k));
+  }
+}
+
+/** A flat leather band round the waist, over the top of the skirts. */
+function beltBand(): THREE.BufferGeometry {
+  const edge = [
+    [-0.004, -0.024],
+    [0.004, -0.021],
+    [0.006, 0],
+    [0.004, 0.021],
+    [-0.004, 0.024],
+  ];
+  const N = 48;
+  const at: number[] = [];
+  const index: number[] = [];
+  for (let i = 0; i <= N; i++) {
+    const a = (i / N) * Math.PI * 2;
+    for (const [out, y] of edge) at.push(Math.sin(a) * (0.169 + out), y, Math.cos(a) * (0.134 + out));
+    if (i === N) break;
+    for (let j = 0; j + 1 < edge.length; j++) {
+      const q = i * edge.length + j;
+      const r = q + edge.length;
+      index.push(q, r, q + 1, q + 1, r, r + 1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
 /** Coat skirts from the belt to the knee. */
 function skirtShape(): Float32Array {
   const { cols, rows } = SKIRT;

@@ -6,8 +6,9 @@ import * as THREE from 'three';
 import type { Ctx, SessionPlayers, Spot } from '../../core/types';
 import { Spring, aim, clamp, damp, lerp, reach, smooth } from '../rig';
 import { settle } from '../steady';
+import { Figure, Hold } from './figure';
 import type { V3 } from '../sculpt';
-import { FolkPattern, bake, folkMaterials, makeFolk, type Folk, type FolkLook } from './folk';
+import { bake, type FolkShop, type Folk, type FolkLook } from './folk';
 import type { HairLook } from './dress';
 import { rods, roundedBox } from './model';
 
@@ -126,6 +127,8 @@ const v5 = new THREE.Vector3();
 const v6 = new THREE.Vector3();
 const SIDE = new THREE.Vector3();
 const e1 = new THREE.Euler();
+const e2 = new THREE.Euler();
+const e3 = new THREE.Euler();
 const m1 = new THREE.Matrix4();
 const m2 = new THREE.Matrix4();
 const q1 = new THREE.Quaternion();
@@ -135,20 +138,9 @@ const qHips = new THREE.Quaternion();
 const qSpine = new THREE.Quaternion();
 const qChest = new THREE.Quaternion();
 
-/** Middle of a closed grip, from the wrist, in the hand's resting space. */
-const GRIP = [new THREE.Vector3(-0.004, -0.05, 0.02), new THREE.Vector3(0.004, -0.05, 0.02)];
-
-/** Where a hand holds, which way its fingers run and which way its palm looks. */
-class Hold {
-  at = new THREE.Vector3();
-  fingers = new THREE.Vector3(0, -1, 0);
-  palm = new THREE.Vector3(-1, 0, 0);
-  /** Which way the elbow hangs. */
-  pole = new THREE.Vector3(0.6, -0.8, -0.4);
-}
-
 class Player {
   folk: Folk;
+  figure: Figure;
   L = new Hold();
   R = new Hold();
   /** 1 while playing, easing. */
@@ -171,6 +163,7 @@ class Player {
     readonly n: number,
   ) {
     this.folk = folk;
+    this.figure = new Figure(folk.rig);
   }
 }
 
@@ -195,7 +188,10 @@ export class Session {
   private offs: (() => void)[] = [];
   private out: SessionPlayers;
 
-  constructor(private ctx: Ctx) {
+  constructor(
+    private ctx: Ctx,
+    private shop: FolkShop,
+  ) {
     this.object.name = 'session';
     this.object.visible = false;
     const at = () => new THREE.Vector3();
@@ -226,9 +222,6 @@ export class Session {
   prepare(): boolean {
     if (!this.begun) {
       this.begun = true;
-      let pattern: FolkPattern;
-      const mats = folkMaterials();
-      for (const m of Object.values(mats)) this.keep(m);
       const wood = this.keep(
         settle(
           new THREE.MeshStandardMaterial({
@@ -239,11 +232,11 @@ export class Session {
         ),
       );
       this.steps.push(() => {
-        pattern = this.keep(new FolkPattern(this.ctx.quality));
+        void this.shop.pattern;
       });
       ORDER.forEach((name, n) =>
         this.steps.push(() => {
-          const folk = makeFolk(LOOKS[name], pattern, mats, this.ctx.quality, this.keep);
+          const folk = this.shop.make(LOOKS[name], this.keep);
           const parts: Record<string, THREE.Object3D> = {};
           for (const [k, g] of Object.entries(MAKE[name]())) {
             const m = new THREE.Mesh(this.keep(g), wood);
@@ -334,16 +327,12 @@ export class Session {
     const pulse = p.nod.step(live * (0.05 + 0.05 * p.on) * Math.cos(beats * Math.PI * 2), dt);
     const breath = Math.sin(t * 1.7) * 0.012;
     const hips = v1.set(0, SEAT / LOOKS[p.name].scale, -0.02);
-    qHips.setFromEuler(e1.set(p.lean * 0.4, 0, p.side * 0.4 + swing * 0.02));
-    const H = rig.get('hips');
-    H.position.copy(hips);
-    H.quaternion.copy(qHips);
-    q1.setFromEuler(e1.set(p.lean * 0.4 + breath, swing * 0.03, p.side * 0.3 + swing * 0.02));
-    rig.get('spine').quaternion.copy(q1);
-    qSpine.copy(qHips).multiply(q1);
-    q1.setFromEuler(e1.set(p.lean * 0.3 + pulse * 0.35 + breath, swing * 0.04, p.side * 0.3));
-    rig.get('chest').quaternion.copy(q1);
-    qChest.copy(qSpine).multiply(q1);
+    p.figure.trunk(
+      hips,
+      e1.set(p.lean * 0.4, 0, p.side * 0.4 + swing * 0.02),
+      e2.set(p.lean * 0.4 + breath, swing * 0.03, p.side * 0.3 + swing * 0.02),
+      e3.set(p.lean * 0.3 + pulse * 0.35 + breath, swing * 0.04, p.side * 0.3),
+    );
     // Between tunes they look round at one another, and now and then at you.
     const turn = Math.floor(t / 3.4);
     const pick = Math.abs(Math.sin(turn * 12.9898 + p.n * 78.233) * 43758.5453) % 1;
@@ -361,94 +350,15 @@ export class Session {
 
     // Feet flat in front; one of them keeps time.
     for (const S of [1, -1] as const) {
-      const n = S > 0 ? 'L' : 'R';
       const tap = S === (p.n % 2 ? 1 : -1) ? this.tap * (0.7 + 0.3 * p.on) : 0;
-      const hip = v2
-        .copy(rig.rest[rig.id('thigh' + n)])
-        .sub(rig.rest[0])
-        .applyQuaternion(qHips)
-        .add(hips);
       const ank = v3.set(S * (0.12 + 0.02 * ((p.n * 3) % 2)), 0.095, 0.38 + 0.05 * S * (p.n % 2 ? 1 : -1));
       const toe = -0.3 * tap;
       ank.z -= 0.01 * tap;
-      const pole = v4.set(0.16 * S, 0.2, 1);
-      const l1 = rig.rest[rig.id('knee' + n)].distanceTo(rig.rest[rig.id('thigh' + n)]);
-      const l2 = rig.rest[rig.id('ankle' + n)].distanceTo(rig.rest[rig.id('knee' + n)]);
-      reach(v5, hip, ank, l1, l2, pole);
-      SIDE.set(1, 0, 0)
-        .addScaledVector(pole, -pole.x / pole.lengthSq())
-        .normalize();
-      this.limb(p, 'thigh', 'knee', 'ankle', n, hip, v5, ank, qHips);
-      rig
-        .get('ankle' + n)
-        .quaternion.copy(q3.copy(q2).invert())
-        .multiply(q1.setFromEuler(e1.set(toe, 0.18 * S, 0)));
+      p.figure.foot(S, ank, v4.set(0.16 * S, 0.2, 1), e1.set(toe, 0.18 * S, 0));
     }
     // Hands go to what they hold.
-    const chestAt = v6.copy(rig.rest[rig.id('spine')]).sub(rig.rest[0]).applyQuaternion(qHips).add(hips);
-    chestAt.add(v2.copy(rig.rest[rig.id('chest')]).sub(rig.rest[rig.id('spine')]).applyQuaternion(qSpine));
-    for (const S of [1, -1] as const) {
-      const n = S > 0 ? 'L' : 'R';
-      const h = S > 0 ? p.L : p.R;
-      const sh = v2
-        .copy(rig.rest[rig.id('arm' + n)])
-        .sub(rig.rest[rig.id('chest')])
-        .applyQuaternion(qChest)
-        .add(chestAt);
-      // The hand's own frame: fingers, palm and thumb.
-      const f = v3.copy(h.fingers).normalize();
-      const palm = v4.copy(h.palm).addScaledVector(f, -h.palm.dot(f)).normalize();
-      const bx = v5.copy(palm).multiplyScalar(-S);
-      const by = f.multiplyScalar(-1);
-      m1.makeBasis(bx, by, palm.crossVectors(bx, by));
-      q3.setFromRotationMatrix(m1);
-      const hand = q3.clone();
-      const wrist = v3
-        .copy(GRIP[S > 0 ? 0 : 1])
-        .applyQuaternion(hand)
-        .negate()
-        .add(h.at);
-      const l1 = rig.rest[rig.id('elbow' + n)].distanceTo(rig.rest[rig.id('arm' + n)]);
-      const l2 = rig.rest[rig.id('hand' + n)].distanceTo(rig.rest[rig.id('elbow' + n)]);
-      v5.copy(h.pole);
-      v5.x *= S;
-      reach(v4, sh, wrist, l1, l2, v5);
-      SIDE.set(1, 0, 0);
-      this.limb(p, 'arm', 'elbow', 'hand', n, sh, v4, wrist, qChest);
-      rig
-        .get('hand' + n)
-        .quaternion.copy(q3.copy(q2).invert())
-        .multiply(hand);
-    }
-  }
-
-  /** Points two bones from a to b to c. Leaves the lower bone's turn in q2. */
-  private limb(
-    p: Player,
-    up: string,
-    mid: string,
-    end: string,
-    n: string,
-    a: THREE.Vector3,
-    b: THREE.Vector3,
-    c: THREE.Vector3,
-    parent: THREE.Quaternion,
-  ) {
-    const { rig } = p.folk;
-    const r = (k: string) => rig.rest[rig.id(k + n)];
-    const to = limbV;
-    limbR.copy(r(mid)).sub(r(up)).normalize();
-    aim(q1, limbR, to.subVectors(b, a), SIDE);
-    rig
-      .get(up + n)
-      .quaternion.copy(q3.copy(parent).invert())
-      .multiply(q1);
-    limbR.copy(r(end)).sub(r(mid)).normalize();
-    aim(q2, limbR, to.subVectors(c, b), SIDE);
-    rig
-      .get(mid + n)
-      .quaternion.copy(q3.copy(q1).invert())
-      .multiply(q2);
+    p.figure.hand(1, p.L);
+    p.figure.hand(-1, p.R);
   }
 
   dispose() {
@@ -456,9 +366,6 @@ export class Session {
     for (const t of this.trash) t.dispose();
   }
 }
-const limbR = new THREE.Vector3();
-const limbV = new THREE.Vector3();
-
 // ---- how each is held and played ---------------------------------------------------
 
 const axis = new THREE.Vector3();

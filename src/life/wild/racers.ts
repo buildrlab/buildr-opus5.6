@@ -1,0 +1,204 @@
+/** Three ponies and their riders for the race along the strand. The race says where they are; this makes them gallop. */
+import * as THREE from 'three';
+import type { Ctx, GameState, World } from '../../core/types';
+import { Figure, Hold } from '../player/figure';
+import type { Folk, FolkLook, FolkShop } from '../player/folk';
+import { clamp, damp } from '../rig';
+import { Crowd } from './crowd';
+import { Quad, type Ground } from './quad';
+import { COATS, type Roam } from './roam';
+
+const silk = (
+  body: number,
+  sleeve: number,
+  cap: number,
+  face: FolkLook['face'],
+  hair: [number, number, number],
+  long: number,
+): FolkLook => ({
+  scale: 0.95,
+  girth: 1,
+  face,
+  hair: { dark: hair[0], mid: hair[1], light: hair[2], long, fringe: true, beard: 0, capped: true },
+  body,
+  sleeve,
+  collar: sleeve === body ? 0xf0ece0 : body,
+  trousers: 0xe9e3d3,
+  knit: false,
+  cap,
+});
+const RIDERS: FolkLook[] = [
+  silk(0x147a43, 0xf2efe4, 0x147a43, { skin: 0xe9b28f, brow: 0x3a2114, iris: 0x4a6b3a }, [0x1f120b, 0x4a2c1a, 0x7d5232], 0.4),
+  silk(0xc4231d, 0xc4231d, 0xc4231d, { skin: 0xdca283, brow: 0x1d130e, iris: 0x54402a }, [0x100b09, 0x2a1d17, 0x54402f], 1.4),
+  silk(0x1f4fae, 0xf3c52c, 0xf3c52c, { skin: 0xf0c0a0, brow: 0xa0622a, iris: 0x4f7f9c }, [0x6a3412, 0xb8692a, 0xe0a050], 0.4),
+];
+/** Bay, dapple grey and palomino. */
+const MOUNTS = [4, 0, 3];
+const HEARD = 60;
+
+const v = new THREE.Vector3();
+const ankle = new THREE.Vector3();
+const pole = new THREE.Vector3();
+const e1 = new THREE.Euler();
+const e2 = new THREE.Euler();
+const e3 = new THREE.Euler();
+const e4 = new THREE.Euler(0, 0, 0, 'YXZ');
+
+interface Racer {
+  q: Quad;
+  tint: number[];
+  on: boolean;
+  folk: Folk | null;
+  figure: Figure | null;
+  look: number;
+}
+
+export class Racers {
+  readonly object = new THREE.Group();
+  private crowd: Crowd | null = null;
+  private list: Racer[] = [];
+  private trash: { dispose(): void }[] = [];
+  private hold = [new Hold(), new Hold()];
+  private time = 0;
+  private tide = 0;
+
+  constructor(
+    private ctx: Ctx,
+    private world: World,
+    private roam: Roam,
+    private shop: FolkShop,
+  ) {
+    this.object.name = 'racers';
+  }
+
+  private keep = <T extends { dispose(): void }>(t: T) => (this.trash.push(t), t);
+  private ground: Ground = (x, z) => this.world.heightAt(x, z);
+
+  private make() {
+    const { ctx } = this;
+    const { build, geometry } = this.roam.pony;
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: THREE.DoubleSide, shadowSide: THREE.BackSide });
+    this.crowd = new Crowd(build.bones, geometry, mat, RIDERS.length, ctx.quality !== 'low', ctx.uniforms.uTime, ctx.uniforms.uWind);
+    this.object.add(this.crowd.mesh);
+    RIDERS.forEach((_, i) => {
+      const q = new Quad(build);
+      q.crowd = this.crowd!;
+      q.size = [1.02, 1, 1.05][i];
+      q.seed = i * 17.3;
+      q.phase = i * 0.31;
+      q.onStep = (_foot, at) => this.step(q, at);
+      this.list.push({ q, tint: COATS[MOUNTS[i]].slice(), on: false, folk: null, figure: null, look: 0 });
+    });
+  }
+
+  private step(q: Quad, at: THREE.Vector3) {
+    const wet = this.tide - at.y;
+    if (wet > 0.9 || at.distanceToSquared(this.ctx.camera.position) > HEARD * HEARD) return;
+    this.ctx.events.emit('pony:step', {
+      position: at,
+      surface: wet > 0.08 ? 'water' : this.world.surfaceAt(at.x, at.z),
+      speed: Math.abs(q.speed),
+    });
+  }
+
+  /** Call every frame for each one that is out. The first call makes them. */
+  set(i: number, x: number, z: number, yaw: number, speed: number): void {
+    if (!this.crowd) this.make();
+    const r = this.list[i];
+    if (!r) return;
+    const { q } = r;
+    const y = this.world.heightAt(x, z);
+    if (!r.on || Math.hypot(q.at.x - x, q.at.z - z) > 4) q.place(v.set(x, y, z), yaw);
+    r.on = true;
+    q.at.set(x, y, z);
+    q.yaw = yaw;
+    q.speed = speed;
+  }
+
+  clear(): void {
+    for (const r of this.list) {
+      r.on = false;
+      if (r.folk) r.folk.root.visible = false;
+    }
+  }
+
+  update(dt: number, st: GameState) {
+    if (!this.crowd) return;
+    this.time += dt;
+    this.tide = st.tide;
+    // The riders are made one a frame, so that the start does not hang.
+    const next = this.list.findIndex((r) => r.on && !r.folk);
+    if (next >= 0) {
+      const r = this.list[next];
+      r.folk = this.shop.make(RIDERS[next], this.keep);
+      r.figure = new Figure(r.folk.rig);
+      this.object.add(r.folk.root);
+    }
+    const cam = this.ctx.camera;
+    this.crowd.begin(cam);
+    this.list.forEach((r, i) => {
+      if (!r.on) return;
+      const { q } = r;
+      const W = q.want;
+      W.alert = 0.5 * (1 - clamp(q.speed / 7));
+      W.ears = -0.6 * clamp((q.speed - 7) / 4);
+      W.tail = 0.35 * clamp((q.speed - 3) / 5);
+      q.update(dt, this.ground);
+      r.tint[3] = clamp(Math.abs(q.speed) * 0.085, 0, 1.1);
+      this.crowd!.tint.set(r.tint);
+      q.draw();
+      if (r.folk) this.sit(r, i, dt);
+    });
+    this.crowd.end();
+  }
+
+  /** Off the saddle and low over the neck at a gallop, upright at a walk. */
+  private sit(r: Racer, i: number, dt: number) {
+    const { q } = r;
+    const { root, rig, hair, eyes } = r.folk!;
+    root.visible = true;
+    root.position.copy(q.saddle);
+    root.quaternion.setFromEuler(e4.set(-q.pitch * 0.9, q.yaw, -q.roll));
+    const t = this.time + i * 5.1;
+    const beat = q.phase * Math.PI * 2;
+    const run = q.gallopK + q.canterK * 0.6;
+    const post = q.trotK * 0.05 * Math.max(0, Math.sin(beat));
+    const nod = run * Math.cos(beat - 0.6);
+    // Knees and ankles take up the pony's rise and fall; the head stays nearly still.
+    const up = 0.05 + post + run * 0.11 - nod * 0.022;
+    const lean = 0.03 + run * 0.86 + post * 1.2;
+    // Now and then a look across at the others.
+    const turn = Math.floor(t / 2.7);
+    const pick = Math.abs(Math.sin(turn * 12.9898 + i * 78.233) * 43758.5453) % 1;
+    r.look = damp(r.look, pick > 0.72 ? (pick > 0.86 ? 0.9 : -0.9) : 0, 6, dt);
+    r.figure!.trunk(
+      v.set(0, up, -0.03 - run * 0.14),
+      e1.set(lean, 0, 0),
+      e2.set(run * 0.22 + nod * 0.03, r.look * 0.12, 0),
+      e3.set(run * 0.14 + nod * 0.03, r.look * 0.14, 0),
+    );
+    const level = -(lean + run * 0.36) * 0.86 - nod * 0.05;
+    rig.get('neck').quaternion.setFromEuler(e1.set(level * 0.45, r.look * 0.3, 0));
+    rig.get('head').quaternion.setFromEuler(e1.set(level * 0.55, r.look * 0.45, 0));
+    eyes.scale.y = (t * 0.29) % 1 > 0.965 ? 0.12 : 1;
+    hair.time.value = t;
+    const push = run * 0.035 * Math.cos(beat + 1);
+    for (const S of [1, -1] as const) {
+      // Short stirrups for a race.
+      ankle.set(0.325 * S, -0.58 + run * 0.25, 0.1 - run * 0.15);
+      r.figure!.foot(S, ankle, pole.set(0.6 * S, 0.3, 1), e1.set(-0.12 + run * 0.1, 0.12 * S, 0));
+      const h = this.hold[S > 0 ? 0 : 1];
+      h.at.set(0.07 * S, 0.24 + run * 0.06, 0.4 + run * 0.13 + push);
+      h.fingers.set(-0.75 * S, -0.35, 0.55);
+      h.palm.set(-0.35 * S, -0.7, -0.6);
+      h.pole.set(0.75, -0.65, -0.5);
+      r.figure!.hand(S, h);
+    }
+  }
+
+  dispose() {
+    this.crowd?.dispose();
+    for (const t of this.trash) t.dispose();
+    this.object.removeFromParent();
+  }
+}

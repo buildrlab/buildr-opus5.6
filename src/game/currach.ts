@@ -104,6 +104,9 @@ function hullGeometry(): { tar: THREE.BufferGeometry; wood: THREE.BufferGeometry
     parts.push(lath(rail, 0.032, RAIL, 6));
     parts.push(lath(Array.from({ length: 14 }, (_, i) => skin(0.01 + (i / 13) * 0.93, side ? 0.9 : 0.1, 0.04, p())), 0.02, RAIL, 6));
   }
+  // A post closes the bow, where the two sides meet.
+  const stem = [skin(0.9, 0.5, 0, p()), skin(0.96, 0.5, 0, p()), skin(1, 0.5, 0, p()), p().set(0, section(1).rail + 0.03, STERN + LENGTH + 0.01)];
+  parts.push(lath(stem, 0.036, RAIL, 6));
   // The flat stern, three seats, and pins for the oars.
   const back = section(0);
   parts.push(box(back.wide * 1.9, 0.09, 0.05, 0, back.rail - 0.02, STERN, RAIL));

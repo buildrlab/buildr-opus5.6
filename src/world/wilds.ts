@@ -53,7 +53,7 @@ function puff(S: Shape, r: Rand, c: V, rx: number, ry: number, n: number, size: 
     const u = 1 - (1.72 * (i + 0.5)) / n, a = i * 2.39996 + r() * 0.5, q = Math.sqrt(Math.max(0, 1 - u * u)), k = 0.72 + r() * 0.26;
     const d: V = [Math.cos(a) * q, u, Math.sin(a) * q], p: V = [c[0] + d[0] * rx * k, c[1] + d[1] * ry * k, c[2] + d[2] * rx * k];
     const t = clamp(0.5 + 0.5 * u + (r() - 0.5) * 0.24, 0, 1), m = 0.70 + r() * 0.62;
-    S.leaf(p, unit([d[0], d[1] * (rx / ry) * 0.7 + 0.25, d[2]]), size * (0.82 + r() * 0.36), tile, [lerp(dark[0], light[0], t) * m, lerp(dark[1], light[1], t) * m, lerp(dark[2], light[2], t) * m], clamp(p[1] / top, 0, 1));
+    S.leaf(p, unit([d[0], d[1] * (rx / ry) * 0.7 + 0.25, d[2]]), size * (0.68 + r() * 0.62), tile, [lerp(dark[0], light[0], t) * m, lerp(dark[1], light[1], t) * m, lerp(dark[2], light[2], t) * m], clamp(p[1] / top, 0, 1));
   }
 }
 
@@ -62,7 +62,7 @@ const BARK: V = [0.16, 0.115, 0.085], BARK2: V = [0.145, 0.128, 0.110];
 /** Scots pine, bent and flagged by the west wind; its crown streams toward +x. */
 function pine(r: Rand, full: boolean): Shape {
   const S = new Shape(), H = 6.2, seg = full ? 7 : 3;
-  let p: V = [0, -0.4, 0], w = 0.24; const lean = 0.10 + r() * 0.10, kink = r() * 6;
+  let p: V = [0, -0.4, 0], w = 0.24; const lean = 0.17 + r() * 0.12, kink = r() * 6;
   const T: V[] = [p];
   for (let k = 1; k <= 5; k++) { const y = (H * k) / 5, q: V = [lean * y * y * 0.105 + Math.sin(kink + k * 1.4) * 0.13, y - 0.4, Math.cos(kink + k) * 0.15]; S.limb(p, q, w, w * 0.80, seg, BARK.map((c) => c * (0.8 + 0.22 * k)) as V, (k - 1) / 6, k / 6); p = q; w *= 0.80; T.push(q); }
   const pads: [number, number, number, number][] = [[0.52, 2.0, 1.25, 0.2], [0.63, 1.5, 1.0, 2.6], [0.72, 2.1, 1.5, -0.35], [0.80, 1.1, 1.2, 2.0], [0.88, 1.5, 1.45, 0.6], [1.0, 0.45, 1.5, 0]];
@@ -70,7 +70,7 @@ function pine(r: Rand, full: boolean): Shape {
     const f = t * 5, i = Math.min(4, Math.floor(f)), u = f - i, a = T[i], b = T[i + 1], o: V = [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u)];
     const an = dir + (r() - 0.5) * 0.7, c: V = [o[0] + Math.cos(an) * out + 0.35, o[1] + 0.35 + r() * 0.35, o[2] + Math.sin(an) * out];
     if (t < 1) S.limb(o, [c[0] - 0.2, c[1] - 0.2, c[2]], 0.075, 0.03, full ? 5 : 2, BARK, t * 0.8, t);
-    puff(S, r, c, rad, rad * 0.44, full ? 30 : 5, full ? 0.52 : 1.12, Leaf.Pine, [0.052, 0.098, 0.056], [0.135, 0.220, 0.090], H);
+    puff(S, r, c, rad * 0.90, rad * 0.36, full ? 24 : 5, full ? 0.50 : 0.98, Leaf.Pine, [0.052, 0.098, 0.056], [0.135, 0.220, 0.090], H);
   }
   return S;
 }
@@ -80,11 +80,11 @@ function thorn(r: Rand, full: boolean): Shape {
   const S = new Shape(), H = 4.1, seg = full ? 6 : 4;
   const a: V = [0, -0.3, 0], b: V = [0.10, 0.7, 0.08], c: V = [0.42 + r() * 0.2, 1.45, -0.05];
   S.limb(a, b, 0.21, 0.15, seg, BARK2, 0, 0.1); S.limb(b, c, 0.15, 0.11, seg, BARK2, 0.1, 0.3);
-  for (let k = 0; k < 7; k++) {
+  for (let k = 0; k < 9; k++) {
     // low on the windward side, rising and reaching out to leeward
-    const u = k / 6, x = -0.75 + u * 2.7 + (r() - 0.5) * 0.3, y = 1.75 + 1.45 * Math.sin(Math.min(1, u * 1.25) * 1.45) + (r() - 0.5) * 0.25, z = ((k * 1.7) % 2 - 1) * 0.75, R = 0.86 + 0.26 * Math.sin(u * 3.1);
+    const u = k / 8, x = -0.80 + u * 3.3 + (r() - 0.5) * 0.4, y = 1.65 + 1.55 * Math.sin(Math.min(1, u * 1.2) * 1.45) + (r() - 0.5) * 0.55, z = ((k * 1.7) % 2 - 1) * 0.95, R = (0.60 + 0.22 * Math.sin(u * 3.1)) * (0.8 + r() * 0.4);
     if (full || k % 2) S.limb(c, [x, y - 0.25, z], 0.075, 0.025, full ? 4 : 2, BARK2, 0.3, 0.6);
-    puff(S, r, [x, y, z], R, R * 0.62, full ? 28 : 5, full ? 0.44 : 0.92, Leaf.Round, [0.068, 0.112, 0.030], [0.195, 0.285, 0.068], H);
+    puff(S, r, [x, y, z], R, R * 0.55, full ? 19 : 4, full ? 0.42 : 0.80, Leaf.Round, [0.068, 0.112, 0.030], [0.195, 0.285, 0.068], H);
   }
   return S;
 }

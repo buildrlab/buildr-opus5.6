@@ -98,6 +98,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     heightAt: island.heightAt, biomeAt: island.biomeAt,
     surfaceAt(x, z): Surface {
       const b = island.biomeAt(x, z), h = island.heightAt(x, z);
+      if (island.pierAt(x, z)) return 'rock';
       if (b === 'sea') return 'water';
       if (b === 'seabed' || b === 'beach') return h > 2.6 ? 'shingle' : 'sand';
       if (b === 'rock' || b === 'cliff') return 'rock';

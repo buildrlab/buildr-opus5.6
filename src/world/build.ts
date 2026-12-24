@@ -78,6 +78,11 @@ export class Builder {
     }
   }
 
+  /** Flat patch of thatch lying on a roof: a fan about the first point. */
+  straw(P: number[][], n: number[], shade = 1) {
+    for (let k = 1; k < P.length - 1; k++) for (const p of [P[0], P[k], P[k + 1]]) this.vert(p, n, shade, p[0], Math.abs(p[2]) * 1.35);
+  }
+
   /** A roll of straw along a line of local points, for the eaves and gable ends of a thatch. */
   roll(path: number[][], rad: number, seg = 7) {
     let run = 0;
@@ -309,7 +314,11 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           float li = smoothstep(0.55, 0.68, na * 0.7 + nb * 0.3);
           bc = mix(bc, vec3(0.42, 0.42, 0.36), li * 0.32);
           bc = mix(bc, vec3(0.46, 0.30, 0.08), smoothstep(0.64, 0.72, texture2D(tNoise, tq * 0.11 + 0.4).r * 0.75 + nb * 0.25) * 0.42);
-          bc = mix(bc, vec3(0.12, 0.17, 0.045), smoothstep(0.45, 0.92, soft.y + (nb - 0.5) * 0.5) * smoothstep(0.38, 0.56, na) * 0.85);
+          { // weed and wet below the tide line
+            float hi = vWP.y + (nb - 0.5) * 0.7, weed = smoothstep(0.42, 0.02, hi) * smoothstep(0.30, 0.55, fine * 0.5 + nb * 0.5);
+            bc *= mix(1.0, 0.50, smoothstep(0.85, 0.45, hi));
+            bc = mix(bc, mix(vec3(0.055, 0.060, 0.018), vec3(0.085, 0.120, 0.022), fine), weed * 0.85); }
+          bc = mix(bc, vec3(0.12, 0.17, 0.045), step(0.9, vWP.y) * smoothstep(0.45, 0.92, soft.y + (nb - 0.5) * 0.5) * smoothstep(0.38, 0.56, na) * mix(0.28, 0.85, smoothstep(1.7, 3.2, vWP.y)));
         } else if (sf < 2.5) { // limewash over coursed blocks
           vec2 bk = vec2(tq.x / 0.85 + floor(tq.y / 0.42) * 0.5, tq.y / 0.42);
           vec2 fb = abs(fract(bk) - 0.5);
@@ -332,6 +341,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           bc = mix(bc, bc * vec3(0.80, 0.76, 0.66), smoothstep(0.56, 0.80, nc) * 0.40);
         } else if (sf > 7.5) { // straw thatch, combed down the roof and gone grey and mossy to the weather
           vec2 st = vec2(vEdge.x, vEdge.y);
+          na = texture2D(tNoise, st * 0.09).r; // weathering follows the roof, so it never breaks at a corner of the wall below
           float straw = texture2D(tNoise, st * vec2(2.6, 0.11)).a * 0.55 + texture2D(tNoise, st * vec2(6.1, 0.27) + 0.4).a * 0.45, course = fract(st.y / 0.62 + (texture2D(tNoise, st * vec2(0.5, 0.05)).r - 0.5) * 0.5);
           straw = clamp((straw - 0.5) * 1.7 + 0.5, 0.0, 1.0);
           bc *= 0.42 + 1.10 * straw;

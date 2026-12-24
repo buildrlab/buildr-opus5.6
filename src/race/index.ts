@@ -1,0 +1,323 @@
+/** The strand race: four ponies up and down the sand, round two flags. The core hands over the player and the camera while `active`. */
+import * as THREE from 'three';
+import type { Input } from '../core/input';
+import { clamp, damp, dampAngle, lerp, smooth } from '../core/math';
+import type { Player } from '../core/player';
+import type { Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World } from '../core/types';
+import { findCourse, type Course, type Mark } from './course';
+import { clock, Hud } from './hud';
+import { dress, GATE } from './look';
+
+export interface Deps {
+  state: GameState;
+  world: World;
+  life: Life;
+  screen: HTMLElement;
+  player: Player;
+  say(lines: StoryLine[]): void;
+  words?: { ready: StoryLine[]; won: StoryLine[]; lost: StoryLine[] };
+}
+
+const KEY = 'skerrylight:race:';
+const RIVALS = 3;
+/** Where each lines up, across from the racing line. Hers is the last. */
+const STALLS = [-5.6, -3, 2.4, -0.3];
+/** Seconds of flat gallop in a fresh pony, and how long a canter takes to give them back. */
+const WIND = 9.5;
+const REST = 8;
+const COUNT = 3.4;
+
+interface Rival { s: number; side: number; speed: number; class: number; kick: number; time: number; yaw: number }
+
+type Phase = 'line' | 'race' | 'home' | 'over';
+
+/** The race as something to take up, or null on an island with no strand long enough. */
+export function create(ctx: Ctx, deps: Deps): Pastime | null {
+  const course = findCourse(deps.world, deps.world.colliders);
+  if (!course) return null;
+  const start: Mark = course.at(-5, 1, { x: 0, z: 0, yaw: 0 });
+  const line: Mark = course.at(0, 0, { x: 0, z: 0, yaw: 0 });
+  return {
+    id: 'race', label: 'the race on the strand', sport: new Race(ctx, deps, course),
+    position: new THREE.Vector3(line.x, deps.world.heightAt(line.x, line.z), line.z), radius: 13,
+    start: { ...start }, hour: 0.38, mounted: true,
+  };
+}
+
+class Race implements Sport {
+  readonly object: THREE.Group;
+  readonly colliders: Collider[] = [];
+  active = false;
+
+  private hud: Hud;
+  private phase: Phase = 'line';
+  private t = 0;
+  private time = 0;
+  private s = 0;
+  private wind = 1;
+  private blown = false;
+  private yaw = 0;
+  private wide = 0;
+  private finished = 0;
+  private lost = 0;
+  private rivals: Rival[] = Array.from({ length: RIVALS }, (_, i) => ({ s: 0, side: STALLS[i], speed: 0, class: 0, kick: 0, time: 0, yaw: 0 }));
+  private along = new Array<number>(RIVALS + 1).fill(0);
+  private mark: Mark = { x: 0, z: 0, yaw: 0 };
+  private eye = new THREE.Vector3();
+  private look = new THREE.Vector3();
+  private fresh = true;
+  private random;
+
+  constructor(private ctx: Ctx, private deps: Deps, private course: Course) {
+    this.random = ctx.rng('race');
+    this.object = dress(ctx, deps.world, course);
+    this.hud = new Hud(deps.screen);
+    for (const side of GATE) {
+      const { x, z } = course.at(0, side, this.mark);
+      const y = deps.world.heightAt(x, z);
+      this.colliders.push({ kind: 'cylinder', x, z, r: 0.12, y0: y - 1, y1: y + 4.4 });
+    }
+    for (const { x, z } of course.flags) {
+      const y = deps.world.heightAt(x, z);
+      this.colliders.push({ kind: 'cylinder', x, z, r: 0.12, y0: y - 1, y1: y + 4.9 });
+    }
+  }
+
+  prompt(): string | null {
+    const { state } = this.deps;
+    return state.lit >= 1 && state.storm < 0.45 ? 'Race the strand' : null;
+  }
+  use(): void {
+    this.begin();
+  }
+
+  begin(): void {
+    const { player, life, state, words, say } = this.deps;
+    this.toLine();
+    if (!player.ride) {
+      const pony = life.ponies.near(state.player.position, Infinity);
+      if (!pony) return;
+      const { x, z, yaw } = this.course.at(0, STALLS[RIVALS], this.mark);
+      pony.position.set(x, this.deps.world.heightAt(x, z), z);
+      pony.yaw = yaw;
+      player.mount(life.ponies.mount(pony));
+    }
+    this.active = true;
+    this.hud.show(true);
+    this.lineUp();
+    if (words) say(words.ready);
+  }
+
+  /** Everybody back behind the rope. */
+  private lineUp(): void {
+    const { player, world, life } = this.deps;
+    this.toLine();
+    const ride = player.ride;
+    if (!ride) return;
+    const { x, z, yaw } = this.course.at(0, STALLS[RIVALS], this.mark);
+    ride.position.set(x, world.heightAt(x, z), z);
+    ride.yaw = yaw;
+    ride.speed = 0;
+    this.yaw = yaw;
+    this.fresh = true;
+    life.command({ do: 'follow' });
+    this.hud.over(null);
+    this.hud.tip('');
+  }
+
+  private toLine(): void {
+    this.phase = 'line';
+    this.t = this.time = this.s = this.finished = this.lost = 0;
+    this.wind = 1;
+    this.blown = false;
+    const first = Math.floor(this.random() * RIVALS);
+    this.rivals.forEach((r, i) => {
+      // One of them is good, one fair and one there for the day out, and it is not always the same one.
+      Object.assign(r, { s: 0, side: STALLS[i], speed: 0, time: 0, class: 10.3 + ((i + first) % RIVALS) * 0.5 + this.random() * 0.4, kick: 40 + this.random() * 60 });
+    });
+  }
+
+  play(dt: number, input: Input): void {
+    const { player, state, words, say } = this.deps;
+    const { course, hud } = this;
+    const ride = player.ride;
+    if (!ride) return this.stop();
+    this.t += dt;
+    const asked = hud.ask(input, this.phase === 'over');
+    if (asked === 'leave') return this.stop();
+    if (asked === 'again') this.lineUp();
+
+    const still = this.phase === 'line';
+    // It runs of its own accord. They steer, hold it back, or let it go.
+    const { move } = input;
+    const back = move.y < -0.35;
+    const running = this.phase === 'race' && (input.run || input.useHeld) && !this.blown && !back;
+    move.x = still ? 0 : clamp(move.x, -1, 1) * 0.95;
+    move.y = still ? 0 : back ? 0.2 : 0.9;
+    if (this.phase === 'home' || this.phase === 'over') {
+      // Home: ease down along the sand.
+      const ahead = course.at(this.s + 14, -1, this.mark);
+      const want = Math.atan2(ahead.x - ride.position.x, ahead.z - ride.position.z) - this.yaw;
+      move.x = -Math.sin(want);
+      move.y = Math.cos(want);
+      if (this.t > 2.4 || this.phase === 'over') move.x = move.y = 0;
+    }
+    input.run = running;
+    if (still) input.take('jump');
+
+    this.wind = clamp(this.wind + (running && ride.speed > 9 ? -dt / WIND : dt / REST) * (still ? 0 : 1));
+    if (this.wind <= 0) this.blown = true;
+    else if (this.wind > 0.3) this.blown = false;
+
+    // Hard, wet sand is quick. Soft sand higher up is slow.
+    const dry = ride.position.y - state.tide;
+    player.pace = (this.blown ? 0.9 : 1) * (dry > 0.15 && dry < 0.95 ? 1.05 : 1 - 0.13 * smooth(clamp((dry - 1.2) / 1.4)));
+    player.enabled = true;
+    player.update(dt, input, this.yaw);
+    this.yaw = dampAngle(this.yaw, ride.yaw, 3.4, dt);
+
+    if (still) {
+      const count = Math.ceil(COUNT - this.t);
+      hud.shout(this.t < 0.5 ? '' : count > 0 ? String(Math.min(3, count)) : 'Go!');
+      if (this.t >= COUNT) {
+        this.phase = 'race';
+        this.t = 0;
+      }
+    }
+    if (this.phase === 'race') {
+      this.time += dt;
+      if (this.t > 1) hud.shout('');
+      const near = course.nearest(ride.position.x, ride.position.z, this.s - 4, this.s + 16);
+      this.s = Math.max(this.s, near.s);
+      this.lost = near.off > 17 ? this.lost + dt : 0;
+      const touch = input.device === 'touch';
+      const run = touch ? 'Hold the button' : `Hold <kbd>${input.device === 'gamepad' ? 'RT' : 'Shift'}</kbd>`;
+      hud.tip(
+        this.lost > 1.2 ? 'Back between the flags'
+        : this.time < 5 ? `${run} to gallop. Ease off before its wind is gone.`
+        : this.blown ? 'Blown. Give it a moment.'
+        : this.time > 7 && this.time < 13 ? 'The wet sand by the water is quicker'
+        : course.bend(this.s + 32) < 14 && this.s < course.lap ? 'Round the red flag. Ease off to turn'
+        : '',
+      );
+      if (this.s >= course.length - 2) this.home();
+    }
+    if (this.phase === 'home' && this.t > 3.4) {
+      this.phase = 'over';
+      hud.over(input.device);
+    }
+
+    this.runRivals(dt, still);
+    const place = this.finished ? this.finished - 1 : this.rivals.filter((r) => r.time || r.s > this.s).length;
+    for (let i = 0; i < RIVALS; i++) this.along[i] = this.rivals[i].s / course.length;
+    this.along[RIVALS] = this.s / course.length;
+    hud.race(place, course.laps > 1 ? `Lap ${Math.min(course.laps, 1 + Math.floor(Math.max(0, this.s) / course.lap))} of ${course.laps}` : '', this.time, this.along, this.wind, this.blown);
+    if (this.phase === 'home' && this.t === 0 && words) say(place === 0 ? words.won : words.lost);
+  }
+
+  /** Over the line. */
+  private home(): void {
+    const { hud, time } = this;
+    this.finished = this.rivals.filter((r) => r.time > 0).length + 1;
+    this.phase = 'home';
+    this.t = 0;
+    let best = Infinity;
+    try {
+      best = Number(localStorage.getItem(KEY + this.ctx.seed)) || Infinity;
+      if (time < best) localStorage.setItem(KEY + this.ctx.seed, time.toFixed(2));
+    } catch { /* Private windows keep nothing. */ }
+    hud.shout(['First home!', 'Second', 'Third', 'Last, but home'][this.finished - 1]);
+    hud.tip(`${clock(time)}. ${time < best ? (best < Infinity ? `Your best yet, by ${(best - time).toFixed(1)} seconds.` : 'That is the time to beat.') : `Your best is ${clock(best)}.`}`);
+  }
+
+  private runRivals(dt: number, still: boolean): void {
+    const { deps, course, mark, rivals } = this;
+    rivals.forEach((r, i) => {
+      let want = 0;
+      if (!still && r.s < course.length + 22) {
+        // They wait for nobody, but they do not vanish over the horizon either.
+        const gap = this.finished ? 0 : r.s - this.s;
+        want = r.class * (1 - 0.05 * clamp(gap / 30, -1, 1)) + Math.sin(this.time * 0.35 + i * 2) * 0.45;
+        if (course.length - r.s < r.kick) want += 1.3;
+        if (course.bend(r.s) < 16) want = Math.min(want, 8.6);
+      }
+      r.speed = damp(r.speed, want, want > r.speed ? 1.05 : 0.9, dt);
+      const before = r.s;
+      r.s += r.speed * dt;
+      if (!r.time && before < course.length && r.s >= course.length) r.time = this.time || 0.01;
+
+      // Room for one another, and for her.
+      let push = 0;
+      for (let j = 0; j <= RIVALS; j++) {
+        if (j === i) continue;
+        const other = j < RIVALS ? rivals[j] : null;
+        const ds = (other ? other.s : this.s) - r.s;
+        const side = other ? other.side : this.sideOf();
+        const d = side - r.side;
+        if (Math.abs(ds) < 6 && Math.abs(d) < 2) push -= Math.sign(d || j - i) * (2 - Math.abs(d)) * (1 - Math.abs(ds) / 6);
+      }
+      const lane = still ? STALLS[i] : STALLS[i] * 0.55 - 0.6 + Math.sin(r.s * 0.02 + i * 2.1) * 0.7;
+      r.side = clamp(r.side + ((lane - r.side) * 0.45 + push * 2.2) * dt * clamp(r.speed / 5), -6, 3);
+      course.at(r.s, r.side, mark);
+      r.yaw = dampAngle(r.yaw, mark.yaw, still ? 60 : 6, dt);
+      deps.life.racers?.set(i, mark.x, mark.z, r.yaw, r.speed);
+    });
+  }
+
+  /** How far she is to the right of the racing line. */
+  private sideOf(): number {
+    const { position } = this.deps.player.ride!;
+    const { x, z, yaw } = this.course.at(this.s, 0, this.mark);
+    return -(position.x - x) * Math.cos(yaw) + (position.z - z) * Math.sin(yaw);
+  }
+
+  camera(dt: number, position: THREE.Vector3, target: THREE.Vector3): number {
+    const { player, world, state } = this.deps;
+    const ride = player.ride;
+    if (!ride) return 55;
+    const { eye, look } = this;
+    const p = ride.position;
+    const quick = clamp((ride.speed - 7) / 7);
+    this.wide = damp(this.wide, quick, 2.5, dt);
+    let yaw = this.yaw;
+    let back = lerp(6.2, 5.3, this.wide);
+    let up = lerp(2.7, 2.15, this.wide);
+    if (this.phase === 'line') {
+      // Along the front of the line, then round behind her as the count runs down.
+      const k = smooth(clamp(this.t / (COUNT - 0.5)));
+      yaw += (1 - k) * 2.5;
+      back += (1 - k) * 4.5;
+      up -= (1 - k) * 1;
+    } else if (this.phase !== 'race') {
+      yaw += smooth(clamp(this.t / 2.6)) * 2.3 + (this.phase === 'over' ? this.t * 0.03 : 0);
+      back += 0.8;
+      up -= 0.4;
+    }
+    look.set(p.x + Math.sin(this.yaw) * 2.6 * this.wide, p.y + 1.75, p.z + Math.cos(this.yaw) * 2.6 * this.wide);
+    eye.set(p.x - Math.sin(yaw) * back, 0, p.z - Math.cos(yaw) * back);
+    eye.y = Math.max(p.y + up, Math.max(world.heightAt(eye.x, eye.z), state.tide) + 0.7);
+    const k = this.fresh ? 1 : 1 - Math.exp(-14 * dt);
+    this.fresh = false;
+    this.near.lerp(eye, k);
+    position.copy(this.near);
+    // A little shake in the saddle at full stretch.
+    position.y += Math.sin(this.time * 21) * 0.02 * this.wide;
+    target.copy(look);
+    return lerp(54, 70, this.wide);
+  }
+  private near = new THREE.Vector3();
+
+  update(): void {}
+
+  stop(): void {
+    if (!this.active) return;
+    this.active = false;
+    this.deps.player.pace = 1;
+    this.deps.life.racers?.clear();
+    this.hud.show(false);
+  }
+
+  dispose(): void {
+    this.hud.dispose();
+  }
+}
