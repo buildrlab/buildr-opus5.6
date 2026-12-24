@@ -86,6 +86,8 @@ vec3 skNormal(vec2 xz) { vec2 q = texture2D(tGround, skTex(xz)).rg * 2.0 - 1.0; 
 
 /** Painted colours of turf and heather, shared by the ground and everything that grows on it. */
 export const TURF = /* glsl */ `
+/** Rushes: dark tufts that stand together where a field is damp */
+float skRush(vec2 xz) { return smoothstep(0.50, 0.60, texture2D(tNoise, xz * 0.021 + 0.3).r) * smoothstep(0.53, 0.62, texture2D(tNoise, xz * 0.19).r * 0.5 + texture2D(tNoise, vec2(xz.x * 0.052 - xz.y * 0.071, xz.x * 0.071 + xz.y * 0.052)).r * 0.5); }
 vec3 skTurf(vec2 xz, float heath, float y) {
   float a = texture2D(tNoise, xz * 0.0041).r;
   vec2 q = vec2(xz.x * 0.82 + xz.y * 0.57, xz.y * 0.82 - xz.x * 0.57);
@@ -97,7 +99,7 @@ vec3 skTurf(vec2 xz, float heath, float y) {
   vec3 g = mix(vec3(0.062, 0.098, 0.028), vec3(0.122, 0.168, 0.044), smoothstep(0.34 - w * 1.8, 0.40 + w * 0.4, tone));
   g = mix(g, vec3(0.205, 0.235, 0.070), smoothstep(0.50 - w, 0.56 + w * 1.3, tone));
   g = mix(g, vec3(0.340, 0.305, 0.130), smoothstep(0.66 - w * 0.4, 0.73 + w * 2.0, tone));
-  vec3 h = mix(vec3(0.080, 0.062, 0.038), vec3(0.150, 0.082, 0.100), smoothstep(0.33, 0.47, tone));
+  vec3 h = mix(vec3(0.112, 0.104, 0.052), vec3(0.176, 0.114, 0.118), smoothstep(0.33, 0.47, tone));
   h = mix(h, vec3(0.250, 0.130, 0.180), smoothstep(0.46, 0.60, tone));
   h = mix(h, vec3(0.210, 0.200, 0.060), smoothstep(0.64, 0.74, tone));
   float k = smoothstep(0.38 - w, 0.62 + w, heath + (b - 0.5) * 0.35);
@@ -162,9 +164,10 @@ vec3 skRock(vec3 p, vec3 n) {
 }
 `;
 
-export function makeTerrainMaterial(tex: LandTextures, open = false): THREE.MeshLambertMaterial {
+export function makeTerrainMaterial(tex: LandTextures, open = false, low = false): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial();
   if (open) m.customProgramCacheKey = () => 'landopen';
+  if (low) m.defines = { ...m.defines, LOW: 1 };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, tex);
     s.vertexShader = s.vertexShader
@@ -173,7 +176,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false): THREE.Mesh
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vW;\n${ATM}\n${LAND}\n${LANDTEX}\n${GRAIN}\n${RINGS}\n${TURF}\n${ROCK}\n`)
       .replace('#include <color_fragment>', /* glsl */ `${open ? `
-        { vec2 q = skCaveUW(vW.xz); if (q.x > -8.0 && q.x < 45.0 && abs(q.y) < 14.0 && vW.y > skCaveBed(q) && skHollow(vec3(q.x, vW.y, q.y)) < -0.05) discard; } // the sea cave` : ''}
+        { vec2 q = skCaveUW(vW.xz); if (q.x > -8.0 && q.x < 45.0 && abs(q.y) < 14.0 && vW.y > skCaveBed(q) && skHollow(vec3(q.x, vW.y, q.y)) < -0.17) discard; } // the sea cave` : ''}
         vec4 gnd = texture2D(tGround, skTex(vW.xz));
         vec4 spl = texture2D(tSplat, skTexM(vW.xz));
         vec2 nq = gnd.rg * 2.0 - 1.0;
@@ -206,12 +209,36 @@ export function makeTerrainMaterial(tex: LandTextures, open = false): THREE.Mesh
           // close to: blade over blade, straw and moss among them; under heather, peat and old litter
           float nd = smoothstep(60.0, 12.0, eye), hk = smoothstep(0.38, 0.62, spl.g);
           vec3 leaf = bt.c / vec3(0.084, 0.096, 0.033); float grey = dot(leaf, vec3(0.35, 0.5, 0.15));
-          turf = mix(turf, vec3(0.105, 0.082, 0.055), nd * hk * 0.70);
+          turf = mix(turf, vec3(0.138, 0.120, 0.072), nd * hk * 0.58);
           turf *= mix(vec3(grey), leaf, 0.75 - 0.35 * hk);
           float ms = texture2D(tNoise, vW.xz * 0.55 + 0.2).g, lie = texture2D(tNoise, vW.xz * 0.23 + 0.6).r, mo = smoothstep(0.50, 0.68, lie * 0.66 + ms * 0.34);
           turf = mix(turf, mix(vec3(0.060, 0.085, 0.020), vec3(0.150, 0.180, 0.045), ms) * (0.55 + 0.45 * grey), nd * mo * 0.60);
         }
-        turf = mix(turf, vec3(0.112, 0.160, 0.043) * (0.80 + 0.40 * gr), 0.65 * smoothstep(4.0, -3.0, skField(vW.xz) + (n2 - 0.5) * 6.0)); // grazed by the sheep: short and bright
+        { // grazed by the sheep: bitten close in lawns, left rank round the dung and in the damp, and trodden bare along the ways they always take
+          float fld = smoothstep(4.0, -3.0, skField(vW.xz) + (n2 - 0.5) * 6.0);
+          if (fld > 0.01) {
+            // the same damp and the same turned layer that skRush reads: one look at each serves both
+            float lawn = texture2D(tNoise, vW.xz * 0.021 + 0.3).r, turned = texture2D(tNoise, vec2(vW.x * 0.052 - vW.z * 0.071, vW.x * 0.071 + vW.z * 0.052)).r;
+            float rank = texture2D(tNoise, vW.xz * 0.145 + 0.2).r * 0.45 + turned * 0.55, bite = texture2D(tNoise, vW.xz * 0.62).a;
+            float rush = lawn > 0.50 ? smoothstep(0.50, 0.60, lawn) * smoothstep(0.53, 0.62, texture2D(tNoise, vW.xz * 0.19).r * 0.5 + turned * 0.5) : 0.0;
+            vec3 g2 = mix(vec3(0.098, 0.142, 0.043), vec3(0.158, 0.186, 0.062), smoothstep(0.70, 0.28, lawn));
+            g2 = mix(g2, vec3(0.074, 0.112, 0.030), 0.42 * smoothstep(0.48, 0.64, rank)); // the lush patches they won't touch
+            g2 = mix(g2, vec3(0.262, 0.240, 0.110), 0.42 * smoothstep(0.48, 0.32, rank)); // and the dry crowns
+            g2 *= 0.80 + 0.22 * gr + 0.50 * (bite - 0.5);
+            g2 = mix(g2, vec3(0.052, 0.078, 0.028), 0.52 * rush);
+            float way = 0.0;
+            if (eye < 110.0) {
+              float n0 = textureLod(tNoise, vW.xz * 0.0105 + 0.61, 3.0).r, n9 = 0.0;
+              #ifndef LOW
+              n9 = textureLod(tNoise, vW.zx * 0.0125 + 0.17, 3.0).r;
+              #endif
+              float rag = 0.006 * (bite - 0.5);
+              way = max(smoothstep(0.0130, 0.0030, abs(n0 - 0.50) - rag), 0.8 * smoothstep(0.0120, 0.0030, abs(n9 - 0.47) - rag)) * smoothstep(110.0, 80.0, eye);
+            }
+            g2 = mix(g2, vec3(0.215, 0.168, 0.098) * (0.75 + 0.5 * bite), way * 0.62);
+            turf = mix(turf, g2, 0.88 * fld);
+          }
+        }
         if (mown > 0.0) { // cut short and rolled, one swathe up and the next one down; worn to earth where goalkeepers stand
           float fine = texture2D(tNoise, vW.xz * 2.3).a, swathe = smoothstep(-0.12, 0.12, sin(gp.x * 3.14159 / 5.0));
           vec3 lawn = mix(vec3(0.080, 0.122, 0.036), vec3(0.132, 0.180, 0.058), swathe) * (0.72 + 0.56 * fine);
@@ -261,9 +288,21 @@ export function makeTerrainMaterial(tex: LandTextures, open = false): THREE.Mesh
           if (bank > 0.01) {
             Bit bp = skGrain(vW.xz, gx.xz, gy.xz, 4.0, ${GRAIN_SIZE[4].toFixed(2)}, lay);
             // where they thin out, the taller stones still stand through the sand
-            float on = smoothstep(0.0, 0.10, bp.h - (1.0 - bank) * 0.62 + 0.02) * smoothstep(0.01, 0.12, bank);
-            sand *= 1.0 - 0.30 * smoothstep(-0.16, 0.0, bp.h - (1.0 - bank) * 0.62) * (1.0 - on) * smoothstep(0.01, 0.12, bank);
-            sand = mix(sand, bp.c * 1.12, on); bs.s = mix(bs.s, bp.s, on); bs.o = mix(bs.o, bp.o, on); bs.h = mix(bs.h, bp.h, on);
+            float on = smoothstep(0.0, 0.07, bp.h - (1.0 - bank) * 0.68 + 0.02) * smoothstep(0.03, 0.16, bank);
+            sand *= 1.0 - mix(0.20, 0.42, smoothstep(0.04, 0.32, aSunDir.y)) * smoothstep(-0.20, 0.0, bp.h - (1.0 - bank) * 0.68) * (1.0 - on) * smoothstep(0.03, 0.16, bank); // damp sand drawn up round the foot of each
+            #ifndef LOW
+            if (eye < 22.0 && on < 0.98 && bank > 0.03 && aSunDir.y > 0.04) { // and its shadow: is there a taller stone a hand's breadth toward the sun?
+              vec2 to = aSunDir.xz * min(0.055 / aSunDir.y, 0.11);
+              vec2 su = (vW.xz + to) / ${GRAIN_SIZE[4].toFixed(2)}; // the height alone, from whichever laying shows here
+              if (lay > 0.5) su = vec2(su.x * 0.777 - su.y * 0.629, su.x * 0.629 + su.y * 0.777) * 0.87 + vec2(0.37, 0.71);
+              float tall = textureGrad(tGrain, vec3(su, 4.0), gx.xz * 0.43, gy.xz * 0.43).a - (1.0 - bank) * 0.68;
+              sand *= 1.0 - 0.50 * smoothstep(0.04, 0.32, aSunDir.y) * (1.0 - 0.7 * aNight) * smoothstep(0.02, 0.12, tall) * (1.0 - on) * smoothstep(0.03, 0.16, bank) * smoothstep(22.0, 12.0, eye);
+            }
+            #endif
+            // round-backed: light on the side to the sun, dark on the other, wet at the waterline of the sand
+            float up1 = smoothstep(0.04, 0.32, aSunDir.y) * (1.0 - 0.7 * aNight); // a low sun lights nothing from the side here: all is sky
+            bp.c *= clamp(1.0 - 0.55 * up1 * dot(bp.s, aSunDir.xz), 0.50, 1.45) * mix(mix(0.86, 0.62, up1), 1.0, smoothstep(0.0, 0.16, bp.h - (1.0 - bank) * 0.68));
+            sand = mix(sand, bp.c * mix(1.45, 1.12, up1), on); bs.s = mix(bs.s, bp.s, on); bs.o = mix(bs.o, bp.o, on); bs.h = mix(bs.h, bp.h, on);
           }
         }
         { // what the last tides left: ragged ropes of weed with broken shell in them, one line for each tide
@@ -279,7 +318,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false): THREE.Mesh
             float str = max(max(smoothstep(0.085, 0.015, abs(t1 - 0.5)), 0.92 * smoothstep(0.10, 0.02, abs(t2 - 0.5))), 0.75 * smoothstep(0.11, 0.03, abs(t3 - 0.5)) * (1.0 - far1)); str = mix(str, 0.40, far2);
             wr = smoothstep(0.34 - 0.10 * far2, 0.56 + 0.14 * far2, line * (0.18 + 0.52 * str + 0.62 * th)) * (1.0 - 0.22 * far2);
             sand *= 1.0 - 0.35 * smoothstep(0.20, 0.45, line * (0.34 + 0.18 * str + 0.62 * th)); // damp sand and shade under its edge
-            sand = mix(sand, mix(vec3(0.040, 0.030, 0.014), mix(vec3(0.150, 0.088, 0.030), vec3(0.085, 0.080, 0.026), t2), str * (0.35 + 0.65 * th)), wr * 0.94);
+            sand = mix(sand, mix(vec3(0.082, 0.064, 0.030), mix(vec3(0.190, 0.122, 0.046), vec3(0.128, 0.120, 0.044), t2), str * (0.45 + 0.55 * th)), wr * 0.94);
           }
           sand = mix(sand, vec3(0.74, 0.68, 0.60), smoothstep(0.77, 0.80, texture2D(tNoise, vW.xz * 3.1).a) * line * (1.0 - wr) * smoothstep(40.0, 12.0, distance(vW, cameraPosition)));
           // ground the ponies have galloped over: pits with a crumbled lip

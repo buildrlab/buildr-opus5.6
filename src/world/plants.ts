@@ -132,7 +132,7 @@ function litter(r: Rand): THREE.BufferGeometry {
   return s.geometry();
 }
 
-/** Flowers to look into: five notched petals round a yellow eye, a stem and two leaves. */
+/** Flowers to look into: five round petals about a yellow eye, a stem and two leaves. */
 function bloom(stems: number, r: Rand): THREE.BufferGeometry {
   const s = new Sprig();
   for (let b = 0; b < stems; b++) {
@@ -140,7 +140,7 @@ function bloom(stems: number, r: Rand): THREE.BufferGeometry {
     const i = s.add([-0.3, 0, q], o); s.add([0.3, 0, q], o); s.add([0, 1, q], o); s.idx.push(i, i + 1, i + 2);
     for (const g of [-1, 1]) { const l = s.add([g * 0.2, 0.12, q], o); s.add([g * 5.5, 0.42, q], o); s.add([g * 1.6, 0.44, q], o); s.idx.push(l, l + 1, l + 2); }
     const c = s.add([0, 2, q], o, [0, 0, z]);
-    for (let k = 0; k < 5; k++) for (const [t, m] of [[-0.5, 0.30], [-0.30, 0.88], [0, 0.90], [0.30, 1.0]]) { const w = (k + t) * 1.2566; s.add([0, 3, q], o, [Math.cos(w) * m, Math.sin(w) * m, z]); }
+    for (let k = 0; k < 5; k++) for (const [t, m] of [[-0.5, 0.46], [-0.34, 0.86], [0, 1.0], [0.34, 0.84]]) { const w = (k + t) * 1.2566; s.add([0, 3, q], o, [Math.cos(w) * m, Math.sin(w) * m, z]); }
     for (let k = 0; k < 20; k++) s.idx.push(c, c + 1 + k, c + 1 + ((k + 1) % 20));
     const y = s.add([0, 4, q], o, [0, 0, z]);
     for (let k = 0; k < 6; k++) s.add([0, 4, q], o, [Math.cos(k * 1.047) * 0.24, Math.sin(k * 1.047) * 0.24, z]);
@@ -208,7 +208,8 @@ const plantVertex = (kind: Kind) => /* glsl */ `
   float pp = smoothstep(1.0, 0.1, length(dp)) * step(abs(uPlayer.y - y), 1.6), pq = smoothstep(0.7, 0.05, length(dq)) * step(abs(uDog.y - y), 1.2);
   bend += normalize(dp + 1e-3) * pp * 1.5 + normalize(dq + 1e-3) * pq * 1.2;
   // at the edges of things plants get shorter and finer together, never stubby and wide
-  H *= mix(1.0, ${kind === 0 ? '0.33' : '0.55'}, smoothstep(3.0, -1.0, skField(root))); // grazed short
+  ${kind === 0 ? 'float rush = skField(root) < 4.0 ? skRush(root) : 0.0;' : ''}
+  H *= mix(1.0, ${kind === 0 ? 'mix(0.33, 1.25, rush)' : '0.55'}, smoothstep(3.0, -1.0, skField(root))); // grazed short, all but the rushes
   H *= keep${kind === 0 ? ' * mix(1.0, 0.045 / uHeight, mown)' : ''};
   float bl = length(bend), curl = bl * t * t;
   vec3 up = normalize(mix(gn, vec3(0.0, 1.0, 0.0), 0.6));
@@ -251,22 +252,22 @@ const plantColor = (kind: Kind) => /* glsl */ `
   vCol = mix(vCol, vec3(0.40, 0.42, 0.29), gust * t * 0.30 * pw);` : kind === 1 ? /* glsl */ `
   vec3 bell = mix(vec3(0.270, 0.120, 0.185), vec3(0.390, 0.230, 0.315), aSeed.z);
   bell = mix(bell, vec3(0.17, 0.155, 0.05), step(0.74, fract(aSeed.w * 13.7)));
-  vCol = mix(vec3(0.06, 0.05, 0.028), bell, smoothstep(0.25, 0.75, t)) * (0.75 + 0.5 * fineN);` : kind === 3 ? /* glsl */ `
+  vCol = mix(vec3(0.100, 0.108, 0.042), bell, smoothstep(0.30, 0.80, t)) * (0.96 + 0.5 * fineN);` : kind === 3 ? /* glsl */ `
   float hueN = fract(aSeed.w * 13.7), one = fract(position.z * 17.0 + position.y * 31.0 + aSeed.z);
   vec3 bell = mix(vec3(0.440, 0.190, 0.300), vec3(0.330, 0.200, 0.335), smoothstep(0.1, 0.8, aSeed.z));
   bell = mix(bell, vec3(0.60, 0.46, 0.50), 0.45 * step(0.86, hueN));
   bell *= 0.72 + 0.62 * one;
   bell = mix(bell, vec3(0.30, 0.17, 0.09), step(0.88, one));
-  vec3 leaf = mix(vec3(0.085, 0.105, 0.030), vec3(0.17, 0.18, 0.055), one);
+  vec3 leaf = mix(vec3(0.112, 0.138, 0.040), vec3(0.215, 0.225, 0.072), one);
   vCol = aBell.z > 0.0 ? mix(leaf, bell, smoothstep(0.48, 0.62, position.y + (one - 0.5) * 0.18)) : vec3(0.115, 0.070, 0.040);
-  vCol *= (0.35 + 0.80 * smoothstep(0.0, 0.9, position.y)) * (0.85 + 0.3 * fineN);` : kind === 4 ? /* glsl */ `
+  vCol *= (0.66 + 0.60 * smoothstep(0.0, 0.9, position.y)) * (0.85 + 0.3 * fineN);` : kind === 4 ? /* glsl */ `
   vCol = mix(vec3(0.060, 0.108, 0.034), vec3(0.120, 0.180, 0.058), fract(aSeed.z * 9.1 + aOff.w * 3.0)) * mix(1.25, 0.85, position.z) * (0.75 + 0.5 * fineN);` : kind === 5 ? /* glsl */ `
   vCol = aOff.w > 0.5 ? mix(vec3(0.42, 0.33, 0.16), vec3(0.27, 0.19, 0.09), aSeed.w) : mix(vec3(0.19, 0.185, 0.18), vec3(0.42, 0.39, 0.34), fract(aSeed.w * 5.3)) * (0.62 + 0.6 * position.y);` : /* glsl */ `
   vec3 petal = which < 0.40 ? vec3(0.62, 0.30, 0.42) : which < 0.68 ? vec3(0.92, 0.90, 0.80) : which < 0.88 ? vec3(0.90, 0.66, 0.08) : vec3(0.34, 0.32, 0.62);
   petal = mix(petal, mix(petal, vec3(0.94, 0.93, 0.88), 0.7), heath);
   vCol = position.y > 1.5 ? petal * (position.y > 2.5 ? 1.0 : 0.62) : ground * 1.1;
-  ${kind === 6 ? 'if (position.y > 3.5) vCol = vec3(0.92, 0.60, 0.05); else if (position.y < 1.5) vCol = mix(vec3(0.070, 0.115, 0.032), vec3(0.160, 0.220, 0.070), position.y);' : ''}`}
-  ${kind === 0 ? 'vCol = mix(vCol, vec3(0.130, 0.180, 0.050) * (0.62 + 0.62 * t), 0.7 * smoothstep(4.0, -2.0, skField(root)));' : ''}
+  ${kind === 6 ? 'if (position.y > 1.5) { float out1 = min(1.0, length(aBell.xy) / aBell.z), turn1 = sin(atan(aBell.y, aBell.x + 1e-4) * 5.0 + 0.7); vCol = petal * (0.66 + 0.36 * out1 + 0.10 * turn1 * out1) * (0.88 + 0.24 * fract(aSeed.w * 31.0)); } // deep in the throat, light at the rim, one side of a petal over the next\n  if (position.y > 3.5) vCol = vec3(0.92, 0.60, 0.05); else if (position.y < 1.5) vCol = mix(vec3(0.070, 0.115, 0.032), vec3(0.160, 0.220, 0.070), position.y);' : ''}`}
+  ${kind === 0 ? 'vCol = mix(vCol, mix(vec3(0.130, 0.176, 0.052) * (0.62 + 0.62 * t), mix(vec3(0.050, 0.078, 0.028), vec3(0.150, 0.150, 0.060), t * t), rush), 0.7 * smoothstep(4.0, -2.0, skField(root)));' : ''}
   ${kind === 0 ? 'vCol = mix(vCol, vec3(0.122, 0.180, 0.052) * (0.70 + 0.55 * t), mown);' : ''}
   ${kind === 5 || kind === 4 ? '' : `if (aSnow > 0.01) { vCol = mix(vCol, vec3(0.90, 0.99, 1.02) * dot(vCol, vec3(0.30, 0.58, 0.12)) + vec3(0.030, 0.036, 0.044), min(0.72, aSnow * (0.52 + 0.5 * smoothstep(5.0, 62.0, y))) * smoothstep(5.0, 13.0, y)${kind === 0 ? ' * (1.0 - mown)' : ' * 0.7'}); vCol = mix(vCol, vec3(0.66, 0.70, 0.76), aSnow * (0.25 + 0.60 * smoothstep(8.0, 60.0, y)) * smoothstep(5.0, 11.0, y) * step(0.45, fract(aSeed.z * 5.7)) * ${kind === 0 ? '(1.0 - mown) * smoothstep(0.45, 1.0, t)' : '0.45'}); vCol = mix(vCol, vec3(0.74, 0.79, 0.86), aDeep * smoothstep(1.8, 4.5, y) * ${kind === 0 ? '(1.0 - mown) * mix(0.62, 0.95, step(0.35, fract(aSeed.z * 5.7)))' : '0.8'}); }`}
   vCol *= mix(vec3(0.42, 0.46, 0.50), vec3(1.0), texture2D(tGround, skTex(root)).a);

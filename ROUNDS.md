@@ -209,3 +209,10 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 203 | In a gale the sunset kept its full color, and the sea turned brick red. | The storm drains it: a grey sea, with one warm band low by the sun. |
 | 204 | At night her own lantern burned her coat, face and scarf out to white. | A flame has a size now: the light levels off up close, so you see the weave and her face by it. |
 | 205 | The open tops of the cottage half-doors were blank yellow squares. | You look into a lamplit kitchen: a dresser of blue and white plates, a hearth, jugs and a clock on the mantel. |
+| 206 | Heather turned near black whenever a cloud passed over. | It stays green and brown under the flowers. |
+| 207 | Stones on the open sand looked flat, and went black at dusk. | They are round-backed, with a shadow and a damp ring in the sand. |
+| 208 | The sheepdog field was one even green from above. | Grazed patches, rushes, and paths the sheep have worn. |
+| 209 | Wild flowers were flat crosses close up. | Round petals, with shade between them. |
+| 210 | The sea cave's lining stood out from the cliff like a blade, and seaweed on dry sand was ink black. | The lining turns into the cliff's own rock, and the weed is olive brown. |
+| 211 | At night the mouth of the sea cave could not be told from the cliff. | A lamp hangs inside the arch and lights the rock round it, so you can see where to row. |
+| 212 | Lanterns lit the boat and never touched the water round it. | A flame lies on the sea as a warm streak, broken by every ripple. |

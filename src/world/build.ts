@@ -412,7 +412,9 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
             vec2 gu = lvl ? gx.xz : side ? gx.zy : gx.xy, gv = lvl ? gy.xz : side ? gy.zy : gy.xy;
             Bit g = skGrain(tq + vColor.r * 37.0, gu, gv, 2.0, 3.1, 0.0); // each stone its own patch, by its own colour: before the seam and the weather, which change across it
             bc *= mix(vec3(1.0), g.c / vec3(0.189, 0.186, 0.176), 0.46) * mix(0.82, 1.0, g.o); fine = mix(fine, g.h * 1.1, 0.5);
-            skDent = (lvl ? vec3(-g.s.x, 0.0, -g.s.y) : side ? vec3(0.0, -g.s.y, -g.s.x) : vec3(-g.s.x, -g.s.y, 0.0)) * 0.34;
+            float close = smoothstep(2.8, 1.0, distance(vWP, cameraPosition)); vec2 dl = g.s * 0.34;
+            if (close > 0.01) { Bit g3 = skGrain(tq * 1.13 + vColor.r * 19.0, gu, gv, 2.0, 0.82, 1.0); bc *= mix(vec3(1.0), g3.c / vec3(0.189, 0.186, 0.176), 0.40 * close) * mix(1.0, g3.o, 0.4 * close); dl += g3.s * 0.12 * close; } // right beside the eye, the same again at a quarter the size
+            skDent = lvl ? vec3(-dl.x, 0.0, -dl.y) : side ? vec3(0.0, -dl.y, -dl.x) : vec3(-dl.x, -dl.y, 0.0);
           }
           float dry = (1.0 - aRoom.w) * (1.0 - skTomb(vWP).z), li = smoothstep(0.55, 0.68, na * 0.7 + nb * 0.3) * dry; // nothing grows on stone indoors
           bc = mix(bc, vec3(0.42, 0.42, 0.36), li * 0.32);

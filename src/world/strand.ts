@@ -78,7 +78,7 @@ export class Strand {
     const fine = this.reach > 45, kelp = r() < 0.45;
     const n = kelp ? 1 + Math.floor(r() * (1 + 1.6 * line)) : 3 + Math.floor(r() * (3 + 3 * line));
     for (let k = 0; k < n; k++) {
-      b.set(Surf.Wood, kelp ? [0x33260f, 0x3f2d12, 0x2a2811][k % 3] : [0x221f0c, 0x2e2910, 0x3a300f][k % 3]);
+      b.set(Surf.Wood, kelp ? [0x6a5024, 0x7a5a2a, 0x5c5426][k % 3] : [0x565024, 0x655a2a, 0x74602c][k % 3]);
       const from = { x: (r() - 0.5) * 0.5, z: (r() - 0.5) * 0.5, a: r() * 6.28 };
       if (kelp) {
         const palm = 0.034 + r() * 0.02, lift = 0.006 + 0.014 * k;

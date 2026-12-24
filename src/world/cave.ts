@@ -34,6 +34,11 @@ float skStir(vec2 xz, float grain) {
  * A cave in the sea cliff, rowed into. The cliff keeps its shape in the height map and is only drawn open where the cave runs;
  * this lines the hollow behind the opening with rock, stops boats and people at its walls, and lets the light in.
  */
+/** The lamp in the arch: where it hangs, and how bright it burns */
+export const lamp = { uLamp: { value: new THREE.Vector4() } };
+/** How far in the lamp hangs */
+const LAMP = 3.5;
+
 export class Cave {
   readonly object = new THREE.Group();
   readonly plan?: CavePlan;
@@ -44,12 +49,14 @@ export class Cave {
   private shaft?: THREE.Mesh;
   private next = 0; private last = -9; private step = 0; private glow = 0;
   private lit = new THREE.Vector3();
+  private halo?: THREE.Sprite;
+  private lamp = lamp;
 
   constructor(ctx: Ctx, private island: Island, built: THREE.Material, colliders: Collider[], tex: LandTextures) {
     this.object.name = 'cave';
     const p = island.cave;
     const A = shared.uAtm.value; A.fill(0, 46 * 4, 50 * 4);
-    A[46 * 4] = A[46 * 4 + 1] = 9e3;
+    A[46 * 4] = A[46 * 4 + 1] = 9e3; lamp.uLamp.value.set(0, 0, 0, 0);
     if (!p) return;
     this.plan = p;
     A.set([p.x, p.z, p.s, p.c, p.hand, 0, 0, 0], 46 * 4);
@@ -109,12 +116,13 @@ export class Cave {
     const m = new THREE.MeshLambertMaterial();
     m.customProgramCacheKey = () => 'cavewall';
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, tex);
+      Object.assign(s.uniforms, tex, this.lamp);
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW, vWn;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vW = position; vWn = normal;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW, vWn; vec3 skCut; float skGold;\n${ATM}\n${LAND}\n${LANDTEX}\n${ROCK}\n${CARVING}`)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW, vWn; uniform vec4 uLamp; vec3 skCut; float skGold;\n${ATM}\n${LAND}\n${LANDTEX}\n${ROCK}\n${CARVING}`)
         .replace('#include <color_fragment>', /* glsl */ `
           // outside the cliff there is nothing to line
-          if (vW.y > skHeight(vW.xz) + 0.16 / max(skNormal(vW.xz).y, 0.13) + distance(vW, cameraPosition) * 0.008) discard;
+          // (a hand's breadth into the hill, measured sideways: by height it would stick out as a blade where the cliff's foot runs out flat)
+          { vec2 up0 = -skNormal(vW.xz).xz; float far0 = distance(vW, cameraPosition); if (vW.y > skHeight(vW.xz + up0 * inversesqrt(max(dot(up0, up0), 1e-4)) * (0.14 + 0.0015 * far0)) + 0.05 + 0.002 * far0) discard; }
           vec3 wn = normalize(vWn), eye = vW - cameraPosition; vec2 q = skCaveUW(vW.xz); float ey = length(eye), sea = vW.y;
           vec2 face = abs(wn.x) > abs(wn.z) ? vec2(vW.z, vW.y) : vec2(vW.x, vW.y); if (abs(wn.y) > 0.75) face = vW.xz;
           vec4 a1 = texture2D(tNoise, face * 0.11), a2 = texture2D(tNoise, face * 0.47 + 0.3), a3 = texture2D(tNoise, face * 1.9);
@@ -158,6 +166,9 @@ export class Cave {
             c = mix(c, weed * 0.8, lie * smoothstep(0.55, 0.68, a1.a * 0.6 + strap * 0.4) * smoothstep(0.35, 0.2, abs(sea - 0.9 - (a2.r - 0.5) * 0.7)) * 0.9);
           }
           c *= mix(1.0, 0.62, max(wet * lie, smoothstep(1.4, 0.4, t0) * 0.7));
+          // toward the arch it turns into the cliff outside: the same bare rock, black and wet at the foot, facing more and more the same way
+          vec3 out0 = skNormal(vW.xz); float rim = smoothstep(1.9, 0.15, (skHeight(vW.xz) - vW.y) * max(out0.y, 0.13)) * smoothstep(8.0, 3.0, q.x);
+          if (rim > 0.0) { c = mix(c, skRock(vW, out0) * mix(1.0, 0.16, smoothstep(2.6, 1.3, sea + (a1.g - 0.5) * 0.9)), rim); wn = normalize(mix(wn, out0, rim * 0.75)); }
           // the old picture
           skCut = vec3(0.0); skGold = 0.0;
           vec2 cp = vec2(q.y, vW.y - ${CAVE.carveY.toFixed(2)});
@@ -176,6 +187,7 @@ export class Cave {
             #if NUM_POINT_LIGHTS > 0
               for (int i = 0; i < NUM_POINT_LIGHTS; i++) { vec3 lv = pointLights[i].position + vViewPosition; lan += pointLights[i].color.r / (6.0 + dot(lv, lv)); }
             #endif
+            { vec3 lv = uLamp.xyz - vW; float l2 = dot(lv, lv); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.52, 0.20) * uLamp.w * (1.0 - 0.96 * smoothstep(4.5, 0.0, (skHeight(vW.xz) - vW.y) * max(out0.y, 0.13)) * smoothstep(9.0, 4.0, q.x)) * (0.25 + 0.75 * max(dot(lv * inversesqrt(l2), (vec4(normal, 0.0) * viewMatrix).xyz), 0.0)) / (1.2 + 0.55 * l2); }
             float show = clamp(lan * 1.6, 0.0, 1.0), day0 = clamp(show + 0.12, 0.0, 1.0);
             // cut lines hold their dark, their lower lips take the light; the flames were rubbed with something that still shines
             vec3 mul = mix(vec3(1.0), vec3(0.20, 0.10, 0.07), skCut.x * day0);
@@ -183,7 +195,7 @@ export class Cave {
             reflectedLight.directDiffuse += vec3(0.30, 0.17, 0.08) * skCut.y * show * 0.55 + vec3(1.0, 0.46, 0.09) * skGold * show * (0.45 + 0.5 * a3.a);
             // wet rock catches the mouth and the lamp
             vec3 rv = reflect(normalize(eye), (vec4(normal, 0.0) * viewMatrix).xyz); vec2 rq = vec2(rv.x * aCaveAt.z + rv.z * aCaveAt.w, rv.y);
-            float damp0 = max(smoothstep(2.6, 0.6, t0) * wall, lie * wet) * (0.4 + 0.9 * a3.a);
+            float damp0 = max(smoothstep(2.6, 0.6, t0) * wall, lie * wet) * (0.4 + 0.9 * a3.a) * (1.0 - rim);
             reflectedLight.directDiffuse += (aAmbSky + aSunCol * 0.12) * mix(1.0, 0.2, aNight) * damp0 * pow(max(-rq.x, 0.0), 5.0) * 0.20 * smoothstep(34.0, 4.0, q.x) + vec3(1.0, 0.55, 0.22) * damp0 * show * 0.12 * a2.a; }`);
     };
     const mesh = new THREE.Mesh(g, m); mesh.name = 'cavewall';
@@ -273,6 +285,20 @@ export class Cave {
     // what the sea has left at the top of the bank: a bleached trunk and half an oar
     { const a = fromCave(p, 38.0, -6.2), c = fromCave(p, 35.8, -4.6), y = bedAt(37, -5.4); b.set(Surf.Wood, 0x9a8f80); b.bar([a.x, y + 0.42, a.z], [c.x, y + 0.02, c.z], 0.17, 7, 0.10); }
     { const a = fromCave(p, 36.7, 5.2), c = fromCave(p, 38.5, 6.4), y = bedAt(37, 5.8); b.set(Surf.Wood, 0x8a6b45); b.bar([a.x, y + 0.06, a.z], [c.x, y + 0.30, c.z], 0.035, 5); }
+    // a lamp on a bracket just inside the arch: after dark it is the only way to tell the mouth from the cliff
+    {
+      const y = 4.6; let w = 0; while (w < 9 && hollow(LAMP, w, y, p.hand) < -1.0) w += 0.1;
+      const a = fromCave(p, LAMP, w + 1.9), c = fromCave(p, LAMP, w), l = this.lamp.uLamp.value.set(c.x, y - 0.55, c.z, 0);
+      b.set(Surf.Metal, 0x2c2a29); b.bar([a.x, y, a.z], [c.x, y, c.z], 0.035, 5); b.bar([a.x, y - 0.8, a.z], [(a.x + c.x) / 2, y, (a.z + c.z) / 2], 0.025, 5); b.bar([c.x, y, c.z], [c.x, y - 0.30, c.z], 0.012, 4);
+      b.box(c.x, y - 0.38, c.z, 0.30, 0.07, 0.30); b.box(c.x, y - 0.84, c.z, 0.30, 0.05, 0.30);
+      for (const e of [-1, 1]) for (const f of [-1, 1]) b.bar([c.x + e * 0.12, y - 0.8, c.z + f * 0.12], [c.x + e * 0.12, y - 0.36, c.z + f * 0.12], 0.012, 4);
+      b.glow = 9; b.set(Surf.Glow, 0x241508); b.box(c.x, y - 0.79, c.z, 0.17, 0.38, 0.17); b.glow = 0;
+      const n = 32, px = new Uint8Array(n * n * 4).fill(255);
+      for (let i = 0; i < n * n; i++) { const d = Math.hypot((i % n) - 15.5, Math.floor(i / n) - 15.5) / 15.5, v = Math.max(0, 1 - d); px[i * 4 + 3] = 255 * v * v * v; }
+      const t = new THREE.DataTexture(px, n, n); t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+      const m = new THREE.SpriteMaterial({ map: t, color: 0xff9a48, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false }), halo = (this.halo = new THREE.Sprite(m));
+      halo.position.set(l.x, l.y - 0.05, l.z); halo.scale.setScalar(3.4); halo.renderOrder = 22; halo.name = 'cavehalo'; this.object.add(halo); this.trash.push(t, m);
+    }
     // up on the cliff, a low wall round the hole to keep the sheep out of it
     const o = fromCave(p, CAVE.holeU, CAVE.holeW), ring: [number, number][] = [], R = p.lip + 0.7;
     for (let k = 0; k <= 26; k++) { const a = (k / 26) * Math.PI * 2; ring.push([o.x + Math.cos(a) * R, o.z + Math.sin(a) * R]); }
@@ -334,6 +360,8 @@ export class Cave {
       }
       this.lit.set(q.x, state.tide + 0.2, q.z);
     }
+    const flick = 0.94 + 0.04 * Math.sin(state.time * 7.3) + 0.02 * Math.sin(state.time * 17.1), burn = Math.max(smooth(0.05, 0.6, night), 0.7 * smooth(0.3, 0.8, state.storm));
+    this.lamp.uLamp.value.w = 28 * burn * flick; this.halo!.material.opacity = 0.55 * burn * flick; this.halo!.visible = burn > 0.01;
     this.glow *= Math.exp(-dt * 0.9);
     A[49 * 4] = this.lit.x; A[49 * 4 + 1] = this.lit.y; A[49 * 4 + 2] = this.lit.z; A[49 * 4 + 3] = this.glow * dark * 0.95;
   }

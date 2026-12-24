@@ -3,7 +3,7 @@ import { shared } from './atmosphere';
 import { ATM, LAND, RINGS } from './glsl';
 import { GRAIN } from './grain';
 import { LANDTEX, type LandTextures } from './land';
-import { STIR, stirs } from './cave';
+import { STIR, stirs, lamp } from './cave';
 import { CLOUDMAP, type CloudMap } from './clouds';
 import { DEEP, LEAN, lee, RISE, ROLLERS, SHARP } from '../core/swell';
 
@@ -83,6 +83,13 @@ ${GRAIN}
 ${RINGS}
 ${ROLLING}
 varying vec3 vP; varying vec2 vSlope; varying float vCrest; varying float vMesh; varying vec2 vAt;
+uniform vec4 uLantern, uLamp;
+/** A flame near the water: a warm pool under it, and its picture drawn out toward the eye and broken by every ripple */
+vec3 skFlame(vec4 lamp, vec3 n, vec3 rr, vec3 body, float foam) {
+  vec3 d = lamp.xyz - vP; float d2 = dot(d, d); vec3 l = d * inversesqrt(d2);
+  float s = max(dot(rr, l), 0.0), up = max(dot(n, l), 0.0);
+  return vec3(1.0, 0.50, 0.18) * lamp.w * ((body * 2.2 + 0.55 * foam) * up / (0.7 + 0.45 * d2) + (0.05 * pow(s, 14.0) + 0.42 * pow(s, 90.0) + 2.2 * pow(s, 700.0)) / (1.0 + 0.012 * d2));
+}
 void main() {
   vec3 v = vP - cameraPosition;
   float L = length(v);
@@ -237,6 +244,12 @@ void main() {
     c = mix(c, cc, cave); dimly = 1.0 - cave;
   }
 
+  { // her lantern, and the lamp in the arch
+    float dusk = clamp(max(aNight, 0.75 * aStorm) - 0.12, 0.0, 1.0); vec3 rr = reflect(v, n);
+    if (uLantern.w * dusk > 0.01 && distance(vP, uLantern.xyz) < 40.0) c += skFlame(vec4(uLantern.xyz, uLantern.w * dusk * 1.5), n, rr, body, foam) * dimly;
+    if (uLamp.w > 0.1 && distance(vP, uLamp.xyz) < 70.0) c += skFlame(vec4(uLamp.xyz, uLamp.w * 0.10), n, rr, body, foam);
+  }
+
   // lighthouse beams sweeping the water
   vec3 bm = skBeams(vP, n);
   c += dimly * bm * (0.055 + 0.30 * foam + 0.25 * smoothstep(0.5, 0.7, dab));
@@ -294,7 +307,7 @@ export class Sea {
   readonly object: THREE.Mesh;
   private spray: THREE.Mesh;
   private centre = { value: new THREE.Vector2() };
-  constructor(tex: LandTextures, clouds: CloudMap['uniforms'], quality: 'low' | 'medium' | 'high') {
+  constructor(tex: LandTextures, clouds: CloudMap['uniforms'], quality: 'low' | 'medium' | 'high', lantern: { value: THREE.Vector4 }) {
     // rings that widen with distance, always centred on the camera
     const seg = { low: 72, medium: 120, high: 168 }[quality], first = { low: 1.4, medium: 0.9, high: 0.6 }[quality];
     const pos: number[] = [0, 0, 0], mesh: number[] = [first], idx: number[] = [];
@@ -321,7 +334,7 @@ export class Sea {
     g.setAttribute('aMesh', new THREE.Float32BufferAttribute(mesh, 1));
     g.setIndex(idx);
     const m = new THREE.ShaderMaterial({
-      uniforms: { ...shared, ...tex, ...clouds, ...stirs, uCentre: this.centre, uLee },
+      uniforms: { ...shared, ...tex, ...clouds, ...stirs, ...lamp, uLantern: lantern, uCentre: this.centre, uLee },
       vertexShader: vert, fragmentShader: frag({ low: 2, medium: 3, high: 5 }[quality]), transparent: true, side: THREE.DoubleSide,
     });
     this.object = new THREE.Mesh(g, m);
