@@ -30,6 +30,15 @@ export class Hold {
   palm = new THREE.Vector3(-1, 0, 0);
   /** Which way the elbow hangs. */
   pole = new THREE.Vector3(0.6, -0.8, -0.4);
+  /** Each finger from the first to the little one: 0 closed round something, 1 straight. */
+  open = [0, 0, 0, 0];
+  /** All the fingers alike, or the first by itself. */
+  spread(k: number, first = k): this {
+    const o = this.open;
+    o[0] = first;
+    o[1] = o[2] = o[3] = k;
+    return this;
+  }
 }
 
 const gf = new THREE.Vector3();
@@ -109,6 +118,8 @@ export class Figure {
       .get('hand' + n)
       .quaternion.copy(q3.copy(q2).invert())
       .multiply(qHand);
+    const fingers = (rig.get('hand' + n).userData.fingers as THREE.Mesh | undefined)?.morphTargetInfluences;
+    if (fingers) for (let i = 0; i < 4; i++) fingers[i] = h.open[i];
   }
 
   /** Points two bones from a to b to c. Leaves the lower bone's turn in q2. */

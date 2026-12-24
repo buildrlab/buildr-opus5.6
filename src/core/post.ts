@@ -248,7 +248,12 @@ const FINAL = /* glsl */ `
       c *= mix(vec3(ao), vec3(1.0), (1.0 - ao) * vec3(0.10, 0.13, 0.20));
     }
     c += (texture2D(tBloom, uv).rgb) * uBloom;
-    c += texture2D(tShafts, uv).rgb * uShaftColor * uShafts;
+    if (uShafts > 0.0) {
+      // Drawn small and grainy: a look at the four corners either side takes the weave out.
+      vec2 e = 1.0 / vec2(textureSize(tShafts, 0));
+      vec3 shaft = texture2D(tShafts, uv + e).rgb + texture2D(tShafts, uv - e).rgb + texture2D(tShafts, uv + vec2(e.x, -e.y)).rgb + texture2D(tShafts, uv + vec2(-e.x, e.y)).rgb;
+      c += shaft * 0.25 * uShaftColor * uShafts;
+    }
     c *= uExposure * (1.0 + uFlash);
     vec2 v = (vUv - 0.5) * vec2(mix(1.0, uAspect, 0.35), 1.0);
     c *= 1.0 - uVignette * smoothstep(0.18, 0.95, dot(v, v) * 2.1);

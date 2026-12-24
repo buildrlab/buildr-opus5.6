@@ -218,11 +218,44 @@ export class Builder {
     let u = [w[1] * t[2] - w[2] * t[1], w[2] * t[0] - w[0] * t[2], w[0] * t[1] - w[1] * t[0]];
     const ul = Math.hypot(u[0], u[1], u[2]); u = u.map((q) => q / ul);
     const v = [w[1] * u[2] - w[2] * u[1], w[2] * u[0] - w[0] * u[2], w[0] * u[1] - w[1] * u[0]];
-    const P = (c: number[], k: number, r: number) => {
-      const q = (k / seg) * Math.PI * 2, x = Math.cos(q) * r, y = Math.sin(q) * r;
-      return [c[0] + u[0] * x + v[0] * y, c[1] + u[1] * x + v[1] * y, c[2] + u[2] * x + v[2] * y];
-    };
-    for (let k = 0; k < seg; k++) this.quad(P(a, k, rad), P(a, k + 1, rad), P(b, k + 1, rad2), P(b, k, rad2));
+    const N = (k: number) => { const q = (k / seg) * Math.PI * 2, x = Math.cos(q), y = Math.sin(q); return [u[0] * x + v[0] * y, u[1] * x + v[1] * y, u[2] * x + v[2] * y]; };
+    const P = (c: number[], n: number[], r: number) => [c[0] + n[0] * r, c[1] + n[1] * r, c[2] + n[2] * r];
+    for (let k = 0; k < seg; k++) {
+      const m = N(k), n = N(k + 1), p = P(a, m, rad), q = P(a, n, rad), e = P(b, n, rad2), f = P(b, m, rad2);
+      if (seg < 6) { this.quad(p, q, e, f); continue; } // sawn square, or too thin to see
+      this.tri(p, q, e, 1, m, n, n); this.tri(p, e, f, 1, m, n, m);
+      if (rad > 0.03) this.tri(a, q, p, 0.9);
+      if (rad2 > 0.03) this.tri(b, f, e, 0.9);
+    }
+  }
+
+  /** A bough through a line of local points, one skin from end to end: knotted, ridged along the grain, and broken off at both ends. `tint` darkens it along its length. */
+  limb(path: number[][], radius: (t: number) => number, seg = 9, tint: (t: number, q: number) => number = () => 1) {
+    const r = this.r, last = path.length - 1, ridge = [r() * 6, r() * 6, r() * 6];
+    const P: number[][][] = [], N: number[][][] = [];
+    let u = [1, 0, 0];
+    path.forEach((p, k) => {
+      const a = path[Math.max(0, k - 1)], c = path[Math.min(last, k + 1)], l = Math.hypot(c[0] - a[0], c[1] - a[1], c[2] - a[2]) || 1, w = [0, 1, 2].map((m) => (c[m] - a[m]) / l);
+      if (!k && Math.abs(w[0]) > 0.8) u = [0, 0, 1];
+      // carried along from ring to ring, so the grain doesn't twist
+      const off = u[0] * w[0] + u[1] * w[1] + u[2] * w[2]; u = u.map((q, m) => q - w[m] * off); const ul = Math.hypot(u[0], u[1], u[2]); u = u.map((q) => q / ul);
+      const v = [w[1] * u[2] - w[2] * u[1], w[2] * u[0] - w[0] * u[2], w[0] * u[1] - w[1] * u[0]], t = k / last, R = radius(t), end = k === 0 || k === last;
+      const row: number[][] = [], nor: number[][] = [];
+      for (let i = 0; i < seg; i++) {
+        const q = (i / seg) * Math.PI * 2, x = Math.cos(q), y = Math.sin(q), n = [0, 1, 2].map((m) => u[m] * x + v[m] * y);
+        const k2 = 1 + 0.10 * Math.sin(q * 3 + ridge[0]) + 0.05 * Math.sin(q * 5 + ridge[1] + t * 3) + 0.07 * Math.sin(t * 17 + ridge[2] + q) * (end ? 0 : 1);
+        const torn = end ? (r() - 0.5) * R * 0.7 : 0;
+        row.push([0, 1, 2].map((m) => p[m] + n[m] * R * k2 + w[m] * torn));
+        nor.push(n);
+      }
+      P.push(row); N.push(nor);
+    });
+    for (let k = 0; k < last; k++) for (let i = 0; i < seg; i++) {
+      const n = (i + 1) % seg, A = tint(k / last, i / seg), B = tint((k + 1) / last, i / seg), g = 0.9 + 0.2 * Math.abs(Math.sin(i * 2.7 + ridge[0]));
+      this.vert(P[k][i], N[k][i], A * g); this.vert(P[k][n], N[k][n], A * g); this.vert(P[k + 1][n], N[k + 1][n], B * g);
+      this.vert(P[k][i], N[k][i], A * g); this.vert(P[k + 1][n], N[k + 1][n], B * g); this.vert(P[k + 1][i], N[k + 1][i], B * g);
+    }
+    for (const k of [0, last]) for (let i = 0; i < seg; i++) { const n = (i + 1) % seg; this.tri(path[k], P[k][k ? i : n], P[k][k ? n : i], tint(k / last, 0) * (0.80 + 0.05 * (i % 3))); }
   }
 
   /**

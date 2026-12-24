@@ -7,6 +7,7 @@ import { Cloth, Sheet } from '../cloth';
 import { flesh, leather as grained, woolly } from './fabric';
 import { SCARF, scarfShape, tailor, trimmed } from './dress';
 import { growHair, type Hair } from './hair';
+import { fingered } from './folk';
 import { browShape, faceShape, freckled, lipShape } from './face';
 
 /** The keeper: about 1.7 m, hooded oilskin, cape, sea boots. Faces +Z, left is +X. */
@@ -51,6 +52,8 @@ export interface KeeperModel {
   pupils: THREE.Group[];
   camera: THREE.Group;
   brows: THREE.Group;
+  /** Left hand and right: how far each finger is held out straight. */
+  fingers: number[][];
   lips: THREE.Mesh;
   /** The skin of the face: its morph lifts the cheeks. */
   skinned: THREE.Mesh;
@@ -199,7 +202,13 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   }
   const skinM = std(SKIN, 0.6);
   if (!low) flesh(skinM);
-  for (const e of [1, -1] as const) put(e > 0 ? 'handL' : 'handR', makeFingers(keep, skinM, e), 0, 0, 0);
+  const scrap: { dispose(): void }[] = [];
+  const fingers = ([1, -1] as const).map((e) => {
+    const hand = new THREE.Mesh(keep(fingered((t) => (scrap.push(t), t), skinM, e)), skinM);
+    put(e > 0 ? 'handL' : 'handR', hand, 0, 0, 0);
+    return hand.morphTargetInfluences!;
+  });
+  for (const s of scrap) s.dispose();
   // Turned-back cuffs, open at the end so that the wrist goes up inside
   const cloth = std(new THREE.Color().setRGB(0.028, 0.076, 0.085), 0.88, { side: THREE.DoubleSide });
   trimmed(cloth, low);
@@ -420,6 +429,7 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
     pupils,
     camera,
     brows,
+    fingers,
     lips,
     skinned,
     rig,
@@ -892,8 +902,8 @@ export function makeFace(keep: Keep, quality: 'low' | 'medium' | 'high', look?: 
   return { face, eyes, brows, pupils, lips, skinned, skin: skinned.material };
 }
 
-/** Fingers, loosely closed. The palm is part of the body. */
-export function makeFingers(keep: Keep, skinM: THREE.Material, e: 1 | -1): THREE.Group {
+/** Fingers, loosely closed, or with one of them (0 the first, 3 the little one) held out straight. The palm is part of the body. */
+export function makeFingers(keep: Keep, skinM: THREE.Material, e: 1 | -1, out = -1): THREE.Group {
   const rod = rods(keep);
   const hand = new THREE.Group();
   for (let f = 0; f < 4; f++) {
@@ -903,7 +913,16 @@ export function makeFingers(keep: Keep, skinM: THREE.Material, e: 1 | -1): THREE
     const k1: V3 = [(0.402 - 0.004 * f * 0.3) * e, 0.853 - 0.031 * long, z + 0.002];
     const k2: V3 = [0.379 * e, 0.853 - 0.047 * long, z + 0.003];
     const k3: V3 = [0.363 * e, 0.853 - 0.034 * long, z + 0.002];
-    const r = 0.0094 - (f === 3 ? 0.0012 : 0);
+    if (f === out) {
+      // Fanned a little, and never quite straight.
+      const fan = (1.5 - f) * 0.0022;
+      k1[0] = 0.4 * e;
+      k1[1] = 0.853 - 0.038 * long;
+      k2.splice(0, 3, 0.3965 * e, 0.853 - 0.065 * long, z + 0.002 + fan * 1.6);
+      k3.splice(0, 3, 0.388 * e, 0.853 - 0.086 * long, z + 0.002 + fan * 2.6);
+      k1[2] += fan;
+    }
+    const r = 0.0104 - (f === 3 ? 0.0013 : 0);
     hand.add(rod(k0, k1, r, skinM), rod(k1, k2, r * 0.95, skinM), rod(k2, k3, r * 0.88, skinM));
   }
   return hand;

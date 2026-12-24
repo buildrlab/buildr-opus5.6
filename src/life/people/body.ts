@@ -44,6 +44,7 @@ export class Posture {
     h.fingers.set(-0.06 * S, -1, 0.12);
     h.palm.set(-S, -0.1, -0.15);
     h.pole.set(0.4, -0.3, -1);
+    for (let i = 0; i < 4; i++) h.open[i] = 0.62 - 0.1 * i;
   }
   ease(to: Posture, k: number): void {
     this.hips.lerp(to.hips, k);
@@ -65,6 +66,7 @@ export class Posture {
       a.fingers.lerp(b.fingers, k);
       a.palm.lerp(b.palm, k);
       a.pole.lerp(b.pole, k);
+      for (let i = 0; i < 4; i++) a.open[i] = lerp(a.open[i], b.open[i], Math.min(1, k * 1.5));
     }
   }
 }
@@ -107,8 +109,16 @@ export class Body {
   busyHands = 0;
   /** How quickly postures change. */
   quick = 5;
-  /** 0..1, how far the mouth is open. */
+  /** 0..1, how far the mouth is open, and how round it is. */
   mouth = 0;
+  round = 0;
+  /** Eyebrows: up, and drawn together. */
+  brow = 0;
+  frown = 0;
+  private browNow = 0;
+  private frownNow = 0;
+  /** Which leg the weight is on, eased. */
+  private rest = 0;
   private L = new Foot();
   private R = new Foot();
   private phase = 0;
@@ -270,7 +280,11 @@ export class Body {
     const w = this.phase * Math.PI * 2;
     const beat = w - duty * Math.PI; // 0 as the left leg is straight under the body
     const breath = Math.sin(time * 1.6 + this.seed * 9) * 0.009;
-    const shift = Math.sin(time * 0.31 + this.seed * 5) * 0.012 * (1 - go);
+    // On the feet, the weight is on one leg at a time, and every so often it changes over.
+    const upright = now.hips.y > 0.84 ? 1 - go : 0;
+    const spell = Math.floor(time / 6.5 + this.seed * 5);
+    this.rest = damp(this.rest, upright * (spell % 2 ? 1 : -1) * (0.55 + 0.45 * Math.sin(spell * 12.99 + this.seed * 40)), 1.8, dt);
+    const shift = this.rest * 0.034 + Math.sin(time * 0.61 + this.seed * 5) * 0.006 * (1 - go);
     const hips = v2.copy(now.hips);
     hips.x += shift + go * Math.cos(beat) * lerp(0.022, 0.01, run);
     // Walking the hips are highest over the standing foot; running they are lowest there.
@@ -281,9 +295,13 @@ export class Body {
     const twist = go * Math.cos(w) * lerp(0.09, 0.17, run);
     figure.trunk(
       hips,
-      e1.set(now.pelvis.x + forward * 0.4, now.pelvis.y - twist, now.pelvis.z * (1 - go) - go * Math.cos(beat) * 0.03 - this.lean),
-      e2.set(now.spine.x + forward * 0.6 + breath, now.spine.y + twist * 0.9, now.spine.z + go * Math.cos(beat) * 0.02),
-      e3.set(now.chest.x + breath, now.chest.y + twist * 1.1, now.chest.z + go * Math.cos(beat) * 0.015),
+      e1.set(
+        now.pelvis.x + forward * 0.4,
+        now.pelvis.y - twist,
+        now.pelvis.z * (1 - go) - go * Math.cos(beat) * 0.03 - this.lean + this.rest * 0.06,
+      ),
+      e2.set(now.spine.x + forward * 0.6 + breath, now.spine.y + twist * 0.9, now.spine.z + go * Math.cos(beat) * 0.02 - this.rest * 0.05),
+      e3.set(now.chest.x + breath, now.chest.y + twist * 1.1, now.chest.z + go * Math.cos(beat) * 0.015 - this.rest * 0.03),
     );
     void ahead;
 
@@ -333,6 +351,7 @@ export class Body {
       hold.fingers.lerp(h.fingers, 1 - free);
       hold.palm.lerp(h.palm, 1 - free);
       hold.pole.lerp(h.pole, 1 - free);
+      for (let i = 0; i < 4; i++) hold.open[i] = lerp(h.open[i], lerp(0.55 - 0.1 * i, 0.12, run), free);
       figure.hand(S, hold);
     }
     e2.order = 'XYZ';
@@ -362,8 +381,15 @@ export class Body {
     folk.gaze.update(dt, time + this.seed * 7.3, yaw - this.headYaw, clamp((pitch - this.headPitch) * 0.6, -0.3, 0.3), this.glad);
     folk.hair.time.value = time + this.seed * 3;
     const lips = folk.mouth.morphTargetInfluences!;
-    lips[0] = 0.75 * this.glad * (1 - 0.5 * this.mouth);
-    lips[1] = this.mouth;
+    lips[0] = 0.75 * this.glad * (1 - 0.7 * this.mouth);
+    lips[1] = this.mouth * (1 - this.round);
+    lips[2] = this.mouth * this.round;
+    this.browNow = damp(this.browNow, this.brow, 11, dt);
+    this.frownNow = damp(this.frownNow, this.frown, 8, dt);
+    const brows = folk.brows.morphTargetInfluences!;
+    // They go up a little with the eyes, too.
+    brows[0] = clamp(this.browNow + clamp(-this.headPitch * 0.5, 0, 0.25), 0, 1);
+    brows[1] = this.frownNow;
   }
 
   private lay = 0;

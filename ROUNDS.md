@@ -167,3 +167,12 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 161 | The sea rescue is set in a gale, but the sea was nearly flat. | Waves over four metres from trough to crest, breaking white, that ease off as you near the pier. |
 | 162 | The boat and the camera didn't belong to those waves. | She climbs each face, tips over the top and runs down the back, and the camera stays above the crests. |
 | 163 | Dolphins, seals and patches of foam sat on a flat sea and hung in the air. | They ride the same waves you do, and the dolphins stay away in a storm. |
+| 164 | The first thing beside you in the game was a hollow, open-ended bar, meant to be a log. | A drift log with knots, broken ends and the stub of a branch, a fire of sticks charred where they meet, and driftwood that bends. |
+| 165 | She started, stopped and climbed as if she weighed nothing. | She gathers pace and pulls up over a step or two, leans into hills and turns, and her feet stay where she puts them. |
+| 166 | The islanders stood and talked without moving. | They look up as you come near, greet you, turn from the waist, and talk with their hands and faces. |
+| 167 | The musicians' hands had nothing to do with the tune. | Their fingers follow the notes being played. |
+| 168 | You could be stuck at the cliff on a pony that wouldn't jump, with nothing to say why. | The game says to climb down there. |
+| 169 | A woven pattern showed in the light round the sun. | Smooth light. |
+| 170 | Clouds had edges like cut paper. | Soft rims, darker undersides, and light coming through the thin parts. |
+| 171 | A gale had the same sky as a shower. | A torn lid of cloud with dark rags racing under it, and curtains of rain far out. |
+| 172 | A big red race flag stood in front of her in the opening scene. | The race flags go up once the first light is lit. |

@@ -7,6 +7,7 @@ import { settle, steady } from '../steady';
 import { Gaze, makeLids } from './eyes';
 import { fabric, FLESH, type Stuff } from './fabric';
 import { growHair, type Hair, type HairLook } from './hair';
+import { browPair } from './face';
 import { HEAD, KEEPER_BONES, makeFace, makeFingers, type FaceLook } from './model';
 
 type Quality = 'low' | 'medium' | 'high';
@@ -51,6 +52,8 @@ export interface Folk {
   gaze: Gaze;
   /** The lips: their first morph smiles and the second opens as they talk. */
   mouth: THREE.Mesh;
+  /** The first morph lifts them and the second knits them. */
+  brows: THREE.Mesh;
 }
 
 const TAGS = ['body', 'sleeve', 'collar', 'skin', 'scalp', 'leg', 'sock', 'boot'] as const;
@@ -394,6 +397,18 @@ export function bake(parts: THREE.Object3D, skip?: THREE.Object3D): THREE.Buffer
   return g;
 }
 
+/** One hand's fingers in one mesh, closed, with a morph for each that opens it. */
+export function fingered(keep: <T extends { dispose(): void }>(t: T) => T, skinM: THREE.Material, e: 1 | -1): THREE.BufferGeometry {
+  const g = bake(makeFingers(keep, skinM, e));
+  g.morphAttributes = { position: [], normal: [] };
+  for (let f = 0; f < 4; f++) {
+    const open = bake(makeFingers(keep, skinM, e, f));
+    g.morphAttributes.position!.push(open.attributes.position);
+    g.morphAttributes.normal!.push(open.attributes.normal);
+  }
+  return g;
+}
+
 export interface FolkMaterials {
   cloth: THREE.Material;
   face: THREE.Material;
@@ -479,9 +494,9 @@ export function makeFolk(
   // Parts are made with their own materials, then baked together and thrown away.
   const scrap: { dispose(): void }[] = [];
   const temp = <T extends { dispose(): void }>(t: T) => (scrap.push(t), t);
-  const { face, eyes, pupils, lips } = makeFace(temp, quality, look.face);
+  const { face, eyes, brows: still, pupils, lips } = makeFace(temp, quality, look.face);
   // Lips move, so they are not baked in.
-  face.remove(lips);
+  face.remove(lips, still);
   if (look.cap !== undefined) face.add(flatCap(temp, look.cap));
   if (look.head) face.add(look.head(temp));
   if (look.bun) {
@@ -500,8 +515,9 @@ export function makeFolk(
   face.remove(irises);
   const lids = new THREE.Mesh(keep(makeLids(look.face.skin)), mats.face);
   const head = new THREE.Group();
+  const brows = new THREE.Mesh(keep(browPair(look.face.brow)), mats.face);
   const mouth = new THREE.Mesh(keep(lips.geometry.clone()), mats.face);
-  head.add(new THREE.Mesh(keep(bake(face)), mats.face), iris, lids, mouth);
+  head.add(new THREE.Mesh(keep(bake(face)), mats.face), iris, lids, mouth, brows);
   hang('head', head, 0, 1.575, 0.034);
   const skinM = temp(new THREE.MeshStandardMaterial({ color: look.gloves ?? look.face.skin }));
   // A ribbed neckband, so that cloth meets skin in a clean line
@@ -517,7 +533,12 @@ export function makeFolk(
   const round = new THREE.Group();
   round.add(neck);
   hang('chest', new THREE.Mesh(keep(bake(round)), mats.skin), 0, 1.446, -0.003);
-  for (const e of [1, -1] as const) hang(e > 0 ? 'handL' : 'handR', new THREE.Mesh(keep(bake(makeFingers(temp, skinM, e))), mats.skin));
+  for (const e of [1, -1] as const) {
+    const hand = new THREE.Mesh(keep(fingered(temp, skinM, e)), mats.skin);
+    const bone = e > 0 ? 'handL' : 'handR';
+    hang(bone, hand);
+    rig.get(bone).userData.fingers = hand;
+  }
   for (const s of scrap) s.dispose();
 
   const hair = growHair(quality, look.hair);
@@ -528,7 +549,8 @@ export function makeFolk(
   root.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = quality !== 'low';
   });
-  return { root, rig, hair, gaze: new Gaze([iris], lids), mouth };
+  for (const o of [brows, mouth, lids, iris]) o.castShadow = false;
+  return { root, rig, hair, gaze: new Gaze([iris], lids), mouth, brows };
 }
 
 /** A tweed cap: a flat crown pulled forward over a stiff peak. In the face's own space. */

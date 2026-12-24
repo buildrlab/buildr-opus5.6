@@ -71,25 +71,45 @@ void main() {
   vec3 c = air;
   float clear = 1.0;
   if (d.y > -0.02) {
-    vec4 cl = skCloudCrisp(d);
+    // a full gale's lid hides the fair-weather clouds and the mares' tails: don't draw them behind it
+    bool lid = aStorm > 0.78;
+    vec4 cl = vec4(0.0);
+    if (!lid) cl = skCloudCrisp(d);
     if (aStorm > 0.02) {
       // the gale's own ceiling: low, torn, streaming downwind over a thin sick band of light
-      vec2 g = d.xz / (d.y + 0.16);
-      vec2 w = normalize(aWindDir + 1e-3);
-      vec2 gs = vec2(dot(g, w) * 0.55, dot(g, vec2(-w.y, w.x))) + aCloudOff * vec2(2.4, 0.0);
-      float a = texture2D(tNoise, gs * 0.17).r, b = texture2D(tNoise, gs * 0.46 + a * 0.14).r, e = texture2D(tNoise, gs * 1.25 + b * 0.12).r;
-      float torn = a * 0.50 + b * 0.36 + e * 0.16;
+      vec2 w = normalize(aWindDir + 1e-3), across = vec2(-w.y, w.x);
+      vec2 g = d.xz / (d.y + 0.16), gs = vec2(dot(g, w) * 0.80, dot(g, across)) + aCloudOff * vec2(2.4, 0.0);
+      // each layer is bent by a smoothed copy of the noise: bending by its full detail curdles it into marbling
+      float bend0 = textureLod(tNoise, gs * 0.09 + 0.2, 4.0).r * 0.22;
+      float a = texture2D(tNoise, gs * 0.15).r, b = texture2D(tNoise, gs * 0.40 + bend0).r, e = texture2D(tNoise, gs * 1.05 - bend0).r, m = texture2D(tNoise, gs * 2.9 + bend0).g;
+      float torn = a * 0.42 + b * 0.34 + e * 0.17 + m * 0.07;
+      // the same a little nearer the light: where that is thinner this side of the fold is lit, where it is thicker it hangs in shade
+      vec2 toward = vec2(-0.10, 0.16);
+      float fold = torn - (texture2D(tNoise, (gs + toward) * 0.15).r * 0.42 + texture2D(tNoise, (gs + toward) * 0.40 + bend0).r * 0.34 + e * 0.17 + m * 0.07);
       // the light breaks low behind the island, to the north; everything above it is lid
       float back = 0.5 - 0.5 * normalize(d.xz + 1e-4).y; back *= back;
-      float lum = dot(aHorizon, vec3(0.3, 0.5, 0.2));
-      vec3 band = (vec3(1.42, 0.84, 0.58) * lum * 0.75 + aHorizonSun * 0.25) * mix(0.9, 2.6, back) * (0.55 + 0.75 * exp(-max(d.y, 0.0) * 8.0));
-      float lift = d.y + (torn - 0.5) * 0.30;
-      float open = smoothstep(mix(0.13, 0.25, back), mix(0.02, 0.10, back), lift);
-      vec3 belly = mix(aCloudShade * 0.45, aCloudLit * 0.40, smoothstep(0.34, 0.92, torn + (e - 0.5) * 0.35) * (0.55 + 0.9 * abs(b - 0.5) + 0.5 * (a - 0.5)));
+      float lum = dot(aHorizon, vec3(0.3, 0.5, 0.2)), warm = smoothstep(0.55, 0.18, abs(aDiscDir.y)) * max(1.0 - aNight, smoothstep(1.1, 1.8, aHorizonSun.r / max(aHorizonSun.b, 1e-3))); // before dawn the sky knows first
+      vec3 band = (mix(mix(vec3(0.92, 0.94, 0.90), vec3(0.46, 0.62, 0.86), aNight), vec3(1.42, 0.84, 0.58), warm) * lum * mix(0.60, 0.75, warm) + aHorizonSun * 0.25 * warm) * mix(0.9, 2.6, back * mix(0.45, 1.0, warm)) * (0.55 + 0.75 * exp(-max(d.y, 0.0) * 8.0));
+      float lift = d.y + (torn - 0.5) * 0.34;
+      float open = smoothstep(mix(0.13, 0.25, back), mix(0.00, 0.06, back), lift);
+      vec3 belly = mix(aCloudShade * 0.40, aCloudLit * 0.34, clamp(0.34 + (torn - 0.5) * 1.5 + fold * 5.0, 0.0, 1.0));
       // torn edges catch the light from under the lid
-      belly += band * 0.40 * smoothstep(0.42, 0.05, d.y) * smoothstep(0.48, 0.58, torn) * smoothstep(0.74, 0.60, torn);
+      belly += band * 0.34 * smoothstep(0.42, 0.05, d.y) * clamp(0.3 + fold * 6.0, 0.0, 1.0) * smoothstep(0.40, 0.58, torn);
       vec3 st = mix(belly, band, open);
-      float k = smoothstep(0.25, 0.85, aStorm);
+      { // scud: dark rags far below the lid, racing, thinning out as they go
+        vec2 g2 = d.xz / (d.y + 0.10), s2 = vec2(dot(g2, w) * 0.62, dot(g2, across)) + aCloudOff * vec2(6.5, 0.0);
+        float r0 = texture2D(tNoise, s2 * 0.21 + 0.37).r, r1 = texture2D(tNoise, s2 * 0.62 + bend0).r, r2 = texture2D(tNoise, s2 * 1.9 - bend0).g;
+        float rag = r0 * 0.50 + r1 * 0.32 + r2 * 0.18, sc = smoothstep(0.50, 0.74, rag) * smoothstep(0.02, 0.16, d.y) * 0.80;
+        st = mix(st, mix(aCloudShade * 0.24, aCloudLit * 0.20, smoothstep(0.66, 0.54, rag)) + band * 0.10 * smoothstep(0.62, 0.53, rag) * smoothstep(0.35, 0.05, d.y), sc);
+      }
+      { // and far off, rain let down in curtains, slanting with the wind
+        vec2 h = normalize(d.xz + 1e-4); float slant = d.y * 0.55 * (h.x * w.y - h.y * w.x);
+        vec2 hs = h + vec2(-h.y, h.x) * slant;
+        float veil = texture2D(tNoise, hs * 0.115 + aCloudOff * 0.06 + 0.13).r * 0.7 + texture2D(tNoise, hs * 0.31 + aCloudOff * 0.10).r * 0.3, line = texture2D(tNoise, hs * 1.7 + vec2(0.0, d.y * 0.10)).g;
+        float fall = smoothstep(0.47, 0.62, veil) * smoothstep(0.30, 0.03, d.y) * (0.72 + 0.6 * (line - 0.4));
+        st = mix(st, mix(aCloudShade * 0.62, aHorizon * 0.8, 0.30), clamp(fall, 0.0, 1.0) * 0.86);
+      }
+      float k = smoothstep(0.25, 0.78, aStorm);
       cl = mix(cl, vec4(st, 1.0), k);
     }
     // nothing stands in front of the last sunrise
@@ -97,12 +117,14 @@ void main() {
     clear = 1.0 - cl.a;
     if (aNight > 0.02) c += stars(d) * aNight * (1.0 - smoothstep(0.2, 0.7, aStorm)) * smoothstep(0.0, 0.22, d.y);
     // high mares' tails
-    vec2 q = d.xz / (d.y + 0.22);
-    float bend = texture2D(tNoise, q * 0.05 + 0.6).r - 0.5;
-    vec2 cq = vec2(q.x * 0.9 + q.y * 0.44, q.y * 0.9 - q.x * 0.44) + bend * vec2(0.15, 0.5);
-    float ci = texture2D(tNoise, cq * vec2(0.10, 0.17) + aCloudOff * 0.12).r * 1.15 * texture2D(tNoise, q * 0.12 + 0.3).r;
-    float comb = texture2D(tNoise, cq * vec2(0.21, 0.62)).r * 0.60 + texture2D(tNoise, cq * vec2(0.55, 1.30) + 0.3).r * 0.28 + texture2D(tNoise, cq * vec2(1.9, 3.1)).r * 0.12;
-    c = mix(c, mix(aCloudLit, air, 0.35), smoothstep(0.18, 0.56, ci) * smoothstep(0.32, 0.86, comb) * 0.34 * smoothstep(0.02, 0.25, d.y) * (1.0 - aStorm));
+    if (!lid) {
+      vec2 q = d.xz / (d.y + 0.22);
+      float bend = texture2D(tNoise, q * 0.05 + 0.6).r - 0.5;
+      vec2 cq = vec2(q.x * 0.9 + q.y * 0.44, q.y * 0.9 - q.x * 0.44) + bend * vec2(0.15, 0.5);
+      float ci = texture2D(tNoise, cq * vec2(0.10, 0.17) + aCloudOff * 0.12).r * 1.15 * texture2D(tNoise, q * 0.12 + 0.3).r;
+      float comb = texture2D(tNoise, cq * vec2(0.21, 0.62)).r * 0.60 + texture2D(tNoise, cq * vec2(0.55, 1.30) + 0.3).r * 0.28 + texture2D(tNoise, cq * vec2(1.9, 3.1)).r * 0.12;
+      c = mix(c, mix(aCloudLit, air, 0.35), smoothstep(0.18, 0.56, ci) * smoothstep(0.32, 0.86, comb) * 0.34 * smoothstep(0.02, 0.25, d.y) * (1.0 - aStorm));
+    }
     float sd = dot(d, aDiscDir), md = dot(d, aMoonDir);
     c += aHorizonSun * smoothstep(0.99955, 0.99985, sd) * 16.0 * aDisc * smoothstep(-0.012, 0.0, d.y);
     c += vec3(0.85, 0.93, 1.0) * smoothstep(0.99962, 0.99978, md) * (1.5 + 1.2 * texture2D(tNoise, d.xy * 9.0).r) * aMoon;

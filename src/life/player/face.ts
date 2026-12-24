@@ -1,5 +1,6 @@
 /** The front of a head: one skin over bone and nose, with lips and brows laid on it. */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, smooth } from '../rig';
 import { moonlit, steady } from '../steady';
 import { FLESH } from './fabric';
@@ -94,9 +95,9 @@ export function lipShape(skinColour: THREE.ColorRepresentation, red: THREE.Color
   // The seam is there twice, so that parted lips have dark between them.
   const SEAM = DOWN / 2;
   const row = (j: number) => ((j > SEAM ? j - 1 : j) / DOWN) * 2 - 1;
-  const shape = (smile: number, open: number) => {
+  const shape = (smile: number, open: number, round = 0) => {
     const out: number[] = [];
-    const half = 0.0225 + 0.0045 * smile;
+    const half = 0.0225 + 0.0045 * smile - 0.0068 * round;
     for (let i = 0; i <= ALONG; i++) {
       const u = (i / ALONG) * 2 - 1;
       const thin = Math.sqrt(Math.max(0, 1 - u * u));
@@ -111,11 +112,11 @@ export function lipShape(skinColour: THREE.ColorRepresentation, red: THREE.Color
       const full = 0.0072 * (1 - 0.16 * smile) * Math.pow(thin, 0.9);
       for (let j = 0; j <= DOWN + 1; j++) {
         const v = row(j); // the upper edge, the seam, the lower edge
-        const drop = j > SEAM ? -open * 0.0085 * thin : 0;
+        const drop = j > SEAM ? -open * 0.0125 * thin : 0;
         const y = (v <= 0 ? line - v * bow : line - v * full) + drop;
         const round = Math.sqrt(Math.max(0, 1 - (2 * Math.abs(v) - 0.92) ** 2));
         const puff = (v <= 0 ? 0.0027 : 0.0038) * thin * round * (1 - 0.25 * smile);
-        out.push(x, y, skinAt(x, y) + 0.0002 + 0.0009 * thin + puff - 0.0012 * smile * u * u);
+        out.push(x, y, skinAt(x, y) + 0.0002 + 0.0009 * thin + puff - 0.0012 * smile * u * u + 0.0042 * round * thin);
       }
     }
     return out;
@@ -125,7 +126,11 @@ export function lipShape(skinColour: THREE.ColorRepresentation, red: THREE.Color
     for (let j = 0; j <= DOWN + 1; j++) {
       const v = row(j);
       const edge = smooth(1, 0.8, Math.abs(v)) * smooth(1, 0.86, Math.abs(u));
-      col.copy(skin).lerp(lip, edge);
+      // A little shade where they meet the face: their edges turn up and catch the sky.
+      col
+        .copy(skin)
+        .multiplyScalar(0.7 + 0.3 * edge)
+        .lerp(lip, edge);
       if (v < 0) col.multiplyScalar(1 - 0.08 * edge);
       col.lerp(seam, Math.max(smooth(0.16, 0.0, Math.abs(v)), 0.35 * smooth(0.9, 1, Math.abs(u)) * smooth(0.6, 0, Math.abs(v))));
       colour.push(col.r, col.g, col.b);
@@ -141,12 +146,30 @@ export function lipShape(skinColour: THREE.ColorRepresentation, red: THREE.Color
   g.setAttribute('color', new THREE.Float32BufferAttribute(colour, 3));
   g.setIndex(index);
   g.computeVertexNormals();
-  g.morphAttributes.position = [new THREE.Float32BufferAttribute(shape(1, 0), 3), new THREE.Float32BufferAttribute(shape(0, 1), 3)];
+  g.morphAttributes.position = [
+    new THREE.Float32BufferAttribute(shape(1, 0), 3),
+    new THREE.Float32BufferAttribute(shape(0, 1), 3),
+    new THREE.Float32BufferAttribute(shape(0, 0.55, 1), 3),
+  ];
   return g;
 }
 
 /** One eyebrow, full by the nose and drawn out to a point, combed from one end to the other. */
 export function browShape(e: 1 | -1, colour: THREE.ColorRepresentation): THREE.BufferGeometry {
+  const g = browAt(e, colour, 0, 0);
+  g.morphAttributes.position = [browAt(e, colour, 1, 0).attributes.position, browAt(e, colour, 0, 1).attributes.position];
+  return g;
+}
+
+/** Both together. The first morph lifts them and the second knits them. */
+export function browPair(colour: THREE.ColorRepresentation): THREE.BufferGeometry {
+  const both = [browShape(1, colour), browShape(-1, colour)];
+  const g = mergeGeometries(both)!;
+  for (const b of both) b.dispose();
+  return g;
+}
+
+function browAt(e: 1 | -1, colour: THREE.ColorRepresentation, up: number, knit: number): THREE.BufferGeometry {
   const ALONG = 22;
   const OVER = 6;
   const base = new THREE.Color(colour);
@@ -156,8 +179,13 @@ export function browShape(e: 1 | -1, colour: THREE.ColorRepresentation): THREE.B
   const index: number[] = [];
   for (let i = 0; i <= ALONG; i++) {
     const t = i / ALONG;
-    const x = 0.0135 + 0.0365 * t;
-    const y = 0.0318 + 0.0056 * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.8)) - 0.0042 * t * t;
+    const x = 0.0135 + 0.0365 * t - 0.0028 * knit * (1 - t);
+    const y =
+      0.0318 +
+      0.0056 * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.8)) -
+      0.0042 * t * t +
+      up * (0.0052 + 0.002 * Math.sin(Math.PI * t)) +
+      knit * (0.0008 - 0.0046 * (1 - t) ** 2);
     const tall = 0.0036 * Math.pow(Math.min(1, t * 7 + 0.25), 0.6) * (1 - 0.82 * t * t);
     for (let j = 0; j <= OVER; j++) {
       const v = (j / OVER) * 2 - 1;

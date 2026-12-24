@@ -24,14 +24,19 @@ vec4 skCloudSoft(vec3 d) {
   vec4 b = texture2D(tCloudB, uv + e) + texture2D(tCloudB, uv - e) + texture2D(tCloudB, uv + vec2(e.x, -e.y)) + texture2D(tCloudB, uv + vec2(-e.x, e.y));
   return mix(a, b, uCloudMix) * 0.25;
 }
-/** For looking straight at: edges cut finer than the map's own texels, ragged like torn wool. */
+/** For looking straight at: thick in the middle, combed out to wisps at the rim, finer than the map's own texels. */
 vec4 skCloudCrisp(vec3 d) {
   vec4 c = skCloudSoft(d);
   if (c.a < 0.004) return vec4(0.0);
-  vec2 q = d.xz / (0.35 + max(d.y, 0.0));
-  float n = texture2D(tNoise, q * 1.7 + aCloudOff * 0.3).g * 0.6 + texture2D(tNoise, q * 5.3 + aCloudOff * 0.3).g * 0.4;
-  float a = smoothstep(0.02 + 0.34 * (1.0 - n), 0.72 + 0.24 * (1.0 - n), c.a);
-  return vec4(c.rgb / max(c.a, 0.01) * a, a);
+  vec2 q = d.xz / (0.35 + max(d.y, 0.0)) + aCloudOff * 0.3;
+  float w = texture2D(tNoise, q * 0.9).r - 0.5;
+  float n = texture2D(tNoise, q * 1.7 + w * 0.5).g * 0.45 + texture2D(tNoise, q * vec2(4.6, 5.3) + w * 1.3).g * 0.33 + texture2D(tNoise, q * 12.0 + w * 2.0).g * 0.22;
+  float a = c.a * mix(smoothstep(0.62, 0.30, n - c.a * 0.85 + 0.05), 1.0, smoothstep(0.55, 0.95, c.a));
+  vec3 col = c.rgb / max(c.a, 0.01);
+  // light comes straight through where it is thin, most of all round the sun
+  float mu = max(dot(d, aDiscDir), 0.0), thin = a * (1.0 - a) * 4.0;
+  col += (aHorizonSun * 0.55 + aCloudLit * 0.25) * thin * (0.25 * pow(mu, 4.0) + 1.1 * pow(mu, 24.0)) * aDisc * (1.0 - aStorm);
+  return vec4(col * a, a);
 }
 `;
 
@@ -59,7 +64,7 @@ float dens(vec3 p, float h, float det) {
   if (d < 0.0) return 0.0;
   d -= (1.0 - n3.r) * mix(0.215, 0.24, aStorm) - 0.05;
   if (det > 0.5) d -= (1.0 - textureLod(tHeap, e / 560.0 + 0.37, max(0.0, lod + 2.0)).g) * 0.060 - 0.018;
-  return clamp(d * 11.0, 0.0, 1.0) * smoothstep(0.0, 0.16, h) * smoothstep(1.0, 0.70, h);
+  return clamp(d * mix(6.0, 11.0, aStorm), 0.0, 1.0) * smoothstep(0.0, 0.16, h) * smoothstep(1.0, 0.70, h);
 }
 void main() {
   vec2 q = vUv * 2.0 - 1.0;
@@ -96,7 +101,7 @@ void main() {
       }
       float lit = exp(-od * 0.0055) * 0.75 + exp(-od * 0.0014) * 0.25;
       float powder = 1.0 - 0.55 * exp(-a * 5.0) * (1.0 - max(mu, 0.0));
-      float amb = 0.55 + 0.45 * h;
+      float amb = 0.42 + 0.62 * h; // little light finds its way to the underside
       vec3 c = mix(aCloudShade * amb, sunC * (0.75 + 0.35 * ph), clamp(lit * powder, 0.0, 1.0));
       c += aHorizonSun * ph * lit * 0.16 * aDisc * (1.0 - aStorm);
       float ab = 1.0 - exp(-a * dt * mix(0.014, 0.012, aStorm));

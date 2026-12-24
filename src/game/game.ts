@@ -2594,7 +2594,9 @@ export class Game {
     if (p.riding && !(best?.mounted && label)) {
       // On the pony everything waits: climbing down comes first, and the prompt says so wherever there is something to do.
       const tap = this.input.device === 'touch' && Math.hypot(p.velocity.x, p.velocity.z) < 2.5;
-      this.ui.prompt((best && best.rank < 6) || tap ? 'Climb down' : null);
+      // No pony will go over the edge, so at the cliff the way on begins with getting off.
+      const brink = this.respawn === this.world.sites.launch.position && this.respawn.distanceTo(p.position) < 16;
+      this.ui.prompt((best && best.rank < 6) || tap || brink ? 'Climb down' : null);
       if (this.input.take('use') && !this.busy) this.player.dismount();
       return;
     }

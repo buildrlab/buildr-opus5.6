@@ -64,6 +64,10 @@ export class Islander {
   culprit: THREE.Vector3 | null = null;
   private greeted = -100;
   noticed = 0;
+  /** Seconds they have been looking at her, or 0 while they mind their own business, and how far off she is. */
+  heed = 0;
+  gap = Infinity;
+  private rest = 0;
   talking = false;
   /** Seconds of the line still to come, and how long it has been going. */
   line = 0;
@@ -94,10 +98,24 @@ export class Islander {
   /** She has come near: look up, and wave or nod, but not each time. */
   notice(dt: number, now: number, gap: number, free: boolean): void {
     this.noticed = damp(this.noticed, free && gap < 9 ? 1 : 0, 5, dt);
-    if (free && gap < 11 && gap > 2.2 && now - this.greeted > 45) {
+    // The first look comes from a long way off. Then it is back to work with a glance
+    // now and again, more of them the nearer she is, and close by they hardly look away.
+    this.gap = gap;
+    this.rest -= dt;
+    if (!free || gap > 21) {
+      this.heed = 0;
+      this.rest = Math.min(this.rest, 0);
+    } else if (this.heed > 0) {
+      this.heed += dt;
+      if (this.heed > (gap < 4.5 ? 7 : gap < 9 ? 3.2 : 1.7)) {
+        this.heed = 0;
+        this.rest = (gap < 4.5 ? 1.1 : gap < 9 ? 2.6 : 7) * (0.7 + 0.6 * pick(this.round + Math.floor(now), this.n));
+      }
+    } else if (this.rest <= 0) this.heed = 0.01;
+    if (free && gap < 13 && gap > 2.2 && now - this.greeted > 45) {
       this.greeted = now;
       this.greet = 0;
-    } else if (free && gap < 11) this.greeted = Math.max(this.greeted, now - 30);
+    } else if (free && gap < 13) this.greeted = Math.max(this.greeted, now - 30);
     if (this.greet >= 0) {
       this.greet += dt;
       if (this.greet > 2.6) this.greet = -1;
@@ -538,14 +556,16 @@ export class People implements Asked {
     b.busyHands = 0;
     b.quick = 5;
     b.glad = 0.4;
+    b.brow = b.frown = 0;
     p.goal.speed = 0;
     p.goal.turn = 5;
     HABITS[p.id](p, dt, st, now);
     if (p.talking && p.state !== 'race') this.converse(p, dt, st);
     else if (p.cross > 0) this.shake(p, dt);
     else if (p.greet >= 0) wave(p, st);
-    else if (p.noticed > 0.35 && !b.look) b.look = head(st, p.eyes);
+    else if (p.heed > 0) this.heed(p, st);
     b.mouth = damp(b.mouth, p.line > 0 ? syllable(p.said, p.round) : 0, 22, dt);
+    b.round = damp(b.round, p.line > 0 && pick(Math.floor(p.said * 4.6), p.round + 3) < 0.36 ? 1 : 0, 18, dt);
     if (p.line > 0) {
       p.line -= dt;
       p.said += dt;
@@ -636,8 +656,27 @@ export class People implements Asked {
     W.R.fingers.set(0, 0.3, 1);
     W.R.palm.set(1, 0, 0);
     W.R.pole.set(0.7, -0.8, -0.2);
+    W.R.spread(0);
+    b.frown = 1;
     p.line = Math.max(p.line, 0);
     b.mouth = 0.5 + 0.4 * Math.sin(p.cross * 11);
+  }
+
+  /** She is about: they look up from what they are doing, and turn to her a little when she is close. */
+  private heed(p: Islander, st: GameState): void {
+    const b = p.body!;
+    const W = b.want;
+    b.look = head(st, p.eyes);
+    b.glad = Math.max(b.glad, 0.45 + 0.4 * smooth(9, 4, p.gap));
+    // The eyebrows go up as they see who it is, and come down again.
+    b.brow = Math.max(b.brow, 0.85 * smooth(0.1, 0.25, p.heed) * smooth(1.1, 0.6, p.heed));
+    const close = smooth(7.5, 3.5, p.gap) * (p.goal.speed > 0 ? 0 : 1);
+    if (close <= 0) return;
+    const to = wrapAngle(Math.atan2(st.player.position.x - p.position.x, st.player.position.z - p.position.z) - p.yaw);
+    if (Math.abs(to) > 2.3) return;
+    const a = clamp(to, -1.2, 1.2) * close;
+    W.spine.y += a * 0.2;
+    W.chest.y += a * 0.24;
   }
 
   private converse(p: Islander, dt: number, st: GameState): void {
@@ -658,8 +697,24 @@ export class People implements Asked {
       W.spine.y += a * 0.25;
       W.chest.y += a * 0.3;
     }
-    if (p.line <= 0) return;
+    if (p.line <= 0) {
+      // Her turn: they listen with their eyebrows, and nod.
+      const beat = Math.sin(this.time * 0.83 + p.n * 2);
+      b.brow = 0.55 * smooth(0.3, 0.9, beat);
+      W.nod = 0.09 * smooth(0.75, 1, Math.sin(this.time * 1.7 + p.n)) + 0.02;
+      W.tip = 0.06 * Math.sin(this.time * 0.4 + p.n * 3);
+      if (p.id === 'grainne') carry(W.L);
+      return;
+    }
+    // Eyes leave her while they hunt for a word, and come back to see how it went down.
+    const spell = Math.floor(p.said / 0.9);
+    if (spell % 5 === (p.n % 2 ? 1 : 0) || pick(spell, p.round + 11) < 0.12) {
+      const side = pick(spell, 5) < 0.5 ? 1 : -1;
+      const away = Math.atan2(p.eyes.x - p.position.x, p.eyes.z - p.position.z) + side * 0.42;
+      p.eyes.set(p.position.x + Math.sin(away) * 3, p.position.y + 1.2 + 0.9 * pick(spell, 2), p.position.z + Math.cos(away) * 3);
+    }
     gesture(p, seated);
+    if (p.id === 'grainne') carry(W.L);
     void dt;
   }
 
@@ -764,15 +819,42 @@ function wave(p: Islander, st: GameState): void {
   const wild = p.id === 'tadhg' ? 1 : 0;
   const k = p.greet < 1.9 ? 1 : 0;
   if (!k) return;
+  b.brow = smooth(0, 0.12, p.greet) * smooth(0.6, 0.35, p.greet);
+  b.busyHands = 1;
+  if (p.id === 'packie' || p.id === 'colm') {
+    // Straightens up; two fingers to the peak, and a nod.
+    b.want.stand();
+    const R = b.want.R;
+    const on = smooth(0.15, 0.4, p.greet) * smooth(1.35, 0.95, p.greet);
+    R.at.set(-0.12 - 0.12 * (1 - on), 1.44 + 0.1 * on + up, 0.19 + 0.04 * (1 - on));
+    R.fingers.set(0.5, 0.8, -0.12);
+    R.palm.set(0.75, -0.45, -0.2);
+    R.pole.set(1, -0.5, 0.1);
+    R.spread(0.35, 1);
+    R.open[1] = 1;
+    b.want.nod = 0.16 * smooth(0.4, 0.7, p.greet) * smooth(1.3, 0.9, p.greet);
+    b.quick = 9;
+    return;
+  }
   const w = Math.sin(p.greet * (8 + 4 * wild));
   const R = b.want.R;
   R.at.set(-0.33 - 0.05 * w * (1 + wild), 1.5 + 0.22 * wild + up, 0.2);
   R.fingers.set(-0.12 - 0.34 * w, 1, 0.05);
   R.palm.set(0, -0.05, 1);
   R.pole.set(0.8, -0.7, -0.1);
+  R.spread(1);
   b.want.nod = 0.1 * Math.sin(p.greet * 5);
   b.busyHands = 1;
   b.quick = 9;
+}
+
+/** A football on the hip, with an arm round it. */
+function carry(h: Hold): void {
+  h.at.set(0.33, 0.97, 0.13);
+  h.fingers.set(-0.35, -0.25, 0.9);
+  h.palm.set(-0.9, 0.1, -0.35);
+  h.pole.set(0.9, -0.3, -0.8);
+  h.spread(0.85);
 }
 
 const LIFT = new THREE.Vector3();
@@ -788,6 +870,10 @@ function gesture(p: Islander, seated: boolean): void {
   b.quick = 7;
   W.nod = 0.05 * beat + 0.03;
   W.tip = 0.07 * (pick(n, 3) - 0.5) * 2;
+  // Up on the word that matters; drawn together over something serious.
+  const mood = pick(n, p.n + 9);
+  b.brow = mood < 0.62 ? 0.35 + 0.65 * smooth(0.1, 0.8, beat) : 0;
+  b.frown = mood > 0.74 ? 0.75 : 0;
   LIFT.set(0, y + 0.025 * beat, 0);
   const open = (S: 1 | -1, out: number, up: number, on: number) => {
     const h = W.hand(S);
@@ -795,6 +881,7 @@ function gesture(p: Islander, seated: boolean): void {
     h.fingers.set(0.35 * S, 0.15, 1);
     h.palm.set(-0.35 * S, 1, 0);
     h.pole.set(0.5, -1, -0.5);
+    for (let i = 0; i < 4; i++) h.open[i] = 0.95 - 0.1 * i;
   };
   const hip = (S: 1 | -1) => {
     const h = W.hand(S);
@@ -813,6 +900,7 @@ function gesture(p: Islander, seated: boolean): void {
     W.R.fingers.set(-0.7, 0.12, 0.7);
     W.R.palm.set(0.5, -0.6, 0.5);
     W.R.pole.set(0.5, -1, -0.4);
+    W.R.spread(0.05, 1);
     if (!seated) hip(1);
   } else if (kind === 3) {
     if (!seated) hip(-1);
@@ -823,11 +911,14 @@ function gesture(p: Islander, seated: boolean): void {
     W.R.fingers.set(1, 0.25, 0.1);
     W.R.palm.set(0, 0, -1);
     W.R.pole.set(0.8, -0.8, -0.1);
+    W.R.spread(0.9);
   } else {
     open(1, 0.33, 1.2, 0.24);
     open(-1, 0.33, 1.2, 0.24);
     W.nod += 0.05;
     W.tip = 0.12;
+    b.brow = 1;
+    b.frown = 0;
   }
 }
 
@@ -844,6 +935,7 @@ const az = new THREE.Vector3();
 const am = new THREE.Matrix4();
 /** Turns a hand so that what is in its fist points along `axis`, with the palm looking roughly along `palm`. */
 function aimFist(h: Hold, S: 1 | -1, axis: THREE.Vector3, palm: THREE.Vector3): void {
+  h.spread(0);
   ay.copy(axis).normalize();
   h.palm.copy(palm).addScaledVector(ay, -palm.dot(ay)).normalize();
   if (S < 0) h.fingers.crossVectors(h.palm, ay);
@@ -989,7 +1081,7 @@ const HABITS: Record<PersonId, Habit> = {
     }
     if (p.talking) {
       // The ball waits under an arm.
-      ball.position.set(0.25, 1.0, 0.03);
+      ball.position.set(0.235, 0.99, 0.06);
       return;
     }
     if (p.state === 'work' && p.t > 11) p.enter(pick(p.round, 1) < 0.5 ? 'line' : 'puff');
@@ -1041,6 +1133,7 @@ const HABITS: Record<PersonId, Habit> = {
     W.R.fingers.set(0.1, -0.15 + 0.3 * push, 1);
     W.R.palm.set(0, -1, 0);
     W.R.pole.set(0.7, -0.8, -0.4);
+    W.R.spread(0.85);
     W.L.at.set(0.27, 0.95, 0.24);
     W.L.fingers.set(-0.1, -0.1, 1);
     W.L.palm.set(-0.5, -1, 0);
@@ -1104,6 +1197,7 @@ const HABITS: Record<PersonId, Habit> = {
         h.at.set(0.062 * S, 1.57, 0.235);
         h.fingers.set(-0.45 * S, 0.8, 0.25);
         h.palm.set(-0.85 * S, -0.4, 0.1);
+        h.spread(0.1);
         h.pole.set(0.75, -1, 0.1);
       }
       W.chest.x = -0.05;
@@ -1173,6 +1267,7 @@ const HABITS: Record<PersonId, Habit> = {
       W.R.at.set(-0.05 + 0.15 * Math.sin(now * 5), table + 0.035, 0.42 + 0.06 * Math.cos(now * 5));
       W.R.fingers.set(0.1, 0, 1);
       W.R.palm.copy(DOWN);
+      W.R.spread(0.6);
       W.R.pole.set(0.8, -0.5, -0.4);
       p.eyes.copy(p.position).add(v.set(Math.sin(p.yaw) * 0.5, 0.72, Math.cos(p.yaw) * 0.5));
       b.look = p.eyes;
@@ -1214,10 +1309,12 @@ const HABITS: Record<PersonId, Habit> = {
     W.L.at.set(0.1, 0.78 + 0.02 * pull, 0.36);
     W.L.fingers.set(-0.75, 0.1, 0.55);
     W.L.palm.set(0.1, 0.5, -0.9);
+    W.L.spread(0.2);
     W.L.pole.set(0.7, -0.9, -0.3);
     W.R.at.set(-0.03 - 0.25 * pull + 0.04 * poke, 0.79 + 0.23 * pull, 0.37 - 0.08 * pull);
     W.R.fingers.set(0.6, 0.1, 0.7);
     W.R.palm.set(0.3, -0.8, -0.3);
+    W.R.spread(0, 0.25);
     W.R.pole.set(0.8, -0.7, -0.3);
     b.quick = 9;
     b.busyHands = 1;
@@ -1249,6 +1346,7 @@ const HABITS: Record<PersonId, Habit> = {
       h.fingers.set(-0.85, 0.02, 0.35).multiplyScalar(S);
       if (S < 0) h.fingers.z = 0.35;
       h.palm.set(0, -1, 0.05);
+      h.spread(0.75);
       h.pole.set(1, -0.25, -0.2);
     }
     // Along the flock, one at a time.
@@ -1262,6 +1360,7 @@ const HABITS: Record<PersonId, Habit> = {
       W.R.at.set(-0.12 + 0.2 * Math.sin(a), 1.26 + 0.03 * jab, 0.4 + 0.05 * jab);
       W.R.fingers.set(Math.sin(a), 0.05 - 0.15 * jab, Math.cos(a));
       W.R.palm.set(0.6, -0.7, 0);
+      W.R.spread(0.05, 1);
       W.R.pole.set(0.8, -0.8, -0.2);
       W.nod = 0.05 * jab;
     } else if (p.state === 'lost') {

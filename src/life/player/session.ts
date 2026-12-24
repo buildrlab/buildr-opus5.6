@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { Ctx, SessionPlayers, Spot } from '../../core/types';
 import { Spring, aim, clamp, damp, lerp, reach, smooth } from '../rig';
+import { TIME, TUNES, read, type Kind } from '../../audio/trad';
 import { settle } from '../steady';
 import type { DrumKit } from './drumming';
 import { Figure, Hold } from './figure';
@@ -139,6 +140,45 @@ const qHips = new THREE.Quaternion();
 const qSpine = new THREE.Quaternion();
 const qChest = new THREE.Quaternion();
 
+/** Which fingers a note takes. 1 is a finger down, 0 one lifted clear, from the first to the little one. */
+const DOWN_L = [0, 0, 0, 0];
+const DOWN_R = [0, 0, 0, 0];
+/** Six holes, three to a hand, on anything pitched in D: how many are covered, counting from the top. */
+const HOLES = [6, 6, 5, 5, 4, 3, 3, 2, 2, 1, 1, 0];
+/** On a fiddle string: how many fingers, by semitones above the open string. */
+const STOPS = [0, 1, 1, 2, 2, 3, 3, 4];
+const fingering: Record<Name, (midi: number) => void> = {
+  flute(midi) {
+    const n = HOLES[(midi + 120 - 62) % 12];
+    // C natural is made by crossing: the first finger up and the next two down.
+    const cross = (midi + 120 - 62) % 12 === 10;
+    for (let i = 0; i < 3; i++) {
+      DOWN_L[i] = cross ? +(i > 0) : +(i < n);
+      DOWN_R[i] = +(i + 3 < n);
+    }
+    DOWN_L[3] = 0.4;
+    DOWN_R[3] = 0.6;
+  },
+  pipes(midi) {
+    fingering.flute(midi);
+  },
+  fiddle(midi) {
+    const above = Math.max(0, midi - 55);
+    const n = STOPS[Math.min(7, above > 20 ? above - 21 : above % 7)];
+    for (let i = 0; i < 4; i++) DOWN_L[i] = +(i < n);
+    DOWN_R.fill(0.75);
+  },
+  concertina(midi) {
+    DOWN_L.fill(0.45);
+    DOWN_R.fill(0.45);
+    (midi < 69 ? DOWN_L : DOWN_R)[midi % 4] = 1;
+  },
+  bodhran() {
+    DOWN_L.fill(0.1);
+    DOWN_R.fill(1);
+  },
+};
+
 class Player {
   folk: Folk;
   figure: Figure;
@@ -156,6 +196,8 @@ class Player {
   look = new Spring(0, 1.1, 0.9);
   nod = new Spring(0, 2.6, 0.7);
   blink = 1;
+  /** How pleased to have caught somebody's eye. */
+  met = 0;
   sound = new THREE.Vector3();
   constructor(
     readonly name: Name,
@@ -186,6 +228,13 @@ export class Session {
   private notes = 3;
   private wasOn = false;
   private playing: readonly string[] | null = null;
+  /** The tune in hand, a pitch for each half unit all the way through it, and the bar it began in. */
+  private pitches: number[] = [];
+  private from = -1;
+  private bar = 0;
+  private beat = 0;
+  private time1 = TIME.jig;
+  private midi = 69;
   private offs: (() => void)[] = [];
   private out: SessionPlayers;
 
@@ -210,11 +259,34 @@ export class Session {
         this.lastBeat = this.time;
         this.count++;
         this.playing = e.playing ?? null;
+        if (this.from < 0) this.from = e.bar;
+        this.bar = e.bar - this.from;
+        this.beat = e.beat;
       }),
       ctx.events.on('music:tune', (e) => {
         this.notes = NOTES[e.kind.toLowerCase()] ?? 3;
+        this.learn(e.name);
       }),
     );
+  }
+
+  /** Reads a tune off the page, so that fingers go where its notes are. */
+  private learn(name: string) {
+    this.pitches = [];
+    this.from = -1;
+    const tune = TUNES.find((t) => t.name === name);
+    if (!tune) return;
+    this.time1 = TIME[tune.kind as Kind];
+    for (const part of tune.parts)
+      for (let turn = part.twice ? 2 : 1; turn > 0; turn--)
+        for (const bar of part.bars.split('|')) {
+          const first = this.pitches.length;
+          for (const s of read(bar, tune.sharps))
+            for (let i = Math.round(s.at * 2); i < Math.max(Math.round((s.at + s.length) * 2), Math.round(s.at * 2) + 1); i++)
+              this.pitches[first + i] = s.midi;
+          for (let i = 0; i < this.time1.bar * 2; i++) this.pitches[first + i] ??= this.pitches[first + i - 1] ?? 69;
+          this.pitches.length = first + this.time1.bar * 2;
+        }
   }
 
   private keep: Keep = (t) => (this.trash.push(t), t);
@@ -337,6 +409,15 @@ export class Session {
     if (alive && !this.wasOn) for (const p of this.players) p.nod.v -= 0.4;
     this.wasOn = alive;
     const eye = this.ctx.camera.position;
+    if (this.pitches.length) {
+      const unit = this.bar * this.time1.bar + (this.beat + Math.min(into, 0.99)) * this.time1.beat;
+      this.midi = this.pitches[Math.floor(unit * 2) % this.pitches.length] ?? this.midi;
+    } else this.midi = 62 + [0, 2, 4, 5, 7, 9, 11, 12][Math.floor(chance(beats * this.notes, 3) * 8)];
+    // Two of them catch each other's eye; and as a part comes round they all look to the fiddle.
+    const spell = Math.floor(this.time / 2.7);
+    const one = Math.floor(chance(spell, 21) * 5);
+    const two = (one + 1 + Math.floor(chance(spell, 22) * 4)) % 5;
+    const turn = alive && this.bar % 8 === 7;
     for (const p of this.players) {
       const playing = alive && (!this.playing || this.playing.includes(p.name));
       p.on = damp(p.on, playing ? 1 : 0, playing ? 9 : 5, dt);
@@ -344,11 +425,28 @@ export class Session {
       // Everything below is in the player's own space, seated, facing +Z with the left at +X.
       if (this.lent && p.name === 'bodhran') slap(p, beats);
       else INSTRUMENT[p.name](p, beats, this.notes, this.time);
-      this.body(p, beats, alive, dt, eye);
+      this.fingers(p, dt);
+      const mate = turn ? (p.name === 'fiddle' ? -1 : 1) : p.n === one ? two : p.n === two ? one : -1;
+      const other = turn && mate >= 0 ? this.players.find((o) => o.name === 'fiddle') : this.players.find((o) => o.n === mate);
+      this.body(p, beats, alive, dt, eye, other ?? null, turn);
     }
   }
 
-  private body(p: Player, beats: number, alive: boolean, dt: number, eye: THREE.Vector3) {
+  private fingers(p: Player, dt: number) {
+    if (this.lent && p.name === 'bodhran') {
+      DOWN_L.fill(0.25);
+      DOWN_R.fill(0.25);
+    } else fingering[p.name](this.midi);
+    // Quick to land, quicker than the eye to lift; at rest they lie easy round whatever they hold.
+    const k = 1 - Math.exp(-34 * dt);
+    for (let i = 0; i < 4; i++) {
+      const at = p.name === 'fiddle' || p.name === 'bodhran' ? 0.08 : 0.4;
+      p.L.open[i] = lerp(p.L.open[i], lerp(0.35, lerp(p.name === 'fiddle' ? 0.5 : 0.95, at, DOWN_L[i]), p.on), k);
+      p.R.open[i] = lerp(p.R.open[i], lerp(0.3, lerp(p.name === 'fiddle' ? 0.5 : 0.95, at, DOWN_R[i]), p.on), k);
+    }
+  }
+
+  private body(p: Player, beats: number, alive: boolean, dt: number, eye: THREE.Vector3, mate: Player | null, turn: boolean) {
     const { rig, root, hair, gaze } = p.folk;
     const t = this.time + p.n * 7.3;
     const live = alive ? 1 : 0;
@@ -363,22 +461,37 @@ export class Session {
       e3.set(p.lean * 0.3 + pulse * 0.35 + breath, swing * 0.04, p.side * 0.3),
     );
     // Between tunes they look round at one another, and now and then at you.
-    const turn = Math.floor(t / 3.4);
-    const pick = Math.abs(Math.sin(turn * 12.9898 + p.n * 78.233) * 43758.5453) % 1;
+    const round = Math.floor(t / 3.4);
+    const pick = Math.abs(Math.sin(round * 12.9898 + p.n * 78.233) * 43758.5453) % 1;
     root.worldToLocal(v2.copy(eye));
     const you = clamp(Math.atan2(v2.x, v2.z), -0.9, 0.9);
     // Whoever is near gets looked at more.
-    const met = pick > (v2.z > 0 && v2.length() < 4 ? 0.45 : 0.7);
-    const to = met ? you : (pick - 0.35) * 1.8;
-    const aside = p.look.step(to * (1 - 0.65 * p.on), dt);
-    const ex = lerp(0.02, p.headX, p.up) + pulse - p.lean * 0.5;
+    const met = !mate && pick > (v2.z > 0 && v2.length() < 4 ? 0.45 : 0.7);
+    let to = met ? you : (pick - 0.35) * 1.8;
+    if (mate) {
+      root.worldToLocal(v4.copy(mate.folk.root.position));
+      to = clamp(Math.atan2(v4.x, v4.z), -1.1, 1.1);
+    }
+    p.met = damp(p.met, mate ? 1 : 0, mate ? 4 : 2, dt);
+    // From where the instrument holds the head, round to whoever it is.
+    const aside = p.look.step(mate ? to - p.headY * p.up : to * (1 - 0.65 * p.on), dt);
+    const ex = lerp(0.02, p.headX, p.up) + pulse - p.lean * 0.5 - 0.12 * p.met * p.up;
     const ey = p.headY * p.up + aside;
     const ez = p.headZ * p.up - p.side * 0.5;
     rig.get('neck').quaternion.setFromEuler(e1.set(ex * 0.4, ey * 0.4, ez * 0.4));
     rig.get('head').quaternion.setFromEuler(e1.set(ex * 0.6, ey * 0.6, ez * 0.6));
     // The eyes make up what the head does not turn; playing, they rest on the hands between looks.
-    const down = met ? clamp(-0.6 * Math.atan2(v2.y - 1.05, Math.hypot(v2.x, v2.z)), -0.2, 0.25) : 0.3 * p.on * p.up;
-    gaze.update(dt, t, to - ey, down, met ? 0.7 : 0.25 + 0.3 * live);
+    const down = met ? clamp(-0.6 * Math.atan2(v2.y - 1.05, Math.hypot(v2.x, v2.z)), -0.2, 0.25) : 0.3 * p.on * p.up * (1 - p.met);
+    gaze.update(dt, t, to - ey, down, Math.max(met ? 0.7 : 0.25 + 0.3 * live, 0.95 * p.met));
+    const lips = p.folk.mouth.morphTargetInfluences!;
+    lips[0] = damp(lips[0], p.name === 'flute' && p.on > 0.5 ? 0 : 0.25 + 0.65 * p.met, 5, dt);
+    // The flute wants a small round mouth.
+    lips[2] = damp(lips[2], p.name === 'flute' ? 0.5 * p.on : 0, 8, dt);
+    const brows = p.folk.brows.morphTargetInfluences!;
+    const lead = turn && p.name === 'fiddle';
+    brows[0] = damp(brows[0], lead ? 1 : 0.7 * p.met, 7, dt);
+    // Eyes nearly shut and brows knit, for the hard bits.
+    brows[1] = damp(brows[1], (1 - p.met) * p.on * smooth(0.55, 0.8, Math.sin(this.time * 0.31 + p.n * 2.1)), 3, dt);
     hair.time.value = t;
 
     // Feet flat in front; one of them keeps time.

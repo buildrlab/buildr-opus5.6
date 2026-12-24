@@ -117,15 +117,18 @@ export class Strand {
   /** A bough silvered by salt, half sunk */
   private driftwood(b: Builder, r: () => number, g: (x: number, z: number) => number) {
     b.set(Surf.Wood, [0xb3a996, 0x9c9180, 0xc2b8a4][Math.floor(r() * 3)]);
-    const L = 0.7 + r() * r() * 2.4, R = 0.022 + L * 0.022, n = 4;
-    let a = 0, x = -L / 2, z = 0, p = [x, g(x, z) + R * 0.4, z];
+    const L = 0.7 + r() * r() * 2.4, R = 0.022 + L * 0.022, n = 7;
+    let a = 0, x = -L / 2, z = 0;
+    const line = [[x, g(x, z) + R * 0.4, z]];
     for (let k = 1; k <= n; k++) {
-      a += (r() - 0.5) * 0.55; x += (Math.cos(a) * L) / n; z += (Math.sin(a) * L) / n;
-      const q = [x, g(x, z) + R * 0.5 + (k === n ? 0.08 * L * r() : 0), z];
-      b.bar(p, q, R * (1 - (k - 1) * 0.17), 6, R * (1 - k * 0.17));
-      if (k > 1 && r() < 0.55) { const s = r() < 0.5 ? -1 : 1, e = L * (0.12 + r() * 0.16); b.bar(p, [p[0] + Math.cos(a + s * 0.9) * e, p[1] + e * (0.2 + r() * 0.5), p[2] + Math.sin(a + s * 0.9) * e], R * 0.42, 4, R * 0.14); }
-      p = q;
+      a += (r() - 0.5) * 0.42; x += (Math.cos(a) * L) / n; z += (Math.sin(a) * L) / n;
+      line.push([x, g(x, z) + R * 0.5 + (k === n ? 0.05 * L * r() : 0), z]);
+      if (k > 1 && k < n && r() < 0.34) {
+        const p = line[k - 1], s = r() < 0.5 ? -1 : 1, e = L * (0.10 + r() * 0.14), up = 0.2 + r() * 0.5;
+        b.limb([0, 0.5, 1].map((t) => [p[0] + Math.cos(a + s * (0.9 - t * 0.3)) * e * t, p[1] + e * up * t, p[2] + Math.sin(a + s * (0.9 - t * 0.3)) * e * t]), (t) => R * (0.5 - 0.3 * t), 5);
+      }
     }
+    b.limb(line, (t) => R * (1 - 0.6 * t), 7);
   }
 
   /** Net corks, a lost float, a length of blue rope, a crab's back */

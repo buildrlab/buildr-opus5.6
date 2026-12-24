@@ -336,12 +336,16 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
       for (let k = 0; k < 9; k++) {
         const a = (k / 9) * 6.283 + r() * 0.5, far = 0.58 + r() * 0.3, thick = 0.035 + r() * 0.035, top = 0.42 + r() * 0.24, over = 0.1 + r() * 0.08;
         const end: [number, number, number] = [Math.sin(a) * far, 0.05, Math.cos(a) * far], tip: [number, number, number] = [Math.sin(a) * -over, top, Math.cos(a) * -over];
-        const mid = end.map((v, i) => v + (tip[i] - v) * (0.28 + r() * 0.2)) as [number, number, number];
-        b.set(Surf.Wood, 0x6d6355); b.bar(end, mid, thick, 6, thick * 0.9);
-        b.set(Surf.Wood, 0x15110e); b.bar(mid, tip, thick * 0.9, 6, thick * 0.4);
+        const bow = (r() - 0.5) * 0.08, burnt = 0.3 + r() * 0.2, across = [Math.cos(a) * bow, 0, -Math.sin(a) * bow];
+        b.set(Surf.Wood, 0x7d7262);
+        b.limb(Array.from({ length: 7 }, (_, i) => end.map((v, m) => lerp(v, tip[m], i / 6) + across[m] * Math.sin((i / 6) * Math.PI))), (t) => thick * (1.05 - 0.5 * t), 7, (t) => lerp(1, 0.15, Math.min(1, Math.max(0, (t - burnt) / 0.22 + 0.5))));
       }
-      b.set(Surf.Stone, 0xa89b84);
-      const gl = groundFor(b, gy); b.bar([-2.3, gl(-2.3, 1.2) + 0.1, 1.2], [-1.5, gl(-1.5, -1.3) + 0.08, -1.3], 0.17, 7, 0.12);
+      // a drift log to sit on, silvered by the salt and settled into the sand, with the stub of a branch
+      const gl = groundFor(b, gy), from = [-2.45, 1.35], to = [-1.5, -1.45];
+      const lie = Array.from({ length: 12 }, (_, k) => { const t = k / 11, x = lerp(from[0], to[0], t) - 0.16 * Math.sin(t * Math.PI), z = lerp(from[1], to[1], t); return [x, gl(x, z) + 0.12 + 0.05 * Math.sin(t * 2.6 + 0.4), z]; });
+      b.set(Surf.Wood, 0xa09684);
+      b.limb(lie, (t) => 0.235 - 0.075 * t + 0.05 * Math.exp(-((t - 0.62) ** 2) * 260) + 0.07 * Math.exp(-t * 14), 13, (t, q) => 0.86 + 0.14 * Math.sin(t * 40 + q * 9));
+      b.limb([[0, 0, 0], [-0.1, 0.12, 0.02], [-0.17, 0.26, 0.06], [-0.19, 0.36, 0.12]].map((p) => p.map((v, m) => v + lie[7][m])), (t) => 0.075 - 0.035 * t, 7);
     } else {
       b.set(Surf.Stone, STONE);
       b.lathe(0, 0, [[0.62, -0.3], [0.5, 0.15], [0.3, by * 0.5], [0.34, by * 0.72], [0.62, by - 0.05], [0.66, by + 0.12], [0.54, by + 0.12], [0.4, by - 0.06], [0, by - 0.08]], 10, { flat: true, shade: () => 0.85 + r() * 0.25 });

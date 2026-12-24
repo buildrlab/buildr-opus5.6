@@ -70,7 +70,7 @@ export class Breath {
       vz + dir.z * push + side(),
       size * (0.75 + 0.5 * r()),
       0.7 + 0.7 * r() * this.cold + 0.3 * work,
-      (0.34 + 0.2 * work) * this.cold * (1 - smooth(FAR * 0.6, FAR, d)) * smooth(0.5, 1.4, d),
+      (0.34 + 0.2 * work) * this.cold * (1 - smooth(FAR * 0.6, FAR, d)) * smooth(0.9, 3.4, d),
     );
   }
 

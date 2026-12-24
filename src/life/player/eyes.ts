@@ -21,7 +21,7 @@ const e2 = new THREE.Vector3();
 
 /** Both pairs of lids in one skin, in the face's own space. The first morph shuts them, the second lifts the lower lids as a smile does. */
 export function makeLids(skin: THREE.ColorRepresentation): THREE.BufferGeometry {
-  const tone = new THREE.Color(skin).multiply(c.setRGB(0.9, 0.8, 0.76));
+  const tone = new THREE.Color(skin).multiply(c.setRGB(0.64, 0.53, 0.49));
   const ALONG = 14;
   const UPPER = 7;
   const UNDER = 4;

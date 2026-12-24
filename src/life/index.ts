@@ -409,7 +409,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
         if (!p.body || !p.here) continue;
         mouth.set(0, 0.036, 0.15).applyMatrix4(p.body.folk.rig.get('head').matrixWorld);
         const m = p.body.folk.rig.get('head').matrixWorld.elements;
-        breath.from(p, dt, mouth, Math.atan2(m[8], m[10]), 0.27, 0.15, 0, 0, 0.1);
+        breath.from(p, dt, mouth, Math.atan2(m[8], m[10]), 0.27, p.talking ? 0.08 : 0.13, 0, 0, 0);
       }
       for (const b of roam.bands) for (const a of b.list) if (a.shown) breath.beast(a.q, dt);
       breath.update(dt, st.wind.x, st.wind.z);
