@@ -3,7 +3,7 @@ import type { ColliderIndex } from './colliders';
 import type { EventBus } from './events';
 import type { Input } from './input';
 import { angleTo, clamp, damp, dampAngle, smoothstep } from './math';
-import type { GameState, Ride, Surface, World } from './types';
+import type { Afloat, GameState, Ride, Surface, World } from './types';
 
 const RADIUS = 0.36;
 const HEIGHT = 1.7;
@@ -36,6 +36,8 @@ export class Player {
   private loftTo = -Infinity;
   /** The pony being ridden. */
   ride: Ride | null = null;
+  /** The currach, while she is in it. */
+  boat: { row(dt: number, mx: number, my: number, hard: boolean, cameraYaw: number): void; afloat: Afloat } | null = null;
   private stride = 0;
   /** Seconds until the pony answers, while the keeper climbs on. */
   private settling = 0;
@@ -55,6 +57,7 @@ export class Player {
 
   place(position: THREE.Vector3, yaw: number): void {
     this.dismount();
+    this.boat = this.state.player.boat = null;
     const p = this.state.player;
     p.position.copy(position);
     p.position.y = this.groundAt(position.x, position.z, position.y + 2);
@@ -162,10 +165,28 @@ export class Player {
     this.jumpBuffer = active && input.take('jump') ? 0.14 : this.jumpBuffer - dt;
     p.shield = damp(p.shield, active && input.shield && p.flame > 0 && p.mode === 'walk' ? 1 : 0, 9, dt);
 
+    if (this.boat) {
+      this.sit(dt, mx, my, active && input.run, cameraYaw);
+      return;
+    }
     if (this.ride) this.steer(dt, mx, my, active && input.run, cameraYaw);
     else if (p.mode === 'glide') this.glide(dt, mx, my);
     else this.walk(dt, mx, my, active && input.run, active && input.jumpHeld, cameraYaw);
     this.keepNearIsland(dt);
+  }
+
+  /** Afloat: the boat goes where she rows it, and she goes with the boat. */
+  private sit(dt: number, mx: number, my: number, hard: boolean, cameraYaw: number): void {
+    const p = this.state.player;
+    const { afloat } = this.boat!;
+    this.boat!.row(dt, mx, my, hard, cameraYaw);
+    p.position.copy(afloat.position);
+    p.yaw = afloat.yaw;
+    p.roll = 0;
+    p.mode = 'walk';
+    p.grounded = true;
+    p.velocity.set(Math.sin(afloat.yaw) * afloat.speed, 0, Math.cos(afloat.yaw) * afloat.speed);
+    this.deepTime = this.jumpBuffer = 0;
   }
 
   private walk(dt: number, mx: number, my: number, run: boolean, jumpHeld: boolean, cameraYaw: number): void {

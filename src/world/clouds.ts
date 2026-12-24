@@ -30,7 +30,7 @@ vec4 skCloudCrisp(vec3 d) {
   if (c.a < 0.004) return vec4(0.0);
   vec2 q = d.xz / (0.35 + max(d.y, 0.0));
   float n = texture2D(tNoise, q * 1.7 + aCloudOff * 0.3).g * 0.6 + texture2D(tNoise, q * 5.3 + aCloudOff * 0.3).g * 0.4;
-  float a = smoothstep(0.02 + 0.42 * (1.0 - n), 0.52 + 0.36 * (1.0 - n), c.a);
+  float a = smoothstep(0.02 + 0.34 * (1.0 - n), 0.72 + 0.24 * (1.0 - n), c.a);
   return vec4(c.rgb / max(c.a, 0.01) * a, a);
 }
 `;
@@ -45,7 +45,7 @@ const float R = 90000.0;
 float shell(float dy, float h) { return sqrt(R * R * dy * dy + 2.0 * R * h + h * h) - R * dy; }
 float gBase, gTop, gPix; // gPix: metres covered by one texel of the map at this distance
 float dens(vec3 p, float h, float det) {
-  vec3 e = vec3(p.xz + uOff * 7000.0, p.y).xzy;
+  vec3 e = vec3((p.xz + uOff * 7000.0) * 0.62, p.y).xzy; // heaps wider than tall
   float lod = log2(gPix / 34.0) + 0.3;
   vec4 n3 = textureLod(tHeap, e / 2200.0, max(0.0, lod));
   // the banks lean and bulge with height, so none is a cut-out pushed upward
@@ -59,7 +59,7 @@ float dens(vec3 p, float h, float det) {
   if (d < 0.0) return 0.0;
   d -= (1.0 - n3.r) * mix(0.215, 0.24, aStorm) - 0.05;
   if (det > 0.5) d -= (1.0 - textureLod(tHeap, e / 560.0 + 0.37, max(0.0, lod + 2.0)).g) * 0.060 - 0.018;
-  return clamp(d * 15.0, 0.0, 1.0) * smoothstep(0.0, 0.05, h) * smoothstep(1.0, 0.75, h);
+  return clamp(d * 11.0, 0.0, 1.0) * smoothstep(0.0, 0.16, h) * smoothstep(1.0, 0.70, h);
 }
 void main() {
   vec2 q = vUv * 2.0 - 1.0;
@@ -67,7 +67,7 @@ void main() {
   if (r2 > 1.0) { gl_FragColor = vec4(0.0); return; }
   float y = (1.0 - r2) / (1.0 + r2);
   vec3 d = normalize(vec3(q.x * (1.0 + y), y, q.y * (1.0 + y)));
-  gBase = mix(1150.0, 620.0, aStorm); gTop = gBase + mix(820.0, 1200.0, aStorm);
+  gBase = mix(1150.0, 620.0, aStorm); gTop = gBase + mix(680.0, 1200.0, aStorm);
   float t0 = shell(d.y, gBase), t1 = shell(d.y, gTop);
   t1 = min(t1, t0 + 7000.0);
   float dt = (t1 - t0) / float(${steps});

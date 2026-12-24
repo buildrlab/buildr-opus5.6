@@ -1,0 +1,375 @@
+/** Other keepers: the same bones as the hero, in jumpers, waistcoats and caps. */
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Rig, clamp } from '../rig';
+import { mirror, sculpt, smoothWeights, toGeometry, type Prim, type Sculpt, type V3 } from '../sculpt';
+import { settle, steady } from '../steady';
+import { growHair, type Hair, type HairLook } from './dress';
+import { KEEPER_BONES, makeFace, makeFingers, type FaceLook } from './model';
+
+type Quality = 'low' | 'medium' | 'high';
+
+export interface FolkLook {
+  scale: number;
+  /** 1 is slim; a stout man is about 1.25. */
+  girth: number;
+  face: FaceLook;
+  hair: HairLook;
+  body: number;
+  sleeve: number;
+  collar: number;
+  trousers: number;
+  /** Cable and rib knitting rather than cloth. */
+  knit: boolean;
+  /** Colour of a waistcoat over the shirt. */
+  vest?: number;
+  cap?: number;
+  bun?: boolean;
+}
+
+export interface Folk {
+  root: THREE.Group;
+  rig: Rig;
+  hair: Hair;
+  /** Squash upright to blink. */
+  eyes: THREE.Mesh;
+}
+
+const TAGS = ['body', 'sleeve', 'collar', 'skin', 'scalp', 'leg', 'sock', 'boot'] as const;
+type Tag = (typeof TAGS)[number];
+
+/** One body is sculpted and every keeper is cut from it. */
+export class FolkPattern {
+  private s: Sculpt;
+  private geo: THREE.BufferGeometry;
+  private tag: Uint8Array;
+
+  constructor(quality: Quality) {
+    const rig = new Rig(KEEPER_BONES);
+    const prims: Prim[] = [];
+    const tags: Tag[] = [];
+    const add = (tag: Tag, bone: string, a: V3, b: V3, ra: number, rb: number, k = 0.03, extra: Partial<Prim> = {}) => {
+      prims.push({ bone: rig.id(bone), a, b, ra, rb, k, ...extra });
+      tags.push(tag);
+    };
+    const pair = (tag: Tag, bone: string, a: V3, b: V3, ra: number, rb: number, k = 0.03, extra: Partial<Prim> = {}) => {
+      const p: Prim = { bone: rig.id(bone + 'L'), a, b, ra, rb, k, ...extra };
+      prims.push(p, mirror(p, rig.id(bone + 'R')));
+      tags.push(tag, tag);
+    };
+    const flat = { squash: [{ n: [0, 0, 1] as V3, s: 0.72 }], soft: 0.05 };
+    add('body', 'hips', [0, 0.95, -0.005], [0, 1.0, -0.005], 0.148, 0.146, 0.04, flat);
+    add('body', 'spine', [0, 1.05, -0.005], [0, 1.15, -0.005], 0.14, 0.15, 0.06, flat);
+    add('body', 'chest', [0, 1.22, -0.01], [0, 1.31, -0.01], 0.16, 0.15, 0.06, flat);
+    add('body', 'chest', [0.08, 1.36, -0.012], [-0.08, 1.36, -0.012], 0.07, 0.07, 0.06, { soft: 0.03 });
+    add('leg', 'hips', [0.05, 0.9, -0.01], [-0.05, 0.9, -0.01], 0.115, 0.115, 0.03, { soft: 0.02 });
+    add('skin', 'neck', [0, 1.4, -0.005], [0, 1.52, 0.004], 0.05, 0.05, 0.01);
+    add('collar', 'chest', [0, 1.418, -0.008], [0, 1.428, -0.002], 0.074, 0.07, 0.01, { squash: [{ n: [0, 1, 0.25], s: 0.5 }] });
+    add('scalp', 'head', [0, 1.6, -0.004], [0, 1.588, -0.012], 0.1, 0.099, 0.02);
+    pair('sleeve', 'arm', [0.158, 1.352, -0.005], [0.287, 1.128, -0.018], 0.066, 0.053, 0.05, { soft: 0.02 });
+    pair('sleeve', 'elbow', [0.292, 1.119, -0.02], [0.371, 0.927, 0.008], 0.053, 0.043, 0.03, { soft: 0.015 });
+    pair('collar', 'elbow', [0.369, 0.932, 0.007], [0.378, 0.911, 0.01], 0.0465, 0.0465, 0.008);
+    pair('skin', 'hand', [0.383, 0.897, 0.012], [0.396, 0.862, 0.02], 0.034, 0.033, 0.01, { squash: [{ n: [0.92, 0.38, 0], s: 0.62 }] });
+    pair('skin', 'hand', [0.385, 0.88, 0.034], [0.388, 0.846, 0.058], 0.0165, 0.014, 0.012);
+    pair('leg', 'thigh', [0.088, 0.87, 0], [0.097, 0.5, 0.012], 0.094, 0.071, 0.02, { soft: 0.025 });
+    pair('leg', 'knee', [0.098, 0.48, 0.013], [0.098, 0.27, -0.008], 0.07, 0.066, 0.03, { soft: 0.02 });
+    pair('sock', 'knee', [0.098, 0.26, -0.008], [0.098, 0.15, -0.02], 0.052, 0.05, 0.004);
+    pair('boot', 'knee', [0.098, 0.17, -0.018], [0.098, 0.11, -0.022], 0.056, 0.054, 0.012);
+    pair('boot', 'ankle', [0.098, 0.085, -0.032], [0.1, 0.055, 0.06], 0.054, 0.049, 0.03);
+    pair('boot', 'toe', [0.101, 0.05, 0.085], [0.103, 0.045, 0.13], 0.05, 0.044, 0.02, { squash: [{ n: [0, 1, 0], s: 0.85 }] });
+    const cell = quality === 'high' ? 0.015 : quality === 'medium' ? 0.0175 : 0.025;
+    this.s = sculpt(
+      prims,
+      {
+        x: { from: -0.46, to: 0.46, cell: () => cell },
+        y: { from: -0.02, to: 1.74, cell: () => cell },
+        z: { from: -0.2, to: 0.22, cell: () => cell },
+      },
+      rig.parent,
+      1,
+    );
+    smoothWeights(this.s, rig.bones.length, 2);
+    this.geo = toGeometry(this.s);
+    this.tag = tagOf(this.geo, prims, tags);
+  }
+
+  cut(look: FolkLook): THREE.BufferGeometry {
+    const g = this.geo.clone();
+    const p = g.attributes.position;
+    const n = g.attributes.normal;
+    const c = new Float32Array(p.count * 3);
+    const knit = new Float32Array(p.count);
+    const dye: Record<Tag, THREE.Color> = {
+      body: new THREE.Color(look.body),
+      sleeve: new THREE.Color(look.sleeve),
+      collar: new THREE.Color(look.collar),
+      skin: new THREE.Color(look.face.skin),
+      scalp: new THREE.Color(look.hair.dark),
+      leg: new THREE.Color(look.trousers),
+      sock: new THREE.Color(0xb9ae94),
+      boot: new THREE.Color(0x2a1d15),
+    };
+    const col = new THREE.Color();
+    for (let i = 0; i < p.count; i++) {
+      const t = TAGS[this.tag[i]];
+      const x = p.getX(i);
+      const y = p.getY(i);
+      const z = p.getZ(i);
+      if (t === 'body' || (t === 'leg' && y > 0.8)) {
+        // A belly, fullest at the front just above the waist.
+        const w = (look.girth - 1) * Math.exp(-(((y - 1.07) / 0.17) ** 2));
+        p.setXYZ(i, x * (1 + w * 0.7), y, z * (1 + w * (z > 0 ? 1.5 : 0.4)));
+      }
+      col.copy(dye[t]);
+      // Under a waistcoat it is all shirt; the material draws the waistcoat on it.
+      if (t === 'body' && look.vest !== undefined) col.copy(dye.sleeve);
+      if (t === 'boot' && y < 0.022) col.multiplyScalar(0.5);
+      col.multiplyScalar(0.84 + 0.16 * clamp(n.getY(i) * 0.6 + 0.6));
+      col.toArray(c, i * 3);
+      knit[i] = look.knit && (t === 'body' || t === 'sleeve' || t === 'collar') ? 1 : 0;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    g.setAttribute('aKnit', new THREE.BufferAttribute(knit, 1));
+    return g;
+  }
+
+  dispose() {
+    this.geo.dispose();
+  }
+}
+
+function tagOf(g: THREE.BufferGeometry, prims: Prim[], tags: Tag[]): Uint8Array {
+  const p = g.attributes.position;
+  const out = new Uint8Array(p.count);
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const q = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    let best = 9;
+    for (let j = 0; j < prims.length; j++) {
+      const r = prims[j];
+      a.fromArray(r.a);
+      b.fromArray(r.b).sub(a);
+      q.fromBufferAttribute(p, i).sub(a);
+      if (r.squash)
+        for (const s of r.squash) {
+          const l = Math.hypot(...s.n) || 1;
+          const d = ((q.x * s.n[0] + q.y * s.n[1] + q.z * s.n[2]) / l) * (1 / s.s - 1);
+          q.x += (s.n[0] / l) * d;
+          q.y += (s.n[1] / l) * d;
+          q.z += (s.n[2] / l) * d;
+        }
+      const t = clamp(q.dot(b) / Math.max(b.lengthSq(), 1e-9));
+      const d = q.addScaledVector(b, -t).length() - (r.ra + (r.rb - r.ra) * t);
+      if (d < best) {
+        best = d;
+        out[i] = TAGS.indexOf(tags[j]);
+      }
+    }
+  }
+  return out;
+}
+
+/** Wool, linen and leather in one material: knitting shows where the wearer has it. */
+export function folkMaterial(vest?: number): THREE.MeshStandardMaterial {
+  const dye = new THREE.Color(vest);
+  const rgb = [dye.r, dye.g, dye.b].map((c) => c.toFixed(4)).join(', ');
+  // Drawn on in the resting pose: open at the throat, buttoned below, stitched along the edge.
+  const worn =
+    vest === undefined
+      ? ''
+      : `{
+          float ax = abs(vCut.x);
+          float neck = vCut.z > 0.0 ? max(0.0, vCut.y - 1.17) * 0.42 : -1.0;
+          float arm = mix(0.142, 0.2, smoothstep(1.24, 1.1, vCut.y));
+          float d = min(min(arm - ax, vCut.y - 0.965), 1.405 - vCut.y);
+          if (vCut.z > 0.0 && vCut.y > 1.17) d = min(d, ax - neck);
+          float w = fwidth(d) + 1e-5;
+          vec3 tweed = vec3(${rgb}) * (0.86 + 0.2 * sin((vCut.x + vCut.y) * 700.0) * sin((vCut.x - vCut.y) * 700.0));
+          tweed *= 1.0 - 0.45 * smoothstep(0.0025, 0.0, abs(d - 0.008));
+          if (vCut.z > 0.0 && vCut.y < 1.17) {
+            tweed *= 1.0 - 0.5 * smoothstep(0.0025, 0.0, ax);
+            vec2 b = vec2(vCut.x - 0.012, (fract(vCut.y / 0.05) - 0.5) * 0.05);
+            tweed = mix(tweed, vec3(0.75, 0.52, 0.2), smoothstep(0.0075, 0.0055, length(b)));
+          }
+          diffuseColor.rgb = mix(diffuseColor.rgb, tweed, smoothstep(-w, w, d));
+        }`;
+  const m = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.88,
+  });
+  m.customProgramCacheKey = () => 'folk' + (vest ?? '');
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aKnit; varying float vKnit; varying vec3 vCut;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKnit = aKnit; vCut = position;');
+    s.fragmentShader = steady(s.fragmentShader)
+      .replace('#include <common>', '#include <common>\nvarying float vKnit; varying vec3 vCut;')
+      .replace(
+        '#include <alphamap_fragment>',
+        `{
+          float side = abs(vCut.x) > 0.19 ? vCut.z : vCut.x;
+          float fine = clamp(0.004 / (fwidth(side) + 1e-5), 0.0, 1.0);
+          // Plaited cables with moss stitch between, and ribbing at waist and cuffs.
+          float u = abs(fract(side / 0.075 + 0.5) - 0.5) * 0.075;
+          float turn = sin(vCut.y * 110.0);
+          float cable = smoothstep(0.017, 0.013, u) * (0.5 + 0.5 * sin(u * 330.0 * turn + vCut.y * 55.0));
+          float moss = 0.5 + 0.5 * sin(side * 620.0) * sin(vCut.y * 620.0);
+          float rib = 0.5 + 0.5 * sin(side * 420.0);
+          float wool = vCut.y < 0.99 ? rib : mix(moss * 0.55, 0.35 + cable, smoothstep(0.019, 0.015, u));
+          diffuseColor.rgb *= mix(1.0, 0.66 + 0.46 * wool, vKnit * fine);
+        }
+        ${worn}
+        #include <alphamap_fragment>`,
+      );
+  };
+  return m;
+}
+
+/** Many small coloured parts become one mesh, with their colours in the corners. */
+export function bake(parts: THREE.Object3D, skip?: THREE.Object3D): THREE.BufferGeometry {
+  parts.updateMatrixWorld(true);
+  const inv = parts.matrixWorld.clone().invert();
+  const out: THREE.BufferGeometry[] = [];
+  const m4 = new THREE.Matrix4();
+  const walk = (o: THREE.Object3D) => {
+    if (o === skip) return;
+    const m = o as THREE.Mesh;
+    if (m.isMesh) {
+      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      const mat = m.material as THREE.MeshStandardMaterial;
+      if (!g.attributes.color) {
+        const c = new Float32Array(g.attributes.position.count * 3);
+        for (let i = 0; i < c.length; i += 3) mat.color.toArray(c, i);
+        g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+      }
+      for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'color') g.deleteAttribute(k);
+      g.applyMatrix4(m4.multiplyMatrices(inv, m.matrixWorld));
+      out.push(g);
+    }
+    for (const c of o.children) walk(c);
+  };
+  walk(parts);
+  const g = mergeGeometries(out)!;
+  for (const o of out) o.dispose();
+  return g;
+}
+
+export interface FolkMaterials {
+  cloth: THREE.Material;
+  face: THREE.Material;
+  eyes: THREE.Material;
+  skin: THREE.Material;
+}
+export function folkMaterials(): FolkMaterials {
+  return {
+    cloth: folkMaterial(),
+    face: settle(
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.7,
+        emissive: 0x4a2415,
+        emissiveIntensity: 0.3,
+      }),
+    ),
+    eyes: settle(
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.18,
+        emissive: 0x161412,
+      }),
+    ),
+    skin: settle(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 })),
+  };
+}
+
+export function makeFolk(
+  look: FolkLook,
+  pattern: FolkPattern,
+  mats: FolkMaterials,
+  quality: Quality,
+  keep: <T extends { dispose(): void }>(t: T) => T,
+): Folk {
+  const rig = new Rig(KEEPER_BONES);
+  const root = new THREE.Group();
+  root.scale.setScalar(look.scale);
+  root.add(rig.bones[0]);
+  const body = new THREE.SkinnedMesh(keep(pattern.cut(look)), look.vest === undefined ? mats.cloth : keep(folkMaterial(look.vest)));
+  body.frustumCulled = false;
+  body.bind(rig.skeleton, new THREE.Matrix4());
+  root.add(body);
+  keep(rig.skeleton);
+  const hang = (bone: string, m: THREE.Object3D, x = 0, y = 0, z = 0) => {
+    const r = rig.rest[rig.id(bone)];
+    m.position.set(x - r.x, y - r.y, z - r.z);
+    rig.get(bone).add(m);
+  };
+
+  // Parts are made with their own materials, then baked together and thrown away.
+  const scrap: { dispose(): void }[] = [];
+  const temp = <T extends { dispose(): void }>(t: T) => (scrap.push(t), t);
+  const { face, eyes } = makeFace(temp, quality, look.face);
+  if (look.cap !== undefined) face.add(flatCap(temp, look.cap));
+  if (look.bun) {
+    const m = temp(new THREE.MeshStandardMaterial({ color: look.hair.mid }));
+    const bun = new THREE.Mesh(temp(new THREE.SphereGeometry(0.052, 14, 10)), m);
+    bun.scale.set(1.1, 0.9, 0.85);
+    bun.position.set(0, 0.062, -0.152);
+    face.add(bun);
+  }
+  const eyeMesh = new THREE.Mesh(keep(bake(eyes)), mats.eyes);
+  const head = new THREE.Group();
+  head.add(new THREE.Mesh(keep(bake(face, eyes)), mats.face), eyeMesh);
+  eyeMesh.position.copy(eyes.position);
+  hang('head', head, 0, 1.575, 0.034);
+  const skinM = temp(new THREE.MeshStandardMaterial({ color: look.face.skin }));
+  for (const e of [1, -1] as const) hang(e > 0 ? 'handL' : 'handR', new THREE.Mesh(keep(bake(makeFingers(temp, skinM, e))), mats.skin));
+  for (const s of scrap) s.dispose();
+
+  const hair = growHair(quality, look.hair);
+  keep(hair.mesh.geometry);
+  keep(hair.mesh.material as THREE.Material);
+  keep(hair.mesh.customDepthMaterial!);
+  hang('head', hair.mesh);
+  root.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = quality !== 'low';
+  });
+  return { root, rig, hair, eyes: eyeMesh };
+}
+
+/** A tweed cap: a flat crown pulled forward over a stiff peak. In the face's own space. */
+function flatCap(keep: <T extends { dispose(): void }>(t: T) => T, colour: number): THREE.Group {
+  const g = new THREE.Group();
+  const crown = keep(new THREE.SphereGeometry(1, 40, 20));
+  const p = crown.attributes.position;
+  const c = new Float32Array(p.count * 3);
+  const base = new THREE.Color(colour);
+  const col = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    let y = p.getY(i);
+    const z = p.getZ(i);
+    const fleck = Math.sin(x * 47) * Math.sin(z * 41);
+    const pane = Math.max(Math.cos(x * 24), Math.cos(z * 24)) > 0.96 ? 0.72 : 1;
+    y = y > 0 ? y * (0.72 - 0.34 * z) : y * 0.28;
+    p.setXYZ(i, x * 0.126, y * 0.082, z * 0.14);
+    col.copy(base).multiplyScalar((0.94 + 0.1 * fleck) * pane);
+    col.toArray(c, i * 3);
+  }
+  crown.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  crown.computeVertexNormals();
+  const m = keep(
+    new THREE.MeshStandardMaterial({
+      color: new THREE.Color(colour).multiplyScalar(0.8),
+    }),
+  );
+  const peak = new THREE.Mesh(keep(new THREE.SphereGeometry(1, 28, 10)), m);
+  peak.scale.set(0.088, 0.009, 0.07);
+  peak.position.set(0, 0.052, 0.098);
+  peak.rotation.x = 0.28;
+  const top = new THREE.Mesh(crown, m);
+  top.position.set(0, 0.076, -0.03);
+  top.rotation.x = 0.1;
+  g.add(top, peak);
+  return g;
+}

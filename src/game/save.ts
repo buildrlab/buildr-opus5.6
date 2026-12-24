@@ -7,6 +7,8 @@ export interface SaveData {
   finished: boolean;
   /** Irish names of the places walked into. */
   places?: string[];
+  /** Lobster pots lifted. */
+  pots?: number[];
 }
 
 export interface Settings {

@@ -41,6 +41,8 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Draw another island.** Every name on the title screen makes a different island. Share the link and a friend lands on the same one.
 - **Unroll the chart.** Each island gets its own ink chart, which fills in as you light lamps and find things. You can keep a copy.
 - **Play Gaelic games.** There is a full pitch beside the second path, and a button on the title screen that goes straight to it. Football: frees off the ground, kicks from the hands, penalties and two-pointers. Hurling: frees, strikes from the hand, penalties and sideline cuts. Bosun keeps goal.
+- **Row out to sea.** Take the currach from the pier, with Bosun in the bow, and lift five lobster pots. Dolphins ride beside you, and a basking shark lives in the deep water.
+- **Hear the session.** Once every light is lit, five musicians play outside the pub in the evenings. Sit on the bench as long as you like. The title goes straight there too.
 - **Fill the album.** Photograph the island's animals, and each goes into a book under its Irish name. The album is kept from island to island.
 - **Take a photograph.** Photo mode lets you move the camera and the time of day, and saves a postcard.
 

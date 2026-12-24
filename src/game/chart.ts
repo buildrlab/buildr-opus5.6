@@ -11,6 +11,9 @@ export interface ChartNotes {
   fires: { x: number; z: number }[];
   /** Places walked into. */
   places: { irish: string; x: number; z: number }[];
+  /** Lobster pots, once she has been out in the currach. */
+  pots: { x: number; z: number; found: boolean }[];
+  boat: { x: number; z: number; yaw: number } | null;
   you: { x: number; z: number; yaw: number } | null;
 }
 
@@ -230,6 +233,43 @@ export class Chart {
     g.restore();
   }
 
+  /** Floats, struck through once lifted, and the currach where it lies. */
+  private afloat(g: CanvasRenderingContext2D, notes: ChartNotes): void {
+    g.save();
+    g.lineWidth = 2.2;
+    g.strokeStyle = INK;
+    for (const p of notes.pots) {
+      const x = at(p.x);
+      const y = at(p.z);
+      g.globalAlpha = p.found ? 0.45 : 1;
+      g.fillStyle = p.found ? 'rgb(0 0 0 / 0)' : '#c4532a';
+      g.beginPath();
+      g.arc(x, y, 7, 0, Math.PI * 2);
+      g.moveTo(x, y - 7);
+      g.lineTo(x, y - 26);
+      g.lineTo(x + 13, y - 21);
+      g.lineTo(x, y - 16);
+      g.fill();
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+    if (notes.boat) {
+      g.translate(at(notes.boat.x), at(notes.boat.z));
+      g.rotate(-notes.boat.yaw);
+      g.fillStyle = '#efe0bd';
+      g.beginPath();
+      g.moveTo(-6, -13);
+      g.quadraticCurveTo(-9, 4, 0, 17);
+      g.quadraticCurveTo(9, 4, 6, -13);
+      g.closePath();
+      g.moveTo(-7, 0);
+      g.lineTo(7, 0);
+      g.fill();
+      g.stroke();
+    }
+    g.restore();
+  }
+
   /** The playing field, to scale. */
   private pitch(g: CanvasRenderingContext2D): void {
     const field = this.world.sites.pitch;
@@ -339,6 +379,7 @@ export class Chart {
   private additions(g: CanvasRenderingContext2D, notes: ChartNotes): void {
     g.save();
     g.textAlign = 'center';
+    this.afloat(g, notes);
     for (const f of notes.fires) this.fire(g, at(f.x), at(f.z));
     for (const f of notes.finds) this.find(g, at(f.x), at(f.z), f.found);
     for (const { id, position } of this.world.sites.lighthouses) {

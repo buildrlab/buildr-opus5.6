@@ -4,6 +4,7 @@ import type { Rng } from '../core/rng';
 /** What she says, once, about things met on the way. Never while the story has something to say. */
 export class Asides {
   private said = new Set<AsideId>();
+  private rowed = 0;
   private quiet = 0;
   private still = 0;
   private wet = 0;
@@ -75,6 +76,9 @@ export class Asides {
     if (this.soaring > 10) this.want('high');
     if (this.wet > 50) this.want('rain');
     if (p.mode === 'swim') this.want('swim');
+    this.rowed = p.boat ? this.rowed + dt : 0;
+    if (this.rowed > 55) this.want('afloat');
+    if (this.rowed > 90 && Math.hypot(p.position.x, p.position.z) > 600) this.want('offshore');
     if (p.mode === 'walk' && p.grounded && !p.riding) {
       const { x, y, z } = p.position;
       if (this.wreck && state.tide < -2 && Math.hypot(x - this.wreck.x, z - this.wreck.z) < 9) this.want('wreck');

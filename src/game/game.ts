@@ -1,3 +1,5 @@
+import { Currach } from './currach';
+import { Pots } from './pots';
 import type { create as createLife } from '../life';
 import * as THREE from 'three';
 import { KINDS, type Album } from './album';
@@ -14,7 +16,7 @@ import type { Post } from '../core/post';
 import { Director, tween, type Scene } from '../core/script';
 import {
   LIGHT_IDS, type Audio, type BeatId, type Card, type Ctx, type Gaa, type GameState, type Life, type LighthouseSite, type LightId,
-  type SightKind, type Story, type VisitId, type World,
+  type SightKind, type Spot, type Story, type VisitId, type World,
 } from '../core/types';
 import type { Hint, Ui } from '../ui/ui';
 import { Glints, type Glint } from './glints';
@@ -23,6 +25,8 @@ import { Places } from './places';
 import { RISE, Risers } from './risers';
 import { storeSave, type SaveData } from './save';
 import { DAY, Weather } from './weather';
+
+type Door = 'pitch' | 'music' | 'sea';
 
 /** When the session plays, and the hour the ending leaves the island at. */
 const EVENING = 0.785;
@@ -283,15 +287,201 @@ export class Game {
     if (stone) add('ogham', stone, 3, 'Read the stone', () => this.pause(2.4));
     const castle = at('towerhouse');
     if (castle) add('castle', castle, 3.4, 'Shout hello', () => this.pause(1.6));
-    const currach = at('pier', -1, 11.5);
-    if (currach) add('currach', currach, 3.4, 'Give it a push', () => this.pause(1.6));
+    const pier = ruins?.find((r) => r.kind === 'pier');
+    if (pier) this.addCurrach(pier);
     const door = at('pub', -0.6, 3);
     if (door) add('pub', door, 2.2, 'Knock', () => this.pause(1.8));
     const bench = at('pub', 2.7, 3.3);
     const yaw = ruins?.find((r) => r.kind === 'pub')?.yaw ?? 0;
-    if (bench) add('sit', bench, 1.9, 'Sit a while', () => this.sitAWhile({ position: bench, yaw }));
+    if (bench) {
+      this.bench = { position: bench, yaw };
+      add('sit', bench, 1.9, 'Sit a while', () => this.sitAWhile(this.bench!));
+    }
   }
 
+  /* ---------------------------------------------------------------- the currach */
+
+  private currach: Currach | null = null;
+  private pots: Pots | null = null;
+  private sea = { out: 0, told: false, far: false, barred: false };
+
+  private addCurrach(pier: { position: THREE.Vector3; yaw: number }): void {
+    const boat = (this.currach = new Currach(this.ctx, this.world, this.colliders, this.state, pier));
+    this.pots = new Pots(this.ctx, this.world, this.colliders, pier.position, this.ctx.rng('pots'));
+    this.ctx.scene.add(boat.object, this.pots.object);
+    const from = boat.step.position.clone();
+    this.usables.push({
+      position: from, radius: 4.2, rank: 4,
+      // Tied up, or pulled in wherever she last left it.
+      near: () => from.copy(boat.afloat.position.distanceTo(boat.mooring.position) < 1 ? boat.step.position : boat.afloat.position),
+      label: () => (boat.manned || this.state.player.riding || Math.abs(this.state.tide) > 0.5 ? null : 'Take the currach out'),
+      act: () => this.director.run(this.launch()),
+    });
+    this.ctx.events.on('boat:stroke', ({ effort }) => {
+      for (const side of [1, -1] as const) this.kick.step(boat.tip(side, v1), 'water', 4 + effort * 5, 0.7);
+    });
+  }
+
+  private *launch(): Scene {
+    const boat = this.currach!;
+    const p = this.state.player;
+    this.busy = true;
+    this.player.enabled = false;
+    p.velocity.set(0, 0, 0);
+    yield* this.fade(1, 0.35);
+    this.board();
+    yield* this.fade(0, 0.5);
+    this.firstRow();
+    this.busy = false;
+    this.player.enabled = true;
+  }
+
+  private firstRow(): void {
+    if (this.sea.told) return;
+    this.sea.told = true;
+    if (this.story.boat) this.ui.say(this.story.boat.launch);
+    this.ui.hint('row');
+    this.director.run(this.dropHint(() => this.sea.out > 9 || !this.currach!.manned, 16, 'row'));
+  }
+
+  private board(): void {
+    const boat = this.currach!;
+    boat.manned = true;
+    this.sea.out = 0;
+    this.player.boat = boat;
+    const p = this.state.player;
+    p.boat = boat.afloat;
+    p.position.copy(boat.afloat.position);
+    p.yaw = boat.afloat.yaw;
+    this.camera.behindPlayer();
+    this.asides.hush();
+    this.ctx.events.emit('boat:launch', { position: boat.afloat.position });
+  }
+
+  private *land(at: THREE.Vector3): Scene {
+    const boat = this.currach!;
+    const { afloat } = boat;
+    this.busy = true;
+    this.player.enabled = false;
+    yield* this.fade(1, 0.35);
+    const pier = at.distanceTo(boat.step.position) < 0.5;
+    if (pier) boat.moor();
+    boat.manned = false;
+    afloat.speed = 0;
+    const inland = pier ? boat.step.yaw + Math.PI : Math.atan2(at.x - afloat.position.x, at.z - afloat.position.z);
+    this.player.place(at, inland);
+    this.life.command({ do: 'follow' });
+    this.camera.behindPlayer();
+    this.ctx.events.emit('boat:land', { position: afloat.position });
+    yield* this.fade(0, 0.5);
+    this.busy = false;
+    this.player.enabled = true;
+  }
+
+  /** Two towers are only to be reached the way the story goes, until they are lit. */
+  private mayLand(at: THREE.Vector3): boolean {
+    return this.world.sites.lighthouses.every((l) =>
+      (l.id !== 'tide' && l.id !== 'cliff') || this.state.lights[l.id].lit > 0.5 || Math.hypot(l.base.x - at.x, l.base.z - at.z) > 120);
+  }
+
+  private landing = new THREE.Vector3();
+  private updateCurrach(dt: number): void {
+    const { currach: boat, pots, state, ui } = this;
+    if (!boat || !pots) return;
+    if (boat.manned && !state.player.boat) boat.manned = false;
+    const { afloat } = boat;
+    // Left somewhere far behind, it finds its own way home.
+    if (!boat.manned && afloat.position.distanceTo(state.player.position) > 160 && afloat.position.distanceTo(boat.mooring.position) > 1) boat.moor();
+    boat.update(dt);
+    pots.update(state);
+    if (!boat.manned) return;
+    if (afloat.speed > 1) this.sea.out += dt;
+    if (this.story.boat && !this.sea.far && !ui.speaking && Math.hypot(afloat.position.x, afloat.position.z) > 680) {
+      this.sea.far = true;
+      ui.say(this.story.boat.far);
+    }
+  }
+
+  /** What she can do from where the boat lies. */
+  private useAfloat(): void {
+    const { currach: boat, pots, input, ui } = this;
+    if (!boat || !pots || this.busy) return;
+    const { afloat } = boat;
+    const i = pots.nearest(afloat.position);
+    const pot = pots.items[i];
+    const near = Math.hypot(pot.position.x - afloat.position.x, pot.position.z - afloat.position.z);
+    if (near < 6.5 && !pot.lifted) {
+      ui.prompt('Lift the pot');
+      if (input.take('use')) this.director.run(this.liftPot(i));
+      return;
+    }
+    const shore = this.sea.out > 3 && Math.abs(afloat.speed) < 4.5 ? boat.shore(this.landing) : null;
+    const ashore = shore && this.mayLand(shore);
+    ui.prompt(ashore ? 'Step ashore' : null);
+    if (shore && !ashore && !this.sea.barred) ui.toast('No way up from here');
+    this.sea.barred = !!shore && !ashore;
+    if (input.take('use') && ashore) this.director.run(this.land(shore.clone()));
+  }
+
+  private *liftPot(i: number): Scene {
+    const boat = this.currach!;
+    const pots = this.pots!;
+    const pot = pots.items[i];
+    const { afloat } = boat;
+    this.busy = true;
+    this.player.enabled = false;
+    this.ui.prompt(null);
+    const words = this.story.boat;
+    const found = words?.pots[pots.lifted];
+    // Up over whichever side it is on, just clear of the oar.
+    const fx = Math.sin(afloat.yaw);
+    const fz = Math.cos(afloat.yaw);
+    const side = Math.sign((pot.position.x - afloat.position.x) * fz - (pot.position.z - afloat.position.z) * fx) || 1;
+    const at = new THREE.Vector3();
+    const beside = () => at.set(afloat.position.x + fz * side * 1.05 - fx * 0.95, afloat.position.y, afloat.position.z - fx * side * 1.05 - fz * 0.95);
+    pots.show(beside(), found?.id ?? 'crab', i);
+    pots.raise(0);
+    this.camera.play((t, position, target) => {
+      beside();
+      const a = afloat.yaw + Math.PI - side * (0.95 - t * 0.04);
+      position.set(at.x + Math.sin(a) * 2.3, at.y + 1 - t * 0.02, at.z + Math.cos(a) * 2.3);
+      target.set(at.x - fz * side * 0.35 + fx * 0.3, at.y + 0.52, at.z + fx * side * 0.35 + fz * 0.3);
+      return 42;
+    }, 1.1);
+    yield 0.8;
+    let up = 0;
+    let wet = false;
+    yield () => {
+      up += this.clock.dt / 1.9;
+      pots.raise(up);
+      if (!wet && up > 0.42) {
+        wet = true;
+        this.ctx.events.emit('boat:pot', { position: pot.position, index: i, found: true });
+        for (let k = 0; k < 3; k++) this.kick.step(at, 'water', 9, 1.1);
+      }
+      return up >= 1;
+    };
+    pot.lifted = true;
+    if (found) {
+      this.ui.say(found.lines);
+      this.ui.toast(`${found.name}. ${['One', 'Two', 'Three', 'Four', 'All'][pots.lifted - 1]} ${pots.lifted < 5 ? 'of five pots' : 'five pots'}`);
+      yield Math.min(9, found.lines.reduce((n, l) => n + (l.hold ?? 3.2), 0));
+    } else yield 2;
+    this.save();
+    this.camera.release(1.2);
+    let down = 1;
+    yield () => {
+      down -= this.clock.dt / 1.1;
+      pots.raise(down);
+      return down <= 0;
+    };
+    pots.show(null);
+    if (words && pots.lifted === pots.items.length) this.ui.say(words.all);
+    this.busy = false;
+    this.player.enabled = true;
+  }
+
+  private bench: Spot | null = null;
   private *pause(seconds: number): Scene {
     this.gesture('kindle', seconds);
     yield seconds;
@@ -317,6 +507,13 @@ export class Game {
   }
 
   private session = { on: false, heard: 0 };
+  /** While there is music, a light on the players' barrel. */
+  get candle(): THREE.Vector3 | null {
+    const { cottage } = this.world.sites;
+    if (!this.session.on || !cottage || this.state.player.gesture !== 'sit') return null;
+    return this.candleAt.copy(cottage.position).setY(cottage.position.y + 1.55);
+  }
+  private candleAt = new THREE.Vector3();
   /** After the ending there is music in the evenings outside the pub. Walk up, and evening comes. */
   private updateSession(dt: number): void {
     const { cottage } = this.world.sites;
@@ -347,6 +544,16 @@ export class Game {
     const beside = new THREE.Vector3(x + dir.x * 1.1 + dir.z * 1.1, y, z + dir.z * 1.1 - dir.x * 1.1);
     this.life.command({ do: 'sit', at: beside, yaw: bench.yaw });
     this.camera.play((t, position, target) => {
+      const band = this.session.on && this.world.sites.cottage;
+      if (band) {
+        // Out in front of the musicians, going slowly round, with her on the bench behind them.
+        const c = band.position;
+        const a = band.yaw + 0.1 + Math.sin(t * 0.07) * 0.75;
+        const r = 4.9 + Math.cos(t * 0.05) * 0.7;
+        position.set(c.x + Math.sin(a) * r, c.y + 1.75 + Math.sin(t * 0.09) * 0.35, c.z + Math.cos(a) * r);
+        target.set(c.x * 0.75 + x * 0.25, c.y + 0.95, c.z * 0.75 + z * 0.25);
+        return 48;
+      }
       // Kept to the side of the yard where nothing stands in the way.
       const a = bench.yaw - 0.3 + Math.cos(t * 0.06) * 0.6;
       const r = 5.2 + Math.sin(t * 0.06) * 0.8;
@@ -410,40 +617,67 @@ export class Game {
     gaa.update(dt, this.state);
   }
 
-  /** Straight from the title to the pitch on a fine morning, with the island open to walk. */
-  visitPitch(): void {
-    const spot = this.world.sites.pitch;
-    if (!spot) return;
+  /** What the title can take them straight to. */
+  get doors(): { id: Door; label: string }[] {
+    const all: { id: Door; label: string }[] = [];
+    if (this.gaa && this.world.sites.pitch) all.push({ id: 'pitch', label: 'the Gaelic pitch' });
+    if (this.life.session && this.bench) all.push({ id: 'music', label: 'the music at the pub' });
+    if (this.currach) all.push({ id: 'sea', label: 'the currach' });
+    return all;
+  }
+
+  /** Straight from the title to one of the island's pleasures, with the rest of it open to walk. */
+  visitDoor(door: Door): void {
     this.visiting = true;
     this.litBraziers.add(0);
     this.world.setBrazier(0, true);
-    this.director.run(this.visit(spot));
+    this.director.run(this.visit(door));
   }
 
-  private *visit(spot: NonNullable<World['sites']['pitch']>): Scene {
+  private *visit(door: Door): Scene {
     yield* this.fade(1, 0.8);
-    LIGHT_IDS.slice(0, 2).forEach((id) => Object.assign(this.state.lights[id], { lit: 1, beam: 1 }));
-    this.state.lit = 2;
-    this.ui.setLit(2);
+    // For the music it is the evening after the story, when everybody is home.
+    const lit = door === 'music' ? 5 : 2;
+    LIGHT_IDS.slice(0, lit).forEach((id) => Object.assign(this.state.lights[id], { lit: 1, beam: 1 }));
+    this.state.lit = lit;
+    this.ui.setLit(lit);
     this.weather.advance(2, 1);
-    this.weather.day = 0.4;
+    this.weather.day = door === 'music' ? EVENING : door === 'sea' ? 0.36 : 0.4;
     this.weather.stormOverride = this.state.storm = 0;
     this.player.hasWing = true;
     this.state.player.flame = 0;
     this.started = true;
     this.ui.hud(true);
-    // On the field, a kick away from the main goal.
-    const back = spot.length * 0.5 - 24;
-    const at = new THREE.Vector3(spot.position.x + Math.sin(spot.yaw) * back, 0, spot.position.z + Math.cos(spot.yaw) * back);
-    at.y = this.world.heightAt(at.x, at.z);
-    this.player.place(at, spot.yaw);
-    this.life.placeDog(at.clone().add(v2.set(1.6, 0, 0.6)), spot.yaw);
-    this.life.command({ do: 'follow' });
+    if (door === 'pitch') {
+      const spot = this.world.sites.pitch!;
+      // On the field, a kick away from the main goal.
+      const back = spot.length * 0.5 - 24;
+      this.arrive(spot.position.x + Math.sin(spot.yaw) * back, spot.position.z + Math.cos(spot.yaw) * back, spot.yaw);
+    } else if (door === 'music') {
+      const { position, yaw } = this.bench!;
+      this.arrive(position.x + Math.sin(yaw), position.z + Math.cos(yaw), yaw);
+      this.finished = true;
+      this.state.player.flame = 1;
+      yield 0.3;
+    } else {
+      const { position, yaw } = this.currach!.step;
+      this.arrive(position.x, position.z, yaw);
+      this.board();
+    }
     this.camera.release(0);
     this.camera.behindPlayer();
     this.cinematic(false);
-    this.gaa?.begin?.();
+    if (door === 'pitch') this.gaa?.begin?.();
+    if (door === 'music') this.director.run(this.visitPlace('sit', this.bench!.position, () => this.sitAWhile(this.bench!)));
+    if (door === 'sea') this.firstRow();
     yield* this.fade(0, 1.2);
+  }
+
+  private arrive(x: number, z: number, yaw: number): void {
+    const at = new THREE.Vector3(x, this.world.heightAt(x, z), z);
+    this.player.place(at, yaw);
+    this.life.placeDog(at.clone().add(v2.set(1.6, 0, 0.6)), yaw);
+    this.life.command({ do: 'follow' });
   }
 
   private addPetting(): void {
@@ -555,6 +789,8 @@ export class Game {
         return found || this.pageGlints[i]?.target >= 1 ? [{ x: spot.position.x, z: spot.position.z, found }] : [];
       }),
       places: this.places.named,
+      pots: this.sea.told || this.pots?.lifted ? this.pots?.items.map((q) => ({ x: q.position.x, z: q.position.z, found: q.lifted })) ?? [] : [],
+      boat: this.currach ? { x: this.currach.afloat.position.x, z: this.currach.afloat.position.z, yaw: this.currach.afloat.yaw } : null,
       fires: [...this.litBraziers].map((i) => sites.braziers[i].position),
       you: { x: p.position.x, z: p.position.z, yaw: p.yaw },
     };
@@ -596,6 +832,7 @@ export class Game {
       v: 1, lit: this.state.lit, pages: [...this.pagesFound], braziers: [...this.litBraziers],
       seconds: Math.round(this.seconds), finished: this.finished,
       places: this.places.named.map((p) => p.irish),
+      pots: this.pots ? this.pots.items.flatMap((p, i) => (p.lifted ? [i] : [])) : [],
     });
   }
 
@@ -716,6 +953,7 @@ export class Game {
       });
       this.seconds = save.seconds;
       this.places.recall(save.places ?? []);
+      this.pots?.recall(save.pots ?? []);
       this.ui.setFound(this.pagesFound.size);
     }
     this.litBraziers.add(0);
@@ -736,14 +974,29 @@ export class Game {
     yield* this.afterwards();
   }
 
+  /** Whether a page lies out on the sands, where only the ebb uncovers it. */
+  private onSands = (i: number): boolean => this.world.heightAt(this.world.sites.pages[i].position.x, this.world.sites.pages[i].position.z) < 0;
+  private ebb = false;
+
+  /** After the ending the sea is in, except while Bosun is taking them to the page on the sands. */
+  private *tides(): Scene {
+    yield () => {
+      const s = this.state;
+      const out = this.ebb && !this.currach?.manned;
+      if (!this.busy && !s.cinematic) s.tide = out ? Math.max(-4, s.tide - this.clock.dt * 0.1) : Math.min(0, s.tide + this.clock.dt * 0.05);
+      return false;
+    };
+  }
+
   /** With the lights lit the island is theirs, and Bosun knows where the rest of the pages are. */
   private *afterwards(): Scene {
     const spots = this.world.sites.pages;
+    this.director.run(this.tides());
     const { cottage } = this.world.sites;
     if (cottage && this.life.session) {
       yield 2;
       this.ui.hint('session');
-      this.director.run(this.dropHint(() => this.busy, 14, 'session'));
+      this.director.run(this.dropHint(() => this.busy || this.state.player.position.distanceTo(cottage.position) < 25, 14, 'session'));
       this.goal = cottage.position;
       yield () => this.session.heard > 25;
       this.goal = null;
@@ -758,7 +1011,10 @@ export class Game {
     let led = false;
     for (let left = missing(); left.length; left = missing()) {
       const at = this.state.player.position;
-      const next = left.reduce((a, b) => (spots[a].position.distanceTo(at) < spots[b].position.distanceTo(at) ? a : b));
+      // The one on the sands comes last, for the sea has to go out first.
+      const far = (i: number) => spots[i].position.distanceTo(at) + (this.onSands(i) ? 1e5 : 0);
+      const next = left.reduce((a, b) => (far(a) < far(b) ? a : b));
+      this.ebb = this.onSands(next);
       this.pageGlints[next].target = 1;
       this.goal = spots[next].position;
       if (led) this.lead();
@@ -770,6 +1026,7 @@ export class Game {
       };
       yield 1.5;
     }
+    this.ebb = false;
     this.goal = null;
     this.leading = false;
     this.life.command({ do: 'follow' });
@@ -803,6 +1060,7 @@ export class Game {
     this.camera.behindPlayer();
     this.cinematic(false);
     this.weather.day = 0.32;
+    if (finished) this.state.tide = 0;
     this.onFinished();
     yield* this.fade(0, 1.4);
   }
@@ -1724,6 +1982,7 @@ export class Game {
     this.updateAim(dt);
     if (this.started && !this.busy && !this.gaa?.active && this.input.take('whistle')) this.whistle();
     this.updatePitch(dt);
+    this.updateCurrach(dt);
     this.updateSession(dt);
     const playing = this.gaa?.active ?? false;
     if (p.mode !== 'still' && !playing) this.player.update(dt, this.input, this.camera.yaw);
@@ -1787,7 +2046,7 @@ export class Game {
       this.ui.hint(null);
       l.seconds = 0;
     }
-    if (!goal || !this.started || this.busy || this.ui.hintNow) return;
+    if (!goal || !this.started || this.busy || this.ui.hintNow || this.state.player.boat) return;
     const away = Math.hypot(goal.x - this.state.player.position.x, goal.z - this.state.player.position.z);
     if (goal !== l.goal) this.lost = { goal, best: away, seconds: 0, told: 0 };
     else if (away < l.best - 8 || away < 14) {
@@ -1803,6 +2062,10 @@ export class Game {
 
   private updateUse(): void {
     const p = this.state.player;
+    if (p.boat) {
+      this.useAfloat();
+      return;
+    }
     let best: Usable | null = null;
     let bestScore = Infinity;
     if (this.started && !this.busy && p.mode === 'walk') {

@@ -64,15 +64,15 @@ export function makeLeafTexture(r: Rand): THREE.DataTexture {
     for (let k = 0; k < 88; k++) { const a = r() * 6.283, q = Math.sqrt(r()) * 90, l = 3.6 + r() * 2.2; oval(C + Math.cos(a) * q, C + Math.sin(a) * q, r() * 6.283, l, l * 0.72, 0.62 + 0.38 * r(), 1); }
   });
   tile(Leaf.Frond, (line) => {
-    // open and feathery: side fronds in pairs with clear gaps, each a comb of small blunt fingers
-    line(C, S - 8, C, 14, 3.2, 0.34, 0.3);
-    for (let n = 0; n < 13; n++) {
-      const u = n / 13, y = S - 48 - u * (S - 74), L = 108 * Math.pow(1 - u, 0.8) * Math.min(1, 0.72 + u * 3) + 5;
+    // a long triangle: side fronds in pairs with sky between them, each toothed and drawn out to a point
+    line(C, S - 8, C, 12, 3.0, 0.34, 0.3);
+    for (let n = 0; n < 15; n++) {
+      const u = n / 15, y = S - 52 - (1 - Math.pow(1 - u, 1.25)) * (S - 72), L = 112 * Math.pow(1 - u, 1.1) * Math.min(1, 0.8 + u * 3) + 5;
       for (const sd of [-1, 1]) {
-        const rise = L * 0.36, x1 = C + sd * L, y0 = y + (sd > 0 ? 0 : -5);
-        line(C, y0, x1, y0 - rise, 1.7, 0.5);
-        const m = Math.max(3, Math.floor(L / 8.5));
-        for (let q = 1; q <= m; q++) { const v = q / (m + 0.4), bx = C + sd * L * v, by = y0 - rise * v, l = (1 - v) * 6.5 + 3; line(bx, by, bx + sd * l * 0.55, by - l, 2.7, 0.74 + 0.25 * r(), 0.55); line(bx, by, bx + sd * l * 0.75, by + l * 0.75, 2.7, 0.56 + 0.2 * r(), 0.55); }
+        const rise = L * 0.42, y0 = y + (sd > 0 ? 0 : -4), sh = 0.55 + 0.4 * r();
+        line(C, y0, C + sd * L, y0 - rise, 1.2 + 2.6 * (1 - u), sh, 0.2);
+        const m = Math.floor(L / 9);
+        for (let q = 1; q <= m; q++) { const v = q / (m + 0.6), bx = C + sd * L * v, by = y0 - rise * v, l = (1 - v) * 7 * (1 - u * 0.6) + 2; line(bx, by, bx + sd * l * 0.75, by - l * 0.75, 1.7, sh * 1.12, 0.4); line(bx, by, bx + sd * l * 0.9, by + l * 0.42, 1.7, sh * 0.85, 0.4); }
       }
     }
   });

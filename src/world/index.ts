@@ -87,6 +87,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   root.userData.ruins = island.ruins;
   // where music might be heard from, and where a door stands open
   { const q = island.ruins.find((p) => p.kind === 'pub'); if (q) root.userData.pub = { x: q.position.x, y: q.position.y, z: q.position.z, yaw: q.yaw }; }
+  root.userData.spots = places.spots;
   root.userData.groves = wilds.groves;
   root.userData.strike = () => weather.strikeNow();
   ctx.scene.add(root);

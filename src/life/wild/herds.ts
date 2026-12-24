@@ -9,7 +9,7 @@ import type { Spray } from './spray';
 
 const v = new THREE.Vector3();
 
-abstract class Herd {
+export abstract class Herd {
   protected crowd: Crowd;
   protected geo: THREE.BufferGeometry;
   protected time = 0;
@@ -50,6 +50,9 @@ abstract class Herd {
     this.crowd.begin(this.ctx.camera);
     if (this.presence > 0.001) this.tick(dt, st);
     this.crowd.end();
+  }
+  get crowdCount() {
+    return this.crowd.count;
   }
   /** Calls back for each one drawn: its place and size. */
   each(f: (x: number, y: number, z: number, size: number) => void) {

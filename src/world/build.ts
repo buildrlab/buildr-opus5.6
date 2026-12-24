@@ -4,7 +4,7 @@ import { ATM, LAND } from './glsl';
 import type { Rand } from './noise';
 
 /** What a surface is made of; the shader paints each differently. */
-export const enum Surf { Paint = 0, Stone = 1, Wash = 2, Wood = 3, Metal = 4, Slate = 5, Glow = 6, Pane = 7, Thatch = 8 }
+export const enum Surf { Paint = 0, Stone = 1, Wash = 2, Wood = 3, Metal = 4, Slate = 5, Glow = 6, Pane = 7, Thatch = 8, Lime = 9 }
 
 export const rgb = (hex: number): [number, number, number] => {
   const c = new THREE.Color(hex);
@@ -45,7 +45,7 @@ export class Builder {
     this.pos.push(this.ox + p[0] * this.c + p[2] * this.s, this.oy + p[1], this.oz - p[0] * this.s + p[2] * this.c);
     this.nor.push(n[0] * this.c + n[2] * this.s, n[1], -n[0] * this.s + n[2] * this.c);
     this.col.push(this.color[0] * shade, this.color[1] * shade, this.color[2] * shade);
-    this.sur.push(this.surf + (this.surf >= Surf.Glow ? this.glow * 0.1 : 0));
+    this.sur.push(this.surf + (this.surf === Surf.Glow || this.surf === Surf.Pane ? this.glow * 0.1 : 0));
   }
   tri(a: number[], b: number[], c: number[], shade = 1, na?: number[], nb?: number[], nc?: number[]) {
     let n = na;
@@ -78,23 +78,39 @@ export class Builder {
     }
   }
 
+  /** A roll of straw along a line of local points, for the eaves and gable ends of a thatch. */
+  roll(path: number[][], rad: number, seg = 7) {
+    let run = 0;
+    const ring = path.map((p, k) => {
+      const a = path[Math.max(0, k - 1)], c = path[Math.min(path.length - 1, k + 1)], d = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], l = Math.hypot(...d) || 1, w = d.map((q) => q / l);
+      const t = Math.abs(w[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0];
+      let u = [w[1] * t[2] - w[2] * t[1], w[2] * t[0] - w[0] * t[2], w[0] * t[1] - w[1] * t[0]];
+      const ul = Math.hypot(...u); u = u.map((q) => q / ul);
+      const v = [w[1] * u[2] - w[2] * u[1], w[2] * u[0] - w[0] * u[2], w[0] * u[1] - w[1] * u[0]];
+      if (k) run += Math.hypot(p[0] - path[k - 1][0], p[1] - path[k - 1][1], p[2] - path[k - 1][2]);
+      const R = rad * (0.92 + this.r() * 0.16), at = run;
+      return Array.from({ length: seg + 1 }, (_, i) => { const q = (i / seg) * 6.28319, n = [0, 1, 2].map((m) => u[m] * Math.cos(q) + v[m] * Math.sin(q)); return { p: [0, 1, 2].map((m) => p[m] + n[m] * R), n, a: at, b: (i / seg) * rad * 6.28 }; });
+    });
+    for (let k = 0; k < ring.length - 1; k++) for (let i = 0; i < seg; i++) for (const q of [ring[k][i], ring[k][i + 1], ring[k + 1][i + 1], ring[k][i], ring[k + 1][i + 1], ring[k + 1][i]]) this.vert(q.p, q.n, 1, q.a, q.b);
+  }
+
   /** One face of a hand-cut stone: normals lean out at the corners so it shades as rounded, and the shader sinks its edges. */
-  private face(P: number[][], c: number[], k: number[], shade: number) {
+  private face(P: number[][], c: number[], k: number[], shade: number, lean = 0.5) {
     const [a, b, , d] = k.map((i) => P[i]);
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
     let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
     const l = 1 / (Math.hypot(x, y, z) || 1); x *= l; y *= l; z *= l;
     const N = k.map((i) => {
-      const p = P[i], m = 0.5 / (Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) || 1);
+      const p = P[i], m = lean / (Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) || 1);
       const nx = x + (p[0] - c[0]) * m, ny = y + (p[1] - c[1]) * m, nz = z + (p[2] - c[2]) * m, q = 1 / Math.hypot(nx, ny, nz);
       return [nx * q, ny * q, nz * q];
     });
-    const E = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    const q = lean > 0.6 ? 0.3 : 1, E = [[-q, -q], [q, -q], [q, q], [-q, q]]; // no sunk joint along a worn edge
     for (const i of [0, 1, 2, 0, 2, 3]) this.vert(P[k[i]], N[i], shade, E[i][0], E[i][1]);
   }
 
   /** Box centred on x,z with its base at y. jit moves the corners, tilt/turn rotate it. */
-  box(x: number, y: number, z: number, w: number, h: number, d: number, o: { jit?: number; turn?: number; tilt?: number; roll?: number; shade?: number; taper?: number; round?: boolean } = {}) {
+  box(x: number, y: number, z: number, w: number, h: number, d: number, o: { jit?: number; turn?: number; tilt?: number; roll?: number; shade?: number; taper?: number; round?: boolean; worn?: boolean } = {}) {
     const { jit = 0, turn = 0, tilt = 0, roll = 0, shade = 1, taper = 1 } = o, r = this.r;
     const ct = Math.cos(turn), st = Math.sin(turn), cx = Math.cos(tilt), sx = Math.sin(tilt), cz = Math.cos(roll), sz = Math.sin(roll);
     const P: number[][] = [];
@@ -106,6 +122,20 @@ export class Builder {
       P.push([x + px * ct + pz * st, y + py, z - px * st + pz * ct]);
     }
     const mid = [0, 1, 2].map((i) => P.reduce((s, p) => s + p[i], 0) / 8);
+    if (o.worn) {
+      // the top is worn down: its corners are cut back and it bulges a little between them
+      const cut = Math.min(w, d, h * 1.4) * 0.24, T = [2, 3, 6, 7].map((k) => P[k]), m = [0, 1, 2].map((i) => (T[0][i] + T[1][i] + T[2][i] + T[3][i]) / 4), up = [0, 1, 2].map((i) => m[i] - (P[0][i] + P[1][i] + P[4][i] + P[5][i]) / 4), ul = Math.hypot(...up) || 1;
+      for (const k of [2, 3, 6, 7]) {
+        const p = P[k], dl = Math.hypot(p[0] - m[0], p[1] - m[1], p[2] - m[2]) || 1, inn = Math.min(0.5, (cut * 1.5) / dl) * (0.75 + r() * 0.5), dn = cut * (0.7 + r() * 0.6);
+        P.push([0, 1, 2].map((i) => p[i] + (m[i] - p[i]) * inn + (up[i] / ul) * cut * 0.12));
+        P[k] = [0, 1, 2].map((i) => p[i] + (m[i] - p[i]) * inn * 0.12 - (up[i] / ul) * dn);
+      }
+      // 8..11 sit inside 2, 3, 6, 7
+      const g = (a: number, b: number, c: number, e: number) => this.face(P, mid, [a, b, c, e], shade, 0.9);
+      g(6, 7, 11, 10); g(3, 2, 8, 9); g(7, 3, 9, 11); g(2, 6, 10, 8); g(10, 11, 9, 8);
+      for (const [a, b, c, e] of [[4, 5, 7, 6], [1, 0, 2, 3], [5, 1, 3, 7], [0, 4, 6, 2]]) this.face(P, mid, [a, b, c, e], shade);
+      return;
+    }
     const f = (a: number, b: number, c: number, d: number) => (o.round ? this.face(P, mid, [a, b, c, d], shade) : this.quad(P[a], P[b], P[c], P[d], shade));
     f(4, 5, 7, 6); f(1, 0, 2, 3); f(5, 1, 3, 7); f(0, 4, 6, 2); f(6, 7, 3, 2); f(0, 1, 5, 4);
   }
@@ -174,7 +204,7 @@ export class Builder {
         const sh = 0.66 + r() * 0.5, warm = (r() - 0.5) * 0.12;
         this.color = [base[0] * (1 + warm), base[1], base[2] * (1 - warm)];
         const narrow = 1 - 0.22 * (y / Math.max(height, 1.4));
-        this.box(x, g + y - (row === 0 ? 0.25 : 0), z, w * 1.08, rh * 1.1 + (row === 0 ? 0.25 : 0), thick * narrow * (0.86 + r() * 0.26), { jit: 0.16, turn: turn + (r() - 0.5) * 0.07, shade: sh, round: true });
+        this.box(x, g + y - (row === 0 ? 0.25 : 0), z, w * 1.08, rh * 1.1 + (row === 0 ? 0.25 : 0), thick * narrow * (0.86 + r() * 0.26), { jit: 0.16, turn: turn + (r() - 0.5) * 0.07, shade: sh, round: true, worn: !o.cope && y + rh > lim - rh * 0.4 });
       }
     }
     if (o.cope) {
@@ -186,7 +216,7 @@ export class Builder {
         const lim = o.top ? o.top(t, x, z) : 1;
         if (lim < 0.92 || o.hole?.(t, height, s)) continue;
         this.color = base;
-        this.box(x, (o.ground ? o.ground(x, z) : 0) + height * 0.97, z, size * 0.4, size * (0.5 + r() * 0.35), thick * 0.95, { jit: 0.22, turn: Math.atan2(-(b[1] - a[1]), b[0] - a[0]), roll: (r() - 0.5) * 0.5, shade: 0.7 + r() * 0.5, round: true });
+        this.box(x, (o.ground ? o.ground(x, z) : 0) + height * 0.97, z, size * 0.4, size * (0.5 + r() * 0.35), thick * 0.95, { jit: 0.22, turn: Math.atan2(-(b[1] - a[1]), b[0] - a[0]), roll: (r() - 0.5) * 0.5, shade: 0.7 + r() * 0.5, round: true, worn: true });
       }
     }
     this.color = base;
@@ -260,6 +290,8 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
         vec3 soft = bn;
         if (vSurf > 0.95 && vSurf < 1.05) { vec3 fq = cross(dFdx(vWP), dFdy(vWP)); float fl = dot(fq, fq); if (fl > 1e-20) bn = fq * inversesqrt(fl) * (gl_FrontFacing ? 1.0 : -1.0); }
         vec2 tq = abs(bn.y) > 0.7 ? vWP.xz : vec2(vWP.x * bn.z - vWP.z * bn.x, vWP.y);
+        // stone picks one of three flat projections: a normal from derivatives wavers from pixel to pixel and would print a grid
+        if (vSurf > 0.95 && vSurf < 1.05) { vec3 am = abs(soft); tq = am.y > max(am.x, am.z) ? vWP.xz : am.x > am.z ? vWP.zy : vWP.xy; }
         float na = texture2D(tNoise, tq * 0.09).r, nb = texture2D(tNoise, tq * 0.42).a, nc = texture2D(tNoise, tq * vec2(0.35, 0.07)).r;
         vec3 bc = diffuseColor.rgb;
         float sf = floor(vSurf + 0.05), glowing = 0.0;
@@ -270,7 +302,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           bc = mix(bc, vec3(0.23, 0.19, 0.15), run * 0.35);
           bc = mix(bc, vec3(0.30, 0.28, 0.26), smoothstep(0.66, 0.70, nb * 0.6 + na * 0.4) * 0.7);
         } else if (sf < 1.5) { // stone: lichen on top and to the weather
-          vec2 ed = abs(vEdge) + (texture2D(tNoise, tq * 0.42).r - 0.5) * 0.30;
+          vec2 ed = abs(vEdge) + (texture2D(tNoise, tq * 0.20).r - 0.5) * 0.12;
           bc *= 1.0 - 0.72 * smoothstep(0.76, 1.06, length(pow(max(ed, 0.0), vec2(5.0))) * 0.9 + 0.12);
           float fine = texture2D(tNoise, tq * 1.3).a;
           bc *= 0.80 + 0.40 * (nb * 0.5 + fine * 0.5);
@@ -294,11 +326,16 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
         } else if (sf < 5.5) {
           float rowl = smoothstep(0.40, 0.5, abs(fract(vWP.y / 0.22) - 0.5));
           bc *= (0.8 + 0.4 * nb) * (1.0 - 0.35 * rowl);
+        } else if (sf > 8.5) { // limewash, coat over coat on rubble: soft lumps, no joints
+          float lump = texture2D(tNoise, tq * 0.30).r * 0.65 + texture2D(tNoise, tq * 0.75 + 0.3).r * 0.35, slope = lump - texture2D(tNoise, tq * 0.30 + vec2(0.012, 0.03)).r * 0.65 - texture2D(tNoise, tq * 0.75 + 0.3 + vec2(0.012, 0.03)).r * 0.35;
+          bc *= (0.93 + 0.12 * lump) * (1.0 + clamp(slope * 1.1, -0.16, 0.10));
+          bc = mix(bc, bc * vec3(0.80, 0.76, 0.66), smoothstep(0.56, 0.80, nc) * 0.40);
         } else if (sf > 7.5) { // straw thatch, combed down the roof and gone grey and mossy to the weather
           vec2 st = vec2(vEdge.x, vEdge.y);
-          float straw = texture2D(tNoise, st * vec2(1.9, 0.16)).a * 0.6 + texture2D(tNoise, st * vec2(4.3, 0.33) + 0.4).a * 0.4, course = fract(st.y / 0.62 + (texture2D(tNoise, st * vec2(0.5, 0.05)).r - 0.5) * 0.5);
-          bc *= 0.50 + 0.95 * straw;
-          bc *= 1.0 - 0.22 * smoothstep(0.86, 1.0, course);
+          float straw = texture2D(tNoise, st * vec2(2.6, 0.11)).a * 0.55 + texture2D(tNoise, st * vec2(6.1, 0.27) + 0.4).a * 0.45, course = fract(st.y / 0.62 + (texture2D(tNoise, st * vec2(0.5, 0.05)).r - 0.5) * 0.5);
+          straw = clamp((straw - 0.5) * 1.7 + 0.5, 0.0, 1.0);
+          bc *= 0.42 + 1.10 * straw;
+          bc *= 1.0 - 0.13 * smoothstep(0.80, 1.0, course + (straw - 0.5) * 0.2);
           bc = mix(bc, vec3(dot(bc, vec3(0.4, 0.45, 0.15))) * vec3(1.02, 0.98, 0.90), 0.22 + smoothstep(0.38, 0.66, na) * 0.55);
           bc = mix(bc, vec3(0.13, 0.17, 0.05) * (0.6 + 0.8 * straw), smoothstep(0.54, 0.80, texture2D(tNoise, st * 0.13 + 0.2).r * 0.65 + straw * 0.35) * 0.65);
         } else if (sf > 6.5) { // a cottage window: curtains, a jug of flowers on the sill, and a lamp once someone is home

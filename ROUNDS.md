@@ -22,3 +22,8 @@ Damien asked on 24 December 2026 for 25 rounds. In each one the game is played, 
 | 16 | The music stopped dead when a gallop ended, and never came from anywhere. | The reel plays on as the pony slows, shorter rests between tunes, and music to hear from the pub. |
 | 17 | The new places were only for looking at. | Knock at the pub, tie a rag and wish at the well, read the old stone, shout into the castle, push a currach, or sit outside the pub with Bosun for as long as you like. |
 | 18 | A goal went by in a blink, and once, straight through the net. | The net bulges, time slows, the green flag goes up and Bosun howls. "Today's ten" gives everyone the same ten balls and the same wind, with a result to share. |
+| 19 | The music had nobody playing it. | A flute, a fiddle, pipes, a concertina and a bodhrán, played by five people outside the pub as the sun goes down. They keep time with the tune. |
+| 20 | The sea was only a view. | Row a currach from the pier, with Bosun in the bow, and lift five lobster pots round the coast. A new rowing song keeps time with the oars. |
+| 21 | Thatch, walls and clouds looked blocky close up. | New thatch, limewashed walls, rounder stonework, wider clouds, ferns, and stripes and wear on the pitch. |
+| 22 | The best things were ten minutes in. | The title goes straight to the Gaelic pitch, the music at the pub, or the currach. |
+| 23 | The open sea was empty. | Dolphins ride beside the bow, seals come up for a look, gannets dive, and there is a basking shark out in the deep water. After the ending the tide comes in again. |

@@ -643,6 +643,12 @@ export function createIsland(rng: RngFactory): Island {
     }
     if (b.v < 1e8) {
       const L = 30;
+      // dug out alongside and beyond, so that a boat can lie there and get away
+      stampDisc(heights, b.x + b.ox * 42, b.z + b.oz * 42, 40, (x, z, h) => {
+        const dx = x - b.x, dz = z - b.z, u = dx * b.ox + dz * b.oz, w = Math.abs(dx * b.oz - dz * b.ox);
+        const m = smooth(9, 17, u) * (1 - smooth(62, 78, u)) * (1 - smooth(8, 15, w));
+        return Math.min(h, lerp(h, -1.5, m));
+      });
       stampDisc(heights, b.x + b.ox * L / 2, b.z + b.oz * L / 2, L / 2 + 14, (x, z, h) => {
         const dx = x - b.x, dz = z - b.z, u = dx * b.ox + dz * b.oz, w = Math.abs(dx * b.oz - dz * b.ox);
         const m = (1 - smooth(2.4, 3.6, w)) * smooth(-9, -3, u) * (1 - smooth(L, L + 1.2, u));
@@ -760,7 +766,7 @@ export function createIsland(rng: RngFactory): Island {
     for (const q of yards) {
       const dx = x - q.position.x, dz = z - q.position.z, s = Math.sin(q.yaw), k = Math.cos(q.yaw), a = dx * k - dz * s, f = dx * s + dz * k;
       // trodden earth before the door
-      splat[o * 4] = Math.max(splat[o * 4], 255 * 0.7 * smooth(1, 0.55, Math.hypot(a / 7.5, (f - 4.6) / 3.8) + n2 * 0.12));
+      splat[o * 4] = Math.max(splat[o * 4], 255 * 0.47 * smooth(1, 0.55, Math.hypot(a / 7.5, (f - 4.6) / 3.8) + n2 * 0.12));
     }
     if (pitch) {
       // mown turf: no heather, no sand, and the trail stops at the rope

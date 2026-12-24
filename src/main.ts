@@ -244,11 +244,12 @@ async function start(): Promise<void> {
     const flicker = 1 + Math.sin(state.time * 13) * 0.05 + Math.sin(state.time * 31.7) * 0.04 - state.gust * (1 - state.shelter) * 0.25;
     const strength = state.player.flame * flicker;
     u.uLantern.value.set(flame.x, flame.y, flame.z, strength);
-    lantern.position.copy(flame);
+    const candle = game.candle;
+    lantern.position.copy(candle ?? flame);
     // By daylight a flame hardly shows on the ground; in the dark it is all there is.
     const height = Math.sin((state.dayTime - 0.25) * Math.PI * 2);
     const dark = clamp(0.16 - height * 2.6 + state.storm * 0.4, 0.05, 1);
-    lantern.intensity = damp(lantern.intensity, strength * 26 * dark, 14, dt);
+    lantern.intensity = damp(lantern.intensity, (candle ? 0.95 : strength) * 26 * dark, 14, dt);
   };
 
   const step = (dt: number) => {
@@ -497,11 +498,14 @@ async function start(): Promise<void> {
       game.begin(fresh ? null : save);
     },
     newIsland: () => sailTo(newSeed()),
-    pitch: gaa ? () => {
-      void audio.start().then(() => audio.setVolume(1, settings.music, settings.effects));
-      canvas.focus({ preventScroll: true });
-      game.visitPitch();
-    } : undefined,
+    doors: game.doors.map(({ id, label }) => ({
+      id, label,
+      go: () => {
+        void audio.start().then(() => audio.setVolume(1, settings.music, settings.effects));
+        canvas.focus({ preventScroll: true });
+        game.visitDoor(id);
+      },
+    })),
     useSeed: sailTo,
   });
   addEventListener('hashchange', () => {

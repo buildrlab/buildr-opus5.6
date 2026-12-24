@@ -253,8 +253,38 @@ export const story: Story = {
     ],
   },
 
+  // Five pots, in the order they come up, wherever she starts.
+  boat: {
+    launch: [{ text: 'In the middle, Bosun. The middle.', hold: 3.2 }, { text: "He's sitting on the end.", hold: 2.8 }],
+    pots: [
+      { id: 'crab', name: 'A crab', lines: [{ text: "A crab. He'd eaten the bait and most of the pot.", hold: 3.8 }, { text: 'He went back over the side like a man leaving a restaurant.', hold: 4.3 }] },
+      { id: 'boot', name: 'One boot, left', lines: [{ text: 'One boot. Left.', hold: 2.6 }, { text: 'Somewhere there is a man still walking in circles.', hold: 3.8 }] },
+      { id: 'sliotar', name: 'A sliotar', lines: [{ text: 'A sliotar, in a lobster pot, out here.', hold: 3.5 }, { text: 'That was some puck.', hold: 2.6 }] },
+      { id: 'lobster', name: 'A lobster', lines: [{ text: 'A lobster, at last. Blue as a Sunday coat.', hold: 3.8 }, { text: "I couldn't. He looked so annoyed. I let him go.", hold: 3.8 }] },
+      {
+        id: 'bottle',
+        name: 'A bottle with a note in it',
+        lines: [
+          { text: "A bottle, with a note in it. A child's writing.", hold: 3.8 },
+          { text: '"If you are reading this you are out too far.', hold: 3.8 },
+          { text: 'Go home. Somebody is wondering where you are. Una, aged 8."', hold: 5.2 },
+        ],
+      },
+    ],
+    all: [{ text: "Five pots. One crab, one lobster, and the post.", hold: 3.8 }, { text: 'Gran would have called that a good day out.', hold: 3.6 }],
+    far: [{ text: 'That is far enough. The island is getting small.', hold: 3.8 }, { text: "Bosun has stopped pretending he likes it.", hold: 3.5 }],
+  },
+
   // Small things she notices on the way. Each is said once, and none of them matters, which is why they are here.
   asides: {
+    afloat: [
+      [{ text: 'You go forwards by looking back.', hold: 3.2 }, { text: 'I never saw the sense in it until now.', hold: 3.5 }],
+      [{ text: "There's only a bit of canvas between me and the whole sea.", hold: 4.3 }, { text: "I'm not going to think about it.", hold: 3.0 }],
+    ],
+    offshore: [
+      [{ text: 'From out here you could put the whole place in your pocket.', hold: 4.6 }],
+      [{ text: "It's a different island from the sea.", hold: 3.0 }, { text: "It looks like it's waiting for somebody.", hold: 3.6 }],
+    ],
     album: [
       [{ text: 'Got you.', hold: 2.0 }, { text: 'Now they will have to believe me.', hold: 3.2 }],
       [{ text: 'One for the album.', hold: 2.4 }, { text: 'Bosun would like it known he was sitting very still.', hold: 4.3 }],

@@ -8,7 +8,11 @@ import { lerp } from './noise';
 
 const STONE = 0xa8a49a, STONE2 = 0x8e8b85, PALE = 0xaea99d, WHITE = 0xece6d6, RED = 0xb23322, BLUE = 0x2c5a86, WOOD = 0x7a6247, GREY_WOOD = 0x8b8172, IRON = 0x23282d;
 
+export interface Spots { benches: Stand[]; /** where to stand to read the ogham stone */ ogham?: Stand; /** where to stand beside a currach on the pier */ currach?: Stand }
+type Stand = { x: number; y: number; z: number; yaw: number };
+
 export interface Places {
+  spots: Spots;
   object: THREE.Group;
   colliders: Collider[];
   /** Per tower: 0 dark .. 1 lit windows */
@@ -114,6 +118,8 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     b.box(0, -0.35, z + 0.55, 2.0, 0.42, 1.2, { jit: 0.04 });
   };
   const smokes: number[][] = [];
+  /** Places to sit, stand and look, for the game to use */
+  const spots: Spots = { benches: [] };
   /** Keeper's cottage on the far side of the tower from the door */
   const cottage = (b: Builder, id: number, y: number, x: number, z: number, w: number, d: number, wash: number, roof: number, trim: number) => {
     const g = Math.min(...[[0, 0], [w / 2, d / 2], [-w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]].map(([a, c]) => groundFor(b, y)(x + a, z + c)));
@@ -258,7 +264,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     const b = near(c.top.x, c.top.z), gy = h(c.top.x, c.top.z), H = c.top.y - gy;
     b.at(c.top.x, gy, c.top.z, c.yaw);
     b.set(Surf.Stone, [0x7d8288, 0x86807c, 0x797f80, 0x8a8783][i]);
-    b.box(0, -0.6, 0, 0.98, H + 0.72, 0.6, { jit: 0.09, taper: 0.72, tilt: 0.05, roll: (i - 1.5) * 0.045 });
+    b.box(0, -0.6, 0, 0.98, H + 0.72, 0.6, { round: true, worn: true, jit: 0.09, taper: 0.72, tilt: 0.05, roll: (i - 1.5) * 0.045 });
     for (let k = 0; k < 5; k++) { const a = r() * 6.283; b.rock(Math.sin(a) * 0.72, -0.12, Math.cos(a) * 0.62, 0.35 + r() * 0.3, 0.3, 0.34); }
     // the carved mark, on both broad faces: spiral, waves, sun, branching tree
     b.set(Surf.Glow, 0x39464a); b.glow = 5 + i;
@@ -384,24 +390,27 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     bench(b: Builder, _q: Ruin, y: number) {
       const g = groundFor(b, y);
       b.set(Surf.Stone, STONE);
-      for (const s of [-1.05, 1.05]) b.box(s, g(s, 0) - 0.3, 0, 0.42, 0.72, 0.5, { jit: 0.1 });
+      for (const s of [-1.05, 1.05]) b.box(s, g(s, 0) - 0.3, 0, 0.42, 0.72, 0.5, { jit: 0.1, round: true, worn: true });
       b.set(Surf.Wood, 0x9b8a6d);
       b.box(0, g(0, 0) + 0.42, 0, 3.0, 0.1, 0.46, { jit: 0.02 });
       b.set(Surf.Stone, STONE2); b.rock(-2.3, -0.1, -0.3, 0.9, 0.7, 0.8);
     },
     hermitage(b: Builder, _q: Ruin, y: number) {
       const hut = (cx: number, cz: number, R: number, H: number, face: number) => {
-        const g = groundFor(b, y), rows = Math.round(9 / size);
+        const g = groundFor(b, y), rows = Math.round(11 / size);
         for (let k = 0; k < rows; k++) {
-          const t = k / rows, rad = R * Math.sqrt(1 - Math.pow(t, 2.1)), n = Math.max(5, Math.round((rad * 6.283) / (0.5 * size)));
+          const t = k / rows, rad = R * Math.sqrt(1 - Math.pow(t, 2.1)), n = Math.max(5, Math.round((rad * 6.283) / (0.44 * size)));
           for (let i = 0; i < n; i++) {
             const a = ((i + (k % 2) * 0.5) / n) * 6.283, da = Math.atan2(Math.sin(a - face), Math.cos(a - face));
             if (t < 0.45 && Math.abs(da) * rad < 0.48) continue;
             b.set(Surf.Stone, STONE);
             const x = cx + Math.sin(a) * rad, z = cz + Math.cos(a) * rad;
-            b.box(x, g(cx, cz) - 0.2 + t * H, z, 0.56 * size, (H / rows) * 1.12, 0.62, { jit: 0.2, turn: a, shade: 0.66 + r() * 0.5 });
+            b.box(x, g(cx, cz) - 0.2 + t * H + (r() - 0.5) * 0.03, z, (0.42 + r() * 0.16) * size, (H / rows) * 1.12, 0.58 + r() * 0.1, { jit: 0.19, turn: a + (r() - 0.5) * 0.16, tilt: 0.06, shade: 0.62 + r() * 0.56, round: true, worn: true });
           }
         }
+        // the lintel over the low door, and one stone on the crown
+        b.set(Surf.Stone, STONE2); b.box(cx + Math.sin(face) * R * 0.93, g(cx, cz) - 0.2 + 0.45 * H, cz + Math.cos(face) * R * 0.93, 1.45, 0.24, 0.6, { jit: 0.08, turn: face, round: true, worn: true });
+        b.rock(cx, g(cx, cz) + H * 0.93, cz, 0.6, 0.28, 0.55);
         b.set(Surf.Paint, 0x0b0c0d);
         b.lathe(cx, cz, [[R * 0.8, g(cx, cz) - 0.2], [R * 0.72, H * 0.5], [R * 0.3, H * 0.86], [0, H * 0.9]].map(([a, q]) => [a, q + 0]) as [number, number][], 10);
         const [wx, wz] = b.world(cx, cz);
@@ -409,7 +418,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
       };
       hut(-3.4, -1.2, 2.5, 3.3, 0.5); hut(3.2, -2.6, 2.05, 2.8, -0.4);
       b.set(Surf.Stone, PALE);
-      b.box(0, -0.4, 2.6, 0.6, 2.1, 0.16, { jit: 0.05, roll: 0.06 }); b.box(0.02, 1.02, 2.6, 0.98, 0.24, 0.17, { jit: 0.05, roll: 0.06 });
+      b.box(0, -0.4, 2.6, 0.6, 2.1, 0.2, { jit: 0.05, roll: 0.06, round: true, worn: true }); b.box(0.02, 1.02, 2.6, 0.98, 0.24, 0.21, { jit: 0.05, roll: 0.06, round: true, worn: true });
     },
     stern(b: Builder, q: Ruin, y: number) {
       const g = groundFor(b, y);
@@ -488,7 +497,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
         const a = (k / n) * 6.283 + (r() - 0.5) * 0.12, R = 8.6 + (r() - 0.5) * 0.8, x = Math.sin(a) * R, z = Math.cos(a) * R, H = k === 0 ? 3.9 : 1.5 + r() * 1.7;
         b.set(Surf.Stone, k % 3 ? STONE2 : STONE);
         if (k === 5) { b.box(x, g(x, z) - 0.2, z, 0.9, 0.55, 2.7, { jit: 0.14, turn: a + 0.6 }); continue; }
-        b.box(x, g(x, z) - 0.7, z, 0.95 + r() * 0.4, H + 0.7, 0.45 + r() * 0.2, { jit: 0.13, turn: a, taper: 0.66, tilt: (r() - 0.5) * 0.2, roll: (r() - 0.5) * 0.16 });
+        b.box(x, g(x, z) - 0.7, z, 0.95 + r() * 0.4, H + 0.7, 0.45 + r() * 0.2, { round: true, worn: true, jit: 0.13, turn: a, taper: 0.66, tilt: (r() - 0.5) * 0.2, roll: (r() - 0.5) * 0.16 });
         const [wx, wz] = b.world(x, z);
         colliders.push({ kind: 'cylinder', x: wx, z: wz, r: 0.55, y0: y - 2, y1: y + g(x, z) + H * 0.95 });
       }
@@ -515,7 +524,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
         const x = -5.4 + (k % 5) * 2.7 + (r() - 0.5) * 0.5, z = -4.6 + Math.floor(k / 5) * 3.1 + (r() - 0.5) * 0.4;
         if (Math.abs(x) < 1.2 && z > 0) continue;
         b.set(Surf.Stone, k % 2 ? PALE : STONE2);
-        b.box(x, g(x, z) - 0.35, z, 0.62, 1.1 + r() * 0.45, 0.15, { jit: 0.07, taper: 0.88, tilt: (r() - 0.5) * 0.25, roll: (r() - 0.5) * 0.2, turn: (r() - 0.5) * 0.2 });
+        b.box(x, g(x, z) - 0.35, z, 0.62, 1.1 + r() * 0.45, 0.17, { round: true, worn: true, jit: 0.07, taper: 0.88, tilt: (r() - 0.5) * 0.25, roll: (r() - 0.5) * 0.2, turn: (r() - 0.5) * 0.2 });
       }
       // the high cross
       b.set(Surf.Stone, PALE);
@@ -529,26 +538,39 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
   /** A thatched house, whitewashed, with a half-door. Front is +z. */
   const thatched = (b: Builder, y: number, w: number, d: number, id: number, trim: number, doors: number[]) => {
     const g = groundFor(b, y), y0 = Math.min(g(-w / 2, d / 2), g(w / 2, d / 2), g(-w / 2, -d / 2), g(w / 2, -d / 2)) - 0.4, G = g(0, d / 2), y1 = G + 2.25, yr = y1 + d * 0.48;
-    b.set(Surf.Wash, 0xf2eee2);
+    b.set(Surf.Lime, 0xf2eee2);
     b.box(0, y0, 0, w, y1 - y0, d);
     for (const s of [-1, 1]) b.tri([(s * w) / 2, y1, -d / 2], [(s * w) / 2, y1, d / 2], [(s * w) / 2, yr - 0.1, 0]);
     // a band of tar and grit where the rain splashes
-    b.set(Surf.Wash, 0x4b4a48); b.box(0, y0 - 0.02, 0, w + 0.05, G + 0.28 - y0, d + 0.05);
+    b.set(Surf.Lime, 0x4b4a48); b.box(0, y0 - 0.02, 0, w + 0.05, G + 0.28 - y0, d + 0.05);
     // roof: a thick rounded coat, roped down
     const rib = (e: number, lift: number): [number, number][] => Array.from({ length: 13 }, (_, i) => { const u = (i / 12) * 2 - 1, z = u * (d / 2 + e); return [z, lift + y1 - 0.18 + (yr - y1 + 0.42) * (1 - Math.pow(Math.abs(u), 1.35))]; });
     b.set(Surf.Thatch, 0xd9b766); b.thatch(rib(0.42, 0), -w / 2 - 0.16, w / 2 + 0.16);
     b.set(Surf.Thatch, 0x8d7038);
     const R = rib(0.42, 0), under = rib(0.2, -0.32);
-    for (const s of [-1, 1]) for (let i = 0; i < 12; i++) { const X = s * (w / 2 + 0.16); b.quad([X, R[i][1], R[i][0]], [X, R[i + 1][1], R[i + 1][0]], [X, under[i + 1][1], under[i + 1][0]], [X, under[i][1], under[i][0]], 0.75); }
-    for (const e of [0, 12]) b.quad([-w / 2 - 0.16, R[e][1], R[e][0]], [w / 2 + 0.16, R[e][1], R[e][0]], [w / 2 + 0.16, under[e][1], under[e][0]], [-w / 2 - 0.16, under[e][1], under[e][0]], 0.6);
-    b.set(Surf.Paint, 0x9a835a);
+    for (const e of [0, 12]) b.quad([-w / 2 - 0.16, R[e][1] - 0.1, R[e][0]], [w / 2 + 0.16, R[e][1] - 0.1, R[e][0]], [w / 2 + 0.16, under[e][1], under[e][0]], [-w / 2 - 0.16, under[e][1], under[e][0]], 0.6);
+    // the coat ends in a fat soft roll all the way round, with loose straw hanging from it
+    const nx = 10, sagAt = (X: number) => -0.05 * Math.sin(((X + w / 2) / w) * Math.PI);
+    b.set(Surf.Thatch, 0xc7a253);
+    for (const s of [-1, 1]) {
+      const Zr = s * (d / 2 + 0.34), Yr = R[0][1] - 0.02;
+      b.roll(Array.from({ length: nx + 1 }, (_, k) => { const X = -w / 2 - 0.2 + (k / nx) * (w + 0.4); return [X, Yr + sagAt(X) + (r() - 0.5) * 0.03, Zr]; }), 0.17);
+      b.roll(R.map(([z, yy], k) => [s * (w / 2 + 0.10), yy - 0.10 + (r() - 0.5) * 0.02, k === 0 ? z + 0.1 : k === 12 ? z - 0.1 : z]), 0.17);
+      const hang = (x: number, yy: number, z: number, ax: number, az: number) => { const L = 0.05 + r() * r() * 0.17, q = 0.010 + r() * 0.012, sk = (r() - 0.5) * 0.08; b.tri([x - ax * q, yy, z - az * q], [x + ax * q, yy, z + az * q], [x + ax * sk + az * 0.03 * s, yy - L, z + az * sk + ax * 0.05 * s], 0.72 + r() * 0.45); };
+      if (size < 1.5) {
+        for (let X = -w / 2 - 0.2; X < w / 2 + 0.2; X += 0.045) hang(X, Yr + sagAt(X) - 0.10, Zr + s * (0.02 + r() * 0.10), 1, 0);
+        for (let k = 0; k < 12; k++) for (let u = 0; u < 1; u += 0.2) hang(s * (w / 2 + 0.14 + r() * 0.08), R[k][1] + (R[k + 1][1] - R[k][1]) * u - 0.2, R[k][0] + (R[k + 1][0] - R[k][0]) * u, 0, 1);
+      }
+    }
+    b.set(Surf.Paint, 0xd8bf86);
     if (size < 1.5) {
-      for (let k = 0; k <= Math.round(w / 1.1); k++) { const X = -w / 2 + 0.1 + (k / Math.round(w / 1.1)) * (w - 0.2); for (let i = 0; i < 12; i++) b.bar([X, R[i][1] + 0.01 - 0.05 * Math.sin(((X + w / 2) / w) * 3.14), R[i][0]], [X, R[i + 1][1] + 0.01 - 0.05 * Math.sin(((X + w / 2) / w) * 3.14), R[i + 1][0]], 0.018, 3); }
-      for (const i of [1, 3, 9, 11]) b.bar([-w / 2 - 0.1, R[i][1] + 0.02, R[i][0]], [w / 2 + 0.1, R[i][1] + 0.02, R[i][0]], 0.018, 3);
+      // straw ropes, sunk into the coat, pegged under the eaves
+      const m = Math.round(w / 1.25);
+      for (let k = 0; k <= m; k++) { const X = -w / 2 + 0.25 + (k / m) * (w - 0.5); for (let i = 0; i < 12; i++) b.bar([X, R[i][1] + sagAt(X) - 0.002, R[i][0]], [X, R[i + 1][1] + sagAt(X) - 0.002, R[i + 1][0]], 0.011, 3); }
     }
     b.set(Surf.Thatch, 0xb8924a); b.thatch(Array.from({ length: 7 }, (_, i) => { const u = i / 3 - 1; return [u * 0.55, yr + 0.30 - 0.30 * u * u] as [number, number]; }), -w / 2 - 0.2, w / 2 + 0.2, 0.05);
     for (const s of [-1, 1]) {
-      b.set(Surf.Wash, 0xeae5d8); b.box(s * (w / 2 - 0.5), yr - 0.5, 0, 0.8, 1.5, 0.75); b.box(s * (w / 2 - 0.5), yr + 0.95, 0, 0.94, 0.14, 0.9);
+      b.set(Surf.Lime, 0xeae5d8); b.box(s * (w / 2 - 0.5), yr - 0.5, 0, 0.8, 1.5, 0.75); b.box(s * (w / 2 - 0.5), yr + 0.95, 0, 0.94, 0.14, 0.9);
       b.set(Surf.Paint, 0x8a4a33); b.lathe(s * (w / 2 - 0.5), 0, [[0.16, yr + 1.09], [0.13, yr + 1.42]], 8);
     }
     { const [sx, sz] = b.world(-w / 2 + 0.5, 0); smokes.push([sx, y + yr + 1.45, sz, id]); }
@@ -562,7 +584,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
       b.box(X, gd + 1.02, Z + 0.09, 1.0, 0.09, 0.13);
       // the upper half stands open against the wall
       for (let k = 0; k < 4; k++) b.box(X + 0.70 + k * 0.2, gd + 1.12, Z + 0.10 + k * 0.035, 0.19, 0.80, 0.06, { shade: 0.88 + r() * 0.24, turn: -0.17 });
-      b.set(Surf.Paint, 0xf4f0e4); for (const s of [-1, 1]) b.box(X + s * 0.54, gd, Z + 0.04, 0.12, 2.05, 0.12); b.box(X, gd + 1.95, Z + 0.04, 1.2, 0.13, 0.12);
+      b.set(Surf.Lime, 0xf4f0e4); for (const s of [-1, 1]) b.box(X + s * 0.54, gd, Z + 0.04, 0.12, 2.05, 0.12); b.box(X, gd + 1.95, Z + 0.04, 1.2, 0.13, 0.12);
       b.set(Surf.Stone, PALE); b.box(X, gd - 0.3, Z + 0.45, 1.5, 0.4, 0.8, { jit: 0.05, round: true });
     }
     const wins: [number, number][] = [];
@@ -604,6 +626,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
   Object.assign(make, {
     pub(b: Builder, q: Ruin, y: number) {
       const g = groundFor(b, y);
+      for (const X of [2.7, -4.0]) { const [bx, bz] = b.world(X, 3.25); spots.benches.push({ x: bx, y: y + g(X, 3.25) + 0.50, z: bz, yaw: q.yaw }); }
       thatched(b, y, 12.4, 5.2, 0, 0x1f5b3d, [-0.6]);
       // the sign swings from its own post, where the trail can see it
       const px = 6.7, pz = 5.7, pg = g(px, pz);
@@ -640,23 +663,37 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
       }
       const [wx, wz] = b.world(cx, cz); colliders.push({ kind: 'cylinder', x: wx, z: wz, r: 1.0, y0: y - 1, y1: y + G + 1.1 });
     },
-    ringfort(b: Builder, _q: Ruin, y: number) {
+    ringfort(b: Builder, q0: Ruin, y: number) {
       const g = groundFor(b, y);
+      { const [ox, oz] = b.world(0, 1.3); spots.ogham = { x: ox, y: h(ox, oz), z: oz, yaw: q0.yaw + Math.PI }; }
       // an ogham stone: strokes cut across its edge, read from the ground up
-      b.set(Surf.Stone, STONE2); b.box(0, g(0, 0) - 0.6, 0, 0.62, 3.1, 0.42, { taper: 0.72, jit: 0.05, round: true });
-      b.set(Surf.Paint, 0x2c2a28);
-      const mac = [2, 5, 1, 4, 3, 2, 5, 1]; let q = 0.35;
-      for (const n of mac) { for (let k = 0; k < n; k++) { const e = 0.31 * (1 - 0.28 * ((q + 0.6) / 3.1)); b.box(e - 0.06, g(0, 0) + q, 0.21 * (1 - 0.28 * ((q + 0.6) / 3.1)) + 0.004, 0.17, 0.022, 0.012); q += 0.052; } q += 0.085; }
+      // turned so that one edge faces you: the edge is the line the letters hang on
+      const turn = -Math.atan2(0.31, 0.21), ct = Math.cos(turn), st = Math.sin(turn), O = g(0, 0);
+      const P = (x: number, yy: number, z: number): [number, number, number] => [x * ct + z * st, yy, -x * st + z * ct];
+      b.set(Surf.Stone, STONE2); b.box(0, O - 0.6, 0, 0.62, 3.3, 0.42, { taper: 0.80, jit: 0.012, turn, round: true, worn: true });
+      b.set(Surf.Paint, 0xb9b4a4);
+      // COLMAN MAQI BROCC, "Colmán, son of Brocc". l: left of the edge, r: right, x: slanted across, n: notch on it
+      let q = O + 0.42;
+      for (const [n, how] of [[4, 'l'], [2, 'n'], [2, 'r'], [1, 'x'], [1, 'n'], [5, 'r'], [0, ' '], [1, 'x'], [1, 'n'], [5, 'l'], [5, 'n'], [0, ' '], [1, 'r'], [5, 'x'], [2, 'n'], [4, 'l'], [4, 'l']] as [number, string][]) {
+        for (let k = 0; k < n; k++, q += 0.034) {
+          const f = 1 - 0.20 * ((q - O + 0.6) / 3.3), E = 0.31 * f + 0.004, D = 0.21 * f + 0.004;
+          if (how === 'l' || how === 'x') b.bar(P(E - 0.17, q - (how === 'x' ? 0.035 : 0), D), P(E, q, D), 0.008, 4);
+          if (how === 'r' || how === 'x') b.bar(P(E, q, D), P(E, q + (how === 'x' ? 0.035 : 0), D - 0.17), 0.008, 4);
+          if (how === 'n') { b.bar(P(E - 0.035, q, D), P(E, q, D), 0.010, 4); b.bar(P(E, q, D), P(E, q, D - 0.035), 0.010, 4); }
+        }
+        q += n ? 0.034 : 0.030;
+      }
       const [wx, wz] = b.world(0, 0); colliders.push({ kind: 'cylinder', x: wx, z: wz, r: 0.42, y0: y - 1, y1: y + 2.4 });
       b.set(Surf.Stone, STONE);
       // stones left from the lining of the bank, and the mouth of the souterrain
-      for (let k = 0; k < 14; k++) { const a = 0.8 + (k / 14) * 4.7, R = 9.6 + r() * 0.6, x = Math.sin(a) * R, z = Math.cos(a) * R; b.box(x, g(x, z) - 0.3, z, 0.7 + r() * 0.4, 0.7 + r() * 0.5, 0.35, { jit: 0.16, turn: a, round: true, shade: 0.8 + r() * 0.3 }); }
+      for (let k = 0; k < 14; k++) { const a = 0.8 + (k / 14) * 4.7, R = 9.6 + r() * 0.6, x = Math.sin(a) * R, z = Math.cos(a) * R; b.box(x, g(x, z) - 0.35, z, 0.65 + r() * 0.5, 0.75 + r() * 0.6, 0.38 + r() * 0.2, { jit: 0.20, turn: a + (r() - 0.5) * 0.3, tilt: (r() - 0.3) * 0.38, roll: (r() - 0.5) * 0.34, taper: 0.78, round: true, worn: true, shade: 0.9 + r() * 0.3 }); if (k % 2) b.rock(x + (r() - 0.5) * 1.1, g(x, z) - 0.12, z + (r() - 0.5) * 0.9, 0.34 + r() * 0.3, 0.3, 0.36); }
       const sx = -4.6, sz = -4.4, G = g(sx, sz);
       for (const s of [-0.62, 0.62]) b.box(sx + s, G - 0.3, sz, 0.36, 0.95, 1.1, { jit: 0.1, round: true }); b.box(sx, G + 0.58, sz, 1.9, 0.3, 1.25, { jit: 0.09, round: true });
       b.set(Surf.Paint, 0x070706); b.quad([sx - 0.48, G - 0.1, sz + 0.2], [sx + 0.48, G - 0.1, sz + 0.2], [sx + 0.48, G + 0.62, sz + 0.2], [sx - 0.48, G + 0.62, sz + 0.2]);
     },
-    pier(b: Builder, _q: Ruin, y: number) {
+    pier(b: Builder, q0: Ruin, y: number) {
       const g = groundFor(b, y), T = 1.62 - y;
+      { const [cx, cz] = b.world(0.5, 11.5); spots.currach = { x: cx, y: h(cx, cz), z: cz, yaw: q0.yaw - Math.PI / 2 }; }
       b.set(Surf.Stone, STONE);
       const step = 1.05 * size;
       for (const s of [-1, 1]) for (let k = 0; k * step < 31; k++) for (let row = 0; row < 3; row++) {
@@ -723,15 +760,15 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
           float t = fract(aTime / 11.0 + aSeed.x), s = t * 11.0;
           vec3 p = aAt.xyz + vec3(0.0, s * 0.95 * (1.0 - 0.45 * min(aWindPow, 1.0)), 0.0);
           p.xz += aWindDir * s * (0.12 + 0.95 * aWindPow) * smoothstep(0.0, 0.25, t) + vec2(sin(s * 0.8 + aSeed.y * 6.0), cos(s * 0.7 + aSeed.y * 9.0)) * 0.28 * t;
-          float a = aSeed.y * 6.28 + s * 0.15, size = 0.24 + 1.1 * t;
-          vQ = position.xy; vR = aSeed.y; vA = on * smoothstep(0.0, 0.16, t) * (1.0 - t) * sqrt(1.0 - t) * 0.66;
+          float a = aSeed.y * 6.28 + s * 0.15, size = 0.36 + 1.6 * t;
+          vQ = position.xy; vR = aSeed.y; vA = on * smoothstep(0.0, 0.16, t) * (1.0 - t) * sqrt(1.0 - t) * 0.40;
           vec4 mv = viewMatrix * vec4(p, 1.0);
           mv.xy += mat2(cos(a), sin(a), -sin(a), cos(a)) * position.xy * size * step(0.004, on);
           vP = p; gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `${ATM}\nuniform sampler2D tNoise; varying vec2 vQ; varying float vA, vR; varying vec3 vP;
         void main() {
-          float n = texture2D(tNoise, vQ * 0.09 + vR * 7.0).r, e = smoothstep(1.0, 0.15, length(vQ) + (n - 0.5) * 0.9);
+          float n = texture2D(tNoise, vQ * 0.09 + vR * 7.0).r, e = smoothstep(1.0, 0.15, length(vQ) + (n - 0.5) * 0.9) * smoothstep(1.0, 0.2, length(vQ));
           vec4 hz = skHaze(cameraPosition, vP);
           vec3 c = vec3(0.72, 0.74, 0.78) * (aAmbSky * 1.5 + aSunCol * 0.34);
           gl_FragColor = vec4(mix(c, hz.rgb, hz.w), e * vA);
@@ -742,5 +779,5 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     mesh.frustumCulled = false; mesh.renderOrder = 21;
     object.add(mesh);
   }
-  return { object, colliders, glow, home, material: mat, dispose() { extra.forEach((e) => e.dispose()); mat.dispose(); object.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); } };
+  return { object, spots, colliders, glow, home, material: mat, dispose() { extra.forEach((e) => e.dispose()); mat.dispose(); object.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); } };
 }

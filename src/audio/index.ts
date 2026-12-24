@@ -5,6 +5,7 @@ import { Bank } from './bank';
 import { Mixer } from './mixer';
 import { Music } from './music';
 import { Nearby } from './nearby';
+import { Currach } from './boat';
 import { pitchSounds } from './pitch';
 import { Saddle } from './pony';
 
@@ -50,7 +51,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   const tune = story.tune(ctx.rng('tune'));
   const { events, world } = ctx;
   const bank = new Bank(rng, tune, ctx.quality === 'low');
-  let desk: { ac: BaseAudioContext; mixer: Mixer; music: Music; ambience: Ambience; nearby: Nearby; saddle: Saddle } | undefined;
+  let desk: { ac: BaseAudioContext; mixer: Mixer; music: Music; ambience: Ambience; nearby: Nearby; saddle: Saddle; currach: Currach } | undefined;
   let last: GameState | undefined;
   let ducked = 0;
   let volume: [number, number, number] = [1, 1, 1];
@@ -82,6 +83,10 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     ...pitchSounds(events, () => desk, ctx.rng('crowd')),
     events.on('place:named', () => desk?.music.onPlace()),
     events.on('session:start', (e) => desk?.music.onSession(e.position, e.players)),
+    events.on('boat:launch', () => desk?.currach.launch()),
+    events.on('boat:stroke', (e) => { desk?.currach.stroke(e.effort); desk?.music.onStroke(); }),
+    events.on('boat:land', () => { desk?.currach.land(); desk?.music.onLand(); }),
+    events.on('boat:pot', (e) => { desk?.currach.pot(e.position, e.found); if (e.found) desk?.music.onPage(1.2); }),
     events.on('session:stop', () => desk?.music.offSession()),
     events.on('photo:taken', (e) => { play('shutter', 0.3, { rate: vary(0.03), room: 0.06 }); if (e.first) desk?.music.onPage(); }),
     events.on('place:used', ({ kind, position: at }) => {
@@ -133,7 +138,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     events.on('ui:click', () => play('click', 0.12)),
     events.on('dog:bark', (e) => {
       if (e.kind === 'whine') place('whine', e.position, 0.32, 9, 0.2, vary(0.08));
-      else if (e.kind === 'howl') place('howl', e.position, 0.6, 30, 0.9, vary(0.02));
+      else if (e.kind === 'howl') place('howl', e.position, desk?.music.busy ? 0.6 : 0.34, 30, 0.9, vary(0.02));
       else place(e.kind === 'happy' ? 'yip' : 'bark', e.position, e.kind === 'happy' ? 0.4 : 0.58, 16, 0.4, vary(0.05));
     }),
     events.on('dog:dig', (e) => place('dig', e.position, 0.5, 8, 0.1, vary(0.06))),
@@ -169,6 +174,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       ambience: new Ambience(mixer, bank, rng, world),
       nearby: new Nearby(mixer, rng, world),
       saddle: new Saddle(mixer, ctx.rng('saddle')),
+      currach: new Currach(mixer, ctx.rng('currach')),
     };
     mixer.volume(...volume);
     mixer.duck.gain.value = 1 - ducked;
@@ -205,10 +211,11 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     update(dt, state) {
       last = state;
       if (!desk) return;
-      const { mixer, music, ambience, nearby, saddle, ac } = desk;
+      const { mixer, music, ambience, nearby, saddle, currach, ac } = desk;
       mixer.listen(ctx.camera);
       music.update(state);
       saddle.update(state, dt);
+      currach.update(state);
       slow += dt;
       if (slow >= 0.1) {
         hush += ((music.waiting ? 1 : 0) - hush) * Math.min(1, slow * 1.4);

@@ -230,6 +230,53 @@ export class Crowd {
     this.mesh.onAfterShadow = () => (g.instanceCount = this.count);
   }
 
+  /**
+   * The dark shape of a swimmer seen through the surface at `level`, fading with depth
+   * until it is gone `fade` metres down. Drawn over the sea, which hides what is under it.
+   */
+  shade(level: { value: number }, fade: number): THREE.Mesh {
+    const m = new THREE.MeshBasicMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      // The darker of the two wins, so parts that overlap do not add up.
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.MinEquation,
+      toneMapped: false,
+    });
+    m.customProgramCacheKey = () => 'crowd-shade';
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uBones = { value: this.tex };
+      sh.uniforms.uLevel = level;
+      sh.uniforms.uFade = { value: fade };
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float uLevel; varying float vDown;\n' + head)
+        .replace(
+          '#include <begin_vertex>',
+          `vec3 transformed = (crowdMatrix() * vec4(position, 1.0)).xyz;
+          vDown = uLevel - transformed.y;
+          // Up to the surface along the line of sight, and a touch nearer than the waves.
+          vec3 look = cameraPosition - transformed;
+          transformed += look * clamp(vDown / max(look.y, 0.2), 0.0, 0.9);
+          transformed += normalize(cameraPosition - transformed) * 0.45;`,
+        );
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uFade; varying float vDown;')
+        .replace(
+          '#include <opaque_fragment>',
+          `if (vDown < 0.0) discard;
+          float gone = smoothstep(0.0, uFade, vDown);
+          gl_FragColor = vec4(mix(vec3(0.010, 0.075, 0.100), vec3(1.0), gone * gone), 1.0);`,
+        );
+    };
+    const mesh = new THREE.Mesh(this.geo, m);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 11;
+    this.shadeMat = m;
+    return mesh;
+  }
+  private shadeMat: THREE.Material | null = null;
+
   /** Is it worth drawing? Near animals always are, for their shadows. */
   seen(camera: THREE.Camera, at: THREE.Vector3, r: number): boolean {
     this.ball.center.copy(at);
@@ -304,6 +351,7 @@ export class Crowd {
     if (this.count > 0) this.tex.needsUpdate = true;
   }
   dispose() {
+    this.shadeMat?.dispose();
     this.geo.dispose();
     this.mat.dispose();
     this.depth.dispose();

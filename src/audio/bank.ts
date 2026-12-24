@@ -113,6 +113,7 @@ export class Bank {
     // Whatever lives in the hills and the trees.
     for (const [kind, n] of BEASTS) for (let i = 0; i < (low ? 1 : n); i++) add(kind, high, () => dsp.animal(kind, high, rng));
     for (const k of ['boot', 'ash', 'football', 'sliotar', 'hands'] as const) step(k, 3);
+    for (const k of ['oar', 'pull', 'lap'] as const) step(k, low ? 3 : 4);
     for (const k of ['post', 'net', 'referee', 'shutter', 'knock', 'fingers'] as const) step(k, 1);
     step('hooves', low ? 2 : 3); step('clash', 2);
     if (!low) add('wave', plain, () => dsp.wave(plain, rng, 1));

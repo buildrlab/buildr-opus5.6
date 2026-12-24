@@ -1,6 +1,6 @@
 /** The keeper's body: planted feet, carried hips, cloth and a swinging lantern. */
 import * as THREE from 'three';
-import type { Ctx, GameState, PlayerGesture } from '../../core/types';
+import type { Afloat, Ctx, GameState, PlayerGesture } from '../../core/types';
 import { Spring, aim, clamp, damp, lerp, reach, smooth, wrapAngle } from '../rig';
 import type { Quad } from '../wild/quad';
 import { type Capsule, type Cloth } from '../cloth';
@@ -20,6 +20,7 @@ const q1 = new THREE.Quaternion();
 const q2 = new THREE.Quaternion();
 const q3 = new THREE.Quaternion();
 const q4 = new THREE.Quaternion();
+const qHold = new THREE.Quaternion();
 const qHips = new THREE.Quaternion();
 const qSpine = new THREE.Quaternion();
 const qChest = new THREE.Quaternion();
@@ -60,6 +61,8 @@ const REST = {
   astride: 0,
   /** On a bench. */
   sit: 0,
+  /** At the oars. */
+  row: 0,
 };
 type Pose = typeof REST;
 const KEYS = Object.keys(REST) as (keyof Pose)[];
@@ -245,7 +248,13 @@ export class KeeperMotion {
     });
     this.ball = new BallPlay(model.root, ctx.quality !== 'low', (position) => ctx.events.emit('gaa:solo', { position }));
     // The scarf's end lies over the cape, so it keeps a little further out.
-    for (const c of this.capeCaps) model.scarf.capsules.push({ a: c.a, b: c.b, ra: c.ra + 0.085, rb: c.rb + 0.085 });
+    for (const c of this.capeCaps)
+      model.scarf.capsules.push({
+        a: c.a,
+        b: c.b,
+        ra: c.ra + 0.085,
+        rb: c.rb + 0.085,
+      });
     model.cape.shape = 0.012;
     model.skirt.shape = 0.03;
   }
@@ -291,6 +300,11 @@ export class KeeperMotion {
   private joy = 0;
   /** Holding up the camera, 0..1. */
   private snapW = 0;
+  /** The boat under her, if there is one. */
+  private boat: Afloat | null = null;
+  private rowPitch = 0;
+  private strokes = 0;
+  private wasPhase = 0;
   /** Toes lifted, falling with each beat of the session. Set by the owner. */
   tap = 0;
 
@@ -344,9 +358,12 @@ export class KeeperMotion {
     M.eyes.scale.y = 1 - 0.9 * clamp(shut * 1.6);
     const jump = !this.placed || this.lastPos.distanceToSquared(P.position) > 9;
     this.lastPos.copy(P.position);
-    const yr = wrapAngle(P.yaw - this.yaw);
+    const boat = P.boat ?? null;
+    this.boat = boat;
+    const yaw = boat ? boat.yaw + Math.PI : P.yaw;
+    const yr = wrapAngle(yaw - this.yaw);
     this.yawRate = jump ? 0 : damp(this.yawRate, yr / Math.max(dt, 1e-3), 14, dt);
-    this.yaw = P.yaw;
+    this.yaw = yaw;
     const vx = P.velocity.x;
     const vz = P.velocity.z;
     const s = Math.sin(this.yaw);
@@ -366,9 +383,9 @@ export class KeeperMotion {
     }
     this.gestureT += dt;
 
-    const glide = P.mode === 'glide';
-    const swim = P.mode === 'swim';
-    const air = !P.grounded && !glide && !swim && !this.pony;
+    const glide = P.mode === 'glide' && !boat;
+    const swim = P.mode === 'swim' && !boat;
+    const air = !P.grounded && !glide && !swim && !this.pony && !boat;
     if (air) {
       this.fallV = Math.min(this.fallV, P.velocity.y);
       this.wasAir = true;
@@ -401,22 +418,24 @@ export class KeeperMotion {
         this.now[k] = this.want[k];
       }
     const N = this.now;
-    if (jump) this.gy.set(P.position.y);
+    const base = boat ? boat.position : P.position;
+    if (jump) this.gy.set(base.y);
     // Follow the ground exactly in height, but round off steps.
-    const y = air || glide || swim ? (this.gy.set(P.position.y), P.position.y) : this.gy.step(P.position.y, dt);
+    const y = air || glide || swim || boat ? (this.gy.set(base.y), base.y) : this.gy.step(P.position.y, dt);
     this.floorY = P.position.y;
-    const on = this.pony !== null;
+    const on = this.pony !== null || boat !== null;
     if (on !== this.wasOn) {
       this.wasOn = on;
       this.climb = 0;
-      this.from.subVectors(M.root.position, P.position);
+      this.from.subVectors(M.root.position, base);
       if (this.from.length() > 4) this.from.set(0, 0, 0);
     }
     this.climb = Math.min(1, this.climb + dt / (on ? 0.85 : 0.6));
     const left = 1 - smooth(0, 1, this.climb);
-    M.root.position.set(P.position.x, y, P.position.z).addScaledVector(this.from, left);
+    M.root.position.set(base.x, y, base.z).addScaledVector(this.from, left);
     M.root.position.y += Math.sin(Math.PI * this.climb) * (on ? 0.16 : 0.1);
     M.root.rotation.set(0, this.yaw, 0);
+    if (boat) M.root.quaternion.copy(boat.quaternion).multiply(q1.setFromAxisAngle(Y, Math.PI));
     M.root.updateMatrixWorld();
     if (jump) {
       for (const f of this.feet) {
@@ -441,6 +460,21 @@ export class KeeperMotion {
     Object.assign(W, REST);
     const t = this.gestureT;
     const breathe = Math.sin(this.time * 1.7);
+    if (P.boat) {
+      const Q = P.boat;
+      if (Q.phase < this.wasPhase - 0.4) this.strokes++;
+      this.wasPhase = Q.phase;
+      W.row = W.hook = 1;
+      W.curve = 0.06;
+      // She rows with her back to where she is going, so every few strokes she looks round.
+      const round = this.strokes % 4 === 2 && Q.effort > 0.1 ? smooth(0.42, 0.55, Q.phase) * (1 - smooth(0.88, 1, Q.phase)) : 0;
+      const way = this.strokes % 8 === 2 ? 1 : -1;
+      W.headYaw = round * way * 1.15;
+      W.twist = round * way * 0.35;
+      // A nod as the hands go away.
+      W.headPitch = -this.rowPitch * 0.55 + 0.1 * smooth(0.45, 0.6, Q.phase) * (1 - smooth(0.7, 0.95, Q.phase)) * clamp(Q.effort * 2);
+      return;
+    }
     const wind = st.storm * (1 - st.shelter * 0.8);
     // Into the wind: hunch, one hand up at the hood.
     W.curve = 0.05 + wind * 0.14 + st.gust * wind * 0.12;
@@ -579,6 +613,7 @@ export class KeeperMotion {
         W.curve = -0.05;
         break;
       case 'sit':
+        if (this.boat) break;
         W.sit = 1;
         W.hook = 1;
         W.lw = W.rw = 1;
@@ -816,6 +851,24 @@ export class KeeperMotion {
       hips.lerp(v2.set(0, SEAT, -0.01), N.sit);
       pitch = lerp(pitch, -0.06, N.sit);
     }
+    if (N.row > 0.001 && this.boat) {
+      // The hands are where the oars are; she leans as far as it takes to have hold of them.
+      const Q = this.boat;
+      hips.lerp(v2.set(-Q.seat.x, Q.seat.y + 0.135, -Q.seat.z), N.row);
+      const pull = Q.phase < 0.45 ? Q.phase / 0.45 : 0;
+      const back = Q.phase < 0.45 ? 0 : (Q.phase - 0.45) / 0.55;
+      // Straight arms at the catch, drawn in to the ribs at the finish, away again first on the return.
+      const draw = Q.phase < 0.45 ? smooth(0.45, 1, pull) : 1 - smooth(0, 0.4, back);
+      const arm = lerp(0.45, lerp(0.45, 0.24, draw), 0.35 + 0.65 * clamp(Q.effort * 2));
+      const oar = -(Q.handL.z + Q.handR.z) / 2;
+      const high = (Q.handL.y + Q.handR.y) / 2 - (hips.y + 0.4);
+      const far = oar - 0.05 - Math.sqrt(Math.max(0.01, arm * arm - high * high)) - hips.z;
+      const to = clamp(Math.asin(clamp(far / 0.44, -0.6, 0.8)), -0.45, 0.75);
+      this.rowPitch = damp(this.rowPitch, to, 16, dt);
+      pitch = lerp(pitch, this.rowPitch * 0.62, N.row);
+      roll *= 1 - N.row;
+      hipYaw *= 1 - N.row;
+    }
     const O = this.ball.on ? this.ball.pose : null;
     if (O) {
       hips.x += O[AT.hx];
@@ -833,7 +886,7 @@ export class KeeperMotion {
     B.hips.position.copy(hips);
     B.hips.quaternion.copy(qHips);
     const breath = Math.sin(this.time * (1.6 + v * 0.5)) * 0.012;
-    const curve = N.curve * upright * (1 - N.swim) - (N.fly + N.swim) * 0.12 + breath;
+    const curve = N.curve * upright * (1 - N.swim) - (N.fly + N.swim) * 0.12 + breath + this.rowPitch * 0.38 * N.row;
     q1.setFromEuler(e1.set(curve * 0.5, -hipYaw * 0.9 + twist * 0.4 + swingYaw * -0.45, -roll * 0.7));
     B.spine.quaternion.copy(q1);
     qSpine.copy(qHips).multiply(q1);
@@ -904,12 +957,17 @@ export class KeeperMotion {
         const tap = f.side < 0 ? this.tap : 0;
         tip = lerp(tip, -0.26 * tap, N.sit);
       }
+      if (N.row > 0.01 && this.boat) {
+        const Q = this.boat;
+        T.lerp(v4.set(-Q.feet.x + 0.1 * f.side, Q.feet.y, -Q.feet.z), N.row);
+        tip = lerp(tip, -0.42, N.row);
+      }
       // The foot pivots on its toes when the heel lifts and on its heel when it lands.
       const pivot = tip > 0 ? 0.125 : -0.055;
       const A = v4.set(0, 0.095, -0.025 - pivot).applyAxisAngle(X, tip);
       A.z += pivot;
       A.add(T);
-      const free = N.air + N.fly + N.swim + N.astride + N.sit > 0.01;
+      const free = N.air + N.fly + N.swim + N.astride + N.sit + N.row > 0.01;
       if (f.striding && !free) tip = this.stride(f, S, A);
       // A foot put down for a kick or a swing, then the leg that does the kicking.
       const put = O ? (f.side > 0 ? AT.footL : AT.footR) : 0;
@@ -981,7 +1039,7 @@ export class KeeperMotion {
         .normalize();
       aim(q2, v1, v5.subVectors(A, v6), side);
       B['knee' + n].quaternion.copy(q3.copy(q1).invert()).multiply(q2);
-      const slope = f.t < 0 && N.fly + N.swim + N.air + N.astride < 0.2 ? this.slopeAlong(f.at) : 0;
+      const slope = f.t < 0 && N.fly + N.swim + N.air + N.astride + N.row < 0.2 ? this.slopeAlong(f.at) : 0;
       q1.setFromEuler(e1.set(tip - slope, 0.12 * f.side, 0));
       B['ankle' + n].quaternion.copy(q3.copy(q2).invert()).multiply(q1);
       B['toe' + n].quaternion.setFromAxisAngle(X, f.t < 0 ? -clamp(tip, 0, 0.8) * (1 - N.fly) * (1 - N.swim) : -0.12 * clamp(tip));
@@ -1036,6 +1094,13 @@ export class KeeperMotion {
       H.lerp(G, wgt);
       if (O) H.lerp(v5.fromArray(O, S > 0 ? AT.handL : AT.handR), clamp(O[S > 0 ? AT.holdL : AT.holdR]));
       if (this.snapW > 0.001) H.lerp(v5.set(0.082 * S, 1.515, 0.265), smooth(0, 1, this.snapW));
+      if (N.row > 0.01 && this.boat) {
+        // Knuckles up over the grip, wrists flat.
+        const g = S > 0 ? this.boat.handL : this.boat.handR;
+        q4.setFromEuler(e1.set(-1.2, 0, 0)).multiply(qHold.setFromAxisAngle(Y, -S * 1.45));
+        v5.set(-0.004 * S, -0.05, 0.02).applyQuaternion(q4);
+        H.lerp(v6.set(-g.x, g.y, -g.z).sub(v5), N.row);
+      }
       const elbowPole = v5.set(S * (0.55 + run * 0.1), -0.55 - N.air * 0.2, -0.75);
       if (N.fly > 0.5) elbowPole.set(S, -0.2, -0.3);
       const lu = this.armU;
@@ -1056,6 +1121,7 @@ export class KeeperMotion {
       q1.copy(q2);
       if (S < 0) q1.slerp(q4.setFromEuler(e1.set(-0.3, 0, 0)), 0.55 * N.rw * (1 - N.hook));
       if (S > 0 && this.gesture === 'pet') q1.setFromEuler(e1.set(-1.35, -0.2, 0));
+      if (N.row > 0.01 && this.boat) q1.slerp(q4.setFromEuler(e1.set(-1.2, 0, 0)).multiply(qHold.setFromAxisAngle(Y, -S * 1.45)), N.row);
       B['hand' + n].quaternion.copy(q3.copy(q2).invert()).multiply(q1);
     }
   }
@@ -1168,7 +1234,8 @@ export class KeeperMotion {
     const sx = clamp(this.swingX.step(0, dt), -1.1, 1.1);
     const sz = clamp(this.swingZ.step(0, dt), -1.1, 1.1);
     const L = M.lantern;
-    this.toLocal(hand, L.position);
+    L.position.copy(hand);
+    M.root.worldToLocal(L.position);
     q1.setFromEuler(e1.set(-sx, 0, sz));
     q2.setFromAxisAngle(Y, -this.yaw);
     q3.setFromAxisAngle(Y, this.yaw);

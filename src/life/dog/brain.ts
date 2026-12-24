@@ -4,7 +4,7 @@
  * in on top. He never speaks; where he looks and how he stands is the message.
  */
 import * as THREE from 'three';
-import type { Collider, Ctx, DogCommand, DogMood, GameState, World } from '../../core/types';
+import type { Afloat, Collider, Ctx, DogCommand, DogMood, GameState, World } from '../../core/types';
 import { insideCollider, type Flow, type Nav } from '../nav';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../rig';
 import { FL, FR, HL, HR, REST_POSE, type DogMotion, type DogPose } from './motion';
@@ -38,6 +38,9 @@ const BOW: Partial<DogPose> = {
 
 const v = new THREE.Vector3();
 const v2 = new THREE.Vector3();
+const v5 = new THREE.Vector3();
+const m1 = new THREE.Matrix4();
+const ONE = new THREE.Vector3(1, 1, 1);
 const fwd = (yaw: number, out: THREE.Vector3) => out.set(Math.sin(yaw), 0, Math.cos(yaw));
 
 /** Ways to try at a steep edge, straight on first. */
@@ -340,6 +343,10 @@ export class DogBrain {
         break;
     }
     if (this.calledT >= 0) look = this.called(dt, st, gap, look);
+    if (P.boat || this.sailing) {
+      this.sail(dt, st, P.boat ?? null);
+      return;
+    }
     // A camera! He knows what to do about those.
     const posing = P.camera && gap < 12 && !this.aloft && (this.cmd.do === 'follow' || this.cmd.do === 'lead' || this.cmd.do === 'sit');
     this.poseT = posing ? this.poseT + dt : 0;
@@ -1049,6 +1056,119 @@ export class DogBrain {
   private endLeap() {
     const b = this.body;
     b.air = b.leap = b.leapPitch = b.leapRoll = 0;
+  }
+
+  // ---- in the boat --------------------------------------------------------------
+
+  /** The boards under his feet, while there are any: height at a place in the world. */
+  boards: ((x: number, z: number) => number) | null = null;
+  /** Ground with walls and steps, for the hop ashore. Set by the owner. */
+  floorAt: (x: number, z: number, y: number) => number = (x, z) => this.world.heightAt(x, z);
+  /** Something in the water worth a look, and how far off. Set by the owner. */
+  readonly sea = new THREE.Vector3();
+  seaFar = Infinity;
+  private sailing: 'boat' | 'ashore' | null = null;
+  private hopT = 1;
+  private readonly hopFrom = new THREE.Vector3();
+  private readonly hopTo = new THREE.Vector3();
+  private readonly deck = new THREE.Matrix4();
+  private readonly deckWas = new THREE.Matrix4();
+  private readonly deckAt = new THREE.Vector3();
+  private readonly deckUp = new THREE.Vector3(0, 1, 0);
+  private readonly plane = (x: number, z: number) =>
+    this.deckAt.y - (this.deckUp.x * (x - this.deckAt.x) + this.deckUp.z * (z - this.deckAt.z)) / this.deckUp.y;
+
+  /** Up in the bow of the currach, or on his way in or out of it. */
+  private sail(dt: number, st: GameState, boat: Afloat | null) {
+    const b = this.body;
+    const W = b.want;
+    const pos = b.position;
+    this.speed = 0;
+    b.speed = b.yawRate = 0;
+    b.swim = damp(b.swim, 0, 9, dt);
+    b.shake = damp(b.shake, 0, 14, dt);
+    this.lastPlayer.copy(st.player.position);
+    this.voice(dt);
+    b.setWind(st.wind.x, st.wind.z, Math.max(st.gust, boat ? clamp(boat.speed * 0.22) : 0));
+    if (boat) {
+      this.deck.compose(boat.position, boat.quaternion, ONE);
+      if (this.sailing !== 'boat') {
+        this.sailing = 'boat';
+        this.hopFrom.copy(pos).applyMatrix4(m1.copy(this.deck).invert());
+        this.hopT = this.hopFrom.distanceTo(boat.bow) > 7 ? 1 : 0;
+        if (this.hopT === 1) {
+          this.deckAt.copy(boat.bow).applyMatrix4(this.deck);
+          this.boards = this.plane;
+          b.place(this.deckAt, boat.yaw);
+        }
+      } else b.moved(m1.copy(this.deckWas).invert().premultiply(this.deck));
+      this.deckWas.copy(this.deck);
+      this.deckUp.set(0, 1, 0).applyQuaternion(boat.quaternion);
+      this.hopTo.copy(boat.bow);
+    } else if (this.sailing === 'boat') {
+      this.sailing = 'ashore';
+      this.hopFrom.copy(pos);
+      const P = st.player;
+      // Down on whichever side of her he is coming from.
+      const a = P.yaw + (wrapAngle(Math.atan2(pos.x - P.position.x, pos.z - P.position.z) - P.yaw) < 0 ? -1.2 : 1.2);
+      this.hopTo.set(P.position.x + Math.sin(a) * 0.95, P.position.y, P.position.z + Math.cos(a) * 0.95);
+      this.hopTo.y = this.floorAt(this.hopTo.x, this.hopTo.z, P.position.y);
+      // Not off the edge of the pier: at her heels instead.
+      if (Math.abs(this.hopTo.y - P.position.y) > 0.6) this.hopTo.copy(P.position);
+      this.hopT = this.hopFrom.distanceTo(this.hopTo) > 7 ? 1 : 0;
+      this.deckUp.set(0, 1, 0);
+    }
+    this.boards = this.plane;
+    const flying = this.hopT < 1;
+    this.hopT = Math.min(1, this.hopT + dt / 0.75);
+    const k = this.hopT;
+    this.deckAt.lerpVectors(this.hopFrom, this.hopTo, smooth(0, 1, k));
+    if (boat) this.deckAt.applyMatrix4(this.deck);
+    const heading = boat && !flying ? boat.yaw : flying && k < 0.6 ? Math.atan2(this.deckAt.x - pos.x, this.deckAt.z - pos.z) : b.yaw;
+    pos.x = this.deckAt.x;
+    pos.z = this.deckAt.z;
+    if (flying && k < 1) {
+      b.yaw = wrapAngle(b.yaw + wrapAngle(heading - b.yaw) * (1 - Math.exp(-14 * dt)));
+      b.air = Math.sin(Math.PI * k) * 0.5;
+      b.leap = smooth(0, 0.12, k) * (1 - smooth(0.88, 1, k));
+      b.leapPitch = Math.cos(Math.PI * k) * 0.45;
+      b.stretch();
+      b.gazeWeight = damp(b.gazeWeight, 0, 8, dt);
+      return;
+    }
+    if (flying) this.endLeap();
+    if (!boat) {
+      this.sailing = null;
+      this.boards = null;
+      b.place(this.hopTo, b.yaw);
+      this.resetMotion();
+      return;
+    }
+    b.yaw = wrapAngle(b.yaw + wrapAngle(boat.yaw - b.yaw) * (flying ? 1 : 1 - Math.exp(-6 * dt)));
+    // Legs a little apart, leaning against every roll; up on his feet when there is something to see.
+    const right = v5.set(1, 0, 0).applyQuaternion(boat.quaternion);
+    const roll = Math.asin(clamp(right.y, -1, 1));
+    const seen = this.seaFar < 32;
+    const back = !seen && this.time % 13 > 11;
+    if (!seen) Object.assign(W, SIT);
+    Object.assign(W, {
+      roll: -roll * 0.75,
+      frontX: 0.02 + Math.min(0.05, Math.abs(roll) * 0.3),
+      ears: seen ? 1 : -0.35 * clamp(boat.speed * 0.4),
+      wag: seen ? 0.9 : back ? 0.6 : 0.15,
+      jaw: seen ? 0.12 : 0.22,
+      tongue: seen ? 0 : 0.45,
+      neck: seen ? -0.05 : -0.2,
+      headRoll: seen ? 0.22 * Math.sin(this.time * 0.9) : 0,
+    });
+    if (seen) b.gaze.copy(this.sea);
+    else if (back) b.gaze.copy(st.player.position).y += 0.9;
+    else {
+      const a = boat.yaw + 0.35 * Math.sin(this.time * 0.5);
+      b.gaze.set(pos.x + Math.sin(a) * 12, pos.y + 0.9, pos.z + Math.cos(a) * 12);
+    }
+    b.gazeWeight = damp(b.gazeWeight, seen ? 1 : 0.7, 5, dt);
+    b.pant = damp(b.pant, 0.15, 2, dt);
   }
 
   private dive(dt: number): number {

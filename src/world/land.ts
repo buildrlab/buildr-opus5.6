@@ -182,11 +182,14 @@ export function makeTerrainMaterial(tex: LandTextures): THREE.MeshLambertMateria
         }
         if (mown > 0.0) { // cut short and rolled, one swathe up and the next one down; worn to earth where goalkeepers stand
           float fine = texture2D(tNoise, vW.xz * 2.3).a * 0.55 + texture2D(tNoise, vW.xz * 6.1).a * 0.45, swathe = smoothstep(-0.12, 0.12, sin(gp.x * 3.14159 / 5.0));
-          vec3 lawn = mix(vec3(0.112, 0.205, 0.040), vec3(0.158, 0.262, 0.056), swathe) * (0.72 + 0.56 * fine) * (0.90 + 0.22 * n1);
+          vec3 lawn = mix(vec3(0.082, 0.140, 0.038), vec3(0.168, 0.232, 0.068), swathe) * (0.66 + 0.68 * fine);
+          // clover, damp and thin patches, so no two strides look the same
+          float mot = texture2D(tNoise, vW.xz * 0.037 + 0.2).r * 0.6 + texture2D(tNoise, vW.xz * 0.13).a * 0.4;
+          lawn = mix(lawn * vec3(0.76, 0.86, 0.80), lawn * vec3(1.28, 1.13, 0.98), smoothstep(0.30, 0.70, mot));
           vec2 ln = vec2(gp.x * (swathe > 0.5 ? 1.0 : -1.0), gp.y);
           float cutb = texture2D(tNoise, ln * vec2(1.6, 6.4)).a * 0.6 + texture2D(tNoise, ln.yx * vec2(5.2, 1.9) + 0.4).a * 0.4;
           lawn *= 1.0 + smoothstep(34.0, 4.0, distance(vW, cameraPosition)) * 1.35 * (cutb - 0.5);
-          float away = uPitchSize.x - abs(gp.x), worn = smoothstep(7.5, 1.0, length(vec2((away - 3.0) * 1.1, gp.y))) + 0.7 * smoothstep(3.0, 0.4, length(vec2(uPitchSize.x - 11.0 - abs(gp.x), gp.y))) + 0.5 * smoothstep(4.0, 0.5, length(gp.xy));
+          float away = uPitchSize.x - abs(gp.x), worn = smoothstep(7.5, 1.0, length(vec2((away - 3.0) * 1.1, gp.y))) + 1.0 * smoothstep(3.0, 0.3, length(vec2(uPitchSize.x - 11.0 - abs(gp.x), gp.y))) + 0.66 * smoothstep(1.9, 0.3, abs(away - 20.6)) * smoothstep(12.0, 3.0, abs(gp.y)) + 0.5 * smoothstep(4.0, 0.5, length(gp.xy));
           lawn = mix(lawn, vec3(0.235, 0.180, 0.095) * (0.7 + 0.6 * fine), smoothstep(0.42, 0.85, worn * (0.45 + 0.9 * n2 + 0.35 * (gr - 0.5))) * 0.72);
           turf = mix(turf, lawn, mown);
         }

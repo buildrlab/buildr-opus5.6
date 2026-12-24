@@ -6,6 +6,7 @@ import type { DogBrain } from '../dog/brain';
 import { insideCollider } from '../nav';
 import { Flock } from './birds';
 import { Eagles } from './eagles';
+import { BowRiders, Peepers, Shark, type Notice } from './afloat';
 import { Crabs, Dolphins, Hares, Seals, Sheep, Whales } from './herds';
 import { GlowWorms, Moths, Owl } from './night';
 import { Spray } from './spray';
@@ -14,6 +15,8 @@ import { Spray } from './spray';
 const EBB = 98;
 /** Stands for "when the finale has begun" where other flocks have a number of lights. */
 const WHEEL = 99;
+/** Only while she is rowing. */
+const BOAT = 90;
 /** Stands for "during the last climb". */
 const CLIMB = 97;
 
@@ -26,6 +29,12 @@ export class Wild {
   readonly crabs: Crabs;
   readonly hares: Hares;
   readonly dolphins: Dolphins;
+  /** Those that only come to a boat. */
+  readonly bow: BowRiders;
+  readonly peepers: Peepers;
+  readonly shark: Shark;
+  private readonly notice: Notice = { at: new THREE.Vector3(), far: Infinity };
+  private rowed = 0;
   readonly whales: Whales;
   readonly spray: Spray;
   readonly moths: Moths;
@@ -97,6 +106,8 @@ export class Wild {
       flock(sp, this.around(lamp, Math.round(n * (0.4 + 0.6 * k))), WHEEL, { fly: 1, low, high, radius: [r0, r1], wheel: true });
     }
     flock('petrel', this.around(lamp, Math.round(18 * (0.5 + 0.5 * k))), CLIMB, { fly: 1, low: -17, high: 4, radius: [11, 30] });
+    // A few that follow a boat for what it stirs up.
+    flock('gannet', this.around(beach, 3 + Math.round(4 * k)), BOAT, { fly: 1, low: 15, high: 27, radius: [14, 32] });
     this.moths = new Moths(ctx, world);
     this.worms = new GlowWorms(ctx, world);
     this.owl = new Owl(world);
@@ -125,7 +136,10 @@ export class Wild {
     this.hares = new Hares(ctx, world, this.spots(rng, moor, 14, 220, Math.round(14 * k), ['meadow', 'moor']), ctx.rng('hares'));
     this.dolphins = new Dolphins(ctx, this.deep(S.lighthouses[3].position, 2, 45, 6), ctx.rng('dolphins'), this.spray);
     this.whales = new Whales(ctx, this.deep(S.lighthouses[4].position, 5, 90, 10), ctx.rng('whales'), this.spray);
-    for (const h of [this.crabs, this.sheep, this.seals, this.hares, this.dolphins, this.whales]) this.object.add(h.mesh);
+    this.bow = new BowRiders(ctx, world, ctx.rng('bow'), this.spray, this.notice);
+    this.peepers = new Peepers(ctx, world, ctx.rng('peepers'), this.notice);
+    this.shark = new Shark(ctx, world, ctx.rng('shark'), this.spray, this.notice);
+    for (const h of this.herds) this.object.add(h.mesh);
     this.object.add(this.spray.mesh);
     this.off.push(
       ctx.events.on('light:lit', () => this.flocks.forEach((f) => f.rise())),
@@ -238,25 +252,53 @@ export class Wild {
     return out;
   }
 
+  private get herds() {
+    return [this.crabs, this.sheep, this.seals, this.hares, this.dolphins, this.whales, this.bow, this.peepers, this.shark];
+  }
+
+  /** Whatever keeps a boat company. */
+  private afloat(dt: number, st: GameState, mind: DogBrain) {
+    const boat = st.player.boat ?? null;
+    this.rowed = boat ? this.rowed + dt : 0;
+    const birds = this.flocks[this.returns.indexOf(BOAT)];
+    birds.target = this.rowed > 9 ? 1 : 0;
+    if (boat) {
+      // Their patch of sky moves with her, some way ahead.
+      const x = boat.position.x + Math.sin(boat.yaw) * 26;
+      const z = boat.position.z + Math.cos(boat.yaw) * 26;
+      const k = birds.presence < 0.01 ? 1 : 1 - Math.exp(-0.12 * dt);
+      for (const b of birds.birds) b.home.set(b.home.x + (x - b.home.x) * k, st.tide, b.home.z + (z - b.home.z) * k);
+    }
+    this.notice.far = Infinity;
+    for (const h of [this.bow, this.peepers, this.shark]) {
+      h.presence = h.target = boat || h.crowdCount > 0 ? 1 : 0;
+      h.update(dt, st);
+    }
+    mind.sea.copy(this.notice.at);
+    mind.seaFar = this.notice.far;
+  }
+
   update(dt: number, st: GameState, mind: DogBrain) {
+    this.afloat(dt, st, mind);
     Flock.warm(this.world.sites.lighthouses[4].lamp, Math.min(1, st.finale * 1.6) * 1.1);
     for (let i = 0; i < this.flocks.length; i++) {
-      this.flocks[i].target =
-        this.returns[i] === WHEEL
-          ? st.finale > 0.12
-            ? 1
-            : 0
-          : this.returns[i] === CLIMB
-            ? st.lit === 4
+      if (this.returns[i] !== BOAT)
+        this.flocks[i].target =
+          this.returns[i] === WHEEL
+            ? st.finale > 0.12
               ? 1
               : 0
-            : this.returns[i] === EBB
-              ? st.tide < -3
+            : this.returns[i] === CLIMB
+              ? st.lit === 4
                 ? 1
                 : 0
-              : st.lit >= this.returns[i]
-                ? 1
-                : 0;
+              : this.returns[i] === EBB
+                ? st.tide < -3
+                  ? 1
+                  : 0
+                : st.lit >= this.returns[i]
+                  ? 1
+                  : 0;
       this.flocks[i].update(dt, st, this.world);
     }
     this.moths.update(dt, st, this.flame);
@@ -300,19 +342,6 @@ export class Wild {
   dispose() {
     for (const f of this.off) f();
     for (const f of this.flocks) f.dispose();
-    for (const h of [
-      this.crabs,
-      this.sheep,
-      this.seals,
-      this.hares,
-      this.dolphins,
-      this.whales,
-      this.spray,
-      this.moths,
-      this.worms,
-      this.owl,
-      this.eagles,
-    ])
-      h.dispose();
+    for (const h of [...this.herds, this.spray, this.moths, this.worms, this.owl, this.eagles]) h.dispose();
   }
 }

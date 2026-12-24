@@ -7,7 +7,7 @@ import type { Roam } from './roam';
 type Each = (kind: SightKind, middle: THREE.Vector3, size: number) => void;
 
 /** Height of the middle of the body above the feet, and the longest side, both for a size of 1. */
-const BODY: Record<Exclude<SightKind, 'puffin' | 'gannet' | 'gull' | 'eagle' | 'owl'>, [number, number]> = {
+const BODY: Record<Exclude<SightKind, 'puffin' | 'gannet' | 'gull' | 'eagle' | 'owl'> | 'shark', [number, number]> = {
   dog: [0.4, 1.05],
   sheep: [0.5, 1.15],
   pony: [0.95, 2.0],
@@ -19,6 +19,7 @@ const BODY: Record<Exclude<SightKind, 'puffin' | 'gannet' | 'gull' | 'eagle' | '
   crab: [0.05, 0.25],
   dolphin: [0, 2.4],
   whale: [0, 11],
+  shark: [0.2, 7.4],
 };
 
 export class Sights {
@@ -56,7 +57,16 @@ export class Sights {
   private readonly stood = (x: number, y: number, z: number, size: number) => {
     const [up, long] = BODY[this.kind as keyof typeof BODY];
     // Swimmers count only while they show.
-    const under = this.kind === 'whale' ? 1.6 * size : this.kind === 'dolphin' ? 0.15 : this.kind === 'seal' ? 0.6 : Infinity;
+    const under =
+      this.kind === 'whale'
+        ? 1.6 * size
+        : this.kind === 'dolphin'
+          ? 0.15
+          : this.kind === 'seal'
+            ? 0.75
+            : (this.kind as string) === 'shark'
+              ? 1.2
+              : Infinity;
     if (y < this.tide - under || size < 0.3) return;
     this.see(this.kind, x, y + up * size, z, long * size);
   };
@@ -70,7 +80,7 @@ export class Sights {
     this.kind = 'dog';
     this.stood(d.x, d.y, d.z, 1);
     const W = this.wild;
-    for (const h of [W.sheep, W.hares, W.seals, W.crabs, W.dolphins, W.whales]) {
+    for (const h of [W.sheep, W.hares, W.seals, W.crabs, W.dolphins, W.whales, W.bow, W.peepers, W.shark]) {
       if (h.presence <= 0.001) continue;
       this.kind = h.kind as SightKind;
       h.each(this.stood);

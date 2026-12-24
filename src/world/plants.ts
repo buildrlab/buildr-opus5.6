@@ -260,7 +260,7 @@ const plantColor = (kind: Kind) => /* glsl */ `
   petal = mix(petal, mix(petal, vec3(0.94, 0.93, 0.88), 0.7), heath);
   vCol = position.y > 1.5 ? petal * (position.y > 2.5 ? 1.0 : 0.62) : ground * 1.1;
   ${kind === 6 ? 'if (position.y > 3.5) vCol = vec3(0.92, 0.60, 0.05); else if (position.y < 1.5) vCol = mix(vec3(0.075, 0.150, 0.035), vec3(0.19, 0.30, 0.08), position.y);' : ''}`}
-  ${kind === 0 ? 'vCol = mix(vCol, vec3(0.135, 0.232, 0.048) * (0.75 + 0.45 * t), mown);' : ''}
+  ${kind === 0 ? 'vCol = mix(vCol, vec3(0.122, 0.180, 0.052) * (0.70 + 0.55 * t), mown);' : ''}
   vCol *= mix(vec3(0.42, 0.46, 0.50), vec3(1.0), texture2D(tGround, skTex(root)).a);
   vThin = ${kind === 2 || kind === 6 ? 'position.y > 1.5 ? 0.7 : 0.3' : kind === 5 ? '0.0' : kind === 4 ? '0.5' : 't'};
 `;

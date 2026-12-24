@@ -1031,6 +1031,7 @@ export type Foley =
   | 'sand' | 'grass' | 'heather' | 'rock' | 'wood' | 'shingle' | 'water' | 'paw'
   | 'dig' | 'shake' | 'pat' | 'flame-on' | 'flame-off' | 'brazier' | 'lamp' | 'splash' | 'cloth' | 'land' | 'page' | 'click' | 'shard' | 'beam' | 'tide' | 'door'
   | 'drip' | 'weed' | 'pool' | 'timber' | 'whale-fall' | 'flock' | 'ribbons'
+  | 'oar' | 'pull' | 'lap'
   | 'knock' | 'shutter' | 'fingers'
   | 'boot' | 'ash' | 'football' | 'sliotar' | 'hands' | 'post' | 'net' | 'referee'
   | 'hoof-grass' | 'hoof-rock' | 'hoof-sand' | 'hoof-water' | 'hooves' | 'tack' | 'clash';
@@ -1101,6 +1102,11 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
     case 'shard': out = make(3); for (const [k, m] of [86, 90, 93, 98].entries()) yield* modes(out, sr, [{ hz: midiToHz(m), amp: 0.7, decay: 2 }, { hz: midiToHz(m) * 2.32, amp: 0.25, decay: 0.8 }], rnd, Math.floor(k * 0.085 * sr)); break;
     case 'beam': out = make(3.5); yield* swell(out, 0, 1.4, 200, 2600, 0.6, 1, 0.6); yield* modes(out, sr, [146.8, 293.7, 440, 587.3, 880, 1318.5].map((hz, k) => ({ hz, amp: 0.5 / (1 + k * 0.3), decay: 3 - k * 0.25 })), rnd, Math.floor(0.45 * sr)); break;
     case 'door': out = make(2); burst(out, sr, rnd, 0.02, 1300, 5, 0.012, 1.2); burst(out, sr, rnd, 0.2, 760, 5, 0.025, 1.7); yield* cry(out, sr, rnd, 0.45, { seconds: 1.0, rough: 0.6, breath: 0.05, slope: 0.5, hz: (u) => 92 + 60 * u + 25 * Math.sin(u * 9), env: (u) => bump(u, 0.2, 0.4) * 0.35, throat: () => [[640, 90, 1], [1330, 130, 0.7], [2100, 200, 0.3]] }); thud(out, 1.5, 58, 0.12, 1.3); burst(out, sr, rnd, 1.5, 300, 0.8, 0.05, 1.2); break;
+    // An oar's collar against the pin that holds it.
+    case 'oar': out = make(0.4); yield* modes(out, sr, [{ hz: 236 * v(0.05), amp: 1, decay: 0.05 }, { hz: 512 * v(0.05), amp: 0.7, decay: 0.035 }, { hz: 1130 * v(0.05), amp: 0.3, decay: 0.018 }], rnd); burst(out, sr, rnd, 0, 1500, 0.8, 0.004, 0.6); burst(out, sr, rnd, 0.075, 620, 1.1, 0.02, 0.35); break;
+    // The blade takes hold, and the sea lets itself be moved.
+    case 'pull': out = make(1.3); yield* swell(out, 0, 0.75, 380, 1500, 0.6, 1, 0.35); yield* swell(out, 0.3, 0.8, 900, 2600, 0.6, 0.4, 0.5); for (let b = 0; b < 14; b++) bubble(out, sr, 0.05 + 0.75 * rnd(), 300 + 700 * rnd(), 0.03, 0.32 * rnd()); break;
+    case 'lap': out = make(0.7); yield* swell(out, 0, 0.4, 420, 1300, 0.7, 0.8, 0.4); for (let b = 0; b < 5; b++) bubble(out, sr, 0.02 + 0.4 * rnd(), 260 + 480 * rnd(), 0.035, 0.4 * rnd()); break;
     // Knuckles on a thick door, with a room behind it. Three, and a wait.
     case 'knock': out = make(1.5); for (const t of [0.02, 0.24, 0.47]) { yield* modes(out, sr, [{ hz: 168 * v(0.03), amp: 1, decay: 0.09 }, { hz: 331 * v(0.03), amp: 0.7, decay: 0.06 }, { hz: 690 * v(0.04), amp: 0.4, decay: 0.03 }], rnd, t); burst(out, sr, rnd, t, 1500, 0.8, 0.004, 0.8); } break;
     // Mirror up, light in, mirror down.

@@ -21,17 +21,38 @@ const RX = 0.0985;
 const RY = 0.114;
 const RZ = 0.108;
 
-/** A mop of copper hair: locks that follow the skull from the crown and fall free below it. */
-export function growHair(quality: 'low' | 'medium' | 'high'): Hair {
+export interface HairLook {
+  dark: number;
+  mid: number;
+  light: number;
+  /** How far the locks fall below the head, 1 for the keeper's own. */
+  long: number;
+  fringe: boolean;
+  /** Under a cap: hair starts at its band. */
+  capped?: boolean;
+  /** Length of a beard, 0 for none. */
+  beard: number;
+}
+const COPPER: HairLook = {
+  dark: 0x4a1f0e,
+  mid: 0x8a3d1a,
+  light: 0xc46a30,
+  long: 1,
+  fringe: true,
+  beard: 0,
+};
+
+/** A mop of hair: locks that follow the skull from the crown and fall free below it. */
+export function growHair(quality: 'low' | 'medium' | 'high', look: HairLook = COPPER): Hair {
   const pos: number[] = [];
   const nor: number[] = [];
   const col: number[] = [];
   const root: number[] = [];
   const free: number[] = [];
   const idx: number[] = [];
-  const dark = new THREE.Color(0x4a1f0e);
-  const mid = new THREE.Color(0x8a3d1a);
-  const light = new THREE.Color(0xc46a30);
+  const dark = new THREE.Color(look.dark);
+  const mid = new THREE.Color(look.mid);
+  const light = new THREE.Color(look.light);
   const c = new THREE.Color();
   const on = (lon: number, lat: number, lift: number, out: THREE.Vector3) =>
     out.set(
@@ -123,10 +144,10 @@ export function growHair(quality: 'low' | 'medium' | 'high'): Hair {
       const back = 0.5 - 0.5 * Math.cos(lon);
       lock(
         lon * 0.75 + Math.PI * 0.25,
-        1.54 - 0.22 * scatter(i, 3) - layer * 0.05,
+        look.capped ? 0.5 - layer * 0.05 : 1.54 - 0.22 * scatter(i, 3) - layer * 0.05,
         lon + (scatter(i, 4) - 0.5) * 0.25,
         -0.12 - 0.42 * back - 0.1 * scatter(i, 5),
-        (layer ? 0.055 : 0.075) + 0.05 * back + 0.035 * scatter(i, 6),
+        ((layer ? 0.055 : 0.075) + 0.05 * back + 0.035 * scatter(i, 6)) * look.long,
         (layer ? 0.036 : 0.044) * (1 + 0.4 * scatter(i, 7)) * (quality === 'low' ? 1.5 : quality === 'medium' ? 1.15 : 1),
         layer * 0.007 + 0.002,
         0.3 + 0.75 * scatter(i, 8),
@@ -135,7 +156,7 @@ export function growHair(quality: 'low' | 'medium' | 'high'): Hair {
     }
   }
   // A fringe swept to one side.
-  for (let i = 0; i < 15; i++) {
+  for (let i = 0; i < (look.fringe ? 15 : 0); i++) {
     const u = i / 14;
     const lon = -1.0 + u * 2.0;
     lock(
@@ -150,6 +171,29 @@ export function growHair(quality: 'low' | 'medium' | 'high'): Hair {
       0.9,
     );
   }
+  // A beard from ear to ear, and a moustache parted under the nose.
+  if (look.beard > 0) {
+    const b = quality === 'low' ? 16 : 30;
+    for (let row = 0; row < 3; row++)
+      for (let i = 0; i < b; i++) {
+        const lon = -1.35 + (2.7 * (i + 0.6 * scatter(i, 20 + row))) / b;
+        const front = Math.cos(lon);
+        lock(
+          lon,
+          -0.5 - 0.17 * row - 0.12 * front + 0.32 * (1 - front),
+          lon * 0.92,
+          -0.86 - 0.08 * row,
+          (0.028 + 0.03 * front + 0.02 * scatter(i, 23 + row)) * look.beard,
+          0.024,
+          0.012 + 0.018 * front - 0.003 * row,
+          0.35 + 0.6 * scatter(i, 26 + row),
+          -0.3,
+        );
+      }
+    for (const e of [1, -1])
+      for (let i = 0; i < 4; i++)
+        lock(e * 0.03, -0.31 - 0.03 * i, e * (0.34 + 0.05 * i), -0.5 - 0.05 * i, 0.012, 0.017, 0.031, 0.5 + 0.1 * i, 0.2);
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
@@ -159,7 +203,11 @@ export function growHair(quality: 'low' | 'medium' | 'high'): Hair {
   g.setIndex(idx);
   const pull = { value: new THREE.Vector3(0, -1, 0) };
   const time = { value: 0 };
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide });
+  const m = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.6,
+    side: THREE.DoubleSide,
+  });
   const move = (s: { uniforms: Record<string, unknown>; vertexShader: string }) => {
     s.uniforms.uPull = pull;
     s.uniforms.uTime = time;
@@ -195,7 +243,10 @@ export function growHair(quality: 'low' | 'medium' | 'high'): Hair {
   };
   m.customProgramCacheKey = () => 'keeper-hair';
   const mesh = new THREE.Mesh(g, m);
-  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
+  const depth = new THREE.MeshDepthMaterial({
+    depthPacking: THREE.RGBADepthPacking,
+    side: THREE.DoubleSide,
+  });
   depth.onBeforeCompile = move;
   depth.customProgramCacheKey = () => 'keeper-hair-depth';
   mesh.customDepthMaterial = depth;

@@ -5,7 +5,7 @@ import type { Settings } from '../game/save';
 import { icons } from './icons';
 
 export type Hint =
-  | 'whistle' | 'move' | 'follow' | 'fire' | 'shield' | 'relight' | 'lost' | 'shards' | 'carry' | 'aim' | 'leap' | 'glide' | 'rise' | 'launch' | 'chimes' | 'gather' | 'gap' | 'stay' | 'all' | 'ride' | 'snap' | 'session';
+  | 'whistle' | 'move' | 'follow' | 'fire' | 'shield' | 'relight' | 'lost' | 'shards' | 'carry' | 'aim' | 'leap' | 'glide' | 'rise' | 'launch' | 'chimes' | 'gather' | 'gap' | 'stay' | 'all' | 'ride' | 'snap' | 'session' | 'row';
 
 export interface EndingInfo {
   lines: string[];
@@ -36,8 +36,8 @@ export interface TitleInfo {
   lit: number;
   finished: boolean;
   begin(fresh: boolean): void;
-  /** Straight to the Gaelic pitch, when the island has one. */
-  pitch?: () => void;
+  /** Ways straight to one of the pleasures of the island, for those with only a few minutes. */
+  doors: { id: string; label: string; go(): void }[];
   newIsland(): void;
   useSeed(seed: string): void;
 }
@@ -94,6 +94,10 @@ const HINTS: Record<Hint, (d: Device) => string> = {
     : `Hold ${KEY.run[d]} to gallop. ${KEY.jump[d]} jumps, ${KEY.use[d]} climbs down.`,
   snap: (d) => `${KEY.photo[d]} Photograph it for the album`,
   session: (d) => `Somebody is playing music at the pub. ${KEY.whistle[d]} Whistle, and Bosun will take you.`,
+  row: (d) => d === 'touch'
+    ? 'Left thumb rows. Push right out to pull harder. Bright floats mark the lobster pots.'
+    : d === 'gamepad' ? `Left stick rows. Hold ${KEY.run[d]} to pull harder. Bright floats mark the lobster pots.`
+      : `${key('W')}${key('A')}${key('S')}${key('D')} row. Hold ${KEY.run[d]} to pull harder. Bright floats mark the lobster pots.`,
   all: () => 'That is every page. All that is left is to wander.',
 };
 
@@ -376,7 +380,8 @@ export class Ui {
       <div class="title">
         <h1><span>Skerrylight</span></h1>
         <p class="tag">${escape(info.tagline)}</p>
-        <div class="row">${start}${info.pitch ? '<button data-a="pitch">Straight to the pitch</button>' : ''}</div>
+        <div class="row">${start}</div>
+        ${info.doors.length ? `<div class="row doors"><span>Or go straight to</span>${info.doors.map((d) => `<button class="small" data-a="${d.id}">${d.label}</button>`).join('')}</div>` : ''}
         <form class="chart">
           <label for="seed">Chart of Inishfan</label>
           <input id="seed" value="${escape(info.seed)}" spellcheck="false" autocapitalize="none" autocomplete="off" maxlength="40">
@@ -397,7 +402,7 @@ export class Ui {
     on('continue', () => this.leaveTitle(() => info.begin(false)));
     on('fresh', () => this.leaveTitle(() => info.begin(true)));
     on('new', () => info.newIsland());
-    if (info.pitch) on('pitch', () => this.leaveTitle(info.pitch!));
+    info.doors.forEach((d) => on(d.id, () => this.leaveTitle(d.go)));
   }
 
   private leaveTitle(then: () => void): void {

@@ -3,6 +3,8 @@
  * which is not the same thing. Everybody has the tune at once, each with their own cuts and rolls, and nobody plays it
  * straight.
  *
+ * The Five Pots is ours too, and is for rowing: one pull of the oars to a bar.
+ *
  * The old tunes are traditional, or by Turlough O'Carolan (1670-1738). Settings checked against:
  *   She Moved Through the Fair      old air, collected by Herbert Hughes, printed 1909
  *   The Maids of Mourne Shore       old air, better known as Down by the Salley Gardens
@@ -18,7 +20,7 @@
 import type { Rng } from '../core/rng';
 import type { Instrument, Note, Piece } from './score';
 
-export type Kind = 'air' | 'jig' | 'reel' | 'hornpipe' | 'polka';
+export type Kind = 'air' | 'jig' | 'reel' | 'hornpipe' | 'polka' | 'row';
 
 interface Tune {
   name: string;
@@ -65,6 +67,13 @@ export const TUNES: readonly Tune[] = [
     parts: [
       { twice: false, chords: 'Em Em G D Em A Em Em', bars: 'e4f2|g3fe2|d4B2|A4Bd|e4dB|A2G2F2|E6|E4B2' },
       { twice: false, chords: 'Em G A D Em Bm Em Em', bars: 'e4f2|g2a2b2|a3ge2|d4Bd|e3fg2|f2d2B2|e6|e6' },
+    ],
+  },
+  {
+    name: 'The Five Pots', kind: 'row', sharps: 'FC', home: 'D',
+    parts: [
+      { twice: true, chords: 'D D G D D D A D', bars: 'd3A2F|A3F2A|B2cd2B|A6|d3A2F|A3F2D|E2FG2E|D4FA' },
+      { twice: true, chords: 'D Bm G A D G D/A D', bars: 'f3e2d|f3e2d|g2fe2d|e4Bc|f3e2d|B2cd2B|A2FG2E|D6' },
     ],
   },
   {
@@ -152,6 +161,8 @@ export function read(text: string, sharps: string): Step[] {
 /** Units in a bar, units in a beat, and units a minute at an easy pace. */
 const TIME: Record<Kind, { bar: number; beat: number; pace: number }> = {
   air: { bar: 6, beat: 2, pace: 132 }, jig: { bar: 6, beat: 3, pace: 324 }, reel: { bar: 8, beat: 4, pace: 376 }, hornpipe: { bar: 8, beat: 2, pace: 296 }, polka: { bar: 8, beat: 4, pace: 500 },
+  // A pull every 1.9 seconds.
+  row: { bar: 6, beat: 3, pace: 189 },
 };
 
 /** The lilt: where a moment written on the grid really falls. */
@@ -265,17 +276,17 @@ export function playSet(tunes: readonly Tune[], plan: SetPlan, rng: Rng): Piece 
         const brush = (u: number, c: (typeof halves)[number], force: number) => c.slice(1).forEach((n, i) => put('bouzouki', n - (i === 2 ? 12 : 0), spot(u) + i * 0.012 * second, 1.7, force * full * (0.9 + 0.2 * rng())));
         const [p, q] = halves;
         if (air) { put('bouzouki', p[0], x, 5, 0.5 * full); put('bouzouki', p[2]!, spot(2), 4, 0.34 * full); put('bouzouki', p[3]!, spot(4), 3, 0.32 * full); }
-        else if (kind === 'jig') { put('bouzouki', p[0], x, 2.6, 0.72 * full); brush(2, p, 0.4); put('bouzouki', q[0] + (two === one ? 7 : 0), spot(3), 2.4, 0.6 * full); brush(5, q, 0.42); }
+        else if (kind === 'jig' || kind === 'row') { put('bouzouki', p[0], x, 2.6, 0.72 * full); brush(2, p, 0.4); put('bouzouki', q[0] + (two === one ? 7 : 0), spot(3), 2.4, 0.6 * full); brush(5, q, 0.42); }
         else { put('bouzouki', p[0], x, 2, 0.72 * full); brush(2, p, 0.46); if (kind === 'reel' && rng() < 0.6) brush(3, p, 0.28); put('bouzouki', q[0] + (two === one ? 7 : 0), spot(4), 2, 0.6 * full); brush(6, q, 0.48); if (rng() < 0.4) brush(7, q, 0.28); }
       }
       if (band.harp && (air || full > 0.55)) {
-        const steps = air ? [0, 1, 2, 3, 4, 5] : kind === 'jig' ? [0, 2, 3, 5] : [0, 3, 4, 6];
+        const steps = air ? [0, 1, 2, 3, 4, 5] : width === 6 ? [0, 2, 3, 5] : [0, 3, 4, 6];
         steps.forEach((u, i) => { const c = u < half ? halves[0] : halves[1]; const ladder = [c[0], c[1]!, c[2]!, c[3]!, c[1]! + 12, c[2]! + 12]; if (i === 0 || rng() < 0.85) put('harp', ladder[air ? i : [0, 3, 2, 4][i]!]!, spot((u * width) / (air ? 6 : width)), air ? 5 : 2.4, (i ? 0.36 : 0.5) * (air ? 1 : full)); });
       }
       if (band.reeds && b % 2 === 0) { const c = halves[0]; put('concertina', c[2]!, x, width * k * 1.9, 0.2 + 0.08 * full); if (names[b]!.split('/')[0] === names[b + 1]?.split('/')[0]) put('concertina', c[1]!, x, width * k * 1.9, 0.18 + 0.06 * full); }
       if (band.drum && !air && full > 0.2) {
         const fill = last && b === bars - 1 && width === 8 ? 1 : 0;
-        const beats: readonly (readonly [number, number, number])[] = kind === 'jig'
+        const beats: readonly (readonly [number, number, number])[] = kind === 'row' ? [[0, 1, 0.85], [3, 2, 0.4], [5, 2, 0.24]] : kind === 'jig'
           ? [[0, 1, 0.8], [1, 2, 0.24], [2, 2, 0.42], [3, 1, 0.6], [4, 2, 0.22], [5, 2, 0.44]]
           : kind === 'polka' ? [[0, 1, 0.72], [2, 2, 0.5], [3, 2, 0.22], [4, 1, 0.6], [6, 2, 0.54], [7, 2, 0.24]]
           : [[0, 1, 0.8], [2, 2, 0.5], [3, 2, 0.24], [4, 1, 0.52], [5, 2, 0.2], [6, 2, 0.56], [7, 2, 0.26]];

@@ -97,11 +97,11 @@ function gorse(r: Rand, full: boolean): Shape {
 }
 
 function bracken(r: Rand, full: boolean): Shape {
-  const S = new Shape(), n = full ? 8 : 4;
+  const S = new Shape(), n = full ? 9 : 5;
   for (let k = 0; k < n; k++) {
-    const a = (k / n) * 6.283 + r() * 0.5, L = 0.95 + r() * 0.35, w = 0.34 * L, up = 0.62 + r() * 0.35, c = Math.cos(a), s = Math.sin(a), seg = full ? 3 : 1, sh = 0.8 + r() * 0.4;
+    const a = (k / n) * 6.283 + r() * 0.5, L = 0.95 + r() * 0.35, w = 0.27 * L, up = 0.66 + r() * 0.42, c = Math.cos(a), s = Math.sin(a), seg = full ? 3 : 1, sh = 0.8 + r() * 0.4;
     // rises, then arches over
-    const at = (t: number): V => { const o = L * (0.10 + t * 0.95 - 0.12 * t * t), y = up * Math.sin(Math.min(1, t * 0.82 + 0.12) * 2.2) * 0.98 - 0.08; return [c * o * 0.86, y, s * o * 0.86]; };
+    const at = (t: number): V => { const o = L * (0.10 + t * 0.95 - 0.12 * t * t), y = up * Math.sin(Math.min(1, t * 0.80 + 0.12) * 2.05) * 0.98 - 0.08; return [c * o * 0.86, y, s * o * 0.86]; };
     for (let q = 0; q < seg; q++) {
       const t0 = q / seg, t1 = (q + 1) / seg, A = at(t0), B = at(t1), e = (p: V, m: number): V => [p[0] - s * w * m, p[1] - 0.06 * Math.abs(m), p[2] + c * w * m];
       for (const m of [-1, 1]) S.sheet([e(A, 0), e(A, m), e(B, m), e(B, 0)], [[0, -1 + 2 * t0], [m, -1 + 2 * t0], [m, -1 + 2 * t1], [0, -1 + 2 * t1]], unit([-c * 0.35 - s * m * 0.35, 1, -s * 0.35 + c * m * 0.35]), Leaf.Frond, [sh * (0.7 + 0.3 * t1), sh * (0.7 + 0.3 * t1), sh], [t0, t0, t1, t1].map((v) => v * 0.7));
@@ -176,16 +176,16 @@ export class Wilds {
     this.object.name = 'wilds';
     this.tex = makeLeafTexture(ctx.rng('world/leaves'));
     const leafM = { value: this.tex };
-    const mk = (sway: number, brush: boolean, upright: boolean, tones: [V, V, V]) => {
+    const mk = (sway: number, brush: boolean, upright: boolean, tones: [V, V, V], thru = 1) => {
       const u = { tLeaf: leafM, uPlayer: ctx.uniforms.uPlayer, uDog: ctx.uniforms.uDog };
-      const defs = `#define SWAY ${sway.toFixed(2)}\n${brush ? '#define BRUSH\n' : ''}${upright ? '#define UPRIGHT\n' : ''}`;
+      const defs = `#define SWAY ${sway.toFixed(2)}\n#define THRU ${thru.toFixed(2)}\n${brush ? '#define BRUSH\n' : ''}${upright ? '#define UPRIGHT\n' : ''}`;
       const vec = (c: V) => `vec3(${c.map((x) => x.toFixed(3)).join(', ')})`;
       const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
       m.customProgramCacheKey = () => `wilds${defs}${tones}`;
       m.onBeforeCompile = (s) => {
         Object.assign(s.uniforms, u);
         s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${defs}${ATM}\n${VERT_HEAD}`)
-          .replace('#include <beginnormal_vertex>', `${VERT}\nvec3 objectNormal = wn0; vTone = aTone * mix(${vec(tones[0])}, ${vec(tones[1])}, aHow.y); vBloom = aHow.z; vThick = aCard.z == 0.0 ? 0.0 : 0.35 + 0.65 * aSway;`)
+          .replace('#include <beginnormal_vertex>', `${VERT}\nvec3 objectNormal = wn0; vTone = aTone * mix(${vec(tones[0])}, ${vec(tones[1])}, aHow.y); vBloom = aHow.z; vThick = aCard.z == 0.0 ? 0.0 : (0.35 + 0.65 * aSway) * THRU * mix(0.45, 1.0, smoothstep(0.04, 0.40, aSunDir.y));`)
           .replace('#include <begin_vertex>', 'vec3 transformed = wp0;');
         s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D tLeaf; varying vec3 vLeaf, vTone; varying float vBloom, vThick, vHide;`)
           .replace('#include <color_fragment>', /* glsl */ `${FRAG_CUT}
@@ -252,7 +252,7 @@ export class Wilds {
       { shape: pine, list: [], swap: hi ? 55 : 34, reach: 1100, top: 7, mat: mk(1, false, true, [[0.85, 0.92, 1.0], [1.35, 1.18, 0.85], [0.8, 0.8, 0.7]]), seed: 'pine' },
       { shape: thorn, list: [], swap: hi ? 50 : 30, reach: 900, top: 4.6, mat: mk(0.6, false, false, [[0.85, 0.95, 0.9], [1.45, 1.20, 0.75], [0.92, 0.88, 0.80]]), seed: 'thorn' },
       { shape: gorse, list: [], swap: hi ? 34 : 20, reach: low ? 150 : 330, top: 1.6, mat: mk(0.18, true, false, [[0.9, 0.95, 0.9], [1.25, 1.2, 0.9], [1.05, 0.62, 0.03]]), seed: 'gorse' },
-      { shape: bracken, list: [], swap: hi ? 24 : 14, reach: low ? 60 : 130, top: 1.2, mat: mk(0.22, true, false, [[0.150, 0.270, 0.055], [0.36, 0.250, 0.055], [1, 1, 1]]), seed: 'bracken' },
+      { shape: bracken, list: [], swap: hi ? 24 : 14, reach: low ? 60 : 130, top: 1.2, mat: mk(0.22, true, false, [[0.090, 0.172, 0.042], [0.230, 0.175, 0.050], [1, 1, 1]], 0.45), seed: 'bracken' },
     ];
     const [PINE, THORN, GORSE, BRACKEN] = [0, 1, 2, 3];
     const add = (k: number, x: number, z: number, size: number) => {

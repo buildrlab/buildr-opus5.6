@@ -365,7 +365,7 @@ export interface Life extends Module {
 /** The animals the album has a page for. */
 export type SightKind =
   | 'dog' | 'sheep' | 'pony' | 'deer' | 'goat' | 'fox' | 'hare' | 'seal' | 'crab'
-  | 'puffin' | 'gannet' | 'gull' | 'eagle' | 'owl' | 'dolphin' | 'whale';
+  | 'puffin' | 'gannet' | 'gull' | 'eagle' | 'owl' | 'dolphin' | 'whale' | 'shark';
 
 /* ---------- audio ---------- */
 
@@ -400,7 +400,7 @@ export type AsideId =
   | 'wreck' | 'sheep' | 'seal' | 'hare' | 'puffin' | 'dolphin' | 'whale' | 'heather' | 'high' | 'swim' | 'rain' | 'idle' | 'dusk' | 'wall' | 'fire' | 'thorn'
   | 'pitch' | 'point' | 'two' | 'goal' | 'wide' | 'saved'
   | 'ride' | 'gallop' | 'pony' | 'stag' | 'deer' | 'goat' | 'fox' | 'eagle' | 'owl' | 'grove'
-  | 'album' | 'albumFull';
+  | 'album' | 'albumFull' | 'afloat' | 'offshore';
 
 /** Where each instrument of the session is. */
 export interface SessionPlayers {

@@ -284,6 +284,11 @@ export class DogMotion {
     return out.set(x * c - z * s, world.y - this.position.y, x * s + z * c);
   }
 
+  /** What he stands on has moved: his paws go with it. */
+  moved(by: THREE.Matrix4) {
+    for (const f of this.feet) for (const p of [f.at, f.from, f.to, f.shown]) p.applyMatrix4(by);
+  }
+
   /** Take direct control of a foot, in body space. */
   holdFoot(i: number, x: number, y: number, z: number) {
     const f = this.feet[i];

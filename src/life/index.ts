@@ -7,6 +7,7 @@ import { DogMotion } from './dog/motion';
 import { Nav, insideCollider } from './nav';
 import { buildKeeper } from './player/model';
 import { KeeperMotion } from './player/motion';
+import { Session } from './player/session';
 import { Wild } from './wild';
 import { Roam } from './wild/roam';
 import { Sights } from './wild/sights';
@@ -22,6 +23,7 @@ export interface LifeInternals {
   keeper: KeeperMotion;
   wild: Wild;
   roam: Roam;
+  session: Session;
 }
 
 export function create(ctx: Ctx): Life & { internals: LifeInternals } {
@@ -47,7 +49,8 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
   // Set down somewhere the terrain knows nothing about, such as a lighthouse gallery:
   // that height is his floor until he is put somewhere else or told to walk away.
   let deck: number | null = null;
-  const dog: DogMotion = new DogMotion(dogModel, (x, z) => deck ?? floorAt(x, z, dog.position.y), ctx.rng('dog-body'));
+  let boards: ((x: number, z: number) => number) | null = null;
+  const dog: DogMotion = new DogMotion(dogModel, (x, z) => boards?.(x, z) ?? deck ?? floorAt(x, z, dog.position.y), ctx.rng('dog-body'));
   const setDown = (p: THREE.Vector3, yaw: number) => {
     refreshNear(p);
     deck = p.y > world.heightAt(p.x, p.z) + 2.5 ? p.y : null;
@@ -58,6 +61,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
   object.add(dogModel.root, dogModel.bibMesh);
   const nav = new Nav(world);
   const mind = new DogBrain(ctx, dog, nav);
+  mind.floorAt = floorAt;
 
   const roam = new Roam(ctx, world, nav, floorAt);
   object.add(roam.object);
@@ -123,10 +127,13 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
     }
   };
 
+  const session = new Session(ctx);
+  object.add(session.object);
+
   const sights = new Sights(ctx.camera, world, wild, roam, dog);
   return {
     object,
-    internals: { dog, mind, keeper, wild, roam },
+    internals: { dog, mind, keeper, wild, roam, session },
     ponies: roam,
     command(c: DogCommand) {
       mind.command(c);
@@ -136,6 +143,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
       riding = false;
       setDown(p, yaw);
     },
+    session: (spot, on) => session.set(spot, on),
     sights: (each) => sights.look(each, tide),
     dogMouth(out) {
       return out.set(0, -0.045, 0.17).applyMatrix4(dog.boneById.head.matrixWorld);
@@ -158,6 +166,11 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
         refreshNear(st.player.position);
       }
       nav.prepare(1500);
+
+      // The band is made in the last stretch, a little in each frame.
+      if (st.lit >= 4 && !session.on) session.prepare();
+      session.update(dt);
+      keeper.tap = session.tap;
 
       const ride = mind.cmd.do === 'ride';
       keeper.riding = ride;
@@ -191,6 +204,12 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
         mind.catchUp(st);
       }
       mind.update(dt, st);
+      boards = mind.boards;
+      if (boards) {
+        deck = null;
+        mind.aloft = false;
+      }
+      if (session.pace && dog.want.wag > 0.05) dog.wagSpeed = session.pace;
       dog.update(dt);
       dogModel.detail(ctx.camera.position.distanceTo(dog.headWorld));
       bits.update(dt);
@@ -207,6 +226,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
       dogModel.dispose();
       keeper.dispose();
       keeperModel.dispose();
+      session.dispose();
       bits.dispose();
       wild.dispose();
       roam.dispose();

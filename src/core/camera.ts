@@ -30,6 +30,7 @@ export class CameraRig {
   private focus = new THREE.Vector3();
   private aside = 0;
   private mounted = 0;
+  private afloat = 0;
   private focusReady = false;
   private idleLook = 0;
   private reach = 5.2;
@@ -142,6 +143,9 @@ export class CameraRig {
     if (gliding && this.idleLook > 0.5) {
       this.yaw = dampAngle(this.yaw, p.yaw, 2.2, dt);
       this.pitch = damp(this.pitch, -0.2, 0.8, dt);
+    } else if (p.boat && this.idleLook > 1.2 && speed > 1.2) {
+      this.yaw = dampAngle(this.yaw, p.yaw, 0.6, dt);
+      this.pitch = damp(this.pitch, -0.17, 0.5, dt);
     } else if (p.riding && this.idleLook > 0.9 && speed > 2.5) {
       this.yaw = dampAngle(this.yaw, p.yaw, 1.15, dt);
     } else if (this.idleLook > 1.6 && speed > 2 && input.move.y > -0.2) {
@@ -166,11 +170,12 @@ export class CameraRig {
     const dz = -Math.cos(this.yaw) * cy;
     // A narrow screen needs more room round the figure.
     const room = this.camera.aspect < 1 ? 1.3 : 1;
-    const riding = p.riding;
+    const riding = p.riding || !!p.boat;
     this.mounted = damp(this.mounted, riding ? 1 : 0, 2.4, dt);
-    const wanted = this.distance * room * (gliding ? 1.45 : 1 + this.mounted * (0.22 + clamp((speed - 6) / 9) * 0.12));
+    this.afloat = damp(this.afloat, p.boat ? 1 : 0, 2.4, dt);
+    const wanted = this.distance * room * (gliding ? 1.45 : 1 + this.afloat * 0.12 + this.mounted * (0.22 + clamp((speed - 6) / 9) * 0.12));
     const ox = this.focus.x;
-    const oy = this.focus.y + (gliding ? 1.5 : 1.55 + this.mounted * 0.85);
+    const oy = this.focus.y + (gliding ? 1.5 : 1.55 + this.mounted * 0.85 - this.afloat * 1.2);
     const oz = this.focus.z;
 
     // Walk outwards until something is in the way.
@@ -199,7 +204,7 @@ export class CameraRig {
     if (this.wantPosition.y < floor) this.wantPosition.y = floor;
 
     // Look a little ahead and over the shoulder, so the player sits left of centre.
-    const side = gliding ? 0 : 0.42 + this.aside * 0.5 + this.mounted * 0.35;
+    const side = gliding ? 0 : 0.42 + this.aside * 0.5 + this.mounted * 0.35 + this.afloat * 0.35;
     this.wantTarget.set(
       ox + Math.sin(this.yaw) * 2 - Math.cos(this.yaw) * side,
       oy + Math.sin(this.pitch) * 2 + 0.12,

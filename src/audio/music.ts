@@ -186,7 +186,7 @@ export class Music {
   private parts(): Part[] { return PARTS.slice(0, this.lit) as Part[]; }
 
   /** What the island feels like just now, as a musician would put it. */
-  private mood: 'still' | 'shore' | 'open' | 'match' | 'pub' | 'yard' = 'still';
+  private mood: 'still' | 'shore' | 'open' | 'match' | 'pub' | 'yard' | 'sea' = 'still';
   private pubAt = Infinity;
   /** The set being played in the pub, which stays there when the player walks on. */
   private indoors: Take | undefined;
@@ -231,6 +231,7 @@ export class Music {
     this.pubAt = pub ? Math.hypot(pub.x - p.x, pub.z - p.z) : Infinity;
     this.yardAt = this.yard ? Math.hypot(this.yard.x - p.x, this.yard.z - p.z) : Infinity;
     if (this.yardAt < 70) this.mood = 'yard';
+    else if (state.player.boat) this.mood = 'sea';
     else if (pitch && Math.hypot(p.x - pitch.position.x, p.z - pitch.position.z) < pitch.length * 0.62) this.mood = 'match';
     // Nobody is in there until the first lamp is lit.
     else if (state.lit > 0 && this.pubAt < 45) this.mood = 'pub';
@@ -258,13 +259,18 @@ export class Music {
 
   /** Tunes not yet played, so nothing comes round again until everything has been round. */
   private unplayed = new Map<Kind, (typeof TUNES)[number][]>();
+  private latest = new Map<Kind, (typeof TUNES)[number]>();
   private tunes(kind: Kind, count: number) {
     const out: (typeof TUNES)[number][] = [];
     while (out.length < count) {
       let left = this.unplayed.get(kind);
       if (!left?.length) this.unplayed.set(kind, left = TUNES.filter((t) => t.kind === kind));
-      const next = left.splice(this.rng.int(0, left.length - 1), 1)[0]!;
-      if (out.includes(next)) break;
+      // A fresh bag must not open with the tune that emptied the last one.
+      const fresh = left.filter((t) => !out.includes(t) && !(left.length > 1 && t === this.latest.get(kind)));
+      if (!fresh.length) break;
+      const next = fresh[this.rng.int(0, fresh.length - 1)]!;
+      left.splice(left.indexOf(next), 1);
+      this.latest.set(kind, next);
       out.push(next);
     }
     return out;
@@ -285,6 +291,12 @@ export class Music {
     const n = this.turn++;
     this.ceremony = false;
     if (this.mood === 'yard') return this.yardSet();
+    // Out in the boat: the rowing song, then Una's own air taken at the same pull, turn about.
+    if (this.mood === 'sea') {
+      const ours = this.rowed++ % 2 ? "Una's Boat" : 'The Five Pots';
+      const tune = TUNES.find((t) => t.name === ours)!;
+      return playSet([{ ...tune, kind: 'row' }], { band: this.band('row'), times: 2 }, rng);
+    }
     if (this.mood === 'match' || this.mood === 'pub') return this.session(rng() < 0.4 ? 'polka' : rng() < 0.5 ? 'reel' : 'jig', 1.04);
     // Mostly the old tunes. Every third time the keepers' own, so nobody forgets it before the end.
     if (n % 3 === 2 || (this.lit === 0 && n % 2 === 1)) return this.keepers(Math.floor(n / 3));
@@ -315,10 +327,10 @@ export class Music {
   private match(dt: number, now: number) {
     // Too far down the road to hear them any more.
     if (this.indoors && this.indoors === this.take && this.pubAt > 75 || this.yardTake && this.yardTake === this.take && this.yardAt > 95) { this.fade(3); this.rest = now + 3; }
-    this.matchFor = this.mood === 'match' || this.mood === 'pub' || this.mood === 'yard' ? this.matchFor + dt : 0;
+    this.matchFor = this.mood === 'match' || this.mood === 'pub' || this.mood === 'yard' || this.mood === 'sea' ? this.matchFor + dt : 0;
     if (this.matchFor < 1.5 || this.busy || this.quiet || this.galloping || this.flying) return;
     const kind = this.take?.piece.session;
-    if (this.mood === 'yard' && this.take ? this.take === this.yardTake : this.mood === 'pub' && this.take ? this.take === this.indoors : this.take ? kind && kind !== 'air' : now < this.rest && this.rest - now < 4) return;
+    if (this.mood === 'sea' && this.take ? kind === 'row' : this.mood === 'yard' && this.take ? this.take === this.yardTake : this.mood === 'pub' && this.take ? this.take === this.indoors : this.take ? kind && kind !== 'air' : now < this.rest && this.rest - now < 4) return;
     if (this.ceremony && this.take && now - this.take.start < 14) return;
     this.fade(1.5);
     this.begin(this.choose(), now + 0.6);
@@ -332,11 +344,39 @@ export class Music {
   }
 
   /** The first picture of somebody. Three notes on the harp, going up, like a page being turned to. */
-  onPage() {
+  onPage(wait = 0.3) {
     if (this.busy) return;
-    const now = this.mixer.ac.currentTime + 0.3;
+    const now = this.mixer.ac.currentTime + wait;
     [62, 69, 74, 81].forEach((midi, i) => this.strike({ at: 0, part: 'harp', midi, length: 2.6, force: 0.55 + 0.05 * i }, now + i * 0.11, 1));
     this.strike({ at: 0, part: 'glass', midi: 86, length: 2.4, force: 0.4 }, now + 0.44, 1);
+  }
+
+  private rowed = 0;
+  private pulledAt = -1e9;
+  private pull = 1.9;
+  /** Each time the oars catch. The band leans toward the rower, never the other way about. */
+  onStroke() {
+    const now = this.mixer.ac.currentTime;
+    const gap = now - this.pulledAt;
+    this.pulledAt = now;
+    if (gap > 1.2 && gap < 3) this.pull += (gap - this.pull) * 0.55;
+    const t = this.take;
+    if (t?.piece.session !== 'row' || now < t.start) return;
+    const at = (now - t.start) / t.beat;
+    // How far off the beginning of a bar the pull fell: -0.5 to 0.5.
+    const off = ((at / 6 + 0.5) % 1) - 0.5;
+    const beat = (Math.min(2.3, Math.max(1.5, this.pull)) / 6) * (1 + 0.5 * off);
+    t.beat = beat;
+    t.start = now - at * beat;
+  }
+
+  /** Up on the stones again. */
+  onLand() {
+    this.mood = 'open';
+    this.matchFor = 0;
+    if (this.take?.piece.session !== 'row') return;
+    this.fade(5);
+    this.rest = this.mixer.ac.currentTime + 6;
   }
 
   private cheeredAt = -1e9;
@@ -345,7 +385,8 @@ export class Music {
     const { ac } = this.mixer;
     if (this.busy || ac.currentTime - this.cheeredAt < 1) return;
     this.cheeredAt = ac.currentTime;
-    const at = ac.currentTime + 0.12, unit = 0.092;
+    // A goal waits for the net: the picture slows down, and so may they.
+    const at = ac.currentTime + (kind === 'goal' ? 0.6 : 0.12), unit = 0.092;
     const run = kind === 'goal' ? [62, 66, 69, 74, 73, 74, 76, 78, 81, 78, 81, 86] : kind === 'two' ? [69, 73, 74, 76, 78, 81] : [74, 76, 78, 81];
     // Whatever is playing keeps its head down for a moment.
     for (const g of this.sounding) { g.gain.cancelScheduledValues(at); g.gain.setTargetAtTime(0.25, at - 0.05, 0.04); g.gain.setTargetAtTime(1, at + run.length * unit + 1.1, 0.25); }
@@ -542,7 +583,7 @@ export class Music {
     if (t) {
       const { notes, titles, session } = t.piece;
       const title = titles?.[t.named];
-      if (title && session && now >= t.start + title.at * t.beat) { t.named++; this.events.emit('music:tune', { name: title.name, kind: session }); }
+      if (title && session && now >= t.start + title.at * t.beat) { t.named++; this.events.emit('music:tune', { name: title.name, kind: session === 'row' ? 'rowing song' : session }); }
       const { pulses } = t.piece;
       if (t === this.yardTake && pulses) {
         for (let p = pulses[t.pulse]; p && now >= t.start + p.at * t.beat; p = pulses[++t.pulse]) this.events.emit('music:beat', { bar: p.bar, beat: p.beat, strength: p.strength, playing: p.playing });
@@ -603,7 +644,7 @@ export class Music {
         const { at } = this.mixer;
         const d = Math.hypot(chair.x - at.x, chair.z - at.z);
         seat.pan.pan.setTargetAtTime(this.mixer.side(chair.x - at.x, chair.z - at.z) * 0.75, time, 0.2);
-        seat.bus.gain.setTargetAtTime((SEATS[name].gain * 1.15) / (1 + (Math.max(0, d - 5) / 20) ** 2), time, 0.3);
+        seat.bus.gain.setTargetAtTime((SEATS[name].gain * 1.7) / (1 + (Math.max(0, d - 5) / 20) ** 2), time, 0.3);
         continue;
       }
       seat.pan.pan.setTargetAtTime(SEATS[name].pan * (1 - Math.abs(lean)) + lean * 0.7, time, 0.3);

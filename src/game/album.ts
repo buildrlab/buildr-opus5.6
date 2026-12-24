@@ -24,7 +24,8 @@ export const PAGES: Record<SightKind, Page> = {
   puffin: { irish: 'Puifín', english: 'puffin', where: 'At the cliff edge, after the third light' },
   eagle: { irish: 'Iolar', english: 'eagle', where: 'Circling, high over your head' },
   owl: { irish: 'Ulchabhán', english: 'owl', where: 'At dusk, on the way to the summit' },
-  dolphin: { irish: 'Deilf', english: 'dolphin', where: 'Offshore, after the fourth light' },
+  dolphin: { irish: 'Deilf', english: 'dolphin', where: 'Beside the currach, once you are out a bit' },
+  shark: { irish: 'Liamhán gréine', english: 'basking shark', where: 'In deep water. Give it a minute, and don’t mind the size' },
   whale: { irish: 'Míol mór', english: 'whale', where: 'Far out, once all five are lit' },
 };
 export const KINDS = Object.keys(PAGES) as SightKind[];

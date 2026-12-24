@@ -32,7 +32,7 @@ export interface Piece {
   gap?: number;
   bpm: number;
   /** An old tune, played for its own sake, and what kind. */
-  session?: 'air' | 'jig' | 'reel' | 'hornpipe' | 'polka';
+  session?: 'air' | 'jig' | 'reel' | 'hornpipe' | 'polka' | 'row';
   /** The old tunes in it, by name, and the beat each one starts on. */
   titles?: { at: number; name: string }[];
   /** Where feet tap, and who is sounding in that bar. */

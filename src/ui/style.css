@@ -129,6 +129,8 @@ h1 span { background: linear-gradient(102deg, #cfd6d3 0 38%, #fff6df 47%, #ffd99
 .title { padding: 24px calc(var(--safe) + 3vw) calc(var(--safe) + 3vh); }
 .title .tag { margin: 0 0 24px; font: italic clamp(21px, 2.4vw, 30px)/1.2 'Fell', Georgia, serif; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; }
+.doors { align-items: center; margin-top: 14px; }
+.doors span { font: italic 20px 'Fell', Georgia, serif; margin-right: 2px; }
 .title .main { font-size: 20px; padding: 12px 30px; }
 .chart { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 26px; }
 .chart input { font: italic 21px 'Fell', Georgia, serif; color: var(--lamp); background: none; border: 0; border-bottom: 1px solid rgb(255 207 125 / 0.5); padding: 4px 2px; width: 11em; min-height: 44px; border-radius: 0; -webkit-user-select: text; user-select: text; }
