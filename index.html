@@ -9065,13 +9065,14 @@ vec3 aurora(vec3 d) {
     if (i >= 0) {
       float dx = x - x0, m = 0.5 * (x + x0), line = abs(dx) < 0.05 ? exp(-m * m) : 0.8862 * (erf(x) - erf(x0)) / dx;
       if (line > 0.001) {
-        // Rays stand on the curtain where the eye meets it, not on the step, so they can be as fine as they like.
-        // Neighbouring steps must agree on that point, or the steps show as ripples.
-        float back = x * dx / (dx * dx + 0.02);
-        back = 4.0 * back / (4.0 + abs(back));
-        vec2 q = p - dp * back;
+        // Rays stand on the stretch of this step that lies inside the curtain, so they can be as fine as they
+        // like. Averaged along that stretch, the steps join up without ripples.
+        float g = abs(dx) < 1e-3 ? 1e-3 : dx, s0 = (x - 1.2) / g, s1 = (x + 1.2) / g;
+        float near = clamp(min(s0, s1), 0.0, 1.0), far = clamp(max(s0, s1), 0.0, 1.0), back = 0.5 * (near + far);
+        vec2 q = p - dp * back, along = dp * (far - near) * 0.25;
         float broad = textureLod(tNoise, q * 0.36 + t, max(0.0, fine - 2.0)).r;
-        float thin = textureLod(tNoise, q * 1.7 - t * 2.3, max(0.0, fine)).r;
+        float thin = 0.0;
+        for (int k = 0; k < 4; k++) thin += 0.25 * textureLod(tNoise, (q + along * (float(k) - 1.5)) * 1.7 - t * 2.3, max(0.0, fine)).r;
         float rays = (0.35 + 1.1 * broad) * mix(1.0, 0.25 + 2.6 * thin * thin, 0.8);
         float e = clamp((float(i) - back) / float(AURORA), 0.0, 1.0);
         // Some reach higher than their neighbours.
