@@ -5,6 +5,7 @@ import { LIGHT_NAMES } from '../core/names';
 import type { Collider, Ctx } from '../core/types';
 import type { Island, PLight, Ruin } from './island';
 import { Linen } from './linen';
+import { wreath } from './yule';
 import { Builder, Surf, makeBuiltMaterial } from './build';
 import { lerp } from './noise';
 
@@ -23,6 +24,8 @@ export interface Places {
   home: { value: number[] };
   /** Whether the empty village is lived in again */
   mend(on: boolean): void;
+  /** Holly on the doors */
+  yule(on: boolean): void;
   /** The painted material everything built by hand shares */
   material: THREE.Material;
   dispose(): void;
@@ -189,8 +192,15 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
   };
   const smokes: number[][] = [];
   /** The empty village, and the same houses lived in: only one of the two stands at a time */
+  let homeHolly: THREE.Object3D | undefined;
   let village: { ruin: THREE.Object3D; homes: THREE.Object3D; walls: [Collider, number, number][]; mended: boolean } | undefined;
   /** Places to sit, stand and look, for the game to use */
+  /** Holly on the doors, out for Christmas only */
+  const holly = new THREE.Group(); holly.name = 'holly'; holly.visible = false; object.add(holly);
+  const hang = (b0: Builder, x: number, up: number, z: number, rad: number, to: THREE.Object3D = holly) => {
+    const b = new Builder(ctx.rng('world/holly'), ctx.quality === 'low'), [wx, wz] = b0.world(x, z), [fx, fz] = b0.world(x, z + 1);
+    b.at(0, 0, 0, 0); wreath(b, ctx.rng('world/holly/leaves'), [wx, up, wz], [fx - wx, 0, fz - wz], rad); to.add(b.mesh(mat, false));
+  };
   const spots: Spots = { benches: [], steps: [], chores: [], seats: [] };
   /** Keeper's cottage on the far side of the tower from the door */
   const cottage = (b: Builder, id: number, y: number, x: number, z: number, w: number, d: number, wash: number, roof: number, trim: number) => {
@@ -776,10 +786,12 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
       // x, z, width, depth, turned, door along the front, colour of its door, colour of its walls
       [0, -1.2, 9.0, 5.8, 0, 0, 0xc98d12, 0xf2eee2], [-12, -4, 7.8, 5.4, 0, 0.6, 0x1f6a9c, 0xf0dcc0], [11.5, 2.5, 8.0, 5.4, Math.PI, 0.4, 0xa3271f, 0xdfe9ea],
     ];
+    const wreaths: [number[], number[], number][] = [];
     for (const [x, z, w, d, turn, at, trim, wash] of HOMES) {
       const [wx, wz] = o.world(x, z);
       b.at(wx, y, wz, q.yaw + turn);
       thatched(b, y, w, d, 4, trim, [at], wash);
+      wreaths.push([b.world(at, d / 2 + 0.12), b.world(at, d / 2 + 1.12), y + groundFor(b, y)(at, d / 2) + 0.60]);
       const f = turn ? -1 : 1, front = z + (f * d) / 2;
       spots.steps.push(stand(x + f * at, front + f * 1.5, turn));
       // a bench under the window
@@ -838,6 +850,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     const homes = new THREE.Group(), cloth = linen.mesh(shadows), ruin = o.mesh(mat, shadows);
     homes.name = 'homes'; homes.add(b.mesh(mat, shadows), cloth.mesh); homes.visible = false;
     object.add(ruin, homes); extra.push(cloth);
+    { const e = new Builder(ctx.rng('world/holly'), low); e.at(0, 0, 0, 0); for (const [p, o, u] of wreaths) wreath(e, ctx.rng('world/holly/leaves'), [p[0], u, p[1]], [o[0] - p[0], 0, o[1] - p[1]], 0.19); homeHolly = e.mesh(mat, false); homeHolly.visible = false; homes.add(homeHolly); }
     // the new walls wait underground until the houses stand
     const walls = colliders.slice(first).map((w): [Collider, number, number] => [w, w.y0, w.y1]);
     for (const [w] of walls) w.y0 = w.y1 = y - 500;
@@ -853,6 +866,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
       const g = groundFor(b, y);
       for (const X of [2.7, -4.0]) { const [bx, bz] = b.world(X, 3.25); spots.benches.push({ x: bx, y: y + g(X, 3.25) + 0.50, z: bz, yaw: q.yaw }); }
       thatched(b, y, 12.4, 5.2, 0, 0x1f5b3d, [-0.6]);
+      hang(b, -0.6, y + g(-0.6, 2.6) + 0.60, 2.72, 0.21);
       // the sign swings from its own post, where the trail can see it
       const px = 6.7, pz = 5.7, pg = g(px, pz);
       { const [wx, wz] = b.world(px - 1.0, pz); colliders.push({ kind: 'cylinder', x: wx, z: wz, r: 0.12, y0: y - 1, y1: y + pg + 2.9 }); }
@@ -1093,11 +1107,12 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     mesh.frustumCulled = false; mesh.renderOrder = 21;
     object.add(mesh);
   }
+  const yule = (on: boolean) => { holly.visible = on; if (homeHolly) homeHolly.visible = on; };
   /** Thatch on, doors painted, fires lit: once the last lamp is */
   const mend = (on: boolean) => {
     if (!village || village.mended === on) return;
     village.mended = on; village.ruin.visible = !on; village.homes.visible = on;
     for (const [w, y0, y1] of village.walls) { w.y0 = on ? y0 : -500; w.y1 = on ? y1 : -500; }
   };
-  return { mend, object, spots, colliders, glow, home, material: mat, dispose() { extra.forEach((e) => e.dispose()); mat.dispose(); object.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); } };
+  return { mend, yule, object, spots, colliders, glow, home, material: mat, dispose() { extra.forEach((e) => e.dispose()); mat.dispose(); object.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); } };
 }

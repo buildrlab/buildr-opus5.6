@@ -114,11 +114,24 @@ export class Mixer {
   /** Music from the next room: only the round part of it comes through. */
   behindDoor(on: boolean) { this.veil.frequency.setTargetAtTime(on ? 1500 : 20000, this.ac.currentTime, 0.15); }
 
+  private asked = 1;
+  private manners = 1;
+  /** The band plays down while somebody is speaking to her. */
+  giveWay(on: boolean) {
+    const to = on ? 0.55 : 1;
+    if (to === this.manners) return;
+    this.manners = to;
+    const t = this.ac.currentTime, ease = on ? 0.12 : 0.6;
+    this.music.gain.setTargetAtTime(this.asked * to, t, ease);
+    this.musicRoom.gain.setTargetAtTime(ECHO * this.asked * to, t, ease);
+  }
+
   volume(master: number, music: number, effects: number) {
     const t = this.ac.currentTime;
     this.master.gain.setTargetAtTime(0.9 * master, t, 0.05);
-    this.music.gain.setTargetAtTime(music, t, 0.05);
-    this.musicRoom.gain.setTargetAtTime(ECHO * music, t, 0.05);
+    this.asked = music;
+    this.music.gain.setTargetAtTime(music * this.manners, t, 0.05);
+    this.musicRoom.gain.setTargetAtTime(ECHO * music * this.manners, t, 0.05);
     this.room.gain.setTargetAtTime(ECHO * effects, t, 0.05);
     this.effects.gain.setTargetAtTime(effects, t, 0.05);
     this.weather.gain.setTargetAtTime(WEATHER * effects, t, 0.05);

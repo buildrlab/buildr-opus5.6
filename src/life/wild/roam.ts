@@ -8,6 +8,7 @@ import type { Ctx, GameState, Ponies, Pony, Ride, World } from '../../core/types
 import { insideCollider, type Nav } from '../nav';
 import { clamp, damp, smooth, wrapAngle } from '../rig';
 import { Crowd } from './crowd';
+import type { Hares } from './herds';
 import { deer, fox, goat, pony, type Animal } from './hoofed';
 import { Quad, type Ground } from './quad';
 
@@ -15,7 +16,7 @@ const v = new THREE.Vector3();
 const v2 = new THREE.Vector3();
 
 type Kind = 'pony' | 'deer' | 'goat' | 'fox' | 'donkey';
-type Doing = 'graze' | 'stand' | 'stroll' | 'run' | 'spar' | 'come' | 'ridden' | 'wait' | 'follow' | 'pounce';
+type Doing = 'graze' | 'stand' | 'stroll' | 'run' | 'spar' | 'come' | 'ridden' | 'wait' | 'follow' | 'pounce' | 'stalk' | 'rush';
 
 interface Manner {
   /** Heads come up when someone is this near, and off they go at this distance. */
@@ -63,6 +64,7 @@ interface Beast {
   round: number;
   mate: Beast | null;
   shown: boolean;
+  prey: { p: THREE.Vector3; up: number } | null;
 }
 
 export const COATS: number[][] = [
@@ -92,6 +94,8 @@ class Band {
   private callT: number;
   private runT: number;
   private bolted = 0;
+  /** Moves until a fox next thinks of hares. */
+  private hunt = 1;
   constructor(
     readonly kind: Kind,
     at: THREE.Vector3,
@@ -139,6 +143,7 @@ class Band {
       round: 0,
       mate: null,
       shown: false,
+      prey: null,
     };
     this.list.push(b);
     return b;
@@ -328,7 +333,15 @@ class Band {
         b.to.set(pl.x - (dx / dp) * 1.9, 0, pl.z - (dz / dp) * 1.9);
       } else if (this.kind === 'fox') {
         // On its rounds: trot, stop, sniff, listen.
-        if (r > 0.72) {
+        this.hunt -= 1;
+        const prey = this.hunt < 0 && dp > 13 && dp < 80 ? O.hares?.quarry(q.at, 42) : null;
+        if (prey && O.nav.easy(q.at.x, q.at.z, prey.p.x, prey.p.z)) {
+          this.hunt = 8;
+          b.do = 'stalk';
+          b.prey = prey;
+          b.t = 26;
+          b.round = 0;
+        } else if (r > 0.72) {
           // Something moved in the grass.
           b.do = 'pounce';
           b.t = 9;
@@ -399,6 +412,44 @@ class Band {
         }
         break;
       }
+      case 'stalk': {
+        // Belly to the ground, one foot at a time, and stock-still whenever a head comes up.
+        const p = b.prey!;
+        const d = Math.hypot(p.p.x - q.at.x, p.p.z - q.at.z);
+        b.to.copy(p.p);
+        W.ears = 1;
+        W.graze = 0.42;
+        W.lookPitch = 0.35;
+        steer = true;
+        speed = p.up > 0.45 && d < 24 ? 0 : d > 16 ? 1.7 : 0.75;
+        if (d < 5.2 || (d < 9 && b.t < 3)) {
+          b.do = 'rush';
+          b.t = 2.6;
+          q.speed = 4;
+          O.hares?.bolt(p, q.at);
+          O.call('hare', p.p);
+        } else if (b.t < 0 || d > 48) {
+          b.do = 'stand';
+          b.t = 3;
+        }
+        break;
+      }
+      case 'rush': {
+        const p = b.prey!;
+        b.to.copy(p.p);
+        steer = true;
+        speed = 8.6;
+        W.tail = 0.8;
+        W.ears = 0.6;
+        if (b.t < 0) {
+          // Not this time. It watches where they went.
+          b.do = 'stand';
+          b.t = 5;
+          b.look = clamp(wrapAngle(Math.atan2(p.p.x - q.at.x, p.p.z - q.at.z) - q.yaw), -1.2, 1.2);
+          b.prey = null;
+        }
+        break;
+      }
       case 'pounce': {
         // Stand and listen, gather, and come down on it nose first.
         b.round += dt;
@@ -451,7 +502,7 @@ class Band {
 
     // Someone is near: heads up, ears forward.
     const range = M.alert * (st.player.riding && this.kind !== 'pony' ? 0.7 : 1);
-    if (dp < range && b.do !== 'run' && b.do !== 'spar' && b.do !== 'pounce') {
+    if (dp < range && b.do !== 'run' && b.do !== 'spar' && b.do !== 'pounce' && b.do !== 'stalk' && b.do !== 'rush') {
       const face = wrapAngle(Math.atan2(dx, dz) - q.yaw);
       const keen = this.kind !== 'pony' || dp < 7 || (q.seed + st.time) % 9 < 3.5;
       if (keen) {
@@ -478,7 +529,7 @@ class Band {
           W.graze = 0;
         }
       }
-    } else if (b.do !== 'stand' && b.do !== 'wait' && b.do !== 'pounce') W.lookYaw = W.lookPitch = 0;
+    } else if (b.do !== 'stand' && b.do !== 'wait' && b.do !== 'pounce' && b.do !== 'stalk') W.lookYaw = W.lookPitch = 0;
     if (b.cry > 0) {
       W.graze = 0;
       W.alert = 1.6;
@@ -599,6 +650,8 @@ export class Roam implements Ponies {
   friend: Beast | null = null;
   private from = new THREE.Vector3();
   closest: Beast | null = null;
+  /** For the foxes. */
+  hares: Hares | null = null;
   /** The head of the nearest animal, other than the one being ridden, and how far it is. */
   readonly sight = new THREE.Vector3();
   sightFar = Infinity;

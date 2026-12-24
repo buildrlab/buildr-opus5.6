@@ -110,7 +110,9 @@ export class Ambience {
     this.set(this.bed('keen', 'noise', 'bandpass', 293.7, 34), 0.75 * song * song * quiet, 293.7 * (1 + 0.012 * Math.sin(t * 0.7)), 0.35, t, 0.7);
     this.set(this.bed('keen2', 'noise', 'bandpass', 440, 42), 0.6 * clamp01(gust * 1.2 - 0.2) * song * quiet, 440 * (1 + 0.02 * Math.sin(t * 0.9 + 1)), -0.4, t, 0.5);
 
-    const rain = clamp01((storm - 0.3) / 0.6);
+    // A shower with the sun still out is lighter than a storm, and brings no wind of its own.
+    const shower = (this.world?.object?.userData.moods as { shower?: number } | undefined)?.shower ?? 0;
+    const rain = Math.max(clamp01((storm - 0.3) / 0.6), 0.85 * clamp01(shower));
     this.set(this.bed('rain', 'rain', 'lowpass', 5200, 0.4), 0.17 * rain ** 1.3 * (0.75 + 0.35 * gust) * (1 - 0.3 * shelter) * quiet, 2600 + 5200 * rain, 0, t, 0.6);
 
     // Air past the ears, running or flying.

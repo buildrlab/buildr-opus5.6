@@ -239,3 +239,47 @@ export const people: readonly Person[] = [
     },
   },
 ];
+
+/** From Christmas Eve to the sixth of January. Each line stands by itself, and is said before anything else. */
+export const christmas: Partial<Record<PersonId, StoryLine[]>> = {
+  nora: say(
+    'Nollaig shona to you. Happy Christmas. I have not said that on this side of the water since I was ten.',
+    "You put a candle in the window at Christmas, so nobody's left out in the dark. You went a bit further with it.",
+    "I left a place at the table. I don't know who for. That's the whole idea of it.",
+  ),
+  packie: say(
+    "I wished the sheep a happy Christmas. One of them answered. I'm not saying which.",
+    'They say the animals can talk on Christmas Eve. That goat has been saving it up.',
+    "I got socks. I'm wearing them. I'm wearing all of them.",
+  ),
+  sorcha: say(
+    "I got a new mallet early, for Christmas. I'm trying not to look at anything as if it was a nail.",
+    'Tadhg has asked me eleven times how many sleeps. He thinks if he asks enough it goes down.',
+    'I hung a bit of holly on the currach. It will not help her float. It might help her try.',
+  ),
+  tadhg: say(
+    'He does come to islands. I asked. He must have a boat as well.',
+    'I left out a carrot and Bosun ate it. So then I left out Bosun.',
+    'I asked for a brother or a bicycle. I said a torch would do. Mam said the torch was very sensible of me.',
+  ),
+  grainne: say(
+    "I got new gloves for Christmas. Go on. Hit one. I've been waiting all day for somebody to hit one.",
+    'No training over Christmas, they said. This is not training. This is standing in a goal.',
+    'I had two dinners. If you put one past me now, it was the second one that let it in.',
+  ),
+  colm: say(
+    'Busiest week of the year. Four cards, and one of them was from me.',
+    "A parcel came for the island. It's a pudding. It has been going round in the post since last Christmas and it's perfect.",
+    'I wrote Happy Christmas on the wall of every house here. In pencil. They can rub it out if they mind.',
+  ),
+  ingrid: say(
+    'In Norway we put out a sheaf of oats at Christmas, for the birds. I have put out one here. The gull believes it is for him.',
+    'God jul. It is the same as here, but we are quieter, and there is more fish.',
+    'I was given a jumper with a puffin on it. It is not anatomically correct. I have not taken it off.',
+  ),
+  delia: say(
+    "You'll have pudding. You had pudding. You'll have it again, it's Christmas.",
+    "I made a cake for eight and there's thirteen of us, if you count the ones who won't say.",
+    "Sit in to the fire. Nobody does anything at Christmas. I've been doing nothing since six this morning and I'm worn out.",
+  ),
+};

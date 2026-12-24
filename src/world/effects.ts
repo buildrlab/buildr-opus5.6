@@ -302,23 +302,29 @@ export class Weather {
     this.rain = make(n, /* glsl */ `${ATM}\n${LANDTEX}\nattribute vec4 aSeed; uniform float uRate; varying float vA, vS; varying vec2 vQ;
       void main() {
         vec3 box = vec3(34.0, 20.0, 34.0);
-        float sp = 19.0 + aSeed.w * 6.0;
-        vec3 fall = vec3(aWindDir.x * aWindPow * 9.0, -sp, aWindDir.y * aWindPow * 9.0);
+        bool snow = aFlakes > 0.0;
+        float sp = snow ? 0.75 + aSeed.w * 0.55 : 19.0 + aSeed.w * 6.0, drift = snow ? 1.5 : 9.0;
+        vec3 fall = vec3(aWindDir.x * aWindPow * drift, -sp, aWindDir.y * aWindPow * drift);
         vec3 look = -vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
         vec3 c = cameraPosition + look * 12.0;
         vec3 p = aSeed.xyz * box + fall * aTime;
         p += floor((c - p) / box + 0.5) * box;
+        if (snow) p.xz += vec2(sin(aTime * 0.9 + aSeed.x * 40.0), cos(aTime * 0.7 + aSeed.y * 40.0)) * (0.25 + 0.35 * aSeed.z);
         float d = distance(p, cameraPosition);
         vec3 dir = normalize(fall), side = normalize(cross(dir, p - cameraPosition));
         float len = 0.75 + 0.5 * aSeed.w;
         float g = max(max(abs(p.x), abs(p.z)) > 750.0 ? -40.0 : skHeight(p.xz), aTide);
         vA = step(aSeed.w, uRate) * smoothstep(1.2, 3.5, d) * smoothstep(17.0, 9.0, d) * step(g, p.y);
         vQ = position.xy; vS = max(dot(normalize(p - cameraPosition), aSunDir), 0.0);
-        p += dir * position.y * len + side * position.x * (0.0035 + d * 0.0009);
+        if (snow) {
+          float size = 0.022 + 0.030 * fract(aSeed.x * 7.3) + d * 0.0011;
+          p += (vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * position.x + vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) * position.y) * size;
+        } else p += dir * position.y * len + side * position.x * (0.0035 + d * 0.0009);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, step(0.001, vA));
       }`, /* glsl */ `${ATM}\nvarying float vA, vS; varying vec2 vQ;
       void main() {
         float a = vA * (1.0 - abs(vQ.y) * 2.0) * (1.0 - abs(vQ.x) * 1.6) * 0.30;
+        if (aFlakes > 0.0) { gl_FragColor = vec4(aAmbSky * 0.85 + aSunCol * 0.16 + aHorizon * 0.25 + 0.03, vA * smoothstep(0.5, 0.12, length(vQ)) * 0.85); } else
         // in a sun shower every drop is lit, and those toward the sun blaze
         gl_FragColor = vec4(aHorizon * 1.15 + aAmbSky * 0.2 + aFlash * 0.8 + aSunCol * aRain * (0.10 + 0.9 * vS * vS * vS), a * (1.0 + aRain * (0.3 + vS)));
       }`);
@@ -393,8 +399,10 @@ export class Weather {
 
   update(dt: number, state: GameState) {
     const s = state.storm;
-    this.rate.value = Math.min(1, Math.max(0, (s - 0.42) / 0.43, 0.62 * this.atm.moods.shower));
-    this.rain.visible = this.splash.visible = this.rate.value > 0.01;
+    const flakes = this.atm.flakes;
+    this.rate.value = flakes > 0 ? flakes : Math.min(1, Math.max(0, (s - 0.42) / 0.43, 0.62 * this.atm.moods.shower));
+    this.rain.visible = this.rate.value > 0.01;
+    this.splash.visible = this.rain.visible && flakes <= 0;
     this.age += dt;
     // one bolt early in the title, one soon after play begins
     if (this.was && !state.cinematic) this.next = Math.min(this.next, this.age + 5);

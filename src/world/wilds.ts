@@ -197,6 +197,7 @@ export class Wilds {
             vec3 lc = vTone * (0.45 + 0.85 * leaf.g);
             float fl = leaf.b * vBloom;
             lc = mix(lc, ${vec(tones[2])} * (0.55 + 0.5 * leaf.g), smoothstep(0.35, 0.6, fl));
+            if (aSnow > 0.01) lc = mix(lc, vec3(0.74, 0.79, 0.86), aSnow * 0.62 * smoothstep(0.25, 0.85, (vec4(normalize(vNormal), 0.0) * viewMatrix).y) * smoothstep(0.30, 0.62, leaf.g));
             diffuseColor.rgb = lc * mix(1.0, 0.78, aStorm);`)
           .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
           .replace('#include <opaque_fragment>', /* glsl */ `

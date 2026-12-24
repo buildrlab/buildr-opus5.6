@@ -3,6 +3,7 @@ import type { Collider, Ctx, GameState, Spot, World } from '../core/types';
 import { room, shared } from './atmosphere';
 import { SNUG_FLOOR } from './island';
 import { Builder, makeBuiltMaterial, Surf } from './build';
+import { garland, lantern, wreath } from './yule';
 import { ATM } from './glsl';
 
 export type Thing = 'door' | 'map' | 'dresser' | 'bar' | 'fire';
@@ -339,6 +340,18 @@ export function makeSnug(ctx: Ctx, world: World): Snug {
     mesh.frustumCulled = false; mesh.renderOrder = 28; object.add(mesh); trash.push(g, m);
   }
 
+  // ---------------------------------------------------------------- Christmas
+  const yule = new THREE.Group();
+  {
+    const e = new Builder(ctx.rng('world/yule'), quality === 'low'), q = ctx.rng('world/yule/leaves'), sag = (x: number, z0: number, z1: number, y: number, dip: number) => Array.from({ length: 9 }, (_, k): [number, number, number] => { const t = k / 8; return [x, y - dip * 4 * t * (1 - t), z0 + (z1 - z0) * t]; });
+    e.at(0, 0, 0);
+    garland(e, q, sag(-3.24, 1.42, 0, 1.52, 0.10), [1, 0, 0], 0.115); garland(e, q, sag(-3.24, 0, -1.42, 1.52, 0.10), [1, 0, 0], 0.115);
+    wreath(e, q, [-3.42, 2.18, 0], [1, 0, 0], 0.24);
+    for (const x of [-0.7, 2.05]) for (const s of [-1, 1]) garland(e, q, sag(x + 0.10 * (x < 0 ? 1 : -1), s * 2.15, s * 0.1, 2.68, 0.16), [x < 0 ? 1 : -1, 0, 0], 0.13);
+    ([[-0.7, 2.24, -1.7, 0xc9352b], [-0.7, 2.18, -0.85, 0xe0a030], [-0.7, 2.24, 1.75, 0x2f8a55], [2.05, 2.24, -1.9, 0x2f8a55]] as const).forEach(([x, y, z, c]) => lantern(e, x, 2.66, y, z, c, 0));
+    yule.add(e.mesh(mat, false)); yule.visible = false; object.add(yule);
+  }
+
   const spot = (x: number, y: number, z: number, yaw: number): Spot => ({ position: new THREE.Vector3(x, y, z).add(AT), yaw });
   room.centre.copy(AT); room.half.set(X, EAVE, Z);
   room.fire.copy(fire).add(AT); lamps.forEach((l, i) => room.lamps[i].copy(l).add(AT));
@@ -373,6 +386,7 @@ export function makeSnug(ctx: Ctx, world: World): Snug {
     },
     update(_dt, state) {
       if (!inside) return;
+      yule.visible = !!state.christmas;
       for (const [o] of hid) o.visible = false;
       const t = state.time, f = 0.86 + 0.09 * Math.sin(t * 9.1) * Math.sin(t * 5.3) + 0.06 * Math.sin(t * 13.7 + 1) * Math.sin(t * 3.1);
       room.flicker = flick.value = f;

@@ -10,7 +10,7 @@ import type { Rng } from '../../core/rng';
 import { clamp, damp, smooth, wrapAngle } from '../rig';
 import { evenAxis, sculpt, type Prim, type V3 } from '../sculpt';
 
-export type Species = 'gull' | 'gannet' | 'puffin' | 'wader' | 'lark' | 'owl' | 'petrel' | 'eagle';
+export type Species = 'gull' | 'gannet' | 'puffin' | 'wader' | 'lark' | 'owl' | 'petrel' | 'eagle' | 'swallow';
 
 interface Look {
   length: number;
@@ -135,6 +135,25 @@ const LOOKS: Record<Species, Look> = {
     tail: 0.06,
     tailColor: 0xf4f0e8,
     neck: [0, 0.03, 0.09],
+  },
+  swallow: {
+    length: 0.18,
+    span: 0.17,
+    chord: 0.062,
+    legs: 0.012,
+    cell: 0.0075,
+    prims: [
+      P(0, [0, 0, 0.025], [0, 0, -0.055], 0.0235, 0.01, 0.02),
+      P(1, [0, 0.007, 0.045], [0, 0.008, 0.052], 0.0185, 0.0165, 0.02),
+      P(2, [0, 0.005, 0.07], [0, 0.004, 0.077], 0.0055, 0.003, 0.006),
+    ],
+    body: (_x, y, z, ny) => (z > 0.04 && y < 0.006 ? 0x9c3a22 : ny > -0.1 ? 0x18264d : 0xf3e6d2),
+    wingTop: 0x1a2850,
+    wingTip: 0x12151f,
+    legColor: 0x2a2422,
+    tail: 0.03,
+    tailColor: 0x17223f,
+    neck: [0, 0.002, 0.035],
   },
   lark: {
     length: 0.18,
@@ -341,6 +360,47 @@ export function birdGeometry(sp: Species): THREE.BufferGeometry {
       idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
     }
   }
+  // Two long streamers.
+  if (sp === 'swallow')
+    for (const s of [1, -1]) {
+      const base = pos.length / 3;
+      c.setHex(L.tailColor);
+      for (let i = 0; i <= 4; i++) {
+        const t = i / 4;
+        const w = 0.0085 * (1 - t * 0.85);
+        for (const r of [1, -1]) {
+          pos.push(s * (0.008 + 0.026 * t + 0.012 * t * t + w * r), 0.006, -0.058 - 0.085 * t);
+          nor.push(0, 1, 0);
+          col.push(c.r, c.g, c.b);
+          part.push(0, 0);
+        }
+      }
+      for (let i = 0; i < 4; i++) {
+        const k = base + i * 2;
+        idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+      }
+    }
+  // A mackerel held by the middle, for a gull that has stolen one
+  if (sp === 'gull')
+    for (const g of [
+      new THREE.SphereGeometry(1, 8, 6).scale(0.1, 0.024, 0.016).translate(0.01, 0.05, 0.292),
+      new THREE.ConeGeometry(0.026, 0.045, 4)
+        .scale(1, 1, 0.3)
+        .rotateZ(-Math.PI / 2)
+        .translate(-0.1, 0.05, 0.292),
+    ]) {
+      const base = pos.length / 3;
+      const a = g.attributes;
+      for (let i = 0; i < a.position.count; i++) {
+        pos.push(a.position.getX(i), a.position.getY(i), a.position.getZ(i));
+        nor.push(a.normal.getX(i), a.normal.getY(i), a.normal.getZ(i));
+        c.setHex(a.normal.getY(i) > 0.3 ? 0x2f5a62 : 0xdfe8ea);
+        col.push(c.r, c.g, c.b);
+        part.push(5, 1);
+      }
+      for (const k of g.index!.array) idx.push(base + k);
+      g.dispose();
+    }
   // A row of sand eels across the bill, for the puffins that have been fishing
   if (sp === 'puffin')
     for (let f = 0; f < 5; f++) {
@@ -468,7 +528,7 @@ export function birdMaterial(sp: Species): THREE.MeshStandardMaterial {
   return m;
 }
 
-type Plan = 'ground' | 'soar' | 'land' | 'dive' | 'float' | 'hover';
+type Plan = 'ground' | 'soar' | 'land' | 'dive' | 'float' | 'hover' | 'raid' | 'mob' | 'skim';
 interface Bird {
   i: number;
   sp: Species;
@@ -497,6 +557,8 @@ interface Bird {
   here: number;
   walkYaw: number;
   walk: number;
+  /** Seconds it will still have the fish it took. */
+  loot: number;
 }
 
 const v = new THREE.Vector3();
@@ -553,7 +615,7 @@ export class Flock {
       const b: Bird = {
         i,
         sp,
-        plan: fly ? 'soar' : sp === 'lark' ? 'hover' : 'ground',
+        plan: sp === 'swallow' ? 'skim' : fly ? 'soar' : sp === 'lark' ? 'hover' : 'ground',
         p: h.clone(),
         v: new THREE.Vector3(),
         home: h.clone(),
@@ -578,6 +640,7 @@ export class Flock {
         here: 0,
         walkYaw: rng() * 6.28,
         walk: 0,
+        loot: 0,
       };
       if (fly) {
         b.p.y += b.alt;
@@ -596,6 +659,142 @@ export class Flock {
 
   startle(at: THREE.Vector3, r: number) {
     for (const b of this.birds) if (b.plan === 'ground' && b.p.distanceTo(at) < r) this.launch(b, at);
+  }
+  private mark: THREE.Vector3 | null = null;
+  private take: (() => void) | null = null;
+  private thief: Bird | null = null;
+  /** Sends the nearest bird on the wing after what is at `at`. Returns where the bird is, live, or null if none is handy. */
+  raid(at: THREE.Vector3, take: () => void): THREE.Vector3 | null {
+    if (this.presence < 0.3 || this.thief) return null;
+    let best: Bird | null = null;
+    let least = 95;
+    for (const b of this.birds) {
+      const d = b.p.distanceTo(at);
+      if (b.here < 1 || b.plan !== 'soar' || d < 12 || d > least) continue;
+      least = d;
+      best = b;
+    }
+    if (!best) return null;
+    best.plan = 'raid';
+    best.t = 16;
+    this.mark = at;
+    this.take = take;
+    this.thief = best;
+    return best.p;
+  }
+  private rob(b: Bird, dt: number, world: World, st: GameState) {
+    b.loot = Math.max(0, b.loot - dt);
+    const chased = b === this.thief;
+    let speed = 10.5;
+    if (b.plan === 'raid') {
+      v.copy(this.mark!);
+      const d = Math.hypot(b.p.x - v.x, b.p.z - v.z);
+      v.y += 0.12 + Math.max(0, d - 2.5) * 0.36;
+      speed = clamp(3.6 + d * 0.6, 3.6, 11);
+      if (st.player.position.distanceTo(this.mark!) < 3.2) b.t = Math.min(b.t, 0);
+      if (d < 0.45 && Math.abs(b.p.y - this.mark!.y) < 0.75) {
+        b.loot = 15;
+        b.plan = 'mob';
+        b.t = 13;
+        b.v.y = 3.5;
+        this.take?.();
+        // The others have seen.
+        let n = 0;
+        for (const o of this.birds)
+          if (n < 2 && o !== b && o.here >= 1 && o.plan === 'soar' && o.p.distanceTo(b.p) < 110) {
+            o.plan = 'mob';
+            o.t = 9 + n;
+            n++;
+          }
+      } else if (b.t < 0) {
+        b.plan = 'soar';
+        b.t = 8;
+        this.thief = null;
+        return;
+      }
+    } else {
+      const T = this.thief;
+      if (b.t < 0 || !T || (!chased && T.plan !== 'mob')) {
+        b.plan = 'soar';
+        b.t = 8;
+        if (chased) this.thief = null;
+        return;
+      }
+      if (chased) {
+        // Up and round and round, twisting to shake them off.
+        const a = this.time * 1.5 * b.dir;
+        v.set(
+          this.mark!.x + Math.sin(a) * 13,
+          this.mark!.y + clamp((13 - b.t) * 1.5, 1.5, 13) + 1.5 * Math.sin(this.time * 2.7),
+          this.mark!.z + Math.cos(a) * 13,
+        );
+        speed = 10;
+      } else {
+        v.copy(T.p);
+        v.y += 0.5;
+        speed = clamp(8 + b.p.distanceTo(T.p) * 0.7, 9, 15);
+        if (this.rng() < dt * 0.5) this.ctx.events.emit('wildlife:call', { kind: 'gull', position: b.p });
+      }
+    }
+    w.subVectors(v, b.p);
+    w.multiplyScalar(speed / (w.length() || 1));
+    const ox = b.v.x;
+    const oz = b.v.z;
+    b.v.lerp(w, 1 - Math.exp(-(b.plan === 'raid' ? 2.8 : 2.2) * dt));
+    b.p.addScaledVector(b.v, dt);
+    this.clearOf(b, 3, dt);
+    const ground = Math.max(world.heightAt(b.p.x, b.p.z), st.tide) + 0.35;
+    if (b.p.y < ground) b.p.y = ground;
+    this.lean(b, ox, oz, dt);
+    const brake = b.plan === 'raid' && speed < 6;
+    b.pitch = damp(b.pitch, clamp(b.v.y * 0.05, -0.6, 0.6) + (brake ? 0.5 : 0), 6, dt);
+    b.flapA = damp(b.flapA, b.plan === 'raid' && !brake ? 0.12 : 1, 6, dt);
+    b.phase += dt * 24;
+    b.fold = damp(b.fold, b.plan === 'raid' && !brake ? 0.22 : 0, 5, dt);
+  }
+  /** Low and fast after flies, round whoever is out walking, and never still. */
+  private skim(b: Bird, dt: number, st: GameState, world: World) {
+    const pl = st.player.position;
+    const near = Math.hypot(pl.x - b.home.x, pl.z - b.home.z) < 42 && st.player.mode === 'walk';
+    const c = near ? pl : b.home;
+    const a = this.time * (0.62 + 0.05 * (b.i % 5)) * b.dir + b.i * 1.9;
+    const r = 7 + b.r * (0.7 + 0.3 * Math.sin(this.time * 0.17 + b.i));
+    v.set(c.x + Math.sin(a) * r, 0, c.z + Math.sin(a * 2 + b.i) * r * 0.62);
+    const high = Math.pow(0.5 + 0.5 * Math.sin(this.time * 0.43 + b.i * 2.3), 3);
+    v.y = Math.max(world.heightAt(v.x, v.z), st.tide) + 0.55 + b.alt * high;
+    w.subVectors(v, b.p);
+    const d = w.length() || 1;
+    w.multiplyScalar(clamp(5 + d * 1.4, 7, 14) / d);
+    const ox = b.v.x;
+    const oz = b.v.z;
+    b.v.lerp(w, 1 - Math.exp(-3.4 * dt));
+    b.p.addScaledVector(b.v, dt);
+    this.clearOf(b, 2.2, dt);
+    v.subVectors(b.p, pl);
+    v.y -= 0.9;
+    const off = v.length() || 1;
+    if (off < 1.6) b.p.addScaledVector(v, ((1.6 - off) / off) * (1 - Math.exp(-12 * dt)));
+    const f = 0.5;
+    const floor = Math.max(world.heightAt(b.p.x, b.p.z), world.heightAt(b.p.x + b.v.x * 0.12, b.p.z + b.v.z * 0.12), st.tide) + f;
+    if (b.p.y < floor) b.p.y = damp(b.p.y, floor, 14, dt);
+    this.lean(b, ox, oz, dt);
+    b.pitch = damp(b.pitch, clamp(b.v.y * 0.09, -0.7, 0.7), 8, dt);
+    // A few quick beats, then a glide with the wings drawn in.
+    const beat = Math.sin(this.time * 2.6 + b.i * 2.7) > -0.1;
+    b.flapA = damp(b.flapA, beat ? 0.95 : 0.02, 14, dt);
+    b.fold = damp(b.fold, beat ? 0.06 : 0.34, 10, dt);
+    b.phase += dt * 44;
+  }
+  private clearOf(b: Bird, room: number, dt: number) {
+    v.subVectors(b.p, this.ctx.camera.position);
+    const off = v.length() || 1;
+    if (off < room) b.p.addScaledVector(v, ((room - off) / off) * (1 - Math.exp(-14 * dt)));
+  }
+  private lean(b: Bird, ox: number, oz: number, dt: number) {
+    const yaw = Math.atan2(b.v.x, b.v.z);
+    const turn = wrapAngle(yaw - Math.atan2(ox, oz)) / Math.max(dt, 1e-3);
+    b.yaw = wrapAngle(b.yaw + wrapAngle(yaw - b.yaw) * (1 - Math.exp(-10 * dt)));
+    b.roll = damp(b.roll, clamp(turn * 0.5, -1.3, 1.3), 7, dt);
   }
   /** All rise together, for the big moments. */
   rise() {
@@ -652,7 +851,7 @@ export class Flock {
       else this.flyOn(b, dt, st, world);
       ball.center.copy(b.p);
       if (!frustum.intersectsSphere(ball) || d2 > this.far * this.far) continue;
-      const size = b.size * (this.opt.wheel ? 1.75 : b.sp === 'petrel' ? 1.9 : b.sp === 'lark' ? 1.25 : 1.12);
+      const size = b.size * (this.opt.wheel ? 1.75 : b.sp === 'petrel' ? 1.9 : b.sp === 'swallow' ? 1.45 : b.sp === 'lark' ? 1.25 : 1.12);
       e.set(-b.pitch, b.yaw, -b.roll);
       q.setFromEuler(e);
       v.copy(b.p);
@@ -667,7 +866,7 @@ export class Flock {
         b.fold,
         b.head,
       );
-      const fish = this.sp === 'puffin' && b.i % 3 === 0 && !this.opt.wheel ? 2 : 0;
+      const fish = this.sp === 'puffin' && b.i % 3 === 0 && !this.opt.wheel ? 2 : b.loot > 0 ? 2 : 0;
       this.more.setXYZW(k, b.step, b.stepA, (b.plan === 'ground' ? 0 : 1) + fish, b.headYaw);
       k++;
     }
@@ -748,6 +947,9 @@ export class Flock {
     b.stepA = damp(b.stepA, 0, 10, dt);
     b.head = damp(b.head, 0, 4, dt);
     b.headYaw = damp(b.headYaw, Math.sin(this.time * 0.7 + b.i * 2) * 0.35, 4, dt);
+    if (b.plan === 'skim') return this.skim(b, dt, st, world);
+    if (b.plan === 'raid' || b.plan === 'mob') return this.rob(b, dt, world, st);
+    b.loot = Math.max(0, b.loot - dt);
     let speed = this.sp === 'gannet' ? 12.5 : this.sp === 'puffin' ? 13 : this.sp === 'lark' ? 4 : this.sp === 'petrel' ? 7.5 : 9;
     if (b.plan === 'hover') {
       // a lark climbs, hangs singing, then drops

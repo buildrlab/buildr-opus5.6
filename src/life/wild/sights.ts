@@ -7,7 +7,7 @@ import type { Roam } from './roam';
 type Each = (kind: SightKind, middle: THREE.Vector3, size: number) => void;
 
 /** Height of the middle of the body above the feet, and the longest side, both for a size of 1. */
-const BODY: Record<Exclude<SightKind, 'puffin' | 'gannet' | 'gull' | 'eagle' | 'owl'>, [number, number]> = {
+const BODY: Record<Exclude<SightKind, 'puffin' | 'gannet' | 'gull' | 'eagle' | 'owl' | 'swallow'>, [number, number]> = {
   dog: [0.4, 1.05],
   sheep: [0.5, 1.15],
   pony: [0.95, 2.0],
@@ -18,6 +18,7 @@ const BODY: Record<Exclude<SightKind, 'puffin' | 'gannet' | 'gull' | 'eagle' | '
   hare: [0.2, 0.55],
   seal: [0.25, 1.6],
   crab: [0.05, 0.25],
+  otter: [0.16, 1.1],
   dolphin: [0, 2.4],
   whale: [0, 11],
   shark: [0.2, 7.4],
@@ -63,6 +64,8 @@ export class Sights {
         ? 1.6 * size
         : this.kind === 'dolphin'
           ? 0.15
+          : this.kind === 'otter'
+            ? 0.3
           : this.kind === 'seal'
             ? 0.75
             : this.kind === 'shark'
@@ -81,7 +84,7 @@ export class Sights {
     this.kind = 'dog';
     this.stood(d.x, d.y, d.z, 1);
     const W = this.wild;
-    for (const h of [W.sheep, W.hares, W.seals, W.crabs, W.dolphins, W.whales, W.bow, W.peepers, W.shark]) {
+    for (const h of [W.sheep, W.hares, W.seals, W.crabs, W.dolphins, W.whales, W.bow, W.peepers, W.shark, W.otters]) {
       if (h.presence <= 0.001) continue;
       this.kind = h.kind as SightKind;
       h.each(this.stood);
@@ -94,10 +97,10 @@ export class Sights {
       }
     }
     for (const f of W.flocks) {
-      if ((f.sp !== 'gull' && f.sp !== 'gannet' && f.sp !== 'puffin') || f.presence <= 0.01) continue;
+      if ((f.sp !== 'gull' && f.sp !== 'gannet' && f.sp !== 'puffin' && f.sp !== 'swallow') || f.presence <= 0.01) continue;
       for (const b of f.birds) {
         if (b.here < 0.3 || b.p.y < tide - 0.3) continue;
-        const wide = f.sp === 'gannet' ? 1.9 : f.sp === 'gull' ? 1.35 : 0.6;
+        const wide = f.sp === 'gannet' ? 1.9 : f.sp === 'gull' ? 1.35 : f.sp === 'swallow' ? 0.5 : 0.6;
         const long = f.sp === 'gannet' ? 0.95 : f.sp === 'gull' ? 0.6 : 0.3;
         const loaf = b.plan === 'ground';
         this.see(f.sp, b.p.x, b.p.y + (loaf ? long * 0.4 : 0), b.p.z, (loaf ? long : wide) * b.size * 1.12);

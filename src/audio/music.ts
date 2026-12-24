@@ -13,7 +13,7 @@ import { Maker, phrases, type Phrase } from './lines';
 import type { Singer } from './throat';
 import type { GuestKind, Sitting } from './guest';
 import { Company, type Hush } from './company';
-import { allIn } from './song';
+import { allIn, carol } from './song';
 import { TIME, TUNES, lilt, playSet, type Band, type Kind } from './trad';
 
 /** How each player sits in the mix. `tail` is how long the sound takes to leave when the note
@@ -326,6 +326,7 @@ export class Music {
   private yardSet(): Piece {
     const n = this.yardSets++;
     if (n % 4 === 1) return allIn(FIVE, this.rng);
+    if (n % 8 === 2 && this.season !== 'none') return carol(FIVE, this.rng);
     const kind = YARD_SETS[n % YARD_SETS.length]!;
     const tunes = n === 0 ? ['The Lamp on the Strand', 'The Kesh'].map((name) => TUNES.find((t) => t.name === name)!) : this.tunes(kind, kind === 'jig' || kind === 'reel' ? 2 : 1);
     const all: Instrument[] = ['concertina', 'fiddle', 'flute', 'pipes'];
@@ -343,7 +344,7 @@ export class Music {
       this.rest = now;
     }
     if (!on || this.take || now < this.rest) return;
-    const names = TITLE_SETS[this.titleSets % TITLE_SETS.length]!;
+    const names = this.season !== 'none' && this.titleSets % TITLE_SETS.length === 0 ? [this.season === 'wren' ? 'Hunt the Wren' : 'Apples in Winter', 'The Kesh'] : TITLE_SETS[this.titleSets % TITLE_SETS.length]!;
     const all: Instrument[] = ['fiddle', 'flute', 'concertina', 'pipes'];
     const melody = all.map((_, i) => all[(i + this.titleSets) % all.length]!);
     // Nobody lifts a bow until there is something to play. The first set needs only the two who start it; the rest are made while they do.
@@ -526,7 +527,7 @@ export class Music {
     const out: (typeof TUNES)[number][] = [];
     while (out.length < count) {
       let left = this.unplayed.get(kind);
-      if (!left?.length) this.unplayed.set(kind, left = TUNES.filter((t) => t.kind === kind));
+      if (!left?.length) this.unplayed.set(kind, left = TUNES.filter((t) => t.kind === kind && !t.kept));
       // A fresh bag must not open with the tune that emptied the last one.
       const fresh = left.filter((t) => !out.includes(t) && !(left.length > 1 && t === this.latest.get(kind)));
       if (!fresh.length) break;
@@ -565,6 +566,8 @@ export class Music {
       const tune = TUNES.find((t) => t.name === ours)!;
       return playSet([{ ...tune, kind: 'row' }], { band: this.band('row'), times: 2 }, rng);
     }
+    const festive = this.festive();
+    if (festive) return festive;
     if (this.mood === 'match' || this.mood === 'pub') {
       // Nobody hears the song until the five of them have somebody to sing it to.
       if (this.mood === 'pub' && this.phase === 'after' && this.sang < n - 3 && rng() < 0.4) { this.sang = n; return allIn(this.band('jig').melody, rng); }
@@ -578,6 +581,44 @@ export class Music {
     const roll = rng() * (this.slowLast ? 0.8 : 1);
     if (this.mood === 'shore') return this.session(roll < 0.6 ? 'hornpipe' : roll < 0.8 ? 'jig' : 'air');
     return this.session(roll < 0.58 ? 'jig' : roll < 0.72 ? 'polka' : roll < 0.84 ? 'hornpipe' : 'air');
+  }
+
+  private season: 'none' | 'christmas' | 'wren' = 'none';
+  /** The carol out of doors, the carol in the pub, and what they have had since. */
+  private carolled = false;
+  private sungCarol = false;
+  private feasts = 0;
+  private feastAt = -9;
+
+  /** What the time of year asks for, if it asks for anything. */
+  private festive(): Piece | undefined {
+    if (this.season === 'none' || this.mood === 'match') return undefined;
+    const { rng, mood } = this;
+    if (mood === 'pub') {
+      if (!this.sungCarol) { this.sungCarol = true; this.feastAt = this.turn; return carol(this.band('jig').melody, rng); }
+    } else if (!this.carolled) {
+      // The first quiet thing she hears.
+      this.carolled = true;
+      this.feastAt = this.turn;
+      this.slowLast = true;
+      return this.named('The Wexford Carol', 1);
+    }
+    // After that, one in every few. On the day of the wren it is mostly the wren.
+    const wren = this.season === 'wren';
+    if (mood === 'still' || this.turn - this.feastAt < (wren ? (this.feasts ? 3 : 1) : 4)) return undefined;
+    this.feastAt = this.turn;
+    this.slowLast = false;
+    const n = this.feasts++;
+    if (wren && n % 3 !== 2) return this.named('Hunt the Wren', 2);
+    return n % 2 ? this.named('Apples in Winter', 2) : this.named('Christmas Eve', 2);
+  }
+
+  private named(name: string, times: number): Piece {
+    const tune = TUNES.find((t) => t.name === name)!;
+    const band = this.band(tune.kind), bag = this.unplayed.get(tune.kind);
+    // It has had its turn, if it is one they play all year.
+    if (bag?.includes(tune)) bag.splice(bag.indexOf(tune), 1);
+    return playSet([tune], { band: name === 'Hunt the Wren' ? { ...band, drum: true } : band, times, pace: tune.kind === 'air' ? 0.94 : 1 }, this.rng);
   }
 
   private keepers(n: number): Piece {
@@ -618,6 +659,48 @@ export class Music {
     [38, 45, 50, 57, 62, 69, 74, 81, 86].forEach((midi, i) => this.strike({ at: 0, part: 'harp', midi, length: 3.4 - i * 0.1, force: 0.5 + 0.035 * i }, now + i * 0.085 + i * i * 0.004, 1));
   }
 
+  /** Something has come up out of the ground: a question, and then the answer to it. */
+  onFind() {
+    if (this.busy) return;
+    const now = this.mixer.ac.currentTime + 0.12;
+    ([[69, 0], [74, 0.14], [73, 0.28], [76, 0.62], [81, 0.76]] as const).forEach(([midi, t], i) => this.strike({ at: 0, part: 'harp', midi, length: 2.6, force: 0.5 + 0.05 * i }, now + t, 1));
+    this.strike({ at: 0, part: 'glass', midi: 86, length: 2.6, force: 0.42 }, now + 0.92, 1);
+  }
+
+  /** The board on Pattern Day: a fiddler calling people in from the fields. It climbs a step for each game done. */
+  onBoard(done: number, total: number) {
+    if (this.busy) return;
+    const now = this.mixer.ac.currentTime + 0.12, unit = 0.115, over = total > 0 && done >= total;
+    const run = over ? [62, 66, 69, 74, 78, 76, 74, 78, 81, 86] : done % 2 ? [74, 73, 74, 76, 78] : [69, 71, 73, 74, 81];
+    this.hushed = now + run.length * unit + 0.9;
+    for (const g of this.sounding) { g.gain.cancelScheduledValues(now); g.gain.setTargetAtTime(0.3, now - 0.05, 0.05); g.gain.setTargetAtTime(1, this.hushed, 0.3); }
+    run.forEach((midi, i) => {
+      const last = i === run.length - 1;
+      for (const part of ['fiddle', 'tin'] as const) this.strike({ at: 0, part, midi: midi + (part === 'tin' && midi < 80 ? 12 : 0), length: last ? 0.9 : unit * 0.96, force: last ? 0.8 : 0.64 }, now + lilt('jig', i) * unit, 1);
+    });
+    const land = now + lilt('jig', run.length - 1) * unit;
+    [38, 57, 62, 66].forEach((midi, i) => this.strike({ at: 0, part: 'bouzouki', midi, length: 1.6, force: 0.55 }, land + i * 0.014, 1));
+    for (const [t, stick] of [[0, 2], [3 * unit, 2]] as const) this.strike({ at: 0, part: 'bodhran', midi: stick, length: 1, force: 0.4 }, now + t, 1);
+    this.strike({ at: 0, part: 'bodhran', midi: 1, length: 1, force: 0.75 }, land, 1);
+  }
+
+  /** The sun in the tomb. One low note that has been there all along, and light coming up the wall over it. */
+  onSunrise() {
+    if (this.busy) return;
+    this.fade(2.5);
+    this.galloping = false;
+    const now = this.mixer.ac.currentTime + 0.4;
+    this.rest = now + 24;
+    const long: [Instrument, number, number, number, number][] = [
+      ['cello', 38, 0, 9, 0.36], ['cello', 45, 2.5, 9, 0.32], ['cello', 38, 8.6, 9, 0.44], ['cello', 50, 9, 8.4, 0.34],
+      ['voice', 62, 5, 5, 0.3], ['voice', 69, 9.2, 7.6, 0.4], ['voice', 74, 11.4, 5.6, 0.34],
+    ];
+    for (const [part, midi, t, length, force] of long) this.strike({ at: 0, part, midi, length, force }, now + t, 1);
+    // One stone after another catches it.
+    [50, 57, 62, 66, 69, 74, 78, 81, 86].forEach((midi, i) => this.strike({ at: 0, part: 'harp', midi, length: 4, force: 0.34 + 0.035 * i }, now + 6 + 0.42 * i, 1));
+    for (const [midi, t] of [[81, 7.2], [86, 9.8], [90, 12.2]] as const) this.strike({ at: 0, part: 'glass', midi, length: 3.4, force: 0.42 }, now + t, 1);
+  }
+
   /** The first picture of somebody. Three notes on the harp, going up, like a page being turned to. */
   onPage(wait = 0.3) {
     if (this.busy) return;
@@ -625,6 +708,10 @@ export class Music {
     [62, 69, 74, 81].forEach((midi, i) => this.strike({ at: 0, part: 'harp', midi, length: 2.6, force: 0.55 + 0.05 * i }, now + i * 0.11, 1));
     this.strike({ at: 0, part: 'glass', midi: 86, length: 2.4, force: 0.4 }, now + 0.44, 1);
   }
+
+  private racingUntil = -1;
+  /** Somebody is alongside, and it matters. */
+  onRace(on: boolean) { this.racingUntil = on ? this.mixer.ac.currentTime + 9 : -1; }
 
   private rowed = 0;
   private pulledAt = -1e9;
@@ -635,12 +722,16 @@ export class Music {
     const gap = now - this.pulledAt;
     this.pulledAt = now;
     if (gap > 1.2 && gap < 3) this.pull += (gap - this.pull) * 0.55;
+    // Down with the oars, and a tick on the rim half way to where they go down again.
+    const racing = now < this.racingUntil;
+    this.strike({ at: 0, part: 'bodhran', midi: 1, length: 1, force: racing ? 0.62 : 0.34 }, now + 0.004, 1);
+    if (racing && !this.busy) this.strike({ at: 0, part: 'bodhran', midi: 3, length: 1, force: 0.34 }, now + this.pull / 2, 1);
     const t = this.take;
     if (t?.piece.session !== 'row' || now < t.start) return;
     const at = (now - t.start) / t.beat;
     // How far off the beginning of a bar the pull fell: -0.5 to 0.5.
     const off = ((at / 6 + 0.5) % 1) - 0.5;
-    const beat = (Math.min(2.3, Math.max(1.5, this.pull)) / 6) * (1 + 0.5 * off);
+    const beat = (Math.min(2.3, Math.max(1.3, this.pull)) / 6) * (1 + 0.5 * off);
     t.beat = beat;
     t.start = now - at * beat;
   }
@@ -921,6 +1012,7 @@ export class Music {
     }
     const dt = Math.min(0.1, Math.max(0, now - this.before));
     this.before = now;
+    this.season = state.wrenDay ? 'wren' : state.christmas ? 'christmas' : 'none';
     this.onTitle(!!state.title, now);
     if (this.leaving && now - this.leaving > 0.5) this.stopSession();
     this.onInside(state, now);

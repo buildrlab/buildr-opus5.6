@@ -41,6 +41,7 @@ export class PatternDay {
     const best = bestOf(day);
     const n = running(day);
     const note = [best === null ? '' : `Your best today is ${best}.`, n > 1 ? `${n} days running.` : ''].join(' ').trim();
+    this.deps.events.emit('pattern:board', { done: 0, total: this.list.length });
     return new Promise((done) => {
       board.show({
         title: 'Pattern Day', date: dateOf(day), list: this.list, next: 0, note,
@@ -78,6 +79,7 @@ export class PatternDay {
         e.note = got ? got.note : 'Left early';
         const last = i === list.length - 1;
         let pick = '';
+        deps.events.emit('pattern:board', { done: i + 1, total: list.length + 1 });
         deps.board.show({
           title: e.name, date: got ? got.note : 'You left before the end', list, next: i + 1, just: i, note: '', text: '',
           buttons: [
@@ -100,6 +102,7 @@ export class PatternDay {
     const best = keep(deps.day, score);
     const n = running(deps.day);
     let pick = '';
+    deps.events.emit('pattern:board', { done: list.length, total: list.length });
     deps.board.show({
       title: `${score} of ${list.length * 100}`, date: dateOf(deps.day), list, next: list.length, text: verdict(score, list.length * 100),
       note: [before === null ? '' : best ? `Better than your ${before} earlier.` : `Your best today is ${before}.`, n > 1 ? `${n} days running.` : '', 'There’s a new one tomorrow.'].join(' ').trim(),

@@ -4,6 +4,7 @@ import { clamp } from './rig';
 import { Bits } from './bits';
 import { DogBrain } from './dog/brain';
 import { buildDog } from './dog/model';
+import { Shades } from './shades';
 import { Toy } from './dog/toy';
 import { DogMotion } from './dog/motion';
 import { Nav, insideCollider } from './nav';
@@ -37,7 +38,7 @@ export interface LifeInternals {
   toy: Toy;
 }
 
-export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca; toy: Toy } {
+export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca; toy: Toy; crews: People['crews'] } {
   const world = ctx.world!;
   const object = new THREE.Group();
   object.name = 'life';
@@ -159,6 +160,62 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
     stop: () => (mind.racing = null),
   });
   object.add(people.object);
+  wild.raids.marks.unshift({ at: () => people.fish, taken: (thief) => people.robbed(thief) });
+  roam.hares = wild.hares;
+  wild.hares.near(roam.bands.filter((b) => b.kind === 'fox').map((b) => roam.spot(b.home, 16, 26, 0.5, ctx.rng('leverets')) ?? b.home));
+  const shades = new Shades(world);
+  object.add(shades.mesh);
+  /** Half the width and length of what each kind puts on the ground, and how high its middle rides. */
+  const PRINTS: Record<string, [number, number]> = {
+    sheep: [0.34, 0.55],
+    hare: [0.15, 0.26],
+    otter: [0.17, 0.4],
+    seal: [0.42, 0.95],
+    crab: [0.1, 0.07],
+  };
+  let print = PRINTS.hare;
+  let sea = 0;
+  const pressed = (x: number, y: number, z: number, size: number, yaw: number) => {
+    const g = world.heightAt(x, z);
+    if (g > sea - 0.03) shades.put(ctx.camera.position, x, g, z, yaw, print[0] * size, print[1] * size, 0.78, Math.max(0, y - g));
+  };
+  const tread = (o: THREE.Object3D, yaw: number, wide: number, long: number, off: number) => {
+    v.setFromMatrixPosition(o.matrixWorld);
+    const f = floorAt(v.x, v.z, v.y);
+    if (f > sea - 0.03)
+      shades.put(
+        ctx.camera.position,
+        v.x + Math.sin(yaw) * off,
+        f,
+        v.z + Math.cos(yaw) * off,
+        yaw,
+        wide,
+        long,
+        0.72,
+        Math.max(0, v.y - f - 0.1),
+      );
+  };
+  const press = (st: GameState) => {
+    sea = st.tide;
+    shades.begin();
+    if (!st.player.riding && st.player.mode === 'walk')
+      for (const side of ['ankleL', 'ankleR']) tread(keeperModel.rig.get(side), st.player.yaw, 0.2, 0.3, 0.05);
+    if (!dog.carried && dog.swim < 0.3) {
+      for (const f of dog.feet) {
+        const g = floorAt(f.shown.x, f.shown.z, f.shown.y);
+        if (g > sea - 0.03)
+          shades.put(ctx.camera.position, f.shown.x, g, f.shown.z, dog.yaw, 0.12, 0.14, 0.7, Math.max(0, f.shown.y - g - 0.03));
+      }
+    }
+    for (const p of people.list)
+      if (p.body && p.here) for (const side of ['ankleL', 'ankleR']) tread(p.body.folk.rig.get(side), p.yaw, 0.2, 0.3, 0.05);
+    for (const h of [wild.otters, wild.hares, wild.sheep, wild.seals, wild.crabs]) {
+      if (h.presence <= 0.001) continue;
+      print = PRINTS[h.kind];
+      h.each(pressed);
+    }
+    shades.end();
+  };
   const toy = new Toy(
     ctx,
     world,
@@ -187,6 +244,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
     session: (spot, on) => session.set(spot, on),
     racers,
     people,
+    crews: people.crews,
     toy,
     puca,
     flock: {
@@ -278,10 +336,12 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
       // By the pub's windows his lamp has little to add.
       const yard = ctx.world?.sites.cottage;
       dogModel.lamp.update(dt, st, yard ? clamp(1.6 - st.dog.position.distanceTo(yard.position) / 16) : 0);
+      dogModel.festive(!!st.christmas);
       dogModel.detail(ctx.camera.position.distanceTo(dog.headWorld));
       bits.update(dt);
       wild.flame.copy(keeper.flameWorld);
       wild.update(dt, st, mind);
+      press(st);
 
       st.dog.position.copy(ride ? st.player.position : dog.position);
       st.dog.mood = mind.mood;
@@ -299,6 +359,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
       puca.dispose();
       people.dispose();
       toy.dispose();
+      shades.dispose();
       flock?.dispose();
       shop.dispose();
       bits.dispose();

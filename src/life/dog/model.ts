@@ -1,3 +1,4 @@
+import { holly } from '../festive';
 import * as THREE from 'three';
 import { settle } from '../steady';
 import { coatMaterial, coatShown, growCoat } from './coat';
@@ -56,6 +57,8 @@ export interface DogModel {
   tongue: THREE.Object3D;
   brows: THREE.Object3D[];
   scarf: THREE.Mesh;
+  /** Holly on his neckerchief. */
+  festive(on: boolean): void;
   bib: Cloth;
   /** Lives in world space. */
   bibMesh: THREE.Mesh;
@@ -299,6 +302,20 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
   lamp.object.position.set(hook.x - nk.x, hook.y - nk.y, hook.z - nk.z);
   trash.push(lamp);
   rig.get('nape').add(lamp.object);
+  // A sprig of holly beside the knot, where it can be seen from behind him.
+  let sprig: THREE.Mesh | null = null;
+  const festive = (on: boolean) => {
+    if (on && !sprig) {
+      sprig = holly(trash);
+      const at = collar(2.45, 0.168, 0.03);
+      sprig.position.set(at.x - nk.x, at.y - nk.y, at.z - nk.z);
+      const out = collar(2.45, 1, 0.55).sub(COLLAR.centre).normalize();
+      sprig.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), out);
+      sprig.scale.setScalar(1.25);
+      rig.get('nape').add(sprig);
+    }
+    if (sprig) sprig.visible = on;
+  };
   const bibRest = bibShape();
   const bib = new Cloth(BIB, BIB, false, bibRest);
   const bibColor = new Float32Array(BIB * BIB * 3);
@@ -325,6 +342,7 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
     tongue,
     brows,
     scarf,
+    festive,
     bib,
     bibMesh,
     bibRest,

@@ -33,6 +33,24 @@ export class Currach {
     for (let i = 0; i < 4; i++) mixer.play('drip', (0.12 - 0.02 * i) * this.vary(0.3), { rate: 1.1 * this.vary(0.25), pan: i % 2 ? 0.6 : -0.6, delay: 1 + 0.11 * i * this.vary(0.4) });
   }
 
+  /** On the beat, and how nearly. A perfect one rings, because the whole boat agrees about it. */
+  bite(quality: number) {
+    const { mixer } = this;
+    const q = Math.min(1, Math.max(0, quality));
+    mixer.play('pull', 0.16 + 0.2 * q, { rate: (1.1 + 0.2 * q) * this.vary(0.04), room: 0.08 });
+    mixer.play('plop', 0.1 + 0.12 * q, { rate: 0.95 * this.vary(0.05), room: 0.1 });
+    if (q < 0.6) mixer.play('splash', 0.12 * (1 - q), { rate: 1.5 * this.vary(0.1) });
+  }
+
+  /** The blade goes in sideways and the handle comes back to meet her. */
+  crab() {
+    const { mixer } = this;
+    mixer.play('oar', 0.42, { rate: 0.82 * this.vary(0.05), pan: 0.35 });
+    [0.09, 0.2, 0.27].forEach((delay, i) => mixer.play(i === 1 ? 'timber' : 'oar', 0.32 - 0.06 * i, { rate: (1.25 + 0.15 * i) * this.vary(0.08), pan: 0.4 - 0.3 * i, delay, room: 0.1 }));
+    mixer.play('splash', 0.36, { rate: 1.15 * this.vary(0.08), delay: 0.05, pan: 0.5, room: 0.12 });
+    for (let i = 0; i < 5; i++) mixer.play('drip', 0.13 - 0.015 * i, { rate: this.vary(0.3), delay: 0.5 + 0.12 * i * this.vary(0.4), pan: 0.4 });
+  }
+
   pot(at: Spot, found: boolean) {
     const { mixer } = this;
     mixer.place('timber', at, { gain: 0.24, reach: 9, rate: 1.4, room: 0.08 });

@@ -312,11 +312,14 @@ export class Game {
   /* ---------------------------------------------------------------- the currach */
 
   private currach: Currach | null = null;
+  /** For the race: her boat, and the pier it is tied to. */
+  berth: { boat: Currach; pier: { position: THREE.Vector3; yaw: number } } | null = null;
   private pots: Pots | null = null;
   private sea = { out: 0, look: 0, told: false, far: false, barred: false };
 
   private addCurrach(pier: { position: THREE.Vector3; yaw: number }): void {
     const boat = (this.currach = new Currach(this.ctx, this.world, this.colliders, this.state, pier));
+    this.berth = { boat, pier };
     this.pots = new Pots(this.ctx, this.world, this.colliders, pier.position, this.ctx.rng('pots'));
     this.ctx.scene.add(boat.object, this.pots.object);
     const from = boat.step.position.clone();
@@ -1269,12 +1272,16 @@ export class Game {
   /** Whether a page lies out on the sands, where only the ebb uncovers it. */
   private onSands = (i: number): boolean => this.world.heightAt(this.world.sites.pages[i].position.x, this.world.sites.pages[i].position.z) < 0;
   private ebb = false;
+  /** Set by the islanders: something she was asked for lies out on the sands, and she has gone to look for it. */
+  outOnTheSands: (() => boolean) | null = null;
 
-  /** After the ending the sea is in, except while Bosun is taking them to the page on the sands. */
+  /** After the ending the sea is in, except while Bosun is taking them to the page on the sands, or she has an errand there. */
   private *tides(): Scene {
     yield () => {
       const s = this.state;
-      const out = this.ebb && !this.currach?.manned;
+      // It never comes in on somebody who is still out there.
+      const there = s.tide < -0.4 && s.player.mode === 'walk' && s.player.position.y < -0.1;
+      const out = (!!this.outOnTheSands?.() || this.ebb || there) && !this.currach?.manned;
       if (!this.busy && !s.cinematic) s.tide = out ? Math.max(-4, s.tide - this.clock.dt * 0.1) : Math.min(0, s.tide + this.clock.dt * 0.05);
       return false;
     };

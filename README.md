@@ -44,6 +44,7 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Unroll the chart.** Each island gets its own ink chart, which fills in as you light lamps and find things. You can keep a copy.
 - **Play Gaelic games.** There is a full pitch beside the second path, and a button on the title screen that goes straight to it. Football: frees off the ground, kicks from the hands, penalties and two-pointers. Hurling: frees, strikes from the hand, penalties and sideline cuts. Aim with the mouse or A and D, and a ring shows where the ball will go. Bosun keeps goal, and remembers your last corner.
 - **Row out to sea.** Take the currach from the pier, with Bosun in the bow, and lift five lobster pots. Dolphins ride beside you, and a basking shark lives in the deep water.
+- **Race the currachs.** Out round the buoy and home against Sorcha and Colm. Pull as the ring closes: rowing in time beats rowing hard.
 - **Bowl the road.** Road bowling, as it's still played in Cork and Armagh: an iron ball, a winding road over the moor, and the fewest throws to the end. Lean with A and D to bend it round a corner.
 - **Race the strand.** Two laps of the sand against three riders, as at Laytown. Hold Shift to gallop, and ease off before your pony's wind is gone.
 - **Run the sheepdog trial.** Send Bosun out round the sheep with A or D, walk him up with W and lie him down with S. Two gates, then the pen, for a score out of 100.
@@ -52,6 +53,7 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Wear your county.** Pick any of the 32 counties' colours for her coat and scarf from the menu. Three more are earned.
 - **Play Pattern Day.** Five games a day on an island that is the same for everyone, marked out of 500, with a result to send to a friend.
 - **Ride the Púca.** At night, the black horse of the old stories takes you over bogs and walls after the fairy lights.
+- **Come at Christmas.** From 24 December to 6 January there's snow on the mountain, a candle in every window and carols in the pub. The wren boys are out on the 26th. Add `?date=2026-12-24` to the address to see it at any time of year.
 - **Find the old places.** Climb a causeway of basalt columns, and wait in a passage tomb for the sunrise to come in.
 - **Beat the marks.** A slate in O'Malley's holds seven old marks: one for each keeper (frees, hurling, the race, the trial and the bodhrán), the postman's best on the road, and his wife Nell's on the half-door. Beat them all and the cup is yours.
 - **Fish off the rocks.** Cast into the sunset, wait for the float to go under, and strike. Let the fish run, wind when it rests, and lean the rod against it. Seven kinds, and one old salmon nobody has landed.

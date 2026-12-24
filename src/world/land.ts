@@ -112,7 +112,8 @@ vec3 skRock(vec3 p, vec3 n) {
   float f = texture2D(tNoise, vec2(along * 0.024, bed * 0.19 + wob * 0.6)).b;
   float cr = texture2D(tNoise, vec2(along * 0.05, bed * 0.018)).g;
   // beds of limestone, thick and thin, each its own grey; some weather back under the one above and some stand out as a ledge
-  float by = bed / 1.9 + (s - 0.5) * 2.6 + (wob - 0.5) * 1.6, id = floor(by), fb = by - id, aa = fwidth(by) + 1e-4;
+  float by = bed / 1.9 + (s - 0.5) * 1.7 + (wob - 0.5) * 1.0, id = floor(by), fb = by - id, aa = fwidth(by) + 1e-4;
+  float g0 = texture2D(tNoise, p.xz * 0.021 + p.y * 0.017).r;
   vec3 h = fract(sin(vec3(id * 12.99, id * 78.23, id * 39.43)) * 43758.5453);
   float cut = 0.34 + 0.32 * h.x, two = step(0.42, h.y), upper = step(cut, fb) * two;
   float bk = h.z * 0.62 + 0.38 * fract(h.z * 7.31 + upper * 0.47);
@@ -123,6 +124,7 @@ vec3 skRock(vec3 p, vec3 n) {
   vec2 jw = smoothstep(0.5 - 0.020 - ja * 1.2, vec2(0.5), jf) * smoothstep(0.25, 0.7, abs(vec2(n.x, n.z).yx));
   float bt = fract(sin(dot(floor(jp), vec2(12.99, 78.23)) + id * 3.1) * 43758.5453);
   float shade = bk * 0.60 + f * 0.42 - 0.02 + (bt - 0.5) * 0.24 * jn;
+  shade = mix(shade, 0.44 + 0.10 * (g0 - 0.5), 0.66 * (1.0 - near)); // far off the beds run together into one grey
   vec3 c = mix(vec3(0.098, 0.098, 0.108), vec3(0.172, 0.166, 0.162), smoothstep(0.18, 0.40, shade));
   c = mix(c, vec3(0.262, 0.246, 0.222), smoothstep(0.38, 0.66, shade));
   c = mix(c, vec3(0.330, 0.306, 0.266), smoothstep(0.62, 0.84, shade));
@@ -135,8 +137,8 @@ vec3 skRock(vec3 p, vec3 n) {
   // level rock shows its worn top, not the edges of its beds
   float flatk = smoothstep(0.62, 0.88, n.y);
   float t1 = texture2D(tNoise, p.xz * 0.045).r * 0.55 + texture2D(tNoise, p.xz * 0.19).r * 0.30 + texture2D(tNoise, p.xz * 0.6).a * 0.15;
-  vec3 worn = mix(vec3(0.105, 0.105, 0.115), vec3(0.215, 0.205, 0.190), smoothstep(0.34, 0.54, t1));
-  worn = mix(worn, vec3(0.32, 0.30, 0.265), smoothstep(0.50, 0.70, t1));
+  vec3 worn = mix(vec3(0.105, 0.105, 0.115), vec3(0.215, 0.205, 0.190), smoothstep(0.26, 0.60, t1));
+  worn = mix(worn, vec3(0.275, 0.260, 0.235), smoothstep(0.46, 0.80, t1));
   c = mix(c, worn, flatk);
   c *= mix(0.84, 1.0, max(smoothstep(0.97, 0.80, cr), flatk));
   // grain, laid on whichever way the face looks
@@ -146,8 +148,11 @@ vec3 skRock(vec3 p, vec3 n) {
   float lich = texture2D(tNoise, p.xz * 0.031 + p.y * 0.02).r * 0.45 + texture2D(tNoise, vec2(along, p.y) * 0.013).r * 0.40 + g1 * 0.15;
   // the shore's own bands: black, then orange lichen, then bare stone
   float up = p.y + (wob - 0.5) * 5.0;
-  c = mix(c, vec3(0.52, 0.29, 0.055), smoothstep(0.52, 0.66, lich) * smoothstep(1.2, 3.5, up) * smoothstep(15.0, 6.0, up) * 0.75);
-  c = mix(c, vec3(0.42, 0.43, 0.38), smoothstep(0.56, 0.72, lich) * smoothstep(9.0, 20.0, up) * 0.55);
+  // lichen grows in crusts: rounds and specks that crowd together where it does well, and keep out of the partings
+  float g3 = mix(texture2D(tNoise, fw * 4.3).a, texture2D(tNoise, p.xz * 4.3).a, flatk), crust = (g1 - 0.5) * 0.55 + (g2 - 0.5) * 0.62 + (g3 - 0.5) * 0.50 * near + (bt - 0.5) * 0.10 * jn - 0.10 * slot * near;
+  float o1 = smoothstep(0.50, 0.74, lich + crust) * smoothstep(1.0, 4.0, up + crust * 5.0) * smoothstep(17.0, 5.0, up + crust * 9.0);
+  c = mix(c, mix(vec3(0.42, 0.25, 0.075), vec3(0.54, 0.36, 0.10), g2) * (0.72 + 0.5 * g1), o1 * 0.62);
+  c = mix(c, vec3(0.36, 0.365, 0.325), smoothstep(0.56, 0.82, lich + crust * 0.8) * smoothstep(9.0, 20.0, up) * 0.42);
   c = mix(c, vec3(0.022, 0.026, 0.026), smoothstep(2.6, 0.9, up));
   return c;
 }
@@ -331,6 +336,17 @@ export function makeTerrainMaterial(tex: LandTextures, shingle = 3): THREE.MeshL
         trail = mix(trail, vec3(0.060, 0.046, 0.032), pud * 0.85);
         col = mix(col, trail, pt * (1.0 - sd * 0.55));
 
+        if (aSnow > 0.01) { // snow: more of it the higher you go, caught in the hollows, with the grass coming through
+          float hi = smoothstep(5.0, 62.0, vW.y + (n2 - 0.5) * 26.0), fine = texture2D(tNoise, vW.xz * 1.1).a * 0.5 + gr * 0.5;
+          float top = smoothstep(34.0, 96.0, vW.y + (n2 - 0.5) * 40.0), above = smoothstep(5.0, 13.0, vW.y);
+          // a hard frost over everything first, so that the white sits on winter grass and not on June's
+          float grey = dot(col, vec3(0.30, 0.58, 0.12));
+          col = mix(col, vec3(0.90, 0.99, 1.02) * grey + vec3(0.030, 0.036, 0.044), min(0.72, aSnow * (0.52 + 0.5 * hi)) * above * (1.0 - mown) * (1.0 - sd) * (1.0 - 0.6 * pt));
+          float lie = min(1.0, aSnow * (0.30 + 0.42 * hi + 0.95 * top)) * smoothstep(mix(0.66, 0.40, top), mix(0.90, 0.68, top), wn.y + (fine - 0.5) * 0.16) * above;
+          lie = smoothstep(1.02 - lie, 1.36 - lie * 0.85, n2 * 0.34 + fine * 0.46 + (1.0 - cav) * 0.12 + 0.22);
+          lie *= (1.0 - mown) * (1.0 - sd) * (1.0 - 0.75 * pt) * smoothstep(3.0, 9.0, gp.z);
+          col = mix(col, vec3(0.76, 0.81, 0.88) * (0.90 + 0.20 * fine), lie * 0.86);
+        }
         // painted light and dark in the folds of the land
         col *= mix(mix(0.52, 1.32, smoothstep(0.22, 0.80, cav)), 1.0, mown);
         col *= mix(vec3(0.30, 0.34, 0.42), vec3(1.0), gnd.a);

@@ -143,6 +143,9 @@ export class Atmosphere {
   /** Lamp brightness of each tower this frame, flash pattern included */
   readonly lampPower = new Float32Array(5);
   readonly moods: Moods;
+  /** How thickly snow is falling, 0 to 1 */
+  flakes = 0;
+  private lying = -1;
   private p = blank();
   private disc = new THREE.Vector3();
   private moon = new THREE.Vector3();
@@ -209,7 +212,7 @@ export class Atmosphere {
 
     const mood = this.moods;
     mood.update(dt, state);
-    p.fog *= 1 + 1.6 * mood.shower;
+    p.fog *= 1 + 1.6 * mood.shower + 2.4 * mood.snow; p.sunI *= 1 - 0.3 * mood.snow;
 
     // clouds move with the wind, and race when the core runs the clock fast
     const dd = this.lastDay < 0 ? 0 : Math.abs(state.dayTime - this.lastDay);
@@ -284,6 +287,12 @@ export class Atmosphere {
     const veil = mood.now === 'shower' ? Math.min(1, mood.shower * 3) : 0;
     this.veil += (veil - this.veil) * Math.min(1, dt * 0.35);
     set(44, mood.shower, mood.wet, Math.atan2(mood.going ? wx : -wx, mood.going ? wz : -wz), this.veil * (1 - 0.6 * mood.shower) * (1 - night));
+    // twelve days of it, by the player's own calendar
+    const yule = state.christmas ? 1 : 0;
+    if (this.lying < 0) this.lying = 0.7;
+    this.lying += ((mood.snow > 0.2 ? 1 : 0.55) - this.lying) * Math.min(1, dt / 45);
+    this.flakes = yule && storm < 0.42 ? mood.snow : 0;
+    set(45, yule, yule * this.lying * (1 - 0.55 * smooth(0.3, 0.8, storm)), this.flakes, 0);
     set(31, room.centre.x, room.centre.y, room.centre.z, room.on ? 1 : 0);
     if (room.on) {
       const f = room.fire, w = room.window, day2 = (1 - night) * (1 - 0.45 * storm);

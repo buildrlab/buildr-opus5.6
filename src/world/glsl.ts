@@ -1,5 +1,5 @@
 /** GLSL shared by everything in the world: the air, the sky, sunlight on the land and the beams. */
-export const ATM_SLOTS = 45;
+export const ATM_SLOTS = 46;
 
 /** Slots of the packed uniform array `uAtm` (see atmosphere.ts, which fills it). */
 export const ATM = /* glsl */ `
@@ -59,6 +59,10 @@ uniform vec4 uAtm[${ATM_SLOTS}];
 #define aRain uAtm[44].x
 #define aWet uAtm[44].y
 #define aVeil uAtm[44].zw
+/** Christmas: candles in the windows, how much snow lies, how much is falling */
+#define aYule uAtm[45].x
+#define aSnow uAtm[45].y
+#define aFlakes uAtm[45].z
 /** what the weather has done to the ground: a gale's wet or a shower's */
 #define aSoak max(uAtm[1].w, uAtm[44].y * 0.72)
 

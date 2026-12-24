@@ -54,6 +54,10 @@ export interface GameState {
   shelter: number;
   lit: number;
   total: number;
+  /** Between Christmas Eve and the sixth of January, by the player's own calendar. */
+  christmas?: boolean;
+  /** The twenty-sixth of December: the wren boys are out. */
+  wrenDay?: boolean;
   lights: Record<LightId, LightState>;
   /** Sea level in metres. */
   tide: number;
@@ -206,6 +210,14 @@ export interface GameEvents {
   'fish:nibble': { position: THREE.Vector3 };
   'fish:bite': { position: THREE.Vector3 };
   'fish:hook': { position: THREE.Vector3 };
+  /** The currach race: a press in time with the stroke (1 is perfect), a bad miss, and home. */
+  'row:catch': { position: THREE.Vector3; quality: number };
+  'row:crab': { position: THREE.Vector3 };
+  'row:finish': { position: THREE.Vector3; won: boolean };
+  /** The Pattern Day board has come up, with this many games done. */
+  'pattern:board': { done: number; total: number };
+  /** Bosun has dug something up. */
+  'find:up': { position: THREE.Vector3 };
   'fish:reel': { position: THREE.Vector3; out: boolean; tension: number };
   'fish:lost': { position: THREE.Vector3; snapped: boolean };
   'fish:land': { position: THREE.Vector3; kind: string; kg: number; record: boolean };
@@ -436,6 +448,8 @@ export interface Ponies {
 export interface Life extends Module {
   readonly ponies: Ponies;
   readonly people?: People;
+  /** A rower in each of the two other boats of the currach race. Nobody is made until the first `set`. */
+  crews?: { set(i: 0 | 1, boat: Afloat): void; clear(): void };
   /** A stick or a ball to throw for him, in her left hand until it is thrown. */
   readonly toy?: {
     /** Live. */
@@ -493,7 +507,7 @@ export interface People {
 /** The animals the album has a page for. */
 export type SightKind =
   | 'dog' | 'sheep' | 'pony' | 'donkey' | 'deer' | 'goat' | 'fox' | 'hare' | 'seal' | 'crab'
-  | 'puffin' | 'gannet' | 'gull' | 'eagle' | 'owl' | 'dolphin' | 'whale' | 'shark';
+  | 'puffin' | 'gannet' | 'gull' | 'eagle' | 'owl' | 'dolphin' | 'whale' | 'shark' | 'otter' | 'swallow';
 
 /* ---------- audio ---------- */
 

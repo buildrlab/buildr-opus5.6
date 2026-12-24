@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import type { Biome, Ctx, GameState, World } from '../../core/types';
 import type { Rng } from '../../core/rng';
 import type { DogBrain } from '../dog/brain';
+import { Raids } from './raids';
+import { Otters } from './otters';
 import { insideCollider } from '../nav';
 import { Flock } from './birds';
 import { Eagles } from './eagles';
@@ -24,6 +26,8 @@ export class Wild {
   readonly object = new THREE.Group();
   readonly flocks: Flock[] = [];
   private returns: number[] = [];
+  private swallows = 0;
+  readonly raids: Raids;
   readonly sheep: Sheep;
   readonly seals: Seals;
   readonly crabs: Crabs;
@@ -36,6 +40,7 @@ export class Wild {
   private readonly notice: Notice = { at: new THREE.Vector3(), far: Infinity };
   private rowed = 0;
   readonly whales: Whales;
+  readonly otters: Otters;
   readonly spray: Spray;
   readonly moths: Moths;
   readonly worms: GlowWorms;
@@ -108,6 +113,21 @@ export class Wild {
     flock('petrel', this.around(lamp, Math.round(18 * (0.5 + 0.5 * k))), CLIMB, { fly: 1, low: -17, high: 4, radius: [11, 30] });
     // A few that follow a boat for what it stirs up.
     flock('gannet', this.around(beach, 3 + Math.round(4 * k)), BOAT, { fly: 1, low: 15, high: 27, radius: [14, 32] });
+    // Swallows: over the grass by O'Malley's, and along the way to the moor.
+    const way = S.paths[1]?.points ?? [];
+    const flies = [
+      S.cottage?.position ?? beach,
+      ...[0.25, 0.6].flatMap((u) => (way.length ? [way[Math.floor(u * (way.length - 1))]] : [])),
+    ];
+    this.swallows = this.flocks.length;
+    flock(
+      'swallow',
+      flies.flatMap((p) => this.around(p, Math.round(3 + 3 * k))),
+      1,
+      { fly: 1, low: 2.5, high: 6, radius: [3, 11] },
+    );
+    this.raids = new Raids(ctx, this.flocks.slice(0, 2));
+    this.raids.marks.push({ at: () => this.otters.catch, taken: () => this.otters.robbed() });
     this.moths = new Moths(ctx, world);
     this.worms = new GlowWorms(ctx, world);
     this.owl = new Owl(world);
@@ -133,6 +153,10 @@ export class Wild {
     );
     this.sheep = new Sheep(ctx, world, pasture, ctx.quality === 'high' ? 9 : 6, ctx.rng('sheep'));
     this.seals = new Seals(ctx, world, this.shore(rng, beach, Math.round(10 * k) + 3), ctx.rng('seals'), this.spray, this.lying());
+    // The nearest good landing to the beach that no seal has taken.
+    const banks = this.shore(rng, beach, 26).filter((o) => this.seals.homes.every((s) => s.distanceTo(o.at) > 13));
+    banks.sort((a, b) => a.at.distanceTo(beach) - b.at.distanceTo(beach));
+    this.otters = new Otters(ctx, world, banks[0], ctx.rng('otters'), this.spray);
     this.hares = new Hares(ctx, world, this.spots(rng, moor, 14, 220, Math.round(14 * k), ['meadow', 'moor']), ctx.rng('hares'));
     this.dolphins = new Dolphins(ctx, this.deep(S.lighthouses[3].position, 2, 45, 6), ctx.rng('dolphins'), this.spray);
     this.whales = new Whales(ctx, this.deep(S.lighthouses[4].position, 5, 90, 10), ctx.rng('whales'), this.spray);
@@ -253,7 +277,7 @@ export class Wild {
   }
 
   private get herds() {
-    return [this.crabs, this.sheep, this.seals, this.hares, this.dolphins, this.whales, this.bow, this.peepers, this.shark];
+    return [this.crabs, this.sheep, this.seals, this.hares, this.dolphins, this.whales, this.bow, this.peepers, this.shark, this.otters];
   }
 
   /** Whatever keeps a boat company. */
@@ -296,11 +320,12 @@ export class Wild {
                 ? st.tide < -3
                   ? 1
                   : 0
-                : st.lit >= this.returns[i]
+                : st.lit >= this.returns[i] && (i !== this.swallows || (st.storm < 0.5 && Math.abs((st.dayTime % 1) - 0.5) < 0.27))
                   ? 1
                   : 0;
       this.flocks[i].update(dt, st, this.world);
     }
+    this.raids.update(dt, st);
     this.moths.update(dt, st, this.flame);
     this.worms.update(dt, st);
     this.owl.update(dt, st);
@@ -314,6 +339,8 @@ export class Wild {
     const day = st.dayTime % 1;
     this.spray.light(0.28 + 0.62 * Math.max(0, Math.sin((day - 0.2) * Math.PI * 1.66)) * (day > 0.2 && day < 0.8 ? 1 : 0), st.finale);
     this.seals.update(dt, st);
+    this.otters.target = st.lit >= 1 ? 1 : 0;
+    this.otters.update(dt, st);
     this.sheep.update(dt, st);
     this.hares.update(dt, st);
     this.dolphins.update(dt, st);

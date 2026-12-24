@@ -20,6 +20,7 @@ interface Event {
 const EVENTS: Event[] = [
   { id: 'trial', name: 'The sheepdog trial', about: 'Five sheep, two gates and a pen', hour: 0.33, mark: '\u{1F411}' },
   { id: 'race', name: 'The strand race', about: 'First home takes the hundred', hour: 0.38, mark: '\u{1F3C7}' },
+  { id: 'row', name: 'The currach race', about: 'Out round the buoy and home', hour: 0.4, mark: '\u{1F6A3}' },
   { id: 'pitch', name: 'Ten balls at the pitch', about: 'Ten marks for every score', how: 'ten', hour: 0.43, mark: '\u{1F3D1}' },
   { id: 'bowls', name: 'Three throws on the road', about: 'As far as three will take you', how: 'three', hour: 0.52, mark: '\u{1F3B3}' },
   { id: 'fish', name: 'One fish', about: 'The first one you land. Three lost and it’s over', hour: 0.71, mark: '\u{1F3A3}' },
@@ -27,12 +28,19 @@ const EVENTS: Event[] = [
   { id: 'dance', name: 'One dance on the half-door', about: 'Every step in time', hour: 0.795, mark: '\u{1F483}' },
   { id: 'puca', name: 'A ride on the Púca', about: 'For the lights, and for the clock', hour: 0.9, mark: '\u{1F40E}' },
 ];
+/** Games that came later, and the first day they can be on: a day's five never change once it has begun. */
+const SINCE: Record<string, string> = { row: '2026-12-25' };
 const ALWAYS = ['race', 'pitch'];
 
 export interface Entry extends Event { score: number | null; note: string }
 
 const two = (n: number): string => String(n).padStart(2, '0');
 export const today = (d = new Date()): string => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+/** The twelve days, and the wren boys' own one. `?date=2026-12-24` in the address tries a day out. */
+export function christmas(): { christmas: boolean; wrenDay: boolean } {
+  const day = (new URLSearchParams(location.search).get('date') ?? today()).slice(5);
+  return { christmas: day >= '12-24' || day <= '01-06', wrenDay: day === '12-26' };
+}
 /** `#pattern` is always today's; the island itself is named for the date. */
 export const isPattern = (address: string | null): boolean => address === ISLAND;
 export const islandOf = (day: string): string => `${ISLAND}-${day}`;
@@ -40,7 +48,7 @@ export const PATTERN = ISLAND;
 
 export function programme(day: string, held: string[]): Entry[] {
   const rng = makeRng('pattern', day);
-  const can = EVENTS.filter(({ id }) => held.includes(id));
+  const can = EVENTS.filter(({ id }) => held.includes(id) && day >= (SINCE[id] ?? ''));
   const chosen = new Set(ALWAYS);
   const others = can.filter(({ id }) => !chosen.has(id));
   while (others.length && chosen.size < 5) chosen.add(others.splice(rng.int(0, others.length - 1), 1)[0].id);

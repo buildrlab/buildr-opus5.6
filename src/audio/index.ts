@@ -79,6 +79,8 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   let dogX = 0, dogZ = 0;
   let pantAt = 0;
   let kindling = false;
+  /** The sun is on the back wall of the tomb. */
+  let dawned = false;
 
   if (!offline) bank.begin();
 
@@ -111,6 +113,26 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     events.on('boat:launch', () => { desk?.currach.launch(); desk?.music.onLaunch(); }),
     events.on('boat:stroke', (e) => { desk?.currach.stroke(e.effort); desk?.music.onStroke(); }),
     events.on('boat:land', () => { desk?.currach.land(); desk?.music.onLand(); }),
+    events.on('row:catch', ({ quality }) => {
+      if (!desk) return;
+      desk.currach.bite(quality);
+      desk.music.onRace(true);
+      // Only a clean one rings.
+      if (quality < 1) return;
+      const at = desk.ac.currentTime + 0.02;
+      [81, 86].forEach((midi, i) => desk!.music.strike({ at: 0, part: 'glass', midi, length: 1.3, force: 0.55 }, at + 0.05 * i, 1));
+    }),
+    events.on('row:crab', () => { desk?.currach.crab(); desk?.music.onRace(true); }),
+    // The pier is a little way off, and everybody on it is leaning out.
+    events.on('row:finish', ({ won }) => {
+      play('applause', won ? 0.38 : 0.24, { room: 0.4, rate: vary(0.04), pan: 0.2 });
+      if (won) play('applause', 0.26, { room: 0.4, delay: 0.8, rate: 0.93, pan: -0.35 });
+      for (let i = 0; i < (won ? 5 : 2); i++) play('whoop', (won ? 0.2 : 0.12) * vary(0.2), { delay: 0.1 + 0.4 * i * vary(0.3), pan: (rng() - 0.5) * 1.4, room: 0.5, rate: vary(0.12) });
+      desk?.music.onRace(false);
+      if (won) desk?.music.onScore('goal');
+    }),
+    events.on('find:up', () => desk?.music.onFind()),
+    events.on('pattern:board', ({ done, total }) => desk?.music.onBoard(done, total)),
     events.on('boat:pot', (e) => { desk?.currach.pot(e.position, e.found); if (e.found) desk?.music.onPage(1.2); }),
     events.on('session:stop', () => desk?.music.offSession()),
     events.on('photo:taken', (e) => { play('shutter', 0.3, { rate: vary(0.03), room: 0.06 }); if (e.first) desk?.music.onPage(); }),
@@ -276,6 +298,8 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       games.update(state);
       folk.update();
       currach.update(state);
+      const sunlit = (world?.object?.userData.tomb as { sunlit?: number } | undefined)?.sunlit ?? 0;
+      if (sunlit > 0.04 && !dawned) { dawned = true; if (state.cinematic) music.onSunrise(); } else if (sunlit < 0.01) dawned = false;
       slow += dt;
       if (slow >= 0.1) {
         hush += ((music.waiting ? 1 : 0) - hush) * Math.min(1, slow * 1.4);

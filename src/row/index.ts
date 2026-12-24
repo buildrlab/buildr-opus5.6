@@ -1,0 +1,381 @@
+/** The currach race: out round the buoy and home against two other boats. She pulls when the ring closes. The core hands over the player and the camera while `active`. */
+import * as THREE from 'three';
+import type { ColliderIndex } from '../core/colliders';
+import type { Input } from '../core/input';
+import { clamp, damp, dampAngle, lerp, smooth } from '../core/math';
+import type { Player } from '../core/player';
+import type { Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World } from '../core/types';
+import { Currach } from '../game/currach';
+import { findCourse, type Course, type Mark } from './course';
+import { clock, Hud } from './hud';
+import { Buoys } from './look';
+
+export interface Deps {
+  state: GameState;
+  world: World;
+  life: Life;
+  colliders: ColliderIndex;
+  screen: HTMLElement;
+  player: Player;
+  /** Her own boat, tied up at the pier. */
+  boat: Currach;
+  pier: { position: THREE.Vector3; yaw: number };
+  say(lines: StoryLine[]): void;
+}
+
+const KEY = 'skerrylight:row:';
+/** Lanes, outwards from the middle. The last is hers. */
+const LANES = [-3.6, 4.6, 0.5];
+/** Seconds a whole stroke takes at full effort: see Currach.row. */
+const STROKE = 1.45;
+/** Seconds either side of the catch: dead on, near enough, and a crab. */
+const CLEAN = 0.085;
+const FAIR = 0.21;
+const CRAB = 0.36;
+const COUNT = 3.6;
+
+interface Rival { boat: Currach; s: number; class: number; time: number; beat: number }
+type Phase = 'line' | 'race' | 'home' | 'over';
+
+export function create(ctx: Ctx, deps: Deps): Pastime | null {
+  const course = findCourse(deps.world, deps.world.colliders, deps.boat.mooring.position);
+  if (!course) return null;
+  const { step } = deps.boat;
+  // A few steps back from the boat itself, whose own prompt is for rowing where she likes.
+  const back = { x: step.position.x + Math.sin(deps.pier.yaw) * -9, z: step.position.z + Math.cos(deps.pier.yaw) * -9 };
+  return {
+    id: 'row', label: 'the currach race', sport: new Rowing(ctx, deps, course),
+    position: new THREE.Vector3(back.x, deps.world.heightAt(back.x, back.z), back.z), radius: 3.6,
+    start: { ...back, yaw: deps.pier.yaw }, hour: 0.4,
+  };
+}
+
+class Rowing implements Sport {
+  readonly object = new THREE.Group();
+  readonly colliders: Collider[] = [];
+  active = false;
+
+  private hud: Hud;
+  private buoys: Buoys;
+  private rivals: Rival[] = [];
+  private phase: Phase = 'line';
+  private t = 0;
+  private time = 0;
+  private s = 0;
+  private finished = 0;
+  private lost = 0;
+  /** How well she has been pulling lately, and how many clean ones in a row. */
+  private vigour = 1;
+  private streak = 0;
+  private most = 0;
+  /** Strokes begun, and the one last pressed for. */
+  private stroke = 0;
+  private answered = -1;
+  private wasPhase = 0;
+  private held = false;
+  private yaw = 0;
+  private wide = 0;
+  private near = new THREE.Vector3();
+  private look = new THREE.Vector3();
+  private fresh = true;
+  private along = [0, 0, 0];
+  private mark: Mark = { x: 0, z: 0, yaw: 0 };
+  private random;
+
+  constructor(private ctx: Ctx, private deps: Deps, private course: Course) {
+    this.random = ctx.rng('row');
+    this.hud = new Hud(deps.screen);
+    this.buoys = new Buoys(ctx, deps.world, deps.state, course);
+    this.object.add(this.buoys.object);
+  }
+
+  prompt(): string | null {
+    const { state, boat } = this.deps;
+    return state.lit >= 1 && state.storm < 0.45 && Math.abs(state.tide) < 0.5 && !boat.manned ? 'Race the currachs' : null;
+  }
+  use(): void {
+    this.begin();
+  }
+
+  begin(): void {
+    const { deps } = this;
+    const { boat, player, state, pier } = deps;
+    if (!this.rivals.length) {
+      for (let i = 0; i < 2; i++) {
+        const other = new Currach(this.ctx, deps.world, deps.colliders, state, pier, true);
+        other.manned = true;
+        this.object.add(other.object);
+        this.rivals.push({ boat: other, s: 0, class: 1, time: 0, beat: 0 });
+      }
+    }
+    this.rivals.forEach((r) => (r.boat.object.visible = true));
+    boat.manned = true;
+    player.boat = boat;
+    state.player.boat = boat.afloat;
+    this.active = true;
+    this.hud.show(true);
+    this.lineUp();
+    deps.say([
+      { text: 'Out round the buoy and home. Sorcha built all three boats, so nobody can blame the boat.', hold: 4 },
+    ]);
+  }
+
+  /** Everybody back to the line, bows level. */
+  private lineUp(): void {
+    const { boat, state, life } = this.deps;
+    this.phase = 'line';
+    this.t = this.time = this.s = this.finished = this.lost = this.streak = this.most = this.stroke = 0;
+    this.vigour = 1;
+    this.answered = -1;
+    this.fresh = true;
+    const first = this.random() < 0.5 ? 0 : 1;
+    this.rivals.forEach((r, i) => {
+      this.moorAt(r.boat, LANES[i]);
+      Object.assign(r, { s: 0, time: 0, beat: 0, class: (i === first ? 1.075 : 0.98) + this.random() * 0.03 });
+      life.crews?.set(i as 0 | 1, r.boat.afloat);
+    });
+    this.moorAt(boat, LANES[2]);
+    this.yaw = boat.afloat.yaw;
+    state.player.position.copy(boat.afloat.position);
+    state.player.yaw = boat.afloat.yaw;
+    life.command({ do: 'follow' });
+    this.hud.over(null);
+    this.hud.tip('');
+  }
+
+  private moorAt(boat: Currach, side: number): void {
+    const { x, z, yaw } = this.course.at(-2, side, this.mark);
+    const { afloat } = boat;
+    afloat.position.set(x, this.deps.state.tide, z);
+    afloat.yaw = yaw;
+    afloat.speed = 0;
+    afloat.effort = 0;
+    afloat.phase = 0.6;
+    boat.vigour = 1;
+  }
+
+  play(dt: number, input: Input): void {
+    const { deps, course, hud } = this;
+    const { boat, player, state } = deps;
+    const { afloat } = boat;
+    this.t += dt;
+    const asked = hud.ask(input, this.phase === 'over');
+    if (asked === 'leave') return this.stop();
+    if (asked === 'again') this.lineUp();
+
+    const still = this.phase === 'line';
+    const racing = this.phase === 'race';
+    const down = input.useHeld || input.jumpHeld;
+    const pressed = (down && !this.held) || hud.pressed || input.take('confirm');
+    this.held = down;
+    hud.pressed = false;
+    input.take('use');
+    input.take('jump');
+
+    // She keeps to the course by herself, and leans on one oar when she is asked to.
+    const ahead = course.at(this.s + 13, LANES[2], this.mark);
+    const want = Math.atan2(ahead.x - afloat.position.x, ahead.z - afloat.position.z) - input.move.x * 0.75;
+    const go = !still && (racing || this.t < 2.2);
+    input.move.x = 0;
+    input.move.y = go ? 1 : 0;
+    input.run = racing;
+    boat.vigour = this.vigour;
+    if (still) afloat.phase = 0.6 + 0.399 * smooth(clamp((this.t - COUNT + 0.7) / 0.7));
+    player.enabled = true;
+    player.update(dt, input, want);
+    this.yaw = dampAngle(this.yaw, afloat.yaw, 2.6, dt);
+
+    if (still) {
+      const count = Math.ceil(COUNT - this.t);
+      hud.shout(this.t < 0.6 ? '' : count > 0 ? String(Math.min(3, count)) : 'Pull!');
+      if (this.t >= COUNT) {
+        this.phase = 'race';
+        this.t = 0;
+        this.wasPhase = afloat.phase;
+      }
+    }
+    if (racing) {
+      this.time += dt;
+      if (this.t > 1) hud.shout('');
+      this.pull(pressed);
+      const near = course.nearest(afloat.position.x, afloat.position.z, this.s - 4, this.s + 12);
+      this.s = Math.max(this.s, near.s);
+      this.lost = near.off > 16 ? this.lost + dt : 0;
+      const key = input.device === 'touch' ? 'Tap the ring' : input.device === 'gamepad' ? 'Press <kbd>A</kbd>' : 'Press <kbd>Space</kbd>';
+      hud.tip(
+        this.lost > 1.5 ? 'Back towards the buoy'
+        : this.time < 8 ? `${key} as the ring closes`
+        : this.streak > 5 && this.streak % 8 < 3 ? `${this.streak} clean strokes`
+        : this.time > 11 && this.time < 16 ? 'In time is faster than hard'
+        : '',
+      );
+      if (this.s >= course.length - 1) this.home();
+    }
+    if (this.phase === 'home' && this.t > 3.6) {
+      this.phase = 'over';
+      hud.over(input.device);
+    }
+    const wait = this.wasPhase * STROKE;
+    hud.ring(dt, clamp((STROKE - wait) / STROKE), this.phase === 'race');
+
+    this.runRivals(dt, still);
+    const place = this.finished ? this.finished - 1 : this.rivals.filter((r) => r.time || r.s > this.s).length;
+    this.rivals.forEach((r, i) => (this.along[i] = r.s / course.length));
+    this.along[2] = this.s / course.length;
+    hud.race(place, this.time, this.along);
+    state.player.velocity.set(Math.sin(afloat.yaw) * afloat.speed, 0, Math.cos(afloat.yaw) * afloat.speed);
+  }
+
+  /** Judges a press against the nearest catch, and counts the strokes she let go by. */
+  private pull(pressed: boolean): void {
+    const { hud, ctx } = this;
+    const { afloat } = this.deps.boat;
+    const { phase, position } = afloat;
+    if (phase < this.wasPhase - 0.5) this.stroke++;
+    // One that nobody answered is a soft one.
+    if (phase > 0.25 && this.wasPhase <= 0.25 && this.answered < this.stroke) {
+      this.answered = this.stroke;
+      this.streak = 0;
+      this.vigour = Math.max(0.74, this.vigour - 0.09);
+    }
+    this.wasPhase = phase;
+    if (!pressed) return;
+    const early = phase > 0.5;
+    const which = early ? this.stroke + 1 : this.stroke;
+    const off = early ? (phase - 1) * STROKE : phase * STROKE;
+    if (which <= this.answered) return;
+    // Long before the time is no attempt at it at all.
+    if (off < -0.62) return;
+    this.answered = which;
+    if (Math.abs(off) > CRAB) {
+      this.streak = 0;
+      this.vigour = 0.62;
+      afloat.speed *= 0.72;
+      hud.stroke(off < 0 ? 'Too soon!' : 'Too late!', 'crab');
+      ctx.events.emit('row:crab', { position });
+      return;
+    }
+    const quality = 1 - clamp((Math.abs(off) - CLEAN) / (CRAB - CLEAN));
+    const clean = quality === 1;
+    this.streak = clean ? this.streak + 1 : 0;
+    this.most = Math.max(this.most, this.streak);
+    this.vigour = lerp(this.vigour, 0.86 + 0.24 * quality + Math.min(0.07, this.streak * 0.01), 0.75);
+    hud.stroke(clean ? 'Clean' : Math.abs(off) < FAIR ? (off < 0 ? 'A bit soon' : 'A bit late') : off < 0 ? 'Soon' : 'Late', clean ? 'clean' : 'fair');
+    ctx.events.emit('row:catch', { position, quality });
+  }
+
+  private home(): void {
+    const { hud, time } = this;
+    const { state, say } = this.deps;
+    this.finished = this.rivals.filter((r) => r.time > 0).length + 1;
+    this.phase = 'home';
+    this.t = 0;
+    const won = this.finished === 1;
+    this.ctx.events.emit('row:finish', { position: state.player.position, won });
+    this.ctx.events.emit('sport:result', { id: 'row', score: [100, 70, 45][this.finished - 1], note: `${['First', 'Second', 'Third'][this.finished - 1]}, in ${clock(time)}` });
+    let best = Infinity;
+    try {
+      best = Number(localStorage.getItem(KEY + this.ctx.seed)) || Infinity;
+      if (time < best) localStorage.setItem(KEY + this.ctx.seed, time.toFixed(2));
+    } catch { /* Private windows keep nothing. */ }
+    hud.shout(['First home!', 'Second', 'Third, but home'][this.finished - 1]);
+    hud.tip(`${clock(time)}, with ${this.most} clean strokes together. ${time < best ? (best < Infinity ? `Your best yet, by ${(best - time).toFixed(1)} seconds.` : 'That is the time to beat.') : `Your best is ${clock(best)}.`}`);
+    say([won
+      ? { text: "Sorcha is looking at her own oars as if they said something.", hold: 4 }
+      : { text: 'Your hands are in ribbons. You would do it again this minute.', hold: 4 }]);
+  }
+
+  private runRivals(dt: number, still: boolean): void {
+    const { course, mark } = this;
+    this.rivals.forEach((r, i) => {
+      const a = r.boat.afloat;
+      if (!still) {
+        const near = course.nearest(a.position.x, a.position.z, r.s - 4, r.s + 12);
+        r.s = Math.max(r.s, near.s);
+        if (!r.time && r.s >= course.length - 1) r.time = this.time || 0.01;
+      }
+      // Nobody is ever out of the race, and nobody waits.
+      const gap = this.finished ? 0 : clamp((r.s - this.s) / 26, -1, 1);
+      r.beat += dt;
+      r.boat.vigour = r.class * (1 - 0.055 * gap) + Math.sin(r.beat * 0.4 + i * 3) * 0.02;
+      if (still) a.phase = 0.6 + 0.399 * smooth(clamp((this.t - COUNT + 0.7) / 0.7));
+      course.at(r.s + 13, LANES[i] + (still ? 0 : this.apart(i)), mark);
+      const want = Math.atan2(mark.x - a.position.x, mark.z - a.position.z);
+      const on = !still && r.s < course.length + 4;
+      r.boat.row(dt, 0, on ? 1 : 0, true, want);
+      r.boat.update(dt);
+    });
+  }
+
+  /** Oars need room: how far to stand off from the other two. */
+  private apart(i: number): number {
+    const mine = this.rivals[i].boat.afloat.position;
+    const { yaw } = this.rivals[i].boat.afloat;
+    let push = 0;
+    for (let j = 0; j < 3; j++) {
+      if (j === i) continue;
+      const other = j < 2 ? this.rivals[j].boat.afloat.position : this.deps.boat.afloat.position;
+      const dx = other.x - mine.x;
+      const dz = other.z - mine.z;
+      const far = Math.hypot(dx, dz);
+      if (far > 9) continue;
+      const right = -dx * Math.cos(yaw) + dz * Math.sin(yaw);
+      push += Math.sign(right || i - j) * (9 - far) * 0.6;
+    }
+    return push;
+  }
+
+  camera(dt: number, position: THREE.Vector3, target: THREE.Vector3): number {
+    const { state, world, boat } = this.deps;
+    const { afloat } = boat;
+    const p = afloat.position;
+    const quick = clamp((afloat.speed - 3) / 4);
+    this.wide = damp(this.wide, quick, 1.6, dt);
+    let yaw = this.yaw;
+    let back = lerp(8.4, 7.4, this.wide);
+    let up = lerp(3.3, 2.7, this.wide);
+    if (this.phase === 'line') {
+      const k = smooth(clamp(this.t / (COUNT - 0.4)));
+      yaw += (1 - k) * 2.2;
+      back += (1 - k) * 3;
+      up -= (1 - k) * 1.2;
+    } else if (this.phase !== 'race') {
+      yaw += smooth(clamp(this.t / 3)) * 2.5 + (this.phase === 'over' ? this.t * 0.03 : 0);
+      up -= 0.9;
+    }
+    // Upright on a phone, stand back so that the boats beside her still show.
+    if (this.ctx.camera.aspect < 1) back *= 1.25;
+    this.look.set(p.x + Math.sin(this.yaw) * 2.4, state.tide + 0.95, p.z + Math.cos(this.yaw) * 2.4);
+    position.set(p.x - Math.sin(yaw) * back, 0, p.z - Math.cos(yaw) * back);
+    position.y = Math.max(state.tide + up, world.heightAt(position.x, position.z) + 1);
+    this.near.lerp(position, this.fresh ? 1 : 1 - Math.exp(-7 * dt));
+    this.fresh = false;
+    position.copy(this.near);
+    target.copy(this.look);
+    return lerp(54, 63, this.wide);
+  }
+
+  update(): void {
+    this.buoys.update(this.ctx.camera.position);
+  }
+
+  stop(): void {
+    if (!this.active) return;
+    this.active = false;
+    const { boat, player, state, life } = this.deps;
+    boat.vigour = 1;
+    boat.moor();
+    boat.manned = false;
+    player.boat = null;
+    state.player.boat = null;
+    player.place(boat.step.position, boat.step.yaw + Math.PI);
+    life.crews?.clear();
+    life.command({ do: 'follow' });
+    this.rivals.forEach((r) => (r.boat.object.visible = false));
+    this.hud.show(false);
+  }
+
+  dispose(): void {
+    this.hud.dispose();
+  }
+}

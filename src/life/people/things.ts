@@ -397,3 +397,36 @@ export const teapot = () =>
     out.push(cyl(keep, m(0xe8dcc0), 0.0895, 0.0895, 0.012, 0, 0.012, 0.135, 28));
     return out;
   });
+
+const mackerel = (keep: Keep, m: (c: number) => THREE.Material) => {
+  const g = new THREE.Group();
+  const back = new THREE.Mesh(keep(new THREE.SphereGeometry(1, 10, 7).scale(0.125, 0.026, 0.03)), m(0x35656b));
+  const belly = new THREE.Mesh(keep(new THREE.SphereGeometry(1, 10, 7).scale(0.121, 0.026, 0.029)), m(0xe3ebec));
+  belly.position.set(0, -0.007, 0.004);
+  const tail = new THREE.Mesh(keep(new THREE.ConeGeometry(0.032, 0.05, 4).scale(1, 1, 0.25).rotateZ(-Math.PI / 2)), m(0x4b6d70));
+  tail.position.x = -0.135;
+  g.add(back, belly, tail);
+  return g;
+};
+/** The morning's catch in a shallow box, and the one on top of it by itself. */
+export const fishTray = () =>
+  bench((keep, m) => {
+    const wood = m(0x8a7a5e);
+    const out: THREE.Object3D[] = [];
+    const add = (w: number, h: number, d: number, x: number, y: number, z: number) => {
+      const o = new THREE.Mesh(keep(new THREE.BoxGeometry(w, h, d)), wood);
+      o.position.set(x, y, z);
+      out.push(o);
+    };
+    add(0.5, 0.02, 0.32, 0, 0.03, 0);
+    for (const z of [-0.16, 0.16]) add(0.52, 0.13, 0.016, 0, 0.075, z);
+    for (const x of [-0.255, 0.255]) add(0.016, 0.13, 0.32, x, 0.075, 0);
+    for (let i = 0; i < 9; i++) {
+      const f = mackerel(keep, m);
+      f.position.set(((i % 3) - 1) * 0.045, 0.07 + 0.032 * Math.floor(i / 4), -0.105 + 0.07 * (i % 4));
+      f.rotation.set(0.2 * Math.sin(i * 5), 0.35 * Math.sin(i * 2.4) + (i % 2 ? Math.PI : 0), 0.08 * Math.sin(i * 3));
+      out.push(f);
+    }
+    return out;
+  });
+export const oneFish = () => bench((keep, m) => [mackerel(keep, m)]);

@@ -64,27 +64,45 @@ export class Clay {
 }
 
 function withEyes(g: THREE.BufferGeometry, eyes: { at: V3; r: number }[], bone: number): THREE.BufferGeometry {
+  const parts = eyes.flatMap((e) =>
+    [1, -1].map((s) => {
+      const b = new THREE.SphereGeometry(e.r, 7, 6);
+      b.translate(e.at[0] * s, e.at[1], e.at[2]);
+      return b;
+    }),
+  );
+  return withParts(g, parts, bone, (_n, o) => o.setRGB(0.008, 0.007, 0.009));
+}
+/** Adds plain shapes that follow one bone, with hard edges of their own. Uses them up. */
+export function withParts(
+  g: THREE.BufferGeometry,
+  parts: THREE.BufferGeometry[],
+  bone: number,
+  colour: (n: THREE.Vector3, out: THREE.Color) => void,
+): THREE.BufferGeometry {
   const pos = Array.from(g.attributes.position.array);
   const nor = Array.from(g.attributes.normal.array);
   const col = Array.from(g.attributes.color.array);
   const si = Array.from(g.attributes.skinIndex.array);
   const sw = Array.from(g.attributes.skinWeight.array);
   const idx = Array.from(g.index!.array);
-  for (const e of eyes)
-    for (const s of [1, -1]) {
-      const b = new THREE.SphereGeometry(e.r, 7, 6);
-      const base = pos.length / 3;
-      const p = b.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        pos.push(p.getX(i) + e.at[0] * s, p.getY(i) + e.at[1], p.getZ(i) + e.at[2]);
-        nor.push(p.getX(i) / e.r, p.getY(i) / e.r, p.getZ(i) / e.r);
-        col.push(0.008, 0.007, 0.009);
-        si.push(bone, 0, 0, 0);
-        sw.push(1, 0, 0, 0);
-      }
-      for (const k of b.index!.array) idx.push(base + k);
-      b.dispose();
+  const c = new THREE.Color();
+  const n = new THREE.Vector3();
+  for (const b of parts) {
+    const base = pos.length / 3;
+    const p = b.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      n.fromBufferAttribute(b.attributes.normal, i);
+      colour(n, c);
+      pos.push(p.getX(i), p.getY(i), p.getZ(i));
+      nor.push(n.x, n.y, n.z);
+      col.push(c.r, c.g, c.b);
+      si.push(bone, 0, 0, 0);
+      sw.push(1, 0, 0, 0);
     }
+    for (const k of b.index!.array) idx.push(base + k);
+    b.dispose();
+  }
   const o = new THREE.BufferGeometry();
   o.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   o.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));

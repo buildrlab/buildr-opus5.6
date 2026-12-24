@@ -134,6 +134,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       for (let i = 0; i < 5; i++) places.glow.value[i] = atmosphere.lampPower[i];
       for (let i = 0; i < 5; i++) places.home.value[i] = state.lights[sites.lighthouses[i].id].lit;
       places.mend(state.lights[sites.lighthouses[4].id].lit > 0.5);
+      places.yule(!!state.christmas);
       climb.update(dt, state);
       seabed.update(state.tide);
       thorn.update(ctx.camera.position);

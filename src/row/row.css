@@ -1,0 +1,48 @@
+/* The currach race. Sits in #ui, so it shares its type, colours and safe edges. */
+.rowing { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0.4s; text-shadow: 0 1px 8px #000c, 0 0 2px #0009; }
+.rowing.on { opacity: 1; visibility: visible; }
+.rowing p { margin: 0; }
+#ui:has(.layer.on) .rowing, .photographing .rowing { visibility: hidden; }
+.w-place { position: absolute; top: calc(var(--safe) - 6px); left: var(--safe); font: 500 64px/1 'Alegreya Sans', sans-serif; font-variant-numeric: lining-nums; }
+.w-place small { font-size: 0.42em; margin-left: 2px; }
+.w-place.first { color: var(--lamp); }
+.w-clock { position: absolute; top: calc(var(--safe) + 62px); left: calc(var(--safe) + 3px); font: 500 21px/1.2 'Alegreya Sans', sans-serif; font-variant-numeric: lining-nums tabular-nums; }
+.w-track { position: absolute; top: calc(var(--safe) + 6px); left: 50%; translate: -50% 0; width: min(440px, 44vw); height: 4px; border-radius: 2px; background: rgb(235 230 214 / 0.55); box-shadow: 0 1px 6px #0009; }
+/* The buoy. */
+.w-track::after { content: ''; position: absolute; left: 50%; top: -5px; width: 9px; height: 14px; margin-left: -4px; border-radius: 5px 5px 2px 2px; background: #f08a2c; }
+.w-track i { position: absolute; z-index: 1; left: 0; top: 50%; width: 13px; height: 13px; margin: -6.5px; border-radius: 50%; border: 2px solid #fffaf0; background: var(--c); }
+.w-track i:last-child { width: 19px; height: 19px; margin: -9.5px; }
+.w-shout { position: absolute; top: 20vh; left: 0; right: 0; text-align: center; font: italic clamp(44px, 8vw, 104px)/1.1 'Fell', Georgia, serif; opacity: 0; transition: opacity 0.35s; }
+.w-shout.on { opacity: 1; }
+#ui .w-ring { position: absolute; left: 50%; bottom: calc(var(--safe) + 62px); width: 92px; height: 92px; margin-left: -46px; padding: 0; border: 3px solid rgb(235 230 214 / 0.9); border-radius: 50%; background: rgb(7 20 25 / 0.34); box-shadow: 0 0 0 5px rgb(7 20 25 / 0.22); opacity: 0; transition: opacity 0.4s; pointer-events: none; touch-action: none; }
+#ui .w-ring.live { opacity: 1; pointer-events: auto; }
+.w-ring i { position: absolute; inset: -3px; border: 3px solid var(--lamp); border-radius: 50%; }
+.w-ring b { position: absolute; left: 50%; top: 50%; translate: -50% -50%; font: italic 400 24px/1 'Fell', Georgia, serif; opacity: 0; transition: opacity 0.25s; white-space: nowrap; }
+.w-ring b.on { opacity: 1; transition: none; }
+.w-ring b.clean { color: var(--lamp); }
+.w-ring b.crab { color: #ff9a78; }
+.w-ring.hit { animation: w-hit 0.3s; }
+.w-ring.miss { animation: w-miss 0.3s; }
+@keyframes w-hit { 30% { scale: 1.12; background: rgb(255 196 84 / 0.5); } }
+@keyframes w-miss { 25% { translate: -7px 0; } 60% { translate: 6px 0; } }
+.w-foot { position: absolute; left: 0; right: 0; bottom: var(--safe); display: grid; justify-items: center; gap: 11px; padding-inline: var(--safe); }
+.w-tip { font-size: 18px; text-align: center; text-wrap: balance; padding: 6px 15px; border-radius: 3px; background: rgb(7 20 25 / 0.62); text-shadow: none; }
+.w-tip:empty { display: none; }
+.w-bar { display: none; gap: 9px; pointer-events: auto; }
+.rowing.over .w-bar { display: flex; }
+[data-device='touch'] .w-foot { padding-inline: 20px; }
+[data-device='touch'] #ui .w-ring, #ui [data-device='touch'] .w-ring { width: 108px; height: 108px; margin-left: -54px; }
+@media (max-width: 600px) {
+  .w-place { font-size: 50px; top: calc(var(--safe) + 14px); }
+  .w-clock { top: calc(var(--safe) + 68px); }
+  .w-track { width: 54vw; }
+  .w-tip { font-size: 16px; }
+}
+@media (max-height: 480px) {
+  .w-place { font-size: 46px; }
+  .w-clock { top: calc(var(--safe) + 42px); font-size: 18px; }
+  .w-shout { top: 12vh; }
+  .w-tip { font-size: 15px; padding: 3px 11px; }
+  #ui .w-ring { bottom: calc(var(--safe) + 46px); width: 78px; height: 78px; margin-left: -39px; }
+}
+@media (prefers-reduced-motion: reduce) { .w-ring.hit, .w-ring.miss { animation: none; } }

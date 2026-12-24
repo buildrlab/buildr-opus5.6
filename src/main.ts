@@ -4,6 +4,7 @@ import { create as createAudio } from './audio';
 import { create as createBodhran } from './bodhran';
 import { create as createDance } from './dance';
 import { Fetch } from './fetch';
+import { create as createRowing } from './row';
 import { create as createFishing } from './fish';
 import { CameraRig } from './core/camera';
 import { ColliderIndex } from './core/colliders';
@@ -27,7 +28,7 @@ import { FIRST_ISLAND, newSeed, seedFromAddress, shareLink } from './game/seed';
 import { create as createLife } from './life';
 import { PatternDay } from './pattern';
 import { Board } from './pattern/board';
-import { islandOf, isPattern, PATTERN, today } from './pattern/days';
+import { christmas, islandOf, isPattern, PATTERN, today } from './pattern/days';
 import { create as createPuca } from './puca';
 import { Finds, rebury } from './finds';
 import { Folk, forget } from './folk';
@@ -66,7 +67,7 @@ function chooseQuality(name: string): Quality {
 function newState(): GameState {
   const light = (): LightState => ({ lit: 0, yaw: 0, pitch: 0, beam: 0 });
   return {
-    time: 0, dayTime: 0.222, storm: 0.95, wind: new THREE.Vector3(), gust: 0, shelter: 0, lit: 0, total: 5,
+    time: 0, dayTime: 0.222, storm: 0.95, wind: new THREE.Vector3(), gust: 0, shelter: 0, lit: 0, total: 5, ...christmas(),
     lights: Object.fromEntries(LIGHT_IDS.map((id) => [id, light()])) as Record<LightId, LightState>,
     tide: 0, finale: 0, catching: 0, cinematic: true,
     player: {
@@ -179,6 +180,8 @@ async function start(): Promise<void> {
   join(bowls);
   join(createFishing(ctx, { ...parts, say: (lines) => ui.say(lines) }));
 
+  if (game.berth) join(createRowing(ctx, { ...parts, ...game.berth, player: game.player, say: (lines) => ui.say(lines) }));
+
   const porch = game.porch;
   const room = porch && story.pub ? makeSnug(ctx, world) : null;
   if (porch && room) {
@@ -214,6 +217,7 @@ async function start(): Promise<void> {
     read: (card) => game.show(card), toast: (text) => ui.toast(text), offer: (o) => game.offer(o), free: () => game.free,
     beside: (who) => { rig.company = who; },
   });
+  game.outOnTheSands = folk.onTheSands;
 
   game.dogTaken = () => folk.busy || finds.atWork || life.toy?.state === 'mouth';
   game.marks = () => ({ ...folk.marks(), dug: finds.marks() });

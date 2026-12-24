@@ -50,6 +50,7 @@ export class Folk {
       } while (performance.now() < until);
     }
     if (this.talking) this.follow(mixer, 0.08);
+    mixer.giveWay(!!this.talking && mixer.distance(this.talking.at) < 12);
   }
 
   private speak(mixer: Mixer, said: Said, x: Float32Array) {
@@ -78,7 +79,7 @@ export class Folk {
     const { level, pan, dull, room, at } = this.talking!, t = mixer.ac.currentTime;
     const d = mixer.distance(at);
     const set = (p: AudioParam, v: number) => { if (ease) p.setTargetAtTime(v, t, ease); else p.value = v; };
-    set(level.gain, 0.6 * (9 / (9 + d)) ** 1.25);
+    set(level.gain, 0.8 * (9 / (9 + d)) ** 1.25);
     set(pan.pan, mixer.side(at.x - mixer.at.x, at.z - mixer.at.z) * 0.7);
     set(dull.frequency, 1200 + 9000 * Math.exp(-d / 40));
     set(room.gain, 0.12 + Math.min(0.5, d / 60));

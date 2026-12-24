@@ -50,6 +50,14 @@ vec3 hang(mat4 cm, vec3 at) {
   return r + normalize(o + vec3(0.0, 1e-5, 0.0)) * len;
 }
 `;
+const noise = `
+float cHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float cNoise(vec3 x) {
+  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(cHash(i), cHash(i + vec3(1,0,0)), f.x), mix(cHash(i + vec3(0,1,0)), cHash(i + vec3(1,1,0)), f.x), f.y),
+    mix(mix(cHash(i + vec3(0,0,1)), cHash(i + vec3(1,0,1)), f.x), mix(cHash(i + vec3(0,1,1)), cHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+`;
 const coatFragment = `
 varying vec3 vRest;
 varying vec2 vPart;
@@ -119,6 +127,7 @@ export class Crowd {
     this.world = defs.map(() => new THREE.Matrix4());
     this.coat = !!base.attributes.aHair;
     this.spots = new Float32Array(max * 4);
+    this.yaws = new Float32Array(max);
     this.row = this.bones * 12 + (this.coat ? 12 : 0);
     this.data = new Float32Array(this.row * max);
     this.tex = new THREE.DataTexture(this.data, this.row / 4, max, THREE.RGBAFormat, THREE.FloatType);
@@ -147,7 +156,28 @@ export class Crowd {
         .replace('#include <common>', '#include <common>\n' + head)
         .replace('#include <beginnormal_vertex>', 'mat4 cm = crowdMatrix(); vec3 objectNormal = mat3(cm) * normal;')
         .replace('#include <begin_vertex>', 'vec3 transformed = (crowdMatrix() * vec4(position, 1.0)).xyz;');
-      if (!coat) return;
+      if (!coat) {
+        // Short fur, close up: fine streaks along the body.
+        const fur = mat.userData.fur as number | undefined;
+        if (!fur) return;
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vFur;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFur = position;')
+          .replace('vec3 transformed = (crowdMatrix()', 'vFur = position;\nvec3 transformed = (crowdMatrix()');
+        sh.fragmentShader = sh.fragmentShader.replace('uniform vec3 uGlow;', 'uniform vec3 uGlow;\nvarying vec3 vFur;\n' + noise).replace(
+          'diffuseColor.rgb *= clamp(vColor.rgb, 0.0, 1.0);',
+          `diffuseColor.rgb *= clamp(vColor.rgb, 0.0, 1.0);
+            {
+              float near = 1.0 - smoothstep(4.0, 12.0, length(vViewPosition));
+              if (near > 0.0) {
+                float f = cNoise(vFur * vec3(210.0, 210.0, 46.0)) * 0.55 + cNoise(vFur * vec3(430.0, 430.0, 90.0)) * 0.45;
+                float clump = cNoise(vFur * vec3(48.0, 48.0, 17.0));
+                diffuseColor.rgb *= 1.0 + ((f - 0.5) * 1.3 + (clump - 0.5) * 0.45) * ${fur.toFixed(2)} * near;
+              }
+            }`,
+        );
+        return;
+      }
       sh.uniforms.uTime = time;
       sh.uniforms.uWind = wind;
       sh.vertexShader = sh.vertexShader.replace(head, head + coatVertex.replace('TINT', String(T))).replace(
@@ -216,7 +246,7 @@ export class Crowd {
         '#include <roughnessmap_fragment>\nif (vPart.x > 0.5) roughnessFactor = vPart.y > 0.0 ? 0.55 : 0.58;',
       );
     };
-    mat.customProgramCacheKey = () => (coat ? 'crowd-coat' + T : 'crowd');
+    mat.customProgramCacheKey = () => (coat ? 'crowd-coat' + T : 'crowd' + (mat.userData.fur ?? ''));
     mat.onBeforeCompile = patch;
     this.mesh = new THREE.Mesh(g, mat);
     this.mesh.frustumCulled = false;
@@ -277,6 +307,8 @@ export class Crowd {
   }
   private shadeMat: THREE.Material | null = null;
 
+  /** Which way each one drawn is facing. */
+  readonly yaws: Float32Array;
   /** Is it worth drawing? Near animals always are, for their shadows. */
   seen(camera: THREE.Camera, at: THREE.Vector3, r: number): boolean {
     this.ball.center.copy(at);
@@ -297,6 +329,7 @@ export class Crowd {
     this.spots[n + 1] = at.y;
     this.spots[n + 2] = at.z;
     this.spots[n + 3] = size;
+    this.yaws[this.count] = yaw;
     if (this.count === 0) (this.mesh.userData.at ??= new THREE.Vector3()).copy(at);
     const { rot, off, world, rest, parent, data } = this;
     const row = this.row;

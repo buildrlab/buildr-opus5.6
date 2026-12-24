@@ -4,8 +4,9 @@
  * is somebody else's business: this is only their bodies and their days.
  */
 import * as THREE from 'three';
-import type { Ctx, GameState, People as Asked, World } from '../../core/types';
+import type { Afloat, Ctx, GameState, People as Asked, World } from '../../core/types';
 import { people as story, type PersonId } from '../../story/people';
+import { dressed } from '../festive';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../rig';
 import { settle } from '../steady';
 import type { FolkShop } from '../player/folk';
@@ -51,6 +52,14 @@ export class Islander {
   way: Way | null = null;
   readonly parts: Record<string, THREE.Object3D> = {};
   greet = -1;
+  /** What they are rowing, and whether they are at home when they are not. */
+  boat: Afloat | null = null;
+  home = false;
+  ashore: THREE.Object3D[] = [];
+  /** Seconds of temper left, and who at. */
+  cross = 0;
+  readonly at = new THREE.Vector3();
+  culprit: THREE.Vector3 | null = null;
   private greeted = -100;
   noticed = 0;
   talking = false;
@@ -394,7 +403,7 @@ export class People implements Asked {
   private keep = <T extends { dispose(): void }>(t: T): T => (this.trash.push(t), t);
 
   private make(p: Islander): void {
-    const look = LOOKS[p.id];
+    const look = this.last?.christmas ? dressed(p.id, LOOKS[p.id], !!this.last.wrenDay) : LOOKS[p.id];
     const folk = this.shop.make(look, this.keep);
     const body = new Body(folk, look.scale, this.floor, p.n * 0.37 + 0.21);
     if (p.id === 'tadhg') folk.rig.get('head').scale.setScalar(1.17);
@@ -418,6 +427,14 @@ export class People implements Asked {
       spread.rotation.y = p.place.yaw;
       spread.scale.setScalar(look.scale);
       thing('needle', things.needle(), this.wood, folk.root);
+      const tray = thing('tray', things.fishTray(), this.wood, this.object);
+      const top = thing('top', things.oneFish(), this.wood, this.object);
+      const a = p.place.yaw + 1.9;
+      tray.position.set(p.place.at.x + Math.sin(a) * 0.82, 0, p.place.at.z + Math.cos(a) * 0.82);
+      tray.position.y = this.world.heightAt(tray.position.x, tray.position.z);
+      tray.rotation.y = p.place.yaw + 0.3;
+      top.position.copy(tray.position).y += 0.17;
+      top.rotation.y = tray.rotation.y + 0.5;
     }
     const stand = (name: string, g: THREE.BufferGeometry, at: THREE.Vector3, yaw: number) => {
       const o = thing(name, g, this.wood!, this.object);
@@ -467,6 +484,7 @@ export class People implements Asked {
     p.goal.turn = 5;
     HABITS[p.id](p, dt, st, now);
     if (p.talking && p.state !== 'race') this.converse(p, dt, st);
+    else if (p.cross > 0) this.shake(p, dt);
     else if (p.greet >= 0) wave(p, st);
     else if (p.noticed > 0.35 && !b.look) b.look = head(st, p.eyes);
     b.mouth = damp(b.mouth, p.line > 0 ? syllable(p.said, p.round) : 0, 22, dt);
@@ -474,6 +492,94 @@ export class People implements Asked {
       p.line -= dt;
       p.said += dt;
     }
+  }
+
+  /** Two of them in boats of their own, against her. */
+  readonly crews = {
+    set: (i: 0 | 1, boat: Afloat): void => {
+      const p = this.list.find((q) => q.id === (i ? 'colm' : 'sorcha'));
+      if (!p) return;
+      if (!p.body) this.make(p);
+      if (p.boat) return void (p.boat = boat);
+      p.home = p.here;
+      p.boat = boat;
+      p.here = false;
+      p.talking = false;
+      p.greet = -1;
+      p.line = p.cross = 0;
+      p.body!.folk.root.visible = true;
+      // What was in their hands stays ashore.
+      p.ashore = HANDS.map(([k]) => p.parts[k]).filter((o) => o?.visible);
+      for (const o of p.ashore) o.visible = false;
+    },
+    clear: (): void => {
+      for (const p of this.list) {
+        if (!p.boat) continue;
+        p.boat = null;
+        for (const o of p.ashore) o.visible = true;
+        p.here = p.home;
+        p.position.copy(p.place.at);
+        if (p.way) p.way.put(p.s, -1.6, p.position);
+        p.position.y = this.world.heightAt(p.position.x, p.position.z);
+        p.body!.folk.root.visible = false;
+        p.body!.place(p.position, p.yaw);
+        p.enter(p.id === 'colm' ? 'walk' : 'work');
+      }
+    },
+  };
+  private rowing(p: Islander, dt: number, st: GameState): void {
+    const b = p.body!;
+    const boat = p.boat!;
+    p.position.copy(boat.position);
+    const near = this.ctx.camera.position.distanceTo(boat.position) < 420;
+    b.folk.root.visible = near;
+    for (const k in p.parts)
+      if (p.parts[k].parent === this.object) p.parts[k].visible = p.home && this.ctx.camera.position.distanceTo(p.place.at) < SEEN;
+    if (!near) return;
+    // An eye on her when she is close enough to worry about.
+    b.look = st.player.position.distanceTo(boat.position) < 26 ? head(st, p.eyes) : null;
+    b.glad = 0.7;
+    b.mouth = 0;
+    b.row(dt, this.time, boat);
+  }
+
+  private stolen = -100;
+  /** The fish on top of Nóra's box, if there is one to be had. */
+  get fish(): THREE.Vector3 | null {
+    const p = this.list.find((q) => q.id === 'nora');
+    const top = p?.parts.top;
+    if (!p?.here || !p.body || !top || p.talking) return null;
+    return this.time - this.stolen > 45 ? top.position : null;
+  }
+  /** `thief` is where the bird that took it is, and moves. */
+  robbed(thief: THREE.Vector3): void {
+    const p = this.list.find((q) => q.id === 'nora')!;
+    this.stolen = this.time;
+    p.cross = 5;
+    p.culprit = thief;
+    p.greet = -1;
+  }
+  /** A fist after it. */
+  private shake(p: Islander, dt: number): void {
+    const b = p.body!;
+    p.cross -= dt;
+    b.look = p.at.copy(p.culprit!);
+    b.glad = 0;
+    b.busyHands = 1;
+    b.quick = 9;
+    if (p.cross < 0.5) return;
+    const W = b.want;
+    const y = W.hips.y < 0.7 ? W.hips.y - 0.915 : 0;
+    const to = clamp(wrapAngle(Math.atan2(p.at.x - p.position.x, p.at.z - p.position.z) - p.yaw), -1, 1);
+    W.spine.y += to * 0.25;
+    W.chest.y += to * 0.35;
+    const k = Math.sin(p.cross * 15);
+    W.R.at.set(-0.3, 1.53 + y + 0.045 * k, 0.24 + 0.05 * k);
+    W.R.fingers.set(0, 0.3, 1);
+    W.R.palm.set(1, 0, 0);
+    W.R.pole.set(0.7, -0.8, -0.2);
+    p.line = Math.max(p.line, 0);
+    b.mouth = 0.5 + 0.4 * Math.sin(p.cross * 11);
   }
 
   private converse(p: Islander, dt: number, st: GameState): void {
@@ -512,6 +618,10 @@ export class People implements Asked {
     let busy = this.made > 0;
     this.made = Math.max(0, this.made - 1);
     for (const p of this.list) {
+      if (p.boat) {
+        this.rowing(p, dt, st);
+        continue;
+      }
       const gap = Math.hypot(her.x - p.position.x, her.z - p.position.z);
       const eye = camera.position.distanceTo(p.position);
       if (!p.here && this.lamps >= p.comes) {
@@ -543,6 +653,7 @@ export class People implements Asked {
       const was = b.folk.root.visible;
       b.folk.root.visible = near;
       for (const k in p.parts) if (p.parts[k].parent === this.object) p.parts[k].visible = near;
+      if (p.parts.top && this.time - this.stolen < 45) p.parts.top.visible = false;
       if (!near) continue;
       if (!was) b.place(p.position, p.yaw);
       p.t += dt;

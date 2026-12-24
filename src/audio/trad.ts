@@ -1,5 +1,5 @@
 /*
- * The session: twenty-five old Irish tunes, and four new ones, written as musicians write them down and played as they play them,
+ * The session: twenty-nine old tunes, and four new ones, written as musicians write them down and played as they play them,
  * which is not the same thing. Everybody has the tune at once, each with their own cuts and rolls, and nobody plays it
  * straight.
  *
@@ -19,16 +19,19 @@ interface Tune {
   sharps: string;
   /** Where it comes to rest. */
   home: Chord;
-  /** Bars, with `|` between. Capital C to B are the octave from middle C, small letters the one above, ' another. A number is a length. */
+  /** Bars, with `|` between. Capital C to B are the octave from middle C, small letters the one above, ' another. A number is a length, / is half of it, and = _ ^ are natural, flat and sharp. */
   parts: { bars: string; chords: string; twice: boolean }[];
   /** A few notes before the first bar. */
   pickup?: string;
+  /** Only heard in its season, and then only when asked for by name. */
+  kept?: true;
 }
 
-export type Chord = 'D' | 'G' | 'A' | 'Em' | 'Am' | 'C' | 'Bm';
+export type Chord = 'D' | 'G' | 'A' | 'Em' | 'Am' | 'C' | 'Bm' | 'F' | 'Dm' | 'Gm';
 /** Bass, and the notes above it. */
 export const CHORDS: Record<Chord, readonly [bass: number, ...tones: number[]]> = {
   D: [38, 57, 62, 66], G: [43, 59, 62, 67], A: [45, 57, 61, 64], Em: [40, 55, 59, 64], Am: [45, 57, 60, 64], C: [48, 55, 60, 64], Bm: [47, 59, 62, 66],
+  F: [41, 57, 60, 65], Dm: [38, 57, 62, 65], Gm: [43, 58, 62, 67],
 };
 
 export const TUNES: readonly Tune[] = [
@@ -235,6 +238,40 @@ export const TUNES: readonly Tune[] = [
       { twice: true, chords: 'D G/A D A/D D G/A D A/D', bars: 'fddfa2gf|gabageef|dBAFA2AB|d2(3edefdd2|fddfa2gf|gabageef|dBAFA2AB|d2(3edefdd2' },
     ],
   },
+  {
+    name: 'The Wexford Carol', kind: 'air', sharps: 'F', home: 'G', pickup: 'D', kept: true,
+    parts: [
+      { twice: false, chords: 'G G C/G F G G C/G G', bars: 'GG/F/G3A|Bcd3d|cBGD2E|=FG=F3D|GG/F/G3A|Bcd3B|cdBG2A|GFG3G' },
+      { twice: false, chords: 'Dm Gm Gm F G G C/G G', bars: 'G=fdc2A|_Bc_B3d/c/|_BAGD2E|=FG=F3D|GG/F/G3A|Bcd3B|cdBG2A|GFG4' },
+    ],
+  },
+  {
+    name: 'Christmas Eve', kind: 'hornpipe', sharps: 'F', home: 'G', pickup: 'BA', kept: true,
+    parts: [
+      { twice: false, chords: 'G D G Em G G/C G/D G', bars: 'G3ED2EG|A2A2Bdge|d3cBAGA|B2E2E2BA|GEDEG2GA|B2d2efge|d2B2A2GA|B2G2G2BA' },
+      { twice: false, chords: 'G D G Em G G/C G/D G', bars: 'G3ED2EG|A2A2Bdge|d3cBAGA|B2E2E2BA|GEDEG2GA|B2d2efge|d2B2A2GA|B2G2G2Bc' },
+      { twice: false, chords: 'G G/D G/Bm Am G D G/D G', bars: 'd3cBAGA|B2d2egfa|g3ed3B|A2E2EcBA|G3ED2EG|A2A2Bdge|d3cBAGA|B2G2G2Bc' },
+      { twice: false, chords: 'G G/D G/Bm Am G D G/D G', bars: 'd3cBAGA|B2d2egfa|g3ed3B|A2E2EcBA|G3ED2EG|A2A2Bdge|d3cBAGA|B2G2G2BA' },
+    ],
+  },
+  {
+    name: 'Apples in Winter', kind: 'jig', sharps: 'F', home: 'Em', pickup: 'd/c/',
+    parts: [
+      { twice: false, chords: 'Em Em/D D G/D Em G D Em', bars: 'BEEdEE|BAGFEF|DEDFDF|ABcded|BEEBAB|defgfe|fdBAdF|FEEE2d/c/' },
+      { twice: false, chords: 'Em Em/D D G/D Em G D Em', bars: 'BEEdEE|BAGFEF|DEDFDF|ABcded|BEEBAB|defgfe|fdBAdF|FEEE2B' },
+      { twice: false, chords: 'Em G/D D D Em Em G/D Em', bars: 'efeedB|e/f/gefdB|deddAF|DFAdef|efeedB|edeg2a|bgbafa|geee2B' },
+      { twice: false, chords: 'Em G/D D D Em G D Em', bars: 'efeedB|e/f/gefdB|deddAF|DFAdef|edBdef|gbagfe|fdBAdF|FEEE2d/c/' },
+    ],
+  },
+  {
+    // It goes round for ever, as it would from door to door. The last line, which lets it stop, is ours.
+    name: 'Hunt the Wren', kind: 'jig', sharps: 'FC', home: 'D', pickup: 'A', kept: true,
+    parts: [
+      { twice: true, chords: 'D D D/A D/A D D G D/A', bars: 'd2dd2d|AFDDFA|d2deee|f3/e/dcBA|d2dd2d|AFDFGA|B2BB2B|AGFE2A' },
+      { twice: true, chords: 'A A/D G D/A A D G D/A', bars: 'e2ee2e|gfefga|b2bb2b|agfe3|e2ee2e|gfafga|b2bb2b|agfe2A' },
+      { twice: false, chords: 'D D D/A D/A D D G D', bars: 'd2dd2d|AFDDFA|d2deee|f3/e/dcBA|d2dd2d|AFDFGA|B2BB2B|d6' },
+    ],
+  },
 ];
 
 interface Step { at: number; midi: number; length: number }
@@ -243,11 +280,11 @@ interface Step { at: number; midi: number; length: number }
 export function read(text: string, sharps: string): Step[] {
   const out: Step[] = [];
   let at = 0, inThree = 0;
-  for (const m of text.matchAll(/\(3|([A-Ga-gz])('?)(\d*)/g)) {
+  for (const m of text.matchAll(/\(3|([=_^]?)([A-Ga-gz])('?)(\d*)(\/?)/g)) {
     if (m[0] === '(3') { inThree = 3; continue; }
-    const letter = m[1]!, upper = letter.toUpperCase();
-    const length = Number(m[3] || 1) * (inThree-- > 0 ? 2 / 3 : 1);
-    if (letter !== 'z') out.push({ at, length, midi: { C: 60, D: 62, E: 64, F: 65, G: 67, A: 69, B: 71 }[upper]! + (sharps.includes(upper) ? 1 : 0) + (letter === upper ? 0 : 12) + (m[2] ? 12 : 0) });
+    const letter = m[2]!, sign = m[1], upper = letter.toUpperCase();
+    const length = Number(m[4] || 1) * (m[5] ? 0.5 : 1) * (inThree-- > 0 ? 2 / 3 : 1);
+    if (letter !== 'z') out.push({ at, length, midi: { C: 60, D: 62, E: 64, F: 65, G: 67, A: 69, B: 71 }[upper]! + (sign ? { '=': 0, _: -1, '^': 1 }[sign]! : sharps.includes(upper) ? 1 : 0) + (letter === upper ? 0 : 12) + (m[3] ? 12 : 0) });
     at += length;
   }
   return out;

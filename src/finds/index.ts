@@ -115,6 +115,7 @@ export class Finds {
     this.scent = null;
     this.found.push(thing.id);
     save(this.ctx.seed, this.found);
+    this.ctx.events.emit('find:up', { position: spot.at });
     deps.life.command({ do: 'follow' });
     deps.read({ title: thing.title, text: thing.text, from: thing.from, art: thing.art });
     const [n, of] = this.count;

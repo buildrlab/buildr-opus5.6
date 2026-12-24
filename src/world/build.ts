@@ -4,7 +4,7 @@ import { ATM, LAND } from './glsl';
 import type { Rand } from './noise';
 
 /** What a surface is made of; the shader paints each differently. */
-export const enum Surf { Paint = 0, Stone = 1, Wash = 2, Wood = 3, Metal = 4, Slate = 5, Glow = 6, Pane = 7, Thatch = 8, Lime = 9, Turf = 10 }
+export const enum Surf { Paint = 0, Stone = 1, Wash = 2, Wood = 3, Metal = 4, Slate = 5, Glow = 6, Pane = 7, Thatch = 8, Lime = 9, Turf = 10, Paper = 11, Holly = 12 }
 
 export const rgb = (hex: number): [number, number, number] => {
   const c = new THREE.Color(hex);
@@ -382,6 +382,11 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
         } else if (sf < 5.5) {
           float rowl = smoothstep(0.40, 0.5, abs(fract(vWP.y / 0.22) - 0.5));
           bc *= (0.8 + 0.4 * nb) * (1.0 - 0.35 * rowl);
+        } else if (sf > 11.5) { // holly: waxy, so it sheds the snow and catches what light there is
+          bc *= 1.25; totalEmissiveRadiance += bc * vec3(1.0, 0.72, 0.42) * 0.28 * aNight * (1.0 - aRoom.w);
+        } else if (sf > 10.5) { // a paper lantern with a candle in it
+          float face = pow(abs(dot(bn, normalize(vWP - cameraPosition))), 1.6);
+          totalEmissiveRadiance += (bc * (0.22 + 0.62 * face) + vec3(1.0, 0.62, 0.22) * bc.r * 0.5 * pow(face, 5.0)) * (1.0 + 0.18 * sin(aTime * 7.0 + vWP.x * 9.0) * sin(aTime * 4.3 + vWP.z * 5.0));
         } else if (sf > 9.5) { // close turf over a mound
           float tb = texture2D(tNoise, vWP.xz * vec2(5.1, 1.9)).a * 0.6 + texture2D(tNoise, vWP.zx * vec2(4.3, 1.4) + 0.4).a * 0.4, tm = texture2D(tNoise, vWP.xz * 0.061).r, td = texture2D(tNoise, vWP.xz * 0.55 + 0.2).g;
           vec3 tc = mix(vec3(0.098, 0.168, 0.034), vec3(0.168, 0.232, 0.055), smoothstep(0.25, 0.75, tm * 0.8 + td * 0.2));
@@ -430,11 +435,27 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           lit = mix(lit, cloth * vec3(1.0, 0.58, 0.28) * (0.35 + 0.9 * lampG), cur);
           float fr = 0.06 + 0.75 * pow(1.0 - min(into, 1.0), 3.0);
           vec3 mir = reflect(vv, bn); mir.y = abs(mir.y);
+          if (aYule > 0.5) { // a candle on the sill, to light a stranger home; it burns whether or not anyone is in
+            float eye = distance(vWP, cameraPosition), grow = clamp(1.0 + eye * 0.028, 1.0, 5.0), dark = max(max(aNight, aStorm), smoothstep(0.30, 0.02, aDiscDir.y)), q = seedW * 40.0 + vWP.x;
+            vec2 k = vEdge + slide * 0.05 - vec2(-0.32, -1.0), fl = k - vec2(0.012 * sin(aTime * 5.3 + q), 0.86);
+            float flick = 0.92 + 0.08 * sin(aTime * 9.1 + q) * sin(aTime * 5.7 + q), wax = step(abs(k.x), 0.05) * step(k.y, 0.70);
+            float flame = smoothstep(1.0, 0.25, length(vec2(fl.x * (13.0 + 6.0 * clamp(fl.y * 6.0, 0.0, 1.0)), fl.y * 5.6) / grow));
+            lit *= mix(1.0, 0.26, dark);
+            bc = mix(bc, vec3(0.70, 0.64, 0.50), wax);
+            totalEmissiveRadiance += (vec3(1.0, 0.50, 0.15) * exp(-dot(fl, fl) * 2.2) * mix(0.18, 1.25, dark) * mix(cloth + 0.35, vec3(1.0), 1.0 - 0.6 * cur) + vec3(1.0, 0.74, 0.34) * flame * mix(2.2, 9.0, dark)
+              + vec3(0.9, 0.55, 0.25) * wax * smoothstep(0.1, 0.7, k.y) * 0.8 * dark) * flick;
+          }
           totalEmissiveRadiance += lit * home * mix(0.55, 1.7, max(aNight, aStorm)) * (0.96 + 0.04 * sin(aTime * 5.0 + seedW * 40.0)) + skAir(mir) * fr * (1.0 - 0.5 * home * aNight);
         } else {
           int gi = int(floor(fract(vSurf + 0.001) * 10.0 + 0.5));
           for (int i = 0; i < 10; i++) if (i == gi) glowing = uGlow[i];
           glowCol = gi < 5 || gi == 9 ? vec3(1.0, 0.56, 0.20) : gi == 5 ? vec3(1.0, 0.62, 0.20) : gi == 6 ? vec3(0.16, 0.95, 0.80) : gi == 7 ? vec3(0.62, 0.40, 1.0) : vec3(1.0, 0.34, 0.52);
+        }
+        if (aSnow > 0.01 && aRoom.w < 0.5 && (sf < 5.5 || sf > 7.5) && sf < 10.5) { // a dusting, thickest where nothing sheds it
+          float fall = texture2D(tNoise, vWP.xz * 0.21).r * 0.55 + texture2D(tNoise, vWP.xz * 1.7).a * 0.45;
+          float lie = smoothstep(0.34, 0.72, bn.y) * smoothstep(1.8, 3.4, vWP.y) * smoothstep(0.60 - 0.46 * aSnow, 0.94 - 0.36 * aSnow, fall + 0.10 * bn.y) * (1.0 - skTomb(vWP).z);
+          bc = mix(bc, vec3(0.95, 0.99, 1.02) * dot(bc, vec3(0.30, 0.58, 0.12)), 0.5 * smoothstep(0.34, 0.72, bn.y) * smoothstep(1.8, 3.4, vWP.y));
+          bc = mix(bc, vec3(0.80, 0.84, 0.90) * (0.92 + 0.16 * fall), lie * 0.92);
         }
         bc *= mix(1.0, 0.76, aStorm);
         diffuseColor.rgb = bc;

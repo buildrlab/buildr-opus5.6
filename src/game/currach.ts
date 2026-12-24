@@ -157,6 +157,8 @@ export class Currach {
   readonly afloat: Afloat;
   /** She is in it. */
   manned = false;
+  /** How well it is being pulled: 1 is as usual. */
+  vigour = 1;
   /** Where it is tied up at the pier, and the place on the pier to step in from. */
   readonly mooring: Spot;
   readonly step: Spot;
@@ -174,7 +176,7 @@ export class Currach {
   private lastWake = 0;
   private struck = 0;
 
-  constructor(private ctx: Ctx, private world: World, private colliders: ColliderIndex, private state: GameState, pier: { position: THREE.Vector3; yaw: number }) {
+  constructor(private ctx: Ctx, private world: World, private colliders: ColliderIndex, private state: GameState, pier: { position: THREE.Vector3; yaw: number }, private quiet = false) {
     const c = Math.cos(pier.yaw);
     const s = Math.sin(pier.yaw);
     const at = (x: number, z: number) => new THREE.Vector3(pier.position.x + x * c + z * s, 0, pier.position.z - x * s + z * c);
@@ -291,11 +293,11 @@ export class Currach {
       if (a.phase >= 1) {
         a.phase -= 1;
         this.struck += 1;
-        this.ctx.events.emit('boat:stroke', { position: pos, effort: a.effort });
+        if (!this.quiet) this.ctx.events.emit('boat:stroke', { position: pos, effort: a.effort });
       }
     }
     const pulling = a.phase < PULL && amount > 0.08 ? Math.sin((a.phase / PULL) * Math.PI) : 0;
-    const top = (hard ? HARD : EASY) * amount * clamp(1.1 - Math.abs(off) * 0.5, 0.12, 1);
+    const top = (hard ? HARD : EASY) * this.vigour * amount * clamp(1.1 - Math.abs(off) * 0.5, 0.12, 1);
     // The pull does the work, and she glides between.
     a.speed += pulling * Math.max(0, top - a.speed * 0.72) * 1.9 * dt;
     a.speed *= Math.exp(-(0.22 + 0.035 * Math.abs(a.speed)) * dt);

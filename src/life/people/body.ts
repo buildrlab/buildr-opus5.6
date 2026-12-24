@@ -1,5 +1,6 @@
 /** One islander's body: a wished-for posture eased into, feet that stay where they are put, and a head that looks at things. */
 import * as THREE from 'three';
+import type { Afloat } from '../../core/types';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../rig';
 import { Figure, Hold } from '../player/figure';
 import type { Folk } from '../player/folk';
@@ -88,6 +89,8 @@ const e2 = new THREE.Euler();
 const e3 = new THREE.Euler();
 const hold = new Hold();
 const pole = new THREE.Vector3();
+const q1 = new THREE.Quaternion();
+const UP = new THREE.Vector3(0, 1, 0);
 
 export class Body {
   readonly at = new THREE.Vector3();
@@ -128,6 +131,7 @@ export class Body {
   }
 
   place(at: THREE.Vector3, yaw: number): void {
+    this.folk.root.rotation.set(0, yaw, 0);
     this.at.copy(at);
     this.at.y = this.ground = this.floor(at.x, at.z, at.y + 0.3);
     this.yaw = this.lastYaw = yaw;
@@ -271,28 +275,7 @@ export class Body {
     );
     void ahead;
 
-    // Head: towards what it looks at, as far as a neck will go.
-    let yaw = 0;
-    let pitch = 0;
-    const bent = now.pelvis.x + now.spine.x + now.chest.x + forward;
-    if (this.look) {
-      v1.copy(this.look).sub(root.position);
-      const flat = Math.hypot(v1.x, v1.z);
-      yaw = clamp(wrapAngle(Math.atan2(v1.x, v1.z) - this.yaw - now.pelvis.y - now.spine.y - now.chest.y), -1.35, 1.35);
-      pitch = clamp(-Math.atan2(v1.y - (hips.y + 0.66) * scale, Math.max(flat, 0.3)), -0.7, 0.9);
-    } else pitch = 0.04;
-    this.headYaw = damp(this.headYaw, yaw * 0.88, 6, dt);
-    this.headPitch = damp(this.headPitch, pitch, 6, dt);
-    const px = this.headPitch - bent + now.nod;
-    const tilt = now.tip + this.headYaw * 0.08;
-    const rig = folk.rig;
-    rig.get('neck').quaternion.setFromEuler(e1.set(px * 0.42, this.headYaw * 0.42, tilt * 0.4, 'YXZ'));
-    rig.get('head').quaternion.setFromEuler(e1.set(px * 0.58, this.headYaw * 0.58, tilt * 0.6, 'YXZ'));
-    e1.order = 'XYZ';
-    folk.gaze.update(dt, time + this.seed * 7.3, yaw - this.headYaw, clamp((pitch - this.headPitch) * 0.6, -0.3, 0.3), this.glad);
-    folk.hair.time.value = time + this.seed * 3;
-    folk.mouth.visible = this.mouth > 0.02;
-    folk.mouth.scale.y = Math.max(0.0001, this.mouth * 0.0095);
+    this.face(dt, time, hips.y, now.pelvis.x + now.spine.x + now.chest.x + forward, now.pelvis.y + now.spine.y + now.chest.y);
 
     for (const S of [1, -1] as const) {
       const f = S > 0 ? this.L : this.R;
@@ -315,7 +298,7 @@ export class Body {
       ank.z += Math.cos(fy) * slide;
       pole.set(now.knees.x * S + Math.sin(fy) * 0.6, now.knees.y, now.knees.z);
       figure.foot(S, ank, pole, e2.set(a, fy, 0, 'YXZ'));
-      rig.get(S > 0 ? 'toeL' : 'toeR').rotation.x = a > 0 && f.up < 0.01 ? -a * 0.85 : 0;
+      folk.rig.get(S > 0 ? 'toeL' : 'toeR').rotation.x = a > 0 && f.up < 0.01 ? -a * 0.85 : 0;
 
       const h = now.hand(S);
       const free = go * (1 - this.busyHands);
@@ -333,6 +316,90 @@ export class Body {
       hold.fingers.lerp(h.fingers, 1 - free);
       hold.palm.lerp(h.palm, 1 - free);
       hold.pole.lerp(h.pole, 1 - free);
+      figure.hand(S, hold);
+    }
+    e2.order = 'XYZ';
+  }
+
+  /** Neck, eyes and mouth, on a back that is already bent and turned by so much. */
+  private face(dt: number, time: number, hips: number, bent: number, twist: number): void {
+    // Head: towards what it looks at, as far as a neck will go.
+    const { folk, now, scale } = this;
+    const root = folk.root;
+    let yaw = 0;
+    let pitch = 0;
+    if (this.look) {
+      v1.copy(this.look).sub(root.position);
+      const flat = Math.hypot(v1.x, v1.z);
+      yaw = clamp(wrapAngle(Math.atan2(v1.x, v1.z) - this.yaw - twist), -1.35, 1.35);
+      pitch = clamp(-Math.atan2(v1.y - (hips + 0.66) * scale, Math.max(flat, 0.3)), -0.7, 0.9);
+    } else pitch = 0.04;
+    this.headYaw = damp(this.headYaw, yaw * 0.88, 6, dt);
+    this.headPitch = damp(this.headPitch, pitch, 6, dt);
+    const px = this.headPitch - bent + now.nod;
+    const tilt = now.tip + this.headYaw * 0.08;
+    const rig = folk.rig;
+    rig.get('neck').quaternion.setFromEuler(e1.set(px * 0.42, this.headYaw * 0.42, tilt * 0.4, 'YXZ'));
+    rig.get('head').quaternion.setFromEuler(e1.set(px * 0.58, this.headYaw * 0.58, tilt * 0.6, 'YXZ'));
+    e1.order = 'XYZ';
+    folk.gaze.update(dt, time + this.seed * 7.3, yaw - this.headYaw, clamp((pitch - this.headPitch) * 0.6, -0.3, 0.3), this.glad);
+    folk.hair.time.value = time + this.seed * 3;
+    folk.mouth.visible = this.mouth > 0.02;
+    folk.mouth.scale.y = Math.max(0.0001, this.mouth * 0.0095);
+  }
+
+  private lay = 0;
+  private strokes = 0;
+  private was = 0;
+  /** Sitting in a boat with an oar in each hand, back to the way it is going. */
+  row(dt: number, time: number, boat: Afloat): void {
+    const { folk, figure, now, scale } = this;
+    const k = 1 / scale;
+    const root = folk.root;
+    root.position.copy(boat.position);
+    root.quaternion.copy(boat.quaternion).multiply(q1.setFromAxisAngle(UP, Math.PI));
+    this.at.copy(boat.position);
+    this.yaw = this.lastYaw = boat.yaw + Math.PI;
+    if (boat.phase < this.was - 0.4) this.strokes++;
+    this.was = boat.phase;
+    const hips = v2.set(-boat.seat.x * k, boat.seat.y * k + 0.135, -boat.seat.z * k);
+    // Straight arms at the catch, drawn in to the ribs at the finish, away again first on the return.
+    const pull = boat.phase < 0.45 ? boat.phase / 0.45 : 0;
+    const back = boat.phase < 0.45 ? 0 : (boat.phase - 0.45) / 0.55;
+    const draw = boat.phase < 0.45 ? smooth(0.45, 1, pull) : 1 - smooth(0, 0.4, back);
+    const arm = lerp(0.45, lerp(0.45, 0.24, draw), 0.35 + 0.65 * clamp(boat.effort * 2));
+    const oar = (-(boat.handL.z + boat.handR.z) / 2) * k;
+    const high = ((boat.handL.y + boat.handR.y) / 2) * k - (hips.y + 0.4);
+    const far = oar - 0.05 - Math.sqrt(Math.max(0.01, arm * arm - high * high)) - hips.z;
+    this.lay = damp(this.lay, clamp(Math.asin(clamp(far / 0.44, -0.6, 0.8)), -0.45, 0.75), 16, dt);
+    // Every few strokes a look over the shoulder for the way ahead.
+    const over = (this.strokes + Math.floor(this.seed * 8)) % 5 === 2 && boat.effort > 0.1;
+    const round = over ? smooth(0.42, 0.55, boat.phase) * (1 - smooth(0.88, 1, boat.phase)) : 0;
+    const side = this.strokes % 2 ? 1 : -1;
+    const twist = round * side * 0.35;
+    figure.trunk(
+      hips,
+      e1.set(this.lay * 0.62, 0, 0),
+      e2.set(this.lay * 0.22 + 0.04, twist * 0.5, 0),
+      e3.set(this.lay * 0.16 + 0.03, twist * 0.5, 0),
+    );
+    now.nod = 0.1 * smooth(0.45, 0.6, boat.phase) * (1 - smooth(0.7, 0.95, boat.phase)) + this.lay * 0.45;
+    now.tip = 0;
+    if (round > 0.01) {
+      this.look = null;
+      this.headYaw = damp(this.headYaw, round * side * 1.2, 12, dt);
+    }
+    this.face(dt, time, hips.y, this.lay + 0.07, twist);
+    for (const S of [1, -1] as const) {
+      v1.set(-boat.feet.x * k + 0.1 * S, boat.feet.y * k + 0.1, -boat.feet.z * k - 0.05);
+      pole.set(0.3 * S, 1, 0.5);
+      figure.foot(S, v1, pole, e2.set(-0.42, 0.12 * S, 0, 'YXZ'));
+      folk.rig.get(S > 0 ? 'toeL' : 'toeR').rotation.x = 0;
+      const g = S > 0 ? boat.handL : boat.handR;
+      hold.at.set(-g.x * k, g.y * k, -g.z * k);
+      hold.fingers.set(-0.12 * S, -0.36, 0.93);
+      hold.palm.set(0, -0.93, -0.36);
+      hold.pole.set(0.6, -0.6, -0.7);
       figure.hand(S, hold);
     }
     e2.order = 'XYZ';

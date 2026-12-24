@@ -74,3 +74,8 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 68 | The cliffs were striped like a zebra close up. | Beds of grey limestone with ledges and joints, gravel and set stones on the paths, and white water round the columns. |
 | 69 | Wandering off the path got you nothing. | Eight old things are buried round every island. Bosun smells one, leads you to it and digs it up. |
 | 70 | A gamepad was no use until you were walking: it couldn't press a button on the title, or close the menu it had opened. | The stick or the cross moves through the title and every menu, A presses, B goes back, and the sliders slide. |
+| 71 | You could row out to sea, but never against anybody. | A currach race: out round the buoy and home against Sorcha and Colm, pulling in time as a ring closes. |
+| 72 | The shore had seals and crabs, and little else. | An otter and her two cubs on the strand, a fox that stalks hares and always misses, swallows round the pub, and gulls that rob Nóra's fish. Otters and swallows get pages in the album. |
+| 73 | It was Christmas everywhere but the island. | For the twelve days: snow on the mountain and the roofs, frost on the grass, a candle in every window, wreaths, holly on Bosun, and falling snow. |
+| 74 | The islanders said nothing about it, and the band hadn't noticed. | The Wexford Carol and three more seasonal tunes, wren boys on the 26th, and Christmas greetings from all eight. The currach race, the digs and the sunrise in the tomb got sounds of their own. |
+| 75 | Sorcha's errand couldn't be finished after the ending: the wreck was under the sea. | The tide goes out when you go looking, and never comes in on you while you're still out there. Errands also win over petting Bosun. |

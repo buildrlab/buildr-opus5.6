@@ -27,9 +27,11 @@ export abstract class Herd {
     readonly kind: string,
     roughness: number,
     shadow = true,
+    fur = 0,
   ) {
     this.geo = shape.geometry;
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness });
+    if (fur) mat.userData.fur = fur;
     this.crowd = new Crowd(shape.bones, this.geo, mat, Math.max(1, max), shadow && ctx.quality !== 'low');
     shape.bones.forEach((b, i) => (this.bone[b.name] = i * 3));
   }
@@ -55,9 +57,9 @@ export abstract class Herd {
     return this.crowd.count;
   }
   /** Calls back for each one drawn: its place and size. */
-  each(f: (x: number, y: number, z: number, size: number) => void) {
+  each(f: (x: number, y: number, z: number, size: number, yaw: number) => void) {
     const s = this.crowd.spots;
-    for (let i = 0; i < this.crowd.count; i++) f(s[i * 4], s[i * 4 + 1], s[i * 4 + 2], s[i * 4 + 3]);
+    for (let i = 0; i < this.crowd.count; i++) f(s[i * 4], s[i * 4 + 1], s[i * 4 + 2], s[i * 4 + 3], this.crowd.yaws[i]);
   }
   protected abstract tick(dt: number, st: GameState): void;
   dispose() {
@@ -383,6 +385,9 @@ export class Seals extends Herd {
       }),
     );
   }
+  get homes(): THREE.Vector3[] {
+    return this.pups.map((s) => s.home);
+  }
   protected tick(dt: number, st: GameState) {
     const { rot, off } = this.crowd;
     const B = this.bone;
@@ -518,6 +523,8 @@ interface Jack {
   hop: number;
   up: number;
   flee: number;
+  /** What it is running from, when that is a fox. */
+  from: THREE.Vector3 | null;
   pitch: number;
   /** The hare it is boxing with. */
   foe: Jack | null;
@@ -533,7 +540,7 @@ export class Hares extends Herd {
     homes: THREE.Vector3[],
     rng: Rng,
   ) {
-    super(ctx, hare(0.0165), homes.length, rng, 'hare', 0.95);
+    super(ctx, hare(0.0165), homes.length, rng, 'hare', 0.95, true, 0.8);
     // They live in pairs, near enough to quarrel.
     homes.forEach((at, i) => {
       let h = at;
@@ -554,10 +561,47 @@ export class Hares extends Herd {
         hop: 0,
         up: 0,
         flee: 0,
+        from: null,
         pitch: 0,
         foe: null,
       });
     });
+  }
+  /** Moves the first pairs to where others would have them. */
+  near(places: THREE.Vector3[]) {
+    places.forEach((at, k) => {
+      for (const i of [k * 2, k * 2 + 1]) {
+        const h = this.jacks[i];
+        if (!h) continue;
+        const x = at.x + (i % 2) * 2.6;
+        const y = this.world.heightAt(x, at.z);
+        h.home = new THREE.Vector3(x, y, at.z);
+        h.p.copy(h.home);
+      }
+    });
+  }
+  /** The nearest one that suspects nothing. */
+  quarry(from: THREE.Vector3, r: number): { p: THREE.Vector3; up: number } | null {
+    let best: Jack | null = null;
+    const show = this.presence * this.jacks.length;
+    for (let i = 0; i < this.jacks.length && i < show; i++) {
+      const h = this.jacks[i];
+      const d = h.p.distanceTo(from);
+      if (h.flee > 0 || d > r || d < 6) continue;
+      r = d;
+      best = h;
+    }
+    return best;
+  }
+  /** Something has broken cover behind this one, and it goes, and its neighbours with it. */
+  bolt(prey: { p: THREE.Vector3 }, from: THREE.Vector3) {
+    for (const h of this.jacks) {
+      if (h !== prey && h.p.distanceTo(prey.p) > 7) continue;
+      h.flee = 3.4;
+      h.from = from;
+      h.t = 0.6;
+      h.want = Math.atan2(h.p.x - from.x, h.p.z - from.z);
+    }
   }
   protected tick(dt: number, st: GameState) {
     const { rot, off } = this.crowd;
@@ -601,10 +645,11 @@ export class Hares extends Herd {
       if (near < 8.5 && h.flee < 0.5) {
         if (h.flee === 0) this.ctx.events.emit('wildlife:call', { kind: 'hare', position: h.p });
         h.flee = 2.6;
+        h.from = null;
       }
       if (h.flee > 0) {
         // jinks as it goes
-        const t = dd < dp ? dog : pl;
+        const t = h.from ?? (dd < dp ? dog : pl);
         if (h.t < 0) {
           h.t = 0.35 + this.rng() * 0.5;
           h.want = Math.atan2(h.p.x - t.x, h.p.z - t.z) + (this.rng() - 0.5) * 1.9;

@@ -3,11 +3,11 @@ import * as THREE from 'three';
 import { dampAngle } from '../core/math';
 import type { Ctx, GameState, Life, StoryLine, World } from '../core/types';
 import { favours, type Favour } from '../story/favours';
-import { people, type Person, type PersonId } from '../story/people';
+import { christmas, people, type Person, type PersonId } from '../story/people';
 
 /** Asked of her, done but not told, told. */
 type Step = 'asked' | 'done' | 'told';
-interface Kept { met: PersonId[]; steps: Record<string, Step>; twist: string[]; turn: Record<string, number> }
+interface Kept { met: PersonId[]; steps: Record<string, Step>; twist: string[]; turn: Record<string, number>; yule?: Record<string, number> }
 
 export interface FolkDeps {
   world: World;
@@ -87,6 +87,18 @@ export class Folk {
       : true));
   }
 
+  /** She was asked for something in the wreck, and is down at the causeway or out past it: the sea goes out for her. */
+  readonly onTheSands = (): boolean => {
+    const { wreck, deps } = this;
+    const at = deps.state.player.position;
+    if (!wreck || !this.step('fetch')) return (this.ebbing = false);
+    const from = deps.world.sites.causeway?.position;
+    const out = (!!from && at.distanceTo(from) < 80) || (at.y < 0.6 && at.distanceTo(wreck) < 240);
+    if (out && !this.ebbing && deps.state.tide > -1) deps.toast('The tide is going out');
+    return (this.ebbing = out);
+  };
+  private ebbing = false;
+
   /** For the chart: who she has met and where they are, and where what they asked for is. */
   marks(): { people: { name: string; x: number; z: number }[]; errands: { x: number; z: number }[] } {
     const folk = this.deps.life.people;
@@ -151,7 +163,7 @@ export class Folk {
         deps.toast(n === of ? 'Every favour done' : `${n} of ${of} favours`);
       };
     } else if (favour && !step && deps.state.lit >= (favour.after ?? 0)) {
-      lines = favour.ask;
+      lines = [...this.season(who), ...favour.ask];
       kept.steps[favour.id] = 'asked';
       after = () => this.begin(favour);
     } else if (favour && step === 'asked' && turn % 2 === 0) {
@@ -162,8 +174,20 @@ export class Folk {
     this.speak(who, lines, hers, after);
   }
 
+  /** One line for the twelve days, while they still have one. */
+  private season(who: Person): StoryLine[] {
+    if (!this.deps.state.christmas) return [];
+    const said = (this.kept.yule ??= {});
+    const line = christmas[who.id]?.[said[who.id] ?? 0];
+    if (!line) return [];
+    said[who.id] = (said[who.id] ?? 0) + 1;
+    return [line];
+  }
+
   /** What fits the hour or the company now and then, and otherwise the next thing they have not said. */
   private chat(who: Person, turn: number): StoryLine[] {
+    const season = this.season(who);
+    if (season.length) return season;
     const { state } = this.deps;
     const { when } = who;
     const day = state.dayTime % 1;
@@ -238,22 +262,22 @@ export class Folk {
     const { deps, bench, wreck, summit } = this;
     const { ewe } = deps.life.people!;
     if (wreck) deps.offer({
-      position: wreck, radius: 5, rank: 5,
+      position: wreck, radius: 5, rank: 0.8,
       label: () => (this.step('fetch') ? 'Take the thole pin' : null),
       act: () => this.finish(this.step('fetch')!),
     });
     if (bench) deps.offer({
-      position: bench, radius: 3.4, rank: 5,
+      position: bench, radius: 3.4, rank: 0.8,
       label: () => (this.step('visit', 'bench') ? 'Look for the line' : null),
       act: () => this.finish(this.step('visit', 'bench')!),
     });
     deps.offer({
-      position: summit, radius: 9, rank: 8,
+      position: summit, radius: 9, rank: 0.8,
       label: () => (this.step('visit', 'summit') ? 'Read them the letter' : null),
       act: () => this.finish(this.step('visit', 'summit')!),
     });
     if (ewe) deps.offer({
-      position: ewe.position, radius: 8, rank: 5,
+      position: ewe.position, radius: 8, rank: 0.8,
       label: () => (this.step('lead') && !this.leading ? 'Send Bosun round her' : null),
       act: () => {
         this.leading = true;

@@ -146,7 +146,7 @@ const headscarf = (colour: number, spot: number) => (keep: Keep) => {
   return g;
 };
 
-const woolHat = (colour: number, band: number) => (keep: Keep) => {
+export const woolHat = (colour: number, band: number) => (keep: Keep) => {
   const g = new THREE.Group();
   const shell = keep(new THREE.SphereGeometry(1, 40, 14, 0, Math.PI * 2, 0, Math.PI * 0.5));
   const p = shell.attributes.position;
