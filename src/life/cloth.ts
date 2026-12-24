@@ -96,6 +96,9 @@ export class Cloth {
     this.geometry.setIndex(idx);
   }
 
+  /** A finer sheet drawn over the simulated one, and kept up with it. */
+  sheet: Sheet | null = null;
+
   /** Snap to the goal shape, after a jump cut. */
   reset() {
     this.fresh = true;
@@ -158,6 +161,7 @@ export class Cloth {
       if (this.rise < Infinity) this.settle();
     }
     this.normals();
+    if (this.sheet) return this.sheet.update();
     this.geometry.attributes.position.needsUpdate = true;
     this.geometry.attributes.normal.needsUpdate = true;
   }
@@ -230,32 +234,160 @@ export class Cloth {
   }
 
   private normals() {
-    const { p, cols, rows, closed } = this;
-    const N = this.geometry.attributes.normal.array as Float32Array;
-    for (let r = 0; r < rows; r++)
-      for (let c = 0; c < cols; c++) {
-        const l = closed ? (c + cols - 1) % cols : Math.max(0, c - 1);
-        const e = closed ? (c + 1) % cols : Math.min(cols - 1, c + 1);
-        const u = Math.max(0, r - 1);
-        const o = Math.min(rows - 1, r + 1);
-        const a = (r * cols + l) * 3;
-        const b = (r * cols + e) * 3;
-        const f = (u * cols + c) * 3;
-        const g = (o * cols + c) * 3;
-        const x1 = p[b] - p[a];
-        const y1 = p[b + 1] - p[a + 1];
-        const z1 = p[b + 2] - p[a + 2];
-        const x2 = p[g] - p[f];
-        const y2 = p[g + 1] - p[f + 1];
-        const z2 = p[g + 2] - p[f + 2];
-        const nx = y2 * z1 - z2 * y1;
-        const ny = z2 * x1 - x2 * z1;
-        const nz = x2 * y1 - y2 * x1;
-        const m = Math.hypot(nx, ny, nz) || 1;
-        const k = (r * cols + c) * 3;
-        N[k] = nx / m;
-        N[k + 1] = ny / m;
-        N[k + 2] = nz / m;
+    lie(this.p, this.geometry.attributes.normal.array as Float32Array, this.cols, this.rows, this.closed);
+  }
+}
+
+/** The normals of a sheet of points. */
+function lie(p: Float32Array, N: Float32Array, cols: number, rows: number, closed: boolean) {
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++) {
+      const l = closed ? (c + cols - 1) % cols : Math.max(0, c - 1);
+      const e = closed ? (c + 1) % cols : Math.min(cols - 1, c + 1);
+      const u = Math.max(0, r - 1);
+      const o = Math.min(rows - 1, r + 1);
+      const a = (r * cols + l) * 3;
+      const b = (r * cols + e) * 3;
+      const f = (u * cols + c) * 3;
+      const g = (o * cols + c) * 3;
+      const x1 = p[b] - p[a];
+      const y1 = p[b + 1] - p[a + 1];
+      const z1 = p[b + 2] - p[a + 2];
+      const x2 = p[g] - p[f];
+      const y2 = p[g + 1] - p[f + 1];
+      const z2 = p[g + 2] - p[f + 2];
+      const nx = y2 * z1 - z2 * y1;
+      const ny = z2 * x1 - x2 * z1;
+      const nz = x2 * y1 - y2 * x1;
+      const m = Math.hypot(nx, ny, nz) || 1;
+      const k = (r * cols + c) * 3;
+      N[k] = nx / m;
+      N[k + 1] = ny / m;
+      N[k + 2] = nz / m;
+    }
+}
+
+/**
+ * What is seen of a cloth: `n` times as many points each way, on a smooth curve through the simulated ones, with
+ * pleats too fine to simulate standing off it. `pleat` gives their height in metres at u round and v down, 0..1.
+ */
+export class Sheet {
+  readonly geometry = new THREE.BufferGeometry();
+  readonly cols: number;
+  readonly rows: number;
+  private mid: Float32Array;
+  private off: Float32Array;
+  private across: { at: Uint16Array; k: Float32Array };
+  private down: { at: Uint16Array; k: Float32Array };
+
+  constructor(
+    private of: Cloth,
+    n: number,
+    pleat: (u: number, v: number) => number,
+  ) {
+    const { cols, rows, closed } = of;
+    this.cols = closed ? cols * n : (cols - 1) * n + 1;
+    this.rows = (rows - 1) * n + 1;
+    const curve = (count: number, from: number, round: boolean) => {
+      const at = new Uint16Array(count * 4);
+      const k = new Float32Array(count * 4);
+      for (let i = 0; i < count; i++) {
+        const a = Math.floor(i / n);
+        const t = i / n - a;
+        const t2 = t * t;
+        const t3 = t2 * t;
+        const w = [-0.5 * t + t2 - 0.5 * t3, 1 - 2.5 * t2 + 1.5 * t3, 0.5 * t + 2 * t2 - 1.5 * t3, -0.5 * t2 + 0.5 * t3];
+        for (let j = 0; j < 4; j++) {
+          const c = a + j - 1;
+          at[i * 4 + j] = round ? (c + from) % from : Math.max(0, Math.min(from - 1, c));
+          k[i * 4 + j] = w[j];
+        }
       }
+      return { at, k };
+    };
+    this.across = curve(this.cols, cols, closed);
+    this.down = curve(this.rows, rows, false);
+    this.mid = new Float32Array(this.cols * rows * 6);
+    const count = this.cols * this.rows;
+    this.off = new Float32Array(count);
+    const cut = new Float32Array(count * 2);
+    const colour = of.geometry.attributes.color as THREE.BufferAttribute | undefined;
+    const tint = new Float32Array(count * 3);
+    for (let r = 0; r < this.rows; r++)
+      for (let c = 0; c < this.cols; c++) {
+        const i = r * this.cols + c;
+        const u = c / (closed ? this.cols : this.cols - 1);
+        const v = r / (this.rows - 1);
+        cut[i * 2] = u;
+        cut[i * 2 + 1] = v;
+        this.off[i] = pleat(u, v);
+        const near = Math.round(r / n) * cols + (Math.round(c / n) % cols);
+        for (let a = 0; a < 3; a++) tint[i * 3 + a] = colour ? colour.array[near * 3 + a] : 1;
+      }
+    const idx: number[] = [];
+    for (let r = 0; r + 1 < this.rows; r++)
+      for (let c = 0; c < (closed ? this.cols : this.cols - 1); c++) {
+        const a = r * this.cols + c;
+        const b = r * this.cols + ((c + 1) % this.cols);
+        idx.push(a, a + this.cols, b, b, a + this.cols, b + this.cols);
+      }
+    const g = this.geometry;
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('aCut', new THREE.BufferAttribute(cut, 2));
+    g.setAttribute('color', new THREE.BufferAttribute(tint, 3));
+    g.setIndex(idx);
+    of.sheet = this;
+  }
+
+  update(): void {
+    const { of, cols, rows, mid, across, down, off } = this;
+    const from = of.p;
+    const lean = of.geometry.attributes.normal.array as Float32Array;
+    for (let r = 0; r < of.rows; r++)
+      for (let c = 0; c < cols; c++) {
+        const o = (r * cols + c) * 6;
+        mid[o] = mid[o + 1] = mid[o + 2] = mid[o + 3] = mid[o + 4] = mid[o + 5] = 0;
+        for (let j = 0; j < 4; j++) {
+          const k = across.k[c * 4 + j];
+          const i = (r * of.cols + across.at[c * 4 + j]) * 3;
+          mid[o] += from[i] * k;
+          mid[o + 1] += from[i + 1] * k;
+          mid[o + 2] += from[i + 2] * k;
+          mid[o + 3] += lean[i] * k;
+          mid[o + 4] += lean[i + 1] * k;
+          mid[o + 5] += lean[i + 2] * k;
+        }
+      }
+    const P = this.geometry.attributes.position.array as Float32Array;
+    for (let r = 0; r < rows; r++) {
+      const a = down.at[r * 4] * cols;
+      const b = down.at[r * 4 + 1] * cols;
+      const c = down.at[r * 4 + 2] * cols;
+      const d = down.at[r * 4 + 3] * cols;
+      const ka = down.k[r * 4];
+      const kb = down.k[r * 4 + 1];
+      const kc = down.k[r * 4 + 2];
+      const kd = down.k[r * 4 + 3];
+      for (let i = 0; i < cols; i++) {
+        const o = (r * cols + i) * 3;
+        const h = off[r * cols + i];
+        for (let x = 0; x < 3; x++) {
+          const ia = (a + i) * 6 + x;
+          const ib = (b + i) * 6 + x;
+          const ic = (c + i) * 6 + x;
+          const id = (d + i) * 6 + x;
+          P[o + x] =
+            mid[ia] * ka +
+            mid[ib] * kb +
+            mid[ic] * kc +
+            mid[id] * kd +
+            h * (mid[ia + 3] * ka + mid[ib + 3] * kb + mid[ic + 3] * kc + mid[id + 3] * kd);
+        }
+      }
+    }
+    lie(P, this.geometry.attributes.normal.array as Float32Array, cols, rows, of.closed);
+    this.geometry.attributes.position.needsUpdate = true;
+    this.geometry.attributes.normal.needsUpdate = true;
   }
 }

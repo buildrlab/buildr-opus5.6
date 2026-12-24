@@ -79,11 +79,12 @@ const SHAFTS = /* glsl */ `
 
 /**
  * Contact shadow: how much of the sky each spot can see past the things right next to it.
- * Works from depth alone, at half size. x is the light left, y the distance, which the blur needs.
+ * Works from depth alone, at half size. x is the light left, y the distance, which the blur needs,
+ * z the sun left after a short walk toward it, which finds what the shadow map is too coarse for.
  */
 const OCCLUSION = /* glsl */ `
   varying vec2 vUv;
-  uniform sampler2D tDepth; uniform vec2 uTexel; uniform vec2 uProj; uniform vec2 uRange; uniform float uPixels;
+  uniform sampler2D tDepth; uniform vec2 uTexel; uniform vec2 uProj; uniform vec2 uRange; uniform float uPixels; uniform vec3 uToSun;
   float hash(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
   float far(vec2 uv) {
     float d = texture2D(tDepth, uv).r * 2.0 - 1.0;
@@ -92,7 +93,7 @@ const OCCLUSION = /* glsl */ `
   vec3 place(vec2 uv, float z) { return vec3((uv * 2.0 - 1.0) * uProj * z, -z); }
   void main() {
     float z = far(vUv);
-    if (z > 170.0) { gl_FragColor = vec4(1.0, z, 0.0, 1.0); return; }
+    if (z > 170.0) { gl_FragColor = vec4(1.0, z, 1.0, 1.0); return; }
     vec3 p = place(vUv, z);
     vec2 dx = vec2(uTexel.x, 0.0), dy = vec2(0.0, uTexel.y);
     float l = far(vUv - dx), r = far(vUv + dx), b = far(vUv - dy), t = far(vUv + dy);
@@ -116,7 +117,23 @@ const OCCLUSION = /* glsl */ `
     }
     // Never black: edges between stones would look inked.
     float light = max(1.0 - sum * 3.6 / float(TAPS), 0.42);
-    gl_FragColor = vec4(mix(light, 1.0, smoothstep(70.0, 170.0, z)), z, 0.0, 1.0);
+    // Toward the sun, a hand's breadth at a time: under stones, tufts, hooves and boots.
+    float sun = 1.0;
+    float most = uToSun.y > -8.0 ? 0.30 + z * 0.030 : 0.0;
+    if (z < 60.0 && most > 0.0 && dot(n, uToSun) > 0.02) {
+      float jump = hash(gl_FragCoord.yx + 7.3);
+      for (int i = 0; i < WALK; i++) {
+        float k = (float(i) + jump) / float(WALK);
+        vec3 q = p + n * 0.006 * z * 0.4 + uToSun * most * k * k;
+        vec2 uv = (q.xy / (-q.z * uProj)) * 0.5 + 0.5;
+        if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) break;
+        float over = -q.z - far(uv);
+        // something stands just in front of this point of the ray, but not a hill far nearer the eye
+        if (over > 0.004 + z * 0.0022 && over < 0.10 + most * 0.45) { sun = k * k * 0.75; break; }
+      }
+      sun = mix(sun, 1.0, smoothstep(30.0, 60.0, z));
+    }
+    gl_FragColor = vec4(mix(light, 1.0, smoothstep(70.0, 170.0, z)), z, sun, 1.0);
   }
 `;
 
@@ -150,16 +167,17 @@ const OCCLUSION_BLUR = /* glsl */ `
   varying vec2 vUv;
   uniform sampler2D tMap; uniform vec2 uStep;
   void main() {
-    vec2 c = texture2D(tMap, vUv).xy;
-    float sum = c.x * 1.4, weight = 1.4;
+    vec3 c = texture2D(tMap, vUv).xyz;
+    vec2 sum = c.xz * 1.4; float weight = 1.4;
     for (int i = -3; i <= 3; i++) {
       if (i == 0) continue;
-      vec2 s = texture2D(tMap, vUv + uStep * float(i)).xy;
+      vec3 s = texture2D(tMap, vUv + uStep * float(i)).xyz;
       float w = max(0.0, 1.0 - abs(s.y - c.y) / (0.12 + c.y * 0.035));
-      sum += s.x * w;
+      sum += s.xz * w;
       weight += w;
     }
-    gl_FragColor = vec4(sum / weight, c.y, 0.0, 1.0);
+    sum /= weight;
+    gl_FragColor = vec4(sum.x, c.y, sum.y, 1.0);
   }
 `;
 
@@ -169,7 +187,7 @@ const FINAL = /* glsl */ `
   uniform vec2 uTexel; uniform float uTime; uniform float uBloom; uniform float uShafts;
   uniform vec3 uShaftColor; uniform float uExposure; uniform float uSaturation; uniform float uContrast;
   uniform vec3 uShadowTint; uniform vec3 uLightTint; uniform float uVignette; uniform float uFade;
-  uniform vec3 uFadeColor; uniform float uWet; uniform float uFxaa; uniform float uAspect; uniform float uFlash; uniform float uOcclusion;
+  uniform vec3 uFadeColor; uniform float uWet; uniform float uFxaa; uniform float uAspect; uniform float uFlash; uniform float uOcclusion; uniform float uSunny;
 
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 
@@ -224,7 +242,9 @@ const FINAL = /* glsl */ `
     vec3 c = fetch(uv);
     if (uOcclusion > 0.0) {
       // Flames and sunlit water give light of their own; nothing next to them can take it away.
-      float ao = mix(1.0, texture2D(tOcclusion, uv).x, uOcclusion * (1.0 - smoothstep(0.8, 2.4, max(c.r, max(c.g, c.b)))));
+      vec3 near = texture2D(tOcclusion, uv).xyz;
+      float keep = uOcclusion * (1.0 - smoothstep(0.8, 2.4, max(c.r, max(c.g, c.b)))), ao = mix(1.0, near.x, keep);
+      c *= mix(vec3(1.0), vec3(0.42, 0.47, 0.58), (1.0 - near.z) * keep * uSunny);
       c *= mix(vec3(ao), vec3(1.0), (1.0 - ao) * vec3(0.10, 0.13, 0.20));
     }
     c += (texture2D(tBloom, uv).rgb) * uBloom;
@@ -271,7 +291,7 @@ export class Post {
   /** Pixels drawn per screen pixel; moved up and down to hold the frame rate. */
   scale = 1;
   readonly grade: Grade = {
-    exposure: 1.18, saturation: 1.12, contrast: 0.14,
+    exposure: 1.30, saturation: 1.0, contrast: 0.16,
     shadows: new THREE.Color(0.47, 0.5, 0.53), highlights: new THREE.Color(0.52, 0.5, 0.48),
   };
 
@@ -322,9 +342,9 @@ export class Post {
       const make = () => new THREE.WebGLRenderTarget(4, 4, { type, depthBuffer: false });
       this.occlusion = [make(), make()];
     }
-    this.occlude = material(OCCLUSION.replaceAll('TAPS', quality === 'high' ? '14' : '9'), {
+    this.occlude = material(OCCLUSION.replaceAll('TAPS', quality === 'high' ? '12' : '9').replaceAll('WALK', quality === 'high' ? '10' : '6'), {
       tDepth: { value: null }, uTexel: { value: new THREE.Vector2() }, uProj: { value: new THREE.Vector2() },
-      uRange: { value: new THREE.Vector2() }, uPixels: { value: 1 },
+      uRange: { value: new THREE.Vector2() }, uPixels: { value: 1 }, uToSun: { value: new THREE.Vector3() },
     });
     const f = (value: unknown) => ({ value });
     this.final = material(FINAL, {
@@ -332,7 +352,7 @@ export class Post {
       uShafts: f(0), uShaftColor: f(new THREE.Color()), uExposure: f(1), uSaturation: f(1), uContrast: f(0),
       uShadowTint: f(this.grade.shadows), uLightTint: f(this.grade.highlights), uVignette: f(0.2), uFade: f(1),
       uFadeColor: f(this.fadeColor), uWet: f(0), uFxaa: f(quality === 'high' ? 0 : 1), uAspect: f(1), uFlash: f(0),
-      tOcclusion: f(null), uOcclusion: f(this.occlusion ? 1 : 0),
+      tOcclusion: f(null), uOcclusion: f(this.occlusion ? 1 : 0), uSunny: f(0),
     });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.final);
     this.quad.frustumCulled = false;
@@ -387,7 +407,7 @@ export class Post {
 
     const f = this.final.uniforms;
     if (this.quality !== 'low') this.drawShafts(camera, state, world, dt);
-    this.drawOcclusion(camera);
+    this.drawOcclusion(camera, world);
     f.tMap.value = this.throughLens(camera).texture;
     f.uOcclusion.value = this.occlusion ? 1 - 0.7 * Math.min(1, this.lens.blur * 3) : 0;
     f.tBloom.value = this.ups[0].texture;
@@ -450,7 +470,7 @@ export class Post {
     this.pass(this.shafts, this.shaftTarget);
   }
 
-  private drawOcclusion(camera: THREE.PerspectiveCamera): void {
+  private drawOcclusion(camera: THREE.PerspectiveCamera, world: World): void {
     if (!this.occlusion) return;
     const [a, b] = this.occlusion;
     const u = this.occlude.uniforms;
@@ -460,6 +480,11 @@ export class Post {
     u.uProj.value.set(1 / m[0], 1 / m[5]);
     u.uRange.value.set(camera.near, camera.far);
     u.uPixels.value = m[5] * a.height * 0.5;
+    // Under cloud there is no sun to walk toward, so its shadow fades with it.
+    const sunny = clamp((maxOf(world.sky.sunColor) - 0.5) / 2.2);
+    this.final.uniforms.uSunny.value = sunny * 0.65;
+    if (sunny > 0) u.uToSun.value.copy(world.sky.sunDirection).transformDirection(camera.matrixWorldInverse);
+    else u.uToSun.value.set(0, -9, 0);
     this.pass(this.occlude, a);
     const blur = this.occludeBlur.uniforms;
     blur.tMap.value = a.texture;

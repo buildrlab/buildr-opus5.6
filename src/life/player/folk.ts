@@ -5,8 +5,9 @@ import { Rig, clamp } from '../rig';
 import { mirror, sculpt, smoothWeights, toGeometry, type Prim, type Sculpt, type V3 } from '../sculpt';
 import { settle, steady } from '../steady';
 import { Gaze, makeLids } from './eyes';
+import { fabric, FLESH, type Stuff } from './fabric';
 import { growHair, type Hair, type HairLook } from './hair';
-import { KEEPER_BONES, makeFace, makeFingers, type FaceLook } from './model';
+import { HEAD, KEEPER_BONES, makeFace, makeFingers, type FaceLook } from './model';
 
 type Quality = 'low' | 'medium' | 'high';
 
@@ -117,6 +118,8 @@ export class FolkPattern {
     const n = g.attributes.normal;
     const c = new Float32Array(p.count * 3);
     const knit = new Float32Array(p.count);
+    // x skin, y rubber or leather; cloth is neither.
+    const stuff = new Float32Array(p.count * 2);
     const dye: Record<Tag, THREE.Color> = {
       body: new THREE.Color(look.body),
       sleeve: new THREE.Color(look.sleeve),
@@ -166,12 +169,18 @@ export class FolkPattern {
       if (t === 'boot' && y < 0.022) col.multiplyScalar(0.5);
       col.multiplyScalar(0.84 + 0.16 * clamp(n.getY(i) * 0.6 + 0.6));
       col.toArray(c, i * 3);
+      const bare = (t === 'skin' && !(Math.abs(x) > 0.3 && look.gloves)) || (t === 'leg' && look.shorts && !look.shorts.below && y < 0.575);
+      stuff[i * 2] = bare ? 1 : 0;
+      stuff[i * 2 + 1] = t === 'boot' || (look.wellies && (t === 'sock' || (t === 'leg' && y < 0.36))) ? 1 : 0;
       knit[i] = look.knit && (t === 'body' || t === 'sleeve' || t === 'collar') ? 1 : 0;
     }
     g.setAttribute('color', new THREE.BufferAttribute(c, 3));
     g.setAttribute('aKnit', new THREE.BufferAttribute(knit, 1));
+    g.setAttribute('aStuff', new THREE.BufferAttribute(stuff, 2));
     if (!look.hem) return g;
     const hem = look.hem((k) => this.names.id(k));
+    if (!hem.attributes.aStuff)
+      hem.setAttribute('aStuff', new THREE.BufferAttribute(new Float32Array(hem.attributes.position.count * 2), 2));
     for (const k of Object.keys(g.attributes)) if (!hem.attributes[k]) g.deleteAttribute(k);
     const all = mergeGeometries([g, hem])!;
     g.dispose();
@@ -256,8 +265,33 @@ const OVER = {
         }`,
 };
 
+/** What everybody but the keeper wears. Knitting is thick and falls in few folds; a waistcoat or jacket lies smoother over it. */
+const WORN: Stuff = {
+  body: 'folk',
+  height: `
+    float cloth = 1.0 - clamp(vStuff.x + vStuff.y, 0.0, 1.0);
+    float knit = clamp(vKnit, 0.0, 1.0) * (1.0 - cOver);
+    float side = abs(p.x) > 0.19 ? p.z : p.x;
+    float h = 0.0003 * cNoise(p * 150.0);
+    if (cloth > 0.01) h += cloth * (bodyFolds(p) * mix(1.0, 0.75, knit) + knit * (0.0011 * abs(sin(side * 310.0)) * (0.6 + 0.4 * sin(p.y * 620.0)) + 0.0007 * cNoise(p * 240.0)));
+    if (vStuff.y > 0.01) h += vStuff.y * 0.0022 * cRidge(p * vec3(14.0, 34.0, 14.0)) * smoothstep(0.02, 0.08, p.y);
+    return h;`,
+  look: `
+    float bare = step(0.5, vStuff.x), hide = step(0.5, vStuff.y) * (1.0 - bare);
+    float worn = cNoise(p * 9.0) * 0.6 + cNoise(p * 31.0) * 0.4;
+    diffuseColor.rgb *= mix(0.86 + 0.28 * worn, 1.0, bare);
+    // Knees, elbows and the seat go pale before the rest does.
+    float rub = (1.0 - bare) * (1.0 - hide) * (cBell(p.y - 0.48, 0.05) * step(0.02, p.z) * step(p.y, 0.8) + 0.6 * cBell(length(vec2(abs(p.x) - 0.29, p.y - 1.12)), 0.05)) * smoothstep(0.3, 0.7, worn);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.35 + 0.012, rub);
+    float mud = smoothstep(0.17, 0.02, p.y + 0.06 * cNoise(p * 40.0)) * hide;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.066, 0.045), mud * 0.55);
+    cShade = mix(cShade, 1.0, bare);
+    cRough = mix(mix(0.92, 0.46 + 0.4 * mud, hide), 0.56, bare);`,
+  thirst: 'bare > 0.5 ? 0.25 : hide > 0.5 ? 0.15 : 0.9',
+};
+
 /** Wool, linen and leather in one material: knitting shows where the wearer has it. */
-export function folkMaterial(vest?: number, over?: FolkLook['over']): THREE.MeshStandardMaterial {
+export function folkMaterial(vest?: number, over?: FolkLook['over'], plain = true): THREE.MeshStandardMaterial {
   const dye = { value: new THREE.Color(over?.colour ?? vest) };
   // Drawn on in the resting pose: open at the throat, buttoned below, stitched along the edge.
   const worn =
@@ -285,14 +319,20 @@ export function folkMaterial(vest?: number, over?: FolkLook['over']): THREE.Mesh
     vertexColors: true,
     roughness: 0.88,
   });
-  m.customProgramCacheKey = () => 'folk' + (over?.kind ?? (vest === undefined ? '' : 'vest'));
+  m.customProgramCacheKey = () => 'folk' + (over?.kind ?? (vest === undefined ? '' : 'vest')) + (plain ? '-plain' : '');
   m.onBeforeCompile = (s) => {
     s.uniforms.uCoat = dye;
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aKnit; varying float vKnit; varying vec3 vCut;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKnit = aKnit; vCut = position;');
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute float aKnit; attribute vec2 aStuff; varying float vKnit; varying vec2 vStuff; varying vec3 vCut;',
+      )
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKnit = aKnit; vStuff = aStuff; vCut = position;');
     s.fragmentShader = steady(s.fragmentShader)
-      .replace('#include <common>', '#include <common>\nvarying float vKnit; varying vec3 vCut; uniform vec3 uCoat;')
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying float vKnit; varying vec2 vStuff; varying vec3 vCut; uniform vec3 uCoat; float cOver = 0.0;',
+      )
       .replace(
         '#include <alphamap_fragment>',
         `{
@@ -307,9 +347,15 @@ export function folkMaterial(vest?: number, over?: FolkLook['over']): THREE.Mesh
           float wool = vCut.y < 0.99 ? rib : mix(moss * 0.55, 0.35 + cable, smoothstep(0.019, 0.015, u));
           diffuseColor.rgb *= mix(1.0, 0.66 + 0.46 * wool, max(vKnit, 0.0) * fine);
         }
-        if (vKnit > -0.5) { ${worn} }
+        if (vKnit > -0.5) { ${worn.replace('smoothstep(-w, w, d));', 'smoothstep(-w, w, d));\ncOver = smoothstep(-w, w, d);')} }
         #include <alphamap_fragment>`,
       );
+    if (plain) return;
+    fabric(s, WORN);
+    s.fragmentShader = s.fragmentShader.replace(
+      '#include <lights_fragment_end>',
+      `#include <lights_fragment_end>\nif (vStuff.x > 0.5) {${FLESH}\n}`,
+    );
   };
   return m;
 }
@@ -351,10 +397,37 @@ export interface FolkMaterials {
   eyes: THREE.Material;
   skin: THREE.Material;
 }
-export function folkMaterials(): FolkMaterials {
+/** Faces and hands: pores, and light that goes a little way in. A cap or a neckband baked into the same mesh is left as it is. */
+function living(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  m.customProgramCacheKey = () => 'folk-living';
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCut;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = position;');
+    s.fragmentShader = steady(s.fragmentShader).replace('#include <common>', '#include <common>\nvarying vec3 vCut;');
+    fabric(s, {
+      height: 'return 0.00022 * cNoise(p * 420.0) + 0.0002 * cNoise(p * 150.0);',
+      deep: 0.0003,
+      look: `
+        float bare = smoothstep(1.2, 1.5, vColor.r / max(vColor.b, 1e-3));
+        cShade = mix(cShade, 1.0, bare);
+        diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(1.06, 0.95, 0.93), vec3(0.97, 1.01, 1.0), cNoise(p * 48.0)), bare);
+        cRough = mix(0.92, 0.5 + 0.14 * cNoise(p * 70.0), bare);`,
+      thirst: '0.25',
+    });
+    s.fragmentShader = s.fragmentShader.replace(
+      '#include <lights_fragment_end>',
+      `#include <lights_fragment_end>\nif (vColor.r > vColor.b * 1.3) {${FLESH}\n}`,
+    );
+  };
+  return m;
+}
+
+export function folkMaterials(plain = false): FolkMaterials {
+  const skin = plain ? settle : living;
   return {
-    cloth: folkMaterial(),
-    face: settle(
+    cloth: folkMaterial(undefined, undefined, plain),
+    face: skin(
       new THREE.MeshStandardMaterial({
         vertexColors: true,
         roughness: 0.7,
@@ -365,11 +438,11 @@ export function folkMaterials(): FolkMaterials {
     eyes: settle(
       new THREE.MeshStandardMaterial({
         vertexColors: true,
-        roughness: 0.42,
+        roughness: 0.14,
         emissive: 0x161412,
       }),
     ),
-    skin: settle(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 })),
+    skin: skin(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 })),
   };
 }
 
@@ -384,9 +457,11 @@ export function makeFolk(
   const root = new THREE.Group();
   root.scale.setScalar(look.scale);
   root.add(rig.bones[0]);
+  // A child's head is large for the body; a grown one's is not.
+  if (look.scale > 0.85) rig.get('head').scale.setScalar(HEAD);
   const body = new THREE.SkinnedMesh(
     keep(pattern.cut(look)),
-    look.vest === undefined && !look.over ? mats.cloth : keep(folkMaterial(look.vest, look.over)),
+    look.vest === undefined && !look.over ? mats.cloth : keep(folkMaterial(look.vest, look.over, quality === 'low')),
   );
   body.frustumCulled = false;
   body.bind(rig.skeleton, new THREE.Matrix4());
@@ -430,7 +505,7 @@ export function makeFolk(
   const band = temp(new THREE.TorusGeometry(0.0675, 0.0135, 10, 60));
   const bp = band.attributes.position;
   for (let i = 0; i < bp.count; i++) {
-    const rib = 1 + 0.02 * Math.cos((i % 61) * 2.1);
+    const rib = 1 + 0.007 * Math.cos((i % 61) * Math.PI);
     bp.setXYZ(i, bp.getX(i) * rib, bp.getY(i) * rib, bp.getZ(i) * 1.25);
   }
   band.computeVertexNormals();
@@ -499,7 +574,7 @@ export class FolkShop {
     return (this.cutFrom ??= new FolkPattern(this.quality));
   }
   make(look: FolkLook, keep: <T extends { dispose(): void }>(t: T) => T): Folk {
-    this.mats ??= folkMaterials();
+    this.mats ??= folkMaterials(this.quality === 'low');
     return makeFolk(look, this.pattern, this.mats, this.quality, keep);
   }
   dispose() {

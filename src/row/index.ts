@@ -65,6 +65,8 @@ class Rowing implements Sport {
   private rivals: Rival[] = [];
   private phase: Phase = 'line';
   private t = 0;
+  /** The last number called at the line. */
+  private counted = 4;
   private time = 0;
   private s = 0;
   private finished = 0;
@@ -179,6 +181,7 @@ class Rowing implements Sport {
   private lineUp(): void {
     const { boat, state, life } = this.deps;
     this.phase = 'line';
+    this.counted = 4;
     this.t = this.time = this.s = this.finished = this.lost = this.streak = this.most = this.stroke = 0;
     this.vigour = 1;
     this.answered = -1;
@@ -249,6 +252,10 @@ class Rowing implements Sport {
     if (still) {
       const count = Math.ceil(COUNT - this.t);
       hud.shout(this.t < 0.6 ? '' : count > 0 ? String(Math.min(3, count)) : 'Pull!');
+      if (count < this.counted) {
+        this.counted = count;
+        this.ctx.events.emit('sport:count', { position: afloat.position, left: Math.max(0, count) });
+      }
       if (this.t >= COUNT) {
         this.phase = 'race';
         this.t = 0;

@@ -122,7 +122,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       // Only a clean one rings.
       if (quality < 1) return;
       const at = desk.ac.currentTime + 0.02;
-      [81, 86].forEach((midi, i) => desk!.music.strike({ at: 0, part: 'glass', midi, length: 1.3, force: 0.55 }, at + 0.05 * i, 1));
+      [81, 86].forEach((midi, i) => desk!.music.ring({ at: 0, part: 'glass', midi, length: 1.3, force: 0.55 }, at + 0.05 * i));
     }),
     events.on('row:crab', () => { desk?.currach.crab(); desk?.music.onRace(true); }),
     // The pier is a little way off, and everybody on it is leaning out.

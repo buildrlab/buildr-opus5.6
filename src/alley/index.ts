@@ -564,6 +564,7 @@ class Alley implements Sport {
     if (hers && how === 'butt') this.butts++;
     this.rng();
     this.ctx.events.emit('gaa:whistle', { position: this.toWorld(this.ball, v).clone() });
+    if (!done) this.ctx.events.emit('sport:mark', { position: this.toWorld(this.ball, v).clone(), good: hers });
     this.go('point');
     if (done) this.finish(hers);
   }

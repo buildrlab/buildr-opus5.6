@@ -152,6 +152,18 @@ const dg = own(new THREE.BufferGeometry());
       this.sop.add(b);
     }
     this.finish();
+    const wood = own(new THREE.CylinderGeometry(0.022, 0.03, 1.7, 6).translate(0, 0.8, 0));
+    const rag = own(new THREE.PlaneGeometry(0.62, 0.34, 6, 2).translate(0.33, 1.44, 0));
+    const p = rag.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i), p.getY(i) * (1 - 0.06 * p.getX(i)) - 0.12 * p.getX(i) ** 2, 0.07 * Math.sin(p.getX(i) * 9));
+    rag.computeVertexNormals();
+    this.peg.add(
+      new THREE.Mesh(wood, own(new THREE.MeshLambertMaterial({ color: 0x8a7350 }))),
+      new THREE.Mesh(rag, own(new THREE.MeshLambertMaterial({ color: 0xd8352a, side: THREE.DoubleSide }))),
+    );
+    this.peg.traverse((o) => (o.castShadow = true));
+    this.peg.visible = false;
+    this.object.add(this.peg);
     this.object.add(this.ball, this.dots, this.sop);
     this.ball.visible = this.dots.visible = this.sop.visible = false;
   }
@@ -204,6 +216,32 @@ const dg = own(new THREE.BufferGeometry());
     return Math.ceil(this.course.length / POSTMAN);
   }
 
+  /** Where the postman got to with throw number `n` on his best day, metres along. His third found the ditch. */
+  private postmanAt(n: number): number {
+    const { postman, course } = this;
+    if (n >= postman) return course.length;
+    const share = (k: number): number => 1 + 0.16 * Math.sin(k * 2.3 + 0.7) - (k === 3 ? 0.3 : 0);
+    let all = 0;
+    let his = 0;
+    for (let k = 1; k <= postman; k++) {
+      all += share(k);
+      if (k <= n) his = all;
+    }
+    return (course.length * his) / all;
+  }
+  private peg = new THREE.Group();
+  /** A stick at the side of the road with a red rag on it: his mark for this throw. */
+  private setPeg(): void {
+    const { peg, course, road, deps } = this;
+    const s = this.postmanAt(this.throws);
+    peg.visible = this.throws < this.postman && s > this.from + 8;
+    this.hud.rival(s / course.length);
+    if (!peg.visible) return;
+    const { x, z, yaw } = course.at(s, HALF + 0.35, road);
+    peg.position.set(x, deps.world.heightAt(x, z), z);
+    peg.rotation.set(0.05, yaw + Math.PI / 2, -0.08);
+  }
+
   prompt(): string | null {
     const { state } = this.deps;
     return state.lit >= 2 && state.storm < 0.45 && !state.player.riding ? 'Bowl the road' : null;
@@ -241,6 +279,7 @@ const dg = own(new THREE.BufferGeometry());
     this.aim = this.power = this.lean = 0;
     iron.moving = false;
     this.throws += 1;
+    this.setPeg();
     this.go('aim');
     this.cut = true;
     const p = deps.state.player;
@@ -426,7 +465,8 @@ const dg = own(new THREE.BufferGeometry());
     hud.rests(this.rests);
     const said = gone > 78 ? WORDS.far : gone > 42 ? WORDS.fair : WORDS.poor;
     hud.shout(`${said[this.throws % said.length]}`, 2);
-    hud.tip(`${Math.round(Math.max(0, gone))} metres`);
+    const ahead = Math.round(this.s - this.postmanAt(this.throws));
+    hud.tip(`${Math.round(Math.max(0, gone))} metres. ${ahead > 0 ? `${ahead} m ahead of the postman` : ahead < 0 ? `The postman is ${-ahead} m ahead of you` : 'Level with the postman'}`);
     const { position } = iron;
     this.deps.life.command({ do: 'sit', at: v.set(position.x + Math.cos(this.heading) * 0.7, position.y, position.z - Math.sin(this.heading) * 0.7), yaw: this.heading + Math.PI * 0.75 });
     this.go('rest');
@@ -463,7 +503,7 @@ const dg = own(new THREE.BufferGeometry());
     const use = touch ? 'the round button' : device === 'gamepad' ? '<kbd>A</kbd>' : '<kbd>Space</kbd>';
     if (this.phase === 'aim') {
       const turn = touch ? 'Drag to aim' : device === 'gamepad' ? 'Stick to aim' : 'Look or <kbd>A</kbd><kbd>D</kbd> to aim';
-      hud.tip(this.throws < 3 ? `${turn}. Hold ${use}, and let go at the top` : `Hold ${use} to throw`);
+      hud.tip(this.throws === 2 && this.peg.visible ? "The red rag is how far the postman's second got" : this.throws < 3 ? `${turn}. Hold ${use}, and let go at the top` : `Hold ${use} to throw`);
     } else if (this.phase === 'load') hud.tip('Let go when the bar is full');
     else if (this.phase === 'roll') hud.tip(this.t > 0.6 && this.throws < 4 ? `${touch ? 'Push left or right' : 'Lean with <kbd>A</kbd><kbd>D</kbd>'} to bend it round the corner` : '');
     else if (this.phase === 'over') {
@@ -558,7 +598,7 @@ const dg = own(new THREE.BufferGeometry());
       state.player.yaw = yaw;
     }
     life.command({ do: 'follow' });
-    this.ball.visible = this.dots.visible = this.sop.visible = false;
+    this.ball.visible = this.dots.visible = this.sop.visible = this.peg.visible = false;
     this.hud.power(null);
     this.hud.show(false);
   }

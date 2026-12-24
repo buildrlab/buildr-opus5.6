@@ -34,7 +34,7 @@ export interface HairLook {
   /** Length of a beard, 0 for none. */
   beard: number;
 }
-const COPPER: HairLook = { dark: 0x4a1a0a, mid: 0x91401b, light: 0xcf7432, long: 1, fringe: true, beard: 0 };
+const COPPER: HairLook = { dark: 0x3f180b, mid: 0x86381a, light: 0xbf672f, long: 1, fringe: true, beard: 0 };
 
 interface Lock {
   /** Where it grows and where it leaves the head, as directions from the middle of the skull. */
@@ -142,8 +142,8 @@ class Locks {
           p.y + across.y * k * w * 0.5 + n.y * ridge,
           p.z + across.z * k * w * 0.5 + n.z * ridge,
         );
-        const m = Math.hypot(1, k * 0.6);
-        this.at.normal.push((n.x + across.x * k * 0.6) / m, (n.y + across.y * k * 0.6) / m, (n.z + across.z * k * 0.6) / m);
+        const m = Math.hypot(1, k * 0.35);
+        this.at.normal.push((n.x + across.x * k * 0.35) / m, (n.y + across.y * k * 0.35) / m, (n.z + across.z * k * 0.35) / m);
         this.at.color.push(c.r, c.g, c.b);
         this.at.aRoot.push(root.x, root.y, root.z);
         this.at.aLock.push(k, t, o.seed, free);
@@ -168,18 +168,18 @@ class Locks {
 /** A head of hair, parted a little to one side, swept back from the face and thick behind. */
 export function growHair(quality: 'low' | 'medium' | 'high', look: HairLook = COPPER): Hair {
   const low = quality === 'low';
-  const locks = new Locks(look, low ? 6 : 9);
-  const wide = low ? 1.5 : quality === 'medium' ? 1.12 : 1;
+  const locks = new Locks(look, low ? 6 : 12);
+  const wide = low ? 2.4 : quality === 'medium' ? 1.3 : 1;
   /** Along the parting, 0 at the hairline .. 1 at the crown. */
   const parting = (q: number, side: number) => {
     const a = lerp(0.98, 2.15, q);
     return new THREE.Vector3(0.17 * (1 - 0.5 * q) + side * 0.05, Math.sin(a), Math.cos(a)).normalize();
   };
   const long = look.long;
-  const n = low ? 34 : quality === 'medium' ? 54 : 72;
+  const n = low ? 38 : quality === 'medium' ? 120 : 190;
   // An under layer, close and dark, that no skull shows through; then the locks that are seen, of all widths.
   for (let layer = 0; layer < 2; layer++) {
-    const m = layer ? n : Math.round(n * 0.7);
+    const m = layer ? n : Math.round(n * (low ? 0.7 : 0.4));
     for (let i = 0; i < m; i++) {
       const id = i + layer * 100;
       const u = (i + 0.8 * scatter(id, 1)) / m;
@@ -190,23 +190,23 @@ export function growHair(quality: 'low' | 'medium' | 'high', look: HairLook = CO
         ? dir(lon, 0.5 - layer * 0.05)
         : parting(clamp(smooth(0.12, 0.62, back) * 0.9 + (scatter(id, 2) - 0.4) * 0.45), side);
       const thick = scatter(id, 3) ** 2;
-      const width = (layer ? lerp(0.022, 0.06, thick) : 0.05) * wide;
+      const width = (layer ? lerp(0.009, 0.026, thick) : low ? 0.022 : 0.046) * wide;
       locks.add({
         from,
         to: dir(lon + (scatter(id, 4) - 0.5) * 0.3, -0.1 - 0.38 * back - 0.16 * scatter(id, 5)),
         tail: (layer ? 0.07 + 0.06 * back + 0.075 * scatter(id, 6) : 0.085 + 0.05 * back) * long,
         width,
         lift: 0.002 + layer * (0.003 + 0.005 * ((i * 0.618) % 1)),
-        full: look.capped ? 0.006 + layer * 0.006 : 0.007 + layer * (0.012 + 0.017 * ((i * 0.618) % 1)) * (0.45 + 0.55 * Math.min(1, long)),
-        shade: layer ? 0.32 + 0.55 * scatter(id, 9) : 0.12,
+        full: look.capped ? 0.006 + layer * 0.006 : 0.007 + layer * (0.007 + 0.014 * ((i * 0.618) % 1)) * (0.45 + 0.55 * Math.min(1, long)),
+        shade: layer ? 0.4 + 0.3 * scatter(id, 9) : 0.16,
         flick: layer ? lerp(-0.25, 1.1, scatter(id, 10)) : 0,
-        wave: (layer ? 0.012 + 0.014 * scatter(id, 11) : 0.006) * Math.min(1, long),
+        wave: (layer ? 0.007 + 0.012 * scatter(id, 11) : 0.006) * Math.min(1, long),
         seed: scatter(id, 12),
       });
     }
   }
   // A fringe swept across from the parting.
-  const f = look.fringe ? 15 : 0;
+  const f = look.fringe ? (low ? 15 : 36) : 0;
   for (let i = 0; i < f; i++) {
     const u = i / (f - 1);
     const id = i + 200;
@@ -214,11 +214,11 @@ export function growHair(quality: 'low' | 'medium' | 'high', look: HairLook = CO
     locks.add({
       from: look.capped ? dir(lon * 0.8, 0.95) : parting(0.02 + 0.3 * scatter(id, 1), lon > 0.2 ? 1 : -1),
       to: dir(lon + (lon > 0.2 ? 0.1 : -0.16), 0.5 - 0.2 * Math.abs(u - 0.6) - 0.1 * scatter(id, 2)),
-      tail: 0.02 + 0.02 * scatter(id, 3) + 0.02 * smooth(0.35, 0.5, Math.abs(u - 0.5)) * Math.min(1, long),
-      width: lerp(0.022, 0.04, scatter(id, 4)) * (low ? 1.2 : 1),
+      tail: 0.012 + 0.04 * scatter(id, 3) + 0.026 * smooth(0.35, 0.5, Math.abs(u - 0.5)) * Math.min(1, long),
+      width: low ? lerp(0.026, 0.046, scatter(id, 4)) : lerp(0.009, 0.019, scatter(id, 4)),
       lift: 0.006,
       full: 0.014 + 0.006 * scatter(id, 5),
-      shade: 0.4 + 0.45 * scatter(id, 6),
+      shade: 0.33 + 0.24 * scatter(id, 6),
       flick: 0.7,
       wave: 0.004,
       seed: scatter(id, 7),
@@ -379,10 +379,10 @@ void strands(inout vec3 colour) {
   // Fades to an even tone as strands become finer than the pixels.
   float fine = clamp(1.6 - fwidth(bend) * 13.0, 0.0, 1.0);
   float thick = hairNoise(bend * 6.0 + id);
-  float thin = hairNoise(bend * 19.0 + id * 1.7);
-  hairStrand = mix(0.5, thick * 0.5 + thin * 0.5, fine);
+  float thin = hairNoise(bend * 17.0 + id * 1.7);
+  hairStrand = mix(0.5, thick * 0.45 + thin * 0.55, fine);
   float edge = abs(vLock.x);
-  colour *= mix(0.4, 1.42, hairStrand) * (1.0 - 0.38 * edge * edge * (1.0 - vLock.w * 0.6));
+  colour *= mix(0.58, 1.3, hairStrand) * (1.0 - 0.38 * edge * edge * (1.0 - vLock.w * 0.6));
   #ifndef PLAIN
   // Ragged ends, and edges that come apart where the lock hangs free.
   // A single loose strand (seed over 1) stays whole.
@@ -394,7 +394,7 @@ void strands(inout vec3 colour) {
 }
 vec3 comb(vec3 n) {
   vec3 side = cross(n, vAlong);
-  return normalize(n + side * (hairStrand - 0.5) * 0.6);
+  return normalize(n + side * (hairStrand - 0.5) * 0.5);
 }`;
 
 /** Light along the strands instead of off a surface, and red light coming through the edges against the sun. */

@@ -253,6 +253,10 @@ export interface GameEvents {
   'crowd:roar': { position: THREE.Vector3; size: number; mood: 'joy' | 'woe' };
   /** She crosses the line at the end of the pony race. */
   'race:finish': { position: THREE.Vector3; won: boolean };
+  /** Three, two, one before a start, and 0 for away. */
+  'sport:count': { position: THREE.Vector3; left: number };
+  /** Something went right in the middle of a game, or did not: a gate, a point. */
+  'sport:mark': { position: THREE.Vector3; good: boolean };
   /** A shepherd's whistle from the handler. */
   'trial:whistle': { command: 'come by' | 'away' | 'walk up' | 'lie down' | 'home'; position: THREE.Vector3 };
   /** The background session starts a tune, such as The Kesh, a jig. */

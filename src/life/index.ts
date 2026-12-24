@@ -321,6 +321,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
       keeper.holding = toy.state === 'hand' || toy.tossed >= 0;
       keeper.charge = toy.charge;
       keeper.toss = toy.tossed;
+      keeper.shower = (world.object?.userData.moods as { shower?: number } | undefined)?.shower ?? 0;
       keeper.update(dt, st);
       wrens.carry(dt, keeperModel.rig.get('handL'), st.player.yaw);
       if (ride) {

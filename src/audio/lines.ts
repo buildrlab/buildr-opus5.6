@@ -42,7 +42,13 @@ export class Maker {
 
   private start({ part, notes, at }: Phrase, beat: number): Render {
     const timed = notes.map((n) => ({ ...n, at: (n.at - at) * beat, length: n.length * beat }));
-    if (!isSinger(part)) return phrase(part, timed satisfies Sung[], this.rate, this.rnd);
+    if (!isSinger(part)) {
+      // Nobody lands on the beat to the millisecond, and nobody misses it by the same amount twice.
+      let loose = 0;
+      const late = timed.map((n) => (loose = loose * 0.72 + (this.rnd() - 0.5) * (n.join ? 0.004 : 0.0105)));
+      const played: Sung[] = timed.map((n, i) => ({ ...n, at: Math.max(-0.012, n.at + late[i]!), length: Math.max(0.03, n.length - late[i]! + (late[i + 1] ?? late[i]!)) }));
+      return phrase(part, played, this.rate, this.rnd);
+    }
     return sing(SINGERS[part], timed.map(({ say, ...n }) => ({ ...n, on: say?.on ?? 'd', vowel: say?.vowel ?? 'a', to: say?.to, end: say?.end })), this.rate, this.rnd);
   }
 

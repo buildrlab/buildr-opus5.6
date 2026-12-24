@@ -2,31 +2,33 @@
 import * as THREE from 'three';
 import { clamp, smooth } from '../rig';
 import { moonlit, steady } from '../steady';
+import { FLESH } from './fabric';
 
-const RX = 0.0865;
-const RY = 0.101;
+const RX = 0.0795;
+const RY = 0.1035;
 const RZ = 0.0845;
 /** Where the lips meet, below the middle of the face. */
 const MOUTH = -0.0475;
 
 const bump = (x: number, y: number, cx: number, cy: number, rx: number, ry: number) =>
   Math.exp(-(((x - cx) / rx) ** 2) - ((y - cy) / ry) ** 2);
-const narrow = (y0: number) => 1 - smooth(0.05, -0.95, y0) * 0.25;
+const narrow = (y0: number) => 1 - smooth(0.05, -0.95, y0) * 0.3;
 
 /** What stands out from the plain round of the head at x, y. */
 function features(x: number, y: number): number {
   const a = Math.abs(x);
   return (
-    0.0158 * bump(x, y, 0, -0.0125, 0.0112, 0.0118) + // the tip of the nose
-    0.0072 * bump(a, y, 0.0105, -0.0175, 0.0062, 0.0068) + // its wings
-    0.0085 * bump(x, y, 0, 0.007, 0.0085, 0.02) + // its bridge
-    0.0068 * bump(a, y, 0.045, -0.022, 0.021, 0.018) + // cheekbones
-    0.0085 * bump(x, y, 0, -0.08, 0.019, 0.013) + // chin
-    0.0045 * bump(x, y, 0, MOUTH, 0.024, 0.014) - // the mouth stands on the teeth
-    0.0032 * bump(x, y, 0, -0.0635, 0.017, 0.005) - // and the hollow under it
-    0.0014 * bump(x, y, 0, -0.034, 0.0032, 0.005) - // the groove under the nose
-    0.0078 * bump(a, y, 0.032, 0.012, 0.0175, 0.0145) + // eye sockets
-    0.0036 * bump(a, y, 0.03, 0.037, 0.021, 0.008) // the bone of the brow
+    0.0185 * bump(x, y, 0, -0.0165, 0.0096, 0.0105) + // the tip of the nose
+    0.008 * bump(a, y, 0.0112, -0.0225, 0.0056, 0.0062) + // its wings
+    0.0128 * bump(x, y, 0, 0.0005, 0.0066, 0.0165) + // its bridge
+    0.0062 * bump(a, y, 0.045, -0.015, 0.019, 0.0165) - // cheekbones
+    0.0032 * bump(a, y, 0.045, -0.053, 0.014, 0.017) + // and the hollow below them
+    0.0098 * bump(x, y, 0, -0.083, 0.017, 0.0125) + // chin
+    0.0055 * bump(x, y, 0, MOUTH, 0.023, 0.0145) - // the mouth stands on the teeth
+    0.0042 * bump(x, y, 0, -0.0645, 0.016, 0.0052) - // and the hollow under it
+    0.0017 * bump(x, y, 0, -0.0365, 0.0032, 0.0052) - // the groove under the nose
+    0.0098 * bump(a, y, 0.0305, 0.012, 0.0165, 0.0125) + // eye sockets
+    0.0052 * bump(a, y, 0.028, 0.0345, 0.021, 0.0078) // the bone of the brow
   );
 }
 
@@ -61,8 +63,8 @@ export function faceShape(n: number, skinColour: THREE.ColorRepresentation): THR
     if (z > 0) {
       const front = smooth(0, 0.02, z);
       z += features(x, y) * front;
-      col.lerp(rosy, bump(a, y, 0.045, -0.023, 0.021, 0.016) * 0.4 + bump(x, y, 0, -0.014, 0.012, 0.01) * 0.2);
-      col.lerp(deep, clamp(bump(a, y, 0.0062, -0.0265, 0.0032, 0.0022) * 0.3, 0, 0.3));
+      col.lerp(rosy, bump(a, y, 0.044, -0.022, 0.02, 0.015) * 0.24 + bump(x, y, 0, -0.018, 0.012, 0.01) * 0.16);
+      col.lerp(deep, clamp(bump(a, y, 0.0062, -0.0302, 0.0032, 0.0022) * 0.3, 0, 0.3));
       const up = bump(a, y, 0.043, -0.027, 0.018, 0.016) * front;
       const fold = bump(a, y, 0.0335, -0.045, 0.004, 0.011) * front;
       glad[i * 3] = Math.sign(x) * 0.002 * up;
@@ -155,8 +157,8 @@ export function browShape(e: 1 | -1, colour: THREE.ColorRepresentation): THREE.B
   for (let i = 0; i <= ALONG; i++) {
     const t = i / ALONG;
     const x = 0.0135 + 0.0365 * t;
-    const y = 0.0372 + 0.0074 * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.8)) - 0.0042 * t * t;
-    const tall = 0.0033 * Math.pow(Math.min(1, t * 7 + 0.25), 0.6) * (1 - 0.82 * t * t);
+    const y = 0.0318 + 0.0056 * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.8)) - 0.0042 * t * t;
+    const tall = 0.0036 * Math.pow(Math.min(1, t * 7 + 0.25), 0.6) * (1 - 0.82 * t * t);
     for (let j = 0; j <= OVER; j++) {
       const v = (j / OVER) * 2 - 1;
       const strand = 0.5 + 0.5 * Math.sin(i * 2.6 + j * 1.9);
@@ -209,11 +211,12 @@ export function freckled<T extends THREE.Material>(m: T): T {
         float where = exp(-pow((vFace.y + 0.017) / 0.017, 2.0)) * smoothstep(0.066, 0.03, across);
         float spots = max(freckles(vFace.xy, 0.0052), 0.8 * freckles(vFace.xy * mat2(0.8, 0.6, -0.6, 0.8) + 0.013, 0.0038));
         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.68, 0.5, 0.4), spots * where * 0.8);
-        vec2 nostril = (vec2(across, vFace.y) - vec2(0.0068, -0.0262)) / vec2(0.0036, 0.0017);
-        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.3, 0.17, 0.14), 0.85 * smoothstep(1.3, 0.6, length(nostril)));
+        vec2 nostril = (vec2(across, vFace.y) - vec2(0.0066, -0.0298)) / vec2(0.0034, 0.0018);
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.3, 0.17, 0.14), 0.7 * smoothstep(1.4, 0.5, length(nostril)));
         roughnessFactor -= 0.16 * exp(-pow(vFace.x / 0.007, 2.0) - pow((vFace.y + 0.008) / 0.02, 2.0));
       }`,
     );
+    s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${FLESH}`);
     moonlit(s);
   };
   m.customProgramCacheKey = () => 'life-freckled';

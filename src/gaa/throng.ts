@@ -148,7 +148,10 @@ export class Throng {
           float t = uTime * (5.4 + 1.8 * aOwn.y) + aOwn.x * 40.0;
           // Right up or not at all: nobody stands with them straight out.
           float hands = smoothstep(0.38, 0.72, up);
-          float arm = aPart.y * (0.1 + 0.05 * sin(t * 0.17) + hands * (2.5 + 0.32 * sin(t * 1.3)) + uWoe * (1.0 - up) * step(0.45, aOwn.y) * 2.2);
+          // Some throw up both, some the one, and some clap.
+          float way = fract(aOwn.x * 9.17), claps = step(0.58, way) * hands;
+          float raise = hands * (way < 0.24 ? 1.0 : way < 0.58 ? step(0.0, aPart.y * (aOwn.y - 0.5)) * 1.08 : 0.0);
+          float arm = aPart.y * (0.1 + 0.05 * sin(t * 0.17) + raise * (2.5 + 0.32 * sin(t * 1.3)) + uWoe * (1.0 - up) * step(0.45, aOwn.y) * 2.2);
           if (aPart.y != 0.0) objectNormal.xy = turned(-arm) * objectNormal.xy;`,
         )
         .replace(
@@ -156,13 +159,19 @@ export class Throng {
           `vec3 transformed = position;
           if (aPart.y != 0.0) {
             vec2 joint = vec2(aPart.y * 0.185, 1.39);
+            // Clapping: out in front, and the hands meet.
+            float reach = 1.0 - smoothstep(0.78, 1.36, position.y);
+            float lift = claps * (1.05 + 0.12 * aOwn.y);
+            vec2 out2 = turned(-lift) * vec2(transformed.z, transformed.y - 1.39);
+            transformed.zy = mix(transformed.zy, vec2(out2.x, out2.y + 1.39), claps);
+            transformed.x -= aPart.y * claps * reach * (0.13 + 0.07 * sin(uTime * (15.0 + 5.0 * aOwn.y) + aOwn.x * 40.0));
             // The elbow gives as it goes up.
             transformed.z += up * 0.12 * (1.0 - smoothstep(0.75, 1.15, transformed.y));
             transformed.xy = joint + turned(-arm) * (transformed.xy - joint);
             // Woe is hands on the head.
             transformed.x = mix(transformed.x, transformed.x * 0.55, uWoe * (1.0 - up) * step(0.45, aOwn.y) * smoothstep(1.4, 1.7, transformed.y));
           }
-          transformed.y += up * abs(sin(t)) * (0.1 + 0.2 * aOwn.y);
+          transformed.y += up * abs(sin(t)) * (0.04 + 0.22 * aOwn.y * step(way, 0.58));
           transformed.x += 0.03 * sin(t * 0.21) * transformed.y;
           transformed.z += (0.02 * sin(t * 0.13) - 0.05 * uWoe) * transformed.y;
           // Everybody is cut from the one cloth, so a few things are let out, taken in or left off.
@@ -250,8 +259,8 @@ export class Throng {
           } else if (part == 3) {
             // Jeans, or whatever else was clean.
             c = own.x > 0.5 ? vec3(0.05, 0.085, 0.16) * (0.7 + old) : vCoat * 0.3 + 0.015;
-            fold = sin(vP.y * 60.0 + vP.x * 40.0) * (1.0 - smoothstep(0.1, 0.24, abs(vP.y - 0.5)));
-            c *= 1.0 + 0.1 * sin(vP.y * 60.0 + vP.x * 40.0) * (1.0 - smoothstep(0.1, 0.24, abs(vP.y - 0.5)));
+            fold = 0.6 * sin(vP.y * 60.0 + vP.x * 40.0) * (1.0 - smoothstep(0.1, 0.24, abs(vP.y - 0.5)));
+            c *= 1.0 + 0.045 * sin(vP.y * 60.0 + vP.x * 40.0) * (1.0 - smoothstep(0.1, 0.24, abs(vP.y - 0.5)));
           } else if (part == 7) {
             c = own.y > 0.6 ? vec3(0.035, 0.05, 0.03) : vec3(0.05, 0.032, 0.022);
             if (vP.y < 0.016) c = own.x > 0.7 ? vec3(0.5) : vec3(0.02);
@@ -272,7 +281,7 @@ export class Throng {
             normal = normalize(mix(normal, bent, 1.0 - smoothstep(9.0, 20.0, length(vViewPosition))));
           }`);
     };
-    mat.customProgramCacheKey = () => 'gaa-gate-4';
+    mat.customProgramCacheKey = () => 'gaa-gate-5';
     const crowd = (this.crowd = new THREE.InstancedMesh(g, mat, n));
     const c = new THREE.Color();
     const m = new THREE.Matrix4();

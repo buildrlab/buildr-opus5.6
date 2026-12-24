@@ -181,7 +181,24 @@ export class Music {
   private from = new Map<Instrument, { midi: number; end: number }>();
 
   /** Public so the trailer can be scored note by note. */
-  strike(n: Note, at: number, beat: number) {
+  /** Notes that are not part of any tune: a flourish, a gate, a goal. The company may be down to one whistle, and these are still heard. */
+  ring(n: Note, at: number) { this.strike(n, at, 1, this.apart(n.part as Seat)); }
+
+  private solos = new Map<Seat, GainNode>();
+  private apart(name: Seat): GainNode {
+    let bus = this.solos.get(name);
+    if (!bus) {
+      const { ac } = this.mixer, s = SEATS[name], pan = ac.createStereoPanner(), send = ac.createGain();
+      bus = ac.createGain();
+      bus.gain.value = s.gain; pan.pan.value = s.pan; send.gain.value = s.room;
+      bus.connect(pan).connect(this.mixer.music);
+      pan.connect(send).connect(this.mixer.musicRoom);
+      this.solos.set(name, bus);
+    }
+    return bus;
+  }
+
+  strike(n: Note, at: number, beat: number, to?: AudioNode) {
     if (n.part === 'far-whistle' || n.part === 'whistle') {
       if (this.phase === 'home') this.events.emit('whistle:answered', {});
       this.mixer.play('far-whistle', 0.075 * n.force, { delay: at - this.mixer.ac.currentTime, pan: 0.35, room: 0.55, lowpass: 3200 });
@@ -232,7 +249,7 @@ export class Music {
       g.gain.linearRampToValueAtTime(v * 0.8, end);
     } else g.gain.setValueAtTime(v, at);
     g.gain.setTargetAtTime(0, end, shape.tail);
-    src.connect(tone).connect(g).connect(fade).connect(seat.bus);
+    src.connect(tone).connect(g).connect(fade).connect(to ?? seat.bus);
     this.sounding.add(fade);
     src.onended = () => { fade.disconnect(); this.sounding.delete(fade); };
     src.start(at, quick ? 0.11 : shape.snap ? 0.018 : 0);
@@ -713,15 +730,15 @@ export class Music {
   onPlace() {
     if (this.busy) return;
     const now = this.mixer.ac.currentTime + 0.1;
-    [38, 45, 50, 57, 62, 69, 74, 81, 86].forEach((midi, i) => this.strike({ at: 0, part: 'harp', midi, length: 3.4 - i * 0.1, force: 0.5 + 0.035 * i }, now + i * 0.085 + i * i * 0.004, 1));
+    [38, 45, 50, 57, 62, 69, 74, 81, 86].forEach((midi, i) => this.ring({ at: 0, part: 'harp', midi, length: 3.4 - i * 0.1, force: 0.5 + 0.035 * i }, now + i * 0.085 + i * i * 0.004));
   }
 
   /** Something has come up out of the ground: a question, and then the answer to it. */
   onFind() {
     if (this.busy) return;
     const now = this.mixer.ac.currentTime + 0.12;
-    ([[69, 0], [74, 0.14], [73, 0.28], [76, 0.62], [81, 0.76]] as const).forEach(([midi, t], i) => this.strike({ at: 0, part: 'harp', midi, length: 2.6, force: 0.5 + 0.05 * i }, now + t, 1));
-    this.strike({ at: 0, part: 'glass', midi: 86, length: 2.6, force: 0.42 }, now + 0.92, 1);
+    ([[69, 0], [74, 0.14], [73, 0.28], [76, 0.62], [81, 0.76]] as const).forEach(([midi, t], i) => this.ring({ at: 0, part: 'harp', midi, length: 2.6, force: 0.5 + 0.05 * i }, now + t));
+    this.ring({ at: 0, part: 'glass', midi: 86, length: 2.6, force: 0.42 }, now + 0.92);
   }
 
   /** The board on Pattern Day: a fiddler calling people in from the fields. It climbs a step for each game done. */
@@ -733,12 +750,12 @@ export class Music {
     for (const g of this.sounding) { g.gain.cancelScheduledValues(now); g.gain.setTargetAtTime(0.3, now - 0.05, 0.05); g.gain.setTargetAtTime(1, this.hushed, 0.3); }
     run.forEach((midi, i) => {
       const last = i === run.length - 1;
-      for (const part of ['fiddle', 'tin'] as const) this.strike({ at: 0, part, midi: midi + (part === 'tin' && midi < 80 ? 12 : 0), length: last ? 0.9 : unit * 0.96, force: last ? 0.8 : 0.64 }, now + lilt('jig', i) * unit, 1);
+      for (const part of ['fiddle', 'tin'] as const) this.ring({ at: 0, part, midi: midi + (part === 'tin' && midi < 80 ? 12 : 0), length: last ? 0.9 : unit * 0.96, force: last ? 0.8 : 0.64 }, now + lilt('jig', i) * unit);
     });
     const land = now + lilt('jig', run.length - 1) * unit;
-    [38, 57, 62, 66].forEach((midi, i) => this.strike({ at: 0, part: 'bouzouki', midi, length: 1.6, force: 0.55 }, land + i * 0.014, 1));
-    for (const [t, stick] of [[0, 2], [3 * unit, 2]] as const) this.strike({ at: 0, part: 'bodhran', midi: stick, length: 1, force: 0.4 }, now + t, 1);
-    this.strike({ at: 0, part: 'bodhran', midi: 1, length: 1, force: 0.75 }, land, 1);
+    [38, 57, 62, 66].forEach((midi, i) => this.ring({ at: 0, part: 'bouzouki', midi, length: 1.6, force: 0.55 }, land + i * 0.014));
+    for (const [t, stick] of [[0, 2], [3 * unit, 2]] as const) this.ring({ at: 0, part: 'bodhran', midi: stick, length: 1, force: 0.4 }, now + t);
+    this.ring({ at: 0, part: 'bodhran', midi: 1, length: 1, force: 0.75 }, land);
   }
 
   /** The sun in the tomb. One low note that has been there all along, and light coming up the wall over it. */
@@ -752,18 +769,18 @@ export class Music {
       ['cello', 38, 0, 9, 0.36], ['cello', 45, 2.5, 9, 0.32], ['cello', 38, 8.6, 9, 0.44], ['cello', 50, 9, 8.4, 0.34],
       ['voice', 62, 5, 5, 0.3], ['voice', 69, 9.2, 7.6, 0.4], ['voice', 74, 11.4, 5.6, 0.34],
     ];
-    for (const [part, midi, t, length, force] of long) this.strike({ at: 0, part, midi, length, force }, now + t, 1);
+    for (const [part, midi, t, length, force] of long) this.ring({ at: 0, part, midi, length, force }, now + t);
     // One stone after another catches it.
-    [50, 57, 62, 66, 69, 74, 78, 81, 86].forEach((midi, i) => this.strike({ at: 0, part: 'harp', midi, length: 4, force: 0.34 + 0.035 * i }, now + 6 + 0.42 * i, 1));
-    for (const [midi, t] of [[81, 7.2], [86, 9.8], [90, 12.2]] as const) this.strike({ at: 0, part: 'glass', midi, length: 3.4, force: 0.42 }, now + t, 1);
+    [50, 57, 62, 66, 69, 74, 78, 81, 86].forEach((midi, i) => this.ring({ at: 0, part: 'harp', midi, length: 4, force: 0.34 + 0.035 * i }, now + 6 + 0.42 * i));
+    for (const [midi, t] of [[81, 7.2], [86, 9.8], [90, 12.2]] as const) this.ring({ at: 0, part: 'glass', midi, length: 3.4, force: 0.42 }, now + t);
   }
 
   /** The first picture of somebody. Three notes on the harp, going up, like a page being turned to. */
   onPage(wait = 0.3) {
     if (this.busy) return;
     const now = this.mixer.ac.currentTime + wait;
-    [62, 69, 74, 81].forEach((midi, i) => this.strike({ at: 0, part: 'harp', midi, length: 2.6, force: 0.55 + 0.05 * i }, now + i * 0.11, 1));
-    this.strike({ at: 0, part: 'glass', midi: 86, length: 2.4, force: 0.4 }, now + 0.44, 1);
+    [62, 69, 74, 81].forEach((midi, i) => this.ring({ at: 0, part: 'harp', midi, length: 2.6, force: 0.55 + 0.05 * i }, now + i * 0.11));
+    this.ring({ at: 0, part: 'glass', midi: 86, length: 2.4, force: 0.4 }, now + 0.44);
   }
 
   /** Nobody is playing just now. */
@@ -792,8 +809,8 @@ export class Music {
     if (gap > 1.2 && gap < 3) this.pull += (gap - this.pull) * 0.55;
     // Down with the oars, and a tick on the rim half way to where they go down again.
     const racing = now < this.racingUntil;
-    if (this.taken !== 'sea') this.strike({ at: 0, part: 'bodhran', midi: 1, length: 1, force: racing ? 0.62 : 0.34 }, now + 0.004, 1);
-    if (racing && !this.busy) this.strike({ at: 0, part: 'bodhran', midi: 3, length: 1, force: 0.34 }, now + this.pull / 2, 1);
+    if (this.taken !== 'sea') this.ring({ at: 0, part: 'bodhran', midi: 1, length: 1, force: racing ? 0.62 : 0.34 }, now + 0.004);
+    if (racing && !this.busy) this.ring({ at: 0, part: 'bodhran', midi: 3, length: 1, force: 0.34 }, now + this.pull / 2);
     const t = this.take;
     if (!t || (t.piece.session !== 'row' && this.taken !== 'sea') || now < t.start) return;
     const at = (now - t.start) / t.beat;
@@ -838,12 +855,12 @@ export class Music {
     const players: Instrument[] = this.lit >= 2 || kind === 'goal' ? ['tin', 'fiddle'] : ['tin'];
     run.forEach((midi, i) => {
       const last = i === run.length - 1;
-      for (const part of players) this.strike({ at: 0, part, midi: midi + (part === 'tin' && midi < 80 ? 12 : 0), length: last ? 1.1 : unit * 0.96, force: last ? 0.95 : 0.8 }, at + i * unit, 1);
-      if (i % 2 === 0) this.strike({ at: 0, part: 'bodhran', midi: 2, length: 1, force: 0.4 + 0.04 * i }, at + i * unit, 1);
+      for (const part of players) this.ring({ at: 0, part, midi: midi + (part === 'tin' && midi < 80 ? 12 : 0), length: last ? 1.1 : unit * 0.96, force: last ? 0.95 : 0.8 }, at + i * unit);
+      if (i % 2 === 0) this.ring({ at: 0, part: 'bodhran', midi: 2, length: 1, force: 0.4 + 0.04 * i }, at + i * unit);
     });
     const land = at + (run.length - 1) * unit;
-    [38, 50, 57, 62, 66].forEach((midi, i) => this.strike({ at: 0, part: 'bouzouki', midi, length: 1.8, force: 0.7 }, land + i * 0.014, 1));
-    this.strike({ at: 0, part: 'bodhran', midi: 1, length: 1, force: 1 }, land, 1);
+    [38, 50, 57, 62, 66].forEach((midi, i) => this.ring({ at: 0, part: 'bouzouki', midi, length: 1.8, force: 0.7 }, land + i * 0.014));
+    this.ring({ at: 0, part: 'bodhran', midi: 1, length: 1, force: 1 }, land);
   }
 
   /** Not everybody plays every time; that is what keeps half an hour of it fresh. */
@@ -968,6 +985,35 @@ export class Music {
     return piece;
   }
 
+  /** A few notes that must be heard over whatever is playing: the band leans back for them, and no longer than that. */
+  cue(notes: readonly (readonly [part: Instrument, midi: number, at: number, force: number, length: number])[], lean = 0.3) {
+    if (this.busy) return;
+    const at = this.mixer.ac.currentTime + 0.02, over = at + Math.max(...notes.map((n) => n[2])) + 0.45;
+    for (const g of this.sounding) { g.gain.cancelScheduledValues(at); g.gain.setTargetAtTime(lean, at - 0.02, 0.03); g.gain.setTargetAtTime(1, over, 0.22); }
+    for (const [part, midi, t, force, length] of notes) this.ring({ at: 0, part, midi, length, force }, at + t);
+  }
+
+  /** The end of a game, said so that nobody has to read it: up and home, or simply home, or nearly home, and never mind. */
+  onResult(how: 'won' | 'done' | 'lost') {
+    const { ac } = this.mixer;
+    if (this.busy || ac.currentTime - this.cheeredAt < 1.5) return;
+    this.cheeredAt = ac.currentTime;
+    const line: readonly (readonly [midi: number, at: number])[] = how === 'won' ? [[69, 0], [74, 0.14], [78, 0.28], [81, 0.42], [79, 0.62], [78, 0.76], [81, 0.9], [86, 1.12]]
+      : how === 'done' ? [[78, 0], [76, 0.2], [74, 0.4], [71, 0.62], [74, 0.92]] : [[74, 0], [71, 0.3], [69, 0.6], [66, 0.98], [64, 1.45]];
+    const at = ac.currentTime + 0.35, land = at + line[line.length - 1]![1];
+    this.hushed = land + 1.6;
+    for (const g of this.sounding) { g.gain.cancelScheduledValues(at - 0.05); g.gain.setTargetAtTime(0.22, at - 0.05, 0.06); g.gain.setTargetAtTime(1, land + 1.6, 0.4); }
+    for (const [midi, t] of line) {
+      const last = at + t === land;
+      this.ring({ at: 0, part: 'harp', midi, length: last ? 3 : 1.6, force: how === 'lost' ? 0.6 : 0.8 }, at + t);
+      if (how === 'won') this.ring({ at: 0, part: 'tin', midi: midi < 80 ? midi + 12 : midi, length: last ? 1.1 : 0.13, force: 0.7 }, at + t);
+    }
+    // Home for the first two. The third stops on the step outside, where there is always another go.
+    const chord = how === 'lost' ? [45, 52, 57, 61] : [38, 50, 57, 62, 66];
+    chord.forEach((midi, i) => this.ring({ at: 0, part: 'bouzouki', midi, length: 2.4, force: how === 'won' ? 0.75 : 0.5 }, land + i * (how === 'won' ? 0.014 : 0.04)));
+    if (how === 'won') this.ring({ at: 0, part: 'bodhran', midi: 1, length: 1, force: 1 }, land);
+  }
+
   onPucaOver(how: 'thrown' | 'home' | 'best') {
     if (this.taken !== 'puca') return;
     this.taken = undefined;
@@ -980,10 +1026,10 @@ export class Music {
     // One bar of it, slowly, in the light: the same notes, and then the door left open into the major.
     const at = now + 0.35;
     const down: [number, number][] = [[76, 0], [71, 0.32], [74, 0.6], [71, 0.95], [69, 1.35], [66, 1.8], [64, 2.35]];
-    for (const [midi, t] of down) this.strike({ at: 0, part: 'harp', midi, length: 2.6, force: 0.62 }, at + t, 1);
-    for (const midi of [40, 52]) this.strike({ at: 0, part: 'cello', midi, length: 4.6, force: 0.5 }, at, 1);
-    [52, 59, 64, 68, 71, 76].forEach((midi, i) => this.strike({ at: 0, part: 'harp', midi, length: 3.4, force: 0.55 }, at + 3.1 + i * 0.09, 1));
-    if (how === 'best') [80, 83, 88].forEach((midi, i) => this.strike({ at: 0, part: 'glass', midi, length: 3, force: 0.6 }, at + 3.7 + i * 0.14, 1));
+    for (const [midi, t] of down) this.ring({ at: 0, part: 'harp', midi, length: 2.6, force: 0.62 }, at + t);
+    for (const midi of [40, 52]) this.ring({ at: 0, part: 'cello', midi, length: 4.6, force: 0.5 }, at);
+    [52, 59, 64, 68, 71, 76].forEach((midi, i) => this.ring({ at: 0, part: 'harp', midi, length: 3.4, force: 0.55 }, at + 3.1 + i * 0.09));
+    if (how === 'best') [80, 83, 88].forEach((midi, i) => this.ring({ at: 0, part: 'glass', midi, length: 3, force: 0.6 }, at + 3.7 + i * 0.14));
   }
 
   /* ---------- the call-out ---------- */
@@ -1035,7 +1081,7 @@ export class Music {
     const now = this.mixer.ac.currentTime + 0.05;
     const over = this.saved + this.gone >= 3;
     if (over) this.fade(1.6);
-    ([[50, 0], [48, 0.7], [45, 1.4]] as const).forEach(([midi, t]) => this.strike({ at: 0, part: 'cello', midi, length: t > 1 ? 2.4 : 0.8, force: 0.5 }, now + t, 1));
+    ([[50, 0], [48, 0.7], [45, 1.4]] as const).forEach(([midi, t]) => this.ring({ at: 0, part: 'cello', midi, length: t > 1 ? 2.4 : 0.8, force: 0.5 }, now + t));
     if (over) this.begin(this.gale(now), now + 3.4);
   }
 
@@ -1079,7 +1125,7 @@ export class Music {
     if (this.lit < PARTS.length - 1 || !summit || this.mixer.distance(summit.lamp) > 40) {
       // Out on a gallery: whoever is here plays the open chord the tune starts from.
       for (const n of gathering(3)) if (n.part === 'piano' || this.parts().includes(n.part as Part)) this.strike({ ...n, length: 3.5, force: n.force * 0.85 }, now + n.at, 1);
-      this.strike({ at: 0, part: 'piano', midi: 57, length: 4, force: 0.45 }, now + 0.1, 1);
+      this.ring({ at: 0, part: 'piano', midi: 57, length: 4, force: 0.45 }, now + 0.1);
       return;
     }
     if (!this.quiet) { this.fade(3); this.quiet = true; }
@@ -1207,7 +1253,7 @@ export class Music {
       }
     } else if (this.phase === 'waiting') {
       // One glass, very quietly, on the note the tune stopped on.
-      if (now > this.nudgeAt) { this.nudgeAt = now + 9; this.strike({ at: 0, part: 'glass', midi: 88, length: 3, force: 0.32 }, now + 0.02, 1); }
+      if (now > this.nudgeAt) { this.nudgeAt = now + 9; this.ring({ at: 0, part: 'glass', midi: 88, length: 3, force: 0.32 }, now + 0.02); }
     } else if (this.holding && !this.quiet) { if (now > this.rest) this.begin(listening(this.parts(), this.rng), now + 0.1); }
     else if (now > this.rest && !this.quiet && !state.title && !this.guest && this.phase !== 'answered' && (this.turn > 0 || now > 8 || this.bank.note('cello', 50))) this.begin(this.choose(), now + 0.1);
   }

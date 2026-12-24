@@ -6,6 +6,7 @@ import { Terrain } from './terrain';
 import { makeCloudNoise } from './noise3';
 import { CloudMap } from './clouds';
 import { Atmosphere, shared } from './atmosphere';
+import { Grain } from './grain';
 import { makeLandTextures, shadeLand, makeTerrainMaterial, SunMap } from './land';
 import { Beams, Shine, Weather } from './effects';
 import { buildPlaces } from './places';
@@ -63,8 +64,9 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   const sunMap = new SunMap(ctx.renderer, tex, ctx.quality === 'low' ? 256 : 512, ctx.quality === 'low' ? 26 : 44);
   progress(0.65);
   await pause();
-  const stones = ctx.quality === 'low' ? 1 : ctx.quality === 'medium' ? 2 : 3;
-  const terrain = new Terrain(island, makeTerrainMaterial(tex, stones), ctx.quality === 'low' ? 0.45 : ctx.quality === 'medium' ? 0.8 : 1, ctx.quality !== 'low', island.cave && makeTerrainMaterial(tex, stones, true));
+  const grain = new Grain(ctx.renderer, ctx.quality);
+  tex.tGrain = grain.tGrain; tex.tGrainN = grain.tGrainN;
+  const terrain = new Terrain(island, makeTerrainMaterial(tex), ctx.quality === 'low' ? 0.45 : ctx.quality === 'medium' ? 0.8 : 1, ctx.quality !== 'low', island.cave && makeTerrainMaterial(tex, true));
   root.add(terrain.object);
   const heap = makeCloudNoise(ctx.rng('world/clouds'), ctx.quality === 'low' ? 32 : 64);
   const clouds = ctx.quality === 'high' ? new CloudMap(ctx.renderer, 1536, 64, 42, 4, heap)
@@ -167,6 +169,6 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       weather.update(dt, state);
       terrain.update(ctx.camera.position);
     },
-    dispose() { terrain.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); causeway.dispose(); tomb.dispose(); lough.dispose(); cave.dispose(); wilds.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
+    dispose() { grain.dispose(); terrain.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); causeway.dispose(); tomb.dispose(); lough.dispose(); cave.dispose(); wilds.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
   };
 }

@@ -210,6 +210,7 @@ class Trials implements Sport {
     const news = judge.watch(dt, flock, this.dog, this.behind);
     this.behind = false;
     if (news) {
+      if (news !== 'penned') this.ctx.events.emit('sport:mark', { position: this.deps.state.player.position, good: news !== 'missed' });
       if (news === 'behind') this.hud.say('He is behind them');
       if (news === 'gate') this.hud.say(judge.part === 'drive' ? 'Through the first gate' : 'Through the second');
       if (news === 'missed') this.hud.say('Past the gate', false);
@@ -230,6 +231,7 @@ class Trials implements Sport {
       this.work.give('lie down', false);
     } else if (judge.left <= 0) {
       this.hud.say('Time', false, 2);
+      this.ctx.events.emit('gaa:whistle', { position: this.deps.state.player.position });
       this.work.give('lie down', false);
       this.speak('late');
       this.finish();

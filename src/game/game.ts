@@ -1,4 +1,4 @@
-import { ASKS } from './shells';
+import { ASKS, shellsFor } from './shells';
 import { Currach } from './currach';
 import { Pots } from './pots';
 import type { create as createLife } from '../life';
@@ -414,10 +414,6 @@ export class Game {
     if (!boat.manned && afloat.position.distanceTo(state.player.position) > 160 && afloat.position.distanceTo(boat.mooring.position) > 1) boat.moor();
     boat.update(dt);
     pots.update(state);
-    if (state.player.play || this.busy || state.cinematic || !this.showCave()) {
-      if (boat.manned && !state.player.play && !this.busy && !state.cinematic) this.showPots();
-      else ui.goal(null);
-    }
     if (!boat.manned) return;
     if (afloat.speed > 1) this.sea.out += dt;
     this.updateCave();
@@ -429,6 +425,43 @@ export class Game {
       this.sea.far = true;
       ui.say(this.story.boat.far);
     }
+  }
+
+  /** The next game she might go to, for a while after she leaves one, and how much longer it is shown. */
+  private next: Pastime | null = null;
+  private nextFor = 0;
+  private lastGame: Pastime | null = null;
+  /** One thing to do and the way to it, in the corner. */
+  private showGoal(dt: number): void {
+    const { state, ui, sport } = this;
+    const { player } = state;
+    if (sport?.active) {
+      this.lastGame = this.pastimes.find((p) => p.sport === sport) ?? null;
+      this.next = null;
+    } else if (this.lastGame && !this.busy && !state.cinematic) {
+      if ((this.visiting || this.finished) && !this.patternDay) this.next = this.another(this.lastGame);
+      this.nextFor = 60;
+      this.lastGame = null;
+    }
+    if (sport?.active || player.play || this.busy || state.cinematic || state.inside) return ui.goal(null);
+    if (this.currach && this.showCave()) return;
+    if (this.currach?.manned) return this.showPots();
+    if (!this.next || (this.nextFor -= dt) < 0) return ui.goal(null);
+    const { label, position, radius } = this.next;
+    const far = Math.hypot(position.x - player.position.x, position.z - player.position.z);
+    if (far < radius * 0.7) {
+      this.next = null;
+      return ui.goal(null);
+    }
+    this.point(`${label[0].toUpperCase()}${label.slice(1)}, ${Math.max(10, Math.round(far / 10) * 10)} m`, position);
+  }
+  /** The one she has done least at, and of those the nearest. */
+  private another(last: Pastime): Pastime | null {
+    const { position } = this.state.player;
+    const away = (p: Pastime) => Math.hypot(p.position.x - position.x, p.position.z - position.z);
+    return this.pastimes
+      .filter((p) => p !== last && p.id in ASKS && p.id !== 'wren' && away(p) > p.radius)
+      .sort((a, b) => shellsFor(a.id) - shellsFor(b.id) || away(a) - away(b))[0] ?? null;
   }
 
   /** Near the cave, until she has found what is in it: in, to the back, and up to the wall. True if it has something to say. */
@@ -2441,6 +2474,7 @@ export class Game {
     this.updatePastimes(dt);
     this.updateCurrach(dt);
     this.updateSession(dt);
+    this.showGoal(dt);
     const playing = !!this.sport?.active;
     if (p.mode !== 'still' && !playing) this.player.update(dt, this.input, this.camera.yaw);
     if (!playing) this.updateUse();

@@ -122,3 +122,11 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 116 | Nothing told you what to do in the sea cave or the pub. | An arrow in under the arch to the back wall, and a line in the pub about what's worth walking up to. |
 | 117 | The wind and the sea were one steady noise. | Gusts that rise with height and drop behind a wall, and each wave comes from its own place on the shore: a wash on sand, a boom on rock, a rattle on stones. |
 | 118 | Footsteps and rooms sounded much alike. | Heel and toe, mud after rain, Bosun's claws on stone, and an echo of its own for the cave, the tomb, the alley and the lighthouse stairs. |
+| 119 | The ground was painted on. | Trodden stone, turf, rock, sand and shingle with real relief, puddles that settle round the stones, and truer light and colour. |
+| 120 | She looked like a doll. | A smaller head, a finer face and hair, cloth that creases, wears and gets wet, and leather and wool that look like it. The islanders too. |
+| 121 | She started and stopped like a machine. | She brakes, leans into a hill, and is out of breath after a run, and her feet stay where she puts them. |
+| 122 | The musicians were a bit too perfect. | Up and down bows, breaths between phrases, bellows turning, and players a hair apart. |
+| 123 | Races and games began and ended without much noise. | Three knocks and a bang on the drum to start, a sound for every gate and point, and a tune for winning or losing. |
+| 124 | When you left a game you were just standing there. | An arrow to one you haven't done much at yet. |
+| 125 | On the road you bowled against a number. | You bowl against the postman: a red rag shows how far he got with each throw. |
+| 126 | The crowd all did the same thing at once. | Some clap, some throw up an arm, some both. |

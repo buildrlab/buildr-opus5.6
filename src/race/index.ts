@@ -57,6 +57,8 @@ class Race implements Sport {
   private wisp: Chase;
   private phase: Phase = 'line';
   private t = 0;
+  /** The last number called at the line. */
+  private counted = 4;
   private time = 0;
   private s = 0;
   private wind = 1;
@@ -175,6 +177,7 @@ class Race implements Sport {
 
   private toLine(): void {
     this.phase = 'line';
+    this.counted = 4;
     this.t = this.time = this.s = this.finished = this.lost = 0;
     this.wind = 1;
     this.blown = false;
@@ -229,6 +232,10 @@ class Race implements Sport {
     if (still) {
       const count = Math.ceil(COUNT - this.t);
       hud.shout(this.t < 0.5 ? '' : count > 0 ? String(Math.min(3, count)) : 'Go!');
+      if (count < this.counted) {
+        this.counted = count;
+        this.ctx.events.emit('sport:count', { position: ride.position, left: Math.max(0, count) });
+      }
       if (this.t >= COUNT) {
         this.phase = 'race';
         this.t = 0;

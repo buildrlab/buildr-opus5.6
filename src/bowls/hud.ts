@@ -20,7 +20,7 @@ export class Hud {
     this.root.innerHTML = /* html */ `
       <p class="bw-throw" data-b="throw"></p>
       <p class="bw-best" data-b="best"></p>
-      <div class="bw-road" data-b="road"><b data-b="ball"></b><p class="bw-left" data-b="left"></p></div>
+      <div class="bw-road" data-b="road"><u data-b="rival" title="The postman"></u><b data-b="ball"></b><p class="bw-left" data-b="left"></p></div>
       <p class="bw-shout" data-b="shout" aria-live="assertive"></p>
       <div class="bw-foot">
         <div class="bw-power" data-b="power"><b data-b="fill"></b></div>
@@ -83,6 +83,11 @@ export class Hud {
       m.hidden = i >= at.length;
       if (!m.hidden) m.style.left = `${(at[i] * 100).toFixed(1)}%`;
     });
+  }
+
+  /** Where the postman was after this many. */
+  rival(at: number): void {
+    this.el.rival.style.left = `${(at * 100).toFixed(1)}%`;
   }
 
   /** 0..1, or null to put the bar away. */

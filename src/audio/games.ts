@@ -14,6 +14,22 @@ const isBoot = (kg: number) => Math.abs(kg - 1.1) < 1e-9;
 /** The notes of the Púca's lights, in the key of the reel it runs to. */
 const LADDER = [64, 67, 69, 71, 74, 76, 79, 81, 83, 86, 88, 91] as const;
 
+export type Outcome = 'won' | 'done' | 'lost';
+/** How a game ended, as far as an ear needs to know. Nothing, where the game already has an ending of its own to play. */
+function outcome(id: string, score: number, note: string): Outcome | undefined {
+  switch (id) {
+    case 'race': case 'row': return score >= 100 ? undefined : score > 50 ? 'done' : 'lost';
+    case 'alley': return note.startsWith('Won') ? undefined : 'lost';
+    case 'trial': return note.startsWith('Out') ? 'lost' : 'won';
+    case 'pocfada': return note.includes('the light went') ? 'lost' : note.includes('three pucks') ? 'done' : undefined;
+    case 'fish': return score > 0 ? undefined : 'lost';
+    case 'pitch': return score >= 60 ? 'won' : score > 0 ? 'done' : 'lost';
+    case 'bowls': case 'bodhran': case 'dance': return score >= 70 ? 'won' : 'done';
+    // The Púca, the call-out and the wrenboys finish in their own way.
+    default: return undefined;
+  }
+}
+
 export function gameSounds(events: EventBus, desk: () => { mixer: Mixer; music: Music; saddle: Saddle } | undefined, rng: Rng): { off: (() => void)[]; /** Every frame. */ update(state: GameState): void } {
   const vary = (by: number) => 1 + (rng() * 2 - 1) * by;
   const place = (key: string, at: Place, gain: number, o: Partial<PlaceOptions> = {}) => desk()?.mixer.place(key, at, { reach: 14, room: 0.2, rate: vary(0.05), ...o, gain });
@@ -55,7 +71,30 @@ export function gameSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
     if (toothAt < from) toothAt = from + gap * 0.4 * rng();
     for (; toothAt < until; toothAt += gap * vary(0.06)) play('ratchet', out ? 0.17 : 0.13, { rate: (out ? 1.16 + 0.16 * tension : 0.92 + 0.12 * tension) * vary(0.02), delay: toothAt - ac.currentTime, pan: 0.1, room: 0.06 });
   };
+  let finishedAt = -9;
   const off = [
+    // The starter's drum: three knocks and a bang, and everybody on the wall lets go of their breath.
+    events.on('sport:count', ({ left }) => {
+      desk()?.music.cue(left ? [['bodhran', 2, 0, 0.95, 1], ['bouzouki', 57, 0, 0.6, 0.3]] : [['bodhran', 1, 0, 1, 1], ['bouzouki', 50, 0, 0.9, 1.2], ['bouzouki', 57, 0.01, 0.9, 1.2], ['bouzouki', 62, 0.02, 0.9, 1.2]], 0.25);
+      play('ash', left ? 0.16 : 0.3, { rate: left ? 0.8 : 1.05, room: left ? 0.3 : 0.5 });
+      if (!left) for (let i = 0; i < 4; i++) play(i % 2 ? 'whoop' : 'cheer', 0.14 * vary(0.25), { delay: 0.12 + 0.4 * rng(), pan: (rng() - 0.5) * 1.5, room: 0.45, rate: vary(0.1) });
+    }),
+    events.on('sport:mark', ({ good }) => desk()?.music.cue(good
+      ? [['harp', 81, 0, 0.9, 1.5], ['glass', 81, 0, 0.6, 1], ['harp', 86, 0.1, 0.95, 1.6], ['glass', 86, 0.1, 0.7, 1.2]]
+      : [['harp', 64, 0, 0.75, 0.9], ['harp', 61, 0.12, 0.75, 1]])),
+    events.on('sport:result', ({ id, score, note }) => {
+      const now = desk(), how = outcome(id, score, note);
+      if (!now || !how) return;
+      const t = now.mixer.ac.currentTime;
+      if (t - finishedAt < 2) return;
+      finishedAt = t;
+      now.music.onResult(how);
+      if (how === 'won') for (let i = 0; i < 3; i++) play(i ? 'whoop' : 'cheer', 0.12 * vary(0.2), { delay: 0.7 + 0.35 * i * vary(0.3), pan: (rng() - 0.5) * 1.3, room: 0.4, rate: vary(0.1) });
+      else if (how === 'lost') play('ohh', 0.1, { delay: 0.35, pan: 0.3, room: 0.35, rate: vary(0.06) });
+    }),
+    // The picture goes back to look at that again, and comes home.
+    events.on('film:roll', () => { play('swish', 0.4, { rate: 0.32, room: 0.4 }); play('wings', 0.12, { rate: 0.5, room: 0.4 }); }),
+    events.on('film:cut', () => { play('swish', 0.26, { rate: 0.6, room: 0.25 }); play('click', 0.08, { delay: 0.12, rate: 0.7 }); }),
     // The ball alley: skin, then concrete, and the walls giving it back.
     events.on('alley:hit', ({ position, power, clean }) => { place('hands', position, 0.34 + 0.34 * power, { rate: (clean ? 1.18 : 0.98) * vary(0.04), room: 0.34, reach: 20 }); if (clean) place('sliotar', position, 0.2, { rate: 0.8 * vary(0.03), room: 0.34, reach: 20 }); }),
     events.on('alley:wall', ({ position, speed }) => { const k = Math.min(1, speed / 17); place('sliotar', position, 0.1 + 0.5 * k, { rate: (0.74 + 0.16 * k) * vary(0.04), room: 0.5, reach: 24 }); place('football', position, 0.16 * k, { rate: 1.5 * vary(0.04), room: 0.5, reach: 24 }); }),
@@ -72,7 +111,7 @@ export function gameSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
       if (isBoot(kg)) { place('wellington', position, 0.62, { delay: 0.25, rate: 1 }); return; }
       place('flap', position, 0.3 + 0.25 * Math.min(1, kg / 8), { delay: 0.2, rate: 1.25 - 0.5 * Math.min(1, kg / 10) });
       // Three notes up, and a fourth if nobody has ever had a bigger one.
-      (record ? [74, 78, 81, 86] : [74, 78, 81]).forEach((midi, i) => desk()?.music.strike({ at: 0, part: 'harp', midi, length: 2.4, force: 0.55 }, desk()!.mixer.ac.currentTime + 0.35 + i * 0.1, 1));
+      (record ? [74, 78, 81, 86] : [74, 78, 81]).forEach((midi, i) => desk()?.music.ring({ at: 0, part: 'harp', midi, length: 2.4, force: 0.55 }, desk()!.mixer.ac.currentTime + 0.35 + i * 0.1));
     }),
     events.on('dance:tap', ({ step, true: landed }) => {
       // It has to sound while the shoe is still on the wood, so nothing here waits for anything.
@@ -112,15 +151,15 @@ export function gameSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
       const at = now.mixer.ac.currentTime + 0.005, n = Math.max(0, streak - 1);
       // Up the ladder; past the top of it, the top two notes turn about.
       const midi = n < LADDER.length ? LADDER[n]! : LADDER[LADDER.length - 1 - (n % 2)]!;
-      now.music.strike({ at: 0, part: 'glass', midi, length: 1.6, force: clean ? 0.95 : 0.7 }, at, 1);
-      now.music.strike({ at: 0, part: 'harp', midi, length: 1.6, force: clean ? 0.95 : 0.7 }, at, 1);
-      if (clean) now.music.strike({ at: 0, part: 'harp', midi: midi + 7 > 95 ? midi - 5 : midi + 7, length: 1.4, force: 0.6 }, at + 0.07, 1);
+      now.music.ring({ at: 0, part: 'glass', midi, length: 1.6, force: clean ? 0.95 : 0.7 }, at);
+      now.music.ring({ at: 0, part: 'harp', midi, length: 1.6, force: clean ? 0.95 : 0.7 }, at);
+      if (clean) now.music.ring({ at: 0, part: 'harp', midi: midi + 7 > 95 ? midi - 5 : midi + 7, length: 1.4, force: 0.6 }, at + 0.07);
     }),
     events.on('puca:miss', () => {
       const now = desk();
       if (!now) return;
       const at = now.mixer.ac.currentTime + 0.005;
-      [58, 52].forEach((midi, i) => now.music.strike({ at: 0, part: 'harp', midi, length: 0.8, force: 0.6 }, at + i * 0.09, 1));
+      [58, 52].forEach((midi, i) => now.music.ring({ at: 0, part: 'harp', midi, length: 0.8, force: 0.6 }, at + i * 0.09));
       play('snort', 0.16, { rate: 0.7, delay: 0.12 });
     }),
     events.on('puca:thrown', ({ position, wet }) => {

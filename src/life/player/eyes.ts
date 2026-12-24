@@ -2,15 +2,15 @@
 import * as THREE from 'three';
 import { clamp, damp, smooth } from '../rig';
 
-export const EYE = { x: 0.0325, y: 0.013, z: 0.0745, turn: 0.3, size: 1.12 };
+export const EYE = { x: 0.031, y: 0.012, z: 0.0682, turn: 0.3, size: 0.96 };
 const W = 0.0176;
 const H = 0.0148;
 const D = 0.0138;
 /** How far round the ball each lid's edge stands, radians above the middle: open, shut, and the lower lid at rest and smiling. */
-const OPEN = 0.76;
-const SHUT = -0.62;
-const LOWER = -0.98;
-const SMILE = -0.52;
+const OPEN = 0.6;
+const SHUT = -0.5;
+const LOWER = -0.66;
+const SMILE = -0.34;
 
 const c = new THREE.Color();
 const lash = new THREE.Color(0x2a130a);

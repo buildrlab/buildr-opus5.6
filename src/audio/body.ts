@@ -44,12 +44,13 @@ export class Body {
   constructor(private mixer: Mixer, private rng: Rng, private world: World | undefined) {}
 
   private vary(by: number) { return 1 + (this.rng() * 2 - 1) * by; }
-  private get moods() { return this.world?.object?.userData.moods as { wet?: number; snow?: number } | undefined; }
+  private get moods() { return this.world?.object?.userData.moods as { wet?: number; snow?: number; deep?: number } | undefined; }
 
   /** One foot. `weight` is 1 for walking about, more for coming down from somewhere. */
   step(under: Surface, speed: number, weight: number, state: GameState | undefined, seabed: boolean) {
     const { mixer, rng } = this;
-    const snow = !state?.inside && (this.moods?.snow ?? 0) > 0.35 && (under === 'grass' || under === 'heather' || under === 'shingle');
+    // At Christmas it lies on the high ground whether or not any more is falling.
+    const snow = !state?.inside && (Math.max(this.moods?.snow ?? 0, this.moods?.deep ?? 0) > 0.35 || (!!state?.christmas && state.player.position.y > 45)) && (under === 'grass' || under === 'heather' || under === 'shingle');
     const surface = state?.inside ? 'wood' : under, tread = TREADS[surface];
     this.foot = -this.foot || 1;
     const { foot } = this, run = Math.max(0, Math.min(1, (speed - 4.8) / 2.2));

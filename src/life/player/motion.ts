@@ -1,6 +1,7 @@
 /** The keeper's body: planted feet, carried hips, cloth and a swinging lantern. */
 import * as THREE from 'three';
 import type { Afloat, Ctx, GameState, PlayerGesture } from '../../core/types';
+import { BEND, SOAK } from './fabric';
 import { DrumPlay, STOOL, type DrumKit } from './drumming';
 import { Gaze } from './eyes';
 import { grip } from './figure';
@@ -89,6 +90,8 @@ interface Foot {
   ank: THREE.Vector3;
   vel: THREE.Vector3;
   pitch: number;
+  /** Rolled to lie on ground that falls to one side. */
+  roll: number;
   /** Ankle and pitch at the moment the foot left the ground. */
   lift: THREE.Vector3;
   liftVel: THREE.Vector3;
@@ -156,7 +159,14 @@ export class KeeperMotion {
   private fallV = 0;
   private gesture: PlayerGesture = 'none';
   private gestureT = 0;
-  private lean = new Spring(0, 2, 0.9);
+  private lean = new Spring(0, 2, 0.62);
+  /** How far she sinks into a hard stop or a sharp turn. */
+  private brace = new Spring(0, 2.6, 0.7);
+  /** Rain falling out of a bright sky, 0..1. */
+  shower = 0;
+  /** Out of breath, 0..1: climbs over a long run, goes slowly. */
+  private puffed = 0;
+  private lungs = 0;
   private swingX = new Spring(0, 1.35, 0.13);
   private swingZ = new Spring(0, 1.35, 0.13);
   private lastHand = new THREE.Vector3();
@@ -230,6 +240,7 @@ export class KeeperMotion {
       ank: new THREE.Vector3(0.098 * s, 0.095, -0.025),
       vel: new THREE.Vector3(),
       pitch: 0,
+      roll: 0,
       lift: new THREE.Vector3(),
       liftVel: new THREE.Vector3(),
       liftPitch: 0,
@@ -789,8 +800,12 @@ export class KeeperMotion {
           if (f.t >= 0) {
             f.t = -1;
             // Down where it was going, or where it has got to if that was cut short.
-            if (f.striding && f.t < 0.93) this.under(f, f.at);
-            else f.at.copy(f.to);
+            if (f.striding && f.t < 0.93) {
+              // Where it was last seen, not carried along with the body for one more frame.
+              this.under(f, f.at);
+              f.at.x -= (fwdV * Math.sin(this.yaw) + sideV * Math.cos(this.yaw)) * dt;
+              f.at.z -= (fwdV * Math.cos(this.yaw) - sideV * Math.sin(this.yaw)) * dt;
+            } else f.at.copy(f.to);
             f.at.y = this.ground(f.at.x, f.at.z);
           }
           f.striding = false;
@@ -898,12 +913,13 @@ export class KeeperMotion {
     const pad = this.paddle;
 
     const bob = walk * 0.02 * Math.cos(mid * 2) * smooth(0, 1.2, v) - run * 0.034 * Math.cos(mid * 2);
-    const sway = (walk * 0.022 + run * 0.012) * Math.cos(mid);
+    const sway = (walk * 0.027 + run * 0.012) * Math.cos(mid);
     // The hip comes forward with its leg; the shoulders turn the other way, with the arms.
     const swingYaw = (walk * 0.09 + run * 0.17) * Math.sin(mid);
     // Into the hill going up, a little back coming down.
-    const hill = m * clamp(this.slopeAlong(M.root.position), -0.35, 0.6) * (1 - N.air) * 0.3;
-    const lean = this.lean.step(N.lean + hill + m * (0.03 + clamp(fwdV, -2, 7) * 0.028) + clamp(accF * 0.012, -0.12, 0.16), dt);
+    const hill = m * clamp(this.slopeAlong(M.root.position), -0.35, 0.6) * (1 - N.air) * 0.42;
+    const lean = this.lean.step(N.lean + hill + m * (0.03 + clamp(fwdV, -2, 7) * 0.028) + clamp(accF * 0.014, -0.2, 0.17), dt);
+    const brace = this.brace.step(clamp(-accF * 0.0045, 0, 0.07) + clamp(Math.abs(this.yawRate * v) * 0.0016, 0, 0.03), dt) * (1 - N.air);
     // On a slope the back foot is lower: keep the hips low enough to reach it.
     let low = 0;
     for (const f of this.feet) if (f.t < 0) low = Math.min(low, f.at.y - M.root.position.y);
@@ -912,7 +928,8 @@ export class KeeperMotion {
     const turnRoll = clamp(this.yawRate * v * 0.018, -0.22, 0.22);
 
     const hips = v1.copy(this.hipBase);
-    hips.y += bob - 0.018 - run * 0.03 - N.drop - N.kneel * 0.43 + squash * 0.16 + sinkTo - N.air * 0.02;
+    hips.y +=
+      bob - 0.018 - run * 0.03 - N.drop - N.kneel * 0.43 + squash * 0.16 + sinkTo - N.air * 0.02 - brace * (1 - N.astride - N.sit - N.row);
     hips.x += sway;
     hips.z += N.hipZ - lean * 0.12 - N.kneel * 0.06;
     let pitch = lean;
@@ -987,12 +1004,16 @@ export class KeeperMotion {
     if (N.fly > 0.001) hips.applyAxisAngle(v3.set(0, 0, 1), 0);
     B.hips.position.copy(hips);
     B.hips.quaternion.copy(qHips);
-    const breath = Math.sin(this.time * (1.6 + v * 0.5)) * 0.012;
+    const work = m * (this.dashK + 0.5 * this.runK * clamp(this.slopeAlong(M.root.position) * 3)) * (1 - N.astride);
+    this.puffed = clamp(this.puffed + dt * (work > 0.3 ? work / 14 : -1 / 11));
+    this.lungs += dt * lerp(1.7, 5.2, Math.max(this.puffed, 0.5 * run));
+    const heave = lerp(0.012, 0.05, this.puffed * (1 - 0.7 * run)) * upright;
+    const breath = Math.sin(this.lungs) * heave;
     const curve = N.curve * upright * (1 - N.swim) - (N.fly + N.swim) * 0.12 + breath + this.rowPitch * 0.38 * N.row;
     q1.setFromEuler(e1.set(curve * 0.5, -hipYaw * 0.9 + twist * 0.4 + swingYaw * -0.45, -roll * 0.7));
     B.spine.quaternion.copy(q1);
     qSpine.copy(qHips).multiply(q1);
-    q1.setFromEuler(e1.set(curve * 0.55, twist * 0.4 + swingYaw * -0.6, -roll * 0.4));
+    q1.setFromEuler(e1.set(curve * 0.55 - breath * 0.6 + this.puffed * 0.07 * (1 - run), twist * 0.4 + swingYaw * -0.6, -roll * 0.4));
     B.chest.quaternion.copy(q1);
     qChest.copy(qSpine).multiply(q1);
 
@@ -1074,11 +1095,16 @@ export class KeeperMotion {
         tip = lerp(tip, -0.42, N.row);
       }
       // The foot pivots on its toes when the heel lifts and on its heel when it lands.
-      const pivot = tip > 0 ? 0.125 : -0.055;
-      const A = v4.set(0, 0.095, -0.025 - pivot).applyAxisAngle(X, tip);
-      A.z += pivot;
-      A.add(T);
       const free = N.air + N.fly + N.swim + N.astride + N.sit + N.row > 0.01;
+      const slope = f.t < 0 && !free ? this.slopeAlong(f.at) : 0;
+      // Over the joint of the toes, which stay flat, or back on the heel.
+      const pivot = tip > 0 ? 0.095 : -0.055;
+      const high = tip > 0 ? 0.035 : 0;
+      const A = v4.set(0, 0.095 - high, -0.025 - pivot).applyAxisAngle(X, tip);
+      A.y += high;
+      A.z += pivot;
+      if (slope) A.applyAxisAngle(X, -slope);
+      A.add(T);
       if (f.striding && !free) tip = this.stride(f, S, A);
       // A foot put down for a kick or a swing, then the leg that does the kicking.
       const put = O ? (f.side > 0 ? AT.footL : AT.footR) : 0;
@@ -1112,7 +1138,10 @@ export class KeeperMotion {
       const ankY = A.y;
       if (way !== f.way) {
         f.way = way;
-        f.err.subVectors(f.ank, A).clampLength(0, 0.6);
+        f.err.subVectors(f.ank, A);
+        // A foot that has just landed stays put while the body goes on over it.
+        if (way === 0) f.err.addScaledVector(v5.set(this.sideV, 0, this.fwdV), -dt);
+        f.err.clampLength(0, 0.6);
         f.errPitch = f.pitch - tip;
       }
       const fade = Math.exp(-dt * (this.placed ? 22 : 1e3));
@@ -1150,8 +1179,9 @@ export class KeeperMotion {
         .normalize();
       aim(q2, v1, v5.subVectors(A, v6), side);
       B['knee' + n].quaternion.copy(q3.copy(q1).invert()).multiply(q2);
-      const slope = f.t < 0 && N.fly + N.swim + N.air + N.astride + N.row < 0.2 ? this.slopeAlong(f.at) : 0;
-      q1.setFromEuler(e1.set(tip - slope, 0.12 * f.side, 0));
+      const across = f.t < 0 && !free ? this.slopeAcross(f.at) : 0;
+      f.roll = damp(f.roll, across, 18, dt);
+      q1.setFromEuler(e1.set(tip - slope, 0.12 * f.side, f.roll));
       B['ankle' + n].quaternion.copy(q3.copy(q2).invert()).multiply(q1);
       B['toe' + n].quaternion.setFromAxisAngle(X, f.t < 0 ? -clamp(tip, 0, 0.8) * (1 - N.fly) * (1 - N.swim) : -0.12 * clamp(tip));
       // v1 held the hips; put it back for the other leg
@@ -1326,6 +1356,13 @@ export class KeeperMotion {
     return clamp(Math.atan((this.ground(p.x + s, p.z + c) - this.ground(p.x - s, p.z - c)) / 0.18), -0.7, 0.7);
   }
 
+  /** How steeply the ground rises to her left. */
+  private slopeAcross(p: THREE.Vector3) {
+    const s = Math.cos(this.yaw) * 0.06;
+    const c = -Math.sin(this.yaw) * 0.06;
+    return clamp(Math.atan((this.ground(p.x + s, p.z + c) - this.ground(p.x - s, p.z - c)) / 0.12), -0.45, 0.45);
+  }
+
   // ---- everything that hangs --------------------------------------------------------
 
   private hang(dt: number, st: GameState, jump: boolean) {
@@ -1412,9 +1449,15 @@ export class KeeperMotion {
     this.seat.set(0, 0.33, -0.2).applyMatrix4(B.hips.matrixWorld);
 
     // Cloth
-    const rainy = smooth(0.35, 0.9, st.storm);
+    const rainy = Math.max(smooth(0.35, 0.9, st.storm), 0.8 * clamp(this.shower));
     this.wet = P.mode === 'swim' ? 1 : damp(this.wet, rainy, 0.15, dt);
-    M.coat.roughness = lerp(0.62, 0.34, this.wet);
+    SOAK.value = this.wet;
+    // Creases deepen in the crook of an arm and behind a knee.
+    const bent = (n: string) => {
+      const { x, y, z } = B[n].quaternion;
+      return clamp(Math.hypot(x, y, z) * 1.5);
+    };
+    BEND.value.set(bent('elbowL'), bent('elbowR'), bent('kneeL'), bent('kneeR'));
     this.hangCloth(M.cape, M.capeRest, 'chest', dt, st, jump);
     this.hangCloth(M.skirt, M.skirtRest, 'hips', dt, st, jump);
     this.hangCloth(M.scarf, M.scarfRest, 'chest', dt, st, jump);

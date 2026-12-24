@@ -100,8 +100,9 @@ void main() {
     vec2 q = d.xz / (d.y + 0.22);
     float bend = texture2D(tNoise, q * 0.05 + 0.6).r - 0.5;
     vec2 cq = vec2(q.x * 0.9 + q.y * 0.44, q.y * 0.9 - q.x * 0.44) + bend * vec2(0.15, 0.5);
-    float ci = texture2D(tNoise, cq * vec2(0.13, 0.30) + aCloudOff * 0.12).r * 1.15 * texture2D(tNoise, q * 0.12 + 0.3).r;
-    c = mix(c, mix(aCloudLit, air, 0.35), smoothstep(0.24, 0.52, ci) * (0.2 + 1.3 * smoothstep(0.3, 0.7, texture2D(tNoise, cq * vec2(0.16, 1.5)).r * 0.6 + texture2D(tNoise, cq * vec2(0.4, 4.1) + 0.3).r * 0.4)) * 0.16 * smoothstep(0.02, 0.25, d.y) * (1.0 - aStorm));
+    float ci = texture2D(tNoise, cq * vec2(0.10, 0.17) + aCloudOff * 0.12).r * 1.15 * texture2D(tNoise, q * 0.12 + 0.3).r;
+    float comb = texture2D(tNoise, cq * vec2(0.21, 0.62)).r * 0.60 + texture2D(tNoise, cq * vec2(0.55, 1.30) + 0.3).r * 0.28 + texture2D(tNoise, cq * vec2(1.9, 3.1)).r * 0.12;
+    c = mix(c, mix(aCloudLit, air, 0.35), smoothstep(0.18, 0.56, ci) * smoothstep(0.32, 0.86, comb) * 0.34 * smoothstep(0.02, 0.25, d.y) * (1.0 - aStorm));
     float sd = dot(d, aDiscDir), md = dot(d, aMoonDir);
     c += aHorizonSun * smoothstep(0.99955, 0.99985, sd) * 16.0 * aDisc * smoothstep(-0.012, 0.0, d.y);
     c += vec3(0.85, 0.93, 1.0) * smoothstep(0.99962, 0.99978, md) * (1.5 + 1.2 * texture2D(tNoise, d.xy * 9.0).r) * aMoon;
