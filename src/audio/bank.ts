@@ -2,7 +2,7 @@
 import type { Rng } from '../core/rng';
 import * as dsp from './dsp';
 import type { Animal, Foley, Loop, Render } from './dsp';
-import { PARTS, STONE_NOTES, whistleNotes, type Instrument } from './score';
+import { PARTS, STONE_NOTES, whistleNotes, type Instrument, type Player } from './score';
 
 export interface Sample { root: number; buffer: AudioBuffer }
 
@@ -12,7 +12,12 @@ interface Tuned {
   seconds: number;
 }
 
-const TUNED: Record<'piano' | (typeof PARTS)[number], Tuned> = {
+const TUNED: Record<'piano' | (typeof PARTS)[number] | Exclude<Player, 'bodhran'>, Tuned> = {
+  tin: { make: dsp.tin, roots: [81, 74, 88, 78, 85, 92], seconds: 3.4 },
+  fiddle: { make: dsp.fiddle, roots: [69, 76, 62, 73, 81, 66, 57], seconds: 3.4 },
+  pipes: { make: dsp.pipes, roots: [69, 76, 62, 73, 81, 66], seconds: 3.4 },
+  drones: { make: dsp.drones, roots: [38], seconds: 6.5 },
+  bouzouki: { make: dsp.bouzouki, roots: [50, 62, 43, 57, 38], seconds: 2.2 },
   piano: { make: dsp.piano, roots: [62, 38, 50, 74, 44, 68, 56, 80, 30], seconds: 5.5 },
   concertina: { make: dsp.concertina, roots: [69, 63, 75, 57, 80], seconds: 5.5 },
   harp: { make: dsp.harp, roots: [62, 74, 50, 40, 68, 56, 80, 86], seconds: 3.6 },
@@ -47,7 +52,7 @@ export class Bank {
       this.queue.push({ sr, run, keep: (b) => { const l = this.sounds.get(key); if (l) l.push(b); else this.sounds.set(key, [b]); } });
     const tuned = (part: keyof typeof TUNED, count: number, skip = 0) => {
       const t = TUNED[part];
-      const sr = part === 'harp' || part === 'glass' || part === 'concertina' ? high : plain;
+      const sr = part === 'harp' || part === 'glass' || part === 'concertina' || part === 'fiddle' || part === 'tin' || part === 'pipes' ? high : plain;
       for (const root of t.roots.slice(skip, skip + count)) {
         this.queue.push({
           sr, run: () => t.make(dsp.midiToHz(root), t.seconds, sr, rng),
@@ -68,6 +73,9 @@ export class Bank {
     add('wave', plain, () => dsp.wave(plain, rng, 0.8));
     add('thunder-near', plain, () => dsp.thunder(plain, rng, true));
     tuned('piano', 4);
+    // One whistle and something under it, for the first air.
+    tuned('tin', 9);
+    tuned('cello', 2);
     step('sand', 4);
     add('bark', high, () => dsp.animal('bark', high, rng));
     add('gull', high, () => dsp.animal('gull', high, rng));
@@ -86,9 +94,14 @@ export class Bank {
     STONE_NOTES.forEach((n, i) => add(`stone${i}`, high, () => dsp.stone(dsp.midiToHz(n), high, rng)));
     tuned('concertina', 9);
     for (const k of TOUCH.slice(9)) step(k, 1);
+    for (const n of [1, 2, 1, 2, 2, 3] as const) add(`bodhran${n}`, plain, () => dsp.bodhran(n, plain, rng));
+    tuned('fiddle', 9);
     tuned('harp', 9);
+    tuned('bouzouki', 9);
     for (const [kind, n] of ANIMALS) for (let i = kind === 'bark' || kind === 'gull' ? 1 : 0; i < (low ? Math.min(n, 2) : n); i++) add(kind, high, () => dsp.animal(kind, high, rng));
-    tuned('cello', 9);
+    tuned('pipes', 9);
+    tuned('drones', 1);
+    tuned('cello', 9, 2);
     tuned('glass', 9);
     tuned('voice', 9);
     add('drum', plain, () => dsp.drum(plain, rng));
@@ -97,6 +110,8 @@ export class Bank {
     step('drip', 4); step('weed', 3); step('pool', 1); step('timber', low ? 2 : 4); step('whale-fall', 1); step('flock', 1); step('ribbons', 1);
     // Whatever lives in the hills and the trees.
     for (const [kind, n] of BEASTS) for (let i = 0; i < (low ? 1 : n); i++) add(kind, high, () => dsp.animal(kind, high, rng));
+    for (const k of ['boot', 'ash', 'football', 'sliotar', 'hands'] as const) step(k, 3);
+    for (const k of ['post', 'net', 'referee'] as const) step(k, 1);
     step('hooves', low ? 2 : 3); step('clash', 2);
     if (!low) add('wave', plain, () => dsp.wave(plain, rng, 1));
   }

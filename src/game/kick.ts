@@ -12,8 +12,8 @@ const DIRT: Record<Surface, Dirt> = {
   sand: { color: [0.62, 0.52, 0.38], bits: 3, size: 0.3, up: 0.9, soft: 1 },
   shingle: { color: [0.42, 0.41, 0.4], bits: 3, size: 0.05, up: 1.8, soft: 0 },
   rock: { color: [0.44, 0.42, 0.4], bits: 2, size: 0.22, up: 0.6, soft: 1 },
-  grass: { color: [0.2, 0.3, 0.08], bits: 3, size: 0.045, up: 2, soft: 0 },
-  heather: { color: [0.5, 0.2, 0.44], bits: 4, size: 0.045, up: 2, soft: 0 },
+  grass: { color: [0.2, 0.3, 0.08], bits: 4, size: 0.03, up: 2, soft: 0 },
+  heather: { color: [0.5, 0.2, 0.44], bits: 5, size: 0.026, up: 2, soft: 0 },
   wood: { color: [0.4, 0.34, 0.26], bits: 0, size: 0.1, up: 0.5, soft: 1 },
   water: { color: [0.5, 0.6, 0.68], bits: 20, size: 0.034, up: 2.9, soft: 0.25 },
 };

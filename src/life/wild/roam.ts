@@ -15,7 +15,7 @@ const v = new THREE.Vector3();
 const v2 = new THREE.Vector3();
 
 type Kind = 'pony' | 'deer' | 'goat' | 'fox';
-type Doing = 'graze' | 'stand' | 'stroll' | 'run' | 'spar' | 'come' | 'ridden' | 'wait';
+type Doing = 'graze' | 'stand' | 'stroll' | 'run' | 'spar' | 'come' | 'ridden' | 'wait' | 'follow';
 
 interface Manner {
   /** Heads come up when someone is this near, and off they go at this distance. */
@@ -54,6 +54,8 @@ interface Beast {
   think: number;
   hooves: number;
   stuck: number;
+  /** Seconds before it tries to follow again after losing the way. */
+  sulk: number;
   /** Voice: opens the mouth and lifts the head while it lasts. */
   cry: number;
   /** Sparring: seconds into a round. */
@@ -64,11 +66,11 @@ interface Beast {
 
 const COATS: number[][] = [
   // coat, 0, mane, 0, patches, how much of them. Greys and duns first, as in Connemara.
-  [0.44, 0.45, 0.46, 0, 0.7, 0.7, 0.68, 0, 0.3, 0.31, 0.33, 0.42], // dapple grey
-  [0.46, 0.31, 0.16, 0, 0.045, 0.032, 0.024, 0, 1, 1, 1, 0], // dun
+  [0.58, 0.58, 0.57, 0, 0.7, 0.69, 0.66, 0, 0.2, 0.205, 0.22, -0.66], // dapple grey
+  [0.46, 0.31, 0.16, 0, 0.075, 0.05, 0.034, 0, 1, 1, 1, 0], // dun
   [0.72, 0.68, 0.6, 0, 0.66, 0.6, 0.52, 0, 0.055, 0.035, 0.026, 0.56], // piebald
   [0.6, 0.31, 0.13, 0, 0.88, 0.76, 0.56, 0, 1, 1, 1, 0], // palomino
-  [0.24, 0.085, 0.032, 0, 0.022, 0.017, 0.014, 0, 1, 1, 1, 0], // bay
+  [0.24, 0.085, 0.032, 0, 0.05, 0.023, 0.013, 0, 1, 1, 1, 0], // bay
   [0.33, 0.115, 0.042, 0, 0.6, 0.38, 0.18, 0, 1, 1, 1, 0], // flaxen chestnut
 ];
 const GOATS: number[][] = [
@@ -131,6 +133,7 @@ class Band {
       think: this.rng() * 0.3,
       hooves: this.rng() * 0.5,
       stuck: 0,
+      sulk: 0,
       cry: 0,
       round: 0,
       mate: null,
@@ -144,7 +147,7 @@ class Band {
   go(to: THREE.Vector3, pace: number) {
     this.now.copy(to);
     for (const b of this.list) {
-      if (b.do === 'ridden' || b.do === 'come') continue;
+      if (b.do === 'ridden' || b.do === 'come' || b.do === 'follow') continue;
       b.do = 'run';
       b.mate = null;
       b.pace = pace * this.rng.range(0.9, 1.08);
@@ -170,9 +173,17 @@ class Band {
     const pl = st.player.position;
     const dog = st.dog.position;
     const pv = Math.hypot(st.player.velocity.x, st.player.velocity.z);
+    // The one you ride may be a long way from the rest.
     this.mid.set(0, 0, 0);
-    for (const b of this.list) this.mid.addScaledVector(b.q.at, 1 / this.list.length);
-    const far = Math.hypot(this.mid.x - pl.x, this.mid.z - pl.z);
+    let n = 0;
+    let far = Infinity;
+    for (const b of this.list) {
+      far = Math.min(far, Math.hypot(b.q.at.x - pl.x, b.q.at.z - pl.z));
+      if (O.friend === b && this.list.length > 1) continue;
+      this.mid.add(b.q.at);
+      n++;
+    }
+    this.mid.multiplyScalar(1 / n);
     if (far > 330) return;
     this.bolted -= dt;
 
@@ -203,7 +214,8 @@ class Band {
     this.runT -= dt;
     if (this.kind === 'pony' && this.runT < 0) {
       this.runT = rng.range(60, 110);
-      if (far < 95 && far > 9 && this.list.every((b) => b.do !== 'ridden' && b.do !== 'come' && b.do !== 'wait')) {
+      const seen = Math.hypot(this.mid.x - pl.x, this.mid.z - pl.z);
+      if (seen < 95 && seen > 9 && this.list.every((b) => b.do !== 'ridden' && b.do !== 'come' && b.do !== 'wait' && b.do !== 'follow')) {
         const back = this.now.distanceTo(this.home) > 15;
         const to = back ? this.home : O.spot(this.now, 24, 42, M.steep * 0.8, rng);
         if (to && O.clearRun(this.mid, to)) {
@@ -276,7 +288,26 @@ class Band {
     W.ears = 0;
     let steer = false;
 
-    if (b.t < 0 && b.do !== 'run' && b.do !== 'spar') {
+    // The pony you rode comes along behind while you are on foot, and grazes where you stop.
+    const mine = O.friend === b && !st.player.riding;
+    if (mine) {
+      b.sulk -= dt;
+      const walking = st.player.mode === 'walk' || st.player.mode === 'swim';
+      if (b.do === 'follow') {
+        if (dp < 5 || dp > 80 || !walking) {
+          b.do = 'graze';
+          b.t = 5;
+        }
+      } else if (walking && dp > 9 && dp < 70 && b.sulk < 0 && b.do !== 'come' && b.do !== 'run' && (b.do !== 'wait' || b.t < 36)) {
+        b.do = 'follow';
+        b.t = 99;
+      }
+    }
+    if (b.t < 0 && b.do !== 'run' && b.do !== 'spar' && b.do !== 'follow' && mine && dp < 70) {
+      b.do = rng() < 0.75 ? 'graze' : 'stand';
+      b.t = rng.range(3, 8);
+      b.look = rng.range(-0.8, 0.8);
+    } else if (b.t < 0 && b.do !== 'run' && b.do !== 'spar' && b.do !== 'follow') {
       const r = rng();
       const off = Math.hypot(q.at.x - this.now.x, q.at.z - this.now.z);
       const span = 3 + this.list.length * M.room * 0.55;
@@ -330,6 +361,12 @@ class Band {
         if (b.t < 0) b.do = 'stand';
         break;
       }
+      case 'follow':
+        b.to.set(pl.x - (dx / (dp || 1)) * 3.5, 0, pl.z - (dz / (dp || 1)) * 3.5);
+        speed = clamp((dp - 4) * 0.7, 0.8, 10);
+        steer = true;
+        W.alert = 0.3;
+        break;
       case 'come': {
         // Whistled for: right up to you, then stands.
         b.to.set(pl.x - (dx / (dp || 1)) * 2, 0, pl.z - (dz / (dp || 1)) * 2);
@@ -388,7 +425,7 @@ class Band {
           steer = false;
         }
       }
-      if (this.kind === 'pony' && b.do !== 'come') {
+      if (this.kind === 'pony' && b.do !== 'come' && b.do !== 'follow') {
         // Curious about someone who stands quietly, and stands for whoever comes up to it.
         if (dp < 4.5) {
           speed = 0;
@@ -432,6 +469,7 @@ class Band {
             b.stuck += 0.18;
             if (b.stuck > 1.2) {
               b.do = 'graze';
+              b.sulk = 12;
               b.t = 4;
               b.stuck = 0;
             }
@@ -517,7 +555,7 @@ export class Roam implements Ponies {
   /** The pony being ridden. */
   ride: Saddle | null = null;
   /** The last one ridden: it is the one that comes when you whistle. */
-  private friend: Beast | null = null;
+  friend: Beast | null = null;
   closest: Beast | null = null;
   private off1: () => void;
   private tide = 0;

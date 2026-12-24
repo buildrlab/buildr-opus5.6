@@ -129,6 +129,18 @@ export interface GameEvents {
   'pony:jump': { position: THREE.Vector3 };
   /** One footfall of the ridden pony. `speed` is the pony's. */
   'pony:step': { position: THREE.Vector3; surface: Surface; speed: number };
+  /** The Gaelic pitch. `power` 0..1, `speed` the ball's in metres a second. */
+  'gaa:kick': { position: THREE.Vector3; power: number; from: 'ground' | 'hands' };
+  'gaa:puck': { position: THREE.Vector3; power: number };
+  'gaa:bounce': { position: THREE.Vector3; speed: number; ball: 'football' | 'sliotar' };
+  'gaa:catch': { position: THREE.Vector3 };
+  'gaa:solo': { position: THREE.Vector3 };
+  'gaa:post': { position: THREE.Vector3; speed: number };
+  'gaa:net': { position: THREE.Vector3; speed: number };
+  'gaa:whistle': { position: THREE.Vector3 };
+  'gaa:score': { position: THREE.Vector3; kind: 'point' | 'two' | 'goal' | 'wide' | 'saved' };
+  /** A place's Irish name has come up in big letters. */
+  'place:named': { position: THREE.Vector3 };
   'player:splash': { position: THREE.Vector3 };
   'weather:change': { storm: number };
   'weather:lightning': { position: THREE.Vector3; strength: number };
@@ -327,6 +339,7 @@ export type BeatId =
 /** Small things she remarks on, once each, when she meets them. */
 export type AsideId =
   | 'wreck' | 'sheep' | 'seal' | 'hare' | 'puffin' | 'dolphin' | 'whale' | 'heather' | 'high' | 'swim' | 'rain' | 'idle' | 'dusk' | 'wall' | 'fire' | 'thorn'
+  | 'pitch' | 'point' | 'two' | 'goal' | 'wide' | 'saved'
   | 'ride' | 'gallop' | 'pony' | 'stag' | 'deer' | 'goat' | 'fox' | 'eagle' | 'owl' | 'grove';
 
 export interface Card {

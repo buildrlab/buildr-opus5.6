@@ -10,7 +10,7 @@ Skerrylight is a 3D island adventure that runs in a web browser. A storm puts yo
 
 ![The five lights meet over the summit, under the northern lights](docs/screenshots/five-lights.jpg)
 
-It was started in one night, and is still being improved, by Claude Opus 5.6, working as four threads: one for the engine and the game, one for the land and weather, one for the animals, and one for the music and the story.
+It was started in one night, and is still being improved, by Claude Opus 5.6, working as several threads: one each for the engine and the game, the land and weather, the animals, the music and story, and the Gaelic pitch.
 
 **Everything you see and hear is code.** There are no 3D models, no image files and no sound recordings. The island, the sea, the grass, the dog's coat, the lighthouses and the music are all worked out on your computer when the page opens. The whole game is a single web page of about 1.5 MB.
 
@@ -35,6 +35,7 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Ride the wind.** After the third light, pale spirals rise from the island. Fly into one, or jump inside it, and it carries you up. You can cross the whole island without landing.
 - **Ride a pony.** A herd of Connemara ponies grazes by the first path. Walk up to one and climb on. Hold Shift to gallop, jump with Space, and whistle to call your pony back later.
 - **Watch the wild things.** Red deer, goats, foxes, seals, hares, puffins, dolphins and whales live on and around the island, and they notice you.
+- **Listen.** Traditional Irish tunes play in the background, and more players join in as you light each lamp. The tunes and their sources are listed at the top of [trad.ts](src/audio/trad.ts).
 - **Whistle.** Bosun comes. Later, other things answer.
 - **Look for the pages.** Ten pages of the keepers' watch book are hidden on the island. Once the story is over, whistle, and Bosun will lead you to the ones you missed.
 - **Draw another island.** Every name on the title screen makes a different island. Share the link and a friend lands on the same one.

@@ -150,7 +150,7 @@ export class Crowd {
       sh.vertexShader = sh.vertexShader.replace(head, head + coatVertex.replace('TINT', String(T))).replace(
         'vec3 transformed = (crowdMatrix() * vec4(position, 1.0)).xyz;',
         `vec3 transformed = hang(crowdMatrix(), position);
-          vRest = position; vPart = vec2(aHair.z, aHair.x);
+          vRest = aHair.x > 0.0 ? aRoot : position; vPart = vec2(aHair.z, aHair.x);
           vT0 = texelFetch(uBones, ivec2(${T}, gl_InstanceID), 0);
           vT1 = texelFetch(uBones, ivec2(${T + 1}, gl_InstanceID), 0);
           vT2 = texelFetch(uBones, ivec2(${T + 2}, gl_InstanceID), 0);`,
@@ -167,13 +167,38 @@ export class Crowd {
           `diffuseColor.rgb *= clamp(vColor.rgb, 0.0, 1.0);
         {
           float near = 1.0 - smoothstep(5.0, 16.0, length(vViewPosition));
+          float sheen = 0.0;
+          if (vPart.y > 0.0) {
+            // Strands: lighter and darker threads down the lock, parting towards the tip.
+            float across = (vPart.x - floor(vPart.x + 0.5)) * 2.5;
+            float id = dot(vRest, vec3(91.0, 57.0, 73.0));
+            float thread = cNoise(vec3(across * 5.0 + id * 1.7, vPart.y * 1.3, id)) * 0.65 + cNoise(vec3(across * 13.0, vPart.y * 2.0, id + 5.0)) * 0.35;
+            if (near > 0.0 && thread < (smoothstep(0.35, 1.0, vPart.y) * 0.5 + abs(across) * 0.22 - 0.06) * near) discard;
+            diffuseColor.rgb *= 1.0 + (thread - 0.5) * 1.1 * near;
+            sheen = thread * smoothstep(0.05, 0.25, vPart.y) * smoothstep(0.65, 0.3, vPart.y);
+          }
           if (vPart.x > 1.5) {
-            diffuseColor.rgb *= vT1.rgb;
+            // Never quite black: warm where the light runs along it.
+            diffuseColor.rgb *= vT1.rgb * (1.0 + 0.5 * sheen) + vec3(0.03, 0.017, 0.009) * sheen;
           } else {
-            if (vPart.x > 0.5) {
+            if (vPart.x > (vPart.y > 0.0 ? 0.5 : 0.02)) {
               float n = cNoise(vRest * vec3(2.2, 2.6, 2.4) + vT2.rgb * 9.0) + 0.12 * cNoise(vRest * 14.0);
               float p = smoothstep(-0.02, 0.02, n - 1.06 + vT2.w);
-              diffuseColor.rgb *= mix(vT0.rgb, vT2.rgb, p);
+              vec3 coat = mix(vT0.rgb, vT2.rgb, p);
+              if (vT2.w < 0.0) {
+                // Dapples: pale rounds in a darker net, clearest on the quarters and flanks.
+                vec3 g = vRest * vec3(13.0, 15.0, 14.0) + 0.5 * cNoise(vRest * 9.0);
+                vec3 c0 = floor(g);
+                float d = 9.0;
+                for (int i = 0; i < 27; i++) {
+                  vec3 o = c0 + vec3(i % 3, (i / 3) % 3, i / 9) - 1.0;
+                  d = min(d, distance(g, o + 0.25 + 0.5 * vec3(cHash(o), cHash(o + 7.0), cHash(o + 13.0))));
+                }
+                float where = smoothstep(0.45, 0.8, vRest.y) * smoothstep(0.75, 0.2, vRest.z);
+                float legs = smoothstep(0.75, 0.4, vRest.y);
+                coat = mix(vT0.rgb, vT2.rgb, clamp(max(smoothstep(0.26, 0.7, d) * where, legs) * -vT2.w, 0.0, 1.0));
+              }
+              diffuseColor.rgb *= coat;
             }
             if (near > 0.0) {
               float f = cNoise(vRest * vec3(120.0, 130.0, 34.0)) * 0.6 + cNoise(vRest * vec3(260.0, 250.0, 70.0)) * 0.4;
@@ -182,6 +207,11 @@ export class Crowd {
           }
         }`,
         );
+      // A groomed coat shines a little along the top line.
+      sh.fragmentShader = sh.fragmentShader.replace(
+        '#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\nif (vPart.x > 0.5) roughnessFactor = vPart.y > 0.0 ? 0.55 : 0.58;',
+      );
     };
     mat.customProgramCacheKey = () => (coat ? 'crowd-coat' + T : 'crowd');
     mat.onBeforeCompile = patch;

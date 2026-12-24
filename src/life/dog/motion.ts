@@ -150,6 +150,10 @@ export class DogMotion {
   waterY = 0;
   /** Height of a hop above the ground. */
   air = 0;
+  /** In full flight after a ball: 0..1, with the lean of the body while it lasts. */
+  leap = 0;
+  leapPitch = 0;
+  leapRoll = 0;
   gust = 0;
   step?: (foot: number, at: THREE.Vector3, speed: number) => void;
   /** Tightens the time it takes to settle into a pose. */
@@ -186,7 +190,7 @@ export class DogMotion {
   private stretchDrop = 0;
   headWorld = new THREE.Vector3();
   private pel: THREE.Bone;
-  private boneById: Record<string, THREE.Bone> = {};
+  boneById: Record<string, THREE.Bone> = {};
 
   constructor(
     readonly model: DogModel,
@@ -286,6 +290,22 @@ export class DogMotion {
     if (f.holdW < 0.02) f.hold.set(x, y, z);
     f.hold.set(x, y, z);
     f.holdGoal = 1;
+  }
+
+  /** Flying: legs stretched out before and behind, and the ground left where it is. */
+  stretch() {
+    const h = 0.47 + this.air;
+    for (let i = 0; i < 4; i++) {
+      const f = this.feet[i];
+      const up = this.leapPitch;
+      if (f.hind) this.holdFoot(i, 0.05 * f.side, h - 0.1 - up * 0.4, -0.27 - 0.27);
+      else this.holdFoot(i, 0.055 * f.side, h + 0.02 + up * 0.35, 0.16 + 0.3);
+      f.holdW = Math.max(f.holdW, this.leap);
+      this.toWorld(f.home, f.at);
+      f.at.y = this.ground(f.at.x, f.at.z);
+      f.shown.copy(f.at);
+      f.t = -1;
+    }
   }
 
   /** Riding in the satchel: head and shoulders out, the rest tucked away. */
@@ -528,10 +548,11 @@ export class DogMotion {
       slopePitch * 0.92 +
       rock +
       this.swim * (0.24 + 0.03 * Math.sin(this.paddle * 2)) +
-      (this.air > 0.02 ? 0.1 : 0);
+      (this.leap > 0 ? this.leapPitch * this.leap : this.air > 0.02 ? 0.1 : 0);
     const mid = 0.475 + (P.chest + P.hip) / 2 + bob + crouch + breath + this.air + this.swim * 0.012 * Math.sin(this.time * 2.3);
     const turnLean = clamp(this.yawRate * v * 0.045, -0.3, 0.3);
-    const roll = P.roll - Math.atan(gr) * 0.35 * land + turnLean + walk * 0.035 * Math.sin(ph) + wave(1.2) * 0.2;
+    const roll =
+      P.roll + this.leapRoll * this.leap - Math.atan(gr) * 0.35 * land + turnLean + walk * 0.035 * Math.sin(ph) + wave(1.2) * 0.2;
     const bend = P.bend + clamp(this.yawRate * 0.12, -0.42, 0.42) * m + walk * 0.05 * Math.sin(ph + 1);
 
     // Pelvis. Pitching happens about the middle of the body.

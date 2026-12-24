@@ -129,7 +129,10 @@ export class Game {
     );
     ctx.scene.add(this.papers);
 
-    this.places = new Places(world, story.lightNames, (irish, english) => ui.place(irish, english));
+    this.places = new Places(world, story.lightNames, (irish, english) => {
+      ui.place(irish, english);
+      ctx.events.emit('place:named', { position: state.player.position });
+    });
     this.placePages();
     this.placeBraziers();
     this.placeRisers();

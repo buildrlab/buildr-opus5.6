@@ -297,7 +297,8 @@ class Dress {
         this.nor.push(n.x, n.y, n.z);
         const s = shade * (k === 0 ? 1.12 : 0.8) * (0.72 + 0.4 * t);
         this.col.push(Math.min(1, c.r * s), Math.min(1, c.g * s), Math.min(1, c.b * s));
-        this.hair.push(Math.max(0.001, t), hang, part);
+        // The last number also says how far across the lock this is, for the strands.
+        this.hair.push(Math.max(0.001, t), hang, part + k * 0.4);
         this.skin(skin(t));
       }
     }
@@ -366,7 +367,11 @@ export function pony(cell: number, hair: number): Animal {
   c.add('rump', [0, 0.99, -0.28], [0, 0.97, -0.44], 0.258, 0.215, 0.14, { soft: 0.12 });
   c.pair('rump', [0.09, 0.98, -0.34], [0.09, 0.93, -0.48], 0.175, 0.15, 0.1, { soft: 0.08 });
   c.pair('rump', [0.1, 0.85, -0.22], [0.12, 0.8, -0.27], 0.155, 0.135, 0.1, { soft: 0.1 });
+  // Haunch, the long muscle down the back of the thigh, and the shoulder blade, each with its edge showing.
+  c.pair('rump', [0.105, 1.07, -0.3], [0.115, 1.0, -0.47], 0.118, 0.106, 0.035, { soft: 0.08 });
+  c.pair('rump', [0.092, 0.98, -0.57], [0.112, 0.76, -0.54], 0.088, 0.066, 0.03, { soft: 0.08 });
   c.pair('fore', [0.1, 1.05, 0.27], [0.125, 0.86, 0.4], 0.14, 0.12, 0.1, { soft: 0.08 });
+  c.pair('fore', [0.125, 1.08, 0.2], [0.17, 0.87, 0.36], 0.075, 0.085, 0.03, { soft: 0.08 });
   const thin = [{ n: [1, 0, 0] as V3, s: 0.76 }];
   c.add('neck', [0, 1.02, 0.34], [0, 1.28, 0.6], 0.25, 0.195, 0.14, { squash: thin, soft: 0.1 });
   c.add('nape', [0, 1.28, 0.6], [0, 1.49, 0.8], 0.195, 0.125, 0.09, { squash: thin, soft: 0.07 });
@@ -404,6 +409,14 @@ export function pony(cell: number, hair: number): Animal {
     (x, y, z, n, b, o) => {
       // Shades of the pony's own colour: darker along the back and down the legs, soft and pale at the nose.
       let v = 0.8 + 0.16 * n.y + 0.05 * Math.sin(z * 9 + y * 7) - 0.18 * smooth(0.62, 0.25, y);
+      const groove = (d: number, w: number) => Math.exp(-(d * d) / (w * w));
+      const ax = Math.abs(x);
+      if (z < -0.3 && y > 0.6) {
+        // Between the quarters, and the line down each side of the thigh.
+        v -= 0.42 * groove(ax, 0.022) * smooth(-0.5, -0.6, z) * smooth(1.1, 1.0, y);
+        v -= 0.3 * groove(z + 0.475 - 0.1 * (y - 0.85), 0.022) * smooth(0.09, 0.15, ax) * smooth(0.62, 0.72, y) * smooth(1.04, 0.95, y);
+      }
+      v -= 0.2 * groove(z - 0.2 - 0.55 * (1.05 - y), 0.022) * smooth(0.08, 0.16, ax) * smooth(0.75, 0.85, y) * smooth(1.15, 1.05, y);
       if (b === 'head' || b === 'jaw') v -= 0.35 * smooth(1.37, 1.25, y);
       if (b.startsWith('ear')) v *= n.z > 0.3 ? 0.55 : 0.95;
       o.setRGB(v, v * 0.97, v * 0.93);
@@ -428,7 +441,7 @@ export function pony(cell: number, hair: number): Animal {
       ['head', nape * head],
     ];
   };
-  const n = Math.round(120 * hair);
+  const n = Math.round(165 * hair);
   for (let i = 0; i < n; i++) {
     const u = (i + scatter(i, 1) * 0.8) / n;
     const side = i % 3 === 2 ? 1 : -1;

@@ -134,6 +134,9 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
       riding = false;
       setDown(p, yaw);
     },
+    dogMouth(out) {
+      return out.set(0, -0.045, 0.17).applyMatrix4(dog.boneById.head.matrixWorld);
+    },
     lanternPosition(out) {
       // In the air the lantern hangs against the coat. Taking the light a little ahead and
       // below keeps the figure's shape instead of flooding it.

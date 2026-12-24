@@ -40,6 +40,7 @@ export class Asides {
       if (state.tide < -2 && !this.said.has('wreck')) return;
       if (position.distanceTo(state.player.position) < reach) this.want(id);
     });
+    ctx.events.on('gaa:score', ({ kind }) => this.want(kind));
     ctx.events.on('brazier:lit', ({ index }) => index > 0 && this.want('fire'));
   }
 
@@ -76,6 +77,8 @@ export class Asides {
       if (this.wreck && state.tide < -2 && Math.hypot(x - this.wreck.x, z - this.wreck.z) < 9) this.want('wreck');
       const thorn = this.world.object?.userData.thorn?.position as { x: number; z: number } | undefined;
       if (thorn && Math.hypot(x - thorn.x, z - thorn.z) < 13) this.want('thorn');
+      const pitch = this.world.sites.pitch;
+      if (pitch && Math.hypot(x - pitch.position.x, z - pitch.position.z) < pitch.width * 0.6) this.want('pitch');
       const groves = this.world.object?.userData.groves as { x: number; z: number; r: number }[] | undefined;
       if (groves?.some((g) => Math.hypot(x - g.x, z - g.z) < g.r)) this.want('grove');
       if (y > this.world.heightAt(x, z) + 0.6) this.want('wall');

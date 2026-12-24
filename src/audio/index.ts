@@ -5,6 +5,7 @@ import { Bank } from './bank';
 import { Mixer } from './mixer';
 import { Music } from './music';
 import { Nearby } from './nearby';
+import { pitchSounds } from './pitch';
 import { Saddle } from './pony';
 
 type P = GameEvents['player:step']['position'];
@@ -78,6 +79,8 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   };
 
   const off = [
+    ...pitchSounds(events, () => desk, ctx.rng('crowd')),
+    events.on('place:named', () => desk?.music.onPlace()),
     events.on('player:step', (e) => step(e.surface, e.speed)),
     events.on('player:jump', () => play('cloth', 0.14, { rate: 1.25 * vary(0.1) })),
     events.on('player:land', (e) => { if (last?.player.riding) { desk?.saddle.land(e.surface, e.speed); return; } step(e.surface, e.speed, 1.2); play('land', Math.min(0.5, 0.1 + 0.035 * e.speed), { rate: vary(0.08) }); }),

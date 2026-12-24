@@ -252,6 +252,112 @@ export function* concertina(hz: number, seconds: number, sr: number, rnd: Random
   return normalise([out], 0.7);
 }
 
+/* ---------- the session ---------- */
+
+const FIDDLE_BODY = resonance([[285, 40, 0.8], [460, 55, 1], [560, 70, 0.8], [880, 130, 0.5], [1250, 260, 0.55], [2500, 600, 0.75], [3300, 700, 0.4]], 0.13);
+const CHANTER = resonance([[620, 260, 0.6], [1250, 330, 1], [2150, 420, 0.75], [3300, 700, 0.42]], 0.12);
+
+export function* fiddle(hz: number, seconds: number, sr: number, rnd: Random): Render {
+  const out = new Float32Array(Math.floor(seconds * sr));
+  yield* held(out, {
+    hz, seconds, sr, rnd, attack: 0.04, wander: 5, tremble: 0.1, topHz: 8200,
+    // Country fiddlers save the vibrato for when they mean it.
+    vibrato: { rate: 5.6, cents: 11, delay: 0.45 },
+    colour: (f, n) => FIDDLE_BODY(f) / n ** 0.82,
+  });
+  const p = peak([out]) || 1;
+  const rosin = new Biquad(sr, 'band', 3200, 0.7), body = new Biquad(sr, 'band', 560, 1.2);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / sr, w = rnd() * 2 - 1;
+    out[i] = out[i]! / p + (rosin.run(w) * 0.026 + body.run(w) * 0.022) * (smooth(0, 0.03, t) + 1.8 * Math.exp(-t / 0.04));
+  }
+  tail(out, sr * 0.2);
+  return normalise([out], 0.8);
+}
+
+/** A tin whistle: nearly a pure tone, with a chiff at the front and breath all the way along. */
+export function* tin(hz: number, seconds: number, sr: number, rnd: Random): Render {
+  const out = new Float32Array(Math.floor(seconds * sr));
+  yield* held(out, {
+    hz, seconds, sr, rnd, attack: 0.022, wander: 4, tremble: 0.06, topHz: 9000,
+    vibrato: { rate: 5.2, cents: 13, delay: 0.5 },
+    colour: (_, n) => [0, 1, 0.24, 0.13, 0.035, 0.015][n] ?? 0,
+  });
+  const p = peak([out]) || 1;
+  const edge = new Biquad(sr, 'band', hz, 7), air = new Biquad(sr, 'band', Math.min(5200, hz * 3.1), 0.8);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / sr, w = rnd() * 2 - 1;
+    out[i] = out[i]! / p + (edge.run(w) * 0.16 + air.run(w) * 0.05) * (0.7 + 2.2 * Math.exp(-t / 0.02)) * smooth(0, 0.008, t);
+  }
+  tail(out, sr * 0.15);
+  return normalise([out], 0.7);
+}
+
+/** The chanter of the uilleann pipes: a hard little double reed that never stops for breath. */
+export function* pipes(hz: number, seconds: number, sr: number, rnd: Random): Render {
+  const out = new Float32Array(Math.floor(seconds * sr));
+  yield* held(out, {
+    hz, seconds, sr, rnd, attack: 0.014, wander: 3, tremble: 0.035, topHz: 9500,
+    vibrato: { rate: 5.4, cents: 9, delay: 0.55 },
+    colour: (f, n) => (CHANTER(f) * (n === 1 ? 0.75 : 1)) / n ** 0.5,
+  });
+  tail(out, sr * 0.15);
+  return normalise([out], 0.7);
+}
+
+/** Tenor, baritone and bass drones: three Ds, tuned by ear, which is to say nearly. */
+export function* drones(hz: number, seconds: number, sr: number, rnd: Random): Render {
+  const out = new Float32Array(Math.floor(seconds * sr));
+  for (const [times, amp, detune] of [[1, 0.8, -1.5], [2, 1, 1], [4, 0.55, 2.4]] as const) {
+    const one = new Float32Array(out.length);
+    yield* held(one, { hz: hz * times, seconds, sr, rnd, detune, attack: 0.35, wander: 1.5, tremble: 0.03, topHz: 5200, vibrato: { rate: 4, cents: 0, delay: 9 }, colour: (f, n) => (0.35 + CHANTER(f)) / n ** 0.75 });
+    const k = amp / (peak([one]) || 1);
+    for (let i = 0; i < out.length; i++) out[i]! += one[i]! * k;
+  }
+  tail(out, sr * 0.5);
+  return normalise([out], 0.7);
+}
+
+/** Four pairs of wire strings and a flat back. */
+export function* bouzouki(hz: number, seconds: number, sr: number, rnd: Random): Render {
+  const out = new Float32Array(Math.floor(seconds * sr));
+  const list: Mode[] = [];
+  for (let n = 1; n <= 26 && n * hz < 8500; n++) {
+    const amp = Math.abs(Math.sin(n * Math.PI * 0.17)) / n ** 0.9 * Math.exp(-(n * hz) / 4200);
+    const decay = (seconds * 0.85 * (260 / (hz + 160)) ** 0.35) / (1 + 0.13 * n + 0.006 * n * n);
+    // Bass courses are an octave apart, treble ones a hair.
+    const f = n * hz * (1 + 0.00012 * n * n);
+    list.push({ hz: f * cents(-3), amp, decay }, { hz: f * cents(4), amp: amp * 0.85, decay: decay * 0.9 });
+  }
+  yield* modes(out, sr, list, rnd);
+  const p = peak([out]) || 1;
+  for (let i = 0; i < out.length; i++) out[i]! *= Math.min(1, i / (sr * 0.0008)) / p;
+  burst(out, sr, rnd, 0, 3400, 0.8, 0.003, 0.3); burst(out, sr, rnd, 0, 210, 1.4, 0.03, 0.2);
+  tail(out, sr * 0.3);
+  return normalise([out], 0.8);
+}
+
+/** A goatskin and a short stick. The hand behind the skin changes the note while it is still sounding. */
+export function* bodhran(stroke: 1 | 2 | 3, sr: number, rnd: Random): Render {
+  const v = (spread: number) => 1 + (rnd() * 2 - 1) * spread;
+  const out = new Float32Array(Math.floor((stroke === 1 ? 0.6 : 0.32) * sr));
+  if (stroke === 3) { yield* modes(out, sr, [{ hz: 830 * v(0.05), amp: 1, decay: 0.05 }, { hz: 1760 * v(0.05), amp: 0.6, decay: 0.035 }], rnd); burst(out, sr, rnd, 0, 2600, 1, 0.004, 1); }
+  else {
+    const low = stroke === 1;
+    const hz = (low ? 88 : 176) * v(0.05), life = low ? 0.15 : 0.055;
+    let phase = 0;
+    for (let i = 0; i < out.length; i++) {
+      const t = i / sr;
+      phase += (TAU * hz * (1 + (low ? 0.5 : 0.25) * Math.exp(-t / 0.018) + (low ? 0.16 * smooth(0.03, 0.2, t) : 0))) / sr;
+      out[i] = (Math.sin(phase) + 0.42 * Math.sin(phase * 1.59) * Math.exp(-t / (life * 0.6)) + 0.3 * Math.sin(phase * 2.14) * Math.exp(-t / (life * 0.45))) * Math.exp(-t / life) * Math.min(1, t / 0.0015);
+    }
+    burst(out, sr, rnd, 0, low ? 700 : 1300, 0.7, low ? 0.009 : 0.007, low ? 0.75 : 0.95); burst(out, sr, rnd, 0, 3000, 0.9, 0.003, 0.25);
+  }
+  yield;
+  tail(out, sr * 0.05);
+  return normalise([out], 0.85);
+}
+
 export function* voice(hz: number, seconds: number, sr: number, rnd: Random): Render {
   const out = new Float32Array(Math.floor(seconds * sr));
   // Three quiet takes of the same note, so it is somebody singing in a room and not a machine.
@@ -907,6 +1013,7 @@ export type Foley =
   | 'sand' | 'grass' | 'heather' | 'rock' | 'wood' | 'shingle' | 'water' | 'paw'
   | 'dig' | 'shake' | 'pat' | 'flame-on' | 'flame-off' | 'brazier' | 'lamp' | 'splash' | 'cloth' | 'land' | 'page' | 'click' | 'shard' | 'beam' | 'tide' | 'door'
   | 'drip' | 'weed' | 'pool' | 'timber' | 'whale-fall' | 'flock' | 'ribbons'
+  | 'boot' | 'ash' | 'football' | 'sliotar' | 'hands' | 'post' | 'net' | 'referee'
   | 'hoof-grass' | 'hoof-rock' | 'hoof-sand' | 'hoof-water' | 'hooves' | 'tack' | 'clash';
 
 export function* foley(kind: Foley, sr: number, rnd: Random): Render {
@@ -975,6 +1082,27 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
     case 'shard': out = make(3); for (const [k, m] of [86, 90, 93, 98].entries()) yield* modes(out, sr, [{ hz: midiToHz(m), amp: 0.7, decay: 2 }, { hz: midiToHz(m) * 2.32, amp: 0.25, decay: 0.8 }], rnd, Math.floor(k * 0.085 * sr)); break;
     case 'beam': out = make(3.5); yield* swell(out, 0, 1.4, 200, 2600, 0.6, 1, 0.6); yield* modes(out, sr, [146.8, 293.7, 440, 587.3, 880, 1318.5].map((hz, k) => ({ hz, amp: 0.5 / (1 + k * 0.3), decay: 3 - k * 0.25 })), rnd, Math.floor(0.45 * sr)); break;
     case 'door': out = make(2); burst(out, sr, rnd, 0.02, 1300, 5, 0.012, 1.2); burst(out, sr, rnd, 0.2, 760, 5, 0.025, 1.7); yield* cry(out, sr, rnd, 0.45, { seconds: 1.0, rough: 0.6, breath: 0.05, slope: 0.5, hz: (u) => 92 + 60 * u + 25 * Math.sin(u * 9), env: (u) => bump(u, 0.2, 0.4) * 0.35, throat: () => [[640, 90, 1], [1330, 130, 0.7], [2100, 200, 0.3]] }); thud(out, 1.5, 58, 0.12, 1.3); burst(out, sr, rnd, 1.5, 300, 0.8, 0.05, 1.2); break;
+    // Boot, ash, leather and steel.
+    case 'boot': out = make(0.4); thud(out, 0, 104 * v(0.06), 0.045, 1); thud(out, 0.001, 236 * v(0.06), 0.02, 0.7); burst(out, sr, rnd, 0, 620 * v(0.12), 0.8, 0.011, 1.8); burst(out, sr, rnd, 0, 1900, 0.8, 0.004, 0.7); break;
+    case 'ash': out = make(0.4); yield* modes(out, sr, [{ hz: 780 * v(0.05), amp: 0.8, decay: 0.06 }, { hz: 1510 * v(0.05), amp: 1, decay: 0.05 }, { hz: 2680 * v(0.05), amp: 0.7, decay: 0.035 }, { hz: 4100, amp: 0.3, decay: 0.02 }], rnd); burst(out, sr, rnd, 0, 2300, 0.6, 0.005, 2.2); thud(out, 0, 190, 0.02, 0.6); break;
+    case 'football': out = make(0.4); thud(out, 0, 128 * v(0.08), 0.05, 1); yield* modes(out, sr, [{ hz: 232 * v(0.06), amp: 0.5, decay: 0.16 }, { hz: 415 * v(0.06), amp: 0.22, decay: 0.09 }], rnd); burst(out, sr, rnd, 0, 700, 0.8, 0.008, 0.7); break;
+    case 'sliotar': out = make(0.2); thud(out, 0, 290 * v(0.08), 0.016, 0.9); burst(out, sr, rnd, 0, 1050 * v(0.1), 1.2, 0.006, 1); break;
+    case 'hands': out = make(0.3); burst(out, sr, rnd, 0, 880 * v(0.12), 0.7, 0.012, 1.6); burst(out, sr, rnd, 0.018, 1300, 0.7, 0.01, 0.8); thud(out, 0, 150, 0.02, 0.6); break;
+    case 'post': out = make(2.6); yield* modes(out, sr, [{ hz: 268, amp: 0.8, decay: 1.9 }, { hz: 271.5, amp: 0.5, decay: 1.7 }, { hz: 739, amp: 1, decay: 1.3 }, { hz: 1448, amp: 0.7, decay: 0.8 }, { hz: 2394, amp: 0.45, decay: 0.45 }, { hz: 3575, amp: 0.25, decay: 0.25 }], rnd); burst(out, sr, rnd, 0, 1500, 0.7, 0.006, 1.6); thud(out, 0, 120, 0.03, 0.8); break;
+    case 'net': out = make(0.9); yield* swell(out, 0, 0.5, 700, 3800, 0.5, 1.4, 0.4); grains(out, 40, 0.02, 0.5, 1800, 5200, 2, 0.4, 0.003); thud(out, 0.02, 95, 0.05, 0.5); break;
+    case 'referee': {
+      // A pea in a whistle.
+      out = make(0.95);
+      const air = new Biquad(sr, 'band', 2900, 5);
+      let a = 0, b = 0;
+      for (let i = 0; i < 0.8 * sr; i++) {
+        const t = i / sr, pea = 0.5 + 0.5 * Math.sin(TAU * 34 * t);
+        a += (TAU * (2790 + 70 * pea)) / sr; b += (TAU * (2985 + 60 * pea)) / sr;
+        out[i] = (Math.sin(a) + 0.8 * Math.sin(b) + air.run(rnd() * 2 - 1) * 1.2) * (0.35 + 0.65 * pea) * smooth(0, 0.015, t) * (1 - smooth(0.68, 0.8, t));
+        if (i % SLICE === 0) yield;
+      }
+      break;
+    }
     // A quarter of a tonne on a foot the size of a saucer. Unshod, so stone clops but never rings.
     case 'hoof-grass': out = make(0.42); thud(out, 0, 72 * v(0.1), 0.045, 0.7); thud(out, 0.002, 172 * v(0.12), 0.026, 0.95); burst(out, sr, rnd, 0, 390 * v(0.15), 1.1, 0.014, 1.5); yield* swell(out, 0, 0.12, 420, 1500, 0.5, 1, 0.5); yield* swell(out, 0.05, 0.2, 1500, 3600 * v(0.2), 0.7, 0.2, 0.7); grains(out, 7, 0.05, 0.25, 900, 3000, 2, 0.16); break;
     case 'hoof-rock': {

@@ -164,6 +164,8 @@ export class DogBrain {
       if (c.do === 'lead' && before.do === 'lead' && before.to.distanceToSquared(c.to) < 1) return;
       if (c.do === 'dig' && before.do === 'dig' && before.at.distanceToSquared(c.at) < 0.2 && this.stage !== 'done') return;
       if (c.do === 'follow' || c.do === 'ride') return;
+      if (c.do === 'guard' && before.do === 'guard' && before.at.distanceToSquared(c.at) < 0.2 && before.ball === c.ball) return;
+      if (c.do === 'fetch' && before.do === 'fetch' && before.ball === c.ball && this.stage !== 'done') return;
       if (c.do === 'pet' && this.stage !== 'done') return;
     }
     // Keep our own copies; the caller may reuse its vectors.
@@ -174,7 +176,15 @@ export class DogBrain {
           ? { do: 'dig', at: c.at.clone() }
           : c.do === 'sit'
             ? { do: 'sit', at: c.at?.clone(), yaw: c.yaw }
-            : c;
+            : c.do === 'guard'
+              ? { do: 'guard', at: c.at.clone(), yaw: c.yaw, ball: c.ball }
+              : c.do === 'dive'
+                ? { do: 'dive', at: c.at.clone(), seconds: c.seconds }
+                : c;
+    if (this.cmd.do === 'guard') this.post = this.cmd;
+    else if (this.cmd.do !== 'dive') this.post = null;
+    if (this.cmd.do === 'dive') this.spring(this.cmd.at, this.cmd.seconds);
+    else this.endLeap();
     this.cmdT = 0;
     this.setStage('start');
     this.arrived = false;
@@ -313,6 +323,15 @@ export class DogBrain {
       case 'howl':
         look = this.follow(dt, st, gap, look);
         break;
+      case 'guard':
+        look = this.guard(dt);
+        break;
+      case 'dive':
+        look = this.dive(dt);
+        break;
+      case 'fetch':
+        look = this.fetch(st);
+        break;
       case 'ride':
         this.ride(st);
         look = 0.25;
@@ -337,7 +356,7 @@ export class DogBrain {
     }
 
     // Reflexes
-    if (this.startle > 0.05 && this.cmd.do !== 'ride') {
+    if (this.startle > 0.05 && this.cmd.do !== 'ride' && !this.post) {
       const s = Math.min(1, this.startle * 1.6);
       W.hip -= 0.07 * s;
       W.chest -= 0.1 * s;
@@ -354,7 +373,8 @@ export class DogBrain {
     }
     // Rained on long enough, he shakes when it eases or when he comes under a roof. Kept
     // on the move, he stops for it once you are near.
-    if (this.wet > 0.3 && b.swim < 0.05 && this.time - this.shookAt > 40 && (st.storm < 0.4 || st.shelter > 0.6)) this.wantShake = true;
+    if (this.wet > 0.3 && !this.post && b.swim < 0.05 && this.time - this.shookAt > 40 && (st.storm < 0.4 || st.shelter > 0.6))
+      this.wantShake = true;
     if (this.wantShake && this.shakeT < 0 && b.swim < 0.05 && this.cmd.do !== 'ride') {
       this.holdT += dt;
       if (this.holdT > 1.2 && gap < 14) {
@@ -932,6 +952,180 @@ export class DogBrain {
     return 0.8;
   }
 
+  // ---- in goal ----------------------------------------------------------------
+
+  /** The goal he is minding, to go back to after a dive. */
+  private post: Extract<DogCommand, { do: 'guard' }> | null = null;
+  private side = 0;
+  private readonly leapFrom = new THREE.Vector3();
+  private readonly leapV = new THREE.Vector3();
+  private leapYaw = 0;
+  private leapT = 0;
+  private leapUp = 0;
+  private crouchFor = 0;
+
+  private guard(dt: number): number {
+    if (this.cmd.do !== 'guard') return 0;
+    const { at, yaw, ball } = this.cmd;
+    const b = this.body;
+    const W = b.want;
+    b.gaze.copy(ball);
+    const sx = Math.cos(yaw);
+    const sz = -Math.sin(yaw);
+    const dx = b.position.x - at.x;
+    const dz = b.position.z - at.z;
+    const across = dx * sx + dz * sz;
+    const out = dx * Math.sin(yaw) + dz * Math.cos(yaw);
+    if (Math.abs(out) > 0.7 || Math.abs(across) > 3) {
+      this.go(at, clamp(Math.hypot(dx, dz) * 2, 2, 8), 0.25);
+      W.tail = 0.8;
+      return 0.8;
+    }
+    // Low in front, bouncing on his toes, always a step across towards the ball.
+    this.faceYaw = yaw;
+    const bx = ball.x - at.x;
+    const bz = ball.z - at.z;
+    const far = Math.max(3, bx * Math.sin(yaw) + bz * Math.cos(yaw));
+    const want = clamp(((bx * sx + bz * sz) / far) * 2.4, -1.5, 1.5);
+    const facing = 1 - smooth(0.3, 0.9, Math.abs(wrapAngle(yaw - b.yaw)));
+    this.side = damp(this.side, clamp((want - across) * 3, -1.5, 1.5), 8, dt);
+    b.position.x += (sx * this.side - Math.sin(yaw) * out * 2) * dt * facing;
+    b.position.z += (sz * this.side - Math.cos(yaw) * out * 2) * dt * facing;
+    b.haste = 2.4;
+    const beat = Math.sin(this.time * 5.2);
+    Object.assign(W, { chest: -0.1 + 0.012 * beat, hip: -0.035 - 0.012 * beat, shiftZ: -0.03, frontX: 0.045, hindX: 0.03, frontZ: 0.05 });
+    W.neck = -0.25;
+    W.ears = 1;
+    W.tail = 0.95;
+    W.wag = 0.7;
+    b.wagSpeed = 2.6;
+    W.jaw = 0.16;
+    W.tongue = 0.3;
+    W.roll = clamp(this.side * -0.06, -0.1, 0.1);
+    return 1;
+  }
+
+  private spring(at: THREE.Vector3, seconds: number) {
+    const b = this.body;
+    const g = this.world.heightAt(at.x, at.z);
+    const dx = at.x - b.position.x;
+    const dz = at.z - b.position.z;
+    const d = Math.hypot(dx, dz);
+    this.leapYaw = d > 0.25 ? b.yaw + clamp(wrapAngle(Math.atan2(dx, dz) - b.yaw), -1.35, 1.35) : b.yaw;
+    this.crouchFor = clamp(seconds * 0.3, 0, 0.13);
+    const T = Math.max(0.16, seconds - this.crouchFor);
+    // His chest is some 18 cm ahead of his middle and half a metre up.
+    const go = Math.max(0, d - 0.18) / T;
+    this.leapV.set((dx / (d || 1)) * go, 0, (dz / (d || 1)) * go);
+    if (go > 11) this.leapV.setLength(11);
+    const height = clamp(at.y - g - 0.5, 0.05, 1.5);
+    this.leapV.y = height / T + 0.5 * 9.8 * T;
+    this.leapFrom.copy(b.position);
+    this.leapT = -this.crouchFor;
+    this.leapUp = 0;
+    this.speed = 0;
+  }
+  private endLeap() {
+    const b = this.body;
+    b.air = b.leap = b.leapPitch = b.leapRoll = 0;
+  }
+
+  private dive(dt: number): number {
+    const b = this.body;
+    const W = b.want;
+    const V = this.leapV;
+    if (this.cmd.do !== 'dive') return 0;
+    b.gaze.copy(this.cmd.at);
+    b.haste = 6;
+    W.ears = -0.3;
+    W.tail = 0.6;
+    this.leapT += dt;
+    const t = this.leapT;
+    const turn = wrapAngle(this.leapYaw - b.yaw);
+    if (this.stage !== 'landed') {
+      b.yaw = wrapAngle(b.yaw + turn * (1 - Math.exp(-13 * dt)));
+      if (t < 0) {
+        Object.assign(W, { hip: -0.13, chest: -0.12, shiftZ: -0.05 });
+        return 1;
+      }
+      this.leapUp = V.y * t - 4.9 * t * t;
+      const vy = V.y - 9.8 * t;
+      if (this.leapUp > 0 || t < 0.08) {
+        b.air = Math.max(0, this.leapUp);
+        b.leap = smooth(0, 0.1, t);
+        b.leapPitch = clamp(vy * 0.13, -0.55, 0.6);
+        // Rolled a little towards the side he goes, one shoulder down.
+        b.leapRoll = clamp(wrapAngle(Math.atan2(V.x, V.z) - (this.post?.yaw ?? b.yaw)), -1, 1) * 0.3;
+        b.position.x += V.x * dt;
+        b.position.z += V.z * dt;
+        // Past the ball the lunge is spent, so that he drops near the post.
+        const spent = t > this.cmd.seconds - this.crouchFor ? Math.exp(-3.5 * dt) : 1;
+        V.x *= spent;
+        V.z *= spent;
+        Object.assign(W, { flex: -0.25, neckOut: 0.35, jaw: 0.75 * smooth(0.02, 0.12, t), tail: 1 });
+        b.stretch();
+        return 0.5;
+      }
+      this.setStage('landed');
+      this.endLeap();
+      this.speed = Math.min(Math.hypot(V.x, V.z) * 0.75, 5);
+      b.yaw = wrapAngle(b.yaw);
+    }
+    // Down in a heap, legs braced, then up again.
+    const k = 1 - smooth(0.05, 0.5, this.stageT);
+    Object.assign(W, { hip: -0.12 * k, chest: -0.16 * k, frontZ: 0.08 * k, splay: 0.3 * k, jaw: 0.3, tongue: 0.4, wag: 0.8, tail: 0.9 });
+    if (this.stageT > 0.55) {
+      const post = this.post;
+      if (post) {
+        this.cmd = post;
+        this.setStage('start');
+      } else this.command({ do: 'follow' });
+    }
+    return 0.8;
+  }
+
+  private fetch(st: GameState): number {
+    if (this.cmd.do !== 'fetch') return 0;
+    const b = this.body;
+    const W = b.want;
+    const { ball, to } = this.cmd;
+    W.tail = 0.9;
+    W.wag = 0.7;
+    W.ears = 0.6;
+    if (this.stage === 'start') {
+      b.gaze.copy(ball);
+      const d = Math.hypot(ball.x - b.position.x, ball.z - b.position.z);
+      this.go(ball, clamp(1.2 + d * 2.2, 1.6, 9.5), 0.42);
+      if (d < 0.95) {
+        W.neck = 1.05;
+        W.headPitch = 0.4;
+        W.jaw = 0.7;
+      }
+      if (d < 0.5 && ball.y - this.world.heightAt(ball.x, ball.z) < 0.6) {
+        this.setStage('carry');
+        this.ctx.events.emit('dog:pickup', { position: ball });
+      }
+      return 1;
+    }
+    if (this.stage === 'carry') {
+      const d = Math.hypot(to.x - b.position.x, to.z - b.position.z);
+      W.jaw = 0.42;
+      W.neck = -0.15;
+      this.go(to, clamp(d * 1.6, 1.4, 7), 1.0);
+      if (d < 1.3) {
+        this.setStage('done');
+        this.proud = Math.max(this.proud, 3);
+        this.ctx.events.emit('dog:drop', { position: b.headWorld });
+        this.say('happy', 0.4);
+      }
+      return 0.6;
+    }
+    // Waits for the next one.
+    Object.assign(W, { wag: 1, tail: 1, ears: 1, jaw: 0.2, tongue: 0.6 });
+    this.faceYaw = Math.atan2(st.player.position.x - b.position.x, st.player.position.z - b.position.z);
+    return 1;
+  }
+
   private pet(dt: number, st: GameState, gap: number): number {
     const b = this.body;
     const W = b.want;
@@ -1115,7 +1309,7 @@ export class DogBrain {
     const b = this.body;
     const pos = b.position;
     const P = st.player;
-    if (this.cmd.do === 'ride') return;
+    if (this.cmd.do === 'ride' || (this.cmd.do === 'dive' && this.stage !== 'landed')) return;
     let wantV = 0;
     let wantYaw = b.yaw;
     if (this.hasGoal) {

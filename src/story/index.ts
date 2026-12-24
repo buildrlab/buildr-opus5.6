@@ -311,11 +311,22 @@ export const story: Story = {
       [{ text: 'One of them said a word, and then there were none of them.', hold: 4.8 }],
       [{ text: 'I only breathed.', hold: 3.0 }, { text: 'Apparently I breathe like a wolf.', hold: 3.3 }],
     ],
+    pitch: [
+      [{ text: 'Five keepers on this island, and they built a pitch for fifteen.', hold: 4.8 }, { text: 'Somebody was always hopeful.', hold: 3.0 }],
+      [{ text: 'The posts are painted.', hold: 2.6 }, { text: 'The house had no roof, but the posts are painted.', hold: 4.0 }],
+    ],
+    point: [[{ text: 'Over the black spot.', hold: 2.6 }, { text: 'Nobody saw. Typical.', hold: 2.8 }]],
+    two: [[{ text: 'From out there!', hold: 2.2 }, { text: 'Even the gulls went quiet.', hold: 3.0 }]],
+    goal: [[{ text: 'Three points!', hold: 2.2 }, { text: 'Bosun is looking into it.', hold: 3.0 }]],
+    wide: [[{ text: 'The wind took it.', hold: 2.6 }, { text: 'It was definitely the wind.', hold: 3.0 }]],
+    saved: [[{ text: "He's a sheepdog.", hold: 2.4 }, { text: "He thinks it's a very small sheep.", hold: 3.2 }]],
     goat: [
+      [{ text: "Gran said the púca could turn itself into a goat.", hold: 3.8 }, { text: 'It has the eyes for it.', hold: 2.8 }],
       [{ text: "There's no path up there.", hold: 3.0 }, { text: 'Nobody has told the goat.', hold: 3.0 }],
       [{ text: "It has the priest's beard, and his way of looking at you.", hold: 5.3 }],
     ],
     fox: [
+      [{ text: 'Madra rua, Gran called him. The red dog.', hold: 3.8 }, { text: "Don't tell Bosun they're related.", hold: 3.2 }],
       [{ text: 'A fox. He looked at Bosun.', hold: 3.0 }, { text: 'Bosun looked at something else.', hold: 3.3 }],
       [{ text: 'Just going home, the fox said, with his whole back.', hold: 4.3 }],
     ],
@@ -324,6 +335,7 @@ export const story: Story = {
       [{ text: "That's the size of a bird when nobody has told it no.", hold: 4.8 }],
     ],
     owl: [
+      [{ text: 'Scréachóg reilige, Gran called them. The graveyard screecher.', hold: 4.6 }, { text: "She wasn't trying to help.", hold: 3.0 }],
       [{ text: 'That was an owl. It was only an owl.', hold: 3.3 }, { text: "I'm telling Bosun, not me.", hold: 3.0 }],
       [{ text: "If I made a noise like that, I'd hunt at night too.", hold: 4.3 }],
     ],

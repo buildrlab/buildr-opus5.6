@@ -6,13 +6,14 @@ import type { Bank } from './bank';
 import { LAMP_CATCHES, WHISTLE_LAST } from './dsp';
 import type { Mixer } from './mixer';
 import {
-  PARTS, arrival, comingHome, crossing, drift, gallop, gathering, landing, lastRound, listening, recognised, remembering, round, soar,
-  type Instrument, type Note, type Part, type Piece,
+  PARTS, arrival, comingHome, crossing, gathering, landing, lastRound, listening, recognised, remembering, round, soar,
+  type Instrument, type Note, type Part, type Piece, type Player,
 } from './score';
+import { TUNES, playSet, type Band, type Kind } from './trad';
 
 /** How each player sits in the mix. `tail` is how long the sound takes to leave when the note
  * stops; `early` makes up for how slowly bows and voices begin. */
-const SEATS: Record<'piano' | 'drum' | Part, { gain: number; pan: number; room: number; tail: number; held: boolean; early: number }> = {
+const SEATS: Record<'piano' | 'drum' | Part | Player, { gain: number; pan: number; room: number; tail: number; held: boolean; early: number; /** Speaks at once, so it can be played fast. */ snap?: boolean }> = {
   piano: { gain: 0.5, pan: 0, room: 0.42, tail: 0.3, held: false, early: 0 },
   concertina: { gain: 0.24, pan: -0.32, room: 0.4, tail: 0.07, held: true, early: 0.03 },
   harp: { gain: 0.35, pan: 0.36, room: 0.45, tail: 0.5, held: false, early: 0 },
@@ -20,6 +21,13 @@ const SEATS: Record<'piano' | 'drum' | Part, { gain: number; pan: number; room: 
   glass: { gain: 0.32, pan: 0.5, room: 0.8, tail: 0.6, held: false, early: 0 },
   voice: { gain: 0.26, pan: 0.1, room: 0.85, tail: 0.2, held: true, early: 0.1 },
   drum: { gain: 0.55, pan: 0, room: 0.4, tail: 0.3, held: false, early: 0 },
+  // The session sits closer together than the keepers do: a corner of a kitchen, not five towers.
+  tin: { gain: 0.15, pan: 0.16, room: 0.5, tail: 0.022, held: true, early: 0.008, snap: true },
+  fiddle: { gain: 0.2, pan: -0.24, room: 0.42, tail: 0.03, held: true, early: 0.015, snap: true },
+  pipes: { gain: 0.15, pan: 0.3, room: 0.42, tail: 0.016, held: true, early: 0.004, snap: true },
+  drones: { gain: 0.1, pan: 0.22, room: 0.4, tail: 0.25, held: true, early: 0.1 },
+  bouzouki: { gain: 0.2, pan: -0.36, room: 0.34, tail: 0.12, held: false, early: 0 },
+  bodhran: { gain: 0.36, pan: 0.06, room: 0.24, tail: 0.1, held: false, early: 0 },
 };
 type Seat = keyof typeof SEATS;
 
@@ -101,7 +109,8 @@ export class Music {
     const shape = SEATS[n.part];
     const { ac } = this.mixer;
     let buffer: AudioBuffer | undefined, rate = 1;
-    if (n.part === 'drum') { buffer = this.mixer.pick('drum'); rate = 0.96 + 0.08 * this.rng(); }
+    if (n.part === 'bodhran') { buffer = this.mixer.pick(`bodhran${n.midi}`); rate = 0.97 + 0.06 * this.rng(); }
+    else if (n.part === 'drum') { buffer = this.mixer.pick('drum'); rate = 0.96 + 0.08 * this.rng(); }
     else {
       const s = this.bank.note(n.part, n.midi);
       if (s) { buffer = s.buffer; rate = 2 ** ((n.midi - s.root + (this.rng() - 0.5) * 0.04) / 12); }
@@ -110,7 +119,11 @@ export class Music {
     const src = ac.createBufferSource();
     src.buffer = buffer;
     src.playbackRate.value = rate;
-    const quick = shape.held && n.length * beat < 0.8;
+    const quick = shape.held && !shape.snap && n.length * beat < 0.8;
+    if (n.slide) {
+      src.playbackRate.setValueAtTime(rate * 2 ** (n.slide / 12), at);
+      src.playbackRate.exponentialRampToValueAtTime(rate, at + 0.085);
+    }
     if (n.part === 'cello' || n.part === 'voice') {
       const last = this.from.get(n.part);
       const leap = last ? n.midi - last.midi : 0;
@@ -129,7 +142,8 @@ export class Music {
     const len = Math.min(n.length * beat, buffer.duration / rate - 0.05);
     const end = at + len;
     // A quick note starts part-way into its own beginning, or it would be over before it spoke.
-    if (quick) { g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v, at + 0.05); }
+    if (shape.snap) { g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v, at + 0.007); if (len > 0.9) g.gain.linearRampToValueAtTime(v * 0.82, end); }
+    else if (quick) { g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v, at + 0.05); }
     else if (shape.held && len > 1) {
       g.gain.setValueAtTime(v * 0.78, at);
       g.gain.linearRampToValueAtTime(v, at + len * 0.45);
@@ -139,7 +153,7 @@ export class Music {
     src.connect(tone).connect(g).connect(fade).connect(seat.bus);
     this.sounding.add(fade);
     src.onended = () => { fade.disconnect(); this.sounding.delete(fade); };
-    src.start(at, quick ? 0.11 : 0);
+    src.start(at, quick ? 0.11 : shape.snap ? 0.018 : 0);
     src.stop(end + shape.tail * 7);
   }
 
@@ -147,24 +161,126 @@ export class Music {
 
   private parts(): Part[] { return PARTS.slice(0, this.lit) as Part[]; }
 
+  /** What the island feels like just now, as a musician would put it. */
+  private mood: 'still' | 'shore' | 'open' | 'match' = 'still';
+
+  private feel(state: GameState) {
+    const p = state.player.position;
+    const pitch = this.sites?.pitch;
+    const hour = ((state.dayTime % 1) + 1) % 1;
+    if (pitch && Math.hypot(p.x - pitch.position.x, p.z - pitch.position.z) < pitch.length * 0.62) this.mood = 'match';
+    else if (state.lit === 0 || state.storm > 0.55 || hour < 0.22 || hour > 0.78) this.mood = 'still';
+    else this.mood = p.y < 5 ? 'shore' : 'open';
+  }
+
+  /** Each light sends somebody down to the kitchen. */
+  private band(kind: Kind): Band {
+    const { lit } = this;
+    const melody: Instrument[] = ['tin'];
+    if (lit >= 1) melody.push('concertina');
+    if (lit >= 2) melody.push('fiddle');
+    if (lit >= 4) melody.push('pipes');
+    // A different one starts it each time.
+    const first = this.rng.int(0, melody.length - 1);
+    const order = [melody[first]!, ...melody.filter((_, i) => i !== first)];
+    return {
+      melody: kind === 'air' ? order.slice(0, 2) : order.slice(0, 3),
+      drum: lit >= 1 || kind !== 'air', strings: lit >= 1 || kind !== 'air', harp: lit >= 2, drones: lit >= 4,
+      reeds: lit >= 1 && !order.slice(0, kind === 'air' ? 2 : 3).includes('concertina'),
+    };
+  }
+
+  /** Tunes not yet played, so nothing comes round again until everything has been round. */
+  private unplayed = new Map<Kind, (typeof TUNES)[number][]>();
+  private tunes(kind: Kind, count: number) {
+    const out: (typeof TUNES)[number][] = [];
+    while (out.length < count) {
+      let left = this.unplayed.get(kind);
+      if (!left?.length) this.unplayed.set(kind, left = TUNES.filter((t) => t.kind === kind));
+      const next = left.splice(this.rng.int(0, left.length - 1), 1)[0]!;
+      if (out.includes(next)) break;
+      out.push(next);
+    }
+    return out;
+  }
+
+  /** After a slow one, a quick one. */
+  private slowLast = true;
+
+  private session(kind: Kind, pace = 1, times = 2): Piece {
+    this.slowLast = kind === 'air';
+    const pair = kind === 'jig' || kind === 'reel';
+    return playSet(this.tunes(kind, pair ? 2 : 1), { band: this.band(kind), times: kind === 'air' ? 1 : kind === 'polka' ? 3 : times, pace }, this.rng);
+  }
+
   /** What comes next when nobody has asked for anything. */
   private choose(): Piece {
     const { rng } = this;
     const n = this.turn++;
     this.ceremony = false;
+    if (this.mood === 'match') return this.session(rng() < 0.4 ? 'polka' : rng() < 0.5 ? 'reel' : 'jig', 1.04);
+    // Mostly the old tunes. Every third time the keepers' own, so nobody forgets it before the end.
+    if (n % 3 === 2 || (this.lit === 0 && n % 2 === 1)) return this.keepers(Math.floor(n / 3));
+    if (this.mood === 'still') return this.session('air', 0.96);
+    const roll = rng() * (this.slowLast ? 0.8 : 1);
+    if (this.mood === 'shore') return this.session(roll < 0.6 ? 'hornpipe' : roll < 0.8 ? 'jig' : 'air');
+    return this.session(roll < 0.58 ? 'jig' : roll < 0.72 ? 'polka' : roll < 0.84 ? 'hornpipe' : 'air');
+  }
+
+  private keepers(n: number): Piece {
+    const { rng } = this;
     if (this.lit === 0) return remembering(rng, n);
     const parts = this.parts();
     // The newest arrival leads first, then they take turns, and now and then the piano has it to itself.
     const order: Instrument[] = [...parts].reverse();
     order.push('piano');
-    const lead = order[Math.floor(n / 2) % order.length]!;
+    const lead = order[n % order.length]!;
     const fullness = Math.min(1, 0.25 + this.lit * 0.15) * (1 - 0.45 * this.storm) * (0.75 + 0.35 * rng());
     const plan = { parts: this.some(parts, lead, fullness), lead, fullness, dressed: 0.4, bpm: 66 + 4 * rng(), home: this.phase === 'after' };
-    if (n % 2 === 1) return drift({ ...plan, bpm: 58 }, rng);
-    if (this.lit >= 2 && n % 4 === 2) return crossing({ ...plan, bpm: 63 }, rng);
+    if (this.lit >= 2 && n % 2 === 1) return crossing({ ...plan, bpm: 63 }, rng);
     const piece = round(plan, rng);
     if (this.phase === 'after') piece.notes.push({ at: piece.gap! + 0.3, part: 'far-whistle', midi: 1, length: 3, force: 0.7 });
     return piece;
+  }
+
+  private matchFor = 0;
+  /** Walk onto the pitch and somebody strikes up. */
+  private match(dt: number, now: number) {
+    this.matchFor = this.mood === 'match' ? this.matchFor + dt : 0;
+    if (this.matchFor < 1.5 || this.busy || this.quiet || this.galloping || this.flying) return;
+    const kind = this.take?.piece.session;
+    if (this.take ? kind && kind !== 'air' : now < this.rest && this.rest - now < 4) return;
+    if (this.ceremony && this.take && now - this.take.start < 14) return;
+    this.fade(1.5);
+    this.begin(this.choose(), now + 0.6);
+  }
+
+  /** A hand drawn across the harp as a place says its name: open fifths, so it sits on whatever else is playing. */
+  onPlace() {
+    if (this.busy) return;
+    const now = this.mixer.ac.currentTime + 0.1;
+    [38, 45, 50, 57, 62, 69, 74, 81, 86].forEach((midi, i) => this.strike({ at: 0, part: 'harp', midi, length: 3.4 - i * 0.1, force: 0.5 + 0.035 * i }, now + i * 0.085 + i * i * 0.004, 1));
+  }
+
+  private cheeredAt = -1e9;
+  /** A few bars of nothing but showing off. */
+  onScore(kind: 'point' | 'two' | 'goal') {
+    const { ac } = this.mixer;
+    if (this.busy || ac.currentTime - this.cheeredAt < 1) return;
+    this.cheeredAt = ac.currentTime;
+    const at = ac.currentTime + 0.12, unit = 0.092;
+    const run = kind === 'goal' ? [62, 66, 69, 74, 73, 74, 76, 78, 81, 78, 81, 86] : kind === 'two' ? [69, 73, 74, 76, 78, 81] : [74, 76, 78, 81];
+    // Whatever is playing keeps its head down for a moment.
+    for (const g of this.sounding) { g.gain.cancelScheduledValues(at); g.gain.setTargetAtTime(0.25, at - 0.05, 0.04); g.gain.setTargetAtTime(1, at + run.length * unit + 1.1, 0.25); }
+    const players: Instrument[] = this.lit >= 2 || kind === 'goal' ? ['tin', 'fiddle'] : ['tin'];
+    run.forEach((midi, i) => {
+      const last = i === run.length - 1;
+      for (const part of players) this.strike({ at: 0, part, midi: midi + (part === 'tin' && midi < 80 ? 12 : 0), length: last ? 1.1 : unit * 0.96, force: last ? 0.95 : 0.8 }, at + i * unit, 1);
+      if (i % 2 === 0) this.strike({ at: 0, part: 'bodhran', midi: 2, length: 1, force: 0.4 + 0.04 * i }, at + i * unit, 1);
+    });
+    const land = at + (run.length - 1) * unit;
+    [38, 50, 57, 62, 66].forEach((midi, i) => this.strike({ at: 0, part: 'bouzouki', midi, length: 1.8, force: 0.7 }, land + i * 0.014, 1));
+    this.strike({ at: 0, part: 'bodhran', midi: 1, length: 1, force: 1 }, land, 1);
   }
 
   /** Not everybody plays every time; that is what keeps half an hour of it fresh. */
@@ -178,7 +294,7 @@ export class Music {
     this.lit = Math.max(this.lit, index + 1);
     if (this.busy) return;
     this.fade(2);
-    this.laps = -1;
+    this.galloping = false;
     this.turn = 1;
     this.ceremony = true;
     const now = this.mixer.ac.currentTime;
@@ -196,7 +312,7 @@ export class Music {
     if (on) {
       if (this.lit === 0 || this.busy || this.quiet || height < 12 || now - this.landedAt < 5) return;
       this.fade(1);
-      this.laps = -1;
+      this.galloping = false;
       this.ceremony = true;
       this.flying = true;
       this.begin(soar({ parts: this.parts(), lead: PARTS[this.lit - 1]!, fullness: 1, bpm: 88 }, this.rng), now + 0.35);
@@ -208,12 +324,11 @@ export class Music {
     }
   }
 
-  /** Seconds the pony has been flat out, or has not been, and how often this tune has come round. */
+  /** Seconds the pony has been flat out, or has not been. */
   private fast = 0;
   private slow = 0;
-  private laps = -1;
+  private galloping = false;
   private settledAt = -1e9;
-  private get galloping() { return this.laps >= 0; }
 
   /** The pony stretches out and the band goes with it; it eases up and they let it. */
   private ride(state: GameState, dt: number, now: number) {
@@ -227,11 +342,11 @@ export class Music {
       if (this.ceremony && this.take && now - this.take.start < 14) return;
       this.fade(1.2);
       this.ceremony = true;
-      this.laps = 0;
-      this.begin(gallop(this.parts(), this.rng, 0), now + 0.15);
-    } else if (this.busy || this.quiet) this.laps = -1;
+      this.galloping = true;
+      this.begin(this.session('reel', 1.16, 1), now + 0.15);
+    } else if (this.busy || this.quiet) this.galloping = false;
     else if (!player.riding || this.slow > 1.6) {
-      this.laps = -1;
+      this.galloping = false;
       this.settledAt = now;
       this.fade(3.5);
       this.begin(landing(this.parts(), this.rng), now + 0.5);
@@ -241,7 +356,7 @@ export class Music {
   onTide() {
     if (this.busy) return;
     this.fade(0.8);
-    this.laps = -1;
+    this.galloping = false;
     this.ceremony = true;
     // After the last stone has had its say.
     this.begin(recognised(this.tune, this.parts(), this.rng), this.mixer.ac.currentTime + 1.4);
@@ -333,6 +448,7 @@ export class Music {
     const dt = Math.min(0.1, Math.max(0, now - this.before));
     this.before = now;
     this.ride(state, dt, now);
+    this.match(dt, now);
     this.reach(state.catching);
     this.storm = state.storm;
     if (this.phase === 'play' || this.phase === 'after') this.lit = Math.max(this.lit, Math.min(PARTS.length, state.lit));
@@ -354,8 +470,8 @@ export class Music {
         this.take = undefined;
         if (t.ending === 'last') { this.phase = 'waiting'; this.nudgeAt = now + 11; this.events.emit('ending:gap', {}); }
         else if (t.ending === 'home') { this.phase = 'after'; this.quiet = false; this.turn = 1; this.rest = now + 6; }
-        else if (this.galloping) this.begin(gallop(this.parts(), this.rng, ++this.laps), t.start + t.piece.length * t.beat);
-        else this.rest = now + (this.lit === 0 ? 9 + 8 * this.rng() : 7 + 11 * this.rng() + 6 * state.storm);
+        else if (this.galloping) this.begin(this.session('reel', 1.16, 1), t.start + t.piece.length * t.beat);
+        else this.rest = now + (this.mood === 'match' ? 3 + 3 * this.rng() : 7 + 9 * this.rng());
       }
     } else if (this.phase === 'waiting') {
       // One glass, very quietly, on the note the tune stopped on.
@@ -366,8 +482,9 @@ export class Music {
 
   /** Ten times a second: lean toward the lighthouse you are standing at, and make room for the stones. */
   balance(state: GameState, time: number) {
+    this.feel(state);
     const { sites } = this;
-    let level = (1 - 0.1 * state.storm) * (this.galloping ? 0.68 : this.flying ? 0.84 : this.ceremony || state.lit === 0 ? 1 : 0.76);
+    let level = (1 - 0.1 * state.storm) * (this.galloping ? 1 : this.mood === 'match' ? 0.85 : this.flying ? 0.84 : this.ceremony || state.lit === 0 ? 1 : 0.76);
     this.holding = false;
     if (this.busy) level = 1;
     else if (sites) {
@@ -376,7 +493,7 @@ export class Music {
         if (!this.ceremony) level *= 1 - 0.5 * Math.min(1, near * 2.2);
         this.holding = near > 0.25;
         // Whatever was playing on the way here bows out.
-        if (this.holding && this.take?.piece.gap !== undefined && !this.ceremony) { this.fade(4); this.rest = time + 2; }
+        if (this.holding && (this.take?.piece.gap !== undefined || this.take?.piece.session) && !this.ceremony) { this.fade(4); this.rest = time + 2; }
       }
     }
     for (const [name, seat] of this.seats) {
