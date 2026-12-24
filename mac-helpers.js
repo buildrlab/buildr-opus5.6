@@ -4,14 +4,19 @@ globalThis.Q = '&quality=high&date=2027-02-02';
 globalThis.boot = async (seed, w = 1280, h = 720) => {
   const { page } = T;
   await page.setViewportSize({ width: w, height: h });
-  await page.goto('https://buildrlab.github.io/buildr-opus5.6/cover.jpg');
+  // The live page, stopped and replaced in place. A file from memory (blob:) would raise a save dialog.
+  await page.goto('about:blank');
+  await page.goto(`https://buildrlab.github.io/buildr-opus5.6/?still&quality=low#${seed}`, { waitUntil: 'commit' });
   await page.evaluate(async ([sha, q, seed]) => {
     const html = await (await fetch(`https://raw.githubusercontent.com/buildrlab/buildr-opus5.6/${sha}/index.html`)).text();
-    const hush = `<script>window.__q=${JSON.stringify('?still' + q)};window.__errs=[];addEventListener('error',e=>__errs.push(e.message));addEventListener('unhandledrejection',e=>__errs.push(String(e.reason)));
+    if (window.__sk) { __sk.stop(); __sk.renderer.dispose(); __sk.renderer.forceContextLoss(); }
+    window.stop();
+    delete window.__sk;
+    localStorage.removeItem('skerrylight:lost');
+    history.replaceState(null, '', `/buildr-opus5.6/?still${q}#${seed}`);
+    const hush = `<script>window.__errs=[];addEventListener('error',e=>__errs.push(e.message));addEventListener('unhandledrejection',e=>__errs.push(String(e.reason)));
       {const A=AudioContext;window.AudioContext=window.webkitAudioContext=class extends A{constructor(...a){super(...a);super.suspend()}resume(){return Promise.resolve()}}}</scr` + `ipt>`;
-    // A page of its own from memory: same site, same storage, and nothing of the live game started first.
-    const page = html.replace(/<head[^>]*>/, (m) => m + hush).replaceAll('location.search', 'window.__q');
-    location.href = URL.createObjectURL(new Blob([page], { type: 'text/html' })) + '#' + seed;
+    document.open(); document.write(html.replace(/<head[^>]*>/, (m) => m + hush)); document.close();
   }, [SHA, Q, seed]);
   await page.waitForFunction(() => window.__sk && document.querySelector('.layer button'), null, { timeout: 30000 });
   await page.evaluate(() => {
