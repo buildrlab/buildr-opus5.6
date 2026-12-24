@@ -15,6 +15,7 @@ globalThis.boot = async (seed, w = 1280, h = 720) => {
     localStorage.removeItem('skerrylight:lost');
     history.replaceState(null, '', `/buildr-opus5.6/?still${q}#${seed}`);
     const hush = `<script>window.__errs=[];addEventListener('error',e=>__errs.push(e.message));addEventListener('unhandledrejection',e=>__errs.push(String(e.reason)));
+      for(const t of ['blur','visibilitychange','pagehide'])for(const o of [window,document])o.addEventListener(t,e=>e.stopImmediatePropagation(),true);
       {const A=AudioContext;window.AudioContext=window.webkitAudioContext=class extends A{constructor(...a){super(...a);super.suspend()}resume(){return Promise.resolve()}}}</scr` + `ipt>`;
     document.open(); document.write(html.replace(/<head[^>]*>/, (m) => m + hush)); document.close();
   }, [SHA, Q, seed]);
