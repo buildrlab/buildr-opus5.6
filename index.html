@@ -4844,7 +4844,7 @@ uniform float uTime;`).replace(`#include <begin_vertex>`,`
           return c * smoothstep(-0.05, 0.12, t) * smoothstep(1.12, 0.92, t);
         }
         void main() {
-          vec3 c = bow((vDegrees - 40.3) / 2.3) + 0.3 * bow((54.0 - vDegrees) / 3.2);
+          vec3 c = bow((vDegrees - 40.3) / 2.3) + 0.17 * bow((54.0 - vDegrees) / 3.2);
           // The sky inside the bow is lighter than the sky outside it.
           c += vec3(0.055, 0.06, 0.066) * smoothstep(42.0, 40.4, vDegrees) * smoothstep(38.0, 40.6, vDegrees);
           // It fades where the shower thins toward the ground, but touches it.
