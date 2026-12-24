@@ -5,7 +5,7 @@ import { Rig, clamp } from '../rig';
 import { mirror, sculpt, smoothWeights, toGeometry, type Prim, type Sculpt, type V3 } from '../sculpt';
 import { settle, steady } from '../steady';
 import { Gaze, makeLids } from './eyes';
-import { growHair, type Hair, type HairLook } from './dress';
+import { growHair, type Hair, type HairLook } from './hair';
 import { KEEPER_BONES, makeFace, makeFingers, type FaceLook } from './model';
 
 type Quality = 'low' | 'medium' | 'high';
@@ -275,7 +275,7 @@ export function folkMaterials(): FolkMaterials {
     eyes: settle(
       new THREE.MeshStandardMaterial({
         vertexColors: true,
-        roughness: 0.18,
+        roughness: 0.42,
         emissive: 0x161412,
       }),
     ),

@@ -71,6 +71,7 @@ const REST = {
   swing: 0,
 };
 type Pose = typeof REST;
+const HOME = new THREE.Quaternion();
 const KEYS = Object.keys(REST) as (keyof Pose)[];
 
 /** Height of the hips above the ground on a bench 45 cm high. */
@@ -242,9 +243,9 @@ export class KeeperMotion {
     };
     for (let i = 0; i < 4; i++) this.caps.push(cap(model.skirt.capsules, i < 2 ? 0.116 : 0.09, i < 2 ? 0.09 : 0.072));
     this.capeCaps.push(cap(model.cape.capsules, 0.155, 0.142)); // trunk
-    this.capeCaps.push(cap(model.cape.capsules, 0.115, 0.115)); // shoulders
-    this.capeCaps.push(cap(model.cape.capsules, 0.092, 0.074)); // upper arms
-    this.capeCaps.push(cap(model.cape.capsules, 0.092, 0.074));
+    this.capeCaps.push(cap(model.cape.capsules, 0.094, 0.094)); // shoulders
+    this.capeCaps.push(cap(model.cape.capsules, 0.09, 0.076)); // upper arms
+    this.capeCaps.push(cap(model.cape.capsules, 0.09, 0.076));
     this.capeCaps.push(cap(model.cape.capsules, 0.15, 0.17)); // hips
     // Settle into step with the footfalls the core announces.
     this.off = ctx.events.on('player:step', () => {
@@ -1358,7 +1359,22 @@ export class KeeperMotion {
     v1.set(st.wind.x * airy, -1, st.wind.z * airy).addScaledVector(P.velocity, -0.1);
     v1.y = clamp(v1.y, -2.2, 0.4);
     B.head.matrixWorld.decompose(v2, q1, v3);
-    H.pull.value.lerp(v1.clampLength(0, 2.4).applyQuaternion(q1.invert()), 1 - Math.exp(-9 * dt));
+    // Heavier as her head comes up, light as it drops: that is what makes it bounce at a run.
+    const rise = jump ? 0 : (v2.y - this.crown) / Math.max(dt, 1e-3);
+    this.crown = v2.y;
+    const heave = damp(this.bob, rise, 20, dt);
+    v1.y -= clamp((heave - this.bob) / Math.max(dt, 1e-3) / 9.8, -0.7, 0.9) * 0.7;
+    this.bob = heave;
+    v1.clampLength(0, 2.4).applyQuaternion(q1.invert());
+    // It swings past where it is going and back again.
+    const pull = H.pull.value;
+    const hs = Math.min(dt, 1 / 30);
+    this.hairV.addScaledVector(v3.subVectors(v1, pull), 110 * hs).multiplyScalar(Math.exp(-8 * hs));
+    pull.addScaledVector(this.hairV, hs);
+    if (jump) {
+      pull.copy(v1);
+      this.hairV.set(0, 0, 0);
+    }
   }
 
   /**
@@ -1422,6 +1438,20 @@ export class KeeperMotion {
     const angle = this.air * (scarf ? 1.05 : 0.8);
     const wave = 0.03 + 0.13 * this.air;
     const top = 1.42;
+    let lifted = 0;
+    if (!scarf) {
+      // How each upper arm has swung from where it hangs, seen from the chest. Its twist is no matter to the cloth.
+      q1.setFromRotationMatrix(mat).invert();
+      for (let i = 0; i < 2; i++) {
+        const [arm, elbow] = i ? (['armR', 'elbowR'] as const) : (['armL', 'elbowL'] as const);
+        v1.setFromMatrixPosition(this.bones[elbow].matrixWorld).sub(v2.setFromMatrixPosition(this.bones[arm].matrixWorld));
+        v1.applyQuaternion(q1).normalize();
+        v2.subVectors(this.rest[elbow], this.rest[arm]).normalize();
+        // Cloth is not a sleeve: it goes some of the way, and the arm under it lifts the rest.
+        this.swung[i].setFromUnitVectors(v2, v1).slerp(HOME, 0.3);
+        lifted = Math.max(lifted, 1 - v1.dot(v2));
+      }
+    }
     for (let i = 0; i < rest.length; i += 3) {
       const x = rest[i];
       const z = rest[i + 2];
@@ -1429,14 +1459,31 @@ export class KeeperMotion {
       const behind = scarf ? 1 : smooth(0.08, -0.1, z);
       const a = (angle + wave * Math.sin(this.time * 9.5 - down * 11 + x * 5) * Math.min(1, down * 5)) * behind;
       const y = down > 0 ? top - down * Math.cos(a) : rest[i + 1];
-      v1.set(x + this.airX * down * 0.35 * behind - r.x, y - r.y, z - down * Math.sin(a) - r.z).applyMatrix4(mat);
+      v1.set(x + this.airX * down * 0.35 * behind - r.x, y - r.y, z - down * Math.sin(a) - r.z);
+      if (!scarf) {
+        // Over the shoulder it lies on the sleeve, and goes where that goes.
+        const w = smooth(0.05, 0.23, Math.abs(x)) * smooth(0, 0.12, down) * lerp(0.15, 0.92, smooth(-0.13, 0.03, z));
+        if (w > 0) {
+          const o = this.rest[x > 0 ? 'armL' : 'armR'];
+          v2.set(o.x - r.x, o.y - r.y, o.z - r.z);
+          v3.subVectors(v1, v2)
+            .applyQuaternion(this.swung[x > 0 ? 0 : 1])
+            .add(v2);
+          v1.lerp(v3, w);
+        }
+      }
+      v1.applyMatrix4(mat);
       cl.goal[i] = v1.x;
       cl.goal[i + 1] = v1.y;
       cl.goal[i + 2] = v1.z;
     }
-    cl.shape = scarf ? lerp(0.015, 0.06, this.air) : lerp(0.05, 0.2, this.air);
+    cl.shape = scarf ? lerp(0.015, 0.06, this.air) : lerp(0.05, 0.2, Math.max(this.air, smooth(0.05, 0.6, lifted)));
   }
+  private swung = [new THREE.Quaternion(), new THREE.Quaternion()];
   private air = 0;
+  private crown = 0;
+  private bob = 0;
+  private hairV = new THREE.Vector3();
   private airX = 0;
   private lastDt = 0;
 

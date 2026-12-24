@@ -1,0 +1,825 @@
+/**
+ * The home crowd: a few islanders along the wall, with bunting and a banner. Everybody is one skinned mesh on one long
+ * skeleton, so they cost a single draw call between them; the cloth is a second.
+ */
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Collider, Ctx, World } from '../core/types';
+import { Figure, Hold } from '../life/player/figure';
+import { folkMaterial } from '../life/player/folk';
+import { KEEPER_BONES, makeFace } from '../life/player/model';
+import { Rig, clamp, damp, lerp, smooth } from '../life/rig';
+import { evenAxis, mirror, sculpt, smoothWeights, toGeometry, type Prim, type V3 } from '../life/sculpt';
+import { steady } from '../life/steady';
+import { type Result, worth } from './score';
+
+/** How the field stands, for them: nothing doing, about to be struck, or in the air. */
+export type Hush = 'easy' | 'still' | 'watch';
+
+interface Look {
+  x: number;
+  /** Metres in from the goal line; for those on the sideline. Left out: behind the goal. */
+  up?: number;
+  sit?: boolean;
+  child?: boolean;
+  tall: number;
+  girth: number;
+  skin: number;
+  hair: number;
+  long?: boolean;
+  bald?: boolean;
+  beard?: boolean;
+  cap?: number;
+  top: number;
+  legs: number;
+  scarf?: boolean;
+  /** What the arms do between kicks. */
+  arms: 'hang' | 'fold' | 'clasp';
+  /** Left at home on a slow machine. */
+  extra?: boolean;
+}
+
+const BLUE = 0x1d4f9e;
+const CREAM = 0xf1ecdc;
+/** Between the wall and the posts, then three on the sideline by the bench. */
+const PEOPLE: Look[] = [
+  {
+    x: -6.6,
+    sit: true,
+    tall: 1.0,
+    girth: 1.3,
+    skin: 0xe0a483,
+    hair: 0xb9b3aa,
+    beard: true,
+    cap: 0x5f5c48,
+    top: 0x3f4a36,
+    legs: 0x3a352e,
+    arms: 'clasp',
+  },
+  {
+    x: -5.7,
+    sit: true,
+    tall: 0.95,
+    girth: 1.12,
+    skin: 0xecbb9d,
+    hair: 0x9b948c,
+    top: 0x7d3f52,
+    legs: 0x3a4254,
+    scarf: true,
+    arms: 'clasp',
+    extra: true,
+  },
+  { x: -3.3, tall: 1.05, girth: 1.05, skin: 0xd99c79, hair: 0x2b1c14, top: CREAM, legs: 0x2f3440, scarf: true, arms: 'fold' },
+  { x: -2.2, tall: 0.7, child: true, girth: 1, skin: 0xf0c0a2, hair: 0xb1561f, long: true, top: 0xd8a02c, legs: 0x39506b, arms: 'hang' },
+  { x: 0.9, tall: 0.97, girth: 1, skin: 0xe9b18f, hair: 0x4a2a18, long: true, top: 0x2f6f63, legs: 0x33303a, arms: 'clasp' },
+  {
+    x: 2.1,
+    sit: true,
+    child: true,
+    tall: 0.75,
+    girth: 1,
+    skin: 0xe6ab86,
+    hair: 0x35231a,
+    top: BLUE,
+    legs: 0x4a4038,
+    scarf: true,
+    arms: 'clasp',
+  },
+  {
+    x: 5.4,
+    tall: 1.03,
+    girth: 1.22,
+    skin: 0xe2a07c,
+    hair: 0x7c3315,
+    beard: true,
+    top: 0x8c3f28,
+    legs: 0x33392f,
+    arms: 'fold',
+    extra: true,
+  },
+  { x: 6.5, tall: 0.96, girth: 1.05, skin: 0xc98f6c, hair: 0x1b1310, long: true, top: 0xb8bcae, legs: 0x3b3040, scarf: true, arms: 'hang' },
+  {
+    x: 0,
+    up: 13.5,
+    sit: true,
+    tall: 1.02,
+    girth: 1.15,
+    skin: 0xdfa384,
+    hair: 0xd6d1c8,
+    bald: true,
+    top: 0x54483a,
+    legs: 0x2f2d2c,
+    arms: 'clasp',
+  },
+  {
+    x: 0,
+    up: 14.6,
+    tall: 0.98,
+    girth: 1.02,
+    skin: 0xefc0a4,
+    hair: 0xc98a3c,
+    long: true,
+    top: 0x9a5a7c,
+    legs: 0x2f3d55,
+    scarf: true,
+    arms: 'fold',
+    extra: true,
+  },
+  {
+    x: 0,
+    up: 17.4,
+    tall: 1.06,
+    girth: 1.1,
+    skin: 0xd6966f,
+    hair: 0x2a1a12,
+    beard: true,
+    cap: 0x39424a,
+    top: 0x36566e,
+    legs: 0x3d372f,
+    arms: 'hang',
+  },
+];
+/** From the lines to the middle of the wall, and to somebody standing at it. */
+const WALL = 6.6;
+const STAND = 5.45;
+const SEAT = 1.1;
+const FAR = 150;
+
+const v = new THREE.Vector3();
+const w = new THREE.Vector3();
+const e1 = new THREE.Euler();
+const e2 = new THREE.Euler();
+const e3 = new THREE.Euler();
+const pick = (n: number, k: number) => Math.abs(Math.sin(n * 12.9898 + k * 78.233) * 43758.5453) % 1;
+
+/* ---------------------------------------------------------------- how they are made */
+
+/** One plain body for everybody, in clay, and which garment each corner belongs to. */
+class Tailor {
+  private rig = new Rig(KEEPER_BONES);
+  private body: THREE.BufferGeometry;
+  private part: Uint8Array;
+
+  constructor(cell: number) {
+    const prims: Prim[] = [];
+    const parts: number[] = [];
+    const add = (part: number, bone: string, a: V3, b: V3, ra: number, rb: number, k = 0.04, extra: Partial<Prim> = {}) => {
+      prims.push({ bone: this.rig.id(bone), a, b, ra, rb, k, ...extra });
+      parts.push(part);
+    };
+    const pair = (part: number, bone: string, a: V3, b: V3, ra: number, rb: number, k = 0.03, extra: Partial<Prim> = {}) => {
+      const p: Prim = { bone: this.rig.id(bone + 'L'), a, b, ra, rb, k, ...extra };
+      prims.push(p, mirror(p, this.rig.id(bone + 'R')));
+      parts.push(part, part);
+    };
+    const flat = { squash: [{ n: [0, 0, 1] as V3, s: 0.72 }], soft: 0.05 };
+    add(0, 'hips', [0, 0.93, -0.005], [0, 1.0, -0.005], 0.158, 0.152, 0.04, flat);
+    add(0, 'spine', [0, 1.05, -0.005], [0, 1.15, -0.005], 0.148, 0.155, 0.06, flat);
+    add(0, 'chest', [0, 1.22, -0.01], [0, 1.31, -0.01], 0.166, 0.155, 0.06, flat);
+    add(0, 'chest', [0.08, 1.36, -0.012], [-0.08, 1.36, -0.012], 0.074, 0.074, 0.06, { soft: 0.03 });
+    add(1, 'neck', [0, 1.4, -0.005], [0, 1.52, 0.004], 0.055, 0.053, 0.01);
+    pair(0, 'arm', [0.158, 1.352, -0.005], [0.287, 1.128, -0.018], 0.07, 0.056, 0.05, { soft: 0.02 });
+    pair(0, 'elbow', [0.292, 1.119, -0.02], [0.376, 0.912, 0.009], 0.056, 0.047, 0.03, { soft: 0.015 });
+    pair(2, 'thigh', [0.088, 0.87, 0], [0.097, 0.5, 0.012], 0.097, 0.074, 0.02, { soft: 0.025 });
+    pair(2, 'knee', [0.098, 0.48, 0.013], [0.098, 0.2, -0.012], 0.073, 0.066, 0.03, { soft: 0.02 });
+    pair(3, 'knee', [0.098, 0.17, -0.018], [0.098, 0.11, -0.022], 0.058, 0.056, 0.012);
+    const s = sculpt(
+      prims,
+      { x: evenAxis(-0.48, 0.48, cell), y: evenAxis(-0.04, 1.6, cell), z: evenAxis(-0.22, 0.24, cell) },
+      this.rig.parent,
+    );
+    smoothWeights(s, this.rig.bones.length, 2);
+    this.body = toGeometry(s);
+    // Garments follow the bones, which is near enough at this distance.
+    const name = this.rig.names;
+    this.part = Uint8Array.from(s.bone, (b, i) => {
+      const n = name[b];
+      const y = s.position[i * 3 + 1];
+      if (n.startsWith('hand') || n === 'neck' || n === 'head') return 1;
+      if (n.startsWith('ankle') || n.startsWith('toe') || (n.startsWith('knee') && y < 0.18)) return 3;
+      if (n.startsWith('thigh') || n.startsWith('knee')) return 2;
+      return y < 0.885 ? 2 : 0;
+    });
+  }
+
+  /** Everything one person is made of, tied to their own nineteen bones. */
+  make(look: Look, n: number, fine: boolean): THREE.BufferGeometry {
+    const bones = this.rig.bones.length;
+    const shift = n * bones;
+    const out: THREE.BufferGeometry[] = [];
+    const c = new THREE.Color();
+
+    const body = this.body.clone();
+    const dyes = [look.top, look.skin, look.legs, 0x241a14].map((h) => new THREE.Color(h));
+    const p = body.attributes.position;
+    const col = new Float32Array(p.count * 3);
+    const knit = new Float32Array(p.count);
+    const idx = new Uint16Array(p.count * 4);
+    const from = body.attributes.skinIndex;
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i);
+      const part = this.part[i];
+      if (part === 0 && Math.abs(p.getX(i)) < 0.19) {
+        const belly = (look.girth - 1) * Math.exp(-(((y - 1.07) / 0.17) ** 2));
+        p.setXYZ(i, p.getX(i) * (1 + belly * 0.7), y, p.getZ(i) * (1 + belly * (p.getZ(i) > 0 ? 1.5 : 0.4)));
+      }
+      c.copy(dyes[part]).toArray(col, i * 3);
+      knit[i] = part === 0 && n % 3 !== 1 ? 1 : 0;
+      for (let k = 0; k < 4; k++) idx[i * 4 + k] = from.getComponent(i, k) + shift;
+    }
+    body.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    body.setAttribute('aKnit', new THREE.BufferAttribute(knit, 1));
+    body.setAttribute('skinIndex', new THREE.BufferAttribute(idx, 4));
+    out.push(body.toNonIndexed());
+    body.dispose();
+
+    /** A hard piece that goes wherever one bone goes. */
+    const piece = (
+      g: THREE.BufferGeometry,
+      bone: string,
+      colour: number | ((x: number, y: number, z: number, out: THREE.Color) => void) | null,
+    ) => {
+      const o = g.index ? g.toNonIndexed() : g;
+      const q = o.attributes.position;
+      const id = this.rig.id(bone) + shift;
+      const si = new Uint16Array(q.count * 4);
+      const sw = new Float32Array(q.count * 4);
+      const dye = colour === null ? null : new Float32Array(q.count * 3);
+      for (let i = 0; i < q.count; i++) {
+        si[i * 4] = id;
+        sw[i * 4] = 1;
+        if (!dye) continue;
+        if (typeof colour === 'number') c.set(colour);
+        else colour!(q.getX(i), q.getY(i), q.getZ(i), c);
+        c.toArray(dye, i * 3);
+      }
+      if (dye) o.setAttribute('color', new THREE.BufferAttribute(dye, 3));
+      o.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
+      o.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+      o.setAttribute('aKnit', new THREE.BufferAttribute(new Float32Array(q.count), 1));
+      for (const k of Object.keys(o.attributes))
+        if (!['position', 'normal', 'color', 'skinIndex', 'skinWeight', 'aKnit'].includes(k)) o.deleteAttribute(k);
+      out.push(o);
+      if (o !== g) g.dispose();
+    };
+    /** The colour of each face from its middle, so that stripes stay sharp. */
+    const striped = (g: THREE.BufferGeometry, bone: string, blueAt: (x: number, y: number, z: number) => boolean) => {
+      piece(g, bone, CREAM);
+      const o = out[out.length - 1];
+      const [q, d] = [o.attributes.position, o.attributes.color];
+      c.set(BLUE);
+      const mid = (get: (i: number) => number, i: number) => (get(i) + get(i + 1) + get(i + 2)) / 3;
+      for (let i = 0; i < q.count; i += 3) {
+        if (
+          !blueAt(
+            mid((k) => q.getX(k), i),
+            mid((k) => q.getY(k), i),
+            mid((k) => q.getZ(k), i),
+          )
+        )
+          continue;
+        for (let k = 0; k < 3; k++) d.setXYZ(i + k, c.r, c.g, c.b);
+      }
+    };
+    const lump = (bone: string, at: V3, size: V3, colour: number, nu = 8, nv = 6) =>
+      piece(new THREE.SphereGeometry(1, nu, nv).scale(...size).translate(...at), bone, colour);
+
+    // The same face as everybody else on the island, with eyes simple enough to read from the kicker's spot.
+    const scrap: { dispose(): void }[] = [];
+    const { face } = makeFace((t) => (scrap.push(t), t), 'low', { skin: look.skin, brow: look.hair, iris: 0x40607a });
+    const shape = (face.children[0] as THREE.Mesh).geometry.clone();
+    for (const s of scrap) s.dispose();
+    piece(shape.translate(0, 1.575, 0.034), 'head', null);
+    for (const s of [1, -1]) {
+      lump('head', [0.0335 * s, 1.588, 0.1085], [0.0165, 0.0135, 0.006], 0xf3ebde);
+      lump('head', [0.0335 * s, 1.588, 0.1135], [0.0085, 0.0105, 0.004], 0x1d1613);
+      piece(new THREE.BoxGeometry(0.033, 0.0075, 0.008).rotateZ(-0.12 * s).translate(0.034 * s, 1.6195, 0.1125), 'head', look.hair);
+    }
+    piece(new THREE.BoxGeometry(0.044, 0.0055, 0.006).translate(0, 1.5335, 0.1155), 'head', 0x8a3f30);
+
+    // Hands, apart from the body, which is too coarse to hold on to them.
+    for (const s of [1, -1]) {
+      const side = s > 0 ? 'handL' : 'handR';
+      const palm = new THREE.SphereGeometry(1, 8, 6).scale(0.027, 0.07, 0.04).rotateZ(0.17 * s);
+      piece(palm.translate(0.393 * s, 0.845, 0.022), side, look.skin);
+      const thumb = new THREE.SphereGeometry(1, 6, 5).scale(0.014, 0.036, 0.015).rotateX(-0.5);
+      piece(thumb.translate(0.38 * s, 0.862, 0.06), side, look.skin);
+    }
+
+    // Shoulders that keep their size when the arms go up, where the skin alone would pinch.
+    for (const s of [1, -1]) {
+      const cap = new THREE.SphereGeometry(1, 9, 7).scale(0.06, 0.118, 0.06).rotateZ(0.52 * s);
+      piece(cap.translate(0.193 * s, 1.292, -0.009), s > 0 ? 'armL' : 'armR', look.top);
+    }
+
+    // Boots, flat underneath.
+    for (const s of [1, -1]) {
+      const boot = new THREE.SphereGeometry(1, 10, 8);
+      const b = boot.attributes.position;
+      for (let i = 0; i < b.count; i++) {
+        const [x, y, z] = [b.getX(i), b.getY(i), b.getZ(i)];
+        // Higher at the ankle than over the toes.
+        b.setXYZ(i, 0.1 * s + x * 0.053, Math.max(0.006, 0.05 + y * (0.058 - 0.022 * z)), 0.035 + z * 0.125);
+      }
+      boot.computeVertexNormals();
+      piece(boot, s > 0 ? 'ankleL' : 'ankleR', 0x241a14);
+    }
+
+    // Hair: a cap of it drawn back from the face, down to the shoulders if it is long.
+    const hair = new THREE.SphereGeometry(1, fine ? 18 : 12, fine ? 13 : 9);
+    const h = hair.attributes.position;
+    for (let i = 0; i < h.count; i++) {
+      let [x, y, z] = [h.getX(i), h.getY(i), h.getZ(i)];
+      const front = smooth(0.1, 0.55, z);
+      const lock = 1 + 0.05 * Math.sin(Math.atan2(x, z) * 9);
+      // Tucked inside the head wherever the face or a bald crown shows.
+      const show = look.bald ? (y > 0.35 ? 0.72 : 1) : 1;
+      const tuck = (y < 0.42 ? 1 - 0.45 * front : 1) * show;
+      x *= 0.111 * tuck * lock;
+      z = z * 0.121 * tuck * lock;
+      if (look.long && y < 0 && front < 0.4) {
+        z -= 0.03 * -y;
+        y *= 2.1;
+        x *= 1 + 0.12 * Math.sin(-y);
+      } else if (y < 0) y *= 0.62;
+      h.setXYZ(i, x, 1.612 + y * 0.118, z - 0.006);
+    }
+    hair.computeVertexNormals();
+    const base = new THREE.Color(look.hair);
+    piece(hair, 'head', (x, y, z, o) =>
+      o.copy(base).multiplyScalar(0.82 + 0.3 * smooth(1.45, 1.72, y) + 0.08 * Math.sin(Math.atan2(x, z) * 17)),
+    );
+    if (look.beard) lump('head', [0, 1.515, 0.066], [0.066, 0.052, 0.054], look.hair, 10, 8);
+    if (look.cap !== undefined) {
+      piece(
+        new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2)
+          .scale(0.127, 0.075, 0.147)
+          .rotateX(0.12)
+          .translate(0, 1.65, 0.004),
+        'head',
+        look.cap,
+      );
+      lump('head', [0, 1.648, 0.128], [0.088, 0.01, 0.062], look.cap, 10, 5);
+    }
+    if (look.scarf) {
+      const ring = new THREE.TorusGeometry(0.082, 0.034, 6, 20)
+        .rotateX(Math.PI / 2 - 0.16)
+        .scale(1, 1.15, 0.95)
+        .translate(0, 1.435, 0.005);
+      striped(ring, 'neck', (x, _y, z) => Math.floor((Math.atan2(x, z) / Math.PI) * 5 + 20) % 2 === 1);
+      for (const [x, long, tilt] of [
+        [0.05, 0.36, 0.06],
+        [-0.035, 0.27, -0.08],
+      ] as const) {
+        const tail = new THREE.BoxGeometry(0.075, long, 0.022, 1, 8, 1)
+          .rotateZ(tilt)
+          .translate(x, 1.42 - long / 2, 0.128 + (look.girth - 1) * 0.12);
+        const row = long / 8;
+        striped(tail, 'chest', (_x, y) => Math.floor((1.42 - y) / row / 2) % 2 === 1);
+      }
+    }
+    const all = mergeGeometries(out)!;
+    for (const g of out) g.dispose();
+    return all;
+  }
+
+  dispose(): void {
+    this.body.dispose();
+  }
+}
+
+/* ---------------------------------------------------------------- what they do */
+
+class Fan {
+  readonly rig = new Rig(KEEPER_BONES);
+  readonly root = new THREE.Group();
+  private figure = new Figure(this.rig);
+  private L = new Hold();
+  private R = new Hold();
+  private up = 0;
+  private woe = 0;
+  private clap = 0;
+  private hush = 0;
+  private hop = 0;
+  private lookX = 0;
+  private lookY = 0;
+
+  constructor(
+    readonly look: Look,
+    private n: number,
+    private sit: boolean,
+  ) {
+    this.root.scale.setScalar(look.tall);
+    if (look.child) this.rig.get('head').scale.setScalar(1.22);
+    this.root.add(this.rig.bones[0]);
+  }
+
+  /** `since` is seconds since the ball was settled; `ball` is in the field's frame, as they are. */
+  update(dt: number, time: number, hush: Hush, outcome: Result | null, since: number, ball: THREE.Vector3): void {
+    const { rig, root, look, n, sit, L, R } = this;
+    const own = pick(n, 1);
+    const t = time * (0.92 + 0.16 * own) + n * 7.3;
+    // Nobody reacts at quite the same moment, or for quite as long.
+    const began = since > 0.06 + 0.32 * pick(n, 2);
+    const over = since > (outcome === 'goal' ? 3.1 : 1.7) + 0.7 * pick(n, 3);
+    const now = began && !over ? outcome : null;
+    const glad = now !== null && worth(now) > 0;
+    this.up = damp(this.up, glad ? 1 : 0, glad ? 11 : 3.5, dt);
+    this.woe = damp(this.woe, now === 'wide' || now === 'short' || now === 'post' ? 1 : 0, now ? 8 : 3, dt);
+    this.clap = damp(this.clap, now === 'saved' ? 1 : 0, now ? 8 : 3, dt);
+    this.hop = damp(this.hop, now === 'goal' ? 1 : now === 'two' ? 0.55 : 0, 7, dt);
+    this.hush = damp(this.hush, hush === 'still' ? 1 : 0, 5, dt);
+    const { up, woe, clap } = this;
+    const calm = (1 - up) * (1 - this.hush);
+
+    // Where to look: at the ball, but for a glance at a neighbour now and then while nothing is happening.
+    const turn = Math.floor(t / 3.1);
+    const idle = hush === 'easy' && !now && pick(turn, n) > 0.62;
+    let ly = 0;
+    let lx = 0;
+    if (idle) ly = pick(turn, n + 9) > 0.5 ? 0.75 : -0.75;
+    else {
+      v.copy(ball).sub(root.position);
+      const a = Math.atan2(v.x, v.z) - root.rotation.y;
+      ly = clamp(Math.atan2(Math.sin(a), Math.cos(a)), -1.25, 1.25);
+      lx = clamp(-Math.atan2(v.y - 1.55 * look.tall, Math.hypot(v.x, v.z)), -0.75, 0.5);
+    }
+    const quick = hush === 'watch' ? 9 : 4.5;
+    this.lookY = damp(this.lookY, ly, quick, dt);
+    this.lookX = damp(this.lookX, lx, quick, dt);
+
+    const sway = Math.sin(t * 0.55) * calm;
+    const breath = Math.sin(t * 1.6) * 0.012;
+    const beat = Math.sin(t * 10.5);
+    const jump = this.hop * (look.child ? 0.27 : 0.15) * (look.girth > 1.2 ? 0.5 : 1) * Math.max(0, beat);
+    const bounce = up * 0.02 * beat;
+    const lean = 0.05 + 0.13 * this.hush + woe * 0.14 - up * 0.1;
+    if (sit) v.set(0, SEAT / look.tall + bounce, -0.03);
+    else v.set(sway * 0.035, 0.915 - this.hush * 0.012 + jump + bounce, 0);
+    this.figure.trunk(
+      v,
+      e1.set(lean * (sit ? 0.5 : 0.35), this.lookY * 0.12, -sway * 0.035),
+      e2.set(lean * 0.5 + breath, this.lookY * 0.12, sway * 0.03),
+      e3.set(lean * 0.4 + breath - up * 0.06, this.lookY * 0.14, sway * 0.02 + up * 0.05 * Math.sin(t * 5.2)),
+    );
+    const nod = this.lookX - lean * 0.9 + woe * 0.3 + clap * 0.05 * beat;
+    rig.get('neck').quaternion.setFromEuler(e1.set(nod * 0.4, this.lookY * 0.26, 0));
+    rig.get('head').quaternion.setFromEuler(e1.set(nod * 0.6, this.lookY * 0.36, 0.06 * Math.sin(t * 0.4 + n) * calm));
+
+    for (const S of [1, -1] as const) {
+      if (sit) {
+        // Heels knocking on the wall.
+        const swing = 0.07 * Math.sin(t * (look.child ? 2.6 : 0.8) + S) * (look.child ? 1 : 0.35) * (1 - this.hush) + up * 0.05 * beat * S;
+        v.set(0.11 * S, SEAT / look.tall - 0.42, 0.37 + swing);
+        this.figure.foot(S, v, w.set(0.12 * S, 0.5, 1), e1.set(0.25, 0.15 * S, 0));
+      } else {
+        v.set((0.115 + 0.03 * own) * S, 0.095 + jump * 0.96 + this.hop * 0.02, -0.025 + 0.05 * S * (own - 0.5));
+        this.figure.foot(S, v, w.set(0.2 * S, 0, 1), e1.set(jump * 2, 0.2 * S, 0));
+      }
+      const H = S > 0 ? L : R;
+      if (sit) {
+        H.at.set(0.11 * S, SEAT / look.tall + 0.012, 0.27);
+        H.fingers.set(-0.5 * S, -0.2, 0.9);
+        H.palm.set(0, -1, 0);
+        H.pole.set(0.9, -0.6, -0.5);
+      } else if (look.arms === 'fold') {
+        H.at.set(-0.095 * S, S > 0 ? 1.17 : 1.125, S > 0 ? 0.235 : 0.2);
+        H.at.z += (look.girth - 1) * 0.16;
+        H.fingers.set(-0.95 * S, 0.12, -0.05);
+        H.palm.set(0, 0, -1);
+        H.pole.set(0.8, -0.9, 0.1);
+      } else if (look.arms === 'clasp') {
+        H.at.set(0.085 * S, 0.96 + 0.012 * S, 0.275 + 0.012 * S + (look.girth - 1) * 0.16);
+        H.fingers.set(-0.9 * S, -0.3, 0.12);
+        H.palm.set(-0.4 * S, 0, -1);
+        H.pole.set(0.9, -0.5, -0.4);
+      } else {
+        H.at.set(0.3 * S, 0.85, 0.05 + 0.02 * sway * S);
+        H.fingers.set(0.05 * S, -1, 0.15);
+        H.palm.set(-S, 0, 0);
+        H.pole.set(0.5, -0.4, -0.8);
+      }
+      if (up > 0.002) {
+        const pump = 0.06 * Math.sin(t * 10.5 + S * own * 2);
+        this.go(H, up, (0.3 + 0.06 * own) * S, 1.76 + pump + jump, 0.07, 0.1 * S, 1, 0.05, 0, 0.1, 1, 0.9, 0.1, -0.2);
+      }
+      if (woe > 0.002) this.go(H, woe, 0.095 * S, 1.71, 0.035, -0.9 * S, 0.25, -0.25, -0.25 * S, -1, 0, 1, 0.05, 0.25);
+      if (clap > 0.002) {
+        const open = 0.02 + 0.085 * (0.5 + 0.5 * Math.sin(t * 17));
+        this.go(H, clap, open * S, 1.2, 0.31 + (look.girth - 1) * 0.12, 0.05 * S, 0.75, 0.65, -S, 0, 0, 0.9, -0.7, -0.2);
+      }
+      this.figure.hand(S, H);
+    }
+  }
+
+  private go(
+    h: Hold,
+    k: number,
+    ax: number,
+    ay: number,
+    az: number,
+    fx: number,
+    fy: number,
+    fz: number,
+    px: number,
+    py: number,
+    pz: number,
+    ex: number,
+    ey: number,
+    ez: number,
+  ): void {
+    h.at.set(lerp(h.at.x, ax, k), lerp(h.at.y, ay, k), lerp(h.at.z, az, k));
+    h.fingers.set(lerp(h.fingers.x, fx, k), lerp(h.fingers.y, fy, k), lerp(h.fingers.z, fz, k));
+    h.palm.set(lerp(h.palm.x, px, k), lerp(h.palm.y, py, k), lerp(h.palm.z, pz, k));
+    h.pole.set(lerp(h.pole.x, ex, k), lerp(h.pole.y, ey, k), lerp(h.pole.z, ez, k));
+  }
+}
+
+/* ---------------------------------------------------------------- all of them */
+
+export class Supporters {
+  readonly object = new THREE.Group();
+  private fans: Fan[] = [];
+  private trash: { dispose(): void }[] = [];
+  private time = 0;
+  private made = false;
+
+  constructor(
+    private ctx: Ctx,
+    private shape: { length: number; width: number },
+    private world: World,
+    private toWorld: (l: THREE.Vector3, out: THREE.Vector3) => THREE.Vector3,
+  ) {
+    this.object.name = 'supporters';
+    this.object.visible = false;
+  }
+
+  private keep = <T extends { dispose(): void }>(t: T): T => (this.trash.push(t), t);
+
+  get here(): boolean {
+    return this.object.visible;
+  }
+
+  /** They turn up when play begins, and stay until she is well away. */
+  come(): void {
+    if (!this.made) this.make();
+    this.object.visible = true;
+  }
+
+  private make(): void {
+    this.made = true;
+    const { quality, uniforms } = this.ctx;
+    const low = quality === 'low';
+    const { length, width } = this.shape;
+    const who = PEOPLE.filter((p) => !low || !p.extra);
+    const tailor = new Tailor(low ? 0.068 : quality === 'medium' ? 0.054 : 0.045);
+    const parts: THREE.BufferGeometry[] = [];
+    const bones: THREE.Bone[] = [];
+    const rests: THREE.Matrix4[] = [];
+    who.forEach((look, n) => {
+      const side = look.up !== undefined;
+      const wall = v.set(side ? width / 2 + WALL : look.x, 0, side ? length / 2 - look.up! : length / 2 + WALL);
+      // The wall is open where the path comes in; there they stand.
+      const sit = !!look.sit && this.walled(wall);
+      const fan = new Fan(look, n, sit);
+      const { root } = fan;
+      root.position.copy(wall);
+      if (side) root.position.x -= sit ? 0.06 : WALL - STAND;
+      else root.position.z -= sit ? 0.06 : WALL - STAND + 0.35 * pick(n, 5);
+      this.toWorld(root.position, w);
+      root.position.y = this.world.heightAt(w.x, w.z) - this.toWorld(w.set(0, 0, 0), w).y;
+      // Square to the wall if they sit on it, otherwise turned towards the play.
+      const to = Math.atan2(-root.position.x, length / 2 - 24 - root.position.z);
+      root.rotation.y = side ? (sit ? -Math.PI / 2 : -Math.PI / 2 - 0.25) : sit ? Math.PI : to;
+      this.object.add(root);
+      parts.push(tailor.make(look, n, !low));
+      bones.push(...fan.rig.bones);
+      for (const r of fan.rig.rest) rests.push(new THREE.Matrix4().makeTranslation(-r.x, -r.y, -r.z));
+      this.fans.push(fan);
+    });
+    tailor.dispose();
+    const g = this.keep(mergeGeometries(parts)!);
+    for (const p of parts) p.dispose();
+    const crowd = new THREE.SkinnedMesh(g, this.keep(folkMaterial()));
+    crowd.bind(this.keep(new THREE.Skeleton(bones, rests)), new THREE.Matrix4());
+    // Told, not measured: measuring would walk every corner through its bones.
+    crowd.boundingSphere = new THREE.Sphere(new THREE.Vector3(width / 4, 1, length / 2 - 5), width / 2 + 14);
+    crowd.castShadow = crowd.receiveShadow = !low;
+    this.object.add(crowd, this.cloth(uniforms, low));
+  }
+
+  private walled(at: THREE.Vector3): boolean {
+    this.toWorld(at, w);
+    return this.world.colliders.some((c) => c.kind === 'box' && c.hz < 0.32 && Math.hypot(c.x - w.x, c.z - w.z) < c.hx + 0.1 && c.hx < 1.6);
+  }
+
+  /** Bunting on poles along the wall and a banner between two of them, all from one painted sheet. */
+  private cloth(uniforms: Ctx['uniforms'], low: boolean): THREE.Mesh {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024;
+    canvas.height = 256;
+    const map = this.keep(new THREE.CanvasTexture(canvas));
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 4;
+    paint(canvas);
+    void document.fonts?.load("500 100px 'Alegreya Sans'").then(
+      () => {
+        paint(canvas);
+        map.needsUpdate = true;
+      },
+      () => {},
+    );
+
+    const pos: number[] = [];
+    const uv: number[] = [];
+    const loose: number[] = [];
+    const corner = (x: number, y: number, z: number, u: number, t: number, l: number) => {
+      pos.push(x, y, z);
+      uv.push(u, t);
+      loose.push(l);
+    };
+    const swatch = (i: number) => [(i + 0.5) / SWATCHES.length, 0.06] as const;
+    const z = this.shape.length / 2 + WALL + 0.36;
+    const pole = (x: number, top: number, at = z) => {
+      const [u, t] = swatch(2);
+      const r = 0.03;
+      const ring = [
+        [r, r],
+        [-r, r],
+        [-r, -r],
+        [r, -r],
+      ];
+      for (let i = 0; i < 4; i++) {
+        const [a, b] = [ring[i], ring[(i + 1) % 4]];
+        for (const [q, y] of [
+          [a, -0.3],
+          [b, -0.3],
+          [b, top],
+          [a, -0.3],
+          [b, top],
+          [a, top],
+        ] as const)
+          corner(x + q[0], y, at + q[1], u, t, 0);
+      }
+    };
+    const string = (x0: number, x1: number, high: number) => {
+      const count = Math.round((x1 - x0) / 0.42);
+      const y = (k: number) => high - 0.34 * 4 * k * (1 - k);
+      for (let i = 0; i < count; i++) {
+        const [k0, k1] = [i / count, (i + 1) / count];
+        const [a, b] = [lerp(x0, x1, k0), lerp(x0, x1, k1)];
+        const c = swatch(2);
+        for (const [q, h] of [
+          [a, y(k0)],
+          [b, y(k1)],
+          [b, y(k1) + 0.014],
+          [a, y(k0)],
+          [b, y(k1) + 0.014],
+          [a, y(k0) + 0.014],
+        ])
+          corner(q, h, z, ...c, 0);
+        const [u, t] = swatch(i % 3 === 2 ? 3 : i % 3);
+        const m = (a + b) / 2;
+        corner(m - 0.14, (y(k0) + y(k1)) / 2, z, u, t, 0);
+        corner(m + 0.14, (y(k0) + y(k1)) / 2, z, u, t, 0);
+        corner(m, (y(k0) + y(k1)) / 2 - 0.34, z, u, t, 1);
+      }
+    };
+    const posts = [-20, -13.4, -7.4, -1.4, 4.6, 10.6].filter((x) => Math.abs(x) < this.shape.width / 2 + 2);
+    posts.forEach((x, i) => {
+      pole(x, 2.55);
+      if (i) string(posts[i - 1], x, 2.5);
+    });
+    // The banner hangs in front of the wall, a little slack in the middle.
+    const [x0, x1, y0, y1, bz] = [-13.3, -7.5, 0.72, 1.98, this.shape.length / 2 + WALL - 0.36];
+    pole(x0, 2.05, bz);
+    pole(x1, 2.05, bz);
+    const [nu, nv] = low ? [8, 2] : [16, 4];
+    const at = (i: number, j: number) => {
+      const [a, b] = [i / nu, j / nv];
+      const free = Math.sin(Math.PI * a);
+      // From the field +x is on the left, which is where the words begin.
+      corner(lerp(x1, x0, a), lerp(y0, y1, b) - 0.05 * free * b, bz, a, lerp(0.13, 1, b), free * 0.5 * (1 - b * 0.6));
+    };
+    for (let j = 0; j < nv; j++)
+      for (let i = 0; i < nu; i++)
+        for (const [a, b] of [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 0],
+          [1, 1],
+          [0, 1],
+        ])
+          at(i + a, j + b);
+
+    const g = this.keep(new THREE.BufferGeometry());
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('aLoose', new THREE.Float32BufferAttribute(loose, 1));
+    g.computeVertexNormals();
+    const m = this.keep(new THREE.MeshStandardMaterial({ map, roughness: 0.95, side: THREE.DoubleSide }));
+    m.onBeforeCompile = (s) => {
+      s.uniforms.uTime = uniforms.uTime;
+      s.uniforms.uWind = uniforms.uWind;
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aLoose; uniform float uTime; uniform vec3 uWind;')
+        .replace(
+          '#include <begin_vertex>',
+          /* glsl */ `#include <begin_vertex>
+          { float blow = clamp(length(uWind.xz) * 1.4, 0.25, 1.2); float ph = uTime * (3.0 + 4.0 * blow) + position.x * 2.3 + position.y * 1.7;
+            transformed.z += aLoose * blow * (0.09 * sin(ph) + 0.05 * sin(ph * 2.3 + 1.0));
+            transformed.x += aLoose * blow * 0.04 * sin(ph * 0.7); }`,
+        );
+      s.fragmentShader = steady(s.fragmentShader);
+    };
+    m.customProgramCacheKey = () => 'gaa-cloth';
+    const mesh = new THREE.Mesh(g, m);
+    mesh.receiveShadow = !low;
+    return mesh;
+  }
+
+  /** Those on their feet, for walkers to go round. */
+  static solids(shape: { length: number; width: number }, low: boolean): Collider[] {
+    return PEOPLE.filter((p) => !p.sit && (!low || !p.extra)).map((p) => ({
+      kind: 'cylinder' as const,
+      r: 0.3,
+      y0: -1,
+      y1: 1.7,
+      x: p.up === undefined ? p.x : shape.width / 2 + STAND,
+      z: p.up === undefined ? shape.length / 2 + STAND - 0.17 : shape.length / 2 - p.up,
+    }));
+  }
+
+  update(dt: number, away: number, playing: boolean, hush: Hush, outcome: Result | null, since: number, ball: THREE.Vector3): void {
+    if (!playing && away > FAR) this.object.visible = false;
+    if (!this.object.visible) return;
+    this.time += dt;
+    for (const f of this.fans) f.update(dt, this.time, hush, outcome, since, ball);
+  }
+
+  dispose(): void {
+    for (const t of this.trash) t.dispose();
+    this.object.removeFromParent();
+  }
+}
+
+const SWATCHES = ['#1d4f9e', '#f1ecdc', '#5b4a36', '#e2b23c'];
+
+/** Bedsheet, house paint, and one of the children doing the ends. */
+function paint(canvas: HTMLCanvasElement): void {
+  const c = canvas.getContext('2d')!;
+  const { width: W, height: H } = canvas;
+  const bottom = 222;
+  c.fillStyle = '#efe9d8';
+  c.fillRect(0, 0, W, H);
+  c.fillStyle = '#1d4f9e';
+  c.fillRect(0, 0, W, 13);
+  c.fillRect(0, bottom - 13, W, 13);
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.font = "500 104px 'Alegreya Sans', sans-serif";
+  // Letter by letter, none of them quite straight.
+  const text = 'UP THE KEEPERS';
+  const wide = [...text].map((l) => c.measureText(l).width + 5);
+  let x = W / 2 - wide.reduce((a, b) => a + b, 0) / 2;
+  [...text].forEach((l, i) => {
+    c.save();
+    c.translate(x + wide[i] / 2, 114 + 6 * Math.sin(i * 2.1));
+    c.rotate(0.05 * Math.sin(i * 3.7));
+    c.lineWidth = 9;
+    c.lineJoin = 'round';
+    c.strokeStyle = c.fillStyle = i < 7 ? '#1d4f9e' : '#a5341f';
+    c.strokeText(l, 0, 0);
+    c.fillText(l, 0, 0);
+    c.restore();
+    x += wide[i];
+  });
+  // A football at one end and Bosun's paw at the other.
+  c.lineWidth = 6;
+  c.strokeStyle = c.fillStyle = '#2a2420';
+  c.beginPath();
+  c.arc(64, 112, 36, 0, 7);
+  c.moveTo(30, 100);
+  c.quadraticCurveTo(64, 84, 98, 100);
+  c.moveTo(30, 126);
+  c.quadraticCurveTo(64, 142, 98, 126);
+  c.stroke();
+  c.beginPath();
+  c.ellipse(W - 64, 128, 24, 20, 0, 0, 7);
+  for (const [dx, dy] of [
+    [-29, -26],
+    [-10, -42],
+    [12, -42],
+    [30, -25],
+  ]) {
+    c.moveTo(W - 64 + dx + 9, 122 + dy);
+    c.ellipse(W - 64 + dx, 122 + dy, 9, 12, 0, 0, 7);
+  }
+  c.fill();
+  // The plain colours the bunting and the poles are cut from.
+  SWATCHES.forEach((s, i) => {
+    c.fillStyle = s;
+    c.fillRect((i * W) / SWATCHES.length, bottom + 4, W / SWATCHES.length + 1, H - bottom - 4);
+  });
+}

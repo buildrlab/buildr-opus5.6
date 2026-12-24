@@ -193,7 +193,7 @@ export class Nearby {
           o.connect(g).connect(level);
           o.start();
         }
-        level.connect(pan).connect(this.mixer.effects);
+        level.connect(pan).connect(this.mixer.open);
         pan.connect(this.mixer.room);
         hum = this.hums[i] = { level, pan };
       }
@@ -217,7 +217,7 @@ export class Nearby {
       const pan = ac.createStereoPanner();
       s.buffer = buffer; s.loop = true;
       level.gain.value = 0;
-      s.connect(level).connect(pan).connect(this.mixer.effects);
+      s.connect(level).connect(pan).connect(this.mixer.open);
       s.start();
       this.ribbons = { level, pan };
     }
@@ -242,7 +242,7 @@ export class Nearby {
       s.buffer = buffer; s.loop = true;
       colour.type = 'lowpass'; colour.frequency.value = 3000;
       level.gain.value = 0;
-      s.connect(colour).connect(level).connect(pan).connect(this.mixer.effects);
+      s.connect(colour).connect(level).connect(pan).connect(this.mixer.open);
       s.start();
       this.flock = { level, pan, colour };
     }

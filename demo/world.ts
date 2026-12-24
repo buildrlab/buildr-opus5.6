@@ -1,5 +1,6 @@
 /** Stand-alone page for the world. ?seed= &q=high|medium|low &t=0.3 &storm=0 &lit=0 &view=landing &still */
 import * as THREE from 'three';
+import { makeSnug, type Snug } from '../src/world/snug';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EventBus } from '../src/core/events';
 import { makeRng } from '../src/core/rng';
@@ -111,8 +112,13 @@ const beside = (sign: number) => () => {
 views.heath = beside(1); views.turf = beside(-1);
 views.thorn = () => { const t = world.object!.userData.thorn as { position: THREE.Vector3; from: THREE.Vector3 }, P = S.paths.find((p) => p.to === 'launch')!.points, i = P.reduce((b, p, k) => (p.distanceTo(t.from) < P[b].distanceTo(t.from) ? k : b), 0), e = P[Math.max(0, i - 4)].clone(); e.y += 2; return { eye: e, at: t.position.clone().add(V(1, 3, 0)), p: P[Math.max(0, i - 2)].clone() }; };
 
+// inside the pub: the camera's own corner, then a look at each wall. room=x,y,z,tx,ty,tz for anywhere else
+let snug: Snug | undefined, photo = q.has('photo');
+for (const [n, e, a] of [['snug', null, [-1.4, 0.7, -0.5]], ['snugfire', [-0.4, 1.5, 0.9], [-3.6, 0.9, 0]], ['snugbar', [-0.6, 1.6, 1.2], [3.4, 1.2, -0.8]], ['snugnorth', [-0.2, 1.6, 0.9], [0.0, 1.35, -3]], ['snugsouth', [0.2, 1.6, -1.6], [-0.7, 1.35, 3]], ['snugnail', [0.1, 1.68, -1.7], [0.2, 1.6, -3]], ['snugband', [2.0, 1.7, -0.2], [-2.6, 0.9, 1.2]]] as [string, number[] | null, number[]][])
+  views[n] = () => { snug ??= makeSnug(ctx, world); snug.inside(true); snug.photograph(photo); const P = snug.position, eye = V(0, 0, 0); if (e) eye.set(e[0], e[1], e[2]).add(P); else snug.view(eye); return { eye, at: P.clone().add(V(a[0], a[1], a[2])), p: P.clone() }; };
 let pickN = num('pick', 0.1);
 const go = (name: string) => {
+  if (snug && !name.startsWith('snug')) snug.inside(false);
   const v = views[name]();
   camera.position.copy(v.eye); controls.target.copy(v.at); camera.lookAt(v.at);
   state.player.position.copy(v.p);
@@ -129,6 +135,7 @@ const step = (dt: number) => {
   const w = 0.35 + state.storm * 0.95, g = Math.max(0, Math.sin(t * 0.5)) * 0.7;
   state.gust = g; uniforms.uWind.value.set(w * 0.95, g, w * 0.3); state.wind.set(w * 0.95, 0, w * 0.3);
   world.update(dt, state);
+  snug?.update(dt, state);
 };
 const frame = () => { post.render(scene, camera, state, world, 0.5); };
 /** Change view, hour, weather and progress without rebuilding: apply('view=launch&t=.7&storm=0&lit=2') */
@@ -139,6 +146,7 @@ const apply = (query: string) => {
   if (p.has('byaw')) LIGHT_IDS.forEach((id, i) => { lights[id].yaw = g('byaw', 0) + i * 1.3; });
   S.braziers.forEach((_, i) => world.setBrazier(i, i < g('fires', 0)));
   S.chimes.forEach((_, i) => world.setChimeGlow(i, g('glow', 0)));
+  photo = p.has('photo');
   go(p.get('view') ?? 'landing');
   if (p.has('yaw')) { const y = g('yaw', 0) / 57.3, e = g('pitch', 0) / 57.3; camera.lookAt(camera.position.clone().add(V(Math.sin(y) * Math.cos(e), Math.sin(e), Math.cos(y) * Math.cos(e)))); }
   camera.fov = g('fov', 55); camera.updateProjectionMatrix();

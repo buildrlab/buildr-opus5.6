@@ -11,6 +11,12 @@ export const shared = {
   tNoise: { value: null as THREE.Texture | null },
 };
 
+/** The one room there is. While `on`, its fire, lamps and window light everything and the weather stays out. Set by snug.ts. */
+export const room = {
+  on: false, flicker: 1, centre: new THREE.Vector3(), half: new THREE.Vector3(),
+  fire: new THREE.Vector3(), lamps: [new THREE.Vector3(), new THREE.Vector3()], window: new THREE.Vector3(),
+};
+
 let installed = false;
 /**
  * Teach three's own materials about this world's air and light, once, so the dog, the player
@@ -51,7 +57,8 @@ export function installAtmosphere() {
       'getDirectionalLightInfo( directionalLight, directLight );\n directLight.color *= skSun;');
   C.lights_fragment_end += `
     { vec3 skN = (vec4(geometryNormal, 0.0) * viewMatrix).xyz;
-      reflectedLight.directDiffuse += diffuseColor.rgb * skBeams(skWorld, skN); }`;
+      if (aRoom.w > 0.5) { reflectedLight.indirectDiffuse *= skRoomAO(skWorld); reflectedLight.directDiffuse += diffuseColor.rgb * skRoom(skWorld, skN) * (0.35 + 0.65 * skRoomAO(skWorld)); }
+      else reflectedLight.directDiffuse += diffuseColor.rgb * skBeams(skWorld, skN); }`;
 
   // Hand the uniforms to every program. An accessor keeps materials that set their own
   // onBeforeCompile working too.
@@ -142,6 +149,7 @@ export class Atmosphere {
     ctx.scene.fog = new THREE.FogExp2(0xffffff, 0.001); // switches the haze on; values come from uAtm
   }
   private shadowR = 60;
+  private wasIn = false;
 
   strike(pos: THREE.Vector3, strength: number) {
     this.flash = Math.max(this.flash, strength);
@@ -227,6 +235,31 @@ export class Atmosphere {
     this.hemi.intensity = p.ambI * (1.15 + 0.42 * noon) + flick * 2.2;
     this.sky.sunColor.copy(p.sun).multiplyScalar(sunI);
     this.sky.fogColor.copy(p.hor);
+
+    if (room.on !== this.wasIn) {
+      this.wasIn = room.on;
+      const c = this.sun.shadow.camera, q = room.on ? 5.4 : this.shadowR;
+      c.left = c.bottom = -q; c.right = c.top = q; c.updateProjectionMatrix();
+    }
+    set(31, room.centre.x, room.centre.y, room.centre.z, room.on ? 1 : 0);
+    if (room.on) {
+      const f = room.fire, w = room.window, day2 = (1 - night) * (1 - 0.45 * storm);
+      set(32, room.half.x, room.half.y, room.half.z, 0);
+      set(33, f.x, f.y, f.z, 2.6 * room.flicker);
+      for (let q = 0; q < 2; q++) set(34 + q, room.lamps[q].x, room.lamps[q].y, room.lamps[q].z, 1.55);
+      set(36, w.x, w.y, w.z, 0);
+      set(37, (p.mid.r * 1.6 + p.hor.r) * (0.16 + 1.5 * day2), (p.mid.g * 1.6 + p.hor.g) * (0.16 + 1.5 * day2), (p.mid.b * 1.6 + p.hor.b) * (0.16 + 1.5 * day2), 0);
+      // the shadowed light comes low out of the hearth
+      this.sun.color.setRGB(1, 0.42, 0.13);
+      this.sun.intensity = 1.5;
+      this.hemi.color.setRGB(0.50, 0.34, 0.21);
+      this.hemi.groundColor.setRGB(0.46, 0.27, 0.14);
+      this.hemi.intensity = 0.95;
+      this.sky.sunColor.setRGB(0, 0, 0);
+      this.sun.target.position.copy(room.centre);
+      this.sun.position.copy(room.centre).add(this.tmp.set(-190, 85, 0));
+      return;
+    }
 
     // shadow box ahead of the player, snapped to whole texels so edges do not crawl
     const cam = this.ctx.camera, f = this.tmp;

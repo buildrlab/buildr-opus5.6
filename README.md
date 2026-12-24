@@ -17,6 +17,7 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 | | |
 |---|---|
 | ![Five musicians playing outside the pub at dusk, with her and Bosun listening](docs/screenshots/session.jpg) | ![Four ponies racing round the flag on the strand](docs/screenshots/race.jpg) |
+| ![Inside the pub, with the band around the fire and the five keepers' portraits on the wall](docs/screenshots/pub.jpg) | ![Working the ewes into the pen with a sheepdog](docs/screenshots/trial.jpg) |
 | ![Rowing the currach with Bosun in the bow](docs/screenshots/currach.jpg) | ![Striking a free with the hurley on the Gaelic pitch](docs/screenshots/hurling.jpg) |
 | ![The title screen over the lit pub in the evening](docs/screenshots/title.jpg) | ![Gliding over the moor under a patchwork wing](docs/screenshots/flight.jpg) |
 | ![Crossing the seabed through the ribs of a wreck](docs/screenshots/seabed.jpg) | ![Climbing through a giant broken lens among glow-worms](docs/screenshots/lens.jpg) |
@@ -43,6 +44,7 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Race the strand.** Two laps of the sand against three riders, as at Laytown. Hold Shift to gallop, and ease off before your pony's wind is gone.
 - **Run the sheepdog trial.** Send Bosun out round the sheep with A or D, walk him up with W and lie him down with S. Two gates, then the pen, for a score out of 100.
 - **Hear the session.** Once every light is lit, five musicians play outside the pub in the evenings. Sit on the bench as long as you like. The title goes straight there too.
+- **Go inside O'Malley's.** The door is always open, and there's a button for it on the title screen. Inside there's a fire, a map of the island you're on, and the five keepers on the wall. Finish the story and the band moves in.
 - **Play the bodhrán.** Take the drum in the session: F is the down stroke and J the up. Keep the beat and the whole band joins in, through a jig, a reel, a polka and a hornpipe.
 - **Fill the album.** Photograph the island's animals, and each goes into a book under its Irish name. The album is kept from island to island.
 - **Take a photograph.** Photo mode lets you move the camera and the time of day, and saves a postcard.

@@ -137,7 +137,7 @@ export class Ambience {
         mixer.play('wave', 0.52 * back * near ** 1.2 * (0.55 + 0.6 * storm), { rate: (0.82 + 0.3 * rng()) * (1.06 - 0.16 * storm), pan: pan * 0.55 + 0.5 * (rng() - 0.5), lowpass: 900 + 9000 * near, room: 0.12, to: mixer.weather });
       }
     }
-    if (t > this.nextWild) { this.nextWild = t + 5 + 9 * rng(); if (hush < 0.5) this.distant(state); }
+    if (t > this.nextWild) { this.nextWild = t + 5 + 9 * rng(); if (hush < 0.5 && !state.inside) this.distant(state); }
   }
 
   /** Life far off, beyond anything that is drawn. It comes back light by light. */

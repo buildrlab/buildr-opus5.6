@@ -183,6 +183,7 @@ export class Racers {
     const eyeing = pick > 0.72 ? (pick > 0.86 ? 0.35 : -0.35) : 0.1 * Math.sin(Math.floor(t * 0.9) * 2.4);
     gaze.update(dt, t, eyeing, 0.05, 0.3 * run);
     hair.time.value = t;
+    hair.pull.value.set(0, -1 + nod * 0.2, -0.95 * run);
     const push = run * 0.035 * Math.cos(beat + 1);
     for (const S of [1, -1] as const) {
       // Short stirrups for a race.

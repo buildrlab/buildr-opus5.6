@@ -1,5 +1,5 @@
 /** GLSL shared by everything in the world: the air, the sky, sunlight on the land and the beams. */
-export const ATM_SLOTS = 31;
+export const ATM_SLOTS = 39;
 
 /** Slots of the packed uniform array `uAtm` (see atmosphere.ts, which fills it). */
 export const ATM = /* glsl */ `
@@ -41,6 +41,13 @@ uniform vec4 uAtm[${ATM_SLOTS}];
 #define aHeal uAtm[24].x
 /** the small lamps nearest the eye, closest first: position, brightness */
 #define aLamp(i) uAtm[25 + i]
+/** indoors: middle of the floor and 1 while she is in, half the room, then its lights (see skRoom) */
+#define aRoom uAtm[31]
+#define aRoomHalf uAtm[32].xyz
+#define aRoomFire uAtm[33]
+#define aRoomLamp(i) uAtm[34 + i]
+#define aRoomWin uAtm[36].xyz
+#define aRoomDay uAtm[37].rgb
 
 /** Sky without clouds or discs. Also the colour of the haze when y is near 0. */
 vec3 skAir(vec3 d) {
@@ -61,6 +68,7 @@ vec3 skAir(vec3 d) {
 
 /** Haze between camera and p. xyz colour, w how much of it (0..1). */
 vec4 skHaze(vec3 cam, vec3 p) {
+  if (aRoom.w > 0.5) return vec4(0.0);
   vec3 v = p - cam;
   float L = length(v);
   vec3 d = v / max(L, 1e-3);
@@ -93,7 +101,27 @@ float skCloudShadow(vec2 xz) {
   float n = texture2D(tNoise, q).r * 0.7 + texture2D(tNoise, q * 2.7 + 0.3).r * 0.3;
   return 1.0 - smoothstep(0.62 - aCover * 0.35, 0.80 - aCover * 0.22, n) * mix(0.62, 0.4, aStorm);
 }
+/** Firelight, two lamps and one window, for whatever is indoors */
+vec3 skRoom(vec3 p, vec3 n) {
+  vec3 v = aRoomFire.xyz - p; float d2 = dot(v, v); v *= inversesqrt(d2 + 1e-4);
+  // the hearth is a box: it throws its light forward, not along its own wall
+  vec3 sum = vec3(1.0, 0.36, 0.10) * aRoomFire.w * (0.22 + 0.78 * max(dot(n, v), 0.0)) * smoothstep(-0.15, 0.45, -v.x + 0.15) / (0.55 + d2 * 0.42);
+  for (int i = 0; i < 2; i++) {
+    vec4 l = aRoomLamp(i); v = l.xyz - p; d2 = dot(v, v); v *= inversesqrt(d2 + 1e-4);
+    // the shade keeps it off the rafters
+    sum += vec3(1.0, 0.60, 0.26) * l.w * (0.16 + 0.84 * max(dot(n, v), 0.0)) * mix(0.22, 1.0, smoothstep(-0.35, 0.05, v.y)) / (0.35 + d2 * 0.55);
+  }
+  v = aRoomWin - p; d2 = dot(v, v); v *= inversesqrt(d2 + 1e-4);
+  sum += aRoomDay * (0.15 + 0.85 * max(dot(n, v), 0.0)) * max(-v.z, 0.0) / (0.45 + d2 * 0.40);
+  return sum;
+}
+/** Corners gather dark */
+float skRoomAO(vec3 p) {
+  vec3 q = p - aRoom.xyz; vec2 w = aRoomHalf.xz - abs(q.xz);
+  return (0.42 + 0.58 * smoothstep(-0.05, 0.75, w.x)) * (0.42 + 0.58 * smoothstep(-0.05, 0.75, w.y)) * (0.60 + 0.40 * smoothstep(0.0, 0.55, q.y)) * mix(1.0, 0.45, smoothstep(aRoomHalf.y - 0.1, aRoomHalf.y + 1.3, q.y));
+}
 float skSunAt(vec3 p) {
+  if (aRoom.w > 0.5) { float d = length(p - aRoomFire.xyz); return aRoomFire.w / (0.7 + d * d * 0.30); } // indoors the one shadowed light is the fire
   vec2 uv = skUV(p.xz);
   // r: height the mountains' shadow reaches here, g: how far away its edge was cast
   vec2 s = texture2D(tSunMap, uv).rg;

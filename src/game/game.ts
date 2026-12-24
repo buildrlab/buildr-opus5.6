@@ -273,7 +273,7 @@ export class Game {
 
   /** Things to do at the well, the ring fort and the pub. */
   private addVisits(): void {
-    const ruins = this.world.object?.userData.ruins as { kind: string; position: THREE.Vector3; yaw: number }[] | undefined;
+    const { ruins } = this;
     const add = (kind: VisitId, position: THREE.Vector3, radius: number, label: string, scene: () => Scene) => this.usables.push({
       position, radius, rank: 4,
       label: () => (this.state.player.riding || !this.story.visits?.[kind] ? null : label),
@@ -297,8 +297,6 @@ export class Game {
     if (castle) add('castle', castle, 3.4, 'Shout hello', () => this.pause(1.6));
     const pier = ruins?.find((r) => r.kind === 'pier');
     if (pier) this.addCurrach(pier);
-    const door = at('pub', -0.6, 3);
-    if (door) add('pub', door, 2.2, 'Knock', () => this.pause(1.8));
     const bench = at('pub', 2.7, 3.3);
     const yaw = ruins?.find((r) => r.kind === 'pub')?.yaw ?? 0;
     if (bench) {
@@ -538,6 +536,11 @@ export class Game {
     const { cottage } = this.world.sites;
     const s = this.session;
     if (!cottage || !this.life.session || !this.finished || !this.started) return;
+    if (this.state.inside) {
+      s.on = true;
+      s.heard += dt;
+      return;
+    }
     const away = this.state.player.position.distanceTo(cottage.position);
     if (s.on ? away > 130 : away < 75 && !this.state.cinematic) {
       s.on = !s.on;
@@ -554,6 +557,20 @@ export class Game {
 
   /** Settled on the bench. Cleared from outside, it gets her up. */
   private sitting = false;
+
+  private get ruins(): { kind: string; position: THREE.Vector3; yaw: number }[] | undefined {
+    return this.world.object?.userData.ruins;
+  }
+
+  /** The pub's front step, facing the yard. */
+  get porch(): { position: THREE.Vector3; yaw: number } | null {
+    const pub = this.ruins?.find((r) => r.kind === 'pub');
+    if (!pub) return null;
+    const { position: c, yaw } = pub;
+    const position = new THREE.Vector3(c.x - 0.6 * Math.cos(yaw) + 3 * Math.sin(yaw), 0, c.z + 0.6 * Math.sin(yaw) + 3 * Math.cos(yaw));
+    position.y = this.world.heightAt(position.x, position.z);
+    return { position, yaw };
+  }
 
   /** On the bench outside the pub, for as long as she likes. After the ending, the hours pass while she sits. */
   private *sitAWhile(bench: { position: THREE.Vector3; yaw: number }): Scene {
@@ -646,7 +663,8 @@ export class Game {
   /** What the title can take them straight to. */
   get doors(): { id: Door; label: string }[] {
     const all: { id: Door; label: string }[] = this.pastimes.map(({ id, label }) => ({ id, label }));
-    if (this.life.session && this.bench) all.push({ id: 'music', label: 'the music at the pub' });
+    // Inside or on the bench: one button for the pub is enough.
+    if (this.life.session && this.bench && !this.pastimes.some(({ id }) => id === 'pub')) all.push({ id: 'music', label: 'the music at the pub' });
     if (this.currach) all.push({ id: 'sea', label: 'the currach' });
     return all;
   }
@@ -846,7 +864,8 @@ export class Game {
   /** The chart as it stands, for looking at or keeping. */
   drawChart(): HTMLCanvasElement {
     const { sites } = this.world;
-    const p = this.state.player;
+    // Indoors, the chart shows the pub's door.
+    const p = this.state.inside && this.porch ? { ...this.state.player, ...this.porch } : this.state.player;
     const notes: ChartNotes = {
       seed: this.ctx.seed,
       names: this.story.lightNames,
@@ -2130,7 +2149,8 @@ export class Game {
     this.updateLights(dt);
     this.updateGlow(dt);
     if (!playing) this.asides.update(dt);
-    this.places.update(dt, p.position, this.started && !this.busy && !playing && p.mode !== 'glide');
+    // Not on a gallery either: the leap that follows needs a clear view.
+    this.places.update(dt, p.position, this.started && !this.busy && !playing && p.mode !== 'glide' && p.position.y < this.world.heightAt(p.position.x, p.position.z) + 5);
     this.watchAnimals(dt);
     this.watchLost(dt);
     this.checkSea();
@@ -2185,7 +2205,7 @@ export class Game {
       this.ui.hint(null);
       l.seconds = 0;
     }
-    if (!goal || !this.started || this.busy || this.ui.hintNow || this.state.player.boat) return;
+    if (!goal || !this.started || this.busy || this.ui.hintNow || this.state.player.boat || this.state.inside) return;
     const away = Math.hypot(goal.x - this.state.player.position.x, goal.z - this.state.player.position.z);
     if (goal !== l.goal) this.lost = { goal, best: away, seconds: 0, told: 0 };
     else if (away < l.best - 8 || away < 14) {
@@ -2288,7 +2308,7 @@ export class Game {
   }
 
   private checkSea(): void {
-    if (this.busy || !this.started) return;
+    if (this.busy || !this.started || this.state.inside) return;
     const p = this.state.player;
     const missed = this.respawn && p.mode === 'swim';
     if (this.player.deepTime > (missed ? 1.3 : 7)) this.director.run(this.washAshore());

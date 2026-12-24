@@ -98,14 +98,14 @@ function material(uniforms: SharedUniforms): THREE.ShaderMaterial {
         vec4 a = modelViewMatrix * vec4(path(h), 1.0);
         vec4 b = modelViewMatrix * vec4(path(h + 0.3), 1.0);
         vec2 dir = normalize(b.xy - a.xy + vec2(1e-4, 0.0));
-        float wide = clamp(-a.z * 0.0024, 0.02, 0.05 + 0.07 * aSeed.w * aSeed.w + max(0.0, -a.z - 40.0) * 0.0013) * (0.25 + 0.75 * sin(3.1416 * clamp(position.x, 0.02, 0.98)));
+        float wide = clamp(-a.z * 0.0045, 0.02, 0.05 + 0.07 * aSeed.w * aSeed.w + max(0.0, -a.z - 40.0) * 0.0045) * (0.25 + 0.75 * sin(3.1416 * clamp(position.x, 0.02, 0.98)));
         a.xy += vec2(-dir.y, dir.x) * wide * position.y;
         gl_Position = projectionMatrix * a;
         vAlong = position.x;
         vAcross = position.y;
         // In at the ground, out at the top, and never across the lens.
         vA = uOn * smoothstep(-1.0, 3.0, h) * smoothstep(1.0, 0.72, t) * smoothstep(4.0, 13.0, -a.z)
-          * mix(0.85, 0.38, smoothstep(12.0, 80.0, -a.z));
+          * mix(0.85, 0.38, smoothstep(12.0, 80.0, -a.z)) * mix(1.0, 0.3, smoothstep(70.0, 200.0, -a.z)); // from far off, one soft column
       }`,
     fragmentShader: /* glsl */ `
       varying float vAlong; varying float vAcross; varying float vA;

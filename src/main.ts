@@ -10,6 +10,7 @@ import { Post } from './core/post';
 import { makeRng } from './core/rng';
 import { LIGHT_IDS, type Ctx, type GameState, type LightId, type LightState, type Pastime, type Quality } from './core/types';
 import { create as createGaa } from './gaa';
+import { create as createPub } from './pub';
 import { create as createRace } from './race';
 import { create as createTrial } from './trial';
 import { Album, KINDS, PAGES } from './game/album';
@@ -22,6 +23,7 @@ import { story } from './story';
 import { Ui } from './ui/ui';
 import './ui/style.css';
 import { create as createWorld } from './world';
+import { makeSnug } from './world/snug';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const boot = document.querySelector<HTMLElement>('#boot')!;
@@ -157,6 +159,15 @@ async function start(): Promise<void> {
   join(createRace(ctx, { ...parts, player: game.player, say: (lines) => ui.say(lines), words: story.race }));
   join(createTrial(ctx, { ...parts, say: (lines) => ui.say(lines), words: story.trial }));
 
+  const porch = game.porch;
+  const room = porch && story.pub ? makeSnug(ctx, world) : null;
+  if (porch && room) {
+    join(createPub(ctx, {
+      ...parts, room, words: story.pub!, say: (lines) => ui.say(lines), prompt: (label) => ui.prompt(label), toast: (text) => ui.toast(text),
+      veil: (k) => (post.fade = k), finished: () => game.finished,
+    }, porch));
+  }
+
   const { cottage } = world.sites;
   if (cottage && life.session) {
     const { position, yaw } = cottage;
@@ -274,7 +285,8 @@ async function start(): Promise<void> {
     // By daylight a flame hardly shows on the ground; in the dark it is all there is.
     const height = Math.sin((state.dayTime - 0.25) * Math.PI * 2);
     const dark = clamp(0.16 - height * 2.6 + state.storm * 0.4, 0.05, 1);
-    lantern.intensity = damp(lantern.intensity, (candle ? 0.95 : strength) * 26 * dark, 14, dt);
+    // The pub has its own lights.
+    lantern.intensity = state.inside ? 0 : damp(lantern.intensity, (candle ? 0.95 : strength) * 26 * dark, 14, dt);
   };
 
   const step = (dt: number) => {

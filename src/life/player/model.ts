@@ -4,7 +4,8 @@ import { EYE, makeLids } from './eyes';
 import { Rig, clamp, smooth, type BoneDef } from '../rig';
 import { mirror, sculpt, smoothWeights, toGeometry, type Prim, type V3 } from '../sculpt';
 import { Cloth } from '../cloth';
-import { SCARF, cutMarks, growHair, scarfShape, tailor, type Hair } from './dress';
+import { SCARF, cutMarks, scarfShape, tailor } from './dress';
+import { growHair, type Hair } from './hair';
 
 /** The keeper: about 1.7 m, hooded oilskin, cape, sea boots. Faces +Z, left is +X. */
 const side = (L: 1 | -1): BoneDef[] => {
@@ -108,14 +109,13 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   add('hood', 'chest', [0, 1.392, -0.14], [0, 1.345, -0.155], 0.058, 0.026, 0.03, { soft: 0.03 });
   // Arms: roomy sleeves, turned cuffs
   pair('coat', 'arm', [0.158, 1.352, -0.005], [0.287, 1.128, -0.018], 0.072, 0.059, 0.05, { soft: 0.025 });
-  pair('coat', 'elbow', [0.292, 1.119, -0.02], [0.371, 0.927, 0.008], 0.059, 0.054, 0.03, { soft: 0.02 });
-  pair('cuff', 'elbow', [0.3665, 0.938, 0.007], [0.378, 0.911, 0.01], 0.061, 0.0615, 0.008);
+  pair('coat', 'elbow', [0.292, 1.119, -0.02], [0.356, 0.963, 0.004], 0.059, 0.052, 0.03, { soft: 0.02 });
+  pair('skin', 'elbow', [0.366, 0.938, 0.006], [0.38, 0.905, 0.01], 0.031, 0.031, 0.008);
   pair('skin', 'hand', [0.383, 0.897, 0.012], [0.396, 0.862, 0.02], 0.034, 0.033, 0.01, { squash: [{ n: [0.92, 0.38, 0], s: 0.62 }] });
   pair('skin', 'hand', [0.385, 0.88, 0.034], [0.388, 0.846, 0.058], 0.0165, 0.014, 0.012);
   // Legs
   pair('leg', 'thigh', [0.088, 0.87, 0], [0.097, 0.5, 0.012], 0.093, 0.068, 0.02, { soft: 0.025 });
   pair('leg', 'knee', [0.098, 0.48, 0.013], [0.098, 0.4, 0.004], 0.067, 0.064, 0.03, { soft: 0.02 });
-  pair('bootTop', 'knee', [0.098, 0.405, 0.002], [0.098, 0.372, 0], 0.0755, 0.0755, 0.006);
   pair('boot', 'knee', [0.098, 0.37, -0.002], [0.098, 0.13, -0.02], 0.07, 0.054, 0.012);
   pair('boot', 'ankle', [0.098, 0.085, -0.032], [0.1, 0.055, 0.06], 0.056, 0.05, 0.03);
   pair('boot', 'toe', [0.101, 0.05, 0.085], [0.103, 0.045, 0.13], 0.05, 0.044, 0.02, { squash: [{ n: [0, 1, 0], s: 0.85 }] });
@@ -185,6 +185,50 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
 
   const skinM = std(SKIN, 0.72);
   for (const e of [1, -1] as const) put(e > 0 ? 'handL' : 'handR', makeFingers(keep, skinM, e), 0, 0, 0);
+  // Turned-back cuffs, open at the end so that the wrist goes up inside
+  const cloth = std(new THREE.Color().setRGB(0.045, 0.12, 0.14), 0.88, { side: THREE.DoubleSide });
+  const turned = [
+    [0.05, -0.03],
+    [0.0585, -0.026],
+    [0.061, -0.018],
+    [0.0625, 0.02],
+    [0.0615, 0.026],
+    [0.057, 0.029],
+    [0.051, 0.027],
+    [0.046, 0.015],
+    [0.03, -0.004],
+  ];
+  const cuff = keep(
+    new THREE.LatheGeometry(
+      turned.map(([r, y]) => new THREE.Vector2(r, -y)),
+      quality === 'low' ? 14 : 28,
+    ),
+  );
+  for (const e of [1, -1] as const) {
+    const m = put(e > 0 ? 'elbowL' : 'elbowR', new THREE.Mesh(cuff, cloth), 0.3695 * e, 0.93, 0.0075);
+    m.quaternion.setFromUnitVectors(UP, v.set(-0.4 * e, 1, -0.05).normalize());
+  }
+  // Thick stockings turned down over the boots
+  const N = quality === 'low' ? 16 : 40;
+  const sock = keep(
+    new THREE.LatheGeometry(
+      [
+        [0.06, 0.05],
+        [0.071, 0.047],
+        [0.078, 0.038],
+        [0.0815, 0.018],
+        [0.0825, -0.014],
+        [0.08, -0.024],
+        [0.073, -0.026],
+        [0.064, -0.02],
+      ]
+        .map(([r, y]) => new THREE.Vector2(r, y))
+        .reverse(),
+      N,
+    ),
+  );
+  const fleece = std(BOOT_TOP, 0.95, { side: THREE.DoubleSide });
+  for (const e of [1, -1] as const) put(e > 0 ? 'kneeL' : 'kneeR', new THREE.Mesh(sock, fleece), 0.098 * e, 0.388, 0.001);
   // Horn toggles down the coat and a brass buckle
   const horn = std(0xe9d6ae, 0.45);
   const cord = std(0x5d3a1f, 0.8);
@@ -481,20 +525,14 @@ function paint(geo: THREE.BufferGeometry, prims: Prim[], tags: string[]) {
       }
     }
     switch (tag) {
-      case 'cuff':
-        col.setRGB(0.045, 0.12, 0.14);
-        break;
       case 'boot':
         col.copy(BOOT);
         if (y < 0.022) col.multiplyScalar(0.5);
         break;
-      case 'bootTop':
-        col.copy(BOOT_TOP);
-        break;
       case 'leg':
         col.copy(TROUSER);
-        // Under the coat the thigh is the coat's own lining, so no gap ever shows.
-        if (y > 0.69) col.copy(OIL_DARK).multiplyScalar(0.8);
+        // The seat of the trousers is the coat's own lining, so no gap shows at the belt.
+        if (y > 0.85) col.copy(OIL_DARK).multiplyScalar(0.8);
         break;
       case 'skin':
         col.copy(SKIN);
@@ -801,14 +839,14 @@ export function makeFace(keep: Keep, quality: 'low' | 'medium' | 'high', look: F
     ),
   );
   face.add(skinned);
-  const dark = std(0x1c1210, 0.12);
+  const dark = std(0x1c1210, 0.4);
   const white = std(0xffffff, 0.3, { emissive: 0x8a8a8a });
   const hairM = std(look.brow, 0.85);
   const eyes = new THREE.Group();
   eyes.position.set(0, EYE.y, 0);
   const ball = keep(new THREE.SphereGeometry(1, 16, 12));
   const sclera = std(0xf4ece0, 0.25, { emissive: 0x2c2824 });
-  const iris = std(look.iris, 0.2, {
+  const iris = std(look.iris, 0.5, {
     emissive: new THREE.Color(look.iris).multiplyScalar(0.12),
   });
   /** The coloured part of each eye, which moves in the white. */

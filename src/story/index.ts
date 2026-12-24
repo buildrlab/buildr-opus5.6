@@ -275,6 +275,102 @@ export const story: Story = {
     far: [{ text: 'That is far enough. The island is getting small.', hold: 3.8 }, { text: "Bosun has stopped pretending he likes it.", hold: 3.5 }],
   },
 
+  // Before the ending, everybody has only just stepped out.
+  pub: {
+    first: [{ text: 'You could hear them from the road.', hold: 3.2 }, { text: 'I lifted the latch, and not a note.', hold: 3.6 }],
+    again: [{ text: 'Only me, I said.', hold: 2.6 }, { text: 'The clock carried on.', hold: 2.8 }],
+    leave: [{ text: 'I pulled the door behind me, and counted.', hold: 3.2 }, { text: 'Three. And they were off again.', hold: 3.4 }],
+    map: [{ text: 'The whole island, in crayon. There is a monster in the sea.', hold: 4.4 }, { text: 'The monster is labelled Fintan.', hold: 3.4 }],
+    dresser: [{ text: 'Blue plates, and five cups on five hooks.', hold: 3.6 }, { text: 'Six. One of them is very small.', hold: 3.8 }],
+    fire: [{ text: 'Turf. Gran bought it by the bag, for a house with radiators.', hold: 4.6 }, { text: 'She said she just liked the smell.', hold: 3.8 }],
+    bar: {
+      before: [{ text: 'A red lemonade, please, I said, to nobody.', hold: 3.8 }, { text: 'Nobody was run off their feet.', hold: 3.2 }],
+      after: [{ text: 'There was a red lemonade on the counter, with a straw in it.', hold: 4.6 }, { text: 'And a bowl on the floor, for himself.', hold: 3.6 }],
+    },
+    sit: [{ text: 'Bosun lay down as if he had a tab here.', hold: 4.0 }],
+    portraits: [
+      {
+        name: 'Josie Breen, keeper of the Landing Light',
+        before: [{ text: "She has a kettle in her hand. For her portrait.", hold: 4.0 }],
+        after: [{ text: 'I think I know what the water was for, Josie.', hold: 3.8 }, { text: 'It gave you somewhere to stand.', hold: 3.6 }],
+      },
+      {
+        name: 'Peg Gannon, keeper of the Blind Light',
+        before: [{ text: "She's the only one not looking at the camera.", hold: 3.6 }, { text: "She's listening to it.", hold: 3.0 }],
+        after: [{ text: 'Twelve steps from the door to Peg. I did it with my eyes shut.', hold: 4.6 }, { text: "Thirteen. There's a stool.", hold: 3.2 }],
+      },
+      {
+        name: "Matthias Holm, keeper of the Norwegian's Light",
+        before: [{ text: 'He looks like a man told to smile in his second language.', hold: 4.6 }],
+        after: [{ text: 'It sounds like a cow who is sorry, I told him.', hold: 4.0 }, { text: "I'd swear the corner of his mouth moved.", hold: 3.8 }],
+      },
+      {
+        name: 'Fintan Moy, keeper of the Glass Light',
+        before: [{ text: 'His is the only frame with clean glass in it.', hold: 4.0 }],
+        after: [{ text: 'Eleven broken lamp glasses, and he looks proud of every one.', hold: 4.6 }],
+      },
+      {
+        name: 'Bríd Lacey, keeper of the Singing Light',
+        before: [{ text: "She's blurred. She must have been singing.", hold: 4.0 }],
+        after: [{ text: 'I told her again, in case the wind had it the first time.', hold: 4.4 }, { text: 'You were right to send her.', hold: 4.0 }],
+      },
+    ],
+    more: {
+      early: [
+        [{ text: "It wasn't locked.", hold: 2.4 }, { text: "There's a fire down, and nobody at it.", hold: 3.4 }],
+        [{ text: 'Only me, I said.', hold: 2.6 }, { text: 'The clock carried on.', hold: 2.8 }],
+      ],
+      again: [
+        [{ text: "There's a chair pulled out that wasn't, the last time.", hold: 4.2 }],
+        [{ text: 'Five glasses on the table, and one of them still settling.', hold: 4.4 }],
+      ],
+      enterAfter: [
+        [{ text: "They didn't stop when I came in.", hold: 3.2 }, { text: 'I think that makes me a local.', hold: 3.4 }],
+        [{ text: 'Somebody moved over.', hold: 2.8 }, { text: "I didn't see who. There was just more bench.", hold: 3.8 }],
+        [{ text: 'Shut the door, somebody said, you were not born in a field.', hold: 4.4 }, { text: 'Bosun was, in fairness.', hold: 3.0 }],
+      ],
+      leaveEarly: [
+        [{ text: 'I said goodnight to the room.', hold: 3.0 }, { text: "You do, whether there's anybody in it or not.", hold: 3.8 }],
+      ],
+      leave: [
+        [{ text: 'I said goodnight to the room.', hold: 3.0 }, { text: "You do, whether there's anybody in it or not.", hold: 3.8 }],
+      ],
+      leaveAfter: [
+        [{ text: 'Safe home, somebody said.', hold: 3.2 }, { text: 'I am, I said.', hold: 3.8 }],
+        [{ text: 'It takes four goodbyes to get out of here.', hold: 3.6 }, { text: "Bosun had to say his twice.", hold: 3.2 }],
+      ],
+      map: [
+        [{ text: 'You are here, it says, with an arrow.', hold: 3.6 }, { text: 'And under that, in smaller letters: good.', hold: 4.0 }],
+        [{ text: 'No two maps of this place agree.', hold: 3.2 }, { text: 'This is the only one with the good blackberries on it.', hold: 4.2 }],
+      ],
+      dresser: [
+        [{ text: "There isn't a plate here that hasn't been glued.", hold: 3.8 }, { text: "There isn't one been thrown out, either.", hold: 3.6 }],
+      ],
+      fire: [
+        [{ text: "Somebody has put a fresh sod on. It hasn't even caught.", hold: 4.4 }],
+        [{ text: 'It goes into your coat and it never comes out.', hold: 3.8 }, { text: 'After that, anybody could tell you where you were from.', hold: 4.2 }],
+      ],
+      barBefore: [
+        [{ text: "The counter's still wet from the cloth.", hold: 3.6 }, { text: 'I waited my turn. It seemed only manners.', hold: 3.8 }],
+        [{ text: "Is anybody serving? I said.", hold: 2.8 }, { text: 'Bosun put his paws up on the bar. He was not.', hold: 4.0 }],
+      ],
+      barAfter: [
+        [{ text: "Another one. I said I'd no money on me.", hold: 3.6 }, { text: 'The till opened, and shut again. I think that was a no.', hold: 4.4 }],
+      ],
+      sit: [
+        [{ text: "There's a dip in the seat, at the warm end. It's a small one.", hold: 4.4 }, { text: 'I sat beside it.', hold: 3.2 }],
+      ],
+      sitAfter: [
+        [{ text: 'The warm end was free. In a full pub.', hold: 3.8 }, { text: "I'd say it's been free a good while.", hold: 3.8 }],
+        [{ text: 'Bosun is asleep on five pairs of feet.', hold: 3.8 }, { text: 'I can only see mine.', hold: 3.2 }],
+      ],
+      nail: {
+        before: [{ text: "There's a sixth nail, down low. Nothing on it.", hold: 4.0 }, { text: "They've dusted it, though.", hold: 3.2 }],
+        after: [{ text: "I'd had a photograph of Gran in my coat the whole way.", hold: 4.4 }, { text: 'It fits the nail.', hold: 4.6 }],
+      },
+    },
+  },
+
   // Small things she notices on the way. Each is said once, and none of them matters, which is why they are here.
   asides: {
     afloat: [
@@ -398,7 +494,7 @@ export const story: Story = {
       [{ text: 'Five keepers on this island, and they built a pitch for fifteen.', hold: 4.8 }, { text: 'Somebody was always hopeful.', hold: 3.0 }],
       [{ text: 'The posts are painted.', hold: 2.6 }, { text: 'The house had no roof, but the posts are painted.', hold: 4.0 }],
     ],
-    point: [[{ text: 'Over the black spot.', hold: 2.6 }, { text: 'Nobody saw. Typical.', hold: 2.8 }]],
+    point: [[{ text: 'Over the black spot.', hold: 2.6 }, { text: 'And for once, somebody saw.', hold: 2.8 }]],
     two: [[{ text: 'From out there!', hold: 2.2 }, { text: 'Even the gulls went quiet.', hold: 3.0 }]],
     goal: [[{ text: 'Three points!', hold: 2.2 }, { text: 'Bosun is looking into it.', hold: 3.0 }]],
     wide: [[{ text: 'The wind took it.', hold: 2.6 }, { text: 'It was definitely the wind.', hold: 3.0 }]],

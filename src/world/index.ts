@@ -100,6 +100,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     object: root, sites, colliders: places.colliders, sky: atmosphere.sky,
     heightAt: island.heightAt, biomeAt: island.biomeAt,
     surfaceAt(x, z): Surface {
+      if (x > 880) return 'rock'; // the flags of the pub's own room
       const b = island.biomeAt(x, z), h = island.heightAt(x, z);
       if (island.pierAt(x, z)) return 'rock';
       if (b === 'sea') return 'water';

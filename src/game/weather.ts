@@ -64,7 +64,7 @@ export class Weather {
     this.shelterTimer -= dt;
     if (this.shelterTimer <= 0) {
       this.shelterTimer = 0.12;
-      this.shelterTarget = this.measureShelter(Math.sin(heading), Math.cos(heading));
+      this.shelterTarget = s.inside ? 1 : this.measureShelter(Math.sin(heading), Math.cos(heading));
     }
     s.shelter = damp(s.shelter, this.shelterTarget, 6, dt);
   }

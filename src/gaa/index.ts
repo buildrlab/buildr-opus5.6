@@ -5,6 +5,7 @@ import type { Input } from '../core/input';
 import { clamp, damp, dampAngle, lerp, smooth } from '../core/math';
 import type { Rng } from '../core/rng';
 import type { Collider, Ctx, Gaa, GameState, Life, World } from '../core/types';
+import { Supporters, type Hush } from './crowd';
 import { DRILLS, type Drill } from './drills';
 import { Ball, Flight, GOAL, MAKES, fly, type BallKind, type Touch } from './flight';
 import { shareLink } from '../game/seed';
@@ -52,6 +53,8 @@ class Practice implements Gaa {
   active = false;
 
   private pitch: Pitch;
+  private crowd: Supporters;
+  private bodies: Collider[];
   private look: Look;
   private hud: Hud;
   private flight: Flight;
@@ -127,9 +130,12 @@ class Practice implements Gaa {
     const fine = ctx.quality !== 'low';
     this.pitch = new Pitch(site, ctx.uniforms, fine);
     this.look = new Look(this.pool, fine, fine);
-    this.object.add(this.pitch.object, this.look.object);
+    this.crowd = new Supporters(ctx, site, deps.world, (l, out) => this.toWorld(l, out));
+    this.object.add(this.pitch.object, this.look.object, this.crowd.object);
     this.hud = new Hud(deps.screen);
-    this.colliders = this.pitch.solids.map((c) => this.placed(c));
+    this.bodies = Supporters.solids(site, !fine).map((c) => this.placed(c));
+    this.colliders = [...this.pitch.solids.map((c) => this.placed(c)), ...this.bodies];
+    this.crowded(false);
 
     const field = { halfLength: this.halfL, halfWidth: this.halfW, ground: (x: number, z: number) => this.ground(x, z) };
     this.flight = new Flight(field, (b, t) => this.touched(b, t));
@@ -190,6 +196,8 @@ class Practice implements Gaa {
 
   private enter(sport: Sport, drill: number): void {
     this.active = true;
+    this.crowd.come();
+    this.crowded(true);
     this.camNew = true;
     this.wasHeld = true;
     this.device = null;
@@ -211,6 +219,12 @@ class Practice implements Gaa {
     this.go('rest');
     this.errand = null;
     this.deps.life.command({ do: 'follow' });
+  }
+
+  /** Nobody bumps into people who are not there. */
+  private crowded(yes: boolean): void {
+    const y = this.object.position.y;
+    for (const c of this.bodies) c.y1 = yes ? y + 1.7 : y - 1;
   }
 
   /** A ball that was never struck is put away. */
@@ -785,6 +799,11 @@ class Practice implements Gaa {
     }
     this.quiet = rolling || this.active ? 0 : this.quiet + dt;
     this.pitch.update(dt, away < 420);
+    const hush: Hush = !this.active ? 'easy' : this.phase === 'run' || (this.phase === 'load' && this.power > 0.15) ? 'still' : this.phase === 'flight' || this.phase === 'after' ? 'watch' : 'easy';
+    // Between games they watch her, wherever she goes.
+    if (!this.active) this.toField(player.position, v2);
+    this.crowd.update(dt, away, this.active, hush, this.active && this.phase === 'after' ? this.outcome : null, this.since, this.active ? b.position : v2);
+    if (!this.crowd.here) this.crowded(false);
     if (this.quiet > 3) return;
     this.toField(this.ctx.camera.position, eye);
     this.boots();
@@ -908,6 +927,7 @@ class Practice implements Gaa {
     this.hud.dispose();
     this.look.dispose();
     this.pitch.dispose();
+    this.crowd.dispose();
     this.object.removeFromParent();
   }
 }

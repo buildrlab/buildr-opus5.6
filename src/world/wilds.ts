@@ -239,7 +239,7 @@ export class Wilds {
     const free = (x: number, z: number, rad: number, tall = false) => {
       const y = h(x, z);
       if (y < 1.4 || Math.abs(x) > 700 || Math.abs(z) > 700) return false;
-      if (island.pitchAt(x, z) < 11 + rad || island.fieldAt(x, z) < 2 + rad) return false;
+      if (island.pitchAt(x, z) < 11 + rad || island.fieldAt(x, z) < 2 + rad || island.strandAt(x, z)) return false;
       for (let k = 0; k < 8; k++) if (island.pathAt(x + Math.cos(k * 0.785) * (rad + 0.9), z + Math.sin(k * 0.785) * (rad + 0.9)) > 0.10) return false;
       if (island.pathAt(x, z) > 0.06) return false;
       if (s.braziers.some((p) => D(p.bowl, x, z) < 4.6 + rad || D(p.position, x, z) < 3 + rad) || s.pages.some((p) => D(p.position, x, z) < 4.5 + rad) || s.shards.some((p) => D(p.position, x, z) < 4 + rad)) return false;

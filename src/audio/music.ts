@@ -192,7 +192,7 @@ export class Music {
   private parts(): Part[] { return PARTS.slice(0, this.lit) as Part[]; }
 
   /** What the island feels like just now, as a musician would put it. */
-  private mood: 'still' | 'shore' | 'open' | 'match' | 'pub' | 'yard' | 'sea' | 'title' = 'still';
+  private mood: 'still' | 'shore' | 'open' | 'match' | 'pub' | 'yard' | 'sea' | 'title' | 'room' = 'still';
   private pubAt = Infinity;
   /** The set being played in the pub, which stays there when the player walks on. */
   private indoors: Take | undefined;
@@ -210,10 +210,16 @@ export class Music {
       seats[part] = players?.[part] ?? { x: at.x + Math.cos(a) * 2.2, z: at.z + Math.sin(a) * 2.2 };
     });
     seats.drones = seats.pipes;
+    this.leaving = 0;
     this.yard = { x: at.x, z: at.z, seats };
   }
 
-  offSession() {
+  /** When the five of them got up, or 0. They may only be moving indoors, so nobody stops playing yet. */
+  private leaving = 0;
+  offSession() { if (this.yard) this.leaving = this.mixer.ac.currentTime; }
+
+  private stopSession() {
+    this.leaving = 0;
     if (this.yardTake && this.take === this.yardTake) { this.fade(3); this.rest = this.mixer.ac.currentTime + 5; }
     this.yard = undefined;
   }
@@ -250,6 +256,35 @@ export class Music {
   }
 
   /* ---------- somebody new on the drum ---------- */
+
+  private inside = false;
+  /** Through the pub door. Until the ending the music stops when the latch lifts, and takes itself up again when it drops. */
+  private onInside(state: GameState, now: number) {
+    const on = !!state.inside;
+    if (on === this.inside) return;
+    this.inside = on;
+    this.wasAt = undefined;
+    this.matchFor = 0;
+    this.feel(state);
+    if (this.busy || this.quiet || state.title) return;
+    this.galloping = this.flying = this.ceremony = false;
+    this.left = undefined;
+    // After it, they play on, whichever side of the door she is.
+    if (this.take && this.take === this.yardTake && this.mood === 'yard') return;
+    this.mixer.behindDoor(this.mood === 'room');
+    const caught = this.take && this.take === this.indoors;
+    if (this.take) this.fade(on && caught ? 0.16 : 0.7);
+    this.rest = now + (this.mood === 'yard' ? 0.9 : on ? 7 : 3.4);
+  }
+
+  /** Somebody in the back kitchen, going over an old one to themselves. */
+  private alone(): Piece {
+    const who = (['concertina', 'fiddle', 'flute'] as const)[this.hummed++ % 3]!;
+    // Only the old ones. Una's is not theirs to hum until she is home.
+    const airs = TUNES.filter((t) => t.kind === 'air' && t.name !== "Una's Boat");
+    return playSet([airs[this.hummed % airs.length]!], { band: { melody: [who], drum: false, strings: false, harp: false, drones: false, reeds: false }, times: 1, pace: 0.86 }, this.rng);
+  }
+  private hummed = 0;
 
   private guest: { take?: Take; drive: number; players: number; decide: number; phrase: number; seat: { x: number; z: number } | null } | undefined;
 
@@ -314,6 +349,7 @@ export class Music {
     this.pubAt = pub ? Math.hypot(pub.x - p.x, pub.z - p.z) : Infinity;
     this.yardAt = this.yard ? Math.hypot(this.yard.x - p.x, this.yard.z - p.z) : Infinity;
     if (state.title) this.mood = 'title';
+    else if (state.inside) this.mood = this.yard ? 'yard' : 'room';
     else if (this.yardAt < 70) this.mood = 'yard';
     else if (state.player.boat) this.mood = 'sea';
     else if (pitch && Math.hypot(p.x - pitch.position.x, p.z - pitch.position.z) < pitch.length * 0.62) this.mood = 'match';
@@ -379,6 +415,7 @@ export class Music {
     const n = this.turn++;
     this.ceremony = false;
     if (this.mood === 'yard') return this.yardSet();
+    if (this.mood === 'room') return this.alone();
     // Out in the boat: the rowing song, then Una's own air taken at the same pull, turn about.
     if (this.mood === 'sea') {
       const ours = this.rowed++ % 2 ? "Una's Boat" : 'The Five Pots';
@@ -414,7 +451,7 @@ export class Music {
   /** Walk onto the pitch and somebody strikes up. */
   private match(dt: number, now: number) {
     // Too far down the road to hear them any more.
-    if (this.indoors && this.indoors === this.take && this.pubAt > 75 || this.yard && this.yardTake && this.yardTake === this.take && this.yardAt > 95) { this.fade(3); this.rest = now + 3; }
+    if (!this.inside && (this.indoors && this.indoors === this.take && this.pubAt > 75 || this.yard && this.yardTake && this.yardTake === this.take && this.yardAt > 95)) { this.fade(3); this.rest = now + 3; }
     this.matchFor = this.mood === 'match' || this.mood === 'pub' || this.mood === 'yard' || this.mood === 'sea' ? this.matchFor + dt : 0;
     if (this.guest) return;
     if (this.matchFor < 1.5 || this.busy || this.quiet || this.galloping || this.flying) return;
@@ -687,6 +724,8 @@ export class Music {
     const dt = Math.min(0.1, Math.max(0, now - this.before));
     this.before = now;
     this.onTitle(!!state.title, now);
+    if (this.leaving && now - this.leaving > 0.5) this.stopSession();
+    this.onInside(state, now);
     this.elsewhere(state, now);
     this.ride(state, dt, now);
     this.match(dt, now);
@@ -718,7 +757,7 @@ export class Music {
         if (t.ending === 'last') { this.phase = 'waiting'; this.nudgeAt = now + 11; this.events.emit('ending:gap', {}); }
         else if (t.ending === 'home') { this.phase = 'after'; this.quiet = false; this.turn = 1; this.rest = now + 6; }
         else if (this.galloping) this.begin(this.session('reel', 1.16, 1), t.start + t.piece.length * t.beat);
-        else this.rest = now + (this.mood === 'match' || this.mood === 'pub' || this.mood === 'yard' ? 3 + 3 * this.rng() : this.lit === 0 ? 1 + 2 * this.rng() : 6 + 6 * this.rng());
+        else this.rest = now + (this.mood === 'match' || this.mood === 'pub' || this.mood === 'yard' ? 3 + 3 * this.rng() : this.mood === 'room' ? 13 + 12 * this.rng() : this.lit === 0 ? 1 + 2 * this.rng() : 6 + 6 * this.rng());
       }
     } else if (this.phase === 'waiting') {
       // One glass, very quietly, on the note the tune stopped on.
@@ -736,8 +775,9 @@ export class Music {
     const inside = !!this.take && this.take === this.indoors;
     // From the road it is only a thread of it. At the door it is the whole room.
     if (inside) level = 1.05 / (1 + (Math.max(0, this.pubAt - 6) / 22) ** 2);
+    if (state.inside && this.mood === 'room') level = 0.34;
     const pub = this.world?.object?.userData.pub as Spot | undefined;
-    const lean = inside && pub ? this.mixer.side(pub.x - this.mixer.at.x, pub.z - this.mixer.at.z) * Math.min(1, this.pubAt / 25) : 0;
+    const lean = state.inside && this.mood === 'room' ? 0.7 : inside && pub ? this.mixer.side(pub.x - this.mixer.at.x, pub.z - this.mixer.at.z) * Math.min(1, this.pubAt / 25) : 0;
     const outside = !!this.take && this.take === this.yardTake;
     if (this.busy) level = 1;
     else if (sites) {
@@ -759,8 +799,10 @@ export class Music {
         // Out in the open, each of them is heard from where they sit.
         const { at } = this.mixer;
         const d = Math.hypot(chair.x - at.x, chair.z - at.z);
-        seat.pan.pan.setTargetAtTime(this.mixer.side(chair.x - at.x, chair.z - at.z) * 0.75, time, 0.2);
-        seat.bus.gain.setTargetAtTime((SEATS[name].gain * (!this.guest ? 1.7 : name === 'bodhran' ? 1.9 : 1.05)) / (1 + (Math.max(0, d - 5) / 20) ** 2), time, 0.3);
+        // In the room, but still sitting where they sat outside: put them round the fire instead.
+        const lost = state.inside && d > 14;
+        seat.pan.pan.setTargetAtTime(lost ? SEATS[name].pan * 1.5 : this.mixer.side(chair.x - at.x, chair.z - at.z) * 0.75, time, 0.2);
+        seat.bus.gain.setTargetAtTime((SEATS[name].gain * (!this.guest ? 1.7 : name === 'bodhran' ? 1.9 : 1.05)) / (1 + (lost ? 0 : Math.max(0, d - 5) / 20) ** 2), time, 0.3);
         continue;
       }
       seat.pan.pan.setTargetAtTime(SEATS[name].pan * (1 - Math.abs(lean)) + lean * 0.7, time, 0.3);

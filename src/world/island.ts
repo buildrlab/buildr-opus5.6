@@ -17,6 +17,8 @@ export interface PLight extends PSpot {
   /** Turn of the keeper's cottage from straight behind the door, chosen so no trail runs through it */
   annex: number;
 }
+/** Middle of the pub's one room: far off the chart and above the tide, with level floor for 12 m round it (see snug.ts) */
+export const SNUG_FLOOR = { x: 900, y: 60, z: 900 };
 export type RuinKind =
   // the ten places with a page, in order
   | 'slip' | 'lightyard' | 'sheepfold' | 'chapel' | 'bench' | 'hermitage' | 'stern' | 'village' | 'doorframe' | 'cairn'
@@ -70,6 +72,8 @@ export interface Island {
   sandAt(x: number, z: number): number;
   /** metres outside the lines of the Gaelic pitch, negative on it */
   pitchAt(x: number, z: number): number;
+  /** On the open strand either side of the landing, kept free of anything solid for the pony race */
+  strandAt(x: number, z: number): boolean;
   /** Metres outside the sheepdog field, negative within */
   fieldAt(x: number, z: number): number;
   sites: PSites;
@@ -280,6 +284,7 @@ export function createIsland(rng: RngFactory): Island {
   };
   /** Ground to stand on: the terrain, or the pier's paving over it */
   const floorAt = (x: number, z: number) => {
+    if (x > 880 && Math.hypot(x - SNUG_FLOOR.x, z - SNUG_FLOOR.z) < 12) return SNUG_FLOOR.y;
     const y = heightAt(x, z);
     if (!pierAt(x, z)) return y;
     // eased over the first pace, so there is no lip to trip on
@@ -789,12 +794,18 @@ export function createIsland(rng: RngFactory): Island {
   for (const l of lights) {
     const out = faceTo(l.base, l.position);
     let bv = -1e9;
-    for (let k = -8; k <= 8; k++) {
+    for (let k = -13; k <= 13; k++) {
       const a = Math.PI + k * 0.16, x = l.base.x + Math.sin(out + a) * (l.radius + 3.5), z = l.base.z + Math.cos(out + a) * (l.radius + 3.5);
       let m = 99;
       for (const q of routes) for (const p of q.points) m = Math.min(m, Math.hypot(p.x - x, p.z - z));
       const v = Math.min(m, 9) - Math.abs(k) * 0.08;
       if (v > bv) { bv = v; l.annex = a - Math.PI; }
+    }
+    // trails that loop right round the tower leave no gap: there they swing out round the cottage
+    const ax = -Math.sin(out + l.annex), az = -Math.cos(out + l.annex), cx = l.base.x + ax * (l.radius + 3.5), cz = l.base.z + az * (l.radius + 3.5);
+    for (const q of routes) for (const p of q.points) {
+      const dx = p.x - cx, dz = p.z - cz, f = dx * ax + dz * az, g = dx * az - dz * ax;
+      if (Math.abs(g) < 6.6 && f < 5 && f > -5) { const e = 5.4 * Math.sqrt(1 - (g / 6.8) ** 4) - f; if (e > 0) { p.x += ax * e; p.z += az * e; } }
     }
   }
 
@@ -899,6 +910,11 @@ export function createIsland(rng: RngFactory): Island {
     splat[o * 4 + 3] = clamp(128 + (h - blur[o]) * 26, 0, 255);
   }
 
+  const strandAt = (x: number, z: number) => {
+    const R = Math.hypot(x, z), a = Math.atan2(x, z) - Math.atan2(land.x, land.z), h = heightAt(x, z);
+    // the last forty-odd metres of sand before the water
+    return h > 0 && h < 4.4 && Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 1.3 && heightAt(x + (x / R) * 46, z + (z / R) * 46) < 0.28;
+  };
   const splatAt = (x: number, z: number, ch: number) => {
     const fx = clamp((x + HALF) / MC, 0, M - 1.001), fz = clamp((z + HALF) / MC, 0, M - 1.001);
     const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, o = (j * M + i) * 4 + ch;
@@ -929,7 +945,7 @@ export function createIsland(rng: RngFactory): Island {
     pathAt: (x, z) => splatAt(x, z, 0),
     heathAt: (x, z) => splatAt(x, z, 1),
     sandAt: (x, z) => splatAt(x, z, 2),
-    pitchAt, fieldAt,
+    pitchAt, fieldAt, strandAt,
     sites: {
       // up the beach, turned a little toward the strand light so both it and the summit are in view
       landing: { position: p3(land.x, land.z), yaw: lerpAngle(faceTo(land, sum), faceTo(land, strand), 0.42) },

@@ -97,7 +97,7 @@
         step(1.5, true);
         return follow(5.6, 2.1, 0.8, 8, 52, 0.03);
       } },
-    lamp: { seed: 'blue-oar-88', lit: 0, seconds: 3.4, bot: true,
+    lamp: { seed: 'blue-oar-88', lit: 0, seconds: 4, bot: true,
       setup() {
         document.querySelector('.layer button').click();
         step(2, true);
@@ -105,6 +105,8 @@
         const { lamp, base } = light('strand');
         const start = 0.6;
         return (t, position, target) => {
+          // It stays dark until the music says so.
+          S.lights.strand.lit = Math.min(S.lights.strand.lit, Math.max(0, (t - 1.4) * 2.5));
           const a = start + t * 0.06;
           position.set(lamp.x + Math.sin(a) * 58, base.y + 9 + t * 0.6, lamp.z + Math.cos(a) * 58);
           position.y = Math.max(position.y, ground(position.x, position.z) + 2);
@@ -179,7 +181,7 @@
         until(() => S.dayTime < 0.9 && k.world.sky.sunDirection.y > 0.05, 60, false);
       } },
     // ---- Life on the island, for the second trailer.
-    evening: { seed: 'wild-gannet-7', lit: 0, seconds: 4.2, bot: false, setup() { step(3, false); k.post.fade = 0; } },
+    evening: { seed: 'wild-gannet-7', lit: 0, seconds: 4.5, bot: false, setup() { step(3, false); k.post.fade = 0; } },
     rainbow: { seed: 'tern-9', lit: 1, seconds: 4.2, bot: true,
       setup() {
         begin();
@@ -197,18 +199,24 @@
           return 64;
         };
       } },
-    session: { seed: 'wild-gannet-7', lit: 0, seconds: 3.2, bot: false,
+    session: { seed: 'wild-gannet-7', lit: 0, seconds: 3.2, bot: false, hands: true,
       setup() {
-        door('music');
-        const { position: c, yaw } = k.world.sites.cottage;
+        const pub = door('pub');
+        const { room } = pub.deps;
+        // Up on the settle, with the fire and the band in front of her.
+        pub.sit(room.seats[0]);
+        step(3, false);
+        const from = room.view(new Vector3()) ?? new Vector3();
+        room.view(from);
+        const c = room.band.position;
         return (t, position, target) => {
-          const a = yaw + 0.62 - t * 0.09, d = 5.6 - t * 0.25;
-          position.set(c.x + Math.sin(a) * d, c.y + 1.55, c.z + Math.cos(a) * d);
-          target.set(c.x, c.y + 0.95, c.z);
-          return 46;
+          position.copy(from).lerp(c, 0.05 + t * 0.045);
+          position.y = from.y - 0.25 - t * 0.05;
+          target.set(c.x, c.y + 0.75, c.z);
+          return 52;
         };
       } },
-    drum: { seed: 'wild-gannet-7', lit: 0, seconds: 2.7, bot: false,
+    drum: { seed: 'wild-gannet-7', lit: 0, seconds: 3, bot: false,
       setup() {
         door('bodhran');
         const { position: c, yaw } = k.world.sites.cottage;
@@ -282,7 +290,7 @@
           return 40;
         };
       } },
-    goal: { seed: 'wild-gannet-7', lit: 0, seconds: 3.7, bot: false, hands: true,
+    goal: { seed: 'wild-gannet-7', lit: 0, seconds: 3.9, bot: false, hands: true,
       setup() {
         const sport = door('pitch');
         sport.choose('football', 2);

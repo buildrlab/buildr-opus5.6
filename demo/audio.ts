@@ -2,8 +2,12 @@
 import * as THREE from 'three';
 import { EventBus } from '../src/core/events';
 import { makeRng } from '../src/core/rng';
-import { LIGHT_IDS, type Ctx, type GameEvents, type GameState, type LightId, type Sites, type Surface, type World } from '../src/core/types';
+import { LIGHT_IDS, type Afloat, type Ctx, type GameEvents, type GameState, type LightId, type Sites, type Surface, type World } from '../src/core/types';
 import { create } from '../src/audio';
+import { Bank } from '../src/audio/bank';
+import { Mixer } from '../src/audio/mixer';
+import { Music } from '../src/audio/music';
+import { TUNES, playSet, type Band } from '../src/audio/trad';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -23,6 +27,7 @@ function island(quality: Ctx['quality'] = 'high') {
   const object = new THREE.Object3D();
   object.userData.thorn = { position: spot(-100, 60).position };
   object.userData.groves = [{ x: 60, z: 160, r: 14 }];
+  object.userData.pub = { x: 200, y: 50, z: 200 };
   object.userData.falls = [{ x: -60, y: 50, z: 100, size: 0.6 }];
   const world = { sites, heightAt, object } as unknown as World;
   const ctx = { camera, seed: 'demo', rng: (n: string) => makeRng('demo', n), quality, events, world } as unknown as Ctx;
@@ -64,9 +69,36 @@ const cues: Record<string, (i: Isle, n: number) => void> = {
   turn: (i) => i.events.emit('tide:turned', { position: HERE(i) }),
   mount: (i) => { i.state.player.riding = true; i.events.emit('pony:mount', { position: HERE(i) }); },
   dismount: (i) => { i.state.player.riding = false; i.state.player.velocity.set(0, 0, 0); i.events.emit('pony:dismount', { position: HERE(i) }); },
+  field: (i) => { i.ctx.world!.sites.pitch = { position: HERE(i), yaw: 0, length: 90, width: 60 }; },
+  kick: (i, n) => i.events.emit('gaa:kick', { position: HERE(i), power: n, from: 'ground' }),
+  puck: (i, n) => i.events.emit('gaa:puck', { position: HERE(i), power: n }),
+  bounce: (i, n) => i.events.emit('gaa:bounce', { position: HERE(i).add(V(4, 0, -6)), speed: n, ball: 'football' }),
+  sliotar: (i, n) => i.events.emit('gaa:bounce', { position: HERE(i).add(V(4, 0, -6)), speed: n, ball: 'sliotar' }),
+  hands: (i) => i.events.emit('gaa:catch', { position: HERE(i) }),
+  solo: (i) => i.events.emit('gaa:solo', { position: HERE(i) }),
+  post: (i, n) => i.events.emit('gaa:post', { position: HERE(i).add(V(0, 5, -25)), speed: n }),
+  net: (i, n) => i.events.emit('gaa:net', { position: HERE(i).add(V(0, 1, -18)), speed: n }),
+  referee: (i) => i.events.emit('gaa:whistle', { position: HERE(i).add(V(6, 1, -6)) }),
+  score: (i, n) => i.events.emit('gaa:score', { position: HERE(i).add(V(0, 2, -20)), kind: (['point', 'two', 'goal', 'wide', 'saved'] as const)[n]! }),
+  title: (i, n) => { i.state.title = !!n; },
+  boat: (i) => { i.state.player.boat = { speed: 2.4 } as Afloat; i.events.emit('boat:launch', { position: HERE(i) }); },
+  stroke: (i, n) => i.events.emit('boat:stroke', { position: HERE(i), effort: n }),
+  pot: (i) => i.events.emit('boat:pot', { position: HERE(i).add(V(1.4, 0, 0)), index: 0, found: true }),
+  ashore: (i) => { i.state.player.boat = null; i.events.emit('boat:land', { position: HERE(i) }); },
+  howl: (i) => i.events.emit('dog:bark', { position: HERE(i).add(V(3, 0, -4)), kind: 'howl' }),
+  session: (i) => i.events.emit('session:start', { position: HERE(i).add(V(0, 0, -6)) }),
+  sessionstop: (i) => i.events.emit('session:stop', {}),
+  walkaway: (i, n) => { i.state.player.position.set(0, 60 - (60 + n) / 5, 60 + n); i.place(); },
+  used: (i, n) => i.events.emit('place:used', { kind: (['well', 'ogham', 'pub', 'sit', 'castle', 'currach'] as const)[n]!, position: HERE(i).add(V(1, 0, -2)) }),
+  photo: (i, n) => i.events.emit('photo:taken', { kind: null, first: !!n }),
+  named: (i) => i.events.emit('place:named', { position: HERE(i) }),
   vault: (i) => i.events.emit('pony:jump', { position: HERE(i) }),
   touch: (i, n) => i.events.emit('player:land', { position: HERE(i), surface: 'grass', speed: n }),
   grove: (i, n) => { i.state.player.position.set(60 - n, i.ctx.world!.heightAt(60 - n, 160), 160); i.place(); },
+  pub: (i, n) => { i.state.player.position.set(200 - n, i.ctx.world!.heightAt(200 - n, 200), 200); i.place(); },
+  /** Into the pub's room, which is somewhere else altogether, and out again. 1 brings the session along. */
+  enter: (i, n) => { i.events.emit('pub:in', { position: HERE(i) }); i.state.inside = true; i.state.player.position.set(600, -40, 600); i.place(); if (n) { cues.sessionstop!(i, 0); cues.session!(i, 0); } },
+  leave: (i, n) => { i.events.emit('pub:out', { position: HERE(i) }); i.state.inside = false; cues.pub!(i, 5); if (n) { cues.sessionstop!(i, 0); cues.session!(i, 0); } },
   fall: (i, n) => { i.state.player.position.set(-60 - n, i.ctx.world!.heightAt(-60 - n, 100), 100); i.place(); },
   finale: (i, n) => { i.state.finale = n; },
   splash: (i, n) => i.events.emit('player:splash', { position: HERE(i).add(V(n, 0, 0)) }),
@@ -95,7 +127,7 @@ async function render(script: Script) {
   audio.setVolume(1, script.music ?? 1, script.effects ?? 1);
   audio.solo(script.solo);
   const heard: [string, number][] = [];
-  for (const name of ['ending:gap', 'ending:resolved', 'whistle:answered'] as (keyof GameEvents)[]) isle.events.on(name, () => heard.push([name, ac.currentTime]));
+  for (const name of ['ending:gap', 'ending:resolved', 'whistle:answered', 'music:tune'] as (keyof GameEvents)[]) isle.events.on(name, (e) => heard.push([name + (Object.keys(e).length ? ' ' + JSON.stringify(e) : ''), ac.currentTime]));
   const todo = [...script.cues].sort((a, b) => a[0] - b[0]);
   let stride = 0;
   /** The pony's feet, timed as its legs are: how many to a stride, where in it each lands, and strides a second. */
@@ -163,6 +195,26 @@ async function replay(trace: Trace, from: number, to: number, solo?: { music?: n
   return { rate, heard: [], pcm: pack(out) };
 }
 
+/* ---------- the session ---------- */
+
+/** Render one old tune, with a whole band or with one player and no ornaments, to check it against its notation. */
+async function tune(names: string[], who: string[], plain: boolean, times: number) {
+  const rate = 44100;
+  const rng = makeRng('demo', 'session');
+  const bank = new Bank(makeRng('demo', 'audio'), [0, 1, 2, 1], false);
+  while (!bank.work(1000));
+  const set = TUNES.filter((t) => names.includes(t.name));
+  const melody = who as Band['melody'];
+  const piece = playSet(set, { band: { melody, drum: true, strings: true, harp: true, drones: who.includes('pipes'), reeds: !who.includes('concertina') }, times, plain }, rng);
+  const beat = 60 / piece.bpm;
+  const ac = new OfflineAudioContext(2, Math.ceil((piece.length * beat + 1) * rate), rate);
+  const mixer = new Mixer(ac, bank, rng);
+  const music = new Music(mixer, bank, rng, new EventBus(), [0, 1, 2, 1], undefined);
+  for (const n of piece.notes.sort((a, b) => a.at - b.at)) music.strike(n, 0.1 + n.at * beat, beat);
+  const out = await ac.startRendering();
+  return { rate, heard: piece.notes.filter((n) => n.part === who[0]).map((n) => [n.midi, +(0.1 + n.at * beat).toFixed(3), +(n.length * beat).toFixed(3)]), pcm: pack(out) };
+}
+
 /* ---------- the desk ---------- */
 
 const live = island();
@@ -221,4 +273,4 @@ const loop = (t: number) => {
 requestAnimationFrame(loop);
 for (const name of ['ending:gap', 'ending:resolved', 'whistle:answered'] as const) live.events.on(name, () => { $('log').textContent += ` ${name}`; });
 
-Object.assign(window, { __demo: { render, replay, audio, live } });
+Object.assign(window, { __demo: { render, replay, tune, audio, live } });

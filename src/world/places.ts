@@ -909,7 +909,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     const sl = island.slopeAt(x, z);
     // more of them on broken ground and along the tide line
     if (r() > 0.12 + sl * 3.2 + (y < 3.5 ? 0.5 : 0) + (y > 80 ? 0.35 : 0) || sl > 0.42 || taken(x, z)) continue;
-    const w = 0.5 + Math.pow(r(), 3.2) * 3.6, b = near(x, z);
+    const w = Math.min(0.5 + Math.pow(r(), 3.2) * 3.6, island.strandAt(x, z) ? 1.05 : 9), b = near(x, z);
     b.at(x, y, z, 0);
     b.set(Surf.Stone, y < 3 ? 0x6c6a68 : k % 3 ? 0x83807b : 0x97938a);
     b.rock(0, -0.22 * w, 0, w, w * (0.6 + r() * 0.35), w * (0.7 + r() * 0.4));

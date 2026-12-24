@@ -589,6 +589,30 @@ export function* impulse(seconds: number, sr: number, rnd: Random): Render {
 
 /* ---------- weather and water ---------- */
 
+/** A low room with a boarded floor and a dresser full of plates: over almost as soon as it has begun. */
+export function* parlour(sr: number, rnd: Random): Render {
+  const n = Math.floor(0.42 * sr);
+  const chans: Float32Array[] = [];
+  for (let c = 0; c < 2; c++) {
+    const x = new Float32Array(n);
+    const body = new Biquad(sr, 'band', 620, 0.4), top = new Biquad(sr, 'band', 2400, 0.6), cut = new Biquad(sr, 'high', 140);
+    for (let i = 0; i < n; i++) {
+      const t = i / sr, w = rnd() * 2 - 1;
+      x[i] = cut.run(body.run(w) * Math.exp(-t / 0.055) + top.run(w) * 0.55 * Math.exp(-t / 0.03)) * smooth(0.003, 0.014, t);
+      if (i % (SLICE * 2) === 0) yield;
+    }
+    // Two walls, the ceiling, the other two walls.
+    for (const [ms, a] of [[4.1, 0.75], [6.8, -0.6], [9.7, 0.5], [13.9, -0.4], [19.3, 0.28]] as const) x[Math.floor((ms / 1000) * (1 + 0.13 * c) * sr)]! += a;
+    tail(x, sr * 0.08);
+    chans.push(x);
+  }
+  let e = 0;
+  for (const c of chans) for (let i = 0; i < n; i++) e += c[i]! * c[i]!;
+  const k = 1 / Math.sqrt(e / 2);
+  for (const c of chans) for (let i = 0; i < n; i++) c[i]! *= k;
+  return chans;
+}
+
 export type Loop = 'noise' | 'surf' | 'rain' | 'fire';
 export function* loop(kind: Loop, seconds: number, sr: number, rnd: Random): Render {
   const over = Math.floor(sr * 1.2);
@@ -1081,7 +1105,7 @@ export type Foley =
   | 'dig' | 'shake' | 'pat' | 'flame-on' | 'flame-off' | 'brazier' | 'lamp' | 'splash' | 'cloth' | 'land' | 'page' | 'click' | 'shard' | 'beam' | 'tide' | 'door'
   | 'drip' | 'weed' | 'pool' | 'timber' | 'whale-fall' | 'flock' | 'ribbons'
   | 'oar' | 'pull' | 'lap'
-  | 'knock' | 'shutter' | 'fingers'
+  | 'knock' | 'shutter' | 'fingers' | 'latch-in' | 'latch-out' | 'tick' | 'tock' | 'board' | 'ember'
   | 'boot' | 'ash' | 'football' | 'sliotar' | 'hands' | 'post' | 'net' | 'referee'
   | 'hoof-grass' | 'hoof-rock' | 'hoof-sand' | 'hoof-water' | 'hooves' | 'tack' | 'clash';
 
@@ -1158,6 +1182,35 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
     case 'lap': out = make(0.7); yield* swell(out, 0, 0.4, 420, 1300, 0.7, 0.8, 0.4); for (let b = 0; b < 5; b++) bubble(out, sr, 0.02 + 0.4 * rnd(), 260 + 480 * rnd(), 0.035, 0.4 * rnd()); break;
     // Knuckles on a thick door, with a room behind it. Three, and a wait.
     case 'knock': out = make(1.5); for (const t of [0.02, 0.24, 0.47]) { yield* modes(out, sr, [{ hz: 168 * v(0.03), amp: 1, decay: 0.09 }, { hz: 331 * v(0.03), amp: 0.7, decay: 0.06 }, { hz: 690 * v(0.04), amp: 0.4, decay: 0.03 }], rnd, t); burst(out, sr, rnd, t, 1500, 0.8, 0.004, 0.8); } break;
+    // A thumb on the latch, one dry hinge, and a door that closes itself against the weather.
+    case 'latch-in':
+    case 'latch-out': {
+      const going = kind === 'latch-out';
+      out = make(1.9);
+      burst(out, sr, rnd, 0.01, 1900, 3, 0.006, 1.1); burst(out, sr, rnd, 0.06, 1150, 4, 0.011, 1.5); thud(out, 0.06, 210, 0.012, 0.4);
+      yield* cry(out, sr, rnd, 0.17, {
+        seconds: going ? 0.5 : 0.62, rough: 0.55, breath: 0.03, slope: 0.4,
+        hz: (u) => (going ? 150 - 55 * u : 88 + 74 * u) + 12 * Math.sin(u * 15), env: (u) => bump(u, 0.25, 0.4) * 0.3,
+        throat: () => [[560, 90, 1], [1240, 140, 0.8], [2250, 260, 0.4]],
+      });
+      const shut = going ? 0.95 : 1.12;
+      yield* modes(out, sr, [{ hz: 128, amp: 1, decay: 0.16 }, { hz: 254, amp: 0.75, decay: 0.12 }, { hz: 471, amp: 0.4, decay: 0.07 }], rnd, Math.floor(shut * sr));
+      burst(out, sr, rnd, shut, 620, 0.7, 0.018, 1.3); burst(out, sr, rnd, shut + 0.055, 1500, 4, 0.009, 1);
+      break;
+    }
+    // A wall clock that has never been in a hurry.
+    case 'tick':
+    case 'tock': {
+      const low = kind === 'tock' ? 0.8 : 1;
+      out = make(0.35);
+      yield* modes(out, sr, [{ hz: 412 * low, amp: 0.8, decay: 0.09 }, { hz: 1130 * low, amp: 0.6, decay: 0.045 }, { hz: 2460 * low, amp: 0.3, decay: 0.02 }], rnd);
+      burst(out, sr, rnd, 0, 2700 * low, 1.6, 0.003, 1); burst(out, sr, rnd, 0.021, 1700 * low, 1.6, 0.003, 0.35);
+      break;
+    }
+    // One floorboard with something to say.
+    case 'board': out = make(0.8); yield* cry(out, sr, rnd, 0.02, { seconds: 0.42 * v(0.3), rough: 0.6, breath: 0.02, slope: 0.35, hz: (u) => 74 + 58 * Math.sin(Math.PI * u) + 10 * Math.sin(u * 19), env: (u) => bump(u, 0.2, 0.45) * (0.6 + 0.4 * Math.sin(u * 16) ** 2), throat: () => [[430, 80, 1], [980, 130, 0.8], [1900, 260, 0.35]] }); break;
+    // Turf does not crack like wood. It ticks, and settles.
+    case 'ember': out = make(0.6); grains(out, 5, 0, 0.16, 1500, 3800, 2, 0.9, 0.003); if (rnd() < 0.5) yield* swell(out, 0.08, 0.3, 260, 900, 0.6, 0.5, 0.5); break;
     // Mirror up, light in, mirror down.
     case 'shutter': out = make(0.3); burst(out, sr, rnd, 0, 2600, 1, 0.004, 1.2); burst(out, sr, rnd, 0.012, 900, 1.2, 0.007, 0.8); burst(out, sr, rnd, 0.085, 3100, 1, 0.004, 1.3); burst(out, sr, rnd, 0.098, 700, 1.2, 0.009, 0.9); break;
     // Fingertips finding the cuts on a stone, one after the other.

@@ -16,6 +16,8 @@ fs.mkdirSync(out, { recursive: true });
 
 for (const { name, seed, lit } of all.filter((s) => !only.length || only.includes(s.name))) {
   try { fs.mkdirSync(path.join(out, `claim-${name}`)); } catch { continue; }
+  // Whatever an interrupted run left is kept: those frames are played through again, but not drawn.
+  const have = fs.existsSync(path.join(out, name)) ? fs.readdirSync(path.join(out, name)).length : 0;
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--allow-file-access-from-files'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on('pageerror', (e) => console.error(name, e.message));
@@ -29,6 +31,10 @@ for (const { name, seed, lit } of all.filter((s) => !only.length || only.include
   const frames = await page.evaluate((n) => window.__roll(n), name);
   fs.mkdirSync(path.join(out, name), { recursive: true });
   for (let i = 0; i < frames; i++) {
+    if (i < have - 1) {
+      await page.evaluate((i) => { const r = window.__sk.renderer, { render } = r; r.render = () => {}; window.__frame(i); r.render = render; }, i);
+      continue;
+    }
     const url = await page.evaluate((i) => { window.__frame(i); return window.__sk.renderer.domElement.toDataURL('image/jpeg', 0.94); }, i);
     fs.writeFileSync(path.join(out, name, `${String(i).padStart(4, '0')}.jpg`), Buffer.from(url.split(',')[1], 'base64'));
   }

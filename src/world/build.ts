@@ -330,21 +330,21 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
         if (sf < 0.5) { // old paint: runs, chips, salt
           float run = smoothstep(0.50, 0.72, nc) * 0.5;
           bc *= 0.90 + 0.18 * nb;
-          bc = mix(bc, vec3(0.23, 0.19, 0.15), run * 0.35);
-          bc = mix(bc, vec3(0.30, 0.28, 0.26), smoothstep(0.66, 0.70, nb * 0.6 + na * 0.4) * 0.7);
+          bc = mix(bc, vec3(0.23, 0.19, 0.15), run * 0.35 * (1.0 - aRoom.w));
+          bc = mix(bc, vec3(0.30, 0.28, 0.26), smoothstep(0.66, 0.70, nb * 0.6 + na * 0.4) * 0.7 * (1.0 - aRoom.w));
         } else if (sf < 1.5) { // stone: lichen on top and to the weather
           vec2 ed = abs(vEdge) + (texture2D(tNoise, tq * 0.20).r - 0.5) * 0.12;
           bc *= 1.0 - 0.72 * smoothstep(0.76, 1.06, length(pow(max(ed, 0.0), vec2(5.0))) * 0.9 + 0.12);
           float fine = texture2D(tNoise, tq * 1.3).a;
           bc *= 0.80 + 0.40 * (nb * 0.5 + fine * 0.5);
-          float li = smoothstep(0.55, 0.68, na * 0.7 + nb * 0.3);
+          float dry = 1.0 - aRoom.w, li = smoothstep(0.55, 0.68, na * 0.7 + nb * 0.3) * dry; // nothing grows on stone indoors
           bc = mix(bc, vec3(0.42, 0.42, 0.36), li * 0.32);
-          bc = mix(bc, vec3(0.46, 0.30, 0.08), smoothstep(0.64, 0.72, texture2D(tNoise, tq * 0.11 + 0.4).r * 0.75 + nb * 0.25) * 0.42);
+          bc = mix(bc, vec3(0.46, 0.30, 0.08), smoothstep(0.64, 0.72, texture2D(tNoise, tq * 0.11 + 0.4).r * 0.75 + nb * 0.25) * 0.42 * dry);
           { // weed and wet below the tide line
             float hi = vWP.y + (nb - 0.5) * 0.7, weed = smoothstep(0.42, 0.02, hi) * smoothstep(0.30, 0.55, fine * 0.5 + nb * 0.5);
             bc *= mix(1.0, 0.50, smoothstep(0.85, 0.45, hi));
             bc = mix(bc, mix(vec3(0.055, 0.060, 0.018), vec3(0.085, 0.120, 0.022), fine), weed * 0.85); }
-          bc = mix(bc, vec3(0.12, 0.17, 0.045), step(0.9, vWP.y) * smoothstep(0.45, 0.92, soft.y + (nb - 0.5) * 0.5) * smoothstep(0.38, 0.56, na) * mix(0.28, 0.85, smoothstep(1.7, 3.2, vWP.y)));
+          bc = mix(bc, vec3(0.12, 0.17, 0.045), step(0.9, vWP.y) * smoothstep(0.45, 0.92, soft.y + (nb - 0.5) * 0.5) * smoothstep(0.38, 0.56, na) * mix(0.28, 0.85, smoothstep(1.7, 3.2, vWP.y)) * dry);
         } else if (sf < 2.5) { // limewash over coursed blocks
           vec2 bk = vec2(tq.x / 0.85 + floor(tq.y / 0.42) * 0.5, tq.y / 0.42);
           vec2 fb = abs(fract(bk) - 0.5);
@@ -359,7 +359,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           bc *= 0.66 + 0.62 * gr;
         } else if (sf < 4.5) {
           bc *= 0.85 + 0.3 * nb;
-          bc = mix(bc, vec3(0.27, 0.105, 0.04), smoothstep(0.58, 0.70, na) * 0.55);
+          bc = mix(bc, vec3(0.27, 0.105, 0.04), smoothstep(0.58, 0.70, na) * 0.55 * (1.0 - 0.8 * aRoom.w));
         } else if (sf < 5.5) {
           float rowl = smoothstep(0.40, 0.5, abs(fract(vWP.y / 0.22) - 0.5));
           bc *= (0.8 + 0.4 * nb) * (1.0 - 0.35 * rowl);

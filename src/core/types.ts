@@ -64,6 +64,8 @@ export interface GameState {
   cinematic: boolean;
   /** True while the title shows. */
   title?: boolean;
+  /** In the pub, out of the weather. */
+  inside?: boolean;
   player: PlayerState;
   dog: DogState;
 }
@@ -198,6 +200,9 @@ export interface GameEvents {
   /** The keepers' session outside the pub, after the last lamp. */
   'session:start': { position: THREE.Vector3; players?: SessionPlayers };
   'session:stop': Record<string, never>;
+  /** The pub door, as she takes hold of it. */
+  'pub:in': { position: THREE.Vector3 };
+  'pub:out': { position: THREE.Vector3 };
   /** Audio: each beat of the session, for feet and bows. `strength` 0..1, strongest at the start of a bar. */
   'music:beat': { bar: number; beat: number; strength: number; playing?: readonly string[] };
   /** The currach. `stroke` is each time the blades bite; `effort` 0..1. */
@@ -433,6 +438,42 @@ export interface Audio extends Module {
 
 /* ---------- story ---------- */
 
+/** What there is to say in O'Malley's. */
+export interface PubWords {
+  first: StoryLine[];
+  again: StoryLine[];
+  leave: StoryLine[];
+  map: StoryLine[];
+  dresser: StoryLine[];
+  fire: StoryLine[];
+  /** Before the ending, and after it. */
+  bar: { before: StoryLine[]; after: StoryLine[] };
+  sit: StoryLine[];
+  /** In the order of the state's lights: before that lamp is lit, and after. */
+  portraits: { name: string; before: StoryLine[]; after: StoryLine[] }[];
+  /** Other ways of saying each, for the second visit and the tenth. `After` is after the ending. */
+  more?: PubMore;
+}
+
+export interface PubMore {
+  /** Coming in before any lamp is lit, when there was no music on the road. */
+  early: StoryLine[][];
+  again: StoryLine[][];
+  enterAfter: StoryLine[][];
+  leaveEarly: StoryLine[][];
+  leave: StoryLine[][];
+  leaveAfter: StoryLine[][];
+  map: StoryLine[][];
+  dresser: StoryLine[][];
+  fire: StoryLine[][];
+  barBefore: StoryLine[][];
+  barAfter: StoryLine[][];
+  sit: StoryLine[][];
+  sitAfter: StoryLine[][];
+  /** A sixth nail on the wall, lower than the rest. Nothing hangs on it until the end. */
+  nail: { before: StoryLine[]; after: StoryLine[] };
+}
+
 export interface StoryLine {
   text: string;
   /** Seconds on screen. */
@@ -506,6 +547,8 @@ export interface Story {
   race?: { ready: StoryLine[]; won: StoryLine[]; lost: StoryLine[] };
   /** The sheepdog trial: all five in the pen, or the time gone. */
   trial?: { penned: StoryLine[]; late: StoryLine[] };
+  /** Inside the pub. */
+  pub?: PubWords;
   /** The four-note tune as stone indexes, for this seed. */
   tune(rng: Rng): number[];
   /** Short lines for the end card. */

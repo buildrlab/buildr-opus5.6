@@ -9,6 +9,7 @@ import { Nearby } from './nearby';
 import { Currach } from './boat';
 import { pitchSounds } from './pitch';
 import { Saddle } from './pony';
+import { Room } from './room';
 
 type P = GameEvents['player:step']['position'];
 
@@ -65,7 +66,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   const tune = story.tune(ctx.rng('tune'));
   const { events, world } = ctx;
   const bank = new Bank(rng, tune, ctx.quality === 'low');
-  let desk: { ac: BaseAudioContext; mixer: Mixer; music: Music; ambience: Ambience; nearby: Nearby; saddle: Saddle; currach: Currach } | undefined;
+  let desk: { ac: BaseAudioContext; mixer: Mixer; music: Music; ambience: Ambience; nearby: Nearby; saddle: Saddle; currach: Currach; room: Room } | undefined;
   let last: GameState | undefined;
   let ducked = 0;
   let volume: [number, number, number] = [1, 1, 1];
@@ -84,11 +85,13 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     desk?.mixer.place(key, at, { gain, reach, room, rate, delay });
   const vary = (by: number) => 1 + (rng() * 2 - 1) * by;
 
-  const step = (surface: Surface, speed: number, weight = 1) => {
+  const step = (under: Surface, speed: number, weight = 1) => {
+    const surface = last?.inside ? 'wood' : under;
     // Left foot, right foot.
     foot = -foot || 1;
     const push = Math.min(1.25, 0.5 + speed * 0.1) * weight;
     play(surface, STEP_GAIN[surface] * push * vary(0.15), { rate: vary(0.09), pan: foot * 0.09, room: surface === 'rock' || surface === 'wood' ? 0.16 : 0.05 });
+    if (last?.inside) { desk?.room.step(push); return; }
     if (last && desk?.nearby.onSeabed(last)) play('water', 0.07 * push, { rate: 1.15 * vary(0.2), room: 0.1 });
     if (surface !== 'water' && (last?.storm ?? 0) > 0.6 && rng() < 0.3) play('water', 0.05 * push, { rate: 1.3 * vary(0.2) });
   };
@@ -96,6 +99,8 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   const off = [
     ...pitchSounds(events, () => desk, ctx.rng('crowd')),
     events.on('place:named', () => desk?.music.onPlace()),
+    events.on('pub:in', () => desk?.room.door(false)),
+    events.on('pub:out', () => desk?.room.door(true)),
     events.on('session:start', (e) => desk?.music.onSession(e.position, e.players)),
     events.on('boat:launch', () => { desk?.currach.launch(); desk?.music.onLaunch(); }),
     events.on('boat:stroke', (e) => { desk?.currach.stroke(e.effort); desk?.music.onStroke(); }),
@@ -178,7 +183,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       if (!desk) return;
       const d = desk.mixer.distance(e.position);
       const near = d < 900 && e.strength > 0.45;
-      desk.mixer.play(near ? 'thunder-near' : 'thunder-far', (near ? 0.85 : 0.6) * (0.4 + 0.6 * e.strength) * Math.min(1, 700 / (d + 300)) * (desk.music.waiting ? 0.2 : 1), {
+      desk.mixer.play(near ? 'thunder-near' : 'thunder-far', (near ? 0.85 : 0.6) * (0.4 + 0.6 * e.strength) * Math.min(1, 700 / (d + 300)) * (desk.music.waiting ? 0.2 : last?.inside ? 1.1 : 1), {
         delay: Math.min(7, d / 343), rate: vary(0.12), room: 0.3, lowpass: 500 + 9000 * Math.exp(-d / 600),
         pan: 0.6 * desk.mixer.side(e.position.x - ctx.camera.position.x, e.position.z - ctx.camera.position.z), to: desk.mixer.weather,
       });
@@ -205,6 +210,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       nearby: new Nearby(mixer, rng, world),
       saddle: new Saddle(mixer, ctx.rng('saddle')),
       currach: new Currach(mixer, ctx.rng('currach')),
+      room: new Room(mixer, ctx.rng('room'), () => world?.object?.userData.pubRoom),
     };
     mixer.volume(...volume);
     mixer.duck.gain.value = 1 - ducked;
@@ -256,8 +262,9 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     update(dt, state) {
       last = state;
       if (!desk) return;
-      const { mixer, music, ambience, nearby, saddle, currach, ac } = desk;
+      const { mixer, music, ambience, nearby, saddle, currach, room, ac } = desk;
       mixer.listen(ctx.camera);
+      mixer.inside(!!state.inside);
       music.update(state);
       saddle.update(state, dt);
       currach.update(state);
@@ -268,7 +275,8 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
         mixer.tryRoom();
         music.balance(state, ac.currentTime);
         ambience.update(state, hush);
-        nearby.update(state, hush);
+        if (!state.inside) nearby.update(state, hush);
+        room.update(state);
       }
       // Black screen: the key turns, the door gives, and somebody climbs.
       const kindle = state.cinematic && state.player.gesture === 'kindle';

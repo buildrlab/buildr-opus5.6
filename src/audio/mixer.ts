@@ -16,6 +16,8 @@ export interface PlaceOptions {
 /** The weather sits under the music, even at its worst. */
 const WEATHER = 0.5;
 const ECHO = 0.5;
+/** Indoors, anything further off than this is on the other side of a thick wall. */
+const WALLS = 11;
 
 export class Mixer {
   readonly music: GainNode;
@@ -26,6 +28,15 @@ export class Mixer {
   readonly musicRoom: GainNode;
   /** Everything passes here; scenes duck it. */
   readonly duck: GainNode;
+  /** Loops that belong out of doors. */
+  readonly open: GainNode;
+  private thatch: BiquadFilterNode;
+  private wall: GainNode;
+  private veil: BiquadFilterNode;
+  private outEcho: GainNode;
+  private inEcho: GainNode;
+  private parlour: ConvolverNode | undefined;
+  private indoors = false;
   private master: GainNode;
   private echo: ConvolverNode;
   private live = 0;
@@ -42,12 +53,19 @@ export class Mixer {
     glue.connect(limit);
     this.master = gain(0.9, glue);
     this.duck = gain(1, this.master);
-    this.music = gain(1, this.duck);
-    this.weather = gain(WEATHER, this.duck);
+    const low = (to: AudioNode) => { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 20000; f.Q.value = 0.4; f.connect(to); return f; };
+    this.veil = low(this.duck);
+    this.music = gain(1, this.veil);
+    this.wall = gain(1, this.duck);
+    this.thatch = low(this.wall);
+    this.weather = gain(WEATHER, this.thatch);
     this.effects = gain(1, this.duck);
+    this.open = gain(1, this.effects);
+    this.outEcho = gain(1, this.duck);
+    this.inEcho = gain(0, this.duck);
     this.echo = ac.createConvolver();
     this.echo.normalize = false;
-    this.echo.connect(this.duck);
+    this.echo.connect(this.outEcho);
     this.room = gain(ECHO, this.echo);
     this.musicRoom = gain(ECHO, this.echo);
     this.tryRoom();
@@ -55,8 +73,19 @@ export class Mixer {
 
   /** The echo is rendered with everything else, so it may turn up a moment late. */
   tryRoom() {
-    const room = this.bank.get('room')?.[0];
-    if (!room || this.echo.buffer) return;
+    const hills = this.bank.get('room')?.[0], small = this.bank.get('parlour')?.[0];
+    if (hills && !this.echo.buffer) this.fit(hills, this.echo);
+    // The small one costs nothing until somebody first lifts the latch.
+    if (small && this.indoors && !this.parlour) {
+      this.parlour = this.ac.createConvolver();
+      this.parlour.normalize = false;
+      this.fit(small, this.parlour);
+      this.room.connect(this.parlour); this.musicRoom.connect(this.parlour);
+      this.parlour.connect(this.inEcho);
+    }
+  }
+
+  private fit(room: AudioBuffer, echo: ConvolverNode) {
     // A convolver insists on the context's own sample rate, which differs from machine to machine.
     const { sampleRate } = this.ac;
     const step = room.sampleRate / sampleRate;
@@ -66,8 +95,24 @@ export class Mixer {
       const from = room.getChannelData(c), to = fitted.getChannelData(c);
       for (let i = 0; i < n; i++) { const x = i * step, k = Math.floor(x); to[i] = (from[k]! + (from[k + 1]! - from[k]!) * (x - k)) * step; }
     }
-    this.echo.buffer = fitted;
+    echo.buffer = fitted;
   }
+
+  /** Through the door, one way or the other. */
+  inside(on: boolean) {
+    if (on === this.indoors) return;
+    this.indoors = on;
+    this.tryRoom();
+    const t = this.ac.currentTime, ease = 0.11;
+    this.thatch.frequency.setTargetAtTime(on ? 340 : 20000, t, on ? ease : ease * 2);
+    this.wall.gain.setTargetAtTime(on ? 0.2 : 1, t, ease);
+    this.open.gain.setTargetAtTime(on ? 0 : 1, t, ease);
+    this.outEcho.gain.setTargetAtTime(on ? 0 : 1, t, ease);
+    this.inEcho.gain.setTargetAtTime(on ? 0.9 : 0, t, ease);
+  }
+
+  /** Music from the next room: only the round part of it comes through. */
+  behindDoor(on: boolean) { this.veil.frequency.setTargetAtTime(on ? 1500 : 20000, this.ac.currentTime, 0.15); }
 
   volume(master: number, music: number, effects: number) {
     const t = this.ac.currentTime;
@@ -135,13 +180,14 @@ export class Mixer {
     const dx = p.x - this.earX, dy = p.y - this.earY, dz = p.z - this.earZ;
     const d = Math.hypot(dx, dy, dz);
     const reach = o.reach ?? 12;
-    const g = (o.gain ?? 1) * (reach / (reach + d)) ** 1.25;
+    const out = this.indoors && d > WALLS;
+    const g = (o.gain ?? 1) * (reach / (reach + d)) ** 1.25 * (out ? 0.3 : 1);
     if (g < 0.003) return 0;
     const behind = dx * this.aheadX + dz * this.aheadZ < 0 ? 0.8 : 1;
     return this.play(key, g, {
       rate: o.rate, delay: o.delay, pan: this.side(dx, dz) * 0.8,
-      room: (o.room ?? 0.3) * Math.min(2.2, 0.6 + d / 45),
-      lowpass: (900 + 15000 * Math.exp(-d / 95)) * behind,
+      room: out ? 0 : (o.room ?? 0.3) * Math.min(2.2, 0.6 + d / 45),
+      lowpass: out ? 480 : (900 + 15000 * Math.exp(-d / 95)) * behind,
     });
   }
 

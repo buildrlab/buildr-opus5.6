@@ -10,7 +10,7 @@ import type { DrumKit } from './drumming';
 import { Figure, Hold } from './figure';
 import type { V3 } from '../sculpt';
 import { bake, type FolkShop, type Folk, type FolkLook } from './folk';
-import type { HairLook } from './dress';
+import type { HairLook } from './hair';
 import { rods, roundedBox } from './model';
 
 type Name = keyof SessionPlayers;
