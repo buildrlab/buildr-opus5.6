@@ -6,12 +6,15 @@ import type { DogBrain } from '../dog/brain';
 import { insideCollider } from '../nav';
 import { Flock } from './birds';
 import { Crabs, Dolphins, Hares, Seals, Sheep, Whales } from './herds';
+import { GlowWorms, Moths, Owl } from './night';
 import { Spray } from './spray';
 
 /** Stands for "when the sea has drawn back". */
 const EBB = 98;
 /** Stands for "when the finale has begun" where other flocks have a number of lights. */
 const WHEEL = 99;
+/** Stands for "during the last climb". */
+const CLIMB = 97;
 
 export class Wild {
   readonly object = new THREE.Group();
@@ -24,6 +27,11 @@ export class Wild {
   readonly dolphins: Dolphins;
   readonly whales: Whales;
   readonly spray: Spray;
+  readonly moths: Moths;
+  readonly worms: GlowWorms;
+  readonly owl: Owl;
+  /** The lantern's flame, set by the owner. */
+  readonly flame = new THREE.Vector3();
   private noticeT = 4;
   private off: (() => void)[] = [];
 
@@ -86,6 +94,11 @@ export class Wild {
     ] as const) {
       flock(sp, this.around(lamp, Math.round(n * (0.4 + 0.6 * k))), WHEEL, { fly: 1, low, high, radius: [r0, r1], wheel: true });
     }
+    flock('petrel', this.around(lamp, Math.round(18 * (0.5 + 0.5 * k))), CLIMB, { fly: 1, low: -17, high: 4, radius: [11, 30] });
+    this.moths = new Moths(ctx, world);
+    this.worms = new GlowWorms(ctx, world);
+    this.owl = new Owl(world);
+    this.object.add(this.moths.object, this.worms.mesh, this.owl.mesh);
     this.spray = new Spray(ctx.rng('spray'));
     const moor = S.lighthouses[1].position;
     const flocks = ctx.quality === 'low' ? 3 : 5;
@@ -229,15 +242,22 @@ export class Wild {
           ? st.finale > 0.12
             ? 1
             : 0
-          : this.returns[i] === EBB
-            ? st.tide < -3
+          : this.returns[i] === CLIMB
+            ? st.lit === 4
               ? 1
               : 0
-            : st.lit >= this.returns[i]
-              ? 1
-              : 0;
+            : this.returns[i] === EBB
+              ? st.tide < -3
+                ? 1
+                : 0
+              : st.lit >= this.returns[i]
+                ? 1
+                : 0;
       this.flocks[i].update(dt, st, this.world);
     }
+    this.moths.update(dt, st, this.flame);
+    this.worms.update(dt, st);
+    this.owl.update(dt, st);
     this.crabs.target = st.tide < -1.5 ? 1 : 0;
     this.crabs.update(dt, st);
     this.seals.target = st.lit >= 1 ? 1 : 0;
@@ -275,6 +295,18 @@ export class Wild {
   dispose() {
     for (const f of this.off) f();
     for (const f of this.flocks) f.dispose();
-    for (const h of [this.crabs, this.sheep, this.seals, this.hares, this.dolphins, this.whales, this.spray]) h.dispose();
+    for (const h of [
+      this.crabs,
+      this.sheep,
+      this.seals,
+      this.hares,
+      this.dolphins,
+      this.whales,
+      this.spray,
+      this.moths,
+      this.worms,
+      this.owl,
+    ])
+      h.dispose();
   }
 }

@@ -29,7 +29,16 @@ export async function savePostcard(view: HTMLCanvasElement, seed: string): Promi
   const blob = await new Promise<Blob | null>((done) => card.toBlob(done, 'image/jpeg', 0.92));
   if (!blob) return 'That one did not come out. Try again.';
 
-  const name = `skerrylight-${seed}.jpg`;
+  return keep(blob, `skerrylight-${seed}.jpg`);
+}
+
+/** The chart as a picture to keep. */
+export async function saveChart(chart: HTMLCanvasElement, seed: string): Promise<string> {
+  const blob = await new Promise<Blob | null>((done) => chart.toBlob(done, 'image/jpeg', 0.92));
+  return blob ? keep(blob, `skerrylight-chart-${seed}.jpg`) : 'That one did not come out. Try again.';
+}
+
+async function keep(blob: Blob, name: string): Promise<string> {
   try {
     const host = (window as unknown as { claude?: { use(name: string): Promise<Downloads | null> } }).claude;
     if (host) {

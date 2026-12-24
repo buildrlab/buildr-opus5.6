@@ -29,27 +29,41 @@ vec3 stars(vec3 d) {
   c += vec3(0.20, 0.27, 0.45) * band * smoothstep(0.10, 0.55, n) * 0.9;
   return c;
 }
-float bell(float x) { return tanh(1.2 * x) * 0.886; }
+/** Cubic smoothing of a coarse level of the noise: no creases between its texels */
+float soft(vec2 uv) {
+  const float L = 3.0; const float N = TEX / 8.0;
+  vec2 st = uv * N - 0.5, i = floor(st), f = st - i, f2 = f * f, f3 = f2 * f;
+  vec2 w0 = (1.0 - f) * (1.0 - f) * (1.0 - f), w1 = 4.0 - 6.0 * f2 + 3.0 * f3, w3 = f3, w2 = 6.0 - w0 - w1 - w3;
+  vec2 g0 = w0 + w1, g1 = w2 + w3, a = (i - 0.5 + w1 / g0) / N, b = (i + 1.5 + w3 / g1) / N;
+  return (g0.y * (g0.x * textureLod(tNoise, a, L).r + g1.x * textureLod(tNoise, vec2(b.x, a.y), L).r) + g1.y * (g0.x * textureLod(tNoise, vec2(a.x, b.y), L).r + g1.x * textureLod(tNoise, b, L).r)) / 36.0;
+}
+float erf(float x) {
+  float a = abs(x), t = 1.0 / (1.0 + 0.47047 * a);
+  return sign(x) * (1.0 - t * (0.3480242 + t * (-0.0958798 + t * 0.7478556)) * exp(-a * a));
+}
+/** Light curtains. Each step adds the exact light between itself and the last one, so the steps leave
+    neither lines nor grain. */
 vec3 aurora(vec3 d) {
-  float last = 0.0;
   vec3 sum = vec3(0.0);
-  float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-  for (int i = 0; i < AURORA; i++) {
-    float h = 0.7 + (float(i) + 0.33 * jit) * (1.65 / float(AURORA));
-    vec3 p = d * (h / (d.y + 0.10));
-    float t = aTime * 0.012;
-    float w = texture2D(tNoise, p.xz * 0.045 + vec2(t, -t * 0.6)).r - 0.5;
-    float ribbon = texture2D(tNoise, vec2(p.x * 0.05 + w * 0.8 + t * 0.4, p.z * 0.11 + w * 1.3)).r;
-    // the curtain is thinner than a step: average it over the step instead of sampling it
-    float x = (ribbon - 0.5) * 24.0, x0 = i == 0 ? x + 0.01 : last, dx = x - x0;
-    float line = abs(dx) < 0.02 ? exp(-x * x) : (bell(x) - bell(x0)) / dx;
-    last = x;
-    float rays = 0.50 + 1.0 * texture2D(tNoise, vec2(p.x * 0.36 + w * 3.0, p.z * 0.36) + t).r;
-    float e = (float(i) + 0.33 * jit) / float(AURORA);
-    vec3 c = mix(vec3(0.10, 1.0, 0.52), mix(vec3(0.16, 0.55, 1.0), vec3(0.85, 0.25, 0.9), smoothstep(0.5, 1.0, e)), smoothstep(0.15, 0.6, e));
-    sum += c * line * rays * exp(-e * 2.4) * smoothstep(0.0, 0.08, e + 0.03);
+  float t = aTime * 0.012, x0 = 0.0, inv = 1.0 / (d.y + 0.10);
+  vec2 dp = d.xz * (1.65 / float(AURORA)) * inv, p = d.xz * 0.7 * inv - dp;
+  // noise much coarser than a step, or its texels and the steps beat against each other as fine lines
+  float lod = log2(max(length(dp) * TEX, 1e-4));
+  for (int i = -1; i <= AURORA; i++) {
+    float w = soft(p * 0.045 + vec2(t, -t * 0.6)) - 0.5;
+    float x = (soft(vec2(p.x * 0.05 + w * 0.8 + t * 0.4, p.y * 0.11 + w * 1.3)) - 0.5) * 26.0;
+    if (i >= 0) {
+      float dx = x - x0, m = 0.5 * (x + x0), line = abs(dx) < 0.05 ? exp(-m * m) : 0.8862 * (erf(x) - erf(x0)) / dx;
+      if (line > 0.001) {
+        float e = float(i) / float(AURORA);
+        float rays = 0.50 + 1.0 * textureLod(tNoise, p * 0.36 + vec2(w * 3.0, 0.0) + t, max(0.0, lod + 1.4)).r;
+        vec3 c = mix(vec3(0.10, 1.0, 0.52), mix(vec3(0.16, 0.55, 1.0), vec3(0.85, 0.25, 0.9), smoothstep(0.5, 1.0, e)), smoothstep(0.15, 0.6, e));
+        sum += c * line * rays * exp(-e * 2.4) * smoothstep(0.0, 0.10, e);
+      }
+    }
+    x0 = x; p += dp;
   }
-  return sum * (4.4 / float(AURORA)) * smoothstep(0.03, 0.30, d.y);
+  return sum * (4.6 / float(AURORA)) * smoothstep(0.03, 0.30, d.y);
 }
 void main() {
   vec3 d = normalize(vDir);
@@ -111,7 +125,7 @@ export class Sky {
   readonly object: THREE.Mesh;
   constructor(clouds: CloudMap['uniforms'], aurora: number) {
     const m = new THREE.ShaderMaterial({
-      uniforms: { ...shared, ...clouds }, defines: { AURORA: aurora },
+      uniforms: { ...shared, ...clouds }, defines: { AURORA: aurora, TEX: `${(shared.tNoise.value!.image as { width: number }).width}.0` },
       vertexShader: /* glsl */ `varying vec3 vDir; void main() {
         vDir = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }`,
       fragmentShader: frag, side: THREE.BackSide, depthWrite: false, fog: false,

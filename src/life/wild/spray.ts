@@ -27,25 +27,25 @@ export class Spray {
       uniforms: { uLight: { value: new THREE.Color(0.85, 0.9, 0.95) } },
       transparent: true,
       depthWrite: false,
-      vertexShader: `attribute vec4 aA; attribute vec4 aB; attribute vec3 aV; varying vec2 vUv; varying float vA; varying float vS;
-        void main(){ vUv = uv * 2.0 - 1.0; float t = aB.x / aB.y; vS = fract(aA.x * 3.7 + aA.z * 1.3);
+      vertexShader: `attribute vec4 aA; attribute vec4 aB; attribute vec3 aV; varying vec2 vUv; varying float vA; varying float vS; varying float vF;
+        void main(){ vUv = uv * 2.0 - 1.0; vF = step(aA.w, 0.045); float t = aB.x / aB.y; vS = fract(aA.x * 3.7 + aA.z * 1.3);
           vA = t >= 1.0 ? 0.0 : aB.w * smoothstep(0.0, 0.08, t) * pow(1.0 - t, 1.4);
-          float s = t >= 1.0 ? 0.0 : aA.w * (0.35 + 1.1 * sqrt(t));
+          float s = t >= 1.0 ? 0.0 : aA.w * mix(0.35 + 1.1 * sqrt(t), 0.8, vF);
           vec4 c;
           if (aB.z > 0.5) c = viewMatrix * vec4(aA.xyz + vec3(vUv.x, 0.0, vUv.y) * s, 1.0);
           else { c = viewMatrix * vec4(aA.xyz, 1.0);
             vec2 v = (viewMatrix * vec4(aV, 0.0)).xy; float l = length(v); vec2 d = l > 0.01 ? v / l : vec2(0.0, 1.0);
-            float k = min(l * 0.09, 1.1);
-            c.xy += (d * vUv.y * (1.0 + k) + vec2(d.y, -d.x) * vUv.x * (1.0 - 0.38 * k)) * s; }
+            float k = min(l * 0.09, 1.1) + vF * l * 0.75;
+            c.xy += (d * vUv.y * (1.0 + k) + vec2(d.y, -d.x) * vUv.x * (1.0 - 0.38 * min(k, 1.1))) * s; }
           gl_Position = projectionMatrix * c; }`,
-      fragmentShader: `varying vec2 vUv; varying float vA; varying float vS; uniform vec3 uLight;
+      fragmentShader: `varying vec2 vUv; varying float vA; varying float vS; varying float vF; uniform vec3 uLight;
         float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
         float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(h(i), h(i + vec2(1,0)), f.x), mix(h(i + vec2(0,1)), h(i + vec2(1,1)), f.x), f.y); }
         void main(){ float d = length(vUv); vec2 q = vUv * 2.2 + vS * 60.0;
           float w = n(q) * 0.55 + n(q * 2.3) * 0.3 + n(q * 5.1) * 0.15;
           float a = smoothstep(1.0, 0.1, d) * smoothstep(0.22, 0.72, w + 0.28 * (1.0 - d)) * vA;
-          if (a < 0.004) discard;
+          a = mix(a, smoothstep(1.0, 0.3, d) * vA * 0.85, vF); if (a < 0.004) discard;
           gl_FragColor = vec4(uLight * (0.72 + 0.5 * w), a); }`,
     });
     this.mesh = new THREE.InstancedMesh(this.geo, this.mat, N);

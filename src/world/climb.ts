@@ -15,7 +15,7 @@ export class Climb {
   /** Middle of the old lens, and the way it faces */
   readonly eye = new THREE.Vector3();
   eyeYaw = 0;
-  private lamps: { x: number; z: number; on: number; lit: boolean }[] = [];
+  lamps: { x: number; z: number; on: number; lit: boolean }[] = [];
   private on: THREE.InstancedBufferAttribute;
   private onPool: THREE.InstancedBufferAttribute;
   private flash = { value: 0 };

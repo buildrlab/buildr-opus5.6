@@ -10,7 +10,7 @@ import type { Rng } from '../../core/rng';
 import { clamp, damp, smooth, wrapAngle } from '../rig';
 import { evenAxis, sculpt, type Prim, type V3 } from '../sculpt';
 
-export type Species = 'gull' | 'gannet' | 'puffin' | 'wader' | 'lark';
+export type Species = 'gull' | 'gannet' | 'puffin' | 'wader' | 'lark' | 'owl' | 'petrel';
 
 interface Look {
   length: number;
@@ -153,6 +153,54 @@ const LOOKS: Record<Species, Look> = {
     tailColor: 0x5f4526,
     neck: [0, 0.01, 0.035],
   },
+  owl: {
+    length: 0.36,
+    span: 0.46,
+    chord: 0.2,
+    legs: 0.07,
+    cell: 0.0125,
+    prims: [
+      P(0, [0, 0, 0.04], [0, -0.01, -0.12], 0.075, 0.035, 0.03),
+      P(0, [0, 0.015, 0.08], [0, 0.02, 0.11], 0.066, 0.066, 0.05),
+      P(1, [0, 0.025, 0.125], [0, 0.025, 0.14], 0.07, 0.068, 0.02),
+      P(1, [0, 0.03, 0.2], [0, 0.01, 0.205], 0.014, 0.011, 0.012),
+    ],
+    body: (x, y, z, ny) =>
+      z > 0.165
+        ? Math.hypot(x, (y - 0.025) * 0.9) > 0.05
+          ? 0xb98a52
+          : Math.abs(x) < 0.012 && y < 0.03
+            ? 0xe3c9a0
+            : 0xfbf7ee
+        : ny > 0.2
+          ? 0xe2cda4
+          : 0xf8f3e8,
+    wingTop: 0xf3ecdc,
+    wingTip: 0xd9c6a2,
+    legColor: 0xe8dcc6,
+    tail: 0.09,
+    tailColor: 0xf3ecdc,
+    neck: [0, 0.015, 0.1],
+  },
+  petrel: {
+    length: 0.18,
+    span: 0.22,
+    chord: 0.07,
+    legs: 0.05,
+    cell: 0.009,
+    prims: [
+      P(0, [0, 0, 0.02], [0, 0, -0.06], 0.031, 0.02, 0.02),
+      P(1, [0, 0.015, 0.05], [0, 0.017, 0.058], 0.024, 0.022, 0.02),
+      P(2, [0, 0.013, 0.08], [0, 0.006, 0.096], 0.007, 0.005, 0.006),
+    ],
+    body: (_x, _y, z) => (z < -0.045 ? 0xf2f0ea : 0x24242a),
+    wingTop: 0x2b2b32,
+    wingTip: 0x1a1a1f,
+    legColor: 0x222226,
+    tail: 0.045,
+    tailColor: 0x1d1d22,
+    neck: [0, 0.01, 0.035],
+  },
 };
 
 export function birdGeometry(sp: Species): THREE.BufferGeometry {
@@ -274,7 +322,7 @@ const footDrop = (sp: Species) => LOOKS[sp].prims[0].ra + LOOKS[sp].legs * 0.72;
 /** The lamp the finale's birds circle: where it is, and how strongly it warms them. */
 const lampGlow = { value: new THREE.Vector4(0, 0, 0, 0) };
 
-function birdMaterial(sp: Species): THREE.MeshStandardMaterial {
+export function birdMaterial(sp: Species): THREE.MeshStandardMaterial {
   const L = LOOKS[sp];
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
   m.customProgramCacheKey = () => 'bird-' + sp;
@@ -525,7 +573,7 @@ export class Flock {
       else this.flyOn(b, dt, st, world);
       ball.center.copy(b.p);
       if (!frustum.intersectsSphere(ball) || d2 > this.far * this.far) continue;
-      const size = b.size * (this.opt.wheel ? 1.75 : b.sp === 'lark' ? 1.25 : 1.12);
+      const size = b.size * (this.opt.wheel ? 1.75 : b.sp === 'petrel' ? 1.9 : b.sp === 'lark' ? 1.25 : 1.12);
       e.set(-b.pitch, b.yaw, -b.roll);
       q.setFromEuler(e);
       v.copy(b.p);
@@ -620,7 +668,7 @@ export class Flock {
     b.stepA = damp(b.stepA, 0, 10, dt);
     b.head = damp(b.head, 0, 4, dt);
     b.headYaw = damp(b.headYaw, Math.sin(this.time * 0.7 + b.i * 2) * 0.35, 4, dt);
-    let speed = this.sp === 'gannet' ? 12.5 : this.sp === 'puffin' ? 13 : this.sp === 'lark' ? 4 : 9;
+    let speed = this.sp === 'gannet' ? 12.5 : this.sp === 'puffin' ? 13 : this.sp === 'lark' ? 4 : this.sp === 'petrel' ? 7.5 : 9;
     if (b.plan === 'hover') {
       // a lark climbs, hangs singing, then drops
       const cyc = (this.time * 0.05 + b.mood) % 1;
@@ -698,12 +746,12 @@ export class Flock {
     const dist = w.length() || 1;
     w.multiplyScalar(speed / dist);
     // a gale tosses them about
-    const toss = st.storm * (this.opt.wheel ? 0.5 : 3.2);
+    const toss = this.sp === 'petrel' ? 4.5 : st.storm * (this.opt.wheel ? 0.5 : 3.2);
     const drift = this.opt.wheel ? 0.1 : 0.8;
     w.x += toss * Math.sin(this.time * 1.3 + b.i * 2.1) - st.wind.x * drift;
     w.y += toss * 0.7 * Math.sin(this.time * 1.9 + b.i * 3.7);
     w.z += toss * Math.cos(this.time * 1.1 + b.i * 1.7) - st.wind.z * drift;
-    const steer = b.plan === 'land' ? 2.6 : 0.9;
+    const steer = b.plan === 'land' || this.sp === 'petrel' ? 2.6 : 0.9;
     const ox = b.v.x;
     const oz = b.v.z;
     b.v.lerp(w, 1 - Math.exp(-steer * dt));
@@ -725,10 +773,14 @@ export class Flock {
     b.roll = damp(b.roll, clamp(turn * 0.95, -1.05, 1.05), 4, dt);
     const flare = b.plan === 'land' && dist < 4 ? 0.7 : 0;
     b.pitch = damp(b.pitch, clamp(b.v.y * 0.055, -0.6, 0.6) + flare, 5, dt);
-    const climb = b.v.y > 0.4 || speed < 4 || this.sp === 'puffin';
+    const climb =
+      b.v.y > 0.4 || speed < 4 || this.sp === 'puffin' || (this.sp === 'petrel' && Math.sin(this.time * 2.3 + b.i * 1.9) > -0.6);
     const burst = Math.sin(this.time * 0.6 + b.i * 2.3) > (this.sp === 'gannet' ? 0.2 : 0.55);
     b.flapA = damp(b.flapA, climb ? 1 : burst ? 0.75 : 0.03, 3, dt);
-    b.phase += dt * (this.sp === 'puffin' ? 46 : this.sp === 'wader' ? 30 : this.sp === 'gannet' ? 17 : 19) * (0.7 + 0.3 * b.flapA);
+    b.phase +=
+      dt *
+      (this.sp === 'puffin' ? 46 : this.sp === 'petrel' ? 40 : this.sp === 'wader' ? 30 : this.sp === 'gannet' ? 17 : 19) *
+      (0.7 + 0.3 * b.flapA);
   }
   private landing(b: Bird) {
     return this.opt.fly >= 1 || b.i % 5 === 0 ? 0 : 0.02;

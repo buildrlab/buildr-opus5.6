@@ -9,7 +9,7 @@ import { Post } from './core/post';
 import { makeRng } from './core/rng';
 import { LIGHT_IDS, type Ctx, type GameState, type LightId, type LightState, type Quality } from './core/types';
 import { Game } from './game/game';
-import { savePostcard } from './game/postcard';
+import { saveChart, savePostcard } from './game/postcard';
 import { lastSeed, loadSave, loadSettings, storeSave, storeSettings } from './game/save';
 import { FIRST_ISLAND, newSeed, seedFromAddress, shareLink } from './game/seed';
 import { create as createLife } from './life';
@@ -203,11 +203,26 @@ async function start(): Promise<void> {
         location.reload();
       },
       photo: openPhoto,
+      chart: openChart,
       unstick: () => {
         pause(false);
         game.backToPath();
       },
     });
+  };
+
+  let charting = false;
+  const closeChart = () => {
+    charting = input.tabOpensChart = false;
+    pause(false);
+  };
+  const openChart = () => {
+    input.releaseMouse();
+    input.captureMouse = false;
+    pause(true);
+    charting = input.tabOpensChart = true;
+    const picture = game.drawChart();
+    ui.chart(picture, { save: () => saveChart(picture, seed), close: closeChart });
   };
 
   let photographing = false;
@@ -283,8 +298,13 @@ async function start(): Promise<void> {
     const free = game.started && !state.cinematic && !ui.reading;
     if (input.take('pause')) {
       if (photographing) closePhoto();
+      else if (charting) closeChart();
       else if (paused) pause(false);
       else if (game.started && !ui.reading) openMenu();
+    }
+    if (input.take('chart')) {
+      if (charting) closeChart();
+      else if (free && !paused && !photographing) openChart();
     }
     if (input.take('photo') && free && !paused && !photographing) openPhoto();
     if (paused) return;

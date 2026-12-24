@@ -67,13 +67,39 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
   const splash = (at: THREE.Vector3, n: number, up: number, sea: number) => {
     for (let i = 0; i < n; i++) bits.throw(at, 0, up, 0, up * 0.9, 0.03, WATER, sea, 0.9);
   };
+  const wetRng = ctx.rng('drops');
   mind.onDrops = (at) => {
-    v.copy(at).y -= 0.15;
-    bits.throw(v, 0, 1.2, 0, 4.6, 0.011, WATER, dog.position.y, 0.6);
+    // From the whole coat, flung outwards round the line of his back: a few drops
+    // you can follow, many fine streaks, and a mist.
+    const r = wetRng;
+    const fx = Math.sin(dog.yaw);
+    const fz = Math.cos(dog.yaw);
+    for (let i = 0; i < 8; i++) {
+      const along = -r() * 0.8;
+      const a = (r() - 0.5) * 3.6;
+      const out = Math.sin(a);
+      const up = Math.cos(a);
+      const s = 1.6 + r() * 2.2;
+      const mist = i === 0;
+      v.set(at.x + fx * along + fz * out * 0.14, at.y - 0.13 + up * 0.1, at.z + fz * along - fx * out * 0.14);
+      wild.spray.puff(
+        v.x,
+        v.y,
+        v.z,
+        (fz * out + (r() - 0.5) * 0.5) * (mist ? 0.7 : s),
+        up * (mist ? 0.5 : s * 0.75) + 0.3,
+        (-fx * out + (r() - 0.5) * 0.5) * (mist ? 0.7 : s),
+        mist ? 0.16 + r() * 0.1 : 0.009 + r() * 0.011,
+        mist ? 0.5 : 0.45 + r() * 0.3,
+        mist ? 0.16 : 1,
+      );
+    }
+    if (r() < 0.3) bits.throw(v, 0, 1.2, 0, 4.2, 0.006, WATER, dog.position.y, 0.5);
   };
 
   const wild = new Wild(ctx, world);
   object.add(wild.object);
+  wild.worms.onTrail = () => mind.lookBack();
   ctx.scene.add(object);
 
   dog.place(v.copy(world.sites.landing.position), world.sites.landing.yaw);
@@ -152,6 +178,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
       dog.update(dt);
       dogModel.detail(ctx.camera.position.distanceTo(dog.headWorld));
       bits.update(dt);
+      wild.flame.copy(keeper.flameWorld);
       wild.update(dt, st, mind);
 
       st.dog.position.copy(ride ? st.player.position : dog.position);

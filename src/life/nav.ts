@@ -65,6 +65,22 @@ export class Nav {
     return new Flow(this, goal, sea);
   }
 
+  /** The steepest metre or so on the line between two neighbouring squares, as rise over run. */
+  private steepest(a: number, b: number, run: number): number {
+    const ax = ((a % N) + 0.5) * CELL - HALF;
+    const az = (Math.floor(a / N) + 0.5) * CELL - HALF;
+    const bx = ((b % N) + 0.5) * CELL - HALF;
+    const bz = (Math.floor(b / N) + 0.5) * CELL - HALF;
+    let last = this.height[a];
+    let most = 0;
+    for (let i = 1; i <= 6; i++) {
+      const h = i === 6 ? this.height[b] : this.world.heightAt(ax + ((bx - ax) * i) / 6, az + ((bz - az) * i) / 6);
+      most = Math.max(most, Math.abs(h - last) / (run / 6));
+      last = h;
+    }
+    return most;
+  }
+
   /** Cost of stepping between neighbouring cells, or Infinity. */
   cost(a: number, b: number, diagonal: boolean, sea: number): number {
     if (this.blocked[b] && !this.trail[b]) return Infinity;
@@ -82,6 +98,12 @@ export class Nav {
       if (s > 0.78 && !t) return Infinity;
       c *= 1 + s * s * 5;
       if (t) c *= 0.55;
+      else if (s > 0.25) {
+        // Middling ground from square to square can still hide a face that no one on foot gets up.
+        const step = this.steepest(a, b, run);
+        if (step > 0.75) c += (step - 0.75) * 110;
+        if (step > 1.35) c += 400;
+      }
     }
     return c * this.weight[b];
   }
@@ -111,6 +133,8 @@ const SQ = [
 export class Flow {
   private dist = new Float32Array(N * N).fill(Infinity);
   private done = new Uint8Array(N * N);
+  /** The square to go to next from each square: the one its distance was measured through. */
+  private via = new Int32Array(N * N).fill(-1);
   private heapK: number[] = [];
   private heapV: number[] = [];
   finished = false;
@@ -186,6 +210,7 @@ export class Flow {
         const d = da + this.nav.cost(a, b, i > 3, this.sea);
         if (d < this.dist[b]) {
           this.dist[b] = d;
+          this.via[b] = a;
           this.push(d, b);
         }
       }
@@ -204,20 +229,7 @@ export class Flow {
     let cz = z;
     let gone = 0;
     while (gone < ahead) {
-      let best = this.dist[c];
-      let next = -1;
-      const ix = c % N;
-      const iz = (c / N) | 0;
-      for (let i = 0; i < 8; i++) {
-        const nx = ix + SQ[i][0];
-        const nz = iz + SQ[i][1];
-        if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
-        const b = nz * N + nx;
-        if (this.dist[b] < best) {
-          best = this.dist[b];
-          next = b;
-        }
-      }
+      const next = this.via[c];
       if (next < 0) {
         out.copy(this.goal);
         return true;

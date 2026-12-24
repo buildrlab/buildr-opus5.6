@@ -1,13 +1,13 @@
 import { clamp } from './math';
 
-export type Action = 'jump' | 'use' | 'whistle' | 'photo' | 'pause' | 'mute' | 'confirm';
+export type Action = 'jump' | 'use' | 'whistle' | 'photo' | 'pause' | 'mute' | 'confirm' | 'chart';
 export type Device = 'keyboard' | 'touch' | 'gamepad';
 
 const KEYS: Record<string, Action> = {
   Space: 'jump', KeyE: 'use', KeyF: 'use', Enter: 'confirm', NumpadEnter: 'confirm', KeyQ: 'whistle',
-  KeyP: 'photo', Escape: 'pause', KeyM: 'mute',
+  KeyP: 'photo', Escape: 'pause', KeyM: 'mute', Tab: 'chart',
 };
-const PAD: Record<number, Action> = { 0: 'jump', 2: 'use', 3: 'whistle', 8: 'photo', 9: 'pause' };
+const PAD: Record<number, Action> = { 0: 'jump', 2: 'use', 3: 'whistle', 8: 'photo', 9: 'pause', 12: 'chart' };
 
 /** Keyboard and mouse, touch, and gamepad folded into one set of intentions. */
 export class Input {
@@ -24,6 +24,8 @@ export class Input {
   invertY = false;
   /** While false, clicks do not take the mouse. Menus and cards set this. */
   captureMouse = false;
+  /** While the chart is open, Tab closes it again. */
+  tabOpensChart = false;
   onDevice: (device: Device) => void = () => {};
 
   private pressed = new Set<Action>();
@@ -47,11 +49,13 @@ export class Input {
       if (target?.matches?.('input, select, textarea')) return;
       this.setDevice('keyboard');
       this.keys.add(e.code);
+      // In a menu, Tab moves between the buttons as it does anywhere else.
+      if (e.code === 'Tab' && !this.captureMouse && !this.tabOpensChart) return;
       const action = KEYS[e.code];
       // A focused button already answers Enter and Space by itself.
       if (action && !(target?.matches?.('button, a') && (action === 'jump' || action === 'confirm'))) {
         this.pressed.add(action);
-        if (action === 'jump') e.preventDefault();
+        if (action === 'jump' || action === 'chart') e.preventDefault();
       }
       if (e.code.startsWith('Arrow')) e.preventDefault();
     });

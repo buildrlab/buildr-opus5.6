@@ -60,6 +60,8 @@ export interface KeeperModel {
   wingCloth: THREE.Mesh;
   page: THREE.Mesh;
   coat: THREE.MeshStandardMaterial;
+  /** Both eyes; squash upright to blink. */
+  eyes: THREE.Group;
   dispose(): void;
 }
 
@@ -93,7 +95,7 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   pair('coat', 'arm', [0.158, 1.352, -0.005], [0.287, 1.128, -0.018], 0.072, 0.059, 0.05, { soft: 0.025 });
   pair('coat', 'elbow', [0.292, 1.119, -0.02], [0.371, 0.927, 0.008], 0.059, 0.054, 0.03, { soft: 0.02 });
   pair('cuff', 'elbow', [0.3665, 0.938, 0.007], [0.378, 0.911, 0.01], 0.061, 0.0615, 0.008);
-  pair('skin', 'hand', [0.383, 0.897, 0.012], [0.4, 0.852, 0.022], 0.036, 0.034, 0.01, { squash: [{ n: [0.92, 0.38, 0], s: 0.7 }] });
+  pair('skin', 'hand', [0.383, 0.897, 0.012], [0.396, 0.862, 0.02], 0.034, 0.033, 0.01, { squash: [{ n: [0.92, 0.38, 0], s: 0.62 }] });
   pair('skin', 'hand', [0.385, 0.88, 0.034], [0.388, 0.846, 0.058], 0.0165, 0.014, 0.012);
   // Legs
   pair('leg', 'thigh', [0.088, 0.87, 0], [0.097, 0.5, 0.012], 0.093, 0.068, 0.02, { soft: 0.025 });
@@ -151,28 +153,113 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
     });
     return m;
   };
-  // Face in the hood: simple, warm, mostly shadow
+  /** A little round-ended rod from a to b, for fingers, brows and toggles. */
+  const rod = (a: V3, b: V3, r: number, m: THREE.Material) => {
+    v.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    const o = new THREE.Mesh(keep(new THREE.CapsuleGeometry(r, v.length(), 4, 8)), m);
+    o.quaternion.setFromUnitVectors(UP, v.normalize());
+    o.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+    return o;
+  };
+  // The face in the hood: weathered, kind, a bit amused.
   const face = new THREE.Group();
-  const skinM = std(SKIN, 0.7);
-  const fg = keep(new THREE.SphereGeometry(0.092, 20, 16));
-  fg.scale(0.94, 1.1, 0.92);
-  face.add(new THREE.Mesh(fg, skinM));
-  const nose = new THREE.Mesh(keep(new THREE.SphereGeometry(0.016, 10, 8)), skinM);
-  nose.position.set(0, -0.006, 0.088);
-  face.add(nose);
-  const dark = std(0x1a1410, 0.4);
-  const eg = keep(new THREE.SphereGeometry(0.0092, 10, 8));
+  face.add(
+    new THREE.Mesh(
+      keep(faceShape(quality === 'low' ? 26 : 44)),
+      keep(settle(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 }))),
+    ),
+  );
+  const dark = std(0x1c1210, 0.12);
+  const white = std(0xffffff, 0.3, { emissive: 0x8a8a8a });
+  const hairM = std(0x5a321c, 0.85);
+  const eyes = new THREE.Group();
+  eyes.position.set(0, 0.013, 0);
+  const eg = keep(new THREE.SphereGeometry(0.0125, 14, 12));
+  const gg = keep(new THREE.SphereGeometry(0.0032, 8, 6));
   for (const e of [1, -1]) {
     const eye = new THREE.Mesh(eg, dark);
-    eye.position.set(0.031 * e, 0.012, 0.0775);
-    face.add(eye);
+    eye.scale.set(0.86, 1.2, 0.5);
+    eye.position.set(0.0325 * e, 0, 0.0775);
+    eye.rotation.y = 0.36 * e;
+    const glint = new THREE.Mesh(gg, white);
+    glint.position.set(0.0325 * e + 0.004, 0.0062, 0.0845);
+    eyes.add(eye, glint);
+    // brows, slightly raised at the outside
+    face.add(
+      rod([0.0195 * e, 0.0405, 0.083], [0.032 * e, 0.0425, 0.08], 0.0032, hairM),
+      rod([0.032 * e, 0.0425, 0.08], [0.0455 * e, 0.0355, 0.073], 0.0027, hairM),
+    );
   }
-  const fr = keep(new THREE.SphereGeometry(0.098, 18, 8, 0, Math.PI * 2, 0, 1.05));
+  face.add(eyes);
+  const lip = std(0x8a3f30, 0.7);
+  const smile = new THREE.CatmullRomCurve3(
+    [-0.022, -0.012, 0, 0.012, 0.022].map((x) => new THREE.Vector3(x, -0.0455 + 9.5 * x * x, 0.0835 - 14 * x * x)),
+  );
+  face.add(new THREE.Mesh(keep(new THREE.TubeGeometry(smile, 14, 0.0021, 6)), lip));
+  // Hair that will not stay in the hood
+  const fr = keep(new THREE.SphereGeometry(0.0985, 22, 9, 0, Math.PI * 2, 0, 0.98));
   fr.scale(0.98, 1.08, 0.98);
-  const hair = new THREE.Mesh(fr, std(0x4a2a18, 0.9));
-  hair.rotation.x = -0.18;
+  const hair = new THREE.Mesh(fr, hairM);
+  hair.rotation.x = -0.16;
   face.add(hair);
-  put('head', face, 0, 1.575, 0.028);
+  // Locks: fat at the root, pointed at the tip, swept to one side
+  const lg = keep(new THREE.SphereGeometry(1, 10, 10));
+  const lp = lg.attributes.position;
+  for (let i = 0; i < lp.count; i++) {
+    const t = (1 - lp.getY(i)) / 2;
+    const w = 1.12 - 0.62 * t * t;
+    lp.setXYZ(i, lp.getX(i) * w - 0.35 * t * t, lp.getY(i), lp.getZ(i) * w);
+  }
+  lg.computeVertexNormals();
+  const light = std(0x744627, 0.8);
+  for (const [x, y, z, turn, tilt, len, wide] of [
+    [-0.058, 0.066, 0.056, -0.62, -0.25, 0.026, 0.017],
+    [-0.034, 0.073, 0.068, -0.4, 0.15, 0.029, 0.018],
+    [-0.008, 0.077, 0.073, -0.1, 0.4, 0.029, 0.019],
+    [0.019, 0.078, 0.071, 0.22, 0.55, 0.027, 0.018],
+    [0.045, 0.071, 0.062, 0.5, 0.6, 0.026, 0.017],
+    [-0.078, 0.036, 0.034, -1.1, -0.1, 0.035, 0.013],
+    [0.078, 0.036, 0.034, 1.1, 0.1, 0.035, 0.013],
+  ]) {
+    const lock = new THREE.Mesh(lg, Math.abs(x + 0.008) < 0.03 && x !== -0.034 ? light : hairM);
+    lock.scale.set(wide, len, 0.0085);
+    lock.rotation.set(-0.32, turn, tilt, 'YXZ');
+    lock.position.set(x, y, z);
+    face.add(lock);
+  }
+  put('head', face, 0, 1.575, 0.034);
+
+  // Fingers, loosely closed. The palm is part of the body.
+  const skinM = std(SKIN, 0.72);
+  for (const e of [1, -1]) {
+    const hand = new THREE.Group();
+    for (let f = 0; f < 4; f++) {
+      const z = 0.047 - f * 0.0175;
+      const long = [0.92, 1, 0.97, 0.8][f];
+      const k0: V3 = [0.398 * e, 0.853, z];
+      const k1: V3 = [(0.402 - 0.004 * f * 0.3) * e, 0.853 - 0.031 * long, z + 0.002];
+      const k2: V3 = [0.379 * e, 0.853 - 0.047 * long, z + 0.003];
+      const k3: V3 = [0.363 * e, 0.853 - 0.034 * long, z + 0.002];
+      const r = 0.0094 - (f === 3 ? 0.0012 : 0);
+      hand.add(rod(k0, k1, r, skinM), rod(k1, k2, r * 0.95, skinM), rod(k2, k3, r * 0.88, skinM));
+    }
+    put(e > 0 ? 'handL' : 'handR', hand, 0, 0, 0);
+  }
+  // Horn toggles down the coat and a brass buckle
+  const horn = std(0xe9d6ae, 0.45);
+  const cord = std(0x5d3a1f, 0.8);
+  for (const [bone, y, z] of [
+    ['chest', 1.318, 0.108],
+    ['spine', 1.128, 0.119],
+    ['spine', 1.06, 0.115],
+  ] as const) {
+    const t = new THREE.Group();
+    t.add(rod([-0.021, 0, 0.008], [0.021, 0, 0.008], 0.0085, horn), rod([-0.04, 0, 0], [0.04, 0, 0], 0.0042, cord));
+    put(bone, t, 0, y, z);
+  }
+  const clasp = new THREE.Mesh(keep(new THREE.TorusGeometry(0.027, 0.0062, 6, 4)), std(0xd7a84a, 0.3, { metalness: 0.7 }));
+  clasp.rotation.z = Math.PI / 4;
+  put('hips', clasp, 0, 1.013, 0.122);
 
   // Hanging cloth
   const capeRest = capeShape();
@@ -298,11 +385,51 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
     wingCloth,
     page,
     coat,
+    eyes,
     dispose() {
       for (const t of trash) t.dispose();
       rig.skeleton.dispose();
     },
   };
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+const v = new THREE.Vector3();
+
+/** One skin over cheeks, brow, nose and chin, coloured where the wind has caught it. */
+function faceShape(n: number): THREE.BufferGeometry {
+  const g = new THREE.SphereGeometry(1, n, Math.round(n * 0.8));
+  const p = g.attributes.position;
+  const c = new Float32Array(p.count * 3);
+  const col = new THREE.Color();
+  const rosy = new THREE.Color(0xd2603f);
+  const bump = (x: number, y: number, cx: number, cy: number, rx: number, ry: number) =>
+    Math.exp(-(((x - cx) / rx) ** 2) - ((y - cy) / ry) ** 2);
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i) * 0.0865;
+    const y0 = p.getY(i);
+    let y = y0 * 0.101;
+    let z = p.getZ(i) * 0.0845;
+    const jaw = smooth(0.1, -0.9, y0);
+    x *= 1 - jaw * 0.2;
+    if (z > 0) {
+      const a = Math.abs(x);
+      z += 0.0225 * bump(x, y, 0, -0.012, 0.0125, 0.0135); // nose
+      z += 0.009 * bump(x, y, 0, 0.012, 0.009, 0.022); // its bridge
+      z += 0.007 * bump(a, y, 0.043, -0.026, 0.021, 0.02); // cheeks
+      z += 0.0065 * bump(x, y, 0, -0.078, 0.023, 0.016); // chin
+      z -= 0.0075 * bump(a, y, 0.032, 0.012, 0.017, 0.015); // eye sockets
+      z += 0.004 * bump(x, y, 0, -0.056, 0.014, 0.006); // lower lip
+      const ruddy = bump(a, y, 0.046, -0.024, 0.02, 0.017) * 0.42 + bump(x, y, 0, -0.012, 0.013, 0.012) * 0.38;
+      col.copy(SKIN).lerp(rosy, ruddy);
+    } else col.copy(SKIN);
+    y -= jaw * 0.004;
+    p.setXYZ(i, x, y, z);
+    col.toArray(c, i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  g.computeVertexNormals();
+  return g;
 }
 
 function strap(chest: number, spine: number, hips: number): THREE.BufferGeometry {

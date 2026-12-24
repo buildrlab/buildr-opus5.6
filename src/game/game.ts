@@ -1,6 +1,8 @@
 import type { create as createLife } from '../life';
 import * as THREE from 'three';
 import { Asides } from './asides';
+import { Chart, type ChartNotes } from './chart';
+import { saveChart } from './postcard';
 import type { CameraRig, Shot } from '../core/camera';
 import { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
@@ -115,6 +117,7 @@ export class Game {
     this.placeBraziers();
     this.addPetting();
     this.listen();
+    this.chart = new Chart(world, ctx.rng('chart'));
     this.asides = new Asides(
       ctx, state, world, story, ctx.rng('asides'),
       () => this.started && !this.busy && !ui.reading && !ui.hintNow && !ui.promptNow,
@@ -239,6 +242,7 @@ export class Game {
   }
 
   private asides: Asides;
+  private chart: Chart;
   private gestureLeft = 0;
   private gesture(kind: GameState['player']['gesture'], seconds: number): void {
     this.state.player.gesture = kind;
@@ -249,6 +253,24 @@ export class Game {
     if (!this.goal) return;
     this.leading = true;
     this.life.command({ do: 'lead', to: this.goal });
+  }
+
+  /** The chart as it stands, for looking at or keeping. */
+  drawChart(): HTMLCanvasElement {
+    const { sites } = this.world;
+    const p = this.state.player;
+    const notes: ChartNotes = {
+      seed: this.ctx.seed,
+      names: this.story.lightNames,
+      lit: new Set(LIGHT_IDS.slice(0, this.state.lit)),
+      finds: sites.pages.flatMap((spot, i) => {
+        const found = this.pagesFound.has(this.story.pages[i]?.id);
+        return found || this.pageGlints[i]?.target >= 1 ? [{ x: spot.position.x, z: spot.position.z, found }] : [];
+      }),
+      fires: [...this.litBraziers].map((i) => sites.braziers[i].position),
+      you: { x: p.position.x, z: p.position.z, yaw: p.yaw },
+    };
+    return this.chart.draw(notes);
   }
 
   private nearestFire(): THREE.Vector3 | null {
@@ -636,6 +658,7 @@ export class Game {
     yield* this.read(this.story.watchCards[index], 'book');
     // From the second light on, what the player says is an answer to what they have just read.
     if (beat && index > 0) yield* this.speak(beat);
+    if (index < 4) this.ui.chartToast();
   }
 
   /** Aim the beam by hand until it finds the next light, then jump. */
@@ -1195,6 +1218,7 @@ export class Game {
     this.save();
     const done = this.ui.ending({
       lines: this.story.ending, found: this.pagesFound.size, seconds: this.seconds, seed: this.ctx.seed,
+      saveChart: () => saveChart(this.drawChart(), this.ctx.seed),
     });
     yield done;
     this.ui.quiet(false);

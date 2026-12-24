@@ -76,12 +76,12 @@ export class WishingThorn {
     colliders.push({ kind: 'cylinder', x: O.x, z: O.z, r: 0.45, y0: O.y - 1, y1: O.y + 2.4 });
 
     // ---- blossom: clumps of small petals on the twigs, and a drift of them fallen beneath
-    const n = low ? 1100 : ctx.quality === 'medium' ? 3800 : 7600, at = new Float32Array(n * 4), hue = new Float32Array(n * 2);
-    const fallen = Math.round(n * 0.1);
+    const n = low ? 1100 : ctx.quality === 'medium' ? 3800 : 9200, at = new Float32Array(n * 4), hue = new Float32Array(n * 2);
+    const fallen = Math.round(n * 0.26);
     for (let i = 0; i < n; i++) {
       if (i < fallen) {
         const a = r() * 6.283, q = 0.6 + Math.sqrt(r()) * 5.6, x = O.x + 1.4 + Math.cos(a) * q, z = O.z + Math.sin(a) * q;
-        at.set([x, h(x, z) + 0.04, z, 0.05 + r() * 0.05], i * 4); hue.set([0.2 + r() * 0.5, 0], i * 2);
+        at.set([x, h(x, z) + 0.02, z, 0.018 + r() * 0.018], i * 4); hue.set([0.2 + r() * 0.5, 0], i * 2);
       } else {
         const t = tips[Math.floor(r() * tips.length)], g = 0.42;
         at.set([O.x + t[0] + (r() - 0.5) * g, O.y + t[1] + (r() - 0.35) * g * 0.8, O.z + t[2] + (r() - 0.5) * g, (low ? 0.16 : 0.07) + r() * 0.065], i * 4);

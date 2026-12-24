@@ -1,5 +1,5 @@
 /** GLSL shared by everything in the world: the air, the sky, sunlight on the land and the beams. */
-export const ATM_SLOTS = 24;
+export const ATM_SLOTS = 25;
 
 /** Slots of the packed uniform array `uAtm` (see atmosphere.ts, which fills it). */
 export const ATM = /* glsl */ `
@@ -37,6 +37,8 @@ uniform vec4 uAtm[${ATM_SLOTS}];
 #define aWindDir uAtm[23].xy
 #define aGust uAtm[23].z
 #define aWindPow uAtm[23].w
+/** how far the island has recovered: 0 no lights, 1 all five */
+#define aHeal uAtm[24].x
 
 /** Sky without clouds or discs. Also the colour of the haze when y is near 0. */
 vec3 skAir(vec3 d) {

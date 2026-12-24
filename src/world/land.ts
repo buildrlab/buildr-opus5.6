@@ -138,6 +138,13 @@ export function makeTerrainMaterial(tex: LandTextures): THREE.MeshLambertMateria
           float ms = texture2D(tNoise, vW.xz * 0.55 + 0.2).g;
           turf *= 1.0 + nd * (1.5 * (bl - 0.5) + 0.35 * (ms - 0.5));
           turf = mix(turf, turf * vec3(1.35, 1.12, 0.62), nd * smoothstep(0.58, 0.72, bl) * 0.6);
+          // under the plants: peat and old litter, cushions of moss, a scatter of straw
+          float hk = smoothstep(0.38, 0.62, spl.g), lie = texture2D(tNoise, vW.xz * 0.23 + 0.6).r;
+          turf = mix(turf, vec3(0.115, 0.078, 0.048) * (0.6 + 0.9 * bl), nd * hk * 0.72);
+          float mo = smoothstep(0.52, 0.60, lie * 0.7 + ms * 0.3);
+          turf = mix(turf, mix(vec3(0.075, 0.110, 0.022), vec3(0.200, 0.250, 0.050), smoothstep(0.35, 0.75, texture2D(tNoise, vW.xz * 2.6).a)), nd * mo * 0.75);
+          float st1 = texture2D(tNoise, lean * vec2(9.0, 0.9)).a, st2 = texture2D(tNoise, lean.yx * vec2(8.0, 0.8) + 0.3).a;
+          turf = mix(turf, vec3(0.36, 0.28, 0.13), nd * smoothstep(0.70, 0.80, max(st1, st2)) * smoothstep(0.44, 0.60, 1.0 - lie) * 0.65);
         }
         float rk = smoothstep(0.80, 0.70, wn.y + (n2 - 0.5) * 0.16 + (cav - 0.5) * 0.20);
         rk = max(rk, smoothstep(88.0, 128.0, vW.y + (n1 - 0.5) * 60.0) * smoothstep(0.30, 0.52, n2 + (cav - 0.5) * 1.4));
@@ -177,6 +184,30 @@ export function makeTerrainMaterial(tex: LandTextures): THREE.MeshLambertMateria
         float pt = smoothstep(0.22, 0.78, spl.r + (n2 - 0.5) * 0.40 + (gr - 0.5) * 0.12);
         vec3 trail = mix(vec3(0.20, 0.140, 0.080), vec3(0.40, 0.305, 0.190), smoothstep(0.30, 0.66, gr * 0.2 + n2 * 0.55 + 0.25 * texture2D(tNoise, vW.xz * 2.1).a));
         trail = mix(trail, rock * 1.25 + 0.04, smoothstep(70.0, 100.0, vW.y) * 0.7);
+        // rain left standing on the way; it dries as the lights come back
+        float onT = pt * (1.0 - sd) * smoothstep(0.93, 0.975, wn.y) * smoothstep(95.0, 70.0, vW.y);
+        float pn = texture2D(tNoise, vW.xz * 0.083 + 0.17).r * 0.72 + texture2D(tNoise, vW.xz * 0.33).r * 0.28;
+        float lvl = mix(0.425, 0.28, aHeal) + 0.035 * aStorm;
+        float pud = smoothstep(lvl, lvl - 0.022, pn) * smoothstep(0.55, 0.85, onT), mud = smoothstep(lvl + 0.09, lvl, pn) * onT;
+        float nearT = smoothstep(42.0, 9.0, distance(vW, cameraPosition));
+        { // feet and cartwheels: two darker grooves, gravel, and flat stones trodden level with the earth
+          float gv = texture2D(tNoise, vW.xz * 3.7).a, gv2 = texture2D(tNoise, vW.xz * 1.15 + 0.5).g;
+          trail *= 1.0 + nearT * (0.55 * (gv - 0.5) + 0.35 * (gv2 - 0.5));
+          float rut = smoothstep(0.085, 0.02, abs(spl.r + (n2 - 0.5) * 0.05 - 0.80));
+          trail *= 1.0 - 0.26 * rut * (0.5 + gr);
+          vec2 sq = vW.xz * 1.05 + vec2(n1, n2) * 1.5, si = floor(sq), sf2 = fract(sq) - 0.5;
+          vec3 hs = fract(sin(vec3(dot(si, vec2(127.1, 311.7)), dot(si, vec2(269.5, 183.3)), dot(si, vec2(419.2, 371.9)))) * 43758.5453);
+          vec2 so = sf2 - (hs.xy - 0.5) * 0.36; float sa = hs.z * 6.28;
+          so = vec2(so.x * cos(sa) - so.y * sin(sa), so.x * sin(sa) + so.y * cos(sa)) * vec2(1.0, 1.45);
+          float edgeS = length(so) + 0.022 * sin(atan(so.y, so.x + 1e-4) * 3.0 + hs.x * 20.0) + (gv - 0.5) * 0.05, rad = 0.20 + 0.12 * hs.y;
+          float there = step(0.62, hs.x * 0.6 + hs.z * 0.4) * smoothstep(0.45, 0.8, pt) * smoothstep(70.0, 20.0, distance(vW, cameraPosition));
+          float st = smoothstep(rad, rad - 0.035, edgeS) * there;
+          trail *= 1.0 - 0.45 * smoothstep(rad + 0.09, rad, edgeS) * there * (1.0 - st);
+          trail = mix(trail, mix(vec3(0.24, 0.235, 0.23), vec3(0.47, 0.44, 0.39), hs.y) * (0.70 + 0.35 * gv + 0.35 * gv2), st);
+          pud *= 1.0 - st * 0.8;
+        }
+        trail *= 1.0 - 0.42 * mud;
+        trail = mix(trail, vec3(0.060, 0.046, 0.032), pud * 0.85);
         col = mix(col, trail, pt * (1.0 - sd * 0.55));
 
         // painted light and dark in the folds of the land
@@ -199,7 +230,13 @@ export function makeTerrainMaterial(tex: LandTextures): THREE.MeshLambertMateria
           vec3 sv = normalize(vW - cameraPosition);
           vec3 up = normalize(mix(wn, vec3(0.0, 1.0, 0.0), 0.75));
           float fr = pow(max(1.0 - max(dot(-sv, up), 0.0), 0.0), 4.0);
-          float shine = max(wet * smoothstep(-0.4, 0.0, sea) * 0.85, aStorm * (0.18 + 0.7 * pt * smoothstep(0.50, 0.40, n2)));
+          float shine = max(wet * smoothstep(-0.4, 0.0, sea) * 0.85, aStorm * (0.18 + 0.3 * pt));
+          if (pud > 0.01) {
+            float drop = aStorm * (texture2D(tNoise, vW.xz * 1.9 + aTime * 0.9).a - 0.5) * 0.10;
+            vec3 pr = reflect(sv, normalize(vec3((gr - 0.5) * 0.02 + drop, 1.0, (n1 - 0.5) * 0.02 - drop)));
+            pr.y = abs(pr.y);
+            outgoingLight = mix(outgoingLight, skAir(pr) + aSunCol * pow(max(dot(pr, aSunDir), 0.0), 220.0) * 2.0, pud * (0.12 + 0.88 * pow(max(1.0 - max(-sv.y, 0.0), 0.0), 2.5)));
+          }
           shine = max(shine, under * step(aTide, vW.y) * (0.45 + 0.4 * n1));
           outgoingLight += skAir(reflect(sv, up)) * fr * shine * 0.8;
           if (pool > 0.01) {

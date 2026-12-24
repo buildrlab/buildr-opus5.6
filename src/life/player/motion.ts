@@ -64,6 +64,8 @@ interface Foot {
   tip: number;
 }
 
+const BLINKS = [1.1, 3.9, 4.2, 6.4];
+
 export class KeeperMotion {
   private want: Pose = { ...REST };
   private now: Pose = { ...REST };
@@ -184,6 +186,10 @@ export class KeeperMotion {
     const P = st.player;
     const M = this.model;
     this.time += dt;
+    // Blinks at uneven times, now and then two together.
+    const beat = this.time % 7.3;
+    const shut = Math.max(...BLINKS.map((b) => 1 - Math.abs(beat - b) / 0.075));
+    M.eyes.scale.y = 1 - 0.9 * clamp(shut * 1.6);
     const jump = !this.placed || this.lastPos.distanceToSquared(P.position) > 9;
     this.lastPos.copy(P.position);
     const yr = wrapAngle(P.yaw - this.yaw);
@@ -807,6 +813,31 @@ export class KeeperMotion {
     this.hangCloth(M.skirt, M.skirtRest, 'hips', dt, st, jump);
   }
 
+  /** A thigh raised to sit or kneel takes the front of the coat up with it. */
+  private drape(cl: Cloth, rest: Float32Array) {
+    let most = 0;
+    for (const side of ['L', 'R']) {
+      const thigh = this.bones['thigh' + side];
+      const e = thigh.matrixWorld.elements;
+      const h = this.bones.hips.matrixWorld.elements;
+      // how far the leg points forward of the hips: 0 standing, 1 seated
+      const lift = smooth(0.45, 0.85, -(e[4] * h[8] + e[5] * h[9] + e[6] * h[10]));
+      if (lift < 0.01) continue;
+      most = Math.max(most, lift);
+      const r = this.rest['thigh' + side];
+      const sign = side === 'L' ? 1 : -1;
+      for (let i = 0; i < rest.length; i += 3) {
+        const w = lift * smooth(-0.05, 0.07, rest[i] * sign) * smooth(-0.06, 0.05, rest[i + 2]) * smooth(0.98, 0.84, rest[i + 1]);
+        if (w < 0.01) continue;
+        v1.set(rest[i] - r.x, rest[i + 1] - r.y, rest[i + 2] - r.z + 0.02).applyMatrix4(thigh.matrixWorld);
+        cl.goal[i] += (v1.x - cl.goal[i]) * w;
+        cl.goal[i + 1] += (v1.y - cl.goal[i + 1]) * w;
+        cl.goal[i + 2] += (v1.z - cl.goal[i + 2]) * w;
+      }
+    }
+    cl.shape = 0.03 + 0.22 * most;
+  }
+
   private hangCloth(cl: Cloth, rest: Float32Array, bone: string, dt: number, st: GameState, jump: boolean) {
     const B = this.bones;
     const b = B[bone];
@@ -820,6 +851,7 @@ export class KeeperMotion {
     }
     const at = (o: THREE.Bone, out: THREE.Vector3) => out.setFromMatrixPosition(o.matrixWorld);
     if (cl === this.model.skirt) {
+      this.drape(cl, rest);
       at(B.thighL, this.caps[0].a);
       at(B.kneeL, this.caps[0].b);
       at(B.thighR, this.caps[1].a);

@@ -11,6 +11,7 @@ export interface EndingInfo {
   found: number;
   seconds: number;
   seed: string;
+  saveChart(): Promise<string>;
 }
 
 export interface MenuActions {
@@ -20,6 +21,7 @@ export interface MenuActions {
   restart(): void;
   unstick(): void;
   photo(): void;
+  chart(): void;
   link: string;
   seed: string;
 }
@@ -46,7 +48,8 @@ export interface PhotoInfo {
 
 type Keys = Record<Device, string>;
 const key = (k: string) => `<kbd>${k}</kbd>`;
-const KEY: Record<'use' | 'whistle' | 'jump' | 'shield' | 'run', Keys> = {
+const KEY: Record<'use' | 'whistle' | 'jump' | 'shield' | 'run' | 'chart', Keys> = {
+  chart: { keyboard: key('Tab'), gamepad: key('Up'), touch: '' },
   use: { keyboard: key('E'), gamepad: key('X'), touch: `<i class="ico">${icons.use}</i>` },
   whistle: { keyboard: key('Q'), gamepad: key('Y'), touch: `<i class="ico">${icons.whistle}</i>` },
   jump: { keyboard: key('Space'), gamepad: key('A'), touch: `<i class="ico">${icons.jump}</i>` },
@@ -356,7 +359,7 @@ export class Ui {
     const box = this.layer('menu-layer', /* html */ `
       <div class="menu" role="dialog" aria-label="Paused">
         <h2>Paused</h2>
-        <div class="row"><button class="main" data-a="resume">Back to the island</button><button data-a="photo">Take a photograph</button><button data-a="unstick">I'm stuck, back to the path</button></div>
+        <div class="row"><button class="main" data-a="resume">Back to the island</button><button data-a="chart">Unroll the chart</button><button data-a="photo">Take a photograph</button><button data-a="unstick">I'm stuck, back to the path</button></div>
         <div class="cols">
           <section class="grid">
             ${slider('music', 'Music', 0, 1)}${slider('effects', 'Sea, wind and dog', 0, 1)}${slider('sensitivity', 'Look speed', 0.3, 2.5)}
@@ -372,6 +375,7 @@ export class Ui {
             <p>${KEY.whistle[d]}</p><p>Whistle: Bosun shows the way</p>
             <p>${KEY.shield[d]}</p><p>Shield the flame</p>
             <p>${KEY.use[d]}</p><p>Use, light, read, pet</p>
+            ${d === 'touch' ? '' : `<p>${KEY.chart[d]}</p><p>Chart</p><p>${d === 'gamepad' ? key('Back') : key('P')}</p><p>Photograph</p>`}
           </section>
         </div>
         <div class="share"><span>Chart <b>${escape(m.seed)}</b></span><button class="small" data-a="copy">Copy a link to this island</button><button class="small" data-a="restart">Start again</button></div>
@@ -392,6 +396,7 @@ export class Ui {
       });
     };
     on('resume', () => m.resume());
+    on('chart', () => m.chart());
     on('photo', () => m.photo());
     on('unstick', () => m.unstick());
     on('copy', (b) => this.copy(m.link, b));
@@ -405,6 +410,34 @@ export class Ui {
     box.querySelector<HTMLButtonElement>('[data-a=resume]')!.focus({ preventScroll: true });
   }
 
+  /** The island's chart, filling the screen. */
+  chart(picture: HTMLCanvasElement, info: { save(): Promise<string>; close(): void }): void {
+    const box = this.layer('chart-layer', /* html */ `
+      <div class="map" role="dialog" aria-label="Chart of Inishfan">
+        <div class="sheet"></div>
+        <div class="row"><button class="main" data-a="close">Roll it up</button><button data-a="save">Keep a copy</button></div>
+      </div>`);
+    picture.setAttribute('role', 'img');
+    picture.setAttribute('aria-label', 'An ink chart of the island, with the lights you have lit and where you are');
+    box.querySelector('.sheet')!.append(picture);
+    box.querySelector('[data-a=close]')!.addEventListener('click', () => {
+      this.sound();
+      info.close();
+    });
+    const save = box.querySelector<HTMLButtonElement>('[data-a=save]')!;
+    save.addEventListener('click', async () => {
+      this.sound();
+      save.textContent = await info.save();
+    });
+    this.sound();
+    box.querySelector<HTMLButtonElement>('[data-a=close]')!.focus({ preventScroll: true });
+  }
+
+  /** Says once, in passing, that the chart has changed. */
+  chartToast(): void {
+    this.toast(this.device === 'touch' ? 'Marked on your chart' : `Marked on your chart: ${{ keyboard: 'Tab', gamepad: 'Up' }[this.device]}`);
+  }
+
   ending(info: EndingInfo): () => boolean {
     let done = false;
     const minutes = Math.max(1, Math.round(info.seconds / 60));
@@ -413,9 +446,14 @@ export class Ui {
         <h1><span>Skerrylight</span></h1>
         <p class="lines">${info.lines.map(escape).join('<br>')}</p>
         <p class="note">${minutes} ${minutes === 1 ? 'minute' : 'minutes'} ashore, ${info.found} of 10 finds, chart ${escape(info.seed)}</p>
-        <div class="row"><button class="main" data-a="stay">Stay a while</button></div>
+        <div class="row"><button class="main" data-a="stay">Stay a while</button><button data-a="chart">Keep your chart</button></div>
         <p class="note">Every hill, wave, note and hair on the dog was made by code, written by Claude Opus 5.6.</p>
       </div>`);
+    const chart = box.querySelector<HTMLButtonElement>('[data-a=chart]')!;
+    chart.addEventListener('click', async () => {
+      this.sound();
+      chart.textContent = await info.saveChart();
+    });
     box.querySelector('[data-a=stay]')!.addEventListener('click', () => {
       this.sound();
       this.clearLayer();
@@ -434,6 +472,8 @@ export class Ui {
       </div>`);
     const v = (id: string) => +box.querySelector<HTMLInputElement>(`#p-${id}`)!.value;
     box.addEventListener('input', () => info.set({ day: v('day'), storm: v('storm') }));
+    // Let go of the slider, so that the keys fly the camera again.
+    box.addEventListener('change', () => (document.activeElement as HTMLElement | null)?.blur());
     const note = box.querySelector<HTMLElement>('[data-a=note]')!;
     box.querySelector('[data-a=save]')!.addEventListener('click', async () => {
       note.textContent = 'Developing';

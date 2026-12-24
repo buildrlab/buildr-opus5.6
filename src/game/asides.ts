@@ -21,16 +21,19 @@ export class Asides {
     private free: () => boolean,
     private say: (lines: StoryLine[]) => void,
   ) {
-    const crossing = world.sites.paths.find((p) => p.from === 'chimes' && p.to === 'tide')?.points;
-    if (crossing) {
-      const [a, b] = [crossing[0], crossing[crossing.length - 1]];
-      this.wreck = { x: a.x + (b.x - a.x) * 0.7, z: a.z + (b.z - a.z) * 0.7 };
+    // The wreck lies some seven tenths of the way over the part of the crossing that the sea covers.
+    const walk = world.sites.paths.find((p) => p.to === 'tide')?.points.filter((p) => p.y < -1.1);
+    if (walk?.length) {
+      const span = Math.hypot(walk[walk.length - 1].x - walk[0].x, walk[walk.length - 1].z - walk[0].z);
+      this.wreck = walk[Math.round((walk.length - 1) * Math.min(1, 0.63 + 11.75 / Math.max(30, span)))];
     }
     const met: Record<string, AsideId> = { sheep: 'sheep', seal: 'seal', hare: 'hare', puffin: 'puffin', dolphin: 'dolphin', whale: 'whale' };
     ctx.events.on('wildlife:call', ({ kind, position }) => {
       const id = met[kind];
       if (!id) return;
-      const reach = kind === 'whale' || kind === 'dolphin' ? 220 : 45;
+      const reach = kind === 'whale' || kind === 'dolphin' ? 220 : kind === 'sheep' ? 60 : 45;
+      // On the bare seabed the wreck comes first.
+      if (state.tide < -2 && !this.said.has('wreck')) return;
       if (position.distanceTo(state.player.position) < reach) this.want(id);
     });
     ctx.events.on('brazier:lit', ({ index }) => index > 0 && this.want('fire'));
@@ -46,14 +49,14 @@ export class Asides {
     const { state } = this;
     const p = state.player;
     this.quiet -= dt;
+    this.soaring = p.mode === 'glide' ? this.soaring + dt : 0;
     if (!this.free()) {
       this.quiet = Math.max(this.quiet, 4);
-      this.still = this.soaring = 0;
+      this.still = 0;
       return;
     }
     const speed = Math.hypot(p.velocity.x, p.velocity.z);
     this.still = p.mode === 'walk' && speed < 0.3 ? this.still + dt : 0;
-    this.soaring = p.mode === 'glide' ? this.soaring + dt : 0;
     this.wet = state.storm > 0.45 && p.mode === 'walk' ? this.wet + dt : 0;
 
     if (this.still > 25) this.want('idle');
@@ -62,7 +65,7 @@ export class Asides {
     if (p.mode === 'swim') this.want('swim');
     if (p.mode === 'walk' && p.grounded) {
       const { x, y, z } = p.position;
-      if (this.wreck && state.tide < -2 && Math.hypot(x - this.wreck.x, z - this.wreck.z) < 6) this.want('wreck');
+      if (this.wreck && state.tide < -2 && Math.hypot(x - this.wreck.x, z - this.wreck.z) < 9) this.want('wreck');
       const thorn = this.world.object?.userData.thorn?.position as { x: number; z: number } | undefined;
       if (thorn && Math.hypot(x - thorn.x, z - thorn.z) < 13) this.want('thorn');
       if (y > this.world.heightAt(x, z) + 0.6) this.want('wall');
@@ -84,7 +87,8 @@ export class Asides {
   }
 
   private want(id: AsideId): void {
-    if (this.said.has(id) || this.waiting) return;
-    this.waiting = { id, until: this.state.time + 6 };
+    if (this.said.has(id) || (this.waiting && id !== 'wreck')) return;
+    if (this.waiting?.id === id) return;
+    this.waiting = { id, until: this.state.time + (id === 'wreck' ? 14 : 6) };
   }
 }

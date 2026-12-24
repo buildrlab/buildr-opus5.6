@@ -40,6 +40,9 @@ const v = new THREE.Vector3();
 const v2 = new THREE.Vector3();
 const fwd = (yaw: number, out: THREE.Vector3) => out.set(Math.sin(yaw), 0, Math.cos(yaw));
 
+/** Ways to try at a steep edge, straight on first. */
+const LEDGE = [0, -0.7, 0.7, -1.4, 1.4];
+
 export class DogBrain {
   mood: DogMood = 'happy';
   cmd: DogCommand = { do: 'follow' };
@@ -76,6 +79,8 @@ export class DogBrain {
   private readonly startleAt = new THREE.Vector3();
   private shakeT = -1;
   private wantShake = false;
+  private shookAt = -99;
+  private holdT = 0;
   private zoom = 0;
   private zoomA = 0;
   private proud = 0;
@@ -197,6 +202,13 @@ export class DogBrain {
   say(kind: 'alert' | 'happy' | 'whine' | 'howl', delay = 0) {
     if (this.barkQueue.length < 6) this.barkQueue.push({ at: this.time + delay, kind });
   }
+  private backT = 0;
+  private backYaw = 0;
+  lookBack() {
+    this.backT = 2.6;
+    this.backYaw = this.body.yaw + 0.7 * this.slotSide;
+    this.proud = Math.max(this.proud, 8);
+  }
   private howledAt = -99;
   /** Head back and sing. Several things can ask for it at once; once is enough. */
   private answer(after: number) {
@@ -313,6 +325,16 @@ export class DogBrain {
     }
     if (this.howlT >= 0) this.howl(dt);
 
+    // One long look over his shoulder at what he has done.
+    if (this.backT > 0) {
+      this.backT -= dt;
+      this.hasGoal = false;
+      b.gaze.set(P.position.x, P.position.y + 1, P.position.z);
+      look = 1;
+      this.faceYaw = this.backYaw;
+      Object.assign(W, { wag: 1, ears: 0.6, jaw: 0.3, tongue: 0.6, tail: 0.9 });
+    }
+
     // Reflexes
     if (this.startle > 0.05 && this.cmd.do !== 'ride') {
       const s = Math.min(1, this.startle * 1.6);
@@ -329,6 +351,16 @@ export class DogBrain {
         this.goalSpeed *= 0.5;
       }
     }
+    // Rained on long enough, he shakes when it eases or when he comes under a roof. Kept
+    // on the move, he stops for it once you are near.
+    if (this.wet > 0.3 && b.swim < 0.05 && this.time - this.shookAt > 40 && (st.storm < 0.4 || st.shelter > 0.6)) this.wantShake = true;
+    if (this.wantShake && this.shakeT < 0 && b.swim < 0.05 && this.cmd.do !== 'ride') {
+      this.holdT += dt;
+      if (this.holdT > 1.2 && gap < 14) {
+        this.hasGoal = false;
+        this.faceYaw = null;
+      }
+    } else this.holdT = 0;
     if (this.wantShake && this.speed < 0.6 && b.swim < 0.05 && this.shakeT < 0) this.shakeT = 0;
     if (this.shakeT >= 0 && this.cmd.do !== 'ride') this.shakeOff(dt);
     else b.shake = damp(b.shake, 0, 14, dt);
@@ -1025,18 +1057,21 @@ export class DogBrain {
     const b = this.body;
     this.shakeT += dt;
     const t = this.shakeT;
-    b.shake = smooth(0.1, 0.35, t) * (1 - smooth(1.05, 1.45, t));
+    b.shake = smooth(0.35, 0.6, t) * (1 - smooth(1.5, 1.9, t));
     this.hasGoal = false;
     this.faceYaw = null;
+    // Up on four braced legs, however he was resting.
+    Object.assign(b.want, REST_POSE);
     b.want.neck = 0.35;
     b.want.hindX = 0.025;
     b.want.frontX = 0.025;
     b.want.wag = 0;
     b.gazeWeight *= 0.8;
-    if (b.shake > 0.5 && this.wet > 0.2 && this.rand() < dt * 60) this.onDrops?.(b.headWorld);
+    if (b.shake > 0.5 && this.wet > 0.2 && this.rand() < dt * 70) this.onDrops?.(b.headWorld);
     this.wet = Math.max(0, this.wet - dt * 0.35);
-    if (t > 1.5) {
+    if (t > 1.95) {
       this.shakeT = -1;
+      this.shookAt = this.time;
       this.wantShake = false;
     }
   }
@@ -1123,8 +1158,28 @@ export class DogBrain {
     b.yaw = wrapAngle(b.yaw + b.yawRate * dt);
     b.speed = this.speed;
 
-    pos.x += Math.sin(b.yaw) * this.speed * dt;
-    pos.z += Math.cos(b.yaw) * this.speed * dt;
+    // He is brave, not foolish: no running over an edge or up a wall. He tries to slip
+    // along it, and if that is no good either he stops there and looks for another way.
+    let along = b.yaw;
+    if (this.speed > 0.05 && !this.aloft && b.swim < 0.3) {
+      const h0 = this.world.heightAt(pos.x, pos.z);
+      let best = NaN;
+      for (const d of LEDGE) {
+        const x = pos.x + Math.sin(b.yaw + d) * 0.55;
+        const z = pos.z + Math.cos(b.yaw + d) * 0.55;
+        if (Math.abs(this.world.heightAt(x, z) - h0) < 0.72 || (h0 > st.tide - 0.5 && h0 < st.tide + 0.4)) {
+          best = d;
+          break;
+        }
+      }
+      if (Number.isNaN(best)) this.speed *= Math.exp(-18 * dt);
+      else {
+        along += best;
+        if (best !== 0) this.speed *= Math.exp(-3 * dt);
+      }
+    }
+    pos.x += Math.sin(along) * this.speed * dt;
+    pos.z += Math.cos(along) * this.speed * dt;
 
     // Keep out of walls, and out from under your feet.
     this.nearT -= dt;

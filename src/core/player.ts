@@ -62,8 +62,18 @@ export class Player {
     const dx = pos.x - oldX;
     const dz = pos.z - oldZ;
     const run = Math.hypot(dx, dz);
-    if (run < 1e-4) return false;
+    if (run < 1e-4 || this.isBank(oldX, oldZ, dx / run, dz / run)) return false;
     return (this.world.heightAt(pos.x + dx * 3, pos.z + dz * 3) - pos.y) / (run * 4) > 2;
+  }
+
+  /** A short steep bank with easy ground on top. Anyone would scramble up it, so it is no wall. */
+  private isBank(x: number, z: number, dirX: number, dirZ: number): boolean {
+    const y = this.state.player.position.y;
+    const h = (d: number) => this.world.heightAt(x + dirX * d, z + dirZ * d);
+    return [1.2, 2, 2.8, 3.6].some((d) => {
+      const top = h(d);
+      return top - y < 3 && h(d + 1.2) - top < 0.9;
+    });
   }
 
   groundAt(x: number, z: number, y: number): number {
@@ -184,7 +194,9 @@ export class Player {
       }
     }
 
-    const steep = p.grounded && this.normal.y < MAX_SLOPE && ground === terrain;
+    const pace = Math.hypot(vel.x, vel.z);
+    const steep = p.grounded && this.normal.y < MAX_SLOPE && ground === terrain
+      && !(pace > 0.5 && this.isBank(pos.x, pos.z, vel.x / pace, vel.z / pace));
     if (steep) {
       const push = (MAX_SLOPE - this.normal.y) * 60 + 6;
       vel.x += this.normal.x * push * dt * 6;

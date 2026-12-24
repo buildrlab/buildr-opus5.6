@@ -234,6 +234,7 @@ export class DogMotion {
     this.yaw = yaw;
     this.speed = 0;
     this.yawRate = 0;
+    this.swim = 0;
     for (const f of this.feet) {
       this.toWorld(f.home, f.at);
       f.at.y = this.ground(f.at.x, f.at.z);
@@ -308,13 +309,14 @@ export class DogMotion {
   private gait(dt: number, P: DogPose) {
     const v = Math.abs(this.speed);
     const turning = Math.abs(this.yawRate);
-    const go = v > 0.07 && this.swim < 0.5;
+    // Turning more than travelling, he steps round on the spot like a dog on a rug.
+    const go = v > 0.07 + 0.3 * smooth(0.5, 2, turning) && this.swim < 0.5;
     this.moving = damp(this.moving, go ? 1 : 0, 9, dt);
 
     // Gait by speed: walk, trot, then a rolling gallop.
     const trot = smooth(1.25, 1.75, v);
     const gallop = smooth(3.9, 4.8, v);
-    const freq = lerp(lerp(0.75 + v * 0.62, 1.75 + v * 0.2, trot), 2.25 + v * 0.105, gallop);
+    const freq = lerp(lerp(0.75 + v * 0.62, 1.75 + v * 0.2, trot), 2.25 + v * 0.105, gallop) + turning * 0.22 * (1 - gallop);
     const duty = lerp(lerp(0.66 - v * 0.05, 0.5 - v * 0.02, trot), Math.min(0.3, (0.64 * freq) / Math.max(v, 0.1)), gallop);
     const target = gallop > 0.5 ? [0.46, 0.58, 0.0, 0.1] : trot > 0.5 ? [0, 0.5, 0.5, 0] : [0.25, 0.75, 0, 0.5];
     for (let i = 0; i < 4; i++) {
@@ -342,7 +344,10 @@ export class DogMotion {
         let p = this.phase + this.offs[i];
         p -= Math.floor(p);
         if (p < duty) {
-          if (f.t >= 0) this.land(f, i);
+          if (f.t >= 0) {
+            f.at.copy(f.to);
+            this.land(f, i);
+          }
           // Never let a foot trail so far that the leg would tear.
           this.toLocal(f.at, v1);
           const dz = v1.z - hz;
@@ -362,7 +367,7 @@ export class DogMotion {
           if (f.t < 0.85 || f.to.lengthSq() === 0) {
             const left = ((1 - t) * (1 - duty)) / freq;
             const ahead = left + (duty / freq) * 0.5;
-            const y2 = this.yaw + this.yawRate * Math.min(left + 0.05, 0.4);
+            const y2 = this.yaw + this.yawRate * Math.min(ahead, 0.6);
             const s2 = Math.sin(y2);
             const c2 = Math.cos(y2);
             const ym = this.yaw + this.yawRate * ahead * 0.5;

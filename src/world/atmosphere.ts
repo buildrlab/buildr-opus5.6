@@ -215,6 +215,7 @@ export class Atmosphere {
     set(21, this.flashPos.x, this.flashPos.y, this.flashPos.z, Math.max(state.finale, 0));
     col(22, p.amb, p.ambI);
     set(23, wx, wz, state.gust, wl);
+    { const h = LIGHT_IDS.reduce((s, id) => s + state.lights[id].lit, 0) / 5; set(24, h, 0, 0, 0); }
 
     // three's own lights
     this.sun.color.copy(p.sun);

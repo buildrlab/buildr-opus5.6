@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { shared } from './atmosphere';
+import { ATM } from './glsl';
 import type { Collider, Ctx } from '../core/types';
 import type { Island, PLight, Ruin } from './island';
 import { Builder, Surf, makeBuiltMaterial } from './build';
@@ -11,6 +13,8 @@ export interface Places {
   colliders: Collider[];
   /** Per tower: 0 dark .. 1 lit windows */
   glow: { value: number[] };
+  /** Warmth in each keeper's cottage, 0 to 1 */
+  home: { value: number[] };
   /** The painted material everything built by hand shares */
   material: THREE.Material;
   dispose(): void;
@@ -18,7 +22,7 @@ export interface Places {
 
 export function buildPlaces(ctx: Ctx, island: Island): Places {
   const r = ctx.rng('world/places'), object = new THREE.Group(), colliders: Collider[] = [];
-  const glow = { value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] }, mat = makeBuiltMaterial(glow), shadows = ctx.quality !== 'low';
+  const glow = { value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] }, home = { value: [0, 0, 0, 0, 0] }, mat = makeBuiltMaterial(glow, home), shadows = ctx.quality !== 'low';
   const extra: { dispose(): void }[] = [];
   const size = ctx.quality === 'low' ? 1.55 : ctx.quality === 'medium' ? 1.2 : 1;
   object.name = 'places';
@@ -109,6 +113,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     b.set(Surf.Stone, PALE);
     b.box(0, -0.35, z + 0.55, 2.0, 0.42, 1.2, { jit: 0.04 });
   };
+  const smokes: number[][] = [];
   /** Keeper's cottage on the far side of the tower from the door */
   const cottage = (b: Builder, id: number, y: number, x: number, z: number, w: number, d: number, wash: number, roof: number, trim: number) => {
     const g = Math.min(...[[0, 0], [w / 2, d / 2], [-w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]].map(([a, c]) => groundFor(b, y)(x + a, z + c)));
@@ -129,14 +134,15 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     const keep = { x, z };
     for (const s of [-1, 1]) for (const k of [-0.28, 0.28]) {
       const wx = keep.x + k * w, wz = keep.z + (s * d) / 2 + s * 0.03, W = 0.42;
-      b.glow = id;
-      b.set(Surf.Glow, 0x12181c);
       const f = (a: number, q: number, dz: number) => [wx + a * s, g + q, wz + dz * s];
-      b.quad(f(-W, 0.95, 0), f(W, 0.95, 0), f(W, 1.95, 0), f(-W, 1.95, 0));
+      b.pane(f(-W, 0.95, 0), f(W, 0.95, 0), f(W, 1.95, 0), f(-W, 1.95, 0), id);
       b.set(Surf.Paint, trim);
       b.quad(f(-W - 0.1, 0.83, 0.05), f(W + 0.1, 0.83, 0.05), f(W + 0.1, 0.95, 0.05), f(-W - 0.1, 0.95, 0.05));
-      b.quad(f(-0.03, 0.95, 0.03), f(0.03, 0.95, 0.03), f(0.03, 1.95, 0.03), f(-0.03, 1.95, 0.03));
+      const bar = (x0: number, x1: number, q0: number, q1: number) => b.quad(f(x0, q0, 0.035), f(x1, q0, 0.035), f(x1, q1, 0.035), f(x0, q1, 0.035));
+      bar(-0.02, 0.02, 0.95, 1.95); bar(-W, W, 1.42, 1.46);
+      bar(-W - 0.06, -W + 0.02, 0.95, 1.95); bar(W - 0.02, W + 0.06, 0.95, 1.95); bar(-W - 0.06, W + 0.06, 1.92, 2.0);
     }
+    { const [sx, sz] = b.world(x + w / 2 - 0.4, z); smokes.push([sx, y + yr + 0.95, sz, id]); }
     const [cx, cz] = b.world(x, z);
     colliders.push({ kind: 'box', x: cx, z: cz, hx: w / 2, hz: d / 2, yaw: 0, y0: y + y0 - 1, y1: y + yr - 0.3 });
     return colliders.length - 1;
@@ -539,5 +545,41 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
   }
   cells.forEach(done);
 
-  return { object, colliders, glow, material: mat, dispose() { extra.forEach((e) => e.dispose()); mat.dispose(); object.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); } };
+  // ------------------------------------------------------------------ smoke from the chimneys of lit cottages
+  {
+    const N = ctx.quality === 'low' ? 9 : 18, q = new THREE.PlaneGeometry(2, 2), g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', q.getAttribute('position')); g.setIndex(q.getIndex());
+    const at: number[] = [], sd: number[] = [];
+    for (const s of smokes) for (let k = 0; k < N; k++) { at.push(...s); sd.push(k / N, r()); }
+    g.setAttribute('aAt', new THREE.InstancedBufferAttribute(new Float32Array(at), 4));
+    g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(sd), 2));
+    g.instanceCount = sd.length / 2;
+    const m = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { ...shared, uHome: home, tNoise: shared.tNoise },
+      vertexShader: /* glsl */ `${ATM}\nattribute vec4 aAt; attribute vec2 aSeed; uniform float uHome[5]; varying vec2 vQ; varying float vA, vR; varying vec3 vP;
+        void main() {
+          float on = 0.0; for (int i = 0; i < 5; i++) if (abs(aAt.w - float(i)) < 0.5) on = uHome[i];
+          float t = fract(aTime / 11.0 + aSeed.x), s = t * 11.0;
+          vec3 p = aAt.xyz + vec3(0.0, s * 0.95 * (1.0 - 0.45 * min(aWindPow, 1.0)), 0.0);
+          p.xz += aWindDir * s * (0.12 + 0.95 * aWindPow) * smoothstep(0.0, 0.25, t) + vec2(sin(s * 0.8 + aSeed.y * 6.0), cos(s * 0.7 + aSeed.y * 9.0)) * 0.28 * t;
+          float a = aSeed.y * 6.28 + s * 0.15, size = 0.14 + 1.15 * t;
+          vQ = position.xy; vR = aSeed.y; vA = on * smoothstep(0.0, 0.06, t) * (1.0 - t) * sqrt(1.0 - t) * 0.72;
+          vec4 mv = viewMatrix * vec4(p, 1.0);
+          mv.xy += mat2(cos(a), sin(a), -sin(a), cos(a)) * position.xy * size * step(0.004, on);
+          vP = p; gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */ `${ATM}\nuniform sampler2D tNoise; varying vec2 vQ; varying float vA, vR; varying vec3 vP;
+        void main() {
+          float n = texture2D(tNoise, vQ * 0.09 + vR * 7.0).r, e = smoothstep(1.0, 0.15, length(vQ) + (n - 0.5) * 0.9);
+          vec4 hz = skHaze(cameraPosition, vP);
+          vec3 c = vec3(0.72, 0.74, 0.78) * (aAmbSky * 1.5 + aSunCol * 0.34);
+          gl_FragColor = vec4(mix(c, hz.rgb, hz.w), e * vA);
+        }`,
+    });
+    extra.push(m);
+    const mesh = new THREE.Mesh(g, m);
+    mesh.frustumCulled = false; mesh.renderOrder = 21;
+    object.add(mesh);
+  }
+  return { object, colliders, glow, home, material: mat, dispose() { extra.forEach((e) => e.dispose()); mat.dispose(); object.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); } };
 }

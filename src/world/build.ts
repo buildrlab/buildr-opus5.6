@@ -4,7 +4,7 @@ import { ATM, LAND } from './glsl';
 import type { Rand } from './noise';
 
 /** What a surface is made of; the shader paints each differently. */
-export const enum Surf { Paint = 0, Stone = 1, Wash = 2, Wood = 3, Metal = 4, Slate = 5, Glow = 6 }
+export const enum Surf { Paint = 0, Stone = 1, Wash = 2, Wood = 3, Metal = 4, Slate = 5, Glow = 6, Pane = 7 }
 
 export const rgb = (hex: number): [number, number, number] => {
   const c = new THREE.Color(hex);
@@ -45,7 +45,7 @@ export class Builder {
     this.pos.push(this.ox + p[0] * this.c + p[2] * this.s, this.oy + p[1], this.oz - p[0] * this.s + p[2] * this.c);
     this.nor.push(n[0] * this.c + n[2] * this.s, n[1], -n[0] * this.s + n[2] * this.c);
     this.col.push(this.color[0] * shade, this.color[1] * shade, this.color[2] * shade);
-    this.sur.push(this.surf + (this.surf === Surf.Glow ? this.glow * 0.1 : 0));
+    this.sur.push(this.surf + (this.surf >= Surf.Glow ? this.glow * 0.1 : 0));
   }
   tri(a: number[], b: number[], c: number[], shade = 1, na?: number[], nb?: number[], nc?: number[]) {
     let n = na;
@@ -57,6 +57,15 @@ export class Builder {
     this.vert(a, n, shade); this.vert(b, nb ?? n, shade); this.vert(c, nc ?? n, shade);
   }
   quad(a: number[], b: number[], c: number[], d: number[], shade = 1) { this.tri(a, b, c, shade); this.tri(a, c, d, shade); }
+
+  /** A window you can see into: the shader paints the room behind it. Corners run round from bottom left. */
+  pane(a: number[], b: number[], c: number[], d: number[], id: number) {
+    const hold = this.glow, x = (b[1] - a[1]) * (d[2] - a[2]) - (b[2] - a[2]) * (d[1] - a[1]), y = (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]), z = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]);
+    const l = 1 / (Math.hypot(x, y, z) || 1), n = [x * l, y * l, z * l], E = [[-1, -1], [1, -1], [1, 1], [-1, 1]], P = [a, b, c, d];
+    this.set(Surf.Pane, 0x050505); this.glow = id;
+    for (const i of [0, 1, 2, 0, 2, 3]) this.vert(P[i], n, 1, E[i][0], E[i][1]);
+    this.glow = hold;
+  }
 
   /** One face of a hand-cut stone: normals lean out at the corners so it shades as rounded, and the shader sinks its edges. */
   private face(P: number[][], c: number[], k: number[], shade: number) {
@@ -223,16 +232,17 @@ export class Builder {
 }
 
 /** One painted material for everything built by hand. uGlow: brightness of each tower's lit windows. */
-export function makeBuiltMaterial(uGlow: { value: number[] }): THREE.MeshLambertMaterial {
+export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: number[] }): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   m.customProgramCacheKey = () => 'built';
   m.onBeforeCompile = (s) => {
     s.uniforms.uGlow = uGlow;
+    s.uniforms.uHome = uHome;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aSurf; attribute vec2 aEdge; varying vec2 vEdge; varying float vSurf; varying vec3 vWP, vWN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf; vEdge = aEdge; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = mat3(modelMatrix) * normal;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vEdge; varying float vSurf; varying vec3 vWP, vWN; uniform float uGlow[10];\n${ATM}\n${LAND}`)
+      .replace('#include <common>', `#include <common>\nvarying vec2 vEdge; varying float vSurf; varying vec3 vWP, vWN; uniform float uGlow[10]; uniform float uHome[5];\n${ATM}\n${LAND}`)
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         vec3 bn = normalize(vWN);
         vec3 soft = bn;
@@ -272,6 +282,36 @@ export function makeBuiltMaterial(uGlow: { value: number[] }): THREE.MeshLambert
         } else if (sf < 5.5) {
           float rowl = smoothstep(0.40, 0.5, abs(fract(vWP.y / 0.22) - 0.5));
           bc *= (0.8 + 0.4 * nb) * (1.0 - 0.35 * rowl);
+        } else if (sf > 6.5) { // a cottage window: curtains, a jug of flowers on the sill, and a lamp once someone is home
+          int gi = int(floor(fract(vSurf + 0.001) * 10.0 + 0.5));
+          float home = 0.0;
+          for (int i = 0; i < 5; i++) if (i == gi) home = uHome[i];
+          vec3 vv = normalize(vWP - cameraPosition), sideV = normalize(vec3(bn.z, 0.0, -bn.x));
+          float into = max(dot(-vv, bn), 0.15);
+          vec2 slide = vec2(dot(vv, sideV) / 0.42, vv.y / 0.5) / into; // window halves are 0.42 by 0.50 m
+          vec2 cu = vEdge + slide * 0.05, ju = vEdge + slide * 0.12, ro = vEdge + slide * 0.9;
+          float seedW = fract(float(gi) * 0.37 + bn.x * 0.31 + bn.z * 0.17 + 0.2);
+          float drape = 0.60 - 0.26 * smoothstep(0.9, -0.5, cu.y) * smoothstep(-1.2, -0.2, cu.y);
+          float cur = smoothstep(drape - 0.02, drape + 0.02, abs(cu.x)) + smoothstep(0.80, 0.83, cu.y + 0.03 * sin(cu.x * 24.0));
+          cur = min(cur, 1.0);
+          vec3 cloth = mix(vec3(0.62, 0.20, 0.15), vec3(0.72, 0.66, 0.52), step(0.5, seedW));
+          cloth *= 0.70 + 0.30 * sin(cu.x * 34.0) + 0.12 * step(0.5, fract(cu.y * 4.0));
+          vec2 j = ju - vec2(0.12, -1.0);
+          float jug = step(abs(j.x), 0.15 + 0.05 * sin(j.y * 5.2)) * step(j.y, 0.55) + step(length((j - vec2(0.22, 0.30)) * vec2(1.0, 0.9)), 0.11) * step(0.07, length((j - vec2(0.22, 0.30)) * vec2(1.0, 0.9)));
+          float bloom = 0.0;
+          for (int k = 0; k < 5; k++) { float fk = float(k); bloom += step(length((j - vec2(-0.20 + 0.10 * fk, 0.82 + 0.13 * sin(fk * 2.4))) * vec2(1.0, 0.85)), 0.075); }
+          float stem = step(abs(j.x), 0.17) * step(0.5, j.y) * step(j.y, 0.85) * step(0.5, fract(j.x * 14.0));
+          vec3 day = vec3(0.012, 0.012, 0.014) + vec3(0.030, 0.022, 0.014) * smoothstep(0.2, -0.8, ro.y);
+          day = mix(day, vec3(0.05, 0.09, 0.03), stem); day = mix(day, vec3(0.62, 0.45, 0.10), min(bloom, 1.0)); day = mix(day, vec3(0.10, 0.22, 0.42) * (0.7 + 0.5 * j.x), min(jug, 1.0));
+          day = mix(day, cloth * 0.55, cur);
+          bc = day;
+          float lampG = 1.0 / (1.0 + 2.2 * dot(ro - vec2(0.25, 0.15), ro - vec2(0.25, 0.15)));
+          vec3 lit = vec3(1.0, 0.50, 0.17) * (0.30 + 1.5 * lampG);
+          lit *= 1.0 - 0.80 * min(jug + bloom + stem, 1.0);
+          lit = mix(lit, cloth * vec3(1.0, 0.58, 0.28) * (0.35 + 0.9 * lampG), cur);
+          float fr = 0.06 + 0.75 * pow(1.0 - min(into, 1.0), 3.0);
+          vec3 mir = reflect(vv, bn); mir.y = abs(mir.y);
+          totalEmissiveRadiance += lit * home * mix(0.55, 1.7, max(aNight, aStorm)) * (0.96 + 0.04 * sin(aTime * 5.0 + seedW * 40.0)) + skAir(mir) * fr * (1.0 - 0.5 * home * aNight);
         } else {
           int gi = int(floor(fract(vSurf + 0.001) * 10.0 + 0.5));
           for (int i = 0; i < 10; i++) if (i == gi) glowing = uGlow[i];

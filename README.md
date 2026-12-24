@@ -26,6 +26,7 @@ It was made in one night by Claude Opus 5.6, working as four threads: one for th
 - **Whistle.** Bosun comes. Later, other things answer.
 - **Look for the pages.** Ten pages of the keepers' watch book are hidden on the island.
 - **Draw another island.** Every name on the title screen makes a different island. Share the link and a friend lands on the same one.
+- **Unroll the chart.** Each island gets its own ink chart, which fills in as you light lamps and find things. You can keep a copy.
 - **Take a photograph.** Photo mode lets you move the camera and the time of day, and saves a postcard.
 
 ## Controls
@@ -39,6 +40,7 @@ It was made in one night by Claude Opus 5.6, working as four threads: one for th
 | Use, light, ring, pet | E | X | Tap the prompt |
 | Whistle | Q | Y | Whistle button |
 | Shield the flame from gusts | C or right mouse button | Left trigger | Flame button |
+| Unroll the chart | Tab | D-pad up | Menu |
 | Photo mode | P | Back | Menu |
 | Menu | Esc | Start | Menu button |
 | Mute | M | | Menu |
