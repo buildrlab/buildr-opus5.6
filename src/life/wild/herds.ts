@@ -34,6 +34,7 @@ export abstract class Herd {
     this.geo = shape.geometry;
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness });
     if (fur) mat.userData.fur = fur;
+    mat.userData.mottled = kind === 'seal';
     this.crowd = new Crowd(shape.bones, this.geo, mat, Math.max(1, max), shadow && ctx.quality !== 'low');
     shape.bones.forEach((b, i) => (this.bone[b.name] = i * 3));
   }
@@ -445,7 +446,16 @@ export class Seals extends Herd {
     /** Left lying in the open when the sea goes out. */
     stranded: { at: THREE.Vector3; sea: number }[] = [],
   ) {
-    super(ctx, seal(ctx.quality === 'high' ? 0.045 : 0.058), homes.length + stranded.length, rng, 'seal', 0.42);
+    super(
+      ctx,
+      seal(ctx.quality === 'high' ? 0.036 : ctx.quality === 'medium' ? 0.045 : 0.06),
+      homes.length + stranded.length,
+      rng,
+      'seal',
+      0.5,
+      true,
+      0.16,
+    );
     [...stranded, ...homes].forEach((h, i) =>
       this.pups.push({
         home: h.at,

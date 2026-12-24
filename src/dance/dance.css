@@ -9,7 +9,8 @@
 .s-run { font-size: 19px; min-height: 1.3em; color: var(--lamp); }
 .s-word { position: absolute; top: 15vh; left: var(--safe); right: var(--safe); text-align: center; text-wrap: balance; font: italic clamp(27px, 4.4vw, 52px)/1.15 'Fell', Georgia, serif; color: #fffaf0; text-shadow: 0 0 2px #000c, 0 2px 16px #000c, 0 0 40px #0009; opacity: 0; transition: opacity 0.4s; }
 .s-word.on { opacity: 1; }
-.s-word small { display: block; margin-top: 8px; font: 500 19px/1.3 'Alegreya Sans', sans-serif; }
+/* The card at the end stands where the steps came down. */
+.step.over .s-foot { visibility: hidden; }
 .s-foot { position: absolute; left: 0; right: 0; bottom: var(--safe); display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 10px; padding-inline: var(--safe); }
 .s-tip { font-size: 18px; text-align: center; text-wrap: balance; padding: 6px 15px; border-radius: 3px; background: rgb(7 20 25 / 0.72); }
 .s-tip:empty { display: none; }

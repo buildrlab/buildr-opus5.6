@@ -1,12 +1,13 @@
 /** The steps on screen: they come down the lane, and each lands as it reaches the ring. */
 import type { GuestKind } from '../audio/guest';
-import type { Device } from '../core/input';
+import type { Device, Input } from '../core/input';
+import { Finish, type Choice, type Ending } from '../pastime/finish';
 import './dance.css';
 import type { Call, Grade, Step } from './steps';
 
-export type Ask = GuestKind | 'leave' | 'again';
+export type Ask = GuestKind | 'leave';
 export const TUNES: readonly GuestKind[] = ['reel', 'jig', 'polka', 'hornpipe'];
-const NAMES: Record<GuestKind, string> = { reel: 'Reel', jig: 'Jig', polka: 'Polka', hornpipe: 'Hornpipe' };
+export const NAMES: Record<GuestKind, string> = { reel: 'Reel', jig: 'Jig', polka: 'Polka', hornpipe: 'Hornpipe' };
 const KEYS: Record<string, Step> = { KeyA: 1, ArrowLeft: 1, KeyD: 2, ArrowRight: 2, KeyW: 3, ArrowUp: 3, KeyS: 4, ArrowDown: 4 };
 const TURN: Record<Step, number> = { 1: -90, 2: 90, 3: 0, 4: 180 };
 const arrow = (s: Step): string => `<svg viewBox="0 0 24 24" aria-hidden="true"><path transform="rotate(${TURN[s]} 12 12)" d="M12 2l8.5 10h-5.2v10H8.7V12H3.5Z"/></svg>`;
@@ -25,6 +26,7 @@ export class Hud {
   private off: (() => void)[] = [];
   private width = 700;
   private ring = 74;
+  private finish: Finish;
 
   /** `hit` is called the moment a key, button or finger goes down, with when that was. */
   constructor(parent: HTMLElement, private hit: (step: Step, when: number) => void) {
@@ -40,6 +42,7 @@ export class Hud {
         <div class="s-bar" data-s="bar"></div>
       </div>`;
     parent.append(this.root);
+    this.finish = new Finish(this.root);
     this.root.querySelectorAll<HTMLElement>('[data-s]').forEach((e) => (this.el[e.dataset.s!] = e));
     for (let i = 0; i < NOTES; i++) {
       const el = document.createElement('div');
@@ -65,12 +68,13 @@ export class Hud {
     const key = (e: KeyboardEvent) => {
       if (!this.open || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       const step = KEYS[e.code];
+      // The card has its own keys.
+      if (this.finish.open) return;
       if (step) {
         e.preventDefault();
         return this.hit(step, e.timeStamp);
       }
       if (e.code === 'KeyX') this.asks.push('leave');
-      else if (e.code === 'KeyE') this.asks.push('again');
       else if (/^Digit[1-4]$/.test(e.code)) this.asks.push(TUNES[Number(e.code[5]) - 1]);
     };
     addEventListener('keydown', key, true);
@@ -79,6 +83,7 @@ export class Hud {
 
   show(on: boolean): void {
     this.open = on;
+    this.over(null);
     this.asks.length = 0;
     this.root.classList.toggle('on', on);
     this.clear();
@@ -92,6 +97,16 @@ export class Hud {
 
   ask(): Ask | undefined {
     return this.asks.shift();
+  }
+
+  over(ending: Ending | null): void {
+    this.root.classList.toggle('over', !!ending);
+    this.finish.show(ending);
+  }
+
+  /** What was chosen on the card. */
+  chosen(input: Input): Choice | null {
+    return this.finish.ask(input);
   }
 
   private clear(): void {
@@ -143,9 +158,9 @@ export class Hud {
     if (text !== null) this.el.word.innerHTML = `${text}${small && `<small>${small}</small>`}`;
   }
 
-  buttons(kind: GuestKind, device: Device, rest: boolean): void {
+  buttons(kind: GuestKind, device: Device): void {
     const key = (k: string) => (device === 'keyboard' ? `<kbd>${k}</kbd>` : '');
-    this.text('bar', `${rest ? `<button class="main" data-ask="again">${key('E')}Dance again</button>` : ''}${TUNES.map((t, i) => `<button class="small${t === kind ? ' now' : ''}" data-ask="${t}">${key(String(i + 1))}${NAMES[t]}</button>`).join('')}<button class="small" data-ask="leave">${device === 'gamepad' ? '<kbd>B</kbd>' : key('X')}Leave</button>`, true);
+    this.text('bar', `${TUNES.map((t, i) => `<button class="small${t === kind ? ' now' : ''}" data-ask="${t}">${key(String(i + 1))}${NAMES[t]}</button>`).join('')}<button class="small" data-ask="leave">${device === 'gamepad' ? '<kbd>B</kbd>' : key('X')}Leave</button>`, true);
   }
 
   update(dt: number): void {
@@ -155,6 +170,7 @@ export class Hud {
 
   dispose(): void {
     this.off.forEach((f) => f());
+    this.finish.dispose();
     this.root.remove();
   }
 }

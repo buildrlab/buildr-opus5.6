@@ -28,6 +28,8 @@ export class Caller {
   private written = 0;
   private sum = 0;
   private count = 0;
+  /** How many steps were danced a little off the beat, on the wrong foot, or not at all. */
+  readonly slips = { loose: 0, wrong: 0, gone: 0 };
   private bars: number;
   private seen = 0;
   private phrase: { unit: number; step: Step }[] = [];
@@ -90,6 +92,7 @@ export class Caller {
       if (c.done) continue;
       c.done = 'miss';
       missed++;
+      this.slips.gone++;
       this.mark(0);
     }
     return missed;
@@ -114,6 +117,8 @@ export class Caller {
     this.late += (off - this.late) * 0.08;
     const right = best.step === step;
     best.done = right ? (near < TRUE ? 'true' : 'near') : 'miss';
+    if (!right) this.slips.wrong++;
+    else if (best.done === 'near') this.slips.loose++;
     this.mark(best.done === 'true' ? 1 : best.done === 'near' ? 0.75 : 0.2);
     return { grade: best.done, call: best };
   }

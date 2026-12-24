@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CELL, M, N, type Island } from './island';
 import { shared } from './atmosphere';
-import { ATM, LAND } from './glsl';
+import { ATM, LAND, RINGS } from './glsl';
 import { GRAIN, GRAIN_SIZE } from './grain';
 import { clamp } from './noise';
 
@@ -171,7 +171,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false): THREE.Mesh
       .replace('#include <common>', '#include <common>\nvarying vec3 vW;')
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0); vW = position;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vW;\n${ATM}\n${LAND}\n${LANDTEX}\n${GRAIN}\n${TURF}\n${ROCK}\n`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vW;\n${ATM}\n${LAND}\n${LANDTEX}\n${GRAIN}\n${RINGS}\n${TURF}\n${ROCK}\n`)
       .replace('#include <color_fragment>', /* glsl */ `${open ? `
         { vec2 q = skCaveUW(vW.xz); if (q.x > -8.0 && q.x < 45.0 && abs(q.y) < 14.0 && vW.y > skCaveBed(q) && skHollow(vec3(q.x, vW.y, q.y)) < -0.05) discard; } // the sea cave` : ''}
         vec4 gnd = texture2D(tGround, skTex(vW.xz));
@@ -235,7 +235,16 @@ export function makeTerrainMaterial(tex: LandTextures, open = false): THREE.Mesh
         // rock breaks through the turf along a ragged lip, with a shadow under the overhang
         float fr = (gr - 0.5) * 0.05 + (br.h - bt.h) * 0.07 + (texture2D(tNoise, vW.xz * 1.3).a - 0.5) * 0.05 * smoothstep(90.0, 25.0, distance(vW, cameraPosition));
         float rv = max((0.75 - wn.y - (n2 - 0.5) * 0.16 - (cav - 0.5) * 0.20) * 1.0 + fr, (min(smoothstep(88.0, 128.0, vW.y + (n1 - 0.5) * 60.0), smoothstep(0.26, 0.56, n2 + (cav - 0.5) * 1.4)) - 0.5) * 0.12 + fr);
-        float soften = fwidth(rv) * 0.7 + 0.004, rk = smoothstep(-soften, soften, rv) * (1.0 - mown);
+        // seen from far off the lip frays: tongues of grass run down the clefts and thin out, stone shows through, and what grows on a steep place is poor and dull
+        float afar = smoothstep(45.0, 160.0, eye), steepG = smoothstep(0.95, 0.80, wn.y);
+        if (afar > 0.0) {
+          vec2 dn = wn.xz / max(length(wn.xz), 0.02);
+          float tong = texture2D(tNoise, vec2(dot(vW.xz, vec2(-dn.y, dn.x)) * 0.060, vW.y * 0.016)).g * 0.6 + texture2D(tNoise, vW.xz * 0.19 + vW.y * 0.05).g * 0.4;
+          rv += (tong - 0.5) * 0.30 * afar * steepG;
+          turf = mix(turf, vec3(0.128, 0.130, 0.062) * (0.55 + 0.9 * tong), afar * steepG * 0.60);
+          rock = mix(rock, vec3(0.120, 0.124, 0.070) * (0.6 + 0.8 * tong), afar * smoothstep(0.16, 0.0, rv) * 0.55 * smoothstep(0.45, 0.75, wn.y));
+        }
+        float soften = fwidth(rv) * 0.7 + 0.004 + 0.035 * afar, rk = smoothstep(-soften, soften, rv) * (1.0 - mown);
         turf *= 1.0 - 0.42 * smoothstep(-0.045, 0.0, rv);
         rock *= 1.0 + 0.30 * smoothstep(0.05, 0.0, rv) - 0.35 * smoothstep(0.012, 0.0, rv);
         vec3 col = mix(turf, rock, rk);
@@ -260,8 +269,16 @@ export function makeTerrainMaterial(tex: LandTextures, open = false): THREE.Mesh
         { // what the last tides left: ragged ropes of weed with broken shell in them, one line for each tide
           float wander = (n1 - 0.5) * 0.7 + (n2 - 0.5) * 0.28, th = texture2D(tNoise, vW.xz * vec2(0.83, 0.71)).a * 0.6 + texture2D(tNoise, vW.zx * 2.3).a * 0.4;
           float l1 = smoothstep(0.17, 0.0, abs(vW.y - 1.00 - wander)), l2 = smoothstep(0.12, 0.0, abs(vW.y - 1.55 - wander * 0.8)) * 0.8, l3 = smoothstep(0.10, 0.0, abs(vW.y - 0.62 - wander * 0.5)) * 0.6;
-          float line = max(l1, max(l2, l3)) * smoothstep(0.36, 0.55, texture2D(tNoise, vW.xz * vec2(0.041, 0.037)).g), wr = smoothstep(0.50, 0.62, th * 0.62 + line * 0.38);
-          sand = mix(sand, mix(vec3(0.070, 0.046, 0.020), vec3(0.150, 0.095, 0.032), gr), wr * 0.88);
+          float line = max(l1, max(l2, l3)) * smoothstep(0.36, 0.55, texture2D(tNoise, vW.xz * vec2(0.041, 0.037)).g), wr = 0.0;
+          if (line > 0.02) { // ribbons and threads tangled together: a mat where it is thick, single strands where it thins out
+            float bulk = texture2D(tNoise, vW.xz * 0.47 + 0.7).r; th = bulk * 0.6 + texture2D(tNoise, vW.zx * 1.3).r * 0.4;
+            vec2 wq = vW.xz * 1.35 + (vec2(n2, bulk) - 0.5) * 0.9;
+            float t1 = texture2D(tNoise, wq).g, t2 = texture2D(tNoise, wq.yx * 1.7 + 0.31).g, t3 = texture2D(tNoise, vW.xz * 4.3 + t1 * 0.25).g;
+            float str = max(max(smoothstep(0.085, 0.015, abs(t1 - 0.5)), 0.92 * smoothstep(0.10, 0.02, abs(t2 - 0.5))), 0.75 * smoothstep(0.11, 0.03, abs(t3 - 0.5)));
+            wr = smoothstep(0.34, 0.56, line * (0.18 + 0.52 * str + 0.62 * th));
+            sand *= 1.0 - 0.35 * smoothstep(0.20, 0.45, line * (0.34 + 0.18 * str + 0.62 * th)); // damp sand and shade under its edge
+            sand = mix(sand, mix(vec3(0.040, 0.030, 0.014), mix(vec3(0.150, 0.088, 0.030), vec3(0.085, 0.080, 0.026), t2), str * (0.35 + 0.65 * th)), wr * 0.94);
+          }
           sand = mix(sand, vec3(0.74, 0.68, 0.60), smoothstep(0.77, 0.80, texture2D(tNoise, vW.xz * 3.1).a) * line * (1.0 - wr) * smoothstep(40.0, 12.0, distance(vW, cameraPosition)));
           // ground the ponies have galloped over: pits with a crumbled lip
           float ch = smoothstep(0.50, 0.62, texture2D(tNoise, vW.xz * vec2(0.019, 0.023) + 0.6).r) * smoothstep(0.7, 1.1, vW.y) * smoothstep(3.0, 2.2, vW.y) * smoothstep(34.0, 14.0, distance(vW, cameraPosition));
@@ -368,8 +385,9 @@ export function makeTerrainMaterial(tex: LandTextures, open = false): THREE.Mesh
             outgoingLight += skAir(rv2) * fre * gloss * 0.55 * sees * skIn.x;
           }
           if (pud > 0.01) {
-            float drop = max(aStorm, aRain) * (texture2D(tNoise, vW.xz * 1.9 + aTime * 0.9).a - 0.5) * 0.10;
-            vec3 pr = reflect(sv, normalize(vec3((gr - 0.5) * 0.012 + drop, 1.0, (n1 - 0.5) * 0.012 - drop)));
+            float nearP = smoothstep(26.0, 5.0, distance(vW, cameraPosition)), wetAir = max(aStorm * 0.9, aRain), drop = wetAir * (texture2D(tNoise, vW.xz * 1.9 + aTime * 0.9).a - 0.5) * 0.08 * (1.0 - 0.6 * nearP);
+            vec2 ring = nearP * wetAir > 0.02 ? skRings(vW.xz) * 0.34 * nearP * wetAir : vec2(0.0);
+            vec3 pr = reflect(sv, normalize(vec3((gr - 0.5) * 0.012 + drop + ring.x, 1.0, (n1 - 0.5) * 0.012 - drop + ring.y)));
             pr.y = abs(pr.y);
             outgoingLight = mix(outgoingLight, skAir(pr) + aSunCol * pow(max(dot(pr, aSunDir), 0.0), 220.0) * 2.0, pud * (1.0 - 0.70 * farP) * (0.05 + 0.90 * pow(max(1.0 - max(-sv.y, 0.0), 0.0), 3.2)));
           }

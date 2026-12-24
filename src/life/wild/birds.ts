@@ -27,6 +27,8 @@ interface Look {
   tailColor: number;
   neck: V3;
   cell: number;
+  /** Colour round the pupil, for one whose eye is not all dark. */
+  iris?: number;
   /** Wings like a door, with the outer feathers spread like fingers. */
   fingers?: number;
 }
@@ -48,12 +50,16 @@ const LOOKS: Record<Species, Look> = {
     legs: 0.1,
     cell: 0.017,
     prims: [
-      P(0, [0, 0.0, 0.08], [0, 0.0, -0.14], 0.075, 0.035, 0.03),
-      P(0, [0, 0.03, 0.14], [0, 0.07, 0.19], 0.05, 0.045, 0.05),
-      P(1, [0, 0.075, 0.2], [0, 0.078, 0.215], 0.046, 0.043, 0.03),
-      P(2, [0, 0.07, 0.245], [0, 0.06, 0.305], 0.016, 0.009, 0.01),
+      P(0, [0, -0.006, 0.08], [0, 0.004, -0.06], 0.074, 0.056, 0.03),
+      P(0, [0, 0.004, -0.05], [0, 0.008, -0.17], 0.052, 0.022, 0.03),
+      P(0, [0, 0.03, 0.135], [0, 0.07, 0.175], 0.05, 0.039, 0.05),
+      P(1, [0, 0.082, 0.185], [0, 0.081, 0.212], 0.039, 0.033, 0.03),
+      P(2, [0, 0.074, 0.235], [0, 0.071, 0.288], 0.0145, 0.0105, 0.012, [{ n: [1, 0, 0], s: 0.72 }]),
+      P(2, [0, 0.07, 0.29], [0, 0.059, 0.3], 0.0095, 0.005, 0.006, [{ n: [1, 0, 0], s: 0.7 }]),
     ],
-    body: (_x, y, z, ny) => (z > 0.248 ? 0xe8a52a : z > 0.1 ? 0xf4f3ee : ny > 0.25 && y > 0.01 ? 0x9fb0bb : 0xf4f3ee),
+    iris: 0xd9cf9a,
+    body: (_x, y, z, ny) =>
+      z > 0.243 ? (z > 0.274 && y < 0.066 ? 0xc9371f : 0xe8b43a) : z > 0.1 ? 0xf4f3ee : ny > 0.25 && y > 0.01 ? 0x9fb0bb : 0xf4f3ee,
     wingTop: 0x9aacb8,
     wingTip: 0x25282c,
     legColor: 0xd98a6a,
@@ -247,17 +253,24 @@ const LOOKS: Record<Species, Look> = {
   },
 };
 
-export function birdGeometry(sp: Species): THREE.BufferGeometry {
+/** `fine` is how much smaller than usual the cells of the body are. */
+export function birdGeometry(sp: Species, fine = 1): THREE.BufferGeometry {
   const L = LOOKS[sp];
   const pos: number[] = [];
   const nor: number[] = [];
   const col: number[] = [];
   const part: number[] = []; // x: kind (0 body, 1 wing, 2 leg, 3 head), y: signed distance along the wing
+  /** How far back across the wing or the tail, 0 at the front edge; -1 where there are no long feathers. */
+  const vane: number[] = [];
+  const level = () => {
+    while (vane.length < pos.length / 3) vane.push(-1);
+  };
   const idx: number[] = [];
   const c = new THREE.Color();
+  const cell = L.cell * fine;
   const s = sculpt(
     L.prims,
-    { x: evenAxis(-0.13, 0.13, L.cell * 1.3), y: evenAxis(-0.13, 0.16, L.cell * 1.2), z: evenAxis(-0.28, 0.52, L.cell * 1.3) },
+    { x: evenAxis(-0.13, 0.13, cell * 1.3), y: evenAxis(-0.13, 0.16, cell * 1.2), z: evenAxis(-0.28, 0.52, cell * 1.3) },
     [-1, 0, 1],
   );
   for (let i = 0; i < s.count; i++) {
@@ -273,19 +286,23 @@ export function birdGeometry(sp: Species): THREE.BufferGeometry {
   idx.push(...s.index);
   // eyes
   const headP = L.prims.find((p) => p.bone === 1)!;
-  const er = headP.rb * 0.19;
-  const eg = new THREE.SphereGeometry(er, 6, 5);
+  const er = headP.rb * 0.15;
+  const eg = new THREE.SphereGeometry(er, 10, 8);
+  // The sphere's own poles face up and down; the pupil looks out to the side.
+  const iris = new THREE.Color(L.iris ?? 0x030304);
   for (const e of [1, -1]) {
     const base = pos.length / 3;
     const gp = eg.attributes.position;
     for (let i = 0; i < gp.count; i++) {
-      pos.push(gp.getX(i) + e * headP.rb * 0.8, gp.getY(i) + headP.b[1] + headP.rb * 0.3, gp.getZ(i) + headP.b[2] + headP.rb * 0.5);
+      pos.push(gp.getX(i) * 0.8 + e * headP.rb * 0.84, gp.getY(i) + headP.b[1] + headP.rb * 0.3, gp.getZ(i) + headP.b[2] + headP.rb * 0.5);
       nor.push(gp.getX(i) / er, gp.getY(i) / er, gp.getZ(i) / er);
-      col.push(0.01, 0.01, 0.012);
+      if (L.iris !== undefined && Math.hypot(gp.getY(i), gp.getZ(i)) > er * 0.62) col.push(iris.r, iris.g, iris.b);
+      else col.push(0.009, 0.009, 0.01);
       part.push(3, 1);
     }
     for (const k of eg.index!.array) idx.push(base + k);
   }
+  level();
   // wings: a shaped grid on each side, arched, dark at the tip
   const sh = L.prims[0].ra * 0.62;
   const N = 9;
@@ -304,6 +321,7 @@ export function birdGeometry(sp: Species): THREE.BufferGeometry {
         if (u === 1 && t < 0.74) c.lerp(new THREE.Color(0xf4f3ee), sp === 'gull' || sp === 'wader' ? 0.8 : 0.1);
         col.push(c.r, c.g, c.b);
         part.push(1, e * t * L.span);
+        vane.push(u);
       }
     }
     for (let i = 0; i < N; i++)
@@ -313,6 +331,7 @@ export function birdGeometry(sp: Species): THREE.BufferGeometry {
         else idx.push(a, a + 1, a + 4, a + 1, a + 5, a + 4);
       }
   }
+  level();
   // Outer feathers, spread like the fingers of a hand
   for (const e of L.fingers ? [1, -1] : [])
     for (let f = 0; f < L.fingers!; f++) {
@@ -341,6 +360,7 @@ export function birdGeometry(sp: Species): THREE.BufferGeometry {
         else idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
       }
     }
+  level();
   // tail fan
   {
     const base = pos.length / 3;
@@ -350,6 +370,7 @@ export function birdGeometry(sp: Species): THREE.BufferGeometry {
       const a = (i / 4 - 0.5) * (L.fingers ? 1.25 : 0.7);
       for (const r of [0, 1]) {
         pos.push(Math.sin(a) * (r ? L.tail + 0.03 : 0.02), 0.008, z0 - Math.cos(a) * (r ? L.tail + 0.03 : -0.02));
+        vane.push(2 + i / 4);
         nor.push(0, 1, 0);
         col.push(c.r, c.g, c.b);
         part.push(0, 0);
@@ -431,25 +452,60 @@ export function birdGeometry(sp: Species): THREE.BufferGeometry {
     const x = e * L.prims[0].ra * 0.42;
     const y0 = -L.prims[0].ra * 0.7;
     const y1 = -L.prims[0].ra - L.legs * 0.72;
-    const box = (cx: number, cy: number, cz: number, hx: number, hy: number, hz: number) => {
-      const g = new THREE.BoxGeometry(hx * 2, hy * 2, hz * 2);
-      const base = pos.length / 3;
-      for (let i = 0; i < g.attributes.position.count; i++) {
-        pos.push(g.attributes.position.getX(i) + cx, g.attributes.position.getY(i) + cy, g.attributes.position.getZ(i) + cz);
-        nor.push(g.attributes.normal.getX(i), g.attributes.normal.getY(i), g.attributes.normal.getZ(i));
-        col.push(c.r, c.g, c.b);
-        part.push(2, e);
-      }
-      for (const k of g.index!.array) idx.push(base + k);
+    const put = (x0: number, y: number, z: number, nx: number, ny: number, nz: number, dark = 1) => {
+      pos.push(x0, y, z);
+      nor.push(nx, ny, nz);
+      col.push(c.r * dark, c.g * dark, c.b * dark);
+      part.push(2, e);
     };
-    box(x, (y0 + y1) / 2, 0, lr, (y0 - y1) / 2, lr);
-    box(x, y1 + 0.003, L.length * 0.04, L.length * 0.035, 0.003, L.length * 0.055);
+    // A shank that thickens at both joints.
+    const shank = pos.length / 3;
+    const rows = [
+      [0, 1.5],
+      [0.3, 0.8],
+      [0.8, 0.72],
+      [1, 1.15],
+    ];
+    for (const [t, r] of rows)
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        put(x + Math.sin(a) * lr * r, y0 + (y1 - y0) * t, Math.cos(a) * lr * r, Math.sin(a), 0, Math.cos(a), 0.85 + 0.15 * t);
+      }
+    for (let i = 0; i < rows.length - 1; i++)
+      for (let k = 0; k < 6; k++) {
+        const a = shank + i * 6 + k;
+        const b = shank + i * 6 + ((k + 1) % 6);
+        idx.push(a, a + 6, b, b, a + 6, b + 6);
+      }
+    // Three toes forward, with a web between them on a bird that swims.
+    const webbed = sp === 'gull' || sp === 'gannet' || sp === 'puffin' || sp === 'petrel';
+    const long = L.length * 0.095;
+    for (const a of [-0.52, 0, 0.52]) {
+      const f = pos.length / 3;
+      const s0 = Math.sin(a);
+      const c0 = Math.cos(a);
+      put(x - c0 * lr, y1 + 0.004, s0 * lr, 0, 1, 0);
+      put(x + c0 * lr, y1 + 0.004, -s0 * lr, 0, 1, 0);
+      put(x + s0 * long, y1 + 0.0015, c0 * long, 0, 1, 0, 0.7);
+      idx.push(f, f + 2, f + 1);
+    }
+    if (webbed) {
+      const f = pos.length / 3;
+      put(x, y1 + 0.003, 0, 0, 1, 0, 0.8);
+      for (const a of [-0.52, -0.26, 0, 0.26, 0.52]) {
+        const r = long * (Math.abs(Math.abs(a) - 0.26) < 0.01 ? 0.82 : 0.96);
+        put(x + Math.sin(a) * r, y1 + 0.0015, Math.cos(a) * r, 0, 1, 0, 0.8);
+      }
+      for (let k = 1; k < 5; k++) idx.push(f, f + k, f + k + 1);
+    }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setAttribute('aPart', new THREE.Float32BufferAttribute(part, 2));
+  level();
+  g.setAttribute('aVane', new THREE.Float32BufferAttribute(vane, 1));
   g.setIndex(idx);
   return g;
 }
@@ -461,12 +517,59 @@ const lampGlow = { value: new THREE.Vector4(0, 0, 0, 0) };
 export function birdMaterial(sp: Species): THREE.MeshStandardMaterial {
   const L = LOOKS[sp];
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
-  m.customProgramCacheKey = () => 'bird-' + sp;
+  m.customProgramCacheKey = () => 'plumage-' + sp;
   const sh = L.prims[0].ra * 0.62;
   m.onBeforeCompile = (s) => {
     s.uniforms.uGlow = lampGlow;
     s.fragmentShader = steady(s.fragmentShader)
-      .replace('#include <common>', '#include <common>\nuniform vec4 uGlow;')
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform vec4 uGlow;
+        varying vec3 vBird;
+        varying vec3 vPlume; // vane, distance along the wing, kind of part
+        float bHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        /** Rows of feathers lying over each other like slates: 0 at the root of one, 1 at its edge. */
+        vec2 slates(vec2 p) {
+          float row = floor(p.y);
+          vec2 f = vec2(fract(p.x + 0.5 * mod(row, 2.0)) - 0.5, fract(p.y));
+          float d = f.y + 0.9 * f.x * f.x * 2.0;
+          float over = step(1.0, d);
+          return vec2(fract(d), bHash(vec2(floor(p.x + 0.5 * mod(row + over, 2.0)), row + over)));
+        }`,
+      )
+      .replace(
+        '#include <alphamap_fragment>',
+        `#include <alphamap_fragment>
+        {
+          float px = length(fwidth(vBird));
+          float near = 1.0 - smoothstep(${(0.004 * L.length ** 0.5).toFixed(5)}, ${(0.013 * L.length ** 0.5).toFixed(5)}, px);
+          if (near > 0.0 && vPlume.z < 3.5 && (vPlume.z < 1.5 || vPlume.z > 2.5)) {
+            float size = ${(L.length * 0.036).toFixed(5)};
+            if (vPlume.x > 1.5) {
+              // The tail: a few broad feathers.
+              float a = abs(fract((vPlume.x - 2.0) * 5.0) - 0.5);
+              diffuseColor.rgb *= 1.0 - 0.3 * near * smoothstep(0.4, 0.5, a);
+            } else if (vPlume.x > -0.5 && vPlume.x > 0.42) {
+              // Flight feathers, each with its quill and a dark line where the next one lies over it.
+              float a = fract(vPlume.y / (size * 1.25));
+              float edge = smoothstep(0.86, 1.0, a) + smoothstep(0.1, 0.0, a) * 0.5;
+              float quill = smoothstep(0.07, 0.0, abs(a - 0.55));
+              diffuseColor.rgb *= 1.0 - near * (0.36 * edge + 0.13 * quill - 0.06 * a);
+            } else {
+              vec2 at = vPlume.x > -0.5 ? vec2(vPlume.y / size, vPlume.x * 9.0) : vec2(atan(vBird.x, vBird.y + 0.03) * ${(L.prims[0].ra / (L.length * 0.036)).toFixed(3)} * 0.9, (0.6 - vBird.z) / size * 0.8);
+              vec2 f = slates(at);
+              float soft = vPlume.x > -0.5 ? 1.0 : 0.55 * (1.0 - 0.7 * smoothstep(${L.neck[2].toFixed(3)}, ${(L.neck[2] + 0.05).toFixed(3)}, vBird.z));
+              diffuseColor.rgb *= 1.0 + near * soft * (0.1 * (f.y - 0.5) - 0.3 * smoothstep(0.8, 1.0, f.x) + 0.1 * smoothstep(0.5, 0.8, f.x));
+            }
+          }
+        }`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        if (vPlume.z > 2.5 && max(vColor.r, max(vColor.g, vColor.b)) < 0.0105) roughnessFactor = 0.08;`,
+      )
       .replace(
         '#include <opaque_fragment>',
         `if (uGlow.w > 0.0) {
@@ -482,6 +585,9 @@ export function birdMaterial(sp: Species): THREE.MeshStandardMaterial {
         '#include <common>',
         `#include <common>
         attribute vec2 aPart;
+        attribute float aVane;
+        varying vec3 vBird;
+        varying vec3 vPlume;
         attribute vec4 aMove; // wing angle, wrist angle, fold, head pitch
         attribute vec4 aMore; // step phase, step size, leg tuck, head yaw
         vec3 birdPos; vec3 birdNor;
@@ -523,7 +629,7 @@ export function birdMaterial(sp: Species): THREE.MeshStandardMaterial {
         }`,
       )
       .replace('#include <beginnormal_vertex>', 'birdBend(); vec3 objectNormal = birdNor;')
-      .replace('#include <begin_vertex>', 'vec3 transformed = birdPos;');
+      .replace('#include <begin_vertex>', 'vec3 transformed = birdPos; vBird = position; vPlume = vec3(aVane, abs(aPart.y), aPart.x);');
   };
   return m;
 }
@@ -599,7 +705,7 @@ export class Flock {
     private opt: { fly: number; low: number; high: number; radius: [number, number]; wheel?: boolean },
   ) {
     const n = homes.length;
-    this.geo = birdGeometry(sp);
+    this.geo = birdGeometry(sp, ctx.quality === 'high' ? 0.62 : ctx.quality === 'medium' ? 0.8 : 1);
     this.move = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage);
     this.more = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage);
     this.geo.setAttribute('aMove', this.move);

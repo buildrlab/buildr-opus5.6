@@ -7,7 +7,9 @@ import { clamp, damp } from '../core/math';
 import type { Rng } from '../core/rng';
 import type { Collider, Ctx, GameState, Life, Pastime, Sport, World } from '../core/types';
 import type { Play } from '../gaa/play';
-import { Hud, TUNES } from './hud';
+import type { Ending } from '../pastime/finish';
+import { worth } from '../game/shells';
+import { Hud, NAMES, TUNES } from './hud';
 import { Caller, type Grade, type Step } from './steps';
 
 export interface Deps {
@@ -23,7 +25,15 @@ const LATE = 'skerrylight:late';
 const DOOR = { x: 1.05, z: 0.62, top: 0.13 };
 /** Metres from the middle of the ring of players. */
 const OUT = 4.1;
-const REST = 9;
+/** The one thing that cost her most, and what to do about it. */
+function advice({ slips: { loose, wrong, gone }, most }: Caller, share: number): string {
+  if (share > 0.9) return `${most} steps in a row. Every twelve, the band hands you something harder.`;
+  const times = (n: number) => (n === 1 ? 'Once' : `${n} times`);
+  if (gone >= wrong && gone * 4 >= loose) return `${gone} ${gone === 1 ? 'step' : 'steps'} went by without you. Even the wrong foot is better than none.`;
+  if (wrong * 3 >= loose) return `${times(wrong)} it was the wrong foot. Look at the next arrow, not the one in the ring.`;
+  return 'You have the feet. Now listen for the beat, and press as the arrow fills the ring.';
+}
+
 const TIPS: Record<GuestKind, string> = {
   reel: 'A <b>reel</b>: four to the bar, and no waiting about.',
   jig: 'A <b>jig</b>: say <b>rashers and sausages</b>, and land on the <b>r</b> and the <b>s</b>.',
@@ -107,6 +117,7 @@ class Dancer implements Sport {
   private t = 0;
   private look = { x: 0, y: 0 };
   private near = 0;
+  private ending: Ending | null = null;
   private drop = 0;
   private pad: boolean[] = [];
   private input: Input | null = null;
@@ -202,6 +213,7 @@ class Dancer implements Sport {
     beside.y = world.heightAt(beside.x, beside.z);
     life.command({ do: 'sit', at: beside, yaw: this.yaw - 1.2 });
     this.hud.show(true);
+    this.ending = null;
     this.hud.word(null);
     this.hud.title('The half-door');
     this.enter('wait');
@@ -213,9 +225,10 @@ class Dancer implements Sport {
   }
 
   private start(kind: GuestKind): void {
-    const set = this.desk?.play(kind);
-    if (!set) return;
     this.kind = kind;
+    const set = this.desk?.play(kind);
+    // Asked again in a moment, if they are still putting down their glasses.
+    if (!set) return this.enter('wait');
     this.caller = new Caller(set, this.level, this.random, this.late);
     this.shouted = 0;
     this.hud.word(null);
@@ -258,15 +271,21 @@ class Dancer implements Sport {
     this.pad = now;
     if (leave) return this.stop();
     if (turn) return this.change(TUNES[(TUNES.indexOf(this.kind) + turn) % TUNES.length]!);
-    for (let ask = this.hud.ask(); ask; ask = this.hud.ask()) {
-      if (ask === 'leave') return this.stop();
-      if (ask !== 'again') return this.change(ask);
-      if (this.phase === 'rest' && this.since > 1.5) return this.change(this.kind);
-    }
-    this.hud.buttons(this.kind, input.device, this.phase === 'rest');
+    const chosen = this.hud.chosen(input);
+    if (chosen === 'leave') return this.stop();
+    if (chosen) return this.change(chosen === 'next' ? this.following : this.kind);
+    const ask = this.hud.ask();
+    if (ask) return ask === 'leave' ? this.stop() : this.change(ask);
+    this.hud.buttons(this.kind, input.device);
+  }
+
+  private get following(): GuestKind {
+    return TUNES[(TUNES.indexOf(this.kind) + 1) % TUNES.length]!;
   }
 
   private change(kind: GuestKind): void {
+    this.hud.over(null);
+    this.ending = null;
     if (this.caller) this.late = this.caller.late;
     if (kind !== this.kind) this.level = Math.max(0, this.level - 1);
     this.start(kind);
@@ -303,7 +322,12 @@ class Dancer implements Sport {
     else if (this.phase === 'rest') {
       play_.move = 'cheer';
       play_.t = Math.min(this.since, 2.4);
-      if (this.since > REST) this.change(TUNES[(TUNES.indexOf(this.kind) + 1) % TUNES.length]!);
+      // Let them clap first.
+      if (this.ending && this.since > 1.6) {
+        this.hud.word(null);
+        this.hud.over(this.ending);
+        this.ending = null;
+      }
     }
     this.near = damp(this.near, this.phase === 'play' && (caller?.drive ?? 0) > 0.7 ? 1 : 0, 0.5, dt);
     this.hud.update(dt);
@@ -343,10 +367,13 @@ class Dancer implements Sport {
     this.hud.lane([], 0, 1, 0);
     this.hud.run(0);
     this.hud.tip('');
-    this.hud.word(
-      share > 0.9 ? 'They’re standing on the benches.' : share > 0.72 ? 'Mind the hinges!' : share > 0.45 ? 'You’ll be sore tomorrow.' : 'The door has seen worse.',
-      `${now}% in time, ${caller.most} steps in a row${record && best[this.kind] ? '. Your best yet.' : best[this.kind] && !record ? `. Your best is ${best[this.kind]}%.` : '.'}`,
-    );
+    this.hud.word(share > 0.9 ? 'They’re standing on the benches.' : share > 0.72 ? 'Mind the hinges!' : share > 0.45 ? 'You’ll be sore tomorrow.' : 'The door has seen worse.');
+    const before = best[this.kind];
+    this.ending = {
+      title: `The ${NAMES[this.kind].toLowerCase()}`, result: `${now}% in time`, shells: worth('dance', now),
+      best: record ? (before ? 'Your best yet' : undefined) : `Your best is ${before}%`,
+      hint: advice(caller, share), again: 'Dance again', next: NAMES[this.following],
+    };
     desk.applaud(clamp(0.35 + share * 0.7));
     if (share > 0.7) desk.whoop(share);
     this.ctx.events.emit('dance:done', { position: this.stand, share, best: record });
@@ -362,9 +389,10 @@ class Dancer implements Sport {
     const { stand } = this;
     position.set(stand.x + Math.sin(a) * r, 0, stand.z + Math.cos(a) * r);
     position.y = Math.max(stand.y, this.deps.world.heightAt(position.x, position.z) + 0.1) + 0.85 - this.look.y * 1.5;
-    // Lower on the screen at the end, to leave room for what they thought of it.
-    this.drop = damp(this.drop, this.phase === 'rest' ? 0.42 : 0, 2, dt);
-    target.set(stand.x, stand.y + (tall ? 0.45 : 0.55) + this.drop, stand.z);
+    // At the end she stands over the card, or beside it where there is the width.
+    this.drop = damp(this.drop, this.phase === 'rest' ? 1 : 0, 2, dt);
+    const aside = tall ? 0 : 0.95 * Math.min(1.9, innerWidth / innerHeight) * this.drop;
+    target.set(stand.x + Math.cos(a) * aside, stand.y + (tall ? 0.45 - this.drop * 0.42 : 0.55 + this.drop * 0.2), stand.z - Math.sin(a) * aside);
     return tall ? 56 : 48;
   }
 

@@ -230,3 +230,17 @@ vec3 skBeams(vec3 p, vec3 n) {
 }
 #endif
 `;
+
+/** Rain on still water: how the surface tilts under the rings, from two sizes of drop. */
+export const RINGS = /* glsl */ `
+vec2 skRings(vec2 q) {
+  vec2 tilt = vec2(0.0);
+  for (int k = 0; k < 2; k++) {
+    vec2 g = q * (k == 0 ? 2.3 : 4.7) + float(k) * 7.3, gi = floor(g);
+    float t = aTime * (k == 0 ? 1.3 : 1.9) + fract(sin(dot(gi, vec2(127.1, 311.7))) * 43758.5);
+    vec2 o = fract(sin(vec2(dot(gi + floor(t), vec2(269.5, 183.3)), dot(gi + floor(t), vec2(419.2, 371.9)))) * 43758.5) * 0.5 + 0.25, e = fract(g) - o;
+    float d = length(e) + 1e-3, a = fract(t), x = (d - a * 0.42) * 30.0;
+    tilt += (e / d) * sin(x * 1.6) * exp(-x * x * 0.22) * (1.0 - a) * (1.0 - a) * smoothstep(0.5, 0.36, max(abs(e.x + o.x - 0.5), abs(e.y + o.y - 0.5)));
+  }
+  return tilt;
+}`;

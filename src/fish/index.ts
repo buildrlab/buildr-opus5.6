@@ -139,6 +139,8 @@ class Angler implements Sport {
   private t = 0;
   private aim = 0;
   private power = 0;
+  /** How hard the last cast was. */
+  private thrown = 0;
   private wasHeld = false;
   /** The rod: how far it has swung, how far over it leans, and how hard it is pulled. */
   private swing = 0.62;
@@ -362,6 +364,7 @@ class Angler implements Sport {
           this.casts++;
           this.out = lerp(NEAR, FAR, this.power);
           this.round = 0;
+          this.thrown = this.power;
           this.ctx.events.emit('fish:cast', { position: p.position, power: this.power });
         }
         break;
@@ -583,7 +586,11 @@ class Angler implements Sport {
     this.play_.load = clamp(this.scale);
     const said = this.pick(kind.said);
     const note = kind.id === 'boot' ? '' : !was ? 'Your first. ' : record ? 'Your best yet. ' : `Your best is ${was.toFixed(1)} kg. `;
-    hud.card(kind.name, `${kg.toFixed(1)} kg`, note + said);
+    const { dayTime } = this.deps.state;
+    const try_ = kg >= 3 || kind.id === 'boot' ? ''
+      : this.thrown < 0.75 ? ' The big ones are further out: let go when the bar is full.'
+      : dayTime > 0.23 && dayTime < 0.78 ? ' The biggest of them feed after dark.' : '';
+    hud.card(kind.name, `${kg.toFixed(1)} kg`, note + said + try_);
     hud.log(best);
     this.ctx.events.emit('fish:land', { position: this.stand.position, kind: kind.id, kg, record: record && kind.id !== 'boot' });
     // A mackerel is a third of the marks, and a big conger or the Bailiff all of them.

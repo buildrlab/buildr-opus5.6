@@ -35,6 +35,22 @@ varying vec2 vPart;
 varying vec4 vT0;
 varying vec4 vT1;
 varying vec4 vT2;
+/** An eyelid slides round the ball it covers, from the top: a quarter of the way when open, right over in a blink. */
+vec3 lidded(vec3 at) {
+  if (aHair.x > 0.0 || aHair.y < 1.5) return at;
+  float own = float(gl_InstanceID) * 0.37;
+  float beat = fract((uTime + own * 9.0) / (4.3 + fract(own * 3.1) * 2.0));
+  float shut = 1.0 - smoothstep(0.012, 0.03, abs(beat - 0.5));
+  vec3 d = at - aRoot;
+  float r = length(d);
+  float a = acos(clamp(d.y / r, -1.0, 1.0)) * mix(0.3, 0.8, shut);
+  return aRoot + r * vec3(normalize(d.xz + 1e-6) * sin(a), cos(a)).xzy;
+}
+/** Ribs go out and in as they breathe. */
+vec3 breathing(vec3 at) {
+  if (aHair.x > 0.0) return at;
+  return at + normal * vec3(1.0, 0.5, 0.0) * 0.011 * at.y * skinWeight.x * step(skinIndex.x, 0.5) * (0.5 + 0.5 * sin(uTime * 1.9 + float(gl_InstanceID) * 2.4));
+}
 vec3 hang(mat4 cm, vec3 at) {
   if (aHair.x <= 0.0) return (cm * vec4(at, 1.0)).xyz;
   float t = aHair.x;
@@ -64,6 +80,8 @@ varying vec2 vPart;
 varying vec4 vT0;
 varying vec4 vT1;
 varying vec4 vT2;
+/** Height of the coat here, for the way it catches the light. */
+float cHair = 0.0;
 float cHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float cNoise(vec3 x) {
   vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -112,6 +130,8 @@ export class Crowd {
   private ball = new THREE.Sphere();
 
   private eye = new THREE.Vector3();
+  /** The foremost point of the resting body. */
+  readonly nose = new THREE.Vector3();
   constructor(
     defs: BoneDef[],
     base: THREE.BufferGeometry,
@@ -121,6 +141,12 @@ export class Crowd {
     time: { value: number } = { value: 0 },
     wind: { value: THREE.Vector3 } = { value: new THREE.Vector3() },
   ) {
+    const at = base.attributes.position;
+    for (let i = 0, z = -Infinity; i < at.count; i++)
+      if (at.getZ(i) > z) {
+        z = at.getZ(i);
+        this.nose.fromBufferAttribute(at as THREE.BufferAttribute, i).setX(0);
+      }
     this.bones = defs.length;
     const names = defs.map((d) => d.name);
     this.parent = defs.map((d) => (d.parent === null ? -1 : names.indexOf(d.parent)));
@@ -177,7 +203,22 @@ export class Crowd {
                 float clump = cNoise(vFur * vec3(48.0, 48.0, 17.0));
                 diffuseColor.rgb *= 1.0 + ((f - 0.5) * 1.3 + (clump - 0.5) * 0.45) * ${fur.toFixed(2)} * near;
               }
+              ${
+                mat.userData.mottled
+                  ? `// Blotches of two sizes, thickest along the back, and still wet in places.
+              float blot = cNoise(vFur * vec3(13.0, 13.0, 9.0) + 3.0) * 0.6 + cNoise(vFur * vec3(34.0, 34.0, 24.0)) * 0.4;
+              diffuseColor.rgb *= mix(1.0, 0.36, smoothstep(0.53, 0.66, blot) * smoothstep(0.1, 0.32, vFur.y));
+              diffuseColor.rgb *= mix(0.86, 1.1, cNoise(vFur * 5.0));`
+                  : ''
+              }
             }`,
+        );
+        // Eyes are always wet.
+        sh.fragmentShader = sh.fragmentShader.replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+          if (max(vColor.r, max(vColor.g, vColor.b)) < 0.0105) roughnessFactor = 0.06;
+          ${mat.userData.mottled ? 'else roughnessFactor = mix(0.3, 0.62, cNoise(vFur * 6.0));' : ''}`,
         );
         return;
       }
@@ -185,7 +226,7 @@ export class Crowd {
       sh.uniforms.uWind = wind;
       sh.vertexShader = sh.vertexShader.replace(head, head + coatVertex.replace('TINT', String(T))).replace(
         'vec3 transformed = (crowdMatrix() * vec4(position, 1.0)).xyz;',
-        `vec3 transformed = hang(crowdMatrix(), position);
+        `vec3 transformed = hang(crowdMatrix(), breathing(lidded(position)));
           vRest = aHair.x > 0.0 ? aRoot : position; vPart = vec2(aHair.z, aHair.x);
           vT0 = texelFetch(uBones, ivec2(${T}, gl_InstanceID), 0);
           vT1 = texelFetch(uBones, ivec2(${T + 1}, gl_InstanceID), 0);
@@ -196,7 +237,15 @@ export class Crowd {
         // Hair is lit by the side it grows from, whichever way the strand is turned.
         .replace(
           '#include <normal_fragment_maps>',
-          '#include <normal_fragment_maps>\nif (vPart.y > 0.0) normal = normalize(vNormal + vec3(0.0, 1e-5, 0.0));',
+          `#include <normal_fragment_maps>
+          if (vPart.y > 0.0) normal = normalize(vNormal + vec3(0.0, 1e-5, 0.0));
+          else {
+            vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+            vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
+            float det = dot(sx, r1);
+            vec3 g = sign(det) * (dFdx(cHair) * r1 + dFdy(cHair) * r2);
+            normal = normalize(abs(det) * normal - g * min(1.0, abs(det) * 0.7 / max(length(g), 1e-9)));
+          }`,
         )
         .replace(
           'diffuseColor.rgb *= clamp(vColor.rgb, 0.0, 1.0);',
@@ -237,8 +286,10 @@ export class Crowd {
               diffuseColor.rgb *= coat;
             }
             if (near > 0.0) {
-              float f = cNoise(vRest * vec3(120.0, 130.0, 34.0)) * 0.6 + cNoise(vRest * vec3(260.0, 250.0, 70.0)) * 0.4;
-              diffuseColor.rgb *= 1.0 + (f - 0.5) * 0.42 * near;
+              float f = cNoise(vRest * vec3(150.0, 160.0, 38.0)) * 0.55 + cNoise(vRest * vec3(330.0, 320.0, 80.0)) * 0.45;
+              float whorl = cNoise(vRest * vec3(21.0, 24.0, 13.0));
+              diffuseColor.rgb *= 1.0 + ((f - 0.5) * 0.5 + (whorl - 0.5) * 0.3) * near;
+              cHair = (f * 0.0011 + whorl * 0.0022) * near;
             }
           }
         }`,
@@ -246,10 +297,15 @@ export class Crowd {
       // A groomed coat shines a little along the top line.
       sh.fragmentShader = sh.fragmentShader.replace(
         '#include <roughnessmap_fragment>',
-        '#include <roughnessmap_fragment>\nif (vPart.x > 0.5) roughnessFactor = vPart.y > 0.0 ? 0.55 : 0.58;',
+        `#include <roughnessmap_fragment>
+        if (vPart.x > 0.5) roughnessFactor = vPart.y > 0.0 ? 0.55 : 0.58;
+        // Eyes are wet, and so are noses.
+        float ink = max(vColor.r, max(vColor.g, vColor.b));
+        if (vPart.y == 0.0 && ink < 0.027) roughnessFactor = ink < 0.0125 ? 0.07 : 0.34;`,
       );
     };
-    mat.customProgramCacheKey = () => (coat ? 'crowd-coat' + T : 'crowd' + (mat.userData.fur ?? ''));
+    mat.customProgramCacheKey = () =>
+      coat ? 'crowd-hide' + T : 'crowd' + (mat.userData.fur ?? '') + (mat.userData.mottled ? 'mottled' : '');
     mat.onBeforeCompile = patch;
     this.mesh = new THREE.Mesh(g, mat);
     this.mesh.frustumCulled = false;
@@ -434,7 +490,7 @@ export class Crowd {
     const deep = new Float32Array(at.count);
     for (let i = 0; i < at.count; i++) {
       // None on hooves, noses and eyes, which are nearly black, nor on hair that already hangs.
-      const bare = Math.max(color.getX(i), color.getY(i)) < 0.022 || (aHair && aHair.getX(i) > 0);
+      const bare = Math.max(color.getX(i), color.getY(i)) < 0.022 || (aHair && (aHair.getX(i) > 0 || aHair.getY(i) > 1.5));
       deep[i] = bare ? 0 : long(at.getX(i), at.getY(i), at.getZ(i));
     }
     geo.setAttribute('aDeep', new THREE.BufferAttribute(deep, 1));
@@ -530,6 +586,11 @@ export class Crowd {
     mesh.visible = n > 0;
   }
 
+  /** Where a point of the resting body is now, in the world, on the last animal added. */
+  point(bone: number, x: number, y: number, z: number, out: THREE.Vector3): THREE.Vector3 {
+    const r = this.rest[bone];
+    return out.set(x - r.x, y - r.y, z - r.z).applyMatrix4(this.world[bone]);
+  }
   /** Which way each one drawn is facing. */
   readonly yaws: Float32Array;
   /** Is it worth drawing? Near animals always are, for their shadows. */

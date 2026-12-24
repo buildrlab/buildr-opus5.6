@@ -119,6 +119,9 @@ export class Quad {
   private going = false;
   private time = 0;
   private yawRate = 0;
+  /** Speeding up (above 0) or pulling up, against what its legs can do. */
+  private push = new Spring(0, 1.7, 0.75);
+  private lastSpeed = 0;
   private lastYaw = 0;
   private gFront = new Spring(0, 4, 1);
   private gHind = new Spring(0, 4, 1);
@@ -196,6 +199,11 @@ export class Quad {
     const yr = wrapAngle(this.yaw - this.lastYaw) / dt;
     this.lastYaw = this.yaw;
     this.yawRate = this.fresh ? 0 : damp(this.yawRate, clamp(yr, -6, 6), 10, dt);
+    const acc = this.fresh || dt < 1e-3 ? 0 : (this.speed - this.lastSpeed) / dt / (5.5 * Math.sqrt(size));
+    this.lastSpeed = this.speed;
+    const surge = clamp(this.push.step(clamp(acc, -1, 1), dt), -1, 1) * (1 - this.swim);
+    const haul = Math.max(0, -surge);
+    const spring = Math.max(0, surge);
     const N = this.now;
     for (const k of Object.keys(N) as (keyof Carriage)[]) N[k] = damp(N[k], this.want[k], k === 'ears' ? 9 : k === 'graze' ? 2.4 : 4, dt);
 
@@ -298,11 +306,12 @@ export class Quad {
       rot[k * 3 + 1] = y;
       rot[k * 3 + 2] = z;
     };
-    O[I.body * 3 + 1] = by - this.bow * 0.09 * B.scale;
+    // Pulling up it sits back on its haunches; setting off they drive and the forehand comes light.
+    O[I.body * 3 + 1] = by - (this.bow * 0.09 + haul * 0.065 + spring * 0.03) * B.scale;
     O[I.body * 3] = walkK * 0.012 * Math.sin(ph) * B.scale;
-    set('body', -rock + this.bow * 0.27, 0, walkK * 0.02 * Math.sin(ph));
+    set('body', -rock + this.bow * 0.27 - haul * 0.11 - spring * 0.06, 0, walkK * 0.02 * Math.sin(ph));
     set('fore', flex * 0.5, bend * 0.6);
-    set('rump', -flex, -bend * 0.6);
+    set('rump', -flex + haul * 0.16, -bend * 0.6);
 
     // ---- feet
     mRoot.compose(
@@ -475,9 +484,22 @@ export class Quad {
     const lift = -this.pitch * (1 - N.graze);
     const chew = N.graze * 0.03 * Math.sin((this.time + this.seed) * 2.2);
     const ly = N.lookYaw * (1 - N.graze * 0.7) + N.graze * 0.22 * Math.sin((this.time + this.seed) * 0.37);
-    set('neck', N.graze * G[0] + run * Rn[0] - up * 0.16 + nod - lift * 0.35 + rock * 0.5 - this.swim * 0.25, ly * 0.4 + bend * 0.4);
-    set('nape', N.graze * G[1] + run * Rn[1] - up * 0.1 + nod * 0.5 - lift * 0.25 + chew - this.swim * 0.1, ly * 0.35 + bend * 0.3);
-    set('head', N.graze * G[2] + run * Rn[2] + up * 0.2 - N.lookPitch - nod - lift * 0.3 + this.swim * 0.1, ly * 0.35, N.lookYaw * 0.08);
+    set(
+      'neck',
+      N.graze * G[0] + run * Rn[0] - up * 0.16 + nod - lift * 0.35 + rock * 0.5 - this.swim * 0.25 - haul * 0.24 + spring * 0.12,
+      ly * 0.4 + bend * 0.75,
+    );
+    set(
+      'nape',
+      N.graze * G[1] + run * Rn[1] - up * 0.1 + nod * 0.5 - lift * 0.25 + chew - this.swim * 0.1 - haul * 0.1,
+      ly * 0.35 + bend * 0.55,
+    );
+    set(
+      'head',
+      N.graze * G[2] + run * Rn[2] + up * 0.2 - N.lookPitch - nod - lift * 0.3 + this.swim * 0.1 + haul * 0.3 - spring * 0.06,
+      ly * 0.35 + bend * 0.2,
+      N.lookYaw * 0.08,
+    );
     set('jaw', N.jaw * 0.35 + N.graze * 0.07 * Math.max(0, Math.sin((this.time + this.seed) * 9)));
     const tw = this.time + this.seed;
     const flick = (s: number) => Math.pow(Math.max(0, Math.sin(tw * (1.3 + s * 0.23) + s * 2)), 24) * 0.7;
@@ -500,12 +522,24 @@ export class Quad {
       .applyMatrix4(mRoot);
     this.base = base;
   }
+  /** Twelve points of a rope round its nose, in the world, from the top and round by its left. Only on one that is ridden. */
+  halter: THREE.Vector3[] = [];
+  /** Tip of the nose, in the world, when last drawn. */
+  readonly nose = new THREE.Vector3();
   crowd: Crowd | null = null;
   private base = 0;
 
   /** Hand the pose to the crowd. Call straight after `update`. */
   draw() {
     this.crowd!.add(v1.set(this.at.x, this.base, this.at.z), this.yaw, this.pitch, this.roll, this.size);
+    const tip = this.crowd!.nose;
+    this.crowd!.point(this.id.head, tip.x, tip.y, tip.z, this.nose);
+    // A rope round the nose, for a rider to hold: the ring of it, then where each rein is tied.
+    for (let i = 0; i < this.halter.length; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const s = Math.cos(a);
+      this.crowd!.point(this.id.head, Math.sin(a) * 0.088, 1.352 + s * 0.078, 1.022 + s * 0.052, this.halter[i]);
+    }
   }
 
   /** From the planted hoof to the fetlock above it, breaking over at the toe. */

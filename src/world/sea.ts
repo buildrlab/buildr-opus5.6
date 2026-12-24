@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { shared } from './atmosphere';
-import { ATM, LAND } from './glsl';
+import { ATM, LAND, RINGS } from './glsl';
+import { GRAIN } from './grain';
 import { LANDTEX, type LandTextures } from './land';
 import { STIR, stirs } from './cave';
 import { CLOUDMAP, type CloudMap } from './clouds';
@@ -55,6 +56,8 @@ ${LAND}
 ${LANDTEX}
 ${CLOUDMAP}
 ${STIR}
+${GRAIN}
+${RINGS}
 varying vec3 vP; varying vec2 vSlope; varying float vCrest; varying float vMesh;
 void main() {
   vec3 v = vP - cameraPosition;
@@ -78,14 +81,19 @@ void main() {
   vec4 r1 = texture2D(tNoise, a1), r2 = texture2D(tNoise, a2);
   vec4 r1x = texture2D(tNoise, a1 + vec2(0.012, 0.0)), r1z = texture2D(tNoise, a1 + vec2(0.0, 0.012));
   vec2 rip = vec2(r1x.r - r1.r, r1z.r - r1.r) * 5.0 + (vec2(r2.r, r2.a) - 0.5) * 0.5 * near;
-  float chop = mix(0.16, 0.42, aStorm);
+  float chop = mix(0.16, 0.42, aStorm), close = smoothstep(46.0, 6.0, L);
+  if (close > 0.0) { // small wind ripples running over the swell, and rings when it rains
+    vec2 s1 = q * 0.31 - wd * aTime * 0.075, s2 = q.yx * 0.83 + vec2(wd.y, wd.x) * aTime * -0.13;
+    rip += (vec2(texture2D(tNoise, s1, 0.6).g, texture2D(tNoise, s1 + 0.43, 0.6).g) - 0.5) * 0.85 * close + (vec2(texture2D(tNoise, s2, 0.8).g, texture2D(tNoise, s2 + 0.57, 0.8).g) - 0.5) * 0.45 * smoothstep(16.0, 3.0, L);
+    float wetAir = max(aStorm * 0.9, aRain); if (wetAir > 0.05) rip += skRings(q) * 3.2 * wetAir * smoothstep(26.0, 5.0, L);
+  }
   vec3 n = normalize(vec3(-vSlope.x - rip.x * chop, 1.0, -vSlope.y - rip.y * chop));
 
   // colour of the water itself, laid down in painted steps
   float dn = depth + (r1.b - 0.5) * 1.6;
-  vec3 shallow = mix(vec3(0.150, 0.420, 0.360), vec3(0.120, 0.230, 0.215), aStorm);
-  vec3 mid = mix(vec3(0.030, 0.205, 0.235), vec3(0.055, 0.125, 0.130), aStorm);
-  vec3 deep = mix(vec3(0.010, 0.072, 0.122), vec3(0.020, 0.050, 0.060), aStorm);
+  vec3 shallow = mix(vec3(0.112, 0.218, 0.176), vec3(0.120, 0.205, 0.185), aStorm);
+  vec3 mid = mix(vec3(0.028, 0.128, 0.132), vec3(0.050, 0.108, 0.110), aStorm);
+  vec3 deep = mix(vec3(0.010, 0.058, 0.086), vec3(0.018, 0.045, 0.053), aStorm);
   vec3 body = mix(shallow, mid, smoothstep(0.6, 4.6, dn));
   body = mix(body, deep, smoothstep(4.0, 17.0, dn));
   float sun = skSunAt(vP);
@@ -119,8 +127,22 @@ void main() {
   // foam: lace at the edge, lines rolling in, whitecaps in the wind
   float lace = texture2D(tNoise, q * 0.12 + r1.ra * 0.12).g, fine = texture2D(tNoise, q * 0.41 - wd * aTime * 0.01).g;
   float web = lace * 0.6 + fine * 0.4;
-  // threads of foam: the thin lines between patches of clear water
-  float vein = max(smoothstep(0.075, 0.012, abs(lace - 0.5)), 0.85 * smoothstep(0.095, 0.02, abs(fine - 0.48)));
+  // threads of foam: rafts of bubbles pulled apart into a net with clear water in its holes, big holes and small
+  vec2 fq = q + (vec2(lace, r1.g) - 0.5) * 1.6; vec2 fx = dFdx(q), fy = dFdy(q);
+  float net = 0.0, froth = web;
+  if (L < 160.0) {
+    float h1 = textureGrad(tGrain, vec3(fq / 7.6, 4.0), fx / 7.6, fy / 7.6).a, h2 = textureGrad(tGrain, vec3(fq.yx / 2.9 + 0.3, 4.0), fx.yx / 2.9, fy.yx / 2.9).a;
+    net = max(smoothstep(0.26, 0.06, h1), 0.8 * smoothstep(0.24, 0.05, h2)); froth = mix(web, 1.0 - h2, 0.30 * smoothstep(160.0, 30.0, L));
+  }
+  float vein = mix(0.30, net, smoothstep(160.0, 60.0, L)) * smoothstep(0.30, 0.62, web);
+  // how far to the rock or the sand: the bed's fall tells it, and against a cliff the swell breaks all along the foot
+  float reach = 99.0, slam = 0.0;
+  if (depth < 16.0 && L < 700.0) {
+    float hx = skHeight(vP.xz + vec2(3.0, 0.0)) - bed, hz0 = skHeight(vP.xz + vec2(0.0, 3.0)) - bed, hx2 = skHeight(vP.xz - vec2(3.0, 0.0)) - bed, hz2 = skHeight(vP.xz - vec2(0.0, 3.0)) - bed;
+    float climb = max(max(hx, hx2), max(hz0, hz2)); reach = depth * 3.0 / max(climb, 0.06);
+    float surge = 0.5 + 0.5 * sin(aTime * 0.8 + texture2D(tNoise, q * 0.011).r * 16.0);
+    slam = smoothstep(1.2, 3.0, climb) * smoothstep(-0.6, 0.4, climb - depth) * (1.0 - cave) * smoothstep(1.6 + 2.6 * surge + 4.0 * aStorm, 0.2, reach + (web - 0.5) * 3.5);
+  }
   float swash = 0.35 + 0.22 * sin(aTime * 0.55 + texture2D(tNoise, q * 0.017).r * 9.0);
   float edge = smoothstep(0.16 + 0.55 * swash, 0.0, depth);
   float roll = depth * 0.95 + aTime * 0.62 + (texture2D(tNoise, q * 0.013).r - 0.5) * 7.0;
@@ -129,7 +151,8 @@ void main() {
   float front = smoothstep(0.0, 0.03, back) * smoothstep(0.13, 0.04, back) * run, trail = smoothstep(0.02, 0.08, back) * smoothstep(0.75, 0.10, back) * run;
   float cap = smoothstep(mix(0.62, 0.20, aStorm), mix(0.95, 0.62, aStorm), vCrest + (lace - 0.5) * 0.7) * smoothstep(0.05, 0.5, aStorm + 0.12);
   float streak = smoothstep(0.62, 0.80, texture2D(tNoise, vec2(dot(q, wd) * 0.006, dot(q, vec2(-wd.y, wd.x)) * 0.05) + aTime * 0.004).b) * aStorm * 0.5;
-  float foam = max(edge * max(vein * 0.8, smoothstep(0.35, 0.75, web + edge * 0.40)), max(front * smoothstep(0.38, 0.56, web + front * 0.10) * 0.85, trail * vein * 0.55));
+  float foam = max(edge * max(vein * 0.8, smoothstep(0.44, 0.78, froth + (net - 0.35) * 0.30 + edge * 0.26)), max(front * smoothstep(0.38, 0.60, froth + front * 0.10) * 0.85, trail * vein * 0.75));
+  foam = max(foam, max(slam * smoothstep(0.75, 0.25, 1.0 - froth) * smoothstep(0.25, 0.7, slam), slam * vein * 0.9));
   foam = max(foam, max(cap * smoothstep(0.35, 0.75, web + cap * 0.3), streak * web));
   foam *= mix(1.0, 0.35, smoothstep(250.0, 1400.0, L));
   vec3 fl = vec3(0.80, 0.86, 0.86) * (aAmbSky * 0.75 + aSunCol * sun * 0.42 * (0.35 + max(aSunDir.y, 0.0)));
@@ -166,7 +189,7 @@ void main() {
   c += dimly * bm * (0.055 + 0.30 * foam + 0.25 * smoothstep(0.5, 0.7, dab));
   c += vec3(0.6, 0.75, 1.0) * aFlash * (0.04 + 0.25 * fr) * mix(0.15, 1.0, dimly);
 
-  float alpha = clamp(1.0 - exp(-depth * mix(0.55, 1.3, aStorm)), 0.0, 1.0);
+  float alpha = clamp(1.0 - exp(-depth * mix(0.62, 1.3, aStorm) / max(nv, 0.35) * 0.8), 0.0, 1.0);
   alpha = mix(alpha, max(alpha, smoothstep(0.0, 0.9, depth) * 0.92), cave);
   alpha = max(max(alpha, foam), fr) * smoothstep(-0.02, 0.10, depth);
   vec4 hz = skHaze(cameraPosition, vP);

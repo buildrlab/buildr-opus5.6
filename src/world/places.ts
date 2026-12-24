@@ -1039,13 +1039,37 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
       // mooring rings
       b.set(Surf.Metal, 0x4a3a30);
       for (const s of [-1, 1]) for (const z of [12, 20.5, 27]) for (let k = 0; k < 8; k++) { const p = (q: number) => [s * 3.56, T - 0.42 + Math.cos(q * 0.785) * 0.13, z + Math.sin(q * 0.785) * 0.13]; b.bar(p(k), p(k + 1), 0.018, 4); }
-      for (const z of [8, 16, 24, 28.6]) for (const s of [-1, 1]) { b.set(Surf.Metal, 0x2a2d2f); b.lathe(s * 2.55, z, [[0.13, T - 0.1], [0.10, T + 0.34], [0.17, T + 0.40], [0.16, T + 0.50], [0, T + 0.54]], 9); }
+      for (const z of [8, 16, 24, 28.6]) for (const s of [-1, 1]) {
+        b.set(Surf.Metal, 0x2a2d2f); b.lathe(s * 2.55, z, [[0.24, T - 0.05], [0.24, T + 0.045], [0.215, T + 0.065], [0.135, T + 0.085], [0.108, T + 0.16], [0.100, T + 0.27], [0.112, T + 0.35], [0.165, T + 0.395], [0.178, T + 0.43], [0.165, T + 0.475], [0.10, T + 0.51], [0, T + 0.52]], ctx.quality === 'low' ? 10 : 18);
+        for (let k = 0; k < 4; k++) { const a = k * 1.571 + 0.785; b.lathe(s * 2.55 + Math.sin(a) * 0.185, z + Math.cos(a) * 0.185, [[0.022, T + 0.05], [0.022, T + 0.085], [0, T + 0.09]], 6); }
+      }
       // currachs carried up and turned over on the stone, coils of rope, fish boxes
       boat(b, -1.0, T + 0.28, 11.5, 5.0, 1.25, 0.62, 0.05, 0, 0x24272a, true);
       boat(b, 1.1, T + 0.28, 19.5, 5.0, 1.25, 0.62, -0.06, 0, 0x2a2826, true);
       for (const [x, z] of [[-1.0, 11.5], [1.1, 19.5]]) { const [wx, wz] = b.world(x, z), [vx, vz] = b.world(x, z + 1); colliders.push({ kind: 'box', x: wx, z: wz, hx: 0.6, hz: 2.4, yaw: Math.atan2(vx - wx, vz - wz), y0: 0, y1: 2.5 }); }
-      b.set(Surf.Paint, 0xb99a5f); for (const [x, z] of [[1.9, 9.2], [-1.8, 24.4]]) for (let q = 0; q < 3; q++) b.lathe(x, z, [[0.30 - q * 0.03, T + 0.02 + q * 0.07], [0.35 - q * 0.03, T + 0.06 + q * 0.07], [0.30 - q * 0.03, T + 0.10 + q * 0.07]], 12);
-      for (let k = 0; k < 4; k++) { b.set(Surf.Wood, [0x3f7a9a, 0xb08a52, 0xa4472e, 0x7a6a4c][k]); b.box(-1.9 + (k % 2) * 0.1, T + 0.02 + Math.floor(k / 2) * 0.27, 27 - (k % 2) * 0.75, 0.62, 0.26, 0.42, { jit: 0.03, turn: 1.5 + r() * 0.2 }); }
+      // rope laid down in a coil, one turn inside the next and a second layer on the first, with its end run out over the stone
+      for (const [x, z, way] of [[1.9, 9.2, 0.6], [-1.8, 24.4, 2.4]]) {
+        const fine = ctx.quality === 'low' ? 0.62 : 0.31, seg = ctx.quality === 'low' ? 4 : 6, rad = 0.021, turns = 6, P: number[][] = [];
+        for (let a = 0; a < turns * 2 * 6.283; a += fine) {
+          const t = a / 6.283, low = t < turns, q = low ? 0.40 - 0.040 * t : 0.17 + 0.037 * (t - turns);
+          P.push([x + Math.sin(a + way) * (q + 0.006 * Math.sin(a * 1.7)), T + (low ? 0.045 : 0.085) + 0.005 * Math.sin(a * 2.3), z + Math.cos(a + way) * (q + 0.006 * Math.cos(a * 1.3))]);
+        }
+        const end = P[0], o = [Math.cos(way), -Math.sin(way)];
+        for (let k = 1; k < 12; k++) P.unshift([end[0] - o[0] * k * 0.10 + Math.sin(k * 0.8) * 0.05, T + 0.045, end[2] - o[1] * k * 0.10 + Math.cos(k * 0.7) * 0.05 - 0.05]);
+        for (let k = 0; k + 1 < P.length; k++) { b.set(Surf.Wood, k % 2 ? 0xa08a60 : 0x8d7850); b.bar(P[k], P[k + 1], rad, seg); }
+      }
+      // fish boxes: slatted, open, the paint long gone from most of them
+      const quay = ctx.rng('world/quay');
+      const crate = (x: number, y: number, z: number, turn: number, hex: number) => {
+        const L = 0.62, W = 0.42, H = 0.25, th = 0.018, c = Math.cos(turn), s = Math.sin(turn);
+        const slat = (u: number, v: number, w: number, dx: number, dy: number, dz: number) => { b.set(Surf.Wood, quay() < 0.3 ? 0x8a7d68 : hex); b.box(x + u * c + w * s, y + v, z - u * s + w * c, dx, dy, dz, { jit: 0.004, turn, shade: 0.82 + quay() * 0.3 }); };
+        for (let k = 0; k < 4; k++) slat(0, 0.012, (k - 1.5) * 0.102, L, th, 0.088);
+        for (const e of [-1, 1]) {
+          for (let k = 0; k < 2; k++) { slat(0, 0.035 + k * 0.115, e * (W / 2), L, 0.098, th); slat(e * (L / 2), 0.035 + k * 0.115, 0, th, 0.098, W); }
+          for (const f of [-1, 1]) slat(e * (L / 2 - 0.03), 0, f * (W / 2 - 0.03), 0.036, H, 0.036);
+        }
+      };
+      crate(-1.9, T + 0.03, 27, 1.55, 0x4f7484); crate(-1.8, T + 0.03, 26.2, 1.68, 0x8f7a58); crate(-1.86, T + 0.29, 26.95, 1.42, 0x86513f); crate(-1.1, T + 0.03, 27.3, 0.5, 0x7a6a4c);
       // a lamp at the end for the boats
       b.set(Surf.Metal, IRON); b.bar([2.3, T, 29.4], [2.3, T + 2.7, 29.4], 0.05, 6); b.bar([2.3, T + 2.6, 29.4], [2.3, T + 2.6, 28.9], 0.035, 5);
       b.glow = 9; b.set(Surf.Glow, 0x241508); b.box(2.3, T + 2.14, 28.9, 0.24, 0.34, 0.24); b.glow = 0;

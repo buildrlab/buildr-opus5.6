@@ -67,7 +67,7 @@ export class Clay {
 function withEyes(g: THREE.BufferGeometry, eyes: { at: V3; r: number }[], bone: number): THREE.BufferGeometry {
   const parts = eyes.flatMap((e) =>
     [1, -1].map((s) => {
-      const b = new THREE.SphereGeometry(e.r, 7, 6);
+      const b = new THREE.SphereGeometry(e.r, 12, 9);
       b.translate(e.at[0] * s, e.at[1], e.at[2]);
       return b;
     }),
@@ -213,26 +213,49 @@ export function seal(cell: number): Shape {
   c.add('chest', [0, 0.27, 0.35], [0, 0.3, 0.62], 0.25, 0.165, 0.09, { soft: 0.08 });
   c.add('rear', [0, 0.23, -0.35], [0, 0.17, -0.74], 0.225, 0.09, 0.09, { soft: 0.08 });
   c.add('head', [0, 0.35, 0.78], [0, 0.36, 0.86], 0.14, 0.125, 0.08, { soft: 0.05 });
-  c.add('head', [0, 0.325, 0.93], [0, 0.315, 1.0], 0.082, 0.066, 0.05);
+  // A grey seal's long Roman nose, its cushions of whiskers, and the ridge over each eye.
+  c.add('head', [0, 0.34, 0.92], [0, 0.325, 1.02], 0.084, 0.058, 0.05);
+  c.pair('head', [0.034, 0.3, 0.985], [0.032, 0.296, 1.015], 0.048, 0.04, 0.03);
+  c.add('head', [0, 0.272, 0.93], [0, 0.268, 0.99], 0.05, 0.036, 0.03);
+  c.pair('head', [0.062, 0.425, 0.9], [0.05, 0.43, 0.925], 0.026, 0.02, 0.04);
   c.pair('tail', [0.03, 0.15, -0.8], [0.12, 0.13, -1.02], 0.06, 0.07, 0.04, { squash: [{ n: [0, 1, 0], s: 0.5 }] });
   c.pair('finL', [0.21, 0.17, 0.38], [0.38, 0.07, 0.24], 0.085, 0.065, 0.04, { squash: [{ n: [0.45, 0.85, 0.2], s: 0.5 }], soft: 0.03 });
   const back = new THREE.Color(0x5d6468);
   const belly = new THREE.Color(0xcdc5b4);
   const spot = new THREE.Color(0x2e3236);
-  return c.build(
+  const shape = c.build(
     [
       [-0.5, -0.03, -1.14],
       [0.5, 0.58, 1.12],
     ],
     cell,
-    (x, y, z, n, _b, o) => {
+    (x, y, z, n, b, o) => {
       o.copy(belly).lerp(back, smooth(-0.35, 0.45, n.y + 0.12 * Math.sin(z * 9)));
-      const d = Math.sin(x * 21 + z * 13) * Math.sin(z * 19 - y * 17) * Math.sin(y * 23 + x * 11);
-      if (d > 0.3) o.lerp(spot, 0.7);
-      if (z > 1.04 && y > 0.32) o.setHex(0x17181a);
+      if (b === 'head') {
+        // Dark round the eyes and paler on the muzzle.
+        const eye = Math.hypot(Math.abs(x) - 0.08, y - 0.4, z - 0.93);
+        o.lerp(spot, 0.75 * smooth(0.07, 0.03, eye));
+        o.lerp(belly, 0.35 * smooth(0.96, 1.02, z) * smooth(0.36, 0.3, y));
+      }
+      if (z > 1.055 && y > 0.318 && Math.abs(x) < 0.036) o.setHex(0x17181a);
     },
-    [{ at: [0.082, 0.405, 0.93], r: 0.027 }],
+    [{ at: [0.084, 0.398, 0.935], r: 0.0255 }],
+    undefined,
+    { from: [-0.17, 0.2, 0.76], to: [0.17, 0.5, 1.1], cell: cell * 0.45 },
   );
+  // Whiskers, standing out stiffly from the cushions.
+  const hairs: THREE.BufferGeometry[] = [];
+  for (const s of [1, -1])
+    for (let i = 0; i < 14; i++) {
+      const row = i % 3;
+      const long = 0.1 + 0.035 * ((i * 0.618) % 1);
+      const g = new THREE.ConeGeometry(0.0016, long, 3).translate(0, long / 2, 0);
+      g.rotateZ(-s * (1.25 + 0.16 * row + 0.05 * Math.sin(i * 9)));
+      g.rotateY(s * (0.55 - 0.07 * i));
+      hairs.push(g.translate(s * 0.058, 0.318 - 0.017 * row, 1.03 - 0.009 * Math.floor(i / 3)));
+    }
+  const head = bones.findIndex((b) => b.name === 'head');
+  return { bones, geometry: withParts(shape.geometry, hairs, head, (_n, o) => o.setRGB(0.5, 0.46, 0.4)) };
 }
 
 /** An Irish hare: long legs, black-tipped ears. */

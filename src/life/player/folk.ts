@@ -112,6 +112,9 @@ export class FolkPattern {
     this.tag = tagOf(this.geo, prims, tags);
   }
 
+  /** What a corner of the pattern is part of. */
+  tags = (i: number): Tag => TAGS[this.tag[i]];
+
   cut(look: FolkLook): THREE.BufferGeometry {
     const g = this.geo.clone();
     const p = g.attributes.position;

@@ -1,23 +1,27 @@
 /** Soft puffs: a whale's breath, foam where something breaks the surface. */
 import * as THREE from 'three';
 
-const N = 420;
-
 export class Spray {
   readonly mesh: THREE.InstancedMesh;
   private a: THREE.InstancedBufferAttribute;
   private b: THREE.InstancedBufferAttribute;
-  private vel = new Float32Array(N * 3);
+  private vel: Float32Array;
   private c: THREE.InstancedBufferAttribute;
   private next = 0;
   private quiet = 0;
   private mat: THREE.ShaderMaterial;
   private geo = new THREE.PlaneGeometry(1, 1);
-  constructor(private rand: () => number) {
+  /** `n` puffs at most at a time; `fall` is how fast they come down, below 0 for warm air that rises. */
+  constructor(
+    private rand: () => number,
+    private n = 420,
+    private fall = 5,
+  ) {
+    this.vel = new Float32Array(n * 3);
     // a: position, size. b: age, life, flatness, opacity.
-    this.a = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4).setUsage(THREE.DynamicDrawUsage);
-    this.b = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4).setUsage(THREE.DynamicDrawUsage);
-    for (let i = 0; i < N; i++) this.b.setXYZW(i, 1, 1, 0, 0);
+    this.a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    this.b = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    for (let i = 0; i < n; i++) this.b.setXYZW(i, 1, 1, 0, 0);
     this.geo.setAttribute('aA', this.a);
     this.geo.setAttribute('aB', this.b);
     // Speed, for drawing fast water as streaks.
@@ -50,7 +54,7 @@ export class Spray {
           a = mix(a, smoothstep(1.0, 0.3, d) * vA * 0.85, vF); if (a < 0.004) discard;
           gl_FragColor = vec4(uLight * (0.72 + 0.5 * w), a); }`,
     });
-    this.mesh = new THREE.InstancedMesh(this.geo, this.mat, N);
+    this.mesh = new THREE.InstancedMesh(this.geo, this.mat, n);
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
     this.mesh.renderOrder = 14; // after the sea, which would paint over it
@@ -61,7 +65,7 @@ export class Spray {
   }
   puff(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, opacity: number, flat = false) {
     const i = this.next;
-    this.next = (this.next + 1) % N;
+    this.next = (this.next + 1) % this.n;
     this.a.setXYZW(i, x, y, z, size);
     this.b.setXYZW(i, 0, life, flat ? 1 : 0, opacity);
     this.vel[i * 3] = vx;
@@ -122,12 +126,12 @@ export class Spray {
     this.mesh.visible = true;
     const a = this.a.array as Float32Array;
     const b = this.b.array as Float32Array;
-    for (let i = 0; i < N; i++) {
+    for (let i = 0; i < this.n; i++) {
       if (b[i * 4] >= b[i * 4 + 1]) continue;
       b[i * 4] += dt;
       const flat = b[i * 4 + 2] > 0.5;
       const k = i * 3;
-      this.vel[k + 1] -= flat ? 0 : 5 * dt;
+      this.vel[k + 1] -= flat ? 0 : this.fall * dt;
       const drag = Math.exp(-1.3 * dt);
       this.vel[k] = this.vel[k] * drag + wx * dt * (flat ? 0 : 1.5);
       this.vel[k + 2] = this.vel[k + 2] * drag + wz * dt * (flat ? 0 : 1.5);

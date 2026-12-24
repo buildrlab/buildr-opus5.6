@@ -136,6 +136,52 @@ function legs(c: Clay, f: Frame, r: LegSize, k: number) {
   }
 }
 
+/** A muscle standing out along a line, or with `up` below 0 the hollow between two: from, to, how broad, how high. Metres, on the left side. */
+type Sinew = [V3, V3, number, number];
+/** Raises muscles, bones and hollows on a sculpted body, both sides alike, and turns the skin to match. */
+function sinews(g: THREE.BufferGeometry, list: Sinew[]): void {
+  const p = g.attributes.position;
+  const n = g.attributes.normal;
+  const c = g.attributes.color;
+  const height = (x: number, y: number, z: number) => {
+    let h = 0;
+    for (const [a, b, w, up] of list) {
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const dz = b[2] - a[2];
+      const t = clamp(((x - a[0]) * dx + (y - a[1]) * dy + (z - a[2]) * dz) / Math.max(dx * dx + dy * dy + dz * dz, 1e-9));
+      const q = ((x - a[0] - dx * t) ** 2 + (y - a[1] - dy * t) ** 2 + (z - a[2] - dz * t) ** 2) / (w * w);
+      if (q < 6) h += up * 1.75 * Math.exp(-q);
+    }
+    return h;
+  };
+  const e = 0.003;
+  for (let i = 0; i < p.count; i++) {
+    const s = p.getX(i) < 0 ? -1 : 1;
+    const x = p.getX(i) * s;
+    const y = p.getY(i);
+    const z = p.getZ(i);
+    const h = height(x, y, z);
+    const gx = (height(x + e, y, z) - h) / e;
+    const gy = (height(x, y + e, z) - h) / e;
+    const gz = (height(x, y, z + e) - h) / e;
+    if (!h && !gx && !gy && !gz) continue;
+    const nx = n.getX(i) * s;
+    const ny = n.getY(i);
+    const nz = n.getZ(i);
+    const along = gx * nx + gy * ny + gz * nz;
+    p.setXYZ(i, (x + nx * h) * s, y + ny * h, z + nz * h);
+    const mx = nx - gx + nx * along;
+    const my = ny - gy + ny * along;
+    const mz = nz - gz + nz * along;
+    const l = Math.hypot(mx, my, mz) || 1;
+    // Less of the sky reaches a hollow.
+    const dark = clamp(1 + h * 17, 0.55, 1.12);
+    c.setXYZ(i, c.getX(i) * dark, c.getY(i) * dark, c.getZ(i) * dark);
+    n.setXYZ(i, (mx / l) * s, my / l, mz / l);
+  }
+}
+
 /** Adds eyes, hair and horn to a sculpted body. */
 class Dress {
   private pos: number[];
@@ -215,6 +261,19 @@ class Dress {
       }
       for (const k of b.index!.array) this.idx.push(base + k);
       b.dispose();
+    }
+    return this;
+  }
+  /** The lid over an eye: a cap that covers the top of it, and all of it when they blink. The second number of `hair` marks it. */
+  lid(at: V3, r: number, squash: V3, c: THREE.Color, part: number) {
+    const from = this.count;
+    this.ball(at, r * 1.09, c, squash, true, 10);
+    for (let i = from; i < this.count; i++) {
+      this.root[i * 3] = Math.sign(this.pos[i * 3]) * at[0];
+      this.root[i * 3 + 1] = at[1];
+      this.root[i * 3 + 2] = at[2];
+      this.hair[i * 3 + 1] = 2;
+      this.hair[i * 3 + 2] = part;
     }
     return this;
   }
@@ -334,6 +393,58 @@ const scatter = (i: number, k: number) => {
 };
 const mix3 = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
+/** What shows under the coat of a pony: shoulder blade, breast, jugular groove, flank, quarters, and the bones of its face. */
+const PONY: Sinew[] = [
+  [[0.17, 1.1, 0.2], [0.19, 0.9, 0.39], 0.036, 0.011],
+  [[0.19, 0.93, 0.25], [0.18, 0.82, 0.35], 0.055, 0.013],
+  [[0.235, 1.08, 0.14], [0.22, 0.8, 0.21], 0.034, -0.013],
+  [[0.07, 0.92, 0.56], [0.1, 0.78, 0.48], 0.05, 0.014],
+  [[0, 0.98, 0.6], [0, 0.72, 0.5], 0.026, -0.015],
+  [[0.09, 1.35, 0.79], [0.12, 0.98, 0.56], 0.032, -0.014],
+  [[0.13, 1.24, 0.34], [0.12, 1.44, 0.62], 0.055, 0.009],
+  [[0.235, 1.02, -0.17], [0.23, 0.84, -0.12], 0.045, -0.016],
+  [[0.19, 1.11, -0.2], [0.18, 1.1, -0.23], 0.042, 0.013],
+  [[0.17, 1.08, -0.34], [0.22, 0.96, -0.4], 0.062, 0.011],
+  [[0.2, 1.0, -0.49], [0.21, 0.76, -0.43], 0.024, -0.014],
+  [[0.22, 0.74, -0.24], [0.21, 0.7, -0.25], 0.045, 0.014],
+  [[0.2, 0.66, -0.32], [0.18, 0.56, -0.42], 0.036, 0.009],
+  [[0.17, 0.6, -0.49], [0.16, 0.51, -0.525], 0.022, -0.013],
+  [[0.2, 0.62, 0.4], [0.19, 0.54, 0.4], 0.034, 0.008],
+  [[0.18, 0.37, 0.385], [0.18, 0.2, 0.38], 0.013, -0.007],
+  [[0.18, 0.39, -0.56], [0.18, 0.2, -0.565], 0.013, -0.007],
+  [[0.085, 1.45, 0.92], [0.062, 1.355, 1.01], 0.018, 0.008],
+  [[0.08, 1.41, 0.98], [0.066, 1.33, 1.05], 0.02, -0.007],
+  [[0.045, 1.275, 1.135], [0.043, 1.268, 1.14], 0.013, -0.01],
+  [[0.085, 1.55, 0.905], [0.08, 1.56, 0.9], 0.02, -0.008],
+  [[0.09, 1.42, 0.87], [0.085, 1.4, 0.9], 0.042, 0.008],
+  [[0.1, 1.44, 0.81], [0.08, 1.33, 0.88], 0.018, -0.009],
+];
+const DEER: Sinew[] = [
+  [[0.13, 1.12, 0.22], [0.15, 0.92, 0.35], 0.03, 0.009],
+  [[0.15, 0.95, 0.24], [0.14, 0.84, 0.31], 0.042, 0.011],
+  [[0.19, 1.08, 0.14], [0.17, 0.84, 0.19], 0.028, -0.011],
+  [[0, 1.0, 0.52], [0, 0.78, 0.44], 0.022, -0.011],
+  [[0.05, 0.93, 0.49], [0.075, 0.82, 0.43], 0.036, 0.01],
+  [[0.07, 1.4, 0.66], [0.09, 1.06, 0.48], 0.026, -0.009],
+  [[0.17, 1.05, -0.18], [0.165, 0.9, -0.13], 0.042, -0.016],
+  [[0.13, 1.14, -0.24], [0.13, 1.13, -0.27], 0.034, 0.012],
+  [[0.14, 1.09, -0.36], [0.17, 0.98, -0.4], 0.05, 0.01],
+  [[0.15, 1.02, -0.5], [0.16, 0.8, -0.42], 0.022, -0.012],
+  [[0.17, 0.79, -0.23], [0.16, 0.75, -0.24], 0.036, 0.011],
+  [[0.13, 0.67, -0.47], [0.12, 0.57, -0.525], 0.018, -0.01],
+  [[0.14, 0.62, 0.36], [0.135, 0.55, 0.365], 0.026, 0.006],
+  [[0.055, 1.54, 0.82], [0.042, 1.49, 0.88], 0.013, 0.005],
+  [[0.03, 1.455, 0.985], [0.029, 1.452, 0.99], 0.009, -0.006],
+  [[0.06, 1.565, 0.72], [0.05, 1.5, 0.78], 0.014, -0.006],
+];
+const FOX: Sinew[] = [
+  [[0.075, 0.36, 0.09], [0.075, 0.27, 0.15], 0.018, 0.005],
+  [[0.08, 0.35, 0.045], [0.075, 0.26, 0.07], 0.016, -0.006],
+  [[0.075, 0.33, -0.08], [0.07, 0.28, -0.06], 0.02, -0.008],
+  [[0.065, 0.31, -0.17], [0.07, 0.25, -0.13], 0.024, 0.005],
+  [[0.035, 0.445, 0.36], [0.028, 0.43, 0.38], 0.008, -0.003],
+];
+
 /** A sturdy hill pony, 1.32 m at the withers, with more mane than it knows what to do with. */
 export function pony(cell: number, hair: number, ass = false): Animal {
   const f: Frame = {
@@ -450,8 +561,11 @@ export function pony(cell: number, hair: number, ass = false): Animal {
     },
     [],
   );
+  sinews(s.geometry, PONY);
   const d = new Dress(s.geometry, bones, (_x, y) => (y < 0.075 || ass ? PLAIN : COAT));
-  d.ball([ass ? 0.097 : 0.088, 1.502, 0.957], 0.029, EYE, [0.8, 1, 1]);
+  const eye: V3 = [ass ? 0.097 : 0.088, 1.502, 0.957];
+  d.ball(eye, 0.029, EYE, [0.8, 1, 1], true, 12);
+  d.lid(eye, 0.029, [0.8, 1, 1], ass ? new THREE.Color(0.2, 0.16, 0.13) : new THREE.Color(0.62, 0.6, 0.58), ass ? PLAIN : COAT);
   // Mane: rooted along the crest, falling mostly to the right, forward over the brow.
   const crest = (u: number): V3 =>
     u < 0.5 ? mix3([0, 1.24, 0.22], [0, 1.45, 0.53], u * 2) : mix3([0, 1.45, 0.53], [0, 1.645, 0.8], u * 2 - 1);
@@ -643,9 +757,9 @@ export function deer(cell: number, stag: boolean): Animal {
     },
     0.05,
   );
-  const top = new THREE.Color(stag ? 0x7a4526 : 0x8f5631);
-  const side = new THREE.Color(stag ? 0x9a5a31 : 0xab6c40);
-  const under = new THREE.Color(0xcfae86);
+  const top = new THREE.Color(stag ? 0x5c3a26 : 0x74503a);
+  const side = new THREE.Color(stag ? 0x7b5238 : 0x936a4c);
+  const under = new THREE.Color(0xb9a083);
   const leg = new THREE.Color(0x5d3c28);
   const cream = new THREE.Color(0xe8d3a8);
   const s = c.build(
@@ -672,8 +786,10 @@ export function deer(cell: number, stag: boolean): Animal {
     },
     [],
   );
+  sinews(s.geometry, DEER);
   const d = new Dress(s.geometry, bones, () => PLAIN);
-  d.ball([0.057, 1.6, 0.775], 0.0185, EYE, [0.75, 1, 1]);
+  d.ball([0.057, 1.6, 0.775], 0.0185, EYE, [0.75, 1, 1], true, 12);
+  d.lid([0.057, 1.6, 0.775], 0.0185, [0.75, 1, 1], new THREE.Color(0x5a3420), PLAIN);
   if (stag) {
     const dark = new THREE.Color(0x4a3220);
     const tip = new THREE.Color(0xe9d9b4);
@@ -806,6 +922,7 @@ export function goat(cell: number): Animal {
     [],
   );
   const d = new Dress(s.geometry, bones, (_x, y) => (y < 0.04 ? PLAIN : COAT));
+  d.lid([0.047, 0.94, 0.52], 0.0142, [0.75, 1, 1], new THREE.Color(0.5, 0.48, 0.45), COAT);
   d.ball([0.046, 0.94, 0.52], 0.0135, new THREE.Color(0.32, 0.2, 0.05), [0.7, 1, 1]);
   d.ball([0.053, 0.94, 0.523], 0.0075, EYE, [0.6, 0.6, 1.2]);
   d.horn(
@@ -966,7 +1083,9 @@ export function fox(cell: number): Animal {
     },
     [],
   );
+  sinews(s.geometry, FOX);
   const d = new Dress(s.geometry, bones, () => PLAIN);
+  d.lid([0.0295, 0.459, 0.334], 0.0112, [0.85, 1, 1], new THREE.Color(0x4a2010), PLAIN);
   d.ball([0.029, 0.459, 0.333], 0.0105, new THREE.Color(0.5, 0.26, 0.04), [0.8, 1, 1]);
   d.ball([0.032, 0.459, 0.339], 0.0066, EYE);
   return {

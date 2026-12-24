@@ -165,8 +165,13 @@ export class KeeperMotion {
   /** Rain falling out of a bright sky, 0..1. */
   shower = 0;
   /** Out of breath, 0..1: climbs over a long run, goes slowly. */
-  private puffed = 0;
+  /** How out of breath she is, 0..1. */
+  puffed = 0;
   private lungs = 0;
+  /** Where she is in this breath: 0 as it starts out, 0.5 as the next comes in. */
+  get breath() {
+    return (this.lungs / (Math.PI * 2) + 0.75) % 1;
+  }
   private swingX = new Spring(0, 1.35, 0.13);
   private swingZ = new Spring(0, 1.35, 0.13);
   private lastHand = new THREE.Vector3();
@@ -954,12 +959,13 @@ export class KeeperMotion {
     if (Q) this.toLocal(Q.saddle, this.saddle);
     if (N.astride > 0.001) {
       const beat = (Q?.phase ?? 0) * Math.PI * 2;
-      const go = Q ? Q.gallopK + Q.canterK * 0.45 : 0;
+      const go = Q ? Q.gallopK + Q.canterK * 0.62 : 0;
       const post = Q ? Q.trotK * 0.05 * Math.max(0, Math.sin(beat)) : 0;
-      const give = Q ? (Q.canterK + Q.gallopK) * 0.02 * Math.cos(beat - 1) : 0;
-      hips.lerp(v2.copy(this.saddle).add(v5.set(0, 0.055 + post + go * 0.09 + give, -0.02 + post * 0.5 + go * 0.04)), N.astride);
+      // Out of the saddle at speed, the knees taking up its rise and fall.
+      const give = Q ? (Q.canterK + Q.gallopK) * 0.034 * Math.cos(beat - 1) : 0;
+      hips.lerp(v2.copy(this.saddle).add(v5.set(0, 0.055 + post + go * 0.12 - give, -0.02 + post * 0.5 - go * 0.05)), N.astride);
       const slope = Q ? Q.pitch : 0;
-      pitch = lerp(pitch, 0.04 + go * 0.52 + slope * 0.55 + post * 1.2, N.astride);
+      pitch = lerp(pitch, 0.04 + go * 0.74 + go * 0.07 * Math.cos(beat + 0.4) + slope * 0.55 + post * 1.2, N.astride);
       roll = lerp(roll, Q ? -Q.roll * 0.8 : 0, N.astride);
       hipYaw *= 1 - N.astride;
     }
@@ -1224,11 +1230,11 @@ export class KeeperMotion {
         G.lerp(v5, N.swim);
       }
       if (N.astride > 0.01) {
-        // Two handfuls of mane, going with the nod of the neck.
+        // A rein in each hand, going with the nod of the neck.
         const Q2 = this.pony;
-        const nod = Q2 ? (Q2.canterK + Q2.gallopK) * 0.05 * Math.cos(Q2.phase * Math.PI * 2 + 0.5) : 0;
-        const go = Q2 ? Q2.gallopK : 0;
-        v5.set(0.065 * S, this.saddle.y + 0.26 + go * 0.04 - nod * 0.5, this.saddle.z + 0.36 + go * 0.1 + nod);
+        const nod = Q2 ? (Q2.canterK + Q2.gallopK) * 0.07 * Math.cos(Q2.phase * Math.PI * 2 + 0.5) : 0;
+        const go = Q2 ? Q2.gallopK + Q2.canterK * 0.62 : 0;
+        v5.set(0.075 * S, this.saddle.y + 0.27 + go * 0.05 - nod * 0.5, this.saddle.z + 0.33 + go * 0.2 + nod);
         G.lerp(v5, N.astride);
       }
       // hands follow the body's lean unless they hold something in front

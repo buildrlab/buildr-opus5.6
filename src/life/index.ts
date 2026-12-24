@@ -10,6 +10,8 @@ import { DogMotion } from './dog/motion';
 import { Nav, insideCollider } from './nav';
 import { buildKeeper } from './player/model';
 import { KeeperMotion } from './player/motion';
+import { Breath } from './breath';
+import { Reins } from './player/reins';
 import { FolkShop } from './player/folk';
 import { Wrens } from './wren';
 import { People } from './people';
@@ -28,6 +30,7 @@ const v = new THREE.Vector3();
 const v2 = new THREE.Vector3();
 
 export interface LifeInternals {
+  breath: Breath;
   dog: DogMotion;
   mind: DogBrain;
   keeper: KeeperMotion;
@@ -42,6 +45,8 @@ export interface LifeInternals {
 
 export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca; toy: Toy; crews: People['crews']; wrens: Wrens } {
   const world = ctx.world!;
+  const rein0 = new THREE.Vector3();
+  const rein1 = new THREE.Vector3();
   const object = new THREE.Group();
   object.name = 'life';
 
@@ -57,7 +62,8 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
   const keeperModel = buildKeeper(ctx.quality);
   const keeper = new KeeperMotion(keeperModel, ctx);
   keeper.groundFn = floorAt;
-  object.add(keeperModel.root, keeperModel.loose);
+  const reins = new Reins();
+  object.add(keeperModel.root, keeperModel.loose, reins.mesh);
 
   const dogModel = buildDog(ctx.quality);
   // Set down somewhere the terrain knows nothing about, such as a lighthouse gallery:
@@ -123,6 +129,9 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
 
   const wild = new Wild(ctx, world);
   object.add(wild.object);
+  const breath = new Breath(ctx.rng('breath'), ctx.camera);
+  object.add(breath.mesh);
+  const mouth = new THREE.Vector3();
   wild.worms.onTrail = () => mind.lookBack();
   ctx.scene.add(object);
 
@@ -244,7 +253,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
   const sights = new Sights(ctx.camera, world, wild, roam, dog, () => swans);
   return {
     object,
-    internals: { dog, mind, keeper, wild, roam, session, racers, puca, people, toy },
+    internals: { breath, dog, mind, keeper, wild, roam, session, racers, puca, people, toy },
     ponies: roam,
     command(c: DogCommand) {
       mind.command(c);
@@ -323,6 +332,13 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
       keeper.toss = toy.tossed;
       keeper.shower = (world.object?.userData.moods as { shower?: number } | undefined)?.shower ?? 0;
       keeper.update(dt, st);
+      const mount = puca.mount ? null : (roam.ride?.beast.q ?? null);
+      reins.mesh.visible = !!mount && mount.halter.length > 0;
+      if (mount) {
+        while (mount.halter.length < 12) mount.halter.push(new THREE.Vector3());
+        const grip = (s: string, out: THREE.Vector3) => out.set(0, -0.055, 0.012).applyMatrix4(keeperModel.rig.get('hand' + s).matrixWorld);
+        if (reins.mesh.visible) reins.update(mount.halter, grip('L', rein0), grip('R', rein1));
+      }
       wrens.carry(dt, keeperModel.rig.get('handL'), st.player.yaw);
       if (ride) {
         dog.carried = true;
@@ -365,6 +381,38 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
       bits.update(dt);
       wild.flame.copy(keeper.flameWorld);
       wild.update(dt, st, mind);
+
+      breath.weather(dt, st, (world.object?.userData.moods as { snow?: number } | undefined)?.snow ?? 0);
+      const P = st.player;
+      const vx = P.velocity.x;
+      const vz = P.velocity.z;
+      const skull = keeperModel.rig.get('head').matrixWorld;
+      mouth.set(0, 0.036, 0.15).applyMatrix4(skull);
+      const e = skull.elements;
+      if (P.mode !== 'swim') breath.from(keeper, dt, mouth, Math.atan2(e[8], e[10]), 0, 0.15, vx, vz, keeper.puffed, keeper.breath);
+      const muzzle = dogModel.rig.get('head').matrixWorld;
+      mouth.set(0, 0, 0.19).applyMatrix4(muzzle);
+      const h = muzzle.elements;
+      const pant = clamp(dog.pant);
+      breath.from(
+        dog,
+        dt,
+        mouth,
+        Math.atan2(h[8], h[10]),
+        0.4 + 2.2 * pant,
+        0.11,
+        Math.sin(dog.yaw) * dog.speed,
+        Math.cos(dog.yaw) * dog.speed,
+        pant,
+      );
+      for (const p of people.list) {
+        if (!p.body || !p.here) continue;
+        mouth.set(0, 0.036, 0.15).applyMatrix4(p.body.folk.rig.get('head').matrixWorld);
+        const m = p.body.folk.rig.get('head').matrixWorld.elements;
+        breath.from(p, dt, mouth, Math.atan2(m[8], m[10]), 0.27, 0.15, 0, 0, 0.1);
+      }
+      for (const b of roam.bands) for (const a of b.list) if (a.shown) breath.beast(a.q, dt);
+      breath.update(dt, st.wind.x, st.wind.z);
       press(st);
 
       st.dog.position.copy(ride ? st.player.position : dog.position);
@@ -377,6 +425,8 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
       mind.dispose();
       dogModel.dispose();
       keeper.dispose();
+      reins.dispose();
+      breath.dispose();
       keeperModel.dispose();
       session.dispose();
       racers.dispose();
