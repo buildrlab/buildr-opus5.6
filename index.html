@@ -5893,7 +5893,9 @@ normal = normalize(normal + (viewMatrix * vec4(skDent, 0.0)).xyz);`).replace(`#i
         if (vSurf > 0.95 && vSurf < 1.05) { vec3 fq = cross(dFdx(vWP), dFdy(vWP)); float fl = dot(fq, fq); if (fl > 1e-20) bn = fq * inversesqrt(fl) * (gl_FrontFacing ? 1.0 : -1.0); }
         vec2 tq = abs(bn.y) > 0.7 ? vWP.xz : vec2(vWP.x * bn.z - vWP.z * bn.x, vWP.y);
         // stone picks one of three flat projections: a normal from derivatives wavers from pixel to pixel and would print a grid
-        if (vSurf > 0.95 && vSurf < 1.05) { vec3 am = abs(soft); tq = am.y > max(am.x, am.z) ? vWP.xz : am.x > am.z ? vWP.zy : vWP.xy; }
+        // Where a boulder turns from one to the next they meet along a ragged line, not a straight one.
+        vec2 wrap = vWP.xz + vWP.y * vec2(0.83, 0.61); vec3 am = abs(soft);
+        if (vSurf > 0.95 && vSurf < 1.05) { vec4 rg = texture2D(tNoise, wrap * 0.55) - 0.5; am += rg.a * vec3(0.5, -0.5, 0.0) + rg.r * vec3(-0.3, 0.0, 0.3) + (texture2D(tNoise, wrap * 2.3).a - 0.5) * vec3(0.3, -0.3, 0.0); tq = am.y > max(am.x, am.z) ? vWP.xz : am.x > am.z ? vWP.zy : vWP.xy; }
         if (vEdge.x > 50.0) tq = vEdge;
         float na = texture2D(tNoise, tq * 0.09).r, nb = texture2D(tNoise, tq * 0.42).a, nc = texture2D(tNoise, tq * vec2(0.35, 0.07)).r;
         vec3 bc = diffuseColor.rgb;
@@ -5908,12 +5910,12 @@ normal = normalize(normal + (viewMatrix * vec4(skDent, 0.0)).xyz);`).replace(`#i
           bc = mix(bc, vec3(0.30, 0.28, 0.26), smoothstep(0.66, 0.70, nb * 0.6 + na * 0.4) * 0.7 * (1.0 - aRoom.w));
         } else if (sf < 1.5) { // stone: lichen on top and to the weather
           float bas = step(1.015, vSurf), bare = 1.0 - 0.80 * step(1.005, vSurf) * (1.0 - bas); // basalt, and flags that feet keep clean
-          vec2 wrap = vWP.xz + vWP.y * vec2(0.83, 0.61); na = texture2D(tNoise, wrap * 0.09).r; // patches that run round a corner
+          na = texture2D(tNoise, wrap * 0.09).r; nb = texture2D(tNoise, wrap * 0.42).a; // patches that run round a corner
           vec2 ed = abs(vEdge) + (texture2D(tNoise, tq * 0.20).r - 0.5) * 0.12;
           bc *= 1.0 - 0.72 * (1.0 - 0.8 * smoothstep(0.35, 0.8, soft.y) * (1.0 - bas)) * smoothstep(0.76, 1.06, length(pow(max(ed, 0.0), vec2(5.0))) * 0.9 + 0.12); // a joint is dark because it is shut in: not along a top open to the sky
           float fine = texture2D(tNoise, tq * 1.3).a;
           { // the same rock the hills are made of
-            vec3 am = abs(soft), gx = dFdx(vWP), gy = dFdy(vWP); bool lvl = am.y > max(am.x, am.z), side = am.x > am.z;
+            vec3 gx = dFdx(vWP), gy = dFdy(vWP); bool lvl = am.y > max(am.x, am.z), side = am.x > am.z;
             vec2 gu = lvl ? gx.xz : side ? gx.zy : gx.xy, gv = lvl ? gy.xz : side ? gy.zy : gy.xy;
             Bit g = skGrain(tq + vColor.r * 37.0, gu, gv, 2.0, 3.1, 0.0); // each stone its own patch, by its own colour: before the seam and the weather, which change across it
             bc *= mix(vec3(1.0), g.c / vec3(0.189, 0.186, 0.176), 0.46) * mix(0.82, 1.0, g.o); fine = mix(fine, g.h * 1.1, 0.5);
