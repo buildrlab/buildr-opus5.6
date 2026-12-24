@@ -78,7 +78,7 @@
         step(7, false);
       },
       cue: { 28: () => k.world.object.userData.strike(), 34: () => k.world.object.userData.strike() } },
-    path: { seed: 'blue-oar-88', lit: 0, seconds: 4, bot: true,
+    path: { seed: 'blue-oar-88', lit: 0, seconds: 4.6, bot: true,
       setup() {
         document.querySelector('.layer button').click();
         step(2, true);
@@ -89,11 +89,11 @@
         step(1.5, true);
         return follow(5.6, 2.1, 0.8, 8, 52, 0.03);
       } },
-    lamp: { seed: 'blue-oar-88', lit: 0, seconds: 4, bot: true, own: true,
+    lamp: { seed: 'blue-oar-88', lit: 0, seconds: 3.4, bot: true,
       setup() {
         document.querySelector('.layer button').click();
         step(2, true);
-        for (let i = 0; i < 9000 && !(S.lights.strand.beam > 0.02); i++) { window.__bot(1 / 30); k.input.script = window.__script; k.step(1 / 30); }
+        for (let i = 0; i < 9000 && !(S.lights.strand.lit > 0.02); i++) { window.__bot(1 / 30); k.input.script = window.__script; k.step(1 / 30); }
         const { lamp, base } = light('strand');
         const start = 0.6;
         return (t, position, target) => {
@@ -121,7 +121,8 @@
         const z = from.z - Math.cos(yaw) * 20 - Math.sin(yaw) * 26;
         const player = k.game.player;
         player.hasWing = true;
-        player.place(new Vector3(x, from.y + 24, z), yaw);
+        player.place(new Vector3(x, from.y, z), yaw);
+        S.player.position.y = from.y + 26;
         player.leap(yaw, 15);
         k.input.script = null;
         step(1.2, false);
@@ -149,9 +150,9 @@
       } },
     beams: { seed: 'salt-petrel-3', lit: 4, seconds: 5.4, bot: false,
       setup() { finale(); step(9.6 + 2, false); } },
-    whale: { seed: 'salt-petrel-3', lit: 4, seconds: 3, bot: false,
-      setup() { finale(); step(19 + 1.9, false); } },
-    birds: { seed: 'salt-petrel-3', lit: 4, seconds: 3, bot: false,
+    whale: { seed: 'salt-petrel-3', lit: 4, seconds: 4.4, bot: false,
+      setup() { finale(); step(19 + 1.2, false); } },
+    birds: { seed: 'salt-petrel-3', lit: 4, seconds: 3.2, bot: false,
       setup() { finale(); step(28.5 + 3, false); } },
     sunrise: { seed: 'salt-petrel-3', lit: 4, seconds: 5, bot: false,
       setup() {
