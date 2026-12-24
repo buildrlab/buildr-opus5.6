@@ -13,7 +13,7 @@ if (!out) throw new Error('usage: cut.mjs <film folder> <score.wav> <trailer.mp4
 
 // Where each shot starts, in seconds. These sit on the music: the lamp catches at 9.62, the ball leaves the boot at 24.87 and finds the net at 25.82,
 // the dolphins land at 29.63 and 30.58, the whale at 36.78, and the whistle is at 43.35.
-const cuts = [['evening', 0], ['rainbow', 4.375], ['lamp', 8.19], ['session', 12], ['drum', 14.86], ['race', 17.72], ['puca', 21.05], ['goal', 24.39],
+const cuts = [['evening', 0], ['rainbow', 4.375], ['lamp', 8.19], ['session', 12], ['cave', 14.86], ['race', 17.72], ['puca', 21.05], ['goal', 24.39],
   ['dolphins', 28.2], ['winds', 31.54], ['whale', 34.88], ['tomb', 38.69], ['sunrise', 42.5], ['end', 47]];
 const FPS = 24, TITLE = 43.1, END = cuts[cuts.length - 1][1];
 

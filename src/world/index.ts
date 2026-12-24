@@ -19,6 +19,7 @@ import { WishingThorn } from './tree';
 import { Causeway } from './causeway';
 import { Tomb } from './tomb';
 import { Climb } from './climb';
+import { Stair } from './stair';
 import { Lough } from './lough';
 import { Cave } from './cave';
 import { lee } from '../core/swell';
@@ -86,6 +87,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   const seabed = new Seabed(ctx, island, places.material, places.colliders);
   const thorn = new WishingThorn(ctx, island, places.material, places.colliders);
   const climb = new Climb(ctx, island, places.material, places.colliders);
+  const stair = new Stair(ctx, island, places.material, places.colliders);
   const causeway = new Causeway(ctx, island, places.material, places.colliders);
   const tomb = new Tomb(ctx, island, places.material, places.colliders);
   const lough = new Lough(ctx, island, places.material, places.colliders, tex, clouds.uniforms);
@@ -102,7 +104,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   const shine = new Shine(ctx, island);
   const weather = new Weather(ctx, tex, atmosphere, island.heightAt);
   const strand = new Strand(ctx, island, places.material, places.colliders);
-  root.add(places.object, seabed.object, thorn.object, climb.object, causeway.object, tomb.object, lough.object, cave.object, wilds.object, strand.object, beams.object, shine.object, weather.object);
+  root.add(places.object, seabed.object, thorn.object, climb.object, stair.object, causeway.object, tomb.object, lough.object, cave.object, wilds.object, strand.object, beams.object, shine.object, weather.object);
   root.add(atmosphere.sun, atmosphere.sun.target, atmosphere.hemi);
   root.userData.thorn = { position: thorn.position, from: thorn.from };
   root.userData.heath = island.heathAt;
@@ -160,6 +162,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       places.mend(state.lights[sites.lighthouses[4].id].lit > 0.5);
       places.yule(!!state.christmas);
       climb.update(dt, state);
+      stair.update(ctx.camera.position.x, ctx.camera.position.z);
       seabed.update(state.tide);
       thorn.update(ctx.camera.position);
       for (let i = 0; i < 4; i++) {
@@ -172,6 +175,6 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       weather.update(dt, state);
       terrain.update(ctx.camera.position);
     },
-    dispose() { grain.dispose(); terrain.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); causeway.dispose(); tomb.dispose(); lough.dispose(); cave.dispose(); wilds.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
+    dispose() { grain.dispose(); terrain.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); stair.dispose(); causeway.dispose(); tomb.dispose(); lough.dispose(); cave.dispose(); wilds.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
   };
 }

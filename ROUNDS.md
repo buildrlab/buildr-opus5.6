@@ -225,3 +225,7 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 219 | Faces were still while people talked, and a hard parting ran over the forehead. | Lips follow the voice, eyes blink and wander to the dog, eyebrows answer, and fringes are soft. |
 | 220 | The musicians only moved their arms. | They breathe and lean with the tune. |
 | 221 | She swam with her nose under water, waves passed over her head, and in the lough she used the level of the sea. | She rides the swell with her chin up, and so does Bosun. |
+| 222 | The way up the mountain was a brown stripe on a hillside. | A worn stone path climbs it, flag by flag, with peat and tufts between and loose stones beside. |
+| 223 | Thin spikes of rock stood up beside the climb. | The crests along the trails are rounded, as weather would leave them. |
+| 224 | Puddles on the road ignored the lantern. | They carry its light in a long streak. |
+| 225 | Rain fell on walls and roofs, and they stayed dry. | Stone and slate darken and shine in the wet. |

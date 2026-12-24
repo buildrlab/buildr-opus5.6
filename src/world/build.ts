@@ -31,6 +31,8 @@ export class Builder {
   glow = 0;
   /** Stone that moss hardly takes to: the shader reads it from the surface number */
   basalt = false;
+  /** Stone that feet pass over: bare, with moss only where it is seldom stepped on */
+  trodden = false;
 
   /** `coarse` for phones: fewer sides to a boulder, and stones without their worn tops */
   constructor(readonly r: Rand, private coarse = false) {}
@@ -50,7 +52,7 @@ export class Builder {
     this.pos.push(this.ox + p[0] * this.c + p[2] * this.s, this.oy + p[1], this.oz - p[0] * this.s + p[2] * this.c);
     this.nor.push(n[0] * this.c + n[2] * this.s, n[1], -n[0] * this.s + n[2] * this.c);
     this.col.push(this.color[0] * shade, this.color[1] * shade, this.color[2] * shade);
-    this.sur.push(this.surf + (this.surf === Surf.Glow || this.surf === Surf.Pane ? this.glow * 0.1 : this.basalt && this.surf === Surf.Stone ? 0.03 : 0));
+    this.sur.push(this.surf + (this.surf === Surf.Glow || this.surf === Surf.Pane ? this.glow * 0.1 : this.surf !== Surf.Stone ? 0 : this.basalt ? 0.03 : this.trodden ? 0.01 : 0));
   }
   tri(a: number[], b: number[], c: number[], shade = 1, na?: number[], nb?: number[], nc?: number[]) {
     let n = na;
@@ -402,7 +404,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           bc = mix(bc, vec3(0.23, 0.19, 0.15), run * 0.35 * (1.0 - aRoom.w));
           bc = mix(bc, vec3(0.30, 0.28, 0.26), smoothstep(0.66, 0.70, nb * 0.6 + na * 0.4) * 0.7 * (1.0 - aRoom.w));
         } else if (sf < 1.5) { // stone: lichen on top and to the weather
-          float bas = step(1.015, vSurf); // basalt
+          float bas = step(1.015, vSurf), bare = 1.0 - 0.80 * step(1.005, vSurf) * (1.0 - bas); // basalt, and flags that feet keep clean
           vec2 wrap = vWP.xz + vWP.y * vec2(0.83, 0.61); na = texture2D(tNoise, wrap * 0.09).r; // patches that run round a corner
           vec2 ed = abs(vEdge) + (texture2D(tNoise, tq * 0.20).r - 0.5) * 0.12;
           bc *= 1.0 - 0.72 * (1.0 - 0.8 * smoothstep(0.35, 0.8, soft.y) * (1.0 - bas)) * smoothstep(0.76, 1.06, length(pow(max(ed, 0.0), vec2(5.0))) * 0.9 + 0.12); // a joint is dark because it is shut in: not along a top open to the sky
@@ -418,13 +420,13 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           }
           float dry = (1.0 - aRoom.w) * (1.0 - skTomb(vWP).z), li = smoothstep(0.55, 0.68, na * 0.7 + nb * 0.3) * dry; // nothing grows on stone indoors
           bc = mix(bc, vec3(0.42, 0.42, 0.36), li * 0.32);
-          bc = mix(bc, vec3(0.46, 0.30, 0.08), smoothstep(0.64, 0.72, texture2D(tNoise, wrap * 0.11 + 0.4).r * 0.75 + nb * 0.25) * 0.42 * dry);
+          bc = mix(bc, vec3(0.46, 0.30, 0.08), smoothstep(0.64, 0.72, texture2D(tNoise, wrap * 0.11 + 0.4).r * 0.75 + nb * 0.25) * 0.42 * dry * (0.3 + 0.7 * bare));
           { // weed and wet below the tide line
             float hi = vWP.y + (nb - 0.5) * 0.7, weed = smoothstep(0.42, 0.02, hi) * smoothstep(0.30, 0.55, fine * 0.5 + nb * 0.5);
             bc *= mix(1.0, 0.50, smoothstep(0.85, 0.45, hi));
             bc = mix(bc, mix(vec3(0.055, 0.060, 0.018), vec3(0.085, 0.120, 0.022), fine), weed * 0.85); }
-          bc = mix(bc, vec3(0.095, 0.125, 0.036) * (0.7 + 0.6 * nb), step(0.9, vWP.y) * smoothstep(0.45, 0.92, soft.y + (nb - 0.5) * 0.5) * smoothstep(0.38, 0.56, na) * mix(0.28, 0.85, smoothstep(1.7, 3.2, vWP.y)) * dry * (1.0 - bas * 0.72) * smoothstep(0.25, 0.60, fine));
-          bc = mix(bc, mix(vec3(0.060, 0.072, 0.030), vec3(0.120, 0.140, 0.045), fine), damp * dry * (1.0 - bas) * smoothstep(0.35, 0.70, nb * 0.5 + fine * 0.5) * 0.75); bc *= 1.0 - 0.30 * damp;
+          bc = mix(bc, vec3(0.095, 0.125, 0.036) * (0.7 + 0.6 * nb), step(0.9, vWP.y) * smoothstep(0.45, 0.92, soft.y + (nb - 0.5) * 0.5) * smoothstep(0.38, 0.56, na) * mix(0.28, 0.85, smoothstep(1.7, 3.2, vWP.y)) * dry * bare * (1.0 - bas * 0.72) * smoothstep(0.25, 0.60, fine));
+          bc = mix(bc, mix(vec3(0.060, 0.072, 0.030), vec3(0.120, 0.140, 0.045), fine), damp * dry * bare * (1.0 - bas) * smoothstep(0.35, 0.70, nb * 0.5 + fine * 0.5) * 0.75); bc *= 1.0 - 0.30 * damp * bare;
           bc = mix(bc, vec3(0.40, 0.41, 0.38), bas * smoothstep(0.64, 0.76, texture2D(tNoise, tq * 0.7 + 0.7).a * 0.6 + na * 0.4) * smoothstep(0.5, 0.9, soft.y) * smoothstep(1.2, 2.4, vWP.y) * 0.5); // pale lichen in coins
         } else if (sf < 2.5) { // limewash over coursed blocks
           vec2 bk = vec2(tq.x / 0.85 + floor(tq.y / 0.42) * 0.5, tq.y / 0.42);
@@ -588,6 +590,12 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           float lie = smoothstep(0.34, 0.72, bn.y) * smoothstep(1.8, 3.4, vWP.y) * smoothstep(0.60 - 0.46 * aSnow - 0.4 * aDeep, 0.94 - 0.36 * aSnow - 0.4 * aDeep, fall + 0.10 * bn.y) * (1.0 - skTomb(vWP).z);
           bc = mix(bc, vec3(0.95, 0.99, 1.02) * dot(bc, vec3(0.30, 0.58, 0.12)), 0.5 * smoothstep(0.34, 0.72, bn.y) * smoothstep(1.8, 3.4, vWP.y));
           bc = mix(bc, vec3(0.80, 0.84, 0.90) * (0.92 + 0.16 * fall), lie * 0.92);
+        }
+        if (aSoak > 0.02 && aRoom.w < 0.5 && ((sf > 0.95 && sf < 1.5) || (sf > 4.5 && sf < 5.5))) { // rain on stone and slate: darker, and what lies open to the sky holds a film of it
+          float drench = aSoak * (1.0 - skTomb(vWP).z) * smoothstep(0.0, 0.6, vWP.y), film = smoothstep(0.25, 0.85, bn.y) * smoothstep(0.34, 0.62, na * 0.45 + nb * 0.55 + 0.10);
+          vec3 vv = normalize(vWP - cameraPosition), wnn = normalize(soft + skDent * 0.7 + vec3(0.0, 0.8, 0.0) * film);
+          bc *= mix(1.0, 0.70, drench);
+          totalEmissiveRadiance += skAir(reflect(vv, wnn)) * (0.05 + 0.95 * pow(1.0 - max(dot(-vv, wnn), 0.0), 5.0)) * drench * (0.18 + 0.62 * film);
         }
         bc *= mix(1.0, 0.76, aStorm);
         diffuseColor.rgb = bc;

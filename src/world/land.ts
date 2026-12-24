@@ -150,12 +150,14 @@ vec3 skRock(vec3 p, vec3 n) {
   // grain, laid on whichever way the face looks
   vec2 fw = abs(n.x) > abs(n.z) ? vec2(p.z, p.y) : vec2(p.x, p.y);
   float g1 = mix(texture2D(tNoise, fw * 0.45).a, texture2D(tNoise, p.xz * 0.45).a, flatk), g2 = mix(texture2D(tNoise, fw * 1.9).a, texture2D(tNoise, p.xz * 1.9).a, flatk);
-  c *= 0.74 + 0.52 * smoothstep(0.30, 0.70, g1 * 0.55 + g2 * 0.45);
+  // close underfoot the tile of split rock has grain enough: noise on top of it only makes speckle
+  float calm = flatk * (1.0 - smoothstep(0.010, 0.040, length(fwidth(p.xz))));
+  c *= mix(0.74 + 0.52 * smoothstep(0.30, 0.70, g1 * 0.55 + g2 * 0.45), 0.96, calm * 0.80);
   float lich = texture2D(tNoise, p.xz * 0.031 + p.y * 0.02).r * 0.45 + texture2D(tNoise, vec2(along, p.y) * 0.013).r * 0.40 + g1 * 0.15;
   // the shore's own bands: black, then orange lichen, then bare stone
   float up = p.y + (wob - 0.5) * 5.0;
   // lichen grows in crusts: rounds and specks that crowd together where it does well, and keep out of the partings
-  float g3 = mix(texture2D(tNoise, fw * 4.3).a, texture2D(tNoise, p.xz * 4.3).a, flatk), crust = (g1 - 0.5) * 0.55 + (g2 - 0.5) * 0.62 + (g3 - 0.5) * 0.50 * near + (bt - 0.5) * 0.10 * jn - 0.10 * slot * near;
+  float g3 = mix(texture2D(tNoise, fw * 4.3).a, texture2D(tNoise, p.xz * 4.3).a, flatk), crust = (g1 - 0.5) * 0.55 + (g2 - 0.5) * 0.62 + (g3 - 0.5) * 0.50 * near + (bt - 0.5) * 0.10 * jn - 0.10 * slot * near; crust *= 1.0 - 0.60 * calm;
   float o1 = smoothstep(0.50, 0.74, lich + crust) * smoothstep(1.0, 4.0, up + crust * 5.0) * smoothstep(17.0, 5.0, up + crust * 9.0);
   c = mix(c, mix(vec3(0.42, 0.25, 0.075), vec3(0.54, 0.36, 0.10), g2) * (0.72 + 0.5 * g1), o1 * 0.62);
   c = mix(c, vec3(0.36, 0.365, 0.325), smoothstep(0.56, 0.82, lich + crust * 0.8) * smoothstep(9.0, 20.0, up) * 0.42);
@@ -257,6 +259,13 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           vec2 rm = steepR > 0.5 ? (side ? vW.zy : vW.xy) : vW.xz, rx = steepR > 0.5 ? (side ? gx.zy : gx.xy) : gx.xz, ry = steepR > 0.5 ? (side ? gy.zy : gy.xy) : gy.xz;
           br = skGrain(rm, rx, ry, 2.0, ${GRAIN_SIZE[2].toFixed(2)}, lay);
           rock *= mix(vec3(1.0), br.c / vec3(0.189, 0.186, 0.176), 0.85) * mix(0.7, 1.0, br.o);
+          #ifndef LOW
+          float nigh = smoothstep(9.0, 3.5, eye);
+          if (nigh > 0.0) { // and again at a quarter the size for whoever stands beside it
+            Bit b9 = skGrain(rm * 1.13, rx, ry, 2.0, 1.25, 1.0);
+            rock *= mix(vec3(1.0), b9.c / vec3(0.189, 0.186, 0.176), 0.40 * nigh) * mix(1.0, b9.o, 0.5 * nigh); br.s += b9.s * 0.30 * nigh;
+          }
+          #endif
           dent3 = steepR > 0.5 ? (side ? vec3(0.0, -br.s.y, -br.s.x) : vec3(-br.s.x, -br.s.y, 0.0)) : vec3(-br.s.x, 0.0, -br.s.y);
         }
         // rock breaks through the turf along a ragged lip, with a shadow under the overhang
@@ -352,7 +361,16 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           float tall = smoothstep(60.0, 15.0, eye);
           pt = smoothstep(-0.10, 0.10, (pw - 0.50) * 1.5 + (bw.h - 0.40) * 0.25 - (bt.h - 0.55) * 0.95 * tall - crown * 0.78);
           vec3 trail = bw.c * mix(vec3(0.72, 0.70, 0.68), vec3(1.12, 1.08, 1.02), smoothstep(0.30, 0.66, gr * 0.15 + n2 * 0.85));
-          trail = mix(trail, rock * 1.15 + 0.02, smoothstep(70.0, 100.0, vW.y) * 0.7);
+          // up on the mountain: grit and peat between the flags, washed to the sides in pale drifts, with rock showing where the soil has gone
+          float hiT = smoothstep(56.0, 84.0, vW.y);
+          if (hiT > 0.0) {
+            float drift = smoothstep(0.36, 0.60, n2 * 0.55 + gr * 0.45) * smoothstep(0.98, 0.70, pw), worn = smoothstep(0.56, 0.66, n1 * 0.5 + n2 * 0.5) * 0.45;
+            vec3 peat = bw.c * mix(vec3(0.44, 0.40, 0.36), vec3(0.98, 0.96, 0.94), drift);
+            trail = mix(trail, mix(peat, rock, worn), hiT);
+            // cropped tufts root in the joints, thicker toward the sides
+            float tuft = smoothstep(0.50, 0.58, texture2D(tNoise, vW.xz * 0.72 + 0.37).r * 0.62 + texture2D(tNoise, vW.xz * 0.19).r * 0.38 + 0.07 * smoothstep(1.0, 0.6, pw) + (bt.h - 0.5) * 0.10) * hiT;
+            trail = mix(trail, bt.c * mix(vec3(0.95, 0.92, 0.85), vec3(1.25, 1.10, 0.90), n2), tuft * 0.9);
+          }
           float rut = smoothstep(0.11, 0.03, abs(pw - 0.80));
           trail *= 1.0 - 0.18 * rut;
           // rain left standing on the way; it dries as the lights come back
@@ -415,7 +433,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           vec3 sv = normalize(vW - cameraPosition);
           vec3 up = normalize(mix(wn, vec3(0.0, 1.0, 0.0), 0.75));
           float fr = pow(max(1.0 - max(dot(-sv, up), 0.0), 0.0), 4.0);
-          float shine = max(wet * smoothstep(-0.4, 0.0, sea) * smoothstep(0.30, 0.75, wn.y) * 0.85, aSoak * (0.18 + 0.3 * pt));
+          float shine = max(wet * smoothstep(-0.4, 0.0, sea) * smoothstep(0.30, 0.75, wn.y) * 0.85, aSoak * (0.18 + 0.3 * pt) * mix(0.40, 1.0, smoothstep(0.86, 0.97, wn.y))); // it runs off a steep place
           if (gloss > 0.02) { // damp clay, wet stone and wet sand catch the sun and hold a dull sky
             vec3 hv = normalize(aSunDir - sv); float hd = max(dot(wn, hv), 0.0), nl = max(dot(wn, aSunDir), 0.0), fre = 0.04 + 0.96 * pow(1.0 - max(dot(-sv, wn), 0.0), 5.0);
             // whatever shades the ground shades its shine
@@ -439,7 +457,9 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
             for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
               vec3 l = pointLights[i].position + vViewPosition; float ld = length(l); l /= ld;
               vec3 dl = lr - l; float vert = dot(dl, lu); float off = length(dl - lu * vert);
-              outgoingLight += pointLights[i].color * pud * exp(-off * off * 260.0 - vert * vert * 9.0) * 0.55 / (1.0 + 0.03 * ld * ld);
+              // its picture, drawn out toward the eye; round that a glitter on every ripple, and a warm bloom over the whole pool
+              float ls = max(dot(lr, l), 0.0);
+              outgoingLight += pointLights[i].color * pud * (exp(-off * off * 260.0 - vert * vert * 9.0) * 0.55 + 0.050 * pow(ls, 60.0) + 0.010 * pow(ls, 9.0)) / (1.0 + 0.03 * ld * ld);
             }
           }
           #endif

@@ -1230,6 +1230,37 @@ export function createIsland(rng: RngFactory): Island {
     chimes.push({ position: pos, yaw: a, top: { x, y: heightAt(x, z) + [2.9, 2.3, 2.6, 3.3][k], z } });
   }
 
+  // ---- knife edges ----------------------------------------------------------------------
+  // A crest one cell wide that runs across the grain of the triangles would be drawn as a row of spikes. Bring up the
+  // higher of the two cells beside each step of it, and the crest is whole.
+  // Beside the trails, where she sees it close, wind and frost have worn the fin down and rounded it first.
+  {
+    const near = new Uint8Array(N * N);
+    for (const w of routes) for (const p of w.points) {
+      const ci = Math.round((p.x + HALF) / CELL), cj = Math.round((p.z + HALF) / CELL);
+      for (let j = -20; j <= 20; j++) for (let i = -20; i <= 20; i++) if (i * i + j * j < 400 && ci + i > 1 && ci + i < N - 2 && cj + j > 1 && cj + j < N - 2) near[(cj + j) * N + ci + i] = 1;
+    }
+    const fins: number[] = [];
+    for (let o = 0; o < N * N; o++) if (near[o] && heights[o] > 12 && onPath[o] <= 0.02) fins.push(o);
+    const cut = new Float32Array(fins.length);
+    for (let it = 0; it < 6; it++) {
+      fins.forEach((o, k) => {
+        const h = heights, m = (h[o - 1] + h[o + 1] + h[o - N] + h[o + N]) * 0.17 + (h[o - N - 1] + h[o - N + 1] + h[o + N - 1] + h[o + N + 1]) * 0.08;
+        cut[k] = Math.max(0, h[o] - m - 0.35) * 0.7;
+      });
+      fins.forEach((o, k) => { heights[o] -= cut[k]; });
+    }
+  }
+  for (let j = 1; j < N - 2; j++) for (let i = 1; i < N - 2; i++) {
+    const o = j * N + i, a = heights[o], b = heights[o + N + 1];
+    if (a < 6 || b < 6) continue;
+    const e = heights[o + 1], f = heights[o + N], gap = Math.min(a, b) - Math.max(e, f);
+    if (gap < 0.3) continue;
+    const at = e > f ? o + 1 : o + N, x = -HALF + (at % N) * CELL, z = -HALF + Math.floor(at / N) * CELL;
+    if (sampleTri(onPath, N, CELL, x, z) > 0.02) continue;
+    heights[at] = (a + b) / 2;
+  }
+
   // ---- ground cover masks ---------------------------------------------------------------
   const low = new Float32Array(M * M), yards = ruins.filter((q) => q.kind === 'pub' || q.kind === 'croft'), cut = ruins.find((q) => q.kind === 'bog'), hamlet = ruins.find((q) => q.kind === 'village');
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) low[j * M + i] = heights[j * 2 * N + i * 2];
