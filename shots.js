@@ -130,6 +130,15 @@
         step(1.2, false);
         return follow(6.5, 1.9, 1.5, 10, 62, 0.06);
       } },
+    winds: { seed: 'salt-petrel-3', lit: 3, seconds: 4, bot: true,
+      setup() {
+        begin();
+        // Off the cliff light and on towards the second spiral, with the shore beyond it.
+        const { base } = k.game.risers.items[1];
+        const away = () => Math.hypot(base.x - S.player.position.x, base.z - S.player.position.z);
+        for (let i = 0; i < 6000 && !(S.player.mode === 'glide' && away() < 27); i++) { window.__bot(1 / 30); k.input.script = script; k.step(1 / 30); }
+        return follow(7.5, 0.9, 2.2, 11, 64, 0.03);
+      } },
     seabed: { seed: 'salt-petrel-3', lit: 3, seconds: 4, bot: true,
       setup() {
         begin();
