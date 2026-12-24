@@ -8,7 +8,7 @@ Skerrylight is a 3D island adventure that runs in a web browser. A storm puts yo
 
 ### [Watch the 46-second trailer](https://buildrlab.github.io/buildr-opus5.6/trailer.mp4)
 
-![The five lights meet over the summit, under the northern lights](docs/screenshots/five-lights.jpg)
+![Running across the island after rain, under a double rainbow, with Bosun ahead](docs/screenshots/rainbow.jpg)
 
 It was started in one night, and is still being improved, by Claude Opus 5.6, working as several threads: one each for the engine and the game, the land and weather, the animals, the music and story, and the Gaelic pitch.
 
@@ -16,17 +16,15 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 
 | | |
 |---|---|
-| ![Title screen with a bolt of lightning over the island](docs/screenshots/title.jpg) | ![Following Bosun up a wet path by lantern light](docs/screenshots/path.jpg) |
-| ![Gliding over the moor under a patchwork wing](docs/screenshots/flight.jpg) | ![Running past puddles towards a lighthouse](docs/screenshots/heather.jpg) |
+| ![Five musicians playing outside the pub at dusk, with her and Bosun listening](docs/screenshots/session.jpg) | ![Four ponies racing round the flag on the strand](docs/screenshots/race.jpg) |
+| ![Rowing the currach with Bosun in the bow](docs/screenshots/currach.jpg) | ![Striking a free with the hurley on the Gaelic pitch](docs/screenshots/hurling.jpg) |
+| ![The title screen over the lit pub in the evening](docs/screenshots/title.jpg) | ![Gliding over the moor under a patchwork wing](docs/screenshots/flight.jpg) |
 | ![Crossing the seabed through the ribs of a wreck](docs/screenshots/seabed.jpg) | ![Climbing through a giant broken lens among glow-worms](docs/screenshots/lens.jpg) |
-| ![Lightning over the beach where you come ashore](docs/screenshots/storm.jpg) | ![A whale leaping under the northern lights](docs/screenshots/whale.jpg) |
-| ![The ink chart of an island, with four lights lit](docs/screenshots/chart.jpg) | ![The cliff lighthouse in the rain](docs/screenshots/cliff-light.jpg) |
+| ![The ink chart of an island, with four lights lit](docs/screenshots/chart.jpg) | ![A whale leaping under the northern lights](docs/screenshots/whale.jpg) |
 
-![At the rail of the cliff light at sunset, with Bosun in the satchel, about to leap](docs/screenshots/leap.jpg)
+![The five lights meet over the summit, under the northern lights](docs/screenshots/five-lights.jpg)
 
 ![Flying from one rising wind to the next at sunset](docs/screenshots/winds.jpg)
-
-![Sunrise from the summit, with Bosun](docs/screenshots/sunrise.jpg)
 
 ## What to try
 
