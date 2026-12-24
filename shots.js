@@ -179,7 +179,7 @@
         until(() => S.dayTime < 0.9 && k.world.sky.sunDirection.y > 0.05, 60, false);
       } },
     // ---- Life on the island, for the second trailer.
-    evening: { seed: 'wild-gannet-7', lit: 0, seconds: 4.2, bot: false, setup() { step(3, false); } },
+    evening: { seed: 'wild-gannet-7', lit: 0, seconds: 4.2, bot: false, setup() { step(3, false); k.post.fade = 0; } },
     rainbow: { seed: 'tern-9', lit: 1, seconds: 4.2, bot: true,
       setup() {
         begin();
