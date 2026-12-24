@@ -10,6 +10,7 @@ trap 'git worktree remove --force "$tree"' EXIT
 cp dist/index.html "$tree/index.html"
 # The picture that shows when somebody shares the link.
 cp docs/screenshots/cover.jpg "$tree/cover.jpg"
+if [ -f docs/trailer.mp4 ]; then cp docs/trailer.mp4 "$tree/trailer.mp4"; fi
 touch "$tree/.nojekyll"
 git -C "$tree" add -A
 if git -C "$tree" diff --cached --quiet; then

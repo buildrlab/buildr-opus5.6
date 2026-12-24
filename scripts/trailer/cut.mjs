@@ -30,9 +30,9 @@ const browser = await chromium.launch(), page = await browser.newPage({ viewport
 await page.setContent(`<style>
 @font-face{font-family:F;src:url(data:font/woff2;base64,${font('normal')})}
 @font-face{font-family:F;font-style:italic;src:url(data:font/woff2;base64,${font('italic')})}
-body{margin:0;text-align:center;font-family:F;color:#fff6e0;text-shadow:0 2px 26px rgb(20 12 24/.7)}
-h1{margin:92px 0 0;font-weight:400;font-size:148px;line-height:1}
-p{margin:14px 0 0;font-style:italic;font-size:35px}
+body{margin:0 0 0 72px;font-family:F;color:#33213c;text-shadow:0 0 28px rgb(255 236 205/.75)}
+h1{margin:84px 0 0 -6px;font-weight:400;font-size:148px;line-height:1}
+p{margin:16px 0 0;font-style:italic;font-size:35px}
 </style><h1>Skerrylight</h1><p>Play it free in your browser</p>`);
 await page.evaluate(() => document.fonts.ready);
 const title = path.join(film, 'title.png');
@@ -41,5 +41,5 @@ await browser.close();
 
 execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', listFile, '-loop', '1', '-framerate', String(FPS), '-i', title, '-i', score,
   '-filter_complex', `[0:v]fps=${FPS},fade=in:st=0:d=0.5[a];[1:v]format=rgba,fade=in:st=${TITLE}:d=0.9:alpha=1[t];[a][t]overlay=shortest=1,fade=out:st=45.3:d=0.7,format=yuv420p[v]`,
-  '-map', '[v]', '-map', '2:a', '-t', '46', '-c:v', 'libx264', '-preset', 'slow', '-crf', '19', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out], { stdio: 'inherit' });
+  '-map', '[v]', '-map', '2:a', '-t', '46', '-c:v', 'libx264', '-preset', 'medium', '-crf', '22', '-maxrate', '4M', '-bufsize', '8M', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out], { stdio: 'inherit' });
 console.log(out, `${(fs.statSync(out).size / 1e6).toFixed(1)} MB`);

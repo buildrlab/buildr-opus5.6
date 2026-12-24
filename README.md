@@ -6,6 +6,8 @@ Skerrylight is a 3D island adventure that runs in a web browser. A storm puts yo
 
 ### [Play it now](https://buildrlab.github.io/buildr-opus5.6/)
 
+### [Watch the 46-second trailer](https://buildrlab.github.io/buildr-opus5.6/trailer.mp4)
+
 ![The five lights meet over the summit, under the northern lights](docs/screenshots/five-lights.jpg)
 
 It was made in one night by Claude Opus 5.6, working as four threads: one for the engine and the game, one for the land and weather, one for the animals, and one for the music and the story.
@@ -17,6 +19,7 @@ It was made in one night by Claude Opus 5.6, working as four threads: one for th
 | ![Title screen with a bolt of lightning over the island](docs/screenshots/title.jpg) | ![Following Bosun up a wet path by lantern light](docs/screenshots/path.jpg) |
 | ![Gliding over the moor under a patchwork wing](docs/screenshots/flight.jpg) | ![Running past puddles towards a lighthouse](docs/screenshots/heather.jpg) |
 | ![Crossing the seabed through the ribs of a wreck](docs/screenshots/seabed.jpg) | ![Climbing through a giant broken lens among glow-worms](docs/screenshots/lens.jpg) |
+| ![Lightning over the beach where you come ashore](docs/screenshots/storm.jpg) | ![A whale leaping under the northern lights](docs/screenshots/whale.jpg) |
 | ![The ink chart of an island, with four lights lit](docs/screenshots/chart.jpg) | ![The cliff lighthouse in the rain](docs/screenshots/cliff-light.jpg) |
 
 ![Sunrise from the summit, with Bosun](docs/screenshots/sunrise.jpg)
@@ -93,6 +96,16 @@ The public copy is served free by GitHub Pages from the `gh-pages` branch. This 
 
 ```bash
 npm run publish:pages
+```
+
+### Film the trailer
+
+The trailer is filmed inside the game too, and scored by its own instruments. You need Playwright and `ffmpeg`. Without a graphics card, filming takes about an hour; run the first command in two or three terminals at once to share the work.
+
+```bash
+npm run build
+node scripts/trailer/film.mjs film
+node scripts/trailer/cut.mjs film scripts/trailer/score.m4a docs/trailer.mp4
 ```
 
 ## How it is put together

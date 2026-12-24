@@ -109,7 +109,7 @@
     heather: { seed: 'salt-petrel-3', lit: 2, seconds: 4, bot: true,
       setup() {
         begin();
-        step(5, true);
+        step(9.4, true); // by now Bosun has run past the camera and trots ahead
         return follow(5.2, 1.15, -1.5, 7, 50, 0.05);
       } },
     glide: { seed: 'salt-petrel-3', lit: 2, seconds: 4, bot: false,
