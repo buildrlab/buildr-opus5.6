@@ -6056,10 +6056,13 @@ normal = normalize(normal + (viewMatrix * vec4(skDent, 0.0)).xyz);`).replace(`#i
           float cells = mix(0.42, max(net(vAt * 3.1), 0.8 * net(vAt * 7.3 + 4.0)), fine);
           float specks = mix(0.5, noise(vAt * 19.0), fine);
           if (vWake.w < 0.0) {
-            float r = length(vWake.xy), size = 0.22 + 0.72 * (1.0 - fresh * fresh);
-            float ring = 1.0 - smoothstep(0.0, 0.07 + 0.06 * old, abs(r - size));
-            float inner = (1.0 - smoothstep(0.0, size, r)) * smoothstep(0.35, 0.95, cells * (0.55 + 0.6 * fresh));
-            a = -vWake.w * fresh * (0.4 * ring * (0.5 + 0.5 * specks) + 0.6 * inner);
+            // Pushed about by the chop, and broken where a wave crosses it, so that it never looks drawn.
+            float push = noise(vAt * 2.3 + uTime * 0.25);
+            float r = length(vWake.xy) + 0.13 * (push - 0.5), size = 0.2 + 0.72 * (1.0 - fresh * fresh), wide = 0.05 + 0.09 * old;
+            float broken = smoothstep(0.36, 0.72, noise(vAt * 1.7 + 31.0));
+            float ring = (1.0 - smoothstep(0.0, wide, abs(r - size))) + 0.5 * (1.0 - smoothstep(0.0, wide, abs(r - size * 0.62)));
+            float puddle = (1.0 - smoothstep(0.1 * size, 0.42, r)) * smoothstep(0.45, 1.0, cells * 0.8 + 0.35 * specks) * fresh * fresh;
+            a = -vWake.w * fresh * (0.26 * ring * broken * (0.4 + 0.6 * specks) + 0.65 * puddle);
           } else {
             float x = abs(vWake.x), wide = 0.34 + 1.05 * old;
             // Torn wider and thinner the older it is.
