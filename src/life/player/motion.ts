@@ -1017,6 +1017,8 @@ export class KeeperMotion {
   private under(f: Foot, out: THREE.Vector3) {
     this.toWorld(v1.set(f.ank.x, f.ank.y - 0.095, f.ank.z + 0.025), out);
   }
+  /** How far above or below her the ground lies under each foot that a game has placed. */
+  private lies = [0, 0];
   private runK = 0;
   private dashK = 0;
   private going = false;
@@ -1063,10 +1065,20 @@ export class KeeperMotion {
       (1 - N.air);
     // On a slope the back foot is lower: keep the hips low enough to reach it.
     let low = 0;
-    // (Not for a foot that a dance or a kick is placing: on the half-door the grass below it is no business of hers.)
+    // A game that places her feet thinks of level ground, so they are set on the ground that is there. Not on the
+    // half-door, where the grass below is no business of hers.
     const placing = this.ball.on ? this.ball.pose : null;
-    for (const f of this.feet)
-      if (f.t < 0) low = Math.min(low, (f.at.y - M.root.position.y) * (placing ? 1 - clamp(placing[f.side > 0 ? AT.footL : AT.footR]) : 1));
+    for (let i = 0; i < 2; i++) {
+      const f = this.feet[i];
+      const own = f.t < 0 ? f.at.y - M.root.position.y : 0;
+      const put = f.side > 0 ? AT.footL : AT.footR;
+      this.lies[i] = 0;
+      if (placing && this.ball.grounded) {
+        this.toWorld(v5.set(placing[put + 1], 0, placing[put + 3]), v6);
+        this.lies[i] = clamp(this.ground(v6.x, v6.z) - M.root.position.y, -0.32, 0.32);
+      }
+      low = Math.min(low, placing ? lerp(own, this.lies[i], clamp(placing[put])) : own);
+    }
     const upright = 1 - N.fly;
     const sinkTo = clamp(low, -0.35, 0) * 0.55 * (N.fly + N.swim > 0.3 ? 0 : 1);
     const turnRoll = clamp(this.yawRate * v * 0.019, -0.3, 0.3);
@@ -1291,7 +1303,7 @@ export class KeeperMotion {
         const piv = at > 0 ? 0.125 : -0.055;
         A0.set(0, 0.095, -0.025 - piv).applyAxisAngle(X, at);
         A0.x += O[put + 1];
-        A0.y += O[put + 2];
+        A0.y += O[put + 2] + this.lies[i];
         A0.z += O[put + 3] + piv;
         A.lerp(A0, set);
         tip = lerp(tip, at, set);

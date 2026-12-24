@@ -370,7 +370,10 @@ export class BallPlay {
     w[AT.holdL] = w[AT.holdR] = 1;
   }
 
+  /** Whether her feet are placed on the island itself, and not on a board or over a wall. */
+  grounded = true;
   private draw(play: Play, frame: Frame, dt: number): void {
+    this.grounded = play.move !== 'dance' && play.move !== 'vault';
     const w = this.want;
     const { t, load, power } = play;
     const breath = Math.sin(this.time * 1.9);

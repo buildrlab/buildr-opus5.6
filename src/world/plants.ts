@@ -49,8 +49,8 @@ function tuft(blades: number, segs: number, spread: number, r: Rand): THREE.Buff
   return g;
 }
 
-/** A few stems with small bright heads. For head vertices, up is above 1 and side/random hold the petal shape. */
-function flower(stems: number, r: Rand): THREE.BufferGeometry {
+/** A few stems with small bright heads, with a notch between the petals where they are all that is seen close to. For head vertices, up is above 1 and side/random hold the petal shape. */
+function flower(stems: number, r: Rand, petals = false): THREE.BufferGeometry {
   const pos: number[] = [], off: number[] = [], idx: number[] = [];
   for (let b = 0; b < stems; b++) {
     const a = r() * 6.283, d = Math.sqrt(r()) * 0.22, yaw = r() * 6.283, h = 0.7 + r() * 0.5, o = pos.length / 3;
@@ -60,8 +60,9 @@ function flower(stems: number, r: Rand): THREE.BufferGeometry {
     // head: a shallow four-sided cup
     const c = o + 3;
     add(0, 2, 0);
-    for (let k = 0; k < 5; k++) add(Math.cos(k * 1.2566), 3, Math.sin(k * 1.2566));
-    for (let k = 0; k < 5; k++) idx.push(c, c + 1 + k, c + 1 + ((k + 1) % 5));
+    const rim = petals ? 15 : 5;
+    for (let k = 0; k < rim; k++) { const q = (k / rim) * 6.2832, d = petals ? (k % 3 ? 1.12 : 0.42) : 1; add(Math.cos(q) * d, 3, Math.sin(q) * d); }
+    for (let k = 0; k < rim; k++) idx.push(c, c + 1 + k, c + 1 + ((k + 1) % rim));
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -265,7 +266,7 @@ const plantColor = (kind: Kind) => /* glsl */ `
   vCol = aOff.w > 0.5 ? mix(vec3(0.42, 0.33, 0.16), vec3(0.27, 0.19, 0.09), aSeed.w) : mix(vec3(0.19, 0.185, 0.18), vec3(0.42, 0.39, 0.34), fract(aSeed.w * 5.3)) * (0.62 + 0.6 * position.y);` : /* glsl */ `
   vec3 petal = which < 0.40 ? vec3(0.62, 0.30, 0.42) : which < 0.68 ? vec3(0.92, 0.90, 0.80) : which < 0.88 ? vec3(0.90, 0.66, 0.08) : vec3(0.34, 0.32, 0.62);
   petal = mix(petal, mix(petal, vec3(0.94, 0.93, 0.88), 0.7), heath);
-  vCol = position.y > 1.5 ? petal * (position.y > 2.5 ? 1.0 : 0.62) : ground * 1.1;
+  vCol = position.y > 1.5 ? (position.y > 2.5 ? petal : which < 0.68 ? vec3(0.80, 0.56, 0.08) : petal * 0.62) : ground * 1.1;
   ${kind === 6 ? 'if (position.y > 1.5) { float out1 = min(1.0, length(aBell.xy) / aBell.z), turn1 = sin(atan(aBell.y, aBell.x + 1e-4) * 5.0 + 0.7); vCol = petal * (0.66 + 0.36 * out1 + 0.10 * turn1 * out1) * (0.88 + 0.24 * fract(aSeed.w * 31.0)); } // deep in the throat, light at the rim, one side of a petal over the next\n  if (position.y > 3.5) vCol = vec3(0.92, 0.60, 0.05); else if (position.y < 1.5) vCol = mix(vec3(0.070, 0.115, 0.032), vec3(0.160, 0.220, 0.070), position.y);' : ''}`}
   ${kind === 0 ? 'vCol = mix(vCol, mix(vec3(0.130, 0.176, 0.052) * (0.62 + 0.62 * t), mix(vec3(0.050, 0.078, 0.028), vec3(0.150, 0.150, 0.060), t * t), rush), 0.7 * smoothstep(4.0, -2.0, skField(root)));' : ''}
   ${kind === 0 ? 'vCol = mix(vCol, vec3(0.122, 0.180, 0.052) * (0.70 + 0.55 * t), mown);' : ''}
@@ -288,12 +289,13 @@ export class Plants {
     const n = (h: number, m: number, l: number) => ({ high: h, medium: m, low: l })[q as Quality];
     const hi = q === 'high', low = q === 'low';
     const layers: Layer[] = [
-      // three finenesses of grass, each finer as it comes to the eye
-      { size: n(36, 30, 24), count: n(7600, 4800, 5000), geo: tuft(low ? 1 : 5, 2, low ? 0 : 0.13, r), kind: 0, height: 0.52, width: n(0.02, 0.026, 0.045), thin: n(14, 14, 10) },
-      { size: n(96, 84, 64), count: n(15000, 9500, 4200), geo: tuft(4, 1, 0.34, r), kind: 0, height: 0.62, width: n(0.062, 0.068, 0.08), thin: 26 },
-      { size: n(300, 220, 150), count: n(26000, 11000, 3000), geo: tuft(3, 1, 0.9, r), kind: 0, height: 0.85, width: n(0.13, 0.15, 0.2), thin: 60 },
+      // three finenesses of grass, each finer as it comes to the eye; the coarse ones, whose blades are one stiff
+      // piece, stand back from it
+      { size: n(36, 30, 24), count: n(7600, 4800, 4000), geo: tuft(low ? 4 : 5, 2, 0.13, r), kind: 0, height: 0.52, width: n(0.02, 0.026, 0.027), thin: n(14, 14, 10) },
+      { size: n(96, 84, 64), count: n(15000, 9500, 4200), geo: tuft(4, 1, 0.34, r), kind: 0, height: 0.62, width: n(0.062, 0.068, 0.08), thin: 26, inner: low ? 0 : 7 },
+      { size: n(300, 220, 150), count: n(26000, 11000, 3000), geo: tuft(3, 1, 0.9, r), kind: 0, height: 0.85, width: n(0.13, 0.15, 0.2), thin: 60, inner: low ? 6 : 15 },
       { size: n(110, 90, 60), count: n(8000, 4600, 1500), geo: tuft(low ? 5 : 9, 1, 0.42, r), kind: 1, height: 0.46, width: n(0.055, 0.06, 0.09), thin: n(22, 20, 14), inner: low ? 0 : 8 },
-      { size: n(80, 70, 44), count: n(4800, 2600, 500), geo: flower(3, r), kind: 2, height: 0.36, width: 0.02, thin: 0.01, inner: low ? 0 : 11 },
+      { size: n(80, 70, 44), count: n(4800, 2600, 500), geo: flower(3, r, low), kind: 2, height: 0.36, width: 0.02, thin: 0.01, inner: low ? 0 : 11 },
     ];
     if (!low) layers.push(
       { size: hi ? 15 : 13, count: hi ? 4000 : 2100, geo: tuft(6, 3, 0.11, r), kind: 0, height: 0.40, width: 0.0140, thin: 6 },

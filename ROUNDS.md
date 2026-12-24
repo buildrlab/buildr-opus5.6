@@ -229,3 +229,8 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 223 | Thin spikes of rock stood up beside the climb. | The crests along the trails are rounded, as weather would leave them. |
 | 224 | Puddles on the road ignored the lantern. | They carry its light in a long streak. |
 | 225 | Rain fell on walls and roofs, and they stayed dry. | Stone and slate darken and shine in the wet. |
+| 226 | On a slope the ball games and the fishing rock posed her feet as if the ground were level, so a boot hung in the air. | Both boots find the ground that is there, and her hips come down to let them. |
+| 227 | The northern lights over the last lamp were flat panels with a cut edge. | They are curtains now, with fine rays standing in them, some reaching higher than others, and pink where they climb. |
+| 228 | On a boulder the lichen changed colour along a hard straight line. | It runs round the stone and streaks down with the rain. |
+| 229 | Among the fine grass at her feet stood stiff, wide blades meant for the distance. | The coarse grass keeps its distance, and the meadow up close is all fine blades. |
+| 230 | On phones the grass was single thick spikes, and flowers were flat pentagons. | Clumps of fine blades, and flowers with petals and a yellow eye, at no measurable cost. |
