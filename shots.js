@@ -110,22 +110,22 @@
         step(5, true);
         return follow(5.2, 1.15, -1.5, 7, 50, 0.05);
       } },
-    glide: { seed: 'salt-petrel-3', lit: 3, seconds: 4, bot: false,
+    glide: { seed: 'salt-petrel-3', lit: 2, seconds: 4, bot: false,
       setup() {
         begin();
-        const c = light('cliff').lamp;
-        const m = light('summit').lamp;
-        // Off the cliffs, along the coast, with the mountain ahead.
-        const x = c.x * 0.86;
-        const z = c.z * 0.86;
-        const yaw = Math.atan2(m.x - x, m.z - z) + 0.55;
+        const from = light('strand').lamp;
+        const to = light('moor').lamp;
+        // In from the sea, past the first two lights, with the mountain beside them.
+        const yaw = Math.atan2(to.x - from.x, to.z - from.z) - 0.12;
+        const x = from.x - Math.sin(yaw) * 20 + Math.cos(yaw) * 26;
+        const z = from.z - Math.cos(yaw) * 20 - Math.sin(yaw) * 26;
         const player = k.game.player;
         player.hasWing = true;
-        player.place(new Vector3(x, c.y + 45, z), yaw);
+        player.place(new Vector3(x, from.y + 24, z), yaw);
         player.leap(yaw, 15);
         k.input.script = null;
-        step(1.6, false);
-        return follow(7.5, 2.2, 1.6, 10, 60, 0.05);
+        step(1.2, false);
+        return follow(6.5, 1.9, 1.5, 10, 62, 0.06);
       } },
     seabed: { seed: 'salt-petrel-3', lit: 3, seconds: 4, bot: true,
       setup() {
