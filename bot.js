@@ -104,6 +104,8 @@
   let since = 0;
   let rung = 0;
   let wait = 0;
+  let alone = 0;
+  const lead = new k.THREE.Vector3();
   k.ctx.events.on('chime:rung', (e) => (rung = e.correct ? rung + 1 : 0));
 
   function head(to) {
@@ -179,14 +181,24 @@
       }
     }
     p.offEdge = false;
-    if (planFor !== goal || !plan.length) {
+    // Go where Bosun would take them, as long as that works.
+    alone -= dt;
+    const flow = k.life.internals.mind.flow;
+    if (alone <= 0 && flow?.finished && Math.hypot(flow.goal.x - goal.x, flow.goal.z - goal.z) < 3 && flat(goal, p.position) > 6
+      && flow.along(p.position.x, p.position.z, 4, lead)) {
+      planFor = null;
+      head(lead);
+      script.run = true;
+    } else if (planFor !== goal || !plan.length) {
       plan = route(p.position, goal);
       planFor = goal;
     }
+    if (planFor) {
     while (plan.length > 1 && flat(plan[0], p.position) < 2.4) plan.shift();
     if (plan.length === 1 && flat(plan[0], p.position) < 1.2) return;
     head(plan[0]);
     script.run = flat(plan[0], p.position) > 3;
+    }
     stuck = Math.hypot(p.position.x - last.x, p.position.z - last.z) < 0.4 * dt ? stuck + dt : 0;
     last = { x: p.position.x, z: p.position.z };
     // Going nowhere over a longer stretch counts as well: sliding down and climbing again.
@@ -203,7 +215,9 @@
           const n = (cell(p.position.z) + dj) * N + cell(p.position.x) + di;
           shunned.set(n, (shunned.get(n) ?? 0) + 6);
         }
+        window.__bot.stuck = (window.__bot.stuck ?? 0) + 1;
         planFor = null;
+        alone = alone > -30 ? 25 : 0;
         stuck = 0;
       }
     }
