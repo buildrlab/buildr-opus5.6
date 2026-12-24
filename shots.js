@@ -290,6 +290,40 @@
           return 40;
         };
       } },
+    puca: { seed: 'sedge-17', lit: 0, seconds: 3.7, bot: false, hands: true,
+      setup() {
+        const sport = door('puca');
+        let n = 0;
+        const ride = () => {
+          const { gallop, run } = sport;
+          const next = run.lights.find((l) => l.s > gallop.s + 4) ?? { side: 0 };
+          k.input.script = { x: Math.max(-1, Math.min(1, (next.side - gallop.side) * 0.35)), y: 1, run: true, jumpHeld: n++ % 45 < 12, shield: false };
+        };
+        for (let i = 0; i < 30 * 5; i++) { ride(); k.step(1 / 30); }
+        const { horse } = sport, at = new Vector3().copy(horse.at);
+        return (t, position, target) => {
+          ride();
+          at.lerp(horse.at, 0.5);
+          // Alongside and a little ahead, low in the grass, falling back until the lights are in front of them.
+          const a = horse.yaw + mix(1.15, 2.5, ease(Math.min(1, t / 3.5)));
+          position.set(at.x + Math.sin(a) * 6.4, 0, at.z + Math.cos(a) * 6.4);
+          position.y = Math.max(at.y + 0.9, ground(position.x, position.z) + 0.7);
+          target.set(at.x + Math.sin(horse.yaw) * 1.2, at.y + 1.5, at.z + Math.cos(horse.yaw) * 1.2);
+          return 46;
+        };
+      } },
+    tomb: { seed: 'sedge-17', lit: 0, seconds: 4.2, bot: false, hands: true,
+      setup() {
+        door('race').stop();
+        const { chamber, yaw } = k.world.sites.tomb;
+        k.game.player.place(chamber.clone().setY(ground(chamber.x, chamber.z)), yaw);
+        k.input.script = { x: 0, y: 0, run: false, jumpHeld: false, shield: false };
+        step(1, false);
+        k.input.press('use');
+        // The light is halfway down the wall by now, with the words gone.
+        for (let i = 0; i < 30 * 13.4; i++) k.step(1 / 30);
+        document.querySelector('.say')?.remove();
+      } },
     goal: { seed: 'wild-gannet-7', lit: 0, seconds: 3.9, bot: false, hands: true,
       setup() {
         const sport = door('pitch');
