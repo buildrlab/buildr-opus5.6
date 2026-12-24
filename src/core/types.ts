@@ -253,6 +253,10 @@ export type BeatId =
   | 'chimes-found' | 'chimes-wrong' | 'tide-turned' | 'tide-door' | 'tide-lit'
   | 'summit-climb' | 'summit-door' | 'summit-gather' | 'gap' | 'sunrise' | 'after';
 
+/** Small things she remarks on, once each, when she meets them. */
+export type AsideId =
+  | 'wreck' | 'sheep' | 'seal' | 'hare' | 'puffin' | 'dolphin' | 'whale' | 'heather' | 'high' | 'swim' | 'rain' | 'idle' | 'dusk' | 'wall' | 'fire' | 'thorn';
+
 export interface Card {
   title: string;
   text: string;
@@ -273,6 +277,8 @@ export interface Story {
   /** The line the player writes at the very end: "All in." */
   lastCard: Card;
   beats: Record<BeatId, StoryLine[]>;
+  /** One to three ways of saying each. */
+  asides?: Record<AsideId, StoryLine[][]>;
   /** The four-note tune as stone indexes, for this seed. */
   tune(rng: Rng): number[];
   /** Short lines for the end card. */

@@ -115,7 +115,7 @@ export class Shine {
     this.fires = new Float32Array(F);
     this.lit = s.braziers.map(() => false);
     // --- the lenses: stacked prisms of glass round a flame
-    const geos: number[] = [], nor: number[] = [], id: number[] = [];
+    const geos: number[] = [], nor: number[] = [], id: number[] = [], at: number[] = [];
     s.lighthouses.forEach((l, i) => {
       const R = i === 4 ? 1.15 : i === 3 ? 1.0 : 0.82, Hh = i === 4 ? 1.35 : 0.95, seg = 20, rows = 15;
       const P = (a: number, k: number) => {
@@ -125,33 +125,47 @@ export class Shine {
       };
       for (let k = 0; k < rows; k++) for (let j = 0; j < seg; j++) {
         const a = (j / seg) * 6.28318, b = ((j + 1) / seg) * 6.28318, p = P(a, k), q = P(b, k), u = P(b, k + 1), v = P(a, k + 1);
-        const m = (a + b) / 2, tilt = k % 2 ? -0.7 : 0.7;
-        for (const w of [p, q, u, p, u, v]) { geos.push(...w); nor.push(Math.sin(m), -tilt, Math.cos(m)); id.push(i); }
+        const tilt = k % 2 ? -0.7 : 0.7;
+        [p, q, u, p, u, v].forEach((w, c) => { const v0 = c === 1 || c === 2 || c === 4 ? b : a; geos.push(...w); nor.push(Math.sin(v0), -tilt, Math.cos(v0)); id.push(i); at.push((c === 1 || c === 2 || c === 4 ? j + 1 : j) / seg, c === 2 || c > 3 ? k + 1 : k); });
       }
     });
     const lg = new THREE.BufferGeometry();
     lg.setAttribute('position', new THREE.Float32BufferAttribute(geos, 3));
     lg.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     lg.setAttribute('aId', new THREE.Float32BufferAttribute(id, 1));
+    lg.setAttribute('aAt', new THREE.Float32BufferAttribute(at, 2));
     const lens = new THREE.ShaderMaterial({
+      transparent: true, premultipliedAlpha: true, depthWrite: false,
       uniforms: { ...shared, uPower: this.power }, side: THREE.DoubleSide,
-      vertexShader: 'attribute float aId; varying float vId; varying vec3 vP, vN; void main() { vId = aId; vP = position; vN = normalize(normal); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
-      fragmentShader: /* glsl */ `${ATM}\nuniform float uPower[5]; varying float vId; varying vec3 vP, vN;
+      vertexShader: 'attribute float aId; attribute vec2 aAt; varying float vId; varying vec2 vAt; varying vec3 vP, vN; void main() { vId = aId; vAt = aAt; vP = position; vN = normalize(normal); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
+      fragmentShader: /* glsl */ `${ATM}\nuniform float uPower[5]; varying float vId; varying vec2 vAt; varying vec3 vP, vN;
         void main() {
           float pw = 0.0; for (int i = 0; i < 5; i++) if (abs(vId - float(i)) < 0.5) pw = uPower[i];
           vec3 v = normalize(vP - cameraPosition), n = normalize(vN);
-          float f = pow(1.0 - abs(dot(v, n)), 2.0);
-          vec3 c = mix(vec3(0.03, 0.055, 0.05), skAir(normalize(reflect(v, n) + vec3(0.0, 0.3, 0.0))), 0.25 + 0.6 * f);
-          c += aSunCol * pow(max(dot(reflect(v, n), aSunDir), 0.0), 30.0) * 1.5;
-          // every other face of the prism rings turns the light on you
-          float ring = smoothstep(-0.25, 0.25, n.y), near = mix(0.42, 1.0, smoothstep(5.0, 40.0, distance(vP, cameraPosition)));
-          c += mix(vec3(1.0, 0.50, 0.16) * 0.75, vec3(1.0, 0.76, 0.42) * 3.4, ring * (0.35 + 0.65 * (1.0 - f))) * pw * near;
-          vec4 hz = skHaze(cameraPosition, vP);
-          gl_FragColor = vec4(mix(c, hz.rgb, hz.w * (1.0 - 0.7 * min(pw, 1.0))), 1.0);
+          float f = pow(1.0 - abs(dot(v, n)), 3.0);
+          // four bull's-eyes round the waist, prism rings above and below
+          vec2 e = vec2((fract(vAt.x * 4.0) - 0.5) * 7.6, vAt.y - 7.5);
+          float rr = length(e), eye = smoothstep(3.7, 3.5, rr);
+          float wave = mix(vAt.y * 0.5 + 0.5, rr * 0.85, eye), w = fwidth(wave);
+          float line = abs(fract(wave) - 0.5) * 2.0;
+          float edge = smoothstep(1.0 - max(0.16, w * 2.5), 1.0, line) * min(1.0, 0.16 / max(w * 2.0, 1e-3) + 0.25);
+          float rim = smoothstep(0.35, 0.0, abs(rr - 3.6)) * 0.6;
+          vec3 up = skAir(normalize(reflect(v, n) * vec3(1.0, 0.6, 1.0) + vec3(0.0, 0.35, 0.0)));
+          vec3 c = up * (0.05 + 0.40 * f + 0.55 * max(edge, rim));
+          c += aSunCol * pow(max(dot(reflect(v, n), aSunDir), 0.0), 60.0) * 1.2;
+          float a = clamp(0.07 + 0.30 * f + 0.42 * max(edge, rim), 0.0, 0.85);
+          float near = mix(0.45, 1.0, smoothstep(5.0, 45.0, distance(vP, cameraPosition)));
+          vec3 warm = vec3(1.0, 0.62, 0.25);
+          c += warm * pw * near * (0.30 + 1.1 * max(edge, rim) + 3.4 * exp(-rr * rr * 0.55) + 0.5 * (1.0 - f));
+          a = clamp(a + pw * 0.28 * near, 0.0, 0.92);
+          float hz = skHaze(cameraPosition, vP).w * (1.0 - 0.7 * min(pw, 1.0));
+          gl_FragColor = vec4(c * (1.0 - hz), a * (1.0 - hz));
         }`,
     });
     this.mats.push(lens);
-    this.object.add(new THREE.Mesh(lg, lens));
+    const lm = new THREE.Mesh(lg, lens);
+    lm.renderOrder = 19;
+    this.object.add(lm);
 
     // --- halos
     const quad = new THREE.PlaneGeometry(2, 2);
@@ -316,13 +330,12 @@ export class Weather {
         vec3 p = vec3(xz.x, g + 0.03, xz.y);
         vA = step(aSeed.w, uRate) * smoothstep(16.0, 6.0, distance(p, cameraPosition));
         vQ = position.xy * 2.0;
-        vec3 rt = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
-        p += rt * position.x * (0.05 + 0.13 * vT) + vec3(0.0, (position.y + 0.5) * (0.03 + 0.10 * sin(vT * 3.14)), 0.0);
+        p.xz += position.xy * (0.03 + 0.13 * sqrt(vT)); p.y += 0.01;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, step(0.001, vA));
       }`, /* glsl */ `${ATM}\nvarying float vA, vT; varying vec2 vQ;
       void main() {
-        float crown = smoothstep(0.35, 0.0, abs(abs(vQ.x) - 0.55 - vQ.y * 0.25)) * smoothstep(1.0, 0.2, abs(vQ.y));
-        gl_FragColor = vec4(aHorizon * 1.6 + aAmbSky * 0.3, crown * vA * (1.0 - vT) * 0.6);
+        float crown = smoothstep(0.30, 0.0, abs(length(vQ) - 0.68)) + 0.8 * smoothstep(0.3, 0.0, length(vQ)) * step(vT, 0.25);
+        gl_FragColor = vec4(aHorizon * 1.6 + aAmbSky * 0.3, crown * vA * (1.0 - vT) * (1.0 - vT) * 0.45);
       }`);
     this.rain.renderOrder = 40; this.splash.renderOrder = 39;
 

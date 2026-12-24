@@ -94,7 +94,7 @@ vec3 skRock(vec3 p, vec3 n) {
   vec3 worn = mix(vec3(0.105, 0.105, 0.115), vec3(0.215, 0.205, 0.190), smoothstep(0.34, 0.54, t1));
   worn = mix(worn, vec3(0.32, 0.30, 0.265), smoothstep(0.50, 0.70, t1));
   c = mix(c, worn, flatk);
-  c *= mix(0.55, 1.0, max(smoothstep(0.97, 0.80, cr), flatk));
+  c *= mix(0.84, 1.0, max(smoothstep(0.97, 0.80, cr), flatk));
   // grain, laid on whichever way the face looks
   vec2 fw = abs(n.x) > abs(n.z) ? vec2(p.z, p.y) : vec2(p.x, p.y);
   float g1 = mix(texture2D(tNoise, fw * 0.45).a, texture2D(tNoise, p.xz * 0.45).a, flatk), g2 = mix(texture2D(tNoise, fw * 1.9).a, texture2D(tNoise, p.xz * 1.9).a, flatk);

@@ -1,5 +1,6 @@
 import type { create as createLife } from '../life';
 import * as THREE from 'three';
+import { Asides } from './asides';
 import type { CameraRig, Shot } from '../core/camera';
 import { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
@@ -114,6 +115,11 @@ export class Game {
     this.placeBraziers();
     this.addPetting();
     this.listen();
+    this.asides = new Asides(
+      ctx, state, world, story, ctx.rng('asides'),
+      () => this.started && !this.busy && !ui.reading && !ui.hintNow && !ui.promptNow,
+      (lines) => ui.say(lines),
+    );
   }
 
   /* ---------------------------------------------------------------- set-up */
@@ -180,6 +186,7 @@ export class Game {
 
   private say(beat: BeatId): void {
     this.ui.say(this.story.beats[beat]);
+    this.asides.hush();
   }
 
   /** Seconds a beat needs on screen. */
@@ -231,6 +238,7 @@ export class Game {
     this.save();
   }
 
+  private asides: Asides;
   private gestureLeft = 0;
   private gesture(kind: GameState['player']['gesture'], seconds: number): void {
     this.state.player.gesture = kind;
@@ -1117,6 +1125,8 @@ export class Game {
     // Silence. Nobody on the island but you knows what goes here.
     const p = this.state.player;
     this.lookOut(site, Math.atan2(this.site('strand').lamp.x - lamp.x, this.site('strand').lamp.z - lamp.z));
+    // Up close the great lamp would burn them out.
+    this.state.lights.summit.beam = 0.7;
     this.camera.play(this.overShoulder(site, 6.4, 4.4, 16));
     this.whistled = false;
     this.whistleRest = 0;
@@ -1306,6 +1316,7 @@ export class Game {
     this.updateFlame(dt);
     this.updateLights(dt);
     this.updateGlow(dt);
+    this.asides.update(dt);
     this.checkSea();
     this.watchGlides();
     this.director.update(dt);

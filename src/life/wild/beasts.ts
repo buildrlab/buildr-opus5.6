@@ -58,7 +58,7 @@ class Clay {
       c.toArray(col, i * 3);
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    if (eyes.length) g = withEyes(g, eyes, this.id('head'));
+    if (eyes.length) g = withEyes(g, eyes, Math.max(0, this.names.indexOf('head')));
     return { bones: this.bones, geometry: g };
   }
 }
@@ -307,5 +307,51 @@ export function whale(cell: number): Shape {
       if (z > 4.4 && barn > 0.35) o.lerp(belly, 0.5);
     },
     [{ at: [1.08, -0.25, 3.5], r: 0.09 }],
+  );
+}
+
+/** A shore crab, a good deal larger than life. */
+export function crab(cell: number): Shape {
+  const legsAt = [0.045, -0.005, -0.055];
+  const bones: BoneDef[] = [
+    { name: 'body', parent: null, at: [0, 0.075, 0] },
+    ...(['L', 'R'] as const).flatMap((s) => {
+      const k = s === 'L' ? 1 : -1;
+      return [
+        ...legsAt.map((z, i): BoneDef => ({ name: `leg${i}${s}`, parent: 'body', at: [k * 0.09, 0.075, z] })),
+        { name: 'arm' + s, parent: 'body', at: [k * 0.075, 0.08, 0.075] } as BoneDef,
+        { name: 'claw' + s, parent: 'arm' + s, at: [k * 0.13, 0.09, 0.15] } as BoneDef,
+      ];
+    }),
+  ];
+  const c = new Clay(bones);
+  const flat = [{ n: [0, 1, 0] as V3, s: 0.52 }];
+  c.add('body', [-0.045, 0.085, 0.012], [0.045, 0.085, 0.012], 0.092, 0.092, 0.04, { squash: flat });
+  c.add('body', [0, 0.08, -0.05], [0, 0.08, -0.03], 0.075, 0.09, 0.04, { squash: flat });
+  legsAt.forEach((z, i) => {
+    const back = [0.05, -0.01, -0.075][i];
+    c.pair(`leg${i}L`, [0.09, 0.078, z], [0.185, 0.12, z + back * 0.8], 0.0165, 0.014, 0.012);
+    c.pair(`leg${i}L`, [0.185, 0.12, z + back * 0.8], [0.255, 0.008, z + back * 1.7], 0.0145, 0.0105, 0.008);
+  });
+  c.pair('armL', [0.075, 0.08, 0.075], [0.135, 0.088, 0.135], 0.02, 0.022, 0.012);
+  c.pair('clawL', [0.13, 0.09, 0.15], [0.1, 0.09, 0.2], 0.034, 0.03, 0.012);
+  c.pair('clawL', [0.112, 0.092, 0.2], [0.07, 0.092, 0.25], 0.019, 0.0115, 0.008);
+  c.pair('clawL', [0.082, 0.09, 0.198], [0.05, 0.09, 0.225], 0.014, 0.0105, 0.004);
+  const shell = new THREE.Color(0xa8431c);
+  const pale = new THREE.Color(0xe6c79a);
+  const dark = new THREE.Color(0x4a2415);
+  return c.build(
+    [
+      [-0.3, -0.01, -0.22],
+      [0.3, 0.16, 0.28],
+    ],
+    cell,
+    (x, y, z, n, b, o) => {
+      o.copy(pale).lerp(shell, smooth(-0.5, 0.15, n.y));
+      if (b === 'body') o.lerp(dark, smooth(0.35, 0.8, Math.sin(x * 70) * Math.sin(z * 62 + 1)) * smooth(0.2, 0.7, n.y) * 0.55);
+      if (b.startsWith('claw') && z > 0.215) o.lerp(dark, 0.85);
+      if (b.startsWith('leg') && y < 0.05) o.lerp(dark, 0.4);
+    },
+    [{ at: [0.03, 0.128, 0.1], r: 0.0135 }],
   );
 }

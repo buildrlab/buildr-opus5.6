@@ -172,22 +172,39 @@ export class Builder {
     this.color = base;
   }
 
-  /** A rough boulder: a squashed, knocked-about ball. */
+  /** A weathered boulder: bulges and worn ledges, rounded shading, dark where it beds into the ground. */
   rock(x: number, y: number, z: number, w: number, h: number, d: number, shade = 1) {
-    const r = this.r, seg = 7, rings = 4, turn = r() * 6.28, P: number[][][] = [];
+    const r = this.r, big = Math.min(1, w / 1.6), seg = Math.round(7 + 7 * big), rings = Math.round(4 + 4 * big), turn = r() * 6.28;
+    const f = [r() * 6, r() * 6, r() * 6, r() * 6], cut = [r() * 6.28, r() * 6.28], P: number[][][] = [], N: number[][][] = [];
     for (let j = 0; j <= rings; j++) {
-      const a = (j / rings) * Math.PI * 0.62, row: number[][] = [];
+      const a = (j / rings) * Math.PI * 0.64, row: number[][] = [];
       for (let i = 0; i < seg; i++) {
-        const b = (i / seg) * Math.PI * 2 + turn, k = 0.8 + r() * 0.36;
-        row.push([x + Math.sin(a) * Math.cos(b) * w * 0.5 * k, y + (Math.cos(a) * 0.75 + 0.18) * h * (0.86 + r() * 0.2), z + Math.sin(a) * Math.sin(b) * d * 0.5 * k]);
+        const b = (i / seg) * Math.PI * 2 + turn;
+        let k = 1 + 0.13 * Math.sin(b * 2 + f[0] + a) + 0.08 * Math.sin(b * 3 + f[1] - a * 2) + 0.05 * Math.sin(a * 7 + f[2] + b) + (r() - 0.5) * 0.07;
+        // two broad faces where frost split it
+        for (const c of cut) { const q = Math.cos(b - c) * Math.sin(a); if (q > 0.62) k *= 0.62 / q * 0.6 + 0.4; }
+        row.push([x + Math.sin(a) * Math.cos(b) * w * 0.55 * k, y + (Math.cos(a) * 0.75 + 0.18) * h * (0.93 + 0.07 * Math.sin(b * 2 + f[3])), z + Math.sin(a) * Math.sin(b) * d * 0.55 * k]);
       }
       P.push(row);
     }
-    const top = [x, y + h * 0.93, z];
+    const cy = y + h * 0.2;
+    for (let j = 0; j <= rings; j++) N.push(P[j].map((p, i) => {
+      // slope from the neighbours, softened toward a ball
+      const l = P[j][(i + seg - 1) % seg], q = P[j][(i + 1) % seg], u = P[Math.max(0, j - 1)][i], v = P[Math.min(rings, j + 1)][i];
+      const A = [q[0] - l[0], q[1] - l[1], q[2] - l[2]], B = [v[0] - u[0], v[1] - u[1], v[2] - u[2]];
+      let n = [A[1] * B[2] - A[2] * B[1], A[2] * B[0] - A[0] * B[2], A[0] * B[1] - A[1] * B[0]];
+      const o = [p[0] - x, p[1] - cy, p[2] - z], s = n[0] * o[0] + n[1] * o[1] + n[2] * o[2] < 0 ? -1 : 1, m = s / (Math.hypot(n[0], n[1], n[2]) || 1), e = 0.35 / (Math.hypot(o[0], o[1], o[2]) || 1);
+      n = [n[0] * m + o[0] * e, n[1] * m + o[1] * e, n[2] * m + o[2] * e];
+      const t = 1 / (Math.hypot(n[0], n[1], n[2]) || 1);
+      return [n[0] * t, n[1] * t, n[2] * t];
+    }));
     for (let i = 0; i < seg; i++) {
       const n = (i + 1) % seg;
-      this.tri(top, P[1][n], P[1][i], shade * (0.9 + r() * 0.2));
-      for (let j = 1; j < rings; j++) this.quad(P[j][i], P[j][n], P[j + 1][n], P[j + 1][i], shade * (0.85 + r() * 0.25));
+      for (let j = 0; j < rings; j++) {
+        const s = shade * (0.94 + r() * 0.12), lo = (q: number) => s * (0.55 + 0.45 * Math.min(1, ((rings - q) / rings) * 2.2));
+        if (j) { this.vert(P[j][i], N[j][i], lo(j)); this.vert(P[j][n], N[j][n], lo(j)); this.vert(P[j + 1][n], N[j + 1][n], lo(j + 1)); }
+        this.vert(P[j][i], N[j][i], lo(j)); this.vert(P[j + 1][n], N[j + 1][n], lo(j + 1)); this.vert(P[j + 1][i], N[j + 1][i], lo(j + 1));
+      }
     }
   }
 
@@ -218,6 +235,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }): THREE.MeshLambert
       .replace('#include <common>', `#include <common>\nvarying vec2 vEdge; varying float vSurf; varying vec3 vWP, vWN; uniform float uGlow[10];\n${ATM}\n${LAND}`)
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         vec3 bn = normalize(vWN);
+        vec3 soft = bn;
         if (vSurf > 0.95 && vSurf < 1.05) bn = normalize(cross(dFdx(vWP), dFdy(vWP))) * (gl_FrontFacing ? 1.0 : -1.0);
         vec2 tq = abs(bn.y) > 0.7 ? vWP.xz : vec2(vWP.x * bn.z - vWP.z * bn.x, vWP.y);
         float na = texture2D(tNoise, tq * 0.09).r, nb = texture2D(tNoise, tq * 0.42).a, nc = texture2D(tNoise, tq * vec2(0.35, 0.07)).r;
@@ -237,7 +255,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }): THREE.MeshLambert
           float li = smoothstep(0.55, 0.68, na * 0.7 + nb * 0.3);
           bc = mix(bc, vec3(0.42, 0.42, 0.36), li * 0.32);
           bc = mix(bc, vec3(0.46, 0.30, 0.08), smoothstep(0.64, 0.72, texture2D(tNoise, tq * 0.11 + 0.4).r * 0.75 + nb * 0.25) * 0.42);
-          bc = mix(bc, vec3(0.12, 0.17, 0.045), smoothstep(0.35, 0.9, bn.y) * smoothstep(0.42, 0.62, na) * 0.6);
+          bc = mix(bc, vec3(0.12, 0.17, 0.045), smoothstep(0.45, 0.92, soft.y + (nb - 0.5) * 0.5) * smoothstep(0.38, 0.56, na) * 0.85);
         } else if (sf < 2.5) { // limewash over coursed blocks
           vec2 bk = vec2(tq.x / 0.85 + floor(tq.y / 0.42) * 0.5, tq.y / 0.42);
           vec2 fb = abs(fract(bk) - 0.5);

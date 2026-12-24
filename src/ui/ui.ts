@@ -81,8 +81,8 @@ export class Ui {
   readonly root: HTMLElement;
   private el: Record<string, HTMLElement> = {};
   private device: Device;
-  private hintNow: Hint | null = null;
-  private promptNow: string | null = null;
+  hintNow: Hint | null = null;
+  promptNow: string | null = null;
   private lines: StoryLine[] = [];
   private lineLeft = 0;
   private lineGap = 0;

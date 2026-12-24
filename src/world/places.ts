@@ -240,6 +240,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
       b.set(Surf.Paint, 0x2a211b);
       b.lathe(0, 0, [[0, by + 0.02], [0.5, by - 0.02]], 10);
       // a curved wall at its back keeps the wind off
+      b.set(Surf.Stone, STONE);
       dryWall(b, gy, arc(2.15, -1.25, 1.25, 7), 1.5, { cope: true, thick: 0.55, top: (t) => 0.62 + 0.5 * Math.sin(t * Math.PI) });
     }
   });

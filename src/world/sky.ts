@@ -35,7 +35,7 @@ vec3 aurora(vec3 d) {
   vec3 sum = vec3(0.0);
   float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   for (int i = 0; i < AURORA; i++) {
-    float h = 0.7 + (float(i) + jit) * (1.65 / float(AURORA));
+    float h = 0.7 + (float(i) + 0.33 * jit) * (1.65 / float(AURORA));
     vec3 p = d * (h / (d.y + 0.10));
     float t = aTime * 0.012;
     float w = texture2D(tNoise, p.xz * 0.045 + vec2(t, -t * 0.6)).r - 0.5;
@@ -45,7 +45,7 @@ vec3 aurora(vec3 d) {
     float line = abs(dx) < 0.02 ? exp(-x * x) : (bell(x) - bell(x0)) / dx;
     last = x;
     float rays = 0.50 + 1.0 * texture2D(tNoise, vec2(p.x * 0.36 + w * 3.0, p.z * 0.36) + t).r;
-    float e = (float(i) + jit) / float(AURORA);
+    float e = (float(i) + 0.33 * jit) / float(AURORA);
     vec3 c = mix(vec3(0.10, 1.0, 0.52), mix(vec3(0.16, 0.55, 1.0), vec3(0.85, 0.25, 0.9), smoothstep(0.5, 1.0, e)), smoothstep(0.15, 0.6, e));
     sum += c * line * rays * exp(-e * 2.4) * smoothstep(0.0, 0.08, e + 0.03);
   }

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { Rng } from '../../core/rng';
 import type { Ctx, GameState, World } from '../../core/types';
 import { clamp, damp, smooth, wrapAngle } from '../rig';
-import { dolphin, hare, seal, sheep, whale, type Shape } from './beasts';
+import { crab, dolphin, hare, seal, sheep, whale, type Shape } from './beasts';
 import { Crowd } from './crowd';
 import type { Spray } from './spray';
 
@@ -245,7 +245,7 @@ interface Pup {
   p: THREE.Vector3;
   yaw: number;
   sea: number;
-  state: 'rest' | 'flee' | 'swim' | 'haul';
+  state: 'rest' | 'flee' | 'swim' | 'haul' | 'stranded';
   t: number;
   up: number;
   lift: number;
@@ -265,15 +265,17 @@ export class Seals extends Herd {
     homes: { at: THREE.Vector3; sea: number }[],
     rng: Rng,
     private spray: Spray,
+    /** Left lying in the open when the sea goes out. */
+    stranded: { at: THREE.Vector3; sea: number }[] = [],
   ) {
-    super(ctx, seal(ctx.quality === 'high' ? 0.045 : 0.058), homes.length, rng, 'seal', 0.42);
-    homes.forEach((h, i) =>
+    super(ctx, seal(ctx.quality === 'high' ? 0.045 : 0.058), homes.length + stranded.length, rng, 'seal', 0.42);
+    [...stranded, ...homes].forEach((h, i) =>
       this.pups.push({
         home: h.at,
         p: h.at.clone(),
         yaw: h.sea + rng.range(-1, 1),
         sea: h.sea,
-        state: i % 3 === 2 ? 'swim' : 'rest',
+        state: i < stranded.length ? 'stranded' : i % 3 === 2 ? 'swim' : 'rest',
         t: rng() * 8,
         up: 0,
         lift: 0,
@@ -295,6 +297,7 @@ export class Seals extends Herd {
       if (i >= show) break;
       const s = this.pups[i];
       if (s.p.distanceToSquared(cam) > 260 * 260) continue;
+      if (s.state === 'stranded' && s.home.y < st.tide + 0.15) continue;
       const pl = st.player.position;
       const dog = st.dog.position;
       const dp = Math.hypot(pl.x - s.p.x, pl.z - s.p.z);
@@ -315,6 +318,21 @@ export class Seals extends Herd {
         s.look = damp(s.look, near < 20 ? clamp(wrapAngle(to - s.yaw), -1.2, 1.2) : Math.sin(this.time * 0.3 + i) * 0.5, 3, dt);
         if (near < 7.5) {
           s.state = 'flee';
+          this.ctx.events.emit('wildlife:call', { kind: 'seal', position: s.p });
+        }
+      } else if (s.state === 'stranded') {
+        // Nowhere to go and not much bothered: it turns its whole front end to watch you by.
+        lift = near < 26 ? 0.95 : 0.2;
+        s.look = damp(s.look, near < 26 ? clamp(wrapAngle(to - s.yaw), -1.3, 1.3) : 0, 2.2, dt);
+        const off = wrapAngle(to - s.yaw);
+        const turn = near < 14 && Math.abs(off) > 0.8;
+        if (turn) s.wave += dt * 6;
+        s.up = damp(s.up, turn ? 1 : 0, 5, dt);
+        s.yaw = wrapAngle(s.yaw + (turn ? Math.sign(off) * Math.max(0, Math.sin(s.wave)) * dt * 1.5 : 0));
+        if (near < 5 && s.t < 0) {
+          s.t = 7 + this.rng() * 6;
+          this.barker = i;
+          this.barkStart = this.time;
           this.ctx.events.emit('wildlife:call', { kind: 'seal', position: s.p });
         }
       } else if (s.state === 'flee' || s.state === 'haul') {
@@ -362,7 +380,7 @@ export class Seals extends Herd {
       const b = this.world.heightAt(s.p.x - sin * 0.6, s.p.z - cos * 0.6);
       s.pitch = damp(s.pitch, swim ? 0.95 * (1 - s.under) - 0.1 : Math.atan2(f - b, 1.2), 4, dt);
       s.lift = damp(s.lift, swim ? 0.0 : lift, 3, dt);
-      const hump = s.state === 'flee' || s.state === 'haul' ? Math.sin(s.wave) : 0;
+      const hump = s.state === 'flee' || s.state === 'haul' ? Math.sin(s.wave) : s.state === 'stranded' ? Math.sin(s.wave) * s.up * 0.5 : 0;
       rot[B.body] = hump * 0.14;
       off[B.body + 1] = Math.max(0, hump) * 0.09;
       rot[B.chest] = -s.lift * 0.42 - hump * 0.3;
@@ -699,3 +717,129 @@ export class Whales extends Herd {
     w.yaw = this.rng() * 6.28;
   }
 }
+
+interface Scuttler {
+  home: THREE.Vector3;
+  p: THREE.Vector3;
+  yaw: number;
+  side: number;
+  speed: number;
+  want: number;
+  step: number;
+  claws: number;
+  t: number;
+  dare: number;
+  size: number;
+  pitch: number;
+  roll: number;
+}
+
+/** Crabs on the bare sea floor: sideways, in short bursts, claws up when you come too close. */
+export class Crabs extends Herd {
+  private all: Scuttler[] = [];
+  constructor(
+    ctx: Ctx,
+    private world: World,
+    homes: THREE.Vector3[],
+    rng: Rng,
+  ) {
+    super(ctx, crab(ctx.quality === 'high' ? 0.0105 : 0.0135), homes.length, rng, 'crab', 0.4);
+    for (const h of homes)
+      this.all.push({
+        home: h,
+        p: h.clone(),
+        yaw: rng() * 6.28,
+        side: rng() < 0.5 ? 1 : -1,
+        speed: 0,
+        want: 0,
+        step: rng() * 6,
+        claws: 0,
+        t: rng() * 4,
+        dare: rng.range(2.6, 5),
+        size: rng.range(0.75, 1.35),
+        pitch: 0,
+        roll: 0,
+      });
+  }
+  protected tick(dt: number, st: GameState) {
+    const { rot, off } = this.crowd;
+    const B = this.bone;
+    const h = this.world.heightAt;
+    const cam = this.ctx.camera.position;
+    const pl = st.player.position;
+    const dog = st.dog.position;
+    const show = this.presence * this.all.length;
+    for (let i = 0; i < this.all.length && i < show; i++) {
+      const c = this.all[i];
+      if (c.p.y < st.tide + 0.05 || c.p.distanceToSquared(cam) > 60 * 60) continue;
+      const dp = Math.hypot(pl.x - c.p.x, pl.z - c.p.z);
+      const dd = Math.hypot(dog.x - c.p.x, dog.z - c.p.z);
+      const near = Math.min(dp, dd);
+      const who = dp < dd ? pl : dog;
+      const to = Math.atan2(who.x - c.p.x, who.z - c.p.z);
+      c.t -= dt;
+      if (near < c.dare) {
+        // Face the giant and slide away across its path, whichever way is easier.
+        c.yaw = wrapAngle(c.yaw + clamp(wrapAngle(to - c.yaw), -1, 1) * dt * 7);
+        if (c.t < 0) {
+          const s = Math.sin(to + Math.PI / 2);
+          const k = Math.cos(to + Math.PI / 2);
+          const v = who === pl ? st.player.velocity : null;
+          c.side = v && Math.abs(v.x * s + v.z * k) > 0.3 ? -Math.sign(v.x * s + v.z * k) : c.side;
+          c.t = 0.5 + this.rng() * 0.5;
+          c.want = 1.5 + this.rng() * 1.1;
+        }
+      } else if (c.t < 0) {
+        const far = Math.hypot(c.home.x - c.p.x, c.home.z - c.p.z);
+        c.t = 0.4 + this.rng() * (c.want > 0 ? 3.5 : 0.8);
+        c.want = c.want > 0 ? 0 : 0.35 + this.rng() * 0.5;
+        if (this.rng() < 0.4) c.side = -c.side;
+        if (far > 3) {
+          c.yaw = Math.atan2(c.home.x - c.p.x, c.home.z - c.p.z) - (Math.PI / 2) * c.side;
+        }
+      }
+      c.speed = damp(c.speed, c.want, 12, dt);
+      // Sideways, and backing off a little as it goes.
+      const sx = Math.cos(c.yaw) * c.side;
+      const sz = -Math.sin(c.yaw) * c.side;
+      const back = near < c.dare ? 0.55 : 0;
+      const nx = c.p.x + (sx - Math.sin(c.yaw) * back) * c.speed * dt;
+      const nz = c.p.z + (sz - Math.cos(c.yaw) * back) * c.speed * dt;
+      const y = h(nx, nz);
+      if (y > st.tide + 0.08 && Math.abs(y - c.p.y) < 0.12 + c.speed * dt * 1.2) {
+        c.p.x = nx;
+        c.p.z = nz;
+      } else c.side = -c.side;
+      c.p.y = h(c.p.x, c.p.z);
+      c.step += c.speed * dt * 26;
+      const s = Math.sin(c.yaw);
+      const k = Math.cos(c.yaw);
+      c.pitch = Math.atan2(h(c.p.x + s * 0.2, c.p.z + k * 0.2) - h(c.p.x - s * 0.2, c.p.z - k * 0.2), 0.4);
+      c.roll = Math.atan2(h(c.p.x - k * 0.2, c.p.z + s * 0.2) - h(c.p.x + k * 0.2, c.p.z - s * 0.2), 0.4);
+      c.claws = damp(c.claws, near < c.dare ? 1 : 0, 9, dt);
+      if (!this.crowd.seen(this.ctx.camera, c.p, 0.5)) continue;
+      rot.fill(0);
+      const go = clamp(c.speed / 0.8);
+      off[1] = 0.012 * Math.sin(c.step * 2) * go - 0.008 * (1 - go);
+      for (let l = 0; l < 3; l++)
+        for (const [n, m] of SIDES) {
+          const w = c.step + l * 2.1 + (m > 0 ? 0 : Math.PI);
+          const b = B[`leg${l}${n}`];
+          rot[b + 2] = m * go * (0.12 + 0.3 * Math.max(0, Math.sin(w)));
+          rot[b + 1] = go * 0.22 * Math.cos(w);
+        }
+      // One claw works away at supper while all is quiet.
+      const eat = (1 - c.claws) * (1 - go) * Math.max(0, Math.sin(this.time * 2.2 + i * 1.9));
+      for (const [n, m] of SIDES) {
+        rot[B['arm' + n]] = -c.claws * (0.75 + 0.12 * Math.sin(this.time * 9 + m)) - (m === c.side ? eat * 0.35 : 0);
+        rot[B['arm' + n] + 1] = m * c.claws * 0.55;
+        rot[B['claw' + n]] = -c.claws * 0.35 + (m === c.side ? eat * 0.5 : 0);
+      }
+      this.crowd.add(c.p, c.yaw, c.pitch, c.roll, c.size * smooth(0, 1, show - i));
+    }
+  }
+}
+const SIDES = [
+  ['L', 1],
+  ['R', -1],
+] as const;
