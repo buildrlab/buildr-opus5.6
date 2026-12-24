@@ -6010,6 +6010,14 @@ ${Ur}
         float wet = smoothstep(swash + 0.5, swash - 0.1, sea);
         col *= mix(1.0, 0.56, wet);
         col *= mix(1.0, 0.74, aStorm * smoothstep(-0.5, 0.5, sea));
+        // in a downpour the strand holds a film of water in its shallow hollows
+        if (aStorm > 0.3 && sd > 0.3) {
+          float hw = texture2D(tNoise, vW.xz * 0.043).r * 0.62 + texture2D(tNoise, vW.zx * 0.17 + 0.3).r * 0.30 + (gr - 0.5) * 0.10;
+          float film = smoothstep(0.3, 0.85, aStorm) * smoothstep(0.45, 0.9, sd) * smoothstep(0.93, 0.985, wn.y) * smoothstep(0.1, 0.5, sea) * (1.0 - under)
+            * smoothstep(0.50 + 0.12 * farP, 0.445 - 0.12 * farP, hw);
+          col *= 1.0 - 0.42 * film;
+          pud = max(pud, film * 0.85);
+        }
         diffuseColor.rgb = col;
       `).replace(`#include <normal_fragment_begin>`,`
         float faceDirection = 1.0;
