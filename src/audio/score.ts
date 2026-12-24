@@ -222,6 +222,8 @@ export interface RoundPlan {
   /** 0 sparse .. 1 everyone. */
   fullness: number;
   bpm: number;
+  /** Everyone from the first bar, for when a lamp has just been lit. */
+  together?: boolean;
   /** 0..1, how freely the leader decorates the tune. */
   dressed?: number;
   /** The gap was answered, or this is after the ending, so the tune may come home. */
@@ -232,31 +234,105 @@ export interface RoundPlan {
 const LEAD_SHIFT: Partial<Record<Instrument, number>> = { cello: -12, glass: 12, piano: 0, concertina: 0, harp: 0, voice: 0 };
 const LEAD_FORCE: Partial<Record<Instrument, number>> = { cello: 0.95, glass: 0.66, piano: 0.74, concertina: 0.74, harp: 0.95, voice: 0.88 };
 
+interface Tune {
+  line: Line;
+  chords: readonly Chord[];
+  cello: Line;
+  voice: Line;
+  /** Reeds answering at the ends of phrases. */
+  reed?: Line;
+  glass?: Line;
+}
+const THE_ROUND: Tune = { line: ROUND, chords: ROUND_CHORDS, cello: ROUND_CELLO, voice: ROUND_VOICE, reed: ROUND_REED, glass: ROUND_GLASS };
+const THE_CROSSING: Tune = { line: CROSSING, chords: CROSSING_CHORDS, cello: CROSSING_CELLO, voice: CROSSING_VOICE };
+
+/** Four bars. Nobody's part in the music stays the same for longer than two of these. */
+const PHRASE = 4 * BAR;
+
+/**
+ * Play a tune the way five people would: one starts, others join, the tune is handed over half-way with most of the
+ * room dropping out to listen, and everybody comes back for the end.
+ */
+function perform(w: Writer, tune: Tune, plan: RoundPlan, rng: Rng) {
+  const { lead, fullness } = plan;
+  const { chords } = tune;
+  const end = barsOf(chords);
+  const phrases = Math.ceil(end / PHRASE);
+  const others = plan.parts.filter((p) => p !== lead);
+  for (let i = others.length - 1; i > 0; i--) { const j = rng.int(0, i); [others[i], others[j]] = [others[j]!, others[i]!]; }
+  const second: Instrument = others[0] ?? (lead === 'piano' ? 'piano' : rng() < 0.5 ? 'piano' : lead);
+  const leader = (phrase: number) => (phrase < 2 ? lead : second);
+  const last = phrases - 1;
+
+  const joins = (i: number, phrase: number) => {
+    if (phrase === last) return true;
+    if (phrase === 0) return plan.together === true || (i === 1 && fullness > 0.6);
+    if (phrase === 1) return i < Math.ceil(others.length * (plan.together ? 0.3 : 0.45 + 0.5 * fullness));
+    return i === others.length - 1 && others.length > 1;
+  };
+  const accompany = (part: Part, from: number, to: number) => {
+    const some = chords.slice(from / BAR, to / BAR);
+    if (part === 'concertina') {
+      if (tune.reed) w.line(part, tune.reed, 0, 0.42, 0, 1.04, from, to);
+      if (!tune.reed || fullness > 0.55 || from > 0) w.reeds(some, from, 0.24);
+    } else if (part === 'harp') w.harp(some, from, 0.48, 0.55 + 0.4 * fullness);
+    else if (part === 'cello') w.line(part, tune.cello, 0, 0.62, 0, 1.06, from, to);
+    else if (part === 'voice') w.line(part, tune.voice, 0, 0.58, 0, 1.05, from, to);
+    else if (tune.glass) w.line(part, tune.glass, 0, 0.4, 0, 2, from, to);
+    else some.forEach((c, i) => w.put(part, c.tones[(i * 2) % 3]! + 24, from + i * BAR + 1.5, 3, 0.34));
+  };
+
+  for (let p = 0; p < phrases; p++) {
+    const from = p * PHRASE, to = Math.min(end, from + PHRASE);
+    const who = leader(p);
+    w.line(who, tune.line, 0, LEAD_FORCE[who] ?? 0.8, LEAD_SHIFT[who], 1.04, from, to);
+    if (who === 'harp') w.line(who, tune.line, 0, 0.36, -12, 1.04, from, to);
+    let company = 0;
+    for (const part of plan.parts) {
+      if (part === who) continue;
+      const i = others.indexOf(part);
+      if (i < 0 ? p !== last : !joins(i, p)) continue;
+      accompany(part, from, to);
+      company++;
+    }
+    // The piano holds the floor, except when the tune has just changed hands and somebody else can.
+    if (p !== 2 || company === 0 || who === 'piano') w.piano(chords.slice(from / BAR, to / BAR), from, who === 'piano' ? 0.42 : 0.34, who === 'piano' || p === last || fullness > 0.4);
+  }
+  if (plan.dressed) for (const part of new Set([lead, second])) if (part === 'concertina' || part === 'harp' || part === 'piano') w.dress(part, plan.dressed);
+}
+
 /** Fourteen bars of tune, one empty, and whatever comes after. */
 export function round(plan: RoundPlan, rng: Rng): Piece {
   const w = new Writer(rng);
-  const { parts, lead, fullness } = plan;
-  const has = (p: Part) => parts.includes(p);
-  const chords = ROUND_CHORDS;
-  const half = 8 * BAR;
-
-  w.line(lead, ROUND, 0, LEAD_FORCE[lead] ?? 0.8, LEAD_SHIFT[lead]);
-  if (plan.dressed && (lead === 'concertina' || lead === 'harp' || lead === 'piano')) w.dress(lead, plan.dressed);
-  if (lead === 'harp') w.line('harp', ROUND, 0, 0.36, -12);
-  // The piano stays underneath, and doubles the first bar of each phrase like somebody trying to remember it.
-  w.piano(chords, 0, lead === 'piano' ? 0.42 : 0.34, lead === 'piano' || fullness > 0.4);
-  if (has('concertina')) {
-    if (lead !== 'concertina') w.line('concertina', ROUND_REED, 0, 0.42);
-    if (fullness > 0.55 || lead === 'harp') w.reeds(lead === 'harp' ? chords : chords.slice(4), lead === 'harp' ? 0 : 4 * BAR, 0.24);
-  }
-  if (has('harp') && lead !== 'harp') w.harp(fullness > 0.5 ? chords.slice(0, 13) : chords.slice(4, 13), fullness > 0.5 ? 0 : 4 * BAR, 0.5, 0.55 + 0.4 * fullness);
-  if (has('cello') && lead !== 'cello') w.line('cello', ROUND_CELLO, 0, 0.62, 0, 1.06, fullness > 0.5 ? 0 : 4 * BAR);
-  if (has('glass') && lead !== 'glass') w.line('glass', ROUND_GLASS, 0, 0.4, 0, 2, fullness > 0.6 ? 0 : half);
-  if (has('voice') && lead !== 'voice') w.line('voice', ROUND_VOICE, 0, 0.6, 0, 1.05);
-
+  perform(w, THE_ROUND, plan, rng);
   const after = GAP_AT + 4;
-  w.land(plan.home ? D : AWAY, after, 7, parts, plan.home ? 0.55 : 0.36);
+  w.land(plan.home ? D : AWAY, after, 7, plan.parts, plan.home ? 0.55 : 0.36);
   return ease({ notes: w.notes, length: after + 8, gap: GAP_AT, bpm: plan.bpm }, GAP_AT - 7, GAP_AT, 0.8);
+}
+
+/** The second tune, from the second light on. */
+export function crossing(plan: RoundPlan, rng: Rng): Piece {
+  const w = new Writer(rng);
+  perform(w, THE_CROSSING, plan, rng);
+  const end = barsOf(CROSSING_CHORDS);
+  w.land(AWAY, end, 6, plan.parts, 0.3);
+  return ease({ notes: w.notes, length: end + 8, bpm: plan.bpm }, end - 6, end, 0.9);
+}
+
+/** Among the singing stones: hardly music at all, so their four notes stay clear, but never the same hands twice running. */
+export function listening(parts: readonly Part[], rng: Rng): Piece {
+  const w = new Writer(rng);
+  const order: Instrument[] = ['piano', ...parts];
+  let at = 0;
+  for (let i = 0; i < order.length; i++) {
+    const part = order[i]!;
+    const low = part === 'concertina' ? 62 : 50;
+    w.put(part, low, at, 7, 0.4);
+    w.put(part, low + 7, at + (part === 'harp' || part === 'piano' ? 1 : 0.2), 6.5, 0.34);
+    if (part === 'harp' || part === 'piano') w.put(part, low + 12, at + 2, 5, 0.28);
+    at += 8 + rng.int(0, 2);
+  }
+  return { notes: w.notes, length: at, bpm: 60 };
 }
 
 /** A lamp catches: one great chord, then the newcomer has the tune and everyone gets behind them. Beat 0 is the flame. */
@@ -266,7 +342,7 @@ export function arrival(index: number, rng: Rng): Piece {
   const parts = PARTS.slice(0, index + 1);
   const last = index === PARTS.length - 1;
   // The last keeper hums the first line by herself. The rest is being saved.
-  const piece = round({ parts: last ? [lead] : parts, lead, fullness: last ? 0 : 1, bpm: last ? 62 : 70 }, rng);
+  const piece = round({ parts: last ? [lead] : parts, lead, fullness: last ? 0 : 1, together: !last, bpm: last ? 62 : 70 }, rng);
   if (last) { piece.notes = piece.notes.filter((n) => n.at < 12); piece.length = 17; piece.gap = undefined; }
   // Ten seconds of daylight going round, then it steps back so there is quiet to read in.
   for (const n of piece.notes) { n.force *= last ? 0.72 : n.at < 12 ? 1.12 : 0.74; n.at += ARRIVAL; }
@@ -295,22 +371,6 @@ export function gathering(caught: number): Note[] {
     [['harp', 74, 0.7], ['harp', 78, 0.7], ['harp', 81, 0.7], ['glass', 86, 0.6], ['glass', 93, 0.55], ['piano', 74, 0.5]],
   ];
   return tiers.slice(0, caught + 1).flat().map(([part, midi, force], i) => ({ at: i * 0.09, part, midi, length: 5.5, force }));
-}
-
-/** The second tune, from the third light on. */
-export function crossing(plan: RoundPlan, rng: Rng): Piece {
-  const w = new Writer(rng);
-  const has = (p: Part) => plan.parts.includes(p);
-  const lead = plan.lead;
-  w.line(lead, CROSSING, 0, (LEAD_FORCE[lead] ?? 0.8) * 0.95, LEAD_SHIFT[lead]);
-  w.piano(CROSSING_CHORDS, 0, 0.34, true);
-  if (has('concertina') && lead !== 'concertina') w.reeds(CROSSING_CHORDS.slice(8), 8 * BAR, 0.24);
-  if (has('harp') && lead !== 'harp') w.harp(CROSSING_CHORDS, 0, 0.42, 0.45 + 0.3 * plan.fullness);
-  if (has('cello') && lead !== 'cello') w.line('cello', CROSSING_CELLO, 0, 0.6, 0, 1.06);
-  if (has('voice') && lead !== 'voice') w.line('voice', CROSSING_VOICE, 0, 0.52, 0, 1.05);
-  const end = barsOf(CROSSING_CHORDS);
-  w.land(AWAY, end, 6, plan.parts, 0.3);
-  return ease({ notes: w.notes, length: end + 8, bpm: plan.bpm }, end - 6, end, 0.9);
 }
 
 /* ---------- Leaping off a lighthouse ---------- */

@@ -86,7 +86,7 @@ void main() {
 
   // sky on the surface
   float nv = max(dot(n, -v), 0.0);
-  float fr = 0.025 + 0.90 * pow(1.0 - nv, 4.2);
+  float fr = 0.025 + 0.90 * pow(max(1.0 - nv, 0.0), 4.2);
   fr *= mix(1.0, 0.72, smoothstep(60.0, 900.0, L));
   vec3 r = reflect(v, n);
   r.y = abs(r.y) + 0.02;

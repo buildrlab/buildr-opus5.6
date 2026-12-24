@@ -41,7 +41,7 @@ uniform vec4 uAtm[${ATM_SLOTS}];
 /** Sky without clouds or discs. Also the colour of the haze when y is near 0. */
 vec3 skAir(vec3 d) {
   vec2 sxz = normalize(aDiscDir.xz + 1e-4), dxz = normalize(d.xz + 1e-5);
-  float toward = dot(sxz, dxz) * 0.5 + 0.5;
+  float toward = clamp(dot(sxz, dxz) * 0.5 + 0.5, 0.0, 1.0); // rounding can dip below 0, and pow of that is NaN
   float low = 1.0 - smoothstep(-0.05, 0.42, aDiscDir.y);
   float s = pow(toward, mix(2.2, 5.0, low));
   float h = max(d.y, 0.0);

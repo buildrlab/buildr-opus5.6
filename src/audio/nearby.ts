@@ -1,0 +1,178 @@
+/* Sounds that belong to one place: the bare seabed and its wreck, the singing stones, the birds round the last lamp. */
+import type { Rng } from '../core/rng';
+import type { GameState, World } from '../core/types';
+import type { Mixer } from './mixer';
+import { STONE_NOTES } from './score';
+import { POOL_NOTE, midiToHz } from './dsp';
+
+/** Metres at which a singing stone wakes, as its marks do. */
+const WAKES = 16;
+/** Half the length of the wreck, along the path. */
+const WRECK = 13;
+/** Pools ring in the tune's own notes. */
+const POOL_NOTES = [81, 83, 86, 88, 93] as const;
+
+interface Hum { level: GainNode; pan: StereoPannerNode }
+
+export class Nearby {
+  private wreck: { x: number; z: number } | undefined;
+  private hums: Hum[] = [];
+  private flock: { level: GainNode; pan: StereoPannerNode; colour: BiquadFilterNode } | undefined;
+  private ribbons: { level: GainNode; pan: StereoPannerNode } | undefined;
+  private nextDrip = 0;
+  private nextWeed = 0;
+  private nextPool = 0;
+  private nextCreak = 0;
+  private nextCry = 0;
+
+  constructor(private mixer: Mixer, private rng: Rng, private world: World | undefined) {
+    // The wreck lies across the walk, about seven tenths of the way over the part the sea covers.
+    const walk = world?.sites.paths.find((p) => p.to === 'tide')?.points;
+    if (!walk) return;
+    const first = walk.findIndex((p) => p.y < -1.1);
+    let last = walk.length - 1;
+    while (last > first && walk[last]!.y >= -1.1) last--;
+    if (first < 0) return;
+    const a = walk[first]!, b = walk[last]!;
+    const middle = 0.63 + 11.75 / Math.max(30, Math.hypot(b.x - a.x, b.z - a.z));
+    const p = walk[Math.round(first + (last - first) * Math.min(1, middle))]!;
+    this.wreck = { x: p.x, z: p.z };
+  }
+
+  /** True out on the sea floor with the water drawn back. */
+  onSeabed(state: GameState) {
+    const p = state.player.position;
+    return state.tide < -1.5 && p.y < -0.4 && state.player.mode !== 'swim';
+  }
+
+  /** Ten times a second. `hush` 0..1 is the finale holding its breath. */
+  update(state: GameState, hush: number) {
+    const t = this.mixer.ac.currentTime;
+    if (this.onSeabed(state)) this.seabed(state, t);
+    this.stones(state, t);
+    this.birds(state, t, hush);
+    this.thorn(state, t);
+  }
+
+  private around(state: GameState, near: number, far: number, y = 0) {
+    const a = this.rng() * Math.PI * 2, d = near + (far - near) * this.rng();
+    const p = state.player.position;
+    return { x: p.x + Math.sin(a) * d, y: p.y + y, z: p.z + Math.cos(a) * d };
+  }
+
+  private seabed(state: GameState, t: number) {
+    const { mixer, rng } = this;
+    if (t > this.nextDrip) {
+      this.nextDrip = t + 0.25 + 1.1 * rng() ** 2;
+      mixer.place('drip', this.around(state, 2, 14), { gain: 0.13 + 0.12 * rng(), reach: 8, rate: 0.75 + 0.6 * rng(), room: 0.9 });
+    }
+    if (t > this.nextWeed) {
+      this.nextWeed = t + 1.2 + 2.6 * rng();
+      mixer.place('weed', this.around(state, 1.5, 7), { gain: 0.2, reach: 6, rate: 0.85 + 0.35 * rng(), room: 0.1 });
+    }
+    if (t > this.nextPool) {
+      this.nextPool = t + 4 + 6 * rng();
+      mixer.place('pool', this.around(state, 4, 14), { gain: 0.15, reach: 9, rate: 2 ** ((rng.pick(POOL_NOTES) - POOL_NOTE) / 12), room: 1.4 });
+    }
+    const { wreck } = this;
+    if (!wreck || t < this.nextCreak) return;
+    const p = state.player.position;
+    const d = Math.hypot(p.x - wreck.x, p.z - wreck.z);
+    if (d > WRECK + 12) return;
+    // She only complains while somebody is moving about in her.
+    const walking = Math.min(1, state.player.velocity.length() / 3);
+    this.nextCreak = t + (1.6 + 3.4 * rng()) * (1.6 - 0.8 * walking);
+    const inside = d < WRECK;
+    mixer.place('timber', this.around(state, 3, 6, 2.5), { gain: inside ? 0.42 : 0.24, reach: 9, rate: 0.72 + 0.4 * rng(), room: 0.6 });
+  }
+
+  /** Each stone keeps its own note under its breath. */
+  private stones(state: GameState, t: number) {
+    const chimes = this.world?.sites.chimes;
+    if (!chimes) return;
+    const p = state.player.position;
+    const { ac } = this.mixer;
+    chimes.forEach((stone, i) => {
+      const d = Math.hypot(stone.top.x - p.x, stone.top.z - p.z);
+      let hum = this.hums[i];
+      if (!hum) {
+        if (d > WAKES + 6) return;
+        const level = ac.createGain();
+        const pan = ac.createStereoPanner();
+        level.gain.value = 0;
+        // Its note, the octave under it, and a second voice a hair sharp so it breathes.
+        for (const [ratio, amount] of [[0.5, 0.7], [1, 0.5], [1.004, 0.35]] as const) {
+          const o = ac.createOscillator();
+          const g = ac.createGain();
+          o.frequency.value = midiToHz(STONE_NOTES[i]!) * ratio;
+          g.gain.value = amount;
+          o.connect(g).connect(level);
+          o.start();
+        }
+        level.connect(pan).connect(this.mixer.effects);
+        pan.connect(this.mixer.room);
+        hum = this.hums[i] = { level, pan };
+      }
+      const near = Math.max(0, Math.min(1, (WAKES - d) / 12));
+      hum.level.gain.setTargetAtTime(0.02 * near ** 1.4 * (0.8 + 0.2 * Math.sin(t * (0.7 + i * 0.13))), t, 0.5);
+      hum.pan.pan.setTargetAtTime(this.mixer.side(stone.top.x - p.x, stone.top.z - p.z) * 0.8, t, 0.3);
+    });
+  }
+
+  /** The wishing thorn: a whisper of ribbons that lifts with the gusts. */
+  private thorn(state: GameState, t: number) {
+    const at = (this.world?.object?.userData.thorn as { position: { x: number; y: number; z: number } } | undefined)?.position;
+    if (!at) return;
+    const d = this.mixer.distance(at);
+    if (!this.ribbons) {
+      const buffer = d < 45 ? this.mixer.pick('ribbons') : undefined;
+      if (!buffer) return;
+      const { ac } = this.mixer;
+      const s = ac.createBufferSource();
+      const level = ac.createGain();
+      const pan = ac.createStereoPanner();
+      s.buffer = buffer; s.loop = true;
+      level.gain.value = 0;
+      s.connect(level).connect(pan).connect(this.mixer.effects);
+      s.start();
+      this.ribbons = { level, pan };
+    }
+    const p = state.player.position;
+    this.ribbons.level.gain.setTargetAtTime(d > 60 ? 0 : (0.05 + 0.13 * state.gust) / (1 + (d / 9) ** 1.8), t, 0.2);
+    this.ribbons.pan.pan.setTargetAtTime(this.mixer.side(at.x - p.x, at.z - p.z) * 0.7, t, 0.3);
+  }
+
+  /** Seventy pairs of wings, turning slowly round the last lamp. */
+  private birds(state: GameState, t: number, hush: number) {
+    const summit = this.world?.sites.lighthouses[4];
+    if (!summit) return;
+    const here = Math.max(0, Math.min(1, (state.finale - 0.12) * 4));
+    const { ac } = this.mixer;
+    if (!this.flock) {
+      const buffer = here > 0 ? this.mixer.pick('flock') : undefined;
+      if (!buffer) return;
+      const s = ac.createBufferSource();
+      const colour = ac.createBiquadFilter();
+      const level = ac.createGain();
+      const pan = ac.createStereoPanner();
+      s.buffer = buffer; s.loop = true;
+      colour.type = 'lowpass'; colour.frequency.value = 3000;
+      level.gain.value = 0;
+      s.connect(colour).connect(level).connect(pan).connect(this.mixer.effects);
+      s.start();
+      this.flock = { level, pan, colour };
+    }
+    const d = this.mixer.distance(summit.lamp);
+    const turn = t * 0.21;
+    // The side of the wheel that is passing close is the side you hear.
+    const pass = 0.72 + 0.28 * Math.sin(turn * 2);
+    this.flock.level.gain.setTargetAtTime(0.3 * here * (1 - 0.9 * hush) * pass * (60 / (60 + d)), t, 0.5);
+    this.flock.pan.pan.setTargetAtTime(0.6 * Math.sin(turn), t, 0.5);
+    this.flock.colour.frequency.setTargetAtTime(1200 + 4200 * Math.exp(-d / 90), t, 0.5);
+    if (here > 0.3 && hush < 0.3 && t > this.nextCry) {
+      this.nextCry = t + 3 + 5 * this.rng();
+      const a = turn + this.rng();
+      this.mixer.place('gullfar', { x: summit.lamp.x + Math.sin(a) * 30, y: summit.lamp.y + 8, z: summit.lamp.z + Math.cos(a) * 30 }, { gain: 0.2, reach: 34, room: 0.9, rate: 0.95 + 0.2 * this.rng() });
+    }
+  }
+}

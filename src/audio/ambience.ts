@@ -93,7 +93,9 @@ export class Ambience {
     const high = 1 / (1 + height / 70);
 
     // Sea. High up it becomes one long breath.
-    const sea = (0.15 + 0.32 * this.coast) * (0.78 + 0.42 * storm) * (0.55 + 0.45 * high);
+    // Drawn right back, it is a rumour at the edge of things.
+    const back = p.y < -0.4 && state.tide < -1.5 ? 0.35 : 1;
+    const sea = back * (0.15 + 0.32 * this.coast) * (0.78 + 0.42 * storm) * (0.55 + 0.45 * high);
     this.set(this.bed('sea', 'surf', 'lowpass', 900, 0.5), sea * quiet, 380 + 5200 * this.coast * high + 500 * storm, pan * 0.4, t, 0.5);
 
     // Wind. Three voices: the body of it, the hiss in the grass, and the note it finds on an edge.
@@ -132,7 +134,7 @@ export class Ambience {
       this.nextWave = t + (3.2 + 4.5 * rng()) * (1.15 - 0.35 * storm);
       if (this.coast > 0.12 && hush < 0.5) {
         const near = this.coast * high;
-        mixer.play('wave', 0.52 * near ** 1.2 * (0.55 + 0.6 * storm), { rate: (0.82 + 0.3 * rng()) * (1.06 - 0.16 * storm), pan: pan * 0.55 + 0.5 * (rng() - 0.5), lowpass: 900 + 9000 * near, room: 0.12, to: mixer.weather });
+        mixer.play('wave', 0.52 * back * near ** 1.2 * (0.55 + 0.6 * storm), { rate: (0.82 + 0.3 * rng()) * (1.06 - 0.16 * storm), pan: pan * 0.55 + 0.5 * (rng() - 0.5), lowpass: 900 + 9000 * near, room: 0.12, to: mixer.weather });
       }
     }
     if (t > this.nextWild) { this.nextWild = t + 5 + 9 * rng(); if (hush < 0.5) this.distant(state); }

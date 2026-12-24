@@ -4,6 +4,7 @@ import { Ambience } from './ambience';
 import { Bank } from './bank';
 import { Mixer } from './mixer';
 import { Music } from './music';
+import { Nearby } from './nearby';
 
 type P = GameEvents['player:step']['position'];
 
@@ -37,7 +38,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   const tune = story.tune(ctx.rng('tune'));
   const { events, world } = ctx;
   const bank = new Bank(rng, tune, ctx.quality === 'low');
-  let desk: { ac: BaseAudioContext; mixer: Mixer; music: Music; ambience: Ambience } | undefined;
+  let desk: { ac: BaseAudioContext; mixer: Mixer; music: Music; ambience: Ambience; nearby: Nearby } | undefined;
   let last: GameState | undefined;
   let ducked = 0;
   let volume: [number, number, number] = [1, 1, 1];
@@ -61,6 +62,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     foot = -foot || 1;
     const push = Math.min(1.25, 0.5 + speed * 0.12) * weight;
     play(surface, STEP_GAIN[surface] * push * vary(0.15), { rate: vary(0.09), pan: foot * 0.09, room: surface === 'rock' || surface === 'wood' ? 0.16 : 0.05 });
+    if (last && desk?.nearby.onSeabed(last)) play('water', 0.07 * push, { rate: 1.15 * vary(0.2), room: 0.1 });
     if (surface !== 'water' && (last?.storm ?? 0) > 0.6 && rng() < 0.3) play('water', 0.05 * push, { rate: 1.3 * vary(0.2) });
   };
 
@@ -73,7 +75,11 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       if (p) desk?.music.onGlide(e.on, p.y - Math.max(last!.tide, world?.heightAt(p.x, p.z) ?? 0));
       play(e.on ? 'cloth' : 'wings', e.on ? 0.36 : 0.2, { rate: e.on ? 0.8 : 1, room: 0.2 });
     }),
-    events.on('player:splash', () => play('splash', 0.5, { room: 0.15 })),
+    events.on('player:splash', (e) => {
+      // Anything that lands in the sea this far off is a whale.
+      if (desk && desk.mixer.distance(e.position) > 40) place('whale-fall', e.position, 1, 110, 0.8, vary(0.08));
+      else play('splash', 0.5, { room: 0.15 });
+    }),
     events.on('player:whistle', () => {
       if (!desk) return;
       const at = 0.015;
@@ -85,7 +91,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     events.on('brazier:lit', (e) => { place('brazier', e.position, 0.6, 14, 0.4); desk?.ambience.braziers(e.index); if (!desk) waitingBraziers.push(e.index); }),
     events.on('light:lit', (e) => { play('lamp', 0.75, { room: 0.6 }); desk?.music.onLit(e.index); }),
     events.on('ending:round', () => desk?.music.onLastRound()),
-    events.on('beam:caught', (e) => { play('beam', 0.3, { room: 0.6 }); desk?.music.onCaught(e.index); }),
+    events.on('beam:caught', () => { play('beam', 0.3, { room: 0.6 }); desk?.music.onCaught(); }),
     events.on('shard:found', () => play('shard', 0.24, { room: 0.6, delay: 0.1 })),
     events.on('story:found', () => play('page', 0.3, { room: 0.08 })),
     events.on('tide:turned', () => { play('tide', 0.4, { room: 0.35 }); desk?.music.onTide(); }),
@@ -126,6 +132,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       ac, mixer,
       music: new Music(mixer, bank, ctx.rng('music'), events, tune, world?.sites),
       ambience: new Ambience(mixer, bank, rng, world),
+      nearby: new Nearby(mixer, rng, world),
     };
     mixer.volume(...volume);
     mixer.duck.gain.value = 1 - ducked;
@@ -162,7 +169,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     update(dt, state) {
       last = state;
       if (!desk) return;
-      const { mixer, music, ambience, ac } = desk;
+      const { mixer, music, ambience, nearby, ac } = desk;
       mixer.listen(ctx.camera);
       music.update(state);
       slow += dt;
@@ -172,6 +179,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
         mixer.tryRoom();
         music.balance(state, ac.currentTime);
         ambience.update(state, hush);
+        nearby.update(state, hush);
       }
       // Black screen: the key turns, the door gives, and somebody climbs.
       const kindle = state.cinematic && state.player.gesture === 'kindle';

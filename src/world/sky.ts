@@ -23,7 +23,7 @@ vec3 stars(vec3 d) {
     }
   }
   // the Milky Way, a soft brushed band
-  float band = exp(-pow(dot(d, normalize(vec3(0.55, 0.35, -0.76))) * 4.2, 2.0));
+  float bd = dot(d, normalize(vec3(0.55, 0.35, -0.76))) * 4.2, band = exp(-bd * bd);
   vec2 q = d.xz / (abs(d.y) + 0.4);
   float n = texture2D(tNoise, q * 0.35).r * texture2D(tNoise, q * 1.1 + 0.2).r;
   c += vec3(0.20, 0.27, 0.45) * band * smoothstep(0.10, 0.55, n) * 0.9;
@@ -66,7 +66,7 @@ void main() {
       float a = texture2D(tNoise, gs * 0.17).r, b = texture2D(tNoise, gs * 0.46 + a * 0.14).r, e = texture2D(tNoise, gs * 1.25 + b * 0.12).r;
       float torn = a * 0.50 + b * 0.36 + e * 0.16;
       // the light breaks low behind the island, to the north; everything above it is lid
-      float back = pow(0.5 - 0.5 * normalize(d.xz + 1e-4).y, 2.0);
+      float back = 0.5 - 0.5 * normalize(d.xz + 1e-4).y; back *= back;
       float lum = dot(aHorizon, vec3(0.3, 0.5, 0.2));
       vec3 band = (vec3(1.15, 1.02, 0.66) * lum * 0.75 + aHorizonSun * 0.25) * mix(0.9, 2.6, back) * (0.55 + 0.75 * exp(-max(d.y, 0.0) * 8.0));
       float lift = d.y + (torn - 0.5) * 0.30;
@@ -102,7 +102,7 @@ void main() {
     }
   }
   // below the horizon the dome only ever shows through haze
-  gl_FragColor = vec4(c, 1.0);
+  gl_FragColor = vec4(clamp(c, 0.0, 200.0), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;

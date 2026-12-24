@@ -105,7 +105,10 @@ void main() {
   vec3 air = skAir(d);
   C = mix(C, air * al, f);
   float edge = smoothstep(0.004, 0.07, d.y);
-  gl_FragColor = vec4(C, al) * edge;
+  vec4 o = vec4(C, al) * edge;
+  // one bad texel would hang in the sky for a second, so none may be written
+  if (!(dot(o, vec4(1.0)) >= 0.0 && dot(o, vec4(1.0)) < 1e4)) o = vec4(air * edge, edge);
+  gl_FragColor = vec4(clamp(o.rgb, 0.0, 50.0), clamp(o.a, 0.0, 1.0));
 }`;
 
 export class CloudMap {

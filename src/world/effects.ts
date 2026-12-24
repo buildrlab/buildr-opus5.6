@@ -142,7 +142,7 @@ export class Shine {
         void main() {
           float pw = 0.0; for (int i = 0; i < 5; i++) if (abs(vId - float(i)) < 0.5) pw = uPower[i];
           vec3 v = normalize(vP - cameraPosition), n = normalize(vN);
-          float f = pow(1.0 - abs(dot(v, n)), 3.0);
+          float f = pow(max(1.0 - abs(dot(v, n)), 0.0), 3.0);
           // four bull's-eyes round the waist, prism rings above and below
           vec2 e = vec2((fract(vAt.x * 4.0) - 0.5) * 7.6, vAt.y - 7.5);
           float rr = length(e), eye = smoothstep(3.7, 3.5, rr);
@@ -227,7 +227,7 @@ export class Shine {
           vec2 q = vec2(vQ.x * 0.16 + vS, vQ.y * 0.17 - t * 0.42);
           float n = texture2D(tNoise, q).r * 0.6 + texture2D(tNoise, q * 2.3 + 0.3).g * 0.4;
           float x = vQ.x + (n - 0.5) * 1.1 * vQ.y;
-          float w = mix(0.78, 0.06, pow(vQ.y, 0.75)) * (0.65 + 0.6 * n);
+          float w = mix(0.78, 0.06, pow(max(vQ.y, 0.0), 0.75)) * (0.65 + 0.6 * n);
           float f = smoothstep(w, w * 0.25, abs(x)) * smoothstep(1.0, 0.65, vQ.y) * smoothstep(0.0, 0.06, vQ.y);
           float core = smoothstep(w * 0.55, 0.0, abs(x)) * smoothstep(0.72, 0.05, vQ.y);
           vec3 c = mix(vec3(1.0, 0.17, 0.02) * 1.8, vec3(1.0, 0.46, 0.09) * 4.2, smoothstep(0.2, 0.8, f));

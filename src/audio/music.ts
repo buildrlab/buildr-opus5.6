@@ -6,7 +6,7 @@ import type { Bank } from './bank';
 import { LAMP_CATCHES, WHISTLE_LAST } from './dsp';
 import type { Mixer } from './mixer';
 import {
-  PARTS, arrival, comingHome, crossing, drift, gathering, landing, lastRound, recognised, remembering, round, soar,
+  PARTS, arrival, comingHome, crossing, drift, gathering, landing, lastRound, listening, recognised, remembering, round, soar,
   type Instrument, type Note, type Part, type Piece,
 } from './score';
 
@@ -49,6 +49,8 @@ export class Music {
   private nudgeAt = 0;
   private before = 0;
   private quiet = false;
+  /** Beams caught by the great lens so far. */
+  private gathered = 0;
   /** A lamp has just been lit, so the music may stand in front instead of behind. */
   private ceremony = false;
   private only: string | undefined;
@@ -166,7 +168,9 @@ export class Music {
 
   /** Not everybody plays every time; that is what keeps half an hour of it fresh. */
   private some(parts: Part[], lead: Instrument, fullness: number) {
-    return parts.filter((p) => p === lead || this.rng() < 0.35 + 0.65 * fullness);
+    const came = parts.filter((p) => p === lead || this.rng() < 0.35 + 0.65 * fullness);
+    const newest = parts[parts.length - 1]!;
+    return came.some((p) => p !== lead) || newest === lead ? came : [...came, newest];
   }
 
   onLit(index: number) {
@@ -210,17 +214,18 @@ export class Music {
   }
 
   /** A beam has found its mark. */
-  onCaught(index: number) {
+  onCaught() {
     if (this.busy) return;
     const now = this.mixer.ac.currentTime + 0.02;
-    if (this.lit < PARTS.length - 1) {
+    const summit = this.sites?.lighthouses[PARTS.length - 1];
+    if (this.lit < PARTS.length - 1 || !summit || this.mixer.distance(summit.lamp) > 40) {
       // Out on a gallery: whoever is here plays the open chord the tune starts from.
       for (const n of gathering(3)) if (n.part === 'piano' || this.parts().includes(n.part as Part)) this.strike({ ...n, length: 3.5, force: n.force * 0.85 }, now + n.at, 1);
       this.strike({ at: 0, part: 'piano', midi: 57, length: 4, force: 0.45 }, now + 0.1, 1);
       return;
     }
     if (!this.quiet) { this.fade(3); this.quiet = true; }
-    for (const n of gathering(Math.min(3, index))) this.strike(n, now + n.at, 1);
+    for (const n of gathering(Math.min(3, this.gathered++))) this.strike(n, now + n.at, 1);
   }
 
   onLastRound() {
@@ -318,7 +323,8 @@ export class Music {
     } else if (this.phase === 'waiting') {
       // One glass, very quietly, on the note the tune stopped on.
       if (now > this.nudgeAt) { this.nudgeAt = now + 9; this.strike({ at: 0, part: 'glass', midi: 88, length: 3, force: 0.32 }, now + 0.02, 1); }
-    } else if (now > this.rest && !this.quiet && !this.holding && this.phase !== 'answered') this.begin(this.choose(), now + 0.1);
+    } else if (this.holding && !this.quiet) { if (now > this.rest) this.begin(listening(this.parts(), this.rng), now + 0.1); }
+    else if (now > this.rest && !this.quiet && this.phase !== 'answered') this.begin(this.choose(), now + 0.1);
   }
 
   /** Ten times a second: lean toward the lighthouse you are standing at, and make room for the stones. */
@@ -330,8 +336,10 @@ export class Music {
     else if (sites) {
       if (state.lit === 3 && state.tide > -1 && sites.chimes[0]) {
         const near = Math.max(0, 1 - this.mixer.distance(sites.chimes[0].position) / 60);
-        if (!this.ceremony) level *= 1 - 0.85 * Math.min(1, near * 2.2);
+        if (!this.ceremony) level *= 1 - 0.5 * Math.min(1, near * 2.2);
         this.holding = near > 0.25;
+        // Whatever was playing on the way here bows out.
+        if (this.holding && this.take?.piece.gap !== undefined && !this.ceremony) { this.fade(4); this.rest = time + 2; }
       }
     }
     for (const [name, seat] of this.seats) {

@@ -219,5 +219,77 @@ export const story: Story = {
     },
   ],
 
+  // Small things she notices on the way. Each is said once, and none of them matters, which is why they are here.
+  asides: {
+    wreck: [
+      [{ text: "There's a lantern hung up in her ribs.", hold: 3.8 }, { text: 'Nobody does that for just any boat.', hold: 3.3 }],
+      [{ text: 'In at one end and out at the other.', hold: 3.3 }, { text: 'Boats are meant to be harder to walk through.', hold: 4.3 }],
+      [{ text: 'I said sorry to it. Out loud. To a boat.', hold: 3.8 }],
+    ],
+    sheep: [
+      [{ text: 'Bosun says he could take them.', hold: 3.3 }, { text: 'He has said that about every sheep he ever met.', hold: 4.3 }],
+      [{ text: 'I said good morning. One of them thought about it.', hold: 4.3 }],
+    ],
+    seal: [
+      [{ text: 'It looked at me the way Gran looked at shop-bought bread.', hold: 4.8 }],
+      [{ text: 'A seal is a wet dog with no responsibilities.', hold: 4.3 }, { text: "Bosun can't stand it.", hold: 3.0 }],
+    ],
+    hare: [
+      [{ text: 'Bosun saw the hare. The hare saw Bosun last Tuesday.', hold: 4.8 }],
+      [{ text: "He won't catch it.", hold: 3.0 }, { text: 'He only wants it to know he thought about it.', hold: 4.3 }],
+    ],
+    puffin: [
+      [{ text: 'Dressed for a wedding, and not sure about the groom.', hold: 4.8 }],
+      [{ text: 'All that face, and it only uses it for eels.', hold: 3.8 }],
+    ],
+    dolphin: [
+      [{ text: "Showing off. I'd be exactly the same.", hold: 3.8 }],
+      [{ text: 'I looked round to see if anyone was watching.', hold: 4.3 }, { text: 'Then I waved.', hold: 3.0 }],
+    ],
+    whale: [
+      [{ text: "I'd love to tell you I said something. I said, oh.", hold: 4.3 }],
+      [{ text: 'You feel it in your ribs first. Then you remember to look.', hold: 4.8 }],
+    ],
+    heather: [
+      [{ text: 'So it had colours all along.', hold: 3.0 }, { text: 'It was keeping them for after.', hold: 3.3 }],
+      [{ text: "Sun. I'd forgotten it did that.", hold: 3.3 }],
+    ],
+    high: [
+      [{ text: 'Nobody who knows me will believe this.', hold: 3.8 }, { text: "And Bosun won't tell them.", hold: 3.0 }],
+      [{ text: "Gran wouldn't go up a stepladder. Sorry, Gran.", hold: 4.3 }],
+    ],
+    swim: [
+      [{ text: "It's grand once you can't feel anything.", hold: 3.8 }],
+      [{ text: 'Bosun thinks we might have talked about this first.', hold: 4.3 }],
+    ],
+    rain: [
+      [{ text: "It's coming in sideways, to save me looking up.", hold: 4.3 }],
+      [{ text: "My coat gave up about an hour ago. I don't blame it.", hold: 4.8 }],
+      [{ text: "There's rain, and then there's whatever this is.", hold: 4.3 }],
+    ],
+    idle: [
+      [{ text: "Bosun has sat down in a way that's meant to be noticed.", hold: 4.8 }],
+      [{ text: 'He looks at me. He looks at the hill. He looks at me.', hold: 4.8 }],
+      [{ text: 'I was only looking.', hold: 3.0 }, { text: 'Bosun has never been only looking in his life.', hold: 4.3 }],
+    ],
+    dusk: [
+      [{ text: 'Four of them behind me now.', hold: 3.0 }, { text: 'I keep turning round to count.', hold: 3.3 }],
+      [{ text: "It's a long way up in the dark.", hold: 3.3 }, { text: "It's a good deal less dark than it was.", hold: 3.8 }],
+    ],
+    wall: [
+      [{ text: 'Somebody carried every one of these stones.', hold: 3.8 }, { text: "I'm only standing on them.", hold: 3.0 }],
+      [{ text: 'No mortar in it at all. It has stayed up out of stubbornness.', hold: 5.3 }],
+    ],
+    fire: [
+      [{ text: 'I stood there until my knees came back.', hold: 3.8 }],
+      [{ text: 'Bosun has taken the good side.', hold: 3.3 }, { text: 'There is only ever one good side.', hold: 3.3 }],
+    ],
+    thorn: [
+      [{ text: 'You tie on a ribbon and ask for one thing.', hold: 3.8 }, { text: "I hadn't a ribbon with me, so I just asked.", hold: 3.8 }],
+      [{ text: 'You never cut a thorn like that.', hold: 3.3 }, { text: "You don't even say you thought about it.", hold: 3.8 }],
+      [{ text: 'Every ribbon is somebody wanting something.', hold: 3.8 }, { text: "I've never seen wanting look so well.", hold: 3.8 }],
+    ],
+  },
+
   tune: (rng: Rng) => [...rng.pick(TUNES)],
 };

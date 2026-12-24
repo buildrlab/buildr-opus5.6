@@ -236,7 +236,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }): THREE.MeshLambert
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         vec3 bn = normalize(vWN);
         vec3 soft = bn;
-        if (vSurf > 0.95 && vSurf < 1.05) bn = normalize(cross(dFdx(vWP), dFdy(vWP))) * (gl_FrontFacing ? 1.0 : -1.0);
+        if (vSurf > 0.95 && vSurf < 1.05) { vec3 fq = cross(dFdx(vWP), dFdy(vWP)); float fl = dot(fq, fq); if (fl > 1e-20) bn = fq * inversesqrt(fl) * (gl_FrontFacing ? 1.0 : -1.0); }
         vec2 tq = abs(bn.y) > 0.7 ? vWP.xz : vec2(vWP.x * bn.z - vWP.z * bn.x, vWP.y);
         float na = texture2D(tNoise, tq * 0.09).r, nb = texture2D(tNoise, tq * 0.42).a, nc = texture2D(tNoise, tq * vec2(0.35, 0.07)).r;
         vec3 bc = diffuseColor.rgb;

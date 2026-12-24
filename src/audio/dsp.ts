@@ -785,12 +785,15 @@ export function* animal(kind: Animal, sr: number, rnd: Random): Render {
 
 /* ---------- everything you touch ---------- */
 
+/** The pitch the 'pool' sound is made at. */
+export const POOL_NOTE = 86;
 /** Seconds into the 'lamp' sound at which the flame takes. */
 export const LAMP_CATCHES = 0.14;
 
 export type Foley =
   | 'sand' | 'grass' | 'heather' | 'rock' | 'wood' | 'shingle' | 'water' | 'paw'
-  | 'dig' | 'shake' | 'pat' | 'flame-on' | 'flame-off' | 'brazier' | 'lamp' | 'splash' | 'cloth' | 'land' | 'page' | 'click' | 'shard' | 'beam' | 'tide' | 'door';
+  | 'dig' | 'shake' | 'pat' | 'flame-on' | 'flame-off' | 'brazier' | 'lamp' | 'splash' | 'cloth' | 'land' | 'page' | 'click' | 'shard' | 'beam' | 'tide' | 'door'
+  | 'drip' | 'weed' | 'pool' | 'timber' | 'whale-fall' | 'flock' | 'ribbons';
 
 export function* foley(kind: Foley, sr: number, rnd: Random): Render {
   const v = (spread: number) => 1 + (rnd() * 2 - 1) * spread;
@@ -858,6 +861,54 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
     case 'shard': out = make(3); for (const [k, m] of [86, 90, 93, 98].entries()) yield* modes(out, sr, [{ hz: midiToHz(m), amp: 0.7, decay: 2 }, { hz: midiToHz(m) * 2.32, amp: 0.25, decay: 0.8 }], rnd, Math.floor(k * 0.085 * sr)); break;
     case 'beam': out = make(3.5); yield* swell(out, 0, 1.4, 200, 2600, 0.6, 1, 0.6); yield* modes(out, sr, [146.8, 293.7, 440, 587.3, 880, 1318.5].map((hz, k) => ({ hz, amp: 0.5 / (1 + k * 0.3), decay: 3 - k * 0.25 })), rnd, Math.floor(0.45 * sr)); break;
     case 'door': out = make(2); burst(out, sr, rnd, 0.02, 1300, 5, 0.012, 1.2); burst(out, sr, rnd, 0.2, 760, 5, 0.025, 1.7); yield* cry(out, sr, rnd, 0.45, { seconds: 1.0, rough: 0.6, breath: 0.05, slope: 0.5, hz: (u) => 92 + 60 * u + 25 * Math.sin(u * 9), env: (u) => bump(u, 0.2, 0.4) * 0.35, throat: () => [[640, 90, 1], [1330, 130, 0.7], [2100, 200, 0.3]] }); thud(out, 1.5, 58, 0.12, 1.3); burst(out, sr, rnd, 1.5, 300, 0.8, 0.05, 1.2); break;
+    case 'drip': out = make(0.4); bubble(out, sr, 0.004, 900 * v(0.3), 0.022, 1); if (rnd() < 0.5) bubble(out, sr, 0.075 * v(0.3), 1350 * v(0.3), 0.012, 0.35); burst(out, sr, rnd, 0, 4200, 2, 0.0015, 0.25); break;
+    // Bladder weed settling: small wet pops, close together and then not.
+    case 'weed': out = make(0.9); grains(out, 34, 0, 0.75, 1600, 6000, 4, 0.8, 0.0016); for (let k = 0; k < 6; k++) bubble(out, sr, 0.6 * rnd(), 700 + 800 * rnd(), 0.007, 0.35); break;
+    case 'pool': out = make(3.2); bubble(out, sr, 0, 1100, 0.014, 0.5); yield* modes(out, sr, [[1, 1, 2.8], [1.003, 0.6, 2.4], [2.32, 0.16, 0.9]].map(([r, amp, decay]) => ({ hz: midiToHz(POOL_NOTE) * r!, amp: amp!, decay: decay! })), rnd); for (let i = 0; i < 0.03 * sr; i++) out[i]! *= i / (0.03 * sr); break;
+    case 'timber': {
+      // A long plank taking weight: it sticks and slips, faster and then slower, and the hull answers.
+      out = make(2.4);
+      const turn = 0.35 + 0.4 * rnd();
+      yield* cry(out, sr, rnd, 0.02, {
+        seconds: 1.5 * v(0.25), rough: 0.7, breath: 0.03, slope: 0.35,
+        hz: (u) => 34 + 62 * Math.sin(Math.PI * Math.min(1, u / (2 * turn))) + 14 * Math.sin(u * 17), env: (u) => bump(u, 0.12, 0.45) * (0.6 + 0.4 * Math.sin(u * 23) ** 2),
+        throat: () => [[310, 60, 1], [720, 90, 0.8], [1280, 150, 0.45], [2300, 300, 0.15]],
+      });
+      thud(out, 1.35 * v(0.2), 88 * v(0.15), 0.07, 0.5);
+      break;
+    }
+    case 'whale-fall': {
+      // Forty tonnes, flat. The slap, the hole it leaves, and the sea closing over.
+      out = make(5);
+      burst(out, sr, rnd, 0.01, 900, 0.5, 0.05, 2.2); thud(out, 0.01, 41, 0.42, 1.7); yield;
+      yield* swell(out, 0, 2.4, 130, 2600, 0.4, 2.4, 0.3);
+      yield* swell(out, 0.7, 3.6, 900, 3600, 0.4, 0.75, 0.45);
+      grains(out, 120, 0.5, 3, 1400, 5000, 2, 0.3, 0.004);
+      break;
+    }
+    case 'ribbons': {
+      // Strips of old cloth, each cracking at its own pace.
+      out = make(5);
+      for (let k = 0; k < 5; k++) {
+        let t = 0.3 * rnd();
+        const pace = 0.085 + 0.06 * rnd(), hz = 900 * v(0.45);
+        while (t < 4.8) { burst(out, sr, rnd, t, hz * v(0.2), 0.9, 0.009, 0.25 + 0.75 * rnd() ** 2, 0.004); t += pace * v(0.45); }
+        yield;
+      }
+      out = loopable(out, Math.floor(0.6 * sr));
+      return normalise([out], 0.8);
+    }
+    case 'flock': {
+      out = make(6);
+      const over = Math.floor(0.7 * sr);
+      for (let k = 0; k < 24; k++) {
+        const beat = 0.15 * v(0.2), hz = 480 * v(0.35), start = rnd() * 6, loud = 0.4 + 0.6 * rnd();
+        for (let j = 0; j < 9; j++) burst(out, sr, rnd, (start + j * beat) % 5.9, hz, 0.8, 0.024, loud * Math.sin((Math.PI * (j + 1)) / 10), 0.018);
+        yield;
+      }
+      out = loopable(out, over);
+      return normalise([out], 0.8);
+    }
     case 'tide': {
       // A whole sea changing its mind.
       out = make(9);

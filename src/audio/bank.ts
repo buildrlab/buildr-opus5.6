@@ -84,6 +84,8 @@ export class Bank {
     tuned('voice', 9);
     add('drum', plain, () => dsp.drum(plain, rng));
     add('far-whistle', high, () => dsp.whistle(whistleNotes(tune), high, rng, { small: true }));
+    // The sea floor and the ending.
+    step('drip', 4); step('weed', 3); step('pool', 1); step('timber', low ? 2 : 4); step('whale-fall', 1); step('flock', 1); step('ribbons', 1);
     if (!low) add('wave', plain, () => dsp.wave(plain, rng, 1));
   }
 

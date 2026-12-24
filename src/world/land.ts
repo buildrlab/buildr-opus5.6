@@ -198,13 +198,13 @@ export function makeTerrainMaterial(tex: LandTextures): THREE.MeshLambertMateria
         { // sky in the wet: rock faces, puddled trail and swash line
           vec3 sv = normalize(vW - cameraPosition);
           vec3 up = normalize(mix(wn, vec3(0.0, 1.0, 0.0), 0.75));
-          float fr = pow(1.0 - max(dot(-sv, up), 0.0), 4.0);
+          float fr = pow(max(1.0 - max(dot(-sv, up), 0.0), 0.0), 4.0);
           float shine = max(wet * smoothstep(-0.4, 0.0, sea) * 0.85, aStorm * (0.18 + 0.7 * pt * smoothstep(0.50, 0.40, n2)));
           shine = max(shine, under * step(aTide, vW.y) * (0.45 + 0.4 * n1));
           outgoingLight += skAir(reflect(sv, up)) * fr * shine * 0.8;
           if (pool > 0.01) {
             vec3 rp = reflect(sv, normalize(vec3((gr - 0.5) * 0.03, 1.0, (n1 - 0.5) * 0.03)));
-            float pf = 0.10 + 0.90 * pow(1.0 - max(-sv.y, 0.0), 3.0);
+            float pf = 0.10 + 0.90 * pow(max(1.0 - max(-sv.y, 0.0), 0.0), 3.0);
             // small lights living in the pools
             float bio = smoothstep(0.42, 0.75, texture2D(tNoise, vW.xz * 0.23 + aTime * 0.004).r) * (0.75 + 0.25 * sin(aTime * 0.8 + vW.x * 0.6));
             outgoingLight += mix(vec3(0.05, 0.62, 0.52), vec3(0.12, 0.34, 0.95), smoothstep(0.4, 0.6, n1)) * bio * pool * (0.10 + 0.55 * aNight);
