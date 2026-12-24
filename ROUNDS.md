@@ -27,3 +27,5 @@ Damien asked on 24 December 2026 for 25 rounds. In each one the game is played, 
 | 21 | Thatch, walls and clouds looked blocky close up. | New thatch, limewashed walls, rounder stonework, wider clouds, ferns, and stripes and wear on the pitch. |
 | 22 | The best things were ten minutes in. | The title goes straight to the Gaelic pitch, the music at the pub, or the currach. |
 | 23 | The open sea was empty. | Dolphins ride beside the bow, seals come up for a look, gannets dive, and there is a basking shark out in the deep water. After the ending the tide comes in again. |
+| 24 | The shark never came, and nobody looked at the catch. | The basking shark now finds the boat within a minute or so of deep water. The rower and Bosun lean over the side for each pot, and a donkey keeps watch near the first path. |
+| 25 | The title was a dark, wet beach. | It opens on a golden evening instead: the strand, the players outside the pub, then the whole island lit. Music starts with the first press, and the story still begins in the storm. |

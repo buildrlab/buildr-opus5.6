@@ -66,6 +66,9 @@ export class Bank {
 
     // What the first half minute needs.
     add('click', high, () => dsp.foley('click', high, rng));
+    // One whistle and something under it: the first air starts with the first click.
+    tuned('tin', 9);
+    tuned('cello', 2);
     loop('noise', low ? 7 : 11);
     loop('surf', low ? 9 : 14);
     add('room', plain, () => dsp.impulse(low ? 1.8 : 3.1, plain, rng));
@@ -74,9 +77,6 @@ export class Bank {
     add('wave', plain, () => dsp.wave(plain, rng, 0.8));
     add('thunder-near', plain, () => dsp.thunder(plain, rng, true));
     tuned('piano', 4);
-    // One whistle and something under it, for the first air.
-    tuned('tin', 9);
-    tuned('cello', 2);
     step('sand', 4);
     add('bark', high, () => dsp.animal('bark', high, rng));
     add('gull', high, () => dsp.animal('gull', high, rng));

@@ -40,8 +40,13 @@
 .g-bar button.now kbd { color: #24170a; border-color: rgb(36 23 10 / 0.5); background: none; }
 .g-bar .swap { background: rgb(7 20 25 / 0.8); }
 [data-device='touch'] .g-foot { right: 118px; justify-items: start; }
-[data-device='touch'] .g-bar { justify-content: start; }
+/* One row to push along with a thumb, so the grass and the ball stay in view. */
+[data-device='touch'] .g-bar { justify-content: start; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; pointer-events: auto; touch-action: pan-x; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); padding-right: 22px; }
+[data-device='touch'] .g-bar button { flex: none; }
+[data-device='touch'] .g-foot > * { min-width: 0; }
 @media (max-width: 600px) {
+  .g-wind { flex-direction: column; gap: 3px; font-size: 15px; }
+  .g-title { font-size: 17px; }
   .g-score { font-size: 46px; }
   .g-tip { font-size: 16px; }
   .g-bar button { padding: 4px 10px; font-size: 15px; }

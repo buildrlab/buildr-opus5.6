@@ -85,12 +85,15 @@ export class Sights {
       this.kind = h.kind as SightKind;
       h.each(this.stood);
     }
-    for (const g of this.roam.bands)
+    for (const g of this.roam.bands) {
+      // It has no page in the album yet.
+      if (g.kind === 'donkey') continue;
       for (const b of g.list) {
         if (b.do === 'ridden') continue;
-        this.kind = g.kind;
+        this.kind = g.kind as SightKind;
         this.stood(b.q.at.x, b.q.at.y, b.q.at.z, b.q.size);
       }
+    }
     for (const f of W.flocks) {
       if ((f.sp !== 'gull' && f.sp !== 'gannet' && f.sp !== 'puffin') || f.presence <= 0.01) continue;
       for (const b of f.birds) {

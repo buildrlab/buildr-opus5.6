@@ -303,10 +303,23 @@ export class KeeperMotion {
   /** The boat under her, if there is one. */
   private boat: Afloat | null = null;
   private rowPitch = 0;
+  /** Looking over the rail at a lobster pot: which side of her it is on, and seconds left. */
+  private catchSide = 0;
+  private catchT = 0;
+  private catchW = 0;
   private strokes = 0;
   private wasPhase = 0;
   /** Toes lifted, falling with each beat of the session. Set by the owner. */
   tap = 0;
+
+  /** A pot has come up beside the boat, at `at` in the world. */
+  hauled(at: THREE.Vector3) {
+    if (!this.boat) return;
+    v1.copy(at);
+    this.model.root.worldToLocal(v1);
+    this.catchSide = v1.x > 0 ? 1 : -1;
+    this.catchT = 6.5;
+  }
 
   /** Where the keeper's attention is: the way ahead, Bosun, or an animal near by. */
   private attend(dt: number, st: GameState, busy: boolean) {
@@ -471,6 +484,14 @@ export class KeeperMotion {
       const way = this.strokes % 8 === 2 ? 1 : -1;
       W.headYaw = round * way * 1.15;
       W.twist = round * way * 0.35;
+      if (Q.effort > 0.25) this.catchT = Math.min(this.catchT, 0);
+      if (this.catchW > 0.01) {
+        W.headYaw = this.catchSide * 0.62;
+        W.twist = this.catchSide * 0.5;
+        W.headPitch = 0.42;
+        W.curve = 0.2;
+        return;
+      }
       // A nod as the hands go away.
       W.headPitch = -this.rowPitch * 0.55 + 0.1 * smooth(0.45, 0.6, Q.phase) * (1 - smooth(0.7, 0.95, Q.phase)) * clamp(Q.effort * 2);
       return;
@@ -864,9 +885,11 @@ export class KeeperMotion {
       const high = (Q.handL.y + Q.handR.y) / 2 - (hips.y + 0.4);
       const far = oar - 0.05 - Math.sqrt(Math.max(0.01, arm * arm - high * high)) - hips.z;
       const to = clamp(Math.asin(clamp(far / 0.44, -0.6, 0.8)), -0.45, 0.75);
-      this.rowPitch = damp(this.rowPitch, to, 16, dt);
+      this.catchT -= dt;
+      this.catchW = damp(this.catchW, this.catchT > 0 ? 1 : 0, 3.2, dt);
+      this.rowPitch = damp(this.rowPitch, lerp(to, 0.42, this.catchW), 16, dt);
       pitch = lerp(pitch, this.rowPitch * 0.62, N.row);
-      roll *= 1 - N.row;
+      roll = lerp(roll, -this.catchSide * 0.26 * this.catchW, N.row);
       hipYaw *= 1 - N.row;
     }
     const O = this.ball.on ? this.ball.pose : null;
@@ -1099,7 +1122,10 @@ export class KeeperMotion {
         const g = S > 0 ? this.boat.handL : this.boat.handR;
         q4.setFromEuler(e1.set(-1.2, 0, 0)).multiply(qHold.setFromAxisAngle(Y, -S * 1.45));
         v5.set(-0.004 * S, -0.05, 0.02).applyQuaternion(q4);
-        H.lerp(v6.set(-g.x, g.y, -g.z).sub(v5), N.row);
+        v6.set(-g.x, g.y, -g.z);
+        // Off the oar and on to the rail, on the side the pot is.
+        if (S === this.catchSide) v6.lerp(v1.set(0.6 * S, 0.5, 0.3), smooth(0, 1, this.catchW));
+        H.lerp(v6.sub(v5), N.row);
       }
       const elbowPole = v5.set(S * (0.55 + run * 0.1), -0.55 - N.air * 0.2, -0.75);
       if (N.fly > 0.5) elbowPole.set(S, -0.2, -0.3);

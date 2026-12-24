@@ -285,6 +285,14 @@ export const story: Story = {
       [{ text: 'From out here you could put the whole place in your pocket.', hold: 4.6 }],
       [{ text: "It's a different island from the sea.", hold: 3.0 }, { text: "It looks like it's waiting for somebody.", hold: 3.6 }],
     ],
+    shark: [
+      [{ text: "That's a basking shark. He's longer than the boat.", hold: 4.0 }, { text: 'He only eats soup. I keep telling Bosun.', hold: 3.6 }],
+      [{ text: 'He went by with his mouth open,', hold: 3.0 }, { text: 'like somebody trying to remember a name.', hold: 3.6 }],
+    ],
+    seals: [
+      [{ text: 'Gran said seals were people who went home by sea.', hold: 4.3 }, { text: 'I waved, in case.', hold: 2.8 }],
+      [{ text: 'The seals are following us.', hold: 3.0 }, { text: 'Nobody tell them there are no fish.', hold: 3.3 }],
+    ],
     album: [
       [{ text: 'Got you.', hold: 2.0 }, { text: 'Now they will have to believe me.', hold: 3.2 }],
       [{ text: 'One for the album.', hold: 2.4 }, { text: 'Bosun would like it known he was sitting very still.', hold: 4.3 }],

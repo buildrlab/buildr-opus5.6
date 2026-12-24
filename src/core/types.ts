@@ -400,7 +400,7 @@ export type AsideId =
   | 'wreck' | 'sheep' | 'seal' | 'hare' | 'puffin' | 'dolphin' | 'whale' | 'heather' | 'high' | 'swim' | 'rain' | 'idle' | 'dusk' | 'wall' | 'fire' | 'thorn'
   | 'pitch' | 'point' | 'two' | 'goal' | 'wide' | 'saved'
   | 'ride' | 'gallop' | 'pony' | 'stag' | 'deer' | 'goat' | 'fox' | 'eagle' | 'owl' | 'grove'
-  | 'album' | 'albumFull' | 'afloat' | 'offshore';
+  | 'album' | 'albumFull' | 'afloat' | 'offshore' | 'shark' | 'seals';
 
 /** Where each instrument of the session is. */
 export interface SessionPlayers {

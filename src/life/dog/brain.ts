@@ -1068,6 +1068,8 @@ export class DogBrain {
   readonly sea = new THREE.Vector3();
   seaFar = Infinity;
   private sailing: 'boat' | 'ashore' | null = null;
+  private readonly pot = new THREE.Vector3();
+  private potT = 0;
   private hopT = 1;
   private readonly hopFrom = new THREE.Vector3();
   private readonly hopTo = new THREE.Vector3();
@@ -1077,6 +1079,13 @@ export class DogBrain {
   private readonly deckUp = new THREE.Vector3(0, 1, 0);
   private readonly plane = (x: number, z: number) =>
     this.deckAt.y - (this.deckUp.x * (x - this.deckAt.x) + this.deckUp.z * (z - this.deckAt.z)) / this.deckUp.y;
+
+  /** A lobster pot has come up beside the boat. */
+  hauled(at: THREE.Vector3) {
+    if (this.sailing !== 'boat') return;
+    this.pot.copy(at).applyMatrix4(m1.copy(this.deckWas).invert());
+    this.potT = 6.5;
+  }
 
   /** Up in the bow of the currach, or on his way in or out of it. */
   private sail(dt: number, st: GameState, boat: Afloat | null) {
@@ -1144,7 +1153,12 @@ export class DogBrain {
       this.resetMotion();
       return;
     }
-    b.yaw = wrapAngle(b.yaw + wrapAngle(boat.yaw - b.yaw) * (flying ? 1 : 1 - Math.exp(-6 * dt)));
+    this.potT -= dt;
+    const haul = this.potT > 0;
+    const side = this.pot.x > 0 ? 1 : -1;
+    // Round to the side for a pot, as far as there is room to turn.
+    const face = boat.yaw + (haul ? side * 1.9 : 0);
+    b.yaw = wrapAngle(b.yaw + wrapAngle(face - b.yaw) * (flying ? 1 : 1 - Math.exp(-(haul ? 4 : 6) * dt)));
     // Legs a little apart, leaning against every roll; up on his feet when there is something to see.
     const right = v5.set(1, 0, 0).applyQuaternion(boat.quaternion);
     const roll = Math.asin(clamp(right.y, -1, 1));
@@ -1161,13 +1175,27 @@ export class DogBrain {
       neck: seen ? -0.05 : -0.2,
       headRoll: seen ? 0.22 * Math.sin(this.time * 0.9) : 0,
     });
-    if (seen) b.gaze.copy(this.sea);
+    if (haul) {
+      // Nose out over the rail, working at the smell.
+      const sniff = Math.sin(this.time * 17) * 0.03 * (Math.sin(this.time * 2.1) > -0.3 ? 1 : 0);
+      Object.assign(W, REST_POSE, {
+        roll: -roll * 0.75,
+        chest: -0.06,
+        neck: 0.45,
+        neckOut: 0.3,
+        headPitch: 0.1 + sniff,
+        ears: 1,
+        wag: 1,
+        tail: 0.9,
+      });
+      b.gaze.copy(this.pot).applyMatrix4(this.deck);
+    } else if (seen) b.gaze.copy(this.sea);
     else if (back) b.gaze.copy(st.player.position).y += 0.9;
     else {
       const a = boat.yaw + 0.35 * Math.sin(this.time * 0.5);
       b.gaze.set(pos.x + Math.sin(a) * 12, pos.y + 0.9, pos.z + Math.cos(a) * 12);
     }
-    b.gazeWeight = damp(b.gazeWeight, seen ? 1 : 0.7, 5, dt);
+    b.gazeWeight = damp(b.gazeWeight, haul ? 0.8 : seen ? 1 : 0.7, 5, dt);
     b.pant = damp(b.pant, 0.15, 2, dt);
   }
 

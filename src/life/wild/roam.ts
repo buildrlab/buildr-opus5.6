@@ -14,7 +14,7 @@ import { Quad, type Ground } from './quad';
 const v = new THREE.Vector3();
 const v2 = new THREE.Vector3();
 
-type Kind = 'pony' | 'deer' | 'goat' | 'fox';
+type Kind = 'pony' | 'deer' | 'goat' | 'fox' | 'donkey';
 type Doing = 'graze' | 'stand' | 'stroll' | 'run' | 'spar' | 'come' | 'ridden' | 'wait' | 'follow' | 'pounce';
 
 interface Manner {
@@ -32,6 +32,7 @@ interface Manner {
 }
 const MANNERS: Record<Kind, Manner> = {
   pony: { alert: 15, flee: 0, dog: 0, stroll: 0.9, run: 9.5, room: 2.3, steep: 0.75, turn: 2.4 },
+  donkey: { alert: 22, flee: 0, dog: 0, stroll: 0.6, run: 4, room: 2.2, steep: 0.7, turn: 1.8 },
   deer: { alert: 42, flee: 19, dog: 15, stroll: 0.8, run: 11, room: 2.1, steep: 1.0, turn: 3 },
   goat: { alert: 13, flee: 5.5, dog: 6, stroll: 0.6, run: 5.5, room: 1.3, steep: 1.4, turn: 4 },
   fox: { alert: 20, flee: 9, dog: 13, stroll: 1.5, run: 7.5, room: 1, steep: 1.1, turn: 5 },
@@ -248,6 +249,13 @@ class Band {
           b.cry = 0.8;
           O.call('goat', b.q.at);
           if (rng() < 0.5) this.spar();
+        } else if (this.kind === 'donkey') {
+          if (d < 110) {
+            b.do = 'stand';
+            b.t = 4;
+            b.cry = 2.8;
+            O.call('donkey', b.q.at);
+          }
         } else if (dark && d < 90) {
           b.cry = 0.5;
           O.call('fox', b.q.at);
@@ -312,7 +320,13 @@ class Band {
       const r = rng();
       const off = Math.hypot(q.at.x - this.now.x, q.at.z - this.now.z);
       const span = 3 + this.list.length * M.room * 0.55;
-      if (this.kind === 'fox') {
+      if (this.kind === 'donkey' && dp > 3 && dp < 18 && pv < 0.6 && r < 0.6) {
+        // Curious about anyone who stands still, and in no hurry.
+        b.do = 'stroll';
+        b.t = 14;
+        b.pace = M.stroll;
+        b.to.set(pl.x - (dx / dp) * 1.9, 0, pl.z - (dz / dp) * 1.9);
+      } else if (this.kind === 'fox') {
         // On its rounds: trot, stop, sniff, listen.
         if (r > 0.72) {
           // Something moved in the grass.
@@ -661,6 +675,10 @@ export class Roam implements Ponies {
       [third, 0.3],
     ] as const)
       band('fox', p, u, 12, 28, 0.6)?.add(...F, 1.2, PLAIN);
+
+    // One donkey, keeping its own company within sight of the first path.
+    const A = make(pony(high ? 0.023 : low ? 0.036 : 0.028, hair, true), 1);
+    band('donkey', first, 0.22, 7, 20, 0.4)?.add(...A, 0.84, PLAIN);
 
     this.off1 = ctx.events.on('player:whistle', () => this.whistled());
   }

@@ -106,7 +106,7 @@ export class Asides {
     }
   }
 
-  private want(id: AsideId, patience = id === 'wreck' ? 14 : 6): void {
+  want(id: AsideId, patience = id === 'wreck' ? 14 : 6): void {
     if (this.said.has(id) || (this.waiting && id !== 'wreck')) return;
     if (this.waiting?.id === id) return;
     this.waiting = { id, until: this.state.time + patience };

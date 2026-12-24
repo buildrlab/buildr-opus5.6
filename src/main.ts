@@ -490,10 +490,15 @@ async function start(): Promise<void> {
   if (!new URLSearchParams(location.search).has('still') && calibrate()) return;
   bar.style.width = '100%';
 
+  // A browser stays silent until the first press, so the music begins with that, wherever it lands.
+  const wake = () => void audio.start().then(() => audio.setVolume(1, settings.music, settings.effects));
+  addEventListener('pointerup', wake, { once: true });
+  addEventListener('keydown', wake, { once: true });
+
   ui.title({
     seed, tagline: story.tagline, canContinue: !!save && save.lit > 0, lit: save?.lit ?? 0, finished: save?.finished ?? false,
     begin: (fresh) => {
-      void audio.start().then(() => audio.setVolume(1, settings.music, settings.effects));
+      wake();
       canvas.focus({ preventScroll: true });
       game.begin(fresh ? null : save);
     },
@@ -501,7 +506,7 @@ async function start(): Promise<void> {
     doors: game.doors.map(({ id, label }) => ({
       id, label,
       go: () => {
-        void audio.start().then(() => audio.setVolume(1, settings.music, settings.effects));
+        wake();
         canvas.focus({ preventScroll: true });
         game.visitDoor(id);
       },

@@ -265,7 +265,8 @@ function baskingShark(cell: number): Shape {
 export class Shark extends Herd {
   private p = new THREE.Vector3();
   private yaw = 0;
-  private wait = 38;
+  private wait = 24;
+  private closest = 99;
   private here = false;
   private age = 0;
   private side = 1;
@@ -290,16 +291,17 @@ export class Shark extends Herd {
       if (!boat) return;
       this.wait -= dt;
       if (this.wait > 0) return;
-      this.wait = 4;
-      const a = boat.yaw + (this.rng() - 0.5) * 0.9;
+      this.wait = 2;
+      const a = boat.yaw + (this.rng() - 0.5) * 1.6;
       const r = 40;
       for (const k of [0.4, 0.7, 1])
-        if (floor(boat.position.x + Math.sin(a) * r * k, boat.position.z + Math.cos(a) * r * k) > st.tide - 4) return;
+        if (floor(boat.position.x + Math.sin(a) * r * k, boat.position.z + Math.cos(a) * r * k) > st.tide - 3.2) return;
       this.p.set(boat.position.x + Math.sin(a) * r, 0, boat.position.z + Math.cos(a) * r);
       this.yaw = a + Math.PI;
       this.side = this.rng() < 0.5 ? 1 : -1;
       this.under = !this.under;
       this.passed = false;
+      this.closest = 99;
       this.here = true;
       this.age = 0;
       this.y = -5;
@@ -312,6 +314,7 @@ export class Shark extends Herd {
       const dx = boat.position.x - this.p.x;
       const dz = boat.position.z - this.p.z;
       near = Math.hypot(dx, dz);
+      this.closest = Math.min(this.closest, near);
       const along = dx * s + dz * c;
       if (along < 1) this.passed = true;
       if (!this.passed) {
@@ -327,14 +330,15 @@ export class Shark extends Herd {
     this.p.x += s * speed * dt;
     this.p.z += c * speed * dt;
     const ahead = floor(this.p.x + s * 6, this.p.z + c * 6);
-    const done = this.age > 90 || !boat || ahead > st.tide - 2.6 || (this.passed && near > 26);
+    const done = this.age > 90 || !boat || ahead > st.tide - 2.6 || (this.passed && near > 26) || near > 52;
     // Fin and tail tip out of the water; deep enough to clear the boat when it goes below.
     const duck = this.under ? 1 - smooth(5, 11, near) : 0;
     const want = done ? -6 : -0.78 - duck * 1.75;
     this.y += clamp((want - this.y) * 0.8, -0.8, 0.45) * dt * (done ? 1.6 : 1);
     if (done && this.y < -4.6) {
       this.here = false;
-      this.wait = 70 + this.rng() * 60;
+      // If the boat turned away before they met, it soon tries again.
+      this.wait = this.closest < 13 ? 70 + this.rng() * 60 : 8;
       return;
     }
     const { rot } = this.crowd;

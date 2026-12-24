@@ -89,7 +89,7 @@ export class Music {
       pan.connect(send).connect(mixer.musicRoom);
       this.seats.set(name, { bus, send, pan });
     }
-    this.rest = ac.currentTime + 7;
+    this.rest = ac.currentTime + 0.7;
   }
 
   /** True while the finale is waiting for the player. */
@@ -243,6 +243,8 @@ export class Music {
   private band(kind: Kind): Band {
     // Whoever has or has not come home yet, there is always a full table in the pub.
     const lit = this.mood === 'pub' ? Math.max(3, this.lit) : this.lit;
+    // Before there is a lamp there is one player out in the rain: a whistle first, and pipes the next time.
+    if (lit === 0 && kind === 'air' && this.turn > 1 && this.turn % 4 === 3 && this.bank.note('pipes', 74)) return { melody: ['pipes'], drum: false, strings: false, harp: false, drones: true, reeds: false };
     const melody: Instrument[] = ['tin'];
     if (lit >= 1) melody.push('concertina');
     if (lit >= 2) melody.push('fiddle');
@@ -268,7 +270,9 @@ export class Music {
       // A fresh bag must not open with the tune that emptied the last one.
       const fresh = left.filter((t) => !out.includes(t) && !(left.length > 1 && t === this.latest.get(kind)));
       if (!fresh.length) break;
-      const next = fresh[this.rng.int(0, fresh.length - 1)]!;
+      // The very first thing anybody hears is an old one.
+      const old = this.latest.size ? fresh : fresh.filter((t) => t.name !== "Una's Boat");
+      const next = old[this.rng.int(0, old.length - 1)]!;
       left.splice(left.indexOf(next), 1);
       this.latest.set(kind, next);
       out.push(next);
@@ -299,7 +303,7 @@ export class Music {
     }
     if (this.mood === 'match' || this.mood === 'pub') return this.session(rng() < 0.4 ? 'polka' : rng() < 0.5 ? 'reel' : 'jig', 1.04);
     // Mostly the old tunes. Every third time the keepers' own, so nobody forgets it before the end.
-    if (n % 3 === 2 || (this.lit === 0 && n % 2 === 1)) return this.keepers(Math.floor(n / 3));
+    if (n % 3 === (this.lit === 0 ? 1 : 2)) return this.keepers(Math.floor(n / 3));
     if (this.mood === 'still') return this.session('air', 0.96);
     const roll = rng() * (this.slowLast ? 0.8 : 1);
     if (this.mood === 'shore') return this.session(roll < 0.6 ? 'hornpipe' : roll < 0.8 ? 'jig' : 'air');
@@ -368,6 +372,15 @@ export class Music {
     const beat = (Math.min(2.3, Math.max(1.5, this.pull)) / 6) * (1 + 0.5 * off);
     t.beat = beat;
     t.start = now - at * beat;
+  }
+
+  /** Away from the pier: the song starts with the first pull. */
+  onLaunch() {
+    this.mood = 'sea';
+    if (this.busy || this.quiet) return;
+    this.fade(1);
+    this.galloping = false;
+    this.begin(this.choose(), this.mixer.ac.currentTime + 0.5);
   }
 
   /** Up on the stones again. */
@@ -602,13 +615,13 @@ export class Music {
         if (t.ending === 'last') { this.phase = 'waiting'; this.nudgeAt = now + 11; this.events.emit('ending:gap', {}); }
         else if (t.ending === 'home') { this.phase = 'after'; this.quiet = false; this.turn = 1; this.rest = now + 6; }
         else if (this.galloping) this.begin(this.session('reel', 1.16, 1), t.start + t.piece.length * t.beat);
-        else this.rest = now + (this.mood === 'match' || this.mood === 'pub' || this.mood === 'yard' ? 3 + 3 * this.rng() : 6 + 6 * this.rng());
+        else this.rest = now + (this.mood === 'match' || this.mood === 'pub' || this.mood === 'yard' ? 3 + 3 * this.rng() : this.lit === 0 ? 1 + 2 * this.rng() : 6 + 6 * this.rng());
       }
     } else if (this.phase === 'waiting') {
       // One glass, very quietly, on the note the tune stopped on.
       if (now > this.nudgeAt) { this.nudgeAt = now + 9; this.strike({ at: 0, part: 'glass', midi: 88, length: 3, force: 0.32 }, now + 0.02, 1); }
     } else if (this.holding && !this.quiet) { if (now > this.rest) this.begin(listening(this.parts(), this.rng), now + 0.1); }
-    else if (now > this.rest && !this.quiet && this.phase !== 'answered') this.begin(this.choose(), now + 0.1);
+    else if (now > this.rest && !this.quiet && this.phase !== 'answered' && (this.turn > 0 || now > 8 || this.bank.note('cello', 50))) this.begin(this.choose(), now + 0.1);
   }
 
   /** Ten times a second: lean toward the lighthouse you are standing at, and make room for the stones. */

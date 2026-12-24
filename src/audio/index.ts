@@ -83,7 +83,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     ...pitchSounds(events, () => desk, ctx.rng('crowd')),
     events.on('place:named', () => desk?.music.onPlace()),
     events.on('session:start', (e) => desk?.music.onSession(e.position, e.players)),
-    events.on('boat:launch', () => desk?.currach.launch()),
+    events.on('boat:launch', () => { desk?.currach.launch(); desk?.music.onLaunch(); }),
     events.on('boat:stroke', (e) => { desk?.currach.stroke(e.effort); desk?.music.onStroke(); }),
     events.on('boat:land', () => { desk?.currach.land(); desk?.music.onLand(); }),
     events.on('boat:pot', (e) => { desk?.currach.pot(e.position, e.found); if (e.found) desk?.music.onPage(1.2); }),

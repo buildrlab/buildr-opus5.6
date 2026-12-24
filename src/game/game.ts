@@ -30,6 +30,9 @@ type Door = 'pitch' | 'music' | 'sea';
 
 /** When the session plays, and the hour the ending leaves the island at. */
 const EVENING = 0.785;
+/** The title's fine evening, and how long each of its views lasts. */
+const TITLE_HOUR = 0.735;
+const TITLE_SHOT = 13;
 const MORNING = 0.275;
 
 interface Usable {
@@ -303,7 +306,7 @@ export class Game {
 
   private currach: Currach | null = null;
   private pots: Pots | null = null;
-  private sea = { out: 0, told: false, far: false, barred: false };
+  private sea = { out: 0, look: 0, told: false, far: false, barred: false };
 
   private addCurrach(pier: { position: THREE.Vector3; yaw: number }): void {
     const boat = (this.currach = new Currach(this.ctx, this.world, this.colliders, this.state, pier));
@@ -396,11 +399,22 @@ export class Game {
     pots.update(state);
     if (!boat.manned) return;
     if (afloat.speed > 1) this.sea.out += dt;
+    if ((this.sea.look -= dt) < 0) {
+      this.sea.look = 1;
+      this.life.sights?.(this.alongside);
+    }
     if (this.story.boat && !this.sea.far && !ui.speaking && Math.hypot(afloat.position.x, afloat.position.z) > 680) {
       this.sea.far = true;
       ui.say(this.story.boat.far);
     }
   }
+
+  /** Remarks on whatever has come up beside the boat. */
+  private readonly alongside = (kind: SightKind, middle: THREE.Vector3): void => {
+    const far = middle.distanceTo(this.state.player.position);
+    if (kind === 'shark' && far < 16) this.asides.want('shark');
+    if (kind === 'seal' && far < 18) this.asides.want('seals');
+  };
 
   /** What she can do from where the boat lies. */
   private useAfloat(): void {
@@ -635,7 +649,9 @@ export class Game {
   }
 
   private *visit(door: Door): Scene {
+    this.leaving = true;
     yield* this.fade(1, 0.8);
+    this.undress();
     // For the music it is the evening after the story, when everybody is home.
     const lit = door === 'music' ? 5 : 2;
     LIGHT_IDS.slice(0, lit).forEach((id) => Object.assign(this.state.lights[id], { lit: 1, beam: 1 }));
@@ -922,20 +938,86 @@ export class Game {
   /* ---------------------------------------------------------------- title */
 
   /** Slow flight around the island behind the title. */
+  /** Behind the title: the island as it will be when every light is burning. The story starts in the dark. */
   titleShot(): Shot {
-    const strand = this.site('strand');
-    const landing = this.world.sites.landing.position;
-    const out = v1.copy(landing).sub(strand.lamp).setY(0).normalize().clone();
+    const { state } = this;
+    this.weather.day = TITLE_HOUR;
+    this.weather.stormOverride = state.storm = 0.04;
+    LIGHT_IDS.forEach((id) => Object.assign(state.lights[id], { lit: 1, beam: 1 }));
+    const { cottage, landing } = this.world.sites;
+    if (this.bench && cottage) {
+      const { position, yaw } = this.bench;
+      state.player.position.copy(position);
+      state.player.yaw = yaw;
+      state.player.gesture = 'sit';
+      this.life.placeDog(new THREE.Vector3(position.x + Math.sin(yaw) * 1.1 + Math.cos(yaw) * 1.1, position.y, position.z + Math.cos(yaw) * 1.1 - Math.sin(yaw) * 1.1), yaw);
+      this.life.session?.(cottage, true);
+    }
+    const lamp = this.site('strand').lamp;
+    const out = v1.copy(landing.position).sub(lamp).setY(0).normalize().clone();
     const side = new THREE.Vector3(out.z, 0, -out.x);
+    const shots: Shot[] = [
+      (t, position, target) => {
+        // In off the sea, low, with the words on the left and the island on the right.
+        position.copy(landing.position).addScaledVector(out, 118 - t * 3.4).addScaledVector(side, -30 + t * 1.6);
+        position.y = 3.2 + t * 0.35 + Math.sin(t * 0.5) * 0.4;
+        target.copy(lamp).addScaledVector(side, 22);
+        target.y = lamp.y + 2;
+        return 46;
+      },
+    ];
+    if (cottage) {
+      const { position: c, yaw } = cottage;
+      shots.push((t, position, target) => {
+        const a = yaw - 0.55 + t * 0.05;
+        const d = 8.6 - t * 0.16;
+        position.set(c.x + Math.sin(a) * d, c.y + 2, c.z + Math.cos(a) * d);
+        // The musicians to the right of the words.
+        const aside = this.aspect * 1.5;
+        target.set(c.x - Math.cos(a) * aside, c.y + 1.7, c.z + Math.sin(a) * aside);
+        return 46;
+      });
+    }
+    const summit = this.site('summit').lamp;
+    const from = new THREE.Vector3().copy(landing.position).sub(summit).setY(0).normalize();
+    shots.push((t, position, target) => {
+      const a = Math.atan2(from.x, from.z) + 0.5 - t * 0.022;
+      position.set(summit.x + Math.sin(a) * 235, summit.y + 26, summit.z + Math.cos(a) * 235);
+      const aside = this.aspect * 34;
+      target.set(summit.x - Math.cos(a) * aside, summit.y - 38, summit.z + Math.sin(a) * aside);
+      return 50;
+    });
+    let index = 0;
+    let since = 0;
+    let first = true;
     return (t, position, target) => {
-      const drift = Math.sin(t * 0.06) * 46;
-      position.copy(landing).addScaledVector(out, 78).addScaledVector(side, drift - 24);
-      position.y = 5.5 + Math.sin(t * 0.5) * 0.7;
-      // Low on the water, with the island filling the right of the picture and the words on the left.
-      target.copy(strand.lamp).addScaledVector(side, 14);
-      target.y = strand.lamp.y + 4;
-      return 46;
+      if (t - since > TITLE_SHOT) {
+        since = t;
+        index = (index + 1) % shots.length;
+        first = false;
+      }
+      const k = t - since;
+      // Dips to black between them. The first is brought up by the page itself.
+      const dip = Math.max(first ? 0 : 1 - k / 0.7, 1 - (TITLE_SHOT - k) / 0.7, 0);
+      if (!this.leaving && (dip > 0 || !first)) this.post.fade = dip;
+      return shots[index](k, position, target);
     };
+  }
+
+  private leaving = false;
+  /** How wide the picture is for its height, less one: how much room there is beside the words. */
+  private get aspect(): number {
+    return clamp(this.ctx.camera.aspect - 0.6, 0, 1.3);
+  }
+  /** Away from the title: the light goes out of everything again. Call it in the dark. */
+  private undress(): void {
+    const { state } = this;
+    LIGHT_IDS.forEach((id) => Object.assign(state.lights[id], { lit: 0, beam: 0 }));
+    state.player.gesture = 'none';
+    this.weather.stormOverride = null;
+    this.weather.advance(0, 1);
+    state.storm = 0.95;
+    if (this.world.sites.cottage) this.life.session?.(this.world.sites.cottage, false);
   }
 
   begin(save: SaveData | null): void {
@@ -1035,7 +1117,9 @@ export class Game {
   }
 
   private *resume(lit: number, finished: boolean): Scene {
+    this.leaving = true;
     yield* this.fade(1, 0.8);
+    this.undress();
     LIGHT_IDS.slice(0, lit).forEach((id) => Object.assign(this.state.lights[id], { lit: 1, beam: 1 }));
     this.state.lit = lit;
     this.ui.setLit(lit);
@@ -1071,7 +1155,9 @@ export class Game {
     const { landing } = this.world.sites;
     const p = this.state.player;
     this.cinematic(true);
+    this.leaving = true;
     yield* this.fade(1, 1.1);
+    this.undress();
     this.player.place(landing.position, landing.yaw);
     p.gesture = 'lookout';
     this.gestureLeft = 999;

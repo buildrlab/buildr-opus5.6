@@ -119,6 +119,11 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
   let aloft = 0;
   const offSplash = ctx.events.on('player:splash', (e) => splash(e.position, 18, 2.6, tide));
 
+  const offPot = ctx.events.on('boat:pot', (e) => {
+    keeper.hauled(e.position);
+    mind.hauled(e.position);
+  });
+
   const refreshNear = (p: THREE.Vector3) => {
     near.length = 0;
     for (const c of world.colliders) {
@@ -222,6 +227,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
     },
     dispose() {
       offSplash();
+      offPot();
       mind.dispose();
       dogModel.dispose();
       keeper.dispose();
