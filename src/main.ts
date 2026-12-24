@@ -1,0 +1,347 @@
+import * as THREE from 'three';
+import { CameraRig } from './core/camera';
+import { ColliderIndex } from './core/colliders';
+import { EventBus } from './core/events';
+import { Input } from './core/input';
+import { clamp, damp } from './core/math';
+import { Post } from './core/post';
+import { makeRng } from './core/rng';
+import { LIGHT_IDS, type Ctx, type GameState, type LightId, type LightState, type Quality } from './core/types';
+import { createAudio, createLife } from './dev/stubs';
+import { Game } from './game/game';
+import { savePostcard } from './game/postcard';
+import { lastSeed, loadSave, loadSettings, storeSave, storeSettings } from './game/save';
+import { FIRST_ISLAND, newSeed, seedFromAddress, shareLink } from './game/seed';
+import { story } from './story';
+import { Ui } from './ui/ui';
+import './ui/style.css';
+import { create as createWorld } from './world';
+
+const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
+const boot = document.querySelector<HTMLElement>('#boot')!;
+const bar = boot.querySelector<HTMLElement>('i')!;
+
+function chooseQuality(renderer: THREE.WebGLRenderer): Quality {
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  const gl = renderer.getContext();
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const name = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+  if (/swiftshader|llvmpipe|software/i.test(name)) return 'low';
+  if (coarse) return /Apple GPU|Adreno \(TM\) [78]\d\d|Mali-G7[1-9]\d|Mali-G[89]/i.test(name) && Math.min(screen.width, screen.height) > 700 ? 'medium' : 'low';
+  if (/Intel/i.test(name) && !/Arc|Iris/i.test(name)) return 'medium';
+  return 'high';
+}
+
+function newState(): GameState {
+  const light = (): LightState => ({ lit: 0, yaw: 0, pitch: 0, beam: 0 });
+  return {
+    time: 0, dayTime: 0.222, storm: 0.95, wind: new THREE.Vector3(), gust: 0, shelter: 0, lit: 0, total: 5,
+    lights: Object.fromEntries(LIGHT_IDS.map((id) => [id, light()])) as Record<LightId, LightState>,
+    tide: 0, finale: 0, cinematic: true,
+    player: {
+      position: new THREE.Vector3(), velocity: new THREE.Vector3(), yaw: 0, roll: 0, grounded: true, mode: 'walk',
+      gesture: 'none', flame: 0, shield: 0,
+    },
+    dog: { position: new THREE.Vector3(), mood: 'happy' },
+  };
+}
+
+function sailTo(seed: string): void {
+  location.hash = seed;
+  try {
+    localStorage.setItem('skerrylight:last', JSON.stringify(seed));
+  } catch { /* the address carries it */ }
+  location.reload();
+}
+
+async function start(): Promise<void> {
+  const settings = loadSettings();
+  const input = new Input(canvas);
+  input.sensitivity = settings.sensitivity;
+  input.invertY = settings.invertY;
+  const events = new EventBus();
+  const ui = new Ui(document.body, input, () => events.emit('ui:click', {}));
+
+  let renderer: THREE.WebGLRenderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+  } catch {
+    boot.remove();
+    ui.trouble('This browser cannot draw in 3D. Try another browser, or turn on hardware acceleration in its settings.');
+    return;
+  }
+
+  const seed = seedFromAddress() ?? lastSeed() ?? FIRST_ISLAND;
+  const forced = new URLSearchParams(location.search).get('quality') as Quality | null;
+  const quality = forced ?? (settings.quality === 'auto' ? chooseQuality(renderer) : settings.quality);
+  renderer.shadowMap.enabled = quality !== 'low';
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+
+  const scene = new THREE.Scene();
+  const lens = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, 0.25, 4200);
+  const state = newState();
+  const ctx: Ctx = {
+    scene, camera: lens, renderer, seed, quality, events,
+    rng: (name) => makeRng(seed, name),
+    uniforms: {
+      uTime: { value: 0 }, uWind: { value: new THREE.Vector3() }, uStorm: { value: 0.95 }, uPlayer: { value: new THREE.Vector3() },
+      uDog: { value: new THREE.Vector3() }, uTide: { value: 0 }, uLantern: { value: new THREE.Vector4() },
+    },
+  };
+
+  const world = await createWorld(ctx, (p) => (bar.style.width = `${Math.round(p * 82)}%`));
+  ctx.world = world;
+  const life = createLife(ctx);
+  bar.style.width = '92%';
+  await new Promise((r) => setTimeout(r, 0));
+  const audio = createAudio(ctx);
+  const colliders = new ColliderIndex(world.colliders);
+  const rig = new CameraRig(lens, world, colliders, state);
+  const post = new Post(renderer, quality);
+  const game = new Game(ctx, state, world, life, audio, story, ui, rig, input, post, colliders);
+
+  const lantern = new THREE.PointLight(0xff9a48, 0, 22, 1.7);
+  scene.add(lantern);
+
+  /* ------------------------------------------------ size and speed */
+
+  const cap = { low: 1.25, medium: 1.5, high: 2 }[quality];
+  const resize = () => {
+    lens.aspect = innerWidth / Math.max(1, innerHeight);
+    lens.updateProjectionMatrix();
+    post.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, cap));
+  };
+  addEventListener('resize', resize);
+  resize();
+
+  // Hold the frame rate by drawing fewer pixels when a machine cannot keep up.
+  let average = 1 / 60;
+  let sinceChange = 0;
+  const adapt = (real: number) => {
+    if (real > 0.25) return;
+    average = damp(average, real, 1.2, real);
+    sinceChange += real;
+    if (sinceChange < 2.5) return;
+    const slow = average > 1 / 42;
+    const fast = average < 1 / 57;
+    if (slow && post.scale > 0.5) post.scale = Math.max(0.5, post.scale * (average > 1 / 28 ? 0.76 : 0.88));
+    else if (fast && post.scale < 1 && sinceChange > 14) post.scale = Math.min(1, post.scale * 1.08);
+    else return;
+    sinceChange = 0;
+    resize();
+  };
+
+  /* ------------------------------------------------ one frame */
+
+  let paused = false;
+  const flame = new THREE.Vector3();
+  const u = ctx.uniforms;
+
+  const share = (dt: number) => {
+    u.uTime.value = state.time;
+    u.uWind.value.copy(state.wind);
+    u.uStorm.value = state.storm;
+    u.uPlayer.value.copy(state.player.position);
+    u.uDog.value.copy(state.dog.position);
+    u.uTide.value = state.tide;
+    life.lanternPosition(flame);
+    const flicker = 1 + Math.sin(state.time * 13) * 0.05 + Math.sin(state.time * 31.7) * 0.04 - state.gust * (1 - state.shelter) * 0.25;
+    const strength = state.player.flame * flicker;
+    u.uLantern.value.set(flame.x, flame.y, flame.z, strength);
+    lantern.position.copy(flame);
+    lantern.intensity = damp(lantern.intensity, strength * 26, 14, dt);
+  };
+
+  const step = (dt: number) => {
+    input.update(dt);
+    game.update(dt);
+    rig.update(dt, input);
+    share(dt);
+    world.update(dt, state);
+    life.update(dt, state);
+    audio.update(dt, state);
+    ui.update(dt);
+  };
+
+  const draw = (dt: number) => {
+    game.drawGlints(dt, innerHeight * renderer.getPixelRatio() * post.scale);
+    post.render(scene, lens, state, world, dt);
+  };
+
+  /* ------------------------------------------------ pause and photographs */
+
+  const pause = (on: boolean) => {
+    paused = on;
+    audio.setDuck(on ? 0.75 : 0);
+    if (!on) {
+      ui.closeLayer();
+      input.clear();
+      input.captureMouse = !state.cinematic;
+    }
+  };
+
+  const openMenu = () => {
+    input.releaseMouse();
+    input.captureMouse = false;
+    pause(true);
+    ui.menu({
+      seed, settings, link: shareLink(seed),
+      resume: () => pause(false),
+      change: (s) => {
+        Object.assign(settings, s);
+        storeSettings(settings);
+        input.sensitivity = settings.sensitivity;
+        input.invertY = settings.invertY;
+        audio.setVolume(1, settings.music, settings.effects);
+      },
+      restart: () => {
+        storeSave(seed, { v: 1, lit: 0, pages: [], braziers: [], seconds: 0, finished: false });
+        location.reload();
+      },
+      photo: openPhoto,
+    });
+  };
+
+  let photographing = false;
+  const openPhoto = () => {
+    photographing = true;
+    paused = false;
+    audio.setDuck(0.3);
+    ui.root.classList.add('photographing');
+    game.player.enabled = false;
+    state.player.velocity.set(0, 0, 0);
+    const day = game.weather.day;
+    const at = lens.position.clone();
+    const ahead = new THREE.Vector3();
+    lens.getWorldDirection(ahead);
+    let yaw = Math.atan2(ahead.x, ahead.z);
+    let pitch = Math.asin(clamp(ahead.y, -1, 1));
+    let fov = 50;
+    let last = state.time;
+    input.captureMouse = true;
+    rig.play((_, position, target) => {
+      const dt = clamp(state.time - last, 0, 0.05);
+      last = state.time;
+      yaw += input.look.x;
+      pitch = clamp(pitch + input.look.y, -1.4, 1.4);
+      fov = clamp(fov + input.zoom * 2, 18, 80);
+      input.zoom = 0;
+      const speed = (input.run ? 34 : 11) * dt;
+      const c = Math.cos(pitch);
+      ahead.set(Math.sin(yaw) * c, Math.sin(pitch), Math.cos(yaw) * c);
+      at.addScaledVector(ahead, input.move.y * speed);
+      at.x -= Math.cos(yaw) * input.move.x * speed;
+      at.z += Math.sin(yaw) * input.move.x * speed;
+      if (at.length() > 1100) at.setLength(1100);
+      at.y = Math.max(at.y, Math.max(world.heightAt(at.x, at.z), state.tide) + 0.4);
+      position.copy(at);
+      target.copy(at).add(ahead);
+      return fov;
+    });
+    ui.photo({
+      day, storm: state.storm, seed,
+      set: (v) => {
+        game.weather.day = v.day;
+        game.weather.stormOverride = v.storm;
+      },
+      save: () => {
+        draw(0);
+        return savePostcard(canvas, seed);
+      },
+      close: () => {
+        photographing = false;
+        game.weather.day = day;
+        game.weather.stormOverride = null;
+        ui.root.classList.remove('photographing');
+        rig.release(0.8);
+        game.player.enabled = true;
+        input.releaseMouse();
+        pause(false);
+      },
+    });
+  };
+
+  /* ------------------------------------------------ the loop */
+
+  let before = performance.now();
+  let looping = true;
+  const loop = (now: number) => {
+    if (!looping) return;
+    requestAnimationFrame(loop);
+    const real = (now - before) / 1000;
+    before = now;
+    const free = game.started && !state.cinematic && !ui.reading;
+    if (input.take('pause')) {
+      if (photographing) { /* the panel's own button closes it */ }
+      else if (paused) pause(false);
+      else if (game.started && !ui.reading) openMenu();
+    }
+    if (input.take('photo') && free && !paused && !photographing) openPhoto();
+    if (paused) return;
+    const dt = Math.min(0.05, real);
+    step(dt);
+    draw(dt);
+    adapt(real);
+  };
+
+  // Leaving the captured mouse with Escape means the player wants the menu.
+  document.addEventListener('pointerlockchange', () => {
+    if (!document.pointerLockElement && input.captureMouse && game.started && !paused && !photographing && !state.cinematic) openMenu();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && game.started && !paused && !state.cinematic && !ui.reading && !photographing) openMenu();
+    before = performance.now();
+  });
+
+  /* ------------------------------------------------ title */
+
+  const save = loadSave(seed);
+  const landing = world.sites.landing;
+  state.player.position.copy(landing.position);
+  state.player.yaw = landing.yaw;
+  life.placeDog(landing.position.clone().add(new THREE.Vector3(60, 0, 0)), 0);
+  life.command({ do: 'sit' });
+  rig.play(game.titleShot());
+
+  // Compile and draw once behind the loading screen, so the first seconds do not stutter.
+  step(0.016);
+  await renderer.compileAsync(scene, lens).catch(() => {});
+  draw(0.016);
+  bar.style.width = '100%';
+
+  ui.title({
+    seed, tagline: story.tagline, canContinue: !!save && save.lit > 0, lit: save?.lit ?? 0, finished: save?.finished ?? false,
+    begin: (fresh) => {
+      void audio.start().then(() => audio.setVolume(1, settings.music, settings.effects));
+      canvas.focus({ preventScroll: true });
+      game.begin(fresh ? null : save);
+    },
+    newIsland: () => sailTo(newSeed()),
+    useSeed: sailTo,
+  });
+  addEventListener('hashchange', () => {
+    const next = seedFromAddress();
+    if (next && next !== seed) sailTo(next);
+  });
+
+  post.fade = 1;
+  const lift = () => {
+    post.fade = Math.max(0, post.fade - 0.012);
+    if (post.fade > 0 && !game.started) requestAnimationFrame(lift);
+  };
+  lift();
+  boot.classList.add('gone');
+  setTimeout(() => boot.remove(), 1400);
+
+  const tools = {
+    THREE, ctx, state, world, life, audio, game, rig, post, input, ui, step, draw, renderer,
+    stop: () => (looping = false),
+  };
+  (window as unknown as { __sk: typeof tools }).__sk = tools;
+  if (!new URLSearchParams(location.search).has('still')) requestAnimationFrame(loop);
+}
+
+start().catch((error) => {
+  console.error(error);
+  boot.innerHTML = '<p>The chart would not draw. Reload the page to try again.</p>';
+});

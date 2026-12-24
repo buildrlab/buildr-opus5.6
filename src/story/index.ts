@@ -1,0 +1,223 @@
+import type { Story } from '../core/types';
+import type { Rng } from '../core/rng';
+
+/*
+ * The player's gran was Una, the child the five keepers sent away in a storm. The keepers never learned that she
+ * lived; she never remembered where she came from. The whistle that calls the dog is the piece missing from their tune.
+ * Cards and beats carry the whole plot. Pages only make you love the people in it.
+ */
+
+/** Stones 0..3 sound A, D, E and F sharp. Every tune uses each once and ends on D, which is home. */
+const TUNES: readonly (readonly number[])[] = [
+  [0, 2, 3, 1],
+  [0, 3, 2, 1],
+  [2, 3, 0, 1],
+  [3, 2, 0, 1],
+  [2, 0, 3, 1],
+  [3, 0, 2, 1],
+];
+
+export const story: Story = {
+  tagline: 'Five lights. One dog. A tune with a piece missing.',
+  dogName: 'Bosun',
+  lightNames: {
+    strand: 'The Landing Light',
+    moor: 'The Blind Light',
+    cliff: "The Norwegian's Light",
+    tide: 'The Glass Light',
+    summit: 'The Singing Light',
+  },
+
+  beats: {
+    opening: [
+      { text: 'My gran left me two things. Her dog, and the whistle you call him with.', hold: 5 },
+      { text: "And a key she'd had since she was small. She never found the door.", hold: 5 },
+      { text: 'The tag on it says INISHFAN. I found the island. Then the island found the boat.', hold: 5 },
+    ],
+    whistle: [
+      { text: 'Four notes, the way she did it. He always comes.', hold: 4 },
+    ],
+    'dog-found': [
+      { text: 'Bosun. Of course you swam it.', hold: 3 },
+      { text: "Whistle and he'll go ahead. He always seems to know the way.", hold: 4.5 },
+    ],
+    'first-flame': [{ text: 'One dry match. Gran would have called that showing off.', hold: 4 }],
+    'flame-lost': [{ text: 'Out. Back to the last fire, then.', hold: 3 }],
+
+    'strand-door': [{ text: "Gran's key. It turns as if somebody oiled it this morning.", hold: 4 }],
+    'strand-lit': [
+      { text: "There's a concertina on a nail, and it isn't even dusty.", hold: 4.5 },
+    ],
+    'first-glide': [{ text: 'One sail, one dog, no plan. Hold on, Bosun.', hold: 3.5 }],
+
+    'moor-door': [
+      { text: 'The lens has three pieces missing.', hold: 3 },
+      { text: 'Bosun has the face of a dog who knows where they are.', hold: 4 },
+    ],
+    'shard-1': [{ text: 'One. Good dog.', hold: 2.5 }],
+    'shard-2': [{ text: 'Two. Very good dog.', hold: 2.5 }],
+    'shard-3': [{ text: 'Three. We are never going to hear the end of this.', hold: 3.5 }],
+    'moor-lit': [
+      { text: "Una's dog was called Bosun.", hold: 4 },
+      { text: 'Bosun looked up. I must have said it out loud.', hold: 4.5 },
+    ],
+
+    'cliff-launch': [{ text: "There's the light. There, a good way down, is the bridge.", hold: 4 }],
+    'cliff-missed': [{ text: 'Wet again. Bosun thinks this is the game.', hold: 3.5 }],
+    'cliff-door': [{ text: 'The same key. Who gives a small girl the key to every light?', hold: 4.5 }],
+    'cliff-lit': [
+      { text: 'Gran kept her birthday on the twenty-first of January.', hold: 5 },
+      { text: 'She always told us it was a guess.', hold: 4.5 },
+    ],
+
+    'chimes-found': [
+      { text: "Four stones, tuned. The wind's humming something through them.", hold: 4.5 },
+      { text: 'Four notes. I know those four notes.', hold: 4 },
+    ],
+    'chimes-wrong': [{ text: 'No. Listen again.', hold: 2.5 }],
+    'tide-turned': [
+      { text: "That's the whistle. That's Gran's whistle.", hold: 4 },
+      { text: 'And the sea got up and left.', hold: 3.5 },
+    ],
+    'tide-door': [{ text: 'Dry feet, for the first time today.', hold: 3 }],
+    'tide-lit': [
+      { text: 'They kept a place for her in a tune.', hold: 4 },
+      { text: "And I've been whistling it at a dog.", hold: 4.5 },
+    ],
+
+    'summit-climb': [{ text: 'From up here you could have watched a boat the whole way over.', hold: 4.5 }],
+    'summit-door': [
+      { text: "The last door. This time the key won't come back out.", hold: 4 },
+    ],
+    'summit-gather': [{ text: 'Four lights out there. One lens to hold them all.', hold: 4 }],
+
+    gap: [{ text: 'They left a space.', hold: 6 }],
+    sunrise: [
+      { text: 'She got there, Bríd.', hold: 5 },
+      { text: 'Dan carried her up the harbour steps, and went straight back out to tell you.', hold: 6.5 },
+      { text: "The fever kept the island. It left her a dog's name and four notes.", hold: 6 },
+      { text: 'She thought it was how you call a dog.', hold: 6 },
+    ],
+    after: [
+      { text: 'She had nine Bosuns, and a kitchen with too many people in it.', hold: 5.5 },
+      { text: 'She never once came home without whistling from the gate.', hold: 5.5 },
+      { text: 'There was a pencil still in the watch book, so I wrote it in.', hold: 6 },
+    ],
+  },
+
+  ending: ['Five lamps lit.', 'Round played. Una heard.', 'All in.'],
+
+  lastCard: {
+    title: 'The watch book',
+    text: 'Five lamps lit.\nRound played at dawn.\nUna heard.\n\nAll in.',
+    from: 'In pencil, in my own hand',
+  },
+
+  keeperCards: {
+    strand: {
+      title: 'On raising a child',
+      text: "Hanna died in the February, and there was the baby. Five of us stood round the cot like people looking at a broken engine. Nobody had asked us. I went to boil water, because that's what you do. I have been boiling water for nine years now, and I still couldn't tell you what it was for.",
+      from: 'Josie Breen, the Landing Light',
+    },
+    moor: {
+      title: 'By numbers',
+      text: "114 steps to the well. 340 to Josie's door. 12 to the best blackberries.\n\nI taught Una the paths with her eyes shut, the way I have them. So when fog comes down and the others stand at their doors fretting, I sit where I am. I can hear her coming home by numbers.",
+      from: 'Peg Gannon, the Blind Light',
+    },
+    cliff: {
+      title: 'Day book',
+      text: 'Wind west. Una lost a tooth.\nWind west, rising. Una asks where I come from. I pointed.\nWind north. Made a cello from the door of my ship.\nWind north. Una says it sounds like a cow who is sorry.\nWind south. She is right. I play it every night.',
+      from: "Matthias Holm, the Norwegian's Light",
+    },
+    tide: {
+      title: 'The twelfth glass',
+      text: "She broke eleven lamp glasses, stood them up by size, and I'll be damned if it wasn't a scale. All but the top note. She was at me for that note the whole winter. I cut the twelfth in March. It's a good one. It's on the sill with a ribbon round it, for when.",
+      from: 'Fintan Moy, the Glass Light',
+    },
+    summit: {
+      title: 'Not for the watch book',
+      text: "The others said wait for morning. I had my hand on her forehead, and it was me said send her. So that's mine to carry. I sang her down to the boat, and I kept on when I couldn't see it. A voice goes further over water than you'd think. If I was wrong, I'd want telling.",
+      from: 'Bríd Lacey, the Singing Light',
+    },
+  },
+
+  watchCards: [
+    {
+      title: 'The watch book, first page',
+      text: "THE ROUND. At dusk each lamp plays its own part, so the other four know you're living.\n\nNear the end, all stop, and leave a space. Do not fill it. It isn't yours to fill.",
+      from: 'For whoever has this lamp next',
+    },
+    {
+      title: 'The watch book',
+      text: "You asked about the space. It's for Una. She's nine. Wherever she is at dusk, she whistles in it, and then we know she's safe.\n\nIf you hear barking as well, that's Bosun.\n\nRound played. Una heard. All in.",
+      from: 'To the relief keeper',
+    },
+    {
+      title: 'The watch book, 20 January',
+      text: "Una's fever no better. Dan Coyle will take her across tonight in the Margaret Ann. All five lamps lit, and staying lit.\n\nBosun went off the slip after the boat. Dan hauled him in by the neck.\n\nRound played. Left the space.",
+    },
+    {
+      title: 'The watch book, 2 April',
+      text: "Boards came in below the Glass Light. Fintan knew the paint. No word of the child, one way or the other.\n\nWe voted on closing up the space in the tune. Not one hand went up.\n\nRound played. Left the space.",
+    },
+    {
+      title: 'The watch book, last page',
+      text: "Lamps out tonight, by order, and a boat for us in the morning. She would be twenty-six.\n\nWe played it once more and left the space. Whoever you are, you'll want to mend it. Leave it be. Someone might yet come in.",
+    },
+  ],
+
+  pages: [
+    {
+      id: 'sign',
+      title: 'On the board at the slip',
+      text: "INISHFAN\n\nAnd below it, in pencil, in a neat hand: Inis, an island. Fan, wait, or stay. It's what you'd say to somebody at the door with their coat on.\n\nAnd below that, in a much worse hand: it is also what you say to a dog.",
+    },
+    {
+      id: 'spelling',
+      title: 'In the margin of a tide table',
+      text: "HIGHT. HIEGHT. HEIGTH.\n\nUna, it's height. I know it doesn't look right. It has never looked right to anybody. J.\n\nThen why do they do it. U.\n\nI have written to ask. J.",
+    },
+    {
+      id: 'sheep',
+      title: 'Rules for sheep, by Una',
+      text: "1. No.\n2. Not in the lamp room.\n3. Not in the lamp room even if Bosun let you in.\n4. If you are stuck, say so once. Everybody heard you.\n5. You may look at the sea but you may not go in it. That is my rule as well and I don't like it either.",
+    },
+    {
+      id: 'commissioners',
+      title: 'From the Commissioners',
+      text: 'Sir, we note your report that eleven lamp glasses have been lost this year to weather. We note also that they were indoors. Kindly describe the weather.\n\nUnderneath, in pencil: Four foot tall. Brown hair. Owns a spoon. F.M.',
+    },
+    {
+      id: 'bench',
+      title: 'A bench on the headland',
+      text: "It faces east, with its back to the best sunset in Ireland. There's nothing that way but grey water and, on a clear day, a line that might be the mainland. The seat is one long plank off a wreck. It's worn down in five places.",
+    },
+    {
+      id: 'howto',
+      title: 'How to whistle, by Una',
+      text: "1. Wet your mouth.\n2. Not that wet.\n3. Think of somebody who is wondering where you are.\n4. Now blow.\n5. If nothing comes out, do it again tomorrow. It took me until I was six, and Matthias still can't. He says it is because he is from Norway.",
+    },
+    {
+      id: 'paint',
+      title: 'On a stern board, in the wrack',
+      text: "MARGARET ANN. The boat went to pieces a lifetime ago and the wood is soft as bread. But the letters are thick with paint, white on blue, coat over coat over coat. Somebody came down here every spring and did Dan's boat for him, as long as there was anybody to do it.",
+    },
+    {
+      id: 'tin',
+      title: 'A biscuit tin of letters',
+      text: 'The same letter, thirty-one times, to thirty-one hospitals. A girl of nine, answers to Una, may have a dog with her. Thirty-one answers, all of them polite. No child of that name. It did not occur to anyone to say: we have a child, but she has no name, and there is a dog who will not leave.',
+    },
+    {
+      id: 'doorframe',
+      title: 'Pencil marks up a doorframe',
+      text: 'One for every birthday, with the year beside it. Under each there is a second mark, low down, for the dog. The dog is the same height every time, but somebody measured him anyway. Una gets as far as my ribs. After that there are only years, seventeen of them, and no marks.',
+    },
+    {
+      id: 'inventory',
+      title: 'Inventory on closing',
+      text: "Lamps, five. Glasses, twelve. Sheep, unwilling. One cello, not to be moved, he says it is a door. One dog's dish, washed. Keys to all lights, six cut, five handed in. The sixth is round Una's neck, and we have told the Commissioners it was lost to weather.",
+    },
+  ],
+
+  tune: (rng: Rng) => [...rng.pick(TUNES)],
+};

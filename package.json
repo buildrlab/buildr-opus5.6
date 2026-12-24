@@ -1,0 +1,22 @@
+{
+  "name": "skerrylight",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@fontsource/alegreya-sans": "^5.3.1",
+    "@fontsource/im-fell-dw-pica": "^5.3.1",
+    "@types/three": "0.188.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.5",
+    "vite-plugin-singlefile": "2.3.4"
+  }
+}

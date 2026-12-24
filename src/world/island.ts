@@ -1,0 +1,936 @@
+/**
+ * The island as pure data: heights, biomes, footpaths and sites, all from a seed.
+ * No three.js in here, so other areas and tests can use it in plain Node.
+ *
+ * 1 unit = 1 metre, +Y up, sea level y = 0. North is -Z, east is +X.
+ */
+import { Noise, clamp, lerp, smooth, type Rand } from './noise';
+
+export type RngFactory = (name: string) => Rand;
+export interface P3 { x: number; y: number; z: number }
+export interface PSpot { position: P3; yaw: number }
+export type PLightId = 'strand' | 'moor' | 'cliff' | 'tide' | 'summit';
+export interface PLight extends PSpot {
+  id: PLightId; base: P3; lamp: P3; gallery: PSpot; radius: number;
+  /** Tower height, ground to gallery floor */
+  tower: number;
+}
+export type RuinKind =
+  | 'wreck' | 'boathouse' | 'village' | 'stones' | 'sheepfold' | 'monastery' | 'lookout'
+  | 'towerhouse' | 'graveyard' | 'hulk' | 'well' | 'cairn';
+/** A dressed place. Each one shelters a logbook page. */
+export interface Ruin { kind: RuinKind; position: P3; yaw: number; radius: number; page: PSpot }
+export interface PBrazier extends PSpot { bowl: P3; /** Way the shelter wall's back faces */ back: number; plain: boolean }
+export interface PPath { from: string; to: string; points: P3[] }
+export interface PSites {
+  landing: PSpot; lighthouses: PLight[]; braziers: PBrazier[]; pages: PSpot[]; shards: PSpot[];
+  chimes: (PSpot & { top: P3 })[]; launch: PSpot; paths: PPath[];
+}
+export type Biome = 'sea' | 'beach' | 'meadow' | 'moor' | 'rock' | 'cliff' | 'summit' | 'seabed';
+
+export const SIZE = 1536;
+/** Vertices per side of the full height grid */
+export const N = 1025;
+export const CELL = SIZE / (N - 1);
+export const HALF = SIZE / 2;
+/** Vertices per side of the half-resolution working grid and of the ground masks */
+export const M = 513;
+const MC = SIZE / (M - 1);
+const LAMP_ABOVE_GALLERY = 1.9;
+
+export interface Island {
+  /** Row-major, z then x: heights[j * N + i] */
+  heights: Float32Array;
+  /** RGBA on the M grid: path, heather, sand, cavity (128 = flat) */
+  splat: Uint8Array;
+  heightAt(x: number, z: number): number;
+  normalAt(x: number, z: number, out?: P3): P3;
+  /** 0 flat .. 1 vertical */
+  slopeAt(x: number, z: number): number;
+  biomeAt(x: number, z: number): Biome;
+  /** 0..1 how much a worn path covers this point */
+  pathAt(x: number, z: number): number;
+  heathAt(x: number, z: number): number;
+  sites: PSites;
+  ruins: Ruin[];
+  stack: { x: number; z: number; r: number };
+  islet: { x: number; z: number };
+}
+
+export function createIsland(rng: RngFactory): Island {
+  const r = rng('island');
+  const rr = (a: number, b: number) => a + (b - a) * r();
+  const nA = new Noise(r), nB = new Noise(r), nC = new Noise(r);
+  const TAU = Math.PI * 2, RAD = Math.PI / 180;
+
+  // ---- the plan ------------------------------------------------------------
+  // Bearings are measured from east (+X) toward south (+Z). South beach, western
+  // sunset cliffs, eastern tidal islet, summit in the middle.
+  const landA = (90 + rr(-13, 13)) * RAD;
+  const launchA = (200 + rr(-14, 16)) * RAD;
+  const tideA = (4 + rr(-16, 14)) * RAD;
+  const near = (a: number, b: number, w: number) => {
+    let d = Math.abs(a - b) % TAU;
+    if (d > Math.PI) d = TAU - d;
+    return 1 - smooth(w * 0.4, w, d);
+  };
+  const coastR = (a: number) => {
+    const c = Math.cos(a), s = Math.sin(a);
+    let R = 452 + 98 * nA.at(c * 1.15 + 5, s * 1.15 + 5) + 56 * nA.at(c * 2.9 + 40, s * 2.9) + 22 * nA.at(c * 6.5, s * 6.5 + 70);
+    R = lerp(R, clamp(R, 420, 470), near(a, tideA, 0.6));
+    R = lerp(R, clamp(R + 25, 440, 495), near(a, launchA, 0.35));
+    // the landing is a bay
+    return lerp(R, clamp(R, 420, 480) - 26, near(a, landA, 0.42));
+  };
+  const cliffAt = (c: number, s: number) => {
+    const a = Math.atan2(s, c);
+    const v = smooth(-0.22, 0.4, c * -0.78 + s * -0.62 + 0.42 * nB.at(c * 1.9 + 9, s * 1.9 - 4));
+    return Math.max(v * (1 - near(a, landA, 0.75)) * (1 - near(a, tideA, 0.5)), near(a, launchA, 0.55));
+  };
+  const cliffHAt = (c: number, s: number) => 42 + 24 * nB.at(c * 2.3 - 20, s * 2.3 + 12);
+
+  const peak = { x: rr(-45, 35), z: rr(-75, 5) };
+  const moorA = (150 + rr(-10, 12)) * RAD, moorR = rr(225, 265);
+  const moor = { x: Math.cos(moorA) * moorR, z: Math.sin(moorA) * moorR };
+  const pk2A = (300 + rr(-22, 22)) * RAD;
+  const pk2 = { x: Math.cos(pk2A) * 235, z: Math.sin(pk2A) * 235, h: rr(40, 64) };
+
+  // The coast is warped, so walk out from the middle to find the true shore.
+  const warpX = (x: number, z: number) => x + 40 * nA.fbm(x * 0.0052 + 3, z * 0.0052, 3) + 11 * nB.at(x * 0.024, z * 0.024);
+  const warpZ = (x: number, z: number) => z + 40 * nA.fbm(x * 0.0052 - 50, z * 0.0052 + 8, 3) + 11 * nB.at(x * 0.024 + 50, z * 0.024);
+  const inland = (x: number, z: number) => {
+    const wx = warpX(x, z), wz = warpZ(x, z);
+    return coastR(Math.atan2(wz, wx)) - Math.hypot(wx, wz);
+  };
+  const planShore = (a: number) => {
+    let R = 640;
+    while (R > 200 && inland(Math.cos(a) * R, Math.sin(a) * R) < 0) R -= 3;
+    return R;
+  };
+  const landR = planShore(landA), launchR = planShore(launchA), tideR = planShore(tideA);
+  // strand: a knoll 175 m from the landing, up the beach and to the west
+  const phi = rr(48, 60) * RAD, strandD = rr(170, 185);
+  const li = { x: -Math.cos(landA), z: -Math.sin(landA) }; // inland from the landing
+  const lx = Math.cos(landA) * (landR - 9), lz = Math.sin(landA) * (landR - 9);
+  const lt = { x: -Math.sin(landA), z: Math.cos(landA) }; // along the shore, toward the west
+  const strand = {
+    x: lx + strandD * (li.x * Math.cos(phi) + lt.x * Math.sin(phi)),
+    z: lz + strandD * (li.z * Math.cos(phi) + lt.z * Math.sin(phi)), h: rr(17, 21),
+  };
+  // the launch headland and the cliff light's stack, straight out to sea
+  const headH = rr(48, 56), stackTop = headH - rr(17, 20);
+  const lc = Math.cos(launchA), ls = Math.sin(launchA);
+  const head = { x: lc * (launchR - 26), z: ls * (launchR - 26) };
+  const edgeR = launchR - 2;
+  const stackR = 17.5, stackAt = edgeR + 62 + stackR;
+  const stack = { x: lc * stackAt, z: ls * stackAt, r: stackR };
+  // the tidal islet
+  const isleR = tideR + rr(128, 150);
+  const isle = { x: Math.cos(tideA) * isleR, z: Math.sin(tideA) * isleR };
+  const isleTop = rr(10, 13);
+
+  // ---- broad shape at half resolution --------------------------------------
+  const H = new Float32Array(M * M);
+  for (let j = 0; j < M; j++) {
+    const z = -HALF + j * MC;
+    for (let i = 0; i < M; i++) {
+      const x = -HALF + i * MC;
+      const wx = warpX(x, z), wz = warpZ(x, z);
+      const rad = Math.hypot(wx, wz) + 1e-6;
+      const c = wx / rad, s = wz / rad;
+      const d = coastR(Math.atan2(wz, wx)) - rad;
+      const cl = cliffAt(c, s);
+      let h: number;
+      if (d < 0) {
+        const beach = d * 0.05;
+        const steep = -15 * smooth(0, -16, d) + d * 0.11;
+        h = lerp(beach, steep, cl);
+        if (d > -95 && cl > 0.15) {
+          const k = nC.at(x * 0.034, z * 0.034) + 0.4 * nC.at(x * 0.09, z * 0.09);
+          h = Math.max(h, lerp(-20, 7 * cl, smooth(0.5, 0.95, k)));
+        }
+        h = Math.max(h, -42);
+      } else {
+        const beach = d * 0.05 + 5 * smooth(26, 80, d);
+        const cH = cliffHAt(c, s);
+        const stepD = 8 + 9 * nC.at(x * 0.02, z * 0.02 + 90);
+        const cliff = cH * (0.62 * smooth(0, 13, d) + 0.38 * smooth(stepD, stepD + 26, d));
+        h = lerp(beach, cliff, cl);
+        const inl = smooth(25, 250, d);
+        h += inl * (15 + 25 * nC.fbm(x * 0.0062, z * 0.0062, 4));
+        // the moor: broad, rolling and open
+        const dm = Math.hypot(x - moor.x, z - moor.z);
+        h = lerp(h, 31 + 13 * nC.fbm(x * 0.011 + 9, z * 0.011, 3) + 7 * Math.exp(-((dm / 45) ** 2)), 0.85 * (1 - smooth(75, 190, dm)) * smooth(20, 110, d));
+        const d1 = Math.hypot(x - peak.x, z - peak.z) / 158, d2 = Math.hypot(x - pk2.x, z - pk2.z) / 105;
+        const rid = nB.ridged(x * 0.0058 + 7, z * 0.0058, 4);
+        if (d1 < 2.6) h += inl * 122 * Math.exp(-Math.pow(d1, 1.55) * 1.5) * lerp(1, 0.4 + 0.85 * rid, smooth(0.05, 0.5, d1));
+        if (d2 < 2.4) h += inl * pk2.h * Math.exp(-d2 * d2 * 1.45) * (0.45 + 0.75 * rid);
+      }
+      const ks = Math.hypot(x - strand.x, z - strand.z);
+      if (ks < 90) h = lerp(h, strand.h, Math.exp(-Math.pow(ks / 40, 3)));
+      const di = Math.hypot(x - isle.x, z - isle.z) + 11 * nC.at(x * 0.03 + 8, z * 0.03) + 5 * nC.at(x * 0.1, z * 0.1);
+      if (di < 90) h = Math.max(h, (isleTop + 3) * smooth(50, 24, di) + 1 - 22 * smooth(42, 90, di));
+      const hd = Math.hypot(x - head.x, z - head.z);
+      if (hd < 95 && d > 0) h = lerp(h, headH, (1 - smooth(20, 95, hd)) * smooth(0, 9, d));
+      H[j * M + i] = h;
+    }
+  }
+  // bring the summit to about 150 m whatever the noise did
+  let top = 0;
+  for (let q = 0; q < H.length; q++) top = Math.max(top, H[q]);
+  const target = rr(146, 160);
+  for (let q = 0; q < H.length; q++) if (H[q] > 45) H[q] = 45 + (H[q] - 45) * ((target - 45) / (top - 45));
+
+  erode(H, M, rng('erosion'), 60000);
+  thermal(H, M, MC, 3);
+
+  // ---- up to full resolution, with fine relief --------------------------------
+  const heights = new Float32Array(N * N);
+  upsample(H, M, heights, N);
+  const stacks: { x: number; z: number; r: number; h: number }[] = [];
+  const nStacks = 6 + Math.floor(r() * 5);
+  for (let k = 0, tries = 0; k < nStacks && tries < 200; tries++) {
+    const a = rr(150, 292) * RAD;
+    const c = Math.cos(a), s = Math.sin(a);
+    if (cliffAt(c, s) < 0.55) continue;
+    let R = 700;
+    while (R > 100 && sampleGrid(H, M, MC, c * R, s * R) < 1) R -= 4;
+    const off = 28 + r() * 85;
+    const st = { x: c * (R + off), z: s * (R + off), r: 5 + r() * 9, h: 14 + r() * 30 };
+    if (Math.max(Math.abs(st.x), Math.abs(st.z)) > HALF - 40) continue;
+    // keep the glide to the cliff light clear, and the sunset behind it
+    if (Math.hypot(st.x - stack.x, st.z - stack.z) < 85 || Math.hypot(st.x - head.x, st.z - head.z) < 85) continue;
+    if (stacks.some((o) => Math.hypot(o.x - st.x, o.z - st.z) < 34)) continue;
+    stacks.push(st);
+    k++;
+  }
+  for (let j = 0; j < N; j++) {
+    const z = -HALF + j * CELL;
+    for (let i = 0; i < N; i++) {
+      const o = j * N + i;
+      let h = heights[o];
+      if (h < -30) continue;
+      const x = -HALF + i * CELL;
+      const gx = heights[j * N + Math.min(N - 1, i + 1)] - heights[j * N + Math.max(0, i - 1)];
+      const gz = heights[Math.min(N - 1, j + 1) * N + i] - heights[Math.max(0, j - 1) * N + i];
+      const sl = Math.hypot(gx, gz) / (2 * CELL);
+      const rocky = smooth(0.55, 1.15, sl);
+      const f1 = nA.at(x * 0.11, z * 0.11), f2 = nB.at(x * 0.27, z * 0.27);
+      const calm = smooth(0.5, 6, h) * 0.75 + 0.25; // beaches stay smooth
+      h += (0.28 * calm + 1.5 * rocky) * f1 + (0.1 * calm + 0.75 * rocky) * f2;
+      if (rocky > 0 && h > 0) {
+        // bedding planes: tilted strata cut ledges into the steep faces
+        const bed = h + x * 0.07 - z * 0.05 + 1.4 * f1;
+        const st = 4.6, q = bed / st - Math.floor(bed / st);
+        h += rocky * (smooth(0.25, 0.85, q) - q) * st * 0.85;
+      }
+      heights[o] = h;
+    }
+  }
+  const column = (st: { x: number; z: number; r: number; h: number }, rough: number, foot = 0) =>
+    stampDisc(heights, st.x, st.z, st.r + 28, (x, z, h, d) => {
+      const e = d + rough * (2.6 * nC.at(x * 0.13, z * 0.13) + 1.2 * nC.at(x * 0.4, z * 0.4));
+      const tp = st.h + rough * 2.2 * nB.at(x * 0.12, z * 0.12);
+      const wall = 1 - smooth(st.r - 1, st.r + 7.5, e);
+      const skirt = (1 - smooth(st.r + 3, st.r + 24, e)) * 14 - 13 - foot;
+      return Math.max(h, wall > 0.001 ? lerp(-12, tp, wall) : -99, skirt);
+    });
+  stacks.forEach((st) => column(st, 1));
+  // clear water under the glide, then the light's own stack
+  for (let t = 14; t < 62; t += 6) {
+    stampDisc(heights, lc * (edgeR + t), ls * (edgeR + t), 30, (_x, _z, h, d) =>
+      (Math.hypot(_x, _z) < edgeR + 7 ? h : Math.min(h, lerp(-12, h, smooth(18, 30, d)))));
+  }
+  column({ x: stack.x, z: stack.z, r: stackR, h: stackTop }, 0.55, 9);
+  // a crisp lip on the launch headland
+  stampDisc(heights, head.x, head.z, 46, (x, z, h, d) => {
+    const out = x * lc + z * ls + 1.6 * nC.at(x * 0.16, z * 0.16);
+    const side = Math.abs(-x * ls + z * lc);
+    if (out < edgeR) return side < 26 ? lerp(headH + 0.35 * nA.at(x * 0.1, z * 0.1), h, Math.max(smooth(12, 26, side), smooth(24, 46, d))) : h;
+    return Math.min(h, lerp(headH, -12, smooth(edgeR, edgeR + 7, out)));
+  });
+
+  const heightAt = (x: number, z: number) => sampleTri(heights, N, CELL, x, z);
+  const p3 = (x: number, z: number): P3 => ({ x, y: heightAt(x, z), z });
+  const shoreAt = (a: number, level: number, start = 620) => {
+    const c = Math.cos(a), s = Math.sin(a);
+    let R = start;
+    while (R > 60 && !(heightAt(c * R, s * R) > level && heightAt(c * (R - 26), s * (R - 26)) > level)) R -= 1.5;
+    return R;
+  };
+  const faceTo = (from: { x: number; z: number }, to: { x: number; z: number }) => Math.atan2(to.x - from.x, to.z - from.z);
+  const flat = (x: number, z: number, r0: number, r1: number, y?: number) =>
+    flatten(heights, x, z, r0, r1, y ?? heightAt(x, z));
+
+  // ---- fixed places --------------------------------------------------------
+  const landRR = shoreAt(landA, 1.4);
+  const land = { x: Math.cos(landA) * landRR, z: Math.sin(landA) * landRR };
+  flat(land.x, land.z, 8, 26, 1.6);
+  flat(strand.x, strand.z, 11, 22);
+  // the moor light stands on the best rise near the plan point
+  {
+    let bv = -1e9, bx = moor.x, bz = moor.z;
+    for (let k = 0; k < 90; k++) {
+      const a = r() * TAU, R = r() * 45, x = moor.x + Math.cos(a) * R, z = moor.z + Math.sin(a) * R;
+      const v = heightAt(x, z) - R * 0.1;
+      if (v > bv) { bv = v; bx = x; bz = z; }
+    }
+    moor.x = bx; moor.z = bz;
+    flat(bx, bz, 11, 30, bv + 0.6);
+  }
+  flat(stack.x, stack.z, stackR - 4, stackR + 1, stackTop);
+  flat(isle.x, isle.z, 13, 26, isleTop);
+  let sum: P3 = { x: 0, y: -99, z: 0 };
+  for (let j = 0; j < N; j += 2) for (let i = 0; i < N; i += 2) {
+    const h = heights[j * N + i];
+    if (h > sum.y) sum = { x: -HALF + i * CELL, y: h, z: -HALF + j * CELL };
+  }
+  flat(sum.x, sum.z, 12.5, 40, sum.y - 3.5);
+
+  const tc = Math.cos(tideA), ts = Math.sin(tideA);
+  const chR = shoreAt(tideA, 0.6, tideR + 45) - 24;
+  const chime = { x: tc * chR, z: ts * chR };
+  const chY = clamp(heightAt(chime.x, chime.z), 2.6, 4.6);
+  flat(chime.x, chime.z, 11, 30, chY);
+
+  // ---- the seabed walk ---------------------------------------------------------
+  const splat = new Uint8Array(M * M * 4);
+  const seaPts: P3[] = [];
+  {
+    const dx = isle.x - chime.x, dz = isle.z - chime.z, L = Math.hypot(dx, dz);
+    const bend = (r() < 0.5 ? -1 : 1) * L * 0.1;
+    const n = Math.round(L / 5);
+    const yard = 11.5, y0 = chY, ph = r() * TAU;
+    for (let k = 0; k <= n; k++) {
+      const t = k / n, s = t * L;
+      const b = Math.sin(t * Math.PI) * bend + Math.sin(t * TAU * 1.5) * 2.2 * Math.sin(t * Math.PI);
+      const bed = -2.25 + 0.55 * Math.sin(t * 13 + ph);
+      const down = lerp(y0, bed, smooth(10, 42, s));
+      const up = lerp(isleTop, bed, clamp((L - s - yard) / 32, 0, 1));
+      const y = L - s < yard + 32 ? up : down;
+      seaPts.push({ x: chime.x + dx * t - (dz / L) * b, y, z: chime.z + dz * t + (dx / L) * b });
+    }
+    const mid = seaPts.filter((_, k) => { const s = (k / n) * L; return s > 14 && L - s > yard + 20; });
+    stampPath(heights, null, mid, 8.2, 15);
+    stampPath(heights, null, seaPts, 2.4, 6);
+  }
+
+  // ---- footpaths ----------------------------------------------------------------
+  const routes: PPath[] = [];
+  const G = 257, GC = SIZE / (G - 1);
+  const onPath = new Float32Array(N * N); // 1 where a finished path already sets the height
+  const paint = (pts: P3[], core: number) => stampPath(onPath, null, pts.map((p) => ({ ...p, y: 1 })), core, 0.01);
+  const keep: { x: number; z: number; r: number }[] = [
+    { ...strand, r: 5.5 }, { ...moor, r: 5.5 }, { x: sum.x, z: sum.z, r: 5.5 }, { ...isle, r: 6 },
+  ];
+  const carve = (from: P3, to: P3, names?: [string, string]) => {
+    let raw = simplify(dijkstra(heightAt, G, GC, from, to, (x, z) => sampleTri(onPath, N, CELL, x, z) > 0.5,
+      (x, z) => keep.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + 1.5)));
+    raw = resample(chaikin(chaikin(raw)), 2.5);
+    const pts = raw.map((p) => p3(p.x, p.z));
+    const n = pts.length, fixed = pts.map((p, k) => k === 0 || k === n - 1 || sampleTri(onPath, N, CELL, p.x, p.z) > 0.5);
+    const y = pts.map((p, k) => (fixed[k] ? p.y : Math.max(p.y, 1.1)));
+    const gap = pts.map((p, k) => (k ? Math.max(0.4, Math.hypot(p.x - pts[k - 1].x, p.z - pts[k - 1].z)) : 1));
+    for (let it = 0; it < 26; it++) for (let k = 1; k < n - 1; k++) if (!fixed[k]) y[k] = lerp(y[k], (y[k - 1] + y[k + 1]) / 2, 0.5);
+    for (let it = 0; it < 400; it++) {
+      let worst = 0;
+      const fwd = it % 2 === 0;
+      for (let q = 1; q < n; q++) {
+        const k = fwd ? q : n - q, cap = gap[k] * 0.47, d = y[k] - y[k - 1], ex = Math.abs(d) - cap;
+        if (ex <= 0) continue;
+        worst = Math.max(worst, ex);
+        const e = ex * Math.sign(d), a = fixed[k], b = fixed[k - 1];
+        if (!a && !b) { y[k] -= e / 2; y[k - 1] += e / 2; } else if (!a) y[k] -= e; else if (!b) y[k - 1] += e;
+      }
+      if (worst < 0.02) break;
+    }
+    pts.forEach((p, k) => { p.y = y[k]; });
+    const main = !!names;
+    // carve along the same corners the route is published with
+    const line = thin(pts);
+    stampPath(heights, splat, line, main ? 1.9 : 1.1, main ? 6.5 : 4);
+    paint(line, main ? 2 : 1.2);
+    if (names) routes.push({ from: names[0], to: names[1], points: line });
+    if (main) easeSteep(heights, line);
+    return line;
+  };
+  const doorR = 7;
+  const toward = (c: { x: number; z: number }, t: { x: number; z: number }, d: number) => {
+    const l = Math.hypot(t.x - c.x, t.z - c.z);
+    return p3(c.x + ((t.x - c.x) / l) * d, c.z + ((t.z - c.z) / l) * d);
+  };
+  const landP = p3(land.x, land.z);
+  const strandDoor = toward(strand, land, doorR);
+  const moorDoor = toward(moor, strand, doorR);
+  const launchP = p3(lc * (edgeR - 2.6), ls * (edgeR - 2.6));
+  const chimeP = toward(chime, sum, 0.01);
+  const sumDoor = toward(sum, { x: lerp(chime.x, land.x, 0.35), z: lerp(chime.z, land.z, 0.35) }, doorR);
+  carve(landP, strandDoor, ['landing', 'strand']);
+  carve(strandDoor, moorDoor, ['strand', 'moor']);
+  carve(moorDoor, launchP, ['moor', 'launch']);
+  carve(moorDoor, chimeP, ['moor', 'chimes']);
+  routes.push({ from: 'chimes', to: 'tide', points: seaPts });
+  carve(chimeP, sumDoor, ['chimes', 'summit']);
+  const route = (to: string) => routes.find((q) => q.to === to)!.points;
+
+  // ---- lighthouses ------------------------------------------------------------------
+  const lights: PLight[] = [];
+  const addLight = (id: PLightId, c: { x: number; z: number }, door: P3, tower: number, radius: number, look: number) => {
+    const y = heightAt(c.x, c.z), gy = y + tower, out = 2.55;
+    lights.push({
+      id, tower, radius, base: { x: c.x, y, z: c.z }, position: door, yaw: faceTo(door, c),
+      lamp: { x: c.x, y: gy + LAMP_ABOVE_GALLERY, z: c.z },
+      gallery: { position: { x: c.x + Math.sin(look) * out, y: gy, z: c.z + Math.cos(look) * out }, yaw: look },
+    });
+  };
+  addLight('strand', strand, strandDoor, 16, 3.3, faceTo(strand, moor));
+  addLight('moor', moor, moorDoor, 14, 3.6, faceTo(moor, head));
+  const cliffDoor = toward(stack, head, doorR);
+  addLight('cliff', stack, cliffDoor, 30, 3.5, faceTo(stack, head));
+  const tideDoor = toward(isle, seaPts[seaPts.length - 5], doorR);
+  addLight('tide', isle, tideDoor, 27, 4.1, faceTo(isle, sum));
+  addLight('summit', sum, sumDoor, 19, 4.4, faceTo(sum, land));
+
+  // ---- small places beside the way --------------------------------------------------------
+  const used: { x: number; z: number; r: number }[] = [
+    { ...strand, r: 14 }, { ...moor, r: 14 }, { x: sum.x, z: sum.z, r: 14 }, { ...isle, r: 13 },
+    { ...chime, r: 13 }, { x: land.x, z: land.z, r: 7 }, { x: launchP.x, z: launchP.z, r: 6 }, { x: stack.x, z: stack.z, r: 5 },
+  ];
+  const clearOf = (x: number, z: number, rad: number) => used.every((u) => Math.hypot(u.x - x, u.z - z) > u.r + rad);
+  const offPath = (x: number, z: number, rad: number) => {
+    let m = 0;
+    for (let k = 0; k < 8; k++) m = Math.max(m, sampleTri(onPath, N, CELL, x + rad * Math.cos(k * 0.785), z + rad * Math.sin(k * 0.785)));
+    return m < 0.3 && sampleTri(onPath, N, CELL, x, z) < 0.3;
+  };
+  const tilt = (x: number, z: number, e: number) =>
+    Math.hypot(heightAt(x + e, z) - heightAt(x - e, z), heightAt(x, z + e) - heightAt(x, z - e)) / (2 * e);
+  const westWind = Math.PI * 1.5; // yaw the gales come from: the west
+
+  const braziers: PBrazier[] = [];
+  const addBrazier = (x: number, z: number, look: { x: number; z: number }, plain: boolean) => {
+    // bowl at x,z; the player stands 1.7 m from it on the path side
+    const y0 = heightAt(x, z);
+    const yaw = faceTo(look, { x, z }), px = x - Math.sin(yaw) * 1.7, pz = z - Math.cos(yaw) * 1.7;
+    softenKeep(heights, onPath, x, z, 3.6, 7.5, y0);
+    const by = heightAt(x, z);
+    braziers.push({ position: p3(px, pz), yaw, bowl: { x, y: by + (plain ? 0.35 : 0.95), z }, back: yaw, plain });
+    used.push({ x, z, r: 5.5 });
+  };
+  const besidePath = (pts: P3[], t: number, off: number) => {
+    // best level spot near fraction t of the route, to one side of it
+    let bx = 0, bz = 0, bv = -1e9, look = pts[0];
+    const span = Math.max(3, Math.floor(pts.length * 0.1));
+    for (let q = -span; q <= span; q++) for (const sd of [-1, 1]) {
+      const k = clamp(Math.round(t * pts.length) + q, 2, pts.length - 3), a = pts[k - 1], b = pts[k + 1];
+      const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      const x = pts[k].x - ((b.z - a.z) / l) * off * sd, z = pts[k].z + ((b.x - a.x) / l) * off * sd;
+      if (!offPath(x, z, 1.6) || !clearOf(x, z, 5)) continue;
+      const v = -tilt(x, z, 3) * 14 - Math.abs(q) / span - Math.abs(heightAt(x, z) - pts[k].y) * 1.5 + (heightAt(x, z) < 1 ? -50 : 0);
+      if (v > bv) { bv = v; bx = x; bz = z; look = pts[k]; }
+    }
+    if (bv > -1e8) addBrazier(bx, bz, look, false);
+  };
+  {
+    // the driftwood fire, a few steps up the beach
+    const q = route('strand')[2];
+    const side = 4.2, f = { x: land.x + li.x * 7 - lt.x * side, z: land.z + li.z * 7 - lt.z * side };
+    addBrazier(f.x, f.z, q ?? landP, true);
+  }
+  besidePath(route('moor'), 0.52, 4.6);
+  besidePath(route('launch'), 0.42, 4.6);
+  {
+    const b = { x: launchP.x - lc * 8 - ls * 5.5, z: launchP.z - ls * 8 + lc * 5.5 };
+    addBrazier(b.x, b.z, { x: launchP.x - lc * 8, z: launchP.z - ls * 8 }, false);
+    const w = { x: stack.x - lc * 3 + ls * 10, z: stack.z - ls * 3 - lc * 10 };
+    addBrazier(w.x, w.z, stack, false);
+  }
+  besidePath(route('chimes'), 0.26, 4.6);
+  besidePath(route('chimes'), 0.52, 4.6);
+  besidePath(route('chimes'), 0.78, 4.6);
+  besidePath(route('chimes'), 0.97, 4.6);
+  besidePath(route('summit'), 0.38, 4.6);
+  besidePath(route('summit'), 0.72, 4.6);
+
+  // ---- ruins, one for each page ----------------------------------------------------------------
+  const ruins: Ruin[] = [];
+  const addRuin = (kind: RuinKind, radius: number, around: { x: number; z: number }, reach: number, score: (x: number, z: number, h: number) => number, link: boolean, level = 0.72) => {
+    let bx = around.x, bz = around.z, bv = -1e9;
+    for (let k = 0; k < 420; k++) {
+      const a = r() * TAU, R = Math.sqrt(r()) * reach * (1 + k / 420);
+      const x = around.x + Math.cos(a) * R, z = around.z + Math.sin(a) * R, h = heightAt(x, z);
+      if (h < 0.4 || !clearOf(x, z, radius + 3) || !offPath(x, z, radius * 0.8)) continue;
+      const v = score(x, z, h) - tilt(x, z, radius * 0.8) * 55 - (R / reach) * 2;
+      if (v > bv) { bv = v; bx = x; bz = z; }
+    }
+    if (level > 0) soften(heights, bx, bz, radius, radius + 14, level, onPath);
+    const yaw = r() * TAU;
+    ruins.push({ kind, position: p3(bx, bz), yaw, radius, page: { position: p3(bx, bz), yaw } });
+    used.push({ x: bx, z: bz, r: radius });
+    return { x: bx, z: bz, link };
+  };
+  const at = (pts: P3[], t: number) => pts[Math.round(clamp(t, 0, 1) * (pts.length - 1))];
+  const along = (d: number, up: number) => ({ x: land.x + lt.x * d + li.x * up, z: land.z + lt.z * d + li.z * up });
+  const links: { x: number; z: number; link: boolean; r: number }[] = [];
+  const R = (...a: Parameters<typeof addRuin>) => { links.push({ ...addRuin(...a), r: a[1] }); };
+  R('wreck', 8, along(-52, 1), 26, (_x, _z, h) => -Math.abs(h - 1.3) * 4, false, 0.5);
+  R('boathouse', 6, along(62, 14), 34, (_x, _z, h) => -Math.abs(h - 3) * 3, false);
+  R('village', 21, at(route('moor'), 0.5), 85, (_x, _z, h) => -Math.abs(h - 24) * 0.15, true);
+  R('stones', 11, moor, 95, (x, z) => prominence(heightAt, x, z) * 0.7, true, 0.85);
+  R('sheepfold', 12, at(route('launch'), 0.35), 90, () => 0, true);
+  R('monastery', 16, at(route('launch'), 0.8), 100, (x, z, h) => (h > 30 ? 3 : 0) - Math.hypot(x, z) * -0.01, true);
+  R('lookout', 5, { x: lc * (launchR - 45) - ls * 90, z: ls * (launchR - 45) + lc * 90 }, 60, (x, z, h) => h * 0.12 + Math.hypot(x, z) * 0.03, false);
+  R('towerhouse', 9, at(route('chimes'), 0.45), 85, (x, z) => prominence(heightAt, x, z) * 0.9, true);
+  R('graveyard', 11, at(route('chimes'), 0.86), 80, (_x, _z, h) => -Math.abs(h - 12) * 0.6, true);
+  // on the islet, clear of the seabed path
+  {
+    const a = Math.atan2(isle.z - seaPts[seaPts.length - 6].z, isle.x - seaPts[seaPts.length - 6].x);
+    const x = isle.x + Math.cos(a + 0.5) * 18, z = isle.z + Math.sin(a + 0.5) * 18;
+    flat(x, z, 4.5, 9, Math.max(4, heightAt(x, z)));
+    ruins.push({ kind: 'hulk', position: p3(x, z), yaw: r() * TAU, radius: 4, page: { position: p3(x, z), yaw: 0 } });
+    used.push({ x, z, r: 4 });
+  }
+  R('well', 6, at(route('summit'), 0.34), 70, (x, z) => -prominence(heightAt, x, z) * 0.5, true);
+  {
+    // a cairn just below the top, looking out over everything
+    const a = Math.atan2(sum.z - sumDoor.z, sum.x - sumDoor.x);
+    let bx = 0, bz = 0, bv = -1e9;
+    for (let k = -9; k <= 9; k++) for (const rad of [19, 23, 27]) {
+      const x = sum.x + Math.cos(a + k * 0.16) * rad, z = sum.z + Math.sin(a + k * 0.16) * rad;
+      const v = -Math.abs(sum.y - 4.5 - heightAt(x, z)) - Math.abs(k) * 0.2 - (offPath(x, z, 3) ? 0 : 40);
+      if (v > bv) { bv = v; bx = x; bz = z; }
+    }
+    softenKeep(heights, onPath, bx, bz, 3.4, 8, Math.max(heightAt(bx, bz), sum.y - 9));
+    ruins.push({ kind: 'cairn', position: p3(bx, bz), yaw: faceTo(sum, { x: bx, z: bz }), radius: 3.5, page: { position: p3(bx, bz), yaw: 0 } });
+    used.push({ x: bx, z: bz, r: 4 });
+  }
+  // side trails to the bigger places
+  for (const l of links) if (l.link) {
+    let bd = 1e9, bp = landP;
+    for (const q of routes) if (q.to !== 'tide') for (const p of q.points) {
+      const d = Math.hypot(p.x - l.x, p.z - l.z);
+      if (d < bd) { bd = d; bp = p; }
+    }
+    if (bd < l.r + 6 || bd > 220) continue;
+    const stop = toward(l, bp, l.r * 0.8);
+    carve(p3(bp.x, bp.z), stop);
+  }
+
+  // ---- shards: bare turf round the moor light -----------------------------------------------------
+  const shards: PSpot[] = [];
+  const sh0 = r() * TAU;
+  for (let k = 0; k < 3; k++) {
+    let bx = moor.x, bz = moor.z, bv = -1e9;
+    for (let q = 0; q < 160; q++) {
+      const a = sh0 + (k * TAU) / 3 + rr(-0.75, 0.75), R = rr(38, 88);
+      const x = moor.x + Math.cos(a) * R, z = moor.z + Math.sin(a) * R, h = heightAt(x, z);
+      if (h < 8 || !clearOf(x, z, 4) || !offPath(x, z, 2.5)) continue;
+      const v = -tilt(x, z, 2.5) * 12 + r();
+      if (v > bv) { bv = v; bx = x; bz = z; }
+    }
+    softenKeep(heights, onPath, bx, bz, 2, 5, heightAt(bx, bz));
+    shards.push({ position: p3(bx, bz), yaw: r() * TAU });
+    used.push({ x: bx, z: bz, r: 4 });
+  }
+
+  // ---- final heights for everything placed before the last digging ------------------------------------
+  const settle = (p: P3) => { p.y = heightAt(p.x, p.z); };
+  for (const q of routes) q.points.forEach(settle);
+  for (const l of lights) settle(l.position);
+  for (const b of braziers) { settle(b.position); b.bowl.y = heightAt(b.bowl.x, b.bowl.z) + (b.plain ? 0.35 : 0.95); }
+  for (const s of shards) settle(s.position);
+  for (const q of ruins) {
+    settle(q.position);
+    q.page = pageSpot(q, heightAt);
+  }
+
+  const chimes: PSites['chimes'] = [];
+  const chYaw = faceTo(chime, isle);
+  for (let k = 0; k < 4; k++) {
+    // an open arc, so the way down to the sea stays clear between them
+    const a = chYaw + [-1.95, -0.72, 0.72, 1.95][k], R = 7.2;
+    const x = chime.x + Math.sin(a) * R, z = chime.z + Math.cos(a) * R;
+    const pos = p3(chime.x + Math.sin(a) * (R - 1.7), chime.z + Math.cos(a) * (R - 1.7));
+    chimes.push({ position: pos, yaw: a, top: { x, y: heightAt(x, z) + [2.9, 2.3, 2.6, 3.3][k], z } });
+  }
+
+  // ---- ground cover masks ---------------------------------------------------------------
+  const low = new Float32Array(M * M);
+  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) low[j * M + i] = heights[j * 2 * N + i * 2];
+  const blur = boxBlur(boxBlur(low, M, 3), M, 3);
+  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+    const o = j * M + i, h = low[o];
+    const x = -HALF + i * MC, z = -HALF + j * MC;
+    const n1 = nB.fbm(x * 0.0115 + 60, z * 0.0115, 3), n2 = nC.at(x * 0.045, z * 0.045);
+    const dm = Math.hypot(x - moor.x, z - moor.z);
+    const wild = 0.42 * (1 - smooth(60, 230, dm)) + smooth(45, 95, h) * 0.45;
+    splat[o * 4 + 1] = 255 * clamp(smooth(-0.02, 0.4, n1 * 0.9 + n2 * 0.2 - 0.16 + wild), 0, 1);
+    const c = Math.atan2(z, x), cl = cliffAt(Math.cos(c), Math.sin(c));
+    splat[o * 4 + 2] = 255 * clamp(smooth(5.4 - cl * 2.5, 2.3 - cl, h + n2 * 0.9), 0, 1);
+    splat[o * 4 + 3] = clamp(128 + (h - blur[o]) * 26, 0, 255);
+  }
+
+  const splatAt = (x: number, z: number, ch: number) => {
+    const fx = clamp((x + HALF) / MC, 0, M - 1.001), fz = clamp((z + HALF) / MC, 0, M - 1.001);
+    const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, o = (j * M + i) * 4 + ch;
+    return (lerp(lerp(splat[o], splat[o + 4], u), lerp(splat[o + M * 4], splat[o + M * 4 + 4], u), v)) / 255;
+  };
+  const normalAt = (x: number, z: number, out: P3 = { x: 0, y: 1, z: 0 }) => {
+    const e = CELL;
+    const nx = heightAt(x - e, z) - heightAt(x + e, z), nz = heightAt(x, z - e) - heightAt(x, z + e);
+    const l = 1 / Math.hypot(nx, 2 * e, nz);
+    out.x = nx * l; out.y = 2 * e * l; out.z = nz * l;
+    return out;
+  };
+  const tmp: P3 = { x: 0, y: 1, z: 0 };
+  const slopeAt = (x: number, z: number) => 1 - normalAt(x, z, tmp).y;
+  const biomeAt = (x: number, z: number): Biome => {
+    const h = heightAt(x, z);
+    if (h < 0) return h > -4 && Math.hypot(x - (isle.x + chime.x) / 2, z - (isle.z + chime.z) / 2) < 95 ? 'seabed' : 'sea';
+    const sl = slopeAt(x, z);
+    if (sl > 0.4) return 'cliff';
+    if (h > 100) return 'summit';
+    if (sl > 0.24) return 'rock';
+    if (splatAt(x, z, 2) > 0.5) return 'beach';
+    return splatAt(x, z, 1) > 0.5 ? 'moor' : 'meadow';
+  };
+
+  return {
+    heights, splat, heightAt, normalAt, slopeAt, biomeAt,
+    pathAt: (x, z) => splatAt(x, z, 0),
+    heathAt: (x, z) => splatAt(x, z, 1),
+    sites: {
+      // up the beach, turned a little toward the strand light so both it and the summit are in view
+      landing: { position: p3(land.x, land.z), yaw: lerpAngle(faceTo(land, sum), faceTo(land, strand), 0.42) },
+      lighthouses: lights, braziers, pages: ruins.map((q) => q.page), shards, chimes,
+      launch: { position: p3(launchP.x, launchP.z), yaw: faceTo(launchP, stack) },
+      paths: routes,
+    },
+    ruins, stack, islet: isle,
+  };
+}
+
+/** Where the page lies in each kind of ruin, in the ruin's own frame (x right, z forward, metres). */
+const PAGE_AT: Record<RuinKind, [number, number, number]> = {
+  wreck: [4.6, 0, -Math.PI / 2], boathouse: [0, 4.2, Math.PI], village: [0, 0, 0], stones: [0, 1.8, Math.PI],
+  sheepfold: [0, 0, 0], monastery: [0, 1, Math.PI], lookout: [0, 1.6, 0], towerhouse: [0, 0, Math.PI],
+  graveyard: [0, 2.4, Math.PI], hulk: [0, 2, Math.PI], well: [0, 2.3, Math.PI], cairn: [0, -2.2, 0],
+};
+function pageSpot(q: Ruin, hAt: (x: number, z: number) => number): PSpot {
+  const [a, b, w] = PAGE_AT[q.kind], c = Math.cos(q.yaw), s = Math.sin(q.yaw);
+  const x = q.position.x + a * c + b * s, z = q.position.z - a * s + b * c;
+  return { position: { x, y: hAt(x, z), z }, yaw: q.yaw + w };
+}
+function lerpAngle(a: number, b: number, t: number) {
+  const d = Math.atan2(Math.sin(b - a), Math.cos(b - a));
+  return a + d * t;
+}
+/** Contract: a point every 4 to 8 m */
+function thin(p: P3[]) {
+  const o = [p[0]];
+  for (let i = 1; i < p.length - 1; i++) {
+    const q = o[o.length - 1], e = p[p.length - 1];
+    if (Math.hypot(p[i].x - q.x, p[i].z - q.z) >= 4.6 && Math.hypot(p[i].x - e.x, p[i].z - e.z) >= 2.5) o.push(p[i]);
+  }
+  o.push(p[p.length - 1]);
+  return o;
+}
+
+// ------------------------------------------------------------------ helpers
+
+function sampleGrid(h: Float32Array, n: number, cell: number, x: number, z: number) {
+  const fx = clamp((x + HALF) / cell, 0, n - 1.001), fz = clamp((z + HALF) / cell, 0, n - 1.001);
+  const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, o = j * n + i;
+  return lerp(lerp(h[o], h[o + 1], u), lerp(h[o + n], h[o + n + 1], u), v);
+}
+
+/** Exactly the surface the nearest terrain mesh draws (same triangle split). */
+function sampleTri(h: Float32Array, n: number, cell: number, x: number, z: number) {
+  const fx = (x + HALF) / cell, fz = (z + HALF) / cell;
+  if (!(fx >= 0 && fz >= 0 && fx < n - 1 && fz < n - 1)) return -42;
+  const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, o = j * n + i;
+  const a = h[o], b = h[o + 1], c = h[o + n], d = h[o + n + 1];
+  return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+}
+
+function prominence(hAt: (x: number, z: number) => number, x: number, z: number) {
+  let s = 0;
+  for (let k = 0; k < 8; k++) s += hAt(x + 45 * Math.cos((k * Math.PI) / 4), z + 45 * Math.sin((k * Math.PI) / 4));
+  return hAt(x, z) - s / 8;
+}
+
+function upsample(src: Float32Array, m: number, dst: Float32Array, n: number) {
+  // Catmull-Rom to exactly double resolution
+  const at = (i: number, j: number) => src[clamp(j, 0, m - 1) * m + clamp(i, 0, m - 1)];
+  for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) dst[j * 2 * n + i * 2] = at(i, j);
+  for (let j = 0; j < m; j++) for (let i = 0; i < m - 1; i++)
+    dst[j * 2 * n + i * 2 + 1] = (9 * (at(i, j) + at(i + 1, j)) - at(i - 1, j) - at(i + 2, j)) / 16;
+  for (let j = 0; j < m - 1; j++) {
+    const j0 = Math.max(0, j - 1) * 2 * n, j1 = j * 2 * n, j2 = (j + 1) * 2 * n, j3 = Math.min(m - 1, j + 2) * 2 * n;
+    const o = (j * 2 + 1) * n;
+    for (let i = 0; i < n; i++) dst[o + i] = (9 * (dst[j1 + i] + dst[j2 + i]) - dst[j0 + i] - dst[j3 + i]) / 16;
+  }
+}
+
+function stampDisc(h: Float32Array, cx: number, cz: number, rad: number, f: (x: number, z: number, h: number, d: number) => number) {
+  const i0 = Math.max(0, Math.floor((cx - rad + HALF) / CELL)), i1 = Math.min(N - 1, Math.ceil((cx + rad + HALF) / CELL));
+  const j0 = Math.max(0, Math.floor((cz - rad + HALF) / CELL)), j1 = Math.min(N - 1, Math.ceil((cz + rad + HALF) / CELL));
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const x = -HALF + i * CELL, z = -HALF + j * CELL, d = Math.hypot(x - cx, z - cz);
+    if (d < rad) h[j * N + i] = f(x, z, h[j * N + i], d);
+  }
+}
+function flatten(h: Float32Array, x: number, z: number, r0: number, r1: number, y: number) {
+  stampDisc(h, x, z, r1, (_x, _z, old, d) => lerp(y, old, smooth(r0, r1, d)));
+}
+/** Pull the ground toward its local plane: levels a site but keeps its lie. */
+function soften(h: Float32Array, x: number, z: number, r0: number, r1: number, k: number, keep: Float32Array) {
+  let sy = 0, sxx = 0, sxy = 0, szy = 0, n = 0;
+  stampDisc(h, x, z, r0, (px, pz, old) => {
+    const dx = px - x, dz = pz - z;
+    sy += old; sxx += dx * dx; sxy += dx * old; szy += dz * old; n++;
+    return old;
+  });
+  const y = sy / n, gx = clamp(sxy / sxx, -0.16, 0.16), gz = clamp(szy / sxx, -0.16, 0.16);
+  stampDisc(h, x, z, r1, (px, pz, old, d) =>
+    lerp(old, y + gx * (px - x) + gz * (pz - z), k * (1 - smooth(r0, r1, d)) * (1 - near01(keep, px, pz))));
+}
+/** Level a small spot without moving any path that is already there. */
+function softenKeep(h: Float32Array, keep: Float32Array, x: number, z: number, r0: number, r1: number, y: number) {
+  stampDisc(h, x, z, r1, (px, pz, old, d) => lerp(old, y, (1 - smooth(r0, r1, d)) * (1 - near01(keep, px, pz))));
+}
+/** Where a trail is still too steep (tight switchbacks), wear the ground down around it. */
+function easeSteep(h: Float32Array, line: P3[]) {
+  for (let it = 0; it < 14; it++) {
+    let bad = 0;
+    for (let k = 1; k < line.length; k++) for (let t = 0; t < 1; t += 0.2) {
+      const x = lerp(line[k - 1].x, line[k].x, t), z = lerp(line[k - 1].z, line[k].z, t), e = CELL;
+      const gx = sampleTri(h, N, CELL, x + e, z) - sampleTri(h, N, CELL, x - e, z);
+      const gz = sampleTri(h, N, CELL, x, z + e) - sampleTri(h, N, CELL, x, z - e);
+      if (Math.hypot(gx, gz) / (2 * e) < 0.57) continue;
+      bad++;
+      let s = 0, n = 0;
+      stampDisc(h, x, z, 4.6, (_x, _z, old) => { s += old; n++; return old; });
+      const mean = s / n;
+      stampDisc(h, x, z, 4.6, (px, pz, old, d) => {
+        // toward the average plane along the trail, not flat
+        const tx = line[k].x - line[k - 1].x, tz = line[k].z - line[k - 1].z, l = Math.hypot(tx, tz) || 1;
+        const g = clamp((line[k].y - line[k - 1].y) / l, -0.47, 0.47);
+        const y = mean + g * (((px - x) * tx + (pz - z) * tz) / l);
+        return lerp(old, y, 0.3 * (1 - smooth(1.5, 4.6, d)));
+      });
+    }
+    if (!bad) break;
+  }
+}
+/** 1 on a path, fading to 0 about three cells away */
+function near01(keep: Float32Array, x: number, z: number) {
+  let m = 0;
+  for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) {
+    if (sampleTri(keep, N, CELL, x + a * CELL, z + b * CELL) > 0.5) m = Math.max(m, 1 - (Math.max(Math.abs(a), Math.abs(b)) - 1) / 3);
+  }
+  return Math.min(1, m);
+}
+
+function stampPath(h: Float32Array | null, splat: Uint8Array | null, pts: P3[], core: number, fall: number) {
+  // Distance field to the polyline over the touched cells, then one blend per cell
+  const stamp = (n: number, cell: number, reach: number, put: (o: number, d: number, y: number) => void) => {
+    // nearby legs share the height by closeness, so switchback corners stay smooth
+    const best = new Map<number, [number, number, number]>();
+    for (let k = 1; k < pts.length; k++) {
+      const a = pts[k - 1], b = pts[k], dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz || 1e-6;
+      const i0 = Math.floor((Math.min(a.x, b.x) - reach + HALF) / cell), i1 = Math.ceil((Math.max(a.x, b.x) + reach + HALF) / cell);
+      const j0 = Math.floor((Math.min(a.z, b.z) - reach + HALF) / cell), j1 = Math.ceil((Math.max(a.z, b.z) + reach + HALF) / cell);
+      for (let j = Math.max(0, j0); j <= Math.min(n - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(n - 1, i1); i++) {
+        const px = -HALF + i * cell - a.x, pz = -HALF + j * cell - a.z;
+        const t = clamp((px * dx + pz * dz) / l2, 0, 1);
+        const d = Math.hypot(px - dx * t, pz - dz * t);
+        if (d > reach) continue;
+        const o = j * n + i, q = best.get(o);
+        const w = 1 / (d + 0.35) ** 4, y = a.y + (b.y - a.y) * t;
+        if (!q) best.set(o, [d, w, w * y]);
+        else { q[0] = Math.min(q[0], d); q[1] += w; q[2] += w * y; }
+      }
+    }
+    best.forEach((q, o) => put(o, q[0], q[2] / q[1]));
+  };
+  if (h) stamp(N, CELL, core + fall, (o, d, y) => { h[o] = lerp(y, h[o], smooth(core, core + fall, d)); });
+  if (splat) stamp(M, MC, core + 2.2, (o, d) => {
+    splat[o * 4] = Math.max(splat[o * 4], 255 * (1 - smooth(core * 0.35, core + 2.2, d)));
+  });
+}
+
+function boxBlur(a: Float32Array, n: number, r: number) {
+  const t = new Float32Array(a.length), o = new Float32Array(a.length), w = 1 / (2 * r + 1);
+  for (let j = 0; j < n; j++) {
+    let s = 0;
+    for (let i = -r; i <= r; i++) s += a[j * n + clamp(i, 0, n - 1)];
+    for (let i = 0; i < n; i++) {
+      t[j * n + i] = s * w;
+      s += a[j * n + Math.min(n - 1, i + r + 1)] - a[j * n + Math.max(0, i - r)];
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    let s = 0;
+    for (let j = -r; j <= r; j++) s += t[clamp(j, 0, n - 1) * n + i];
+    for (let j = 0; j < n; j++) {
+      o[j * n + i] = s * w;
+      s += t[Math.min(n - 1, j + r + 1) * n + i] - t[Math.max(0, j - r) * n + i];
+    }
+  }
+  return o;
+}
+
+/** Droplet erosion: cuts gullies and lays down fans. */
+function erode(h: Float32Array, n: number, rand: Rand, drops: number) {
+  for (let q = 0; q < drops; q++) {
+    let x = 2 + rand() * (n - 5), y = 2 + rand() * (n - 5);
+    if (h[(y | 0) * n + (x | 0)] < 2) continue;
+    let dx = 0, dy = 0, speed = 1, water = 1, sed = 0;
+    for (let life = 0; life < 34; life++) {
+      const i = x | 0, j = y | 0, u = x - i, v = y - j, o = j * n + i;
+      const a = h[o], b = h[o + 1], c = h[o + n], d = h[o + n + 1];
+      const gx = (b - a) * (1 - v) + (d - c) * v, gy = (c - a) * (1 - u) + (d - b) * u;
+      const h0 = a * (1 - u) * (1 - v) + b * u * (1 - v) + c * (1 - u) * v + d * u * v;
+      dx = dx * 0.12 - gx * 0.88; dy = dy * 0.12 - gy * 0.88;
+      const l = Math.hypot(dx, dy);
+      if (l < 1e-5) break;
+      dx /= l; dy /= l;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 1 || ny < 1 || nx >= n - 2 || ny >= n - 2) break;
+      const dh = sampleRaw(h, n, nx, ny) - h0;
+      const cap = Math.max(-dh, 0.02) * speed * water * 3.2;
+      if (sed > cap || dh > 0) {
+        const dep = dh > 0 ? Math.min(dh, sed) : (sed - cap) * 0.3;
+        sed -= dep;
+        h[o] += dep * (1 - u) * (1 - v); h[o + 1] += dep * u * (1 - v);
+        h[o + n] += dep * (1 - u) * v; h[o + n + 1] += dep * u * v;
+      } else {
+        const er = Math.min((cap - sed) * 0.22, -dh);
+        // spread over a 3x3 patch so channels are not one cell wide
+        for (let jj = -1; jj <= 1; jj++) for (let ii = -1; ii <= 1; ii++) {
+          const w = ii === 0 && jj === 0 ? 0.28 : ii === 0 || jj === 0 ? 0.12 : 0.06;
+          h[o + jj * n + ii] -= er * w;
+        }
+        sed += er;
+      }
+      speed = Math.min(6, Math.sqrt(Math.max(0, speed * speed - dh * 1.6)));
+      water *= 0.975;
+      x = nx; y = ny;
+      if (h[(y | 0) * n + (x | 0)] < -3) break;
+    }
+  }
+}
+function sampleRaw(h: Float32Array, n: number, x: number, y: number) {
+  const i = x | 0, j = y | 0, u = x - i, v = y - j, o = j * n + i;
+  return (h[o] * (1 - u) + h[o + 1] * u) * (1 - v) + (h[o + n] * (1 - u) + h[o + n + 1] * u) * v;
+}
+/** Knock single-cell spikes and pits off, leave real cliffs alone. */
+function thermal(h: Float32Array, n: number, cell: number, its: number) {
+  for (let t = 0; t < its; t++) for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) {
+    const o = j * n + i;
+    const avg = (h[o - 1] + h[o + 1] + h[o - n] + h[o + n]) / 4;
+    const e = h[o] - avg;
+    if (Math.abs(e) > cell * 0.35) h[o] -= e * 0.4;
+    else h[o] -= e * 0.08;
+  }
+}
+
+type P2 = { x: number; z: number };
+/** Cheapest walk from a to b: hates steep ground and water, likes trails that exist. */
+function dijkstra(hAt: (x: number, z: number) => number, g: number, gc: number, from: P2, to: P2, trail: (x: number, z: number) => boolean, blocked: (x: number, z: number) => boolean): P2[] {
+  const sx = from.x, sz = from.z;
+  const H = new Float32Array(g * g), T = new Uint8Array(g * g);
+  for (let j = 0; j < g; j++) for (let i = 0; i < g; i++) {
+    const x = -HALF + i * gc, z = -HALF + j * gc;
+    H[j * g + i] = hAt(x, z);
+    T[j * g + i] = blocked(x, z) ? 2 : trail(x, z) ? 1 : 0;
+  }
+  const cost = new Float32Array(g * g).fill(1e12), prev = new Int32Array(g * g).fill(-1);
+  const idx = (x: number, z: number) =>
+    clamp(Math.round((z + HALF) / gc), 0, g - 1) * g + clamp(Math.round((x + HALF) / gc), 0, g - 1);
+  const start = idx(sx, sz), goal = idx(to.x, to.z);
+  // binary heap of [cost, node]
+  const hc: number[] = [0], hn: number[] = [start];
+  cost[start] = 0;
+  const nb: [number, number, number][] = [];
+  for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) {
+    if ((a || b) && (Math.abs(a) === 1 || Math.abs(b) === 1)) nb.push([a, b, Math.hypot(a, b) * gc]);
+  }
+  while (hc.length) {
+    const c = hc[0], o = hn[0], lc = hc.pop()!, ln = hn.pop()!;
+    if (hc.length) {
+      let i = 0;
+      for (;;) {
+        let k = 2 * i + 1;
+        if (k >= hc.length) break;
+        if (k + 1 < hc.length && hc[k + 1] < hc[k]) k++;
+        if (hc[k] >= lc) break;
+        hc[i] = hc[k]; hn[i] = hn[k]; i = k;
+      }
+      hc[i] = lc; hn[i] = ln;
+    }
+    if (o === goal) break;
+    if (c > cost[o]) continue;
+    const i = o % g, j = (o / g) | 0;
+    for (const [a, b, len] of nb) {
+      const x = i + a, y = j + b;
+      if (x < 1 || y < 1 || x >= g - 1 || y >= g - 1) continue;
+      const q = y * g + x, sl = Math.abs(H[q] - H[o]) / len;
+      let w = len * (1 + sl * sl * 16);
+      if (sl > 0.33) w += len * 60 * (sl - 0.33);
+      if (T[q] === 1 && T[o] === 1) w = len * 0.55;
+      if (T[q] === 2) w += len * 30;
+      if (H[q] < 1.0) w += len * (H[q] < -0.5 ? 60 : 7);
+      const nc = c + w;
+      if (nc < cost[q]) {
+        cost[q] = nc; prev[q] = o;
+        let k = hc.length;
+        hc.push(nc); hn.push(q);
+        while (k > 0) {
+          const p = (k - 1) >> 1;
+          if (hc[p] <= nc) break;
+          hc[k] = hc[p]; hn[k] = hn[p]; k = p;
+        }
+        hc[k] = nc; hn[k] = q;
+      }
+    }
+  }
+  const out: P2[] = [{ x: to.x, z: to.z }];
+  let o = prev[goal];
+  while (o >= 0 && o !== start) {
+    out.push({ x: -HALF + (o % g) * gc, z: -HALF + ((o / g) | 0) * gc });
+    o = prev[o];
+  }
+  out.push({ x: sx, z: sz });
+  return out.reverse();
+}
+function simplify(p: P2[]) {
+  // average out the grid's zigzag
+  let q = p;
+  for (let k = 0; k < 3; k++) q = q.map((c, i) => (i === 0 || i === q.length - 1 ? c
+    : { x: (q[i - 1].x + c.x * 2 + q[i + 1].x) / 4, z: (q[i - 1].z + c.z * 2 + q[i + 1].z) / 4 }));
+  return q;
+}
+function chaikin(p: P2[]) {
+  if (p.length < 3) return p;
+  const o: P2[] = [p[0]];
+  for (let i = 0; i < p.length - 1; i++) {
+    const a = p[i], b = p[i + 1];
+    o.push({ x: a.x * 0.75 + b.x * 0.25, z: a.z * 0.75 + b.z * 0.25 }, { x: a.x * 0.25 + b.x * 0.75, z: a.z * 0.25 + b.z * 0.75 });
+  }
+  o.push(p[p.length - 1]);
+  return o;
+}
+function resample(p: P2[], step: number) {
+  const o: P2[] = [p[0]];
+  let carry = 0;
+  for (let i = 1; i < p.length; i++) {
+    const a = p[i - 1], b = p[i], l = Math.hypot(b.x - a.x, b.z - a.z);
+    let t = step - carry;
+    while (t <= l) { o.push({ x: lerp(a.x, b.x, t / l), z: lerp(a.z, b.z, t / l) }); t += step; }
+    carry = l - (t - step);
+  }
+  const e = p[p.length - 1], q = o[o.length - 1];
+  if (Math.hypot(e.x - q.x, e.z - q.z) > step * 0.4) o.push(e); else o[o.length - 1] = e;
+  return o;
+}

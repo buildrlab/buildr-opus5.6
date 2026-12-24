@@ -1,0 +1,478 @@
+import type { Device, Input } from '../core/input';
+import type { Card, StoryLine } from '../core/types';
+import type { Settings } from '../game/save';
+import { icons } from './icons';
+
+export type Hint =
+  | 'whistle' | 'move' | 'fire' | 'shield' | 'relight' | 'aim' | 'leap' | 'glide' | 'launch' | 'chimes' | 'gather' | 'gap';
+
+export interface EndingInfo {
+  lines: string[];
+  found: number;
+  seconds: number;
+  seed: string;
+}
+
+export interface MenuActions {
+  resume(): void;
+  settings: Settings;
+  change(settings: Settings): void;
+  restart(): void;
+  photo(): void;
+  link: string;
+  seed: string;
+}
+
+export interface TitleInfo {
+  seed: string;
+  tagline: string;
+  canContinue: boolean;
+  lit: number;
+  finished: boolean;
+  begin(fresh: boolean): void;
+  newIsland(): void;
+  useSeed(seed: string): void;
+}
+
+export interface PhotoInfo {
+  day: number;
+  storm: number;
+  seed: string;
+  set(values: { day: number; storm: number }): void;
+  save(): Promise<string>;
+  close(): void;
+}
+
+type Keys = Record<Device, string>;
+const key = (k: string) => `<kbd>${k}</kbd>`;
+const KEY: Record<'use' | 'whistle' | 'jump' | 'shield' | 'run', Keys> = {
+  use: { keyboard: key('E'), gamepad: key('X'), touch: `<i class="ico">${icons.use}</i>` },
+  whistle: { keyboard: key('Q'), gamepad: key('Y'), touch: `<i class="ico">${icons.whistle}</i>` },
+  jump: { keyboard: key('Space'), gamepad: key('A'), touch: `<i class="ico">${icons.jump}</i>` },
+  shield: { keyboard: `${key('C')} or right mouse`, gamepad: key('LT'), touch: `<i class="ico">${icons.shield}</i>` },
+  run: { keyboard: key('Shift'), gamepad: key('RT'), touch: 'Push the stick further' },
+};
+
+const HINTS: Record<Hint, (d: Device) => string> = {
+  whistle: (d) => `${KEY.whistle[d]} Whistle`,
+  move: (d) => d === 'touch'
+    ? 'Left thumb walks, right thumb looks. Follow Bosun.'
+    : d === 'gamepad' ? 'Left stick walks, right stick looks. Follow Bosun.'
+      : `${key('W')}${key('A')}${key('S')}${key('D')} walk, mouse looks, ${KEY.run[d]} runs. Follow Bosun.`,
+  fire: (d) => `${KEY.use[d]} Light the lantern at the driftwood fire`,
+  shield: (d) => `When the grass flattens, a gust is coming. Hold ${KEY.shield[d]} to shield the flame, or get behind a wall.`,
+  relight: (d) => `The lantern is out. ${KEY.whistle[d]} and Bosun will take you to the last fire.`,
+  aim: (d) => (d === 'touch' ? 'Drag to turn the light. Find the next lighthouse.' : 'Turn the light. Find the next lighthouse.'),
+  leap: (d) => `${KEY.jump[d]} Leap`,
+  glide: (d) => d === 'touch'
+    ? 'Steer with your left thumb. Up dives, down climbs.'
+    : `${key('A')}${key('D')} bank, ${key('W')} dive, ${key('S')} climb. Wind lifts you along the cliffs.`,
+  launch: (d) => `Run off the edge and press ${KEY.jump[d]} in the air`,
+  chimes: () => 'Ring the four stones in the order of your whistle',
+  gather: () => 'Turn the great lens to each light, and hold it there',
+  gap: (d) => KEY.whistle[d],
+};
+
+const LAMPS = 5;
+
+/** Everything drawn over the 3D view. Plain DOM, no framework. */
+export class Ui {
+  readonly root: HTMLElement;
+  private el: Record<string, HTMLElement> = {};
+  private device: Device;
+  private hintNow: Hint | null = null;
+  private promptNow: string | null = null;
+  private lines: StoryLine[] = [];
+  private lineLeft = 0;
+  private lineGap = 0;
+  private toastLeft = 0;
+  private closeCard: (() => void) | null = null;
+  private flameDraw = -1;
+
+  constructor(parent: HTMLElement, private input: Input, private sound: () => void) {
+    this.device = input.device;
+    this.root = document.createElement('div');
+    this.root.id = 'ui';
+    this.root.innerHTML = /* html */ `
+      <div class="bars" data-el="bars"><b></b><b></b></div>
+      <div class="hud" data-el="hud">
+        <div class="lamps" data-el="lamps" role="img" aria-label="Lighthouses lit: 0 of 5">${'<i></i>'.repeat(LAMPS)}</div>
+        <button class="round" data-el="menuButton" aria-label="Menu">${icons.menu}</button>
+        <div class="flame" data-el="flame" role="img" aria-label="Lantern flame">
+          <svg viewBox="0 0 48 64"><path class="glass" d="M14 16h20l5 34H9Z"/><path class="frame" d="M14 16h20l5 34H9ZM17 16c0-8 14-8 14 0M24 4v4M8 56h32"/>
+          <path class="fire" data-el="fire" d="M24 48c-6 0-8.5-3.8-8.5-7.7 0-5.5 5.6-7.8 6.3-14.3 5.6 2.8 10.7 7.6 10.7 14.3C32.5 44.2 30 48 24 48Z"/></svg>
+        </div>
+        <div class="found" data-el="found"></div>
+      </div>
+      <div class="ring" data-el="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44"/><circle class="k" data-el="ringK" cx="50" cy="50" r="44" pathLength="1"/></svg></div>
+      <div class="toast" data-el="toast" role="status"></div>
+      <div class="low">
+        <p class="say" data-el="say" aria-live="polite"></p>
+        <p class="hint" data-el="hint"></p>
+        <button class="prompt" data-el="prompt"></button>
+      </div>
+      <div class="touch" data-el="touch">
+        <div class="stick" data-el="stick"><b></b></div>
+        <button class="t-shield" data-t="shield" aria-label="Shield the flame">${icons.shield}</button>
+        <button class="t-whistle" data-t="whistle" aria-label="Whistle">${icons.whistle}</button>
+        <button class="t-jump" data-t="jump" aria-label="Jump">${icons.jump}</button>
+      </div>
+      <div class="layer" data-el="layer"></div>`;
+    parent.append(this.root);
+    this.root.querySelectorAll<HTMLElement>('[data-el]').forEach((e) => (this.el[e.dataset.el!] = e));
+
+    this.el.prompt.addEventListener('click', () => input.press('use'));
+    this.el.hint.addEventListener('click', () => {
+      if (this.hintNow === 'leap') input.press('jump');
+      if (this.hintNow === 'whistle' || this.hintNow === 'gap') input.press('whistle');
+    });
+    this.el.menuButton.addEventListener('click', () => input.press('pause'));
+    this.wireTouch();
+    input.onDevice = (d) => this.setDevice(d);
+    this.setDevice(input.device);
+  }
+
+  private wireTouch(): void {
+    this.root.querySelectorAll<HTMLElement>('[data-t]').forEach((b) => {
+      const kind = b.dataset.t!;
+      b.addEventListener('contextmenu', (e) => e.preventDefault());
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        b.setPointerCapture(e.pointerId);
+        b.classList.add('on');
+        if (kind === 'shield') this.input.setTouchShield(true);
+        if (kind === 'jump') this.input.setTouchJump(true);
+        if (kind === 'whistle') this.input.press('whistle');
+      });
+      const up = () => {
+        b.classList.remove('on');
+        if (kind === 'shield') this.input.setTouchShield(false);
+        if (kind === 'jump') this.input.setTouchJump(false);
+      };
+      b.addEventListener('pointerup', up);
+      b.addEventListener('pointercancel', up);
+    });
+  }
+
+  private setDevice(d: Device): void {
+    this.device = d;
+    this.root.dataset.device = d;
+    if (this.hintNow) this.showHint(this.hintNow);
+    const p = this.promptNow;
+    this.promptNow = null;
+    this.prompt(p);
+  }
+
+  /* ------------------------------------------------------------ in play */
+
+  update(dt: number): void {
+    if (this.lineLeft > 0) {
+      this.lineLeft -= dt;
+      if (this.lineLeft <= 0) {
+        this.el.say.classList.remove('on');
+        this.lineGap = 0.35;
+      }
+    } else if (this.lines.length) {
+      this.lineGap -= dt;
+      if (this.lineGap <= 0) {
+        const line = this.lines.shift()!;
+        this.el.say.textContent = line.text;
+        this.el.say.classList.add('on');
+        this.lineLeft = (line.hold ?? 3.5) - 0.35;
+      }
+    }
+    if (this.toastLeft > 0 && (this.toastLeft -= dt) <= 0) this.el.toast.classList.remove('on');
+
+    const s = this.input.stick;
+    this.el.stick.classList.toggle('on', !!s);
+    if (s) {
+      const d = Math.hypot(s.x - s.x0, s.y - s.y0);
+      const k = Math.min(1, 52 / Math.max(d, 1));
+      this.el.stick.style.transform = `translate(${s.x0}px, ${s.y0}px)`;
+      (this.el.stick.firstElementChild as HTMLElement).style.transform =
+        `translate(${(s.x - s.x0) * k}px, ${(s.y - s.y0) * k}px)`;
+    }
+  }
+
+  /** Replaces whatever is being said. */
+  say(lines: StoryLine[]): void {
+    this.lines = lines.slice();
+    this.lineLeft = 0;
+    this.lineGap = 0.2;
+    this.el.say.classList.remove('on');
+  }
+
+  prompt(label: string | null): void {
+    if (label === this.promptNow) return;
+    this.promptNow = label;
+    if (label) this.el.prompt.innerHTML = `${KEY.use[this.device]} ${label}`;
+    this.el.prompt.classList.toggle('on', !!label);
+  }
+
+  hint(hint: Hint | null): void {
+    if (hint === this.hintNow) return;
+    this.hintNow = hint;
+    if (hint) this.showHint(hint);
+    this.el.hint.classList.toggle('on', !!hint);
+  }
+
+  private showHint(hint: Hint): void {
+    this.el.hint.innerHTML = HINTS[hint](this.device);
+    this.el.hint.dataset.hint = hint;
+  }
+
+  toast(text: string): void {
+    this.el.toast.textContent = text;
+    this.el.toast.classList.add('on');
+    this.toastLeft = 2.6;
+  }
+
+  hud(on: boolean): void {
+    this.root.classList.toggle('playing', on);
+  }
+
+  /** Finale: nothing on screen but the words. */
+  quiet(on: boolean): void {
+    this.root.classList.toggle('quiet', on);
+  }
+
+  letterbox(on: boolean): void {
+    this.root.classList.toggle('scene', on);
+  }
+
+  setLit(n: number): void {
+    [...this.el.lamps.children].forEach((e, i) => e.classList.toggle('on', i < n));
+    this.el.lamps.setAttribute('aria-label', `Lighthouses lit: ${n} of ${LAMPS}`);
+  }
+
+  setFound(n: number): void {
+    this.el.found.textContent = n ? `${n} of 10 finds` : '';
+  }
+
+  setFlame(flame: number, shield: number, gust: number, show: boolean): void {
+    this.el.flame.classList.toggle('on', show);
+    this.el.flame.classList.toggle('gust', gust > 0.25 && flame > 0);
+    this.el.flame.classList.toggle('held', shield > 0.5);
+    const v = Math.round(flame * 40) / 40;
+    if (v === this.flameDraw) return;
+    this.flameDraw = v;
+    this.el.fire.style.transform = `scale(${v > 0 ? 0.45 + v * 0.55 : 0}, ${v > 0 ? 0.3 + v * 0.7 : 0})`;
+    this.el.flame.classList.toggle('low', v > 0 && v < 0.45);
+  }
+
+  catching(k: number): void {
+    this.el.ring.classList.toggle('on', k > 0.02);
+    this.el.ringK.style.strokeDashoffset = String(1 - Math.min(1, k));
+  }
+
+  /* ------------------------------------------------------------ cards */
+
+  /** Shows a page to read. Returns a function that turns true once it has been put away. */
+  card(card: Card, kind: 'paper' | 'book'): () => boolean {
+    let done = false;
+    let age = 0;
+    const box = this.layer(`card-layer`, /* html */ `
+      <article class="card ${kind}" role="dialog" aria-label="${escape(card.title)}">
+        <h2>${escape(card.title)}</h2>
+        ${card.text.split('\n\n').map((p) => `<p>${escape(p).replace(/\n/g, '<br>')}</p>`).join('')}
+        ${card.from ? `<footer>${escape(card.from)}</footer>` : ''}
+        <button class="turn">Put it back</button>
+      </article>`);
+    const button = box.querySelector('button')!;
+    const opened = performance.now();
+    const close = () => {
+      if (done) return;
+      done = true;
+      this.closeCard = null;
+      this.clearLayer();
+      this.sound();
+    };
+    this.closeCard = close;
+    button.addEventListener('click', close);
+    box.addEventListener('click', (e) => {
+      // A tap outside also puts it away, but not one left over from what came before.
+      if (e.target === box && performance.now() - opened > 700) close();
+    });
+    button.focus({ preventScroll: true });
+    return () => {
+      age += 1;
+      if (age > 12 && (this.input.take('confirm') || this.input.take('use') || this.input.take('jump'))) close();
+      else if (age <= 12) this.input.clear();
+      return done;
+    };
+  }
+
+  get reading(): boolean {
+    return this.closeCard !== null;
+  }
+
+  /* ------------------------------------------------------------ title, menu, ending, photo */
+
+  title(info: TitleInfo): void {
+    const start = info.canContinue
+      ? `<button class="main" data-a="continue">${info.finished ? 'Go back to the island' : `Continue, ${info.lit} of 5 lit`}</button>
+         <button data-a="fresh">Start again</button>`
+      : '<button class="main" data-a="fresh">Come ashore</button>';
+    const box = this.layer('title-layer', /* html */ `
+      <div class="title">
+        <h1><span>Skerrylight</span></h1>
+        <p class="tag">${escape(info.tagline)}</p>
+        <div class="row">${start}</div>
+        <form class="chart">
+          <label for="seed">Chart of Inishfan</label>
+          <input id="seed" value="${escape(info.seed)}" spellcheck="false" autocapitalize="none" autocomplete="off" maxlength="40">
+          <button type="submit" class="small" data-a="go" hidden>Sail there</button>
+          <button type="button" class="small" data-a="new">Draw another</button>
+        </form>
+        <p class="note">No two charts agree. Share yours and a friend lands on the same island. Best with sound.</p>
+      </div>`);
+    const seed = box.querySelector<HTMLInputElement>('#seed')!;
+    const go = box.querySelector<HTMLButtonElement>('[data-a=go]')!;
+    const clean = () => seed.value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    seed.addEventListener('input', () => (go.hidden = clean().length < 2 || clean() === info.seed));
+    box.querySelector('form')!.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (clean().length > 1 && clean() !== info.seed) info.useSeed(clean());
+    });
+    const on = (a: string, f: () => void) => box.querySelector(`[data-a=${a}]`)?.addEventListener('click', f);
+    on('continue', () => this.leaveTitle(() => info.begin(false)));
+    on('fresh', () => this.leaveTitle(() => info.begin(true)));
+    on('new', () => info.newIsland());
+  }
+
+  private leaveTitle(then: () => void): void {
+    this.sound();
+    this.clearLayer();
+    this.input.clear();
+    then();
+  }
+
+  menu(m: MenuActions): void {
+    const s = m.settings;
+    const slider = (name: 'music' | 'effects' | 'sensitivity', label: string, min: number, max: number) =>
+      `<label for="s-${name}">${label}</label><input id="s-${name}" type="range" min="${min}" max="${max}" step="0.05" value="${s[name]}">`;
+    const d = this.device;
+    const box = this.layer('menu-layer', /* html */ `
+      <div class="menu" role="dialog" aria-label="Paused">
+        <h2>Paused</h2>
+        <div class="row"><button class="main" data-a="resume">Back to the island</button><button data-a="photo">Take a photograph</button></div>
+        <div class="cols">
+          <section class="grid">
+            ${slider('music', 'Music', 0, 1)}${slider('effects', 'Sea, wind and dog', 0, 1)}${slider('sensitivity', 'Look speed', 0.3, 2.5)}
+            <label for="s-invert">Invert look</label><input id="s-invert" type="checkbox" ${s.invertY ? 'checked' : ''}>
+            <label for="s-quality">Picture</label>
+            <select id="s-quality">${(['auto', 'low', 'medium', 'high'] as const).map((q) => `<option value="${q}" ${q === s.quality ? 'selected' : ''}>${{ auto: 'Automatic', low: 'Light', medium: 'Balanced', high: 'Full' }[q]}</option>`).join('')}</select>
+          </section>
+          <section class="keys">
+            ${d === 'touch'
+              ? '<p>Left thumb</p><p>Walk, or run if pushed far</p><p>Right thumb</p><p>Look</p>'
+              : `<p>${d === 'gamepad' ? 'Left stick' : `${key('W')}${key('A')}${key('S')}${key('D')}`}</p><p>Walk</p><p>${KEY.run[d]}</p><p>Run</p>`}
+            <p>${KEY.jump[d]}</p><p>Jump, then again in the air to glide</p>
+            <p>${KEY.whistle[d]}</p><p>Whistle: Bosun shows the way</p>
+            <p>${KEY.shield[d]}</p><p>Shield the flame</p>
+            <p>${KEY.use[d]}</p><p>Use, light, read, pet</p>
+          </section>
+        </div>
+        <div class="share"><span>Chart <b>${escape(m.seed)}</b></span><button class="small" data-a="copy">Copy a link to this island</button><button class="small" data-a="restart">Start again</button></div>
+      </div>`);
+    const read = () => {
+      const v = (id: string) => box.querySelector<HTMLInputElement>(`#s-${id}`)!;
+      m.change({
+        music: +v('music').value, effects: +v('effects').value, sensitivity: +v('sensitivity').value,
+        invertY: v('invert').checked, quality: v('quality').value as Settings['quality'],
+      });
+    };
+    box.addEventListener('input', read);
+    const on = (a: string, f: (b: HTMLButtonElement) => void) => {
+      const b = box.querySelector<HTMLButtonElement>(`[data-a=${a}]`)!;
+      b.addEventListener('click', () => {
+        this.sound();
+        f(b);
+      });
+    };
+    on('resume', () => m.resume());
+    on('photo', () => m.photo());
+    on('copy', (b) => this.copy(m.link, b));
+    on('restart', (b) => {
+      if (b.dataset.sure) m.restart();
+      else {
+        b.dataset.sure = '1';
+        b.textContent = 'Lose this voyage and start again?';
+      }
+    });
+    box.querySelector<HTMLButtonElement>('[data-a=resume]')!.focus({ preventScroll: true });
+  }
+
+  ending(info: EndingInfo): () => boolean {
+    let done = false;
+    const minutes = Math.max(1, Math.round(info.seconds / 60));
+    const box = this.layer('ending-layer', /* html */ `
+      <div class="ending">
+        <h1><span>Skerrylight</span></h1>
+        <p class="lines">${info.lines.map(escape).join('<br>')}</p>
+        <p class="note">${minutes} ${minutes === 1 ? 'minute' : 'minutes'} ashore, ${info.found} of 10 finds, chart ${escape(info.seed)}</p>
+        <div class="row"><button class="main" data-a="stay">Stay a while</button></div>
+        <p class="note">Every hill, wave, note and hair on the dog was made by code, written by Claude Opus 5.6.</p>
+      </div>`);
+    box.querySelector('[data-a=stay]')!.addEventListener('click', () => {
+      this.sound();
+      this.clearLayer();
+      done = true;
+    });
+    return () => done;
+  }
+
+  photo(info: PhotoInfo): void {
+    const box = this.layer('photo-layer', /* html */ `
+      <div class="photo" role="dialog" aria-label="Photograph">
+        <label for="p-day">Hour</label><input id="p-day" type="range" min="0" max="1" step="0.002" value="${info.day % 1}">
+        <label for="p-storm">Storm</label><input id="p-storm" type="range" min="0" max="1" step="0.02" value="${info.storm}">
+        <button class="main" data-a="save">Keep it</button><button data-a="close">Done</button>
+        <p class="note" data-a="note">${this.device === 'touch' ? 'Left thumb flies, right thumb looks.' : `${key('W')}${key('A')}${key('S')}${key('D')} fly, drag to look.`}</p>
+      </div>`);
+    const v = (id: string) => +box.querySelector<HTMLInputElement>(`#p-${id}`)!.value;
+    box.addEventListener('input', () => info.set({ day: v('day'), storm: v('storm') }));
+    const note = box.querySelector<HTMLElement>('[data-a=note]')!;
+    box.querySelector('[data-a=save]')!.addEventListener('click', async () => {
+      note.textContent = 'Developing';
+      note.textContent = await info.save();
+    });
+    box.querySelector('[data-a=close]')!.addEventListener('click', () => {
+      this.sound();
+      info.close();
+    });
+  }
+
+  /** Shown in place of the game when it cannot run. */
+  trouble(text: string): void {
+    this.layer('title-layer', `<div class="title"><h1><span>Skerrylight</span></h1><p class="tag">${escape(text)}</p></div>`);
+  }
+
+  private async copy(text: string, button: HTMLButtonElement): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(text);
+      button.textContent = 'Copied';
+    } catch {
+      button.textContent = text;
+    }
+  }
+
+  closeLayer(): void {
+    this.clearLayer();
+  }
+
+  private layer(name: string, html: string): HTMLElement {
+    const l = this.el.layer;
+    l.className = `layer on ${name}`;
+    l.innerHTML = html;
+    return l;
+  }
+
+  private clearLayer(): void {
+    this.el.layer.className = 'layer';
+    this.el.layer.innerHTML = '';
+    (document.activeElement as HTMLElement | null)?.blur?.();
+  }
+}
+
+const escape = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);

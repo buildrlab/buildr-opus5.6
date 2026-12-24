@@ -1,0 +1,236 @@
+import { clamp } from './math';
+
+export type Action = 'jump' | 'use' | 'whistle' | 'photo' | 'pause' | 'mute' | 'confirm';
+export type Device = 'keyboard' | 'touch' | 'gamepad';
+
+const KEYS: Record<string, Action> = {
+  Space: 'jump', KeyE: 'use', KeyF: 'use', Enter: 'confirm', NumpadEnter: 'confirm', KeyQ: 'whistle',
+  KeyP: 'photo', Escape: 'pause', KeyM: 'mute',
+};
+const PAD: Record<number, Action> = { 0: 'jump', 2: 'use', 3: 'whistle', 8: 'photo', 9: 'pause' };
+
+/** Keyboard and mouse, touch, and gamepad folded into one set of intentions. */
+export class Input {
+  /** Movement in the camera's frame: x right, y forward, length 0..1. */
+  readonly move = { x: 0, y: 0 };
+  /** Look movement since the last frame, radians. */
+  readonly look = { x: 0, y: 0 };
+  run = false;
+  shield = false;
+  jumpHeld = false;
+  zoom = 0;
+  device: Device = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keyboard';
+  sensitivity = 1;
+  invertY = false;
+  /** While false, clicks do not take the mouse. Menus and cards set this. */
+  captureMouse = false;
+  onDevice: (device: Device) => void = () => {};
+
+  private pressed = new Set<Action>();
+  private keys = new Set<string>();
+  private dragging = false;
+  private touchMove = { id: -1, x0: 0, y0: 0, x: 0, y: 0 };
+  private touchLook = { id: -1, x: 0, y: 0 };
+  private touchShield = false;
+  private touchJump = false;
+  private mouseShield = false;
+  private lookX = 0;
+  private lookY = 0;
+  private padButtons: boolean[] = [];
+  /** Set by scripted play, for tests. */
+  script: { x: number; y: number; run: boolean; jumpHeld: boolean; shield: boolean } | null = null;
+
+  constructor(private surface: HTMLElement) {
+    addEventListener('keydown', (e) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.matches?.('input, select, textarea')) return;
+      this.setDevice('keyboard');
+      this.keys.add(e.code);
+      const action = KEYS[e.code];
+      // A focused button already answers Enter and Space by itself.
+      if (action && !(target?.matches?.('button, a') && (action === 'jump' || action === 'confirm'))) {
+        this.pressed.add(action);
+        if (action === 'jump') e.preventDefault();
+      }
+      if (e.code.startsWith('Arrow')) e.preventDefault();
+    });
+    addEventListener('keyup', (e) => this.keys.delete(e.code));
+    addEventListener('blur', () => this.releaseAll());
+    document.addEventListener('visibilitychange', () => document.hidden && this.releaseAll());
+
+    surface.addEventListener('contextmenu', (e) => e.preventDefault());
+    surface.addEventListener('pointerdown', (e) => this.down(e));
+    addEventListener('pointermove', (e) => this.moved(e));
+    addEventListener('pointerup', (e) => this.up(e));
+    addEventListener('pointercancel', (e) => this.up(e));
+    surface.addEventListener('wheel', (e) => {
+      this.zoom += Math.sign(e.deltaY);
+      e.preventDefault();
+    }, { passive: false });
+    document.addEventListener('pointerlockchange', () => {
+      if (document.pointerLockElement !== this.surface) this.dragging = false;
+    });
+  }
+
+  press(action: Action): void {
+    this.pressed.add(action);
+  }
+
+  /** True once for each press. */
+  take(action: Action): boolean {
+    return this.pressed.delete(action);
+  }
+
+  peek(action: Action): boolean {
+    return this.pressed.has(action);
+  }
+
+  clear(): void {
+    this.pressed.clear();
+    this.lookX = this.lookY = this.zoom = 0;
+  }
+
+  setTouchShield(on: boolean): void {
+    this.touchShield = on;
+  }
+
+  setTouchJump(on: boolean): void {
+    this.touchJump = on;
+    if (on) this.pressed.add('jump');
+  }
+
+  releaseMouse(): void {
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+
+  get mouseLocked(): boolean {
+    return document.pointerLockElement === this.surface;
+  }
+
+  /** Where the thumb stick is, for drawing it. Null when not touched. */
+  get stick(): { x0: number; y0: number; x: number; y: number } | null {
+    return this.touchMove.id >= 0 ? this.touchMove : null;
+  }
+
+  update(dt: number): void {
+    const k = this.keys;
+    let x = +(k.has('KeyD') || k.has('ArrowRight')) - +(k.has('KeyA') || k.has('ArrowLeft'));
+    let y = +(k.has('KeyW') || k.has('ArrowUp')) - +(k.has('KeyS') || k.has('ArrowDown'));
+    this.run = k.has('ShiftLeft') || k.has('ShiftRight');
+    this.shield = k.has('KeyC') || this.mouseShield || this.touchShield;
+    this.jumpHeld = k.has('Space') || this.touchJump;
+
+    if (this.touchMove.id >= 0) {
+      x = (this.touchMove.x - this.touchMove.x0) / 52;
+      y = -(this.touchMove.y - this.touchMove.y0) / 52;
+      this.run = Math.hypot(x, y) > 1.25;
+    }
+    this.look.x = this.lookX;
+    this.look.y = this.lookY;
+    this.lookX = this.lookY = 0;
+
+    const pad = navigator.getGamepads?.().find((p) => p && p.mapping === 'standard');
+    if (pad) {
+      const [lx, ly, rx, ry] = pad.axes;
+      if (Math.hypot(lx, ly) > 0.18) {
+        this.setDevice('gamepad');
+        x = lx;
+        y = -ly;
+      }
+      if (Math.hypot(rx, ry) > 0.14) {
+        this.setDevice('gamepad');
+        this.look.x -= rx * Math.abs(rx) * 3.2 * dt * this.sensitivity;
+        this.look.y -= ry * Math.abs(ry) * 2.2 * dt * this.sensitivity * (this.invertY ? -1 : 1);
+      }
+      pad.buttons.forEach((b, i) => {
+        if (b.pressed && !this.padButtons[i]) {
+          this.setDevice('gamepad');
+          if (PAD[i]) this.pressed.add(PAD[i]);
+          if (i === 0) this.pressed.add('confirm');
+        }
+        this.padButtons[i] = b.pressed;
+      });
+      this.run ||= pad.buttons[7]?.pressed || pad.buttons[10]?.pressed;
+      this.shield ||= pad.buttons[6]?.pressed;
+      this.jumpHeld ||= pad.buttons[0]?.pressed;
+    }
+
+    if (this.script) {
+      ({ x, y } = this.script);
+      this.run = this.script.run;
+      this.jumpHeld = this.script.jumpHeld;
+      this.shield = this.script.shield;
+    }
+    const length = Math.hypot(x, y);
+    const scale = length > 1 ? 1 / length : 1;
+    this.move.x = clamp(x * scale, -1, 1);
+    this.move.y = clamp(y * scale, -1, 1);
+  }
+
+  private setDevice(device: Device): void {
+    if (this.device === device) return;
+    this.device = device;
+    this.onDevice(device);
+  }
+
+  private down(e: PointerEvent): void {
+    if (e.pointerType === 'touch') {
+      this.setDevice('touch');
+      if (e.clientX < innerWidth * 0.45 && this.touchMove.id < 0) {
+        Object.assign(this.touchMove, { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY });
+      } else if (this.touchLook.id < 0) {
+        Object.assign(this.touchLook, { id: e.pointerId, x: e.clientX, y: e.clientY });
+      }
+      return;
+    }
+    this.setDevice('keyboard');
+    if (e.button === 2) this.mouseShield = true;
+    if (!this.captureMouse) return;
+    this.dragging = true;
+    if (e.button === 0 && !document.pointerLockElement) {
+      // Refused in some embedded frames; dragging works there instead.
+      try {
+        const asked = this.surface.requestPointerLock() as unknown as Promise<void> | undefined;
+        asked?.catch?.(() => {});
+      } catch { /* dragging still works */ }
+    }
+  }
+
+  private moved(e: PointerEvent): void {
+    if (e.pointerType === 'touch') {
+      if (e.pointerId === this.touchMove.id) {
+        this.touchMove.x = e.clientX;
+        this.touchMove.y = e.clientY;
+      } else if (e.pointerId === this.touchLook.id) {
+        this.turn(e.clientX - this.touchLook.x, e.clientY - this.touchLook.y, 0.0052);
+        this.touchLook.x = e.clientX;
+        this.touchLook.y = e.clientY;
+      }
+      return;
+    }
+    if (this.mouseLocked || this.dragging) this.turn(e.movementX, e.movementY, this.mouseLocked ? 0.0023 : 0.004);
+  }
+
+  private turn(dx: number, dy: number, scale: number): void {
+    // Some browsers report one huge jump as the mouse is captured.
+    if (Math.abs(dx) > 260 || Math.abs(dy) > 260) return;
+    this.lookX -= dx * scale * this.sensitivity;
+    this.lookY -= dy * scale * this.sensitivity * (this.invertY ? -1 : 1);
+  }
+
+  private up(e: PointerEvent): void {
+    if (e.pointerId === this.touchMove.id) this.touchMove.id = -1;
+    if (e.pointerId === this.touchLook.id) this.touchLook.id = -1;
+    if (e.pointerType !== 'touch') {
+      if (e.button === 2) this.mouseShield = false;
+      this.dragging = false;
+    }
+  }
+
+  private releaseAll(): void {
+    this.keys.clear();
+    this.mouseShield = this.touchShield = this.touchJump = this.dragging = false;
+    this.touchMove.id = this.touchLook.id = -1;
+  }
+}

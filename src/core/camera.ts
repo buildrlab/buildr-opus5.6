@@ -1,0 +1,193 @@
+import * as THREE from 'three';
+import type { ColliderIndex } from './colliders';
+import type { Input } from './input';
+import { clamp, damp, dampAngle, lerp, smooth } from './math';
+import type { GameState, World } from './types';
+
+/** Fills in where the camera is and what it looks at, t seconds into the shot. Returns the field of view, or nothing. */
+export type Shot = (t: number, position: THREE.Vector3, target: THREE.Vector3) => number | void;
+
+const BASE_FOV = 56;
+
+/** Follows the player, plays scenes, and moves smoothly from one to the other. */
+export class CameraRig {
+  yaw = 0;
+  pitch = -0.12;
+  /** Extra shake, decays by itself. */
+  shake = 0;
+  distance = 5.2;
+
+  private shot: Shot | null = null;
+  private shotTime = 0;
+  private blend = 1;
+  private blendTime = 1;
+  private fromPosition = new THREE.Vector3();
+  private fromTarget = new THREE.Vector3();
+  private fromFov = BASE_FOV;
+  private position = new THREE.Vector3();
+  private target = new THREE.Vector3();
+  private fov = BASE_FOV;
+  private focus = new THREE.Vector3();
+  private focusReady = false;
+  private idleLook = 0;
+  private reach = 5.2;
+  private wantPosition = new THREE.Vector3();
+  private wantTarget = new THREE.Vector3();
+
+  constructor(
+    readonly camera: THREE.PerspectiveCamera,
+    private world: World,
+    private colliders: ColliderIndex,
+    private state: GameState,
+  ) {}
+
+  /** Start a scene. `blend` is how many seconds to move there from the current view. */
+  play(shot: Shot, blend = 0): void {
+    this.shot = shot;
+    this.shotTime = 0;
+    this.startBlend(blend);
+  }
+
+  /** Go back to following the player. */
+  release(blend = 1.4): void {
+    if (!this.shot) return;
+    this.shot = null;
+    this.focusReady = false;
+    this.startBlend(blend);
+  }
+
+  get inShot(): boolean {
+    return this.shot !== null;
+  }
+
+  behindPlayer(pitch = -0.12): void {
+    this.yaw = this.state.player.yaw;
+    this.pitch = pitch;
+  }
+
+  private startBlend(seconds: number): void {
+    this.fromPosition.copy(this.position);
+    this.fromTarget.copy(this.target);
+    this.fromFov = this.fov;
+    this.blend = seconds > 0 ? 0 : 1;
+    this.blendTime = Math.max(0.001, seconds);
+  }
+
+  update(dt: number, input: Input): void {
+    const wantFov = this.shot ? this.runShot(dt) : this.follow(dt, input);
+    if (this.blend < 1) {
+      this.blend = Math.min(1, this.blend + dt / this.blendTime);
+      const k = smooth(this.blend);
+      this.position.lerpVectors(this.fromPosition, this.wantPosition, k);
+      this.target.lerpVectors(this.fromTarget, this.wantTarget, k);
+      this.fov = lerp(this.fromFov, wantFov, k);
+      // The straight line between two views may pass through a hill.
+      this.position.y = Math.max(this.position.y, this.floor(this.position.x, this.position.z) + 0.5);
+    } else {
+      this.position.copy(this.wantPosition);
+      this.target.copy(this.wantTarget);
+      this.fov = this.shot ? wantFov : damp(this.fov, wantFov, 3, dt);
+    }
+
+    const c = this.camera;
+    c.position.copy(this.position);
+    if (this.shake > 0.001) {
+      const t = this.state.time * 31;
+      c.position.x += Math.sin(t * 1.1) * this.shake * 0.12;
+      c.position.y += Math.sin(t * 1.7 + 1) * this.shake * 0.12;
+      this.shake *= Math.exp(-3.2 * dt);
+    }
+    c.lookAt(this.target);
+    if (!this.shot && this.state.player.mode === 'glide') c.rotateZ(-this.state.player.roll * 0.22);
+    // Phones held upright need a taller view to see the same island.
+    const portrait = c.aspect < 1 ? lerp(1.28, 1, c.aspect) : 1;
+    const fov = this.fov * portrait;
+    if (Math.abs(c.fov - fov) > 0.01) {
+      c.fov = fov;
+      c.updateProjectionMatrix();
+    }
+    c.updateMatrixWorld();
+  }
+
+  private runShot(dt: number): number {
+    this.shotTime += dt;
+    const fov = this.shot!(this.shotTime, this.wantPosition, this.wantTarget) ?? BASE_FOV;
+    this.wantPosition.y = Math.max(this.wantPosition.y, this.floor(this.wantPosition.x, this.wantPosition.z) + 0.4);
+    return fov;
+  }
+
+  private floor(x: number, z: number): number {
+    return Math.max(this.world.heightAt(x, z), this.state.tide);
+  }
+
+  private follow(dt: number, input: Input): number {
+    const p = this.state.player;
+    const speed = Math.hypot(p.velocity.x, p.velocity.z);
+    const gliding = p.mode === 'glide';
+
+    if (input.look.x || input.look.y) {
+      this.idleLook = 0;
+      this.yaw += input.look.x;
+      this.pitch = clamp(this.pitch + input.look.y, -1.25, 0.75);
+    } else {
+      this.idleLook += dt;
+    }
+    if (input.zoom) {
+      this.distance = clamp(this.distance * (1 + input.zoom * 0.12), 2.6, 11);
+      input.zoom = 0;
+    }
+    // Drift back behind the player once they have stopped steering the view.
+    if (gliding && this.idleLook > 0.5) {
+      this.yaw = dampAngle(this.yaw, p.yaw, 2.2, dt);
+      this.pitch = damp(this.pitch, -0.2, 0.8, dt);
+    } else if (this.idleLook > 1.6 && speed > 2 && input.move.y > -0.2) {
+      const turn = input.device === 'touch' ? 1.3 : 0.55;
+      this.yaw = dampAngle(this.yaw, p.yaw, turn * Math.abs(input.move.x) + 0.12, dt);
+    }
+
+    // The focus point lags a touch, more in height so steps and hops do not jolt.
+    if (!this.focusReady) {
+      this.focus.copy(p.position);
+      this.focusReady = true;
+    }
+    const follow = gliding ? 9 : 14;
+    this.focus.x = damp(this.focus.x, p.position.x, follow, dt);
+    this.focus.z = damp(this.focus.z, p.position.z, follow, dt);
+    this.focus.y = damp(this.focus.y, p.position.y, gliding ? 7 : 9, dt);
+    if (this.focus.distanceToSquared(p.position) > 100) this.focus.copy(p.position);
+
+    const cy = Math.cos(this.pitch);
+    const dx = -Math.sin(this.yaw) * cy;
+    const dy = -Math.sin(this.pitch);
+    const dz = -Math.cos(this.yaw) * cy;
+    const wanted = gliding ? this.distance * 1.45 : this.distance;
+    const ox = this.focus.x;
+    const oy = this.focus.y + (gliding ? 1.5 : 1.55);
+    const oz = this.focus.z;
+
+    // Walk outwards until something is in the way.
+    let free = wanted;
+    for (let d = 0.6; d <= wanted; d += 0.4) {
+      const x = ox + dx * d;
+      const y = oy + dy * d;
+      const z = oz + dz * d;
+      if (this.colliders.blocks(x, y, z, 0.25)) {
+        free = Math.max(0.7, d - 0.4);
+        break;
+      }
+    }
+    this.reach = free < this.reach ? damp(this.reach, free, 18, dt) : damp(this.reach, free, 3, dt);
+    this.wantPosition.set(ox + dx * this.reach, oy + dy * this.reach, oz + dz * this.reach);
+    const floor = this.floor(this.wantPosition.x, this.wantPosition.z) + 0.45;
+    if (this.wantPosition.y < floor) this.wantPosition.y = floor;
+
+    // Look a little ahead and over the shoulder, so the player sits left of centre.
+    const side = gliding ? 0 : 0.42;
+    this.wantTarget.set(
+      ox + Math.sin(this.yaw) * 2 - Math.cos(this.yaw) * side,
+      oy + Math.sin(this.pitch) * 2 + 0.12,
+      oz + Math.cos(this.yaw) * 2 + Math.sin(this.yaw) * side,
+    );
+    return BASE_FOV + clamp((speed - 6) / 16) * (gliding ? 15 : 8);
+  }
+}

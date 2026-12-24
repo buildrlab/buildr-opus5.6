@@ -1,0 +1,277 @@
+import type * as THREE from 'three';
+import type { EventBus } from './events';
+import type { Rng } from './rng';
+
+export type Quality = 'low' | 'medium' | 'high';
+export type LightId = 'strand' | 'moor' | 'cliff' | 'tide' | 'summit';
+export const LIGHT_IDS: readonly LightId[] = ['strand', 'moor', 'cliff', 'tide', 'summit'];
+
+/** Uniform objects shared by reference. Put these exact objects in your materials; the core updates `.value`. */
+export interface SharedUniforms {
+  uTime: { value: number };
+  /** xz direction times strength (0 calm .. ~1.5 gale), y = current gust 0..1 */
+  uWind: { value: THREE.Vector3 };
+  uStorm: { value: number };
+  uPlayer: { value: THREE.Vector3 };
+  uDog: { value: THREE.Vector3 };
+  /** Sea level in metres. 0 normally, about -4 when the tide is drawn out. */
+  uTide: { value: number };
+  /** Lantern position, and strength in w (0 out .. 1 full). */
+  uLantern: { value: THREE.Vector4 };
+}
+
+export interface Ctx {
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  renderer: THREE.WebGLRenderer;
+  /** The island's seed, e.g. "wild-gannet-42". */
+  seed: string;
+  /** A named random stream. Same seed and name always give the same numbers. */
+  rng(name: string): Rng;
+  quality: Quality;
+  events: EventBus;
+  uniforms: SharedUniforms;
+  /** Present once the world is built (life and audio are created after it). */
+  world?: World;
+}
+
+export type PlayerMode = 'walk' | 'glide' | 'swim' | 'still';
+export type PlayerGesture = 'none' | 'kindle' | 'pet' | 'read' | 'ring' | 'turn' | 'lookout' | 'whistle';
+
+export interface GameState {
+  time: number;
+  /** 0 midnight, .25 sunrise, .5 noon, .75 sunset. Runs fast during the time-lapse after a light is lit. */
+  dayTime: number;
+  /** Storm where the player is, 0 clear .. 1 full gale. */
+  storm: number;
+  wind: THREE.Vector3;
+  /** Current gust 0..1. Rises over about a second, holds, falls. */
+  gust: number;
+  /** How sheltered the player is from the wind, 0 open .. 1 full lee. */
+  shelter: number;
+  lit: number;
+  total: number;
+  lights: Record<LightId, LightState>;
+  /** Sea level in metres. */
+  tide: number;
+  /** 0..1 strength of the finale: aurora, beams joined, whales. */
+  finale: number;
+  /** True while a camera scene plays or the title shows; hide nothing, but do not grab attention. */
+  cinematic: boolean;
+  player: PlayerState;
+  dog: DogState;
+}
+
+export interface LightState {
+  /** 0 dark .. 1 fully lit; eased by the core. */
+  lit: number;
+  /** Beam direction. yaw 0 looks along +Z, yaw PI/2 along +X. pitch positive is up. */
+  yaw: number;
+  pitch: number;
+  /** Beam strength 0..1, may be above 1 while the player is aiming it. */
+  beam: number;
+}
+
+export interface PlayerState {
+  position: THREE.Vector3;
+  velocity: THREE.Vector3;
+  /** Facing. 0 looks along +Z, PI/2 along +X. */
+  yaw: number;
+  /** Banking while gliding, radians. */
+  roll: number;
+  grounded: boolean;
+  mode: PlayerMode;
+  gesture: PlayerGesture;
+  /** Flame strength 0 out .. 1 full. */
+  flame: number;
+  /** 0..1, how far the player is shielding the flame with cloak and hand. */
+  shield: number;
+}
+
+export type DogMood = 'happy' | 'curious' | 'worried' | 'proud' | 'sleepy';
+
+export interface DogState {
+  /** Written by the life module. */
+  position: THREE.Vector3;
+  mood: DogMood;
+}
+
+export interface GameEvents {
+  'light:lit': { id: LightId; index: number; position: THREE.Vector3 };
+  'brazier:lit': { index: number; position: THREE.Vector3 };
+  'story:found': { id: string; index: number; position: THREE.Vector3 };
+  'shard:found': { index: number; position: THREE.Vector3 };
+  'chime:rung': { index: number; position: THREE.Vector3; correct: boolean };
+  'tide:turned': { position: THREE.Vector3 };
+  'beam:caught': { index: number };
+  'flame:lit': { position: THREE.Vector3 };
+  'flame:out': { position: THREE.Vector3 };
+  'dog:bark': { position: THREE.Vector3; kind: 'alert' | 'happy' | 'whine' | 'howl' };
+  'dog:dig': { position: THREE.Vector3 };
+  'dog:arrived': { position: THREE.Vector3 };
+  'dog:petted': { position: THREE.Vector3 };
+  'player:step': { position: THREE.Vector3; surface: Surface; speed: number };
+  'player:jump': { position: THREE.Vector3 };
+  'player:land': { position: THREE.Vector3; surface: Surface; speed: number };
+  'player:glide': { on: boolean };
+  'player:splash': { position: THREE.Vector3 };
+  'weather:change': { storm: number };
+  'weather:lightning': { position: THREE.Vector3; strength: number };
+  'wildlife:call': { kind: string; position: THREE.Vector3 };
+  'finale:start': Record<string, never>;
+  'finale:sunrise': Record<string, never>;
+  'ui:click': Record<string, never>;
+  /** The player whistles the three notes. Calls the dog. Audio plays it. */
+  'player:whistle': { position: THREE.Vector3 };
+  /** Audio: a whistle landed in the tune's three empty beats before the ending. The island answers. */
+  'whistle:answered': Record<string, never>;
+  /** Core: all five are lit, cards read. Audio brings the whole round in, then emits ending:gap at the silence. */
+  'ending:round': Record<string, never>;
+  'ending:gap': Record<string, never>;
+  /** Audio: the player has whistled into the gap and the tune has come home. */
+  'ending:resolved': Record<string, never>;
+}
+
+export type Surface = 'sand' | 'grass' | 'rock' | 'wood' | 'water' | 'heather' | 'shingle';
+
+export interface Module {
+  object?: THREE.Object3D;
+  update(dt: number, state: GameState): void;
+  dispose(): void;
+}
+
+/* ---------- world ---------- */
+
+export type Collider =
+  | { kind: 'cylinder'; x: number; z: number; r: number; y0: number; y1: number }
+  | { kind: 'box'; x: number; z: number; hx: number; hz: number; yaw: number; y0: number; y1: number };
+
+/** `position` is where the player stands to use the thing; `yaw` is the way they then face. */
+export interface Spot {
+  position: THREE.Vector3;
+  yaw: number;
+}
+
+export interface LighthouseSite extends Spot {
+  id: LightId;
+  /** Centre of the tower at ground level. */
+  base: THREE.Vector3;
+  /** Centre of the lamp. */
+  lamp: THREE.Vector3;
+  /** Outside the lamp room; the player stands here when they leap off to glide. */
+  gallery: Spot;
+  /** Tower radius at the ground, metres. */
+  radius: number;
+}
+
+export interface Sites {
+  /** Beach where the game opens, facing inland. */
+  landing: Spot;
+  /** In play order: strand, moor, cliff, tide, summit. */
+  lighthouses: LighthouseSite[];
+  /** Stone fire bowls. [0] is the driftwood fire at the landing. `bowl` is where the flame sits. */
+  braziers: (Spot & { bowl: THREE.Vector3 })[];
+  /** Ten places where a small find rests, in the order a player tends to meet them. */
+  pages: Spot[];
+  /** Three buried lens shards on the moor. Bare turf; the dog digs here. */
+  shards: Spot[];
+  /** Four singing stones in a ring on the shore facing the tide light. `top` is the ringing part. */
+  chimes: (Spot & { top: THREE.Vector3 })[];
+  /** Headland edge from which the player glides across to the cliff light. */
+  launch: Spot;
+  /** Walkable routes: landing > strand > moor > launch, moor > chimes, chimes > tide (seabed), chimes > summit. */
+  paths: { from: string; to: string; points: THREE.Vector3[] }[];
+}
+
+export type Biome = 'sea' | 'beach' | 'meadow' | 'moor' | 'rock' | 'cliff' | 'summit' | 'seabed';
+
+export interface World extends Module {
+  sites: Sites;
+  colliders: Collider[];
+  /** Ground height in metres, matching the drawn mesh within 5 cm. Must be cheap: called hundreds of times a frame. */
+  heightAt(x: number, z: number): number;
+  biomeAt(x: number, z: number): Biome;
+  surfaceAt(x: number, z: number): Surface;
+  /** Where a brazier has been lit. */
+  setBrazier(index: number, lit: boolean): void;
+  /** Make a singing stone glow, 0..1 (the core animates it). */
+  setChimeGlow(index: number, glow: number): void;
+  /** Direction of the sun or moon and its colour, for the core's light shafts. */
+  sky: { sunDirection: THREE.Vector3; sunColor: THREE.Color; fogColor: THREE.Color };
+}
+
+/* ---------- life ---------- */
+
+export type DogCommand =
+  | { do: 'follow' }
+  /** Run ahead in stages toward `to`, waiting and looking back so the player can keep up. */
+  | { do: 'lead'; to: THREE.Vector3 }
+  /** Go to `at`, sniff, dig for about two seconds, then emit dog:dig. */
+  | { do: 'dig'; at: THREE.Vector3 }
+  | { do: 'sit'; at?: THREE.Vector3; yaw?: number }
+  | { do: 'howl' }
+  | { do: 'pet' }
+  /** Curled in the player's satchel while gliding. */
+  | { do: 'ride' };
+
+export interface Life extends Module {
+  command(command: DogCommand): void;
+  /** Put the dog somewhere at once, for the opening and for scenes. */
+  placeDog(position: THREE.Vector3, yaw: number): void;
+  /** World position of the lantern's flame; the core puts the light there. */
+  lanternPosition(out: THREE.Vector3): THREE.Vector3;
+}
+
+/* ---------- audio ---------- */
+
+export interface Audio extends Module {
+  /** Call from a click or tap. */
+  start(): Promise<void>;
+  setVolume(master: number, music: number, effects: number): void;
+  /** The four stones' notes, also used when the island sings the tune. index 0..3. */
+  playChime(index: number, position: THREE.Vector3): void;
+  /** Duck everything for a scene, 0 normal .. 1 silent. */
+  setDuck(amount: number): void;
+}
+
+/* ---------- story ---------- */
+
+export interface StoryLine {
+  text: string;
+  /** Seconds on screen. */
+  hold?: number;
+}
+
+export type BeatId =
+  | 'opening' | 'whistle' | 'dog-found' | 'first-flame' | 'flame-lost'
+  | 'strand-door' | 'strand-lit' | 'first-glide'
+  | 'moor-door' | 'shard-1' | 'shard-2' | 'shard-3' | 'moor-lit'
+  | 'cliff-launch' | 'cliff-missed' | 'cliff-door' | 'cliff-lit'
+  | 'chimes-found' | 'chimes-wrong' | 'tide-turned' | 'tide-door' | 'tide-lit'
+  | 'summit-climb' | 'summit-door' | 'summit-gather' | 'gap' | 'sunrise' | 'after';
+
+export interface Card {
+  title: string;
+  text: string;
+  /** Who wrote it and when, e.g. "Peg Gannon, the Blind Light". */
+  from?: string;
+}
+
+export interface Story {
+  tagline: string;
+  lightNames: Record<LightId, string>;
+  dogName: string;
+  /** Optional finds: exactly ten, in the order of `sites.pages`. */
+  pages: (Card & { id: string })[];
+  /** Shown when a light is lit: the keeper's own page, then the watch book page for that count. */
+  keeperCards: Record<LightId, Card>;
+  /** Exactly five, by how many lights are lit (1st..5th). */
+  watchCards: Card[];
+  /** The line the player writes at the very end: "All in." */
+  lastCard: Card;
+  beats: Record<BeatId, StoryLine[]>;
+  /** The four-note tune as stone indexes, for this seed. */
+  tune(rng: Rng): number[];
+  /** Short lines for the end card. */
+  ending: string[];
+}

@@ -1,0 +1,362 @@
+import * as THREE from 'three';
+import type { ColliderIndex } from './colliders';
+import type { EventBus } from './events';
+import type { Input } from './input';
+import { angleTo, clamp, damp, dampAngle, smoothstep } from './math';
+import type { GameState, Surface, World } from './types';
+
+const RADIUS = 0.36;
+const HEIGHT = 1.7;
+const STEP = 0.55;
+const GRAVITY = 21;
+const JUMP = 7.6;
+const JOG = 5.4;
+const RUN = 8.8;
+const MAX_SLOPE = Math.cos((43 * Math.PI) / 180);
+
+/** Moves the player: walking, jumping, swimming and gliding. Drawing them is the life module's job. */
+export class Player {
+  /** Set once the sailcloth wing has been given. */
+  hasWing = false;
+  /** False during scenes; the player then stands still. */
+  enabled = false;
+  /** Seconds in water too deep to stand in. */
+  deepTime = 0;
+  /** Last place with dry, level footing. */
+  readonly lastSafe = new THREE.Vector3();
+  /** 0..1 how strongly rising air is lifting the glide. */
+  lift = 0;
+
+  private stride = 0;
+  private airTime = 0;
+  private sinceGrounded = 0;
+  private jumpBuffer = 0;
+  private normal = new THREE.Vector3(0, 1, 0);
+  private pitch = 0;
+  private safeTimer = 0;
+
+  constructor(
+    private world: World,
+    private colliders: ColliderIndex,
+    private state: GameState,
+    private events: EventBus,
+  ) {}
+
+  place(position: THREE.Vector3, yaw: number): void {
+    const p = this.state.player;
+    p.position.copy(position);
+    p.position.y = this.groundAt(position.x, position.z, position.y + 2);
+    p.velocity.set(0, 0, 0);
+    p.yaw = yaw;
+    p.roll = 0;
+    p.mode = 'walk';
+    p.grounded = true;
+    this.deepTime = 0;
+    this.lastSafe.copy(p.position);
+  }
+
+  groundAt(x: number, z: number, y: number): number {
+    return Math.max(this.world.heightAt(x, z), this.colliders.topAt(x, z, y + STEP));
+  }
+
+  /** Throw the player into the air with the wing open. */
+  leap(yaw: number, speed = 13): void {
+    const p = this.state.player;
+    p.yaw = yaw;
+    p.velocity.set(Math.sin(yaw) * speed, 2.5, Math.cos(yaw) * speed);
+    p.grounded = false;
+    p.mode = 'glide';
+    this.pitch = 0;
+    this.events.emit('player:glide', { on: true });
+  }
+
+  stopGlide(): void {
+    if (this.state.player.mode !== 'glide') return;
+    this.state.player.mode = 'walk';
+    this.state.player.roll = 0;
+    this.lift = 0;
+    this.events.emit('player:glide', { on: false });
+  }
+
+  update(dt: number, input: Input, cameraYaw: number): void {
+    const p = this.state.player;
+    const active = this.enabled;
+    const mx = active ? input.move.x : 0;
+    const my = active ? input.move.y : 0;
+    // Buffering lets a jump pressed just before landing still count.
+    this.jumpBuffer = active && input.take('jump') ? 0.14 : this.jumpBuffer - dt;
+    p.shield = damp(p.shield, active && input.shield && p.flame > 0 && p.mode === 'walk' ? 1 : 0, 9, dt);
+
+    if (p.mode === 'glide') this.glide(dt, mx, my);
+    else this.walk(dt, mx, my, active && input.run, active && input.jumpHeld, cameraYaw);
+    this.keepNearIsland(dt);
+  }
+
+  private walk(dt: number, mx: number, my: number, run: boolean, jumpHeld: boolean, cameraYaw: number): void {
+    const p = this.state.player;
+    const { position: pos, velocity: vel } = p;
+    const s = Math.sin(cameraYaw);
+    const c = Math.cos(cameraYaw);
+    // Screen right is -X when looking along +Z.
+    const wx = s * my - c * mx;
+    const wz = c * my + s * mx;
+    const amount = Math.min(1, Math.hypot(mx, my));
+
+    const tide = this.state.tide;
+    const terrain = this.world.heightAt(pos.x, pos.z);
+    const ground = this.groundAt(pos.x, pos.z, pos.y);
+    const depth = tide - ground;
+    const swimming = depth > 1.15 && pos.y < tide - 0.95;
+    const wading = clamp(depth / 1.1);
+
+    let speed = run ? RUN : JOG;
+    speed *= 1 - 0.45 * wading;
+    speed *= 1 - 0.42 * p.shield;
+    if (swimming) speed = run ? 3.1 : 2.4;
+
+    // Slower uphill, a little quicker down.
+    this.surfaceNormal(pos.x, pos.z, ground, terrain);
+    if (p.grounded && amount > 0) {
+      const along = this.normal.x * wx + this.normal.z * wz;
+      speed *= clamp(1 + along * 0.55, 0.62, 1.15);
+    }
+
+    const accel = p.grounded || swimming ? 11 : 2.6;
+    vel.x = damp(vel.x, wx * speed, accel, dt);
+    vel.z = damp(vel.z, wz * speed, accel, dt);
+    if (amount > 0.08) p.yaw = dampAngle(p.yaw, Math.atan2(wx, wz), swimming ? 4 : 11, dt);
+    p.roll = damp(p.roll, 0, 8, dt);
+
+    if (swimming) {
+      if (p.mode !== 'swim') {
+        p.mode = 'swim';
+        this.events.emit('player:splash', { position: pos });
+      }
+      this.deepTime += dt;
+      p.grounded = false;
+      vel.y = 0;
+      pos.x += vel.x * dt;
+      pos.z += vel.z * dt;
+      pos.y = damp(pos.y, tide - 1.18 + Math.sin(this.state.time * 1.7) * 0.05, 5, dt);
+      this.colliders.resolve(pos, RADIUS, HEIGHT, STEP);
+      this.jumpBuffer = 0;
+      return;
+    }
+    this.deepTime = 0;
+    if (p.mode === 'swim') p.mode = 'walk';
+
+    this.sinceGrounded = p.grounded ? 0 : this.sinceGrounded + dt;
+    if (this.jumpBuffer > 0) {
+      if (this.sinceGrounded < 0.12 && this.enabled) {
+        vel.y = JUMP;
+        p.grounded = false;
+        this.sinceGrounded = 1;
+        this.jumpBuffer = 0;
+        this.airTime = 0;
+        this.events.emit('player:jump', { position: pos });
+      } else if (this.canGlide(3.2)) {
+        this.jumpBuffer = 0;
+        this.leap(p.yaw, Math.max(9, Math.hypot(vel.x, vel.z)));
+        return;
+      }
+    }
+
+    if (!p.grounded) {
+      this.airTime += dt;
+      // Letting go early makes a smaller hop.
+      vel.y -= GRAVITY * (vel.y > 0 && !jumpHeld ? 1.7 : 1) * dt;
+      vel.y = Math.max(vel.y, -38);
+      // Falling a long way with jump held opens the wing by itself.
+      if (jumpHeld && vel.y < -4 && this.canGlide(5)) {
+        this.leap(p.yaw, Math.max(9, Math.hypot(vel.x, vel.z)));
+        return;
+      }
+    }
+
+    const steep = p.grounded && this.normal.y < MAX_SLOPE && ground === terrain;
+    if (steep) {
+      const push = (MAX_SLOPE - this.normal.y) * 60 + 6;
+      vel.x += this.normal.x * push * dt * 6;
+      vel.z += this.normal.z * push * dt * 6;
+    }
+
+    const oldX = pos.x;
+    const oldZ = pos.z;
+    pos.x += vel.x * dt;
+    pos.z += vel.z * dt;
+    this.colliders.resolve(pos, RADIUS, HEIGHT, STEP);
+
+    let next = this.groundAt(pos.x, pos.z, pos.y);
+    // Refuse to walk up a wall of rock: the climb over this short step is too steep.
+    if (p.grounded && next > pos.y + 0.02) {
+      const run2 = Math.hypot(pos.x - oldX, pos.z - oldZ);
+      const h = this.world.heightAt(pos.x + (pos.x - oldX) * 3, pos.z + (pos.z - oldZ) * 3);
+      if (run2 > 1e-4 && (h - pos.y) / (run2 * 4) > 1.05) {
+        pos.x = oldX;
+        pos.z = oldZ;
+        vel.x *= 0.5;
+        vel.z *= 0.5;
+        next = this.groundAt(pos.x, pos.z, pos.y);
+      }
+    }
+
+    pos.y += vel.y * dt;
+    if (p.grounded) {
+      if (next < pos.y - 0.7) {
+        p.grounded = false;
+        this.airTime = 0;
+        vel.y = 0;
+      } else {
+        // Hug the ground going downhill; ease up small steps so the camera does not jolt.
+        pos.y = next > pos.y ? damp(pos.y, next, 24, dt) : next;
+        if (next - pos.y > 0.4) pos.y = next - 0.4;
+        vel.y = 0;
+      }
+    } else if (pos.y <= next && vel.y <= 0) {
+      this.land(next, -vel.y);
+    }
+
+    this.footsteps(dt, wading);
+    this.rememberSafe(dt, depth);
+  }
+
+  private canGlide(clearance: number): boolean {
+    const { position: pos } = this.state.player;
+    if (!this.hasWing || !this.enabled) return false;
+    const below = Math.max(this.groundAt(pos.x, pos.z, pos.y), this.state.tide);
+    return pos.y - below > clearance;
+  }
+
+  private land(y: number, speed: number): void {
+    const p = this.state.player;
+    p.position.y = y;
+    p.velocity.y = 0;
+    p.grounded = true;
+    const surface = this.surface();
+    if (this.airTime > 0.16 || speed > 5) this.events.emit('player:land', { position: p.position, surface, speed });
+    this.airTime = 0;
+  }
+
+  private glide(dt: number, mx: number, my: number): void {
+    const p = this.state.player;
+    const { position: pos, velocity: vel } = p;
+    if (this.jumpBuffer > 0) {
+      this.jumpBuffer = 0;
+      this.stopGlide();
+      return;
+    }
+    p.roll = damp(p.roll, mx * 0.62, 3.4, dt);
+    p.yaw -= p.roll * 1.75 * dt;
+    this.pitch = damp(this.pitch, my, 3, dt);
+
+    // Nose down trades height for speed, nose up the reverse.
+    const target = 14.5 + this.pitch * (this.pitch > 0 ? 8.5 : 5);
+    const flat = damp(Math.hypot(vel.x, vel.z), target, this.pitch < -0.2 ? 1.6 : 1, dt);
+    let sink = 1.55 + (this.pitch > 0 ? this.pitch * 4.6 : -this.pitch * 0.35) + Math.abs(p.roll) * 1.4;
+    if (this.pitch < 0) sink -= clamp((flat - 11) / 8) * 2.4 * -this.pitch;
+
+    this.lift = damp(this.lift, this.risingAir(), 1.8, dt);
+    const vy = -sink + this.lift * 7.5;
+    vel.y = damp(vel.y, vy, 2.4, dt);
+    vel.x = Math.sin(p.yaw) * flat;
+    vel.z = Math.cos(p.yaw) * flat;
+    pos.x += (vel.x + this.state.wind.x * 0.9) * dt;
+    pos.z += (vel.z + this.state.wind.z * 0.9) * dt;
+    pos.y += vel.y * dt;
+    p.grounded = false;
+
+    if (this.colliders.resolve(pos, RADIUS + 0.3, HEIGHT, STEP)) {
+      vel.multiplyScalar(0.6);
+      if (Math.hypot(vel.x, vel.z) < 6) this.stopGlide();
+    }
+    const ground = this.groundAt(pos.x, pos.z, pos.y);
+    if (pos.y <= Math.max(ground, this.state.tide - 1)) {
+      const wet = ground < this.state.tide - 1.15;
+      pos.y = Math.max(pos.y, wet ? this.state.tide - 1 : ground);
+      const speed = -vel.y;
+      this.stopGlide();
+      if (!wet) {
+        vel.x *= 0.55;
+        vel.z *= 0.55;
+        this.airTime = 1;
+        this.land(ground, speed);
+      }
+    }
+  }
+
+  /** Wind blowing up a slope or cliff carries the wing. Returns 0..1. */
+  private risingAir(): number {
+    const { position: pos } = this.state.player;
+    const w = this.state.wind;
+    const strength = Math.hypot(w.x, w.z);
+    if (strength < 0.05) return 0;
+    const dx = w.x / strength;
+    const dz = w.z / strength;
+    const sea = this.state.tide;
+    const ahead = Math.max(sea, this.world.heightAt(pos.x + dx * 22, pos.z + dz * 22));
+    const behind = Math.max(sea, this.world.heightAt(pos.x - dx * 14, pos.z - dz * 14));
+    const slope = clamp((ahead - behind) / 30);
+    const above = pos.y - Math.max(sea, this.world.heightAt(pos.x, pos.z));
+    return slope * (0.55 + 0.45 * clamp(strength)) * (1 - smoothstep(25, 70, above));
+  }
+
+  private surfaceNormal(x: number, z: number, ground: number, terrain: number): void {
+    if (ground > terrain + 0.05) {
+      this.normal.set(0, 1, 0);
+      return;
+    }
+    const e = 0.6;
+    const h = this.world.heightAt;
+    this.normal
+      .set(h(x - e, z) - h(x + e, z), 2 * e, h(x, z - e) - h(x, z + e))
+      .normalize();
+  }
+
+  surface(): Surface {
+    const { position: pos } = this.state.player;
+    const terrain = this.world.heightAt(pos.x, pos.z);
+    if (this.state.tide - terrain > 0.12 && pos.y < this.state.tide + 0.1) return 'water';
+    if (this.colliders.topAt(pos.x, pos.z, pos.y + STEP) > terrain + 0.1) return 'rock';
+    return this.world.surfaceAt(pos.x, pos.z);
+  }
+
+  private footsteps(dt: number, wading: number): void {
+    const p = this.state.player;
+    if (!p.grounded) return;
+    const speed = Math.hypot(p.velocity.x, p.velocity.z);
+    if (speed < 0.6) {
+      this.stride = 0.6;
+      return;
+    }
+    this.stride += (speed * dt) / (1.15 + speed * 0.13);
+    if (this.stride >= 1) {
+      this.stride -= 1;
+      this.events.emit('player:step', {
+        position: p.position,
+        surface: wading > 0.1 ? 'water' : this.surface(),
+        speed,
+      });
+    }
+  }
+
+  private rememberSafe(dt: number, depth: number): void {
+    this.safeTimer += dt;
+    const p = this.state.player;
+    if (this.safeTimer < 0.5 || !p.grounded || depth > -0.4 || this.normal.y < 0.86) return;
+    this.safeTimer = 0;
+    this.lastSafe.copy(p.position);
+  }
+
+  /** A headwind turns gliders and swimmers back before they reach the edge of the world. */
+  private keepNearIsland(dt: number): void {
+    const p = this.state.player;
+    const r = Math.hypot(p.position.x, p.position.z);
+    if (r < 760) return;
+    const home = Math.atan2(-p.position.x, -p.position.z);
+    p.yaw += angleTo(p.yaw, home) * clamp((r - 760) / 80) * 2.2 * dt;
+    if (r > 900) {
+      p.position.x *= 900 / r;
+      p.position.z *= 900 / r;
+    }
+  }
+}

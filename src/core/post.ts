@@ -1,0 +1,319 @@
+import * as THREE from 'three';
+import { clamp, damp } from './math';
+import type { GameState, Quality, World } from './types';
+
+const VERTEX = /* glsl */ `
+  varying vec2 vUv;
+  void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }
+`;
+
+/** 13-tap downsample; the first pass also tames single hot pixels that would flicker. */
+const DOWN = /* glsl */ `
+  varying vec2 vUv;
+  uniform sampler2D tMap; uniform vec2 uTexel; uniform float uFirst;
+  vec3 s(vec2 o) { vec3 c = texture2D(tMap, vUv + o * uTexel).rgb; return min(c, vec3(24.0)); }
+  float w(vec3 c) { return 1.0 / (1.0 + max(c.r, max(c.g, c.b))); }
+  void main() {
+    vec3 a = s(vec2(-1.0, -1.0)), b = s(vec2(1.0, -1.0)), c = s(vec2(-1.0, 1.0)), d = s(vec2(1.0, 1.0));
+    vec3 e = s(vec2(0.0));
+    vec3 f = s(vec2(-2.0, 0.0)), g = s(vec2(2.0, 0.0)), h = s(vec2(0.0, -2.0)), i = s(vec2(0.0, 2.0));
+    if (uFirst > 0.5) {
+      float wa = w(a), wb = w(b), wc = w(c), wd = w(d), we = w(e);
+      vec3 sum = (a * wa + b * wb + c * wc + d * wd + e * we) / (wa + wb + wc + wd + we);
+      float l = max(sum.r, max(sum.g, sum.b));
+      gl_FragColor = vec4(sum * smoothstep(0.55, 1.5, l), 1.0);
+    } else {
+      gl_FragColor = vec4((a + b + c + d) * 0.17 + e * 0.12 + (f + g + h + i) * 0.05, 1.0);
+    }
+  }
+`;
+
+const UP = /* glsl */ `
+  varying vec2 vUv;
+  uniform sampler2D tMap; uniform sampler2D tSmall; uniform vec2 uTexel; uniform float uSpread;
+  void main() {
+    vec3 c = vec3(0.0);
+    c += texture2D(tSmall, vUv + vec2(-1.0, -1.0) * uTexel).rgb;
+    c += texture2D(tSmall, vUv + vec2( 1.0, -1.0) * uTexel).rgb;
+    c += texture2D(tSmall, vUv + vec2(-1.0,  1.0) * uTexel).rgb;
+    c += texture2D(tSmall, vUv + vec2( 1.0,  1.0) * uTexel).rgb;
+    c += 2.0 * texture2D(tSmall, vUv + vec2(0.0, -1.0) * uTexel).rgb;
+    c += 2.0 * texture2D(tSmall, vUv + vec2(0.0,  1.0) * uTexel).rgb;
+    c += 2.0 * texture2D(tSmall, vUv + vec2(-1.0, 0.0) * uTexel).rgb;
+    c += 2.0 * texture2D(tSmall, vUv + vec2( 1.0, 0.0) * uTexel).rgb;
+    c += 4.0 * texture2D(tSmall, vUv).rgb;
+    gl_FragColor = vec4(mix(texture2D(tMap, vUv).rgb, c / 16.0, uSpread), 1.0);
+  }
+`;
+
+/** Sky brightness smeared away from the sun; land in front of it cuts the shafts. */
+const SHAFTS = /* glsl */ `
+  varying vec2 vUv;
+  uniform sampler2D tMap; uniform sampler2D tDepth; uniform vec2 uSun; uniform float uAspect;
+  float hash(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+  void main() {
+    vec2 step = (uSun - vUv) / 28.0 * 0.92;
+    vec2 p = vUv + step * hash(gl_FragCoord.xy);
+    vec3 sum = vec3(0.0);
+    float weight = 1.0;
+    for (int i = 0; i < 28; i++) {
+      float sky = step2(p);
+      vec2 d = (p - uSun) * vec2(uAspect, 1.0);
+      sum += min(texture2D(tMap, p).rgb, vec3(6.0)) * sky * weight * exp(-dot(d, d) * 7.0);
+      weight *= 0.955;
+      p += step;
+    }
+    gl_FragColor = vec4(sum / 16.0, 1.0);
+  }
+`.replace('void main()', /* glsl */ `
+  float step2(vec2 p) {
+    if (p.x < 0.0 || p.y < 0.0 || p.x > 1.0 || p.y > 1.0) return 0.0;
+    return step(0.99999, texture2D(tDepth, p).r);
+  }
+  void main()`);
+
+const FINAL = /* glsl */ `
+  varying vec2 vUv;
+  uniform sampler2D tMap; uniform sampler2D tBloom; uniform sampler2D tShafts;
+  uniform vec2 uTexel; uniform float uTime; uniform float uBloom; uniform float uShafts;
+  uniform vec3 uShaftColor; uniform float uExposure; uniform float uSaturation; uniform float uContrast;
+  uniform vec3 uShadowTint; uniform vec3 uLightTint; uniform float uVignette; uniform float uFade;
+  uniform vec3 uFadeColor; uniform float uWet; uniform float uFxaa; uniform float uAspect; uniform float uFlash;
+
+  float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+
+  /* Drops running down the lens in heavy rain: xy bends the picture. */
+  vec2 drops(vec2 uv, float t) {
+    vec2 grid = vec2(uAspect * 9.0, 6.0);
+    vec2 id = floor(uv * grid);
+    float r = hash(id);
+    float life = fract(t * (0.12 + r * 0.14) + r * 7.0);
+    vec2 f = fract(uv * grid) - 0.5;
+    vec2 c = vec2((hash(id + 3.1) - 0.5) * 0.6, 0.35 - life * life * 0.7);
+    vec2 d = (f - c) * vec2(1.0, 0.8);
+    float size = (0.05 + 0.09 * hash(id + 9.7)) * smoothstep(0.0, 0.1, life) * smoothstep(1.0, 0.7, life);
+    float m = smoothstep(size, size * 0.3, length(d)) * step(0.72, r);
+    return d * m;
+  }
+
+  vec3 curve(vec3 x) {
+    /* Filmic shoulder that keeps hue in the highlights (Hable-like fit, white at 9). */
+    const float A = 0.22, B = 0.30, C = 0.10, D = 0.20, E = 0.01, F = 0.30;
+    vec3 n = ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F;
+    const float W = 9.0;
+    float w = ((W * (A * W + C * B) + D * E) / (W * (A * W + B) + D * F)) - E / F;
+    return n / w;
+  }
+
+  vec3 fetch(vec2 uv) {
+    vec3 c = texture2D(tMap, uv).rgb;
+    if (uFxaa < 0.5) return c;
+    vec3 a = texture2D(tMap, uv + vec2(-1.0, -1.0) * uTexel).rgb;
+    vec3 b = texture2D(tMap, uv + vec2( 1.0, -1.0) * uTexel).rgb;
+    vec3 d = texture2D(tMap, uv + vec2(-1.0,  1.0) * uTexel).rgb;
+    vec3 e = texture2D(tMap, uv + vec2( 1.0,  1.0) * uTexel).rgb;
+    const vec3 L = vec3(0.299, 0.587, 0.114);
+    float la = dot(a, L), lb = dot(b, L), ld = dot(d, L), le = dot(e, L), lc = dot(c, L);
+    la /= 1.0 + la; lb /= 1.0 + lb; ld /= 1.0 + ld; le /= 1.0 + le; lc /= 1.0 + lc;
+    vec2 dir = vec2(-((la + lb) - (ld + le)), (la + ld) - (lb + le));
+    float lo = min(lc, min(min(la, lb), min(ld, le)));
+    float hi = max(lc, max(max(la, lb), max(ld, le)));
+    if (hi - lo < 0.03) return c;
+    dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + max((la + lb + ld + le) * 0.03, 0.002)), -6.0, 6.0) * uTexel;
+    vec3 near = 0.5 * (texture2D(tMap, uv + dir * -0.1667).rgb + texture2D(tMap, uv + dir * 0.1667).rgb);
+    vec3 wide = near * 0.5 + 0.25 * (texture2D(tMap, uv + dir * -0.5).rgb + texture2D(tMap, uv + dir * 0.5).rgb);
+    float lw = dot(wide, L); lw /= 1.0 + lw;
+    return (lw < lo || lw > hi) ? near : wide;
+  }
+
+  void main() {
+    vec2 uv = vUv;
+    if (uWet > 0.01) uv += (drops(uv, uTime) + drops(uv * 1.7 + 3.0, uTime * 1.3) * 0.6) * 0.35 * uWet;
+    vec3 c = fetch(uv);
+    c += (texture2D(tBloom, uv).rgb) * uBloom;
+    c += texture2D(tShafts, uv).rgb * uShaftColor * uShafts;
+    c *= uExposure * (1.0 + uFlash);
+    vec2 v = (vUv - 0.5) * vec2(mix(1.0, uAspect, 0.35), 1.0);
+    c *= 1.0 - uVignette * smoothstep(0.18, 0.95, dot(v, v) * 2.1);
+    c = curve(max(c, 0.0));
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    c = mix(c, c * uShadowTint * 2.0, (1.0 - smoothstep(0.0, 0.45, l)) * 0.55);
+    c = mix(c, c * uLightTint * 2.0, smoothstep(0.3, 1.0, l) * 0.5);
+    c = mix(vec3(l), c, uSaturation);
+    c = clamp(c, 0.0, 1.0);
+    c = mix(c, c * c * (3.0 - 2.0 * c), uContrast);
+    c = mix(c, uFadeColor, uFade);
+    c = mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+    c += (hash(gl_FragCoord.xy + fract(uTime) * 71.0) - 0.5) * 0.022;
+    gl_FragColor = vec4(c, 1.0);
+  }
+`;
+
+export interface Grade {
+  exposure: number;
+  saturation: number;
+  contrast: number;
+  /** Neutral is (.5, .5, .5). */
+  shadows: THREE.Color;
+  highlights: THREE.Color;
+}
+
+function material(fragment: string, uniforms: Record<string, THREE.IUniform>): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    vertexShader: VERTEX, fragmentShader: fragment, uniforms, depthTest: false, depthWrite: false, toneMapped: false,
+  });
+}
+
+/** Draws the scene in high range, then adds glow and light shafts, and prints it through a filmic grade. */
+export class Post {
+  fade = 1;
+  readonly fadeColor = new THREE.Color(0.004, 0.01, 0.014);
+  flash = 0;
+  /** Extra multiplier for scenes. */
+  exposure = 1;
+  /** Pixels drawn per screen pixel; moved up and down to hold the frame rate. */
+  scale = 1;
+  readonly grade: Grade = {
+    exposure: 1, saturation: 1.08, contrast: 0.25,
+    shadows: new THREE.Color(0.47, 0.5, 0.53), highlights: new THREE.Color(0.52, 0.5, 0.48),
+  };
+
+  private target: THREE.WebGLRenderTarget;
+  private chain: THREE.WebGLRenderTarget[] = [];
+  private ups: THREE.WebGLRenderTarget[] = [];
+  private shaftTarget: THREE.WebGLRenderTarget;
+  private quad: THREE.Mesh;
+  private quadScene = new THREE.Scene();
+  private quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 2);
+  private down = material(DOWN, { tMap: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 0 } });
+  private up = material(UP, {
+    tMap: { value: null }, tSmall: { value: null }, uTexel: { value: new THREE.Vector2() }, uSpread: { value: 0.62 },
+  });
+  private shafts = material(SHAFTS, {
+    tMap: { value: null }, tDepth: { value: null }, uSun: { value: new THREE.Vector2() }, uAspect: { value: 1 },
+  });
+  private final: THREE.ShaderMaterial;
+  private sun = new THREE.Vector3();
+  private forward = new THREE.Vector3();
+  private shaftAmount = 0;
+  private width = 1;
+  private height = 1;
+  private levels: number;
+
+  constructor(
+    private renderer: THREE.WebGLRenderer,
+    private quality: Quality,
+  ) {
+    const type = THREE.HalfFloatType;
+    this.target = new THREE.WebGLRenderTarget(4, 4, { type, samples: quality === 'high' ? 4 : 0 });
+    this.target.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
+    this.levels = quality === 'low' ? 5 : 6;
+    for (let i = 0; i < this.levels; i++) {
+      this.chain.push(new THREE.WebGLRenderTarget(4, 4, { type, depthBuffer: false }));
+      this.ups.push(new THREE.WebGLRenderTarget(4, 4, { type, depthBuffer: false }));
+    }
+    this.shaftTarget = new THREE.WebGLRenderTarget(4, 4, { type, depthBuffer: false });
+    const f = (value: unknown) => ({ value });
+    this.final = material(FINAL, {
+      tMap: f(null), tBloom: f(null), tShafts: f(null), uTexel: f(new THREE.Vector2()), uTime: f(0), uBloom: f(0.5),
+      uShafts: f(0), uShaftColor: f(new THREE.Color()), uExposure: f(1), uSaturation: f(1), uContrast: f(0),
+      uShadowTint: f(this.grade.shadows), uLightTint: f(this.grade.highlights), uVignette: f(0.55), uFade: f(1),
+      uFadeColor: f(this.fadeColor), uWet: f(0), uFxaa: f(quality === 'high' ? 0 : 1), uAspect: f(1), uFlash: f(0),
+    });
+    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.final);
+    this.quad.frustumCulled = false;
+    this.quadScene.add(this.quad);
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+    renderer.info.autoReset = false;
+  }
+
+  resize(cssWidth: number, cssHeight: number, pixelRatio: number): void {
+    this.renderer.setPixelRatio(pixelRatio);
+    this.renderer.setSize(cssWidth, cssHeight, false);
+    this.width = Math.max(2, Math.round(cssWidth * pixelRatio * this.scale));
+    this.height = Math.max(2, Math.round(cssHeight * pixelRatio * this.scale));
+    this.target.setSize(this.width, this.height);
+    let w = this.width;
+    let h = this.height;
+    for (let i = 0; i < this.levels; i++) {
+      w = Math.max(2, w >> 1);
+      h = Math.max(2, h >> 1);
+      this.chain[i].setSize(w, h);
+      this.ups[i].setSize(w, h);
+    }
+    this.shaftTarget.setSize(Math.max(2, this.width >> 2), Math.max(2, this.height >> 2));
+  }
+
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, state: GameState, world: World, dt: number): void {
+    const { renderer } = this;
+    renderer.info.reset();
+    renderer.setRenderTarget(this.target);
+    renderer.render(scene, camera);
+
+    const down = this.down.uniforms;
+    let source: THREE.WebGLRenderTarget = this.target;
+    for (let i = 0; i < this.levels; i++) {
+      down.tMap.value = source.texture;
+      down.uTexel.value.set(1 / source.width, 1 / source.height);
+      down.uFirst.value = i === 0 ? 1 : 0;
+      this.pass(this.down, this.chain[i]);
+      source = this.chain[i];
+    }
+    const up = this.up.uniforms;
+    let small = this.chain[this.levels - 1];
+    for (let i = this.levels - 2; i >= 0; i--) {
+      up.tMap.value = this.chain[i].texture;
+      up.tSmall.value = small.texture;
+      up.uTexel.value.set(1 / small.width, 1 / small.height);
+      this.pass(this.up, this.ups[i]);
+      small = this.ups[i];
+    }
+
+    const f = this.final.uniforms;
+    if (this.quality !== 'low') this.drawShafts(camera, state, world, dt);
+    f.tMap.value = this.target.texture;
+    f.tBloom.value = this.ups[0].texture;
+    f.tShafts.value = this.shaftTarget.texture;
+    f.uTexel.value.set(1 / this.width, 1 / this.height);
+    f.uTime.value = state.time % 1000;
+    f.uShafts.value = this.shaftAmount;
+    f.uShaftColor.value.copy(world.sky.sunColor).multiplyScalar(1 / Math.max(0.6, maxOf(world.sky.sunColor)));
+    f.uExposure.value = this.grade.exposure * this.exposure;
+    f.uSaturation.value = this.grade.saturation;
+    f.uContrast.value = this.grade.contrast;
+    f.uFade.value = this.fade;
+    f.uFlash.value = this.flash;
+    f.uAspect.value = this.width / this.height;
+    f.uWet.value = damp(f.uWet.value, clamp((state.storm - 0.6) * 2.2) * 0.8, 0.8, dt);
+    this.quad.material = this.final;
+    renderer.setRenderTarget(null);
+    renderer.render(this.quadScene, this.quadCamera);
+  }
+
+  private drawShafts(camera: THREE.PerspectiveCamera, state: GameState, world: World, dt: number): void {
+    camera.getWorldDirection(this.forward);
+    const facing = this.forward.dot(world.sky.sunDirection);
+    this.sun.copy(world.sky.sunDirection).multiplyScalar(1000).add(camera.position).project(camera);
+    const on = facing > 0.05 ? clamp((facing - 0.05) * 2) * (0.85 - 0.45 * state.storm) : 0;
+    this.shaftAmount = damp(this.shaftAmount, on, 6, dt);
+    if (this.shaftAmount < 0.01) {
+      this.shaftAmount = 0;
+      return;
+    }
+    const u = this.shafts.uniforms;
+    u.tMap.value = this.chain[0].texture;
+    u.tDepth.value = this.target.depthTexture;
+    if (facing > 0.05) u.uSun.value.set(this.sun.x * 0.5 + 0.5, this.sun.y * 0.5 + 0.5);
+    u.uAspect.value = this.width / this.height;
+    this.pass(this.shafts, this.shaftTarget);
+  }
+
+  private pass(mat: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget): void {
+    this.quad.material = mat;
+    this.renderer.setRenderTarget(target);
+    this.renderer.render(this.quadScene, this.quadCamera);
+  }
+}
+
+const maxOf = (c: THREE.Color) => Math.max(c.r, c.g, c.b);

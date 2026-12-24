@@ -1,0 +1,1313 @@
+import * as THREE from 'three';
+import type { CameraRig, Shot } from '../core/camera';
+import { ColliderIndex } from '../core/colliders';
+import type { Input } from '../core/input';
+import { angleTo, clamp, damp, dampAngle, lerp, smooth, smoothstep } from '../core/math';
+import { Player } from '../core/player';
+import type { Post } from '../core/post';
+import { Director, tween, type Scene } from '../core/script';
+import {
+  LIGHT_IDS, type Audio, type BeatId, type Card, type Ctx, type GameState, type Life, type LighthouseSite, type LightId,
+  type Story, type World,
+} from '../core/types';
+import type { Ui } from '../ui/ui';
+import { Glints, type Glint } from './glints';
+import { storeSave, type SaveData } from './save';
+import { DAY, Weather } from './weather';
+
+interface Usable {
+  position: THREE.Vector3;
+  radius: number;
+  label: () => string | null;
+  act: () => void;
+  /** Lower goes first when two are in reach. */
+  rank: number;
+}
+
+const v1 = new THREE.Vector3();
+const v2 = new THREE.Vector3();
+
+/** The story of one play-through, from the storm to the last line in the watch book. */
+export class Game {
+  readonly player: Player;
+  readonly weather: Weather;
+  readonly director = new Director();
+  readonly clock = { dt: 0 };
+  /** Where Bosun should lead when whistled for. */
+  goal: THREE.Vector3 | null = null;
+  finished = false;
+  /** True once the player is free to move. */
+  started = false;
+  onFinished: () => void = () => {};
+
+  private usables: Usable[] = [];
+  private glints: Glints;
+  private pageGlints: Glint[] = [];
+  private pagesFound = new Set<string>();
+  private litBraziers = new Set<number>();
+  private seconds = 0;
+  private respawn: THREE.Vector3 | null = null;
+  private busy = false;
+  private flameWasOut = false;
+  private saidFlameLost = false;
+  private leading = false;
+  private whistleRest = 0;
+  private tune: number[];
+  private chimeGlow = [0, 0, 0, 0];
+  private chimeSong = false;
+  private shard: THREE.Mesh;
+  private papers: THREE.InstancedMesh;
+  private locked = new Set<LightId>();
+  private aim: { site: LighthouseSite; yaw: number; pitch: number; wantYaw: number; wantPitch: number } | null = null;
+  private heardGap = false;
+  private heardHome = false;
+  private whistled = false;
+  private lastUse: Usable | null = null;
+
+  constructor(
+    private ctx: Ctx,
+    private state: GameState,
+    private world: World,
+    private life: Life,
+    private audio: Audio,
+    private story: Story,
+    private ui: Ui,
+    private camera: CameraRig,
+    private input: Input,
+    private post: Post,
+    private colliders: ColliderIndex,
+  ) {
+    this.player = new Player(world, colliders, state, ctx.events);
+    this.weather = new Weather(state, world, colliders, ctx.rng('weather'));
+    this.tune = story.tune(ctx.rng('tune'));
+    this.glints = new Glints(ctx.uniforms);
+    ctx.scene.add(this.glints.object);
+
+    this.shard = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.24, 0).scale(0.6, 1.3, 0.6),
+      new THREE.MeshStandardMaterial({
+        color: 0xbfe9f2, emissive: 0x7fd8ee, emissiveIntensity: 1.6, roughness: 0.08, metalness: 0.1, flatShading: true,
+      }),
+    );
+    this.shard.visible = false;
+    ctx.scene.add(this.shard);
+
+    const sheet = new THREE.PlaneGeometry(0.34, 0.46, 3, 4).rotateX(-Math.PI / 2);
+    const pos = sheet.attributes.position;
+    for (let i = 0; i < pos.count; i++) pos.setY(i, Math.abs(pos.getX(i)) * 0.16 + Math.abs(pos.getZ(i)) * 0.1);
+    sheet.computeVertexNormals();
+    this.papers = new THREE.InstancedMesh(
+      sheet,
+      new THREE.MeshStandardMaterial({
+        color: 0xf2e5c4, emissive: 0xffcf8a, emissiveIntensity: 0.22, roughness: 0.9, side: THREE.DoubleSide,
+      }),
+      world.sites.pages.length,
+    );
+    ctx.scene.add(this.papers);
+
+    this.placePages();
+    this.placeBraziers();
+    this.addPetting();
+    this.listen();
+  }
+
+  /* ---------------------------------------------------------------- set-up */
+
+  private placePages(): void {
+    const m = new THREE.Matrix4();
+    this.world.sites.pages.forEach((spot, i) => {
+      const page = this.story.pages[i];
+      if (!page) return;
+      const at = spot.position.clone();
+      at.y = this.player.groundAt(at.x, at.z, at.y + 1) + 0.06;
+      m.makeRotationY(spot.yaw + 0.3).setPosition(at);
+      this.papers.setMatrixAt(i, m);
+      this.pageGlints.push(this.glints.add(v1.copy(at).setY(at.y + 0.45)));
+      this.usables.push({
+        position: at, radius: 2.3, rank: 2,
+        label: () => (this.pagesFound.has(page.id) ? null : 'Read'),
+        act: () => this.director.run(this.readPage(i)),
+      });
+    });
+    this.papers.instanceMatrix.needsUpdate = true;
+    this.papers.computeBoundingSphere();
+  }
+
+  private placeBraziers(): void {
+    this.world.sites.braziers.forEach((spot, i) => {
+      this.usables.push({
+        position: spot.position, radius: 2.8, rank: 1,
+        label: () => {
+          const flame = this.state.player.flame > 0;
+          if (this.litBraziers.has(i)) return this.state.player.flame < 0.9 ? 'Light the lantern' : null;
+          return flame ? 'Light the fire' : null;
+        },
+        act: () => {
+          if (this.litBraziers.has(i)) this.kindle(spot.bowl);
+          else this.lightBrazier(i);
+        },
+      });
+    });
+  }
+
+  private addPetting(): void {
+    this.usables.push({
+      position: this.state.dog.position, radius: 1.9, rank: 9,
+      label: () => (this.state.player.grounded && !this.state.cinematic ? `Pet ${this.story.dogName}` : null),
+      act: () => this.director.run(this.pet()),
+    });
+  }
+
+  private listen(): void {
+    const { events } = this.ctx;
+    events.on('ending:gap', () => (this.heardGap = true));
+    events.on('ending:resolved', () => (this.heardHome = true));
+    events.on('player:whistle', () => (this.whistled = true));
+    events.on('dog:arrived', () => (this.leading = false));
+  }
+
+  /* ---------------------------------------------------------------- helpers */
+
+  private site(id: LightId): LighthouseSite {
+    return this.world.sites.lighthouses.find((l) => l.id === id)!;
+  }
+
+  private say(beat: BeatId): void {
+    this.ui.say(this.story.beats[beat]);
+  }
+
+  /** Seconds a beat needs on screen. */
+  private *speak(beat: BeatId, share = 1): Scene {
+    this.say(beat);
+    yield this.story.beats[beat].reduce((sum, l) => sum + (l.hold ?? 3.5), 0) * share;
+  }
+
+  private *read(card: Card, kind: 'paper' | 'book'): Scene {
+    this.input.releaseMouse();
+    this.input.clear();
+    const closed = this.ui.card(card, kind);
+    yield closed;
+    this.input.clear();
+  }
+
+  private *fade(to: number, seconds: number): Scene {
+    const from = this.post.fade;
+    yield* tween(seconds, this.clock, (k) => (this.post.fade = lerp(from, to, k)));
+  }
+
+  private cinematic(on: boolean): void {
+    this.state.cinematic = on;
+    this.busy = on;
+    this.player.enabled = !on;
+    this.ui.letterbox(on);
+    this.input.captureMouse = !on;
+    if (on) {
+      this.state.player.velocity.set(0, 0, 0);
+      this.ui.prompt(null);
+    }
+  }
+
+  private kindle(from: THREE.Vector3): void {
+    const p = this.state.player;
+    p.flame = 1;
+    this.flameWasOut = false;
+    this.gesture('kindle', 0.9);
+    this.ctx.events.emit('flame:lit', { position: from });
+  }
+
+  private lightBrazier(i: number): void {
+    const spot = this.world.sites.braziers[i];
+    this.litBraziers.add(i);
+    this.world.setBrazier(i, true);
+    this.state.player.flame = 1;
+    this.gesture('kindle', 0.9);
+    this.ctx.events.emit('brazier:lit', { index: i, position: spot.bowl });
+    this.save();
+  }
+
+  private gestureLeft = 0;
+  private gesture(kind: GameState['player']['gesture'], seconds: number): void {
+    this.state.player.gesture = kind;
+    this.gestureLeft = seconds;
+  }
+
+  private lead(): void {
+    if (!this.goal) return;
+    this.leading = true;
+    this.life.command({ do: 'lead', to: this.goal });
+  }
+
+  private nearestFire(): THREE.Vector3 | null {
+    let best: THREE.Vector3 | null = null;
+    let distance = Infinity;
+    for (const i of this.litBraziers) {
+      const at = this.world.sites.braziers[i].position;
+      const d = at.distanceTo(this.state.player.position);
+      if (d < distance) [best, distance] = [at, d];
+    }
+    return best;
+  }
+
+  whistle(): void {
+    if (this.whistleRest > 0) return;
+    this.whistleRest = 1.7;
+    this.gesture('whistle', 1.5);
+    this.ctx.events.emit('player:whistle', { position: this.state.player.position });
+    if (this.busy || !this.started) return;
+    const fire = this.state.player.flame <= 0 && this.flameWasOut ? this.nearestFire() : null;
+    const to = fire ?? this.goal;
+    if (to && to.distanceTo(this.state.player.position) > 7) {
+      this.leading = true;
+      this.life.command({ do: 'lead', to });
+    } else {
+      this.leading = false;
+      this.life.command({ do: 'follow' });
+    }
+  }
+
+  save(): void {
+    storeSave(this.ctx.seed, {
+      v: 1, lit: this.state.lit, pages: [...this.pagesFound], braziers: [...this.litBraziers],
+      seconds: Math.round(this.seconds), finished: this.finished,
+    });
+  }
+
+  get found(): number {
+    return this.pagesFound.size;
+  }
+
+  get playedSeconds(): number {
+    return this.seconds;
+  }
+
+  /* ---------------------------------------------------------------- small scenes */
+
+  private *readPage(i: number): Scene {
+    const page = this.story.pages[i];
+    if (this.pagesFound.has(page.id)) return;
+    this.pagesFound.add(page.id);
+    this.busy = true;
+    this.player.enabled = false;
+    this.state.player.velocity.set(0, 0, 0);
+    this.gesture('read', 999);
+    this.ctx.events.emit('story:found', { id: page.id, index: i, position: this.world.sites.pages[i].position });
+    yield 0.45;
+    yield* this.read(page, 'paper');
+    this.pageGlints[i].target = 0;
+    const m = new THREE.Matrix4().makeScale(0, 0, 0);
+    this.papers.setMatrixAt(i, m);
+    this.papers.instanceMatrix.needsUpdate = true;
+    this.gesture('none', 0);
+    this.busy = false;
+    this.player.enabled = true;
+    this.ui.setFound(this.pagesFound.size);
+    this.save();
+  }
+
+  private *pet(): Scene {
+    this.busy = true;
+    this.player.enabled = false;
+    const p = this.state.player;
+    p.velocity.set(0, 0, 0);
+    p.yaw = Math.atan2(this.state.dog.position.x - p.position.x, this.state.dog.position.z - p.position.z);
+    this.life.command({ do: 'pet' });
+    this.gesture('pet', 2.4);
+    yield 2.4;
+    this.busy = false;
+    this.player.enabled = true;
+    if (this.leading) this.lead();
+    else this.life.command({ do: 'follow' });
+  }
+
+  /** The sea or a fall won. Wake up on dry land with a wet dog. */
+  private *washAshore(): Scene {
+    this.cinematic(true);
+    this.player.stopGlide();
+    this.ctx.events.emit('player:splash', { position: this.state.player.position });
+    yield* this.fade(1, 0.9);
+    const to = this.respawn ?? this.player.lastSafe.clone();
+    const yaw = this.goal ? Math.atan2(this.goal.x - to.x, this.goal.z - to.z) : this.state.player.yaw;
+    this.player.place(to, yaw);
+    this.life.placeDog(v1.set(to.x + Math.cos(yaw) * 1.6, to.y, to.z - Math.sin(yaw) * 1.6), yaw);
+    this.life.command({ do: 'follow' });
+    this.camera.behindPlayer();
+    yield 0.6;
+    if (this.respawn) this.say('cliff-missed');
+    this.cinematic(false);
+    yield* this.fade(0, 1);
+  }
+
+  /* ---------------------------------------------------------------- title */
+
+  /** Slow flight around the island behind the title. */
+  titleShot(): Shot {
+    const strand = this.site('strand');
+    const landing = this.world.sites.landing.position;
+    const out = v1.copy(landing).sub(strand.lamp).setY(0).normalize().clone();
+    const side = new THREE.Vector3(out.z, 0, -out.x);
+    return (t, position, target) => {
+      const drift = Math.sin(t * 0.06) * 46;
+      position.copy(landing).addScaledVector(out, 78).addScaledVector(side, drift - 24);
+      position.y = 5.5 + Math.sin(t * 0.5) * 0.7;
+      target.copy(strand.lamp).addScaledVector(side, 26);
+      target.y = strand.lamp.y + 12;
+      return 48;
+    };
+  }
+
+  begin(save: SaveData | null): void {
+    if (save) {
+      save.pages.forEach((id) => {
+        this.pagesFound.add(id);
+        const i = this.story.pages.findIndex((p) => p.id === id);
+        if (i >= 0) this.papers.setMatrixAt(i, new THREE.Matrix4().makeScale(0, 0, 0));
+      });
+      this.papers.instanceMatrix.needsUpdate = true;
+      save.braziers.forEach((i) => {
+        this.litBraziers.add(i);
+        this.world.setBrazier(i, true);
+      });
+      this.seconds = save.seconds;
+      this.ui.setFound(this.pagesFound.size);
+    }
+    this.litBraziers.add(0);
+    this.world.setBrazier(0, true);
+    this.director.run(this.play(save && save.lit > 0 ? save.lit : 0, save?.finished ?? false));
+  }
+
+  private *play(from: number, finished: boolean): Scene {
+    if (from === 0) yield* this.opening();
+    else yield* this.resume(from, finished);
+    if (from < 1) yield* this.strand();
+    if (from < 2) yield* this.moor();
+    if (from < 3) yield* this.cliff();
+    if (from < 4) yield* this.tideLight();
+    if (from < 5) yield* this.summit();
+  }
+
+  private *resume(lit: number, finished: boolean): Scene {
+    yield* this.fade(1, 0.8);
+    LIGHT_IDS.slice(0, lit).forEach((id) => Object.assign(this.state.lights[id], { lit: 1, beam: 1 }));
+    this.state.lit = lit;
+    this.ui.setLit(lit);
+    this.weather.advance(lit, 1);
+    if (lit >= 4) this.state.tide = -4;
+    this.player.hasWing = true;
+    this.finished = finished;
+    const at = this.site(LIGHT_IDS[Math.min(lit, 5) - 1]);
+    this.player.place(at.position, at.yaw + Math.PI);
+    this.life.placeDog(v1.copy(at.position).add(v2.set(1.4, 0, 0)), at.yaw);
+    this.state.player.flame = 1;
+    this.camera.release(0);
+    this.camera.behindPlayer();
+    this.cinematic(false);
+    this.started = true;
+    this.ui.hud(true);
+    if (finished) {
+      this.weather.day = 0.32;
+      this.onFinished();
+    }
+    yield* this.fade(0, 1.4);
+  }
+
+  /* ---------------------------------------------------------------- 0: the beach */
+
+  private *opening(): Scene {
+    const { landing } = this.world.sites;
+    const p = this.state.player;
+    this.cinematic(true);
+    yield* this.fade(1, 1.1);
+    this.player.place(landing.position, landing.yaw);
+    p.gesture = 'lookout';
+    this.gestureLeft = 999;
+    // Bosun is still out in the dark, somewhere along the strand.
+    const ahead = v1.set(Math.sin(landing.yaw), 0, Math.cos(landing.yaw)).clone();
+    const side = new THREE.Vector3(ahead.z, 0, -ahead.x);
+    const dogAt = landing.position.clone().addScaledVector(side, 46).addScaledVector(ahead, 8);
+    dogAt.y = this.world.heightAt(dogAt.x, dogAt.z);
+    this.life.placeDog(dogAt, landing.yaw - Math.PI / 2);
+    this.life.command({ do: 'sit', at: dogAt });
+
+    const eye = landing.position.clone();
+    const tower = this.site('strand').lamp;
+    this.camera.play((t, position, target) => {
+      const k = smooth(t / 15.5);
+      // In from the sea, low over the breakers, to just behind the figure on the sand.
+      position.copy(eye).addScaledVector(ahead, lerp(-74, -5.4, k)).addScaledVector(side, lerp(-20, -0.9, k));
+      position.y = lerp(3.2, eye.y + 1.9, smooth(k * 1.1)) + Math.sin(t * 0.9) * 0.45 * (1 - k);
+      target.copy(eye).addScaledVector(ahead, lerp(20, 9, k));
+      target.y = lerp(tower.y * 0.75, eye.y + 2.2, k);
+      return lerp(44, 56, k);
+    });
+    yield* this.fade(0, 2.2);
+    yield* this.speak('opening');
+    this.camera.yaw = landing.yaw;
+    this.camera.pitch = -0.08;
+    this.camera.release(1.6);
+    this.gesture('none', 0);
+    this.cinematic(false);
+    this.started = true;
+    this.ui.hud(true);
+    this.goal = this.world.sites.braziers[0].position;
+
+    this.say('whistle');
+    this.whistled = false;
+    this.ui.hint('whistle');
+    yield () => this.whistled;
+    this.ui.hint(null);
+    yield 1.3;
+    this.life.command({ do: 'follow' });
+    const near = this.state.dog.position;
+    let waited = 0;
+    yield () => near.distanceTo(p.position) < 5 || (waited += this.clock.dt) > 9;
+    yield* this.speak('dog-found', 0.7);
+    this.lead();
+  }
+
+  /* ---------------------------------------------------------------- 1: the Landing Light */
+
+  private *strand(): Scene {
+    this.ui.hint('move');
+    const fire = this.world.sites.braziers[0].position;
+    const p = this.state.player;
+    if (this.goal !== fire) this.goal = fire;
+    yield () => p.flame > 0 || fire.distanceTo(p.position) < 7;
+    this.ui.hint(p.flame > 0 ? null : 'fire');
+    yield () => p.flame > 0;
+    this.ui.hint(null);
+    yield* this.speak('first-flame', 0.7);
+    this.goal = this.site('strand').position;
+    this.lead();
+    this.ui.hint('shield');
+    let held = 0;
+    this.director.run(this.dropHint(() => (held += p.shield > 0.5 ? this.clock.dt : 0) > 0.8, 26));
+    yield* this.door('strand', 'strand-door');
+    yield* this.lightUp('strand', 'strand-lit');
+    this.player.hasWing = true;
+    yield* this.leapOff('strand', 'moor', 'first-glide');
+  }
+
+  private *dropHint(until: () => boolean, seconds: number): Scene {
+    let t = 0;
+    yield () => until() || (t += this.clock.dt) > seconds;
+    this.ui.hint(null);
+  }
+
+  /** Waits for the player to reach a door with a living flame and use it. */
+  private *door(id: LightId, beat: BeatId | null): Scene {
+    const site = this.site(id);
+    const p = this.state.player;
+    this.goal = site.position;
+    let opened = false;
+    const usable: Usable = {
+      position: site.position, radius: 3.2, rank: 0,
+      label: () => (p.flame > 0 ? `Light ${this.story.lightNames[id]}` : null),
+      act: () => (opened = true),
+    };
+    this.usables.push(usable);
+    let spoken = false;
+    yield () => {
+      if (site.position.distanceTo(p.position) < 9) {
+        if (!spoken) {
+          spoken = true;
+          if (beat) this.say(beat);
+        }
+        if (p.flame <= 0) this.ui.hint('relight');
+      }
+      return opened;
+    };
+    this.ui.hint(null);
+    this.usables.splice(this.usables.indexOf(usable), 1);
+  }
+
+  /** The reward: the lamp catches, the day wheels round, the weather breaks. */
+  private *lightUp(id: LightId, beat: BeatId | null): Scene {
+    const site = this.site(id);
+    const index = LIGHT_IDS.indexOf(id);
+    const light = this.state.lights[id];
+    const p = this.state.player;
+    this.cinematic(true);
+    this.goal = null;
+    this.gesture('kindle', 2);
+    yield* this.fade(1, 0.8);
+
+    this.player.place(site.position, site.yaw);
+    p.position.copy(site.gallery.position);
+    p.yaw = site.gallery.yaw;
+    p.mode = 'still';
+    p.flame = 1;
+    this.gesture('lookout', 999);
+    this.life.command({ do: 'sit', at: site.position, yaw: site.yaw + Math.PI });
+
+    const next = LIGHT_IDS[index + 1];
+    const facing = next ? this.site(next).lamp : v1.set(0, 40, 0);
+    light.yaw = Math.atan2(facing.x - site.lamp.x, facing.z - site.lamp.z) + 1.9;
+    light.pitch = -0.03;
+
+    const start = light.yaw;
+    const lamp = site.lamp;
+    this.camera.play((t, position, target) => {
+      // First the lamp from close by, then back and round while the hours run.
+      const k = smooth((t - 3.1) / 10);
+      const a = start + 0.75 - k * 2.5;
+      const r = lerp(9.5, 78, k);
+      position.set(lamp.x + Math.sin(a) * r, lamp.y + lerp(-1.6, 26, k), lamp.z + Math.cos(a) * r);
+      target.set(lamp.x, lamp.y - lerp(0, 7, k), lamp.z);
+      return lerp(42, 60, k);
+    });
+    this.post.fade = 1;
+    yield 0.25;
+    yield* this.fade(0, 0.7);
+    yield 0.5;
+
+    this.ctx.events.emit('light:lit', { id, index, position: lamp });
+    this.state.lit = index + 1;
+    this.ui.setLit(this.state.lit);
+    this.camera.shake = 0.5;
+    this.post.flash = 1.1;
+    yield* tween(1.5, this.clock, (k) => {
+      light.lit = k;
+      light.beam = k * 1.25;
+      this.post.flash = 1.1 * (1 - k);
+    });
+
+    if (beat && index === 0) this.say(beat);
+    // The hours run while the beam goes round.
+    yield* tween(9.5, this.clock, (k) => {
+      this.weather.advance(this.state.lit, k);
+      light.yaw = start - k * Math.PI * 2.25;
+      light.beam = lerp(1.25, 1, k);
+    });
+    this.save();
+    yield 0.8;
+
+    const from = this.camera.camera.position.clone();
+    const angle = Math.atan2(from.x - lamp.x, from.z - lamp.z);
+    const radius = Math.hypot(from.x - lamp.x, from.z - lamp.z);
+    const height = from.y;
+    this.camera.play((t, position, target) => {
+      const a = angle - t * 0.035;
+      position.set(lamp.x + Math.sin(a) * radius, height, lamp.z + Math.cos(a) * radius);
+      target.set(lamp.x, lamp.y - 7, lamp.z);
+      return 60;
+    });
+    yield* this.read(this.story.keeperCards[id], 'paper');
+    yield* this.read(this.story.watchCards[index], 'book');
+    // From the second light on, what the player says is an answer to what they have just read.
+    if (beat && index > 0) yield* this.speak(beat);
+  }
+
+  /** Aim the beam by hand until it finds the next light, then jump. */
+  private *leapOff(id: LightId, nextId: LightId, beat: BeatId | null): Scene {
+    const site = this.site(id);
+    const next = this.site(nextId);
+    const light = this.state.lights[id];
+    const p = this.state.player;
+    const bearing = Math.atan2(next.lamp.x - site.lamp.x, next.lamp.z - site.lamp.z);
+    const pitchTo = Math.atan2(next.lamp.y - site.lamp.y, Math.hypot(next.lamp.x - site.lamp.x, next.lamp.z - site.lamp.z));
+    this.weather.eye.copy(next.position);
+
+    yield* this.fade(1, 0.45);
+    this.beginAim(site, bearing + 1.15, -0.05);
+    yield 0.15;
+    yield* this.fade(0, 0.7);
+    this.ui.hint('aim');
+
+    let held = 0;
+    let looked = 0;
+    yield () => {
+      const dt = this.clock.dt;
+      looked += dt;
+      const off = Math.hypot(angleTo(light.yaw, bearing), (light.pitch - pitchTo) * 0.6);
+      held = off < 0.075 ? held + dt : Math.max(0, held - dt * 2);
+      this.ui.catching(held / 1.2);
+      // A slow tide in the hand, for anyone who has not found it after a while.
+      if (looked > 22 && this.aim) this.aim.wantYaw += angleTo(this.aim.wantYaw, bearing) * dt * 0.5;
+      return held >= 1.2;
+    };
+    this.ui.catching(0);
+    this.ui.hint(null);
+    this.ctx.events.emit('beam:caught', { index: LIGHT_IDS.indexOf(id) });
+    if (this.aim) Object.assign(this.aim, { wantYaw: bearing, wantPitch: pitchTo });
+    this.locked.add(id);
+    // Look down the beam at what it found.
+    const from = site.lamp.clone();
+    const dir = next.lamp.clone().sub(from).normalize();
+    const reach = from.distanceTo(next.lamp);
+    this.camera.play((t, position, target) => {
+      const k = smooth(t / 3.4);
+      position.copy(from).addScaledVector(dir, lerp(-7, reach * 0.42, k));
+      position.y += lerp(3, 13, k);
+      target.copy(next.lamp);
+      return lerp(58, 40, k);
+    }, 0.9);
+    yield 4.6;
+    this.endAim();
+
+    p.position.copy(site.gallery.position);
+    p.yaw = bearing;
+    const edge = this.galleryAt(site, bearing);
+    p.position.copy(edge);
+    const back = v1.set(-Math.sin(bearing), 0, -Math.cos(bearing)).clone();
+    this.camera.play((t, position, target) => {
+      position.copy(edge).addScaledVector(back, 5.6);
+      position.y += 2.6 + Math.sin(t * 0.7) * 0.05;
+      target.copy(edge).addScaledVector(back, -14);
+      target.y += 0.2;
+      return 58;
+    }, 1.8);
+    yield 1.5;
+    this.life.command({ do: 'ride' });
+    this.ui.hint('leap');
+    this.input.clear();
+    yield () => this.input.take('jump') || this.input.take('confirm') || this.input.take('use');
+    this.ui.hint(null);
+    this.gesture('none', 0);
+    this.cinematic(false);
+    this.camera.yaw = bearing;
+    this.camera.pitch = -0.2;
+    p.position.y += 1.1;
+    this.player.leap(bearing, 15);
+    this.camera.release(1.1);
+    if (beat) this.say(beat);
+    this.ui.hint('glide');
+    this.locked.delete(id);
+    this.director.run(this.dropHint(() => p.mode !== 'glide', 12));
+    this.director.run(this.dogLands());
+  }
+
+  /** Whenever a glide ends, Bosun hops out and takes up where he left off. */
+  private *dogLands(): Scene {
+    yield 0.5;
+    yield () => this.state.player.mode !== 'glide';
+    this.life.command({ do: 'follow' });
+    yield 1.6;
+    if (!this.busy && this.goal) this.lead();
+  }
+
+  private galleryAt(site: LighthouseSite, yaw: number): THREE.Vector3 {
+    const g = site.gallery.position;
+    const r = Math.max(1.5, Math.hypot(g.x - site.lamp.x, g.z - site.lamp.z));
+    return new THREE.Vector3(site.lamp.x + Math.sin(yaw) * r, g.y, site.lamp.z + Math.cos(yaw) * r);
+  }
+
+  private beginAim(site: LighthouseSite, yaw: number, pitch: number): void {
+    this.aim = { site, yaw, pitch, wantYaw: yaw, wantPitch: pitch };
+    this.locked.add(site.id);
+    this.input.captureMouse = true;
+    this.input.clear();
+    this.gesture('turn', 999);
+    const { lamp } = site;
+    this.camera.play((_, position, target) => {
+      const a = this.aim ?? { yaw, pitch };
+      const s = Math.sin(a.yaw);
+      const c = Math.cos(a.yaw);
+      position.set(lamp.x - s * 8.5, lamp.y + 3.1, lamp.z - c * 8.5);
+      target.set(lamp.x + s * 30, lamp.y + 2 + Math.sin(a.pitch) * 24, lamp.z + c * 30);
+      return 58;
+    });
+  }
+
+  private endAim(): void {
+    this.aim = null;
+    this.input.captureMouse = false;
+  }
+
+  private updateAim(dt: number): void {
+    const a = this.aim;
+    if (!a) return;
+    a.wantYaw += this.input.look.x * 0.8 - this.input.move.x * 0.75 * dt;
+    a.wantPitch = clamp(a.wantPitch + this.input.look.y * 0.5 + this.input.move.y * 0.25 * dt, -0.32, 0.3);
+    a.yaw = damp(a.yaw, a.wantYaw, 3.4, dt);
+    a.pitch = damp(a.pitch, a.wantPitch, 3.4, dt);
+    const light = this.state.lights[a.site.id];
+    light.yaw = a.yaw;
+    light.pitch = a.pitch;
+    light.beam = damp(light.beam, 1.6, 2, dt);
+    const p = this.state.player;
+    p.position.copy(this.galleryAt(a.site, a.yaw + 0.5));
+    p.yaw = a.yaw;
+
+    // Whatever the beam crosses is remembered: finds start to glint.
+    const lamp = a.site.lamp;
+    this.world.sites.pages.forEach((spot, i) => {
+      if (!this.pageGlints[i] || this.pagesFound.has(this.story.pages[i].id)) return;
+      const yaw = Math.atan2(spot.position.x - lamp.x, spot.position.z - lamp.z);
+      if (Math.abs(angleTo(a.yaw, yaw)) < 0.07 && this.pageGlints[i].target < 1) {
+        this.pageGlints[i].target = 1;
+        this.ui.toast('The beam has found something');
+      }
+    });
+  }
+
+  /* ---------------------------------------------------------------- 2: the Blind Light */
+
+  private *moor(): Scene {
+    const site = this.site('moor');
+    const p = this.state.player;
+    this.goal = site.position;
+    this.weather.eye.copy(site.position);
+    this.lead();
+    yield () => !this.busy && site.position.distanceTo(p.position) < 11 && p.grounded;
+    yield* this.speak('moor-door', 0.8);
+
+    const { shards } = this.world.sites;
+    for (let i = 0; i < 3; i++) {
+      // Nearest first, so the walk never doubles back for nothing.
+      const left = shards.filter((s) => !this.dug.has(s));
+      left.sort((a, b) => a.position.distanceTo(p.position) - b.position.distanceTo(p.position));
+      const spot = left[0];
+      this.dug.add(spot);
+      yield* this.digUp(spot.position, i);
+    }
+    yield* this.door('moor', null);
+    yield* this.lightUp('moor', 'moor-lit');
+    yield* this.leapOff('moor', 'cliff', null);
+  }
+
+  private dug = new Set<unknown>();
+
+  private *digUp(at: THREE.Vector3, index: number): Scene {
+    const p = this.state.player;
+    this.goal = at;
+    this.lead();
+    yield () => !this.busy && at.distanceTo(p.position) < 14 && p.grounded;
+    let dug = false;
+    const off = this.ctx.events.on('dog:dig', () => (dug = true));
+    this.leading = false;
+    this.life.command({ do: 'dig', at });
+    let t = 0;
+    yield () => dug || (t += this.clock.dt) > 14;
+    off();
+
+    const ground = this.world.heightAt(at.x, at.z);
+    this.shard.position.set(at.x, ground, at.z);
+    this.shard.visible = true;
+    const glint = this.glints.add(v1.set(at.x, ground + 0.95, at.z), 1);
+    this.life.command({ do: 'sit' });
+    let taken = false;
+    const usable: Usable = {
+      position: at, radius: 2.6, rank: 0, label: () => 'Take the piece of lens', act: () => (taken = true),
+    };
+    this.usables.push(usable);
+    let rise = 0;
+    yield () => {
+      rise = Math.min(1, rise + this.clock.dt / 0.9);
+      this.shard.position.y = ground + smooth(rise) * 0.95 + Math.sin(this.state.time * 2) * 0.05;
+      this.shard.rotation.y += this.clock.dt * 1.4;
+      return taken;
+    };
+    this.usables.splice(this.usables.indexOf(usable), 1);
+    this.shard.visible = false;
+    glint.target = 0;
+    this.gesture('kindle', 0.7);
+    this.ctx.events.emit('shard:found', { index, position: at });
+    this.life.command({ do: 'follow' });
+    yield* this.speak((['shard-1', 'shard-2', 'shard-3'] as const)[index], 0.7);
+  }
+
+  /* ---------------------------------------------------------------- 3: the Norwegian's Light */
+
+  private *cliff(): Scene {
+    const { launch } = this.world.sites;
+    const site = this.site('cliff');
+    const p = this.state.player;
+    this.weather.eye.copy(launch.position);
+    this.goal = launch.position;
+    this.lead();
+    yield () => !this.busy && launch.position.distanceTo(p.position) < 14 && p.grounded;
+    this.say('cliff-launch');
+    this.respawn = launch.position;
+    this.ui.hint('launch');
+    let told = 0;
+    yield () => (told += this.clock.dt) > 9 || p.mode === 'glide';
+    this.ui.hint(null);
+    this.goal = site.position;
+    // Gliding off again always takes the dog along.
+    yield* this.door('cliff', 'cliff-door');
+    this.respawn = null;
+    yield* this.lightUp('cliff', 'cliff-lit');
+    yield* this.leapOff('cliff', 'tide', null);
+  }
+
+  /* ---------------------------------------------------------------- 4: the Glass Light */
+
+  private *tideLight(): Scene {
+    const { chimes } = this.world.sites;
+    const p = this.state.player;
+    const centre = chimes.reduce((sum, c) => sum.add(c.position), new THREE.Vector3()).multiplyScalar(1 / chimes.length);
+    centre.y = this.world.heightAt(centre.x, centre.z);
+    this.weather.eye.copy(this.site('tide').position);
+    this.goal = centre;
+    this.lead();
+    yield () => !this.busy && centre.distanceTo(p.position) < 16 && p.grounded;
+    this.leading = false;
+    this.life.command({ do: 'sit', at: centre });
+    this.say('chimes-found');
+    yield 1;
+    yield* this.sing();
+    yield* this.ringStones();
+    yield* this.turnTide(centre);
+    this.goal = this.site('tide').position;
+    this.lead();
+    yield* this.door('tide', 'tide-door');
+    yield* this.lightUp('tide', 'tide-lit');
+    yield* this.leapOff('tide', 'summit', null);
+  }
+
+  /** The island hums the four notes, and each stone glows as it sounds. */
+  private *sing(): Scene {
+    this.chimeSong = true;
+    for (const stone of this.tune) {
+      this.chimeGlow[stone] = 1;
+      this.audio.playChime(stone, this.world.sites.chimes[stone].top);
+      yield 0.85;
+    }
+    yield 0.3;
+    this.chimeSong = false;
+  }
+
+  private *ringStones(): Scene {
+    const { chimes } = this.world.sites;
+    const p = this.state.player;
+    let step = 0;
+    let wrong = false;
+    let quiet = 0;
+    const usables = chimes.map((stone, i): Usable => ({
+      position: stone.position, radius: 2.5, rank: 0,
+      label: () => (this.chimeSong ? null : 'Ring the stone'),
+      act: () => {
+        const correct = this.tune[step] === i;
+        quiet = 0;
+        this.chimeGlow[i] = 1;
+        this.gesture('ring', 0.6);
+        this.audio.playChime(i, stone.top);
+        this.ctx.events.emit('chime:rung', { index: i, position: stone.top, correct });
+        if (correct) step += 1;
+        // A wrong stone may still be the first of a new try.
+        else {
+          wrong = step > 0;
+          step = this.tune[0] === i ? 1 : 0;
+          if (!wrong && step === 0) wrong = true;
+        }
+      },
+    }));
+    this.usables.push(...usables);
+    this.ui.hint('chimes');
+    while (step < 4) {
+      yield () => {
+        quiet += this.clock.dt;
+        return step >= 4 || wrong || (quiet > 14 && chimes[0].position.distanceTo(p.position) < 25);
+      };
+      if (step >= 4) break;
+      if (wrong) this.say('chimes-wrong');
+      wrong = false;
+      quiet = 0;
+      yield 1.3;
+      if (step < 4) yield* this.sing();
+    }
+    this.ui.hint(null);
+    usables.forEach((u) => this.usables.splice(this.usables.indexOf(u), 1));
+  }
+
+  private *turnTide(centre: THREE.Vector3): Scene {
+    yield 1.1;
+    this.cinematic(true);
+    const to = this.site('tide').base;
+    const along = to.clone().sub(centre).setY(0).normalize();
+    const side = new THREE.Vector3(along.z, 0, -along.x);
+    this.state.player.yaw = Math.atan2(along.x, along.z);
+    this.gesture('lookout', 999);
+    this.ctx.events.emit('tide:turned', { position: centre });
+    this.camera.play((t, position, target) => {
+      const k = smooth(t / 13);
+      position.copy(centre).addScaledVector(along, lerp(-13, 34, k)).addScaledVector(side, lerp(5, 15, k));
+      position.y = lerp(centre.y + 3.6, 13, k);
+      target.copy(centre).lerp(to, lerp(0.35, 0.8, k));
+      target.y = 1;
+      return 58;
+    }, 1.5);
+    yield 1.2;
+    this.say('tide-turned');
+    const from = this.state.tide;
+    yield* tween(11, this.clock, (k) => {
+      this.state.tide = lerp(from, -4, k);
+      for (let i = 0; i < 4; i++) this.chimeGlow[i] = Math.max(this.chimeGlow[i], 0.6);
+    });
+    yield 0.6;
+    this.gesture('none', 0);
+    this.camera.behindPlayer();
+    this.camera.release(1.6);
+    this.cinematic(false);
+  }
+
+  /* ---------------------------------------------------------------- 5: the Singing Light */
+
+  private *summit(): Scene {
+    const site = this.site('summit');
+    const p = this.state.player;
+    this.weather.eye.copy(site.position);
+    this.goal = site.position;
+    this.lead();
+    this.director.run(this.nightFalls());
+    yield () => !this.busy && p.grounded && p.position.y > lerp(0, site.base.y, 0.45);
+    this.say('summit-climb');
+    yield* this.door('summit', 'summit-door');
+    yield* this.gather();
+    yield* this.lightUp('summit', null);
+    yield* this.finale();
+  }
+
+  /** Dusk turns to night over the climb, not by the clock. */
+  private *nightFalls(): Scene {
+    const site = this.site('summit');
+    const p = this.state.player.position;
+    const start = Math.max(60, site.position.distanceTo(p));
+    let k = 0;
+    yield () => {
+      const near = 1 - clamp((site.position.distanceTo(p) - 12) / start);
+      k = Math.max(k, damp(k, near, 0.5, this.clock.dt));
+      if (this.state.lit === 4) this.weather.day = lerp(DAY[4], 0.93, k);
+      return this.state.lit > 4;
+    };
+  }
+
+  /** Turn the great lens to each of the four lights and hold it there until its beam comes in. */
+  private *gather(): Scene {
+    const site = this.site('summit');
+    this.cinematic(true);
+    this.gesture('kindle', 1);
+    yield* this.fade(1, 0.8);
+    this.state.player.mode = 'still';
+    this.life.command({ do: 'sit', at: site.position });
+    const others = LIGHT_IDS.slice(0, 4).map((id) => this.site(id));
+    const bearings = others.map((o) => Math.atan2(o.lamp.x - site.lamp.x, o.lamp.z - site.lamp.z));
+    this.beginAim(site, bearings[0] + 0.9, -0.12);
+    this.state.lights.summit.lit = 0.12;
+    yield 0.2;
+    yield* this.fade(0, 0.8);
+    this.say('summit-gather');
+    this.ui.hint('gather');
+    const caught = [false, false, false, false];
+    let held = 0;
+    let at = -1;
+    let idle = 0;
+    while (caught.includes(false)) {
+      yield () => {
+        const { dt } = this.clock;
+        const yaw = this.aim!.yaw;
+        const found = bearings.findIndex((b, i) => !caught[i] && Math.abs(angleTo(yaw, b)) < 0.1);
+        idle += dt;
+        if (idle > 20) {
+          const i = caught.indexOf(false);
+          this.aim!.wantYaw += angleTo(this.aim!.wantYaw, bearings[i]) * dt * 0.5;
+        }
+        held = found >= 0 && found === at ? held + dt : Math.max(0, held - dt * 3);
+        at = found;
+        // The beam leans towards the lens while it is being called.
+        if (found >= 0) this.pointAtSummit(LIGHT_IDS[found], dt, 2.5);
+        this.ui.catching(held / 1.1);
+        return held >= 1.1;
+      };
+      caught[at] = true;
+      this.locked.add(LIGHT_IDS[at]);
+      const n = caught.filter(Boolean).length;
+      this.ctx.events.emit('beam:caught', { index: at });
+      this.camera.shake = 0.35;
+      this.post.flash = 0.35;
+      this.state.lights.summit.lit = 0.12 + n * 0.1;
+      held = 0;
+      idle = 0;
+    }
+    this.ui.catching(0);
+    this.ui.hint(null);
+    yield 0.7;
+    this.endAim();
+  }
+
+  private pointAtSummit(id: LightId, dt: number, rate: number): void {
+    const from = this.site(id).lamp;
+    const to = this.site('summit').lamp;
+    const l = this.state.lights[id];
+    l.yaw = dampAngle(l.yaw, Math.atan2(to.x - from.x, to.z - from.z), rate, dt);
+    l.pitch = damp(l.pitch, Math.atan2(to.y - from.y, Math.hypot(to.x - from.x, to.z - from.z)), rate, dt);
+  }
+
+  private *finale(): Scene {
+    const site = this.site('summit');
+    const { lamp } = site;
+    this.heardGap = this.heardHome = false;
+    this.ctx.events.emit('finale:start', {});
+    this.ctx.events.emit('ending:round', {});
+    this.ui.quiet(true);
+    this.locked.add('summit');
+    this.director.run(
+      tween(16, this.clock, (k) => {
+        this.state.finale = k;
+        this.state.lights.summit.pitch = lerp(this.state.lights.summit.pitch, Math.PI / 2, k * 0.2);
+        this.state.lights.summit.beam = lerp(1, 1.8, k);
+      }),
+    );
+
+    // The round plays; the camera goes to see who is listening.
+    const shots = this.finaleShots(site);
+    let i = 0;
+    let t = 0;
+    let total = 0;
+    this.camera.play(shots[0]);
+    yield () => {
+      t += this.clock.dt;
+      total += this.clock.dt;
+      if (t > 9.5 && i < shots.length - 1) {
+        t = 0;
+        this.camera.play(shots[++i], 0);
+      }
+      return this.heardGap || total > 110;
+    };
+
+    // Silence. Nobody on the island but you knows what goes here.
+    const p = this.state.player;
+    const toSea = Math.atan2(this.site('strand').lamp.x - lamp.x, this.site('strand').lamp.z - lamp.z);
+    p.position.copy(this.galleryAt(site, toSea));
+    p.yaw = toSea;
+    this.gesture('lookout', 999);
+    const s = Math.sin(toSea);
+    const c = Math.cos(toSea);
+    this.camera.play((time, position, target) => {
+      const d = lerp(4.6, 3.5, smooth(time / 14));
+      position.set(p.position.x - s * d + c * 1.1, p.position.y + 1.9, p.position.z - c * d - s * 1.1);
+      target.set(p.position.x + s * 9, p.position.y + 1.6, p.position.z + c * 9);
+      return 52;
+    });
+    this.whistled = false;
+    this.whistleRest = 0;
+    this.input.clear();
+    this.ui.hint('gap');
+    let silent = 0;
+    let said = false;
+    yield () => {
+      silent += this.clock.dt;
+      if (silent > 4 && !said) {
+        said = true;
+        this.say('gap');
+      }
+      if (this.input.take('whistle') || this.input.take('confirm') || this.input.take('use')) this.whistle();
+      return this.whistled;
+    };
+    this.ui.hint(null);
+    this.ui.say([]);
+    let wait = 0;
+    yield () => this.heardHome || (wait += this.clock.dt) > 9;
+
+    this.ctx.events.emit('finale:sunrise', {});
+    this.life.command({ do: 'howl' });
+    const sun = () => this.world.sky.sunDirection;
+    this.camera.play((time, position, target) => {
+      const k = smooth(time / 24);
+      const a = Math.atan2(sun().x, sun().z);
+      const r = lerp(11, 42, k);
+      position.set(lamp.x - Math.sin(a + 0.35) * r, lamp.y + lerp(1.5, 9, k), lamp.z - Math.cos(a + 0.35) * r);
+      target.set(lamp.x + Math.sin(a) * 60, lamp.y - lerp(4, 10, k), lamp.z + Math.cos(a) * 60);
+      return lerp(50, 58, k);
+    }, 3);
+    this.director.run(
+      tween(26, this.clock, (k) => {
+        this.weather.day = lerp(DAY[5], 1.275, k);
+        this.state.finale = lerp(1, 0.25, smoothstep(0.35, 1, k));
+      }),
+    );
+    yield 3;
+    yield* this.speak('sunrise');
+    yield 1;
+    yield* this.speak('after');
+    yield 0.6;
+    yield* this.read(this.story.lastCard, 'book');
+
+    this.finished = true;
+    this.weather.day = 0.275;
+    this.save();
+    const done = this.ui.ending({
+      lines: this.story.ending, found: this.pagesFound.size, seconds: this.seconds, seed: this.ctx.seed,
+    });
+    yield done;
+    this.ui.quiet(false);
+    this.state.finale = 0;
+    this.locked.clear();
+    this.state.lights.summit.pitch = -0.03;
+    p.mode = 'walk';
+    this.gesture('none', 0);
+    this.player.place(site.position, site.yaw + Math.PI);
+    this.life.placeDog(v1.copy(site.position).add(v2.set(1.4, 0, 0)), site.yaw);
+    this.life.command({ do: 'follow' });
+    this.camera.behindPlayer();
+    this.camera.release(0);
+    this.cinematic(false);
+    this.onFinished();
+  }
+
+  private finaleShots(site: LighthouseSite): Shot[] {
+    const { lamp } = site;
+    const strand = this.site('strand').lamp;
+    const tide = this.site('tide').lamp;
+    const cliff = this.site('cliff').lamp;
+    const toward = (a: THREE.Vector3, k: number, up: number, out: THREE.Vector3) => out.lerpVectors(a, lamp, k).setY(lerp(a.y, lamp.y, k) + up);
+    const round = (radius: number, up: number, start: number, speed: number, look: number): Shot => (t, position, target) => {
+      const a = start + t * speed;
+      position.set(lamp.x + Math.sin(a) * radius, lamp.y + up, lamp.z + Math.cos(a) * radius);
+      target.set(lamp.x, lamp.y + look, lamp.z);
+      return 62;
+    };
+    const seaward = Math.atan2(strand.x - lamp.x, strand.z - lamp.z);
+    return [
+      // Along the first beam, up to the lens.
+      (t, position, target) => {
+        toward(strand, smooth(t / 12) * 0.72, 9, position);
+        target.copy(lamp);
+        return 52;
+      },
+      // From the water, the whole island under the lights.
+      (t, position, target) => {
+        const a = seaward - 0.45 + t * 0.018;
+        position.set(Math.sin(a) * 690, 7 + t * 0.5, Math.cos(a) * 690);
+        target.set(lamp.x, lamp.y + 60, lamp.z);
+        return 50;
+      },
+      round(58, 6, seaward + 2, 0.05, 30),
+      (t, position, target) => {
+        toward(tide, 0.05 + t * 0.012, 16, position);
+        target.copy(lamp).setY(lamp.y + 40);
+        return 56;
+      },
+      (t, position, target) => {
+        const a = Math.atan2(cliff.x, cliff.z) + 0.3;
+        position.set(Math.sin(a) * (560 - t * 6), 24, Math.cos(a) * (560 - t * 6));
+        target.set(Math.sin(a + 0.5) * 420, 14, Math.cos(a + 0.5) * 420);
+        return 58;
+      },
+      round(150, 48, seaward - 1, 0.04, -6),
+      round(34, 12, seaward + 0.6, -0.06, 14),
+    ];
+  }
+
+  /* ---------------------------------------------------------------- every frame */
+
+  update(dt: number): void {
+    this.clock.dt = dt;
+    const s = this.state;
+    const p = s.player;
+    s.time += dt;
+    if (this.started && !s.cinematic) this.seconds += dt;
+    this.whistleRest -= dt;
+
+    this.weather.update(dt);
+    this.updateAim(dt);
+    if (this.started && !this.busy && this.input.take('whistle')) this.whistle();
+    if (p.mode !== 'still') this.player.update(dt, this.input, this.camera.yaw);
+    this.updateUse();
+    this.updateFlame(dt);
+    this.updateLights(dt);
+    this.updateGlow(dt);
+    this.checkSea();
+    this.watchGlides();
+    this.director.update(dt);
+
+    if (this.gestureLeft > 0) {
+      this.gestureLeft -= dt;
+      if (this.gestureLeft <= 0) p.gesture = 'none';
+    }
+    this.ui.setFlame(p.flame, p.shield, s.gust * (1 - s.shelter), p.flame > 0 || this.flameWasOut);
+  }
+
+  drawGlints(dt: number, pixelHeight: number): void {
+    this.glints.update(dt, pixelHeight);
+  }
+
+  private updateUse(): void {
+    const p = this.state.player;
+    let best: Usable | null = null;
+    let bestScore = Infinity;
+    if (this.started && !this.busy && p.mode === 'walk') {
+      for (const u of this.usables) {
+        const d = Math.hypot(u.position.x - p.position.x, u.position.z - p.position.z);
+        if (d > u.radius || Math.abs(u.position.y - p.position.y) > 4) continue;
+        const score = u.rank * 10 + d;
+        if (score < bestScore && u.label()) [best, bestScore] = [u, score];
+      }
+    }
+    // Petting is always possible, but the prompt only shows when standing still.
+    const label = best && !(best.rank === 9 && Math.hypot(p.velocity.x, p.velocity.z) > 1) ? best.label() : null;
+    if (best !== this.lastUse || label !== null) this.ui.prompt(label);
+    else if (!label) this.ui.prompt(null);
+    this.lastUse = best;
+    const used = this.input.take('use') || (!!label && this.input.take('confirm'));
+    if (used && best && !this.busy) best.act();
+  }
+
+  private updateFlame(dt: number): void {
+    const s = this.state;
+    const p = s.player;
+    if (p.flame <= 0 || p.mode === 'still' || this.busy) return;
+    const exposed = s.gust * (1 - s.shelter * 0.9) * (1 - p.shield * 0.94);
+    if (p.mode === 'swim' && this.player.deepTime > 1.2) p.flame = 0;
+    else if (exposed > 0.22 && p.mode !== 'glide') p.flame -= (exposed - 0.16) * 0.36 * dt;
+    else p.flame = Math.min(1, p.flame + 0.14 * dt);
+    if (p.flame <= 0.02) {
+      p.flame = 0;
+      this.flameWasOut = true;
+      this.ctx.events.emit('flame:out', { position: p.position });
+      if (!this.saidFlameLost) this.say('flame-lost');
+      this.saidFlameLost = true;
+      this.director.run(this.dropHint(() => p.flame > 0, 12));
+      this.ui.hint('relight');
+    }
+  }
+
+  private updateLights(dt: number): void {
+    for (const id of LIGHT_IDS) {
+      const l = this.state.lights[id];
+      if (l.lit < 0.5) continue;
+      if (this.state.finale > 0.01 && id !== 'summit') this.pointAtSummit(id, dt, 1.2);
+      else if (!this.locked.has(id) && !this.state.cinematic) {
+        l.yaw += 0.21 * dt;
+        l.pitch = damp(l.pitch, -0.025, 1, dt);
+        l.beam = damp(l.beam, 1, 1, dt);
+      }
+    }
+  }
+
+  private updateGlow(dt: number): void {
+    for (let i = 0; i < 4; i++) {
+      this.world.setChimeGlow(i, this.chimeGlow[i]);
+      this.chimeGlow[i] = damp(this.chimeGlow[i], 0, 1.8, dt);
+    }
+    // Finds glint faintly from nearby even if no beam has crossed them.
+    const p = this.state.player.position;
+    this.world.sites.pages.forEach((spot, i) => {
+      const g = this.pageGlints[i];
+      if (!g || this.pagesFound.has(this.story.pages[i].id)) {
+        if (g) g.target = 0;
+        return;
+      }
+      if (g.target < 1) g.target = spot.position.distanceTo(p) < 34 ? 0.55 : 0;
+    });
+  }
+
+  private checkSea(): void {
+    if (this.busy || !this.started) return;
+    const p = this.state.player;
+    const missed = this.respawn && p.mode === 'swim';
+    if (this.player.deepTime > (missed ? 1.3 : 7)) this.director.run(this.washAshore());
+  }
+
+  /** Bosun climbs into the satchel whenever a glide starts, wherever it starts from. */
+  private wasGliding = false;
+  private watchGlides(): void {
+    const gliding = this.state.player.mode === 'glide';
+    if (gliding && !this.wasGliding && !this.busy) {
+      this.life.command({ do: 'ride' });
+      this.director.run(this.dogLands());
+    }
+    this.wasGliding = gliding;
+  }
+
+}
