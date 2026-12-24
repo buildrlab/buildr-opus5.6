@@ -17,6 +17,7 @@ import {
 } from '../core/types';
 import type { Hint, Ui } from '../ui/ui';
 import { Glints, type Glint } from './glints';
+import { RISE, Risers } from './risers';
 import { storeSave, type SaveData } from './save';
 import { DAY, Weather } from './weather';
 
@@ -51,6 +52,7 @@ export class Game {
   private usables: Usable[] = [];
   private glints: Glints;
   private pageGlints: Glint[] = [];
+  private risers: Risers;
   private pagesFound = new Set<string>();
   private litBraziers = new Set<number>();
   private seconds = 0;
@@ -91,6 +93,8 @@ export class Game {
     this.tune = story.tune(ctx.rng('tune'));
     this.glints = new Glints(ctx.uniforms);
     ctx.scene.add(this.glints.object);
+    this.risers = new Risers(this.riserSpots(), ctx.uniforms, ctx.rng('risers'));
+    ctx.scene.add(this.risers.object);
 
     this.shard = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.24, 0).scale(0.6, 1.3, 0.6),
@@ -116,6 +120,7 @@ export class Game {
 
     this.placePages();
     this.placeBraziers();
+    this.placeRisers();
     this.addPetting();
     this.listen();
     this.chart = new Chart(world, ctx.rng('chart'));
@@ -163,6 +168,44 @@ export class Game {
         },
       });
     });
+  }
+
+  /** Three along the long way round from the cliff to the singing stones. */
+  private riserSpots(): THREE.Vector3[] {
+    const along = (from: string, to: string, k: number) => {
+      const { points } = this.world.sites.paths.find((p) => p.from === from && p.to === to)!;
+      const at = points[Math.round((points.length - 1) * k)].clone();
+      at.y = this.world.heightAt(at.x, at.z);
+      return at;
+    };
+    return [along('moor', 'launch', 0.42), along('moor', 'chimes', 0.2), along('moor', 'chimes', 0.62)];
+  }
+
+  private placeRisers(): void {
+    this.risers.items.forEach(({ base }, i) => {
+      this.usables.push({
+        position: base, radius: 5, rank: 0,
+        label: () => (this.risers.awake && this.player.hasWing && this.state.player.grounded ? 'Ride the wind' : null),
+        act: () => {
+          // Each looks to the next, round the foot of the mountain.
+          const goal = this.state.lit === 3 ? this.risers.items[i + 1]?.base ?? this.goal : null;
+          const p = this.state.player;
+          const yaw = goal ? Math.atan2(goal.x - p.position.x, goal.z - p.position.z) : this.camera.yaw;
+          this.camera.yaw = yaw;
+          this.player.loft(base.y + RISE, yaw);
+        },
+      });
+    });
+  }
+
+  /** Jumping in a rising wind, or flying through one, is enough to be carried up. */
+  private updateRisers(dt: number): void {
+    this.risers.awake = this.state.lit >= 3;
+    this.risers.update(dt);
+    const p = this.state.player;
+    if (this.busy || !this.player.hasWing || p.grounded || p.mode === 'swim' || this.player.lofting) return;
+    const top = this.risers.topAt(p.position);
+    if (top !== null && (p.mode === 'glide' || p.velocity.y > 1)) this.player.loft(top, this.camera.yaw);
   }
 
   private addPetting(): void {
@@ -709,21 +752,38 @@ export class Game {
     const from = site.lamp.clone();
     const dir = next.lamp.clone().sub(from).normalize();
     const reach = from.distanceTo(next.lamp);
+    // High enough to clear whatever stands between: the mountain, on the way to the fourth.
+    const end = from.clone().addScaledVector(dir, reach * 0.42);
+    let climb = 13;
+    for (let i = 1; i < 40; i++) {
+      const s = i / 40;
+      const x = lerp(end.x, next.lamp.x, s);
+      const z = lerp(end.z, next.lamp.z, s);
+      const over = this.world.heightAt(x, z) + 10;
+      climb = Math.max(climb, (over - next.lamp.y * s) / (1 - s) - end.y);
+      const k = s;
+      const at = lerp(-7, reach * 0.42, k);
+      const ground = this.world.heightAt(from.x + dir.x * at, from.z + dir.z * at) + 12;
+      if (k > 0.2) climb = Math.max(climb, (ground - from.y - dir.y * at) / Math.sin((k * Math.PI) / 2));
+    }
     this.camera.play((t, position, target) => {
       const k = smooth(t / 3.4);
       position.copy(from).addScaledVector(dir, lerp(-7, reach * 0.42, k));
-      position.y += lerp(3, 13, k);
+      position.y += lerp(3, climb, Math.sin((k * Math.PI) / 2));
       target.copy(next.lamp);
       return lerp(58, 40, k);
     }, 0.9);
     yield 4.6;
     this.endAim();
 
+    // To the fourth light the way is round the mountain, on the rising winds.
+    const first = nextId === 'tide' ? this.risers.items[0].base : next.lamp;
+    const way = Math.atan2(first.x - site.lamp.x, first.z - site.lamp.z);
     p.position.copy(site.gallery.position);
-    p.yaw = bearing;
-    const edge = this.galleryAt(site, bearing);
+    p.yaw = way;
+    const edge = this.galleryAt(site, way);
     p.position.copy(edge);
-    const back = v1.set(-Math.sin(bearing), 0, -Math.cos(bearing)).clone();
+    const back = v1.set(-Math.sin(way), 0, -Math.cos(way)).clone();
     this.camera.play((t, position, target) => {
       position.copy(edge).addScaledVector(back, 5.6);
       position.y += 2.6 + Math.sin(t * 0.7) * 0.05;
@@ -739,15 +799,16 @@ export class Game {
     this.ui.hint(null);
     this.gesture('none', 0);
     this.cinematic(false);
-    this.camera.yaw = bearing;
+    this.camera.yaw = way;
     this.camera.pitch = -0.2;
     p.position.y += 1.1;
-    this.player.leap(bearing, 15);
+    this.player.leap(way, 15);
     this.camera.release(1.1);
     if (beat) this.say(beat);
-    this.ui.hint('glide');
+    const hint = nextId === 'tide' ? 'rise' : 'glide';
+    this.ui.hint(hint);
     this.locked.delete(id);
-    this.director.run(this.dropHint(() => p.mode !== 'glide', 12, 'glide'));
+    this.director.run(this.dropHint(() => p.mode !== 'glide', 12, hint));
     this.director.run(this.dogLands());
   }
 
@@ -1374,6 +1435,7 @@ export class Game {
     this.asides.update(dt);
     this.watchLost(dt);
     this.checkSea();
+    this.updateRisers(dt);
     this.watchGlides();
     this.director.update(dt);
 

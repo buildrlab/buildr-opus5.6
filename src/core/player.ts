@@ -28,6 +28,8 @@ export class Player {
   /** 0..1 how strongly rising air is lifting the glide. */
   lift = 0;
 
+  /** Height a rising wind is carrying the wing to. */
+  private loftTo = -Infinity;
   private stride = 0;
   private airTime = 0;
   private sinceGrounded = 0;
@@ -92,8 +94,20 @@ export class Player {
     this.events.emit('player:glide', { on: true });
   }
 
+  /** Be carried straight up to a height by a rising wind, on foot or already on the wing. */
+  loft(top: number, yaw = this.state.player.yaw): void {
+    if (this.state.player.mode !== 'glide') this.leap(yaw, 7);
+    if (!this.lofting) this.events.emit('player:loft', { position: this.state.player.position });
+    this.loftTo = top;
+  }
+
+  get lofting(): boolean {
+    return this.loftTo > this.state.player.position.y;
+  }
+
   stopGlide(): void {
     if (this.state.player.mode !== 'glide') return;
+    this.loftTo = -Infinity;
     this.state.player.mode = 'walk';
     this.state.player.roll = 0;
     this.lift = 0;
@@ -270,21 +284,24 @@ export class Player {
     const { position: pos, velocity: vel } = p;
     if (this.jumpBuffer > 0) {
       this.jumpBuffer = 0;
-      this.stopGlide();
-      return;
+      if (!this.lofting) {
+        this.stopGlide();
+        return;
+      }
     }
+    if (!this.lofting) this.loftTo = -Infinity;
     p.roll = damp(p.roll, mx * 0.62, 3.4, dt);
     p.yaw -= p.roll * 1.75 * dt;
     this.pitch = damp(this.pitch, my, 3, dt);
 
     // Nose down trades height for speed, nose up the reverse.
-    const target = 14.5 + this.pitch * (this.pitch > 0 ? 8.5 : 5);
+    const target = this.lofting ? 6 : 14.5 + this.pitch * (this.pitch > 0 ? 8.5 : 5);
     const flat = damp(Math.hypot(vel.x, vel.z), target, this.pitch < -0.2 ? 1.6 : 1, dt);
     let sink = 1.55 + (this.pitch > 0 ? this.pitch * 4.6 : -this.pitch * 0.35) + Math.abs(p.roll) * 1.4;
     if (this.pitch < 0) sink -= clamp((flat - 11) / 8) * 2.4 * -this.pitch;
 
     this.lift = damp(this.lift, this.risingAir(), 1.8, dt);
-    const vy = -sink + this.lift * 7.5;
+    const vy = this.lofting ? 17 : -sink + this.lift * 7.5;
     vel.y = damp(vel.y, vy, 2.4, dt);
     vel.x = Math.sin(p.yaw) * flat;
     vel.z = Math.cos(p.yaw) * flat;

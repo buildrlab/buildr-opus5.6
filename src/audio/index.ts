@@ -75,6 +75,12 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       if (p) desk?.music.onGlide(e.on, p.y - Math.max(last!.tide, world?.heightAt(p.x, p.z) ?? 0));
       play(e.on ? 'cloth' : 'wings', e.on ? 0.36 : 0.2, { rate: e.on ? 0.8 : 1, room: 0.2 });
     }),
+    // Canvas filling, then the wing beating as it climbs.
+    events.on('player:loft', () => {
+      play('cloth', 0.42, { rate: 0.55, room: 0.35 });
+      play('wings', 0.2, { rate: 0.7, delay: 0.35, room: 0.35 });
+      play('wings', 0.14, { rate: 0.85, delay: 1.1, room: 0.4 });
+    }),
     events.on('player:splash', (e) => {
       // Anything that lands in the sea this far off is a whale.
       if (desk && desk.mixer.distance(e.position) > 40) place('whale-fall', e.position, 1, 110, 0.8, vary(0.08));

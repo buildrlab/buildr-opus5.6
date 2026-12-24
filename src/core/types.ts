@@ -117,6 +117,8 @@ export interface GameEvents {
   'player:jump': { position: THREE.Vector3 };
   'player:land': { position: THREE.Vector3; surface: Surface; speed: number };
   'player:glide': { on: boolean };
+  /** A rising wind has taken the wing. */
+  'player:loft': { position: THREE.Vector3 };
   'player:splash': { position: THREE.Vector3 };
   'weather:change': { storm: number };
   'weather:lightning': { position: THREE.Vector3; strength: number };

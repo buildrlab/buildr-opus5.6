@@ -4,7 +4,7 @@ import type { Settings } from '../game/save';
 import { icons } from './icons';
 
 export type Hint =
-  | 'whistle' | 'move' | 'follow' | 'fire' | 'shield' | 'relight' | 'lost' | 'shards' | 'carry' | 'aim' | 'leap' | 'glide' | 'launch' | 'chimes' | 'gather' | 'gap';
+  | 'whistle' | 'move' | 'follow' | 'fire' | 'shield' | 'relight' | 'lost' | 'shards' | 'carry' | 'aim' | 'leap' | 'glide' | 'rise' | 'launch' | 'chimes' | 'gather' | 'gap';
 
 export interface EndingInfo {
   lines: string[];
@@ -76,6 +76,7 @@ const HINTS: Record<Hint, (d: Device) => string> = {
   glide: (d) => d === 'touch'
     ? 'Steer with your left thumb. Up dives, down climbs.'
     : `${key('A')}${key('D')} bank, ${key('W')} dive, ${key('S')} climb. Wind lifts you along the cliffs.`,
+  rise: () => 'Steer into the spirals. Rising wind will carry you up.',
   launch: (d) => `Run off the edge and press ${KEY.jump[d]} in the air`,
   chimes: () => 'Four stones glow, one after another. Ring them in the same order.',
   gather: () => 'Turn the great lens to each light, and hold it there',

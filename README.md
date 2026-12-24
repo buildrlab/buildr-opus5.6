@@ -22,12 +22,15 @@ It was made in one night by Claude Opus 5.6, working as four threads: one for th
 | ![Lightning over the beach where you come ashore](docs/screenshots/storm.jpg) | ![A whale leaping under the northern lights](docs/screenshots/whale.jpg) |
 | ![The ink chart of an island, with four lights lit](docs/screenshots/chart.jpg) | ![The cliff lighthouse in the rain](docs/screenshots/cliff-light.jpg) |
 
+![Flying from one rising wind to the next at sunset](docs/screenshots/winds.jpg)
+
 ![Sunrise from the summit, with Bosun](docs/screenshots/sunrise.jpg)
 
 ## What to try
 
 - **Turn the lamps.** Once a lighthouse is lit, its beam is yours to aim. It shows where to go next, and whatever it crosses starts to glint.
 - **Glide.** Jump off any gallery and hold on. The wind lifts you along the cliffs.
+- **Ride the wind.** After the third light, pale spirals rise from the island. Fly into one, or jump inside it, and it carries you up. You can cross the whole island without landing.
 - **Whistle.** Bosun comes. Later, other things answer.
 - **Look for the pages.** Ten pages of the keepers' watch book are hidden on the island.
 - **Draw another island.** Every name on the title screen makes a different island. Share the link and a friend lands on the same one.

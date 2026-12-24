@@ -473,6 +473,11 @@ export class DogMotion {
     this.rise = this.carried ? 0 : damp(this.rise, rise, 16, dt);
     const hz = 3.2 + v * 0.85;
     this.gFront.freq = this.gHind.freq = hz;
+    if (this.carried) {
+      // He sits against the coat, however fast it climbs or dives.
+      this.gFront.set(this.seat.y - 0.5);
+      this.gHind.set(this.seat.y - 0.5);
+    }
     const lead = (this.rise / (Math.PI * hz)) * (1 - this.swim);
     const gf = this.gFront.step((flL + flR) / 2 + lead, dt);
     const gh = this.gHind.step((hiL + hiR) / 2 + lead, dt);
@@ -484,10 +489,6 @@ export class DogMotion {
     this.position.y = base;
     root.position.set(this.position.x, base, this.position.z);
     root.rotation.set(0, this.yaw, this.carried ? this.seatRoll : 0, 'YXZ');
-    if (this.carried) {
-      this.gFront.set(base);
-      this.gHind.set(base);
-    }
 
     const breath = Math.sin(this.time * (this.pant > 0.3 ? 21 : 2.1)) * (this.pant > 0.3 ? 0.0022 : 0.003);
 
