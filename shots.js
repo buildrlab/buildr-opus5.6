@@ -76,8 +76,8 @@
       setup() {
         document.querySelector('.layer button').click();
         step(7, false);
-        k.post.fade = 0;
-      } },
+      },
+      cue: { 28: () => k.world.object.userData.strike(), 34: () => k.world.object.userData.strike() } },
     path: { seed: 'blue-oar-88', lit: 0, seconds: 4, bot: true,
       setup() {
         document.querySelector('.layer button').click();
@@ -110,13 +110,22 @@
         step(5, true);
         return follow(5.2, 1.15, -1.5, 7, 50, 0.05);
       } },
-    glide: { seed: 'salt-petrel-3', lit: 2, seconds: 4, bot: true,
+    glide: { seed: 'salt-petrel-3', lit: 3, seconds: 4, bot: false,
       setup() {
         begin();
-        until(() => S.lit >= 3 || S.player.mode === 'glide', 200);
-        for (let i = 0; i < 6000 && S.player.mode !== 'glide'; i++) { window.__bot(1 / 30); k.input.script = window.__script; k.step(1 / 30); }
-        step(2.2, true);
-        return follow(8.5, 2.6, 1.5, 9, 60, 0.04);
+        const c = light('cliff').lamp;
+        const m = light('summit').lamp;
+        // Off the cliffs, along the coast, with the mountain ahead.
+        const x = c.x * 0.86;
+        const z = c.z * 0.86;
+        const yaw = Math.atan2(m.x - x, m.z - z) + 0.55;
+        const player = k.game.player;
+        player.hasWing = true;
+        player.place(new Vector3(x, c.y + 45, z), yaw);
+        player.leap(yaw, 15);
+        k.input.script = null;
+        step(1.6, false);
+        return follow(7.5, 2.2, 1.6, 10, 60, 0.05);
       } },
     seabed: { seed: 'salt-petrel-3', lit: 3, seconds: 4, bot: true,
       setup() {
@@ -149,7 +158,7 @@
         finale();
         step(66, false);
         for (let i = 0; i < 40 && !k.game.whistled; i++) { k.input.press('whistle'); step(0.5, false); }
-        until(() => S.dayTime < 0.9 && k.world.sky.sunDirection.y > -0.02 && !document.querySelector('.card.on'), 14, false);
+        until(() => S.dayTime < 0.9 && k.world.sky.sunDirection.y > 0.05, 60, false);
       } },
   };
 
@@ -160,7 +169,9 @@
     if (camera) k.rig.play(camera, 0);
     k.rig.update(1 / 60);
     const half = 1 / fps / 2;
+    let frame = 0;
     window.__frame = () => {
+      shot.cue?.[frame++]?.();
       for (let n = 0; n < 2; n++) {
         if (shot.bot) { window.__bot(half); k.input.script = window.__script; } else k.input.script = null;
         k.step(half);
