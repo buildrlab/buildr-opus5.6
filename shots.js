@@ -6,13 +6,15 @@
   const k = window.__sk;
   const { Vector3 } = k.THREE;
   const S = k.state;
+  /** The scripted player's hands: test/bot.js is loaded first and leaves them here. */
+  const script = window.__script ?? k.input.script;
   const ground = (x, z) => k.world.heightAt(x, z);
   const light = (id) => k.world.sites.lighthouses.find((l) => l.id === id);
   const ease = (t) => t * t * (3 - 2 * t);
   const mix = (a, b, t) => a + (b - a) * t;
 
   const step = (seconds, bot) => {
-    k.input.script = bot ? window.__script : null;
+    k.input.script = bot ? script : null;
     for (let i = 0; i < seconds * 30; i++) {
       if (bot) window.__bot(1 / 30);
       k.step(1 / 30);
@@ -93,7 +95,7 @@
       setup() {
         document.querySelector('.layer button').click();
         step(2, true);
-        for (let i = 0; i < 9000 && !(S.lights.strand.lit > 0.02); i++) { window.__bot(1 / 30); k.input.script = window.__script; k.step(1 / 30); }
+        for (let i = 0; i < 9000 && !(S.lights.strand.lit > 0.02); i++) { window.__bot(1 / 30); k.input.script = script; k.step(1 / 30); }
         const { lamp, base } = light('strand');
         const start = 0.6;
         return (t, position, target) => {
@@ -183,7 +185,7 @@
     window.__frame = () => {
       shot.cue?.[frame++]?.();
       for (let n = 0; n < 2; n++) {
-        if (shot.bot) { window.__bot(half); k.input.script = window.__script; } else k.input.script = null;
+        if (shot.bot) { window.__bot(half); k.input.script = script; } else k.input.script = null;
         k.step(half);
       }
       k.draw(1 / fps);
