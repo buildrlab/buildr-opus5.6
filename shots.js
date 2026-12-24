@@ -199,15 +199,21 @@
           return 64;
         };
       } },
-    session: { seed: 'wild-gannet-7', lit: 0, seconds: 3.2, bot: false,
+    session: { seed: 'wild-gannet-7', lit: 0, seconds: 3.2, bot: false, hands: true,
       setup() {
-        door('bodhran'); k.game.pastimes.find((p) => p.id === 'bodhran').sport.stop(); step(2, false);
-        const { position: c, yaw } = k.world.sites.cottage;
+        const pub = door('pub');
+        const { room } = pub.deps;
+        // Up on the settle, with the fire and the band in front of her.
+        pub.sit(room.seats[0]);
+        step(3, false);
+        const from = room.view(new Vector3()) ?? new Vector3();
+        room.view(from);
+        const c = room.band.position;
         return (t, position, target) => {
-          const a = yaw + 0.62 - t * 0.09, d = 5.6 - t * 0.25;
-          position.set(c.x + Math.sin(a) * d, c.y + 1.55, c.z + Math.cos(a) * d);
-          target.set(c.x, c.y + 0.95, c.z);
-          return 46;
+          position.copy(from).lerp(c, 0.05 + t * 0.045);
+          position.y = from.y - 0.25 - t * 0.05;
+          target.set(c.x, c.y + 0.75, c.z);
+          return 52;
         };
       } },
     drum: { seed: 'wild-gannet-7', lit: 0, seconds: 3, bot: false,
