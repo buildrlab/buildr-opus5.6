@@ -28,6 +28,7 @@ export class CameraRig {
   private target = new THREE.Vector3();
   private fov = BASE_FOV;
   private focus = new THREE.Vector3();
+  private aside = 0;
   private focusReady = false;
   private idleLook = 0;
   private reach = 5.2;
@@ -180,11 +181,20 @@ export class CameraRig {
     }
     this.reach = free < this.reach ? damp(this.reach, free, 18, dt) : damp(this.reach, free, 3, dt);
     this.wantPosition.set(ox + dx * this.reach, oy + dy * this.reach, oz + dz * this.reach);
+    // With a wall close behind there is no room to stand back, so look over the keeper's shoulder instead.
+    let aside = gliding ? 0 : clamp((2.4 - this.reach) / 1.7);
+    const sx = -Math.cos(this.yaw) * 0.55;
+    const sz = Math.sin(this.yaw) * 0.55;
+    if (aside > 0 && this.colliders.blocks(this.wantPosition.x + sx, this.wantPosition.y + 0.3, this.wantPosition.z + sz, 0.2)) aside = 0;
+    this.aside = damp(this.aside, aside, 7, dt);
+    this.wantPosition.x += sx * this.aside;
+    this.wantPosition.y += 0.3 * this.aside;
+    this.wantPosition.z += sz * this.aside;
     const floor = this.floor(this.wantPosition.x, this.wantPosition.z) + 0.45;
     if (this.wantPosition.y < floor) this.wantPosition.y = floor;
 
     // Look a little ahead and over the shoulder, so the player sits left of centre.
-    const side = gliding ? 0 : 0.42;
+    const side = gliding ? 0 : 0.42 + this.aside * 0.5;
     this.wantTarget.set(
       ox + Math.sin(this.yaw) * 2 - Math.cos(this.yaw) * side,
       oy + Math.sin(this.pitch) * 2 + 0.12,
