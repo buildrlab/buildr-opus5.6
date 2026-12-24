@@ -45,6 +45,8 @@ interface Usable {
   act: () => void;
   /** Lower goes first when two are in reach. */
   rank: number;
+  /** Can be done from a pony's back. */
+  mounted?: boolean;
   /** Moves the spot to where it is now, for things that are not fixed. */
   near?: () => void;
 }
@@ -566,11 +568,11 @@ export class Game {
 
   /** The pub's front step, facing the yard. */
   /** How much of the island is done. The album is kept elsewhere. */
-  ledger(album: [number, number]): Line[] {
+  ledger(album: [number, number], favours: [number, number]): Line[] {
     const { places, pots } = this;
     return ledger({
       lit: this.state.lit, pages: this.pagesFound.size, fires: [this.litBraziers.size, this.world.sites.braziers.length],
-      places: [places.named.length, places.total], pots: [pots?.items.filter((p) => p.lifted).length ?? 0, pots?.items.length ?? 0], album,
+      places: [places.named.length, places.total], pots: [pots?.items.filter((p) => p.lifted).length ?? 0, pots?.items.length ?? 0], album, favours,
     });
   }
 
@@ -872,6 +874,19 @@ export class Game {
     this.player.place(at, yaw);
     this.life.placeDog(at.clone().add(v2.set(1.6, 0, 0.6)), yaw);
     this.life.command({ do: 'follow' });
+  }
+
+  /** Another part of the game has something to do at a place. */
+  offer(usable: Usable): void {
+    this.usables.push(usable);
+  }
+  /** Nobody interrupts her. */
+  get free(): boolean {
+    return this.started && !this.busy && !this.sport && this.state.player.grounded;
+  }
+  /** Opens a page to read, here and now. */
+  show(card: Card): void {
+    this.director.run(this.read(card, 'paper'));
   }
 
   private addPetting(): void {
@@ -2259,7 +2274,7 @@ export class Game {
     this.updateGlow(dt);
     if (!playing) this.asides.update(dt);
     // Not on a gallery either: the leap that follows needs a clear view.
-    this.places.update(dt, p.position, this.started && !this.busy && !playing && p.mode !== 'glide' && p.position.y < this.world.heightAt(p.position.x, p.position.z) + 5);
+    this.places.update(dt, p.position, this.started && !this.busy && !playing && p.mode !== 'glide' && p.position.y < this.world.heightAt(p.position.x, p.position.z) + 5 && !this.ui.speaking);
     this.watchAnimals(dt);
     this.watchLost(dt);
     this.checkSea();
@@ -2356,7 +2371,7 @@ export class Game {
     if (best !== this.lastUse || label !== null) this.ui.prompt(label);
     else if (!label) this.ui.prompt(null);
     this.lastUse = best;
-    if (p.riding) {
+    if (p.riding && !(best?.mounted && label)) {
       // On the pony everything waits: climbing down comes first, and the prompt says so wherever there is something to do.
       const tap = this.input.device === 'touch' && Math.hypot(p.velocity.x, p.velocity.z) < 2.5;
       this.ui.prompt((best && best.rank < 6) || tap ? 'Climb down' : null);

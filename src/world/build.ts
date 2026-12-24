@@ -399,8 +399,8 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           straw = clamp((straw - 0.5) * 1.7 + 0.5, 0.0, 1.0);
           bc *= 0.42 + 1.10 * straw;
           bc *= 1.0 - 0.13 * smoothstep(0.80, 1.0, course + (straw - 0.5) * 0.2);
-          bc = mix(bc, vec3(dot(bc, vec3(0.4, 0.45, 0.15))) * vec3(1.02, 0.98, 0.90), 0.22 + smoothstep(0.38, 0.66, na) * 0.55);
-          bc = mix(bc, vec3(0.13, 0.17, 0.05) * (0.6 + 0.8 * straw), smoothstep(0.54, 0.80, texture2D(tNoise, st * 0.13 + 0.2).r * 0.65 + straw * 0.35) * 0.65);
+          bc = mix(bc, vec3(dot(bc, vec3(0.4, 0.45, 0.15))) * vec3(1.02, 0.98, 0.90), 0.16 + smoothstep(0.38, 0.70, na) * 0.34);
+          bc = mix(bc, vec3(0.13, 0.17, 0.05) * (0.6 + 0.8 * straw), smoothstep(0.54, 0.80, texture2D(tNoise, st * 0.13 + 0.2).r * 0.65 + straw * 0.35) * 0.50);
         } else if (sf > 6.5) { // a cottage window: curtains, a jug of flowers on the sill, and a lamp once someone is home
           int gi = int(floor(fract(vSurf + 0.001) * 10.0 + 0.5));
           float home = 0.0;

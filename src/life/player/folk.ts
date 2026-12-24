@@ -26,6 +26,21 @@ export interface FolkLook {
   vest?: number;
   cap?: number;
   bun?: boolean;
+  /** A coat over the jumper, open at the front, or a bib and braces. */
+  over?: { kind: 'jacket' | 'bib'; colour: number };
+  /** Legs below the shorts: bare, or this colour. */
+  shorts?: { below?: number };
+  socks?: number;
+  boots?: number;
+  /** Boots to the knee. */
+  wellies?: boolean;
+  gloves?: number;
+  /** Cloth that hangs from the waist: added to the body, and moved by the legs. */
+  hem?: (skin: (name: string) => number) => THREE.BufferGeometry;
+  /** Anything worn on the head, in the face's own space. */
+  head?: (keep: <T extends { dispose(): void }>(t: T) => T) => THREE.Object3D;
+  /** Narrower across the shoulders, broader at the hip. */
+  woman?: boolean;
 }
 
 export interface Folk {
@@ -33,6 +48,8 @@ export interface Folk {
   rig: Rig;
   hair: Hair;
   gaze: Gaze;
+  /** Opens as they talk: scale its y. */
+  mouth: THREE.Mesh;
 }
 
 const TAGS = ['body', 'sleeve', 'collar', 'skin', 'scalp', 'leg', 'sock', 'boot'] as const;
@@ -43,6 +60,7 @@ export class FolkPattern {
   private s: Sculpt;
   private geo: THREE.BufferGeometry;
   private tag: Uint8Array;
+  private names = new Rig(KEEPER_BONES);
 
   constructor(quality: Quality) {
     const rig = new Rig(KEEPER_BONES);
@@ -106,9 +124,11 @@ export class FolkPattern {
       skin: new THREE.Color(look.face.skin),
       scalp: new THREE.Color(look.hair.dark),
       leg: new THREE.Color(look.trousers),
-      sock: new THREE.Color(0xb9ae94),
-      boot: new THREE.Color(0x2a1d15),
+      sock: new THREE.Color(look.wellies ? (look.boots ?? 0x26322a) : (look.socks ?? 0xb9ae94)),
+      boot: new THREE.Color(look.boots ?? 0x2a1d15),
     };
+    const glove = new THREE.Color(look.gloves ?? look.face.skin);
+    const below = new THREE.Color(look.shorts?.below ?? look.face.skin);
     const col = new THREE.Color();
     for (let i = 0; i < p.count; i++) {
       const t = TAGS[this.tag[i]];
@@ -120,7 +140,27 @@ export class FolkPattern {
         const w = (look.girth - 1) * Math.exp(-(((y - 1.07) / 0.17) ** 2));
         p.setXYZ(i, x * (1 + w * 0.7), y, z * (1 + w * (z > 0 ? 1.5 : 0.4)));
       }
+      if (look.woman && t === 'body')
+        p.setX(i, p.getX(i) * (y > 1.12 ? 0.92 : 1 - 0.1 * Math.exp(-(((y - 1.1) / 0.06) ** 2)) + 0.06 * clamp((1.02 - y) / 0.06)));
+      if (look.over?.kind === 'jacket' && (t === 'body' || t === 'sleeve')) {
+        const f = t === 'body' ? 0.013 : 0.007;
+        p.setXYZ(i, p.getX(i) + n.getX(i) * f, y + n.getY(i) * f * 0.4, p.getZ(i) + n.getZ(i) * f);
+      }
       col.copy(dye[t]);
+      if (t === 'skin' && Math.abs(x) > 0.3) col.copy(glove);
+      if (look.shorts && t === 'leg' && y < 0.575) {
+        col.copy(below);
+        // Shorts stand away from the leg.
+      } else if (look.shorts && t === 'leg' && y < 0.66) {
+        const cx = Math.sign(x) * 0.095;
+        p.setXYZ(i, cx + (x - cx) * 1.2, y, z * 1.2);
+      }
+      if (look.wellies && t === 'leg' && y < 0.36) {
+        const cx = Math.sign(x) * 0.098;
+        const w = y > 0.325 ? 1.17 : 1.08;
+        p.setXYZ(i, cx + (x - cx) * w, y, z * w);
+        col.copy(dye.sock);
+      }
       // Under a waistcoat it is all shirt; the material draws the waistcoat on it.
       if (t === 'body' && look.vest !== undefined) col.copy(dye.sleeve);
       if (t === 'boot' && y < 0.022) col.multiplyScalar(0.5);
@@ -130,7 +170,13 @@ export class FolkPattern {
     }
     g.setAttribute('color', new THREE.BufferAttribute(c, 3));
     g.setAttribute('aKnit', new THREE.BufferAttribute(knit, 1));
-    return g;
+    if (!look.hem) return g;
+    const hem = look.hem((k) => this.names.id(k));
+    for (const k of Object.keys(g.attributes)) if (!hem.attributes[k]) g.deleteAttribute(k);
+    const all = mergeGeometries([g, hem])!;
+    g.dispose();
+    hem.dispose();
+    return all;
   }
 
   dispose() {
@@ -170,22 +216,63 @@ function tagOf(g: THREE.BufferGeometry, prims: Prim[], tags: Tag[]): Uint8Array 
   return out;
 }
 
+/** Drawn on in the resting pose, as a waistcoat is. */
+const OVER = {
+  jacket: `{
+          float ax = abs(vCut.x);
+          float ahead = vCut.z > -0.01 && ax < 0.16 ? 1.0 : -1.0;
+          // Open down the front, wider at the throat where the lapels turn back.
+          float gap = 0.028 + max(0.0, vCut.y - 1.12) * 0.24 + max(0.0, 1.04 - vCut.y) * 0.25;
+          float d = ahead > 0.0 ? ax - gap : 1.0;
+          d = min(d, 1.43 - vCut.y);
+          d = min(d, max(vCut.y - 0.955, ax - 0.19));
+          d = min(d, mix(1.0, vCut.y - 0.925, step(0.33, ax)));
+          float w = fwidth(d) + 1e-5;
+          vec3 cloth = uCoat * (0.9 + 0.16 * sin((vCut.x + vCut.y) * 620.0) * sin((vCut.x - vCut.y + vCut.z) * 620.0));
+          if (ahead > 0.0) {
+            float lapel = ax - gap - 0.045 * smoothstep(1.12, 1.3, vCut.y);
+            cloth *= 1.0 - 0.4 * smoothstep(0.004, 0.0, abs(lapel)) * step(1.12, vCut.y);
+            vec2 b = abs(vec2(ax - 0.1, vCut.y - 1.02)) - vec2(0.035, 0.0);
+            cloth *= 1.0 - 0.45 * smoothstep(0.004, 0.0, max(b.x, b.y - 0.002));
+          }
+          cloth *= 1.0 - 0.35 * smoothstep(0.004, 0.0, abs(d - 0.01));
+          diffuseColor.rgb = mix(diffuseColor.rgb, cloth, smoothstep(-w, w, d));
+        }`,
+  bib: `{
+          float ax = abs(vCut.x);
+          float bib = min(0.098 - ax, 1.285 - vCut.y);
+          if (vCut.z < 0.0) bib = min(bib, 1.12 - vCut.y);
+          float brace = vCut.y > 1.1 ? 0.017 - abs(ax - mix(0.082, 0.1, smoothstep(1.2, 1.4, vCut.y))) : -1.0;
+          float d = ax < 0.175 ? max(max(bib, brace), 1.02 - vCut.y) : -1.0;
+          float w = fwidth(d) + 1e-5;
+          vec3 cloth = uCoat * (0.92 + 0.1 * sin((vCut.x + vCut.y) * 800.0));
+          vec2 b = abs(vec2(vCut.x, vCut.y - 1.2)) - vec2(0.055, 0.045);
+          if (vCut.z > 0.0) cloth *= 1.0 - 0.4 * smoothstep(0.004, 0.0, abs(max(b.x, b.y)));
+          // Tar, where hands get wiped.
+          vec2 q = vCut.xy + 0.012 * vec2(sin(vCut.y * 90.0 + 1.0), sin(vCut.x * 110.0)) + 0.006 * sin(vCut.yx * 260.0);
+          float tar = sin(q.x * 31.0 + 2.0) * sin(q.y * 13.0 + 1.0) * sin(q.x * 11.0 - q.y * 9.0);
+          cloth = mix(cloth, vec3(0.02), 0.85 * smoothstep(0.5, 0.56, tar));
+          diffuseColor.rgb = mix(diffuseColor.rgb, cloth, smoothstep(-w, w, d));
+        }`,
+};
+
 /** Wool, linen and leather in one material: knitting shows where the wearer has it. */
-export function folkMaterial(vest?: number): THREE.MeshStandardMaterial {
-  const dye = new THREE.Color(vest);
-  const rgb = [dye.r, dye.g, dye.b].map((c) => c.toFixed(4)).join(', ');
+export function folkMaterial(vest?: number, over?: FolkLook['over']): THREE.MeshStandardMaterial {
+  const dye = { value: new THREE.Color(over?.colour ?? vest) };
   // Drawn on in the resting pose: open at the throat, buttoned below, stitched along the edge.
   const worn =
-    vest === undefined
-      ? ''
-      : `{
+    over !== undefined
+      ? OVER[over.kind]
+      : vest === undefined
+        ? ''
+        : `{
           float ax = abs(vCut.x);
           float neck = vCut.z > 0.0 ? max(0.0, vCut.y - 1.17) * 0.42 : -1.0;
           float arm = mix(0.142, 0.2, smoothstep(1.24, 1.1, vCut.y));
           float d = min(min(arm - ax, vCut.y - 0.965), 1.405 - vCut.y);
           if (vCut.z > 0.0 && vCut.y > 1.17) d = min(d, ax - neck);
           float w = fwidth(d) + 1e-5;
-          vec3 tweed = vec3(${rgb}) * (0.86 + 0.2 * sin((vCut.x + vCut.y) * 700.0) * sin((vCut.x - vCut.y) * 700.0));
+          vec3 tweed = uCoat * (0.86 + 0.2 * sin((vCut.x + vCut.y) * 700.0) * sin((vCut.x - vCut.y) * 700.0));
           tweed *= 1.0 - 0.45 * smoothstep(0.0025, 0.0, abs(d - 0.008));
           if (vCut.z > 0.0 && vCut.y < 1.17) {
             tweed *= 1.0 - 0.5 * smoothstep(0.0025, 0.0, ax);
@@ -198,13 +285,14 @@ export function folkMaterial(vest?: number): THREE.MeshStandardMaterial {
     vertexColors: true,
     roughness: 0.88,
   });
-  m.customProgramCacheKey = () => 'folk' + (vest ?? '');
+  m.customProgramCacheKey = () => 'folk' + (over?.kind ?? (vest === undefined ? '' : 'vest'));
   m.onBeforeCompile = (s) => {
+    s.uniforms.uCoat = dye;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aKnit; varying float vKnit; varying vec3 vCut;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKnit = aKnit; vCut = position;');
     s.fragmentShader = steady(s.fragmentShader)
-      .replace('#include <common>', '#include <common>\nvarying float vKnit; varying vec3 vCut;')
+      .replace('#include <common>', '#include <common>\nvarying float vKnit; varying vec3 vCut; uniform vec3 uCoat;')
       .replace(
         '#include <alphamap_fragment>',
         `{
@@ -217,9 +305,9 @@ export function folkMaterial(vest?: number): THREE.MeshStandardMaterial {
           float moss = 0.5 + 0.5 * sin(side * 620.0) * sin(vCut.y * 620.0);
           float rib = 0.5 + 0.5 * sin(side * 420.0);
           float wool = vCut.y < 0.99 ? rib : mix(moss * 0.55, 0.35 + cable, smoothstep(0.019, 0.015, u));
-          diffuseColor.rgb *= mix(1.0, 0.66 + 0.46 * wool, vKnit * fine);
+          diffuseColor.rgb *= mix(1.0, 0.66 + 0.46 * wool, max(vKnit, 0.0) * fine);
         }
-        ${worn}
+        if (vKnit > -0.5) { ${worn} }
         #include <alphamap_fragment>`,
       );
   };
@@ -294,7 +382,10 @@ export function makeFolk(
   const root = new THREE.Group();
   root.scale.setScalar(look.scale);
   root.add(rig.bones[0]);
-  const body = new THREE.SkinnedMesh(keep(pattern.cut(look)), look.vest === undefined ? mats.cloth : keep(folkMaterial(look.vest)));
+  const body = new THREE.SkinnedMesh(
+    keep(pattern.cut(look)),
+    look.vest === undefined && !look.over ? mats.cloth : keep(folkMaterial(look.vest, look.over)),
+  );
   body.frustumCulled = false;
   body.bind(rig.skeleton, new THREE.Matrix4());
   root.add(body);
@@ -310,6 +401,7 @@ export function makeFolk(
   const temp = <T extends { dispose(): void }>(t: T) => (scrap.push(t), t);
   const { face, eyes, pupils } = makeFace(temp, quality, look.face);
   if (look.cap !== undefined) face.add(flatCap(temp, look.cap));
+  if (look.head) face.add(look.head(temp));
   if (look.bun) {
     const m = temp(new THREE.MeshStandardMaterial({ color: look.hair.mid }));
     const bun = new THREE.Mesh(temp(new THREE.SphereGeometry(0.052, 14, 10)), m);
@@ -326,9 +418,17 @@ export function makeFolk(
   face.remove(irises);
   const lids = new THREE.Mesh(keep(makeLids(look.face.skin)), mats.face);
   const head = new THREE.Group();
-  head.add(new THREE.Mesh(keep(bake(face)), mats.face), iris, lids);
+  const lips = new THREE.Mesh(temp(new THREE.SphereGeometry(1, 12, 8)), temp(new THREE.MeshStandardMaterial({ color: 0x2a0d0a })));
+  lips.scale.set(0.0145, 1, 0.006);
+  const open = new THREE.Group();
+  open.add(lips);
+  const mouth = new THREE.Mesh(keep(bake(open)), mats.eyes);
+  mouth.position.set(0, -0.0475, 0.0805);
+  mouth.scale.y = 0.0001;
+  mouth.visible = false;
+  head.add(new THREE.Mesh(keep(bake(face)), mats.face), iris, lids, mouth);
   hang('head', head, 0, 1.575, 0.034);
-  const skinM = temp(new THREE.MeshStandardMaterial({ color: look.face.skin }));
+  const skinM = temp(new THREE.MeshStandardMaterial({ color: look.gloves ?? look.face.skin }));
   for (const e of [1, -1] as const) hang(e > 0 ? 'handL' : 'handR', new THREE.Mesh(keep(bake(makeFingers(temp, skinM, e))), mats.skin));
   for (const s of scrap) s.dispose();
 
@@ -340,7 +440,7 @@ export function makeFolk(
   root.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = quality !== 'low';
   });
-  return { root, rig, hair, gaze: new Gaze([iris], lids) };
+  return { root, rig, hair, gaze: new Gaze([iris], lids), mouth };
 }
 
 /** A tweed cap: a flat crown pulled forward over a stiff peak. In the face's own space. */

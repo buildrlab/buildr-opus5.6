@@ -28,6 +28,7 @@ import { PatternDay } from './pattern';
 import { Board } from './pattern/board';
 import { islandOf, isPattern, PATTERN, today } from './pattern/days';
 import { create as createPuca } from './puca';
+import { Folk, forget } from './folk';
 import { story } from './story';
 import { picture, Ui } from './ui/ui';
 import './ui/style.css';
@@ -206,6 +207,12 @@ async function start(): Promise<void> {
     },
   }) : null;
 
+  const folk = new Folk(ctx, {
+    world, life, state, say: (lines) => ui.say(lines), next: () => ui.nextLine(), speaking: () => ui.speaking,
+    read: (card) => game.show(card), toast: (text) => ui.toast(text), offer: (o) => game.offer(o), free: () => game.free,
+    beside: (who) => { rig.company = who; },
+  });
+
   putOn(worn(), false);
 
   const lantern = new THREE.PointLight(0xff9a48, 0, 22, 1.7);
@@ -323,11 +330,12 @@ async function start(): Promise<void> {
   const step = (dt: number) => {
     input.update(dt);
     game.update(dt);
+    folk.update(dt);
     rig.update(dt, input);
     share(dt);
     world.update(dt, state);
     game.rainbow.update(dt, state, lens.position);
-    life.update(dt, state);
+    life.update(dt * (state.slow ?? 1), state);
     audio.update(dt, state);
     ui.update(dt);
   };
@@ -353,9 +361,9 @@ async function start(): Promise<void> {
     input.releaseMouse();
     input.captureMouse = false;
     pause(true);
-    const sofar = game.ledger([album.count, KINDS.length]);
+    const sofar = game.ledger([album.count, KINDS.length], folk.told);
     ui.menu({
-      sofar, share: shareOf(sofar),
+      sofar, share: shareOf(sofar), asked: folk.asked,
       seed, settings, link: shareLink(seed),
       resume: () => pause(false),
       change: (s) => {
@@ -367,6 +375,7 @@ async function start(): Promise<void> {
       },
       restart: () => {
         storeSave(seed, { v: 1, lit: 0, pages: [], braziers: [], seconds: 0, finished: false });
+        forget(seed);
         location.reload();
       },
       outings: game.outings.map(({ id, label }) => ({
@@ -447,7 +456,7 @@ async function start(): Promise<void> {
       game.player.enabled = true;
       pause(false);
     };
-    ui.wardrobe(worn(), shareOf(game.ledger([album.count, KINDS.length])), putOn, () => closeWardrobe?.());
+    ui.wardrobe(worn(), shareOf(game.ledger([album.count, KINDS.length], folk.told)), putOn, () => closeWardrobe?.());
   };
 
   let closeAlbum: (() => void) | null = null;
@@ -667,7 +676,7 @@ async function start(): Promise<void> {
   setTimeout(() => boot.remove(), 1400);
 
   const tools = {
-    THREE, ctx, state, world, life, audio, game, rig, post, input, ui, step, draw, frame, album, renderer,
+    THREE, ctx, state, world, life, audio, game, rig, post, input, ui, step, draw, frame, album, folk, renderer,
     stop: () => (looping = false),
   };
   (window as unknown as { __sk: typeof tools }).__sk = tools;

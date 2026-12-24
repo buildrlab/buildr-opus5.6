@@ -29,6 +29,7 @@ export class Hud {
       </div>
       <div class="g-wind" data-g="wind"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18"/><path data-g="vane" d="M20 6l7 12h-4.5v15h-5V18H13Z"/></svg><span data-g="windText"></span></div>
       <p class="g-shout" data-g="shout" aria-live="assertive"></p>
+      <p class="g-again" data-g="again"><i></i><span data-g="skip"></span></p>
       <button class="g-tap" data-g="tap" type="button">Solo</button>
       <div class="g-foot">
         <p class="g-tip" data-g="tip"></p>
@@ -151,6 +152,11 @@ export class Hud {
     const t = this.tapped;
     this.tapped = false;
     return t;
+  }
+  /** A goal is being shown again. */
+  again(on: boolean, how = ''): void {
+    this.root.classList.toggle('again', on);
+    if (on) this.el.skip.innerHTML = `Replay ${how}`;
   }
   second(word: string): void {
     if (this.el.tap.textContent !== word) this.el.tap.textContent = word;

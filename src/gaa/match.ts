@@ -30,7 +30,7 @@ export interface Host {
   ring(strength: number): void;
   trail(from: THREE.Vector3 | null): void;
   /** Sends Bosun after the ball just struck, and says if he has it when it gets there. */
-  bosun(): void;
+  bosun(hers: boolean, power: number): void;
   saved(): boolean;
   guard(): void;
   flag(result: Result): void;
@@ -327,8 +327,7 @@ export class Match {
     if (this.state === 'dead') {
       for (const b of bodies) this.drift(b, dt);
       if (this.since > this.deadFor) {
-        if (this.clock <= 0) this.finish();
-        else this.restart(this.next);
+        this.resume();
       }
     } else if (this.state === 'over') {
       for (const b of bodies) this.drift(b, dt);
@@ -353,6 +352,12 @@ export class Match {
     if (h) this.carry(h, ball);
     this.show();
     this.dress();
+  }
+
+  /** On with the game after a stoppage. */
+  resume(): void {
+    if (this.clock <= 0) this.finish();
+    else this.restart(this.next);
   }
 
   private finish(): void {
@@ -569,7 +574,7 @@ export class Match {
 
   /** The islanders dig in when they are behind and ease off when they are ahead: -0.4 to 1.3. */
   private get grit(): number {
-    return clamp(0.35 + (this.total(0) - this.total(1)) / 6, -0.4, 1.3);
+    return clamp((this.ash ? 0.7 : 0.35) + (this.total(0) - this.total(1)) / 6, -0.4, 1.3);
   }
 
   /** She goes in for the ball: a hand in, or two hands up if it is about to be kicked. */
@@ -908,7 +913,7 @@ export class Match {
     host.trail(from);
     if (this.ash) host.emit('gaa:puck', { position: ball.position, power: b.power });
     else host.emit('gaa:kick', { position: ball.position, power: b.power, from: 'hands' });
-    host.bosun();
+    host.bosun(b === this.her, b.power);
   }
 
   /** Nobody stands in anybody else. */
@@ -1056,12 +1061,19 @@ export class Match {
       target.set(her.x, 1.25, her.z);
       return tall ? 54 : 40;
     }
-    const x = lerp(her.x, b.x, 0.4);
-    const z = Math.min(lerp(her.z, b.z, 0.4), host.line - 9);
+    // Once it is over the bar there is nothing more to follow: she is the one to look at.
+    const share = this.state === 'dead' ? 0 : 0.4;
+    const x = lerp(her.x, b.x, share);
+    const z = Math.min(lerp(her.z, b.z, share), host.line - 9);
     const [back, up] = tall ? [13, 11] : [11.5, 7.2];
     eye.set(x * 0.92, up, z - back);
     target.set(x * 0.9, 0.4, z + (tall ? 4.5 : 5));
     return tall ? 56 : 46;
+  }
+
+  /** The rings on the grass are for playing by, not for looking at. */
+  marks(on: boolean): void {
+    this.object.visible = on;
   }
 
   dispose(): void {

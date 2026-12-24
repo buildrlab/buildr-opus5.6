@@ -59,6 +59,7 @@ kbd { display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75
 .low p { margin: 0; }
 .say { font: italic 27px/1.25 'Fell', Georgia, serif; text-wrap: balance; color: #fffaf0; text-shadow: 0 0 2px #000c, 0 1px 10px #000c, 0 0 30px #0008; opacity: 0; transition: opacity 0.35s; }
 .say.on { opacity: 1; }
+.say b { display: block; font: 500 18px/1.3 'Alegreya Sans', sans-serif; color: var(--lamp); }
 .hint { font-size: 18px; text-wrap: balance; padding: 7px 16px; border-radius: 3px; background: rgb(7 20 25 / 0.62); display: none; }
 .hint.on { display: block; animation: rise 0.5s both; }
 .hint[data-hint='leap'], .hint[data-hint='whistle'], .hint[data-hint='gap'] { pointer-events: auto; cursor: pointer; font-size: 21px; background: none; text-shadow: 0 1px 8px #000; }
@@ -276,6 +277,7 @@ select { font: inherit; font-size: 16px; color: var(--foam); background: #0b1d24
 p.kit i { display: grid; place-items: center; font-style: normal; }
 p.kit small { display: block; font-size: 14px; line-height: 1.2; opacity: 0.8; }
 /* How much of it is done. */
+.sofar .asked { margin: 12px 0 0; font: italic 19px/1.35 'Fell', Georgia, serif; }
 .sofar { margin: 18px 0 0; }
 .sofar p { margin: 0 0 8px; font: italic 20px 'Fell', Georgia, serif; }
 .sofar p b { font-size: 26px; color: var(--lamp); }

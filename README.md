@@ -6,7 +6,7 @@ Skerrylight is a 3D island adventure that runs in a web browser. A storm puts yo
 
 ### [Play it now](https://buildrlab.github.io/buildr-opus5.6/)
 
-### [Watch the 46-second trailer](https://buildrlab.github.io/buildr-opus5.6/trailer.mp4)
+### [Watch the 47-second trailer](https://buildrlab.github.io/buildr-opus5.6/trailer.mp4)
 
 ![Running across the island after rain, under a double rainbow, with Bosun ahead](docs/screenshots/rainbow.jpg)
 
@@ -35,6 +35,7 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Ride a pony.** A herd of Connemara ponies grazes by the first path. Walk up to one and climb on. Hold Shift to gallop, jump with Space, and whistle to call your pony back later.
 - **Watch the wild things.** Red deer, goats, foxes, seals, hares, puffins, dolphins and whales live on and around the island, and they notice you.
 - **Listen.** Traditional Irish tunes play in the background, and more players join in as you light each lamp. The tunes and their sources are listed in [TUNES.md](docs/TUNES.md).
+- **Meet the islanders.** Eight people come over as the lamps are lit: a net mender, a sheep farmer who can't count, a boy who thinks he's faster than your dog. Each has a small favour to ask. Light the last lamp and the old village gets its roofs back.
 - **Whistle.** Bosun comes. Later, other things answer.
 - **Look for the pages.** Ten pages of the keepers' watch book are hidden on the island. Once the story is over, whistle, and Bosun will lead you to the ones you missed.
 - **Draw another island.** Every name on the title screen makes a different island. Share the link and a friend lands on the same one.

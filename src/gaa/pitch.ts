@@ -313,8 +313,8 @@ export class Pitch {
   }
   private cord: THREE.Material | null = null;
   /** Thins the nets to next to nothing, for looking out through one. */
-  veil(on: boolean): void {
-    if (this.cord) this.cord.opacity = on ? 0.08 : 1;
+  veil(on: boolean, left = 0.08): void {
+    if (this.cord) this.cord.opacity = on ? left : 1;
   }
   private netTime = 9;
   private netPush = 0;

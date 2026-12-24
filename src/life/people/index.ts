@@ -1,0 +1,1218 @@
+/**
+ * The people who come over once the lamps can be seen from the mainland. They have work
+ * to be at, they look up when somebody passes, and they leave off to talk. What they say
+ * is somebody else's business: this is only their bodies and their days.
+ */
+import * as THREE from 'three';
+import type { Ctx, GameState, People as Asked, World } from '../../core/types';
+import { people as story, type PersonId } from '../../story/people';
+import { clamp, damp, lerp, smooth, wrapAngle } from '../rig';
+import { settle } from '../steady';
+import type { FolkShop } from '../player/folk';
+import type { Hold } from '../player/figure';
+import { Body } from './body';
+import { Flock } from '../wild/herds';
+import type { Flow, Nav } from '../nav';
+import { LOOKS } from './looks';
+import { Spots, type Place, type Way } from './spots';
+import * as things from './things';
+
+type Floor = (x: number, z: number, y: number) => number;
+/** Made when she is this near, drawn while she is a little further. */
+const MAKE = 105;
+const SEEN = 125;
+
+const v = new THREE.Vector3();
+const v2 = new THREE.Vector3();
+const view = new THREE.Matrix4();
+const frustum = new THREE.Frustum();
+const ball = new THREE.Sphere();
+
+/** The same small choice every time for the same number. */
+const pick = (n: number, k: number) => {
+  const s = Math.sin(n * 127.1 + k * 311.7) * 43758.5453;
+  return s - Math.floor(s);
+};
+
+export class Islander {
+  readonly position = new THREE.Vector3();
+  yaw = 0;
+  here = false;
+  body: Body | null = null;
+  place: Place;
+  /** Seconds in the present state, and which it is. */
+  t = 0;
+  state = 'work';
+  round = 0;
+  /** Wishes for this frame. */
+  goal = { yaw: 0, speed: 0, turn: 5 };
+  /** On a trail: how far along, and which way they are going. */
+  s = 0;
+  way: Way | null = null;
+  readonly parts: Record<string, THREE.Object3D> = {};
+  greet = -1;
+  private greeted = -100;
+  noticed = 0;
+  talking = false;
+  /** Seconds of the line still to come, and how long it has been going. */
+  line = 0;
+  said = 0;
+  readonly eyes = new THREE.Vector3();
+  /** Off their usual beat until nobody is looking. */
+  astray = false;
+  /** The stretch of trail that is theirs. */
+  from = 0;
+  far = 0;
+  course: { to: THREE.Vector3; flow: Flow } | null = null;
+
+  constructor(
+    readonly id: PersonId,
+    readonly comes: number,
+    readonly n: number,
+    place: Place,
+  ) {
+    this.place = place;
+    this.position.copy(place.at);
+    this.yaw = this.goal.yaw = place.yaw;
+  }
+  enter(state: string): void {
+    this.state = state;
+    this.t = 0;
+    this.round++;
+  }
+  /** She has come near: look up, and wave or nod, but not each time. */
+  notice(dt: number, now: number, gap: number, free: boolean): void {
+    this.noticed = damp(this.noticed, free && gap < 9 ? 1 : 0, 5, dt);
+    if (free && gap < 11 && gap > 2.2 && now - this.greeted > 45) {
+      this.greeted = now;
+      this.greet = 0;
+    } else if (free && gap < 11) this.greeted = Math.max(this.greeted, now - 30);
+    if (this.greet >= 0) {
+      this.greet += dt;
+      if (this.greet > 2.6) this.greet = -1;
+    }
+  }
+}
+
+/** Bosun, as far as a race goes. */
+export interface Runner {
+  readonly position: THREE.Vector3;
+  race(flow: Flow, to: THREE.Vector3, rival: THREE.Vector3): void;
+  readonly home: boolean;
+  stop(): void;
+}
+interface Race {
+  to: THREE.Vector3;
+  flow: Flow;
+  done: () => void;
+  t: number;
+  off: boolean;
+}
+/** Things that stand where the world knows nothing of them, as rounds on the ground. */
+interface Round {
+  x: number;
+  z: number;
+  r: number;
+  owner: Islander;
+}
+
+type Habit = (p: Islander, dt: number, st: GameState, now: number) => void;
+
+export class People implements Asked {
+  readonly object = new THREE.Group();
+  readonly list: Islander[] = [];
+  private lamps = -1;
+  private time = 0;
+  private talker: Islander | null = null;
+  private trash: { dispose(): void }[] = [];
+  private wood: THREE.Material | null = null;
+  private made = 0;
+  private beat: { way: Way; from: number; far: number };
+  private contest: Race | null = null;
+  private rounds: Round[] = [];
+  private stray: Flock | null = null;
+
+  constructor(
+    private ctx: Ctx,
+    private world: World,
+    private floor: Floor,
+    private shop: FolkShop,
+    private nav: Nav,
+    private dog: Runner,
+  ) {
+    this.object.name = 'people';
+    const spots = new Spots(world);
+    this.beat = { way: spots.ways[0], from: 26, far: Math.min(120, spots.ways[0].length - 40) };
+    const { sites } = world;
+    // The boy's bit of trail is the one that comes to the thorn tree, so that there is somewhere to race to.
+    const thorn = (world.object?.userData.thorn as { position: THREE.Vector3 } | undefined)?.position;
+    if (thorn) {
+      let least = Infinity;
+      for (const way of spots.ways) {
+        const n = way.nearest(thorn.x, thorn.z);
+        if (n.off >= least) continue;
+        least = n.off;
+        const back = n.s > way.length / 2;
+        this.beat = { way, from: Math.max(12, back ? n.s - 170 : n.s + 60), far: Math.min(110, way.length - 30) };
+        this.beat.from = Math.min(this.beat.from, way.length - 12 - this.beat.far);
+        if (this.beat.from < 12) this.beat = { way, from: 12, far: Math.max(20, way.length - 24) };
+      }
+    }
+    const homes: Partial<Record<PersonId, () => Place>> = {
+      nora: () => {
+        const c = sites.landing.position;
+        const at = spots.open(c, 5, 17, 1.1, (x, z, y) => Math.hypot(x - c.x, z - c.z) * 0.25 + y * 0.5);
+        // Side on to whoever lands, with the sea to look up at.
+        const sea = this.seaward(at);
+        return { at, yaw: sea + wrapAngle(Math.atan2(c.x - at.x, c.z - at.z) - sea) * 0.35 };
+      },
+      packie: () => {
+        const moor = sites.paths.find((p) => p.to === 'moor') ?? sites.paths[1];
+        const a = moor.points[Math.floor(moor.points.length * 0.6)];
+        const b = moor.points[moor.points.length - 1];
+        const wall = spots.wall(a, b);
+        if (wall) return wall;
+        const at = spots.open(b, 12, 26, 0.8, () => 0);
+        return { at, yaw: this.seaward(at) };
+      },
+      tadhg: () => {
+        const at = new THREE.Vector3();
+        const yaw = this.beat.way.put(this.beat.from, 1.5, at);
+        at.y = world.heightAt(at.x, at.z);
+        return { at, yaw };
+      },
+      sorcha: () => {
+        // Room for a boat, up the shore from Nóra and not on top of her.
+        const c = sites.landing.position;
+        const n = this.list.find((p) => p.id === 'nora')!.position;
+        const boat = spots.open(
+          c,
+          9,
+          30,
+          3.2,
+          (x, z, y) => Math.hypot(x - c.x, z - c.z) * 0.12 + y * 0.2 + Math.max(0, 9 - Math.hypot(x - n.x, z - n.z)) * 4,
+        );
+        // The boat's side to whoever comes from the landing, and she on that side of it.
+        const yaw = Math.atan2(boat.x - c.x, boat.z - c.z);
+        return { at: this.beside(boat, yaw, -0.98), yaw, mid: boat };
+      },
+      grainne: () => {
+        const p = sites.pitch!;
+        const at = this.beside(p.position, p.yaw, p.length / 2 - 0.35);
+        return { at, yaw: p.yaw + Math.PI, mid: at.clone() };
+      },
+      colm: () => {
+        const at = new THREE.Vector3();
+        const yaw = spots.ways[0].put(spots.ways[0].length * 0.6, -1.6, at);
+        at.y = world.heightAt(at.x, at.z);
+        return { at, yaw };
+      },
+      ingrid: () => {
+        const c = sites.launch.position;
+        const at = spots.open(c, 7, 22, 0.9, (x, z, y) => (c.y - y) * 0.6 + Math.hypot(x - c.x, z - c.z) * 0.1);
+        return { at, yaw: this.seaward(at) + 0.3 };
+      },
+      delia: () => {
+        const c = sites.cottage!;
+        const table = spots.open(c.position, 4.6, 9.5, 1.25, (x, z) => {
+          // To one side of the yard: the door is behind and people arrive in front.
+          const a = Math.abs(wrapAngle(Math.atan2(x - c.position.x, z - c.position.z) - c.yaw));
+          return Math.abs(a - 1.2) * 4 + Math.hypot(x - c.position.x, z - c.position.z) * 0.3;
+        });
+        const yaw = Math.atan2(c.position.x + Math.sin(c.yaw) * 9 - table.x, c.position.z + Math.cos(c.yaw) * 9 - table.z);
+        return { at: this.beside(table, yaw, -0.74), yaw, mid: table };
+      },
+    };
+    story.forEach((p, n) => {
+      const home = homes[p.id];
+      if (!home || (p.haunt === 'pitch' && !sites.pitch) || (p.haunt === 'yard' && !sites.cottage)) return;
+      const one = new Islander(p.id, p.comes, n, home());
+      if (p.id === 'tadhg') {
+        one.way = this.beat.way;
+        one.s = one.from = this.beat.from;
+        one.far = this.beat.far;
+        one.enter('look');
+      }
+      if (p.id === 'colm') {
+        one.way = spots.ways[0];
+        one.s = one.way.length * 0.6;
+        one.enter('walk');
+      }
+      this.list.push(one);
+      const { mid, yaw } = one.place;
+      if (p.id === 'sorcha')
+        for (const k of [-1.9, -0.95, 0, 0.95, 1.9])
+          this.rounds.push({ x: mid!.x + Math.cos(yaw) * k, z: mid!.z - Math.sin(yaw) * k, r: 0.62, owner: one });
+      if (p.id === 'delia') this.rounds.push({ x: mid!.x, z: mid!.z, r: 0.5, owner: one });
+      if (p.id === 'nora') this.rounds.push({ x: one.place.at.x, z: one.place.at.z, r: 0.42, owner: one });
+    });
+  }
+
+  /** Moves something out of people and what belongs to them. */
+  part(at: THREE.Vector3, r: number, dt = 1): void {
+    const push = (x: number, z: number, room: number) => {
+      const dx = at.x - x;
+      const dz = at.z - z;
+      const d = Math.hypot(dx, dz);
+      if (d >= room || d < 1e-3) return;
+      const k = Math.min(room - d, dt * 2.4) / d;
+      at.x += dx * k;
+      at.z += dz * k;
+    };
+    for (const p of this.list) if (p.here && p.body && Math.abs(at.y - p.position.y) < 1.3) push(p.position.x, p.position.z, r + 0.3);
+    for (const c of this.rounds) if (c.owner.here) push(c.x, c.z, c.r + r);
+  }
+
+  /** On the ground some way ahead of a point. */
+  private beside(p: THREE.Vector3, yaw: number, on: number, side = 0): THREE.Vector3 {
+    const at = new THREE.Vector3(p.x + Math.sin(yaw) * on + Math.cos(yaw) * side, 0, p.z + Math.cos(yaw) * on - Math.sin(yaw) * side);
+    at.y = this.world.heightAt(at.x, at.z);
+    return at;
+  }
+
+  private seaward(at: THREE.Vector3): number {
+    let best = 0;
+    let low = Infinity;
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      let h = 0;
+      for (const r of [12, 25, 45, 70]) h += this.world.heightAt(at.x + Math.sin(a) * r, at.z + Math.cos(a) * r);
+      if (h < low) {
+        low = h;
+        best = a;
+      }
+    }
+    return best;
+  }
+
+  /* ---- what the game asks of them ---- */
+
+  lit(count: number): void {
+    const first = this.lamps < 0;
+    this.lamps = count;
+    if (first) for (const p of this.list) p.here = count >= p.comes;
+  }
+  talk(id: PersonId | null): void {
+    const next = id === null ? null : (this.list.find((p) => p.id === id) ?? null);
+    if (next === this.talker) return;
+    if (this.talker) {
+      this.talker.talking = false;
+      this.talker.line = 0;
+    }
+    this.talker = next;
+    if (next) {
+      next.talking = true;
+      next.greet = -1;
+    }
+  }
+  speak(id: PersonId, seconds: number): void {
+    const p = this.list.find((o) => o.id === id);
+    if (!p) return;
+    p.line = seconds;
+    p.said = 0;
+    p.round++;
+  }
+
+  race(to: THREE.Vector3, done: () => void): void {
+    const p = this.list.find((o) => o.id === 'tadhg');
+    if (!p) return done();
+    this.contest = { to: to.clone(), flow: this.nav.field(to, this.last?.tide ?? 0), done, t: 0, off: false };
+    p.astray = true;
+    p.course = this.contest;
+    p.enter('ready');
+  }
+  private running(dt: number): void {
+    const r = this.contest;
+    if (!r) return;
+    const p = this.list.find((o) => o.id === 'tadhg')!;
+    r.t += dt;
+    const known = this.nav.prepare(6000);
+    if (known && !r.flow.finished) r.flow.grow(4000);
+    if (!r.off && r.t > 1.7 && (r.flow.finished || r.flow.from(p.position.x, p.position.z) < Infinity)) {
+      r.off = true;
+      p.enter('race');
+      this.dog.race(r.flow, r.to, p.position);
+    }
+    if (r.off && p.state !== 'race') {
+      if (this.dog.home || p.t > 6) this.finish();
+    } else if (r.t > 200) this.finish();
+  }
+  private finish(): void {
+    const r = this.contest!;
+    this.contest = null;
+    this.dog.stop();
+    r.done();
+  }
+
+  /** A ewe with a black face and a bad attitude. */
+  readonly ewe = {
+    position: new THREE.Vector3(),
+    on: false,
+    led: false,
+    yaw: 0,
+    speed: 0,
+    t: 0,
+    stray: (at: THREE.Vector3 | null): void => {
+      const e = this.ewe;
+      e.on = !!at;
+      e.led = false;
+      e.speed = 0;
+      if (!at) return void this.stray?.clear();
+      e.position.copy(at);
+    },
+    lead: (on: boolean): void => {
+      this.ewe.led = on;
+    },
+  };
+  private flock(dt: number, st: GameState): void {
+    const e = this.ewe;
+    if (!e.on) return void this.stray?.update(dt, st);
+    if (!this.stray) this.object.add((this.stray = new Flock(this.ctx, this.world, this.ctx.rng('stray-ewe'))).mesh);
+    e.t += dt;
+    const dx = this.dog.position.x - e.position.x;
+    const dz = this.dog.position.z - e.position.z;
+    const gap = Math.hypot(dx, dz);
+    let want = 0;
+    if (e.led && gap > 2.4) {
+      // After the dog, at her own pace, with a stop every so often to show that it was her idea.
+      const sulk = e.t % 17 > 15.4 && gap < 9;
+      want = sulk ? 0 : clamp((gap - 1.8) * 0.9, 0.5, 4.6);
+      if (gap > 5 && this.nav.round(e.position.x, e.position.z, this.dog.position.x, this.dog.position.z, 4, v2)) {
+        e.yaw = Math.atan2(v2.x - e.position.x, v2.z - e.position.z);
+      } else e.yaw = Math.atan2(dx, dz);
+    }
+    e.speed = damp(e.speed, want, 3, dt);
+    e.position.x += Math.sin(e.yaw) * e.speed * dt;
+    e.position.z += Math.cos(e.yaw) * e.speed * dt;
+    e.position.y = this.world.heightAt(e.position.x, e.position.z);
+    this.stray.set(0, e.position.x, e.position.z, e.yaw, e.speed, e.led && gap < 7 ? 0 : 0.9);
+    this.stray.update(dt, st);
+  }
+
+  /* ---- making them ---- */
+
+  private keep = <T extends { dispose(): void }>(t: T): T => (this.trash.push(t), t);
+
+  private make(p: Islander): void {
+    const look = LOOKS[p.id];
+    const folk = this.shop.make(look, this.keep);
+    const body = new Body(folk, look.scale, this.floor, p.n * 0.37 + 0.21);
+    if (p.id === 'tadhg') folk.rig.get('head').scale.setScalar(1.17);
+    p.body = body;
+    this.wood ??= this.keep(settle(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 })));
+    const solid = this.ctx.quality !== 'low';
+    const thing = (name: string, g: THREE.BufferGeometry, m: THREE.Material, on: THREE.Object3D) => {
+      const o = new THREE.Mesh(this.keep(g), m);
+      o.castShadow = o.receiveShadow = solid;
+      on.add(o);
+      p.parts[name] = o;
+      return o;
+    };
+    if (p.id === 'nora') {
+      const seat = thing('seat', things.fishBox(), this.wood, this.object);
+      seat.position.copy(p.place.at);
+      seat.rotation.y = p.place.yaw;
+      const mesh = things.net((m) => settle(m));
+      const spread = thing('net', mesh.geometry, this.keep(mesh.material), this.object);
+      spread.position.copy(p.place.at);
+      spread.rotation.y = p.place.yaw;
+      spread.scale.setScalar(look.scale);
+      thing('needle', things.needle(), this.wood, folk.root);
+    }
+    const stand = (name: string, g: THREE.BufferGeometry, at: THREE.Vector3, yaw: number) => {
+      const o = thing(name, g, this.wood!, this.object);
+      o.position.copy(at);
+      o.rotation.y = yaw;
+    };
+    const hold = (name: string, g: THREE.BufferGeometry) => thing(name, g, this.wood!, folk.root);
+    /** Hung on a bone, but modelled where it is when they stand at rest. */
+    const worn = (name: string, g: THREE.BufferGeometry, bone: string, x = 0, y = 0, z = 0) => {
+      const o = thing(name, g, this.wood!, folk.rig.get(bone));
+      o.position.set(x, y, z).sub(folk.rig.rest[folk.rig.id(bone)]);
+      return o;
+    };
+    if (p.id === 'sorcha') {
+      stand('boat', things.currach(), p.place.mid!, p.place.yaw);
+      hold('brush', things.brush());
+    } else if (p.id === 'grainne') hold('ball', things.football());
+    else if (p.id === 'colm') {
+      worn('bag', things.satchel(), 'chest');
+      hold('letter', things.letter());
+    } else if (p.id === 'ingrid') {
+      worn('glass', things.binoculars(), 'head', 0, 1.588, 0.135);
+      const slung = worn('slung', things.binoculars(), 'chest', 0, 1.2, 0.155);
+      slung.rotation.set(1.45, 0, 0);
+      hold('book', things.notebook());
+      hold('stub', things.pencilStub());
+    } else if (p.id === 'delia') {
+      stand('table', things.teaTable(), p.place.mid!, p.place.yaw);
+      hold('pot', things.teapot());
+    }
+    this.object.add(folk.root);
+    this.habit(p, 0.01, this.last!, this.time);
+    body.place(p.position, p.yaw);
+  }
+  private last: GameState | null = null;
+
+  /* ---- their days ---- */
+
+  private habit(p: Islander, dt: number, st: GameState, now: number): void {
+    const b = p.body!;
+    b.want.stand();
+    b.look = null;
+    b.busyHands = 0;
+    b.quick = 5;
+    b.glad = 0.4;
+    p.goal.speed = 0;
+    p.goal.turn = 5;
+    HABITS[p.id](p, dt, st, now);
+    if (p.talking && p.state !== 'race') this.converse(p, dt, st);
+    else if (p.greet >= 0) wave(p, st);
+    else if (p.noticed > 0.35 && !b.look) b.look = head(st, p.eyes);
+    b.mouth = damp(b.mouth, p.line > 0 ? syllable(p.said, p.round) : 0, 22, dt);
+    if (p.line > 0) {
+      p.line -= dt;
+      p.said += dt;
+    }
+  }
+
+  private converse(p: Islander, dt: number, st: GameState): void {
+    const b = p.body!;
+    const W = b.want;
+    b.look = head(st, p.eyes);
+    b.glad = 0.75;
+    const to = Math.atan2(st.player.position.x - p.position.x, st.player.position.z - p.position.z);
+    const seated = W.hips.y < 0.7;
+    if (!seated) {
+      W.stand();
+      p.goal.speed = 0;
+      p.goal.yaw = to;
+      p.goal.turn = 4;
+    } else {
+      // Sat down, they turn from the waist.
+      const a = clamp(wrapAngle(to - p.yaw), -1, 1);
+      W.spine.y += a * 0.25;
+      W.chest.y += a * 0.3;
+    }
+    if (p.line <= 0) return;
+    gesture(p, seated);
+    void dt;
+  }
+
+  update(dt: number, st: GameState): void {
+    this.last = st;
+    this.time += dt;
+    if (this.lamps < 0) this.lit(st.lit);
+    const { camera } = this.ctx;
+    frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const her = st.player.position;
+    const free = !st.cinematic && (st.player.mode === 'walk' || st.player.mode === 'still') && !st.player.play;
+    this.running(dt);
+    this.flock(dt, st);
+    let busy = this.made > 0;
+    this.made = Math.max(0, this.made - 1);
+    for (const p of this.list) {
+      const gap = Math.hypot(her.x - p.position.x, her.z - p.position.z);
+      const eye = camera.position.distanceTo(p.position);
+      if (!p.here && this.lamps >= p.comes) {
+        ball.center.copy(p.position);
+        ball.radius = 2;
+        if (eye > 150 || (eye > 35 && !frustum.intersectsSphere(ball))) p.here = true;
+      }
+      if (p.astray && !this.contest && !p.talking && eye > 45) {
+        ball.center.copy(p.position);
+        ball.radius = 2;
+        v.copy(p.place.at);
+        if (!frustum.intersectsSphere(ball) && v.distanceTo(camera.position) > 45) {
+          p.astray = false;
+          p.position.copy(p.place.at);
+          p.s = p.way!.nearest(p.position.x, p.position.z).s;
+          p.body?.place(p.position, p.yaw);
+          p.enter('look');
+        }
+      }
+      const near = p.here && eye < (p.body ? SEEN : MAKE);
+      if (near && !p.body && !busy) {
+        this.make(p);
+        busy = true;
+        this.made = 4;
+      }
+      const b = p.body;
+      if (!b) continue;
+      const was = b.folk.root.visible;
+      b.folk.root.visible = near;
+      for (const k in p.parts) if (p.parts[k].parent === this.object) p.parts[k].visible = near;
+      if (!near) continue;
+      if (!was) b.place(p.position, p.yaw);
+      p.t += dt;
+      p.notice(dt, this.time, gap, free && !this.talker);
+      this.habit(p, dt, st, this.time);
+      const G = p.goal;
+      b.speed = damp(b.speed, G.speed, G.speed > b.speed ? 3.2 : 6, dt);
+      if (b.speed < 0.02) b.speed = 0;
+      const turn = wrapAngle(G.yaw - p.yaw);
+      p.yaw += clamp(turn * (1 - Math.exp(-G.turn * dt)), -7 * dt, 7 * dt);
+      if (!p.way || p.talking || p.astray) {
+        p.position.x += Math.sin(p.yaw) * b.speed * dt;
+        p.position.z += Math.cos(p.yaw) * b.speed * dt;
+      }
+      b.at.x = p.position.x;
+      b.at.z = p.position.z;
+      b.yaw = p.yaw;
+      b.update(dt, this.time);
+      p.position.y = b.at.y;
+      tools(p);
+    }
+    // Nobody walks through anybody.
+    if (free) this.part(her, 0.32);
+  }
+
+  dispose(): void {
+    this.stray?.dispose();
+    for (const t of this.trash) t.dispose();
+    this.object.removeFromParent();
+  }
+}
+
+const head = (st: GameState, out: THREE.Vector3) => out.copy(st.player.position).setY(st.player.position.y + 1.5);
+
+/** Lips: open on each syllable, shut at the end of a phrase. */
+function syllable(t: number, n: number): number {
+  const beat = t * 4.6;
+  const i = Math.floor(beat);
+  if (pick(i, n) < 0.16) return 0;
+  return (0.35 + 0.65 * pick(i, n + 7)) * Math.sin((beat - i) * Math.PI);
+}
+
+function wave(p: Islander, st: GameState): void {
+  const b = p.body!;
+  b.look = head(st, p.eyes);
+  b.glad = 1;
+  const seated = b.want.hips.y < 0.7;
+  const up = seated ? b.want.hips.y - 0.915 : 0;
+  // Older people give a hand and a nod; a boy gives his whole arm.
+  const wild = p.id === 'tadhg' ? 1 : 0;
+  const k = p.greet < 1.9 ? 1 : 0;
+  if (!k) return;
+  const w = Math.sin(p.greet * (8 + 4 * wild));
+  const R = b.want.R;
+  R.at.set(-0.33 - 0.05 * w * (1 + wild), 1.5 + 0.22 * wild + up, 0.2);
+  R.fingers.set(-0.12 - 0.34 * w, 1, 0.05);
+  R.palm.set(0, -0.05, 1);
+  R.pole.set(0.8, -0.7, -0.1);
+  b.want.nod = 0.1 * Math.sin(p.greet * 5);
+  b.busyHands = 1;
+  b.quick = 9;
+}
+
+const LIFT = new THREE.Vector3();
+/** What hands do while somebody is speaking: something different for each phrase, with a beat in it. */
+function gesture(p: Islander, seated: boolean): void {
+  const b = p.body!;
+  const W = b.want;
+  const y = seated ? W.hips.y - 0.915 : 0;
+  const n = Math.floor(p.said / 1.5) + p.round * 3;
+  const kind = Math.floor(pick(n, p.n + 1) * 6);
+  const beat = Math.sin(p.said * 7.2) * 0.5 + Math.sin(p.said * 4.1) * 0.5;
+  b.busyHands = 1;
+  b.quick = 7;
+  W.nod = 0.05 * beat + 0.03;
+  W.tip = 0.07 * (pick(n, 3) - 0.5) * 2;
+  LIFT.set(0, y + 0.025 * beat, 0);
+  const open = (S: 1 | -1, out: number, up: number, on: number) => {
+    const h = W.hand(S);
+    h.at.set(out * S, up, on).add(LIFT);
+    h.fingers.set(0.35 * S, 0.15, 1);
+    h.palm.set(-0.35 * S, 1, 0);
+    h.pole.set(0.5, -1, -0.5);
+  };
+  const hip = (S: 1 | -1) => {
+    const h = W.hand(S);
+    h.at.set(0.185 * S, 1.0 + y, 0.06);
+    h.fingers.set(-0.5 * S, -0.5, 0.6);
+    h.palm.set(-S, 0, -0.3);
+    h.pole.set(1, 0, -0.5);
+  };
+  if (kind === 0) open(-1, 0.2, 1.1, 0.34);
+  else if (kind === 1) {
+    open(1, 0.24, 1.08, 0.32);
+    open(-1, 0.24, 1.08, 0.32);
+  } else if (kind === 2) {
+    // Over there.
+    W.R.at.set(-0.42, 1.24, 0.36).add(LIFT);
+    W.R.fingers.set(-0.7, 0.12, 0.7);
+    W.R.palm.set(0.5, -0.6, 0.5);
+    W.R.pole.set(0.5, -1, -0.4);
+    if (!seated) hip(1);
+  } else if (kind === 3) {
+    if (!seated) hip(-1);
+    open(1, 0.2, 1.12, 0.34);
+  } else if (kind === 4) {
+    // A hand on the heart of the matter.
+    W.R.at.set(-0.02, 1.24, 0.17).add(LIFT);
+    W.R.fingers.set(1, 0.25, 0.1);
+    W.R.palm.set(0, 0, -1);
+    W.R.pole.set(0.8, -0.8, -0.1);
+  } else {
+    open(1, 0.33, 1.2, 0.24);
+    open(-1, 0.33, 1.2, 0.24);
+    W.nod += 0.05;
+    W.tip = 0.12;
+  }
+}
+
+const HANDS: [part: string, S: 1 | -1][] = [
+  ['brush', -1],
+  ['letter', 1],
+  ['book', 1],
+  ['stub', -1],
+  ['pot', -1],
+];
+const ax = new THREE.Vector3();
+const ay = new THREE.Vector3();
+const az = new THREE.Vector3();
+const am = new THREE.Matrix4();
+/** Turns a hand so that what is in its fist points along `axis`, with the palm looking roughly along `palm`. */
+function aimFist(h: Hold, S: 1 | -1, axis: THREE.Vector3, palm: THREE.Vector3): void {
+  ay.copy(axis).normalize();
+  h.palm.copy(palm).addScaledVector(ay, -palm.dot(ay)).normalize();
+  if (S < 0) h.fingers.crossVectors(h.palm, ay);
+  else h.fingers.crossVectors(ay, h.palm);
+}
+/** Things held go where the hands are. */
+function tools(p: Islander): void {
+  for (const [name, S] of HANDS) {
+    const o = p.parts[name];
+    if (!o || !o.visible) continue;
+    const h = p.body!.now.hand(S);
+    az.copy(h.fingers).normalize();
+    if (name === 'book') {
+      // Lying open on the palm.
+      ay.copy(h.palm).addScaledVector(az, -h.palm.dot(az)).normalize();
+    } else if (S < 0) ay.crossVectors(az, h.palm).normalize();
+    else ay.crossVectors(h.palm, az).normalize();
+    ax.crossVectors(ay, az);
+    o.position.copy(h.at);
+    o.quaternion.setFromRotationMatrix(am.makeBasis(ax, ay, az));
+  }
+  const { needle: n } = p.parts;
+  if (!n) return;
+  const h = p.body!.now.R;
+  n.position.copy(h.at);
+  LIFT.set(0.5, 0.15, 0.6).normalize();
+  n.quaternion.setFromUnitVectors(v2.set(0, 1, 0), LIFT);
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+const DOWN = new THREE.Vector3(0, -1, 0);
+const IN = new THREE.Vector3();
+const fist = new THREE.Vector3();
+/** Sets off for a point close by; true once there. */
+function stroll(p: Islander, x: number, z: number, pace: number): boolean {
+  const dx = x - p.position.x;
+  const dz = z - p.position.z;
+  const d = Math.hypot(dx, dz);
+  if (d < 0.12) return true;
+  p.goal.speed = Math.min(pace, 0.35 + d * 1.6);
+  p.goal.yaw = Math.atan2(dx, dz);
+  p.goal.turn = 7;
+  // Turn before walking, not while sliding sideways.
+  if (Math.abs(wrapAngle(p.goal.yaw - p.yaw)) > 0.8) p.goal.speed = 0;
+  return false;
+}
+
+/** On along the trail, `on` 1 or -1, at whatever pace the body has reached, `side` metres off its middle. */
+function follow(p: Islander, dt: number, on: number, side: number): void {
+  p.s += on * p.body!.speed * dt;
+  v.copy(p.position);
+  const yaw = p.way!.put(p.s, side, v2);
+  const k = 1 - Math.exp(-6 * dt);
+  p.position.x += (v2.x - p.position.x) * k;
+  p.position.z += (v2.z - p.position.z) * k;
+  const dx = p.position.x - v.x;
+  const dz = p.position.z - v.z;
+  p.goal.yaw = Math.hypot(dx, dz) > 0.2 * dt ? Math.atan2(dx, dz) : on > 0 ? yaw : yaw + Math.PI;
+  p.goal.turn = 9;
+}
+
+const HABITS: Record<PersonId, Habit> = {
+  /** Tars a boat, and talks to it. */
+  sorcha(p, _dt, _st, now) {
+    const b = p.body!;
+    const W = b.want;
+    const boat = p.place.mid!;
+    const yaw = p.place.yaw;
+    if (p.talking) return;
+    if (p.state === 'work' && p.t > 9) p.enter(pick(p.round, 1) < 0.35 ? 'brow' : 'step');
+    else if (p.state === 'brow' && p.t > 2.6) p.enter('work');
+    if (p.state === 'step') {
+      // Along to the next bit, by the side of it.
+      const side = (pick(p.round, 2) - 0.5) * 2.2;
+      const x = boat.x + Math.sin(yaw) * -0.98 + Math.cos(yaw) * side;
+      const z = boat.z + Math.cos(yaw) * -0.98 - Math.sin(yaw) * side;
+      if (stroll(p, x, z, 0.9) || p.t > 6) p.enter('work');
+      return;
+    }
+    p.goal.yaw = yaw;
+    b.busyHands = 1;
+    p.eyes.set(boat.x, 0, boat.z);
+    W.pelvis.x = 0.14;
+    W.spine.x = 0.16;
+    W.chest.x = 0.12;
+    W.hips.z = -0.07;
+    W.footL.z = 0.12;
+    W.footR.z = -0.18;
+    // A hand on the keel to steady her, or the boat.
+    W.L.at.set(0.26, 1.04, 0.42);
+    W.L.fingers.set(-0.25, 0, 1);
+    W.L.palm.set(0, -1, 0.1);
+    W.L.pole.set(0.8, -0.6, -0.3);
+    const k = p.t * 1.9;
+    const s = Math.sin(k);
+    const lift = Math.max(0, Math.cos(k)) * 0.05;
+    W.R.at.set(-0.12 + 0.26 * s, 0.98 - 0.05 * s * s + lift, 0.36 - 0.03 * s * s);
+    aimFist(W.R, -1, fist.set(0.25 * Math.cos(k), -0.62, 0.8), IN.set(1, -0.3, 0));
+    W.R.pole.set(0.8, -0.5, -0.4);
+    p.eyes
+      .copy(p.position)
+      .add(v.set(Math.sin(yaw) * 0.6 - Math.cos(yaw) * (0.12 - 0.26 * s), 0.95, Math.cos(yaw) * 0.6 + Math.sin(yaw) * (0.12 - 0.26 * s)));
+    b.look = p.noticed > 0.5 && p.t % 6 > 3.5 ? null : p.eyes;
+    b.quick = 11;
+    if (p.state === 'brow') {
+      // The back of the wrist, since the rest of it is tar.
+      W.pelvis.x = W.spine.x = 0.03;
+      W.chest.x = -0.04;
+      W.R.at.set(-0.06 + 0.05 * Math.sin(p.t * 4), 1.66, 0.17);
+      W.R.fingers.set(0.9, 0.2, 0.2);
+      W.R.palm.set(0, 0.2, 1);
+      W.R.pole.set(1, -0.2, 0.1);
+      b.look = null;
+      b.quick = 6;
+    }
+    void now;
+  },
+
+  /** Keeps goal against nobody. */
+  grainne(p, _dt, st) {
+    const b = p.body!;
+    const W = b.want;
+    const post = p.place.mid!;
+    const yaw = p.place.yaw;
+    const ball = p.parts.ball;
+    const across = (side: number) => v.set(post.x + Math.cos(yaw) * side, 0, post.z - Math.sin(yaw) * side);
+    if (st.player.play && !p.talking) {
+      // Somebody is using it: off to the side to watch, arms folded.
+      across(5.6);
+      ball.position.set(0.22, 0.12, 0.25);
+      if (!stroll(p, v.x, v.z, 2.6)) return;
+      p.goal.yaw = Math.atan2(st.player.position.x - p.position.x, st.player.position.z - p.position.z);
+      p.goal.turn = 3;
+      for (const S of [1, -1] as const) {
+        const h = W.hand(S);
+        h.at.set(-0.09 * S, 1.13 + 0.03 * S, 0.21);
+        h.fingers.set(-1 * S, 0.12, -0.1);
+        h.palm.set(0, 0, -1);
+        h.pole.set(1, -0.8, 0.1);
+      }
+      b.look = head(st, p.eyes);
+      return;
+    }
+    if (p.talking) {
+      // The ball waits under an arm.
+      ball.position.set(0.25, 1.0, 0.03);
+      return;
+    }
+    if (p.state === 'work' && p.t > 11) p.enter(pick(p.round, 1) < 0.5 ? 'line' : 'puff');
+    else if (p.state === 'puff' && p.t > 3) p.enter('line');
+    if (p.state === 'line') {
+      // From one post to the other, heel to toe, arms out.
+      const to = p.round % 4 < 2 ? 2.6 : -2.6;
+      across(to);
+      ball.position.set(0.24, 1.02, 0.04);
+      if (stroll(p, v.x, v.z, 0.85) || p.t > 12) p.enter('work');
+      b.busyHands = 1;
+      const w = Math.sin(p.t * 3) * 0.06;
+      W.R.at.set(-0.58, 1.2 + w, 0.05);
+      W.R.fingers.set(-1, 0.1 + w, 0.1);
+      W.R.palm.set(0, -1, 0);
+      W.R.pole.set(0.3, -1, -0.4);
+      W.L.at.set(0.27, 0.98, 0.12);
+      W.L.fingers.set(-0.1, -0.3, 1);
+      W.L.palm.set(-1, 0.3, 0);
+      p.eyes.copy(p.position).add(v2.set(Math.sin(p.yaw) * 1.2, 0, Math.cos(p.yaw) * 1.2));
+      b.look = p.eyes;
+      return;
+    }
+    p.goal.yaw = yaw;
+    b.busyHands = 1;
+    W.footL.set(0.17, 0.25, 0.02);
+    W.footR.set(-0.17, 0.25, 0);
+    W.hips.y = 0.88;
+    if (p.state === 'puff') {
+      const s = Math.sin(p.t * 16) * 0.02;
+      for (const S of [1, -1] as const) {
+        const h = W.hand(S);
+        h.at.set(0.035 * S, 1.42 + s * S, 0.2);
+        h.fingers.set(-0.25 * S, 1, 0.05);
+        h.palm.set(-S, -0.2, 0);
+        h.pole.set(1, -0.7, 0);
+      }
+      W.nod = 0.18;
+      ball.position.set(0.05, 0.11, 0.42);
+      return;
+    }
+    // Bounce: down from the hand, up into it.
+    const c = (p.t * 1.35) % 1;
+    const fall = 1 - Math.abs(2 * c - 1) ** 1.7;
+    const y = lerp(1.0, 0.11, fall);
+    const push = Math.max(0, 1 - Math.min(c, 1 - c) * 5);
+    ball.position.set(-0.17, y, 0.42);
+    W.R.at.set(-0.17, 1.06 + 0.09 * push, 0.33);
+    W.R.fingers.set(0.1, -0.15 + 0.3 * push, 1);
+    W.R.palm.set(0, -1, 0);
+    W.R.pole.set(0.7, -0.8, -0.4);
+    W.L.at.set(0.27, 0.95, 0.24);
+    W.L.fingers.set(-0.1, -0.1, 1);
+    W.L.palm.set(-0.5, -1, 0);
+    W.spine.x = 0.08;
+    b.quick = 14;
+  },
+
+  /** Walks his round. */
+  colm(p, dt) {
+    const b = p.body!;
+    const W = b.want;
+    const way = p.way!;
+    p.parts.letter.visible = p.state === 'read' && !p.talking;
+    if (p.talking) return;
+    if (p.state === 'read') {
+      // Holds one up to the light and has a guess at it.
+      const up = smooth(1.6, 2.4, p.t) * (1 - smooth(4.4, 5.2, p.t));
+      W.L.at.set(0.05, 1.2 + 0.34 * up, 0.32);
+      aimFist(W.L, 1, fist.set(-0.1, 1, 0.25 - 0.3 * up), IN.set(-0.5, 0.2, -1));
+      W.L.pole.set(0.7, -1, -0.1);
+      W.R.at.set(-0.12, 1.13, 0.2);
+      W.R.fingers.set(0.7, 0.1, 0.5);
+      W.R.palm.set(0.2, 0.8, -0.4);
+      W.R.pole.set(0.7, -1, -0.2);
+      p.eyes.copy(p.position).add(v.set(Math.sin(p.yaw) * 0.45, 1.35 + 0.5 * up, Math.cos(p.yaw) * 0.45));
+      b.look = p.eyes;
+      if (p.t > 6.5) p.enter('walk');
+      return;
+    }
+    // One end of the trail to the other and back.
+    const on = p.round % 4 < 2 ? 1 : -1;
+    const end = on > 0 ? way.length - 22 : 34;
+    p.goal.speed = p.greet >= 0 && p.greet < 2.2 ? 0 : 1.3;
+    follow(p, dt, on, 1.6 * on);
+    if ((end - p.s) * on < 0) p.round += 2;
+    else if (p.t > 16 + 14 * pick(p.round, 3)) {
+      p.enter('read');
+      p.round += 3;
+    }
+    // One hand minds the bag.
+    b.busyHands = 0;
+    b.glad = 0.6;
+  },
+
+  /** Counts birds: up with the glasses, down with a pencil. */
+  ingrid(p, _dt, _st, now) {
+    const b = p.body!;
+    const W = b.want;
+    const watching = p.state === 'work' && !p.talking;
+    p.goal.yaw = p.place.yaw + (watching ? 0.35 * Math.sin(now * 0.21) : 0);
+    if (p.state === 'work' && p.t > 9) p.enter('write');
+    else if (p.state === 'write' && p.t > 5) p.enter('work');
+    const up = watching && p.t > 0.35;
+    p.parts.glass.visible = up;
+    p.parts.slung.visible = !up;
+    p.parts.book.visible = p.parts.stub.visible = p.state === 'write' && !p.talking;
+    b.busyHands = 1;
+    if (watching) {
+      for (const S of [1, -1] as const) {
+        const h = W.hand(S);
+        h.at.set(0.062 * S, 1.57, 0.235);
+        h.fingers.set(-0.45 * S, 0.8, 0.25);
+        h.palm.set(-0.85 * S, -0.4, 0.1);
+        h.pole.set(0.75, -1, 0.1);
+      }
+      W.chest.x = -0.05;
+      const a = p.yaw + 0.3 * Math.sin(now * 0.47);
+      p.eyes.copy(p.position).add(v.set(Math.sin(a) * 40, 4 + 6 * Math.sin(now * 0.33), Math.cos(a) * 40));
+      b.look = p.eyes;
+    } else if (p.state === 'write') {
+      const s = Math.sin(p.t * 17) * 0.008;
+      W.L.at.set(0.07, 1.12, 0.3);
+      W.L.fingers.set(-0.75, 0.05, 0.65);
+      W.L.palm.set(0, 1, -0.25);
+      W.L.pole.set(0.6, -1, -0.2);
+      W.R.at.set(-0.015 + s + 0.05 * ((p.t * 0.5) % 1), 1.205, 0.325);
+      aimFist(W.R, -1, fist.set(0.35, -0.75, 0.3), IN.set(0.6, -0.4, -0.3));
+      W.R.pole.set(0.8, -0.8, -0.2);
+      p.eyes.copy(p.position).add(v.set(Math.sin(p.yaw) * 0.35, 1.05, Math.cos(p.yaw) * 0.35));
+      b.look = p.t > 4 ? null : p.eyes;
+    }
+    b.quick = 7;
+  },
+
+  /** Pours tea for whoever is coming. */
+  delia(p, _dt, _st, now) {
+    const b = p.body!;
+    const W = b.want;
+    const pot = p.parts.pot;
+    p.goal.yaw = p.place.yaw;
+    if (p.state === 'work' && p.t > 8) p.enter(pick(p.round, 1) < 0.5 ? 'wipe' : 'sky');
+    else if (p.state !== 'work' && p.t > (p.state === 'wipe' ? 6 : 4)) p.enter('work');
+    const table = 0.72 / b.scale;
+    const pouring = p.state === 'work' && !p.talking;
+    b.busyHands = 1;
+    b.glad = 0.7;
+    if (p.talking) {
+      pot.visible = true;
+      return;
+    }
+    pot.visible = p.state !== 'wipe';
+    if (pouring) {
+      // Lift, over to a cup, tip, and back up without a drip.
+      const c = (p.t % 4) / 4;
+      const cup = Math.floor(p.t / 4) % 2 ? 0.12 : -0.2;
+      const over = smooth(0.05, 0.3, c) * (1 - smooth(0.82, 0.98, c));
+      const tip = smooth(0.3, 0.42, c) * (1 - smooth(0.72, 0.8, c));
+      W.pelvis.x = 0.1 * over;
+      W.spine.x = 0.05 + 0.1 * over;
+      W.chest.x = 0.08;
+      W.hips.z = -0.04;
+      W.R.at.set(-0.2 + (cup + 0.2) * over, table + 0.24 + 0.05 * tip, 0.25 + 0.06 * over);
+      aimFist(W.R, -1, fist.set(0, Math.cos(tip * 0.75), Math.sin(tip * 0.75)), IN.set(1, 0, 0));
+      W.R.pole.set(0.9, -0.5 + 0.5 * tip, -0.3);
+      // The other hand keeps the lid on.
+      W.L.at.set(0.19, table + 0.03, 0.27);
+      W.L.fingers.set(-0.2, -0.1, 1);
+      W.L.palm.set(0, -1, 0);
+      W.L.pole.set(0.8, -0.6, -0.4);
+      p.eyes
+        .copy(p.position)
+        .add(v.set(Math.sin(p.yaw) * 0.5 + Math.cos(p.yaw) * cup, 0.78, Math.cos(p.yaw) * 0.5 - Math.sin(p.yaw) * cup));
+      b.look = over > 0.3 ? p.eyes : null;
+      b.quick = 9;
+    } else if (p.state === 'wipe') {
+      W.pelvis.x = 0.16;
+      W.spine.x = 0.18;
+      W.chest.x = 0.1;
+      W.hips.z = -0.08;
+      W.R.at.set(-0.05 + 0.15 * Math.sin(now * 5), table + 0.035, 0.42 + 0.06 * Math.cos(now * 5));
+      W.R.fingers.set(0.1, 0, 1);
+      W.R.palm.copy(DOWN);
+      W.R.pole.set(0.8, -0.5, -0.4);
+      p.eyes.copy(p.position).add(v.set(Math.sin(p.yaw) * 0.5, 0.72, Math.cos(p.yaw) * 0.5));
+      b.look = p.eyes;
+      b.quick = 10;
+    } else {
+      // Will it hold off?
+      W.L.at.set(0.185, 1.0, 0.06);
+      W.L.fingers.set(-0.5, -0.5, 0.6);
+      W.L.palm.set(-1, 0, -0.3);
+      W.L.pole.set(1, 0, -0.5);
+      W.R.at.set(-0.24, 1.02, 0.28);
+      aimFist(W.R, -1, UP, IN.set(1, 0, 0));
+      W.R.pole.set(0.7, -0.8, -0.5);
+      W.chest.x = -0.08;
+      p.eyes.copy(p.position).add(v.set(Math.sin(p.yaw + 0.5) * 20, 14, Math.cos(p.yaw + 0.5) * 20));
+      b.look = p.eyes;
+      b.glad = 0.2;
+    }
+  },
+
+  /** Mends a net, and looks up at the sea. */
+  nora(p, _dt, _st, now) {
+    const b = p.body!;
+    const W = b.want;
+    const looking = p.state === 'sea';
+    if (p.t > (looking ? 4.5 : 9 + 5 * pick(p.round, 1))) p.enter(looking ? 'work' : 'sea');
+    p.goal.yaw = p.place.yaw;
+    W.hips.set(0, 0.62, -0.02);
+    W.pelvis.set(0.06, 0, 0);
+    W.spine.set(looking ? 0.05 : 0.16, 0, 0);
+    W.chest.set(looking ? 0.02 : 0.16, 0, 0);
+    W.knees.set(0.16, 0.2, 1);
+    W.footL.set(0.13, 0.15, 0.4);
+    W.footR.set(-0.12, 0.12, 0.33);
+    // One stitch: through, draw it out to the side, and snug it down.
+    const c = (now * 0.42 + p.n) % 1;
+    const pull = looking ? 0 : smooth(0.25, 0.55, c) * (1 - smooth(0.72, 0.95, c));
+    const poke = looking ? 0 : smooth(0, 0.12, c) * (1 - smooth(0.16, 0.28, c));
+    W.L.at.set(0.1, 0.78 + 0.02 * pull, 0.36);
+    W.L.fingers.set(-0.75, 0.1, 0.55);
+    W.L.palm.set(0.1, 0.5, -0.9);
+    W.L.pole.set(0.7, -0.9, -0.3);
+    W.R.at.set(-0.03 - 0.25 * pull + 0.04 * poke, 0.79 + 0.23 * pull, 0.37 - 0.08 * pull);
+    W.R.fingers.set(0.6, 0.1, 0.7);
+    W.R.palm.set(0.3, -0.8, -0.3);
+    W.R.pole.set(0.8, -0.7, -0.3);
+    b.quick = 9;
+    b.busyHands = 1;
+    p.eyes.copy(p.position);
+    if (looking) p.eyes.add(v.set(Math.sin(p.yaw + 0.25) * 60, 1, Math.cos(p.yaw + 0.25) * 60));
+    else p.eyes.add(v.set(Math.sin(p.yaw) * 0.42, 0.74 + 0.1 * pull, Math.cos(p.yaw) * 0.42));
+    b.look = p.noticed > 0.5 && looking ? null : p.eyes;
+  },
+
+  /** Leans on a wall and counts sheep. */
+  packie(p, _dt, _st, now) {
+    const b = p.body!;
+    const W = b.want;
+    p.goal.yaw = p.place.yaw;
+    const top = (p.place.top ?? 1) / b.scale;
+    if (p.state === 'work' && p.t > 7 + 4 * pick(p.round, 2)) p.enter('count');
+    else if (p.state === 'count' && p.t > 9) p.enter(pick(p.round, 5) < 0.6 ? 'lost' : 'work');
+    else if (p.state === 'lost' && p.t > 4.2) p.enter('work');
+    if (p.place.top === undefined) return;
+    W.hips.set(0.03, 0.885, -0.12);
+    W.pelvis.set(0.2, 0, 0.05);
+    W.spine.set(0.16, 0, -0.03);
+    W.chest.set(0.1, 0, -0.02);
+    W.footL.set(0.12, 0.25, -0.2);
+    W.footR.set(-0.1, 0.1, -0.02);
+    for (const S of [1, -1] as const) {
+      const h = W.hand(S);
+      h.at.set(0.07 * S, top + 0.045, 0.34 + 0.03 * S);
+      h.fingers.set(-0.85, 0.02, 0.35).multiplyScalar(S);
+      if (S < 0) h.fingers.z = 0.35;
+      h.palm.set(0, -1, 0.05);
+      h.pole.set(1, -0.25, -0.2);
+    }
+    // Along the flock, one at a time.
+    const n = Math.floor(p.t / 0.62);
+    const at = p.yaw + 0.5 - 0.09 * n + 0.25 * (pick(n, 8) - 0.5);
+    p.eyes.copy(p.position).add(v.set(Math.sin(at) * 30, 0.4, Math.cos(at) * 30));
+    b.look = p.state === 'work' && p.noticed > 0.35 ? null : p.eyes;
+    if (p.state === 'count') {
+      const jab = Math.exp(-((p.t / 0.62 - n) * 5));
+      const a = at - p.yaw;
+      W.R.at.set(-0.12 + 0.2 * Math.sin(a), 1.26 + 0.03 * jab, 0.4 + 0.05 * jab);
+      W.R.fingers.set(Math.sin(a), 0.05 - 0.15 * jab, Math.cos(a));
+      W.R.palm.set(0.6, -0.7, 0);
+      W.R.pole.set(0.8, -0.8, -0.2);
+      W.nod = 0.05 * jab;
+    } else if (p.state === 'lost') {
+      // Up goes the cap, and he scratches.
+      const s = Math.sin(now * 15) * 0.012 * (p.t < 2.4 ? 1 : 0);
+      if (p.t < 2.6) {
+        W.R.at.set(-0.11 + s, 1.66, 0.12);
+        W.R.fingers.set(0.6, 0.75, -0.3);
+        W.R.palm.set(0.6, -0.5, -0.5);
+        W.R.pole.set(1, -0.2, 0.2);
+      }
+      W.hips.y += 0.02;
+      p.eyes
+        .copy(p.position)
+        .add(v.set(Math.sin(p.yaw + Math.sin(p.t * 5) * 0.4) * 10, 0.2, Math.cos(p.yaw + Math.sin(p.t * 5) * 0.4) * 10));
+      b.look = p.eyes;
+    }
+    b.quick = 6;
+  },
+
+  /** Runs. Stops dead for beetles. */
+  tadhg(p, dt, st) {
+    const b = p.body!;
+    const W = b.want;
+    const way = p.way!;
+    const G = p.goal;
+    b.glad = 0.9;
+    if (p.state === 'ready') {
+      // On his mark, one knee bent, already looking at the finish.
+      W.hips.set(0, 0.74, 0.02);
+      W.pelvis.x = 0.35;
+      W.spine.x = 0.3;
+      W.chest.x = 0.1;
+      W.footL.set(0.1, 0.05, 0.24);
+      W.footR.set(-0.1, 0.05, -0.32);
+      W.L.at.set(0.2, 0.9, -0.05);
+      W.R.at.set(-0.16, 1.0, 0.4);
+      W.R.fingers.set(0.2, 0.2, 1);
+      b.look = p.eyes.copy(st.dog.position).setY(st.dog.position.y + 0.5);
+      b.quick = 8;
+      return;
+    }
+    if (p.state === 'race') {
+      const r = p.course!;
+      const left = Math.hypot(r.to.x - p.position.x, r.to.z - p.position.z);
+      if (left < 1.3) return p.enter('won');
+      if (!r.flow.along(p.position.x, p.position.z, 5, v)) v.copy(r.to);
+      G.yaw = Math.atan2(v.x - p.position.x, v.z - p.position.z);
+      G.turn = 6;
+      G.speed = p.greet >= 0 ? 4 : 5;
+      p.greet = -1;
+      if (Math.floor(p.t / 2.5) % 3 === 2) b.look = p.eyes.copy(st.dog.position).setY(st.dog.position.y + 0.5);
+      return;
+    }
+    if (p.state === 'won') {
+      // Both arms up and jumping, for as long as anybody could want.
+      const hop = Math.abs(Math.sin(p.t * 6.5)) * Math.exp(-p.t * 0.25);
+      W.hips.y += -0.07 + 0.1 * hop;
+      for (const S of [1, -1] as const) {
+        const h = W.hand(S);
+        h.at.set(0.3 * S, 1.78 + 0.08 * hop, 0.08);
+        h.fingers.set(0.15 * S, 1, 0);
+        h.palm.set(0, 0, 1);
+        h.pole.set(1, -0.2, 0.1);
+      }
+      W.chest.x = -0.12;
+      b.quick = 13;
+      b.glad = 1;
+      if (p.t > 4.5) p.enter('look');
+      return;
+    }
+    if (p.state === 'run' && p.astray) return p.enter('beetle');
+    if (p.state === 'run') {
+      const to = p.from + pick(p.round, 1) * p.far;
+      const on = Math.sign(to - p.s);
+      const left = Math.abs(to - p.s);
+      G.speed = p.talking || p.greet >= 0 ? 0 : Math.min(3.9, 0.9 + left * 0.9);
+      follow(p, dt, on, 1.55);
+      if (left < 0.4) p.enter(pick(p.round, 4) < 0.65 ? 'beetle' : 'look');
+      return;
+    }
+    if (p.t > (p.state === 'beetle' ? 7 : 3.5) && !p.talking && p.noticed < 0.5) return p.enter('run');
+    if (p.t > 16 && !p.talking) return p.enter('run');
+    if (p.state === 'beetle') {
+      // Down on his hunkers, hands on his knees, and once a finger to see will it climb on.
+      W.hips.set(0, 0.36, -0.1);
+      W.pelvis.set(0.35, 0, 0);
+      W.spine.set(0.35, 0, 0);
+      W.chest.set(0.2, 0, 0);
+      W.footL.set(0.15, 0.4, 0.05);
+      W.footR.set(-0.14, 0.4, -0.08);
+      W.knees.set(0.5, 0.5, 1);
+      for (const S of [1, -1] as const) {
+        const h = W.hand(S);
+        h.at.set(0.12 * S, 0.5, 0.36);
+        h.fingers.set(-0.4 * S, -0.5, 0.7);
+        h.palm.set(0, -0.8, -0.5);
+        h.pole.set(1, 0, -0.2);
+      }
+      if (p.t > 2.4 && p.t < 5.4) {
+        W.R.at.set(-0.03, 0.13, 0.5);
+        W.R.fingers.set(0.1, -0.5, 0.85);
+        W.R.palm.set(0.2, -0.9, -0.3);
+      }
+      p.eyes.copy(p.position).add(v.set(Math.sin(p.yaw) * 0.45, 0.05, Math.cos(p.yaw) * 0.45));
+      b.look = p.noticed > 0.6 && p.t > 5.5 ? null : p.eyes;
+      b.quick = 7;
+      return;
+    }
+    // Getting his breath, and seeing who is watching.
+    const puff = Math.sin(p.t * 9) * 0.02 * Math.exp(-p.t * 0.4);
+    W.chest.x += puff;
+    W.hips.y -= 0.01;
+    for (const S of [1, -1] as const) {
+      const h = W.hand(S);
+      h.at.set(0.175 * S, 0.99, 0.05);
+      h.fingers.set(-0.5 * S, -0.5, 0.6);
+      h.palm.set(-S, 0, -0.3);
+      h.pole.set(1, 0, -0.5);
+    }
+    const dog = st.dog.position;
+    if (Math.hypot(dog.x - p.position.x, dog.z - p.position.z) < 10) b.look = p.eyes.copy(dog).setY(dog.y + 0.5);
+  },
+};

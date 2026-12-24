@@ -1,0 +1,340 @@
+/** One islander's body: a wished-for posture eased into, feet that stay where they are put, and a head that looks at things. */
+import * as THREE from 'three';
+import { clamp, damp, lerp, smooth, wrapAngle } from '../rig';
+import { Figure, Hold } from '../player/figure';
+import type { Folk } from '../player/folk';
+
+/** Everything in metres and radians in the body's own space, facing +Z with the left at +X, as if it were 1.7 m tall. */
+export class Posture {
+  hips = new THREE.Vector3(0, 0.915, 0);
+  pelvis = new THREE.Vector3();
+  spine = new THREE.Vector3();
+  chest = new THREE.Vector3();
+  /** Where each foot would like to stand: x out, z ahead, and how far it turns out. */
+  footL = new THREE.Vector3(0.1, 0.12, 0.02);
+  footR = new THREE.Vector3(-0.1, 0.12, -0.03);
+  /** Which way the knees go: up when seated. */
+  knees = new THREE.Vector3(0.12, 0, 1);
+  L = new Hold();
+  R = new Hold();
+  /** Tilt of the head on top of where it looks. */
+  nod = 0;
+  tip = 0;
+
+  stand(): this {
+    this.hips.set(0.012, 0.915, 0);
+    this.pelvis.set(0, 0, 0.025);
+    this.spine.set(0.02, 0, -0.02);
+    this.chest.set(0.02, 0, -0.01);
+    this.footL.set(0.1, 0.16, 0.03);
+    this.footR.set(-0.105, 0.2, -0.02);
+    this.knees.set(0.12, 0, 1);
+    this.nod = this.tip = 0;
+    for (const S of [1, -1] as const) this.rest(S);
+    return this;
+  }
+  hand(S: 1 | -1): Hold {
+    return S > 0 ? this.L : this.R;
+  }
+  /** An arm that hangs. */
+  rest(S: 1 | -1): void {
+    const h = this.hand(S);
+    h.at.set(0.285 * S, 0.8, 0.045);
+    h.fingers.set(-0.06 * S, -1, 0.12);
+    h.palm.set(-S, -0.1, -0.15);
+    h.pole.set(0.4, -0.3, -1);
+  }
+  ease(to: Posture, k: number): void {
+    this.hips.lerp(to.hips, k);
+    this.pelvis.lerp(to.pelvis, k);
+    this.spine.lerp(to.spine, k);
+    this.chest.lerp(to.chest, k);
+    this.footL.copy(to.footL);
+    this.footR.copy(to.footR);
+    this.knees.lerp(to.knees, k);
+    this.nod = lerp(this.nod, to.nod, k);
+    this.tip = lerp(this.tip, to.tip, k);
+  }
+  easeHands(to: Posture, k: number): void {
+    for (const [a, b] of [
+      [this.L, to.L],
+      [this.R, to.R],
+    ]) {
+      a.at.lerp(b.at, k);
+      a.fingers.lerp(b.fingers, k);
+      a.palm.lerp(b.palm, k);
+      a.pole.lerp(b.pole, k);
+    }
+  }
+}
+
+class Foot {
+  /** Under the ankle, in the world. */
+  at = new THREE.Vector3();
+  from = new THREE.Vector3();
+  yaw = 0;
+  yaw0 = 0;
+  up = 0;
+  pitch = 0;
+  down = true;
+  /** 0..1 through a step taken while standing. */
+  step = 1;
+}
+
+const v1 = new THREE.Vector3();
+const v2 = new THREE.Vector3();
+const e1 = new THREE.Euler();
+const e2 = new THREE.Euler();
+const e3 = new THREE.Euler();
+const hold = new Hold();
+const pole = new THREE.Vector3();
+
+export class Body {
+  readonly at = new THREE.Vector3();
+  yaw = 0;
+  speed = 0;
+  readonly want = new Posture().stand();
+  readonly now = new Posture().stand();
+  readonly figure: Figure;
+  /** What the eyes are on, in the world, or null to look ahead. */
+  look: THREE.Vector3 | null = null;
+  /** 0..1 how pleased. */
+  glad = 0.4;
+  /** Hands do what `want` says even on the move. */
+  busyHands = 0;
+  /** How quickly postures change. */
+  quick = 5;
+  /** 0..1, how far the mouth is open. */
+  mouth = 0;
+  private L = new Foot();
+  private R = new Foot();
+  private phase = 0;
+  private go = 0;
+  private headYaw = 0;
+  private headPitch = 0;
+  private turnRate = 0;
+  private lastYaw = 0;
+  private ground = 0;
+  private lean = 0;
+
+  constructor(
+    readonly folk: Folk,
+    readonly scale: number,
+    private floor: (x: number, z: number, y: number) => number,
+    readonly seed: number,
+  ) {
+    this.figure = new Figure(folk.rig);
+    this.phase = seed % 1;
+  }
+
+  place(at: THREE.Vector3, yaw: number): void {
+    this.at.copy(at);
+    this.at.y = this.ground = this.floor(at.x, at.z, at.y + 0.3);
+    this.yaw = this.lastYaw = yaw;
+    this.speed = this.go = 0;
+    this.now.ease(this.want, 1);
+    this.now.easeHands(this.want, 1);
+    for (const S of [1, -1] as const) {
+      const f = S > 0 ? this.L : this.R;
+      this.spot(S, f.at);
+      f.yaw = yaw + (S > 0 ? this.want.footL.y : -this.want.footR.y);
+      f.down = true;
+      f.step = 1;
+      f.up = f.pitch = 0;
+    }
+  }
+
+  /** Where a foot belongs just now, on the ground. */
+  private spot(S: 1 | -1, out: THREE.Vector3): THREE.Vector3 {
+    const w = S > 0 ? this.want.footL : this.want.footR;
+    const s = Math.sin(this.yaw) * this.scale;
+    const c = Math.cos(this.yaw) * this.scale;
+    out.set(this.at.x + c * w.x + s * w.z, 0, this.at.z - s * w.x + c * w.z);
+    out.y = this.floor(out.x, out.z, this.at.y + 0.3);
+    return out;
+  }
+
+  private walk(dt: number, S: 1 | -1, f: Foot, run: number, stride: number, duty: number): void {
+    const p = (this.phase + (S > 0 ? 0 : 0.5)) % 1;
+    const s = Math.sin(this.yaw);
+    const c = Math.cos(this.yaw);
+    const wide = S * this.scale * lerp(0.085, 0.055, run);
+    if (p < duty) {
+      if (!f.down) {
+        f.down = true;
+        f.from.copy(f.at);
+      }
+      const k = p / duty;
+      // Down on the heel, flat, then up on the ball of the foot as the body goes over it.
+      const off = smooth(0.55, 1, k);
+      f.pitch = lerp(-0.32 * (1 - run), 0, smooth(0, 0.16, k)) + off * lerp(0.62, 0.85, run);
+      f.up = 0;
+      return;
+    }
+    if (f.down) {
+      f.down = false;
+      f.from.copy(f.at);
+      f.yaw0 = f.yaw;
+    }
+    const k = (p - duty) / (1 - duty);
+    // Where the body will be when it lands, and half a stance ahead of that.
+    const on = stride * (1 - p) + stride * duty * lerp(0.5, 0.36, run);
+    v1.set(this.at.x + s * on + c * wide, 0, this.at.z + c * on - s * wide);
+    const e = smooth(0, 1, k) * 0.7 + k * 0.3;
+    f.at.x = lerp(f.from.x, v1.x, e);
+    f.at.z = lerp(f.from.z, v1.z, e);
+    const y = this.floor(v1.x, v1.z, this.at.y + 0.4);
+    f.at.y = lerp(f.from.y, y, smooth(0.1, 0.8, k));
+    f.up =
+      this.scale * (lerp(0.055, 0.17, run) * Math.sin(Math.PI * k) ** 1.2 + lerp(0, 0.16, run) * Math.sin(Math.PI * clamp(k * 1.5)) ** 2);
+    f.pitch = k < 0.6 ? lerp(lerp(0.62, 0.95, run), -0.1, smooth(0, 0.6, k)) : lerp(-0.1, -0.32 * (1 - run), smooth(0.6, 1, k));
+    f.yaw = lerp(f.yaw0, f.yaw0 + wrapAngle(this.yaw + S * 0.1 - f.yaw0), k);
+    void dt;
+  }
+
+  private settle(dt: number, S: 1 | -1, f: Foot, other: Foot): void {
+    this.spot(S, v1);
+    const turn = this.yaw + (S > 0 ? this.want.footL.y : -this.want.footR.y);
+    if (f.step >= 1) {
+      const off = Math.hypot(v1.x - f.at.x, v1.z - f.at.z);
+      const twist = Math.abs(wrapAngle(turn - f.yaw));
+      if (other.step >= 1 && (off > 0.1 * this.scale || twist > 0.4 || !f.down)) {
+        f.step = 0;
+        f.from.copy(f.at);
+        f.yaw0 = f.yaw;
+      } else {
+        f.up = damp(f.up, 0, 14, dt);
+        f.pitch = damp(f.pitch, 0, 12, dt);
+      }
+      f.down = true;
+      return;
+    }
+    f.step = Math.min(1, f.step + dt / 0.34);
+    const k = smooth(0, 1, f.step);
+    f.at.lerpVectors(f.from, v1, k);
+    f.yaw = f.yaw0 + wrapAngle(turn - f.yaw0) * k;
+    f.up = Math.max(damp(f.up, 0, 14, dt), 0.05 * this.scale * Math.sin(Math.PI * f.step));
+    f.pitch = damp(f.pitch, 0.35 * Math.sin(Math.PI * f.step), 14, dt);
+  }
+
+  update(dt: number, time: number): void {
+    const { folk, figure, now, want, scale } = this;
+    const v = this.speed / scale;
+    const moving = v > 0.25;
+    this.go = damp(this.go, moving ? 1 : 0, moving ? 7 : 6, dt);
+    const run = smooth(2.3, 3.3, v);
+    const stride = scale * lerp(0.62 + 0.5 * Math.min(v, 2), 0.9 + 0.42 * v, run);
+    const duty = lerp(0.62, 0.36, run);
+    if (moving) {
+      this.phase = (this.phase + (this.speed / stride) * dt) % 1;
+      this.walk(dt, 1, this.L, run, stride, duty);
+      this.walk(dt, -1, this.R, run, stride, duty);
+      this.L.step = this.R.step = 1;
+    } else {
+      this.settle(dt, 1, this.L, this.R);
+      this.settle(dt, -1, this.R, this.L);
+    }
+    this.turnRate = damp(this.turnRate, wrapAngle(this.yaw - this.lastYaw) / Math.max(dt, 1e-4), 6, dt);
+    this.lastYaw = this.yaw;
+
+    const k = 1 - Math.exp(-this.quick * dt);
+    now.ease(want, k);
+    now.easeHands(want, k);
+
+    // The body rides on the lower of the two feet, a little between them.
+    const g = this.floor(this.at.x, this.at.z, this.at.y + 0.4);
+    const low = Math.min(this.L.at.y, this.R.at.y);
+    this.at.y = g;
+    this.ground = damp(this.ground, Math.max(Math.min(g, low + 0.12 * scale), g - 0.25), 12, dt);
+    const root = folk.root;
+    root.position.set(this.at.x, this.ground, this.at.z);
+    root.rotation.y = this.yaw;
+
+    const go = this.go;
+    const w = this.phase * Math.PI * 2;
+    const beat = w - duty * Math.PI; // 0 as the left leg is straight under the body
+    const breath = Math.sin(time * 1.6 + this.seed * 9) * 0.009;
+    const shift = Math.sin(time * 0.31 + this.seed * 5) * 0.012 * (1 - go);
+    const hips = v2.copy(now.hips);
+    hips.x += shift + go * Math.cos(beat) * lerp(0.022, 0.01, run);
+    // Walking the hips are highest over the standing foot; running they are lowest there.
+    hips.y += go * (Math.cos(beat * 2) * lerp(0.012, -0.034, run) - lerp(0.004, 0.05, run));
+    const ahead = go * Math.sin(w - duty * Math.PI + Math.PI / 2);
+    this.lean = damp(this.lean, clamp(this.turnRate * this.speed * 0.035, -0.25, 0.25), 5, dt);
+    const forward = go * lerp(0.03, 0.15, run);
+    const twist = go * Math.cos(w) * lerp(0.09, 0.17, run);
+    figure.trunk(
+      hips,
+      e1.set(now.pelvis.x + forward * 0.4, now.pelvis.y - twist, now.pelvis.z * (1 - go) - go * Math.cos(beat) * 0.03 - this.lean),
+      e2.set(now.spine.x + forward * 0.6 + breath, now.spine.y + twist * 0.9, now.spine.z + go * Math.cos(beat) * 0.02),
+      e3.set(now.chest.x + breath, now.chest.y + twist * 1.1, now.chest.z + go * Math.cos(beat) * 0.015),
+    );
+    void ahead;
+
+    // Head: towards what it looks at, as far as a neck will go.
+    let yaw = 0;
+    let pitch = 0;
+    const bent = now.pelvis.x + now.spine.x + now.chest.x + forward;
+    if (this.look) {
+      v1.copy(this.look).sub(root.position);
+      const flat = Math.hypot(v1.x, v1.z);
+      yaw = clamp(wrapAngle(Math.atan2(v1.x, v1.z) - this.yaw - now.pelvis.y - now.spine.y - now.chest.y), -1.35, 1.35);
+      pitch = clamp(-Math.atan2(v1.y - (hips.y + 0.66) * scale, Math.max(flat, 0.3)), -0.7, 0.9);
+    } else pitch = 0.04;
+    this.headYaw = damp(this.headYaw, yaw * 0.88, 6, dt);
+    this.headPitch = damp(this.headPitch, pitch, 6, dt);
+    const px = this.headPitch - bent + now.nod;
+    const tilt = now.tip + this.headYaw * 0.08;
+    const rig = folk.rig;
+    rig.get('neck').quaternion.setFromEuler(e1.set(px * 0.42, this.headYaw * 0.42, tilt * 0.4, 'YXZ'));
+    rig.get('head').quaternion.setFromEuler(e1.set(px * 0.58, this.headYaw * 0.58, tilt * 0.6, 'YXZ'));
+    e1.order = 'XYZ';
+    folk.gaze.update(dt, time + this.seed * 7.3, yaw - this.headYaw, clamp((pitch - this.headPitch) * 0.6, -0.3, 0.3), this.glad);
+    folk.hair.time.value = time + this.seed * 3;
+    folk.mouth.visible = this.mouth > 0.02;
+    folk.mouth.scale.y = Math.max(0.0001, this.mouth * 0.0095);
+
+    for (const S of [1, -1] as const) {
+      const f = S > 0 ? this.L : this.R;
+      // From the world into the body's space.
+      const dx = (f.at.x - root.position.x) / scale;
+      const dz = (f.at.z - root.position.z) / scale;
+      const s = Math.sin(this.yaw);
+      const c = Math.cos(this.yaw);
+      const fy = wrapAngle(f.yaw - this.yaw);
+      // The heel comes up about the ball of the foot, which is where the weight is.
+      const a = f.pitch;
+      const heel = a > 0 ? Math.sin(a) * 0.135 : 0;
+      const slide = a > 0 ? (1 - Math.cos(a)) * 0.135 : 0;
+      const ank = v1.set(
+        dx * c - dz * s,
+        (f.at.y - root.position.y + f.up) / scale + 0.095 + heel + (a < 0 ? -a * 0.03 : 0),
+        dx * s + dz * c,
+      );
+      ank.x += Math.sin(fy) * slide;
+      ank.z += Math.cos(fy) * slide;
+      pole.set(now.knees.x * S + Math.sin(fy) * 0.6, now.knees.y, now.knees.z);
+      figure.foot(S, ank, pole, e2.set(a, fy, 0, 'YXZ'));
+      rig.get(S > 0 ? 'toeL' : 'toeR').rotation.x = a > 0 && f.up < 0.01 ? -a * 0.85 : 0;
+
+      const h = now.hand(S);
+      const free = go * (1 - this.busyHands);
+      const swing = Math.cos(w - (S > 0 ? 0 : Math.PI)) * -1;
+      // An arm goes with the other leg: from the shoulder at a walk, bent at the elbow at a run.
+      hold.at.set(
+        S * lerp(0.275, 0.2 + 0.04 * swing, run),
+        lerp(0.8 + 0.035 * swing * swing, 1.06 + 0.1 * swing, run),
+        lerp(0.05 + 0.19 * swing, 0.2 + 0.2 * swing, run),
+      );
+      hold.fingers.set(-0.1 * S, lerp(-1, 0.15 + 0.4 * swing, run), lerp(0.18 + 0.3 * swing, 0.9, run));
+      hold.palm.set(-S, lerp(-0.1, 0, run), -0.1);
+      hold.pole.set(0.45, -0.5, -1);
+      hold.at.lerp(h.at, 1 - free);
+      hold.fingers.lerp(h.fingers, 1 - free);
+      hold.palm.lerp(h.palm, 1 - free);
+      hold.pole.lerp(h.pole, 1 - free);
+      figure.hand(S, hold);
+    }
+    e2.order = 'XYZ';
+  }
+}

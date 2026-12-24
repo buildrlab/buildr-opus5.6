@@ -29,7 +29,7 @@ export function seeDawn(): boolean {
 export const landedSalmon = (): boolean => 'salmon' in fishCaught();
 
 /** What belongs to this island comes in from the game; the rest she carries from one island to the next. */
-export function ledger(island: { lit: number; pages: number; fires: [number, number]; places: [number, number]; pots: [number, number]; album: [number, number] }): Line[] {
+export function ledger(island: { lit: number; pages: number; fires: [number, number]; places: [number, number]; pots: [number, number]; album: [number, number]; favours: [number, number] }): Line[] {
   const caught = fishCaught();
   return [
     { what: 'Lamps', have: island.lit, of: 5, hint: 'Light all five' },
@@ -39,6 +39,7 @@ export function ledger(island: { lit: number; pages: number; fires: [number, num
     { what: 'Animals', have: island.album[0], of: island.album[1], hint: 'Photograph them' },
     { what: 'Lobster pots', have: island.pots[0], of: island.pots[1], hint: 'Out in the currach' },
     { what: 'Fish', have: SWIMMERS.filter((f) => f.id in caught).length, of: SWIMMERS.length, hint: 'Off the rocks' },
+    { what: 'Favours', have: island.favours[0], of: island.favours[1], hint: 'Ask anybody you meet' },
     { what: 'Marks beaten', have: marksBeaten(), of: MARKS, hint: "On the slate in O'Malley's" },
   ].filter((l) => l.of > 0);
 }

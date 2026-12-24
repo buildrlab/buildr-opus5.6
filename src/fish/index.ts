@@ -585,7 +585,7 @@ class Angler implements Sport {
     const note = kind.id === 'boot' ? '' : !was ? 'Your first. ' : record ? 'Your best yet. ' : `Your best is ${was.toFixed(1)} kg. `;
     hud.card(kind.name, `${kg.toFixed(1)} kg`, note + said);
     hud.log(best);
-    this.ctx.events.emit('fish:land', { position: this.stand.position, kg, record: record && kind.id !== 'boot' });
+    this.ctx.events.emit('fish:land', { position: this.stand.position, kind: kind.id, kg, record: record && kind.id !== 'boot' });
     // A mackerel is a third of the marks, and a big conger or the Bailiff all of them.
     const worth = kind.id === 'boot' ? 5 : Math.min(100, 25 + 60 * (1 - Math.exp(-kg / 3)) + kg);
     this.ctx.events.emit('sport:result', { id: 'fish', score: worth, note: `${kind.name}, ${kg.toFixed(1)} kg` });

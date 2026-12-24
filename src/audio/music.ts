@@ -566,7 +566,8 @@ export class Music {
       return playSet([{ ...tune, kind: 'row' }], { band: this.band('row'), times: 2 }, rng);
     }
     if (this.mood === 'match' || this.mood === 'pub') {
-      if (this.mood === 'pub' && this.sang < n - 3 && rng() < 0.4) { this.sang = n; return allIn(this.band('jig').melody, rng); }
+      // Nobody hears the song until the five of them have somebody to sing it to.
+      if (this.mood === 'pub' && this.phase === 'after' && this.sang < n - 3 && rng() < 0.4) { this.sang = n; return allIn(this.band('jig').melody, rng); }
       // Never two polkas running: they are for getting up on the floor.
       this.polka = !this.polka && rng() < 0.4;
       return this.session(this.polka ? 'polka' : rng() < 0.5 ? 'reel' : 'jig', 1.04);

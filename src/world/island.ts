@@ -951,6 +951,11 @@ export function createIsland(rng: RngFactory): Island {
   // whatever was dug nearby since, the field is level
   if (pitch) stampDisc(heights, pitch.position.x, pitch.position.z, 80, (px, pz, h) => { const d = pitchAt(px, pz); return d < 9 ? lerp(pitch!.position.y, h, smooth(6.2, 9, d)) : h; });
 
+  // the village street: each house on its own level floor (centres as in places.ts)
+  for (const q of ruins) if (q.kind === 'village') {
+    const c = Math.cos(q.yaw), s = Math.sin(q.yaw);
+    for (const [a, f] of [[11.5, 1.4], [-12, -3], [0, 0]]) { const x = q.position.x + a * c + f * s, z = q.position.z - a * s + f * c; flatten(heights, x, z, 5.4, 9.5, heightAt(x, z)); }
+  }
   // a level yard at the pub, room enough for a session
   const yard = ruins.find((q) => q.kind === 'pub');
   if (yard) {
@@ -1022,7 +1027,7 @@ export function createIsland(rng: RngFactory): Island {
   }
 
   // ---- ground cover masks ---------------------------------------------------------------
-  const low = new Float32Array(M * M), yards = ruins.filter((q) => q.kind === 'pub' || q.kind === 'croft'), cut = ruins.find((q) => q.kind === 'bog');
+  const low = new Float32Array(M * M), yards = ruins.filter((q) => q.kind === 'pub' || q.kind === 'croft'), cut = ruins.find((q) => q.kind === 'bog'), hamlet = ruins.find((q) => q.kind === 'village');
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) low[j * M + i] = heights[j * 2 * N + i * 2];
   const blur = boxBlur(boxBlur(low, M, 3), M, 3);
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
@@ -1038,6 +1043,11 @@ export function createIsland(rng: RngFactory): Island {
       const dx = x - q.position.x, dz = z - q.position.z, s = Math.sin(q.yaw), k = Math.cos(q.yaw), a = dx * k - dz * s, f = dx * s + dz * k;
       // trodden earth before the door
       splat[o * 4] = Math.max(splat[o * 4], 255 * 0.47 * smooth(1, 0.55, Math.hypot(a / 7.5, (f - 4.6) / 3.8) + n2 * 0.12));
+    }
+    if (hamlet) {
+      const dx = x - hamlet.position.x, dz = z - hamlet.position.z, s = Math.sin(hamlet.yaw), k = Math.cos(hamlet.yaw), a = dx * k - dz * s, f = dx * s + dz * k;
+      splat[o * 4] = Math.max(splat[o * 4], 255 * 0.45 * smooth(1, 0.5, Math.hypot(a / 9, (f - 5.4) / 4.2) + n2 * 0.25));
+      splat[o * 4 + 1] *= smooth(14, 22, Math.hypot(a, f));
     }
     if (field) splat[o * 4 + 1] *= smooth(-1, 8, fieldAt(x, z)); // grazed: no heather
     if (cut) {

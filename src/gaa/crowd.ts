@@ -1199,13 +1199,23 @@ export class Supporters {
     }));
   }
 
-  update(dt: number, away: number, playing: boolean, hush: Hush, outcome: Result | null, since: number, ball: THREE.Vector3): void {
+  /** `pace` is how fast the ones who are playing move: slower in a replay. */
+  update(
+    dt: number,
+    away: number,
+    playing: boolean,
+    hush: Hush,
+    outcome: Result | null,
+    since: number,
+    ball: THREE.Vector3,
+    pace = 1,
+  ): void {
     if (!playing && away > FAR) this.object.visible = false;
     if (!this.object.visible) return;
     this.time += dt;
     for (const f of this.fans)
       if (f === this.out?.fan) f.take(dt, this.time, this.out.taker);
-      else if (this.team.has(f)) f.play(dt, this.time, this.team.get(f)!.runner);
+      else if (this.team.has(f)) f.play(dt * pace, this.time, this.team.get(f)!.runner);
       else f.update(dt, this.time, hush, outcome, since, ball);
     this.arm();
   }

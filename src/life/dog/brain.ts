@@ -164,6 +164,7 @@ export class DogBrain {
   }
 
   command(c: DogCommand) {
+    if (c.do === 'ride' || c.do === 'guard') this.racing = null;
     const before = this.cmd;
     // Asking again for the same thing must not restart it.
     if (before.do === c.do) {
@@ -315,42 +316,44 @@ export class DogBrain {
     b.gaze.copy(P.position).y += 1.45;
     let look = gap < 14 ? 0.8 : 0.5;
 
-    switch (this.cmd.do) {
-      case 'follow':
-        look = this.follow(dt, st, gap, look);
-        break;
-      case 'lead':
-        look = this.lead(dt, st, gap);
-        break;
-      case 'dig':
-        look = this.dig(dt, st, gap);
-        break;
-      case 'sit':
-        look = this.sit(st, gap);
-        break;
-      case 'pet':
-        look = this.pet(dt, st, gap);
-        break;
-      case 'howl':
-        look = this.follow(dt, st, gap, look);
-        break;
-      case 'guard':
-        look = this.guard(dt);
-        break;
-      case 'herd':
-        look = this.herd(this.cmd);
-        break;
-      case 'dive':
-        look = this.dive(dt);
-        break;
-      case 'fetch':
-        look = this.fetch(st);
-        break;
-      case 'ride':
-        this.ride(st);
-        look = 0.25;
-        break;
-    }
+    if (this.racing) look = this.runRace(this.racing);
+    else
+      switch (this.cmd.do) {
+        case 'follow':
+          look = this.follow(dt, st, gap, look);
+          break;
+        case 'lead':
+          look = this.lead(dt, st, gap);
+          break;
+        case 'dig':
+          look = this.dig(dt, st, gap);
+          break;
+        case 'sit':
+          look = this.sit(st, gap);
+          break;
+        case 'pet':
+          look = this.pet(dt, st, gap);
+          break;
+        case 'howl':
+          look = this.follow(dt, st, gap, look);
+          break;
+        case 'guard':
+          look = this.guard(dt);
+          break;
+        case 'herd':
+          look = this.herd(this.cmd);
+          break;
+        case 'dive':
+          look = this.dive(dt);
+          break;
+        case 'fetch':
+          look = this.fetch(st);
+          break;
+        case 'ride':
+          this.ride(st);
+          look = 0.25;
+          break;
+      }
     if (this.calledT >= 0) look = this.called(dt, st, gap, look);
     if (P.boat || this.sailing) {
       this.sail(dt, st, P.boat ?? null);
@@ -453,6 +456,31 @@ export class DogBrain {
   }
 
   // ---- jobs -----------------------------------------------------------------
+
+  /** Against the boy, to the end of `flow`. He keeps just ahead, and sits down a yard short to look at the view. */
+  racing: { flow: Flow; to: THREE.Vector3; rival: THREE.Vector3; home: boolean } | null = null;
+  private runRace(r: NonNullable<DogBrain['racing']>): number {
+    const b = this.body;
+    const W = b.want;
+    const left = Math.hypot(r.to.x - b.position.x, r.to.z - b.position.z);
+    W.tail = 0.9;
+    if (left < 1.6) r.home = true;
+    if (r.home) {
+      this.faceYaw = Math.atan2(r.to.x - b.position.x, r.to.z - b.position.z) + 0.9;
+      Object.assign(W, SIT, { wag: 0.6, ears: 0.6, tongue: 0.7, jaw: 0.3 });
+      return 0;
+    }
+    const his = Math.hypot(r.to.x - r.rival.x, r.to.z - r.rival.z);
+    const lead = his - left;
+    if (!r.flow.along(b.position.x, b.position.z, 6, v)) v.copy(r.to);
+    // Never by much: it is a game, and he knows it.
+    this.go(v, clamp(5.6 - (lead - 1.8) * 0.7, 2.5, 8), 0);
+    W.ears = -0.4;
+    W.tongue = 0.5;
+    W.jaw = 0.2;
+    b.gaze.copy(lead > 1 ? r.rival : r.to).y += 0.8;
+    return lead > 1 && this.time % 3 < 0.9 ? 0.8 : 0.1;
+  }
 
   private go(p: THREE.Vector3, speed: number, stop = 0.35) {
     this.goal.copy(p);
@@ -1625,7 +1653,13 @@ export class DogBrain {
       else this.stuck = Math.max(0, this.stuck - dt * 2);
       this.lastDist = d;
     } else this.stuck = 0;
-    if (P.mode !== 'glide' && !this.aloft && this.cmd.do !== 'herd' && (gap > 45 || (this.stuck > 6 && gap > 9 && !this.inView(pos))))
+    if (
+      P.mode !== 'glide' &&
+      !this.aloft &&
+      this.cmd.do !== 'herd' &&
+      !this.racing &&
+      (gap > 45 || (this.stuck > 6 && gap > 9 && !this.inView(pos)))
+    )
       this.catchUp(st);
   }
 
@@ -1636,7 +1670,7 @@ export class DogBrain {
   private hurdled = 0;
   private jumps(): boolean {
     const d = this.cmd.do;
-    return !this.aloft && this.body.swim < 0.2 && (d === 'follow' || d === 'lead' || d === 'fetch' || d === 'dig');
+    return !this.aloft && this.body.swim < 0.2 && (!!this.racing || d === 'follow' || d === 'lead' || d === 'fetch' || d === 'dig');
   }
   /** Is there a wall in front that he can clear, with somewhere to land? If so he is on his way. */
   private takeOff(yaw: number, far: number): boolean {

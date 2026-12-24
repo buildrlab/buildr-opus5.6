@@ -9,6 +9,7 @@ import { Nav, insideCollider } from './nav';
 import { buildKeeper } from './player/model';
 import { KeeperMotion } from './player/motion';
 import { FolkShop } from './player/folk';
+import { People } from './people';
 import { Flock } from './wild/herds';
 import { Puca } from './wild/puca';
 import { Racers } from './wild/racers';
@@ -31,6 +32,7 @@ export interface LifeInternals {
   session: Session;
   racers: Racers;
   puca: Puca;
+  people: People;
 }
 
 export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca } {
@@ -146,6 +148,15 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca 
   // Made the first time it is seen.
   const puca = new Puca(ctx, world, floorAt);
   object.add(puca.object);
+  const people = new People(ctx, world, floorAt, shop, nav, {
+    position: dog.position,
+    race: (flow, to, rival) => (mind.racing = { flow, to, rival, home: false }),
+    get home() {
+      return mind.racing?.home ?? true;
+    },
+    stop: () => (mind.racing = null),
+  });
+  object.add(people.object);
   // The trial's sheep, made when the trial first sets one.
   let flock: Flock | null = null;
   object.add(session.object);
@@ -153,7 +164,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca 
   const sights = new Sights(ctx.camera, world, wild, roam, dog);
   return {
     object,
-    internals: { dog, mind, keeper, wild, roam, session, racers, puca },
+    internals: { dog, mind, keeper, wild, roam, session, racers, puca, people },
     ponies: roam,
     command(c: DogCommand) {
       mind.command(c);
@@ -165,6 +176,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca 
     },
     session: (spot, on) => session.set(spot, on),
     racers,
+    people,
     puca,
     flock: {
       set(i, x, z, yaw, speed, graze) {
@@ -209,6 +221,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca 
       roam.update(dt, st);
       racers.update(dt, st);
       puca.update(dt, st);
+      people.update(dt, st);
       flock?.update(dt, st);
       keeper.pony = puca.mount ?? roam.ride?.beast.q ?? null;
       keeper.dogHead.copy(dog.headWorld);
@@ -239,6 +252,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca 
         mind.catchUp(st);
       }
       mind.update(dt, st);
+      if (!ride && !dog.carried) people.part(dog.position, 0.22, dt);
       boards = mind.boards;
       if (boards) {
         deck = null;
@@ -268,6 +282,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca 
       session.dispose();
       racers.dispose();
       puca.dispose();
+      people.dispose();
       flock?.dispose();
       shop.dispose();
       bits.dispose();

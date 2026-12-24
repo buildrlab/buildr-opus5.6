@@ -67,6 +67,8 @@ export interface GameState {
   title?: boolean;
   /** In the pub, out of the weather. */
   inside?: boolean;
+  /** Under 1 while something is being shown again slowly: how fast the living move. */
+  slow?: number;
   player: PlayerState;
   dog: DogState;
 }
@@ -206,7 +208,7 @@ export interface GameEvents {
   'fish:hook': { position: THREE.Vector3 };
   'fish:reel': { position: THREE.Vector3; out: boolean; tension: number };
   'fish:lost': { position: THREE.Vector3; snapped: boolean };
-  'fish:land': { position: THREE.Vector3; kg: number; record: boolean };
+  'fish:land': { position: THREE.Vector3; kind: string; kg: number; record: boolean };
   /** The Púca's ride: taken hold of, a fairy light ridden through or missed, thrown, and back where it began. */
   'puca:take': { position: THREE.Vector3 };
   'puca:light': { position: THREE.Vector3; index: number; clean: boolean; streak: number };
@@ -433,6 +435,7 @@ export interface Ponies {
 
 export interface Life extends Module {
   readonly ponies: Ponies;
+  readonly people?: People;
   command(command: DogCommand): void;
   /** Put the dog somewhere at once, for the opening and for scenes. */
   placeDog(position: THREE.Vector3, yaw: number): void;
@@ -451,6 +454,22 @@ export interface Life extends Module {
   sights?(each: (kind: SightKind, middle: THREE.Vector3, size: number) => void): void;
   /** World position of the lantern's flame; the core puts the light there. */
   lanternPosition(out: THREE.Vector3): THREE.Vector3;
+}
+
+/** The eight who come over once the lamps can be seen from the mainland (src/story/people.ts). They work, walk and wave by themselves. */
+export interface People {
+  /** Everyone, in the order of the story. `here` once they have come and can be met; `position` is theirs, and moves. */
+  readonly list: readonly { id: PersonId; position: THREE.Vector3; yaw: number; here: boolean }[];
+  /** How many lamps are lit, at the start and whenever it changes. Who has come depends on it. Nobody pops in where she can see. */
+  lit(count: number): void;
+  /** Leaves off work and turns to her, until somebody else or nobody (null) is being talked to. */
+  talk(id: PersonId | null): void;
+  /** Hands and head, for as long as a line of theirs is up. */
+  speak(id: PersonId, seconds: number): void;
+  /** Tadhg against Bosun, on foot. `done` when both are there. */
+  race?(to: THREE.Vector3, done: () => void): void;
+  /** The ewe Packie is short of: where she strayed to, and whether she is coming along behind the dog. Null `at` puts her away. */
+  ewe?: { position: THREE.Vector3; stray(at: THREE.Vector3 | null): void; lead(on: boolean): void };
 }
 
 /** The animals the album has a page for. */
@@ -512,6 +531,11 @@ export interface StoryLine {
   text: string;
   /** Seconds on screen. */
   hold?: number;
+  /** Whose it is, when it isn't hers. Goes in front of it. */
+  who?: string;
+  /** As it comes up, and as it goes. */
+  shown?: () => void;
+  gone?: () => void;
 }
 
 export type BeatId =

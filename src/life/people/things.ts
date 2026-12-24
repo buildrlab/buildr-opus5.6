@@ -1,0 +1,399 @@
+/** What they work with. */
+import * as THREE from 'three';
+import { rods } from '../player/model';
+import { bake } from '../player/folk';
+import type { V3 } from '../sculpt';
+
+type Keep = <T extends { dispose(): void }>(t: T) => T;
+
+function bench(build: (keep: Keep, m: (c: number) => THREE.Material) => THREE.Object3D[]): THREE.BufferGeometry {
+  const scrap: { dispose(): void }[] = [];
+  const keep: Keep = (t) => (scrap.push(t), t);
+  const g = new THREE.Group();
+  g.add(...build(keep, (c) => keep(new THREE.MeshStandardMaterial({ color: c }))));
+  const out = bake(g);
+  for (const s of scrap) s.dispose();
+  return out;
+}
+
+/** A fish box, turned over to sit on: 0.46 high. */
+export const fishBox = () =>
+  bench((keep, m) => {
+    const out: THREE.Object3D[] = [];
+    const tones = [m(0x6f8a94), m(0x5f7c88), m(0x7d949b)];
+    const add = (w: number, h: number, d: number, x: number, y: number, z: number, n: number) => {
+      const o = new THREE.Mesh(keep(new THREE.BoxGeometry(w, h, d)), tones[n % 3]);
+      o.position.set(x, y, z);
+      out.push(o);
+    };
+    for (let i = 0; i < 4; i++) add(0.62, 0.02, 0.095, 0, 0.45, -0.155 + i * 0.103, i);
+    for (const z of [-0.2, 0.2]) for (let i = 0; i < 3; i++) add(0.62, 0.125, 0.018, 0, 0.375 - i * 0.14, z, i + (z > 0 ? 1 : 0));
+    for (const x of [-0.3, 0.3]) for (let i = 0; i < 3; i++) add(0.018, 0.125, 0.38, x, 0.375 - i * 0.14, 0, i + 1);
+    return out;
+  });
+
+/** A wooden netting needle, along its own +Y. */
+export const needle = () =>
+  bench((keep, m) => {
+    const rod = rods(keep);
+    const wood = m(0xc69a5c);
+    const twine = m(0x2e6d5e);
+    return [
+      rod([0, -0.02, 0], [0, 0.15, 0], 0.006, wood),
+      rod([0.004, 0, 0], [0.004, 0.1, 0], 0.0075, twine),
+      rod([-0.004, 0, 0], [-0.004, 0.1, 0], 0.0075, twine),
+    ];
+  });
+
+/** An old net over the knees and down in a heap in front, for somebody seated at the origin. */
+export function net(material: (m: THREE.MeshStandardMaterial) => THREE.MeshStandardMaterial): {
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material;
+} {
+  const COLS = 40;
+  const ROWS = 44;
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  // From the lap over the knees, down to the grass, and away in folds.
+  const side = new THREE.CatmullRomCurve3(
+    (
+      [
+        [0.69, 0.1],
+        [0.735, 0.26],
+        [0.7, 0.47],
+        [0.5, 0.63],
+        [0.2, 0.68],
+        [0.045, 0.8],
+        [0.05, 1.05],
+        [0.02, 1.4],
+      ] as const
+    ).map(([y, z]) => new THREE.Vector3(0, y, z)),
+  );
+  const p = new THREE.Vector3();
+  for (let r = 0; r <= ROWS; r++) {
+    const t = r / ROWS;
+    side.getPointAt(t, p);
+    const heap = Math.max(0, t - 0.55) / 0.45;
+    const half = 0.27 + 0.1 * t + 0.45 * heap;
+    for (let c = 0; c <= COLS; c++) {
+      const u = (c / COLS) * 2 - 1;
+      const fold = Math.sin(u * 15 + t * 4) * 0.02 + Math.sin(u * 8 - t * 9) * 0.02;
+      const lie = 0.05 * heap * (1 + Math.sin(u * 11 + t * 17) * Math.sin(t * 23 + u * 3));
+      // Between the knees it sags, and past them it hangs.
+      const lap = 1 - heap;
+      const sag = lap * (-0.012 * Math.exp(-((u / 0.3) ** 2)) - 0.28 * Math.max(0, Math.abs(u) - 0.72) ** 1.2);
+      pos.push(
+        u * half + heap * Math.sin(t * 9) * 0.08,
+        Math.max(0.012, p.y + fold * (0.3 + 0.7 * t) + sag + lie),
+        p.z + fold * 0.9 + heap * 0.12 * Math.sin(u * 4 + 1),
+      );
+      uv.push(u * (0.36 + 0.3 * t) * 15, t * 2.05 * 15);
+    }
+  }
+  for (let r = 0; r < ROWS; r++)
+    for (let c = 0; c < COLS; c++) {
+      const a = r * (COLS + 1) + c;
+      idx.push(a, a + COLS + 1, a + 1, a + 1, a + COLS + 1, a + COLS + 2);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const m = material(new THREE.MeshStandardMaterial({ color: 0x2f7565, roughness: 0.9, side: THREE.DoubleSide }));
+  const before = m.onBeforeCompile;
+  m.defines = { USE_UV: '' };
+  m.customProgramCacheKey = () => 'islander-net';
+  m.onBeforeCompile = (s, r) => {
+    before.call(m, s, r);
+    s.fragmentShader = s.fragmentShader.replace(
+      '#include <alphatest_fragment>',
+      `{
+        // Diamonds of twine with a knot at each crossing. Too far off to see them, a haze of the same weight.
+        vec2 q = vec2(vUv.x + vUv.y, vUv.x - vUv.y) * 0.5;
+        vec2 d = 0.5 - abs(fract(q) - 0.5);
+        float w = max(length(fwidth(q)), 1e-4);
+        float line = min(d.x, d.y);
+        float knot = length(d) - 0.05;
+        float net = 1.0 - smoothstep(0.045, 0.045 + w, min(line, knot));
+        float grain = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
+        if (mix(net, 0.45, smoothstep(0.35, 0.9, w)) < mix(0.5, grain, smoothstep(0.2, 0.6, w))) discard;
+        diffuseColor.rgb *= 0.8 + 0.35 * sin(vUv.y * 60.0 + vUv.x * 60.0);
+      }`,
+    );
+  };
+  return { geometry: g, material: m };
+}
+
+const cyl = (keep: Keep, m: THREE.Material, r0: number, r1: number, h: number, x: number, y: number, z: number, sides = 14) => {
+  const o = new THREE.Mesh(keep(new THREE.CylinderGeometry(r1, r0, h, sides)), m);
+  o.position.set(x, y, z);
+  return o;
+};
+const orb = (keep: Keep, m: THREE.Material, sx: number, sy: number, sz: number, x: number, y: number, z: number) => {
+  const o = new THREE.Mesh(keep(new THREE.SphereGeometry(1, 22, 14)), m);
+  o.scale.set(sx, sy, sz);
+  o.position.set(x, y, z);
+  return o;
+};
+
+/** Length of the currach and how far it stands off the grass on its trestles. */
+export const CURRACH = { half: 2.55, wide: 0.6, keel: 1.06 };
+/** Upside down on two trestles, half tarred, with the laths showing where she has not got to. Runs along X. */
+export function currach(): THREE.BufferGeometry {
+  return bench((keep, m) => {
+    const { half, wide, keel } = CURRACH;
+    const out: THREE.Object3D[] = [];
+    const tar = new THREE.Color(0x141312);
+    const bare = new THREE.Color(0x8c7f68);
+    const c = new THREE.Color();
+    const COLS = 120;
+    const ROWS = 27;
+    const pos: number[] = [];
+    const col: number[] = [];
+    const idx: number[] = [];
+    const shape = (u: number, a: number, grow: number): V3 => {
+      // The bow sweeps, the stern is cut off nearly square.
+      const end = u > 0 ? 1 - u ** 3.2 : 1 - 0.5 * (-u) ** 7;
+      const rise = u > 0 ? 0.3 * u ** 3 : 0.05 * u * u;
+      const w = wide * Math.max(0.02, end) ** 0.75;
+      const deep = 0.52 * Math.max(0.12, end) ** 0.35;
+      return [u * half, keel - rise - (1 - Math.cos(a) ** 0.8) * deep * 1.0 - (1 - grow) * 0.02, Math.sin(a) ** 1 * w * grow];
+    };
+    for (const grow of [1, 0.965]) {
+      const base = pos.length / 3;
+      for (let i = 0; i <= COLS; i++)
+        for (let j = 0; j <= ROWS; j++) {
+          const u = (i / COLS) * 2 - 1;
+          const a = ((j / ROWS) * 2 - 1) * 1.5;
+          pos.push(...shape(u, a, grow));
+          const lath = Math.abs(((j / ROWS) * 9) % 1) < 0.34 || i % 13 < 2;
+          const edge = 0.2 + 0.09 * Math.sin(j * 1.27) + 0.05 * Math.sin(j * 2.9);
+          c.copy(grow < 1 ? bare : u < edge ? tar : bare).multiplyScalar(grow < 1 ? 0.35 : u < edge ? 1 : lath ? 1.12 : 0.8);
+          col.push(c.r, c.g, c.b);
+        }
+      for (let i = 0; i < COLS; i++)
+        for (let j = 0; j < ROWS; j++) {
+          const p = base + i * (ROWS + 1) + j;
+          const q = p + ROWS + 1;
+          if (grow === 1) idx.push(p, p + 1, q, q, p + 1, q + 1);
+          else idx.push(p, q, p + 1, q, q + 1, p + 1);
+        }
+    }
+    const g = keep(new THREE.BufferGeometry());
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    out.push(new THREE.Mesh(g, m(0xffffff)));
+    const rod = rods(keep);
+    const ash = m(0xb08a58);
+    for (const s of [1, -1]) {
+      let last: V3 | null = null;
+      for (let i = 0; i <= 16; i++) {
+        const p = shape((i / 16) * 1.94 - 0.97, 1.5 * s, 1.03);
+        if (last) out.push(rod(last, p, 0.02, ash));
+        last = p;
+      }
+    }
+    const grey = m(0x7f776a);
+    for (const x of [-1.45, 1.35]) {
+      out.push(rod([x, 0.5, -0.62], [x, 0.5, 0.62], 0.035, grey));
+      for (const z of [-0.45, 0.45]) for (const k of [-0.2, 0.2]) out.push(rod([x, 0.5, z], [x + k, -0.12, z * 1.25], 0.024, grey));
+    }
+    // The tar pot, on three stones.
+    const iron = m(0x1b1c1e);
+    out.push(cyl(keep, iron, 0.13, 0.16, 0.26, -0.95, 0.17, 1.12), cyl(keep, m(0x060606), 0.14, 0.14, 0.01, -0.95, 0.295, 1.12));
+    for (let i = 0; i < 3; i++)
+      out.push(orb(keep, m(0x8d8a84), 0.09, 0.06, 0.08, -0.95 + Math.sin(i * 2.1) * 0.14, 0.03, 1.12 + Math.cos(i * 2.1) * 0.14));
+    return out;
+  });
+}
+
+/* Things held in a fist: +Y comes out past the thumb, +Z runs on along the fingers. */
+export const brush = () =>
+  bench((keep, m) => {
+    const rod = rods(keep);
+    return [
+      rod([0, -0.07, 0], [0, 0.13, 0], 0.012, m(0xa67c4a)),
+      cyl(keep, m(0x3a3b3d), 0.024, 0.03, 0.05, 0, 0.155, 0),
+      cyl(keep, m(0x0d0c0b), 0.03, 0.024, 0.08, 0, 0.215, 0),
+    ];
+  });
+
+/** The size and white of a match football, with its seams. */
+export const football = () =>
+  bench((keep, m) => {
+    const g = keep(new THREE.SphereGeometry(0.108, 36, 24));
+    const p = g.attributes.position;
+    const c = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) {
+      const [x, y, z] = [Math.abs(p.getX(i)), Math.abs(p.getY(i)), Math.abs(p.getZ(i))];
+      const most = Math.max(x, y, z);
+      // Three strips to each of six faces.
+      const seam = Math.min(Math.abs(x - y), Math.abs(y - z), Math.abs(x - z)) < 0.005 && most < 0.0815;
+      c.fill(seam ? 0.35 : 0.9, i * 3, i * 3 + 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    return [new THREE.Mesh(g, m(0xffffff))];
+  });
+
+/** Eyepieces at the origin, looking along +Z. */
+export const binoculars = () =>
+  bench((keep, m) => {
+    const black = m(0x17191b);
+    const out: THREE.Object3D[] = [];
+    for (const s of [1, -1]) {
+      const a = cyl(keep, black, 0.017, 0.02, 0.07, 0.033 * s, 0, 0.035);
+      const b = cyl(keep, black, 0.024, 0.027, 0.075, 0.04 * s, 0, 0.105);
+      const glass = cyl(keep, m(0x4a6a86), 0.022, 0.022, 0.004, 0.04 * s, 0, 0.144);
+      for (const o of [a, b, glass]) o.rotation.x = Math.PI / 2;
+      out.push(a, b, glass);
+    }
+    out.push(orb(keep, black, 0.03, 0.012, 0.03, 0, 0.004, 0.06));
+    return out;
+  });
+
+/** Open on a palm: +Y is up off the page. */
+export const notebook = () =>
+  bench((keep, m) => {
+    const box = (w: number, h: number, d: number, x: number, y: number, c: number) => {
+      const o = new THREE.Mesh(keep(new THREE.BoxGeometry(w, h, d)), m(c));
+      o.position.set(x, y, 0.03);
+      return o;
+    };
+    const out = [
+      box(0.2, 0.006, 0.15, 0, 0.024, 0x274a3a),
+      box(0.094, 0.006, 0.14, 0.049, 0.029, 0xf2ecdc),
+      box(0.094, 0.006, 0.14, -0.049, 0.029, 0xf2ecdc),
+    ];
+    for (let i = 0; i < 6; i++) {
+      const o = box(0.07, 0.001, 0.003, -0.049, 0.0325, 0x55585e);
+      o.position.z = 0.08 - i * 0.018;
+      out.push(o);
+    }
+    return out;
+  });
+
+export const pencilStub = () =>
+  bench((keep, m) => {
+    const rod = rods(keep);
+    return [rod([0, -0.03, 0], [0, 0.07, 0], 0.004, m(0xd9a02e)), rod([0, 0.07, 0], [0, 0.082, 0], 0.002, m(0x222222))];
+  });
+
+/** An envelope, held by its edge. */
+export const letter = () =>
+  bench((keep, m) => {
+    const o = new THREE.Mesh(keep(new THREE.BoxGeometry(0.004, 0.17, 0.11)), m(0xf1e8d2));
+    o.position.set(0, 0.06, 0.02);
+    const stamp = new THREE.Mesh(keep(new THREE.BoxGeometry(0.005, 0.026, 0.021)), m(0x2f7d4f));
+    stamp.position.set(0, 0.125, 0.055);
+    const red = new THREE.Mesh(keep(new THREE.BoxGeometry(0.005, 0.004, 0.06)), m(0x3a3a48));
+    red.position.set(0, 0.06, 0.01);
+    return [o, stamp, red];
+  });
+
+/** A postman's bag on its strap, in the body's own space. */
+export const satchel = () =>
+  bench((keep, m) => {
+    const leather = m(0x7a4a26);
+    const dark = m(0x55321a);
+    const strap = new THREE.Mesh(keep(new THREE.TorusGeometry(1, 0.05, 6, 48)), dark);
+    // Over the right shoulder and down to the left hip.
+    strap.scale.set(0.335, 0.168, 0.3);
+    strap.rotation.set(Math.PI / 2, 0, 0);
+    const lean = new THREE.Group();
+    lean.add(strap);
+    lean.rotation.z = Math.atan2(-0.52, 0.34);
+    lean.position.set(0.055, 1.175, -0.002);
+    const bag = new THREE.Group();
+    const add = (w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material) => {
+      const o = new THREE.Mesh(keep(new THREE.BoxGeometry(w, h, d)), mat);
+      o.position.set(x, y, z);
+      bag.add(o);
+    };
+    add(0.09, 0.24, 0.32, 0, 0, 0, leather);
+    add(0.012, 0.17, 0.33, 0.05, 0.04, 0, dark);
+    add(0.014, 0.05, 0.035, 0.054, -0.045, 0, m(0xc9a040));
+    for (const z of [-0.08, 0.02, 0.09]) add(0.05, 0.05, 0.075, 0, 0.13, z, m(0xefe6d0));
+    bag.position.set(0.268, 0.86, 0.0);
+    bag.rotation.z = 0.1;
+    return [lean, bag];
+  });
+
+/** A round table with a cloth, cups for more people than there are, and a plate of scones. 0.72 high. */
+export const teaTable = () =>
+  bench((keep, m) => {
+    const cloth = m(0xf3eee0);
+    const wood = m(0x6d4a2c);
+    const white = m(0xf7f5ee);
+    const blue = m(0x37639a);
+    const tea = m(0x7a3f16);
+    const out: THREE.Object3D[] = [cyl(keep, cloth, 0.47, 0.46, 0.012, 0, 0.72, 0, 40), cyl(keep, wood, 0.05, 0.04, 0.7, 0, 0.35, 0)];
+    // The cloth falls in folds.
+    const skirt = keep(new THREE.CylinderGeometry(0.462, 0.5, 0.2, 60, 3, true));
+    const p = skirt.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const a = Math.atan2(p.getX(i), p.getZ(i));
+      const k = 1 + 0.045 * Math.sin(a * 11) * (0.5 - p.getY(i) / 0.2);
+      p.setXYZ(i, p.getX(i) * k, p.getY(i), p.getZ(i) * k);
+    }
+    skirt.computeVertexNormals();
+    const fall = new THREE.Mesh(skirt, cloth);
+    fall.position.y = 0.625;
+    out.push(fall);
+    for (let i = 0; i < 3; i++) {
+      const foot = cyl(keep, wood, 0.022, 0.03, 0.34, Math.sin(i * 2.094) * 0.14, 0.05, Math.cos(i * 2.094) * 0.14, 8);
+      foot.rotation.set(Math.cos(i * 2.094) * 1.2, 0, -Math.sin(i * 2.094) * 1.2);
+      out.push(foot);
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.047 + 0.4;
+      const x = Math.sin(a) * 0.32;
+      const z = Math.cos(a) * 0.32;
+      out.push(
+        cyl(keep, white, 0.03, 0.066, 0.01, x, 0.732, z, 20),
+        cyl(keep, white, 0.022, 0.039, 0.055, x, 0.765, z, 18),
+        cyl(keep, blue, 0.0395, 0.04, 0.006, x, 0.788, z, 18),
+        cyl(keep, tea, 0.035, 0.035, 0.002, x, 0.7925, z, 16),
+      );
+      const ear = new THREE.Mesh(keep(new THREE.TorusGeometry(0.014, 0.0035, 6, 12)), white);
+      ear.position.set(x + Math.sin(a + 1.3) * 0.043, 0.768, z + Math.cos(a + 1.3) * 0.043);
+      ear.rotation.y = a + 1.3 - Math.PI / 2;
+      out.push(ear);
+    }
+    out.push(cyl(keep, white, 0.06, 0.12, 0.012, 0, 0.734, 0, 28));
+    for (let i = 0; i < 5; i++)
+      out.push(
+        orb(
+          keep,
+          m(i % 2 ? 0xd9a45a : 0xc98f48),
+          0.036,
+          0.026,
+          0.036,
+          i < 4 ? Math.sin(i * 1.57) * 0.05 : 0,
+          i < 4 ? 0.758 : 0.795,
+          i < 4 ? Math.cos(i * 1.57) * 0.05 : 0,
+        ),
+      );
+    return out;
+  });
+
+/** Held by its handle: the pot is ahead of the fist, its spout further still. */
+export const teapot = () =>
+  bench((keep, m) => {
+    const rod = rods(keep);
+    const brown = m(0x5c2a14);
+    const out: THREE.Object3D[] = [
+      orb(keep, brown, 0.088, 0.078, 0.088, 0, -0.005, 0.135),
+      orb(keep, brown, 0.05, 0.018, 0.05, 0, 0.068, 0.135),
+      orb(keep, brown, 0.012, 0.012, 0.012, 0, 0.092, 0.135),
+    ];
+    const ear = new THREE.Mesh(keep(new THREE.TorusGeometry(0.047, 0.009, 8, 20)), brown);
+    ear.rotation.y = Math.PI / 2;
+    ear.position.set(0, 0, 0.032);
+    out.push(ear, rod([0, -0.02, 0.21], [0, 0.03, 0.26], 0.017, brown), rod([0, 0.03, 0.26], [0, 0.062, 0.285], 0.011, brown));
+    out.push(cyl(keep, m(0xe8dcc0), 0.0895, 0.0895, 0.012, 0, 0.012, 0.135, 28));
+    return out;
+  });

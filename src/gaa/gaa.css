@@ -80,3 +80,10 @@
   .gaa.game .g-score .pair { gap: 7px; }
   .g-score .pair b { font-size: 14px; }
 }
+/* A goal seen again: bars above and below, and nothing else but how to skip it. */
+.g-again { position: absolute; left: 50%; bottom: calc(var(--safe) + 4px); translate: -50% 0; display: none; align-items: center; gap: 9px; font-size: 18px; white-space: nowrap; padding: 6px 15px; border-radius: 3px; background: rgb(7 20 25 / 0.62); }
+.g-again i { width: 11px; height: 11px; border-radius: 50%; background: #ff5a3c; animation: g-live 1.1s steps(2, jump-none) infinite; }
+@keyframes g-live { to { opacity: 0.25; } }
+.gaa.again .g-again { display: flex; }
+.gaa.again :is(.g-foot, .g-shout, .g-wind, .g-tap) { display: none !important; }
+[data-device='touch'] .g-again { left: var(--safe); translate: none; }

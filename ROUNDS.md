@@ -63,3 +63,7 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 57 | The island had no old wonder in it. | A passage tomb to walk into. Wait in the middle and the sunrise comes down the passage and lights three spirals. It earns a new coat. |
 | 58 | You could only ever practise at the pitch. | Three-a-side against the islanders, football or hurling: pass, solo, tackle and shoot. |
 | 59 | Bosun ran round every wall she jumped. | He jumps them after her, and watches her dance with his head going from side to side. |
+| 60 | Nobody lived on the island. | Eight islanders come over as the lamps are lit. They work, wave, talk and each ask a small favour, and they remember what you did. |
+| 61 | She stood in front of whoever she was talking to. | The camera moves round so you see both of them, and she turns to face them. |
+| 62 | The village stayed a ruin whatever you did. | Light the last lamp and the houses get roofs, lit windows, smoke and a washing line. |
+| 63 | A goal was over in a blink. | A slow-motion replay from behind the net, a beat of weight as the boot meets the ball, and a tougher hurling side. |

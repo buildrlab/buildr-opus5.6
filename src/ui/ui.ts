@@ -37,6 +37,8 @@ export interface MenuActions {
   /** How much is done, line by line and altogether. */
   sofar: { what: string; have: number; of: number; hint: string }[];
   share: number;
+  /** Favours asked of her and not finished. */
+  asked: string[];
   /** Not offered where she can't be seen properly. */
   dress?: () => void;
   unstick(): void;
@@ -228,12 +230,22 @@ export class Ui {
       if (this.lineLeft <= 0) {
         this.el.say.classList.remove('on');
         this.lineGap = 0.35;
+        const { gone } = this.lineNow ?? {};
+        this.lineNow = null;
+        gone?.();
       }
     } else if (this.lines.length) {
       this.lineGap -= dt;
       if (this.lineGap <= 0) {
         const line = this.lines.shift()!;
         this.el.say.textContent = line.text;
+        if (line.who) {
+          const name = document.createElement('b');
+          name.textContent = line.who;
+          this.el.say.prepend(name);
+        }
+        this.lineNow = line;
+        line.shown?.();
         this.el.say.classList.add('on');
         this.lineLeft = (line.hold ?? 3.5) - 0.35;
       }
@@ -257,6 +269,13 @@ export class Ui {
     this.lineLeft = 0;
     this.lineGap = 0.2;
     this.el.say.classList.remove('on');
+  }
+
+  private lineNow: StoryLine | null = null;
+  /** Has read it, and wants the next one. */
+  nextLine(): void {
+    if (this.lineLeft > 0) this.lineLeft = 0.01;
+    this.lineGap = Math.min(this.lineGap, 0.15);
   }
 
   prompt(label: string | null): void {
@@ -445,7 +464,7 @@ export class Ui {
         <h2>Paused</h2>
         <div class="row"><button class="main" data-a="resume">Back to the island</button><button data-a="chart">Unroll the chart</button><button data-a="photo">Take a photograph</button><button data-a="album">Open the album</button>${m.dress ? '<button data-a="dress">Change her colours</button>' : ''}<button data-a="unstick">I'm stuck, back to the path</button></div>
         ${m.outings.length ? `<div class="row doors"><span>Or go off to</span>${m.outings.map((d) => `<button class="small" data-a="${d.id}">${d.label}</button>`).join('')}</div>` : ''}
-        <section class="sofar" aria-label="The island so far"><p><b>${m.share}%</b> of the island</p><ul>${m.sofar.map((l) => `<li${l.have >= l.of ? ' class="full"' : ''} title="${l.hint}"><span>${l.what}</span><b>${l.have}/${l.of}</b><i style="--k:${Math.min(1, l.have / l.of)}"></i></li>`).join('')}</ul></section>
+        <section class="sofar" aria-label="The island so far"><p><b>${m.share}%</b> of the island</p><ul>${m.sofar.map((l) => `<li${l.have >= l.of ? ' class="full"' : ''} title="${l.hint}"><span>${l.what}</span><b>${l.have}/${l.of}</b><i style="--k:${Math.min(1, l.have / l.of)}"></i></li>`).join('')}</ul>${m.asked.length ? `<p class="asked">${m.asked.map(escape).join('<br>')}</p>` : ''}</section>
         <div class="cols">
           <section class="grid">
             ${slider('music', 'Music', 0, 1)}${slider('effects', 'Sea, wind and dog', 0, 1)}${slider('sensitivity', 'Look speed', 0.3, 2.5)}

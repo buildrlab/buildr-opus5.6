@@ -10,7 +10,7 @@ const OTHERS: Record<string, [irish: string, english: string]> = {
   well: ['An Tobar Beannaithe', 'The holy well'],
   stones: ['An Ciorcal Cloch', 'The stone circle'],
   towerhouse: ['An Caisleán', 'The old castle'],
-  village: ['An Seanbhaile', 'The empty village'],
+  village: ['An Seanbhaile', 'The old village'],
   graveyard: ['An Reilig', 'The graveyard'],
   dolmen: ['Leaba Dhiarmada', "Diarmuid's bed"],
   bog: ['An Portach', 'The turf bog'],

@@ -4,12 +4,13 @@ import { ATM } from './glsl';
 import { LIGHT_NAMES } from '../core/names';
 import type { Collider, Ctx } from '../core/types';
 import type { Island, PLight, Ruin } from './island';
+import { Linen } from './linen';
 import { Builder, Surf, makeBuiltMaterial } from './build';
 import { lerp } from './noise';
 
 const STONE = 0xa8a49a, STONE2 = 0x8e8b85, PALE = 0xaea99d, WHITE = 0xece6d6, RED = 0xb23322, BLUE = 0x2c5a86, WOOD = 0x7a6247, GREY_WOOD = 0x8b8172, IRON = 0x23282d;
 
-export interface Spots { benches: Stand[]; /** where to stand to read the ogham stone */ ogham?: Stand; /** where to stand beside a currach on the pier */ currach?: Stand; /** at the foot of the round tower */ tower?: Stand; cross?: Stand }
+export interface Spots { benches: Stand[]; /** where to stand to read the ogham stone */ ogham?: Stand; /** where to stand beside a currach on the pier */ currach?: Stand; /** at the foot of the round tower */ tower?: Stand; cross?: Stand; /** in the village once it is lived in: outside each door, facing out */ steps: Stand[]; /** where hands would be at the washing line, and at the vegetables, and at the pump */ chores: Stand[]; /** seats by the doors: also only once it is lived in */ seats: Stand[] }
 type Stand = { x: number; y: number; z: number; yaw: number };
 
 export interface Places {
@@ -20,6 +21,8 @@ export interface Places {
   glow: { value: number[] };
   /** Warmth in each keeper's cottage, 0 to 1 */
   home: { value: number[] };
+  /** Whether the empty village is lived in again */
+  mend(on: boolean): void;
   /** The painted material everything built by hand shares */
   material: THREE.Material;
   dispose(): void;
@@ -185,8 +188,10 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     object.add(q); extra.push(tx, m, geo);
   };
   const smokes: number[][] = [];
+  /** The empty village, and the same houses lived in: only one of the two stands at a time */
+  let village: { ruin: THREE.Object3D; homes: THREE.Object3D; walls: [Collider, number, number][]; mended: boolean } | undefined;
   /** Places to sit, stand and look, for the game to use */
-  const spots: Spots = { benches: [] };
+  const spots: Spots = { benches: [], steps: [], chores: [], seats: [] };
   /** Keeper's cottage on the far side of the tower from the door */
   const cottage = (b: Builder, id: number, y: number, x: number, z: number, w: number, d: number, wash: number, roof: number, trim: number) => {
     const g = Math.min(...[[0, 0], [w / 2, d / 2], [-w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]].map(([a, c]) => groundFor(b, y)(x + a, z + c)));
@@ -508,15 +513,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
       b.box(0, g(0, 0) - 0.35, -0.35, 2.5, 1.3, 0.09, { tilt: -0.28, jit: 0.03 });
       board(b, ['MARGARET ANN'], 2.3, 0.46, '#1f4f8a', '#f7f2e4', 0, y + g(0, 0) + 0.56, -0.14, q.yaw, -0.28, '700 $px Georgia, serif');
     },
-    village(b: Builder, _q: Ruin, y: number) {
-      b.set(Surf.Stone, STONE);
-      shell(b, y, 0, 1.4 - 5.6 + 3.0, 8.4, 5.2, 2.5, true, 1);
-      b.set(Surf.Stone, STONE); shell(b, y, -12, -4, 7.2, 4.8, 2.3, false, 1);
-      b.set(Surf.Stone, PALE); shell(b, y, 11.5, 2.5, 7.4, 4.8, 2.4, true, -1);
-      b.set(Surf.Stone, STONE);
-      dryWall(b, y, [[-16, 5], [-10, 7.5], [-4, 8.4]], 1.05, { top: (t) => 0.7 + 0.4 * Math.sin(t * 11), cope: true });
-      dryWall(b, y, [[6, -8], [12, -7], [17, -3]], 1.05, { top: (t) => 0.75 + 0.35 * Math.sin(t * 9 + 2), cope: true });
-    },
+    village(_b: Builder, q: Ruin, y: number) { raise(q, y); },
     doorframe(b: Builder, _q: Ruin, y: number) {
       const g = groundFor(b, y);
       b.set(Surf.Stone, STONE);
@@ -666,9 +663,9 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     }
   };
   /** A thatched house, whitewashed, with a half-door. Front is +z. */
-  const thatched = (b: Builder, y: number, w: number, d: number, id: number, trim: number, doors: number[]) => {
+  const thatched = (b: Builder, y: number, w: number, d: number, id: number, trim: number, doors: number[], wash = 0xf2eee2) => {
     const g = groundFor(b, y), y0 = Math.min(g(-w / 2, d / 2), g(w / 2, d / 2), g(-w / 2, -d / 2), g(w / 2, -d / 2)) - 0.4, G = g(0, d / 2), y1 = G + 2.25, yr = y1 + d * 0.48;
-    b.set(Surf.Lime, 0xf2eee2);
+    b.set(Surf.Lime, wash);
     b.box(0, y0, 0, w, y1 - y0, d);
     for (const s of [-1, 1]) b.tri([(s * w) / 2, y1, -d / 2], [(s * w) / 2, y1, d / 2], [(s * w) / 2, yr - 0.1, 0]);
     // a band of tar and grit where the rain splashes
@@ -735,7 +732,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     for (let X = -w / 2 + 1.35; X <= w / 2 - 1.2; X += 1.0) if (doors.every((q) => (X < q ? q - X > 1.15 : X - q > 2.0)) && wins.every((q) => Math.abs(q[0] - X) > 1.9)) wins.push([X, 1]);
     for (const X of [-w * 0.28, w * 0.28]) wins.push([X, -1]);
     for (const [X, s] of wins) {
-      const gw = g(X, s * Z), W = 0.42, f = (a: number, q: number, e: number) => [X + a * s, gw + q, s * (Z + e)];
+      const gw = Math.min(G + 0.12, Math.max(G - 0.2, g(X, s * Z))), W = 0.42, f = (a: number, q: number, e: number) => [X + a * s, gw + q, s * (Z + e)];
       b.pane(f(-W, 0.92, 0.03), f(W, 0.92, 0.03), f(W, 1.80, 0.03), f(-W, 1.80, 0.03), id);
       b.set(Surf.Paint, trim);
       const bar = (a0: number, a1: number, q0: number, q1: number, e = 0.06) => b.quad(f(a0, q0, e), f(a1, q0, e), f(a1, q1, e), f(a0, q1, e));
@@ -761,6 +758,90 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     b.set(Surf.Wood, 0x4c3726); b.box(x, g(x, z) + H - 0.1, z, L * 0.86, 0.14, W * 0.42, { jit: 0.1, turn });
     const [wx, wz] = b.world(x, z), [vx, vz] = b.world(x + c, z - s);
     colliders.push({ kind: 'box', x: wx, z: wz, hx: L / 2, hz: W / 2, yaw: Math.atan2(-(vz - wz), vx - wx), y0: y - 1, y1: y + g(x, z) + H });
+  };
+  /** The village as she finds it, and as it is when the last lamp is lit and people have come home. */
+  const raise = (q: Ruin, y: number) => {
+    const low = ctx.quality === 'low', v = ctx.rng('world/village'), o = new Builder(v, low).at(q.position.x, y, q.position.z, q.yaw);
+    o.set(Surf.Stone, STONE);
+    shell(o, y, 0, 1.4 - 5.6 + 3.0, 8.4, 5.2, 2.5, true, 1);
+    o.set(Surf.Stone, STONE); shell(o, y, -12, -4, 7.2, 4.8, 2.3, false, 1);
+    o.set(Surf.Stone, PALE); shell(o, y, 11.5, 2.5, 7.4, 4.8, 2.4, true, -1);
+    o.set(Surf.Stone, STONE);
+    dryWall(o, y, [[-16, 5], [-10, 7.5], [-4, 8.4]], 1.05, { top: (t) => 0.7 + 0.4 * Math.sin(t * 11), cope: true });
+    dryWall(o, y, [[6, -8], [12, -7], [17, -3]], 1.05, { top: (t) => 0.75 + 0.35 * Math.sin(t * 9 + 2), cope: true });
+    const first = colliders.length, b = new Builder(ctx.rng('world/homes'), low), g = groundFor(o, y), linen = new Linen();
+    const W = (x: number, up: number, z: number): [number, number, number] => { const [wx, wz] = o.world(x, z); return [wx, y + g(x, z) + up, wz]; };
+    const stand = (x: number, z: number, turn: number): Stand => { const [wx, wz] = o.world(x, z); return { x: wx, y: h(wx, wz), z: wz, yaw: q.yaw + turn }; };
+    const HOMES: [number, number, number, number, number, number, number, number][] = [
+      // x, z, width, depth, turned, door along the front, colour of its door, colour of its walls
+      [0, -1.2, 9.0, 5.8, 0, 0, 0xc98d12, 0xf2eee2], [-12, -4, 7.8, 5.4, 0, 0.6, 0x1f6a9c, 0xf0dcc0], [11.5, 2.5, 8.0, 5.4, Math.PI, 0.4, 0xa3271f, 0xdfe9ea],
+    ];
+    for (const [x, z, w, d, turn, at, trim, wash] of HOMES) {
+      const [wx, wz] = o.world(x, z);
+      b.at(wx, y, wz, q.yaw + turn);
+      thatched(b, y, w, d, 4, trim, [at], wash);
+      const f = turn ? -1 : 1, front = z + (f * d) / 2;
+      spots.steps.push(stand(x + f * at, front + f * 1.5, turn));
+      // a bench under the window
+      const bx = x - f * (w * 0.5 - 1.5), bz = front + f * 0.5, hb = groundFor(o, y)(bx, bz);
+      b.at(q.position.x, y, q.position.z, q.yaw);
+      b.set(Surf.Wood, 0x9b7a4d); b.box(bx, hb + 0.42, bz, 1.7, 0.08, 0.36, { jit: 0.02 }); for (const e of [-0.65, 0.65]) b.box(bx + e, hb - 0.1, bz, 0.1, 0.54, 0.3);
+      const s = stand(bx, bz, turn); s.y = y + hb + 0.5; spots.seats.push(s);
+    }
+    b.at(q.position.x, y, q.position.z, q.yaw);
+    b.set(Surf.Stone, STONE);
+    dryWall(b, y, [[-16, 5], [-10, 7.5], [-4, 8.4]], 1.0, { cope: true }); dryWall(b, y, [[6, -8], [12, -7], [17, -3]], 1.0, { cope: true });
+    turfStack(b, y, 6.1, -2.6, 2.8, 1.25, 1.3, 1.57);
+    turfStack(b, y, -17.2, -4.4, 2.6, 1.2, 1.15, 1.5);
+    // ridges of potatoes and cabbages in front of the blue door
+    for (let k = 0; k < 5; k++) {
+      const x = -14.6 + k * 1.25, z0 = 1.0, z1 = 4.4 + k * 0.45, n = 5;
+      for (let i = 0; i < n; i++) { const z = lerp(z0, z1, (i + 0.5) / n), L = (z1 - z0) / n; b.set(Surf.Lime, i % 2 ? 0x4a3524 : 0x55402c); b.box(x, g(x, z) - 0.25, z, 0.86, 0.47, L * 1.06, { taper: 0.72, jit: 0.05 }); }
+      for (let i = 0; i < 9; i++) {
+        const z = lerp(z0 + 0.2, z1 - 0.2, i / 8), t = g(x, z) + 0.2;
+        if (k % 2) { b.set(Surf.Lime, 0x6f9a62); for (let e = 0; e < 6; e++) { const a = e * 1.047 + i, X = x + Math.sin(a) * 0.05, Z = z + Math.cos(a) * 0.05; b.tri([X, t, Z], [X + Math.sin(a + 0.55) * 0.24, t + 0.15, Z + Math.cos(a + 0.55) * 0.24], [X + Math.sin(a - 0.55) * 0.24, t + 0.15, Z + Math.cos(a - 0.55) * 0.24], 0.8 + 0.3 * (e % 2)); } b.set(Surf.Lime, 0x9dbd7c); b.rock(x, t + 0.05, z, 0.24, 0.2, 0.24); }
+        else for (let e = 0; e < 7; e++) { const a = e * 0.9 + i * 2, l = 0.16 + v() * 0.12; b.set(Surf.Lime, e === 6 ? 0xe9e4f2 : 0x3f6d2c); b.tri([x, t - 0.02, z], [x + Math.sin(a) * l, t + 0.16 + v() * 0.14, z + Math.cos(a) * l], [x + Math.sin(a + 0.7) * l * 0.8, t + 0.12, z + Math.cos(a + 0.7) * l * 0.8], 0.8 + v() * 0.4); }
+      }
+    }
+    b.set(Surf.Wood, 0x7a5a34); { const z = 2.4, x = -14.6 + 3.1; b.bar([x, g(x, z) - 0.2, z], [x + 0.1, g(x, z) + 1.15, z + 0.12], 0.02, 5); b.set(Surf.Metal, 0x8b8f94); b.box(x, g(x, z) - 0.05, z, 0.2, 0.3, 0.03); } // the spade
+    spots.chores.push(stand(-10.7, 2.6, -Math.PI / 2));
+    // washing between two poles
+    {
+      const A = [4.4, 9.2], B = [10.8, 7.4], at = (t: number) => W(lerp(A[0], B[0], t), 1.92 - 0.24 * 4 * t * (1 - t) * 0.5, lerp(A[1], B[1], t));
+      b.set(Surf.Wood, 0x8a6d47); for (const [x, z] of [A, B]) { b.bar([x, g(x, z) - 0.3, z], [x, g(x, z) + 2.05, z], 0.05, 6); b.bar([x - 0.3, g(x, z) + 1.95, z], [x + 0.3, g(x, z) + 1.95, z], 0.03, 5); }
+      for (const [x, z] of [A, B]) { const [wx, wz] = o.world(x, z); colliders.push({ kind: 'cylinder', x: wx, z: wz, r: 0.12, y0: y - 1, y1: y + g(x, z) + 2 }); }
+      b.at(0, 0, 0, 0); b.set(Surf.Metal, 0xb8b4a8); for (let k = 0; k < 10; k++) b.bar(at(k / 10), at((k + 1) / 10), 0.009, 3);
+      const on = (t: number, e: number, fn: (a: [number, number, number], b: [number, number, number]) => void) => fn(at(t), at(e));
+      on(0.05, 0.27, (a, c) => linen.sheet(a, c, 1.25, () => 0xf0ece2));
+      on(0.31, 0.42, (a, c) => linen.shirt(a, c, 0.78, (t) => (Math.floor(t * 6) % 2 ? 0xf2efe6 : 0x1d6b3f))); // somebody plays for the island
+      on(0.45, 0.53, (a, c) => linen.trousers(a, c, 0.98, 0x39475c));
+      on(0.57, 0.68, (a, c) => linen.shirt(a, c, 0.72, () => 0xc4553f));
+      on(0.71, 0.74, (a, c) => linen.sheet(a, c, 0.36, () => 0xd9b35a, undefined, 1, 3)); on(0.755, 0.785, (a, c) => linen.sheet(a, c, 0.36, () => 0xd9b35a, undefined, 1, 3));
+      on(0.81, 0.96, (a, c) => linen.sheet(a, c, 1.05, (t, u) => ((Math.floor(t * 6) + Math.floor(u * 4)) % 2 ? 0x7fa6c4 : 0xe9e4d6)));
+      spots.chores.push(stand(7.0, 9.6, Math.PI));
+      b.at(q.position.x, y, q.position.z, q.yaw);
+      const x = 6.2, z = 9.7, t = g(x, z); b.set(Surf.Wood, 0xa98350); b.lathe(x, z, [[0.2, t], [0.29, t + 0.26], [0.3, t + 0.28], [0.25, t + 0.26], [0.2, t + 0.1]], 12); b.set(Surf.Lime, 0xeae6da); b.rock(x, t + 0.14, z, 0.42, 0.22, 0.42);
+    }
+    // the pump
+    {
+      const x = -4.4, z = 7.0, t = g(x, z); b.set(Surf.Stone, PALE); b.box(x, t - 0.3, z + 0.25, 1.1, 0.42, 1.3, { round: true, jit: 0.04 });
+      b.set(Surf.Paint, 0x1d5138); b.lathe(x, z, [[0.16, t + 0.1], [0.13, t + 0.2], [0.1, t + 0.25], [0.1, t + 0.98], [0.14, t + 1.0], [0.14, t + 1.18], [0.09, t + 1.28], [0.02, t + 1.42]], 12);
+      b.bar([x, t + 0.82, z], [x, t + 0.8, z + 0.3], 0.04, 7); b.bar([x, t + 0.8, z + 0.3], [x, t + 0.68, z + 0.33], 0.035, 7); b.bar([x, t + 1.1, z - 0.05], [x, t + 1.16, z - 0.3], 0.025, 5); b.bar([x, t + 1.16, z - 0.3], [x, t + 0.5, z - 0.46], 0.022, 5);
+      b.set(Surf.Metal, 0x9aa0a4); b.lathe(x, z + 0.36, [[0.11, t + 0.12], [0.15, t + 0.4], [0.14, t + 0.4], [0.1, t + 0.18]], 12);
+      const [wx, wz] = o.world(x, z); colliders.push({ kind: 'cylinder', x: wx, z: wz, r: 0.3, y0: y - 1, y1: y + t + 1.3 }); spots.chores.push(stand(x + 0.15, z + 1.15, Math.PI));
+    }
+    // flags across the yard, from thatch to thatch
+    b.at(0, 0, 0, 0); b.set(Surf.Metal, 0x8a8678);
+    const FLAGS = [0x1f8a4c, 0xf3efe2, 0xe07b28, 0xf0c33c, 0x3f7fb5, 0xd9485a];
+    for (const [a, c] of [[W(4.3, 2.5, 1.7), W(8.3, 2.6, 5.3)], [W(-4.3, 2.5, 1.7), W(-8.4, 2.4, -1.3)], [W(4.3, 2.45, 1.75), W(4.4, 2.0, 9.2)]]) { const c9 = linen.bunting(a, c, 0.32, FLAGS); for (let k = 0; k < 12; k++) b.bar(c9[k], c9[k + 1], 0.008, 3); }
+    b.at(q.position.x, y, q.position.z, q.yaw);
+    const homes = new THREE.Group(), cloth = linen.mesh(shadows), ruin = o.mesh(mat, shadows);
+    homes.name = 'homes'; homes.add(b.mesh(mat, shadows), cloth.mesh); homes.visible = false;
+    object.add(ruin, homes); extra.push(cloth);
+    // the new walls wait underground until the houses stand
+    const walls = colliders.slice(first).map((w): [Collider, number, number] => [w, w.y0, w.y1]);
+    for (const [w] of walls) w.y0 = w.y1 = y - 500;
+    village = { ruin, homes, walls, mended: false };
   };
   const barrel = (b: Builder, y: number, x: number, z: number) => {
     const g = groundFor(b, y)(x, z);
@@ -1012,5 +1093,11 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     mesh.frustumCulled = false; mesh.renderOrder = 21;
     object.add(mesh);
   }
-  return { object, spots, colliders, glow, home, material: mat, dispose() { extra.forEach((e) => e.dispose()); mat.dispose(); object.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); } };
+  /** Thatch on, doors painted, fires lit: once the last lamp is */
+  const mend = (on: boolean) => {
+    if (!village || village.mended === on) return;
+    village.mended = on; village.ruin.visible = !on; village.homes.visible = on;
+    for (const [w, y0, y1] of village.walls) { w.y0 = on ? y0 : -500; w.y1 = on ? y1 : -500; }
+  };
+  return { mend, object, spots, colliders, glow, home, material: mat, dispose() { extra.forEach((e) => e.dispose()); mat.dispose(); object.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); } };
 }

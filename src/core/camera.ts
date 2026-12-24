@@ -8,6 +8,7 @@ import type { GameState, World } from './types';
 export type Shot = (t: number, position: THREE.Vector3, target: THREE.Vector3) => number | void;
 
 const BASE_FOV = 56;
+const shoulder = new THREE.Vector3();
 
 /** Follows the player, plays scenes, and moves smoothly from one to the other. */
 export class CameraRig {
@@ -16,6 +17,8 @@ export class CameraRig {
   /** Extra shake, decays by itself. */
   shake = 0;
   distance = 4.4;
+  /** Whoever she is talking to: while she stands with them the view keeps both in it. */
+  company: THREE.Vector3 | null = null;
 
   private shot: Shot | null = null;
   private shotTime = 0;
@@ -29,6 +32,9 @@ export class CameraRig {
   private fov = BASE_FOV;
   private focus = new THREE.Vector3();
   private aside = 0;
+  private together = 0;
+  private hand = 1;
+  private other = new THREE.Vector3();
   private mounted = 0;
   private afloat = 0;
   private focusReady = false;
@@ -110,6 +116,40 @@ export class CameraRig {
       c.updateProjectionMatrix();
     }
     c.updateMatrixWorld();
+  }
+
+  /** Over her shoulder at whoever she is talking to, from the side with more room. */
+  private talk(dt: number, speed: number): void {
+    const { company, state, other, colliders } = this;
+    const from = state.player.position;
+    const on = !!company && speed < 0.6 && this.idleLook > 0.6 && from.distanceToSquared(company) < 30;
+    this.together = damp(this.together, on ? 1 : 0, on ? 3.2 : 5, dt);
+    if (this.together < 0.002) {
+      this.together = 0;
+      return;
+    }
+    if (company) other.copy(company);
+    const yaw = Math.atan2(other.x - from.x, other.z - from.z);
+    const fx = Math.sin(yaw);
+    const fz = Math.cos(yaw);
+    // To her right is (-cos, sin). On a narrow screen stand further back.
+    const back = this.camera.aspect < 1 ? 2.5 : 1.75;
+    const place = (hand: number) => {
+      shoulder.set(from.x - fx * back - fz * 1.15 * hand, from.y + 1.75, from.z - fz * back + fx * 1.15 * hand);
+      return !colliders.blocks(shoulder.x, shoulder.y, shoulder.z, 0.25) && this.world.heightAt(shoulder.x, shoulder.z) < shoulder.y - 0.7;
+    };
+    if (this.together < 0.05) {
+      const near = -(this.position.x - from.x) * fz + (this.position.z - from.z) * fx > 0 ? 1 : -1;
+      this.hand = place(near) || !place(-near) ? near : -near;
+    }
+    if (!place(this.hand)) {
+      shoulder.set(from.x - fx * 0.2 - fz * 0.6 * this.hand, from.y + 1.7, from.z - fz * 0.2 + fx * 0.6 * this.hand);
+    }
+    this.wantPosition.lerp(shoulder, this.together);
+    shoulder.set(lerp(from.x, other.x, 0.72), Math.max(from.y, other.y) + 1.12, lerp(from.z, other.z, 0.72));
+    this.wantTarget.lerp(shoulder, this.together);
+    // So that she walks off the way the view already faces.
+    if (on) this.yaw = dampAngle(this.yaw, yaw, 3, dt);
   }
 
   private runShot(dt: number): number {
@@ -210,6 +250,7 @@ export class CameraRig {
       oy + Math.sin(this.pitch) * 2 + 0.12,
       oz + Math.cos(this.yaw) * 2 + Math.sin(this.yaw) * side,
     );
-    return BASE_FOV + clamp((speed - 5) / (gliding ? 16 : 10)) * (gliding ? 15 : 13);
+    this.talk(dt, speed);
+    return BASE_FOV - this.together * 9 + clamp((speed - 5) / (gliding ? 16 : 10)) * (gliding ? 15 : 13);
   }
 }

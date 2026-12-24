@@ -11,9 +11,11 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const [film, score, out] = process.argv.slice(2);
 if (!out) throw new Error('usage: cut.mjs <film folder> <score.wav> <trailer.mp4>');
 
-// Where each shot starts, in seconds. These sit on the music: the lamp catches at 9.6, the whale lands at 36.67, the tune comes home at 42.34.
-const cuts = [['storm', 0], ['path', 5], ['lamp', 9.6], ['heather', 13], ['winds', 17], ['seabed', 21], ['climb', 25], ['beams', 30], ['whale', 33.69], ['birds', 37.9], ['sunrise', 41], ['end', 46]];
-const FPS = 24, TITLE = 42.3;
+// Where each shot starts, in seconds. These sit on the music: the lamp catches at 9.62, the ball leaves the boot at 24.87 and finds the net at 25.82,
+// the dolphins land at 29.63 and 30.58, the whale at 36.78, and the whistle is at 43.35.
+const cuts = [['evening', 0], ['rainbow', 4.375], ['lamp', 8.19], ['session', 12], ['drum', 14.86], ['race', 17.72], ['puca', 21.05], ['goal', 24.39],
+  ['dolphins', 28.2], ['winds', 31.54], ['whale', 34.88], ['tomb', 38.69], ['sunrise', 42.5], ['end', 47]];
+const FPS = 24, TITLE = 43.1, END = cuts[cuts.length - 1][1];
 
 const list = [];
 for (let c = 0; c < cuts.length - 1; c++) {
@@ -40,6 +42,6 @@ await page.screenshot({ path: title, omitBackground: true });
 await browser.close();
 
 execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', listFile, '-loop', '1', '-framerate', String(FPS), '-i', title, '-i', score,
-  '-filter_complex', `[0:v]fps=${FPS},fade=in:st=0:d=0.5[a];[1:v]format=rgba,fade=in:st=${TITLE}:d=0.9:alpha=1[t];[a][t]overlay=shortest=1,fade=out:st=45.3:d=0.7,format=yuv420p[v]`,
-  '-map', '[v]', '-map', '2:a', '-t', '46', '-c:v', 'libx264', '-preset', 'medium', '-crf', '22', '-maxrate', '4M', '-bufsize', '8M', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out], { stdio: 'inherit' });
+  '-filter_complex', `[0:v]fps=${FPS},fade=in:st=0:d=0.5[a];[1:v]format=rgba,fade=in:st=${TITLE}:d=0.9:alpha=1[t];[a][t]overlay=shortest=1,fade=out:st=${END - 0.7}:d=0.7,format=yuv420p[v]`,
+  '-map', '[v]', '-map', '2:a', '-t', String(END), '-c:v', 'libx264', '-preset', 'medium', '-crf', '22', '-maxrate', '4M', '-bufsize', '8M', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out], { stdio: 'inherit' });
 console.log(out, `${(fs.statSync(out).size / 1e6).toFixed(1)} MB`);

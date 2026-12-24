@@ -1,0 +1,349 @@
+/** The eight who come over once the lamps can be seen from the mainland: who says what, when, and the small favours they ask. */
+import * as THREE from 'three';
+import { dampAngle } from '../core/math';
+import type { Ctx, GameState, Life, StoryLine, World } from '../core/types';
+import { favours, type Favour } from '../story/favours';
+import { people, type Person, type PersonId } from '../story/people';
+
+/** Asked of her, done but not told, told. */
+type Step = 'asked' | 'done' | 'told';
+interface Kept { met: PersonId[]; steps: Record<string, Step>; twist: string[]; turn: Record<string, number> }
+
+export interface FolkDeps {
+  world: World;
+  life: Life;
+  state: GameState;
+  say(lines: StoryLine[]): void;
+  /** On to the next line, for somebody who reads fast. */
+  next(): void;
+  speaking(): boolean;
+  read(card: { title: string; text: string; from?: string }): void;
+  toast(text: string): void;
+  /** A thing E can do at a place. `near` moves the place. */
+  offer(o: { position: THREE.Vector3; radius: number; rank: number; label(): string | null; act(): void; near?(): void; mounted?: boolean }): void;
+  /** Whoever the camera should keep in view with her. */
+  beside(who: THREE.Vector3 | null): void;
+  /** True while she is free to be talked to. */
+  free(): boolean;
+}
+
+const KEY = 'skerrylight:folk:';
+/** How near she has to stand. */
+const REACH = 3;
+const NEAR_HOME = 11;
+
+export class Folk {
+  private kept: Kept;
+  private talking: PersonId | null = null;
+  private lit = -1;
+  /** Seconds left before the race is called off, or 0. */
+  private racing = 0;
+  private leading = false;
+  private strayedOut = false;
+  private thorn: THREE.Vector3 | null;
+  private bench: THREE.Vector3 | null;
+  private wreck: THREE.Vector3 | null;
+  private summit: THREE.Vector3;
+  private village: THREE.Vector3 | null;
+  private strayed = new THREE.Vector3();
+  private dwell = 0;
+
+  constructor(private ctx: Ctx, private deps: FolkDeps) {
+    this.kept = load(ctx.seed);
+    const { world } = deps;
+    const data = world.object?.userData as { ruins?: { kind: string; position: { x: number; z: number } }[]; thorn?: { position: { x: number; z: number } } } | undefined;
+    const on = (p?: { x: number; z: number }) => (p ? new THREE.Vector3(p.x, world.heightAt(p.x, p.z), p.z) : null);
+    this.thorn = on(data?.thorn?.position);
+    this.bench = on(data?.ruins?.find((r) => r.kind === 'bench')?.position);
+    this.wreck = on(data?.ruins?.find((r) => r.kind === 'stern')?.position);
+    this.village = on(data?.ruins?.find((r) => r.kind === 'village')?.position);
+    this.summit = world.sites.lighthouses.find((l) => l.id === 'summit')!.base;
+    if (!deps.life.people) return;
+    this.offerTalk();
+    this.offerErrands();
+    this.listen();
+  }
+
+  /** Told, out of all there are. */
+  get told(): [number, number] {
+    return [this.possible.filter((f) => this.kept.steps[f.id] === 'told').length, this.possible.length];
+  }
+
+  /** What she has been asked and not yet done, for the menu. */
+  get asked(): string[] {
+    return this.possible.filter((f) => ['asked', 'done'].includes(this.kept.steps[f.id])).map((f) => (this.kept.steps[f.id] === 'done' ? `Tell ${called(f.who)}` : f.title));
+  }
+
+  /** Not every island has a wreck or an old bench. */
+  private get possible(): Favour[] {
+    const { people: folk } = this.deps.life;
+    if (!folk) return [];
+    return favours.filter(({ who, todo }) => folk.list.some((p) => p.id === who) && (
+      todo.kind === 'visit' ? todo.place === 'summit' || !!this.bench
+      : todo.kind === 'fetch' ? !!this.wreck
+      : todo.kind === 'race' ? !!folk.race && !!this.thorn
+      : todo.kind === 'lead' ? !!folk.ewe
+      : todo.kind === 'goal' ? !!this.deps.world.sites.pitch
+      : true));
+  }
+
+  private step(kind: Favour['todo']['kind'], place?: string): Favour | null {
+    return favours.find((f) => f.todo.kind === kind && (!place || (f.todo as { place?: string }).place === place) && this.kept.steps[f.id] === 'asked') ?? null;
+  }
+
+  private offerTalk(): void {
+    const { deps } = this;
+    for (const body of deps.life.people!.list) {
+      const who = people.find((p) => p.id === body.id)!;
+      deps.offer({
+        position: body.position, radius: REACH, rank: 0.5, mounted: true,
+        label: () => (!body.here || !deps.free() || this.racing > 0 ? null : this.talking === body.id && deps.speaking() ? 'Go on' : `Talk to ${who.called}`),
+        act: () => {
+          if (this.talking === body.id && deps.speaking()) deps.next();
+          else this.talk(who);
+        },
+      });
+    }
+  }
+
+  private talk(who: Person): void {
+    const { kept, deps } = this;
+    this.talking = who.id;
+    deps.beside(deps.life.people!.list.find((p) => p.id === who.id)!.position);
+    deps.life.people!.talk(who.id);
+    const favour = this.possible.find((f) => f.who === who.id);
+    const step = favour && kept.steps[favour.id];
+    let lines: StoryLine[];
+    let hers: StoryLine[] = [];
+    let after: (() => void) | undefined;
+    const turn = (kept.turn[who.id] = (kept.turn[who.id] ?? -1) + 1);
+    if (!kept.met.includes(who.id)) {
+      kept.met.push(who.id);
+      kept.turn[who.id] = -1;
+      lines = who.first;
+    } else if (favour && step === 'done') {
+      const odd = favour.twist && kept.twist.includes(favour.id);
+      lines = odd ? favour.twist!.lines : favour.thanks;
+      hers = favour.smile;
+      kept.steps[favour.id] = 'told';
+      after = () => {
+        const [n, of] = this.told;
+        deps.toast(n === of ? 'Every favour done' : `${n} of ${of} favours`);
+      };
+    } else if (favour && !step && deps.state.lit >= (favour.after ?? 0)) {
+      lines = favour.ask;
+      kept.steps[favour.id] = 'asked';
+      after = () => this.begin(favour);
+    } else if (favour && step === 'asked' && turn % 2 === 0) {
+      after = () => this.begin(favour);
+      lines = favour.twist?.when === 'saved' && kept.twist.includes(favour.id) ? favour.twist.lines : favour.nudge;
+    } else lines = this.chat(who, turn);
+    save(this.ctx.seed, kept);
+    this.speak(who, lines, hers, after);
+  }
+
+  /** What fits the hour or the company now and then, and otherwise the next thing they have not said. */
+  private chat(who: Person, turn: number): StoryLine[] {
+    const { state } = this.deps;
+    const { when } = who;
+    const day = state.dayTime % 1;
+    const fits = [
+      state.storm > 0.45 && when.storm, state.player.riding && when.pony, (day > 0.82 || day < 0.22) && when.night,
+      !!localStorageGet('skerrylight:colours') && when.colours,
+      state.dog.position.distanceTo(state.player.position) < 5 && when.dog,
+    ].filter((x): x is StoryLine[] => !!x);
+    if (fits.length && turn % 3 === 1) return fits[Math.floor(turn / 3) % fits.length];
+    const all = state.lit > 4 ? [...who.after, ...who.says] : who.says;
+    return all[Math.max(0, turn - Math.floor((turn + 1) / 3)) % all.length];
+  }
+
+  private speak(who: Person, theirs: StoryLine[], hers: StoryLine[] = [], after?: () => void): void {
+    const { deps, ctx } = this;
+    const body = deps.life.people!.list.find((p) => p.id === who.id)!;
+    const lines: StoryLine[] = theirs.map((l) => ({
+      ...l, who: who.called,
+      shown: () => {
+        deps.life.people!.speak(who.id, l.hold ?? 3.5);
+        ctx.events.emit('folk:say', { who: who.id, text: l.text, position: body.position });
+      },
+    }));
+    // The last word is hers, once they have gone back to what they were at.
+    hers.forEach((l, i) => lines.push(i ? l : { ...l, shown: () => deps.life.people!.talk(null) }));
+    if (after) lines[theirs.length - 1].gone = after;
+    deps.say(lines);
+  }
+
+  private begin(f: Favour): void {
+    const { deps } = this;
+    if (f.todo.kind === 'race') this.race(f);
+    if (f.todo.kind === 'lead' && !this.strayedOut) this.stray();
+  }
+
+  private done(f: Favour): void {
+    this.kept.steps[f.id] = 'done';
+    save(this.ctx.seed, this.kept);
+    this.deps.toast(`Tell ${called(f.who)}`);
+  }
+
+  private race(f: Favour): void {
+    const { people: folk } = this.deps.life;
+    this.racing = 90;
+    folk!.race!(this.thorn!, () => {
+      if (!this.racing) return;
+      this.racing = 0;
+      this.done(f);
+    });
+  }
+
+  /** Somewhere on the moor out of sight of him, where a ewe could have got to. */
+  private stray(): void {
+    const { deps, strayed } = this;
+    const { world, life } = deps;
+    const home = life.people!.list.find((p) => p.id === 'packie')!.position;
+    const rng = this.ctx.rng('folk/ewe');
+    for (let i = 0; i < 60; i++) {
+      const a = rng() * Math.PI * 2;
+      const d = 55 + rng() * 45;
+      strayed.set(home.x + Math.sin(a) * d, 0, home.z + Math.cos(a) * d);
+      strayed.y = world.heightAt(strayed.x, strayed.z);
+      const slope = Math.abs(world.heightAt(strayed.x + 2, strayed.z) - strayed.y) + Math.abs(world.heightAt(strayed.x, strayed.z + 2) - strayed.y);
+      if (['moor', 'meadow'].includes(world.biomeAt(strayed.x, strayed.z)) && slope < 1.2) break;
+    }
+    this.leading = false;
+    this.strayedOut = true;
+    life.people!.ewe!.stray(strayed.clone());
+  }
+
+  private offerErrands(): void {
+    const { deps, bench, wreck, summit } = this;
+    const { ewe } = deps.life.people!;
+    if (wreck) deps.offer({
+      position: wreck, radius: 5, rank: 5,
+      label: () => (this.step('fetch') ? 'Take the thole pin' : null),
+      act: () => this.finish(this.step('fetch')!),
+    });
+    if (bench) deps.offer({
+      position: bench, radius: 3.4, rank: 5,
+      label: () => (this.step('visit', 'bench') ? 'Look for the line' : null),
+      act: () => this.finish(this.step('visit', 'bench')!),
+    });
+    deps.offer({
+      position: summit, radius: 9, rank: 8,
+      label: () => (this.step('visit', 'summit') ? 'Read them the letter' : null),
+      act: () => this.finish(this.step('visit', 'summit')!),
+    });
+    if (ewe) deps.offer({
+      position: ewe.position, radius: 8, rank: 5,
+      label: () => (this.step('lead') && !this.leading ? 'Send Bosun round her' : null),
+      act: () => {
+        this.leading = true;
+        ewe.lead(true);
+      },
+    });
+  }
+
+  private finish(f: Favour): void {
+    if (f.card) this.deps.read(f.card);
+    if (f.done) this.deps.say(f.done);
+    this.done(f);
+  }
+
+  private listen(): void {
+    const { events } = this.ctx;
+    events.on('gaa:score', ({ kind }) => {
+      const f = this.step('goal');
+      if (!f) return;
+      if (kind === 'saved' && !this.kept.twist.includes(f.id)) this.kept.twist.push(f.id);
+      if (kind !== 'goal') return;
+      // Beaten in the end, however many were stopped first.
+      this.kept.twist = this.kept.twist.filter((id) => id !== f.id);
+      this.done(f);
+    });
+    events.on('photo:taken', ({ kind }) => {
+      const f = this.step('photo');
+      if (f && kind === 'eagle') this.done(f);
+    });
+    events.on('fish:land', ({ kind }) => {
+      const f = this.step('fish');
+      if (!f) return;
+      if (kind === 'boot') this.kept.twist.push(f.id);
+      this.done(f);
+    });
+  }
+
+  update(dt: number): void {
+    const { deps } = this;
+    const folk = deps.life.people;
+    if (!folk) return;
+    const { state } = deps;
+    if (state.lit !== this.lit) {
+      this.lit = state.lit;
+      folk.lit(state.lit);
+      // Asked on another day: she is still out there.
+      if (this.step('lead') && folk.ewe) this.stray();
+    }
+    this.racing = Math.max(0, this.racing - dt);
+    if (this.village && state.lit > 4 && deps.free() && !deps.speaking() && !this.kept.twist.includes('village') && this.village.distanceTo(state.player.position) < 34) {
+      this.kept.twist.push('village');
+      save(this.ctx.seed, this.kept);
+      deps.say([
+        { text: 'Roofs. There were no roofs here before.', hold: 3.6 },
+        { text: "Somebody's washing is out. Somebody has washing.", hold: 4 },
+      ]);
+    }
+    if (this.talking) {
+      const body = folk.list.find((p) => p.id === this.talking)!;
+      this.dwell = deps.speaking() ? 0 : this.dwell + dt;
+      const { position, velocity, riding } = state.player;
+      if (!riding && Math.hypot(velocity.x, velocity.z) < 0.5) {
+        state.player.yaw = dampAngle(state.player.yaw, Math.atan2(body.position.x - position.x, body.position.z - position.z), 5, dt);
+      }
+      if (this.dwell > 0.6) deps.beside(null);
+      if (this.dwell > 2.5 || body.position.distanceTo(state.player.position) > 9) {
+        this.talking = null;
+        this.dwell = 0;
+        deps.beside(null);
+        folk.talk(null);
+      }
+    }
+    if (this.leading && folk.ewe) {
+      const f = this.step('lead');
+      const home = folk.list.find((p) => p.id === 'packie')!.position;
+      if (!f) this.leading = false;
+      else if (folk.ewe.position.distanceTo(home) < NEAR_HOME) {
+        this.leading = false;
+        folk.ewe.lead(false);
+        this.finish(f);
+      }
+    }
+  }
+}
+
+const called = (id: PersonId): string => people.find((p) => p.id === id)!.called;
+
+function localStorageGet(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function load(seed: string): Kept {
+  const fresh: Kept = { met: [], steps: {}, twist: [], turn: {} };
+  try {
+    return { ...fresh, ...(JSON.parse(localStorageGet(KEY + seed) ?? '{}') as Partial<Kept>) };
+  } catch {
+    return fresh;
+  }
+}
+function save(seed: string, kept: Kept): void {
+  try {
+    localStorage.setItem(KEY + seed, JSON.stringify(kept));
+  } catch { /* storage is off: they will ask again tomorrow */ }
+}
+/** Starting again: nobody has met her yet. */
+export function forget(seed: string): void {
+  try {
+    localStorage.removeItem(KEY + seed);
+  } catch { /* storage is off: there is nothing to forget */ }
+}
