@@ -88,7 +88,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     events.on('beam:caught', (e) => { play('beam', 0.3, { room: 0.6 }); desk?.music.onCaught(e.index); }),
     events.on('shard:found', () => play('shard', 0.24, { room: 0.6, delay: 0.1 })),
     events.on('story:found', () => play('page', 0.3, { room: 0.08 })),
-    events.on('tide:turned', () => play('tide', 0.8, { room: 0.35 })),
+    events.on('tide:turned', () => { play('tide', 0.4, { room: 0.35 }); desk?.music.onTide(); }),
     events.on('ui:click', () => play('click', 0.12)),
     events.on('dog:bark', (e) => {
       if (e.kind === 'whine') place('whine', e.position, 0.32, 9, 0.2, vary(0.08));

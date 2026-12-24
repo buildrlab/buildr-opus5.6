@@ -336,6 +336,30 @@ export function soar(plan: RoundPlan, rng: Rng): Piece {
   return { notes: w.notes, length: SOAR_CHORDS.length * BAR + 1, bpm: 88 };
 }
 
+/**
+ * The stones have rung the whistle and the sea is leaving. Everyone plays the four notes back, slowly, but over a chord
+ * that is not home: that is being kept for later.
+ */
+export function recognised(tune: readonly number[], parts: readonly Part[], rng: Rng): Piece {
+  const w = new Writer(rng);
+  const under = [G, A, BM] as const;
+  tune.forEach((stone, i) => {
+    const n = STONE_NOTES[stone]!;
+    const at = [0, 1.5, 3, 6][i]!;
+    const beats = [1.6, 1.6, 3.1, 7][i]!;
+    w.put('piano', n, at, beats + 2, 0.72); w.put('piano', n + 12, at, beats + 2, 0.5);
+    if (parts.includes('concertina')) w.put('concertina', n, at, beats, 0.6);
+    if (parts.includes('harp')) { w.put('harp', n, at, 4, 0.7); w.put('harp', n - 12, at + 0.12, 4, 0.55); }
+    if (parts.includes('cello')) w.put('cello', n - 12, at, beats, 0.8);
+    const c = i < 3 ? under[i]! : BM;
+    w.put('piano', c.bass, at, beats + 1, 0.6);
+    if (i === 2) w.put('drum', 1, at, 1, 0.5);
+  });
+  w.put('drum', 1, 6, 2, 0.8);
+  w.harp([BM, BM, G9], 6, 0.5, 1);
+  return { notes: w.notes, length: 17, bpm: 66 };
+}
+
 /** Feet on the ground again. */
 export function landing(parts: readonly Part[], rng: Rng): Piece {
   const w = new Writer(rng);

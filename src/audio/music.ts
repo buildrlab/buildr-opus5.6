@@ -5,7 +5,10 @@ import { LIGHT_IDS, type GameState, type Sites } from '../core/types';
 import type { Bank } from './bank';
 import { LAMP_CATCHES, WHISTLE_LAST } from './dsp';
 import type { Mixer } from './mixer';
-import { PARTS, arrival, comingHome, gathering, landing, crossing, drift, lastRound, remembering, round, soar, type Instrument, type Note, type Part, type Piece } from './score';
+import {
+  PARTS, arrival, comingHome, crossing, drift, gathering, landing, lastRound, recognised, remembering, round, soar,
+  type Instrument, type Note, type Part, type Piece,
+} from './score';
 
 /** How each player sits in the mix. `tail` is how long the sound takes to leave when the note
  * stops; `early` makes up for how slowly bows and voices begin. */
@@ -198,6 +201,14 @@ export class Music {
     }
   }
 
+  onTide() {
+    if (this.busy) return;
+    this.fade(0.8);
+    this.ceremony = true;
+    // After the last stone has had its say.
+    this.begin(recognised(this.tune, this.parts(), this.rng), this.mixer.ac.currentTime + 1.4);
+  }
+
   /** A beam has found its mark. */
   onCaught(index: number) {
     if (this.busy) return;
@@ -223,8 +234,7 @@ export class Music {
   onWhistle(at: number) {
     const t = this.take;
     const landing = at + WHISTLE_LAST;
-    if (this.phase === 'waiting' || (this.phase === 'last' && t && at > t.start + t.piece.gap! * t.beat - 0.6)) {
-      if (this.phase === 'last') this.events.emit('ending:gap', {});
+    if (this.phase === 'waiting') {
       this.phase = 'answered';
       this.resolveAt = landing;
       this.begin(comingHome(this.tune, this.rng), landing, 'home');
@@ -320,7 +330,7 @@ export class Music {
     else if (sites) {
       if (state.lit === 3 && state.tide > -1 && sites.chimes[0]) {
         const near = Math.max(0, 1 - this.mixer.distance(sites.chimes[0].position) / 60);
-        level *= 1 - 0.85 * Math.min(1, near * 2.2);
+        if (!this.ceremony) level *= 1 - 0.85 * Math.min(1, near * 2.2);
         this.holding = near > 0.25;
       }
     }
