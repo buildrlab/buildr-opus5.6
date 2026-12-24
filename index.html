@@ -6268,7 +6268,7 @@ ${Vy}`).replace(`#include <color_fragment>`,`#include <color_fragment>
         }
         if (aSnow > 0.01 && aRoom.w < 0.5 && (sf < 5.5 || sf > 7.5) && sf < 10.5) { // a dusting, thickest where nothing sheds it
           float fall = texture2D(tNoise, vWP.xz * 0.21).r * 0.55 + texture2D(tNoise, vWP.xz * 1.7).a * 0.45;
-          float lie = smoothstep(0.34, 0.72, bn.y) * smoothstep(1.8, 3.4, vWP.y) * smoothstep(0.80 - 0.46 * aSnow, 1.10 - 0.36 * aSnow, fall + 0.10 * bn.y) * (1.0 - skTomb(vWP).z);
+          float lie = smoothstep(0.34, 0.72, bn.y) * smoothstep(1.8, 3.4, vWP.y) * smoothstep(0.60 - 0.46 * aSnow, 0.94 - 0.36 * aSnow, fall + 0.10 * bn.y) * (1.0 - skTomb(vWP).z);
           bc = mix(bc, vec3(0.80, 0.84, 0.90) * (0.92 + 0.16 * fall), lie * 0.92);
         }
         bc *= mix(1.0, 0.76, aStorm);
@@ -6643,8 +6643,12 @@ ${X2}
 
         if (aSnow > 0.01) { // snow: more of it the higher you go, caught in the hollows, with the grass coming through
           float hi = smoothstep(5.0, 62.0, vW.y + (n2 - 0.5) * 26.0), fine = texture2D(tNoise, vW.xz * 1.1).a * 0.5 + gr * 0.5;
-          float lie = aSnow * (0.26 + 0.42 * hi) * smoothstep(0.66, 0.90, wn.y + (fine - 0.5) * 0.10) * smoothstep(5.0, 11.0, vW.y);
-          lie = smoothstep(1.02 - lie, 1.30 - lie * 0.85, n2 * 0.34 + fine * 0.46 + (1.0 - cav) * 0.12 + 0.22);
+          float top = smoothstep(34.0, 96.0, vW.y + (n2 - 0.5) * 40.0), above = smoothstep(5.0, 13.0, vW.y);
+          // a hard frost over everything first, so that the white sits on winter grass and not on June's
+          float grey = dot(col, vec3(0.30, 0.58, 0.12));
+          col = mix(col, vec3(0.90, 0.99, 1.02) * grey + vec3(0.030, 0.036, 0.044), min(0.72, aSnow * (0.52 + 0.5 * hi)) * above * (1.0 - mown) * (1.0 - sd) * (1.0 - 0.6 * pt));
+          float lie = min(1.0, aSnow * (0.30 + 0.42 * hi + 0.95 * top)) * smoothstep(mix(0.66, 0.40, top), mix(0.90, 0.68, top), wn.y + (fine - 0.5) * 0.16) * above;
+          lie = smoothstep(1.02 - lie, 1.36 - lie * 0.85, n2 * 0.34 + fine * 0.46 + (1.0 - cav) * 0.12 + 0.22);
           lie *= (1.0 - mown) * (1.0 - sd) * (1.0 - 0.75 * pt) * smoothstep(3.0, 9.0, gp.z);
           col = mix(col, vec3(0.76, 0.81, 0.88) * (0.90 + 0.20 * fine), lie * 0.86);
         }
@@ -7016,7 +7020,7 @@ uniform sampler2D tNoise; varying vec2 vQ; varying float vA, vR; varying vec3 vP
   ${e===6?`if (position.y > 3.5) vCol = vec3(0.92, 0.60, 0.05); else if (position.y < 1.5) vCol = mix(vec3(0.075, 0.150, 0.035), vec3(0.19, 0.30, 0.08), position.y);`:``}`}
   ${e===0?`vCol = mix(vCol, vec3(0.150, 0.235, 0.050) * (0.62 + 0.62 * t), 0.7 * smoothstep(4.0, -2.0, skField(root)));`:``}
   ${e===0?`vCol = mix(vCol, vec3(0.122, 0.180, 0.052) * (0.70 + 0.55 * t), mown);`:``}
-  ${e===5||e===4?``:`if (aSnow > 0.01) vCol = mix(vCol, vec3(0.66, 0.70, 0.76), aSnow * (0.25 + 0.60 * smoothstep(8.0, 60.0, y)) * smoothstep(5.0, 11.0, y) * step(0.45, fract(aSeed.z * 5.7)) * ${e===0?`(1.0 - mown) * smoothstep(0.45, 1.0, t)`:`0.45`});`}
+  ${e===5||e===4?``:`if (aSnow > 0.01) { vCol = mix(vCol, vec3(0.90, 0.99, 1.02) * dot(vCol, vec3(0.30, 0.58, 0.12)) + vec3(0.030, 0.036, 0.044), min(0.72, aSnow * (0.52 + 0.5 * smoothstep(5.0, 62.0, y))) * smoothstep(5.0, 13.0, y)${e===0?` * (1.0 - mown)`:` * 0.7`}); vCol = mix(vCol, vec3(0.66, 0.70, 0.76), aSnow * (0.25 + 0.60 * smoothstep(8.0, 60.0, y)) * smoothstep(5.0, 11.0, y) * step(0.45, fract(aSeed.z * 5.7)) * ${e===0?`(1.0 - mown) * smoothstep(0.45, 1.0, t)`:`0.45`}); }`}
   vCol *= mix(vec3(0.42, 0.46, 0.50), vec3(1.0), texture2D(tGround, skTex(root)).a);
   vThin = ${e===2||e===6?`position.y > 1.5 ? 0.7 : 0.3`:e===5?`0.0`:e===4?`0.5`:`t`};
 `,P3=class{ctx;heathAt;heightAt;object=new z;layers=[];bloom={value:0};fwd=new R;view=new ef;m4=new da;box=new fs;constructor(e,t,n,r){this.ctx=e,this.heathAt=n,this.heightAt=r;let i=e.rng(`world/plants`),a=e.quality,o=(e,t,n)=>({high:e,medium:t,low:n})[a],s=a===`high`,c=a===`low`,l=[{size:o(36,30,24),count:o(7600,4800,5e3),geo:Q4(c?1:5,2,c?0:.13,i),kind:0,height:.52,width:o(.02,.026,.045),thin:o(14,14,10)},{size:o(96,84,64),count:o(15e3,9500,4200),geo:Q4(4,1,.34,i),kind:0,height:.62,width:o(.062,.068,.08),thin:26},{size:o(300,220,150),count:o(26e3,11e3,3e3),geo:Q4(3,1,.9,i),kind:0,height:.85,width:o(.13,.15,.2),thin:60},{size:o(110,90,60),count:o(8e3,4600,1500),geo:Q4(c?5:9,1,.42,i),kind:1,height:.46,width:o(.055,.06,.09),thin:o(22,20,14),inner:c?0:8},{size:o(80,70,44),count:o(4800,2600,500),geo:$4(3,i),kind:2,height:.36,width:.02,thin:.01,inner:c?0:11}];c||l.push({size:s?15:13,count:s?4e3:2100,geo:Q4(6,3,.11,i),kind:0,height:.4,width:.014,thin:6},{size:s?19:17,count:s?1250:800,geo:O3(s?11:9,s?7:6,i),kind:3,height:.36,width:s?.019:.022,thin:7},{size:27,count:s?620:420,geo:j3(3,i),kind:6,height:.34,width:.02,thin:.01},{size:s?16:14,count:s?1300:700,geo:k3(s?7:5,i),kind:4,height:.05,width:.02,thin:.01},{size:s?20:16,count:s?900:500,geo:A3(i),kind:5,height:.045,width:.02,thin:.01});for(let e of l)this.add(e,t,i);this.object.name=`plants`}add(e,t,n){let r=new Float32Array(e.count*4),i=Math.ceil(Math.sqrt(e.count));for(let t=0;t<e.count;t++)r[t*4]=(t%i+n())/i,r[t*4+1]=(Math.floor(t/i)+n())/i,r[t*4+2]=n(),r[t*4+3]=n();let a=this.ctx.quality===`low`?1:e.size>60?6:5,o=Array.from({length:a*a},()=>[]);for(let t=0;t<e.count;t++)o[Math.min(a-1,Math.floor(r[t*4+1]*a))*a+Math.min(a-1,Math.floor(r[t*4]*a))].push(t);let s=new Float32Array(r.length),c=new Ev(s,4),l=0,u=o.map((t,n)=>{let i=new Tv;for(let t of[`position`,`aOff`,`aBell`])e.geo.hasAttribute(t)&&i.setAttribute(t,e.geo.getAttribute(t));i.setIndex(e.geo.getIndex()),i.setAttribute(`aSeed`,new rl(c,4,l*4)),i.instanceCount=t.length;for(let e of t){for(let t=0;t<4;t++)s[l*4+t]=r[e*4+t];l++}return{g:i,n:t.length,x:(n%a+.5)/a,z:(Math.floor(n/a)+.5)/a}}),d={...t,uSize:{value:e.size},uCentre:{value:new L},uHeight:{value:e.height},uWidth:{value:e.width},uThin:{value:e.thin},uInner:{value:e.inner??0},uBloom:this.bloom,uPlayer:this.ctx.uniforms.uPlayer,uDog:this.ctx.uniforms.uDog},f=new n1({side:2}),p=e.kind;f.customProgramCacheKey=()=>`plants${p}`,f.onBeforeCompile=e=>{Object.assign(e.uniforms,d),e.vertexShader=e.vertexShader.replace(`#include <common>`,`#include <common>
