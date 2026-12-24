@@ -3,13 +3,14 @@
  * waits. The four notes missing from it are the player's whistle.
  */
 import type { Rng } from '../core/rng';
+import type { Singer, Syllable } from './throat';
 
 /** In the order the lights bring them. The piano is the player's own memory of the tune and is there from the start. */
 export const PARTS = ['concertina', 'harp', 'cello', 'glass', 'voice'] as const;
 export type Part = (typeof PARTS)[number];
 /** Who else turns up when there is a session. The bodhran's `midi` is a stroke: 1 low, 2 high, 3 on the rim. */
 export type Player = 'tin' | 'fiddle' | 'flute' | 'pipes' | 'drones' | 'bouzouki' | 'bodhran';
-export type Instrument = Part | Player | 'piano' | 'drum' | 'whistle' | 'far-whistle';
+export type Instrument = Part | Player | Singer | 'piano' | 'drum' | 'whistle' | 'far-whistle';
 
 export interface Note {
   /** Beats from the start of the piece. */
@@ -26,6 +27,8 @@ export interface Note {
   line?: boolean;
   /** In the same bow or breath as the note before. */
   join?: boolean;
+  /** What a singer does with their mouth. */
+  say?: Pick<Syllable, 'on' | 'vowel' | 'to' | 'end'>;
   /** An open string left ringing beside it. */
   open?: number;
 }
@@ -39,6 +42,8 @@ export interface Piece {
   bpm: number;
   /** An old tune, played for its own sake, and what kind. */
   session?: 'air' | 'jig' | 'reel' | 'hornpipe' | 'polka' | 'row';
+  /** Sung, not played. */
+  song?: boolean;
   /** The old tunes in it, by name, and the beat each one starts on. */
   titles?: { at: number; name: string; /** The note it comes to rest on, down in the bass. */ home: number }[];
   /** Who has the tune, the one who started it first. */

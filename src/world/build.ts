@@ -4,7 +4,7 @@ import { ATM, LAND } from './glsl';
 import type { Rand } from './noise';
 
 /** What a surface is made of; the shader paints each differently. */
-export const enum Surf { Paint = 0, Stone = 1, Wash = 2, Wood = 3, Metal = 4, Slate = 5, Glow = 6, Pane = 7, Thatch = 8, Lime = 9 }
+export const enum Surf { Paint = 0, Stone = 1, Wash = 2, Wood = 3, Metal = 4, Slate = 5, Glow = 6, Pane = 7, Thatch = 8, Lime = 9, Turf = 10 }
 
 export const rgb = (hex: number): [number, number, number] => {
   const c = new THREE.Color(hex);
@@ -27,8 +27,11 @@ export class Builder {
   surf: Surf = Surf.Stone;
   /** For Surf.Glow: which tower lights it (0..4) */
   glow = 0;
+  /** Stone that moss hardly takes to: the shader reads it from the surface number */
+  basalt = false;
 
-  constructor(readonly r: Rand) {}
+  /** `coarse` for phones: fewer sides to a boulder, and stones without their worn tops */
+  constructor(readonly r: Rand, private coarse = false) {}
 
   get triangles() { return this.pos.length / 9; }
 
@@ -45,7 +48,7 @@ export class Builder {
     this.pos.push(this.ox + p[0] * this.c + p[2] * this.s, this.oy + p[1], this.oz - p[0] * this.s + p[2] * this.c);
     this.nor.push(n[0] * this.c + n[2] * this.s, n[1], -n[0] * this.s + n[2] * this.c);
     this.col.push(this.color[0] * shade, this.color[1] * shade, this.color[2] * shade);
-    this.sur.push(this.surf + (this.surf === Surf.Glow || this.surf === Surf.Pane ? this.glow * 0.1 : 0));
+    this.sur.push(this.surf + (this.surf === Surf.Glow || this.surf === Surf.Pane ? this.glow * 0.1 : this.basalt && this.surf === Surf.Stone ? 0.03 : 0));
   }
   tri(a: number[], b: number[], c: number[], shade = 1, na?: number[], nb?: number[], nc?: number[]) {
     let n = na;
@@ -114,6 +117,20 @@ export class Builder {
     for (const i of [0, 1, 2, 0, 2, 3]) this.vert(P[k[i]], N[i], shade, E[i][0], E[i][1]);
   }
 
+  /** Slice of the top of a column: the shader darkens the joint along the far side, b to c */
+  cap(a: number[], b: number[], c: number[], na: number[], nb: number[], nc: number[], shade: number) {
+    const unit = (n: number[]) => { const l = 1 / Math.hypot(n[0], n[1], n[2]); return [n[0] * l, n[1] * l, n[2] * l]; };
+    this.vert(a, na, shade * 1.06); this.vert(b, unit(nb), shade * 0.94, 0.97, 0); this.vert(c, unit(nc), shade * 0.94, 0.97, 0);
+  }
+  /** One hewn face, bottom left round to top left, of a stone about `mid`; `cut` shows the joints above and below it */
+  stone(a: number[], b: number[], c: number[], d: number[], mid: number[], shade: number, cut = true) {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+    let n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; const l = 1 / (Math.hypot(n[0], n[1], n[2]) || 1); n = n.map((q) => q * l);
+    const P = [a, b, c, d], e = cut ? 1 : 0.4, E = [[-1, -e], [1, -e], [1, e], [-1, e]];
+    const N = P.map((p) => { const m = [p[0] - mid[0], 0, p[2] - mid[2]], k = 0.55 / (Math.hypot(m[0], m[2]) || 1), q = [n[0] + m[0] * k, n[1], n[2] + m[2] * k], t = 1 / Math.hypot(q[0], q[1], q[2]); return q.map((w) => w * t); });
+    for (const i of [0, 1, 2, 0, 2, 3]) this.vert(P[i], N[i], shade, E[i][0], E[i][1]);
+  }
+
   /** Box centred on x,z with its base at y. jit moves the corners, tilt/turn rotate it. */
   box(x: number, y: number, z: number, w: number, h: number, d: number, o: { jit?: number; turn?: number; tilt?: number; roll?: number; shade?: number; taper?: number; round?: boolean; worn?: boolean } = {}) {
     const { jit = 0, turn = 0, tilt = 0, roll = 0, shade = 1, taper = 1 } = o, r = this.r;
@@ -127,7 +144,7 @@ export class Builder {
       P.push([x + px * ct + pz * st, y + py, z - px * st + pz * ct]);
     }
     const mid = [0, 1, 2].map((i) => P.reduce((s, p) => s + p[i], 0) / 8);
-    if (o.worn) {
+    if (o.worn && !this.coarse) {
       // the top is worn down: its corners are cut back and it bulges a little between them
       const cut = Math.min(w, d, h * 1.4) * 0.24, T = [2, 3, 6, 7].map((k) => P[k]), m = [0, 1, 2].map((i) => (T[0][i] + T[1][i] + T[2][i] + T[3][i]) / 4), up = [0, 1, 2].map((i) => m[i] - (P[0][i] + P[1][i] + P[4][i] + P[5][i]) / 4), ul = Math.hypot(...up) || 1;
       for (const k of [2, 3, 6, 7]) {
@@ -254,7 +271,7 @@ export class Builder {
 
   /** A weathered boulder: bulges and worn ledges, rounded shading, dark where it beds into the ground. */
   rock(x: number, y: number, z: number, w: number, h: number, d: number, shade = 1) {
-    const r = this.r, big = Math.min(1, w / 1.6), huge = Math.max(0, Math.min(1, w - 1.1)), seg = Math.round(7 + 7 * big + 5 * huge), rings = Math.round(4 + 4 * big + 2 * huge), turn = r() * 6.28;
+    const r = this.r, big = Math.min(1, w / 1.6), huge = Math.max(0, Math.min(1, w - 1.1)), fine = this.coarse ? 0.6 : 1, seg = Math.round((7 + 7 * big + 5 * huge) * fine), rings = Math.round((4 + 4 * big + 2 * huge) * fine), turn = r() * 6.28;
     const f = [r() * 6, r() * 6, r() * 6, r() * 6], cut = [r() * 6.28, r() * 6.28], P: number[][][] = [], N: number[][][] = [];
     for (let j = 0; j <= rings; j++) {
       const a = (j / rings) * Math.PI * 0.64, row: number[][] = [];
@@ -333,18 +350,20 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           bc = mix(bc, vec3(0.23, 0.19, 0.15), run * 0.35 * (1.0 - aRoom.w));
           bc = mix(bc, vec3(0.30, 0.28, 0.26), smoothstep(0.66, 0.70, nb * 0.6 + na * 0.4) * 0.7 * (1.0 - aRoom.w));
         } else if (sf < 1.5) { // stone: lichen on top and to the weather
+          float bas = step(1.015, vSurf); // basalt
           vec2 ed = abs(vEdge) + (texture2D(tNoise, tq * 0.20).r - 0.5) * 0.12;
           bc *= 1.0 - 0.72 * smoothstep(0.76, 1.06, length(pow(max(ed, 0.0), vec2(5.0))) * 0.9 + 0.12);
           float fine = texture2D(tNoise, tq * 1.3).a;
           bc *= 0.80 + 0.40 * (nb * 0.5 + fine * 0.5);
-          float dry = 1.0 - aRoom.w, li = smoothstep(0.55, 0.68, na * 0.7 + nb * 0.3) * dry; // nothing grows on stone indoors
+          float dry = (1.0 - aRoom.w) * (1.0 - skTomb(vWP).z), li = smoothstep(0.55, 0.68, na * 0.7 + nb * 0.3) * dry; // nothing grows on stone indoors
           bc = mix(bc, vec3(0.42, 0.42, 0.36), li * 0.32);
           bc = mix(bc, vec3(0.46, 0.30, 0.08), smoothstep(0.64, 0.72, texture2D(tNoise, tq * 0.11 + 0.4).r * 0.75 + nb * 0.25) * 0.42 * dry);
           { // weed and wet below the tide line
             float hi = vWP.y + (nb - 0.5) * 0.7, weed = smoothstep(0.42, 0.02, hi) * smoothstep(0.30, 0.55, fine * 0.5 + nb * 0.5);
             bc *= mix(1.0, 0.50, smoothstep(0.85, 0.45, hi));
             bc = mix(bc, mix(vec3(0.055, 0.060, 0.018), vec3(0.085, 0.120, 0.022), fine), weed * 0.85); }
-          bc = mix(bc, vec3(0.12, 0.17, 0.045), step(0.9, vWP.y) * smoothstep(0.45, 0.92, soft.y + (nb - 0.5) * 0.5) * smoothstep(0.38, 0.56, na) * mix(0.28, 0.85, smoothstep(1.7, 3.2, vWP.y)) * dry);
+          bc = mix(bc, vec3(0.12, 0.17, 0.045), step(0.9, vWP.y) * smoothstep(0.45, 0.92, soft.y + (nb - 0.5) * 0.5) * smoothstep(0.38, 0.56, na) * mix(0.28, 0.85, smoothstep(1.7, 3.2, vWP.y)) * dry * (1.0 - bas * 0.72));
+          bc = mix(bc, vec3(0.40, 0.41, 0.38), bas * smoothstep(0.64, 0.76, texture2D(tNoise, tq * 0.7 + 0.7).a * 0.6 + na * 0.4) * smoothstep(0.5, 0.9, soft.y) * smoothstep(1.2, 2.4, vWP.y) * 0.5); // pale lichen in coins
         } else if (sf < 2.5) { // limewash over coursed blocks
           vec2 bk = vec2(tq.x / 0.85 + floor(tq.y / 0.42) * 0.5, tq.y / 0.42);
           vec2 fb = abs(fract(bk) - 0.5);
@@ -363,6 +382,12 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
         } else if (sf < 5.5) {
           float rowl = smoothstep(0.40, 0.5, abs(fract(vWP.y / 0.22) - 0.5));
           bc *= (0.8 + 0.4 * nb) * (1.0 - 0.35 * rowl);
+        } else if (sf > 9.5) { // close turf over a mound
+          float tb = texture2D(tNoise, vWP.xz * vec2(5.1, 1.9)).a * 0.6 + texture2D(tNoise, vWP.zx * vec2(4.3, 1.4) + 0.4).a * 0.4, tm = texture2D(tNoise, vWP.xz * 0.061).r, td = texture2D(tNoise, vWP.xz * 0.55 + 0.2).g;
+          vec3 tc = mix(vec3(0.098, 0.168, 0.034), vec3(0.168, 0.232, 0.055), smoothstep(0.25, 0.75, tm * 0.8 + td * 0.2));
+          tc *= 1.0 + smoothstep(48.0, 5.0, distance(vWP, cameraPosition)) * 1.5 * (tb - 0.5) + 0.16 * (td - 0.5);
+          tc = mix(tc, vec3(0.62, 0.60, 0.50), smoothstep(0.775, 0.80, texture2D(tNoise, vWP.xz * 2.7).a) * smoothstep(26.0, 9.0, distance(vWP, cameraPosition)) * 0.8); // daisies
+          bc *= tc;
         } else if (sf > 8.5) { // limewash, coat over coat on rubble: soft lumps, no joints
           float lump = texture2D(tNoise, tq * 0.30).r * 0.65 + texture2D(tNoise, tq * 0.75 + 0.3).r * 0.35, slope = lump - texture2D(tNoise, tq * 0.30 + vec2(0.012, 0.03)).r * 0.65 - texture2D(tNoise, tq * 0.75 + 0.3 + vec2(0.012, 0.03)).r * 0.35;
           bc *= (0.93 + 0.12 * lump) * (1.0 + clamp(slope * 1.1, -0.16, 0.10));

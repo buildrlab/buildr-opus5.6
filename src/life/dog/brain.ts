@@ -43,6 +43,9 @@ const m1 = new THREE.Matrix4();
 const ONE = new THREE.Vector3(1, 1, 1);
 const fwd = (yaw: number, out: THREE.Vector3) => out.set(Math.sin(yaw), 0, Math.cos(yaw));
 
+/** Highest wall he will go over, metres. */
+const HURDLE = 1.05;
+
 /** Ways to try at a steep edge, straight on first. */
 const LEDGE = [0, -0.7, 0.7, -1.4, 1.4];
 
@@ -188,7 +191,8 @@ export class DogBrain {
     if (this.cmd.do === 'guard') this.post = this.cmd;
     else if (this.cmd.do !== 'dive') this.post = null;
     if (this.cmd.do === 'dive') this.spring(this.cmd.at, this.cmd.seconds);
-    else this.endLeap();
+    else if (!this.over) this.endLeap();
+    if (this.cmd.do === 'ride' || this.cmd.do === 'dive') this.over = null;
     this.cmdT = 0;
     this.setStage('start');
     this.arrived = false;
@@ -261,6 +265,7 @@ export class DogBrain {
 
   update(dt: number, st: GameState) {
     this.time += dt;
+    this.stTide = st.tide;
     this.cmdT += dt;
     this.stageT += dt;
     this.idleT += dt;
@@ -376,6 +381,9 @@ export class DogBrain {
       look = 1;
     }
     if (this.howlT >= 0) this.howl(dt);
+
+    if (P.play?.move === 'dance' && gap < 8) look = this.watchDancing(dt, P);
+    else this.beat = 0;
 
     // One long look over his shoulder at what he has done.
     if (this.backT > 0) {
@@ -1508,6 +1516,7 @@ export class DogBrain {
     const pos = b.position;
     const P = st.player;
     if (this.cmd.do === 'ride' || (this.cmd.do === 'dive' && this.stage !== 'landed')) return;
+    if (this.over) return this.clearing(dt);
     let wantV = 0;
     let wantYaw = b.yaw;
     if (this.hasGoal) {
@@ -1529,6 +1538,7 @@ export class DogBrain {
           gz += -ux * push * Math.min(d, 2);
         }
         this.avoid(dt, st, d);
+        if (this.jumps() && this.takeOff(Math.atan2(gx, gz), d)) return this.clearing(dt);
         wantYaw = Math.atan2(gx, gz) + this.detour;
         wantV = Math.min(this.goalSpeed, Math.sqrt(2 * 7 * Math.max(0, d - this.stop)) + 0.25);
       }
@@ -1619,6 +1629,117 @@ export class DogBrain {
       this.catchUp(st);
   }
 
+  // ---- over walls ---------------------------------------------------------------
+
+  /** Mid-leap: where from and to, how long it takes, and how high its middle is above the line between. */
+  private over: { t: number; time: number; from: THREE.Vector3; to: THREE.Vector3; crest: number; landed: number } | null = null;
+  private hurdled = 0;
+  private jumps(): boolean {
+    const d = this.cmd.do;
+    return !this.aloft && this.body.swim < 0.2 && (d === 'follow' || d === 'lead' || d === 'fetch' || d === 'dig');
+  }
+  /** Is there a wall in front that he can clear, with somewhere to land? If so he is on his way. */
+  private takeOff(yaw: number, far: number): boolean {
+    const b = this.body;
+    const p = b.position;
+    if (this.time - this.hurdled < 0.5 || Math.abs(wrapAngle(yaw - b.yaw)) > 0.6) return false;
+    const s = Math.sin(yaw);
+    const c = Math.cos(yaw);
+    // The faster he comes the further off he takes it.
+    const reach = 0.5 + Math.min(1.1, this.speed * 0.13);
+    let top = -Infinity;
+    let first = 0;
+    let last = 0;
+    for (let d = 0.3; d <= reach + 1.6; d += 0.1) {
+      const x = p.x + s * d;
+      const z = p.z + c * d;
+      let hit = false;
+      for (const col of this.near) {
+        if (col.y1 < p.y + 0.28 || col.y0 > p.y + 1.2 || !insideCollider(col, x, z, 0.12)) continue;
+        if (col.y1 - p.y > HURDLE) return false;
+        top = Math.max(top, col.y1);
+        hit = true;
+      }
+      if (hit) {
+        first ||= d;
+        last = d;
+      } else if (first && d > last + 0.3) break;
+    }
+    if (!first || first > reach || last > reach + 1.4 || first > far) return false;
+    const land = last + 0.55 + Math.min(0.9, this.speed * 0.1);
+    v2.set(p.x + s * land, 0, p.z + c * land);
+    v2.y = this.world.heightAt(v2.x, v2.z);
+    if (Math.abs(v2.y - p.y) > 1.3 || v2.y < this.stTide - 0.4) return false;
+    if (this.near.some((col) => col.y1 > v2.y + 0.28 && col.y0 < v2.y + 0.8 && insideCollider(col, v2.x, v2.z, 0.3))) return false;
+    // Over the middle of the wall his belly has to be above it.
+    const k = clamp((first + last) / 2 / land, 0.25, 0.75);
+    const crest = Math.max(0.3, (top - 0.2 - lerp(p.y, v2.y, k)) / (4 * k * (1 - k)));
+    this.over = {
+      t: 0,
+      time: 2 * Math.sqrt((2 * crest) / 9.8),
+      from: p.clone(),
+      to: v2.clone(),
+      crest,
+      landed: Math.max(3.4, Math.min(this.speed, 8)),
+    };
+    b.yawRate = 0;
+    this.detour = 0;
+    return true;
+  }
+  private clearing(dt: number): void {
+    const o = this.over!;
+    const b = this.body;
+    const W = b.want;
+    o.t = Math.min(1, o.t + dt / o.time);
+    const { t } = o;
+    b.yaw = wrapAngle(b.yaw + wrapAngle(Math.atan2(o.to.x - o.from.x, o.to.z - o.from.z) - b.yaw) * (1 - Math.exp(-16 * dt)));
+    b.position.x = lerp(o.from.x, o.to.x, t);
+    b.position.z = lerp(o.from.z, o.to.z, t);
+    // The body rides on the ground under it; the leap is measured from there.
+    const ground = this.world.heightAt(b.position.x, b.position.z);
+    b.air = Math.max(0, lerp(o.from.y, o.to.y, t) + 4 * o.crest * t * (1 - t) - ground);
+    b.leap = Math.min(smooth(0, 0.16, t), 1 - smooth(0.84, 1, t));
+    b.leapPitch = clamp((1 - 2 * t) * (0.35 + o.crest * 0.3), -0.55, 0.55);
+    b.leapRoll = 0;
+    b.speed = this.speed = Math.hypot(o.to.x - o.from.x, o.to.z - o.from.z) / o.time;
+    Object.assign(W, { flex: 0.12 * Math.sin(Math.PI * t), neckOut: 0.2, ears: lerp(-0.4, 0.8, t), tail: 0.9, jaw: 0.3 });
+    b.haste = 5;
+    b.stretch();
+    if (t < 1) return;
+    this.over = null;
+    this.hurdled = this.time;
+    this.endLeap();
+    this.speed = o.landed;
+    this.stuck = 0;
+  }
+
+  // ---- at the dancing -----------------------------------------------------------
+
+  private beat = 0;
+  private sway = 0;
+  /** From one foot to the other, as if somebody were going to throw one of them. */
+  private watchDancing(dt: number, P: GameState['player']): number {
+    const b = this.body;
+    const W = b.want;
+    const { t, load } = P.play!;
+    // Her left and right, from where he sits. Between steps he waits for the next.
+    if (t < 0.12) this.beat = load === 1 ? 1 : load === 2 ? -1 : this.beat;
+    this.sway = damp(this.sway, this.beat, 9, dt);
+    const up = load === 3 ? Math.sin(Math.PI * clamp(t / 0.36)) : 0;
+    const a = P.yaw + Math.PI / 2;
+    b.gaze.set(P.position.x + Math.sin(a) * this.sway * 1.5, P.position.y + 0.3 + up * 0.9, P.position.z + Math.cos(a) * this.sway * 1.5);
+    b.haste = 2;
+    W.ears = 1;
+    W.headRoll = 0.24 * this.sway;
+    W.wag = 0.7;
+    // A stamp goes through him.
+    if (load === 4 && t < 0.16) {
+      W.chest -= 0.025;
+      W.jaw = 0.4;
+    }
+    return 1;
+  }
+
   private detour = 0;
   private detourT = 0;
   private avoid(dt: number, st: GameState, dist: number) {
@@ -1657,7 +1778,9 @@ export class DogBrain {
       if (slope > 0.7) cost += (slope - 0.7) * 3;
       if (h < tide - 0.5) cost += 0.9;
       h0 = h;
-      for (const col of this.near) if (insideCollider(col, x, z, 0.32)) cost += 3;
+      // A low wall is only worth going round if the gap is close by.
+      for (const col of this.near)
+        if (insideCollider(col, x, z, 0.32)) cost += this.jumps() && col.kind === 'box' && col.y1 - p.y < HURDLE ? 0.2 : 3;
     }
     return cost;
   }
@@ -1691,7 +1814,10 @@ export class DogBrain {
     this.stuck = 0;
   }
 
+  private stTide = 0;
   resetMotion() {
+    if (this.over) this.endLeap();
+    this.over = null;
     this.speed = 0;
     this.stuck = 0;
     this.nearT = 0;

@@ -484,7 +484,11 @@ class Ride implements Sport {
     const lights = `${gallop.taken} of ${run.lights.length} lights`;
     // Two thirds for the lights, the rest for the clock.
     const quick = clamp((105 - time) / 35);
-    this.ctx.events.emit('sport:result', { id: 'puca', score: (67 * gallop.taken) / run.lights.length + 33 * quick, note: `${lights}, in ${clock(time)}` });
+    this.ctx.events.emit('sport:result', {
+      id: 'puca',
+      score: (67 * gallop.taken) / run.lights.length + 33 * quick,
+      note: `${lights}, in ${clock(time)}`,
+    });
     hud.tip(
       `${lights}. ${this.record ? (best < Infinity ? `Your best yet, by ${(best - time).toFixed(1)} seconds.` : 'That is the time to beat.') : `Your best is ${clock(best)}.`}`,
     );
@@ -550,9 +554,10 @@ class Ride implements Sport {
       this.camY = this.fresh ? y : damp(this.camY, y, g.grounded ? 9 : y > this.camY ? 3.2 : 7, dt);
       const s = Math.sin(this.camYaw);
       const c = Math.cos(this.camYaw);
-      const aside = -g.lean * 0.7 * this.wide;
+      // Off its quarter, so that the neck and ears show past the rider.
+      const aside = lerp(1.8, 2.1, this.wide) * clamp(ctx.camera.aspect, 0.55, 1) - g.lean * 0.6 * this.wide;
       eye.set(g.x - s * back - c * aside, 0, g.z - c * back + s * aside);
-      eye.y = Math.max(this.camY + lerp(2.3, 1.7, this.wide), floor(eye.x, eye.z) + 0.75) + this.dip;
+      eye.y = Math.max(this.camY + lerp(2.45, 2.1, this.wide), floor(eye.x, eye.z) + 0.75) + this.dip;
       const on = lerp(3, 7.5, this.wide);
       aim.set(g.x + s * on, lerp(g.y, this.run.height(g.s + on), 0.6) + 1.75 + this.dip * 0.6, g.z + c * on);
       if (!g.grounded) aim.y = Math.max(aim.y, lerp(this.camY, g.y, 0.5) + 1.7);

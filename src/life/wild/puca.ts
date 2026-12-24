@@ -4,7 +4,8 @@
  */
 import * as THREE from 'three';
 import type { Ctx, GameState, World } from '../../core/types';
-import { clamp, damp, lerp } from '../rig';
+import { clamp, damp, lerp, smooth } from '../rig';
+import { MOONLIT } from '../steady';
 import { Crowd } from './crowd';
 import { pony } from './hoofed';
 import { Quad, type Ground } from './quad';
@@ -15,6 +16,9 @@ const SIZE = 1.24;
 const STRETCH = [0.95, 1.09, 1.05] as const;
 /** Blue-black coat, mane like a chimney at night. */
 const TINT = [0.017, 0.019, 0.027, 0, 0.045, 0.05, 0.065, 0, 1, 1, 1, 0];
+/** A stallion's neck and long ears, where the pony is thick and short. */
+const longer = (y: number, z: number) =>
+  y + 0.17 * smooth(0.4, 0.8, z) * smooth(1.0, 1.3, y) + 0.55 * Math.max(0, y - 1.64) * smooth(0.79, 0.81, z) * smooth(0.88, 0.86, z);
 const HEARD = 80;
 
 const SMOKE = 0;
@@ -230,12 +234,18 @@ export class Puca {
     this.geometry = geometry;
     for (const k of ['position', 'aRoot']) {
       const a = geometry.attributes[k] as THREE.BufferAttribute;
-      for (let i = 0; i < a.count; i++) a.setXYZ(i, a.getX(i) * sx, a.getY(i) * sy, a.getZ(i) * sz);
+      for (let i = 0; i < a.count; i++) {
+        const y = a.getY(i);
+        a.setXYZ(i, a.getX(i) * sx, longer(y, a.getZ(i)) * sy, a.getZ(i) * sz);
+      }
     }
     // Eyes are the only thing on it that is this small, plain and dark; give them their own colour.
     const eye = geometry.attributes.color as THREE.BufferAttribute;
     for (let i = 0; i < eye.count; i++) if (Math.abs(eye.getX(i) - 0.012) < 1e-4) eye.setXYZ(i, 1, 0, 1);
-    const bones = build.bones.map((b) => ({ ...b, at: [b.at[0] * sx, b.at[1] * sy, b.at[2] * sz] as [number, number, number] }));
+    const bones = build.bones.map((b) => ({
+      ...b,
+      at: [b.at[0] * sx, longer(b.at[1], b.at[2]) * sy, b.at[2] * sz] as [number, number, number],
+    }));
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide, shadowSide: THREE.BackSide });
     this.crowd = new Crowd(bones, geometry, mat, 1, !low, ctx.uniforms.uTime, ctx.uniforms.uWind);
     const before = mat.onBeforeCompile;
@@ -250,7 +260,10 @@ export class Puca {
         'normalize(o + vec3(0.0, 1e-5, 0.0)) * len * (1.12 + 0.5 * t * t0.w);',
       );
       // Only the coat has a moonlit edge: on strands, which are nearly all edge, it would turn the mane grey.
-      s.fragmentShader = s.fragmentShader.replace('uGlow * (', 'uGlow * (vPart.y > 0.0 ? 0.13 : 1.0) * (');
+      s.fragmentShader = s.fragmentShader
+        .replace('uGlow * (', 'uGlow * (vPart.y > 0.0 ? 0.03 : 1.0) * (')
+        .replace('edge * edge * edge', 'pow(edge, 5.5)')
+        .replace('float above = 0.35 + 0.65 *', 'float above = 0.12 + 0.88 *');
       s.fragmentShader = s.fragmentShader.replace('uniform vec3 uGlow;', 'uniform vec3 uGlow; uniform float uHeat, uBlow;').replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
@@ -264,13 +277,13 @@ export class Puca {
             float fray = cNoise(vec3(id, vPart.y * 5.0 - uBlow * 2.6, (vPart.x - 2.0) * 6.0 + id));
             if (fray < smoothstep(0.35, 1.05, vPart.y) * 0.85) discard;
             float ember = cNoise(vec3(id * 3.0 + (vPart.x - 2.0) * 9.0, vPart.y * 9.0 - uBlow * 4.0, id)) * 0.7 + cNoise(vec3((vPart.x - 2.0) * 26.0, vPart.y * 5.0 - uBlow * 2.0, id)) * 0.3;
-            totalEmissiveRadiance += vec3(1.0, 0.2, 0.025) * smoothstep(0.52, 0.85, ember) * exp(-vPart.y * 4.0) * (0.12 + 2.2 * uHeat);
+            totalEmissiveRadiance += vec3(1.0, 0.2, 0.025) * smoothstep(0.52, 0.85, ember) * exp(-vPart.y * 2.4) * (0.12 + 3.4 * uHeat);
             diffuseColor.rgb += vec3(0.02, 0.024, 0.034) * vPart.y;
           }`,
       );
     };
     // The moon finds its edges, or it would be a hole in the night.
-    this.crowd.glow.value.setRGB(0.1, 0.13, 0.2);
+    this.crowd.glow.value.setRGB(0.5, 0.62, 0.85);
     this.crowd.tint.set(TINT);
     this.object.add(this.crowd.mesh);
     this.burn = new Fire(low ? 180 : 360, ctx.uniforms.uWind);
@@ -283,7 +296,8 @@ export class Puca {
       wide: 1.13,
       tail: 0.5,
       flex: 0.2,
-      run: [0.24, 0.1, -0.34],
+      // Head up and neck arched, so that it can be seen over its rider's shoulder.
+      run: [-0.34, 0.02, 0.3],
     });
     q.crowd = this.crowd;
     q.size = SIZE;
@@ -404,11 +418,15 @@ export class Puca {
         this.crowd!.end();
       }
       this.shown = false;
+      MOONLIT.value.setRGB(0, 0, 0);
       return;
     }
     if (!this.shown || fresh || q.at.distanceToSquared(this.at) > 60) q.place(this.at, this.yaw);
     this.shown = true;
-    this.heat.value = damp(this.heat.value, this.fire, 4, dt);
+    // Its rider has the same moon on her.
+    const moon = damp(MOONLIT.value.b, this.ridden ? 0.62 : 0, 3, dt);
+    MOONLIT.value.setRGB(moon * 0.62, moon * 0.76, moon);
+    this.heat.value = damp(this.heat.value, Math.max(this.fire, 0.75 * clamp((this.speed - 6) / 14)), 4, dt);
     q.at.copy(this.at);
     q.yaw = this.yaw;
     q.speed = this.speed;

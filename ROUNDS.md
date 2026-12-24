@@ -58,3 +58,8 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 52 | There was no reason to come back tomorrow. | Pattern Day: five games from morning to night on an island that is the same for everyone that day, marked out of 500, with a line to send to a friend. |
 | 53 | The tunes came round again too soon, and never minded what she was doing. | Fifteen more old tunes. The band grows as she walks and runs, thins in a storm, swells at the top of a climb, and hushes while a kick is in the air. |
 | 54 | The night was only scenery. | The Púca: a black horse with embers in his tail, who takes her over bogs and walls after the fairy lights, and throws her if she misses a leap. |
+| 55 | The pub had tunes and no singing, and the fishing was silent. | A song at the pub with a chorus the band comes in on, a clicking reel, and a boot full of water. |
+| 56 | The coast was all one kind of rock. | A causeway of basalt columns running out to sea, with a stack to climb by jumping. |
+| 57 | The island had no old wonder in it. | A passage tomb to walk into. Wait in the middle and the sunrise comes down the passage and lights three spirals. It earns a new coat. |
+| 58 | You could only ever practise at the pitch. | Three-a-side against the islanders, football or hurling: pass, solo, tackle and shoot. |
+| 59 | Bosun ran round every wall she jumped. | He jumps them after her, and watches her dance with his head going from side to side. |

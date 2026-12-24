@@ -9,14 +9,16 @@ import {
   PARTS, arrival, comingHome, crossing, gathering, landing, lastRound, listening, recognised, remembering, round, soar,
   type Instrument, type Note, type Part, type Piece, type Player,
 } from './score';
-import { Maker, PREROLL, phrases, type Phrase } from './lines';
+import { Maker, phrases, type Phrase } from './lines';
+import type { Singer } from './throat';
 import type { GuestKind, Sitting } from './guest';
 import { Company, type Hush } from './company';
+import { allIn } from './song';
 import { TIME, TUNES, lilt, playSet, type Band, type Kind } from './trad';
 
 /** How each player sits in the mix. `tail` is how long the sound takes to leave when the note
  * stops; `early` makes up for how slowly bows and voices begin. */
-const SEATS: Record<'piano' | 'drum' | Part | Player, { gain: number; pan: number; room: number; tail: number; held: boolean; early: number; /** Speaks at once, so it can be played fast. */ snap?: boolean }> = {
+const SEATS: Record<'piano' | 'drum' | Part | Player | Singer, { gain: number; pan: number; room: number; tail: number; held: boolean; early: number; /** Speaks at once, so it can be played fast. */ snap?: boolean }> = {
   piano: { gain: 0.5, pan: 0, room: 0.42, tail: 0.3, held: false, early: 0 },
   concertina: { gain: 0.24, pan: -0.32, room: 0.4, tail: 0.07, held: true, early: 0.03 },
   harp: { gain: 0.35, pan: 0.36, room: 0.45, tail: 0.5, held: false, early: 0 },
@@ -31,6 +33,10 @@ const SEATS: Record<'piano' | 'drum' | Part | Player, { gain: number; pan: numbe
   pipes: { gain: 0.15, pan: 0.3, room: 0.42, tail: 0.016, held: true, early: 0.004, snap: true },
   drones: { gain: 0.1, pan: 0.22, room: 0.4, tail: 0.25, held: true, early: 0.1 },
   bouzouki: { gain: 0.2, pan: -0.36, room: 0.34, tail: 0.12, held: false, early: 0 },
+  lead: { gain: 0.2, pan: -0.06, room: 0.36, tail: 0.05, held: true, early: 0 },
+  bass: { gain: 0.15, pan: 0.32, room: 0.4, tail: 0.05, held: true, early: 0 },
+  alto: { gain: 0.11, pan: -0.42, room: 0.45, tail: 0.05, held: true, early: 0 },
+  high: { gain: 0.09, pan: 0.46, room: 0.5, tail: 0.05, held: true, early: 0 },
   bodhran: { gain: 0.36, pan: 0.06, room: 0.24, tail: 0.1, held: false, early: 0 },
 };
 type Seat = keyof typeof SEATS;
@@ -218,7 +224,7 @@ export class Music {
     const fade = ac.createGain();
     if (at < this.hushed) { fade.gain.setValueAtTime(0.25, at); fade.gain.setTargetAtTime(1, this.hushed, 0.25); }
     src.connect(fade).connect(this.seats.get(phrase.part)!.bus);
-    const now = ac.currentTime + 0.003, begin = at - PREROLL;
+    const now = ac.currentTime + 0.003, begin = at - phrase.before;
     const late = Math.max(0, now - begin);
     src.start(Math.max(now, begin), from + late);
     this.sounding.add(fade);
@@ -300,6 +306,8 @@ export class Music {
       seats[part] = players?.[part] ?? { x: at.x + Math.cos(a) * 2.2, z: at.z + Math.sin(a) * 2.2 };
     });
     seats.drones = seats.pipes;
+    // Nobody puts down an instrument to sing. They only open their mouths.
+    seats.lead = seats.concertina; seats.bass = seats.bodhran; seats.alto = seats.fiddle; seats.high = seats.flute;
     this.leaving = 0;
     this.yard = { x: at.x, z: at.z, seats };
   }
@@ -317,6 +325,7 @@ export class Music {
   /** Only what the five of them have in their hands. The first set is always the same one: theirs. */
   private yardSet(): Piece {
     const n = this.yardSets++;
+    if (n % 4 === 1) return allIn(FIVE, this.rng);
     const kind = YARD_SETS[n % YARD_SETS.length]!;
     const tunes = n === 0 ? ['The Lamp on the Strand', 'The Kesh'].map((name) => TUNES.find((t) => t.name === name)!) : this.tunes(kind, kind === 'jig' || kind === 'reel' ? 2 : 1);
     const all: Instrument[] = ['concertina', 'fiddle', 'flute', 'pipes'];
@@ -532,6 +541,8 @@ export class Music {
   }
 
   private polka = false;
+  /** When they last had the song in the pub. */
+  private sang = -9;
   /** After a slow one, a quick one. */
   private slowLast = true;
 
@@ -555,6 +566,7 @@ export class Music {
       return playSet([{ ...tune, kind: 'row' }], { band: this.band('row'), times: 2 }, rng);
     }
     if (this.mood === 'match' || this.mood === 'pub') {
+      if (this.mood === 'pub' && this.sang < n - 3 && rng() < 0.4) { this.sang = n; return allIn(this.band('jig').melody, rng); }
       // Never two polkas running: they are for getting up on the floor.
       this.polka = !this.polka && rng() < 0.4;
       return this.session(this.polka ? 'polka' : rng() < 0.5 ? 'reel' : 'jig', 1.04);
@@ -923,7 +935,7 @@ export class Music {
     if (t) {
       const { notes, titles, session } = t.piece;
       const title = titles?.[t.named];
-      if (title && session && now >= t.start + title.at * t.beat) { t.named++; this.events.emit('music:tune', { name: title.name, kind: session === 'row' ? 'rowing song' : session }); }
+      if (title && session && now >= t.start + title.at * t.beat) { t.named++; this.events.emit('music:tune', { name: title.name, kind: t.piece.song ? 'song' : session === 'row' ? 'rowing song' : session }); }
       const { pulses } = t.piece;
       if (t === this.yardTake && pulses) {
         for (let p = pulses[t.pulse]; p && now >= t.start + p.at * t.beat; p = pulses[++t.pulse]) this.events.emit('music:beat', { bar: p.bar, beat: p.beat, strength: p.strength, playing: t === this.guest?.take ? p.playing.filter((who) => this.guestOrder.indexOf(who) < this.guest!.players) : p.playing });

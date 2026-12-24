@@ -21,7 +21,7 @@ import {
 import type { Hint, Ui } from '../ui/ui';
 import { Glints, type Glint } from './glints';
 import { Kick } from './kick';
-import { ledger, type Line } from './ledger';
+import { ledger, seeDawn, type Line } from './ledger';
 import { Places } from './places';
 import { RISE, Risers } from './risers';
 import { storeSave, type SaveData } from './save';
@@ -154,6 +154,7 @@ export class Game {
     this.placeBraziers();
     this.placeRisers();
     this.addPetting();
+    this.addTomb();
     this.addPonies();
     this.addVisits();
     this.listen();
@@ -571,6 +572,70 @@ export class Game {
       lit: this.state.lit, pages: this.pagesFound.size, fires: [this.litBraziers.size, this.world.sites.braziers.length],
       places: [places.named.length, places.total], pots: [pots?.items.filter((p) => p.lifted).length ?? 0, pots?.items.length ?? 0], album,
     });
+  }
+
+  private tombSeen = 0;
+  /** In the middle of the passage tomb she can wait for the sun, which finds its way in once a day. */
+  private addTomb(): void {
+    const { tomb } = this.world.sites;
+    if (!tomb) return;
+    this.usables.push({
+      position: tomb.chamber, radius: 2.6, rank: 2,
+      label: () => (this.state.player.grounded && (this.finished || (this.state.lit > 0 && this.state.lit < 5)) ? 'Wait for the sunrise' : null),
+      act: () => this.director.run(this.midwinter()),
+    });
+  }
+
+  private *midwinter(): Scene {
+    const { tomb } = this.world.sites;
+    const { chamber, yaw } = tomb!;
+    const { weather, state } = this;
+    const p = state.player;
+    const was = { day: weather.day, storm: weather.stormOverride };
+    const fin = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+    const right = new THREE.Vector3(-fin.z, 0, fin.x);
+    const floor = this.world.heightAt(chamber.x, chamber.z);
+    /** Metres further in than the middle of the chamber, to the right, and up from its floor. */
+    const put = (out: THREE.Vector3, along: number, side: number, up: number) => out.copy(chamber).setY(floor + up).addScaledVector(fin, along).addScaledVector(right, side);
+    this.cinematic(true);
+    yield* this.fade(1, 0.8);
+    // Out of the light's way, against the wall.
+    this.player.place(put(v1, 0.5, 1.45, 0), yaw - 0.35);
+    this.life.placeDog(put(v2, 0.9, -1.25, 0), yaw + 0.3);
+    this.life.command({ do: 'sit', at: v2.clone(), yaw: yaw + 0.3 });
+    p.flame = 0;
+    weather.stormOverride = 0;
+    weather.day = 0.246;
+    this.asides.hush();
+    const from = weather.day;
+    // First down the passage towards the door, and then round to the stone it falls on.
+    this.camera.play((t, position, target) => {
+      const k = smooth(clamp((t - 9.5) / 4));
+      // Then in, slowly, to look at the carving.
+      const near = smooth(clamp((t - 15) / 11));
+      put(position, lerp(2.3, lerp(-3.1, 0.35, near), k), lerp(-0.35, -0.2 * (1 - near), k), lerp(1.15, 1.75, k));
+      const turn = Math.PI * (1 - k);
+      target.copy(position).addScaledVector(fin, Math.cos(turn) * 4).addScaledVector(right, Math.sin(turn) * 4);
+      target.y = floor + lerp(1.75, 1.5, k) + near * 0.1;
+      return 52;
+    });
+    this.ui.say([{ text: 'Somebody built this so that the morning could find its way in.', hold: 4.6 }]);
+    yield* this.fade(0, 1.4);
+    yield* tween(17, this.clock, (k) => (weather.day = lerp(from, 0.2622, k)));
+    this.ui.say(this.tombSeen++ % 2
+      ? [{ text: 'They carried every stone of it up here, for this.', hold: 4 }, { text: "It's never once been late.", hold: 3.6 }]
+      : [{ text: 'Five thousand years.', hold: 3 }, { text: "And it's never once been late.", hold: 3.8 }]);
+    yield 8;
+    if (seeDawn()) this.ui.toast('New colours: the spiral');
+    yield* this.fade(1, 1.2);
+    weather.day = was.day;
+    weather.stormOverride = was.storm;
+    this.life.command({ do: 'follow' });
+    this.player.place(put(v1, -0.6, 0, 0), yaw + Math.PI);
+    this.camera.release(0);
+    this.camera.behindPlayer();
+    this.cinematic(false);
+    yield* this.fade(0, 1);
   }
 
   get porch(): { position: THREE.Vector3; yaw: number } | null {

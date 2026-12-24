@@ -7,6 +7,7 @@ import { Mixer } from './mixer';
 import { Music } from './music';
 import { Nearby } from './nearby';
 import { Currach } from './boat';
+import { Folk } from './folk';
 import { gameSounds } from './games';
 import { pitchSounds } from './pitch';
 import { Saddle } from './pony';
@@ -99,9 +100,10 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
 
   const pitch = pitchSounds(events, () => desk, ctx.rng('crowd'));
   const games = gameSounds(events, () => desk, ctx.rng('games'));
+  const folk = new Folk(events, () => desk, ctx.rng('folk'));
   const off = [
     ...pitch.off,
-    ...games.off,
+    ...games.off, ...folk.off,
     events.on('place:named', () => desk?.music.onPlace()),
     events.on('pub:in', () => desk?.room.door(false)),
     events.on('pub:out', () => desk?.room.door(true)),
@@ -272,6 +274,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       music.update(state);
       saddle.update(state, dt);
       games.update(state);
+      folk.update();
       currach.update(state);
       slow += dt;
       if (slow >= 0.1) {

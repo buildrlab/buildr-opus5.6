@@ -34,7 +34,7 @@ export class Seabed {
     const stern = island.ruins.find((q) => q.kind === 'stern')!.position;
     const free = (x: number, z: number, rad: number) => off(x, z) > CLEAR + rad && Math.hypot(x - stern.x, z - stern.z) > 6 + rad;
 
-    const b = new Builder(r);
+    const b = new Builder(r, ctx.quality === 'low');
     const glows: { x: number; y: number; z: number; size: number; c: [number, number, number] }[] = [];
 
     // ---- the wreck: ribs on both sides of the way, so you walk up the ship

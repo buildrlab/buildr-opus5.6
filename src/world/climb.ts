@@ -23,7 +23,7 @@ export class Climb {
 
   constructor(private ctx: Ctx, island: Island, built: THREE.Material, colliders: Collider[]) {
     const r = ctx.rng('world/climb'), h = island.heightAt, low = ctx.quality === 'low';
-    const s = island.sites, pts = s.paths.find((p) => p.to === 'summit')!.points, b = new Builder(r);
+    const s = island.sites, pts = s.paths.find((p) => p.to === 'summit')!.points, b = new Builder(r, ctx.quality === 'low');
     const side = (i: number) => {
       const a = pts[Math.max(0, i - 1)], c = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(c.x - a.x, c.z - a.z) || 1;
       return { x: pts[i].x, z: pts[i].z, sx: -(c.z - a.z) / l, sz: (c.x - a.x) / l, yaw: Math.atan2(c.x - a.x, c.z - a.z) };

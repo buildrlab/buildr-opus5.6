@@ -172,7 +172,11 @@ export class Wilds {
   private dir = new THREE.Vector3();
 
   constructor(private ctx: Ctx, island: Island, built: THREE.Material, colliders: Collider[], clear: { x: number; z: number; r: number }[]) {
-    const r = ctx.rng('world/wilds'), q = ctx.quality, low = q === 'low', hi = q === 'high', h = island.heightAt;
+    // Where things stand must not depend on the quality setting: courses are laid round the woods. So the layout draws from one
+    // stream, and what is planted at each place from a stream of its own, whose length the quality may change.
+    const lay = ctx.rng('world/wilds'), fixed = colliders.length, q = ctx.quality, low = q === 'low', hi = q === 'high', h = island.heightAt;
+    let r: Rand = lay, places = 0;
+    const apart = (what: string, plant: () => void) => { const hold = r; r = ctx.rng(`world/${what}`); plant(); r = hold; };
     this.object.name = 'wilds';
     this.tex = makeLeafTexture(ctx.rng('world/leaves'));
     const leafM = { value: this.tex };
@@ -236,7 +240,7 @@ export class Wilds {
     const off = (a: { x: number; z: number }, b: { x: number; z: number }, x: number, z: number) => { const dx = b.x - a.x, dz = b.z - a.z, t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz), 0, 1); return Math.hypot(a.x + dx * t - x, a.z + dz * t - z); };
     const first = s.lighthouses[0].base;
     /** tall things also keep the views and the flight clear */
-    const free = (x: number, z: number, rad: number, tall = false) => {
+    const free = (x: number, z: number, rad: number, tall = false, layout = false) => {
       const y = h(x, z);
       if (y < 1.4 || Math.abs(x) > 700 || Math.abs(z) > 700) return false;
       if (island.pitchAt(x, z) < 11 + rad || island.fieldAt(x, z) < 2 + rad || island.strandAt(x, z)) return false;
@@ -247,7 +251,8 @@ export class Wilds {
       if (s.cottage && D(s.cottage.position, x, z) < 9.5 + rad) return false; // room to play, dance and look on
       if (island.ruins.some((w) => D(w.position, x, z) < w.radius + 0.6 + rad) || clear.some((c) => D(c, x, z) < c.r + rad)) return false;
       if (tall && (off(L, K, x, z) < 16 || off(s.landing.position, first, x, z) < 7 || s.braziers.some((p) => D(p.bowl, x, z) < 7) || s.lighthouses.some((l) => off(l.position, { x: l.position.x + (l.position.x - l.base.x) * 6, z: l.position.z + (l.position.z - l.base.z) * 6 }, x, z) < 6.5))) return false;
-      return !colliders.some((c) => D(c, x, z) < (c.kind === 'box' ? Math.hypot(c.hx, c.hz) : c.r) + rad);
+      const near = (c: Collider) => D(c, x, z) < (c.kind === 'box' ? Math.hypot(c.hx, c.hz) : c.r) + rad;
+      return !(layout ? colliders.slice(0, fixed) : colliders).some(near);
     };
     const kinds: { shape: (r: Rand, full: boolean) => Shape; list: Plant[]; swap: number; reach: number; top: number; mat: ReturnType<typeof mk>; seed: string }[] = [
       { shape: pine, list: [], swap: hi ? 55 : 34, reach: 1100, top: 7, mat: mk(1, false, true, [[0.85, 0.92, 1.0], [1.35, 1.18, 0.85], [0.8, 0.8, 0.7]]), seed: 'pine' },
@@ -264,7 +269,7 @@ export class Wilds {
       if (k < 2) { colliders.push({ kind: 'cylinder', x, z, r: (k ? 0.26 : 0.30) * size, y0: p.y - 1, y1: p.y + (k ? 2.2 : 4) * size }); this.shade.push([x + 0.5, z, (k ? 2.2 : 2.7) * size, 0.55]); } else this.shade.push([x, z, (k === GORSE ? 1.15 : 0.8) * size, k === GORSE ? 0.6 : 0.35]);
     };
     const cells = new Map<string, Builder>(), patch = low ? 512 : 256;
-    const near = (x: number, z: number) => { const key = `${Math.floor((x + 768) / patch)},${Math.floor((z + 768) / patch)}`; let b = cells.get(key); if (!b) cells.set(key, (b = new Builder(r))); return b; };
+    const near = (x: number, z: number) => { const key = `${Math.floor((x + 768) / patch)},${Math.floor((z + 768) / patch)}`; let b = cells.get(key); if (!b) cells.set(key, (b = new Builder(ctx.rng(`world/wilds${key}`), low))); return b; };
     const boulder = (x: number, z: number, w: number) => {
       const y = h(x, z), b = near(x, z);
       b.at(x, y, z, 0); b.set(Surf.Stone, [0x85827c, 0x77756f, 0x979188][Math.floor(r() * 3)]);
@@ -284,8 +289,8 @@ export class Wilds {
       }
       return got.length;
     };
-    const N = low ? 0.45 : q === 'medium' ? 0.75 : 1, n = (v: number) => Math.max(1, Math.round(v * N));
-    const scenes: ((x: number, z: number) => void)[] = [
+    let N = low ? 0.45 : q === 'medium' ? 0.75 : 1, n = (v: number) => Math.max(1, Math.round(v * N));
+    const planted: ((x: number, z: number) => void)[] = [
       // a stand of pines with bracken at their feet
       (x, z) => { this.groves.push({ x, z, r: 10 }); spread(x, z, 9.5, n(6), 3.1, true, 0.2, (a, b, d) => add(PINE, a, b, 1.15 - 0.4 * d + r() * 0.25)); spread(x, z, 10, n(16), 1.1, false, 0.22, (a, b) => add(BRACKEN, a, b, 0.8 + r() * 0.5)); spread(x, z, 9, 2, 2, false, 0.25, (a, b) => boulder(a, b, 0.8 + r() * 1.3)); },
       // thorns leaning together, gorse round them
@@ -295,6 +300,8 @@ export class Wilds {
       // mossy boulders with ferns between
       (x, z) => { spread(x, z, 6, 6, 1.9, false, 0.34, (a, b, d) => boulder(a, b, (2.6 - 1.8 * d) * (0.7 + r() * 0.5))); spread(x, z, 7.5, n(15), 0.95, false, 0.3, (a, b) => add(BRACKEN, a, b, 0.75 + r() * 0.5)); spread(x, z, 8, 1, 2, true, 0.2, (a, b) => add(THORN, a, b, 0.75 + r() * 0.3)); },
     ];
+
+    const scene = (k: number, x: number, z: number) => apart(`grove${places++}`, () => planted[k](x, z));
 
     // ---- along the ways ------------------------------------------------------------------------
     let turn = Math.floor(r() * 4);
@@ -309,22 +316,22 @@ export class Wilds {
         const a = P[i - 1], b = P[i + 1], l = D(a, b.x, b.z) || 1, nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l;
         for (const m of [sd, -sd]) {
           const d = 9 + r() * 9, x = P[i].x + nx * d * m, z = P[i].z + nz * d * m, y = h(x, z);
-          if (y < 2.6 || flat(x, z) > 0.26 || !free(x, z, 1)) continue;
+          if (y < 2.6 || flat(x, z) > 0.26 || !free(x, z, 1, false, true)) continue;
           // no trees high on the mountain
           let k = turn++ % 4; if (y > 82 && k < 2) k = 3;
-          scenes[k](x, z);
+          scene(k, x, z);
           run = r() * 5; sd = -m;
-          if (early || r() < 0.4) { const e = 6 + r() * 4, X = P[i].x - nx * e * m, Z = P[i].z - nz * e * m; scenes[2 + (turn & 1)](X, Z); }
+          if (early || r() < 0.4) { const e = 6 + r() * 4, X = P[i].x - nx * e * m, Z = P[i].z - nz * e * m; scene(2 + (turn & 1), X, Z); }
           break;
         }
       }
       // low growth right beside the trail
-      for (let i = 2; i < P.length - 2; i++) for (const m of [-1, 1]) {
+      apart(`verge${p.to}`, () => { for (let i = 2; i < P.length - 2; i++) for (const m of [-1, 1]) {
         if (r() > (early ? 0.62 : 0.40)) continue;
         const a = P[i - 1], b = P[i + 1], l = D(a, b.x, b.z) || 1, d = 3.2 + r() * 3.2, x = P[i].x - ((b.z - a.z) / l) * d * m, z = P[i].z + ((b.x - a.x) / l) * d * m;
         if (h(x, z) < 3 || flat(x, z) > 0.3 || !free(x, z, 0.5)) continue;
         const c = r(); if (c < 0.42) add(GORSE, x, z, 0.5 + r() * 0.5); else if (c < 0.8) add(BRACKEN, x, z, 0.7 + r() * 0.5); else if (h(x, z) < 110) boulder(x, z, 0.45 + r() * 0.7);
-      }
+      } });
       // field walls that once crossed the way, with a gate gap where the trail goes through
       for (const t of early ? [0.30, 0.74] : p.to === 'summit' ? [0.16] : [0.2, 0.62]) {
         const i = clamp(Math.floor(P.length * t), 2, P.length - 3), a = P[i - 1], b = P[i + 1], l = D(a, b.x, b.z) || 1;
@@ -332,7 +339,7 @@ export class Wilds {
         for (const m of [-1, 1]) wallsAt.push([P[i].x, P[i].z, (-(b.z - a.z) / l) * m, ((b.x - a.x) / l) * m]);
       }
     }
-    for (const [x0, z0, nx, nz] of wallsAt) {
+    apart('fieldwalls', () => { for (const [x0, z0, nx, nz] of wallsAt) {
       const pts: [number, number][] = [], want = 16 + r() * 22; let bend = (r() - 0.5) * 0.03, a = Math.atan2(nz, nx), x = x0 + nx * 3.4, z = z0 + nz * 3.4;
       for (let d = 0; d < want; d += 1.6) {
         if (island.pathAt(x, z) > 0.12) { if (pts.length) break; } else if (flat(x, z) < 0.42 && h(x, z) > 2.5 && free(x, z, 0.1)) pts.push([x, z]); else if (pts.length) break;
@@ -351,7 +358,7 @@ export class Wilds {
         if (hh > 0.5) colliders.push({ kind: 'box', x: mx, z: mz, hx: Math.hypot(bx - ax, bz - az) / 2, hz: 0.31, yaw: Math.atan2(-(bz - az), bx - ax), y0: h(mx, mz) - 1.5, y1: h(mx, mz) + hh });
         if (r() < 0.22) { const w = 0.7 + r() * 0.5, sx = mx - (bz - az) * 0.6, sz = mz + (bx - ax) * 0.6; if (free(sx, sz, 0.2)) add(r() < 0.5 ? BRACKEN : GORSE, sx, sz, w); }
       }
-    }
+    } });
 
     // ---- a low wall round the pitch, open where the trail comes in
     if (s.pitch) {
@@ -382,19 +389,22 @@ export class Wilds {
     // ---- the open hills, seen from afar and flown over
     const hollow = (x: number, z: number) => { let m = 0; for (let k = 0; k < 8; k++) m += h(x + Math.cos(k * 0.785) * 28, z + Math.sin(k * 0.785) * 28) / 8; return m - h(x, z); };
     const groves: P3[] = [];
-    for (let t = 0; t < 1400 && groves.length < (low ? 16 : 30); t++) {
+    if (low) N = 0.28;
+    for (let t = 0; t < 1400 && groves.length < 30; t++) {
       const x = (r() - 0.5) * 1080, z = (r() - 0.5) * 1080, y = h(x, z);
-      if (y < 4 || y > 78 || flat(x, z) > 0.17 || hollow(x, z) < 0.4 - t * 0.002 || groves.some((g) => D(g, x, z) < 46) || !free(x, z, 4, true)) continue;
+      if (y < 4 || y > 78 || flat(x, z) > 0.17 || hollow(x, z) < 0.4 - t * 0.002 || groves.some((g) => D(g, x, z) < 46) || !free(x, z, 4, true, true)) continue;
       groves.push({ x, y, z });
-      scenes[r() < 0.5 ? 0 : r() < 0.6 ? 1 : 2](x, z);
+      scene(r() < 0.5 ? 0 : r() < 0.6 ? 1 : 2, x, z);
     }
+    if (low) N = 0.45;
+    r = ctx.rng('world/thickets');
     for (let t = 0, k = 0; t < 1500 && k < n(90); t++) {
       const x = (r() - 0.5) * 1080, z = (r() - 0.5) * 1080, y = h(x, z);
       if (y < 4 || y > 95 || flat(x, z) > 0.34 || !free(x, z, 1)) continue;
       k++; const c = 2 + r() * 4; for (let j = 0; j < c; j++) { const X = x + (r() - 0.5) * 7, Z = z + (r() - 0.5) * 7; if (free(X, Z, 0.4)) add(GORSE, X, Z, 0.6 + r() * 0.8); }
     }
 
-    this.shore(near, island, r, free, colliders);
+    this.shore(near, island, ctx.rng('world/shore'), free, colliders);
     for (const b of cells.values()) if (b.triangles) this.object.add(b.mesh(built, !low));
     for (const k of kinds) {
       const g = ctx.rng(`world/${k.seed}`), max = Math.max(1, k.list.length), nearS = k.shape(g, !low), farS = k.shape(ctx.rng(`world/${k.seed}`), false);

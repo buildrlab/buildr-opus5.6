@@ -9,13 +9,14 @@ export interface Play {
    * address: standing over a ball. carry: running with it. kick: off the ground. punt: from the hands.
    * swing: from the hand with the hurley. lift: up off the grass and struck. cut: a sideline ball. cheer, rue: afterwards.
    * keep: in goal, on her toes. dive: at full stretch, `lean` over.
+   * free, pass, tackle, block, pick: in a game, without the ball, or getting it or giving it.
    * bowl: road bowling, underarm off a run, with the arm swung right round. It has no use for `sport`.
    * vault: over a wall with a hand on `ball`, the top of it. `t` runs from 0 to 1.
    * dance: step dancing. `load` is the step (0 none, 1 left, 2 right, 3 up, 4 stamp), `t` is since it was struck and `power` the beat, 0..1.
    * fish: a rod in both hands. `power` is how far it has swung, 0 back .. 1 down, `load` the pull on it and `t` the lean, -1..1 (see src/fish/rod).
    * show: holding a catch across her in both hands. `load` is how heavy it is, 0..1.
    */
-  move: 'address' | 'carry' | 'kick' | 'punt' | 'swing' | 'lift' | 'cut' | 'cheer' | 'rue' | 'bowl' | 'keep' | 'dive' | 'vault' | 'dance' | 'fish' | 'show';
+  move: 'address' | 'carry' | 'kick' | 'punt' | 'swing' | 'lift' | 'cut' | 'cheer' | 'rue' | 'bowl' | 'keep' | 'dive' | 'free' | 'pass' | 'tackle' | 'block' | 'pick' | 'vault' | 'dance' | 'fish' | 'show';
   /** Seconds from the moment boot or ash meets ball: negative before it. For the others, seconds since it began. */
   t: number;
   /** 0..1 how far the leg or the hurley is drawn back while the button is held. */
@@ -28,6 +29,8 @@ export interface Play {
   hold: THREE.Vector3;
   /** How far the whole body is over to one side, radians: positive to her right. Only for a dive. */
   lean?: number;
+  /** Goes up by one for each toe-tap wanted. Left out, she taps it whenever she likes. */
+  taps?: number;
 }
 
 /** Seconds from letting go of the button to contact. The poses are drawn to these. */

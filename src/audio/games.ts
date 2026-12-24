@@ -8,6 +8,9 @@ import type { Saddle } from './pony';
 
 type Place = GameEvents['bowls:throw']['position'];
 
+/** The boot weighs exactly this, and no fish ever has. */
+const isBoot = (kg: number) => Math.abs(kg - 1.1) < 1e-9;
+
 /** The notes of the Púca's lights, in the key of the reel it runs to. */
 const LADDER = [64, 67, 69, 71, 74, 76, 79, 81, 83, 86, 88, 91] as const;
 
@@ -41,7 +44,32 @@ export function gameSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
   };
 
   let vaulting = false;
+  /** Teeth of the reel still to go past, and when the next one does. */
+  let toothAt = 0;
+  const teeth = ({ out, tension }: GameEvents['fish:reel']) => {
+    const ac = desk()?.mixer.ac;
+    if (!ac) return;
+    // A fish running is a buzz. Winding is a click at a time, and slower the harder it pulls.
+    const gap = out ? 0.019 : 0.05 + 0.075 * Math.min(1, tension);
+    const from = ac.currentTime + 0.01, until = from + (out ? 0.075 : 0.13);
+    if (toothAt < from) toothAt = from + gap * 0.4 * rng();
+    for (; toothAt < until; toothAt += gap * vary(0.06)) play('ratchet', out ? 0.17 : 0.13, { rate: (out ? 1.16 + 0.16 * tension : 0.92 + 0.12 * tension) * vary(0.02), delay: toothAt - ac.currentTime, pan: 0.1, room: 0.06 });
+  };
   const off = [
+    events.on('fish:cast', ({ power }) => { play('whip', 0.2 + 0.2 * power, { rate: (0.92 + 0.16 * power) * vary(0.03), room: 0.12 }); }),
+    events.on('fish:plop', ({ position, size }) => { place('plop', position, 0.3 + 0.35 * size, { rate: (1.25 - 0.5 * size) * vary(0.08), reach: 20 }); }),
+    events.on('fish:nibble', ({ position }) => { place('plop', position, 0.15, { rate: 1.7 * vary(0.12), reach: 20 }); play('ratchet', 0.12, { rate: 1.05 }); }),
+    events.on('fish:bite', ({ position }) => { place('plop', position, 0.62, { rate: 0.7, reach: 24 }); for (let i = 0; i < 5; i++) play('ratchet', 0.2, { rate: 1.2, delay: i * 0.024 }); }),
+    events.on('fish:hook', ({ position }) => { play('whip', 0.13, { rate: 1.5 }); place('splash', position, 0.3, { rate: 1.35, reach: 24 }); }),
+    events.on('fish:reel', teeth),
+    events.on('fish:lost', ({ position, snapped }) => { if (snapped) play('twang', 0.36, { room: 0.2 }); else place('plop', position, 0.4, { rate: 0.8, reach: 22 }); }),
+    events.on('fish:land', ({ position, kg, record }) => {
+      place('water', position, 0.4, { rate: 0.9 });
+      if (isBoot(kg)) { place('wellington', position, 0.62, { delay: 0.25, rate: 1 }); return; }
+      place('flap', position, 0.3 + 0.25 * Math.min(1, kg / 8), { delay: 0.2, rate: 1.25 - 0.5 * Math.min(1, kg / 10) });
+      // Three notes up, and a fourth if nobody has ever had a bigger one.
+      (record ? [74, 78, 81, 86] : [74, 78, 81]).forEach((midi, i) => desk()?.music.strike({ at: 0, part: 'harp', midi, length: 2.4, force: 0.55 }, desk()!.mixer.ac.currentTime + 0.35 + i * 0.1, 1));
+    }),
     events.on('dance:tap', ({ step, true: landed }) => {
       // It has to sound while the shoe is still on the wood, so nothing here waits for anything.
       const key = step === 4 ? 'stamp' : 'shoe';

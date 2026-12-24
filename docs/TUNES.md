@@ -43,6 +43,7 @@ Written by Claude for the game, in the old style.
 | **Una's Boat** | Slow air | Around the island, and taken at rowing speed in the currach |
 | **The Lamp on the Strand** | Jig | Around the island, and first when the five sit down outside the pub |
 | **Bosun Gone Ahead** | Reel | At a gallop, in the pub and on the pitch |
+| **All In** | Song without words | Sung in the pub and in its yard, with a chorus for whoever is there |
 | **The Five Pots** | Rowing song, one pull of the oars to a bar | In the currach |
 
 The keepers' tune, which gains a part with each lamp and is missing four notes until the end, was also written for the game. Its missing notes are the four on the singing stones, in an order that belongs to your island.

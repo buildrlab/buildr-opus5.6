@@ -1,5 +1,5 @@
 /** GLSL shared by everything in the world: the air, the sky, sunlight on the land and the beams. */
-export const ATM_SLOTS = 39;
+export const ATM_SLOTS = 42;
 
 /** Slots of the packed uniform array `uAtm` (see atmosphere.ts, which fills it). */
 export const ATM = /* glsl */ `
@@ -48,6 +48,10 @@ uniform vec4 uAtm[${ATM_SLOTS}];
 #define aRoomLamp(i) uAtm[34 + i]
 #define aRoomWin uAtm[36].xyz
 #define aRoomDay uAtm[37].rgb
+/** the passage tomb: ground at its door and 1 while the eye is anywhere near; the way in, how brightly the spirals are lit; and how the shaft of sun leans: aside and down for each metre in, and its strength */
+#define aTomb uAtm[39]
+#define aTombWay uAtm[40]
+#define aTombLean uAtm[41]
 
 /** Sky without clouds or discs. Also the colour of the haze when y is near 0. */
 vec3 skAir(vec3 d) {
@@ -119,6 +123,18 @@ vec3 skRoom(vec3 p, vec3 n) {
 float skRoomAO(vec3 p) {
   vec3 q = p - aRoom.xyz; vec2 w = aRoomHalf.xz - abs(q.xz);
   return (0.42 + 0.58 * smoothstep(-0.05, 0.75, w.x)) * (0.42 + 0.58 * smoothstep(-0.05, 0.75, w.y)) * (0.60 + 0.40 * smoothstep(0.0, 0.55, q.y)) * mix(1.0, 0.45, smoothstep(aRoomHalf.y - 0.1, aRoomHalf.y + 1.3, q.y));
+}
+/** Inside the tomb: x how much of the sky's light reaches here (1 outdoors), y whether the sun does, z 1 within */
+vec3 skTomb(vec3 p) {
+  if (aTomb.w < 0.5) return vec3(1.0, 1.0, 0.0);
+  vec3 d = p - aTomb.xyz;
+  float u = d.x * aTombWay.x + d.z * aTombWay.y, w = d.x * aTombWay.y - d.z * aTombWay.x, a = abs(w);
+  bool within = d.y > -0.6 && ((u > 0.0 && u < 11.2 && a < 1.15 && d.y < 3.36) || (u > (d.y > 2.95 ? 9.3 : 10.7) && u < 15.95 && a < 3.4 && d.y < 6.4));
+  if (!within) return vec3(1.0, 1.0, 0.0);
+  float w0 = abs(w - aTombLean.x * u), y0 = d.y + aTombLean.y * u, soft = 0.012 + u * 0.006;
+  float slot = smoothstep(0.46 + soft, 0.46 - soft, w0) * smoothstep(2.30 - soft, 2.30 + soft, y0) * smoothstep(3.0 + soft, 3.0 - soft, y0);
+  float door = smoothstep(0.76 + soft, 0.76 - soft, w0) * smoothstep(1.98 + soft, 1.98 - soft, y0);
+  return vec3(0.085 + 0.91 * exp(-u * 0.55) * smoothstep(3.6, 0.0, d.y - 0.6 * exp(-u)), max(slot, door), 1.0);
 }
 float skSunAt(vec3 p) {
   if (aRoom.w > 0.5) { float d = length(p - aRoomFire.xyz); return aRoomFire.w / (0.7 + d * d * 0.30); } // indoors the one shadowed light is the fire

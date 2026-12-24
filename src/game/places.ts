@@ -26,7 +26,7 @@ export class Places {
   readonly named: { irish: string; x: number; z: number }[] = [];
 
   constructor(world: World, names: Record<LightId, string>, private show: (irish: string, english: string) => void) {
-    const { lighthouses, chimes, pitch } = world.sites;
+    const { lighthouses, chimes, pitch, causeway, tomb } = world.sites;
     for (const { id, base } of lighthouses) this.left.push({ irish: LIGHT_NAMES[id], english: names[id], x: base.x, z: base.z, reach: 30 });
     const middle = { x: 0, z: 0 };
     for (const c of chimes) {
@@ -43,6 +43,8 @@ export class Places {
       const { x, z } = pitch.position;
       this.left.push({ irish: 'Páirc an Phobail', english: 'The island pitch', x, z, reach: pitch.length * 0.62 });
     }
+    if (causeway) this.left.push({ irish: 'An Clochán', english: 'The causeway', x: causeway.position.x, z: causeway.position.z, reach: 20 });
+    if (tomb) this.left.push({ irish: 'An Tuama Pasáiste', english: 'The passage tomb', x: tomb.position.x, z: tomb.position.z, reach: 13 });
     this.total = this.left.length - lighthouses.length;
   }
 

@@ -1,5 +1,5 @@
 // Records the real built game, sound engine and all, in lock-step with the test bot. Needs dist/ and test/bot.js. Writes /tmp/r/<out>.wav and .json.
-// node demo/audio.listen.mjs seed seconds [second to mount a pony, -1 for the pitch, -2 for the session after the end, -3 to row, -4 to play the bodhrán, -5 to ride the race and then hear the trial's whistles, -6 to walk in and out of the pub, -7 the same after the ending, -8 to stand, run to the top of a hill, stand, and have the weather close in] [out] [effects volume 0..1] [seconds to listen to the title first, or for the bodhrán the share of strokes to leave out]
+// node demo/audio.listen.mjs seed seconds [second to mount a pony, -1 for the pitch, -2 for the session after the end, -3 to row, -4 to play the bodhrán, -5 to ride the race and then hear the trial's whistles, -6 to walk in and out of the pub, -7 the same after the ending, -8 to stand, run to the top of a hill, stand, and have the weather close in, -9 to be taken by the Púca] [out] [effects volume 0..1] [seconds to listen to the title first, or for the bodhrán the share of strokes to leave out]
 import { createRequire } from 'module'; import fs from 'fs';
 const {chromium}=createRequire(import.meta.url)('playwright');const H=new URL('..',import.meta.url).pathname;
 const [seed,secs,rideAt='0',out='live',fx='1',wait='0']=process.argv.slice(2);
@@ -13,7 +13,7 @@ const r=await p.evaluate(async([secs,rideAt,fx,wait])=>{
  window.AudioContext=class{constructor(){ac=new OfflineAudioContext(2,secs*44100,44100);return ac}};
  const heard=[];const ev=k.ctx.events,e0=ev.emit.bind(ev);
  ev.emit=(n,x)=>{if(n==='wildlife:call'&&/dolphin|shark|seal/.test(x.kind)||!/boat:stroke|player:step|pony:step|music:beat|wildlife|dog:|ui:|player:(jump|land|splash)|weather/.test(n))heard.push([+(ac?.currentTime??0).toFixed(2),n,x?.speed??x?.power??x?.name??x?.index??x?.kind??'']);return e0(n,x)};
- const slack=rideAt===-4?wait:0;if(slack)wait=0;const go=()=>document.querySelector(rideAt===-5?'[data-a=race]':rideAt===-4?'[data-a=bodhran]':rideAt===-3?'[data-a=sea]':rideAt===-2||rideAt===-7?'[data-a=continue]':rideAt===-6||rideAt===-8?'[data-a=fresh]':rideAt<0?'[data-a=pitch]':'[data-a=fresh]').click();if(wait)await k.audio.start();else go();await new Promise(r=>setTimeout(r,200));
+ const slack=rideAt===-4?wait:0;if(slack)wait=0;const go=()=>document.querySelector(rideAt===-5?'[data-a=race]':rideAt===-4?'[data-a=bodhran]':rideAt===-3?'[data-a=sea]':rideAt===-2||rideAt===-7?'[data-a=continue]':rideAt===-6||rideAt===-8||rideAt===-9?'[data-a=fresh]':rideAt<0?'[data-a=pitch]':'[data-a=fresh]').click();if(wait)await k.audio.start();else go();await new Promise(r=>setTimeout(r,200));
  k.audio.setVolume(1,1,fx);const fr=[];const log=()=>console.log('t',Math.round(ac.currentTime),s.lit,game.finished);let phase=0,until=0,last=null;const dt=1/20;
  const frame=()=>{const t=ac.currentTime;const q=s.player;if(wait&&t>=wait&&!k.gone){k.gone=true;go()}if(t%60<dt)log();
   if(rideAt>0&&phase===0&&t>rideAt&&!s.cinematic&&!ui.reading&&q.grounded&&!q.riding){const y=life.ponies.near(q.position,1e4);if(y){const o=y.position??y.object?.position??y.root?.position;if(!o)throw Error('pony keys '+Object.keys(y));q.position.set(o.x+1.5,k.world.heightAt(o.x+1.5,o.z),o.z);phase=1;until=t+3}}
@@ -54,6 +54,13 @@ const r=await p.evaluate(async([secs,rideAt,fx,wait])=>{
     if(t>45&&!k.up){const v=Math.min(d,7*dt),n=1/Math.max(d,.01);q.position.x+=(to.x-q.position.x)*n*v;q.position.z+=(to.z-q.position.z)*n*v;q.position.y=H(q.position.x,q.position.z);q.velocity.set(7,0,0);if(d<2)k.up=t}}
    if(ui.reading&&t%1<dt)input.press('confirm');
    if(t%4<dt&&c)console.log('hill',t|0,'y',q.position.y.toFixed(0),'size',c.company.size.toFixed(2),'swell',c.company.swell.toFixed(2),'dark',c.company.brooding.toFixed(2),'storm',s.storm.toFixed(2),'mood',c.mood,c.place,c.take?.piece.session,c.take?.piece.melody?.join('/')??'')
+  }else if(rideAt===-9){
+   // Leaves the steering to him, so she misses most of the lights.
+   const d=game.pastimes.find(x=>x.id==='puca')?.sport;if(!d)throw Error('no puca '+game.pastimes.map(x=>x.id));
+   s.storm=0;if(ui.reading&&t%1<dt)input.press('confirm');
+   if(t>12&&!k.set){k.set=true;s.dayTime=.8;d.begin()}
+   input.script??={x:0,y:1,run:true,jumpHeld:false,shield:false};if(k.set)input.script.x=Math.sin(t*1.3)*.3;
+   if(t%4<dt)console.log('puca',t|0,'active',d.active,d.phase,Math.hypot(q.velocity.x,q.velocity.z).toFixed(1),k.audio.internals()?.music.take?.piece.titles?.[0]?.name)
   }else if(rideAt===-5){
    const d=game.pastimes.find(x=>x.id==='race').sport,ps=k.ctx.camera;input.script??={x:0,y:1,run:true,jumpHeld:false,shield:false};
 if(d.active&&d.phase==='race'){const c=d.course.at(d.s+14,0,q.position.clone()),a=Math.atan2(c.x-q.position.x,c.z-q.position.z)-d.yaw;input.script.x=-Math.sin(a);input.script.run=!d.blown}

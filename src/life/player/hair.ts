@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { clamp, lerp, smooth } from '../rig';
-import { steady } from '../steady';
+import { moonlit, steady } from '../steady';
 
 const scatter = (i: number, k: number) => {
   const s = Math.sin(i * 91.7 + k * 47.3) * 43758.5453;
@@ -314,6 +314,7 @@ export function growHair(quality: 'low' | 'medium' | 'high', look: HairLook = CO
         '#include <normal_fragment_maps>\nnormal = normalize(vNormal + vec3(0.0, 1e-5, 0.0));\nnormal = comb(normal);',
       )
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${SHEEN}`);
+    moonlit(s, 0.25);
   };
   m.customProgramCacheKey = () => 'keeper-hair' + (low ? '-plain' : '');
   const mesh = new THREE.Mesh(locks.geometry(), m);

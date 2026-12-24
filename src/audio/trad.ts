@@ -25,9 +25,9 @@ interface Tune {
   pickup?: string;
 }
 
-type Chord = 'D' | 'G' | 'A' | 'Em' | 'Am' | 'C' | 'Bm';
+export type Chord = 'D' | 'G' | 'A' | 'Em' | 'Am' | 'C' | 'Bm';
 /** Bass, and the notes above it. */
-const CHORDS: Record<Chord, readonly [bass: number, ...tones: number[]]> = {
+export const CHORDS: Record<Chord, readonly [bass: number, ...tones: number[]]> = {
   D: [38, 57, 62, 66], G: [43, 59, 62, 67], A: [45, 57, 61, 64], Em: [40, 55, 59, 64], Am: [45, 57, 60, 64], C: [48, 55, 60, 64], Bm: [47, 59, 62, 66],
 };
 

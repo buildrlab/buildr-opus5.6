@@ -6,15 +6,16 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { smooth as soft } from '../core/math';
 import type { Collider, Ctx, World } from '../core/types';
-import { KICK_ARMS, KICK_BODY, curve, type Key } from '../life/player/ball';
+import { KICK_ARMS, KICK_BODY, PUNT_ARMS, PUNT_BODY, SWING_BODY, stick, curve, type Key } from '../life/player/ball';
 import { Figure, Hold } from '../life/player/figure';
 import { RUN_UP } from './duel';
+import { hurleyGeometry } from './hurley';
 import { MEET } from './play';
 import { folkMaterial } from '../life/player/folk';
 import { KEEPER_BONES, makeFace } from '../life/player/model';
 import { Rig, clamp, damp, lerp, smooth } from '../life/rig';
 import { evenAxis, mirror, sculpt, smoothWeights, toGeometry, type Prim, type V3 } from '../life/sculpt';
-import { steady } from '../life/steady';
+import { settle, steady } from '../life/steady';
 import { type Result, worth } from './score';
 
 /** How the field stands, for them: nothing doing, about to be struck, or in the air. */
@@ -77,7 +78,19 @@ const PEOPLE: Look[] = [
     extra: true,
   },
   { name: 'Colm', x: -3.3, tall: 1.05, girth: 1.05, skin: 0xd99c79, hair: 0x2b1c14, top: CREAM, legs: 0x2f3440, scarf: true, arms: 'fold' },
-  { name: 'Sadhbh', x: -2.2, tall: 0.7, child: true, girth: 1, skin: 0xf0c0a2, hair: 0xb1561f, long: true, top: 0xd8a02c, legs: 0x39506b, arms: 'hang' },
+  {
+    name: 'Sadhbh',
+    x: -2.2,
+    tall: 0.7,
+    child: true,
+    girth: 1,
+    skin: 0xf0c0a2,
+    hair: 0xb1561f,
+    long: true,
+    top: 0xd8a02c,
+    legs: 0x39506b,
+    arms: 'hang',
+  },
   { name: 'Nóra', x: 0.9, tall: 0.97, girth: 1, skin: 0xe9b18f, hair: 0x4a2a18, long: true, top: 0x2f6f63, legs: 0x33303a, arms: 'clasp' },
   {
     name: 'Oisín',
@@ -106,7 +119,19 @@ const PEOPLE: Look[] = [
     arms: 'fold',
     extra: true,
   },
-  { name: 'Gráinne', x: 6.5, tall: 0.96, girth: 1.05, skin: 0xc98f6c, hair: 0x1b1310, long: true, top: 0xb8bcae, legs: 0x3b3040, scarf: true, arms: 'hang' },
+  {
+    name: 'Gráinne',
+    x: 6.5,
+    tall: 0.96,
+    girth: 1.05,
+    skin: 0xc98f6c,
+    hair: 0x1b1310,
+    long: true,
+    top: 0xb8bcae,
+    legs: 0x3b3040,
+    scarf: true,
+    arms: 'hang',
+  },
   {
     name: 'Peadar',
     x: 0,
@@ -159,6 +184,8 @@ const FAR = 150;
 
 const v = new THREE.Vector3();
 const w = new THREE.Vector3();
+const M1 = new THREE.Matrix4();
+const across = new THREE.Vector3();
 const e1 = new THREE.Euler();
 const e2 = new THREE.Euler();
 const e3 = new THREE.Euler();
@@ -416,6 +443,25 @@ export interface Taker {
   glad: boolean;
 }
 
+/** One of them playing in a game: where, which way, and what the body is at. The game writes it. */
+export interface Runner {
+  x: number;
+  z: number;
+  yaw: number;
+  speed: number;
+  /** Has a hurley. */
+  ash: boolean;
+  move: 'run' | 'punt' | 'swing' | 'pass' | 'catch' | 'pick' | 'tackle' | 'block' | 'cheer' | 'rue';
+  /** Seconds since the move began, or from boot on ball for a kick: negative before it. */
+  t: number;
+  /** Has the ball in the hands. */
+  carrying: boolean;
+  /** 0..1 through a toe-tap, or -1. */
+  solo: number;
+  /** Which way to look, in the field's frame. */
+  eyes: THREE.Vector3;
+}
+
 /** The run, metres, and where each boot lands on the way in, counted back from the last step. */
 const RUN = 3.9;
 const PACE = 1.02;
@@ -554,11 +600,9 @@ class Fan {
   }
 
   private stride = { x: 0, y: 0, z: 0, tip: 0 };
-  /** Where a boot is while running, for a body `q` metres short of the last step. */
-  private boot(q: number, first: number): void {
+  /** Where a boot is while running: `u` counts strides from when it came down, each `span` metres. */
+  private boot(u: number, span: number): void {
     const { stride } = this;
-    const span = PACE * 2;
-    const u = (q - first) / span + 0.2;
     const k = u - Math.floor(u);
     // Down for four tenths of it, then through the air to the next.
     const ahead = 0.2 * span;
@@ -571,6 +615,148 @@ class Fan {
       stride.z = lerp(-ahead, ahead, soft(f));
       stride.y = 0.34 * Math.sin(Math.PI * Math.pow(f, 0.8));
       stride.tip = lerp(0.9, -0.2, f);
+    }
+  }
+
+  private gait = 0;
+  private moving = 0;
+  /** Where the hurley is, in the body's frame: grip, along, face. */
+  readonly ash = new Float32Array(9);
+  /** Running about in a game. */
+  play(dt: number, time: number, r: Runner): void {
+    const { rig, root, look, L, R, stride } = this;
+    const t = r.t;
+    root.position.set(r.x, 0, r.z);
+    root.rotation.y = r.yaw;
+    const v0 = r.speed;
+    const span = lerp(1.1, 2.5, clamp(v0 / 6.5)) * look.tall;
+    this.gait = (this.gait + (v0 * dt) / span) % 1;
+    this.moving = damp(this.moving, clamp(v0 / 1.4), 10, dt);
+    const m = this.moving;
+    const run = soft((v0 - 1.2) / 2.5) * m;
+    const jog = Math.sin(this.gait * Math.PI * 2);
+    const kick = r.move === 'punt' ? soft((t + 0.42) / 0.12) * (1 - soft((t - 0.45) / 0.2)) : 0;
+    const swing = r.move === 'swing' ? soft((t + 0.5) / 0.15) * (1 - soft((t - 0.6) / 0.25)) : 0;
+    const joy = r.move === 'cheer' ? soft(t / 0.3) : 0;
+    const woe = r.move === 'rue' ? soft((t - 0.1) / 0.4) : 0;
+    const bump = (a: number, b: number, c: number) => soft(t / a) * (1 - soft((t - b) / c));
+    const reach = r.move === 'tackle' ? bump(0.12, 0.25, 0.25) : 0;
+    const block = r.move === 'block' ? bump(0.12, 0.4, 0.25) : 0;
+    const stoop = r.move === 'pick' ? bump(0.14, 0.18, 0.22) : 0;
+    const fist = r.move === 'pass' ? soft((t + 0.2) / 0.1) * (1 - soft((t - 0.16) / 0.2)) : 0;
+    const snatch = r.move === 'catch' ? bump(0.05, 0.12, 0.25) : 0;
+    const solo = r.solo >= 0 && kick < 0.1 ? Math.sin(Math.PI * clamp(r.solo)) : 0;
+    const beat = Math.sin(t * 10);
+    const breath = Math.sin(time * 1.8 + this.n) * 0.012;
+
+    kicking.fill(0);
+    const whole = Math.max(kick, swing);
+    if (kick > 0) curve(PUNT_BODY, clamp(t, -0.42, 0.66), kicking, 0);
+    if (swing > 0) curve(SWING_BODY, clamp(t, -0.5, 0.85), kicking, 0);
+    const [hx, hy, hz, pitch, roll, turned, twist] = kicking;
+    const jump = joy * 0.12 * Math.max(0, beat) + block * 0.14;
+    v.set(
+      hx * whole,
+      0.9 + hy * whole + 0.032 * run * Math.abs(jog) - 0.03 * run + jump - stoop * 0.24 - reach * 0.05,
+      hz * whole - stoop * 0.08,
+    );
+    const lean = 0.05 + 0.17 * run + woe * 0.2 - joy * 0.08 + stoop * 1.0 + reach * 0.3 - block * 0.08;
+    this.figure.trunk(
+      v,
+      e1.set(lean * 0.6 + pitch * whole, turned * whole + run * 0.14 * jog, roll * whole),
+      e2.set(lean * 0.3 + breath, twist * whole * 0.6 - run * 0.14 * jog, -roll * whole * 0.7),
+      e3.set(lean * 0.2, twist * whole * 0.6 - run * 0.16 * jog + fist * 0.3 * soft((t + 0.02) / 0.08), 0),
+    );
+    v.copy(r.eyes).sub(root.position);
+    const a = Math.atan2(v.x, v.z) - r.yaw;
+    const down = Math.max(kick * 0.35 * (1 - soft((t - 0.05) / 0.2)), solo * 0.4, woe * 0.4);
+    this.lookY = damp(this.lookY, clamp(Math.atan2(Math.sin(a), Math.cos(a)), -1.2, 1.2) * (1 - kick) * (1 - solo), 8, dt);
+    this.lookX = damp(this.lookX, down + clamp(-Math.atan2(v.y - 1.55, Math.hypot(v.x, v.z)), -0.6, 0.4) * (1 - kick), 9, dt);
+    rig.get('neck').quaternion.setFromEuler(e1.set(this.lookX * 0.4 - lean * 0.4, this.lookY * 0.5, 0));
+    rig.get('head').quaternion.setFromEuler(e1.set(this.lookX * 0.6 - lean * 0.4, this.lookY * 0.6, 0));
+
+    const both = r.ash ? stick(r.move === 'run' || r.move === 'catch' ? (r.carrying ? 'carry' : 'free') : r.move, t, 0, this.ash, 0) : 0;
+    for (const S of [1, -1] as const) {
+      this.boot(this.gait + (S > 0 ? 0 : 0.5), span / look.tall);
+      const low = lerp(0.4, 1, run);
+      let x = lerp(0.12, 0.08, run) * S;
+      let y = 0.095 + stride.y * m * low;
+      let z = lerp(S > 0 ? 0.06 : -0.08, stride.z, m) + reach * 0.3 * (S > 0 ? 1 : -0.6);
+      let tip = stride.tip * m * low;
+      if (S < 0 && kick > 0) {
+        // The same leg as a kick off the ground, met a little higher.
+        curve(TAKER_LEG, clamp(t, -0.24, 0.6), kicking, 0);
+        const go = kick * soft((t + 0.3) / 0.08);
+        x = lerp(x, kicking[0], go);
+        y = lerp(y, kicking[1] + 0.3 * soft((t + 0.1) / 0.1) * (1 - soft((t - 0.02) / 0.1)), go);
+        z = lerp(z, kicking[2] + 0.1, go);
+        tip = lerp(tip, kicking[3], go);
+      } else if (S < 0 && solo > 0 && !r.ash) {
+        y = lerp(y, 0.46, solo);
+        z = lerp(z, 0.5, solo);
+        tip = lerp(tip, 0, solo);
+      } else if (kick > 0) {
+        const plant = kick * soft((t + 0.2) / 0.1);
+        x = lerp(x, 0.105, plant);
+        y = lerp(y, 0.095 + 0.07 * soft(t / 0.15), plant);
+        z = lerp(z, 0.12, plant);
+        tip = lerp(tip, 0.5 * soft(t / 0.2), plant);
+      }
+      this.figure.foot(S, v.set(x, y + jump, z), w.set(0.12 * S, 0.1, 1), e1.set(tip, 0.12 * S, 0));
+
+      const H = S > 0 ? L : R;
+      H.at.set(0.29 * S, 0.88, 0.07);
+      H.fingers.set(0.05 * S, -1, 0.2);
+      H.palm.set(-S, 0, 0);
+      H.pole.set(0.6, -0.5, -0.8);
+      const q = jog * -S;
+      this.go(H, run, 0.23 * S, 1.03 + 0.12 * q, 0.12 + 0.26 * q, -0.2 * S, 0.3, 1, -S, 0, 0, 0.6, -0.5, -0.8);
+      const hold = r.ash ? 0 : r.carrying ? 1 - kick : fist * (1 - soft((t - 0.02) / 0.1));
+      if (hold > 0.002)
+        this.go(H, hold, (0.12 + 0.05 * solo) * S, 1.12 - 0.1 * solo, 0.31 + 0.06 * solo, -0.2 * S, 0.1, 1, -S, 0.2, 0, 0.8, -0.8, -0.3);
+      if (S < 0 && fist > 0.002 && !r.ash) {
+        // Drawn back and through the ball with the fist.
+        const hit = soft((t + 0.08) / 0.1);
+        this.go(H, fist, lerp(-0.3, -0.02, hit), lerp(0.95, 1.2, hit), lerp(-0.12, 0.52, hit), 0.1, 0.1, 1, 0, 0.2, 0, 0.8, -0.8, -0.5);
+      }
+      if (kick > 0) {
+        curve(PUNT_ARMS, clamp(t, -0.42, 0.68), kicking, 0);
+        const o = S > 0 ? 0 : 4;
+        this.go(H, kick * clamp(kicking[o + 3]), kicking[o], kicking[o + 1], kicking[o + 2], 0.5 * S, -0.2, 0.6, 0, -1, 0, 0.6, -0.7, -0.5);
+      }
+      if (reach > 0.002) this.go(H, reach, 0.13 * S, 1.06, 0.62, 0, 0.1, 1, -S, 0, 0, 0.8, -0.6, -0.3);
+      if (block > 0.002) this.go(H, block, 0.12 * S, 1.92, 0.24, 0, 1, 0.2, 0, 0, 1, 0.9, 0.2, 0);
+      if (stoop > 0.002) this.go(H, stoop, 0.12 * S, 0.3, 0.5, 0, -0.8, 0.6, -S, 0, 0, 0.8, 0, -0.4);
+      if (snatch > 0.002) this.go(H, snatch, 0.13 * S, 1.4, 0.42, 0, 0.7, 0.7, -S, 0, 0, 0.8, -0.6, -0.3);
+      if (joy > 0.002) this.go(H, joy, 0.32 * S, 1.78 + 0.06 * beat, 0.08, 0.1 * S, 1, 0.05, 0, 0.1, 1, 0.9, 0.1, -0.2);
+      if (woe > 0.002) this.go(H, woe, 0.095 * S, 1.71, 0.035, -0.9 * S, 0.25, -0.25, -0.25 * S, -1, 0, 1, 0.05, 0.25);
+      if (r.ash) {
+        const [gx, gy, gz, ax, ay, az] = this.ash;
+        const l = Math.hypot(ax, ay, az) || 1;
+        const down = S < 0 ? 0.05 : 0.17;
+        const on = (S < 0 ? 1 : both) * (1 - joy) * (1 - woe);
+        this.go(
+          H,
+          on,
+          gx + (ax / l) * down,
+          gy + (ay / l) * down,
+          gz + (az / l) * down,
+          0.4,
+          0.5 - Math.abs(ay / l) * 0.5,
+          0.6,
+          -S,
+          0,
+          0,
+          0.7,
+          -0.6,
+          -0.4,
+        );
+        // The left hand throws it up to be struck, and slaps it away for a pass.
+        const toss = S > 0 ? Math.max(swing * (1 - both), fist) : 0;
+        if (toss > 0.002)
+          this.go(H, toss, 0.15, 1.08 + 0.2 * soft((t + (fist ? 0.08 : 0.5)) / 0.12), 0.46, 0, 0.1, 1, 0, 1, 0, 0.8, -0.7, -0.3);
+      }
+      this.figure.hand(S, H);
     }
   }
 
@@ -627,7 +813,7 @@ class Fan {
     const { stride } = this;
     for (const S of [1, -1] as const) {
       const rest = S > 0 ? 0.06 : -0.12;
-      this.boot(-left, S > 0 ? 0.13 : 0.13 - PACE);
+      this.boot((-left - (S > 0 ? 0.13 : 0.13 - PACE)) / (PACE * 2) + 0.2, PACE * 2);
       let x = lerp(0.12, 0.08, run) * S;
       let y = 0.095 + stride.y * run;
       let z = lerp(rest, stride.z, run);
@@ -716,6 +902,77 @@ export class Supporters {
     return this.object.visible;
   }
 
+  private hurleys: THREE.InstancedMesh | null = null;
+  /** Puts the hurleys in the hands of whoever is playing with one. */
+  private arm(): void {
+    const on = [...this.team].filter(([, { runner }]) => runner.ash);
+    if (!on.length) {
+      if (this.hurleys) this.hurleys.visible = false;
+      return;
+    }
+    if (!this.hurleys) {
+      this.hurleys = new THREE.InstancedMesh(
+        this.keep(hurleyGeometry()),
+        this.keep(settle(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }))),
+        5,
+      );
+      this.hurleys.frustumCulled = false;
+      this.hurleys.castShadow = this.ctx.quality !== 'low';
+      this.object.add(this.hurleys);
+    }
+    const { hurleys } = this;
+    hurleys.visible = true;
+    hurleys.count = on.length;
+    on.forEach(([fan, { runner }], i) => {
+      const { ash } = fan;
+      const along = v.fromArray(ash, 3).normalize();
+      const face = w.fromArray(ash, 6);
+      face.addScaledVector(along, -face.dot(along));
+      if (face.lengthSq() < 1e-4) face.set(1, 0, 0).addScaledVector(along, -along.x);
+      face.normalize();
+      M1.makeBasis(across.crossVectors(along, face), along, face);
+      M1.setPosition(ash[0] - along.x * 0.03, ash[1] - along.y * 0.03, ash[2] - along.z * 0.03);
+      if (runner.move === 'cheer' || runner.move === 'rue') {
+        // Left on the grass for the moment.
+        M1.makeRotationX(Math.PI / 2).setPosition(-0.45, 0.02, 0.1);
+      }
+      fan.root.updateMatrix();
+      hurleys.setMatrixAt(i, M1.premultiply(fan.root.matrix));
+    });
+    hurleys.instanceMatrix.needsUpdate = true;
+  }
+
+  private team = new Map<Fan, { runner: Runner; at: THREE.Vector3; yaw: number }>();
+  private mesh: THREE.SkinnedMesh | null = null;
+  /** Where each one's corners start in the one big mesh. */
+  private starts: number[] = [];
+
+  /** Calls grown-ups off the wall to play, as many as there are runners, and puts each in a bib. Returns their names. */
+  sendIn(runners: Runner[], bibs: number[]): string[] {
+    this.callBack();
+    const fit = this.fans.filter((f) => !f.look.child).sort((a, b) => a.look.girth - b.look.girth);
+    return runners.map((runner, i) => {
+      const fan = fit[i];
+      this.team.set(fan, { runner, at: fan.root.position.clone(), yaw: fan.root.rotation.y });
+      this.dye(fan, fan.look.top, bibs[i]);
+      return fan.look.name;
+    });
+  }
+  /** Changes one colour of one person for another. */
+  private dye(fan: Fan, from: number, to: number): void {
+    const n = this.fans.indexOf(fan);
+    const col = this.mesh!.geometry.attributes.color as THREE.BufferAttribute;
+    const [a, b] = [new THREE.Color(from), new THREE.Color(to)];
+    const same = (x: number, y: number) => Math.abs(x - y) < 1e-4;
+    for (let i = this.starts[n]; i < this.starts[n + 1]; i++)
+      if (same(col.getX(i), a.r) && same(col.getY(i), a.g) && same(col.getZ(i), a.b)) {
+        col.setXYZ(i, b.r, b.g, b.b);
+        this.dyed.push(i, from);
+      }
+    col.needsUpdate = true;
+  }
+  private dyed: number[] = [];
+
   private out: { fan: Fan; at: THREE.Vector3; yaw: number; taker: Taker } | null = null;
   /** The nth of them who is fit for it leaves the wall to take a penalty. Returns the name. */
   sendOut(n: number, taker: Taker): string {
@@ -726,6 +983,21 @@ export class Supporters {
     return fan.look.name;
   }
   callBack(): void {
+    for (const [fan, { at, yaw }] of this.team) {
+      fan.root.position.copy(at);
+      fan.root.rotation.y = yaw;
+    }
+    this.team.clear();
+    if (this.dyed.length) {
+      const col = this.mesh!.geometry.attributes.color as THREE.BufferAttribute;
+      const c = new THREE.Color();
+      for (let i = 0; i < this.dyed.length; i += 2) {
+        c.set(this.dyed[i + 1]);
+        col.setXYZ(this.dyed[i], c.r, c.g, c.b);
+      }
+      this.dyed.length = 0;
+      col.needsUpdate = true;
+    }
     if (!this.out) return;
     const { fan, at, yaw } = this.out;
     fan.root.position.copy(at);
@@ -772,12 +1044,15 @@ export class Supporters {
     });
     tailor.dispose();
     const g = this.keep(mergeGeometries(parts)!);
+    this.starts = [0];
+    for (const p of parts) this.starts.push(this.starts[this.starts.length - 1] + p.attributes.position.count);
     for (const p of parts) p.dispose();
     const crowd = new THREE.SkinnedMesh(g, this.keep(folkMaterial()));
     crowd.bind(this.keep(new THREE.Skeleton(bones, rests)), new THREE.Matrix4());
     // Told, not measured: measuring would walk every corner through its bones.
     crowd.boundingSphere = new THREE.Sphere(new THREE.Vector3(width / 4, 1, length / 2 - 5), width / 2 + 14);
     crowd.castShadow = crowd.receiveShadow = !low;
+    this.mesh = crowd;
     this.object.add(crowd, this.cloth(uniforms, low));
   }
 
@@ -930,7 +1205,9 @@ export class Supporters {
     this.time += dt;
     for (const f of this.fans)
       if (f === this.out?.fan) f.take(dt, this.time, this.out.taker);
+      else if (this.team.has(f)) f.play(dt, this.time, this.team.get(f)!.runner);
       else f.update(dt, this.time, hush, outcome, since, ball);
+    this.arm();
   }
 
   dispose(): void {

@@ -17,6 +17,13 @@ export const room = {
   fire: new THREE.Vector3(), lamps: [new THREE.Vector3(), new THREE.Vector3()], window: new THREE.Vector3(),
 };
 
+/** The passage tomb's door and way in, set by tomb.ts, and what the sun is doing there, worked out below. */
+export const tomb = {
+  here: false, on: false, at: new THREE.Vector3(), s: 0, c: 1, glow: 0,
+  /** metres aside and down the light moves for each metre in, and how strong it is */
+  slew: 0, dip: 0, sun: 0,
+};
+
 let installed = false;
 /**
  * Teach three's own materials about this world's air and light, once, so the dog, the player
@@ -52,13 +59,21 @@ export function installAtmosphere() {
   C.lights_fragment_begin = C.lights_fragment_begin
     .replace('vec3 geometryPosition = - vViewPosition;', `vec3 geometryPosition = - vViewPosition;
       vec3 skWorld = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
-      float skSun = skSunAt(skWorld);`)
+      vec3 skIn = skTomb(skWorld);
+      float skSun = skSunAt(skWorld) * (1.0 - skIn.z);`)
     .replace('getDirectionalLightInfo( directionalLight, directLight );',
       'getDirectionalLightInfo( directionalLight, directLight );\n directLight.color *= skSun;');
   C.lights_fragment_end += `
     { vec3 skN = (vec4(geometryNormal, 0.0) * viewMatrix).xyz;
       if (aRoom.w > 0.5) { reflectedLight.indirectDiffuse *= skRoomAO(skWorld); reflectedLight.directDiffuse += diffuseColor.rgb * skRoom(skWorld, skN) * (0.35 + 0.65 * skRoomAO(skWorld)); }
-      else reflectedLight.directDiffuse += diffuseColor.rgb * skBeams(skWorld, skN); }`;
+      else if (skIn.z > 0.5) {
+        // the roof lets in what it lets in: no shadow map is fine enough for a slot of light seventeen metres long
+        vec3 away = aTomb.xyz + vec3(aTombWay.x * 15.4, 1.62, aTombWay.y * 15.4) - skWorld; float ad = dot(away, away);
+        reflectedLight.indirectDiffuse *= skIn.x;
+        reflectedLight.directDiffuse += diffuseColor.rgb * (vec3(1.0, 0.68, 0.34) * aTombLean.z * skIn.y * (0.25 + 0.75 * max(dot(skN, aSunDir), 0.0)) * 3.0
+          + vec3(1.0, 0.60, 0.26) * aTombWay.z * (0.25 + 0.75 * max(dot(skN, away) * inversesqrt(ad + 1e-3), 0.0)) * 1.5 / (0.8 + ad * 0.16)
+          + vec3(1.0, 0.72, 0.42) * aTombLean.z * 0.085);
+      } else reflectedLight.directDiffuse += diffuseColor.rgb * skBeams(skWorld, skN); }`;
 
   // Hand the uniforms to every program. An accessor keeps materials that set their own
   // onBeforeCompile working too.
@@ -241,6 +256,16 @@ export class Atmosphere {
       const c = this.sun.shadow.camera, q = room.on ? 5.4 : this.shadowR;
       c.left = c.bottom = -q; c.right = c.top = q; c.updateProjectionMatrix();
     }
+    if (tomb.here) {
+      // in the tomb the sun swings by at a third of its pace, or it would be gone before she had walked in
+      const d = this.disc, over = d.x * -tomb.s + d.z * -tomb.c, side = d.x * tomb.c - d.z * tomb.s;
+      tomb.sun = over > 0.2 ? smooth(-0.01, 0.03, d.y) * smooth(0.34, 0.20, d.y) * (1 - 0.92 * storm) : 0;
+      tomb.slew = over > 0.2 ? (-side / over) * 0.36 : 0;
+      tomb.dip = Math.max(0.045, over > 0.2 ? lerp(0.066, d.y / over, 0.5) : 0.066);
+    }
+    set(39, tomb.at.x, tomb.at.y, tomb.at.z, tomb.here && tomb.on ? 1 : 0);
+    set(40, tomb.s, tomb.c, tomb.glow, 0);
+    set(41, tomb.slew, tomb.dip, tomb.sun, 0);
     set(31, room.centre.x, room.centre.y, room.centre.z, room.on ? 1 : 0);
     if (room.on) {
       const f = room.fire, w = room.window, day2 = (1 - night) * (1 - 0.45 * storm);

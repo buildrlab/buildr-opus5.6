@@ -529,7 +529,8 @@ class Angler implements Sport {
     this.place();
     hud.line(fight.tension);
     hud.out(fight.out);
-    this.reeled += dt * (fight.running && !held ? 2 : 1);
+    // The reel only clicks when line is going one way or the other.
+    if (held || fight.running) this.reeled += dt * (fight.running && !held ? 2 : 1);
     if (this.reeled > 0.12) {
       this.reeled = 0;
       this.ctx.events.emit('fish:reel', { position: this.stand.position, out: fight.running && !held, tension: fight.tension });

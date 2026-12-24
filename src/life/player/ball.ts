@@ -51,6 +51,9 @@ export const AT = {
 const ADDED = 10;
 const WEIGHTS: number[] = [AT.holdL, AT.holdR, AT.kick, AT.footL, AT.footR];
 
+/** Moves that only a game has. */
+const GAME: Play['move'][] = ['free', 'pass', 'tackle', 'block', 'pick'];
+
 export type Key = readonly number[];
 
 /** A smooth curve through rows of [time, ...values], written from `out[at]` on. */
@@ -110,7 +113,7 @@ export const KICK_ARMS: Key[] = [
   [0.7, 0.3, 0.9, 0.12, 0, -0.32, 0.92, 0.08, 0],
 ];
 /* From the hands: the same leg, met higher, with less of a wind-up. */
-const PUNT_BODY: Key[] = [
+export const PUNT_BODY: Key[] = [
   [-0.42, 0, 0, 0, 0.1, 0, 0, 0],
   [-0.12, 0.02, -0.03, -0.04, -0.04, 0.04, -0.4, 0.5],
   [0, 0.03, -0.03, -0.03, -0.12, 0.08, 0.12, 0.0],
@@ -132,7 +135,7 @@ const PUNT_LEG: Key[] = [
   [0.6, 1, 14, 18, 0, 0],
   [0.68, 0, 6, 8, 0, 0],
 ];
-const PUNT_ARMS: Key[] = [
+export const PUNT_ARMS: Key[] = [
   [-0.42, 0.12, 1.08, 0.36, 1, -0.13, 1.08, 0.36, 1],
   [-0.22, 0.14, 0.98, 0.44, 1, -0.14, 0.94, 0.48, 1],
   [-0.1, 0.5, 1.12, 0.14, 1, -0.2, 0.92, 0.46, 1],
@@ -156,7 +159,7 @@ const SWING_ASH: Key[] = [
   [0.5, 0.12, 1.2, 0.24, 0.35, 0.85, 0.1, 0.2, 0, -0.9],
   [0.85, -0.18, 0.98, 0.28, -0.05, 0.62, 0.78, 0.3, 0.7, -0.5],
 ];
-const SWING_BODY: Key[] = [
+export const SWING_BODY: Key[] = [
   [-0.5, 0, 0, 0, 0.08, 0, 0, 0],
   [-0.25, -0.06, -0.03, 0, 0.1, -0.03, -0.3, -0.55],
   [-0.12, -0.01, -0.06, 0.02, 0.2, 0, -0.12, -0.45],
@@ -235,6 +238,39 @@ const CARRY_ASH = [-0.24, 0.97, 0.3, 0.2, 0.1, 0.97, 0, 1, -0.1];
 const LOW_ASH = [-0.06, 0.8, 0.4, 0.2, -0.76, 0.62, 1, 0, -0.3];
 const HIGH_ASH = [-0.24, 1.12, 0.16, -0.2, 0.9, 0.2, 0.3, 0.2, -0.9];
 
+/* In a game. Trailed while running without the ball, stretched for a ball on somebody else's stick, and up in front of a swing. */
+const TRAIL_ASH = [-0.27, 0.98, 0.06, 0.12, -0.3, 0.95, 1, 0.1, 0];
+const REACH_ASH = [-0.12, 0.95, 0.5, 0.12, -0.42, 0.9, 1, 0, -0.1];
+const BLOCK_ASH = [-0.14, 1.36, 0.42, 0.25, 0.9, 0.36, 0, -0.3, 1];
+
+/** The hurley in a game, nine numbers from `out[at]` on: grip, along, face. Returns 0..1, how much the left hand is on it too. */
+export function stick(move: Play['move'], t: number, load: number, out: Float32Array, at: number): number {
+  let a: readonly number[] = TRAIL_ASH;
+  let b: readonly number[] = TRAIL_ASH;
+  let k = 0;
+  let both = 0;
+  if (move === 'swing') {
+    curve(SWING_ASH, t, out, at);
+    return smooth(-0.34, -0.2, t);
+  }
+  if (move === 'carry' || move === 'pass') {
+    a = CARRY_ASH;
+    b = HIGH_ASH;
+    k = load * 0.8;
+  } else if (move === 'tackle') {
+    b = REACH_ASH;
+    k = smooth(0, 0.12, t) * (1 - smooth(0.25, 0.5, t));
+  } else if (move === 'block') {
+    b = BLOCK_ASH;
+    both = k = smooth(0, 0.12, t) * (1 - smooth(0.4, 0.65, t));
+  } else if (move === 'pick') {
+    b = LOW_ASH;
+    k = smooth(0, 0.14, t) * (1 - smooth(0.18, 0.4, t));
+  }
+  for (let i = 0; i < 9; i++) out[at + i] = lerp(a[i], b[i], k);
+  return both;
+}
+
 const g = new THREE.Vector3();
 const d = new THREE.Vector3();
 const f = new THREE.Vector3();
@@ -262,6 +298,7 @@ export class BallPlay {
   private planted = new THREE.Vector3();
   private time = 0;
   private solo = -1;
+  private taps = 0;
   private soloWait = 0.8;
   private lastPhase = 0;
   private atHand = 0;
@@ -337,6 +374,24 @@ export class BallPlay {
     const { t, load, power } = play;
     const breath = Math.sin(this.time * 1.9);
     const big = 0.72 + 0.28 * power;
+    if (play.sport === 'hurling' && GAME.includes(play.move)) {
+      const both = stick(play.move, t, 0, w, AT.grip);
+      const on = play.move === 'free' ? 0 : smooth(0, 0.12, t) * (1 - smooth(0.25, 0.5, t));
+      if (both > 0.01) {
+        this.grasp();
+        w[AT.holdL] = both;
+      } else this.oneHand();
+      if (play.move === 'pass') {
+        // Up off the left palm.
+        const hit = smooth(-0.08, 0.02, t);
+        x.set(0.14, lerp(1.02, 1.3, hit), lerp(0.42, 0.56, hit)).toArray(w, AT.handL);
+        w[AT.holdL] = smooth(-0.16, -0.1, t) * (1 - smooth(0.16, 0.36, t));
+      } else {
+        w[AT.pitch] = (play.move === 'pick' ? 0.8 : play.move === 'tackle' ? 0.35 : 0) * on;
+        w[AT.hy] = (play.move === 'pick' ? -0.2 : 0) * on;
+      }
+      return;
+    }
     switch (play.move) {
       case 'address': {
         this.solo = -1;
@@ -523,6 +578,38 @@ export class BallPlay {
         w[AT.nod] = -0.1 + 0.25 * smooth(-0.2, 0, t) * (1 - smooth(0.1, 0.4, t));
         return;
       }
+      case 'free':
+        return;
+      case 'pass': {
+        // Held out on the left palm and struck with the right fist.
+        const on = smooth(-0.2, -0.1, t) * (1 - smooth(0.16, 0.36, t));
+        const hit = smooth(-0.08, 0.02, t);
+        this.hands([0.1, 1.12, 0.36], [lerp(-0.3, -0.02, hit), lerp(0.95, 1.2, hit), lerp(-0.12, 0.52, hit)], on, on);
+        w[AT.twist] = lerp(-0.25, 0.35, hit) * on;
+        return;
+      }
+      case 'tackle': {
+        const on = smooth(0, 0.12, t) * (1 - smooth(0.25, 0.5, t));
+        this.hands([0.13, 1.06, 0.62], [-0.13, 1.06, 0.62], on, on);
+        w[AT.pitch] = 0.3 * on;
+        w[AT.hy] = -0.06 * on;
+        return;
+      }
+      case 'block': {
+        const on = smooth(0, 0.12, t) * (1 - smooth(0.4, 0.65, t));
+        this.hands([0.12, 1.92, 0.26], [-0.12, 1.92, 0.26], on, on);
+        w[AT.hy] = 0.12 * on;
+        w[AT.nod] = -0.2 * on;
+        return;
+      }
+      case 'pick': {
+        const on = smooth(0, 0.14, t) * (1 - smooth(0.18, 0.4, t));
+        w[AT.pitch] = 0.85 * on;
+        w[AT.hy] = -0.24 * on;
+        w[AT.hz] = -0.06 * on;
+        this.hands([0.12, 0.3, 0.52], [-0.12, 0.3, 0.52], on, on);
+        return;
+      }
       case 'keep': {
         // Low, wide and never quite still, more so as the taker comes in.
         const hop = Math.abs(Math.sin(this.time * 4.6)) * (0.35 + 0.65 * load);
@@ -598,17 +685,26 @@ export class BallPlay {
     const { load } = play;
     w[AT.nod] = 0.08;
     if (play.sport === 'hurling') {
-      this.solo = -1;
+      if (play.taps !== undefined && play.taps !== this.taps) {
+        this.taps = play.taps;
+        if (load < 0.05) this.solo = 0;
+      }
+      if (this.solo >= 0 && ((this.solo += dt / 0.56) >= 1 || load > 0.05)) this.solo = -1;
       this.ash(CARRY_ASH, HIGH_ASH, load * 0.8);
       w[AT.grip + 1] += bob * 0.6;
       this.oneHand();
       this.hands([0.16, 1.0, 0.46], [w[AT.handR], w[AT.handR + 1], w[AT.handR + 2]], load, 1);
       return;
     }
+    // In a game she taps it when told to, not when she feels like it.
+    if (play.taps !== undefined && play.taps !== this.taps) {
+      this.taps = play.taps;
+      if (load < 0.05) this.solo = 0;
+    }
     // Start a toe-tap as the right foot leaves the ground.
     const right = (frame.phase + 0.5) % 1;
     this.soloWait -= dt;
-    if (this.solo < 0 && this.soloWait < 0 && v > 2.4 && load < 0.05 && this.lastPhase < 0.42 && right >= 0.42) this.solo = 0;
+    if (play.taps === undefined && this.solo < 0 && this.soloWait < 0 && v > 2.4 && load < 0.05 && this.lastPhase < 0.42 && right >= 0.42) this.solo = 0;
     this.lastPhase = right;
     if (this.solo >= 0) {
       const was = this.solo;
@@ -661,9 +757,11 @@ export class BallPlay {
         .addScaledVector(d, SWEET - 0.03)
         .addScaledVector(f, MAKES.sliotar.r + 0.01);
       x.y += 0.012 * Math.abs(Math.sin(this.time * 7)) * clamp(frame.speed / 3);
+      // A hop, in a game.
+      if (this.solo >= 0) x.y += 0.34 * Math.sin(Math.PI * clamp(this.solo));
       // Into the left hand for striking.
       const k = smooth(0, 0.6, play.load);
-      this.atHand = play.move === 'carry' ? k : play.move === 'swing' ? 1 : 0;
+      this.atHand = play.move === 'carry' ? k : play.move === 'swing' || play.move === 'pass' ? 1 : 0;
       g.set(p[AT.handL], p[AT.handL + 1] + 0.06, p[AT.handL + 2] + 0.04);
       x.lerp(g, this.atHand);
       x.y += 0.2 * Math.sin(Math.PI * this.atHand);

@@ -22,6 +22,7 @@ export interface Drill {
 }
 
 export const SHOOT_OUT = 'duel';
+export const THREES = 'threes';
 
 export const DRILLS: Record<Sport, Drill[]> = {
   football: [
@@ -38,6 +39,7 @@ export const DRILLS: Record<Sport, Drill[]> = {
       spots: [[0, 40.6], [-9, 40], [12, 39], [-17, 37], [20, 36]],
     },
     { id: SHOOT_OUT, name: 'Shoot-out', strike: 'kick', loft: 7, par: 0.72, speed: [15, 28], tip: 'Five each against the islanders, and you keep goal.', spots: [[0, 11], [0, 11], [0, 11], [0, 11], [0, 11]], penalty: true },
+    { id: THREES, name: 'Three-a-side', strike: 'punt', loft: 32, par: 0.6, speed: [13, 28], tip: '', spots: [] },
   ],
   hurling: [
     {
@@ -52,5 +54,6 @@ export const DRILLS: Record<Sport, Drill[]> = {
       tip: 'Cut it off the grass from the sideline. The hardest skill in the game.',
       spots: [[1, 20], [-1, 22], [1, 27], [-1, 31], [1, 36]],
     },
+    { id: `h-${THREES}`, name: 'Three-a-side', strike: 'swing', loft: 30, par: 0.6, speed: [17, 36], tip: '', spots: [] },
   ],
 };

@@ -49,6 +49,7 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Wear your county.** Pick any of the 32 counties' colours for her coat and scarf from the menu. Three more are earned.
 - **Play Pattern Day.** Five games a day on an island that is the same for everyone, marked out of 500, with a result to send to a friend.
 - **Ride the Púca.** At night, the black horse of the old stories takes you over bogs and walls after the fairy lights.
+- **Find the old places.** Climb a causeway of basalt columns, and wait in a passage tomb for the sunrise to come in.
 - **Beat the marks.** A slate in O'Malley's holds seven old marks: one for each keeper (frees, hurling, the race, the trial and the bodhrán), the postman's best on the road, and his wife Nell's on the half-door. Beat them all and the cup is yours.
 - **Fish off the rocks.** Cast into the sunset, wait for the float to go under, and strike. Let the fish run, wind when it rests, and lean the rod against it. Seven kinds, and one old salmon nobody has landed.
 - **Dance on the half-door.** By lantern light, in time with the band: the arrow keys are left, right, up and stamp.

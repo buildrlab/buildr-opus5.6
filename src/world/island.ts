@@ -27,7 +27,7 @@ export type RuinKind =
   // people still live here
   | 'pub' | 'croft' | 'ringfort' | 'pier'
   // something to stop at where the walk was bare
-  | 'dolmen' | 'bog' | 'tractor';
+  | 'dolmen' | 'bog' | 'tractor' | 'causeway' | 'tomb';
 /** A dressed place. The first ten each hold a logbook page. */
 export interface Ruin { kind: RuinKind; position: P3; yaw: number; radius: number }
 export interface PBrazier extends PSpot { bowl: P3; /** Way the shelter wall's back faces */ back: number; plain: boolean }
@@ -39,9 +39,20 @@ export interface PSites {
   pitch?: PSpot & { length: number; width: number; gate: { x: number; z: number } };
   /** Sheepdog field: the handler's post, yaw up the field. Clear from 6 m behind to 74 m ahead and 25 m each side */
   field?: PSpot;
+  /** Basalt columns stepping into the sea: where the trail comes in, yaw out to sea, and the outermost dry one */
+  causeway?: PSpot & { tip: P3; crag: P3 };
+  /** Passage tomb: before its door, yaw into the hill, which is straight away from the sunrise; the middle of its chamber */
+  tomb?: PSpot & { chamber: P3 };
   /** The clear yard before the pub's half-door, facing away from it */
   cottage?: PSpot;
 }
+export interface Column { x: number; z: number; y: number; /** lattice place, for finding its neighbours */ i: number; j: number }
+/** x, y, z: middle of the doorway at the ground. (s, c): the way in. */
+export interface TombPlan { x: number; y: number; z: number; s: number; c: number }
+/** Across the flats of one basalt column */
+export const COLUMN = 1.04;
+/** The tomb, in metres in from the door and to either side: see tomb.ts */
+export const TOMB = { half: 0.76, chamber: 11, middle: 13, back: 15.6, wide: 2.35, rise: 0.9, mound: 13.2, radius: 14.4 };
 export type Biome = 'sea' | 'beach' | 'meadow' | 'moor' | 'rock' | 'cliff' | 'summit' | 'seabed';
 
 export const SIZE = 1536;
@@ -74,6 +85,10 @@ export interface Island {
   pitchAt(x: number, z: number): number;
   /** On the open strand either side of the landing, kept free of anything solid for the pony race */
   strandAt(x: number, z: number): boolean;
+  /** Tops of the basalt columns: x, z, height of each */
+  columns: Column[];
+  /** The passage tomb's ground plan, if this island had room for it */
+  tomb?: TombPlan;
   /** Metres outside the sheepdog field, negative within */
   fieldAt(x: number, z: number): number;
   sites: PSites;
@@ -728,6 +743,81 @@ export function createIsland(rng: RngFactory): Island {
     const spare = [route('strand'), route('moor'), route('chimes')].sort((a, b) => { const p = bare(a), q = bare(b); return q.to - q.from - (p.to - p.from); });
     for (const w of spare) if (fill('tractor', w, 3.6, 2.5, 0.7)) break;
   }
+  // ---- columns of basalt stepping down into the sea, away from every beach and crossing ------------------
+  const q9 = rng('marvels');
+  let cause: { x: number; z: number; ox: number; oz: number; sd: number; ph: number; path: P3; /** height of the grass it starts from */ top: number } | undefined;
+  const byWalk = routes.filter((q) => q.to !== 'tide').flatMap((q) => q.points.filter((_, k) => k % 3 === 0));
+  const nearest = (x: number, z: number) => { let d = 1e9, b = landP; for (const p of byWalk) { const e = Math.hypot(p.x - x, p.z - z); if (e < d) { d = e; b = p; } } return { d, p: b }; };
+  {
+    let bv = -1e9;
+    for (let k = 0; k < 240; k++) {
+      const a = (k / 240) * TAU, ox = Math.cos(a), oz = Math.sin(a), R = shoreAt(a, 1.5), x = ox * R, z = oz * R;
+      const far = (p: { x: number; z: number }, d: number) => Math.hypot(p.x - x, p.z - z) > d;
+      if (!far(land, 135) || !far(stack, 130) || !far(launchP, 95) || !far(isle, 95) || seaPts.some((p) => !far(p, 60)) || (deck && !far(deck, 75))) continue;
+      if (!clearOf(x - ox * 4, z - oz * 4, 20)) continue;
+      const w = nearest(x - ox * 14, z - oz * 14), up = heightAt(x - ox * 16, z - oz * 16);
+      if (w.d < 26 || w.d > 235 || up > 17) continue;
+      const v = -w.d * 0.05 - Math.max(0, up - 7) * 0.9 - Math.abs(heightAt(x + ox * 26, z + oz * 26) + 3) * 0.25;
+      if (v > bv) { bv = v; cause = { x, z, ox, oz, sd: q9() < 0.5 ? -1 : 1, ph: q9() * TAU, path: w.p, top: 4 }; }
+    }
+  }
+  /** Height of the pavement u metres out from the shore and w to the side, or undefined off it */
+  const paveAt = (u: number, w: number) => {
+    const c = cause!, wob = 1.3 * Math.sin(u * 0.33 + c.ph) + 0.9 * Math.sin(u * 0.71 + c.ph * 2);
+    const half = lerp(13.5, 3.4, smooth(-6, 34, u)) + wob, out = Math.abs(w + 1.2 * Math.sin(u * 0.16 + c.ph)) - half;
+    if (u < -15 || u > 37 || out > 0) return undefined;
+    // terraces down to the water, then a last few steps under it
+    let h = lerp(c.top, 0.32, clamp((u + 13) / 45, 0, 1)) + 0.26 * Math.sin(u * 0.52 + w * 0.18 + c.ph);
+    h = Math.round(h / 0.35) * 0.35;
+    h -= 0.75 * smooth(-2.4, 0, out) * smooth(0, 10, u) + 1.1 * smooth(33, 37, u);
+    // the crag: a stair of columns up one side, sheer on the other
+    const cw = c.sd * (7.6 + 0.8 * Math.sin(u * 0.45 + c.ph)), du = u - clamp(u, -8, 0.5), dw = (w - cw) * c.sd, e = Math.hypot(du * 0.92, dw > 0 ? dw * 1.7 : dw);
+    // two heads, the taller inland, broken into clusters
+    const head = 9.3 - 2.6 * smooth(-7, 1, u), rough = 0.42 * Math.sin(Math.round(u / 2.1) * 2.3 + Math.round(w / 1.9) * 4.1 + c.ph * 3);
+    return Math.max(h, dw > 2.8 ? -9 : Math.min(head + rough, head + 1.1 - 1.0 * e + rough));
+  };
+  if (cause) {
+    const c = cause, wx = -c.oz, wz = c.ox;
+    c.top = clamp(heightAt(c.x - c.ox * 15, c.z - c.oz * 15) + 0.1, 2.6, 7);
+    // dug out round the seaward half, so it stands in the water
+    stampDisc(heights, c.x + c.ox * 18, c.z + c.oz * 18, 52, (x, z, h, d) => {
+      const dx = x - c.x, dz = z - c.z, u = dx * c.ox + dz * c.oz, w = Math.abs(dx * wx + dz * wz);
+      return lerp(Math.min(h, -2.1 + 0.34 * Math.max(0, 13 - u) + 0.3 * Math.max(0, w - 15)), h, Math.max(smooth(44, 52, d), near01(onPath, x, z)));
+    });
+    put('causeway', c.x + c.ox * 8, c.z + c.oz * 8, 24, Math.atan2(c.ox, c.oz));
+    used.push({ x: c.x - c.ox * 12, z: c.z - c.oz * 12, r: 14 });
+  }
+  // ---- a passage tomb, its door square to the sun just risen ---------------------------------------------
+  let tomb: TombPlan | undefined;
+  {
+    // the sun when it clears the horizon: see Atmosphere
+    const l = Math.hypot(1, 0.19), ux = 1 / l, uz = -0.19 / l; // out of the door
+    let bv = -1e9, best: { x: number; z: number } | undefined;
+    for (let k = 0; k < 5200; k++) {
+      const p = byWalk[Math.floor(q9() * byWalk.length)], a = q9() * TAU, R = 24 + q9() * 70, x = p.x + Math.cos(a) * R, z = p.z + Math.sin(a) * R, h = heightAt(x, z);
+      if (h < 9 || h > 74 || !clearOf(x, z, 21) || !clearOf(x + ux * 20, z + uz * 20, 5) || !offPath(x, z, 19)) continue;
+      const t = tilt(x, z, 14);
+      if (t > 0.34) continue;
+      // nothing between it and the rising sun
+      let block = 0;
+      for (let d = 24; d < 700; d *= 1.18) block = Math.max(block, (heightAt(x + ux * d, z + uz * d) - h - 1.5) / d);
+      if (block > 0.036) continue;
+      const v = prominence(heightAt, x, z) * 0.5 - t * 60 - nearest(x, z).d * 0.03 - block * 40 + h * 0.02;
+      if (v > bv) { bv = v; best = { x, z }; }
+    }
+    if (best) {
+      const { x, z } = best, y = heightAt(x, z);
+      // a level platform, eased into the hill all round and well out before the door
+      stampDisc(heights, x, z, 40, (px, pz, h) => {
+        const dx = px - x, dz = pz - z, f = dx * ux + dz * uz, g = Math.abs(dx * uz - dz * ux);
+        const d = Math.min(Math.hypot(dx, dz) - 15.5, Math.max(g - 5.5, Math.abs(f - 14) - 8));
+        return lerp(lerp(y, h, smooth(0, 15, d)), h, near01(onPath, px, pz));
+      });
+      put('tomb', x, z, 19, Math.atan2(ux, uz));
+      used.push({ x: x + ux * 20, z: z + uz * 20, r: 7 });
+      tomb = { x: x + ux * TOMB.mound, y, z: z + uz * TOMB.mound, s: -ux, c: -uz };
+    }
+  }
   // side trails to the bigger places
   for (const l of links) {
     let bd = 1e9, bp = landP;
@@ -738,6 +828,15 @@ export function createIsland(rng: RngFactory): Island {
     if (bd < l.r + 6 || bd > 220) continue;
     const stop = toward(l, bp, l.r * 0.8);
     carve(p3(bp.x, bp.z), stop);
+  }
+  // neither trail may climb over the place it leads to, so each comes to its own threshold
+  if (cause) { const c = cause; carve(p3(c.path.x, c.path.z), p3(c.x - c.ox * 16.5, c.z - c.oz * 16.5)); }
+  if (tomb) {
+    const t = tomb, m = { x: t.x + t.s * TOMB.mound, z: t.z + t.c * TOMB.mound, r: TOMB.radius + 2 };
+    keep.push(m);
+    const w = nearest(t.x - t.s * 8, t.z - t.c * 8);
+    carve(p3(w.p.x, w.p.z), p3(t.x - t.s * 7, t.z - t.c * 7));
+    keep.pop();
   }
 
   // ---- a gentle field for the sheepdog, close by a trail, with nothing in it -------------------------------
@@ -859,6 +958,50 @@ export function createIsland(rng: RngFactory): Island {
     flatten(heights, x, z, 5.6, 10, heightAt(x, z));
   }
 
+  // the floor of the tomb climbs a little toward its chamber
+  const inTomb = (x: number, z: number) => { const dx = x - tomb!.x, dz = z - tomb!.z; return { u: dx * tomb!.s + dz * tomb!.c, w: dx * tomb!.c - dz * tomb!.s }; };
+  if (tomb) {
+    const t = tomb;
+    stampDisc(heights, t.x + t.s * 9, t.z + t.c * 9, 13, (x, z, h) => { const { u, w } = inTomb(x, z); return lerp(h, t.y + TOMB.rise * smooth(1, 11, u), smooth(-4, -1, u) * (1 - smooth(4.5, 6, Math.abs(w))) * (1 - smooth(17.5, 19, u))); });
+  }
+  const columns: Column[] = [];
+  let causeTip: P3 | undefined, causeCrag: P3 | undefined;
+  if (cause) {
+    const c = cause, wx = -c.oz, wz = c.ox, row = COLUMN * 0.866;
+    for (let j = -17; j <= 44; j++) for (let i = -17; i <= 17; i++) {
+      const u = j * row, w = (i + (j & 1) * 0.5) * COLUMN, h = paveAt(u, w);
+      if (h === undefined) continue;
+      const x = c.x + c.ox * u + wx * w, z = c.z + c.oz * u + wz * w, g = heightAt(x, z);
+      let y = h + (q9() - 0.5) * (h > c.top + 0.4 ? 0.34 : 0.17);
+      // at the landward edge they come up out of the grass
+      y = lerp(g + 0.1 + (q9() - 0.4) * 0.16, y, smooth(-15, -9, u - Math.max(0, Math.abs(w) - 9) * 0.5));
+      if (y < g - 0.35 && u < -12) continue;
+      columns.push({ x, z, y, i, j });
+    }
+    // ground well under the tops, so that none of it shows between them
+    stampDisc(heights, c.x + c.ox * 10, c.z + c.oz * 10, 42, (x, z, h) => {
+      let lid = 1e9, d = 1e9, y = 0;
+      for (const q of columns) { const e = Math.hypot(q.x - x, q.z - z); if (e < 2.05) lid = Math.min(lid, q.y - 0.45); if (e < d) { d = e; y = q.y; } }
+      // and the ground beside it slopes down to meet it
+      const u = (x - c.x) * c.ox + (z - c.z) * c.oz;
+      if (lid > 1e8 && u > -11) lid = Math.max(y, 0) - 0.2 + (d - 2) * 0.32;
+      return Math.min(h, lerp(lid, h, near01(onPath, x, z)));
+    });
+    // no undercut banks on the sand to either side
+    for (let k = 0; k < 5; k++) stampDisc(heights, c.x, c.z, 46, (x, z, h, d) => {
+      if (h > 4 || h < -5) return h;
+      let sum = 0;
+      for (const [a, b] of [[3, 0], [-3, 0], [0, 3], [0, -3]]) sum += heightAt(x + a, z + b);
+      return lerp(Math.min(sum / 4, h + 0.1), h, Math.max(smooth(38, 46, d), near01(onPath, x, z)));
+    });
+    let tu = -99, ty = -99;
+    for (const q of columns) {
+      const u = (q.x - c.x) * c.ox + (q.z - c.z) * c.oz;
+      if (q.y > 0.35 && u > tu) { tu = u; causeTip = { x: q.x, y: q.y, z: q.z }; }
+      if (q.y > ty) { ty = q.y; causeCrag = { x: q.x, y: q.y, z: q.z }; }
+    }
+  }
+
   // ---- final heights for everything placed before the last digging ------------------------------------
   const settle = (p: P3) => { p.y = heightAt(p.x, p.z); };
   for (const q of routes) q.points.forEach(settle);
@@ -901,6 +1044,18 @@ export function createIsland(rng: RngFactory): Island {
       // bare peat where the turf has been cut
       const dx = x - cut.position.x, dz = z - cut.position.z, s = Math.sin(cut.yaw), k = Math.cos(cut.yaw), a = Math.abs(dx * k - dz * s), f = dx * s + dz * k;
       splat[o * 4] = Math.max(splat[o * 4], 255 * smooth(7, 5.6, a) * smooth(-3, -1.8, f) * smooth(5, 3.4, f));
+    }
+    if (cause && Math.hypot(x - cause.x - cause.ox * 10, z - cause.z - cause.oz * 10) < 32) {
+      const u = (x - cause.x) * cause.ox + (z - cause.z) * cause.oz, w = -(x - cause.x) * cause.oz + (z - cause.z) * cause.ox;
+      if (u > -14 && u < 2 && heightAt(x, z) > 2 && [-4.5, 4.5].every((e) => paveAt(u, w + e) !== undefined && paveAt(u + Math.max(e, 0), w) !== undefined)) splat[o * 4] = 255; // nothing grows up between them
+      if (u > -14) splat[o * 4 + 1] = 0;
+    }
+    if (tomb) {
+      // bare earth within, close turf round about
+      const { u, w } = inTomb(x, z), d = Math.hypot(u - TOMB.mound, w);
+      if (d < 24) splat[o * 4 + 1] *= smooth(16, 24, d);
+      if (d < TOMB.radius - 0.5) splat[o * 4] = d < TOMB.radius - 1.6 ? 255 : 255 * 0.46; // under the flags nothing grows
+      splat[o * 4] = Math.max(splat[o * 4], 255 * 0.46 * smooth(4.6, 2.4, Math.hypot((u + 3.4) * 0.8, w)));
     }
     if (pitch) {
       // mown turf: no heather, no sand, and the trail stops at the rope
@@ -952,9 +1107,11 @@ export function createIsland(rng: RngFactory): Island {
       lighthouses: lights, braziers, pages: ruins.slice(0, 10).map((q) => pageSpot(q, heightAt)), shards, chimes,
       launch: { position: p3(launchP.x, launchP.z), yaw: faceTo(launchP, stack) },
       paths: routes, pitch, field,
+      causeway: cause && { position: p3(cause.x - cause.ox * 16, cause.z - cause.oz * 16), yaw: Math.atan2(cause.ox, cause.oz), tip: causeTip!, crag: causeCrag! },
+      tomb: tomb && { position: p3(tomb.x - tomb.s * 4.5, tomb.z - tomb.c * 4.5), yaw: Math.atan2(tomb.s, tomb.c), chamber: p3(tomb.x + tomb.s * TOMB.middle, tomb.z + tomb.c * TOMB.middle) },
       cottage: yard && { position: p3(yard.position.x + Math.sin(yard.yaw) * 6.4, yard.position.z + Math.cos(yard.yaw) * 6.4), yaw: yard.yaw },
     },
-    ruins, stack, islet: isle,
+    ruins, stack, islet: isle, columns, tomb,
   };
 }
 

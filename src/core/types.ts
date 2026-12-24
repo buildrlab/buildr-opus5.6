@@ -1,3 +1,4 @@
+import type { PersonId } from '../story/people';
 import type * as THREE from 'three';
 import type { EventBus } from './events';
 import type { Input } from './input';
@@ -195,6 +196,8 @@ export interface GameEvents {
   /** Step dancing: a hard shoe on the half-door, when a step lands, and the end of a dance, 0..1. */
   'dance:tap': { position: THREE.Vector3; step: 1 | 2 | 3 | 4; true: boolean };
   'dance:done': { position: THREE.Vector3; share: number; best: boolean };
+  /** One of the people who came back says a line. The sound of it is made to fit the text; `position` may go on moving. */
+  'folk:say': { who: PersonId; text: string; position: THREE.Vector3 };
   /** Sea fishing. `out` is line being taken, otherwise she is winding it in; sent about eight times a second. */
   'fish:cast': { position: THREE.Vector3; power: number };
   'fish:plop': { position: THREE.Vector3; size: number };
@@ -307,6 +310,10 @@ export interface Sites {
   paths: { from: string; to: string; points: THREE.Vector3[] }[];
   /** The middle of the yard in front of the pub, facing away from its door. */
   cottage?: Spot;
+  /** Basalt columns running out to sea: where the trail arrives, `yaw` outwards, the last dry one, and the top of the stack. */
+  causeway?: Spot & { tip: THREE.Vector3; crag: THREE.Vector3 };
+  /** The passage tomb: before its door, `yaw` inwards, and the middle of its chamber. The sun just risen reaches it. */
+  tomb?: Spot & { chamber: THREE.Vector3 };
   /** The Gaelic pitch: middle of the field, `yaw` along its length towards the main goal. Level, short grass, nothing growing on it. */
   pitch?: Spot & { length: number; width: number };
 }

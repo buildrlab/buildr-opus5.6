@@ -1,4 +1,6 @@
 /* A desk for listening to src/audio without the rest of the game, and for rendering it to a file to measure. */
+import { allIn } from '../src/audio/song';
+import { people } from '../src/story/people';
 import * as THREE from 'three';
 import { EventBus } from '../src/core/events';
 import { makeRng } from '../src/core/rng';
@@ -92,6 +94,28 @@ const cues: Record<string, (i: Isle, n: number) => void> = {
   used: (i, n) => i.events.emit('place:used', { kind: (['well', 'ogham', 'pub', 'sit', 'castle', 'currach'] as const)[n]!, position: HERE(i).add(V(1, 0, -2)) }),
   photo: (i, n) => i.events.emit('photo:taken', { kind: null, first: !!n }),
   named: (i) => i.events.emit('place:named', { position: HERE(i) }),
+  tap: (i, n) => i.events.emit('dance:tap', { position: HERE(i), step: Math.abs(n) as 1, true: n > 0 }),
+  danced: (i, n) => i.events.emit('dance:done', { position: HERE(i), share: n, best: n > 0.9 }),
+  bowl: (i, n) => i.events.emit('bowls:throw', { position: HERE(i), power: n }),
+  clank: (i, n) => i.events.emit('bowls:bounce', { position: HERE(i).add(V(0, 0, -12)), speed: n }),
+  roll: (i, n) => i.events.emit('bowls:roll', { position: HERE(i).add(V(0, 0, -14)), speed: Math.abs(n), road: n > 0 }),
+  bowled: (i, n) => i.events.emit('bowls:home', { position: HERE(i).add(V(0, 0, -9)), throws: 9, record: !!n }),
+  puca: (i) => { i.state.player.riding = true; i.events.emit('puca:take', { position: HERE(i) }); },
+  fairy: (i, n) => i.events.emit('puca:light', { position: HERE(i), index: n, clean: n % 2 > 0, streak: n }),
+  missed: (i) => i.events.emit('puca:miss', { position: HERE(i) }),
+  thrown: (i, n) => { i.state.player.riding = false; i.state.player.velocity.set(0, 0, 0); i.events.emit('puca:thrown', { position: HERE(i).add(V(5, 0, -5)), wet: !!n }); },
+  returned: (i, n) => { i.state.player.velocity.set(0, 0, 0); i.events.emit('puca:home', { position: HERE(i), best: !!n }); },
+  /** Somebody says hello, n metres in front of her. */
+  ...Object.fromEntries(people.map((p) => [p.id, (i: Isle, n: number) => { const l = p.says[n]![0]!; i.events.emit('folk:say', { who: p.id, text: l.text, position: HERE(i).add(V(1.5, 1.5, -3)) }); }])),
+  cast: (i) => i.events.emit('fish:cast', { position: HERE(i), power: 0.8 }),
+  plop: (i, n) => i.events.emit('fish:plop', { position: HERE(i).add(V(4, 0, -20)), size: n }),
+  nibble: (i) => i.events.emit('fish:nibble', { position: HERE(i).add(V(4, 0, -20)) }),
+  bite: (i) => { i.events.emit('fish:bite', { position: HERE(i).add(V(4, 0, -20)) }); },
+  hook: (i) => { i.events.emit('fish:hook', { position: HERE(i).add(V(4, 0, -20)) }); },
+  /** Winding, or with 1 the fish running. */
+  reel: (i, n) => i.events.emit('fish:reel', { position: HERE(i), out: n >= 1, tension: n % 1 }),
+  snapped: (i, n) => i.events.emit('fish:lost', { position: HERE(i).add(V(4, 0, -15)), snapped: !n }),
+  landed: (i, n) => i.events.emit('fish:land', { position: HERE(i), kg: n, record: n > 5 }),
   vault: (i) => i.events.emit('pony:jump', { position: HERE(i) }),
   touch: (i, n) => i.events.emit('player:land', { position: HERE(i), surface: 'grass', speed: n }),
   grove: (i, n) => { i.state.player.position.set(60 - n, i.ctx.world!.heightAt(60 - n, 160), 160); i.place(); },
@@ -205,12 +229,12 @@ async function tune(names: string[], who: string[], plain: boolean, times: numbe
   while (!bank.work(1000));
   const set = TUNES.filter((t) => names.includes(t.name));
   const melody = who as Band['melody'];
-  const piece = playSet(set, { band: { melody, drum: true, strings: true, harp: true, drones: who.includes('pipes'), reeds: !who.includes('concertina') }, times, plain }, rng);
+  const piece = names[0] === 'All In' ? allIn(melody, rng, plain) : playSet(set, { band: { melody, drum: true, strings: true, harp: true, drones: who.includes('pipes'), reeds: !who.includes('concertina') }, times, plain }, rng);
   const beat = 60 / piece.bpm;
   const ac = new OfflineAudioContext(2, Math.ceil((piece.length * beat + 1) * rate), rate);
   const mixer = new Mixer(ac, bank, rng);
   const music = new Music(mixer, bank, rng, new EventBus(), [0, 1, 2, 1], undefined);
-  for (const n of piece.notes.sort((a, b) => a.at - b.at)) music.strike(n, 0.1 + n.at * beat, beat);
+  music.perform(ac, piece, 0.1);
   const out = await ac.startRendering();
   return { rate, heard: piece.notes.filter((n) => n.part === who[0]).map((n) => [n.midi, +(0.1 + n.at * beat).toFixed(3), +(n.length * beat).toFixed(3)]), pcm: pack(out) };
 }

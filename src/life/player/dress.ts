@@ -1,6 +1,6 @@
 /** What the keeper wears: woven oilskin, seams and stitching. */
 import * as THREE from 'three';
-import { steady } from '../steady';
+import { moonlit, steady } from '../steady';
 import type { V3 } from '../sculpt';
 
 /** The colours she wears. `uDyed` is 0 for the oilskin she came in, which keeps the colours it was painted with. */
@@ -97,6 +97,7 @@ export function tailor(m: THREE.MeshStandardMaterial, kind: 'coat' | 'cape' | 's
       )
       .replace('#include <map_fragment>', '#include <map_fragment>')
       .replace('#include <alphamap_fragment>', `{ ${code} diffuseColor.rgb *= 1.0 + 0.035 * weave(vCut); }\n#include <alphamap_fragment>`);
+    moonlit(s);
   };
   return m;
 }

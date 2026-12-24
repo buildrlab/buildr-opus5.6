@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 
 /**
  * Smoothed edges shade a pixel a little outside its triangle, where colours carried from
@@ -22,10 +22,27 @@ export function steady(fragmentShader: string): string {
     .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb = clamp(gl_FragColor.rgb, 0.0, 500.0);');
 }
 
+/** The moon along the edges of people, black until somebody rides at night. */
+export const MOONLIT = { value: new THREE.Color(0, 0, 0) };
+/** Call after `steady`, on the same shader. */
+export function moonlit(s: { uniforms: Record<string, THREE.IUniform>; fragmentShader: string }, much = 1): void {
+  s.uniforms.uMoonlit = MOONLIT;
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uMoonlit;').replace(
+    '#include <opaque_fragment>',
+    `#include <opaque_fragment>
+    {
+      float edge = 1.0 - abs(dot(normal, normalize(vViewPosition)));
+      float above = 0.3 + 0.7 * clamp(inverseTransformDirection(normal, viewMatrix).y * 0.6 + 0.5, 0.0, 1.0);
+      gl_FragColor.rgb += uMoonlit * ${much.toFixed(2)} * edge * edge * edge * above;
+    }`,
+  );
+}
+
 /** The same for a material that needs no other changes. */
 export function settle<T extends THREE.Material>(m: T): T {
   m.onBeforeCompile = (s) => {
     s.fragmentShader = steady(s.fragmentShader);
+    moonlit(s);
   };
   m.customProgramCacheKey = () => 'life-steady';
   return m;

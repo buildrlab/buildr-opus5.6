@@ -16,6 +16,16 @@ const SWIMMERS = FISH.filter((f) => f.id !== 'boot');
 
 export const marksBeaten = (): number => Math.min(MARKS, read<string[]>('skerrylight:slate', []).length);
 const fishCaught = (): Record<string, number> => read('skerrylight:fish', {});
+const DAWN = 'skerrylight:dawn';
+export const dawnSeen = (): boolean => read(DAWN, false);
+/** True the first time. */
+export function seeDawn(): boolean {
+  if (dawnSeen()) return false;
+  try {
+    localStorage.setItem(DAWN, 'true');
+  } catch { /* storage is off: she still saw it */ }
+  return true;
+}
 export const landedSalmon = (): boolean => 'salmon' in fishCaught();
 
 /** What belongs to this island comes in from the game; the rest she carries from one island to the next. */

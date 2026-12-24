@@ -15,6 +15,8 @@ import { Sea } from './sea';
 import { Sky } from './sky';
 import { Seabed } from './seabed';
 import { WishingThorn } from './tree';
+import { Causeway } from './causeway';
+import { Tomb } from './tomb';
 import { Climb } from './climb';
 import { Wilds } from './wilds';
 
@@ -47,6 +49,8 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   };
   if (s.field) (sites as Sites & { field?: Spot }).field = spot(s.field);
   if (s.cottage) (sites as Sites & { cottage?: Spot }).cottage = spot(s.cottage);
+  if (s.causeway) Object.assign(sites, { causeway: { ...spot(s.causeway), tip: v3(s.causeway.tip), crag: v3(s.causeway.crag) } });
+  if (s.tomb) Object.assign(sites, { tomb: { ...spot(s.tomb), chamber: v3(s.tomb.chamber) } });
   shared.tNoise.value = makeNoiseTexture(ctx.rng('world/noise'));
   const atmosphere = new Atmosphere(ctx, sites.lighthouses.map((l) => l.lamp));
   const tex = makeLandTextures(island);
@@ -70,6 +74,8 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   const seabed = new Seabed(ctx, island, places.material, places.colliders);
   const thorn = new WishingThorn(ctx, island, places.material, places.colliders);
   const climb = new Climb(ctx, island, places.material, places.colliders);
+  const causeway = new Causeway(ctx, island, places.material, places.colliders);
+  const tomb = new Tomb(ctx, island, places.material, places.colliders);
   // last, so it can keep clear of everything placed before it
   const wilds = new Wilds(ctx, island, places.material, places.colliders, [
     { x: thorn.position.x, z: thorn.position.z, r: 9 }, { x: climb.eye.x, z: climb.eye.z, r: 7 }, ...climb.lamps.map((l) => ({ x: l.x, z: l.z, r: 1.6 })),
@@ -81,12 +87,13 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   const shine = new Shine(ctx, island);
   const weather = new Weather(ctx, tex, atmosphere, island.heightAt);
   const strand = new Strand(ctx, island, places.material, places.colliders);
-  root.add(places.object, seabed.object, thorn.object, climb.object, wilds.object, strand.object, beams.object, shine.object, weather.object);
+  root.add(places.object, seabed.object, thorn.object, climb.object, causeway.object, tomb.object, wilds.object, strand.object, beams.object, shine.object, weather.object);
   root.add(atmosphere.sun, atmosphere.sun.target, atmosphere.hemi);
   root.userData.thorn = { position: thorn.position, from: thorn.from };
   root.userData.heath = island.heathAt;
   root.userData.climb = climb;
   root.userData.wilds = wilds;
+  root.userData.tomb = tomb;
   root.userData.ruins = island.ruins;
   // where music might be heard from, and where a door stands open
   { const q = island.ruins.find((p) => p.kind === 'pub'); if (q) root.userData.pub = { x: q.position.x, y: q.position.y, z: q.position.z, yaw: q.yaw }; }
@@ -112,6 +119,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     setBrazier(i, lit) { shine.setBrazier(i, lit); },
     setChimeGlow(i, g) { shine.setChime(i, g); },
     update(dt: number, state: GameState) {
+      tomb.update(dt, state, ctx.camera.position);
       atmosphere.update(dt, state);
       sunMap.update(atmosphere.sky.sunDirection);
       const jump = Math.abs(state.dayTime - lastDay);
@@ -137,6 +145,6 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       weather.update(dt, state);
       terrain.update(ctx.camera.position);
     },
-    dispose() { terrain.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); wilds.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
+    dispose() { terrain.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); causeway.dispose(); tomb.dispose(); wilds.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
   };
 }

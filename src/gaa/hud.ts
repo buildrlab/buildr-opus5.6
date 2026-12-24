@@ -29,6 +29,7 @@ export class Hud {
       </div>
       <div class="g-wind" data-g="wind"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18"/><path data-g="vane" d="M20 6l7 12h-4.5v15h-5V18H13Z"/></svg><span data-g="windText"></span></div>
       <p class="g-shout" data-g="shout" aria-live="assertive"></p>
+      <button class="g-tap" data-g="tap" type="button">Solo</button>
       <div class="g-foot">
         <p class="g-tip" data-g="tip"></p>
         <div class="g-meter" data-g="meter"><i data-g="power"></i></div>
@@ -44,9 +45,13 @@ export class Hud {
       if (ask === 'share') return void this.send();
       this.asks.push(ask === 'swap' || ask === 'leave' ? ask : { drill: Number(ask) });
     });
+    this.el.tap.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.tapped = true;
+    });
     this.onKey = (e) => {
       if (!this.open || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (/^Digit[1-6]$/.test(e.code)) this.asks.push({ drill: Number(e.code[5]) - 1 });
+      if (/^Digit[1-7]$/.test(e.code)) this.asks.push({ drill: Number(e.code[5]) - 1 });
       if (e.code === 'KeyC' && this.result) void this.send();
       if (e.code === 'KeyX') this.asks.push('leave');
     };
@@ -138,6 +143,33 @@ export class Hud {
     const n = Math.max(5, hers.length, theirs.length);
     const row = (name: string, l: Result[]) => `<span><b>${name}</b>${Array.from({ length: n }, (_, i) => `<i class="${l[i] ?? ''}"></i>`).join('')}</span>`;
     this.el.dots.innerHTML = `<span class="sides">${row('You', hers)}${row('Islanders', theirs)}</span>`;
+  }
+
+  private tapped = false;
+  /** The second touch button has been pressed since last asked. */
+  takeTap(): boolean {
+    const t = this.tapped;
+    this.tapped = false;
+    return t;
+  }
+  second(word: string): void {
+    if (this.el.tap.textContent !== word) this.el.tap.textContent = word;
+  }
+  private board = '';
+  /** Three-a-side: the clock and both scores. `on` puts everything but the way out of sight. */
+  game(on: boolean, clock = 0, hers?: Tally, theirs?: Tally, steps = 0): void {
+    this.root.classList.toggle('game', on);
+    if (!hers || !theirs) return;
+    const s = Math.ceil(clock);
+    const line = (t: Tally) => `${t.goals}-${String(t.points).padStart(2, '0')}`;
+    const left = steps < 0 ? -1 : Math.max(0, 4 - Math.floor(steps));
+    const sum = `${s}|${line(hers)}|${line(theirs)}|${left}`;
+    if (sum === this.board) return;
+    this.board = sum;
+    this.el.title.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    this.el.score.innerHTML = `<span class="pair"><b>You</b>${line(hers)}<em></em>${line(theirs)}<b>Islanders</b></span>`;
+    this.el.score.setAttribute('aria-label', `You ${line(hers)}, islanders ${line(theirs)}`);
+    this.el.dots.innerHTML = left < 0 ? '' : Array.from({ length: 4 }, (_, i) => `<i class="${i < left ? 'point' : 'wide'}"></i>`).join('');
   }
 
   tip(html: string): void {
