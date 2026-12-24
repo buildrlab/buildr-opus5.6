@@ -7,7 +7,7 @@ import { clamp } from './noise';
 export interface LandTextures {
   /** Metres, half float, one texel per grid vertex */
   tHeight: { value: THREE.DataTexture };
-  /** rg: normal xz, b: cavity, a: unused */
+  /** rg: normal xz, b: cavity, a: daylight left under trees and beside rocks */
   tGround: { value: THREE.DataTexture };
   /** path, heather, sand, cavity */
   tSplat: { value: THREE.DataTexture };
@@ -46,6 +46,18 @@ export function makeLandTextures(island: Island): LandTextures {
   };
 }
 
+/** Darken the ground under things that keep the sky off it. Call before the first frame. */
+export function shadeLand(tex: LandTextures, spots: readonly (readonly [number, number, number, number])[]) {
+  const g = tex.tGround.value.image.data as Uint8Array, mid = (N - 1) / 2;
+  for (const [x, z, rad, k] of spots) {
+    const R = rad * 1.35 + CELL * 0.5, ci = x / CELL + mid, cj = z / CELL + mid, n = R / CELL;
+    for (let j = Math.max(0, Math.ceil(cj - n)); j <= Math.min(N - 1, cj + n); j++) for (let i = Math.max(0, Math.ceil(ci - n)); i <= Math.min(N - 1, ci + n); i++) {
+      const d = Math.hypot(i - ci, j - cj) / n, f = 1 - d * d, o = (j * N + i) * 4 + 3;
+      g[o] *= 1 - k * f * f;
+    }
+  }
+}
+
 /** Lookups into the land textures. Texel centres sit on grid vertices. */
 export const LANDTEX = /* glsl */ `
 uniform sampler2D tHeight; uniform sampler2D tGround; uniform sampler2D tSplat;
@@ -63,13 +75,15 @@ vec3 skTurf(vec2 xz, float heath, float y) {
   float b = texture2D(tNoise, q * vec2(0.024, 0.014) + a * 0.07).b;
   float c = texture2D(tNoise, xz * 0.047).r;
   float tone = a * 0.75 + b * 0.38 + c * 0.16 - 0.14;
-  vec3 g = mix(vec3(0.060, 0.120, 0.030), vec3(0.135, 0.215, 0.045), smoothstep(0.34, 0.40, tone));
-  g = mix(g, vec3(0.265, 0.330, 0.072), smoothstep(0.50, 0.56, tone));
-  g = mix(g, vec3(0.460, 0.420, 0.130), smoothstep(0.66, 0.73, tone));
+  // near to, colours meet along painted edges; with distance they melt into one sward
+  float w = smoothstep(25.0, 110.0, distance(xz, cameraPosition.xz)) * 0.13;
+  vec3 g = mix(vec3(0.060, 0.120, 0.030), vec3(0.135, 0.215, 0.045), smoothstep(0.34 - w * 1.8, 0.40 + w * 0.4, tone));
+  g = mix(g, vec3(0.265, 0.330, 0.072), smoothstep(0.50 - w, 0.56 + w * 1.3, tone));
+  g = mix(g, vec3(0.460, 0.420, 0.130), smoothstep(0.66 - w * 0.4, 0.73 + w * 2.0, tone));
   vec3 h = mix(vec3(0.085, 0.060, 0.035), vec3(0.185, 0.072, 0.125), smoothstep(0.33, 0.47, tone));
   h = mix(h, vec3(0.335, 0.125, 0.235), smoothstep(0.46, 0.60, tone));
   h = mix(h, vec3(0.210, 0.200, 0.060), smoothstep(0.64, 0.74, tone));
-  float k = smoothstep(0.38, 0.62, heath + (b - 0.5) * 0.35);
+  float k = smoothstep(0.38 - w, 0.62 + w, heath + (b - 0.5) * 0.35);
   vec3 r = mix(g, h, k);
   return mix(r, vec3(0.30, 0.27, 0.16), smoothstep(85.0, 135.0, y) * 0.6);
 }
@@ -130,6 +144,15 @@ export function makeTerrainMaterial(tex: LandTextures): THREE.MeshLambertMateria
         vec3 rock = skRock(vW, wn);
         vec3 turf = skTurf(vW.xz, spl.g, vW.y);
         turf *= 0.80 + 0.40 * mix(gr, texture2D(tNoise, vW.xz * 1.7).a, 0.5);
+        {
+          // far off: tussocks combed downhill, sheep tracks along the slope, and the lie of the land
+          float fd = smoothstep(30.0, 90.0, distance(vW, cameraPosition));
+          vec2 dn = wn.xz / max(length(wn.xz), 0.02);
+          float comb = texture2D(tNoise, vec2(dot(vW.xz, vec2(-dn.y, dn.x)) * 0.115, dot(vW.xz, dn) * 0.030)).b, tus = texture2D(tNoise, vW.xz * 0.15).g;
+          float track = texture2D(tNoise, vec2(vW.y * 0.16, dot(vW.xz, vec2(0.7, 0.7)) * 0.004)).b * smoothstep(0.985, 0.93, wn.y);
+          turf *= 1.0 + fd * (0.42 * (comb - 0.5) + 0.40 * (tus - 0.5) - 0.20 * smoothstep(0.52, 0.66, track));
+          turf *= mix(vec3(1.0), mix(vec3(0.80, 0.90, 1.02), vec3(1.12, 1.05, 0.86), smoothstep(-0.28, 0.28, dot(wn, vec3(aSunDir.x, 0.0, aSunDir.z)))), fd * 0.8);
+        }
         {
           // close to, the turf breaks into blades and moss
           float nd = smoothstep(38.0, 5.0, distance(vW, cameraPosition));
@@ -214,6 +237,7 @@ export function makeTerrainMaterial(tex: LandTextures): THREE.MeshLambertMateria
 
         // painted light and dark in the folds of the land
         col *= mix(0.52, 1.32, smoothstep(0.22, 0.80, cav));
+        col *= mix(vec3(0.30, 0.34, 0.42), vec3(1.0), gnd.a);
         // wet sand shines dark where the last wave reached; rain darkens everything
         float swash = 0.35 + 0.22 * sin(aTime * 0.55 + n1 * 9.0);
         float wet = smoothstep(swash + 0.5, swash - 0.1, sea);

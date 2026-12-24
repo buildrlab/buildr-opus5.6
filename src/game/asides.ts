@@ -8,6 +8,7 @@ export class Asides {
   private still = 0;
   private wet = 0;
   private soaring = 0;
+  private galloping = 0;
   private waiting: { id: AsideId; until: number } | null = null;
   private wreck: { x: number; z: number } | null = null;
 
@@ -27,11 +28,14 @@ export class Asides {
       const span = Math.hypot(walk[walk.length - 1].x - walk[0].x, walk[walk.length - 1].z - walk[0].z);
       this.wreck = walk[Math.round((walk.length - 1) * Math.min(1, 0.63 + 11.75 / Math.max(30, span)))];
     }
-    const met: Record<string, AsideId> = { sheep: 'sheep', seal: 'seal', hare: 'hare', puffin: 'puffin', dolphin: 'dolphin', whale: 'whale' };
+    const met: Record<string, AsideId> = { sheep: 'sheep', seal: 'seal', hare: 'hare', puffin: 'puffin', dolphin: 'dolphin', whale: 'whale',
+      pony: 'pony', stag: 'stag', deer: 'deer', goat: 'goat', fox: 'fox', eagle: 'eagle', owl: 'owl',
+    };
     ctx.events.on('wildlife:call', ({ kind, position }) => {
       const id = met[kind];
       if (!id) return;
-      const reach = kind === 'whale' || kind === 'dolphin' ? 220 : kind === 'sheep' ? 60 : 45;
+      const reach = kind === 'whale' || kind === 'dolphin' ? 220 : kind === 'eagle' || kind === 'stag' ? 110 : kind === 'sheep' || kind === 'deer' ? 60 : 45;
+      if (kind === 'pony' && state.player.riding) return;
       // On the bare seabed the wreck comes first.
       if (state.tide < -2 && !this.said.has('wreck')) return;
       if (position.distanceTo(state.player.position) < reach) this.want(id);
@@ -59,15 +63,21 @@ export class Asides {
     this.still = p.mode === 'walk' && speed < 0.3 ? this.still + dt : 0;
     this.wet = state.storm > 0.45 && p.mode === 'walk' ? this.wet + dt : 0;
 
+    this.galloping = p.riding && speed > 9 ? this.galloping + dt : 0;
+
+    if (this.galloping > 3) this.want('gallop');
+    else if (p.riding && speed > 1.5) this.want('ride');
     if (this.still > 25) this.want('idle');
     if (this.soaring > 10) this.want('high');
     if (this.wet > 50) this.want('rain');
     if (p.mode === 'swim') this.want('swim');
-    if (p.mode === 'walk' && p.grounded) {
+    if (p.mode === 'walk' && p.grounded && !p.riding) {
       const { x, y, z } = p.position;
       if (this.wreck && state.tide < -2 && Math.hypot(x - this.wreck.x, z - this.wreck.z) < 9) this.want('wreck');
       const thorn = this.world.object?.userData.thorn?.position as { x: number; z: number } | undefined;
       if (thorn && Math.hypot(x - thorn.x, z - thorn.z) < 13) this.want('thorn');
+      const groves = this.world.object?.userData.groves as { x: number; z: number; r: number }[] | undefined;
+      if (groves?.some((g) => Math.hypot(x - g.x, z - g.z) < g.r)) this.want('grove');
       if (y > this.world.heightAt(x, z) + 0.6) this.want('wall');
       const biome = this.world.biomeAt(x, z);
       if (state.lit >= 1 && state.storm < 0.3 && biome === 'moor') this.want('heather');

@@ -314,12 +314,12 @@ export class Weather {
         float g = max(max(abs(p.x), abs(p.z)) > 750.0 ? -40.0 : skHeight(p.xz), aTide);
         vA = step(aSeed.w, uRate) * smoothstep(1.2, 3.5, d) * smoothstep(17.0, 9.0, d) * step(g, p.y);
         vQ = position.xy;
-        p += dir * position.y * len + side * position.x * (0.010 + d * 0.0011);
+        p += dir * position.y * len + side * position.x * (0.0035 + d * 0.0009);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, step(0.001, vA));
       }`, /* glsl */ `${ATM}\nvarying float vA; varying vec2 vQ;
       void main() {
-        float a = vA * (1.0 - abs(vQ.y) * 2.0) * (1.0 - abs(vQ.x) * 1.6) * 0.42;
-        gl_FragColor = vec4(aHorizon * 1.5 + aAmbSky * 0.25 + aFlash * 0.8, a);
+        float a = vA * (1.0 - abs(vQ.y) * 2.0) * (1.0 - abs(vQ.x) * 1.6) * 0.30;
+        gl_FragColor = vec4(aHorizon * 1.15 + aAmbSky * 0.2 + aFlash * 0.8, a);
       }`);
     this.splash = make(Math.round(n / 7), /* glsl */ `${ATM}\n${LANDTEX}\nattribute vec4 aSeed; uniform float uRate; varying float vA, vT; varying vec2 vQ;
       void main() {
@@ -392,7 +392,7 @@ export class Weather {
 
   update(dt: number, state: GameState) {
     const s = state.storm;
-    this.rate.value = Math.min(1, Math.max(0, (s - 0.22) / 0.6));
+    this.rate.value = Math.min(1, Math.max(0, (s - 0.42) / 0.43));
     this.rain.visible = this.splash.visible = this.rate.value > 0.01;
     this.age += dt;
     // one bolt early in the title, one soon after play begins

@@ -7,7 +7,7 @@ import { Input } from './core/input';
 import { clamp, damp } from './core/math';
 import { Post } from './core/post';
 import { makeRng } from './core/rng';
-import { LIGHT_IDS, type Ctx, type GameState, type LightId, type LightState, type Quality } from './core/types';
+import { LIGHT_IDS, type Ctx, type Gaa, type GameState, type LightId, type LightState, type Quality } from './core/types';
 import { Game } from './game/game';
 import { saveChart, savePostcard } from './game/postcard';
 import { lastSeed, loadSave, loadSettings, storeSave, storeSettings } from './game/save';
@@ -131,6 +131,13 @@ async function start(): Promise<void> {
   const post = new Post(renderer, quality);
   const game = new Game(ctx, state, world, life, audio, story, ui, rig, input, post, colliders);
 
+  const gaa: Gaa | null = null as Gaa | null; // TODO: createGaa once src/gaa arrives
+  if (gaa) {
+    colliders.add(gaa.colliders);
+    if (gaa.object) scene.add(gaa.object);
+    game.addPitch(gaa);
+  }
+
   const lantern = new THREE.PointLight(0xff9a48, 0, 22, 1.7);
   scene.add(lantern);
 
@@ -237,7 +244,7 @@ async function start(): Promise<void> {
     lantern.position.copy(flame);
     // By daylight a flame hardly shows on the ground; in the dark it is all there is.
     const height = Math.sin((state.dayTime - 0.25) * Math.PI * 2);
-    const dark = clamp(0.2 - height * 1.6 + state.storm * 0.4, 0.12, 1);
+    const dark = clamp(0.16 - height * 2.6 + state.storm * 0.4, 0.05, 1);
     lantern.intensity = damp(lantern.intensity, strength * 26 * dark, 14, dt);
   };
 
@@ -433,6 +440,11 @@ async function start(): Promise<void> {
       game.begin(fresh ? null : save);
     },
     newIsland: () => sailTo(newSeed()),
+    pitch: gaa ? () => {
+      void audio.start().then(() => audio.setVolume(1, settings.music, settings.effects));
+      canvas.focus({ preventScroll: true });
+      game.visitPitch();
+    } : undefined,
     useSeed: sailTo,
   });
   addEventListener('hashchange', () => {

@@ -24,11 +24,21 @@ vec4 skCloudSoft(vec3 d) {
   vec4 b = texture2D(tCloudB, uv + e) + texture2D(tCloudB, uv - e) + texture2D(tCloudB, uv + vec2(e.x, -e.y)) + texture2D(tCloudB, uv + vec2(-e.x, e.y));
   return mix(a, b, uCloudMix) * 0.25;
 }
+/** For looking straight at: edges cut finer than the map's own texels, ragged like torn wool. */
+vec4 skCloudCrisp(vec3 d) {
+  vec4 c = skCloudSoft(d);
+  if (c.a < 0.004) return vec4(0.0);
+  vec2 q = d.xz / (0.35 + max(d.y, 0.0));
+  float n = texture2D(tNoise, q * 1.7 + aCloudOff * 0.3).g * 0.6 + texture2D(tNoise, q * 5.3 + aCloudOff * 0.3).g * 0.4;
+  float a = smoothstep(0.02 + 0.42 * (1.0 - n), 0.52 + 0.36 * (1.0 - n), c.a);
+  return vec4(c.rgb / max(c.a, 0.01) * a, a);
+}
 `;
 
 const frag = (steps: number, lightSteps: number) => /* glsl */ `
 ${ATM}
-uniform sampler2D tNoise;
+precision highp sampler3D;
+uniform sampler2D tNoise; uniform sampler3D tHeap;
 uniform vec2 uOff; uniform float uPix;
 varying vec2 vUv;
 const float R = 90000.0;
@@ -40,17 +50,14 @@ float dens(vec3 p, float h, float det) {
   float big = a * 0.68 + b * 0.32;
   float th = mix(0.66, 0.24, aCover);
   // flat bases, heaped tops
-  float heap = mix(0.17, 0.10, aCover) * h * h + 0.03 * h;
+  float heap = mix(0.40, 0.14, aCover) * h * h + 0.06 * h + 0.012;
   float d = big - th - heap;
   if (d < 0.0) return 0.0;
-  vec3 e = p * 0.00042 + vec3(uOff.x * 1.6, 0.0, uOff.y * 1.6);
-  float n1 = textureLod(tNoise, e.xz + e.y * vec2(0.7, 0.4), max(0.0, log2(gPix / 9.3) + 0.6)).g;
-  d -= (1.0 - n1) * mix(0.10, 0.15, aStorm);
-  if (det > 0.5) {
-    vec3 f = p * 0.0015;
-    d -= (1.0 - textureLod(tNoise, f.xz + f.yx * vec2(0.6, 0.5) + uOff * 3.0, max(0.0, log2(gPix / 2.6) + 0.6)).g) * 0.055;
-  }
-  return clamp(d * 9.5, 0.0, 1.0) * smoothstep(0.0, 0.05, h) * smoothstep(1.0, 0.75, h);
+  vec3 e = vec3(p.xz + uOff * 7000.0, p.y).xzy;
+  float lod = log2(gPix / 34.0) + 0.3;
+  d -= (1.0 - textureLod(tHeap, e / 2200.0, max(0.0, lod)).r) * mix(0.215, 0.24, aStorm) - 0.05;
+  if (det > 0.5) d -= (1.0 - textureLod(tHeap, e / 560.0 + 0.37, max(0.0, lod + 2.0)).g) * 0.060 - 0.018;
+  return clamp(d * 15.0, 0.0, 1.0) * smoothstep(0.0, 0.05, h) * smoothstep(1.0, 0.75, h);
 }
 void main() {
   vec2 q = vUv * 2.0 - 1.0;
@@ -125,10 +132,10 @@ export class CloudMap {
   private to = 1;
   private filled = 0;
 
-  constructor(private renderer: THREE.WebGLRenderer, private size: number, private strips: number, steps: number, lightSteps: number) {
+  constructor(private renderer: THREE.WebGLRenderer, private size: number, private strips: number, steps: number, lightSteps: number, private heap: THREE.Data3DTexture) {
     this.maps = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, depthBuffer: false }));
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { ...shared, uOff: { value: new THREE.Vector2() }, uPix: { value: 3.2 / size } },
+      uniforms: { ...shared, uOff: { value: new THREE.Vector2() }, uPix: { value: 3.2 / size }, tHeap: { value: heap } },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: frag(steps, lightSteps), depthTest: false, depthWrite: false,
     });
@@ -171,5 +178,5 @@ export class CloudMap {
   }
   /** Draw a whole sky at once: first frame, or a jump cut. */
   prime() { this.filled = 0; this.strip = 0; this.update(false); }
-  dispose() { this.maps.forEach((m) => m.dispose()); this.mat.dispose(); }
+  dispose() { this.maps.forEach((m) => m.dispose()); this.mat.dispose(); this.heap.dispose(); }
 }

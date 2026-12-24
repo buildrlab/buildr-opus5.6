@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type { EventBus } from './events';
+import type { Input } from './input';
 import type { Rng } from './rng';
 
 export type Quality = 'low' | 'medium' | 'high';
@@ -193,6 +194,8 @@ export interface Sites {
   launch: Spot;
   /** Walkable routes: landing > strand > moor > launch, moor > chimes, chimes > tide (seabed), chimes > summit. */
   paths: { from: string; to: string; points: THREE.Vector3[] }[];
+  /** The Gaelic pitch: middle of the field, `yaw` along its length towards the main goal. Level, short grass, nothing growing on it. */
+  pitch?: Spot & { length: number; width: number };
 }
 
 export type Biome = 'sea' | 'beach' | 'meadow' | 'moor' | 'rock' | 'cliff' | 'summit' | 'seabed';
@@ -210,6 +213,28 @@ export interface World extends Module {
   setChimeGlow(index: number, glow: number): void;
   /** Direction of the sun or moon and its colour, for the core's light shafts. */
   sky: { sunDirection: THREE.Vector3; sunColor: THREE.Color; fogColor: THREE.Color };
+}
+
+/* ---------- the Gaelic pitch (src/gaa) ---------- */
+
+/** Football and hurling practice. The core calls it, and hands over the player and the camera while `active`. */
+export interface Gaa extends Module {
+  /** The goals, balls and hurleys stop walkers too. */
+  colliders: Collider[];
+  /** True from picking up a ball or hurley until practice ends. The core stops walking, jumping and following. */
+  active: boolean;
+  /** Called by the core once it is built, to start at the pitch from the title. */
+  begin?(): void;
+  /** What E would do here, or null. Asked every frame while not active. */
+  prompt(position: THREE.Vector3): string | null;
+  /** E was pressed while `prompt` gave a label. */
+  use(): void;
+  /** Called every frame while active, before update. It reads the input, moves state.player and ends itself. */
+  play(dt: number, input: Input): void;
+  /** Camera while active: fills both and returns the field of view. */
+  camera(dt: number, position: THREE.Vector3, target: THREE.Vector3): number;
+  /** Anything else, such as leaving through a menu or a scene starting. */
+  stop(): void;
 }
 
 /* ---------- life ---------- */
@@ -291,7 +316,8 @@ export type BeatId =
 
 /** Small things she remarks on, once each, when she meets them. */
 export type AsideId =
-  | 'wreck' | 'sheep' | 'seal' | 'hare' | 'puffin' | 'dolphin' | 'whale' | 'heather' | 'high' | 'swim' | 'rain' | 'idle' | 'dusk' | 'wall' | 'fire' | 'thorn';
+  | 'wreck' | 'sheep' | 'seal' | 'hare' | 'puffin' | 'dolphin' | 'whale' | 'heather' | 'high' | 'swim' | 'rain' | 'idle' | 'dusk' | 'wall' | 'fire' | 'thorn'
+  | 'ride' | 'gallop' | 'pony' | 'stag' | 'deer' | 'goat' | 'fox' | 'eagle' | 'owl' | 'grove';
 
 export interface Card {
   title: string;

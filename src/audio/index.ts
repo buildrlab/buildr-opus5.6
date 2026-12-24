@@ -5,6 +5,7 @@ import { Bank } from './bank';
 import { Mixer } from './mixer';
 import { Music } from './music';
 import { Nearby } from './nearby';
+import { Saddle } from './pony';
 
 type P = GameEvents['player:step']['position'];
 
@@ -27,6 +28,16 @@ const CALLS: Record<string, { key: string; gain: number; reach: number; room?: n
   whale: { key: 'whale', gain: 0.9, reach: 90, room: 0.9 },
   wings: { key: 'wings', gain: 0.4, reach: 9 },
   hare: { key: 'paw', gain: 0.4, reach: 6 },
+  stag: { key: 'stag', gain: 0.75, reach: 48, room: 0.8 },
+  deer: { key: 'deer', gain: 0.5, reach: 24, room: 0.5 },
+  goat: { key: 'goat', gain: 0.45, reach: 17, room: 0.4 },
+  clash: { key: 'clash', gain: 0.6, reach: 30, room: 0.8 },
+  fox: { key: 'fox', gain: 0.4, reach: 30, room: 0.6 },
+  pony: { key: 'whinny', gain: 0.45, reach: 28, room: 0.6 },
+  snort: { key: 'snort', gain: 0.32, reach: 7 },
+  hooves: { key: 'hooves', gain: 0.5, reach: 13, room: 0.1 },
+  eagle: { key: 'eagle', gain: 0.34, reach: 34, room: 0.7 },
+  owl: { key: 'owl', gain: 0.34, reach: 26, room: 0.6 },
 };
 
 const STEP_GAIN: Record<Surface, number> = { sand: 0.2, grass: 0.19, heather: 0.19, rock: 0.2, wood: 0.24, shingle: 0.24, water: 0.24 };
@@ -38,7 +49,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   const tune = story.tune(ctx.rng('tune'));
   const { events, world } = ctx;
   const bank = new Bank(rng, tune, ctx.quality === 'low');
-  let desk: { ac: BaseAudioContext; mixer: Mixer; music: Music; ambience: Ambience; nearby: Nearby } | undefined;
+  let desk: { ac: BaseAudioContext; mixer: Mixer; music: Music; ambience: Ambience; nearby: Nearby; saddle: Saddle } | undefined;
   let last: GameState | undefined;
   let ducked = 0;
   let volume: [number, number, number] = [1, 1, 1];
@@ -60,7 +71,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   const step = (surface: Surface, speed: number, weight = 1) => {
     // Left foot, right foot.
     foot = -foot || 1;
-    const push = Math.min(1.25, 0.5 + speed * 0.12) * weight;
+    const push = Math.min(1.25, 0.5 + speed * 0.1) * weight;
     play(surface, STEP_GAIN[surface] * push * vary(0.15), { rate: vary(0.09), pan: foot * 0.09, room: surface === 'rock' || surface === 'wood' ? 0.16 : 0.05 });
     if (last && desk?.nearby.onSeabed(last)) play('water', 0.07 * push, { rate: 1.15 * vary(0.2), room: 0.1 });
     if (surface !== 'water' && (last?.storm ?? 0) > 0.6 && rng() < 0.3) play('water', 0.05 * push, { rate: 1.3 * vary(0.2) });
@@ -69,7 +80,11 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   const off = [
     events.on('player:step', (e) => step(e.surface, e.speed)),
     events.on('player:jump', () => play('cloth', 0.14, { rate: 1.25 * vary(0.1) })),
-    events.on('player:land', (e) => { step(e.surface, e.speed, 1.2); play('land', Math.min(0.5, 0.1 + 0.035 * e.speed), { rate: vary(0.08) }); }),
+    events.on('player:land', (e) => { if (last?.player.riding) { desk?.saddle.land(e.surface, e.speed); return; } step(e.surface, e.speed, 1.2); play('land', Math.min(0.5, 0.1 + 0.035 * e.speed), { rate: vary(0.08) }); }),
+    events.on('pony:mount', () => desk?.saddle.mount()),
+    events.on('pony:dismount', () => desk?.saddle.dismount()),
+    events.on('pony:jump', () => desk?.saddle.jump()),
+    events.on('pony:step', (e) => desk?.saddle.step(e.surface, e.speed)),
     events.on('player:glide', (e) => {
       const p = last?.player.position;
       if (p) desk?.music.onGlide(e.on, p.y - Math.max(last!.tide, world?.heightAt(p.x, p.z) ?? 0));
@@ -139,6 +154,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       music: new Music(mixer, bank, ctx.rng('music'), events, tune, world?.sites),
       ambience: new Ambience(mixer, bank, rng, world),
       nearby: new Nearby(mixer, rng, world),
+      saddle: new Saddle(mixer, ctx.rng('saddle')),
     };
     mixer.volume(...volume);
     mixer.duck.gain.value = 1 - ducked;
@@ -175,9 +191,10 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     update(dt, state) {
       last = state;
       if (!desk) return;
-      const { mixer, music, ambience, nearby, ac } = desk;
+      const { mixer, music, ambience, nearby, saddle, ac } = desk;
       mixer.listen(ctx.camera);
       music.update(state);
+      saddle.update(state, dt);
       slow += dt;
       if (slow >= 0.1) {
         hush += ((music.waiting ? 1 : 0) - hush) * Math.min(1, slow * 1.4);

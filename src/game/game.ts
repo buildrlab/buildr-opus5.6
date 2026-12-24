@@ -12,11 +12,12 @@ import { Player } from '../core/player';
 import type { Post } from '../core/post';
 import { Director, tween, type Scene } from '../core/script';
 import {
-  LIGHT_IDS, type Audio, type BeatId, type Card, type Ctx, type GameState, type Life, type LighthouseSite, type LightId,
+  LIGHT_IDS, type Audio, type BeatId, type Card, type Ctx, type Gaa, type GameState, type Life, type LighthouseSite, type LightId,
   type Story, type World,
 } from '../core/types';
 import type { Hint, Ui } from '../ui/ui';
 import { Glints, type Glint } from './glints';
+import { Kick } from './kick';
 import { RISE, Risers } from './risers';
 import { storeSave, type SaveData } from './save';
 import { DAY, Weather } from './weather';
@@ -50,11 +51,15 @@ export class Game {
   /** True once the player is free to move. */
   started = false;
   onFinished: () => void = () => {};
+  private gaa: Gaa | null = null;
+  /** Come for the pitch, not the story: nothing is saved over. */
+  private visiting = false;
 
   private usables: Usable[] = [];
   private glints: Glints;
   private pageGlints: Glint[] = [];
   private risers: Risers;
+  private kick: Kick;
   private pagesFound = new Set<string>();
   private litBraziers = new Set<number>();
   private seconds = 0;
@@ -97,6 +102,8 @@ export class Game {
     ctx.scene.add(this.glints.object);
     this.risers = new Risers(this.riserSpots(), ctx.uniforms, ctx.rng('risers'));
     ctx.scene.add(this.risers.object);
+    this.kick = new Kick(ctx.uniforms, state, world, ctx.rng('kick'));
+    ctx.scene.add(this.kick.object);
 
     this.shard = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.24, 0).scale(0.6, 1.3, 0.6),
@@ -237,6 +244,81 @@ export class Game {
     this.rode = true;
   }
 
+  /** The Gaelic pitch joins once it is built. */
+  addPitch(gaa: Gaa): void {
+    this.gaa = gaa;
+    const spot = this.world.sites.pitch!;
+    this.usables.push({
+      position: spot.position, radius: Math.hypot(spot.length, spot.width) * 0.6 + 6, rank: 3,
+      label: () => (this.state.player.grounded && !this.state.player.riding ? gaa.prompt(this.state.player.position) : null),
+      act: () => gaa.use(),
+    });
+  }
+
+  private sport = false;
+  private updatePitch(dt: number): void {
+    const { gaa } = this;
+    if (!gaa) return;
+    if (gaa.active && !this.sport) {
+      this.sport = true;
+      this.ui.sport(true);
+      this.ui.prompt(null);
+      this.ui.hint(null);
+      this.asides.hush();
+      this.state.player.velocity.set(0, 0, 0);
+      let last = this.state.time;
+      this.camera.play((_, position, target) => {
+        const step = clamp(this.state.time - last, 0, 0.05);
+        last = this.state.time;
+        return gaa.camera(step, position, target);
+      }, 0.8);
+    } else if (!gaa.active && this.sport) {
+      this.sport = false;
+      this.ui.sport(false);
+      this.camera.behindPlayer();
+      this.camera.release(0.8);
+      this.input.clear();
+    }
+    if (gaa.active) gaa.play(dt, this.input);
+    gaa.update(dt, this.state);
+  }
+
+  /** Straight from the title to the pitch on a fine morning, with the island open to walk. */
+  visitPitch(): void {
+    const spot = this.world.sites.pitch;
+    if (!spot) return;
+    this.visiting = true;
+    this.litBraziers.add(0);
+    this.world.setBrazier(0, true);
+    this.director.run(this.visit(spot));
+  }
+
+  private *visit(spot: NonNullable<World['sites']['pitch']>): Scene {
+    yield* this.fade(1, 0.8);
+    LIGHT_IDS.slice(0, 2).forEach((id) => Object.assign(this.state.lights[id], { lit: 1, beam: 1 }));
+    this.state.lit = 2;
+    this.ui.setLit(2);
+    this.weather.advance(2, 1);
+    this.weather.day = 0.4;
+    this.weather.stormOverride = this.state.storm = 0;
+    this.player.hasWing = true;
+    this.state.player.flame = 0;
+    this.started = true;
+    this.ui.hud(true);
+    // On the field, a kick away from the main goal.
+    const back = spot.length * 0.5 - 24;
+    const at = new THREE.Vector3(spot.position.x + Math.sin(spot.yaw) * back, 0, spot.position.z + Math.cos(spot.yaw) * back);
+    at.y = this.world.heightAt(at.x, at.z);
+    this.player.place(at, spot.yaw);
+    this.life.placeDog(at.clone().add(v2.set(1.6, 0, 0.6)), spot.yaw);
+    this.life.command({ do: 'follow' });
+    this.camera.release(0);
+    this.camera.behindPlayer();
+    this.cinematic(false);
+    this.gaa?.begin?.();
+    yield* this.fade(0, 1.2);
+  }
+
   private addPetting(): void {
     this.usables.push({
       position: this.state.dog.position, radius: 1.9, rank: 9,
@@ -249,6 +331,8 @@ export class Game {
     const { events } = this.ctx;
     events.on('ending:gap', () => (this.heardGap = true));
     events.on('ending:resolved', () => (this.heardHome = true));
+    events.on('player:step', (e) => this.kick.step(e.position, e.surface, e.speed, 1));
+    events.on('pony:step', (e) => this.kick.step(e.position, e.surface, e.speed, 2.2));
     events.on('player:whistle', () => (this.whistled = true));
     events.on('whistle:answered', () => (this.heardAnswer = true));
     events.on('dog:arrived', () => (this.leading = false));
@@ -291,6 +375,8 @@ export class Game {
     this.ui.letterbox(on);
     this.input.captureMouse = !on;
     if (on) {
+      if (this.state.player.riding) this.player.dismount();
+      if (this.gaa?.active) this.gaa.stop();
       this.state.player.velocity.set(0, 0, 0);
       this.ui.prompt(null);
     }
@@ -376,6 +462,7 @@ export class Game {
   }
 
   save(): void {
+    if (this.visiting) return;
     storeSave(this.ctx.seed, {
       v: 1, lit: this.state.lit, pages: [...this.pagesFound], braziers: [...this.litBraziers],
       seconds: Math.round(this.seconds), finished: this.finished,
@@ -1494,9 +1581,11 @@ export class Game {
 
     this.weather.update(dt);
     this.updateAim(dt);
-    if (this.started && !this.busy && this.input.take('whistle')) this.whistle();
-    if (p.mode !== 'still') this.player.update(dt, this.input, this.camera.yaw);
-    this.updateUse();
+    if (this.started && !this.busy && !this.gaa?.active && this.input.take('whistle')) this.whistle();
+    this.updatePitch(dt);
+    const playing = this.gaa?.active ?? false;
+    if (p.mode !== 'still' && !playing) this.player.update(dt, this.input, this.camera.yaw);
+    if (!playing) this.updateUse();
     this.updateFlame(dt);
     this.updateLights(dt);
     this.updateGlow(dt);
@@ -1516,6 +1605,7 @@ export class Game {
 
   drawGlints(dt: number, pixelHeight: number): void {
     this.glints.update(dt, pixelHeight);
+    this.kick.update(pixelHeight);
   }
 
   private lost = { goal: null as THREE.Vector3 | null, best: 0, seconds: 0, told: 0 };

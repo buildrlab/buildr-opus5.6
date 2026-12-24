@@ -115,7 +115,7 @@ export class Ambience {
 
     // Air past the ears, running or flying.
     const speed = player.velocity.length();
-    const air = player.mode === 'glide' ? clamp01(speed / 16) : clamp01((speed - 4) / 14) * 0.4;
+    const air = player.mode === 'glide' ? clamp01(speed / 16) : clamp01((speed - 4) / 14) * (player.riding ? 0.75 : 0.4);
     this.set(this.bed('air', 'noise', 'bandpass', 500, 0.7), 0.42 * air * air, 340 + 62 * speed, player.roll * 0.7, t, 0.18);
 
     // The lantern, close to your chest, and the nearest fire.

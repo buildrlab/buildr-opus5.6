@@ -28,6 +28,11 @@ const ANIMALS: readonly [Animal, number][] = [
   ['lark', 2], ['puffin', 2], ['gannet', 2], ['curlew', 2], ['corncrake', 1], ['raven', 1], ['wings', 1], ['dolphin', 2], ['whale', 2],
 ];
 
+const PONY: readonly [Animal, number][] = [['whinny', 2], ['snort', 3], ['huff', 3], ['nicker', 2]];
+const BEASTS: readonly [Animal, number][] = [
+  ['robin', 3], ['finch', 2], ['pigeon', 1], ['stag', 2], ['deer', 2], ['goat', 3], ['fox', 1], ['eagle', 2], ['owl', 2],
+];
+
 export class Bank {
   private sounds = new Map<string, AudioBuffer[]>();
   private notes = new Map<Instrument, Sample[]>();
@@ -73,6 +78,10 @@ export class Bank {
     loop('fire', 5);
     step('paw', 4);
     for (const k of STEPS.slice(1)) step(k, 4);
+    // There may be a pony before there is a light.
+    for (const k of ['hoof-grass', 'hoof-rock', 'hoof-sand', 'hoof-water'] as const) step(k, low ? 3 : 5);
+    step('tack', 3);
+    for (const [kind, n] of PONY) for (let i = 0; i < n; i++) add(kind, plain, () => dsp.animal(kind, plain, rng));
     // Then the rest, in the order the lights ask for it.
     STONE_NOTES.forEach((n, i) => add(`stone${i}`, high, () => dsp.stone(dsp.midiToHz(n), high, rng)));
     tuned('concertina', 9);
@@ -86,6 +95,9 @@ export class Bank {
     add('far-whistle', high, () => dsp.whistle(whistleNotes(tune), high, rng, { small: true }));
     // The sea floor and the ending.
     step('drip', 4); step('weed', 3); step('pool', 1); step('timber', low ? 2 : 4); step('whale-fall', 1); step('flock', 1); step('ribbons', 1);
+    // Whatever lives in the hills and the trees.
+    for (const [kind, n] of BEASTS) for (let i = 0; i < (low ? 1 : n); i++) add(kind, high, () => dsp.animal(kind, high, rng));
+    step('hooves', low ? 2 : 3); step('clash', 2);
     if (!low) add('wave', plain, () => dsp.wave(plain, rng, 1));
   }
 

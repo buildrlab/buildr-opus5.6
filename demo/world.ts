@@ -36,7 +36,7 @@ const S = world.sites;
 const state: GameState = {
   time: 0, dayTime: num('t', 0.36), storm: num('storm', 0), wind: new THREE.Vector3(), gust: 0, shelter: 0, lit: 0, total: 5, lights,
   tide: num('tide', 0), finale: num('finale', 0), cinematic: false, catching: 0,
-  player: { position: S.landing.position.clone(), velocity: new THREE.Vector3(), yaw: S.landing.yaw, roll: 0, grounded: true, mode: 'walk', gesture: 'none', flame: 1, shield: 0 },
+  player: { position: S.landing.position.clone(), velocity: new THREE.Vector3(), yaw: S.landing.yaw, roll: 0, grounded: true, mode: 'walk', riding: false, gesture: 'none', flame: 1, shield: 0 },
   dog: { position: new THREE.Vector3(0, -99, 0), mood: 'happy' },
 };
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -81,6 +81,7 @@ for (let k = 1; k < 20; k++) views['bed' + k] = () => { const P = S.paths.find((
 
 for (const l of S.lighthouses) views[l.id + 'door'] = () => { const e = l.position.clone().add(V(0, 1.6, 0)), d = dir(l.yaw), q = l.base.clone().sub(l.position).setY(0).normalize(); void d; e.addScaledVector(q, -9); e.y = world.heightAt(e.x, e.z) + 1.7; return { eye: e, at: l.base.clone().setY(l.lamp.y - 4), p: e.clone().add(V(0, 0, 40)) }; };
 for (const [n, k] of [['lantern', 2], ['lanterns', 9]] as const) views[n] = () => { const L = (world.object!.userData.climb as { lamps: { x: number; y: number; z: number }[] }).lamps[n === 'lantern' ? 14 : 14], e = V(L.x + k * 0.8, 0, L.z + k * 0.6); e.y = Math.max(world.heightAt(e.x, e.z) + 0.6, L.y + k * 0.18); return { eye: e, at: V(L.x, L.y, L.z), p: V(L.x, L.y, L.z + 3) }; };
+(['pine', 'haw', 'gorse', 'fern'] as const).forEach((n, k) => { views[n] = () => { const L = (world.object!.userData.wilds as { kinds: { list: { x: number; y: number; z: number; s: number }[] }[] }).kinds[k].list, p = L[Math.floor(L.length * pickN)], d = [11, 8, 4.2, 3][k], e = V(p.x + d * 0.5, 0, p.z + d * 0.86); e.y = Math.max(world.heightAt(e.x, e.z) + 1.5, p.y + 0.6); return { eye: e, at: V(p.x, p.y + [3.6, 2, 0.6, 0.4][k], p.z), p: V(p.x + 9, p.y, p.z + 20) }; }; });
 views.eye = () => { const c = world.object!.userData.climb as { eye: THREE.Vector3; eyeYaw: number }, d = dir(c.eyeYaw), e = c.eye.clone().addScaledVector(d, -9).add(V(d.z * 2, 0, -d.x * 2)); e.y = world.heightAt(e.x, e.z) + 1.8; return { eye: e, at: c.eye.clone(), p: c.eye.clone().addScaledVector(d, -4) }; };
 views.eyeback = () => { const c = world.object!.userData.climb as { eye: THREE.Vector3; eyeYaw: number }, d = dir(c.eyeYaw), e = c.eye.clone().addScaledVector(d, 12); e.y = world.heightAt(e.x, e.z) + 2; return { eye: e, at: c.eye.clone().setY(c.eye.y - 1.5), p: c.eye.clone() }; };
 for (const [i, n] of [[0, 'cottage0'], [1, 'cottage1']] as const) views[n] = () => { const w = world.colliders.find((c) => c.kind === 'box' && Math.hypot(c.x - S.lighthouses[i].base.x, c.z - S.lighthouses[i].base.z) < 9) as { x: number; z: number; yaw: number }, d = dir(Math.atan2(w.x - S.lighthouses[i].base.x, w.z - S.lighthouses[i].base.z) + 0.95), e = V(w.x + d.x * 8, 0, w.z + d.z * 8); e.y = world.heightAt(e.x, e.z) + 1.7; return { eye: e, at: V(w.x, e.y, w.z), p: e.clone().add(V(0, 0, 30)) }; };
@@ -98,6 +99,7 @@ const beside = (sign: number) => () => {
 views.heath = beside(1); views.turf = beside(-1);
 views.thorn = () => { const t = world.object!.userData.thorn as { position: THREE.Vector3; from: THREE.Vector3 }, P = S.paths.find((p) => p.to === 'launch')!.points, i = P.reduce((b, p, k) => (p.distanceTo(t.from) < P[b].distanceTo(t.from) ? k : b), 0), e = P[Math.max(0, i - 4)].clone(); e.y += 2; return { eye: e, at: t.position.clone().add(V(1, 3, 0)), p: P[Math.max(0, i - 2)].clone() }; };
 
+let pickN = num('pick', 0.1);
 const go = (name: string) => {
   const v = views[name]();
   camera.position.copy(v.eye); controls.target.copy(v.at); camera.lookAt(v.at);
@@ -119,7 +121,7 @@ const step = (dt: number) => {
 const frame = () => { post.render(scene, camera, state, world, 0.5); };
 /** Change view, hour, weather and progress without rebuilding: apply('view=launch&t=.7&storm=0&lit=2') */
 const apply = (query: string) => {
-  const p = new URLSearchParams(query), g = (k: string, d: number) => (p.has(k) ? Number(p.get(k)) : d);
+  const p = new URLSearchParams(query); pickN = Number(p.get('pick') ?? 0.1); const g = (k: string, d: number) => (p.has(k) ? Number(p.get(k)) : d);
   state.dayTime = g('t', 0.36); state.storm = g('storm', 0); state.tide = g('tide', 0); state.finale = g('finale', 0);
   setLit(g('lit', 0));
   if (p.has('byaw')) LIGHT_IDS.forEach((id, i) => { lights[id].yaw = g('byaw', 0) + i * 1.3; });

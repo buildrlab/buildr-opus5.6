@@ -600,7 +600,8 @@ const bump = (u: number, attack: number, release: number) => smooth(0, attack, u
 
 export type Animal =
   | 'bark' | 'yip' | 'whine' | 'howl' | 'pant' | 'gull' | 'gullfar' | 'lark' | 'sheep' | 'lamb' | 'seal' | 'puffin' | 'gannet'
-  | 'wader' | 'curlew' | 'dolphin' | 'whale' | 'corncrake' | 'raven' | 'wings';
+  | 'wader' | 'curlew' | 'dolphin' | 'whale' | 'corncrake' | 'raven' | 'wings'
+  | 'whinny' | 'nicker' | 'snort' | 'huff' | 'stag' | 'deer' | 'goat' | 'fox' | 'eagle' | 'owl' | 'robin' | 'finch' | 'pigeon';
 
 export function* animal(kind: Animal, sr: number, rnd: Random): Render {
   const v = (spread: number) => 1 + (rnd() * 2 - 1) * spread;
@@ -772,6 +773,118 @@ export function* animal(kind: Animal, sr: number, rnd: Random): Render {
       });
       break;
     }
+    case 'whinny': {
+      // Up like a trumpet, down like laughter, and it runs out of breath in the chest.
+      out = make(2.6);
+      const f = 780 * v(0.09), shake = 11.5 * v(0.08), long = 1.75 * v(0.1);
+      yield* cry(out, sr, rnd, 0.02, {
+        seconds: long, rough: 0.5, breath: 0.14, slope: 0.6,
+        hz: (u) => f * (0.62 + 0.55 * smooth(0, 0.13, u) - 0.72 * smooth(0.22, 1, u)) * (1 + 0.075 * smooth(0.12, 0.3, u) * Math.sin(TAU * shake * long * u)),
+        env: (u) => bump(u, 0.05, 0.3) * (1 - 0.42 * smooth(0.15, 0.4, u) * (0.5 + 0.5 * Math.sin(TAU * shake * long * u + 1.2))),
+        throat: (u) => [[1250 - 450 * u, 330, 1], [2350 - 500 * u, 420, 0.6], [3600, 600, 0.22]],
+      });
+      for (let k = 0; k < 4; k++) yield* cry(out, sr, rnd, long - 0.02 + k * 0.115, { seconds: 0.1, rough: 0.6, breath: 0.3, slope: 0.6, hz: () => 175 - 12 * k, env: (u) => bump(u, 0.2, 0.5), throat: () => [[480, 150, 1], [1150, 260, 0.4]] }, 0.5 - 0.1 * k);
+      break;
+    }
+    case 'nicker': {
+      out = make(1.4);
+      const pulses = 8 + Math.floor(rnd() * 4), f = 118 * v(0.1);
+      for (let k = 0; k < pulses; k++) {
+        const u0 = k / pulses;
+        yield* cry(out, sr, rnd, 0.02 + k * 0.098, { seconds: 0.092, rough: 0.55, breath: 0.35, slope: 0.7, hz: () => f * (1 + 0.5 * Math.sin(Math.PI * u0)), env: (u) => bump(u, 0.25, 0.5), throat: () => [[360 + 180 * Math.sin(Math.PI * u0), 130, 1], [1050, 240, 0.45], [2300, 400, 0.1]] }, 0.35 + 0.65 * Math.sin(Math.PI * (u0 * 0.85 + 0.1)));
+      }
+      break;
+    }
+    case 'snort': case 'huff': {
+      const snort = kind === 'snort';
+      const seconds = snort ? 0.95 * v(0.15) : 0.26;
+      out = make(seconds + 0.08);
+      const low = new Biquad(sr, 'band', 700, 0.7), high = new Biquad(sr, 'band', 2300, 0.6);
+      const n = Math.floor(seconds * sr);
+      let lips = 0;
+      for (let i = 0; i < n; i++) {
+        const u = i / n, w = rnd() * 2 - 1;
+        // Soft lips flapping, slower as the air gives out.
+        lips += (TAU * (31 - 13 * u)) / sr;
+        const flap = snort ? 0.25 + 0.75 * Math.max(0, Math.sin(lips)) ** 2 : 1;
+        out[i] = (low.run(w) + (snort ? 0.55 : 0.35) * high.run(w)) * flap * (snort ? Math.min(1, u / 0.05) * (1 - u) ** 1.3 : Math.sin(Math.PI * u ** 0.6) ** 1.5);
+        if (i % (SLICE * 2) === 0) yield;
+      }
+      break;
+    }
+    case 'stag': {
+      // The rut: a groan that opens into a roar, then two short ones for good measure.
+      out = make(4.3);
+      const f = 92 * v(0.1);
+      for (const [at, len, loud] of [[0.02, 2.3, 1], [2.55, 0.65, 0.75], [3.35, 0.75, 0.62]] as const) yield* cry(out, sr, rnd, at, {
+        seconds: len, rough: 0.85, breath: 0.22, slope: 0.35,
+        hz: (u) => f * (0.8 + 0.75 * smooth(0, 0.35, u) - 0.5 * smooth(0.65, 1, u)), env: (u) => bump(u, 0.12, 0.35),
+        throat: (u) => { const o = Math.sin(Math.PI * Math.min(1, u * 1.1)); return [[300 + 230 * o, 95, 1], [820 + 260 * o, 160, 0.7], [1700, 300, 0.25]]; },
+      }, loud);
+      break;
+    }
+    case 'deer': {
+      out = make(0.55);
+      const f = 390 * v(0.08);
+      yield* cry(out, sr, rnd, 0.01, { seconds: 0.3, rough: 0.9, breath: 0.4, slope: 0.3, hz: (u) => f * (1.15 - 0.4 * u), env: (u) => Math.min(1, u / 0.05) * (1 - u) ** 1.4, throat: () => [[880, 200, 1], [1750, 300, 0.7]] });
+      break;
+    }
+    case 'goat': {
+      out = make(1.1);
+      const f = 290 * v(0.12);
+      yield* cry(out, sr, rnd, 0.01, {
+        seconds: 0.85 * v(0.15), rough: 0.5, breath: 0.08, slope: 0.4,
+        hz: (u) => f * (1 + 0.14 * Math.sin(Math.PI * u) - 0.14 * u) * (1 + 0.03 * Math.sin(u * 62)), env: (u) => bump(u, 0.08, 0.3) * (0.55 + 0.45 * Math.sin(u * 62)),
+        throat: (u) => { const o = smooth(0.02, 0.15, u); return [[500 + 330 * o, 150, 1], [1500 + 350 * o, 240, 0.9], [2900, 380, 0.5]]; },
+      });
+      break;
+    }
+    case 'fox': {
+      out = make(1.7);
+      const f = 520 * v(0.08);
+      for (let k = 0; k < 3; k++) yield* cry(out, sr, rnd, 0.01 + k * 0.45 * v(0.06), { seconds: 0.22, rough: 0.95, breath: 0.35, slope: 0.25, hz: (u) => f * (0.85 + 0.4 * Math.sin(Math.PI * u) - 0.2 * u), env: (u) => bump(u, 0.12, 0.55), throat: () => [[1050, 230, 1], [2200, 380, 0.7]] }, 1 - k * 0.12);
+      break;
+    }
+    case 'eagle': {
+      // Everyone expects a scream. It is a small, high, anxious yelp.
+      out = make(2.3);
+      const f = 1650 * v(0.07);
+      for (let k = 0; k < 6; k++) yield* cry(out, sr, rnd, 0.02 + k * 0.33 * v(0.05), { seconds: 0.2, rough: 0.25, breath: 0.05, slope: 1.4, hz: (u) => f * (0.85 + 0.32 * Math.sin(Math.PI * Math.min(1, u * 1.3)) - 0.03 * k), env: (u) => bump(u, 0.12, 0.45), throat: () => [[2100, 700, 1], [4000, 900, 0.3]] }, 0.65 + 0.35 * Math.sin(0.6 * (k + 1)));
+      break;
+    }
+    case 'owl': {
+      // A barn owl: no hoot at all, only this.
+      out = make(1.4);
+      const f = 1500 * v(0.08);
+      yield* cry(out, sr, rnd, 0.02, { seconds: 1.15 * v(0.12), rough: 1, breath: 1.3, slope: 0.35, hz: (u) => f * (0.8 + 0.3 * smooth(0, 0.3, u) - 0.12 * u + 0.05 * Math.sin(u * 170)), env: (u) => bump(u, 0.18, 0.22) * (0.7 + 0.3 * u), throat: () => [[2300, 700, 1], [3700, 800, 0.8]] });
+      break;
+    }
+    case 'robin': case 'finch': {
+      const robin = kind === 'robin';
+      out = make(robin ? 2.8 : 2.3);
+      let t = 0.03, phase = 0;
+      const base = (robin ? 4300 : 3900) * v(0.06), notes = robin ? 17 : 15;
+      for (let k = 0; k < notes; k++) {
+        // A finch falls down the stairs and lands with a flourish; a robin thinks about it.
+        const u0 = k / notes, len = robin ? 0.045 + 0.13 * rnd() ** 2 : 0.085 - 0.04 * u0;
+        const from = base * (robin ? 0.7 + 0.75 * rnd() : (1.25 - 0.55 * u0) * (k > notes - 3 ? 1.3 : 1)), to = from * (robin ? 0.75 + 0.5 * rnd() : 0.72);
+        const s = Math.floor(t * sr), n = Math.floor(len * sr);
+        for (let i = 0; i < n && s + i < out.length; i++) { const u = i / n; phase += (TAU * (from + (to - from) * u)) / sr; out[s + i]! += Math.sin(phase) * Math.sin(Math.PI * u) ** 0.8 * (0.45 + 0.55 * u0); }
+        t += len * (robin ? 1.15 + 0.9 * rnd() ** 3 : 1.35);
+        if (k % 6 === 5) yield;
+      }
+      break;
+    }
+    case 'pigeon': {
+      out = make(3.4);
+      const f = 470 * v(0.03);
+      let t = 0.03;
+      for (const [len, up, loud] of [[0.24, 0.94, 0.7], [0.55, 1.06, 1], [0.46, 1, 0.9], [0.24, 0.95, 0.6], [0.3, 0.96, 0.7]] as const) {
+        yield* cry(out, sr, rnd, t, { seconds: len, rough: 0.12, breath: 0.05, slope: 2, hz: (u) => f * up * (1 + 0.04 * Math.sin(Math.PI * u)), env: (u) => bump(u, 0.25, 0.4), throat: () => [[490, 150, 1]] }, loud);
+        t += len + 0.12;
+      }
+      break;
+    }
     case 'wings': {
       out = make(1.5);
       for (let k = 0; k < 11; k++) burst(out, sr, rnd, 0.02 + k * 0.105 * v(0.06), 620 * v(0.3), 0.8, 0.022, 1 - k * 0.07, 0.014);
@@ -793,7 +906,8 @@ export const LAMP_CATCHES = 0.14;
 export type Foley =
   | 'sand' | 'grass' | 'heather' | 'rock' | 'wood' | 'shingle' | 'water' | 'paw'
   | 'dig' | 'shake' | 'pat' | 'flame-on' | 'flame-off' | 'brazier' | 'lamp' | 'splash' | 'cloth' | 'land' | 'page' | 'click' | 'shard' | 'beam' | 'tide' | 'door'
-  | 'drip' | 'weed' | 'pool' | 'timber' | 'whale-fall' | 'flock' | 'ribbons';
+  | 'drip' | 'weed' | 'pool' | 'timber' | 'whale-fall' | 'flock' | 'ribbons'
+  | 'hoof-grass' | 'hoof-rock' | 'hoof-sand' | 'hoof-water' | 'hooves' | 'tack' | 'clash';
 
 export function* foley(kind: Foley, sr: number, rnd: Random): Render {
   const v = (spread: number) => 1 + (rnd() * 2 - 1) * spread;
@@ -861,6 +975,38 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
     case 'shard': out = make(3); for (const [k, m] of [86, 90, 93, 98].entries()) yield* modes(out, sr, [{ hz: midiToHz(m), amp: 0.7, decay: 2 }, { hz: midiToHz(m) * 2.32, amp: 0.25, decay: 0.8 }], rnd, Math.floor(k * 0.085 * sr)); break;
     case 'beam': out = make(3.5); yield* swell(out, 0, 1.4, 200, 2600, 0.6, 1, 0.6); yield* modes(out, sr, [146.8, 293.7, 440, 587.3, 880, 1318.5].map((hz, k) => ({ hz, amp: 0.5 / (1 + k * 0.3), decay: 3 - k * 0.25 })), rnd, Math.floor(0.45 * sr)); break;
     case 'door': out = make(2); burst(out, sr, rnd, 0.02, 1300, 5, 0.012, 1.2); burst(out, sr, rnd, 0.2, 760, 5, 0.025, 1.7); yield* cry(out, sr, rnd, 0.45, { seconds: 1.0, rough: 0.6, breath: 0.05, slope: 0.5, hz: (u) => 92 + 60 * u + 25 * Math.sin(u * 9), env: (u) => bump(u, 0.2, 0.4) * 0.35, throat: () => [[640, 90, 1], [1330, 130, 0.7], [2100, 200, 0.3]] }); thud(out, 1.5, 58, 0.12, 1.3); burst(out, sr, rnd, 1.5, 300, 0.8, 0.05, 1.2); break;
+    // A quarter of a tonne on a foot the size of a saucer. Unshod, so stone clops but never rings.
+    case 'hoof-grass': out = make(0.42); thud(out, 0, 72 * v(0.1), 0.045, 0.7); thud(out, 0.002, 172 * v(0.12), 0.026, 0.95); burst(out, sr, rnd, 0, 390 * v(0.15), 1.1, 0.014, 1.5); yield* swell(out, 0, 0.12, 420, 1500, 0.5, 1, 0.5); yield* swell(out, 0.05, 0.2, 1500, 3600 * v(0.2), 0.7, 0.2, 0.7); grains(out, 7, 0.05, 0.25, 900, 3000, 2, 0.16); break;
+    case 'hoof-rock': {
+      out = make(0.34);
+      const size = v(0.1);
+      thud(out, 0, 96 * size, 0.024, 0.7);
+      yield* modes(out, sr, [{ hz: 640 * size, amp: 0.55, decay: 0.075 }, { hz: 1130 * size, amp: 0.7, decay: 0.055 }, { hz: 1890 * size, amp: 0.3, decay: 0.035 }], rnd);
+      burst(out, sr, rnd, 0, 1300 * size, 1, 0.006, 1.1); burst(out, sr, rnd, 0.032 * v(0.2), 2300 * size, 1.4, 0.007, 0.4); grains(out, 6, 0.02, 0.16, 2200, 5000, 2, 0.14);
+      break;
+    }
+    case 'hoof-sand': out = make(0.42); thud(out, 0, 68 * v(0.1), 0.045, 0.6); thud(out, 0.002, 150 * v(0.1), 0.024, 0.6); burst(out, sr, rnd, 0, 320 * v(0.15), 0.9, 0.016, 1); yield* swell(out, 0, 0.2, 300, 1000, 0.6, 1, 0.5); grains(out, 24, 0.04, 0.28, 1300, 4300, 1, 0.14); break;
+    case 'hoof-water': out = make(0.8); thud(out, 0, 66 * v(0.1), 0.05, 0.8); yield* swell(out, 0, 0.4, 380, 3000, 0.5, 1.5, 0.4); grains(out, 34, 0.08, 0.6, 1600, 5200, 3, 0.26, 0.003); for (let b = 0; b < 9; b++) bubble(out, sr, 0.08 + 0.5 * rnd(), 350 + 800 * rnd(), 0.03, 0.3 * rnd()); break;
+    case 'hooves': {
+      // One animal of a herd going by at speed: two bounds of it, from far enough off to be soft.
+      out = make(1.1);
+      const bound = 0.42 * v(0.06);
+      for (let k = 0; k < 2; k++) for (const [at, loud] of [[0, 0.7], [0.15, 0.85], [0.32, 1], [0.46, 0.8]] as const) { const t = 0.005 + (k + at) * bound * v(0.02); thud(out, t, 76 * v(0.15), 0.035, 0.7 * loud); thud(out, t, 165 * v(0.15), 0.022, 0.8 * loud); yield* swell(out, t, 0.09, 380, 1300, 0.5, 0.5 * loud, 0.5); }
+      break;
+    }
+    case 'tack': {
+      out = make(0.6);
+      yield* cry(out, sr, rnd, 0.01, { seconds: 0.3 * v(0.3), rough: 0.8, breath: 0.02, slope: 0.2, hz: (u) => 62 + 46 * Math.sin(Math.PI * u) * v(0.05), env: (u) => bump(u, 0.2, 0.5), throat: () => [[820, 130, 1], [1650, 220, 0.7], [2900, 380, 0.3]] });
+      yield* swell(out, 0.05, 0.25, 500, 1300, 0.6, 0.12);
+      break;
+    }
+    case 'clash': {
+      out = make(0.6);
+      const size = v(0.12);
+      yield* modes(out, sr, [{ hz: 410 * size, amp: 1, decay: 0.13 }, { hz: 930 * size, amp: 0.8, decay: 0.09 }, { hz: 1720 * size, amp: 0.5, decay: 0.06 }, { hz: 2650 * size, amp: 0.25, decay: 0.04 }], rnd);
+      burst(out, sr, rnd, 0, 1500, 0.8, 0.006, 1.6); thud(out, 0, 85, 0.05, 0.9);
+      break;
+    }
     case 'drip': out = make(0.4); bubble(out, sr, 0.004, 900 * v(0.3), 0.022, 1); if (rnd() < 0.5) bubble(out, sr, 0.075 * v(0.3), 1350 * v(0.3), 0.012, 0.35); burst(out, sr, rnd, 0, 4200, 2, 0.0015, 0.25); break;
     // Bladder weed settling: small wet pops, close together and then not.
     case 'weed': out = make(0.9); grains(out, 34, 0, 0.75, 1600, 6000, 4, 0.8, 0.0016); for (let k = 0; k < 6; k++) bubble(out, sr, 0.6 * rnd(), 700 + 800 * rnd(), 0.007, 0.35); break;

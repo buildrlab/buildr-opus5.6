@@ -289,6 +289,48 @@ export const story: Story = {
       [{ text: 'You never cut a thorn like that.', hold: 3.3 }, { text: "You don't even say you thought about it.", hold: 3.8 }],
       [{ text: 'Every ribbon is somebody wanting something.', hold: 3.8 }, { text: "I've never seen wanting look so well.", hold: 3.8 }],
     ],
+    ride: [
+      [{ text: 'Nobody asked the pony. The pony wants that noted.', hold: 4.3 }],
+      [{ text: 'Gran said never sit on anything with its own opinions.', hold: 4.8 }, { text: "Then she'd wink.", hold: 3.0 }],
+      [{ text: "It's a sofa with a grudge.", hold: 3.0 }, { text: 'I love it already.', hold: 3.0 }],
+    ],
+    gallop: [
+      [{ text: 'Oh.', hold: 3.0 }, { text: "Oh, that's what they're for.", hold: 3.0 }],
+      [{ text: "I've stopped steering.", hold: 3.0 }, { text: "I think we both know who's in charge.", hold: 3.8 }],
+      [{ text: 'Bosun is running with his whole face.', hold: 3.8 }],
+    ],
+    pony: [
+      [{ text: 'They looked up, all of them at once,', hold: 3.3 }, { text: 'like a kitchen when a stranger walks in.', hold: 3.8 }],
+      [{ text: "Somebody's great-great-granny let these go.", hold: 3.8 }, { text: 'They never came back to complain.', hold: 3.3 }],
+    ],
+    stag: [
+      [{ text: "He's shouting at the whole island.", hold: 3.3 }, { text: 'The island is letting him finish.', hold: 3.3 }],
+      [{ text: 'All that hat, and nowhere to hang it.', hold: 3.8 }],
+    ],
+    deer: [
+      [{ text: 'One of them said a word, and then there were none of them.', hold: 4.8 }],
+      [{ text: 'I only breathed.', hold: 3.0 }, { text: 'Apparently I breathe like a wolf.', hold: 3.3 }],
+    ],
+    goat: [
+      [{ text: "There's no path up there.", hold: 3.0 }, { text: 'Nobody has told the goat.', hold: 3.0 }],
+      [{ text: "It has the priest's beard, and his way of looking at you.", hold: 5.3 }],
+    ],
+    fox: [
+      [{ text: 'A fox. He looked at Bosun.', hold: 3.0 }, { text: 'Bosun looked at something else.', hold: 3.3 }],
+      [{ text: 'Just going home, the fox said, with his whole back.', hold: 4.3 }],
+    ],
+    eagle: [
+      [{ text: 'I thought it was a door, up there, flying.', hold: 3.8 }],
+      [{ text: "That's the size of a bird when nobody has told it no.", hold: 4.8 }],
+    ],
+    owl: [
+      [{ text: 'That was an owl. It was only an owl.', hold: 3.3 }, { text: "I'm telling Bosun, not me.", hold: 3.0 }],
+      [{ text: "If I made a noise like that, I'd hunt at night too.", hold: 4.3 }],
+    ],
+    grove: [
+      [{ text: 'Trees. They all lean the one way,', hold: 3.3 }, { text: 'like people listening at a wall.', hold: 3.3 }],
+      [{ text: "It's quieter in here.", hold: 3.0 }, { text: 'The wind has to ask.', hold: 3.0 }],
+    ],
   },
 
   tune: (rng: Rng) => [...rng.pick(TUNES)],

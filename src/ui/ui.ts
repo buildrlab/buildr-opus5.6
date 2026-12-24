@@ -34,6 +34,8 @@ export interface TitleInfo {
   lit: number;
   finished: boolean;
   begin(fresh: boolean): void;
+  /** Straight to the Gaelic pitch, when the island has one. */
+  pitch?: () => void;
   newIsland(): void;
   useSeed(seed: string): void;
 }
@@ -130,6 +132,7 @@ export class Ui {
         <div class="stick" data-el="stick"><b></b></div>
         <button class="t-shield" data-t="shield" aria-label="Shield the flame">${icons.shield}</button>
         <button class="t-whistle" data-t="whistle" aria-label="Whistle">${icons.whistle}</button>
+        <button class="t-use" data-t="use" aria-label="Kick or strike">${icons.use}</button>
         <button class="t-jump" data-t="jump" aria-label="Jump">${icons.jump}</button>
       </div>
       <div class="layer" data-el="layer"></div>`;
@@ -158,11 +161,13 @@ export class Ui {
         if (kind === 'shield') this.input.setTouchShield(true);
         if (kind === 'jump') this.input.setTouchJump(true);
         if (kind === 'whistle') this.input.press('whistle');
+        if (kind === 'use') this.input.setTouchUse(true);
       });
       const up = () => {
         b.classList.remove('on');
         if (kind === 'shield') this.input.setTouchShield(false);
         if (kind === 'jump') this.input.setTouchJump(false);
+        if (kind === 'use') this.input.setTouchUse(false);
       };
       b.addEventListener('pointerup', up);
       b.addEventListener('pointercancel', up);
@@ -244,6 +249,11 @@ export class Ui {
 
   hud(on: boolean): void {
     this.root.classList.toggle('playing', on);
+  }
+
+  /** On the pitch the thumb has one big button. */
+  sport(on: boolean): void {
+    this.root.classList.toggle('sport', on);
   }
 
   /** Finale: nothing on screen but the words. */
@@ -332,7 +342,7 @@ export class Ui {
       <div class="title">
         <h1><span>Skerrylight</span></h1>
         <p class="tag">${escape(info.tagline)}</p>
-        <div class="row">${start}</div>
+        <div class="row">${start}${info.pitch ? '<button data-a="pitch">Straight to the pitch</button>' : ''}</div>
         <form class="chart">
           <label for="seed">Chart of Inishfan</label>
           <input id="seed" value="${escape(info.seed)}" spellcheck="false" autocapitalize="none" autocomplete="off" maxlength="40">
@@ -353,6 +363,7 @@ export class Ui {
     on('continue', () => this.leaveTitle(() => info.begin(false)));
     on('fresh', () => this.leaveTitle(() => info.begin(true)));
     on('new', () => info.newIsland());
+    if (info.pitch) on('pitch', () => this.leaveTitle(info.pitch!));
   }
 
   private leaveTitle(then: () => void): void {

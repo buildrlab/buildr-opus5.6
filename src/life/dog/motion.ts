@@ -94,6 +94,11 @@ interface Foot {
   l2: number;
   l3: number;
   fold: number;
+  /** Where the paw really is, and how far the leg fell short of its spot. */
+  shown: THREE.Vector3;
+  short: number;
+  /** Let go before its time because the leg had run out. */
+  early: boolean;
 }
 
 const X = new THREE.Vector3(1, 0, 0);
@@ -219,6 +224,9 @@ export class DogMotion {
         l2: r[1].distanceTo(r[2]),
         l3: r[2].distanceTo(r[3]),
         fold: 0,
+        shown: new THREE.Vector3(),
+        short: 0,
+        early: false,
       };
     };
     this.feet = [foot(false, 1), foot(false, -1), foot(true, 1), foot(true, -1)];
@@ -247,6 +255,9 @@ export class DogMotion {
       f.at.y = this.ground(f.at.x, f.at.z);
       f.t = -1;
       f.holdW = 0;
+      f.shown.copy(f.at);
+      f.early = false;
+      f.short = 0;
     }
     this.gFront.set((this.feet[0].at.y + this.feet[1].at.y) / 2);
     this.gHind.set((this.feet[2].at.y + this.feet[3].at.y) / 2);
@@ -324,7 +335,7 @@ export class DogMotion {
     const trot = smooth(1.25, 1.75, v);
     const gallop = smooth(3.9, 4.8, v);
     const freq = lerp(lerp(0.75 + v * 0.62, 1.75 + v * 0.2, trot), 2.25 + v * 0.105, gallop) + turning * 0.22 * (1 - gallop);
-    const duty = lerp(lerp(0.66 - v * 0.05, 0.5 - v * 0.02, trot), Math.min(0.3, (0.64 * freq) / Math.max(v, 0.1)), gallop);
+    const duty = lerp(lerp(0.66 - v * 0.05, 0.5 - v * 0.02, trot), Math.min(0.3, (0.55 * freq) / Math.max(v, 0.1)), gallop);
     const target = gallop > 0.5 ? [0.46, 0.58, 0.0, 0.1] : trot > 0.5 ? [0, 0.5, 0.5, 0] : [0.25, 0.75, 0, 0.5];
     for (let i = 0; i < 4; i++) {
       let d = target[i] - this.offs[i];
@@ -350,7 +361,9 @@ export class DogMotion {
       if (go) {
         let p = this.phase + this.offs[i];
         p -= Math.floor(p);
-        if (p < duty) {
+        if (p >= duty) f.early = false;
+        else if (p > duty * 0.45 && f.t < 0 && f.short > 0.02) f.early = true;
+        if (p < duty && !f.early) {
           if (f.t >= 0) {
             f.at.copy(f.to);
             this.land(f, i);
@@ -368,12 +381,17 @@ export class DogMotion {
             f.at.y = this.ground(v2.x, v2.z);
           }
         } else {
-          if (f.t < 0) f.from.copy(f.at);
-          const t = (p - duty) / (1 - duty);
-          f.t = Math.max(f.t, t);
+          if (f.t < 0) {
+            f.from.copy(f.shown);
+            f.t = 0;
+          }
+          // The step always ends as the paw is due down, whenever it began.
+          const rest = (1 - p) / freq;
+          f.t = clamp(f.t + ((1 - f.t) * dt) / Math.max(rest + dt * 0.5, dt));
+          const t = f.t;
           if (f.t < 0.85 || f.to.lengthSq() === 0) {
-            const left = ((1 - t) * (1 - duty)) / freq;
-            const ahead = left + (duty / freq) * 0.5;
+            const left = rest;
+            const ahead = left + (duty / freq) * lerp(0.5, 0.44, gallop);
             const y2 = this.yaw + this.yawRate * Math.min(ahead, 0.6);
             const s2 = Math.sin(y2);
             const c2 = Math.cos(y2);
@@ -592,7 +610,9 @@ export class DogMotion {
     const nod = walk * 0.05 * Math.sin(ph * 2 + 0.8) + trot * 0.015 * Math.sin(ph * 2);
 
     // Neck carriage is mostly independent of the body's own pitch.
-    const down = P.neck + nod - lp * 0.35 + pitch * -0.3 - rock * -0.5;
+    // At a gallop the neck goes out in front and he drops his head to it.
+    const go = this.gallopK * this.moving * (1 - this.swim) * smooth(4, 8, Math.abs(this.speed));
+    const down = P.neck + nod - lp * 0.35 + pitch * -0.3 - rock * -0.5 + go * 0.42;
 
     // Eyes and ears want a steady ride: the neck gives as the shoulders rise and reaches as
     // they fall, so the head runs along a smooth line while the body takes the bumps.
@@ -690,6 +710,14 @@ export class DogMotion {
         over = Math.max(over, A.distanceTo(S) - max);
       }
       // Knees and elbows
+      const reached = v3.subVectors(A, S);
+      const far = reached.length();
+      if (far > max) {
+        // What the leg cannot reach, the paw does not: it comes off its spot.
+        T.addScaledVector(reached, max / far - 1);
+        f.short = far - max;
+      } else f.short = 0;
+      this.toWorld(v3.copy(T).setY(T.y - 0.03), f.shown);
       const splay = (f.hind ? P.splay : P.splay * 0.5) * f.side;
       const pole = f.hind ? v5.set(splay * 1.1 + 0.05 * f.side, 0.25, 1) : v5.set(splay * 0.5 + 0.08 * f.side, 0.1, -1);
       const K = v3;

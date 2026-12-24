@@ -9,7 +9,7 @@ export interface Shape {
   geometry: THREE.BufferGeometry;
 }
 
-class Clay {
+export class Clay {
   prims: Prim[] = [];
   private names: string[];
   constructor(readonly bones: BoneDef[]) {

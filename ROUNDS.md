@@ -1,0 +1,10 @@
+# Skerrylight, round by round
+
+Damien asked on 24 December 2026 for 25 rounds. In each one the game is played, the weakest thing is found, and it is fixed. This is the log.
+
+| Round | What was weakest | What changed |
+| --- | --- | --- |
+| 1 | The island was empty between the lighthouses, the far hills looked like camouflage and the clouds smeared. | Pine and hawthorn stands, gorse, bracken, mossy boulders, dry-stone walls, currachs and lobster pots. Grass on the far hills, new clouds, finer rain that only falls from a stormy sky, and flowers with real petals. |
+| 2 | The hero looked small and far away, and running left no mark on the ground. | The camera stands closer, boots splash through puddles and kick up sand, grass and heather, and the lantern no longer paints the ground orange by day. |
+| 3 | Wild animals were small, far off and easy to miss. | Connemara ponies beside the first path, red deer with a stag, wild goats that butt heads, and foxes. Walk up to a pony and ride it: trot, canter, gallop, jump and swim. |
+| 4 | Corners were dark, stones looked inked round the edges, and the ridden pony was hidden behind its own rump. | Lighter picture edges, softer contact shadows, and a closer, higher riding view. Hooves, breath and whinnies, and faster music at a gallop. |

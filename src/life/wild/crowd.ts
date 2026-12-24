@@ -24,6 +24,46 @@ mat4 crowdMatrix() {
 }
 `;
 
+/** For animals with a coat: hair that hangs by itself, a colour of their own, and fur close up. */
+const coatVertex = `
+attribute vec3 aRoot;
+attribute vec3 aHair;
+uniform float uTime;
+uniform vec3 uWind;
+varying vec3 vRest;
+varying vec2 vPart;
+varying vec4 vT0;
+varying vec4 vT1;
+varying vec4 vT2;
+vec3 hang(mat4 cm, vec3 at) {
+  if (aHair.x <= 0.0) return (cm * vec4(at, 1.0)).xyz;
+  float t = aHair.x;
+  vec3 d = at - aRoot;
+  mat4 body = boneAt(0.0);
+  vec3 r = (cm * vec4(aRoot, 1.0)).xyz;
+  vec3 o = mix(mat3(cm) * d, mat3(body) * d, aHair.y * smoothstep(0.0, 0.5, t));
+  float len = length(d) + 1e-4;
+  float w = uTime * 2.3 + dot(aRoot, vec3(31.0, 17.0, 23.0));
+  vec4 t0 = texelFetch(uBones, ivec2(TINT, gl_InstanceID), 0);
+  vec3 back = -normalize(body[2].xyz);
+  o += t * t * len * (uWind * 0.035 * (0.7 + 0.5 * sin(w * 1.7)) + 0.09 * vec3(sin(w), 0.0, cos(w * 1.3)) + back * t0.w * (0.8 + 0.25 * sin(w * 4.0)) + vec3(0.0, 0.3 * t0.w, 0.0));
+  return r + normalize(o + vec3(0.0, 1e-5, 0.0)) * len;
+}
+`;
+const coatFragment = `
+varying vec3 vRest;
+varying vec2 vPart;
+varying vec4 vT0;
+varying vec4 vT1;
+varying vec4 vT2;
+float cHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float cNoise(vec3 x) {
+  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(cHash(i), cHash(i + vec3(1,0,0)), f.x), mix(cHash(i + vec3(0,1,0)), cHash(i + vec3(1,1,0)), f.x), f.y),
+    mix(mix(cHash(i + vec3(0,0,1)), cHash(i + vec3(1,0,1)), f.x), mix(cHash(i + vec3(0,1,1)), cHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+`;
+
 /** Metres within which animals cast shadows. */
 const NEAR = 24;
 
@@ -51,6 +91,10 @@ export class Crowd {
   readonly glow = { value: new THREE.Color(0, 0, 0) };
   count = 0;
   private close = 0;
+  /** Colours of the animal being posed: coat (w: how far its hair streams back), mane, patches (w: how much of it). */
+  readonly tint = new Float32Array([1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0]);
+  private coat: boolean;
+  private row: number;
   private frustum = new THREE.Frustum();
   private ball = new THREE.Sphere();
 
@@ -61,6 +105,8 @@ export class Crowd {
     private mat: THREE.MeshStandardMaterial,
     readonly max: number,
     shadow: boolean,
+    time: { value: number } = { value: 0 },
+    wind: { value: THREE.Vector3 } = { value: new THREE.Vector3() },
   ) {
     this.bones = defs.length;
     const names = defs.map((d) => d.name);
@@ -69,42 +115,82 @@ export class Crowd {
     this.rot = new Float32Array(this.bones * 3);
     this.off = new Float32Array(this.bones * 3);
     this.world = defs.map(() => new THREE.Matrix4());
-    this.data = new Float32Array(this.bones * 3 * 4 * max);
-    this.tex = new THREE.DataTexture(this.data, this.bones * 3, max, THREE.RGBAFormat, THREE.FloatType);
+    this.coat = !!base.attributes.aHair;
+    this.row = this.bones * 12 + (this.coat ? 12 : 0);
+    this.data = new Float32Array(this.row * max);
+    this.tex = new THREE.DataTexture(this.data, this.row / 4, max, THREE.RGBAFormat, THREE.FloatType);
     this.tex.needsUpdate = true;
     const g = new THREE.InstancedBufferGeometry();
     for (const k of Object.keys(base.attributes)) g.setAttribute(k, base.attributes[k] as THREE.BufferAttribute);
     g.setIndex(base.index);
     g.instanceCount = 0;
     this.geo = g;
+    const T = this.bones * 3;
+    const coat = this.coat;
     const patch = (sh: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string }) => {
       sh.fragmentShader = steady(sh.fragmentShader);
       sh.uniforms.uBones = { value: this.tex };
       sh.uniforms.uGlow = this.glow;
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform vec3 uGlow;')
-        .replace(
-          '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uGlow;').replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
           {
             float edge = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
             float above = 0.35 + 0.65 * clamp(inverseTransformDirection(normal, viewMatrix).y * 0.5 + 0.5, 0.0, 1.0);
             totalEmissiveRadiance += uGlow * (diffuseColor.rgb * 0.4 + edge * edge * edge) * above;
           }`,
-        );
+      );
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\n' + head)
         .replace('#include <beginnormal_vertex>', 'mat4 cm = crowdMatrix(); vec3 objectNormal = mat3(cm) * normal;')
         .replace('#include <begin_vertex>', 'vec3 transformed = (crowdMatrix() * vec4(position, 1.0)).xyz;');
+      if (!coat) return;
+      sh.uniforms.uTime = time;
+      sh.uniforms.uWind = wind;
+      sh.vertexShader = sh.vertexShader.replace(head, head + coatVertex.replace('TINT', String(T))).replace(
+        'vec3 transformed = (crowdMatrix() * vec4(position, 1.0)).xyz;',
+        `vec3 transformed = hang(crowdMatrix(), position);
+          vRest = position; vPart = vec2(aHair.z, aHair.x);
+          vT0 = texelFetch(uBones, ivec2(${T}, gl_InstanceID), 0);
+          vT1 = texelFetch(uBones, ivec2(${T + 1}, gl_InstanceID), 0);
+          vT2 = texelFetch(uBones, ivec2(${T + 2}, gl_InstanceID), 0);`,
+      );
+      sh.fragmentShader = sh.fragmentShader
+        .replace('uniform vec3 uGlow;', 'uniform vec3 uGlow;\n' + coatFragment)
+        // Hair is lit by the side it grows from, whichever way the strand is turned.
+        .replace(
+          '#include <normal_fragment_maps>',
+          '#include <normal_fragment_maps>\nif (vPart.y > 0.0) normal = normalize(vNormal + vec3(0.0, 1e-5, 0.0));',
+        )
+        .replace(
+          'diffuseColor.rgb *= clamp(vColor.rgb, 0.0, 1.0);',
+          `diffuseColor.rgb *= clamp(vColor.rgb, 0.0, 1.0);
+        {
+          float near = 1.0 - smoothstep(5.0, 16.0, length(vViewPosition));
+          if (vPart.x > 1.5) {
+            diffuseColor.rgb *= vT1.rgb;
+          } else {
+            if (vPart.x > 0.5) {
+              float n = cNoise(vRest * vec3(2.2, 2.6, 2.4) + vT2.rgb * 9.0) + 0.12 * cNoise(vRest * 14.0);
+              float p = smoothstep(-0.02, 0.02, n - 1.06 + vT2.w);
+              diffuseColor.rgb *= mix(vT0.rgb, vT2.rgb, p);
+            }
+            if (near > 0.0) {
+              float f = cNoise(vRest * vec3(120.0, 130.0, 34.0)) * 0.6 + cNoise(vRest * vec3(260.0, 250.0, 70.0)) * 0.4;
+              diffuseColor.rgb *= 1.0 + (f - 0.5) * 0.42 * near;
+            }
+          }
+        }`,
+        );
     };
-    mat.customProgramCacheKey = () => 'crowd';
+    mat.customProgramCacheKey = () => (coat ? 'crowd-coat' + T : 'crowd');
     mat.onBeforeCompile = patch;
     this.mesh = new THREE.Mesh(g, mat);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = shadow;
     this.mesh.castShadow = shadow;
     this.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-    this.depth.customProgramCacheKey = () => 'crowd-depth';
+    this.depth.customProgramCacheKey = () => (coat ? 'crowd-depth-coat' + T : 'crowd-depth');
     this.depth.onBeforeCompile = patch;
     this.mesh.customDepthMaterial = this.depth;
     this.mesh.onBeforeShadow = () => (g.instanceCount = this.close);
@@ -128,7 +214,7 @@ export class Crowd {
     if (this.count >= this.max) return;
     if (this.count === 0) (this.mesh.userData.at ??= new THREE.Vector3()).copy(at);
     const { rot, off, world, rest, parent, data } = this;
-    const row = this.bones * 12;
+    const row = this.row;
     let o = this.count * row;
     if (at.distanceToSquared(this.eye) < NEAR * NEAR) {
       // Near ones go first, so the shadow pass can stop after them.
@@ -171,6 +257,7 @@ export class Crowd {
       data[o++] = w[10];
       data[o++] = tz;
     }
+    if (this.coat) data.set(this.tint, o);
     this.count++;
   }
   end() {

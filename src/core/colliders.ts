@@ -8,6 +8,10 @@ export class ColliderIndex {
   private static readonly none: Collider[] = [];
 
   constructor(colliders: Collider[]) {
+    this.add(colliders);
+  }
+
+  add(colliders: Collider[]): void {
     for (const c of colliders) {
       const reach = c.kind === 'cylinder' ? c.r : Math.hypot(c.hx, c.hz);
       const x0 = Math.floor((c.x - reach - 1) / CELL);

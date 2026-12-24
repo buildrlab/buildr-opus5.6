@@ -55,6 +55,7 @@ export interface Island {
   /** 0..1 how much a worn path covers this point */
   pathAt(x: number, z: number): number;
   heathAt(x: number, z: number): number;
+  sandAt(x: number, z: number): number;
   sites: PSites;
   ruins: Ruin[];
   stack: { x: number; z: number; r: number };
@@ -669,6 +670,7 @@ export function createIsland(rng: RngFactory): Island {
     heights, splat, heightAt, normalAt, slopeAt, biomeAt,
     pathAt: (x, z) => splatAt(x, z, 0),
     heathAt: (x, z) => splatAt(x, z, 1),
+    sandAt: (x, z) => splatAt(x, z, 2),
     sites: {
       // up the beach, turned a little toward the strand light so both it and the summit are in view
       landing: { position: p3(land.x, land.z), yaw: lerpAngle(faceTo(land, sum), faceTo(land, strand), 0.42) },

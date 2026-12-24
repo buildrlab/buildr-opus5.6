@@ -15,7 +15,7 @@ export class CameraRig {
   pitch = -0.12;
   /** Extra shake, decays by itself. */
   shake = 0;
-  distance = 5.2;
+  distance = 4.4;
 
   private shot: Shot | null = null;
   private shotTime = 0;
@@ -168,9 +168,9 @@ export class CameraRig {
     const room = this.camera.aspect < 1 ? 1.3 : 1;
     const riding = p.riding;
     this.mounted = damp(this.mounted, riding ? 1 : 0, 2.4, dt);
-    const wanted = this.distance * room * (gliding ? 1.45 : 1 + this.mounted * (0.42 + clamp((speed - 6) / 9) * 0.22));
+    const wanted = this.distance * room * (gliding ? 1.45 : 1 + this.mounted * (0.22 + clamp((speed - 6) / 9) * 0.12));
     const ox = this.focus.x;
-    const oy = this.focus.y + (gliding ? 1.5 : 1.55 + this.mounted * 0.62);
+    const oy = this.focus.y + (gliding ? 1.5 : 1.55 + this.mounted * 0.85);
     const oz = this.focus.z;
 
     // Walk outwards until something is in the way.
@@ -199,7 +199,7 @@ export class CameraRig {
     if (this.wantPosition.y < floor) this.wantPosition.y = floor;
 
     // Look a little ahead and over the shoulder, so the player sits left of centre.
-    const side = gliding ? 0 : 0.42 + this.aside * 0.5;
+    const side = gliding ? 0 : 0.42 + this.aside * 0.5 + this.mounted * 0.35;
     this.wantTarget.set(
       ox + Math.sin(this.yaw) * 2 - Math.cos(this.yaw) * side,
       oy + Math.sin(this.pitch) * 2 + 0.12,

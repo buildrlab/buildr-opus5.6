@@ -114,7 +114,8 @@ const OCCLUSION = /* glsl */ `
       float f = max(0.0, 1.0 - d / (reach * reach));
       sum += f * f * max(0.0, dot(v, n) - 0.012 * z * 0.4 - 0.015) / sqrt(d + 0.0004);
     }
-    float light = clamp(1.0 - sum * 3.6 / float(TAPS), 0.0, 1.0);
+    // Never black: edges between stones would look inked.
+    float light = max(1.0 - sum * 3.6 / float(TAPS), 0.42);
     gl_FragColor = vec4(mix(light, 1.0, smoothstep(70.0, 170.0, z)), z, 0.0, 1.0);
   }
 `;
@@ -298,7 +299,7 @@ export class Post {
     this.final = material(FINAL, {
       tMap: f(null), tBloom: f(null), tShafts: f(null), uTexel: f(new THREE.Vector2()), uTime: f(0), uBloom: f(0.5),
       uShafts: f(0), uShaftColor: f(new THREE.Color()), uExposure: f(1), uSaturation: f(1), uContrast: f(0),
-      uShadowTint: f(this.grade.shadows), uLightTint: f(this.grade.highlights), uVignette: f(0.34), uFade: f(1),
+      uShadowTint: f(this.grade.shadows), uLightTint: f(this.grade.highlights), uVignette: f(0.2), uFade: f(1),
       uFadeColor: f(this.fadeColor), uWet: f(0), uFxaa: f(quality === 'high' ? 0 : 1), uAspect: f(1), uFlash: f(0),
       tOcclusion: f(null), uOcclusion: f(this.occlusion ? 1 : 0),
     });

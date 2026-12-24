@@ -18,6 +18,8 @@ export class Input {
   run = false;
   shield = false;
   jumpHeld = false;
+  /** E, F, left mouse, X on a pad, or the touch button. For the pitch, where it is held for power. */
+  useHeld = false;
   zoom = 0;
   device: Device = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keyboard';
   sensitivity = 1;
@@ -35,12 +37,14 @@ export class Input {
   private touchLook = { id: -1, x: 0, y: 0 };
   private touchShield = false;
   private touchJump = false;
+  private touchUse = false;
+  private mouseUse = false;
   private mouseShield = false;
   private lookX = 0;
   private lookY = 0;
   private padButtons: boolean[] = [];
   /** Set by scripted play, for tests. */
-  script: { x: number; y: number; run: boolean; jumpHeld: boolean; shield: boolean } | null = null;
+  script: { x: number; y: number; run: boolean; jumpHeld: boolean; shield: boolean; useHeld?: boolean } | null = null;
 
   constructor(private surface: HTMLElement) {
     addEventListener('keydown', (e) => {
@@ -104,6 +108,10 @@ export class Input {
     if (on) this.pressed.add('jump');
   }
 
+  setTouchUse(on: boolean): void {
+    this.touchUse = on;
+  }
+
   releaseMouse(): void {
     if (document.pointerLockElement) document.exitPointerLock();
   }
@@ -124,6 +132,7 @@ export class Input {
     this.run = k.has('ShiftLeft') || k.has('ShiftRight');
     this.shield = k.has('KeyC') || this.mouseShield || this.touchShield;
     this.jumpHeld = k.has('Space') || this.touchJump;
+    this.useHeld = k.has('KeyE') || k.has('KeyF') || this.mouseUse || this.touchUse;
 
     if (this.touchMove.id >= 0) {
       x = (this.touchMove.x - this.touchMove.x0) / 52;
@@ -158,6 +167,7 @@ export class Input {
       this.run ||= pad.buttons[7]?.pressed || pad.buttons[10]?.pressed;
       this.shield ||= pad.buttons[6]?.pressed;
       this.jumpHeld ||= pad.buttons[0]?.pressed;
+      this.useHeld ||= pad.buttons[2]?.pressed;
     }
 
     if (this.script) {
@@ -165,6 +175,7 @@ export class Input {
       this.run = this.script.run;
       this.jumpHeld = this.script.jumpHeld;
       this.shield = this.script.shield;
+      this.useHeld = this.script.useHeld ?? false;
     }
     const length = Math.hypot(x, y);
     const scale = length > 1 ? 1 / length : 1;
@@ -192,6 +203,8 @@ export class Input {
     if (e.button === 2) this.mouseShield = true;
     if (!this.captureMouse) return;
     this.dragging = true;
+    // The click that takes the mouse is not a kick.
+    if (e.button === 0 && this.mouseLocked) this.mouseUse = true;
     if (e.button === 0 && !document.pointerLockElement) {
       // Refused in some embedded frames; dragging works there instead.
       try {
@@ -228,13 +241,14 @@ export class Input {
     if (e.pointerId === this.touchLook.id) this.touchLook.id = -1;
     if (e.pointerType !== 'touch') {
       if (e.button === 2) this.mouseShield = false;
+      if (e.button === 0) this.mouseUse = false;
       this.dragging = false;
     }
   }
 
   private releaseAll(): void {
     this.keys.clear();
-    this.mouseShield = this.touchShield = this.touchJump = this.dragging = false;
+    this.mouseShield = this.touchShield = this.touchJump = this.mouseUse = this.touchUse = this.dragging = false;
     this.touchMove.id = this.touchLook.id = -1;
   }
 }

@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import type { Ctx, GameState, Sites, Spot, Surface, World } from '../core/types';
 import { createIsland, type P3, type PSpot } from './island';
 import { Terrain } from './terrain';
+import { makeCloudNoise } from './noise3';
 import { CloudMap } from './clouds';
 import { Atmosphere, shared } from './atmosphere';
-import { makeLandTextures, makeTerrainMaterial, SunMap } from './land';
+import { makeLandTextures, shadeLand, makeTerrainMaterial, SunMap } from './land';
 import { Beams, Shine, Weather } from './effects';
 import { buildPlaces } from './places';
 import { makeNoiseTexture } from './noisetex';
@@ -14,6 +15,7 @@ import { Sky } from './sky';
 import { Seabed } from './seabed';
 import { WishingThorn } from './tree';
 import { Climb } from './climb';
+import { Wilds } from './wilds';
 
 const v3 = (p: P3) => new THREE.Vector3(p.x, p.y, p.z);
 const spot = (s: PSpot): Spot => ({ position: v3(s.position), yaw: s.yaw });
@@ -49,8 +51,9 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   await pause();
   const terrain = new Terrain(island, makeTerrainMaterial(tex), ctx.quality === 'low' ? 0.45 : ctx.quality === 'medium' ? 0.8 : 1, ctx.quality !== 'low');
   root.add(terrain.object);
-  const clouds = ctx.quality === 'high' ? new CloudMap(ctx.renderer, 1024, 32, 40, 4)
-    : ctx.quality === 'medium' ? new CloudMap(ctx.renderer, 768, 32, 30, 3) : new CloudMap(ctx.renderer, 512, 32, 22, 2);
+  const heap = makeCloudNoise(ctx.rng('world/clouds'), ctx.quality === 'low' ? 32 : 64);
+  const clouds = ctx.quality === 'high' ? new CloudMap(ctx.renderer, 1536, 64, 42, 4, heap)
+    : ctx.quality === 'medium' ? new CloudMap(ctx.renderer, 768, 32, 30, 3, heap) : new CloudMap(ctx.renderer, 512, 32, 22, 2, heap);
   const sky = new Sky(clouds.uniforms, ctx.quality === 'low' ? 36 : ctx.quality === 'medium' ? 42 : 48);
   const sea = new Sea(tex, clouds.uniforms, ctx.quality);
   let lastDay = -1, lastStorm = 0;
@@ -63,16 +66,23 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   const seabed = new Seabed(ctx, island, places.material, places.colliders);
   const thorn = new WishingThorn(ctx, island, places.material, places.colliders);
   const climb = new Climb(ctx, island, places.material, places.colliders);
+  // last, so it can keep clear of everything placed before it
+  const wilds = new Wilds(ctx, island, places.material, places.colliders, [
+    { x: thorn.position.x, z: thorn.position.z, r: 9 }, { x: climb.eye.x, z: climb.eye.z, r: 7 }, ...climb.lamps.map((l) => ({ x: l.x, z: l.z, r: 1.6 })),
+  ]);
+  shadeLand(tex, wilds.shade);
   progress(0.93);
   await pause();
   const beams = new Beams(tex, ctx.quality === 'high' ? 16 : ctx.quality === 'medium' ? 11 : 7);
   const shine = new Shine(ctx, island);
   const weather = new Weather(ctx, tex, atmosphere, island.heightAt);
-  root.add(places.object, seabed.object, thorn.object, climb.object, beams.object, shine.object, weather.object);
+  root.add(places.object, seabed.object, thorn.object, climb.object, wilds.object, beams.object, shine.object, weather.object);
   root.add(atmosphere.sun, atmosphere.sun.target, atmosphere.hemi);
   root.userData.thorn = { position: thorn.position, from: thorn.from };
   root.userData.heath = island.heathAt;
   root.userData.climb = climb;
+  root.userData.wilds = wilds;
+  root.userData.groves = wilds.groves;
   root.userData.strike = () => weather.strikeNow();
   ctx.scene.add(root);
   progress(1);
@@ -98,6 +108,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       lastDay = state.dayTime;
       lastStorm = state.storm;
       plants.update(state);
+      wilds.update();
       sea.update(ctx.camera.position);
       for (let i = 0; i < 5; i++) places.glow.value[i] = atmosphere.lampPower[i];
       for (let i = 0; i < 5; i++) places.home.value[i] = state.lights[sites.lighthouses[i].id].lit;
@@ -114,6 +125,6 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       weather.update(dt, state);
       terrain.update(ctx.camera.position);
     },
-    dispose() { terrain.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
+    dispose() { terrain.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); wilds.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
   };
 }

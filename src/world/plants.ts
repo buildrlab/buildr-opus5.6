@@ -22,8 +22,8 @@ interface Layer {
   /** Plants nearer than this give way to the finer layer */
   inner?: number;
 }
-/** 0 grass, 1 heather from afar, 2 flowers, 3 heather close to, 4 clover, 5 pebbles and straw */
-type Kind = 0 | 1 | 2 | 3 | 4 | 5;
+/** 0 grass, 1 heather from afar, 2 flowers, 3 heather close to, 4 clover, 5 pebbles and straw, 6 flowers close to */
+type Kind = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 interface Uniforms { [k: string]: THREE.IUniform }
 
@@ -132,6 +132,23 @@ function litter(r: Rand): THREE.BufferGeometry {
   return s.geometry();
 }
 
+/** Flowers to look into: five notched petals round a yellow eye, a stem and two leaves. */
+function bloom(stems: number, r: Rand): THREE.BufferGeometry {
+  const s = new Sprig();
+  for (let b = 0; b < stems; b++) {
+    const a = r() * 6.283, d = Math.sqrt(r()) * 0.22, o: [number, number, number, number] = [Math.cos(a) * d, Math.sin(a) * d, r() * 6.283, 0.7 + r() * 0.5], z = 0.8 + r() * 0.45, q = r();
+    const i = s.add([-0.3, 0, q], o); s.add([0.3, 0, q], o); s.add([0, 1, q], o); s.idx.push(i, i + 1, i + 2);
+    for (const g of [-1, 1]) { const l = s.add([g * 0.2, 0.12, q], o); s.add([g * 5.5, 0.42, q], o); s.add([g * 1.6, 0.44, q], o); s.idx.push(l, l + 1, l + 2); }
+    const c = s.add([0, 2, q], o, [0, 0, z]);
+    for (let k = 0; k < 5; k++) for (const [t, m] of [[-0.5, 0.30], [-0.30, 0.88], [0, 0.90], [0.30, 1.0]]) { const w = (k + t) * 1.2566; s.add([0, 3, q], o, [Math.cos(w) * m, Math.sin(w) * m, z]); }
+    for (let k = 0; k < 20; k++) s.idx.push(c, c + 1 + k, c + 1 + ((k + 1) % 20));
+    const y = s.add([0, 4, q], o, [0, 0, z]);
+    for (let k = 0; k < 6; k++) s.add([0, 4, q], o, [Math.cos(k * 1.047) * 0.24, Math.sin(k * 1.047) * 0.24, z]);
+    for (let k = 0; k < 6; k++) s.idx.push(y, y + 1 + k, y + 1 + ((k + 1) % 6));
+  }
+  return s.geometry();
+}
+
 const plantVertex = (kind: Kind) => /* glsl */ `
   vec2 cell = aSeed.xy * uSize;
   vec2 xz = cell + floor((uCentre - cell) / uSize + 0.5) * uSize;
@@ -177,7 +194,7 @@ const plantVertex = (kind: Kind) => /* glsl */ `
   float t = min(position.y, 1.0);
   float yaw = aOff.z + aSeed.z * 6.283;
   vec2 fc = vec2(cos(yaw), sin(yaw));
-  vec2 bend = wd * lean + fc.yx * vec2(-1.0, 1.0) * ${kind === 2 ? '(aSeed.w - 0.5) * 0.5' : kind === 1 ? '(position.z - 0.5) * 1.3' : kind === 3 ? '(position.z - 0.5) * 0.5 + aOff.xy * 4.2' : '(position.z - 0.5) * 0.9 + aOff.xy * 3.5'};
+  vec2 bend = wd * lean + fc.yx * vec2(-1.0, 1.0) * ${kind === 2 || kind === 6 ? '(aSeed.w - 0.5) * 0.5' : kind === 1 ? '(position.z - 0.5) * 1.3' : kind === 3 ? '(position.z - 0.5) * 0.5 + aOff.xy * 4.2' : '(position.z - 0.5) * 0.9 + aOff.xy * 3.5'};
   // the player and the dog part the grass
   vec2 dp = root - uPlayer.xz, dq = root - uDog.xz;
   float pp = smoothstep(1.0, 0.1, length(dp)) * step(abs(uPlayer.y - y), 1.6), pq = smoothstep(0.7, 0.05, length(dq)) * step(abs(uDog.y - y), 1.2);
@@ -196,6 +213,13 @@ const plantVertex = (kind: Kind) => /* glsl */ `
     // heads turn a little toward the eye, so they read as dots of colour from any side
     vec3 rt = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), uv = normalize(vec3(viewMatrix[0][1], viewMatrix[1][1] + 0.7, viewMatrix[2][1]));
     transformed += (rt * position.x + uv * position.z * 0.8 + vec3(0.0, 0.3 * (position.y - 2.0), 0.0)) * hs;
+  } else transformed.xz += fc * position.x * W * 0.4;` : kind === 6 ? /* glsl */ `
+  if (position.y > 1.5) {
+    // each head nods its own way, between the sky and the eye
+    vec3 te = normalize(cameraPosition - transformed), fnN = normalize(vec3(0.0, 0.75, 0.0) + te * 0.55 + vec3(sin(position.z * 40.0 + aSeed.x * 90.0), 0.0, cos(position.z * 31.0 + aSeed.y * 90.0)) * 0.42);
+    vec3 fx = normalize(cross(fnN, vec3(fc.x, 0.05, fc.y))), fy = cross(fnN, fx);
+    float hs = 0.030 * (0.75 + 0.5 * aSeed.w) * aBell.z * step(0.01, H) * min(1.0, H * 8.0);
+    transformed += (fx * aBell.x + fy * aBell.y) * hs + fnN * hs * (position.y > 3.5 ? 0.20 : position.y > 2.5 ? 0.34 : 0.0);
   } else transformed.xz += fc * position.x * W * 0.4;` : kind === 3 ? /* glsl */ `
   transformed.xz += fc * position.x * W * 0.32;
   if (aBell.z > 0.0) {
@@ -231,8 +255,10 @@ const plantColor = (kind: Kind) => /* glsl */ `
   vCol = aOff.w > 0.5 ? mix(vec3(0.42, 0.33, 0.16), vec3(0.27, 0.19, 0.09), aSeed.w) : mix(vec3(0.19, 0.185, 0.18), vec3(0.42, 0.39, 0.34), fract(aSeed.w * 5.3)) * (0.62 + 0.6 * position.y);` : /* glsl */ `
   vec3 petal = which < 0.40 ? vec3(0.86, 0.36, 0.52) : which < 0.68 ? vec3(0.92, 0.90, 0.80) : which < 0.88 ? vec3(0.90, 0.66, 0.08) : vec3(0.42, 0.36, 0.86);
   petal = mix(petal, mix(petal, vec3(0.94, 0.93, 0.88), 0.7), heath);
-  vCol = position.y > 1.5 ? petal * (position.y > 2.5 ? 1.0 : 0.62) : ground * 1.1;`}
-  vThin = ${kind === 2 ? 'position.y > 1.5 ? 0.7 : 0.3' : kind === 5 ? '0.0' : kind === 4 ? '0.5' : 't'};
+  vCol = position.y > 1.5 ? petal * (position.y > 2.5 ? 1.0 : 0.62) : ground * 1.1;
+  ${kind === 6 ? 'if (position.y > 3.5) vCol = vec3(0.92, 0.60, 0.05); else if (position.y < 1.5) vCol = mix(vec3(0.075, 0.150, 0.035), vec3(0.19, 0.30, 0.08), position.y);' : ''}`}
+  vCol *= mix(vec3(0.42, 0.46, 0.50), vec3(1.0), texture2D(tGround, skTex(root)).a);
+  vThin = ${kind === 2 || kind === 6 ? 'position.y > 1.5 ? 0.7 : 0.3' : kind === 5 ? '0.0' : kind === 4 ? '0.5' : 't'};
 `;
 
 export class Plants {
@@ -251,11 +277,12 @@ export class Plants {
       { size: n(96, 84, 64), count: n(15000, 9500, 4200), geo: tuft(4, 1, 0.34, r), kind: 0, height: 0.62, width: n(0.062, 0.068, 0.08), thin: 26 },
       { size: n(300, 220, 150), count: n(26000, 11000, 3000), geo: tuft(3, 1, 0.9, r), kind: 0, height: 0.85, width: n(0.13, 0.15, 0.2), thin: 60 },
       { size: n(110, 90, 60), count: n(8000, 4600, 1500), geo: tuft(low ? 5 : 9, 1, 0.42, r), kind: 1, height: 0.46, width: n(0.055, 0.06, 0.09), thin: n(22, 20, 14), inner: low ? 0 : 8 },
-      { size: n(80, 70, 44), count: n(4800, 2600, 500), geo: flower(3, r), kind: 2, height: 0.36, width: 0.02, thin: 0.01 },
+      { size: n(80, 70, 44), count: n(4800, 2600, 500), geo: flower(3, r), kind: 2, height: 0.36, width: 0.02, thin: 0.01, inner: low ? 0 : 11 },
     ];
     if (!low) layers.push(
       { size: hi ? 15 : 13, count: hi ? 4700 : 2300, geo: tuft(6, 3, 0.11, r), kind: 0, height: 0.40, width: 0.0140, thin: 6 },
       { size: hi ? 19 : 17, count: hi ? 1450 : 850, geo: heather(hi ? 11 : 9, hi ? 7 : 6, r), kind: 3, height: 0.36, width: hi ? 0.019 : 0.022, thin: 7 },
+      { size: 27, count: hi ? 620 : 420, geo: bloom(3, r), kind: 6, height: 0.34, width: 0.02, thin: 0.01 },
       { size: hi ? 16 : 14, count: hi ? 1700 : 800, geo: clover(hi ? 7 : 5, r), kind: 4, height: 0.05, width: 0.020, thin: 0.01 },
       { size: hi ? 20 : 16, count: hi ? 900 : 500, geo: litter(r), kind: 5, height: 0.045, width: 0.02, thin: 0.01 },
     );

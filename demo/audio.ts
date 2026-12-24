@@ -22,12 +22,14 @@ function island(quality: Ctx['quality'] = 'high') {
   };
   const object = new THREE.Object3D();
   object.userData.thorn = { position: spot(-100, 60).position };
+  object.userData.groves = [{ x: 60, z: 160, r: 14 }];
+  object.userData.falls = [{ x: -60, y: 50, z: 100, size: 0.6 }];
   const world = { sites, heightAt, object } as unknown as World;
   const ctx = { camera, seed: 'demo', rng: (n: string) => makeRng('demo', n), quality, events, world } as unknown as Ctx;
   const lights = Object.fromEntries(LIGHT_IDS.map((id) => [id, { lit: 0, yaw: 0, pitch: 0, beam: 0 }])) as GameState['lights'];
   const state: GameState = {
     time: 0, dayTime: 0.4, storm: 1, wind: V(0.8, 0, 0.6), gust: 0, shelter: 0, lit: 0, total: 5, lights, tide: 0, finale: 0, catching: 0, cinematic: false,
-    player: { position: V(0, 3, 285), velocity: V(), yaw: Math.PI, roll: 0, grounded: true, mode: 'walk', gesture: 'none', flame: 0, shield: 0 },
+    player: { position: V(0, 3, 285), velocity: V(), yaw: Math.PI, roll: 0, grounded: true, riding: false, mode: 'walk', gesture: 'none', flame: 0, shield: 0 },
     dog: { position: V(1, 3, 284), mood: 'happy' },
   } as GameState;
   const place = () => { camera.position.copy(state.player.position).add(V(0, 1.6, 4)); camera.updateMatrixWorld(); };
@@ -60,6 +62,12 @@ const cues: Record<string, (i: Isle, n: number) => void> = {
   caught: (i, n) => i.events.emit('beam:caught', { index: n }),
   climb: (i, n) => { i.state.player.position.copy(i.ctx.world!.sites.lighthouses[n]!.position); i.state.player.gesture = 'kindle'; i.state.cinematic = true; },
   turn: (i) => i.events.emit('tide:turned', { position: HERE(i) }),
+  mount: (i) => { i.state.player.riding = true; i.events.emit('pony:mount', { position: HERE(i) }); },
+  dismount: (i) => { i.state.player.riding = false; i.state.player.velocity.set(0, 0, 0); i.events.emit('pony:dismount', { position: HERE(i) }); },
+  vault: (i) => i.events.emit('pony:jump', { position: HERE(i) }),
+  touch: (i, n) => i.events.emit('player:land', { position: HERE(i), surface: 'grass', speed: n }),
+  grove: (i, n) => { i.state.player.position.set(60 - n, i.ctx.world!.heightAt(60 - n, 160), 160); i.place(); },
+  fall: (i, n) => { i.state.player.position.set(-60 - n, i.ctx.world!.heightAt(-60 - n, 100), 100); i.place(); },
   finale: (i, n) => { i.state.finale = n; },
   splash: (i, n) => i.events.emit('player:splash', { position: HERE(i).add(V(n, 0, 0)) }),
   bark: (i) => i.events.emit('dog:bark', { position: HERE(i).add(V(3, 0, -4)), kind: 'alert' }),
@@ -80,7 +88,7 @@ function pack(out: AudioBuffer) {
 
 /** Render a script faster than real time. Returns 16-bit stereo PCM as base64, and when each game event went out. */
 async function render(script: Script) {
-  const rate = 44100, tick = 0.05;
+  const rate = 44100, tick = 1 / 60;
   const isle = island(script.quality);
   const ac = new OfflineAudioContext(2, Math.ceil(script.seconds * rate), rate);
   const audio = create(isle.ctx, ac);
@@ -90,11 +98,20 @@ async function render(script: Script) {
   for (const name of ['ending:gap', 'ending:resolved', 'whistle:answered'] as (keyof GameEvents)[]) isle.events.on(name, () => heard.push([name, ac.currentTime]));
   const todo = [...script.cues].sort((a, b) => a[0] - b[0]);
   let stride = 0;
+  /** The pony's feet, timed as its legs are: how many to a stride, where in it each lands, and strides a second. */
+  let leg = 0, turned = 0;
+  const trot = (speed: number) => {
+    const [feet, rate] = speed < 2.2 ? [[0, 0.25, 0.5, 0.75], 0.55 + 0.35 * speed] : speed < 6.2 ? [[0, 0.5], 1.25 + 0.09 * speed] : speed < 10.5 ? [[0, 0.24, 0.48], 1.45 + 0.035 * speed] : [[0, 0.14, 0.33, 0.47], 1.7 + 0.045 * speed];
+    turned += rate * tick;
+    if (leg >= feet.length) { if (turned >= 1) { turned -= 1; leg = 0; } else return; }
+    while (leg < feet.length && turned >= feet[leg]!) { leg++; isle.events.emit('pony:step', { position: HERE(isle), surface: script.surface ?? 'grass', speed }); }
+  };
   const frame = () => {
     const t = ac.currentTime;
     while (todo[0] && todo[0][0] <= t) { const [, cue, n] = todo.shift()!; cues[cue]!(isle, n ?? 0); }
     const speed = isle.state.player.velocity.length();
-    if (isle.state.player.mode === 'walk' && speed > 0) {
+    if (isle.state.player.riding) { if (speed > 0.4) trot(speed); }
+    else if (isle.state.player.mode === 'walk' && speed > 0) {
       stride += speed * tick;
       if (stride > 0.55 + speed * 0.2) { stride = 0; isle.events.emit('player:step', { position: HERE(isle), surface: script.surface ?? 'grass', speed }); }
     }
@@ -180,7 +197,7 @@ slide('walking', 6, () => 0, (v) => cues.walk!(live, v));
 
 for (const s of ['sand', 'grass', 'heather', 'rock', 'wood', 'shingle', 'water'] as Surface[]) button('events', s, () => { for (let k = 0; k < 4; k++) setTimeout(() => live.events.emit('player:step', { position: HERE(live), surface: s, speed: 3 }), k * 420); });
 for (const kind of ['alert', 'happy', 'whine', 'howl'] as const) button('events', `dog ${kind}`, () => live.events.emit('dog:bark', { position: HERE(live).add(V(3, 0, -3)), kind }));
-for (const kind of ['gull', 'seal', 'wader', 'curlew', 'sheep', 'lamb', 'lark', 'puffin', 'gannet', 'raven', 'corncrake', 'dolphin', 'whale']) button('events', kind, () => live.events.emit('wildlife:call', { kind, position: HERE(live).add(V(-8, 2, -8)) }));
+for (const kind of ['gull', 'seal', 'wader', 'curlew', 'sheep', 'lamb', 'lark', 'puffin', 'gannet', 'raven', 'corncrake', 'dolphin', 'whale', 'stag', 'deer', 'goat', 'clash', 'fox', 'pony', 'snort', 'hooves', 'eagle', 'owl']) button('events', kind, () => live.events.emit('wildlife:call', { kind, position: HERE(live).add(V(-8, 2, -8)) }));
 for (const i of [0, 1, 2, 3]) button('events', `stone ${i + 1}`, () => audio.playChime(i, HERE(live).add(V(i * 2 - 3, 0, -4))));
 for (const name of ['flame:lit', 'flame:out', 'tide:turned', 'dog:dig', 'dog:petted', 'dog:arrived', 'player:splash', 'player:jump'] as const) button('events', name, () => live.events.emit(name, { position: HERE(live).add(V(1, 0, -2)) }));
 button('events', 'brazier', () => cues.brazier!(live, 0));

@@ -8,6 +8,7 @@ import { Nav, insideCollider } from './nav';
 import { buildKeeper } from './player/model';
 import { KeeperMotion } from './player/motion';
 import { Wild } from './wild';
+import { Roam } from './wild/roam';
 
 const EARTH = [new THREE.Color(0x4a3524), new THREE.Color(0x6a4c30), new THREE.Color(0x57713a)];
 const WATER = new THREE.Color(0xbfd6dd);
@@ -19,6 +20,7 @@ export interface LifeInternals {
   mind: DogBrain;
   keeper: KeeperMotion;
   wild: Wild;
+  roam: Roam;
 }
 
 export function create(ctx: Ctx): Life & { internals: LifeInternals } {
@@ -55,6 +57,9 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
   object.add(dogModel.root, dogModel.bibMesh);
   const nav = new Nav(world);
   const mind = new DogBrain(ctx, dog, nav);
+
+  const roam = new Roam(ctx, world, nav, floorAt);
+  object.add(roam.object);
 
   const bits = new Bits(ctx.rng('bits'));
   object.add(bits.mesh);
@@ -119,8 +124,8 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
 
   return {
     object,
-    ponies: { near: () => null, mount: () => { throw new Error('no ponies yet'); } },
-    internals: { dog, mind, keeper, wild },
+    internals: { dog, mind, keeper, wild, roam },
+    ponies: roam,
     command(c: DogCommand) {
       mind.command(c);
     },
@@ -150,6 +155,8 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
 
       const ride = mind.cmd.do === 'ride';
       keeper.riding = ride;
+      roam.update(dt, st);
+      keeper.pony = roam.ride?.beast.q ?? null;
       keeper.dogHead.copy(dog.headWorld);
       keeper.update(dt, st);
       if (ride) {
@@ -194,6 +201,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
       keeperModel.dispose();
       bits.dispose();
       wild.dispose();
+      roam.dispose();
       object.removeFromParent();
     },
   };

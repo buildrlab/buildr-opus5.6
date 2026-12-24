@@ -1,0 +1,462 @@
+import * as THREE from 'three';
+import type { Collider, Ctx } from '../core/types';
+import { Builder, Surf } from './build';
+import { ATM } from './glsl';
+import type { Island, P3 } from './island';
+import { Leaf, makeLeafTexture } from './leaves';
+import { clamp, lerp, smooth, type Rand } from './noise';
+
+/**
+ * Everything middle-sized between the lighthouses: wind-bent pines and hawthorns, gorse, bracken,
+ * mossy boulders, field walls with gaps, and boats and pots on the beach.
+ *
+ * Foliage is leaf clusters painted on cards that turn to the eye and are lit as if they were round,
+ * so a tree is a few hundred triangles and still reads as leaves.
+ */
+type V = [number, number, number];
+/** x, y, z, size, turn, tint, bloom */
+interface Plant { x: number; y: number; z: number; s: number; yaw: number; tint: number; bloom: number }
+interface Lod { geo: THREE.InstancedBufferGeometry; a: THREE.InstancedBufferAttribute; b: THREE.InstancedBufferAttribute; mesh: THREE.Mesh; n: number }
+interface Kind { list: Plant[]; near: Lod; far: Lod; /** where the simpler shape takes over */ swap: number; /** drawn no further than */ reach: number; top: number }
+
+/** Collects one plant's triangles. */
+class Shape {
+  pos: number[] = []; nor: number[] = []; col: number[] = []; card: number[] = []; sway: number[] = [];
+  private v(p: V, n: V, c: V, k: [number, number, number, number], s: number) { this.pos.push(...p); this.nor.push(...n); this.col.push(...c); this.card.push(...k); this.sway.push(s); }
+  leaf(p: V, n: V, size: number, tile: Leaf, c: V, sway: number) {
+    const q = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]];
+    for (const [x, y] of q) this.v(p, n, c, [x, y, size, tile], sway);
+  }
+  /** Ground-fixed leaf with real corners; u,v run -1..1 over the mask */
+  sheet(P: V[], uv: [number, number][], n: V, tile: Leaf, c: V, sway: number[]) {
+    for (const i of [0, 1, 2, 0, 2, 3]) this.v(P[i], n, c, [uv[i][0], uv[i][1], -1, tile], sway[i]);
+  }
+  /** Tapered limb */
+  limb(a: V, b: V, r0: number, r1: number, seg: number, c: V, s0: number, s1: number) {
+    const d: V = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1, u: V = Math.abs(d[1]) / l > 0.9 ? [1, 0, 0] : [0, 1, 0];
+    let x: V = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]]; const xl = Math.hypot(...x); x = [x[0] / xl, x[1] / xl, x[2] / xl];
+    const y: V = [(d[1] * x[2] - d[2] * x[1]) / l, (d[2] * x[0] - d[0] * x[2]) / l, (d[0] * x[1] - d[1] * x[0]) / l];
+    const at = (o: V, rr: number, t: number): [V, V] => { const cs = Math.cos(t), sn = Math.sin(t), n: V = [x[0] * cs + y[0] * sn, x[1] * cs + y[1] * sn, x[2] * cs + y[2] * sn]; return [[o[0] + n[0] * rr, o[1] + n[1] * rr, o[2] + n[2] * rr], n]; };
+    for (let k = 0; k < seg; k++) {
+      const t0 = (k / seg) * 6.28319, t1 = ((k + 1) / seg) * 6.28319, A = at(a, r0, t0), B = at(a, r0, t1), C = at(b, r1, t1), D = at(b, r1, t0);
+      for (const [q, s] of [[A, s0], [B, s0], [C, s1], [A, s0], [C, s1], [D, s1]] as [[V, V], number][]) this.v(q[0], q[1], c, [0, 0, 0, 0], s);
+    }
+  }
+}
+
+const unit = (v: V): V => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+
+/** Fill a flattened ball with leaf clusters, lit from its shape and darker underneath and inside. */
+function puff(S: Shape, r: Rand, c: V, rx: number, ry: number, n: number, size: number, tile: Leaf, dark: V, light: V, top: number) {
+  for (let i = 0; i < n; i++) {
+    // even cover of the ball, a little emptier below
+    const u = 1 - (1.72 * (i + 0.5)) / n, a = i * 2.39996 + r() * 0.5, q = Math.sqrt(Math.max(0, 1 - u * u)), k = 0.72 + r() * 0.26;
+    const d: V = [Math.cos(a) * q, u, Math.sin(a) * q], p: V = [c[0] + d[0] * rx * k, c[1] + d[1] * ry * k, c[2] + d[2] * rx * k];
+    const t = clamp(0.5 + 0.5 * u + (r() - 0.5) * 0.24, 0, 1), m = 0.70 + r() * 0.62;
+    S.leaf(p, unit([d[0], d[1] * (rx / ry) * 0.7 + 0.25, d[2]]), size * (0.82 + r() * 0.36), tile, [lerp(dark[0], light[0], t) * m, lerp(dark[1], light[1], t) * m, lerp(dark[2], light[2], t) * m], clamp(p[1] / top, 0, 1));
+  }
+}
+
+const BARK: V = [0.16, 0.115, 0.085], BARK2: V = [0.145, 0.128, 0.110];
+
+/** Scots pine, bent and flagged by the west wind; its crown streams toward +x. */
+function pine(r: Rand, full: boolean): Shape {
+  const S = new Shape(), H = 6.2, seg = full ? 7 : 4;
+  let p: V = [0, -0.4, 0], w = 0.24; const lean = 0.10 + r() * 0.10, kink = r() * 6;
+  const T: V[] = [p];
+  for (let k = 1; k <= 5; k++) { const y = (H * k) / 5, q: V = [lean * y * y * 0.105 + Math.sin(kink + k * 1.4) * 0.13, y - 0.4, Math.cos(kink + k) * 0.15]; S.limb(p, q, w, w * 0.80, seg, BARK.map((c) => c * (0.8 + 0.22 * k)) as V, (k - 1) / 6, k / 6); p = q; w *= 0.80; T.push(q); }
+  const pads: [number, number, number, number][] = [[0.52, 2.0, 1.25, 0.2], [0.63, 1.5, 1.0, 2.6], [0.72, 2.1, 1.5, -0.35], [0.80, 1.1, 1.2, 2.0], [0.88, 1.5, 1.45, 0.6], [1.0, 0.45, 1.5, 0]];
+  for (const [t, out, rad, dir] of pads) {
+    const f = t * 5, i = Math.min(4, Math.floor(f)), u = f - i, a = T[i], b = T[i + 1], o: V = [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u)];
+    const an = dir + (r() - 0.5) * 0.7, c: V = [o[0] + Math.cos(an) * out + 0.35, o[1] + 0.35 + r() * 0.35, o[2] + Math.sin(an) * out];
+    if (t < 1) S.limb(o, [c[0] - 0.2, c[1] - 0.2, c[2]], 0.075, 0.03, full ? 5 : 3, BARK, t * 0.8, t);
+    puff(S, r, c, rad, rad * 0.44, full ? 34 : 9, full ? 0.50 : 0.92, Leaf.Pine, [0.030, 0.062, 0.040], [0.115, 0.195, 0.082], H);
+  }
+  return S;
+}
+
+/** Hawthorn: short twisted trunk, a wedge of crown sheared by the wind. */
+function thorn(r: Rand, full: boolean): Shape {
+  const S = new Shape(), H = 4.1, seg = full ? 6 : 4;
+  const a: V = [0, -0.3, 0], b: V = [0.10, 0.7, 0.08], c: V = [0.42 + r() * 0.2, 1.45, -0.05];
+  S.limb(a, b, 0.21, 0.15, seg, BARK2, 0, 0.1); S.limb(b, c, 0.15, 0.11, seg, BARK2, 0.1, 0.3);
+  for (let k = 0; k < 7; k++) {
+    // low on the windward side, rising and reaching out to leeward
+    const u = k / 6, x = -0.75 + u * 2.7 + (r() - 0.5) * 0.3, y = 1.75 + 1.45 * Math.sin(Math.min(1, u * 1.25) * 1.45) + (r() - 0.5) * 0.25, z = ((k * 1.7) % 2 - 1) * 0.75, R = 0.86 + 0.26 * Math.sin(u * 3.1);
+    S.limb(c, [x, y - 0.25, z], 0.075, 0.025, full ? 4 : 3, BARK2, 0.3, 0.6);
+    puff(S, r, [x, y, z], R, R * 0.62, full ? 32 : 8, full ? 0.42 : 0.80, Leaf.Round, [0.040, 0.072, 0.018], [0.185, 0.270, 0.062], H);
+  }
+  return S;
+}
+
+function gorse(r: Rand, full: boolean): Shape {
+  const S = new Shape();
+  for (const [x, z, R, q] of [[0, 0, 0.78, 1], [0.62, 0.28, 0.55, 0.72], [-0.52, 0.36, 0.50, 0.66]] as const)
+    puff(S, r, [x, 0.42 * q, z], R, 0.66 * q, full ? 24 : 7, full ? 0.34 : 0.60, Leaf.Gorse, [0.035, 0.060, 0.016], [0.120, 0.190, 0.042], 1.3);
+  return S;
+}
+
+function bracken(r: Rand, full: boolean): Shape {
+  const S = new Shape(), n = full ? 9 : 5;
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * 6.283 + r() * 0.5, L = 0.95 + r() * 0.35, w = 0.34 * L, up = 0.62 + r() * 0.35, c = Math.cos(a), s = Math.sin(a), seg = full ? 3 : 2, sh = 0.8 + r() * 0.4;
+    // rises, then arches over
+    const at = (t: number): V => { const o = L * (0.10 + t * 0.95 - 0.12 * t * t), y = up * Math.sin(Math.min(1, t * 0.82 + 0.12) * 2.2) * 0.98 - 0.08; return [c * o * 0.86, y, s * o * 0.86]; };
+    for (let q = 0; q < seg; q++) {
+      const t0 = q / seg, t1 = (q + 1) / seg, A = at(t0), B = at(t1), e = (p: V, m: number): V => [p[0] - s * w * m, p[1] - 0.06 * Math.abs(m), p[2] + c * w * m];
+      for (const m of [-1, 1]) S.sheet([e(A, 0), e(A, m), e(B, m), e(B, 0)], [[0, -1 + 2 * t0], [m, -1 + 2 * t0], [m, -1 + 2 * t1], [0, -1 + 2 * t1]], unit([-c * 0.35 - s * m * 0.35, 1, -s * 0.35 + c * m * 0.35]), Leaf.Frond, [sh * (0.7 + 0.3 * t1), sh * (0.7 + 0.3 * t1), sh], [t0, t0, t1, t1].map((v) => v * 0.7));
+    }
+  }
+  return S;
+}
+
+const VERT_HEAD = /* glsl */ `
+attribute vec4 aCard; attribute float aSway; attribute vec4 aAt; attribute vec3 aHow; attribute vec3 aTone;
+uniform vec3 uPlayer, uDog;
+varying vec3 vLeaf; varying vec3 vTone; varying float vBloom, vThick;
+`;
+/** Places a vertex: turns the plant, leans it in the wind, and faces each leaf card to the eye. */
+const VERT = /* glsl */ `
+  float cy = cos(aHow.x), sy = sin(aHow.x), sc = aAt.w;
+  vec3 q0 = vec3(position.x * cy + position.z * sy, position.y, position.z * cy - position.x * sy) * sc;
+  vec3 wn0 = vec3(normal.x * cy + normal.z * sy, normal.y, normal.z * cy - normal.x * sy);
+  vec3 wp0 = aAt.xyz + q0;
+  float phase = dot(aAt.xz, vec2(0.13, 0.17)), pw0 = min(aWindPow, 1.5), sw = aSway * aSway;
+  wp0.xz += aWindDir * sw * sc * (0.10 + 0.55 * aGust * pw0 + 0.14 * sin(aTime * (1.1 + 0.6 * pw0) + phase * 6.0)) * (0.25 + pw0) * SWAY;
+  wp0.xz += vec2(sin(aTime * 2.3 + phase * 9.0 + position.y), cos(aTime * 1.9 + phase * 7.0 + position.x)) * 0.018 * sw * sc * (0.5 + pw0);
+  #ifdef BRUSH // you and the dog push the small things aside
+  { vec2 dp = wp0.xz - uPlayer.xz, dq = wp0.xz - uDog.xz; float near0 = smoothstep(1.15, 0.2, length(dp)) * step(abs(uPlayer.y - aAt.y), 1.8), near1 = smoothstep(0.8, 0.1, length(dq)) * step(abs(uDog.y - aAt.y), 1.4);
+    wp0.xz += (normalize(dp + 1e-3) * near0 * 0.42 + normalize(dq + 1e-3) * near1 * 0.3) * aSway; wp0.y -= (near0 * 0.22 + near1 * 0.12) * aSway; }
+  #endif
+  vLeaf = vec3(aCard.xy * 0.5 + 0.5, aCard.z == 0.0 ? -1.0 : aCard.w);
+  if (aCard.z > 0.0) {
+    float an = fract(dot(position, vec3(3.7, 5.1, 7.3)) + aHow.y * 3.0) * 6.283;
+    #ifdef UPRIGHT
+      an = (fract(an) - 0.5) * 0.9;
+    #endif
+    an += sin(aTime * (2.0 + pw0 * 2.0) + an * 7.0) * 0.05 * (0.4 + pw0);
+    vec2 cc = mat2(cos(an), sin(an), -sin(an), cos(an)) * aCard.xy;
+    vec3 rt = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), uv0 = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+    wp0 += (rt * cc.x + uv0 * cc.y) * aCard.z * sc;
+  }
+`;
+const FRAG_CUT = /* glsl */ `
+  vec4 leaf = vec4(1.0, 0.75, 0.0, 1.0);
+  if (vLeaf.z > -0.5) {
+    float tl = floor(vLeaf.z + 0.5);
+    vec2 luv = (clamp(vLeaf.xy, 0.01, 0.99) * vec2(1.0, -1.0) + vec2(0.0, 1.0) + vec2(mod(tl, 2.0), floor(tl * 0.5))) * 0.5;
+    leaf = texture2D(tLeaf, luv);
+    vec2 px = fwidth(vLeaf.xy) * 256.0;
+    // far off the mask thins as it blurs: lower the bar to keep the crown as full as it is up close
+    if (leaf.r < mix(0.46, 0.20, clamp(log2(max(max(px.x, px.y), 1.0)) * 0.28, 0.0, 1.0))) discard;
+  }
+`;
+
+export class Wilds {
+  readonly object = new THREE.Group();
+  /** Stands of trees, for the sound of wind in them */
+  readonly groves: { x: number; z: number; r: number }[] = [];
+  /** Soft contact shade for things without colliders: x, z, radius, strength */
+  readonly shade: [number, number, number, number][] = [];
+  private kinds: Kind[] = [];
+  private mats: THREE.Material[] = [];
+  private tex: THREE.DataTexture;
+  private eye = new THREE.Vector3(1e9, 0, 0);
+  private look = new THREE.Vector3();
+  private dir = new THREE.Vector3();
+
+  constructor(private ctx: Ctx, island: Island, built: THREE.Material, colliders: Collider[], clear: { x: number; z: number; r: number }[]) {
+    const r = ctx.rng('world/wilds'), q = ctx.quality, low = q === 'low', hi = q === 'high', h = island.heightAt;
+    this.object.name = 'wilds';
+    this.tex = makeLeafTexture(ctx.rng('world/leaves'));
+    const leafM = { value: this.tex };
+    const mk = (sway: number, brush: boolean, upright: boolean, tones: [V, V, V]) => {
+      const u = { tLeaf: leafM, uPlayer: ctx.uniforms.uPlayer, uDog: ctx.uniforms.uDog };
+      const defs = `#define SWAY ${sway.toFixed(2)}\n${brush ? '#define BRUSH\n' : ''}${upright ? '#define UPRIGHT\n' : ''}`;
+      const vec = (c: V) => `vec3(${c.map((x) => x.toFixed(3)).join(', ')})`;
+      const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
+      m.customProgramCacheKey = () => `wilds${defs}${tones}`;
+      m.onBeforeCompile = (s) => {
+        Object.assign(s.uniforms, u);
+        s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${defs}${ATM}\n${VERT_HEAD}`)
+          .replace('#include <beginnormal_vertex>', `${VERT}\nvec3 objectNormal = wn0; vTone = aTone * mix(${vec(tones[0])}, ${vec(tones[1])}, aHow.y); vBloom = aHow.z; vThick = aCard.z == 0.0 ? 0.0 : 0.35 + 0.65 * aSway;`)
+          .replace('#include <begin_vertex>', 'vec3 transformed = wp0;');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D tLeaf; varying vec3 vLeaf, vTone; varying float vBloom, vThick;`)
+          .replace('#include <color_fragment>', /* glsl */ `${FRAG_CUT}
+            vec3 lc = vTone * (0.45 + 0.85 * leaf.g);
+            float fl = leaf.b * vBloom;
+            lc = mix(lc, ${vec(tones[2])} * (0.55 + 0.5 * leaf.g), smoothstep(0.35, 0.6, fl));
+            diffuseColor.rgb = lc * mix(1.0, 0.78, aStorm);`)
+          .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
+          .replace('#include <opaque_fragment>', /* glsl */ `
+            { vec3 tv = normalize((vec4(-vViewPosition, 0.0) * viewMatrix).xyz);
+              float th = max(dot(tv, aSunDir), 0.0); th *= th * th;
+              outgoingLight += diffuseColor.rgb * vec3(1.25, 1.12, 0.55) * aSunCol * skSun * th * vThick * 0.6; }
+            #include <opaque_fragment>`);
+      };
+      const d = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
+      d.customProgramCacheKey = () => `wildsD${defs}`;
+      d.onBeforeCompile = (s) => {
+        Object.assign(s.uniforms, u);
+        s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${defs}${ATM}\n${VERT_HEAD}`)
+          .replace('#include <begin_vertex>', `${VERT}\nvec3 transformed = wp0; vTone = wn0; vBloom = vThick = 0.0;`);
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tLeaf; varying vec3 vLeaf;').replace('#include <map_fragment>', FRAG_CUT);
+      };
+      this.mats.push(m, d);
+      return { m, d };
+    };
+    const lod = (S: Shape, max: number, mat: { m: THREE.Material; d: THREE.Material }, cast: boolean): Lod => {
+      const g = new THREE.InstancedBufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(S.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(S.nor, 3));
+      g.setAttribute('aTone', new THREE.Float32BufferAttribute(S.col, 3)); g.setAttribute('aCard', new THREE.Float32BufferAttribute(S.card, 4)); g.setAttribute('aSway', new THREE.Float32BufferAttribute(S.sway, 1));
+      const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4), b = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
+      a.setUsage(THREE.DynamicDrawUsage); b.setUsage(THREE.DynamicDrawUsage);
+      g.setAttribute('aAt', a); g.setAttribute('aHow', b); g.instanceCount = 0;
+      const mesh = new THREE.Mesh(g, mat.m);
+      mesh.customDepthMaterial = mat.d; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false;
+      mesh.castShadow = cast && !low; mesh.receiveShadow = !low; mesh.visible = false;
+      this.object.add(mesh);
+      return { geo: g, a, b, mesh, n: 0 };
+    };
+
+    // ---- where things may stand --------------------------------------------------------------
+    const s = island.sites, L = s.launch.position, K = island.stack, D = (a: { x: number; z: number }, x: number, z: number) => Math.hypot(a.x - x, a.z - z);
+    /** Distance from a point to a straight line between two places */
+    const off = (a: { x: number; z: number }, b: { x: number; z: number }, x: number, z: number) => { const dx = b.x - a.x, dz = b.z - a.z, t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz), 0, 1); return Math.hypot(a.x + dx * t - x, a.z + dz * t - z); };
+    const first = s.lighthouses[0].base;
+    /** tall things also keep the views and the flight clear */
+    const free = (x: number, z: number, rad: number, tall = false) => {
+      const y = h(x, z);
+      if (y < 1.4 || Math.abs(x) > 700 || Math.abs(z) > 700) return false;
+      for (let k = 0; k < 8; k++) if (island.pathAt(x + Math.cos(k * 0.785) * (rad + 0.9), z + Math.sin(k * 0.785) * (rad + 0.9)) > 0.10) return false;
+      if (island.pathAt(x, z) > 0.06) return false;
+      if (s.braziers.some((p) => D(p.bowl, x, z) < 4.6 + rad || D(p.position, x, z) < 3 + rad) || s.pages.some((p) => D(p.position, x, z) < 4.5 + rad) || s.shards.some((p) => D(p.position, x, z) < 4 + rad)) return false;
+      if (s.lighthouses.some((l) => D(l.base, x, z) < 15 + rad || D(l.position, x, z) < 9 + rad) || s.chimes.some((c) => D(c.top, x, z) < 7 + rad) || D(L, x, z) < 15 + rad || D(s.landing.position, x, z) < 8 + rad) return false;
+      if (island.ruins.some((w) => D(w.position, x, z) < w.radius + 0.6 + rad) || clear.some((c) => D(c, x, z) < c.r + rad)) return false;
+      if (tall && (off(L, K, x, z) < 16 || off(s.landing.position, first, x, z) < 7 || s.braziers.some((p) => D(p.bowl, x, z) < 7) || s.lighthouses.some((l) => off(l.position, { x: l.position.x + (l.position.x - l.base.x) * 6, z: l.position.z + (l.position.z - l.base.z) * 6 }, x, z) < 6.5))) return false;
+      return !colliders.some((c) => D(c, x, z) < (c.kind === 'box' ? Math.hypot(c.hx, c.hz) : c.r) + rad);
+    };
+    const kinds: { shape: (r: Rand, full: boolean) => Shape; list: Plant[]; swap: number; reach: number; top: number; mat: ReturnType<typeof mk>; seed: string }[] = [
+      { shape: pine, list: [], swap: hi ? 55 : 34, reach: 1100, top: 7, mat: mk(1, false, true, [[0.85, 0.92, 1.0], [1.35, 1.18, 0.85], [0.8, 0.8, 0.7]]), seed: 'pine' },
+      { shape: thorn, list: [], swap: hi ? 50 : 30, reach: 900, top: 4.6, mat: mk(0.6, false, false, [[0.85, 0.95, 0.9], [1.45, 1.20, 0.75], [0.92, 0.88, 0.80]]), seed: 'thorn' },
+      { shape: gorse, list: [], swap: hi ? 34 : 20, reach: low ? 150 : 330, top: 1.6, mat: mk(0.18, true, false, [[0.9, 0.95, 0.9], [1.25, 1.2, 0.9], [1.05, 0.62, 0.03]]), seed: 'gorse' },
+      { shape: bracken, list: [], swap: hi ? 24 : 14, reach: low ? 60 : 130, top: 1.2, mat: mk(0.22, true, false, [[0.150, 0.270, 0.055], [0.36, 0.250, 0.055], [1, 1, 1]]), seed: 'bracken' },
+    ];
+    const [PINE, THORN, GORSE, BRACKEN] = [0, 1, 2, 3];
+    const add = (k: number, x: number, z: number, size: number) => {
+      if (island.sandAt(x, z) > 0.25) return;
+      const p: Plant = { x, y: h(x, z) - 0.04, z, s: size, yaw: k < 2 ? (r() - 0.5) * 0.9 : r() * 6.283, tint: r(), bloom: k === GORSE ? 0.75 + r() * 0.5 : k === THORN ? (r() < 0.35 ? 1 : 0) : 0 };
+      if (k === BRACKEN) p.tint = clamp(smooth(0.25, 0.75, island.heathAt(x, z)) * 0.55 + r() * 0.55, 0, 1);
+      kinds[k].list.push(p);
+      if (k < 2) { colliders.push({ kind: 'cylinder', x, z, r: (k ? 0.26 : 0.30) * size, y0: p.y - 1, y1: p.y + (k ? 2.2 : 4) * size }); this.shade.push([x + 0.5, z, (k ? 2.2 : 2.7) * size, 0.55]); } else this.shade.push([x, z, (k === GORSE ? 1.15 : 0.8) * size, k === GORSE ? 0.6 : 0.35]);
+    };
+    const cells = new Map<string, Builder>(), patch = low ? 512 : 256;
+    const near = (x: number, z: number) => { const key = `${Math.floor((x + 768) / patch)},${Math.floor((z + 768) / patch)}`; let b = cells.get(key); if (!b) cells.set(key, (b = new Builder(r))); return b; };
+    const boulder = (x: number, z: number, w: number) => {
+      const y = h(x, z), b = near(x, z);
+      b.at(x, y, z, 0); b.set(Surf.Stone, [0x85827c, 0x77756f, 0x979188][Math.floor(r() * 3)]);
+      const k = 0.62 + r() * 0.4;
+      b.rock(0, -0.2 * w, 0, w, w * k, w * (0.75 + r() * 0.35));
+      if (w > 0.95) colliders.push({ kind: 'cylinder', x, z, r: w * 0.46, y0: y - 1, y1: y + w * k * 0.72 });
+      this.shade.push([x, z, w * 0.85, 0.7]);
+    };
+    const flat = (x: number, z: number) => island.slopeAt(x, z);
+    /** Scatter n of something round a centre, keeping them apart */
+    const spread = (x: number, z: number, R: number, n: number, gap: number, tall: boolean, steep: number, put: (x: number, z: number, d: number) => void) => {
+      const got: [number, number][] = [];
+      for (let t = 0; t < n * 9 && got.length < n; t++) {
+        const a = r() * 6.283, d = Math.sqrt(r()) * R, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
+        if (got.some((g) => Math.hypot(g[0] - px, g[1] - pz) < gap) || flat(px, pz) > steep || !free(px, pz, gap * 0.3, tall)) continue;
+        got.push([px, pz]); put(px, pz, d / R);
+      }
+      return got.length;
+    };
+    const N = low ? 0.45 : q === 'medium' ? 0.75 : 1, n = (v: number) => Math.max(1, Math.round(v * N));
+    const scenes: ((x: number, z: number) => void)[] = [
+      // a stand of pines with bracken at their feet
+      (x, z) => { this.groves.push({ x, z, r: 10 }); spread(x, z, 9.5, n(6), 3.1, true, 0.2, (a, b, d) => add(PINE, a, b, 1.15 - 0.4 * d + r() * 0.25)); spread(x, z, 10, n(16), 1.1, false, 0.22, (a, b) => add(BRACKEN, a, b, 0.8 + r() * 0.5)); spread(x, z, 9, 2, 2, false, 0.25, (a, b) => boulder(a, b, 0.8 + r() * 1.3)); },
+      // thorns leaning together, gorse round them
+      (x, z) => { this.groves.push({ x, z, r: 8 }); spread(x, z, 7.5, n(4), 3.0, true, 0.24, (a, b) => add(THORN, a, b, 0.8 + r() * 0.45)); spread(x, z, 9, n(7), 1.7, false, 0.28, (a, b) => add(GORSE, a, b, 0.65 + r() * 0.6)); spread(x, z, 9, n(8), 1.1, false, 0.24, (a, b) => add(BRACKEN, a, b, 0.8 + r() * 0.4)); },
+      // a bank of gorse in flower
+      (x, z) => { spread(x, z, 8, n(13), 1.35, false, 0.32, (a, b, d) => add(GORSE, a, b, 1.25 - 0.6 * d + r() * 0.3)); spread(x, z, 9, 2, 2.5, false, 0.3, (a, b) => boulder(a, b, 0.6 + r() * 1.0)); },
+      // mossy boulders with ferns between
+      (x, z) => { spread(x, z, 6, 6, 1.9, false, 0.34, (a, b, d) => boulder(a, b, (2.6 - 1.8 * d) * (0.7 + r() * 0.5))); spread(x, z, 7.5, n(15), 0.95, false, 0.3, (a, b) => add(BRACKEN, a, b, 0.75 + r() * 0.5)); spread(x, z, 8, 1, 2, true, 0.2, (a, b) => add(THORN, a, b, 0.75 + r() * 0.3)); },
+    ];
+
+    // ---- along the ways ------------------------------------------------------------------------
+    let turn = Math.floor(r() * 4);
+    const wallsAt: number[][] = [];
+    for (const p of s.paths) {
+      if (p.to === 'tide') continue;
+      const P = p.points, early = p.to === 'strand' || p.to === 'moor', step = early ? 21 : 34;
+      let run = step * 0.6, sd = r() < 0.5 ? 1 : -1;
+      for (let i = 1; i < P.length - 1; i++) {
+        run += D(P[i - 1], P[i].x, P[i].z);
+        if (run < step) continue;
+        const a = P[i - 1], b = P[i + 1], l = D(a, b.x, b.z) || 1, nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l;
+        for (const m of [sd, -sd]) {
+          const d = 9 + r() * 9, x = P[i].x + nx * d * m, z = P[i].z + nz * d * m, y = h(x, z);
+          if (y < 2.6 || flat(x, z) > 0.26 || !free(x, z, 1)) continue;
+          // no trees high on the mountain
+          let k = turn++ % 4; if (y > 82 && k < 2) k = 3;
+          scenes[k](x, z);
+          run = r() * 5; sd = -m;
+          if (early || r() < 0.4) { const e = 6 + r() * 4, X = P[i].x - nx * e * m, Z = P[i].z - nz * e * m; scenes[2 + (turn & 1)](X, Z); }
+          break;
+        }
+      }
+      // low growth right beside the trail
+      for (let i = 2; i < P.length - 2; i++) for (const m of [-1, 1]) {
+        if (r() > (early ? 0.62 : 0.40)) continue;
+        const a = P[i - 1], b = P[i + 1], l = D(a, b.x, b.z) || 1, d = 3.2 + r() * 3.2, x = P[i].x - ((b.z - a.z) / l) * d * m, z = P[i].z + ((b.x - a.x) / l) * d * m;
+        if (h(x, z) < 3 || flat(x, z) > 0.3 || !free(x, z, 0.5)) continue;
+        const c = r(); if (c < 0.42) add(GORSE, x, z, 0.5 + r() * 0.5); else if (c < 0.8) add(BRACKEN, x, z, 0.7 + r() * 0.5); else if (h(x, z) < 110) boulder(x, z, 0.45 + r() * 0.7);
+      }
+      // field walls that once crossed the way, with a gate gap where the trail goes through
+      for (const t of early ? [0.30, 0.74] : p.to === 'summit' ? [0.16] : [0.2, 0.62]) {
+        const i = clamp(Math.floor(P.length * t), 2, P.length - 3), a = P[i - 1], b = P[i + 1], l = D(a, b.x, b.z) || 1;
+        if (h(P[i].x, P[i].z) < 4) continue;
+        for (const m of [-1, 1]) wallsAt.push([P[i].x, P[i].z, (-(b.z - a.z) / l) * m, ((b.x - a.x) / l) * m]);
+      }
+    }
+    for (const [x0, z0, nx, nz] of wallsAt) {
+      const pts: [number, number][] = [], want = 16 + r() * 22; let bend = (r() - 0.5) * 0.03, a = Math.atan2(nz, nx), x = x0 + nx * 3.4, z = z0 + nz * 3.4;
+      for (let d = 0; d < want; d += 1.6) {
+        if (island.pathAt(x, z) > 0.12) { if (pts.length) break; } else if (flat(x, z) < 0.42 && h(x, z) > 2.5 && free(x, z, 0.1)) pts.push([x, z]); else if (pts.length) break;
+        a += bend; bend += (r() - 0.5) * 0.02; x += Math.cos(a) * 1.6; z += Math.sin(a) * 1.6;
+      }
+      if (pts.length < 4) continue;
+      const b = near(pts[0][0], pts[0][1]), H = 1.05, seed = r() * 20;
+      b.at(0, 0, 0, 0); b.set(Surf.Stone, 0xa8a49a);
+      const top = (t: number) => clamp(1.0 - smooth(0.55, 1, t) * 0.9 + 0.42 * Math.sin(t * 9 + seed) * Math.sin(t * 23 + seed * 2) - (Math.sin(t * 6.5 + seed) > 0.93 ? 0.8 : 0), 0, 1);
+      b.wall(pts, H, 0.52, { size: low ? 0.72 : hi ? 0.46 : 0.56, ground: h, top, cope: !low });
+      // a tall stone stands at the gate
+      const [gx, gz] = pts[0]; b.box(gx - nx * 0.5, h(gx, gz) - 0.3, gz - nz * 0.5, 0.42, 1.75 + r() * 0.3, 0.36, { round: true, jit: 0.12, turn: -a });
+      for (let i = 1; i < pts.length; i++) {
+        const [ax, az] = pts[i - 1], [bx, bz] = pts[i], hh = H * top((i - 0.5) / (pts.length - 1)), mx = (ax + bx) / 2, mz = (az + bz) / 2;
+        this.shade.push([mx, mz, 1.0, 0.5]);
+        if (hh > 0.5) colliders.push({ kind: 'box', x: mx, z: mz, hx: Math.hypot(bx - ax, bz - az) / 2, hz: 0.31, yaw: Math.atan2(-(bz - az), bx - ax), y0: h(mx, mz) - 1.5, y1: h(mx, mz) + hh });
+        if (r() < 0.22) { const w = 0.7 + r() * 0.5, sx = mx - (bz - az) * 0.6, sz = mz + (bx - ax) * 0.6; if (free(sx, sz, 0.2)) add(r() < 0.5 ? BRACKEN : GORSE, sx, sz, w); }
+      }
+    }
+
+    // ---- the open hills, seen from afar and flown over
+    const hollow = (x: number, z: number) => { let m = 0; for (let k = 0; k < 8; k++) m += h(x + Math.cos(k * 0.785) * 28, z + Math.sin(k * 0.785) * 28) / 8; return m - h(x, z); };
+    const groves: P3[] = [];
+    for (let t = 0; t < 1400 && groves.length < (low ? 16 : 30); t++) {
+      const x = (r() - 0.5) * 1080, z = (r() - 0.5) * 1080, y = h(x, z);
+      if (y < 4 || y > 78 || flat(x, z) > 0.17 || hollow(x, z) < 0.4 - t * 0.002 || groves.some((g) => D(g, x, z) < 46) || !free(x, z, 4, true)) continue;
+      groves.push({ x, y, z });
+      scenes[r() < 0.5 ? 0 : r() < 0.6 ? 1 : 2](x, z);
+    }
+    for (let t = 0, k = 0; t < 1500 && k < n(90); t++) {
+      const x = (r() - 0.5) * 1080, z = (r() - 0.5) * 1080, y = h(x, z);
+      if (y < 4 || y > 95 || flat(x, z) > 0.34 || !free(x, z, 1)) continue;
+      k++; const c = 2 + r() * 4; for (let j = 0; j < c; j++) { const X = x + (r() - 0.5) * 7, Z = z + (r() - 0.5) * 7; if (free(X, Z, 0.4)) add(GORSE, X, Z, 0.6 + r() * 0.8); }
+    }
+
+    this.shore(near, island, r, free, colliders);
+    for (const b of cells.values()) if (b.triangles) this.object.add(b.mesh(built, !low));
+    for (const k of kinds) {
+      const g = ctx.rng(`world/${k.seed}`), max = Math.max(1, k.list.length), nearS = k.shape(g, !low), farS = k.shape(ctx.rng(`world/${k.seed}`), false);
+      this.kinds.push({ list: k.list, near: lod(nearS, max, k.mat, true), far: lod(farS, max, k.mat, false), swap: low ? k.swap * 0.5 : k.swap, reach: k.reach, top: k.top });
+    }
+  }
+
+  /** Boats and gear above the tide line, near where you come ashore. */
+  private shore(near: (x: number, z: number) => Builder, island: Island, r: Rand, free: (x: number, z: number, rad: number) => boolean, colliders: Collider[]) {
+    const h = island.heightAt, l = island.sites.landing.position, spots: [number, number][] = [];
+    const find = (rad: number, a: number, b: number): [number, number] | null => {
+      let best: [number, number] | null = null, v = -1e9;
+      for (let t = 0; t < 260; t++) {
+        const an = r() * 6.283, d = a + r() * (b - a), x = l.x + Math.cos(an) * d, z = l.z + Math.sin(an) * d, y = h(x, z);
+        if (y < 1.6 || y > 5.5 || island.slopeAt(x, z) > 0.09 || spots.some((s) => Math.hypot(s[0] - x, s[1] - z) < 5) || !free(x, z, rad)) continue;
+        const q = -Math.abs(d - (a + b) / 2) * 0.05 - Math.abs(y - 2.8) + r();
+        if (q > v) { v = q; best = [x, z]; }
+      }
+      if (best) spots.push(best);
+      return best;
+    };
+    /** Hull lofted from stem to stern. keel up when flip */
+    const hull = (b: Builder, len: number, beam: number, deep: number, y: number, flip: boolean, skin: number, inside: number, band: number | null) => {
+      const NS = 12, NR = 8, P: number[][][] = [];
+      for (let i = 0; i <= NS; i++) {
+        const t = i / NS, w = Math.pow(Math.sin(Math.min(1, t * 1.12 + 0.05) * Math.PI * 0.62 + 0.10), 0.8) * (t > 0.85 ? 1 - (t - 0.85) * 0.9 : 1) * (t < 0.04 ? 0.35 : 1), sheer = 0.26 * Math.pow(Math.abs(t - 0.6) * 1.9, 2) * deep, row: number[][] = [];
+        for (let k = 0; k <= NR; k++) { const a = (k / NR - 0.5) * Math.PI, c = Math.cos(a), yy = -deep * Math.pow(c, 0.62) * (0.35 + 0.65 * Math.min(1, w)) + sheer; row.push([Math.sin(a) * beam * 0.5 * w, y + (flip ? -yy : yy + deep), (t - 0.5) * len]); }
+        P.push(row);
+      }
+      for (let i = 0; i < NS; i++) for (let k = 0; k < NR; k++) {
+        const a = P[i][k], c = P[i][k + 1], d = P[i + 1][k + 1], e = P[i + 1][k];
+        b.set(Surf.Wood, band !== null && (k === 0 || k === NR - 1) ? band : skin); if (flip) b.quad(a, e, d, c); else b.quad(a, c, d, e);
+        if (!flip) { b.set(Surf.Wood, inside); const inn = (p: number[]) => [p[0] * 0.95, p[1] + 0.03, p[2] * 0.985]; b.quad(inn(a), inn(e), inn(d), inn(c)); }
+      }
+      b.set(Surf.Wood, 0x8d7450);
+      for (let i = 0; i < NS; i++) for (const k of [0, NR]) b.bar(P[i][k] as V, P[i + 1][k] as V, 0.035, 4);
+      if (flip) for (let i = 1; i < NS; i++) b.bar(P[i][NR / 2] as V, P[i + 1][NR / 2] as V, 0.03, 4);
+      else for (const i of [3, 6, 9]) { const a = P[i][0], c = P[i][NR]; b.box(0, a[1] - 0.14, a[2], Math.abs(a[0] - c[0]) * 0.96, 0.05, 0.26); }
+    };
+    const pot = (b: Builder, x: number, y: number, z: number, turn: number) => {
+      const c = Math.cos(turn), s = Math.sin(turn), W = (a: number, q: number, d: number): V => [x + a * c + d * s, y + q, z - a * s + d * c];
+      b.set(Surf.Wood, 0x7d6a4e); b.bar(W(-0.38, 0.03, -0.22), W(0.38, 0.03, -0.22), 0.03, 4); b.bar(W(-0.38, 0.03, 0.22), W(0.38, 0.03, 0.22), 0.03, 4);
+      for (const u of [-0.36, 0, 0.36]) for (let k = 0; k < 5; k++) { const p = (t: number): V => W(u, 0.05 + Math.sin(t) * 0.36, -Math.cos(t) * 0.23); b.bar(p((k / 5) * Math.PI), p(((k + 1) / 5) * Math.PI), 0.016, 3); }
+      b.set(Surf.Paint, 0x3d5a57); for (let k = 0; k < 6; k++) { const t = ((k + 0.5) / 6) * Math.PI; b.bar(W(-0.37, 0.05 + Math.sin(t) * 0.36, -Math.cos(t) * 0.23), W(0.37, 0.05 + Math.sin(t) * 0.36, -Math.cos(t) * 0.23), 0.009, 3); }
+    };
+    const box = (x: number, z: number, hx: number, hz: number, yaw: number, top: number) => { const y = h(x, z); colliders.push({ kind: 'box', x, z, hx, hz, yaw, y0: y - 1, y1: y + top }); };
+    // two curraghs turned over on stones, tarred black
+    for (let k = 0; k < 2; k++) {
+      const p = find(3.4, 13, 34); if (!p) continue;
+      const [x, z] = p, y = h(x, z), yaw = r() * 6.283, b = near(x, z);
+      b.at(x, y, z, yaw);
+      b.set(Surf.Stone, 0x8e8b85); for (const [a, c] of [[-0.45, -1.6], [0.45, -1.6], [-0.45, 1.5], [0.45, 1.5]]) b.rock(a, -0.1, c, 0.5, 0.42, 0.45);
+      hull(b, 5.2, 1.35, 0.55, 0.32, true, k ? 0x2b2a2a : 0x1f2123, 0, null);
+      box(x, z, 0.68, 2.5, yaw, 0.85); this.shade.push([x, z, 1.9, 0.85]);
+    }
+    // a painted punt, drawn up and leaning
+    { const p = find(3, 12, 30); if (p) { const [x, z] = p, y = h(x, z), yaw = r() * 6.283, b = near(x, z); b.at(x, y, z, yaw); hull(b, 4.2, 1.5, 0.58, -0.06, false, 0x2f6f8f, 0xb8a888, 0xe4ddcc); b.set(Surf.Wood, 0xa08a62); b.bar([-0.2, 0.62, -1.7], [0.35, 0.60, 1.9], 0.028, 4); b.bar([0.1, 0.62, -1.5], [-0.3, 0.60, 2.0], 0.028, 4); box(x, z, 0.72, 2.0, yaw, 0.62); this.shade.push([x, z, 1.7, 0.75]); } }
+    // lobster pots in a heap, and floats that caught someone's eye
+    for (let g = 0; g < 2; g++) {
+      const p = find(1.8, 9, 26); if (!p) continue;
+      const [x, z] = p, y = h(x, z), b = near(x, z); b.at(x, y, z, r() * 6.283);
+      for (let k = 0; k < 5; k++) pot(b, (k % 3) * 0.95 - 0.95 + r() * 0.1, k > 2 ? 0.42 : 0, k > 2 ? 0.1 : (r() - 0.5) * 0.3, (r() - 0.5) * 0.5);
+      for (let k = 0; k < 7; k++) { const a = r() * 6.283, d = 1.3 + r() * 0.6, R = 0.13 + r() * 0.06, fx = Math.cos(a) * d, fz = Math.sin(a) * d * 0.7; b.set(Surf.Paint, [0xe0542a, 0xe8b23a, 0xe9e3d3][k % 3]); b.lathe(fx, fz, Array.from({ length: 7 }, (_, i): [number, number] => [Math.sin((i / 6) * Math.PI) * R, 0.02 + R - Math.cos((i / 6) * Math.PI) * R]), 10); }
+      colliders.push({ kind: 'cylinder', x, z, r: 1.15, y0: y - 1, y1: y + 0.8 }); this.shade.push([x, z, 1.6, 0.7]);
+    }
+    // a drying frame hung with net
+    { const p = find(3, 14, 34); if (p) { const [x, z] = p, y = h(x, z), b = near(x, z), yaw = r() * 6.283; b.at(x, y, z, yaw); const G = (a: number) => { const [wx, wz] = b.world(a, 0); return h(wx, wz) - y; };
+      b.set(Surf.Wood, 0x8b8172); for (const a of [-2.2, 0, 2.2]) b.bar([a, G(a) - 0.3, 0], [a + 0.05, G(a) + 2.0, 0], 0.055, 6, 0.045); b.bar([-2.5, G(-2.2) + 1.92, 0], [2.5, G(2.2) + 1.92, 0], 0.035, 5);
+      b.set(Surf.Paint, 0x4f7a74); const drop = (u: number) => 0.55 + 0.35 * Math.sin(u * 9) + 0.25 * Math.sin(u * 23);
+      for (let k = 0; k <= 26; k++) { const u = k / 26, a = -2.1 + u * 4.2, t = lerp(G(-2.2), G(2.2), u) + 1.9; b.bar([a, t, 0.03], [a + 0.05, t - drop(u) - 0.35, 0.10], 0.008, 3); if (k < 26) for (let j = 1; j < 6; j++) { const f = j / 6, a2 = a + 4.2 / 26; b.bar([a, t - (drop(u) + 0.35) * f, 0.03 + 0.07 * f], [a2, t - (drop((k + 1) / 26) + 0.35) * (f - 0.04), 0.03 + 0.07 * f], 0.006, 3); } }
+      box(x, z, 2.3, 0.14, yaw, 1.9); this.shade.push([x, z, 1.2, 0.35]); } }
+  }
+
+  /** Sort plants into near and far shapes as the view moves. */
+  update() {
+    const cam = this.ctx.camera, e = cam.position, d = this.dir;
+    cam.getWorldDirection(d);
+    if (this.eye.distanceToSquared(e) < 1 && this.look.dot(d) > 0.9985) return;
+    this.eye.copy(e); this.look.copy(d);
+    const half = Math.min(1.5, Math.atan(Math.tan((cam.fov * Math.PI) / 360) * Math.hypot(cam.aspect, 1)) + 0.12), cs = Math.cos(half), sn = Math.sin(half);
+    for (const k of this.kinds) {
+      k.near.n = k.far.n = 0;
+      for (const p of k.list) {
+        const x = p.x - e.x, y = p.y + k.top * 0.5 * p.s - e.y, z = p.z - e.z, D = Math.sqrt(x * x + y * y + z * z);
+        if (D > k.reach) continue;
+        // outside the cone of view, unless near enough to cast a shadow into it
+        const along = x * d.x + y * d.y + z * d.z, side = Math.sqrt(Math.max(0, D * D - along * along));
+        if (side * cs - along * sn > k.top * p.s && D > (k.top > 3 ? 26 : 5)) continue;
+        const o = D < k.swap ? k.near : k.far, i = o.n++, a = o.a.array as Float32Array, b = o.b.array as Float32Array;
+        a[i * 4] = p.x; a[i * 4 + 1] = p.y; a[i * 4 + 2] = p.z; a[i * 4 + 3] = p.s * Math.min(1, (k.reach - D) / (k.reach * 0.15));
+        b[i * 3] = p.yaw; b[i * 3 + 1] = p.tint; b[i * 3 + 2] = p.bloom;
+      }
+      for (const o of [k.near, k.far]) {
+        o.geo.instanceCount = o.n; o.mesh.visible = o.n > 0;
+        if (!o.n) continue;
+        o.a.clearUpdateRanges(); o.a.addUpdateRange(0, o.n * 4); o.a.needsUpdate = true;
+        o.b.clearUpdateRanges(); o.b.addUpdateRange(0, o.n * 3); o.b.needsUpdate = true;
+      }
+    }
+  }
+
+  get counts() { return this.kinds.map((k) => k.list.length); }
+  dispose() { this.tex.dispose(); this.mats.forEach((m) => m.dispose()); this.object.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); }
+}

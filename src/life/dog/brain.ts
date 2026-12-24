@@ -448,7 +448,7 @@ export class DogBrain {
       const d = Math.hypot(v.x - b.position.x, v.z - b.position.z);
       // Match your pace, and make up lost ground.
       const catchUp = this.playerSpeed + clamp((d - 0.6) * 1.5, -1.6, 5);
-      this.go(v, clamp(catchUp, moving ? 0.9 : 1.6, 12.5), 0.15);
+      this.go(v, clamp(catchUp, moving ? 0.9 : 1.6, st.player.riding ? 15.5 : 12.5), 0.15);
       if (this.trailT > 0 && d < 2.5) {
         W.neck = 1.0;
         W.headPitch = 0.45;
@@ -750,8 +750,7 @@ export class DogBrain {
     this.clearT -= dt;
     if (this.clearT <= 0) {
       this.clearT = 0.25;
-      this.clear = toSpot < 40 && this.open(b.position, spot, st.tide)
-        && !this.nav.walled(b.position.x, b.position.z, spot.x, spot.z);
+      this.clear = toSpot < 40 && this.open(b.position, spot, st.tide) && !this.nav.walled(b.position.x, b.position.z, spot.x, spot.z);
     }
     if (this.clear || !known) this.route.copy(spot);
     else f.along(b.position.x, b.position.z, 8, this.route);

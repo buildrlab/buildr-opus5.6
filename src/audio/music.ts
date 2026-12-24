@@ -6,7 +6,7 @@ import type { Bank } from './bank';
 import { LAMP_CATCHES, WHISTLE_LAST } from './dsp';
 import type { Mixer } from './mixer';
 import {
-  PARTS, arrival, comingHome, crossing, drift, gathering, landing, lastRound, listening, recognised, remembering, round, soar,
+  PARTS, arrival, comingHome, crossing, drift, gallop, gathering, landing, lastRound, listening, recognised, remembering, round, soar,
   type Instrument, type Note, type Part, type Piece,
 } from './score';
 
@@ -178,6 +178,7 @@ export class Music {
     this.lit = Math.max(this.lit, index + 1);
     if (this.busy) return;
     this.fade(2);
+    this.laps = -1;
     this.turn = 1;
     this.ceremony = true;
     const now = this.mixer.ac.currentTime;
@@ -195,6 +196,7 @@ export class Music {
     if (on) {
       if (this.lit === 0 || this.busy || this.quiet || height < 12 || now - this.landedAt < 5) return;
       this.fade(1);
+      this.laps = -1;
       this.ceremony = true;
       this.flying = true;
       this.begin(soar({ parts: this.parts(), lead: PARTS[this.lit - 1]!, fullness: 1, bpm: 88 }, this.rng), now + 0.35);
@@ -206,9 +208,40 @@ export class Music {
     }
   }
 
+  /** Seconds the pony has been flat out, or has not been, and how often this tune has come round. */
+  private fast = 0;
+  private slow = 0;
+  private laps = -1;
+  private settledAt = -1e9;
+  private get galloping() { return this.laps >= 0; }
+
+  /** The pony stretches out and the band goes with it; it eases up and they let it. */
+  private ride(state: GameState, dt: number, now: number) {
+    const { player } = state;
+    const speed = player.riding ? Math.hypot(player.velocity.x, player.velocity.z) : 0;
+    this.fast = speed > 9 ? this.fast + dt : 0;
+    this.slow = speed < 7 ? this.slow + dt : 0;
+    if (!this.galloping) {
+      if (this.fast < 1.1 || this.busy || this.quiet || this.holding || this.flying || now - this.settledAt < 5) return;
+      // A lamp that has just been lit is worth more than a horse.
+      if (this.ceremony && this.take && now - this.take.start < 14) return;
+      this.fade(1.2);
+      this.ceremony = true;
+      this.laps = 0;
+      this.begin(gallop(this.parts(), this.rng, 0), now + 0.15);
+    } else if (this.busy || this.quiet) this.laps = -1;
+    else if (!player.riding || this.slow > 1.6) {
+      this.laps = -1;
+      this.settledAt = now;
+      this.fade(3.5);
+      this.begin(landing(this.parts(), this.rng), now + 0.5);
+    }
+  }
+
   onTide() {
     if (this.busy) return;
     this.fade(0.8);
+    this.laps = -1;
     this.ceremony = true;
     // After the last stone has had its say.
     this.begin(recognised(this.tune, this.parts(), this.rng), this.mixer.ac.currentTime + 1.4);
@@ -297,7 +330,9 @@ export class Music {
       if (this.take) this.take.start += missed;
       this.rest += missed; this.nudgeAt += missed;
     }
+    const dt = Math.min(0.1, Math.max(0, now - this.before));
     this.before = now;
+    this.ride(state, dt, now);
     this.reach(state.catching);
     this.storm = state.storm;
     if (this.phase === 'play' || this.phase === 'after') this.lit = Math.max(this.lit, Math.min(PARTS.length, state.lit));
@@ -319,6 +354,7 @@ export class Music {
         this.take = undefined;
         if (t.ending === 'last') { this.phase = 'waiting'; this.nudgeAt = now + 11; this.events.emit('ending:gap', {}); }
         else if (t.ending === 'home') { this.phase = 'after'; this.quiet = false; this.turn = 1; this.rest = now + 6; }
+        else if (this.galloping) this.begin(gallop(this.parts(), this.rng, ++this.laps), t.start + t.piece.length * t.beat);
         else this.rest = now + (this.lit === 0 ? 9 + 8 * this.rng() : 7 + 11 * this.rng() + 6 * state.storm);
       }
     } else if (this.phase === 'waiting') {
@@ -331,7 +367,7 @@ export class Music {
   /** Ten times a second: lean toward the lighthouse you are standing at, and make room for the stones. */
   balance(state: GameState, time: number) {
     const { sites } = this;
-    let level = (1 - 0.1 * state.storm) * (this.flying ? 0.84 : this.ceremony || state.lit === 0 ? 1 : 0.76);
+    let level = (1 - 0.1 * state.storm) * (this.galloping ? 0.68 : this.flying ? 0.84 : this.ceremony || state.lit === 0 ? 1 : 0.76);
     this.holding = false;
     if (this.busy) level = 1;
     else if (sites) {

@@ -14,8 +14,6 @@ const JOG = 4.6;
 const RUN = 7.2;
 const CANTER = 8.5;
 const GALLOP = 13.5;
-/** When each hoof lands within a stride: walk, trot, canter, gallop. */
-const BEATS = [[0.1, 0.35, 0.6, 0.85], [0.2, 0.7], [0.1, 0.32, 0.54], [0.1, 0.26, 0.42, 0.58]];
 const PONY_JUMP = 7;
 const PONY_GRAVITY = 15.5;
 /** Steeper than this and they slide. Up to it they scramble, slower and slower, so no hillside is a trap. */
@@ -405,21 +403,6 @@ export class Player {
     p.grounded = true;
     p.velocity.set(fx * r.speed, r.velocityY, fz * r.speed);
     this.deepTime = 0;
-    if (r.grounded && r.speed > 0.4) {
-      const v = r.speed;
-      const gait = v < 2.2 ? 0 : v < 6.2 ? 1 : v < 10.5 ? 2 : 3;
-      const beats = BEATS[gait];
-      const before = this.stride;
-      this.stride += dt * (gait === 0 ? 0.55 + 0.35 * v : gait === 1 ? 1.25 + 0.09 * v
-        : gait === 2 ? 1.45 + 0.035 * v : 1.7 + 0.045 * v);
-      const turned = this.stride >= 1;
-      if (turned) this.stride %= 1;
-      let falls = false;
-      for (const beat of beats) falls ||= turned ? beat > before || beat <= this.stride : beat > before && beat <= this.stride;
-      if (falls && water < 1) {
-        this.events.emit('pony:step', { position: pos, surface: water > 0.1 ? 'water' : this.surface(), speed: r.speed });
-      }
-    }
     this.surfaceNormal(pos.x, pos.z, next, this.world.heightAt(pos.x, pos.z));
     this.rememberSafe(dt, water);
   }

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { Ctx, GameState, PlayerGesture } from '../../core/types';
 import { Spring, aim, clamp, damp, lerp, reach, smooth, wrapAngle } from '../rig';
+import type { Quad } from '../wild/quad';
 import { type Capsule, type Cloth } from '../cloth';
 import { wingPoint, type KeeperModel } from './model';
 
@@ -54,6 +55,8 @@ const REST = {
   swim: 0,
   air: 0,
   splay: 0,
+  /** On a pony's back. */
+  astride: 0,
 };
 type Pose = typeof REST;
 const KEYS = Object.keys(REST) as (keyof Pose)[];
@@ -169,6 +172,13 @@ export class KeeperMotion {
   private flick = 0;
   private carry = 0;
   riding = false;
+  /** The pony underneath, set by the owner. */
+  pony: Quad | null = null;
+  private wasOn = false;
+  /** Where the body still is, against where it is going, while climbing on or off. */
+  private from = new THREE.Vector3();
+  private climb = 1;
+  private saddle = new THREE.Vector3();
   readonly seat = new THREE.Vector3();
   private wet = 0;
 
@@ -285,7 +295,7 @@ export class KeeperMotion {
 
     const glide = P.mode === 'glide';
     const swim = P.mode === 'swim';
-    const air = !P.grounded && !glide && !swim;
+    const air = !P.grounded && !glide && !swim && !this.pony;
     if (air) {
       this.fallV = Math.min(this.fallV, P.velocity.y);
       this.wasAir = true;
@@ -308,7 +318,17 @@ export class KeeperMotion {
     // Follow the ground exactly in height, but round off steps.
     const y = air || glide || swim ? (this.gy.set(P.position.y), P.position.y) : this.gy.step(P.position.y, dt);
     this.floorY = P.position.y;
-    M.root.position.set(P.position.x, y, P.position.z);
+    const on = this.pony !== null;
+    if (on !== this.wasOn) {
+      this.wasOn = on;
+      this.climb = 0;
+      this.from.subVectors(M.root.position, P.position);
+      if (this.from.length() > 4) this.from.set(0, 0, 0);
+    }
+    this.climb = Math.min(1, this.climb + dt / (on ? 0.85 : 0.6));
+    const left = 1 - smooth(0, 1, this.climb);
+    M.root.position.set(P.position.x, y, P.position.z).addScaledVector(this.from, left);
+    M.root.position.y += Math.sin(Math.PI * this.climb) * (on ? 0.16 : 0.1);
     M.root.rotation.set(0, this.yaw, 0);
     M.root.updateMatrixWorld();
     if (jump) {
@@ -320,7 +340,7 @@ export class KeeperMotion {
     }
     this.fwdV = fwdV;
     this.sideV = sideV;
-    this.gait(dt, fwdV, sideV, v, air || glide || swim);
+    this.gait(dt, fwdV, sideV, v, air || glide || swim || on);
     this.body(dt, st, fwdV, accF, squash, N);
     this.hang(dt, st, jump);
     this.placed = true;
@@ -360,6 +380,13 @@ export class KeeperMotion {
       W.rx = -0.42;
       W.ry = 1.22;
       W.rz = 0.26;
+    }
+    if (this.pony) {
+      W.astride = 1;
+      W.hook = 1;
+      W.lw = W.rw = 1;
+      W.curve = 0.05 + wind * 0.08;
+      return;
     }
     if (swim) {
       W.swim = 1;
@@ -657,6 +684,20 @@ export class KeeperMotion {
       hips.lerp(v2.set(0, surf - 0.27 + 0.035 * Math.sin(pad), -0.35), N.swim);
       pitch = lerp(pitch, 1.22 - 0.12 * Math.sin(pad), N.swim);
     }
+    // On a pony: hips over its back, rising to the trot, folding forward over the neck at speed.
+    const Q = this.pony;
+    if (Q) this.toLocal(Q.saddle, this.saddle);
+    if (N.astride > 0.001) {
+      const beat = (Q?.phase ?? 0) * Math.PI * 2;
+      const go = Q ? Q.gallopK + Q.canterK * 0.45 : 0;
+      const post = Q ? Q.trotK * 0.05 * Math.max(0, Math.sin(beat)) : 0;
+      const give = Q ? (Q.canterK + Q.gallopK) * 0.02 * Math.cos(beat - 1) : 0;
+      hips.lerp(v2.copy(this.saddle).add(v5.set(0, 0.055 + post + go * 0.09 + give, -0.02 + post * 0.5 + go * 0.04)), N.astride);
+      const slope = Q ? Q.pitch : 0;
+      pitch = lerp(pitch, 0.04 + go * 0.52 + slope * 0.55 + post * 1.2, N.astride);
+      roll = lerp(roll, Q ? -Q.roll * 0.8 : 0, N.astride);
+      hipYaw *= 1 - N.astride;
+    }
     const bank = P.roll * N.fly;
     qHips.setFromAxisAngle(v3.set(0, 0, 1), bank);
     qHips.multiply(q1.setFromAxisAngle(Y, hipYaw)).multiply(q1.setFromEuler(e1.set(pitch, 0, roll)));
@@ -711,12 +752,18 @@ export class KeeperMotion {
         T.lerp(v4, N.swim);
         tip = lerp(tip, 1.5, N.swim);
       }
+      if (N.astride > 0.01) {
+        const go = this.pony ? this.pony.gallopK : 0;
+        v4.set(0.33 * f.side, this.saddle.y - 0.62 + go * 0.07, this.saddle.z + 0.06 - go * 0.12);
+        T.lerp(v4, N.astride);
+        tip = lerp(tip, -0.12, N.astride);
+      }
       // The foot pivots on its toes when the heel lifts and on its heel when it lands.
       const pivot = tip > 0 ? 0.125 : -0.055;
       const A = v4.set(0, 0.095, -0.025 - pivot).applyAxisAngle(X, tip);
       A.z += pivot;
       A.add(T);
-      const free = N.air + N.fly + N.swim > 0.01;
+      const free = N.air + N.fly + N.swim + N.astride > 0.01;
       if (f.striding && !free) tip = this.stride(f, S, A);
       // Changing between standing, stepping and flying never jumps: what is left over fades.
       const way = f.striding ? 1 : free ? 2 : 0;
@@ -738,6 +785,7 @@ export class KeeperMotion {
       const pole = v5.set(0.12 * f.side + N.kneel * 0.1 * f.side, 0.15, 1);
       if (N.fly > 0.5) pole.set(0.1 * f.side, -1, 0.3);
       if (N.swim > 0.5) pole.set(0.8 * f.side, -0.7, 0.4);
+      if (N.astride > 0.01) pole.lerp(v6.set(0.75 * f.side, 0.25, 1), N.astride);
       reach(v6, S, A, THIGH, SHIN, pole);
       side
         .set(1, 0, 0)
@@ -753,7 +801,7 @@ export class KeeperMotion {
         .normalize();
       aim(q2, v1, v5.subVectors(A, v6), side);
       B['knee' + n].quaternion.copy(q3.copy(q1).invert()).multiply(q2);
-      const slope = f.t < 0 && N.fly + N.swim + N.air < 0.2 ? this.slopeAlong(f.at) : 0;
+      const slope = f.t < 0 && N.fly + N.swim + N.air + N.astride < 0.2 ? this.slopeAlong(f.at) : 0;
       q1.setFromEuler(e1.set(tip - slope, 0.12 * f.side, 0));
       B['ankle' + n].quaternion.copy(q3.copy(q2).invert()).multiply(q1);
       B['toe' + n].quaternion.setFromAxisAngle(X, f.t < 0 ? -clamp(tip, 0, 0.8) * (1 - N.fly) * (1 - N.swim) : -0.12 * clamp(tip));
@@ -795,6 +843,14 @@ export class KeeperMotion {
         const open = 0.5 + 0.5 * Math.sin(k);
         v5.set(S * lerp(0.1, 0.44, open), sh.y - 0.05 - 0.13 * open, sh.z + lerp(0.44, 0.08, open));
         G.lerp(v5, N.swim);
+      }
+      if (N.astride > 0.01) {
+        // Two handfuls of mane, going with the nod of the neck.
+        const Q2 = this.pony;
+        const nod = Q2 ? (Q2.canterK + Q2.gallopK) * 0.05 * Math.cos(Q2.phase * Math.PI * 2 + 0.5) : 0;
+        const go = Q2 ? Q2.gallopK : 0;
+        v5.set(0.065 * S, this.saddle.y + 0.26 + go * 0.04 - nod * 0.5, this.saddle.z + 0.36 + go * 0.1 + nod);
+        G.lerp(v5, N.astride);
       }
       // hands follow the body's lean unless they hold something in front
       H.lerp(G, wgt);

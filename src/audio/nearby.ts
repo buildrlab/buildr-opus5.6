@@ -12,6 +12,9 @@ const WRECK = 13;
 /** Pools ring in the tune's own notes. */
 const POOL_NOTES = [81, 83, 86, 88, 93] as const;
 
+interface Grove { x: number; z: number; r: number }
+interface Fall { x: number; y: number; z: number; size: number }
+
 interface Hum { level: GainNode; pan: StereoPannerNode }
 
 export class Nearby {
@@ -24,6 +27,10 @@ export class Nearby {
   private nextPool = 0;
   private nextCreak = 0;
   private nextCry = 0;
+  private leaves: { level: GainNode; pan: StereoPannerNode; colour: BiquadFilterNode } | undefined;
+  private water: { level: GainNode; pan: StereoPannerNode; colour: BiquadFilterNode } | undefined;
+  private nextSong = 0;
+  private nextTwig = 0;
 
   constructor(private mixer: Mixer, private rng: Rng, private world: World | undefined) {
     // The wreck lies across the walk, about seven tenths of the way over the part the sea covers.
@@ -52,6 +59,83 @@ export class Nearby {
     this.stones(state, t);
     this.birds(state, t, hush);
     this.thorn(state, t);
+    this.trees(state, t, hush);
+    this.falls(state, t, hush);
+  }
+
+  /** A looping noise that can be leaned on, made once its sound exists. */
+  private noise(kind: BiquadFilterType, hz: number, q: number) {
+    const buffer = this.mixer.pick('noise');
+    if (!buffer) return undefined;
+    const { ac } = this.mixer;
+    const s = ac.createBufferSource(), colour = ac.createBiquadFilter(), level = ac.createGain(), pan = ac.createStereoPanner();
+    s.buffer = buffer; s.loop = true;
+    colour.type = kind; colour.frequency.value = hz; colour.Q.value = q;
+    level.gain.value = 0;
+    s.connect(colour).connect(level).connect(pan).connect(this.mixer.weather);
+    s.start(0, this.rng() * buffer.duration);
+    return { level, pan, colour };
+  }
+
+  /** Leaves: a long hush that swells with each gust, and small birds who have opinions once the storm has thinned. */
+  private trees(state: GameState, t: number, hush: number) {
+    const groves = this.world?.object?.userData.groves as Grove[] | undefined;
+    if (!groves?.length) return;
+    const p = state.player.position;
+    // How far into the trees, 0..1, and which way most of them are.
+    let among = 0, best: Grove | undefined, px = 0, pz = 0;
+    for (const g of groves) {
+      const d = Math.max(0, Math.hypot(g.x - p.x, g.z - p.z) - g.r);
+      if (d > 70) continue;
+      const near = 1 / (1 + (d / 13) ** 1.6);
+      px += (g.x - p.x) * near; pz += (g.z - p.z) * near;
+      if (near > among) { among = near; best = g; }
+    }
+    if (!best && !this.leaves) return;
+    this.leaves ??= this.noise('bandpass', 3000, 0.45);
+    if (this.leaves) {
+      const blow = Math.min(1, 0.25 + 0.4 * state.storm + 0.55 * state.gust);
+      this.leaves.level.gain.setTargetAtTime(0.85 * among * blow ** 1.4 * (1 - 0.85 * hush), t, 0.35);
+      this.leaves.colour.frequency.setTargetAtTime(2300 + 2600 * blow, t, 0.35);
+      this.leaves.pan.pan.setTargetAtTime(this.mixer.side(px, pz) * 0.5 * (1 - 0.6 * among), t, 0.4);
+    }
+    if (!best || among < 0.3 || hush > 0.3) return;
+    const perch = () => {
+      const a = this.rng() * Math.PI * 2, d = best!.r * Math.sqrt(this.rng());
+      const x = best!.x + Math.sin(a) * d, z = best!.z + Math.cos(a) * d;
+      return { x, y: (this.world?.heightAt(x, z) ?? p.y) + 3 + 4 * this.rng(), z };
+    };
+    if (t > this.nextTwig) {
+      this.nextTwig = t + (5 + 9 * this.rng()) / (0.5 + state.storm);
+      if (state.storm > 0.35) this.mixer.place('timber', perch(), { gain: 0.16, reach: 9, rate: 1.3 + 0.5 * this.rng(), room: 0.2 });
+    }
+    if (t > this.nextSong) {
+      const calm = 1 - state.storm;
+      this.nextSong = t + (2.5 + 6 * this.rng()) / Math.max(0.35, calm);
+      const hour = ((state.dayTime % 1) + 1) % 1;
+      const night = hour < 0.2 || hour > 0.8;
+      if (this.rng() > calm * 1.2) return;
+      const who = this.rng();
+      const [key, gain, reach] = night ? (['robin', 0.06, 13] as const) : who < 0.45 ? (['robin', 0.12, 15] as const) : who < 0.8 ? (['finch', 0.1, 17] as const) : (['pigeon', 0.13, 20] as const);
+      if (!night || who < 0.3) this.mixer.place(key, perch(), { gain, reach, rate: 0.94 + 0.12 * this.rng(), room: 0.35 });
+    }
+  }
+
+  /** The nearest falling water. */
+  private falls(state: GameState, t: number, hush: number) {
+    const falls = this.world?.object?.userData.falls as Fall[] | undefined;
+    if (!falls?.length) return;
+    let at: Fall | undefined, d = 90;
+    for (const f of falls) { const x = this.mixer.distance(f); if (x < d) { d = x; at = f; } }
+    if (!at && !this.water) return;
+    this.water ??= this.noise('bandpass', 1100, 0.35);
+    if (!this.water) return;
+    const size = at?.size ?? 0;
+    this.water.level.gain.setTargetAtTime(at ? ((0.25 + 0.75 * size) * (1 - 0.8 * hush)) / (1 + (d / (6 + 12 * size)) ** 1.7) : 0, t, 0.3);
+    if (!at) return;
+    const p = state.player.position;
+    this.water.colour.frequency.setTargetAtTime((1500 - 700 * size) * (0.6 + 0.8 * Math.exp(-d / 25)), t, 0.4);
+    this.water.pan.pan.setTargetAtTime(this.mixer.side(at.x - p.x, at.z - p.z) * 0.7, t, 0.3);
   }
 
   private around(state: GameState, near: number, far: number, y = 0) {

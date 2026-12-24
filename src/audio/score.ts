@@ -396,6 +396,55 @@ export function soar(plan: RoundPlan, rng: Rng): Piece {
   return { notes: w.notes, length: SOAR_CHORDS.length * BAR + 1, bpm: 88 };
 }
 
+/* ---------- At a gallop ---------- */
+
+/** Four bars that end on tiptoe, where the round would have stopped and waited. */
+const TURN: Line = [[78, 1], [76, 1], [74, 1], [73, 1], [71, 1], [73, 1]];
+
+/**
+ * The round, three times as fast, which turns it into a dance. It does not stop at the gap, because nobody could at this
+ * speed: it runs on up into the leaping tune and comes round again with somebody else in front. Bar 0 is a run-up.
+ */
+export function gallop(parts: readonly Part[], rng: Rng, turn: number): Piece {
+  const w = new Writer(rng);
+  const has = (p: Part) => parts.includes(p);
+  const fast: Instrument[] = ['piano', ...parts.filter((p) => p === 'concertina' || p === 'harp')];
+  const broad: Instrument[] = has('voice') ? ['voice'] : has('cello') ? ['cello'] : has('concertina') ? ['concertina'] : ['piano'];
+  // The newest quick player leads first.
+  const lead = fast[(fast.length - 1 + turn) % fast.length]!;
+  const singer = broad[0]!;
+  const chords: Chord[] = [...ROUND_CHORDS, AS, A, ...SOAR_CHORDS];
+  const a = BAR, b = a + 16 * BAR, end = b + 16 * BAR;
+
+  // The run-up: a roll on the drum and a hand up the strings.
+  for (let k = 0; k < 6; k++) w.put('drum', 1, k / 2, 0.5, 0.25 + 0.08 * k);
+  [57, 61, 64, 69, 73, 76].forEach((n, k) => w.put(has('harp') ? 'harp' : 'piano', n, k / 2, 1.5, 0.4 + 0.06 * k));
+
+  w.line(lead, ROUND, a, (LEAD_FORCE[lead] ?? 0.8) * 1.05, LEAD_SHIFT[lead], lead === 'concertina' ? 0.92 : 1.6);
+  w.line(lead, TURN, a + 14 * BAR, (LEAD_FORCE[lead] ?? 0.8) * 1.05, LEAD_SHIFT[lead], lead === 'concertina' ? 0.92 : 1.6);
+  if (lead !== 'piano') w.line('piano', ROUND, a + 0, 0.46, 12, 1.6, 8 * BAR);
+  w.line(singer, SOAR, b, (LEAD_FORCE[singer] ?? 0.8) * 1.1, LEAD_SHIFT[singer]);
+  if (singer !== 'piano') w.line('piano', SOAR, b, 0.56, 0, 1.6);
+  if (has('concertina') && singer !== 'concertina') w.line('concertina', SOAR, b, 0.56, -12, 0.96, 8 * BAR);
+
+  chords.forEach((c, bar) => {
+    const t = a + bar * BAR, second = bar >= 16;
+    // Left hand and drum are the horse: one, and-three.
+    w.put('piano', c.bass, t, 1.6, bar % 4 ? 0.52 : 0.66);
+    w.put('piano', c.tones[1]! - 12, t + 1.5, 0.8, 0.34); w.put('piano', c.tones[2]! - 12, t + 2, 1, 0.42);
+    w.put('drum', 1, t, 1, bar % 4 ? 0.6 : 0.82); w.put('drum', 1, t + 1.5, 0.5, 0.26); w.put('drum', 1, t + 2, 0.5, 0.42);
+    if (has('cello') && !(second && singer === 'cello')) {
+      const low = c.bass < 45 ? c.bass + 12 : c.bass;
+      if (bar % 2 === 0) w.put('cello', low, t, 2.9, 0.74); else { w.put('cello', low, t, 1.45, 0.72); w.put('cello', c.tones.map((n) => n - 12).find((n) => n > low) ?? low, t + 1.5, 1.4, 0.6); }
+    }
+    if (has('glass') && bar % 2 === 1) { w.put('glass', c.tones[1]! + 24, t + 1, 3, 0.4); w.put('glass', c.tones[2]! + 24, t + 2, 3, 0.36); }
+    if (has('voice') && !second && bar >= 8) w.put('voice', c.tones[bar % 2 ? 1 : 2]!, t, 3, 0.52);
+  });
+  if (has('harp') && lead !== 'harp') w.harp(chords, a, 0.5, 0.95); else if (has('harp')) w.harp(SOAR_CHORDS, b, 0.6, 1);
+  if (has('concertina') && lead !== 'concertina') w.reeds(chords.slice(4, 16), a + 4 * BAR, 0.28);
+  return { notes: w.notes, length: end, bpm: 172 };
+}
+
 /**
  * The stones have rung the whistle and the sea is leaving. Everyone plays the four notes back, slowly, but over a chord
  * that is not home: that is being kept for later.

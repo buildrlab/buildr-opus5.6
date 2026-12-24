@@ -1,0 +1,871 @@
+/**
+ * The large animals: wild ponies that let you ride them, red deer, goats and foxes.
+ * They are on the island from the first minute, near enough to the way that you meet them.
+ */
+import * as THREE from 'three';
+import type { Rng } from '../../core/rng';
+import type { Ctx, GameState, Ponies, Pony, Ride, World } from '../../core/types';
+import { insideCollider, type Nav } from '../nav';
+import { clamp, damp, smooth, wrapAngle } from '../rig';
+import { Crowd } from './crowd';
+import { deer, fox, goat, pony, type Animal } from './hoofed';
+import { Quad, type Ground } from './quad';
+
+const v = new THREE.Vector3();
+const v2 = new THREE.Vector3();
+
+type Kind = 'pony' | 'deer' | 'goat' | 'fox';
+type Doing = 'graze' | 'stand' | 'stroll' | 'run' | 'spar' | 'come' | 'ridden' | 'wait';
+
+interface Manner {
+  /** Heads come up when someone is this near, and off they go at this distance. */
+  alert: number;
+  flee: number;
+  /** From the dog. */
+  dog: number;
+  stroll: number;
+  run: number;
+  /** How far apart they like to stand. */
+  room: number;
+  steep: number;
+  turn: number;
+}
+const MANNERS: Record<Kind, Manner> = {
+  pony: { alert: 15, flee: 0, dog: 0, stroll: 0.9, run: 9.5, room: 2.3, steep: 0.75, turn: 2.4 },
+  deer: { alert: 42, flee: 19, dog: 15, stroll: 0.8, run: 11, room: 2.1, steep: 1.0, turn: 3 },
+  goat: { alert: 13, flee: 5.5, dog: 6, stroll: 0.6, run: 5.5, room: 1.3, steep: 1.4, turn: 4 },
+  fox: { alert: 20, flee: 9, dog: 13, stroll: 1.5, run: 7.5, room: 1, steep: 1.1, turn: 5 },
+};
+
+interface Beast {
+  q: Quad;
+  crowd: Crowd;
+  tint: number[];
+  do: Doing;
+  /** Seconds left of this. */
+  t: number;
+  to: THREE.Vector3;
+  pace: number;
+  yaw: number;
+  look: number;
+  lookPitch: number;
+  /** Heading being steered, and when it was last thought about. */
+  way: number;
+  think: number;
+  hooves: number;
+  stuck: number;
+  /** Voice: opens the mouth and lifts the head while it lasts. */
+  cry: number;
+  /** Sparring: seconds into a round. */
+  round: number;
+  mate: Beast | null;
+  shown: boolean;
+}
+
+const COATS: number[][] = [
+  // coat, 0, mane, 0, patches, how much of them. Greys and duns first, as in Connemara.
+  [0.44, 0.45, 0.46, 0, 0.7, 0.7, 0.68, 0, 0.3, 0.31, 0.33, 0.42], // dapple grey
+  [0.46, 0.31, 0.16, 0, 0.045, 0.032, 0.024, 0, 1, 1, 1, 0], // dun
+  [0.72, 0.68, 0.6, 0, 0.66, 0.6, 0.52, 0, 0.055, 0.035, 0.026, 0.56], // piebald
+  [0.6, 0.31, 0.13, 0, 0.88, 0.76, 0.56, 0, 1, 1, 1, 0], // palomino
+  [0.24, 0.085, 0.032, 0, 0.022, 0.017, 0.014, 0, 1, 1, 1, 0], // bay
+  [0.33, 0.115, 0.042, 0, 0.6, 0.38, 0.18, 0, 1, 1, 1, 0], // flaxen chestnut
+];
+const GOATS: number[][] = [
+  [0.7, 0.67, 0.6, 0, 0.62, 0.58, 0.5, 0, 0.05, 0.04, 0.035, 0.5],
+  [0.3, 0.21, 0.14, 0, 0.12, 0.08, 0.05, 0, 0.62, 0.58, 0.5, 0.36],
+  [0.08, 0.06, 0.052, 0, 0.05, 0.04, 0.035, 0, 0.6, 0.55, 0.46, 0.42],
+  [0.5, 0.42, 0.32, 0, 0.4, 0.33, 0.25, 0, 0.13, 0.09, 0.06, 0.3],
+];
+const PLAIN = [1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0];
+
+/** One group that keeps together. */
+class Band {
+  readonly list: Beast[] = [];
+  readonly mid = new THREE.Vector3();
+  /** Where they belong, and where they are staying now. */
+  readonly home: THREE.Vector3;
+  readonly now: THREE.Vector3;
+  private callT: number;
+  private runT: number;
+  private bolted = 0;
+  constructor(
+    readonly kind: Kind,
+    at: THREE.Vector3,
+    private owner: Roam,
+    private rng: Rng,
+  ) {
+    this.home = at.clone();
+    this.now = at.clone();
+    this.callT = rng.range(5, 16);
+    this.runT = rng.range(35, 70);
+  }
+
+  add(crowd: Crowd, animal: Animal, size: number, tint: number[]) {
+    const M = MANNERS[this.kind];
+    const q = new Quad(animal.build);
+    q.crowd = crowd;
+    q.size = size;
+    q.seed = this.rng() * 60;
+    for (let i = 0; i < 60; i++) {
+      const a = this.rng() * 6.283;
+      const r = (this.list.length ? M.room * 1.1 : 0) + this.rng() * (2 + this.list.length * M.room * 0.6 + i * 0.1);
+      v.set(this.home.x + Math.sin(a) * r, 0, this.home.z + Math.cos(a) * r);
+      if (this.owner.fit(v.x, v.z, M.steep * 0.8) && this.list.every((o) => Math.hypot(o.q.at.x - v.x, o.q.at.z - v.z) > M.room)) break;
+      v.copy(this.home);
+    }
+    v.y = this.owner.world.heightAt(v.x, v.z);
+    q.place(v, this.rng() * 6.283);
+    const b: Beast = {
+      q,
+      crowd,
+      tint,
+      do: 'graze',
+      t: this.rng() * 8,
+      to: v.clone(),
+      pace: 0,
+      yaw: q.yaw,
+      look: 0,
+      lookPitch: 0,
+      way: q.yaw,
+      think: this.rng() * 0.3,
+      hooves: this.rng() * 0.5,
+      stuck: 0,
+      cry: 0,
+      round: 0,
+      mate: null,
+      shown: false,
+    };
+    this.list.push(b);
+    return b;
+  }
+
+  /** Off somewhere together. */
+  go(to: THREE.Vector3, pace: number) {
+    this.now.copy(to);
+    for (const b of this.list) {
+      if (b.do === 'ridden' || b.do === 'come') continue;
+      b.do = 'run';
+      b.mate = null;
+      b.pace = pace * this.rng.range(0.9, 1.08);
+      b.t = 14;
+      b.stuck = 0;
+      this.near(to, b.to, 5);
+    }
+  }
+  private near(c: THREE.Vector3, out: THREE.Vector3, r: number) {
+    for (let i = 0; i < 8; i++) {
+      const a = this.rng() * 6.283;
+      const d = Math.sqrt(this.rng()) * r;
+      out.set(c.x + Math.sin(a) * d, 0, c.z + Math.cos(a) * d);
+      if (this.owner.fit(out.x, out.z, MANNERS[this.kind].steep)) return;
+    }
+    out.copy(c);
+  }
+
+  update(dt: number, st: GameState) {
+    const M = MANNERS[this.kind];
+    const O = this.owner;
+    const rng = this.rng;
+    const pl = st.player.position;
+    const dog = st.dog.position;
+    const pv = Math.hypot(st.player.velocity.x, st.player.velocity.z);
+    this.mid.set(0, 0, 0);
+    for (const b of this.list) this.mid.addScaledVector(b.q.at, 1 / this.list.length);
+    const far = Math.hypot(this.mid.x - pl.x, this.mid.z - pl.z);
+    if (far > 330) return;
+    this.bolted -= dt;
+
+    // Startled together.
+    if (M.flee > 0 && this.bolted < 0) {
+      for (const b of this.list) {
+        const dp = Math.hypot(b.q.at.x - pl.x, b.q.at.z - pl.z);
+        const dd = Math.hypot(b.q.at.x - dog.x, b.q.at.z - dog.z);
+        if (dp > M.flee * (pv > 5.5 ? 1.3 : pv < 0.5 ? 0.6 : 1) && dd > M.dog) continue;
+        const from = dp < dd ? pl : dog;
+        const to = O.away(b.q.at, from, this.kind === 'deer' ? 55 : this.kind === 'fox' ? 38 : 13, M.steep, this.home, rng);
+        if (!to) break;
+        this.bolted = this.kind === 'goat' ? 4 : 7;
+        if (this.kind !== 'goat') O.call(this.kind, b.q.at);
+        else O.call('goat', b.q.at);
+        b.cry = 0.5;
+        this.go(to, M.run);
+        break;
+      }
+    }
+    // Back to where they belong once nobody is near.
+    if (this.bolted < -25 && far > 75 && this.now.distanceTo(this.home) > 12) {
+      this.now.copy(this.home);
+      this.go(this.home, M.stroll * 2.6);
+      this.bolted = 0;
+    }
+    // Ponies run for the joy of it, now and then, where you can see them.
+    this.runT -= dt;
+    if (this.kind === 'pony' && this.runT < 0) {
+      this.runT = rng.range(60, 110);
+      if (far < 95 && far > 9 && this.list.every((b) => b.do !== 'ridden' && b.do !== 'come' && b.do !== 'wait')) {
+        const back = this.now.distanceTo(this.home) > 15;
+        const to = back ? this.home : O.spot(this.now, 24, 42, M.steep * 0.8, rng);
+        if (to && O.clearRun(this.mid, to)) {
+          O.call('pony', this.mid);
+          this.go(to, M.run);
+        }
+      }
+    }
+    this.callT -= dt;
+    if (this.callT < 0) {
+      this.callT = rng.range(14, 34);
+      const b = this.list[Math.floor(rng() * this.list.length)];
+      const day = st.dayTime % 1;
+      const dark = day < 0.26 || day > 0.72;
+      if (b.do === 'graze' || b.do === 'stand') {
+        const d = b.q.at.distanceTo(O.ctx.camera.position);
+        if (this.kind === 'deer') {
+          const stag = this.list[0];
+          if (d < 120 && (stag.do === 'graze' || stag.do === 'stand')) {
+            stag.do = 'stand';
+            stag.t = 4;
+            stag.cry = 2.2;
+            O.call('stag', stag.q.at);
+          }
+        } else if (this.kind === 'pony') {
+          b.cry = 0.7;
+          O.call(d < 14 || rng() < 0.6 ? 'snort' : 'pony', b.q.at);
+        } else if (this.kind === 'goat') {
+          b.cry = 0.8;
+          O.call('goat', b.q.at);
+          if (rng() < 0.5) this.spar();
+        } else if (dark && d < 90) {
+          b.cry = 0.5;
+          O.call('fox', b.q.at);
+        }
+      }
+    }
+
+    for (const b of this.list) if (b.do !== 'ridden') this.live(b, dt, st, pv);
+  }
+
+  private spar() {
+    const [a, b] = this.list;
+    if (!a || !b || a.do === 'run' || b.do === 'run') return;
+    if (a.q.at.distanceTo(b.q.at) > 9) return;
+    a.mate = b;
+    b.mate = a;
+    a.do = b.do = 'spar';
+    a.round = b.round = 0;
+    a.t = b.t = 14;
+  }
+
+  private live(b: Beast, dt: number, st: GameState, pv: number) {
+    const M = MANNERS[this.kind];
+    const O = this.owner;
+    const rng = this.rng;
+    const q = b.q;
+    const W = q.want;
+    const pl = st.player.position;
+    const dx = pl.x - q.at.x;
+    const dz = pl.z - q.at.z;
+    const dp = Math.hypot(dx, dz);
+    b.t -= dt;
+    b.cry = Math.max(0, b.cry - dt);
+    let speed = 0;
+    let yaw = b.yaw;
+    W.graze = 0;
+    W.alert = 0;
+    W.tail = 0;
+    W.ears = 0;
+    let steer = false;
+
+    if (b.t < 0 && b.do !== 'run' && b.do !== 'spar') {
+      const r = rng();
+      const off = Math.hypot(q.at.x - this.now.x, q.at.z - this.now.z);
+      const span = 3 + this.list.length * M.room * 0.55;
+      if (this.kind === 'fox') {
+        // On its rounds: trot, stop, sniff, listen.
+        if (r < 0.62) {
+          b.do = 'stroll';
+          b.t = 12;
+          b.pace = rng.range(1.2, 2.6);
+          const to = O.spot(off > 26 ? this.now : q.at, 7, 18, M.steep, rng);
+          if (to) b.to.copy(to);
+        } else {
+          b.do = r < 0.8 ? 'graze' : 'stand';
+          b.t = rng.range(2, 5);
+        }
+      } else if (off > span * 1.6 || r < 0.24) {
+        b.do = 'stroll';
+        b.t = 12;
+        b.pace = M.stroll * rng.range(0.7, 1.2) * (off > span * 2.5 ? 2 : 1);
+        this.near(this.now, b.to, span);
+      } else {
+        b.do = r < 0.82 ? 'graze' : 'stand';
+        b.t = rng.range(4, 12);
+        b.look = rng.range(-0.9, 0.9);
+      }
+    }
+
+    switch (b.do) {
+      case 'graze':
+        W.graze = 1;
+        break;
+      case 'stand':
+      case 'wait':
+        W.alert = 0.4;
+        W.lookYaw = b.look;
+        break;
+      case 'stroll':
+        W.graze = this.kind === 'fox' ? 0.25 : 0.3;
+        speed = b.pace;
+        steer = true;
+        break;
+      case 'run': {
+        steer = true;
+        speed = b.pace;
+        W.tail = this.kind === 'pony' ? 0.5 : 0.35;
+        b.hooves -= dt;
+        if (b.hooves < 0) {
+          b.hooves = 0.5;
+          if (this.kind !== 'fox') O.call('hooves', q.at);
+        }
+        if (b.t < 0) b.do = 'stand';
+        break;
+      }
+      case 'come': {
+        // Whistled for: right up to you, then stands.
+        b.to.set(pl.x - (dx / (dp || 1)) * 2, 0, pl.z - (dz / (dp || 1)) * 2);
+        speed = clamp((dp - 1.6) * 1.5, 1.2, 11);
+        steer = true;
+        if (dp < 2.7 || b.t < 0) {
+          b.do = 'wait';
+          b.t = 25;
+          b.look = 0;
+        }
+        break;
+      }
+      case 'spar': {
+        // Face each other, step back, and run in with heads down.
+        const m = b.mate!;
+        const mx = m.q.at.x - q.at.x;
+        const mz = m.q.at.z - q.at.z;
+        const d = Math.hypot(mx, mz);
+        yaw = Math.atan2(mx, mz);
+        b.round += dt;
+        const gap = 1.5;
+        if (b.round < 2.2 || Math.abs(wrapAngle(yaw - q.yaw)) > 0.3) {
+          speed = d > gap + 1.5 ? 1 : d < gap + 0.9 ? -0.5 : 0;
+          W.alert = 1;
+          if (b.round > 6) b.t = -1;
+        } else {
+          speed = d > gap ? 3.2 : 0;
+          W.graze = 0.42;
+          if (d <= gap + 0.05) {
+            if (this.list.indexOf(b) < this.list.indexOf(m)) O.call('clash', q.at);
+            b.round = m.round = rng() * 0.6;
+            b.q.speed = m.q.speed = -1.1;
+          }
+        }
+        if (b.t < 0 || m.do !== 'spar') {
+          b.do = 'stand';
+          b.t = 2;
+          b.mate = null;
+        }
+        break;
+      }
+    }
+
+    // Someone is near: heads up, ears forward.
+    const range = M.alert * (st.player.riding && this.kind !== 'pony' ? 0.7 : 1);
+    if (dp < range && b.do !== 'run' && b.do !== 'spar') {
+      const face = wrapAngle(Math.atan2(dx, dz) - q.yaw);
+      const keen = this.kind !== 'pony' || dp < 7 || (q.seed + st.time) % 9 < 3.5;
+      if (keen) {
+        W.lookYaw = clamp(face, -1.5, 1.5);
+        W.alert = this.kind === 'pony' ? 0.5 : 1;
+        W.lookPitch = clamp((pl.y + 1.5 - q.at.y - 1.5 * q.build.scale) / Math.max(2, dp), -0.5, 0.5);
+        if (b.do === 'graze' || (b.do === 'stroll' && this.kind !== 'pony' && this.kind !== 'fox')) {
+          W.graze = 0;
+          speed = 0;
+          steer = false;
+        }
+      }
+      if (this.kind === 'pony' && b.do !== 'come') {
+        // Curious about someone who stands quietly, and stands for whoever comes up to it.
+        if (dp < 4.5) {
+          speed = 0;
+          steer = false;
+          if (b.do === 'stroll') b.do = 'stand';
+          if (Math.abs(face) > 1.9) yaw = b.yaw = q.yaw + Math.sign(face) * 0.5;
+        } else if (pv < 0.3 && dp < 12 && O.closest === b && !st.player.riding) {
+          b.to.copy(pl);
+          speed = 0.8;
+          steer = true;
+          W.graze = 0;
+        }
+      }
+    } else if (b.do !== 'stand' && b.do !== 'wait') W.lookYaw = W.lookPitch = 0;
+    if (b.cry > 0) {
+      W.graze = 0;
+      W.alert = 1.6;
+      W.jaw = 1;
+      W.lookPitch = this.kind === 'deer' && this.list[0] === b ? 0.75 : 0.2;
+      speed = b.do === 'run' ? speed : 0;
+    } else W.jaw = 0;
+
+    if (steer) {
+      const tx = b.to.x - q.at.x;
+      const tz = b.to.z - q.at.z;
+      const d = Math.hypot(tx, tz);
+      if (d < (b.do === 'run' ? 3.2 : 0.7)) {
+        speed = 0;
+        if (b.do === 'run' || b.do === 'stroll') {
+          b.do = b.do === 'run' ? 'stand' : 'graze';
+          b.t = rng.range(2, 7);
+          b.look = clamp(wrapAngle(Math.atan2(dx, dz) - q.yaw), -1.2, 1.2);
+        }
+      } else {
+        if (b.do === 'run') speed = Math.min(speed, 2 + d * 0.8);
+        b.think -= dt;
+        if (b.think < 0) {
+          b.think = 0.18;
+          const w = O.heading(q, Math.atan2(tx, tz), clamp(1.2 + q.speed * 0.5, 1.4, 6), M.steep, d);
+          if (w === null) {
+            b.stuck += 0.18;
+            if (b.stuck > 1.2) {
+              b.do = 'graze';
+              b.t = 4;
+              b.stuck = 0;
+            }
+          } else {
+            b.way = w;
+            b.stuck = Math.max(0, b.stuck - 0.1);
+          }
+        }
+        yaw = b.way;
+      }
+    }
+
+    // Keep apart.
+    for (const o of this.list) {
+      if (o === b) continue;
+      const ax = q.at.x - o.q.at.x;
+      const az = q.at.z - o.q.at.z;
+      const a = Math.hypot(ax, az);
+      const room = M.room * (b.do === 'spar' ? 0.6 : 0.8);
+      if (a < room && a > 0.01) {
+        const push = (room - a) * dt * 1.6;
+        q.at.x += (ax / a) * push;
+        q.at.z += (az / a) * push;
+      }
+    }
+    // Nobody walks through a pony: it gives way a little.
+    const girth = 0.34 * q.build.scale + 0.28;
+    if (!st.player.riding && dp < 2) {
+      const s = Math.sin(q.yaw);
+      const c = Math.cos(q.yaw);
+      const along = clamp(dx * s + dz * c, -0.75 * q.build.scale, 0.9 * q.build.scale);
+      const ox = dx - s * along;
+      const oz = dz - c * along;
+      const o = Math.hypot(ox, oz);
+      if (o < girth && o > 0.001 && Math.abs(pl.y - q.at.y) < 1.4) {
+        const push = Math.min(girth - o, dt * 3.5);
+        q.at.x -= (ox / o) * push;
+        q.at.z -= (oz / o) * push;
+      }
+    }
+
+    const size = Math.sqrt(q.build.scale);
+    q.speed = damp(q.speed, speed, speed > q.speed ? 1.9 : 3, dt);
+    if (Math.abs(q.speed) < 0.04 && speed === 0) q.speed = 0;
+    const turn = clamp(wrapAngle(yaw - q.yaw) * 2.6, -1, 1) * M.turn * (Math.abs(q.speed) > 0.2 ? 1 : 0.42);
+    b.yaw = yaw;
+    q.yaw = wrapAngle(q.yaw + turn * dt * (1 - 0.35 * smooth(4, 11, q.speed / size)));
+    const nx = q.at.x + Math.sin(q.yaw) * q.speed * dt;
+    const nz = q.at.z + Math.cos(q.yaw) * q.speed * dt;
+    if (!O.nav.wallAt(nx, nz) || O.nav.wallAt(q.at.x, q.at.z)) {
+      q.at.x = nx;
+      q.at.z = nz;
+    } else q.speed *= 0.9;
+    q.at.y = O.world.heightAt(q.at.x, q.at.z);
+  }
+}
+
+class Saddle implements Ride {
+  readonly position = new THREE.Vector3();
+  yaw: number;
+  speed = 0;
+  grounded = true;
+  velocityY = 0;
+  readonly seat = new THREE.Vector3();
+  constructor(
+    readonly beast: Beast,
+    private owner: Roam,
+  ) {
+    this.position.copy(beast.q.at);
+    this.yaw = beast.q.yaw;
+  }
+  dismount(): THREE.Vector3 {
+    return this.owner.off(this);
+  }
+}
+
+export class Roam implements Ponies {
+  readonly object = new THREE.Group();
+  readonly bands: Band[] = [];
+  private crowds: Crowd[] = [];
+  private geos: THREE.BufferGeometry[] = [];
+  private herd: Beast[] = [];
+  /** The pony being ridden. */
+  ride: Saddle | null = null;
+  /** The last one ridden: it is the one that comes when you whistle. */
+  private friend: Beast | null = null;
+  closest: Beast | null = null;
+  private off1: () => void;
+  private tide = 0;
+  private lastPlayer = new THREE.Vector3();
+
+  constructor(
+    readonly ctx: Ctx,
+    readonly world: World,
+    readonly nav: Nav,
+    private floor: Ground,
+  ) {
+    const high = ctx.quality === 'high';
+    const low = ctx.quality === 'low';
+    const rng = ctx.rng('roam');
+    const hair = high ? 1 : low ? 0.5 : 0.75;
+    const make = (a: Animal, max: number): [Crowd, Animal] => {
+      const mat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.82,
+        side: THREE.DoubleSide,
+        shadowSide: THREE.BackSide,
+      });
+      const c = new Crowd(a.build.bones, a.geometry, mat, max, !low, ctx.uniforms.uTime, ctx.uniforms.uWind);
+      this.crowds.push(c);
+      this.geos.push(a.geometry);
+      this.object.add(c.mesh);
+      return [c, a];
+    };
+    const paths = world.sites.paths;
+    const first = paths[0]?.points ?? [];
+    const second = paths[1]?.points ?? [];
+    const third = paths[2]?.points ?? [];
+    const band = (kind: Kind, path: THREE.Vector3[], u: number, r0: number, r1: number, steep: number) => {
+      const at = this.beside(path, u, r0, r1, steep, rng);
+      if (!at) return null;
+      const b = new Band(kind, at, this, ctx.rng('band-' + kind + this.bands.length));
+      this.bands.push(b);
+      return b;
+    };
+
+    const P = make(pony(high ? 0.023 : low ? 0.036 : 0.028, hair), 7);
+    const near = band('pony', first, 0.42, 9, 24, 0.4);
+    for (let i = 0; near && i < (low ? 3 : 4); i++) this.herd.push(near.add(...P, [1, 1.04, 0.97, 0.93][i], COATS[i].slice()));
+    const moor = band('pony', second, 0.45, 10, 30, 0.45);
+    for (let i = 0; moor && i < 2; i++) this.herd.push(moor.add(...P, [1.03, 0.95][i], COATS[4 + i].slice()));
+
+    const S = make(deer(high ? 0.021 : low ? 0.034 : 0.027, true), 3);
+    const D = make(deer(high ? 0.021 : low ? 0.034 : 0.027, false), 9);
+    for (const [p, u] of [
+      [first, 0.8],
+      [second, 0.7],
+    ] as const) {
+      const b = band('deer', p, u, 24, 46, 0.5);
+      if (!b) continue;
+      b.add(...S, 1.06, PLAIN);
+      for (let i = 0; i < (low ? 2 : 4); i++) b.add(...D, i === 3 ? 0.7 : rng.range(0.86, 0.95), PLAIN);
+    }
+
+    const G = make(goat(high ? 0.0145 : low ? 0.023 : 0.018), 10);
+    for (const [p, u] of [
+      [second, 0.22],
+      [third, 0.55],
+    ] as const) {
+      const b = band('goat', p, u, 8, 26, 0.8);
+      for (let i = 0; b && i < (low ? 3 : 5); i++) b.add(...G, i === 4 ? 0.62 : rng.range(0.98, 1.16), GOATS[i % GOATS.length].slice());
+    }
+
+    const F = make(fox(high ? 0.0092 : low ? 0.015 : 0.0115), 3);
+    for (const [p, u] of [
+      [first, 0.66],
+      [second, 0.86],
+      [third, 0.3],
+    ] as const)
+      band('fox', p, u, 12, 28, 0.6)?.add(...F, 1.2, PLAIN);
+
+    this.off1 = ctx.events.on('player:whistle', () => this.whistled());
+  }
+
+  call(kind: string, at: THREE.Vector3) {
+    if (at.distanceToSquared(this.ctx.camera.position) < 150 * 150) this.ctx.events.emit('wildlife:call', { kind, position: at });
+  }
+
+  // ---- ground --------------------------------------------------------------------
+
+  /** Somewhere an animal could stand. */
+  fit(x: number, z: number, steep: number): boolean {
+    const h = this.world.heightAt;
+    const y = h(x, z);
+    if (y < 1.2 || this.nav.wallAt(x, z)) return false;
+    const gx = h(x + 0.9, z) - h(x - 0.9, z);
+    const gz = h(x, z + 0.9) - h(x, z - 0.9);
+    return Math.hypot(gx, gz) / 1.8 < steep;
+  }
+  private open(x: number, z: number, steep: number): boolean {
+    for (let k = 0; k < 6; k++) if (!this.fit(x + Math.sin(k * 1.047) * 3, z + Math.cos(k * 1.047) * 3, steep * 1.3)) return false;
+    return this.fit(x, z, steep) && !this.world.colliders.some((c) => insideCollider(c, x, z, 2));
+  }
+  /** A place beside a path, in plain sight of someone walking along it. */
+  private beside(path: THREE.Vector3[], u: number, r0: number, r1: number, steep: number, rng: Rng): THREE.Vector3 | null {
+    if (path.length < 2) return null;
+    let best: THREE.Vector3 | null = null;
+    let most = -Infinity;
+    for (let i = 0; i < 260; i++) {
+      const w = clamp(u + rng.range(-0.13, 0.13), 0.06, 0.96);
+      const at = path[Math.round(w * (path.length - 1))];
+      const a = rng() * 6.283;
+      const r = rng.range(r0, r1);
+      const x = at.x + Math.sin(a) * r;
+      const z = at.z + Math.cos(a) * r;
+      if (!this.open(x, z, steep)) continue;
+      let close = Infinity;
+      for (let k = 0; k < path.length; k += 2) close = Math.min(close, Math.hypot(path[k].x - x, path[k].z - z));
+      if (close < r0 * 0.75) continue;
+      if (this.bands.some((b) => Math.hypot(b.home.x - x, b.home.z - z) < 34)) continue;
+      const y = this.world.heightAt(x, z);
+      // Seen from how much of the way before it?
+      let seen = 0;
+      for (let k = 1; k <= 8; k++) {
+        const p = path[Math.round(clamp(w - k * 0.03, 0, 1) * (path.length - 1))];
+        const d = Math.hypot(p.x - x, p.z - z);
+        if (d < 75 && this.sees(p.x, p.y + 1.6, p.z, x, y + 1, z)) seen++;
+      }
+      const biome = this.world.biomeAt(x, z);
+      const score = seen - Math.abs(w - u) * 12 + (biome === 'meadow' || biome === 'moor' ? 1.5 : 0) + rng() * 0.5;
+      if (score > most) {
+        most = score;
+        best = new THREE.Vector3(x, y, z);
+      }
+    }
+    return best;
+  }
+  private sees(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
+    for (let i = 1; i < 10; i++) {
+      const t = i / 10;
+      if (this.world.heightAt(ax + (bx - ax) * t, az + (bz - az) * t) > ay + (by - ay) * t) return false;
+    }
+    return true;
+  }
+  clearRun(a: THREE.Vector3, b: THREE.Vector3): boolean {
+    return this.nav.easy(a.x, a.z, b.x, b.z);
+  }
+  spot(c: THREE.Vector3, r0: number, r1: number, steep: number, rng: Rng): THREE.Vector3 | null {
+    for (let i = 0; i < 24; i++) {
+      const a = rng() * 6.283;
+      const r = rng.range(r0, r1);
+      const x = c.x + Math.sin(a) * r;
+      const z = c.z + Math.cos(a) * r;
+      if (this.fit(x, z, steep) && this.nav.easy(c.x, c.z, x, z)) return v2.set(x, this.world.heightAt(x, z), z).clone();
+    }
+    return null;
+  }
+  /** Where to bolt to: far from what scared them, over ground they can run on. */
+  away(at: THREE.Vector3, from: THREE.Vector3, r: number, steep: number, home: THREE.Vector3, rng: Rng): THREE.Vector3 | null {
+    const base = Math.atan2(at.x - from.x, at.z - from.z);
+    let best: THREE.Vector3 | null = null;
+    let most = -Infinity;
+    for (let i = 0; i < 26; i++) {
+      const a = base + rng.range(-1.5, 1.5);
+      const d = r * rng.range(0.55, 1.15);
+      const x = at.x + Math.sin(a) * d;
+      const z = at.z + Math.cos(a) * d;
+      if (!this.fit(x, z, steep)) continue;
+      const straight = this.nav.easy(at.x, at.z, x, z) ? 1 : 0;
+      const score = straight * 2 - Math.abs(a - base) * 0.7 + d / r - Math.hypot(x - home.x, z - home.z) / 90;
+      if (score > most) {
+        most = score;
+        best = new THREE.Vector3(x, 0, z);
+      }
+    }
+    return best;
+  }
+  /** The nearest passable heading to the one wanted. */
+  heading(q: Quad, want: number, look: number, steep: number, left: number): number | null {
+    const h = this.world.heightAt;
+    let best: number | null = null;
+    let cost = Infinity;
+    for (let i = 0; i < 11; i++) {
+      const a = want + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.42;
+      let c = Math.abs(wrapAngle(a - want)) + Math.abs(wrapAngle(a - q.yaw)) * 0.25;
+      let y = q.at.y;
+      let ok = true;
+      for (let k = 1; k <= 3 && ok; k++) {
+        const d = Math.min((look * k) / 3, Math.max(0.6, left));
+        const x = q.at.x + Math.sin(a) * d;
+        const z = q.at.z + Math.cos(a) * d;
+        const n = h(x, z);
+        const s = Math.abs(n - y) / Math.max(0.3, look / 3);
+        y = n;
+        if (n < 0.8 || this.nav.wallAt(x, z)) ok = false;
+        if (s > steep) c += (s - steep) * 4;
+        if (s > steep * 2) ok = false;
+      }
+      if (ok && c < cost) {
+        cost = c;
+        best = a;
+      }
+    }
+    return best;
+  }
+
+  // ---- riding ----------------------------------------------------------------------
+
+  near(position: THREE.Vector3, reach = 2.6): Pony | null {
+    if (this.ride) return null;
+    let best: Beast | null = null;
+    let least = reach;
+    for (const b of this.herd) {
+      if (Math.abs(b.q.at.y - position.y) > 1.6 || b.q.speed > 3) continue;
+      const d = Math.hypot(b.q.at.x - position.x, b.q.at.z - position.z);
+      if (d < least) {
+        least = d;
+        best = b;
+      }
+    }
+    if (!best) return null;
+    const q = best.q;
+    return {
+      position: q.at,
+      get yaw() {
+        return q.yaw;
+      },
+      set yaw(y) {
+        q.yaw = y;
+      },
+    };
+  }
+  mount(p: Pony): Ride {
+    const b = this.herd.find((o) => o.q.at === p.position) ?? this.herd[0];
+    b.do = 'ridden';
+    b.mate = null;
+    this.friend = b;
+    this.ride = new Saddle(b, this);
+    b.q.onStep = (_i, at) => {
+      const wet = this.tide - at.y;
+      if (wet > 0.9) return;
+      this.ctx.events.emit('pony:step', {
+        position: at,
+        surface: wet > 0.08 ? 'water' : this.world.surfaceAt(at.x, at.z),
+        speed: Math.abs(b.q.speed),
+      });
+    };
+    return this.ride;
+  }
+  off(r: Saddle): THREE.Vector3 {
+    const b = r.beast;
+    b.q.onStep = undefined;
+    b.q.at.copy(r.position);
+    b.q.air = 0;
+    b.q.speed = Math.min(b.q.speed, 1);
+    b.do = 'wait';
+    b.t = 40;
+    b.look = 0.4;
+    b.yaw = b.way = b.q.yaw;
+    if (this.ride === r) this.ride = null;
+    // The left side first, as is proper.
+    const out = new THREE.Vector3();
+    for (const a of [1.57, -1.57, 2.4, -2.4, 0, Math.PI])
+      for (const d of [1.0, 1.3]) {
+        const x = r.position.x + Math.sin(r.yaw + a) * d;
+        const z = r.position.z + Math.cos(r.yaw + a) * d;
+        const y = this.floor(x, z, r.position.y);
+        if (this.nav.wallAt(x, z) || Math.abs(y - r.position.y) > 0.8) continue;
+        return out.set(x, y, z);
+      }
+    return out.copy(r.position);
+  }
+  private whistled() {
+    if (this.ride) return;
+    const p = this.lastPlayer;
+    const f = this.friend;
+    if (!f) {
+      // They do not know you yet, but they hear.
+      const b = this.herd.find((o) => o.q.at.distanceTo(p) < 60);
+      if (b && b.do !== 'run') {
+        b.cry = 1;
+        this.call('pony', b.q.at);
+      }
+      return;
+    }
+    const d = f.q.at.distanceTo(p);
+    if (d < 3 || d > 130) return;
+    f.do = 'come';
+    f.t = 30;
+    f.cry = 0;
+    this.call('pony', f.q.at);
+  }
+
+  /** Before the keeper is moved, so that the seat is where the pony has just taken it. */
+  update(dt: number, st: GameState) {
+    this.tide = st.tide;
+    this.lastPlayer.copy(st.player.position);
+    const cam = this.ctx.camera;
+    this.closest = null;
+    let least = Infinity;
+    for (const b of this.herd) {
+      const d = b.q.at.distanceToSquared(st.player.position);
+      if (d < least) {
+        least = d;
+        this.closest = b;
+      }
+    }
+    for (const b of this.bands) b.update(dt, st);
+    for (const c of this.crowds) c.begin(cam);
+    for (const band of this.bands)
+      for (const b of band.list) {
+        const q = b.q;
+        const r = this.ride?.beast === b ? this.ride : null;
+        if (r) {
+          q.at.copy(r.position);
+          q.yaw = r.yaw;
+          q.speed = r.speed;
+          const g = this.floor(q.at.x, q.at.z, q.at.y + 0.3);
+          const deep = g < st.tide - 1.1 && r.position.y > g + 0.12 && r.grounded;
+          q.water = st.tide;
+          q.swim = damp(q.swim, deep ? 1 : 0, 5, dt);
+          q.air = r.grounded ? 0 : Math.max(0.05, q.at.y - g);
+          q.rise = r.velocityY;
+          const W = q.want;
+          W.graze = W.jaw = 0;
+          W.lookYaw = W.lookPitch = 0;
+          W.alert = deep ? 1 : 0.5 * (1 - smooth(2, 8, r.speed));
+          W.ears = -0.5 * smooth(9, 13, r.speed);
+          W.tail = 0.3 * smooth(4, 9, r.speed);
+        } else if (q.swim > 0) q.swim = 0;
+        const d2 = q.at.distanceToSquared(cam.position);
+        const show = !!r || (d2 < 240 * 240 && b.crowd.seen(cam, q.at, 2.4 * q.build.scale));
+        if (!show) {
+          b.shown = false;
+          continue;
+        }
+        if (!b.shown) {
+          b.shown = true;
+          q.place(q.at, q.yaw);
+        }
+        q.update(dt, r ? this.floor : this.ground);
+        b.tint[3] = clamp(Math.abs(q.speed) * 0.085, 0, 1.1);
+        b.crowd.tint.set(b.tint);
+        q.draw();
+        if (r) r.seat.copy(q.saddle);
+      }
+    for (const c of this.crowds) c.end();
+  }
+  private ground: Ground = (x, z) => this.world.heightAt(x, z);
+
+  dispose() {
+    this.off1();
+    for (const c of this.crowds) c.dispose();
+    for (const g of this.geos) g.dispose();
+    this.object.removeFromParent();
+  }
+}
