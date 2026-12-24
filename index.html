@@ -4464,7 +4464,7 @@ Underneath, in pencil: Four foot tall. Brown hair. Owns a spoon. F.M.`},{id:`ben
       float f = max(0.0, 1.0 - d / (reach * reach));
       sum += f * f * max(0.0, dot(v, n) - 0.012 * z * 0.4 - 0.015) / sqrt(d + 0.0004);
     }
-    float light = clamp(1.0 - sum * 2.1 / float(TAPS), 0.0, 1.0);
+    float light = clamp(1.0 - sum * 3.6 / float(TAPS), 0.0, 1.0);
     gl_FragColor = vec4(mix(light, 1.0, smoothstep(70.0, 170.0, z)), z, 0.0, 1.0);
   }
 `,lE=`
