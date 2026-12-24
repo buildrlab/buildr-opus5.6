@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { create as createBowls } from './bowls';
 import { create as createAudio } from './audio';
 import { create as createBodhran } from './bodhran';
 import { CameraRig } from './core/camera';
@@ -158,6 +159,8 @@ async function start(): Promise<void> {
   }
   join(createRace(ctx, { ...parts, player: game.player, say: (lines) => ui.say(lines), words: story.race }));
   join(createTrial(ctx, { ...parts, say: (lines) => ui.say(lines), words: story.trial }));
+
+  join(createBowls(ctx, { ...parts, say: (lines) => ui.say(lines) }));
 
   const porch = game.porch;
   const room = porch && story.pub ? makeSnug(ctx, world) : null;

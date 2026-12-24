@@ -29,19 +29,25 @@ type Phase = 'ready' | 'load' | 'run' | 'flight' | 'after' | 'rest';
 
 /** Seconds from an empty meter to a full one. */
 const FILL = 1.05;
-/** How far a full kick wanders to each side while it is held, radians. */
-const SWAY = 0.05;
+/** How far a full kick wanders to each side while it is held, radians. The ring on the goal wanders with it. */
+const SWAY = 0.038;
 /** Held this long past full, the leg starts to shake. */
 const STEADY = 0.45;
 const REACT = { football: 0.2, sliotar: 0.17 };
 /** 0 before a, 1 after b, gently between. */
 const ease = (a: number, b: number, t: number) => smooth(clamp((t - a) / (b - a)));
 const DEG = Math.PI / 180;
+/** The arrow keys and the thumb stick move the ring this fast across the goal, metres a second: at first, and once held. */
+const CREEP = [1.3, 4.6];
 
 const v1 = new THREE.Vector3();
 const v2 = new THREE.Vector3();
 const v3 = new THREE.Vector3();
 const eye = new THREE.Vector3();
+const t1 = new THREE.Vector3();
+const t2 = new THREE.Vector3();
+const t3 = new THREE.Vector3();
+const t4 = new THREE.Vector3();
 
 export function create(ctx: Ctx, deps: Deps): Gaa {
   return new Practice(ctx, deps);
@@ -54,6 +60,8 @@ class Practice implements Gaa {
 
   private pitch: Pitch;
   private crowd: Supporters;
+  /** What the wall was last heard to be doing. */
+  private heard: Hush | null = null;
   private bodies: Collider[];
   private look: Look;
   private hud: Hud;
@@ -61,6 +69,7 @@ class Practice implements Gaa {
   private scout: Flight;
   private scoutBall = new Ball('football');
   private scoutLine: { x: number; y: number } | null = null;
+  private scoutPost = false;
   private pool = Array.from({ length: 10 }, () => new Ball('football'));
   private ball: Ball;
   private rng: Rng;
@@ -90,6 +99,15 @@ class Practice implements Gaa {
   /** Which way, in the field's frame: 0 is straight down it towards the main goal. */
   private aim = 0;
   private loft = 0.6;
+  /** For a penalty: the spot in the goal she has picked, metres left of the middle and up from the grass. */
+  private want = { x: 0, y: 0.9 };
+  /** Where the ball will go if it is struck now, and what that would be worth. Drawn as a ring. */
+  private mark = { x: 0, y: 0, z: 0, result: 'short' as Result };
+  private keyed = 0;
+  private lookIdle = 9;
+  private turnTo: number | null = null;
+  /** The sides of her last penalties, which Bosun remembers. */
+  private sides: number[] = [];
   /** A held kick wanders a little, more the harder it is, so letting go is a matter of timing. */
   private sway = 0;
   private swayFrom = 0;
@@ -141,6 +159,7 @@ class Practice implements Gaa {
     this.flight = new Flight(field, (b, t) => this.touched(b, t));
     this.scout = new Flight(field, (_, t) => {
       if (t.what === 'line' && !this.scoutLine) this.scoutLine = t;
+      else if (t.what === 'post') this.scoutPost = true;
     });
     this.scoutBall.live = true;
     this.ball = this.pool[0];
@@ -211,6 +230,7 @@ class Practice implements Gaa {
     this.active = false;
     this.hud.show(false);
     this.look.show(0);
+    this.look.ring(this.mark, 0);
     this.look.endTrail();
     const p = this.deps.state.player;
     p.play = null;
@@ -326,6 +346,10 @@ class Practice implements Gaa {
     this.grazed = false;
     this.power = this.over = this.curl = 0;
     this.loft = this.drill.loft * DEG;
+    this.want.x = 0;
+    this.want.y = 0.9;
+    this.keyed = 0;
+    this.turnTo = null;
     const { spots } = this.drill;
     const p = this.deps.state.player;
     p.velocity.set(0, 0, 0);
@@ -388,30 +412,119 @@ class Practice implements Gaa {
     } else this.stand.copy(this.plant);
   }
 
-  /** Speeds the ball leaves at, for the aim, loft and curl as they stand. */
-  private launch(power: number, wander: number, outV: THREE.Vector3, outSpin: THREE.Vector3): void {
+  /** How far out from the main goal line a ball at z is. */
+  private out(z: number): number {
+    return Math.max(6, this.halfL - z);
+  }
+
+  /** Speeds the ball leaves at from `from`, for the aim, loft and curl as they stand. */
+  private launch(from: THREE.Vector3, power: number, outV: THREE.Vector3, outSpin: THREE.Vector3): void {
     const [slow, fast] = this.drill.speed;
     const s = lerp(slow, fast, power);
-    const a = this.aim + this.sway + wander;
-    const l = this.loft;
-    outV.set(Math.sin(a) * Math.cos(l), Math.sin(l), Math.cos(a) * Math.cos(l)).multiplyScalar(s);
+    if (!this.drill.penalty) {
+      this.send(s, this.aim + this.sway, this.loft, outV, outSpin);
+      return;
+    }
+    // A penalty is struck at a spot in the goal, so work back to the angles that put it there.
+    const make = MAKES[this.sport === 'football' ? 'football' : 'sliotar'];
+    const line = this.halfL + make.r;
+    const far = line - from.z;
+    const x = this.want.x + this.sway * far;
+    let turn = Math.atan2(x - from.x, far);
+    let loft = 0.12;
+    for (let go = 0; go < 5; go++) {
+      this.send(s, turn, loft, outV, outSpin);
+      const p = t1.copy(from);
+      const v = t2.copy(outV);
+      const spin = t3.copy(outSpin);
+      for (let i = 0; i < 260 && p.z < line; i++) {
+        t4.copy(p);
+        fly(p, v, spin, make, this.flight.wind, 1 / 120);
+        spin.multiplyScalar(1 - 0.12 / 120);
+      }
+      const k = (line - t4.z) / Math.max(1e-6, p.z - t4.z);
+      turn += clamp((x - lerp(t4.x, p.x, k)) / far, -0.3, 0.3);
+      loft = clamp(loft + (this.want.y - lerp(t4.y, p.y, k)) / far, -0.02, 0.7);
+    }
+    this.send(s, turn, loft, outV, outSpin);
+  }
+
+  private send(speed: number, turn: number, loft: number, outV: THREE.Vector3, outSpin: THREE.Vector3): void {
+    outV.set(Math.sin(turn) * Math.cos(loft), Math.sin(loft), Math.cos(turn) * Math.cos(loft)).multiplyScalar(speed);
     const back = this.sport === 'football' ? 9 : 14;
-    outSpin.set(-Math.cos(a) * back, -this.curl * (this.sport === 'football' ? 26 : 46), Math.sin(a) * back);
+    outSpin.set(-Math.cos(turn) * back, -this.curl * (this.sport === 'football' ? 26 : 46), Math.sin(turn) * back);
+  }
+
+  /** Flies the scout from `from` as if struck now. Seconds to the line, or null if it never gets there. */
+  private tryOut(from: THREE.Vector3, v: THREE.Vector3, spin: THREE.Vector3): number | null {
+    const s = this.scoutBall;
+    s.kind = this.ball.kind;
+    s.position.copy(from);
+    s.velocity.copy(v);
+    s.spin.copy(spin);
+    s.resting = s.netted = false;
+    this.scout.wind.copy(this.flight.wind);
+    this.scoutLine = null;
+    this.scoutPost = false;
+    const dt = 1 / 60;
+    let landed = false;
+    for (let t = 0; t < 4 && !s.resting; t += dt) {
+      this.scout.update(s, dt);
+      if (this.scoutLine) return t;
+      if (!landed && s.position.y < 0.2 && s.velocity.y > 0 && t > 0.15) {
+        landed = true;
+        this.land.copy(s.position);
+      }
+    }
+    if (!landed) this.land.copy(s.position);
+    return null;
+  }
+  private land = new THREE.Vector3();
+
+  /** Puts the ring where a ball struck now would go. */
+  private foresee(from: THREE.Vector3, v: THREE.Vector3, spin: THREE.Vector3): void {
+    const { mark } = this;
+    const got = this.tryOut(from, v, spin) !== null;
+    const line = this.scoutLine as { x: number; y: number } | null;
+    if (!got || !line || this.scoutBall.position.z < 0) {
+      mark.x = this.land.x;
+      mark.y = Math.max(0.15, this.land.y);
+      mark.z = this.land.z;
+      mark.result = this.scoutPost ? 'post' : 'short';
+      return;
+    }
+    mark.x = line.x;
+    mark.y = line.y;
+    mark.z = this.halfL;
+    mark.result = this.judge(line.x, line.y, Math.hypot(from.x, this.halfL - from.z) >= 40);
+  }
+
+  private judge(x: number, y: number, far: boolean): Result {
+    if (Math.abs(x) >= GOAL.half) return 'wide';
+    return y < GOAL.bar ? 'goal' : this.sport === 'football' && far ? 'two' : 'point';
   }
 
   private strike(): void {
     const b = this.ball;
     const p = this.deps.state.player;
-    const shaky = clamp((this.over - STEADY) / 1.2);
-    const wander = (this.rng() - 0.5) * 2 * shaky * 0.13;
-    if (!this.drill.spots.length) {
+    const roaming = !this.drill.spots.length;
+    if (roaming) {
       // From wherever the hands or the hurley let it go.
       const [mx, my, mz] = MEET[this.drill.strike];
       this.toField(p.position, v1);
       const yaw = p.yaw - this.yaw;
       b.position.set(v1.x + mx * Math.cos(yaw) + mz * Math.sin(yaw), my, v1.z - mx * Math.sin(yaw) + mz * Math.cos(yaw));
     }
-    this.launch(this.power, wander, b.velocity, b.spin);
+    if (this.drill.strike === 'lift') b.position.y = MEET.lift[1];
+    this.launch(b.position, this.power, b.velocity, b.spin);
+    // She has run on a step or two since the button was let go: still put it where the ring was.
+    if (roaming && this.mark.z >= this.halfL) {
+      for (let go = 0; go < 3; go++) {
+        if (this.tryOut(b.position, b.velocity, b.spin) === null) break;
+        this.aim += clamp((this.mark.x - (this.scoutLine as unknown as { x: number }).x) / this.out(b.position.z), -0.2, 0.2);
+        this.launch(b.position, this.power, b.velocity, b.spin);
+      }
+    }
     b.live = true;
     b.resting = false;
     this.from.copy(b.position);
@@ -428,26 +541,17 @@ class Practice implements Gaa {
   /** Works out where this one crosses the line, and sends Bosun after it if it is one he might reach. */
   private sendBosun(): void {
     if (this.errand) return;
-    const s = this.scoutBall;
-    s.kind = this.ball.kind;
-    s.position.copy(this.ball.position);
-    s.velocity.copy(this.ball.velocity);
-    s.spin.copy(this.ball.spin);
-    s.resting = s.netted = false;
-    this.scout.wind.copy(this.flight.wind);
-    this.scoutLine = null;
-    let t = 0;
-    const dt = 1 / 60;
-    while (t < 4 && !this.scoutLine && !s.resting) {
-      this.scout.update(s, dt);
-      t += dt;
-    }
+    const { ball } = this;
+    const t = this.tryOut(ball.position, ball.velocity, ball.spin) ?? 4;
     // A widened copy, since that is changed inside the callback.
     const line = this.scoutLine as { x: number; y: number } | null;
-    if (!line || s.position.z < 0 || Math.abs(line.x) > GOAL.half + 0.8 || line.y > GOAL.bar + 0.4) return;
+    if (!line || this.scoutBall.position.z < 0 || Math.abs(line.x) > GOAL.half + 0.8 || line.y > GOAL.bar + 0.4) return;
     const reach = 0.6 + Math.max(0, t - REACT[this.ball.kind]) * (this.ball.kind === 'football' ? 6.2 : 4.2);
-    // From the spot he has to guess, and he is a dog.
-    const fooled = this.drill.penalty && Math.abs(line.x) > 0.9 && this.rng() < 0.38;
+    // From the spot he has to guess, and he is a dog. But he remembers where the last ones went.
+    const side = Math.abs(line.x) > 0.9 ? Math.sign(line.x) : 0;
+    const same = side ? this.sides.filter((q) => q === side).length : 0;
+    const fooled = !!this.drill.penalty && side !== 0 && this.rng() < 0.5 - 0.17 * same;
+    if (this.drill.penalty) this.sides = [side, ...this.sides].slice(0, 2);
     const x = clamp(fooled ? -line.x : line.x, -Math.min(reach, 2.7), Math.min(reach, 2.7));
     const y = clamp(line.y, 0.3, 1.55);
     const at = this.toWorld(v1.set(x, y, this.halfL - 0.45), new THREE.Vector3());
@@ -466,9 +570,7 @@ class Practice implements Gaa {
       events.emit('gaa:net', { position, speed: t.speed });
       this.pitch.hitNet(b.position.x, b.position.y, b.position.z, t.speed);
     } else if (t.what === 'line' && b === this.ball && this.phase === 'flight') {
-      const between = Math.abs(t.x) < GOAL.half;
-      const result: Result = !between ? 'wide' : t.y < GOAL.bar ? 'goal' : this.sport === 'football' && this.far ? 'two' : 'point';
-      this.settle(result, t.end);
+      this.settle(this.judge(t.x, t.y, this.far), t.end);
     }
   }
 
@@ -518,18 +620,13 @@ class Practice implements Gaa {
 
     // Aim is free until boot meets ball.
     if (this.phase === 'ready' || this.phase === 'load') {
-      const fineness = this.phase === 'load' || !roaming ? 0.55 : 1;
-      this.aim += input.look.x * fineness;
-      this.loft = clamp(this.loft + input.look.y * 0.6, 1 * DEG, 62 * DEG);
+      this.steer(dt, input, roaming);
       if (!roaming) {
-        // Side to side bends it, up and down lifts it.
-        this.curl = damp(this.curl, input.move.x, 6, dt);
-        this.loft = clamp(this.loft + input.move.y * 0.5 * dt, 1 * DEG, 62 * DEG);
         this.footing();
         this.toWorld(this.stand, p.position);
         p.position.y = this.deps.world.heightAt(p.position.x, p.position.z);
         p.yaw = this.yaw + this.facing(0);
-      } else this.curl = this.phase === 'load' ? damp(this.curl, input.move.x, 6, dt) : 0;
+      }
     }
     if (roaming) this.run(dt, input);
 
@@ -540,6 +637,7 @@ class Practice implements Gaa {
         this.sway = 0;
         if (press) {
           this.swayFrom = this.rng() * 6.28;
+          if (roaming) this.square();
           this.go('load');
         }
         break;
@@ -547,10 +645,12 @@ class Practice implements Gaa {
         this.power = Math.min(1, this.since / FILL);
         this.over = Math.max(0, this.since - FILL);
         playing.load = damp(playing.load, 1, 7, dt);
-        this.sway = SWAY * (this.drill.penalty ? 0.6 : 1) * this.power * Math.sin(this.swayFrom + this.since * 4.4);
+        this.sway = this.waver();
         playing.t += dt;
         if (!held) {
           this.power = Math.max(0.08, this.power);
+          // One last look, so that the ring shows this strike and not the frame before it.
+          this.guide();
           playing.move = this.drill.strike;
           playing.power = this.power;
           playing.t = -LEAD[this.drill.strike];
@@ -591,6 +691,59 @@ class Practice implements Gaa {
     this.hud.clear(this.phase !== 'ready' && this.phase !== 'rest');
     this.hud.power(this.phase === 'load' ? this.power : 0, this.over > STEADY);
     this.hud.wind(Math.hypot(this.flight.wind.x, this.flight.wind.z), this.aim - Math.atan2(this.flight.wind.x, this.flight.wind.z));
+  }
+
+  /** Moves the aim: mouse, drag, right stick, arrow keys and left stick all do the same thing. */
+  private steer(dt: number, input: Input, roaming: boolean): void {
+    const { look, move } = input;
+    const { penalty } = this.drill;
+    const loading = this.phase === 'load';
+    this.lookIdle = Math.abs(look.x) > 1e-4 ? 0 : this.lookIdle + dt;
+    // A thumb on glass is coarser than a mouse.
+    const fine = input.device === 'touch' ? 0.36 : 0.62;
+    // While she is running about, the same keys run.
+    const keys = !roaming || loading;
+    const bending = keys && input.run && input.device !== 'touch';
+    const x = keys && !bending ? move.x : 0;
+    const y = keys && !roaming ? move.y : 0;
+    if (bending) this.curl = clamp(this.curl + move.x * 1.8 * dt, -1, 1);
+    // A tap nudges it, holding sweeps it.
+    this.keyed = Math.abs(x) > 0.05 || Math.abs(y) > 0.05 ? this.keyed + dt : 0;
+    const pace = lerp(CREEP[0], CREEP[1], clamp(this.keyed / 0.6)) * dt;
+    if (penalty) {
+      const far = this.out(this.ball.position.z);
+      const { want } = this;
+      // The same hand moves the ring the same way across the goal from either spot.
+      want.x = clamp(want.x + look.x * fine * 14 - x * pace, -4.4, 4.4);
+      want.y = clamp(want.y + look.y * fine * 14 + y * pace * 0.7, 0.16, 3.6);
+      this.aim = Math.atan2(want.x - this.ball.position.x, far);
+      return;
+    }
+    const from = roaming ? this.toField(this.deps.state.player.position, v1).z : this.ball.position.z;
+    this.aim += look.x * (roaming && !loading ? 1 : fine) - (x * pace) / this.out(from);
+    this.loft = clamp(this.loft + look.y * 0.6 + y * 0.45 * dt, 1 * DEG, 62 * DEG);
+    if (this.turnTo !== null) {
+      if (this.lookIdle === 0 || x !== 0) this.turnTo = null;
+      else this.aim = dampAngle(this.aim, this.turnTo, 9, dt);
+    }
+  }
+
+  /** With no mouse in hand there is no way to turn while running, so drawing back the leg brings her round to the goal. */
+  private square(): void {
+    if (this.lookIdle < 0.8) return;
+    const at = this.toField(this.deps.state.player.position, v1);
+    const goal = Math.atan2(-at.x, this.halfL - at.z);
+    const off = Math.abs(Math.atan2(Math.sin(goal - this.aim), Math.cos(goal - this.aim)));
+    if (off > Math.atan2(GOAL.half, this.halfL - at.z)) this.turnTo = goal;
+  }
+
+  /** How far off line a held kick has drifted, radians. Always drawn, so it can be waited out. */
+  private waver(): number {
+    const t = this.since;
+    // A penalty stays where she put it. Only holding on too long shakes that.
+    const wide = this.drill.penalty ? 0 : SWAY * this.power;
+    const shaky = clamp((this.over - STEADY) / 1.2) * (this.drill.penalty ? 0.05 : 0.06);
+    return wide * Math.sin(this.swayFrom + t * 3.6) + shaky * (Math.sin(t * 13) + 0.6 * Math.sin(t * 21.7)) * 0.7;
   }
 
   private moveOn(): void {
@@ -674,8 +827,10 @@ class Practice implements Gaa {
   /** Running with the ball. */
   private run(dt: number, input: Input): void {
     const p = this.deps.state.player;
-    const { x: mx, y: my } = input.move;
     const free = this.phase === 'ready';
+    // Drawing back, left and right aim instead.
+    const mx = this.phase === 'load' ? 0 : input.move.x;
+    const my = input.move.y;
     const amount = Math.min(1, Math.hypot(mx, my));
     const a = this.yaw + this.aim;
     const s = Math.sin(a);
@@ -712,40 +867,59 @@ class Practice implements Gaa {
     this.ctx.events.emit('player:step', { position: p.position, surface: 'grass', speed });
   }
 
-  /** Dots along the first part of the flight. The wind is left out: judging that is the player's job. */
+  /** Dots along the first part of the flight, and a ring where it will end up. What they show is what will happen. */
   private guide(): void {
-    const on = this.phase === 'load' || (this.phase === 'ready' && this.drill.spots.length > 0);
-    if (!on) {
+    const { phase } = this;
+    if (phase === 'run' || phase === 'flight') {
       this.look.show(0);
+      this.look.ring(this.mark, 0.75);
       return;
     }
-    const power = this.phase === 'load' ? this.power : this.drill.par;
+    if (phase !== 'load' && (phase !== 'ready' || !this.drill.spots.length)) {
+      this.look.show(0);
+      this.look.ring(this.mark, 0);
+      return;
+    }
+    const power = phase === 'load' ? Math.max(0.08, this.power) : this.drill.par;
     const p = v1;
     const v = v2;
-    if (this.drill.spots.length) p.copy(this.ball.position);
-    else {
+    const { strike } = this.drill;
+    if (this.drill.spots.length) {
+      p.copy(this.ball.position);
+      if (strike === 'lift') p.y = MEET.lift[1];
+    } else {
       this.toField(this.deps.state.player.position, p);
-      p.set(p.x + Math.sin(this.aim) * 0.5, MEET[this.drill.strike][1], p.z + Math.cos(this.aim) * 0.5);
+      p.set(p.x + Math.sin(this.aim) * 0.5, MEET[strike][1], p.z + Math.cos(this.aim) * 0.5);
     }
-    this.launch(power, 0, v, v3);
+    this.launch(p, power, v, v3);
+    this.foresee(p, v, v3);
     const make = MAKES[this.sport === 'football' ? 'football' : 'sliotar'];
     const path = this.look.path;
     const dt = this.drill.penalty ? 0.0065 : 0.0125;
     for (let i = 0; i < DOTS; i++) {
       path.setXYZ(i, p.x, Math.max(0.04, p.y), p.z);
-      for (let k = 0; k < 3; k++) fly(p, v, v3, make, null, dt);
+      for (let k = 0; k < 3; k++) fly(p, v, v3, make, this.flight.wind, dt);
     }
-    this.look.show(this.phase === 'load' ? 1 : 0.5);
+    this.look.show(phase === 'load' ? 1 : 0.5);
+    this.look.ring(this.mark, 1);
   }
 
   private tips(): void {
-    const key = this.device === 'touch' ? '' : this.device === 'gamepad' ? '<kbd>X</kbd> ' : '<kbd>E</kbd> or the mouse button, ';
+    const { device, results } = this;
+    const { penalty, spots } = this.drill;
     let text = '';
-    if (this.phase === 'ready' && this.results.length < 2) {
-      if (this.device === 'touch') text = this.results.length ? 'Drag right to aim, left to bend it' : 'Hold the round button, then let go';
-      else if (this.results.length) text = this.drill.spots.length ? 'Look to aim. <kbd>A</kbd><kbd>D</kbd> bend the ball' : this.drill.tip;
-      else text = `Hold ${key}then let go`;
-      if (!this.results.length) text = `${this.drill.tip} ${text}`;
+    if (this.phase === 'ready' && results.length < 3) {
+      const hold = device === 'touch' ? 'the round button' : device === 'gamepad' ? '<kbd>X</kbd>' : '<kbd>E</kbd> or the mouse button';
+      const aim =
+        device === 'touch'
+          ? 'Slide either thumb to aim'
+          : device === 'gamepad'
+            ? 'Aim with either stick'
+            : 'Aim with the mouse or <kbd>A</kbd><kbd>D</kbd><kbd>W</kbd><kbd>S</kbd>';
+      if (!spots.length) text = results.length ? `Let go when the ring turns gold or green` : `${this.drill.tip} Hold ${hold}, aim, then let go`;
+      else if (!results.length) text = `${aim}. Hold ${hold} for power, then let go`;
+      else if (results.length === 1) text = penalty ? 'The ball goes to the ring. Bosun remembers your last corner' : 'The ring is where it will go, wind and all. Red is a miss';
+      else if (device !== 'touch') text = `${device === 'gamepad' ? '<kbd>RT</kbd> and left or right bends' : '<kbd>Shift</kbd> with <kbd>A</kbd><kbd>D</kbd> bends'} the ball`;
     }
     this.hud.tip(text);
   }
@@ -768,7 +942,8 @@ class Practice implements Gaa {
     const set = this.active ? this.today?.[this.shot] : undefined;
     const way = set ? set.way : (base > 0.01 ? Math.atan2(w.x, w.z) : 2) - this.yaw + this.veer;
     const speed = set ? set.wind : Math.min(8, base * 3.2 + this.breeze) * (0.85 + 0.3 * state.gust);
-    this.flight.wind.set(Math.sin(way) * speed, 0, Math.cos(way) * speed);
+    // It holds from the moment she lets go, so that the ring keeps its word.
+    if (!this.active || (this.phase !== 'run' && this.phase !== 'flight')) this.flight.wind.set(Math.sin(way) * speed, 0, Math.cos(way) * speed);
 
     const b = this.ball;
     if (this.active) {
@@ -804,6 +979,11 @@ class Practice implements Gaa {
     if (!this.active) this.toField(player.position, v2);
     this.crowd.update(dt, away, this.active, hush, this.active && this.phase === 'after' ? this.outcome : null, this.since, this.active ? b.position : v2);
     if (!this.crowd.here) this.crowded(false);
+    const heard = this.crowd.here ? hush : null;
+    if (heard !== this.heard) {
+      this.heard = heard;
+      this.ctx.events.emit('gaa:crowd', { position: this.toWorld(v1.set(0, 1.5, this.halfL + 5.5), new THREE.Vector3()), hush: heard });
+    }
     if (this.quiet > 3) return;
     this.toField(this.ctx.camera.position, eye);
     this.boots();
@@ -883,9 +1063,11 @@ class Practice implements Gaa {
       const right = roaming ? 0.75 : this.sport === 'football' ? 0.35 : 0.9;
       const up = this.drill.penalty ? 2.0 : 2.4;
       at.set(o.x - s * back - c * right, up, o.z - c * back + s * right);
-      const look = 0.75 + Math.sin(this.loft) * 2.1;
+      const look = this.drill.penalty ? 0.7 + this.want.y * 0.3 : 0.75 + Math.sin(this.loft) * 2.1;
       to.set(o.x + s * 13 - c * right * 0.4, look, o.z + c * 13 + s * right * 0.4);
       fov = this.phase === 'load' ? 46 : 51;
+      // In close, to see the corners.
+      if (this.drill.penalty) fov -= this.ctx.camera.aspect < 1 ? 4 : this.sport === 'football' ? 10 : 19;
       quick = roaming ? 12 : 8;
       if (this.phase === 'rest') quick = 3;
     } else if (this.outcome === 'goal') {

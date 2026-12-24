@@ -1,11 +1,15 @@
 /** The balls, the streak behind one in flight, and the dots that show where a kick is headed. */
 import * as THREE from 'three';
 import { MAKES, type Ball } from './flight';
+import type { Result } from './score';
 
 const M4 = new THREE.Matrix4();
 const ONE = new THREE.Vector3();
 const TRAIL = 44;
 export const DOTS = 26;
+const HUES: Record<Result, number> = {
+  goal: 0x3dff86, point: 0xffd62e, two: 0xff8f1f, wide: 0xff4a35, short: 0xff4a35, post: 0xff4a35, saved: 0xff4a35,
+};
 
 export class Look {
   readonly object = new THREE.Group();
@@ -22,6 +26,8 @@ export class Look {
   private dotSize = { value: 720 };
   private dotFade = { value: 0 };
   private spot: THREE.InstancedMesh;
+  private hoop: THREE.Mesh;
+  private hoopLook = { uColor: { value: new THREE.Color() }, uFade: { value: 0 } };
   private a = new THREE.Vector3();
   private b = new THREE.Vector3();
 
@@ -109,7 +115,37 @@ export class Look {
     sg.setAttribute('aDark', this.dark);
     this.spot.frustumCulled = false;
     this.spot.renderOrder = 2;
-    this.object.add(this.balls, this.trail, this.dots, this.spot);
+    // The ring: a circle, a dot in the middle and a dark edge, so it reads on net, sky and grass. Always faces the eye.
+    this.hoop = new THREE.Mesh(
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, depthTest: false,
+        uniforms: { ...this.hoopLook, uPx: this.dotSize },
+        vertexShader: /* glsl */ `varying vec2 vP;
+          void main() { vP = position.xy * 1.15; vec4 v = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+            float s = max(0.24, 0.032 * -v.z / projectionMatrix[1][1]) * 1.15;
+            v.xy += position.xy * s; gl_Position = projectionMatrix * v; }`,
+        fragmentShader: /* glsl */ `varying vec2 vP; uniform vec3 uColor; uniform float uFade;
+          void main() { float d = length(vP); float w = max(0.02, fwidth(d));
+            float band = 1.0 - smoothstep(0.11, 0.11 + w, abs(d - 0.82)); float dot0 = 1.0 - smoothstep(0.16, 0.16 + w, d);
+            float edge = max(1.0 - smoothstep(0.2, 0.2 + w * 1.5, abs(d - 0.82)), 1.0 - smoothstep(0.26, 0.26 + w * 1.5, d));
+            float ink = max(band, dot0); float a = max(ink, edge * 0.8) * uFade; if (a < 0.01) discard;
+            gl_FragColor = vec4(mix(vec3(0.01, 0.03, 0.03), uColor, ink), a); }`,
+      }),
+    );
+    this.hoop.frustumCulled = false;
+    this.hoop.renderOrder = 14;
+    this.hoop.visible = false;
+    this.object.add(this.balls, this.trail, this.dots, this.spot, this.hoop);
+  }
+
+  /** Where the ball will go, coloured as the umpire's flag would be. Red is a miss. */
+  ring(at: { x: number; y: number; z: number; result: Result }, strength: number): void {
+    this.hoop.visible = strength > 0.01;
+    if (!this.hoop.visible) return;
+    this.hoop.position.set(at.x, at.y, at.z);
+    this.hoopLook.uFade.value = strength;
+    this.hoopLook.uColor.value.setHex(HUES[at.result]);
   }
 
   /** The dots' positions, for the owner to fill, then show(). */
@@ -186,7 +222,7 @@ export class Look {
   }
 
   dispose(): void {
-    for (const o of [this.balls, this.trail, this.dots, this.spot]) {
+    for (const o of [this.balls, this.trail, this.dots, this.spot, this.hoop]) {
       o.geometry.dispose();
       (o.material as THREE.Material).dispose();
     }

@@ -5,6 +5,7 @@ import type { Input } from '../core/input';
 import { clamp, damp, dampAngle, smooth } from '../core/math';
 import type { Collider, Ctx, GameState, Life, Pastime, PubWords, Spot, Sport, StoryLine, World } from '../core/types';
 import type { Snug, Thing } from '../world/snug';
+import { Slate, SLATE_WORDS } from './slate';
 
 export interface Deps {
   state: GameState;
@@ -52,6 +53,7 @@ class Pub implements Sport {
   private been = false;
   private t = 0;
   private stops: Stop[];
+  private slate: Slate;
   private near: Stop | null = null;
   private seat: Spot | null = null;
   private satFor = 0;
@@ -71,6 +73,12 @@ class Pub implements Sport {
     const { room, words } = deps;
     this.object = room.object;
     this.colliders = room.colliders;
+    // On the gable, between the hearth and the window corner.
+    const wall = { x: -room.half[0], z: -2.13 };
+    this.slate = new Slate(ctx, new THREE.Vector3(wall.x, 1.72, wall.z), Math.PI / 2, deps.toast);
+    room.object.add(this.slate.object);
+    const { position: mid } = room;
+    const slate: Spot = { position: new THREE.Vector3(mid.x + wall.x + 1.05, mid.y, mid.z + wall.z + 0.42), yaw: -Math.PI / 2 };
     const { things } = room;
     const { more } = words;
     const at = (key: Thing, label: string, lines: () => StoryLine[], closeUp = 0, back = 0): Stop => ({
@@ -85,6 +93,18 @@ class Pub implements Sport {
         spot: room.nail, label: () => (deps.finished() ? 'Look at the photograph' : 'Look at the empty nail'), reach: 0.75,
         use: () => this.tell(deps.finished() ? more.nail.after : more.nail.before, room.nail, 6),
       }] : []),
+      {
+        spot: slate, label: 'Read the slate', reach: 0.95,
+        use: () => {
+          const { count, champion } = this.slate;
+          const key = champion ? 'all' : count ? 'some' : 'none';
+          deps.say(this.vary(`slate-${key}`, undefined, SLATE_WORDS[key]));
+          // Square on, with room below it for the words, and all of its width on a phone held upright.
+          const back = innerHeight > innerWidth ? 2.5 : 1.7;
+          const middle = new THREE.Vector3(mid.x + wall.x, mid.y + 1.6, mid.z + wall.z);
+          this.close = { at: middle, from: new THREE.Vector3(middle.x + back, middle.y + 0.06, middle.z - 0.22), left: 9 };
+        },
+      },
       { spot: things.fire, label: 'Sit by the fire', reach: REACH, use: () => this.sit(room.seats[0]!) },
       ...room.portraits.map((spot, i): Stop => {
         const face = words.portraits[i]!;
@@ -139,6 +159,7 @@ class Pub implements Sport {
       room.inside(true);
       this.reach(40);
       room.photograph(this.deps.finished());
+      this.slate.draw();
       this.ctx.events.emit('pub:in', { position: this.step.position });
       const { position, yaw } = room.things.door;
       // The spot faces the door; she comes in with her back to it.
@@ -375,6 +396,7 @@ class Pub implements Sport {
   private wantAim = new THREE.Vector3();
 
   update(dt: number, state: GameState): void {
+    this.slate.update(dt);
     if (state.inside) this.deps.room.update(dt, state);
   }
 
@@ -389,6 +411,7 @@ class Pub implements Sport {
 
   dispose(): void {
     this.stop();
+    this.slate.dispose();
     this.deps.room.dispose();
   }
 }

@@ -96,8 +96,9 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     if (surface !== 'water' && (last?.storm ?? 0) > 0.6 && rng() < 0.3) play('water', 0.05 * push, { rate: 1.3 * vary(0.2) });
   };
 
+  const pitch = pitchSounds(events, () => desk, ctx.rng('crowd'));
   const off = [
-    ...pitchSounds(events, () => desk, ctx.rng('crowd')),
+    ...pitch.off,
     events.on('place:named', () => desk?.music.onPlace()),
     events.on('pub:in', () => desk?.room.door(false)),
     events.on('pub:out', () => desk?.room.door(true)),
@@ -277,6 +278,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
         ambience.update(state, hush);
         if (!state.inside) nearby.update(state, hush);
         room.update(state);
+        pitch.update();
       }
       // Black screen: the key turns, the door gives, and somebody climbs.
       const kindle = state.cinematic && state.player.gesture === 'kindle';

@@ -116,6 +116,8 @@ export class Bank {
     step('drip', 4); step('weed', 3); step('pool', 1); step('timber', low ? 2 : 4); step('whale-fall', 1); step('flock', 1); step('ribbons', 1);
     // Whatever lives in the hills and the trees.
     for (const [kind, n] of BEASTS) for (let i = 0; i < (low ? 1 : n); i++) add(kind, high, () => dsp.animal(kind, high, rng));
+    add('murmur', plain, () => dsp.murmur(low ? 6 : 10, plain, rng));
+    for (const [kind, n] of [['cheer', low ? 4 : 7], ['ohh', low ? 3 : 5]] as const) for (let i = 0; i < n; i++) add(kind, plain, () => dsp.animal(kind, plain, rng));
     for (const k of ['boot', 'ash', 'football', 'sliotar', 'hands'] as const) step(k, 3);
     for (const k of ['oar', 'pull', 'lap'] as const) step(k, low ? 3 : 4);
     for (const k of ['post', 'net', 'referee', 'shutter', 'knock', 'fingers'] as const) step(k, 1);

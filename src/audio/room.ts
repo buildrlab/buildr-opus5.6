@@ -51,14 +51,14 @@ export class Room {
         this.fire = { level, pan: side };
       }
     }
-    this.fire?.level.gain.setTargetAtTime(on ? 0.16 * near(spots?.fire, 4) : 0, t, on ? 0.3 : 0.1);
+    this.fire?.level.gain.setTargetAtTime(on ? 0.22 * near(spots?.fire, 6) : 0, t, on ? 0.3 : 0.1);
     if (!on) return;
     this.fire?.pan.pan.setTargetAtTime(pan(spots?.fire, -0.3), t, 0.2);
-    if (t > this.nextEmber) { this.nextEmber = t + 1.5 + 5 * rng(); mixer.play('ember', 0.12 * near(spots?.fire, 4) * (0.5 + rng()), { pan: pan(spots?.fire, -0.3), rate: 0.8 + 0.4 * rng(), room: 0.2 }); }
+    if (t > this.nextEmber) { this.nextEmber = t + 1.5 + 5 * rng(); mixer.play('ember', 0.12 * near(spots?.fire, 6) * (0.5 + rng()), { pan: pan(spots?.fire, -0.3), rate: 0.8 + 0.4 * rng(), room: 0.2 }); }
     // Laid down a little ahead, so that the clock keeps better time than the picture does.
     if (this.nextTick < t - 1) this.nextTick = t;
     while (this.nextTick < t + 0.2) {
-      mixer.play(this.tock ? 'tock' : 'tick', 0.15 * near(spots?.clock, 5), { delay: Math.max(0, this.nextTick - t), pan: pan(spots?.clock, 0.4), room: 0.3 });
+      mixer.play(this.tock ? 'tock' : 'tick', 0.17 * near(spots?.clock, 8), { delay: Math.max(0, this.nextTick - t), pan: pan(spots?.clock, 0.4), room: 0.3 });
       this.tock = !this.tock;
       this.nextTick += SWING;
     }

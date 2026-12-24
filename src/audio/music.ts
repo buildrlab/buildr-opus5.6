@@ -400,6 +400,7 @@ export class Music {
     return out;
   }
 
+  private polka = false;
   /** After a slow one, a quick one. */
   private slowLast = true;
 
@@ -422,7 +423,11 @@ export class Music {
       const tune = TUNES.find((t) => t.name === ours)!;
       return playSet([{ ...tune, kind: 'row' }], { band: this.band('row'), times: 2 }, rng);
     }
-    if (this.mood === 'match' || this.mood === 'pub') return this.session(rng() < 0.4 ? 'polka' : rng() < 0.5 ? 'reel' : 'jig', 1.04);
+    if (this.mood === 'match' || this.mood === 'pub') {
+      // There is only the one polka, so never twice running.
+      this.polka = !this.polka && rng() < 0.4;
+      return this.session(this.polka ? 'polka' : rng() < 0.5 ? 'reel' : 'jig', 1.04);
+    }
     // Mostly the old tunes. Every third time the keepers' own, so nobody forgets it before the end.
     if (n % 3 === (this.lit === 0 ? 1 : 2)) return this.keepers(Math.floor(n / 3));
     if (this.mood === 'still') return this.session('air', 0.96);

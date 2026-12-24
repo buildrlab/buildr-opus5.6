@@ -613,6 +613,32 @@ export function* parlour(sr: number, rnd: Random): Render {
   return chans;
 }
 
+/** People talking a little way off. No words: only the tune that words go to. */
+export function* murmur(seconds: number, sr: number, rnd: Random): Render {
+  const over = 0.8, out = new Float32Array(Math.floor((seconds + over) * sr));
+  const vowels = [[700, 1150], [480, 1750], [320, 2150], [500, 900], [350, 800], [560, 1450]] as const;
+  for (let who = 0; who < 7; who++) {
+    const f = [108, 196, 128, 214, 118, 262, 186][who]!, loud = 0.5 + 0.5 * rnd();
+    let t = rnd() * 1.4;
+    while (t < seconds + over - 0.4) {
+      const words = 4 + Math.floor(rnd() * 7), asks = rnd() < 0.3;
+      for (let k = 0; k < words && t < seconds + over - 0.35; k++) {
+        const u0 = k / words, stress = rnd() < 0.35 ? 1.25 : 0.85, long = (0.11 + 0.09 * rnd()) * stress;
+        const a = vowels[Math.floor(rnd() * 6)]!, b = vowels[Math.floor(rnd() * 6)]!;
+        const pitch = f * (1.12 - 0.22 * u0 + (asks && k === words - 1 ? 0.35 : 0)) * (0.9 + 0.12 * stress);
+        yield* cry(out, sr, rnd, t, {
+          seconds: long, rough: 0.12, breath: 0.12, slope: 1.05, hz: (u) => pitch * (1.04 - 0.08 * u), env: (u) => bump(u, 0.3, 0.45),
+          throat: (u) => [[a[0] + (b[0] - a[0]) * u, 110, 1], [a[1] + (b[1] - a[1]) * u, 170, 0.5], [2700, 300, 0.12]],
+        }, loud * stress);
+        if (rnd() < 0.4) burst(out, sr, rnd, t + long, 2600 + 1800 * rnd(), 1, 0.012, 0.12 * loud);
+        t += long * (0.95 + 0.25 * rnd());
+      }
+      t += 0.5 + 2 * rnd();
+    }
+  }
+  return normalise([loopable(out, Math.floor(over * sr))], 0.8);
+}
+
 export type Loop = 'noise' | 'surf' | 'rain' | 'fire';
 export function* loop(kind: Loop, seconds: number, sr: number, rnd: Random): Render {
   const over = Math.floor(sr * 1.2);
@@ -785,7 +811,7 @@ const bump = (u: number, attack: number, release: number) => smooth(0, attack, u
 export type Animal =
   | 'bark' | 'yip' | 'whine' | 'howl' | 'pant' | 'gull' | 'gullfar' | 'lark' | 'sheep' | 'lamb' | 'seal' | 'puffin' | 'gannet'
   | 'wader' | 'curlew' | 'dolphin' | 'whale' | 'corncrake' | 'raven' | 'wings'
-  | 'whinny' | 'nicker' | 'snort' | 'huff' | 'stag' | 'deer' | 'goat' | 'fox' | 'eagle' | 'owl' | 'whoop' | 'robin' | 'finch' | 'pigeon';
+  | 'whinny' | 'nicker' | 'snort' | 'huff' | 'stag' | 'deer' | 'goat' | 'fox' | 'eagle' | 'owl' | 'cheer' | 'ohh' | 'whoop' | 'robin' | 'finch' | 'pigeon';
 
 export function* animal(kind: Animal, sr: number, rnd: Random): Render {
   const v = (spread: number) => 1 + (rnd() * 2 - 1) * spread;
@@ -1053,6 +1079,21 @@ export function* animal(kind: Animal, sr: number, rnd: Random): Render {
         env: (u) => bump(u, hup ? 0.1 : 0.14, hup ? 0.3 : 0.45),
         throat: (u) => hup ? [[620, 130, 1], [1180, 170, 0.6], [2600, 300, 0.2]]
           : [[330 + 430 * smooth(0.05, 0.4, u) - 330 * smooth(0.6, 1, u), 130, 1], [2150 - 950 * smooth(0.05, 0.45, u) - 350 * smooth(0.6, 1, u), 190, 0.6], [2800, 320, 0.2]],
+      });
+      break;
+    }
+    case 'cheer': case 'ohh': {
+      // One of eleven people: a man, a woman or a child, with the whole of their coat behind it.
+      const glad = kind === 'cheer', who = rnd(), f = (who < 0.45 ? 205 : who < 0.8 ? 330 : 440) * v(0.12), size = who < 0.45 ? 1 : who < 0.8 ? 1.13 : 1.26;
+      const seconds = (glad ? 1.25 : 0.95) * v(0.25), top = 0.18 + 0.12 * rnd();
+      out = make(seconds + 0.2);
+      yield* cry(out, sr, rnd, 0.01, {
+        seconds, rough: glad ? 0.3 : 0.12, breath: glad ? 0.14 : 0.2, slope: glad ? 0.7 : 1,
+        hz: (u) => f * (glad ? 0.95 + 0.42 * smooth(0, top, u) - 0.4 * smooth(0.55, 1, u) : 1.12 + 0.1 * smooth(0, 0.15, u) - 0.42 * smooth(0.2, 1, u)),
+        env: (u) => bump(u, glad ? 0.1 : 0.16, glad ? 0.5 : 0.6),
+        // Yeah, and oh.
+        throat: (u) => glad ? [[(320 + 400 * smooth(0, 0.22, u)) * size, 130, 1], [(2250 - 500 * smooth(0, 0.3, u)) * size, 200, 0.7], [2900 * size, 320, 0.3]]
+          : [[(560 - 190 * smooth(0.3, 1, u)) * size, 110, 1], [(920 - 170 * smooth(0.3, 1, u)) * size, 130, 0.6], [2700 * size, 300, 0.07]],
       });
       break;
     }

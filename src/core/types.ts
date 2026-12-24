@@ -184,7 +184,20 @@ export interface GameEvents {
   'gaa:post': { position: THREE.Vector3; speed: number };
   'gaa:net': { position: THREE.Vector3; speed: number };
   'gaa:whistle': { position: THREE.Vector3 };
+  /** How the people at the wall are taking it: chatting, holding their breath, or following the ball. Sent when it changes; null when they have gone home. */
+  'gaa:crowd': { position: THREE.Vector3; hush: 'easy' | 'still' | 'watch' | null };
   'gaa:score': { position: THREE.Vector3; kind: 'point' | 'two' | 'goal' | 'wide' | 'saved' };
+  /** Road bowling: the iron leaves her hand, hits the road, runs on it (every tenth of a second while it does) and stops. */
+  'bowls:throw': { position: THREE.Vector3; power: number };
+  'bowls:bounce': { position: THREE.Vector3; speed: number };
+  'bowls:roll': { position: THREE.Vector3; speed: number; road: boolean };
+  'bowls:home': { position: THREE.Vector3; throws: number; record: boolean };
+  /** The Púca's ride: taken hold of, a fairy light ridden through or missed, thrown, and back where it began. */
+  'puca:take': { position: THREE.Vector3 };
+  'puca:light': { position: THREE.Vector3; index: number; clean: boolean; streak: number };
+  'puca:miss': { position: THREE.Vector3 };
+  'puca:thrown': { position: THREE.Vector3; wet: boolean };
+  'puca:home': { position: THREE.Vector3; best: boolean };
   /** A place's Irish name has come up in big letters. */
   'place:named': { position: THREE.Vector3 };
   /** The shutter. `kind` is the animal that went into the album, if any; `first` when its page was empty. */

@@ -204,6 +204,32 @@ const CUT_BODY: Key[] = [
   [0.55, 0.05, 0, 0, 0.03, 0, 0.4, 0.3],
   [0.9, 0, 0, 0, 0, 0, 0, 0],
 ];
+/* Road bowling. The arm goes up, right round behind and through by the hip, off a leap at the end of the run. */
+//                    time   across up    fwd    pitch  roll   turn   twist
+const BOWL_BODY: Key[] = [
+  [-1.0, 0, 0, 0, 0.05, 0, 0, 0],
+  [-0.5, 0, 0.02, 0, 0.0, 0, 0, -0.1],
+  [-0.3, 0, 0.17, 0, -0.14, 0.03, -0.35, -0.45],
+  [-0.12, 0, 0.05, 0.02, 0.1, 0.05, -0.3, -0.5],
+  [0, 0.02, -0.1, 0.05, 0.42, 0.08, 0.05, 0.05],
+  [0.12, 0.02, -0.1, 0.06, 0.46, 0.06, 0.25, 0.4],
+  [0.35, 0, -0.03, 0.03, 0.2, 0.02, 0.2, 0.3],
+  [0.8, 0, 0, 0, 0, 0, 0, 0],
+];
+//                    time   left hand, weight          right hand, weight
+const BOWL_ARMS: Key[] = [
+  [-1.0, 0.1, 1.12, 0.36, 1, -0.12, 1.12, 0.36, 1],
+  [-0.5, 0.2, 1.22, 0.42, 1, -0.18, 1.34, 0.4, 1],
+  [-0.36, 0.42, 1.32, 0.4, 1, -0.26, 1.86, 0.16, 1],
+  [-0.23, 0.5, 1.3, 0.34, 1, -0.36, 1.66, -0.4, 1],
+  [-0.12, 0.52, 1.2, 0.3, 1, -0.36, 1.02, -0.6, 1],
+  [-0.04, 0.52, 1.08, 0.1, 1, -0.31, 0.66, -0.2, 1],
+  [0, 0.5, 1.02, -0.02, 1, -0.28, 0.6, 0.2, 1],
+  [0.08, 0.5, 0.98, -0.16, 1, -0.2, 0.96, 0.62, 1],
+  [0.2, 0.48, 0.96, -0.2, 1, -0.1, 1.5, 0.5, 1],
+  [0.45, 0.4, 0.94, -0.06, 1, -0.1, 1.42, 0.38, 1],
+  [0.85, 0.3, 0.9, 0.08, 0, -0.28, 0.95, 0.12, 0],
+];
 const CARRY_ASH = [-0.24, 0.97, 0.3, 0.2, 0.1, 0.97, 0, 1, -0.1];
 const LOW_ASH = [-0.06, 0.8, 0.4, 0.2, -0.76, 0.62, 1, 0, -0.3];
 const HIGH_ASH = [-0.24, 1.12, 0.16, -0.2, 0.9, 0.2, 0.3, 0.2, -0.9];
@@ -391,6 +417,15 @@ export class BallPlay {
         w[AT.footR] = stay;
         return;
       }
+      case 'bowl': {
+        curve(BOWL_BODY, t, w, AT.hx);
+        curve(BOWL_ARMS, t, w, AT.handL);
+        for (const i of WEIGHTS) w[i] = clamp(w[i]);
+        // Drawn back a little further, the harder it is to be thrown.
+        w[AT.pitch] += 0.12 * load * (t < -0.5 ? 1 : 0);
+        w[AT.nod] = -0.1 + 0.25 * smooth(-0.2, 0, t) * (1 - smooth(0.1, 0.4, t));
+        return;
+      }
       case 'cheer': {
         const up = smooth(0, 0.25, t) * (1 - smooth(1.5, 2.0, t));
         const pump = Math.sin(t * 11) * 0.07 * up;
@@ -505,6 +540,10 @@ export class BallPlay {
       g.set(p[AT.handL], p[AT.handL + 1] + 0.06, p[AT.handL + 2] + 0.04);
       x.lerp(g, this.atHand);
       x.y += 0.2 * Math.sin(Math.PI * this.atHand);
+    } else if (play.move === 'bowl') {
+      // Between both hands until the arm goes up, then in the right.
+      const k = smooth(-0.56, -0.42, play.t);
+      x.set(lerp((p[AT.handL] + p[AT.handR]) / 2, p[AT.handR], k), lerp((p[AT.handL + 1] + p[AT.handR + 1]) / 2, p[AT.handR + 1] - 0.06, k), p[AT.handR + 2] + 0.05);
     } else {
       x.set(
         (p[AT.handL] + p[AT.handR]) / 2,

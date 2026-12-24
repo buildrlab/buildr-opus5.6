@@ -1,11 +1,11 @@
 // Records the real built game, sound engine and all, in lock-step with the test bot. Needs dist/ and test/bot.js. Writes /tmp/r/<out>.wav and .json.
-// node demo/audio.listen.mjs seed seconds [second to mount a pony, -1 for the pitch, -2 for the session after the end, -3 to row, -4 to play the bodhrán, -5 to ride the race and then hear the trial's whistles] [out] [effects volume 0..1] [seconds to listen to the title first, or for the bodhrán the share of strokes to leave out]
+// node demo/audio.listen.mjs seed seconds [second to mount a pony, -1 for the pitch, -2 for the session after the end, -3 to row, -4 to play the bodhrán, -5 to ride the race and then hear the trial's whistles, -6 to walk in and out of the pub, -7 the same after the ending] [out] [effects volume 0..1] [seconds to listen to the title first, or for the bodhrán the share of strokes to leave out]
 import { createRequire } from 'module'; import fs from 'fs';
 const {chromium}=createRequire(import.meta.url)('playwright');const H=new URL('..',import.meta.url).pathname;
 const [seed,secs,rideAt='0',out='live',fx='1',wait='0']=process.argv.slice(2);
 const b=await chromium.launch({args:['--allow-file-access-from-files']});const p=await b.newPage({viewport:{width:320,height:180}});
 p.on('pageerror',e=>console.log('ERR',e.message.slice(0,300)));p.on('console',m=>console.log('>',m.text().slice(0,200)));
-if(+rideAt===-2)await p.addInitScript(s=>localStorage.setItem('skerrylight:save:'+s,JSON.stringify({v:1,lit:5,pages:[],braziers:[],seconds:900,finished:true})),seed);
+if(+rideAt===-2||+rideAt===-7)await p.addInitScript(s=>localStorage.setItem('skerrylight:save:'+s,JSON.stringify({v:1,lit:5,pages:[],braziers:[],seconds:900,finished:true})),seed);
 await p.goto(`file://${H}dist/index.html?still&quality=low#${seed}`);await p.waitForFunction(()=>window.__sk&&__sk.audio.ready(),null,{timeout:100000});
 await p.evaluate(fs.readFileSync(H+'test/bot.js','utf8'));
 const r=await p.evaluate(async([secs,rideAt,fx,wait])=>{
@@ -13,10 +13,10 @@ const r=await p.evaluate(async([secs,rideAt,fx,wait])=>{
  window.AudioContext=class{constructor(){ac=new OfflineAudioContext(2,secs*44100,44100);return ac}};
  const heard=[];const ev=k.ctx.events,e0=ev.emit.bind(ev);
  ev.emit=(n,x)=>{if(n==='wildlife:call'&&/dolphin|shark|seal/.test(x.kind)||!/boat:stroke|player:step|pony:step|music:beat|wildlife|dog:|ui:|player:(jump|land|splash)|weather/.test(n))heard.push([+(ac?.currentTime??0).toFixed(2),n,x?.speed??x?.power??x?.name??x?.index??x?.kind??'']);return e0(n,x)};
- const slack=rideAt===-4?wait:0;if(slack)wait=0;const go=()=>document.querySelector(rideAt===-5?'[data-a=race]':rideAt===-4?'[data-a=bodhran]':rideAt===-3?'[data-a=sea]':rideAt===-2?'[data-a=continue]':rideAt<0?'[data-a=pitch]':'[data-a=fresh]').click();if(wait)await k.audio.start();else go();await new Promise(r=>setTimeout(r,200));
+ const slack=rideAt===-4?wait:0;if(slack)wait=0;const go=()=>document.querySelector(rideAt===-5?'[data-a=race]':rideAt===-4?'[data-a=bodhran]':rideAt===-3?'[data-a=sea]':rideAt===-2||rideAt===-7?'[data-a=continue]':rideAt===-6?'[data-a=fresh]':rideAt<0?'[data-a=pitch]':'[data-a=fresh]').click();if(wait)await k.audio.start();else go();await new Promise(r=>setTimeout(r,200));
  k.audio.setVolume(1,1,fx);const fr=[];const log=()=>console.log('t',Math.round(ac.currentTime),s.lit,game.finished);let phase=0,until=0,last=null;const dt=1/20;
  const frame=()=>{const t=ac.currentTime;const q=s.player;if(wait&&t>=wait&&!k.gone){k.gone=true;go()}if(t%60<dt)log();
-  if(rideAt&&phase===0&&t>rideAt&&!s.cinematic&&!ui.reading&&q.grounded&&!q.riding){const y=life.ponies.near(q.position,1e4);if(y){const o=y.position??y.object?.position??y.root?.position;if(!o)throw Error('pony keys '+Object.keys(y));q.position.set(o.x+1.5,k.world.heightAt(o.x+1.5,o.z),o.z);phase=1;until=t+3}}
+  if(rideAt>0&&phase===0&&t>rideAt&&!s.cinematic&&!ui.reading&&q.grounded&&!q.riding){const y=life.ponies.near(q.position,1e4);if(y){const o=y.position??y.object?.position??y.root?.position;if(!o)throw Error('pony keys '+Object.keys(y));q.position.set(o.x+1.5,k.world.heightAt(o.x+1.5,o.z),o.z);phase=1;until=t+3}}
   else if(phase===1&&q.riding){phase=2;until=t+35}
   else if(phase===2&&(t>until&&q.riding)){input.press('use');phase=3}
   // Finished: stand in the pub's yard for the session.
@@ -32,6 +32,15 @@ const r=await p.evaluate(async([secs,rideAt,fx,wait])=>{
     k.rig.yaw=yaw;sc.y=1;sc.run=t>40&&t<70;
     const say=ui.promptNow??'';if(/pot/.test(say)&&t%1<dt){input.press('use');k.done=true}if(back&&/ashore/.test(say)&&t%1<dt)input.press('use');
     if(t%10<dt)console.log('boat',Math.round(t),b.position.x|0,b.position.z|0,b.speed.toFixed(1),say)}
+  }else if(rideAt<=-6){
+   // To the step, in, about the room, out again, twice.
+   const d=game.pastimes.find(x=>x.id==='pub').sport;input.script??={x:0,y:0,run:false,jumpHeld:false,shield:false};const c=t%60;
+   if(rideAt===-6&&t>4&&!k.set){k.set=true;s.lit=3;for(const l of Object.values(s.lights).slice(0,3))l.lit=1}
+   if(t>8&&!s.inside&&!d.active&&c<14){q.position.copy(d.step.position);q.position.x+=Math.sin(d.step.yaw)*1.2;q.position.z+=Math.cos(d.step.yaw)*1.2}
+   if(Math.abs(c-14)<dt/2)d.use();
+   input.script.y=c>17&&c<20?1:0;input.script.x=c>20&&c<22?1:0;
+   if(Math.abs(c-46)<dt/2&&s.inside){k.outs=(k.outs??0)+1;d.go('out')}
+   if(t%5<dt)console.log('pub',t.toFixed(0),'inside',!!s.inside,'lit',s.lit,'cin',s.cinematic,q.position.x.toFixed(0),q.position.y.toFixed(0),q.position.z.toFixed(0),'band',d.deps.finished())
   }else if(rideAt===-5){
    const d=game.pastimes.find(x=>x.id==='race').sport,ps=k.ctx.camera;input.script??={x:0,y:1,run:true,jumpHeld:false,shield:false};
 if(d.active&&d.phase==='race'){const c=d.course.at(d.s+14,0,q.position.clone()),a=Math.atan2(c.x-q.position.x,c.z-q.position.z)-d.yaw;input.script.x=-Math.sin(a);input.script.run=!d.blown}

@@ -8,8 +8,9 @@ export interface Play {
   /**
    * address: standing over a ball. carry: running with it. kick: off the ground. punt: from the hands.
    * swing: from the hand with the hurley. lift: up off the grass and struck. cut: a sideline ball. cheer, rue: afterwards.
+   * bowl: road bowling, underarm off a run, with the arm swung right round. It has no use for `sport`.
    */
-  move: 'address' | 'carry' | 'kick' | 'punt' | 'swing' | 'lift' | 'cut' | 'cheer' | 'rue';
+  move: 'address' | 'carry' | 'kick' | 'punt' | 'swing' | 'lift' | 'cut' | 'cheer' | 'rue' | 'bowl';
   /** Seconds from the moment boot or ash meets ball: negative before it. For the others, seconds since it began. */
   t: number;
   /** 0..1 how far the leg or the hurley is drawn back while the button is held. */
