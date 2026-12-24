@@ -9067,9 +9067,11 @@ vec3 aurora(vec3 d) {
       if (run > 0.0) {
         vec2 mid = p - dp * (near + 0.5 * run);
         float broad = 0.35 + 1.1 * textureLod(tNoise, mid * 0.36 + t, max(0.0, fine - 2.0)).r;
+        // low down each step is long, and rays finer than its samples would ripple
+        float soften = max(fine, log2(max(length(dp) * run * 0.425 * TEX, 1.0)) - 1.6);
         for (int k = 0; k < 4; k++) {
           float back = near + run * (float(k) + 0.5) * 0.25, u = (x - back * dx) / 1.7, e = clamp((float(i) - back) / float(AURORA), 0.0, 1.0);
-          float thin = textureLod(tNoise, (p - dp * back) * 1.7 - t * 2.3, fine).r;
+          float thin = textureLod(tNoise, (p - dp * back) * 1.7 - t * 2.3, soften).r;
           u = 1.0 - min(1.0, u * u);
           // Some rays reach higher than their neighbours.
           float light = u * u * run * 0.25 * broad * (0.4 + 2.08 * thin * thin) * exp(-e * (3.9 - 2.4 * thin)) * smoothstep(0.0, 0.10, e);
