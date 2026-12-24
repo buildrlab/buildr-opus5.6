@@ -4,6 +4,7 @@ import type { EventBus } from './events';
 import type { Input } from './input';
 import type { Rng } from './rng';
 import type { Play } from '../gaa/play';
+import type { Rig } from '../life/rig';
 
 export type Quality = 'low' | 'medium' | 'high';
 export type LightId = 'strand' | 'moor' | 'cliff' | 'tide' | 'summit';
@@ -109,6 +110,8 @@ export interface PlayerState {
   drum?: Drumming | null;
   /** True while the player holds up the camera. */
   camera?: boolean;
+  /** Having her own picture taken: she waves to whoever holds the camera. */
+  posing?: boolean;
   /** The currach, while she is out in it. `position` is then the boat's. */
   boat?: Afloat | null;
 }
@@ -193,7 +196,8 @@ export interface GameEvents {
   'gaa:whistle': { position: THREE.Vector3 };
   /** How the people at the wall are taking it: chatting, holding their breath, or following the ball. Sent when it changes; null when they have gone home. */
   'gaa:crowd': { position: THREE.Vector3; hush: 'easy' | 'still' | 'watch' | null };
-  'gaa:score': { position: THREE.Vector3; kind: 'point' | 'two' | 'goal' | 'wide' | 'saved' };
+  /** `theirs`: an islander took it and she was in goal. */
+  'gaa:score': { position: THREE.Vector3; kind: 'point' | 'two' | 'goal' | 'wide' | 'saved'; theirs?: boolean };
   /** Road bowling: the iron leaves her hand, hits the road, runs on it (every tenth of a second while it does) and stops. */
   'bowls:throw': { position: THREE.Vector3; power: number };
   'bowls:bounce': { position: THREE.Vector3; speed: number };
@@ -498,10 +502,21 @@ export interface People {
   talk(id: PersonId | null): void;
   /** Hands and head, for as long as a line of theirs is up. */
   speak(id: PersonId, seconds: number): void;
+  /** Hands one of them over, to be placed and posed by somebody else until `back`. Null if they have not come, or are busy. */
+  borrow?(id: PersonId): Borrowed | null;
   /** Tadhg against Bosun, on foot. `done` when both are there. */
   race?(to: THREE.Vector3, done: () => void): void;
   /** The ewe Packie is short of: where she strayed to, and whether she is coming along behind the dog. Null `at` puts her away. */
   ewe?: { position: THREE.Vector3; stray(at: THREE.Vector3 | null): void; lead(on: boolean): void };
+}
+
+export interface Borrowed {
+  readonly rig: Rig;
+  /** Against the keeper's own height. */
+  readonly tall: number;
+  /** Every frame: where they stand now, once the bones are set. */
+  stand(at: THREE.Vector3, yaw: number, dt: number): void;
+  back(): void;
 }
 
 /** The animals the album has a page for. */

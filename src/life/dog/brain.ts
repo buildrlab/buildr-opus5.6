@@ -360,7 +360,7 @@ export class DogBrain {
       return;
     }
     // A camera! He knows what to do about those.
-    const posing = P.camera && gap < 12 && !this.aloft && (this.cmd.do === 'follow' || this.cmd.do === 'lead' || this.cmd.do === 'sit');
+    const posing = (P.camera || P.posing) && gap < 12 && !this.aloft && (this.cmd.do === 'follow' || this.cmd.do === 'lead' || this.cmd.do === 'sit');
     this.poseT = posing ? this.poseT + dt : 0;
     if (posing && this.poseT > 0.35) {
       const c = this.ctx.camera.position;

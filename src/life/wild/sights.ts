@@ -66,11 +66,11 @@ export class Sights {
           ? 0.15
           : this.kind === 'otter'
             ? 0.3
-          : this.kind === 'seal'
-            ? 0.75
-            : this.kind === 'shark'
-              ? 1.2
-              : Infinity;
+            : this.kind === 'seal'
+              ? 0.75
+              : this.kind === 'shark'
+                ? 1.2
+                : Infinity;
     if (y < this.tide - under || size < 0.3) return;
     this.see(this.kind, x, y + up * size, z, long * size);
   };

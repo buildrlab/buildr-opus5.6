@@ -299,6 +299,8 @@ export class KeeperMotion {
   /** Something alive worth a look, and how far off it is. */
   readonly sight = new THREE.Vector3();
   sightFar = Infinity;
+  /** Where the camera is, for when she has her picture taken. */
+  readonly lens = new THREE.Vector3();
   private glanceT = 1;
   private glance: 'ahead' | 'dog' | 'beast' = 'ahead';
   private glanceN = 0;
@@ -351,8 +353,9 @@ export class KeeperMotion {
     let on = 0;
     let y = 0;
     let x = 0;
-    if (this.glance !== 'ahead' && !busy && !st.cinematic) {
-      const t = this.toLocal(this.glance === 'dog' ? this.dogHead : this.sight, v3);
+    const posing = !!st.player.posing;
+    if ((this.glance !== 'ahead' || posing) && !busy && !st.cinematic) {
+      const t = this.toLocal(posing ? this.lens : this.glance === 'dog' ? this.dogHead : this.sight, v3);
       y = Math.atan2(t.x, t.z);
       x = -Math.atan2(t.y - 1.58, Math.hypot(t.x, t.z));
       // Not over the shoulder: that far round, the way ahead matters more.
@@ -699,6 +702,15 @@ export class KeeperMotion {
     }
     for (const k of ['lx', 'ly', 'lz', 'twist', 'lean'] as const)
       this.springs[k].freq = this.toss >= 0 ? 7 : k === 'twist' || k === 'lean' ? 2 : 2.6;
+    if (P.posing && this.gesture === 'none' && this.speed < 0.4) {
+      // Waves, and now and then lets the arm rest.
+      const k = smooth(0.0, 0.25, Math.sin(this.time * 0.9)) * 0.9 + 0.1;
+      W.lw = k;
+      W.lx = 0.34 + 0.09 * Math.sin(this.time * 9);
+      W.ly = 1.66;
+      W.lz = 0.16;
+      W.headPitch -= 0.04;
+    }
     // Stooping into a strong headwind
     if (this.gesture === 'none' && wind > 0.35 && this.speed < 0.4 && P.shield < 0.1) {
       const k = smooth(0.35, 0.8, wind) * smooth(0.45, 0.9, st.gust);

@@ -120,6 +120,32 @@ const OCCLUSION = /* glsl */ `
   }
 `;
 
+/** A long lens: whatever is nearer or farther than the thing in focus goes soft. Only while a photograph is being framed. */
+const LENS = /* glsl */ `
+  varying vec2 vUv;
+  uniform sampler2D tMap; uniform sampler2D tDepth; uniform vec2 uTexel; uniform vec2 uRange; uniform float uFocus; uniform float uMost;
+  float soft(vec2 uv) {
+    float d = texture2D(tDepth, uv).r * 2.0 - 1.0;
+    float z = 2.0 * uRange.x * uRange.y / (uRange.y + uRange.x - d * (uRange.y - uRange.x));
+    return clamp(abs(z - uFocus) / z * 1.25 - 0.10, 0.0, 1.0) * (z < uFocus ? -1.0 : 1.0);
+  }
+  void main() {
+    float here = soft(vUv), most = abs(here);
+    vec3 sum = min(texture2D(tMap, vUv).rgb, vec3(24.0));
+    float n = 1.0;
+    for (int i = 0; i < 72; i++) {
+      float r = sqrt((float(i) + 0.5) / 72.0), a = float(i) * 2.39996;
+      vec2 uv = vUv + vec2(cos(a), sin(a)) * r * uMost * uTexel;
+      float s = soft(uv);
+      // Something sharp does not spill onto what is behind it, but something soft in front does.
+      float reach = s < 0.0 ? -s : min(s, most);
+      float w = smoothstep(r - 0.12, r + 0.04, reach);
+      sum += min(texture2D(tMap, uv).rgb, vec3(24.0)) * w; n += w;
+    }
+    gl_FragColor = vec4(sum / n, 1.0);
+  }
+`;
+
 const OCCLUSION_BLUR = /* glsl */ `
   varying vec2 vUv;
   uniform sampler2D tMap; uniform vec2 uStep;
@@ -249,6 +275,11 @@ export class Post {
     shadows: new THREE.Color(0.47, 0.5, 0.53), highlights: new THREE.Color(0.52, 0.5, 0.48),
   };
 
+  /** For photographs: how soft the rest goes, 0..1, and how far off the subject is in metres. */
+  readonly lens = { blur: 0, focus: 4 };
+  private lensPass: THREE.ShaderMaterial | null = null;
+  private lensTarget: THREE.WebGLRenderTarget | null = null;
+
   private target: THREE.WebGLRenderTarget;
   private chain: THREE.WebGLRenderTarget[] = [];
   private ups: THREE.WebGLRenderTarget[] = [];
@@ -357,7 +388,8 @@ export class Post {
     const f = this.final.uniforms;
     if (this.quality !== 'low') this.drawShafts(camera, state, world, dt);
     this.drawOcclusion(camera);
-    f.tMap.value = this.target.texture;
+    f.tMap.value = this.throughLens(camera).texture;
+    f.uOcclusion.value = this.occlusion ? 1 - 0.7 * Math.min(1, this.lens.blur * 3) : 0;
     f.tBloom.value = this.ups[0].texture;
     f.tShafts.value = this.shaftTarget.texture;
     f.uTexel.value.set(1 / this.width, 1 / this.height);
@@ -374,6 +406,30 @@ export class Post {
     this.quad.material = this.final;
     renderer.setRenderTarget(null);
     renderer.render(this.quadScene, this.quadCamera);
+  }
+
+  private throughLens(camera: THREE.PerspectiveCamera): THREE.WebGLRenderTarget {
+    const { blur, focus } = this.lens;
+    if (blur < 0.01) {
+      this.lensTarget?.dispose();
+      this.lensTarget = null;
+      return this.target;
+    }
+    this.lensPass ??= material(LENS, {
+      tMap: { value: null }, tDepth: { value: null }, uTexel: { value: new THREE.Vector2() }, uRange: { value: new THREE.Vector2() },
+      uFocus: { value: 4 }, uMost: { value: 1 },
+    });
+    this.lensTarget ??= new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.lensTarget.setSize(this.width, this.height);
+    const u = this.lensPass.uniforms;
+    u.tMap.value = this.target.texture;
+    u.tDepth.value = this.target.depthTexture;
+    u.uTexel.value.set(1 / this.width, 1 / this.height);
+    u.uRange.value.set(camera.near, camera.far);
+    u.uFocus.value = focus;
+    u.uMost.value = blur * this.height * 0.024;
+    this.pass(this.lensPass, this.lensTarget);
+    return this.lensTarget;
   }
 
   private drawShafts(camera: THREE.PerspectiveCamera, state: GameState, world: World, dt: number): void {

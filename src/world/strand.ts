@@ -53,19 +53,44 @@ export class Strand {
     });
   }
 
-  /** Straps of kelp thrown over one another, or a tangle of bladderwrack. */
+  /** One ribbon lying on the sand: it wanders, lifts a little where it crosses itself, and `wide` gives its half width along the way. */
+  private ribbon(b: Builder, r: () => number, g: (x: number, z: number) => number, from: { x: number; z: number; a: number }, long: number, seg: number, wide: (t: number) => number, lift: number) {
+    let { x, z, a } = from, turn = (r() - 0.5) * 0.5;
+    const L = long / seg, wave = r() * 6.28;
+    let p: number[] | null = null, m: number[] | null = null, q: number[] | null = null;
+    for (let s = 0; s <= seg; s++) {
+      const t = s / seg, W = wide(t), c = Math.cos(a), d = Math.sin(a), up = lift + 0.012 * (1 + Math.sin(s * 1.1 + wave)), ruff = Math.min(0.012, W * 0.35) * Math.sin(s * 2.3 + wave);
+      const u = [x - d * W, g(x - d * W, z + c * W) + up + ruff, z + c * W], v = [x + d * W, g(x + d * W, z - c * W) + up - ruff, z - c * W], mid = [x, g(x, z) + up + W * 0.22, z];
+      if (p && m && q) {
+        const sh = 0.86 + 0.28 * r();
+        b.quad(m, mid, u, p, sh * 1.08); b.quad(q, v, mid, m, sh * 0.92);
+      }
+      p = u; q = v; m = mid;
+      if (s === seg) break;
+      x += c * L; z += d * L;
+      turn = turn * 0.7 + (r() - 0.5) * 0.42; a += turn;
+    }
+    return { x, z, a };
+  }
+
+  /** Oarweed torn off with its stalk and all its fingers, or a tangle of bladderwrack. */
   private weed(b: Builder, r: () => number, g: (x: number, z: number) => number, line: number) {
-    const n = 2 + Math.floor(r() * (2 + 4 * line)), kelp = r() < 0.55;
+    const fine = this.reach > 45, kelp = r() < 0.45;
+    const n = kelp ? 1 + Math.floor(r() * (1 + 1.6 * line)) : 3 + Math.floor(r() * (3 + 3 * line));
     for (let k = 0; k < n; k++) {
-      b.set(Surf.Wood, kelp ? [0x4a3413, 0x5c4218, 0x3b3a16][k % 3] : [0x2c2a10, 0x3d3514, 0x473a12][k % 3]);
-      let a = r() * 6.28, x = (r() - 0.5) * 0.5, z = (r() - 0.5) * 0.5;
-      const w = kelp ? 0.035 + r() * 0.035 : 0.02, L = kelp ? 0.24 : 0.12, seg = kelp ? 5 : 4;
-      let p: number[] | null = null, q: number[] | null = null;
-      for (let s = 0; s <= seg; s++) {
-        const t = s / seg, W = w * (0.5 + Math.sin(Math.min(1, t + 0.15) * 2.9)), c = Math.cos(a), d = Math.sin(a), up = 0.012 + 0.012 * k + (kelp ? 0.03 : 0.02) * Math.abs(Math.sin(s * 2.1 + k));
-        const u = [x - d * W, g(x - d * W, z + c * W) + up, z + c * W], v = [x + d * W, g(x + d * W, z - c * W) + up + 0.008, z - c * W];
-        if (p && q) b.quad(q, v, u, p, 0.8 + 0.4 * r());
-        p = u; q = v; x += c * L; z += d * L; a += (r() - 0.5) * 1.3;
+      b.set(Surf.Wood, kelp ? [0x33260f, 0x3f2d12, 0x2a2811][k % 3] : [0x221f0c, 0x2e2910, 0x3a300f][k % 3]);
+      const from = { x: (r() - 0.5) * 0.5, z: (r() - 0.5) * 0.5, a: r() * 6.28 };
+      if (kelp) {
+        const palm = 0.034 + r() * 0.02, lift = 0.006 + 0.014 * k;
+        const end = this.ribbon(b, r, g, from, 0.3 + r() * 0.3, fine ? 6 : 3, (t) => 0.007 + palm * Math.max(0, t - 0.72) * 3.2, lift);
+        const f = 4 + Math.floor(r() * 3);
+        for (let i = 0; i < f; i++) {
+          const o = i / (f - 1) - 0.5;
+          this.ribbon(b, r, g, { x: end.x - Math.sin(end.a) * o * -palm * 1.4, z: end.z + Math.cos(end.a) * o * -palm * 1.4, a: end.a - o * 0.9 }, 0.32 + r() * 0.36, fine ? 8 : 4, (t) => 0.015 * (0.75 + 0.6 * Math.sin(t * 2.6)) * (1 - t ** 4 * 0.92), lift + 0.004 * i);
+        }
+      } else {
+        const end = this.ribbon(b, r, g, from, 0.14 + r() * 0.12, fine ? 4 : 3, () => 0.008, 0.006 + 0.005 * k);
+        for (const o of [-0.5, 0.45]) this.ribbon(b, r, g, { ...end, a: end.a + o }, 0.1 + r() * 0.12, fine ? 4 : 2, (t) => 0.009 * (1 - 0.6 * t), 0.008 + 0.005 * k);
       }
     }
   }

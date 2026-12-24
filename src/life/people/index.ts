@@ -4,7 +4,7 @@
  * is somebody else's business: this is only their bodies and their days.
  */
 import * as THREE from 'three';
-import type { Afloat, Ctx, GameState, People as Asked, World } from '../../core/types';
+import type { Afloat, Borrowed, Ctx, GameState, People as Asked, World } from '../../core/types';
 import { people as story, type PersonId } from '../../story/people';
 import { dressed } from '../festive';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../rig';
@@ -51,6 +51,8 @@ export class Islander {
   s = 0;
   way: Way | null = null;
   readonly parts: Record<string, THREE.Object3D> = {};
+  /** Somebody else has them just now. */
+  lent = false;
   greet = -1;
   /** What they are rowing, and whether they are at home when they are not. */
   boat: Afloat | null = null;
@@ -320,6 +322,42 @@ export class People implements Asked {
     p.line = seconds;
     p.said = 0;
     p.round++;
+  }
+
+  borrow(id: PersonId): Borrowed | null {
+    const p = this.list.find((o) => o.id === id);
+    if (!p?.here || p.lent || p.talking || !this.last) return null;
+    if (!p.body) this.make(p);
+    const { folk, scale } = p.body!;
+    p.lent = true;
+    p.greet = -1;
+    p.line = 0;
+    folk.mouth.visible = false;
+    for (const toe of ['toeL', 'toeR']) folk.rig.get(toe).rotation.x = 0;
+    const things = Object.values(p.parts);
+    for (const o of things) o.visible = false;
+    let time = 0;
+    return {
+      rig: folk.rig,
+      tall: scale,
+      stand: (at, yaw, dt) => {
+        time += dt;
+        folk.root.visible = true;
+        folk.root.position.copy(at);
+        folk.root.rotation.y = p.yaw = yaw;
+        p.position.copy(at);
+        folk.gaze.update(dt, time + p.n * 7.3, 0, 0, 0.5);
+        folk.hair.time.value = time;
+      },
+      back: () => {
+        p.lent = false;
+        for (const o of things) o.visible = true;
+        p.position.copy(p.place.at);
+        p.yaw = p.place.yaw;
+        p.body!.place(p.position, p.yaw);
+        p.enter('work');
+      },
+    };
   }
 
   race(to: THREE.Vector3, done: () => void): void {
@@ -642,7 +680,7 @@ export class People implements Asked {
         }
       }
       // In a race he runs on, though she stayed behind at the start.
-      const near = p.here && (p.state === 'race' || eye < (p.body ? SEEN : MAKE));
+      const near = p.here && (p.lent || p.state === 'race' || eye < (p.body ? SEEN : MAKE));
       if (near && !p.body && !busy) {
         this.make(p);
         busy = true;
@@ -654,7 +692,7 @@ export class People implements Asked {
       b.folk.root.visible = near;
       for (const k in p.parts) if (p.parts[k].parent === this.object) p.parts[k].visible = near;
       if (p.parts.top && this.time - this.stolen < 45) p.parts.top.visible = false;
-      if (!near) continue;
+      if (!near || p.lent) continue;
       if (!was) b.place(p.position, p.yaw);
       p.t += dt;
       p.notice(dt, this.time, gap, free && !this.talker);

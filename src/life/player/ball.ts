@@ -622,6 +622,10 @@ export class BallPlay {
         this.feet(0.25, 0.03, -0.25, 0.03, 0.12 + 0.2 * hop, 0.12 + 0.2 * hop);
         const y = 0.98 + 0.05 * hop + 0.08 * load;
         this.hands([0.46 + 0.03 * lean, y, 0.36], [-0.46 + 0.03 * lean, y, 0.36]);
+        if (play.sport === 'hurling') {
+          this.ash([-0.4 + 0.03 * lean, y, 0.34, -0.25, 0.62, 0.6, 0.3, -0.5, 0.8]);
+          this.oneHand();
+        }
         return;
       }
       case 'dive': {
@@ -634,6 +638,11 @@ export class BallPlay {
         w[AT.roll] = -0.12 * s * k;
         w[AT.nod] = -0.25 * k;
         this.hands([0.14, lerp(1.2, 1.93, k), lerp(0.36, 0.14, k)], [-0.14, lerp(1.2, 1.93, k), lerp(0.36, 0.14, k)]);
+        if (play.sport === 'hurling') {
+          // The stick goes ahead of her, held well down it.
+          this.ash([-0.12, lerp(1.02, 1.34, k), lerp(0.34, 0.2, k), 0.06, lerp(0.6, 1, k), lerp(0.6, 0.08, k), 0, -0.1, 1]);
+          this.oneHand();
+        }
         // The one underneath is on the side she goes to.
         const bend = 0.3 * k;
         this.feet(0.1, s > 0 ? 0.16 * k : -0.04, -0.1, s > 0 ? -0.04 : 0.16 * k, 0.7 * k, 0.7 * k);

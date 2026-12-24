@@ -294,7 +294,8 @@ export class Folk {
 
   private listen(): void {
     const { events } = this.ctx;
-    events.on('gaa:score', ({ kind }) => {
+    events.on('gaa:score', ({ kind, theirs }) => {
+      if (theirs) return;
       const f = this.step('goal');
       if (!f) return;
       if (kind === 'saved' && !this.kept.twist.includes(f.id)) this.kept.twist.push(f.id);

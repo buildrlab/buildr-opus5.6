@@ -46,7 +46,7 @@ export class Asides {
       if (position.distanceTo(state.player.position) < reach) this.want(id);
     });
     ctx.events.on('photo:taken', ({ first }) => first && this.want(this.full() ? 'albumFull' : 'album', 90));
-    ctx.events.on('gaa:score', ({ kind }) => this.want(kind));
+    ctx.events.on('gaa:score', ({ kind, theirs }) => !theirs && this.want(kind));
     ctx.events.on('brazier:lit', ({ index }) => index > 0 && this.want('fire'));
   }
 

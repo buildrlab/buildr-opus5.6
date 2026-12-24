@@ -296,6 +296,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
       keeper.dogHead.copy(dog.headWorld);
       keeper.sight.copy(roam.sight);
       keeper.sightFar = roam.sightFar;
+      keeper.lens.copy(ctx.camera.position);
       keeper.holding = toy.state === 'hand' || toy.tossed >= 0;
       keeper.charge = toy.charge;
       keeper.toss = toy.tossed;

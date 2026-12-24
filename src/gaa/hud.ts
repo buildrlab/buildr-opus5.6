@@ -7,8 +7,11 @@ import type { Sport } from './play';
 export type HudAsk = { drill: number } | 'swap' | 'leave';
 
 const SHOUT: Record<Result, string> = {
-  goal: 'Goal!', point: 'Over the bar', two: 'Two points!', wide: 'Wide', short: 'Dropped short', saved: 'Saved by Bosun', post: 'Off the post',
+  goal: 'Goal!\n3 points', point: 'Over the bar\n1 point', two: 'Two points!\nFrom outside the arc', wide: 'Wide', short: 'Dropped short', saved: 'Saved by Bosun', post: 'Off the post',
 };
+
+/** Goals, a dash and points, as every scoreboard in the country has it, with what they come to for those who are new to it. */
+const tally = (t: Tally) => `${t.goals}-${String(t.points).padStart(2, '0')}${t.goals ? `<small>${t.goals * 3 + t.points}</small>` : ''}`;
 
 export class Hud {
   readonly root = document.createElement('div');
@@ -52,7 +55,7 @@ export class Hud {
     });
     this.onKey = (e) => {
       if (!this.open || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (/^Digit[1-7]$/.test(e.code)) this.asks.push({ drill: Number(e.code[5]) - 1 });
+      if (/^Digit[1-9]$/.test(e.code)) this.asks.push({ drill: Number(e.code[5]) - 1 });
       if (e.code === 'KeyC' && this.result) void this.send();
       if (e.code === 'KeyX') this.asks.push('leave');
     };
@@ -64,6 +67,11 @@ export class Hud {
     this.open = on;
     this.asks.length = 0;
     this.root.classList.toggle('on', on);
+  }
+
+  /** She is between the posts. */
+  goalie(yes: boolean): void {
+    this.root.classList.toggle('goalie', yes);
   }
 
   /** Leaves only the score and the wind while a ball is being struck. */
@@ -121,17 +129,26 @@ export class Hud {
     const next = (now + 1) % names.length;
     this.keys = device === 'keyboard';
     this.bar = names.map((n, i) => `<button class="small${i === now ? ' now' : ''}" data-ask="${i}" aria-pressed="${i === now}">${key(String(i + 1), i === next ? 'A' : '')}${n}</button>`).join('')
-      + `<button class="small swap" data-ask="swap">${key('Q', 'Y')}${sport === 'football' ? 'Take the hurley' : 'Take the football'}</button>`
+      + `<button class="small swap" data-ask="swap">${key('Q', 'Y')}${sport === 'football' ? 'Switch to hurling' : 'Switch to football'}</button>`
       + `<button class="small swap" data-ask="leave">${key('X', 'B')}Leave</button>`;
     this.drawBar();
   }
 
   score(title: string, t: Tally, dots: Result[], total: number): void {
     this.el.title.textContent = title;
-    this.el.score.textContent = `${t.goals}-${String(t.points).padStart(2, '0')}`;
-    this.el.score.setAttribute('aria-label', `${t.goals} goals and ${t.points} points`);
+    this.el.score.innerHTML = tally(t);
+    this.el.score.setAttribute('aria-label', `${t.goals} goals and ${t.points} points, ${t.goals * 3 + t.points} in all`);
     const mark = (r?: Result) => `<i class="${r ?? ''}"></i>`;
     this.el.dots.innerHTML = total ? Array.from({ length: total }, (_, i) => mark(dots[i])).join('') : '';
+  }
+
+  /** Keeping goal: how many she has stopped, and a mark for each. */
+  saves(title: string, results: Result[], total: number): void {
+    const n = results.filter((r) => r !== 'goal').length;
+    this.el.title.textContent = title;
+    this.el.score.textContent = `${n} saved`;
+    this.el.score.removeAttribute('aria-label');
+    this.el.dots.innerHTML = Array.from({ length: total }, (_, i) => `<i class="${results[i] ? (results[i] === 'goal' ? 'wide' : 'goal') : ''}"></i>`).join('');
   }
 
   /** The shoot-out: goals each, and a row of kicks for each side. Five to begin with, more if it comes to it. */
@@ -173,7 +190,7 @@ export class Hud {
     if (sum === this.board) return;
     this.board = sum;
     this.el.title.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-    this.el.score.innerHTML = `<span class="pair"><b>You</b>${line(hers)}<em></em>${line(theirs)}<b>Islanders</b></span>`;
+    this.el.score.innerHTML = `<span class="pair"><b>You</b><span>${tally(hers)}</span><em></em><span>${tally(theirs)}</span><b>Islanders</b></span>`;
     this.el.score.setAttribute('aria-label', `You ${line(hers)}, islanders ${line(theirs)}`);
     this.el.dots.innerHTML = left < 0 ? '' : Array.from({ length: 4 }, (_, i) => `<i class="${i < left ? 'point' : 'wide'}"></i>`).join('');
   }
@@ -209,7 +226,10 @@ export class Hud {
   }
   say(text: string, kind: string, hold: number): void {
     const e = this.el.shout;
-    e.textContent = text;
+    // Anything after a new line goes underneath, smaller.
+    const [head, under] = text.split('\n');
+    e.textContent = head;
+    if (under) e.append(Object.assign(document.createElement('small'), { textContent: under }));
     e.className = `g-shout ${kind}`;
     void e.offsetWidth; // starts the animation again
     e.classList.add('on');

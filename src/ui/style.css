@@ -189,7 +189,10 @@ select { font: inherit; font-size: 16px; color: var(--foam); background: #0b1d24
 
 .photo-layer { align-items: end; justify-items: center; pointer-events: none; animation: none !important; }
 .photo { pointer-events: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; margin: var(--safe); padding: 12px 18px; background: rgb(7 20 25 / 0.68); border-radius: 4px; }
-.photo input { width: 170px; }
+.photo .dials { flex-basis: 100%; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; }
+.photo .dials label { display: flex; align-items: center; gap: 9px; white-space: nowrap; }
+.photo input { width: 130px; }
+.photo .more { display: none; }
 .photo .note { margin: 0; flex-basis: 100%; text-align: center; }
 .photographing .hud, .photographing .low, .photographing .bars, #ui:has(.pattern-layer) .bars, .photographing .touch button { visibility: hidden; }
 
@@ -240,9 +243,13 @@ select { font: inherit; font-size: 16px; color: var(--foam); background: #0b1d24
   .chart { margin-top: 14px; }
 }
 @media (max-width: 600px) {
-  .photo { display: grid; grid-template-columns: auto 1fr 1fr; gap: 10px 14px; }
-  .photo input { width: 100%; grid-column: 2 / -1; }
-  .photo .main { grid-column: 1 / 3; }
+  .photo { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; padding: 10px; }
+  .photo .dials { grid-column: 1 / -1; display: none; grid-template-columns: 1fr; gap: 6px; }
+  .photo.open .dials { display: grid; }
+  .photo .dials label { justify-content: space-between; }
+  .photo .dials :is(input, select) { width: 62%; }
+  .photo .more { display: block; }
+  .photo button { padding-inline: 8px; }
   .photo .note { grid-column: 1 / -1; }
 }
 @media (max-height: 480px) { h1 { font-size: 64px; } .title .note { display: none; } .menu h2 { display: none; } [data-device='touch'] .low { bottom: 12vh; width: min(460px, 50%); } }
@@ -291,3 +298,11 @@ p.kit small { display: block; font-size: 14px; line-height: 1.2; opacity: 0.8; }
 .sofar .full i { background: var(--lamp); }
 @media (max-width: 600px) { .sofar ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; } .sofar { margin-top: 12px; } }
 @media (max-height: 480px) { .sofar { margin-top: 8px; } .sofar p { font-size: 17px; margin-bottom: 3px; } .sofar p b { font-size: 19px; } .sofar li { font-size: 14px; } .sofar ul { gap: 4px 16px; } }
+@media (max-height: 480px) {
+  .photo { padding: 8px 12px; margin: 8px; gap: 7px 9px; }
+  .photo .dials { display: none; }
+  .photo.open .dials { display: flex; }
+  .photo .more { display: block; }
+  .photo .note { display: none; }
+  .photo.open .note { display: none; }
+}

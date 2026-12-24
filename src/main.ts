@@ -19,6 +19,7 @@ import { create as createPub } from './pub';
 import { create as createRace } from './race';
 import { create as createTrial } from './trial';
 import { Album, KINDS, PAGES } from './game/album';
+import { distanceAhead, filmFor, type Sky } from './game/studio';
 import { putOn, worn } from './game/colours';
 import { Game } from './game/game';
 import { share as shareOf } from './game/ledger';
@@ -33,7 +34,7 @@ import { create as createPuca } from './puca';
 import { Finds, rebury } from './finds';
 import { Folk, forget } from './folk';
 import { story } from './story';
-import { picture, Ui } from './ui/ui';
+import { picture, Ui, type PhotoDials } from './ui/ui';
 import './ui/style.css';
 import { create as createWorld } from './world';
 import { makeSnug } from './world/snug';
@@ -222,7 +223,7 @@ async function start(): Promise<void> {
   game.dogTaken = () => folk.busy || finds.atWork || life.toy?.state === 'mouth';
   game.marks = () => ({ ...folk.marks(), dug: finds.marks() });
 
-  const moods = (world.object?.userData as { moods?: { hold: boolean; readonly shower: number } } | undefined)?.moods;
+  const moods = (world.object?.userData as { moods?: { hold: boolean; readonly shower: number; pose(m: Exclude<Sky, 'as'>): void; ask(m: null): void } } | undefined)?.moods;
   const finds = new Finds(ctx, {
     world, life, state, offer: (o) => game.offer(o), read: (card) => game.show(card), say: (lines) => ui.say(lines), toast: (text) => ui.toast(text),
     free: () => game.free && !folk.busy && !game.guided && (life.toy?.state ?? 'none') === 'none',
@@ -524,6 +525,25 @@ async function start(): Promise<void> {
     }
     let fov = 45;
     let last = state.time;
+    let blur = 0;
+    let sky: Sky = 'as';
+    const print = filmFor(post);
+    const bodies = [state.player.position, state.dog.position, ...(life.people?.list.map((p) => p.position) ?? [])];
+    /** Steps round in front of her, and she waves. Or back to her own eyes. */
+    const face = (on: boolean) => {
+      state.player.posing = on;
+      state.player.camera = !on;
+      const p = state.player.position;
+      const { yaw: hers } = state.player;
+      const high = state.player.riding ? 1.1 : 0;
+      const off = on ? 0.32 : 0;
+      at.copy(p).setY(p.y + (on ? 1.42 : 1.55) + high);
+      if (on) at.x += Math.sin(hers + off) * (2.9 + high), at.z += Math.cos(hers + off) * (2.9 + high);
+      yaw = on ? hers + off + Math.PI : hers;
+      // The panel is along the bottom, so the two of them go above it.
+      pitch = on ? -0.19 : 0;
+      fov = 45;
+    };
     input.captureMouse = true;
     rig.play((_, position, target) => {
       const dt = clamp(state.time - last, 0, 0.05);
@@ -542,12 +562,17 @@ async function start(): Promise<void> {
       at.y = Math.max(at.y, Math.max(world.heightAt(at.x, at.z), state.tide) + 0.4);
       position.copy(at);
       target.copy(at).add(ahead);
+      post.lens.blur = blur;
+      if (blur) post.lens.focus = damp(post.lens.focus, distanceAhead(at, ahead, state.player.posing ? bodies : bodies.slice(1), world.heightAt, state.tide), 7, dt);
       const seen = album.focus(lens);
-      ui.focus(seen?.kind ?? null, seen?.far ?? false, !!seen && !!album.shots[seen.kind]);
+      ui.focus(state.player.posing ? null : seen?.kind ?? null, seen?.far ?? false, !!seen && !!album.shots[seen.kind]);
       return fov;
     });
     closePhoto = () => {
-      photographing = state.player.camera = false;
+      photographing = state.player.camera = state.player.posing = false;
+      post.lens.blur = 0;
+      print('as');
+      if (sky !== 'as') moods?.ask(null);
       game.weather.day = day;
       game.weather.stormOverride = null;
       ui.root.classList.remove('photographing');
@@ -568,13 +593,27 @@ async function start(): Promise<void> {
     };
     const tools = {
       day, storm: state.storm, seed,
-      set: (v: { day: number; storm: number }) => {
+      set: (v: PhotoDials) => {
+        if (v.sky !== sky) {
+          sky = v.sky;
+          if (sky === 'as') moods?.ask(null);
+          else moods?.pose(sky);
+          // Some of it only comes at its own hour, and none of it in a gale.
+          if (sky !== 'as') v.storm = 0;
+          if (sky === 'aurora' && v.day > 0.15 && v.day < 0.85) v.day = 0.94;
+          if (sky === 'mist' && (v.day < 0.26 || v.day > 0.4)) v.day = 0.29;
+          if (sky === 'shower' && (v.day < 0.3 || v.day > 0.72)) v.day = 0.62;
+        }
         game.weather.day = v.day;
         game.weather.stormOverride = v.storm;
+        blur = v.blur;
+        print(v.film);
+        return v;
       },
+      face,
       save: () => {
         draw(0);
-        return savePostcard(canvas, seed);
+        return savePostcard(canvas, seed, state.christmas ? 'Nollaig shona, from Inishfan' : undefined);
       },
       take: takePhoto,
       album: () => openAlbum(() => {

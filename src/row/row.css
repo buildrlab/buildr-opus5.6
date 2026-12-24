@@ -46,3 +46,5 @@
   #ui .w-ring { bottom: calc(var(--safe) + 46px); width: 78px; height: 78px; margin-left: -39px; }
 }
 @media (prefers-reduced-motion: reduce) { .w-ring.hit, .w-ring.miss { animation: none; } }
+/* The ring takes any tap: the walking buttons would only sit on top of the result. */
+#ui:has(.rowing.on) .touch > button { visibility: hidden; }

@@ -64,7 +64,7 @@ const FULL_STEPS = 4;
 /** Metres carried for each of the four steps the rules allow. Generous. */
 const STEP = 2.3;
 const FILL = 0.95;
-const OUT = 20;
+export const OUT = 20;
 const FORM = [
   [0, 33],
   [-12, 26],
@@ -106,7 +106,7 @@ export class Match {
   private last: Body | null = null;
   private shot: Body | null = null;
   private air = 0;
-  private cleared = true;
+  cleared = true;
   private next: 0 | 1 = 0;
   private pressT = -1;
   private wasHeld = true;
@@ -292,7 +292,15 @@ export class Match {
       add(this.score[team], result);
       host.flag(result);
       host.shout(
-        team ? (result === 'goal' ? 'A goal for them' : 'A point for them') : result === 'goal' ? 'Goal!' : 'Over the bar',
+        team
+          ? result === 'goal'
+            ? 'A goal for them'
+            : 'A point for them'
+          : result === 'goal'
+            ? 'Goal!\n3 points'
+            : result === 'two'
+              ? 'Two points!\nFrom outside the arc'
+              : 'Over the bar\n1 point',
         team ? 'wide' : result,
         1.8,
       );
@@ -365,8 +373,13 @@ export class Match {
     this.since = 0;
     const d = this.total(0) - this.total(1);
     const line = (t: 0 | 1) => `${this.score[t].goals}-${String(this.score[t].points).padStart(2, '0')}`;
+    const sum = (a: 0 | 1, b: 0 | 1) => `${this.total(a)} points to ${this.total(b)}`;
     this.host.shout(
-      d > 0 ? `You win, ${line(0)} to ${line(1)}` : d < 0 ? `They win, ${line(1)} to ${line(0)}` : `A draw, ${line(0)} each`,
+      d > 0
+        ? `You win, ${line(0)} to ${line(1)}\n${sum(0, 1)}`
+        : d < 0
+          ? `They win, ${line(1)} to ${line(0)}\n${sum(1, 0)}`
+          : `A draw\n${this.total(0)} points each`,
       'note',
       5,
     );
@@ -444,7 +457,7 @@ export class Match {
       if (this.pressT > 0.2 && !this.charge && !busy) {
         if (this.cleared) this.windUp();
         else {
-          this.tip = 'Bring it out past the 20 metre line first';
+          this.tip = 'Follow the dots out first, then you can shoot';
           this.pressT = 0.21;
         }
       }
@@ -480,7 +493,7 @@ export class Match {
         else if (this.steps > FULL_STEPS - 1) this.tip = 'tap';
       }
       pace = Math.min(pace, input.run ? 6.1 : 5.3);
-      if (!this.cleared && !this.tip) this.tip = 'Bring it out past the 20 metre line';
+      if (!this.cleared && !this.tip) this.tip = 'Follow the dots away from goal, then turn and attack';
     } else {
       this.charge = false;
       this.pressT = -1;
@@ -568,7 +581,11 @@ export class Match {
       return;
     }
     this.host.emit('gaa:whistle', { position: v.set(this.her.x, 1.6, this.her.z) });
-    this.host.shout('Too many steps', 'wide', 1.5);
+    this.host.shout(
+      this.ash ? 'Too many steps\nFour, then hop it on the stick' : 'Too many steps\nFour, then tap it on your toe',
+      'wide',
+      1.5,
+    );
     this.dead(1, null, 1.4);
   }
 

@@ -279,7 +279,7 @@ class Rowing implements Sport {
       if (time < best) localStorage.setItem(KEY + this.ctx.seed, time.toFixed(2));
     } catch { /* Private windows keep nothing. */ }
     hud.shout(['First home!', 'Second', 'Third, but home'][this.finished - 1]);
-    hud.tip(`${clock(time)}, with ${this.most} clean strokes together. ${time < best ? (best < Infinity ? `Your best yet, by ${(best - time).toFixed(1)} seconds.` : 'That is the time to beat.') : `Your best is ${clock(best)}.`}`);
+    hud.tip(`${clock(time)}, with ${this.most} clean strokes together. ${time < best ? (best - time < 0.05 ? 'As near your best as makes no difference.' : best < Infinity ? `Your best yet, by ${(best - time).toFixed(1)} seconds.` : 'That is the time to beat.') : `Your best is ${clock(best)}.`}`);
     say([won
       ? { text: "Sorcha is looking at her own oars as if they said something.", hold: 4 }
       : { text: 'Your hands are in ribbons. You would do it again this minute.', hold: 4 }]);

@@ -5,7 +5,7 @@ interface Downloads {
 const PLACE = 'Inishfan';
 
 /** Prints the current view as a postcard and hands it to the viewer. Returns what to tell them. */
-export async function savePostcard(view: HTMLCanvasElement, seed: string): Promise<string> {
+export async function savePostcard(view: HTMLCanvasElement, seed: string, words = PLACE): Promise<string> {
   const w = 1800;
   const margin = 54;
   const inner = w - margin * 2;
@@ -22,7 +22,7 @@ export async function savePostcard(view: HTMLCanvasElement, seed: string): Promi
   g.textBaseline = 'middle';
   g.font = "italic 50px 'Fell', Georgia, serif";
   const line = margin + h + 68;
-  g.fillText(PLACE, margin, line);
+  g.fillText(words, margin, line);
   g.textAlign = 'right';
   g.font = "34px 'Fell', Georgia, serif";
   g.fillText(`Skerrylight, chart ${seed}`, w - margin, line);
@@ -46,6 +46,16 @@ export async function keep(blob: Blob, name: string): Promise<string> {
       if (!downloads) return 'Photographs cannot be saved here. Use your own screenshot.';
       await downloads.save({ filename: name, data: blob });
       return 'Kept.';
+    }
+    // On a phone it goes to whoever she wants to send it to.
+    const file = new File([blob], name, { type: blob.type });
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file] });
+        return 'Sent.';
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') return 'Not sent.';
+      }
     }
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);

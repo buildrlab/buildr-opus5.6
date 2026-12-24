@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { smooth as soft } from '../core/math';
-import type { Collider, Ctx, World } from '../core/types';
+import type { Borrowed, Collider, Ctx, World } from '../core/types';
 import { KICK_ARMS, KICK_BODY, PUNT_ARMS, PUNT_BODY, SWING_BODY, stick, curve, type Key } from '../life/player/ball';
 import { Figure, Hold } from '../life/player/figure';
 import { RUN_UP } from './duel';
@@ -438,6 +438,8 @@ export interface Taker {
   /** Which way the eyes go beforehand and the hips at the end, -1..1 to the left as the field has it. */
   glance: number;
   hips: number;
+  /** A sliotar, to be lifted and struck with the hurley. */
+  ash: boolean;
   /** Seconds since it was settled, and if they are pleased with it. Null until then. */
   after: number | null;
   glad: boolean;
@@ -465,6 +467,8 @@ export interface Runner {
 /** The run, metres, and where each boot lands on the way in, counted back from the last step. */
 const RUN = 3.9;
 const PACE = 1.02;
+/** Seconds before a hurling penalty is struck that the taker bends for it. */
+const PICK = 0.92;
 //                     time   ankle: across up fwd   toes
 const TAKER_LEG: Key[] = [
   [-0.24, -0.1, 0.24, -0.5, 0.9],
@@ -478,9 +482,9 @@ const TAKER_LEG: Key[] = [
 const kicking = new Float32Array(8);
 
 class Fan {
-  readonly rig = new Rig(KEEPER_BONES);
+  readonly rig: Rig;
   readonly root = new THREE.Group();
-  private figure = new Figure(this.rig);
+  private figure: Figure;
   private L = new Hold();
   private R = new Hold();
   private up = 0;
@@ -495,8 +499,13 @@ class Fan {
     readonly look: Look,
     private n: number,
     readonly sit: boolean,
+    /** Somebody else's bones, for one who is only visiting: `root` then says where they should be, and holds nothing. */
+    guest?: Rig,
   ) {
+    this.rig = guest ?? new Rig(KEEPER_BONES);
+    this.figure = new Figure(this.rig);
     this.root.scale.setScalar(look.tall);
+    if (guest) return;
     if (look.child) this.rig.get('head').scale.setScalar(1.22);
     this.root.add(this.rig.bones[0]);
   }
@@ -760,8 +769,56 @@ class Fan {
     }
   }
 
+  /** What the body is at while taking a hurling penalty. */
+  readonly runner: Runner = {
+    x: 0,
+    z: 0,
+    yaw: 0,
+    speed: 0,
+    ash: true,
+    move: 'run',
+    t: 0,
+    carrying: false,
+    solo: -1,
+    eyes: new THREE.Vector3(),
+  };
+  /** Walks in, bends, lifts and strikes. The way the shoulders come round is the way it is going. */
+  private lift(dt: number, time: number, k: Taker): void {
+    const { runner, look } = this;
+    const { t } = k;
+    const near = soft((t + RUN_UP) / (RUN_UP - PICK));
+    const yaw = -1.25 * soft((t + RUN_UP) / 0.45) + 0.42 * k.hips * soft((t + 0.75) / 0.35);
+    const [mx, , mz] = MEET.swing;
+    const [px, pz] = [mx * look.tall, mz * look.tall];
+    const from = 2 * (1 - near);
+    const [x, z] = [runner.x, runner.z];
+    runner.x = k.spot.x - px * Math.cos(yaw) - pz * Math.sin(yaw) + 0.25 * from;
+    runner.z = k.spot.z + px * Math.sin(yaw) - pz * Math.cos(yaw) - from;
+    runner.yaw = yaw * (1 - 0.7 * soft((t - 0.5) / 0.6));
+    const jumped = t < -RUN_UP;
+    runner.speed = jumped || dt <= 0 || t > -0.4 ? 0 : Math.hypot(runner.x - x, runner.z - z) / dt;
+    if (k.after !== null && t > 0.9) {
+      runner.move = k.glad ? 'cheer' : 'rue';
+      runner.t = k.after;
+    } else if (t > -0.5) {
+      runner.move = 'swing';
+      runner.t = t;
+    } else if (t > -PICK) {
+      runner.move = 'pick';
+      runner.t = t + PICK;
+    } else runner.move = 'run';
+    // Up at the corner while waiting, down at the ball, then after it.
+    if (jumped) runner.eyes.set(k.glance * 3, 1, k.spot.z + 20.5);
+    else runner.eyes.copy(k.spot);
+    this.play(dt, time, runner);
+  }
+
   /** Stands over it, runs in and kicks. The same kick as the keeper's own. */
   take(dt: number, time: number, k: Taker): void {
+    if (k.ash) {
+      this.lift(dt, time, k);
+      return;
+    }
     const { rig, root, look, L, R } = this;
     const { t } = k;
     const u = clamp((t + RUN_UP) / (RUN_UP - 0.1));
@@ -891,6 +948,8 @@ export class Supporters {
     private shape: { length: number; width: number },
     private world: World,
     private toWorld: (l: THREE.Vector3, out: THREE.Vector3) => THREE.Vector3,
+    /** Which way the field lies. */
+    private turned: number,
   ) {
     this.object.name = 'supporters';
     this.object.visible = false;
@@ -905,7 +964,8 @@ export class Supporters {
   private hurleys: THREE.InstancedMesh | null = null;
   /** Puts the hurleys in the hands of whoever is playing with one. */
   private arm(): void {
-    const on = [...this.team].filter(([, { runner }]) => runner.ash);
+    const on = [...this.team].map(([fan, { runner }]) => ({ fan, runner })).filter(({ runner }) => runner.ash);
+    if (this.out?.taker.ash) on.push({ fan: this.out.fan, runner: this.out.fan.runner });
     if (!on.length) {
       if (this.hurleys) this.hurleys.visible = false;
       return;
@@ -923,7 +983,7 @@ export class Supporters {
     const { hurleys } = this;
     hurleys.visible = true;
     hurleys.count = on.length;
-    on.forEach(([fan, { runner }], i) => {
+    on.forEach(({ fan, runner }, i) => {
       const { ash } = fan;
       const along = v.fromArray(ash, 3).normalize();
       const face = w.fromArray(ash, 6);
@@ -974,6 +1034,17 @@ export class Supporters {
   private dyed: number[] = [];
 
   private out: { fan: Fan; at: THREE.Vector3; yaw: number; taker: Taker } | null = null;
+  private guest: { fan: Fan; who: Borrowed } | null = null;
+  get visited(): boolean {
+    return this.guest !== null;
+  }
+  /** One of the island's own people, on loan, takes the penalties until `callBack`. */
+  invite(who: Borrowed, name: string, taker: Taker): void {
+    this.callBack();
+    const fan = new Fan({ ...PEOPLE[0], name, tall: who.tall, girth: 1, child: false }, 3, false, who.rig);
+    this.guest = { fan, who };
+    this.out = { fan, at: new THREE.Vector3(), yaw: 0, taker };
+  }
   /** The nth of them who is fit for it leaves the wall to take a penalty. Returns the name. */
   sendOut(n: number, taker: Taker): string {
     this.callBack();
@@ -998,6 +1069,8 @@ export class Supporters {
       this.dyed.length = 0;
       col.needsUpdate = true;
     }
+    this.guest?.who.back();
+    this.guest = null;
     if (!this.out) return;
     const { fan, at, yaw } = this.out;
     fan.root.position.copy(at);
@@ -1217,6 +1290,13 @@ export class Supporters {
       if (f === this.out?.fan) f.take(dt, this.time, this.out.taker);
       else if (this.team.has(f)) f.play(dt * pace, this.time, this.team.get(f)!.runner);
       else f.update(dt, this.time, hush, outcome, since, ball);
+    if (this.guest && this.out) {
+      const { fan, who } = this.guest;
+      fan.take(dt, this.time, this.out.taker);
+      this.toWorld(fan.root.position, w);
+      w.y = this.world.heightAt(w.x, w.z);
+      who.stand(w, fan.root.rotation.y + this.turned, dt);
+    }
     this.arm();
   }
 

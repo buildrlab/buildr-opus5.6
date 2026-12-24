@@ -79,3 +79,7 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 73 | It was Christmas everywhere but the island. | For the twelve days: snow on the mountain and the roofs, frost on the grass, a candle in every window, wreaths, holly on Bosun, and falling snow. |
 | 74 | The islanders said nothing about it, and the band hadn't noticed. | The Wexford Carol and three more seasonal tunes, wren boys on the 26th, and Christmas greetings from all eight. The currach race, the digs and the sunrise in the tomb got sounds of their own. |
 | 75 | Sorcha's errand couldn't be finished after the ending: the wreck was under the sea. | The tide goes out when you go looking, and never comes in on you while you're still out there. Errands also win over petting Bosun. |
+| 76 | The seaweed on the first beach was brown paper ribbons. | Oarweed with its stalk and all its fingers, and tangles of bladderwrack. |
+| 77 | On a phone, the walking buttons sat on top of the currach race's result. | They get out of the way. |
+| 78 | You could photograph everybody but her. | Turn the camera on her and she waves, with Bosun beside her. Soft focus, a 1960s postcard film, black and white, weather on request, and postcards you can send straight from a phone. |
+| 79 | There was nobody to stop at the pitch, and newcomers couldn't follow the score. | Keep goal: five penalties from Gráinne, at football or hurling. The total stands beside the score, and it says why a shot missed or a save failed. |

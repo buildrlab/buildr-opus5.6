@@ -3,6 +3,7 @@ import { COUNTIES, PRIZES } from '../game/colours';
 import type { Device, Input } from '../core/input';
 import type { Card, SightKind, StoryLine } from '../core/types';
 import { KINDS, PAGES, type Album } from '../game/album';
+import { FILMS, SKIES, type Film, type Sky } from '../game/studio';
 import type { Settings } from '../game/save';
 import { icons } from './icons';
 
@@ -67,16 +68,23 @@ export interface TitleInfo {
   useSeed(seed: string): void;
 }
 
+export interface PhotoDials { day: number; storm: number; blur: number; sky: Sky; film: Film }
+
 export interface PhotoInfo {
   day: number;
   storm: number;
   seed: string;
-  set(values: { day: number; storm: number }): void;
+  /** Puts them on, and gives back what they had to become. */
+  set(values: PhotoDials): PhotoDials;
+  /** Round in front of her, or back to her own eyes. */
+  face(on: boolean): void;
   save(): Promise<string>;
   take(): void;
   album(): void;
   close(): void;
 }
+
+const options = (list: readonly [string, string][]) => list.map(([value, name]) => `<option value="${value}">${name}</option>`).join('');
 
 type Keys = Record<Device, string>;
 const key = (k: string) => `<kbd>${k}</kbd>`;
@@ -583,14 +591,39 @@ export class Ui {
       <div class="finder" data-a="finder"><i></i><i></i><i></i><i></i><p data-a="focus"></p></div>
       <div class="flash" data-a="flash"></div>
       <div class="photo" role="dialog" aria-label="Photograph">
-        <label for="p-day">Hour</label><input id="p-day" type="range" min="0" max="1" step="0.002" value="${info.day % 1}">
-        <label for="p-storm">Storm</label><input id="p-storm" type="range" min="0" max="1" step="0.02" value="${info.storm}">
-        <button class="main" data-a="take">Take it</button><button data-a="album">Album</button><button data-a="save">Save a postcard</button><button data-a="close">Done</button>
+        <div class="dials" id="p-dials">
+          <label for="p-day">Hour<input id="p-day" type="range" min="0" max="1" step="0.002" value="${info.day % 1}"></label>
+          <label for="p-storm">Storm<input id="p-storm" type="range" min="0" max="1" step="0.02" value="${info.storm}"></label>
+          <label for="p-blur">Soft focus<input id="p-blur" type="range" min="0" max="1" step="0.02" value="0"></label>
+          <label for="p-sky">Sky<select id="p-sky">${options(SKIES)}</select></label>
+          <label for="p-film">Film<select id="p-film">${options(FILMS)}</select></label>
+        </div>
+        <button class="main" data-a="take">Take it</button><button data-a="face" aria-pressed="false">Turn it on her</button><button data-a="save">${this.device === 'touch' ? 'Send a postcard' : 'Save a postcard'}</button><button data-a="album">Album</button><button class="more" data-a="more" aria-expanded="false" aria-controls="p-dials">Light and film</button><button data-a="close">Done</button>
         <p class="note" data-a="note">${this.device === 'touch' ? 'Left thumb flies, right thumb looks.' : `${key('W')}${key('A')}${key('S')}${key('D')} fly. ${this.device === 'gamepad' ? '' : 'Scroll to zoom. '}${KEY.use[this.device]} takes it.`}</p>
       </div>`);
     this.focusMark = '';
-    const v = (id: string) => +box.querySelector<HTMLInputElement>(`#p-${id}`)!.value;
-    box.addEventListener('input', () => info.set({ day: v('day'), storm: v('storm') }));
+    const field = (id: string) => box.querySelector<HTMLInputElement>(`#p-${id}`)!;
+    const v = (id: string) => +field(id).value;
+    box.addEventListener('input', () => {
+      const now = info.set({ day: v('day'), storm: v('storm'), blur: v('blur'), sky: field('sky').value as Sky, film: field('film').value as Film });
+      field('day').value = String(now.day);
+      field('storm').value = String(now.storm);
+    });
+    const face = box.querySelector<HTMLElement>('[data-a=face]')!;
+    face.addEventListener('click', () => {
+      const on = face.getAttribute('aria-pressed') !== 'true';
+      face.setAttribute('aria-pressed', String(on));
+      face.textContent = on ? 'Turn it round' : 'Turn it on her';
+      face.blur();
+      info.face(on);
+      // A portrait starts out looking like one.
+      if (on && !v('blur')) {
+        field('blur').value = '0.4';
+        field('blur').dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+    const more = box.querySelector<HTMLElement>('[data-a=more]')!;
+    more.addEventListener('click', () => more.setAttribute('aria-expanded', String(box.querySelector('.photo')!.classList.toggle('open'))));
     // Let go of the slider, so that the keys fly the camera again.
     box.addEventListener('change', () => (document.activeElement as HTMLElement | null)?.blur());
     const note = box.querySelector<HTMLElement>('[data-a=note]')!;
