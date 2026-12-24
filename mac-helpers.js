@@ -9,7 +9,7 @@ globalThis.boot = async (seed, w = 1280, h = 720) => {
   await page.goto(`https://buildrlab.github.io/buildr-opus5.6/?still&quality=low#${seed}`, { waitUntil: 'commit' });
   await page.evaluate(async ([sha, q, seed]) => {
     const html = await (await fetch(`https://raw.githubusercontent.com/buildrlab/buildr-opus5.6/${sha}/index.html`)).text();
-    if (window.__sk) { __sk.stop(); __sk.renderer.dispose(); __sk.renderer.forceContextLoss(); }
+    if (window.__sk) { __sk.stop(); __sk.renderer.dispose(); }
     window.stop();
     delete window.__sk;
     localStorage.removeItem('skerrylight:lost');
