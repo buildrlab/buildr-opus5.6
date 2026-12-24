@@ -290,6 +290,7 @@ export class Player {
       }
     }
     if (!this.lofting) this.loftTo = -Infinity;
+    if (Math.abs(mx) < 0.05 && !this.lofting) mx = this.seaBreeze();
     p.roll = damp(p.roll, mx * 0.62, 3.4, dt);
     p.yaw -= p.roll * 1.75 * dt;
     this.pitch = damp(this.pitch, my, 3, dt);
@@ -327,6 +328,15 @@ export class Player {
         this.land(ground, speed);
       }
     }
+  }
+
+  /** With nobody steering and only open water ahead, the wing banks back towards land. Returns a steer, -1..1. */
+  private seaBreeze(): number {
+    const { position: pos, yaw } = this.state.player;
+    for (let d = 0; d <= 240; d += 40) {
+      if (this.world.heightAt(pos.x + Math.sin(yaw) * d, pos.z + Math.cos(yaw) * d) > this.state.tide) return 0;
+    }
+    return clamp(-angleTo(yaw, Math.atan2(-pos.x, -pos.z)), -0.7, 0.7);
   }
 
   /** Wind blowing up a slope or cliff carries the wing. Returns 0..1. */
