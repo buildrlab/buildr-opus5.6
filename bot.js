@@ -29,7 +29,7 @@
   function route(from, to) {
     const a = cell(from.z) * N + cell(from.x);
     const b = cell(to.z) * N + cell(to.x);
-    const cost = new Float32Array(N * N).fill(Infinity);
+    const cost = new Float64Array(N * N).fill(Infinity);
     const prev = new Int32Array(N * N).fill(-1);
     const heap = [[0, a]];
     cost[a] = 0;
