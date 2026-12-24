@@ -4842,7 +4842,7 @@ uniform float uTime;`).replace(`#include <begin_vertex>`,`
         vAcross = position.y;
         // In at the ground, out at the top, and never across the lens.
         vA = uOn * smoothstep(-1.0, 3.0, h) * smoothstep(1.0, 0.72, t) * smoothstep(4.0, 13.0, -a.z)
-          * mix(1.0, 0.45, smoothstep(30.0, 160.0, -a.z));
+          * mix(0.85, 0.38, smoothstep(12.0, 80.0, -a.z));
       }`,fragmentShader:`
       varying float vAlong; varying float vAcross; varying float vA;
       void main() {
