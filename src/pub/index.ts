@@ -5,6 +5,7 @@ import type { Input } from '../core/input';
 import { clamp, damp, dampAngle, smooth } from '../core/math';
 import type { Collider, Ctx, GameState, Life, Pastime, PubWords, Spot, Sport, StoryLine, World } from '../core/types';
 import type { Snug, Thing } from '../world/snug';
+import { Shelf, SHELF_WORDS } from './shelf';
 import { Slate, SLATE_WORDS } from './slate';
 
 export interface Deps {
@@ -17,6 +18,8 @@ export interface Deps {
   say(lines: StoryLine[]): void;
   prompt(label: string | null): void;
   toast(text: string): void;
+  /** The county colours to choose from, until she has settled on one. */
+  dress(done: () => void): void;
   /** The dark between one place and another, 0 clear .. 1 black. */
   veil(k: number): void;
   /** True once the story is over, when the band plays here. */
@@ -56,11 +59,12 @@ class Pub implements Sport {
   private t = 0;
   private stops: Stop[];
   private slate: Slate;
+  private shelf: Shelf;
   private near: Stop | null = null;
   private seat: Spot | null = null;
   private satFor = 0;
   private sitters: THREE.Vector3[] = [];
-  private close: { at: THREE.Vector3; from: THREE.Vector3; left: number } | null = null;
+  private close: { at: THREE.Vector3; from: THREE.Vector3; left: number; /** Where she stands meanwhile, out of the way. */ stand?: THREE.Vector3; /** And what she looks at, if not the same thing. */ face?: THREE.Vector3 } | null = null;
   private told = new Map<string, number>();
   private look = { x: 0, y: 0 };
   private eye = new THREE.Vector3();
@@ -78,9 +82,13 @@ class Pub implements Sport {
     // On the gable, between the hearth and the window corner.
     const wall = { x: -room.half[0], z: -2.13 };
     this.slate = new Slate(ctx, new THREE.Vector3(wall.x, 1.72, wall.z), Math.PI / 2, deps.par, deps.toast);
-    room.object.add(this.slate.object);
+    // Between the door and the map.
+    this.shelf = new Shelf(ctx, new THREE.Vector3(0.02, 0, room.half[1]), Math.PI);
+    room.object.add(this.slate.object, this.shelf.object);
     const { position: mid } = room;
     const slate: Spot = { position: new THREE.Vector3(mid.x + wall.x + 1.05, mid.y, mid.z + wall.z + 0.42), yaw: -Math.PI / 2 };
+    const pegs: Spot = { position: new THREE.Vector3(mid.x + 2.45, mid.y, mid.z + room.half[1] - 0.72), yaw: 0 };
+    const shelf: Spot = { position: new THREE.Vector3(mid.x + 0.02, mid.y, mid.z + room.half[1] - 0.62), yaw: 0 };
     const { things } = room;
     const { more } = words;
     const at = (key: Thing, label: string, lines: () => StoryLine[], closeUp = 0, back = 0): Stop => ({
@@ -107,6 +115,18 @@ class Pub implements Sport {
           this.close = { at: middle, from: new THREE.Vector3(middle.x + back, middle.y + 0.06, middle.z - 0.22), left: 9 };
         },
       },
+      {
+        spot: shelf, label: 'Look at the shelf', reach: 0.85,
+        use: () => {
+          const { count, full } = this.shelf;
+          const key = full ? 'all' : count ? 'some' : 'none';
+          deps.say(this.vary(`shelf-${key}`, undefined, SHELF_WORDS[key]));
+          const back = innerHeight > innerWidth ? 1.85 : 1.3;
+          const middle = new THREE.Vector3(mid.x + 0.02, mid.y + 1.42, mid.z + room.half[1]);
+          this.close = { at: middle, from: new THREE.Vector3(middle.x + 0.12, middle.y + 0.2, middle.z - back), left: 9, stand: new THREE.Vector3(middle.x + 1.05, mid.y, middle.z - 0.62) };
+        },
+      },
+      { spot: pegs, label: 'Try on a coat', reach: 0.8, use: () => this.dress(pegs.position) },
       { spot: things.fire, label: 'Sit by the fire', reach: REACH, use: () => this.sit(room.seats[0]!) },
       ...room.portraits.map((spot, i): Stop => {
         const face = words.portraits[i]!;
@@ -162,6 +182,7 @@ class Pub implements Sport {
       this.reach(40);
       room.photograph(this.deps.finished());
       this.slate.draw();
+      this.shelf.fill();
       this.ctx.events.emit('pub:in', { position: this.step.position });
       const { position, yaw } = room.things.door;
       // The spot faces the door; she comes in with her back to it.
@@ -252,6 +273,22 @@ class Pub implements Sport {
     };
   }
 
+  /** At the coat pegs, turned to the room, with the list down the left of a wide screen or the foot of a tall one. */
+  private dress(at: THREE.Vector3): void {
+    const wide = innerWidth > innerHeight;
+    const from = new THREE.Vector3(at.x - (wide ? 1.55 : 1.35), at.y + 1.4, at.z - (wide ? 2.2 : 2.5));
+    const [dx, dz] = [at.x - from.x, at.z - from.z];
+    const aside = wide ? 0.62 / Math.hypot(dx, dz) : 0;
+    this.close = { at: new THREE.Vector3(at.x + dz * aside, at.y + (wide ? 1.02 : 0.45), at.z - dx * aside), from, left: Infinity, stand: at, face: from };
+    this.dressing = true;
+    this.deps.prompt(null);
+    this.deps.dress(() => {
+      this.dressing = false;
+      this.close = null;
+    });
+  }
+  private dressing = false;
+
   private sit(seat: Spot): void {
     const { state, words, say } = this.deps;
     const { more } = words;
@@ -285,8 +322,8 @@ class Pub implements Sport {
     this.look.y = clamp(this.look.y + input.look.y * 0.5, -0.2, 0.25);
     const { x: mx, y: my } = input.move;
     const push = Math.min(1, Math.hypot(mx, my));
-    const used = input.take('use') || input.take('confirm');
-    if (this.close && ((this.close.left -= dt) <= 0 || push > 0.3 || used)) {
+    const used = (input.take('use') || input.take('confirm')) && !this.dressing;
+    if (this.close && !this.dressing && ((this.close.left -= dt) <= 0 || push > 0.3 || used)) {
       this.close = null;
       if (used) return;
     }
@@ -306,11 +343,18 @@ class Pub implements Sport {
     // Up the screen is away from the camera.
     const facing = Math.atan2(this.aim.x - this.eye.x, this.aim.z - this.eye.z);
     const speed = push > 0.1 ? SPEED * push : 0;
-    if (speed) {
+    if (speed && !this.dressing) {
       const a = facing + Math.atan2(-mx, my);
       this.walk.set(Math.sin(a) * speed, 0, Math.cos(a) * speed);
       p.yaw = dampAngle(p.yaw, a, 10, dt);
     } else this.walk.set(0, 0, 0);
+    if (this.close?.stand) {
+      const { stand, face: look = this.close.at } = this.close;
+      this.walk.set(stand.x - p.position.x, 0, stand.z - p.position.z);
+      const far = this.walk.length();
+      this.walk.multiplyScalar(far > 0.08 ? SPEED / far : 0);
+      p.yaw = dampAngle(p.yaw, far > 0.3 ? Math.atan2(this.walk.x, this.walk.z) : Math.atan2(look.x - p.position.x, look.z - p.position.z), 8, dt);
+    }
     p.velocity.x = damp(p.velocity.x, this.walk.x, 12, dt);
     p.velocity.z = damp(p.velocity.z, this.walk.z, 12, dt);
     p.velocity.y = 0;
@@ -414,6 +458,7 @@ class Pub implements Sport {
   dispose(): void {
     this.stop();
     this.slate.dispose();
+    this.shelf.dispose();
     this.deps.room.dispose();
   }
 }

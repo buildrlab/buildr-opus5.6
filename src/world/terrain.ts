@@ -57,7 +57,10 @@ export class Terrain {
   /** Distance at which each coarser level takes over */
   private far: number[];
 
-  constructor(island: Island, readonly material: THREE.Material, detail: number, shadows: boolean) {
+  /** `open` is for the few pieces the sea cave runs through: a material that can leave holes costs more, so no others have it */
+  constructor(island: Island, readonly material: THREE.Material, detail: number, shadows: boolean, open?: THREE.Material) {
+    const cave = island.cave && { x: island.cave.x + island.cave.s * 18, z: island.cave.z + island.cave.c * 18 };
+    const skin = (ci: number, cj: number, n: number) => { const s = n * Q * CELL, x = -HALF + ci * Q * CELL, z = -HALF + cj * Q * CELL; return open && cave && cave.x > x - 34 && cave.x < x + s + 34 && cave.z > z - 34 && cave.z < z + s + 34 ? open : material; };
     this.far = [110 * detail, 230 * detail, 460 * detail];
     this.object.name = 'terrain';
     const W = Q + 1, h = island.heights, byKey = new Map<string, { mesh: THREE.Mesh; parts: Chunk[] }>();
@@ -82,7 +85,7 @@ export class Terrain {
       geo.setIndex(this.index[3]);
       geo.computeBoundingSphere();
       geo.computeBoundingBox();
-      const mesh = new THREE.Mesh(geo, material);
+      const mesh = new THREE.Mesh(geo, skin(ci, cj, 1));
       mesh.receiveShadow = shadows;
       mesh.castShadow = false;
       mesh.matrixAutoUpdate = false;
@@ -92,7 +95,7 @@ export class Terrain {
       const bi = ci >> 1, bj = cj >> 1, key = `${bi},${bj}`;
       let B = byKey.get(key);
       if (!B) {
-        const m = new THREE.Mesh(makeBlock(h as Float32Array, bi * 2, bj * 2), material);
+        const m = new THREE.Mesh(makeBlock(h as Float32Array, bi * 2, bj * 2), skin(bi * 2, bj * 2, 2));
         m.receiveShadow = shadows; m.matrixAutoUpdate = false;
         this.object.add(m);
         B = { mesh: m, parts: [] };

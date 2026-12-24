@@ -504,6 +504,7 @@ class Practice implements Gaa {
     const cue = this.tape.cue();
     if (!cue) return false;
     this.shown += 1;
+    this.ctx.events.emit('film:roll', {});
     this.show = { ...cue, at: cue.from, netted: false, kickSeen: false, kicked: this.from.clone(), then };
     const b = this.ball;
     b.live = b.resting = true;
@@ -540,6 +541,7 @@ class Practice implements Gaa {
   private endShow(): void {
     if (!this.show) return;
     this.show = null;
+    this.ctx.events.emit('film:cut', { what: 'goal', label: 'Keep a film of that goal' });
     this.deps.state.slow = undefined;
     this.pitch.veil(false);
     this.hud.again(false);

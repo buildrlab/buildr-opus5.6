@@ -238,6 +238,11 @@ export interface GameEvents {
   'photo:taken': { kind: SightKind | null; first: boolean };
   /** Any of the games has been played to its end: what it was worth out of 100, and how it is told. */
   'sport:result': { id: string; score: number; note: string; /** How a race was run, for a friend to race against: src/race/chase.ts. */ run?: string };
+  /** Something worth a film begins and ends. `label` is the button that keeps it. */
+  'film:roll': Record<string, never>;
+  'film:cut': { what: string; label: string };
+  /** Everybody watching at once: a cheer or a groan from a crowd of `size` (0 a few, 1 some hundreds) round about `position`. */
+  'crowd:roar': { position: THREE.Vector3; size: number; mood: 'joy' | 'woe' };
   /** She crosses the line at the end of the pony race. */
   'race:finish': { position: THREE.Vector3; won: boolean };
   /** A shepherd's whistle from the handler. */
@@ -352,6 +357,8 @@ export interface Sites {
   tomb?: Spot & { chamber: THREE.Vector3 };
   /** A lough in the mountain: `radius` is open water every way from `centre`, `shore` where the trail comes down to it, `fall` the foot of its waterfall. */
   lough?: { centre: THREE.Vector3; radius: number; level: number; shore: Spot; fall: THREE.Vector3 };
+  /** A cave in the sea cliff, only to be rowed into: the middle of its mouth at the waterline (`yaw` the way in), the middle of its chamber, and where she steps out, facing the carving. Its floor is in `heightAt` only while she is near it and low down, so nothing should measure it at the start. */
+  cave?: { mouth: Spot; middle: THREE.Vector3; beach: Spot; radius: number; level: number };
   /** The Gaelic pitch: middle of the field, `yaw` along its length towards the main goal. Level, short grass, nothing growing on it. */
   pitch?: Spot & { length: number; width: number };
 }
@@ -365,6 +372,8 @@ export interface World extends Module {
   heightAt(x: number, z: number): number;
   biomeAt(x: number, z: number): Biome;
   surfaceAt(x: number, z: number): Surface;
+  /** How far into the sea cave a place is, 0 outside .. 1. */
+  inCave?(x: number, z: number): number;
   /** Where a brazier has been lit. */
   setBrazier(index: number, lit: boolean): void;
   /** Make a singing stone glow, 0..1 (the core animates it). */
@@ -566,6 +575,8 @@ export interface Audio extends Module {
   playChime(index: number, position: THREE.Vector3): void;
   /** Duck everything for a scene, 0 normal .. 1 silent. */
   setDuck(amount: number): void;
+  /** Everything she can hear, as a stream to record. Null before the first press. */
+  stream(): MediaStream | null;
 }
 
 /* ---------- story ---------- */

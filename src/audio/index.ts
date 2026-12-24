@@ -308,6 +308,8 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
 
     setVolume(master, music, effects) { volume = [master, music, effects]; desk?.mixer.volume(master, music, effects); },
 
+    stream: () => desk?.mixer.stream() ?? null,
+
     playChime(index, position) { place(`stone${index}`, position, 0.85, 16, 0.7); },
 
     setDuck(amount) {

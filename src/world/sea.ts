@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { shared } from './atmosphere';
 import { ATM, LAND } from './glsl';
 import { LANDTEX, type LandTextures } from './land';
+import { STIR, stirs } from './cave';
 import { CLOUDMAP, type CloudMap } from './clouds';
 
 const WAVES = /* glsl */ `
@@ -34,11 +35,13 @@ uniform vec2 uCentre;
 attribute float aMesh;
 varying vec3 vP; varying vec2 vSlope; varying float vCrest; varying float vMesh;
 ${LANDTEX}
+${LAND}
 ${WAVES}
 void main() {
   vec2 xz = position.xz + uCentre;
   vec2 e = abs(xz) - 760.0;
   float bed = max(e.x, e.y) > 0.0 ? -42.0 : skHeight(xz);
+  if (aCaveOn.y > 0.5) { vec2 q = skCaveUW(xz); if (q.x > -2.0 && q.x < 44.0 && abs(q.y) < 14.0) bed = min(bed, skCaveBed(q)); } // under the cliff
   vec3 o = skSwell(xz, aMesh, aTide - bed, vSlope, vCrest);
   vP = vec3(xz.x + o.x, aTide + o.y, xz.y + o.z);
   vMesh = aMesh;
@@ -51,6 +54,7 @@ ${ATM}
 ${LAND}
 ${LANDTEX}
 ${CLOUDMAP}
+${STIR}
 varying vec3 vP; varying vec2 vSlope; varying float vCrest; varying float vMesh;
 void main() {
   vec3 v = vP - cameraPosition;
@@ -58,6 +62,12 @@ void main() {
   v /= L;
   vec2 e = abs(vP.xz) - 760.0;
   float bed = max(e.x, e.y) > 0.0 ? -42.0 : skHeight(vP.xz);
+  // under the cliff the water lies over the cave's own floor
+  float rockAt = -9.0, cave = 0.0; vec2 cq = vec2(-99.0, 0.0);
+  if (aCaveOn.y > 0.5) {
+    cq = skCaveUW(vP.xz);
+    if (cq.x > -8.0 && cq.x < 44.0 && abs(cq.y) < 14.0) { rockAt = skHollow(vec3(cq.x, vP.y, cq.y)); if (rockAt < 1.0) { bed = min(bed, skCaveBed(cq)); cave = skCaveIn(vP); } }
+  }
   float depth = vP.y - bed;
   if (depth < -0.02) discard;
 
@@ -125,12 +135,39 @@ void main() {
   vec3 fl = vec3(0.80, 0.86, 0.86) * (aAmbSky * 0.75 + aSunCol * sun * 0.42 * (0.35 + max(aSunDir.y, 0.0)));
   c = mix(c, fl, clamp(foam, 0.0, 1.0) * 0.92);
 
+  float dimly = 1.0;
+  if (cave > 0.0) {
+    vec3 day = (aAmbSky * 0.55 + aSunCol * 0.13) * mix(1.0, 0.16, aNight), up = vec3(0.0, 1.0, 0.0);
+    // daylight that has come in under the water, green and brightest toward the mouth, and where the sun drops through the roof
+    vec2 e = cq - vec2(25.5, -1.6) + aCaveRay.xy * 14.0; float web2 = smoothstep(0.09, 0.0, abs(lace + fine - 1.0));
+    float pool = smoothstep(5.6, 0.4, length(e) + (r1.b - 0.5) * 3.0) * aCaveRay.z * mix(1.0, 0.35, aNight);
+    vec3 in0 = vec3(0.020, 0.38, 0.29) * dot(day, vec3(0.4)) * (exp(-max(cq.x, 0.0) * 0.062) * 0.80 + 0.045) * smoothstep(-0.4, 3.4, -rockAt + 0.6) * (0.8 + 0.5 * web2) + vec3(0.06, 0.62, 0.50) * pool * dot(aSunCol, vec3(0.33)) * (0.16 + 0.16 * web2);
+    in0 = mix(in0, vec3(0.16, 0.145, 0.12) * skCaveLight(vP, up), smoothstep(1.3, 0.1, depth) * 0.6); // the bank shows through
+    // the rock and the bright mouth, upside down in it
+    vec3 r0 = vec3(r.x * aCaveAt.z + r.z * aCaveAt.w, r.y, r.x * aCaveAt.w - r.z * aCaveAt.z), at = vec3(cq.x, vP.y + 0.05, cq.y); float t = 0.2, d = 0.0;
+    for (int k = 0; k < 9; k++) { d = -skHollow(at + r0 * t); if (d < 0.12) break; t += d * 0.85; if (at.x + r0.x * t < -3.0) break; }
+    vec3 hit = at + r0 * t, seen = sky;
+    if (hit.x > 0.0 && hit.y < 18.0) { float st = texture2D(tNoise, vec2(hit.x + hit.z, hit.y * 1.7) * 0.07).b; seen = mix(vec3(0.07), vec3(0.24, 0.225, 0.205), st) * skCaveLight(vP + r * t, -r); if (hit.y < 1.3) seen *= vec3(0.5, 0.42, 0.25); }
+    vec3 cc = mix(in0, seen, clamp(fr * 1.1 + 0.03, 0.0, 1.0));
+    float lap = smoothstep(0.55 + 0.25 * swash, 0.0, -rockAt) * max(vein, 0.35 * web) + edge * vein;
+    foam = mix(foam, clamp(lap, 0.0, 1.0) * 0.7, cave);
+    cc = mix(cc, vec3(0.75, 0.80, 0.80) * skCaveLight(vP, up) * 0.8, foam * 0.8);
+    { // a drip from the roof now and then
+      vec2 g = q * 0.42, gi = floor(g); float h1 = fract(sin(dot(gi, vec2(127.1, 311.7))) * 43758.5), tt = aTime * 0.21 + h1 * 7.0; vec2 o = fract(sin(vec2(dot(gi + floor(tt), vec2(269.5, 183.3)), dot(gi + floor(tt), vec2(419.2, 371.9)))) * 43758.5) * 0.6 + 0.2;
+      float a = fract(tt) * 4.7, w = length(fract(g) - o) / 0.42; cc += seen * 0.8 * sin((w - a * 0.55) * 24.0) * exp(-abs(w - a * 0.55) * 7.0) * exp(-a * 1.5); }
+    float spark = texture2D(tNoise, q * 3.1 + aTime * 0.02).a, grain = smoothstep(0.40, 0.70, texture2D(tNoise, q * 0.83 - aTime * 0.008).a * 0.55 + fine * 0.45) + 1.3 * smoothstep(0.70, 0.80, spark), blue = skStir(vP.xz, grain);
+    blue += uStirred * (0.05 * smoothstep(0.7, 0.0, -rockAt) + 0.012 * smoothstep(0.80, 0.86, texture2D(tNoise, q * 0.9 + sin(aTime * 0.1)).a));
+    cc += vec3(0.02, 0.34, 1.0) * blue * 1.25 + vec3(0.35, 0.75, 0.9) * max(blue - 0.75, 0.0) * 0.6;
+    c = mix(c, cc, cave); dimly = 1.0 - cave;
+  }
+
   // lighthouse beams sweeping the water
   vec3 bm = skBeams(vP, n);
-  c += bm * (0.055 + 0.30 * foam + 0.25 * smoothstep(0.5, 0.7, dab));
-  c += vec3(0.6, 0.75, 1.0) * aFlash * (0.04 + 0.25 * fr);
+  c += dimly * bm * (0.055 + 0.30 * foam + 0.25 * smoothstep(0.5, 0.7, dab));
+  c += vec3(0.6, 0.75, 1.0) * aFlash * (0.04 + 0.25 * fr) * mix(0.15, 1.0, dimly);
 
   float alpha = clamp(1.0 - exp(-depth * mix(0.55, 1.3, aStorm)), 0.0, 1.0);
+  alpha = mix(alpha, max(alpha, smoothstep(0.0, 0.9, depth) * 0.92), cave);
   alpha = max(max(alpha, foam), fr) * smoothstep(-0.02, 0.10, depth);
   vec4 hz = skHaze(cameraPosition, vP);
   gl_FragColor = vec4(mix(c, hz.rgb, hz.w), mix(alpha, 1.0, hz.w));
@@ -168,7 +205,7 @@ export class Sea {
     g.setAttribute('aMesh', new THREE.Float32BufferAttribute(mesh, 1));
     g.setIndex(idx);
     const m = new THREE.ShaderMaterial({
-      uniforms: { ...shared, ...tex, ...clouds, uCentre: this.centre },
+      uniforms: { ...shared, ...tex, ...clouds, ...stirs, uCentre: this.centre },
       vertexShader: vert, fragmentShader: frag({ low: 2, medium: 3, high: 5 }[quality]), transparent: true, side: THREE.DoubleSide,
     });
     this.object = new THREE.Mesh(g, m);

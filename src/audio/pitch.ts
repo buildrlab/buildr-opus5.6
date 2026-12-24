@@ -61,7 +61,16 @@ export function pitchSounds(events: EventBus, desk: () => { mixer: Mixer; music:
     for (let i = 0; i < voices; i++) place(key, spot(), gain * vary(0.3), { reach: 34, room: 0.3, delay: 0.08 + 0.36 * rng() + (i > 5 ? 0.7 * rng() : 0), rate: vary(0.09) });
     if (clap) { place('applause', spot(), clap, { reach: 34, room: 0.25, delay: kind === 'saved' ? 0.2 : 0.45 }); if (kind === 'goal') place('applause', spot(), clap * 0.8, { reach: 34, room: 0.25, delay: 1.3, rate: 0.93 }); }
   };
+  /** A few hundred of them: hands first, a spread of throats over the top, and it takes a while to die down. */
+  const roar = ({ position: { x, y, z }, size, mood }: GameEvents['crowd:roar']) => {
+    const big = Math.min(1, Math.max(0, size)), wide = 8 + 30 * big, glad = mood === 'joy';
+    const spot = () => ({ x: x + (rng() - 0.5) * wide, y: y + 1.5, z: z + (rng() - 0.5) * wide }) as Place;
+    const n = 3 + Math.round(8 * big);
+    for (let i = 0; i < n; i++) place(glad ? (i % 4 === 3 ? 'whoop' : 'cheer') : 'ohh', spot(), (0.1 + 0.07 * big) * vary(0.3), { reach: 34, room: 0.4, delay: 0.04 + (glad ? 1.1 : 0.4) * rng() ** 1.6, rate: vary(0.1) });
+    if (glad) for (let i = 0; i < 1 + Math.round(3 * big); i++) place('applause', spot(), (0.16 + 0.12 * big) * vary(0.15), { reach: 34, room: 0.35, delay: 0.1 + 0.62 * i, rate: 0.9 + 0.2 * rng() });
+  };
   const off = [
+    events.on('crowd:roar', roar),
     events.on('gaa:crowd', (e) => { wall = e.position.clone(); mood = e.hush; chatter(mood); desk()?.music.onHush(mood); }),
     events.on('gaa:kick', ({ position, power, from }) => {
       place('boot', position, 0.42 + 0.5 * power, { rate: (1.1 - 0.16 * power) * vary(0.04) });

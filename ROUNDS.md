@@ -102,3 +102,9 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 96 | On a wide screen the pitch's buttons sat over the ball. | They run down the left side, out of the way. |
 | 97 | Zooming the camera in on her in portrait mode went to her chest. | It finds her face. |
 | 98 | Nobody watched the strand race. | They line the dry side of the sand, jump as the ponies pass and wave to you. |
+| 99 | The currach race finished in front of nobody. | A crowd on the shore waves you home, and the camera turns to show them. |
+| 100 | A crowd of two hundred made the same noise as a crowd of ten. | The roar grows with the crowd, at the pitch and at both races. |
+| 101 | The eight old things Bosun digs up went nowhere. | They stand on a shelf in O'Malley's, and you can go up and look at them. |
+| 102 | Changing her coat meant picking from a menu. | There are pegs by the door in the pub, and you see her in each coat as you try it. |
+| 103 | You could keep a picture, but not a moment. | "Film it" in photo mode makes an eight-second video, and you can keep a film of a goal after its replay. |
+| 104 | The cliffs were only something to look at. | There's a sea cave to row into. At night the water lights up blue under the oars, and there's something very old on the back wall. |

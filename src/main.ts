@@ -19,6 +19,7 @@ import { Post } from './core/post';
 import { makeRng } from './core/rng';
 import { LIGHT_IDS, type Ctx, type GameState, type LightId, type LightState, type Pastime, type Quality } from './core/types';
 import { create as createGaa } from './gaa';
+import { Keepsake, Reel } from './film';
 import { create as createPub } from './pub';
 import { create as createRace } from './race';
 import { create as createTrial } from './trial';
@@ -201,7 +202,7 @@ async function start(): Promise<void> {
   const room = porch && story.pub ? makeSnug(ctx, world) : null;
   if (porch && room) {
     join(createPub(ctx, {
-      ...parts, room, words: story.pub!, say: (lines) => ui.say(lines), prompt: (label) => ui.prompt(label), toast: (text) => ui.toast(text),
+      ...parts, room, words: story.pub!, say: (lines) => ui.say(lines), prompt: (label) => ui.prompt(label), toast: (text) => ui.toast(text), dress: (done) => dressInside(done),
       veil: (k) => (post.fade = k), finished: () => game.finished, par: { bowls: bowls?.par ?? 7, pocfada: pocfada?.par ?? 9 },
     }, porch));
   }
@@ -363,9 +364,13 @@ async function start(): Promise<void> {
     lantern.position.copy(candle ?? flame);
     // By daylight a flame hardly shows on the ground; in the dark it is all there is.
     const height = Math.sin((state.dayTime - 0.25) * Math.PI * 2);
-    const dark = clamp(0.16 - height * 2.6 + state.storm * 0.4, 0.05, 1);
+    const cave = world.inCave?.(flame.x, flame.z) ?? 0;
+    const dark = Math.max(clamp(0.16 - height * 2.6 + state.storm * 0.4, 0.05, 1), cave);
+    // Eyes get used to it in there, and rock on all sides gives the light back.
+    post.exposure = damp(post.exposure, 1 + cave * (height > 0 ? 0.3 : 0.75), 1.6, dt);
+    lantern.distance = 22 + 18 * cave;
     // The pub has its own lights.
-    lantern.intensity = state.inside ? 0 : damp(lantern.intensity, (candle ? 0.95 : strength) * 26 * dark, 14, dt);
+    lantern.intensity = state.inside ? 0 : damp(lantern.intensity, (candle ? 0.95 : strength) * 26 * dark * (state.player.boat ? 1 + 0.4 * cave : 1 - 0.25 * cave), 14, dt);
   };
 
   const step = (dt: number) => {
@@ -375,6 +380,7 @@ async function start(): Promise<void> {
     stick.update(dt);
     finds.update(dt);
     dares.update(dt);
+    keepsake?.update(dt);
     // Mist and showers keep off the games, where she has to see what she is doing.
     if (moods) moods.hold = game.playing || !!state.player.boat;
     rig.update(dt, input);
@@ -389,7 +395,10 @@ async function start(): Promise<void> {
   const draw = (dt: number) => {
     game.drawGlints(dt, innerHeight * renderer.getPixelRatio() * post.scale);
     post.render(scene, lens, state, world, dt);
+    reel.frame();
   };
+  const reel = new Reel(canvas, seed, () => audio.stream());
+  const keepsake = quality === 'low' ? null : new Keepsake(ui.root, events, reel);
 
   /* ------------------------------------------------ pause and photographs */
 
@@ -459,10 +468,22 @@ async function start(): Promise<void> {
 
   /* She turns to the camera to be looked at. Only on her own two feet, out of doors. */
   let closeWardrobe: (() => void) | null = null;
+  const showWardrobe = () => ui.wardrobe(worn(), shareOf(game.ledger([album.count, KINDS.length], folk.told, finds.count)), putOn, () => closeWardrobe?.());
   const canDress = () => {
     const p = state.player;
     return game.started && !state.cinematic && !state.inside && !p.riding && !p.boat && !p.play && p.mode === 'walk' && p.grounded && p.gesture === 'none' && !rig.inShot;
   };
+  /** At the pegs in the pub, where the room has its own camera. */
+  function dressInside(done: () => void): void {
+    input.releaseMouse();
+    input.captureMouse = false;
+    closeWardrobe = () => {
+      closeWardrobe = null;
+      done();
+      pause(false);
+    };
+    showWardrobe();
+  }
   const openWardrobe = () => {
     paused = false;
     const p = state.player;
@@ -503,7 +524,7 @@ async function start(): Promise<void> {
       game.player.enabled = true;
       pause(false);
     };
-    ui.wardrobe(worn(), shareOf(game.ledger([album.count, KINDS.length], folk.told, finds.count)), putOn, () => closeWardrobe?.());
+    showWardrobe();
   };
 
   let closeAlbum: (() => void) | null = null;
@@ -548,6 +569,19 @@ async function start(): Promise<void> {
     let last = state.time;
     let blur = 0;
     let sky: Sky = 'as';
+    /** Left alone while it films, the camera goes round her, or slowly on ahead. */
+    const drift = (dt: number) => {
+      const eased = clamp(reel.seconds / 1.2) * dt;
+      if (Math.hypot(input.move.x, input.move.y) > 0.1 || Math.abs(input.look.x) + Math.abs(input.look.y) > 1e-4) return;
+      if (state.player.posing) {
+        const p = state.player.position;
+        const [x, z] = [at.x - p.x, at.z - p.z];
+        const a = 0.17 * eased;
+        at.x = p.x + x * Math.cos(a) + z * Math.sin(a);
+        at.z = p.z + z * Math.cos(a) - x * Math.sin(a);
+        yaw += a;
+      } else at.addScaledVector(ahead, 1.5 * eased);
+    };
     const print = filmFor(post);
     const bodies = [state.player.position, state.dog.position, ...(life.people?.list.map((p) => p.position) ?? [])];
     /** Steps round in front of her, and she waves. Or back to her own eyes. */
@@ -571,6 +605,7 @@ async function start(): Promise<void> {
       last = state.time;
       yaw += input.look.x;
       pitch = clamp(pitch + input.look.y, -1.4, 1.4);
+      if (reel.rolling) drift(dt);
       if (input.zoom) {
         const was = fov;
         fov = clamp(fov + input.zoom * 2, 18, 80);
@@ -602,6 +637,7 @@ async function start(): Promise<void> {
       return fov;
     });
     closePhoto = () => {
+      if (reel.rolling) void reel.cut();
       photographing = state.player.camera = state.player.posing = false;
       post.lens.blur = 0;
       print('as');
@@ -649,6 +685,11 @@ async function start(): Promise<void> {
         return savePostcard(canvas, seed, state.christmas ? 'Nollaig shona, from Inishfan' : undefined);
       },
       take: takePhoto,
+      film: reel.possible ? {
+        roll: () => reel.roll(),
+        cut: () => reel.cut(),
+        keep: (blob: Blob) => reel.keep(blob),
+      } : undefined,
       album: () => openAlbum(() => {
         paused = false;
         audio.setDuck(0.3);

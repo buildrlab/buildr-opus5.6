@@ -1,5 +1,7 @@
 /** GLSL shared by everything in the world: the air, the sky, sunlight on the land and the beams. */
-export const ATM_SLOTS = 46;
+import { CAVERN } from './cavern';
+
+export const ATM_SLOTS = 50;
 
 /** Slots of the packed uniform array `uAtm` (see atmosphere.ts, which fills it). */
 export const ATM = /* glsl */ `
@@ -64,6 +66,11 @@ uniform vec4 uAtm[${ATM_SLOTS}];
 #define aSnow uAtm[45].y
 #define aFlakes uAtm[45].z
 #define aDeep uAtm[45].w
+/** the sea cave: mouth x, z and the way in; the hand its passage bends to and 1 while the eye is near; how the light leans through its roof and how strong it is; blue light off stirred water */
+#define aCaveAt uAtm[46]
+#define aCaveOn uAtm[47]
+#define aCaveRay uAtm[48]
+#define aCaveGlow uAtm[49]
 /** what the weather has done to the ground: a gale's wet or a shower's */
 #define aSoak max(uAtm[1].w, uAtm[44].y * 0.72)
 
@@ -168,9 +175,10 @@ float skRoomAO(vec3 p) {
   vec3 q = p - aRoom.xyz; vec2 w = aRoomHalf.xz - abs(q.xz);
   return (0.42 + 0.58 * smoothstep(-0.05, 0.75, w.x)) * (0.42 + 0.58 * smoothstep(-0.05, 0.75, w.y)) * (0.60 + 0.40 * smoothstep(0.0, 0.55, q.y)) * mix(1.0, 0.45, smoothstep(aRoomHalf.y - 0.1, aRoomHalf.y + 1.3, q.y));
 }
-/** Inside the tomb: x how much of the sky's light reaches here (1 outdoors), y whether the sun does, z 1 within */
+${CAVERN}
+/** Inside the tomb, or the sea cave: x how much of the sky's light reaches here (1 outdoors), y whether the sun does, z 1 within */
 vec3 skTomb(vec3 p) {
-  if (aTomb.w < 0.5) return vec3(1.0, 1.0, 0.0);
+  if (aTomb.w < 0.5) { float k = skCaveIn(p); return vec3(1.0 - 0.94 * k, 1.0, k); }
   vec3 d = p - aTomb.xyz;
   float u = d.x * aTombWay.x + d.z * aTombWay.y, w = d.x * aTombWay.y - d.z * aTombWay.x, a = abs(w);
   bool within = d.y > -0.6 && ((u > 0.0 && u < 11.2 && a < 1.15 && d.y < 3.36) || (u > (d.y > 2.95 ? 9.3 : 10.7) && u < 15.95 && a < 3.4 && d.y < 6.4));

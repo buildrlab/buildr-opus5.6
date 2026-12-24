@@ -67,7 +67,10 @@ export function installAtmosphere() {
   C.lights_fragment_end += `
     { vec3 skN = (vec4(geometryNormal, 0.0) * viewMatrix).xyz;
       if (aRoom.w > 0.5) { reflectedLight.indirectDiffuse *= skRoomAO(skWorld); reflectedLight.directDiffuse += diffuseColor.rgb * skRoom(skWorld, skN) * (0.35 + 0.65 * skRoomAO(skWorld)); }
-      else if (skIn.z > 0.5) {
+      else if (aCaveOn.y > 0.5 && skIn.z > 0.0) {
+        reflectedLight.indirectDiffuse *= skIn.x;
+        reflectedLight.directDiffuse += diffuseColor.rgb * mix(skBeams(skWorld, skN), skCaveLight(skWorld, skN), skIn.z);
+      } else if (skIn.z > 0.5) {
         // the roof lets in what it lets in: no shadow map is fine enough for a slot of light seventeen metres long
         vec3 away = aTomb.xyz + vec3(aTombWay.x * 15.4, 1.62, aTombWay.y * 15.4) - skWorld; float ad = dot(away, away);
         reflectedLight.indirectDiffuse *= skIn.x;

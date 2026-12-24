@@ -17,7 +17,7 @@ const SWIMMERS = FISH.filter((f) => f.id !== 'boot');
 export const marksBeaten = (): number => Math.min(MARKS, read<string[]>('skerrylight:slate', []).length);
 const fishCaught = (): Record<string, number> => read('skerrylight:fish', {});
 /** What happens at an old place, if she waits for it. */
-export type Wonder = 'dawn' | 'lir' | 'eve';
+export type Wonder = 'dawn' | 'lir' | 'eve' | 'cave';
 export const seen = (wonder: Wonder): boolean => read(`skerrylight:${wonder}`, false);
 /** True the first time. */
 export function see(wonder: Wonder): boolean {

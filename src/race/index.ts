@@ -116,6 +116,10 @@ class Race implements Sport {
   }
 
   private throng: Throng | null = null;
+  /** The middle of them, and whether she was among them, and over the line, a moment ago. */
+  private heart: THREE.Vector3 | null = null;
+  private wasNear = false;
+  private wasOver = false;
   /** The island comes down to the strand for it, and stands along the straight on either side of the line. */
   private gather(): void {
     if (!this.throng) {
@@ -135,7 +139,9 @@ class Race implements Sport {
         seats.push({ at: new THREE.Vector3(here.x, y, here.z), yaw: Math.atan2(middle.x - here.x, middle.z - here.z) + (pick(i, 23) - 0.5) * 0.7, worth: pick(i, 24) });
       }
       seats.sort((a, b) => a.worth - b.worth);
-      this.throng = new Throng(ctx, seats.slice(0, { low: 50, medium: 120, high: 210 }[ctx.quality]));
+      const some = seats.slice(0, { low: 50, medium: 120, high: 210 }[ctx.quality]);
+      this.throng = new Throng(ctx, some);
+      if (some.length) this.heart = some.reduce((v, { at }) => v.add(at), new THREE.Vector3()).divideScalar(some.length);
       this.object.add(this.throng.object);
     }
     this.throng.fill(1);
@@ -371,6 +377,14 @@ class Race implements Sport {
     const { x, z } = this.course.at(0, 0, this.mark);
     if (!this.active && Math.hypot(position.x - x, position.z - z) > 160) this.throng.object.visible = false;
     const home = this.phase === 'home' || this.phase === 'over';
+    // It goes up as she comes to them, and again at the line.
+    const near = this.active && !!this.heart && Math.hypot(position.x - this.heart.x, position.z - this.heart.z) < 38;
+    const over = home && this.finished === 1;
+    if ((near && !this.wasNear && this.phase === 'race' && this.time > 4) || (over && !this.wasOver)) {
+      this.ctx.events.emit('crowd:roar', { position: this.heart!.clone(), size: over ? 0.8 : 0.4, mood: 'joy' });
+    }
+    this.wasNear = near;
+    this.wasOver = over;
     this.throng.update(dt, this.active && home && this.t < 6 ? [1, 0.7, 0.5, 0.45][this.finished - 1] : 0, 0, position);
   }
 

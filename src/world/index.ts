@@ -19,6 +19,8 @@ import { Causeway } from './causeway';
 import { Tomb } from './tomb';
 import { Climb } from './climb';
 import { Lough } from './lough';
+import { Cave } from './cave';
+import { CAVE, fromCave } from './cavern';
 import { Wilds } from './wilds';
 
 const v3 = (p: P3) => new THREE.Vector3(p.x, p.y, p.z);
@@ -26,7 +28,7 @@ const spot = (s: PSpot): Spot => ({ position: v3(s.position), yaw: s.yaw });
 const pause = () => new Promise<void>((r) => setTimeout(r, 0));
 
 /** The whole island: land, sea, sky, weather, plants and everything built on it. */
-export async function create(ctx: Ctx, progress: (p: number) => void = () => {}): Promise<World> {
+export async function create(ctx: Ctx, progress: (p: number) => void = () => {}): Promise<World & { inCave(x: number, z: number): number }> {
   progress(0.02);
   await pause();
   const island = createIsland((n) => ctx.rng(`world/${n}`));
@@ -53,13 +55,15 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   if (s.causeway) Object.assign(sites, { causeway: { ...spot(s.causeway), tip: v3(s.causeway.tip), crag: v3(s.causeway.crag) } });
   if (s.tomb) Object.assign(sites, { tomb: { ...spot(s.tomb), chamber: v3(s.tomb.chamber) } });
   if (s.lough) Object.assign(sites, { lough: { centre: v3(s.lough.centre), radius: s.lough.radius, level: s.lough.level, shore: spot(s.lough.shore), fall: v3(s.lough.fall) } });
+  if (s.cave) Object.assign(sites, { cave: { mouth: spot(s.cave.mouth), middle: v3(s.cave.middle), beach: spot(s.cave.beach), radius: s.cave.radius, level: s.cave.level } });
   shared.tNoise.value = makeNoiseTexture(ctx.rng('world/noise'));
   const atmosphere = new Atmosphere(ctx, sites.lighthouses.map((l) => l.lamp));
   const tex = makeLandTextures(island);
   const sunMap = new SunMap(ctx.renderer, tex, ctx.quality === 'low' ? 256 : 512, ctx.quality === 'low' ? 26 : 44);
   progress(0.65);
   await pause();
-  const terrain = new Terrain(island, makeTerrainMaterial(tex, ctx.quality === 'low' ? 1 : ctx.quality === 'medium' ? 2 : 3), ctx.quality === 'low' ? 0.45 : ctx.quality === 'medium' ? 0.8 : 1, ctx.quality !== 'low');
+  const stones = ctx.quality === 'low' ? 1 : ctx.quality === 'medium' ? 2 : 3;
+  const terrain = new Terrain(island, makeTerrainMaterial(tex, stones), ctx.quality === 'low' ? 0.45 : ctx.quality === 'medium' ? 0.8 : 1, ctx.quality !== 'low', island.cave && makeTerrainMaterial(tex, stones, true));
   root.add(terrain.object);
   const heap = makeCloudNoise(ctx.rng('world/clouds'), ctx.quality === 'low' ? 32 : 64);
   const clouds = ctx.quality === 'high' ? new CloudMap(ctx.renderer, 1536, 64, 42, 4, heap)
@@ -79,9 +83,11 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   const causeway = new Causeway(ctx, island, places.material, places.colliders);
   const tomb = new Tomb(ctx, island, places.material, places.colliders);
   const lough = new Lough(ctx, island, places.material, places.colliders, tex, clouds.uniforms);
+  const cave = new Cave(ctx, island, places.material, places.colliders, tex), roof = island.cave && fromCave(island.cave, CAVE.holeU, CAVE.holeW);
   // last, so it can keep clear of everything placed before it
   const wilds = new Wilds(ctx, island, places.material, places.colliders, [
     { x: thorn.position.x, z: thorn.position.z, r: 9 }, { x: climb.eye.x, z: climb.eye.z, r: 7 }, ...climb.lamps.map((l) => ({ x: l.x, z: l.z, r: 1.6 })),
+    ...(roof ? [{ ...roof, r: island.cave!.lip + 2 }] : []),
   ]);
   shadeLand(tex, wilds.shade);
   progress(0.93);
@@ -90,7 +96,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   const shine = new Shine(ctx, island);
   const weather = new Weather(ctx, tex, atmosphere, island.heightAt);
   const strand = new Strand(ctx, island, places.material, places.colliders);
-  root.add(places.object, seabed.object, thorn.object, climb.object, causeway.object, tomb.object, lough.object, wilds.object, strand.object, beams.object, shine.object, weather.object);
+  root.add(places.object, seabed.object, thorn.object, climb.object, causeway.object, tomb.object, lough.object, cave.object, wilds.object, strand.object, beams.object, shine.object, weather.object);
   root.add(atmosphere.sun, atmosphere.sun.target, atmosphere.hemi);
   root.userData.thorn = { position: thorn.position, from: thorn.from };
   root.userData.heath = island.heathAt;
@@ -98,6 +104,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   root.userData.wilds = wilds;
   root.userData.tomb = tomb;
   root.userData.lough = lough;
+  root.userData.cave = cave;
   root.userData.moods = atmosphere.moods;
   root.userData.ruins = island.ruins;
   // where music might be heard from, and where a door stands open
@@ -112,6 +119,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     object: root, sites, colliders: places.colliders, sky: atmosphere.sky,
     heightAt: island.heightAt, biomeAt: island.biomeAt,
     surfaceAt(x, z): Surface {
+      if (cave.inside(x, z) > 0.05) return island.heightAt(x, z) < 0 ? 'water' : 'shingle';
       if (x > 880) return 'rock'; // the flags of the pub's own room
       const b = island.biomeAt(x, z), h = island.heightAt(x, z);
       if (island.pierAt(x, z)) return 'rock';
@@ -123,10 +131,15 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     },
     setBrazier(i, lit) { shine.setBrazier(i, lit); },
     setChimeGlow(i, g) { shine.setChime(i, g); },
+    inCave: (x, z) => cave.inside(x, z),
     update(dt: number, state: GameState) {
+      cave.where(state);
       tomb.update(dt, state, ctx.camera.position);
       lough.update(state, ctx.camera.position);
       atmosphere.update(dt, state);
+      cave.update(dt, state, ctx.camera.position, atmosphere.sky.sunDirection);
+      // From the back of the cave nothing that grows on the island can be seen.
+      plants.object.visible = wilds.object.visible = cave.inside(ctx.camera.position.x, ctx.camera.position.z) < 0.9;
       sunMap.update(atmosphere.sky.sunDirection);
       const jump = Math.abs(state.dayTime - lastDay);
       if (lastDay < 0 || jump > 0.03 || Math.abs(state.storm - lastStorm) > 0.25) clouds.prime(); else clouds.update(jump > dt * 0.004);
@@ -153,6 +166,6 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       weather.update(dt, state);
       terrain.update(ctx.camera.position);
     },
-    dispose() { terrain.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); causeway.dispose(); tomb.dispose(); lough.dispose(); wilds.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
+    dispose() { terrain.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); causeway.dispose(); tomb.dispose(); lough.dispose(); cave.dispose(); wilds.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
   };
 }

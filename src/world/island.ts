@@ -4,6 +4,7 @@
  *
  * 1 unit = 1 metre, +Y up, sea level y = 0. North is -Z, east is +X.
  */
+import { bedAt, CAVE, fromCave, hollow, toCave, type CavePlan } from './cavern';
 import { Noise, clamp, lerp, smooth, type Rand } from './noise';
 
 export type RngFactory = (name: string) => Rand;
@@ -45,6 +46,8 @@ export interface PSites {
   tomb?: PSpot & { chamber: P3 };
   /** Mountain lough: its middle, how far the open water reaches every way, the water's height, where the trail comes down to it (yaw over the water), and the foot of its waterfall */
   lough?: { centre: P3; radius: number; level: number; shore: PSpot; fall: P3 };
+  /** Sea cave: middle of its mouth at the waterline (yaw the way in), the middle of its chamber, where she steps out (yaw to the carving), and how far the open water of the chamber reaches */
+  cave?: { mouth: PSpot; middle: P3; beach: PSpot; radius: number; level: number };
   /** The clear yard before the pub's half-door, facing away from it */
   cottage?: PSpot;
 }
@@ -107,6 +110,12 @@ export interface Island {
   lough?: LoughPlan;
   /** Metres from the lough's edge, negative over its water */
   loughAt(x: number, z: number): number;
+  /** The sea cave. The land over it is untouched, but for the hole in its roof */
+  cave?: CavePlan;
+  /** While `on`, she is down at the water beside the cave and heightAt gives its floor; else the cliff top over it */
+  below: { on: boolean };
+  /** Metres from the cave's walls, negative within */
+  caveAt(x: number, z: number): number;
   /** Metres outside the sheepdog field, negative within */
   fieldAt(x: number, z: number): number;
   sites: PSites;
@@ -310,6 +319,13 @@ export function createIsland(rng: RngFactory): Island {
 
   let lough: LoughPlan | undefined, loughAt = (_x: number, _z: number) => 1e3;
   const heightAt = (x: number, z: number) => sampleTri(heights, N, CELL, x, z);
+  let cave: CavePlan | undefined;
+  const below = { on: false };
+  const caveAt = (x: number, z: number) => {
+    if (!cave) return 1e3;
+    const { u, w } = toCave(cave, x, z);
+    return u < -8 || u > CAVE.end + 4 || Math.abs(w) > 17 ? 1e3 : Math.max(hollow(u, w, 0.8, cave.hand), -8 - u);
+  };
   let deck: { x: number; z: number; ox: number; oz: number } | null = null;
   const pierAt = (x: number, z: number) => {
     if (!deck) return false;
@@ -320,6 +336,7 @@ export function createIsland(rng: RngFactory): Island {
   const floorAt = (x: number, z: number) => {
     if (x > 880 && Math.hypot(x - SNUG_FLOOR.x, z - SNUG_FLOOR.z) < 12) return SNUG_FLOOR.y;
     const y = heightAt(x, z);
+    if (below.on && caveAt(x, z) < 0.9) { const q = toCave(cave!, x, z); return Math.min(y, bedAt(q.u, q.w)); }
     if (loughAt(x, z) < 0) return Math.max(y, lough!.level - KNEE); // its real depth is not for wading
     if (!pierAt(x, z)) return y;
     // eased over the first pace, so there is no lip to trip on
@@ -1141,6 +1158,53 @@ export function createIsland(rng: RngFactory): Island {
     }
   }
 
+  // ---- a sea cave, where the cliff stands straight out of deep water ------------------------------------
+  // The land keeps its shape: the cliff is only drawn open (cave.ts), and heightAt answers for whoever is asking (floorAt).
+  {
+    let best: CavePlan | undefined, cost = Infinity;
+    const hand = rng('cavern')() < 0.5 ? -1 : 1, trails = routes.flatMap((q) => q.points);
+    for (let k = 0; k < 720; k++) {
+      const a = (k / 720) * TAU, c = Math.cos(a), s = Math.sin(a);
+      let R = 640;
+      while (R > 150 && heightAt(c * R, s * R) < 0) R -= 1;
+      const x = c * R, z = s * R;
+      if (R <= 150 || R > 625 || !deck || Math.hypot(x - deck.x, z - deck.z) < 440) continue;
+      if (Math.hypot(x - stack.x, z - stack.z) < 165 || Math.hypot(x - head.x, z - head.z) < 105) continue;
+      if (cause && Math.hypot(x - cause.x, z - cause.z) < 90) continue;
+      for (const t of [-0.5, -0.25, 0, 0.25, 0.5]) {
+        const p: CavePlan = { x, z, s: -Math.cos(a + t), c: -Math.sin(a + t), hand, lid: 0, lip: 0 };
+        const H = (u: number, w: number) => { const q = fromCave(p, u, w); return heightAt(q.x, q.z); };
+        let ok = true, face = 0, low = 99;
+        for (let u = 2; u < 11 && !face; u++) if (H(u, 0) > 9.5) face = u;
+        if (!face || face > 9) continue;
+        // a face that stands square to the way in, or the mouth is cut slantwise and one side of it runs out in a blade
+        const meet = [-6.5, -3.2, 3.2, 6.5].map((w) => { let u = -7; while (u < 16 && H(u, w) < 4) u += 0.5; return u; }), skew = Math.max(...meet) - Math.min(...meet);
+        if (skew > 6) continue;
+        for (let u = -8; u > -60 && ok; u -= 3) for (let w = -8; w <= 8; w += 4) if (H(u, w) > -2) { ok = false; break; } // reefs in the way
+        for (let u = face + 3; u < 45 && ok; u += 3) for (let w = -15; w <= 15; w += 3) {
+          if (u < 16 ? Math.abs(w) > 8 : Math.hypot(u - CAVE.u, w) > 16.5) continue;
+          low = Math.min(low, H(u, w) - (u < 16 ? 0 : 3));
+          if (low < 12) { ok = false; break; }
+        }
+        if (!ok) continue;
+        const h = fromCave(p, CAVE.holeU, CAVE.holeW), top = heightAt(h.x, h.z);
+        if (top < 17.5 || !clearOf(h.x, h.z, 14)) continue;
+        let way = 1e9;
+        for (const q of trails) way = Math.min(way, Math.hypot(q.x - h.x, q.z - h.z));
+        if (way < 30 || (tomb && Math.hypot(tomb.x - x, tomb.z - z) < 120)) continue;
+        const v = Math.max(0, top - 21) + 0.02 * Math.hypot(x - deck.x, z - deck.z) + 0.4 * face + 1.6 * skew + 1.5 * Math.abs(t) + Math.max(0, 60 - way) * 0.1;
+        if (v < cost) { cost = v; best = p; }
+      }
+    }
+    if (best) {
+      // the roof has fallen in at one place: a funnel in the turf, down to where the rock is thin
+      const p = best, h = fromCave(p, CAVE.holeU, CAVE.holeW), top = heightAt(h.x, h.z), lid = Math.min(top, CAVE.roof + 5), lip = CAVE.hole + 0.8 + Math.max(0, top - lid) / 1.35;
+      if (top > lid + 0.3) stampDisc(heights, h.x, h.z, 16, (x, z, y, d) => Math.min(y, lid + Math.max(0, d - CAVE.hole - 0.8 - 0.7 * nC.at(x * 0.2, z * 0.2)) * 1.35));
+      cave = p; p.lid = lid; p.lip = lip;
+      used.push({ x: h.x, z: h.z, r: lip + 3 });
+    }
+  }
+
   // ---- final heights for everything placed before the last digging ------------------------------------
   const settle = (p: P3) => { p.y = heightAt(p.x, p.z); };
   for (const q of routes) q.points.forEach(settle);
@@ -1210,6 +1274,10 @@ export function createIsland(rng: RngFactory): Island {
         splat[o * 4] = Math.max(splat[o * 4], 255 * (d < -0.6 ? 1 : 0.95 * smooth(3.4 + n2 * 1.6, 1.2, d) * smooth(0.40, 0.26, b)));
       }
     }
+    if (cave) { // bare rock in the funnel over the sea cave
+      const { u, w } = toCave(cave, x, z), d = Math.hypot(u - CAVE.holeU, w - CAVE.holeW);
+      if (d < cave.lip + 7) splat[o * 4 + 1] *= smooth(cave.lip + 1, cave.lip + 7, d);
+    }
     if (pitch) {
       // mown turf: no heather, no sand, and the trail stops at the rope
       const d = pitchAt(x, z), m = smooth(4, 12, d);
@@ -1254,6 +1322,7 @@ export function createIsland(rng: RngFactory): Island {
     heathAt: (x, z) => splatAt(x, z, 1),
     sandAt: (x, z) => splatAt(x, z, 2),
     pitchAt, fieldAt, strandAt, loughAt: (x, z) => loughAt(x, z), lough,
+    cave, below, caveAt,
     sites: {
       // up the beach, turned a little toward the strand light so both it and the summit are in view
       landing: { position: p3(land.x, land.z), yaw: lerpAngle(faceTo(land, sum), faceTo(land, strand), 0.42) },
@@ -1267,6 +1336,11 @@ export function createIsland(rng: RngFactory): Island {
         let d = 0; while (loughAt(s.x + Math.cos(l.beach) * d, s.z + Math.sin(l.beach) * d) < 1.3) d += 0.2;
         while (loughAt(s.x + Math.cos(l.beach) * d, s.z + Math.sin(l.beach) * d) > 1.5) d -= 0.2;
         return { centre: { x: l.x, y: l.level, z: l.z }, radius: R, level: l.level, shore: { position: p3(s.x + Math.cos(l.beach) * d, s.z + Math.sin(l.beach) * d), yaw: Math.atan2(-Math.cos(l.beach), -Math.sin(l.beach)) }, fall: l.fall[l.fall.length - 1] };
+      })(),
+      cave: cave && (() => {
+        const at = (u: number, w = 0) => { const q = fromCave(cave!, u, w); return { x: q.x, y: 0, z: q.z }; }, yaw = Math.atan2(cave.s, cave.c), b = at(37.2);
+        b.y = bedAt(37.2, 0);
+        return { mouth: { position: at(0), yaw }, middle: at(25.5), beach: { position: b, yaw }, radius: 7.5, level: 0 };
       })(),
       cottage: yard && { position: p3(yard.position.x + Math.sin(yard.yaw) * 6.4, yard.position.z + Math.cos(yard.yaw) * 6.4), yaw: yard.yaw },
     },

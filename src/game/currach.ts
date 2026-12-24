@@ -429,7 +429,8 @@ export class Currach {
     front.z = a.position.z + fz * 1.9;
     front.yaw = a.yaw;
     front.born = now;
-    front.strong = this.manned ? clamp((a.speed - 0.8) / 4) : 0;
+    // In the cave it is another sort of light that she leaves behind her.
+    front.strong = this.manned ? clamp((a.speed - 0.8) / 4) * (1 - 0.85 * (this.world.inCave?.(front.x, front.z) ?? 0)) : 0;
     const g = this.wake.geometry;
     const at = g.attributes.position as THREE.BufferAttribute;
     const foam = g.attributes.aFoam as THREE.BufferAttribute;

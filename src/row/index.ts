@@ -6,6 +6,8 @@ import { clamp, damp, dampAngle, lerp, smooth } from '../core/math';
 import type { Player } from '../core/player';
 import type { Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World } from '../core/types';
 import { Currach } from '../game/currach';
+import { pick, Throng, type Seat } from '../gaa/throng';
+import { insideCollider } from '../life/nav';
 import { Chase, gapText } from '../race/chase';
 import { findCourse, type Course, type Mark } from './course';
 import { clock, Hud } from './hud';
@@ -112,6 +114,7 @@ class Rowing implements Sport {
       }
     }
     this.rivals.forEach((r) => (r.boat.object.visible = true));
+    this.gather();
     boat.manned = true;
     player.boat = boat;
     state.player.boat = boat.afloat;
@@ -121,6 +124,53 @@ class Rowing implements Sport {
     deps.say([
       { text: 'Out round the buoy and home. Sorcha built all three boats, so nobody can blame the boat.', hold: 4 },
     ]);
+  }
+
+  private throng: Throng | null = null;
+  private heart = new THREE.Vector3();
+  private wasHome = false;
+  /** Anybody who isn't in a boat comes down to the water's edge, as near the line as they can keep their feet dry. */
+  private gather(): void {
+    if (!this.throng) {
+      const { ctx, course, deps: { world } } = this;
+      const line = course.at(course.length, 0, { x: 0, z: 0, yaw: 0 });
+      const seats: (Seat & { worth: number })[] = [];
+      for (let i = 0; i < 4200; i++) {
+        const a = Math.PI * 2 * pick(i, 31);
+        const d = 120 * Math.sqrt(pick(i, 32));
+        const x = line.x + Math.sin(a) * d;
+        const z = line.z + Math.cos(a) * d;
+        const y = world.heightAt(x, z);
+        if (y < 0.75 || y > 4.5) continue;
+        if (world.colliders.some((c) => insideCollider(c, x, z, 0.5))) continue;
+        seats.push({ at: new THREE.Vector3(x, y, z), yaw: Math.atan2(line.x - x, line.z - z) + (pick(i, 33) - 0.5) * 0.6, worth: d + y * 9 + 14 * pick(i, 34) });
+      }
+      seats.sort((p, q) => p.worth - q.worth);
+      const some: Seat[] = [];
+      const most = { low: 45, medium: 100, high: 180 }[ctx.quality];
+      for (const s of seats) {
+        if (some.length >= most) break;
+        if (!some.some(({ at }) => Math.hypot(at.x - s.at.x, at.z - s.at.z) < 0.6)) some.push(s);
+      }
+      if (!some.length) return;
+      this.heart = some.reduce((v, { at }) => v.add(at), new THREE.Vector3()).divideScalar(some.length);
+      this.throng = new Throng(ctx, some);
+      this.object.add(this.throng.object);
+    }
+    this.throng.fill(1);
+    this.throng.object.visible = true;
+  }
+
+  private cheer(dt: number): void {
+    if (!this.throng?.object.visible) return;
+    const { position } = this.deps.state.player;
+    if (!this.active && Math.hypot(position.x - this.heart.x, position.z - this.heart.z) > 170) this.throng.object.visible = false;
+    const home = this.active && this.finished > 0;
+    if (home && !this.wasHome) this.ctx.events.emit('crowd:roar', { position: this.heart.clone(), size: this.finished === 1 ? 0.7 : 0.35, mood: 'joy' });
+    this.wasHome = home;
+    // Up for the start, and for the last of the way in.
+    const near = this.phase === 'race' && this.course.length - this.s < 60;
+    this.throng.update(dt, home && this.t < 6 ? [1, 0.7, 0.5][this.finished - 1] : near ? 0.6 : 0, 0);
   }
 
   /** Everybody back to the line, bows level. */
@@ -365,7 +415,10 @@ class Rowing implements Sport {
       back += (1 - k) * 3;
       up -= (1 - k) * 1.2;
     } else if (this.phase !== 'race') {
-      yaw += smooth(clamp(this.t / 3)) * 2.5 + (this.phase === 'over' ? this.t * 0.03 : 0);
+      // Round to where the people on the shore are behind her.
+      const shore = Math.atan2(this.heart.x - p.x, this.heart.z - p.z) + 0.2 - yaw;
+      const turn = this.throng ? Math.atan2(Math.sin(shore), Math.cos(shore)) : 2.5;
+      yaw += smooth(clamp(this.t / 3)) * turn + (this.phase === 'over' ? 0.35 * Math.sin(this.t * 0.09) : 0);
       up -= 0.9;
     }
     // Upright on a phone, stand back so that the boats beside her still show.
@@ -380,7 +433,8 @@ class Rowing implements Sport {
     return lerp(54, 63, this.wide);
   }
 
-  update(): void {
+  update(dt: number): void {
+    this.cheer(dt);
     this.buoys.update(this.ctx.camera.position);
   }
 
@@ -402,6 +456,7 @@ class Rowing implements Sport {
   }
 
   dispose(): void {
+    this.throng?.dispose();
     this.hud.dispose();
     this.wisp.dispose();
   }

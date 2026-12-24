@@ -80,6 +80,8 @@ export interface PhotoInfo {
   face(on: boolean): void;
   save(): Promise<string>;
   take(): void;
+  /** Some seconds of it as a video, where the browser can make one. */
+  film?: { roll(): boolean; cut(): Promise<Blob | null>; keep(film: Blob): Promise<string> };
   album(): void;
   close(): void;
 }
@@ -136,6 +138,8 @@ const HINTS: Record<Hint, (d: Device) => string> = {
 };
 
 const LAMPS = 5;
+/** Seconds in a film. */
+const FILM = 8;
 
 /** Everything drawn over the 3D view. Plain DOM, no framework. */
 export class Ui {
@@ -598,7 +602,7 @@ export class Ui {
           <label for="p-sky">Sky<select id="p-sky">${options(SKIES)}</select></label>
           <label for="p-film">Film<select id="p-film">${options(FILMS)}</select></label>
         </div>
-        <button class="main" data-a="take">Take it</button><button data-a="face" aria-pressed="false">Turn it on her</button><button data-a="save">${this.device === 'touch' ? 'Send a postcard' : 'Save a postcard'}</button><button data-a="album">Album</button><button class="more" data-a="more" aria-expanded="false" aria-controls="p-dials">Light and film</button><button data-a="close">Done</button>
+        <button class="main" data-a="take">Take it</button><button data-a="face" aria-pressed="false">Turn it on her</button><button data-a="save">${this.device === 'touch' ? 'Send a postcard' : 'Save a postcard'}</button>${info.film ? '<button data-a="film">Film it</button>' : ''}<button data-a="album">Album</button><button class="more" data-a="more" aria-expanded="false" aria-controls="p-dials">Light and film</button><button data-a="close">Done</button>
         <p class="note" data-a="note">${this.device === 'touch' ? 'Left thumb flies, right thumb looks.' : `${key('W')}${key('A')}${key('S')}${key('D')} fly. ${this.device === 'gamepad' ? '' : 'Scroll to zoom. '}${KEY.use[this.device]} takes it.`}</p>
       </div>`);
     this.focusMark = '';
@@ -634,6 +638,30 @@ export class Ui {
     box.querySelector('[data-a=take]')!.addEventListener('click', (e) => {
       (e.currentTarget as HTMLElement).blur();
       info.take();
+    });
+    const film = box.querySelector<HTMLButtonElement>('[data-a=film]');
+    let kept: Blob | null = null;
+    film?.addEventListener('click', async () => {
+      film.blur();
+      if (kept) {
+        const mine = kept;
+        kept = null;
+        note.textContent = await info.film!.keep(mine);
+        film.textContent = 'Film it';
+        return;
+      }
+      if (!info.film!.roll()) return;
+      film.disabled = true;
+      box.classList.add('filming');
+      for (let left = FILM; left > 0 && film.isConnected; left--) {
+        film.textContent = `Filming ${left}`;
+        await new Promise((done) => setTimeout(done, 1000));
+      }
+      kept = await info.film!.cut();
+      box.classList.remove('filming');
+      film.disabled = false;
+      film.textContent = !kept ? 'Film it' : this.device === 'touch' ? 'Send the film' : 'Save the film';
+      note.textContent = kept ? `${FILM} seconds of it, with the sound.` : 'That one did not come out. Try again.';
     });
     box.querySelector('[data-a=album]')!.addEventListener('click', () => info.album());
     box.querySelector('[data-a=close]')!.addEventListener('click', () => {

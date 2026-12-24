@@ -158,8 +158,9 @@ vec3 skRock(vec3 p, vec3 n) {
 }
 `;
 
-export function makeTerrainMaterial(tex: LandTextures, shingle = 3): THREE.MeshLambertMaterial {
+export function makeTerrainMaterial(tex: LandTextures, shingle = 3, open = false): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial();
+  if (open) m.customProgramCacheKey = () => 'landopen';
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, tex);
     s.vertexShader = s.vertexShader
@@ -167,7 +168,8 @@ export function makeTerrainMaterial(tex: LandTextures, shingle = 3): THREE.MeshL
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0); vW = position;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vW;\n#define SHINGLE ${shingle}\n${ATM}\n${LAND}\n${LANDTEX}\n${TURF}\n${ROCK}\n`)
-      .replace('#include <color_fragment>', /* glsl */ `
+      .replace('#include <color_fragment>', /* glsl */ `${open ? `
+        { vec2 q = skCaveUW(vW.xz); if (q.x > -8.0 && q.x < 45.0 && abs(q.y) < 14.0 && vW.y > skCaveBed(q) && skHollow(vec3(q.x, vW.y, q.y)) < -0.05) discard; } // the sea cave` : ''}
         vec4 gnd = texture2D(tGround, skTex(vW.xz));
         vec4 spl = texture2D(tSplat, skTexM(vW.xz));
         vec2 nq = gnd.rg * 2.0 - 1.0;
@@ -378,7 +380,7 @@ export function makeTerrainMaterial(tex: LandTextures, shingle = 3): THREE.MeshL
           vec3 sv = normalize(vW - cameraPosition);
           vec3 up = normalize(mix(wn, vec3(0.0, 1.0, 0.0), 0.75));
           float fr = pow(max(1.0 - max(dot(-sv, up), 0.0), 0.0), 4.0);
-          float shine = max(wet * smoothstep(-0.4, 0.0, sea) * 0.85, aSoak * (0.18 + 0.3 * pt));
+          float shine = max(wet * smoothstep(-0.4, 0.0, sea) * smoothstep(0.30, 0.75, wn.y) * 0.85, aSoak * (0.18 + 0.3 * pt));
           if (pud > 0.01) {
             float drop = max(aStorm, aRain) * (texture2D(tNoise, vW.xz * 1.9 + aTime * 0.9).a - 0.5) * 0.10;
             vec3 pr = reflect(sv, normalize(vec3((gr - 0.5) * 0.02 + drop, 1.0, (n1 - 0.5) * 0.02 - drop)));

@@ -193,6 +193,8 @@ select { font: inherit; font-size: 16px; color: var(--foam); background: #0b1d24
 .photo .dials label { display: flex; align-items: center; gap: 9px; white-space: nowrap; }
 .photo input { width: 130px; }
 .photo .more { display: none; }
+.filming .photo > :not([data-a=film]) { opacity: 0.25; pointer-events: none; }
+.filming .finder { visibility: hidden; }
 .photo .note { margin: 0; flex-basis: 100%; text-align: center; }
 .photographing .hud, .photographing .low, .photographing .bars, #ui:has(.pattern-layer) .bars, .photographing .touch button { visibility: hidden; }
 

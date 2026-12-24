@@ -38,6 +38,8 @@ export class Mixer {
   private parlour: ConvolverNode | undefined;
   private indoors = false;
   private master: GainNode;
+  private limit: AudioNode;
+  private tap: MediaStreamAudioDestinationNode | undefined;
   private echo: ConvolverNode;
   private live = 0;
   private lastPick = new Map<string, number>();
@@ -48,6 +50,7 @@ export class Mixer {
     const limit = ac.createDynamicsCompressor();
     limit.threshold.value = -4; limit.ratio.value = 20; limit.knee.value = 0; limit.attack.value = 0.002; limit.release.value = 0.12;
     limit.connect(ac.destination);
+    this.limit = limit;
     const glue = ac.createDynamicsCompressor();
     glue.threshold.value = -20; glue.ratio.value = 2; glue.knee.value = 14; glue.attack.value = 0.02; glue.release.value = 0.35;
     glue.connect(limit);
@@ -202,6 +205,14 @@ export class Mixer {
       room: out ? 0 : (o.room ?? 0.3) * Math.min(2.2, 0.6 + d / 45),
       lowpass: out ? 480 : (900 + 15000 * Math.exp(-d / 95)) * behind,
     });
+  }
+
+  /** All of it, as a stream for a film. */
+  stream(): MediaStream | null {
+    // A recorder waits for a sound that has not started, and loses the picture meanwhile.
+    if (!(this.ac instanceof AudioContext) || this.ac.state !== 'running') return null;
+    if (!this.tap) this.limit.connect((this.tap = this.ac.createMediaStreamDestination()));
+    return this.tap.stream;
   }
 
   /** Where the listener is. */

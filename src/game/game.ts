@@ -22,6 +22,7 @@ import type { Hint, Ui } from '../ui/ui';
 import { Glints, type Glint } from './glints';
 import { Kick } from './kick';
 import { ledger, see, seen, type Line } from './ledger';
+import { CAVE_WORDS, carvingShot, windFrom } from './cave';
 import { childrenOfLir } from './lir';
 import { Places } from './places';
 import { RISE, Risers } from './risers';
@@ -160,6 +161,7 @@ export class Game {
     this.addPetting();
     this.addTomb();
     this.addLough();
+    this.addCave();
     this.addPonies();
     this.addVisits();
     this.listen();
@@ -396,6 +398,7 @@ export class Game {
 
   /** Two towers are only to be reached the way the story goes, until they are lit. */
   private mayLand(at: THREE.Vector3): boolean {
+    if ((this.world.inCave?.(at.x, at.z) ?? 0) > 0) return true;
     return this.world.sites.lighthouses.every((l) =>
       (l.id !== 'tide' && l.id !== 'cliff') || this.state.lights[l.id].lit > 0.5 || Math.hypot(l.base.x - at.x, l.base.z - at.z) > 120);
   }
@@ -412,6 +415,7 @@ export class Game {
     pots.update(state);
     if (!boat.manned) return;
     if (afloat.speed > 1) this.sea.out += dt;
+    this.updateCave();
     if ((this.sea.look -= dt) < 0) {
       this.sea.look = 1;
       this.life.sights?.(this.alongside);
@@ -606,6 +610,55 @@ export class Game {
     });
   }
 
+  /** At the back of the sea cave, on the shingle. */
+  private addCave(): void {
+    const { cave } = this.world.sites;
+    if (!cave) return;
+    this.usables.push({
+      position: cave.beach.position, radius: 4.5, rank: 2,
+      label: () => (this.state.player.grounded && this.state.player.position.y < 6 ? 'Look at the carving' : null),
+      act: () => this.director.run(this.lookAtCarving()),
+    });
+  }
+
+  private carvingSeen = 0;
+  private *lookAtCarving(): Scene {
+    const { beach } = this.world.sites.cave!;
+    const { player: p } = this.state;
+    this.cinematic(true);
+    this.asides.hush();
+    p.velocity.set(0, 0, 0);
+    p.flame = 1;
+    const turn = beach.yaw - p.yaw;
+    const from = p.yaw;
+    this.camera.play(carvingShot(this.world, clamp((1.3 - innerWidth / innerHeight) / 0.7)), 1.4);
+    const words = CAVE_WORDS.carving[this.carvingSeen++ % CAVE_WORDS.carving.length];
+    this.ui.say(words);
+    yield* tween(0.7, this.clock, (k) => (p.yaw = from + Math.atan2(Math.sin(turn), Math.cos(turn)) * k));
+    let left = words.reduce((sum, w) => sum + (w.hold ?? 4), 0) + 1.5;
+    yield () => (left -= this.clock.dt) <= 0 || (left < 9 && (this.input.take('use') || this.input.take('confirm')));
+    if (see('cave')) this.ui.toast('New colours: sea fire');
+    this.camera.behindPlayer();
+    this.camera.release(1.2);
+    this.cinematic(false);
+  }
+
+  /** Whether she has been told there is a cave, and has said what she thinks of it. */
+  private caved = { told: seen('cave'), said: false };
+  private updateCave(): void {
+    const { cave } = this.world.sites;
+    const { player: p, storm, dayTime } = this.state;
+    if (!cave || !p.boat || this.busy || this.ui.speaking) return;
+    if (!this.caved.told && this.sea.out > 26 && storm < 0.4) {
+      this.caved.told = true;
+      this.ui.say(CAVE_WORDS.told(windFrom(p.position, cave.mouth.position)));
+    }
+    if (!this.caved.said && (this.world.inCave?.(p.position.x, p.position.z) ?? 0) > 0.75) {
+      this.caved.said = this.caved.told = true;
+      this.ui.say(dayTime % 1 > 0.27 && dayTime % 1 < 0.78 ? CAVE_WORDS.day : CAVE_WORDS.night);
+    }
+  }
+
   private evenings = seen('lir') ? 1 : 0;
   private *evening(): Scene {
     this.asides.hush();
@@ -776,6 +829,7 @@ export class Game {
     // Inside or on the bench: one button for the pub is enough.
     if (this.life.session && this.bench && !this.pastimes.some(({ id }) => id === 'pub')) all.push({ id: 'music', label: 'the music at the pub' });
     if (this.currach) all.push({ id: 'sea', label: 'the currach' });
+    if (this.currach && this.world.sites.cave) all.splice(Math.min(3, all.length), 0, { id: 'cave', label: 'the sea cave' });
     // It comes but once a year.
     all.sort((a, b) => Number(b.id === 'nollaig') - Number(a.id === 'nollaig'));
     return all;
@@ -800,7 +854,7 @@ export class Game {
     this.state.lit = lit;
     this.ui.setLit(lit);
     this.weather.advance(2, 1);
-    this.weather.day = pastime?.hour ?? (door === 'music' ? EVENING : 0.36);
+    this.weather.day = pastime?.hour ?? (door === 'music' ? EVENING : door === 'cave' ? 0.93 : 0.36);
     this.weather.stormOverride = this.state.storm = 0;
     this.player.hasWing = true;
     this.state.player.flame = 0;
@@ -824,6 +878,16 @@ export class Game {
       this.currach!.moor();
       const { position, yaw } = this.currach!.step;
       this.arrive(position.x, position.z, yaw);
+      const { cave } = this.world.sites;
+      if (door === 'cave' && cave) {
+        // Lying off the mouth of it, with the bow the right way round.
+        const { afloat } = this.currach!;
+        const { mouth } = cave;
+        afloat.position.set(mouth.position.x - Math.sin(mouth.yaw) * 30, this.state.tide, mouth.position.z - Math.cos(mouth.yaw) * 30);
+        afloat.yaw = mouth.yaw;
+        this.state.player.flame = 1;
+        this.sea.told = this.caved.told = true;
+      }
       this.board();
     }
     this.camera.release(0);
@@ -832,6 +896,11 @@ export class Game {
     pastime?.sport.begin?.();
     if (door === 'music') this.director.run(this.visitPlace('sit', this.bench!.position, () => this.sitAWhile(this.bench!)));
     if (door === 'sea') this.firstRow();
+    if (door === 'cave') {
+      this.ui.say(CAVE_WORDS.door);
+      this.ui.hint('row');
+      this.director.run(this.dropHint(() => this.sea.out > 7 || !this.currach!.manned, 16, 'row'));
+    }
     yield* this.fade(0, 1.2);
   }
 

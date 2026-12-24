@@ -27,6 +27,7 @@ export const PRIZES: readonly (Colours & { how: string; won(share: number): bool
   { id: 'silver', name: 'Salmon skin', main: 0xaab7bb, trim: 0x3c5158, how: 'Land the Old Bailiff', won: () => landedSalmon() },
   { id: 'spiral', name: 'The spiral', main: 0xb8502c, trim: 0xf0c25a, how: 'See the sun come into the tomb', won: () => seen('dawn') },
   { id: 'swan', name: 'Swan', main: 0xe6e8e6, trim: 0x20242a, how: 'Wait for the evening at the lough', won: () => seen('lir') },
+  { id: 'seafire', name: 'Sea fire', main: 0x10355c, trim: 0x35b6f2, how: 'Find the carving in the sea cave', won: () => seen('cave') },
   { id: 'eve', name: 'Christmas jumper', main: 0xb3171c, trim: 0xf1ece0, how: 'Light the candles in the village at Christmas', won: () => seen('eve') },
   { id: 'cup', name: 'The cup', main: 0x23262b, trim: 0xd8d4c4, how: 'Beat every mark on the slate', won: () => marksBeaten() >= MARKS },
   { id: 'gold', name: "Keeper's gold", main: 0xd99a1c, trim: 0x6d1530, how: 'Do everything there is to do', won: (share) => share >= 100 },

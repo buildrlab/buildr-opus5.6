@@ -119,7 +119,7 @@ export class Finds {
     deps.life.command({ do: 'follow' });
     deps.read({ title: thing.title, text: thing.text, from: thing.from, art: thing.art });
     const [n, of] = this.count;
-    deps.toast(n === of ? 'Everything Bosun could smell' : `${n} of ${of} dug up`);
+    deps.toast(n === of ? 'Everything Bosun could smell' : n === 1 ? "That's for the shelf in O'Malley's" : `${n} of ${of} dug up`);
   }
 
   update(dt: number): void {
@@ -168,6 +168,8 @@ function save(seed: string, found: string[]): void {
     localStorage.setItem(KEY + seed, JSON.stringify(found));
   } catch { /* storage is off: he will smell it again */ }
 }
+/** What has been dug up on an island so far, for the shelf in the pub. */
+export const dug = load;
 /** Starting again: it is all back in the ground. */
 export function rebury(seed: string): void {
   try {

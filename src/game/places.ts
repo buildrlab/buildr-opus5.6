@@ -1,7 +1,7 @@
 import { LIGHT_NAMES } from '../core/names';
 import type { LightId, World } from '../core/types';
 
-interface Place { irish: string; english: string; x: number; z: number; reach: number }
+interface Place { irish: string; english: string; x: number; z: number; reach: number; /** Only this low down or lower */ below?: number }
 
 const OTHERS: Record<string, [irish: string, english: string]> = {
   pub: ['Tigh Uí Mháille', "O'Malley's pub"],
@@ -26,7 +26,7 @@ export class Places {
   readonly named: { irish: string; x: number; z: number }[] = [];
 
   constructor(world: World, names: Record<LightId, string>, private show: (irish: string, english: string) => void) {
-    const { lighthouses, chimes, pitch, causeway, tomb, lough } = world.sites;
+    const { lighthouses, chimes, pitch, causeway, tomb, lough, cave } = world.sites;
     for (const { id, base } of lighthouses) this.left.push({ irish: LIGHT_NAMES[id], english: names[id], x: base.x, z: base.z, reach: 30 });
     const middle = { x: 0, z: 0 };
     for (const c of chimes) {
@@ -46,6 +46,7 @@ export class Places {
     if (causeway) this.left.push({ irish: 'An Clochán', english: 'The causeway', x: causeway.position.x, z: causeway.position.z, reach: 20 });
     if (tomb) this.left.push({ irish: 'An Tuama Pasáiste', english: 'The passage tomb', x: tomb.position.x, z: tomb.position.z, reach: 13 });
     if (lough) this.left.push({ irish: 'Loch na nEalaí', english: 'The lough of the swans', x: lough.centre.x, z: lough.centre.z, reach: lough.radius + 16 });
+    if (cave) this.left.push({ irish: 'Uaimh na Lóchrann', english: 'The cave of the lamps', x: cave.middle.x, z: cave.middle.z, reach: 34, below: 6 });
     this.total = this.left.length - lighthouses.length;
   }
 
@@ -63,10 +64,10 @@ export class Places {
     return place;
   }
 
-  update(dt: number, at: { x: number; z: number }, free: boolean): void {
+  update(dt: number, at: { x: number; y: number; z: number }, free: boolean): void {
     this.wait -= dt;
     if (!free || this.wait > 0) return;
-    const i = this.left.findIndex((p) => Math.hypot(p.x - at.x, p.z - at.z) < p.reach);
+    const i = this.left.findIndex((p) => Math.hypot(p.x - at.x, p.z - at.z) < p.reach && at.y < (p.below ?? Infinity));
     if (i < 0) return;
     const place = this.meet(i);
     this.wait = 14;

@@ -27,6 +27,8 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 
 ![The five lights meet over the summit, under the northern lights](docs/screenshots/five-lights.jpg)
 
+![Rowing into the sea cave at night, the water blue under the oars and an old carving on the back wall](docs/screenshots/sea-cave.jpg)
+
 ![Flying from one rising wind to the next at sunset](docs/screenshots/winds.jpg)
 
 ## What to try
@@ -38,7 +40,7 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Watch the wild things.** Red deer, goats, foxes, seals, hares, puffins, dolphins and whales live on and around the island, and they notice you.
 - **Listen.** Traditional Irish tunes play in the background, and more players join in as you light each lamp. The tunes and their sources are listed in [TUNES.md](docs/TUNES.md).
 - **Meet the islanders.** Eight people come over as the lamps are lit: a net mender, a sheep farmer who can't count, a boy who thinks he's faster than your dog. Each has a small favour to ask. Light the last lamp and the old village gets its roofs back.
-- **Play with Bosun.** Stand still a while and he brings you a stick to throw. When he smells something, follow him: eight old things are buried round every island.
+- **Play with Bosun.** Stand still a while and he brings you a stick to throw. When he smells something, follow him: eight old things are buried round every island, and they end up on a shelf in the pub.
 - **Watch the weather.** Mist lies in the hollows of a morning, showers bring rainbows, and some nights the northern lights come out.
 - **Whistle.** Bosun comes. Later, other things answer.
 - **Look for the pages.** Ten pages of the keepers' watch book are hidden on the island. Once the story is over, whistle, and Bosun will lead you to the ones you missed.
@@ -47,17 +49,18 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Play Gaelic games.** There is a full pitch beside the second path, and a button on the title screen that goes straight to it. Football: frees off the ground, kicks from the hands, penalties and two-pointers. Hurling: frees, strikes from the hand, penalties and sideline cuts. Aim with the mouse or A and D, and a ring shows where the ball will go. Bosun keeps goal, and remembers your last corner.
 - **Draw a crowd.** People come to the pitch to watch, wearing your county's colours, and more of them come the more you score.
 - **Row out to sea.** Take the currach from the pier, with Bosun in the bow, and lift five lobster pots. Dolphins ride beside you, and a basking shark lives in the deep water.
+- **Row into the sea cave.** Go at night, when the water lights up under your oars, and step ashore at the back with your lantern.
 - **Race the currachs.** Out round the buoy and home against Sorcha and Colm. Pull as the ring closes: rowing in time beats rowing hard.
 - **Answer the call-out.** Once every light is lit, ring the bell on the pier. A gale is blowing and three people are in the water. The beams of your own lighthouses help you find them.
 - **Play the long puck.** The Poc Fada: a hurley, a ball and the whole moor, in as few pucks as you can. Mind the wind and the bog.
 - **Keep goal.** Gráinne takes five penalties. Point where you mean to dive, and go as she strikes it.
-- **Take pictures.** Press P for the camera. Fly it about, turn it on her and Bosun, soften the background, change the hour, the sky or the film, and keep a postcard.
+- **Take pictures.** Press P for the camera. Fly it about, turn it on her and Bosun, soften the background, change the hour, the sky or the film, and keep a postcard or an eight-second video.
 - **Bowl the road.** Road bowling, as it's still played in Cork and Armagh: an iron ball, a winding road over the moor, and the fewest throws to the end. Lean with A and D to bend it round a corner.
 - **Race the strand.** Two laps of the sand against three riders, as at Laytown. Hold Shift to gallop, and ease off before your pony's wind is gone.
 - **Run the sheepdog trial.** Send Bosun out round the sheep with A or D, walk him up with W and lie him down with S. Two gates, then the pen, for a score out of 100.
 - **Hear the session.** Once every light is lit, five musicians play outside the pub in the evenings. Sit on the bench as long as you like. The title goes straight there too.
 - **Go inside O'Malley's.** The door is always open, and there's a button for it on the title screen. Inside there's a fire, a map of the island you're on, and the five keepers on the wall. Finish the story and the band moves in.
-- **Wear your county.** Pick any of the 32 counties' colours for her coat and scarf from the menu. Six more are earned.
+- **Wear your county.** Pick any of the 32 counties' colours for her coat and scarf from the menu. Seven more are earned. You can try them on at the pegs in the pub.
 - **Challenge a friend.** Finish a game and send the link. They land in the same game on the same island with your score to beat, and in the two races a blue flame goes round exactly as you did.
 - **Play Pattern Day.** Five games a day on an island that is the same for everyone, marked out of 500, with a result to send to a friend.
 - **Ride the Púca.** At night, the black horse of the old stories takes you over bogs and walls after the fairy lights.

@@ -99,7 +99,18 @@ export class Gate {
     return throng;
   }
 
+  private last: Result | null = null;
   update(dt: number, outcome: Result | null): void {
+    if (outcome !== this.last) {
+      this.last = outcome;
+      const count = this.throng?.count ?? 0;
+      if (outcome && count) {
+        const mood = outcome === 'wide' || outcome === 'post' || outcome === 'short' ? 'woe' : 'joy';
+        const loud = outcome === 'goal' ? 1 : outcome === 'two' ? 0.8 : 0.55;
+        const position = this.toWorld(new THREE.Vector3(0, 1.5, this.shape.length / 2 + this.wall), new THREE.Vector3());
+        this.ctx.events.emit('crowd:roar', { position, size: (count / 460) * loud, mood });
+      }
+    }
     const joy = outcome === 'goal' ? 1 : outcome === 'two' ? 0.85 : outcome === 'point' ? 0.55 : outcome === 'saved' ? 0.2 : 0;
     this.throng?.update(dt, joy, outcome === 'wide' || outcome === 'post' || outcome === 'short' ? 1 : 0);
   }
