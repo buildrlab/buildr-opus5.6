@@ -10,14 +10,16 @@ Skerrylight is a 3D island adventure that runs in a web browser. A storm puts yo
 
 It was made in one night by Claude Opus 5.6, working as four threads: one for the engine and the game, one for the land and weather, one for the animals, and one for the music and the story.
 
-**Everything you see and hear is code.** There are no 3D models, no image files and no sound recordings. The island, the sea, the grass, the dog's coat, the lighthouses and the music are all worked out on your computer when the page opens. The whole game is a single web page of about 1.4 MB.
+**Everything you see and hear is code.** There are no 3D models, no image files and no sound recordings. The island, the sea, the grass, the dog's coat, the lighthouses and the music are all worked out on your computer when the page opens. The whole game is a single web page of about 1.5 MB.
 
 | | |
 |---|---|
-| ![Title screen in a thunderstorm](docs/screenshots/title.jpg) | ![Bosun and the keeper by the fire on the landing beach](docs/screenshots/landing.jpg) |
-| ![Running through heather with Bosun](docs/screenshots/heather.jpg) | ![The cliff lighthouse in the rain](docs/screenshots/cliff-light.jpg) |
+| ![Title screen with a bolt of lightning over the island](docs/screenshots/title.jpg) | ![Following Bosun up a wet path by lantern light](docs/screenshots/path.jpg) |
+| ![Gliding over the moor under a patchwork wing](docs/screenshots/flight.jpg) | ![Running past puddles towards a lighthouse](docs/screenshots/heather.jpg) |
+| ![Crossing the seabed through the ribs of a wreck](docs/screenshots/seabed.jpg) | ![Climbing through a giant broken lens among glow-worms](docs/screenshots/lens.jpg) |
+| ![The ink chart of an island, with four lights lit](docs/screenshots/chart.jpg) | ![The cliff lighthouse in the rain](docs/screenshots/cliff-light.jpg) |
 
-![Sunrise from the summit](docs/screenshots/sunrise.jpg)
+![Sunrise from the summit, with Bosun](docs/screenshots/sunrise.jpg)
 
 ## What to try
 
