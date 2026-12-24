@@ -344,8 +344,9 @@ export class Body {
     e1.order = 'XYZ';
     folk.gaze.update(dt, time + this.seed * 7.3, yaw - this.headYaw, clamp((pitch - this.headPitch) * 0.6, -0.3, 0.3), this.glad);
     folk.hair.time.value = time + this.seed * 3;
-    folk.mouth.visible = this.mouth > 0.02;
-    folk.mouth.scale.y = Math.max(0.0001, this.mouth * 0.0095);
+    const lips = folk.mouth.morphTargetInfluences!;
+    lips[0] = 0.75 * this.glad * (1 - 0.5 * this.mouth);
+    lips[1] = this.mouth;
   }
 
   private lay = 0;

@@ -28,6 +28,7 @@ import { RISE, Risers } from './risers';
 import { storeSave, type SaveData } from './save';
 import { Rainbow } from './rainbow';
 import { DAY, Weather } from './weather';
+import type { Stage } from '../nollaig/midnight';
 
 /** A pastime's id, or one of the two that are part of the game itself. */
 type Door = string;
@@ -775,6 +776,8 @@ export class Game {
     // Inside or on the bench: one button for the pub is enough.
     if (this.life.session && this.bench && !this.pastimes.some(({ id }) => id === 'pub')) all.push({ id: 'music', label: 'the music at the pub' });
     if (this.currach) all.push({ id: 'sea', label: 'the currach' });
+    // It comes but once a year.
+    all.sort((a, b) => Number(b.id === 'nollaig') - Number(a.id === 'nollaig'));
     return all;
   }
 
@@ -971,6 +974,15 @@ export class Game {
     const closed = this.ui.card(card, kind);
     yield closed;
     this.input.clear();
+  }
+
+  /** What somebody else's scene needs of the core. */
+  get stage(): Stage {
+    return {
+      camera: this.camera, weather: this.weather, clock: this.clock, run: (scene) => void this.director.run(scene),
+      fade: (to, seconds) => this.fade(to, seconds), cinematic: (on) => this.cinematic(on), place: (at, yaw) => this.player.place(at, yaw),
+      gesture: (kind, seconds) => this.gesture(kind, seconds),
+    };
   }
 
   private *fade(to: number, seconds: number): Scene {

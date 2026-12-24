@@ -11,13 +11,13 @@ const read = <T>(key: string, other: T): T => {
   }
 };
 
-const MARKS = 7;
+export const MARKS = 8;
 const SWIMMERS = FISH.filter((f) => f.id !== 'boot');
 
 export const marksBeaten = (): number => Math.min(MARKS, read<string[]>('skerrylight:slate', []).length);
 const fishCaught = (): Record<string, number> => read('skerrylight:fish', {});
 /** What happens at an old place, if she waits for it. */
-export type Wonder = 'dawn' | 'lir';
+export type Wonder = 'dawn' | 'lir' | 'eve';
 export const seen = (wonder: Wonder): boolean => read(`skerrylight:${wonder}`, false);
 /** True the first time. */
 export function see(wonder: Wonder): boolean {

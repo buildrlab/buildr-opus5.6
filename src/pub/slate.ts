@@ -1,4 +1,4 @@
-/** The slate in O'Malley's: five old marks, one for each keeper, and the cup for beating them all. */
+/** The slate in O'Malley's: old marks, one for each keeper and a few more, and the cup for beating them all. */
 import * as THREE from 'three';
 import { best as pitchBest } from '../gaa/score';
 import { best as trialBest } from '../trial/score';
@@ -31,7 +31,7 @@ const clock = (s: number): string => `${Math.floor(s / 60)}:${(s % 60).toFixed(1
 
 export const SLATE_WORDS = {
   none: [
-    [{ text: 'Seven marks on a slate.', hold: 3.2 }, { text: "Five keepers, a postman, and Nell.", hold: 3.8 }],
+    [{ text: 'Eight marks on a slate.', hold: 3.2 }, { text: "Five keepers, a postman, Nell, and Packie.", hold: 3.8 }],
     [{ text: "They've written the prize at the bottom.", hold: 3.2 }, { text: "It's a cup. It's always a cup.", hold: 3.2 }],
   ],
   some: [
@@ -39,7 +39,7 @@ export const SLATE_WORDS = {
     [{ text: "It's neat writing. It has been waiting to write that.", hold: 4.4 }],
   ],
   all: [
-    [{ text: 'Seven marks, and every one of them mine.', hold: 3.6 }, { text: 'They let me keep the cup here, where I can visit it.', hold: 4.2 }],
+    [{ text: 'Eight marks, and every one of them mine.', hold: 3.6 }, { text: 'They let me keep the cup here, where I can visit it.', hold: 4.2 }],
     [{ text: "Bosun drank out of the cup. It's his now, really.", hold: 4.2 }],
   ],
 } satisfies Record<string, StoryLine[][]>;
@@ -56,7 +56,7 @@ export class Slate {
   private news: string[] = [];
 
   /** `at` is the middle of the slate, against a wall that it faces away from along `yaw`. */
-  constructor(ctx: Ctx, at: THREE.Vector3, yaw: number, par: number, private toast: (text: string) => void) {
+  constructor(ctx: Ctx, at: THREE.Vector3, yaw: number, par: { bowls: number; pocfada: number }, private toast: (text: string) => void) {
     this.won = new Set(read<string[]>(KEY, []));
     const points = (drill: string, mark: number) => () => {
       const n = pitchBest(drill);
@@ -82,9 +82,13 @@ export class Slate {
         const n = Math.max(0, ...Object.values(read<Record<string, number>>('skerrylight:dance', {})));
         return n ? { text: `${n}%`, beaten: n > DANCE } : null;
       } },
-      { id: 'bowls', what: 'Bowling the road', keeper: 'the postman', mark: String(par), mine: () => {
+      { id: 'bowls', what: 'Bowling the road', keeper: 'the postman', mark: String(par.bowls), mine: () => {
         const n = Number(read<number>(`skerrylight:bowls:${ctx.seed}`, 0));
-        return n ? { text: String(n), beaten: n < par } : null;
+        return n ? { text: String(n), beaten: n < par.bowls } : null;
+      } },
+      { id: 'pocfada', what: 'The long puck', keeper: 'Packie Gannon', mark: String(par.pocfada), mine: () => {
+        const n = Number(read<number>(`skerrylight:pocfada:${ctx.seed}`, 0));
+        return n ? { text: String(n), beaten: n < par.pocfada } : null;
       } },
     ];
     this.check(true);
@@ -116,7 +120,7 @@ export class Slate {
       localStorage.setItem(KEY, JSON.stringify([...this.won]));
     } catch { /* storage is off: it holds for this visit */ }
     const { keeper } = this.marks.find((m) => m.id === id)!;
-    this.news.push(this.champion ? "All seven marks beaten. The cup in O'Malley's is yours" : `${keeper}'s mark is beaten. It's on the slate in O'Malley's`);
+    this.news.push(this.champion ? "All eight marks beaten. The cup in O'Malley's is yours" : `${keeper}'s mark is beaten. It's on the slate in O'Malley's`);
     this.wait = 5;
   }
 
@@ -217,11 +221,11 @@ export class Slate {
     write('mark', 700, 160, 34, 'rgba(236,233,220,.65)', 'center');
     write('me', 896, 160, 34, 'rgba(236,233,220,.65)', 'center');
     this.marks.forEach((m, i) => {
-      const y = 204 + i * 70;
+      const y = 200 + i * 64;
       const beaten = this.won.has(m.id);
       const mine = m.mine();
-      write(m.what, 56, y, 45, white);
-      write(m.keeper, 58, y + 28, 27, 'rgba(236,233,220,.6)');
+      write(m.what, 56, y, 43, white);
+      write(m.keeper, 58, y + 25, 25, 'rgba(236,233,220,.6)');
       write(m.mark, 700, y + 10, 52, beaten ? 'rgba(236,233,220,.45)' : white, 'center', 170);
       if (beaten) line(640, y - 2, 762, y - 14, 'rgba(236,233,220,.8)', 5);
       if (mine) write(mine.text, 896, y + 10, beaten ? 60 : 52, beaten ? gold : white, 'center', 200);

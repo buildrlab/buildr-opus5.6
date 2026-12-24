@@ -256,10 +256,14 @@ export interface GameEvents {
   'music:beat': { bar: number; beat: number; strength: number; playing?: readonly string[] };
   /** The currach. `stroke` is each time the blades bite; `effort` 0..1. */
   /** The call-out: the bell on the pier, a flare going up, a whistle blown by somebody in the water, one of them hauled in, and back at the pier. */
+  /** Midnight on Christmas Eve: one small bell, over the water. */
+  'nollaig:bell': { position: THREE.Vector3 };
   'callout:bell': { position: THREE.Vector3 };
   'callout:flare': { position: THREE.Vector3 };
   'callout:whistle': { position: THREE.Vector3 };
-  'callout:saved': { position: THREE.Vector3 };
+  'callout:saved': { position: THREE.Vector3; who: string };
+  /** The lifeboat has got to one of them first. */
+  'callout:gone': { position: THREE.Vector3; who: string };
   'callout:home': { position: THREE.Vector3; saved: number };
   'boat:launch': { position: THREE.Vector3 };
   'boat:stroke': { position: THREE.Vector3; effort: number };

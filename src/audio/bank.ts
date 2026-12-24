@@ -32,7 +32,7 @@ const STEPS: readonly Foley[] = ['sand', 'grass', 'rock', 'wood', 'heather', 'sh
 const TOUCH: readonly Foley[] = ['click', 'page', 'flame-on', 'flame-off', 'dig', 'pat', 'shake', 'brazier', 'land', 'cloth', 'splash', 'door', 'lamp', 'shard', 'beam', 'tide'];
 const ANIMALS: readonly [Animal, number][] = [
   ['bark', 4], ['yip', 3], ['whine', 2], ['pant', 1], ['howl', 1], ['gull', 3], ['gullfar', 2], ['seal', 2], ['wader', 2], ['sheep', 2], ['lamb', 2],
-  ['lark', 2], ['puffin', 2], ['gannet', 2], ['curlew', 2], ['corncrake', 1], ['raven', 1], ['wings', 1], ['dolphin', 2], ['whale', 2],
+  ['lark', 2], ['puffin', 2], ['gannet', 2], ['curlew', 2], ['corncrake', 1], ['raven', 1], ['wings', 1], ['dolphin', 2], ['whale', 2], ['swan', 3],
 ];
 
 const PONY: readonly [Animal, number][] = [['whinny', 2], ['snort', 3], ['huff', 3], ['nicker', 2]];
@@ -131,6 +131,8 @@ export class Bank {
     step('ratchet', 3); step('plop', 3); step('flap', 2); for (const k of ['whip', 'twang', 'wellington'] as const) step(k, 1);
     for (const k of ['puca', 'puca-laugh'] as const) add(k, plain, () => dsp.animal(k, plain, rng));
     step('hooves', low ? 2 : 3); step('clash', 2);
+    // The night of a call-out.
+    for (const k of ['pier-bell', 'flare-up', 'flare-burst', 'jacket-0', 'jacket-1', 'jacket-2', 'haul', 'gasp', 'horn'] as const) step(k, 1);
     // The room of the pub.
     add('parlour', plain, () => dsp.parlour(plain, rng));
     for (const k of ['latch-in', 'latch-out', 'tick', 'tock'] as const) step(k, 1);

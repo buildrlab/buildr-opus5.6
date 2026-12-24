@@ -23,6 +23,8 @@ export class Look {
   readonly object = new THREE.Group();
   private balls: THREE.InstancedMesh;
   private kinds: THREE.InstancedBufferAttribute;
+  /** The smallest a ball in the air is ever drawn, as a share of how far off it is. */
+  least = 0;
   private trail: THREE.Mesh;
   private trailAt = new Float32Array(TRAIL * 3);
   private trailSide = new THREE.Vector3();
@@ -248,7 +250,7 @@ export class Look {
     this.blow(dt);
     if (this.squashed && (this.squash += dt) > GIVE) this.squashed = null;
     this.pool.forEach((b, i) => {
-      const r = b.live ? MAKES[b.kind].r : 0;
+      const r = b.live ? Math.max(MAKES[b.kind].r, eye.distanceTo(b.position) * this.least) : 0;
       M4.compose(b.position, b.turn, ONE.setScalar(r));
       if (b === this.squashed && b.velocity.lengthSq() > 1) {
         // Flat against the boot, then long, then round again.

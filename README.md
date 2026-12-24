@@ -12,13 +12,15 @@ Skerrylight is a 3D island adventure that runs in a web browser. A storm puts yo
 
 It was started in one night, and is still being improved, by Claude Opus 5.6, working as several threads: one each for the engine and the game, the land and weather, the animals, the music and story, and the Gaelic pitch.
 
-**Everything you see and hear is code.** There are no 3D models, no textures loaded from files and no sound recordings. The only pictures in it are the nine small photographs on the title screen, taken in the game itself. The island, the sea, the grass, the dog's coat, the lighthouses and the music are all worked out on your computer when the page opens. The whole game is a single web page of about 2 MB.
+**Everything you see and hear is code.** There are no 3D models, no textures loaded from files and no sound recordings. The only pictures in it are the small photographs on the title screen, taken in the game itself. The island, the sea, the grass, the dog's coat, the lighthouses and the music are all worked out on your computer when the page opens. The whole game is a single web page of about 3 MB.
 
 | | |
 |---|---|
 | ![Five musicians playing outside the pub at dusk, with her and Bosun listening](docs/screenshots/session.jpg) | ![Four ponies racing round the flag on the strand](docs/screenshots/race.jpg) |
 | ![Inside the pub, with the band around the fire and the five keepers' portraits on the wall](docs/screenshots/pub.jpg) | ![Working the ewes into the pen with a sheepdog](docs/screenshots/trial.jpg) |
 | ![Rowing the currach with Bosun in the bow](docs/screenshots/currach.jpg) | ![Striking a free with the hurley on the Gaelic pitch](docs/screenshots/hurling.jpg) |
+| ![Hauling people out of the sea in a gale](docs/screenshots/callout.jpg) | ![Waiting by the lough at dusk as the swans fly in under the waterfall](docs/screenshots/swans.jpg) |
+| ![The village in deep snow, with a candle in every window](docs/screenshots/christmas-eve.jpg) | ![Bosun and the sheep at midnight on Christmas Eve](docs/screenshots/midnight.jpg) |
 | ![The title screen over the lit pub in the evening](docs/screenshots/title.jpg) | ![Gliding over the moor under a patchwork wing](docs/screenshots/flight.jpg) |
 | ![Crossing the seabed through the ribs of a wreck](docs/screenshots/seabed.jpg) | ![Climbing through a giant broken lens among glow-worms](docs/screenshots/lens.jpg) |
 | ![The ink chart of an island, with four lights lit](docs/screenshots/chart.jpg) | ![A whale leaping under the northern lights](docs/screenshots/whale.jpg) |
@@ -46,6 +48,7 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Row out to sea.** Take the currach from the pier, with Bosun in the bow, and lift five lobster pots. Dolphins ride beside you, and a basking shark lives in the deep water.
 - **Race the currachs.** Out round the buoy and home against Sorcha and Colm. Pull as the ring closes: rowing in time beats rowing hard.
 - **Answer the call-out.** Once every light is lit, ring the bell on the pier. A gale is blowing and three people are in the water. The beams of your own lighthouses help you find them.
+- **Play the long puck.** The Poc Fada: a hurley, a ball and the whole moor, in as few pucks as you can. Mind the wind and the bog.
 - **Keep goal.** Gráinne takes five penalties. Point where you mean to dive, and go as she strikes it.
 - **Take pictures.** Press P for the camera. Fly it about, turn it on her and Bosun, soften the background, change the hour, the sky or the film, and keep a postcard.
 - **Bowl the road.** Road bowling, as it's still played in Cork and Armagh: an iron ball, a winding road over the moor, and the fewest throws to the end. Lean with A and D to bend it round a corner.
@@ -53,14 +56,15 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Run the sheepdog trial.** Send Bosun out round the sheep with A or D, walk him up with W and lie him down with S. Two gates, then the pen, for a score out of 100.
 - **Hear the session.** Once every light is lit, five musicians play outside the pub in the evenings. Sit on the bench as long as you like. The title goes straight there too.
 - **Go inside O'Malley's.** The door is always open, and there's a button for it on the title screen. Inside there's a fire, a map of the island you're on, and the five keepers on the wall. Finish the story and the band moves in.
-- **Wear your county.** Pick any of the 32 counties' colours for her coat and scarf from the menu. Five more are earned.
+- **Wear your county.** Pick any of the 32 counties' colours for her coat and scarf from the menu. Six more are earned.
 - **Challenge a friend.** Finish a game and send the link. They land in the same game on the same island with your score to beat, and in the two races a blue flame goes round exactly as you did.
 - **Play Pattern Day.** Five games a day on an island that is the same for everyone, marked out of 500, with a result to send to a friend.
 - **Ride the Púca.** At night, the black horse of the old stories takes you over bogs and walls after the fairy lights.
+- **Spend Christmas Eve in the village.** Until 6 January, the first button on the title. Light a candle in each window, and stay up until midnight.
 - **Come at Christmas.** From 24 December to 6 January there's snow on the mountain, a candle in every window and carols in the pub. The wren boys are out on the 26th. Add `?date=2026-12-24` to the address to see it at any time of year.
 - **Wait for the swans.** Four of them live on the lough under the waterfall. Sit on the flat stone until evening, and whistle when they sing.
 - **Find the old places.** Climb a causeway of basalt columns, and wait in a passage tomb for the sunrise to come in.
-- **Beat the marks.** A slate in O'Malley's holds seven old marks: one for each keeper (frees, hurling, the race, the trial and the bodhrán), the postman's best on the road, and his wife Nell's on the half-door. Beat them all and the cup is yours.
+- **Beat the marks.** A slate in O'Malley's holds eight old marks: one for each keeper (frees, hurling, the race, the trial and the bodhrán), the postman's best on the road, his wife Nell's on the half-door, and Packie's over the moor. Beat them all and the cup is yours.
 - **Fish off the rocks.** Cast into the sunset, wait for the float to go under, and strike. Let the fish run, wind when it rests, and lean the rod against it. Seven kinds, and one old salmon nobody has landed.
 - **Dance on the half-door.** By lantern light, in time with the band: the arrow keys are left, right, up and stamp.
 - **Play the bodhrán.** Take the drum in the session: F is the down stroke and J the up. Keep the beat and the whole band joins in, through a jig, a reel, a polka and a hornpipe.

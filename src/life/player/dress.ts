@@ -69,6 +69,16 @@ export function tailor(m: THREE.MeshStandardMaterial, kind: 'coat' | 'cape' | 's
         float band = 1.0 - smoothstep(0.034, 0.037, hem);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.045, 0.12, 0.14), uTrim, uDyed), band);
         seam(abs(hem - 0.04), vCut.x, 1.0);
+        // One mended patch, sewn on a little askew by somebody in a hurry
+        vec2 m = mat2(0.985, 0.174, -0.174, 0.985) * vec2((vCut.x - 0.57) * 1.15, vCut.y * 0.38 - 0.21);
+        float sq = max(abs(m.x) - 0.034, abs(m.y) - 0.04);
+        float on = 1.0 - smoothstep(-0.0008, 0.0008, sq);
+        vec3 tweed = mix(vec3(0.16, 0.2, 0.17), vec3(0.3, 0.31, 0.24), step(0.5, fract(m.x * 62.0)) * 0.5 + step(0.5, fract(m.y * 62.0)) * 0.5);
+        tweed = mix(tweed, vec3(0.42, 0.13, 0.08), max(step(0.9, fract(m.x * 26.0)), step(0.9, fract(m.y * 26.0))) * 0.7);
+        diffuseColor.rgb = mix(diffuseColor.rgb, tweed, on);
+        diffuseColor.rgb *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.0045, abs(sq - 0.002)));
+        float across = abs(m.x) - 0.034 > abs(m.y) - 0.04 ? m.y : m.x;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.72, 0.5), step(0.52, fract(across * 95.0)) * (1.0 - smoothstep(0.0035, 0.0048, abs(sq + 0.001))));
         // flap pockets
         for (int i = 0; i < 2; i++) {
           vec2 q = vec2(abs(fract(vCut.x - (i == 0 ? 0.17 : 0.83) + 0.5) - 0.5) * 1.15, vCut.y * 0.38 - 0.11);

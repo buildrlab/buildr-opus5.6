@@ -114,7 +114,7 @@ const headscarf = (colour: number, spot: number) => (keep: Keep) => {
     p.setXYZ(
       i,
       v.x * 0.127 * slim * fold,
-      0.02 + v.y * (v.y > 0 ? 0.13 : 0.144),
+      0.02 + v.y * (v.y > 0 ? 0.13 - 0.016 * smooth(0, 0.5, v.z) : 0.144),
       -0.03 + z * 0.136 * fold - (z < 0 ? 0.012 * smooth(0, -1, v.y) : 0),
     );
     const dot = Math.sin(v.x * 26) * Math.sin(v.y * 26 + 1) * Math.sin(v.z * 26) > 0.42 ? 1 : 0;
@@ -137,6 +137,15 @@ const headscarf = (colour: number, spot: number) => (keep: Keep) => {
   shell.computeVertexNormals();
   const m = keep(new THREE.MeshStandardMaterial({ color: colour }));
   g.add(new THREE.Mesh(shell, m));
+  // Its inside, seen past the cheek.
+  const lining = keep(shell.clone());
+  lining.setIndex(keepers.slice().reverse());
+  const dim = lining.attributes.color;
+  for (let i = 0; i < dim.count; i++) a.toArray(dim.array, i * 3);
+  for (let i = 0; i < dim.array.length; i++) dim.array[i] *= 0.4;
+  lining.computeVertexNormals();
+  lining.scale(0.985, 0.985, 0.985);
+  g.add(new THREE.Mesh(lining, m));
   g.add(ball(keep, m, [0, -0.118, 0.05], [0.017, 0.013, 0.013]));
   for (const s of [1, -1]) {
     const tail = ball(keep, m, [0.018 * s, -0.142, 0.058], [0.012, 0.03, 0.006]);
@@ -148,7 +157,7 @@ const headscarf = (colour: number, spot: number) => (keep: Keep) => {
 
 export const woolHat = (colour: number, band: number) => (keep: Keep) => {
   const g = new THREE.Group();
-  const shell = keep(new THREE.SphereGeometry(1, 40, 14, 0, Math.PI * 2, 0, Math.PI * 0.5));
+  const shell = keep(new THREE.SphereGeometry(1, 120, 28, 0, Math.PI * 2, 0, Math.PI * 0.5));
   const p = shell.attributes.position;
   const c = new Float32Array(p.count * 3);
   const a = new THREE.Color(colour);
@@ -158,7 +167,7 @@ export const woolHat = (colour: number, band: number) => (keep: Keep) => {
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
     const rib = 1 + 0.02 * Math.cos(Math.atan2(v.x, v.z) * 26);
-    const cuff = v.y < 0.24 ? 1.06 : 1;
+    const cuff = v.y < 0.24 ? 1.045 - 0.06 * smooth(0.14, 0, v.y) : 1;
     p.setXYZ(i, v.x * 0.119 * rib * cuff, 0.044 + v.y * 0.108, -0.022 + v.z * 0.127 * rib * cuff);
     const star = v.y > 0.36 && v.y < 0.56 && Math.sin(Math.atan2(v.x, v.z) * 12) > 0 !== v.y > 0.46;
     out.copy(v.y < 0.24 || star ? b : a).multiplyScalar(0.9 + 4 * (rib - 1));
@@ -183,7 +192,7 @@ const glasses = (keep: Keep) => {
     rim.rotation.y = 0.22 * s;
     const arm = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.0015, 0.0015, 0.1, 5)), m);
     arm.position.set(0.075 * s, 0.01, 0.045);
-    arm.rotation.set(Math.PI / 2, 0, -0.42 * s);
+    arm.rotation.set(Math.PI / 2, 0, 0.4 * s);
     g.add(rim, arm);
   }
   const bridge = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.0016, 0.0016, 0.026, 5)), m);

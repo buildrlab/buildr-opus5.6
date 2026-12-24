@@ -91,7 +91,9 @@ const ROUND: Line = [
   [81, 1.5], [79, 0.5], [78, 1],   [76, 1], [74, 1], [71, 1],       [74, 1.5], [71, 0.5], [69, 1],  [66, 2], [69, 1],
   [71, 1], [74, 1], [78, 1],       [76, 3],
 ];
-const ROUND_CHORDS = [D, AC, G, D, BM, DF, G, A, DF, G9, BM, FM, G9, AS] as const;
+export const ROUND_CHORDS = [D, AC, G, D, BM, DF, G, A, DF, G9, BM, FM, G9, AS] as const;
+/** The first eight bars of it. */
+export const ROUND_OPENING: Line = ROUND.slice(0, 19);
 /** Bars of tune before everyone stops. */
 export const ROUND_BARS = 14;
 export const GAP_AT = ROUND_BARS * BAR;

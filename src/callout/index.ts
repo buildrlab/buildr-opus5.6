@@ -316,6 +316,7 @@ class CallOut implements Sport {
       if (s.haul < 0) s.left = Math.max(0, s.left - dt / s.last);
       if (s.left <= 0) {
         s.fate = 'gone';
+        ctx.events.emit('callout:gone', { position: s.at, who: LOST[souls.indexOf(s)].id });
         deps.say([{ text: `The Galway lifeboat has ${s.name}. I can see her lights.`, hold: 3.6 }]);
         continue;
       }
@@ -478,7 +479,7 @@ class CallOut implements Sport {
         s.haul += dt;
         if (before < HAUL && s.haul >= HAUL) {
           s.fate = 'aboard';
-          ctx.events.emit('callout:saved', { position: boat.afloat.position });
+          ctx.events.emit('callout:saved', { position: boat.afloat.position, who: LOST[i].id });
           deps.say([{ text: SAID[i][(this.calls - 1) % SAID[i].length], hold: 3.6 }]);
         }
       }

@@ -7,6 +7,7 @@ import { Mixer } from './mixer';
 import { Music } from './music';
 import { Nearby } from './nearby';
 import { Currach } from './boat';
+import { calloutSounds } from './callout';
 import { Folk } from './folk';
 import { gameSounds } from './games';
 import { pitchSounds } from './pitch';
@@ -46,6 +47,7 @@ const CALLS: Record<string, { key: string; gain: number; reach: number; room?: n
   hooves: { key: 'hooves', gain: 0.5, reach: 13, room: 0.1 },
   eagle: { key: 'eagle', gain: 0.34, reach: 34, room: 0.7 },
   owl: { key: 'owl', gain: 0.34, reach: 26, room: 0.6 },
+  swan: { key: 'swan', gain: 0.34, reach: 36, room: 0.7 },
   // One sharp whistle to whoever is following it, and a thread of chat over the road.
   otter: { key: 'whine', gain: 0.2, reach: 16, rate: 2.3 },
   swallow: { key: 'finch', gain: 0.12, reach: 14, rate: 1.35 },
@@ -120,11 +122,12 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
 
   const pitch = pitchSounds(events, () => desk, ctx.rng('crowd'));
   const games = gameSounds(events, () => desk, ctx.rng('games'));
+  const callout = calloutSounds(events, () => desk, ctx.rng('callout sound'));
   const swans = new Swans(events, () => desk, ctx.rng('swans'), world, whistleNotes(tune).map((n) => n - 12));
   const folk = new Folk(events, () => desk, ctx.rng('folk'));
   const off = [
     ...pitch.off,
-    ...games.off, ...folk.off, ...swans.off,
+    ...games.off, ...callout.off, ...folk.off, ...swans.off,
     events.on('place:named', () => desk?.music.onPlace()),
     events.on('pub:in', () => desk?.room.door(false)),
     events.on('pub:out', () => desk?.room.door(true)),
@@ -224,6 +227,8 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       else place(e.kind === 'happy' ? 'yip' : 'bark', e.position, e.kind === 'happy' ? 0.4 : 0.58, 16, 0.4, vary(0.05));
     }),
     events.on('dog:dig', (e) => place('dig', e.position, 0.5, 8, 0.1, vary(0.06))),
+    events.on('dog:pickup', (e) => { place('pat', e.position, 0.2, 7, 0.05, 1.7); place('huff', e.position, 0.16, 7, 0.05, 1.7, 0.12); }),
+    events.on('dog:drop', (e) => { place('paw', e.position, 0.3, 7, 0.05, 0.7); place('pant', e.position, 0.2, 5, 0.05, vary(0.05), 0.3); }),
     events.on('dog:arrived', (e) => place('pant', e.position, 0.2, 5, 0.05)),
     events.on('dog:petted', (e) => { place('pat', e.position, 0.42, 6, 0.05); place('pant', e.position, 0.26, 5, 0.05, vary(0.05), 0.5); }),
     events.on('weather:lightning', (e) => {
@@ -238,6 +243,8 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     events.on('wildlife:call', (e) => {
       const c = CALLS[e.kind.toLowerCase()];
       if (c) place(c.key, e.position, c.gain, c.reach, c.room ?? 0.35, (c.rate ?? 1) * vary(0.07));
+      // Going over, you hear the wings before you hear the bird.
+      if (e.kind === 'swan' && world && e.position.y > world.heightAt(e.position.x, e.position.z) + 5) for (let i = 0; i < 3; i++) place('wings', e.position, 0.3, 22, 0.3, 0.62 * vary(0.05), 0.3 + 0.62 * i);
     }),
   ];
   const waitingBraziers: number[] = [];
@@ -315,6 +322,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       music.update(state);
       saddle.update(state, dt);
       games.update(state);
+      callout.update(state);
       folk.update();
       swans.update(state);
       currach.update(state);

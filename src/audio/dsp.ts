@@ -745,7 +745,7 @@ const bump = (u: number, attack: number, release: number) => smooth(0, attack, u
 
 export type Animal =
   | 'bark' | 'yip' | 'whine' | 'howl' | 'pant' | 'gull' | 'gullfar' | 'lark' | 'sheep' | 'lamb' | 'seal' | 'puffin' | 'gannet'
-  | 'wader' | 'curlew' | 'dolphin' | 'whale' | 'corncrake' | 'raven' | 'wings'
+  | 'wader' | 'curlew' | 'dolphin' | 'whale' | 'corncrake' | 'raven' | 'wings' | 'swan'
   | 'whinny' | 'nicker' | 'snort' | 'huff' | 'stag' | 'deer' | 'goat' | 'fox' | 'eagle' | 'owl' | 'cheer' | 'ohh' | 'whoop' | 'robin' | 'finch' | 'pigeon' | 'puca' | 'puca-laugh';
 
 export function* animal(kind: Animal, sr: number, rnd: Random): Render {
@@ -878,6 +878,20 @@ export function* animal(kind: Animal, sr: number, rnd: Random): Render {
           hz: (u) => f * (1.08 - 0.16 * u), env: (u) => bump(u, 0.08, 0.35) * (crake ? 0.55 + 0.45 * Math.sin(u * TAU * 9) : 1),
           throat: () => (crake ? [[3300, 700, 1], [4600, 700, 0.6]] : g ? [[1100, 260, 1], [2400, 500, 0.5]] : [[950, 200, 1], [1500, 260, 0.6]]),
         }, 0.8 + 0.2 * rnd());
+      }
+      break;
+    }
+    // A whooper: a bugle with a cold, two or three notes, and the second one higher.
+    case 'swan': {
+      const reps = 2 + Math.floor(2 * rnd()), f = 560 * v(0.07);
+      out = make(reps * 0.36 + 0.5);
+      for (let r = 0; r < reps; r++) {
+        const up = r === 1 ? 1.16 : r ? 1.1 : 1;
+        yield* cry(out, sr, rnd, 0.01 + r * 0.34, {
+          seconds: 0.27 * v(0.12), rough: 0.12, breath: 0.09, slope: 0.7,
+          hz: (u) => f * up * (0.9 + 0.13 * smooth(0, 0.18, u) - 0.05 * smooth(0.7, 1, u)), env: (u) => bump(u, 0.12, 0.35) * (r ? 1 : 0.8),
+          throat: () => [[640, 160, 1], [1350, 260, 0.7], [2500, 500, 0.22]],
+        });
       }
       break;
     }
@@ -1108,6 +1122,7 @@ export type Foley =
   | 'knock' | 'shutter' | 'fingers' | 'latch-in' | 'latch-out' | 'tick' | 'tock' | 'board' | 'ember'
   | 'ratchet' | 'whip' | 'plop' | 'twang' | 'flap' | 'wellington'
   | 'shoe' | 'stamp' | 'iron-road' | 'iron-grass' | 'rolling'
+  | 'pier-bell' | 'flare-up' | 'flare-burst' | 'jacket-0' | 'jacket-1' | 'jacket-2' | 'haul' | 'gasp' | 'horn'
   | 'boot' | 'ash' | 'football' | 'sliotar' | 'hands' | 'post' | 'net' | 'referee'
   | 'hoof-grass' | 'hoof-rock' | 'hoof-sand' | 'hoof-water' | 'hooves' | 'tack' | 'clash';
 
@@ -1188,6 +1203,66 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
       break;
     }
     case 'plop': out = make(0.6); thud(out, 0.004, 190 * v(0.1), 0.02, 0.7); bubble(out, sr, 0.03, 340 * v(0.15), 0.05, 1); bubble(out, sr, 0.11 * v(0.2), 520 * v(0.2), 0.035, 0.5); yield* swell(out, 0, 0.16, 700, 2600, 0.6, 0.35, 0.5); break;
+    // Brass, on a post, at the end of a pier.
+    case 'pier-bell': {
+      out = make(3.2);
+      yield* modes(out, sr, ([[0.5, 0.35, 1.9], [1, 1, 1.5], [1.007, 0.6, 1.3], [1.19, 0.5, 0.9], [1.51, 0.3, 0.7], [2.01, 0.7, 0.6], [2.66, 0.45, 0.35], [3.35, 0.3, 0.2]] as const).map(([ratio, amp, decay]) => ({ hz: 740 * ratio, amp, decay })), rnd);
+      burst(out, sr, rnd, 0, 3300, 1, 0.003, 0.7);
+      break;
+    }
+    // A thump, and something climbing away from it.
+    case 'flare-up': out = make(3); thud(out, 0.005, 74, 0.09, 1.5); burst(out, sr, rnd, 0.005, 900, 0.6, 0.03, 2.2); yield* swell(out, 0, 2.8, 420, 2400, 0.8, 1.1, 0.28); grains(out, 60, 0.05, 2.4, 1600, 5200, 2, 0.3, 0.003); break;
+    // It opens, and then it burns, all the way down.
+    case 'flare-burst': {
+      out = make(7);
+      burst(out, sr, rnd, 0.002, 1100, 0.5, 0.045, 3); thud(out, 0.002, 96, 0.12, 1.4); yield;
+      yield* swell(out, 0, 6.8, 1500, 3400, 0.5, 0.42, 0.22);
+      grains(out, 170, 0.1, 6.4, 1700, 6000, 3, 0.55, 0.0028);
+      break;
+    }
+    // The small flat plastic kind, tied to a jacket. Two notes that cannot agree, which is what makes it carry.
+    case 'jacket-0': case 'jacket-1': case 'jacket-2': {
+      const blasts = ([[[0, 0.85]], [[0, 0.3], [0.42, 0.42]], [[0, 0.16], [0.25, 0.16], [0.5, 0.3]]] as const)[+kind.slice(-1)]!;
+      const hz = [2480, 2760, 3080][+kind.slice(-1)]!;
+      out = make(1.1);
+      const air = new Biquad(sr, 'band', hz, 3);
+      for (const [from, lasts] of blasts) {
+        const n = Math.floor(lasts * sr), s = Math.floor(from * sr);
+        let a = 0, b = 0;
+        for (let i = 0; i < n; i++) {
+          const t = i / sr, e = smooth(0, 0.012, t) * (1 - smooth(lasts - 0.04, lasts, t));
+          // They are cold, and it wavers.
+          const blow = 1 - 0.05 * Math.exp(-t / 0.03) + 0.006 * Math.sin(TAU * 7.3 * t);
+          a += (TAU * hz * blow) / sr; b += (TAU * hz * 1.09 * blow) / sr;
+          out[s + i]! += (Math.sin(a) + 0.8 * Math.sin(b) + 0.12 * Math.sin(2 * a) + 0.7 * air.run(rnd() * 2 - 1)) * e;
+          if (i % SLICE === 0) yield;
+        }
+      }
+      break;
+    }
+    // A person, and most of the sea with them, over the side and into the bottom of the boat.
+    case 'haul': {
+      out = make(2.6);
+      yield* swell(out, 0, 0.7, 300, 2000, 0.5, 1.6, 0.6); thud(out, 0.36, 66, 0.08, 1.5); burst(out, sr, rnd, 0.36, 420, 0.7, 0.03, 1.3);
+      yield* swell(out, 0.3, 1.7, 700, 2700, 0.5, 0.8, 0.35);
+      for (let b = 0; b < 34; b++) bubble(out, sr, 0.35 + 1.9 * rnd() ** 1.3, 300 + 900 * rnd(), 0.035, 0.42 * rnd());
+      break;
+    }
+    // Air, for somebody who had been wanting it.
+    case 'gasp': out = make(2.2); yield* swell(out, 0, 0.5, 700, 2300, 1.3, 1.2, 1.3); yield* swell(out, 0.62, 0.6, 500, 1300, 1.1, 0.8, 0.5); yield* swell(out, 1.35, 0.34, 700, 1900, 1.3, 0.7, 1.2); yield* swell(out, 1.72, 0.4, 480, 1100, 1.1, 0.5, 0.5); break;
+    // A ship's horn, two notes a little apart.
+    case 'horn': {
+      out = make(1.5);
+      const tone = new Biquad(sr, 'low', 1500, 0.6);
+      for (let i = 0; i < 1.25 * sr; i++) {
+        const t = i / sr, e = smooth(0, 0.07, t) * (1 - smooth(1.05, 1.25, t));
+        let x = 0;
+        for (const hz of [185, 233]) for (let k = 1; k <= 9; k++) x += Math.sin(TAU * hz * k * t + k) / k ** 0.8;
+        out[i] = tone.run(x * 0.2) * e;
+        if (i % SLICE === 0) yield;
+      }
+      break;
+    }
     // A line that was a line a moment ago.
     case 'twang': out = make(0.8); burst(out, sr, rnd, 0.002, 2400, 1, 0.004, 1.3); yield* cry(out, sr, rnd, 0.004, { seconds: 0.4, rough: 0.1, breath: 0.04, slope: 0.5, hz: (u) => 410 * (1 - 0.45 * u ** 0.6), env: (u) => (1 - u) ** 3 * 0.5, throat: () => [[900, 300, 1], [2300, 500, 0.6]] }); yield* swell(out, 0.02, 0.4, 900, 2600, 0.8, 0.6, 0.4); break;
     // Something that would rather be in the sea.

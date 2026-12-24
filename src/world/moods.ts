@@ -17,6 +17,8 @@ export class Moods {
   wet = 0;
   /** While true nothing new begins, and what there is goes */
   hold = false;
+  /** 0..1, for Christmas Eve itself: snow over everything, down to the shore. */
+  deep = 0;
   /** Mist: how far it has come in over the island (0..1) and how far it has burned off (0..1) */
   come = 0; burn = 0;
   /** What is on, or null */

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { clamp, damp, smooth } from '../rig';
 
-export const EYE = { x: 0.0325, y: 0.013, z: 0.0745, turn: 0.3 };
+export const EYE = { x: 0.0325, y: 0.013, z: 0.0745, turn: 0.3, size: 1.12 };
 const W = 0.0176;
 const H = 0.0148;
 const D = 0.0138;
@@ -17,6 +17,7 @@ const lash = new THREE.Color(0x2a130a);
 const eyeAt = new THREE.Matrix4();
 const e1 = new THREE.Euler();
 const p = new THREE.Vector3();
+const e2 = new THREE.Vector3();
 
 /** Both pairs of lids in one skin, in the face's own space. The first morph shuts them, the second lifts the lower lids as a smile does. */
 export function makeLids(skin: THREE.ColorRepresentation): THREE.BufferGeometry {
@@ -35,7 +36,10 @@ export function makeLids(skin: THREE.ColorRepresentation): THREE.BufferGeometry 
     out.push(p.x, p.y, p.z);
   };
   for (const e of [1, -1]) {
-    eyeAt.makeRotationFromEuler(e1.set(0, EYE.turn * e, 0)).setPosition(EYE.x * e - 0.0008 * e, EYE.y, EYE.z);
+    eyeAt
+      .makeRotationFromEuler(e1.set(0, EYE.turn * e, 0))
+      .scale(e2.setScalar(EYE.size))
+      .setPosition(EYE.x * e - 0.0008 * e, EYE.y, EYE.z);
     for (const top of [true, false]) {
       const rings = top ? UPPER : UNDER;
       const first = at.length / 3;

@@ -247,9 +247,9 @@ export class KeeperMotion {
     };
     for (let i = 0; i < 4; i++) this.caps.push(cap(model.skirt.capsules, i < 2 ? 0.116 : 0.09, i < 2 ? 0.09 : 0.072));
     this.capeCaps.push(cap(model.cape.capsules, 0.155, 0.142)); // trunk
-    this.capeCaps.push(cap(model.cape.capsules, 0.094, 0.094)); // shoulders
-    this.capeCaps.push(cap(model.cape.capsules, 0.09, 0.076)); // upper arms
-    this.capeCaps.push(cap(model.cape.capsules, 0.09, 0.076));
+    this.capeCaps.push(cap(model.cape.capsules, 0.081, 0.081)); // shoulders
+    this.capeCaps.push(cap(model.cape.capsules, 0.081, 0.069)); // upper arms
+    this.capeCaps.push(cap(model.cape.capsules, 0.081, 0.069));
     this.capeCaps.push(cap(model.cape.capsules, 0.15, 0.17)); // hips
     // Settle into step with the footfalls the core announces.
     this.off = ctx.events.on('player:step', () => {
@@ -301,6 +301,10 @@ export class KeeperMotion {
   sightFar = Infinity;
   /** Where the camera is, for when she has her picture taken. */
   readonly lens = new THREE.Vector3();
+  /** Whoever is talking to her has all her attention. */
+  readonly voice = new THREE.Vector3();
+  listening = false;
+  private heard = 0;
   private glanceT = 1;
   private glance: 'ahead' | 'dog' | 'beast' = 'ahead';
   private glanceN = 0;
@@ -354,8 +358,9 @@ export class KeeperMotion {
     let y = 0;
     let x = 0;
     const posing = !!st.player.posing;
-    if ((this.glance !== 'ahead' || posing) && !busy && !st.cinematic) {
-      const t = this.toLocal(posing ? this.lens : this.glance === 'dog' ? this.dogHead : this.sight, v3);
+    const hears = this.listening && !posing;
+    if (hears || ((this.glance !== 'ahead' || posing) && !busy && !st.cinematic)) {
+      const t = this.toLocal(hears ? this.voice : posing ? this.lens : this.glance === 'dog' ? this.dogHead : this.sight, v3);
       y = Math.atan2(t.x, t.z);
       x = -Math.atan2(t.y - 1.58, Math.hypot(t.x, t.z));
       // Not over the shoulder: that far round, the way ahead matters more.
@@ -370,10 +375,20 @@ export class KeeperMotion {
     const dart = Math.floor(this.time * 0.9);
     const ey = on > 0 ? y - this.lookY * this.lookW * 0.8 : 0.16 * Math.sin(dart * 2.4) * (dart % 3 ? 1 : 0);
     const ex = on > 0 ? x - this.lookX * this.lookW * 0.8 : 0.08 * Math.sin(dart * 4.1);
-    const glad = st.player.drum ? this.drumming.joy : st.player.gesture === 'pet' || st.player.riding ? 1 : on > 0 ? 0.75 : 0;
+    const glad = st.player.drum
+      ? this.drumming.joy
+      : st.player.gesture === 'pet' || st.player.riding
+        ? 1
+        : on > 0
+          ? hears
+            ? 0.35 + 0.45 * smooth(-0.2, 0.5, Math.sin(this.time * 0.8))
+            : 0.75
+          : 0;
+    this.heard = damp(this.heard, hears ? 1 : 0, 4, dt);
     this.joy = damp(this.joy, glad, 4, dt);
-    M.mouthLine.scale.set(1 + 0.2 * this.joy, 1 + 0.9 * this.joy, 1);
-    M.brows.position.y = 0.0035 * this.joy;
+    M.lips.morphTargetInfluences![0] = 0.3 + 0.7 * this.joy;
+    M.skinned.morphTargetInfluences![0] = 0.15 + 0.85 * this.joy;
+    M.brows.position.y = 0.0035 * this.joy + 0.0022 * this.heard * smooth(0.3, 0.9, Math.sin(this.time * 0.53 + 1));
     this.gaze.update(dt, this.time, ey, ex, this.joy);
   }
 
@@ -983,7 +998,15 @@ export class KeeperMotion {
     );
     const lw = this.lookW * upright;
     const hy = this.headY.step(N.headYaw * (1 - lw) + this.lookY * lw * 0.8 + clamp(this.yawRate * 0.16, -0.5, 0.5) * upright, dt);
-    const hp = this.headX.step(N.headPitch * (1 - lw) + this.lookX * lw * 0.8 + run * 0.03 + N.swim * -0.1 - N.fly * 0.06, dt);
+    const hp = this.headX.step(
+      N.headPitch * (1 - lw) +
+        this.lookX * lw * 0.8 +
+        run * 0.03 +
+        this.heard * 0.09 * smooth(0.82, 1, Math.sin(this.time * 1.45)) +
+        N.swim * -0.1 -
+        N.fly * 0.06,
+      dt,
+    );
     q1.setFromEuler(e1.set(hp + 0.02, hy, bank * 0.4, 'YXZ'));
     qNeck.copy(qChest).slerp(q1, 0.5);
     B.neck.quaternion.copy(q3.copy(qChest).invert()).multiply(qNeck);

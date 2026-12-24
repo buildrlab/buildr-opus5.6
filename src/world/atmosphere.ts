@@ -292,7 +292,7 @@ export class Atmosphere {
     if (this.lying < 0) this.lying = 0.7;
     this.lying += ((mood.snow > 0.2 ? 1 : 0.55) - this.lying) * Math.min(1, dt / 45);
     this.flakes = yule && storm < 0.42 ? mood.snow : 0;
-    set(45, yule, yule * this.lying * (1 - 0.55 * smooth(0.3, 0.8, storm)), this.flakes, 0);
+    set(45, yule, yule * this.lying * (1 - 0.55 * smooth(0.3, 0.8, storm)), this.flakes, yule * mood.deep);
     set(31, room.centre.x, room.centre.y, room.centre.z, room.on ? 1 : 0);
     if (room.on) {
       const f = room.fire, w = room.window, day2 = (1 - night) * (1 - 0.45 * storm);

@@ -344,7 +344,9 @@ export function makeTerrainMaterial(tex: LandTextures, shingle = 3): THREE.MeshL
           col = mix(col, vec3(0.90, 0.99, 1.02) * grey + vec3(0.030, 0.036, 0.044), min(0.72, aSnow * (0.52 + 0.5 * hi)) * above * (1.0 - mown) * (1.0 - sd) * (1.0 - 0.6 * pt));
           float lie = min(1.0, aSnow * (0.30 + 0.42 * hi + 0.95 * top)) * smoothstep(mix(0.66, 0.40, top), mix(0.90, 0.68, top), wn.y + (fine - 0.5) * 0.16) * above;
           lie = smoothstep(1.02 - lie, 1.36 - lie * 0.85, n2 * 0.34 + fine * 0.46 + (1.0 - cav) * 0.12 + 0.22);
-          lie *= (1.0 - mown) * (1.0 - sd) * (1.0 - 0.75 * pt) * smoothstep(3.0, 9.0, gp.z);
+          // one night of the year it lies everywhere
+          lie = max(lie, aDeep * smoothstep(0.62, 0.84, wn.y + (fine - 0.5) * 0.20) * smoothstep(1.8, 4.5, vW.y) * smoothstep(0.02, 0.26, n2 * 0.4 + fine * 0.5 + (1.0 - cav) * 0.2 - 0.12));
+          lie *= (1.0 - mown) * (1.0 - sd) * (1.0 - mix(0.75, 0.35, aDeep) * pt) * smoothstep(3.0, 9.0, gp.z);
           col = mix(col, vec3(0.76, 0.81, 0.88) * (0.90 + 0.20 * fine), lie * 0.86);
         }
         // painted light and dark in the folds of the land

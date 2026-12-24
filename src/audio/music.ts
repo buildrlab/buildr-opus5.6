@@ -16,6 +16,7 @@ import { Company, type Hush } from './company';
 import { allIn, carol } from './song';
 import { TIME, TUNES, lilt, playSet, type Band, type Kind } from './trad';
 import { Hum } from './hum';
+import { LIFTED, ashore, gale, lift } from './gale';
 
 /** How each player sits in the mix. `tail` is how long the sound takes to leave when the note
  * stops; `early` makes up for how slowly bows and voices begin. */
@@ -75,6 +76,9 @@ export type Players = Partial<Record<(typeof FIVE)[number], { x: number; z: numb
 /** What the title plays, in turn: old ones that people know. */
 const TITLE_SETS = [['The Kesh', 'The Swallowtail'], ['Drowsy Maggie', 'The Wind that Shakes the Barley'], ['The Breeches Full of Stitches'], ['The Harvest Home']] as const;
 const YARD_SETS: readonly Kind[] = ['jig', 'reel', 'polka', 'air', 'hornpipe', 'reel', 'jig', 'air', 'polka'];
+
+/** Seconds from the first flare going up to the first pull. */
+const CLIMBED = 2.7;
 
 /** Slower than they'd go by themselves. They are being kind. */
 const GUEST_PACE: Record<GuestKind, number> = { jig: 0.82, reel: 0.8, polka: 0.86, hornpipe: 0.88 };
@@ -741,10 +745,10 @@ export class Music {
     if (gap > 1.2 && gap < 3) this.pull += (gap - this.pull) * 0.55;
     // Down with the oars, and a tick on the rim half way to where they go down again.
     const racing = now < this.racingUntil;
-    this.strike({ at: 0, part: 'bodhran', midi: 1, length: 1, force: racing ? 0.62 : 0.34 }, now + 0.004, 1);
+    if (this.taken !== 'sea') this.strike({ at: 0, part: 'bodhran', midi: 1, length: 1, force: racing ? 0.62 : 0.34 }, now + 0.004, 1);
     if (racing && !this.busy) this.strike({ at: 0, part: 'bodhran', midi: 3, length: 1, force: 0.34 }, now + this.pull / 2, 1);
     const t = this.take;
-    if (t?.piece.session !== 'row' || now < t.start) return;
+    if (!t || (t.piece.session !== 'row' && this.taken !== 'sea') || now < t.start) return;
     const at = (now - t.start) / t.beat;
     // How far off the beginning of a bar the pull fell: -0.5 to 0.5.
     const off = ((at / 6 + 0.5) % 1) - 0.5;
@@ -890,14 +894,15 @@ export class Music {
   }
 
   /** On the back of something that was never a horse. */
-  private taken = false;
+  private taken: 'puca' | 'sea' | undefined;
   onPuca() {
     if (this.busy) return;
     const now = this.mixer.ac.currentTime;
     this.fade(0.5);
     this.galloping = this.flying = false;
     this.left = undefined;
-    this.taken = this.ceremony = true;
+    this.taken = 'puca';
+    this.ceremony = true;
     // It rears first. Then it goes.
     this.begin(this.darkReel(), now + 1.6);
   }
@@ -917,8 +922,9 @@ export class Music {
   }
 
   onPucaOver(how: 'thrown' | 'home' | 'best') {
-    if (!this.taken) return;
-    this.taken = this.ceremony = false;
+    if (this.taken !== 'puca') return;
+    this.taken = undefined;
+    this.ceremony = false;
     const now = this.mixer.ac.currentTime;
     this.settledAt = now;
     if (how === 'thrown') { this.fade(0.12); this.rest = now + 8; return; }
@@ -931,6 +937,82 @@ export class Music {
     for (const midi of [40, 52]) this.strike({ at: 0, part: 'cello', midi, length: 4.6, force: 0.5 }, at, 1);
     [52, 59, 64, 68, 71, 76].forEach((midi, i) => this.strike({ at: 0, part: 'harp', midi, length: 3.4, force: 0.55 }, at + 3.1 + i * 0.09, 1));
     if (how === 'best') [80, 83, 88].forEach((midi, i) => this.strike({ at: 0, part: 'glass', midi, length: 3, force: 0.6 }, at + 3.7 + i * 0.14, 1));
+  }
+
+  /* ---------- the call-out ---------- */
+
+  private saved = 0;
+  private gone = 0;
+  private outSince = 0;
+
+  private gale(now: number): Piece {
+    return gale({ saved: this.saved, home: this.saved + this.gone >= 3, late: Math.min(1, Math.max(0, (now - this.outSince - 50) / 90)) }, this.rng);
+  }
+
+  /** Whatever they were playing, they have put it down and gone to the window. */
+  onBell() {
+    if (this.busy) return;
+    this.fade(0.6);
+    this.rest = this.mixer.ac.currentTime + 9;
+  }
+
+  /** The first flare, from the boat. */
+  onCallOut() {
+    if (this.busy) return;
+    const now = this.mixer.ac.currentTime;
+    this.fade(0.8);
+    this.galloping = this.flying = false;
+    this.left = undefined;
+    this.taken = 'sea';
+    this.ceremony = true;
+    this.saved = this.gone = 0;
+    this.outSince = now;
+    this.pulledAt = now;
+    this.begin(this.gale(now), now + CLIMBED);
+  }
+
+  onSaved() {
+    if (this.taken !== 'sea') return;
+    this.saved++;
+    const now = this.mixer.ac.currentTime + 0.05;
+    this.fade(0.7);
+    for (const n of lift(this.saved)) this.strike(n, now + n.at, 1);
+    this.pulledAt = now;
+    this.begin(this.gale(now), now + LIFTED);
+  }
+
+  /** The lifeboat has one of them. A step down, and on, unless that was the last. */
+  onGone() {
+    if (this.taken !== 'sea') return;
+    this.gone++;
+    const now = this.mixer.ac.currentTime + 0.05;
+    const over = this.saved + this.gone >= 3;
+    if (over) this.fade(1.6);
+    ([[50, 0], [48, 0.7], [45, 1.4]] as const).forEach(([midi, t]) => this.strike({ at: 0, part: 'cello', midi, length: t > 1 ? 2.4 : 0.8, force: 0.5 }, now + t, 1));
+    if (over) this.begin(this.gale(now), now + 3.4);
+  }
+
+  /** The pier, and then the morning: an air for whoever is standing on it. */
+  onAshore(saved: number) {
+    if (this.taken !== 'sea') return;
+    this.taken = undefined;
+    const now = this.mixer.ac.currentTime + 0.05;
+    this.fade(0.6);
+    for (const n of ashore(saved)) this.strike(n, now + n.at, 1);
+    this.slowLast = true;
+    const tune = TUNES.find((t) => t.name === 'The Maids of Mourne Shore')!;
+    // One of them starts it. As many join in as came home.
+    const melody = (['tin', 'fiddle', 'concertina'] as const).slice(0, Math.max(1, saved));
+    this.begin(playSet([tune], { band: { melody, drum: false, strings: saved > 0, harp: saved > 1, drones: false, reeds: false }, times: 1, pace: 0.96 }, this.rng), now + 3.4);
+  }
+
+  /** She has gone in by the menu. The others will see to it. */
+  offCallOut() {
+    if (this.taken !== 'sea') return;
+    this.taken = undefined;
+    this.ceremony = false;
+    this.fade(1.5);
+    this.rest = this.mixer.ac.currentTime + 6;
   }
 
   onTide() {
@@ -1067,7 +1149,7 @@ export class Music {
         this.take = undefined;
         if (t.ending === 'last') { this.phase = 'waiting'; this.nudgeAt = now + 11; this.events.emit('ending:gap', {}); }
         else if (t.ending === 'home') { this.phase = 'after'; this.quiet = false; this.turn = 1; this.rest = now + 6; }
-        else if (this.taken) this.begin(this.darkReel(), t.start + t.piece.length * t.beat);
+        else if (this.taken) this.begin(this.taken === 'sea' ? this.gale(now) : this.darkReel(), t.start + t.piece.length * t.beat);
         else if (this.galloping) this.begin(this.session('reel', 1.16, 1), t.start + t.piece.length * t.beat);
         else {
           const out = this.mood === 'open' || this.mood === 'shore' || this.mood === 'still';
@@ -1089,6 +1171,8 @@ export class Music {
     if (this.company.update(state, time, Math.min(0.5, Math.max(0, time - this.leantAt)), this.take || this.mood === 'match' ? place : 'out')) this.onView(time);
     this.leantAt = time;
     let level = (1 - 0.1 * state.storm) * (this.galloping ? (this.slow > 1.5 ? 0.72 : 1) : this.mood === 'match' ? 0.85 : this.flying ? 0.84 : this.ceremony || state.lit === 0 ? 1 : 0.76);
+    // Out in the gale they have to be heard over it, until everybody is found and it is only the way home.
+    if (this.taken === 'sea') level *= this.saved + this.gone < 3 ? 1.85 : 1.25;
     if (place !== 'other') level *= 1 + 0.5 * this.company.swell;
     this.holding = false;
     const inside = !!this.take && this.take === this.indoors;
@@ -1114,6 +1198,8 @@ export class Music {
       const near = site && !this.busy ? Math.max(0, 1 - this.mixer.distance(site.lamp) / 130) * state.lights[LIGHT_IDS[i]!].lit : 0;
       const heard = (!this.only || this.only === name ? 1 : 0) * (this.take?.piece.melody && (name !== 'cello' && name !== 'voice') ? this.company.heard(name, this.take.piece.melody, place) : 1);
       const chair = name === 'bodhran' && this.guest?.seat ? this.guest.seat : outside ? this.yard?.seats[name] : undefined;
+      // Resting on the oars to listen: the drum and the strings listen too.
+      const oars = this.taken === 'sea' && (name === 'bodhran' || name === 'bouzouki' || name === 'fiddle' || name === 'drum') && time - this.pulledAt > 2.6 ? 0.22 : 1;
       if (chair) {
         // Out in the open, each of them is heard from where they sit.
         const { at } = this.mixer;
@@ -1125,7 +1211,7 @@ export class Music {
         continue;
       }
       seat.pan.pan.setTargetAtTime(SEATS[name].pan * (1 - Math.abs(lean)) + lean * 0.7, time, 0.3);
-      seat.bus.gain.setTargetAtTime(SEATS[name].gain * level * (1 + 0.4 * near) * heard, time, 0.5);
+      seat.bus.gain.setTargetAtTime(SEATS[name].gain * level * (1 + 0.4 * near) * heard * oars, time, 0.5);
     }
   }
 }

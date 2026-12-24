@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { create as createBowls } from './bowls';
+import { create as createPocFada } from './pocfada';
 import { create as createAudio } from './audio';
 import { create as createBodhran } from './bodhran';
 import { create as createDance } from './dance';
 import { Fetch } from './fetch';
+import { create as createChristmasEve } from './nollaig';
 import { create as createCallOut } from './callout';
 import { Currach } from './game/currach';
 import { create as createRowing } from './row';
@@ -182,6 +184,8 @@ async function start(): Promise<void> {
 
   const bowls = createBowls(ctx, { ...parts, say: (lines) => ui.say(lines) });
   join(bowls);
+  const pocfada = createPocFada(ctx, { ...parts, say: (lines) => ui.say(lines) });
+  join(pocfada);
   join(createFishing(ctx, { ...parts, say: (lines) => ui.say(lines) }));
 
   if (game.berth) {
@@ -198,7 +202,7 @@ async function start(): Promise<void> {
   if (porch && room) {
     join(createPub(ctx, {
       ...parts, room, words: story.pub!, say: (lines) => ui.say(lines), prompt: (label) => ui.prompt(label), toast: (text) => ui.toast(text),
-      veil: (k) => (post.fade = k), finished: () => game.finished, par: bowls?.par ?? 7,
+      veil: (k) => (post.fade = k), finished: () => game.finished, par: { bowls: bowls?.par ?? 7, pocfada: pocfada?.par ?? 9 },
     }, porch));
   }
 
@@ -211,6 +215,8 @@ async function start(): Promise<void> {
     });
     join(createDance(ctx, parts));
   }
+
+  join(createChristmasEve(ctx, { ...parts, stage: game.stage, say: (lines) => ui.say(lines), toast: (text) => ui.toast(text) }));
 
   const board = new Board({ input, open: (name, html) => ui.ask(name, html), close: () => ui.closeLayer(), picture, click: () => events.emit('ui:click', {}) });
   /** What the Pattern and a challenge both need to take her from game to game. */

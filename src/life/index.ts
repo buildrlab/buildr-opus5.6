@@ -310,6 +310,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
       keeper.sight.copy(roam.sight);
       keeper.sightFar = roam.sightFar;
       keeper.lens.copy(ctx.camera.position);
+      keeper.listening = people.facing(keeper.voice);
       keeper.holding = toy.state === 'hand' || toy.tossed >= 0;
       keeper.charge = toy.charge;
       keeper.toss = toy.tossed;

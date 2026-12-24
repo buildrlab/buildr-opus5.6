@@ -22,7 +22,7 @@ export interface Deps {
   /** True once the story is over, when the band plays here. */
   finished(): boolean;
   /** The postman's best on the road, in throws. */
-  par: number;
+  par: { bowls: number; pocfada: number };
 }
 
 interface Stop { spot: Spot; label: string | (() => string); reach: number; use(): void }

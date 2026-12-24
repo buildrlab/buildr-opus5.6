@@ -8,6 +8,7 @@ interface Spot { x: number; y: number; z: number }
 export class Currach {
   private nextLap = 0;
   private nextGull = 0;
+  private nextSea = 0;
   /** Gulls stay interested for a while after a pot. */
   private hopeful = 0;
 
@@ -77,7 +78,17 @@ export class Currach {
       this.nextLap = t + (1.5 - 0.95 * way) * this.vary(0.4);
       mixer.play('lap', (0.1 + 0.1 * way) * this.vary(0.25), { rate: (0.8 + 0.35 * way) * this.vary(0.12), pan: rng() * 1.2 - 0.6 });
     }
-    if (t > this.nextGull) {
+    // In a real sea she climbs, and hangs, and comes down on it.
+    if (t > this.nextSea && state.storm > 0.45) {
+      const big = state.storm * this.vary(0.25), pan = rng() * 0.8 - 0.4;
+      this.nextSea = t + (2.6 + 2.2 * rng()) * (1.3 - 0.4 * state.storm);
+      mixer.play('timber', 0.2 * big, { rate: 0.7 * this.vary(0.12), pan: -pan, room: 0.06 });
+      mixer.play('haul', 0.36 * big, { rate: 0.72 * this.vary(0.1), pan, delay: 0.35, room: 0.08 });
+      // And some of it comes in.
+      if (rng() < 0.6) mixer.play('splash', 0.2 * big, { rate: 1.5 * this.vary(0.12), pan, delay: 0.75 * this.vary(0.1), room: 0.05 });
+    }
+    // Not a night for gulls.
+    if (t > this.nextGull && state.storm < 0.6) {
       const keen = t < this.hopeful;
       this.nextGull = t + (keen ? 1.4 + 2.6 * rng() : 9 + 14 * rng());
       const a = rng() * Math.PI * 2, d = keen ? 6 + 9 * rng() : 18 + 25 * rng(), p = state.player.position;

@@ -187,6 +187,7 @@ const plantVertex = (kind: Kind) => /* glsl */ `
   keep *= step(0.60 - uBloom * 0.14, drift);
   keep *= max(smoothstep(-2.0, 4.0, skField(root)), step(0.6, fract(aSeed.w * 17.3))); // the sheep have been at these
   float H = uHeight * (0.6 + 0.6 * aSeed.w) * aOff.w * mix(1.0, 0.75, heath);`}
+  ${kind === 0 ? 'H *= 1.0 - 0.45 * aDeep;' : kind === 2 || kind === 6 || kind === 4 ? 'keep *= step(aDeep, 0.98 * fract(aSeed.w * 23.1) + 0.02 * (1.0 - aDeep));' : ''}
   float camD = distance(vec3(xz.x, y, xz.y), cameraPosition);
   keep *= smoothstep(uInner * 0.6, uInner * 1.1 + 0.001, camD + 0.0005);
   // wind: long gusts that roll across the hill, and a quick shiver
@@ -264,7 +265,7 @@ const plantColor = (kind: Kind) => /* glsl */ `
   ${kind === 6 ? 'if (position.y > 3.5) vCol = vec3(0.92, 0.60, 0.05); else if (position.y < 1.5) vCol = mix(vec3(0.075, 0.150, 0.035), vec3(0.19, 0.30, 0.08), position.y);' : ''}`}
   ${kind === 0 ? 'vCol = mix(vCol, vec3(0.150, 0.235, 0.050) * (0.62 + 0.62 * t), 0.7 * smoothstep(4.0, -2.0, skField(root)));' : ''}
   ${kind === 0 ? 'vCol = mix(vCol, vec3(0.122, 0.180, 0.052) * (0.70 + 0.55 * t), mown);' : ''}
-  ${kind === 5 || kind === 4 ? '' : `if (aSnow > 0.01) { vCol = mix(vCol, vec3(0.90, 0.99, 1.02) * dot(vCol, vec3(0.30, 0.58, 0.12)) + vec3(0.030, 0.036, 0.044), min(0.72, aSnow * (0.52 + 0.5 * smoothstep(5.0, 62.0, y))) * smoothstep(5.0, 13.0, y)${kind === 0 ? ' * (1.0 - mown)' : ' * 0.7'}); vCol = mix(vCol, vec3(0.66, 0.70, 0.76), aSnow * (0.25 + 0.60 * smoothstep(8.0, 60.0, y)) * smoothstep(5.0, 11.0, y) * step(0.45, fract(aSeed.z * 5.7)) * ${kind === 0 ? '(1.0 - mown) * smoothstep(0.45, 1.0, t)' : '0.45'}); }`}
+  ${kind === 5 || kind === 4 ? '' : `if (aSnow > 0.01) { vCol = mix(vCol, vec3(0.90, 0.99, 1.02) * dot(vCol, vec3(0.30, 0.58, 0.12)) + vec3(0.030, 0.036, 0.044), min(0.72, aSnow * (0.52 + 0.5 * smoothstep(5.0, 62.0, y))) * smoothstep(5.0, 13.0, y)${kind === 0 ? ' * (1.0 - mown)' : ' * 0.7'}); vCol = mix(vCol, vec3(0.66, 0.70, 0.76), aSnow * (0.25 + 0.60 * smoothstep(8.0, 60.0, y)) * smoothstep(5.0, 11.0, y) * step(0.45, fract(aSeed.z * 5.7)) * ${kind === 0 ? '(1.0 - mown) * smoothstep(0.45, 1.0, t)' : '0.45'}); vCol = mix(vCol, vec3(0.74, 0.79, 0.86), aDeep * smoothstep(1.8, 4.5, y) * ${kind === 0 ? '(1.0 - mown) * mix(0.62, 0.95, step(0.35, fract(aSeed.z * 5.7)))' : '0.8'}); }`}
   vCol *= mix(vec3(0.42, 0.46, 0.50), vec3(1.0), texture2D(tGround, skTex(root)).a);
   vThin = ${kind === 2 || kind === 6 ? 'position.y > 1.5 ? 0.7 : 0.3' : kind === 5 ? '0.0' : kind === 4 ? '0.5' : 't'};
 `;

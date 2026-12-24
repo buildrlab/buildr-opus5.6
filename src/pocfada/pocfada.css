@@ -1,0 +1,58 @@
+/* The long puck. Sits in #ui, so it shares its type, colours and safe edges. */
+.pocfada { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0.4s; text-shadow: 0 1px 8px #000c, 0 0 2px #0009; }
+.pocfada.on { opacity: 1; visibility: visible; }
+.pocfada p { margin: 0; }
+#ui:has(.layer.on) .pocfada, .photographing .pocfada { visibility: hidden; }
+.pf-puck { position: absolute; top: calc(var(--safe) - 2px); left: var(--safe); font: 500 34px/1.05 'Alegreya Sans', sans-serif; font-variant-numeric: lining-nums; }
+.pf-best { position: absolute; top: calc(var(--safe) + 38px); left: calc(var(--safe) + 1px); font: 500 18px/1.2 'Alegreya Sans', sans-serif; font-variant-numeric: lining-nums; opacity: 0.85; }
+.pf-way { position: absolute; top: calc(var(--safe) + 6px); left: 50%; translate: -50% 0; width: min(440px, 44vw); height: 4px; border-radius: 2px; background: rgb(235 230 214 / 0.55); box-shadow: 0 1px 6px #0009; }
+.pf-way::after { content: ''; position: absolute; right: 0; top: -7px; width: 2px; height: 18px; background: var(--lamp); }
+.pf-way i { position: absolute; left: 0; top: 50%; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; background: #ebe6d6; }
+.pf-way b { position: absolute; left: 0; top: 50%; width: 19px; height: 19px; margin: -9.5px; border-radius: 50%; border: 2px solid #fffaf0; background: #c98f3c; }
+.pf-way em { position: absolute; top: -9px; width: 2px; height: 13px; background: #fffaf0; }
+.pf-wind { position: absolute; top: calc(var(--safe) + 68px); left: var(--safe); display: flex; align-items: center; gap: 9px; font-variant-numeric: lining-nums; }
+.pf-wind svg { width: 44px; height: 44px; }
+.pf-wind circle { fill: rgb(7 20 25 / 0.5); stroke: rgb(235 230 214 / 0.45); }
+.pf-wind path { fill: var(--lamp); transform-origin: 20px 20px; }
+.pf-flag { position: absolute; translate: -50% -100%; padding: 2px 9px 3px; border-radius: 3px; background: rgb(7 20 25 / 0.62); font: 500 17px/1.2 'Alegreya Sans', sans-serif; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; opacity: 0; transition: opacity 0.2s; text-shadow: none; }
+.pf-flag.on { opacity: 1; }
+.pf-flag::after { content: ''; position: absolute; left: 50%; bottom: -6px; margin-left: -6px; border: 6px solid transparent; border-bottom: 0; border-top-color: rgb(7 20 25 / 0.62); }
+.pf-shout small { display: block; font: 500 0.45em/1.3 'Alegreya Sans', sans-serif; font-variant-numeric: lining-nums; }
+.pf-left { position: absolute; top: 18px; left: 50%; translate: -50% 0; white-space: nowrap; font: 500 18px/1 'Alegreya Sans', sans-serif; font-variant-numeric: lining-nums tabular-nums; }
+.pf-shout { position: absolute; top: 20vh; left: 0; right: 0; text-align: center; font: italic clamp(34px, 6vw, 80px)/1.1 'Fell', Georgia, serif; opacity: 0; transition: opacity 0.35s; }
+.pf-shout.on { opacity: 1; }
+.pf-foot { position: absolute; left: 0; right: 0; bottom: var(--safe); display: grid; justify-items: center; gap: 11px; padding-inline: var(--safe); }
+.pf-tip { font-size: 18px; text-align: center; text-wrap: balance; padding: 6px 15px; border-radius: 3px; background: rgb(7 20 25 / 0.62); text-shadow: none; }
+.pf-tip:empty { display: none; }
+.pf-power { width: min(340px, 58vw); height: 14px; padding: 2px; border: 1px solid rgb(235 230 214 / 0.65); border-radius: 8px; background: rgb(7 20 25 / 0.6); opacity: 0; transition: opacity 0.2s; }
+.pf-power.on { opacity: 1; }
+.pf-power { position: relative; }
+.pf-power i { position: absolute; top: -4px; bottom: -4px; border: 2px solid #b9f5cb; border-radius: 4px; }
+.pf-power u[hidden] { display: none; }
+.pf-power u { position: absolute; top: -8px; bottom: -8px; width: 4px; margin-left: -2px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 2px rgb(7 20 25 / 0.75); }
+.pf-power.near i { display: none; }
+.pf-power.sweet:not(.near) b { background: #7be39a; }
+.pf-power b { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #ebe6d6, var(--lamp) 85%, #ff7a4a); transform-origin: left; }
+.pf-bar { display: flex; gap: 9px; pointer-events: auto; }
+.pocfada:not(.over) [data-ask='again'] { display: none; }
+[data-device='touch'] .pf-foot { padding-inline: 130px; }
+@media (max-width: 600px) {
+  .pf-puck { font-size: 26px; top: calc(var(--safe) + 26px); }
+  .pf-best { top: calc(var(--safe) + 56px); font-size: 16px; }
+  .pf-way { width: 44vw; }
+  /* Under the line where people talk. */
+  .pf-wind { top: calc(var(--safe) + 142px); font-size: 15px; }
+  .pf-shout { top: 27vh; }
+  .pf-tip { margin-inline: 14px; }
+  /* Clear of the round button. */
+  [data-device='touch'] .pf-foot { bottom: calc(var(--safe) + 116px); padding-inline: 0; }
+  [data-device='touch'] .pocfada:not(.over) .pf-bar { position: absolute; bottom: -100px; left: 50%; translate: -50% 0; }
+  .pf-tip { font-size: 16px; }
+}
+@media (max-height: 480px) {
+  .pf-puck { font-size: 26px; }
+  .pf-best { top: calc(var(--safe) + 28px); font-size: 16px; }
+  .pf-shout { top: 12vh; }
+  .pf-tip { font-size: 15px; padding: 3px 11px; }
+  .pf-foot { gap: 6px; }
+}

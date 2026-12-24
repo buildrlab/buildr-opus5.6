@@ -48,7 +48,7 @@ export interface Folk {
   rig: Rig;
   hair: Hair;
   gaze: Gaze;
-  /** Opens as they talk: scale its y. */
+  /** The lips: their first morph smiles and the second opens as they talk. */
   mouth: THREE.Mesh;
 }
 
@@ -332,6 +332,8 @@ export function bake(parts: THREE.Object3D, skip?: THREE.Object3D): THREE.Buffer
         g.setAttribute('color', new THREE.BufferAttribute(c, 3));
       }
       for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'color') g.deleteAttribute(k);
+      g.morphAttributes = {};
+      g.morphTargetsRelative = false;
       g.applyMatrix4(m4.multiplyMatrices(inv, m.matrixWorld));
       out.push(g);
     }
@@ -399,7 +401,9 @@ export function makeFolk(
   // Parts are made with their own materials, then baked together and thrown away.
   const scrap: { dispose(): void }[] = [];
   const temp = <T extends { dispose(): void }>(t: T) => (scrap.push(t), t);
-  const { face, eyes, pupils } = makeFace(temp, quality, look.face);
+  const { face, eyes, pupils, lips } = makeFace(temp, quality, look.face);
+  // Lips move, so they are not baked in.
+  face.remove(lips);
   if (look.cap !== undefined) face.add(flatCap(temp, look.cap));
   if (look.head) face.add(look.head(temp));
   if (look.bun) {
@@ -418,17 +422,23 @@ export function makeFolk(
   face.remove(irises);
   const lids = new THREE.Mesh(keep(makeLids(look.face.skin)), mats.face);
   const head = new THREE.Group();
-  const lips = new THREE.Mesh(temp(new THREE.SphereGeometry(1, 12, 8)), temp(new THREE.MeshStandardMaterial({ color: 0x2a0d0a })));
-  lips.scale.set(0.0145, 1, 0.006);
-  const open = new THREE.Group();
-  open.add(lips);
-  const mouth = new THREE.Mesh(keep(bake(open)), mats.eyes);
-  mouth.position.set(0, -0.0475, 0.0805);
-  mouth.scale.y = 0.0001;
-  mouth.visible = false;
+  const mouth = new THREE.Mesh(keep(lips.geometry.clone()), mats.face);
   head.add(new THREE.Mesh(keep(bake(face)), mats.face), iris, lids, mouth);
   hang('head', head, 0, 1.575, 0.034);
   const skinM = temp(new THREE.MeshStandardMaterial({ color: look.gloves ?? look.face.skin }));
+  // A ribbed neckband, so that cloth meets skin in a clean line
+  const band = temp(new THREE.TorusGeometry(0.0675, 0.0135, 10, 60));
+  const bp = band.attributes.position;
+  for (let i = 0; i < bp.count; i++) {
+    const rib = 1 + 0.02 * Math.cos((i % 61) * 2.1);
+    bp.setXYZ(i, bp.getX(i) * rib, bp.getY(i) * rib, bp.getZ(i) * 1.25);
+  }
+  band.computeVertexNormals();
+  const neck = new THREE.Mesh(band, temp(new THREE.MeshStandardMaterial({ color: look.collar })));
+  neck.rotation.x = Math.PI / 2 + 0.12;
+  const round = new THREE.Group();
+  round.add(neck);
+  hang('chest', new THREE.Mesh(keep(bake(round)), mats.skin), 0, 1.446, -0.003);
   for (const e of [1, -1] as const) hang(e > 0 ? 'handL' : 'handR', new THREE.Mesh(keep(bake(makeFingers(temp, skinM, e))), mats.skin));
   for (const s of scrap) s.dispose();
 

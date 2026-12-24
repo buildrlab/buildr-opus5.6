@@ -23,6 +23,7 @@ const EVENTS: Event[] = [
   { id: 'row', name: 'The currach race', about: 'Out round the buoy and home', hour: 0.4, mark: '\u{1F6A3}' },
   { id: 'pitch', name: 'Ten balls at the pitch', about: 'Ten marks for every score', how: 'ten', hour: 0.43, mark: '\u{1F3D1}' },
   { id: 'bowls', name: 'Three throws on the road', about: 'As far as three will take you', how: 'three', hour: 0.52, mark: '\u{1F3B3}' },
+  { id: 'pocfada', name: 'Three long pucks', about: 'As far over the moor as three will go', how: 'three', hour: 0.6, mark: '\u{1F94E}' },
   { id: 'fish', name: 'One fish', about: 'The first one you land. Three lost and it’s over', hour: 0.71, mark: '\u{1F3A3}' },
   { id: 'bodhran', name: 'One tune on the bodhrán', about: 'As near the beat as you can', hour: 0.785, mark: '\u{1F941}' },
   { id: 'dance', name: 'One dance on the half-door', about: 'Every step in time', hour: 0.795, mark: '\u{1F483}' },
@@ -30,7 +31,7 @@ const EVENTS: Event[] = [
   { id: 'callout', name: 'The call-out', about: 'Three in the water, and one boat', hour: 0.925, mark: '\u{1F6DF}' },
 ];
 /** Games that came later, and the first day they can be on: a day's five never change once it has begun. */
-const SINCE: Record<string, string> = { row: '2026-12-25', callout: '2026-12-26' };
+const SINCE: Record<string, string> = { row: '2026-12-25', callout: '2026-12-26', pocfada: '2026-12-26' };
 const ALWAYS = ['race', 'pitch'];
 
 /** `picked` rings the better of two. */

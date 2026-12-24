@@ -109,6 +109,12 @@ export class Swans {
         this.prepare();
         this.due = { stage, at: position, since: mixer.ac.currentTime };
       }),
+      events.on('nollaig:bell', ({ position }) => {
+        const mixer = this.desk()?.mixer;
+        if (!mixer) return;
+        this.at = position;
+        [0.2, 3.1, 6].forEach((t) => this.sound(mixer, this.bell(), 0.26, t, 160, 1.4, 2600, 0.6));
+      }),
       events.on('player:whistle', () => {
         const { lough } = this.world?.sites ?? {}, now = this.desk();
         if (!lough || !now || now.music.busy || this.stage === 'gather' || this.stage === 'turn' || now.mixer.distance(lough.centre) > lough.radius + CALLING) return;
@@ -117,6 +123,11 @@ export class Swans {
         this.answerAt = now.mixer.ac.currentTime + 2.35;
       }),
     ];
+  }
+
+  private bell(): AudioBuffer {
+    if (!this.toll) { const x = bell(); this.toll = new AudioBuffer({ numberOfChannels: 1, length: x.length, sampleRate: RATE }); this.toll.copyToChannel(x as Float32Array<ArrayBuffer>, 0); }
+    return this.toll;
   }
 
   private prepare() {
@@ -211,10 +222,9 @@ export class Swans {
     } else if (stage === 'turn') { this.quieten(1.4); for (let i = 0; i < 4; i++) this.until = now + this.voice(`turn${i}`, 0.35, { delay: 0.25, room: 1, pan: PANS[i] }); rest(30); }
     else {
       this.quieten(3.5);
-      if (!this.toll) { const x = bell(); this.toll = new AudioBuffer({ numberOfChannels: 1, length: x.length, sampleRate: RATE }); this.toll.copyToChannel(x as Float32Array<ArrayBuffer>, 0); }
-      const mixer = this.desk()!.mixer;
+      const mixer = this.desk()!.mixer, toll = this.bell();
       // Three, each a little further away than the last, as if whoever has it were walking. Then the eldest, on her own.
-      [0.3, 3, 5.9].forEach((t, i) => this.sound(mixer, this.toll!, 0.24 - 0.05 * i, t, 60, 1.4, 2800 - 500 * i, 0.6));
+      [0.3, 3, 5.9].forEach((t, i) => this.sound(mixer, toll, 0.24 - 0.05 * i, t, 60, 1.4, 2800 - 500 * i, 0.6));
       this.until = now + 4.4 + this.voice('after0', 0.46, { delay: 4.4, room: 0.95 });
       rest(22);
     }

@@ -321,17 +321,21 @@ export class Builder {
 }
 
 /** One painted material for everything built by hand. uGlow: brightness of each tower's lit windows. */
+/** Houses whose Christmas candle may still be waiting to be lit: x, z, and 0 dark .. 1 lit. */
+export const sills = { value: [0, 1, 2].map(() => new THREE.Vector3(1e6, 1e6, 1)) };
+
 export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: number[] }): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   m.customProgramCacheKey = () => 'built';
   m.onBeforeCompile = (s) => {
     s.uniforms.uGlow = uGlow;
     s.uniforms.uHome = uHome;
+    s.uniforms.uSills = sills;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aSurf; attribute vec2 aEdge; varying vec2 vEdge; varying float vSurf; varying vec3 vWP, vWN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf; vEdge = aEdge; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = mat3(modelMatrix) * normal;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vEdge; varying float vSurf; varying vec3 vWP, vWN; uniform float uGlow[10]; uniform float uHome[5];\n${ATM}\n${LAND}`)
+      .replace('#include <common>', `#include <common>\nvarying vec2 vEdge; varying float vSurf; varying vec3 vWP, vWN; uniform float uGlow[10]; uniform float uHome[5]; uniform vec3 uSills[3];\n${ATM}\n${LAND}`)
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         vec3 bn = normalize(vWN);
         vec3 soft = bn;
@@ -440,20 +444,23 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
             vec2 k = vEdge + slide * 0.05 - vec2(-0.32, -1.0), fl = k - vec2(0.012 * sin(aTime * 5.3 + q), 0.86);
             float flick = 0.92 + 0.08 * sin(aTime * 9.1 + q) * sin(aTime * 5.7 + q), wax = step(abs(k.x), 0.05) * step(k.y, 0.70);
             float flame = smoothstep(1.0, 0.25, length(vec2(fl.x * (13.0 + 6.0 * clamp(fl.y * 6.0, 0.0, 1.0)), fl.y * 5.6) / grow));
-            lit *= mix(1.0, 0.26, dark);
+            float candle = 1.0;
+            for (int i = 0; i < 3; i++) if (distance(vWP.xz, uSills[i].xy) < 6.2) candle = uSills[i].z;
+            lit *= mix(1.0, 0.26, dark) * mix(0.10, 1.0, candle);
             bc = mix(bc, vec3(0.70, 0.64, 0.50), wax);
             totalEmissiveRadiance += (vec3(1.0, 0.50, 0.15) * exp(-dot(fl, fl) * 2.2) * mix(0.18, 1.25, dark) * mix(cloth + 0.35, vec3(1.0), 1.0 - 0.6 * cur) + vec3(1.0, 0.74, 0.34) * flame * mix(2.2, 9.0, dark)
-              + vec3(0.9, 0.55, 0.25) * wax * smoothstep(0.1, 0.7, k.y) * 0.8 * dark) * flick;
+              + vec3(0.9, 0.55, 0.25) * wax * smoothstep(0.1, 0.7, k.y) * 0.8 * dark) * flick * candle;
           }
           totalEmissiveRadiance += lit * home * mix(0.55, 1.7, max(aNight, aStorm)) * (0.96 + 0.04 * sin(aTime * 5.0 + seedW * 40.0)) + skAir(mir) * fr * (1.0 - 0.5 * home * aNight);
         } else {
           int gi = int(floor(fract(vSurf + 0.001) * 10.0 + 0.5));
           for (int i = 0; i < 10; i++) if (i == gi) glowing = uGlow[i];
+          if (aYule > 0.5) for (int i = 0; i < 3; i++) if (distance(vWP.xz, uSills[i].xy) < 6.2) glowing *= mix(0.03, 1.0, uSills[i].z);
           glowCol = gi < 5 || gi == 9 ? vec3(1.0, 0.56, 0.20) : gi == 5 ? vec3(1.0, 0.62, 0.20) : gi == 6 ? vec3(0.16, 0.95, 0.80) : gi == 7 ? vec3(0.62, 0.40, 1.0) : vec3(1.0, 0.34, 0.52);
         }
         if (aSnow > 0.01 && aRoom.w < 0.5 && (sf < 5.5 || sf > 7.5) && sf < 10.5) { // a dusting, thickest where nothing sheds it
           float fall = texture2D(tNoise, vWP.xz * 0.21).r * 0.55 + texture2D(tNoise, vWP.xz * 1.7).a * 0.45;
-          float lie = smoothstep(0.34, 0.72, bn.y) * smoothstep(1.8, 3.4, vWP.y) * smoothstep(0.60 - 0.46 * aSnow, 0.94 - 0.36 * aSnow, fall + 0.10 * bn.y) * (1.0 - skTomb(vWP).z);
+          float lie = smoothstep(0.34, 0.72, bn.y) * smoothstep(1.8, 3.4, vWP.y) * smoothstep(0.60 - 0.46 * aSnow - 0.4 * aDeep, 0.94 - 0.36 * aSnow - 0.4 * aDeep, fall + 0.10 * bn.y) * (1.0 - skTomb(vWP).z);
           bc = mix(bc, vec3(0.95, 0.99, 1.02) * dot(bc, vec3(0.30, 0.58, 0.12)), 0.5 * smoothstep(0.34, 0.72, bn.y) * smoothstep(1.8, 3.4, vWP.y));
           bc = mix(bc, vec3(0.80, 0.84, 0.90) * (0.92 + 0.16 * fall), lie * 0.92);
         }

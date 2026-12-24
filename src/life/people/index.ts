@@ -316,6 +316,14 @@ export class People implements Asked {
       next.greet = -1;
     }
   }
+  /** Puts the eyes of whoever she is talking to in `out`; false when it is nobody. */
+  facing(out: THREE.Vector3): boolean {
+    const b = this.talker?.here ? this.talker.body : null;
+    if (!b) return false;
+    b.folk.rig.get('head').getWorldPosition(out);
+    out.y += 0.06;
+    return true;
+  }
   speak(id: PersonId, seconds: number): void {
     const p = this.list.find((o) => o.id === id);
     if (!p) return;
@@ -332,7 +340,6 @@ export class People implements Asked {
     p.lent = true;
     p.greet = -1;
     p.line = 0;
-    folk.mouth.visible = false;
     for (const toe of ['toeL', 'toeR']) folk.rig.get(toe).rotation.x = 0;
     const things = Object.values(p.parts);
     for (const o of things) o.visible = false;

@@ -1365,3 +1365,26 @@ function paint(canvas: HTMLCanvasElement): void {
     c.fillRect((i * W) / SWATCHES.length, bottom + 4, W / SWATCHES.length + 1, H - bottom - 4);
   });
 }
+
+/** One of the island's own people, on loan, standing about and watching a ball anywhere at all. Everything here is in the world's frame. */
+export class Onlooker {
+  readonly at = new THREE.Vector3();
+  yaw = 0;
+  private fan: Fan;
+  private time = 0;
+  constructor(private who: Borrowed) {
+    this.fan = new Fan({ ...PEOPLE[0], tall: who.tall, girth: 1, child: false }, 3, false, who.rig);
+  }
+  /** `outcome` is how the last one went, `since` how long ago. */
+  update(dt: number, hush: Hush, outcome: Result | null, since: number, ball: THREE.Vector3): void {
+    const { fan, at, yaw } = this;
+    this.time += dt;
+    fan.root.position.copy(at);
+    fan.root.rotation.y = yaw;
+    fan.update(dt, this.time, hush, outcome, since, ball);
+    this.who.stand(at, yaw, dt);
+  }
+  back(): void {
+    this.who.back();
+  }
+}

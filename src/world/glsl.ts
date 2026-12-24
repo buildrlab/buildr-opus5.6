@@ -63,6 +63,7 @@ uniform vec4 uAtm[${ATM_SLOTS}];
 #define aYule uAtm[45].x
 #define aSnow uAtm[45].y
 #define aFlakes uAtm[45].z
+#define aDeep uAtm[45].w
 /** what the weather has done to the ground: a gale's wet or a shower's */
 #define aSoak max(uAtm[1].w, uAtm[44].y * 0.72)
 

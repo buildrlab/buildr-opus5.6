@@ -4,12 +4,13 @@ import { dampAngle } from '../core/math';
 import type { Ctx, GameState, Life, StoryLine, World } from '../core/types';
 import { favours, type Favour } from '../story/favours';
 import { seen } from '../game/ledger';
+import { rescued } from '../story/callout';
 import { lir } from '../story/lir';
 import { christmas, people, type Person, type PersonId } from '../story/people';
 
 /** Asked of her, done but not told, told. */
 type Step = 'asked' | 'done' | 'told';
-interface Kept { met: PersonId[]; steps: Record<string, Step>; twist: string[]; turn: Record<string, number>; yule?: Record<string, number>; lir?: PersonId[] }
+interface Kept { met: PersonId[]; steps: Record<string, Step>; twist: string[]; turn: Record<string, number>; yule?: Record<string, number>; lir?: PersonId[]; /** Times she has pulled them out of the sea, and what they have still to say about the last time. */ sea?: Partial<Record<PersonId, { times: number; owes: 'aboard' | 'lifeboat' | null }>> }
 
 export interface FolkDeps {
   world: World;
@@ -176,6 +177,14 @@ export class Folk {
     this.speak(who, lines, hers, after);
   }
 
+  /** Pulled out of the sea, by her or by the lifeboat: they will have something to say about it. */
+  private outOfTheSea(who: PersonId, how: 'aboard' | 'lifeboat'): void {
+    const sea = ((this.kept.sea ??= {})[who] ??= { times: 0, owes: null });
+    if (how === 'aboard') sea.times += 1;
+    sea.owes = how;
+    save(this.ctx.seed, this.kept);
+  }
+
   /** One line for the twelve days, while they still have one. */
   private season(who: Person): StoryLine[] {
     if (!this.deps.state.christmas) return [];
@@ -188,6 +197,13 @@ export class Folk {
 
   /** What fits the hour or the company now and then, and otherwise the next thing they have not said. */
   private chat(who: Person, turn: number): StoryLine[] {
+    const sea = this.kept.sea?.[who.id];
+    if (sea?.owes) {
+      const words = rescued[who.id as keyof typeof rescued];
+      const lines = sea.owes === 'lifeboat' ? words.lifeboat : words.aboard[(sea.times - 1) % words.aboard.length];
+      sea.owes = null;
+      return lines;
+    }
     const season = this.season(who);
     if (season.length) return season;
     const heard = lir.others[who.id];
@@ -301,6 +317,8 @@ export class Folk {
 
   private listen(): void {
     const { events } = this.ctx;
+    events.on('callout:saved', ({ who }) => this.outOfTheSea(who as PersonId, 'aboard'));
+    events.on('callout:gone', ({ who }) => this.outOfTheSea(who as PersonId, 'lifeboat'));
     events.on('gaa:score', ({ kind, theirs }) => {
       if (theirs) return;
       const f = this.step('goal');
