@@ -186,4 +186,14 @@ select { font: inherit; font-size: 16px; color: var(--foam); background: #0b1d24
   .photo .note { grid-column: 1 / -1; }
 }
 @media (max-height: 480px) { h1 { font-size: 64px; } .title .note { display: none; } .menu h2 { display: none; } [data-device='touch'] .low { bottom: 12vh; width: min(460px, 50%); } }
+@media (max-height: 480px) {
+  .card.book { padding: 14px 24px; }
+  .card.book h2 { padding-bottom: 0; }
+  .card.book .turn { position: absolute; left: 24px; bottom: 12px; margin: 0; }
+  .ending { padding: 8px 20px; }
+  .ending h1 { font-size: 44px; }
+  .ending .lines { font-size: 22px; line-height: 1.25; margin-top: 4px; }
+  .ending .note { margin-block: 8px 0; }
+  .ending .row { margin-top: 12px; }
+}
 @media (prefers-reduced-motion: reduce) { h1 span, .hint, .card, .sheet, .flame svg { animation: none !important; } }
