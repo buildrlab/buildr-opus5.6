@@ -53,8 +53,9 @@ export class Rainbow {
     this.object.renderOrder = 12;
   }
 
-  update(dt: number, state: GameState, eye: THREE.Vector3): void {
-    this.wet = Math.max(state.storm, this.wet - dt / 95);
+  /** `shower` is rain in full sun, 0..1. */
+  update(dt: number, state: GameState, eye: THREE.Vector3, shower = 0): void {
+    this.wet = Math.max(state.storm, shower, this.wet - dt / 95);
     const { y } = this.sun;
     // It needs a sun well up but not high, drops still falling, and a gap in the cloud.
     const light = smooth(clamp((y - 0.03) / 0.12)) * smooth(clamp((0.66 - y) / 0.1));

@@ -1318,6 +1318,10 @@ export class DogBrain {
     return 0.8;
   }
 
+  chasing(ball: THREE.Vector3): boolean {
+    return this.cmd.do === 'fetch' && this.cmd.ball === ball;
+  }
+  private tease = 0;
   private fetch(st: GameState): number {
     if (this.cmd.do !== 'fetch') return 0;
     const b = this.body;
@@ -1335,7 +1339,8 @@ export class DogBrain {
         W.headPitch = 0.4;
         W.jaw = 0.7;
       }
-      if (d < 0.5 && ball.y - this.world.heightAt(ball.x, ball.z) < 0.6) {
+      if (d < (b.swim > 0.4 ? 0.75 : 0.5) && ball.y - Math.max(this.world.heightAt(ball.x, ball.z), st.tide) < 0.6) {
+        this.tease = this.rand() < 0.22 ? 2.6 : 0;
         this.setStage('carry');
         this.ctx.events.emit('dog:pickup', { position: ball });
       }
@@ -1345,6 +1350,13 @@ export class DogBrain {
       const d = Math.hypot(to.x - b.position.x, to.z - b.position.z);
       W.jaw = 0.42;
       W.neck = -0.15;
+      if (this.tease > 0 && d < 3.6 && b.swim < 0.1) {
+        // Come and get it.
+        this.tease -= this.playerSpeed > 1 ? 0.05 : 0.02;
+        this.faceYaw = Math.atan2(to.x - b.position.x, to.z - b.position.z);
+        Object.assign(W, BOW, { wag: 1, tail: 1.2, jaw: 0.42 });
+        return 1;
+      }
       this.go(to, clamp(d * 1.6, 1.4, 7), 1.0);
       if (d < 1.3) {
         this.setStage('done');

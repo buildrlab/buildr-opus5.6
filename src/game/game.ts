@@ -568,11 +568,11 @@ export class Game {
 
   /** The pub's front step, facing the yard. */
   /** How much of the island is done. The album is kept elsewhere. */
-  ledger(album: [number, number], favours: [number, number]): Line[] {
+  ledger(album: [number, number], favours: [number, number], dug: [number, number]): Line[] {
     const { places, pots } = this;
     return ledger({
       lit: this.state.lit, pages: this.pagesFound.size, fires: [this.litBraziers.size, this.world.sites.braziers.length],
-      places: [places.named.length, places.total], pots: [pots?.items.filter((p) => p.lifted).length ?? 0, pots?.items.length ?? 0], album, favours,
+      places: [places.named.length, places.total], pots: [pots?.items.filter((p) => p.lifted).length ?? 0, pots?.items.length ?? 0], album, favours, dug,
     });
   }
 
@@ -880,6 +880,13 @@ export class Game {
   offer(usable: Usable): void {
     this.usables.push(usable);
   }
+  /** Bosun is taking her somewhere. */
+  get guided(): boolean {
+    return this.leading;
+  }
+  get playing(): boolean {
+    return !!this.sport;
+  }
   /** Nobody interrupts her. */
   get free(): boolean {
     return this.started && !this.busy && !this.sport && this.state.player.grounded;
@@ -892,7 +899,7 @@ export class Game {
   private addPetting(): void {
     this.usables.push({
       position: this.state.dog.position, radius: 1.9, rank: 9,
-      label: () => (this.state.player.grounded && !this.state.cinematic ? `Pet ${this.story.dogName}` : null),
+      label: () => (this.state.player.grounded && !this.state.cinematic && !this.dogTaken() ? `Pet ${this.story.dogName}` : null),
       act: () => this.director.run(this.pet()),
     });
   }
@@ -985,6 +992,12 @@ export class Game {
     this.life.command({ do: 'lead', to: this.goal });
   }
 
+  /** True while he has a job to do and should be let at it. */
+  dogTaken = (): boolean => false;
+
+  /** Who and what the islanders add to the chart. */
+  marks: () => Pick<ChartNotes, 'people' | 'errands' | 'dug'> = () => ({ people: [], errands: [], dug: [] });
+
   /** The chart as it stands, for looking at or keeping. */
   drawChart(): HTMLCanvasElement {
     const { sites } = this.world;
@@ -1001,6 +1014,7 @@ export class Game {
       places: [...this.places.named, ...(this.state.lit > 0 ? this.pastimes.flatMap((p) => (p.chart ? [{ irish: p.chart, x: p.position.x, z: p.position.z }] : [])) : [])],
       pots: this.sea.told || this.pots?.lifted ? this.pots?.items.map((q) => ({ x: q.position.x, z: q.position.z, found: q.lifted })) ?? [] : [],
       boat: this.currach ? { x: this.currach.afloat.position.x, z: this.currach.afloat.position.z, yaw: this.currach.afloat.yaw } : null,
+      ...this.marks(),
       fires: [...this.litBraziers].map((i) => sites.braziers[i].position),
       you: { x: p.position.x, z: p.position.z, yaw: p.yaw },
     };

@@ -436,6 +436,24 @@ export interface Ponies {
 export interface Life extends Module {
   readonly ponies: Ponies;
   readonly people?: People;
+  /** A stick or a ball to throw for him, in her left hand until it is thrown. */
+  readonly toy?: {
+    /** Live. */
+    readonly position: THREE.Vector3;
+    readonly state: 'none' | 'hand' | 'air' | 'ground' | 'water' | 'mouth';
+    readonly kind: 'stick' | 'sliotar';
+    /** 0..1 how far back her arm is. */
+    charge: number;
+    /** Seconds since the arm came over, or -1. */
+    readonly tossed: number;
+    take(kind?: 'stick' | 'sliotar'): void;
+    throw(yaw: number, power: number): void;
+    /** He finds one a few metres off and brings it. False if there is no good ground. */
+    offer(state: GameState): boolean;
+    /** Lying within reach, and he has finished with it. */
+    near(at: THREE.Vector3): boolean;
+    clear(): void;
+  };
   command(command: DogCommand): void;
   /** Put the dog somewhere at once, for the opening and for scenes. */
   placeDog(position: THREE.Vector3, yaw: number): void;
@@ -567,6 +585,8 @@ export type VisitId = 'well' | 'ogham' | 'pub' | 'sit' | 'castle' | 'currach';
 export interface Card {
   title: string;
   text: string;
+  /** Strokes of an SVG on a 120 by 90 sheet, drawn in ink above the words. Ours only: it is not escaped. */
+  art?: string;
   /** Who wrote it and when, e.g. "Peg Gannon, the Blind Light". */
   from?: string;
 }

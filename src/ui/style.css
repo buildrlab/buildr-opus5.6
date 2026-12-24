@@ -24,7 +24,7 @@ button:hover { background: rgb(7 20 25 / 0.8); border-color: var(--foam); }
 button.main { background: var(--lamp); border-color: var(--lamp); color: #24170a; }
 button.main:hover { background: #ffe0a6; border-color: #ffe0a6; }
 button.small { padding: 6px 12px; font-size: 16px; }
-:focus-visible { outline: 2px solid var(--lamp); outline-offset: 3px; }
+:focus-visible, .layer.pad :focus { outline: 2px solid var(--lamp); outline-offset: 3px; }
 kbd { display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75em; padding: 0 0.45em; margin-inline-end: 3px; font: inherit; font-size: 0.86em; color: var(--foam); border: 1px solid rgb(235 230 214 / 0.6); border-radius: 4px; background: rgb(7 20 25 / 0.55); vertical-align: middle; }
 .ico { display: inline-block; width: 26px; height: 26px; vertical-align: middle; }
 .ico svg { width: 100%; height: 100%; display: block; }
@@ -151,6 +151,8 @@ h1 span { background: linear-gradient(102deg, #cfd6d3 0 38%, #fff6df 47%, #ffd99
 .card.book { background: repeating-linear-gradient(transparent 0 30px, rgb(58 88 120 / 0.24) 30px 31px) 0 26px, linear-gradient(90deg, #c4b48c, #ebe2c8 7%, #f1ead5); border-left: 9px solid #23343c; line-height: 31px; }
 .card h2 { margin: 0 0 12px; font: italic 400 30px/1.1 'Fell', Georgia, serif; }
 .card.book h2 { line-height: 31px; margin-bottom: 0; padding-bottom: 31px; }
+/* An ink drawing over the words. */
+.card .ink { display: block; width: min(230px, 62%); margin: -6px auto 14px; fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .card p { margin: 0 0 14px; }
 .card.book p { margin-bottom: 31px; }
 .card footer { font-style: italic; text-align: end; opacity: 0.85; }

@@ -189,6 +189,10 @@ export class KeeperMotion {
   private flick = 0;
   private carry = 0;
   riding = false;
+  /** A stick to throw, set by the owner: in the hand, how far back, and seconds since it was let go or -1. */
+  holding = false;
+  charge = 0;
+  toss = -1;
   /** The pony underneath, set by the owner. */
   pony: Quad | null = null;
   private wasOn = false;
@@ -679,6 +683,22 @@ export class KeeperMotion {
         break;
       }
     }
+    if (this.holding && this.gesture === 'none') {
+      // Something in the free hand: carried low, drawn back, and over.
+      const c = this.charge;
+      const s = this.toss;
+      const over = s < 0 ? 0 : smooth(0, 0.16, s);
+      const down = s < 0 ? 0 : smooth(0.2, 0.6, s);
+      const back = s < 0 ? c : Math.max(c, 0.5);
+      W.lw = 1 - 0.6 * down;
+      W.lx = lerp(lerp(0.29, 0.36, back), lerp(0.2, 0.02, down), over);
+      W.ly = lerp(lerp(0.98, 1.66, back), lerp(1.72, 0.96, down), over);
+      W.lz = lerp(lerp(0.2, -0.24, back), lerp(0.5, 0.42, down), over);
+      W.twist = lerp(0.55 * back, -0.4 * (1 - down), over);
+      W.lean = lerp(-0.08 * back, 0.2 * (1 - down), over);
+    }
+    for (const k of ['lx', 'ly', 'lz', 'twist', 'lean'] as const)
+      this.springs[k].freq = this.toss >= 0 ? 7 : k === 'twist' || k === 'lean' ? 2 : 2.6;
     // Stooping into a strong headwind
     if (this.gesture === 'none' && wind > 0.35 && this.speed < 0.4 && P.shield < 0.1) {
       const k = smooth(0.35, 0.8, wind) * smooth(0.45, 0.9, st.gust);

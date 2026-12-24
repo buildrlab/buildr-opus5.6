@@ -1,3 +1,4 @@
+import { PadMenu } from './pad';
 import { COUNTIES, PRIZES } from '../game/colours';
 import type { Device, Input } from '../core/input';
 import type { Card, SightKind, StoryLine } from '../core/types';
@@ -106,6 +107,7 @@ const HINTS: Record<Hint, (d: Device) => string> = {
   leap: (d) => `${KEY.jump[d]} Leap`,
   glide: (d) => d === 'touch'
     ? 'Steer with your left thumb. Up dives, down climbs.'
+    : d === 'gamepad' ? 'Left stick steers. Push up to dive, pull back to climb. Wind lifts you along the cliffs.'
     : `${key('A')}${key('D')} bank, ${key('W')} dive, ${key('S')} climb. Wind lifts you along the cliffs.`,
   rise: () => 'Steer into the spirals. Rising wind will carry you up.',
   launch: (d) => `Run off the edge and press ${KEY.jump[d]} in the air`,
@@ -373,10 +375,11 @@ export class Ui {
     let age = 0;
     const box = this.layer(`card-layer`, /* html */ `
       <article class="card ${kind}" role="dialog" aria-label="${escape(card.title)}">
+        ${card.art ? `<svg class="ink" viewBox="0 0 120 90" aria-hidden="true">${card.art}</svg>` : ''}
         <h2>${escape(card.title)}</h2>
         ${card.text.split('\n\n').map((p) => `<p>${escape(p).replace(/\n/g, '<br>')}</p>`).join('')}
         ${card.from ? `<footer>${escape(card.from)}</footer>` : ''}
-        <button class="turn">Put it back</button>
+        <button class="turn">${card.art ? 'Keep it' : 'Put it back'}</button>
       </article>`);
     const button = box.querySelector('button')!;
     const opened = performance.now();
@@ -710,6 +713,13 @@ export class Ui {
       if ((e as Error).name !== 'AbortError') await this.copy(link, button);
     }
   }
+
+  /** Title, menus and the rest, worked with a gamepad. Called every frame, paused or not. */
+  updatePad(dt: number): void {
+    this.pad ??= new PadMenu(this.el.layer, this.input);
+    this.pad.update(dt);
+  }
+  private pad: PadMenu | null = null;
 
   closeLayer(): void {
     this.clearLayer();

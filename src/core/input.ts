@@ -99,6 +99,16 @@ export class Input {
     this.lookX = this.lookY = this.zoom = 0;
   }
 
+  /** Menus are being worked with a gamepad. */
+  onPad(): void {
+    this.setDevice('gamepad');
+  }
+  /** Whatever is held on the gamepad now has already been dealt with. */
+  swallowPad(): void {
+    const pad = navigator.getGamepads?.().find((p) => p && p.mapping === 'standard');
+    pad?.buttons.forEach((b, i) => (this.padButtons[i] = b.pressed));
+  }
+
   setTouchShield(on: boolean): void {
     this.touchShield = on;
   }

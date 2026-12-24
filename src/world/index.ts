@@ -94,6 +94,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   root.userData.climb = climb;
   root.userData.wilds = wilds;
   root.userData.tomb = tomb;
+  root.userData.moods = atmosphere.moods;
   root.userData.ruins = island.ruins;
   // where music might be heard from, and where a door stands open
   { const q = island.ruins.find((p) => p.kind === 'pub'); if (q) root.userData.pub = { x: q.position.x, y: q.position.y, z: q.position.z, yaw: q.yaw }; }

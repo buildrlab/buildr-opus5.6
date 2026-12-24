@@ -3,6 +3,7 @@ import type { Ctx, GameState } from '../core/types';
 import { LIGHT_IDS } from '../core/types';
 import { ATM, ATM_SLOTS, LAND } from './glsl';
 import { clamp, lerp, smooth } from './noise';
+import { Moods } from './moods';
 
 /** Uniforms every material in the scene receives, by reference. */
 export const shared = {
@@ -141,6 +142,7 @@ export class Atmosphere {
   readonly sky = { sunDirection: new THREE.Vector3(0, 1, 0), sunColor: new THREE.Color(), fogColor: new THREE.Color() };
   /** Lamp brightness of each tower this frame, flash pattern included */
   readonly lampPower = new Float32Array(5);
+  readonly moods: Moods;
   private p = blank();
   private disc = new THREE.Vector3();
   private moon = new THREE.Vector3();
@@ -151,6 +153,7 @@ export class Atmosphere {
 
   constructor(private ctx: Ctx, private lamps: THREE.Vector3[]) {
     installAtmosphere();
+    this.moods = new Moods(ctx);
     const s = this.sun;
     s.castShadow = ctx.quality !== 'low';
     const r = ctx.quality === 'high' ? 62 : 46, m = ctx.quality === 'high' ? 2048 : 1024;
@@ -165,6 +168,7 @@ export class Atmosphere {
   }
   private shadowR = 60;
   private wasIn = false;
+  private mistDir = new THREE.Vector2(-1, 0); private mistWas = 0; private veil = 0;
 
   strike(pos: THREE.Vector3, strength: number) {
     this.flash = Math.max(this.flash, strength);
@@ -203,6 +207,10 @@ export class Atmosphere {
     p.sunI = lerp(p.sunI, Math.min(p.sunI, 0.75), k);
     p.fog = lerp(p.fog, 0.0030, k * k) * lerp(1, 0.45, clamp(state.finale, 0, 1));
 
+    const mood = this.moods;
+    mood.update(dt, state);
+    p.fog *= 1 + 1.6 * mood.shower;
+
     // clouds move with the wind, and race when the core runs the clock fast
     const dd = this.lastDay < 0 ? 0 : Math.abs(state.dayTime - this.lastDay);
     this.lastDay = state.dayTime;
@@ -226,7 +234,7 @@ export class Atmosphere {
     col(5, p.zen, state.tide);
     col(6, p.lit, lerp(lerp(0.36, 0.22, night), 1, k));
     col(7, p.shade, flick);
-    set(8, this.cloudX, this.cloudZ, this.gust, Math.max(state.finale, 0) * smooth(0.1, 0.0, day));
+    set(8, this.cloudX, this.cloudZ, this.gust, Math.max(state.finale, 0, mood.aurora * 0.8) * smooth(0.1, 0.0, day));
     set(9, this.disc.x, this.disc.y, this.disc.z, smooth(-0.12, 0.0, this.disc.y));
     set(10, this.moon.x, this.moon.y, this.moon.z, night * smooth(-0.02, 0.1, this.moon.y));
     for (let q = 0; q < 5; q++) {
@@ -266,6 +274,16 @@ export class Atmosphere {
     set(39, tomb.at.x, tomb.at.y, tomb.at.z, tomb.here && tomb.on ? 1 : 0);
     set(40, tomb.s, tomb.c, tomb.glow, 0);
     set(41, tomb.slew, tomb.dip, tomb.sun, 0);
+    // the mist comes up from the sea with the wind behind it, lies a while with the hills standing out of it, then sinks and breaks up
+    if (mood.mist > 0 && this.mistWas === 0) this.mistDir.set(-wx, -wz);
+    this.mistWas = mood.mist;
+    const m = this.mistDir, burn = mood.burn;
+    set(42, 0.0145 * mood.mist * (1 - 0.7 * burn), lerp(36, 6, burn), lerp(25, 6, burn), lerp(6, 11, burn));
+    set(43, m.x, m.y, lerp(900, -1050, mood.come), 0);
+    // the shower is seen coming upwind, and going away downwind
+    const veil = mood.now === 'shower' ? Math.min(1, mood.shower * 3) : 0;
+    this.veil += (veil - this.veil) * Math.min(1, dt * 0.35);
+    set(44, mood.shower, mood.wet, Math.atan2(mood.going ? wx : -wx, mood.going ? wz : -wz), this.veil * (1 - 0.6 * mood.shower) * (1 - night));
     set(31, room.centre.x, room.centre.y, room.centre.z, room.on ? 1 : 0);
     if (room.on) {
       const f = room.fire, w = room.window, day2 = (1 - night) * (1 - 0.45 * storm);

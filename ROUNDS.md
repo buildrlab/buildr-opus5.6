@@ -67,3 +67,10 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 61 | She stood in front of whoever she was talking to. | The camera moves round so you see both of them, and she turns to face them. |
 | 62 | The village stayed a ruin whatever you did. | Light the last lamp and the houses get roofs, lit windows, smoke and a washing line. |
 | 63 | A goal was over in a blink. | A slow-motion replay from behind the net, a beat of weight as the boot meets the ball, and a tougher hurling side. |
+| 64 | Once the storm passed, the weather never changed. | Sea mist fills the hollows in the morning, showers cross in full sun and bring a rainbow, and some nights the northern lights come out. None of it gets in the way of a match or a race. |
+| 65 | You couldn't play with your own dog. | Stand still a while and Bosun brings a stick. Hold to throw it, and beat your longest throw. He swims for it too. |
+| 66 | Tadhg stopped running if you stayed at the start. | He and Bosun race the whole way to the thorn tree. |
+| 67 | You had to remember where everybody was. | The chart shows the islanders you've met, and rings where to look for what they asked. |
+| 68 | The cliffs were striped like a zebra close up. | Beds of grey limestone with ledges and joints, gravel and set stones on the paths, and white water round the columns. |
+| 69 | Wandering off the path got you nothing. | Eight old things are buried round every island. Bosun smells one, leads you to it and digs it up. |
+| 70 | A gamepad was no use until you were walking: it couldn't press a button on the title, or close the menu it had opened. | The stick or the cross moves through the title and every menu, A presses, B goes back, and the sliders slide. |

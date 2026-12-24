@@ -1,5 +1,5 @@
 /** GLSL shared by everything in the world: the air, the sky, sunlight on the land and the beams. */
-export const ATM_SLOTS = 42;
+export const ATM_SLOTS = 45;
 
 /** Slots of the packed uniform array `uAtm` (see atmosphere.ts, which fills it). */
 export const ATM = /* glsl */ `
@@ -52,6 +52,15 @@ uniform vec4 uAtm[${ATM_SLOTS}];
 #define aTomb uAtm[39]
 #define aTombWay uAtm[40]
 #define aTombLean uAtm[41]
+/** sea mist: how thick, how high its top lies, how softly the top ends, how much the top rolls; the way it comes from, and how far in it has got */
+#define aMist uAtm[42]
+#define aMistFrom uAtm[43]
+/** a shower in the sun: rain in the air, wet on the ground, which way it stands off over the sea and how plainly */
+#define aRain uAtm[44].x
+#define aWet uAtm[44].y
+#define aVeil uAtm[44].zw
+/** what the weather has done to the ground: a gale's wet or a shower's */
+#define aSoak max(uAtm[1].w, uAtm[44].y * 0.72)
 
 /** Sky without clouds or discs. Also the colour of the haze when y is near 0. */
 vec3 skAir(vec3 d) {
@@ -68,6 +77,31 @@ vec3 skAir(vec3 d) {
   float md = max(dot(d, aMoonDir), 0.0);
   c += vec3(0.32, 0.45, 0.7) * aMoon * (0.10 * pow(md, 10.0) + 0.35 * pow(md, 90.0)) * (1.0 - 0.7 * aStorm);
   return c;
+}
+
+/** Mean of clamp(u, 0, 1) as u runs from a to b: a straight line's share of a soft-edged layer, exactly */
+float skShare(float a, float b) {
+  vec2 u = vec2(a, b), g = mix(0.5 * max(u, 0.0) * max(u, 0.0), u - 0.5, step(1.0, u));
+  return abs(a - b) < 1e-3 ? clamp(a, 0.0, 1.0) : (g.x - g.y) / (a - b);
+}
+/** The mist's top over a place: slow rollers, drifting */
+float skMistTop(vec2 p) {
+  p += aMistFrom.xy * aTime * 1.1;
+  vec2 q = p * 0.011 + 1.3 * sin(p.yx * 0.0067 + vec2(0.0, 1.7));
+  return aMist.y + aMist.w * (0.55 * sin(q.x) * sin(q.y + 0.6) + 0.30 * sin(q.x * 2.3 + 1.1 * q.y) + 0.15 * sin(q.y * 5.1 - q.x * 3.7));
+}
+/** Mist along a line of sight, as optical depth */
+float skMist(vec3 cam, vec3 d, float L) {
+  if (aMist.x < 1e-5) return 0.0;
+  vec3 p = cam + d * L;
+  float top = mix(skMistTop(cam.xz), skMistTop(cam.xz + d.xz * min(L, 1500.0)), smoothstep(0.0, 160.0, L));
+  return aMist.x * L * skShare((top - cam.y) / aMist.z, (top - p.y) / aMist.z)
+    * skShare((dot(cam.xz, aMistFrom.xy) - aMistFrom.z) / 150.0, (dot(p.xz, aMistFrom.xy) - aMistFrom.z) / 150.0);
+}
+vec3 skMistCol(vec3 d) {
+  float s = max(dot(d, aDiscDir), 0.0);
+  vec3 c = mix(aHorizon, aCloudLit, 0.55); c = mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))), 0.35);
+  return c * 1.04 + aHorizonSun * aDisc * (0.10 * s * s + 0.45 * pow(s, 14.0));
 }
 
 /** Haze between camera and p. xyz colour, w how much of it (0..1). */
@@ -87,6 +121,11 @@ vec4 skHaze(vec3 cam, vec3 p) {
   // in a gale the land stands dark against the pale band under the cloud
   c *= mix(1.0, 0.24, aStorm * aStorm);
   c += vec3(0.55, 0.62, 0.8) * aFlash * 0.35;
+  if (aMist.x > 1e-5) {
+    float m = 1.0 - exp(-skMist(cam, d, L) * smoothstep(2.0, 26.0, L));
+    float both = f + m - f * m;
+    c = (c * f * (1.0 - m * 0.5) + skMistCol(d) * m * (1.0 - f * 0.5)) / max(both, 1e-3); f = both;
+  }
   return vec4(c, min(f, 0.985));
 }
 #endif
@@ -144,6 +183,7 @@ float skSunAt(vec3 p) {
   float m = smoothstep(-0.8 - s.g * 0.035, 0.6, p.y - s.r);
   vec2 e = abs(uv - 0.5);
   m = mix(m, 1.0, smoothstep(0.47, 0.5, max(e.x, e.y)));
+  if (aMist.x > 1e-5) m *= exp(-0.9 * aMist.x * max(skMistTop(p.xz) - p.y, 0.0) / max(aSunDir.y, 0.16) * smoothstep(0.0, 150.0, dot(p.xz, aMistFrom.xy) - aMistFrom.z));
   return m * skCloudShadow(p.xz);
 }
 /** Light from the lighthouse beams falling on a point */

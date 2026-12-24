@@ -87,6 +87,26 @@ export class Folk {
       : true));
   }
 
+  /** For the chart: who she has met and where they are, and where what they asked for is. */
+  marks(): { people: { name: string; x: number; z: number }[]; errands: { x: number; z: number }[] } {
+    const folk = this.deps.life.people;
+    if (!folk) return { people: [], errands: [] };
+    const { pitch } = this.deps.world.sites;
+    const ringed = [
+      this.step('fetch') && this.wreck, this.step('visit', 'bench') && this.bench, this.step('visit', 'summit') && this.summit,
+      this.step('lead') && folk.ewe?.position, this.step('goal') && pitch?.position,
+    ];
+    return {
+      people: folk.list.filter((p) => p.here && this.kept.met.includes(p.id)).map(({ id, position: { x, z } }) => ({ name: called(id), x, z })),
+      errands: ringed.filter((p): p is THREE.Vector3 => !!p).map(({ x, z }) => ({ x, z })),
+    };
+  }
+
+  /** Somebody has her, or has the dog. */
+  get busy(): boolean {
+    return !!this.talking || this.racing > 0 || this.leading;
+  }
+
   private step(kind: Favour['todo']['kind'], place?: string): Favour | null {
     return favours.find((f) => f.todo.kind === kind && (!place || (f.todo as { place?: string }).place === place) && this.kept.steps[f.id] === 'asked') ?? null;
   }

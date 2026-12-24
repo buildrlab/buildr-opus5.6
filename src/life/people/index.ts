@@ -531,7 +531,8 @@ export class People implements Asked {
           p.enter('look');
         }
       }
-      const near = p.here && eye < (p.body ? SEEN : MAKE);
+      // In a race he runs on, though she stayed behind at the start.
+      const near = p.here && (p.state === 'race' || eye < (p.body ? SEEN : MAKE));
       if (near && !p.body && !busy) {
         this.make(p);
         busy = true;

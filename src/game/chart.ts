@@ -13,6 +13,11 @@ export interface ChartNotes {
   places: { irish: string; x: number; z: number }[];
   /** Lobster pots, once she has been out in the currach. */
   pots: { x: number; z: number; found: boolean }[];
+  /** Islanders she has met, and where what they asked for is. */
+  people: { name: string; x: number; z: number }[];
+  errands: { x: number; z: number }[];
+  /** Where Bosun dug something up. */
+  dug: { x: number; z: number }[];
   boat: { x: number; z: number; yaw: number } | null;
   you: { x: number; z: number; yaw: number } | null;
 }
@@ -385,6 +390,9 @@ export class Chart {
     for (const { id, position } of this.world.sites.lighthouses) {
       this.tower(g, at(position.x), at(position.z), notes.lit.has(id), notes.names[id]);
     }
+    for (const d of notes.dug) this.hole(g, at(d.x), at(d.z));
+    for (const e of notes.errands) this.errand(g, at(e.x), at(e.z));
+    for (const p of notes.people) this.figure(g, at(p.x), at(p.z));
     this.placeNames(g, notes);
     if (notes.you) this.you(g, at(notes.you.x), at(notes.you.z), notes.you.yaw);
     g.restore();
@@ -458,11 +466,16 @@ export class Chart {
       take(x - half - 4, y + 6, x + half + 4, y + 46);
     }
     if (notes.you) take(at(notes.you.x) - 20, at(notes.you.z) - 20, at(notes.you.x) + 20, at(notes.you.z) + 20);
+    for (const p of notes.people) take(at(p.x) - 9, at(p.z) - 26, at(p.x) + 9, at(p.z) + 4);
     for (const p of notes.places) take(at(p.x) - 7, at(p.z) - 7, at(p.x) + 7, at(p.z) + 7);
     g.save();
-    g.font = "23px 'Uncial', 'Fell', serif";
     g.lineJoin = 'round';
-    for (const p of notes.places) {
+    const labels = [
+      ...notes.people.map((p) => ({ ...p, irish: p.name, ink: '#1d4a63', font: `italic 27px ${FACE}`, person: true })),
+      ...notes.places.map((p) => ({ ...p, ink: '#5a2412', font: "23px 'Uncial', 'Fell', serif", person: false })),
+    ];
+    for (const p of labels) {
+      g.font = p.font;
       const x = at(p.x);
       const y = at(p.z);
       const w = g.measureText(p.irish).width;
@@ -482,9 +495,9 @@ export class Chart {
         }
       }
       take(best.x - w / 2, best.y - 13, best.x + w / 2, best.y + 13);
-      g.fillStyle = '#5a2412';
+      g.fillStyle = p.ink;
       if (Math.hypot(Math.max(0, Math.abs(best.x - x) - w / 2), best.y - y) > 34) {
-        g.strokeStyle = 'rgb(90 36 18 / 0.7)';
+        g.strokeStyle = p.ink;
         g.lineWidth = 1.4;
         g.beginPath();
         g.moveTo(x, y);
@@ -495,11 +508,47 @@ export class Chart {
       g.strokeStyle = 'rgb(236 223 192 / 0.8)';
       g.strokeText(p.irish, best.x, best.y + 8);
       g.fillText(p.irish, best.x, best.y + 8);
+      if (p.person) continue;
       g.beginPath();
       g.arc(x, y, 4.5, 0, Math.PI * 2);
       g.fill();
     }
     g.restore();
+  }
+
+  /** A small heap of earth. */
+  private hole(g: CanvasRenderingContext2D, x: number, y: number): void {
+    g.fillStyle = '#6b4a2c';
+    g.beginPath();
+    g.moveTo(x - 10, y + 4);
+    g.quadraticCurveTo(x - 3, y - 11, x + 2, y - 3);
+    g.quadraticCurveTo(x + 7, y - 7, x + 10, y + 4);
+    g.closePath();
+    g.fill();
+  }
+
+  /** Somebody standing about. */
+  private figure(g: CanvasRenderingContext2D, x: number, y: number): void {
+    g.fillStyle = '#1d4a63';
+    g.beginPath();
+    g.arc(x, y - 19, 5, 0, Math.PI * 2);
+    g.moveTo(x - 7, y);
+    g.quadraticCurveTo(x - 7, y - 13, x, y - 13);
+    g.quadraticCurveTo(x + 7, y - 13, x + 7, y);
+    g.closePath();
+    g.fill();
+  }
+
+  /** A ring drawn round where somebody told her to look. */
+  private errand(g: CanvasRenderingContext2D, x: number, y: number): void {
+    g.strokeStyle = '#1d4a63';
+    g.lineWidth = 3;
+    g.lineCap = 'round';
+    for (const [r, from] of [[25, 0.3], [28, 2.1]] as const) {
+      g.beginPath();
+      g.ellipse(x, y, r, r * 0.9, 0.2, from, from + 5.4);
+      g.stroke();
+    }
   }
 
   private fire(g: CanvasRenderingContext2D, x: number, y: number): void {

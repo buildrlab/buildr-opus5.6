@@ -4,6 +4,7 @@ import { clamp } from './rig';
 import { Bits } from './bits';
 import { DogBrain } from './dog/brain';
 import { buildDog } from './dog/model';
+import { Toy } from './dog/toy';
 import { DogMotion } from './dog/motion';
 import { Nav, insideCollider } from './nav';
 import { buildKeeper } from './player/model';
@@ -33,9 +34,10 @@ export interface LifeInternals {
   racers: Racers;
   puca: Puca;
   people: People;
+  toy: Toy;
 }
 
-export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca } {
+export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca; toy: Toy } {
   const world = ctx.world!;
   const object = new THREE.Group();
   object.name = 'life';
@@ -157,6 +159,14 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca 
     stop: () => (mind.racing = null),
   });
   object.add(people.object);
+  const toy = new Toy(
+    ctx,
+    world,
+    floorAt,
+    (c) => mind.command(c),
+    (b) => mind.chasing(b),
+  );
+  object.add(toy.object);
   // The trial's sheep, made when the trial first sets one.
   let flock: Flock | null = null;
   object.add(session.object);
@@ -164,7 +174,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca 
   const sights = new Sights(ctx.camera, world, wild, roam, dog);
   return {
     object,
-    internals: { dog, mind, keeper, wild, roam, session, racers, puca, people },
+    internals: { dog, mind, keeper, wild, roam, session, racers, puca, people, toy },
     ponies: roam,
     command(c: DogCommand) {
       mind.command(c);
@@ -177,6 +187,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca 
     session: (spot, on) => session.set(spot, on),
     racers,
     people,
+    toy,
     puca,
     flock: {
       set(i, x, z, yaw, speed, graze) {
@@ -227,6 +238,9 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca 
       keeper.dogHead.copy(dog.headWorld);
       keeper.sight.copy(roam.sight);
       keeper.sightFar = roam.sightFar;
+      keeper.holding = toy.state === 'hand' || toy.tossed >= 0;
+      keeper.charge = toy.charge;
+      keeper.toss = toy.tossed;
       keeper.update(dt, st);
       if (ride) {
         dog.carried = true;
@@ -260,6 +274,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca 
       }
       if (session.pace && dog.want.wag > 0.05) dog.wagSpeed = session.pace;
       dog.update(dt);
+      toy.update(dt, st, dog, keeperModel.rig.get('handL'));
       // By the pub's windows his lamp has little to add.
       const yard = ctx.world?.sites.cottage;
       dogModel.lamp.update(dt, st, yard ? clamp(1.6 - st.dog.position.distanceTo(yard.position) / 16) : 0);
@@ -283,6 +298,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca 
       racers.dispose();
       puca.dispose();
       people.dispose();
+      toy.dispose();
       flock?.dispose();
       shop.dispose();
       bits.dispose();

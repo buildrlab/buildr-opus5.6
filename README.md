@@ -36,6 +36,8 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Watch the wild things.** Red deer, goats, foxes, seals, hares, puffins, dolphins and whales live on and around the island, and they notice you.
 - **Listen.** Traditional Irish tunes play in the background, and more players join in as you light each lamp. The tunes and their sources are listed in [TUNES.md](docs/TUNES.md).
 - **Meet the islanders.** Eight people come over as the lamps are lit: a net mender, a sheep farmer who can't count, a boy who thinks he's faster than your dog. Each has a small favour to ask. Light the last lamp and the old village gets its roofs back.
+- **Play with Bosun.** Stand still a while and he brings you a stick to throw. When he smells something, follow him: eight old things are buried round every island.
+- **Watch the weather.** Mist lies in the hollows of a morning, showers bring rainbows, and some nights the northern lights come out.
 - **Whistle.** Bosun comes. Later, other things answer.
 - **Look for the pages.** Ten pages of the keepers' watch book are hidden on the island. Once the story is over, whistle, and Bosun will lead you to the ones you missed.
 - **Draw another island.** Every name on the title screen makes a different island. Share the link and a friend lands on the same one.

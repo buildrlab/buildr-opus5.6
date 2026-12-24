@@ -107,6 +107,15 @@ void main() {
     c += vec3(0.85, 0.93, 1.0) * smoothstep(0.99962, 0.99978, md) * (1.5 + 1.2 * texture2D(tNoise, d.xy * 9.0).r) * aMoon;
     if (aAurora > 0.01) c += aurora(d) * aAurora;
     c = c * clear + cl.rgb;
+    if (aVeil.y > 0.01 && d.y < 0.42) {
+      // a shower standing off over the sea, slanting down out of its cloud
+      vec2 h = normalize(d.xz + 1e-4), to = vec2(sin(aVeil.x), cos(aVeil.x));
+      float side = h.x * to.y - h.y * to.x + d.y * 0.42, ahead = dot(h, to);
+      float ragged = texture2D(tNoise, vec2(side * 0.9 + 0.2, 0.31)).r - 0.5;
+      float streak = texture2D(tNoise, vec2(side * 3.6, d.y * 0.35 + aTime * 0.016)).g;
+      float v = smoothstep(0.52, 0.16, abs(side) + ragged * 0.35) * step(0.0, ahead) * smoothstep(0.40, 0.14, d.y + ragged * 0.2) * (0.55 + 0.9 * (streak - 0.3));
+      c = mix(c, mix(aCloudShade, aHorizon, 0.12) * 0.66, clamp(v, 0.0, 1.0) * aVeil.y * 0.80);
+    }
     // lightning inside the cloud, brightest where it struck
     if (aFlash > 0.0) {
       vec3 fd = normalize(aFlashPos - cameraPosition);
@@ -115,6 +124,7 @@ void main() {
       c += vec3(0.62, 0.74, 1.0) * aFlash * (0.10 + 1.7 * fl * bl) * cl.a;
     }
   }
+  if (aMist.x > 1e-5) c = mix(c, skMistCol(d), 1.0 - exp(-skMist(cameraPosition, d, 20000.0)));
   // below the horizon the dome only ever shows through haze
   gl_FragColor = vec4(clamp(c, 0.0, 200.0), 1.0);
   #include <tonemapping_fragment>

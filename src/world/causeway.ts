@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { Collider, Ctx } from '../core/types';
 import { Builder, Surf } from './build';
+import { shared } from './atmosphere';
+import { ATM, LAND } from './glsl';
 import { COLUMN, type Island } from './island';
 
 /** Lattice neighbours of a hexagon, one to each side, in the order its sides run */
@@ -47,7 +49,49 @@ export class Causeway {
       colliders.push({ kind: 'cylinder', x: q.x, z: q.z, r: COLUMN * 0.53, y0: q.y - 12, y1: q.y });
     }
     this.object.add(b.mesh(built, !low));
-  }
 
-  dispose() { this.object.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); }
+    // white water: a skirt round every stone the sea can reach, lying on the tide wherever that stands
+    const pos: number[] = [], out: number[] = [], top: number[] = [];
+    for (const q of columns) for (let k = 0; k < 6; k++) {
+      if (q.y > 3.2 || island.heightAt(q.x, q.z) > 0.6) continue;
+      const [di, dj] = ROUND[q.j & 1][k], n = at.get((q.i + di) * 1000 + q.j + dj);
+      if (n && n.y > q.y - 0.05) continue;
+      const a0 = ((k - 0.5) / 6) * Math.PI * 2, a1 = ((k + 0.5) / 6) * Math.PI * 2, reach = 1.5 + r() * 0.9;
+      const V = (a: number, u: number) => { const [x, z] = P(q.x, q.z, Math.cos(a) * (R * 0.96 + u * reach), Math.sin(a) * (R * 0.96 + u * reach)); pos.push(x, 0, z); out.push(u); top.push(n ? Math.min(q.y, n.y) : -99, q.y); };
+      V(a0, 0); V(a1, 0); V(a1, 1); V(a0, 0); V(a1, 1); V(a0, 1);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aOut', new THREE.Float32BufferAttribute(out, 1)); g.setAttribute('aTop', new THREE.Float32BufferAttribute(top, 2));
+    const foam = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      uniforms: { ...shared }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      vertexShader: /* glsl */ `${ATM}\nattribute float aOut; attribute vec2 aTop; varying vec3 vW; varying float vO, vB;
+      void main() {
+        // the swell heaps up on the seaward stones and drains off again; where the stone outside is drowned too, only a wash runs over it
+        float ph = aTime * 0.62 + dot(position.xz, vec2(${(s * 0.21).toFixed(4)}, ${(c * 0.21).toFixed(4)})) + sin(position.x * 0.31) * 0.5;
+        vB = 0.5 + 0.5 * sin(-ph); vO = aOut;
+        vW = vec3(position.x, aTide + 0.07 + (0.10 + 0.30 * aStorm) * vB * (1.0 - aOut), position.z);
+        float on = step(aTide - 0.45, aTop.y) * step(aTop.x, aTide + 0.05);
+        gl_Position = projectionMatrix * viewMatrix * vec4(vW, on);
+      }`,
+      fragmentShader: /* glsl */ `${ATM}\n${LAND}\nvarying vec3 vW; varying float vO, vB;
+      void main() {
+        vec2 q = vW.xz; float d = distance(vW, cameraPosition);
+        float a = texture2D(tNoise, q * 0.23 + vec2(aTime * 0.013, -aTime * 0.009)).g, b = texture2D(tNoise, q * 0.71 - aTime * 0.017).g;
+        float web = a * 0.55 + b * 0.45, vein = smoothstep(0.10, 0.02, abs(a - 0.5)) * 0.8 + smoothstep(0.10, 0.02, abs(b - 0.49)) * 0.6;
+        float reach = 0.30 + 0.62 * vB + 0.3 * aStorm, near = smoothstep(reach, reach * 0.25, vO + (web - 0.5) * 0.7);
+        float f = max(near * smoothstep(0.36, 0.56, web + near * 0.16), vein * smoothstep(1.0, 0.35, vO) * 0.42) * smoothstep(1.0, 0.75, vO);
+        vec3 col = vec3(0.82, 0.88, 0.88) * (aAmbSky * 0.75 + aSunCol * skSunAt(vW) * 0.42 * (0.35 + max(aSunDir.y, 0.0))) + skBeams(vW, vec3(0.0, 1.0, 0.0)) * 0.3;
+        vec4 hz = skHaze(cameraPosition, vW);
+        gl_FragColor = vec4(mix(col, hz.rgb, hz.w), clamp(f, 0.0, 1.0) * 0.92 * smoothstep(420.0, 160.0, d));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    }));
+    foam.renderOrder = 11; foam.name = 'wash'; foam.geometry.computeBoundingSphere();
+    this.object.add(foam);
+    this.wash = foam;
+  }
+  private wash?: THREE.Mesh;
+
+  dispose() { (this.wash?.material as THREE.Material | undefined)?.dispose(); this.object.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); }
 }

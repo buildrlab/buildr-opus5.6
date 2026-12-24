@@ -3,6 +3,7 @@ import { create as createBowls } from './bowls';
 import { create as createAudio } from './audio';
 import { create as createBodhran } from './bodhran';
 import { create as createDance } from './dance';
+import { Fetch } from './fetch';
 import { create as createFishing } from './fish';
 import { CameraRig } from './core/camera';
 import { ColliderIndex } from './core/colliders';
@@ -28,6 +29,7 @@ import { PatternDay } from './pattern';
 import { Board } from './pattern/board';
 import { islandOf, isPattern, PATTERN, today } from './pattern/days';
 import { create as createPuca } from './puca';
+import { Finds, rebury } from './finds';
 import { Folk, forget } from './folk';
 import { story } from './story';
 import { picture, Ui } from './ui/ui';
@@ -213,6 +215,20 @@ async function start(): Promise<void> {
     beside: (who) => { rig.company = who; },
   });
 
+  game.dogTaken = () => folk.busy || finds.atWork || life.toy?.state === 'mouth';
+  game.marks = () => ({ ...folk.marks(), dug: finds.marks() });
+
+  const moods = (world.object?.userData as { moods?: { hold: boolean; readonly shower: number } } | undefined)?.moods;
+  const finds = new Finds(ctx, {
+    world, life, state, offer: (o) => game.offer(o), read: (card) => game.show(card), say: (lines) => ui.say(lines), toast: (text) => ui.toast(text),
+    free: () => game.free && !folk.busy && !game.guided && (life.toy?.state ?? 'none') === 'none',
+  });
+
+  const stick = new Fetch(ctx, {
+    life, state, input, toast: (text) => ui.toast(text), offer: (o) => game.offer(o), yaw: () => rig.yaw,
+    free: () => game.free && !folk.busy && !game.guided && !finds.busy,
+  });
+
   putOn(worn(), false);
 
   const lantern = new THREE.PointLight(0xff9a48, 0, 22, 1.7);
@@ -331,10 +347,14 @@ async function start(): Promise<void> {
     input.update(dt);
     game.update(dt);
     folk.update(dt);
+    stick.update(dt);
+    finds.update(dt);
+    // Mist and showers keep off the games, where she has to see what she is doing.
+    if (moods) moods.hold = game.playing || !!state.player.boat;
     rig.update(dt, input);
     share(dt);
     world.update(dt, state);
-    game.rainbow.update(dt, state, lens.position);
+    game.rainbow.update(dt, state, lens.position, moods?.shower);
     life.update(dt * (state.slow ?? 1), state);
     audio.update(dt, state);
     ui.update(dt);
@@ -361,7 +381,7 @@ async function start(): Promise<void> {
     input.releaseMouse();
     input.captureMouse = false;
     pause(true);
-    const sofar = game.ledger([album.count, KINDS.length], folk.told);
+    const sofar = game.ledger([album.count, KINDS.length], folk.told, finds.count);
     ui.menu({
       sofar, share: shareOf(sofar), asked: folk.asked,
       seed, settings, link: shareLink(seed),
@@ -376,6 +396,7 @@ async function start(): Promise<void> {
       restart: () => {
         storeSave(seed, { v: 1, lit: 0, pages: [], braziers: [], seconds: 0, finished: false });
         forget(seed);
+        rebury(seed);
         location.reload();
       },
       outings: game.outings.map(({ id, label }) => ({
@@ -456,7 +477,7 @@ async function start(): Promise<void> {
       game.player.enabled = true;
       pause(false);
     };
-    ui.wardrobe(worn(), shareOf(game.ledger([album.count, KINDS.length], folk.told)), putOn, () => closeWardrobe?.());
+    ui.wardrobe(worn(), shareOf(game.ledger([album.count, KINDS.length], folk.told, finds.count)), putOn, () => closeWardrobe?.());
   };
 
   let closeAlbum: (() => void) | null = null;
@@ -576,6 +597,7 @@ async function start(): Promise<void> {
     frame(real);
   };
   const frame = (real: number) => {
+    ui.updatePad(real);
     const free = game.started && !state.cinematic && !ui.reading && !closeWardrobe;
     if (input.take('pause')) {
       if (closeAlbum) closeAlbum();
@@ -676,7 +698,7 @@ async function start(): Promise<void> {
   setTimeout(() => boot.remove(), 1400);
 
   const tools = {
-    THREE, ctx, state, world, life, audio, game, rig, post, input, ui, step, draw, frame, album, folk, renderer,
+    THREE, ctx, state, world, life, audio, game, rig, post, input, ui, step, draw, frame, album, folk, finds, renderer,
     stop: () => (looping = false),
   };
   (window as unknown as { __sk: typeof tools }).__sk = tools;
