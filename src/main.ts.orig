@@ -1,0 +1,838 @@
+import * as THREE from 'three';
+import { create as createBowls } from './bowls';
+import { create as createPocFada } from './pocfada';
+import { create as createAudio } from './audio';
+import { create as createBodhran } from './bodhran';
+import { create as createDance } from './dance';
+import { Fetch } from './fetch';
+import { create as createChristmasEve } from './nollaig';
+import { create as createCallOut } from './callout';
+import { Currach } from './game/currach';
+import { create as createRowing } from './row';
+import { create as createFishing } from './fish';
+import { CameraRig } from './core/camera';
+import { ColliderIndex } from './core/colliders';
+import { EventBus } from './core/events';
+import { Input } from './core/input';
+import { clamp, damp } from './core/math';
+import { Post } from './core/post';
+import { makeRng } from './core/rng';
+import { LIGHT_IDS, type Ctx, type GameState, type LightId, type LightState, type Pastime, type Quality } from './core/types';
+import { create as createGaa } from './gaa';
+import { create as createWren } from './wren';
+import { Keepsake, Reel } from './film';
+import { create as createPub } from './pub';
+import { create as createRace } from './race';
+import { create as createTrial } from './trial';
+import { Album, KINDS, PAGES } from './game/album';
+import { distanceAhead, filmFor, type Sky } from './game/studio';
+import { putOn, worn } from './game/colours';
+import { Game } from './game/game';
+import { share as shareOf } from './game/ledger';
+import { saveChart, savePostcard } from './game/postcard';
+import { lastSeed, loadSave, loadSettings, storeSave, storeSettings } from './game/save';
+import { FIRST_ISLAND, newSeed, seedFromAddress, shareLink } from './game/seed';
+import { create as createLife } from './life';
+import { PatternDay } from './pattern';
+import { Board } from './pattern/board';
+import { Challenge, challengeFromAddress, Dare } from './pattern/challenge';
+import { christmas, islandOf, isPattern, PATTERN, today } from './pattern/days';
+import { create as createPuca } from './puca';
+import { Finds, rebury } from './finds';
+import { Folk, forget } from './folk';
+import { story } from './story';
+import { picture, Ui, type PhotoDials } from './ui/ui';
+import './ui/style.css';
+import { create as createWorld } from './world';
+import { makeSnug } from './world/snug';
+
+const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
+const boot = document.querySelector<HTMLElement>('#boot')!;
+const bar = boot.querySelector<HTMLElement>('i')!;
+
+const LEARNED = 'skerrylight:tier';
+
+function graphicsName(renderer: THREE.WebGLRenderer): string {
+  const gl = renderer.getContext();
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  return info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+}
+
+/** The tier a timed frame once settled on for this graphics chip, or else a guess from its name. */
+function chooseQuality(name: string): Quality {
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  try {
+    const [tier, chip, when] = (localStorage.getItem(LEARNED) ?? '').split('|');
+    // Asked again after a week, in case the machine was only busy that day.
+    if (chip === name && (tier === 'low' || tier === 'medium') && Date.now() - Number(when) < 6048e5) return tier;
+  } catch { /* storage is off */ }
+  if (/swiftshader|llvmpipe|software/i.test(name)) return 'low';
+  if (coarse) return /Apple GPU|Adreno \(TM\) [78]\d\d|Mali-G7[1-9]\d|Mali-G[89]/i.test(name) && Math.min(screen.width, screen.height) > 700 ? 'medium' : 'low';
+  if (/Intel/i.test(name) && !/Arc|Iris/i.test(name)) return 'medium';
+  return 'high';
+}
+
+function newState(): GameState {
+  const light = (): LightState => ({ lit: 0, yaw: 0, pitch: 0, beam: 0 });
+  return {
+    time: 0, dayTime: 0.222, storm: 0.95, wind: new THREE.Vector3(), gust: 0, shelter: 0, lit: 0, total: 5, ...christmas(),
+    lights: Object.fromEntries(LIGHT_IDS.map((id) => [id, light()])) as Record<LightId, LightState>,
+    tide: 0, finale: 0, catching: 0, cinematic: true,
+    player: {
+      position: new THREE.Vector3(), velocity: new THREE.Vector3(), yaw: 0, roll: 0, grounded: true, mode: 'walk',
+      gesture: 'none', riding: false, flame: 0, shield: 0,
+    },
+    dog: { position: new THREE.Vector3(), mood: 'happy' },
+  };
+}
+
+function sailTo(seed: string): void {
+  location.hash = seed;
+  try {
+    if (!isPattern(seed)) localStorage.setItem('skerrylight:last', JSON.stringify(seed));
+  } catch { /* the address carries it */ }
+  location.reload();
+}
+
+async function start(): Promise<void> {
+  const settings = loadSettings();
+  const input = new Input(canvas);
+  input.sensitivity = settings.sensitivity;
+  input.invertY = settings.invertY;
+  const events = new EventBus();
+  const ui = new Ui(document.body, input, () => events.emit('ui:click', {}));
+
+  let renderer: THREE.WebGLRenderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+  } catch {
+    boot.remove();
+    ui.trouble('This browser cannot draw in 3D. Try another browser, or turn on hardware acceleration in its settings.');
+    return;
+  }
+
+  // Phones take the 3D context away from pages left in the background, and the baked island goes with it.
+  // Progress is saved, so load the page again. Twice in a minute means the graphics chip can't cope.
+  canvas.addEventListener('webglcontextlost', () => {
+    const again = () => {
+      if (document.hidden) return;
+      document.removeEventListener('visibilitychange', again);
+      const last = Number(sessionStorage.getItem('skerrylight:lost') ?? 0);
+      if (Date.now() - last < 60000) {
+        ui.trouble('This device keeps running out of graphics memory. Close other tabs, then reload the page.');
+        return;
+      }
+      sessionStorage.setItem('skerrylight:lost', String(Date.now()));
+      location.reload();
+    };
+    document.addEventListener('visibilitychange', again);
+    again();
+  });
+
+  const address = seedFromAddress();
+  /** The date, when they have come for the day's games. */
+  const holiday = isPattern(address) ? today() : null;
+  const seed = holiday ? islandOf(holiday) : address ?? lastSeed() ?? FIRST_ISLAND;
+  const forced = new URLSearchParams(location.search).get('quality') as Quality | null;
+  const chip = graphicsName(renderer);
+  const quality = forced ?? (settings.quality === 'auto' ? chooseQuality(chip) : settings.quality);
+  renderer.shadowMap.enabled = quality !== 'low';
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+
+  const scene = new THREE.Scene();
+  const lens = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, 0.25, 4200);
+  const state = newState();
+  const ctx: Ctx = {
+    scene, camera: lens, renderer, seed, quality, events,
+    rng: (name) => makeRng(seed, name),
+    uniforms: {
+      uTime: { value: 0 }, uWind: { value: new THREE.Vector3() }, uStorm: { value: 0.95 }, uPlayer: { value: new THREE.Vector3() },
+      uDog: { value: new THREE.Vector3() }, uTide: { value: 0 }, uLantern: { value: new THREE.Vector4() },
+    },
+  };
+
+  const world = await createWorld(ctx, (p) => (bar.style.width = `${Math.round(p * 82)}%`));
+  ctx.world = world;
+  const life = createLife(ctx);
+  bar.style.width = '92%';
+  await new Promise((r) => setTimeout(r, 0));
+  const audio = createAudio(ctx);
+  const colliders = new ColliderIndex(world.colliders);
+  const rig = new CameraRig(lens, world, colliders, state);
+  const post = new Post(renderer, quality);
+  const album = new Album(life, world, () => state.tide);
+  const game = new Game(ctx, state, world, life, audio, story, ui, rig, input, post, colliders, album);
+
+  const parts = { state, world, life, colliders, screen: ui.root };
+  const join = (pastime: Pastime | null) => {
+    if (!pastime) return;
+    colliders.add(pastime.sport.colliders);
+    if (pastime.sport.object) scene.add(pastime.sport.object);
+    game.addPastime(pastime);
+  };
+  const { pitch } = world.sites;
+  if (pitch) {
+    const { position, yaw, length, width } = pitch;
+    // The title sets her down on the field, a kick away from the main goal.
+    const back = length * 0.5 - 24;
+    join({
+      id: 'pitch', label: 'the Gaelic pitch', sport: createGaa(ctx, parts), position, radius: Math.hypot(length, width) * 0.6 + 6,
+      start: { x: position.x + Math.sin(yaw) * back, z: position.z + Math.cos(yaw) * back, yaw }, hour: 0.4,
+    });
+  }
+  join(createRace(ctx, { ...parts, player: game.player, say: (lines) => ui.say(lines), words: story.race }));
+  join(createTrial(ctx, { ...parts, say: (lines) => ui.say(lines), words: story.trial }));
+  join(createPuca(ctx, { ...parts, life, say: (lines) => ui.say(lines), weather: game.weather }));
+
+  const bowls = createBowls(ctx, { ...parts, say: (lines) => ui.say(lines) });
+  join(bowls);
+  const pocfada = createPocFada(ctx, { ...parts, say: (lines) => ui.say(lines) });
+  join(pocfada);
+  join(createFishing(ctx, { ...parts, say: (lines) => ui.say(lines) }));
+
+  if (game.berth) {
+    const { berth } = game;
+    join(createRowing(ctx, { ...parts, ...berth, player: game.player, say: (lines) => ui.say(lines) }));
+    join(createCallOut(ctx, {
+      ...parts, ...berth, player: game.player, weather: game.weather, say: (lines) => ui.say(lines), veil: (k) => (post.fade = k),
+      spare: () => new Currach(ctx, world, colliders, state, berth.pier, true),
+    }));
+  }
+
+  const porch = game.porch;
+  const room = porch && story.pub ? makeSnug(ctx, world) : null;
+  if (porch && room) {
+    join(createPub(ctx, {
+      ...parts, room, words: story.pub!, say: (lines) => ui.say(lines), prompt: (label) => ui.prompt(label), toast: (text) => ui.toast(text), dress: (done) => dressInside(done),
+      veil: (k) => (post.fade = k), finished: () => game.finished, par: { bowls: bowls?.par ?? 7, pocfada: pocfada?.par ?? 9 },
+    }, porch));
+  }
+
+  const { cottage } = world.sites;
+  if (cottage && life.session) {
+    const { position, yaw } = cottage;
+    join({
+      id: 'bodhran', label: 'the bodhrán', sport: createBodhran(ctx, parts), position, radius: 4.2,
+      start: { x: position.x + Math.sin(yaw) * 3, z: position.z + Math.cos(yaw) * 3, yaw: yaw + Math.PI }, hour: 0.785, lit: 5,
+    });
+    join(createDance(ctx, parts));
+  }
+
+  join(createChristmasEve(ctx, { ...parts, stage: game.stage, say: (lines) => ui.say(lines), toast: (text) => ui.toast(text) }));
+  join(createWren(ctx, { ...parts, life, weather: game.weather, say: (lines) => ui.say(lines) }));
+
+  const board = new Board({ input, open: (name, html) => ui.ask(name, html), close: () => ui.closeLayer(), picture, click: () => events.emit('ui:click', {}) });
+  /** What the Pattern and a challenge both need to take her from game to game. */
+  const outing = {
+    events, board, pastimes: game.pastimes,
+    goTo: (id: string, hour: number) => game.dayOut(id, hour), hold: (on: boolean) => game.holdStill(on),
+    settle: () => {
+      game.patternDay = false;
+      game.holdStill(false);
+    },
+  };
+  const theirs = challengeFromAddress();
+  const challenge = theirs && !holiday ? new Challenge({ ...outing, link: shareLink(seed) }, theirs) : null;
+  const pattern = holiday ? new PatternDay({ ...outing, day: holiday, link: shareLink(PATTERN), say: (lines) => ui.say(lines) }) : null;
+  const dares = new Dare(ui.root, events, input, shareLink(seed), () => !pattern?.on && !challenge?.on, () => game.playing);
+
+  const folk = new Folk(ctx, {
+    world, life, state, say: (lines) => ui.say(lines), next: () => ui.nextLine(), speaking: () => ui.speaking,
+    read: (card) => game.show(card), toast: (text) => ui.toast(text), offer: (o) => game.offer(o), free: () => game.free,
+    beside: (who) => { rig.company = who; },
+  });
+  game.outOnTheSands = folk.onTheSands;
+
+  game.dogTaken = () => folk.busy || finds.atWork || life.toy?.state === 'mouth';
+  game.marks = () => ({ ...folk.marks(), dug: finds.marks() });
+
+  const moods = (world.object?.userData as { moods?: { hold: boolean; readonly shower: number; pose(m: Exclude<Sky, 'as'>): void; ask(m: null): void } } | undefined)?.moods;
+  const finds = new Finds(ctx, {
+    world, life, state, offer: (o) => game.offer(o), read: (card) => game.show(card), say: (lines) => ui.say(lines), toast: (text) => ui.toast(text),
+    free: () => game.free && !folk.busy && !game.guided && (life.toy?.state ?? 'none') === 'none',
+  });
+
+  const stick = new Fetch(ctx, {
+    life, state, input, toast: (text) => ui.toast(text), offer: (o) => game.offer(o), yaw: () => rig.yaw,
+    free: () => game.free && !folk.busy && !game.guided && !finds.busy,
+  });
+
+  putOn(worn(), false);
+
+  const lantern = new THREE.PointLight(0xff9a48, 0, 22, 1.7);
+  scene.add(lantern);
+
+  /* ------------------------------------------------ size and speed */
+
+  const cap = { low: 1.25, medium: 1.5, high: 2 }[quality];
+  const resize = () => {
+    lens.aspect = innerWidth / Math.max(1, innerHeight);
+    lens.updateProjectionMatrix();
+    post.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, cap));
+  };
+  addEventListener('resize', resize);
+  resize();
+
+  // Hold the frame rate by drawing fewer pixels when a machine cannot keep up.
+  let average = 1 / 60;
+  let sinceChange = 0;
+  let grew = false;
+  let ceiling = 1;
+  const adapt = (real: number) => {
+    if (real > 0.25) return;
+    average = damp(average, real, 1.2, real);
+    sinceChange += real;
+    if (sinceChange < 2.5) return;
+    const slow = average > 1 / 42;
+    const fast = average < 1 / 57;
+    if (slow && post.scale > 0.5) {
+      // A step up that did not hold is not tried again.
+      if (grew) ceiling = post.scale / 1.08;
+      grew = false;
+      post.scale = Math.max(0.5, post.scale * (average > 1 / 28 ? 0.76 : 0.88));
+    } else if (fast && post.scale * 1.08 <= ceiling && sinceChange > 14) {
+      grew = true;
+      post.scale *= 1.08;
+    } else return;
+    sinceChange = 0;
+    resize();
+  };
+
+  /**
+   * Times a few real frames behind the loading screen, so that play starts at a resolution this machine can hold.
+   * The title view costs about what walking does. Returns true when the page is loading again in a lighter tier.
+   */
+  const calibrate = (): boolean => {
+    const gl = renderer.getContext();
+    const pixel = new Uint8Array(4);
+    const time = (scale: number): number => {
+      post.scale = scale;
+      resize();
+      let best = Infinity;
+      for (let i = 0; i < 4; i++) {
+        const from = performance.now();
+        step(0.001);
+        draw(0.001);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); // waits for the graphics chip
+        const took = performance.now() - from;
+        // The first frame at a new size also pays for new buffers.
+        if (i > 0) best = Math.min(best, took);
+        if (took > (i > 0 ? 250 : 2000)) return took;
+      }
+      return best;
+    };
+    const small = time(0.5);
+    const full = small > 60 ? small * 4 : time(1);
+    const million = (innerWidth * innerHeight * Math.min(devicePixelRatio, cap) ** 2) / 1e6;
+    const perMillion = Math.max(0.01, (full - small) / (million * 0.75));
+    const fixed = Math.max(0, small - perMillion * million * 0.25);
+    const lighter: Quality | null = quality === 'high' ? 'medium' : quality === 'medium' ? 'low' : null;
+    // Sharp enough to look right in this tier, and still quick?
+    if (lighter && !forced && settings.quality === 'auto' && fixed + perMillion * Math.min(million, quality === 'high' ? 0.9 : 0.6) > (quality === 'high' ? 14 : 16)) {
+      try {
+        localStorage.setItem(LEARNED, `${lighter}|${chip}|${Date.now()}`);
+        if (localStorage.getItem(LEARNED)) {
+          location.reload();
+          return true;
+        }
+      } catch { /* storage is off: carry on as we are */ }
+    }
+    const within = (ms: number) => Math.sqrt(Math.max(0, (ms - fixed) / perMillion / million));
+    // Sixty frames a second if the picture stays fairly sharp; otherwise nearer forty-five, rather than a blur.
+    post.scale = clamp(Math.max(within(13), Math.min(0.75, within(20))), 0.5, 1);
+    resize();
+    return false;
+  };
+
+  /* ------------------------------------------------ one frame */
+
+  let paused = false;
+  const flame = new THREE.Vector3();
+  const u = ctx.uniforms;
+
+  const share = (dt: number) => {
+    u.uTime.value = state.time;
+    u.uWind.value.copy(state.wind);
+    u.uStorm.value = state.storm;
+    u.uPlayer.value.copy(state.player.position);
+    u.uDog.value.copy(state.dog.position);
+    u.uTide.value = state.tide;
+    life.lanternPosition(flame);
+    const flicker = 1 + Math.sin(state.time * 13) * 0.05 + Math.sin(state.time * 31.7) * 0.04 - state.gust * (1 - state.shelter) * 0.25;
+    const strength = state.player.flame * flicker;
+    u.uLantern.value.set(flame.x, flame.y, flame.z, strength);
+    const candle = game.candle;
+    lantern.position.copy(candle ?? flame);
+    // By daylight a flame hardly shows on the ground; in the dark it is all there is.
+    const height = Math.sin((state.dayTime - 0.25) * Math.PI * 2);
+    const cave = world.inCave?.(flame.x, flame.z) ?? 0;
+    const dark = Math.max(clamp(0.16 - height * 2.6 + state.storm * 0.4, 0.05, 1), cave);
+    // Eyes get used to it in there, and rock on all sides gives the light back.
+    post.exposure = damp(post.exposure, 1 + cave * (height > 0 ? 0.3 : 0.75), 1.6, dt);
+    lantern.distance = 22 + 18 * cave;
+    // The pub has its own lights.
+    lantern.intensity = state.inside ? 0 : damp(lantern.intensity, (candle ? 0.95 : strength) * 26 * dark * (state.player.boat ? 1 + 0.4 * cave : 1 - 0.25 * cave), 14, dt);
+  };
+
+  const step = (dt: number) => {
+    input.update(dt);
+    game.update(dt);
+    folk.update(dt);
+    stick.update(dt);
+    finds.update(dt);
+    dares.update(dt);
+    keepsake?.update(dt);
+    // Mist and showers keep off the games, where she has to see what she is doing.
+    if (moods) moods.hold = game.playing || !!state.player.boat;
+    rig.update(dt, input);
+    share(dt);
+    world.update(dt, state);
+    game.rainbow.update(dt, state, lens.position, moods?.shower);
+    life.update(dt * (state.slow ?? 1), state);
+    audio.update(dt, state);
+    ui.update(dt);
+  };
+
+  const draw = (dt: number) => {
+    game.drawGlints(dt, innerHeight * renderer.getPixelRatio() * post.scale);
+    post.render(scene, lens, state, world, dt);
+    reel.frame();
+  };
+  const reel = new Reel(canvas, seed, () => audio.stream());
+  const keepsake = quality === 'low' ? null : new Keepsake(ui.root, events, reel);
+
+  /* ------------------------------------------------ pause and photographs */
+
+  const pause = (on: boolean) => {
+    paused = on;
+    audio.setDuck(on ? 0.75 : 0);
+    if (!on) {
+      ui.closeLayer();
+      input.clear();
+      input.captureMouse = !state.cinematic;
+    }
+  };
+
+  const openMenu = () => {
+    input.releaseMouse();
+    input.captureMouse = false;
+    pause(true);
+    const sofar = game.ledger([album.count, KINDS.length], folk.told, finds.count);
+    ui.menu({
+      sofar, share: shareOf(sofar), asked: folk.asked,
+      seed, settings, link: shareLink(seed),
+      resume: () => pause(false),
+      change: (s) => {
+        Object.assign(settings, s);
+        storeSettings(settings);
+        input.sensitivity = settings.sensitivity;
+        input.invertY = settings.invertY;
+        audio.setVolume(1, settings.music, settings.effects);
+      },
+      restart: () => {
+        storeSave(seed, { v: 1, lit: 0, pages: [], braziers: [], seconds: 0, finished: false });
+        forget(seed);
+        rebury(seed);
+        location.reload();
+      },
+      outings: game.outings.map(({ id, label }) => ({
+        id, label,
+        go: () => {
+          pause(false);
+          game.outing(id);
+        },
+      })),
+      photo: openPhoto,
+      chart: openChart,
+      album: () => openAlbum(() => pause(false)),
+      dress: canDress() ? openWardrobe : undefined,
+      unstick: () => {
+        pause(false);
+        game.backToPath();
+      },
+    });
+  };
+
+  let charting = false;
+  const closeChart = () => {
+    charting = input.tabOpensChart = false;
+    pause(false);
+  };
+  const openChart = () => {
+    input.releaseMouse();
+    input.captureMouse = false;
+    pause(true);
+    charting = input.tabOpensChart = true;
+    const picture = game.drawChart();
+    ui.chart(picture, { save: () => saveChart(picture, seed), close: closeChart });
+  };
+
+  /* She turns to the camera to be looked at. Only on her own two feet, out of doors. */
+  let closeWardrobe: (() => void) | null = null;
+  const showWardrobe = () => ui.wardrobe(worn(), shareOf(game.ledger([album.count, KINDS.length], folk.told, finds.count)), putOn, () => closeWardrobe?.());
+  const canDress = () => {
+    const p = state.player;
+    return game.started && !state.cinematic && !state.inside && !p.riding && !p.boat && !p.play && p.mode === 'walk' && p.grounded && p.gesture === 'none' && !rig.inShot;
+  };
+  /** At the pegs in the pub, where the room has its own camera. */
+  function dressInside(done: () => void): void {
+    input.releaseMouse();
+    input.captureMouse = false;
+    closeWardrobe = () => {
+      closeWardrobe = null;
+      done();
+      pause(false);
+    };
+    showWardrobe();
+  }
+  const openWardrobe = () => {
+    paused = false;
+    const p = state.player;
+    p.velocity.set(0, 0, 0);
+    game.player.enabled = false;
+    // From whichever side is lit, and with nothing in the way: no wall, and the ground no higher than her knees.
+    const { sunDirection } = world.sky;
+    const lit = Math.atan2(sunDirection.x, sunDirection.z);
+    let from = p.yaw;
+    let least = Infinity;
+    for (let i = 0; i < 16; i++) {
+      const a = p.yaw + (i / 16) * Math.PI * 2;
+      let cost = Math.abs(Math.atan2(Math.sin(a - lit), Math.cos(a - lit))) * 0.35;
+      for (const d of [0.8, 1.6, 2.4, 3.2, 4, 4.8]) cost += Math.max(0, world.heightAt(p.position.x + Math.sin(a) * d, p.position.z + Math.cos(a) * d) - p.position.y - 0.15) * 3;
+      for (const c of world.colliders) {
+        const [x, z] = [c.x - p.position.x, c.z - p.position.z];
+        const ahead = x * Math.sin(a) + z * Math.cos(a);
+        if (c.y1 > p.position.y + 0.5 && ahead > 0 && ahead < 5 && Math.abs(x * Math.cos(a) - z * Math.sin(a)) < 0.6 + (c.kind === 'box' ? Math.hypot(c.hx, c.hz) : c.r)) cost += 4;
+      }
+      if (cost < least) [least, from] = [cost, a];
+    }
+    // She turns to whoever is looking.
+    p.yaw = from;
+    rig.play((t, position, target) => {
+      const turn = from + 0.3 * Math.sin(t * 0.35);
+      const wide = innerWidth > innerHeight;
+      const far = wide ? 3.5 : 4.4;
+      position.set(p.position.x + Math.sin(turn) * far, 0, p.position.z + Math.cos(turn) * far);
+      position.y = Math.max(p.position.y + 1.25, world.heightAt(position.x, position.z) + 0.4);
+      // The list has the left of a wide screen and the foot of a tall one.
+      const aside = wide ? 0.85 : 0;
+      target.set(p.position.x - Math.cos(turn) * -aside * -1, p.position.y + (wide ? 0.88 : 0.35), p.position.z + Math.sin(turn) * -aside * -1);
+      return 42;
+    }, 0.7);
+    closeWardrobe = () => {
+      closeWardrobe = null;
+      rig.release(0.7);
+      game.player.enabled = true;
+      pause(false);
+    };
+    showWardrobe();
+  };
+
+  let closeAlbum: (() => void) | null = null;
+  const openAlbum = (then: () => void) => {
+    input.releaseMouse();
+    input.captureMouse = false;
+    pause(true);
+    closeAlbum = () => {
+      closeAlbum = null;
+      then();
+    };
+    ui.album(album, () => closeAlbum?.());
+  };
+
+  let photographing = false;
+  let closePhoto = () => {};
+  let takePhoto = () => {};
+  const openPhoto = () => {
+    photographing = state.player.camera = true;
+    paused = false;
+    audio.setDuck(0.3);
+    ui.root.classList.add('photographing');
+    game.player.enabled = false;
+    state.player.velocity.set(0, 0, 0);
+    const day = game.weather.day;
+    // Held up to her eye.
+    const at = state.player.position.clone();
+    at.y += state.player.riding ? 2.3 : 1.55;
+    const ahead = new THREE.Vector3();
+    const subject = game.takeSubject();
+    lens.getWorldDirection(ahead);
+    at.addScaledVector(ahead, 0.6);
+    let yaw = Math.atan2(ahead.x, ahead.z);
+    let pitch = Math.asin(clamp(ahead.y, -1, 1));
+    // Coming from the hint, the camera is already on the animal.
+    if (subject) {
+      ahead.copy(subject).sub(at).normalize();
+      yaw = Math.atan2(ahead.x, ahead.z);
+      pitch = Math.asin(clamp(ahead.y, -1, 1));
+    }
+    let fov = 45;
+    let last = state.time;
+    let blur = 0;
+    let sky: Sky = 'as';
+    /** Left alone while it films, the camera goes round her, or slowly on ahead. */
+    const drift = (dt: number) => {
+      const eased = clamp(reel.seconds / 1.2) * dt;
+      if (Math.hypot(input.move.x, input.move.y) > 0.1 || Math.abs(input.look.x) + Math.abs(input.look.y) > 1e-4) return;
+      if (state.player.posing) {
+        const p = state.player.position;
+        const [x, z] = [at.x - p.x, at.z - p.z];
+        const a = 0.17 * eased;
+        at.x = p.x + x * Math.cos(a) + z * Math.sin(a);
+        at.z = p.z + z * Math.cos(a) - x * Math.sin(a);
+        yaw += a;
+      } else at.addScaledVector(ahead, 1.5 * eased);
+    };
+    const print = filmFor(post);
+    const bodies = [state.player.position, state.dog.position, ...(life.people?.list.map((p) => p.position) ?? [])];
+    /** Steps round in front of her, and she waves. Or back to her own eyes. */
+    const face = (on: boolean) => {
+      state.player.posing = on;
+      state.player.camera = !on;
+      const p = state.player.position;
+      const { yaw: hers } = state.player;
+      const high = state.player.riding ? 1.1 : 0;
+      const off = on ? 0.32 : 0;
+      at.copy(p).setY(p.y + (on ? 1.42 : 1.55) + high);
+      if (on) at.x += Math.sin(hers + off) * (2.9 + high), at.z += Math.cos(hers + off) * (2.9 + high);
+      yaw = on ? hers + off + Math.PI : hers;
+      // The panel is along the bottom, so the two of them go above it.
+      pitch = on ? -0.19 : 0;
+      fov = 45;
+    };
+    input.captureMouse = true;
+    rig.play((_, position, target) => {
+      const dt = clamp(state.time - last, 0, 0.05);
+      last = state.time;
+      yaw += input.look.x;
+      pitch = clamp(pitch + input.look.y, -1.4, 1.4);
+      if (reel.rolling) drift(dt);
+      if (input.zoom) {
+        const was = fov;
+        fov = clamp(fov + input.zoom * 2, 18, 80);
+        // Closing in on a portrait closes in on her face, not on her belt.
+        if (state.player.posing && fov < was) {
+          const p = state.player.position;
+          const x = p.x - at.x, y = p.y + 1.47 + (state.player.riding ? 1.1 : 0) - at.y, z = p.z - at.z;
+          const near = (was - fov) / (was - 16);
+          const turn = Math.atan2(x, z) - yaw;
+          yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * near;
+          pitch += (Math.atan2(y, Math.hypot(x, z)) - pitch) * near;
+        }
+        input.zoom = 0;
+      }
+      const speed = (input.run ? 34 : 11) * dt;
+      const c = Math.cos(pitch);
+      ahead.set(Math.sin(yaw) * c, Math.sin(pitch), Math.cos(yaw) * c);
+      at.addScaledVector(ahead, input.move.y * speed);
+      at.x -= Math.cos(yaw) * input.move.x * speed;
+      at.z += Math.sin(yaw) * input.move.x * speed;
+      if (at.length() > 1100) at.setLength(1100);
+      at.y = Math.max(at.y, Math.max(world.heightAt(at.x, at.z), state.tide) + 0.4);
+      position.copy(at);
+      target.copy(at).add(ahead);
+      post.lens.blur = blur;
+      if (blur) post.lens.focus = damp(post.lens.focus, distanceAhead(at, ahead, state.player.posing ? bodies : bodies.slice(1), world.heightAt, state.tide), 7, dt);
+      const seen = album.focus(lens);
+      ui.focus(state.player.posing ? null : seen?.kind ?? null, seen?.far ?? false, !!seen && !!album.shots[seen.kind]);
+      return fov;
+    });
+    closePhoto = () => {
+      if (reel.rolling) void reel.cut();
+      photographing = state.player.camera = state.player.posing = false;
+      post.lens.blur = 0;
+      print('as');
+      if (sky !== 'as') moods?.ask(null);
+      game.weather.day = day;
+      game.weather.stormOverride = null;
+      ui.root.classList.remove('photographing');
+      rig.release(0.8);
+      game.player.enabled = true;
+      input.releaseMouse();
+      pause(false);
+    };
+    takePhoto = () => {
+      const seen = album.focus(lens);
+      const kind = seen && !seen.far ? seen.kind : null;
+      draw(0);
+      const first = !!kind && album.add(kind, canvas, seed);
+      ctx.events.emit('photo:taken', { kind, first });
+      if (!kind) ui.snapped(seen ? 'Too far away for the album' : 'A fine view, but nobody in it');
+      else if (first && album.count === KINDS.length) ui.snapped('The last page. The album is full.');
+      else ui.snapped(first ? `${PAGES[kind].irish}. ${album.count} of ${KINDS.length} in the album` : `A new picture of the ${kind === 'dog' ? 'dog' : PAGES[kind].english}`);
+    };
+    const tools = {
+      day, storm: state.storm, seed,
+      set: (v: PhotoDials) => {
+        if (v.sky !== sky) {
+          sky = v.sky;
+          if (sky === 'as') moods?.ask(null);
+          else moods?.pose(sky);
+          // Some of it only comes at its own hour, and none of it in a gale.
+          if (sky !== 'as') v.storm = 0;
+          if (sky === 'aurora' && v.day > 0.15 && v.day < 0.85) v.day = 0.94;
+          if (sky === 'mist' && (v.day < 0.26 || v.day > 0.4)) v.day = 0.29;
+          if (sky === 'shower' && (v.day < 0.3 || v.day > 0.72)) v.day = 0.62;
+        }
+        game.weather.day = v.day;
+        game.weather.stormOverride = v.storm;
+        blur = v.blur;
+        print(v.film);
+        return v;
+      },
+      face,
+      save: () => {
+        draw(0);
+        return savePostcard(canvas, seed, state.christmas ? 'Nollaig shona, from Inishfan' : undefined);
+      },
+      take: takePhoto,
+      film: reel.possible ? {
+        roll: () => reel.roll(),
+        cut: () => reel.cut(),
+        keep: (blob: Blob) => reel.keep(blob),
+      } : undefined,
+      album: () => openAlbum(() => {
+        paused = false;
+        audio.setDuck(0.3);
+        input.clear();
+        input.captureMouse = true;
+        ui.photo(tools);
+      }),
+      close: closePhoto,
+    };
+    ui.photo(tools);
+  };
+
+  /* ------------------------------------------------ the loop */
+
+  let before = performance.now();
+  let looping = true;
+  const loop = (now: number) => {
+    if (!looping) return;
+    requestAnimationFrame(loop);
+    const real = (now - before) / 1000;
+    before = now;
+    frame(real);
+  };
+  const frame = (real: number) => {
+    ui.updatePad(real);
+    const free = game.started && !state.cinematic && !ui.reading && !closeWardrobe;
+    if (input.take('pause')) {
+      if (closeAlbum) closeAlbum();
+      else if (closeWardrobe) closeWardrobe();
+      else if (photographing) closePhoto();
+      else if (charting) closeChart();
+      else if (paused) pause(false);
+      else if (game.started && !ui.reading) openMenu();
+    }
+    if (input.take('chart')) {
+      if (charting) closeChart();
+      else if (free && !paused && !photographing) openChart();
+    }
+    if (input.take('album')) {
+      if (closeAlbum) closeAlbum();
+      else if (free && !paused && !photographing) openAlbum(() => pause(false));
+    }
+    if (photographing && !paused && (input.take('use') || input.take('confirm'))) takePhoto();
+    if (input.take('photo') && free && !paused && !photographing) openPhoto();
+    if (paused) return;
+    const dt = Math.min(0.05, real);
+    step(dt);
+    draw(dt);
+    adapt(real);
+  };
+
+  // Leaving the captured mouse with Escape means the player wants the menu.
+  document.addEventListener('pointerlockchange', () => {
+    if (!document.pointerLockElement && input.captureMouse && game.started && !paused && !photographing && !state.cinematic) openMenu();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && game.started && !paused && !state.cinematic && !ui.reading && !photographing) openMenu();
+    before = performance.now();
+  });
+
+  /* ------------------------------------------------ title */
+
+  const save = loadSave(seed);
+  const landing = world.sites.landing;
+  state.player.position.copy(landing.position);
+  state.player.yaw = landing.yaw;
+  life.placeDog(landing.position.clone().add(new THREE.Vector3(60, 0, 0)), 0);
+  life.command({ do: 'sit' });
+  rig.play(game.titleShot());
+
+  // Compile and draw once behind the loading screen, so the first seconds do not stutter.
+  step(0.016);
+  await renderer.compileAsync(scene, lens).catch(() => {});
+  draw(0.016);
+  if (!new URLSearchParams(location.search).has('still') && calibrate()) return;
+  bar.style.width = '100%';
+
+  // A browser stays silent until the first press, so the music begins with that, wherever it lands.
+  const wake = () => void audio.start().then(() => audio.setVolume(1, settings.music, settings.effects));
+  addEventListener('pointerup', wake, { once: true });
+  addEventListener('keydown', wake, { once: true });
+
+  const title = () => ui.title({
+    seed, tagline: story.tagline, canContinue: !!save && save.lit > 0, lit: save?.lit ?? 0, finished: save?.finished ?? false,
+    begin: (fresh) => {
+      wake();
+      canvas.focus({ preventScroll: true });
+      game.begin(fresh ? null : save);
+    },
+    newIsland: () => sailTo(newSeed()),
+    doors: game.doors.map(({ id, label }) => ({
+      id, label,
+      go: () => {
+        wake();
+        canvas.focus({ preventScroll: true });
+        game.visitDoor(id);
+      },
+    })),
+    useSeed: sailTo,
+    pattern: () => (pattern ? void openPattern() : sailTo(PATTERN)),
+  });
+  const openPattern = async () => {
+    const play = await pattern!.open();
+    if (!play) return sailTo(lastSeed() ?? FIRST_ISLAND);
+    wake();
+    canvas.focus({ preventScroll: true });
+    game.director.run(pattern!.run());
+  };
+  const openChallenge = async () => {
+    const play = await challenge!.open();
+    if (!play) return title();
+    wake();
+    canvas.focus({ preventScroll: true });
+    game.director.run(challenge!.run());
+  };
+  if (pattern) void openPattern();
+  else if (challenge?.possible) void openChallenge();
+  else title();
+  addEventListener('hashchange', () => {
+    const next = seedFromAddress();
+    if (next && next !== seed && !(holiday && isPattern(next))) sailTo(next);
+  });
+
+  post.fade = 1;
+  const lift = () => {
+    post.fade = Math.max(0, post.fade - 0.012);
+    if (post.fade > 0 && !game.started) requestAnimationFrame(lift);
+  };
+  lift();
+  boot.classList.add('gone');
+  setTimeout(() => boot.remove(), 1400);
+
+  const tools = {
+    THREE, ctx, state, world, life, audio, game, rig, post, input, ui, step, draw, frame, album, folk, finds, renderer,
+    stop: () => (looping = false),
+  };
+  (window as unknown as { __sk: typeof tools }).__sk = tools;
+  if (!new URLSearchParams(location.search).has('still')) requestAnimationFrame(loop);
+}
+
+start().catch((error) => {
+  console.error(error);
+  boot.innerHTML = '<p>The chart would not draw. Reload the page to try again.</p>';
+});

@@ -191,6 +191,8 @@ export class KeeperMotion {
   riding = false;
   /** A stick to throw, set by the owner: in the hand, how far back, and seconds since it was let go or -1. */
   holding = false;
+  /** A pole in the free hand: how high it is held, 0..1, or below 0 for none. */
+  pole = -1;
   charge = 0;
   toss = -1;
   /** The pony underneath, set by the owner. */
@@ -389,7 +391,7 @@ export class KeeperMotion {
     M.lips.morphTargetInfluences![0] = 0.3 + 0.7 * this.joy;
     M.skinned.morphTargetInfluences![0] = 0.15 + 0.85 * this.joy;
     M.brows.position.y = 0.0035 * this.joy + 0.0022 * this.heard * smooth(0.3, 0.9, Math.sin(this.time * 0.53 + 1));
-    this.gaze.update(dt, this.time, ey, ex, this.joy);
+    this.gaze.update(dt, this.time, ey, ex, this.joy, posing ? 0.75 : 0);
   }
 
   update(dt: number, st: GameState) {
@@ -700,6 +702,15 @@ export class KeeperMotion {
         W.curve = -0.09;
         break;
       }
+    }
+    if (this.pole >= 0 && (this.gesture === 'none' || !this.gesture)) {
+      const k = this.pole;
+      W.lw = 1;
+      W.lx = lerp(0.32, 0.36, k);
+      W.ly = lerp(0.92, 1.8, k);
+      W.lz = lerp(0.3, 0.2, k);
+      W.headPitch -= 0.3 * smooth(0.35, 1, k);
+      for (const a of ['lx', 'ly', 'lz'] as const) this.springs[a].freq = 5;
     }
     if (this.holding && this.gesture === 'none') {
       // Something in the free hand: carried low, drawn back, and over.

@@ -236,6 +236,10 @@ export interface GameEvents {
   'place:named': { position: THREE.Vector3 };
   /** The shutter. `kind` is the animal that went into the album, if any; `first` when its page was empty. */
   'photo:taken': { kind: SightKind | null; first: boolean };
+  /** Handball: off the open hand, off a wall, and off the floor. */
+  'alley:hit': { position: THREE.Vector3; power: number; clean: boolean };
+  'alley:wall': { position: THREE.Vector3; speed: number };
+  'alley:floor': { position: THREE.Vector3; speed: number };
   /** Any of the games has been played to its end: what it was worth out of 100, and how it is told. */
   'sport:result': { id: string; score: number; note: string; /** How a race was run, for a friend to race against: src/race/chase.ts. */ run?: string };
   /** Something worth a film begins and ends. `label` is the button that keeps it. */
@@ -361,6 +365,8 @@ export interface Sites {
   cave?: { mouth: Spot; middle: THREE.Vector3; beach: Spot; radius: number; level: number };
   /** The Gaelic pitch: middle of the field, `yaw` along its length towards the main goal. Level, short grass, nothing growing on it. */
   pitch?: Spot & { length: number; width: number };
+  /** The old handball alley: the middle of its floor, `yaw` toward the front wall. Level gravel from 12 m behind to 7 m ahead and 4.6 m each side. */
+  alley?: Spot;
 }
 
 export type Biome = 'sea' | 'beach' | 'meadow' | 'moor' | 'rock' | 'cliff' | 'summit' | 'seabed';

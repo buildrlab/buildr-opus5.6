@@ -56,6 +56,10 @@ export function gameSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
     for (; toothAt < until; toothAt += gap * vary(0.06)) play('ratchet', out ? 0.17 : 0.13, { rate: (out ? 1.16 + 0.16 * tension : 0.92 + 0.12 * tension) * vary(0.02), delay: toothAt - ac.currentTime, pan: 0.1, room: 0.06 });
   };
   const off = [
+    // The ball alley: skin, then concrete, and the walls giving it back.
+    events.on('alley:hit', ({ position, power, clean }) => { place('hands', position, 0.34 + 0.34 * power, { rate: (clean ? 1.18 : 0.98) * vary(0.04), room: 0.34, reach: 20 }); if (clean) place('sliotar', position, 0.2, { rate: 0.8 * vary(0.03), room: 0.34, reach: 20 }); }),
+    events.on('alley:wall', ({ position, speed }) => { const k = Math.min(1, speed / 17); place('sliotar', position, 0.1 + 0.5 * k, { rate: (0.74 + 0.16 * k) * vary(0.04), room: 0.5, reach: 24 }); place('football', position, 0.16 * k, { rate: 1.5 * vary(0.04), room: 0.5, reach: 24 }); }),
+    events.on('alley:floor', ({ position, speed }) => { const k = Math.min(1, speed / 8); place('sliotar', position, 0.06 + 0.26 * k, { rate: (0.62 + 0.1 * k) * vary(0.04), room: 0.42, reach: 20 }); }),
     events.on('fish:cast', ({ power }) => { play('whip', 0.2 + 0.2 * power, { rate: (0.92 + 0.16 * power) * vary(0.03), room: 0.12 }); }),
     events.on('fish:plop', ({ position, size }) => { place('plop', position, 0.3 + 0.35 * size, { rate: (1.25 - 0.5 * size) * vary(0.08), reach: 20 }); }),
     events.on('fish:nibble', ({ position }) => { place('plop', position, 0.15, { rate: 1.7 * vary(0.12), reach: 20 }); play('ratchet', 0.12, { rate: 1.05 }); }),

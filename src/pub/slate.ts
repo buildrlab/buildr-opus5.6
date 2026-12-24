@@ -19,6 +19,9 @@ const HURLING = 6;
 const EWES = 85;
 const DRUM = 90;
 const DANCE = 88;
+const RALLY = 24;
+/** Kept apart from the marks, so that a new one on the slate never takes the cup back. */
+const CUP = 'skerrylight:cup';
 
 const read = <T>(key: string, other: T): T => {
   try {
@@ -31,7 +34,7 @@ const clock = (s: number): string => `${Math.floor(s / 60)}:${(s % 60).toFixed(1
 
 export const SLATE_WORDS = {
   none: [
-    [{ text: 'Eight marks on a slate.', hold: 3.2 }, { text: "Five keepers, a postman, Nell, and Packie.", hold: 3.8 }],
+    [{ text: 'Nine marks on a slate.', hold: 3.2 }, { text: "Five keepers, a postman, Nell, Packie, and Sorcha.", hold: 3.8 }],
     [{ text: "They've written the prize at the bottom.", hold: 3.2 }, { text: "It's a cup. It's always a cup.", hold: 3.2 }],
   ],
   some: [
@@ -39,7 +42,7 @@ export const SLATE_WORDS = {
     [{ text: "It's neat writing. It has been waiting to write that.", hold: 4.4 }],
   ],
   all: [
-    [{ text: 'Eight marks, and every one of them mine.', hold: 3.6 }, { text: 'They let me keep the cup here, where I can visit it.', hold: 4.2 }],
+    [{ text: 'Nine marks, and every one of them mine.', hold: 3.6 }, { text: 'They let me keep the cup here, where I can visit it.', hold: 4.2 }],
     [{ text: "Bosun drank out of the cup. It's his now, really.", hold: 4.2 }],
   ],
 } satisfies Record<string, StoryLine[][]>;
@@ -90,7 +93,13 @@ export class Slate {
         const n = Number(read<number>(`skerrylight:pocfada:${ctx.seed}`, 0));
         return n ? { text: String(n), beaten: n < par.pocfada } : null;
       } },
+      { id: 'alley', what: 'Handball, longest rally', keeper: 'Sorcha', mark: String(RALLY), mine: () => {
+        const n = read<{ rally?: number }>('skerrylight:alley', {}).rally ?? 0;
+        return n ? { text: String(n), beaten: n > RALLY } : null;
+      } },
     ];
+    // There were eight marks before there was handball.
+    if (read<boolean | null>(CUP, null) === null) this.keepCup(this.won.size >= 8);
     this.check(true);
     ctx.events.on('race:finish', ({ won }) => won && this.beat('race'));
 
@@ -110,7 +119,12 @@ export class Slate {
   }
 
   get champion(): boolean {
-    return this.won.size === this.marks.length;
+    return this.won.size === this.marks.length || read(CUP, false);
+  }
+  private keepCup(hers: boolean): void {
+    try {
+      localStorage.setItem(CUP, String(hers));
+    } catch { /* storage is off: it holds for this visit */ }
   }
 
   private beat(id: string): void {
@@ -120,7 +134,9 @@ export class Slate {
       localStorage.setItem(KEY, JSON.stringify([...this.won]));
     } catch { /* storage is off: it holds for this visit */ }
     const { keeper } = this.marks.find((m) => m.id === id)!;
-    this.news.push(this.champion ? "All eight marks beaten. The cup in O'Malley's is yours" : `${keeper}'s mark is beaten. It's on the slate in O'Malley's`);
+    const last = this.won.size === this.marks.length;
+    if (last) this.keepCup(true);
+    this.news.push(last ? "All nine marks beaten. The cup in O'Malley's is yours" : `${keeper}'s mark is beaten. It's on the slate in O'Malley's`);
     this.wait = 5;
   }
 
@@ -221,11 +237,11 @@ export class Slate {
     write('mark', 700, 160, 34, 'rgba(236,233,220,.65)', 'center');
     write('me', 896, 160, 34, 'rgba(236,233,220,.65)', 'center');
     this.marks.forEach((m, i) => {
-      const y = 200 + i * 64;
+      const y = 194 + i * 57;
       const beaten = this.won.has(m.id);
       const mine = m.mine();
-      write(m.what, 56, y, 43, white);
-      write(m.keeper, 58, y + 25, 25, 'rgba(236,233,220,.6)');
+      write(m.what, 56, y, 40, white);
+      write(m.keeper, 58, y + 22, 23, 'rgba(236,233,220,.6)');
       write(m.mark, 700, y + 10, 52, beaten ? 'rgba(236,233,220,.45)' : white, 'center', 170);
       if (beaten) line(640, y - 2, 762, y - 14, 'rgba(236,233,220,.8)', 5);
       if (mine) write(mine.text, 896, y + 10, beaten ? 60 : 52, beaten ? gold : white, 'center', 200);

@@ -373,6 +373,8 @@ class Rowing implements Sport {
       const gap = this.finished ? 0 : clamp((r.s - this.s) / 26, -1, 1);
       r.beat += dt;
       r.boat.vigour = r.class * (1 - 0.055 * gap) + Math.sin(r.beat * 0.4 + i * 3) * 0.02;
+      // One crew pulls long and slow, the other short and quick, and neither is a machine.
+      r.boat.tempo = (i ? 1.09 : 0.92) + 0.025 * Math.sin(r.beat * 0.7 + i * 2);
       if (still) a.phase = 0.6 + 0.399 * smooth(clamp((this.t - COUNT + 0.7) / 0.7));
       course.at(r.s + 13, LANES[i] + (still ? 0 : this.apart(i)), mark);
       const want = Math.atan2(mark.x - a.position.x, mark.z - a.position.z);

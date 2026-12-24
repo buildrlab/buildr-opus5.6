@@ -324,6 +324,19 @@ export class People implements Asked {
     out.y += 0.06;
     return true;
   }
+  /** They are all somewhere else for now, out in masks, and nobody is at home. */
+  hide(on: boolean): void {
+    if (on === this.gone) return;
+    this.gone = on;
+    if (on) this.talk(null);
+    for (const p of this.list) {
+      if (on) {
+        p.home = p.here;
+        p.here = false;
+      } else p.here = p.home;
+    }
+  }
+  private gone = false;
   speak(id: PersonId, seconds: number): void {
     const p = this.list.find((o) => o.id === id);
     if (!p) return;
@@ -669,7 +682,7 @@ export class People implements Asked {
       }
       const gap = Math.hypot(her.x - p.position.x, her.z - p.position.z);
       const eye = camera.position.distanceTo(p.position);
-      if (!p.here && this.lamps >= p.comes) {
+      if (!p.here && !this.gone && this.lamps >= p.comes) {
         ball.center.copy(p.position);
         ball.radius = 2;
         if (eye > 150 || (eye > 35 && !frustum.intersectsSphere(ball))) p.here = true;

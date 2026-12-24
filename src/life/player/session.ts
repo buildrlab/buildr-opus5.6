@@ -635,6 +635,49 @@ function toWorld(p: Player) {
   p.folk.root.localToWorld(p.sound);
 }
 
+/** Somebody playing the fiddle on their feet, `rise` above where a seated player has it. */
+export class StandingFiddle {
+  private p: Player;
+  readonly fiddle: THREE.Mesh;
+  readonly bow: THREE.Mesh;
+  constructor(folk: Folk, material: THREE.Material, keep: Keep) {
+    const made = MAKE.fiddle();
+    this.fiddle = new THREE.Mesh(keep(made.fiddle), material);
+    this.bow = new THREE.Mesh(keep(made.bow), material);
+    this.fiddle.castShadow = true;
+    folk.root.add(this.fiddle, this.bow);
+    this.p = {
+      folk,
+      parts: { fiddle: this.fiddle, bow: this.bow },
+      L: new Hold(),
+      R: new Hold(),
+      sound: new THREE.Vector3(),
+      on: 1,
+      up: 1,
+    } as unknown as Player;
+  }
+  /** Lays the fiddle and the bow, and says where both hands go. */
+  play(beats: number, notes: number, rise: number, out: number, L: Hold, R: Hold): void {
+    INSTRUMENT.fiddle(this.p, beats, notes, 0);
+    for (const at of [this.fiddle.position, this.bow.position, this.p.L.at, this.p.R.at]) {
+      at.y += rise;
+      at.z += out;
+    }
+    for (const [to, from] of [
+      [L, this.p.L],
+      [R, this.p.R],
+    ])
+      for (const k of ['at', 'fingers', 'palm', 'pole'] as const) to[k].copy(from[k]);
+  }
+  /** Slung on the back. */
+  away(): void {
+    this.fiddle.position.set(-0.13, 1.42, -0.2);
+    this.fiddle.rotation.set(Math.PI / 2, 0, 0.35, 'YXZ');
+    this.bow.position.set(0.1, 1.48, -0.21);
+    this.bow.rotation.set(Math.PI / 2, 0, -0.2, 'YXZ');
+  }
+}
+
 // ---- the instruments ---------------------------------------------------------------
 
 /** Holds parts while they are made, then turns each group into one mesh. */

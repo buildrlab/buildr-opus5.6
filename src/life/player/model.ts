@@ -186,6 +186,14 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   put('head', hair.mesh, 0, 0, 0);
   trash.push(hair.mesh.geometry, hair.mesh.material as THREE.Material, hair.mesh.customDepthMaterial!);
 
+  // Inside each sleeve, where a sharp bend would otherwise pinch it flat.
+  for (const e of [1, -1]) {
+    const g = keep(new THREE.SphereGeometry(0.0505, 18, 12).translate(0.292 * e, 1.119, -0.02));
+    const c = new Float32Array(g.attributes.position.count * 3);
+    for (let i = 0; i < c.length; i += 3) OIL.toArray(c, i);
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    put(e > 0 ? 'elbowL' : 'elbowR', new THREE.Mesh(g, coat), 0, 0, 0);
+  }
   const skinM = std(SKIN, 0.72);
   for (const e of [1, -1] as const) put(e > 0 ? 'handL' : 'handR', makeFingers(keep, skinM, e), 0, 0, 0);
   // Turned-back cuffs, open at the end so that the wrist goes up inside

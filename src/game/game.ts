@@ -831,7 +831,9 @@ export class Game {
     if (this.currach) all.push({ id: 'sea', label: 'the currach' });
     if (this.currach && this.world.sites.cave) all.splice(Math.min(3, all.length), 0, { id: 'cave', label: 'the sea cave' });
     // It comes but once a year.
-    all.sort((a, b) => Number(b.id === 'nollaig') - Number(a.id === 'nollaig'));
+    // What is only here for a few days goes in front: Christmas, and from the 26th the wren ahead of it.
+    const early = (id: string): number => (id === 'wren' ? 2 : id === 'nollaig' ? 1 : 0);
+    all.sort((a, b) => early(b.id) - early(a.id));
     return all;
   }
 

@@ -310,7 +310,14 @@ export class Crowd {
   }
   private shadeMat: THREE.Material | null = null;
 
-  private fleece: { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; layers: number; who: Float32Array; reach: number; most: number } | null = null;
+  private fleece: {
+    mesh: THREE.Mesh;
+    geo: THREE.InstancedBufferGeometry;
+    layers: number;
+    who: Float32Array;
+    reach: number;
+    most: number;
+  } | null = null;
 
   /**
    * Real wool on whoever is near: locks in thin shells over the pale parts of the coat,
@@ -325,7 +332,13 @@ export class Crowd {
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
     mat.customProgramCacheKey = () => `crowd-wool${layers}`;
     mat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { uBones: { value: this.tex }, uWho: { value: who }, uWind: wind, uLong: { value: long }, uGlow: this.glow });
+      Object.assign(sh.uniforms, {
+        uBones: { value: this.tex },
+        uWho: { value: who },
+        uWind: wind,
+        uLong: { value: long },
+        uGlow: this.glow,
+      });
       sh.vertexShader = sh.vertexShader
         .replace(
           '#include <common>',
@@ -408,7 +421,13 @@ export class Crowd {
    * at each point of the resting body; `strand` is how far apart the hairs are, and `reach` how
    * far off it has thinned to nothing. `from` can be a coarser cut of the same animal.
    */
-  pelt(layers: number, strand: number, reach: number, long: (x: number, y: number, z: number) => number, from = this.geo as THREE.BufferGeometry): void {
+  pelt(
+    layers: number,
+    strand: number,
+    reach: number,
+    long: (x: number, y: number, z: number) => number,
+    from = this.geo as THREE.BufferGeometry,
+  ): void {
     const geo = new THREE.InstancedBufferGeometry();
     for (const k of Object.keys(from.attributes)) geo.setAttribute(k, from.attributes[k] as THREE.BufferAttribute);
     const { position: at, color, aHair } = from.attributes;
@@ -433,7 +452,10 @@ export class Crowd {
       sh.uniforms.uWho = { value: who };
       sh.vertexShader = sh.vertexShader
         .replace(/gl_InstanceID/g, `int(uWho[gl_InstanceID / ${layers}] + 0.5)`)
-        .replace('#include <common>', `#include <common>\nuniform float uWho[${WOOLLY}];\nattribute float aDeep;\nvarying vec3 vPelt;\nvarying vec2 vStrand;`)
+        .replace(
+          '#include <common>',
+          `#include <common>\nuniform float uWho[${WOOLLY}];\nattribute float aDeep;\nvarying vec3 vPelt;\nvarying vec2 vStrand;`,
+        )
         .replace(
           '#include <project_vertex>',
           `vPelt = position;
@@ -445,9 +467,11 @@ export class Crowd {
           transformed += normalize(normalize(objectNormal) * (1.1 - 0.5 * shell) + comb * (0.25 + 0.7 * shell)) * deep * shell * length(cm[0].xyz);
           #include <project_vertex>`,
         );
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPelt;\nvarying vec2 vStrand;').replace(
-        '#include <alphatest_fragment>',
-        `{
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vPelt;\nvarying vec2 vStrand;')
+        .replace(
+          '#include <alphatest_fragment>',
+          `{
           if (vStrand.y < 0.0006) discard;
           vec3 g = vPelt / ${strand.toFixed(5)};
           vec3 c = floor(g);
@@ -468,8 +492,9 @@ export class Crowd {
           diffuseColor.rgb *= mix(0.55, 1.16, smoothstep(0.0, 0.9, vStrand.x)) * mix(1.0, 0.8 + 0.4 * own, fine);
         }
         #include <alphatest_fragment>`,
-      );
-      if (!sh.fragmentShader.includes('float cHash')) sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vPelt;', noise + 'varying vec3 vPelt;');
+        );
+      if (!sh.fragmentShader.includes('float cHash'))
+        sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vPelt;', noise + 'varying vec3 vPelt;');
     };
     const mesh = new THREE.Mesh(geo, mat);
     mesh.frustumCulled = false;

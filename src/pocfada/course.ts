@@ -45,6 +45,7 @@ function survey(world: World): (x: number, z: number) => number {
   sites.braziers.forEach((b) => clear(b.position, 14));
   clear(sites.pitch?.position, sites.pitch ? Math.hypot(sites.pitch.length, sites.pitch.width) / 2 + 9 : 0);
   clear(sites.cottage?.position, 34);
+  clear(sites.alley?.position, 24);
   clear(sites.tomb?.position, 34);
   clear(sites.causeway?.position, 30);
   clear(sites.lough?.centre, (sites.lough?.radius ?? 0) + 40);

@@ -93,7 +93,8 @@ interface Ewe {
 
 /** Wool enough to put your hands in, where the machine can manage it. */
 function fleece(ctx: Ctx, crowd: Crowd): void {
-  if (ctx.quality !== 'low') crowd.wool(sheep(ctx.quality === 'high' ? 0.045 : 0.056, true).geometry, ctx.quality === 'high' ? 14 : 8, 0.062, ctx.uniforms.uWind);
+  if (ctx.quality !== 'low')
+    crowd.wool(sheep(ctx.quality === 'high' ? 0.045 : 0.056, true).geometry, ctx.quality === 'high' ? 14 : 8, 0.062, ctx.uniforms.uWind);
 }
 
 export class Sheep extends Herd {

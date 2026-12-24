@@ -91,8 +91,8 @@ export class Gaze {
     private lids: THREE.Mesh,
   ) {}
 
-  /** `y` and `x` are how far the eyes turn from where the head points, to the left and down; `glad` is 0..1. */
-  update(dt: number, t: number, y: number, x: number, glad: number) {
+  /** `y` and `x` are how far the eyes turn from where the head points, to the left and down; `glad` is 0..1, and `wide` keeps the lids up. */
+  update(dt: number, t: number, y: number, x: number, glad: number, wide = 0) {
     y = clamp(y, -0.5, 0.5);
     x = clamp(x, -0.4, 0.4);
     // People blink as their eyes leap to something new.
@@ -108,6 +108,6 @@ export class Gaze {
     const m = this.lids.morphTargetInfluences!;
     // The upper lid rides on the eye: down when it looks down, up when it looks up.
     m[1] = 0.75 * glad * (1 - this.shut);
-    m[0] = Math.max(this.shut, clamp(0.09 + this.x * 0.7 + 0.06 * glad, 0, 0.45));
+    m[0] = Math.max(this.shut, clamp((0.09 + this.x * 0.7 + 0.06 * glad) * (1 - wide), 0, 0.45));
   }
 }

@@ -47,13 +47,7 @@ export class Clay {
       to: box[1][i],
       cell: (at) => (fine && at > fine.from[i] && at < fine.to[i] ? fine.cell : cell),
     });
-    const s = sculpt(
-      this.prims,
-      { x: axis(0), y: axis(1), z: axis(2) },
-      parent,
-      1,
-      detail,
-    );
+    const s = sculpt(this.prims, { x: axis(0), y: axis(1), z: axis(2) }, parent, 1, detail);
     smoothWeights(s, this.bones.length, 1);
     let g = toGeometry(s);
     const c = new THREE.Color();
@@ -181,13 +175,22 @@ export function sheep(cell: number, plain = false): Shape {
       }
     },
     [],
-    (x, y, z) => (y > 0.3 && z < 0.44 ? 0.009 * Math.sin(x * 31 + y * 9 + z * 7) * Math.sin(y * 37 + z * 13 + 1) + 0.008 * Math.sin(z * 53 + x * 29) * Math.sin(y * 24 - z * 11) : 0),
+    (x, y, z) =>
+      y > 0.3 && z < 0.44
+        ? 0.009 * Math.sin(x * 31 + y * 9 + z * 7) * Math.sin(y * 37 + z * 13 + 1) +
+          0.008 * Math.sin(z * 53 + x * 29) * Math.sin(y * 24 - z * 11)
+        : 0,
     plain ? undefined : { from: [-0.17, 0.68, 0.42], to: [0.17, 0.92, 0.7], cell: cell * 0.45 },
   );
   if (plain) return shape;
   // Amber eyes with a slot across them, which is how a sheep sees most of the way round.
   const eye = (size: V3, out: number) =>
-    [1, -1].map((side) => new THREE.SphereGeometry(1, 10, 7).scale(...size).rotateY(side * 0.95).translate(side * (0.059 + out), 0.829 + out * 0.3, 0.525 + out * 0.6));
+    [1, -1].map((side) =>
+      new THREE.SphereGeometry(1, 10, 7)
+        .scale(...size)
+        .rotateY(side * 0.95)
+        .translate(side * (0.059 + out), 0.829 + out * 0.3, 0.525 + out * 0.6),
+    );
   const head = bones.findIndex((b) => b.name === 'head');
   let g = withParts(shape.geometry, eye([0.0155, 0.0135, 0.009], 0), head, (_n, o) => o.setRGB(0.52, 0.27, 0.05));
   g = withParts(g, eye([0.0095, 0.0036, 0.004], 0.0065), head, (_n, o) => o.setRGB(0.006, 0.005, 0.006));

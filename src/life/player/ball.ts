@@ -5,6 +5,7 @@
  * Whatever is left over when one move becomes another is eased away, so nothing jumps.
  */
 import { rodAt } from '../../fish/rod';
+import { strike } from '../../alley/palm';
 import * as THREE from 'three';
 import { settle } from '../steady';
 import { SWEET, type Play } from '../../gaa/play';
@@ -486,6 +487,34 @@ export class BallPlay {
         x.copy(g).addScaledVector(d, 0.3).toArray(w, AT.handR);
         w[AT.holdL] = w[AT.holdR] = 1;
         this.feet(0.15, 0.2, -0.17, -0.13, 0, 0.1 * k);
+        return;
+      }
+      case 'palm': {
+        // The open hand: drawn back past the shoulder, through the ball wherever it is, and across her.
+        const still = 1 - smooth(0.4, 1.6, frame.speed);
+        frame.toLocal(play.ball, x);
+        const P = strike(t, load > 0 ? 1 : -1, x.x, x.y, x.z, power, still);
+        const sway = Math.sin(this.time * 3.4);
+        w[AT.hy] = -P.drop - P.ready * (0.085 + 0.012 * Math.abs(sway));
+        w[AT.hx] = 0.03 * sway * P.ready;
+        w[AT.hz] = 0.05 * P.hit - 0.04 * P.ready;
+        w[AT.pitch] = P.pitch + 0.22 * P.ready;
+        w[AT.twist] = P.twist;
+        w[AT.turn] = P.turn;
+        w[AT.nod] = -0.12 * P.ready - 0.4 * P.pitch;
+        const l = load > 0;
+        for (let i = 0; i < 3; i++) {
+          w[AT.handL + i] = l ? P.hand[i] : P.other[i];
+          w[AT.handR + i] = l ? P.other[i] : P.hand[i];
+        }
+        w[AT.holdL] = l ? P.hit : P.off;
+        w[AT.holdR] = l ? P.off : P.hit;
+        if (P.ready > 0.01 && P.hit < 0.01) this.hands([0.27, 0.98, 0.32], [-0.27, 0.98, 0.32], P.ready, P.ready);
+        // The foot across from the hand goes out in front.
+        const ahead = 0.04 + P.step;
+        const behind = -0.04 - 0.12 * P.hit;
+        this.feet(lerp(0.2, 0.17, P.hit), l ? behind : ahead, lerp(-0.2, -0.17, P.hit), l ? ahead : behind, l ? 0.5 * P.hit : 0.1, l ? 0.1 : 0.5 * P.hit);
+        w[AT.footL] = w[AT.footR] = Math.max(P.hit, P.ready) * still;
         return;
       }
       case 'show': {

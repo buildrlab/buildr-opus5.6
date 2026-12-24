@@ -159,6 +159,8 @@ export class Currach {
   manned = false;
   /** How well it is being pulled: 1 is as usual. */
   vigour = 1;
+  /** How quick the stroke is: 1 is as usual. */
+  tempo = 1;
   /** Where it is tied up at the pier, and the place on the pier to step in from. */
   readonly mooring: Spot;
   readonly step: Spot;
@@ -289,7 +291,7 @@ export class Currach {
     // She always finishes a stroke before she rests.
     const before = a.phase;
     if (amount > 0.08 || (before > 0.02 && before < 0.97)) {
-      a.phase += dt / (2.3 - 0.85 * a.effort);
+      a.phase += (dt * this.tempo) / (2.3 - 0.85 * a.effort);
       if (a.phase >= 1) {
         a.phase -= 1;
         this.struck += 1;

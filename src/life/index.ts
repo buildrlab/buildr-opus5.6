@@ -11,6 +11,7 @@ import { Nav, insideCollider } from './nav';
 import { buildKeeper } from './player/model';
 import { KeeperMotion } from './player/motion';
 import { FolkShop } from './player/folk';
+import { Wrens } from './wren';
 import { People } from './people';
 import { Swans, lough } from './lir';
 import { Flock } from './wild/herds';
@@ -39,7 +40,7 @@ export interface LifeInternals {
   toy: Toy;
 }
 
-export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca; toy: Toy; crews: People['crews'] } {
+export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca; toy: Toy; crews: People['crews']; wrens: Wrens } {
   const world = ctx.world!;
   const object = new THREE.Group();
   object.name = 'life';
@@ -152,6 +153,9 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
   // Made the first time it is seen.
   const puca = new Puca(ctx, world, floorAt);
   object.add(puca.object);
+  // Out on St Stephen's Day, and not made until then.
+  const wrens = new Wrens(ctx, shop, floorAt);
+  object.add(wrens.object);
   const people = new People(ctx, world, floorAt, shop, nav, {
     position: dog.position,
     race: (flow, to, rival) => (mind.racing = { flow, to, rival, home: false }),
@@ -254,6 +258,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
     racers,
     people,
     crews: people.crews,
+    wrens,
     toy,
     puca,
     get swans() {
@@ -305,6 +310,8 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
       people.update(dt, st);
       flock?.update(dt, st);
       swans?.update(dt, st);
+      wrens.update(dt);
+      keeper.pole = wrens.held;
       keeper.pony = puca.mount ?? roam.ride?.beast.q ?? null;
       keeper.dogHead.copy(dog.headWorld);
       keeper.sight.copy(roam.sight);
@@ -315,6 +322,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
       keeper.charge = toy.charge;
       keeper.toss = toy.tossed;
       keeper.update(dt, st);
+      wrens.carry(dt, keeperModel.rig.get('handL'), st.player.yaw);
       if (ride) {
         dog.carried = true;
         dog.seat.copy(keeper.seat);
@@ -377,6 +385,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
       shades.dispose();
       flock?.dispose();
       swans?.dispose();
+      wrens.dispose();
       shop.dispose();
       bits.dispose();
       wild.dispose();

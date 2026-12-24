@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { create as createBowls } from './bowls';
 import { create as createPocFada } from './pocfada';
+import { create as createAlley } from './alley';
 import { create as createAudio } from './audio';
 import { create as createBodhran } from './bodhran';
 import { create as createDance } from './dance';
@@ -19,6 +20,7 @@ import { Post } from './core/post';
 import { makeRng } from './core/rng';
 import { LIGHT_IDS, type Ctx, type GameState, type LightId, type LightState, type Pastime, type Quality } from './core/types';
 import { create as createGaa } from './gaa';
+import { create as createWren } from './wren';
 import { Keepsake, Reel } from './film';
 import { create as createPub } from './pub';
 import { create as createRace } from './race';
@@ -187,6 +189,7 @@ async function start(): Promise<void> {
   join(bowls);
   const pocfada = createPocFada(ctx, { ...parts, say: (lines) => ui.say(lines) });
   join(pocfada);
+  join(createAlley(ctx, { ...parts, say: (lines) => ui.say(lines) }));
   join(createFishing(ctx, { ...parts, say: (lines) => ui.say(lines) }));
 
   if (game.berth) {
@@ -218,6 +221,7 @@ async function start(): Promise<void> {
   }
 
   join(createChristmasEve(ctx, { ...parts, stage: game.stage, say: (lines) => ui.say(lines), toast: (text) => ui.toast(text) }));
+  join(createWren(ctx, { ...parts, life, weather: game.weather, led: (on) => { rig.crowd = on; }, say: (lines) => ui.say(lines) }));
 
   const board = new Board({ input, open: (name, html) => ui.ask(name, html), close: () => ui.closeLayer(), picture, click: () => events.emit('ui:click', {}) });
   /** What the Pattern and a challenge both need to take her from game to game. */

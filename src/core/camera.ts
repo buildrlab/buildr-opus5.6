@@ -19,6 +19,9 @@ export class CameraRig {
   distance = 4.4;
   /** Whoever she is talking to: while she stands with them the view keeps both in it. */
   company: THREE.Vector3 | null = null;
+  /** People are walking behind her: stand back and look over their heads. */
+  crowd = false;
+  private over = 0;
 
   private shot: Shot | null = null;
   private shotTime = 0;
@@ -213,9 +216,10 @@ export class CameraRig {
     const riding = p.riding || !!p.boat;
     this.mounted = damp(this.mounted, riding ? 1 : 0, 2.4, dt);
     this.afloat = damp(this.afloat, p.boat ? 1 : 0, 2.4, dt);
-    const wanted = this.distance * room * (gliding ? 1.45 : 1 + this.afloat * 0.12 + this.mounted * (0.22 + clamp((speed - 6) / 9) * 0.12));
+    this.over = damp(this.over, this.crowd && !riding && !gliding ? 1 : 0, 1.6, dt);
+    const wanted = this.distance * room * (1 + this.over * 0.75) * (gliding ? 1.45 : 1 + this.afloat * 0.12 + this.mounted * (0.22 + clamp((speed - 6) / 9) * 0.12));
     const ox = this.focus.x;
-    const oy = this.focus.y + (gliding ? 1.5 : 1.55 + this.mounted * 0.85 - this.afloat * 1.2);
+    const oy = this.focus.y + (gliding ? 1.5 : 1.55 + this.mounted * 0.85 - this.afloat * 1.2) + this.over * 1.9;
     const oz = this.focus.z;
 
     // Walk outwards until something is in the way.
@@ -247,7 +251,7 @@ export class CameraRig {
     const side = gliding ? 0 : 0.42 + this.aside * 0.5 + this.mounted * 0.35 + this.afloat * 0.35;
     this.wantTarget.set(
       ox + Math.sin(this.yaw) * 2 - Math.cos(this.yaw) * side,
-      oy + Math.sin(this.pitch) * 2 + 0.12,
+      oy + Math.sin(this.pitch) * 2 + 0.12 - this.over * 1.5,
       oz + Math.cos(this.yaw) * 2 + Math.sin(this.yaw) * side,
     );
     this.talk(dt, speed);

@@ -28,7 +28,8 @@ const fox: Pelt = (x, y, z) => {
   return mix(d, 0.0035, Math.max(smooth(0.27, 0.32, z), smooth(0.485, 0.5, y)));
 };
 
-const hare: Pelt = (_x, y, z) => mix(mix(0.003, 0.012, smooth(0.07, 0.14, y)), 0.003, Math.max(smooth(0.32, 0.345, y), smooth(0.17, 0.22, z)));
+const hare: Pelt = (_x, y, z) =>
+  mix(mix(0.003, 0.012, smooth(0.07, 0.14, y)), 0.003, Math.max(smooth(0.32, 0.345, y), smooth(0.17, 0.22, z)));
 
 /** None past the cheeks, where the whiskers and the fish are. */
 const otter: Pelt = (_x, y, z) => (z > 0.4 ? 0 : 1) * mix(mix(0.002, 0.0075, smooth(0.02, 0.07, y)), 0.003, smooth(0.3, 0.37, z));

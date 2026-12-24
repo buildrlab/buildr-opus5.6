@@ -40,6 +40,8 @@ export interface PSites {
   pitch?: PSpot & { length: number; width: number; gate: { x: number; z: number } };
   /** Sheepdog field: the handler's post, yaw up the field. Clear from 6 m behind to 74 m ahead and 25 m each side */
   field?: PSpot;
+  /** Handball alley: the middle of its floor, yaw toward the front wall */
+  alley?: PSpot;
   /** Basalt columns stepping into the sea: where the trail comes in, yaw out to sea, and the outermost dry one */
   causeway?: PSpot & { tip: P3; crag: P3 };
   /** Passage tomb: before its door, yaw into the hill, which is straight away from the sunrise; the middle of its chamber */
@@ -1102,6 +1104,9 @@ export function createIsland(rng: RngFactory): Island {
   // whatever was dug nearby since, the field is level
   if (pitch) stampDisc(heights, pitch.position.x, pitch.position.z, 80, (px, pz, h) => { const d = pitchAt(px, pz); return d < 9 ? lerp(pitch!.position.y, h, smooth(6.2, 9, d)) : h; });
 
+  // a level place near the village for the old handball alley
+  const alley = layAlley(heights, onPath, ruins.find((q) => q.kind === 'village'), heightAt, clearOf, (x, z) => nearest(x, z).d);
+
   // the village street: each house on its own level floor (centres as in places.ts)
   for (const q of ruins) if (q.kind === 'village') {
     const c = Math.cos(q.yaw), s = Math.sin(q.yaw);
@@ -1213,6 +1218,7 @@ export function createIsland(rng: RngFactory): Island {
   for (const s of shards) settle(s.position);
   for (const q of ruins) settle(q.position);
   if (field) settle(field.position);
+  if (alley) settle(alley.position);
 
   const chimes: PSites['chimes'] = [];
   const chYaw = faceTo(chime, isle);
@@ -1286,6 +1292,8 @@ export function createIsland(rng: RngFactory): Island {
     splat[o * 4 + 3] = clamp(128 + (h - blur[o]) * 26, 0, 255);
   }
 
+  if (alley) gravel(splat, alley);
+
   const strandAt = (x: number, z: number) => {
     const R = Math.hypot(x, z), a = Math.atan2(x, z) - Math.atan2(land.x, land.z), h = heightAt(x, z);
     // the last forty-odd metres of sand before the water
@@ -1321,14 +1329,15 @@ export function createIsland(rng: RngFactory): Island {
     pathAt: (x, z) => splatAt(x, z, 0),
     heathAt: (x, z) => splatAt(x, z, 1),
     sandAt: (x, z) => splatAt(x, z, 2),
-    pitchAt, fieldAt, strandAt, loughAt: (x, z) => loughAt(x, z), lough,
+    // whatever keeps off the pitch keeps off the alley too
+    pitchAt: (x, z) => Math.min(pitchAt(x, z), alleyAt(alley, x, z) + 8.5), fieldAt, strandAt, loughAt: (x, z) => loughAt(x, z), lough,
     cave, below, caveAt,
     sites: {
       // up the beach, turned a little toward the strand light so both it and the summit are in view
       landing: { position: p3(land.x, land.z), yaw: lerpAngle(faceTo(land, sum), faceTo(land, strand), 0.42) },
       lighthouses: lights, braziers, pages: ruins.slice(0, 10).map((q) => pageSpot(q, heightAt)), shards, chimes,
       launch: { position: p3(launchP.x, launchP.z), yaw: faceTo(launchP, stack) },
-      paths: routes, pitch, field,
+      paths: routes, pitch, field, alley,
       causeway: cause && { position: p3(cause.x - cause.ox * 16, cause.z - cause.oz * 16), yaw: Math.atan2(cause.ox, cause.oz), tip: causeTip!, crag: causeCrag! },
       tomb: tomb && { position: p3(tomb.x - tomb.s * 4.5, tomb.z - tomb.c * 4.5), yaw: Math.atan2(tomb.s, tomb.c), chamber: p3(tomb.x + tomb.s * TOMB.middle, tomb.z + tomb.c * TOMB.middle) },
       lough: lough && (() => {
@@ -1372,6 +1381,59 @@ function thin(p: P3[]) {
   }
   o.push(p[p.length - 1]);
   return o;
+}
+
+// ------------------------------------------------------------------ the handball alley (built by src/alley)
+// Out here and not in createIsland, which is as long as the engine will still speed up: any longer and an island takes half as long again.
+
+/** Metres outside the ground the alley needs: the court, its walls and the gravel behind it */
+function alleyAt(alley: PSpot | undefined, x: number, z: number) {
+  if (!alley) return 1e3;
+  const dx = x - alley.position.x, dz = z - alley.position.z, s = Math.sin(alley.yaw), k = Math.cos(alley.yaw);
+  return Math.max(Math.abs(dx * s + dz * k + 2.5) - 10, Math.abs(dx * k - dz * s) - 4.6);
+}
+/** Finds the most level free ground handy for the village, and levels it. */
+function layAlley(
+  heights: Float32Array, onPath: Float32Array, village: Ruin | undefined, heightAt: (x: number, z: number) => number,
+  clearOf: (x: number, z: number, rad: number) => boolean, toPath: (x: number, z: number) => number,
+): PSpot | undefined {
+  if (!village) return undefined;
+  let bv = -1e9, best: { x: number; z: number; yaw: number } | undefined;
+  for (const reach of [95, 170, 330]) {
+    for (let cz = -reach; cz <= reach; cz += 6) for (let cx = -reach; cx <= reach; cx += 6) {
+      const x = village.position.x + cx, z = village.position.z + cz, d = Math.hypot(cx, cz);
+      if (d > reach || -d * 0.09 < bv || heightAt(x, z) < 5 || near01(onPath, x, z) > 0 || !clearOf(x, z, 13)) continue;
+      const near = toPath(x, z);
+      if (near < 9) continue;
+      for (let e = 0; e < 16; e++) {
+        const yaw = (e / 8) * Math.PI, s = Math.sin(yaw), c = Math.cos(yaw); let lo = 1e9, hi = -1e9, ok = true;
+        for (let f = -12.5; f <= 7.6 && ok; f += 4) for (let a = -4.6; a <= 4.7; a += 4.6) {
+          const X = x + c * a + s * f, Z = z - s * a + c * f, y = heightAt(X, Z);
+          lo = Math.min(lo, y); hi = Math.max(hi, y);
+          // no better than one already found, or a trail runs there
+          if (hi - lo > 5.5 || -(hi - lo) * 5 - d * 0.09 < bv || near01(onPath, X, Z) > 0) { ok = false; break; }
+        }
+        // level, handy for the village and the trail
+        const v = -(hi - lo) * 5 - d * 0.09 - Math.max(0, near - 14) * 0.12;
+        if (ok && v > bv) { bv = v; best = { x, z, yaw }; }
+      }
+    }
+    if (best) break;
+  }
+  if (!best) return undefined;
+  const alley = { position: { x: best.x, y: 0, z: best.z }, yaw: best.yaw }, s = Math.sin(best.yaw), c = Math.cos(best.yaw); let sum = 0, n = 0;
+  for (let f = -12; f <= 7; f += 2) for (let i = -4; i <= 4; i += 2) { sum += heightAt(best.x + c * i + s * f, best.z - s * i + c * f); n++; }
+  const y = (alley.position.y = sum / n);
+  stampDisc(heights, best.x, best.z, 26, (x, z, h) => { const d = alleyAt(alley, x, z); return d < 9 ? lerp(y, h, Math.max(smooth(1.5, 9, d), near01(onPath, x, z))) : h; });
+  return alley;
+}
+/** Gravel, with nothing growing up through the floor */
+function gravel(splat: Uint8Array | Uint8ClampedArray, alley: PSpot) {
+  const i0 = Math.round((alley.position.x + HALF) / MC), j0 = Math.round((alley.position.z + HALF) / MC), k = Math.ceil(20 / MC);
+  for (let j = j0 - k; j <= j0 + k; j++) for (let i = i0 - k; i <= i0 + k; i++) {
+    const o = (j * M + i) * 4, d = alleyAt(alley, -HALF + i * MC, -HALF + j * MC);
+    if (d < 5) { splat[o + 1] *= smooth(0, 5, d); splat[o] = Math.max(splat[o], 255 * smooth(1.2, -0.4, d + 0.4 * Math.sin(i * 1.7) * Math.cos(j * 2.3))); }
+  }
 }
 
 // ------------------------------------------------------------------ helpers

@@ -29,6 +29,10 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 
 ![Rowing into the sea cave at night, the water blue under the oars and an old carving on the back wall](docs/screenshots/sea-cave.jpg)
 
+| | |
+|---|---|
+| ![The straw boys, the band and the holly bush outside the pub on St Stephen's Day](docs/screenshots/wren.jpg) | ![A game of handball in the old alley](docs/screenshots/handball.jpg) |
+
 ![Flying from one rising wind to the next at sunset](docs/screenshots/winds.jpg)
 
 ## What to try
@@ -47,6 +51,7 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Draw another island.** Every name on the title screen makes a different island. Share the link and a friend lands on the same one.
 - **Unroll the chart.** Each island gets its own ink chart, which fills in as you light lamps and find things. You can keep a copy.
 - **Play Gaelic games.** There is a full pitch beside the second path, and a button on the title screen that goes straight to it. Football: frees off the ground, kicks from the hands, penalties and two-pointers. Hurling: frees, strikes from the hand, penalties and sideline cuts. Aim with the mouse or A and D, and a ring shows where the ball will go. Bosun keeps goal, and remembers your last corner.
+- **Play handball.** One against one in an old alley by the village. Hit it as the ring closes, and go low into the corner to finish it.
 - **Draw a crowd.** People come to the pitch to watch, wearing your county's colours, and more of them come the more you score.
 - **Row out to sea.** Take the currach from the pier, with Bosun in the bow, and lift five lobster pots. Dolphins ride beside you, and a basking shark lives in the deep water.
 - **Row into the sea cave.** Go at night, when the water lights up under your oars, and step ashore at the back with your lantern.
@@ -65,10 +70,11 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Play Pattern Day.** Five games a day on an island that is the same for everyone, marked out of 500, with a result to send to a friend.
 - **Ride the Púca.** At night, the black horse of the old stories takes you over bogs and walls after the fairy lights.
 - **Spend Christmas Eve in the village.** Until 6 January, the first button on the title. Light a candle in each window, and stay up until midnight.
-- **Come at Christmas.** From 24 December to 6 January there's snow on the mountain, a candle in every window and carols in the pub. The wren boys are out on the 26th. Add `?date=2026-12-24` to the address to see it at any time of year.
+- **Go out with the wren.** From 26 December to 6 January. Carry the holly bush to three doors with the straw boys behind you, then on to the pub. Add `?date=2026-12-26` to the address to see it any time.
+- **Come at Christmas.** From 24 December to 6 January there's snow on the mountain, a candle in every window and carols in the pub. Add `?date=2026-12-24` to the address to see it at any time of year.
 - **Wait for the swans.** Four of them live on the lough under the waterfall. Sit on the flat stone until evening, and whistle when they sing.
 - **Find the old places.** Climb a causeway of basalt columns, and wait in a passage tomb for the sunrise to come in.
-- **Beat the marks.** A slate in O'Malley's holds eight old marks: one for each keeper (frees, hurling, the race, the trial and the bodhrán), the postman's best on the road, his wife Nell's on the half-door, and Packie's over the moor. Beat them all and the cup is yours.
+- **Beat the marks.** A slate in O'Malley's holds nine old marks: one for each keeper (frees, hurling, the race, the trial and the bodhrán), the postman's best on the road, his wife Nell's on the half-door, and Packie's over the moor. Beat them all and the cup is yours.
 - **Fish off the rocks.** Cast into the sunset, wait for the float to go under, and strike. Let the fish run, wind when it rests, and lean the rod against it. Seven kinds, and one old salmon nobody has landed.
 - **Dance on the half-door.** By lantern light, in time with the band: the arrow keys are left, right, up and stamp.
 - **Play the bodhrán.** Take the drum in the session: F is the down stroke and J the up. Keep the beat and the whole band joins in, through a jig, a reel, a polka and a hornpipe.

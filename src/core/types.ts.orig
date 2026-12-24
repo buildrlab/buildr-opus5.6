@@ -1,0 +1,707 @@
+import type { LirWords } from '../story/lir';
+import type { PersonId } from '../story/people';
+import type * as THREE from 'three';
+import type { EventBus } from './events';
+import type { Input } from './input';
+import type { Rng } from './rng';
+import type { Play } from '../gaa/play';
+import type { Rig } from '../life/rig';
+
+export type Quality = 'low' | 'medium' | 'high';
+export type LightId = 'strand' | 'moor' | 'cliff' | 'tide' | 'summit';
+export const LIGHT_IDS: readonly LightId[] = ['strand', 'moor', 'cliff', 'tide', 'summit'];
+
+/** Uniform objects shared by reference. Put these exact objects in your materials; the core updates `.value`. */
+export interface SharedUniforms {
+  uTime: { value: number };
+  /** xz direction times strength (0 calm .. ~1.5 gale), y = current gust 0..1 */
+  uWind: { value: THREE.Vector3 };
+  uStorm: { value: number };
+  uPlayer: { value: THREE.Vector3 };
+  uDog: { value: THREE.Vector3 };
+  /** Sea level in metres. 0 normally, about -4 when the tide is drawn out. */
+  uTide: { value: number };
+  /** Lantern position, and strength in w (0 out .. 1 full). */
+  uLantern: { value: THREE.Vector4 };
+}
+
+export interface Ctx {
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  renderer: THREE.WebGLRenderer;
+  /** The island's seed, e.g. "wild-gannet-42". */
+  seed: string;
+  /** A named random stream. Same seed and name always give the same numbers. */
+  rng(name: string): Rng;
+  quality: Quality;
+  events: EventBus;
+  uniforms: SharedUniforms;
+  /** Present once the world is built (life and audio are created after it). */
+  world?: World;
+}
+
+export type PlayerMode = 'walk' | 'glide' | 'swim' | 'still';
+export type PlayerGesture = 'none' | 'kindle' | 'pet' | 'read' | 'ring' | 'turn' | 'lookout' | 'whistle' | 'sit';
+
+export interface GameState {
+  time: number;
+  /** 0 midnight, .25 sunrise, .5 noon, .75 sunset. Runs fast during the time-lapse after a light is lit. */
+  dayTime: number;
+  /** Storm where the player is, 0 clear .. 1 full gale. */
+  storm: number;
+  wind: THREE.Vector3;
+  /** Current gust 0..1. Rises over about a second, holds, falls. */
+  gust: number;
+  /** How sheltered the player is from the wind, 0 open .. 1 full lee. */
+  shelter: number;
+  lit: number;
+  total: number;
+  /** Between Christmas Eve and the sixth of January, by the player's own calendar. */
+  christmas?: boolean;
+  /** The twenty-sixth of December: the wren boys are out. */
+  wrenDay?: boolean;
+  lights: Record<LightId, LightState>;
+  /** Sea level in metres. */
+  tide: number;
+  /** 0..1 strength of the finale: aurora, beams joined, whales. */
+  finale: number;
+  /** 0..1 while the player holds a beam on what it should find. */
+  catching: number;
+  /** True while a camera scene plays or the title shows; hide nothing, but do not grab attention. */
+  cinematic: boolean;
+  /** True while the title shows. */
+  title?: boolean;
+  /** In the pub, out of the weather. */
+  inside?: boolean;
+  /** Under 1 while something is being shown again slowly: how fast the living move. */
+  slow?: number;
+  player: PlayerState;
+  dog: DogState;
+}
+
+export interface LightState {
+  /** 0 dark .. 1 fully lit; eased by the core. */
+  lit: number;
+  /** Beam direction. yaw 0 looks along +Z, yaw PI/2 along +X. pitch positive is up. */
+  yaw: number;
+  pitch: number;
+  /** Beam strength 0..1, may be above 1 while the player is aiming it. */
+  beam: number;
+}
+
+export interface PlayerState {
+  position: THREE.Vector3;
+  velocity: THREE.Vector3;
+  /** Facing. 0 looks along +Z, PI/2 along +X. */
+  yaw: number;
+  /** Banking while gliding, radians. */
+  roll: number;
+  grounded: boolean;
+  mode: PlayerMode;
+  /** On a pony's back. `mode` stays 'walk' and `position` is the pony's. */
+  riding: boolean;
+  gesture: PlayerGesture;
+  /** Flame strength 0 out .. 1 full. */
+  flame: number;
+  /** 0..1, how far the player is shielding the flame with cloak and hand. */
+  shield: number;
+  /** What she is doing with a ball. Set by the pitch, drawn by the life module. */
+  play?: Play | null;
+  /** The bodhrán, while she sits in with the band. Set by src/bodhran, drawn by the life module. */
+  drum?: Drumming | null;
+  /** True while the player holds up the camera. */
+  camera?: boolean;
+  /** Having her own picture taken: she waves to whoever holds the camera. */
+  posing?: boolean;
+  /** The currach, while she is out in it. `position` is then the boat's. */
+  boat?: Afloat | null;
+}
+
+export interface Drumming {
+  /** Top of her stool, 0.45 m above the ground. She faces the player's yaw. */
+  seat: THREE.Vector3;
+  /** Goes up by one at each stroke. The sound is already out, so the stick lands now. */
+  strokes: number;
+  /** 1 down, 2 up. */
+  stick: 1 | 2;
+  force: number;
+  /** How well it is going, 0..1. */
+  joy: number;
+}
+
+/** The currach under her. Everything but `position` and `quaternion` is in the boat's own frame: +Z the bow, Y up, 0 the waterline. */
+export interface Afloat {
+  position: THREE.Vector3;
+  quaternion: THREE.Quaternion;
+  yaw: number;
+  /** Metres a second, forward. */
+  speed: number;
+  /** Where in the stroke the oars are: 0 the catch, 0..0.45 the pull, the rest the return. */
+  phase: number;
+  /** How hard she pulls, 0 resting .. 1. */
+  effort: number;
+  /** Where she sits, facing the stern. */
+  seat: THREE.Vector3;
+  feet: THREE.Vector3;
+  /** The grips of the oars. Moved every step. `handL` is for her own left hand. */
+  handL: THREE.Vector3;
+  handR: THREE.Vector3;
+  /** Bosun's place. */
+  bow: THREE.Vector3;
+}
+
+export type DogMood = 'happy' | 'curious' | 'worried' | 'proud' | 'sleepy';
+
+export interface DogState {
+  /** Written by the life module. */
+  position: THREE.Vector3;
+  mood: DogMood;
+}
+
+export interface GameEvents {
+  'light:lit': { id: LightId; index: number; position: THREE.Vector3 };
+  /** `quiet` when a saved game puts back a fire that was already burning. */
+  'brazier:lit': { index: number; position: THREE.Vector3; quiet?: boolean };
+  'story:found': { id: string; index: number; position: THREE.Vector3 };
+  'shard:found': { index: number; position: THREE.Vector3 };
+  'chime:rung': { index: number; position: THREE.Vector3; correct: boolean };
+  'tide:turned': { position: THREE.Vector3 };
+  'beam:caught': { index: number };
+  'flame:lit': { position: THREE.Vector3 };
+  'flame:out': { position: THREE.Vector3 };
+  'dog:bark': { position: THREE.Vector3; kind: 'alert' | 'happy' | 'whine' | 'howl' };
+  'dog:dig': { position: THREE.Vector3 };
+  'dog:pickup': { position: THREE.Vector3 };
+  'dog:drop': { position: THREE.Vector3 };
+  'dog:arrived': { position: THREE.Vector3 };
+  'dog:petted': { position: THREE.Vector3 };
+  'player:step': { position: THREE.Vector3; surface: Surface; speed: number };
+  'player:jump': { position: THREE.Vector3 };
+  'player:land': { position: THREE.Vector3; surface: Surface; speed: number };
+  'player:glide': { on: boolean };
+  /** A rising wind has taken the wing. */
+  'player:loft': { position: THREE.Vector3 };
+  'pony:mount': { position: THREE.Vector3 };
+  'pony:dismount': { position: THREE.Vector3 };
+  'pony:jump': { position: THREE.Vector3 };
+  /** One footfall of the ridden pony. `speed` is the pony's. */
+  'pony:step': { position: THREE.Vector3; surface: Surface; speed: number };
+  /** The Gaelic pitch. `power` 0..1, `speed` the ball's in metres a second. */
+  'gaa:kick': { position: THREE.Vector3; power: number; from: 'ground' | 'hands' };
+  'gaa:puck': { position: THREE.Vector3; power: number };
+  'gaa:bounce': { position: THREE.Vector3; speed: number; ball: 'football' | 'sliotar' };
+  'gaa:catch': { position: THREE.Vector3 };
+  'gaa:solo': { position: THREE.Vector3 };
+  'gaa:post': { position: THREE.Vector3; speed: number };
+  'gaa:net': { position: THREE.Vector3; speed: number };
+  'gaa:whistle': { position: THREE.Vector3 };
+  /** How the people at the wall are taking it: chatting, holding their breath, or following the ball. Sent when it changes; null when they have gone home. */
+  'gaa:crowd': { position: THREE.Vector3; hush: 'easy' | 'still' | 'watch' | null };
+  /** `theirs`: an islander took it and she was in goal. */
+  'gaa:score': { position: THREE.Vector3; kind: 'point' | 'two' | 'goal' | 'wide' | 'saved'; theirs?: boolean };
+  /** Road bowling: the iron leaves her hand, hits the road, runs on it (every tenth of a second while it does) and stops. */
+  'bowls:throw': { position: THREE.Vector3; power: number };
+  'bowls:bounce': { position: THREE.Vector3; speed: number };
+  'bowls:roll': { position: THREE.Vector3; speed: number; road: boolean };
+  'bowls:home': { position: THREE.Vector3; throws: number; record: boolean };
+  /** Step dancing: a hard shoe on the half-door, when a step lands, and the end of a dance, 0..1. */
+  'dance:tap': { position: THREE.Vector3; step: 1 | 2 | 3 | 4; true: boolean };
+  'dance:done': { position: THREE.Vector3; share: number; best: boolean };
+  /** One of the people who came back says a line. The sound of it is made to fit the text; `position` may go on moving. */
+  'folk:say': { who: PersonId; text: string; position: THREE.Vector3 };
+  /** Sea fishing. `out` is line being taken, otherwise she is winding it in; sent about eight times a second. */
+  'fish:cast': { position: THREE.Vector3; power: number };
+  'fish:plop': { position: THREE.Vector3; size: number };
+  'fish:nibble': { position: THREE.Vector3 };
+  'fish:bite': { position: THREE.Vector3 };
+  'fish:hook': { position: THREE.Vector3 };
+  /** The currach race: a press in time with the stroke (1 is perfect), a bad miss, and home. */
+  'row:catch': { position: THREE.Vector3; quality: number };
+  'row:crab': { position: THREE.Vector3 };
+  'row:finish': { position: THREE.Vector3; won: boolean };
+  /** The Pattern Day board has come up, with this many games done. */
+  'pattern:board': { done: number; total: number };
+  /** Bosun has dug something up. */
+  'find:up': { position: THREE.Vector3 };
+  'fish:reel': { position: THREE.Vector3; out: boolean; tension: number };
+  'fish:lost': { position: THREE.Vector3; snapped: boolean };
+  'fish:land': { position: THREE.Vector3; kind: string; kg: number; record: boolean };
+  /** The Púca's ride: taken hold of, a fairy light ridden through or missed, thrown, and back where it began. */
+  'puca:take': { position: THREE.Vector3 };
+  'puca:light': { position: THREE.Vector3; index: number; clean: boolean; streak: number };
+  'puca:miss': { position: THREE.Vector3 };
+  'puca:thrown': { position: THREE.Vector3; wet: boolean };
+  'puca:home': { position: THREE.Vector3; best: boolean };
+  /** A place's Irish name has come up in big letters. */
+  'place:named': { position: THREE.Vector3 };
+  /** The shutter. `kind` is the animal that went into the album, if any; `first` when its page was empty. */
+  'photo:taken': { kind: SightKind | null; first: boolean };
+  /** Any of the games has been played to its end: what it was worth out of 100, and how it is told. */
+  'sport:result': { id: string; score: number; note: string; /** How a race was run, for a friend to race against: src/race/chase.ts. */ run?: string };
+  /** Something worth a film begins and ends. `label` is the button that keeps it. */
+  'film:roll': Record<string, never>;
+  'film:cut': { what: string; label: string };
+  /** Everybody watching at once: a cheer or a groan from a crowd of `size` (0 a few, 1 some hundreds) round about `position`. */
+  'crowd:roar': { position: THREE.Vector3; size: number; mood: 'joy' | 'woe' };
+  /** She crosses the line at the end of the pony race. */
+  'race:finish': { position: THREE.Vector3; won: boolean };
+  /** A shepherd's whistle from the handler. */
+  'trial:whistle': { command: 'come by' | 'away' | 'walk up' | 'lie down' | 'home'; position: THREE.Vector3 };
+  /** The background session starts a tune, such as The Kesh, a jig. */
+  'music:tune': { name: string; kind: string };
+  /** Something at a place was used: a rag tied at the well, a knock at the pub. */
+  'place:used': { kind: VisitId; position: THREE.Vector3 };
+  /** The keepers' session outside the pub, after the last lamp. */
+  'session:start': { position: THREE.Vector3; players?: SessionPlayers };
+  'session:stop': Record<string, never>;
+  /** The pub door, as she takes hold of it. */
+  'pub:in': { position: THREE.Vector3 };
+  'pub:out': { position: THREE.Vector3 };
+  /** Audio: each beat of the session, for feet and bows. `strength` 0..1, strongest at the start of a bar. */
+  'music:beat': { bar: number; beat: number; strength: number; playing?: readonly string[] };
+  /** The currach. `stroke` is each time the blades bite; `effort` 0..1. */
+  /** The call-out: the bell on the pier, a flare going up, a whistle blown by somebody in the water, one of them hauled in, and back at the pier. */
+  /** Midnight on Christmas Eve: one small bell, over the water. */
+  'nollaig:bell': { position: THREE.Vector3 };
+  'callout:bell': { position: THREE.Vector3 };
+  'callout:flare': { position: THREE.Vector3 };
+  'callout:whistle': { position: THREE.Vector3 };
+  'callout:saved': { position: THREE.Vector3; who: string };
+  /** The lifeboat has got to one of them first. */
+  'callout:gone': { position: THREE.Vector3; who: string };
+  'callout:home': { position: THREE.Vector3; saved: number };
+  /** Wren Day, at a door. While `on`, the tune has stopped dead. */
+  'wren:hush': { on: boolean };
+  'wren:knock': { position: THREE.Vector3 };
+  'wren:cheer': { position: THREE.Vector3; size: number };
+  'wren:caught': { position: THREE.Vector3 };
+  'boat:launch': { position: THREE.Vector3 };
+  'boat:stroke': { position: THREE.Vector3; effort: number };
+  'boat:land': { position: THREE.Vector3 };
+  /** A lobster pot has come up. `found` is false if it was lifted before. */
+  'boat:pot': { position: THREE.Vector3; index: number; found: boolean };
+  'player:splash': { position: THREE.Vector3 };
+  'weather:change': { storm: number };
+  'weather:lightning': { position: THREE.Vector3; strength: number };
+  'wildlife:call': { kind: string; position: THREE.Vector3 };
+  'finale:start': Record<string, never>;
+  'finale:sunrise': Record<string, never>;
+  'ui:click': Record<string, never>;
+  /** The swans on the lough: they start to sing, she whistles and is answered, they turn, and the bell that turns them back. */
+  'lir:song': { position: THREE.Vector3; stage: 'call' | 'gather' | 'turn' | 'after' };
+  /** The player whistles the three notes. Calls the dog. Audio plays it. */
+  'player:whistle': { position: THREE.Vector3 };
+  /** Audio: a whistle landed in the tune's three empty beats before the ending. The island answers. */
+  'whistle:answered': Record<string, never>;
+  /** Core: all five are lit, cards read. Audio brings the whole round in, then emits ending:gap at the silence. */
+  'ending:round': Record<string, never>;
+  'ending:gap': Record<string, never>;
+  /** Audio: the player has whistled into the gap and the tune has come home. */
+  'ending:resolved': Record<string, never>;
+}
+
+export type Surface = 'sand' | 'grass' | 'rock' | 'wood' | 'water' | 'heather' | 'shingle';
+
+export interface Module {
+  object?: THREE.Object3D;
+  update(dt: number, state: GameState): void;
+  dispose(): void;
+}
+
+/* ---------- world ---------- */
+
+export type Collider =
+  | { kind: 'cylinder'; x: number; z: number; r: number; y0: number; y1: number }
+  | { kind: 'box'; x: number; z: number; hx: number; hz: number; yaw: number; y0: number; y1: number };
+
+/** `position` is where the player stands to use the thing; `yaw` is the way they then face. */
+export interface Spot {
+  position: THREE.Vector3;
+  yaw: number;
+}
+
+export interface LighthouseSite extends Spot {
+  id: LightId;
+  /** Centre of the tower at ground level. */
+  base: THREE.Vector3;
+  /** Centre of the lamp. */
+  lamp: THREE.Vector3;
+  /** Outside the lamp room; the player stands here when they leap off to glide. */
+  gallery: Spot;
+  /** Tower radius at the ground, metres. */
+  radius: number;
+}
+
+export interface Sites {
+  /** Beach where the game opens, facing inland. */
+  landing: Spot;
+  /** In play order: strand, moor, cliff, tide, summit. */
+  lighthouses: LighthouseSite[];
+  /** Stone fire bowls. [0] is the driftwood fire at the landing. `bowl` is where the flame sits. */
+  braziers: (Spot & { bowl: THREE.Vector3 })[];
+  /** Ten places where a small find rests, in the order a player tends to meet them. */
+  pages: Spot[];
+  /** Three buried lens shards on the moor. Bare turf; the dog digs here. */
+  shards: Spot[];
+  /** Four singing stones in a ring on the shore facing the tide light. `top` is the ringing part. */
+  chimes: (Spot & { top: THREE.Vector3 })[];
+  /** Headland edge from which the player glides across to the cliff light. */
+  launch: Spot;
+  /** Walkable routes: landing > strand > moor > launch, moor > chimes, chimes > tide (seabed), chimes > summit. */
+  paths: { from: string; to: string; points: THREE.Vector3[] }[];
+  /** The middle of the yard in front of the pub, facing away from its door. */
+  cottage?: Spot;
+  /** Basalt columns running out to sea: where the trail arrives, `yaw` outwards, the last dry one, and the top of the stack. */
+  causeway?: Spot & { tip: THREE.Vector3; crag: THREE.Vector3 };
+  /** The passage tomb: before its door, `yaw` inwards, and the middle of its chamber. The sun just risen reaches it. */
+  tomb?: Spot & { chamber: THREE.Vector3 };
+  /** A lough in the mountain: `radius` is open water every way from `centre`, `shore` where the trail comes down to it, `fall` the foot of its waterfall. */
+  lough?: { centre: THREE.Vector3; radius: number; level: number; shore: Spot; fall: THREE.Vector3 };
+  /** A cave in the sea cliff, only to be rowed into: the middle of its mouth at the waterline (`yaw` the way in), the middle of its chamber, and where she steps out, facing the carving. Its floor is in `heightAt` only while she is near it and low down, so nothing should measure it at the start. */
+  cave?: { mouth: Spot; middle: THREE.Vector3; beach: Spot; radius: number; level: number };
+  /** The Gaelic pitch: middle of the field, `yaw` along its length towards the main goal. Level, short grass, nothing growing on it. */
+  pitch?: Spot & { length: number; width: number };
+}
+
+export type Biome = 'sea' | 'beach' | 'meadow' | 'moor' | 'rock' | 'cliff' | 'summit' | 'seabed';
+
+export interface World extends Module {
+  sites: Sites;
+  colliders: Collider[];
+  /** Ground height in metres, matching the drawn mesh within 5 cm. Must be cheap: called hundreds of times a frame. */
+  heightAt(x: number, z: number): number;
+  biomeAt(x: number, z: number): Biome;
+  surfaceAt(x: number, z: number): Surface;
+  /** How far into the sea cave a place is, 0 outside .. 1. */
+  inCave?(x: number, z: number): number;
+  /** Where a brazier has been lit. */
+  setBrazier(index: number, lit: boolean): void;
+  /** Make a singing stone glow, 0..1 (the core animates it). */
+  setChimeGlow(index: number, glow: number): void;
+  /** Direction of the sun or moon and its colour, for the core's light shafts. */
+  sky: { sunDirection: THREE.Vector3; sunColor: THREE.Color; fogColor: THREE.Color };
+}
+
+/* ---------- the Gaelic pitch (src/gaa) ---------- */
+
+/** Football and hurling practice. The core calls it, and hands over the player and the camera while `active`. */
+export interface Sport extends Module {
+  /** Whatever stands about for it, which stops walkers too. */
+  colliders: Collider[];
+  /** True from taking it up until it ends. The core stops walking, jumping and following. */
+  active: boolean;
+  /** Starts at once, for someone who came straight from the title. `how` is a short way of playing it, on Pattern Day. */
+  begin?(how?: string): void;
+  /** Race against this run from now on, or against her own best again. */
+  chase?(run: string | null): void;
+  /** What E would do here, or null. Asked every frame while not active. */
+  prompt(position: THREE.Vector3): string | null;
+  /** E was pressed while `prompt` gave a label. */
+  use(): void;
+  /** Called every frame while active, before update. It reads the input, moves state.player and ends itself. */
+  play(dt: number, input: Input): void;
+  /** Camera while active: fills both and returns the field of view. */
+  camera(dt: number, position: THREE.Vector3, target: THREE.Vector3): number;
+  /** Anything else, such as leaving through a menu or a scene starting. */
+  stop(): void;
+}
+
+/** The pitch and its goals. */
+export type Gaa = Sport;
+
+/** Something to take up on the island for its own sake, with a place, a prompt and a button on the title. */
+export interface Pastime {
+  /** Also the title button's id. */
+  id: string;
+  /** The title button, after "Or go straight to". */
+  label: string;
+  sport: Sport;
+  position: THREE.Vector3;
+  /** How far from `position` its prompts can show. */
+  radius: number;
+  /** Where the title sets her down. */
+  start: { x: number; z: number; yaw: number };
+  /** The hour when they come straight from the title, 0..1, and how many lamps are lit by then. */
+  hour: number;
+  lit?: number;
+  /** Prompts with a higher rank win. The pitch is 3, a place to sit 2. */
+  rank?: number;
+  /** Its name on the chart, unless the chart draws it already. */
+  chart?: string;
+  /** Its prompts also show to someone on a pony. */
+  mounted?: boolean;
+}
+
+/* ---------- life ---------- */
+
+export type DogCommand =
+  | { do: 'follow' }
+  /** Run ahead in stages toward `to`, waiting and looking back so the player can keep up. */
+  | { do: 'lead'; to: THREE.Vector3 }
+  /** Go to `at`, sniff, dig for about two seconds, then emit dog:dig. */
+  | { do: 'dig'; at: THREE.Vector3 }
+  | { do: 'sit'; at?: THREE.Vector3; yaw?: number }
+  | { do: 'howl' }
+  /** Keep goal: stand at `at` facing `yaw` and shuffle across to stay in line with `ball`, which the caller keeps up to date. */
+  | { do: 'guard'; at: THREE.Vector3; yaw: number; ball: THREE.Vector3 }
+  /** Spring so that his chest reaches `at` in `seconds`, then land, get up and go back on guard. */
+  | { do: 'dive'; at: THREE.Vector3; seconds: number }
+  /** Run after `ball`, pick it up and bring it to `to`, both kept up to date by the caller. Emits dog:pickup and dog:drop. */
+  | { do: 'fetch'; ball: THREE.Vector3; to: THREE.Vector3 }
+  | { do: 'pet' }
+  /** Working sheep: go to `at` with his eye on `eye`, at `pace` metres a second, 0 to lie down. The caller keeps all three up to date. */
+  | { do: 'herd'; at: THREE.Vector3; eye: THREE.Vector3; pace: number }
+  /** Curled in the player's satchel while gliding. */
+  | { do: 'ride' };
+
+export interface Pony {
+  readonly position: THREE.Vector3;
+  yaw: number;
+}
+
+/** A pony with the keeper on its back. The core writes where it goes before each life.update; life animates the rest. */
+export interface Ride {
+  readonly position: THREE.Vector3;
+  yaw: number;
+  /** Metres a second along yaw; negative backs up. */
+  speed: number;
+  grounded: boolean;
+  velocityY: number;
+  /** Where the keeper sits. Read only. */
+  readonly seat: THREE.Vector3;
+  /** Climb down. Returns a clear spot beside the pony. */
+  dismount(): THREE.Vector3;
+}
+
+export interface Ponies {
+  /** The rideable pony within reach, if any. */
+  near(position: THREE.Vector3, reach?: number): Pony | null;
+  /** Climbs on, over about 0.9 seconds. */
+  mount(pony: Pony): Ride;
+}
+
+export interface Life extends Module {
+  readonly ponies: Ponies;
+  readonly people?: People;
+  /** A rower in each of the two other boats of the currach race. Nobody is made until the first `set`. */
+  crews?: { set(i: 0 | 1, boat: Afloat): void; clear(): void };
+  /** A stick or a ball to throw for him, in her left hand until it is thrown. */
+  readonly toy?: {
+    /** Live. */
+    readonly position: THREE.Vector3;
+    readonly state: 'none' | 'hand' | 'air' | 'ground' | 'water' | 'mouth';
+    readonly kind: 'stick' | 'sliotar';
+    /** 0..1 how far back her arm is. */
+    charge: number;
+    /** Seconds since the arm came over, or -1. */
+    readonly tossed: number;
+    take(kind?: 'stick' | 'sliotar'): void;
+    throw(yaw: number, power: number): void;
+    /** He finds one a few metres off and brings it. False if there is no good ground. */
+    offer(state: GameState): boolean;
+    /** Lying within reach, and he has finished with it. */
+    near(at: THREE.Vector3): boolean;
+    clear(): void;
+  };
+  command(command: DogCommand): void;
+  /** Put the dog somewhere at once, for the opening and for scenes. */
+  placeDog(position: THREE.Vector3, yaw: number): void;
+  /** The five keepers playing outside the pub. `spot` is the middle of the yard, facing away from the door. */
+  session?(spot: Spot, on: boolean): SessionPlayers | null;
+  /** Where a ball sits in his mouth. */
+  dogMouth?(out: THREE.Vector3): THREE.Vector3;
+  /** The sheep of the trial, moved by it. `graze` 0..1 is how far down their heads are. */
+  flock?: { set(i: number, x: number, z: number, yaw: number, speed: number, graze: number): void; clear(): void };
+  /** Three ponies with riders up, for the race on the strand. Nothing is made until the first `set`. */
+  racers?: { set(i: number, x: number, z: number, yaw: number, speed: number): void; clear(): void };
+  /**
+   * Calls back for every animal that can be seen now, near enough to matter (about 150 m; whales 400 m).
+   * `middle` is the middle of its body and is reused, `size` its largest dimension in metres. Used by the camera and its album.
+   */
+  sights?(each: (kind: SightKind, middle: THREE.Vector3, size: number) => void): void;
+  /** The four on the lough. `list` holds live positions. */
+  swans?: {
+    readonly list: readonly { position: THREE.Vector3; yaw: number }[];
+    /** Necks up, bills open. */
+    sing(on: boolean): void;
+    /** They fly in and settle close round this point on the water, facing the shore. Null lets them go. */
+    come(to: THREE.Vector3 | null): void;
+    /** 0 swans, 1 four children standing in the water. The core moves it. */
+    turned: number;
+  };
+  /** World position of the lantern's flame; the core puts the light there. */
+  lanternPosition(out: THREE.Vector3): THREE.Vector3;
+}
+
+/** The eight who come over once the lamps can be seen from the mainland (src/story/people.ts). They work, walk and wave by themselves. */
+export interface People {
+  /** Everyone, in the order of the story. `here` once they have come and can be met; `position` is theirs, and moves. */
+  readonly list: readonly { id: PersonId; position: THREE.Vector3; yaw: number; here: boolean }[];
+  /** How many lamps are lit, at the start and whenever it changes. Who has come depends on it. Nobody pops in where she can see. */
+  lit(count: number): void;
+  /** Leaves off work and turns to her, until somebody else or nobody (null) is being talked to. */
+  talk(id: PersonId | null): void;
+  /** Hands and head, for as long as a line of theirs is up. */
+  speak(id: PersonId, seconds: number): void;
+  /** Hands one of them over, to be placed and posed by somebody else until `back`. Null if they have not come, or are busy. */
+  borrow?(id: PersonId): Borrowed | null;
+  /** Tadhg against Bosun, on foot. `done` when both are there. */
+  race?(to: THREE.Vector3, done: () => void): void;
+  /** The ewe Packie is short of: where she strayed to, and whether she is coming along behind the dog. Null `at` puts her away. */
+  ewe?: { position: THREE.Vector3; stray(at: THREE.Vector3 | null): void; lead(on: boolean): void };
+}
+
+export interface Borrowed {
+  readonly rig: Rig;
+  /** Against the keeper's own height. */
+  readonly tall: number;
+  /** Every frame: where they stand now, once the bones are set. */
+  stand(at: THREE.Vector3, yaw: number, dt: number): void;
+  back(): void;
+}
+
+/** The animals the album has a page for. */
+export type SightKind =
+  | 'dog' | 'sheep' | 'pony' | 'donkey' | 'deer' | 'goat' | 'fox' | 'hare' | 'seal' | 'crab'
+  | 'puffin' | 'gannet' | 'gull' | 'eagle' | 'owl' | 'dolphin' | 'whale' | 'shark' | 'otter' | 'swallow' | 'swan';
+
+/* ---------- audio ---------- */
+
+export interface Audio extends Module {
+  /** Call from a click or tap. */
+  start(): Promise<void>;
+  setVolume(master: number, music: number, effects: number): void;
+  /** The four stones' notes, also used when the island sings the tune. index 0..3. */
+  playChime(index: number, position: THREE.Vector3): void;
+  /** Duck everything for a scene, 0 normal .. 1 silent. */
+  setDuck(amount: number): void;
+  /** Everything she can hear, as a stream to record. Null before the first press. */
+  stream(): MediaStream | null;
+}
+
+/* ---------- story ---------- */
+
+/** What there is to say in O'Malley's. */
+export interface PubWords {
+  first: StoryLine[];
+  again: StoryLine[];
+  leave: StoryLine[];
+  map: StoryLine[];
+  dresser: StoryLine[];
+  fire: StoryLine[];
+  /** Before the ending, and after it. */
+  bar: { before: StoryLine[]; after: StoryLine[] };
+  sit: StoryLine[];
+  /** In the order of the state's lights: before that lamp is lit, and after. */
+  portraits: { name: string; before: StoryLine[]; after: StoryLine[] }[];
+  /** Other ways of saying each, for the second visit and the tenth. `After` is after the ending. */
+  more?: PubMore;
+}
+
+export interface PubMore {
+  /** Coming in before any lamp is lit, when there was no music on the road. */
+  early: StoryLine[][];
+  again: StoryLine[][];
+  enterAfter: StoryLine[][];
+  leaveEarly: StoryLine[][];
+  leave: StoryLine[][];
+  leaveAfter: StoryLine[][];
+  map: StoryLine[][];
+  dresser: StoryLine[][];
+  fire: StoryLine[][];
+  barBefore: StoryLine[][];
+  barAfter: StoryLine[][];
+  sit: StoryLine[][];
+  sitAfter: StoryLine[][];
+  /** A sixth nail on the wall, lower than the rest. Nothing hangs on it until the end. */
+  nail: { before: StoryLine[]; after: StoryLine[] };
+}
+
+export interface StoryLine {
+  text: string;
+  /** Seconds on screen. */
+  hold?: number;
+  /** Whose it is, when it isn't hers. Goes in front of it. */
+  who?: string;
+  /** As it comes up, and as it goes. */
+  shown?: () => void;
+  gone?: () => void;
+}
+
+export type BeatId =
+  | 'opening' | 'whistle' | 'dog-found' | 'first-flame' | 'flame-lost'
+  | 'strand-door' | 'strand-lit' | 'first-glide'
+  | 'moor-door' | 'shard-1' | 'shard-2' | 'shard-3' | 'moor-lit'
+  | 'cliff-launch' | 'cliff-missed' | 'cliff-door' | 'cliff-lit'
+  | 'chimes-found' | 'chimes-wrong' | 'tide-turned' | 'tide-door' | 'tide-lit'
+  | 'summit-climb' | 'summit-door' | 'summit-gather' | 'gap' | 'sunrise' | 'after';
+
+/** Small things she remarks on, once each, when she meets them. */
+export type AsideId =
+  | 'wreck' | 'sheep' | 'seal' | 'hare' | 'puffin' | 'dolphin' | 'whale' | 'heather' | 'high' | 'swim' | 'rain' | 'idle' | 'dusk' | 'wall' | 'fire' | 'thorn'
+  | 'pitch' | 'point' | 'two' | 'goal' | 'wide' | 'saved'
+  | 'ride' | 'gallop' | 'pony' | 'stag' | 'deer' | 'goat' | 'fox' | 'eagle' | 'owl' | 'grove' | 'otter' | 'swallow' | 'lough'
+  | 'album' | 'albumFull' | 'afloat' | 'offshore' | 'shark' | 'seals' | 'rainbow';
+
+/** Where each instrument of the session is. */
+export interface SessionPlayers {
+  fiddle: THREE.Vector3;
+  flute: THREE.Vector3;
+  concertina: THREE.Vector3;
+  bodhran: THREE.Vector3;
+  pipes: THREE.Vector3;
+}
+
+export type VisitId = 'well' | 'ogham' | 'pub' | 'sit' | 'castle' | 'currach';
+
+export interface Card {
+  title: string;
+  text: string;
+  /** Strokes of an SVG on a 120 by 90 sheet, drawn in ink above the words. Ours only: it is not escaped. */
+  art?: string;
+  /** Who wrote it and when, e.g. "Peg Gannon, the Blind Light". */
+  from?: string;
+}
+
+/** Words for the currach and the five lobster pots round the coast. */
+export interface BoatWords {
+  /** The first time out. */
+  launch: StoryLine[];
+  /** Exactly five, in the order she lifts them, wherever she starts. */
+  pots: { id: PotId; name: string; lines: StoryLine[] }[];
+  all: StoryLine[];
+  /** A long way out. */
+  far: StoryLine[];
+}
+export type PotId = 'crab' | 'boot' | 'sliotar' | 'lobster' | 'bottle';
+
+export interface Story {
+  tagline: string;
+  lightNames: Record<LightId, string>;
+  dogName: string;
+  /** Optional finds: exactly ten, in the order of `sites.pages`. */
+  pages: (Card & { id: string })[];
+  /** Shown when a light is lit: the keeper's own page, then the watch book page for that count. */
+  keeperCards: Record<LightId, Card>;
+  /** Exactly five, by how many lights are lit (1st..5th). */
+  watchCards: Card[];
+  /** The line the player writes at the very end: "All in." */
+  lastCard: Card;
+  beats: Record<BeatId, StoryLine[]>;
+  /** One to three ways of saying each. */
+  asides?: Partial<Record<AsideId, StoryLine[][]>>;
+  /** What she says when she does something at a place. Several variants each. */
+  visits?: Partial<Record<VisitId, StoryLine[][]>>;
+  boat?: BoatWords;
+  /** The race on the strand: at the line, and coming home first or not. */
+  race?: { ready: StoryLine[]; won: StoryLine[]; lost: StoryLine[] };
+  /** The sheepdog trial: all five in the pen, or the time gone. */
+  trial?: { penned: StoryLine[]; late: StoryLine[] };
+  lir?: LirWords;
+  /** Inside the pub. */
+  pub?: PubWords;
+  /** The four-note tune as stone indexes, for this seed. */
+  tune(rng: Rng): number[];
+  /** Short lines for the end card. */
+  ending: string[];
+}

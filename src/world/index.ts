@@ -51,6 +51,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     paths: s.paths.map((p) => ({ from: p.from, to: p.to, points: p.points.map(v3) })),
   };
   if (s.field) (sites as Sites & { field?: Spot }).field = spot(s.field);
+  if (s.alley) sites.alley = spot(s.alley);
   if (s.cottage) (sites as Sites & { cottage?: Spot }).cottage = spot(s.cottage);
   if (s.causeway) Object.assign(sites, { causeway: { ...spot(s.causeway), tip: v3(s.causeway.tip), crag: v3(s.causeway.crag) } });
   if (s.tomb) Object.assign(sites, { tomb: { ...spot(s.tomb), chamber: v3(s.tomb.chamber) } });

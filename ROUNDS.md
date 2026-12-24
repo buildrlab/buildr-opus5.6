@@ -108,3 +108,6 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 102 | Changing her coat meant picking from a menu. | There are pegs by the door in the pub, and you see her in each coat as you try it. |
 | 103 | You could keep a picture, but not a moment. | "Film it" in photo mode makes an eight-second video, and you can keep a film of a goal after its replay. |
 | 104 | The cliffs were only something to look at. | There's a sea cave to row into. At night the water lights up blue under the oars, and there's something very old on the back wall. |
+| 105 | There was football and hurling, but no handball. | An old concrete alley near the village, and one against one, first to seven. Hit it as the ring closes, and go low into the corner for the butt. |
+| 106 | St Stephen's Day had only two straw hats and a tune. | The Wren, from 26 December to 6 January. Carry the holly bush to three doors with the straw boys behind you, and finish outside the pub. |
+| 107 | The two rival boats rowed in exactly the same time, like a machine. | One crew pulls long and slow, the other short and quick. |

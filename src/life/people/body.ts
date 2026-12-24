@@ -130,6 +130,18 @@ export class Body {
     this.phase = seed % 1;
   }
 
+  /** How far through a stride, 0..1: the left foot comes down at 0. */
+  get step(): number {
+    return this.phase;
+  }
+  /** A foot lifted while standing: which, and how high, 0..1. */
+  kick(S: 1 | -1, k: number): void {
+    this.kicking = S;
+    this.kicked = k;
+  }
+  private kicking: 1 | -1 = 1;
+  private kicked = 0;
+
   place(at: THREE.Vector3, yaw: number): void {
     this.folk.root.rotation.set(0, yaw, 0);
     this.at.copy(at);
@@ -296,6 +308,11 @@ export class Body {
       );
       ank.x += Math.sin(fy) * slide;
       ank.z += Math.cos(fy) * slide;
+      if (this.kicked > 0 && this.kicking === S && this.go < 0.5) {
+        ank.y += 0.3 * this.kicked;
+        ank.z += 0.13 * this.kicked;
+        ank.x *= 1 - 0.3 * this.kicked;
+      }
       pole.set(now.knees.x * S + Math.sin(fy) * 0.6, now.knees.y, now.knees.z);
       figure.foot(S, ank, pole, e2.set(a, fy, 0, 'YXZ'));
       folk.rig.get(S > 0 ? 'toeL' : 'toeR').rotation.x = a > 0 && f.up < 0.01 ? -a * 0.85 : 0;
