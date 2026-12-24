@@ -8,6 +8,8 @@ import { Chase, gapText } from './chase';
 import { findCourse, type Course, type Mark } from './course';
 import { clock, Hud } from './hud';
 import { dress, GATE } from './look';
+import { pick, Throng, type Seat } from '../gaa/throng';
+import { insideCollider } from '../life/nav';
 
 export interface Deps {
   state: GameState;
@@ -108,8 +110,36 @@ class Race implements Sport {
     }
     this.active = true;
     this.hud.show(true);
+    this.gather();
     this.lineUp();
     if (words) say(words.ready);
+  }
+
+  private throng: Throng | null = null;
+  /** The island comes down to the strand for it, and stands along the straight on either side of the line. */
+  private gather(): void {
+    if (!this.throng) {
+      const { ctx, course, deps: { world } } = this;
+      const seats: (Seat & { worth: number })[] = [];
+      const [here, middle]: Mark[] = [{ x: 0, z: 0, yaw: 0 }, { x: 0, z: 0, yaw: 0 }];
+      for (let i = 0; i < 520; i++) {
+        // Beside the line, with the way round the front of it left open, or across from it beyond the way back:
+        // whichever of the two is dry.
+        const off = (i % 2 ? 1 : -1) * pick(i, 21) ** 1.4;
+        const s = i % 3 ? course.lap / 2 + off * 60 : Math.sign(off) * 13 + off * 55;
+        course.at(s, 5.7 + 3.4 * pick(i, 22) ** 1.6, here);
+        course.at(s, 0, middle);
+        const y = world.heightAt(here.x, here.z);
+        if (y < 0.5 || y > 6 || seats.some(({ at }) => Math.hypot(at.x - here.x, at.z - here.z) < 0.55)) continue;
+        if (world.colliders.some((c) => insideCollider(c, here.x, here.z, 0.5))) continue;
+        seats.push({ at: new THREE.Vector3(here.x, y, here.z), yaw: Math.atan2(middle.x - here.x, middle.z - here.z) + (pick(i, 23) - 0.5) * 0.7, worth: pick(i, 24) });
+      }
+      seats.sort((a, b) => a.worth - b.worth);
+      this.throng = new Throng(ctx, seats.slice(0, { low: 50, medium: 120, high: 210 }[ctx.quality]));
+      this.object.add(this.throng.object);
+    }
+    this.throng.fill(1);
+    this.throng.object.visible = true;
   }
 
   /** Everybody back behind the rope. */
@@ -335,7 +365,14 @@ class Race implements Sport {
   }
   private near = new THREE.Vector3();
 
-  update(): void {}
+  update(dt: number): void {
+    if (!this.throng?.object.visible) return;
+    const { position } = this.deps.state.player;
+    const { x, z } = this.course.at(0, 0, this.mark);
+    if (!this.active && Math.hypot(position.x - x, position.z - z) > 160) this.throng.object.visible = false;
+    const home = this.phase === 'home' || this.phase === 'over';
+    this.throng.update(dt, this.active && home && this.t < 6 ? [1, 0.7, 0.5, 0.45][this.finished - 1] : 0, 0, position);
+  }
 
   stop(): void {
     if (!this.active) return;
@@ -347,6 +384,7 @@ class Race implements Sport {
   }
 
   dispose(): void {
+    this.throng?.dispose();
     this.hud.dispose();
     this.wisp.dispose();
   }

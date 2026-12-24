@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { Ctx, GameState, World } from '../../core/types';
 import type { Rng } from '../../core/rng';
+import { PELTS } from './pelts';
 import { clamp, damp, smooth, wrapAngle, type BoneDef } from '../rig';
 import { Clay, withParts, type Shape } from './beasts';
 import { Herd } from './herds';
@@ -108,6 +109,7 @@ export class Otters extends Herd {
     private spray: Spray,
   ) {
     super(ctx, otter(ctx.quality === 'high' ? 0.0105 : ctx.quality === 'medium' ? 0.013 : 0.017), 3, rng, 'otter', 0.62, true, 0.9);
+    if (ctx.quality !== 'low') this.crowd.pelt(ctx.quality === 'high' ? 8 : 5, 0.0034, 9, PELTS.otter);
     if (!place) return;
     this.holt.copy(place.at);
     this.sea = place.sea;

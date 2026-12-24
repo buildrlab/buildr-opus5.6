@@ -2,6 +2,7 @@
  * The home crowd: a few islanders along the wall, with bunting and a banner. Everybody is one skinned mesh on one long
  * skeleton, so they cost a single draw call between them; the cloth is a second.
  */
+import { Gate } from './gate';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { smooth as soft } from '../core/math';
@@ -945,6 +946,7 @@ export class Supporters {
   private trash: { dispose(): void }[] = [];
   private time = 0;
   private made = false;
+  readonly gate: Gate;
 
   constructor(
     private ctx: Ctx,
@@ -954,6 +956,8 @@ export class Supporters {
     /** Which way the field lies. */
     private turned: number,
   ) {
+    this.gate = new Gate(ctx, shape, world, toWorld, WALL);
+    this.object.add(this.gate.object);
     this.object.name = 'supporters';
     this.object.visible = false;
   }
@@ -1084,6 +1088,7 @@ export class Supporters {
   /** They turn up when play begins, and stay until she is well away. */
   come(): void {
     if (!this.made) this.make();
+    this.gate.open();
     this.object.visible = true;
   }
 
@@ -1289,6 +1294,7 @@ export class Supporters {
     if (!playing && away > FAR) this.object.visible = false;
     if (!this.object.visible) return;
     this.time += dt;
+    this.gate.update(dt * pace, outcome);
     for (const f of this.fans)
       if (f === this.out?.fan) f.take(dt, this.time, this.out.taker);
       else if (this.team.has(f)) f.play(dt * pace, this.time, this.team.get(f)!.runner);
@@ -1304,6 +1310,7 @@ export class Supporters {
   }
 
   dispose(): void {
+    this.gate.dispose();
     for (const t of this.trash) t.dispose();
     this.object.removeFromParent();
   }

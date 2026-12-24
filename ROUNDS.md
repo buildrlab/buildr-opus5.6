@@ -95,3 +95,10 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 89 | A sliotar 200 metres off is too small to follow. | It's drawn bigger while it's in the air. |
 | 90 | The slate in the pub had no mark for the long puck. | Packie Gannon's is up there now, so it takes eight to win the cup. |
 | 91 | On some islands the stream ran back into its own lough and stood there as a slab. | It finds its way to the sea. |
+| 92 | The update before this one broke the Gaelic pitch, which opened on a black screen for about 15 minutes. | It opens again, and every game on the title screen is now opened before each update goes out. |
+| 93 | The sheep were smooth, like white soap. | Real wool that stands off them and stirs in the wind, finer black faces, and amber eyes with slots in them. |
+| 94 | So were the fox, the deer, the goats, the hares and the otters. | Fur, each to its own length. |
+| 95 | The pitch was empty but for the wall. | People come to watch, on banks round the goal, in your county's colours with flags. More of them come the more you score. |
+| 96 | On a wide screen the pitch's buttons sat over the ball. | They run down the left side, out of the way. |
+| 97 | Zooming the camera in on her in portrait mode went to her chest. | It finds her face. |
+| 98 | Nobody watched the strand race. | They line the dry side of the sand, jump as the ponies pass and wave to you. |

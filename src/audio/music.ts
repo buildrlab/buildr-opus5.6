@@ -83,6 +83,21 @@ const CLIMBED = 2.7;
 /** Slower than they'd go by themselves. They are being kind. */
 const GUEST_PACE: Record<GuestKind, number> = { jig: 0.82, reel: 0.8, polka: 0.86, hornpipe: 0.88 };
 
+/** The shape of the tune as whoever leads it plays it: a point to a beat, with the corners taken off. */
+function contour(piece: Piece, beat: number, from: number): { unit: number; high: number }[] {
+  const lead = piece.melody?.[0], notes = piece.notes.filter((n) => n.part === lead && n.line);
+  const at: number[] = [], pitch: number[] = [];
+  for (let u = from; u < piece.length; u += beat) {
+    let sum = 0, long = 0;
+    for (const n of notes) { const over = Math.min(u + beat, n.at + n.length) - Math.max(u, n.at); if (over > 0) { sum += n.midi * over; long += over; } }
+    if (!long && !pitch.length) continue;
+    at.push(u + beat / 2); pitch.push(long ? sum / long : pitch[pitch.length - 1]!);
+  }
+  const soft = pitch.map((p, i) => ((pitch[i - 1] ?? p) + 2 * p + (pitch[i + 1] ?? p)) / 4);
+  const low = Math.min(...soft), span = Math.max(1, Math.max(...soft) - low);
+  return at.map((unit, i) => ({ unit, high: (soft[i]! - low) / span }));
+}
+
 export class Music {
   private hum: Hum;
   private seats = new Map<Seat, { bus: GainNode; send: GainNode; pan: StereoPannerNode }>();
@@ -156,6 +171,7 @@ export class Music {
 
   private fade(seconds: number) {
     const now = this.mixer.ac.currentTime;
+    this.held = undefined;
     for (const v of this.sounding) { v.gain.cancelScheduledValues(now); v.gain.setTargetAtTime(0, now, seconds / 4); }
     this.sounding.clear();
     this.take = undefined;
@@ -233,6 +249,8 @@ export class Music {
     src.connect(fade).connect(this.seats.get(phrase.part)!.bus);
     const now = ac.currentTime + 0.003, begin = at - phrase.before;
     const late = Math.max(0, now - begin);
+    // Taken up in the middle of a note, it must not begin with a click.
+    if (from > 0 && at >= this.hushed) { fade.gain.setValueAtTime(0, Math.max(now, begin)); fade.gain.linearRampToValueAtTime(1, Math.max(now, begin) + 0.012); }
     src.start(Math.max(now, begin), from + late);
     this.sounding.add(fade);
     const entry = { phrase, at: at - from, src, fade };
@@ -249,6 +267,33 @@ export class Music {
       this.sounding.delete(a.fade); this.airing.delete(a);
       const from = Math.max(0, before - a.at);
       if (this.take && this.take.phrases.includes(a.phrase) && from < a.phrase.buffer!.duration - 0.1) this.air(a.phrase, a.at + missed + from, from);
+    }
+  }
+
+  /** Everybody has stopped dead, at this moment, with these phrases half played. */
+  private held: { at: number; phrases: { phrase: Phrase; at: number }[] } | undefined;
+
+  /** Stop in the middle of a note, and then go on from the middle of it. The clock stands still in between. */
+  hold(on: boolean) {
+    const { take: t, held } = this;
+    const now = this.mixer.ac.currentTime;
+    if (!t || on === !!held) return;
+    if (on) {
+      this.held = { at: now, phrases: [...this.airing].filter((a) => t.phrases.includes(a.phrase)).map(({ phrase, at }) => ({ phrase, at })) };
+      for (const g of this.sounding) { g.gain.cancelScheduledValues(now); g.gain.setTargetAtTime(0, now, 0.009); }
+      this.sounding.clear();
+      for (const a of this.airing) a.src.stop(now + 0.08);
+      this.airing.clear();
+      // Whatever had been handed out and not yet heard is handed out again.
+      while (t.next > 0 && t.start + t.piece.notes[t.next - 1]!.at * t.beat > now) t.next--;
+      return;
+    }
+    this.held = undefined;
+    const gone = now - held!.at;
+    t.start += gone;
+    for (const { phrase, at } of held!.phrases) {
+      const from = Math.max(0, held!.at - at + phrase.before);
+      if (from < phrase.buffer!.duration - 0.05) this.air(phrase, at + gone + from, from);
     }
   }
 
@@ -394,10 +439,10 @@ export class Music {
   }
   private hummed = 0;
 
-  private guest: { take?: Take; drive: number; players: number; decide: number; phrase: number; seat: { x: number; z: number } | null } | undefined;
+  private guest: { take?: Take; /** At somebody's door, on Wren Day. */ door?: boolean; drive: number; players: number; decide: number; phrase: number; seat: { x: number; z: number } | null } | undefined;
 
   /** The pub's own four, and a drum in somebody else's hands. */
-  guestSet(kind: GuestKind): Sitting | null {
+  guestSet(kind: GuestKind, door = false): Sitting | null {
     const all: Instrument[] = ['fiddle', 'flute', 'concertina', 'pipes'];
     if (this.busy || !all.every((p) => this.bank.note(p, 74)) || !this.bank.get('bodhran3')) return null;
     this.guest ??= { drive: 0, players: 1, decide: 0, phrase: 0, seat: null };
@@ -405,15 +450,16 @@ export class Music {
     const now = this.mixer.ac.currentTime;
     this.fade(0.8);
     const n = this.guestSets++;
-    const melody = all.map((_, i) => all[(i + n) % all.length]!);
-    const tunes = this.tunes(kind, kind === 'jig' || kind === 'reel' ? 2 : 1);
-    const piece = playSet(tunes, { band: { melody, drum: false, strings: false, harp: false, drones: true, reeds: false }, times: tunes.length > 1 ? 1 : 2, pace: GUEST_PACE[kind], guest: true }, this.rng);
+    const melody = door ? (['tin', 'fiddle'] as Instrument[]) : all.map((_, i) => all[(i + n) % all.length]!);
+    const tunes = door && kind === 'jig' ? [TUNES.find((t) => t.name === 'Hunt the Wren')!] : this.tunes(kind, !door && (kind === 'jig' || kind === 'reel') ? 2 : 1);
+    const piece = playSet(tunes, { band: { melody, drum: door, strings: false, harp: false, drones: true, reeds: false }, times: tunes.length > 1 ? 1 : 2, pace: door ? 0.92 : GUEST_PACE[kind], guest: true }, this.rng);
     this.begin(piece, now + 1.1);
-    Object.assign(guest, { take: this.take, players: 1, decide: 0, phrase: TIME[kind].bar * 4 });
-    this.yardTake = this.take;
+    Object.assign(guest, { take: this.take, door, players: door ? melody.length : 1, decide: 0, phrase: TIME[kind].bar * 4 });
+    // Out in the road they have nothing to do with anybody sitting outside the pub.
+    this.yardTake = door ? undefined : this.take;
     this.guestOrder = melody;
-    const width = TIME[kind].bar, downs = piece.pulses!.filter((p) => p.beat === 0);
-    return { kind, tunes: tunes.map((t) => t.name), width, second: 60 / piece.bpm, place: (u) => lilt(kind, u), from: width * 2, to: downs[downs.length - 1]!.at };
+    const width = TIME[kind].bar, line = contour(piece, TIME[kind].beat, width * 2), downs = piece.pulses!.filter((p) => p.beat === 0);
+    return { kind, tunes: tunes.map((t) => t.name), width, second: 60 / piece.bpm, place: (u) => lilt(kind, u), from: width * 2, to: downs[downs.length - 1]!.at, line };
   }
   private guestOrder: Instrument[] = [];
   private guestSets = 0;
@@ -435,12 +481,13 @@ export class Music {
     if (!t || t !== this.take) return null;
     // Coming back from a pause, the music has not moved yet but the clock has.
     const missed = Math.max(0, this.mixer.ac.currentTime - this.before - 0.3);
-    return (at - missed - t.start) / t.beat;
+    return ((this.held ? Math.min(at, this.held.at) : at - missed) - t.start) / t.beat;
   }
 
   /** Whether this note is heard: players come in and go out at the end of a line, never in the middle of one. */
   private guestHears(n: Note): boolean {
     const g = this.guest!;
+    if (g.door) return true;
     while (n.at >= g.decide - 0.5) {
       if (g.decide > 0) g.players = Math.max(1, Math.min(4, Math.floor(1 + g.drive * 3.6)));
       g.decide = g.decide ? g.decide + g.phrase : g.phrase * 1.5;
@@ -651,7 +698,7 @@ export class Music {
   /** Walk onto the pitch and somebody strikes up. */
   private match(dt: number, now: number) {
     // Too far down the road to hear them any more.
-    if (!this.inside && (this.indoors && this.indoors === this.take && this.pubAt > 75 || this.yard && this.yardTake && this.yardTake === this.take && this.yardAt > 95)) { this.fade(3); this.rest = now + 3; }
+    if (!this.inside && !this.guest && (this.indoors && this.indoors === this.take && this.pubAt > 75 || this.yard && this.yardTake && this.yardTake === this.take && this.yardAt > 95)) { this.fade(3); this.rest = now + 3; }
     this.matchFor = this.mood === 'match' || this.mood === 'pub' || this.mood === 'yard' || this.mood === 'sea' ? this.matchFor + dt : 0;
     if (this.guest || this.taken) return;
     if (this.matchFor < 1.5 || this.busy || this.quiet || this.galloping || this.flying) return;
@@ -856,7 +903,7 @@ export class Music {
     const { x, z } = state.player.position;
     const far = this.wasAt && Math.hypot(x - this.wasAt.x, z - this.wasAt.z) > 40;
     this.wasAt = { x, z };
-    if (!far || state.title || this.busy || this.quiet || this.taken) return;
+    if (!far || state.title || this.busy || this.quiet || this.taken || this.guest) return;
     this.galloping = false;
     this.left = undefined;
     // Unless somebody has just struck up for where she is now.
@@ -1106,7 +1153,7 @@ export class Music {
     // A hitch is not a pause: the phrases in the air carried everybody over it.
     if (this.before && missed > (this.airing.size ? 1.2 : 0)) {
       if (this.take) this.take.start += missed;
-      this.pickUp(this.before, missed);
+      if (this.held) this.held.at += missed; else this.pickUp(this.before, missed);
       this.rest += missed; this.nudgeAt += missed;
     }
     const dt = Math.min(0.1, Math.max(0, now - this.before));
@@ -1125,13 +1172,14 @@ export class Music {
     if (this.phase === 'answered' && now >= this.resolveAt) { this.phase = 'home'; this.events.emit('ending:resolved', {}); }
     this.hum.update(state, !this.take && !this.busy && !this.quiet);
     const t = this.take;
+    if (this.held) return;
     if (t) {
       const { notes, titles, session } = t.piece;
       const title = titles?.[t.named];
       if (title && session && now >= t.start + title.at * t.beat) { t.named++; this.events.emit('music:tune', { name: title.name, kind: t.piece.song ? 'song' : session === 'row' ? 'rowing song' : session }); }
       const { pulses } = t.piece;
-      if (t === this.yardTake && pulses) {
-        for (let p = pulses[t.pulse]; p && now >= t.start + p.at * t.beat; p = pulses[++t.pulse]) this.events.emit('music:beat', { bar: p.bar, beat: p.beat, strength: p.strength, playing: t === this.guest?.take ? p.playing.filter((who) => this.guestOrder.indexOf(who) < this.guest!.players) : p.playing });
+      if ((t === this.yardTake || t === this.guest?.take) && pulses) {
+        for (let p = pulses[t.pulse]; p && now >= t.start + p.at * t.beat; p = pulses[++t.pulse]) this.events.emit('music:beat', { bar: p.bar, beat: p.beat, strength: p.strength, playing: t === this.guest?.take && !this.guest.door ? p.playing.filter((who) => this.guestOrder.indexOf(who) < this.guest!.players) : p.playing });
       }
       while (t.next < notes.length) {
         const n = notes[t.next]!;
@@ -1171,6 +1219,7 @@ export class Music {
     if (this.company.update(state, time, Math.min(0.5, Math.max(0, time - this.leantAt)), this.take || this.mood === 'match' ? place : 'out')) this.onView(time);
     this.leantAt = time;
     let level = (1 - 0.1 * state.storm) * (this.galloping ? (this.slow > 1.5 ? 0.72 : 1) : this.mood === 'match' ? 0.85 : this.flying ? 0.84 : this.ceremony || state.lit === 0 ? 1 : 0.76);
+    if (this.guest?.door) level = 1.35;
     // Out in the gale they have to be heard over it, until everybody is found and it is only the way home.
     if (this.taken === 'sea') level *= this.saved + this.gone < 3 ? 1.85 : 1.25;
     if (place !== 'other') level *= 1 + 0.5 * this.company.swell;

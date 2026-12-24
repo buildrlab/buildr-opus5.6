@@ -1,7 +1,7 @@
 /** Shapes of the four-legged and the finned. All face +Z. */
 import * as THREE from 'three';
 import { clamp, smooth, type BoneDef } from '../rig';
-import { evenAxis, mirror, sculpt, smoothWeights, toGeometry, type Prim, type V3 } from '../sculpt';
+import { mirror, sculpt, smoothWeights, toGeometry, type Axis, type Prim, type V3 } from '../sculpt';
 
 type Colour = (x: number, y: number, z: number, n: THREE.Vector3, bone: string, out: THREE.Color) => void;
 export interface Shape {
@@ -37,12 +37,19 @@ export class Clay {
     colour: Colour,
     eyes: { at: V3; r: number }[],
     detail?: (x: number, y: number, z: number) => number,
+    /** A part worth finer clay than the rest, and how fine. */
+    fine?: { from: V3; to: V3; cell: number },
   ): Shape {
     const names = this.names;
     const parent = this.bones.map((b) => (b.parent === null ? -1 : names.indexOf(b.parent)));
+    const axis = (i: 0 | 1 | 2): Axis => ({
+      from: box[0][i],
+      to: box[1][i],
+      cell: (at) => (fine && at > fine.from[i] && at < fine.to[i] ? fine.cell : cell),
+    });
     const s = sculpt(
       this.prims,
-      { x: evenAxis(box[0][0], box[1][0], cell), y: evenAxis(box[0][1], box[1][1], cell), z: evenAxis(box[0][2], box[1][2], cell) },
+      { x: axis(0), y: axis(1), z: axis(2) },
       parent,
       1,
       detail,
@@ -124,7 +131,7 @@ const legs = (n: string, x: number, y: number, yk: number, z: number, body: stri
 const kneeFix = (b: BoneDef[]) => b;
 
 /** A blackface ewe, about 75 cm at the shoulder, with a dab of red raddle. */
-export function sheep(cell: number): Shape {
+export function sheep(cell: number, plain = false): Shape {
   const bones: BoneDef[] = [
     { name: 'body', parent: null, at: [0, 0.55, 0] },
     { name: 'neck', parent: 'body', at: [0, 0.66, 0.32] },
@@ -152,7 +159,8 @@ export function sheep(cell: number): Shape {
   const deep = new THREE.Color(0xb7a686);
   const face = new THREE.Color(0x1f1c1e);
   const red = new THREE.Color(0xb5432e);
-  return c.build(
+  const pale = new THREE.Color(0xcdc3b6);
+  const shape = c.build(
     [
       [-0.3, -0.02, -0.6],
       [0.3, 1.0, 0.72],
@@ -165,11 +173,25 @@ export function sheep(cell: number): Shape {
         o.copy(deep).lerp(wool, clamp(0.55 + 0.5 * n.y + 0.25 * Math.sin(x * 60) * Math.sin(z * 55 + y * 40)));
         if (Math.hypot(z + 0.2, y - 0.78) < 0.13) o.lerp(red, 0.75);
       }
-      if (b === 'head' && z > 0.62) o.setHex(0x4a4244);
+      // Every blackface has white about the muzzle and a blaze of it down the nose.
+      if (b === 'head' && z > 0.48) {
+        const white = Math.max(smooth(0.575, 0.605, z), smooth(0.828, 0.842, y + (z - 0.5) * 0.42) * smooth(0.03, 0.016, Math.abs(x)));
+        o.lerp(pale, white * 0.86);
+        if (z > 0.655 && y > 0.745) o.setHex(0x3a3032);
+      }
     },
-    [{ at: [0.056, 0.83, 0.52], r: 0.014 }],
-    (x, y, z) => (y > 0.3 && z < 0.44 ? 0.016 * Math.sin(x * 44 + y * 9) * Math.sin(y * 42 + 1) * Math.sin(z * 43 + x * 12) : 0),
+    [],
+    (x, y, z) => (y > 0.3 && z < 0.44 ? 0.009 * Math.sin(x * 31 + y * 9 + z * 7) * Math.sin(y * 37 + z * 13 + 1) + 0.008 * Math.sin(z * 53 + x * 29) * Math.sin(y * 24 - z * 11) : 0),
+    plain ? undefined : { from: [-0.17, 0.68, 0.42], to: [0.17, 0.92, 0.7], cell: cell * 0.45 },
   );
+  if (plain) return shape;
+  // Amber eyes with a slot across them, which is how a sheep sees most of the way round.
+  const eye = (size: V3, out: number) =>
+    [1, -1].map((side) => new THREE.SphereGeometry(1, 10, 7).scale(...size).rotateY(side * 0.95).translate(side * (0.059 + out), 0.829 + out * 0.3, 0.525 + out * 0.6));
+  const head = bones.findIndex((b) => b.name === 'head');
+  let g = withParts(shape.geometry, eye([0.0155, 0.0135, 0.009], 0), head, (_n, o) => o.setRGB(0.52, 0.27, 0.05));
+  g = withParts(g, eye([0.0095, 0.0036, 0.004], 0.0065), head, (_n, o) => o.setRGB(0.006, 0.005, 0.006));
+  return { bones, geometry: g };
 }
 
 /** A grey seal, just over two metres. */

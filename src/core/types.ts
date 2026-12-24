@@ -265,6 +265,11 @@ export interface GameEvents {
   /** The lifeboat has got to one of them first. */
   'callout:gone': { position: THREE.Vector3; who: string };
   'callout:home': { position: THREE.Vector3; saved: number };
+  /** Wren Day, at a door. While `on`, the tune has stopped dead. */
+  'wren:hush': { on: boolean };
+  'wren:knock': { position: THREE.Vector3 };
+  'wren:cheer': { position: THREE.Vector3; size: number };
+  'wren:caught': { position: THREE.Vector3 };
   'boat:launch': { position: THREE.Vector3 };
   'boat:stroke': { position: THREE.Vector3; effort: number };
   'boat:land': { position: THREE.Vector3 };

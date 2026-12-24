@@ -1195,6 +1195,7 @@ class Practice implements Gaa {
     add(this.tally, result);
     this.results.push(result);
     this.streak = scored ? this.streak + 1 : 0;
+    if (scored) this.crowd.gate.tell();
     this.showScore();
     this.hud.shout(result, this.streak >= 3 && result !== 'goal' ? `${result === 'two' ? 'Two points' : 'Over the bar'}\n${this.streak} in a row` : undefined);
     if (scored) this.pitch.raise(result === 'goal' ? 'green' : result === 'two' ? 'orange' : 'white', end);

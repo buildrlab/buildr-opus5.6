@@ -54,6 +54,11 @@
 [data-device='touch'] .g-bar { justify-content: start; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; pointer-events: auto; touch-action: pan-x; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); padding-right: 22px; }
 [data-device='touch'] .g-bar button { flex: none; }
 [data-device='touch'] .g-foot > * { min-width: 0; }
+/* With room to spare, down the side: the grass at her feet, the ball and the ring are all to be seen. */
+@media (min-width: 900px) and (min-height: 560px) {
+  #ui:not([data-device='touch']) .g-bar { position: absolute; left: var(--safe); bottom: 0; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 5px; }
+  #ui:not([data-device='touch']) .g-bar button { text-align: left; }
+}
 @media (max-width: 600px) {
   .g-wind { flex-direction: column; gap: 3px; font-size: 15px; }
   .g-title { font-size: 17px; }

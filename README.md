@@ -45,6 +45,7 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Draw another island.** Every name on the title screen makes a different island. Share the link and a friend lands on the same one.
 - **Unroll the chart.** Each island gets its own ink chart, which fills in as you light lamps and find things. You can keep a copy.
 - **Play Gaelic games.** There is a full pitch beside the second path, and a button on the title screen that goes straight to it. Football: frees off the ground, kicks from the hands, penalties and two-pointers. Hurling: frees, strikes from the hand, penalties and sideline cuts. Aim with the mouse or A and D, and a ring shows where the ball will go. Bosun keeps goal, and remembers your last corner.
+- **Draw a crowd.** People come to the pitch to watch, wearing your county's colours, and more of them come the more you score.
 - **Row out to sea.** Take the currach from the pier, with Bosun in the bow, and lift five lobster pots. Dolphins ride beside you, and a basking shark lives in the deep water.
 - **Race the currachs.** Out round the buoy and home against Sorcha and Colm. Pull as the ring closes: rowing in time beats rowing hard.
 - **Answer the call-out.** Once every light is lit, ring the bell on the pier. A gale is blowing and three people are in the water. The beams of your own lighthouses help you find them.

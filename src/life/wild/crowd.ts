@@ -74,6 +74,9 @@ float cNoise(vec3 x) {
 
 /** Metres within which animals cast shadows. */
 const NEAR = 24;
+/** How many wear wool at once. */
+const WOOLLY = 7;
+const far = new Float32Array(WOOLLY);
 
 const m = new THREE.Matrix4();
 const q = new THREE.Quaternion();
@@ -307,6 +310,201 @@ export class Crowd {
   }
   private shadeMat: THREE.Material | null = null;
 
+  private fleece: { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; layers: number; who: Float32Array; reach: number; most: number } | null = null;
+
+  /**
+   * Real wool on whoever is near: locks in thin shells over the pale parts of the coat,
+   * up to `long` metres deep. `base` can be a coarser cut of the same animal. Only the nearest few wear it, and it thins out with distance.
+   */
+  wool(base: THREE.BufferGeometry, layers: number, long: number, wind: { value: THREE.Vector3 }): void {
+    const geo = new THREE.InstancedBufferGeometry();
+    for (const k of Object.keys(base.attributes)) geo.setAttribute(k, base.attributes[k] as THREE.BufferAttribute);
+    geo.setIndex(base.index);
+    geo.instanceCount = 0;
+    const who = new Float32Array(WOOLLY);
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+    mat.customProgramCacheKey = () => `crowd-wool${layers}`;
+    mat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, { uBones: { value: this.tex }, uWho: { value: who }, uWind: wind, uLong: { value: long }, uGlow: this.glow });
+      sh.vertexShader = sh.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          uniform float uWho[${WOOLLY}];
+          uniform vec3 uWind;
+          uniform float uLong;
+          varying vec3 vRest;
+          varying float vShell;
+          varying float vDeep;
+          ${head.replace(/gl_InstanceID/g, `int(uWho[gl_InstanceID / ${layers}] + 0.5)`)}`,
+        )
+        .replace('#include <beginnormal_vertex>', 'mat4 cm = crowdMatrix(); vec3 objectNormal = normalize(mat3(cm) * normal);')
+        .replace(
+          '#include <begin_vertex>',
+          `vRest = position;
+          vShell = float(gl_InstanceID % ${layers} + 1) / ${layers.toFixed(1)};
+          vec3 skin = (cm * vec4(position, 1.0)).xyz;
+          // Not on the legs, nor on the face however white it is.
+          vDeep = uLong * smoothstep(0.12, 0.45, color.r) * smoothstep(0.5, 0.45, position.z - max(0.0, 0.76 - position.y) * 0.8) * (1.0 - smoothstep(9.0, 15.0, distance(skin, cameraPosition)));
+          // It hangs by its own weight, more the further out it gets.
+          vec3 out3 = normalize(objectNormal + (vec3(0.0, -0.75, 0.0) + uWind * 0.02) * vShell);
+          vec3 transformed = skin + out3 * vDeep * vShell;`,
+        );
+      sh.fragmentShader = steady(sh.fragmentShader)
+        .replace(
+          '#include <common>',
+          `#include <common>
+          uniform vec3 uGlow;
+          varying vec3 vRest;
+          varying float vShell;
+          varying float vDeep;
+          ${noise}`,
+        )
+        .replace(
+          'diffuseColor.rgb *= clamp(vColor.rgb, 0.0, 1.0);',
+          `diffuseColor.rgb *= clamp(vColor.rgb, 0.0, 1.0);
+          {
+            if (vDeep < 0.002) discard;
+            // Locks: each has its own middle, and curls round it on the way out.
+            vec3 w = vRest + 0.012 * (vec3(cNoise(vRest * 21.0), cNoise(vRest * 21.0 + 9.0), cNoise(vRest * 21.0 + 18.0)) - 0.5);
+            float turn = vShell * 5.0;
+            vec3 g = w * vec3(46.0, 36.0, 46.0) + 0.24 * vec3(sin(turn), 0.0, cos(turn));
+            vec3 c = floor(g);
+            float best = 9.0;
+            float own = 0.0;
+            for (int i = 0; i < 27; i++) {
+              vec3 o = c + vec3(i % 3, (i / 3) % 3, i / 9) - 1.0;
+              float h = cHash(o);
+              float d = distance(g, o + 0.2 + 0.6 * vec3(h, fract(h * 57.3), fract(h * 113.7)));
+              if (d < best) { best = d; own = fract(h * 317.1); }
+            }
+            float px = length(fwidth(vRest)) * 220.0;
+            float fibre = mix(cNoise(vRest * 230.0 + vShell * 2.0), 0.5, clamp(px - 0.6, 0.0, 1.0));
+            float tall = 0.62 + 0.38 * own;
+            float keep = 0.86 - best - 0.52 * pow(vShell / tall, 1.6) + (fibre - 0.5) * 0.75;
+            if (vShell > tall || keep < 0.0) discard;
+            // Grey and greasy at the root, bleached by the weather at the tip.
+            diffuseColor.rgb *= mix(vec3(0.42, 0.37, 0.31), vec3(1.16, 1.13, 1.06), smoothstep(0.05, 0.95, vShell)) * (0.86 + 0.24 * own) * (0.86 + 0.28 * fibre);
+          }`,
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+          {
+            float edge = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+            totalEmissiveRadiance += uGlow * (diffuseColor.rgb * 0.4 + edge * edge * edge * vShell);
+          }`,
+        );
+    };
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.frustumCulled = false;
+    mesh.receiveShadow = this.mesh.receiveShadow;
+    this.mesh.add(mesh);
+    this.fleece = { mesh, geo, layers, who, reach: 16, most: WOOLLY };
+  }
+
+  /**
+   * A coat of fur on whoever is near, in thin shells. `long` says how many metres deep it is
+   * at each point of the resting body; `strand` is how far apart the hairs are, and `reach` how
+   * far off it has thinned to nothing. `from` can be a coarser cut of the same animal.
+   */
+  pelt(layers: number, strand: number, reach: number, long: (x: number, y: number, z: number) => number, from = this.geo as THREE.BufferGeometry): void {
+    const geo = new THREE.InstancedBufferGeometry();
+    for (const k of Object.keys(from.attributes)) geo.setAttribute(k, from.attributes[k] as THREE.BufferAttribute);
+    const { position: at, color, aHair } = from.attributes;
+    const deep = new Float32Array(at.count);
+    for (let i = 0; i < at.count; i++) {
+      // None on hooves, noses and eyes, which are nearly black, nor on hair that already hangs.
+      const bare = Math.max(color.getX(i), color.getY(i)) < 0.022 || (aHair && aHair.getX(i) > 0);
+      deep[i] = bare ? 0 : long(at.getX(i), at.getY(i), at.getZ(i));
+    }
+    geo.setAttribute('aDeep', new THREE.BufferAttribute(deep, 1));
+    const all = from.index!.array;
+    const kept: number[] = [];
+    for (let i = 0; i < all.length; i += 3)
+      if (deep[all[i]] > 0 || deep[all[i + 1]] > 0 || deep[all[i + 2]] > 0) kept.push(all[i], all[i + 1], all[i + 2]);
+    geo.setIndex(kept);
+    geo.instanceCount = 0;
+    const who = new Float32Array(WOOLLY);
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+    mat.customProgramCacheKey = () => `crowd-pelt${layers}/${strand}/${reach}/${this.bones}${this.coat}`;
+    mat.onBeforeCompile = (sh, renderer) => {
+      this.mat.onBeforeCompile(sh, renderer);
+      sh.uniforms.uWho = { value: who };
+      sh.vertexShader = sh.vertexShader
+        .replace(/gl_InstanceID/g, `int(uWho[gl_InstanceID / ${layers}] + 0.5)`)
+        .replace('#include <common>', `#include <common>\nuniform float uWho[${WOOLLY}];\nattribute float aDeep;\nvarying vec3 vPelt;\nvarying vec2 vStrand;`)
+        .replace(
+          '#include <project_vertex>',
+          `vPelt = position;
+          float shell = float(gl_InstanceID % ${layers} + 1) / ${layers.toFixed(1)};
+          float deep = aDeep * (1.0 - smoothstep(${(reach * 0.6).toFixed(1)}, ${reach.toFixed(1)}, distance(transformed, cameraPosition)));
+          vStrand = vec2(shell, deep);
+          // Combed towards the tail and the ground, more so at the tips.
+          vec3 comb = mat3(cm) * vec3(0.0, -0.45, -1.0);
+          transformed += normalize(normalize(objectNormal) * (1.1 - 0.5 * shell) + comb * (0.25 + 0.7 * shell)) * deep * shell * length(cm[0].xyz);
+          #include <project_vertex>`,
+        );
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPelt;\nvarying vec2 vStrand;').replace(
+        '#include <alphatest_fragment>',
+        `{
+          if (vStrand.y < 0.0006) discard;
+          vec3 g = vPelt / ${strand.toFixed(5)};
+          vec3 c = floor(g);
+          vec3 f = g - c;
+          float best = 9.0;
+          float own = 0.0;
+          for (int i = 0; i < 8; i++) {
+            vec3 o = vec3(float(i & 1), float((i >> 1) & 1), float(i >> 2)) * sign(f - 0.5);
+            float h = cHash(c + o);
+            vec3 j = o + 0.5 + (vec3(h, fract(h * 57.3), fract(h * 113.7)) - 0.5) * 0.6 - f;
+            float d = dot(j, j);
+            if (d < best) { best = d; own = fract(h * 317.1); }
+          }
+          float fine = clamp(1.4 - length(fwidth(vPelt)) / ${strand.toFixed(5)} * 0.8, 0.0, 1.0);
+          float tall = mix(0.5, 1.0, own);
+          float thick = mix(0.75, 0.18, vStrand.x / tall) + 0.32 - sqrt(best) * 0.95;
+          if (vStrand.x > tall || mix(0.8 - vStrand.x - 0.2 * own, thick, fine) < 0.0) discard;
+          diffuseColor.rgb *= mix(0.55, 1.16, smoothstep(0.0, 0.9, vStrand.x)) * mix(1.0, 0.8 + 0.4 * own, fine);
+        }
+        #include <alphatest_fragment>`,
+      );
+      if (!sh.fragmentShader.includes('float cHash')) sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vPelt;', noise + 'varying vec3 vPelt;');
+    };
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.frustumCulled = false;
+    mesh.receiveShadow = this.mesh.receiveShadow;
+    this.mesh.add(mesh);
+    this.fleece = { mesh, geo, layers, who, reach, most: 4 };
+  }
+
+  /** Works out who is near enough for the wool to show. */
+  private shear(): void {
+    const { who, geo, layers, mesh, reach, most } = this.fleece!;
+    let n = 0;
+    far.fill(reach * reach);
+    const rest = this.rest[0].y;
+    for (let i = 0; i < this.close; i++) {
+      const o = i * this.row;
+      const d = this.data;
+      const x = d[o + 1] * rest + d[o + 3] - this.eye.x;
+      const y = d[o + 5] * rest + d[o + 7] - this.eye.y;
+      const z = d[o + 9] * rest + d[o + 11] - this.eye.z;
+      const away = x * x + y * y + z * z;
+      if (away >= far[most - 1]) continue;
+      let k = most - 1;
+      for (; k > 0 && far[k - 1] > away; k--) {
+        far[k] = far[k - 1];
+        who[k] = who[k - 1];
+      }
+      far[k] = away;
+      who[k] = i;
+      n = Math.min(most, n + 1);
+    }
+    geo.instanceCount = n * layers;
+    mesh.visible = n > 0;
+  }
+
   /** Which way each one drawn is facing. */
   readonly yaws: Float32Array;
   /** Is it worth drawing? Near animals always are, for their shadows. */
@@ -382,9 +580,14 @@ export class Crowd {
     this.geo.instanceCount = this.count;
     this.mesh.visible = this.count > 0;
     if (this.count > 0) this.tex.needsUpdate = true;
+    if (this.fleece) this.shear();
   }
   dispose() {
     this.shadeMat?.dispose();
+    if (this.fleece) {
+      this.fleece.geo.dispose();
+      (this.fleece.mesh.material as THREE.Material).dispose();
+    }
     this.geo.dispose();
     this.mat.dispose();
     this.depth.dispose();

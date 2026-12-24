@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { Rng } from '../../core/rng';
 import type { Ctx, GameState, World } from '../../core/types';
+import { PELTS } from './pelts';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../rig';
 import { crab, dolphin, hare, seal, sheep, whale, type Shape } from './beasts';
 import { ColliderIndex } from '../../core/colliders';
@@ -90,6 +91,11 @@ interface Ewe {
   wall: number;
 }
 
+/** Wool enough to put your hands in, where the machine can manage it. */
+function fleece(ctx: Ctx, crowd: Crowd): void {
+  if (ctx.quality !== 'low') crowd.wool(sheep(ctx.quality === 'high' ? 0.045 : 0.056, true).geometry, ctx.quality === 'high' ? 14 : 8, 0.062, ctx.uniforms.uWind);
+}
+
 export class Sheep extends Herd {
   private ewes: Ewe[] = [];
   private solid: ColliderIndex;
@@ -106,7 +112,8 @@ export class Sheep extends Herd {
     each: number,
     rng: Rng,
   ) {
-    super(ctx, sheep(ctx.quality === 'high' ? 0.045 : 0.056), homes.length * each, rng, 'sheep', 0.95);
+    super(ctx, sheep(ctx.quality === 'high' ? 0.04 : 0.056), homes.length * each, rng, 'sheep', 0.95);
+    fleece(ctx, this.crowd);
     this.solid = new ColliderIndex(world.colliders);
     this.homes = homes;
     this.mids = homes.map((h) => h.clone());
@@ -347,6 +354,7 @@ export class Flock extends Herd {
     rng: Rng,
   ) {
     super(ctx, sheep(ctx.quality === 'high' ? 0.032 : 0.045), 5, rng, 'sheep', 0.95);
+    fleece(ctx, this.crowd);
     this.out = Array.from({ length: 5 }, () => ({
       p: new THREE.Vector3(),
       yaw: 0,
@@ -617,6 +625,7 @@ export class Hares extends Herd {
     rng: Rng,
   ) {
     super(ctx, hare(0.0165), homes.length, rng, 'hare', 0.95, true, 0.8);
+    if (ctx.quality !== 'low') this.crowd.pelt(ctx.quality === 'high' ? 8 : 5, 0.0036, 9, PELTS.hare);
     // They live in pairs, near enough to quarrel.
     homes.forEach((at, i) => {
       let h = at;

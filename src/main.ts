@@ -571,8 +571,20 @@ async function start(): Promise<void> {
       last = state.time;
       yaw += input.look.x;
       pitch = clamp(pitch + input.look.y, -1.4, 1.4);
-      fov = clamp(fov + input.zoom * 2, 18, 80);
-      input.zoom = 0;
+      if (input.zoom) {
+        const was = fov;
+        fov = clamp(fov + input.zoom * 2, 18, 80);
+        // Closing in on a portrait closes in on her face, not on her belt.
+        if (state.player.posing && fov < was) {
+          const p = state.player.position;
+          const x = p.x - at.x, y = p.y + 1.47 + (state.player.riding ? 1.1 : 0) - at.y, z = p.z - at.z;
+          const near = (was - fov) / (was - 16);
+          const turn = Math.atan2(x, z) - yaw;
+          yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * near;
+          pitch += (Math.atan2(y, Math.hypot(x, z)) - pitch) * near;
+        }
+        input.zoom = 0;
+      }
       const speed = (input.run ? 34 : 11) * dt;
       const c = Math.cos(pitch);
       ahead.set(Math.sin(yaw) * c, Math.sin(pitch), Math.cos(yaw) * c);

@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { Rng } from '../../core/rng';
 import type { Ctx, GameState, Ponies, Pony, Ride, World } from '../../core/types';
+import { PELTS } from './pelts';
 import { insideCollider, type Nav } from '../nav';
 import { clamp, damp, smooth, wrapAngle } from '../rig';
 import { Crowd } from './crowd';
@@ -699,6 +700,8 @@ export class Roam implements Ponies {
 
     const P = make(pony(high ? 0.023 : low ? 0.036 : 0.028, hair), 7);
     this.pony = P[1];
+    // Fur you could put your hand in, on the ones close enough to show it.
+    const layers = high ? 9 : low ? 0 : 6;
     const near = band('pony', first, 0.42, 9, 24, 0.4);
     for (let i = 0; near && i < (low ? 3 : 4); i++) this.herd.push(near.add(...P, [1, 1.04, 0.97, 0.93][i], COATS[i].slice()));
     const moor = band('pony', second, 0.45, 10, 30, 0.45);
@@ -706,6 +709,12 @@ export class Roam implements Ponies {
 
     const S = make(deer(high ? 0.021 : low ? 0.034 : 0.027, true), 3);
     const D = make(deer(high ? 0.021 : low ? 0.034 : 0.027, false), 9);
+    const cut = (a: Animal) => {
+      this.geos.push(a.geometry);
+      return a.geometry;
+    };
+    if (layers) S[0].pelt(layers, 0.0085, 17, PELTS.deer, cut(deer(0.034, true)));
+    if (layers) D[0].pelt(layers, 0.0085, 17, PELTS.deer, cut(deer(0.034, false)));
     for (const [p, u] of [
       [first, 0.8],
       [second, 0.7],
@@ -717,6 +726,7 @@ export class Roam implements Ponies {
     }
 
     const G = make(goat(high ? 0.0145 : low ? 0.023 : 0.018), 10);
+    if (layers) G[0].pelt(layers + 3, 0.0085, 15, PELTS.goat, cut(goat(0.023)));
     for (const [p, u] of [
       [second, 0.22],
       [third, 0.55],
@@ -726,6 +736,7 @@ export class Roam implements Ponies {
     }
 
     const F = make(fox(high ? 0.0092 : low ? 0.015 : 0.0115), 3);
+    if (layers) F[0].pelt(layers + 3, 0.0046, 13, PELTS.fox, cut(fox(0.015)));
     for (const [p, u] of [
       [first, 0.66],
       [second, 0.86],

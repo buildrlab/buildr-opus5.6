@@ -47,13 +47,18 @@ export interface Sitting {
   /** Where the first bar starts, after the count, and where the last stroke lands. */
   from: number;
   to: number;
+  /** The shape of the tune, about a point to a beat: 0 is the lowest it goes and 1 the highest. */
+  line: { unit: number; high: number }[];
 }
 
 export interface GuestDesk {
   /** Every instrument has been made. */
   ready(): boolean;
-  /** Strike up. Whatever was playing gives way. Null if the band can't yet. */
-  play(kind: GuestKind): Sitting | null;
+  /**
+   * Strike up. Whatever was playing gives way. Null if the band can't yet. `where` is 'door' for the wrenboys, who are out in the
+   * road with a whistle, a fiddle and the drum: all three play whatever `drive` says, and their jig is Hunt the Wren.
+   */
+  play(kind: GuestKind, where?: 'door'): Sitting | null;
   /** Where the tune is, in units, as it was heard at `when` (a time from performance.now). Null between tunes. */
   clock(when?: number): number | null;
   /** The stick meets the skin. It sounds at once. */

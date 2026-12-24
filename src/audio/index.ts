@@ -14,6 +14,7 @@ import { pitchSounds } from './pitch';
 import { Saddle } from './pony';
 import { Room } from './room';
 import { Swans } from './swans';
+import { wrenSounds } from './wren';
 import { whistleNotes } from './score';
 
 type P = GameEvents['player:step']['position'];
@@ -123,11 +124,12 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   const pitch = pitchSounds(events, () => desk, ctx.rng('crowd'));
   const games = gameSounds(events, () => desk, ctx.rng('games'));
   const callout = calloutSounds(events, () => desk, ctx.rng('callout sound'));
+  const wren = wrenSounds(events, () => desk, ctx.rng('wren sound'));
   const swans = new Swans(events, () => desk, ctx.rng('swans'), world, whistleNotes(tune).map((n) => n - 12));
   const folk = new Folk(events, () => desk, ctx.rng('folk'));
   const off = [
     ...pitch.off,
-    ...games.off, ...callout.off, ...folk.off, ...swans.off,
+    ...games.off, ...callout.off, ...wren.off, ...folk.off, ...swans.off,
     events.on('place:named', () => desk?.music.onPlace()),
     events.on('pub:in', () => desk?.room.door(false)),
     events.on('pub:out', () => desk?.room.door(true)),
@@ -271,7 +273,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     const { music } = desk;
     offerDesk(events, {
       ready: () => !!bank.get('bodhran3') && !!bank.note('pipes', 74),
-      play: (kind) => music.guestSet(kind),
+      play: (kind, where) => music.guestSet(kind, where === 'door'),
       clock: (when = performance.now()) => music.guestBeat(heard(ac, when)),
       hit(stick, force) { music.strike({ at: 0, part: 'bodhran', midi: stick, length: 1, force }, ac.currentTime, 1); },
       get drive() { return music.guestDrive; },

@@ -130,6 +130,7 @@ export class Bank {
     step('stamp', 2); step('rolling', 1);
     step('ratchet', 3); step('plop', 3); step('flap', 2); for (const k of ['whip', 'twang', 'wellington'] as const) step(k, 1);
     for (const k of ['puca', 'puca-laugh'] as const) add(k, plain, () => dsp.animal(k, plain, rng));
+    for (let i = 0; i < (low ? 2 : 4); i++) add('laugh', plain, () => dsp.animal('laugh', plain, rng));
     step('hooves', low ? 2 : 3); step('clash', 2);
     // The night of a call-out.
     for (const k of ['pier-bell', 'flare-up', 'flare-burst', 'jacket-0', 'jacket-1', 'jacket-2', 'haul', 'gasp', 'horn'] as const) step(k, 1);

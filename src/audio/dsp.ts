@@ -746,7 +746,7 @@ const bump = (u: number, attack: number, release: number) => smooth(0, attack, u
 export type Animal =
   | 'bark' | 'yip' | 'whine' | 'howl' | 'pant' | 'gull' | 'gullfar' | 'lark' | 'sheep' | 'lamb' | 'seal' | 'puffin' | 'gannet'
   | 'wader' | 'curlew' | 'dolphin' | 'whale' | 'corncrake' | 'raven' | 'wings' | 'swan'
-  | 'whinny' | 'nicker' | 'snort' | 'huff' | 'stag' | 'deer' | 'goat' | 'fox' | 'eagle' | 'owl' | 'cheer' | 'ohh' | 'whoop' | 'robin' | 'finch' | 'pigeon' | 'puca' | 'puca-laugh';
+  | 'whinny' | 'nicker' | 'snort' | 'huff' | 'stag' | 'deer' | 'goat' | 'fox' | 'eagle' | 'owl' | 'cheer' | 'ohh' | 'whoop' | 'robin' | 'finch' | 'pigeon' | 'puca' | 'puca-laugh' | 'laugh';
 
 export function* animal(kind: Animal, sr: number, rnd: Random): Render {
   const v = (spread: number) => 1 + (rnd() * 2 - 1) * spread;
@@ -953,6 +953,21 @@ export function* animal(kind: Animal, sr: number, rnd: Random): Render {
           seconds: 0.15, rough: 0.7, breath: 0.35, slope: 0.4, hz: (u) => (430 - 210 * u0) * (1.12 - 0.35 * u) * v(0.02), env: (u) => bump(u, 0.12, 0.5),
           throat: () => [[820 - 240 * u0, 220, 1], [1750 - 300 * u0, 320, 0.7], [2900, 500, 0.3]],
         }, 1 - 0.55 * u0);
+      }
+      break;
+    }
+    // Somebody at their own door who was not expecting this.
+    case 'laugh': {
+      const f = (rnd() < 0.5 ? 165 : 270) * v(0.1), size = f > 220 ? 1.14 : 1, n = 6 + Math.floor(3 * rnd());
+      out = make(0.25 + n * 0.2);
+      let t = 0.01;
+      for (let k = 0; k < n; k++) {
+        const u0 = k / (n - 1), long = (k ? 0.13 : 0.2) * v(0.1);
+        yield* cry(out, sr, rnd, t, {
+          seconds: long, rough: 0.16, breath: 0.32, slope: 0.85, hz: (u) => f * (1.55 - 0.55 * u0) * (1.08 - 0.2 * u), env: (u) => bump(u, 0.16, 0.5),
+          throat: () => [[(700 - 120 * u0) * size, 130, 1], [(1220 - 80 * u0) * size, 170, 0.6], [2650 * size, 320, 0.16]],
+        }, 1 - 0.5 * u0);
+        t += long + 0.045 * v(0.25) * (1 + u0);
       }
       break;
     }
