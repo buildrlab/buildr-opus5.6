@@ -289,10 +289,12 @@
         const hold = (useHeld) => { k.input.script = { x: 0, y: 0, run: false, jumpHeld: false, shield: false, useHeld }; };
         hold(false);
         for (let i = 0; i < 90; i++) k.step(1 / 60);
+        // Into the corner. Bosun goes for it, and today he doesn't get there.
+        sport.aim -= 0.24;
+        Object.defineProperty(sport, 'save', { get: () => null, set() {} });
         hold(true);
-        for (let i = 0; i < 40; i++) k.step(1 / 60);
+        for (let i = 0; i < 44; i++) k.step(1 / 60);
         hold(false);
-        k.input.script.x = 0.55;
       } },
     dolphins: { seed: 'wild-gannet-7', lit: 0, seconds: 3.7, bot: false, hands: true,
       setup() {
