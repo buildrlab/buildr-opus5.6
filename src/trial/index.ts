@@ -260,6 +260,7 @@ class Trials implements Sport {
     const { judge } = this;
     const was = best();
     const record = keepBest(judge.total);
+    this.ctx.events.emit('sport:result', { id: 'trial', score: judge.total, note: judge.part === 'time' ? 'All five in the pen' : 'Out of time' });
     this.hud.tip('');
     this.hud.card({ points: judge.points, done: judge.part, total: judge.total, best: Math.max(was, judge.total), record });
   }

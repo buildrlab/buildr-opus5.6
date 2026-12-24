@@ -62,7 +62,7 @@ export function pitchSounds(events: EventBus, desk: () => { mixer: Mixer; music:
     if (clap) { place('applause', spot(), clap, { reach: 34, room: 0.25, delay: kind === 'saved' ? 0.2 : 0.45 }); if (kind === 'goal') place('applause', spot(), clap * 0.8, { reach: 34, room: 0.25, delay: 1.3, rate: 0.93 }); }
   };
   const off = [
-    events.on('gaa:crowd', (e) => { wall = e.position.clone(); mood = e.hush; chatter(mood); }),
+    events.on('gaa:crowd', (e) => { wall = e.position.clone(); mood = e.hush; chatter(mood); desk()?.music.onHush(mood); }),
     events.on('gaa:kick', ({ position, power, from }) => {
       place('boot', position, 0.42 + 0.5 * power, { rate: (1.1 - 0.16 * power) * vary(0.04) });
       if (from === 'ground') place('grass', position, 0.24 + 0.2 * power, { rate: 0.8 });

@@ -990,7 +990,7 @@ export class KeeperMotion {
       }
       if (N.astride > 0.01) {
         const go = this.pony ? this.pony.gallopK : 0;
-        v4.set(0.33 * f.side, this.saddle.y - 0.62 + go * 0.07, this.saddle.z + 0.06 - go * 0.12);
+        v4.set(0.33 * (this.pony?.build.wide ?? 1) * f.side, this.saddle.y - 0.62 + go * 0.07, this.saddle.z + 0.06 - go * 0.12);
         T.lerp(v4, N.astride);
         tip = lerp(tip, -0.12, N.astride);
       }

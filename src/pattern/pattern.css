@@ -1,0 +1,45 @@
+/* Pattern Day's programme. Sits in #ui, so it shares its type, colours and safe edges. */
+.pattern-layer { align-items: end; background: linear-gradient(to top, rgb(4 12 16 / 0.86), rgb(4 12 16 / 0.5) 55%, rgb(4 12 16 / 0.1)); }
+.pattern { min-width: 0; padding: 24px calc(var(--safe) + 3vw) calc(var(--safe) + 3vh); }
+.pattern header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 18px; }
+.pattern h2 { margin: 0; font: 400 clamp(38px, 6vw, 76px)/1.1 'Fell', Georgia, serif; letter-spacing: -0.02em; }
+.pattern .when { margin: 0; font: italic 24px/1.2 'Fell', Georgia, serif; color: var(--lamp); }
+.pattern .about.told { font: italic 28px/1.25 'Fell', Georgia, serif; }
+.pattern .about { margin: 8px 0 0; max-width: 62ch; font-size: 18px; line-height: 1.4; }
+.pattern ol { display: grid; grid-template-columns: repeat(5, minmax(0, 236px)); gap: 12px; list-style: none; margin: 20px 0 0; padding: 0; }
+.pattern li { position: relative; overflow: hidden; border: 1px solid rgb(235 230 214 / 0.3); border-radius: 3px; background: rgb(4 12 16 / 0.7); }
+.pattern li img { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; }
+.pattern li div { padding: 8px 10px 10px; }
+.pattern b { display: block; font-size: 17px; line-height: 1.2; font-weight: 500; }
+.pattern small { display: block; margin-top: 3px; font-size: 15px; line-height: 1.25; color: rgb(235 230 214 / 0.8); }
+.pattern-layer { font-variant-numeric: lining-nums; }
+.pattern strong { position: absolute; right: 8px; top: 2px; font: 400 46px/1.1 'Fell', Georgia, serif; color: #fff6df; text-shadow: 0 1px 10px rgb(4 12 16 / 0.95), 0 0 3px rgb(4 12 16 / 0.9); }
+.pattern li.done img { filter: brightness(0.62); }
+.pattern li.next { border-color: var(--lamp); }
+.pattern li.just { border-color: var(--lamp); }
+.pattern li.just strong { color: var(--lamp); }
+.pattern .sum { margin: 14px 0 0; font: italic 24px/1.2 'Fell', Georgia, serif; }
+.pattern .row { margin-top: 20px; }
+.title .day { display: flex; align-items: center; gap: 10px; }
+@media (max-width: 860px) and (min-height: 481px) {
+  .pattern ol { grid-template-columns: minmax(0, 1fr); gap: 7px; }
+  .pattern li { display: grid; grid-template-columns: 92px 1fr auto; align-items: center; }
+  .pattern li strong { position: static; font-size: 34px; padding-right: 12px; }
+  .pattern li div { padding: 4px 10px; }
+}
+@media (max-height: 480px) {
+  .pattern { padding-top: 10px; }
+  .pattern h2 { font-size: 34px; }
+  .pattern .about.told { font: italic 28px/1.25 'Fell', Georgia, serif; }
+.pattern .about { font-size: 15px; line-height: 1.3; margin-top: 4px; max-width: none; }
+  .pattern ol { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+  .pattern li img { aspect-ratio: 8 / 3.6; }
+  .pattern li div { padding: 4px 7px 6px; }
+  .pattern b { font-size: 14px; }
+  .pattern small { font-size: 12.5px; line-height: 1.15; }
+  .pattern-layer { font-variant-numeric: lining-nums; }
+.pattern strong { font-size: 32px; right: 5px; }
+  .pattern .sum { margin-top: 6px; font-size: 19px; }
+  .pattern .row { margin-top: 10px; }
+  .pattern .note { margin-top: 6px; }
+}

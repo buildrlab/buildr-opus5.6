@@ -409,8 +409,8 @@ export function pony(cell: number, hair: number, ass = false): Animal {
   );
   const s = c.build(
     [
-      [-0.36, -0.05, -0.78],
-      [0.36, ass ? 2.02 : 1.78, 1.21],
+      [-0.42, -0.05, -0.8],
+      [0.42, ass ? 2.02 : 1.78, 1.21],
     ],
     cell,
     (x, y, z, n, b, o) => {

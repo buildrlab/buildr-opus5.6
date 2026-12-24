@@ -1,5 +1,5 @@
 /*
- * The session: ten old Irish tunes, and four new ones, written as musicians write them down and played as they play them,
+ * The session: twenty-five old Irish tunes, and four new ones, written as musicians write them down and played as they play them,
  * which is not the same thing. Everybody has the tune at once, each with their own cuts and rolls, and nobody plays it
  * straight.
  *
@@ -130,6 +130,111 @@ export const TUNES: readonly Tune[] = [
       { twice: false, chords: 'G Am G Em G C G/D G', bars: 'd3dd2B2|A3GAB3|d3dd3B|A3GE4|d3dd2B2|g3gg2e2|d3d(3d2B2A2|G3EG4' },
     ],
   },
+  {
+    name: 'The South Wind', kind: 'air', sharps: 'F', home: 'G', pickup: 'dc',
+    parts: [
+      { twice: false, chords: 'G G D D G C G G G G D D G C G G', bars: 'B3AG2|B3cd2|A3BA2|A4dc|B3AG2|E3DE2|G3AG2|G4dc|B3AG2|B3cd2|A3BA2|A4dc|B3AG2|E3DE2|G3AG2|G4ef' },
+      { twice: false, chords: 'C C G G G G D D C C G G G D G G', bars: 'g3ag2|g3fe2|d3ed2|d4c2|B3AG2|B3cd2|A3BA2|A4ef|g3ag2|g3fe2|d3ed2|d4c2|B3AG2|Ac3F2|G3AG2|G6' },
+    ],
+  },
+  {
+    name: 'Planxty Irwin', kind: 'air', sharps: 'F', home: 'G', pickup: 'GBB',
+    parts: [
+      { twice: false, chords: 'Am G G G Am G C/D G', bars: 'ABcdee|dBGABd|d2BGAG|G3GBB|ABcdee|dBGABd|edBGAG|G3dde' },
+      { twice: false, chords: 'C G G D Am G C/D G', bars: 'e2g2ed|Bdd2ef|B2cBAG|A3BcB|ABcdee|dBGABd|edBGAG|G6' },
+    ],
+  },
+  {
+    name: "The Connaughtman's Rambles", kind: 'jig', sharps: 'FC', home: 'D',
+    parts: [
+      { twice: true, chords: 'D D/G D Bm D D/G G/A Bm', bars: 'FAAdAA|BAAdAG|FAAdfe|dBBBAG|FAAdAA|BAAdef|gfedfe|dBBB3' },
+      { twice: true, chords: 'Bm A Bm A Bm D G/A Bm', bars: 'fbbfaf|fedede|fbbfaf|fede3|fbbfaf|feddef|gfedfe|dBBB3' },
+    ],
+  },
+  {
+    name: 'Saddle the Pony', kind: 'jig', sharps: 'F', home: 'G',
+    parts: [
+      { twice: true, chords: 'G D/G G D G D/G Em/D G', bars: 'GBAG2B|defgdB|GBAG2B|AFDAFD|GBAG2B|defgfg|egedBA|BGGG2D' },
+      { twice: true, chords: 'Em D/G Em D Em D/G Em/D G', bars: 'efeedB|defgfg|efeedB|dBAABd|efeedB|defgfg|egedBA|BGGG2d' },
+    ],
+  },
+  {
+    name: 'Haste to the Wedding', kind: 'jig', sharps: 'FC', home: 'D',
+    parts: [
+      { twice: true, chords: 'D G D A D G D/A D', bars: 'AFAAgf|edefdB|AFAAGF|GFGEFG|AFAAgf|edefdB|AFAfaf|dedd2B' },
+      { twice: true, chords: 'D G D A D G D/A D', bars: 'afaafa|bgbbgb|afaagf|gfgefg|a3f3|edefdB|AFAfaf|dedd2B' },
+    ],
+  },
+  {
+    name: 'The Top of Cork Road', kind: 'jig', sharps: 'FC', home: 'D',
+    parts: [
+      { twice: true, chords: 'D G/A D D/A D G/A D/A D', bars: 'dAFDFA|BedcBA|dcdefg|fdfece|dAFDFA|BedcBA|dcdefg|fddd2A' },
+      { twice: true, chords: 'D A D/G A G D D/A D', bars: 'fdffga|ecdefg|dcdfed|cAAA2c|BGBBcd|AFAABc|dcdefg|fddd2e' },
+    ],
+  },
+  {
+    name: 'The Rakes of Kildare', kind: 'jig', sharps: 'F', home: 'Am',
+    parts: [
+      { twice: true, chords: 'Am G Am G Am G Em G/Am', bars: 'eAAeAA|BABGBd|eAAeAA|defgfg|eAAeAA|BABGBd|e3gdB|BAGA2d' },
+      { twice: true, chords: 'Am G Am G Am G Em G/Am', bars: 'eaaaga|babged|eaaaga|bgfg3|eaaaga|babged|e3gdB|BAGA2d' },
+    ],
+  },
+  {
+    name: 'Garryowen', kind: 'jig', sharps: 'F', home: 'G',
+    parts: [
+      { twice: true, chords: 'G D/G C G G D/G C/D G', bars: 'gfedcB|d2cA2B|cBce2d|B3GBd|gfedcB|d2cA2B|cBce2F|G3G2D' },
+      { twice: true, chords: 'G G C G G G Am/D G', bars: 'G2AB2c|d3B2d|e2dc2d|B3G2D|G2AB2c|d3g2g|fedcBA|G3G2D' },
+    ],
+  },
+  {
+    name: 'The Merry Blacksmith', kind: 'reel', sharps: 'FC', home: 'D',
+    parts: [
+      { twice: true, chords: 'D D D/G A D D D/A G/D', bars: 'd2dABAFA|ABdABAFA|ABdefded|Beedegfe|d2dABAFA|ABdABAFA|ABdefdec|dBAFD2FA' },
+      { twice: true, chords: 'D D D/G A D D D/A G/D', bars: 'a2agf2fe|d2dABAFA|ABdefded|Beedegfe|a2agf2fe|d2dABAFA|ABdefdec|dBAFD2FA' },
+    ],
+  },
+  {
+    name: 'The Star of Munster', kind: 'reel', sharps: 'F', home: 'Am', pickup: 'ed',
+    parts: [
+      { twice: true, chords: 'Am/G Am/G Am Am/G Am/G Am/G Am G/Am', bars: 'c2AcB2GB|AGEFGEDF|EAABcBcd|eaafgfed|c2AcBAGB|AGEFGEDF|EAABcded|cABGA2ed' },
+      { twice: true, chords: 'Am Am G Em/G Am Am G/Am Em/G', bars: 'eaabageg|agbgagef|gfgagfef|geafgfed|eaabageg|agbgagef|g2gea2af|b2bagfed' },
+    ],
+  },
+  {
+    name: "Miss McLeod's", kind: 'reel', sharps: 'F', home: 'G',
+    parts: [
+      { twice: true, chords: 'G G G Am/D G G C/G G/D', bars: 'G2BGdGBG|B2BABcBA|G2BGdGBG|A2AGAcBA|G2BGdGBG|B2BAB2d2|efedBdef|gedBAcBA' },
+      { twice: true, chords: 'G G G D G G C/G G/D', bars: 'G2gfedeg|B2BABcBA|G2gfedeg|agfedcBA|G2gfedeg|B2BAB2d2|efedBdef|gedBAcBA' },
+    ],
+  },
+  {
+    name: 'The Boys of Bluehill', kind: 'hornpipe', sharps: 'FC', home: 'D', pickup: 'dB',
+    parts: [
+      { twice: true, chords: 'G/D G/A D/A G/D G/D G/A D/A D', bars: 'BAFADAFA|BA(3Bcde2de|fagfegfe|dfedB2dB|BAFADAFA|BA(3Bcde2de|faafegfe|d2d2d2dB' },
+      { twice: true, chords: 'D G D/A G/D G/D G/A D/A D', bars: 'afdfa2gf|efgab2ag|fagfegfe|dfedB2dB|BAFADAFA|BA(3Bcde2de|faafegfe|d2d2d2fg' },
+    ],
+  },
+  {
+    name: 'Off to California', kind: 'hornpipe', sharps: 'F', home: 'G', pickup: '(3DEF',
+    parts: [
+      { twice: true, chords: 'G/D G/C G/Em Am/C G/D G/C G/Em D/G', bars: 'GFGBAGED|GBdge2(3def|gfgdedBG|ABAGE2(3DEF|GFGBAGED|GBdge2(3def|gfgdedBG|(3ABAGFG2(3DEF' },
+      { twice: true, chords: 'Em/D C/G G/Em Am/C G/D G/C G/Em D/G', bars: 'gfegfedf|edefedBd|gfgdedBG|ABAGE2(3DEF|GFGBAGED|GBdge2(3def|gfgdedBG|(3ABAGFG2(3def' },
+    ],
+  },
+  {
+    name: 'The Rakes of Mallow', kind: 'polka', sharps: 'F', home: 'G',
+    parts: [
+      { twice: true, chords: 'G G D D G G Am/D G', bars: 'G2B2G2B2|G2B2cBAG|F2A2F2A2|F2A2dcBA|G2B2G2B2|G2B2d4|cBAGFGAc|B2G2G4' },
+      { twice: true, chords: 'G G G D G G Am/D G', bars: 'g2fed2c2|B2c2d4|g2fed2c2|B2c2A4|g2fed2c2|B2c2d4|cBAGFGAc|B2G2G4' },
+    ],
+  },
+  {
+    name: 'The Rose Tree', kind: 'polka', sharps: 'FC', home: 'D',
+    parts: [
+      { twice: true, chords: 'D D/A D A/D D D/A D A/D', bars: 'dBAFA2AB|d2(3efgfeef|dBAFA2AB|d2(3edefdd2|dBAFA2AB|d2(3efgfeef|dBAFA2AB|d2(3edefdd2' },
+      { twice: true, chords: 'D G/A D A/D D G/A D A/D', bars: 'fddfa2gf|gabageef|dBAFA2AB|d2(3edefdd2|fddfa2gf|gabageef|dBAFA2AB|d2(3edefdd2' },
+    ],
+  },
 ];
 
 interface Step { at: number; midi: number; length: number }
@@ -257,7 +362,7 @@ export function playSet(tunes: readonly Tune[], plan: SetPlan, rng: Rng): Piece 
   const bpm = time.pace * (plan.pace ?? 1);
   const second = bpm / 60;
   const notes: Note[] = [];
-  const titles: { at: number; name: string }[] = [];
+  const titles: { at: number; name: string; home: number }[] = [];
   const put = (part: Instrument, midi: number, at: number, length: number, force: number, more?: Partial<Note>) => { notes.push({ part, midi, at, length, force, ...more }); };
 
   const pulses: { at: number; bar: number; beat: number; strength: number; playing: Instrument[] }[] = [];
@@ -390,7 +495,7 @@ export function playSet(tunes: readonly Tune[], plan: SetPlan, rng: Rng): Piece 
   };
 
   tunes.forEach((tune, which) => {
-    titles.push({ at: now, name: tune.name });
+    titles.push({ at: now, name: tune.name, home: CHORDS[tune.home][0] });
     if (tune.pickup) {
       const steps = read(tune.pickup, tune.sharps);
       const long = steps[steps.length - 1]!.at + steps[steps.length - 1]!.length;
@@ -479,7 +584,7 @@ export function playSet(tunes: readonly Tune[], plan: SetPlan, rng: Rng): Piece 
   }
   const names = sounding.map((s) => [...s]);
   for (const p of pulses) p.playing = names[p.bar]!;
-  return { notes, length: now + 1.5 * second, bpm, session: kind, titles, pulses };
+  return { notes, length: now + 1.5 * second, bpm, session: kind, titles, pulses, melody: band.melody };
 }
 
 /** Units in a bar of this tune: airs come in threes and in fours. */

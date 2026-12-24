@@ -12,7 +12,7 @@ Skerrylight is a 3D island adventure that runs in a web browser. A storm puts yo
 
 It was started in one night, and is still being improved, by Claude Opus 5.6, working as several threads: one each for the engine and the game, the land and weather, the animals, the music and story, and the Gaelic pitch.
 
-**Everything you see and hear is code.** There are no 3D models, no image files and no sound recordings. The island, the sea, the grass, the dog's coat, the lighthouses and the music are all worked out on your computer when the page opens. The whole game is a single web page of about 2 MB.
+**Everything you see and hear is code.** There are no 3D models, no textures loaded from files and no sound recordings. The only pictures in it are the nine small photographs on the title screen, taken in the game itself. The island, the sea, the grass, the dog's coat, the lighthouses and the music are all worked out on your computer when the page opens. The whole game is a single web page of about 2 MB.
 
 | | |
 |---|---|
@@ -47,6 +47,8 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Hear the session.** Once every light is lit, five musicians play outside the pub in the evenings. Sit on the bench as long as you like. The title goes straight there too.
 - **Go inside O'Malley's.** The door is always open, and there's a button for it on the title screen. Inside there's a fire, a map of the island you're on, and the five keepers on the wall. Finish the story and the band moves in.
 - **Wear your county.** Pick any of the 32 counties' colours for her coat and scarf from the menu. Three more are earned.
+- **Play Pattern Day.** Five games a day on an island that is the same for everyone, marked out of 500, with a result to send to a friend.
+- **Ride the Púca.** At night, the black horse of the old stories takes you over bogs and walls after the fairy lights.
 - **Beat the marks.** A slate in O'Malley's holds seven old marks: one for each keeper (frees, hurling, the race, the trial and the bodhrán), the postman's best on the road, and his wife Nell's on the half-door. Beat them all and the cup is yours.
 - **Fish off the rocks.** Cast into the sunset, wait for the float to go under, and strike. Let the fish run, wind when it rests, and lean the rod against it. Seven kinds, and one old salmon nobody has landed.
 - **Dance on the half-door.** By lantern light, in time with the band: the arrow keys are left, right, up and stamp.

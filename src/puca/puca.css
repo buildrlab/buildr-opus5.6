@@ -1,0 +1,219 @@
+/* The Púca's ride. Sits in #ui, so it shares its type, colours and safe edges. */
+.puca {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.4s,
+    visibility 0.4s;
+  text-shadow:
+    0 1px 8px #000c,
+    0 0 2px #0009;
+}
+.puca.on {
+  opacity: 1;
+  visibility: visible;
+}
+.puca p {
+  margin: 0;
+}
+#ui:has(.layer.on) .puca,
+.photographing .puca {
+  visibility: hidden;
+}
+.p-clock {
+  position: absolute;
+  top: calc(var(--safe) - 4px);
+  left: var(--safe);
+  font:
+    500 46px/1 'Alegreya Sans',
+    sans-serif;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.p-best {
+  position: absolute;
+  top: calc(var(--safe) + 46px);
+  left: calc(var(--safe) + 2px);
+  font-size: 17px;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.p-lights {
+  position: absolute;
+  top: calc(var(--safe) + 8px);
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  gap: 9px;
+}
+.p-lights i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1.5px solid rgb(205 240 228 / 0.8);
+  background: rgb(7 20 25 / 0.45);
+  transition:
+    background 0.2s,
+    scale 0.35s cubic-bezier(0.2, 2, 0.4, 1),
+    box-shadow 0.2s,
+    opacity 0.3s;
+}
+.p-lights i.near {
+  border-color: #ffc56a;
+  scale: 1.35;
+}
+.p-lights i.got {
+  background: #bfeee0;
+}
+.p-lights i.clean {
+  background: #ffc56a;
+  border-color: #ffe2ad;
+  box-shadow: 0 0 12px #ff9d3c;
+}
+.p-lights i.lost {
+  opacity: 0.6;
+  scale: 0.6;
+  background: rgb(7 20 25 / 0.8);
+}
+.p-shout {
+  position: absolute;
+  top: 15vh;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font:
+    italic clamp(34px, 5vw, 66px)/1.1 'Fell',
+    Georgia,
+    serif;
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+.p-shout.on {
+  opacity: 1;
+}
+.p-leap {
+  position: absolute;
+  bottom: 15vh;
+  left: 50%;
+  translate: -50% 0;
+  padding: 9px 20px;
+  border-radius: 4px;
+  background: rgb(7 20 25 / 0.7);
+  font-size: 24px;
+  opacity: 0;
+  scale: 0.8;
+  transition:
+    opacity 0.12s,
+    scale 0.16s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.p-leap.on {
+  opacity: 1;
+  scale: 1;
+}
+.p-leap.now {
+  background: #ffc56a;
+  color: #14100a;
+  text-shadow: none;
+}
+.p-foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--safe);
+  display: grid;
+  justify-items: center;
+  gap: 11px;
+  padding-inline: var(--safe);
+}
+.puca .p-tip {
+  font-size: 18px;
+  text-align: center;
+  text-wrap: balance;
+  padding: 6px 15px;
+  border-radius: 3px;
+  background: rgb(7 20 25 / 0.62);
+  text-shadow: none;
+}
+.p-tip:empty {
+  display: none;
+}
+.p-bar {
+  display: none;
+  gap: 9px;
+  pointer-events: auto;
+}
+.puca.over .p-bar {
+  display: flex;
+}
+[data-device='touch'] .p-foot {
+  padding-inline: 130px;
+}
+[data-device='touch'] .puca.over .p-foot {
+  padding-inline: var(--safe);
+}
+/* The horse is where the words would be, so they go up into the sky. */
+#ui.sport:not(#_):has(.puca.on) .low {
+  top: calc(var(--safe) + 52px);
+  bottom: auto;
+}
+@media (max-width: 900px) {
+  #ui:has(.puca.on) .tune {
+    visibility: hidden;
+  }
+}
+@media (max-width: 600px) {
+  [data-device='touch'] .puca:not(.over) .p-foot {
+    padding-inline: 14px 130px;
+  }
+  .p-clock {
+    font-size: 38px;
+    top: calc(var(--safe) + 24px);
+  }
+  .p-best {
+    top: calc(var(--safe) + 64px);
+    font-size: 15px;
+  }
+  .p-lights {
+    gap: 5px;
+    top: var(--safe);
+    left: var(--safe);
+    translate: none;
+  }
+  .p-lights i {
+    width: 9px;
+    height: 9px;
+  }
+  .puca .p-tip {
+    font-size: 16px;
+  }
+  .p-leap {
+    bottom: 30vh;
+  }
+  #ui.sport:not(#_):has(.puca.on) .low {
+    top: calc(var(--safe) + 104px);
+  }
+}
+@media (max-height: 480px) {
+  .p-clock {
+    font-size: 34px;
+  }
+  .p-best {
+    top: calc(var(--safe) + 32px);
+    font-size: 15px;
+  }
+  .p-shout {
+    top: 27vh;
+  }
+  .p-foot {
+    bottom: 8px;
+  }
+  .puca .p-tip {
+    font-size: 15px;
+    padding: 3px 11px;
+  }
+  .p-leap {
+    bottom: 19vh;
+    font-size: 19px;
+    padding: 6px 15px;
+  }
+}

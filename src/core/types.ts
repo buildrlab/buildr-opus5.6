@@ -214,6 +214,8 @@ export interface GameEvents {
   'place:named': { position: THREE.Vector3 };
   /** The shutter. `kind` is the animal that went into the album, if any; `first` when its page was empty. */
   'photo:taken': { kind: SightKind | null; first: boolean };
+  /** Any of the games has been played to its end: what it was worth out of 100, and how it is told. */
+  'sport:result': { id: string; score: number; note: string };
   /** She crosses the line at the end of the pony race. */
   'race:finish': { position: THREE.Vector3; won: boolean };
   /** A shepherd's whistle from the handler. */
@@ -334,8 +336,8 @@ export interface Sport extends Module {
   colliders: Collider[];
   /** True from taking it up until it ends. The core stops walking, jumping and following. */
   active: boolean;
-  /** Starts at once, for someone who came straight from the title. */
-  begin?(): void;
+  /** Starts at once, for someone who came straight from the title. `how` is a short way of playing it, on Pattern Day. */
+  begin?(how?: string): void;
   /** What E would do here, or null. Asked every frame while not active. */
   prompt(position: THREE.Vector3): string | null;
   /** E was pressed while `prompt` gave a label. */

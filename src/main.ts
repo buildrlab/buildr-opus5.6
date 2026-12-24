@@ -24,8 +24,12 @@ import { saveChart, savePostcard } from './game/postcard';
 import { lastSeed, loadSave, loadSettings, storeSave, storeSettings } from './game/save';
 import { FIRST_ISLAND, newSeed, seedFromAddress, shareLink } from './game/seed';
 import { create as createLife } from './life';
+import { PatternDay } from './pattern';
+import { Board } from './pattern/board';
+import { islandOf, isPattern, PATTERN, today } from './pattern/days';
+import { create as createPuca } from './puca';
 import { story } from './story';
-import { Ui } from './ui/ui';
+import { picture, Ui } from './ui/ui';
 import './ui/style.css';
 import { create as createWorld } from './world';
 import { makeSnug } from './world/snug';
@@ -73,7 +77,7 @@ function newState(): GameState {
 function sailTo(seed: string): void {
   location.hash = seed;
   try {
-    localStorage.setItem('skerrylight:last', JSON.stringify(seed));
+    if (!isPattern(seed)) localStorage.setItem('skerrylight:last', JSON.stringify(seed));
   } catch { /* the address carries it */ }
   location.reload();
 }
@@ -113,7 +117,10 @@ async function start(): Promise<void> {
     again();
   });
 
-  const seed = seedFromAddress() ?? lastSeed() ?? FIRST_ISLAND;
+  const address = seedFromAddress();
+  /** The date, when they have come for the day's games. */
+  const holiday = isPattern(address) ? today() : null;
+  const seed = holiday ? islandOf(holiday) : address ?? lastSeed() ?? FIRST_ISLAND;
   const forced = new URLSearchParams(location.search).get('quality') as Quality | null;
   const chip = graphicsName(renderer);
   const quality = forced ?? (settings.quality === 'auto' ? chooseQuality(chip) : settings.quality);
@@ -163,6 +170,7 @@ async function start(): Promise<void> {
   }
   join(createRace(ctx, { ...parts, player: game.player, say: (lines) => ui.say(lines), words: story.race }));
   join(createTrial(ctx, { ...parts, say: (lines) => ui.say(lines), words: story.trial }));
+  join(createPuca(ctx, { ...parts, life, say: (lines) => ui.say(lines), weather: game.weather }));
 
   const bowls = createBowls(ctx, { ...parts, say: (lines) => ui.say(lines) });
   join(bowls);
@@ -186,6 +194,17 @@ async function start(): Promise<void> {
     });
     join(createDance(ctx, parts));
   }
+
+  const pattern = holiday ? new PatternDay({
+    events, day: holiday, link: shareLink(PATTERN), pastimes: game.pastimes,
+    board: new Board({ input, open: (name, html) => ui.ask(name, html), close: () => ui.closeLayer(), picture, click: () => events.emit('ui:click', {}) }),
+    goTo: (id, hour) => game.dayOut(id, hour), hold: (on) => game.holdStill(on),
+    say: (lines) => ui.say(lines),
+    settle: () => {
+      game.patternDay = false;
+      game.holdStill(false);
+    },
+  }) : null;
 
   putOn(worn(), false);
 
@@ -605,7 +624,7 @@ async function start(): Promise<void> {
   addEventListener('pointerup', wake, { once: true });
   addEventListener('keydown', wake, { once: true });
 
-  ui.title({
+  const title = () => ui.title({
     seed, tagline: story.tagline, canContinue: !!save && save.lit > 0, lit: save?.lit ?? 0, finished: save?.finished ?? false,
     begin: (fresh) => {
       wake();
@@ -622,10 +641,20 @@ async function start(): Promise<void> {
       },
     })),
     useSeed: sailTo,
+    pattern: () => (pattern ? void openPattern() : sailTo(PATTERN)),
   });
+  const openPattern = async () => {
+    const play = await pattern!.open();
+    if (!play) return sailTo(lastSeed() ?? FIRST_ISLAND);
+    wake();
+    canvas.focus({ preventScroll: true });
+    game.director.run(pattern!.run());
+  };
+  if (pattern) void openPattern();
+  else title();
   addEventListener('hashchange', () => {
     const next = seedFromAddress();
-    if (next && next !== seed) sailTo(next);
+    if (next && next !== seed && !(holiday && isPattern(next))) sailTo(next);
   });
 
   post.fade = 1;

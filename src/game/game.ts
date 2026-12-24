@@ -629,7 +629,7 @@ export class Game {
     this.camera.release(1.2);
   }
 
-  private pastimes: Pastime[] = [];
+  readonly pastimes: Pastime[] = [];
   /** The one they are playing at, if any. */
   private sport: Sport | null = null;
 
@@ -733,13 +733,47 @@ export class Game {
     yield* this.fade(0, 1.2);
   }
 
+  /** Pattern Day: the island on its best day, every lamp lit, and no story to be getting on with. */
+  patternDay = false;
+  *dayOut(id: string, hour: number): Scene {
+    const pastime = this.pastimes.find((p) => p.id === id)!;
+    this.cinematic(true);
+    yield* this.fade(1, 0.7);
+    if (!this.started) {
+      this.leaving = true;
+      this.visiting = this.patternDay = true;
+      this.undress();
+      this.litBraziers.add(0);
+      this.world.setBrazier(0, true);
+      LIGHT_IDS.forEach((l) => Object.assign(this.state.lights[l], { lit: 1, beam: 1 }));
+      this.state.lit = LIGHT_IDS.length;
+      this.ui.setLit(this.state.lit);
+      this.weather.advance(2, 1);
+      this.weather.stormOverride = this.state.storm = 0;
+      this.player.hasWing = true;
+      this.finished = this.started = true;
+    }
+    this.state.player.flame = 0;
+    this.weather.day = hour;
+    const { x, z, yaw } = pastime.start;
+    this.arrive(x, z, yaw);
+    this.camera.release(0);
+    this.camera.behindPlayer();
+    yield* this.fade(0, 1);
+  }
+  /** Between its games she stands where she is. */
+  holdStill(on: boolean): void {
+    this.cinematic(on);
+    this.ui.hud(!on);
+  }
+
   /** Where she was before the menu took her off to a pastime. */
   private left: { position: THREE.Vector3; yaw: number } | null = null;
 
   /** What the menu can take her to in the middle of the story, and the way back. */
   get outings(): { id: Door; label: string }[] {
     const { state } = this;
-    if (!this.started || (this.busy && !this.sitting) || state.lit < 1 || state.storm > 0.45 || state.player.mode !== 'walk') return [];
+    if (this.patternDay || !this.started || (this.busy && !this.sitting) || state.lit < 1 || state.storm > 0.45 || state.player.mode !== 'walk') return [];
     const all = this.doors.filter(({ id }) => id !== 'music' || this.finished);
     if (this.left) all.push({ id: 'back', label: 'back where I was' });
     return all;

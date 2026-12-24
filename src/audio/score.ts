@@ -40,7 +40,9 @@ export interface Piece {
   /** An old tune, played for its own sake, and what kind. */
   session?: 'air' | 'jig' | 'reel' | 'hornpipe' | 'polka' | 'row';
   /** The old tunes in it, by name, and the beat each one starts on. */
-  titles?: { at: number; name: string }[];
+  titles?: { at: number; name: string; /** The note it comes to rest on, down in the bass. */ home: number }[];
+  /** Who has the tune, the one who started it first. */
+  melody?: readonly Instrument[];
   /** Where feet tap, and who is sounding in that bar. */
   pulses?: { at: number; bar: number; beat: number; strength: number; playing: readonly Instrument[] }[];
 }

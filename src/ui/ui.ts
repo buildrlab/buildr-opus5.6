@@ -5,6 +5,18 @@ import { KINDS, PAGES, type Album } from '../game/album';
 import type { Settings } from '../game/save';
 import { icons } from './icons';
 
+/** Photographs taken in the game, one for each thing the title can go straight to. */
+const PICTURES = import.meta.glob<string>('./doors/*.webp', { eager: true, import: 'default' });
+export const picture = (id: string): string => {
+  const src = PICTURES[`./doors/${id}.webp`];
+  return src ? `<img src="${src}" alt="" width="320" height="200" draggable="false">` : '';
+};
+/** 'the road bowls' as it goes under its picture. */
+const named = (label: string): string => {
+  const s = label.replace(/^the /, '');
+  return s[0].toUpperCase() + s.slice(1);
+};
+
 export type Hint =
   | 'whistle' | 'move' | 'follow' | 'fire' | 'shield' | 'relight' | 'lost' | 'shards' | 'carry' | 'aim' | 'leap' | 'glide' | 'rise' | 'launch' | 'chimes' | 'gather' | 'gap' | 'stay' | 'all' | 'ride' | 'snap' | 'session' | 'row';
 
@@ -47,6 +59,8 @@ export interface TitleInfo {
   /** Ways straight to one of the pleasures of the island, for those with only a few minutes. */
   doors: { id: string; label: string; go(): void }[];
   newIsland(): void;
+  /** The day's games, on the day's island. */
+  pattern(): void;
   useSeed(seed: string): void;
 }
 
@@ -374,7 +388,7 @@ export class Ui {
   }
 
   get reading(): boolean {
-    return this.closeCard !== null;
+    return this.closeCard !== null || this.asking;
   }
 
   /* ------------------------------------------------------------ title, menu, ending, photo */
@@ -388,8 +402,8 @@ export class Ui {
       <div class="title">
         <h1><span>Skerrylight</span></h1>
         <p class="tag">${escape(info.tagline)}</p>
-        <div class="row">${start}</div>
-        ${info.doors.length ? `<div class="row doors"><span>Or go straight to</span>${info.doors.map((d) => `<button class="small" data-a="${d.id}">${d.label}</button>`).join('')}</div>` : ''}
+        <div class="row">${start}<button data-a="today">Today’s Pattern Day</button></div>
+        ${info.doors.length ? `<p class="straight">Or go straight to</p><div class="gallery">${info.doors.map((d) => `<button data-a="${d.id}">${picture(d.id)}<span>${named(d.label)}</span></button>`).join('')}</div>` : ''}
         <form class="chart">
           <label for="seed">Chart of Inishfan</label>
           <input id="seed" value="${escape(info.seed)}" spellcheck="false" autocapitalize="none" autocomplete="off" maxlength="40">
@@ -410,6 +424,7 @@ export class Ui {
     on('continue', () => this.leaveTitle(() => info.begin(false)));
     on('fresh', () => this.leaveTitle(() => info.begin(true)));
     on('new', () => info.newIsland());
+    on('today', () => info.pattern());
     info.doors.forEach((d) => on(d.id, () => this.leaveTitle(d.go)));
   }
 
@@ -681,6 +696,13 @@ export class Ui {
     this.clearLayer();
   }
 
+  /** Something that must be answered before play goes on, laid over it. */
+  private asking = false;
+  ask(name: string, html: string): HTMLElement {
+    this.asking = true;
+    return this.layer(name, html);
+  }
+
   private layer(name: string, html: string): HTMLElement {
     const l = this.el.layer;
     l.className = `layer on ${name}`;
@@ -689,6 +711,7 @@ export class Ui {
   }
 
   private clearLayer(): void {
+    this.asking = false;
     this.el.layer.className = 'layer';
     this.el.layer.innerHTML = '';
     (document.activeElement as HTMLElement | null)?.blur?.();

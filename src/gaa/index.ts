@@ -220,8 +220,8 @@ class Practice implements Gaa {
   use(): void {
     this.enter(this.side, this.pick[this.side]);
   }
-  begin(): void {
-    this.enter('football', 0);
+  begin(how?: string): void {
+    this.enter('football', how === 'ten' ? DRILLS.football.length : 0);
   }
 
   private enter(sport: Sport, drill: number): void {
@@ -983,6 +983,9 @@ class Practice implements Gaa {
       const good = this.results.filter((r) => worth(r) > 0).length;
       const beaten = record(id, total);
       this.hud.say(`${good} from ${spots.length}${beaten ? ', your best yet' : ''}`, 'note', 4.6);
+      this.ctx.events.emit('sport:result', {
+        id: 'pitch', score: (100 * good) / spots.length, note: `${good} from ${spots.length}, ${this.tally.goals}-${String(this.tally.points).padStart(2, '0')}`,
+      });
       this.showScore();
       this.hud.share(this.today ? shareText(this.results, this.tally, shareLink(this.ctx.seed)) : null);
       this.playing.move = good * 2 >= spots.length ? 'cheer' : 'rue';

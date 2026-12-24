@@ -32,6 +32,9 @@ const BACK = 5.2;
 const LEAP = 0.5;
 /** How far she can turn from the line of the road. */
 const TURN = 0.8;
+/** Pattern Day's short game: three throws, and full marks for this many metres apiece. */
+const THREE_THROWS = 3;
+const GREAT = 82;
 const DOTS = 12;
 /** The best the postman ever did, as a share of the road. */
 const POSTMAN = 82;
@@ -210,8 +213,9 @@ const dg = own(new THREE.BufferGeometry());
     this.begin();
   }
 
-  begin(): void {
+  begin(how?: string): void {
     if (this.active) return;
+    this.three = how === 'three';
     this.active = true;
     this.hud.show(true);
     this.afresh();
@@ -426,6 +430,14 @@ const dg = own(new THREE.BufferGeometry());
     const { position } = iron;
     this.deps.life.command({ do: 'sit', at: v.set(position.x + Math.cos(this.heading) * 0.7, position.y, position.z - Math.sin(this.heading) * 0.7), yaw: this.heading + Math.PI * 0.75 });
     this.go('rest');
+    if (this.three && this.throws === THREE_THROWS) this.threeDone();
+  }
+
+  /** On Pattern Day it is how far three will go. */
+  private three = false;
+  private threeDone(): void {
+    const metres = Math.round(this.s);
+    this.ctx.events.emit('sport:result', { id: 'bowls', score: 100 * clamp(metres / (THREE_THROWS * GREAT)), note: `${metres} metres` });
   }
 
   private home(): void {
@@ -439,6 +451,7 @@ const dg = own(new THREE.BufferGeometry());
     this.ctx.events.emit('bowls:home', { position: this.iron.position, throws, record });
     const said = throws < this.postman ? WORDS.record : WORDS.done;
     this.deps.say(said[this.told % said.length]);
+    if (this.three) this.threeDone();
     this.go('over');
     hud.over(true, 'keyboard');
   }

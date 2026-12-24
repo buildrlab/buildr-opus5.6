@@ -19,7 +19,10 @@ export function trimmed(m: THREE.MeshStandardMaterial): void {
     Object.assign(s.uniforms, dye);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 uTrim; uniform float uDyed;')
-      .replace('#include <alphamap_fragment>', 'diffuseColor.rgb = mix(diffuseColor.rgb, uTrim * 0.92, uDyed);\n#include <alphamap_fragment>');
+      .replace(
+        '#include <alphamap_fragment>',
+        'diffuseColor.rgb = mix(diffuseColor.rgb, uTrim * 0.92, uDyed);\n#include <alphamap_fragment>',
+      );
   };
 }
 

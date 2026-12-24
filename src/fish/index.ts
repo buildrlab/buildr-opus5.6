@@ -132,6 +132,8 @@ class Angler implements Sport {
 
   private hud: Hud;
   private random: Rng;
+  /** Fish that got away since she sat down to it. */
+  private lost = 0;
   private trash: { dispose(): void }[] = [];
   private phase: Phase = 'aim';
   private t = 0;
@@ -265,6 +267,7 @@ class Angler implements Sport {
   begin(): void {
     if (this.active) return;
     this.active = true;
+    this.lost = 0;
     const { state, life, world } = this.deps;
     const p = state.player;
     p.position.copy(this.stand.position);
@@ -555,6 +558,7 @@ class Angler implements Sport {
       hud.shout(end === 'snapped' ? 'The line’s gone' : 'Slipped the hook', 2.2);
       hud.tip(end === 'snapped' ? 'Let go while it runs, and wind while it rests.' : 'Keep winding once it tires, or the hook works loose.');
       this.ctx.events.emit('fish:lost', { position: this.at, snapped: end === 'snapped' });
+      if (++this.lost === 3) this.ctx.events.emit('sport:result', { id: 'fish', score: 0, note: 'Three got away' });
       return this.go('wind');
     }
     this.land();
@@ -581,6 +585,9 @@ class Angler implements Sport {
     hud.card(kind.name, `${kg.toFixed(1)} kg`, note + said);
     hud.log(best);
     this.ctx.events.emit('fish:land', { position: this.stand.position, kg, record: record && kind.id !== 'boot' });
+    // A mackerel is a third of the marks, and a big conger or the Bailiff all of them.
+    const worth = kind.id === 'boot' ? 5 : Math.min(100, 25 + 60 * (1 - Math.exp(-kg / 3)) + kg);
+    this.ctx.events.emit('sport:result', { id: 'fish', score: worth, note: `${kind.name}, ${kg.toFixed(1)} kg` });
     this.cut = true;
     this.go('show');
   }

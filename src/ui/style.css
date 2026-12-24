@@ -126,11 +126,18 @@ h1 { margin: 0; font: 400 clamp(56px, 12.5vw, 168px)/1.16 'Fell', Georgia, serif
 h1 span { background: linear-gradient(102deg, #cfd6d3 0 38%, #fff6df 47%, #ffd993 50%, #fff6df 53%, #cfd6d3 62% 100%) 100% 0 / 340% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; padding: 0 0.05em 0.1em 0; animation: sweep 9s linear infinite; }
 @keyframes sweep { 0%, 12% { background-position: 100% 0; } 62%, 100% { background-position: 0 0; } }
 .title-layer { align-items: end; background: linear-gradient(to top, rgb(4 12 16 / 0.5), transparent 46%), linear-gradient(to right, rgb(4 12 16 / 0.42), transparent 50%); }
-.title { padding: 24px calc(var(--safe) + 3vw) calc(var(--safe) + 3vh); }
+.title { min-width: 0; padding: 24px calc(var(--safe) + 3vw) calc(var(--safe) + 3vh); }
 .title .tag { margin: 0 0 24px; font: italic clamp(21px, 2.4vw, 30px)/1.2 'Fell', Georgia, serif; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; }
 .doors { align-items: center; margin-top: 14px; }
 .doors span { font: italic 20px 'Fell', Georgia, serif; margin-right: 2px; }
+.straight { margin: 22px 0 8px; font: italic 20px 'Fell', Georgia, serif; }
+.gallery { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(118px, 178px); gap: 10px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; margin: 0 -8px; padding: 6px 8px; }
+.gallery::-webkit-scrollbar { display: none; }
+.gallery button { position: relative; display: block; padding: 0; overflow: hidden; aspect-ratio: 8 / 5; min-height: 0; scroll-snap-align: center; transition: transform 0.18s, border-color 0.18s; }
+.gallery img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.gallery span { position: absolute; inset: auto 0 0; padding: 18px 8px 5px; text-align: left; font-size: 15px; line-height: 1.15; color: #fff8e6; background: linear-gradient(to top, rgb(4 12 16 / 0.88), rgb(4 12 16 / 0.6) 55%, transparent); }
+.gallery button:is(:hover, :focus-visible) { transform: translateY(-3px); border-color: var(--lamp); }
 .title .main { font-size: 20px; padding: 12px 30px; }
 .chart { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 26px; }
 .chart input { font: italic 21px 'Fell', Georgia, serif; color: var(--lamp); background: none; border: 0; border-bottom: 1px solid rgb(255 207 125 / 0.5); padding: 4px 2px; width: 11em; min-height: 44px; border-radius: 0; -webkit-user-select: text; user-select: text; }
@@ -181,7 +188,7 @@ select { font: inherit; font-size: 16px; color: var(--foam); background: #0b1d24
 .photo { pointer-events: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; margin: var(--safe); padding: 12px 18px; background: rgb(7 20 25 / 0.68); border-radius: 4px; }
 .photo input { width: 170px; }
 .photo .note { margin: 0; flex-basis: 100%; text-align: center; }
-.photographing .hud, .photographing .low, .photographing .bars, .photographing .touch button { visibility: hidden; }
+.photographing .hud, .photographing .low, .photographing .bars, #ui:has(.pattern-layer) .bars, .photographing .touch button { visibility: hidden; }
 
 .finder { position: absolute; inset: 14vh 16vw; }
 .finder i { position: absolute; width: 34px; height: 34px; border: 2px solid rgb(255 250 240 / 0.6); border-width: 2px 0 0 2px; transition: border-color 0.2s, translate 0.25s; }

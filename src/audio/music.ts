@@ -11,6 +11,7 @@ import {
 } from './score';
 import { Maker, PREROLL, phrases, type Phrase } from './lines';
 import type { GuestKind, Sitting } from './guest';
+import { Company, type Hush } from './company';
 import { TIME, TUNES, lilt, playSet, type Band, type Kind } from './trad';
 
 /** How each player sits in the mix. `tail` is how long the sound takes to leave when the note
@@ -44,6 +45,8 @@ interface Take {
   named: number;
   /** How many of its beats have gone out. */
   pulse: number;
+  /** The next beat that could carry a low note under it. */
+  under: number;
   /** What the melody players play, a phrase at a time, and the next one due. */
   phrases: Phrase[];
   due: number;
@@ -121,7 +124,7 @@ export class Music {
     const beat = 60 / piece.bpm;
     // With somebody new on the drum, players come and go between lines.
     const fold = this.guest && piece.session ? TIME[piece.session].bar * 2 : undefined;
-    this.take = { piece, start, beat, next: 0, named: 0, pulse: 0, phrases: phrases(piece, beat, fold), due: 0, loose: new Set(), ending };
+    this.take = { piece, start, beat, next: 0, named: 0, pulse: 0, under: 0, phrases: phrases(piece, beat, fold), due: 0, loose: new Set(), ending };
     if (this.mood === 'pub' && piece.session && !this.galloping && !this.ceremony) this.indoors = this.take;
     if (this.mood === 'yard' && piece.pulses && !this.galloping) this.yardTake = this.take;
   }
@@ -134,6 +137,7 @@ export class Music {
     t.next = Math.max(0, piece.notes.findIndex((n) => n.at >= at));
     // Half a phrase is no phrase.
     for (; t.phrases[t.due] && t.phrases[t.due]!.at < at - 0.1; t.due++) for (const n of t.phrases[t.due]!.notes) t.loose.add(n);
+    t.under = Math.max(0, (piece.pulses ?? []).findIndex((p) => p.at >= at));
     t.named = (piece.titles ?? []).filter((title) => title.at < at).length;
   }
 
@@ -367,8 +371,9 @@ export class Music {
   private alone(): Piece {
     const who = (['concertina', 'fiddle', 'flute'] as const)[this.hummed++ % 3]!;
     // Only the old ones. Una's is not theirs to hum until she is home.
-    const airs = TUNES.filter((t) => t.kind === 'air' && t.name !== "Una's Boat");
-    return playSet([airs[this.hummed % airs.length]!], { band: { melody: [who], drum: false, strings: false, harp: false, drones: false, reeds: false }, times: 1, pace: 0.86 }, this.rng);
+    let tune = this.tunes('air', 1)[0]!;
+    if (tune.name === "Una's Boat") tune = this.tunes('air', 1)[0]!;
+    return playSet([tune], { band: { melody: [who], drum: false, strings: false, harp: false, drones: false, reeds: false }, times: 1, pace: 0.86 }, this.rng);
   }
   private hummed = 0;
 
@@ -425,6 +430,46 @@ export class Music {
     }
     const i = this.guestOrder.indexOf(n.part === 'drones' ? 'pipes' : n.part);
     return i < g.players;
+  }
+
+  private company = new Company();
+  private leantAt = 0;
+  onHush(hush: Hush) { this.company.onHush(hush); }
+
+  /** Is this a set that follows her about, and what sort of place is she in? */
+  private get place(): 'out' | 'match' | 'other' {
+    const t = this.take;
+    if (!t?.piece.session || t === this.indoors || t === this.yardTake || this.galloping || this.taken || this.guest) return 'other';
+    return this.mood === 'match' ? 'match' : this.mood === 'open' || this.mood === 'shore' || this.mood === 'still' ? 'out' : 'other';
+  }
+
+  /** The top of a climb, with the island laid out below. */
+  private onView(now: number) {
+    if (this.busy || this.quiet || this.holding || this.guest || this.taken || this.galloping || this.flying || this.ceremony) return;
+    const open = this.mood === 'open' || this.mood === 'shore' || this.mood === 'still';
+    if (!open || this.take) return;
+    this.begin(this.session('air', 1), now + 0.4);
+  }
+
+  /** Long low notes under the tune: when the weather closes in, and when the island opens out. */
+  private under(t: Take, now: number) {
+    const { pulses, titles } = t.piece;
+    if (!pulses || !titles) return;
+    for (let p = pulses[t.under]; p && t.start + p.at * t.beat < now + LOOKAHEAD; p = pulses[++t.under]) {
+      if (p.beat || p.bar % 2 !== 1 || this.place !== 'out') continue;
+      const { brooding, swell } = this.company;
+      if (brooding < 0.4 && swell < 0.25) continue;
+      const at = t.start + p.at * t.beat;
+      if (at < now) continue;
+      const next = pulses.find((q) => q.bar === p.bar + 2 && !q.beat)?.at ?? t.piece.length;
+      const length = (next - p.at) * 1.04;
+      const home = titles.filter((title) => title.at <= p.at + 0.01).pop()?.home ?? 38;
+      const force = 0.3 + 0.16 * Math.max(brooding * 0.8, swell);
+      this.strike({ at: 0, part: 'cello', midi: home, length, force }, at, t.beat);
+      if (swell < 0.25) continue;
+      this.strike({ at: 0, part: 'cello', midi: home + 7, length, force: force * 0.8 }, at + 0.03, t.beat);
+      this.strike({ at: 0, part: 'voice', midi: home + 24 + (home < 45 ? 12 : 0), length, force: 0.26 + 0.14 * swell }, at + 0.06, t.beat);
+    }
   }
 
   private feel(state: GameState) {
@@ -510,7 +555,7 @@ export class Music {
       return playSet([{ ...tune, kind: 'row' }], { band: this.band('row'), times: 2 }, rng);
     }
     if (this.mood === 'match' || this.mood === 'pub') {
-      // There is only the one polka, so never twice running.
+      // Never two polkas running: they are for getting up on the floor.
       this.polka = !this.polka && rng() < 0.4;
       return this.session(this.polka ? 'polka' : rng() < 0.5 ? 'reel' : 'jig', 1.04);
     }
@@ -608,6 +653,7 @@ export class Music {
   private cheeredAt = -1e9;
   /** A few bars of nothing but showing off. */
   onScore(kind: 'point' | 'two' | 'goal') {
+    this.company.onScore();
     const { ac } = this.mixer;
     if (this.busy || ac.currentTime - this.cheeredAt < 1) return;
     this.cheeredAt = ac.currentTime;
@@ -892,6 +938,7 @@ export class Music {
         const early = n.part in SEATS ? SEATS[n.part as Seat].early : 0;
         this.strike(n, Math.max(now + 0.005, at - early + (n.at === 0 ? 0 : (this.rng() - 0.4) * 0.018)), t.beat);
       }
+      this.under(t, now);
       this.lines(t, now);
       if (now > t.start + t.piece.length * t.beat) {
         this.take = undefined;
@@ -911,8 +958,11 @@ export class Music {
   /** Ten times a second: lean toward the lighthouse you are standing at, and make room for the stones. */
   balance(state: GameState, time: number) {
     this.feel(state);
-    const { sites } = this;
+    const { sites, place } = this;
+    if (this.company.update(state, time, Math.min(0.5, Math.max(0, time - this.leantAt)), this.take || this.mood === 'match' ? place : 'out')) this.onView(time);
+    this.leantAt = time;
     let level = (1 - 0.1 * state.storm) * (this.galloping ? (this.slow > 1.5 ? 0.72 : 1) : this.mood === 'match' ? 0.85 : this.flying ? 0.84 : this.ceremony || state.lit === 0 ? 1 : 0.76);
+    if (place !== 'other') level *= 1 + 0.5 * this.company.swell;
     this.holding = false;
     const inside = !!this.take && this.take === this.indoors;
     // From the road it is only a thread of it. At the door it is the whole room.
@@ -935,7 +985,7 @@ export class Music {
       const i = PARTS.indexOf(name as Part);
       const site = i < 0 ? undefined : sites?.lighthouses[i];
       const near = site && !this.busy ? Math.max(0, 1 - this.mixer.distance(site.lamp) / 130) * state.lights[LIGHT_IDS[i]!].lit : 0;
-      const heard = !this.only || this.only === name ? 1 : 0;
+      const heard = (!this.only || this.only === name ? 1 : 0) * (this.take?.piece.melody && (name !== 'cello' && name !== 'voice') ? this.company.heard(name, this.take.piece.melody, place) : 1);
       const chair = name === 'bodhran' && this.guest?.seat ? this.guest.seat : outside ? this.yard?.seats[name] : undefined;
       if (chair) {
         // Out in the open, each of them is heard from where they sit.

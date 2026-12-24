@@ -340,6 +340,7 @@ class Dancer implements Sport {
     desk.applaud(clamp(0.35 + share * 0.7));
     if (share > 0.7) desk.whoop(share);
     this.ctx.events.emit('dance:done', { position: this.stand, share, best: record });
+    this.ctx.events.emit('sport:result', { id: 'dance', score: now, note: `${caller.most} steps in a row` });
     this.enter('rest');
   }
 

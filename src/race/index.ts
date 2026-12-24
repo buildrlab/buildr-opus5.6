@@ -38,7 +38,7 @@ export function create(ctx: Ctx, deps: Deps): Pastime | null {
   const start: Mark = course.at(-5, 1, { x: 0, z: 0, yaw: 0 });
   const line: Mark = course.at(0, 0, { x: 0, z: 0, yaw: 0 });
   return {
-    id: 'race', label: 'the race on the strand', chart: 'The strand race', sport: new Race(ctx, deps, course),
+    id: 'race', label: 'the strand race', chart: 'The strand race', sport: new Race(ctx, deps, course),
     position: new THREE.Vector3(line.x, deps.world.heightAt(line.x, line.z), line.z), radius: 13,
     start: { ...start }, hour: 0.38, mounted: true,
   };
@@ -222,6 +222,7 @@ class Race implements Sport {
     this.phase = 'home';
     this.t = 0;
     this.ctx.events.emit('race:finish', { position: this.deps.state.player.position, won: this.finished === 1 });
+    this.ctx.events.emit('sport:result', { id: 'race', score: [100, 75, 55, 40][this.finished - 1], note: `${['First', 'Second', 'Third', 'Last'][this.finished - 1]}, in ${clock(time)}` });
     let best = Infinity;
     try {
       best = Number(localStorage.getItem(KEY + this.ctx.seed)) || Infinity;

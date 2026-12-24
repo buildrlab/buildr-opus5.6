@@ -253,6 +253,7 @@ class Drummer implements Sport {
       desk.whoop(ear.score);
       this.hud.word(word(ear.score, this.sets), `${share}% on the beat${before === 0 ? '' : share > before ? `. Your best ${LESSONS[this.kind].name.toLowerCase()} yet` : `. Your best is ${before}`}`);
     } else this.hud.word('They played it anyway.', 'Pick a tune and strike down with the beat');
+    this.ctx.events.emit('sport:result', { id: 'bodhran', score: played ? share : 0, note: played ? `${share}% on the beat` : 'They played it anyway' });
     this.sets++;
     this.hud.tip('');
     this.ear = null;

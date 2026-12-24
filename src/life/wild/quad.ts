@@ -24,6 +24,8 @@ export interface Build {
   tail: number;
   /** Height of the back above the middle of the body, for a rider. */
   back: number;
+  /** Width of the barrel against a pony's, once its size is counted. */
+  wide?: number;
 }
 
 interface Foot {
@@ -93,6 +95,9 @@ export class Quad {
   /** 0 on foot .. 1 swimming, and where the water is. */
   swim = 0;
   water = -1e3;
+  /** 0 four feet on the ground .. 1 up on its hind legs; and 0 .. 1 down on one knee. */
+  rear = 0;
+  bow = 0;
   want: Carriage = { graze: 0, alert: 0, lookYaw: 0, lookPitch: 0, ears: 0, tail: 0, jaw: 0 };
   now: Carriage = { ...this.want };
   onStep?: (foot: number, at: THREE.Vector3) => void;
@@ -251,9 +256,10 @@ export class Quad {
     // The middle of the line between them, since the body turns about its own middle.
     const mid = lerp(gh, gf, clamp(-hz / (fz - hz)));
     const swimBase = this.water - this.rest[this.id.body].y * this.size * 0.93 + 0.025 * Math.sin(this.time * 2.6);
-    const base = lerp(mid + this.air, swimBase, this.swim);
+    const rearing = this.rear * 0.78;
+    const base = lerp(mid + this.air, swimBase, this.swim) - Math.sin(rearing) * hz * this.size;
     const jumpPitch = flying ? clamp(this.rise * 0.085, -0.42, 0.42) : 0;
-    this.pitch = lerp(slope * 0.92 + jumpPitch, 0.2, this.swim);
+    this.pitch = lerp(slope * 0.92 + jumpPitch, 0.2, this.swim) + rearing;
     this.roll = clamp(this.yawRate * v * 0.035, -0.24, 0.24) + Math.atan(gr) * -0.3;
 
     // ---- the body within the stride
@@ -292,9 +298,9 @@ export class Quad {
       rot[k * 3 + 1] = y;
       rot[k * 3 + 2] = z;
     };
-    O[I.body * 3 + 1] = by;
+    O[I.body * 3 + 1] = by - this.bow * 0.09 * B.scale;
     O[I.body * 3] = walkK * 0.012 * Math.sin(ph) * B.scale;
-    set('body', -rock, 0, walkK * 0.02 * Math.sin(ph));
+    set('body', -rock + this.bow * 0.27, 0, walkK * 0.02 * Math.sin(ph));
     set('fore', flex * 0.5, bend * 0.6);
     set('rump', -flex, -bend * 0.6);
 
@@ -326,7 +332,8 @@ export class Quad {
       const target = v3;
       let tip = 0;
       const swimming = this.swim > 0.5;
-      if (flying || swimming) {
+      const pawing = this.rear > 0.12 && !F.hind;
+      if (flying || swimming || pawing) {
         // Jumping: forelegs tucked, hind legs trailing and then reaching for the ground. Swimming: a paddle.
         if (F.t < 0) {
           F.lift.copy(F.now);
@@ -337,6 +344,15 @@ export class Quad {
           const a = this.time * (5 + v) + [0, Math.PI, Math.PI, 0][i];
           target.set(F.home.x, (0.34 + 0.12 * Math.max(0, Math.sin(a))) * B.scale, F.home.z + 0.2 * B.scale * Math.cos(a) - 0.05);
           tip = 0.7 + 0.5 * Math.sin(a);
+        } else if (pawing) {
+          // Up on its hind legs, striking out with one forefoot and then the other.
+          const a = this.time * 7.5 + (i ? Math.PI : 0);
+          target.set(
+            F.home.x,
+            (0.45 + 0.85 * this.rear + 0.13 * Math.sin(a)) * B.scale,
+            F.home.z + (0.02 + 0.2 * Math.max(0, Math.cos(a))) * B.scale,
+          );
+          tip = 0.9 - 0.5 * Math.cos(a);
         } else {
           const up = smooth(-2.5, 2.5, this.rise);
           if (F.hind) target.set(F.home.x, lerp(0.3, 0.2, up) * B.scale, F.home.z + lerp(0.12, -0.42, up) * B.scale);
@@ -408,7 +424,11 @@ export class Quad {
         F.tip = tip;
       } else {
         // Standing: a foot that has been left behind steps back under him, one at a time.
-        this.world(F.home.x, F.home.z + (F.hind ? 0 : N.graze * 0.12 * (F.home.x > 0 ? 1 : -1)) * B.scale, v1);
+        this.world(
+          F.home.x,
+          F.home.z + (F.hind ? 0 : N.graze * 0.12 * (F.home.x > 0 ? 1 : -1) + this.bow * (F.home.x > 0 ? 0.4 : -0.1)) * B.scale,
+          v1,
+        );
         v1.y = g(v1.x, v1.z);
         if (F.t >= 0) {
           F.t += dt / F.dur;

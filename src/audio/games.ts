@@ -48,10 +48,9 @@ export function gameSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
       const gain = step === 4 ? 0.62 : step === 3 ? 0.4 : 0.46;
       play(key, landed ? gain : gain * 0.6, { rate: (step === 1 ? 0.96 : step === 3 ? 1.12 : 1.02) * vary(0.02) * (landed ? 1 : 0.8), pan: step === 1 ? -0.12 : step === 2 ? 0.12 : 0, room: 0.14, lowpass: landed ? undefined : 900 });
     }),
-    events.on('dance:done', ({ share, best }) => {
-      if (share < 0.3) return;
-      play('applause', 0.16 + 0.22 * share, { room: 0.3, delay: 0.25 });
-      for (let i = 0; i < Math.round(share * 2) + (best ? 2 : 0); i++) play('whoop', 0.13 * vary(0.25), { delay: 0.3 + 0.4 * i * vary(0.3), pan: (rng() - 0.5) * 1.3, room: 0.4, rate: vary(0.1) });
+    // The clapping belongs to the drum's own desk, which src/dance already asks. This is only for the best she has ever done.
+    events.on('dance:done', ({ best }) => {
+      if (best) for (let i = 0; i < 2; i++) play('whoop', 0.13 * vary(0.25), { delay: 0.5 + 0.4 * i * vary(0.3), pan: (rng() - 0.5) * 1.3, room: 0.4, rate: vary(0.1) });
     }),
     events.on('bowls:throw', ({ position, power }) => {
       place('cloth', position, 0.2 + 0.14 * power, { rate: 1.15, reach: 9 });
