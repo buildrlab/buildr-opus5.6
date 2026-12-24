@@ -1,6 +1,7 @@
 /** Poles with pennants on little cairns, tall enough to be seen from the last one. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { CLOTH as WAVE, CLOTH_FACE } from '../core/cloth';
 import type { Collider, SharedUniforms, World } from '../core/types';
 import { fieldstone, stone } from '../game/stone';
 import type { Course } from './course';
@@ -63,7 +64,7 @@ export class Flags {
     );
     this.poles.castShadow = true;
 
-    const g = new THREE.PlaneGeometry(1, 1, 14, 5).translate(0.5, 0, 0);
+    const g = new THREE.PlaneGeometry(1, 1, 26, 10).translate(0.5, 0, 0);
     this.glow = new THREE.InstancedBufferAttribute(new Float32Array(n), 1);
     g.setAttribute('aGlow', this.glow);
     const cloth = new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide });
@@ -72,27 +73,38 @@ export class Flags {
       s.vertexShader = s.vertexShader
         .replace(
           '#include <common>',
-          '#include <common>\nattribute float aGlow; uniform float uTime; varying vec2 vCloth; varying float vGlow;',
+          '#include <common>\nattribute float aGlow; uniform float uTime; varying vec2 vCloth; varying float vGlow;' + WAVE,
+        )
+        .replace(
+          '#include <beginnormal_vertex>',
+          /* glsl */ `
+          vec2 size = vec2(${CLOTH[0].toFixed(2)}, ${CLOTH[1].toFixed(2)});
+          vec2 hung = position.xy * size;
+          hung.y *= 1.0 - 0.72 * position.x;
+          float beat = uTime * 7.0 + float(gl_InstanceID) * 2.0;
+          // Made in metres, then put back in the flat square it is scaled up from.
+          vec3 objectNormal = facing(hung, beat, 0.7) * vec3(size, 1.4);`,
         )
         .replace(
           '#include <begin_vertex>',
           /* glsl */ `vCloth = position.xy; vGlow = aGlow;
           vec3 transformed = position;
           transformed.y *= 1.0 - 0.72 * position.x;
-          transformed.z += sin(position.x * 7.0 - uTime * 8.0 + float(gl_InstanceID) * 2.0) * 0.13 * position.x;
-          transformed.y += sin(position.x * 5.0 - uTime * 6.0) * 0.05 * position.x - 0.08 * position.x;`,
+          transformed.z += billow(hung, beat, 0.7) / 1.4;
+          transformed.y += sin(position.x * 5.0 - beat) * 0.03 * position.x - 0.10 * position.x * position.x;`,
         );
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec2 vCloth; varying float vGlow;')
         .replace(
           '#include <color_fragment>',
           /* glsl */ `#include <color_fragment>
-          vec3 dye = mix(vec3(0.55, 0.05, 0.05), vec3(0.93, 0.88, 0.76), step(abs(vCloth.y), 0.17));
-          diffuseColor.rgb = mix(dye * 0.8, dye, vGlow);`,
+          vec3 dye = mix(vec3(0.55, 0.05, 0.05), vec3(0.93, 0.88, 0.76), smoothstep(0.004, -0.004, abs(vCloth.y) - 0.17));
+          diffuseColor.rgb = mix(dye * 0.8, dye, vGlow);
+          { float u = vCloth.x, h = vCloth.y + 0.5; ${CLOTH_FACE} }`,
         )
         .replace(
           '#include <emissivemap_fragment>',
-          '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vGlow * 0.35;',
+          '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vGlow * 0.14;',
         );
     };
     cloth.customProgramCacheKey = () => 'pocfada-flag';

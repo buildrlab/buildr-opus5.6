@@ -176,3 +176,13 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 170 | Clouds had edges like cut paper. | Soft rims, darker undersides, and light coming through the thin parts. |
 | 171 | A gale had the same sky as a shower. | A torn lid of cloud with dark rags racing under it, and curtains of rain far out. |
 | 172 | A big red race flag stood in front of her in the opening scene. | The race flags go up once the first light is lit. |
+| 173 | Wild flowers grew in short straight rows, every clump the same. | Each clump is turned its own way, some tight and some strewn about. |
+| 174 | The post and gates at the sheepdog trial, and the shelves in the pub, were plain blocks of colour. | Real timber with grain, stains and splits. |
+| 175 | Boats and gates showed rows of dots from a few metres off. | Grain fades to broad streaks as you move away. |
+| 176 | The big flags of the long puck were flat cut-outs. | Cloth with folds that catch the light, a hem and a weave. |
+| 177 | The coats by the pub door were made of flat facets. | They hang in soft folds. |
+| 178 | On the pitch's hardest level, a good player hardly ever missed. | The aim sways more there, and the ring always shows exactly where. |
+| 179 | In rain the far sea ended in a hard bright line under a dark sky. | Sea and sky now fade into the same air, so the horizon softens in mist and rain and stays clear in fair weather. |
+| 180 | On the drained sea floor the seaweed stood up stiff, like a field of maize. | Oarweed as it really looks with the tide out: a stout stalk and wet brown straps hanging to the sand, moving a little in the wind. |
+| 181 | Up close, islanders had orange skin, small dark eyes and beards like loose straw. | Paler skin with colour in the cheeks and knuckles, open eyes that catch the light, and solid beards that follow the jaw. |
+| 182 | The handball opponent slid about and reacted the same way to every point. | Feet stay planted, turns are leaned into, a long rally leaves them out of breath, and each point won or lost gets one of three reactions. |

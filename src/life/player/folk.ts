@@ -131,7 +131,8 @@ export class FolkPattern {
       sleeve: new THREE.Color(look.sleeve),
       collar: new THREE.Color(look.collar),
       skin: new THREE.Color(look.face.skin),
-      scalp: new THREE.Color(look.hair.dark),
+      // What shows under and below the hair has to pass for more of it, in its shade.
+      scalp: new THREE.Color(look.hair.dark).lerp(new THREE.Color(look.hair.mid), 0.7).multiplyScalar(1.6),
       leg: new THREE.Color(look.trousers),
       sock: new THREE.Color(look.wellies ? (look.boots ?? 0x26322a) : (look.socks ?? 0xb9ae94)),
       boot: new THREE.Color(look.boots ?? 0x2a1d15),
@@ -285,7 +286,10 @@ const WORN: Stuff = {
   look: `
     float bare = step(0.5, vStuff.x), hide = step(0.5, vStuff.y) * (1.0 - bare);
     float worn = cNoise(p * 9.0) * 0.6 + cNoise(p * 31.0) * 0.4;
-    diffuseColor.rgb *= mix(0.86 + 0.28 * worn, 1.0, bare);
+    // White linen shows every shade, so on it the wear and the hollows are kept light, or they pass for stains.
+    float pale = smoothstep(0.42, 0.72, min(diffuseColor.r, diffuseColor.b));
+    diffuseColor.rgb *= mix(0.86 + 0.28 * worn, 1.0, max(bare, 0.85 * pale));
+    cShade = mix(cShade, 1.0, 0.65 * pale);
     // Knees, elbows and the seat go pale before the rest does.
     float rub = (1.0 - bare) * (1.0 - hide) * (cBell(p.y - 0.48, 0.05) * step(0.02, p.z) * step(p.y, 0.8) + 0.6 * cBell(length(vec2(abs(p.x) - 0.29, p.y - 1.12)), 0.05)) * smoothstep(0.3, 0.7, worn);
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.35 + 0.012, rub);
@@ -400,6 +404,12 @@ export function bake(parts: THREE.Object3D, skip?: THREE.Object3D): THREE.Buffer
 /** One hand's fingers in one mesh, closed, with a morph for each that opens it. */
 export function fingered(keep: <T extends { dispose(): void }>(t: T) => T, skinM: THREE.Material, e: 1 | -1): THREE.BufferGeometry {
   const g = bake(makeFingers(keep, skinM, e));
+  // Knuckles and finger ends are pinker than the rest.
+  const { position: p, color: c } = g.attributes;
+  for (let i = 0; i < p.count; i++) {
+    const red = 0.2 * Math.exp(-(((p.getY(i) - 0.853) / 0.009) ** 2)) + 0.12 * clamp((0.818 - p.getY(i)) / 0.02);
+    c.setXYZ(i, c.getX(i), c.getY(i) * (1 - red), c.getZ(i) * (1 - red));
+  }
   g.morphAttributes = { position: [], normal: [] };
   for (let f = 0; f < 4; f++) {
     const open = bake(makeFingers(keep, skinM, e, f));
@@ -424,12 +434,12 @@ function living(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = position;');
     s.fragmentShader = steady(s.fragmentShader).replace('#include <common>', '#include <common>\nvarying vec3 vCut;');
     fabric(s, {
-      height: 'return 0.00022 * cNoise(p * 420.0) + 0.0002 * cNoise(p * 150.0);',
+      height: 'return 0.0001 * cNoise(p * 420.0) + 0.00012 * cNoise(p * 150.0);',
       deep: 0.0003,
       look: `
         float bare = smoothstep(1.2, 1.5, vColor.r / max(vColor.b, 1e-3));
         cShade = mix(cShade, 1.0, bare);
-        diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(1.06, 0.95, 0.93), vec3(0.97, 1.01, 1.0), cNoise(p * 48.0)), bare);
+        diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(1.03, 0.97, 0.955), vec3(0.98, 1.01, 1.0), cNoise(p * 48.0)), bare);
         cRough = mix(0.92, 0.5 + 0.14 * cNoise(p * 70.0), bare);`,
       thirst: '0.25',
     });
@@ -449,15 +459,15 @@ export function folkMaterials(plain = false): FolkMaterials {
       new THREE.MeshStandardMaterial({
         vertexColors: true,
         roughness: 0.7,
-        emissive: 0x4a2415,
-        emissiveIntensity: 0.3,
+        emissive: 0x4a362d,
+        emissiveIntensity: 0.5,
       }),
     ),
     eyes: settle(
       new THREE.MeshStandardMaterial({
         vertexColors: true,
         roughness: 0.14,
-        emissive: 0x161412,
+        emissive: 0x24211f,
       }),
     ),
     skin: skin(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 })),

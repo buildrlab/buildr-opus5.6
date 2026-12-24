@@ -155,30 +155,41 @@ export class Seabed {
     const pos: number[] = [], nor: number[] = [], col: number[] = [], sway: number[] = [];
     const ribbon = (line: number[][], side: number[], w: (t: number) => number, c0: number[], c1: number[], s0: number, s1: number, ph: number) => {
       const n = line.length - 1;
+      // one normal at each point of the line, so a strap bends smoothly; its edges roll away a little
+      const N = line.map((_, i) => {
+        const A = line[Math.max(0, i - 1)], B = line[Math.min(n, i + 1)], d = [B[0] - A[0], B[1] - A[1], B[2] - A[2]];
+        const m = [side[1] * d[2] - side[2] * d[1], side[2] * d[0] - side[0] * d[2], side[0] * d[1] - side[1] * d[0]], l = Math.hypot(m[0], m[1], m[2]) || 1;
+        return m.map((c) => c / l);
+      });
+      const flip = N.reduce((a, m) => a + m[1], 0) < 0 ? -1 : 1;
       for (let i = 0; i < n; i++) {
         const t = i / n, v = (i + 1) / n, A = line[i], B = line[i + 1], wa = w(t), wb = w(v);
-        const q = [[A, -wa, t], [A, wa, t], [B, wb, v], [A, -wa, t], [B, wb, v], [B, -wb, v]] as [number[], number, number][];
-        const d = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], N = [side[1] * d[2] - side[2] * d[1], side[2] * d[0] - side[0] * d[2], side[0] * d[1] - side[1] * d[0]], l = Math.hypot(N[0], N[1], N[2]) || 1, f = N[1] < 0 ? -1 / l : 1 / l;
-        for (const [p, e, u] of q) {
+        const q = [[A, -wa, t, i], [A, wa, t, i], [B, wb, v, i + 1], [A, -wa, t, i], [B, wb, v, i + 1], [B, -wb, v, i + 1]] as [number[], number, number, number][];
+        for (const [p, e, u, at] of q) {
+          const roll = e < 0 ? -0.45 : 0.45, m = N[at];
           pos.push(p[0] + side[0] * e, p[1] + side[1] * e, p[2] + side[2] * e);
-          nor.push(N[0] * f, N[1] * f, N[2] * f);
+          nor.push(m[0] * flip + side[0] * roll, m[1] * flip + side[1] * roll, m[2] * flip + side[2] * roll);
           for (let k = 0; k < 3; k++) col.push(c0[k] + (c1[k] - c0[k]) * u);
           sway.push(s0 + (s1 - s0) * u, ph);
         }
       }
     };
     const DARK = [0.07, 0.062, 0.02], GOLD = [0.52, 0.34, 0.07], OLIVE = [0.21, 0.20, 0.05];
+    // oarweed: a stout stalk and one broad hand at the top of it, split into long wet straps that hang to the sand
     const stand = (x: number, z: number, H: number) => {
-      const g = h(x, z) - 0.1, a = r() * 6.28, lx = Math.sin(a) * 0.16, lz = Math.cos(a) * 0.16, ph = x * 0.3 + z * 0.2, n = 9;
-      const at = (t: number) => [x + lx * H * t * t, g + H * t, z + lz * H * t * t];
-      const line = Array.from({ length: n + 1 }, (_, i) => at(i / n));
-      ribbon(line, [Math.cos(a), 0, -Math.sin(a)], (t) => 0.035 * (1.2 - t), DARK, OLIVE, 0, 1, ph);
-      ribbon(line, [Math.sin(a), 0, Math.cos(a)], (t) => 0.035 * (1.2 - t), DARK, OLIVE, 0, 1, ph);
-      const leaves = Math.round(H * (low ? 2.2 : 4));
-      for (let k = 0; k < leaves; k++) {
-        const t = 0.22 + (0.78 * (k + r() * 0.6)) / leaves, p = at(Math.min(1, t)), y = a + k * 2.4, dx = Math.sin(y), dz = Math.cos(y), L = (1.15 + r() * 0.8) * (1.15 - t * 0.35);
-        const leaf = Array.from({ length: 6 }, (_, i) => { const u = i / 5, c = 0.10 * Math.sin(u * 7 + k); return [p[0] + dx * L * u * (0.85 - 0.25 * u) + dz * c, p[1] + L * (0.50 * u - 1.05 * u * u), p[2] + dz * L * u * (0.85 - 0.25 * u) - dx * c]; });
-        ribbon(leaf, [dz, 0, -dx], (u) => 0.015 + 0.13 * Math.sin(Math.min(1, u * 1.05 + 0.08) * Math.PI), OLIVE, GOLD, t * t, t * t + 0.35, ph + k);
+      const g = h(x, z) - 0.1, a = r() * 6.28, bow = 0.16 + r() * 0.3, lx = Math.sin(a) * bow, lz = Math.cos(a) * bow, ph = x * 0.3 + z * 0.2, n = 7;
+      const at = (t: number) => [x + lx * H * t * t, g + H * t * (1 - bow * 0.35 * t), z + lz * H * t * t];
+      const line = Array.from({ length: n + 1 }, (_, i) => at(i / n)), stalk = (t: number) => 0.05 * (1.25 - t * 0.6);
+      for (let k = 0; k < 3; k++) { const y = a + k * 1.047; ribbon(line, [Math.cos(y), 0, -Math.sin(y)], stalk, DARK, OLIVE, 0, 1, ph); }
+      const top = at(1), straps = low ? 7 : 11, m = low ? 6 : 9;
+      for (let k = 0; k < straps; k++) {
+        const y = a + ((k + 0.5) / straps - 0.5) * 5.2 + (r() - 0.5) * 0.4, dx = Math.sin(y), dz = Math.cos(y), L = Math.min(H * (0.9 + r() * 0.35), H + 0.7), rise = 0.10 + r() * 0.16, reach = 0.26 + r() * 0.2, tw = (r() - 0.5) * 0.9;
+        const leaf = Array.from({ length: m + 1 }, (_, i) => {
+          const u = i / m, out = L * reach * (1 - Math.exp(-u * 3.4)), curl = 0.07 * Math.sin(u * 8 + k * 2.1) * u, px = top[0] + dx * out + dz * curl, pz = top[2] + dz * out - dx * curl;
+          return [px, Math.max(h(px, pz) + 0.04, top[1] + L * (rise * Math.sin(Math.min(1, u * 3.2) * 1.9) - 0.95 * Math.max(0, u - 0.12))), pz];
+        });
+        const wide = 0.075 + r() * 0.05, tone = 1.0 + r() * 0.7;
+        ribbon(leaf, [dz * Math.cos(tw), Math.sin(tw) * 0.5, -dx * Math.cos(tw)], (u) => wide * (0.35 + 0.75 * Math.sin(Math.min(1, u * 0.86 + 0.14) * Math.PI)) * (1 + 0.16 * Math.sin(u * 23 + k)), OLIVE.map((c) => c * tone), GOLD.map((c) => c * tone * 0.72), 1, 1.25, ph + k * 0.4);
       }
     };
     const lie = (x: number, z: number, L: number) => {
@@ -194,7 +205,7 @@ export class Seabed {
       const o = on(v.t), n = low ? 9 : 24;
       for (let k = 0; k < n; k++) {
         const e = CLEAR + 0.9 + Math.pow(r(), 0.8) * 9, w = (r() - 0.5) * 17, x = o.x + o.sx * v.s * e + o.sz * w, z = o.z + o.sz * v.s * e - o.sx * w;
-        if (free(x, z, 0.9) && h(x, z) < -0.9 && h(x, z) > -5) stand(x, z, 2.4 + r() * 3.4);
+        if (free(x, z, 0.9) && h(x, z) < -0.9 && h(x, z) > -5) stand(x, z, 1.2 + r() * r() * 2.0);
       }
     }
     scatter(low ? 45 : 150, 2.6, 13, 0, (x, z) => lie(x, z, 1.6 + r() * 3));
@@ -203,16 +214,17 @@ export class Seabed {
     kg.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     kg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     kg.setAttribute('aSway', new THREE.Float32BufferAttribute(sway, 2));
-    const km = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    const km = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.46, envMapIntensity: 0.3 }); // wet
     km.customProgramCacheKey = () => 'kelp';
     km.onBeforeCompile = (s) => {
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${ATM}\nattribute vec2 aSway;`)
         .replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
           float kt = aTime * 0.75 + aSway.y;
-          transformed.xz += (vec2(sin(kt), cos(kt * 0.83)) * 0.34 + aWindDir * 0.25 * aWindPow) * aSway.x;`);
+          transformed.xz += (vec2(sin(kt), cos(kt * 0.83)) * 0.34 + aWindDir * 0.25 * aWindPow) * aSway.x * 0.45;`);
       s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', /* glsl */ `
           { vec3 tv = normalize((vec4(-vViewPosition, 0.0) * viewMatrix).xyz);
-            outgoingLight += diffuseColor.rgb * vec3(1.5, 1.0, 0.35) * aSunCol * skSun * pow(max(dot(tv, aSunDir), 0.0), 3.0) * 0.9; }
+            outgoingLight += diffuseColor.rgb * vec3(1.5, 1.0, 0.35) * aSunCol * skSun * pow(max(dot(tv, aSunDir), 0.0), 3.0) * 1.3;
+            outgoingLight *= vec3(1.12, 1.0, 0.66); } // brown all the way through: it holds little of the sky's blue
           #include <opaque_fragment>`);
     };
     this.mats.push(km);

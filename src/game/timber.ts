@@ -24,6 +24,8 @@ const NOISE = /* glsl */ `
   float hash2(vec2 p) { vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float veil(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f);
     return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y); }
+  // A layer of grain is only drawn while a pixel can hold it: 1 up close, 0 once its lines are finer than that.
+  float holds(float lines) { return 1.0 - smoothstep(0.22, 0.8, lines); }
   float rise = 0.0;`;
 
 /** Turns `rise`, in metres, into a surface that catches the light. */
@@ -54,14 +56,17 @@ export function timber(roughness: number): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness });
   patch(m, 'timber', 'varying vec3 vGrain;', /* glsl */ `
     vec2 g = vec2(vGrain.x, vGrain.y) + vGrain.z * vec2(3.7, 1.9);
+    float px = fwidth(g.y) + fwidth(g.x) * 0.02;
     float wave = veil(vec2(g.x * 2.2, g.y * 14.0)) - 0.5;
-    float lines = veil(vec2(g.x * 3.0, g.y * 150.0 + wave * 9.0));
-    float fine = veil(vec2(g.x * 14.0, g.y * 520.0));
-    float split = smoothstep(0.80, 0.9, veil(vec2(g.x * 1.6 + 9.0, g.y * 90.0 + wave * 5.0)));
+    float lines = mix(0.5, veil(vec2(g.x * 3.0, g.y * 150.0 + wave * 9.0)), holds(px * 150.0));
+    float fine = mix(0.5, veil(vec2(g.x * 14.0, g.y * 520.0)), holds(px * 520.0));
+    // From further off, the broad streaks and stains are what is left to see.
+    float streak = mix(0.5, veil(vec2(g.x * 1.1 + 3.0, g.y * 42.0 + wave * 3.0)), holds(px * 42.0));
+    float split = smoothstep(0.80, 0.9, veil(vec2(g.x * 1.6 + 9.0, g.y * 90.0 + wave * 5.0))) * holds(px * 110.0);
     float worn = veil(g * vec2(1.7, 9.0) + 4.0);
     // No two boards are off the one tree, and where hands and boots go it is polished pale.
     diffuseColor.rgb *= 0.78 + 0.34 * fract(vGrain.z * 0.381);
-    diffuseColor.rgb *= 0.70 + 0.42 * lines + 0.14 * (fine - 0.5);
+    diffuseColor.rgb *= (0.70 + 0.42 * lines + 0.14 * (fine - 0.5)) * (0.80 + 0.40 * streak);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.36, 0.45, 0.19))) * vec3(1.02, 1.0, 0.95), 0.42 * worn);
     diffuseColor.rgb *= 1.0 - 0.6 * split;
     rise = 0.0011 * lines - 0.0022 * split + 0.0004 * fine;`,
@@ -75,7 +80,7 @@ export function tarred(): THREE.MeshStandardMaterial {
     // Brushed on along her, one coat over another, over canvas drawn tight on the ribs.
     float brush = veil(vec2(vAt.z * 1.4, atan(vAt.x, vAt.y - 0.4) * 34.0));
     float pool = veil(vec2(vAt.z * 5.0, atan(vAt.x, vAt.y - 0.4) * 7.0));
-    float weave = sin(vAt.z * 1100.0) * sin((vAt.y + vAt.x) * 1100.0);
+    float weave = sin(vAt.z * 1100.0) * sin((vAt.y + vAt.x) * 1100.0) * holds((fwidth(vAt.z) + fwidth(vAt.x + vAt.y)) * 700.0);
     float rib = pow(0.5 + 0.5 * cos((vAt.z + 2.43) * 6.2832 / 0.4157), 8.0);
     float patchy = smoothstep(0.62, 0.68, veil(vec2(vAt.z * 0.9 + 3.0, vAt.y * 2.2 + step(0.0, vAt.x) * 5.0)));
     // Dried salt and scum where the water comes to.

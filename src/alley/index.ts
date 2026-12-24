@@ -899,6 +899,9 @@ class Alley implements Sport {
     rival.power = him.power;
     this.toWorld(him.hit, rival.ball);
     this.toWorld(this.ball, rival.eyes);
+    rival.live = this.phase === 'rally' || (this.phase === 'serve' && this.t > 0.5);
+    // Between rallies it is her they look at.
+    if (!rival.live) rival.eyes.copy(p.position).y += 1.5;
     rival.mood = !over ? 'play' : this.winner === 'him' ? 'glad' : 'sorry';
     if (this.phase === 'over' && this.t > 2.6) rival.mood = 'play';
     rival.update(dt * slow);

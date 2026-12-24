@@ -53,7 +53,9 @@ const PAINT: Record<Result, string> = { goal: '#21a85a', point: '#ffc83d', two: 
 const HARDER = `linear-gradient(90deg, transparent 22%, ${PAINT.goal} 60%)`;
 /** For each level: how much of the wind and the sway she gets, how often Bosun goes the wrong way for a penalty, and how hard they shoot at her. */
 const WIND = [0.3, 0.7, 1, 1.3];
-const WANDER = [0.35, 0.7, 1, 1.25];
+const WANDER = [0.35, 0.7, 1, 3.8];
+/** A hurley strike goes further for the same turn, and a cut further still, so the most sway is less for them. */
+const STILL: Partial<Record<string, number>> = { lift: 0.9, swing: 0.9, cut: 0.7 };
 const FOOLED = [0.7, 0.58, 0.5, 0.4];
 const HARD = [0.8, 0.9, 1, 1.07];
 /** At the strike everything all but stops for an instant, so that it lands. Seconds at full power, and how slow. */
@@ -881,7 +883,7 @@ class Practice implements Gaa {
     const shot = (this.shotAt = plan(this.rng, round));
     // Gráinne does not miss.
     if (!duel) shot.x = clamp(shot.x, -2.95, 2.95);
-    shot.speed *= HARD[this.level] * (ash && this.level === 0 ? 0.78 : 1);
+    shot.speed *= HARD[this.level] * (ash && this.level === 0 ? 0.78 : 1) * (this.duel && this.level > 2 ? 1.14 : 1);
     // Nor does she try to fool somebody who is only learning.
     if (this.level === 0) shot.glance = shot.hips ? Math.sign(shot.hips) : 0;
     if (ash) shot.speed *= 1.42;
@@ -1708,7 +1710,7 @@ class Practice implements Gaa {
   private waver(): number {
     const t = this.since;
     // A penalty stays where she put it. Only holding on too long shakes that.
-    const wide = this.drill.penalty || this.easy ? 0 : SWAY * WANDER[this.level] * this.power;
+    const wide = this.drill.penalty || this.easy ? 0 : SWAY * WANDER[this.level] * (this.level > 2 ? STILL[this.drill.strike] ?? 1 : 1) * this.power;
     const shaky = clamp((this.over - STEADY) / 1.2) * (this.drill.penalty ? 0.05 : 0.06);
     return wide * Math.sin(this.swayFrom + t * 3.6) + shaky * (Math.sin(t * 13) + 0.6 * Math.sin(t * 21.7)) * 0.7;
   }

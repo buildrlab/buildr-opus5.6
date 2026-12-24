@@ -37,7 +37,8 @@ export function fieldstone(color: number, lime = 0): THREE.MeshStandardMaterial 
   const m = new THREE.MeshStandardMaterial({ color, roughness: 0.95 });
   patch(m, `stone-${lime}`, '', /* glsl */ `
     vec2 s = vAt.xz + vAt.y * vec2(0.83, -0.61);
-    float lumps = veil(s * 9.0), grit = veil(s * 70.0), fine = veil(s * 240.0);
+    float px = fwidth(s.x) + fwidth(s.y);
+    float lumps = veil(s * 9.0), grit = mix(0.5, veil(s * 70.0), holds(px * 70.0)), fine = mix(0.5, veil(s * 240.0), holds(px * 240.0));
     float crust = smoothstep(0.60, 0.70, veil(s * 13.0 + 5.0) * 0.75 + 0.3 * grit);
     float coat = ${lime.toFixed(2)} * smoothstep(0.20, 0.32, veil(s * 11.0 + 21.0) * 0.8 + 0.25 * grit);
     diffuseColor.rgb *= 0.66 + 0.34 * lumps + 0.24 * grit + 0.12 * fine;

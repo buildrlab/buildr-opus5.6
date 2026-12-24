@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Ctx, StoryLine } from '../core/types';
 import { dug } from '../finds';
 import { things } from '../finds/things';
+import { grain, timber } from '../game/timber';
 
 const line = (text: string, hold = 4): StoryLine => ({ text, hold });
 export const SHELF_WORDS = {
@@ -103,19 +104,20 @@ export class Shelf {
   /** `at` is on the wall and on the floor; +z of the shelf looks into the room. */
   constructor(private ctx: Ctx, at: THREE.Vector3, yaw: number) {
     const wood = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 });
+    const oak = timber(0.62);
     const boards: THREE.BufferGeometry[] = [];
     const place = (i: number): [number, number] => [((i % 4) - 1.5) * 0.205, ROWS[i >> 2]];
     for (const y of ROWS) {
-      boards.push(paint(new THREE.BoxGeometry(WIDE, 0.022, 0.15).translate(0, y - 0.011, 0.075), 0x6b4426));
-      for (const s of [-1, 1]) boards.push(paint(new THREE.BoxGeometry(0.02, 0.09, 0.1).translate(s * 0.33, y - 0.066, 0.05), 0x4a2e1a));
+      boards.push(grain(paint(new THREE.BoxGeometry(WIDE, 0.022, 0.15).translate(0, y - 0.011, 0.075), 0x6b4426)));
+      for (const s of [-1, 1]) boards.push(grain(paint(new THREE.BoxGeometry(0.02, 0.09, 0.1).translate(s * 0.33, y - 0.066, 0.05), 0x4a2e1a)));
     }
-    const plank = new THREE.Mesh(mergeGeometries(boards)!, wood);
+    const plank = new THREE.Mesh(mergeGeometries(boards)!, oak);
     for (const g of boards) g.dispose();
     plank.castShadow = plank.receiveShadow = ctx.quality !== 'low';
 
     const { map, cards } = this.write(place);
     this.object.add(plank, cards);
-    this.trash.push(wood, plank.geometry, map, cards.geometry, cards.material);
+    this.trash.push(wood, oak, plank.geometry, map, cards.geometry, cards.material);
     things.forEach((t, i) => {
       const parts = MAKE[t.id]();
       const m = new THREE.Mesh(mergeGeometries(parts)!, wood);

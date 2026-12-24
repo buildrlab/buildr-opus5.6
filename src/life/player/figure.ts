@@ -58,6 +58,20 @@ export function grip(S: 1 | -1, h: Hold, wrist: THREE.Vector3, turn: THREE.Quate
     .add(h.at);
 }
 
+/** What a lent face is showing. Whoever borrows the body sets it, and `stand` puts it on. */
+export class Mien {
+  /** 0..1 each: smiling, mouth open, eyebrows up, eyebrows drawn together. */
+  glad = 0.4;
+  open = 0;
+  brow = 0;
+  frown = 0;
+  /** How far the eyes are from where the head points, to the left and down. */
+  left = 0;
+  down = 0;
+}
+/** The face that goes with this body, if it has one that moves. */
+export const mienOf = (rig: Rig): Mien | undefined => rig.get('head').userData.mien as Mien | undefined;
+
 export class Figure {
   private qHips = new THREE.Quaternion();
   private qChest = new THREE.Quaternion();

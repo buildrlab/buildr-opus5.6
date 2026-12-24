@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, smooth } from '../rig';
 import { moonlit, steady } from '../steady';
+import { skinAt, skinRound } from './face';
 
 const scatter = (i: number, k: number) => {
   const s = Math.sin(i * 91.7 + k * 47.3) * 43758.5453;
@@ -53,6 +54,8 @@ interface Lock {
   wave: number;
   /** How far down the head it is held before the wind can move it, 0..1. */
   held?: number;
+  /** How much lighter it is at the end. */
+  pale?: number;
   seed: number;
 }
 
@@ -131,7 +134,7 @@ class Locks {
       const w = o.width * lerp(0.3, 1, smooth(0, 0.34, t)) * (1 - 0.72 * smooth(0.6, 1, t));
       const free = clamp((i - over * (o.held ?? 0.8)) / (rows - over * (o.held ?? 0.8)));
       // Dark where it grows, light at the ends.
-      const s = clamp(o.shade * lerp(0.62, 1.15, smooth(0, 0.45, t)) + 0.3 * smooth(0.6, 1, t));
+      const s = clamp(o.shade * lerp(0.62, 1.15, smooth(0, 0.45, t)) + (o.pale ?? 0.3) * smooth(0.6, 1, t));
       if (s < 0.5) c.copy(this.dark).lerp(this.mid, s * 2);
       else c.copy(this.mid).lerp(this.light, (s - 0.5) * 2);
       for (let k = -1; k <= 1; k++) {
@@ -157,12 +160,91 @@ class Locks {
       }
   }
 
+  /** A close mat of hair over a surface: `at(s, t)` with s across the strands and t along them, 0..1. `strands` is how many abreast. */
+  sheet(
+    cols: number,
+    rows: number,
+    at: (s: number, t: number, out: THREE.Vector3) => THREE.Vector3,
+    strands: number,
+    seed: number,
+    shade: number,
+  ) {
+    const first = this.at.position.length / 3;
+    const [p, a, b, along, across, n] = Array.from({ length: 6 }, () => new THREE.Vector3());
+    const c = new THREE.Color();
+    for (let j = 0; j <= rows; j++)
+      for (let i = 0; i <= cols; i++) {
+        const [s, t] = [i / cols, j / rows];
+        at(s, t, p);
+        along.subVectors(at(s, Math.min(1, t + 0.04), a), at(s, Math.max(0, t - 0.04), b)).normalize();
+        across.subVectors(at(Math.min(1, s + 0.03), t, a), at(Math.max(0, s - 0.03), t, b)).normalize();
+        n.crossVectors(along, across).normalize();
+        if (n.dot(a.copy(p).sub(SKULL)) < 0) n.negate();
+        if (n.y < -0.15) n.setY(-0.15).normalize();
+        const tone = clamp(shade * lerp(0.75, 1.1, t));
+        if (tone < 0.5) c.copy(this.dark).lerp(this.mid, tone * 2);
+        else c.copy(this.mid).lerp(this.light, (tone - 0.5) * 2);
+        this.at.position.push(p.x, p.y, p.z);
+        this.at.normal.push(n.x, n.y, n.z);
+        this.at.color.push(c.r, c.g, c.b);
+        this.at.aRoot.push(p.x, p.y, p.z);
+        this.at.aLock.push((s * 2 - 1) * strands, t, seed, 0);
+        this.at.aAlong.push(along.x, along.y, along.z);
+        if (i && j) {
+          const k = first + j * (cols + 1) + i;
+          const o = k - cols - 1;
+          this.index.push(o - 1, k - 1, o, o, k - 1, k);
+        }
+      }
+  }
+
   geometry(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     for (const [k, v] of Object.entries(this.at)) g.setAttribute(k, new THREE.Float32BufferAttribute(v, k === 'aLock' ? 4 : 3));
     g.setIndex(this.index);
     return g;
   }
+}
+
+/** A beard from ear to ear and a moustache: mats of hair laid over the jaw, one on another, with ragged ends. Nothing shows between. */
+function growBeard(locks: Locks, long: number, low: boolean) {
+  // The middle of the face, in body space.
+  const [Y, Z] = [1.575, 0.034];
+  const deep = 0.006 + 0.012 * Math.min(1, long);
+  const f = (lon: number) => Math.max(0, Math.cos(lon));
+  const jaw = (layer: number) => (s: number, t: number, out: THREE.Vector3) => {
+    const lon = (s * 2 - 1) * 1.52;
+    const turn = Math.abs(lon);
+    // It starts under the lip, comes round the mouth, and goes up before the ear.
+    const top = lerp(-0.0655, 0.02, smooth(0.2, 1.4, turn)) - 0.004 * layer;
+    const y = lerp(top, -0.0985 - 0.066 * long * (0.35 + 0.65 * f(lon) ** 2) * (1 - 0.13 * layer), t);
+    // Past the jaw the skin turns in under it, and the hair goes on down.
+    skinRound(lon, Math.max(y, -0.062 - 0.012 * smooth(0, 1, t)), out);
+    const thick = deep * (0.35 + 0.65 * f(lon)) * smooth(0, 0.45, t) * (1 - 0.16 * layer) + 0.0012;
+    const r = Math.hypot(out.x, out.z) || 1;
+    const w = (r * (1 - 0.13 * smooth(0.5, 1, t)) + thick) / r;
+    out.set(out.x * w, y, out.z * w);
+    return out.set(out.x, out.y + Y, out.z + Z);
+  };
+  const layers = low ? 1 : 3;
+  // The innermost is whole; those over it are ragged at both ends, so that no edge is a line.
+  for (let i = layers - 1; i >= 0; i--)
+    locks.sheet(low ? 20 : 34, low ? 6 : 11, jaw(i), 9 + i * 2, (i === layers - 1 ? 3.1 : 2.1) + i * 0.17, 0.62 - 0.17 * i);
+  for (const e of [1, -1])
+    locks.sheet(
+      low ? 3 : 5,
+      low ? 5 : 9,
+      (s, t, out) => {
+        const x = lerp(0.0015, 0.041, t);
+        const tall = 0.0088 * (1 - 0.55 * t * t);
+        const y = -0.0335 - 0.006 * t - 0.017 * t * t * t - tall * (s - 0.35);
+        const z = skinAt(x, y) + 0.0012 + 0.0062 * Math.sin(Math.PI * clamp(0.12 + s * 0.8)) * Math.sqrt(1 - 0.85 * t);
+        return out.set(x * e, y + Y, z + Z);
+      },
+      1.3,
+      2.6 + e * 0.1,
+      0.66,
+    );
 }
 
 /** A head of hair, parted a little to one side, swept back from the face and thick behind. */
@@ -201,6 +283,8 @@ export function growHair(quality: 'low' | 'medium' | 'high', look: HairLook = CO
         shade: layer ? 0.4 + 0.3 * scatter(id, 9) : 0.16,
         flick: layer ? lerp(-0.25, 1.1, scatter(id, 10)) : 0,
         wave: (layer ? 0.007 + 0.012 * scatter(id, 11) : 0.006) * Math.min(1, long),
+        // Cut short, it has no bleached ends.
+        pale: 0.3 * Math.min(1, long * 2),
         seed: scatter(id, 12),
       });
     }
@@ -243,47 +327,7 @@ export function growHair(quality: 'low' | 'medium' | 'high', look: HairLook = CO
       seed: 1 + scatter(id, 7),
     });
   }
-  // A beard from ear to ear, and a moustache parted under the nose.
-  if (look.beard > 0) {
-    const b = low ? 16 : 30;
-    const whisker = (
-      from: THREE.Vector3,
-      to: THREE.Vector3,
-      tail: number,
-      width: number,
-      full: number,
-      shade: number,
-      id: number,
-      lift = full,
-    ) => locks.add({ from, to, tail, width, lift, full, shade, flick: -0.3, wave: 0.003, seed: scatter(id, 27) });
-    for (let row = 0; row < 3; row++)
-      for (let i = 0; i < b; i++) {
-        const id = 400 + row * 50 + i;
-        const lon = -1.35 + (2.7 * (i + 0.6 * scatter(id, 20))) / b;
-        const front = Math.cos(lon);
-        whisker(
-          dir(lon, -0.5 - 0.17 * row - 0.12 * front + 0.32 * (1 - front) + 0.12 * (scatter(id, 21) - 0.5)),
-          dir(lon * 0.92, -0.86 - 0.08 * row),
-          (0.028 + 0.03 * front + 0.02 * scatter(id, 23)) * look.beard,
-          0.024,
-          0.012 + 0.018 * front - 0.003 * row,
-          0.35 + 0.6 * scatter(id, 26),
-          id,
-        );
-      }
-    for (const e of [1, -1])
-      for (let i = 0; i < 6; i++)
-        whisker(
-          dir(e * (0.02 + 0.03 * i), -0.3 - 0.012 * i),
-          dir(e * (0.3 + 0.045 * i), -0.46 - 0.035 * i),
-          0.008,
-          0.012,
-          0.017,
-          0.5 + 0.07 * i,
-          600 + i,
-          0.03,
-        );
-  }
+  if (look.beard > 0) growBeard(locks, look.beard, low);
 
   const pull = { value: new THREE.Vector3(0, -1, 0) };
   const time = { value: 0 };
@@ -381,11 +425,17 @@ void strands(inout vec3 colour) {
   float thick = hairNoise(bend * 6.0 + id);
   float thin = hairNoise(bend * 17.0 + id * 1.7);
   hairStrand = mix(0.5, thick * 0.45 + thin * 0.55, fine);
-  float edge = abs(vLock.x);
+  // A mat has no edges of its own.
+  bool mat = vLock.z > 2.0;
+  float edge = mat ? 0.0 : abs(vLock.x);
   colour *= mix(0.58, 1.3, hairStrand) * (1.0 - 0.38 * edge * edge * (1.0 - vLock.w * 0.6));
   #ifndef PLAIN
   // Ragged ends, and edges that come apart where the lock hangs free.
   // A single loose strand (seed over 1) stays whole.
+  if (mat && vLock.z < 3.0) {
+    if (vLock.y > 0.72 + 0.3 * hairNoise(bend * 9.0 + id * 2.3)) discard;
+    if (vLock.y < 0.13 * hairNoise(bend * 11.0 + id)) discard;
+  }
   if (vLock.z < 1.0) {
   if (vLock.y > 0.7 + 0.36 * hairNoise(bend * 9.0 + id * 2.3)) discard;
   if (edge > 1.0 - 0.45 * vLock.w * hairNoise(vLock.y * 7.0 + id + vLock.x)) discard;
@@ -413,6 +463,8 @@ const SHEEN = /* glsl */ `
     reflectedLight.directSpecular += lit * (material.diffuseColor * 0.55 + 0.012) * band * reach * (0.3 + hairStrand);
     float rim = pow(max(0.0, dot(-L, geometryViewDir)), 3.0) * (0.25 + 0.75 * vLock.w);
     reflectedLight.directDiffuse += lit * material.diffuseColor * vec3(1.0, 0.7, 0.45) * rim * 0.3;
+    // Some of the sun gets through whatever hair is above, so none of it is ever black by day.
+    reflectedLight.directDiffuse += lit * material.diffuseColor * RECIPROCAL_PI * 0.13 * (1.0 - reach);
   }
 }
 #endif`;

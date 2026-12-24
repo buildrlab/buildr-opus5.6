@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Rng } from '../core/rng';
 import type { Collider, Sites, Spot, World } from '../core/types';
-import { settle } from '../life/steady';
+import { grain, timber } from '../game/timber';
+import { settle, steady } from '../life/steady';
 import { FIELD, GATES, PEN, PEN_RAILS, penGate, wings, type Rail } from './course';
 
 export class Frame {
@@ -124,11 +125,18 @@ export class Field {
   ) {
     this.object.name = 'trial';
     const parts: THREE.BufferGeometry[] = [];
-    const wood = this.keep(settle(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })));
+    const wood = this.keep(timber(0.9));
+    // The rails are a pixel wide from the far end of the field.
+    const paint = wood.onBeforeCompile;
+    wood.onBeforeCompile = (s, renderer) => {
+      paint.call(wood, s, renderer);
+      s.fragmentShader = steady(s.fragmentShader);
+    };
+    wood.customProgramCacheKey = () => 'trial-timber';
     for (const r of [...GATES.flatMap(wings), ...PEN_RAILS]) this.hurdle(parts, r, true);
     // The post she stands at, with a crook leaned on it.
     const foot = this.ground(0.75, 0.1, v1).clone();
-    parts.push(this.bar(v2.copy(foot).setY(foot.y - 0.3), v3.copy(foot).setY(foot.y + 1.35), 0.055, 0.055, GREY));
+    parts.push(this.bar(v2.copy(foot).setY(foot.y - 0.3), v3.copy(foot).setY(foot.y + 1.35), 0.062, 0.062, GREY, true));
     parts.push(
       this.bar(v2.copy(foot).add(v3.set(0.28, 0, 0.1)), v3.copy(foot).add(new THREE.Vector3(0.02, 1.25, 0.06)), 0.016, 0.016, ASH),
     );
@@ -188,10 +196,10 @@ export class Field {
     return out;
   }
 
-  /** A squared length of wood from a to b. */
-  private bar(a: THREE.Vector3, b: THREE.Vector3, w: number, t: number, c: THREE.Color): THREE.BufferGeometry {
+  /** A squared length of wood from a to b, or a round one with the bark off. */
+  private bar(a: THREE.Vector3, b: THREE.Vector3, w: number, t: number, c: THREE.Color, round = false): THREE.BufferGeometry {
     const d = new THREE.Vector3().subVectors(b, a);
-    const g = new THREE.BoxGeometry(w * 2, d.length(), t * 2).toNonIndexed();
+    const g = grain((round ? new THREE.CylinderGeometry(w * 0.9, w * 1.08, d.length(), 14, 1) : new THREE.BoxGeometry(w * 2, d.length(), t * 2)).toNonIndexed());
     g.deleteAttribute('uv');
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize()));
     g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);

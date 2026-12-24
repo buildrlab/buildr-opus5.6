@@ -41,7 +41,7 @@ const OIL_DARK = new THREE.Color(0xb87a10);
 const BOOT = new THREE.Color(0x20302c);
 const BOOT_TOP = new THREE.Color(0xb5a988);
 const TROUSER = new THREE.Color(0x2b3a4c);
-const SKIN = new THREE.Color(0xf0bb98);
+const SKIN = new THREE.Color(0xf1c7ac);
 const WOOL = new THREE.Color(0x1c5458);
 const LEATHER = new THREE.Color(0x6b4024);
 
@@ -853,10 +853,12 @@ export function makeFace(keep: Keep, quality: 'low' | 'medium' | 'high', look?: 
   face.add(skinned);
   const dark = std(0x120c0b, 0.08);
   const white = std(0xffffff, 0.3, { emissive: 0x8a8a8a });
+  // Baked with the rest there is no glow to give it, so it is made whiter than white.
+  if (!mine) white.color.setScalar(3);
   const eyes = new THREE.Group();
   eyes.position.set(0, EYE.y, 0);
   const ball = keep(new THREE.SphereGeometry(1, 16, 12));
-  const sclera = std(0xe6dccd, 0.12, { emissive: 0x1c1816 });
+  const sclera = std(0xf3ede5, 0.12, { emissive: 0x2a2624 });
   const iris = std(look.iris, 0.16, {
     emissive: new THREE.Color(look.iris).multiplyScalar(0.12),
   });
@@ -884,7 +886,7 @@ export function makeFace(keep: Keep, quality: 'low' | 'medium' | 'high', look?: 
     part(limbus, 0.0077, 0.0077, 0.0038);
     part(iris, 0.0069, 0.0069, 0.0042);
     part(dark, 0.0033, 0.0033, 0.0052);
-    part(white, 0.0013, 0.0015, 0.0064, 0.0022, 0.0028);
+    part(white, 0.0016, 0.0018, 0.0064, 0.0024, 0.003);
     eyes.add(eye);
     brows.add(new THREE.Mesh(keep(browShape(e, look.brow)), painted));
   }
@@ -893,7 +895,10 @@ export function makeFace(keep: Keep, quality: 'low' | 'medium' | 'high', look?: 
   face.add(lips);
   // Ears, mostly under the hair
   for (const e of [1, -1]) {
-    const ear = new THREE.Mesh(keep(new THREE.SphereGeometry(0.02, 10, 8)), std(new THREE.Color(look.skin).multiplyScalar(0.84), 0.75));
+    const ear = new THREE.Mesh(
+      keep(new THREE.SphereGeometry(0.02, 10, 8)),
+      std(new THREE.Color(look.skin).multiply(new THREE.Color(0.9, 0.7, 0.66)), 0.75),
+    );
     ear.scale.set(0.45, 1.25, 0.85);
     ear.position.set(0.084 * e, -0.006, -0.03);
     ear.rotation.set(0.1, 0.35 * e, -0.12 * e);

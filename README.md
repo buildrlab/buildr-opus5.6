@@ -17,9 +17,9 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 | | |
 |---|---|
 | ![Five musicians playing outside the pub at dusk, with her and Bosun listening](docs/screenshots/session.jpg) | ![Four ponies racing round the flag on the strand](docs/screenshots/race.jpg) |
-| ![Inside the pub, with the band around the fire and the five keepers' portraits on the wall](docs/screenshots/pub.jpg) | ![Working the ewes into the pen with a sheepdog](docs/screenshots/trial.jpg) |
-| ![Rowing the currach with Bosun in the bow](docs/screenshots/currach.jpg) | ![Striking a free with the hurley on the Gaelic pitch](docs/screenshots/hurling.jpg) |
-| ![Hauling people out of the sea in a gale](docs/screenshots/callout.jpg) | ![Waiting by the lough at dusk as the swans fly in under the waterfall](docs/screenshots/swans.jpg) |
+| ![Inside the pub, with the band around the fire and the five keepers' portraits on the wall](docs/screenshots/pub.jpg) | ![Sending Bosun round behind the ewes at the sheepdog trial](docs/screenshots/trial.jpg) |
+| ![Racing the currachs, with Bosun in the bow](docs/screenshots/currach.jpg) | ![Lining up a free on the Gaelic pitch, with the home crowd behind the goal](docs/screenshots/hurling.jpg) |
+| ![Rowing people home by lantern light through a gale](docs/screenshots/callout.jpg) | ![Waiting by the lough at dusk as the swans fly in under the waterfall](docs/screenshots/swans.jpg) |
 | ![The village in deep snow, with a candle in every window](docs/screenshots/christmas-eve.jpg) | ![Bosun and the sheep at midnight on Christmas Eve](docs/screenshots/midnight.jpg) |
 | ![The title screen over the lit pub in the evening](docs/screenshots/title.jpg) | ![Gliding over the moor under a patchwork wing](docs/screenshots/flight.jpg) |
 | ![Crossing the seabed through the ribs of a wreck](docs/screenshots/seabed.jpg) | ![Climbing through a giant broken lens among glow-worms](docs/screenshots/lens.jpg) |
@@ -32,6 +32,8 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 | | |
 |---|---|
 | ![The straw boys, the band and the holly bush outside the pub on St Stephen's Day](docs/screenshots/wren.jpg) | ![A game of handball in the old alley](docs/screenshots/handball.jpg) |
+
+![The long puck: driving a ball over the moor with the hurley, from flag to flag](docs/screenshots/long-puck.jpg)
 
 ![Flying from one rising wind to the next at sunset](docs/screenshots/winds.jpg)
 

@@ -29,7 +29,7 @@ const LOOKS: Record<Name, FolkLook> = {
   flute: {
     scale: 1.02,
     girth: 1.1,
-    face: { skin: 0xdba283, brow: 0xc9c4bc, iris: 0x4f7f9c },
+    face: { skin: 0xe3c1ac, brow: 0xc9c4bc, iris: 0x4f7f9c },
     hair: { ...GREY, capped: true },
     body: 0xe6dcc3,
     sleeve: 0xe6dcc3,
@@ -41,7 +41,7 @@ const LOOKS: Record<Name, FolkLook> = {
   fiddle: {
     scale: 0.98,
     girth: 1,
-    face: { skin: 0xecb896, brow: 0x24150e, iris: 0x4a6b3a },
+    face: { skin: 0xefd2c0, brow: 0x24150e, iris: 0x4a6b3a },
     hair: {
       dark: 0x140b08,
       mid: 0x33201a,
@@ -59,7 +59,7 @@ const LOOKS: Record<Name, FolkLook> = {
   pipes: {
     scale: 1.07,
     girth: 1.04,
-    face: { skin: 0xd79b78, brow: 0x1f1410, iris: 0x54402a },
+    face: { skin: 0xdcb79f, brow: 0x1f1410, iris: 0x54402a },
     hair: {
       dark: 0x120c0a,
       mid: 0x2e211b,
@@ -78,7 +78,7 @@ const LOOKS: Record<Name, FolkLook> = {
   concertina: {
     scale: 0.96,
     girth: 1.12,
-    face: { skin: 0xe8b397, brow: 0x9d958c, iris: 0x5a7fa8 },
+    face: { skin: 0xeccfbf, brow: 0x9d958c, iris: 0x5a7fa8 },
     hair: { ...GREY, dark: 0x8b8782, long: 0.12, fringe: true, beard: 0 },
     body: 0x7d4a78,
     sleeve: 0x7d4a78,
@@ -90,7 +90,7 @@ const LOOKS: Record<Name, FolkLook> = {
   bodhran: {
     scale: 1.03,
     girth: 1.32,
-    face: { skin: 0xe9a986, brow: 0x9a4a20, iris: 0x46779a },
+    face: { skin: 0xecc8b3, brow: 0x9a4a20, iris: 0x46779a },
     hair: {
       dark: 0x5a2410,
       mid: 0xa54b1e,

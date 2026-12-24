@@ -7,7 +7,7 @@ const W = 0.0176;
 const H = 0.0148;
 const D = 0.0138;
 /** How far round the ball each lid's edge stands, radians above the middle: open, shut, and the lower lid at rest and smiling. */
-const OPEN = 0.6;
+const OPEN = 0.74;
 const SHUT = -0.5;
 const LOWER = -0.66;
 const SMILE = -0.34;
@@ -21,7 +21,7 @@ const e2 = new THREE.Vector3();
 
 /** Both pairs of lids in one skin, in the face's own space. The first morph shuts them, the second lifts the lower lids as a smile does. */
 export function makeLids(skin: THREE.ColorRepresentation): THREE.BufferGeometry {
-  const tone = new THREE.Color(skin).multiply(c.setRGB(0.64, 0.53, 0.49));
+  const tone = new THREE.Color(skin).multiply(c.setRGB(0.66, 0.56, 0.53));
   const ALONG = 14;
   const UPPER = 7;
   const UNDER = 4;
@@ -55,7 +55,7 @@ export function makeLids(skin: THREE.ColorRepresentation): THREE.BufferGeometry 
           put(at, u, angle(top ? OPEN : LOWER), grow);
           put(shut, u, angle(top ? SHUT : LOWER), grow);
           put(smile, u, angle(top ? OPEN - 0.08 : SMILE), grow);
-          (lashes ? lash : c.copy(tone).multiplyScalar(top ? 1 - 0.1 * f : 1.16)).toArray(colour, colour.length);
+          (lashes ? lash : c.copy(tone).multiplyScalar(top ? 0.84 - 0.1 * f : 1.16)).toArray(colour, colour.length);
           if (j && i) {
             const b = first + j * (ALONG + 1) + i;
             const a = b - ALONG - 1;

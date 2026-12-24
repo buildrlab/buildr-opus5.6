@@ -40,6 +40,15 @@ export function skinAt(x: number, y: number): number {
   return RZ * Math.sqrt(Math.max(0.02, 1 - x0 * x0 - y0 * y0)) + features(x, y);
 }
 
+/** The skin at a turn from straight ahead and a height, all the way round to the ears. */
+export function skinRound(lon: number, y: number, out: THREE.Vector3): THREE.Vector3 {
+  const y0 = clamp(y / RY, -0.99, 0.99);
+  const ring = Math.sqrt(1 - y0 * y0);
+  const x = Math.sin(lon) * ring * RX * narrow(y0);
+  const z = Math.cos(lon) * ring * RZ;
+  return out.set(x, y, z + features(x, y) * smooth(0, 0.02, z));
+}
+
 /** With `n` round the head; the morph is a smile lifting the cheeks. */
 export function faceShape(n: number, skinColour: THREE.ColorRepresentation): THREE.BufferGeometry {
   const skin = new THREE.Color(skinColour);
@@ -48,7 +57,7 @@ export function faceShape(n: number, skinColour: THREE.ColorRepresentation): THR
   const c = new Float32Array(p.count * 3);
   const glad = new Float32Array(p.count * 3);
   const col = new THREE.Color();
-  const rosy = new THREE.Color(0xd2603f);
+  const rosy = new THREE.Color(0xd4705a);
   const deep = skin.clone().multiply(col.setRGB(0.3, 0.16, 0.13));
   for (let i = 0; i < p.count; i++) {
     // Rows and columns crowd together over the nose and mouth, where there is something to shape.
@@ -64,7 +73,7 @@ export function faceShape(n: number, skinColour: THREE.ColorRepresentation): THR
     if (z > 0) {
       const front = smooth(0, 0.02, z);
       z += features(x, y) * front;
-      col.lerp(rosy, bump(a, y, 0.044, -0.022, 0.02, 0.015) * 0.24 + bump(x, y, 0, -0.018, 0.012, 0.01) * 0.16);
+      col.lerp(rosy, bump(a, y, 0.044, -0.022, 0.021, 0.016) * 0.3 + bump(x, y, 0, -0.018, 0.012, 0.01) * 0.28);
       col.lerp(deep, clamp(bump(a, y, 0.0062, -0.0302, 0.0032, 0.0022) * 0.3, 0, 0.3));
       const up = bump(a, y, 0.043, -0.027, 0.018, 0.016) * front;
       const fold = bump(a, y, 0.0335, -0.045, 0.004, 0.011) * front;
@@ -146,6 +155,17 @@ export function lipShape(skinColour: THREE.ColorRepresentation, red: THREE.Color
   g.setAttribute('color', new THREE.Float32BufferAttribute(colour, 3));
   g.setIndex(index);
   g.computeVertexNormals();
+  // Their edges lie down into the face, so they take the light as it does and make no pale line round the mouth.
+  const n = g.attributes.normal;
+  const q = new THREE.Vector3();
+  for (let k = 0; k < n.count; k++) {
+    const u = (Math.floor(k / (DOWN + 2)) / ALONG) * 2 - 1;
+    const flat = Math.max(smooth(0.6, 0.95, Math.abs(row(k % (DOWN + 2)))), smooth(0.75, 0.95, Math.abs(u)));
+    q.fromBufferAttribute(n, k)
+      .lerp(new THREE.Vector3(u * 0.25, -0.12, 0.96), flat * 0.85)
+      .normalize();
+    n.setXYZ(k, q.x, q.y, q.z);
+  }
   g.morphAttributes.position = [
     new THREE.Float32BufferAttribute(shape(1, 0), 3),
     new THREE.Float32BufferAttribute(shape(0, 1), 3),

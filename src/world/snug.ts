@@ -416,22 +416,27 @@ function plate(b: Builder, x: number, y: number, z: number, R: number, kind: num
 }
 /** A coat on a peg against the south wall: gathered at the collar, falling in folds, a sleeve down each side */
 function hungCoat(b: Builder, x: number, wall: number, hex: number, k: number) {
-  const n = 18, long = 0.86 + (k % 2) * 0.12;
+  const n = 40, m = 22, long = 0.86 + (k % 2) * 0.12;
   // down from the peg: how far, how wide, how deep, how strongly folded
-  const rows: [number, number, number, number][] = [[0, 0.035, 0.05, 0], [0.05, 0.075, 0.085, 0.1], [0.12, 0.15, 0.105, 0.16], [0.26, 0.165, 0.12, 0.3], [0.55, 0.175, 0.13, 0.42], [long, 0.2, 0.145, 0.5]];
-  const P = ([down, w, d, fold]: [number, number, number, number], q: number): number[] => {
-    const a = (q / n) * Math.PI, f = 1 - fold * (0.5 + 0.5 * Math.sin(a * 9 + k * 2.1 + down * 1.3)) * 0.55;
+  const rows: number[][] = [[0, 0.035, 0.05, 0], [0.05, 0.075, 0.085, 0.1], [0.12, 0.15, 0.105, 0.16], [0.26, 0.165, 0.12, 0.3], [0.55, 0.175, 0.13, 0.42], [long, 0.2, 0.145, 0.5]];
+  const P = (y: number, q: number): number[] => {
+    const u = (y / m) * (rows.length - 1), i = Math.min(rows.length - 2, Math.floor(u)), t = u - i, e = t * t * (3 - 2 * t);
+    const [down, w, d, fold] = rows[i].map((v, c) => v + (rows[i + 1][c] - v) * (c ? e : t));
+    const a = (q / n) * Math.PI, f = 1 - fold * (0.5 + 0.5 * Math.sin(a * 9 + k * 2.1 + down * 1.3 + 0.5 * Math.sin(down * 6 + a * 2))) * 0.55;
     return [x + Math.cos(a) * w, 1.66 - down + Math.sin(a * 5 + k) * 0.02 * (down / long), wall - Math.sin(a) * d * f];
   };
-  for (let y = 0; y + 1 < rows.length; y++) for (let q = 0; q < n; q++) {
-    b.set(Surf.Lime, hex);
-    b.quad(P(rows[y + 1], q), P(rows[y + 1], q + 1), P(rows[y], q + 1), P(rows[y], q));
+  // cloth, so every fold turns smoothly
+  const N = (y: number, q: number): number[] => {
+    const a = P(Math.max(0, y - 1), q), c = P(Math.min(m, y + 1), q), d = P(y, Math.max(0, q - 1)), e = P(y, Math.min(n, q + 1));
+    const u = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], v = [e[0] - d[0], e[1] - d[1], e[2] - d[2]], o = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = 1 / (Math.hypot(o[0], o[1], o[2]) || 1);
+    return o.map((g) => g * l);
+  };
+  b.set(Surf.Lime, hex);
+  for (let y = 0; y < m; y++) for (let q = 0; q < n; q++) {
+    const A = P(y + 1, q), B = P(y + 1, q + 1), C = P(y, q + 1), D = P(y, q), nA = N(y + 1, q), nB = N(y + 1, q + 1), nC = N(y, q + 1), nD = N(y, q);
+    b.tri(A, B, C, 1, nA, nB, nC); b.tri(A, C, D, 1, nA, nC, nD);
   }
-  for (const e of [-1, 1]) {
-    b.set(Surf.Lime, hex);
-    b.bar([x + e * 0.12, 1.55, wall - 0.075], [x + e * 0.185, 1.28, wall - 0.085], 0.05, 8, 0.045);
-    b.bar([x + e * 0.185, 1.285, wall - 0.085], [x + e * 0.19, 1.0, wall - 0.1], 0.045, 8, 0.04);
-  }
+  for (const e of [-1, 1]) b.limb([[0.10, 1.57, 0.07], [0.145, 1.47, 0.08], [0.18, 1.34, 0.088], [0.19, 1.22, 0.092], [0.193, 1.10, 0.097], [0.192, 0.99, 0.1]].map(([a, y, z]) => [x + e * a, y, wall - z]), (t) => 0.05 - 0.008 * t, 12);
 }
 function cask(b: Builder, x: number, z: number, H: number) {
   const R = H * 0.33;

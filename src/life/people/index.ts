@@ -10,7 +10,7 @@ import { dressed } from '../festive';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../rig';
 import { settle } from '../steady';
 import type { FolkShop } from '../player/folk';
-import type { Hold } from '../player/figure';
+import { Mien, type Hold } from '../player/figure';
 import { Body } from './body';
 import { Flock } from '../wild/herds';
 import type { Flow, Nav } from '../nav';
@@ -375,6 +375,10 @@ export class People implements Asked {
     const things = Object.values(p.parts);
     for (const o of things) o.visible = false;
     let time = 0;
+    const mien = new Mien();
+    folk.rig.get('head').userData.mien = mien;
+    const lips = folk.mouth.morphTargetInfluences!;
+    const brows = folk.brows.morphTargetInfluences!;
     return {
       rig: folk.rig,
       tall: scale,
@@ -384,7 +388,12 @@ export class People implements Asked {
         folk.root.position.copy(at);
         folk.root.rotation.y = p.yaw = yaw;
         p.position.copy(at);
-        folk.gaze.update(dt, time + p.n * 7.3, 0, 0, 0.5);
+        folk.gaze.update(dt, time + p.n * 7.3, mien.left, mien.down, mien.glad);
+        lips[0] = damp(lips[0], 0.75 * mien.glad * (1 - 0.6 * mien.open), 8, dt);
+        lips[1] = damp(lips[1], mien.open, 14, dt);
+        lips[2] = damp(lips[2], 0, 14, dt);
+        brows[0] = damp(brows[0], mien.brow, 11, dt);
+        brows[1] = damp(brows[1], mien.frown, 8, dt);
         folk.hair.time.value = time;
       },
       back: () => {
