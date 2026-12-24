@@ -12,7 +12,7 @@ const [film, score, out] = process.argv.slice(2);
 if (!out) throw new Error('usage: cut.mjs <film folder> <score.wav> <trailer.mp4>');
 
 // Where each shot starts, in seconds. These sit on the music: the lamp catches at 9.6, the whale lands at 36.67, the tune comes home at 42.34.
-const cuts = [['storm', 0], ['path', 5], ['lamp', 9.6], ['heather', 13], ['glide', 17], ['seabed', 21], ['climb', 25], ['beams', 30], ['whale', 33.69], ['birds', 37.9], ['sunrise', 41], ['end', 46]];
+const cuts = [['storm', 0], ['path', 5], ['lamp', 9.6], ['heather', 13], ['winds', 17], ['seabed', 21], ['climb', 25], ['beams', 30], ['whale', 33.69], ['birds', 37.9], ['sunrise', 41], ['end', 46]];
 const FPS = 24, TITLE = 42.3;
 
 const list = [];
