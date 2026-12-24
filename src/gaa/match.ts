@@ -100,6 +100,8 @@ export class Match {
   power = 0;
   over = 0;
   names: string[] = [];
+  /** 0 to 3: how good the islanders are. At 0 she also looks after the ball on the run by herself. */
+  level = 1;
   private holder: Body | null = null;
   /** The one a pass is meant for. */
   private to: Body | null = null;
@@ -381,7 +383,7 @@ export class Match {
           ? `They win, ${line(1)} to ${line(0)}\n${sum(1, 0)}`
           : `A draw\n${this.total(0)} points each`,
       'note',
-      5,
+      2.4,
     );
     this.mood = d >= 0 ? 'goal' : 'point';
     if (this.holder) this.holder.carrying = false;
@@ -482,6 +484,7 @@ export class Match {
         }
       } else if (release && this.pressT >= 0 && !busy) this.handOff(her, this.choose(mx, my));
       if (!input.useHeld) this.pressT = -1;
+      if (this.level === 0 && this.steps > FULL_STEPS - 1.2) tapped = true;
       if (tapped && her.solo < 0 && !this.charge && !busy) {
         her.solo = 0;
         host.playing.taps = (host.playing.taps ?? 0) + 1;
@@ -591,7 +594,10 @@ export class Match {
 
   /** The islanders dig in when they are behind and ease off when they are ahead: -0.4 to 1.3. */
   private get grit(): number {
-    return clamp((this.ash ? 0.7 : 0.35) + (this.total(0) - this.total(1)) / 6, -0.4, 1.3);
+    const ahead = (this.total(0) - this.total(1)) / 6;
+    // Against somebody who has never won they are only out for the exercise.
+    if (this.level === 0) return clamp(ahead / 2 - 1, -1.4, -0.4);
+    return clamp((this.ash ? 0.7 : 0.35) + [0, -0.2, 0.1, 0.45][this.level] + ahead, -0.4, 1.3);
   }
 
   /** She goes in for the ball: a hand in, or two hands up if it is about to be kicked. */
@@ -607,11 +613,15 @@ export class Match {
       if (d < (this.ash ? 2.6 : 2.3)) this.spill(b, this.ash && b.z < holder.z ? 'Hooked!' : 'Blocked!');
       return;
     }
-    if (d > 1.9) return;
+    if (d > 1.9) {
+      if (b === this.her) host.shout('Too far away\nRun in close, then tackle', 'note', 1);
+      return;
+    }
     b.yaw = Math.atan2(holder.x - b.x, holder.z - b.z);
     // The ball is there to be won while it is down at the toe.
-    const chance = holder.solo >= 0 ? 0.8 : 0.2;
+    const chance = holder.solo >= 0 ? 0.8 : b === this.her && !this.level ? 0.5 : 0.2;
     if (host.rng() < chance) this.spill(b, b === this.her ? 'Turned over!' : '');
+    else if (b === this.her) host.shout('Held on to it\nGo again', 'note', 0.7);
   }
 
   /** Knocks it out of the holder's hands: sometimes into the tackler's own. */

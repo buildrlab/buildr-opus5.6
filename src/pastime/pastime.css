@@ -1,0 +1,49 @@
+/* What the island's games share: the sign for when to press, and the card at the end. Inside #ui, so it has its type and colours. */
+.cue { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 21px; font-weight: 500; text-shadow: 0 1px 6px #000d, 0 0 2px #000a; }
+#ui .cue[data-state=''] { display: none; }
+.cue kbd { min-width: 46px; height: 44px; margin: 0; font-size: 24px; border-radius: 8px; border-width: 1.5px; background: rgb(7 20 25 / 0.8); box-shadow: 0 6px 0 rgb(235 230 214 / 0.5); translate: 0 -6px; }
+.cue kbd[hidden] { display: none; }
+.cue[data-state='press'] kbd { animation: cue-press 1.3s ease-in-out infinite; }
+.cue[data-state='hold'] kbd { translate: 0 0; box-shadow: 0 0 0 rgb(235 230 214 / 0.5); border-color: var(--lamp); color: var(--lamp); }
+.cue[data-state='go'] { color: #ffe0a6; }
+.cue[data-state='go'] kbd { color: #24170a; background: var(--lamp); border-color: var(--lamp); box-shadow: 0 6px 0 #a97a35, 0 0 24px var(--lamp); }
+@keyframes cue-press { 0%, 25%, 100% { translate: 0 -6px; box-shadow: 0 6px 0 rgb(235 230 214 / 0.5); } 45%, 80% { translate: 0 0; box-shadow: 0 0 0 rgb(235 230 214 / 0.5); } }
+/* On glass it is the round button itself that says so. */
+#ui[data-cue='press'] .t-use { animation: cue-touch 1.3s ease-out infinite; }
+#ui[data-cue='hold'] .t-use { box-shadow: 0 0 0 4px rgb(255 207 125 / 0.45); }
+#ui[data-cue='go'] .t-use { background: var(--lamp); color: #24170a; box-shadow: 0 0 0 9px rgb(255 207 125 / 0.55), 0 0 34px var(--lamp); }
+@keyframes cue-touch { from { box-shadow: 0 0 0 0 rgb(255 207 125 / 0.95); } to { box-shadow: 0 0 0 26px rgb(255 207 125 / 0); } }
+
+.finish { position: absolute; left: 50%; bottom: calc(var(--safe) + 12px); translate: -50% 14px; width: max-content; max-width: min(560px, calc(100vw - 2 * var(--safe))); box-sizing: border-box; padding: 18px 26px 22px; text-align: center; border-radius: 6px; background: rgb(7 20 25 / 0.86); opacity: 0; visibility: hidden; transition: opacity 0.3s, translate 0.3s, visibility 0.3s; }
+.finish.on { opacity: 1; visibility: visible; translate: -50% 0; pointer-events: auto; }
+.finish h2 { margin: 0 0 6px; font: italic 23px/1.2 'Fell', Georgia, serif; }
+.finish p { margin: 0; }
+.finish .f-result { font: 500 clamp(30px, 5vw, 44px)/1.1 'Alegreya Sans', sans-serif; font-variant-numeric: lining-nums; text-wrap: balance; }
+.finish .f-best { margin-top: 5px; font-size: 18px; color: #ffe0a6; }
+.finish .f-hint { margin-top: 9px; font-size: 18px; text-wrap: balance; }
+.f-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; margin-top: 16px; }
+.f-row button { padding-inline: 16px; }
+.f-row .main kbd { color: #24170a; border-color: rgb(36 23 10 / 0.5); background: none; }
+.finish .shells { gap: 9px; margin-bottom: 6px; font-size: 44px; }
+.finish.on .shells .got { animation: shell-in 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) backwards; }
+.finish.on .shells .got:nth-child(2) { animation-delay: 0.18s; }
+.finish.on .shells .got:nth-child(3) { animation-delay: 0.36s; }
+@keyframes shell-in { from { scale: 0; rotate: -70deg; } }
+/* This card has them already, and they are no news once it has gone. */
+#ui:has(.on > .finish) .earned { display: none; }
+/* The card has its own buttons, so the round one would only be in the way. */
+#ui:has(.finish.on) .touch { visibility: hidden; }
+@media (max-width: 600px) {
+  .finish { width: calc(100vw - 2 * var(--safe)); padding: 14px 14px 16px; }
+  .f-row button { flex: 1 1 auto; }
+}
+@media (max-height: 480px) {
+  .finish { padding: 9px 18px 12px; max-width: 78vw; }
+  .finish .shells { font-size: 28px; }
+  .finish .f-result { font-size: 25px; }
+  .finish :is(.f-hint, .f-best) { font-size: 16px; margin-top: 3px; }
+  .f-row { margin-top: 9px; }
+}
+@media (prefers-reduced-motion: reduce) { .cue kbd, #ui .t-use, .finish.on .shells .got { animation: none !important; } }
+/* What she says at the end keeps clear of the clock and the button beside it. */
+@media (max-width: 600px) { #ui.sport:not(#_):has(.finish.on) .low { top: calc(var(--safe) + 104px); bottom: auto; } }

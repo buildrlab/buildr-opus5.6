@@ -8,7 +8,7 @@ export const ASKS: Readonly<Record<string, Asks>> = {
   row: { at: [45, 70, 100], to: ['Finish the race', 'Come second', 'Win it'] },
   callout: { at: [45, 70, 100], to: ['Bring one of them home', 'Bring two of them home', 'Bring all three home'] },
   puca: { at: [25, 55, 82], to: ['Ride through a few of the lights', 'Ride through most of the lights', 'Every light, and quickly'] },
-  pitch: { at: [40, 70, 95], to: ['Score with four in every ten', 'Score with seven in every ten', 'Miss none'] },
+  pitch: { at: [34, 67, 100], to: ['Earn a shell in any of the games on the field', 'Earn two shells in any one of them', 'Earn all three in any one of them'] },
   pocfada: { at: [25, 64, 100], to: ['Get home over the moor', "Get within three pucks of Packie's best", "Beat Packie's best"] },
   bowls: { at: [25, 64, 100], to: ['Get to the end of the road', 'Get within three throws of the postman', 'Beat the postman'] },
   alley: { at: [20, 64, 84], to: ['Get a third of the points', 'Win the game', 'Win it by a distance'] },
@@ -36,6 +36,9 @@ export const shellsFor = (id: string): number => all()[id] ?? 0;
 export const shellsIn = (ids: readonly string[]): number => ids.reduce((n, id) => n + (id in ASKS ? shellsFor(id) : 0), 0);
 export const allShells = (): number => shellsIn(Object.keys(ASKS));
 
+/** How many shells a score is worth. */
+export const worth = (id: string, score: number): number => ASKS[id].at.filter((n) => score >= n - 0.5).length;
+
 export interface Earned { count: number; /** How many of them she never had before. */ fresh: number; next: string | null }
 
 /** What a finished game has earned, kept if it is the most yet. */
@@ -43,7 +46,7 @@ export function earn(id: string, score: number): Earned | null {
   const asks = ASKS[id];
   if (!asks) return null;
   // A hair under still counts: the scores are rounded for show.
-  const count = asks.at.filter((n) => score >= n - 0.5).length;
+  const count = worth(id, score);
   const had = shellsFor(id);
   if (count > had) {
     all()[id] = count;

@@ -10,6 +10,10 @@ export const shared = {
   uAtm: { value: new Float32Array(ATM_SLOTS * 4) },
   tSunMap: { value: null as THREE.Texture | null },
   tNoise: { value: null as THREE.Texture | null },
+  /** the ground's tiles (grain.ts) and its height, for whatever stands on it */
+  tGrain: { value: null as THREE.Texture | null },
+  tGrainN: { value: null as THREE.Texture | null },
+  tHeight: { value: null as THREE.Texture | null },
 };
 
 /** The one room there is. While `on`, its fire, lamps and window light everything and the weather stays out. Set by snug.ts. */

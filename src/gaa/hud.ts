@@ -1,10 +1,11 @@
 /** Score, wind, power and the choice of drill, on screen. */
 import type { Input } from '../core/input';
+import { Cue } from '../pastime/cue';
+import { shellRow } from '../ui/shells';
 import './gaa.css';
 import type { Result, Tally } from './score';
-import type { Sport } from './play';
 
-export type HudAsk = { drill: number } | 'swap' | 'leave';
+export type HudAsk = 'games' | 'leave';
 
 const SHOUT: Record<Result, string> = {
   goal: 'Goal!\n3 points', point: 'Over the bar\n1 point', two: 'Two points!\nFrom outside the arc', wide: 'Wide', short: 'Dropped short', saved: 'Saved by Bosun', post: 'Off the post',
@@ -20,7 +21,8 @@ export class Hud {
   private onKey: (e: KeyboardEvent) => void;
   private shoutLeft = 0;
   private padB = false;
-  private last = { power: -1, wind: '', tip: '', score: '' };
+  private last = { power: -1, wind: '', tip: '', score: '', bar: '', paint: '', goal: '', point: 0 };
+  readonly cue: Cue;
 
   constructor(parent: HTMLElement) {
     this.root.className = 'gaa';
@@ -29,10 +31,12 @@ export class Hud {
         <p class="g-title" data-g="title"></p>
         <p class="g-score" data-g="score" role="status"></p>
         <p class="g-dots" data-g="dots" aria-hidden="true"></p>
+        <p class="g-goal" data-g="goal"></p>
       </div>
       <div class="g-wind" data-g="wind"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18"/><path data-g="vane" d="M20 6l7 12h-4.5v15h-5V18H13Z"/></svg><span data-g="windText"></span></div>
       <p class="g-shout" data-g="shout" aria-live="assertive"></p>
       <p class="g-again" data-g="again"><i></i><span data-g="skip"></span></p>
+      <p class="g-point" data-g="point" aria-hidden="true"><svg viewBox="0 0 60 60"><path d="M30 4l24 26H40v26H20V30H6Z"/></svg></p>
       <button class="g-tap" data-g="tap" type="button">Solo</button>
       <div class="g-foot">
         <p class="g-tip" data-g="tip"></p>
@@ -41,13 +45,13 @@ export class Hud {
       </div>`;
     parent.append(this.root);
     this.root.querySelectorAll<HTMLElement>('[data-g]').forEach((e) => (this.el[e.dataset.g!] = e));
+    this.cue = new Cue(this.root.querySelector('.g-foot')!);
+    this.el.meter.before(this.cue.root);
     this.el.bar.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest('button');
       if (!b) return;
       b.blur();
-      const { ask } = b.dataset;
-      if (ask === 'share') return void this.send();
-      this.asks.push(ask === 'swap' || ask === 'leave' ? ask : { drill: Number(ask) });
+      this.asks.push(b.dataset.ask as HudAsk);
     });
     this.el.tap.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
@@ -55,8 +59,6 @@ export class Hud {
     });
     this.onKey = (e) => {
       if (!this.open || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (/^Digit[1-9]$/.test(e.code)) this.asks.push({ drill: Number(e.code[5]) - 1 });
-      if (e.code === 'KeyC' && this.result) void this.send();
       if (e.code === 'KeyX') this.asks.push('leave');
     };
     addEventListener('keydown', this.onKey);
@@ -84,8 +86,7 @@ export class Hud {
 
   /** What the player has chosen since last asked. */
   ask(input: Input): HudAsk | null {
-    if (input.take('whistle')) return 'swap';
-    if (input.take('jump')) return { drill: -1 };
+    if (input.take('whistle')) return 'games';
     const pad = navigator.getGamepads?.().find((p) => p && p.mapping === 'standard');
     const b = !!pad?.buttons[1]?.pressed;
     const pressed = b && !this.padB;
@@ -94,44 +95,27 @@ export class Hud {
     return this.asks.shift() ?? null;
   }
 
-  private result: string | null = null;
-  private bar = '';
-  private keys = false;
-  /** Offers the round to be sent to a friend, or takes the offer away. */
-  share(text: string | null): void {
-    if (text === this.result) return;
-    this.result = text;
-    this.drawBar();
-  }
-  private drawBar(note = 'Share your ten'): void {
-    this.el.bar.innerHTML = (this.result ? `<button class="small now" data-ask="share">${this.keys ? '<kbd>C</kbd>' : ''}${note}</button>` : '') + this.bar;
-    // On a phone the row is longer than the screen.
-    const now = this.el.bar.querySelector<HTMLElement>('.now');
-    this.el.bar.scrollLeft = now ? now.offsetLeft - this.el.bar.offsetLeft - 60 : 0;
-  }
-  private async send(): Promise<void> {
-    const text = this.result;
-    if (!text) return;
-    try {
-      if (!this.keys && navigator.share) await navigator.share({ text });
-      else {
-        await navigator.clipboard.writeText(text);
-        this.drawBar('Copied, ready to paste');
-      }
-    } catch (e) {
-      if ((e as Error).name !== 'AbortError') this.tip(text.replace(/\n/g, '<br>'));
-    }
+  /** The way to the other games, and the way out. */
+  bar(device: Input['device']): void {
+    if (device === this.last.bar) return;
+    this.last.bar = device;
+    const key = (k: string, pad: string) => (device === 'keyboard' ? `<kbd>${k}</kbd>` : device === 'gamepad' ? `<kbd>${pad}</kbd>` : '');
+    this.el.bar.innerHTML = `<button class="small" data-ask="games">${key('Q', 'Y')}Games</button><button class="small" data-ask="leave">${key('X', 'B')}Leave</button>`;
   }
 
-  drills(sport: Sport, names: string[], now: number, device: Input['device']): void {
-    const key = (k: string, pad = '') => (device === 'keyboard' ? `<kbd>${k}</kbd>` : device === 'gamepad' && pad ? `<kbd>${pad}</kbd>` : '');
-    // On a gamepad, A steps to the next drill.
-    const next = (now + 1) % names.length;
-    this.keys = device === 'keyboard';
-    this.bar = names.map((n, i) => `<button class="small${i === now ? ' now' : ''}" data-ask="${i}" aria-pressed="${i === now}">${key(String(i + 1), i === next ? 'A' : '')}${n}</button>`).join('')
-      + `<button class="small swap" data-ask="swap">${key('Q', 'Y')}${sport === 'football' ? 'Switch to hurling' : 'Switch to football'}</button>`
-      + `<button class="small swap" data-ask="leave">${key('X', 'B')}Leave</button>`;
-    this.drawBar();
+  /** What is being played for: the shells already sure of, and what the next one takes. */
+  goal(have: number | null, text: string): void {
+    const html = (have === null ? '' : shellRow(have)) + text;
+    if (html === this.last.goal) return;
+    this.last.goal = html;
+    this.el.goal.innerHTML = html;
+  }
+
+  /** Which way the ball is going, for somebody new in goal: -1 left, 1 right, 0 to put it away. */
+  point(way: number): void {
+    if (way === this.last.point) return;
+    this.last.point = way;
+    this.el.point.className = `g-point${way ? (way < 0 ? ' on left' : ' on right') : ''}`;
   }
 
   score(title: string, t: Tally, dots: Result[], total: number): void {
@@ -213,12 +197,21 @@ export class Hud {
     this.el.wind.classList.toggle('calm', speed < 0.5);
   }
 
+  /** Colours the meter by what each strength would do, in the colours of the ring. */
+  paint(css: string): void {
+    if (css === this.last.paint) return;
+    this.last.paint = css;
+    this.el.meter.style.setProperty('--paint', css);
+  }
+
+  /** Below nothing, there is no meter to be seen. */
   power(p: number, over: boolean): void {
     if (p === this.last.power) return;
     this.last.power = p;
-    this.el.meter.classList.toggle('on', p > 0);
+    this.el.meter.classList.toggle('on', p >= 0);
+    p = Math.max(0, p);
     this.el.meter.classList.toggle('over', over);
-    this.el.power.style.transform = `scaleX(${p.toFixed(3)})`;
+    this.el.power.style.transform = `translateX(${(p * 100).toFixed(1)}%)`;
   }
 
   shout(r: Result, text?: string): void {
@@ -242,6 +235,7 @@ export class Hud {
 
   dispose(): void {
     removeEventListener('keydown', this.onKey);
+    this.cue.dispose();
     this.root.remove();
   }
 }

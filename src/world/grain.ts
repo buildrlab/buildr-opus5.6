@@ -172,9 +172,9 @@ const MAKE = [[0.052, 0.012, 9.0, 0.62], [0.018, 0.014, 3.6, 0.85], [0.060, 0.01
 
 export class Grain {
   /** rgb: square root of the colour; a: height */
-  readonly tGrain = { value: null as THREE.Texture | null };
+  readonly tGrain = shared.tGrain;
   /** rg: slope; b: roughness; a: sky seen */
-  readonly tGrainN = { value: null as THREE.Texture | null };
+  readonly tGrainN = shared.tGrainN;
   private targets: THREE.WebGLArrayRenderTarget[];
 
   constructor(r: THREE.WebGLRenderer, quality: Quality) {

@@ -36,28 +36,50 @@
 .g-foot { position: absolute; left: 0; right: 0; bottom: var(--safe); display: grid; justify-items: center; gap: 11px; padding-inline: var(--safe); }
 .g-tip { font-size: 18px; text-align: center; text-wrap: balance; padding: 6px 15px; border-radius: 3px; background: rgb(7 20 25 / 0.62); }
 .g-tip:empty { display: none; }
-.g-meter { width: min(340px, 62vw); height: 13px; padding: 2px; border: 1px solid rgb(235 230 214 / 0.65); border-radius: 8px; background: rgb(7 20 25 / 0.6); opacity: 0; transition: opacity 0.15s; }
+.g-meter { position: relative; width: min(380px, 62vw); height: 20px; border: 1px solid rgb(235 230 214 / 0.75); border-radius: 5px; background: var(--paint, none) rgb(7 20 25 / 0.75); opacity: 0; transition: opacity 0.15s; }
 .g-meter.on { opacity: 1; }
-.g-meter i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #ebe6d6, var(--lamp)); transform-origin: left; transform: scaleX(0); }
+/* A marker that runs along it, and never covers the colours. */
+.g-meter i { position: absolute; inset: 0; }
+.g-meter i::after { content: ''; position: absolute; left: -3px; top: -7px; bottom: -7px; width: 6px; border-radius: 3px; background: #fffaf0; box-shadow: 0 0 0 1.5px rgb(7 20 25 / 0.8); }
 .g-meter.over { animation: shiver 0.07s linear infinite alternate; }
-.g-meter.over i { background: #ff7a4a; }
+.g-meter.over i::after { background: #ff7a4a; }
+.g-goal { padding: 2px 11px; width: max-content; margin-inline: auto !important; border-radius: 12px; background: rgb(7 20 25 / 0.45); display: flex; align-items: center; justify-content: center; gap: 9px; margin-top: 7px !important; font-size: 17px; }
+.g-goal:empty { display: none; }
+.g-goal .shells { font-size: 20px; }
+.g-point { position: absolute; top: 50%; left: 50%; width: 110px; opacity: 0; filter: drop-shadow(0 2px 12px #000a); }
+.g-point svg { display: block; fill: var(--lamp); }
+.g-point.on { opacity: 1; }
+.g-point.left { translate: calc(-50% - min(33vw, 330px)) -50%; rotate: -90deg; }
+.g-point.right { translate: calc(-50% + min(33vw, 330px)) -50%; rotate: 90deg; }
+/* All the games, on one card. */
+.g-games { position: absolute; inset: 0; margin: auto; width: min(560px, calc(100vw - 2 * var(--safe))); height: max-content; max-height: calc(100vh - 2 * var(--safe)); max-height: calc(100dvh - 2 * var(--safe)); box-sizing: border-box; padding: 16px; display: flex; flex-direction: column; gap: 11px; border-radius: 6px; background: rgb(7 20 25 / 0.92); opacity: 0; visibility: hidden; transition: opacity 0.2s, visibility 0.2s; }
+.g-games.on { opacity: 1; visibility: visible; pointer-events: auto; }
+.g-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.g-tabs button { font: italic 21px/1.2 'Fell', Georgia, serif; }
+.g-tabs .now { border-color: var(--lamp); color: var(--lamp); }
+.g-list { display: grid; gap: 5px; min-height: 0; overflow-y: auto; touch-action: pan-y; }
+.g-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 10px; padding: 7px 13px; text-align: left; }
+.g-row b { font-weight: 500; }
+.g-row small { grid-column: 1 / -1; font-size: 15px; opacity: 0.85; }
+.g-row .shells { font-size: 21px; }
+.g-games .g-row.now { background: var(--lamp); border-color: var(--lamp); color: #24170a; }
+.g-row.now .shells b:not(.got) .fan { fill: none; stroke: rgb(36 23 10 / 0.7); }
+.g-games > .small { justify-self: center; align-self: center; }
+#ui:has(.g-games.on) .touch, .gaa:has(.g-games.on) > :not(.g-games) { visibility: hidden; }
+/* The card at the end says it all. */
+.gaa:has(.finish.on) :is(.g-foot, .g-shout, .g-tap, .g-goal) { visibility: hidden; }
 .g-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; }
 .g-bar { transition: opacity 0.25s, visibility 0.25s; }
 .gaa.bare .g-bar { opacity: 0; visibility: hidden; }
 /* In goal the words go below her and not across her back. */
 .gaa.goalie.bare :is(.g-bar, .g-meter) { display: none; }
-.g-bar button.now { background: var(--lamp); border-color: var(--lamp); color: #24170a; }
-.g-bar button.now kbd { color: #24170a; border-color: rgb(36 23 10 / 0.5); background: none; }
-.g-bar .swap { background: rgb(7 20 25 / 0.8); }
 [data-device='touch'] .g-foot { right: 118px; justify-items: start; }
 /* One row to push along with a thumb, so the grass and the ball stay in view. */
 [data-device='touch'] .g-bar { justify-content: start; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; pointer-events: auto; touch-action: pan-x; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); padding-right: 22px; }
 [data-device='touch'] .g-bar button { flex: none; }
 [data-device='touch'] .g-foot > * { min-width: 0; }
-/* With room to spare, down the side: the grass at her feet, the ball and the ring are all to be seen. */
-@media (min-width: 900px) and (min-height: 560px) {
-  #ui:not([data-device='touch']) .g-bar { position: absolute; left: var(--safe); bottom: 0; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 5px; }
-  #ui:not([data-device='touch']) .g-bar button { text-align: left; }
+@media (min-width: 700px) {
+  #ui:not([data-device='touch']) .g-bar { position: absolute; left: var(--safe); bottom: 0; }
 }
 @media (max-width: 600px) {
   .g-wind { flex-direction: column; gap: 3px; font-size: 15px; }
@@ -74,8 +96,8 @@
 }
 @media (prefers-reduced-motion: reduce) { .g-shout.on, .g-meter.over { animation: none; } }
 
-/* Three-a-side: only the way out stays in the bar, and touch gets a second button. */
-.gaa.game .g-bar button:not([data-ask='leave']), .gaa:has(.pair) .g-wind { display: none; }
+/* Three-a-side: touch gets a second button. */
+.gaa:has(.pair) .g-wind { display: none; }
 .gaa .g-score:has(.pair) { font-size: clamp(30px, 5vw, 44px); }
 .g-score .pair { display: flex; white-space: nowrap; align-items: baseline; justify-content: center; gap: 12px; }
 .g-score .pair b { font: 500 16px/1 'Alegreya Sans', sans-serif; }

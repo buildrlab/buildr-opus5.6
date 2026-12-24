@@ -1,5 +1,6 @@
 /** The strand race: four ponies up and down the sand, round two flags. The core hands over the player and the camera while `active`. */
 import * as THREE from 'three';
+import { worth } from '../game/shells';
 import type { Input } from '../core/input';
 import { clamp, damp, dampAngle, lerp, smooth } from '../core/math';
 import type { Player } from '../core/player';
@@ -30,6 +31,8 @@ const STALLS = [-5.6, -3, 2.4, -0.3];
 const WIND = 9.5;
 const REST = 8;
 const COUNT = 3.4;
+
+const galloper = (device: Input['device']) => (device === 'touch' ? 'the button' : device === 'gamepad' ? 'A' : 'Space');
 
 interface Rival { s: number; side: number; speed: number; class: number; kick: number; time: number; yaw: number }
 
@@ -70,6 +73,11 @@ class Race implements Sport {
   private tuckFor = 0;
   private tuckedIn = false;
   private held = false;
+  /** For a word of advice at the end: seconds blown and on soft sand, and whether she got a good start. */
+  private puffed = 0;
+  private soft = 0;
+  private flew = false;
+  private device: Input['device'] = 'keyboard';
   /** Seconds left of a good start. */
   private flying = 0;
   private blown = false;
@@ -175,7 +183,7 @@ class Race implements Sport {
     this.yaw = yaw;
     this.fresh = true;
     life.command({ do: 'follow' });
-    this.hud.over(null);
+    this.hud.over(false);
     this.hud.tip('');
     this.hud.wisp(null);
     this.wisp.begin();
@@ -188,7 +196,8 @@ class Race implements Sport {
   private toLine(): void {
     this.phase = 'line';
     this.counted = 4;
-    this.t = this.time = this.s = this.finished = this.lost = 0;
+    this.t = this.time = this.s = this.finished = this.lost = this.puffed = this.soft = this.tuckFor = 0;
+    this.flew = false;
     this.wind = 1;
     this.tuck = this.flying = 0;
     this.held = true;
@@ -214,10 +223,11 @@ class Race implements Sport {
     const ride = player.ride;
     if (!ride) return this.stop();
     this.t += dt;
-    const asked = hud.ask(input, this.phase === 'over');
+    const asked = hud.ask(input);
     if (asked === 'leave') return this.stop();
     if (asked === 'again') this.lineUp();
 
+    this.device = input.device;
     const still = this.phase === 'line';
     // It runs of its own accord. They steer, hold it back, or let it go.
     const { move } = input;
@@ -250,6 +260,7 @@ class Race implements Sport {
     // Let go on the word and it leaps away. Leaning on it before the word does nothing.
     if (this.phase === 'race' && held && !this.held && this.time < 0.45) {
       this.flying = 2.2;
+      this.flew = true;
       hud.shout('A flying start!', true);
     }
     this.held = held;
@@ -278,6 +289,8 @@ class Race implements Sport {
     }
     if (this.phase === 'race') {
       this.time += dt;
+      if (this.blown) this.puffed += dt;
+      if (dry > 1.5) this.soft += dt;
       if (this.t > 1.2) hud.shout('');
       const near = course.nearest(ride.position.x, ride.position.z, this.s - 4, this.s + 16);
       this.s = Math.max(this.s, near.s);
@@ -303,7 +316,7 @@ class Race implements Sport {
     }
     if (this.phase === 'home' && this.t > 3.4) {
       this.phase = 'over';
-      hud.over(input.device);
+      hud.over(true);
     }
 
     this.runRivals(dt, still);
@@ -331,6 +344,19 @@ class Race implements Sport {
     this.ctx.events.emit('sport:result', { id: 'race', score: [100, 75, 55, 40][this.finished - 1], note: `${['First', 'Second', 'Third', 'Last'][this.finished - 1]}, in ${clock(time)}`, run });
     const harder = this.form.raced(this.finished, RIVALS + 1);
     hud.shout(['First home!', 'Second', 'Third', 'Last, but home'][this.finished - 1]);
+    const button = galloper(this.device);
+    hud.ending = {
+      title: ['First home', 'Second', 'Third', 'Last, but home'][this.finished - 1], result: clock(time),
+      shells: worth('race', [100, 75, 55, 40][this.finished - 1]),
+      best: time < best ? (best < Infinity ? `Your best yet, by ${(best - time).toFixed(1)} seconds` : undefined) : `Your best is ${clock(best)}`,
+      hint: this.finished === 1 && harder ? 'They will ride harder for it next time.'
+        : this.puffed > 1.5 ? `Your pony was blown for ${Math.round(this.puffed)} seconds. Let it breathe before the bar runs out.`
+        : !this.flew ? `Let go of ${button} at the line, and press it just as you hear “Go!” for a flying start.`
+        : this.tuckFor < 5 ? 'Get in close behind another pony. Yours tires far more slowly there.'
+        : this.soft > time * 0.35 ? 'Keep nearer the water. The wet sand is quicker.'
+        : 'Save some wind for the home straight, then give it everything.',
+      again: 'Race again',
+    };
     hud.tip(`${clock(time)}. ${time < best ? (best < Infinity ? `Your best yet, by ${(best - time).toFixed(1)} seconds.` : 'That is the time to beat.') : `Your best is ${clock(best)}.`}${harder ? ' They will ride harder for it next time.' : ''}`);
   }
 

@@ -20,8 +20,6 @@
 .o-tip:empty { display: none; }
 #ui .o-reach { pointer-events: auto; font-size: 21px; padding: 12px 24px; }
 #ui .o-reach[hidden] { display: none; }
-.o-bar { display: none; gap: 9px; pointer-events: auto; }
-.callout.over .o-bar { display: flex; }
 [data-device='touch'] .o-foot { padding-inline: 96px; }
 @media (max-width: 600px) {
   .o-clock { top: calc(var(--safe) + 46px); font-size: 26px; }
@@ -38,3 +36,4 @@
 /* Nothing to jump or whistle for out here. */
 #ui:has(.callout.on) .touch > button { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .o-people li.weak b { animation: none; } }
+.callout.over :is(.o-tip, .o-shout) { visibility: hidden; }

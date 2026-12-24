@@ -40,32 +40,34 @@ export function makeLeafTexture(r: Rand): THREE.DataTexture {
   };
   const C = S / 2;
   tile(Leaf.Pine, (line) => {
-    // tufts at the ends of twigs, needles fanned out and up from each, with gaps for the sky
-    for (let k = 0; k < 58; k++) {
-      const a = k * 2.4 + r() * 0.7, q = Math.sqrt((k + 0.3) / 58) * 188, x = C + Math.cos(a) * q, y = C + Math.sin(a) * q * 0.86;
-      if (k % 3 === 0) line(C + Math.cos(a) * q * 0.25, C + Math.sin(a) * q * 0.25 + 14, x, y, 2.4, 0.16);
-      const sh = 0.24 + 0.62 * (k % 7) / 6 + 0.12 * r(), L = 40 + r() * 20, aim = Math.PI / 2 + (r() - 0.5) * 1.1 - (x - C) * 0.0032;
-      for (let n = 0; n < 15; n++) { const b = aim + (n / 14 - 0.5) * 3.0 + (r() - 0.5) * 0.3, l = L * (0.62 + r() * 0.5) * (1 - 0.22 * Math.abs(n / 7 - 1)); line(x, y, x + Math.cos(b) * l, y - Math.sin(b) * l, 2.3, sh * (0.72 + 0.5 * Math.max(0, Math.sin(b)) + 0.14 * r()), 0.35); }
+    // separate tufts at the ends of twigs, each a brush of needles of its own light, with sky between them
+    const N = 23, tufts = Array.from({ length: N }, (_, k) => { const a = k * 2.39996 + r() * 0.6, q = Math.sqrt((k + 0.4) / N) * 196; return [C + Math.cos(a) * q, C + Math.sin(a) * q * 0.92, r()]; });
+    for (const [x, y] of tufts) line(C + (x - C) * 0.12, C + (y - C) * 0.12 + 20, x, y, 2.6, 0.10, 0.6);
+    for (const [x, y, q] of tufts) {
+      const sh = 0.20 + 0.66 * q, L = 38 + r() * 16, aim = Math.atan2(y - C - 60, x - C) + (r() - 0.5) * 0.7;
+      for (let n = 0; n < 46; n++) {
+        const u = n / 46, a = aim + (r() - 0.5) * (3.9 - 2.4 * u), l = L * (0.62 + 0.45 * r()), bx = x + Math.cos(aim) * (u - 0.5) * 24, by = y + Math.sin(aim) * (u - 0.5) * 24;
+        line(bx, by, bx + Math.cos(a) * l, by + Math.sin(a) * l, 1.5, sh * (0.62 + 0.62 * r()), 0.35);
+      }
     }
   });
   tile(Leaf.Round, (line, oval) => {
-    // twigs that fork, and on them small leaves cut into three lobes, a few together at each spur
-    const spurs: [number, number, number][] = [];
-    for (let k = 0; k < 13; k++) {
-      let a = k * 0.4833 + (r() - 0.5) * 0.3, x = C, y = C;
-      const n = 5 + Math.floor(r() * 3);
-      for (let i = 0; i < n; i++) {
-        const X = x + Math.cos(a) * 34, Y = y + Math.sin(a) * 34; line(x, y, X, Y, 2.6 - i * 0.3, 0.14, 0.8);
-        for (let j = 0; j < 3; j++) { const b = a + (j - 1) * 0.95 + (r() - 0.5) * 0.4, l = j === 1 ? 6 : 14 + r() * 20; spurs.push([X + Math.cos(b) * l, Y + Math.sin(b) * l, b]); if (j !== 1) line(X, Y, X + Math.cos(b) * l, Y + Math.sin(b) * l, 1.3, 0.16, 0.7); }
-        x = X; y = Y; a += (r() - 0.5) * 0.62;
+    // thorn twigs: each carries its own spray of small lobed leaves, and you can see between the sprays
+    const N = 15, flowers: [number, number][] = [];
+    for (let k = 0; k < N; k++) {
+      let a = k * 2.39996 + r() * 0.5; const q = Math.sqrt((k + 0.5) / N) * 158, sh0 = 0.22 + 0.60 * ((k * 0.618) % 1);
+      let x = C + Math.cos(a) * q, y = C + Math.sin(a) * q; line(C + (x - C) * 0.1, C + (y - C) * 0.1, x, y, 2.4, 0.10, 0.6);
+      a += (r() - 0.5) * 1.4;
+      for (let n = 0; n < 9; n++) {
+        const X = x + Math.cos(a) * 9, Y = y + Math.sin(a) * 9; line(x, y, X, Y, 1.7, 0.13, 0.9); x = X; y = Y; a += (r() - 0.5) * 0.6;
+        for (const g of [-1, 1]) {
+          const b = a + g * (0.75 + r() * 0.5), d = 11 + r() * 12, lx = x + Math.cos(b) * d, ly = y + Math.sin(b) * d, l = 7.6 + r() * 4.0, sh = clamp(sh0 * (0.70 + 0.65 * r()), 0.08, 1);
+          for (const [t, m] of [[-0.8, 0.72], [0.8, 0.72], [0, 1]]) oval(lx + Math.cos(b + t) * l * 0.5, ly + Math.sin(b + t) * l * 0.5, b + t, l * m, l * 0.44, sh);
+          if (r() < 0.16) flowers.push([lx, ly]);
+        }
       }
     }
-    const leaves = spurs.flatMap(([x, y, b]) => Array.from({ length: 3 }, () => [x + (r() - 0.5) * 17, y + (r() - 0.5) * 17, b + (r() - 0.5) * 2.2, r()]));
-    leaves.forEach(([x, y, b, q], i) => {
-      const l = 7.5 + q * 3.5, sh = 0.18 + 0.60 * (i * 0.618 % 1) + 0.16 * r();
-      for (const [t, m] of [[-0.75, 0.68], [0.75, 0.68], [0, 1]]) oval(x + Math.cos(b + t) * l * 0.55, y + Math.sin(b + t) * l * 0.55, b + t, l * m, l * 0.42, sh);
-    });
-    for (let k = 0; k < 34; k++) { const [x, y] = spurs[Math.floor(r() * spurs.length)]; for (let j = 0; j < 4; j++) { const X = x + (r() - 0.5) * 20, Y = y + (r() - 0.5) * 20; for (let n = 0; n < 5; n++) oval(X + Math.cos(n * 1.257) * 3.0, Y + Math.sin(n * 1.257) * 3.0, n * 1.257, 3.0, 2.3, 0.82 + 0.18 * r(), 1); } }
+    for (const [x, y] of flowers) for (let j = 0; j < 5; j++) { const X = x + (r() - 0.5) * 24, Y = y + (r() - 0.5) * 24; for (let n = 0; n < 5; n++) oval(X + Math.cos(n * 1.257) * 3.0, Y + Math.sin(n * 1.257) * 3.0, n * 1.257, 3.0, 2.3, 0.82 + 0.18 * r(), 1); }
   });
   tile(Leaf.Gorse, (line, oval) => {
     // dark spikes, spine upon spine, and the pea flowers crowded along the ends of them

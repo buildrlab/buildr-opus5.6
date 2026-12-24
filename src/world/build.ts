@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { shared } from './atmosphere';
 import { ATM, LAND } from './glsl';
-import type { Rand } from './noise';
+import { GRAIN } from './grain';
+import { CELL, N } from './island';
+import { lerp, type Rand } from './noise';
 
 /** What a surface is made of; the shader paints each differently. */
 export const enum Surf { Paint = 0, Stone = 1, Wash = 2, Wood = 3, Metal = 4, Slate = 5, Glow = 6, Pane = 7, Thatch = 8, Lime = 9, Turf = 10, Paper = 11, Holly = 12 }
@@ -278,9 +280,13 @@ export class Builder {
       for (let i = 0; i < seg; i++) {
         const b = (i / seg) * Math.PI * 2 + turn;
         let k = 1 + 0.13 * Math.sin(b * 2 + f[0] + a) + 0.08 * Math.sin(b * 3 + f[1] - a * 2) + 0.05 * Math.sin(a * 7 + f[2] + b) + (r() - 0.5) * 0.07 * (1 - 0.85 * big);
-        // two broad faces where frost split it
+        // two broad faces where frost split it, and on a big one more, at every slant
         for (const c of cut) { const q = Math.cos(b - c) * Math.sin(a); if (q > 0.62) k *= 0.62 / q * 0.6 + 0.4; }
-        row.push([x + Math.sin(a) * Math.cos(b) * w * 0.55 * k, y + (Math.cos(a) * 0.75 + 0.18) * h * (0.96 + 0.09 * Math.sin(b * 2 + f[3]) * Math.sin(a)), z + Math.sin(a) * Math.sin(b) * d * 0.55 * k]);
+        if (big > 0.35) for (let e = 0; e < 7; e++) {
+          const u = f[e & 3] * (1.7 + e) + e * 2.4, v = 0.35 + 0.95 * ((f[(e + 1) & 3] * (3.1 + e)) % 1), q = Math.sin(a) * Math.sin(v) * Math.cos(b - u) + Math.cos(a) * Math.cos(v), lim = 0.80 + 0.10 * ((f[(e + 2) & 3] * 5.3) % 1);
+          if (q * k > lim) k = lerp(k, lim / q, 0.86);
+        }
+        row.push([x + Math.sin(a) * Math.cos(b) * w * 0.55 * k, y + (Math.cos(a) * 0.75 * (big > 0.35 ? 0.35 + 0.65 * k : 1) + 0.18) * h * (0.96 + 0.09 * Math.sin(b * 2 + f[3]) * Math.sin(a)), z + Math.sin(a) * Math.sin(b) * d * 0.55 * k]);
       }
       P.push(row);
     }
@@ -335,8 +341,12 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
       .replace('#include <common>', '#include <common>\nattribute float aSurf; attribute vec2 aEdge; varying vec2 vEdge; varying float vSurf; varying vec3 vWP, vWN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf; vEdge = aEdge; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = mat3(modelMatrix) * normal;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vEdge; varying float vSurf; varying vec3 vWP, vWN; uniform float uGlow[10]; uniform float uHome[5]; uniform vec3 uSills[3];\n${ATM}\n${LAND}`)
+      .replace('#include <common>', `#include <common>\nvarying vec2 vEdge; varying float vSurf; varying vec3 vWP, vWN; uniform float uGlow[10]; uniform float uHome[5]; uniform vec3 uSills[3];\n${ATM}\n${LAND}\n${GRAIN}
+        uniform sampler2D tHeight; vec3 skDent;
+        float skFoot(vec3 p) { return p.y - texture2D(tHeight, (p.xz / ${CELL.toFixed(4)} + ${((N - 1) / 2).toFixed(1)} + 0.5) / ${N}.0).r; }`)
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(normal + (viewMatrix * vec4(skDent, 0.0)).xyz);')
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+        skDent = vec3(0.0);
         vec3 bn = normalize(vWN);
         vec3 soft = bn;
         if (vSurf > 0.95 && vSurf < 1.05) { vec3 fq = cross(dFdx(vWP), dFdy(vWP)); float fl = dot(fq, fq); if (fl > 1e-20) bn = fq * inversesqrt(fl) * (gl_FrontFacing ? 1.0 : -1.0); }
@@ -346,6 +356,8 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
         if (vEdge.x > 50.0) tq = vEdge;
         float na = texture2D(tNoise, tq * 0.09).r, nb = texture2D(tNoise, tq * 0.42).a, nc = texture2D(tNoise, tq * vec2(0.35, 0.07)).r;
         vec3 bc = diffuseColor.rgb;
+        // how far up from the ground this is, and how damp that makes it
+        float out0 = 1.0 - aRoom.w, foot = aRoom.w > 0.5 ? 9.0 : skFoot(vWP), damp = smoothstep(1.1, 0.05, foot + (na - 0.5) * 1.6) * smoothstep(-1.5, -0.4, foot) * step(1.6, vWP.y) * out0;
         float sf = floor(vSurf + 0.05), glowing = 0.0;
         vec3 glowCol = vec3(0.0);
         if (sf < 0.5) { // old paint: runs, chips, salt
@@ -355,18 +367,26 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           bc = mix(bc, vec3(0.30, 0.28, 0.26), smoothstep(0.66, 0.70, nb * 0.6 + na * 0.4) * 0.7 * (1.0 - aRoom.w));
         } else if (sf < 1.5) { // stone: lichen on top and to the weather
           float bas = step(1.015, vSurf); // basalt
+          vec2 wrap = vWP.xz + vWP.y * vec2(0.83, 0.61); na = texture2D(tNoise, wrap * 0.09).r; // patches that run round a corner
           vec2 ed = abs(vEdge) + (texture2D(tNoise, tq * 0.20).r - 0.5) * 0.12;
           bc *= 1.0 - 0.72 * smoothstep(0.76, 1.06, length(pow(max(ed, 0.0), vec2(5.0))) * 0.9 + 0.12);
           float fine = texture2D(tNoise, tq * 1.3).a;
-          bc *= 0.80 + 0.40 * (nb * 0.5 + fine * 0.5);
+          { // the same rock the hills are made of
+            vec3 am = abs(soft), gx = dFdx(vWP), gy = dFdy(vWP); bool lvl = am.y > max(am.x, am.z), side = am.x > am.z;
+            vec2 gu = lvl ? gx.xz : side ? gx.zy : gx.xy, gv = lvl ? gy.xz : side ? gy.zy : gy.xy;
+            Bit g = skGrain(tq + bc.r * 37.0, gu, gv, 2.0, 3.1, 0.0);
+            bc *= mix(vec3(1.0), g.c / vec3(0.189, 0.186, 0.176), 0.46) * mix(0.82, 1.0, g.o); fine = mix(fine, g.h * 1.1, 0.5);
+            skDent = (lvl ? vec3(-g.s.x, 0.0, -g.s.y) : side ? vec3(0.0, -g.s.y, -g.s.x) : vec3(-g.s.x, -g.s.y, 0.0)) * 0.42;
+          }
           float dry = (1.0 - aRoom.w) * (1.0 - skTomb(vWP).z), li = smoothstep(0.55, 0.68, na * 0.7 + nb * 0.3) * dry; // nothing grows on stone indoors
           bc = mix(bc, vec3(0.42, 0.42, 0.36), li * 0.32);
-          bc = mix(bc, vec3(0.46, 0.30, 0.08), smoothstep(0.64, 0.72, texture2D(tNoise, tq * 0.11 + 0.4).r * 0.75 + nb * 0.25) * 0.42 * dry);
+          bc = mix(bc, vec3(0.46, 0.30, 0.08), smoothstep(0.64, 0.72, texture2D(tNoise, wrap * 0.11 + 0.4).r * 0.75 + nb * 0.25) * 0.42 * dry);
           { // weed and wet below the tide line
             float hi = vWP.y + (nb - 0.5) * 0.7, weed = smoothstep(0.42, 0.02, hi) * smoothstep(0.30, 0.55, fine * 0.5 + nb * 0.5);
             bc *= mix(1.0, 0.50, smoothstep(0.85, 0.45, hi));
             bc = mix(bc, mix(vec3(0.055, 0.060, 0.018), vec3(0.085, 0.120, 0.022), fine), weed * 0.85); }
-          bc = mix(bc, vec3(0.12, 0.17, 0.045), step(0.9, vWP.y) * smoothstep(0.45, 0.92, soft.y + (nb - 0.5) * 0.5) * smoothstep(0.38, 0.56, na) * mix(0.28, 0.85, smoothstep(1.7, 3.2, vWP.y)) * dry * (1.0 - bas * 0.72));
+          bc = mix(bc, vec3(0.095, 0.125, 0.036) * (0.7 + 0.6 * nb), step(0.9, vWP.y) * smoothstep(0.45, 0.92, soft.y + (nb - 0.5) * 0.5) * smoothstep(0.38, 0.56, na) * mix(0.28, 0.85, smoothstep(1.7, 3.2, vWP.y)) * dry * (1.0 - bas * 0.72) * smoothstep(0.25, 0.60, fine));
+          bc = mix(bc, mix(vec3(0.060, 0.072, 0.030), vec3(0.120, 0.140, 0.045), fine), damp * dry * (1.0 - bas) * smoothstep(0.35, 0.70, nb * 0.5 + fine * 0.5) * 0.75); bc *= 1.0 - 0.30 * damp;
           bc = mix(bc, vec3(0.40, 0.41, 0.38), bas * smoothstep(0.64, 0.76, texture2D(tNoise, tq * 0.7 + 0.7).a * 0.6 + na * 0.4) * smoothstep(0.5, 0.9, soft.y) * smoothstep(1.2, 2.4, vWP.y) * 0.5); // pale lichen in coins
         } else if (sf < 2.5) { // limewash over coursed blocks
           vec2 bk = vec2(tq.x / 0.85 + floor(tq.y / 0.42) * 0.5, tq.y / 0.42);
@@ -377,9 +397,15 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           float lip = smoothstep(0.30, 0.42, fract(bk.y) - 0.5) - smoothstep(0.30, 0.42, 0.5 - fract(bk.y));
           bc *= (0.90 + 0.15 * hb) * (0.88 + 0.22 * nb) * (1.0 - joint * 0.24) * (1.0 + 0.07 * lip);
           bc = mix(bc, bc * vec3(0.66, 0.62, 0.55), smoothstep(0.52, 0.76, nc) * 0.55);
+          { // rain has drawn long grey streaks down it, and the damp has come up it
+            float streak = texture2D(tNoise, tq * vec2(1.1, 0.045)).r * 0.65 + texture2D(tNoise, tq * vec2(3.7, 0.11) + 0.3).a * 0.35;
+            bc *= mix(vec3(1.0), vec3(0.70, 0.69, 0.64), smoothstep(0.50, 0.74, streak) * 0.55 * out0);
+            bc = mix(bc, bc * vec3(0.50, 0.56, 0.38), damp * smoothstep(0.25, 0.65, nb * 0.6 + streak * 0.4));
+            skDent = vec3(bn.z, 0.0, -bn.x) * (smoothstep(0.455, 0.49, fb.x) * sign(fract(bk.x) - 0.5)) * 0.22 + vec3(0.0, 1.0, 0.0) * (smoothstep(0.42, 0.48, fb.y) * sign(fract(bk.y) - 0.5)) * 0.35;
+          }
         } else if (sf < 3.5) { // boards
           float gr = texture2D(tNoise, vec2(tq.y * 0.35 + tq.x * 0.05, tq.x * 0.9)).b;
-          bc *= 0.66 + 0.62 * gr;
+          bc *= 0.66 + 0.62 * gr; bc = mix(bc, bc * vec3(0.55, 0.58, 0.46), damp * 0.7);
         } else if (sf < 4.5) {
           bc *= 0.85 + 0.3 * nb;
           bc = mix(bc, vec3(0.27, 0.105, 0.04), smoothstep(0.58, 0.70, na) * 0.55 * (1.0 - 0.8 * aRoom.w));
@@ -393,7 +419,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           totalEmissiveRadiance += (bc * (0.22 + 0.62 * face) + vec3(1.0, 0.62, 0.22) * bc.r * 0.5 * pow(face, 5.0)) * (1.0 + 0.18 * sin(aTime * 7.0 + vWP.x * 9.0) * sin(aTime * 4.3 + vWP.z * 5.0));
         } else if (sf > 9.5) { // close turf over a mound
           float tb = texture2D(tNoise, vWP.xz * vec2(5.1, 1.9)).a * 0.6 + texture2D(tNoise, vWP.zx * vec2(4.3, 1.4) + 0.4).a * 0.4, tm = texture2D(tNoise, vWP.xz * 0.061).r, td = texture2D(tNoise, vWP.xz * 0.55 + 0.2).g;
-          vec3 tc = mix(vec3(0.098, 0.168, 0.034), vec3(0.168, 0.232, 0.055), smoothstep(0.25, 0.75, tm * 0.8 + td * 0.2));
+          vec3 tc = mix(vec3(0.086, 0.128, 0.034), vec3(0.142, 0.182, 0.052), smoothstep(0.25, 0.75, tm * 0.8 + td * 0.2));
           tc *= 1.0 + smoothstep(48.0, 5.0, distance(vWP, cameraPosition)) * 1.5 * (tb - 0.5) + 0.16 * (td - 0.5);
           tc = mix(tc, vec3(0.62, 0.60, 0.50), smoothstep(0.775, 0.80, texture2D(tNoise, vWP.xz * 2.7).a) * smoothstep(26.0, 9.0, distance(vWP, cameraPosition)) * 0.8); // daisies
           bc *= tc;
@@ -401,12 +427,21 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           float lump = texture2D(tNoise, tq * 0.30).r * 0.65 + texture2D(tNoise, tq * 0.75 + 0.3).r * 0.35, slope = lump - texture2D(tNoise, tq * 0.30 + vec2(0.012, 0.03)).r * 0.65 - texture2D(tNoise, tq * 0.75 + 0.3 + vec2(0.012, 0.03)).r * 0.35;
           bc *= (0.93 + 0.12 * lump) * (1.0 + clamp(slope * 1.1, -0.16, 0.10));
           bc = mix(bc, bc * vec3(0.80, 0.76, 0.66), smoothstep(0.56, 0.80, nc) * 0.40);
+          if (bc.r > 0.30 && abs(bn.y) < 0.7) { // the rubble shows through the coats; rain streaks it from the eaves and green damp climbs from the ground
+            vec3 tx = vec3(bn.z, 0.0, -bn.x), gx = dFdx(vWP), gy = dFdy(vWP);
+            Bit g = skGrain(tq, vec2(dot(gx, tx), gx.y), vec2(dot(gy, tx), gy.y), 2.0, 3.2, 0.0);
+            skDent = -(tx * g.s.x + vec3(0.0, 1.0, 0.0) * g.s.y) * 0.30; bc *= 0.93 + 0.07 * dot(g.c, vec3(1.8));
+            float streak = texture2D(tNoise, tq * vec2(1.3, 0.05)).r * 0.6 + texture2D(tNoise, tq * vec2(4.1, 0.13) + 0.3).a * 0.4;
+            bc *= mix(vec3(1.0), vec3(0.72, 0.71, 0.65), smoothstep(0.50, 0.72, streak) * 0.42 * out0);
+            bc = mix(bc, bc * vec3(0.46, 0.53, 0.33), damp * smoothstep(0.15, 0.85, nb * 0.40 + streak * 0.45 + na * 0.2) * 0.80);
+          }
         } else if (sf > 7.5) { // straw thatch, combed down the roof and gone grey and mossy to the weather
           vec2 st = vec2(vEdge.x, vEdge.y);
           na = texture2D(tNoise, st * 0.09).r; // weathering follows the roof, so it never breaks at a corner of the wall below
           float straw = texture2D(tNoise, st * vec2(2.6, 0.11)).a * 0.55 + texture2D(tNoise, st * vec2(6.1, 0.27) + 0.4).a * 0.45, course = fract(st.y / 0.62 + (texture2D(tNoise, st * vec2(0.5, 0.05)).r - 0.5) * 0.5);
           straw = clamp((straw - 0.5) * 1.7 + 0.5, 0.0, 1.0);
-          bc *= 0.42 + 1.10 * straw;
+          bc *= (0.34 + 1.16 * straw) ; bc = mix(vec3(dot(bc, vec3(0.30, 0.59, 0.11))) * vec3(1.06, 0.99, 0.86), bc, 0.42) * 0.86;
+          skDent = vec3(bn.z, 0.0, -bn.x) * (texture2D(tNoise, st * vec2(2.6, 0.11) + vec2(0.006, 0.0)).a - texture2D(tNoise, st * vec2(2.6, 0.11)).a) * 2.2;
           bc *= 1.0 - 0.13 * smoothstep(0.80, 1.0, course + (straw - 0.5) * 0.2);
           bc = mix(bc, vec3(dot(bc, vec3(0.4, 0.45, 0.15))) * vec3(1.02, 0.98, 0.90), 0.16 + smoothstep(0.38, 0.70, na) * 0.34);
           bc = mix(bc, vec3(0.13, 0.17, 0.05) * (0.6 + 0.8 * straw), smoothstep(0.54, 0.80, texture2D(tNoise, st * 0.13 + 0.2).r * 0.65 + straw * 0.35) * 0.50);

@@ -137,14 +137,6 @@
 .p-tip:empty {
   display: none;
 }
-.p-bar {
-  display: none;
-  gap: 9px;
-  pointer-events: auto;
-}
-.puca.over .p-bar {
-  display: flex;
-}
 [data-device='touch'] .p-foot {
   padding-inline: 130px;
 }
@@ -216,4 +208,7 @@
     font-size: 19px;
     padding: 6px 15px;
   }
+}
+.puca.over :is(.p-tip, .p-shout) {
+  visibility: hidden;
 }

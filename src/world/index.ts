@@ -61,6 +61,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   shared.tNoise.value = makeNoiseTexture(ctx.rng('world/noise'));
   const atmosphere = new Atmosphere(ctx, sites.lighthouses.map((l) => l.lamp));
   const tex = makeLandTextures(island);
+  shared.tHeight.value = tex.tHeight.value;
   const sunMap = new SunMap(ctx.renderer, tex, ctx.quality === 'low' ? 256 : 512, ctx.quality === 'low' ? 26 : 44);
   progress(0.65);
   await pause();

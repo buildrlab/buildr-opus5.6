@@ -1,5 +1,6 @@
 /** The race on screen: place, clock, how far everybody has gone, and the pony's wind. */
 import type { Input } from '../core/input';
+import { Finish, type Ending } from '../pastime/finish';
 import './race.css';
 
 const PLACE = ['1<small>st</small>', '2<small>nd</small>', '3<small>rd</small>', '4<small>th</small>'];
@@ -13,6 +14,9 @@ export class Hud {
   private el: Record<string, HTMLElement> = {};
   private dots: HTMLElement[];
   private asked: 'again' | 'leave' | null = null;
+  private finish: Finish;
+  /** What the card at the end will say. */
+  ending: Ending | null = null;
   private onKey: (e: KeyboardEvent) => void;
   private open = false;
   private padB = false;
@@ -29,13 +33,13 @@ export class Hud {
       <div class="r-foot">
         <p class="r-tip" data-r="tip"></p>
         <div class="r-wind" data-r="wind"><span>Wind</span><div><b data-r="breath"></b></div></div>
-        <div class="r-bar"><button class="main" data-ask="again"></button><button data-ask="leave"></button></div>
       </div>`;
     parent.append(this.root);
+    this.finish = new Finish(this.root);
     this.root.querySelectorAll<HTMLElement>('[data-r]').forEach((e) => (this.el[e.dataset.r!] = e));
     this.dots = [...this.el.track.querySelectorAll('i')];
     this.root.addEventListener('click', (e) => {
-      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ask]');
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ask]:not(.finish *)');
       if (b) this.asked = b.dataset.ask as 'again' | 'leave';
     });
     this.onKey = (e) => {
@@ -49,19 +53,19 @@ export class Hud {
     this.asked = null;
     this.root.classList.toggle('on', on);
     if (on) {
-      this.over(null);
+      this.over(false);
       this.shout('');
       this.last.place = this.last.tenths = -1;
     }
   }
 
   /** What they have chosen since last asked. */
-  ask(input: Input, over: boolean): 'again' | 'leave' | null {
+  ask(input: Input): 'again' | 'leave' | null {
+    if (this.finish.open) return this.finish.ask(input) as 'again' | 'leave' | null;
     const pad = navigator.getGamepads?.().find((p) => p && p.mapping === 'standard');
     const b = !!pad?.buttons[1]?.pressed;
     if (b && !this.padB) this.asked = 'leave';
     this.padB = b;
-    if (over && (input.take('use') || input.take('confirm'))) this.asked = 'again';
     const { asked } = this;
     this.asked = null;
     return asked;
@@ -112,17 +116,14 @@ export class Hud {
   }
 
   /** The end of a race, with what to do next, or null while one is on. */
-  over(device: Input['device'] | null): void {
-    this.root.classList.toggle('over', !!device);
-    if (!device) return;
-    const key = (k: string, p: string) => (device === 'keyboard' ? `<kbd>${k}</kbd> ` : device === 'gamepad' ? `<kbd>${p}</kbd> ` : '');
-    const [again, leave] = this.root.querySelectorAll<HTMLElement>('[data-ask]');
-    again.innerHTML = `${key('E', 'X')}Race again`;
-    leave.innerHTML = `${key('X', 'B')}Ride on`;
+  over(on: boolean): void {
+    this.root.classList.toggle('over', on);
+    this.finish.show(on ? this.ending : null);
   }
 
   dispose(): void {
     removeEventListener('keydown', this.onKey);
+    this.finish.dispose();
     this.root.remove();
   }
 }

@@ -5,6 +5,7 @@
  * The core hands over the player and the camera while `active`.
  */
 import * as THREE from 'three';
+import { worth } from '../game/shells';
 import type { Input } from '../core/input';
 import { angleTo, clamp, damp, dampAngle, lerp, smooth } from '../core/math';
 import type { Player } from '../core/player';
@@ -224,7 +225,7 @@ class CallOut implements Sport {
     pierLamp.strength = 1;
     this.flare.left = 0;
     this.flare.wait = 0.9;
-    this.hud.over(null);
+    this.hud.over(false);
     this.hud.tip('');
     this.hud.shout('');
     deps.say(this.calls === 1
@@ -236,13 +237,13 @@ class CallOut implements Sport {
     const { deps, hud } = this;
     const { state } = deps;
     this.t += dt;
-    const asked = hud.ask(input, this.phase === 'over');
+    const asked = hud.ask(input);
     if (asked === 'leave') return this.stop();
     if (asked === 'again') {
       this.dark = 0.9;
       this.phase = 'black';
       this.t = 0;
-      hud.over(null);
+      hud.over(false);
     }
     if (this.phase === 'black') {
       deps.veil(smooth(clamp(this.t / this.dark)));
@@ -273,7 +274,7 @@ class CallOut implements Sport {
       deps.veil(1 - smooth(clamp(this.t / 1.6)));
       if (this.t > 5.5) {
         this.phase = 'over';
-        hud.over(input.device);
+        hud.over(true);
       }
     }
     this.people(dt);
@@ -374,8 +375,17 @@ class CallOut implements Sport {
       ? 'The Galway lifeboat has the rest. Everybody is accounted for.'
       : time < best ? (best < Infinity ? `${clock(time)}. Your quickest yet, by ${(best - time).toFixed(1)} seconds.` : `${clock(time)}, and nobody the worse for it.`)
       : `${clock(time)}. Your quickest is ${clock(best)}.`;
+    const score = [5, 45, 70, 100][aboard];
+    hud.ending = {
+      title: aboard === 3 ? 'All three home' : aboard ? `${many} home` : 'The lifeboat got there first', result: aboard ? clock(time) : 'Nobody lost',
+      shells: worth('callout', score),
+      best: aboard === 3 ? (time < best ? (best < Infinity ? `Your quickest yet, by ${(best - time).toFixed(1)} seconds` : undefined) : `Your quickest is ${clock(best)}`) : undefined,
+      hint: aboard === 3 ? 'The bars over their names say who is coldest. Going to them first saves the most time.'
+        : 'Stop and watch: a jacket flashes when the lamp sweeps over it. Go first to whoever has the shortest bar.',
+      again: 'Another call',
+    };
     ctx.events.emit('callout:home', { position: this.deps.boat.step.position, saved: aboard });
-    ctx.events.emit('sport:result', { id: 'callout', score: [5, 45, 70, 100][aboard], note: aboard ? `${many} home, in ${clock(time)}` : 'The lifeboat got there first' });
+    ctx.events.emit('sport:result', { id: 'callout', score, note: aboard ? `${many} home, in ${clock(time)}` : 'The lifeboat got there first' });
   }
   private told = '';
 

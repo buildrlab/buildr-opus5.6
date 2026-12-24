@@ -1,5 +1,6 @@
 /** The ride on screen: the clock, a row of lights, and when to leap. */
 import type { Input } from '../core/input';
+import { Finish, type Ending } from '../pastime/finish';
 import './puca.css';
 
 export const clock = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
@@ -9,6 +10,9 @@ export class Hud {
   private el: Record<string, HTMLElement> = {};
   private lamps: HTMLElement[];
   private asked: 'again' | 'leave' | null = null;
+  private finish: Finish;
+  /** What the card at the end will say. */
+  ending: Ending | null = null;
   private onKey: (e: KeyboardEvent) => void;
   private open = false;
   private padB = false;
@@ -27,13 +31,13 @@ export class Hud {
       <p class="p-leap" data-p="leap"></p>
       <div class="p-foot">
         <p class="p-tip" data-p="tip"></p>
-        <div class="p-bar"><button class="main" data-ask="again"></button><button data-ask="leave"></button></div>
       </div>`;
     parent.append(this.root);
+    this.finish = new Finish(this.root);
     this.root.querySelectorAll<HTMLElement>('[data-p]').forEach((e) => (this.el[e.dataset.p!] = e));
     this.lamps = [...this.el.lights.children] as HTMLElement[];
     this.root.addEventListener('click', (e) => {
-      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ask]');
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ask]:not(.finish *)');
       if (b) this.asked = b.dataset.ask as 'again' | 'leave';
     });
     this.onKey = (e) => {
@@ -50,7 +54,7 @@ export class Hud {
 
   /** Everything out and the clock at nothing. */
   reset(best: number): void {
-    this.over(null);
+    this.over(false);
     this.shout('');
     this.leap(0, 'keyboard');
     this.tenths = this.next = -1;
@@ -60,12 +64,12 @@ export class Hud {
   }
 
   /** What they have chosen since last asked. */
-  ask(input: Input, over: boolean): 'again' | 'leave' | null {
+  ask(input: Input): 'again' | 'leave' | null {
+    if (this.finish.open) return this.finish.ask(input) as 'again' | 'leave' | null;
     const pad = navigator.getGamepads?.().find((p) => p && p.mapping === 'standard');
     const b = !!pad?.buttons[1]?.pressed;
     if (b && !this.padB) this.asked = 'leave';
     this.padB = b;
-    if (over && (input.take('use') || input.take('confirm'))) this.asked = 'again';
     const { asked } = this;
     this.asked = null;
     return asked;
@@ -113,17 +117,14 @@ export class Hud {
   }
 
   /** The end, with what to do next, or null while the ride is on. */
-  over(device: Input['device'] | null): void {
-    this.root.classList.toggle('over', !!device);
-    if (!device) return;
-    const key = (k: string, p: string) => (device === 'keyboard' ? `<kbd>${k}</kbd> ` : device === 'gamepad' ? `<kbd>${p}</kbd> ` : '');
-    const [again, leave] = this.root.querySelectorAll<HTMLElement>('[data-ask]');
-    again.innerHTML = `${key('E', 'X')}Ride again`;
-    leave.innerHTML = `${key('X', 'B')}Let it go`;
+  over(on: boolean): void {
+    this.root.classList.toggle('over', on);
+    this.finish.show(on ? this.ending : null);
   }
 
   dispose(): void {
     removeEventListener('keydown', this.onKey);
+    this.finish.dispose();
     this.root.remove();
   }
 }

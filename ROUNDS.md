@@ -137,3 +137,8 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 131 | The crowd stood like shop dummies, with flagpoles growing out of their heads. | They stand on one hip, turn to watch you go by, clap with bent elbows, and hold their flags in their hands. |
 | 132 | Riding well in the pony race gained a third of a second over just holding the button. | Close in behind another pony its wind lasts far longer; a flying start, a sprint down the home straight, and a blown pony really tires. |
 | 133 | The best rivals couldn't be beaten, and some islands' sand made it worse. | Rivals ride the same sand and corners she does; a well-ridden race wins at every level. |
+| 134 | The races, the ride and the rescue ended with a line of small print. | One clear card: shells, your time, your best, and one piece of advice drawn from how you actually played. |
+| 135 | The pitch had ten buttons and a power bar you had to work out. | One Games card, a sign that says hold and let go, a target always on screen, and three kicks that can't go wrong to start with. |
+| 136 | Every game on the pitch was as hard on the first day as the last. | Each gets harder as you win and easier as you lose, and ends with what to try next. |
+| 137 | Trees were bright green clumps. | Pines have needles, thorns have sky between their branches, and the greens are true. |
+| 138 | Walls, towers and houses were flat close up. | Rock with lichen and damp, whitewash with rain streaks and rubble showing through, and grey weathered straw. |

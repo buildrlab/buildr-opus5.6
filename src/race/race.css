@@ -27,8 +27,6 @@
 .r-wind.tucked b { background: linear-gradient(90deg, #bfe6f2, #6fc3e0); }
 .r-wind.tucked div { border-color: #bfe6f2; box-shadow: 0 0 14px rgb(140 215 240 / 0.55); }
 .r-wind span { font: italic 17px/1 'Fell', Georgia, serif; }
-.r-bar { display: none; gap: 9px; pointer-events: auto; }
-.race.over .r-bar { display: flex; }
 .race.over .r-wind { display: none; }
 [data-device='touch'] .r-foot { padding-inline: 130px; }
 @media (max-width: 600px) {
@@ -45,3 +43,4 @@
   .r-shout { top: 14vh; }
   .r-tip { font-size: 15px; padding: 3px 11px; }
 }
+.race.over :is(.r-tip, .r-shout) { visibility: hidden; }

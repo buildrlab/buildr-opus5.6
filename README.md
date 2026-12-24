@@ -95,6 +95,7 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 | Unroll the chart | Tab | D-pad up | Menu |
 | Photo mode | P | Back | Menu |
 | Album | B | Menu | Menu |
+| Pitch: choose a game | Q | Y | Games button |
 | Pitch: kick or strike | Hold E or the mouse button, let go | Hold X, let go | Hold the button, let go |
 | Menu | Esc | Start | Menu button |
 | Mute | M | | Menu |
@@ -105,7 +106,7 @@ Progress is saved in your browser. Drawing quality, volume and mouse speed are i
 
 ## What you need
 
-A recent Chrome, Edge, Safari or Firefox with WebGL 2. On an Apple M5 at 1280 × 720 a frame takes about 6.5 ms on the highest setting and 3 ms on the lightest, where 60 frames a second allows 16.7 ms. While it loads, the game times a few frames and picks the setting that suits your machine, then keeps adjusting as you play. If it still feels slow, choose Light under Picture in the menu.
+A recent Chrome, Edge, Safari or Firefox with WebGL 2. On an Apple M5 at 1280 × 720 a frame takes 9 to 12 ms on the highest setting and about 6 ms on the lightest, where 60 frames a second allows 16.7 ms. While it loads, the game times a few frames and picks the setting that suits your machine, then keeps adjusting as you play. If it still feels slow, choose Light under Picture in the menu.
 
 It has been played from start to finish by a script in Chrome, Firefox 162 and WebKitGTK 2.52 (WebKit is also what Safari is built on). Safari itself and real phones have not been tried yet; phone screens and touches were simulated.
 

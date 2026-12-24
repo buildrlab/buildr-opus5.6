@@ -1,5 +1,6 @@
 /** The Púca: a black horse that waits on a hill at night, and one wild ride round the island on its back. */
 import * as THREE from 'three';
+import { worth } from '../game/shells';
 import type { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
 import { angleTo, clamp, damp, dampAngle, lerp, smooth } from '../core/math';
@@ -211,7 +212,7 @@ class Ride implements Sport {
   play(dt: number, input: Input): void {
     const { hud, reins } = this;
     this.t += dt;
-    const asked = hud.ask(input, this.phase === 'over');
+    const asked = hud.ask(input);
     if (asked === 'leave') return this.stop();
     if (asked === 'again') return this.start();
     const pressed = input.take('jump');
@@ -223,7 +224,7 @@ class Ride implements Sport {
     else if (this.phase === 'run') this.running(dt, input);
     else if (this.phase === 'thrown') this.falling(dt);
     else if (this.phase === 'home') this.homing(dt);
-    else if (this.phase === 'bow') this.bowing(input);
+    else if (this.phase === 'bow') this.bowing();
   }
 
   private taking(): void {
@@ -484,9 +485,20 @@ class Ride implements Sport {
     const lights = `${gallop.taken} of ${run.lights.length} lights`;
     // Two thirds for the lights, the rest for the clock.
     const quick = clamp((105 - time) / 35);
+    const score = (67 * gallop.taken) / run.lights.length + 33 * quick;
+    const left = run.lights.length - gallop.taken;
+    hud.ending = {
+      title: left ? lights : 'Every light', result: clock(time), shells: worth('puca', score),
+      best: this.record ? (best < Infinity ? `Your best yet, by ${(best - time).toFixed(1)} seconds` : undefined) : `Your best is ${clock(best)}`,
+      hint: left > 2 ? 'Start leaning for the next light as soon as you have this one, and hold the leap to go further.'
+        : left ? `${left === 1 ? 'One light' : 'Two lights'} got away. Clean through the middle of the others makes it faster.`
+        : quick < 0.46 ? 'Now for the clock: get home inside a minute and a half.'
+        : 'Nobody has ever stayed on it as well as that.',
+      again: 'Ride again',
+    };
     this.ctx.events.emit('sport:result', {
       id: 'puca',
-      score: (67 * gallop.taken) / run.lights.length + 33 * quick,
+      score,
       note: `${lights}, in ${clock(time)}`,
     });
     hud.tip(
@@ -494,7 +506,7 @@ class Ride implements Sport {
     );
   }
 
-  private bowing(input: Input): void {
+  private bowing(): void {
     const { horse, t } = this;
     horse.speed = 0;
     horse.at.set(this.gallop.x, this.gallop.y, this.gallop.z);
@@ -502,14 +514,14 @@ class Ride implements Sport {
     if (t > 1.5) this.deps.state.player.gesture = 'none';
     if (t > 4.3) {
       this.speak(this.record && this.best < Infinity ? 'best' : 'home');
-      this.finish(input);
+      this.finish();
     }
   }
 
-  private finish(input?: Input): void {
+  private finish(): void {
     this.phase = 'over';
     this.t = 0;
-    this.hud.over(input?.device ?? (matchMedia('(pointer: coarse)').matches ? 'touch' : 'keyboard'));
+    this.hud.over(true);
   }
 
   stop(): void {

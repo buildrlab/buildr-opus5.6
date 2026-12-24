@@ -1,5 +1,6 @@
 /** The currach race: out round the buoy and home against two other boats. She pulls when the ring closes. The core hands over the player and the camera while `active`. */
 import * as THREE from 'three';
+import { worth } from '../game/shells';
 import type { ColliderIndex } from '../core/colliders';
 import { Form } from '../game/form';
 import type { Input } from '../core/input';
@@ -74,6 +75,11 @@ class Rowing implements Sport {
   /** How well she has been pulling lately, and how many clean ones in a row. */
   private vigour = 1;
   private streak = 0;
+  /** For a word of advice at the end. */
+  private crabs = 0;
+  private early = 0;
+  private late = 0;
+  private idle = 0;
   private most = 0;
   /** Strokes begun, and the one last pressed for. */
   private stroke = 0;
@@ -182,7 +188,7 @@ class Rowing implements Sport {
     const { boat, state, life } = this.deps;
     this.phase = 'line';
     this.counted = 4;
-    this.t = this.time = this.s = this.finished = this.lost = this.streak = this.most = this.stroke = 0;
+    this.t = this.time = this.s = this.finished = this.lost = this.streak = this.most = this.stroke = this.crabs = this.early = this.late = this.idle = 0;
     this.vigour = 1;
     this.answered = -1;
     this.fresh = true;
@@ -197,7 +203,7 @@ class Rowing implements Sport {
     state.player.position.copy(boat.afloat.position);
     state.player.yaw = boat.afloat.yaw;
     life.command({ do: 'follow' });
-    this.hud.over(null);
+    this.hud.over(false);
     this.hud.tip('');
     this.hud.wisp(null);
     this.wisp.begin();
@@ -223,7 +229,7 @@ class Rowing implements Sport {
     const { boat, player, state } = deps;
     const { afloat } = boat;
     this.t += dt;
-    const asked = hud.ask(input, this.phase === 'over');
+    const asked = hud.ask(input);
     if (asked === 'leave') return this.stop();
     if (asked === 'again') this.lineUp();
 
@@ -283,7 +289,7 @@ class Rowing implements Sport {
     }
     if (this.phase === 'home' && this.t > 3.6) {
       this.phase = 'over';
-      hud.over(input.device);
+      hud.over(true);
     }
     const wait = this.wasPhase * STROKE;
     hud.ring(dt, clamp((STROKE - wait) / STROKE), this.phase === 'race');
@@ -307,6 +313,7 @@ class Rowing implements Sport {
     if (phase > 0.25 && this.wasPhase <= 0.25 && this.answered < this.stroke) {
       this.answered = this.stroke;
       this.streak = 0;
+      this.idle++;
       this.vigour = Math.max(0.74, this.vigour - 0.09);
     }
     this.wasPhase = phase;
@@ -322,12 +329,15 @@ class Rowing implements Sport {
       this.streak = 0;
       this.vigour = 0.62;
       afloat.speed *= 0.72;
+      this.crabs++;
+      this[off < 0 ? 'early' : 'late']++;
       hud.stroke(off < 0 ? 'Too soon!' : 'Too late!', 'crab');
       ctx.events.emit('row:crab', { position });
       return;
     }
     const quality = 1 - clamp((Math.abs(off) - CLEAN) / (CRAB - CLEAN));
     const clean = quality === 1;
+    if (!clean) this[off < 0 ? 'early' : 'late']++;
     this.streak = clean ? this.streak + 1 : 0;
     this.most = Math.max(this.most, this.streak);
     this.vigour = lerp(this.vigour, 0.86 + 0.24 * quality + Math.min(0.07, this.streak * 0.01), 0.75);
@@ -352,6 +362,19 @@ class Rowing implements Sport {
     const run = this.wisp.end(time < best);
     this.ctx.events.emit('sport:result', { id: 'row', score: [100, 70, 45][this.finished - 1], note: `${['First', 'Second', 'Third'][this.finished - 1]}, in ${clock(time)}`, run });
     hud.shout(['First home!', 'Second', 'Third, but home'][this.finished - 1]);
+    const { crabs, late, early, idle } = this;
+    hud.ending = {
+      title: ['First home', 'Second', 'Third, but home'][this.finished - 1], result: clock(time),
+      shells: worth('row', [100, 70, 45][this.finished - 1]),
+      best: time < best ? (best < Infinity ? `Your best yet, by ${(best - time).toFixed(1)} seconds` : undefined) : `Your best is ${clock(best)}`,
+      hint: won && harder ? 'They will pull harder next time.'
+        : idle > 5 ? `${idle} strokes went by with nobody pulling. Press once for every ring.`
+        : early > late + 3 ? 'You were mostly pulling too soon. Wait until the ring meets the circle.'
+        : late > early + 3 ? 'You were mostly pulling late. Press as the ring meets the circle, not after.'
+        : crabs > 2 ? `You caught ${crabs} crabs. Watch the ring, not the others: in time is faster than hard.`
+        : `Your longest run was ${this.most} clean strokes together. The longer it is, the faster she goes.`,
+      again: 'Row again',
+    };
     hud.tip(`${clock(time)}, with ${this.most} clean strokes together. ${time < best ? (best - time < 0.05 ? 'As near your best as makes no difference.' : best < Infinity ? `Your best yet, by ${(best - time).toFixed(1)} seconds.` : 'That is the time to beat.') : `Your best is ${clock(best)}.`}${harder ? ' They will pull harder next time.' : ''}`);
     say([won
       ? { text: "Sorcha is looking at her own oars as if they said something.", hold: 4 }

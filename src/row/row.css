@@ -31,8 +31,6 @@
 .w-foot { position: absolute; left: 0; right: 0; bottom: var(--safe); display: grid; justify-items: center; gap: 11px; padding-inline: var(--safe); }
 .w-tip { font-size: 18px; text-align: center; text-wrap: balance; padding: 6px 15px; border-radius: 3px; background: rgb(7 20 25 / 0.62); text-shadow: none; }
 .w-tip:empty { display: none; }
-.w-bar { display: none; gap: 9px; pointer-events: auto; }
-.rowing.over .w-bar { display: flex; }
 [data-device='touch'] .w-foot { padding-inline: 20px; }
 [data-device='touch'] #ui .w-ring, #ui [data-device='touch'] .w-ring { width: 108px; height: 108px; margin-left: -54px; }
 @media (max-width: 600px) {
@@ -51,3 +49,4 @@
 @media (prefers-reduced-motion: reduce) { .w-ring.hit, .w-ring.miss { animation: none; } }
 /* The ring takes any tap: the walking buttons would only sit on top of the result. */
 #ui:has(.rowing.on) .touch > button { visibility: hidden; }
+.rowing.over :is(.w-tip, .w-shout) { visibility: hidden; }

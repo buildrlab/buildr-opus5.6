@@ -52,10 +52,10 @@ function puff(S: Shape, r: Rand, c: V, rx: number, ry: number, n: number, size: 
   for (let i = 0; i < n; i++) {
     const inner = i < core, j = inner ? i : i - core, m = inner ? core : n - core;
     // even cover of the ball, a little emptier below
-    const u = 1 - (1.72 * (j + 0.5)) / m, a = j * 2.39996 + r() * 0.5, q = Math.sqrt(Math.max(0, 1 - u * u)), k = inner ? 0.42 : 0.74 + r() * 0.32;
+    const u = 1 - (1.72 * (j + 0.5)) / m, a = j * 2.39996 + r() * 0.5, q = Math.sqrt(Math.max(0, 1 - u * u)), k = inner ? 0.42 : 0.62 + r() * 0.56;
     const d: V = [Math.cos(a) * q, u, Math.sin(a) * q], p: V = [c[0] + d[0] * rx * k, c[1] + d[1] * ry * k, c[2] + d[2] * rx * k];
-    const t = inner ? 0 : clamp(0.46 + 0.5 * u + (r() - 0.5) * 0.30, 0, 1), g = inner ? 0.62 : 0.72 + r() * 0.62;
-    S.leaf(p, inner ? unit([d[0] * 0.5, 0.8, d[2] * 0.5]) : unit([d[0], d[1] * (rx / ry) * 0.7 + 0.35, d[2]]), size * (inner ? 1.15 : 0.66 + r() * 0.62), tile, [lerp(dark[0], light[0], t) * g, lerp(dark[1], light[1], t) * g, lerp(dark[2], light[2], t) * g], inner ? 0.05 : clamp(p[1] / top, 0.06, 1));
+    const t = inner ? 0 : clamp(0.46 + 0.5 * u + (r() - 0.5) * 0.30, 0, 1), g = inner ? 0.50 : 0.62 + r() * 0.72;
+    S.leaf(p, inner ? unit([d[0] * 0.5, 0.8, d[2] * 0.5]) : unit([d[0] + (r() - 0.5) * 1.1, d[1] * (rx / ry) * 0.7 + 0.35 + (r() - 0.5) * 0.7, d[2] + (r() - 0.5) * 1.1]), size * (inner ? 1.15 : 0.66 + r() * 0.62), tile, [lerp(dark[0], light[0], t) * g, lerp(dark[1], light[1], t) * g, lerp(dark[2], light[2], t) * g], inner ? 0.05 : clamp(p[1] / top, 0.06, 1));
   }
 }
 
@@ -82,7 +82,7 @@ function pine(r: Rand, full: boolean): Shape {
         for (const g of [-1, 1]) S.limb(m, [m[0] + Math.cos(an + g * 0.75) * rad * 0.75, c[1] - 0.05, m[2] + Math.sin(an + g * 0.75) * rad * 0.75], 0.035, 0.012, 4, bark(1), t * 0.9, t);
       } else S.limb(o, e, 0.075, 0.03, 2, bark(0.9), t * 0.8, t);
     }
-    puff(S, r, c, rad * 0.92, rad * 0.34, full ? 34 : 9, full ? 0.46 : 0.72, Leaf.Pine, [0.044, 0.082, 0.050], [0.128, 0.204, 0.090], H);
+    puff(S, r, c, rad * 0.92, rad * 0.34, full ? 44 : 11, full ? 0.50 : 0.82, Leaf.Pine, [0.030, 0.050, 0.032], [0.108, 0.148, 0.070], H);
   }
   return S;
 }
@@ -110,14 +110,14 @@ function thorn(r: Rand, full: boolean): Shape {
       S.limb(knee, mid, 0.052, 0.034, 5, BARK2, 0.35, 0.45); S.limb(mid, [q.c[0], q.c[1] + 0.05, q.c[2]], 0.034, 0.012, 4, BARK2, 0.45, 0.6);
     }
   }
-  for (const q of head) puff(S, r, q.c, q.R, q.R * 0.62, full ? 26 : 6, full ? 0.38 : 0.62, Leaf.Round, [0.054, 0.086, 0.030], [0.148, 0.216, 0.062], H);
+  for (const q of head) puff(S, r, q.c, q.R, q.R * 0.62, full ? 34 : 8, full ? 0.42 : 0.74, Leaf.Round, [0.036, 0.056, 0.022], [0.128, 0.166, 0.054], H);
   return S;
 }
 
 function gorse(r: Rand, full: boolean): Shape {
   const S = new Shape();
   for (const [x, z, R, q] of [[0, 0, 0.74, 1], [0.60, 0.28, 0.52, 0.74], [-0.50, 0.34, 0.48, 0.68], [0.12, -0.46, 0.44, 0.60]] as const)
-    puff(S, r, [x, 0.40 * q, z], R, 0.70 * q, full ? 20 : 5, full ? 0.33 : 0.56, Leaf.Gorse, [0.034, 0.060, 0.022], [0.105, 0.160, 0.050], 1.3);
+    puff(S, r, [x, 0.40 * q, z], R, 0.70 * q, full ? 20 : 5, full ? 0.33 : 0.56, Leaf.Gorse, [0.028, 0.046, 0.020], [0.090, 0.126, 0.044], 1.3);
   return S;
 }
 
@@ -170,14 +170,20 @@ const VERT = /* glsl */ `
     vHide = max(smoothstep(1.5, 0.75, length(rel - ch * al)) * step(length(ch), 14.0) * smoothstep(1.0, 0.86, al), smoothstep(2.1, 1.3, length(rel))); }
 `;
 const FRAG_CUT = /* glsl */ `
-  vec4 leaf = vec4(1.0, 0.75, 0.0, 1.0);
+  vec4 leaf = vec4(1.0, 0.75, 0.0, 1.0); float cover = 1.0;
   if (vLeaf.z > -0.5) {
     float tl = floor(vLeaf.z + 0.5);
     vec2 luv = (clamp(vLeaf.xy, 0.01, 0.99) * vec2(1.0, -1.0) + vec2(0.0, 1.0) + vec2(mod(tl, 2.0), floor(tl * 0.5))) * 0.5;
     leaf = texture2D(tLeaf, luv);
     vec2 px = fwidth(vLeaf.xy) * 512.0;
-    // far off the mask thins as it blurs: lower the bar to keep the crown as full as it is up close
-    if (leaf.r < mix(0.46, 0.20, clamp(log2(max(max(px.x, px.y), 1.0)) * 0.26, 0.0, 1.0))) discard;
+    float far0 = clamp(log2(max(max(px.x, px.y), 1.0)) * 0.26, 0.0, 1.0);
+    #ifdef SOFT // four samples a pixel: leaves too fine to draw one by one still let their share of the sky through
+      cover = mix(smoothstep(0.32, 0.60, leaf.r), clamp(leaf.r * 1.55, 0.0, 1.0), smoothstep(0.15, 0.55, far0));
+      if (cover < 0.10) discard;
+    #else
+      // far off the mask thins as it blurs: lower the bar to keep the crown as full as it is up close
+      if (leaf.r < mix(0.46, 0.30, far0)) discard;
+    #endif
   }
 `;
 
@@ -209,17 +215,17 @@ export class Wilds {
       const u = { tLeaf: leafM, uPlayer: ctx.uniforms.uPlayer, uDog: ctx.uniforms.uDog };
       const defs = `#define SWAY ${sway.toFixed(2)}\n#define THRU ${thru.toFixed(2)}\n${brush ? '#define BRUSH\n' : ''}${upright ? '#define UPRIGHT\n' : ''}`;
       const vec = (c: V) => `vec3(${c.map((x) => x.toFixed(3)).join(', ')})`;
-      const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
-      m.customProgramCacheKey = () => `wilds${defs}${tones}${winter.c}`;
+      const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide, alphaToCoverage: hi });
+      m.customProgramCacheKey = () => `wilds${hi}${defs}${tones}${winter.c}`;
       m.onBeforeCompile = (s) => {
         Object.assign(s.uniforms, u);
         s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${defs}${ATM}\n${VERT_HEAD}`)
           .replace('#include <beginnormal_vertex>', `${VERT}\nvec3 objectNormal = wn0; vTone = aTone * mix(${vec(tones[0])}, ${vec(tones[1])}, aHow.y); vBloom = aHow.z; { float hb = fract(dot(position, vec3(9.1, 4.3, 7.7)) + aHow.y * 5.0); vBloom *= mix(0.10, 1.25, smoothstep(0.32, 0.72, hb * 0.55 + 0.45 * smoothstep(-0.2, 0.7, wn0.y))); } vThick = aCard.z == 0.0 ? 0.0 : (0.35 + 0.65 * aSway) * THRU * mix(0.45, 1.0, smoothstep(0.04, 0.40, aSunDir.y));`)
           .replace('#include <begin_vertex>', 'vec3 transformed = wp0;');
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D tLeaf; varying vec3 vLeaf, vTone; varying float vBloom, vThick, vHide;`)
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${hi ? '#define SOFT\n' : ''}uniform sampler2D tLeaf; varying vec3 vLeaf, vTone; varying float vBloom, vThick, vHide;`)
           .replace('#include <color_fragment>', /* glsl */ `${FRAG_CUT}
             if (vLeaf.z > -0.5 && vHide > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) + 0.02) discard;
-            vec3 lc = vTone * (0.30 + 1.05 * leaf.g);
+            vec3 lc = vTone * (0.16 + 1.45 * leaf.g);
             vec3 wup = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz);
             float blur = clamp(log2(max(max(fwidth(vLeaf.x), fwidth(vLeaf.y)) * 512.0, 1.0)) * 0.30, 0.0, 1.0);
             float isLeaf = step(-0.5, vLeaf.z);
@@ -237,7 +243,7 @@ export class Wilds {
               float hold = smoothstep(0.42, 0.88, wup.y + (leaf.g - 0.5) * 0.35) * smoothstep(0.36, 0.62, texture2D(tNoise, vLeaf.xy * 0.16 + vTone.xy * 9.0).r * 0.5 + leaf.g * 0.5);
               lc = mix(lc, vec3(0.46, 0.51, 0.58), aSnow * hold * ${(winter.snow * 0.8).toFixed(2)});
             }
-            diffuseColor.rgb = lc * mix(1.0, 0.78, aStorm);`)
+            diffuseColor.rgb = lc * mix(1.0, 0.78, aStorm); diffuseColor.a = cover;`)
           .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
           .replace('#include <opaque_fragment>', /* glsl */ `
             { vec3 tv = normalize((vec4(-vViewPosition, 0.0) * viewMatrix).xyz);
@@ -297,8 +303,8 @@ export class Wilds {
     const kinds: { shape: (r: Rand, full: boolean) => Shape; list: Plant[]; swap: number; reach: number; top: number; mat: ReturnType<typeof mk>; seed: string }[] = [
       { shape: pine, list: [], swap: hi ? 55 : 34, reach: 1100, top: 7, mat: mk(1, false, true, [[0.88, 0.94, 1.0], [1.25, 1.14, 0.88], [0.8, 0.8, 0.7]], 0.75, { c: [0.046, 0.072, 0.050], k: 0.55, snow: 0.95 }), seed: 'pine' },
       { shape: thorn, list: [], swap: hi ? 50 : 30, reach: 900, top: 4.6, mat: mk(0.6, false, false, [[0.86, 0.95, 0.95], [1.32, 1.14, 0.78], [0.80, 0.77, 0.70]], 0.85, { c: [0.098, 0.078, 0.042], k: 0.80, snow: 0.6 }), seed: 'thorn' },
-      { shape: gorse, list: [], swap: hi ? 34 : 20, reach: low ? 150 : 330, top: 1.6, mat: mk(0.18, true, false, [[0.9, 0.95, 0.95], [1.2, 1.12, 0.9], [0.95, 0.56, 0.022]], 0.8, { c: [0.055, 0.076, 0.045], k: 0.55, snow: 0.45 }), seed: 'gorse' },
-      { shape: bracken, list: [], swap: hi ? 24 : 14, reach: low ? 60 : 130, top: 1.2, mat: mk(0.22, true, false, [[0.090, 0.172, 0.042], [0.230, 0.175, 0.050], [1, 1, 1]], 0.45, { c: [0.125, 0.068, 0.032], k: 0.92, snow: 0.40 }), seed: 'bracken' },
+      { shape: gorse, list: [], swap: hi ? 34 : 20, reach: low ? 150 : 330, top: 1.6, mat: mk(0.18, true, false, [[0.9, 0.95, 0.95], [1.2, 1.12, 0.9], [0.80, 0.50, 0.030]], 0.8, { c: [0.055, 0.076, 0.045], k: 0.55, snow: 0.45 }), seed: 'gorse' },
+      { shape: bracken, list: [], swap: hi ? 24 : 14, reach: low ? 60 : 130, top: 1.2, mat: mk(0.22, true, false, [[0.080, 0.132, 0.038], [0.200, 0.150, 0.055], [1, 1, 1]], 0.45, { c: [0.125, 0.068, 0.032], k: 0.92, snow: 0.40 }), seed: 'bracken' },
     ];
     const [PINE, THORN, GORSE, BRACKEN] = [0, 1, 2, 3];
     const add = (k: number, x: number, z: number, size: number) => {
