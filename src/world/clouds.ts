@@ -1,0 +1,164 @@
+import * as THREE from 'three';
+import { shared } from './atmosphere';
+import { ATM } from './glsl';
+
+/**
+ * Clouds are marched properly, with light travelling through them, but into a map of the whole
+ * sky a few strips per frame. Two finished maps cross-fade, so they drift smoothly, cost little,
+ * and the sea can reflect them for one texture read.
+ */
+export const CLOUDMAP = /* glsl */ `
+uniform sampler2D tCloudA; uniform sampler2D tCloudB; uniform float uCloudMix;
+/** premultiplied colour, a coverage. wob smears the lookup into paint dabs. */
+vec4 skCloudAt(vec3 d, float wob) {
+  vec2 q = d.xz / (1.0 + max(d.y, 0.0));
+  vec2 w = (texture2D(tNoise, q * 2.6).ba - 0.5) * wob;
+  vec2 uv = (q + w) * 0.5 + 0.5;
+  return mix(texture2D(tCloudA, uv), texture2D(tCloudB, uv), uCloudMix);
+}
+`;
+
+const frag = (steps: number, lightSteps: number) => /* glsl */ `
+${ATM}
+uniform sampler2D tNoise;
+uniform vec2 uOff;
+varying vec2 vUv;
+const float R = 90000.0;
+float shell(float dy, float h) { return sqrt(R * R * dy * dy + 2.0 * R * h + h * h) - R * dy; }
+float gBase, gTop;
+float dens(vec3 p, float h, float det) {
+  vec2 q = p.xz * 0.00011 + uOff;
+  float a = texture2D(tNoise, q * 0.62).r, b = texture2D(tNoise, q * 2.1 + 0.31).r;
+  float big = a * 0.68 + b * 0.32;
+  float th = mix(0.66, 0.24, aCover);
+  // flat bases, heaped tops
+  float heap = mix(0.17, 0.10, aCover) * h * h + 0.03 * h;
+  float d = big - th - heap;
+  if (d < 0.0) return 0.0;
+  vec3 e = p * 0.00042 + vec3(uOff.x * 1.6, 0.0, uOff.y * 1.6);
+  float n1 = texture2D(tNoise, e.xz + e.y * vec2(0.7, 0.4)).g;
+  d -= (1.0 - n1) * mix(0.10, 0.15, aStorm);
+  if (det > 0.5) {
+    vec3 f = p * 0.0015;
+    d -= (1.0 - texture2D(tNoise, f.xz + f.yx * vec2(0.6, 0.5) + uOff * 3.0).g) * 0.055;
+  }
+  return clamp(d * 13.0, 0.0, 1.0) * smoothstep(0.0, 0.05, h) * smoothstep(1.0, 0.75, h);
+}
+float h12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+void main() {
+  vec2 q = vUv * 2.0 - 1.0;
+  float r2 = dot(q, q);
+  if (r2 > 1.0) { gl_FragColor = vec4(0.0); return; }
+  float y = (1.0 - r2) / (1.0 + r2);
+  vec3 d = normalize(vec3(q.x * (1.0 + y), y, q.y * (1.0 + y)));
+  gBase = mix(1150.0, 620.0, aStorm); gTop = gBase + mix(820.0, 1200.0, aStorm);
+  float t0 = shell(d.y, gBase), t1 = shell(d.y, gTop);
+  t1 = min(t1, t0 + 7000.0);
+  float dt = (t1 - t0) / float(${steps});
+  float t = t0 + dt * h12(gl_FragCoord.xy);
+  vec3 L = normalize(vec3(aSunDir.x, max(aSunDir.y, 0.10), aSunDir.z));
+  float mu = dot(d, L);
+  // forward glow and an even base
+  float ph = 0.55 + 1.5 * pow(max(mu, 0.0), 5.0) + 2.2 * pow(max(mu, 0.0), 40.0);
+  vec3 sunC = aCloudLit * (0.55 + 0.45 * smoothstep(-0.2, 0.6, mu)) ;
+  float T = 1.0, tm = 0.0, tw = 0.0;
+  vec3 C = vec3(0.0);
+  for (int i = 0; i < ${steps}; i++) {
+    vec3 p = d * t;
+    float alt = length(vec3(p.x, p.y + R, p.z)) - R;
+    float h = (alt - gBase) / (gTop - gBase);
+    float a = dens(p, h, 1.0);
+    if (a > 0.004) {
+      float od = 0.0, s = 130.0;
+      vec3 lp = p;
+      for (int k = 0; k < ${lightSteps}; k++) {
+        lp += L * s;
+        float lh = (lp.y - p.y) / (gTop - gBase) + h;
+        if (lh < 1.0) od += dens(lp, lh, 0.0) * s;
+        s *= 1.9;
+      }
+      float lit = exp(-od * 0.0055) * 0.75 + exp(-od * 0.0014) * 0.25;
+      float powder = 1.0 - 0.55 * exp(-a * 5.0) * (1.0 - max(mu, 0.0));
+      float amb = 0.55 + 0.45 * h;
+      vec3 c = mix(aCloudShade * amb, sunC * (0.75 + 0.35 * ph), clamp(lit * powder, 0.0, 1.0));
+      c += aHorizonSun * ph * lit * 0.16 * aDisc * (1.0 - aStorm);
+      float ab = 1.0 - exp(-a * dt * mix(0.014, 0.012, aStorm));
+      C += T * ab * c;
+      tm += T * ab * t; tw += T * ab;
+      T *= 1.0 - ab;
+      if (T < 0.02) break;
+    }
+    t += dt;
+  }
+  float al = 1.0 - T;
+  // distance: far banks take on the colour of the air
+  float dist = tw > 0.0 ? tm / tw : t0;
+  float f = 1.0 - exp(-dist * mix(0.000045, 0.00036, aStorm));
+  vec3 air = skAir(d);
+  C = mix(C, air * al, f);
+  float edge = smoothstep(0.004, 0.07, d.y);
+  gl_FragColor = vec4(C, al) * edge;
+}`;
+
+export class CloudMap {
+  readonly uniforms = {
+    tCloudA: { value: null as THREE.Texture | null }, tCloudB: { value: null as THREE.Texture | null }, uCloudMix: { value: 0 },
+  };
+  private maps: THREE.WebGLRenderTarget[];
+  private scene = new THREE.Scene();
+  private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private mat: THREE.ShaderMaterial;
+  private strip = 0;
+  private write = 2;
+  private from = 0;
+  private to = 1;
+  private filled = 0;
+
+  constructor(private renderer: THREE.WebGLRenderer, private size: number, private strips: number, steps: number, lightSteps: number) {
+    this.maps = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, depthBuffer: false }));
+    this.mat = new THREE.ShaderMaterial({
+      uniforms: { ...shared, uOff: { value: new THREE.Vector2() } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: frag(steps, lightSteps), depthTest: false, depthWrite: false,
+    });
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat);
+    q.frustumCulled = false;
+    this.scene.add(q);
+  }
+
+  /** hurry: strips to draw this frame when the clock is running fast */
+  update(hurry: boolean) {
+    const n = this.filled < 2 ? this.strips : hurry ? Math.max(1, Math.ceil(this.strips / 8)) : 1;
+    const r = this.renderer, old = r.getRenderTarget(), auto = r.shadowMap.autoUpdate, clear = r.autoClear;
+    r.shadowMap.autoUpdate = false;
+    r.autoClear = false;
+    const h = Math.ceil(this.size / this.strips);
+    for (let k = 0; k < n; k++) {
+      if (this.strip === 0) {
+        // one map is one moment: hold the wind offset still while it is drawn
+        const A = shared.uAtm.value;
+        (this.mat.uniforms.uOff.value as THREE.Vector2).set(A[32], A[33]);
+      }
+      const t = this.maps[this.write];
+      t.scissorTest = true;
+      t.scissor.set(0, this.strip * h, this.size, h);
+      r.setRenderTarget(t);
+      r.render(this.scene, this.cam);
+      if (++this.strip >= this.strips) {
+        this.strip = 0;
+        this.filled++;
+        const free = this.from;
+        this.from = this.to; this.to = this.write; this.write = free;
+      }
+    }
+    r.setRenderTarget(old);
+    r.shadowMap.autoUpdate = auto;
+    r.autoClear = clear;
+    this.uniforms.tCloudA.value = this.maps[this.filled < 2 ? this.to : this.from].texture;
+    this.uniforms.tCloudB.value = this.maps[this.to].texture;
+    this.uniforms.uCloudMix.value = this.strip / this.strips;
+  }
+  /** Draw a whole sky at once: first frame, or a jump cut. */
+  prime() { this.filled = 0; this.strip = 0; this.update(false); this.update(false); }
+  dispose() { this.maps.forEach((m) => m.dispose()); this.mat.dispose(); }
+}

@@ -225,6 +225,7 @@ export class DogMotion {
     }
     for (const n of rig.names) this.boneById[n] = rig.get(n);
     this.pel = rig.get('pelvis');
+    this.boneById.head.scale.setScalar(1.17);
   }
 
   /** Move him somewhere at once, standing square. */
@@ -698,7 +699,7 @@ export class DogMotion {
       e1.set(x, S * (back * 0.7), z, 'XYZ');
       this.boneById['ear' + n].quaternion.setFromEuler(e1);
       // tips fold forward when easy, stand up when alert
-      const fold = lerp(1.15, 0.45, clamp(e)) - back * 0.75;
+      const fold = lerp(1.75, 0.85, clamp(e)) - back * 0.75;
       const x2 = this.earX[i + 2].step(fold - flap * 1.8 + blow, dt);
       const z2 = this.earZ[i + 2].step(-S * 0.2 + wv(this) * 1.1, dt);
       e1.set(x2, 0, z2, 'XYZ');
@@ -738,7 +739,42 @@ export class DogMotion {
     // Neckerchief swings a little behind the chest.
     const sw = this.scarfSwing.step(this.headAcc.y * -0.012 + Math.min(this.speed * 0.03, 0.2), dt);
     const sx = this.scarfSide.step(-this.yawRate * 0.05 + w.x * 0.12 * (0.4 + this.gust * Math.sin(this.time * 7)), dt);
-    this.model.scarf.rotation.set(clamp(sw, -0.12, 0.22) * 0.5, 0, clamp(sx, -0.2, 0.2) * 0.5);
+    this.model.scarf.rotation.set(clamp(sw, -0.12, 0.22) * 0.25, 0, clamp(sx, -0.2, 0.2) * 0.3);
+    this.hangBib(dt);
+  }
+  private bibCaps = [0.118, 0.098, 0.112].map((r) => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), ra: r, rb: r }));
+  private bibLast = new THREE.Vector3();
+  private hangBib(dt: number) {
+    const { bib, bibRest, rig } = this.model;
+    const nape = this.boneById.nape;
+    const r = rig.rest[rig.id('nape')];
+    for (let i = 0; i < bibRest.length; i += 3) {
+      v1.set(bibRest[i] - r.x, bibRest[i + 1] - r.y, bibRest[i + 2] - r.z).applyMatrix4(nape.matrixWorld);
+      v1.toArray(bib.goal, i);
+    }
+    const [a, b, c] = this.bibCaps;
+    if (bib.capsules.length === 0) {
+      bib.capsules.push(a, b, c);
+      bib.shape = 0.03;
+    }
+    const chest = this.boneById.chest.matrixWorld;
+    a.a.set(0, -0.045, 0.135).applyMatrix4(chest);
+    a.b.set(0, -0.075, 0.0).applyMatrix4(chest);
+    c.a.set(0, -0.09, 0.15).applyMatrix4(chest);
+    c.b.set(0, -0.03, 0.165).applyMatrix4(chest);
+    b.a.setFromMatrixPosition(this.boneById.neck.matrixWorld);
+    b.b.setFromMatrixPosition(nape.matrixWorld);
+    v1.setFromMatrixPosition(nape.matrixWorld);
+    if (v1.distanceToSquared(this.bibLast) > 1) bib.reset();
+    this.bibLast.copy(v1);
+    const s = Math.sin(this.yaw);
+    const k = Math.cos(this.yaw);
+    const w = this.windLocal;
+    bib.wind.set(w.x * k + w.z * s, 0, -w.x * s + w.z * k).multiplyScalar(0.3 + this.gust * 0.6);
+    bib.wind.x -= s * this.speed * 0.1;
+    bib.wind.z -= k * this.speed * 0.1;
+    bib.gust = this.gust;
+    bib.update(dt);
   }
   private lookGoal(): number {
     if (this.gazeWeight < 0.1) return this.lookYaw.x;

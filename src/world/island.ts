@@ -16,10 +16,12 @@ export interface PLight extends PSpot {
   tower: number;
 }
 export type RuinKind =
-  | 'wreck' | 'boathouse' | 'village' | 'stones' | 'sheepfold' | 'monastery' | 'lookout'
-  | 'towerhouse' | 'graveyard' | 'hulk' | 'well' | 'cairn';
-/** A dressed place. Each one shelters a logbook page. */
-export interface Ruin { kind: RuinKind; position: P3; yaw: number; radius: number; page: PSpot }
+  // the ten places with a page, in order
+  | 'slip' | 'lightyard' | 'sheepfold' | 'chapel' | 'bench' | 'hermitage' | 'stern' | 'village' | 'doorframe' | 'cairn'
+  // scenery
+  | 'boathouse' | 'stones' | 'towerhouse' | 'graveyard' | 'well';
+/** A dressed place. The first ten each hold a logbook page. */
+export interface Ruin { kind: RuinKind; position: P3; yaw: number; radius: number }
 export interface PBrazier extends PSpot { bowl: P3; /** Way the shelter wall's back faces */ back: number; plain: boolean }
 export interface PPath { from: string; to: string; points: P3[] }
 export interface PSites {
@@ -267,6 +269,15 @@ export function createIsland(rng: RngFactory): Island {
   const land = { x: Math.cos(landA) * landRR, z: Math.sin(landA) * landRR };
   flat(land.x, land.z, 8, 26, 1.6);
   flat(strand.x, strand.z, 11, 22);
+  {
+    // nothing may stand between the landing and the first light
+    const ex = land.x, ez = land.z, ey = 3, ty = heightAt(strand.x, strand.z) + 6;
+    for (let t = 0.12; t < 0.86; t += 0.03) {
+      const lim = lerp(ey, ty, t) - 0.8;
+      stampDisc(heights, lerp(ex, strand.x, t), lerp(ez, strand.z, t), 26, (_x, _z, h, d) =>
+        (h > lim ? lerp(lim, h, smooth(9, 26, d)) : h));
+    }
+  }
   // the moor light stands on the best rise near the plan point
   {
     let bv = -1e9, bx = moor.x, bz = moor.z;
@@ -404,7 +415,6 @@ export function createIsland(rng: RngFactory): Island {
   };
   const tilt = (x: number, z: number, e: number) =>
     Math.hypot(heightAt(x + e, z) - heightAt(x - e, z), heightAt(x, z + e) - heightAt(x, z - e)) / (2 * e);
-  const westWind = Math.PI * 1.5; // yaw the gales come from: the west
 
   const braziers: PBrazier[] = [];
   const addBrazier = (x: number, z: number, look: { x: number; z: number }, plain: boolean) => {
@@ -453,58 +463,79 @@ export function createIsland(rng: RngFactory): Island {
 
   // ---- ruins, one for each page ----------------------------------------------------------------
   const ruins: Ruin[] = [];
-  const addRuin = (kind: RuinKind, radius: number, around: { x: number; z: number }, reach: number, score: (x: number, z: number, h: number) => number, link: boolean, level = 0.72) => {
+  const links: { x: number; z: number; r: number }[] = [];
+  const put = (kind: RuinKind, x: number, z: number, radius: number, yaw: number) => {
+    ruins.push({ kind, position: p3(x, z), yaw, radius });
+    used.push({ x, z, r: radius });
+  };
+  type Score = (x: number, z: number, h: number) => number;
+  /** Best free, level ground within reach of a point */
+  const addRuin = (kind: RuinKind, radius: number, around: { x: number; z: number }, reach: number, score: Score, link: boolean, yaw?: (x: number, z: number) => number, level = 0.72) => {
     let bx = around.x, bz = around.z, bv = -1e9;
     for (let k = 0; k < 420; k++) {
       const a = r() * TAU, R = Math.sqrt(r()) * reach * (1 + k / 420);
       const x = around.x + Math.cos(a) * R, z = around.z + Math.sin(a) * R, h = heightAt(x, z);
-      if (h < 0.4 || !clearOf(x, z, radius + 3) || !offPath(x, z, radius * 0.8)) continue;
+      if (h < 1.2 || !clearOf(x, z, radius + 3) || !offPath(x, z, radius * 0.8)) continue;
       const v = score(x, z, h) - tilt(x, z, radius * 0.8) * 55 - (R / reach) * 2;
       if (v > bv) { bv = v; bx = x; bz = z; }
     }
     if (level > 0) soften(heights, bx, bz, radius, radius + 14, level, onPath);
-    const yaw = r() * TAU;
-    ruins.push({ kind, position: p3(bx, bz), yaw, radius, page: { position: p3(bx, bz), yaw } });
-    used.push({ x: bx, z: bz, r: radius });
-    return { x: bx, z: bz, link };
+    put(kind, bx, bz, radius, yaw ? yaw(bx, bz) : r() * TAU);
+    if (link) links.push({ x: bx, z: bz, r: radius });
   };
   const at = (pts: P3[], t: number) => pts[Math.round(clamp(t, 0, 1) * (pts.length - 1))];
   const along = (d: number, up: number) => ({ x: land.x + lt.x * d + li.x * up, z: land.z + lt.z * d + li.z * up });
-  const links: { x: number; z: number; link: boolean; r: number }[] = [];
-  const R = (...a: Parameters<typeof addRuin>) => { links.push({ ...addRuin(...a), r: a[1] }); };
-  R('wreck', 8, along(-52, 1), 26, (_x, _z, h) => -Math.abs(h - 1.3) * 4, false, 0.5);
-  R('boathouse', 6, along(62, 14), 34, (_x, _z, h) => -Math.abs(h - 3) * 3, false);
-  R('village', 21, at(route('moor'), 0.5), 85, (_x, _z, h) => -Math.abs(h - 24) * 0.15, true);
-  R('stones', 11, moor, 95, (x, z) => prominence(heightAt, x, z) * 0.7, true, 0.85);
-  R('sheepfold', 12, at(route('launch'), 0.35), 90, () => 0, true);
-  R('monastery', 16, at(route('launch'), 0.8), 100, (x, z, h) => (h > 30 ? 3 : 0) - Math.hypot(x, z) * -0.01, true);
-  R('lookout', 5, { x: lc * (launchR - 45) - ls * 90, z: ls * (launchR - 45) + lc * 90 }, 60, (x, z, h) => h * 0.12 + Math.hypot(x, z) * 0.03, false);
-  R('towerhouse', 9, at(route('chimes'), 0.45), 85, (x, z) => prominence(heightAt, x, z) * 0.9, true);
-  R('graveyard', 11, at(route('chimes'), 0.86), 80, (_x, _z, h) => -Math.abs(h - 12) * 0.6, true);
-  // on the islet, clear of the seabed path
+  const facing = (pts: P3[]) => (x: number, z: number) => {
+    let b = pts[0];
+    for (const p of pts) if (Math.hypot(p.x - x, p.z - z) < Math.hypot(b.x - x, b.z - z)) b = p;
+    return faceTo({ x, z }, b);
+  };
+  const none: Score = () => 0;
+  { const q = along(-13, 3); put('slip', q.x, q.z, 4, faceTo(q, land)); }
+  addRuin('lightyard', 5, toward(strand, along(120, 60), 17), 9, none, false, (x, z) => faceTo({ x, z }, strand));
+  addRuin('sheepfold', 12, at(route('moor'), 0.6), 60, none, true, facing(route('moor')));
+  addRuin('chapel', 11, at(route('launch'), 0.42), 85, (_x, _z, h) => h * 0.03, true, facing(route('launch')));
   {
-    const a = Math.atan2(isle.z - seaPts[seaPts.length - 6].z, isle.x - seaPts[seaPts.length - 6].x);
-    const x = isle.x + Math.cos(a + 0.5) * 18, z = isle.z + Math.sin(a + 0.5) * 18;
-    flat(x, z, 4.5, 9, Math.max(4, heightAt(x, z)));
-    ruins.push({ kind: 'hulk', position: p3(x, z), yaw: r() * TAU, radius: 4, page: { position: p3(x, z), yaw: 0 } });
-    used.push({ x, z, r: 4 });
+    // a bench on the headland that looks back east over the whole island
+    let bx = 0, bz = 0, bv = -1e9;
+    for (let k = 0; k < 200; k++) {
+      const a = r() * TAU, R = rr(14, 52), x = launchP.x + Math.cos(a) * R, z = launchP.z + Math.sin(a) * R, h = heightAt(x, z);
+      if (h < headH - 7 || !clearOf(x, z, 4) || !offPath(x, z, 2.6)) continue;
+      const v = -tilt(x, z, 2.5) * 20 - R * 0.05;
+      if (v > bv) { bv = v; bx = x; bz = z; }
+    }
+    softenKeep(heights, onPath, bx, bz, 2.6, 6, heightAt(bx, bz));
+    put('bench', bx, bz, 2.4, faceTo({ x: bx, z: bz }, { x: lerp(sum.x, isle.x, 0.3), z: lerp(sum.z, isle.z, 0.3) }));
   }
-  R('well', 6, at(route('summit'), 0.34), 70, (x, z) => -prominence(heightAt, x, z) * 0.5, true);
+  addRuin('hermitage', 9, { x: chime.x - tc * 30, z: chime.z - ts * 30 }, 48, (_x, _z, h) => -Math.abs(h - 6) * 0.5, true, facing(route('chimes')));
+  {
+    // the painted stern board, half buried beside the seabed walk
+    const k = Math.floor(seaPts.length * 0.5), p = seaPts[k], q = seaPts[k + 1];
+    const l = Math.hypot(q.x - p.x, q.z - p.z), sd = r() < 0.5 ? -1 : 1;
+    const x = p.x - ((q.z - p.z) / l) * 5.6 * sd, z = p.z + ((q.x - p.x) / l) * 5.6 * sd;
+    put('stern', x, z, 3.5, faceTo({ x, z }, p));
+  }
+  addRuin('village', 20, at(route('summit'), 0.24), 75, (_x, _z, h) => -Math.abs(h - 24) * 0.12, true, facing(route('summit')));
+  addRuin('doorframe', 7, at(route('summit'), 0.5), 60, (x, z) => prominence(heightAt, x, z) * 0.5, true, facing(route('summit')));
   {
     // a cairn just below the top, looking out over everything
     const a = Math.atan2(sum.z - sumDoor.z, sum.x - sumDoor.x);
     let bx = 0, bz = 0, bv = -1e9;
-    for (let k = -9; k <= 9; k++) for (const rad of [19, 23, 27]) {
+    for (let k = -9; k <= 9; k++) for (const rad of [18, 22, 26]) {
       const x = sum.x + Math.cos(a + k * 0.16) * rad, z = sum.z + Math.sin(a + k * 0.16) * rad;
       const v = -Math.abs(sum.y - 4.5 - heightAt(x, z)) - Math.abs(k) * 0.2 - (offPath(x, z, 3) ? 0 : 40);
       if (v > bv) { bv = v; bx = x; bz = z; }
     }
     softenKeep(heights, onPath, bx, bz, 3.4, 8, Math.max(heightAt(bx, bz), sum.y - 9));
-    ruins.push({ kind: 'cairn', position: p3(bx, bz), yaw: faceTo(sum, { x: bx, z: bz }), radius: 3.5, page: { position: p3(bx, bz), yaw: 0 } });
-    used.push({ x: bx, z: bz, r: 4 });
+    put('cairn', bx, bz, 3.5, faceTo(sum, { x: bx, z: bz }));
   }
+  addRuin('boathouse', 6, along(62, 14), 34, (_x, _z, h) => -Math.abs(h - 3) * 3, false, facing([landP]));
+  addRuin('well', 4, toward(moor, at(route('chimes'), 0.2), 80), 26, (x, z) => -prominence(heightAt, x, z) * 0.6, true);
+  addRuin('stones', 11, moor, 120, (x, z) => prominence(heightAt, x, z) * 0.7, true, undefined, 0.85);
+  addRuin('towerhouse', 9, at(route('chimes'), 0.45), 85, (x, z) => prominence(heightAt, x, z) * 0.9, true, facing(route('chimes')));
+  addRuin('graveyard', 11, at(route('chimes'), 0.72), 80, none, true, facing(route('chimes')));
   // side trails to the bigger places
-  for (const l of links) if (l.link) {
+  for (const l of links) {
     let bd = 1e9, bp = landP;
     for (const q of routes) if (q.to !== 'tide') for (const p of q.points) {
       const d = Math.hypot(p.x - l.x, p.z - l.z);
@@ -517,19 +548,37 @@ export function createIsland(rng: RngFactory): Island {
 
   // ---- shards: bare turf round the moor light -----------------------------------------------------
   const shards: PSpot[] = [];
-  const sh0 = r() * TAU;
-  for (let k = 0; k < 3; k++) {
-    let bx = moor.x, bz = moor.z, bv = -1e9;
-    for (let q = 0; q < 160; q++) {
-      const a = sh0 + (k * TAU) / 3 + rr(-0.75, 0.75), R = rr(38, 88);
-      const x = moor.x + Math.cos(a) * R, z = moor.z + Math.sin(a) * R, h = heightAt(x, z);
-      if (h < 8 || !clearOf(x, z, 4) || !offPath(x, z, 2.5)) continue;
-      const v = -tilt(x, z, 2.5) * 12 + r();
-      if (v > bv) { bv = v; bx = x; bz = z; }
-    }
-    softenKeep(heights, onPath, bx, bz, 2, 5, heightAt(bx, bz));
-    shards.push({ position: p3(bx, bz), yaw: r() * TAU });
-    used.push({ x: bx, z: bz, r: 4 });
+  const walks = [...route('moor'), ...route('launch'), ...route('chimes')].filter((p) => Math.hypot(p.x - moor.x, p.z - moor.z) < 130);
+  /** Steepest metre on the straight way from the nearest trail */
+  const approach = (x: number, z: number) => {
+    let d = 1e9, n = walks[0];
+    for (const p of walks) { const e = Math.hypot(p.x - x, p.z - z); if (e < d) { d = e; n = p; } }
+    let m = 0;
+    const steps = Math.max(2, Math.ceil(d / 1.5));
+    for (let k = 0; k < steps; k++) m = Math.max(m, tilt(lerp(n.x, x, k / steps), lerp(n.z, z, k / steps), 1.2));
+    return { d, steep: m };
+  };
+  const pool: { x: number; z: number; v: number }[] = [];
+  for (let q = 0; q < 900; q++) {
+    const a = r() * TAU, R = rr(22, 95), x = moor.x + Math.cos(a) * R, z = moor.z + Math.sin(a) * R;
+    if (heightAt(x, z) < 8 || !clearOf(x, z, 4) || !offPath(x, z, 2.5) || tilt(x, z, 2) > 0.24) continue;
+    const ap = approach(x, z);
+    if (ap.d > 44 || ap.d < 7 || ap.steep > 0.5) continue;
+    pool.push({ x, z, v: r() + ap.d / 60 - ap.steep });
+  }
+  // three that make one round walk, 40 to 110 m from each to the next
+  let trio: typeof pool = [], tv = -1e9;
+  for (let q = 0; q < 4000 && pool.length > 2; q++) {
+    const c = [0, 0, 0].map(() => pool[Math.floor(r() * pool.length)]);
+    const gaps = [[c[0], c[1]], [c[1], c[2]], [c[0], c[2]]].map(([a, b]) => Math.hypot(a.x - b.x, a.z - b.z));
+    const miss = gaps.reduce((m, g, i) => m + Math.max(0, 44 - g) + Math.max(0, g - (i < 2 ? 100 : 130)), 0);
+    const v = c[0].v + c[1].v + c[2].v - miss * 0.4;
+    if (v > tv) { tv = v; trio = c; }
+  }
+  for (const c of trio) {
+    softenKeep(heights, onPath, c.x, c.z, 2, 5, heightAt(c.x, c.z));
+    shards.push({ position: p3(c.x, c.z), yaw: r() * TAU });
+    used.push({ x: c.x, z: c.z, r: 4 });
   }
 
   // ---- final heights for everything placed before the last digging ------------------------------------
@@ -538,10 +587,7 @@ export function createIsland(rng: RngFactory): Island {
   for (const l of lights) settle(l.position);
   for (const b of braziers) { settle(b.position); b.bowl.y = heightAt(b.bowl.x, b.bowl.z) + (b.plain ? 0.35 : 0.95); }
   for (const s of shards) settle(s.position);
-  for (const q of ruins) {
-    settle(q.position);
-    q.page = pageSpot(q, heightAt);
-  }
+  for (const q of ruins) settle(q.position);
 
   const chimes: PSites['chimes'] = [];
   const chYaw = faceTo(chime, isle);
@@ -601,7 +647,7 @@ export function createIsland(rng: RngFactory): Island {
     sites: {
       // up the beach, turned a little toward the strand light so both it and the summit are in view
       landing: { position: p3(land.x, land.z), yaw: lerpAngle(faceTo(land, sum), faceTo(land, strand), 0.42) },
-      lighthouses: lights, braziers, pages: ruins.map((q) => q.page), shards, chimes,
+      lighthouses: lights, braziers, pages: ruins.slice(0, 10).map((q) => pageSpot(q, heightAt)), shards, chimes,
       launch: { position: p3(launchP.x, launchP.z), yaw: faceTo(launchP, stack) },
       paths: routes,
     },
@@ -609,14 +655,14 @@ export function createIsland(rng: RngFactory): Island {
   };
 }
 
-/** Where the page lies in each kind of ruin, in the ruin's own frame (x right, z forward, metres). */
-const PAGE_AT: Record<RuinKind, [number, number, number]> = {
-  wreck: [4.6, 0, -Math.PI / 2], boathouse: [0, 4.2, Math.PI], village: [0, 0, 0], stones: [0, 1.8, Math.PI],
-  sheepfold: [0, 0, 0], monastery: [0, 1, Math.PI], lookout: [0, 1.6, 0], towerhouse: [0, 0, Math.PI],
-  graveyard: [0, 2.4, Math.PI], hulk: [0, 2, Math.PI], well: [0, 2.3, Math.PI], cairn: [0, -2.2, 0],
+/** Where the page lies, in the place's own frame: x right, z forward (metres), then the way the reader faces. */
+const PAGE_AT: Partial<Record<RuinKind, [number, number, number]>> = {
+  slip: [0, 1.7, Math.PI], lightyard: [0, 1.6, Math.PI], sheepfold: [0, 0, Math.PI], chapel: [0, -1.5, Math.PI],
+  bench: [0, 1.5, Math.PI], hermitage: [0, 4.6, Math.PI], stern: [0, 1.9, Math.PI], village: [0, 3.2, Math.PI],
+  doorframe: [0, 2.0, Math.PI], cairn: [0, -2.6, 0],
 };
 function pageSpot(q: Ruin, hAt: (x: number, z: number) => number): PSpot {
-  const [a, b, w] = PAGE_AT[q.kind], c = Math.cos(q.yaw), s = Math.sin(q.yaw);
+  const [a, b, w] = PAGE_AT[q.kind]!, c = Math.cos(q.yaw), s = Math.sin(q.yaw);
   const x = q.position.x + a * c + b * s, z = q.position.z - a * s + b * c;
   return { position: { x, y: hAt(x, z), z }, yaw: q.yaw + w };
 }
@@ -700,7 +746,7 @@ function softenKeep(h: Float32Array, keep: Float32Array, x: number, z: number, r
 }
 /** Where a trail is still too steep (tight switchbacks), wear the ground down around it. */
 function easeSteep(h: Float32Array, line: P3[]) {
-  for (let it = 0; it < 14; it++) {
+  for (let it = 0; it < 32; it++) {
     let bad = 0;
     for (let k = 1; k < line.length; k++) for (let t = 0; t < 1; t += 0.2) {
       const x = lerp(line[k - 1].x, line[k].x, t), z = lerp(line[k - 1].z, line[k].z, t), e = CELL;

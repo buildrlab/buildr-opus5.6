@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { furMaterial, furUniforms, shellGeometry, type FurUniforms } from '../fur';
+import { Cloth } from '../cloth';
 import { Rig, clamp, smooth, type BoneDef } from '../rig';
 import { mirror, sculpt, smoothWeights, toGeometry, type Prim, type V3 } from '../sculpt';
 
@@ -7,8 +8,8 @@ import { mirror, sculpt, smoothWeights, toGeometry, type Prim, type V3 } from '.
 const side = (L: 1 | -1): BoneDef[] => {
   const s = L > 0 ? 'L' : 'R';
   return [
-    { name: 'ear' + s, parent: 'head', at: [0.044 * L, 0.728, 0.372] },
-    { name: 'tip' + s, parent: 'ear' + s, at: [0.064 * L, 0.785, 0.366] },
+    { name: 'ear' + s, parent: 'head', at: [0.048 * L, 0.716, 0.37] },
+    { name: 'tip' + s, parent: 'ear' + s, at: [0.066 * L, 0.767, 0.363] },
     { name: 'upper' + s, parent: 'chest', at: [0.068 * L, 0.395, 0.205] },
     { name: 'fore' + s, parent: 'upper' + s, at: [0.076 * L, 0.292, 0.112] },
     { name: 'wrist' + s, parent: 'fore' + s, at: [0.074 * L, 0.118, 0.13] },
@@ -37,7 +38,7 @@ export const DOG_BONES: BoneDef[] = [
   ...side(-1),
 ];
 
-const BLACK = new THREE.Color(0x1d1a1f);
+const BLACK = new THREE.Color(0x25222a);
 const WHITE = new THREE.Color(0xf3ead9);
 const TAN = new THREE.Color(0xa9622e);
 const PINK = new THREE.Color(0xc98078);
@@ -51,7 +52,13 @@ export interface DogModel {
   tongue: THREE.Object3D;
   brows: THREE.Object3D[];
   scarf: THREE.Mesh;
+  bib: Cloth;
+  /** Lives in world space. */
+  bibMesh: THREE.Mesh;
+  bibRest: Float32Array;
   triangles: number;
+  /** Draw as many shells as the distance deserves. */
+  detail(distance: number): void;
   dispose(): void;
 }
 
@@ -74,34 +81,34 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
   add('pelvis', [0, 0.437, -0.17], [0, 0.435, -0.25], 0.09, 0.08, 0.06, slim);
   add('chest', [0, 0.4, 0.2], [0, 0.44, 0.22], 0.072, 0.07, 0.06, { soft: 0.04 });
   // Neck
-  add('neck', [0, 0.475, 0.19], [0, 0.56, 0.262], 0.082, 0.066, 0.07, { soft: 0.045 });
-  add('nape', [0, 0.57, 0.27], [0, 0.645, 0.335], 0.064, 0.056, 0.05, { soft: 0.035 });
+  add('neck', [0, 0.475, 0.19], [0, 0.56, 0.262], 0.09, 0.074, 0.07, { soft: 0.045 });
+  add('nape', [0, 0.57, 0.27], [0, 0.645, 0.335], 0.071, 0.06, 0.05, { soft: 0.035 });
   // Skull, brow, cheeks, muzzle
   add('head', [0, 0.682, 0.376], [0, 0.682, 0.398], 0.0615, 0.057, 0.045, { soft: 0.02 });
   pair('head_', [0.026, 0.662, 0.402], [0.022, 0.652, 0.425], 0.034, 0.028, 0.03);
-  add('head', [0, 0.664, 0.43], [0, 0.6505, 0.512], 0.0335, 0.0225, 0.028);
-  add('head', [0, 0.676, 0.438], [0, 0.66, 0.516], 0.0165, 0.0135, 0.02);
-  pair('head_', [0.012, 0.6445, 0.468], [0.0105, 0.6425, 0.514], 0.0195, 0.0145, 0.014);
+  add('head', [0, 0.664, 0.43], [0, 0.6505, 0.503], 0.0335, 0.0225, 0.028);
+  add('head', [0, 0.676, 0.438], [0, 0.66, 0.507], 0.0165, 0.0135, 0.02);
+  pair('head_', [0.012, 0.6445, 0.468], [0.0108, 0.6425, 0.504], 0.0195, 0.0145, 0.014);
   pair('head_', [0.021, 0.713, 0.415], [0.029, 0.708, 0.412], 0.014, 0.012, 0.02);
   // Sockets
   pair('head_', [0.0345, 0.689, 0.439], [0.0345, 0.689, 0.439], 0.0125, 0.0125, 0.012, { cut: true });
   // Ears: half pricked, tips folding forward
-  const earN: V3 = [0.34, 0.12, 0.93];
-  pair('ear', [0.043, 0.722, 0.37], [0.06, 0.777, 0.366], 0.0265, 0.0215, 0.012, {
-    squash: [{ n: earN, s: 0.3 }],
+  const earN: V3 = [0.42, 0.1, 0.9];
+  pair('ear', [0.047, 0.716, 0.368], [0.066, 0.765, 0.362], 0.0315, 0.0225, 0.012, {
+    squash: [{ n: earN, s: 0.27 }],
     soft: 0.008,
   });
-  pair('tip', [0.06, 0.78, 0.367], [0.071, 0.812, 0.374], 0.0205, 0.006, 0.01, {
-    squash: [{ n: earN, s: 0.3 }],
+  pair('tip', [0.066, 0.766, 0.362], [0.078, 0.803, 0.366], 0.0215, 0.005, 0.006, {
+    squash: [{ n: earN, s: 0.27 }],
     soft: 0.008,
   });
   // Front legs
   pair('upper', [0.06, 0.45, 0.145], [0.068, 0.385, 0.2], 0.05, 0.052, 0.04, { soft: 0.03 });
   pair('upper', [0.068, 0.385, 0.2], [0.076, 0.3, 0.115], 0.05, 0.037, 0.035, { soft: 0.02 });
   pair('fore', [0.076, 0.295, 0.112], [0.075, 0.2, 0.122], 0.035, 0.024, 0.025);
-  pair('fore', [0.075, 0.2, 0.122], [0.074, 0.12, 0.13], 0.024, 0.0205, 0.015);
-  pair('wrist', [0.074, 0.12, 0.132], [0.074, 0.045, 0.147], 0.021, 0.019, 0.012);
-  pair('hand', [0.074, 0.026, 0.152], [0.074, 0.022, 0.176], 0.0255, 0.021, 0.014, {
+  pair('fore', [0.075, 0.2, 0.122], [0.074, 0.12, 0.13], 0.027, 0.0235, 0.015);
+  pair('wrist', [0.074, 0.12, 0.132], [0.074, 0.045, 0.147], 0.0245, 0.0225, 0.012);
+  pair('hand', [0.074, 0.026, 0.152], [0.074, 0.022, 0.176], 0.029, 0.0245, 0.014, {
     squash: [{ n: [0, 1, 0], s: 0.86 }],
   });
   // Hind legs
@@ -110,15 +117,15 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
     soft: 0.03,
   });
   pair('shin', [0.075, 0.3, -0.16], [0.074, 0.165, -0.285], 0.045, 0.0215, 0.03);
-  pair('hock', [0.074, 0.156, -0.292], [0.074, 0.045, -0.273], 0.0205, 0.0185, 0.014);
-  pair('foot', [0.074, 0.026, -0.268], [0.074, 0.022, -0.244], 0.0245, 0.0205, 0.014, {
+  pair('hock', [0.074, 0.156, -0.292], [0.074, 0.045, -0.273], 0.024, 0.022, 0.014);
+  pair('foot', [0.074, 0.026, -0.268], [0.074, 0.022, -0.244], 0.028, 0.024, 0.014, {
     squash: [{ n: [0, 1, 0], s: 0.86 }],
   });
   // Tail
   const T = DOG_BONES.filter((b) => b.name.startsWith('tail')).map((b) => b.at);
   T.push([0, 0.3, -0.615]);
   const tr = [0.03, 0.026, 0.024, 0.023, 0.019, 0.008];
-  for (let i = 0; i < 5; i++) add('tail' + i, T[i], T[i + 1], tr[i], tr[i + 1], 0.025, { soft: 0.02 });
+  for (let i = 0; i < 5; i++) add('tail' + i, T[i], T[i + 1], tr[i], tr[i + 1], i === 0 ? 0.03 : 0.004, { soft: 0.03 });
 
   const scale = quality === 'high' ? 1.28 : quality === 'medium' ? 1.5 : 1.95;
   const body = sculpt(
@@ -139,7 +146,7 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
   root.name = 'dog';
   root.add(rig.bones[0]);
   const fur = furUniforms();
-  const layers = quality === 'high' ? 11 : quality === 'medium' ? 7 : 4;
+  const layers = (fur.uLayers.value = quality === 'high' ? 11 : quality === 'medium' ? 7 : 4);
   const shells = shellGeometry(geo, layers);
   const mat = furMaterial(fur);
   const coat = new THREE.SkinnedMesh(shells, mat);
@@ -173,13 +180,13 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
   };
 
   // Eyes: amber iris, wide pupil, a painted glint so they never look dead.
-  const eyeGeo = new THREE.SphereGeometry(0.0128, 20, 18);
+  const eyeGeo = new THREE.SphereGeometry(0.0142, 20, 18);
   eyeGeo.rotateX(Math.PI / 2);
   const ec = new Float32Array(eyeGeo.attributes.position.count * 3);
   const p = eyeGeo.attributes.position;
   const col = new THREE.Color();
   for (let i = 0; i < p.count; i++) {
-    const a = Math.acos(clamp(p.getZ(i) / 0.0128, -1, 1));
+    const a = Math.acos(clamp(p.getZ(i) / 0.0142, -1, 1));
     if (a < 0.5) col.setHex(0x050304);
     else if (a < 0.98) col.setHex(0x8a4a16).lerp(new THREE.Color(0x3d1c08), smooth(0.75, 0.98, a));
     else if (a < 1.12) col.setHex(0x120a08);
@@ -191,7 +198,7 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
   const eyeMat = std(0xffffff, 0.12, { vertexColors: true });
   const glint = new THREE.MeshBasicMaterial({ color: 0xfff4e0 });
   const glintGeo = new THREE.SphereGeometry(0.0026, 8, 6);
-  const lidGeo = new THREE.SphereGeometry(0.0144, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.5);
+  const lidGeo = new THREE.SphereGeometry(0.0159, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.5);
   trash.push(glint, glintGeo, lidGeo);
   const lidMat = std(0x141014, 0.85, { side: THREE.DoubleSide });
   const eyes: THREE.Object3D[] = [];
@@ -200,12 +207,12 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
   for (const s of [1, -1]) {
     const socket = new THREE.Group();
     socket.rotation.set(-0.06, 0.52 * s, 0);
-    onHead(socket, 0.0305 * s, 0.6875, 0.4275);
+    onHead(socket, 0.0312 * s, 0.6885, 0.4255);
     const eye = new THREE.Mesh(eyeGeo, eyeMat);
     socket.add(eye);
     eyes.push(eye);
     const g = new THREE.Mesh(glintGeo, glint);
-    g.position.set(0.0035 - 0.002 * s, 0.0052, 0.0112);
+    g.position.set(0.0038 - 0.002 * s, 0.0058, 0.0125);
     socket.add(g);
     const lid = new THREE.Mesh(lidGeo, lidMat);
     socket.add(lid);
@@ -222,12 +229,12 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
   const noseGeo = new THREE.SphereGeometry(0.0145, 16, 12);
   noseGeo.scale(1.08, 0.86, 0.8);
   trash.push(noseGeo);
-  onHead(new THREE.Mesh(noseGeo, std(0x0d0b0d, 0.28)), 0, 0.6625, 0.531);
+  onHead(new THREE.Mesh(noseGeo, std(0x0d0b0d, 0.28)), 0, 0.6625, 0.522);
 
   // Lower jaw, separate so that he can pant and bark
   const jawAt = rig.rest[id('jaw')];
   const jawPrims: Prim[] = [
-    { bone: 0, a: [0, 0.6345, 0.41], b: [0, 0.628, 0.506], ra: 0.0225, rb: 0.0118, k: 0.01, squash: [{ n: [0, 1, 0], s: 0.62 }] },
+    { bone: 0, a: [0, 0.6345, 0.41], b: [0, 0.628, 0.497], ra: 0.0225, rb: 0.0118, k: 0.01, squash: [{ n: [0, 1, 0], s: 0.62 }] },
   ];
   const js = sculpt(
     jawPrims,
@@ -268,14 +275,30 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
   tongue.position.set(0, 0.0005, 0.03);
   rig.get('jaw').add(tongue);
 
-  // A keeper's red neckerchief
-  const scarf = new THREE.Mesh(neckerchief(), std(0xb8281c, 0.86, { side: THREE.DoubleSide }));
+  // A keeper's red neckerchief: a rolled band with a knot, and a bib of real cloth
+  const red = std(0xc22a1c, 0.86, { side: THREE.DoubleSide });
+  const scarf = new THREE.Mesh(neckerchief(), red);
   scarf.castShadow = quality !== 'low';
   scarf.receiveShadow = true;
-  const nk = rig.rest[id('neck')];
+  const nk = rig.rest[id('nape')];
   scarf.geometry.translate(-nk.x, -nk.y, -nk.z);
   trash.push(scarf.geometry);
-  rig.get('neck').add(scarf);
+  rig.get('nape').add(scarf);
+  const bibRest = bibShape();
+  const bib = new Cloth(BIB, BIB, false, bibRest);
+  const bibColor = new Float32Array(BIB * BIB * 3);
+  for (let r = 0; r < BIB; r++)
+    for (let i = 0; i < BIB; i++) {
+      const hem = r === BIB - 1 || ((i === 0 || i === BIB - 1) && r > 0);
+      col.setHex(hem ? 0xf0dcc0 : 0xffffff).multiplyScalar(hem ? 1 : 0.92 + 0.08 * ((r + i) % 2));
+      if (!hem) col.setRGB(1, 1, 1);
+      col.toArray(bibColor, (r * BIB + i) * 3);
+    }
+  bib.geometry.setAttribute('color', new THREE.BufferAttribute(bibColor, 3));
+  const bibMesh = new THREE.Mesh(bib.geometry, red);
+  bibMesh.frustumCulled = false;
+  bibMesh.castShadow = quality !== 'low';
+  trash.push(bib.geometry);
 
   return {
     rig,
@@ -286,7 +309,15 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
     tongue,
     brows,
     scarf,
+    bib,
+    bibMesh,
+    bibRest,
     triangles: ((body.index.length / 3) * (layers + 1)) | 0,
+    detail(d) {
+      const n = Math.max(3, Math.round(layers * clamp(1.35 - d * 0.075, 0.3, 1)));
+      fur.uLayers.value = n;
+      shells.instanceCount = n + 1;
+    },
     dispose() {
       for (const t of trash) t.dispose();
       rig.skeleton.dispose();
@@ -312,7 +343,7 @@ function paint(geo: THREE.BufferGeometry, bone: Uint16Array, rig: Rig) {
     const b = rig.names[bone[i]];
     const wob = Math.sin(z * 61 + x * 40) * 0.5 + Math.sin(y * 73 + z * 29) * 0.5;
     c.copy(BLACK);
-    let len = 0.024;
+    let len = 0.036;
     comb.set(0, -0.45, -0.9);
     if (b === 'head' || b === 'jaw') {
       const muzzle = smooth(0.435, 0.475, z);
@@ -327,53 +358,53 @@ function paint(geo: THREE.BufferGeometry, bone: Uint16Array, rig: Rig) {
       if (ax < blaze + wob * 0.0014 && z > 0.375) c.copy(WHITE);
       if (z > 0.49) c.copy(WHITE);
       if (y < 0.644 - (0.47 - z) * 0.12 && z < 0.45) c.copy(WHITE);
-      if (z < 0.4 && ax > 0.03) len += 0.008;
+      if (z < 0.4 && ax > 0.03) len += 0.017;
       comb.set(0, 0.1, -1);
     } else if (b.startsWith('ear') || b.startsWith('tip')) {
-      len = nor.z > 0.45 ? 0.006 : 0.008;
-      if (nor.z > 0.5 && ax < 0.066) c.copy(BLACK).lerp(PINK, 0.35);
+      len = nor.z > 0.45 ? 0.005 : 0.011;
+      if (nor.z > 0.5 && ax < 0.066) c.copy(BLACK).lerp(PINK, 0.16);
       comb.set(Math.sign(x) * 0.2, 0.7, -0.2);
     } else if (b === 'nape' || b === 'neck') {
-      len = 0.03 + 0.012 * smooth(0.62, 0.5, y);
+      len = 0.042 + 0.024 * smooth(0.62, 0.5, y);
       // the collie's white collar
       if (z + (y - 0.52) * -0.62 > 0.195 + wob * 0.008 && z < 0.4) c.copy(WHITE);
       if (nor.y > 0.45 + wob * 0.12 && z > 0.255) c.copy(BLACK);
       len *= mixN(0.75, 1.15, clamp(-nor.y * 0.5 + 0.5));
       comb.set(0, -1.1, -0.35);
     } else if (b === 'chest' || b === 'loin' || b === 'pelvis') {
-      len = 0.024 + 0.012 * clamp(-nor.y);
+      len = 0.035 + 0.026 * clamp(-nor.y);
       if (b === 'chest' && z > 0.15) {
         const front = smooth(0.15, 0.225, z);
-        len += 0.02 * front;
+        len += 0.034 * front;
         if (nor.z > 0.25 + wob * 0.12 || z > 0.235 + wob * 0.012) c.copy(WHITE);
         comb.set(0, -1.2, -0.4 + front * 0.4);
       }
       if (nor.y < -0.62 + wob * 0.1) c.copy(WHITE);
       if (b === 'pelvis' && nor.z < -0.4) {
-        len = 0.036;
+        len = 0.05;
         comb.set(0, -1.2, -0.4);
         if (y < 0.44) c.copy(TAN).lerp(WHITE, 0.3);
       }
     } else if (b.startsWith('tail')) {
       const t = smooth(-0.3, -0.42, z);
-      len = 0.018 + 0.036 * t * (1 - 0.35 * smooth(-0.56, -0.64, z));
+      len = 0.026 + 0.068 * t * (1 - 0.4 * smooth(-0.56, -0.64, z));
       if (z < -0.525 + wob * 0.008) c.copy(WHITE);
       comb.set(0, -0.75, -0.9);
     } else if (b.startsWith('thigh') || b.startsWith('shin')) {
       const back = clamp(-nor.z);
-      len = b.startsWith('thigh') ? 0.02 + 0.022 * back : 0.007 + 0.01 * back;
+      len = b.startsWith('thigh') ? 0.024 + 0.034 * back : 0.008 + 0.014 * back;
       if (b.startsWith('shin') && y < 0.235 + wob * 0.008) c.copy(TAN);
       if (y < 0.175 + wob * 0.006 && nor.z > -0.2) c.copy(WHITE);
       comb.set(0, -1.1, -0.35);
     } else if (b.startsWith('upper') || b.startsWith('fore')) {
       const back = clamp(-nor.z);
-      len = b.startsWith('upper') ? 0.02 : 0.006 + 0.026 * back * smooth(0.14, 0.26, y);
+      len = b.startsWith('upper') ? 0.025 + 0.012 * back : 0.0095 + 0.042 * back * smooth(0.13, 0.26, y);
       if (b.startsWith('fore') && y < 0.272 + wob * 0.008) c.copy(TAN);
       if (y < 0.225 + wob * 0.008) c.copy(WHITE);
       if (b.startsWith('upper') && z > 0.215 && ax < 0.06) c.copy(WHITE);
       comb.set(0, -1.1, -0.45);
     } else {
-      len = y < 0.05 ? 0.004 : 0.006;
+      len = y < 0.05 ? 0.005 : 0.01 + 0.012 * clamp(-nor.z);
       c.copy(WHITE);
       if (y < 0.012) c.setHex(0x2a2022);
       comb.set(0, -0.9, 0);
@@ -410,30 +441,46 @@ function blur(index: Uint32Array, data: Float32Array, size: number, count: numbe
   }
 }
 
-/** Rolled band round the neck with a triangle hanging over the chest. */
+const BIB = 9;
+const COLLAR = {
+  centre: new THREE.Vector3(0, 0.56, 0.262),
+  up: new THREE.Vector3(0, 0.72, 0.69).normalize(),
+  fwd: new THREE.Vector3(0, -0.69, 0.72).normalize(),
+};
+const collar = (a: number, r: number, h: number) =>
+  new THREE.Vector3(Math.sin(a) * r * 0.96, 0, 0)
+    .add(COLLAR.centre)
+    .addScaledVector(COLLAR.fwd, Math.cos(a) * r * 1.05)
+    .addScaledVector(COLLAR.up, h);
+
+/** The triangle that hangs over his chest, as rows from the collar to the point. */
+function bibShape(): Float32Array {
+  const out = new Float32Array(BIB * BIB * 3);
+  for (let r = 0; r < BIB; r++) {
+    const t = r / (BIB - 1);
+    for (let i = 0; i < BIB; i++) {
+      const s = (i / (BIB - 1)) * 2 - 1;
+      const v = collar(s * 1.35 * (1 - t * 0.9), 0.114 + 0.022 * Math.sin(t * 2.4), -0.012);
+      v.y -= t * 0.118;
+      v.z += 0.02 * Math.sin(t * 2.2);
+      v.toArray(out, (r * BIB + i) * 3);
+    }
+  }
+  return out;
+}
+
+/** Rolled band round the neck, knotted at the back with two short ends. */
 function neckerchief(): THREE.BufferGeometry {
   const pos: number[] = [];
   const idx: number[] = [];
-  const N = 28;
-  // The band is an ellipse in a plane tilted like a collar.
-  const centre = new THREE.Vector3(0, 0.535, 0.24);
-  const up = new THREE.Vector3(0, 0.7, 0.72).normalize();
-  const right = new THREE.Vector3(1, 0, 0);
-  const fwd = new THREE.Vector3().crossVectors(right, up);
-  if (fwd.z < 0) fwd.negate();
-  const at = (a: number, r: number, h: number) =>
-    new THREE.Vector3()
-      .copy(centre)
-      .addScaledVector(right, Math.sin(a) * r * 0.94)
-      .addScaledVector(fwd, Math.cos(a) * r * 1.06)
-      .addScaledVector(up, h);
+  const N = 30;
   const M = 8;
   for (let i = 0; i <= N; i++) {
     const a = (i / N) * Math.PI * 2;
     for (let j = 0; j <= M; j++) {
       const b = (j / M) * Math.PI * 2;
-      const lump = 1 + 0.12 * Math.sin(a * 9 + b);
-      const v = at(a, 0.1 + Math.cos(b) * 0.013 * lump, Math.sin(b) * 0.017 * lump);
+      const lump = 1 + 0.1 * Math.sin(a * 9 + b) + 0.06 * Math.sin(a * 5 - b * 2);
+      const v = collar(a, 0.109 + Math.cos(b) * 0.009 * lump, Math.sin(b) * 0.021 * lump);
       pos.push(v.x, v.y, v.z);
     }
   }
@@ -442,25 +489,33 @@ function neckerchief(): THREE.BufferGeometry {
       const a = i * (M + 1) + j;
       idx.push(a, a + 1, a + M + 1, a + 1, a + M + 2, a + M + 1);
     }
-  // Bib
-  const base = pos.length / 3;
-  const R = 10;
-  for (let r = 0; r <= R; r++) {
-    const t = r / R;
-    for (let i = 0; i <= R; i++) {
-      const s = (i / R) * 2 - 1;
-      const spread = 1.15 * (1 - t);
-      const v = at(s * spread, 0.112 + 0.02 * Math.sin(t * Math.PI) + 0.004 * Math.sin(s * 7 + t * 3), 0);
-      v.y -= t * 0.13;
-      v.z += -t * 0.012 + 0.016 * Math.sin(t * 2.2);
-      pos.push(v.x, v.y, v.z);
+  // knot
+  const k = new THREE.SphereGeometry(0.021, 10, 8);
+  const kc = collar(Math.PI, 0.123, 0.004);
+  let base = pos.length / 3;
+  for (let i = 0; i < k.attributes.position.count; i++)
+    pos.push(k.attributes.position.getX(i) * 1.25 + kc.x, k.attributes.position.getY(i) + kc.y, k.attributes.position.getZ(i) + kc.z);
+  for (const n of k.index!.array) idx.push(base + n);
+  k.dispose();
+  // two ends, like rabbit ears, spread to either side
+  for (const e of [1, -1]) {
+    base = pos.length / 3;
+    for (let r = 0; r <= 4; r++) {
+      const t = r / 4;
+      const w = 0.008 + 0.024 * Math.sin(t * 2.3);
+      for (const u of [-1, 0, 1])
+        pos.push(
+          kc.x + e * (0.012 + t * 0.062) + u * w * 0.35 * -e,
+          kc.y + 0.012 + 0.018 * Math.sin(t * 2.6) - t * 0.034 + u * w,
+          kc.z - 0.012 - t * 0.042 + (u === 0 ? 0.007 : 0),
+        );
     }
+    for (let r = 0; r < 4; r++)
+      for (let c = 0; c < 2; c++) {
+        const a = base + r * 3 + c;
+        idx.push(a, a + 3, a + 1, a + 1, a + 3, a + 4);
+      }
   }
-  for (let r = 0; r < R; r++)
-    for (let i = 0; i < R; i++) {
-      const a = base + r * (R + 1) + i;
-      idx.push(a, a + R + 1, a + 1, a + 1, a + R + 1, a + R + 2);
-    }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);

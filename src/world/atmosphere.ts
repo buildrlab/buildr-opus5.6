@@ -1,0 +1,254 @@
+import * as THREE from 'three';
+import type { Ctx, GameState } from '../core/types';
+import { LIGHT_IDS } from '../core/types';
+import { ATM, ATM_SLOTS, LAND } from './glsl';
+import { clamp, lerp, smooth } from './noise';
+
+/** Uniforms every material in the scene receives, by reference. */
+export const shared = {
+  uAtm: { value: new Float32Array(ATM_SLOTS * 4) },
+  tSunMap: { value: null as THREE.Texture | null },
+  tNoise: { value: null as THREE.Texture | null },
+};
+
+let installed = false;
+/**
+ * Teach three's own materials about this world's air and light, once, so the dog, the player
+ * and anything else drawn with a standard material sits in the same haze, mountain shadow,
+ * cloud shadow and lighthouse beam as the land does.
+ */
+export function installAtmosphere() {
+  if (installed) return;
+  installed = true;
+  const C = THREE.ShaderChunk as Record<string, string>;
+  C.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth;\n varying vec3 vFogView;\n#endif';
+  C.fog_vertex = '#ifdef USE_FOG\n vFogDepth = -mvPosition.z;\n vFogView = mvPosition.xyz;\n#endif';
+  C.fog_pars_fragment = `#ifdef USE_FOG
+    uniform vec3 fogColor; varying float vFogDepth; varying vec3 vFogView;
+    #ifdef FOG_EXP2
+      uniform float fogDensity;
+    #else
+      uniform float fogNear; uniform float fogFar;
+    #endif
+    ${ATM}
+  #endif`;
+  C.fog_fragment = `#ifdef USE_FOG
+    { vec3 skP = cameraPosition + (vec4(vFogView, 0.0) * viewMatrix).xyz;
+      vec4 skF = skHaze(cameraPosition, skP);
+      #ifdef SK_ADDITIVE
+        gl_FragColor.rgb *= 1.0 - skF.w;
+      #else
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, skF.rgb, skF.w);
+      #endif
+    }
+  #endif`;
+  C.lights_pars_begin += `\n${ATM}\n${LAND}\n`;
+  C.lights_fragment_begin = C.lights_fragment_begin
+    .replace('vec3 geometryPosition = - vViewPosition;', `vec3 geometryPosition = - vViewPosition;
+      vec3 skWorld = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
+      float skSun = skSunAt(skWorld);`)
+    .replace('getDirectionalLightInfo( directionalLight, directLight );',
+      'getDirectionalLightInfo( directionalLight, directLight );\n directLight.color *= skSun;');
+  C.lights_fragment_end += `
+    { vec3 skN = (vec4(geometryNormal, 0.0) * viewMatrix).xyz;
+      reflectedLight.directDiffuse += diffuseColor.rgb * skBeams(skWorld, skN); }`;
+
+  // Hand the uniforms to every program. An accessor keeps materials that set their own
+  // onBeforeCompile working too.
+  const mine = new WeakMap<THREE.Material, (s: THREE.WebGLProgramParametersWithUniforms, r: THREE.WebGLRenderer) => void>();
+  Object.defineProperty(THREE.Material.prototype, 'onBeforeCompile', {
+    configurable: true,
+    get(this: THREE.Material) {
+      const own = mine.get(this);
+      return (s: THREE.WebGLProgramParametersWithUniforms, r: THREE.WebGLRenderer) => {
+        Object.assign(s.uniforms, shared);
+        own?.call(this, s, r);
+      };
+    },
+    set(this: THREE.Material, f) { mine.set(this, f); },
+  });
+  THREE.Material.prototype.customProgramCacheKey = function (this: THREE.Material) {
+    return mine.get(this)?.toString() ?? '';
+  };
+}
+
+// ------------------------------------------------------------------ colour through the day
+
+interface Key {
+  t: number; zen: number; mid: number; hor: number; horS: number;
+  sun: number; sunI: number; amb: number; gnd: number; ambI: number; lit: number; shade: number; fog: number;
+}
+const K = (t: number, zen: number, mid: number, hor: number, horS: number, sun: number, sunI: number,
+  amb: number, gnd: number, ambI: number, lit: number, shade: number, fog: number): Key =>
+  ({ t, zen, mid, hor, horS, sun, sunI, amb, gnd, ambI, lit, shade, fog });
+const NIGHT = [0x0a1638, 0x16305f, 0x2b4a7c, 0x34568a, 0xa9c2ff, 1.05, 0x4a6cb4, 0x232d4c, 1.15, 0x48659a, 0x14203f, 0.00042] as const;
+const DAY: Key[] = [
+  K(0.0, ...NIGHT), K(0.15, ...NIGHT),
+  K(0.21, 0x18294f, 0x3c557f, 0x8390a4, 0xd79a78, 0xa9c2ff, 0.25, 0x6680b4, 0x343a50, 1.1, 0x8d8fa8, 0x2c3658, 0.0006),
+  K(0.25, 0x2f5590, 0x86a3c2, 0xd3beb4, 0xffb473, 0xff9a52, 2.0, 0x8ba2cb, 0x5d4d4a, 1.1, 0xffc79c, 0x6a7092, 0.0007),
+  K(0.29, 0x3a72ac, 0x92b9d2, 0xe0d6c8, 0xffd9a0, 0xffcd94, 2.8, 0x9dbbdc, 0x66604c, 1.15, 0xffe6c8, 0x8c9db4, 0.0006),
+  K(0.36, 0x3a7cb6, 0x8ebcd6, 0xdbe8e8, 0xfff3da, 0xfff0d2, 3.2, 0xa6c9e6, 0x6c6c4e, 1.15, 0xfffaf0, 0x9cb3c6, 0.00052),
+  K(0.5, 0x2a72b6, 0x6fb1da, 0xcfe6ec, 0xeaf4ee, 0xfffaf0, 3.5, 0xa2cbec, 0x6f7050, 1.15, 0xffffff, 0x9fb8cc, 0.00042),
+  K(0.6, 0x2c78b4, 0x7cbcd4, 0xe6edd4, 0xfff0bf, 0xffe7b0, 3.4, 0xa4c8de, 0x7c7840, 1.12, 0xfffaea, 0x9db0ba, 0.00045),
+  K(0.69, 0x32689f, 0x93b2ba, 0xf2d3a0, 0xffc566, 0xffc06a, 3.2, 0x9fb2cc, 0x7a6238, 1.08, 0xffe0ae, 0x8d8fa4, 0.00055),
+  K(0.735, 0x35478a, 0xb5758c, 0xf29a6c, 0xffa93c, 0xff8a3c, 3.0, 0x9088bc, 0x74443a, 1.1, 0xff9f60, 0x6c4b7c, 0.0006),
+  K(0.765, 0x25346f, 0x71609a, 0xcf7f7e, 0xff7c44, 0xff6230, 0.9, 0x7a80c0, 0x54385a, 1.15, 0xe8786a, 0x453a6c, 0.0006),
+  K(0.8, 0x142b60, 0x315a97, 0x7898c0, 0xdc9c84, 0xa9c2ff, 0.35, 0x648bd0, 0x38406a, 1.25, 0x8794c0, 0x26376a, 0.0005),
+  K(0.88, ...NIGHT), K(1.0, ...NIGHT),
+];
+/** What the same sky turns into under a full gale, at midday brightness. */
+const GALE = K(0, 0x2a3540, 0x3c4a55, 0x73858c, 0xa9ab97, 0xc9d2d2, 0.55, 0x8a9ba8, 0x4c4e4a, 1.05, 0x8d9aa0, 0x2a343e, 0.0034);
+
+const cols = ['zen', 'mid', 'hor', 'horS', 'sun', 'amb', 'gnd', 'lit', 'shade'] as const;
+type Palette = Record<(typeof cols)[number], THREE.Color> & { sunI: number; ambI: number; fog: number };
+const blank = (): Palette => ({
+  ...(Object.fromEntries(cols.map((c) => [c, new THREE.Color()])) as Record<(typeof cols)[number], THREE.Color>), sunI: 0, ambI: 0, fog: 0,
+});
+const KEYS = DAY.map((k) => {
+  const p = blank() as Palette & { t: number };
+  for (const c of cols) p[c].setHex(k[c]);
+  p.sunI = k.sunI; p.ambI = k.ambI; p.fog = k.fog; p.t = k.t;
+  return p;
+});
+const GALEP = blank();
+for (const c of cols) GALEP[c].setHex(GALE[c]);
+
+export class Atmosphere {
+  readonly sun = new THREE.DirectionalLight(0xffffff, 1);
+  readonly hemi = new THREE.HemisphereLight(0xffffff, 0x888888, 1);
+  readonly sky = { sunDirection: new THREE.Vector3(0, 1, 0), sunColor: new THREE.Color(), fogColor: new THREE.Color() };
+  /** Lamp brightness of each tower this frame, flash pattern included */
+  readonly lampPower = new Float32Array(5);
+  private p = blank();
+  private disc = new THREE.Vector3();
+  private moon = new THREE.Vector3();
+  private tmp = new THREE.Vector3();
+  private flash = 0;
+  private flashPos = new THREE.Vector3();
+  private cloudX = 3.1; private cloudZ = 1.7; private gust = 0; private lastDay = -1; private time = 0;
+
+  constructor(private ctx: Ctx, private lamps: THREE.Vector3[]) {
+    installAtmosphere();
+    const s = this.sun;
+    s.castShadow = ctx.quality !== 'low';
+    const r = ctx.quality === 'high' ? 62 : 46, m = ctx.quality === 'high' ? 2048 : 1024;
+    s.shadow.mapSize.set(m, m);
+    const c = s.shadow.camera;
+    c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = 420;
+    s.shadow.bias = -0.0006;
+    s.shadow.normalBias = 0.06;
+    s.shadow.radius = 2.2;
+    this.shadowR = r;
+    ctx.scene.fog = new THREE.FogExp2(0xffffff, 0.001); // switches the haze on; values come from uAtm
+  }
+  private shadowR = 60;
+
+  strike(pos: THREE.Vector3, strength: number) {
+    this.flash = Math.max(this.flash, strength);
+    this.flashPos.copy(pos);
+  }
+
+  update(dt: number, state: GameState) {
+    const t = ((state.dayTime % 1) + 1) % 1, storm = clamp(state.storm, 0, 1), p = this.p;
+    this.time += dt;
+    let i = 0;
+    while (i < KEYS.length - 2 && KEYS[i + 1].t <= t) i++;
+    const a = KEYS[i], b = KEYS[i + 1], u = smooth(0, 1, (t - a.t) / (b.t - a.t));
+    for (const c of cols) p[c].lerpColors(a[c], b[c], u);
+    p.sunI = lerp(a.sunI, b.sunI, u); p.ambI = lerp(a.ambI, b.ambI, u); p.fog = lerp(a.fog, b.fog, u);
+
+    // sun and moon: rise in the east (+X), high in the south (+Z), summer sunset west-north-west
+    const sa = (t - 0.25) * Math.PI * 2;
+    this.disc.set(Math.cos(sa), Math.sin(sa) * 0.85, -0.26 + 0.85 * Math.max(0, Math.sin(sa))).normalize();
+    const ma = (t - 0.765) * Math.PI * 2;
+    this.moon.set(Math.cos(ma) * 0.9, Math.sin(ma) * 0.7, 0.55 - 0.2 * Math.sin(ma)).normalize();
+    const day = smooth(-0.1, 0.12, this.disc.y);
+    const useSun = this.disc.y > -0.035;
+    const dir = this.sky.sunDirection;
+    dir.copy(useSun ? this.disc : this.moon);
+    const swap = useSun ? smooth(-0.035, 0.02, this.disc.y) : smooth(-0.035, -0.12, this.disc.y) * smooth(0.0, 0.2, this.moon.y);
+    if (dir.y < 0.045) { dir.y = 0.045; dir.normalize(); }
+
+    // storm: drain the colour, but keep the hour's own brightness
+    const lum = lerp(0.42, 1, smooth(-0.22, 0.45, this.disc.y));
+    const k = smooth(0.05, 0.9, storm);
+    for (const c of cols) {
+      const g = GALEP[c], q = p[c], m = c === 'sun' ? 1 : c === 'amb' || c === 'gnd' ? lerp(0.62, 1, lum) : c === 'horS' ? Math.max(lum, 0.3) : lum;
+      const keep = c === 'horS' ? 0.35 : 0.16; // a little of the true sky shows through at the horizon
+      q.r = lerp(q.r, lerp(g.r * m, q.r, keep), k); q.g = lerp(q.g, lerp(g.g * m, q.g, keep), k); q.b = lerp(q.b, lerp(g.b * m, q.b, keep), k);
+    }
+    p.sunI = lerp(p.sunI, Math.min(p.sunI, 0.75), k);
+    p.fog = lerp(p.fog, 0.0030, k * k);
+
+    // clouds move with the wind, and race when the core runs the clock fast
+    const dd = this.lastDay < 0 ? 0 : Math.abs(state.dayTime - this.lastDay);
+    this.lastDay = state.dayTime;
+    const w = state.wind, wl = Math.hypot(w.x, w.z), wx = wl > 0.01 ? w.x / wl : 1, wz = wl > 0.01 ? w.z / wl : 0;
+    const drift = dt * (0.0012 + 0.0045 * storm) + dd * 2.2;
+    this.cloudX -= wx * drift; this.cloudZ -= wz * drift;
+    this.gust += dt * (5 + 11 * Math.min(1.5, wl));
+    this.flash *= Math.exp(-dt * 7);
+    if (this.flash < 0.004) this.flash = 0;
+    const flick = this.flash * (0.6 + 0.4 * Math.sin(this.time * 71));
+
+    const A = shared.uAtm.value;
+    const set = (s: number, x: number, y: number, z: number, q: number) => { const o = s * 4; A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = q; };
+    const col = (s: number, c: THREE.Color, q: number) => set(s, c.r, c.g, c.b, q);
+    const night = 1 - day, sunI = p.sunI * swap;
+    set(0, dir.x, dir.y, dir.z, night);
+    set(1, p.sun.r * sunI, p.sun.g * sunI, p.sun.b * sunI, storm);
+    col(2, p.hor, p.fog);
+    col(3, p.horS, lerp(1 / 85, 1 / 240, k));
+    col(4, p.mid, state.time);
+    col(5, p.zen, state.tide);
+    col(6, p.lit, lerp(lerp(0.36, 0.22, night), 1, k));
+    col(7, p.shade, flick);
+    set(8, this.cloudX, this.cloudZ, this.gust, Math.max(state.finale, 0) * smooth(0.1, 0.0, day));
+    set(9, this.disc.x, this.disc.y, this.disc.z, smooth(-0.12, 0.0, this.disc.y));
+    set(10, this.moon.x, this.moon.y, this.moon.z, night * smooth(-0.02, 0.1, this.moon.y));
+    for (let q = 0; q < 5; q++) {
+      const l = state.lights[LIGHT_IDS[q]], L = this.lamps[q], cp = Math.cos(l.pitch), pw = flashPattern(q, state.time) * l.lit;
+      this.lampPower[q] = pw;
+      set(11 + q, L.x, L.y, L.z, l.beam * pw * lerp(0.3, 1, Math.max(night, storm * 0.8)));
+      set(16 + q, Math.sin(l.yaw) * cp, Math.sin(l.pitch), Math.cos(l.yaw) * cp, 0.03);
+    }
+    set(21, this.flashPos.x, this.flashPos.y, this.flashPos.z, 0);
+    col(22, p.amb, p.ambI);
+    set(23, wx, wz, state.gust, wl);
+
+    // three's own lights
+    this.sun.color.copy(p.sun);
+    this.sun.intensity = sunI + flick * 1.5;
+    this.hemi.color.copy(p.amb);
+    this.hemi.groundColor.copy(p.gnd);
+    this.hemi.intensity = p.ambI * 1.15 + flick * 2.2;
+    this.sky.sunColor.copy(p.sun).multiplyScalar(sunI);
+    this.sky.fogColor.copy(p.hor);
+
+    // shadow box ahead of the player, snapped to whole texels so edges do not crawl
+    const cam = this.ctx.camera, f = this.tmp;
+    cam.getWorldDirection(f);
+    f.y = 0;
+    if (f.lengthSq() > 1e-4) f.normalize();
+    const tg = this.sun.target.position.copy(state.player.position).addScaledVector(f, this.shadowR * 0.45);
+    const texel = (2 * this.shadowR) / this.sun.shadow.mapSize.x * 4;
+    tg.set(Math.round(tg.x / texel) * texel, Math.round(tg.y / 2) * 2, Math.round(tg.z / texel) * texel);
+    this.sun.position.copy(tg).addScaledVector(dir, 210);
+  }
+}
+
+/** Each keeper's flash, as brightness that never drops below about 45%. */
+export function flashPattern(i: number, t: number): number {
+  const bump = (at: number, w: number, period: number) => {
+    let d = (((t - at) % period) + period) % period;
+    if (d > period / 2) d -= period;
+    return Math.exp(-(d * d) / (w * w));
+  };
+  let v = 0;
+  if (i === 0) v = bump(1, 1.1, 6);
+  else if (i === 1) v = bump(1, 0.35, 8) + bump(2.1, 0.35, 8);
+  else if (i === 2) v = bump(2, 2.2, 10);
+  else if (i === 3) v = bump(1, 0.32, 9) + bump(2, 0.32, 9) + bump(3, 0.32, 9);
+  else v = bump(1.2, 1.0, 8) + bump(3.4, 0.35, 8);
+  return 0.5 + 0.6 * Math.min(1, v);
+}

@@ -7,7 +7,7 @@ import { create } from '../src/audio';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
-function island() {
+function island(quality: Ctx['quality'] = 'high') {
   const events = new EventBus();
   const camera = new THREE.PerspectiveCamera();
   const heightAt = (x: number, z: number) => 60 * (1 - (x * x + z * z) / 300 ** 2);
@@ -21,10 +21,10 @@ function island() {
     chimes: [0, 1, 2, 3].map((i) => { const s = spot(100 + i * 3, -180); return { ...s, top: s.position }; }),
   };
   const world = { sites, heightAt } as unknown as World;
-  const ctx = { camera, seed: 'demo', rng: (n: string) => makeRng('demo', n), quality: 'high', events, world } as unknown as Ctx;
+  const ctx = { camera, seed: 'demo', rng: (n: string) => makeRng('demo', n), quality, events, world } as unknown as Ctx;
   const lights = Object.fromEntries(LIGHT_IDS.map((id) => [id, { lit: 0, yaw: 0, pitch: 0, beam: 0 }])) as GameState['lights'];
   const state: GameState = {
-    time: 0, dayTime: 0.4, storm: 1, wind: V(0.8, 0, 0.6), gust: 0, shelter: 0, lit: 0, total: 5, lights, tide: 0, finale: 0, cinematic: false,
+    time: 0, dayTime: 0.4, storm: 1, wind: V(0.8, 0, 0.6), gust: 0, shelter: 0, lit: 0, total: 5, lights, tide: 0, finale: 0, catching: 0, cinematic: false,
     player: { position: V(0, 3, 285), velocity: V(), yaw: Math.PI, roll: 0, grounded: true, mode: 'walk', gesture: 'none', flame: 0, shield: 0 },
     dog: { position: V(1, 3, 284), mood: 'happy' },
   } as GameState;
@@ -52,16 +52,19 @@ const cues: Record<string, (i: Isle, n: number) => void> = {
   lit: (i, n) => { i.state.lit = n; }, flame: (i, n) => { i.state.player.flame = n; }, shelter: (i, n) => { i.state.shelter = n; },
   inland: (i, n) => { i.state.player.position.set(0, 60 - n / 5, n); i.place(); },
   walk: (i, n) => { i.state.player.velocity.set(0, 0, -n); },
-  glide: (i, n) => { i.state.player.mode = n ? 'glide' : 'walk'; i.state.player.velocity.set(0, 0, -n); i.events.emit('player:glide', { on: n > 0 }); },
+  glide: (i, n) => { if (n) i.state.player.position.y += 40; i.state.player.mode = n ? 'glide' : 'walk'; i.state.player.velocity.set(0, 0, -n); i.events.emit('player:glide', { on: n > 0 }); },
+  catch: (i, n) => { i.state.catching = n; },
+  caught: (i, n) => i.events.emit('beam:caught', { index: n }),
+  climb: (i, n) => { i.state.player.position.copy(i.ctx.world!.sites.lighthouses[n]!.position); i.state.player.gesture = 'kindle'; i.state.cinematic = true; },
   bark: (i) => i.events.emit('dog:bark', { position: HERE(i).add(V(3, 0, -4)), kind: 'alert' }),
 };
 
-interface Script { seconds: number; cues: [at: number, cue: string, n?: number][]; surface?: Surface; music?: number; effects?: number; solo?: string }
+interface Script { seconds: number; cues: [at: number, cue: string, n?: number][]; surface?: Surface; music?: number; effects?: number; solo?: string; quality?: Ctx['quality'] }
 
 /** Render a script faster than real time. Returns 16-bit stereo PCM as base64, and when each game event went out. */
 async function render(script: Script) {
   const rate = 44100, tick = 0.05;
-  const isle = island();
+  const isle = island(script.quality);
   const ac = new OfflineAudioContext(2, Math.ceil(script.seconds * rate), rate);
   const audio = create(isle.ctx, ac);
   audio.setVolume(1, script.music ?? 1, script.effects ?? 1);

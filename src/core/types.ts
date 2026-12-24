@@ -56,6 +56,8 @@ export interface GameState {
   tide: number;
   /** 0..1 strength of the finale: aurora, beams joined, whales. */
   finale: number;
+  /** 0..1 while the player holds a beam on what it should find. */
+  catching: number;
   /** True while a camera scene plays or the title shows; hide nothing, but do not grab attention. */
   cinematic: boolean;
   player: PlayerState;
@@ -98,7 +100,8 @@ export interface DogState {
 
 export interface GameEvents {
   'light:lit': { id: LightId; index: number; position: THREE.Vector3 };
-  'brazier:lit': { index: number; position: THREE.Vector3 };
+  /** `quiet` when a saved game puts back a fire that was already burning. */
+  'brazier:lit': { index: number; position: THREE.Vector3; quiet?: boolean };
   'story:found': { id: string; index: number; position: THREE.Vector3 };
   'shard:found': { index: number; position: THREE.Vector3 };
   'chime:rung': { index: number; position: THREE.Vector3; correct: boolean };

@@ -9,11 +9,12 @@ import * as THREE from 'three';
 export interface FurUniforms {
   uLean: { value: THREE.Vector3 };
   uWet: { value: number };
-  uSnow: { value: number };
+  /** How many shells are drawn; fewer when he is far away. */
+  uLayers: { value: number };
 }
 
 export function furUniforms(): FurUniforms {
-  return { uLean: { value: new THREE.Vector3() }, uWet: { value: 0 }, uSnow: { value: 0 } };
+  return { uLean: { value: new THREE.Vector3() }, uWet: { value: 0 }, uLayers: { value: 1 } };
 }
 
 export function furMaterial(u: FurUniforms, strand = 0.0052, rough = 0.78): THREE.MeshStandardMaterial {
@@ -26,7 +27,7 @@ export function furMaterial(u: FurUniforms, strand = 0.0052, rough = 0.78): THRE
         '#include <common>',
         `#include <common>
         attribute vec4 aFur; // comb direction and length
-        attribute float aShell;
+        uniform float uLayers;
         uniform vec3 uLean;
         uniform float uWet;
         varying vec3 vRest;
@@ -36,6 +37,7 @@ export function furMaterial(u: FurUniforms, strand = 0.0052, rough = 0.78): THRE
       .replace(
         '#include <begin_vertex>',
         `vRest = position;
+        float aShell = float(gl_InstanceID) / uLayers;
         vShell = aShell;
         float len = aFur.w * mix(1.0, 0.5, uWet);
         vLen = len;
@@ -43,8 +45,7 @@ export function furMaterial(u: FurUniforms, strand = 0.0052, rough = 0.78): THRE
         vec3 bend = aFur.xyz * mix(0.75, 1.1, uWet) + uLean;
         vec3 dirn = normalize(objectNormal * (1.15 - 0.45 * h2) + bend * (0.35 + aShell));
         vec3 transformed = position + dirn * len * aShell;`,
-      )
-      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>`);
+      );
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
@@ -84,7 +85,10 @@ export function furMaterial(u: FurUniforms, strand = 0.0052, rough = 0.78): THRE
         }
         float shade = mix(0.42, 1.12, smoothstep(0.0, 0.9, vShell + (1.0 - smoothstep(0.0, 0.012, vLen)) * 0.8));
         shade *= mix(1.0, 0.82 + 0.36 * st.y, fine);
-        diffuseColor.rgb *= shade * mix(1.0, 0.55, uWet);`,
+        diffuseColor.rgb *= shade * mix(1.0, 0.55, uWet);
+        // sun catching the tips of the coat at the edges of the figure
+        float edge = 1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0);
+        diffuseColor.rgb += vec3(0.085, 0.082, 0.095) * edge * edge * (0.25 + vShell) * (1.0 - 0.6 * uWet);`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
@@ -100,9 +104,6 @@ export function shellGeometry(base: THREE.BufferGeometry, layers: number): THREE
   const g = new THREE.InstancedBufferGeometry();
   for (const k of Object.keys(base.attributes)) g.setAttribute(k, base.attributes[k] as THREE.BufferAttribute);
   g.setIndex(base.index);
-  const h = new Float32Array(layers + 1);
-  for (let i = 0; i <= layers; i++) h[i] = i / layers;
-  g.setAttribute('aShell', new THREE.InstancedBufferAttribute(h, 1));
   g.instanceCount = layers + 1;
   return g;
 }

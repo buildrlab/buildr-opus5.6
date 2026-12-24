@@ -93,13 +93,13 @@ export class Ambience {
     const high = 1 / (1 + height / 70);
 
     // Sea. High up it becomes one long breath.
-    const sea = (0.1 + 0.34 * this.coast) * (0.5 + 0.7 * storm) * (0.55 + 0.45 * high);
+    const sea = (0.15 + 0.32 * this.coast) * (0.78 + 0.42 * storm) * (0.55 + 0.45 * high);
     this.set(this.bed('sea', 'surf', 'lowpass', 900, 0.5), sea * quiet, 380 + 5200 * this.coast * high + 500 * storm, pan * 0.4, t, 0.5);
 
     // Wind. Three voices: the body of it, the hiss in the grass, and the note it finds on an edge.
     const blow = clamp01(Math.hypot(state.wind.x, state.wind.z) / 1.4);
     const open = 1 - 0.72 * shelter;
-    const force = clamp01(0.1 + 0.55 * storm + 0.25 * blow + 0.0022 * height + 0.4 * gust * (0.4 + 0.6 * storm)) * open;
+    const force = clamp01(0.17 + 0.48 * storm + 0.25 * blow + 0.0022 * height + 0.4 * gust * (0.4 + 0.6 * storm)) * open;
     const wide = mixer.side(state.wind.x, state.wind.z) * -0.35;
     this.set(this.bed('wind', 'noise', 'bandpass', 300, 0.55), 0.6 * force ** 1.5 * quiet, 190 + 460 * force + 160 * gust, wide, t, 0.3);
     this.set(this.bed('hiss', 'noise', 'highpass', 2600, 0.4), 0.055 * force * quiet, 2100 + 1800 * (1 - gust), -wide, t, 0.3);

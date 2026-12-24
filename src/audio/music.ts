@@ -3,19 +3,20 @@ import type { EventBus } from '../core/events';
 import type { Rng } from '../core/rng';
 import { LIGHT_IDS, type GameState, type Sites } from '../core/types';
 import type { Bank } from './bank';
-import { WHISTLE_LAST } from './dsp';
+import { LAMP_CATCHES, WHISTLE_LAST } from './dsp';
 import type { Mixer } from './mixer';
-import { PARTS, comingHome, crossing, drift, lastRound, remembering, round, type Instrument, type Note, type Part, type Piece } from './score';
+import { PARTS, arrival, comingHome, gathering, landing, crossing, drift, lastRound, remembering, round, soar, type Instrument, type Note, type Part, type Piece } from './score';
 
-/** How each player sits in the mix. `tail` is how long the sound takes to leave when the note stops. */
-const SEATS: Record<'piano' | 'drum' | Part, { gain: number; pan: number; room: number; tail: number; held: boolean }> = {
-  piano: { gain: 0.5, pan: 0, room: 0.42, tail: 0.3, held: false },
-  concertina: { gain: 0.24, pan: -0.32, room: 0.4, tail: 0.07, held: true },
-  harp: { gain: 0.35, pan: 0.36, room: 0.45, tail: 0.5, held: false },
-  cello: { gain: 0.18, pan: -0.14, room: 0.5, tail: 0.13, held: true },
-  glass: { gain: 0.32, pan: 0.5, room: 0.8, tail: 0.6, held: false },
-  voice: { gain: 0.26, pan: 0.1, room: 0.85, tail: 0.2, held: true },
-  drum: { gain: 0.55, pan: 0, room: 0.4, tail: 0.3, held: false },
+/** How each player sits in the mix. `tail` is how long the sound takes to leave when the note
+ * stops; `early` makes up for how slowly bows and voices begin. */
+const SEATS: Record<'piano' | 'drum' | Part, { gain: number; pan: number; room: number; tail: number; held: boolean; early: number }> = {
+  piano: { gain: 0.5, pan: 0, room: 0.42, tail: 0.3, held: false, early: 0 },
+  concertina: { gain: 0.24, pan: -0.32, room: 0.4, tail: 0.07, held: true, early: 0.03 },
+  harp: { gain: 0.35, pan: 0.36, room: 0.45, tail: 0.5, held: false, early: 0 },
+  cello: { gain: 0.18, pan: -0.14, room: 0.5, tail: 0.13, held: true, early: 0.06 },
+  glass: { gain: 0.32, pan: 0.5, room: 0.8, tail: 0.6, held: false, early: 0 },
+  voice: { gain: 0.26, pan: 0.1, room: 0.85, tail: 0.2, held: true, early: 0.1 },
+  drum: { gain: 0.55, pan: 0, room: 0.4, tail: 0.3, held: false, early: 0 },
 };
 type Seat = keyof typeof SEATS;
 
@@ -43,7 +44,10 @@ export class Music {
   private phase: 'play' | 'last' | 'waiting' | 'answered' | 'home' | 'after' = 'play';
   private resolveAt = 0;
   private nudgeAt = 0;
+  private before = 0;
   private quiet = false;
+  /** A lamp has just been lit, so the music may stand in front instead of behind. */
+  private ceremony = false;
   private only: string | undefined;
 
   constructor(private mixer: Mixer, private bank: Bank, private rng: Rng, private events: EventBus, private tune: readonly number[], private sites: Sites | undefined) {
@@ -56,7 +60,7 @@ export class Music {
       bus.gain.value = s.gain;
       send.gain.value = s.room;
       bus.connect(pan).connect(mixer.music);
-      pan.connect(send).connect(mixer.room);
+      pan.connect(send).connect(mixer.musicRoom);
       this.seats.set(name, { bus, send });
     }
     this.rest = ac.currentTime + 7;
@@ -78,9 +82,13 @@ export class Music {
     this.take = undefined;
   }
 
+  /** Where each part last was, so bows and voices can slide from note to note. */
+  private from = new Map<Instrument, { midi: number; end: number }>();
+
   private strike(n: Note, at: number, beat: number) {
     if (n.part === 'far-whistle' || n.part === 'whistle') {
-      this.mixer.play('far-whistle', 0.05 * n.force, { delay: at - this.mixer.ac.currentTime, pan: 0.35, room: 0.55, lowpass: 3200 });
+      if (this.phase === 'home') this.events.emit('whistle:answered', {});
+      this.mixer.play('far-whistle', 0.075 * n.force, { delay: at - this.mixer.ac.currentTime, pan: 0.35, room: 0.55, lowpass: 3200 });
       return;
     }
     const seat = this.seats.get(n.part)!;
@@ -96,6 +104,16 @@ export class Music {
     const src = ac.createBufferSource();
     src.buffer = buffer;
     src.playbackRate.value = rate;
+    const quick = shape.held && n.length * beat < 0.8;
+    if (n.part === 'cello' || n.part === 'voice') {
+      const last = this.from.get(n.part);
+      const leap = last ? n.midi - last.midi : 0;
+      if (last && leap && Math.abs(leap) <= 5 && Math.abs(at - last.end) < 0.15) {
+        src.playbackRate.setValueAtTime(rate * 2 ** ((-leap * 0.4) / 12), at);
+        src.playbackRate.exponentialRampToValueAtTime(rate, at + 0.075);
+      }
+      this.from.set(n.part, { midi: n.midi, end: at + n.length * beat });
+    }
     const tone = ac.createBiquadFilter();
     tone.type = 'lowpass'; tone.Q.value = 0.4;
     tone.frequency.value = 700 + 9500 * n.force ** 1.6;
@@ -104,7 +122,9 @@ export class Music {
     const v = n.force ** 1.35;
     const len = Math.min(n.length * beat, buffer.duration / rate - 0.05);
     const end = at + len;
-    if (shape.held && len > 1) {
+    // A quick note starts part-way into its own beginning, or it would be over before it spoke.
+    if (quick) { g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v, at + 0.05); }
+    else if (shape.held && len > 1) {
       g.gain.setValueAtTime(v * 0.78, at);
       g.gain.linearRampToValueAtTime(v, at + len * 0.45);
       g.gain.linearRampToValueAtTime(v * 0.8, end);
@@ -113,7 +133,7 @@ export class Music {
     src.connect(tone).connect(g).connect(fade).connect(seat.bus);
     this.sounding.add(fade);
     src.onended = () => { fade.disconnect(); this.sounding.delete(fade); };
-    src.start(at);
+    src.start(at, quick ? 0.11 : 0);
     src.stop(end + shape.tail * 7);
   }
 
@@ -125,6 +145,7 @@ export class Music {
   private choose(): Piece {
     const { rng } = this;
     const n = this.turn++;
+    this.ceremony = false;
     if (this.lit === 0) return remembering(rng, n);
     const parts = this.parts();
     // The newest arrival leads first, then they take turns, and now and then the piano has it to itself.
@@ -132,7 +153,7 @@ export class Music {
     order.push('piano');
     const lead = order[Math.floor(n / 2) % order.length]!;
     const fullness = Math.min(1, 0.25 + this.lit * 0.15) * (1 - 0.45 * this.storm) * (0.75 + 0.35 * rng());
-    const plan = { parts: this.some(parts, lead, fullness), lead, fullness, bpm: 66 + 4 * rng(), home: this.phase === 'after' };
+    const plan = { parts: this.some(parts, lead, fullness), lead, fullness, dressed: 0.4, bpm: 66 + 4 * rng(), home: this.phase === 'after' };
     if (n % 2 === 1) return drift({ ...plan, bpm: 58 }, rng);
     if (this.lit >= 2 && n % 4 === 2) return crossing({ ...plan, bpm: 63 }, rng);
     const piece = round(plan, rng);
@@ -149,18 +170,46 @@ export class Music {
     this.lit = Math.max(this.lit, index + 1);
     if (this.busy) return;
     this.fade(2);
-    this.turn = 0;
+    this.turn = 1;
+    this.ceremony = true;
     const now = this.mixer.ac.currentTime;
-    if (index >= PARTS.length - 1) {
-      // The last keeper hums the first line by herself. The rest is being saved.
-      const alone = round({ parts: ['voice'], lead: 'voice', fullness: 0, bpm: 60 }, this.rng);
-      alone.notes = alone.notes.filter((n) => n.at < 12);
-      alone.length = 16; alone.gap = undefined;
-      this.begin(alone, now + 4.5);
-      this.quiet = true;
+    this.begin(arrival(index, this.rng), now + LAMP_CATCHES);
+    // After the last lamp nothing plays until everybody does.
+    this.quiet = index === PARTS.length - 1;
+  }
+
+  private flying = false;
+  private landedAt = -1e9;
+
+  /** Off the gallery and into the air: the music goes too. A hop off a wall does not count. */
+  onGlide(on: boolean, height: number) {
+    const now = this.mixer.ac.currentTime;
+    if (on) {
+      if (this.lit === 0 || this.busy || this.quiet || height < 12 || now - this.landedAt < 5) return;
+      this.fade(1);
+      this.ceremony = true;
+      this.flying = true;
+      this.begin(soar({ parts: this.parts(), lead: PARTS[this.lit - 1]!, fullness: 1, bpm: 88 }, this.rng), now + 0.35);
+    } else if (this.flying) {
+      this.flying = false;
+      this.landedAt = now;
+      this.fade(3);
+      this.begin(landing(this.parts(), this.rng), now + 0.25);
+    }
+  }
+
+  /** A beam has found its mark. */
+  onCaught(index: number) {
+    if (this.busy) return;
+    const now = this.mixer.ac.currentTime + 0.02;
+    if (this.lit < PARTS.length - 1) {
+      // Out on a gallery: whoever is here plays the open chord the tune starts from.
+      for (const n of gathering(3)) if (n.part === 'piano' || this.parts().includes(n.part as Part)) this.strike({ ...n, length: 3.5, force: n.force * 0.85 }, now + n.at, 1);
+      this.strike({ at: 0, part: 'piano', midi: 57, length: 4, force: 0.45 }, now + 0.1, 1);
       return;
     }
-    this.begin(round({ parts: this.parts(), lead: PARTS[index]!, fullness: 0.3 + 0.17 * index, bpm: 68 }, this.rng), now + 3.2);
+    if (!this.quiet) { this.fade(3); this.quiet = true; }
+    for (const n of gathering(Math.min(3, index))) this.strike(n, now + n.at, 1);
   }
 
   onLastRound() {
@@ -193,9 +242,47 @@ export class Music {
     this.events.emit('whistle:answered', {});
   }
 
+  private tone: { level: GainNode; voices: OscillatorNode[] } | undefined;
+  private reaching = 0;
+
+  /** A wet finger on the rim of a glass, rising while the beam is held on its mark. 0..1 */
+  reach(amount: number) {
+    if (amount === this.reaching && amount === 0) return;
+    this.reaching = amount;
+    const { ac } = this.mixer;
+    if (!this.tone) {
+      const level = ac.createGain();
+      level.gain.value = 0;
+      level.connect(this.mixer.music);
+      level.connect(this.mixer.musicRoom);
+      const voices = [1, 1.5, 2.004].map((ratio, i) => {
+        const o = ac.createOscillator();
+        const g = ac.createGain();
+        o.frequency.value = 146.8 * ratio;
+        g.gain.value = [0.6, 0.35, 0.4][i]!;
+        o.connect(g).connect(level);
+        o.start();
+        return o;
+      });
+      this.tone = { level, voices };
+    }
+    const t = ac.currentTime;
+    this.tone.level.gain.setTargetAtTime(0.075 * amount ** 0.8, t, amount ? 0.06 : 0.25);
+    // Up an octave, D to D, so it arrives where the chord begins.
+    if (amount > 0) this.tone.voices.forEach((o, i) => o.frequency.setTargetAtTime(146.8 * [1, 1.5, 2.004][i]! * 2 ** amount, t, 0.05));
+  }
+
   /** Every frame. */
   update(state: GameState) {
     const now = this.mixer.ac.currentTime;
+    // The game was paused: pick the music up where it stopped.
+    const missed = now - this.before - 0.3;
+    if (this.before && missed > 0) {
+      if (this.take) this.take.start += missed;
+      this.rest += missed; this.nudgeAt += missed;
+    }
+    this.before = now;
+    this.reach(state.catching);
     this.storm = state.storm;
     if (this.phase === 'play' || this.phase === 'after') this.lit = Math.max(this.lit, Math.min(PARTS.length, state.lit));
 
@@ -209,7 +296,8 @@ export class Music {
         if (at > now + LOOKAHEAD) break;
         t.next++;
         if (at < now - 0.2) continue;
-        this.strike(n, Math.max(now + 0.005, at + (n.at === 0 ? 0 : (this.rng() - 0.4) * 0.018)), t.beat);
+        const early = n.part in SEATS ? SEATS[n.part as Seat].early : 0;
+        this.strike(n, Math.max(now + 0.005, at - early + (n.at === 0 ? 0 : (this.rng() - 0.4) * 0.018)), t.beat);
       }
       if (now > t.start + t.piece.length * t.beat) {
         this.take = undefined;
@@ -226,7 +314,7 @@ export class Music {
   /** Ten times a second: lean toward the lighthouse you are standing at, and make room for the stones. */
   balance(state: GameState, time: number) {
     const { sites } = this;
-    let level = 1 - 0.22 * state.storm;
+    let level = (1 - 0.1 * state.storm) * (this.flying ? 0.84 : this.ceremony || state.lit === 0 ? 1 : 0.76);
     this.holding = false;
     if (this.busy) level = 1;
     else if (sites) {

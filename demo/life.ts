@@ -115,6 +115,7 @@ const state: GameState = {
   tide: 0,
   finale: 0,
   cinematic: false,
+  catching: 0,
   player: {
     position: new THREE.Vector3(),
     velocity: new THREE.Vector3(),

@@ -26,8 +26,8 @@ export const KEEPER_BONES: BoneDef[] = [
   ...side(-1),
 ];
 
-const OIL = new THREE.Color(0xe0a018);
-const OIL_DARK = new THREE.Color(0xb87a12);
+const OIL = new THREE.Color(0xf2ab0c);
+const OIL_DARK = new THREE.Color(0xc07608);
 const BOOT = new THREE.Color(0x20302c);
 const BOOT_TOP = new THREE.Color(0xc9bfa4);
 const TROUSER = new THREE.Color(0x2b3a4c);
@@ -99,9 +99,6 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   pair('boot', 'knee', [0.098, 0.37, -0.002], [0.098, 0.13, -0.02], 0.07, 0.054, 0.012);
   pair('boot', 'ankle', [0.098, 0.085, -0.032], [0.1, 0.055, 0.06], 0.056, 0.05, 0.03);
   pair('boot', 'toe', [0.101, 0.05, 0.085], [0.103, 0.045, 0.13], 0.05, 0.044, 0.02, { squash: [{ n: [0, 1, 0], s: 0.85 }] });
-  // Satchel strap goes across the chest
-  add('strap', 'chest', [-0.115, 1.385, 0.028], [0.01, 1.24, 0.108], 0.019, 0.019, 0.006, { soft: 0.05 });
-  add('strap', 'spine', [0.01, 1.24, 0.108], [0.135, 1.05, 0.062], 0.019, 0.019, 0.006, { soft: 0.05 });
   add('belt', 'hips', [0, 1.005, -0.005], [0, 1.02, -0.005], 0.158, 0.158, 0.006, { squash: [{ n: [0, 0, 1], s: 0.74 }] });
 
   const cell = quality === 'high' ? 0.0135 : quality === 'medium' ? 0.0165 : 0.023;
@@ -130,6 +127,15 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   mesh.castShadow = mesh.receiveShadow = quality !== 'low';
   mesh.bind(rig.skeleton, new THREE.Matrix4());
   root.add(mesh);
+
+  // Satchel strap: a leather ribbon over the right shoulder to the left hip
+  const strapMesh = new THREE.SkinnedMesh(
+    keep(strap(id('chest'), id('spine'), id('hips'))),
+    keep(new THREE.MeshStandardMaterial({ color: LEATHER, roughness: 0.75, side: THREE.DoubleSide })),
+  );
+  strapMesh.frustumCulled = false;
+  strapMesh.bind(rig.skeleton, new THREE.Matrix4());
+  root.add(strapMesh);
 
   const std = (color: THREE.ColorRepresentation, roughness = 0.8, extra = {}) =>
     keep(new THREE.MeshStandardMaterial({ color, roughness, ...extra }));
@@ -275,6 +281,38 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   };
 }
 
+function strap(chest: number, spine: number, hips: number): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const si: number[] = [];
+  const sw: number[] = [];
+  const idx: number[] = [];
+  const N = 36;
+  for (let i = 0; i <= N; i++) {
+    // only the front half; the cape hides the rest
+    const a = -0.3 + (i / N) * (Math.PI + 0.6);
+    const t = (1 - Math.cos(a)) / 2;
+    const y = 1.447 - t * 0.44;
+    // hug the trunk: narrow at the neck, round at the ribs
+    const z = Math.sin(a) * (0.128 + 0.018 * Math.sin(t * Math.PI)) - 0.008;
+    const x = -0.085 + t * 0.262;
+    for (const w of [-1, 1]) {
+      pos.push(x + w * 0.016, y + w * 0.012, z);
+      const c = smooth(1.12, 1.26, y);
+      const h = 1 - smooth(0.98, 1.1, y);
+      si.push(chest, spine, hips, 0);
+      sw.push(c, Math.max(0, 1 - c - h), h, 0);
+    }
+    if (i < N) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 function paint(geo: THREE.BufferGeometry, prims: Prim[], tags: string[]) {
   const p = geo.attributes.position;
   const n = geo.attributes.normal;
@@ -317,14 +355,13 @@ function paint(geo: THREE.BufferGeometry, prims: Prim[], tags: string[]) {
       case 'scarf':
         col.copy(KNIT).multiplyScalar(0.88 + 0.12 * Math.sin(y * 420));
         break;
-      case 'strap':
-        col.copy(LEATHER);
-        break;
       case 'face':
         col.copy(OIL_DARK).multiplyScalar(0.45);
         break;
       default:
         col.copy(OIL);
+        // a pale piping round the hood, so the head reads against dark ground
+        if (tag === 'hood' && z > 0.085 && Math.hypot(x, (y - 1.577) * 0.95) < 0.118) col.setHex(0xffe2a0);
         // a seam down the middle of the hood and back
         if (z < 0 && Math.abs(x) < 0.0065) col.multiplyScalar(0.72);
     }

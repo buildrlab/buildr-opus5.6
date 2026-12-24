@@ -41,7 +41,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
 
   const dogModel = buildDog(ctx.quality);
   const dog: DogMotion = new DogMotion(dogModel, (x, z) => floorAt(x, z, dog.position.y), ctx.rng('dog-body'));
-  object.add(dogModel.root);
+  object.add(dogModel.root, dogModel.bibMesh);
   const nav = new Nav(world);
   const mind = new DogBrain(ctx, dog, nav);
 
@@ -61,7 +61,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
     bits.throw(v, 0, 1.2, 0, 4.6, 0.011, WATER, dog.position.y, 0.6);
   };
 
-  const wild = new Wild(ctx, world, splash);
+  const wild = new Wild(ctx, world);
   object.add(wild.object);
   ctx.scene.add(object);
 
@@ -126,6 +126,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
 
       mind.update(dt, st);
       dog.update(dt);
+      dogModel.detail(ctx.camera.position.distanceTo(dog.headWorld));
       bits.update(dt);
       wild.update(dt, st, mind);
 

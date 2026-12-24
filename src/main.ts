@@ -38,7 +38,7 @@ function newState(): GameState {
   return {
     time: 0, dayTime: 0.222, storm: 0.95, wind: new THREE.Vector3(), gust: 0, shelter: 0, lit: 0, total: 5,
     lights: Object.fromEntries(LIGHT_IDS.map((id) => [id, light()])) as Record<LightId, LightState>,
-    tide: 0, finale: 0, cinematic: true,
+    tide: 0, finale: 0, catching: 0, cinematic: true,
     player: {
       position: new THREE.Vector3(), velocity: new THREE.Vector3(), yaw: 0, roll: 0, grounded: true, mode: 'walk',
       gesture: 'none', flame: 0, shield: 0,

@@ -1,0 +1,99 @@
+import * as THREE from 'three';
+import { ATM, LAND } from './glsl';
+import { shared } from './atmosphere';
+import { CLOUDMAP, type CloudMap } from './clouds';
+
+const frag = /* glsl */ `
+${ATM}
+${LAND}
+${CLOUDMAP}
+varying vec3 vDir;
+float h31(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+vec3 stars(vec3 d) {
+  vec3 c = vec3(0.0);
+  for (int k = 0; k < 2; k++) {
+    float sc = k == 0 ? 90.0 : 170.0;
+    vec3 p = d * sc, id = floor(p), f = fract(p) - 0.5;
+    float r = h31(id + float(k) * 7.0);
+    if (r > 0.965) {
+      vec3 o = (vec3(h31(id + 3.1), h31(id + 5.7), h31(id + 9.2)) - 0.5) * 0.6;
+      float s = exp(-dot(f - o, f - o) * (k == 0 ? 90.0 : 60.0));
+      float tw = 0.75 + 0.25 * sin(aTime * (2.0 + r * 40.0) + r * 900.0);
+      c += mix(vec3(0.7, 0.82, 1.0), vec3(1.0, 0.86, 0.7), h31(id + 1.7)) * s * tw * (k == 0 ? 1.6 : 0.7) * (0.4 + 3.0 * fract(r * 311.0));
+    }
+  }
+  // the Milky Way, a soft brushed band
+  float band = exp(-pow(dot(d, normalize(vec3(0.55, 0.35, -0.76))) * 4.2, 2.0));
+  vec2 q = d.xz / (abs(d.y) + 0.4);
+  float n = texture2D(tNoise, q * 0.35).r * texture2D(tNoise, q * 1.1 + 0.2).r;
+  c += vec3(0.20, 0.27, 0.45) * band * smoothstep(0.10, 0.55, n) * 0.9;
+  return c;
+}
+vec3 aurora(vec3 d) {
+  vec3 sum = vec3(0.0);
+  float jit = h31(vec3(gl_FragCoord.xy, 1.0));
+  for (int i = 0; i < 22; i++) {
+    float h = 0.7 + (float(i) + jit) * 0.075;
+    vec3 p = d * (h / (d.y + 0.10));
+    float t = aTime * 0.012;
+    float w = texture2D(tNoise, p.xz * 0.045 + vec2(t, -t * 0.6)).r - 0.5;
+    float ribbon = texture2D(tNoise, vec2(p.x * 0.05 + w * 0.8 + t * 0.4, p.z * 0.11 + w * 1.3)).r;
+    float line = exp(-pow((ribbon - 0.5) * 26.0, 2.0));
+    float rays = 0.55 + 0.9 * texture2D(tNoise, vec2(p.x * 0.6 + w * 6.0, p.z * 0.6) + t).a;
+    float e = float(i) / 21.0;
+    vec3 c = mix(vec3(0.10, 1.0, 0.52), mix(vec3(0.16, 0.55, 1.0), vec3(0.85, 0.25, 0.9), smoothstep(0.5, 1.0, e)), smoothstep(0.15, 0.6, e));
+    sum += c * line * rays * exp(-e * 2.4) * smoothstep(0.0, 0.08, e + 0.03);
+  }
+  return sum * 0.20 * smoothstep(0.03, 0.30, d.y);
+}
+void main() {
+  vec3 d = normalize(vDir);
+  vec3 air = skAir(d);
+  vec3 c = air;
+  float clear = 1.0;
+  if (d.y > -0.02) {
+    vec4 cl = skCloudAt(d, 0.022);
+    clear = 1.0 - cl.a;
+    if (aNight > 0.02) c += stars(d) * aNight * (1.0 - smoothstep(0.2, 0.7, aStorm)) * smoothstep(0.0, 0.22, d.y);
+    // high mares' tails
+    vec2 q = d.xz / (d.y + 0.22);
+    float bend = texture2D(tNoise, q * 0.05 + 0.6).r - 0.5;
+    vec2 cq = vec2(q.x * 0.9 + q.y * 0.44, q.y * 0.9 - q.x * 0.44) + bend * vec2(0.15, 0.5);
+    float ci = texture2D(tNoise, cq * vec2(0.13, 0.20) + aCloudOff * 0.12).b * texture2D(tNoise, q * 0.12 + 0.3).r;
+    c = mix(c, mix(aCloudLit, air, 0.35), smoothstep(0.26, 0.50, ci) * 0.20 * smoothstep(0.02, 0.25, d.y) * (1.0 - aStorm));
+    float sd = dot(d, aDiscDir), md = dot(d, aMoonDir);
+    c += aHorizonSun * smoothstep(0.99955, 0.99985, sd) * 16.0 * aDisc * smoothstep(-0.012, 0.0, d.y);
+    c += vec3(0.85, 0.93, 1.0) * smoothstep(0.99962, 0.99978, md) * (1.5 + 1.2 * texture2D(tNoise, d.xy * 9.0).r) * aMoon;
+    if (aAurora > 0.01) c += aurora(d) * aAurora;
+    c = c * clear + cl.rgb;
+    // lightning inside the cloud, brightest where it struck
+    if (aFlash > 0.0) {
+      vec3 fd = normalize(aFlashPos - cameraPosition);
+      float fl = pow(max(dot(normalize(d.xz + 1e-4), normalize(fd.xz + 1e-3)), 0.0), 5.0);
+      float bl = texture2D(tNoise, d.xz / (d.y + 0.3) * 0.5).g;
+      c += vec3(0.62, 0.74, 1.0) * aFlash * (0.10 + 1.7 * fl * bl) * cl.a;
+    }
+  }
+  // below the horizon the dome only ever shows through haze
+  gl_FragColor = vec4(c, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+export class Sky {
+  readonly object: THREE.Mesh;
+  constructor(clouds: CloudMap['uniforms']) {
+    const m = new THREE.ShaderMaterial({
+      uniforms: { ...shared, ...clouds },
+      vertexShader: /* glsl */ `varying vec3 vDir; void main() {
+        vDir = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }`,
+      fragmentShader: frag, side: THREE.BackSide, depthWrite: false, fog: false,
+    });
+    this.object = new THREE.Mesh(new THREE.IcosahedronGeometry(100, 4), m);
+    this.object.frustumCulled = false;
+    this.object.renderOrder = 5; // after solid things, so hidden sky costs nothing
+    this.object.matrixAutoUpdate = false;
+    this.object.name = 'sky';
+  }
+  dispose() { this.object.geometry.dispose(); (this.object.material as THREE.Material).dispose(); }
+}

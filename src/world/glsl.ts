@@ -1,0 +1,117 @@
+/** GLSL shared by everything in the world: the air, the sky, sunlight on the land and the beams. */
+export const ATM_SLOTS = 24;
+
+/** Slots of the packed uniform array `uAtm` (see atmosphere.ts, which fills it). */
+export const ATM = /* glsl */ `
+#ifndef SK_ATM
+#define SK_ATM
+uniform vec4 uAtm[${ATM_SLOTS}];
+#define aSunDir uAtm[0].xyz
+#define aNight uAtm[0].w
+#define aSunCol uAtm[1].rgb
+#define aStorm uAtm[1].w
+#define aHorizon uAtm[2].rgb
+#define aFogDen uAtm[2].w
+#define aHorizonSun uAtm[3].rgb
+#define aFogH uAtm[3].w
+#define aMid uAtm[4].rgb
+#define aTime uAtm[4].w
+#define aZenith uAtm[5].rgb
+#define aTide uAtm[5].w
+#define aCloudLit uAtm[6].rgb
+#define aCover uAtm[6].w
+#define aCloudShade uAtm[7].rgb
+#define aFlash uAtm[7].w
+#define aCloudOff uAtm[8].xy
+#define aGustOff uAtm[8].z
+#define aAurora uAtm[8].w
+#define aDiscDir uAtm[9].xyz
+#define aDisc uAtm[9].w
+#define aMoonDir uAtm[10].xyz
+#define aMoon uAtm[10].w
+#define aBeamPos(i) uAtm[11 + i]
+#define aBeamDir(i) uAtm[16 + i]
+#define aFlashPos uAtm[21].xyz
+#define aAmbSky uAtm[22].rgb
+#define aWindDir uAtm[23].xy
+#define aGust uAtm[23].z
+#define aWindPow uAtm[23].w
+
+/** Sky without clouds or discs. Also the colour of the haze when y is near 0. */
+vec3 skAir(vec3 d) {
+  vec2 sxz = normalize(aDiscDir.xz + 1e-4), dxz = normalize(d.xz + 1e-5);
+  float toward = dot(sxz, dxz) * 0.5 + 0.5;
+  float low = 1.0 - smoothstep(-0.05, 0.42, aDiscDir.y);
+  float s = pow(toward, mix(2.2, 5.0, low));
+  float h = max(d.y, 0.0);
+  vec3 hor = mix(aHorizon, aHorizonSun, s);
+  vec3 c = mix(hor, aMid, smoothstep(0.0, 0.26 + 0.34 * aStorm, h + (1.0 - s) * 0.03 * (1.0 - aStorm)));
+  c = mix(c, aZenith, smoothstep(0.12 + 0.2 * aStorm, 0.78 + 0.2 * aStorm, h));
+  float sd = max(dot(d, aDiscDir), 0.0);
+  c += aHorizonSun * aDisc * (0.22 * pow(sd, 6.0) + 0.55 * pow(sd, 48.0)) * (1.0 - 0.8 * aStorm);
+  float md = max(dot(d, aMoonDir), 0.0);
+  c += vec3(0.32, 0.45, 0.7) * aMoon * (0.10 * pow(md, 10.0) + 0.35 * pow(md, 90.0)) * (1.0 - 0.7 * aStorm);
+  return c;
+}
+
+/** Haze between camera and p. xyz colour, w how much of it (0..1). */
+vec4 skHaze(vec3 cam, vec3 p) {
+  vec3 v = p - cam;
+  float L = length(v);
+  vec3 d = v / max(L, 1e-3);
+  float k = aFogH;
+  float y0 = max(cam.y, 0.0), dy = d.y * k;
+  float t = abs(dy * L) < 1e-3 ? L : (1.0 - exp(-clamp(dy * L, -40.0, 40.0))) / dy;
+  float od = aFogDen * exp(-y0 * k) * max(t, 0.0);
+  // the first stretch stays clean so the player and the dog keep their colour
+  od *= smoothstep(6.0, 90.0, L) * 0.85 + 0.15;
+  float f = 1.0 - exp(-od);
+  vec3 c = skAir(normalize(vec3(d.x, clamp(d.y, 0.0, 0.10) * 0.5, d.z)));
+  c += vec3(0.55, 0.62, 0.8) * aFlash * 0.5;
+  return vec4(c, min(f, 0.985));
+}
+#endif
+`;
+
+/** Needs ATM first. Sun reaching a point: mountain shadow map times drifting cloud shadow. */
+export const LAND = /* glsl */ `
+#ifndef SK_LAND
+#define SK_LAND
+uniform sampler2D tSunMap;
+uniform sampler2D tNoise;
+#define SK_SIZE 1536.0
+vec2 skUV(vec2 xz) { return xz / SK_SIZE + 0.5; }
+float skCloudShadow(vec2 xz) {
+  vec2 q = xz / 1500.0 + aCloudOff * 1.8;
+  float n = texture2D(tNoise, q).r * 0.7 + texture2D(tNoise, q * 2.7 + 0.3).r * 0.3;
+  return 1.0 - smoothstep(0.62 - aCover * 0.35, 0.80 - aCover * 0.22, n) * mix(0.62, 0.4, aStorm);
+}
+float skSunAt(vec3 p) {
+  vec2 uv = skUV(p.xz);
+  // r: height the mountains' shadow reaches here, g: how far away its edge was cast
+  vec2 s = texture2D(tSunMap, uv).rg;
+  float m = smoothstep(-0.8 - s.g * 0.035, 0.6, p.y - s.r);
+  vec2 e = abs(uv - 0.5);
+  m = mix(m, 1.0, smoothstep(0.47, 0.5, max(e.x, e.y)));
+  return m * skCloudShadow(p.xz);
+}
+/** Light from the lighthouse beams falling on a point */
+vec3 skBeams(vec3 p, vec3 n) {
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < 5; i++) {
+    vec4 b = aBeamPos(i), q = aBeamDir(i);
+    if (b.w < 0.01) continue;
+    vec3 v = p - b.xyz;
+    float along = dot(v, q.xyz);
+    if (along < 1.0) continue;
+    float r = length(v - q.xyz * along), w = 1.6 + along * q.w;
+    float a = 1.0 - smoothstep(0.25 * w, 1.15 * w, r);
+    if (a <= 0.0) continue;
+    vec3 l = -v / max(length(v), 0.1);
+    float nl = 0.35 + 0.65 * max(dot(n, l), 0.0);
+    sum += vec3(1.0, 0.80, 0.48) * a * nl * b.w * (5.0 / (1.0 + along * 0.006));
+  }
+  return sum;
+}
+#endif
+`;

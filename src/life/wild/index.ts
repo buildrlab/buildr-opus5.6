@@ -4,18 +4,25 @@ import type { Biome, Ctx, GameState, World } from '../../core/types';
 import type { Rng } from '../../core/rng';
 import type { DogBrain } from '../dog/brain';
 import { Flock } from './birds';
+import { Dolphins, Hares, Seals, Sheep, Whales } from './herds';
+import { Spray } from './spray';
 
 export class Wild {
   readonly object = new THREE.Group();
   readonly flocks: Flock[] = [];
   private returns: number[] = [];
+  readonly sheep: Sheep;
+  readonly seals: Seals;
+  readonly hares: Hares;
+  readonly dolphins: Dolphins;
+  readonly whales: Whales;
+  readonly spray: Spray;
   private noticeT = 4;
   private off: (() => void)[] = [];
 
   constructor(
     private ctx: Ctx,
     private world: World,
-    splash: (at: THREE.Vector3, n: number, up: number, sea: number) => void,
   ) {
     const k = ctx.quality === 'high' ? 1 : ctx.quality === 'medium' ? 0.7 : 0.4;
     const S = world.sites;
@@ -28,7 +35,7 @@ export class Wild {
       opt: ConstructorParameters<typeof Flock>[4],
     ) => {
       const f = new Flock(ctx, sp, homes, ctx.rng('flock-' + sp + this.flocks.length), opt);
-      f.onSplash = (at) => splash(at, 14, 3.4, -9);
+      f.onSplash = (at) => this.spray.splash(at, at.y + 0.5, 2.2);
       this.flocks.push(f);
       this.returns.push(lit);
       this.object.add(f.mesh);
@@ -63,6 +70,20 @@ export class Wild {
       { fly: 0.25, low: -12, high: 8, radius: [22, 60] },
     );
     flock('gannet', this.around(cliff.position, Math.round(20 * k)), 3, { fly: 1, low: 6, high: 34, radius: [35, 110] });
+    this.spray = new Spray(ctx.rng('spray'));
+    const moor = S.lighthouses[1].position;
+    const flocks = ctx.quality === 'low' ? 3 : 5;
+    const pasture = [
+      ...this.spots(rng, moor, 28, 120, 2, ['meadow', 'moor']),
+      ...this.spots(rng, moor, 60, 330, flocks - 2, ['meadow', 'moor']),
+    ];
+    this.sheep = new Sheep(ctx, world, pasture, ctx.quality === 'high' ? 9 : 6, ctx.rng('sheep'));
+    this.seals = new Seals(ctx, world, this.shore(rng, beach, Math.round(10 * k) + 3), ctx.rng('seals'), this.spray);
+    this.hares = new Hares(ctx, world, this.spots(rng, moor, 14, 220, Math.round(14 * k), ['meadow', 'moor']), ctx.rng('hares'));
+    this.dolphins = new Dolphins(ctx, this.deep(S.lighthouses[3].position, 2, 45, 6), ctx.rng('dolphins'), this.spray);
+    this.whales = new Whales(ctx, this.deep(S.lighthouses[4].position, 5, 90, 10), ctx.rng('whales'), this.spray);
+    for (const h of [this.sheep, this.seals, this.hares, this.dolphins, this.whales]) this.object.add(h.mesh);
+    this.object.add(this.spray.mesh);
     this.off.push(
       ctx.events.on('light:lit', () => this.flocks.forEach((f) => f.rise())),
       ctx.events.on('whistle:answered', () => this.flocks.forEach((f) => f.rise())),
@@ -72,6 +93,49 @@ export class Wild {
 
   private around(c: THREE.Vector3, n: number): THREE.Vector3[] {
     return Array.from({ length: n }, () => c.clone());
+  }
+  /** Places at the water's edge, with the way to the sea. */
+  private shore(rng: Rng, c: THREE.Vector3, n: number): { at: THREE.Vector3; sea: number }[] {
+    const out: { at: THREE.Vector3; sea: number }[] = [];
+    const h = this.world.heightAt;
+    for (let i = 0; i < n * 160 && out.length < n; i++) {
+      const a = rng() * Math.PI * 2;
+      const r = 26 + rng() * 120;
+      const x = c.x + Math.sin(a) * r;
+      const z = c.z + Math.cos(a) * r;
+      const y = h(x, z);
+      if (y < 0.25 || y > 1.3) continue;
+      const gx = h(x + 2, z) - h(x - 2, z);
+      const gz = h(x, z + 2) - h(x, z - 2);
+      if (Math.hypot(gx, gz) > 1.6) continue;
+      const sea = Math.atan2(-gx, -gz);
+      if (h(x + Math.sin(sea) * 16, z + Math.cos(sea) * 16) > -0.7) continue;
+      if (out.some((o) => Math.hypot(o.at.x - x, o.at.z - z) < 2.6)) continue;
+      out.push({ at: new THREE.Vector3(x, y, z), sea });
+    }
+    return out;
+  }
+  /** The nearest pools of deep water to a place, spread round it. */
+  private deep(c: THREE.Vector3, n: number, room: number, depth: number): THREE.Vector3[] {
+    const out: { p: THREE.Vector3; d: number }[] = [];
+    const h = this.world.heightAt;
+    for (let i = 0; i < 40; i++) {
+      const a = (i / 40) * Math.PI * 2;
+      for (let r = 30; r < 900; r += 12) {
+        const x = c.x + Math.sin(a) * r;
+        const z = c.z + Math.cos(a) * r;
+        if (h(x, z) > -depth) continue;
+        let open = true;
+        for (let k = 0; k < 8 && open; k++) open = h(x + Math.sin(k * 0.785) * room * 0.7, z + Math.cos(k * 0.785) * room * 0.7) < -3;
+        if (!open) continue;
+        out.push({ p: new THREE.Vector3(x, 0, z), d: r });
+        break;
+      }
+    }
+    out.sort((a, b) => a.d - b.d);
+    const pick: THREE.Vector3[] = [];
+    for (const o of out) if (pick.length < n && pick.every((q) => q.distanceTo(o.p) > room * 1.6)) pick.push(o.p);
+    return pick;
   }
   /** Seeded resting places on suitable ground. */
   private spots(rng: Rng, c: THREE.Vector3, r0: number, r1: number, n: number, on: Biome[]): THREE.Vector3[] {
@@ -95,6 +159,18 @@ export class Wild {
       this.flocks[i].target = st.lit >= this.returns[i] ? 1 : 0;
       this.flocks[i].update(dt, st, this.world);
     }
+    this.seals.target = st.lit >= 1 ? 1 : 0;
+    this.sheep.target = this.hares.target = st.lit >= 2 ? 1 : 0;
+    this.dolphins.target = st.lit >= 4 ? 1 : 0;
+    this.whales.target = st.finale > 0.15 ? 1 : 0;
+    const day = st.dayTime % 1;
+    this.spray.light(0.28 + 0.62 * Math.max(0, Math.sin((day - 0.2) * Math.PI * 1.66)) * (day > 0.2 && day < 0.8 ? 1 : 0));
+    this.seals.update(dt, st);
+    this.sheep.update(dt, st);
+    this.hares.update(dt, st);
+    this.dolphins.update(dt, st);
+    this.whales.update(dt, st);
+    this.spray.update(dt, st.wind.x, st.wind.z);
     // Something for the dog to notice.
     this.noticeT -= dt;
     if (this.noticeT < 0) {
@@ -118,5 +194,6 @@ export class Wild {
   dispose() {
     for (const f of this.off) f();
     for (const f of this.flocks) f.dispose();
+    for (const h of [this.sheep, this.seals, this.hares, this.dolphins, this.whales, this.spray]) h.dispose();
   }
 }

@@ -164,7 +164,7 @@ export function birdGeometry(sp: Species): THREE.BufferGeometry {
   const c = new THREE.Color();
   const s = sculpt(
     L.prims,
-    { x: evenAxis(-0.13, 0.13, L.cell), y: evenAxis(-0.13, 0.16, L.cell), z: evenAxis(-0.28, 0.52, L.cell) },
+    { x: evenAxis(-0.13, 0.13, L.cell * 1.3), y: evenAxis(-0.13, 0.16, L.cell * 1.2), z: evenAxis(-0.28, 0.52, L.cell * 1.3) },
     [-1, 0, 1],
   );
   for (let i = 0; i < s.count; i++) {
@@ -360,6 +360,8 @@ const q = new THREE.Quaternion();
 const e = new THREE.Euler(0, 0, 0, 'YXZ');
 const sc = new THREE.Vector3();
 const m4 = new THREE.Matrix4();
+const frustum = new THREE.Frustum();
+const ball = new THREE.Sphere(new THREE.Vector3(), 1.2);
 
 export class Flock {
   readonly mesh: THREE.InstancedMesh;
@@ -378,6 +380,8 @@ export class Flock {
   /** Everything up, all at once. */
   private alarm = 0;
   private drop: number;
+  /** Past this they are smaller than a pixel. */
+  private far: number;
 
   constructor(
     private ctx: Ctx,
@@ -397,6 +401,7 @@ export class Flock {
     this.mesh.frustumCulled = false;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.drop = footDrop(sp);
+    this.far = LOOKS[sp].span * 650;
     homes.forEach((h, i) => {
       const fly = rng() < opt.fly;
       const b: Bird = {
@@ -464,7 +469,9 @@ export class Flock {
       this.mesh.count = 0;
       return;
     }
-    this.mesh.count = n;
+    let k = 0;
+    const camera = this.ctx.camera;
+    frustum.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     if (this.alarm > 0) {
       this.alarm -= dt;
       const i = Math.floor(this.rng() * n);
@@ -476,8 +483,6 @@ export class Flock {
       const b = this.birds[i];
       const on = clamp(show - i);
       if (on <= 0) {
-        m4.makeScale(0, 0, 0);
-        this.mesh.setMatrixAt(i, m4);
         b.here = 0;
         continue;
       }
@@ -495,23 +500,28 @@ export class Flock {
       b.t -= dt;
       if (b.plan === 'ground') this.loaf(b, dt, st, world, d2);
       else this.flyOn(b, dt, st, world);
+      ball.center.copy(b.p);
+      if (!frustum.intersectsSphere(ball) || d2 > this.far * this.far) continue;
       const size = b.size * (b.sp === 'lark' ? 1.25 : 1.12);
       e.set(-b.pitch, b.yaw, -b.roll);
       q.setFromEuler(e);
       v.copy(b.p);
       if (b.plan === 'ground') v.y += this.drop * size;
       m4.compose(v, q, sc.setScalar(size * Math.min(1, b.here * 3)));
-      this.mesh.setMatrixAt(i, m4);
+      this.mesh.setMatrixAt(k, m4);
       const down = Math.sin(b.phase);
       this.move.setXYZW(
-        i,
+        k,
         0.1 + b.flapA * (0.12 + down * 0.72) + 0.03 * Math.sin(this.time * 2 + i),
         -0.2 + b.flapA * Math.cos(b.phase) * 0.5 - b.flapA * 0.05,
         b.fold,
         b.head,
       );
-      this.more.setXYZW(i, b.step, b.stepA, b.plan === 'ground' ? 0 : 1, b.headYaw);
+      this.more.setXYZW(k, b.step, b.stepA, b.plan === 'ground' ? 0 : 1, b.headYaw);
+      k++;
     }
+    this.mesh.count = k;
+    this.mesh.visible = k > 0;
     this.mesh.instanceMatrix.needsUpdate = true;
     this.move.needsUpdate = true;
     this.more.needsUpdate = true;

@@ -14,13 +14,16 @@ export interface PlaceOptions {
 }
 
 /** The weather sits under the music, even at its worst. */
-const WEATHER = 0.6;
+const WEATHER = 0.5;
+const ECHO = 0.5;
 
 export class Mixer {
   readonly music: GainNode;
   readonly weather: GainNode;
   readonly effects: GainNode;
+  /** Two ways into the same echo, so each side's volume holds for its echo too. */
   readonly room: GainNode;
+  readonly musicRoom: GainNode;
   /** Everything passes here; scenes duck it. */
   readonly duck: GainNode;
   private master: GainNode;
@@ -45,7 +48,8 @@ export class Mixer {
     this.echo = ac.createConvolver();
     this.echo.normalize = false;
     this.echo.connect(this.duck);
-    this.room = gain(0.5, this.echo);
+    this.room = gain(ECHO, this.echo);
+    this.musicRoom = gain(ECHO, this.echo);
     this.tryRoom();
   }
 
@@ -69,6 +73,8 @@ export class Mixer {
     const t = this.ac.currentTime;
     this.master.gain.setTargetAtTime(0.9 * master, t, 0.05);
     this.music.gain.setTargetAtTime(music, t, 0.05);
+    this.musicRoom.gain.setTargetAtTime(ECHO * music, t, 0.05);
+    this.room.gain.setTargetAtTime(ECHO * effects, t, 0.05);
     this.effects.gain.setTargetAtTime(effects, t, 0.05);
     this.weather.gain.setTargetAtTime(WEATHER * effects, t, 0.05);
   }

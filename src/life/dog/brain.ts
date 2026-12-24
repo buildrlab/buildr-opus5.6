@@ -11,7 +11,7 @@ import { FL, FR, HL, HR, REST_POSE, type DogMotion, type DogPose } from './motio
 
 type Idle = 'watch' | 'sit' | 'lie' | 'sleep' | 'sniff' | 'scratch' | 'stretch' | 'yawn' | 'bow' | 'spin' | 'nudge' | 'tilt' | 'listen';
 
-const SIT: Partial<DogPose> = { hip: -0.35, chest: -0.025, hindZ: 0.25, frontZ: -0.02, flatHind: 1, splay: 0.5, tail: -0.1, curl: 0.5 };
+const SIT: Partial<DogPose> = { hip: -0.35, chest: -0.025, hindZ: 0.25, frontZ: -0.02, flatHind: 1, splay: 0.5, tail: 1.1, curl: 0.15 };
 const LIE: Partial<DogPose> = {
   hip: -0.345,
   chest: -0.295,
@@ -20,7 +20,7 @@ const LIE: Partial<DogPose> = {
   flatHind: 1,
   flatFront: 1,
   splay: 0.6,
-  tail: 0,
+  tail: 0.45,
   curl: 0.35,
 };
 const BOW: Partial<DogPose> = {
@@ -667,7 +667,7 @@ export class DogBrain {
     }
     const ahead = known && yours < Infinity ? yours - mine : gap;
     // How far he dares go depends on how briskly you are coming.
-    const leash = 8 + Math.min(this.playerSpeed, 6) * 1.5;
+    const leash = 6.5 + Math.min(this.playerSpeed, 9) * 0.85;
     if (known) f.along(b.position.x, b.position.z, 8, this.route);
     else this.route.copy(to);
 

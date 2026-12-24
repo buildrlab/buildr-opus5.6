@@ -1,0 +1,686 @@
+/** What the sheep, seals, hares, dolphins and whales do all day. */
+import * as THREE from 'three';
+import type { Rng } from '../../core/rng';
+import type { Ctx, GameState, World } from '../../core/types';
+import { clamp, damp, smooth, wrapAngle } from '../rig';
+import { dolphin, hare, seal, sheep, whale, type Shape } from './beasts';
+import { Crowd } from './crowd';
+import type { Spray } from './spray';
+
+const v = new THREE.Vector3();
+
+abstract class Herd {
+  protected crowd: Crowd;
+  protected geo: THREE.BufferGeometry;
+  protected time = 0;
+  /** 0..1 how many are here. */
+  presence = 0;
+  target = 0;
+  private callT = 4;
+  protected bone: Record<string, number> = {};
+
+  constructor(
+    protected ctx: Ctx,
+    shape: Shape,
+    max: number,
+    protected rng: Rng,
+    readonly kind: string,
+    roughness: number,
+    shadow = true,
+  ) {
+    this.geo = shape.geometry;
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness });
+    this.crowd = new Crowd(shape.bones, this.geo, mat, Math.max(1, max), shadow && ctx.quality !== 'low');
+    shape.bones.forEach((b, i) => (this.bone[b.name] = i * 3));
+  }
+  get mesh() {
+    return this.crowd.mesh;
+  }
+  protected call(dt: number, at: THREE.Vector3, range: number, min: number, max: number): boolean {
+    this.callT -= dt;
+    if (this.callT > 0) return false;
+    this.callT = this.rng.range(min, max);
+    if (at.distanceTo(this.ctx.camera.position) > range) return false;
+    this.ctx.events.emit('wildlife:call', { kind: this.kind, position: at });
+    return true;
+  }
+  update(dt: number, st: GameState) {
+    this.time += dt;
+    this.presence += clamp(this.target - this.presence, -dt * 0.3, dt * 0.12);
+    this.crowd.begin(this.ctx.camera);
+    if (this.presence > 0.001) this.tick(dt, st);
+    this.crowd.end();
+  }
+  protected abstract tick(dt: number, st: GameState): void;
+  dispose() {
+    this.geo.dispose();
+    this.crowd.dispose();
+  }
+}
+
+interface Ewe {
+  p: THREE.Vector3;
+  yaw: number;
+  want: number;
+  speed: number;
+  goal: number;
+  t: number;
+  graze: number;
+  g: number;
+  step: number;
+  size: number;
+  flock: number;
+  pitch: number;
+  roll: number;
+  bleat: number;
+  look: number;
+}
+
+export class Sheep extends Herd {
+  private ewes: Ewe[] = [];
+  private homes: THREE.Vector3[];
+  private mids: THREE.Vector3[];
+  /** Nearest flock to the dog, for his herding instincts. */
+  readonly nearest = new THREE.Vector3();
+  nearestDistance = Infinity;
+
+  constructor(
+    ctx: Ctx,
+    private world: World,
+    homes: THREE.Vector3[],
+    each: number,
+    rng: Rng,
+  ) {
+    super(ctx, sheep(ctx.quality === 'high' ? 0.045 : 0.056), homes.length * each, rng, 'sheep', 0.95);
+    this.homes = homes;
+    this.mids = homes.map((h) => h.clone());
+    homes.forEach((h, f) => {
+      for (let i = 0; i < each; i++) {
+        const a = rng() * 6.28;
+        const r = 1.5 + rng() * 6;
+        const lamb = i % 4 === 3;
+        const p = new THREE.Vector3(h.x + Math.sin(a) * r, 0, h.z + Math.cos(a) * r);
+        p.y = world.heightAt(p.x, p.z);
+        this.ewes.push({
+          p,
+          yaw: rng() * 6.28,
+          want: rng() * 6.28,
+          speed: 0,
+          goal: 0,
+          t: rng() * 5,
+          graze: 1,
+          g: 1,
+          step: rng() * 6,
+          size: lamb ? 0.58 : rng.range(0.94, 1.08),
+          flock: f,
+          pitch: 0,
+          roll: 0,
+          bleat: 0,
+          look: 0,
+        });
+      }
+    });
+  }
+  protected tick(dt: number, st: GameState) {
+    const { rot, off } = this.crowd;
+    const B = this.bone;
+    const dog = st.dog.position;
+    const pl = st.player.position;
+    const cam = this.ctx.camera.position;
+    for (const m of this.mids) m.set(0, 0, 0);
+    const each = this.ewes.length / this.mids.length;
+    for (const e of this.ewes) this.mids[e.flock].addScaledVector(e.p, 1 / each);
+    this.nearestDistance = Infinity;
+    this.mids.forEach((m) => {
+      const d = m.distanceTo(dog);
+      if (d < this.nearestDistance) {
+        this.nearestDistance = d;
+        this.nearest.copy(m);
+      }
+    });
+    const show = this.presence * this.ewes.length;
+    for (let i = 0; i < this.ewes.length; i++) {
+      const e = this.ewes[i];
+      if (i >= show) break;
+      const d2 = e.p.distanceToSquared(cam);
+      if (d2 > 190 * 190) continue;
+      const mid = this.mids[e.flock];
+      const dx = e.p.x - dog.x;
+      const dz = e.p.z - dog.z;
+      const dd = Math.hypot(dx, dz);
+      const px = e.p.x - pl.x;
+      const pz = e.p.z - pl.z;
+      const dp = Math.hypot(px, pz);
+      e.t -= dt;
+      if (dd < 9 || dp < 4) {
+        // Away from the dog, but staying together: that is what makes herding work.
+        const k = clamp((10 - Math.min(dd, dp + 5)) / 7);
+        v.set(dd < 9 ? dx / dd : 0, 0, dd < 9 ? dz / dd : 0);
+        if (dp < 4) v.add(off3.set(px / dp, 0, pz / dp));
+        v.x += (mid.x - e.p.x) * 0.09;
+        v.z += (mid.z - e.p.z) * 0.09;
+        e.want = Math.atan2(v.x, v.z);
+        e.goal = 1.2 + 3.6 * k;
+        e.graze = 0;
+        e.t = 1 + this.rng();
+      } else if (e.t < 0) {
+        e.t = 2 + this.rng() * 6;
+        const h = this.homes[e.flock];
+        const far = Math.hypot(e.p.x - h.x, e.p.z - h.z);
+        const r = this.rng();
+        e.graze = r < 0.75 ? 1 : 0;
+        e.goal = r < 0.35 ? 0.28 : far > 14 ? 0.6 : 0;
+        e.want = far > 11 ? Math.atan2(h.x - e.p.x, h.z - e.p.z) : e.yaw + (this.rng() - 0.5) * 2;
+        e.look = (this.rng() - 0.5) * 1.6;
+      } else if (dd < 16 && e.graze) {
+        // heads come up when the dog is about
+        e.graze = 0;
+        e.goal = 0;
+        e.t = 1.5 + this.rng() * 2;
+        e.look = clamp(wrapAngle(Math.atan2(-dx, -dz) - e.yaw), -1.3, 1.3);
+      }
+      // keep a body's length apart
+      for (let j = i - 5; j <= i + 5; j++) {
+        const o = this.ewes[j];
+        if (!o || o === e || o.flock !== e.flock) continue;
+        const ax = e.p.x - o.p.x;
+        const az = e.p.z - o.p.z;
+        const a = Math.hypot(ax, az);
+        if (a < 0.95 && a > 0.01) {
+          e.p.x += (ax / a) * (0.95 - a) * dt * 3;
+          e.p.z += (az / a) * (0.95 - a) * dt * 3;
+        }
+      }
+      e.speed = damp(e.speed, e.goal, e.goal > e.speed ? 4 : 2.5, dt);
+      const turn = clamp(wrapAngle(e.want - e.yaw), -1, 1) * (e.speed > 0.1 ? 3.4 : 0.5);
+      e.yaw = wrapAngle(e.yaw + turn * dt);
+      const nx = e.p.x + Math.sin(e.yaw) * e.speed * dt;
+      const nz = e.p.z + Math.cos(e.yaw) * e.speed * dt;
+      const s = Math.sin(e.yaw);
+      const c = Math.cos(e.yaw);
+      const h = this.world.heightAt(nx, nz);
+      const f = this.world.heightAt(nx + s * 0.32, nz + c * 0.32);
+      const b = this.world.heightAt(nx - s * 0.32, nz - c * 0.32);
+      if (f < st.tide + 0.4 || Math.abs(f - b) > 0.62) e.want = Math.atan2(this.homes[e.flock].x - e.p.x, this.homes[e.flock].z - e.p.z);
+      if (Math.abs(h - e.p.y) < 0.4 && f > st.tide) {
+        e.p.x = nx;
+        e.p.z = nz;
+      }
+      e.p.y = damp(e.p.y, h, 18, dt);
+      e.pitch = damp(e.pitch, Math.atan2(f - b, 0.64), 8, dt);
+      e.g = damp(e.g, e.graze, 3.2, dt);
+      e.bleat = Math.max(0, e.bleat - dt);
+
+      // legs
+      const run = smooth(1.6, 3, e.speed);
+      e.step += dt * (e.speed > 0.05 ? 4.5 + e.speed * 2.9 : 0);
+      const amp = clamp(e.speed * 0.5, 0, 0.62);
+      const leg = (n: string, ph: number, hind: boolean) => {
+        const a = Math.sin(e.step + ph);
+        rot[B[n]] = a * amp - (hind ? 0.02 : 0);
+        rot[B[n[0] + 'k' + n[1]]] = Math.max(0, Math.cos(e.step + ph)) * amp * (hind ? 1.0 : 1.5);
+      };
+      leg('fL', 0, false);
+      leg('fR', Math.PI * (1 - run * 0.8), false);
+      leg('hL', Math.PI * (1 - run * 0.1), true);
+      leg('hR', run * 2.2, true);
+      off[B.body + 1] = Math.abs(Math.sin(e.step)) * run * 0.07;
+      rot[B.body] = run * 0.07 * Math.sin(e.step + 0.6);
+      const chew = Math.sin(this.time * 7 + i) * 0.04;
+      rot[B.neck] = e.g * 1.15 + run * 0.1 - e.bleat * 0.3;
+      rot[B.neck + 1] = (1 - e.g) * e.look * 0.45 + e.g * 0.25 * Math.sin(this.time * 0.8 + i * 2);
+      rot[B.head] = e.g * 0.35 + chew - e.bleat * 0.35;
+      rot[B.head + 1] = (1 - e.g) * e.look * 0.5;
+      rot[B.tail + 1] = 0.35 * Math.sin(this.time * 9 + i * 3) * (Math.sin(this.time * 0.7 + i * 5) > 0.7 ? 1 : 0);
+      if (this.crowd.seen(this.ctx.camera, e.p, 1.5)) this.crowd.add(e.p, e.yaw, e.pitch, 0, e.size * smooth(0, 1, show - i));
+    }
+    const e = this.ewes[Math.floor(this.rng() * Math.max(1, Math.floor(show)))];
+    if (e && this.call(dt, e.p, 90, 8, 22)) e.bleat = 0.9;
+  }
+}
+const off3 = new THREE.Vector3();
+
+interface Pup {
+  home: THREE.Vector3;
+  p: THREE.Vector3;
+  yaw: number;
+  sea: number;
+  state: 'rest' | 'flee' | 'swim' | 'haul';
+  t: number;
+  up: number;
+  lift: number;
+  wave: number;
+  look: number;
+  size: number;
+  bob: number;
+  under: number;
+  pitch: number;
+}
+
+export class Seals extends Herd {
+  private pups: Pup[] = [];
+  constructor(
+    ctx: Ctx,
+    private world: World,
+    homes: { at: THREE.Vector3; sea: number }[],
+    rng: Rng,
+    private spray: Spray,
+  ) {
+    super(ctx, seal(ctx.quality === 'high' ? 0.045 : 0.058), homes.length, rng, 'seal', 0.42);
+    homes.forEach((h, i) =>
+      this.pups.push({
+        home: h.at,
+        p: h.at.clone(),
+        yaw: h.sea + rng.range(-1, 1),
+        sea: h.sea,
+        state: i % 3 === 2 ? 'swim' : 'rest',
+        t: rng() * 8,
+        up: 0,
+        lift: 0,
+        wave: 0,
+        look: 0,
+        size: rng.range(0.78, 1.12),
+        bob: rng() * 6,
+        under: 0,
+        pitch: 0,
+      }),
+    );
+  }
+  protected tick(dt: number, st: GameState) {
+    const { rot, off } = this.crowd;
+    const B = this.bone;
+    const cam = this.ctx.camera.position;
+    const show = this.presence * this.pups.length;
+    for (let i = 0; i < this.pups.length; i++) {
+      if (i >= show) break;
+      const s = this.pups[i];
+      if (s.p.distanceToSquared(cam) > 260 * 260) continue;
+      const pl = st.player.position;
+      const dog = st.dog.position;
+      const dp = Math.hypot(pl.x - s.p.x, pl.z - s.p.z);
+      const dd = Math.hypot(dog.x - s.p.x, dog.z - s.p.z);
+      const near = Math.min(dp, dd + 1);
+      const who = dp < dd ? pl : dog;
+      const to = Math.atan2(who.x - s.p.x, who.z - s.p.z);
+      s.t -= dt;
+      const sin = Math.sin(s.yaw);
+      const cos = Math.cos(s.yaw);
+      let y = this.world.heightAt(s.p.x, s.p.z);
+      const afloat = y < st.tide - 0.5;
+      let lift = 0;
+      let speed = 0;
+      if (s.state === 'rest') {
+        // Basking like a banana; watchful when you come closer.
+        lift = near < 20 ? 0.8 : s.t % 9 < 3 ? 0.55 : 0.05;
+        s.look = damp(s.look, near < 20 ? clamp(wrapAngle(to - s.yaw), -1.2, 1.2) : Math.sin(this.time * 0.3 + i) * 0.5, 3, dt);
+        if (near < 7.5) {
+          s.state = 'flee';
+          this.ctx.events.emit('wildlife:call', { kind: 'seal', position: s.p });
+        }
+      } else if (s.state === 'flee' || s.state === 'haul') {
+        const goal = s.state === 'flee' ? s.sea : Math.atan2(s.home.x - s.p.x, s.home.z - s.p.z);
+        s.yaw = wrapAngle(s.yaw + clamp(wrapAngle(goal - s.yaw), -1, 1) * dt * 2.6);
+        s.wave += dt * (s.state === 'flee' ? 9.5 : 6);
+        speed = (s.state === 'flee' ? 2.3 : 0.9) * Math.max(0, Math.sin(s.wave)) * 1.6;
+        lift = 0.45;
+        s.look = damp(s.look, 0, 4, dt);
+        if (s.state === 'flee' && y < st.tide - 0.75) {
+          s.state = 'swim';
+          s.t = 14 + this.rng() * 16;
+          this.spray.splash(s.p, st.tide, 1.1);
+        }
+        if (s.state === 'haul' && s.p.distanceTo(s.home) < 0.8) {
+          s.state = 'rest';
+          s.t = 10;
+        }
+      } else {
+        // In the water: circle, bob up, stare, sink.
+        const cyc = (this.time * 0.09 + s.bob) % 1;
+        s.under = damp(s.under, cyc > 0.62 ? 1 : 0, 2, dt);
+        const out = 9;
+        v.set(s.home.x + Math.sin(s.sea) * out, 0, s.home.z + Math.cos(s.sea) * out);
+        for (let k = 0; k < 3 && this.world.heightAt(v.x, v.z) > st.tide - 1; k++) {
+          v.x += Math.sin(s.sea) * 7;
+          v.z += Math.cos(s.sea) * 7;
+        }
+        const a = this.time * 0.14 + i * 2;
+        v.x += Math.sin(a) * 4;
+        v.z += Math.cos(a) * 4;
+        const goal = s.under > 0.4 ? Math.atan2(v.x - s.p.x, v.z - s.p.z) : near < 40 ? to : a;
+        s.yaw = wrapAngle(s.yaw + clamp(wrapAngle(goal - s.yaw), -1, 1) * dt * 1.6);
+        speed = 0.25 + s.under * 1.4;
+        if (s.t < 0 && near > 24) s.state = 'haul';
+        if (s.t < 0) s.t = 8;
+      }
+      s.p.x += sin * speed * dt;
+      s.p.z += cos * speed * dt;
+      y = this.world.heightAt(s.p.x, s.p.z);
+      const swim = s.state === 'swim' || afloat;
+      const floatY = st.tide - 0.3 - s.under * 0.7 + Math.sin(this.time * 1.5 + i) * 0.05;
+      s.p.y = damp(s.p.y, swim ? Math.max(floatY, y) : y, swim ? 5 : 14, dt);
+      const f = this.world.heightAt(s.p.x + sin * 0.6, s.p.z + cos * 0.6);
+      const b = this.world.heightAt(s.p.x - sin * 0.6, s.p.z - cos * 0.6);
+      s.pitch = damp(s.pitch, swim ? 0.95 * (1 - s.under) - 0.1 : Math.atan2(f - b, 1.2), 4, dt);
+      s.lift = damp(s.lift, swim ? 0.0 : lift, 3, dt);
+      const hump = s.state === 'flee' || s.state === 'haul' ? Math.sin(s.wave) : 0;
+      rot[B.body] = hump * 0.14;
+      off[B.body + 1] = Math.max(0, hump) * 0.09;
+      rot[B.chest] = -s.lift * 0.42 - hump * 0.3;
+      rot[B.head] = -s.lift * 0.12 + hump * 0.12 - (swim ? (s.pitch + 0.1) * -0.75 : 0) + this.barkA(i) * -0.35;
+      rot[B.chest + 1] = s.look * 0.35;
+      rot[B.head + 1] = s.look * 0.6;
+      rot[B.rear] = s.lift * 0.35 + hump * 0.25;
+      rot[B.tail] = s.lift * 0.35 + (swim ? 0.25 * Math.sin(this.time * 4 + i) : 0);
+      rot[B.finL + 2] = -hump * 0.3 - s.lift * 0.25;
+      rot[B.finR + 2] = -rot[B.finL + 2];
+      rot[B.finL + 1] = swim ? Math.sin(this.time * 2) * 0.3 : 0;
+      rot[B.finR + 1] = -rot[B.finL + 1];
+      if (this.crowd.seen(this.ctx.camera, s.p, 1.5)) this.crowd.add(s.p, s.yaw, s.pitch, 0, s.size * smooth(0, 1, show - i));
+    }
+    const i = Math.floor(this.rng() * Math.max(1, Math.floor(show)));
+    if (this.pups[i] && this.call(dt, this.pups[i].p, 130, 9, 24)) {
+      this.barker = i;
+      this.barkStart = this.time;
+    }
+  }
+  private barker = -1;
+  private barkStart = 0;
+  private barkA(i: number) {
+    return i === this.barker ? Math.sin(clamp((this.time - this.barkStart) / 1.1) * Math.PI) : 0;
+  }
+}
+
+interface Jack {
+  home: THREE.Vector3;
+  p: THREE.Vector3;
+  yaw: number;
+  want: number;
+  speed: number;
+  t: number;
+  hop: number;
+  up: number;
+  flee: number;
+  pitch: number;
+}
+
+export class Hares extends Herd {
+  private jacks: Jack[] = [];
+  constructor(
+    ctx: Ctx,
+    private world: World,
+    homes: THREE.Vector3[],
+    rng: Rng,
+  ) {
+    super(ctx, hare(0.0165), homes.length, rng, 'hare', 0.95);
+    for (const h of homes)
+      this.jacks.push({
+        home: h,
+        p: h.clone(),
+        yaw: rng() * 6.28,
+        want: rng() * 6.28,
+        speed: 0,
+        t: rng() * 4,
+        hop: 0,
+        up: 0,
+        flee: 0,
+        pitch: 0,
+      });
+  }
+  protected tick(dt: number, st: GameState) {
+    const { rot, off } = this.crowd;
+    const B = this.bone;
+    const cam = this.ctx.camera.position;
+    const show = this.presence * this.jacks.length;
+    for (let i = 0; i < this.jacks.length; i++) {
+      if (i >= show) break;
+      const h = this.jacks[i];
+      if (h.p.distanceToSquared(cam) > 110 * 110) continue;
+      const dog = st.dog.position;
+      const pl = st.player.position;
+      const dd = Math.hypot(dog.x - h.p.x, dog.z - h.p.z);
+      const dp = Math.hypot(pl.x - h.p.x, pl.z - h.p.z);
+      const near = Math.min(dd, dp);
+      h.t -= dt;
+      h.flee = Math.max(0, h.flee - dt);
+      if (near < 8.5 && h.flee < 0.5) {
+        if (h.flee === 0) this.ctx.events.emit('wildlife:call', { kind: 'hare', position: h.p });
+        h.flee = 2.6;
+      }
+      if (h.flee > 0) {
+        // jinks as it goes
+        const t = dd < dp ? dog : pl;
+        if (h.t < 0) {
+          h.t = 0.35 + this.rng() * 0.5;
+          h.want = Math.atan2(h.p.x - t.x, h.p.z - t.z) + (this.rng() - 0.5) * 1.9;
+        }
+        h.speed = damp(h.speed, 11, 5, dt);
+      } else {
+        h.speed = damp(h.speed, h.t > 2.4 && near > 15 ? 0.7 : 0, 4, dt);
+        if (h.t < 0) {
+          h.t = 1.5 + this.rng() * 4;
+          h.want = h.p.distanceTo(h.home) > 18 ? Math.atan2(h.home.x - h.p.x, h.home.z - h.p.z) : h.yaw + (this.rng() - 0.5) * 2.4;
+        }
+      }
+      h.yaw = wrapAngle(h.yaw + clamp(wrapAngle(h.want - h.yaw), -1, 1) * dt * 7);
+      const s = Math.sin(h.yaw);
+      const c = Math.cos(h.yaw);
+      const nx = h.p.x + s * h.speed * dt;
+      const nz = h.p.z + c * h.speed * dt;
+      const y = this.world.heightAt(nx, nz);
+      const ahead = this.world.heightAt(nx + s * 0.6, nz + c * 0.6);
+      if (ahead > st.tide + 0.4 && Math.abs(ahead - y) < 0.75) {
+        h.p.x = nx;
+        h.p.z = nz;
+        h.p.y = y;
+      } else h.want = h.yaw + 1.8;
+      h.pitch = damp(h.pitch, Math.atan2(ahead - y, 0.6), 10, dt);
+      h.up = damp(h.up, h.speed < 0.2 && (near < 22 || h.t % 5 < 1.6) ? 1 : 0, 5, dt);
+      const run = smooth(0.2, 5, h.speed);
+      if (h.speed > 0.15) h.hop += dt * (7 + h.speed * 1.35);
+      const a = Math.sin(h.hop);
+      const k = h.speed > 0.15 ? 0.35 + 0.65 * run : 0;
+      off[B.body + 1] = Math.max(0, a) * 0.17 * k + h.up * 0.035;
+      rot[B.body] = -h.up * 0.75 + a * 0.3 * k;
+      rot[B.chest] = -h.up * 0.35 - Math.cos(h.hop) * 0.4 * k;
+      rot[B.head] = h.up * 0.95 + 0.1 * Math.sin(this.time * 6 + i) * (1 - run);
+      rot[B.ears] = -run * 0.95 + 0.12 * Math.sin(this.time * 3 + i);
+      rot[B.fore] = h.up * 0.7 - Math.cos(h.hop + 0.4) * 1.05 * k;
+      rot[B.hind] = h.up * 0.75 + Math.cos(h.hop) * 1.0 * k;
+      rot[B.shank] = Math.max(0, Math.cos(h.hop)) * 0.9 * k;
+      if (this.crowd.seen(this.ctx.camera, h.p, 1)) this.crowd.add(h.p, h.yaw, h.pitch, 0, 1.15 * smooth(0, 1, show - i));
+    }
+  }
+  /** Nearest hare that is up and running, for the dog to dream about. */
+  chase(from: THREE.Vector3): THREE.Vector3 | null {
+    for (const h of this.jacks) if (h.flee > 1 && h.p.distanceToSquared(from) < 26 * 26) return h.p;
+    return null;
+  }
+}
+
+/** Leaping in twos and threes along a loop in deep water. */
+export class Dolphins extends Herd {
+  private at: { lag: number; side: number; was: boolean }[] = [];
+  private centre: THREE.Vector3[];
+  private p = new THREE.Vector3();
+  constructor(
+    ctx: Ctx,
+    pools: THREE.Vector3[],
+    rng: Rng,
+    private spray: Spray,
+  ) {
+    super(ctx, dolphin(ctx.quality === 'high' ? 0.042 : 0.055), pools.length * 5, rng, 'dolphin', 0.25, false);
+    this.centre = pools;
+    for (let i = 0; i < pools.length * 5; i++)
+      this.at.push({ lag: (i % 5) * 0.62 + rng() * 0.25, side: ((i % 3) - 1) * 1.7 + rng() * 0.8, was: false });
+  }
+  protected tick(dt: number, st: GameState) {
+    const { rot } = this.crowd;
+    const B = this.bone;
+    for (let i = 0; i < this.at.length; i++) {
+      const d = this.at[i];
+      const c = this.centre[Math.floor(i / 5)];
+      const t = this.time - d.lag;
+      const R = 24;
+      const a = (t * 6.2) / R + Math.floor(i / 5) * 2;
+      // leap and dive: a parabola above the water, a shallow arc below
+      const beat = (t / 2.1) % 2;
+      const up = beat < 1 ? 4 * beat * (1 - beat) : -4 * (beat - 1) * (2 - beat);
+      const slope = beat < 1 ? 1 - 2 * beat : -(1 - 2 * (beat - 1));
+      const y = st.tide - 0.35 + (up > 0 ? up * 2.0 : up * 1.5);
+      this.p.set(c.x + Math.sin(a) * (R + d.side), y, c.z + Math.cos(a) * (R + d.side));
+      const over = y > st.tide - 0.1;
+      if (over !== d.was) {
+        d.was = over;
+        if (this.p.distanceTo(this.ctx.camera.position) < 260) this.spray.splash(this.p, st.tide, over ? 1.1 : 1.6);
+        if (over && i % 5 === 0) this.call(4, this.p, 220, 8, 20);
+      }
+      const pitch = Math.atan2(slope * 7.6, 6.2);
+      rot[B.head] = -pitch * 0.18;
+      rot[B.rear] = 0.25 * Math.sin(t * 7) - pitch * 0.2;
+      rot[B.tail] = 0.4 * Math.sin(t * 7 - 0.9) - pitch * 0.2;
+      this.crowd.add(this.p, a + Math.PI / 2, pitch, 0, 1.1 * clamp(this.presence * 3));
+    }
+  }
+}
+
+interface Leviathan {
+  c: THREE.Vector3;
+  yaw: number;
+  t: number;
+  plan: 'cruise' | 'breach' | 'sound';
+  blown: boolean;
+  fell: boolean;
+  size: number;
+}
+
+/** They come for the last light. */
+export class Whales extends Herd {
+  private pod: Leviathan[] = [];
+  private p = new THREE.Vector3();
+  constructor(
+    ctx: Ctx,
+    pools: THREE.Vector3[],
+    rng: Rng,
+    private spray: Spray,
+  ) {
+    super(ctx, whale(ctx.quality === 'high' ? 0.26 : 0.34), pools.length, rng, 'whale', 0.35, false);
+    pools.forEach((c, i) =>
+      this.pod.push({
+        c: c.clone(),
+        yaw: rng() * 6.28,
+        t: -i * 3.1,
+        plan: i % 2 ? 'cruise' : 'breach',
+        blown: false,
+        fell: false,
+        size: rng.range(1.15, 1.5),
+      }),
+    );
+  }
+  /** Where to point a camera. */
+  get first(): THREE.Vector3 | undefined {
+    return this.pod[0]?.c;
+  }
+  /** One of them leaps now. */
+  breach(i = 0) {
+    const w = this.pod[i];
+    if (w) Object.assign(w, { plan: 'breach', t: 0, blown: false, fell: false });
+  }
+  protected tick(dt: number, st: GameState) {
+    const { rot } = this.crowd;
+    const B = this.bone;
+    for (let i = 0; i < this.pod.length; i++) {
+      const w = this.pod[i];
+      w.t += dt;
+      const s = Math.sin(w.yaw);
+      const c = Math.cos(w.yaw);
+      rot.fill(0);
+      let y = -9;
+      let pitch = 0;
+      let roll = 0;
+      let ahead = 0;
+      const z = w.size;
+      if (w.t < 0) continue;
+      if (w.plan === 'breach') {
+        // Up out of the sea, a slow roll in the air, and the whole weight coming down.
+        const T = 5.2;
+        const u = clamp(w.t / T);
+        const h = Math.sin(clamp(u * 1.16 - 0.04) * Math.PI);
+        y = -9 * z + h * 14.5 * z;
+        pitch = 1.18 - smooth(0.42, 0.86, u) * 1.35;
+        roll = smooth(0.3, 0.85, u) * 2.1;
+        ahead = u * 9 * z;
+        const spread = smooth(0.2, 0.5, u);
+        rot[B.finL + 2] = 0.75 * spread;
+        rot[B.finR + 2] = -0.75 * spread;
+        rot[B.finL + 1] = -0.3 * spread;
+        rot[B.finR + 1] = 0.3 * spread;
+        rot[B.rear] = -0.2 + 0.35 * u;
+        rot[B.stock] = -0.15 + 0.3 * u;
+        rot[B.head] = -0.12;
+        if (u > 0.16 && !w.blown) {
+          w.blown = true;
+          this.spray.splash(this.at(w, ahead, st), st.tide, 9 * z);
+          this.ctx.events.emit('wildlife:call', { kind: 'whale', position: this.p });
+        }
+        if (u > 0.73 && !w.fell) {
+          w.fell = true;
+          this.spray.splash(this.at(w, ahead + 3, st), st.tide, 15 * z);
+          this.spray.splash(this.at(w, ahead - 3, st), st.tide, 11 * z);
+          this.ctx.events.emit('player:splash', { position: this.p });
+        }
+        if (w.t > T) this.next(w, 'cruise', 5 + this.rng() * 5);
+      } else {
+        // Roll up, breathe, arch, and lift the tail.
+        const T = w.plan === 'sound' ? 12 : 9;
+        const u = clamp(w.t / T);
+        ahead = w.t * 2.4;
+        const h = Math.sin(clamp(u * 1.05) * Math.PI);
+        y = -4.5 * z + h * 4.7 * z;
+        pitch = Math.cos(clamp(u * 1.05) * Math.PI) * 0.26;
+        rot[B.rear] = 0.1 * Math.sin(w.t * 1.4);
+        rot[B.stock] = 0.18 * Math.sin(w.t * 1.4 - 0.7);
+        rot[B.fluke] = 0.3 * Math.sin(w.t * 1.4 - 1.3);
+        if (w.plan === 'sound') {
+          const k = smooth(0.52, 0.8, u);
+          pitch -= k * 0.95;
+          y -= k * 1.5 * z;
+          rot[B.rear] -= k * 0.25;
+          rot[B.stock] += k * 0.25;
+          rot[B.fluke] += k * 0.65 - smooth(0.8, 1, u) * 0.9;
+        }
+        if (u > 0.3 && !w.blown) {
+          w.blown = true;
+          this.at(w, ahead + 2.6 * z, st);
+          for (let k = 0; k < 16; k++)
+            this.spray.puff(
+              this.p.x,
+              st.tide + z * 1.2,
+              this.p.z,
+              (this.rng() - 0.5) * 2,
+              7 + this.rng() * 9,
+              (this.rng() - 0.5) * 2,
+              1.4 + this.rng() * 2.2,
+              2.4 + this.rng() * 1.6,
+              0.42,
+            );
+          this.ctx.events.emit('wildlife:call', { kind: 'whale', position: this.p });
+        }
+        if (u >= 1) {
+          const r = this.rng();
+          this.next(w, r < 0.42 ? 'breach' : r < 0.75 ? 'sound' : 'cruise', 4 + this.rng() * 9);
+        }
+      }
+      this.p.set(w.c.x + s * ahead, st.tide + y, w.c.z + c * ahead);
+      this.crowd.add(this.p, w.yaw, pitch, roll, z);
+    }
+  }
+  private at(w: Leviathan, ahead: number, st: GameState) {
+    return this.p.set(w.c.x + Math.sin(w.yaw) * ahead, st.tide, w.c.z + Math.cos(w.yaw) * ahead);
+  }
+  private next(w: Leviathan, plan: Leviathan['plan'], rest: number) {
+    w.plan = plan;
+    w.t = -rest;
+    w.blown = w.fell = false;
+    w.yaw = this.rng() * 6.28;
+  }
+}

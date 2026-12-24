@@ -2,6 +2,13 @@ import * as THREE from 'three';
 import type { Collider, Ctx, GameState, Sites, Spot, Surface, World } from '../core/types';
 import { createIsland, type P3, type PSpot } from './island';
 import { Terrain } from './terrain';
+import { CloudMap } from './clouds';
+import { Atmosphere, shared } from './atmosphere';
+import { makeLandTextures, makeTerrainMaterial, SunMap } from './land';
+import { makeNoiseTexture } from './noisetex';
+import { Plants } from './plants';
+import { Sea } from './sea';
+import { Sky } from './sky';
 
 const v3 = (p: P3) => new THREE.Vector3(p.x, p.y, p.z);
 const spot = (s: PSpot): Spot => ({ position: v3(s.position), yaw: s.yaw });
@@ -31,25 +38,23 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   };
   const colliders: Collider[] = [];
 
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  const terrain = new Terrain(island, mat, 1, true);
-  terrain.object.traverse((o) => {
-    const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
-    if (!g) return;
-    const p = g.getAttribute('position'), c = new Float32Array(p.count * 3), col = new THREE.Color();
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), z = p.getZ(i), b = island.biomeAt(x, z);
-      col.set({ sea: 0x46605c, seabed: 0x8a7f5a, beach: 0xd9c79a, meadow: 0x6f9148, moor: 0x7b5f6e, rock: 0x77726a, cliff: 0x55534f, summit: 0x8b8a86 }[b]);
-      if (island.pathAt(x, z) > 0.4) col.set(0xbfa77a);
-      c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b;
-    }
-    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  });
+  shared.tNoise.value = makeNoiseTexture(ctx.rng('world/noise'));
+  const atmosphere = new Atmosphere(ctx, sites.lighthouses.map((l) => l.lamp));
+  const tex = makeLandTextures(island);
+  const sunMap = new SunMap(ctx.renderer, tex, ctx.quality === 'low' ? 256 : 512, ctx.quality === 'low' ? 26 : 44);
+  progress(0.65);
+  await pause();
+  const terrain = new Terrain(island, makeTerrainMaterial(tex), ctx.quality === 'low' ? 0.45 : ctx.quality === 'medium' ? 0.8 : 1, ctx.quality !== 'low');
   root.add(terrain.object);
-
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: 0x1d5a66, roughness: 0.25, transparent: true, opacity: 0.9 }));
-  root.add(sea);
+  const clouds = ctx.quality === 'high' ? new CloudMap(ctx.renderer, 1024, 32, 30, 4)
+    : ctx.quality === 'medium' ? new CloudMap(ctx.renderer, 768, 32, 22, 3) : new CloudMap(ctx.renderer, 512, 32, 16, 2);
+  const sky = new Sky(clouds.uniforms);
+  const sea = new Sea(tex, clouds.uniforms, ctx.quality);
+  let lastDay = -1;
+  const plants = new Plants(ctx, tex);
+  root.add(sky.object, sea.object, plants.object);
+  progress(0.8);
+  await pause();
 
   const white = new THREE.MeshLambertMaterial({ color: 0xf0ece0 }), stone = new THREE.MeshLambertMaterial({ color: 0x6d6a66 });
   const lamps: THREE.MeshBasicMaterial[] = [];
@@ -97,17 +102,12 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     colliders.push({ kind: 'box', x, z, hx: 1.5, hz: 0.3, yaw: q.yaw, y0: y - 1, y1: y + 1.9 });
   }
 
-  const sun = new THREE.DirectionalLight(0xffe2b8, 2.6), sky = new THREE.HemisphereLight(0xa8c8e8, 0x6b6350, 1.3);
-  sun.castShadow = ctx.quality !== 'low';
-  root.add(sun, sun.target, sky);
+  root.add(atmosphere.sun, atmosphere.sun.target, atmosphere.hemi);
   ctx.scene.add(root);
-  ctx.scene.background = new THREE.Color(0x9db8c8);
-  ctx.scene.fog = new THREE.FogExp2(0x9db8c8, 0.0011);
   progress(1);
 
-  const skyOut = { sunDirection: new THREE.Vector3(0, 1, 0), sunColor: new THREE.Color(1, 0.88, 0.7), fogColor: new THREE.Color(0x9db8c8) };
   return {
-    object: root, sites, colliders, sky: skyOut,
+    object: root, sites, colliders, sky: atmosphere.sky,
     heightAt: island.heightAt, biomeAt: island.biomeAt,
     surfaceAt(x, z): Surface {
       const b = island.biomeAt(x, z), h = island.heightAt(x, z);
@@ -119,16 +119,17 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     },
     setBrazier(i, lit) { if (fires[i]) fires[i].visible = lit; },
     setChimeGlow(i, g) { if (chimeMats[i]) chimeMats[i].emissiveIntensity = g * 3; },
-    update(_dt: number, state: GameState) {
-      sea.position.y = state.tide;
-      const a = (state.dayTime - 0.25) * Math.PI * 2;
-      skyOut.sunDirection.set(Math.cos(a), Math.sin(a), 0.45).normalize();
-      if (skyOut.sunDirection.y < 0) skyOut.sunDirection.multiplyScalar(-1);
-      sun.target.position.copy(state.player.position);
-      sun.position.copy(state.player.position).addScaledVector(skyOut.sunDirection, 200);
+    update(dt: number, state: GameState) {
+      atmosphere.update(dt, state);
+      sunMap.update(atmosphere.sky.sunDirection);
+      const jump = Math.abs(state.dayTime - lastDay);
+      if (lastDay < 0 || jump > 0.03) clouds.prime(); else clouds.update(jump > dt * 0.004);
+      lastDay = state.dayTime;
+      plants.update(state);
+      sea.update(ctx.camera.position);
       s.lighthouses.forEach((l, i) => lamps[i].color.setRGB(12, 9, 5).multiplyScalar(0.01 + state.lights[l.id].lit));
       terrain.update(ctx.camera.position);
     },
-    dispose() { terrain.dispose(); ctx.scene.remove(root); },
+    dispose() { terrain.dispose(); sky.dispose(); sea.dispose(); plants.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
   };
 }

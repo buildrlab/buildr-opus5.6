@@ -28,8 +28,8 @@ async function play(seed) {
   const limit = 2400;
   while (time < limit) {
     const r = await page.evaluate(() => {
-      const dt = 1 / 30;
-      for (let i = 0; i < 300; i++) { __bot(dt); __sk.step(dt); }
+      const dt = 1 / 20;
+      for (let i = 0; i < 200; i++) { __bot(dt); __sk.step(dt); }
       const { state, game, ui } = __sk;
       const p = state.player.position;
       return {

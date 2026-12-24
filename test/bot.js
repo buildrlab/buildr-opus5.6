@@ -140,7 +140,8 @@
     }
     if (state.cinematic || !game.started || !game.player.enabled) return;
     if (p.mode === 'glide') {
-      const to = game.goal ?? world.sites.lighthouses[Math.min(4, state.lit)].position;
+      const overEdge = p.offEdge ? world.sites.lighthouses[2].position : null;
+      const to = overEdge ?? game.goal ?? world.sites.lighthouses[Math.min(4, state.lit)].position;
       let off = (Math.atan2(to.x - p.position.x, to.z - p.position.z) - p.yaw) % (Math.PI * 2);
       if (off > Math.PI) off -= Math.PI * 2;
       if (off < -Math.PI) off += Math.PI * 2;
@@ -166,8 +167,8 @@
     if (p.flame <= 0 && game.flameWasOut) goal = game.nearestFire() ?? goal;
     if (!goal) return;
     const cliff = world.sites.lighthouses[2];
-    if (goal === cliff.position && flat(p.position, cliff.position) > 40) {
-      const edge = world.sites.launch.position;
+    const edge = world.sites.launch.position;
+    if (state.lit === 2 && goal === edge && game.respawn) {
       if (flat(p.position, edge) < 2.5 || p.offEdge) {
         p.offEdge = true;
         head(cliff.position);
@@ -176,7 +177,6 @@
         if (!p.grounded && wait <= 0) { input.press('jump'); wait = 0.2; }
         return;
       }
-      goal = edge;
     }
     p.offEdge = false;
     if (planFor !== goal || !plan.length) {

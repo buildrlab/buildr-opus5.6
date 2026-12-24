@@ -34,7 +34,7 @@ scene.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true,
 const cam = new THREE.PerspectiveCamera(30, W / H, 0.01, 90);
 const rng = makeRng('x', 'pose');
 const m = buildDog((q.get('q') as 'high') ?? 'medium');
-scene.add(m.root);
+scene.add(m.root, m.bibMesh);
 const d = new DogMotion(m, ground, rng);
 d.place(new THREE.Vector3(), 0);
 let slipMax = 0;

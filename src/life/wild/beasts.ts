@@ -1,0 +1,311 @@
+/** Shapes of the four-legged and the finned. All face +Z. */
+import * as THREE from 'three';
+import { clamp, smooth, type BoneDef } from '../rig';
+import { evenAxis, mirror, sculpt, smoothWeights, toGeometry, type Prim, type V3 } from '../sculpt';
+
+type Colour = (x: number, y: number, z: number, n: THREE.Vector3, bone: string, out: THREE.Color) => void;
+export interface Shape {
+  bones: BoneDef[];
+  geometry: THREE.BufferGeometry;
+}
+
+class Clay {
+  prims: Prim[] = [];
+  private names: string[];
+  constructor(readonly bones: BoneDef[]) {
+    this.names = bones.map((b) => b.name);
+  }
+  id(n: string) {
+    const i = this.names.indexOf(n);
+    if (i < 0) throw new Error(n);
+    return i;
+  }
+  add(bone: string, a: V3, b: V3, ra: number, rb: number, k = 0.03, extra: Partial<Prim> = {}) {
+    this.prims.push({ bone: this.id(bone), a, b, ra, rb, k, ...extra });
+    return this;
+  }
+  /** Both sides. Names ending in L get a partner ending in R; others share the bone. */
+  pair(bone: string, a: V3, b: V3, ra: number, rb: number, k = 0.03, extra: Partial<Prim> = {}) {
+    const p: Prim = { bone: this.id(bone), a, b, ra, rb, k, ...extra };
+    const o = bone.endsWith('L') ? this.id(bone.slice(0, -1) + 'R') : p.bone;
+    this.prims.push(p, mirror(p, o));
+    return this;
+  }
+  build(
+    box: [V3, V3],
+    cell: number,
+    colour: Colour,
+    eyes: { at: V3; r: number }[],
+    detail?: (x: number, y: number, z: number) => number,
+  ): Shape {
+    const names = this.names;
+    const parent = this.bones.map((b) => (b.parent === null ? -1 : names.indexOf(b.parent)));
+    const s = sculpt(
+      this.prims,
+      { x: evenAxis(box[0][0], box[1][0], cell), y: evenAxis(box[0][1], box[1][1], cell), z: evenAxis(box[0][2], box[1][2], cell) },
+      parent,
+      1,
+      detail,
+    );
+    smoothWeights(s, this.bones.length, 1);
+    let g = toGeometry(s);
+    const c = new THREE.Color();
+    const n = new THREE.Vector3();
+    const col = new Float32Array(s.count * 3);
+    for (let i = 0; i < s.count; i++) {
+      n.fromArray(s.normal, i * 3);
+      colour(s.position[i * 3], s.position[i * 3 + 1], s.position[i * 3 + 2], n, names[s.bone[i]], c);
+      c.toArray(col, i * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    if (eyes.length) g = withEyes(g, eyes, this.id('head'));
+    return { bones: this.bones, geometry: g };
+  }
+}
+
+function withEyes(g: THREE.BufferGeometry, eyes: { at: V3; r: number }[], bone: number): THREE.BufferGeometry {
+  const pos = Array.from(g.attributes.position.array);
+  const nor = Array.from(g.attributes.normal.array);
+  const col = Array.from(g.attributes.color.array);
+  const si = Array.from(g.attributes.skinIndex.array);
+  const sw = Array.from(g.attributes.skinWeight.array);
+  const idx = Array.from(g.index!.array);
+  for (const e of eyes)
+    for (const s of [1, -1]) {
+      const b = new THREE.SphereGeometry(e.r, 7, 6);
+      const base = pos.length / 3;
+      const p = b.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        pos.push(p.getX(i) + e.at[0] * s, p.getY(i) + e.at[1], p.getZ(i) + e.at[2]);
+        nor.push(p.getX(i) / e.r, p.getY(i) / e.r, p.getZ(i) / e.r);
+        col.push(0.008, 0.007, 0.009);
+        si.push(bone, 0, 0, 0);
+        sw.push(1, 0, 0, 0);
+      }
+      for (const k of b.index!.array) idx.push(base + k);
+      b.dispose();
+    }
+  const o = new THREE.BufferGeometry();
+  o.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  o.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  o.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  o.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+  o.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  o.setIndex(idx);
+  g.dispose();
+  return o;
+}
+
+const legs = (n: string, x: number, y: number, yk: number, z: number, body: string): BoneDef[] => [
+  { name: n + 'L', parent: body, at: [x, y, z] },
+  { name: n + 'kL', parent: n + 'L', at: [x, yk, z] },
+  { name: n + 'R', parent: body, at: [-x, y, z] },
+  { name: n + 'kR', parent: n + 'R', at: [-x, yk, z] },
+];
+// knee bones end in L/R too, so pair() finds them
+const kneeFix = (b: BoneDef[]) => b;
+
+/** A blackface ewe, about 75 cm at the shoulder, with a dab of red raddle. */
+export function sheep(cell: number): Shape {
+  const bones: BoneDef[] = [
+    { name: 'body', parent: null, at: [0, 0.55, 0] },
+    { name: 'neck', parent: 'body', at: [0, 0.66, 0.32] },
+    { name: 'head', parent: 'neck', at: [0, 0.8, 0.47] },
+    ...kneeFix(legs('f', 0.12, 0.42, 0.22, 0.24, 'body')),
+    ...kneeFix(legs('h', 0.12, 0.42, 0.24, -0.3, 'body')),
+    { name: 'tail', parent: 'body', at: [0, 0.62, -0.42] },
+  ];
+  const c = new Clay(bones);
+  c.add('body', [0, 0.57, 0.2], [0, 0.58, -0.24], 0.235, 0.24, 0.05, { soft: 0.05 });
+  c.add('body', [0, 0.52, 0.0], [0, 0.52, -0.05], 0.245, 0.24, 0.06);
+  c.add('neck', [0, 0.65, 0.34], [0, 0.74, 0.43], 0.15, 0.11, 0.09, { soft: 0.05 });
+  c.add('head', [0, 0.81, 0.47], [0, 0.755, 0.62], 0.078, 0.05, 0.02);
+  c.add('head', [0, 0.86, 0.44], [0, 0.86, 0.45], 0.075, 0.07, 0.03);
+  c.pair('head', [0.07, 0.83, 0.45], [0.155, 0.805, 0.435], 0.042, 0.03, 0.02, { squash: [{ n: [0, 0.8, 0.6], s: 0.62 }] });
+  for (const [n, z] of [
+    ['f', 0.24],
+    ['h', -0.3],
+  ] as [string, number][]) {
+    c.pair(n + 'L', [0.12, 0.42, z], [0.12, 0.25, z + (n === 'h' ? -0.03 : 0)], 0.075, 0.034, 0.04, { soft: 0.02 });
+    c.pair(n + 'kL', [0.12, 0.24, z + (n === 'h' ? -0.03 : 0)], [0.12, 0.03, z], 0.031, 0.029, 0.015);
+  }
+  c.add('tail', [0, 0.62, -0.44], [0, 0.42, -0.5], 0.05, 0.03, 0.03);
+  const wool = new THREE.Color(0xe9dfc8);
+  const deep = new THREE.Color(0xb7a686);
+  const face = new THREE.Color(0x1f1c1e);
+  const red = new THREE.Color(0xb5432e);
+  return c.build(
+    [
+      [-0.3, -0.02, -0.6],
+      [0.3, 1.0, 0.72],
+    ],
+    cell,
+    (x, y, z, n, b, o) => {
+      if (b === 'head' ? z > 0.47 || Math.abs(x) > 0.075 || y < 0.8 : b.length > 1 && 'fh'.includes(b[0]) && b !== 'head' && y < 0.33)
+        o.copy(face);
+      else {
+        o.copy(deep).lerp(wool, clamp(0.55 + 0.5 * n.y + 0.25 * Math.sin(x * 60) * Math.sin(z * 55 + y * 40)));
+        if (Math.hypot(z + 0.2, y - 0.78) < 0.13) o.lerp(red, 0.75);
+      }
+      if (b === 'head' && z > 0.62) o.setHex(0x4a4244);
+    },
+    [{ at: [0.056, 0.83, 0.52], r: 0.014 }],
+    (x, y, z) => (y > 0.3 && z < 0.44 ? 0.016 * Math.sin(x * 44 + y * 9) * Math.sin(y * 42 + 1) * Math.sin(z * 43 + x * 12) : 0),
+  );
+}
+
+/** A grey seal, just over two metres. */
+export function seal(cell: number): Shape {
+  const bones: BoneDef[] = [
+    { name: 'body', parent: null, at: [0, 0.26, 0] },
+    { name: 'chest', parent: 'body', at: [0, 0.27, 0.35] },
+    { name: 'head', parent: 'chest', at: [0, 0.33, 0.78] },
+    { name: 'rear', parent: 'body', at: [0, 0.22, -0.38] },
+    { name: 'tail', parent: 'rear', at: [0, 0.16, -0.78] },
+    { name: 'finL', parent: 'chest', at: [0.23, 0.17, 0.38] },
+    { name: 'finR', parent: 'chest', at: [-0.23, 0.17, 0.38] },
+  ];
+  const c = new Clay(bones);
+  c.add('body', [0, 0.27, 0.18], [0, 0.26, -0.2], 0.27, 0.26, 0.08, { soft: 0.08 });
+  c.add('chest', [0, 0.27, 0.35], [0, 0.3, 0.62], 0.25, 0.165, 0.09, { soft: 0.08 });
+  c.add('rear', [0, 0.23, -0.35], [0, 0.17, -0.74], 0.225, 0.09, 0.09, { soft: 0.08 });
+  c.add('head', [0, 0.35, 0.78], [0, 0.36, 0.86], 0.14, 0.125, 0.08, { soft: 0.05 });
+  c.add('head', [0, 0.325, 0.93], [0, 0.315, 1.0], 0.082, 0.066, 0.05);
+  c.pair('tail', [0.03, 0.15, -0.8], [0.12, 0.13, -1.02], 0.06, 0.07, 0.04, { squash: [{ n: [0, 1, 0], s: 0.5 }] });
+  c.pair('finL', [0.21, 0.17, 0.38], [0.38, 0.07, 0.24], 0.085, 0.065, 0.04, { squash: [{ n: [0.45, 0.85, 0.2], s: 0.5 }], soft: 0.03 });
+  const back = new THREE.Color(0x5d6468);
+  const belly = new THREE.Color(0xcdc5b4);
+  const spot = new THREE.Color(0x2e3236);
+  return c.build(
+    [
+      [-0.5, -0.03, -1.14],
+      [0.5, 0.58, 1.12],
+    ],
+    cell,
+    (x, y, z, n, _b, o) => {
+      o.copy(belly).lerp(back, smooth(-0.35, 0.45, n.y + 0.12 * Math.sin(z * 9)));
+      const d = Math.sin(x * 21 + z * 13) * Math.sin(z * 19 - y * 17) * Math.sin(y * 23 + x * 11);
+      if (d > 0.3) o.lerp(spot, 0.7);
+      if (z > 1.04 && y > 0.32) o.setHex(0x17181a);
+    },
+    [{ at: [0.082, 0.405, 0.93], r: 0.027 }],
+  );
+}
+
+/** An Irish hare: long legs, black-tipped ears. */
+export function hare(cell: number): Shape {
+  const bones: BoneDef[] = [
+    { name: 'body', parent: null, at: [0, 0.19, -0.08] },
+    { name: 'chest', parent: 'body', at: [0, 0.2, 0.07] },
+    { name: 'head', parent: 'chest', at: [0, 0.28, 0.16] },
+    { name: 'ears', parent: 'head', at: [0, 0.35, 0.16] },
+    { name: 'fore', parent: 'chest', at: [0, 0.17, 0.11] },
+    { name: 'hind', parent: 'body', at: [0, 0.18, -0.12] },
+    { name: 'shank', parent: 'hind', at: [0, 0.1, -0.05] },
+  ];
+  const c = new Clay(bones);
+  c.add('body', [0, 0.18, -0.11], [0, 0.2, -0.02], 0.088, 0.078, 0.04, { soft: 0.03 });
+  c.add('chest', [0, 0.2, 0.04], [0, 0.22, 0.11], 0.07, 0.055, 0.04, { soft: 0.03 });
+  c.add('head', [0, 0.29, 0.17], [0, 0.275, 0.225], 0.046, 0.028, 0.03);
+  c.pair('ears', [0.018, 0.33, 0.155], [0.032, 0.47, 0.13], 0.0215, 0.0165, 0.012, { squash: [{ n: [0.2, 0.1, 0.97], s: 0.72 }] });
+  c.pair('fore', [0.035, 0.18, 0.11], [0.032, 0.02, 0.13], 0.019, 0.0135, 0.02);
+  c.pair('hind', [0.05, 0.16, -0.12], [0.058, 0.1, -0.06], 0.055, 0.035, 0.03);
+  c.pair('shank', [0.058, 0.1, -0.06], [0.056, 0.024, -0.13], 0.024, 0.016, 0.015);
+  c.pair('shank', [0.056, 0.02, -0.13], [0.056, 0.018, 0.0], 0.016, 0.016, 0.01);
+  c.add('body', [0, 0.22, -0.2], [0, 0.24, -0.22], 0.03, 0.026, 0.015);
+  const top = new THREE.Color(0x86684a);
+  const under = new THREE.Color(0xe9dcc2);
+  return c.build(
+    [
+      [-0.15, -0.01, -0.28],
+      [0.15, 0.5, 0.28],
+    ],
+    cell,
+    (_x, y, z, n, b, o) => {
+      o.copy(under).lerp(top, smooth(-0.6, 0.1, n.y));
+      if (b === 'ears' && y > 0.44) o.setHex(0x191516);
+      if (z < -0.2 && b === 'body') o.copy(under);
+    },
+    [{ at: [0.036, 0.3, 0.195], r: 0.0095 }],
+  );
+}
+
+/** A common dolphin, 2.3 m, with the pale hourglass on its side. */
+export function dolphin(cell: number): Shape {
+  const bones: BoneDef[] = [
+    { name: 'body', parent: null, at: [0, 0, 0] },
+    { name: 'head', parent: 'body', at: [0, 0, 0.42] },
+    { name: 'rear', parent: 'body', at: [0, 0, -0.35] },
+    { name: 'tail', parent: 'rear', at: [0, 0, -0.78] },
+  ];
+  const c = new Clay(bones);
+  c.add('body', [0, 0, 0.25], [0, 0, -0.2], 0.2, 0.185, 0.06, { soft: 0.1 });
+  c.add('head', [0, 0, 0.45], [0, -0.005, 0.68], 0.185, 0.115, 0.08, { soft: 0.08 });
+  c.add('head', [0, -0.03, 0.78], [0, -0.04, 0.98], 0.05, 0.032, 0.05);
+  c.add('rear', [0, 0, -0.35], [0, 0, -0.78], 0.165, 0.065, 0.08, { soft: 0.1 });
+  c.add('tail', [0, 0, -0.8], [0, 0, -1.0], 0.055, 0.035, 0.03);
+  c.pair('tail', [0.02, 0, -0.98], [0.27, 0, -1.14], 0.085, 0.05, 0.03, { squash: [{ n: [0, 1, 0], s: 0.45 }] });
+  c.add('body', [0, 0.17, 0.02], [0, 0.36, -0.14], 0.1, 0.035, 0.03, { squash: [{ n: [1, 0, 0], s: 0.42 }] });
+  c.pair('body', [0.15, -0.08, 0.3], [0.32, -0.2, 0.12], 0.08, 0.045, 0.03, { squash: [{ n: [0.5, 0.8, 0.1], s: 0.48 }] });
+  const back = new THREE.Color(0x26323c);
+  const flank = new THREE.Color(0xd9b877);
+  const belly = new THREE.Color(0xf0ede4);
+  return c.build(
+    [
+      [-0.42, -0.32, -1.26],
+      [0.42, 0.42, 1.06],
+    ],
+    cell,
+    (_x, y, z, n, _b, o) => {
+      const line = 0.02 + 0.09 * Math.cos(z * 4.2 + 0.4);
+      o.copy(y > line ? back : belly);
+      if (y < line && y > -0.1 && z > 0.02 && z < 0.62) o.copy(flank);
+      if (y < line && y > -0.08 && z < 0.02) o.setHex(0x8b979d);
+      if (Math.abs(n.y) > 0.8 && z < -0.9) o.copy(back);
+    },
+    [{ at: [0.105, 0.0, 0.7], r: 0.016 }],
+  );
+}
+
+/** A humpback, 13 m before scaling. */
+export function whale(cell: number): Shape {
+  const bones: BoneDef[] = [
+    { name: 'body', parent: null, at: [0, 0, 0] },
+    { name: 'head', parent: 'body', at: [0, 0, 2.2] },
+    { name: 'rear', parent: 'body', at: [0, 0, -2] },
+    { name: 'stock', parent: 'rear', at: [0, 0.05, -4] },
+    { name: 'fluke', parent: 'stock', at: [0, 0.1, -5.7] },
+    { name: 'finL', parent: 'body', at: [1.2, -0.55, 1.6] },
+    { name: 'finR', parent: 'body', at: [-1.2, -0.55, 1.6] },
+  ];
+  const c = new Clay(bones);
+  c.add('body', [0, 0, 1.4], [0, 0, -1.2], 1.5, 1.3, 0.4, { soft: 0.6 });
+  c.add('head', [0, 0, 2.2], [0, 0.1, 5.2], 1.45, 0.62, 0.5, { soft: 0.5, squash: [{ n: [0, 1, 0], s: 0.88 }] });
+  c.add('head', [0, -0.6, 2.4], [0, -0.35, 5.1], 1.15, 0.55, 0.5, { soft: 0.5 });
+  c.add('rear', [0, 0, -2], [0, 0.05, -4], 1.12, 0.55, 0.4, { soft: 0.5 });
+  c.add('stock', [0, 0.05, -4], [0, 0.1, -5.7], 0.52, 0.26, 0.2, { soft: 0.4, squash: [{ n: [1, 0, 0], s: 0.7 }] });
+  c.pair('fluke', [0.15, 0.1, -5.8], [2.0, 0.12, -6.7], 0.6, 0.3, 0.2, { squash: [{ n: [0, 1, 0], s: 0.4 }] });
+  c.pair('fluke', [0.1, 0.1, -5.6], [1.2, 0.12, -6.2], 0.55, 0.5, 0.2, { squash: [{ n: [0, 1, 0], s: 0.34 }] });
+  c.pair('finL', [1.15, -0.55, 1.6], [3.5, -1.15, 0.5], 0.55, 0.34, 0.2, { squash: [{ n: [0.25, 0.95, 0.1], s: 0.42 }], soft: 0.3 });
+  c.add('body', [0, 1.15, -1.4], [0, 1.5, -1.9], 0.4, 0.12, 0.3, { squash: [{ n: [1, 0, 0], s: 0.5 }] });
+  const back = new THREE.Color(0x232c35);
+  const belly = new THREE.Color(0xe6e4dc);
+  return c.build(
+    [
+      [-4.2, -2.1, -7.5],
+      [4.2, 2.1, 6.1],
+    ],
+    cell,
+    (x, y, z, n, b, o) => {
+      o.copy(back);
+      const groove = 0.82 + 0.18 * Math.sign(Math.sin(x * 11));
+      if (b === 'finL' || b === 'finR') o.copy(n.y > 0.1 ? back : belly).lerp(belly, smooth(2.2, 3.2, Math.abs(x)) * 0.5);
+      else if (b === 'fluke') o.copy(n.y > 0 ? back : belly);
+      else if (n.y < -0.15)
+        o.lerp(belly, smooth(-0.15, -0.4, n.y) * smooth(-3.2, -0.8, z) * smooth(-0.1, -0.4, y)).multiplyScalar(z > -1.5 ? groove : 1);
+      const barn = Math.sin(x * 7 + 2) * Math.sin(z * 6) * Math.sin(y * 8 + 1);
+      if (z > 4.4 && barn > 0.35) o.lerp(belly, 0.5);
+    },
+    [{ at: [1.08, -0.25, 3.5], r: 0.09 }],
+  );
+}

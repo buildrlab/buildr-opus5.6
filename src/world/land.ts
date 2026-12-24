@@ -1,0 +1,226 @@
+import * as THREE from 'three';
+import { CELL, M, N, type Island } from './island';
+import { shared } from './atmosphere';
+import { ATM, LAND } from './glsl';
+import { clamp } from './noise';
+
+export interface LandTextures {
+  /** Metres, half float, one texel per grid vertex */
+  tHeight: { value: THREE.DataTexture };
+  /** rg: normal xz, b: cavity, a: unused */
+  tGround: { value: THREE.DataTexture };
+  /** path, heather, sand, cavity */
+  tSplat: { value: THREE.DataTexture };
+}
+
+export function makeLandTextures(island: Island): LandTextures {
+  const h = island.heights, half = new Uint16Array(N * N), g = new Uint8Array(N * N * 4);
+  const toHalf = THREE.DataUtils.toHalfFloat;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const o = j * N + i;
+    half[o] = toHalf(h[o]);
+    const nx = h[j * N + Math.max(0, i - 1)] - h[j * N + Math.min(N - 1, i + 1)];
+    const nz = h[Math.max(0, j - 1) * N + i] - h[Math.min(N - 1, j + 1) * N + i];
+    const l = 1 / Math.hypot(nx, 2 * CELL, nz);
+    // small-scale hollows and crests, for painted light and dark
+    const s = 4, a = h[Math.max(0, j - s) * N + i], b = h[Math.min(N - 1, j + s) * N + i];
+    const c = h[j * N + Math.max(0, i - s)], d = h[j * N + Math.min(N - 1, i + s)];
+    g[o * 4] = (nx * l * 0.5 + 0.5) * 255;
+    g[o * 4 + 1] = (nz * l * 0.5 + 0.5) * 255;
+    g[o * 4 + 2] = clamp(128 + (h[o] - (a + b + c + d) / 4) * 45, 0, 255);
+    g[o * 4 + 3] = 255;
+  }
+  const mk = (data: Uint16Array | Uint8Array, n: number, fmt: THREE.PixelFormat, type: THREE.TextureDataType, mip: boolean) => {
+    const t = new THREE.DataTexture(data as never, n, n, fmt, type);
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+    t.generateMipmaps = mip;
+    if (mip) t.anisotropy = 4;
+    t.needsUpdate = true;
+    return { value: t };
+  };
+  return {
+    tHeight: mk(half, N, THREE.RedFormat, THREE.HalfFloatType, false),
+    tGround: mk(g, N, THREE.RGBAFormat, THREE.UnsignedByteType, true),
+    tSplat: mk(island.splat, M, THREE.RGBAFormat, THREE.UnsignedByteType, true),
+  };
+}
+
+/** Lookups into the land textures. Texel centres sit on grid vertices. */
+export const LANDTEX = /* glsl */ `
+uniform sampler2D tHeight; uniform sampler2D tGround; uniform sampler2D tSplat;
+vec2 skTex(vec2 xz) { return (xz / ${CELL.toFixed(4)} + ${((N - 1) / 2).toFixed(1)} + 0.5) / ${N}.0; }
+vec2 skTexM(vec2 xz) { return (xz / ${(CELL * 2).toFixed(4)} + ${((M - 1) / 2).toFixed(1)} + 0.5) / ${M}.0; }
+float skHeight(vec2 xz) { return texture2D(tHeight, skTex(xz)).r; }
+vec3 skNormal(vec2 xz) { vec2 q = texture2D(tGround, skTex(xz)).rg * 2.0 - 1.0; return vec3(q.x, sqrt(max(0.02, 1.0 - dot(q, q))), q.y); }
+`;
+
+/** Painted colours of turf and heather, shared by the ground and everything that grows on it. */
+export const TURF = /* glsl */ `
+vec3 skTurf(vec2 xz, float heath, float y) {
+  float a = texture2D(tNoise, xz * 0.0041).r;
+  vec2 q = vec2(xz.x * 0.82 + xz.y * 0.57, xz.y * 0.82 - xz.x * 0.57);
+  float b = texture2D(tNoise, q * vec2(0.024, 0.014) + a * 0.07).b;
+  float c = texture2D(tNoise, xz * 0.047).r;
+  float tone = a * 0.75 + b * 0.38 + c * 0.16 - 0.14;
+  vec3 g = mix(vec3(0.060, 0.120, 0.030), vec3(0.135, 0.215, 0.045), smoothstep(0.34, 0.40, tone));
+  g = mix(g, vec3(0.265, 0.330, 0.072), smoothstep(0.50, 0.56, tone));
+  g = mix(g, vec3(0.460, 0.420, 0.130), smoothstep(0.66, 0.73, tone));
+  vec3 h = mix(vec3(0.085, 0.060, 0.035), vec3(0.185, 0.072, 0.125), smoothstep(0.36, 0.44, tone));
+  h = mix(h, vec3(0.335, 0.125, 0.235), smoothstep(0.50, 0.57, tone));
+  h = mix(h, vec3(0.210, 0.200, 0.060), smoothstep(0.66, 0.70, tone));
+  float k = smoothstep(0.38, 0.62, heath + (b - 0.5) * 0.35);
+  vec3 r = mix(g, h, k);
+  return mix(r, vec3(0.30, 0.27, 0.16), smoothstep(85.0, 135.0, y) * 0.6);
+}
+`;
+
+/** Bare rock with painted strata. */
+export const ROCK = /* glsl */ `
+vec3 skRock(vec3 p, vec3 n) {
+  float along = p.x * 0.8 - p.z * 0.6;
+  float bed = p.y + p.x * 0.07 - p.z * 0.05;
+  float wob = texture2D(tNoise, vec2(along * 0.006, bed * 0.012)).r;
+  float s = texture2D(tNoise, vec2(along * 0.0045, bed * 0.036 + wob * 0.20)).b;
+  float f = texture2D(tNoise, vec2(along * 0.024, bed * 0.19 + wob * 0.6)).b;
+  float cr = texture2D(tNoise, vec2(along * 0.05, bed * 0.018)).g;
+  float tone = s * 0.62 + f * 0.40;
+  vec3 c = mix(vec3(0.052, 0.054, 0.068), vec3(0.130, 0.126, 0.132), smoothstep(0.34, 0.41, tone));
+  c = mix(c, vec3(0.245, 0.222, 0.196), smoothstep(0.49, 0.55, tone));
+  c = mix(c, vec3(0.310, 0.280, 0.235), smoothstep(0.63, 0.69, tone));
+  c *= mix(0.55, 1.0, smoothstep(0.97, 0.80, cr));
+  float lich = texture2D(tNoise, p.xz * 0.031 + p.y * 0.02).a * 0.5 + texture2D(tNoise, vec2(along, p.y) * 0.013).r * 0.5;
+  // the shore's own bands: black, then orange lichen, then bare stone
+  float up = p.y + (wob - 0.5) * 5.0;
+  c = mix(c, vec3(0.52, 0.29, 0.055), smoothstep(0.52, 0.60, lich) * smoothstep(1.2, 3.5, up) * smoothstep(15.0, 6.0, up) * 0.75);
+  c = mix(c, vec3(0.42, 0.43, 0.38), smoothstep(0.60, 0.66, lich) * smoothstep(9.0, 20.0, up) * 0.55);
+  c = mix(c, vec3(0.022, 0.026, 0.026), smoothstep(2.6, 0.9, up));
+  return c;
+}
+`;
+
+export function makeTerrainMaterial(tex: LandTextures): THREE.MeshLambertMaterial {
+  const m = new THREE.MeshLambertMaterial();
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, tex);
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vW;')
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0); vW = position;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vW;\n${ATM}\n${LAND}\n${LANDTEX}\n${TURF}\n${ROCK}\n`)
+      .replace('#include <color_fragment>', /* glsl */ `
+        vec4 gnd = texture2D(tGround, skTex(vW.xz));
+        vec4 spl = texture2D(tSplat, skTexM(vW.xz));
+        vec2 nq = gnd.rg * 2.0 - 1.0;
+        vec3 wn = vec3(nq.x, sqrt(max(0.02, 1.0 - dot(nq, nq))), nq.y);
+        float n1 = texture2D(tNoise, vW.xz * 0.017).r, n2 = texture2D(tNoise, vW.xz * 0.061).r;
+        float gr = texture2D(tNoise, vW.xz * 0.31).a;
+        float cav = gnd.b * 0.6 + spl.a * 0.4;
+
+        vec3 rock = skRock(vW, wn);
+        vec3 turf = skTurf(vW.xz, spl.g, vW.y);
+        turf *= 0.86 + 0.28 * gr;
+        float rk = smoothstep(0.80, 0.70, wn.y + (n2 - 0.5) * 0.16 + (cav - 0.5) * 0.20);
+        rk = max(rk, smoothstep(88.0, 128.0, vW.y + (n1 - 0.5) * 60.0) * smoothstep(0.30, 0.52, n2 + (cav - 0.5) * 1.4));
+        vec3 col = mix(turf, rock, rk);
+
+        // sand, shingle and the strand line
+        float sea = vW.y - aTide;
+        vec3 sand = mix(vec3(0.50, 0.385, 0.235), vec3(0.66, 0.545, 0.365), smoothstep(0.42, 0.60, n1 * 0.6 + n2 * 0.4));
+        vec3 peb = mix(vec3(0.16, 0.16, 0.17), vec3(0.46, 0.43, 0.39), smoothstep(0.35, 0.75, texture2D(tNoise, vW.xz * 0.62).a));
+        sand = mix(sand, peb, smoothstep(0.55, 0.66, n2 * 0.5 + n1 * 0.5) * smoothstep(1.7, 3.2, vW.y) * 0.85);
+        float wrack = smoothstep(0.35, 0.0, abs(vW.y - 1.05 - (n1 - 0.5) * 0.8)) * smoothstep(0.50, 0.64, texture2D(tNoise, vW.xz * vec2(0.13, 0.11)).g);
+        sand = mix(sand, vec3(0.075, 0.050, 0.022), wrack * 0.8);
+        // the sea floor: rippled, weedy, uncovered at low tide
+        float under = smoothstep(0.0, -0.8, vW.y);
+        float rip = texture2D(tNoise, vec2(vW.x * 0.10 + n1, vW.z * 0.44)).b;
+        vec3 bed = mix(vec3(0.27, 0.225, 0.135), vec3(0.44, 0.375, 0.235), smoothstep(0.42, 0.58, rip));
+        float weed = smoothstep(0.52, 0.62, texture2D(tNoise, vW.xz * 0.028 + 0.2).r * 0.6 + n2 * 0.4);
+        bed = mix(bed, mix(vec3(0.050, 0.052, 0.016), vec3(0.145, 0.105, 0.026), smoothstep(0.4, 0.6, gr)), weed * 0.9);
+        sand = mix(sand, bed, under);
+        float sd = spl.b * (1.0 - rk * smoothstep(0.86, 0.74, wn.y));
+        sd = smoothstep(0.35, 0.60, sd + (n2 - 0.5) * 0.35);
+        col = mix(col, sand, sd);
+
+        // worn trail: trodden earth with a pale crown and ragged edges
+        float pt = smoothstep(0.34, 0.62, spl.r + (n2 - 0.5) * 0.45 + (gr - 0.5) * 0.25);
+        vec3 trail = mix(vec3(0.30, 0.215, 0.125), vec3(0.56, 0.445, 0.285), smoothstep(0.30, 0.62, gr * 0.5 + n2 * 0.5));
+        trail = mix(trail, rock * 1.25 + 0.04, smoothstep(70.0, 100.0, vW.y) * 0.7);
+        col = mix(col, trail, pt * (1.0 - sd * 0.55));
+
+        // painted light and dark in the folds of the land
+        col *= mix(0.52, 1.32, smoothstep(0.22, 0.80, cav));
+        // wet sand shines dark where the last wave reached; rain darkens everything
+        float swash = 0.35 + 0.22 * sin(aTime * 0.55 + n1 * 9.0);
+        float wet = smoothstep(swash + 0.5, swash - 0.1, sea);
+        col *= mix(1.0, 0.56, wet);
+        col *= mix(1.0, 0.74, aStorm * smoothstep(-0.5, 0.5, sea));
+        diffuseColor.rgb = col;
+      `)
+      .replace('#include <normal_fragment_begin>', /* glsl */ `
+        float faceDirection = 1.0;
+        vec3 dn = vec3(texture2D(tNoise, vW.xz * 0.21).r - 0.5, 0.0, texture2D(tNoise, vW.zx * 0.21 + 0.5).r - 0.5);
+        wn = normalize(wn + dn * (0.35 + 0.9 * rk));
+        vec3 normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
+        vec3 nonPerturbedNormal = normal;`)
+      .replace('#include <opaque_fragment>', /* glsl */ `
+        { // sky in the wet: rock faces, puddled trail and swash line
+          vec3 sv = normalize(vW - cameraPosition);
+          vec3 up = normalize(mix(wn, vec3(0.0, 1.0, 0.0), 0.75));
+          float fr = pow(1.0 - max(dot(-sv, up), 0.0), 4.0);
+          float shine = max(wet * smoothstep(-0.4, 0.0, sea) * 0.85, aStorm * (0.18 + 0.7 * pt * smoothstep(0.50, 0.40, n2)));
+          outgoingLight += skAir(reflect(sv, up)) * fr * shine * 0.8;
+        }
+        #include <opaque_fragment>`);
+  };
+  return m;
+}
+
+/** Shadow the mountains cast across the whole island, marched through the height map on the GPU. */
+export class SunMap {
+  private target: THREE.WebGLRenderTarget;
+  private scene = new THREE.Scene();
+  private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private mat: THREE.ShaderMaterial;
+  private last = new THREE.Vector3(0, -9, 0);
+
+  constructor(private renderer: THREE.WebGLRenderer, tex: LandTextures, size: number, steps: number) {
+    this.target = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, format: THREE.RGFormat, depthBuffer: false });
+    this.mat = new THREE.ShaderMaterial({
+      uniforms: { tHeight: tex.tHeight, tGround: tex.tGround, tSplat: tex.tSplat, uDir: { value: new THREE.Vector3() } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: /* glsl */ `${LANDTEX}
+        uniform vec3 uDir; varying vec2 vUv;
+        void main() {
+          vec2 xz = (vUv - 0.5) * 1536.0;
+          float len = length(uDir.xz), rise = uDir.y / max(len, 1e-3);
+          vec2 d = uDir.xz / max(len, 1e-3);
+          float top = -60.0, far = 0.0, s = 4.0;
+          for (int i = 0; i < ${steps}; i++) {
+            float h = skHeight(xz + d * s) - s * rise;
+            if (h > top) { top = h; far = s; }
+            s *= ${(Math.pow(1250 / 4, 1 / steps)).toFixed(4)};
+          }
+          gl_FragColor = vec4(top, far, 0.0, 1.0);
+        }`,
+      depthTest: false, depthWrite: false,
+    });
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat);
+    q.frustumCulled = false;
+    this.scene.add(q);
+    shared.tSunMap.value = this.target.texture;
+  }
+
+  update(dir: THREE.Vector3) {
+    if (this.last.distanceToSquared(dir) < 2e-6) return;
+    this.last.copy(dir);
+    (this.mat.uniforms.uDir.value as THREE.Vector3).copy(dir);
+    const old = this.renderer.getRenderTarget(), sh = this.renderer.shadowMap.autoUpdate;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.setRenderTarget(this.target);
+    this.renderer.render(this.scene, this.cam);
+    this.renderer.setRenderTarget(old);
+    this.renderer.shadowMap.autoUpdate = sh;
+  }
+  dispose() { this.target.dispose(); this.mat.dispose(); }
+}

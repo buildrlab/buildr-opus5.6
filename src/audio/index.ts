@@ -47,6 +47,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   let dogWalked = 0;
   let dogX = 0, dogZ = 0;
   let pantAt = 0;
+  let kindling = false;
 
   if (!offline) bank.begin();
 
@@ -67,20 +68,24 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     events.on('player:step', (e) => step(e.surface, e.speed)),
     events.on('player:jump', () => play('cloth', 0.14, { rate: 1.25 * vary(0.1) })),
     events.on('player:land', (e) => { step(e.surface, e.speed, 1.2); play('land', Math.min(0.5, 0.1 + 0.035 * e.speed), { rate: vary(0.08) }); }),
-    events.on('player:glide', (e) => play(e.on ? 'cloth' : 'wings', e.on ? 0.55 : 0.2, { rate: e.on ? 0.8 : 1, room: 0.2 })),
+    events.on('player:glide', (e) => {
+      const p = last?.player.position;
+      if (p) desk?.music.onGlide(e.on, p.y - Math.max(last!.tide, world?.heightAt(p.x, p.z) ?? 0));
+      play(e.on ? 'cloth' : 'wings', e.on ? 0.36 : 0.2, { rate: e.on ? 0.8 : 1, room: 0.2 });
+    }),
     events.on('player:splash', () => play('splash', 0.5, { room: 0.15 })),
     events.on('player:whistle', () => {
       if (!desk) return;
       const at = 0.015;
-      play('whistle', desk.music.waiting ? 0.3 : 0.17, { delay: at, room: desk.music.waiting ? 0.9 : 0.45 });
+      play('whistle', desk.music.waiting ? 0.19 : 0.14, { delay: at, room: desk.music.waiting ? 0.9 : 0.45 });
       desk.music.onWhistle(desk.ac.currentTime + at);
     }),
     events.on('flame:lit', () => play('flame-on', 0.34, { rate: vary(0.06), room: 0.1 })),
     events.on('flame:out', () => play('flame-off', 0.42, { rate: vary(0.05), room: 0.1 })),
-    events.on('brazier:lit', (e) => { place('brazier', e.position, 0.85, 14, 0.4); desk?.ambience.braziers(e.index); if (!desk) waitingBraziers.push(e.index); }),
+    events.on('brazier:lit', (e) => { place('brazier', e.position, 0.6, 14, 0.4); desk?.ambience.braziers(e.index); if (!desk) waitingBraziers.push(e.index); }),
     events.on('light:lit', (e) => { play('lamp', 0.75, { room: 0.6 }); desk?.music.onLit(e.index); }),
     events.on('ending:round', () => desk?.music.onLastRound()),
-    events.on('beam:caught', (e) => play('beam', 0.4, { rate: 2 ** ([0, 2, 4, 7][e.index % 4]! / 12), room: 0.6 })),
+    events.on('beam:caught', (e) => { play('beam', 0.3, { room: 0.6 }); desk?.music.onCaught(e.index); }),
     events.on('shard:found', () => play('shard', 0.24, { room: 0.6, delay: 0.1 })),
     events.on('story:found', () => play('page', 0.3, { room: 0.08 })),
     events.on('tide:turned', () => play('tide', 0.8, { room: 0.35 })),
@@ -168,6 +173,16 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
         music.balance(state, ac.currentTime);
         ambience.update(state, hush);
       }
+      // Black screen: the key turns, the door gives, and somebody climbs.
+      const kindle = state.cinematic && state.player.gesture === 'kindle';
+      if (kindle && !kindling) {
+        const p = state.player.position;
+        if (world?.sites.lighthouses.some((s) => Math.hypot(s.position.x - p.x, s.position.z - p.z) < 12)) {
+          play('door', 0.4, { rate: 1.3, room: 0.7 });
+          for (let i = 0; i < 6; i++) play('rock', 0.17 + 0.012 * i, { delay: 0.75 + 0.235 * i, rate: 0.92 + 0.02 * i, pan: i % 2 ? 0.2 : -0.2, room: 0.95 });
+        }
+      }
+      kindling = kindle;
       // Four small feet.
       const d = state.dog.position;
       const moved = Math.hypot(d.x - dogX, d.z - dogZ);

@@ -61,6 +61,7 @@ export class Game {
   private aim: { site: LighthouseSite; yaw: number; pitch: number; wantYaw: number; wantPitch: number } | null = null;
   private heardGap = false;
   private heardHome = false;
+  private heardAnswer = false;
   private whistled = false;
   private lastUse: Usable | null = null;
 
@@ -163,6 +164,7 @@ export class Game {
     events.on('ending:gap', () => (this.heardGap = true));
     events.on('ending:resolved', () => (this.heardHome = true));
     events.on('player:whistle', () => (this.whistled = true));
+    events.on('whistle:answered', () => (this.heardAnswer = true));
     events.on('dog:arrived', () => (this.leading = false));
   }
 
@@ -366,6 +368,7 @@ export class Game {
       save.braziers.forEach((i) => {
         this.litBraziers.add(i);
         this.world.setBrazier(i, true);
+        this.ctx.events.emit('brazier:lit', { index: i, position: this.world.sites.braziers[i].bowl, quiet: true });
       });
       this.seconds = save.seconds;
       this.ui.setFound(this.pagesFound.size);
@@ -620,12 +623,12 @@ export class Game {
       looked += dt;
       const off = Math.hypot(angleTo(light.yaw, bearing), (light.pitch - pitchTo) * 0.6);
       held = off < 0.075 ? held + dt : Math.max(0, held - dt * 2);
-      this.ui.catching(held / 1.2);
+      this.catching(held / 1.2);
       // A slow tide in the hand, for anyone who has not found it after a while.
       if (looked > 22 && this.aim) this.aim.wantYaw += angleTo(this.aim.wantYaw, bearing) * dt * 0.5;
       return held >= 1.2;
     };
-    this.ui.catching(0);
+    this.catching(0);
     this.ui.hint(null);
     this.ctx.events.emit('beam:caught', { index: LIGHT_IDS.indexOf(id) });
     if (this.aim) Object.assign(this.aim, { wantYaw: bearing, wantPitch: pitchTo });
@@ -822,12 +825,22 @@ export class Game {
     let told = 0;
     yield () => (told += this.clock.dt) > 9 || p.mode === 'glide';
     this.ui.hint(null);
-    this.goal = site.position;
-    // Gliding off again always takes the dog along.
+    // The only way over is through the air, so until then Bosun leads back to the edge.
+    this.director.run(this.leadToEdge(site));
     yield* this.door('cliff', 'cliff-door');
     this.respawn = null;
     yield* this.lightUp('cliff', 'cliff-lit');
     yield* this.leapOff('cliff', 'tide', null);
+  }
+
+  private *leadToEdge(site: LighthouseSite): Scene {
+    const p = this.state.player.position;
+    yield 0;
+    yield () => {
+      const across = Math.hypot(site.base.x - p.x, site.base.z - p.z) < 32;
+      if (this.state.lit < 3) this.goal = across ? site.position : this.world.sites.launch.position;
+      return this.state.lit >= 3 || (this.busy && this.state.cinematic && across);
+    };
   }
 
   /* ---------------------------------------------------------------- 4: the Glass Light */
@@ -1006,7 +1019,7 @@ export class Game {
         at = found;
         // The beam leans towards the lens while it is being called.
         if (found >= 0) this.pointAtSummit(LIGHT_IDS[found], dt, 2.5);
-        this.ui.catching(held / 1.1);
+        this.catching(held / 1.1);
         return held >= 1.1;
       };
       caught[at] = true;
@@ -1019,10 +1032,15 @@ export class Game {
       held = 0;
       idle = 0;
     }
-    this.ui.catching(0);
+    this.catching(0);
     this.ui.hint(null);
     yield 0.7;
     this.endAim();
+  }
+
+  private catching(k: number): void {
+    this.state.catching = clamp(k);
+    this.ui.catching(k);
   }
 
   private pointAtSummit(id: LightId, dt: number, rate: number): void {
@@ -1102,6 +1120,7 @@ export class Game {
     this.ctx.events.emit('finale:sunrise', {});
     this.life.command({ do: 'howl' });
     let home = 0;
+    this.heardAnswer = false;
     this.director.run(tween(80, this.clock, () => (home += this.clock.dt)));
     const sun = () => this.world.sky.sunDirection;
     this.camera.play((time, position, target) => {
@@ -1139,8 +1158,9 @@ export class Game {
     });
     yield () => home > 49;
     yield* this.speak('after');
-    // Far off, very small, somebody whistles from a gate. The music has that at 68 seconds.
-    yield () => home > 70.5;
+    // Far off, very small, somebody whistles from a gate. That is when the last line is written.
+    yield () => this.heardAnswer || home > 78;
+    yield 2.6;
     yield* this.read(this.story.lastCard, 'book');
 
     this.finished = true;

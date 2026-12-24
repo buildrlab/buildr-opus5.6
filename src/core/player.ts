@@ -12,7 +12,7 @@ const GRAVITY = 21;
 const JUMP = 7.6;
 const JOG = 5.4;
 const RUN = 8.8;
-const MAX_SLOPE = Math.cos((43 * Math.PI) / 180);
+const MAX_SLOPE = Math.cos((47 * Math.PI) / 180);
 
 /** Moves the player: walking, jumping, swimming and gliding. Drawing them is the life module's job. */
 export class Player {
@@ -191,7 +191,7 @@ export class Player {
     if (p.grounded && next > pos.y + 0.02) {
       const run2 = Math.hypot(pos.x - oldX, pos.z - oldZ);
       const h = this.world.heightAt(pos.x + (pos.x - oldX) * 3, pos.z + (pos.z - oldZ) * 3);
-      if (run2 > 1e-4 && (h - pos.y) / (run2 * 4) > 1.05) {
+      if (run2 > 1e-4 && (h - pos.y) / (run2 * 4) > 1.3) {
         pos.x = oldX;
         pos.z = oldZ;
         vel.x *= 0.5;

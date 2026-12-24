@@ -304,7 +304,7 @@ export function* harp(hz: number, seconds: number, sr: number, rnd: Random): Ren
   for (let n = 1; n <= 30 && n * hz < 9000; n++) {
     // Plucked two fifths along, by a fingertip.
     const amp = Math.abs(Math.sin(n * Math.PI * 0.41)) / n ** 1.15 * Math.exp(-(n * hz) / 3600);
-    const decay = (seconds * 0.9 * (300 / (hz + 200)) ** 0.4) / (1 + 0.13 * n + 0.012 * n * n);
+    const decay = (seconds * 0.9 * (300 / (hz + 200)) ** 0.4) / (1 + 0.09 * n + 0.007 * n * n);
     list.push({ hz: n * hz * (1 + 0.00005 * n * n), amp, decay });
   }
   yield* modes(out, sr, list, rnd);
@@ -636,7 +636,7 @@ export function* animal(kind: Animal, sr: number, rnd: Random): Render {
     }
     case 'howl': {
       out = make(3.4);
-      const f = 392 * v(0.02);
+      const f = 440 * v(0.006);
       yield* cry(out, sr, rnd, 0.02, {
         seconds: 3.2, rough: 0.1, breath: 0.05, slope: 1.35,
         hz: (u) => f * (0.68 + 0.32 * smooth(0, 0.2, u) - 0.2 * smooth(0.72, 1, u)) * (1 + 0.007 * Math.sin(u * 95) * smooth(0.3, 0.6, u)),
@@ -785,6 +785,9 @@ export function* animal(kind: Animal, sr: number, rnd: Random): Render {
 
 /* ---------- everything you touch ---------- */
 
+/** Seconds into the 'lamp' sound at which the flame takes. */
+export const LAMP_CATCHES = 0.14;
+
 export type Foley =
   | 'sand' | 'grass' | 'heather' | 'rock' | 'wood' | 'shingle' | 'water' | 'paw'
   | 'dig' | 'shake' | 'pat' | 'flame-on' | 'flame-off' | 'brazier' | 'lamp' | 'splash' | 'cloth' | 'land' | 'page' | 'click' | 'shard' | 'beam' | 'tide' | 'door';
@@ -797,7 +800,7 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
     for (let g = 0; g < count; g++) burst(x, sr, rnd, from + span * rnd() ** 1.4, lo + (hi - lo) * rnd(), q, decay * (0.5 + rnd()), amp * (0.3 + 0.7 * rnd()));
   };
   /** Noise with a rounded swell, for cloth, air and fire. */
-  const swell = (x: Float32Array, from: number, seconds: number, lo: number, hi: number, q: number, amp: number, lean = 1) => {
+  const swell = function* (x: Float32Array, from: number, seconds: number, lo: number, hi: number, q: number, amp: number, lean = 1): Generator<void> {
     const f = new Biquad(sr, 'band', lo, q);
     const p = new Pink(rnd);
     const s = Math.floor(from * sr), n = Math.min(x.length - s, Math.floor(seconds * sr));
@@ -806,6 +809,7 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
       const e = Math.sin(Math.PI * u ** lean) ** 1.5;
       if ((i & 63) === 0) f.set(lo + (hi - lo) * e, q);
       x[s + i]! += f.run(p.next()) * amp * e;
+      if ((i & 16383) === 16383) yield;
     }
   };
   const thud = (x: Float32Array, at: number, hz: number, decay: number, amp: number) => {
@@ -820,46 +824,47 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
   let out: Float32Array;
   let level = 0.8;
   switch (kind) {
-    case 'sand': out = make(0.35); swell(out, 0, 0.17, 380, 1300, 0.6, 1, 0.6); grains(out, 26, 0.01, 0.16, 1500, 5000, 1, 0.16); thud(out, 0, 82 * v(0.1), 0.03, 0.35); break;
-    case 'grass': out = make(0.36); swell(out, 0, 0.13 * v(0.2), 700, 2600, 0.5, 0.8, 0.6); swell(out, 0.06, 0.2, 1700, 4600 * v(0.2), 0.7, 0.45, 0.8); thud(out, 0, 74 * v(0.1), 0.035, 0.5); break;
-    case 'heather': out = make(0.4); swell(out, 0, 0.14, 800, 3200, 0.5, 0.6, 0.6); grains(out, 16, 0, 0.24, 1300, 5200, 3, 0.55, 0.003); thud(out, 0, 70 * v(0.1), 0.035, 0.45); break;
+    case 'sand': out = make(0.35); yield* swell(out, 0, 0.17, 380, 1300, 0.6, 1, 0.6); grains(out, 26, 0.01, 0.16, 1500, 5000, 1, 0.16); thud(out, 0, 82 * v(0.1), 0.03, 0.35); break;
+    case 'grass': out = make(0.36); yield* swell(out, 0, 0.13 * v(0.2), 700, 2600, 0.5, 0.8, 0.6); yield* swell(out, 0.06, 0.2, 1700, 4600 * v(0.2), 0.7, 0.45, 0.8); thud(out, 0, 74 * v(0.1), 0.035, 0.5); break;
+    case 'heather': out = make(0.4); yield* swell(out, 0, 0.14, 800, 3200, 0.5, 0.6, 0.6); grains(out, 16, 0, 0.24, 1300, 5200, 3, 0.55, 0.003); thud(out, 0, 70 * v(0.1), 0.035, 0.45); break;
     case 'rock': out = make(0.3); thud(out, 0, 130 * v(0.12), 0.018, 0.6); burst(out, sr, rnd, 0, 950 * v(0.2), 1.4, 0.011, 1.5); burst(out, sr, rnd, 0.055 * v(0.2), 1700 * v(0.2), 1.2, 0.013, 0.65); grains(out, 9, 0.01, 0.12, 2200, 5200, 2, 0.24); break;
     case 'wood': out = make(0.4); yield* modes(out, sr, [{ hz: 118 * v(0.06), amp: 1, decay: 0.2 }, { hz: 247 * v(0.06), amp: 0.6, decay: 0.14 }, { hz: 520 * v(0.08), amp: 0.3, decay: 0.08 }], rnd); burst(out, sr, rnd, 0, 1100, 0.8, 0.008, 1); break;
-    case 'shingle': out = make(0.42); grains(out, 34, 0, 0.23, 900, 4200, 5, 1, 0.0055); swell(out, 0, 0.2, 700, 2300, 0.6, 0.55, 0.6); thud(out, 0, 90 * v(0.1), 0.025, 0.35); break;
-    case 'water': out = make(0.55); swell(out, 0, 0.3, 500, 2400, 0.6, 1, 0.6); for (let b = 0; b < 7; b++) { const f = 420 + 900 * rnd(); bubble(out, sr, 0.03 + 0.3 * rnd(), f, 0.03, 0.3 * rnd()); } break;
+    case 'shingle': out = make(0.42); grains(out, 34, 0, 0.23, 900, 4200, 5, 1, 0.0055); yield* swell(out, 0, 0.2, 700, 2300, 0.6, 0.55, 0.6); thud(out, 0, 90 * v(0.1), 0.025, 0.35); break;
+    case 'water': out = make(0.55); yield* swell(out, 0, 0.3, 500, 2400, 0.6, 1, 0.6); for (let b = 0; b < 7; b++) { const f = 420 + 900 * rnd(); bubble(out, sr, 0.03 + 0.3 * rnd(), f, 0.03, 0.3 * rnd()); } break;
     case 'paw': out = make(0.12); thud(out, 0, 155 * v(0.15), 0.012, 0.5); burst(out, sr, rnd, 0, 1900 * v(0.3), 0.8, 0.008, 0.8); break;
-    case 'dig': out = make(1.1); for (let k = 0; k < 5; k++) { swell(out, k * 0.19 * v(0.05), 0.15, 600, 2500 * v(0.2), 0.6, 1, 0.5); grains(out, 9, k * 0.19 + 0.05, 0.16, 900, 3800, 2, 0.4); thud(out, k * 0.19, 95 * v(0.1), 0.022, 0.4); } break;
-    case 'shake': out = make(1.2); for (let k = 0; k < 13; k++) { swell(out, k * 0.075, 0.085, 700, 2700, 0.7, Math.sin((Math.PI * (k + 1)) / 14)); } grains(out, 50, 0.2, 0.85, 2500, 6500, 2, 0.35, 0.002); break;
-    case 'pat': out = make(1.2); for (let k = 0; k < 3; k++) { swell(out, k * 0.34, 0.27, 450, 1500, 0.6, 0.8); thud(out, k * 0.34, 105, 0.02, 0.35); } break;
-    case 'flame-on': out = make(1.3); swell(out, 0, 0.12, 2500, 6000, 0.7, 0.8, 0.5); swell(out, 0.08, 0.8, 160, 1250, 0.5, 1.6, 0.45); grains(out, 18, 0.15, 0.9, 1200, 4500, 2, 0.5, 0.003); break;
-    case 'flame-off': out = make(0.9); swell(out, 0, 0.3, 300, 1700, 0.5, 1.3, 0.4); swell(out, 0.1, 0.7, 3000, 5200, 0.8, 0.28, 0.4); break;
-    case 'brazier': out = make(2.2); swell(out, 0, 1.6, 110, 950, 0.45, 2, 0.4); thud(out, 0.03, 52, 0.22, 0.9); grains(out, 46, 0.15, 1.9, 900, 4600, 2, 0.75, 0.004); break;
+    case 'dig': out = make(1.1); for (let k = 0; k < 5; k++) { yield* swell(out, k * 0.19 * v(0.05), 0.15, 600, 2500 * v(0.2), 0.6, 1, 0.5); grains(out, 9, k * 0.19 + 0.05, 0.16, 900, 3800, 2, 0.4); thud(out, k * 0.19, 95 * v(0.1), 0.022, 0.4); } break;
+    case 'shake': out = make(1.2); for (let k = 0; k < 13; k++) { yield* swell(out, k * 0.075, 0.085, 700, 2700, 0.7, Math.sin((Math.PI * (k + 1)) / 14)); } grains(out, 50, 0.2, 0.85, 2500, 6500, 2, 0.35, 0.002); break;
+    case 'pat': out = make(1.2); for (let k = 0; k < 3; k++) { yield* swell(out, k * 0.34, 0.27, 450, 1500, 0.6, 0.8); thud(out, k * 0.34, 105, 0.02, 0.35); } break;
+    case 'flame-on': out = make(1.3); yield* swell(out, 0, 0.12, 2500, 6000, 0.7, 0.8, 0.5); yield* swell(out, 0.08, 0.8, 160, 1250, 0.5, 1.6, 0.45); grains(out, 18, 0.15, 0.9, 1200, 4500, 2, 0.5, 0.003); break;
+    case 'flame-off': out = make(0.9); yield* swell(out, 0, 0.3, 300, 1700, 0.5, 1.3, 0.4); yield* swell(out, 0.1, 0.7, 3000, 5200, 0.8, 0.28, 0.4); break;
+    case 'brazier': out = make(2.2); yield* swell(out, 0, 1.6, 110, 950, 0.45, 2, 0.4); thud(out, 0.03, 52, 0.22, 0.9); grains(out, 46, 0.15, 1.9, 900, 4600, 2, 0.75, 0.004); break;
     case 'lamp': {
-      // Gears wind, the burner catches, and the great glass takes the light and rings.
+      // A catch drops, the burner takes, the great glass rings with it, and the lens begins to turn.
       out = make(6);
-      for (let k = 0; k < 9; k++) { const at = 0.05 + k * 0.11 * (1 - k * 0.025); burst(out, sr, rnd, at, 1500 * v(0.15), 5, 0.009, 0.9); burst(out, sr, rnd, at, 420, 3, 0.02, 0.8); }
-      thud(out, 1.05, 46, 0.5, 1.5); swell(out, 1.0, 2.2, 90, 1700, 0.4, 2.6, 0.35);
+      burst(out, sr, rnd, 0.01, 1300, 4, 0.012, 1.4); burst(out, sr, rnd, 0.01, 380, 3, 0.03, 1.5);
+      for (let k = 0; k < 12; k++) burst(out, sr, rnd, 0.9 + k * 0.36, 1500 * v(0.1), 6, 0.008, 0.3 * (1 - k / 13));
+      thud(out, LAMP_CATCHES, 46, 0.5, 1.5); yield* swell(out, 0.03, 2.2, 90, 1700, 0.4, 2.6, 0.35);
       yield;
-      const at = Math.floor(1.12 * sr);
+      const at = Math.floor(LAMP_CATCHES * sr);
       yield* modes(out, sr, [73.4, 146.8, 220, 293.7, 440, 587.3, 659.3, 880].map((hz, k) => ({ hz, amp: 0.3 / (1 + k * 0.35), decay: 4.4 - k * 0.25 })), rnd, at);
       level = 0.9;
       break;
     }
-    case 'splash': out = make(1.8); swell(out, 0, 0.7, 260, 3000, 0.4, 2.2, 0.35); thud(out, 0, 62, 0.1, 1); grains(out, 60, 0.15, 1.2, 1400, 5200, 3, 0.35, 0.003); for (let b = 0; b < 26; b++) bubble(out, sr, 0.2 + 1.2 * rnd(), 280 + 900 * rnd(), 0.035, 0.35 * rnd()); break;
-    case 'cloth': out = make(0.7); swell(out, 0, 0.16, 300, 1500, 0.5, 1.5, 0.5); swell(out, 0.13, 0.4, 500, 1100, 0.6, 0.8, 0.5); burst(out, sr, rnd, 0.1, 620, 0.8, 0.02, 1.2); break;
-    case 'land': out = make(0.5); thud(out, 0, 62, 0.075, 1.3); swell(out, 0, 0.22, 260, 1300, 0.5, 1, 0.4); grains(out, 14, 0.02, 0.2, 900, 3600, 2, 0.3); break;
-    case 'page': out = make(0.75); swell(out, 0, 0.34, 1300, 5200, 0.5, 0.9, 0.7); grains(out, 32, 0.03, 0.45, 2300, 7500, 1.5, 0.3, 0.0025); swell(out, 0.36, 0.13, 700, 2600, 0.6, 0.9, 0.5); break;
+    case 'splash': out = make(1.8); yield* swell(out, 0, 0.7, 260, 3000, 0.4, 2.2, 0.35); thud(out, 0, 62, 0.1, 1); grains(out, 60, 0.15, 1.2, 1400, 5200, 3, 0.35, 0.003); for (let b = 0; b < 26; b++) bubble(out, sr, 0.2 + 1.2 * rnd(), 280 + 900 * rnd(), 0.035, 0.35 * rnd()); break;
+    case 'cloth': out = make(0.7); yield* swell(out, 0, 0.16, 300, 1500, 0.5, 1.5, 0.5); yield* swell(out, 0.13, 0.4, 500, 1100, 0.6, 0.8, 0.5); burst(out, sr, rnd, 0.1, 620, 0.8, 0.02, 1.2); break;
+    case 'land': out = make(0.5); thud(out, 0, 62, 0.075, 1.3); yield* swell(out, 0, 0.22, 260, 1300, 0.5, 1, 0.4); grains(out, 14, 0.02, 0.2, 900, 3600, 2, 0.3); break;
+    case 'page': out = make(0.75); yield* swell(out, 0, 0.34, 1300, 5200, 0.5, 0.9, 0.7); grains(out, 32, 0.03, 0.45, 2300, 7500, 1.5, 0.3, 0.0025); yield* swell(out, 0.36, 0.13, 700, 2600, 0.6, 0.9, 0.5); break;
     case 'click': out = make(0.12); yield* modes(out, sr, [{ hz: 880, amp: 0.7, decay: 0.07 }, { hz: 2050, amp: 0.3, decay: 0.03 }], rnd); burst(out, sr, rnd, 0, 1800, 1, 0.003, 0.5); break;
     case 'shard': out = make(3); for (const [k, m] of [86, 90, 93, 98].entries()) yield* modes(out, sr, [{ hz: midiToHz(m), amp: 0.7, decay: 2 }, { hz: midiToHz(m) * 2.32, amp: 0.25, decay: 0.8 }], rnd, Math.floor(k * 0.085 * sr)); break;
-    case 'beam': out = make(3.5); swell(out, 0, 1.4, 200, 2600, 0.6, 1, 0.6); yield* modes(out, sr, [146.8, 293.7, 440, 587.3, 880, 1318.5].map((hz, k) => ({ hz, amp: 0.5 / (1 + k * 0.3), decay: 3 - k * 0.25 })), rnd, Math.floor(0.45 * sr)); break;
+    case 'beam': out = make(3.5); yield* swell(out, 0, 1.4, 200, 2600, 0.6, 1, 0.6); yield* modes(out, sr, [146.8, 293.7, 440, 587.3, 880, 1318.5].map((hz, k) => ({ hz, amp: 0.5 / (1 + k * 0.3), decay: 3 - k * 0.25 })), rnd, Math.floor(0.45 * sr)); break;
     case 'door': out = make(2); burst(out, sr, rnd, 0.02, 1300, 5, 0.012, 1.2); burst(out, sr, rnd, 0.2, 760, 5, 0.025, 1.7); yield* cry(out, sr, rnd, 0.45, { seconds: 1.0, rough: 0.6, breath: 0.05, slope: 0.5, hz: (u) => 92 + 60 * u + 25 * Math.sin(u * 9), env: (u) => bump(u, 0.2, 0.4) * 0.35, throat: () => [[640, 90, 1], [1330, 130, 0.7], [2100, 200, 0.3]] }); thud(out, 1.5, 58, 0.12, 1.3); burst(out, sr, rnd, 1.5, 300, 0.8, 0.05, 1.2); break;
     case 'tide': {
       // A whole sea changing its mind.
       out = make(9);
-      swell(out, 0, 8.6, 60, 520, 0.4, 3, 0.55); yield;
-      swell(out, 0.6, 7.6, 700, 3200, 0.4, 0.8, 0.6); yield;
-      thud(out, 0.1, 37, 1.1, 1.6);
-      for (let b = 0; b < 90; b++) bubble(out, sr, 2.5 + 5.5 * rnd(), 180 + 700 * rnd(), 0.05, 0.3 * rnd());
+      yield* swell(out, 0, 8.6, 60, 520, 0.4, 3, 0.55); yield;
+      yield* swell(out, 0.6, 7.6, 700, 3200, 0.4, 0.8, 0.6); yield;
+      thud(out, 0.1, 37, 1.1, 1.6); yield;
+      for (let b = 0; b < 90; b++) { bubble(out, sr, 2.5 + 5.5 * rnd(), 180 + 700 * rnd(), 0.05, 0.3 * rnd()); if (b % 12 === 0) yield; }
       level = 0.9;
       break;
     }
