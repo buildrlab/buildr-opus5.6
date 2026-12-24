@@ -62,6 +62,8 @@ export class Beams {
             }
             float hz = skHaze(o, o + v * min(t0, 1200.0)).w;
             float pw = b.w * (0.20 + 0.30 * aStorm) * (1.0 - hz * 0.75);
+            // looking straight down the beam it would pile up into a blunt disc
+            pw *= mix(0.12, 1.0, smoothstep(0.02, 0.30, sqrt(max(0.0, 1.0 - dv * dv))));
             vec3 c = vec3(1.0, 0.80, 0.50) * sum * pw;
             gl_FragColor = vec4(c / (1.0 + 0.16 * max(c.r, c.g)), 1.0);
           }`,

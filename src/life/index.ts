@@ -12,6 +12,7 @@ import { Wild } from './wild';
 const EARTH = [new THREE.Color(0x4a3524), new THREE.Color(0x6a4c30), new THREE.Color(0x57713a)];
 const WATER = new THREE.Color(0xbfd6dd);
 const v = new THREE.Vector3();
+const v2 = new THREE.Vector3();
 
 export interface LifeInternals {
   dog: DogMotion;
@@ -40,7 +41,17 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
   object.add(keeperModel.root, keeperModel.loose);
 
   const dogModel = buildDog(ctx.quality);
-  const dog: DogMotion = new DogMotion(dogModel, (x, z) => floorAt(x, z, dog.position.y), ctx.rng('dog-body'));
+  // Set down somewhere the terrain knows nothing about, such as a lighthouse gallery:
+  // that height is his floor until he is put somewhere else or told to walk away.
+  let deck: number | null = null;
+  const dog: DogMotion = new DogMotion(dogModel, (x, z) => deck ?? floorAt(x, z, dog.position.y), ctx.rng('dog-body'));
+  const setDown = (p: THREE.Vector3, yaw: number) => {
+    refreshNear(p);
+    deck = p.y > world.heightAt(p.x, p.z) + 2.5 ? p.y : null;
+    mind.aloft = deck !== null;
+    dog.place(p, yaw);
+    mind.resetMotion();
+  };
   object.add(dogModel.root, dogModel.bibMesh);
   const nav = new Nav(world);
   const mind = new DogBrain(ctx, dog, nav);
@@ -68,6 +79,8 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
   dog.place(v.copy(world.sites.landing.position), world.sites.landing.yaw);
   let riding = false;
   let tide = 0;
+  let yawNow = 0;
+  let aloft = 0;
   const offSplash = ctx.events.on('player:splash', (e) => splash(e.position, 18, 2.6, tide));
 
   const refreshNear = (p: THREE.Vector3) => {
@@ -85,16 +98,22 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
       mind.command(c);
     },
     placeDog(p, yaw) {
-      dog.place(p, yaw);
-      mind.resetMotion();
-      nearAt = -1;
+      dog.carried = false;
+      riding = false;
+      setDown(p, yaw);
     },
     lanternPosition(out) {
-      return out.copy(keeper.flameWorld);
+      // In the air the lantern hangs against the coat. Taking the light a little ahead and
+      // below keeps the figure's shape instead of flooding it.
+      const s = Math.sin(yawNow);
+      const c = Math.cos(yawNow);
+      return out.copy(keeper.flameWorld).add(v2.set(s * 0.9 * aloft, -1.3 * aloft, c * 0.9 * aloft));
     },
     update(dt: number, st: GameState) {
       if (dt <= 0) return;
       tide = st.tide;
+      yawNow = st.player.yaw;
+      aloft += ((st.player.mode === 'glide' ? 1 : 0) - aloft) * (1 - Math.exp(-4 * dt));
       nearAt -= dt;
       if (nearAt < 0) {
         nearAt = 0.4;
@@ -118,12 +137,17 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
         v.copy(st.player.position);
         v.x += Math.sin(y) * 0.95;
         v.z += Math.cos(y) * 0.95;
-        v.y = world.heightAt(v.x, v.z);
-        dog.place(v, st.player.yaw);
-        mind.resetMotion();
+        v.y = floorAt(v.x, v.z, v.y);
+        if (st.player.grounded && st.player.position.y > v.y + 1.5) v.y = st.player.position.y;
+        setDown(v, st.player.yaw);
       }
       riding = ride;
 
+      if (deck !== null && !mind.stays()) {
+        deck = null;
+        mind.aloft = false;
+        mind.catchUp(st);
+      }
       mind.update(dt, st);
       dog.update(dt);
       dogModel.detail(ctx.camera.position.distanceTo(dog.headWorld));

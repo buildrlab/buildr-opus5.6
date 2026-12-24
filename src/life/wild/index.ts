@@ -7,6 +7,9 @@ import { Flock } from './birds';
 import { Dolphins, Hares, Seals, Sheep, Whales } from './herds';
 import { Spray } from './spray';
 
+/** Stands for "when the finale has begun" where other flocks have a number of lights. */
+const WHEEL = 99;
+
 export class Wild {
   readonly object = new THREE.Group();
   readonly flocks: Flock[] = [];
@@ -70,6 +73,15 @@ export class Wild {
       { fly: 0.25, low: -12, high: 8, radius: [22, 60] },
     );
     flock('gannet', this.around(cliff.position, Math.round(20 * k)), 3, { fly: 1, low: 6, high: 34, radius: [35, 110] });
+    // The great wheel round the summit at the very end.
+    const lamp = S.lighthouses[4].lamp;
+    for (const [sp, n, low, high, r0, r1] of [
+      ['gull', 34, -24, 2, 27, 48],
+      ['gannet', 20, -8, 16, 36, 60],
+      ['puffin', 18, -34, -12, 25, 40],
+    ] as const) {
+      flock(sp, this.around(lamp, Math.round(n * (0.4 + 0.6 * k))), WHEEL, { fly: 1, low, high, radius: [r0, r1], wheel: true });
+    }
     this.spray = new Spray(ctx.rng('spray'));
     const moor = S.lighthouses[1].position;
     const flocks = ctx.quality === 'low' ? 3 : 5;
@@ -155,8 +167,9 @@ export class Wild {
   }
 
   update(dt: number, st: GameState, mind: DogBrain) {
+    Flock.warm(this.world.sites.lighthouses[4].lamp, Math.min(1, st.finale * 1.6) * 1.1);
     for (let i = 0; i < this.flocks.length; i++) {
-      this.flocks[i].target = st.lit >= this.returns[i] ? 1 : 0;
+      this.flocks[i].target = this.returns[i] === WHEEL ? (st.finale > 0.12 ? 1 : 0) : st.lit >= this.returns[i] ? 1 : 0;
       this.flocks[i].update(dt, st, this.world);
     }
     this.seals.target = st.lit >= 1 ? 1 : 0;

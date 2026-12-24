@@ -49,7 +49,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   root.add(terrain.object);
   const clouds = ctx.quality === 'high' ? new CloudMap(ctx.renderer, 1024, 32, 40, 4)
     : ctx.quality === 'medium' ? new CloudMap(ctx.renderer, 768, 32, 30, 3) : new CloudMap(ctx.renderer, 512, 32, 22, 2);
-  const sky = new Sky(clouds.uniforms, ctx.quality === 'low' ? 20 : 38);
+  const sky = new Sky(clouds.uniforms, ctx.quality === 'low' ? 20 : 44);
   const sea = new Sea(tex, clouds.uniforms, ctx.quality);
   let lastDay = -1, lastStorm = 0;
   const plants = new Plants(ctx, tex);

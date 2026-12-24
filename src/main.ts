@@ -211,6 +211,7 @@ async function start(): Promise<void> {
   };
 
   let photographing = false;
+  let closePhoto = () => {};
   const openPhoto = () => {
     photographing = true;
     paused = false;
@@ -246,6 +247,16 @@ async function start(): Promise<void> {
       target.copy(at).add(ahead);
       return fov;
     });
+    closePhoto = () => {
+      photographing = false;
+      game.weather.day = day;
+      game.weather.stormOverride = null;
+      ui.root.classList.remove('photographing');
+      rig.release(0.8);
+      game.player.enabled = true;
+      input.releaseMouse();
+      pause(false);
+    };
     ui.photo({
       day, storm: state.storm, seed,
       set: (v) => {
@@ -256,16 +267,7 @@ async function start(): Promise<void> {
         draw(0);
         return savePostcard(canvas, seed);
       },
-      close: () => {
-        photographing = false;
-        game.weather.day = day;
-        game.weather.stormOverride = null;
-        ui.root.classList.remove('photographing');
-        rig.release(0.8);
-        game.player.enabled = true;
-        input.releaseMouse();
-        pause(false);
-      },
+      close: closePhoto,
     });
   };
 
@@ -280,7 +282,7 @@ async function start(): Promise<void> {
     before = now;
     const free = game.started && !state.cinematic && !ui.reading;
     if (input.take('pause')) {
-      if (photographing) { /* the panel's own button closes it */ }
+      if (photographing) closePhoto();
       else if (paused) pause(false);
       else if (game.started && !ui.reading) openMenu();
     }

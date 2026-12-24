@@ -79,7 +79,7 @@ const plantVertex = (kind: 0 | 1 | 2) => /* glsl */ `
   float patchN = texture2D(tNoise, xz * 0.0093).r, fineN = texture2D(tNoise, xz * 0.061).r;
   float heath = smoothstep(0.40, 0.60, sp.g + (fineN - 0.5) * 0.4);
   // nothing grows on trails, sand, rock or under the tide
-  keep *= smoothstep(0.42, 0.18, sp.r + (aSeed.w - 0.5) * 0.12);
+  keep *= smoothstep(0.62, 0.30, sp.r + (aSeed.w - 0.5) * 0.30);
   keep *= smoothstep(0.55, 0.25, sp.b + (fineN - 0.5) * 0.35);
   keep *= smoothstep(0.76, 0.84, gn.y + (fineN - 0.5) * 0.10) * step(1.4, y);
   keep *= smoothstep(125.0, 96.0, y + (fineN - 0.5) * 40.0);

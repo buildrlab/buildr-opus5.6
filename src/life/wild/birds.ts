@@ -271,13 +271,28 @@ export function birdGeometry(sp: Species): THREE.BufferGeometry {
 }
 const footDrop = (sp: Species) => LOOKS[sp].prims[0].ra + LOOKS[sp].legs * 0.72;
 
+/** The lamp the finale's birds circle: where it is, and how strongly it warms them. */
+const lampGlow = { value: new THREE.Vector4(0, 0, 0, 0) };
+
 function birdMaterial(sp: Species): THREE.MeshStandardMaterial {
   const L = LOOKS[sp];
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
   m.customProgramCacheKey = () => 'bird-' + sp;
   const sh = L.prims[0].ra * 0.62;
   m.onBeforeCompile = (s) => {
-    s.fragmentShader = steady(s.fragmentShader);
+    s.uniforms.uGlow = lampGlow;
+    s.fragmentShader = steady(s.fragmentShader)
+      .replace('#include <common>', '#include <common>\nuniform vec4 uGlow;')
+      .replace(
+        '#include <opaque_fragment>',
+        `if (uGlow.w > 0.0) {
+          vec3 toLamp = (viewMatrix * vec4(uGlow.xyz, 1.0)).xyz + vViewPosition;
+          float far2 = dot(toLamp, toLamp);
+          float face = 0.45 + 0.55 * max(0.0, dot(normal, toLamp * inversesqrt(far2 + 0.01)));
+          outgoingLight += diffuseColor.rgb * vec3(1.0, 0.6, 0.28) * uGlow.w * face / (1.0 + far2 / 900.0);
+        }
+        #include <opaque_fragment>`,
+      );
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
@@ -390,7 +405,8 @@ export class Flock {
     readonly sp: Species,
     homes: THREE.Vector3[],
     private rng: Rng,
-    private opt: { fly: number; low: number; high: number; radius: [number, number] },
+    /** `wheel`: all the same way round, unhurried, whatever the weather. */
+    private opt: { fly: number; low: number; high: number; radius: [number, number]; wheel?: boolean },
   ) {
     const n = homes.length;
     this.geo = birdGeometry(sp);
@@ -427,7 +443,7 @@ export class Flock {
         t: rng() * 4,
         mood: rng(),
         r: rng.range(opt.radius[0], opt.radius[1]),
-        dir: rng() < 0.5 ? 1 : -1,
+        dir: opt.wheel || rng() < 0.5 ? 1 : -1,
         alt: rng.range(opt.low, opt.high),
         size: rng.range(0.92, 1.1),
         shy: rng.range(5, 9),
@@ -444,6 +460,10 @@ export class Flock {
       this.birds.push(b);
     });
     this.mesh.count = 0;
+  }
+
+  static warm(lamp: THREE.Vector3, strength: number) {
+    lampGlow.value.set(lamp.x, lamp.y, lamp.z, strength);
   }
 
   startle(at: THREE.Vector3, r: number) {
@@ -504,7 +524,7 @@ export class Flock {
       else this.flyOn(b, dt, st, world);
       ball.center.copy(b.p);
       if (!frustum.intersectsSphere(ball) || d2 > this.far * this.far) continue;
-      const size = b.size * (b.sp === 'lark' ? 1.25 : 1.12);
+      const size = b.size * (this.opt.wheel ? 1.75 : b.sp === 'lark' ? 1.25 : 1.12);
       e.set(-b.pitch, b.yaw, -b.roll);
       q.setFromEuler(e);
       v.copy(b.p);
@@ -677,15 +697,24 @@ export class Flock {
     const dist = w.length() || 1;
     w.multiplyScalar(speed / dist);
     // a gale tosses them about
-    const toss = st.storm * 3.2;
-    w.x += toss * Math.sin(this.time * 1.3 + b.i * 2.1) - st.wind.x * 0.8;
+    const toss = st.storm * (this.opt.wheel ? 0.5 : 3.2);
+    const drift = this.opt.wheel ? 0.1 : 0.8;
+    w.x += toss * Math.sin(this.time * 1.3 + b.i * 2.1) - st.wind.x * drift;
     w.y += toss * 0.7 * Math.sin(this.time * 1.9 + b.i * 3.7);
-    w.z += toss * Math.cos(this.time * 1.1 + b.i * 1.7) - st.wind.z * 0.8;
+    w.z += toss * Math.cos(this.time * 1.1 + b.i * 1.7) - st.wind.z * drift;
     const steer = b.plan === 'land' ? 2.6 : 0.9;
     const ox = b.v.x;
     const oz = b.v.z;
     b.v.lerp(w, 1 - Math.exp(-steer * dt));
     b.p.addScaledVector(b.v, dt);
+    // Never in your face: they peel away from the camera well before they reach it.
+    v.subVectors(b.p, this.ctx.camera.position);
+    const off = v.length() || 1;
+    if (off < 16) {
+      b.v.addScaledVector(v, (((16 - off) * 5) / off) * dt);
+      if (off < 6.5) b.p.addScaledVector(v, ((6.5 - off) / off) * (1 - Math.exp(-14 * dt)));
+      if (off < 6) b.p.addScaledVector(v, (6 - off) / off);
+    }
     const ground = Math.max(world.heightAt(b.p.x, b.p.z), st.tide);
     if (b.plan !== 'land' && b.p.y < ground + 2.5) b.v.y += (ground + 2.5 - b.p.y) * 4 * dt;
     if (b.p.y < ground + 0.15) b.p.y = ground + 0.15;

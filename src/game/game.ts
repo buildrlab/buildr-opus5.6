@@ -1208,7 +1208,7 @@ export class Game {
     p.position.copy(this.galleryAt(site, yaw + LOOKOUT_SIDE));
     p.yaw = yaw;
     this.gesture('lookout', 999);
-    const at = this.galleryAt(site, yaw + LOOKOUT_SIDE - 0.42);
+    const at = this.galleryAt(site, yaw + LOOKOUT_SIDE - 0.62);
     this.life.placeDog(at, yaw);
     this.life.command({ do: 'sit', at, yaw });
   }
@@ -1272,9 +1272,9 @@ export class Game {
           this.whales?.breach(0);
         }
         const a = Math.atan2(whale.x, whale.z) + 0.16 + t * 0.006;
-        const r = Math.hypot(whale.x, whale.z) + 46;
+        const r = Math.hypot(whale.x, whale.z) + 34;
         position.set(Math.sin(a) * r, 5 + t * 0.25, Math.cos(a) * r);
-        target.copy(whale).setY(24);
+        target.copy(whale).setY(15);
         return 54;
       },
       round(46, -7, seaward + 2, 0.05, 7),

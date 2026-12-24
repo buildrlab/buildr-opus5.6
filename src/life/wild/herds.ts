@@ -550,6 +550,7 @@ interface Leviathan {
   plan: 'cruise' | 'breach' | 'sound';
   blown: boolean;
   fell: boolean;
+  drip: number;
   size: number;
 }
 
@@ -572,6 +573,7 @@ export class Whales extends Herd {
         plan: i % 2 ? 'cruise' : 'breach',
         blown: false,
         fell: false,
+        drip: 0,
         size: rng.range(1.15, 1.5),
       }),
     );
@@ -602,30 +604,54 @@ export class Whales extends Herd {
       if (w.t < 0) continue;
       if (w.plan === 'breach') {
         // Up out of the sea, a slow roll in the air, and the whole weight coming down.
-        const T = 5.2;
-        const u = clamp(w.t / T);
-        const h = Math.sin(clamp(u * 1.16 - 0.04) * Math.PI);
-        y = -9 * z + h * 14.5 * z;
-        pitch = 1.18 - smooth(0.42, 0.86, u) * 1.35;
-        roll = smooth(0.3, 0.85, u) * 2.1;
-        ahead = u * 9 * z;
-        const spread = smooth(0.2, 0.5, u);
-        rot[B.finL + 2] = 0.75 * spread;
-        rot[B.finR + 2] = -0.75 * spread;
-        rot[B.finL + 1] = -0.3 * spread;
-        rot[B.finR + 1] = 0.3 * spread;
-        rot[B.rear] = -0.2 + 0.35 * u;
-        rot[B.stock] = -0.15 + 0.3 * u;
-        rot[B.head] = -0.12;
-        if (u > 0.16 && !w.blown) {
+        const T = 6.5;
+        const top = 2.1;
+        const g = w.t - top;
+        const slam = top + 1.08;
+        // Thrown clear like anything else that heavy, then slowed by the water.
+        y = 4 * z - 4.9 * g * g;
+        if (w.t > slam) y = -1.2 * z * (1 - Math.exp(-(w.t - slam) * 3)) - Math.pow(w.t - slam, 2) * 1.6 * z;
+        pitch = 1.44 - smooth(top - 0.35, slam + 0.1, w.t) * 1.5;
+        roll = smooth(0.5, slam + 0.3, w.t) * 2.5;
+        ahead = Math.min(w.t, slam) * 1.5 * z;
+        const spread = smooth(0.45, 1.3, w.t) * (1 - smooth(slam, slam + 0.6, w.t) * 0.6);
+        const beat = Math.sin(w.t * 2.6) * 0.16;
+        rot[B.finL + 2] = (0.95 + beat) * spread;
+        rot[B.finR + 2] = -(0.95 - beat) * spread;
+        rot[B.finL + 1] = -0.25 * spread;
+        rot[B.finR + 1] = 0.25 * spread;
+        const arch = Math.sin(clamp(w.t / slam) * Math.PI);
+        rot[B.rear] = -0.24 + 0.3 * smooth(0.6, slam, w.t);
+        rot[B.stock] = -0.2 + 0.34 * smooth(0.8, slam, w.t);
+        rot[B.fluke] = -0.25 * arch;
+        rot[B.head] = -0.16 * arch;
+        if (y > -6.2 * z && !w.blown) {
           w.blown = true;
-          this.spray.splash(this.at(w, ahead, st), st.tide, 9 * z);
+          this.spray.splash(this.at(w, ahead, st), st.tide, 6 * z);
           this.ctx.events.emit('wildlife:call', { kind: 'whale', position: this.p });
         }
-        if (u > 0.73 && !w.fell) {
+        // Water pouring off as he climbs.
+        if (y > -5 * z && w.t < slam && (w.drip -= dt) < 0) {
+          w.drip = 0.045;
+          const l = (this.rng() * 9 - 3) * z;
+          const h = y + Math.sin(pitch) * l;
+          if (h > 0.3)
+            this.spray.puff(
+              w.c.x + s * (ahead + Math.cos(pitch) * l) + (this.rng() - 0.5) * 2 * z,
+              st.tide + h,
+              w.c.z + c * (ahead + Math.cos(pitch) * l) + (this.rng() - 0.5) * 2 * z,
+              0,
+              -3,
+              0,
+              0.3 + this.rng() * 0.4,
+              0.7,
+              0.3,
+            );
+        }
+        if (w.t > slam - 0.16 && !w.fell) {
           w.fell = true;
-          this.spray.splash(this.at(w, ahead + 3, st), st.tide, 15 * z);
-          this.spray.splash(this.at(w, ahead - 3, st), st.tide, 11 * z);
+          this.spray.splash(this.at(w, ahead + 4 * z, st), st.tide, 12 * z);
+          this.spray.splash(this.at(w, ahead - 1.5 * z, st), st.tide, 10 * z);
           this.ctx.events.emit('player:splash', { position: this.p });
         }
         if (w.t > T) this.next(w, 'cruise', 5 + this.rng() * 5);
@@ -651,18 +677,7 @@ export class Whales extends Herd {
         if (u > 0.3 && !w.blown) {
           w.blown = true;
           this.at(w, ahead + 2.6 * z, st);
-          for (let k = 0; k < 16; k++)
-            this.spray.puff(
-              this.p.x,
-              st.tide + z * 1.2,
-              this.p.z,
-              (this.rng() - 0.5) * 2,
-              7 + this.rng() * 9,
-              (this.rng() - 0.5) * 2,
-              1.4 + this.rng() * 2.2,
-              2.4 + this.rng() * 1.6,
-              0.42,
-            );
+          this.spray.blow(this.p.x, st.tide + z * 0.9, this.p.z, 3.4 * z);
           this.ctx.events.emit('wildlife:call', { kind: 'whale', position: this.p });
         }
         if (u >= 1) {

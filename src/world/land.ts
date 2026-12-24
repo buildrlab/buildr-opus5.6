@@ -130,6 +130,15 @@ export function makeTerrainMaterial(tex: LandTextures): THREE.MeshLambertMateria
         vec3 rock = skRock(vW, wn);
         vec3 turf = skTurf(vW.xz, spl.g, vW.y);
         turf *= 0.80 + 0.40 * mix(gr, texture2D(tNoise, vW.xz * 1.7).a, 0.5);
+        {
+          // close to, the turf breaks into blades and moss
+          float nd = smoothstep(38.0, 5.0, distance(vW, cameraPosition));
+          vec2 lean = vec2(vW.x * 0.94 + vW.z * 0.34, vW.z * 0.94 - vW.x * 0.34);
+          float bl = texture2D(tNoise, lean * vec2(5.5, 1.7)).a * 0.6 + texture2D(tNoise, lean.yx * vec2(4.1, 1.3) + 0.4).a * 0.4;
+          float ms = texture2D(tNoise, vW.xz * 0.55 + 0.2).g;
+          turf *= 1.0 + nd * (1.5 * (bl - 0.5) + 0.35 * (ms - 0.5));
+          turf = mix(turf, turf * vec3(1.35, 1.12, 0.62), nd * smoothstep(0.58, 0.72, bl) * 0.6);
+        }
         float rk = smoothstep(0.80, 0.70, wn.y + (n2 - 0.5) * 0.16 + (cav - 0.5) * 0.20);
         rk = max(rk, smoothstep(88.0, 128.0, vW.y + (n1 - 0.5) * 60.0) * smoothstep(0.30, 0.52, n2 + (cav - 0.5) * 1.4));
         vec3 col = mix(turf, rock, rk);

@@ -29,7 +29,9 @@ vec3 stars(vec3 d) {
   c += vec3(0.20, 0.27, 0.45) * band * smoothstep(0.10, 0.55, n) * 0.9;
   return c;
 }
+float bell(float x) { return tanh(1.2 * x) * 0.886; }
 vec3 aurora(vec3 d) {
+  float last = 0.0;
   vec3 sum = vec3(0.0);
   float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   for (int i = 0; i < AURORA; i++) {
@@ -38,8 +40,11 @@ vec3 aurora(vec3 d) {
     float t = aTime * 0.012;
     float w = texture2D(tNoise, p.xz * 0.045 + vec2(t, -t * 0.6)).r - 0.5;
     float ribbon = texture2D(tNoise, vec2(p.x * 0.05 + w * 0.8 + t * 0.4, p.z * 0.11 + w * 1.3)).r;
-    float line = exp(-pow((ribbon - 0.5) * 26.0, 2.0));
-    float rays = 0.50 + 1.0 * texture2D(tNoise, vec2(p.x * 0.55 + w * 4.0, p.z * 0.55) + t).r;
+    // the curtain is thinner than a step: average it over the step instead of sampling it
+    float x = (ribbon - 0.5) * 24.0, x0 = i == 0 ? x + 0.01 : last, dx = x - x0;
+    float line = abs(dx) < 0.02 ? exp(-x * x) : (bell(x) - bell(x0)) / dx;
+    last = x;
+    float rays = 0.50 + 1.0 * texture2D(tNoise, vec2(p.x * 0.36 + w * 3.0, p.z * 0.36) + t).r;
     float e = (float(i) + jit) / float(AURORA);
     vec3 c = mix(vec3(0.10, 1.0, 0.52), mix(vec3(0.16, 0.55, 1.0), vec3(0.85, 0.25, 0.9), smoothstep(0.5, 1.0, e)), smoothstep(0.15, 0.6, e));
     sum += c * line * rays * exp(-e * 2.4) * smoothstep(0.0, 0.08, e + 0.03);

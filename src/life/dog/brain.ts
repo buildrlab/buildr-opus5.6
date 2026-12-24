@@ -140,12 +140,10 @@ export class DogBrain {
       on('ending:resolved', () => {
         this.hush = 0;
         this.proud = 30;
-        this.howlT = 0;
-        this.say('howl', 0.35);
+        this.answer(0.35);
       }),
       on('whistle:answered', () => {
-        this.howlT = 0;
-        this.say('howl', 0.5);
+        this.answer(0.5);
       }),
     );
   }
@@ -183,10 +181,7 @@ export class DogBrain {
       this.proud = Math.max(this.proud, 0);
       this.say('happy', 0.35);
     }
-    if (c.do === 'howl') {
-      this.howlT = 0;
-      this.say('howl', 0.5);
-    }
+    if (c.do === 'howl') this.answer(0.5);
   }
 
   private setStage(s: string) {
@@ -202,7 +197,26 @@ export class DogBrain {
   say(kind: 'alert' | 'happy' | 'whine' | 'howl', delay = 0) {
     if (this.barkQueue.length < 6) this.barkQueue.push({ at: this.time + delay, kind });
   }
+  private howledAt = -99;
+  /** Head back and sing. Several things can ask for it at once; once is enough. */
+  private answer(after: number) {
+    if (this.time - this.howledAt < 7) return;
+    this.howledAt = this.time;
+    this.howlT = 0;
+    this.say('howl', after);
+  }
+  /** Sitting somewhere high up with nowhere to walk to. */
+  aloft = false;
+  stays(): boolean {
+    const d = this.cmd.do;
+    return d === 'sit' || d === 'howl' || d === 'pet' || d === 'ride';
+  }
   private whistled() {
+    if (this.aloft) {
+      // Beside you already: ears up, eyes on you.
+      this.setIdle('watch', 3);
+      return;
+    }
     if (this.cmd.do === 'ride') {
       this.say('happy', 0.5);
       return;
@@ -337,7 +351,8 @@ export class DogBrain {
       this.wet = 1;
       this.wantShake = true;
     }
-    const rain = smooth(0.35, 0.9, st.storm) * 0.55 * (1 - st.shelter * 0.5);
+    // Whatever the weather, in the air he has his head up in the wind.
+    const rain = this.cmd.do === 'ride' ? 0 : smooth(0.35, 0.9, st.storm) * 0.55 * (1 - st.shelter * 0.5);
     this.wet += (Math.max(rain, 0) - this.wet) * (1 - Math.exp(-dt * (this.wet > rain ? 0.035 : 0.08)));
     b.model.fur.uWet.value = this.wet;
     b.setWind(st.wind.x, st.wind.z, st.gust * (1 - st.shelter * 0.7));
@@ -932,6 +947,7 @@ export class DogBrain {
     W.jaw = 0.3;
     W.tongue = 0.8;
     W.wag = 0;
+    W.neck = -0.3;
     W.headYaw = 0.95 * Math.sin(this.time * 0.6) + st.player.roll * -0.4;
     W.headPitch = 0.08 * Math.sin(this.time * 1.1);
     W.headRoll = -st.player.roll * 0.4;
@@ -1001,7 +1017,7 @@ export class DogBrain {
     if (t > 0.1) this.body.gazeWeight *= 1 - k;
     if (t > 3.6) {
       this.howlT = -1;
-      if (this.cmd.do === 'howl') this.cmd = { do: 'follow' };
+      if (this.cmd.do === 'howl') this.cmd = this.aloft ? { do: 'sit', yaw: this.body.yaw } : { do: 'follow' };
     }
   }
 
@@ -1120,7 +1136,7 @@ export class DogBrain {
         if (Math.hypot(c.x - pos.x, c.z - pos.z) < r + 8) this.near.push(c);
       }
     }
-    for (const c of this.near) pushOut(c, pos, 0.3);
+    if (!this.aloft) for (const c of this.near) pushOut(c, pos, 0.3);
     if (this.cmd.do !== 'pet') {
       const ax = pos.x - P.position.x;
       const az = pos.z - P.position.z;
@@ -1140,7 +1156,7 @@ export class DogBrain {
       else this.stuck = Math.max(0, this.stuck - dt * 2);
       this.lastDist = d;
     } else this.stuck = 0;
-    if (P.mode !== 'glide' && (gap > 45 || (this.stuck > 6 && gap > 9 && !this.inView(pos)))) this.catchUp(st);
+    if (P.mode !== 'glide' && !this.aloft && (gap > 45 || (this.stuck > 6 && gap > 9 && !this.inView(pos)))) this.catchUp(st);
   }
 
   private detour = 0;

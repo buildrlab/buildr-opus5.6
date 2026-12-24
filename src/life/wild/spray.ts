@@ -1,13 +1,14 @@
 /** Soft puffs: a whale's breath, foam where something breaks the surface. */
 import * as THREE from 'three';
 
-const N = 220;
+const N = 420;
 
 export class Spray {
   readonly mesh: THREE.InstancedMesh;
   private a: THREE.InstancedBufferAttribute;
   private b: THREE.InstancedBufferAttribute;
   private vel = new Float32Array(N * 3);
+  private c: THREE.InstancedBufferAttribute;
   private next = 0;
   private quiet = 0;
   private mat: THREE.ShaderMaterial;
@@ -19,21 +20,33 @@ export class Spray {
     for (let i = 0; i < N; i++) this.b.setXYZW(i, 1, 1, 0, 0);
     this.geo.setAttribute('aA', this.a);
     this.geo.setAttribute('aB', this.b);
+    // Speed, for drawing fast water as streaks.
+    this.c = new THREE.InstancedBufferAttribute(this.vel, 3).setUsage(THREE.DynamicDrawUsage);
+    this.geo.setAttribute('aV', this.c);
     this.mat = new THREE.ShaderMaterial({
       uniforms: { uLight: { value: new THREE.Color(0.85, 0.9, 0.95) } },
       transparent: true,
       depthWrite: false,
-      vertexShader: `attribute vec4 aA; attribute vec4 aB; varying vec2 vUv; varying float vA; varying float vS;
+      vertexShader: `attribute vec4 aA; attribute vec4 aB; attribute vec3 aV; varying vec2 vUv; varying float vA; varying float vS;
         void main(){ vUv = uv * 2.0 - 1.0; float t = aB.x / aB.y; vS = fract(aA.x * 3.7 + aA.z * 1.3);
           vA = t >= 1.0 ? 0.0 : aB.w * smoothstep(0.0, 0.08, t) * pow(1.0 - t, 1.4);
           float s = t >= 1.0 ? 0.0 : aA.w * (0.35 + 1.1 * sqrt(t));
           vec4 c;
           if (aB.z > 0.5) c = viewMatrix * vec4(aA.xyz + vec3(vUv.x, 0.0, vUv.y) * s, 1.0);
-          else { c = viewMatrix * vec4(aA.xyz, 1.0); c.xy += vUv * s; }
+          else { c = viewMatrix * vec4(aA.xyz, 1.0);
+            vec2 v = (viewMatrix * vec4(aV, 0.0)).xy; float l = length(v); vec2 d = l > 0.01 ? v / l : vec2(0.0, 1.0);
+            float k = min(l * 0.09, 1.1);
+            c.xy += (d * vUv.y * (1.0 + k) + vec2(d.y, -d.x) * vUv.x * (1.0 - 0.38 * k)) * s; }
           gl_Position = projectionMatrix * c; }`,
       fragmentShader: `varying vec2 vUv; varying float vA; varying float vS; uniform vec3 uLight;
-        void main(){ float d = length(vUv); float w = sin(vUv.x * 5.0 + vS * 40.0) * sin(vUv.y * 6.0 + vS * 17.0);
-          float a = smoothstep(1.0, 0.15, d + 0.16 * w) * vA; if (a < 0.004) discard; gl_FragColor = vec4(uLight, a); }`,
+        float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+        float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(h(i), h(i + vec2(1,0)), f.x), mix(h(i + vec2(0,1)), h(i + vec2(1,1)), f.x), f.y); }
+        void main(){ float d = length(vUv); vec2 q = vUv * 2.2 + vS * 60.0;
+          float w = n(q) * 0.55 + n(q * 2.3) * 0.3 + n(q * 5.1) * 0.15;
+          float a = smoothstep(1.0, 0.1, d) * smoothstep(0.22, 0.72, w + 0.28 * (1.0 - d)) * vA;
+          if (a < 0.004) discard;
+          gl_FragColor = vec4(uLight * (0.72 + 0.5 * w), a); }`,
     });
     this.mesh = new THREE.InstancedMesh(this.geo, this.mat, N);
     this.mesh.frustumCulled = false;
@@ -54,24 +67,47 @@ export class Spray {
     this.vel[i * 3 + 2] = vz;
     this.quiet = Math.max(this.quiet, life);
   }
+  /** A breath: a thin fast column, gone in a second and a half. */
+  blow(x: number, y: number, z: number, height: number) {
+    const r = this.rand;
+    for (let k = 0; k < 20; k++) {
+      const u = k / 19;
+      // Thrown at a speed that just reaches its own share of the height.
+      const v = Math.sqrt(2 * 5 * height * (0.25 + 0.75 * u)) * 1.15;
+      this.puff(
+        x + (r() - 0.5) * 0.2,
+        y,
+        z + (r() - 0.5) * 0.2,
+        (r() - 0.5) * 1.1 * u,
+        v,
+        (r() - 0.5) * 1.1 * u,
+        0.22 + 0.42 * u + r() * 0.15,
+        0.9 + r() * 0.6,
+        0.34,
+      );
+    }
+  }
   /** Something of `size` metres breaks the surface. */
   splash(at: THREE.Vector3, sea: number, size: number) {
     const r = this.rand;
     this.puff(at.x, sea + 0.06, at.z, 0, 0, 0, size * 1.5, 2.6, 0.75, true);
-    const n = size > 4 ? 16 : 6;
+    if (size > 4) this.puff(at.x, sea + 0.09, at.z, 0, 0, 0, size * 0.8, 4.5, 0.55, true);
+    const n = size > 4 ? 46 : 7;
     for (let i = 0; i < n; i++) {
       const a = r() * 6.28;
-      const k = r() * size * 0.5;
+      const k = (0.35 + r() * 0.65) * size * 0.3;
+      const out = size * (0.12 + r() * 0.34);
+      const up = Math.sqrt(size) * (1.4 + r() * r() * 2.6);
       this.puff(
         at.x + Math.sin(a) * k,
-        sea + size * 0.1,
+        sea + 0.1,
         at.z + Math.cos(a) * k,
-        Math.sin(a) * size * 0.45,
-        size * (0.5 + r() * 0.8),
-        Math.cos(a) * size * 0.45,
-        size * (0.25 + r() * 0.35),
-        0.8 + size * 0.1 + r() * 0.5,
-        0.7,
+        Math.sin(a) * out,
+        up,
+        Math.cos(a) * out,
+        size * (0.05 + r() * 0.11),
+        0.8 + Math.sqrt(size) * 0.2 + r() * 0.5,
+        0.62,
       );
     }
   }
@@ -99,6 +135,7 @@ export class Spray {
     }
     this.a.needsUpdate = true;
     this.b.needsUpdate = true;
+    this.c.needsUpdate = true;
   }
   dispose() {
     this.geo.dispose();

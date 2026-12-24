@@ -12,7 +12,8 @@ const GRAVITY = 21;
 const JUMP = 7.6;
 const JOG = 5.4;
 const RUN = 8.8;
-const MAX_SLOPE = Math.cos((47 * Math.PI) / 180);
+/** Steeper than this and they slide. Up to it they scramble, slower and slower, so no hillside is a trap. */
+const MAX_SLOPE = Math.cos((61 * Math.PI) / 180);
 
 /** Moves the player: walking, jumping, swimming and gliding. Drawing them is the life module's job. */
 export class Player {
@@ -53,6 +54,16 @@ export class Player {
     p.grounded = true;
     this.deepTime = 0;
     this.lastSafe.copy(p.position);
+  }
+
+  /** Whether the climb ahead, over a few of these steps, is more than hands and feet can manage. */
+  private tooSteep(oldX: number, oldZ: number): boolean {
+    const pos = this.state.player.position;
+    const dx = pos.x - oldX;
+    const dz = pos.z - oldZ;
+    const run = Math.hypot(dx, dz);
+    if (run < 1e-4) return false;
+    return (this.world.heightAt(pos.x + dx * 3, pos.z + dz * 3) - pos.y) / (run * 4) > 2;
   }
 
   groundAt(x: number, z: number, y: number): number {
@@ -118,7 +129,7 @@ export class Player {
     this.surfaceNormal(pos.x, pos.z, ground, terrain);
     if (p.grounded && amount > 0) {
       const along = this.normal.x * wx + this.normal.z * wz;
-      speed *= clamp(1 + along * 0.55, 0.62, 1.15);
+      speed *= clamp(1 + along * 0.72, 0.4, 1.15);
     }
 
     const accel = p.grounded || swimming ? 11 : 2.6;
@@ -187,11 +198,15 @@ export class Player {
     this.colliders.resolve(pos, RADIUS, HEIGHT, STEP);
 
     let next = this.groundAt(pos.x, pos.z, pos.y);
-    // Refuse to walk up a wall of rock: the climb over this short step is too steep.
-    if (p.grounded && next > pos.y + 0.02) {
-      const run2 = Math.hypot(pos.x - oldX, pos.z - oldZ);
-      const h = this.world.heightAt(pos.x + (pos.x - oldX) * 3, pos.z + (pos.z - oldZ) * 3);
-      if (run2 > 1e-4 && (h - pos.y) / (run2 * 4) > 1.3) {
+    // A wall of rock turns them along its foot. Only when that is blocked too do they stop.
+    if (p.grounded && next > pos.y + 0.02 && this.tooSteep(oldX, oldZ)) {
+      const { x: nx, z: nz } = this.normal;
+      const flat = Math.hypot(nx, nz) || 1;
+      const into = Math.min(0, ((pos.x - oldX) * nx + (pos.z - oldZ) * nz) / flat);
+      pos.x -= (into * nx) / flat;
+      pos.z -= (into * nz) / flat;
+      next = this.groundAt(pos.x, pos.z, pos.y);
+      if (next > pos.y + 0.02 && this.tooSteep(oldX, oldZ)) {
         pos.x = oldX;
         pos.z = oldZ;
         vel.x *= 0.5;
