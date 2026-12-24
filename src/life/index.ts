@@ -119,6 +119,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
 
   return {
     object,
+    ponies: { near: () => null, mount: () => { throw new Error('no ponies yet'); } },
     internals: { dog, mind, keeper, wild },
     command(c: DogCommand) {
       mind.command(c);

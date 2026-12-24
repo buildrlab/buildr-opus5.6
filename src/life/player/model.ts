@@ -37,7 +37,7 @@ const KNIT = new THREE.Color(0xe6dcc4);
 const LEATHER = new THREE.Color(0x6b4024);
 
 export const CAPE = { cols: 25, rows: 10 };
-export const SKIRT = { cols: 24, rows: 8 };
+export const SKIRT = { cols: 32, rows: 8 };
 
 export interface KeeperModel {
   rig: Rig;
@@ -502,6 +502,8 @@ function paint(geo: THREE.BufferGeometry, prims: Prim[], tags: string[]) {
         break;
       case 'leg':
         col.copy(TROUSER);
+        // Under the coat the thigh is the coat's own lining, so no gap ever shows.
+        if (y > 0.69) col.copy(OIL_DARK).multiplyScalar(0.8);
         break;
       case 'skin':
         col.copy(SKIN);
@@ -576,9 +578,9 @@ function skirtShape(): Float32Array {
       const a = (c / cols) * Math.PI * 2;
       const pleat = 1 + 0.045 * t * Math.sin(a * 8);
       const i = (r * cols + c) * 3;
-      out[i] = Math.sin(a) * (0.16 + 0.088 * t) * pleat;
-      out[i + 1] = 1.02 - t * 0.48;
-      out[i + 2] = Math.cos(a) * (0.12 + 0.105 * t) * pleat - 0.005;
+      out[i] = Math.sin(a) * (0.16 + 0.078 * t) * pleat;
+      out[i + 1] = 1.02 - t * 0.38;
+      out[i + 2] = Math.cos(a) * (0.125 + 0.085 * t) * pleat - 0.005;
     }
   }
   return out;

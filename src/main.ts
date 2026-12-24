@@ -52,7 +52,7 @@ function newState(): GameState {
     tide: 0, finale: 0, catching: 0, cinematic: true,
     player: {
       position: new THREE.Vector3(), velocity: new THREE.Vector3(), yaw: 0, roll: 0, grounded: true, mode: 'walk',
-      gesture: 'none', flame: 0, shield: 0,
+      gesture: 'none', riding: false, flame: 0, shield: 0,
     },
     dog: { position: new THREE.Vector3(), mood: 'happy' },
   };

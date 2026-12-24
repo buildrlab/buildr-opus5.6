@@ -29,6 +29,7 @@ export class CameraRig {
   private fov = BASE_FOV;
   private focus = new THREE.Vector3();
   private aside = 0;
+  private mounted = 0;
   private focusReady = false;
   private idleLook = 0;
   private reach = 5.2;
@@ -141,6 +142,8 @@ export class CameraRig {
     if (gliding && this.idleLook > 0.5) {
       this.yaw = dampAngle(this.yaw, p.yaw, 2.2, dt);
       this.pitch = damp(this.pitch, -0.2, 0.8, dt);
+    } else if (p.riding && this.idleLook > 0.9 && speed > 2.5) {
+      this.yaw = dampAngle(this.yaw, p.yaw, 1.15, dt);
     } else if (this.idleLook > 1.6 && speed > 2 && input.move.y > -0.2) {
       const turn = input.device === 'touch' ? 1.3 : 0.55;
       this.yaw = dampAngle(this.yaw, p.yaw, turn * Math.abs(input.move.x) + 0.12, dt);
@@ -163,9 +166,11 @@ export class CameraRig {
     const dz = -Math.cos(this.yaw) * cy;
     // A narrow screen needs more room round the figure.
     const room = this.camera.aspect < 1 ? 1.3 : 1;
-    const wanted = this.distance * room * (gliding ? 1.45 : 1);
+    const riding = p.riding;
+    this.mounted = damp(this.mounted, riding ? 1 : 0, 2.4, dt);
+    const wanted = this.distance * room * (gliding ? 1.45 : 1 + this.mounted * (0.42 + clamp((speed - 6) / 9) * 0.22));
     const ox = this.focus.x;
-    const oy = this.focus.y + (gliding ? 1.5 : 1.55);
+    const oy = this.focus.y + (gliding ? 1.5 : 1.55 + this.mounted * 0.62);
     const oz = this.focus.z;
 
     // Walk outwards until something is in the way.
@@ -200,6 +205,6 @@ export class CameraRig {
       oy + Math.sin(this.pitch) * 2 + 0.12,
       oz + Math.cos(this.yaw) * 2 + Math.sin(this.yaw) * side,
     );
-    return BASE_FOV + clamp((speed - 6) / 16) * (gliding ? 15 : 8);
+    return BASE_FOV + clamp((speed - 5) / (gliding ? 16 : 10)) * (gliding ? 15 : 13);
   }
 }

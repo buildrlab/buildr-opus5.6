@@ -77,13 +77,72 @@ const SHAFTS = /* glsl */ `
   }
   void main()`);
 
+/**
+ * Contact shadow: how much of the sky each spot can see past the things right next to it.
+ * Works from depth alone, at half size. x is the light left, y the distance, which the blur needs.
+ */
+const OCCLUSION = /* glsl */ `
+  varying vec2 vUv;
+  uniform sampler2D tDepth; uniform vec2 uTexel; uniform vec2 uProj; uniform vec2 uRange; uniform float uPixels;
+  float hash(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+  float far(vec2 uv) {
+    float d = texture2D(tDepth, uv).r * 2.0 - 1.0;
+    return 2.0 * uRange.x * uRange.y / (uRange.y + uRange.x - d * (uRange.y - uRange.x));
+  }
+  vec3 place(vec2 uv, float z) { return vec3((uv * 2.0 - 1.0) * uProj * z, -z); }
+  void main() {
+    float z = far(vUv);
+    if (z > 170.0) { gl_FragColor = vec4(1.0, z, 0.0, 1.0); return; }
+    vec3 p = place(vUv, z);
+    vec2 dx = vec2(uTexel.x, 0.0), dy = vec2(0.0, uTexel.y);
+    float l = far(vUv - dx), r = far(vUv + dx), b = far(vUv - dy), t = far(vUv + dy);
+    // The nearer neighbour on each side lies on the same surface more often than not.
+    vec3 ex = abs(l - z) < abs(r - z) ? p - place(vUv - dx, l) : place(vUv + dx, r) - p;
+    vec3 ey = abs(b - z) < abs(t - z) ? p - place(vUv - dy, b) : place(vUv + dy, t) - p;
+    vec3 n = normalize(cross(ex, ey));
+    // Reaches further on distant ground, so hollows and walls still read there.
+    float reach = 0.55 + z * 0.022;
+    float size = min(uPixels * reach / z, 90.0);
+    float turn = hash(gl_FragCoord.xy) * 6.2832;
+    float sum = 0.0;
+    for (int i = 0; i < TAPS; i++) {
+      float k = (float(i) + 0.5) / float(TAPS);
+      float a = turn + float(i) * 2.39996;
+      vec2 uv = vUv + vec2(cos(a), sin(a)) * k * size * uTexel;
+      vec3 v = place(uv, far(uv)) - p;
+      float d = dot(v, v);
+      float f = max(0.0, 1.0 - d / (reach * reach));
+      sum += f * f * max(0.0, dot(v, n) - 0.012 * z * 0.4 - 0.015) / sqrt(d + 0.0004);
+    }
+    float light = clamp(1.0 - sum * 3.6 / float(TAPS), 0.0, 1.0);
+    gl_FragColor = vec4(mix(light, 1.0, smoothstep(70.0, 170.0, z)), z, 0.0, 1.0);
+  }
+`;
+
+const OCCLUSION_BLUR = /* glsl */ `
+  varying vec2 vUv;
+  uniform sampler2D tMap; uniform vec2 uStep;
+  void main() {
+    vec2 c = texture2D(tMap, vUv).xy;
+    float sum = c.x * 1.4, weight = 1.4;
+    for (int i = -3; i <= 3; i++) {
+      if (i == 0) continue;
+      vec2 s = texture2D(tMap, vUv + uStep * float(i)).xy;
+      float w = max(0.0, 1.0 - abs(s.y - c.y) / (0.12 + c.y * 0.035));
+      sum += s.x * w;
+      weight += w;
+    }
+    gl_FragColor = vec4(sum / weight, c.y, 0.0, 1.0);
+  }
+`;
+
 const FINAL = /* glsl */ `
   varying vec2 vUv;
-  uniform sampler2D tMap; uniform sampler2D tBloom; uniform sampler2D tShafts;
+  uniform sampler2D tMap; uniform sampler2D tBloom; uniform sampler2D tShafts; uniform sampler2D tOcclusion;
   uniform vec2 uTexel; uniform float uTime; uniform float uBloom; uniform float uShafts;
   uniform vec3 uShaftColor; uniform float uExposure; uniform float uSaturation; uniform float uContrast;
   uniform vec3 uShadowTint; uniform vec3 uLightTint; uniform float uVignette; uniform float uFade;
-  uniform vec3 uFadeColor; uniform float uWet; uniform float uFxaa; uniform float uAspect; uniform float uFlash;
+  uniform vec3 uFadeColor; uniform float uWet; uniform float uFxaa; uniform float uAspect; uniform float uFlash; uniform float uOcclusion;
 
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 
@@ -136,6 +195,11 @@ const FINAL = /* glsl */ `
     vec2 uv = vUv;
     if (uWet > 0.01) uv += (drops(uv, uTime) + drops(uv * 1.7 + 3.0, uTime * 1.3) * 0.6) * 0.35 * uWet;
     vec3 c = fetch(uv);
+    if (uOcclusion > 0.0) {
+      // Flames and sunlit water give light of their own; nothing next to them can take it away.
+      float ao = mix(1.0, texture2D(tOcclusion, uv).x, uOcclusion * (1.0 - smoothstep(0.8, 2.4, max(c.r, max(c.g, c.b)))));
+      c *= mix(vec3(ao), vec3(1.0), (1.0 - ao) * vec3(0.10, 0.13, 0.20));
+    }
     c += (texture2D(tBloom, uv).rgb) * uBloom;
     c += texture2D(tShafts, uv).rgb * uShaftColor * uShafts;
     c *= uExposure * (1.0 + uFlash);
@@ -180,7 +244,7 @@ export class Post {
   /** Pixels drawn per screen pixel; moved up and down to hold the frame rate. */
   scale = 1;
   readonly grade: Grade = {
-    exposure: 1, saturation: 1.04, contrast: 0.1,
+    exposure: 1.18, saturation: 1.12, contrast: 0.14,
     shadows: new THREE.Color(0.47, 0.5, 0.53), highlights: new THREE.Color(0.52, 0.5, 0.48),
   };
 
@@ -188,6 +252,9 @@ export class Post {
   private chain: THREE.WebGLRenderTarget[] = [];
   private ups: THREE.WebGLRenderTarget[] = [];
   private shaftTarget: THREE.WebGLRenderTarget;
+  private occlusion: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget] | null = null;
+  private occlude: THREE.ShaderMaterial;
+  private occludeBlur = material(OCCLUSION_BLUR, { tMap: { value: null }, uStep: { value: new THREE.Vector2() } });
   private quad: THREE.Mesh;
   private quadScene = new THREE.Scene();
   private quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 2);
@@ -219,12 +286,21 @@ export class Post {
       this.ups.push(new THREE.WebGLRenderTarget(4, 4, { type, depthBuffer: false }));
     }
     this.shaftTarget = new THREE.WebGLRenderTarget(4, 4, { type, depthBuffer: false });
+    if (quality !== 'low') {
+      const make = () => new THREE.WebGLRenderTarget(4, 4, { type, depthBuffer: false });
+      this.occlusion = [make(), make()];
+    }
+    this.occlude = material(OCCLUSION.replaceAll('TAPS', quality === 'high' ? '14' : '9'), {
+      tDepth: { value: null }, uTexel: { value: new THREE.Vector2() }, uProj: { value: new THREE.Vector2() },
+      uRange: { value: new THREE.Vector2() }, uPixels: { value: 1 },
+    });
     const f = (value: unknown) => ({ value });
     this.final = material(FINAL, {
       tMap: f(null), tBloom: f(null), tShafts: f(null), uTexel: f(new THREE.Vector2()), uTime: f(0), uBloom: f(0.5),
       uShafts: f(0), uShaftColor: f(new THREE.Color()), uExposure: f(1), uSaturation: f(1), uContrast: f(0),
       uShadowTint: f(this.grade.shadows), uLightTint: f(this.grade.highlights), uVignette: f(0.34), uFade: f(1),
       uFadeColor: f(this.fadeColor), uWet: f(0), uFxaa: f(quality === 'high' ? 0 : 1), uAspect: f(1), uFlash: f(0),
+      tOcclusion: f(null), uOcclusion: f(this.occlusion ? 1 : 0),
     });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.final);
     this.quad.frustumCulled = false;
@@ -248,6 +324,7 @@ export class Post {
       this.chain[i].setSize(w, h);
       this.ups[i].setSize(w, h);
     }
+    this.occlusion?.forEach((t) => t.setSize(Math.max(2, this.width >> 1), Math.max(2, this.height >> 1)));
     this.shaftTarget.setSize(Math.max(2, this.width >> 2), Math.max(2, this.height >> 2));
   }
 
@@ -278,6 +355,7 @@ export class Post {
 
     const f = this.final.uniforms;
     if (this.quality !== 'low') this.drawShafts(camera, state, world, dt);
+    this.drawOcclusion(camera);
     f.tMap.value = this.target.texture;
     f.tBloom.value = this.ups[0].texture;
     f.tShafts.value = this.shaftTarget.texture;
@@ -313,6 +391,27 @@ export class Post {
     if (facing > 0.05) u.uSun.value.set(this.sun.x * 0.5 + 0.5, this.sun.y * 0.5 + 0.5);
     u.uAspect.value = this.width / this.height;
     this.pass(this.shafts, this.shaftTarget);
+  }
+
+  private drawOcclusion(camera: THREE.PerspectiveCamera): void {
+    if (!this.occlusion) return;
+    const [a, b] = this.occlusion;
+    const u = this.occlude.uniforms;
+    u.tDepth.value = this.target.depthTexture;
+    u.uTexel.value.set(1 / a.width, 1 / a.height);
+    const m = camera.projectionMatrix.elements;
+    u.uProj.value.set(1 / m[0], 1 / m[5]);
+    u.uRange.value.set(camera.near, camera.far);
+    u.uPixels.value = m[5] * a.height * 0.5;
+    this.pass(this.occlude, a);
+    const blur = this.occludeBlur.uniforms;
+    blur.tMap.value = a.texture;
+    blur.uStep.value.set(1 / a.width, 0);
+    this.pass(this.occludeBlur, b);
+    blur.tMap.value = b.texture;
+    blur.uStep.value.set(0, 1 / a.height);
+    this.pass(this.occludeBlur, a);
+    this.final.uniforms.tOcclusion.value = a.texture;
   }
 
   private pass(mat: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget): void {

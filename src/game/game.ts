@@ -28,6 +28,8 @@ interface Usable {
   act: () => void;
   /** Lower goes first when two are in reach. */
   rank: number;
+  /** Moves the spot to where it is now, for things that are not fixed. */
+  near?: () => void;
 }
 
 const v1 = new THREE.Vector3();
@@ -122,6 +124,7 @@ export class Game {
     this.placeBraziers();
     this.placeRisers();
     this.addPetting();
+    this.addPonies();
     this.listen();
     this.chart = new Chart(world, ctx.rng('chart'));
     this.asides = new Asides(
@@ -207,6 +210,31 @@ export class Game {
     if (this.busy || !this.player.hasWing || p.grounded || p.mode === 'swim' || this.player.lofting) return;
     const top = this.risers.topAt(p.position);
     if (top !== null && (p.mode === 'glide' || p.velocity.y > 1)) this.player.loft(top, this.camera.yaw);
+  }
+
+  private rode = false;
+  private addPonies(): void {
+    const at = new THREE.Vector3();
+    this.usables.push({
+      position: at, radius: 3.4, rank: 6,
+      label: () => (this.state.player.grounded && this.life.ponies.near(this.state.player.position) ? 'Ride the pony' : null),
+      act: () => {
+        const pony = this.life.ponies.near(this.state.player.position);
+        if (!pony) return;
+        this.player.mount(this.life.ponies.mount(pony));
+        this.ui.hint(null);
+        this.director.run(this.ridingLesson());
+      },
+      near: () => at.copy(this.state.player.position),
+    });
+  }
+
+  private *ridingLesson(): Scene {
+    yield 1.1;
+    if (!this.state.player.riding) return;
+    this.ui.hint('ride');
+    yield* this.dropHint(() => !this.state.player.riding, this.rode ? 4 : 11, 'ride');
+    this.rode = true;
   }
 
   private addPetting(): void {
@@ -1520,6 +1548,7 @@ export class Game {
     let bestScore = Infinity;
     if (this.started && !this.busy && p.mode === 'walk') {
       for (const u of this.usables) {
+        u.near?.();
         const d = Math.hypot(u.position.x - p.position.x, u.position.z - p.position.z);
         if (d > u.radius || Math.abs(u.position.y - p.position.y) > 4) continue;
         const score = u.rank * 10 + d;
@@ -1531,6 +1560,13 @@ export class Game {
     if (best !== this.lastUse || label !== null) this.ui.prompt(label);
     else if (!label) this.ui.prompt(null);
     this.lastUse = best;
+    if (p.riding) {
+      // On the pony everything waits: climbing down comes first, and the prompt says so wherever there is something to do.
+      const tap = this.input.device === 'touch' && Math.hypot(p.velocity.x, p.velocity.z) < 2.5;
+      this.ui.prompt((best && best.rank < 6) || tap ? 'Climb down' : null);
+      if (this.input.take('use') && !this.busy) this.player.dismount();
+      return;
+    }
     const used = this.input.take('use') || (!!label && this.input.take('confirm'));
     if (used && best && !this.busy) best.act();
   }

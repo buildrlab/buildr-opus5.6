@@ -4,7 +4,7 @@ import type { Settings } from '../game/save';
 import { icons } from './icons';
 
 export type Hint =
-  | 'whistle' | 'move' | 'follow' | 'fire' | 'shield' | 'relight' | 'lost' | 'shards' | 'carry' | 'aim' | 'leap' | 'glide' | 'rise' | 'launch' | 'chimes' | 'gather' | 'gap' | 'stay' | 'all';
+  | 'whistle' | 'move' | 'follow' | 'fire' | 'shield' | 'relight' | 'lost' | 'shards' | 'carry' | 'aim' | 'leap' | 'glide' | 'rise' | 'launch' | 'chimes' | 'gather' | 'gap' | 'stay' | 'all' | 'ride';
 
 export interface EndingInfo {
   lines: string[];
@@ -82,6 +82,9 @@ const HINTS: Record<Hint, (d: Device) => string> = {
   gather: () => 'Turn the great lens to each light, and hold it there',
   gap: (d) => KEY.whistle[d],
   stay: (d) => `The island is yours. ${KEY.whistle[d]} Whistle, and Bosun will lead you to a page of the watch book.`,
+  ride: (d) => d === 'touch'
+    ? `Push the stick right out to gallop. ${KEY.jump[d]} jumps. Use the prompt to climb down.`
+    : `Hold ${KEY.run[d]} to gallop. ${KEY.jump[d]} jumps, ${KEY.use[d]} climbs down.`,
   all: () => 'That is every page. All that is left is to wander.',
 };
 

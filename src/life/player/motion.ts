@@ -25,6 +25,10 @@ const qNeck = new THREE.Quaternion();
 const qHead = new THREE.Quaternion();
 const e1 = new THREE.Euler();
 const mat = new THREE.Matrix4();
+const A0 = new THREE.Vector3();
+const A1 = new THREE.Vector3();
+const A2 = new THREE.Vector3();
+const A3 = new THREE.Vector3();
 
 /** Body targets, all eased. Hands are in body space: x left, y up, z forward. */
 const REST = {
@@ -62,7 +66,59 @@ interface Foot {
   t: number;
   dur: number;
   tip: number;
+  /** Ankle in body space as last shown, and how fast it was moving there. */
+  ank: THREE.Vector3;
+  vel: THREE.Vector3;
+  pitch: number;
+  /** Ankle and pitch at the moment the foot left the ground. */
+  lift: THREE.Vector3;
+  liftVel: THREE.Vector3;
+  liftPitch: number;
+  /** Seconds this swing takes. */
+  span: number;
+  striding: boolean;
+  /** Leftover from changing between ways of moving, eased away. */
+  err: THREE.Vector3;
+  errPitch: number;
+  way: number;
+  /** Seconds of travel between touchdown and passing under the hips, and how wide it lands. */
+  landAhead: number;
+  hx: number;
 }
+
+/**
+ * How a leg comes through in the air: thigh forward of straight down, and knee bend, in
+ * degrees, from toe-off to touchdown. Heel up behind, knee through, then reach.
+ */
+const SWING_AT = [0, 0.2, 0.42, 0.66, 0.86, 1];
+const WALK_THIGH = [-14, -2, 16, 27, 25, 21];
+const WALK_KNEE = [32, 58, 60, 34, 8, 5];
+const JOG_THIGH = [-23, -15, 14, 40, 37, 27];
+const JOG_KNEE = [18, 62, 98, 80, 36, 18];
+const DASH_THIGH = [-27, -17, 24, 60, 50, 30];
+const DASH_KNEE = [16, 76, 124, 102, 42, 18];
+
+/** Smooth curve through values at SWING_AT. */
+function along(vals: number[], t: number): number {
+  let i = 0;
+  while (i < SWING_AT.length - 2 && t > SWING_AT[i + 1]) i++;
+  const T = SWING_AT;
+  const slope = (k: number) => {
+    const a = Math.max(0, k - 1);
+    const b = Math.min(T.length - 1, k + 1);
+    return (vals[b] - vals[a]) / (T[b] - T[a]);
+  };
+  const h = T[i + 1] - T[i];
+  const u = clamp((t - T[i]) / h);
+  const u2 = u * u;
+  const u3 = u2 * u;
+  return (
+    (2 * u3 - 3 * u2 + 1) * vals[i] + (u3 - 2 * u2 + u) * h * slope(i) + (3 * u2 - 2 * u3) * vals[i + 1] + (u3 - u2) * h * slope(i + 1)
+  );
+}
+const THIGH = 0.406;
+const SHIN = 0.388;
+const RAD = Math.PI / 180;
 
 const BLINKS = [1.1, 3.9, 4.2, 6.4];
 
@@ -137,6 +193,19 @@ export class KeeperMotion {
       t: -1,
       dur: 0.28,
       tip: 0,
+      ank: new THREE.Vector3(0.098 * s, 0.095, -0.025),
+      vel: new THREE.Vector3(),
+      pitch: 0,
+      lift: new THREE.Vector3(),
+      liftVel: new THREE.Vector3(),
+      liftPitch: 0,
+      span: 0.4,
+      striding: false,
+      err: new THREE.Vector3(),
+      errPitch: 0,
+      way: 0,
+      landAhead: 0,
+      hx: 0.08 * s,
     });
     this.feet = [foot(1), foot(-1)];
     const cap = (list: Capsule[], ra: number, rb: number) => {
@@ -249,6 +318,8 @@ export class KeeperMotion {
         f.t = -1;
       }
     }
+    this.fwdV = fwdV;
+    this.sideV = sideV;
     this.gait(dt, fwdV, sideV, v, air || glide || swim);
     this.body(dt, st, fwdV, accF, squash, N);
     this.hang(dt, st, jump);
@@ -405,14 +476,23 @@ export class KeeperMotion {
   // ---- feet --------------------------------------------------------------------
 
   private gait(dt: number, fwdV: number, sideV: number, v: number, off: boolean) {
-    const go = v > 0.12 && !off;
-    this.moving = damp(this.moving, go ? 1 : 0, 9, dt);
-    const run = smooth(2.3, 3.7, v);
+    const go = v > (this.going ? 0.12 : 0.3) && !off;
+    this.moving = damp(this.moving, go ? 1 : 0, 11, dt);
+    const run = smooth(2.2, 3.4, v);
     this.runK = run;
+    this.dashK = smooth(4.4, 7.4, v);
     // Same stride the core counts footsteps by, so sound and sole agree.
     const freq = lerp(0.5 + v * 0.42, v / (2.3 + v * 0.26), run);
-    const duty = lerp(0.62, Math.min(0.36, (0.98 * freq) / Math.max(v, 0.1)), run);
+    // How far a planted foot travels under the body: long walking steps, brief running ones.
+    const contact = lerp(0.8, 0.98, this.dashK);
+    const duty = lerp(0.62, Math.min(0.4, (contact * freq) / Math.max(v, 0.1)), run);
     this.duty = duty;
+    if (go && !this.going) {
+      // Setting off: the foot that is further back goes first.
+      const back = this.toLocal(this.feet[0].at, v1).z <= this.toLocal(this.feet[1].at, v2).z ? 0 : 0.5;
+      this.phase = (duty + back) % 1;
+    }
+    this.going = go;
     if (go) this.phase = (this.phase + freq * dt) % 1;
     const N = this.now;
     const stand = 0.095 + N.splay + 0.02 * (1 - this.moving);
@@ -433,46 +513,66 @@ export class KeeperMotion {
         if (p < duty) {
           if (f.t >= 0) {
             f.t = -1;
+            // Down where it was going, or where it has got to if that was cut short.
+            if (f.striding && f.t < 0.93) this.under(f, f.at);
+            else f.at.copy(f.to);
             f.at.y = this.ground(f.at.x, f.at.z);
           }
+          f.striding = false;
           this.toLocal(f.at, v1);
-          const lim = 0.52 + run * 0.12;
+          const lim = 0.52 + run * 0.1;
           if (Math.abs(v1.z) > lim || Math.abs(v1.x - hx) > 0.35) {
             v1.z = clamp(v1.z, -lim, lim);
             v1.x = clamp(v1.x, hx - 0.35, hx + 0.35);
             this.toWorld(v1, v2);
             f.at.set(v2.x, this.ground(v2.x, v2.z), v2.z);
           }
-          // heel strike, flat, then roll onto the toes
+          // Walking: heel strike, flat, then roll onto the toes. Running: nearly flat, then push off.
           const u = p / duty;
-          const tip = u < 0.18 ? lerp(-0.28, 0, u / 0.18) * (1 - run * 0.6) : smooth(0.55, 1, u) * lerp(0.75, 0.95, run);
-          f.tip = damp(f.tip, tip, 40, dt);
+          const strike = lerp(-0.3, -0.06, run) * (1 - smooth(0, 0.22, u));
+          const push = smooth(lerp(0.55, 0.42, run), 1, u) * lerp(0.72, 0.95, run);
+          f.tip = strike + push;
         } else {
-          if (f.t < 0) f.from.copy(f.at);
-          const t = (p - duty) / (1 - duty);
-          f.t = Math.max(f.t, t);
-          if (t < 0.88) {
-            const left = ((1 - t) * (1 - duty)) / freq;
-            const ahead = left + (duty / freq) * 0.5;
-            const y2 = this.yaw + clamp(this.yawRate, -4, 4) * Math.min(left, 0.35);
-            const s2 = Math.sin(y2);
-            const c2 = Math.cos(y2);
-            const p0 = this.model.root.position;
-            f.to.x = p0.x + (fwdV * s2 + sideV * c2) * ahead + hx * c2;
-            f.to.z = p0.z + (fwdV * c2 - sideV * s2) * ahead - hx * s2;
-            f.to.y = this.ground(f.to.x, f.to.z);
+          if (!f.striding) {
+            f.striding = true;
+            f.t = 0;
+            f.lift.copy(f.ank);
+            f.liftVel.copy(f.vel).clampLength(0, 10);
+            f.liftPitch = f.pitch;
           }
-          this.swing(f, lerp(0.07, 0.24, run), run);
-          f.tip = damp(f.tip, lerp(lerp(0.85, 1.25, run), -0.28, smooth(0.25, 0.85, t)), 30, dt);
+          // The swing always ends as the foot is due down, however the pace has changed since.
+          const left = (1 - p) / freq;
+          f.t = clamp(f.t + ((1 - f.t) * dt) / Math.max(left + dt * 0.5, dt));
+          f.span = Math.max(0.18, (1 - duty) / freq);
+          // A walker's foot lands well ahead; a runner's only just.
+          const reachK = lerp(0.52, 0.36, run);
+          const aheadT = left + (duty / freq) * reachK;
+          const y2 = this.yaw + clamp(this.yawRate, -4, 4) * Math.min(left, 0.3);
+          const s2 = Math.sin(y2);
+          const c2 = Math.cos(y2);
+          const p0 = this.model.root.position;
+          f.to.x = p0.x + (fwdV * s2 + sideV * c2) * aheadT + hx * c2;
+          f.to.z = p0.z + (fwdV * c2 - sideV * s2) * aheadT - hx * s2;
+          f.to.y = this.ground(f.to.x, f.to.z);
+          f.landAhead = (duty / freq) * reachK;
+          f.hx = hx;
         }
       } else {
+        if (f.striding) {
+          // Stopped with this foot in the air: bring it down beside the other.
+          f.striding = false;
+          this.under(f, f.at);
+          f.from.copy(f.at);
+          f.t = 0;
+          f.dur = 0.24;
+        }
         this.toWorld(v1.set(hx, 0, hz), v2);
         v2.y = this.ground(v2.x, v2.z);
         const other = this.feet[1 - i];
         if (f.t >= 0) {
           f.t += dt / f.dur;
           f.to.copy(v2);
-          this.swing(f, 0.06, 0);
+          this.swing(f, 0.06);
           if (f.t >= 1) {
             f.t = -1;
             f.at.copy(v2);
@@ -488,15 +588,22 @@ export class KeeperMotion {
       if (f.t < 0) f.at.y = damp(f.at.y, this.ground(f.at.x, f.at.z), 30, dt);
     }
   }
+  /** The spot a lifted foot is over, at the height it is now. */
+  private under(f: Foot, out: THREE.Vector3) {
+    this.toWorld(v1.set(f.ank.x, f.ank.y - 0.095, f.ank.z + 0.025), out);
+  }
   private runK = 0;
+  private dashK = 0;
+  private going = false;
+  private fwdV = 0;
+  private sideV = 0;
   private duty = 0.6;
 
-  private swing(f: Foot, lift: number, run: number) {
+  private swing(f: Foot, lift: number) {
     const t = clamp(f.t);
     const e = t * t * (3 - 2 * t);
     f.at.lerpVectors(f.from, f.to, e);
-    // running feet kick up behind before they come through
-    const up = Math.sin(Math.PI * Math.pow(t, lerp(0.9, 0.7, run))) * lift;
+    const up = Math.sin(Math.PI * Math.pow(t, 0.9)) * lift;
     f.at.y = Math.max(f.at.y + up, this.ground(f.at.x, f.at.z) + up * 0.8);
   }
 
@@ -515,10 +622,13 @@ export class KeeperMotion {
     this.paddle += dt * (2.6 + v * 0.7);
     const pad = this.paddle;
 
-    const bob = walk * 0.02 * Math.cos(mid * 2) * smooth(0, 1.2, v) - run * 0.042 * Math.cos(mid * 2);
-    const sway = (walk * 0.022 + run * 0.01) * Math.cos(mid);
-    const swingYaw = (walk * 0.12 + run * 0.2) * Math.sin(mid) * -1;
-    const lean = this.lean.step(N.lean + m * (0.03 + clamp(fwdV, -2, 7) * 0.028) + clamp(accF * 0.012, -0.12, 0.16), dt);
+    const bob = walk * 0.02 * Math.cos(mid * 2) * smooth(0, 1.2, v) - run * 0.034 * Math.cos(mid * 2);
+    const sway = (walk * 0.022 + run * 0.012) * Math.cos(mid);
+    // The hip comes forward with its leg; the shoulders turn the other way, with the arms.
+    const swingYaw = (walk * 0.09 + run * 0.17) * Math.sin(mid);
+    // Into the hill going up, a little back coming down.
+    const hill = m * clamp(this.slopeAlong(M.root.position), -0.35, 0.6) * (1 - N.air) * 0.3;
+    const lean = this.lean.step(N.lean + hill + m * (0.03 + clamp(fwdV, -2, 7) * 0.028) + clamp(accF * 0.012, -0.12, 0.16), dt);
     // On a slope the back foot is lower: keep the hips low enough to reach it.
     let low = 0;
     for (const f of this.feet) if (f.t < 0) low = Math.min(low, f.at.y - M.root.position.y);
@@ -532,7 +642,7 @@ export class KeeperMotion {
     hips.z += N.hipZ - lean * 0.12 - N.kneel * 0.06;
     let pitch = lean;
     let roll = -turnRoll - sway * 0.6;
-    let hipYaw = swingYaw * 0.8 + N.twist * 0.3;
+    let hipYaw = swingYaw + N.twist * 0.3;
     // Flying: hung below the wing, nearly flat, banking with it.
     if (N.fly > 0.001) {
       const dive = clamp(-P.velocity.y * 0.04, -0.2, 0.35);
@@ -555,10 +665,10 @@ export class KeeperMotion {
     B.hips.quaternion.copy(qHips);
     const breath = Math.sin(this.time * (1.6 + v * 0.5)) * 0.012;
     const curve = N.curve * upright * (1 - N.swim) - (N.fly + N.swim) * 0.12 + breath;
-    q1.setFromEuler(e1.set(curve * 0.5, -hipYaw * 0.9 + N.twist * 0.4 + swingYaw * -0.4, -roll * 0.7));
+    q1.setFromEuler(e1.set(curve * 0.5, -hipYaw * 0.9 + N.twist * 0.4 + swingYaw * -0.45, -roll * 0.7));
     B.spine.quaternion.copy(q1);
     qSpine.copy(qHips).multiply(q1);
-    q1.setFromEuler(e1.set(curve * 0.55, N.twist * 0.4 + swingYaw * -0.5, -roll * 0.4));
+    q1.setFromEuler(e1.set(curve * 0.55, N.twist * 0.4 + swingYaw * -0.6, -roll * 0.4));
     B.chest.quaternion.copy(q1);
     qChest.copy(qSpine).multiply(q1);
 
@@ -606,12 +716,29 @@ export class KeeperMotion {
       const A = v4.set(0, 0.095, -0.025 - pivot).applyAxisAngle(X, tip);
       A.z += pivot;
       A.add(T);
+      const free = N.air + N.fly + N.swim > 0.01;
+      if (f.striding && !free) tip = this.stride(f, S, A);
+      // Changing between standing, stepping and flying never jumps: what is left over fades.
+      const way = f.striding ? 1 : free ? 2 : 0;
+      const ankY = A.y;
+      if (way !== f.way) {
+        f.way = way;
+        f.err.subVectors(f.ank, A).clampLength(0, 0.6);
+        f.errPitch = f.pitch - tip;
+      }
+      const fade = Math.exp(-dt * (this.placed ? 22 : 1e3));
+      f.err.multiplyScalar(fade);
+      f.errPitch *= fade;
+      A.add(f.err);
+      if (way === 0) A.y = Math.max(A.y, ankY - 0.02);
+      tip += f.errPitch;
+      f.vel.subVectors(A, f.ank).divideScalar(Math.max(dt, 1e-3));
+      f.ank.copy(A);
+      f.pitch = tip;
       const pole = v5.set(0.12 * f.side + N.kneel * 0.1 * f.side, 0.15, 1);
       if (N.fly > 0.5) pole.set(0.1 * f.side, -1, 0.3);
       if (N.swim > 0.5) pole.set(0.8 * f.side, -0.7, 0.4);
-      const l1 = 0.406;
-      const l2 = 0.388;
-      reach(v6, S, A, l1, l2, pole);
+      reach(v6, S, A, THIGH, SHIN, pole);
       side
         .set(1, 0, 0)
         .addScaledVector(pole, -pole.x / pole.lengthSq())
@@ -629,7 +756,7 @@ export class KeeperMotion {
       const slope = f.t < 0 && N.fly + N.swim + N.air < 0.2 ? this.slopeAlong(f.at) : 0;
       q1.setFromEuler(e1.set(tip - slope, 0.12 * f.side, 0));
       B['ankle' + n].quaternion.copy(q3.copy(q2).invert()).multiply(q1);
-      B['toe' + n].quaternion.setFromAxisAngle(X, f.t < 0 ? -clamp(tip, 0, 0.8) * (1 - N.fly) * (1 - N.swim) : 0);
+      B['toe' + n].quaternion.setFromAxisAngle(X, f.t < 0 ? -clamp(tip, 0, 0.8) * (1 - N.fly) * (1 - N.swim) : -0.12 * clamp(tip));
       // v1 held the hips; put it back for the other leg
       hips.copy(B.hips.position);
     }
@@ -693,6 +820,60 @@ export class KeeperMotion {
       if (S > 0 && this.gesture === 'pet') q1.setFromEuler(e1.set(-1.35, -0.2, 0));
       B['hand' + n].quaternion.copy(q3.copy(q2).invert()).multiply(q1);
     }
+  }
+
+  /** Ankle position of a leg in the air, in body space, written to `A`. Returns the foot's pitch. */
+  private stride(f: Foot, S: THREE.Vector3, A: THREE.Vector3): number {
+    const run = this.runK;
+    const dash = this.dashK;
+    const at = (t: number, out: THREE.Vector3) => {
+      const th = RAD * lerp(along(WALK_THIGH, t), lerp(along(JOG_THIGH, t), along(DASH_THIGH, t), dash), run);
+      const kn = RAD * lerp(along(WALK_KNEE, t), lerp(along(JOG_KNEE, t), along(DASH_KNEE, t), dash), run);
+      out.set(
+        lerp(S.x, f.hx, 0.6),
+        S.y - THIGH * Math.cos(th) - SHIN * Math.cos(th - kn),
+        S.z + THIGH * Math.sin(th) + SHIN * Math.sin(th - kn),
+      );
+      return kn - th;
+    };
+    const t = f.t;
+    const shin = at(t, A);
+    // Meet the ground at both ends, in place and in speed: carried back as it leaves,
+    // already moving back with the ground when it lands.
+    const e = 0.02;
+    const T = f.span;
+    const a = t / 0.42;
+    if (a < 1) {
+      at(0, A0);
+      at(e, A1);
+      A1.sub(A0).divideScalar(e);
+      const h0 = 1 + a * a * (2 * a - 3);
+      const h1 = a * (1 - a) * (1 - a) * 0.42;
+      A.addScaledVector(A2.subVectors(f.lift, A0), h0);
+      A.addScaledVector(A2.copy(f.liftVel).multiplyScalar(T).sub(A1), h1);
+    }
+    const b = (t - 0.6) / 0.4;
+    const landTip = lerp(-0.3, -0.06, run);
+    if (b > 0) {
+      at(1, A0);
+      at(1 - e, A1);
+      A1.sub(A0).divideScalar(-e);
+      this.toLocal(f.to, A2);
+      A2.set(f.hx + this.sideV * f.landAhead, A2.y, this.fwdV * f.landAhead);
+      A2.add(A3.set(0, 0.095, 0.03).applyAxisAngle(X, landTip));
+      A2.z -= 0.055;
+      const h0 = b * b * (3 - 2 * b);
+      const h1 = b * b * (b - 1) * 0.4;
+      A.addScaledVector(A2.sub(A0), h0);
+      A.addScaledVector(A2.set(-this.sideV * T, -0.35 * T, -this.fwdV * T).sub(A1), h1);
+    }
+    // Clear of whatever is underfoot on the way.
+    this.toWorld(A, A0);
+    const clear = this.ground(A0.x, A0.z) - this.model.root.position.y + 0.1 + 0.05 * Math.sin(Math.PI * t);
+    A.y = Math.max(A.y, lerp(clear, A.y, t > 0.92 ? (t - 0.92) / 0.08 : 0));
+    // The foot hangs off the shin, toes a little down, and levels to land.
+    const hang = shin + lerp(0.12, 0.3, run) * (1 - t);
+    return lerp(lerp(f.liftPitch, hang, smooth(0, 0.35, t)), landTip, smooth(0.55, 1, t));
   }
 
   private wingAt(out: THREE.Vector3, bank: number) {
@@ -813,30 +994,43 @@ export class KeeperMotion {
     this.hangCloth(M.skirt, M.skirtRest, 'hips', dt, st, jump);
   }
 
-  /** A thigh raised to sit or kneel takes the front of the coat up with it. */
+  /**
+   * The coat goes where the thighs go. The front of each side is carried by a leg coming
+   * forward, the back by a leg going back, and the panels between share the difference.
+   */
   private drape(cl: Cloth, rest: Float32Array) {
+    const h = this.rest.hips;
     let most = 0;
-    for (const side of ['L', 'R']) {
-      const thigh = this.bones['thigh' + side];
-      const e = thigh.matrixWorld.elements;
-      const h = this.bones.hips.matrixWorld.elements;
-      // how far the leg points forward of the hips: 0 standing, 1 seated
-      const lift = smooth(0.45, 0.85, -(e[4] * h[8] + e[5] * h[9] + e[6] * h[10]));
-      if (lift < 0.01) continue;
-      most = Math.max(most, lift);
-      const r = this.rest['thigh' + side];
-      const sign = side === 'L' ? 1 : -1;
-      for (let i = 0; i < rest.length; i += 3) {
-        const w = lift * smooth(-0.05, 0.07, rest[i] * sign) * smooth(-0.06, 0.05, rest[i + 2]) * smooth(0.98, 0.84, rest[i + 1]);
-        if (w < 0.01) continue;
-        v1.set(rest[i] - r.x, rest[i + 1] - r.y, rest[i + 2] - r.z + 0.02).applyMatrix4(thigh.matrixWorld);
-        cl.goal[i] += (v1.x - cl.goal[i]) * w;
-        cl.goal[i + 1] += (v1.y - cl.goal[i + 1]) * w;
-        cl.goal[i + 2] += (v1.z - cl.goal[i + 2]) * w;
-      }
+    for (let s = 0; s < 2; s++) {
+      const e = this.bones[s ? 'thighR' : 'thighL'].quaternion;
+      // Angle of the thigh about the hips' own side axis, forward positive.
+      this.swingOf[s] = clamp(-2 * Math.atan2(e.x, e.w), -1, 1.9);
+      most = Math.max(most, Math.abs(this.swingOf[s]));
     }
-    cl.shape = 0.03 + 0.22 * most;
+    const [l, r] = this.swingOf;
+    const m = this.bones.hips.matrixWorld;
+    for (let i = 0; i < rest.length; i += 3) {
+      const x = rest[i];
+      const y = rest[i + 1];
+      const z = rest[i + 2];
+      const left = smooth(-0.11, 0.11, x);
+      const front = smooth(-0.1, 0.1, z);
+      const fwd = Math.max(l, 0) * left + Math.max(r, 0) * (1 - left);
+      const back = Math.min(l, 0) * left + Math.min(r, 0) * (1 - left);
+      const a = (fwd * front + back * (1 - front)) * smooth(1.0, 0.84, y);
+      const sn = Math.sin(a);
+      const cs = Math.cos(a);
+      const dy = y - 0.885;
+      // Room for the leg: the cloth stands off a little as it is lifted.
+      const dz = z + (front * 2 - 1) * 0.03 * Math.min(1, Math.abs(a));
+      v1.set(x * (1 + 0.1 * Math.min(1, Math.abs(a))), 0.885 + dy * cs + dz * sn - h.y, dz * cs - dy * sn - h.z).applyMatrix4(m);
+      cl.goal[i] = v1.x;
+      cl.goal[i + 1] = v1.y;
+      cl.goal[i + 2] = v1.z;
+    }
+    cl.shape = 0.14 + 0.16 * smooth(0.3, 1.2, most);
   }
+  private swingOf = [0, 0];
 
   private hangCloth(cl: Cloth, rest: Float32Array, bone: string, dt: number, st: GameState, jump: boolean) {
     const B = this.bones;

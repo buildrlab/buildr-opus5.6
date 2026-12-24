@@ -83,6 +83,8 @@ export interface PlayerState {
   roll: number;
   grounded: boolean;
   mode: PlayerMode;
+  /** On a pony's back. `mode` stays 'walk' and `position` is the pony's. */
+  riding: boolean;
   gesture: PlayerGesture;
   /** Flame strength 0 out .. 1 full. */
   flame: number;
@@ -119,6 +121,11 @@ export interface GameEvents {
   'player:glide': { on: boolean };
   /** A rising wind has taken the wing. */
   'player:loft': { position: THREE.Vector3 };
+  'pony:mount': { position: THREE.Vector3 };
+  'pony:dismount': { position: THREE.Vector3 };
+  'pony:jump': { position: THREE.Vector3 };
+  /** One footfall of the ridden pony. `speed` is the pony's. */
+  'pony:step': { position: THREE.Vector3; surface: Surface; speed: number };
   'player:splash': { position: THREE.Vector3 };
   'weather:change': { storm: number };
   'weather:lightning': { position: THREE.Vector3; strength: number };
@@ -219,7 +226,34 @@ export type DogCommand =
   /** Curled in the player's satchel while gliding. */
   | { do: 'ride' };
 
+export interface Pony {
+  readonly position: THREE.Vector3;
+  yaw: number;
+}
+
+/** A pony with the keeper on its back. The core writes where it goes before each life.update; life animates the rest. */
+export interface Ride {
+  readonly position: THREE.Vector3;
+  yaw: number;
+  /** Metres a second along yaw; negative backs up. */
+  speed: number;
+  grounded: boolean;
+  velocityY: number;
+  /** Where the keeper sits. Read only. */
+  readonly seat: THREE.Vector3;
+  /** Climb down. Returns a clear spot beside the pony. */
+  dismount(): THREE.Vector3;
+}
+
+export interface Ponies {
+  /** The rideable pony within reach, if any. */
+  near(position: THREE.Vector3, reach?: number): Pony | null;
+  /** Climbs on, over about 0.9 seconds. */
+  mount(pony: Pony): Ride;
+}
+
 export interface Life extends Module {
+  readonly ponies: Ponies;
   command(command: DogCommand): void;
   /** Put the dog somewhere at once, for the opening and for scenes. */
   placeDog(position: THREE.Vector3, yaw: number): void;

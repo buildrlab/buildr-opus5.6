@@ -3,15 +3,21 @@ import type { ColliderIndex } from './colliders';
 import type { EventBus } from './events';
 import type { Input } from './input';
 import { angleTo, clamp, damp, dampAngle, smoothstep } from './math';
-import type { GameState, Surface, World } from './types';
+import type { GameState, Ride, Surface, World } from './types';
 
 const RADIUS = 0.36;
 const HEIGHT = 1.7;
 const STEP = 0.55;
 const GRAVITY = 21;
 const JUMP = 7.6;
-const JOG = 5.4;
-const RUN = 8.8;
+const JOG = 4.6;
+const RUN = 7.2;
+const CANTER = 8.5;
+const GALLOP = 13.5;
+/** When each hoof lands within a stride: walk, trot, canter, gallop. */
+const BEATS = [[0.1, 0.35, 0.6, 0.85], [0.2, 0.7], [0.1, 0.32, 0.54], [0.1, 0.26, 0.42, 0.58]];
+const PONY_JUMP = 7;
+const PONY_GRAVITY = 15.5;
 /** Steeper than this and they slide. Up to it they scramble, slower and slower, so no hillside is a trap. */
 const MAX_SLOPE = Math.cos((61 * Math.PI) / 180);
 
@@ -30,7 +36,11 @@ export class Player {
 
   /** Height a rising wind is carrying the wing to. */
   private loftTo = -Infinity;
+  /** The pony being ridden. */
+  ride: Ride | null = null;
   private stride = 0;
+  /** Seconds until the pony answers, while the keeper climbs on. */
+  private settling = 0;
   private airTime = 0;
   private sinceGrounded = 0;
   private jumpBuffer = 0;
@@ -46,6 +56,7 @@ export class Player {
   ) {}
 
   place(position: THREE.Vector3, yaw: number): void {
+    this.dismount();
     const p = this.state.player;
     p.position.copy(position);
     p.position.y = this.groundAt(position.x, position.z, position.y + 2);
@@ -105,6 +116,36 @@ export class Player {
     return this.loftTo > this.state.player.position.y;
   }
 
+  mount(ride: Ride): void {
+    const p = this.state.player;
+    this.ride = ride;
+    this.settling = 0.9;
+    this.loftTo = -Infinity;
+    p.riding = true;
+    p.mode = 'walk';
+    p.velocity.set(0, 0, 0);
+    this.events.emit('pony:mount', { position: ride.position });
+  }
+
+  dismount(): void {
+    if (!this.ride) return;
+    // Off its back in mid-air: the pony stays on the ground it left.
+    if (!this.ride.grounded) {
+      this.ride.position.copy(this.firm);
+      this.ride.grounded = true;
+    }
+    this.ride.speed = this.ride.velocityY = 0;
+    const p = this.state.player;
+    const beside = this.ride.dismount();
+    p.riding = false;
+    p.position.copy(beside);
+    p.position.y = this.groundAt(beside.x, beside.z, beside.y + 1);
+    p.velocity.set(0, 0, 0);
+    p.grounded = true;
+    this.events.emit('pony:dismount', { position: this.ride.position });
+    this.ride = null;
+  }
+
   stopGlide(): void {
     if (this.state.player.mode !== 'glide') return;
     this.loftTo = -Infinity;
@@ -123,7 +164,8 @@ export class Player {
     this.jumpBuffer = active && input.take('jump') ? 0.14 : this.jumpBuffer - dt;
     p.shield = damp(p.shield, active && input.shield && p.flame > 0 && p.mode === 'walk' ? 1 : 0, 9, dt);
 
-    if (p.mode === 'glide') this.glide(dt, mx, my);
+    if (this.ride) this.steer(dt, mx, my, active && input.run, cameraYaw);
+    else if (p.mode === 'glide') this.glide(dt, mx, my);
     else this.walk(dt, mx, my, active && input.run, active && input.jumpHeld, cameraYaw);
     this.keepNearIsland(dt);
   }
@@ -261,6 +303,130 @@ export class Player {
     this.footsteps(dt, wading);
     this.rememberSafe(dt, depth);
   }
+
+  /** On horseback. A pony turns with its whole body, so it steers in arcs and takes its time to stop. */
+  private steer(dt: number, mx: number, my: number, run: boolean, cameraYaw: number): void {
+    const r = this.ride!;
+    const p = this.state.player;
+    const pos = r.position;
+    this.settling -= dt;
+    if (this.settling > 0) mx = my = 0;
+    const amount = Math.min(1, Math.hypot(mx, my));
+    const s = Math.sin(cameraYaw);
+    const c = Math.cos(cameraYaw);
+    const wx = s * my - c * mx;
+    const wz = c * my + s * mx;
+
+    const water = this.state.tide - this.world.heightAt(pos.x, pos.z);
+    const quick = clamp((Math.abs(r.speed) - 2) / 11);
+    let want = 0;
+    if (amount > 0.08) {
+      const off = angleTo(r.yaw, Math.atan2(wx, wz));
+      // Leaning on the reins turns it faster the slower it goes.
+      const most = 2.5 - 1.35 * quick;
+      this.reins = damp(this.reins, clamp(off * 3.2, -most, most), 7, dt);
+      want = (run ? GALLOP : amount < 0.5 ? 1.8 : CANTER) * clamp(1.15 - Math.abs(off) * 0.45, 0.16, 1);
+    } else this.reins = damp(this.reins, 0, 6, dt);
+    if (r.grounded) r.yaw += this.reins * dt;
+    const fx = Math.sin(r.yaw);
+    const fz = Math.cos(r.yaw);
+
+    // Hills slow it, deep water stops it, and it will not go over a cliff.
+    const here = this.groundAt(pos.x, pos.z, pos.y);
+    const rise = (this.world.heightAt(pos.x + fx * 2.4, pos.z + fz * 2.4) - here) / 2.4;
+    want *= clamp(1 - Math.max(0, rise) * 0.75, 0, 1) * (1 - 0.6 * clamp(water / 0.9));
+    const look = 2.2 + Math.max(0, r.speed) * 0.42;
+    const ahead = this.world.heightAt(pos.x + fx * look, pos.z + fz * look);
+    const barred = rise > 1.25 || (water < 1 && this.state.tide - ahead > 1.15) || (r.grounded && here - ahead > look * 1.35 + 0.8);
+    if (barred) want = 0;
+    const pull = want > r.speed ? 1.35 : barred ? 4.5 : 1.9;
+    if (r.grounded) r.speed = damp(r.speed, want, pull, dt);
+    if (Math.abs(r.speed) < 0.05 && want === 0) r.speed = 0;
+
+    if (this.jumpBuffer > 0 && r.grounded && this.settling <= 0) {
+      this.jumpBuffer = 0;
+      r.velocityY = PONY_JUMP + quick * 1.2;
+      r.grounded = false;
+      r.speed = Math.max(r.speed, 3.5);
+      this.events.emit('pony:jump', { position: pos });
+    }
+
+    if (this.jumpBuffer > 0 && !r.grounded && this.hasWing && pos.y - Math.max(here, this.state.tide) > 4) {
+      this.jumpBuffer = 0;
+      const from = this.probe.copy(pos).clone();
+      const speed = Math.max(9, r.speed);
+      this.dismount();
+      p.position.copy(from);
+      p.position.y += 1;
+      this.leap(r.yaw, speed);
+      return;
+    }
+    if (r.grounded) this.firm.copy(pos);
+
+    const oldX = pos.x;
+    const oldZ = pos.z;
+    pos.x += fx * r.speed * dt;
+    pos.z += fz * r.speed * dt;
+    // Two circles, shoulders and quarters, stand in for the long body.
+    let hit = false;
+    for (const d of [0.65, -0.5]) {
+      this.probe.set(pos.x + fx * d, pos.y, pos.z + fz * d);
+      if (!this.colliders.resolve(this.probe, 0.5, 2.1, 0.5)) continue;
+      pos.x = this.probe.x - fx * d;
+      pos.z = this.probe.z - fz * d;
+      hit = true;
+    }
+    if (hit) {
+      const got = ((pos.x - oldX) * fx + (pos.z - oldZ) * fz) / Math.max(dt, 1e-4);
+      r.speed = Math.min(r.speed, Math.max(0, got));
+    }
+    // Out of its depth it swims.
+    const next = Math.max(this.groundAt(pos.x, pos.z, pos.y), this.state.tide - 1.2);
+    if (r.grounded) {
+      if (next < pos.y - 0.9) {
+        r.grounded = false;
+        r.velocityY = 0;
+      } else pos.y = next > pos.y ? damp(pos.y, next, 20, dt) : damp(pos.y, next, 30, dt);
+    } else {
+      r.velocityY -= PONY_GRAVITY * dt;
+      pos.y += r.velocityY * dt;
+      if (pos.y <= next && r.velocityY <= 0) {
+        const speed = -r.velocityY;
+        pos.y = next;
+        r.velocityY = 0;
+        r.grounded = true;
+        this.events.emit('player:land', { position: pos, surface: this.surface(), speed });
+      }
+    }
+
+    p.position.copy(pos);
+    p.yaw = r.yaw;
+    p.roll = 0;
+    p.grounded = true;
+    p.velocity.set(fx * r.speed, r.velocityY, fz * r.speed);
+    this.deepTime = 0;
+    if (r.grounded && r.speed > 0.4) {
+      const v = r.speed;
+      const gait = v < 2.2 ? 0 : v < 6.2 ? 1 : v < 10.5 ? 2 : 3;
+      const beats = BEATS[gait];
+      const before = this.stride;
+      this.stride += dt * (gait === 0 ? 0.55 + 0.35 * v : gait === 1 ? 1.25 + 0.09 * v
+        : gait === 2 ? 1.45 + 0.035 * v : 1.7 + 0.045 * v);
+      const turned = this.stride >= 1;
+      if (turned) this.stride %= 1;
+      let falls = false;
+      for (const beat of beats) falls ||= turned ? beat > before || beat <= this.stride : beat > before && beat <= this.stride;
+      if (falls && water < 1) {
+        this.events.emit('pony:step', { position: pos, surface: water > 0.1 ? 'water' : this.surface(), speed: r.speed });
+      }
+    }
+    this.surfaceNormal(pos.x, pos.z, next, this.world.heightAt(pos.x, pos.z));
+    this.rememberSafe(dt, water);
+  }
+
+  private reins = 0;
+  private probe = new THREE.Vector3();
+  private firm = new THREE.Vector3();
 
   private canGlide(clearance: number): boolean {
     const { position: pos } = this.state.player;
