@@ -90,7 +90,7 @@ export class Racers {
     const { ctx } = this;
     const { build, geometry } = this.roam.pony;
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: THREE.DoubleSide, shadowSide: THREE.BackSide });
-    this.crowd = new Crowd(build.bones, geometry, mat, RIDERS.length, ctx.quality !== 'low', ctx.uniforms.uTime, ctx.uniforms.uWind);
+    this.crowd = new Crowd(build.bones, geometry, mat, RIDERS.length, true, ctx.uniforms.uTime, ctx.uniforms.uWind);
     this.object.add(this.crowd.mesh);
     RIDERS.forEach((_, i) => {
       const q = new Quad(build);

@@ -149,7 +149,8 @@ async function start(): Promise<void> {
   const forced = new URLSearchParams(location.search).get('quality') as Quality | null;
   const chip = graphicsName(renderer);
   const quality = forced ?? (settings.quality === 'auto' ? chooseQuality(chip) : settings.quality);
-  renderer.shadowMap.enabled = quality !== 'low';
+  // on the lightest setting only people and animals throw one
+  renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const scene = new THREE.Scene();
@@ -443,7 +444,20 @@ async function start(): Promise<void> {
     input.captureMouse = false;
     pause(true);
     const sofar = game.ledger([album.count, KINDS.length], folk.told, finds.count);
+    const now = game.pastimes.find((p) => p.sport.active);
+    const { outings } = game;
     ui.menu({
+      game: now ? {
+        label: now.label,
+        again: outings.some(({ id }) => id === now.id) ? () => {
+          pause(false);
+          game.outing(now.id);
+        } : null,
+        leave: () => {
+          pause(false);
+          now.sport.stop();
+        },
+      } : null,
       sofar, share: shareOf(sofar), asked: folk.asked,
       seed, settings, link: shareLink(seed),
       resume: () => pause(false),
@@ -460,7 +474,7 @@ async function start(): Promise<void> {
         rebury(seed);
         location.reload();
       },
-      outings: game.outings.map(({ id, label }) => ({
+      outings: outings.filter(({ id }) => id !== now?.id).map(({ id, label }) => ({
         id, label,
         go: () => {
           pause(false);

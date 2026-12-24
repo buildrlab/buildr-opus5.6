@@ -36,7 +36,7 @@ export abstract class Herd {
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness });
     if (fur) mat.userData.fur = fur;
     mat.userData.mottled = kind === 'seal';
-    this.crowd = new Crowd(shape.bones, this.geo, mat, Math.max(1, max), shadow && ctx.quality !== 'low');
+    this.crowd = new Crowd(shape.bones, this.geo, mat, Math.max(1, max), shadow);
     shape.bones.forEach((b, i) => (this.bone[b.name] = i * 3));
   }
   get mesh() {

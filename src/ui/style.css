@@ -191,6 +191,7 @@ h1 span { background: linear-gradient(102deg, #cfd6d3 0 38%, #fff6df 47%, #ffd99
 .grid > * { min-height: 34px; }
 .grid label { display: flex; align-items: center; }
 .keys p { margin: 0; min-height: 34px; display: flex; align-items: center; }
+.keys[hidden] { display: none; }
 .share { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 .share b { font: italic 21px 'Fell', Georgia, serif; color: var(--lamp); }
 input[type='range'] { width: 100%; accent-color: var(--lamp); }

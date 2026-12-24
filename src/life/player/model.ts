@@ -156,7 +156,8 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   root.add(rig.bones[0]);
   const mesh = new THREE.SkinnedMesh(geo, coat);
   mesh.frustumCulled = false;
-  mesh.castShadow = mesh.receiveShadow = quality !== 'low';
+  mesh.castShadow = true;
+  mesh.receiveShadow = quality !== 'low';
   mesh.bind(rig.skeleton, new THREE.Matrix4());
   root.add(mesh);
 
@@ -176,7 +177,7 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
     m.position.set(x - r.x, y - r.y, z - r.z);
     rig.get(parent).add(m);
     m.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) o.castShadow = quality !== 'low';
+      if ((o as THREE.Mesh).isMesh) o.castShadow = true;
     });
     return m;
   };
@@ -312,7 +313,8 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
       ),
     );
     m.frustumCulled = false;
-    m.castShadow = m.receiveShadow = quality !== 'low';
+    m.castShadow = true;
+    m.receiveShadow = quality !== 'low';
     loose.add(m);
     trash.push(c.geometry, sheet.geometry);
   }

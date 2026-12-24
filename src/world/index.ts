@@ -69,7 +69,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   await pause();
   const grain = new Grain(ctx.renderer, ctx.quality);
   tex.tGrain = grain.tGrain; tex.tGrainN = grain.tGrainN;
-  const terrain = new Terrain(island, makeTerrainMaterial(tex), ctx.quality === 'low' ? 0.45 : ctx.quality === 'medium' ? 0.8 : 1, ctx.quality !== 'low', island.cave && makeTerrainMaterial(tex, true));
+  const terrain = new Terrain(island, makeTerrainMaterial(tex), ctx.quality === 'low' ? 0.45 : ctx.quality === 'medium' ? 0.8 : 1, true, island.cave && makeTerrainMaterial(tex, true));
   root.add(terrain.object);
   const heap = makeCloudNoise(ctx.rng('world/clouds'), ctx.quality === 'low' ? 32 : 64);
   const clouds = ctx.quality === 'high' ? new CloudMap(ctx.renderer, 1536, 64, 42, 4, heap)

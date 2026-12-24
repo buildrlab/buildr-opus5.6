@@ -691,7 +691,7 @@ export class Roam implements Ponies {
         side: THREE.DoubleSide,
         shadowSide: THREE.BackSide,
       });
-      const c = new Crowd(a.build.bones, a.geometry, mat, max, !low, ctx.uniforms.uTime, ctx.uniforms.uWind);
+      const c = new Crowd(a.build.bones, a.geometry, mat, max, true, ctx.uniforms.uTime, ctx.uniforms.uWind);
       this.crowds.push(c);
       this.geos.push(a.geometry);
       this.object.add(c.mesh);

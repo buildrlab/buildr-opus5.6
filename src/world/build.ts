@@ -356,7 +356,7 @@ export class Builder {
     g.setAttribute('aSurf', new THREE.Float32BufferAttribute(this.sur, 1));
     g.setAttribute('aEdge', new THREE.Float32BufferAttribute(this.edge, 2));
     const m = new THREE.Mesh(g, mat);
-    m.castShadow = shadows; m.receiveShadow = shadows;
+    m.castShadow = shadows; m.receiveShadow = true;
     m.matrixAutoUpdate = false;
     return m;
   }

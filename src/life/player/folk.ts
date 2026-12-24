@@ -557,7 +557,9 @@ export function makeFolk(
   keep(hair.mesh.customDepthMaterial!);
   hang('head', hair.mesh);
   root.traverse((o) => {
-    if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = quality !== 'low';
+    if (!(o as THREE.Mesh).isMesh) return;
+    o.castShadow = true;
+    o.receiveShadow = quality !== 'low';
   });
   for (const o of [brows, mouth, lids, iris]) o.castShadow = false;
   return { root, rig, hair, gaze: new Gaze([iris], lids), mouth, brows };

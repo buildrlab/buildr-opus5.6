@@ -49,6 +49,8 @@ export interface MenuActions {
   photo(): void;
   chart(): void;
   album(): void;
+  /** The game she is in the middle of. */
+  game: { label: string; again: (() => void) | null; leave(): void } | null;
   /** Off to one of the island's pastimes, and back again. Empty when this is no time to leave. */
   outings: { id: string; label: string; go(): void }[];
   link: string;
@@ -511,7 +513,7 @@ export class Ui {
     const box = this.layer('menu-layer', /* html */ `
       <div class="menu" role="dialog" aria-label="Paused">
         <h2>Paused</h2>
-        <div class="row"><button class="main" data-a="resume">Back to the island</button><button data-a="chart">Unroll the chart</button><button data-a="photo">Take a photograph</button><button data-a="album">Open the album</button>${m.dress ? '<button data-a="dress">Change her colours</button>' : ''}<button data-a="unstick">I'm stuck, back to the path</button></div>
+        <div class="row"><button class="main" data-a="resume">Back to ${m.game?.label ?? 'the island'}</button>${m.game ? `${m.game.again ? '<button data-a="again">Start it over</button>' : ''}<button data-a="leave">Leave it</button>` : '<button data-a="chart">Unroll the chart</button>'}<button data-a="photo">Take a photograph</button><button data-a="album">Open the album</button>${m.dress ? '<button data-a="dress">Change her colours</button>' : ''}${m.game ? '' : '<button data-a="unstick">I\'m stuck, back to the path</button>'}</div>
         ${m.outings.length ? `<div class="row doors"><span>Or go off to</span>${m.outings.map((d) => `<button class="small" data-a="${d.id}">${d.label}</button>`).join('')}</div>` : ''}
         <section class="sofar" aria-label="The island so far"><p><b>${m.share}%</b> of the island</p><ul>${m.sofar.map((l) => `<li${l.have >= l.of ? ' class="full"' : ''} title="${l.hint}"><span>${l.what}</span><b>${l.have}/${l.of}</b><i style="--k:${Math.min(1, l.have / l.of)}"></i></li>`).join('')}</ul>${m.asked.length ? `<p class="asked">${m.asked.map(escape).join('<br>')}</p>` : ''}</section>
         <div class="cols">
@@ -521,7 +523,7 @@ export class Ui {
             <label for="s-quality">Picture</label>
             <select id="s-quality">${(['auto', 'low', 'medium', 'high'] as const).map((q) => `<option value="${q}" ${q === s.quality ? 'selected' : ''}>${{ auto: 'Automatic', low: 'Light', medium: 'Balanced', high: 'Full' }[q]}</option>`).join('')}</select>
           </section>
-          <section class="keys">
+          <section class="keys"${m.game ? ' hidden' : ''}>
             ${d === 'touch'
               ? '<p>Left thumb</p><p>Walk, or run if pushed far</p><p>Right thumb</p><p>Look</p>'
               : `<p>${d === 'gamepad' ? 'Left stick' : `${key('W')}${key('A')}${key('S')}${key('D')}`}</p><p>Walk</p><p>${KEY.run[d]}</p><p>Run</p>`}
@@ -550,11 +552,16 @@ export class Ui {
       });
     };
     on('resume', () => m.resume());
-    on('chart', () => m.chart());
+    if (m.game) {
+      if (m.game.again) on('again', m.game.again);
+      on('leave', () => m.game!.leave());
+    } else {
+      on('chart', () => m.chart());
+      on('unstick', () => m.unstick());
+    }
     on('photo', () => m.photo());
     on('album', () => m.album());
     if (m.dress) on('dress', m.dress);
-    on('unstick', () => m.unstick());
     m.outings.forEach((d) => on(d.id, () => d.go()));
     on('copy', (b) => this.copy(m.link, b));
     on('restart', (b) => {

@@ -199,3 +199,5 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 193 | Nothing below knee height threw a shadow, so on sand, stone and concrete everyone seemed to hover. | Shadows start at the sole of the boot, and are sharp enough to show legs, ears and flags. |
 | 194 | Miss everyone in the call-out and you rowed about on a black sea with nothing to steer by. | After a while she says which way the nearest whistle is, so it can be played with the sound off. |
 | 195 | On the long puck, what she says was printed across the power bar. | It sits clear above it. |
+| 196 | On the lightest graphics setting, which most phones use, nothing had a shadow, and ponies and people floated over the sand. | People and animals throw real ones there too. |
+| 197 | Paused in the middle of a game, the menu offered the way back to the path and the keys for walking. | It offers the way back to that game, to start it over, or to leave it. |
