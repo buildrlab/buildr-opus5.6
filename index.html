@@ -9047,38 +9047,32 @@ float soft(vec2 uv) {
   vec2 g0 = w0 + w1, g1 = w2 + w3, a = (i - 0.5 + w1 / g0) / N, b = (i + 1.5 + w3 / g1) / N;
   return (g0.y * (g0.x * textureLod(tNoise, a, L).r + g1.x * textureLod(tNoise, vec2(b.x, a.y), L).r) + g1.y * (g0.x * textureLod(tNoise, vec2(a.x, b.y), L).r + g1.x * textureLod(tNoise, b, L).r)) / 36.0;
 }
-float erf(float x) {
-  float a = abs(x), t = 1.0 / (1.0 + 0.47047 * a);
-  return sign(x) * (1.0 - t * (0.3480242 + t * (-0.0958798 + t * 0.7478556)) * exp(-a * a));
-}
-/** Light curtains. Each step adds the exact light between itself and the last one, so the steps leave
-    neither lines nor grain. */
+/** Light curtains, with fine rays standing in them. */
 vec3 aurora(vec3 d) {
   vec3 sum = vec3(0.0);
   float t = aTime * 0.012, x0 = 0.0, inv = 1.0 / (d.y + 0.10);
   vec2 dp = d.xz * (1.65 / float(AURORA)) * inv, p = d.xz * 0.7 * inv - dp;
   // how much of the noise one pixel covers
-  float fine = log2(max(0.0011 * 0.7 * 1.7 * TEX * inv * inv * 0.5, 1e-4)) + 1.0;
+  float fine = log2(max(0.0011 * 0.7 * 1.7 * TEX * inv * inv * 0.5, 1.0)) + 1.0;
   for (int i = -1; i <= AURORA; i++) {
     float w = soft(p * 0.045 + vec2(t, -t * 0.6)) - 0.5;
     float x = (soft(vec2(p.x * 0.05 + w * 0.8 + t * 0.4, p.y * 0.11 + w * 1.3)) - 0.5) * 19.0;
     if (i >= 0) {
-      float dx = x - x0, m = 0.5 * (x + x0), line = abs(dx) < 0.05 ? exp(-m * m) : 0.8862 * (erf(x) - erf(x0)) / dx;
-      if (line > 0.001) {
-        // Rays stand on the stretch of this step that lies inside the curtain, so they can be as fine as they
-        // like. Averaged along that stretch, the steps join up without ripples.
-        float g = abs(dx) < 1e-3 ? 1e-3 : dx, s0 = (x - 1.2) / g, s1 = (x + 1.2) / g;
-        float near = clamp(min(s0, s1), 0.0, 1.0), far = clamp(max(s0, s1), 0.0, 1.0), back = 0.5 * (near + far);
-        vec2 q = p - dp * back, along = dp * (far - near) * 0.25;
-        float broad = textureLod(tNoise, q * 0.36 + t, max(0.0, fine - 2.0)).r;
-        float thin = 0.0;
-        for (int k = 0; k < 4; k++) thin += 0.25 * textureLod(tNoise, (q + along * (float(k) - 1.5)) * 1.7 - t * 2.3, max(0.0, fine)).r;
-        float rays = (0.35 + 1.1 * broad) * mix(1.0, 0.25 + 2.6 * thin * thin, 0.8);
-        float e = clamp((float(i) - back) / float(AURORA), 0.0, 1.0);
-        // Some reach higher than their neighbours.
-        float tall = 1.5 + 2.4 * (1.0 - thin);
-        vec3 c = mix(vec3(0.10, 1.0, 0.52), mix(vec3(0.16, 0.55, 1.0), vec3(0.85, 0.25, 0.9), smoothstep(0.5, 1.0, e)), smoothstep(0.15, 0.6, e));
-        sum += c * line * rays * exp(-e * tall) * smoothstep(0.0, 0.10, e);
+      // The stretch of this step that lies inside the curtain, sampled there alone: light and rays are summed
+      // together, so the steps join up without ripples and the rays can be as fine as they like.
+      float dx = x - x0, g = abs(dx) < 1e-3 ? 1e-3 : dx, s0 = (x - 1.7) / g, s1 = (x + 1.7) / g;
+      float near = clamp(min(s0, s1), 0.0, 1.0), run = clamp(max(s0, s1), 0.0, 1.0) - near;
+      if (run > 0.0) {
+        vec2 mid = p - dp * (near + 0.5 * run);
+        float broad = 0.35 + 1.1 * textureLod(tNoise, mid * 0.36 + t, max(0.0, fine - 2.0)).r;
+        for (int k = 0; k < 4; k++) {
+          float back = near + run * (float(k) + 0.5) * 0.25, u = (x - back * dx) / 1.7, e = clamp((float(i) - back) / float(AURORA), 0.0, 1.0);
+          float thin = textureLod(tNoise, (p - dp * back) * 1.7 - t * 2.3, fine).r;
+          u = 1.0 - min(1.0, u * u);
+          // Some rays reach higher than their neighbours.
+          float light = u * u * run * 0.25 * broad * (0.4 + 2.08 * thin * thin) * exp(-e * (3.9 - 2.4 * thin)) * smoothstep(0.0, 0.10, e);
+          sum += light * mix(vec3(0.10, 1.0, 0.52), mix(vec3(0.16, 0.55, 1.0), vec3(0.85, 0.25, 0.9), smoothstep(0.5, 1.0, e)), smoothstep(0.15, 0.6, e));
+        }
       }
     }
     x0 = x; p += dp;
