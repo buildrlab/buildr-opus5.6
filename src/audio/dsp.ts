@@ -15,7 +15,7 @@ const SLICE = 4096;
 export const midiToHz = (m: number) => 440 * 2 ** ((m - 69) / 12);
 const cents = (c: number) => 2 ** (c / 1200);
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
-const smooth = (a: number, b: number, v: number) => {
+export const smooth = (a: number, b: number, v: number) => {
   const t = clamp((v - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
 };
@@ -63,7 +63,7 @@ class Pink {
 }
 
 /** A value that wanders smoothly in -1..1, changing direction about `hz` times a second. */
-class Drift {
+export class Drift {
   private from = 0; private to = 0; private t = 1;
   constructor(private rnd: Random, private step: number) {}
   next() {
@@ -194,7 +194,7 @@ function* held(out: Float32Array, p: Held): Generator<void> {
 
 /** Resonances as [centre Hz, width Hz, strength]. */
 type Peaks = readonly (readonly [number, number, number])[];
-function resonance(peaks: Peaks, floor: number) {
+export function resonance(peaks: Peaks, floor: number) {
   // Table by frequency, 10 Hz steps, so the inner loop never touches a formula.
   const table = new Float32Array(1200);
   for (let i = 0; i < table.length; i++) {
@@ -254,74 +254,7 @@ export function* concertina(hz: number, seconds: number, sr: number, rnd: Random
 
 /* ---------- the session ---------- */
 
-const FIDDLE_BODY = resonance([[285, 40, 0.8], [460, 55, 1], [560, 70, 0.8], [880, 130, 0.5], [1250, 260, 0.55], [2500, 600, 0.75], [3300, 700, 0.4]], 0.13);
 const CHANTER = resonance([[620, 260, 0.6], [1250, 330, 1], [2150, 420, 0.75], [3300, 700, 0.42]], 0.12);
-
-export function* fiddle(hz: number, seconds: number, sr: number, rnd: Random): Render {
-  const out = new Float32Array(Math.floor(seconds * sr));
-  yield* held(out, {
-    hz, seconds, sr, rnd, attack: 0.04, wander: 5, tremble: 0.1, topHz: 8200,
-    // Country fiddlers save the vibrato for when they mean it.
-    vibrato: { rate: 5.6, cents: 11, delay: 0.45 },
-    colour: (f, n) => FIDDLE_BODY(f) / n ** 0.82,
-  });
-  const p = peak([out]) || 1;
-  const rosin = new Biquad(sr, 'band', 3200, 0.7), body = new Biquad(sr, 'band', 560, 1.2);
-  for (let i = 0; i < out.length; i++) {
-    const t = i / sr, w = rnd() * 2 - 1;
-    out[i] = out[i]! / p + (rosin.run(w) * 0.026 + body.run(w) * 0.022) * (smooth(0, 0.03, t) + 1.8 * Math.exp(-t / 0.04));
-  }
-  tail(out, sr * 0.2);
-  return normalise([out], 0.8);
-}
-
-/** A tin whistle: nearly a pure tone, with a chiff at the front and breath all the way along. */
-export function* tin(hz: number, seconds: number, sr: number, rnd: Random): Render {
-  const out = new Float32Array(Math.floor(seconds * sr));
-  yield* held(out, {
-    hz, seconds, sr, rnd, attack: 0.022, wander: 4, tremble: 0.06, topHz: 9000,
-    vibrato: { rate: 5.2, cents: 13, delay: 0.5 },
-    colour: (_, n) => [0, 1, 0.24, 0.13, 0.035, 0.015][n] ?? 0,
-  });
-  const p = peak([out]) || 1;
-  const edge = new Biquad(sr, 'band', hz, 7), air = new Biquad(sr, 'band', Math.min(5200, hz * 3.1), 0.8);
-  for (let i = 0; i < out.length; i++) {
-    const t = i / sr, w = rnd() * 2 - 1;
-    out[i] = out[i]! / p + (edge.run(w) * 0.16 + air.run(w) * 0.05) * (0.7 + 2.2 * Math.exp(-t / 0.02)) * smooth(0, 0.008, t);
-  }
-  tail(out, sr * 0.15);
-  return normalise([out], 0.7);
-}
-
-/** A wooden flute: an octave under the whistle, reedy at the bottom, and you can hear who is blowing it. */
-export function* flute(hz: number, seconds: number, sr: number, rnd: Random): Render {
-  const out = new Float32Array(Math.floor(seconds * sr));
-  yield* held(out, {
-    hz, seconds, sr, rnd, attack: 0.03, wander: 5, tremble: 0.08, topHz: 7000,
-    vibrato: { rate: 4.9, cents: 9, delay: 0.55 },
-    colour: (_, n) => [0, 1, 0.62, 0.34, 0.12, 0.07, 0.03][n] ?? 0,
-  });
-  const p = peak([out]) || 1;
-  const edge = new Biquad(sr, 'band', hz * 2, 5), air = new Biquad(sr, 'band', 1900, 0.7);
-  for (let i = 0; i < out.length; i++) {
-    const t = i / sr, w = rnd() * 2 - 1;
-    out[i] = out[i]! / p + (edge.run(w) * 0.2 + air.run(w) * 0.09) * (0.7 + 2.4 * Math.exp(-t / 0.028)) * smooth(0, 0.01, t);
-  }
-  tail(out, sr * 0.15);
-  return normalise([out], 0.7);
-}
-
-/** The chanter of the uilleann pipes: a hard little double reed that never stops for breath. */
-export function* pipes(hz: number, seconds: number, sr: number, rnd: Random): Render {
-  const out = new Float32Array(Math.floor(seconds * sr));
-  yield* held(out, {
-    hz, seconds, sr, rnd, attack: 0.014, wander: 3, tremble: 0.035, topHz: 9500,
-    vibrato: { rate: 5.4, cents: 9, delay: 0.55 },
-    colour: (f, n) => (CHANTER(f) * (n === 1 ? 0.75 : 1)) / n ** 0.5,
-  });
-  tail(out, sr * 0.15);
-  return normalise([out], 0.7);
-}
 
 /** Tenor, baritone and bass drones: three Ds, tuned by ear, which is to say nearly. */
 export function* drones(hz: number, seconds: number, sr: number, rnd: Random): Render {
@@ -336,12 +269,14 @@ export function* drones(hz: number, seconds: number, sr: number, rnd: Random): R
   return normalise([out], 0.7);
 }
 
+const WOOD = resonance([[118, 22, 0.7], [215, 30, 0.8], [405, 60, 0.7], [760, 120, 0.5], [1500, 420, 0.45], [2900, 700, 0.55]], 0.45);
+
 /** Four pairs of wire strings and a flat back. */
 export function* bouzouki(hz: number, seconds: number, sr: number, rnd: Random): Render {
   const out = new Float32Array(Math.floor(seconds * sr));
   const list: Mode[] = [];
   for (let n = 1; n <= 26 && n * hz < 8500; n++) {
-    const amp = Math.abs(Math.sin(n * Math.PI * 0.17)) / n ** 0.9 * Math.exp(-(n * hz) / 4200);
+    const amp = Math.abs(Math.sin(n * Math.PI * 0.17)) / n ** 0.9 * Math.exp(-(n * hz) / 4200) * WOOD(n * hz);
     const decay = (seconds * 0.85 * (260 / (hz + 160)) ** 0.35) / (1 + 0.13 * n + 0.006 * n * n);
     // Bass courses are an octave apart, treble ones a hair.
     const f = n * hz * (1 + 0.00012 * n * n);

@@ -18,14 +18,14 @@ export class Hud {
   constructor(parent: HTMLElement) {
     this.root.className = 'bowls';
     this.root.innerHTML = /* html */ `
-      <p class="b-throw" data-b="throw"></p>
-      <p class="b-best" data-b="best"></p>
-      <div class="b-road" data-b="road"><b data-b="ball"></b><p class="b-left" data-b="left"></p></div>
-      <p class="b-shout" data-b="shout" aria-live="assertive"></p>
-      <div class="b-foot">
-        <div class="b-power" data-b="power"><b data-b="fill"></b></div>
-        <p class="b-tip" data-b="tip" role="status"></p>
-        <div class="b-bar"><button class="main" data-ask="again"></button><button class="small" data-ask="leave"></button></div>
+      <p class="bw-throw" data-b="throw"></p>
+      <p class="bw-best" data-b="best"></p>
+      <div class="bw-road" data-b="road"><b data-b="ball"></b><p class="bw-left" data-b="left"></p></div>
+      <p class="bw-shout" data-b="shout" aria-live="assertive"></p>
+      <div class="bw-foot">
+        <div class="bw-power" data-b="power"><b data-b="fill"></b></div>
+        <p class="bw-tip" data-b="tip" role="status"></p>
+        <div class="bw-bar"><button class="main" data-ask="again"></button><button class="small" data-ask="leave"></button></div>
       </div>`;
     parent.append(this.root);
     this.root.querySelectorAll<HTMLElement>('[data-b]').forEach((e) => (this.el[e.dataset.b!] = e));

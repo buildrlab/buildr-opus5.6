@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Play } from '../gaa/play';
 import type { ColliderIndex } from './colliders';
 import type { EventBus } from './events';
 import type { Input } from './input';
@@ -8,6 +9,8 @@ import type { Afloat, GameState, Ride, Surface, World } from './types';
 const RADIUS = 0.36;
 const HEIGHT = 1.7;
 const STEP = 0.55;
+/** The highest wall she can put a hand on and swing over. */
+const WAIST = 1.35;
 const GRAVITY = 21;
 const JUMP = 7.6;
 const JOG = 4.6;
@@ -41,6 +44,9 @@ export class Player {
   /** The currach, while she is in it. */
   boat: { row(dt: number, mx: number, my: number, hard: boolean, cameraYaw: number): void; afloat: Afloat } | null = null;
   private stride = 0;
+  /** Over a wall: from one side to the other with a hand on top. */
+  private over: { t: number; time: number; from: THREE.Vector3; to: THREE.Vector3; top: number; play: Play } | null = null;
+  private pushing = 0;
   /** Seconds until the pony answers, while the keeper climbs on. */
   private settling = 0;
   private airTime = 0;
@@ -154,6 +160,8 @@ export class Player {
     this.loftTo = -Infinity;
     this.state.player.mode = 'walk';
     this.state.player.roll = 0;
+    if (this.over && this.state.player.play === this.over.play) this.state.player.play = null;
+    this.over = null;
     this.lift = 0;
     this.events.emit('player:glide', { on: false });
   }
@@ -191,6 +199,72 @@ export class Player {
     this.deepTime = this.jumpBuffer = 0;
   }
 
+  /**
+   * A wall no higher than her waist, with room to land behind it, is something to go over rather than stop at.
+   * Returns true once she is on her way.
+   */
+  private vault(dt: number, dx: number, dz: number, amount: number, run: boolean): boolean {
+    const p = this.state.player;
+    const { position: pos } = p;
+    const { colliders } = this;
+    if (!p.grounded || amount < 0.7 || p.play || p.shield > 0.4 || p.gesture !== 'none') {
+      this.pushing = 0;
+      return false;
+    }
+    const top = colliders.roofAt(pos.x + dx * 0.75, pos.z + dz * 0.75);
+    const rise = top - pos.y;
+    if (rise <= STEP || rise > WAIST) {
+      this.pushing = 0;
+      return false;
+    }
+    // At a run she takes it in her stride. Walking, she has to mean it.
+    if ((this.pushing += dt) < (run ? 0.03 : 0.45)) return false;
+    this.pushing = 0;
+    for (let d = 1; d <= 2.7; d += 0.2) {
+      const x = pos.x + dx * d;
+      const z = pos.z + dz * d;
+      const roof = colliders.roofAt(x, z);
+      if (roof > top + 0.4) return false;
+      if (roof > pos.y - 1) continue;
+      const lx = x + dx * (RADIUS + 0.2);
+      const lz = z + dz * (RADIUS + 0.2);
+      const y = this.world.heightAt(lx, lz);
+      this.landing.set(lx, y, lz);
+      if (Math.abs(y - pos.y) > 1.5 || y < this.state.tide - 0.6 || colliders.resolve(this.landing, RADIUS, HEIGHT, 0)) return false;
+      this.over = {
+        t: 0, time: 0.4 + d * 0.09, from: pos.clone(), to: this.landing.clone(), top,
+        play: { sport: 'football', move: 'vault', t: 0, load: 0, power: 0, ball: new THREE.Vector3(pos.x + dx * 0.8, top, pos.z + dz * 0.8), hold: new THREE.Vector3() },
+      };
+      p.play = this.over.play;
+      p.yaw = Math.atan2(dx, dz);
+      this.events.emit('player:jump', { position: pos });
+      return true;
+    }
+    return false;
+  }
+  private landing = new THREE.Vector3();
+
+  private crossing(dt: number): void {
+    const over = this.over!;
+    const p = this.state.player;
+    const { from, to, top, play } = over;
+    over.t = Math.min(1, over.t + dt / over.time);
+    const { t } = over;
+    play.t = t;
+    const { x, z } = p.position;
+    p.position.lerpVectors(from, to, t);
+    // High enough for her heels to clear it, and no higher.
+    const crest = Math.max(0, top - 0.34 - Math.max(from.y, to.y) * 0.5 - Math.min(from.y, to.y) * 0.5);
+    p.position.y += Math.sin(Math.PI * t) * crest;
+    p.velocity.set((p.position.x - x) / dt, 0, (p.position.z - z) / dt);
+    p.grounded = false;
+    p.mode = 'walk';
+    if (t < 1) return;
+    this.over = null;
+    if (p.play === play) p.play = null;
+    this.land(to.y, 3);
+  }
+
   private walk(dt: number, mx: number, my: number, run: boolean, jumpHeld: boolean, cameraYaw: number): void {
     const p = this.state.player;
     const { position: pos, velocity: vel } = p;
@@ -200,6 +274,8 @@ export class Player {
     const wx = s * my - c * mx;
     const wz = c * my + s * mx;
     const amount = Math.min(1, Math.hypot(mx, my));
+    if (this.over) return this.crossing(dt);
+    if (amount > 0.1 && this.vault(dt, wx / Math.hypot(wx, wz), wz / Math.hypot(wx, wz), amount, run)) return;
 
     const tide = this.state.tide;
     const terrain = this.world.heightAt(pos.x, pos.z);

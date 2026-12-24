@@ -1,0 +1,133 @@
+/** The steps a tune asks for, made up as it goes: easy at first, and a little more of it each time she keeps up. */
+import type { Rng } from '../core/rng';
+import type { Sitting } from '../audio/guest';
+
+/** Left foot, right foot, up, and stamp. */
+export type Step = 1 | 2 | 3 | 4;
+export type Grade = 'true' | 'near' | 'miss';
+
+export interface Call {
+  /** When it lands, in the tune's units. */
+  at: number;
+  step: Step;
+  done: Grade | null;
+}
+
+/** Within this many seconds, nobody could tell. */
+const TRUE = 0.07;
+const REACH = 0.17;
+const PHRASE = 2;
+
+export class Caller {
+  readonly calls: Call[] = [];
+  /** 0 a step to each half bar .. 3 quick ones in between. */
+  level: number;
+  drive = 0.3;
+  run = 0;
+  most = 0;
+  private written = 0;
+  private sum = 0;
+  private count = 0;
+  private bars: number;
+  private seen = 0;
+  private phrase: { unit: number; step: Step }[] = [];
+
+  constructor(readonly set: Sitting, level: number, private random: Rng, public late: number) {
+    this.level = level;
+    this.bars = Math.round((set.to - set.from) / set.width);
+  }
+
+  get score(): number {
+    return this.count ? this.sum / this.count : 0;
+  }
+
+  /** Two bars of steps. Every phrase is danced twice, so that the second time is a pleasure. */
+  private compose(): void {
+    const { width } = this.set;
+    const half = width / 2;
+    const out: { unit: number; step: Step }[] = [];
+    let foot: Step = this.random() < 0.5 ? 1 : 2;
+    const other = (s: Step): Step => (s === 1 ? 2 : 1);
+    for (let bar = 0; bar < PHRASE; bar++) {
+      const last = bar === PHRASE - 1;
+      out.push({ unit: bar * width, step: !last && this.level > 0 && this.random() < 0.25 ? 3 : (foot = other(foot)) });
+      if (this.level === 0 && last) continue;
+      // A stamp or a leap finishes it.
+      out.push({ unit: bar * width + half, step: last ? (this.random() < 0.5 ? 4 : 3) : (foot = other(foot)) });
+      if (this.level >= 2 && this.random() < 0.3 + 0.2 * (this.level - 1)) {
+        // The quick one before the beat: the last note of the jig's three, or half way in a reel.
+        out.push({ unit: bar * width + (width === 6 ? 2 : 2), step: (foot = other(foot)) });
+      }
+    }
+    this.phrase = out.sort((a, b) => a.unit - b.unit);
+  }
+
+  private write(bar: number): void {
+    const { set } = this;
+    while (this.written <= bar && this.written < this.bars) {
+      const b = this.written;
+      // Four bars of peace before the first, to find the beat.
+      const n = b - 2;
+      if (n >= 0) {
+        if (n % (PHRASE * 2) === 0) this.compose();
+        const half = n % PHRASE;
+        for (const { unit, step } of this.phrase) {
+          if (Math.floor(unit / set.width) !== half) continue;
+          this.calls.push({ at: set.from + b * set.width + set.place(unit % set.width), step, done: null });
+        }
+      }
+      this.written++;
+    }
+  }
+
+  /** Moves on to `units`, and returns how many steps have gone by without her. */
+  update(units: number): number {
+    const { set, calls } = this;
+    this.write(Math.floor((units - set.from) / set.width) + 5);
+    let missed = 0;
+    while (this.seen < calls.length && (units - calls[this.seen].at) * set.second - this.late > REACH) {
+      const c = calls[this.seen++];
+      if (c.done) continue;
+      c.done = 'miss';
+      missed++;
+      this.mark(0);
+    }
+    return missed;
+  }
+
+  hit(units: number, step: Step): { grade: Grade; call: Call | null } {
+    const { set } = this;
+    let best: Call | null = null;
+    let near = REACH;
+    for (let i = Math.max(0, this.seen - 1); i < this.calls.length; i++) {
+      const c = this.calls[i];
+      const off = Math.abs((units - c.at) * set.second - this.late);
+      if ((c.at - units) * set.second > 0.5) break;
+      if (!c.done && off < near) {
+        near = off;
+        best = c;
+      }
+    }
+    if (!best) return { grade: 'miss', call: null };
+    const off = (units - best.at) * set.second;
+    // Slow headphones and slow screens are learned, not blamed.
+    this.late += (off - this.late) * 0.08;
+    const right = best.step === step;
+    best.done = right ? (near < TRUE ? 'true' : 'near') : 'miss';
+    this.mark(best.done === 'true' ? 1 : best.done === 'near' ? 0.75 : 0.2);
+    return { grade: best.done, call: best };
+  }
+
+  private mark(worth: number): void {
+    this.sum += worth;
+    this.count += 1;
+    this.run = worth >= 0.75 ? this.run + 1 : 0;
+    this.most = Math.max(this.most, this.run);
+    this.drive += (worth - this.drive) * 0.14;
+    if (this.run && this.run % 12 === 0) this.level = Math.min(3, this.level + 1);
+    else if (this.drive < 0.35 && this.level > 0) {
+      this.level -= 1;
+      this.drive = 0.5;
+    }
+  }
+}

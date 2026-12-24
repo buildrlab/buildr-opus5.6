@@ -22,6 +22,12 @@ export interface Note {
   force: number;
   /** Semitones away that the note slides in from. */
   slide?: number;
+  /** Part of a tune somebody is playing, so it is made a phrase at a time. */
+  line?: boolean;
+  /** In the same bow or breath as the note before. */
+  join?: boolean;
+  /** An open string left ringing beside it. */
+  open?: number;
 }
 
 export interface Piece {

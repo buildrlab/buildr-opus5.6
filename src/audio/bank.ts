@@ -1,6 +1,7 @@
 /* Renders every sound the game needs, a few milliseconds at a time, most urgent first. */
 import type { Rng } from '../core/rng';
 import * as dsp from './dsp';
+import { single } from './player';
 import type { Animal, Foley, Loop, Render } from './dsp';
 import { PARTS, STONE_NOTES, whistleNotes, type Instrument, type Player } from './score';
 
@@ -13,11 +14,11 @@ interface Tuned {
 }
 
 const TUNED: Record<'piano' | (typeof PARTS)[number] | Exclude<Player, 'bodhran'>, Tuned> = {
-  tin: { make: dsp.tin, roots: [81, 74, 88, 78, 85, 92], seconds: 3.4 },
-  fiddle: { make: dsp.fiddle, roots: [69, 76, 62, 73, 81, 66, 57], seconds: 3.4 },
-  pipes: { make: dsp.pipes, roots: [69, 76, 62, 73, 81, 66], seconds: 3.4 },
+  tin: { make: single('tin'), roots: [81, 74, 88, 78, 85, 92], seconds: 3.4 },
+  fiddle: { make: single('fiddle'), roots: [69, 76, 62, 73, 81, 66, 57], seconds: 3.4 },
+  pipes: { make: single('pipes'), roots: [69, 76, 62, 73, 81, 66], seconds: 3.4 },
   drones: { make: dsp.drones, roots: [38], seconds: 6.5 },
-  flute: { make: dsp.flute, roots: [69, 76, 62, 73, 81], seconds: 3.4 },
+  flute: { make: single('flute'), roots: [69, 76, 62, 73, 81], seconds: 3.4 },
   bouzouki: { make: dsp.bouzouki, roots: [50, 62, 43, 57, 38], seconds: 2.2 },
   piano: { make: dsp.piano, roots: [62, 38, 50, 74, 44, 68, 56, 80, 30], seconds: 5.5 },
   concertina: { make: dsp.concertina, roots: [69, 63, 75, 57, 80], seconds: 5.5 },
@@ -46,8 +47,11 @@ export class Bank {
   private current: { render: Render; keep(buffer: AudioBuffer): void; sr: number } | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
+  /** Samples a second for whatever has a top to it. */
+  readonly rate: number;
+
   constructor(rng: Rng, tune: readonly number[], low: boolean) {
-    const high = low ? 24000 : 32000;
+    const high = this.rate = low ? 24000 : 32000;
     const plain = 24000;
     const add = (key: string, sr: number, run: () => Render) =>
       this.queue.push({ sr, run, keep: (b) => { const l = this.sounds.get(key); if (l) l.push(b); else this.sounds.set(key, [b]); } });

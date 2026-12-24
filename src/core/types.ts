@@ -192,6 +192,9 @@ export interface GameEvents {
   'bowls:bounce': { position: THREE.Vector3; speed: number };
   'bowls:roll': { position: THREE.Vector3; speed: number; road: boolean };
   'bowls:home': { position: THREE.Vector3; throws: number; record: boolean };
+  /** Step dancing: a hard shoe on the half-door, when a step lands, and the end of a dance, 0..1. */
+  'dance:tap': { position: THREE.Vector3; step: 1 | 2 | 3 | 4; true: boolean };
+  'dance:done': { position: THREE.Vector3; share: number; best: boolean };
   /** The Púca's ride: taken hold of, a fairy light ridden through or missed, thrown, and back where it began. */
   'puca:take': { position: THREE.Vector3 };
   'puca:light': { position: THREE.Vector3; index: number; clean: boolean; streak: number };

@@ -18,6 +18,7 @@ const FOOTBALL = 7;
 const HURLING = 6;
 const EWES = 85;
 const DRUM = 90;
+const DANCE = 88;
 
 const read = <T>(key: string, other: T): T => {
   try {
@@ -30,7 +31,7 @@ const clock = (s: number): string => `${Math.floor(s / 60)}:${(s % 60).toFixed(1
 
 export const SLATE_WORDS = {
   none: [
-    [{ text: 'Five marks on a slate. One each.', hold: 3.2 }, { text: "The chalk's been left where I'd reach it.", hold: 3.8 }],
+    [{ text: 'Seven marks on a slate.', hold: 3.2 }, { text: "Five keepers, a postman, and Nell.", hold: 3.8 }],
     [{ text: "They've written the prize at the bottom.", hold: 3.2 }, { text: "It's a cup. It's always a cup.", hold: 3.2 }],
   ],
   some: [
@@ -38,7 +39,7 @@ export const SLATE_WORDS = {
     [{ text: "It's neat writing. It has been waiting to write that.", hold: 4.4 }],
   ],
   all: [
-    [{ text: 'Five marks, and every one of them mine.', hold: 3.6 }, { text: 'They let me keep the cup here, where I can visit it.', hold: 4.2 }],
+    [{ text: 'Seven marks, and every one of them mine.', hold: 3.6 }, { text: 'They let me keep the cup here, where I can visit it.', hold: 4.2 }],
     [{ text: "Bosun drank out of the cup. It's his now, really.", hold: 4.2 }],
   ],
 } satisfies Record<string, StoryLine[][]>;
@@ -55,7 +56,7 @@ export class Slate {
   private news: string[] = [];
 
   /** `at` is the middle of the slate, against a wall that it faces away from along `yaw`. */
-  constructor(ctx: Ctx, at: THREE.Vector3, yaw: number, private toast: (text: string) => void) {
+  constructor(ctx: Ctx, at: THREE.Vector3, yaw: number, par: number, private toast: (text: string) => void) {
     this.won = new Set(read<string[]>(KEY, []));
     const points = (drill: string, mark: number) => () => {
       const n = pitchBest(drill);
@@ -76,6 +77,14 @@ export class Slate {
       { id: 'drum', what: 'The bodhrán', keeper: 'Peg Gannon', mark: `${DRUM}%`, mine: () => {
         const n = Math.max(0, ...Object.values(read<Record<string, number>>('skerrylight:bodhran', {})));
         return n ? { text: `${n}%`, beaten: n > DRUM } : null;
+      } },
+      { id: 'dance', what: 'The half-door', keeper: 'Nell, the postman’s wife', mark: `${DANCE}%`, mine: () => {
+        const n = Math.max(0, ...Object.values(read<Record<string, number>>('skerrylight:dance', {})));
+        return n ? { text: `${n}%`, beaten: n > DANCE } : null;
+      } },
+      { id: 'bowls', what: 'Bowling the road', keeper: 'the postman', mark: String(par), mine: () => {
+        const n = Number(read<number>(`skerrylight:bowls:${ctx.seed}`, 0));
+        return n ? { text: String(n), beaten: n < par } : null;
       } },
     ];
     this.check(true);
@@ -107,7 +116,7 @@ export class Slate {
       localStorage.setItem(KEY, JSON.stringify([...this.won]));
     } catch { /* storage is off: it holds for this visit */ }
     const { keeper } = this.marks.find((m) => m.id === id)!;
-    this.news.push(this.champion ? "All five marks beaten. The cup in O'Malley's is yours" : `${keeper}'s mark is beaten. It's on the slate in O'Malley's`);
+    this.news.push(this.champion ? "All seven marks beaten. The cup in O'Malley's is yours" : `${keeper}'s mark is beaten. It's on the slate in O'Malley's`);
     this.wait = 5;
   }
 
@@ -208,17 +217,17 @@ export class Slate {
     write('mark', 700, 160, 34, 'rgba(236,233,220,.65)', 'center');
     write('me', 896, 160, 34, 'rgba(236,233,220,.65)', 'center');
     this.marks.forEach((m, i) => {
-      const y = 222 + i * 88;
+      const y = 204 + i * 70;
       const beaten = this.won.has(m.id);
       const mine = m.mine();
-      write(m.what, 56, y, 50, white);
-      write(m.keeper, 58, y + 32, 30, 'rgba(236,233,220,.6)');
+      write(m.what, 56, y, 45, white);
+      write(m.keeper, 58, y + 28, 27, 'rgba(236,233,220,.6)');
       write(m.mark, 700, y + 10, 52, beaten ? 'rgba(236,233,220,.45)' : white, 'center', 170);
       if (beaten) line(640, y - 2, 762, y - 14, 'rgba(236,233,220,.8)', 5);
       if (mine) write(mine.text, 896, y + 10, beaten ? 60 : 52, beaten ? gold : white, 'center', 200);
       else line(872, y - 4, 920, y - 6, 'rgba(236,233,220,.35)', 4);
     });
-    write(this.champion ? 'The cup is hers. Fair is fair.' : 'Beat all five and the cup is yours', w / 2, 716, 46, this.champion ? gold : 'rgba(236,233,220,.85)', 'center', 900);
+    write(this.champion ? 'The cup is hers. Fair is fair.' : 'Beat them all and the cup is yours', w / 2, 734, 42, this.champion ? gold : 'rgba(236,233,220,.85)', 'center', 900);
     // The tooth of the chalk.
     g.fillStyle = '#26302f';
     for (let i = 0; i < 9000; i++) g.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r());

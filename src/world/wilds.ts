@@ -244,6 +244,7 @@ export class Wilds {
       if (island.pathAt(x, z) > 0.06) return false;
       if (s.braziers.some((p) => D(p.bowl, x, z) < 4.6 + rad || D(p.position, x, z) < 3 + rad) || s.pages.some((p) => D(p.position, x, z) < 4.5 + rad) || s.shards.some((p) => D(p.position, x, z) < 4 + rad)) return false;
       if (s.lighthouses.some((l) => D(l.base, x, z) < 15 + rad || D(l.position, x, z) < 9 + rad) || s.chimes.some((c) => D(c.top, x, z) < 7 + rad) || D(L, x, z) < 15 + rad || D(s.landing.position, x, z) < 8 + rad) return false;
+      if (s.cottage && D(s.cottage.position, x, z) < 9.5 + rad) return false; // room to play, dance and look on
       if (island.ruins.some((w) => D(w.position, x, z) < w.radius + 0.6 + rad) || clear.some((c) => D(c, x, z) < c.r + rad)) return false;
       if (tall && (off(L, K, x, z) < 16 || off(s.landing.position, first, x, z) < 7 || s.braziers.some((p) => D(p.bowl, x, z) < 7) || s.lighthouses.some((l) => off(l.position, { x: l.position.x + (l.position.x - l.base.x) * 6, z: l.position.z + (l.position.z - l.base.z) * 6 }, x, z) < 6.5))) return false;
       return !colliders.some((c) => D(c, x, z) < (c.kind === 'box' ? Math.hypot(c.hx, c.hz) : c.r) + rad);

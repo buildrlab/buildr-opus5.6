@@ -1,0 +1,60 @@
+/* Step dancing. Sits in #ui, so it shares its type, colours and safe edges. */
+.step { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0.4s; }
+.step.on { opacity: 1; visibility: visible; }
+.step p { margin: 0; }
+#ui:has(.layer.on) .step, .photographing .step { visibility: hidden; }
+#ui:has(.step.on) :is(.t-use, .say) { display: none !important; }
+.s-top { position: absolute; top: calc(var(--safe) - 2px); left: 50%; translate: -50% 0; text-align: center; text-shadow: 0 1px 8px #000c, 0 0 2px #0009; }
+.s-title { font: italic 26px/1.2 'Fell', Georgia, serif; white-space: nowrap; }
+.s-run { font-size: 19px; min-height: 1.3em; color: var(--lamp); }
+.s-word { position: absolute; top: 15vh; left: var(--safe); right: var(--safe); text-align: center; text-wrap: balance; font: italic clamp(27px, 4.4vw, 52px)/1.15 'Fell', Georgia, serif; color: #fffaf0; text-shadow: 0 0 2px #000c, 0 2px 16px #000c, 0 0 40px #0009; opacity: 0; transition: opacity 0.4s; }
+.s-word.on { opacity: 1; }
+.s-word small { display: block; margin-top: 8px; font: 500 19px/1.3 'Alegreya Sans', sans-serif; }
+.s-foot { position: absolute; left: 0; right: 0; bottom: var(--safe); display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 10px; padding-inline: var(--safe); }
+.s-tip { font-size: 18px; text-align: center; text-wrap: balance; padding: 6px 15px; border-radius: 3px; background: rgb(7 20 25 / 0.72); }
+.s-tip:empty { display: none; }
+.s-lane { position: relative; width: min(760px, 100%); height: 74px; border-radius: 37px; overflow: hidden; background: rgb(7 20 25 / 0.66); border: 1px solid rgb(235 230 214 / 0.35); }
+.s-ring { position: absolute; left: 74px; top: 50%; width: 62px; height: 62px; margin: -31px; border-radius: 50%; border: 3px solid #fffaf0; box-sizing: border-box; box-shadow: 0 0 0 5px rgb(255 211 106 / calc(var(--beat, 0) * 0.7)); }
+.s-ring.true { background: rgb(255 190 80 / 0.75); }
+.s-ring.near { background: rgb(255 211 106 / 0.35); }
+.s-ring.miss { border-color: #ff7a4a; }
+.s-note { position: absolute; left: 0; top: 50%; width: 50px; height: 50px; margin: -25px; border-radius: 50%; display: grid; place-items: center; color: #fffaf0; will-change: transform; }
+.s-note svg { width: 28px; height: 28px; fill: currentColor; }
+.s-note.k1 { background: #1f7a86; }
+.s-note.k2 { background: #b4501e; }
+.s-note.k3 { background: #c8941a; rotate: 0deg; }
+.s-note.k4 { background: #6a4a8c; }
+.s-note.miss { opacity: 0.25; }
+.s-pads { display: none; width: 100%; justify-content: space-between; }
+.s-pads div { display: grid; gap: 8px; }
+#ui .s-pad { width: clamp(74px, 21vw, 104px); height: clamp(74px, 21vw, 104px); border-radius: 50%; padding: 0; display: grid; place-items: center; touch-action: none; }
+.s-pad svg { width: 40%; fill: currentColor; }
+.s-pad.k1 { background: rgb(31 122 134 / 0.85); }
+.s-pad.k2 { background: rgb(180 80 30 / 0.85); }
+.s-pad.k3 { background: rgb(200 148 26 / 0.85); }
+.s-pad.k4 { background: rgb(106 74 140 / 0.85); }
+[data-device='touch'] .s-pads { display: flex; }
+.s-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; pointer-events: auto; }
+.s-bar button.now { background: var(--lamp); border-color: var(--lamp); color: #24170a; }
+.s-bar button.now kbd { color: #24170a; border-color: rgb(36 23 10 / 0.5); background: none; }
+@media (max-width: 600px) {
+  .s-title { font-size: 21px; }
+  .s-tip { font-size: 16px; }
+  .s-lane { height: 62px; }
+  .s-ring { left: 50px; }
+  #ui .s-bar button { padding: 4px 10px; font-size: 15px; }
+}
+@media (max-height: 480px) {
+  .s-title { display: none; }
+  .s-lane { height: 54px; width: 62%; }
+  .s-ring { width: 46px; height: 46px; margin: -23px; }
+  .s-note { width: 38px; height: 38px; margin: -19px; }
+  .s-foot { gap: 5px; }
+  .s-tip { font-size: 15px; padding: 3px 11px; }
+  .s-word { top: 9vh; }
+  .s-pads { position: absolute; bottom: 0; left: 0; padding-inline: var(--safe); box-sizing: border-box; pointer-events: none; }
+  .s-pads > * { pointer-events: auto; }
+  #ui .s-pad { width: 76px; height: 76px; }
+  #ui .s-bar button { padding: 3px 10px; min-height: 34px; font-size: 14px; }
+}
+.s-note[hidden] { display: none; }

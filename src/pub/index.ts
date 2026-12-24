@@ -21,6 +21,8 @@ export interface Deps {
   veil(k: number): void;
   /** True once the story is over, when the band plays here. */
   finished(): boolean;
+  /** The postman's best on the road, in throws. */
+  par: number;
 }
 
 interface Stop { spot: Spot; label: string | (() => string); reach: number; use(): void }
@@ -75,7 +77,7 @@ class Pub implements Sport {
     this.colliders = room.colliders;
     // On the gable, between the hearth and the window corner.
     const wall = { x: -room.half[0], z: -2.13 };
-    this.slate = new Slate(ctx, new THREE.Vector3(wall.x, 1.72, wall.z), Math.PI / 2, deps.toast);
+    this.slate = new Slate(ctx, new THREE.Vector3(wall.x, 1.72, wall.z), Math.PI / 2, deps.par, deps.toast);
     room.object.add(this.slate.object);
     const { position: mid } = room;
     const slate: Spot = { position: new THREE.Vector3(mid.x + wall.x + 1.05, mid.y, mid.z + wall.z + 0.42), yaw: -Math.PI / 2 };

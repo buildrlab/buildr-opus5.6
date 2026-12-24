@@ -1,6 +1,6 @@
 # Skerrylight, round by round
 
-Damien asked on 24 December 2026 for 25 rounds. In each one the game is played, the weakest thing is found, and it is fixed. This is the log.
+Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each one the game is played, the weakest thing is found, and it is fixed. This is the log.
 
 | Round | What was weakest | What changed |
 | --- | --- | --- |
@@ -47,3 +47,6 @@ Damien asked on 24 December 2026 for 25 rounds. In each one the game is played, 
 | 41 | Every game kept its own score, and nothing joined them up. | A slate in the pub with five marks to beat, one for each keeper, and a silver cup for beating them all. The crowd at the pitch has a voice now, too. |
 | 42 | The longest road on the island was only for walking. | Road bowling, as it's still played in Cork and Armagh. Run up, throw the iron, lean to bend it round the corner, and get to the end in fewer throws than the postman. |
 | 43 | Damien: penalties weren't accurate, and you couldn't face the corners. The keys only bent the ball, the wind was left out of the preview, and a long hold strayed at random. | She turns into the corner, and a ring in the goal shows exactly where the ball will go: green for a goal, gold for a point, red for a miss. Bosun remembers which corner you used last. |
+| 44 | A knee-high wall stopped her dead, and the island is full of them. | She vaults. Run at any low wall and she puts a hand on top and swings her legs over. |
+| 45 | You could play in the session, but not dance to it. | Step dancing on a half-door by lantern light, in time with the band: left, right, up and stamp, in reels, jigs, polkas and hornpipes. It gets harder as you get better. Two more marks on the pub's slate, for the dance and the road. |
+| 46 | Every note in the music was a sound of its own, like a keyboard. | The five musicians play whole phrases: notes slurred in one bow or breath, ornaments inside the note, breaths at the ends of lines, and small changes each time round. |

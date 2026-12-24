@@ -9,6 +9,7 @@ import {
   PARTS, arrival, comingHome, crossing, gathering, landing, lastRound, listening, recognised, remembering, round, soar,
   type Instrument, type Note, type Part, type Piece, type Player,
 } from './score';
+import { Maker, PREROLL, phrases, type Phrase } from './lines';
 import type { GuestKind, Sitting } from './guest';
 import { TIME, TUNES, lilt, playSet, type Band, type Kind } from './trad';
 
@@ -43,10 +44,17 @@ interface Take {
   named: number;
   /** How many of its beats have gone out. */
   pulse: number;
+  /** What the melody players play, a phrase at a time, and the next one due. */
+  phrases: Phrase[];
+  due: number;
+  /** Notes of phrases that were not ready, which are struck one by one like anything else. */
+  loose: Set<Note>;
   ending?: 'last' | 'home';
 }
 
 const LOOKAHEAD = 0.4;
+/** Seconds of tune kept ready. In the boat the pace is hers, so no more than the next pull. */
+const AHEAD = 9, AHEAD_ROWING = 2.4;
 
 /** The thatched pub on the path to the moor. */
 interface Spot { x: number; y: number; z: number }
@@ -66,6 +74,11 @@ export class Music {
   private take: Take | undefined;
   /** The outermost gain of each note still ringing, so whatever has already started can be faded. */
   private sounding = new Set<GainNode>();
+  private maker: Maker;
+  /** Phrases in the air, so they can be taken up again after a pause. */
+  private airing = new Set<{ phrase: Phrase; at: number; src: AudioBufferSourceNode; fade: GainNode }>();
+  /** Everybody has their head down until then. */
+  private hushed = 0;
   private rest = 0;
   private turn = 0;
   private lit = 0;
@@ -95,6 +108,7 @@ export class Music {
       pan.connect(send).connect(mixer.musicRoom);
       this.seats.set(name, { bus, send, pan });
     }
+    this.maker = new Maker(bank.rate, () => rng());
     this.rest = ac.currentTime + 0.7;
   }
 
@@ -104,7 +118,10 @@ export class Music {
 
   private begin(piece: Piece, start: number, ending?: Take['ending']) {
     piece.notes.sort((a, b) => a.at - b.at);
-    this.take = { piece, start, beat: 60 / piece.bpm, next: 0, named: 0, pulse: 0, ending };
+    const beat = 60 / piece.bpm;
+    // With somebody new on the drum, players come and go between lines.
+    const fold = this.guest && piece.session ? TIME[piece.session].bar * 2 : undefined;
+    this.take = { piece, start, beat, next: 0, named: 0, pulse: 0, phrases: phrases(piece, beat, fold), due: 0, loose: new Set(), ending };
     if (this.mood === 'pub' && piece.session && !this.galloping && !this.ceremony) this.indoors = this.take;
     if (this.mood === 'yard' && piece.pulses && !this.galloping) this.yardTake = this.take;
   }
@@ -115,6 +132,8 @@ export class Music {
     const t = this.take!;
     t.start -= at * t.beat;
     t.next = Math.max(0, piece.notes.findIndex((n) => n.at >= at));
+    // Half a phrase is no phrase.
+    for (; t.phrases[t.due] && t.phrases[t.due]!.at < at - 0.1; t.due++) for (const n of t.phrases[t.due]!.notes) t.loose.add(n);
     t.named = (piece.titles ?? []).filter((title) => title.at < at).length;
   }
 
@@ -139,7 +158,7 @@ export class Music {
     const shape = SEATS[n.part];
     const { ac } = this.mixer;
     let buffer: AudioBuffer | undefined, rate = 1;
-    if (n.part === 'bodhran') { buffer = this.mixer.pick(`bodhran${n.midi}`); rate = 0.97 + 0.06 * this.rng(); }
+    if (n.part === 'bodhran') { buffer = this.mixer.pick(`bodhran${n.midi}`); rate = (0.97 + 0.06 * this.rng()) * 2 ** ((n.slide ?? 0) / 12); }
     else if (n.part === 'drum') { buffer = this.mixer.pick('drum'); rate = 0.96 + 0.08 * this.rng(); }
     else {
       const s = this.bank.note(n.part, n.midi);
@@ -150,7 +169,7 @@ export class Music {
     src.buffer = buffer;
     src.playbackRate.value = rate;
     const quick = shape.held && !shape.snap && n.length * beat < 0.8;
-    if (n.slide) {
+    if (n.slide && n.part !== 'bodhran') {
       src.playbackRate.setValueAtTime(rate * 2 ** (n.slide / 12), at);
       src.playbackRate.exponentialRampToValueAtTime(rate, at + 0.085);
     }
@@ -185,6 +204,73 @@ export class Music {
     src.onended = () => { fade.disconnect(); this.sounding.delete(fade); };
     src.start(at, quick ? 0.11 : shape.snap ? 0.018 : 0);
     src.stop(end + shape.tail * 7);
+  }
+
+  /** Put a finished phrase in the air, `from` seconds into it. */
+  private air(phrase: Phrase, at: number, from = 0) {
+    const { ac } = this.mixer;
+    const src = ac.createBufferSource();
+    src.buffer = phrase.buffer!;
+    const fade = ac.createGain();
+    if (at < this.hushed) { fade.gain.setValueAtTime(0.25, at); fade.gain.setTargetAtTime(1, this.hushed, 0.25); }
+    src.connect(fade).connect(this.seats.get(phrase.part)!.bus);
+    const now = ac.currentTime + 0.003, begin = at - PREROLL;
+    const late = Math.max(0, now - begin);
+    src.start(Math.max(now, begin), from + late);
+    this.sounding.add(fade);
+    const entry = { phrase, at: at - from, src, fade };
+    this.airing.add(entry);
+    src.onended = () => { fade.disconnect(); this.sounding.delete(fade); this.airing.delete(entry); };
+  }
+
+  /** The clock went on while the game stood still: whatever was in the air is taken up where it broke off. */
+  private pickUp(before: number, missed: number) {
+    for (const a of [...this.airing]) {
+      a.src.onended = null;
+      a.src.stop();
+      a.fade.disconnect();
+      this.sounding.delete(a.fade); this.airing.delete(a);
+      const from = Math.max(0, before - a.at);
+      if (this.take && this.take.phrases.includes(a.phrase) && from < a.phrase.buffer!.duration - 0.1) this.air(a.phrase, a.at + missed + from, from);
+    }
+  }
+
+  /** Phrases that are due, and the making of the ones to come. */
+  private lines(t: Take, now: number) {
+    const { ac } = this.mixer;
+    const at = (now - t.start) / t.beat;
+    const ahead = (t.piece.session === 'row' ? AHEAD_ROWING : AHEAD) / t.beat;
+    const soon = t.phrases[t.due];
+    if (soon) this.maker.work(t.phrases, t.due, at + ahead, t.beat, ac instanceof OfflineAudioContext ? Infinity : (soon.at - at) * t.beat < 1.5 ? 5 : 1.6);
+    for (let p = t.phrases[t.due]; p; p = t.phrases[++t.due]) {
+      const when = t.start + p.at * t.beat;
+      if (when > now + LOOKAHEAD) break;
+      p.heard ??= t !== this.guest?.take || this.guestHears(p.notes[0]!);
+      if (!p.heard) continue;
+      if (p.buffer) { this.air(p, when); continue; }
+      // There is still a moment.
+      if (when > now + 0.07) break;
+      for (const n of p.notes) {
+        t.loose.add(n);
+        const then = t.start + n.at * t.beat; if (then < now + LOOKAHEAD && then > now - 0.05) this.strike(n, Math.max(now + 0.005, then), t.beat);
+      }
+    }
+    for (let i = Math.max(0, t.due - 12); i < t.due - 8; i++) t.phrases[i]!.buffer = undefined;
+  }
+
+  /** Play a whole piece into a recording, for the trailer and for checks. Everything is made before anything sounds. */
+  perform(ac: OfflineAudioContext, piece: Piece, start: number, beat = 60 / piece.bpm) {
+    piece.notes.sort((a, b) => a.at - b.at);
+    const list = phrases(piece, beat);
+    this.maker.work(list, 0, Infinity, beat, Infinity);
+    // A second at a time, as thousands of waiting notes slow the recording to a crawl.
+    const between = (from: number, to: number) => {
+      const due = (at: number) => { const t = start + at * beat; return t >= from + 0.1 && t < to + 0.1; };
+      for (const p of list) if (due(p.at)) this.air(p, start + p.at * beat);
+      for (const n of piece.notes) if (!n.line && due(n.at)) this.strike(n, start + n.at * beat, beat);
+    };
+    between(-Infinity, 1);
+    for (let t = 1; t < ac.length / ac.sampleRate; t++) void ac.suspend(t).then(() => { between(t, t + 1); void ac.resume(); });
   }
 
   solo(part?: string) { this.only = part; }
@@ -529,6 +615,7 @@ export class Music {
     const at = ac.currentTime + (kind === 'goal' ? 0.6 : 0.12), unit = 0.092;
     const run = kind === 'goal' ? [62, 66, 69, 74, 73, 74, 76, 78, 81, 78, 81, 86] : kind === 'two' ? [69, 73, 74, 76, 78, 81] : [74, 76, 78, 81];
     // Whatever is playing keeps its head down for a moment.
+    this.hushed = at + run.length * unit + 1.1;
     for (const g of this.sounding) { g.gain.cancelScheduledValues(at); g.gain.setTargetAtTime(0.25, at - 0.05, 0.04); g.gain.setTargetAtTime(1, at + run.length * unit + 1.1, 0.25); }
     const players: Instrument[] = this.lit >= 2 || kind === 'goal' ? ['tin', 'fiddle'] : ['tin'];
     run.forEach((midi, i) => {
@@ -722,8 +809,10 @@ export class Music {
     const now = this.mixer.ac.currentTime;
     // The game was paused: pick the music up where it stopped.
     const missed = now - this.before - 0.3;
-    if (this.before && missed > 0) {
+    // A hitch is not a pause: the phrases in the air carried everybody over it.
+    if (this.before && missed > (this.airing.size ? 1.2 : 0)) {
       if (this.take) this.take.start += missed;
+      this.pickUp(this.before, missed);
       this.rest += missed; this.nudgeAt += missed;
     }
     const dt = Math.min(0.1, Math.max(0, now - this.before));
@@ -753,10 +842,12 @@ export class Music {
         const at = t.start + n.at * t.beat;
         if (at > now + LOOKAHEAD) break;
         t.next++;
-        if (at < now - 0.2 || (t === this.guest?.take && !this.guestHears(n))) continue;
+        if (n.line && !t.loose.has(n)) continue;
+        if (at < now - 0.2 || (!n.line && t === this.guest?.take && !this.guestHears(n))) continue;
         const early = n.part in SEATS ? SEATS[n.part as Seat].early : 0;
         this.strike(n, Math.max(now + 0.005, at - early + (n.at === 0 ? 0 : (this.rng() - 0.4) * 0.018)), t.beat);
       }
+      this.lines(t, now);
       if (now > t.start + t.piece.length * t.beat) {
         this.take = undefined;
         if (t.ending === 'last') { this.phase = 'waiting'; this.nudgeAt = now + 11; this.events.emit('ending:gap', {}); }

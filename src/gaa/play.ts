@@ -9,8 +9,10 @@ export interface Play {
    * address: standing over a ball. carry: running with it. kick: off the ground. punt: from the hands.
    * swing: from the hand with the hurley. lift: up off the grass and struck. cut: a sideline ball. cheer, rue: afterwards.
    * bowl: road bowling, underarm off a run, with the arm swung right round. It has no use for `sport`.
+   * vault: over a wall with a hand on `ball`, the top of it. `t` runs from 0 to 1.
+   * dance: step dancing. `load` is the step (0 none, 1 left, 2 right, 3 up, 4 stamp), `t` is since it was struck and `power` the beat, 0..1.
    */
-  move: 'address' | 'carry' | 'kick' | 'punt' | 'swing' | 'lift' | 'cut' | 'cheer' | 'rue' | 'bowl';
+  move: 'address' | 'carry' | 'kick' | 'punt' | 'swing' | 'lift' | 'cut' | 'cheer' | 'rue' | 'bowl' | 'vault' | 'dance';
   /** Seconds from the moment boot or ash meets ball: negative before it. For the others, seconds since it began. */
   t: number;
   /** 0..1 how far the leg or the hurley is drawn back while the button is held. */

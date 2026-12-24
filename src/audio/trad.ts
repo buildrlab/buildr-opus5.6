@@ -188,6 +188,63 @@ export interface Band {
 const OCTAVE: Partial<Record<Instrument, number>> = { tin: 12 };
 const VOICE: Partial<Record<Instrument, number>> = { tin: 0.72, flute: 0.8, fiddle: 0.82, pipes: 0.74, concertina: 0.7, harp: 0.9 };
 
+/** The notes of a beat, counted from it, that start a new bow or a new tongue. Everything else is slurred. */
+const STROKES: Partial<Record<Instrument, readonly (readonly number[])[]>> = {
+  fiddle: [[0], [0, 2], [0, 1], [1], [0, 1, 2], [0, 1, 3], [2]],
+  flute: [[], [0], [], [2]],
+  tin: [[0], [0, 2], [], [1], [0, 1]],
+  pipes: [[], [], [], [0], [1, 2]],
+  concertina: [[0], [0, 2], [1]],
+};
+
+/** Second time round, a step where there was a jump. Everybody at the table hears it coming. */
+function varied(steps: Step[], sharps: string, rng: Rng) {
+  return steps.flatMap((s, i) => {
+    const next = steps[i + 1];
+    if (!next || s.length !== 2 || rng() > 0.3) return [s];
+    const by = next.midi > s.midi ? 1 : -1, between = neighbour(s.midi, sharps, by);
+    if (next.midi === s.midi || neighbour(between, sharps, by) !== next.midi) return [s];
+    return [{ ...s, length: 1 }, { at: s.at + 1, length: 1, midi: between }];
+  });
+}
+
+/** The open string of a fiddle that lies next to this note, if it is one of the chord's. */
+function beside(midi: number, chord?: readonly number[]) {
+  if (!chord) return undefined;
+  for (const string of [55, 62, 69, 76]) {
+    const gap = Math.abs(midi - string);
+    if (gap >= 3 && gap <= 9 && gap !== 6 && chord.some((c) => (c - string) % 12 === 0)) return string;
+  }
+  return undefined;
+}
+
+type Hit = readonly [unit: number, stick: number, loud: number];
+/** What the drum settles into. 1 is down on the skin, 2 is up near the rim. The plain ones come first. */
+const GROOVES: Record<Kind, readonly (readonly Hit[])[]> = {
+  air: [[]],
+  row: [[[0, 1, 0.85], [3, 2, 0.4], [5, 2, 0.24]]],
+  jig: [
+    [[0, 1, 0.8], [1, 2, 0.24], [2, 2, 0.42], [3, 1, 0.6], [4, 2, 0.22], [5, 2, 0.44]],
+    [[0, 1, 0.8], [2, 2, 0.46], [3, 2, 0.5], [4, 2, 0.2], [5, 1, 0.45]],
+    [[0, 1, 0.84], [1, 2, 0.3], [1.5, 2, 0.2], [2, 2, 0.44], [3, 1, 0.6], [4, 2, 0.32], [4.5, 2, 0.22], [5, 2, 0.46]],
+    [[0, 1, 0.84], [1, 1, 0.34], [2, 2, 0.5], [4, 2, 0.42], [5, 2, 0.5]],
+  ],
+  reel: [
+    [[0, 1, 0.8], [2, 2, 0.5], [3, 2, 0.24], [4, 1, 0.52], [5, 2, 0.2], [6, 2, 0.56], [7, 2, 0.26]],
+    [[0, 1, 0.82], [2, 2, 0.32], [3, 1, 0.46], [4, 2, 0.5], [6, 1, 0.5], [7, 2, 0.3]],
+    [[0, 1, 0.84], [1, 2, 0.24], [2, 2, 0.5], [2.5, 2, 0.2], [3, 2, 0.28], [4, 1, 0.54], [5, 2, 0.26], [6, 2, 0.56], [6.5, 2, 0.24], [7, 2, 0.32]],
+    [[0, 1, 0.84], [3, 1, 0.5], [6, 1, 0.56], [7, 2, 0.34]],
+  ],
+  hornpipe: [
+    [[0, 1, 0.78], [2, 2, 0.5], [3, 2, 0.26], [4, 1, 0.54], [6, 2, 0.52], [7, 2, 0.28]],
+    [[0, 1, 0.78], [1, 2, 0.24], [2, 2, 0.5], [4, 1, 0.54], [5, 2, 0.26], [6, 1, 0.42]],
+  ],
+  polka: [
+    [[0, 1, 0.72], [2, 2, 0.5], [3, 2, 0.22], [4, 1, 0.6], [6, 2, 0.54], [7, 2, 0.24]],
+    [[0, 1, 0.74], [2, 2, 0.54], [4, 1, 0.56], [5, 2, 0.24], [6, 2, 0.56], [7, 2, 0.28]],
+  ],
+};
+
 export interface SetPlan { band: Band; times: number; /** 1 is an easy pace. */ pace?: number; plain?: boolean; /** Everybody in within the first tune's first turn, for somebody who has only just sat down. */ quick?: boolean; /** Somebody else has the drum: everyone else plays all through, and whoever listens decides who is heard. */ guest?: boolean }
 
 /** One tune into another, the way a set goes. `plain` leaves out every ornament, for checking the notes. */
@@ -201,7 +258,7 @@ export function playSet(tunes: readonly Tune[], plan: SetPlan, rng: Rng): Piece 
   const second = bpm / 60;
   const notes: Note[] = [];
   const titles: { at: number; name: string }[] = [];
-  const put = (part: Instrument, midi: number, at: number, length: number, force: number, slide?: number) => { notes.push({ part, midi, at, length, force, slide }); };
+  const put = (part: Instrument, midi: number, at: number, length: number, force: number, more?: Partial<Note>) => { notes.push({ part, midi, at, length, force, ...more }); };
 
   const pulses: { at: number; bar: number; beat: number; strength: number; playing: Instrument[] }[] = [];
   let bar = 0;
@@ -216,66 +273,107 @@ export function playSet(tunes: readonly Tune[], plan: SetPlan, rng: Rng): Piece 
     now = time.bar * 2; bar = 1;
   }
 
+  /** How each of them leans, early or late, all evening. Nobody is exactly together. */
+  const leans = new Map<Instrument, number>();
+  /** What each of them played last. */
+  const lastly = new Map<Instrument, { midi: number; end: number }>();
+
+  interface Saying { steps: readonly Step[]; start: number; stretch: number; sharps: string; force: number; chord?: (u: number) => readonly number[]; /** Semitones below where it is written. */ down?: number; /** The end of a line, where whoever is blowing fills their lungs. */ breath?: boolean }
   /** A player's own way through a stretch of tune. */
-  const say = (part: Instrument, steps: readonly Step[], start: number, stretch: number, sharps: string, force: number) => {
-    const up = OCTAVE[part] ?? 0;
-    // Nobody is exactly together. Each one leans the same way all evening.
-    const lag = plain ? 0 : (rng() * 0.022 - 0.006) * second;
+  const say = (part: Instrument, { steps, start, stretch, sharps, force, chord, breath, down = 0 }: Saying) => {
+    const up = (OCTAVE[part] ?? 0) - down;
+    if (!leans.has(part)) leans.set(part, plain ? 0 : (rng() * 0.02 - 0.006) * second);
+    const lag = leans.get(part)!;
     const grace = Math.min(0.32, 0.036 * second), voice = (VOICE[part] ?? 0.8) * force;
-    let before = -1;
+    const line = part !== 'harp';
+    const strokes = STROKES[part];
+    // Which notes of each beat start a new bow, or a new tongue. It changes from beat to beat, as it does in anybody's hands.
+    let beat = -1, stroke: readonly number[] = [];
     steps.forEach((s, i) => {
-      const at = start + lilt(kind, s.at) * stretch + lag + (plain || s.at === 0 ? 0 : (rng() - 0.5) * 0.008 * second);
-      const end = start + lilt(kind, s.at + s.length) * stretch + lag;
+      const at = start + lilt(kind, s.at) * stretch + lag + (plain || s.at === 0 ? 0 : (rng() - 0.5) * 0.007 * second);
+      let end = start + lilt(kind, s.at + s.length) * stretch + lag;
       const strong = s.at % time.beat === 0;
       const back = kind === 'reel' && s.at % 4 === 2;
       const f = voice * (s.at === 0 ? 1.06 : strong ? 1 : back ? 0.97 : 0.85);
-      const m = s.midi + up, length = end - at;
+      const m = s.midi + up;
       const cut = neighbour(m, sharps, 1), tap = neighbour(m, sharps, -1);
-      const same = before === m;
-      before = m;
-      if (plain || part === 'harp') { put(part, m, at, part === 'harp' ? length + 1.5 : length, f); return; }
+      const before = lastly.get(part);
+      const follows = !!before && Math.abs(before.end - at) < 0.12 * second;
+      const same = follows && before.midi === m;
+      if (breath && !plain && i === steps.length - 1 && (part === 'flute' || part === 'tin')) end -= Math.min((end - at) * 0.45, 0.17 * second);
+      lastly.set(part, { midi: m, end });
+      const length = end - at;
+      if (!line) { put(part, m, at, plain ? length : length + 1.5, f); return; }
+      if (plain) { put(part, m, at, length, f, { line }); return; }
+
+      const group = Math.floor(s.at / time.beat + 1e-6);
+      if (group !== beat) { beat = group; stroke = strokes ? strokes[Math.floor(rng() * strokes.length)]! : []; }
+      const place = Math.round(s.at - group * time.beat);
+      const join = follows && !(stroke.includes(place) || (air && s.at === 0 && part !== 'pipes'));
+      const sing = (midi: number, from: number, len: number, loud: number, more?: Partial<Note>) => { put(part, midi, from, len, loud, { line, ...more }); };
+
       const long = air ? s.length >= 4 : s.length >= 3;
       if (long && !air && rng() < 0.85) {
-        // A roll: the note, a flick above, the note, a flick below, the note. All in the time of the one.
+        // A roll: the note, a flick above, the note, a flick below, the note. All in the time of the one, and all in one breath.
         const third = length / 3;
-        put(part, m, at, third - grace * 0.3, f);
-        put(part, cut, at + third, grace, f * 0.7);
-        put(part, m, at + third + grace, third - grace, f * 0.94);
-        put(part, tap, at + 2 * third, grace, f * 0.6);
-        put(part, m, at + 2 * third + grace, third - grace, f * 0.96);
+        sing(m, at, third, f, { join });
+        sing(cut, at + third, grace, f * 0.8, { join: true });
+        sing(m, at + third + grace, third - grace, f * 0.94, { join: true });
+        sing(tap, at + 2 * third, grace, f * 0.72, { join: true });
+        sing(m, at + 2 * third + grace, third - grace, f * 0.98, { join: true });
       } else if (long && !air && part === 'fiddle' && s.length < 3.5) {
         // Or the bow shivers instead.
-        put(part, m, at, length * 0.5, f); put(part, m, at + length * 0.5, length * 0.24, f * 0.8); put(part, m, at + length * 0.75, length * 0.25, f * 0.88);
-      } else if (kind !== 'air' && kind !== 'polka' && s.length === 2 && strong && part === 'fiddle' && rng() < 0.3) {
-        for (let k = 0; k < 3; k++) put(part, m, at + (length * k) / 3, length / 3, f * (k ? 0.82 : 1));
+        sing(m, at, length * 0.5, f, { join }); sing(m, at + length * 0.5, length * 0.24, f * 0.8); sing(m, at + length * 0.75, length * 0.25, f * 0.88);
+      } else if (kind !== 'air' && kind !== 'polka' && s.length === 2 && strong && (part === 'fiddle' || part === 'pipes') && rng() < 0.3) {
+        for (let k = 0; k < 3; k++) sing(m, at + (length * k) / 3, length / 3, f * (k ? 0.82 : 1), { join: !k && join });
       } else if (same || (strong && s.length >= (air ? 2 : 1) && rng() < (air ? 0.3 : 0.26))) {
         // A cut, which is how you say the same note twice without stopping.
-        put(part, cut, at, grace * (air ? 1.3 : 1), f * 0.66);
-        put(part, m, at + grace, length - grace, f);
+        const flick = grace * (air ? 1.3 : 1);
+        sing(cut, at, flick, f * 0.78, { join });
+        sing(m, at + flick, length - flick, f, { join: true });
       } else {
-        const lean = air ? s.length >= 3 && rng() < 0.55 : strong && s.length >= 2 && rng() < 0.3;
-        put(part, m, at, length * (air && i < steps.length - 1 ? 1.02 : 1), f, lean && part !== 'concertina' ? -1.1 : undefined);
+        const slides = part !== 'concertina' && (air ? s.length >= 3 && rng() < 0.55 : strong && s.length >= 2 && rng() < 0.3);
+        // The string beside it, where it belongs to the chord.
+        const open = part === 'fiddle' && !join && (strong || back) && rng() < (air ? 0.3 : 0.36) ? beside(m, chord?.(s.at)) : undefined;
+        sing(m, at, length, f, { join, slide: slides ? -1.1 : undefined, open });
       }
-      if (air && s.length >= 6 && part !== 'concertina' && rng() < 0.6) put(part, cut, at + length * 0.55, grace, f * 0.45);
+      if (air && s.length >= 6 && part !== 'concertina' && rng() < 0.6) { const from = at + length * 0.55; sing(cut, from, grace, f * 0.75, { join: true }); sing(m, from + grace, length * 0.45 - grace, f * 0.92, { join: true }); }
     });
   };
 
-  const back = (chords: string, bars: number, start: (bar: number) => number, stretch: (bar: number) => number, full: number, last: boolean) => {
+  /** Everybody who hasn't got the tune. They settle into something for four bars, then into something else. */
+  const back = (chords: string, sharps: string, bars: number, start: (bar: number) => number, stretch: (bar: number) => number, full: number) => {
     const names = chords.split(' ');
     const width = time.bar;
+    const pick = <T>(list: readonly T[]) => list[Math.min(list.length - 1, Math.floor(rng() * (full > 0.6 ? list.length : 2)))]!;
+    let hand = 0, groove: readonly Hit[] = [];
     for (let b = 0; b < bars; b++) {
       const [one, two = one] = names[b]!.split('/') as [Chord, Chord?];
       const x = start(b), k = stretch(b);
       const spot = (u: number) => x + lilt(kind, u) * k;
       const half = width / 2;
       const halves = [CHORDS[one], CHORDS[two]] as const;
+      if (b % 4 === 0) { hand = pick([0, 0, 1, 2]); groove = pick(GROOVES[kind]); }
+      const turning = b % 4 === 3;
       if (band.strings && full > 0.2) {
         // Bass on the beat, the rest of the chord brushed after it.
         const brush = (u: number, c: (typeof halves)[number], force: number) => c.slice(1).forEach((n, i) => put('bouzouki', n - (i === 2 ? 12 : 0), spot(u) + i * 0.012 * second, 1.7, force * full * (0.9 + 0.2 * rng())));
         const [p, q] = halves;
         if (air) { put('bouzouki', p[0], x, 5, 0.5 * full); put('bouzouki', p[2]!, spot(2), 4, 0.34 * full); put('bouzouki', p[3]!, spot(4), 3, 0.32 * full); }
-        else if (kind === 'jig' || kind === 'row') { put('bouzouki', p[0], x, 2.6, 0.72 * full); brush(2, p, 0.4); put('bouzouki', q[0] + (two === one ? 7 : 0), spot(3), 2.4, 0.6 * full); brush(5, q, 0.42); }
-        else { put('bouzouki', p[0], x, 2, 0.72 * full); brush(2, p, 0.46); if (kind === 'reel' && rng() < 0.6) brush(3, p, 0.28); put('bouzouki', q[0] + (two === one ? 7 : 0), spot(4), 2, 0.6 * full); brush(6, q, 0.48); if (rng() < 0.4) brush(7, q, 0.28); }
+        else if (hand === 2 && !turning) {
+          // Let it ring.
+          put('bouzouki', p[0], x, width * 0.95, 0.7 * full); p.slice(1).forEach((n, i) => put('bouzouki', n, x + (0.02 + i * 0.016) * second, width * 0.9, 0.42 * full));
+          if (two !== one) { put('bouzouki', q[0], spot(half), half, 0.6 * full); brush(half + 0.05, q, 0.36); }
+        } else if (width === 6) {
+          put('bouzouki', p[0], x, 2.6, 0.72 * full); if (hand && rng() < 0.7) brush(1, p, 0.24); brush(2, p, 0.4);
+          put('bouzouki', q[0] + (two === one ? 7 : 0), spot(3), 2.4, 0.6 * full); if (hand && rng() < 0.7) brush(4, q, 0.24); if (!turning) brush(5, q, 0.42);
+        } else if (hand) {
+          // Against the beat, the way they do in Clare.
+          put('bouzouki', p[0], x, 2.6, 0.72 * full); brush(3, p, 0.44); if (rng() < 0.5) brush(5, q, 0.26); if (two !== one) put('bouzouki', q[0], spot(4), 2, 0.56 * full); if (!turning) brush(6, q, 0.5);
+        } else { put('bouzouki', p[0], x, 2, 0.72 * full); brush(2, p, 0.46); if (kind === 'reel' && rng() < 0.6) brush(3, p, 0.28); put('bouzouki', q[0] + (two === one ? 7 : 0), spot(4), 2, 0.6 * full); if (!turning) brush(6, q, 0.48); if (!turning && rng() < 0.4) brush(7, q, 0.28); }
+        const to = names[b + 1]?.split('/')[0] as Chord | undefined;
+        // The end of a line walks into the next one.
+        if (turning && !air) { const aim = to ? CHORDS[to][0] : q[0]; const from = neighbour(aim, sharps, rng() < 0.6 ? -1 : 1); if (from >= 38) put('bouzouki', from, spot(width === 6 ? 5 : 6), 1.6, 0.56 * full); else brush(width === 6 ? 5 : 6, q, 0.44); }
       }
       if (band.harp && (air || full > 0.55)) {
         const steps = air ? [0, 1, 2, 3, 4, 5] : width === 6 ? [0, 2, 3, 5] : [0, 3, 4, 6];
@@ -283,13 +381,10 @@ export function playSet(tunes: readonly Tune[], plan: SetPlan, rng: Rng): Piece 
       }
       if (band.reeds && b % 2 === 0) { const c = halves[0]; put('concertina', c[2]!, x, width * k * 1.9, 0.2 + 0.08 * full); if (names[b]!.split('/')[0] === names[b + 1]?.split('/')[0]) put('concertina', c[1]!, x, width * k * 1.9, 0.18 + 0.06 * full); }
       if (band.drum && !air && full > 0.2) {
-        const fill = last && b === bars - 1 && width === 8 ? 1 : 0;
-        const beats: readonly (readonly [number, number, number])[] = kind === 'row' ? [[0, 1, 0.85], [3, 2, 0.4], [5, 2, 0.24]] : kind === 'jig'
-          ? [[0, 1, 0.8], [1, 2, 0.24], [2, 2, 0.42], [3, 1, 0.6], [4, 2, 0.22], [5, 2, 0.44]]
-          : kind === 'polka' ? [[0, 1, 0.72], [2, 2, 0.5], [3, 2, 0.22], [4, 1, 0.6], [6, 2, 0.54], [7, 2, 0.24]]
-          : [[0, 1, 0.8], [2, 2, 0.5], [3, 2, 0.24], [4, 1, 0.52], [5, 2, 0.2], [6, 2, 0.56], [7, 2, 0.26]];
-        for (const [u, stick, loud] of beats) if (loud > 0.4 || rng() < 0.45 + 0.5 * full) put('bodhran', b % 8 > 5 && stick === 2 && rng() < 0.3 ? 3 : stick, spot(u), 1, loud * (0.55 + 0.45 * full) * (0.9 + 0.2 * rng()));
-        if (fill) [5, 5.5, 6, 6.5, 7, 7.5].forEach((u, i) => put('bodhran', 2, spot(u), 1, 0.22 + 0.06 * i));
+        // The hand behind the skin pushes in as the second line climbs, and lets go at the top.
+        const push = b % 8 === 6 ? 2 : b % 8 === 7 ? 4 : 0;
+        for (const [u, stick, loud] of groove) if (loud > 0.4 || rng() < 0.45 + 0.5 * full) put('bodhran', b % 8 > 5 && stick === 2 && rng() < 0.22 ? 3 : stick, spot(u), 1, loud * (0.55 + 0.45 * full) * (0.88 + 0.24 * rng()), push ? { slide: push + u / width } : undefined);
+        if (b === bars - 1) for (let i = 0; i < 6; i++) put('bodhran', 2, spot(width - 3 + i / 2), 1, 0.2 + 0.06 * i, { slide: 2 + i * 0.5 });
       }
     }
   };
@@ -299,7 +394,7 @@ export function playSet(tunes: readonly Tune[], plan: SetPlan, rng: Rng): Piece 
     if (tune.pickup) {
       const steps = read(tune.pickup, tune.sharps);
       const long = steps[steps.length - 1]!.at + steps[steps.length - 1]!.length;
-      if (which === 0) { say(band.melody[0]!, steps, guest ? now - long : now, 1, tune.sharps, 0.86); if (!guest) now += long; }
+      if (which === 0) { say(band.melody[0]!, { steps, start: guest ? now - long : now, stretch: 1, sharps: tune.sharps, force: 0.86 }); if (!guest) now += long; }
     }
     // A drone belongs to one note, so it only sounds under tunes that live there.
     const droning = band.drones && tune.home === 'D';
@@ -321,18 +416,24 @@ export function playSet(tunes: readonly Tune[], plan: SetPlan, rng: Rng): Piece 
           const players = plain ? 1 : guest ? band.melody.length : Math.min(band.melody.length, 1 + Math.floor(far * 1.35 * band.melody.length));
           const full = plain ? 0 : guest ? 1 : quick ? Math.max(0.55, 0.5 + 0.5 * far) : air ? 0.3 + 0.5 * far : which === 0 && pass === 0 && p === 0 && again === 0 ? 0.25 : 0.5 + 0.5 * far;
           const lastTime = pass === times - 1 && p === tune.parts.length - 1 && again === (part.twice ? 1 : 0);
+          // Under somebody else's tune, a fiddler will often go down to the thick strings with it.
+          const under = band.melody.indexOf('fiddle');
+          const low = !plain && under > 0 && under < players && rng() < 0.4 && bars.every((bar) => read(bar, tune.sharps).every((s) => s.midi >= 67)) ? under : -1;
           bars.forEach((bar, b) => {
-            const steps = read(bar, tune.sharps);
+            const steps = !plain && !air && (again || pass) ? varied(read(bar, tune.sharps), tune.sharps, rng) : read(bar, tune.sharps);
             // The very last bar lands and stays.
             if (lastTime && which === tunes.length - 1 && b === bars.length - 1 && !plain) return;
             // One bow, then a flute over it four bars later, and so on until the second part, which has everybody.
             const since = quick && which === 0 ? sung + b : Infinity;
             const here = quick ? Math.min(band.melody.length, since < 4 ? 1 : since < 8 ? 2 : since < 16 ? 3 : 4) : players;
-            for (let k = 0; k < here; k++) say(band.melody[k]!, steps, starts[b]!, stretches[b]!, tune.sharps, k ? 0.8 : 1);
+            const [one, two = one] = part.chords.split(' ')[b]!.split('/') as [Chord, Chord?];
+            const chord = (u: number) => CHORDS[u < width / 2 ? one : two];
+            // They breathe at the ends of lines, and not all at the same one.
+            for (let k = 0; k < here; k++) say(band.melody[k]!, { steps, start: starts[b]!, stretch: stretches[b]!, sharps: tune.sharps, force: k ? 0.8 : 1, down: k === low ? 12 : 0, chord, breath: b % 4 === (k % 2 ? 1 : 3) });
           });
           sung += bars.length;
           if (!plain) {
-            back(part.chords, bars.length - (lastTime && which === tunes.length - 1 ? 1 : 0), (b) => starts[b]!, (b) => stretches[b]! * (width / time.bar), full, true);
+            back(part.chords, tune.sharps, bars.length - (lastTime && which === tunes.length - 1 ? 1 : 0), (b) => starts[b]!, (b) => stretches[b]! * (width / time.bar), full);
             if (droning && (air || full > 0.4)) for (let b = 0; b < bars.length; b += 2) put('drones', 38, starts[b]!, width * 2.15 * stretches[b]!, air ? 0.5 : 0.42);
             if (air && !droning) for (let b = 0; b < bars.length; b += 2) { const root = CHORDS[tune.home][0]; put('cello', root < 45 ? root + 12 : root, starts[b]!, width * 2.1 * stretches[b]!, 0.36); }
           }
@@ -351,13 +452,22 @@ export function playSet(tunes: readonly Tune[], plan: SetPlan, rng: Rng): Piece 
     const rest = end[0]!.midi === end[end.length - 1]!.midi || kind === 'polka' || end[0]!.length >= 3 ? end[0]! : end[Math.min(1, end.length - 1)]!;
     const long = 1.5 * second;
     for (const part of band.melody) {
-      if (rest !== end[0]) put(part, end[0]!.midi + (OCTAVE[part] ?? 0), landing, rest.at, (VOICE[part] ?? 0.8) * 0.9);
-      put(part, rest.midi + (OCTAVE[part] ?? 0), landing + lilt(kind, rest.at), long, (VOICE[part] ?? 0.8) * 0.9);
+      if (rest !== end[0]) put(part, end[0]!.midi + (OCTAVE[part] ?? 0), landing, rest.at, (VOICE[part] ?? 0.8) * 0.9, { line: part !== 'harp' });
+      put(part, rest.midi + (OCTAVE[part] ?? 0), landing + lilt(kind, rest.at), long, (VOICE[part] ?? 0.8) * 0.9, { line: part !== 'harp' });
     }
     put(band.strings ? 'bouzouki' : 'harp', bass, landing, long * 1.5, 0.6);
     tones.forEach((n, i) => { if (band.strings || band.harp) put(band.strings ? 'bouzouki' : 'harp', n, landing + (0.02 + i * 0.025) * second, long * 1.5, 0.42); });
     if (band.drum && !air) { put('bodhran', 1, landing, 1, 0.8); }
     now = Math.max(now, landing + long);
+  }
+  // One finger at a time: a note stops where the next begins.
+  const ends = new Map<Instrument, Note>();
+  notes.sort((a, b) => a.at - b.at);
+  for (const n of notes) {
+    if (!n.line) continue;
+    const last = ends.get(n.part);
+    if (last) last.length = Math.min(last.length, n.at - last.at);
+    ends.set(n.part, n);
   }
   // Who is sounding in each bar.
   const sounding = Array.from({ length: bar }, () => new Set<Instrument>());

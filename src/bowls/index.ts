@@ -54,7 +54,7 @@ const v = new THREE.Vector3();
 const w = new THREE.Vector3();
 
 /** The road as something to take up, or null on an island without one long enough. */
-export function create(ctx: Ctx, deps: Deps): Pastime | null {
+export function create(ctx: Ctx, deps: Deps): (Pastime & { par: number }) | null {
   const course = findCourse(deps.world);
   if (!course) return null;
   const from: Mark = course.at(0, 0, { x: 0, z: 0, yaw: 0 });
@@ -62,7 +62,7 @@ export function create(ctx: Ctx, deps: Deps): Pastime | null {
   return {
     id: 'bowls', label: 'the road bowls', chart: 'Road bowls', sport: new Bowls(ctx, deps, course),
     position: new THREE.Vector3(from.x, deps.world.heightAt(from.x, from.z), from.z), radius: 6.5, rank: 1,
-    start: { x, z, yaw: from.yaw }, hour: 0.42, lit: 2,
+    start: { x, z, yaw: from.yaw }, hour: 0.42, lit: 2, par: Math.ceil(course.length / POSTMAN),
   };
 }
 

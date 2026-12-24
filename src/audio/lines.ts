@@ -1,0 +1,64 @@
+/* Cuts a piece into the phrases its players play, and has each one ready before it is due. */
+import { PREROLL, phrase, type Line, type Sung } from './player';
+import type { Random, Render } from './dsp';
+import type { Note, Piece } from './score';
+
+export interface Phrase {
+  part: Line;
+  notes: Note[];
+  /** Beats from the start of the piece. */
+  at: number;
+  buffer?: AudioBuffer;
+  /** Whether anybody is to hear it, once that is known. */
+  heard?: boolean;
+}
+
+/** Seconds of tune in a phrase, about. */
+const BREATH = 2.1;
+
+/** `fold` in beats: phrases never cross a multiple of it. */
+export function phrases(piece: Piece, beat: number, fold?: number): Phrase[] {
+  const open = new Map<string, Phrase>();
+  const out: Phrase[] = [];
+  for (const n of piece.notes) {
+    if (!n.line) continue;
+    const p = open.get(n.part);
+    const last = p?.notes[p.notes.length - 1];
+    const folds = !!fold && !!last && Math.floor((n.at + 0.5) / fold) !== Math.floor((last.at + 0.5) / fold);
+    if (p && last && !folds && (n.at - last.at - last.length) * beat < 0.3 && (n.join || (n.at - p.at) * beat < BREATH)) { p.notes.push(n); continue; }
+    const fresh: Phrase = { part: n.part as Line, notes: [n], at: n.at };
+    open.set(n.part, fresh);
+    out.push(fresh);
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
+
+export class Maker {
+  private job: { of: Phrase; render: Render } | undefined;
+  constructor(private rate: number, private rnd: Random) {}
+
+  /** Make what is due before `until` (in beats), soonest first, for up to `ms`. True when all of it is made. */
+  work(list: readonly Phrase[], from: number, until: number, beat: number, ms: number): boolean {
+    const stop = performance.now() + ms;
+    for (let i = from; i < list.length; i++) {
+      const p = list[i]!;
+      if (p.at > until) return true;
+      if (p.buffer || p.heard === false) continue;
+      if (this.job?.of !== p) this.job = { of: p, render: phrase(p.part, p.notes.map((n): Sung => ({ ...n, at: (n.at - p.at) * beat, length: n.length * beat })), this.rate, this.rnd) };
+      for (;;) {
+        const r = this.job.render.next();
+        if (r.done) {
+          const x = r.value[0]!;
+          p.buffer = new AudioBuffer({ numberOfChannels: 1, length: x.length, sampleRate: this.rate });
+          p.buffer.copyToChannel(x as Float32Array<ArrayBuffer>, 0);
+          this.job = undefined;
+          break;
+        }
+        if (performance.now() > stop) return false;
+      }
+    }
+    return true;
+  }
+}
+
+export { PREROLL };

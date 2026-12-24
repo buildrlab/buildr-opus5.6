@@ -417,6 +417,77 @@ export class BallPlay {
         w[AT.footR] = stay;
         return;
       }
+      case 'dance': {
+        // Arms down, back straight, and everything from the knee down going like the clappers.
+        const lift = Math.abs(Math.sin(Math.PI * power));
+        const go = smooth(-0.02, 0.07, t) * (1 - smooth(0.2, 0.34, t));
+        const snap = smooth(0.04, 0.12, t) * (1 - smooth(0.14, 0.27, t));
+        w[AT.hy] = -0.015 + 0.045 * lift;
+        w[AT.pitch] = -0.05;
+        w[AT.nod] = -0.06;
+        this.hands([0.235, 0.86, 0.0], [-0.235, 0.86, 0.0]);
+        // Turned out, one heel to the other instep, and up on the balls of her feet.
+        const up = 0.03 + 0.05 * lift;
+        let [lx, ly, lz, lt] = [0.05, up, 0.13, 0.55];
+        let [rx, ry, rz, rt] = [-0.07, up, -0.07, 0.55];
+        switch (load) {
+          case 1:
+            // The left foot cuts up across the other knee, and is kicked out in front.
+            [lx, ly, lz] = [lerp(lx, lerp(-0.1, 0.1, snap), go), lerp(ly, lerp(0.5, 0.92, snap), go), lerp(lz, lerp(0.2, 0.72, snap), go)];
+            lt = lerp(lt, 0.9, go);
+            w[AT.hy] += 0.1 * go;
+            ry += 0.1 * go;
+            break;
+          case 2:
+            [rx, ry, rz] = [lerp(rx, lerp(0.1, -0.1, snap), go), lerp(ry, lerp(0.5, 0.92, snap), go), lerp(rz, lerp(0.2, 0.72, snap), go)];
+            rt = lerp(rt, 0.9, go);
+            w[AT.hy] += 0.1 * go;
+            ly += 0.1 * go;
+            break;
+          case 3: {
+            // Straight up, heels tucked under her.
+            const air = Math.sin(Math.PI * clamp(t / 0.36));
+            w[AT.hy] += 0.34 * air;
+            [lx, ly, lz] = [0.07 - 0.16 * air, up + 0.5 * air, lerp(lz, -0.16, air)];
+            [rx, ry, rz] = [-0.07 + 0.16 * air, up + 0.42 * air, lerp(rz, 0.1, air)];
+            lt = rt = 0.55 + 0.5 * air;
+            break;
+          }
+          case 4: {
+            // Down on both, hard.
+            const hard = smooth(-0.02, 0.03, t) * (1 - smooth(0.12, 0.3, t));
+            w[AT.hy] -= 0.09 * hard;
+            const k = t < 0.05 ? 0.2 * (1 - smooth(0, 0.05, t)) : 0;
+            [lx, ly, lz] = [lerp(lx, 0.13, hard), k, lerp(lz, 0.05, hard)];
+            [rx, ry, rz] = [lerp(rx, -0.13, hard), k, lerp(rz, 0.02, hard)];
+            lt = rt = 0.55 * (1 - hard);
+            break;
+          }
+        }
+        w.set([1, lx, ly, lz], AT.footL);
+        w[AT.tipL] = lt;
+        w.set([1, rx, ry, rz], AT.footR);
+        w[AT.tipR] = rt;
+        return;
+      }
+      case 'vault': {
+        // The right hand goes down on the wall, and both legs swing over to the left of it.
+        const on = smooth(0.02, 0.2, t) * (1 - smooth(0.62, 0.8, t));
+        const tuck = smooth(0.05, 0.35, t) * (1 - smooth(0.68, 0.98, t));
+        frame.toLocal(play.ball, x);
+        this.hands([0.55, 1.28, 0.05], [-0.34, x.y + 0.05, clamp(x.z, -0.5, 0.6)], tuck, on);
+        w[AT.roll] = 0.42 * tuck;
+        w[AT.pitch] = 0.3 * tuck;
+        w[AT.turn] = -0.25 * tuck;
+        w[AT.nod] = -0.15 * tuck;
+        w[AT.hx] = 0.12 * tuck;
+        const swing = lerp(-0.3, 0.45, smooth(0.2, 0.85, t));
+        w.set([tuck, 0.52, 0.5, swing + 0.12], AT.footL);
+        w[AT.tipL] = 0.4;
+        w.set([tuck, 0.34, 0.42, swing - 0.12], AT.footR);
+        w[AT.tipR] = 0.5;
+        return;
+      }
       case 'bowl': {
         curve(BOWL_BODY, t, w, AT.hx);
         curve(BOWL_ARMS, t, w, AT.handL);

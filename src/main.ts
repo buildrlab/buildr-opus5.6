@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { create as createBowls } from './bowls';
 import { create as createAudio } from './audio';
 import { create as createBodhran } from './bodhran';
+import { create as createDance } from './dance';
 import { CameraRig } from './core/camera';
 import { ColliderIndex } from './core/colliders';
 import { EventBus } from './core/events';
@@ -160,14 +161,15 @@ async function start(): Promise<void> {
   join(createRace(ctx, { ...parts, player: game.player, say: (lines) => ui.say(lines), words: story.race }));
   join(createTrial(ctx, { ...parts, say: (lines) => ui.say(lines), words: story.trial }));
 
-  join(createBowls(ctx, { ...parts, say: (lines) => ui.say(lines) }));
+  const bowls = createBowls(ctx, { ...parts, say: (lines) => ui.say(lines) });
+  join(bowls);
 
   const porch = game.porch;
   const room = porch && story.pub ? makeSnug(ctx, world) : null;
   if (porch && room) {
     join(createPub(ctx, {
       ...parts, room, words: story.pub!, say: (lines) => ui.say(lines), prompt: (label) => ui.prompt(label), toast: (text) => ui.toast(text),
-      veil: (k) => (post.fade = k), finished: () => game.finished,
+      veil: (k) => (post.fade = k), finished: () => game.finished, par: bowls?.par ?? 7,
     }, porch));
   }
 
@@ -178,6 +180,7 @@ async function start(): Promise<void> {
       id: 'bodhran', label: 'the bodhrán', sport: createBodhran(ctx, parts), position, radius: 4.2,
       start: { x: position.x + Math.sin(yaw) * 3, z: position.z + Math.cos(yaw) * 3, yaw: yaw + Math.PI }, hour: 0.785, lit: 5,
     });
+    join(createDance(ctx, parts));
   }
 
   const lantern = new THREE.PointLight(0xff9a48, 0, 22, 1.7);
