@@ -137,7 +137,7 @@
         const { base } = k.game.risers.items[1];
         const away = () => Math.hypot(base.x - S.player.position.x, base.z - S.player.position.z);
         for (let i = 0; i < 6000 && !(S.player.mode === 'glide' && away() < 27); i++) { window.__bot(1 / 30); k.input.script = script; k.step(1 / 30); }
-        return follow(7.5, 0.9, 2.2, 11, 64, 0.03);
+        return follow(6.2, 0.9, 1.7, 11, 62, 0.03);
       } },
     seabed: { seed: 'salt-petrel-3', lit: 3, seconds: 4, bot: true,
       setup() {
