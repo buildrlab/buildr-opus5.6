@@ -8275,7 +8275,10 @@ uniform sampler2D tNoise; varying vec2 vQ; varying float vA, vR; varying vec3 vP
   vec2 xz = cell + floor((uCentre - cell) / uSize + 0.5) * uSize;
   vec2 fromC = abs(xz - uCentre) / (uSize * 0.5);
   float keep = 1.0 - smoothstep(0.72, 1.0, max(fromC.x, fromC.y) + (aSeed.z - 0.5) * 0.2);
-  vec2 root = xz + aOff.xy * (0.8 + 0.5 * aSeed.w);
+  ${e===2||e===6?`
+  // every clump turned its own way, some tight and some strewn about
+  float spin = aSeed.z * 41.0, strewn = fract(aSeed.w * 9.7);
+  vec2 root = xz + mat2(cos(spin), sin(spin), -sin(spin), cos(spin)) * aOff.xy * vec2(1.0, 1.0 + aOff.z * 0.25) * (0.7 + 4.2 * strewn * strewn);`:`vec2 root = xz + aOff.xy * (0.8 + 0.5 * aSeed.w);`}
   vec2 inside = step(abs(xz), vec2(745.0));
   keep *= inside.x * inside.y;
   // the pitch is mown: only the nearest grass is drawn there, cut to a finger's length
