@@ -366,7 +366,7 @@ class Rowing implements Sport {
     hud.ending = {
       title: ['First home', 'Second', 'Third, but home'][this.finished - 1], result: clock(time),
       shells: worth('row', [100, 70, 45][this.finished - 1]),
-      best: time < best ? (best < Infinity ? `Your best yet, by ${(best - time).toFixed(1)} seconds` : undefined) : `Your best is ${clock(best)}`,
+      best: time < best ? (best < Infinity ? (best - time < 0.05 ? 'As quick as your best, to the blink' : `Your best yet, by ${(best - time).toFixed(1)} seconds`) : undefined) : `Your best is ${clock(best)}`,
       hint: won && harder ? 'They will pull harder next time.'
         : idle > 5 ? `${idle} strokes went by with nobody pulling. Press once for every ring.`
         : early > late + 3 ? 'You were mostly pulling too soon. Wait until the ring meets the circle.'

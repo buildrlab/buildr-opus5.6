@@ -146,6 +146,8 @@ class Alley implements Sport {
   private kept: Kept;
   private lines = 0;
   private points = 0;
+  /** Points lost one after another, while she is finding her hands. */
+  private dry = 0;
   private butts = 0;
   private learnt = 0;
   private aimX = 0;
@@ -543,6 +545,7 @@ class Alley implements Sport {
     if (hers) this.own++;
     else this.other++;
     this.points++;
+    this.dry = hers ? 0 : this.dry + 1;
     this.server = this.winner;
     const long = this.rally;
     const record = long > kept.rally;
@@ -740,6 +743,7 @@ class Alley implements Sport {
     if (this.pressed === null) {
       // The first few she plays by herself, on the moment, for the look of it.
       const shown = this.easy && due <= 0;
+      if (shown && this.learnt >= 3) this.dry = 0;
       if (shown || (press && due < EARLY && due > -LATE * this.kind)) this.swing(shown ? 0 : -due);
       else if (press && due < 8 && this.could && !this.scolded) this.hud.call('Too soon. Wait for the ring', 'poor');
       her.t = Math.max(-due, -9);
@@ -907,9 +911,9 @@ class Alley implements Sport {
     rival.update(dt * slow);
   }
 
-  /** The first three hits ever, but not where others are being given the same game. */
+  /** The first three hits ever, and one more after three points lost in a row, but not where others are being given the same game. */
   private get easy(): boolean {
-    return this.learnt < 3 && this.to === 7;
+    return (this.learnt < 3 || this.dry >= 3) && this.to === 7;
   }
 
   private signal(device: Input['device']): void {

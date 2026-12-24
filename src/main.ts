@@ -110,6 +110,15 @@ async function start(): Promise<void> {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
   } catch {
     boot.remove();
+    canvas.style.display = 'none';
+    let lost = 0;
+    try { lost = Number(sessionStorage.getItem('skerrylight:lost') ?? 0); } catch { /* nothing kept */ }
+    if (Date.now() - lost < 300000) {
+      // It could until a moment ago. After its graphics have been reset a browser refuses the page for two minutes.
+      ui.trouble('The graphics on this device stopped for a moment. Your place is saved, and the island will come back by itself in two minutes.');
+      setTimeout(() => location.reload(), 130000);
+      return;
+    }
     ui.trouble('This browser cannot draw in 3D. Try another browser, or turn on hardware acceleration in its settings.');
     return;
   }
@@ -122,6 +131,7 @@ async function start(): Promise<void> {
       document.removeEventListener('visibilitychange', again);
       const last = Number(sessionStorage.getItem('skerrylight:lost') ?? 0);
       if (Date.now() - last < 60000) {
+        canvas.style.display = 'none';
         ui.trouble('This device keeps running out of graphics memory. Close other tabs, then reload the page.');
         return;
       }

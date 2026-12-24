@@ -156,14 +156,16 @@ void main() {
   float sp = max(dot(r, aSunDir), 0.0);
   float dab = r2.g;
   float road = pow(sp, 10.0) * 0.10 + pow(sp, 60.0) * 0.35 + pow(sp, 520.0) * 4.5 * smoothstep(120.0, 20.0, L);
-  if (sp > 0.55) { // each a point in a drifting cell, smaller than a hand near to, drawn out and run together far off
+  // it gathers under the sun: narrow at the horizon, opening toward the feet, and never as wide as it is long unless the sun is high
+  float gather = mix(pow(max(dot(normalize(r.xz + 1e-4), normalize(aSunDir.xz + 1e-4)), 0.0), 46.0), 1.0, smoothstep(0.25, 0.85, aSunDir.y));
+  if (sp > 0.55 && gather > 0.01) { // each a point in a drifting cell, smaller than a hand near to, drawn out and run together far off
     float far = smoothstep(12.0, 160.0, L); 
     float cell = exp2(ceil(log2(max(0.075, L * 0.0042))));
     for (int k = 0; k < 2; k++) {
       vec2 g = q / (cell * (k == 0 ? 1.0 : 0.62)) + small * 2.0 + float(k) * 3.7, gi = floor(g); float hh = fract(sin(dot(gi, vec2(127.1, 311.7))) * 43758.5);
       vec2 o = vec2(hh, fract(hh * 57.3)) * 0.5 + 0.25, e = fract(g) - o;
       float wink = pow(0.5 + 0.5 * sin(aTime * (2.0 + 3.0 * fract(hh * 13.7)) + hh * 60.0), 6.0);
-      road += wink * smoothstep(0.30, 0.0, length(e * vec2(1.0, 1.0))) * smoothstep(0.80 - 0.10 * far, 0.995, sp + 0.10 * (hh - 0.5)) * 3.2 * step(0.48, fract(hh * 7.9));
+      road += gather * (0.30 + 2.6 * pow(fract(hh * 31.3), 5.0)) * wink * smoothstep(0.30, 0.0, length(e * vec2(1.0, 1.0))) * smoothstep(0.80 - 0.10 * far, 0.995, sp + 0.10 * (hh - 0.5)) * 3.2 * step(0.48, fract(hh * 7.9));
     }
   }
   c += aSunCol * sun * road * (1.0 - 0.88 * smoothstep(0.35, 0.8, aStorm)); // a gale's cloud lets no such light through

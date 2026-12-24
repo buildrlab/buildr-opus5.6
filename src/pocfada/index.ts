@@ -518,7 +518,7 @@ class PocFada implements Sport {
     }
     const { best, course } = this;
     const par = parOf(course);
-    const left = this.short ? 0 : this.phase === 'over' ? 0 : this.left(ball.position);
+    const left = this.short ? 0 : this.phase === 'over' && this.pucks < MOST ? 0 : this.left(ball.position);
     hud.state(
       this.pucks,
       this.short ? `${Math.max(0, THREE_PUCKS - this.pucks)} left after this` : best ? `Your best is ${best}` : `Packie's best is ${par}`,

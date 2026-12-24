@@ -85,6 +85,12 @@ class Race implements Sport {
   private wide = 0;
   private finished = 0;
   private lost = 0;
+  /** How far she leaves the way to the pony: 1 after half a second without steering. */
+  private trust = 1;
+  private steered = 0;
+  private galloped = 0;
+  /** Just put back on the sand, after wandering off. */
+  private found = -99;
   private rivals: Rival[] = Array.from({ length: RIVALS }, (_, i) => ({ s: 0, side: STALLS[i], speed: 0, class: 0, kick: 0, time: 0, yaw: 0 }));
   private along = new Array<number>(RIVALS + 1).fill(0);
   private mark: Mark = { x: 0, z: 0, yaw: 0 };
@@ -198,6 +204,9 @@ class Race implements Sport {
     this.counted = 4;
     this.t = this.time = this.s = this.finished = this.lost = this.puffed = this.soft = this.tuckFor = 0;
     this.flew = false;
+    this.trust = 1;
+    this.found = -99;
+    this.galloped = 0;
     this.wind = 1;
     this.tuck = this.flying = 0;
     this.held = true;
@@ -236,6 +245,16 @@ class Race implements Sport {
     const running = this.phase === 'race' && held && !this.blown && !back;
     move.x = still ? 0 : clamp(move.x, -1, 1) * 0.95;
     move.y = still ? 0 : back ? 0.2 : 0.9;
+    if (this.phase === 'race') {
+      // It has raced here before: with nobody steering it keeps its own lane round the flags.
+      const steering = Math.abs(move.x) > 0.12;
+      if (steering) this.steered += dt;
+      this.trust = steering ? 0 : Math.min(1, this.trust + dt * 2);
+      if (!steering) {
+        const ahead = course.at(this.s + 6 + ride.speed * 0.6, clamp(this.sideOf(), -5.5, 2.5), this.mark);
+        move.x = clamp(-1.6 * Math.sin(Math.atan2(ahead.x - ride.position.x, ahead.z - ride.position.z) - this.yaw), -0.95, 0.95) * this.trust;
+      }
+    }
     if (this.phase === 'home' || this.phase === 'over') {
       // Home: ease down along the sand.
       const ahead = course.at(this.s + 14, -1, this.mark);
@@ -290,15 +309,28 @@ class Race implements Sport {
     if (this.phase === 'race') {
       this.time += dt;
       if (this.blown) this.puffed += dt;
+      if (running) this.galloped += dt;
       if (dry > 1.5) this.soft += dt;
       if (this.t > 1.2) hud.shout('');
       const near = course.nearest(ride.position.x, ride.position.z, this.s - 4, this.s + 16);
       this.s = Math.max(this.s, near.s);
       this.lost = near.off > 17 ? this.lost + dt : 0;
+      if (this.lost > 4.5) {
+        // Far out in the water or up among the rocks: back on the sand, no further on than she had got.
+        const { x, z, yaw } = course.at(this.s, 0, this.mark);
+        ride.position.set(x, this.deps.world.heightAt(x, z), z);
+        ride.yaw = this.yaw = yaw;
+        ride.speed = 3;
+        this.fresh = true;
+        this.lost = 0;
+        this.trust = 1;
+        this.found = this.time;
+      }
       const touch = input.device === 'touch';
       const run = touch ? 'Hold the button' : `Hold <kbd>${input.device === 'gamepad' ? 'A' : 'Space'}</kbd>`;
       hud.tip(
-        this.lost > 1.2 ? 'Back between the flags'
+        this.time - this.found < 2.5 ? 'Back on the sand. Go on!'
+        : this.lost > 1.2 ? 'Back between the flags'
         : this.time < 5 ? `${run} to gallop. Ease off before its wind is gone.`
         : this.blown ? 'Blown. Give it a moment.'
         : this.time > 5 && this.time < 9 && this.wisp.on ? `The blue flame is ${this.wisp.dared ? 'your friend, riding it' : 'you, on your best day'}`
@@ -306,6 +338,7 @@ class Race implements Sport {
         : course.length - this.s < 110 && this.wind > 0.2 ? `Home straight. ${running ? 'Everything it has!' : `${run}!`}`
         : this.time > 7 && this.time < 13 ? 'The wet sand by the water is quicker'
         : !this.tuckedIn && this.time > 13 && this.time < 19 ? 'Get in close behind another pony, out of the wind'
+        : this.steered < 0.5 && this.time > 20 && this.time < 26 ? 'It knows the way. Steer to pass the others'
         : course.bend(this.s + 32) < 14 && this.s < course.lap ? 'Round the red flag. Ease off to turn'
         : '',
       );
@@ -348,8 +381,9 @@ class Race implements Sport {
     hud.ending = {
       title: ['First home', 'Second', 'Third', 'Last, but home'][this.finished - 1], result: clock(time),
       shells: worth('race', [100, 75, 55, 40][this.finished - 1]),
-      best: time < best ? (best < Infinity ? `Your best yet, by ${(best - time).toFixed(1)} seconds` : undefined) : `Your best is ${clock(best)}`,
+      best: time < best ? (best < Infinity ? (best - time < 0.05 ? 'As quick as your best, to the blink' : `Your best yet, by ${(best - time).toFixed(1)} seconds`) : undefined) : `Your best is ${clock(best)}`,
       hint: this.finished === 1 && harder ? 'They will ride harder for it next time.'
+        : this.galloped < 6 ? `Hold ${button} to gallop, and let go before the bar runs out.`
         : this.puffed > 1.5 ? `Your pony was blown for ${Math.round(this.puffed)} seconds. Let it breathe before the bar runs out.`
         : !this.flew ? `Let go of ${button} at the line, and press it just as you hear “Go!” for a flying start.`
         : this.tuckFor < 5 ? 'Get in close behind another pony. Yours tires far more slowly there.'
@@ -357,7 +391,7 @@ class Race implements Sport {
         : 'Save some wind for the home straight, then give it everything.',
       again: 'Race again',
     };
-    hud.tip(`${clock(time)}. ${time < best ? (best < Infinity ? `Your best yet, by ${(best - time).toFixed(1)} seconds.` : 'That is the time to beat.') : `Your best is ${clock(best)}.`}${harder ? ' They will ride harder for it next time.' : ''}`);
+    hud.tip(`${clock(time)}. ${time < best ? (best < Infinity ? (best - time < 0.05 ? 'As quick as your best.' : `Your best yet, by ${(best - time).toFixed(1)} seconds.`) : 'That is the time to beat.') : `Your best is ${clock(best)}.`}${harder ? ' They will ride harder for it next time.' : ''}`);
   }
 
   /** The wisp goes round as she did, at the height of a rider. */

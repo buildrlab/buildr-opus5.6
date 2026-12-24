@@ -507,7 +507,7 @@ export class KeeperMotion {
       this.wasAir = true;
     } else if (this.wasAir) {
       this.wasAir = false;
-      if (P.grounded) this.land.v -= clamp(-this.fallV * 0.32, 0.5, 3.2);
+      if (P.grounded) this.land.v -= clamp(-this.fallV * 0.32 - 0.25, 0.1, 3.2);
       this.fallV = 0;
     }
     const squash = this.land.step(0, dt);
@@ -870,7 +870,7 @@ export class KeeperMotion {
         p -= Math.floor(p);
         // Slowing to a walk each foot is due on the ground for longer; one already in the air finishes its step.
         const late = f.striding && p < duty && p > duty * 0.45 && f.t < 0.9;
-        if (p < duty && !late && !(f.spent && p > duty * 0.6)) {
+        if (p < duty && !late && !(f.spent && (p > duty * 0.6 || (p > duty * 0.2 && this.feet[1 - i].t < 0)))) {
           if (f.t >= 0) {
             f.t = -1;
             // Down where it was going, or where it has got to if that was cut short.
@@ -885,7 +885,8 @@ export class KeeperMotion {
           f.striding = false;
           this.toLocal(f.at, v1);
           const lim = 0.52 + run * 0.1;
-          if (v1.z < -lim) f.spent = true;
+          // Left behind, off to the side, or twisted as far as a knee allows: time to pick it up, and not to drag it round.
+          if (v1.z < -lim || Math.abs(v1.x - hx) > 0.3 || Math.abs(wrapAngle(f.face - this.yaw)) > 0.7) f.spent = true;
           if (v1.z > lim || v1.z < -lim - 0.2 || Math.abs(v1.x - hx) > 0.45) {
             v1.z = clamp(v1.z, -lim - 0.2, lim);
             v1.x = clamp(v1.x, hx - 0.45, hx + 0.45);
@@ -1178,7 +1179,8 @@ export class KeeperMotion {
         const flat2 = (S.x - A.x) ** 2 + (S.z - A.z) ** 2;
         const short = S.y - A.y - Math.sqrt(Math.max(0.01, LEG * LEG - flat2));
         if (short > 0.05 && A.z < S.z) f.spent = true;
-        need = Math.max(need, short);
+        // For a foot she is leaving behind, as in stepping up on a stone, it is not worth going down on one knee.
+        need = Math.max(need, A.z < S.z - 0.25 ? Math.min(short, 0.07) : short);
       }
     this.sag = damp(this.sag, clamp(need, 0, 0.16), need > this.sag ? 38 : 9, dt);
     hips.y -= this.sag;
