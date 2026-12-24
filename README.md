@@ -1,4 +1,113 @@
 # Skerrylight
 
-A 3D island adventure for the web browser, made entirely of code: no models, images or recordings.
-It is being built tonight. Instructions and screenshots follow here.
+**Five lights. One dog. A tune with a piece missing.**
+
+Skerrylight is a 3D island adventure that runs in a web browser. A storm puts you ashore on Inishfan with your dog, Bosun, a lantern that keeps blowing out, and four notes your grandmother taught you. Relight the island's five lighthouses, glide from one to the next, and find out who the tune was for. A quick crossing takes about a quarter of an hour; there is more if you wander.
+
+### [Play it now](https://buildrlab.github.io/buildr-opus5.6/)
+
+![The five lights meet over the summit, under the northern lights](docs/screenshots/five-lights.jpg)
+
+It was made in one night by Claude Opus 5.6, working as four threads: one for the engine and the game, one for the land and weather, one for the animals, and one for the music and the story.
+
+**Everything you see and hear is code.** There are no 3D models, no image files and no sound recordings. The island, the sea, the grass, the dog's coat, the lighthouses and the music are all worked out on your computer when the page opens. The whole game is a single web page of about 1.4 MB.
+
+| | |
+|---|---|
+| ![Title screen in a thunderstorm](docs/screenshots/title.jpg) | ![Bosun and the keeper by the fire on the landing beach](docs/screenshots/landing.jpg) |
+| ![Running through heather with Bosun](docs/screenshots/heather.jpg) | ![The cliff lighthouse in the rain](docs/screenshots/cliff-light.jpg) |
+
+![Sunrise from the summit](docs/screenshots/sunrise.jpg)
+
+## What to try
+
+- **Turn the lamps.** Once a lighthouse is lit, its beam is yours to aim. It shows where to go next, and whatever it crosses starts to glint.
+- **Glide.** Jump off any gallery and hold on. The wind lifts you along the cliffs.
+- **Whistle.** Bosun comes. Later, other things answer.
+- **Look for the pages.** Ten pages of the keepers' watch book are hidden on the island.
+- **Draw another island.** Every name on the title screen makes a different island. Share the link and a friend lands on the same one.
+- **Take a photograph.** Photo mode lets you move the camera and the time of day, and saves a postcard.
+
+## Controls
+
+| | Keyboard and mouse | Gamepad | Phone or tablet |
+|---|---|---|---|
+| Move | W A S D or arrow keys | Left stick | Drag on the left side |
+| Look | Mouse | Right stick | Drag on the right side |
+| Run | Shift | Right trigger or left stick click | Push the stick all the way |
+| Jump, then hold to glide | Space | A | Up arrow button |
+| Use, light, ring, pet | E | X | Tap the prompt |
+| Whistle | Q | Y | Whistle button |
+| Shield the flame from gusts | C or right mouse button | Left trigger | Flame button |
+| Photo mode | P | Back | Menu |
+| Menu | Esc | Start | Menu button |
+| Mute | M | | Menu |
+
+Progress is saved in your browser. Drawing quality, volume and mouse speed are in the menu.
+
+## What you need
+
+A recent Chrome, Edge, Safari or Firefox with WebGL 2. On an Apple M5 at 1280 × 720 on the highest setting a frame takes about 5 ms, which leaves plenty of room at 60 frames a second. The game lowers its quality by itself on slower machines. If it still feels slow, choose Light under Picture in the menu.
+
+## Run it on your own computer
+
+You need [Node.js](https://nodejs.org) 22 or later.
+
+```bash
+git clone https://github.com/buildrlab/buildr-opus5.6.git
+cd buildr-opus5.6
+npm install
+npm run dev
+```
+
+Open the address it prints, normally http://localhost:5173. Changes to the code show up at once.
+
+### Build the single page
+
+```bash
+npm run build
+```
+
+This writes `dist/index.html`. That one file is the whole game: open it by double-clicking, email it, or put it on any web host. It asks for nothing from the internet.
+
+### Test it
+
+A scripted player plays the whole game on four islands, from the beach to the last card, and reports any island where it gets stuck.
+
+```bash
+npm install --no-save playwright
+npx playwright install chromium
+npm run build
+npm test
+```
+
+Try other islands with `node test/play.mjs some-name-1 another-name-2`.
+
+### Put it online
+
+The public copy is served free by GitHub Pages from the `gh-pages` branch. This builds the game and updates it:
+
+```bash
+npm run publish:pages
+```
+
+## How it is put together
+
+| Folder | What is in it |
+|---|---|
+| `src/core` | Input, player movement, camera, scene scripts, glow, light shafts and colour grading |
+| `src/game` | The story from start to finish, weather, saving, photo mode |
+| `src/world` | Terrain, sea and tide, sky, clouds, northern lights, plants, lighthouses, rain and lightning |
+| `src/life` | Bosun, the keeper, birds, seals, sheep, dolphins and whales |
+| `src/audio` | Every instrument, the score, the wind and the sea, made with the Web Audio API |
+| `src/story` | The words |
+| `src/ui` | Title, prompts, cards and menus |
+| `test` | The scripted player |
+
+[docs/CONTRACT.md](docs/CONTRACT.md) is the agreement the four threads built against.
+
+For looking into things, add these to the address: `?quality=low`, `medium` or `high` fixes the drawing quality, and `?still` stops the game from running by itself, so that `__sk.step(1 / 60)` and `__sk.draw(1 / 60)` in the console move it one frame at a time.
+
+## Credits
+
+Written in TypeScript with [three.js](https://threejs.org) (MIT) and [Vite](https://vite.dev) (MIT). Typefaces: IM Fell DW Pica by Igino Marini and Alegreya Sans by Juan Pablo del Peral, both under the SIL Open Font License.

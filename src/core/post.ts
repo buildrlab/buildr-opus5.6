@@ -11,7 +11,12 @@ const VERTEX = /* glsl */ `
 const DOWN = /* glsl */ `
   varying vec2 vUv;
   uniform sampler2D tMap; uniform vec2 uTexel; uniform float uFirst;
-  vec3 s(vec2 o) { vec3 c = texture2D(tMap, vUv + o * uTexel).rgb; return min(c, vec3(24.0)); }
+  // A shader that divides by nothing gives one pixel no number at all; it must not turn into a halo.
+  vec3 s(vec2 o) {
+    vec3 c = texture2D(tMap, vUv + o * uTexel).rgb;
+    float l = c.r + c.g + c.b;
+    return l >= 0.0 && l < 3000.0 ? min(c, vec3(24.0)) : vec3(0.0);
+  }
   float w(vec3 c) { return 1.0 / (1.0 + max(c.r, max(c.g, c.b))); }
   void main() {
     vec3 a = s(vec2(-1.0, -1.0)), b = s(vec2(1.0, -1.0)), c = s(vec2(-1.0, 1.0)), d = s(vec2(1.0, 1.0));
@@ -136,7 +141,7 @@ const FINAL = /* glsl */ `
     c *= uExposure * (1.0 + uFlash);
     vec2 v = (vUv - 0.5) * vec2(mix(1.0, uAspect, 0.35), 1.0);
     c *= 1.0 - uVignette * smoothstep(0.18, 0.95, dot(v, v) * 2.1);
-    c = curve(max(c, 0.0));
+    c = curve(clamp(c, 0.0, 500.0));
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
     c = mix(c, c * uShadowTint * 2.0, (1.0 - smoothstep(0.0, 0.45, l)) * 0.55);
     c = mix(c, c * uLightTint * 2.0, smoothstep(0.3, 1.0, l) * 0.5);

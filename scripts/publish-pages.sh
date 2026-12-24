@@ -8,6 +8,8 @@ git fetch origin gh-pages
 git worktree add --detach "$tree" origin/gh-pages
 trap 'git worktree remove --force "$tree"' EXIT
 cp dist/index.html "$tree/index.html"
+# The picture that shows when somebody shares the link.
+cp docs/screenshots/cover.jpg "$tree/cover.jpg"
 touch "$tree/.nojekyll"
 git -C "$tree" add -A
 if git -C "$tree" diff --cached --quiet; then

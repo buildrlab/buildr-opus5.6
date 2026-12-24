@@ -102,7 +102,7 @@ h1 { margin: 0; font: 400 clamp(56px, 12.5vw, 168px)/1.16 'Fell', Georgia, serif
 /* The title is lit by a passing beam. */
 h1 span { background: linear-gradient(102deg, #cfd6d3 0 38%, #fff6df 47%, #ffd993 50%, #fff6df 53%, #cfd6d3 62% 100%) 100% 0 / 340% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; padding: 0 0.05em 0.1em 0; animation: sweep 9s linear infinite; }
 @keyframes sweep { 0%, 12% { background-position: 100% 0; } 62%, 100% { background-position: 0 0; } }
-.title-layer { align-items: end; background: linear-gradient(to top, rgb(4 12 16 / 0.62), transparent 62%), linear-gradient(to right, rgb(4 12 16 / 0.5), transparent 58%); }
+.title-layer { align-items: end; background: linear-gradient(to top, rgb(4 12 16 / 0.5), transparent 46%), linear-gradient(to right, rgb(4 12 16 / 0.42), transparent 50%); }
 .title { padding: 24px calc(var(--safe) + 3vw) calc(var(--safe) + 3vh); }
 .title .tag { margin: 0 0 24px; font: italic clamp(21px, 2.4vw, 30px)/1.2 'Fell', Georgia, serif; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; }
