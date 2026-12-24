@@ -126,6 +126,9 @@ export class Bank {
     for (const k of ['oar', 'pull', 'lap'] as const) step(k, low ? 3 : 4);
     for (const k of ['post', 'net', 'referee', 'shutter', 'knock', 'fingers'] as const) step(k, 1);
     for (const o of dsp.ORDER_NAMES) add(`order-${o}`, high, () => dsp.order(o, high, rng));
+    for (const k of ['shoe', 'iron-road', 'iron-grass'] as const) step(k, 3);
+    step('stamp', 2); step('rolling', 1);
+    for (const k of ['puca', 'puca-laugh'] as const) add(k, plain, () => dsp.animal(k, plain, rng));
     step('hooves', low ? 2 : 3); step('clash', 2);
     // The room of the pub.
     add('parlour', plain, () => dsp.parlour(plain, rng));

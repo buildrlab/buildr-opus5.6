@@ -454,7 +454,8 @@ export class KeeperMotion {
     const left = 1 - smooth(0, 1, this.climb);
     M.root.position.set(base.x, y, base.z).addScaledVector(this.from, left);
     M.root.position.y += Math.sin(Math.PI * this.climb) * (on ? 0.16 : 0.1);
-    M.root.rotation.set(0, this.yaw, 0);
+    // Diving in goal the whole of her goes over, from the boots.
+    M.root.rotation.set(0, this.yaw, P.play?.lean ?? 0, 'YXZ');
     if (boat) M.root.quaternion.copy(boat.quaternion).multiply(q1.setFromAxisAngle(Y, Math.PI));
     M.root.updateMatrixWorld();
     if (jump) {

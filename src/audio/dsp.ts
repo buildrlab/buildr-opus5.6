@@ -746,7 +746,7 @@ const bump = (u: number, attack: number, release: number) => smooth(0, attack, u
 export type Animal =
   | 'bark' | 'yip' | 'whine' | 'howl' | 'pant' | 'gull' | 'gullfar' | 'lark' | 'sheep' | 'lamb' | 'seal' | 'puffin' | 'gannet'
   | 'wader' | 'curlew' | 'dolphin' | 'whale' | 'corncrake' | 'raven' | 'wings'
-  | 'whinny' | 'nicker' | 'snort' | 'huff' | 'stag' | 'deer' | 'goat' | 'fox' | 'eagle' | 'owl' | 'cheer' | 'ohh' | 'whoop' | 'robin' | 'finch' | 'pigeon';
+  | 'whinny' | 'nicker' | 'snort' | 'huff' | 'stag' | 'deer' | 'goat' | 'fox' | 'eagle' | 'owl' | 'cheer' | 'ohh' | 'whoop' | 'robin' | 'finch' | 'pigeon' | 'puca' | 'puca-laugh';
 
 export function* animal(kind: Animal, sr: number, rnd: Random): Render {
   const v = (spread: number) => 1 + (rnd() * 2 - 1) * spread;
@@ -918,6 +918,30 @@ export function* animal(kind: Animal, sr: number, rnd: Random): Render {
       });
       break;
     }
+    case 'puca': {
+      // What a whinny would be if the hill did it.
+      out = make(3.2);
+      const f = 300 * v(0.05), shake = 7.5;
+      yield* cry(out, sr, rnd, 0.02, {
+        seconds: 2.2, rough: 0.95, breath: 0.25, slope: 0.35,
+        hz: (u) => f * (0.45 + 0.75 * smooth(0, 0.16, u) - 0.78 * smooth(0.3, 1, u)) * (1 + 0.09 * smooth(0.15, 0.35, u) * Math.sin(TAU * shake * 2.2 * u)),
+        env: (u) => bump(u, 0.07, 0.35) * (1 - 0.45 * smooth(0.2, 0.4, u) * (0.5 + 0.5 * Math.sin(TAU * shake * 2.2 * u + 1.2))),
+        throat: (u) => [[720 - 280 * u, 200, 1], [1500 - 400 * u, 300, 0.7], [2600, 500, 0.3]],
+      });
+      yield* cry(out, sr, rnd, 0, { seconds: 3, rough: 1, breath: 0.12, slope: 0.3, hz: (u) => 47 + 16 * Math.sin(Math.PI * u) + 3 * Math.sin(u * 40), env: (u) => bump(u, 0.15, 0.5) * 0.9, throat: () => [[210, 90, 1], [520, 140, 0.7], [1100, 260, 0.35]] }, 0.7);
+      break;
+    }
+    case 'puca-laugh': {
+      out = make(2.6);
+      for (let k = 0; k < 9; k++) {
+        const u0 = k / 8;
+        yield* cry(out, sr, rnd, 0.02 + k * 0.185 * (1 + 0.25 * u0), {
+          seconds: 0.15, rough: 0.7, breath: 0.35, slope: 0.4, hz: (u) => (430 - 210 * u0) * (1.12 - 0.35 * u) * v(0.02), env: (u) => bump(u, 0.12, 0.5),
+          throat: () => [[820 - 240 * u0, 220, 1], [1750 - 300 * u0, 320, 0.7], [2900, 500, 0.3]],
+        }, 1 - 0.55 * u0);
+      }
+      break;
+    }
     case 'whinny': {
       // Up like a trumpet, down like laughter, and it runs out of breath in the chest.
       out = make(2.6);
@@ -1082,6 +1106,7 @@ export type Foley =
   | 'drip' | 'weed' | 'pool' | 'timber' | 'whale-fall' | 'flock' | 'ribbons'
   | 'oar' | 'pull' | 'lap'
   | 'knock' | 'shutter' | 'fingers' | 'latch-in' | 'latch-out' | 'tick' | 'tock' | 'board' | 'ember'
+  | 'shoe' | 'stamp' | 'iron-road' | 'iron-grass' | 'rolling'
   | 'boot' | 'ash' | 'football' | 'sliotar' | 'hands' | 'post' | 'net' | 'referee'
   | 'hoof-grass' | 'hoof-rock' | 'hoof-sand' | 'hoof-water' | 'hooves' | 'tack' | 'clash';
 
@@ -1191,6 +1216,20 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
     case 'shutter': out = make(0.3); burst(out, sr, rnd, 0, 2600, 1, 0.004, 1.2); burst(out, sr, rnd, 0.012, 900, 1.2, 0.007, 0.8); burst(out, sr, rnd, 0.085, 3100, 1, 0.004, 1.3); burst(out, sr, rnd, 0.098, 700, 1.2, 0.009, 0.9); break;
     // Fingertips finding the cuts on a stone, one after the other.
     case 'fingers': out = make(1.4); yield* swell(out, 0, 1.1, 900, 2600, 0.6, 0.5, 0.5); for (let k = 0; k < 9; k++) burst(out, sr, rnd, 0.08 + k * 0.115 * v(0.12), 1700 * v(0.2), 1.2, 0.006, 0.7); break;
+    // A hard shoe on an old door laid flat, with a hollow under it.
+    case 'shoe': out = make(0.3); yield* modes(out, sr, [{ hz: 182 * v(0.04), amp: 0.7, decay: 0.09 }, { hz: 356 * v(0.04), amp: 0.8, decay: 0.06 }, { hz: 830 * v(0.05), amp: 0.7, decay: 0.035 }, { hz: 1740 * v(0.05), amp: 0.4, decay: 0.018 }], rnd); burst(out, sr, rnd, 0, 2900 * v(0.1), 1, 0.0028, 2.2, 0.0004); burst(out, sr, rnd, 0, 1200, 0.8, 0.006, 1, 0.0004); break;
+    case 'stamp': out = make(0.5); thud(out, 0, 84 * v(0.05), 0.06, 0.9); yield* modes(out, sr, [{ hz: 121, amp: 0.8, decay: 0.16 }, { hz: 243 * v(0.03), amp: 0.9, decay: 0.1 }, { hz: 540 * v(0.05), amp: 0.6, decay: 0.05 }], rnd); burst(out, sr, rnd, 0, 1500, 0.7, 0.007, 2, 0.0004); burst(out, sr, rnd, 0.024, 2600, 1, 0.004, 0.9); break;
+    // Twenty-eight ounces of iron.
+    case 'iron-road': out = make(0.5); { const size = v(0.05); yield* modes(out, sr, [{ hz: 1320 * size, amp: 0.7, decay: 0.12 }, { hz: 2870 * size, amp: 0.6, decay: 0.09 }, { hz: 4350 * size, amp: 0.3, decay: 0.05 }, { hz: 402, amp: 0.7, decay: 0.05 }], rnd); } burst(out, sr, rnd, 0, 1800, 0.7, 0.005, 1.8); thud(out, 0, 118 * v(0.08), 0.03, 0.9); grains(out, 14, 0.01, 0.22, 1800, 5200, 2, 0.35); break;
+    case 'iron-grass': out = make(0.4); thud(out, 0, 86 * v(0.08), 0.05, 1); thud(out, 0, 208 * v(0.08), 0.02, 0.6); burst(out, sr, rnd, 0, 420, 0.9, 0.014, 1.2); yield* swell(out, 0, 0.16, 900, 2800, 0.6, 0.4, 0.5); break;
+    case 'rolling': {
+      // Every stone in the road, one after another, very fast.
+      out = make(3.4);
+      yield* swell(out, 0, 3.4, 150, 170, 0.6, 1.6, 0.02);
+      for (let t = 0; t < 3.35; t += 0.011 * (0.4 + 1.3 * rnd())) { const loud = 0.2 + 0.8 * rnd() ** 2; burst(out, sr, rnd, t, 700 * v(0.4), 1.6, 0.009, 1.1 * loud); if (rnd() < 0.4) burst(out, sr, rnd, t, 2700 * v(0.35), 3, 0.005, 0.9 * loud); if (rnd() < 0.06) yield; }
+      out = loopable(out, Math.floor(0.4 * sr));
+      return normalise([out], 0.8);
+    }
     // Boot, ash, leather and steel.
     case 'boot': out = make(0.4); thud(out, 0, 104 * v(0.06), 0.045, 1); thud(out, 0.001, 236 * v(0.06), 0.02, 0.7); burst(out, sr, rnd, 0, 620 * v(0.12), 0.8, 0.011, 1.8); burst(out, sr, rnd, 0, 1900, 0.8, 0.004, 0.7); break;
     case 'ash': out = make(0.4); yield* modes(out, sr, [{ hz: 780 * v(0.05), amp: 0.8, decay: 0.06 }, { hz: 1510 * v(0.05), amp: 1, decay: 0.05 }, { hz: 2680 * v(0.05), amp: 0.7, decay: 0.035 }, { hz: 4100, amp: 0.3, decay: 0.02 }], rnd); burst(out, sr, rnd, 0, 2300, 0.6, 0.005, 2.2); thud(out, 0, 190, 0.02, 0.6); break;

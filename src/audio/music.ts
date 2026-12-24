@@ -269,8 +269,8 @@ export class Music {
       for (const p of list) if (due(p.at)) this.air(p, start + p.at * beat);
       for (const n of piece.notes) if (!n.line && due(n.at)) this.strike(n, start + n.at * beat, beat);
     };
-    between(-Infinity, 1);
-    for (let t = 1; t < ac.length / ac.sampleRate; t++) void ac.suspend(t).then(() => { between(t, t + 1); void ac.resume(); });
+    between(-Infinity, 1.05);
+    for (let t = 1.05; t < ac.length / ac.sampleRate; t++) void ac.suspend(t).then(() => { between(t, t + 1); void ac.resume(); });
   }
 
   solo(part?: string) { this.only = part; }
@@ -544,7 +544,7 @@ export class Music {
     // Too far down the road to hear them any more.
     if (!this.inside && (this.indoors && this.indoors === this.take && this.pubAt > 75 || this.yard && this.yardTake && this.yardTake === this.take && this.yardAt > 95)) { this.fade(3); this.rest = now + 3; }
     this.matchFor = this.mood === 'match' || this.mood === 'pub' || this.mood === 'yard' || this.mood === 'sea' ? this.matchFor + dt : 0;
-    if (this.guest) return;
+    if (this.guest || this.taken) return;
     if (this.matchFor < 1.5 || this.busy || this.quiet || this.galloping || this.flying) return;
     const kind = this.take?.piece.session;
     if (this.mood === 'sea' && this.take ? kind === 'row' : this.mood === 'yard' && this.take ? this.take === this.yardTake : this.mood === 'pub' && this.take ? this.take === this.indoors : this.take ? kind && kind !== 'air' : now < this.rest && this.rest - now < 4) return;
@@ -685,7 +685,7 @@ export class Music {
     const { x, z } = state.player.position;
     const far = this.wasAt && Math.hypot(x - this.wasAt.x, z - this.wasAt.z) > 40;
     this.wasAt = { x, z };
-    if (!far || state.title || this.busy || this.quiet) return;
+    if (!far || state.title || this.busy || this.quiet || this.taken) return;
     this.galloping = false;
     this.left = undefined;
     // Unless somebody has just struck up for where she is now.
@@ -696,6 +696,7 @@ export class Music {
   }
 
   private ride(state: GameState, dt: number, now: number) {
+    if (this.taken) { this.fast = this.slow = 0; return; }
     const { player } = state;
     const speed = player.riding ? Math.hypot(player.velocity.x, player.velocity.z) : 0;
     this.fast = speed > 9 ? this.fast + dt : 0;
@@ -719,6 +720,50 @@ export class Music {
       this.fade(3.5);
       this.begin(landing(this.parts(), this.rng), now + 0.5);
     }
+  }
+
+  /** On the back of something that was never a horse. */
+  private taken = false;
+  onPuca() {
+    if (this.busy) return;
+    const now = this.mixer.ac.currentTime;
+    this.fade(0.5);
+    this.galloping = this.flying = false;
+    this.left = undefined;
+    this.taken = this.ceremony = true;
+    // It rears first. Then it goes.
+    this.begin(this.darkReel(), now + 1.6);
+  }
+
+  /** The darkest reel they know, too fast, over a note that will not move. */
+  private darkReel(): Piece {
+    const reel = TUNES.find((t) => t.name === 'Drowsy Maggie')!;
+    const piece = playSet([reel], { band: { melody: ['fiddle', 'pipes', 'flute'], drum: true, strings: true, harp: false, drones: false, reeds: false }, times: 3, pace: 1.2, quick: true }, this.rng);
+    const second = piece.bpm / 60;
+    for (const p of piece.pulses!) {
+      if (p.beat) continue;
+      piece.notes.push({ part: 'drum', midi: 1, at: p.at, length: 2, force: p.bar % 4 === 1 ? 0.85 : 0.5 });
+      if (p.bar % 2 === 1) for (const [midi, force] of [[40, 0.6], [47, 0.42]] as const) piece.notes.push({ part: 'cello', midi, at: p.at, length: 16.4, force });
+      if (p.bar > 16 && p.bar % 8 === 1) piece.notes.push({ part: 'voice', midi: 76, at: p.at, length: 5 * second, force: 0.45 });
+    }
+    return piece;
+  }
+
+  onPucaOver(how: 'thrown' | 'home' | 'best') {
+    if (!this.taken) return;
+    this.taken = this.ceremony = false;
+    const now = this.mixer.ac.currentTime;
+    this.settledAt = now;
+    if (how === 'thrown') { this.fade(0.12); this.rest = now + 8; return; }
+    this.fade(0.7);
+    this.rest = now + 9;
+    // One bar of it, slowly, in the light: the same notes, and then the door left open into the major.
+    const at = now + 0.35;
+    const down: [number, number][] = [[76, 0], [71, 0.32], [74, 0.6], [71, 0.95], [69, 1.35], [66, 1.8], [64, 2.35]];
+    for (const [midi, t] of down) this.strike({ at: 0, part: 'harp', midi, length: 2.6, force: 0.62 }, at + t, 1);
+    for (const midi of [40, 52]) this.strike({ at: 0, part: 'cello', midi, length: 4.6, force: 0.5 }, at, 1);
+    [52, 59, 64, 68, 71, 76].forEach((midi, i) => this.strike({ at: 0, part: 'harp', midi, length: 3.4, force: 0.55 }, at + 3.1 + i * 0.09, 1));
+    if (how === 'best') [80, 83, 88].forEach((midi, i) => this.strike({ at: 0, part: 'glass', midi, length: 3, force: 0.6 }, at + 3.7 + i * 0.14, 1));
   }
 
   onTide() {
@@ -852,6 +897,7 @@ export class Music {
         this.take = undefined;
         if (t.ending === 'last') { this.phase = 'waiting'; this.nudgeAt = now + 11; this.events.emit('ending:gap', {}); }
         else if (t.ending === 'home') { this.phase = 'after'; this.quiet = false; this.turn = 1; this.rest = now + 6; }
+        else if (this.taken) this.begin(this.darkReel(), t.start + t.piece.length * t.beat);
         else if (this.galloping) this.begin(this.session('reel', 1.16, 1), t.start + t.piece.length * t.beat);
         else this.rest = now + (this.mood === 'match' || this.mood === 'pub' || this.mood === 'yard' ? 3 + 3 * this.rng() : this.mood === 'room' ? 13 + 12 * this.rng() : this.lit === 0 ? 1 + 2 * this.rng() : 6 + 6 * this.rng());
       }

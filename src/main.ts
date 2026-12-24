@@ -3,6 +3,7 @@ import { create as createBowls } from './bowls';
 import { create as createAudio } from './audio';
 import { create as createBodhran } from './bodhran';
 import { create as createDance } from './dance';
+import { create as createFishing } from './fish';
 import { CameraRig } from './core/camera';
 import { ColliderIndex } from './core/colliders';
 import { EventBus } from './core/events';
@@ -163,6 +164,7 @@ async function start(): Promise<void> {
 
   const bowls = createBowls(ctx, { ...parts, say: (lines) => ui.say(lines) });
   join(bowls);
+  join(createFishing(ctx, { ...parts, say: (lines) => ui.say(lines) }));
 
   const porch = game.porch;
   const room = porch && story.pub ? makeSnug(ctx, world) : null;

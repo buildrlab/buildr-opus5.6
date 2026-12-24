@@ -46,7 +46,7 @@ export class Hud {
     });
     this.onKey = (e) => {
       if (!this.open || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (/^Digit[1-5]$/.test(e.code)) this.asks.push({ drill: Number(e.code[5]) - 1 });
+      if (/^Digit[1-6]$/.test(e.code)) this.asks.push({ drill: Number(e.code[5]) - 1 });
       if (e.code === 'KeyC' && this.result) void this.send();
       if (e.code === 'KeyX') this.asks.push('leave');
     };
@@ -126,6 +126,18 @@ export class Hud {
     this.el.score.setAttribute('aria-label', `${t.goals} goals and ${t.points} points`);
     const mark = (r?: Result) => `<i class="${r ?? ''}"></i>`;
     this.el.dots.innerHTML = total ? Array.from({ length: total }, (_, i) => mark(dots[i])).join('') : '';
+  }
+
+  /** The shoot-out: goals each, and a row of kicks for each side. Five to begin with, more if it comes to it. */
+  duel(hers: Result[], theirs: Result[]): void {
+    const goals = (l: Result[]) => l.filter((r) => r === 'goal').length;
+    const [h, t] = [goals(hers), goals(theirs)];
+    this.el.title.textContent = 'Shoot-out';
+    this.el.score.textContent = `${h} \u2013 ${t}`;
+    this.el.score.setAttribute('aria-label', `You ${h}, islanders ${t}`);
+    const n = Math.max(5, hers.length, theirs.length);
+    const row = (name: string, l: Result[]) => `<span><b>${name}</b>${Array.from({ length: n }, (_, i) => `<i class="${l[i] ?? ''}"></i>`).join('')}</span>`;
+    this.el.dots.innerHTML = `<span class="sides">${row('You', hers)}${row('Islanders', theirs)}</span>`;
   }
 
   tip(html: string): void {

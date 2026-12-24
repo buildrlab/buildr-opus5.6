@@ -1,0 +1,122 @@
+/* Hard shoes on a half-door, iron on a stony road, a hand on top of a wall, and a black horse that is not a horse. */
+import type { EventBus } from '../core/events';
+import type { Rng } from '../core/rng';
+import type { GameEvents, GameState } from '../core/types';
+import type { Mixer, PlaceOptions } from './mixer';
+import type { Music } from './music';
+import type { Saddle } from './pony';
+
+type Place = GameEvents['bowls:throw']['position'];
+
+/** The notes of the Púca's lights, in the key of the reel it runs to. */
+const LADDER = [64, 67, 69, 71, 74, 76, 79, 81, 83, 86, 88, 91] as const;
+
+export function gameSounds(events: EventBus, desk: () => { mixer: Mixer; music: Music; saddle: Saddle } | undefined, rng: Rng): { off: (() => void)[]; /** Every frame. */ update(state: GameState): void } {
+  const vary = (by: number) => 1 + (rng() * 2 - 1) * by;
+  const place = (key: string, at: Place, gain: number, o: Partial<PlaceOptions> = {}) => desk()?.mixer.place(key, at, { reach: 14, room: 0.2, rate: vary(0.05), ...o, gain });
+  const play = (key: string, gain: number, o?: Parameters<Mixer['play']>[2]) => desk()?.mixer.play(key, gain, o);
+
+  /** The bowl on the ground, which is one long sound and not many. */
+  let rolling: { level: GainNode; pan: StereoPannerNode; tone: BiquadFilterNode; src: AudioBufferSourceNode } | undefined;
+  let rolledAt = -1e9;
+  const roll = ({ position, speed, road }: GameEvents['bowls:roll']) => {
+    const mixer = desk()?.mixer;
+    if (!mixer) return;
+    const { ac } = mixer, t = ac.currentTime;
+    if (!rolling) {
+      const buffer = mixer.pick('rolling');
+      if (!buffer) return;
+      const src = ac.createBufferSource(), level = ac.createGain(), pan = ac.createStereoPanner(), tone = ac.createBiquadFilter();
+      src.buffer = buffer; src.loop = true; level.gain.value = 0; tone.type = 'lowpass';
+      src.connect(tone).connect(level).connect(pan).connect(mixer.open);
+      src.start(0, rng() * buffer.duration);
+      rolling = { level, pan, tone, src };
+    }
+    rolledAt = t;
+    const push = Math.min(1, speed / 14);
+    rolling.level.gain.setTargetAtTime(((road ? 0.34 : 0.13) * push ** 0.8) / (1 + (mixer.distance(position) / 16) ** 1.5), t, 0.05);
+    rolling.tone.frequency.setTargetAtTime(road ? 1400 + 5200 * push : 420, t, 0.05);
+    rolling.src.playbackRate.setTargetAtTime(0.65 + 0.6 * push, t, 0.08);
+    rolling.pan.pan.setTargetAtTime(mixer.side(position.x - mixer.at.x, position.z - mixer.at.z) * 0.6, t, 0.1);
+  };
+
+  let vaulting = false;
+  const off = [
+    events.on('dance:tap', ({ step, true: landed }) => {
+      // It has to sound while the shoe is still on the wood, so nothing here waits for anything.
+      const key = step === 4 ? 'stamp' : 'shoe';
+      const gain = step === 4 ? 0.62 : step === 3 ? 0.4 : 0.46;
+      play(key, landed ? gain : gain * 0.6, { rate: (step === 1 ? 0.96 : step === 3 ? 1.12 : 1.02) * vary(0.02) * (landed ? 1 : 0.8), pan: step === 1 ? -0.12 : step === 2 ? 0.12 : 0, room: 0.14, lowpass: landed ? undefined : 900 });
+    }),
+    events.on('dance:done', ({ share, best }) => {
+      if (share < 0.3) return;
+      play('applause', 0.16 + 0.22 * share, { room: 0.3, delay: 0.25 });
+      for (let i = 0; i < Math.round(share * 2) + (best ? 2 : 0); i++) play('whoop', 0.13 * vary(0.25), { delay: 0.3 + 0.4 * i * vary(0.3), pan: (rng() - 0.5) * 1.3, room: 0.4, rate: vary(0.1) });
+    }),
+    events.on('bowls:throw', ({ position, power }) => {
+      place('cloth', position, 0.2 + 0.14 * power, { rate: 1.15, reach: 9 });
+      place('iron-road', position, 0.2, { rate: 0.6, delay: 0.02 });
+    }),
+    events.on('bowls:bounce', ({ position, speed }) => {
+      const now = desk()?.mixer.ac.currentTime ?? 0;
+      // Nobody has said yet whether this is road: the last roll knows.
+      place(now - rolledAt < 0.4 && rolling && rolling.tone.frequency.value < 800 ? 'iron-grass' : 'iron-road', position, 0.16 + 0.5 * Math.min(1, speed / 7), { reach: 20, room: 0.3, rate: vary(0.07) });
+    }),
+    events.on('bowls:roll', roll),
+    events.on('bowls:home', ({ position, record }) => {
+      place('iron-road', position, 0.5, { reach: 22, room: 0.4, rate: 0.85 });
+      place('yip', position, 0.26, { delay: 0.35 });
+      if (record) { play('applause', 0.24, { delay: 0.5, room: 0.35 }); desk()?.music.onScore('two'); }
+    }),
+    events.on('puca:take', ({ position }) => {
+      const now = desk();
+      if (!now) return;
+      place('puca', position, 0.72, { reach: 30, room: 0.7, rate: vary(0.03) });
+      now.saddle.heavy = true;
+      now.music.onPuca();
+    }),
+    events.on('puca:light', ({ streak, clean }) => {
+      const now = desk();
+      if (!now) return;
+      const at = now.mixer.ac.currentTime + 0.005, n = Math.max(0, streak - 1);
+      // Up the ladder; past the top of it, the top two notes turn about.
+      const midi = n < LADDER.length ? LADDER[n]! : LADDER[LADDER.length - 1 - (n % 2)]!;
+      now.music.strike({ at: 0, part: 'glass', midi, length: 1.6, force: clean ? 0.95 : 0.7 }, at, 1);
+      now.music.strike({ at: 0, part: 'harp', midi, length: 1.6, force: clean ? 0.95 : 0.7 }, at, 1);
+      if (clean) now.music.strike({ at: 0, part: 'harp', midi: midi + 7 > 95 ? midi - 5 : midi + 7, length: 1.4, force: 0.6 }, at + 0.07, 1);
+    }),
+    events.on('puca:miss', () => {
+      const now = desk();
+      if (!now) return;
+      const at = now.mixer.ac.currentTime + 0.005;
+      [58, 52].forEach((midi, i) => now.music.strike({ at: 0, part: 'harp', midi, length: 0.8, force: 0.6 }, at + i * 0.09, 1));
+      play('snort', 0.16, { rate: 0.7, delay: 0.12 });
+    }),
+    events.on('puca:thrown', ({ position, wet }) => {
+      const now = desk();
+      if (!now) return;
+      now.saddle.heavy = false;
+      now.music.onPucaOver('thrown');
+      if (wet) play('splash', 0.55, { rate: 0.9, room: 0.2 }); else { play('land', 0.5, { rate: 0.8 }); play('weed', 0.4, { rate: 0.6, delay: 0.05 }); }
+      place('puca-laugh', position, 0.6, { reach: 34, room: 0.8, delay: 0.75 });
+    }),
+    events.on('puca:home', ({ position, best }) => {
+      const now = desk();
+      if (!now) return;
+      now.saddle.heavy = false;
+      now.music.onPucaOver(best ? 'best' : 'home');
+      place('nicker', position, 0.4, { reach: 16, rate: 0.6, delay: 1.6, room: 0.5 });
+      place('hoof-grass', position, 0.4, { rate: 0.75, delay: 1.1 });
+    }),
+  ];
+  return {
+    off,
+    update(state) {
+      const on = state.player.play?.move === 'vault';
+      if (on && !vaulting) { play('hands', 0.26, { rate: 0.82, room: 0.12 }); play('rock', 0.12, { rate: 1.2, delay: 0.02 }); play('cloth', 0.24, { rate: 1.05, delay: 0.09 }); }
+      vaulting = on;
+      const now = desk()?.mixer.ac.currentTime ?? 0;
+      if (rolling && now - rolledAt > 0.25) { rolling.level.gain.setTargetAtTime(0, now, 0.08); if (now - rolledAt > 2) { rolling.src.stop(); rolling = undefined; } }
+    },
+  };
+}

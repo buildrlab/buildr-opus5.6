@@ -214,9 +214,11 @@ export class Pitch {
           float near = max(l.x, l.y);
           // far off the cords run together into a veil
           diffuseColor.a = mix(near * 0.85, 0.2, smoothstep(0.25, 0.8, max(w.x, w.y)));
-          if (diffuseColor.a < 0.02) discard; }`);
+          if (diffuseColor.a < 0.02) discard;
+          diffuseColor.a *= opacity; }`);
     };
     m.customProgramCacheKey = () => 'gaa-net';
+    this.cord = m;
     const mesh = new THREE.Mesh(g, m);
     mesh.renderOrder = 11; // after the sea, which would otherwise paint over it
     return mesh;
@@ -308,6 +310,11 @@ export class Pitch {
     this.uniforms.uHit.value.set(x, y, z, Math.min(0.75, speed * 0.035));
     this.netTime = 0;
     this.netPush = this.uniforms.uHit.value.w;
+  }
+  private cord: THREE.Material | null = null;
+  /** Thins the nets to next to nothing, for looking out through one. */
+  veil(on: boolean): void {
+    if (this.cord) this.cord.opacity = on ? 0.08 : 1;
   }
   private netTime = 9;
   private netPush = 0;

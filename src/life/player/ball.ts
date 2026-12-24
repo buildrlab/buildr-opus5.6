@@ -4,6 +4,7 @@
  * Each move is a handful of drawn poses joined by smooth curves, timed so that boot or ash is where the ball is at t = 0.
  * Whatever is left over when one move becomes another is eased away, so nothing jumps.
  */
+import { rodAt } from '../../fish/rod';
 import * as THREE from 'three';
 import { settle } from '../steady';
 import { SWEET, type Play } from '../../gaa/play';
@@ -50,10 +51,10 @@ export const AT = {
 const ADDED = 10;
 const WEIGHTS: number[] = [AT.holdL, AT.holdR, AT.kick, AT.footL, AT.footR];
 
-type Key = readonly number[];
+export type Key = readonly number[];
 
 /** A smooth curve through rows of [time, ...values], written from `out[at]` on. */
-function curve(keys: readonly Key[], t: number, out: Float32Array, at: number): void {
+export function curve(keys: readonly Key[], t: number, out: Float32Array, at: number): void {
   const n = keys.length;
   const width = keys[0].length - 1;
   let i = 0;
@@ -75,7 +76,7 @@ function curve(keys: readonly Key[], t: number, out: Float32Array, at: number): 
 
 /* Off the ground: hips and shoulders wind up against each other, the leg whips through from the hip, the opposite arm comes across. */
 //                    time   across up    fwd    pitch  roll   turn   twist
-const KICK_BODY: Key[] = [
+export const KICK_BODY: Key[] = [
   [-0.6, 0, 0, 0, 0.06, 0, 0, 0],
   [-0.24, 0, -0.01, 0.0, 0.0, 0, -0.18, 0.2],
   [-0.11, 0.02, -0.035, -0.05, -0.1, 0.05, -0.5, 0.75],
@@ -99,7 +100,7 @@ const KICK_LEG: Key[] = [
   [0.6, 1, 14, 18, 0, 0],
   [0.68, 0, 6, 8, 0, 0],
 ];
-const KICK_ARMS: Key[] = [
+export const KICK_ARMS: Key[] = [
   [-0.6, 0.32, 0.95, 0.12, 0, -0.32, 0.95, 0.12, 0],
   [-0.3, 0.42, 1.0, 0.0, 0.7, -0.34, 1.0, 0.18, 0.7],
   [-0.11, 0.66, 1.28, -0.16, 1, -0.4, 1.12, 0.26, 1],
@@ -417,6 +418,31 @@ export class BallPlay {
         w[AT.footR] = stay;
         return;
       }
+      case 'fish': {
+        // Feet apart on the rock, and her weight back against the pull.
+        rodAt(power, clamp(t, -1, 1), g, d);
+        const k = load * load;
+        w[AT.hy] = -0.03 - 0.07 * k + 0.004 * breath;
+        w[AT.hz] = -0.05 - 0.13 * k;
+        w[AT.pitch] = 0.03 - 0.24 * k;
+        w[AT.twist] = 0.16 * t;
+        w[AT.nod] = 0.05 + 0.2 * k;
+        x.copy(g).addScaledVector(d, -0.04).toArray(w, AT.handL);
+        x.copy(g).addScaledVector(d, 0.3).toArray(w, AT.handR);
+        w[AT.holdL] = w[AT.holdR] = 1;
+        this.feet(0.15, 0.2, -0.17, -0.13, 0, 0.1 * k);
+        return;
+      }
+      case 'show': {
+        const up = smooth(0, 0.5, t);
+        const wide = lerp(0.13, 0.32, load);
+        w[AT.pitch] = -0.05 - 0.12 * load * up;
+        w[AT.nod] = 0.22 - 0.2 * smooth(0.9, 1.5, t);
+        w[AT.hy] = -0.01 + 0.004 * breath;
+        this.hands([wide, lerp(0.8, 1.14, up), 0.36], [-wide, lerp(0.8, 1.17, up), 0.36], 1, 1);
+        this.feet(0.12, 0.04, -0.12, -0.02);
+        return;
+      }
       case 'dance': {
         // Arms down, back straight, and everything from the knee down going like the clappers.
         const lift = Math.abs(Math.sin(Math.PI * power));
@@ -495,6 +521,36 @@ export class BallPlay {
         // Drawn back a little further, the harder it is to be thrown.
         w[AT.pitch] += 0.12 * load * (t < -0.5 ? 1 : 0);
         w[AT.nod] = -0.1 + 0.25 * smooth(-0.2, 0, t) * (1 - smooth(0.1, 0.4, t));
+        return;
+      }
+      case 'keep': {
+        // Low, wide and never quite still, more so as the taker comes in.
+        const hop = Math.abs(Math.sin(this.time * 4.6)) * (0.35 + 0.65 * load);
+        const lean = Math.sin(this.time * 2.3) * (0.4 + 0.6 * load);
+        w[AT.hy] = -0.13 - 0.05 * load + 0.025 * hop;
+        w[AT.hx] = 0.035 * lean;
+        w[AT.hz] = -0.05;
+        w[AT.pitch] = 0.3 + 0.08 * load;
+        w[AT.nod] = -0.12;
+        this.feet(0.25, 0.03, -0.25, 0.03, 0.12 + 0.2 * hop, 0.12 + 0.2 * hop);
+        const y = 0.98 + 0.05 * hop + 0.08 * load;
+        this.hands([0.46 + 0.03 * lean, y, 0.36], [-0.46 + 0.03 * lean, y, 0.36]);
+        return;
+      }
+      case 'dive': {
+        // Long as she can make herself: both hands beyond the head, the lower leg straight and the upper one drawn up.
+        const s = Math.sign(play.lean ?? 0) || 1;
+        const k = play.load;
+        w[AT.hy] = 0.05 * k;
+        w[AT.pitch] = 0.1;
+        w[AT.curve] = -0.1 * k;
+        w[AT.roll] = -0.12 * s * k;
+        w[AT.nod] = -0.25 * k;
+        this.hands([0.14, lerp(1.2, 1.93, k), lerp(0.36, 0.14, k)], [-0.14, lerp(1.2, 1.93, k), lerp(0.36, 0.14, k)]);
+        // The one underneath is on the side she goes to.
+        const bend = 0.3 * k;
+        this.feet(0.1, s > 0 ? 0.16 * k : -0.04, -0.1, s > 0 ? -0.04 : 0.16 * k, 0.7 * k, 0.7 * k);
+        w[(s > 0 ? AT.footL : AT.footR) + 2] = bend;
         return;
       }
       case 'cheer': {

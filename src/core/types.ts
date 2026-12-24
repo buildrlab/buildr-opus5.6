@@ -195,6 +195,15 @@ export interface GameEvents {
   /** Step dancing: a hard shoe on the half-door, when a step lands, and the end of a dance, 0..1. */
   'dance:tap': { position: THREE.Vector3; step: 1 | 2 | 3 | 4; true: boolean };
   'dance:done': { position: THREE.Vector3; share: number; best: boolean };
+  /** Sea fishing. `out` is line being taken, otherwise she is winding it in; sent about eight times a second. */
+  'fish:cast': { position: THREE.Vector3; power: number };
+  'fish:plop': { position: THREE.Vector3; size: number };
+  'fish:nibble': { position: THREE.Vector3 };
+  'fish:bite': { position: THREE.Vector3 };
+  'fish:hook': { position: THREE.Vector3 };
+  'fish:reel': { position: THREE.Vector3; out: boolean; tension: number };
+  'fish:lost': { position: THREE.Vector3; snapped: boolean };
+  'fish:land': { position: THREE.Vector3; kg: number; record: boolean };
   /** The Púca's ride: taken hold of, a fairy light ridden through or missed, thrown, and back where it began. */
   'puca:take': { position: THREE.Vector3 };
   'puca:light': { position: THREE.Vector3; index: number; clean: boolean; streak: number };

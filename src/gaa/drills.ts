@@ -21,6 +21,8 @@ export interface Drill {
   penalty?: boolean;
 }
 
+export const SHOOT_OUT = 'duel';
+
 export const DRILLS: Record<Sport, Drill[]> = {
   football: [
     {
@@ -35,6 +37,7 @@ export const DRILLS: Record<Sport, Drill[]> = {
       tip: 'Outside the 40 metre arc, over the bar counts double.',
       spots: [[0, 40.6], [-9, 40], [12, 39], [-17, 37], [20, 36]],
     },
+    { id: SHOOT_OUT, name: 'Shoot-out', strike: 'kick', loft: 7, par: 0.72, speed: [15, 28], tip: 'Five each against the islanders, and you keep goal.', spots: [[0, 11], [0, 11], [0, 11], [0, 11], [0, 11]], penalty: true },
   ],
   hurling: [
     {

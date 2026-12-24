@@ -14,6 +14,9 @@
 .g-dots i.point { background: #fffaf0; border-color: #fffaf0; }
 .g-dots i.two { background: #f58a2a; border-color: #ffe0bd; }
 .g-dots i:is(.wide, .short, .saved, .post) { background: rgb(7 20 25 / 0.75); border-color: rgb(235 230 214 / 0.4); }
+.g-dots .sides { display: grid; gap: 5px; justify-items: end; }
+.g-dots .sides span { display: flex; align-items: center; gap: 7px; }
+.g-dots .sides b { font: 500 15px/1 'Alegreya Sans', sans-serif; margin-right: 4px; }
 .g-wind { position: absolute; top: var(--safe); left: var(--safe); display: flex; align-items: center; gap: 9px; text-shadow: 0 1px 5px #000c; }
 .g-wind svg { width: 44px; height: 44px; }
 .g-wind circle { fill: rgb(7 20 25 / 0.5); stroke: rgb(235 230 214 / 0.45); }

@@ -12,6 +12,8 @@ const UNDER: Record<Surface, readonly [main: string, gain: number, also?: string
 const SIDES = [-0.1, 0.13, 0.08, -0.14] as const;
 
 export class Saddle {
+  /** Something a good deal bigger than a pony. */
+  heavy = false;
   private foot = 0;
   private work = 0;
   private nextBreath = 0;
@@ -30,7 +32,7 @@ export class Saddle {
     const push = Math.min(1.15, 0.55 + 0.05 * speed) * weight;
     const pan = SIDES[this.foot]!;
     const hard = main === 'hoof-rock';
-    mixer.play(main, gain * push * this.vary(0.14), { rate: (hard ? 1.04 : 1) * (1 - 0.004 * speed) * this.vary(0.07), pan, room: hard ? 0.22 : 0.06, lowpass: 3500 + 700 * speed });
+    mixer.play(main, gain * push * this.vary(0.14), { rate: (hard ? 1.04 : 1) * (this.heavy ? 0.78 : 1) * (1 - 0.004 * speed) * this.vary(0.07), pan, room: hard ? 0.22 : 0.06, lowpass: 3500 + 700 * speed });
     if (also) mixer.play(also, alsoGain! * push, { rate: 0.85 * this.vary(0.08), pan });
   }
 
