@@ -328,6 +328,9 @@ class Tailor {
     const { face } = makeFace((t) => (scrap.push(t), t), 'low', { skin: look.skin, brow: look.hair, iris: 0x40607a });
     const shape = (face.children[0] as THREE.Mesh).geometry.clone();
     for (const s of scrap) s.dispose();
+    // From here nobody can see an eyebrow move, and the other pieces have none.
+    shape.morphAttributes = {};
+    shape.morphTargetsRelative = false;
     piece(shape.translate(0, 1.575, 0.034), 'head', null);
     for (const s of [1, -1]) {
       lump('head', [0.0335 * s, 1.588, 0.1085], [0.0165, 0.0135, 0.006], 0xf3ebde);

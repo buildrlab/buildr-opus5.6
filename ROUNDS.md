@@ -91,7 +91,7 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 85 | It's Christmas Eve, and nothing in the game happened on it. | Three dark houses in deep snow. Light a candle in each window, for anybody still out, then go to bed. The old people say the animals talk at midnight. |
 | 86 | The rescue was nearly silent, and the people you saved forgot it. | A gale, a bell, voices in the water, and thanks from each of the three. Colm, Ingrid and Packie remember it the next time you meet. |
 | 87 | Her face was plain up close. | A new one: eyes that catch the light, lids and brows that move, a proper nose and mouth. |
-| 88 | Hurling only happened at the pitch. | The Poc Fada, the long puck: from the pier to the mountain wall with a hurley and a ball, in as few pucks as you can, over bogs, streams and wind. |
+| 88 | Hurling only happened at the pitch. | The Poc Fada, the long puck: from flag to flag over the moor with a hurley and a ball, in as few pucks as you can, minding the bog and the wind. |
 | 89 | A sliotar 200 metres off is too small to follow. | It's drawn bigger while it's in the air. |
 | 90 | The slate in the pub had no mark for the long puck. | Packie Gannon's is up there now, so it takes eight to win the cup. |
 | 91 | On some islands the stream ran back into its own lough and stood there as a slab. | It finds its way to the sea. |
