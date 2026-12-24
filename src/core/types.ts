@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import type { EventBus } from './events';
 import type { Input } from './input';
 import type { Rng } from './rng';
+import type { Play } from '../gaa/play';
 
 export type Quality = 'low' | 'medium' | 'high';
 export type LightId = 'strand' | 'moor' | 'cliff' | 'tide' | 'summit';
@@ -91,6 +92,10 @@ export interface PlayerState {
   flame: number;
   /** 0..1, how far the player is shielding the flame with cloak and hand. */
   shield: number;
+  /** What she is doing with a ball. Set by the pitch, drawn by the life module. */
+  play?: Play | null;
+  /** True while the player holds up the camera. */
+  camera?: boolean;
 }
 
 export type DogMood = 'happy' | 'curious' | 'worried' | 'proud' | 'sleepy';
@@ -141,6 +146,10 @@ export interface GameEvents {
   'gaa:score': { position: THREE.Vector3; kind: 'point' | 'two' | 'goal' | 'wide' | 'saved' };
   /** A place's Irish name has come up in big letters. */
   'place:named': { position: THREE.Vector3 };
+  /** The shutter. `kind` is the animal that went into the album, if any; `first` when its page was empty. */
+  'photo:taken': { kind: SightKind | null; first: boolean };
+  /** The background session starts a tune, such as The Kesh, a jig. */
+  'music:tune': { name: string; kind: string };
   'player:splash': { position: THREE.Vector3 };
   'weather:change': { storm: number };
   'weather:lightning': { position: THREE.Vector3; strength: number };
@@ -304,9 +313,19 @@ export interface Life extends Module {
   placeDog(position: THREE.Vector3, yaw: number): void;
   /** Where a ball sits in his mouth. */
   dogMouth?(out: THREE.Vector3): THREE.Vector3;
+  /**
+   * Calls back for every animal that can be seen now, near enough to matter (about 150 m; whales 400 m).
+   * `middle` is the middle of its body and is reused, `size` its largest dimension in metres. Used by the camera and its album.
+   */
+  sights?(each: (kind: SightKind, middle: THREE.Vector3, size: number) => void): void;
   /** World position of the lantern's flame; the core puts the light there. */
   lanternPosition(out: THREE.Vector3): THREE.Vector3;
 }
+
+/** The animals the album has a page for. */
+export type SightKind =
+  | 'dog' | 'sheep' | 'pony' | 'deer' | 'goat' | 'fox' | 'hare' | 'seal' | 'crab'
+  | 'puffin' | 'gannet' | 'gull' | 'eagle' | 'owl' | 'dolphin' | 'whale';
 
 /* ---------- audio ---------- */
 

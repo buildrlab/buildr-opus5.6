@@ -9,6 +9,7 @@ import { buildKeeper } from './player/model';
 import { KeeperMotion } from './player/motion';
 import { Wild } from './wild';
 import { Roam } from './wild/roam';
+import { Sights } from './wild/sights';
 
 const EARTH = [new THREE.Color(0x4a3524), new THREE.Color(0x6a4c30), new THREE.Color(0x57713a)];
 const WATER = new THREE.Color(0xbfd6dd);
@@ -122,6 +123,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
     }
   };
 
+  const sights = new Sights(ctx.camera, world, wild, roam, dog);
   return {
     object,
     internals: { dog, mind, keeper, wild, roam },
@@ -134,6 +136,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
       riding = false;
       setDown(p, yaw);
     },
+    sights: (each) => sights.look(each, tide),
     dogMouth(out) {
       return out.set(0, -0.045, 0.17).applyMatrix4(dog.boneById.head.matrixWorld);
     },
@@ -161,6 +164,8 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals } {
       roam.update(dt, st);
       keeper.pony = roam.ride?.beast.q ?? null;
       keeper.dogHead.copy(dog.headWorld);
+      keeper.sight.copy(roam.sight);
+      keeper.sightFar = roam.sightFar;
       keeper.update(dt, st);
       if (ride) {
         dog.carried = true;

@@ -114,6 +114,7 @@
     script.y = 1;
   }
 
+  let visit = 0;
   window.__bot = function bot(dt) {
     const p = state.player;
     Object.assign(script, { x: 0, y: 0, run: false, jumpHeld: false, shield: false });
@@ -158,7 +159,12 @@
     }
     script.shield = state.gust * (1 - state.shelter) > 0.25 && p.flame > 0;
     const label = ui.promptNow;
-    if (label && !/^Pet|^Read/.test(label) && !/Ring/.test(label) && wait <= 0) {
+    // On the pitch: go in once, stand a while, and walk away again.
+    if (game.gaa?.active) {
+      if ((visit += dt) > 4) game.gaa.stop();
+      return;
+    }
+    if (label && !(visit > 4 && /^Kick|^Take up/.test(label)) && !/^Pet|^Read/.test(label) && !/Ring/.test(label) && wait <= 0) {
       input.press('use');
       wait = 0.6;
     }

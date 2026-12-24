@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { settle } from '../steady';
+import { coatMaterial, coatShown, growCoat } from './coat';
 import { furMaterial, furUniforms, shellGeometry, type FurUniforms } from '../fur';
 import { Cloth } from '../cloth';
 import { Rig, clamp, smooth, type BoneDef } from '../rig';
@@ -147,7 +148,7 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
   root.name = 'dog';
   root.add(rig.bones[0]);
   const fur = furUniforms();
-  const layers = (fur.uLayers.value = quality === 'high' ? 11 : quality === 'medium' ? 7 : 4);
+  const layers = (fur.uLayers.value = quality === 'high' ? 8 : quality === 'medium' ? 5 : 3);
   const shells = shellGeometry(geo, layers);
   const mat = furMaterial(fur);
   const coat = new THREE.SkinnedMesh(shells, mat);
@@ -156,6 +157,12 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
   coat.bind(rig.skeleton, new THREE.Matrix4());
   root.add(coat);
   const trash: { dispose(): void }[] = [geo, shells, mat];
+  const locks = new THREE.SkinnedMesh(growCoat(geo, quality, { ...COLLAR, wide: 1.35, drop: 0.16 }), coatMaterial(fur));
+  locks.frustumCulled = false;
+  locks.receiveShadow = true;
+  locks.bind(rig.skeleton, new THREE.Matrix4());
+  root.add(locks);
+  trash.push(locks.geometry, locks.material as THREE.Material);
   if (quality !== 'low') {
     // A plain copy of the skin only casts the shadow; the shells would cost too much.
     const sm = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
@@ -313,11 +320,12 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
     bib,
     bibMesh,
     bibRest,
-    triangles: ((body.index.length / 3) * (layers + 1)) | 0,
+    triangles: ((body.index.length / 3) * (layers + 1) + locks.geometry.index!.count / 3) | 0,
     detail(d) {
-      const n = Math.max(3, Math.round(layers * clamp(1.35 - d * 0.075, 0.3, 1)));
+      const n = Math.max(2, Math.round(layers * clamp(1.35 - d * 0.075, 0.3, 1)));
       fur.uLayers.value = n;
       shells.instanceCount = n + 1;
+      locks.visible = coatShown(d);
     },
     dispose() {
       for (const t of trash) t.dispose();
@@ -461,7 +469,7 @@ function bibShape(): Float32Array {
     const t = r / (BIB - 1);
     for (let i = 0; i < BIB; i++) {
       const s = (i / (BIB - 1)) * 2 - 1;
-      const v = collar(s * 1.35 * (1 - t * 0.9), 0.114 + 0.022 * Math.sin(t * 2.4), -0.012);
+      const v = collar(s * 1.35 * (1 - t * 0.9), 0.122 + 0.03 * Math.sin(t * 2.4), -0.012);
       v.y -= t * 0.118;
       v.z += 0.02 * Math.sin(t * 2.2);
       v.toArray(out, (r * BIB + i) * 3);
@@ -481,7 +489,7 @@ function neckerchief(): THREE.BufferGeometry {
     for (let j = 0; j <= M; j++) {
       const b = (j / M) * Math.PI * 2;
       const lump = 1 + 0.1 * Math.sin(a * 9 + b) + 0.06 * Math.sin(a * 5 - b * 2);
-      const v = collar(a, 0.109 + Math.cos(b) * 0.009 * lump, Math.sin(b) * 0.021 * lump);
+      const v = collar(a, 0.116 + Math.cos(b) * 0.009 * lump, Math.sin(b) * 0.021 * lump);
       pos.push(v.x, v.y, v.z);
     }
   }
@@ -492,7 +500,7 @@ function neckerchief(): THREE.BufferGeometry {
     }
   // knot
   const k = new THREE.SphereGeometry(0.021, 10, 8);
-  const kc = collar(Math.PI, 0.123, 0.004);
+  const kc = collar(Math.PI, 0.13, 0.004);
   let base = pos.length / 3;
   for (let i = 0; i < k.attributes.position.count; i++)
     pos.push(k.attributes.position.getX(i) * 1.25 + kc.x, k.attributes.position.getY(i) + kc.y, k.attributes.position.getZ(i) + kc.z);

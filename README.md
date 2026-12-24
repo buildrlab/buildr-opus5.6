@@ -40,6 +40,8 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Look for the pages.** Ten pages of the keepers' watch book are hidden on the island. Once the story is over, whistle, and Bosun will lead you to the ones you missed.
 - **Draw another island.** Every name on the title screen makes a different island. Share the link and a friend lands on the same one.
 - **Unroll the chart.** Each island gets its own ink chart, which fills in as you light lamps and find things. You can keep a copy.
+- **Play Gaelic games.** There is a full pitch beside the second path, and a button on the title screen that goes straight to it. Football: frees off the ground, kicks from the hands, penalties and two-pointers. Hurling: frees, strikes from the hand, penalties and sideline cuts. Bosun keeps goal.
+- **Fill the album.** Photograph the island's animals, and each goes into a book under its Irish name. The album is kept from island to island.
 - **Take a photograph.** Photo mode lets you move the camera and the time of day, and saves a postcard.
 
 ## Controls
@@ -55,6 +57,8 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 | Shield the flame from gusts | C or right mouse button | Left trigger | Flame button |
 | Unroll the chart | Tab | D-pad up | Menu |
 | Photo mode | P | Back | Menu |
+| Album | B | Menu | Menu |
+| Pitch: kick or strike | Hold E or the mouse button, let go | Hold X, let go | Hold the button, let go |
 | Menu | Esc | Start | Menu button |
 | Mute | M | | Menu |
 

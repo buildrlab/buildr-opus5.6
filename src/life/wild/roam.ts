@@ -557,6 +557,9 @@ export class Roam implements Ponies {
   /** The last one ridden: it is the one that comes when you whistle. */
   friend: Beast | null = null;
   closest: Beast | null = null;
+  /** The head of the nearest animal, other than the one being ridden, and how far it is. */
+  readonly sight = new THREE.Vector3();
+  sightFar = Infinity;
   private off1: () => void;
   private tide = 0;
   private lastPlayer = new THREE.Vector3();
@@ -589,7 +592,10 @@ export class Roam implements Ponies {
     const second = paths[1]?.points ?? [];
     const third = paths[2]?.points ?? [];
     const band = (kind: Kind, path: THREE.Vector3[], u: number, r0: number, r1: number, steep: number) => {
-      const at = this.beside(path, u, r0, r1, steep, rng);
+      // Every island has every kind: if the best stretch has no room, somewhere further along or further off will.
+      let at = this.beside(path, u, r0, r1, steep, rng);
+      for (let i = 0; !at && i < 9; i++)
+        at = this.beside(paths[i % paths.length].points, 0.2 + 0.3 * (i % 3), r0, r1 * (1.5 + i * 0.3), steep * (1.2 + i * 0.12), rng);
       if (!at) return null;
       const b = new Band(kind, at, this, ctx.rng('band-' + kind + this.bands.length));
       this.bands.push(b);
@@ -857,6 +863,16 @@ export class Roam implements Ponies {
         this.closest = b;
       }
     }
+    this.sightFar = Infinity;
+    for (const g of this.bands)
+      for (const b of g.list) {
+        const d = b.q.at.distanceTo(st.player.position);
+        if (d >= this.sightFar || b.do === 'ridden') continue;
+        this.sightFar = d;
+        const k = b.q.size;
+        this.sight.copy(b.q.at);
+        this.sight.y += (g.kind === 'fox' ? 0.4 : g.kind === 'goat' ? 0.8 : 1.3) * k;
+      }
     for (const b of this.bands) b.update(dt, st);
     for (const c of this.crowds) c.begin(cam);
     for (const band of this.bands)

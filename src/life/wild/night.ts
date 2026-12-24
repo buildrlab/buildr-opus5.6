@@ -252,6 +252,7 @@ export class Owl {
   /** Seconds into her flight; below zero she has not come yet. */
   t = -1;
   done = false;
+  private rest = 0;
   readonly from = new THREE.Vector3();
   readonly dir = new THREE.Vector3();
   readonly p = new THREE.Vector3();
@@ -278,7 +279,7 @@ export class Owl {
     this.p.y = Math.max(this.world.heightAt(a.x + hx * 13, a.z + hz * 13), this.world.heightAt(this.p.x, this.p.z)) + 4;
   }
   update(dt: number, st: GameState) {
-    if (!this.done && st.lit === 4 && !st.cinematic && st.player.grounded && this.path.length > 8) {
+    if (!this.done && st.lit >= 4 && !st.cinematic && st.player.grounded && this.path.length > 8) {
       const a = st.player.position;
       for (let i = Math.floor(this.path.length * 0.3); i < this.path.length * 0.7; i++) {
         const c = this.path[i];
@@ -289,10 +290,15 @@ export class Owl {
         break;
       }
     }
-    if (this.t < 0) return;
+    if (this.t < 0) {
+      // Missed her? She comes by again another time.
+      if (this.done && (this.rest -= dt) < 0) this.done = false;
+      return;
+    }
     this.t += dt;
     if (this.t > 12) {
       this.t = -1;
+      this.rest = 75;
       this.mesh.visible = false;
       return;
     }

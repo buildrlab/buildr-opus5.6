@@ -1,10 +1,11 @@
 import type { Device, Input } from '../core/input';
-import type { Card, StoryLine } from '../core/types';
+import type { Card, SightKind, StoryLine } from '../core/types';
+import { KINDS, PAGES, type Album } from '../game/album';
 import type { Settings } from '../game/save';
 import { icons } from './icons';
 
 export type Hint =
-  | 'whistle' | 'move' | 'follow' | 'fire' | 'shield' | 'relight' | 'lost' | 'shards' | 'carry' | 'aim' | 'leap' | 'glide' | 'rise' | 'launch' | 'chimes' | 'gather' | 'gap' | 'stay' | 'all' | 'ride';
+  | 'whistle' | 'move' | 'follow' | 'fire' | 'shield' | 'relight' | 'lost' | 'shards' | 'carry' | 'aim' | 'leap' | 'glide' | 'rise' | 'launch' | 'chimes' | 'gather' | 'gap' | 'stay' | 'all' | 'ride' | 'snap';
 
 export interface EndingInfo {
   lines: string[];
@@ -23,6 +24,7 @@ export interface MenuActions {
   unstick(): void;
   photo(): void;
   chart(): void;
+  album(): void;
   link: string;
   seed: string;
 }
@@ -46,13 +48,16 @@ export interface PhotoInfo {
   seed: string;
   set(values: { day: number; storm: number }): void;
   save(): Promise<string>;
+  take(): void;
+  album(): void;
   close(): void;
 }
 
 type Keys = Record<Device, string>;
 const key = (k: string) => `<kbd>${k}</kbd>`;
-const KEY: Record<'use' | 'whistle' | 'jump' | 'shield' | 'run' | 'chart', Keys> = {
+const KEY: Record<'use' | 'whistle' | 'jump' | 'shield' | 'run' | 'chart' | 'photo', Keys> = {
   chart: { keyboard: key('Tab'), gamepad: key('Up'), touch: '' },
+  photo: { keyboard: key('P'), gamepad: key('Back'), touch: `<i class="ico">${icons.camera}</i>` },
   use: { keyboard: key('E'), gamepad: key('X'), touch: `<i class="ico">${icons.use}</i>` },
   whistle: { keyboard: key('Q'), gamepad: key('Y'), touch: `<i class="ico">${icons.whistle}</i>` },
   jump: { keyboard: key('Space'), gamepad: key('A'), touch: `<i class="ico">${icons.jump}</i>` },
@@ -87,6 +92,7 @@ const HINTS: Record<Hint, (d: Device) => string> = {
   ride: (d) => d === 'touch'
     ? `Push the stick right out to gallop. ${KEY.jump[d]} jumps. Use the prompt to climb down.`
     : `Hold ${KEY.run[d]} to gallop. ${KEY.jump[d]} jumps, ${KEY.use[d]} climbs down.`,
+  snap: (d) => `${KEY.photo[d]} Photograph it for the album`,
   all: () => 'That is every page. All that is left is to wander.',
 };
 
@@ -105,6 +111,7 @@ export class Ui {
   private toastLeft = 0;
   private closeCard: (() => void) | null = null;
   private flameDraw = -1;
+  private focusMark = '';
 
   constructor(parent: HTMLElement, private input: Input, private sound: () => void) {
     this.device = input.device;
@@ -122,6 +129,7 @@ export class Ui {
         <div class="found" data-el="found"></div>
       </div>
       <div class="ring" data-el="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44"/><circle class="k" data-el="ringK" cx="50" cy="50" r="44" pathLength="1"/></svg></div>
+      <div class="tune" data-el="tune"></div>
       <div class="place" data-el="place"><b lang="ga"></b><span></span></div>
       <div class="toast" data-el="toast" role="status"></div>
       <div class="low">
@@ -143,6 +151,7 @@ export class Ui {
     this.el.prompt.addEventListener('click', () => input.press('use'));
     this.el.hint.addEventListener('click', () => {
       if (this.hintNow === 'leap') input.press('jump');
+      if (this.hintNow === 'snap') input.press('photo');
       if (this.hintNow === 'whistle' || this.hintNow === 'lost' || this.hintNow === 'gap' || this.hintNow === 'stay') input.press('whistle');
     });
     this.el.menuButton.addEventListener('click', () => input.press('pause'));
@@ -248,6 +257,15 @@ export class Ui {
     this.toastLeft = 2.6;
   }
 
+  /** What the session is playing, small, in the corner. */
+  tune(name: string, kind: string): void {
+    const e = this.el.tune;
+    e.textContent = `${name}, ${kind === 'air' ? 'an air' : `a ${kind}`}`;
+    e.classList.remove('on');
+    void e.offsetWidth;
+    e.classList.add('on');
+  }
+
   /** A place's name, large, for a few seconds. */
   place(irish: string, english: string): void {
     const box = this.el.place;
@@ -338,6 +356,10 @@ export class Ui {
     };
   }
 
+  get speaking(): boolean {
+    return this.lineLeft > 0 || this.lines.length > 0;
+  }
+
   get reading(): boolean {
     return this.closeCard !== null;
   }
@@ -392,7 +414,7 @@ export class Ui {
     const box = this.layer('menu-layer', /* html */ `
       <div class="menu" role="dialog" aria-label="Paused">
         <h2>Paused</h2>
-        <div class="row"><button class="main" data-a="resume">Back to the island</button><button data-a="chart">Unroll the chart</button><button data-a="photo">Take a photograph</button><button data-a="unstick">I'm stuck, back to the path</button></div>
+        <div class="row"><button class="main" data-a="resume">Back to the island</button><button data-a="chart">Unroll the chart</button><button data-a="photo">Take a photograph</button><button data-a="album">Open the album</button><button data-a="unstick">I'm stuck, back to the path</button></div>
         <div class="cols">
           <section class="grid">
             ${slider('music', 'Music', 0, 1)}${slider('effects', 'Sea, wind and dog', 0, 1)}${slider('sensitivity', 'Look speed', 0.3, 2.5)}
@@ -408,7 +430,7 @@ export class Ui {
             <p>${KEY.whistle[d]}</p><p>Whistle: Bosun shows the way</p>
             <p>${KEY.shield[d]}</p><p>Shield the flame</p>
             <p>${KEY.use[d]}</p><p>Use, light, read, pet</p>
-            ${d === 'touch' ? '' : `<p>${KEY.chart[d]}</p><p>Chart</p><p>${d === 'gamepad' ? key('Back') : key('P')}</p><p>Photograph</p>`}
+            ${d === 'touch' ? '' : `<p>${KEY.chart[d]}</p><p>Chart</p><p>${KEY.photo[d]}</p><p>Photograph</p>${d === 'keyboard' ? `<p>${key('B')}</p><p>Album</p>` : ''}`}
           </section>
         </div>
         <div class="share"><span>Chart <b>${escape(m.seed)}</b></span><button class="small" data-a="copy">Copy a link to this island</button><button class="small" data-a="restart">Start again</button></div>
@@ -431,6 +453,7 @@ export class Ui {
     on('resume', () => m.resume());
     on('chart', () => m.chart());
     on('photo', () => m.photo());
+    on('album', () => m.album());
     on('unstick', () => m.unstick());
     on('copy', (b) => this.copy(m.link, b));
     on('restart', (b) => {
@@ -502,12 +525,15 @@ export class Ui {
 
   photo(info: PhotoInfo): void {
     const box = this.layer('photo-layer', /* html */ `
+      <div class="finder" data-a="finder"><i></i><i></i><i></i><i></i><p data-a="focus"></p></div>
+      <div class="flash" data-a="flash"></div>
       <div class="photo" role="dialog" aria-label="Photograph">
         <label for="p-day">Hour</label><input id="p-day" type="range" min="0" max="1" step="0.002" value="${info.day % 1}">
         <label for="p-storm">Storm</label><input id="p-storm" type="range" min="0" max="1" step="0.02" value="${info.storm}">
-        <button class="main" data-a="save">Keep it</button><button data-a="close">Done</button>
-        <p class="note" data-a="note">${this.device === 'touch' ? 'Left thumb flies, right thumb looks.' : `${key('W')}${key('A')}${key('S')}${key('D')} fly, drag to look.`}</p>
+        <button class="main" data-a="take">Take it</button><button data-a="album">Album</button><button data-a="save">Save a postcard</button><button data-a="close">Done</button>
+        <p class="note" data-a="note">${this.device === 'touch' ? 'Left thumb flies, right thumb looks.' : `${key('W')}${key('A')}${key('S')}${key('D')} fly. ${this.device === 'gamepad' ? '' : 'Scroll to zoom. '}${KEY.use[this.device]} takes it.`}</p>
       </div>`);
+    this.focusMark = '';
     const v = (id: string) => +box.querySelector<HTMLInputElement>(`#p-${id}`)!.value;
     box.addEventListener('input', () => info.set({ day: v('day'), storm: v('storm') }));
     // Let go of the slider, so that the keys fly the camera again.
@@ -517,10 +543,68 @@ export class Ui {
       note.textContent = 'Developing';
       note.textContent = await info.save();
     });
+    box.querySelector('[data-a=take]')!.addEventListener('click', (e) => {
+      (e.currentTarget as HTMLElement).blur();
+      info.take();
+    });
+    box.querySelector('[data-a=album]')!.addEventListener('click', () => info.album());
     box.querySelector('[data-a=close]')!.addEventListener('click', () => {
       this.sound();
       info.close();
     });
+  }
+
+  /** What the camera has in its sights. */
+  focus(kind: SightKind | null, far: boolean, taken: boolean): void {
+    const mark = kind ? `${kind}${far}${taken}` : '';
+    if (mark === this.focusMark) return;
+    this.focusMark = mark;
+    const finder = this.el.layer.querySelector<HTMLElement>('[data-a=finder]');
+    if (!finder) return;
+    finder.classList.toggle('on', !!kind && !far);
+    const words = finder.querySelector('p')!;
+    if (!kind) words.textContent = '';
+    else {
+      const { irish, english } = PAGES[kind];
+      words.innerHTML = `<b lang="ga">${irish}</b> ${far ? `${english}, closer` : taken ? `${english}, in the album` : english}`;
+    }
+  }
+
+  /** The shutter. */
+  snapped(text: string): void {
+    const flash = this.el.layer.querySelector<HTMLElement>('[data-a=flash]');
+    flash?.animate([{ opacity: 0.85 }, { opacity: 0 }], { duration: 420, easing: 'ease-out' });
+    this.focusMark = '';
+    this.toast(text);
+  }
+
+  /** The book of animals. */
+  album(album: Album, close: () => void): void {
+    const pages = KINDS.map((kind, i) => {
+      const { irish, english, where } = PAGES[kind];
+      const shot = album.shots[kind];
+      return shot
+        ? `<figure style="--turn:${(((i * 37) % 9) - 4) * 0.45}deg"><img src="${escape(shot.picture)}" alt="${english}"><figcaption><b lang="ga">${irish}</b>${english}</figcaption></figure>`
+        : `<figure class="empty"><span>${where}</span><figcaption><b lang="ga">${irish}</b>${english}</figcaption></figure>`;
+    }).join('');
+    const box = this.layer('album-layer', /* html */ `
+      <div class="album" role="dialog" aria-label="Album">
+        <h2>The animals of Inishfan</h2>
+        <p class="note">${album.count === KINDS.length ? 'Every page is full.' : `${album.count} of ${KINDS.length}. Photograph the rest.`}</p>
+        <div class="pages">${pages}</div>
+        <div class="row"><button class="main" data-a="close">Close the album</button>${album.count ? '<button data-a="save">Keep a copy</button>' : ''}</div>
+      </div>`);
+    box.querySelector('[data-a=close]')!.addEventListener('click', () => {
+      this.sound();
+      close();
+    });
+    const save = box.querySelector<HTMLButtonElement>('[data-a=save]');
+    save?.addEventListener('click', async () => {
+      this.sound();
+      save.textContent = await album.save();
+    });
+    this.sound();
+    box.querySelector<HTMLButtonElement>('[data-a=close]')!.focus({ preventScroll: true });
   }
 
   /** Shown in place of the game when it cannot run. */

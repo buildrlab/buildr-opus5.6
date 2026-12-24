@@ -41,6 +41,9 @@ export const CAPE = { cols: 25, rows: 8 };
 export const SKIRT = { cols: 32, rows: 8 };
 
 export interface KeeperModel {
+  pupils: THREE.Group[];
+  brows: THREE.Group;
+  mouthLine: THREE.Mesh;
   rig: Rig;
   root: THREE.Group;
   /** Hanging cloth, in world space. */
@@ -189,17 +192,23 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   const sclera = std(0xf4ece0, 0.25, { emissive: 0x2c2824 });
   const iris = std(0x3f7f58, 0.2, { emissive: 0x0c2414 });
   const lash = std(0x2a130a, 0.8);
+  /** The coloured part of each eye, which moves in the white. */
+  const pupils: THREE.Group[] = [];
+  const brows = new THREE.Group();
   for (const e of [1, -1]) {
     // White, iris, pupil and the light in it, each a little further out along the way the eye looks.
     const eye = new THREE.Group();
     eye.position.set(0.0325 * e, 0, 0.0745);
     eye.rotation.y = 0.3 * e;
+    const pupil = new THREE.Group();
+    pupils.push(pupil);
     const part = (m: THREE.Material, w: number, h: number, z: number, x = 0, y = 0) => {
       const o = new THREE.Mesh(ball, m);
       o.scale.set(w, h, 0.0035);
       o.position.set(x - 0.0012 * e, y, z);
-      eye.add(o);
+      (m === sclera ? eye : pupil).add(o);
     };
+    eye.add(pupil);
     part(sclera, 0.0165, 0.0138, 0.0025);
     part(iris, 0.0102, 0.0116, 0.0042);
     part(dark, 0.0062, 0.0072, 0.0056);
@@ -213,17 +222,19 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
     eye.add(new THREE.Mesh(keep(new THREE.TubeGeometry(lid, 12, 0.0017, 5)), lash));
     eyes.add(eye);
     // brows, slightly raised at the outside
-    face.add(
+    brows.add(
       rod([0.0185 * e, 0.0425, 0.083], [0.032 * e, 0.0455, 0.08], 0.0032, hairM),
       rod([0.032 * e, 0.0455, 0.08], [0.0465 * e, 0.038, 0.073], 0.0026, hairM),
     );
   }
-  face.add(eyes);
+  face.add(eyes, brows);
   const lip = std(0x8a3f30, 0.7);
   const smile = new THREE.CatmullRomCurve3(
-    [-0.022, -0.012, 0, 0.012, 0.022].map((x) => new THREE.Vector3(x, -0.0455 + 9.5 * x * x, 0.0835 - 14 * x * x)),
+    [-0.022, -0.012, 0, 0.012, 0.022].map((x) => new THREE.Vector3(x, 9.5 * x * x, 0.0835 - 14 * x * x)),
   );
-  face.add(new THREE.Mesh(keep(new THREE.TubeGeometry(smile, 14, 0.0021, 6)), lip));
+  const mouthLine = new THREE.Mesh(keep(new THREE.TubeGeometry(smile, 14, 0.0021, 6)), lip);
+  mouthLine.position.y = -0.0455;
+  face.add(mouthLine);
   // Ears, mostly under the hair
   for (const e of [1, -1]) {
     const ear = new THREE.Mesh(keep(new THREE.SphereGeometry(0.02, 10, 8)), std(0xcf8e6a, 0.75));
@@ -399,6 +410,9 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   root.add(page);
 
   return {
+    pupils,
+    brows,
+    mouthLine,
     rig,
     root,
     loose,

@@ -38,7 +38,7 @@ export async function saveChart(chart: HTMLCanvasElement, seed: string): Promise
   return blob ? keep(blob, `skerrylight-chart-${seed}.jpg`) : 'That one did not come out. Try again.';
 }
 
-async function keep(blob: Blob, name: string): Promise<string> {
+export async function keep(blob: Blob, name: string): Promise<string> {
   try {
     const host = (window as unknown as { claude?: { use(name: string): Promise<Downloads | null> } }).claude;
     if (host) {

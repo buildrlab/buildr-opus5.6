@@ -1,0 +1,218 @@
+/**
+ * The long outer coat of a collie: thousands of thin locks combed over the
+ * shell fur, short on the back, long in the ruff, the breeches, down the backs
+ * of the forelegs and all along the tail. They sway with the same lean as the
+ * fur beneath.
+ */
+import * as THREE from 'three';
+import type { FurUniforms } from '../fur';
+import { clamp, smooth } from '../rig';
+import { steady } from '../steady';
+
+const ROWS = 4;
+/** Shorter fur than this has no outer coat: the face, the ears and the lower legs. */
+const LEAST = 0.0165;
+
+const scatter = (i: number, k: number) => {
+  const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453;
+  return s - Math.floor(s);
+};
+
+/** Where the red neckerchief lies, so that the hair stays under it. */
+export interface Neckerchief {
+  centre: THREE.Vector3;
+  up: THREE.Vector3;
+  fwd: THREE.Vector3;
+  /** Half the angle the bib spans at the top, and how far down it hangs. */
+  wide: number;
+  drop: number;
+}
+
+/** `skin` is the painted body: position, normal, colour, skin weights and aFur (comb and length). */
+export function growCoat(skin: THREE.BufferGeometry, quality: 'low' | 'medium' | 'high', tie: Neckerchief): THREE.BufferGeometry {
+  const P = skin.attributes.position;
+  const N = skin.attributes.normal;
+  const C = skin.attributes.color;
+  const F = skin.attributes.aFur;
+  const SI = skin.attributes.skinIndex;
+  const SW = skin.attributes.skinWeight;
+  const index = skin.index!.array;
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const col: number[] = [];
+  const lock: number[] = [];
+  const si: number[] = [];
+  const sw: number[] = [];
+  const idx: number[] = [];
+  const thick = quality === 'high' ? 0.0085 : quality === 'medium' ? 0.0105 : 0.015;
+  const perArea = quality === 'high' ? 11500 : quality === 'medium' ? 7600 : 3400;
+
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const root = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const comb = new THREE.Vector3();
+  const across = new THREE.Vector3();
+  const p = new THREE.Vector3();
+  const v = new THREE.Vector3();
+  let owed = 0;
+  let count = 0;
+  for (let t = 0; t < index.length; t += 3) {
+    const [i, j, k] = [index[t], index[t + 1], index[t + 2]];
+    const len = (F.getW(i) + F.getW(j) + F.getW(k)) / 3;
+    if (len < LEAST) continue;
+    a.fromBufferAttribute(P, i);
+    b.fromBufferAttribute(P, j);
+    c.fromBufferAttribute(P, k);
+    const area = v.copy(b).sub(a).cross(p.copy(c).sub(a)).length() / 2;
+    // Longer hair needs fewer roots to cover the same skin.
+    owed += area * perArea * clamp(0.045 / len, 0.6, 1.25);
+    while (owed > 1) {
+      owed--;
+      const s = count++;
+      let u = scatter(s, 1);
+      let w = scatter(s, 2);
+      if (u + w > 1) {
+        u = 1 - u;
+        w = 1 - w;
+      }
+      root
+        .copy(a)
+        .multiplyScalar(1 - u - w)
+        .addScaledVector(b, u)
+        .addScaledVector(c, w);
+      n.fromBufferAttribute(N, i);
+      comb.set(F.getX(i), F.getY(i), F.getZ(i)).addScaledVector(n, -comb.dot(n));
+      if (comb.lengthSq() < 0.02) comb.set(0, -1, -0.3).addScaledVector(n, -comb.dot(n));
+      comb.normalize();
+      across.crossVectors(comb, n).normalize();
+      // No two lie quite the same way.
+      comb.addScaledVector(across, (scatter(s, 3) - 0.5) * 0.5).normalize();
+      across.crossVectors(comb, n).normalize();
+      let long = len * (1.25 + 0.7 * scatter(s, 4));
+      let flat = 1;
+      v.copy(root).sub(tie.centre);
+      const high = v.dot(tie.up);
+      const front = v.dot(tie.fwd);
+      if (root.z > 0.1 && high < 0.13 && high > -0.2) {
+        if (Math.abs(high) < 0.026) continue;
+        if (high > 0) {
+          // Hair from the throat stops short of the band.
+          long = Math.min(long, high * 1.05);
+          flat = clamp(high / 0.09, 0.3, 1);
+        } else {
+          const down = -high / tie.drop;
+          const edge = tie.wide * (1 - 0.8 * down) + 0.12;
+          if (down < 1.05 && Math.abs(Math.atan2(v.x, front)) < edge) {
+            long *= 0.45;
+            flat = 0.2;
+          }
+        }
+      }
+      const width = thick * (0.8 + 0.5 * scatter(s, 5)) * clamp(0.35 + len * 18, 0.6, 1.8);
+      const shade = 0.78 + 0.42 * scatter(s, 6);
+      const base = pos.length / 3;
+      const rise = flat * len * (0.86 + 0.26 * scatter(s, 7));
+      for (let r = 0; r <= ROWS; r++) {
+        const q = r / ROWS;
+        p.copy(root)
+          .addScaledVector(n, rise * (0.62 + 0.38 * Math.sin(Math.PI * Math.min(1, 0.1 + 0.8 * q))))
+          .addScaledVector(comb, long * q);
+        p.y -= long * 0.22 * q * q;
+        const wide = width * (q < 0.5 ? 0.7 + 0.6 * q : 1 - ((q - 0.5) / 0.5) * 0.85);
+        for (let e = -1; e <= 1; e++) {
+          pos.push(p.x + across.x * e * wide * 0.5, p.y + across.y * e * wide * 0.5, p.z + across.z * e * wide * 0.5);
+          v.copy(n)
+            .addScaledVector(across, e * 0.45)
+            .addScaledVector(comb, 0.25 * q)
+            .normalize();
+          nor.push(v.x, v.y, v.z);
+          const g = shade * (0.8 + 0.36 * q);
+          col.push(C.getX(i) * g, C.getY(i) * g, C.getZ(i) * g);
+          lock.push(q, e, scatter(s, 8), long);
+          for (let m = 0; m < 4; m++) {
+            si.push(SI.getComponent(i, m));
+            sw.push(SW.getComponent(i, m));
+          }
+        }
+      }
+      for (let r = 0; r < ROWS; r++)
+        for (let e = 0; e < 2; e++) {
+          const o = base + r * 3 + e;
+          idx.push(o, o + 3, o + 1, o + 1, o + 3, o + 4);
+        }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('aLock', new THREE.Float32BufferAttribute(lock, 4));
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  g.setIndex(idx);
+  return g;
+}
+
+export function coatMaterial(u: FurUniforms): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide });
+  m.customProgramCacheKey = () => 'dog-coat';
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uLean = u.uLean;
+    s.uniforms.uWet = u.uWet;
+    s.vertexShader = s.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        attribute vec4 aLock; // along, across, number, length
+        uniform vec3 uLean;
+        uniform float uWet;
+        varying vec4 vLock;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `vLock = aLock;
+        vec3 transformed = position;
+        transformed += uLean * aLock.w * aLock.x * aLock.x * 0.55;
+        // Wet hair lies down.
+        transformed -= normal * aLock.w * uWet * 0.3 * aLock.x;`,
+      );
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uWet;
+        varying vec4 vLock;
+        float lockHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float lockNoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(lockHash(i), lockHash(i + vec2(1, 0)), f.x), mix(lockHash(i + vec2(0, 1)), lockHash(i + vec2(1, 1)), f.x), f.y);
+        }`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `diffuseColor.rgb *= clamp(vColor.rgb, 0.0, 1.0);
+        {
+          float n = vLock.z * 97.0;
+          float near = 1.0 - smoothstep(3.0, 9.0, length(vViewPosition));
+          float thread = lockNoise(vec2(vLock.y * 2.6 + n, vLock.x * 1.2 + n)) * 0.6 + lockNoise(vec2(vLock.y * 6.0 + n * 1.7, vLock.x * 2.0)) * 0.4;
+          if (thread < (smoothstep(0.15, 1.0, vLock.x) * 0.62 + abs(vLock.y) * 0.2 - 0.08) * near) discard;
+          diffuseColor.rgb *= 1.0 + (thread - 0.5) * 0.8 * near;
+          diffuseColor.rgb *= mix(1.0, 0.55, uWet);
+          float edge = 1.0 - clamp(abs(dot(normalize(vNormal + 1e-5), normalize(vViewPosition))), 0.0, 1.0);
+          diffuseColor.rgb += vec3(0.03, 0.028, 0.032) * edge * edge * (0.4 + vLock.x) * (1.0 - 0.6 * uWet);
+        }`,
+      )
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.35, uWet);')
+      .replace(
+        '#include <normal_fragment_maps>',
+        '#include <normal_fragment_maps>\n// Lit by the side of the dog it grows on, whichever way the lock is turned.\nnormal = normalize(vNormal + vec3(0.0, 1e-5, 0.0));',
+      );
+    s.fragmentShader = steady(s.fragmentShader);
+  };
+  return m;
+}
+
+/** How far off the outer coat stops being worth drawing. */
+export const coatShown = (distance: number) => smooth(34, 30, distance) > 0;

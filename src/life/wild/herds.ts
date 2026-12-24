@@ -51,6 +51,11 @@ abstract class Herd {
     if (this.presence > 0.001) this.tick(dt, st);
     this.crowd.end();
   }
+  /** Calls back for each one drawn: its place and size. */
+  each(f: (x: number, y: number, z: number, size: number) => void) {
+    const s = this.crowd.spots;
+    for (let i = 0; i < this.crowd.count; i++) f(s[i * 4], s[i * 4 + 1], s[i * 4 + 2], s[i * 4 + 3]);
+  }
   protected abstract tick(dt: number, st: GameState): void;
   dispose() {
     this.geo.dispose();

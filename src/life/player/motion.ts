@@ -4,6 +4,7 @@ import type { Ctx, GameState, PlayerGesture } from '../../core/types';
 import { Spring, aim, clamp, damp, lerp, reach, smooth, wrapAngle } from '../rig';
 import type { Quad } from '../wild/quad';
 import { type Capsule, type Cloth } from '../cloth';
+import { AT, BallPlay } from './ball';
 import { wingPoint, type KeeperModel } from './model';
 
 const X = new THREE.Vector3(1, 0, 0);
@@ -161,8 +162,11 @@ export class KeeperMotion {
   private armU: number;
   private armF: number;
   private off: () => void;
+  /** Football and hurling, laid over the walk. */
+  private ball: BallPlay;
   dispose() {
     this.off();
+    this.ball.dispose();
   }
   readonly flameWorld = new THREE.Vector3();
   /** Set each frame by the owner. */
@@ -234,11 +238,16 @@ export class KeeperMotion {
       const err = this.phase - Math.round(this.phase * 2) / 2;
       this.phase = (this.phase - err * 0.35 + 1) % 1;
     });
+    this.ball = new BallPlay(model.root, ctx.quality !== 'low', (position) => ctx.events.emit('gaa:solo', { position }));
     // The scarf's end lies over the cape, so it keeps a little further out.
     for (const c of this.capeCaps) model.scarf.capsules.push({ a: c.a, b: c.b, ra: c.ra + 0.085, rb: c.rb + 0.085 });
     model.cape.shape = 0.012;
     model.skirt.shape = 0.03;
   }
+
+  private ballLocal = (w: THREE.Vector3, out: THREE.Vector3) => this.toLocal(w, out);
+  private ballWorld = (l: THREE.Vector3, out: THREE.Vector3) => this.toWorld(l, out);
+  private ballGround = (x: number, z: number) => this.ground(x, z);
 
   private ground(x: number, z: number): number {
     return this.groundFn(x, z, this.floorY);
@@ -261,6 +270,59 @@ export class KeeperMotion {
     const x = w.x - p.x;
     const z = w.z - p.z;
     return out.set(x * c - z * s, w.y - p.y, x * s + z * c);
+  }
+
+  /** Something alive worth a look, and how far off it is. */
+  readonly sight = new THREE.Vector3();
+  sightFar = Infinity;
+  private glanceT = 1;
+  private glance: 'ahead' | 'dog' | 'beast' = 'ahead';
+  private glanceN = 0;
+  private lookW = 0;
+  private lookY = 0;
+  private lookX = 0;
+  private eyeY = 0;
+  private eyeX = 0;
+  private joy = 0;
+
+  /** Where the keeper's attention is: the way ahead, Bosun, or an animal near by. */
+  private attend(dt: number, st: GameState, busy: boolean) {
+    const M = this.model;
+    const dogFar = this.dogHead.distanceTo(this.lastPos);
+    this.glanceT -= dt;
+    if (this.glanceT < 0) {
+      const n = this.glanceN++;
+      const beast = this.sightFar < 26;
+      this.glance = this.glance !== 'ahead' ? 'ahead' : beast && n % 4 !== 2 ? 'beast' : dogFar < 9 ? 'dog' : beast ? 'beast' : 'ahead';
+      const r = Math.sin(n * 12.9898) * 43758.5453;
+      this.glanceT = (this.glance === 'ahead' ? 1.6 : 1.3) + 2.4 * (r - Math.floor(r));
+    }
+    let on = 0;
+    let y = 0;
+    let x = 0;
+    if (this.glance !== 'ahead' && !busy && !st.cinematic) {
+      const t = this.toLocal(this.glance === 'dog' ? this.dogHead : this.sight, v3);
+      y = Math.atan2(t.x, t.z);
+      x = -Math.atan2(t.y - 1.58, Math.hypot(t.x, t.z));
+      // Not over the shoulder: that far round, the way ahead matters more.
+      on = 1 - smooth(1.5, 1.9, Math.abs(y));
+    }
+    this.lookW = damp(this.lookW, on, 5, dt);
+    if (on > 0) {
+      this.lookY = damp(this.lookY, clamp(y, -1.15, 1.15), 7, dt);
+      this.lookX = damp(this.lookX, clamp(x, -0.5, 0.6), 7, dt);
+    }
+    // Eyes get there first; at rest they wander a little.
+    const dart = Math.floor(this.time * 0.9);
+    const ey = on > 0 ? y - this.lookY * this.lookW * 0.8 : 0.16 * Math.sin(dart * 2.4) * (dart % 3 ? 1 : 0);
+    const ex = on > 0 ? x - this.lookX * this.lookW * 0.8 : 0.08 * Math.sin(dart * 4.1);
+    this.eyeY = damp(this.eyeY, clamp(ey, -0.5, 0.5), 28, dt);
+    this.eyeX = damp(this.eyeX, clamp(ex, -0.4, 0.4), 28, dt);
+    for (const p of M.pupils) p.position.set(this.eyeY * 0.0105, -this.eyeX * 0.007, 0);
+    const glad = st.player.gesture === 'pet' || st.player.riding ? 1 : on > 0 ? 0.75 : 0;
+    this.joy = damp(this.joy, glad, 4, dt);
+    M.mouthLine.scale.set(1 + 0.2 * this.joy, 1 + 0.9 * this.joy, 1);
+    M.brows.position.y = 0.0035 * this.joy;
   }
 
   update(dt: number, st: GameState) {
@@ -308,6 +370,13 @@ export class KeeperMotion {
     }
     const squash = this.land.step(0, dt);
 
+    this.ball.update(dt, P.play ?? null, {
+      toLocal: this.ballLocal,
+      toWorld: this.ballWorld,
+      ground: this.ballGround,
+      speed: v,
+      phase: this.phase,
+    });
     this.choose(st, air, glide, swim);
     for (const k of KEYS) this.now[k] = this.springs[k].step(this.want[k], dt * (k === 'air' ? 2.2 : 1));
     if (jump)
@@ -382,6 +451,15 @@ export class KeeperMotion {
       W.rx = -0.42;
       W.ry = 1.22;
       W.rz = 0.26;
+    }
+    if (this.ball.on) {
+      const { pose } = this.ball;
+      W.hook = 1;
+      W.rw = 0;
+      W.curve = 0.05 + wind * 0.08 + pose[AT.curve];
+      W.headPitch = pose[AT.nod];
+      W.headYaw = pose[AT.look];
+      return;
     }
     if (this.pony) {
       W.astride = 1;
@@ -700,6 +778,16 @@ export class KeeperMotion {
       roll = lerp(roll, Q ? -Q.roll * 0.8 : 0, N.astride);
       hipYaw *= 1 - N.astride;
     }
+    const O = this.ball.on ? this.ball.pose : null;
+    if (O) {
+      hips.x += O[AT.hx];
+      hips.y += O[AT.hy];
+      hips.z += O[AT.hz];
+      pitch += O[AT.pitch];
+      roll += O[AT.roll];
+      hipYaw += O[AT.turn];
+    }
+    const twist = N.twist + (O ? O[AT.twist] * 1.25 : 0);
     const bank = P.roll * N.fly;
     qHips.setFromAxisAngle(v3.set(0, 0, 1), bank);
     qHips.multiply(q1.setFromAxisAngle(Y, hipYaw)).multiply(q1.setFromEuler(e1.set(pitch, 0, roll)));
@@ -708,16 +796,18 @@ export class KeeperMotion {
     B.hips.quaternion.copy(qHips);
     const breath = Math.sin(this.time * (1.6 + v * 0.5)) * 0.012;
     const curve = N.curve * upright * (1 - N.swim) - (N.fly + N.swim) * 0.12 + breath;
-    q1.setFromEuler(e1.set(curve * 0.5, -hipYaw * 0.9 + N.twist * 0.4 + swingYaw * -0.45, -roll * 0.7));
+    q1.setFromEuler(e1.set(curve * 0.5, -hipYaw * 0.9 + twist * 0.4 + swingYaw * -0.45, -roll * 0.7));
     B.spine.quaternion.copy(q1);
     qSpine.copy(qHips).multiply(q1);
-    q1.setFromEuler(e1.set(curve * 0.55, N.twist * 0.4 + swingYaw * -0.6, -roll * 0.4));
+    q1.setFromEuler(e1.set(curve * 0.55, twist * 0.4 + swingYaw * -0.6, -roll * 0.4));
     B.chest.quaternion.copy(q1);
     qChest.copy(qSpine).multiply(q1);
 
     // Head: steady, looks where you are going, and into turns.
-    const hy = this.headY.step(N.headYaw + clamp(this.yawRate * 0.16, -0.5, 0.5) * upright, dt);
-    const hp = this.headX.step(N.headPitch + run * 0.03 + N.swim * -0.1 - N.fly * 0.06, dt);
+    this.attend(dt, st, this.ball.on || N.fly > 0.3 || N.swim > 0.3 || (P.gesture !== 'none' && P.gesture !== 'pet'));
+    const lw = this.lookW * upright;
+    const hy = this.headY.step(N.headYaw * (1 - lw) + this.lookY * lw * 0.8 + clamp(this.yawRate * 0.16, -0.5, 0.5) * upright, dt);
+    const hp = this.headX.step(N.headPitch * (1 - lw) + this.lookX * lw * 0.8 + run * 0.03 + N.swim * -0.1 - N.fly * 0.06, dt);
     q1.setFromEuler(e1.set(hp + 0.02, hy, bank * 0.4, 'YXZ'));
     qNeck.copy(qChest).slerp(q1, 0.5);
     B.neck.quaternion.copy(q3.copy(qChest).invert()).multiply(qNeck);
@@ -767,8 +857,35 @@ export class KeeperMotion {
       A.add(T);
       const free = N.air + N.fly + N.swim + N.astride > 0.01;
       if (f.striding && !free) tip = this.stride(f, S, A);
+      // A foot put down for a kick or a swing, then the leg that does the kicking.
+      const put = O ? (f.side > 0 ? AT.footL : AT.footR) : 0;
+      const kick = O && f.side < 0 ? clamp(O[AT.kick]) : 0;
+      const set = O ? clamp(O[put]) : 0;
+      if (O && set > 0.001) {
+        const at = O[put + 4];
+        const piv = at > 0 ? 0.125 : -0.055;
+        A0.set(0, 0.095, -0.025 - piv).applyAxisAngle(X, at);
+        A0.x += O[put + 1];
+        A0.y += O[put + 2];
+        A0.z += O[put + 3] + piv;
+        A.lerp(A0, set);
+        tip = lerp(tip, at, set);
+      }
+      if (O && kick > 0.001) {
+        const th = RAD * O[AT.thigh];
+        const kn = RAD * O[AT.knee];
+        A0.set(0, -THIGH * Math.cos(th) - SHIN * Math.cos(th - kn), THIGH * Math.sin(th) + SHIN * Math.sin(th - kn));
+        // Swung a little out to the side, and round with the hips.
+        A0.applyAxisAngle(A1.set(0, 0, 1), -RAD * O[AT.wide])
+          .applyAxisAngle(Y, hipYaw * 0.5)
+          .add(S);
+        A0.y = Math.max(A0.y, 0.1);
+        A.lerp(A0, kick);
+        tip = lerp(tip, kn - th + O[AT.point], kick);
+      }
+      const busy = Math.max(set, kick) > 0.5;
       // Changing between standing, stepping and flying never jumps: what is left over fades.
-      const way = f.striding ? 1 : free ? 2 : 0;
+      const way = busy ? 3 : f.striding ? 1 : free ? 2 : 0;
       const ankY = A.y;
       if (way !== f.way) {
         f.way = way;
@@ -784,6 +901,13 @@ export class KeeperMotion {
       f.vel.subVectors(A, f.ank).divideScalar(Math.max(dt, 1e-3));
       f.ank.copy(A);
       f.pitch = tip;
+      if (busy) {
+        // The walk picks up from wherever this leaves the foot.
+        this.under(f, f.at);
+        f.at.y = this.ground(f.at.x, f.at.z);
+        f.t = -1;
+        f.striding = false;
+      }
       const pole = v5.set(0.12 * f.side + N.kneel * 0.1 * f.side, 0.15, 1);
       if (N.fly > 0.5) pole.set(0.1 * f.side, -1, 0.3);
       if (N.swim > 0.5) pole.set(0.8 * f.side, -0.7, 0.4);
@@ -856,6 +980,7 @@ export class KeeperMotion {
       }
       // hands follow the body's lean unless they hold something in front
       H.lerp(G, wgt);
+      if (O) H.lerp(v5.fromArray(O, S > 0 ? AT.handL : AT.handR), clamp(O[S > 0 ? AT.holdL : AT.holdR]));
       const elbowPole = v5.set(S * (0.55 + run * 0.1), -0.55 - N.air * 0.2, -0.75);
       if (N.fly > 0.5) elbowPole.set(S, -0.2, -0.3);
       const lu = this.armU;

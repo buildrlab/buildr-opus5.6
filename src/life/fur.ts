@@ -18,7 +18,7 @@ export function furUniforms(): FurUniforms {
   return { uLean: { value: new THREE.Vector3() }, uWet: { value: 0 }, uLayers: { value: 1 } };
 }
 
-export function furMaterial(u: FurUniforms, strand = 0.0052, rough = 0.78): THREE.MeshStandardMaterial {
+export function furMaterial(u: FurUniforms, strand = 0.0036, rough = 0.78): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: 0 });
   m.customProgramCacheKey = () => 'life-fur' + strand;
   m.onBeforeCompile = (s) => {

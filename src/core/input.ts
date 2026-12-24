@@ -1,11 +1,11 @@
 import { clamp } from './math';
 
-export type Action = 'jump' | 'use' | 'whistle' | 'photo' | 'pause' | 'mute' | 'confirm' | 'chart';
+export type Action = 'jump' | 'use' | 'whistle' | 'photo' | 'pause' | 'mute' | 'confirm' | 'chart' | 'album';
 export type Device = 'keyboard' | 'touch' | 'gamepad';
 
 const KEYS: Record<string, Action> = {
   Space: 'jump', KeyE: 'use', KeyF: 'use', Enter: 'confirm', NumpadEnter: 'confirm', KeyQ: 'whistle',
-  KeyP: 'photo', Escape: 'pause', KeyM: 'mute', Tab: 'chart',
+  KeyP: 'photo', Escape: 'pause', KeyM: 'mute', Tab: 'chart', KeyB: 'album',
 };
 const PAD: Record<number, Action> = { 0: 'jump', 2: 'use', 3: 'whistle', 8: 'photo', 9: 'pause', 12: 'chart' };
 

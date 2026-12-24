@@ -1,0 +1,184 @@
+/** The balls, the streak behind one in flight, and the dots that show where a kick is headed. */
+import * as THREE from 'three';
+import { MAKES, type Ball } from './flight';
+
+const M4 = new THREE.Matrix4();
+const ONE = new THREE.Vector3();
+const TRAIL = 44;
+export const DOTS = 26;
+
+export class Look {
+  readonly object = new THREE.Group();
+  private balls: THREE.InstancedMesh;
+  private kinds: THREE.InstancedBufferAttribute;
+  private trail: THREE.Mesh;
+  private trailAt = new Float32Array(TRAIL * 3);
+  private trailSide = new THREE.Vector3();
+  private trailCount = 0;
+  private trailFade = 0;
+  private dots: THREE.Points;
+  private dotSize = { value: 720 };
+  private dotFade = { value: 0 };
+  private spot: THREE.Mesh;
+  private a = new THREE.Vector3();
+  private b = new THREE.Vector3();
+
+  constructor(private pool: Ball[], fine: boolean, shadows: boolean) {
+    const g = new THREE.IcosahedronGeometry(1, fine ? 5 : 3);
+    this.kinds = new THREE.InstancedBufferAttribute(new Float32Array(pool.length), 1).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('aKind', this.kinds);
+    const m = new THREE.MeshStandardMaterial({ roughness: 0.48 });
+    m.onBeforeCompile = (s) => {
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aKind; varying float vKind; varying vec3 vSkin;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKind = aKind; vSkin = position;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vKind; varying vec3 vSkin;')
+        .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+        { vec3 p = normalize(vSkin); vec3 q = abs(p);
+          if (vKind < 0.5) {
+            // Eighteen panels: six faces of three strips, each face's strips crossing its neighbours'.
+            vec3 f = q.x > q.y && q.x > q.z ? vec3(p.y, p.z, q.x) : q.y > q.z ? vec3(p.z, p.x, q.y) : vec3(p.x, p.y, q.z);
+            vec2 uv = atan(f.xy, vec2(f.z)) / 0.7854;
+            float px = fwidth(uv.x) + fwidth(uv.y) + 0.001;
+            float d = min(abs(abs(uv.x) - 0.333), min(1.0 - abs(uv.x), 1.0 - abs(uv.y)));
+            float seam = 1.0 - smoothstep(0.018, 0.03 + px, d);
+            // the dark flashes that let you see it turn
+            float band = step(abs(uv.x), 0.333) * smoothstep(0.52, 0.56, abs(uv.y)) * step(q.y, max(q.x, q.z));
+            diffuseColor.rgb = mix(vec3(0.93, 0.92, 0.87), vec3(0.05, 0.16, 0.11), band);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.12), seam * 0.8);
+          } else {
+            // One long raised rim wandering round a white leather ball.
+            float s = p.z - 2.3 * p.x * p.y; vec3 grad = vec3(-2.3 * p.y, -2.3 * p.x, 1.0); grad -= p * dot(grad, p);
+            float d = abs(s) / max(length(grad), 0.2);
+            float rim = 1.0 - smoothstep(0.09, 0.13 + fwidth(d), d);
+            diffuseColor.rgb = mix(vec3(0.96, 0.95, 0.9), vec3(0.16, 0.13, 0.11), rim);
+          } }`);
+    };
+    m.customProgramCacheKey = () => 'gaa-ball';
+    this.balls = new THREE.InstancedMesh(g, m, pool.length);
+    this.balls.frustumCulled = false;
+    this.balls.castShadow = shadows;
+
+    const tg = new THREE.BufferGeometry();
+    tg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL * 6), 3).setUsage(THREE.DynamicDrawUsage));
+    const age = new Float32Array(TRAIL * 2);
+    const idx: number[] = [];
+    for (let i = 0; i < TRAIL; i++) {
+      age[i * 2] = age[i * 2 + 1] = i / (TRAIL - 1);
+      if (i) idx.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2);
+    }
+    tg.setAttribute('aAge', new THREE.BufferAttribute(age, 1));
+    tg.setIndex(idx);
+    this.trail = new THREE.Mesh(tg, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { uFade: { value: 0 } },
+      vertexShader: 'attribute float aAge; varying float vAge; void main() { vAge = aAge; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying float vAge; uniform float uFade; void main() { gl_FragColor = vec4(vec3(1.0, 0.97, 0.86), uFade * 0.55 * (1.0 - vAge) * (1.0 - vAge)); }',
+    }));
+    this.trail.frustumCulled = false;
+    this.trail.renderOrder = 12;
+
+    const dg = new THREE.BufferGeometry();
+    dg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(DOTS * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    const k = new Float32Array(DOTS);
+    for (let i = 0; i < DOTS; i++) k[i] = i / (DOTS - 1);
+    dg.setAttribute('aK', new THREE.BufferAttribute(k, 1));
+    this.dots = new THREE.Points(dg, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: { uPx: this.dotSize, uFade: this.dotFade },
+      vertexShader: /* glsl */ `attribute float aK; uniform float uPx; uniform float uFade; varying float vA;
+        void main() { vec4 v = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * v;
+          gl_PointSize = clamp(0.13 * projectionMatrix[1][1] * uPx * 0.5 / max(0.5, -v.z), 3.0, 13.0 * uPx / 720.0);
+          vA = uFade * (1.0 - aK * aK) * smoothstep(0.0, 0.08, aK); }`,
+      fragmentShader: /* glsl */ `varying float vA; void main() { float d = length(gl_PointCoord * 2.0 - 1.0);
+          float a = vA * smoothstep(1.0, 0.7, d); if (a < 0.01) discard;
+          gl_FragColor = vec4(mix(vec3(0.12, 0.09, 0.05), vec3(1.25, 0.98, 0.52), smoothstep(0.9, 0.62, d)), a); }`,
+    }));
+    this.dots.frustumCulled = false;
+    this.dots.renderOrder = 13;
+
+    const sg = new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2);
+    this.spot = new THREE.Mesh(sg, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12,
+      uniforms: { uA: { value: 0 } },
+      vertexShader: 'varying vec2 vP; void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying vec2 vP; uniform float uA; void main() { float d = length(vP); gl_FragColor = vec4(0.0, 0.02, 0.0, uA * smoothstep(1.0, 0.25, d)); }',
+    }));
+    this.spot.renderOrder = 2;
+    this.object.add(this.balls, this.trail, this.dots, this.spot);
+  }
+
+  /** The dots' positions, for the owner to fill, then show(). */
+  get path(): THREE.BufferAttribute {
+    return this.dots.geometry.attributes.position as THREE.BufferAttribute;
+  }
+  show(strength: number): void {
+    this.dotFade.value = strength;
+    this.dots.visible = strength > 0.01;
+    if (this.dots.visible) this.path.needsUpdate = true;
+  }
+
+  startTrail(): void {
+    this.trailCount = 0;
+    this.trailFade = 1;
+  }
+  endTrail(): void {
+    if (this.trailFade === 1) this.trailFade = 0.99;
+  }
+
+  /** `eye` and everything else in the field's frame. */
+  update(dt: number, now: Ball | null, eye: THREE.Vector3, pixels: number, ground: number): void {
+    this.dotSize.value = pixels;
+    this.pool.forEach((b, i) => {
+      const r = b.live ? MAKES[b.kind].r : 0;
+      this.balls.setMatrixAt(i, M4.compose(b.position, b.turn, ONE.setScalar(r)));
+      this.kinds.setX(i, b.kind === 'football' ? 0 : 1);
+    });
+    this.balls.instanceMatrix.needsUpdate = true;
+    this.kinds.needsUpdate = true;
+
+    const spot = (this.spot.material as THREE.ShaderMaterial).uniforms.uA;
+    this.spot.visible = !!now?.live;
+    if (now?.live) {
+      const h = Math.max(0, now.position.y - ground);
+      const r = MAKES[now.kind].r * (1.5 + h * 0.18);
+      this.spot.position.set(now.position.x, ground + 0.03, now.position.z);
+      this.spot.scale.setScalar(r);
+      spot.value = 0.62 / (1 + h * 0.16);
+    }
+
+    if (this.trailFade < 1) this.trailFade *= Math.exp(-dt * 3.5);
+    this.trail.visible = this.trailFade > 0.02 && this.trailCount > 2;
+    const t = this.trailAt;
+    if (now?.live && this.trailFade > 0.02) {
+      t.copyWithin(3, 0, (TRAIL - 1) * 3);
+      now.position.toArray(t, 0);
+      this.trailCount = Math.min(TRAIL, this.trailCount + 1);
+    }
+    if (!this.trail.visible || !now) return;
+    (this.trail.material as THREE.ShaderMaterial).uniforms.uFade.value = this.trailFade;
+    const out = this.trail.geometry.attributes.position as THREE.BufferAttribute;
+    const wide = MAKES[now.kind].r * 0.9;
+    for (let i = 0; i < TRAIL; i++) {
+      const j = Math.min(i, this.trailCount - 1);
+      const k = Math.min(j + 1, this.trailCount - 1);
+      this.a.fromArray(t, j * 3);
+      if (k !== j) {
+        this.b.fromArray(t, k * 3).sub(this.a);
+        this.trailSide.subVectors(eye, this.a).cross(this.b).normalize();
+      }
+      // Never thinner than a hair on screen, so a sliotar can be followed the whole way.
+      const w = Math.max(wide, eye.distanceTo(this.a) * 0.0022) * (1 - (i / TRAIL) * 0.7);
+      out.setXYZ(i * 2, this.a.x + this.trailSide.x * w, this.a.y + this.trailSide.y * w, this.a.z + this.trailSide.z * w);
+      out.setXYZ(i * 2 + 1, this.a.x - this.trailSide.x * w, this.a.y - this.trailSide.y * w, this.a.z - this.trailSide.z * w);
+    }
+    out.needsUpdate = true;
+  }
+
+  dispose(): void {
+    for (const o of [this.balls, this.trail, this.dots, this.spot]) {
+      o.geometry.dispose();
+      (o.material as THREE.Material).dispose();
+    }
+    this.balls.dispose();
+  }
+}

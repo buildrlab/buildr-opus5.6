@@ -90,6 +90,8 @@ export class Crowd {
   /** Light from a bright sky catching wet edges. */
   readonly glow = { value: new THREE.Color(0, 0, 0) };
   count = 0;
+  /** Where each one being drawn stands, and its size: x y z size. */
+  readonly spots: Float32Array;
   private close = 0;
   /** Colours of the animal being posed: coat (w: how far its hair streams back), mane, patches (w: how much of it). */
   readonly tint = new Float32Array([1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0]);
@@ -116,6 +118,7 @@ export class Crowd {
     this.off = new Float32Array(this.bones * 3);
     this.world = defs.map(() => new THREE.Matrix4());
     this.coat = !!base.attributes.aHair;
+    this.spots = new Float32Array(max * 4);
     this.row = this.bones * 12 + (this.coat ? 12 : 0);
     this.data = new Float32Array(this.row * max);
     this.tex = new THREE.DataTexture(this.data, this.row / 4, max, THREE.RGBAFormat, THREE.FloatType);
@@ -242,6 +245,11 @@ export class Crowd {
   /** Add the animal described by `rot` and `off`, standing at `at`. */
   add(at: THREE.Vector3, yaw: number, pitch: number, roll: number, size: number) {
     if (this.count >= this.max) return;
+    const n = this.count * 4;
+    this.spots[n] = at.x;
+    this.spots[n + 1] = at.y;
+    this.spots[n + 2] = at.z;
+    this.spots[n + 3] = size;
     if (this.count === 0) (this.mesh.userData.at ??= new THREE.Vector3()).copy(at);
     const { rot, off, world, rest, parent, data } = this;
     const row = this.row;

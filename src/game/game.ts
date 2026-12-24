@@ -1,5 +1,6 @@
 import type { create as createLife } from '../life';
 import * as THREE from 'three';
+import type { Album } from './album';
 import { Asides } from './asides';
 import { Chart, type ChartNotes } from './chart';
 import { saveChart } from './postcard';
@@ -13,7 +14,7 @@ import type { Post } from '../core/post';
 import { Director, tween, type Scene } from '../core/script';
 import {
   LIGHT_IDS, type Audio, type BeatId, type Card, type Ctx, type Gaa, type GameState, type Life, type LighthouseSite, type LightId,
-  type Story, type World,
+  type SightKind, type Story, type World,
 } from '../core/types';
 import type { Hint, Ui } from '../ui/ui';
 import { Glints, type Glint } from './glints';
@@ -96,6 +97,7 @@ export class Game {
     private input: Input,
     private post: Post,
     private colliders: ColliderIndex,
+    private album: Album,
   ) {
     this.player = new Player(world, colliders, state, ctx.events);
     this.weather = new Weather(state, world, colliders, ctx.rng('weather'));
@@ -335,6 +337,7 @@ export class Game {
 
   private listen(): void {
     const { events } = this.ctx;
+    events.on('music:tune', ({ name, kind }) => this.started && !this.busy && this.ui.tune(name, kind));
     events.on('ending:gap', () => (this.heardGap = true));
     events.on('ending:resolved', () => (this.heardHome = true));
     events.on('player:step', (e) => this.kick.step(e.position, e.surface, e.speed, 1));
@@ -1597,6 +1600,7 @@ export class Game {
     this.updateGlow(dt);
     this.asides.update(dt);
     this.places.update(dt, p.position, this.started && !this.busy && !playing && p.mode !== 'glide');
+    this.watchAnimals(dt);
     this.watchLost(dt);
     this.checkSea();
     this.updateRisers(dt);
@@ -1613,6 +1617,31 @@ export class Game {
   drawGlints(dt: number, pixelHeight: number): void {
     this.glints.update(dt, pixelHeight);
     this.kick.update(pixelHeight);
+  }
+
+  private snap = { wait: 3, left: 0, told: new Set<SightKind>() };
+
+  /** Points out an animal in clear view that has no picture yet. */
+  private watchAnimals(dt: number): void {
+    const s = this.snap;
+    const { ui, state } = this;
+    if (ui.hintNow === 'snap' && ((s.left -= dt) <= 0 || this.busy || ui.promptNow)) ui.hint(null);
+    if ((s.wait -= dt) > 0) return;
+    s.wait = 0.5;
+    if (!this.started || this.busy || this.gaa?.active || state.lit < 1 || ui.hintNow || ui.promptNow || ui.speaking || state.player.mode !== 'walk') return;
+    const seen = this.album.focus(this.ctx.camera);
+    if (!seen || seen.far || seen.kind === 'dog' || this.album.shots[seen.kind] || s.told.has(seen.kind)) return;
+    s.told.add(seen.kind);
+    s.left = 7;
+    s.wait = 25;
+    ui.hint('snap');
+  }
+
+  /** What the camera should turn to when it is raised, if the player was just told of an animal. */
+  takeSubject(): THREE.Vector3 | null {
+    if (this.ui.hintNow !== 'snap') return null;
+    this.ui.hint(null);
+    return this.album.focus(this.ctx.camera) ? this.album.subject : null;
   }
 
   private lost = { goal: null as THREE.Vector3 | null, best: 0, seconds: 0, told: 0 };

@@ -8,6 +8,8 @@ import { clamp, damp } from './core/math';
 import { Post } from './core/post';
 import { makeRng } from './core/rng';
 import { LIGHT_IDS, type Ctx, type Gaa, type GameState, type LightId, type LightState, type Quality } from './core/types';
+import { create as createGaa } from './gaa';
+import { Album, KINDS, PAGES } from './game/album';
 import { Game } from './game/game';
 import { saveChart, savePostcard } from './game/postcard';
 import { lastSeed, loadSave, loadSettings, storeSave, storeSettings } from './game/save';
@@ -129,9 +131,10 @@ async function start(): Promise<void> {
   const colliders = new ColliderIndex(world.colliders);
   const rig = new CameraRig(lens, world, colliders, state);
   const post = new Post(renderer, quality);
-  const game = new Game(ctx, state, world, life, audio, story, ui, rig, input, post, colliders);
+  const album = new Album(life, world, () => state.tide);
+  const game = new Game(ctx, state, world, life, audio, story, ui, rig, input, post, colliders, album);
 
-  const gaa: Gaa | null = null as Gaa | null; // TODO: createGaa once src/gaa arrives
+  const gaa: Gaa | null = world.sites.pitch ? createGaa(ctx, { state, world, life, colliders, screen: ui.root }) : null;
   if (gaa) {
     colliders.add(gaa.colliders);
     if (gaa.object) scene.add(gaa.object);
@@ -296,6 +299,7 @@ async function start(): Promise<void> {
       },
       photo: openPhoto,
       chart: openChart,
+      album: () => openAlbum(() => pause(false)),
       unstick: () => {
         pause(false);
         game.backToPath();
@@ -317,22 +321,45 @@ async function start(): Promise<void> {
     ui.chart(picture, { save: () => saveChart(picture, seed), close: closeChart });
   };
 
+  let closeAlbum: (() => void) | null = null;
+  const openAlbum = (then: () => void) => {
+    input.releaseMouse();
+    input.captureMouse = false;
+    pause(true);
+    closeAlbum = () => {
+      closeAlbum = null;
+      then();
+    };
+    ui.album(album, () => closeAlbum?.());
+  };
+
   let photographing = false;
   let closePhoto = () => {};
+  let takePhoto = () => {};
   const openPhoto = () => {
-    photographing = true;
+    photographing = state.player.camera = true;
     paused = false;
     audio.setDuck(0.3);
     ui.root.classList.add('photographing');
     game.player.enabled = false;
     state.player.velocity.set(0, 0, 0);
     const day = game.weather.day;
-    const at = lens.position.clone();
+    // Held up to her eye.
+    const at = state.player.position.clone();
+    at.y += state.player.riding ? 2.3 : 1.55;
     const ahead = new THREE.Vector3();
+    const subject = game.takeSubject();
     lens.getWorldDirection(ahead);
+    at.addScaledVector(ahead, 0.6);
     let yaw = Math.atan2(ahead.x, ahead.z);
     let pitch = Math.asin(clamp(ahead.y, -1, 1));
-    let fov = 50;
+    // Coming from the hint, the camera is already on the animal.
+    if (subject) {
+      ahead.copy(subject).sub(at).normalize();
+      yaw = Math.atan2(ahead.x, ahead.z);
+      pitch = Math.asin(clamp(ahead.y, -1, 1));
+    }
+    let fov = 45;
     let last = state.time;
     input.captureMouse = true;
     rig.play((_, position, target) => {
@@ -352,10 +379,12 @@ async function start(): Promise<void> {
       at.y = Math.max(at.y, Math.max(world.heightAt(at.x, at.z), state.tide) + 0.4);
       position.copy(at);
       target.copy(at).add(ahead);
+      const seen = album.focus(lens);
+      ui.focus(seen?.kind ?? null, seen?.far ?? false, !!seen && !!album.shots[seen.kind]);
       return fov;
     });
     closePhoto = () => {
-      photographing = false;
+      photographing = state.player.camera = false;
       game.weather.day = day;
       game.weather.stormOverride = null;
       ui.root.classList.remove('photographing');
@@ -364,9 +393,19 @@ async function start(): Promise<void> {
       input.releaseMouse();
       pause(false);
     };
-    ui.photo({
+    takePhoto = () => {
+      const seen = album.focus(lens);
+      const kind = seen && !seen.far ? seen.kind : null;
+      draw(0);
+      const first = !!kind && album.add(kind, canvas, seed);
+      ctx.events.emit('photo:taken', { kind, first });
+      if (!kind) ui.snapped(seen ? 'Too far away for the album' : 'A fine view, but nobody in it');
+      else if (first && album.count === KINDS.length) ui.snapped('The last page. The album is full.');
+      else ui.snapped(first ? `${PAGES[kind].irish}. ${album.count} of ${KINDS.length} in the album` : `A new picture of the ${kind === 'dog' ? 'dog' : PAGES[kind].english}`);
+    };
+    const tools = {
       day, storm: state.storm, seed,
-      set: (v) => {
+      set: (v: { day: number; storm: number }) => {
         game.weather.day = v.day;
         game.weather.stormOverride = v.storm;
       },
@@ -374,8 +413,17 @@ async function start(): Promise<void> {
         draw(0);
         return savePostcard(canvas, seed);
       },
+      take: takePhoto,
+      album: () => openAlbum(() => {
+        paused = false;
+        audio.setDuck(0.3);
+        input.clear();
+        input.captureMouse = true;
+        ui.photo(tools);
+      }),
       close: closePhoto,
-    });
+    };
+    ui.photo(tools);
   };
 
   /* ------------------------------------------------ the loop */
@@ -387,9 +435,13 @@ async function start(): Promise<void> {
     requestAnimationFrame(loop);
     const real = (now - before) / 1000;
     before = now;
+    frame(real);
+  };
+  const frame = (real: number) => {
     const free = game.started && !state.cinematic && !ui.reading;
     if (input.take('pause')) {
-      if (photographing) closePhoto();
+      if (closeAlbum) closeAlbum();
+      else if (photographing) closePhoto();
       else if (charting) closeChart();
       else if (paused) pause(false);
       else if (game.started && !ui.reading) openMenu();
@@ -398,6 +450,11 @@ async function start(): Promise<void> {
       if (charting) closeChart();
       else if (free && !paused && !photographing) openChart();
     }
+    if (input.take('album')) {
+      if (closeAlbum) closeAlbum();
+      else if (free && !paused && !photographing) openAlbum(() => pause(false));
+    }
+    if (photographing && !paused && (input.take('use') || input.take('confirm'))) takePhoto();
     if (input.take('photo') && free && !paused && !photographing) openPhoto();
     if (paused) return;
     const dt = Math.min(0.05, real);
@@ -462,7 +519,7 @@ async function start(): Promise<void> {
   setTimeout(() => boot.remove(), 1400);
 
   const tools = {
-    THREE, ctx, state, world, life, audio, game, rig, post, input, ui, step, draw, renderer,
+    THREE, ctx, state, world, life, audio, game, rig, post, input, ui, step, draw, frame, album, renderer,
     stop: () => (looping = false),
   };
   (window as unknown as { __sk: typeof tools }).__sk = tools;
