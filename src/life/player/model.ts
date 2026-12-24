@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { settle, steady } from '../steady';
+import { EYE, makeLids } from './eyes';
 import { Rig, clamp, smooth, type BoneDef } from '../rig';
 import { mirror, sculpt, smoothWeights, toGeometry, type Prim, type V3 } from '../sculpt';
 import { Cloth } from '../cloth';
@@ -68,8 +69,7 @@ export interface KeeperModel {
   wingCloth: THREE.Mesh;
   page: THREE.Mesh;
   coat: THREE.MeshStandardMaterial;
-  /** Both eyes; squash upright to blink. */
-  eyes: THREE.Group;
+  lids: THREE.Mesh;
   dispose(): void;
 }
 
@@ -175,7 +175,9 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
     return m;
   };
   const rod = rods(keep);
-  const { face, eyes, brows, pupils, mouthLine } = makeFace(keep, quality);
+  const { face, brows, pupils, mouthLine, skin } = makeFace(keep, quality);
+  const lids = new THREE.Mesh(keep(makeLids(SKIN)), skin);
+  face.add(lids);
   put('head', face, 0, 1.575, 0.034);
   const hair = growHair(quality);
   put('head', hair.mesh, 0, 0, 0);
@@ -377,7 +379,7 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
     wingCloth,
     page,
     coat,
-    eyes,
+    lids,
     dispose() {
       for (const t of trash) t.dispose();
       rig.skeleton.dispose();
@@ -785,40 +787,38 @@ export function makeFace(keep: Keep, quality: 'low' | 'medium' | 'high', look: F
     keep(new THREE.MeshStandardMaterial({ color, roughness, ...extra }));
   const rod = rods(keep);
   const face = new THREE.Group();
-  face.add(
-    new THREE.Mesh(
-      keep(faceShape(quality === 'low' ? 26 : 44, look.skin)),
-      keep(
-        settle(
-          new THREE.MeshStandardMaterial({
-            vertexColors: true,
-            roughness: 0.68,
-            emissive: 0x4a2415,
-            emissiveIntensity: 0.5,
-          }),
-        ),
+  const skinned = new THREE.Mesh(
+    keep(faceShape(quality === 'low' ? 26 : 44, look.skin)),
+    keep(
+      settle(
+        new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.68,
+          emissive: 0x4a2415,
+          emissiveIntensity: 0.5,
+        }),
       ),
     ),
   );
+  face.add(skinned);
   const dark = std(0x1c1210, 0.12);
   const white = std(0xffffff, 0.3, { emissive: 0x8a8a8a });
   const hairM = std(look.brow, 0.85);
   const eyes = new THREE.Group();
-  eyes.position.set(0, 0.013, 0);
+  eyes.position.set(0, EYE.y, 0);
   const ball = keep(new THREE.SphereGeometry(1, 16, 12));
   const sclera = std(0xf4ece0, 0.25, { emissive: 0x2c2824 });
   const iris = std(look.iris, 0.2, {
     emissive: new THREE.Color(look.iris).multiplyScalar(0.12),
   });
-  const lash = std(0x2a130a, 0.8);
   /** The coloured part of each eye, which moves in the white. */
   const pupils: THREE.Group[] = [];
   const brows = new THREE.Group();
   for (const e of [1, -1]) {
     // White, iris, pupil and the light in it, each a little further out along the way the eye looks.
     const eye = new THREE.Group();
-    eye.position.set(0.0325 * e, 0, 0.0745);
-    eye.rotation.y = 0.3 * e;
+    eye.position.set(EYE.x * e, 0, EYE.z);
+    eye.rotation.y = EYE.turn * e;
     const pupil = new THREE.Group();
     pupils.push(pupil);
     const part = (m: THREE.Material, w: number, h: number, z: number, x = 0, y = 0) => {
@@ -831,14 +831,8 @@ export function makeFace(keep: Keep, quality: 'low' | 'medium' | 'high', look: F
     part(sclera, 0.0165, 0.0138, 0.0025);
     part(iris, 0.0102, 0.0116, 0.0042);
     part(dark, 0.0062, 0.0072, 0.0056);
-    part(white, 0.0028, 0.0028, 0.0084, 0.0035, 0.0046);
-    part(white, 0.0013, 0.0013, 0.0082, -0.0035, -0.0042);
-    const lid = new THREE.CatmullRomCurve3(
-      [-1.05, -0.5, 0, 0.5, 1.1].map(
-        (t) => new THREE.Vector3(0.0168 * t - 0.0012 * e, 0.0142 * Math.sqrt(Math.max(0.02, 1 - t * t * 0.8)), 0.005 - 0.0035 * t * t),
-      ),
-    );
-    eye.add(new THREE.Mesh(keep(new THREE.TubeGeometry(lid, 12, 0.0017, 5)), lash));
+    part(white, 0.0028, 0.0028, 0.0071, 0.0035, 0.0042);
+    part(white, 0.0013, 0.0013, 0.0072, -0.0035, -0.0042);
     eyes.add(eye);
     // brows, slightly raised at the outside
     brows.add(
@@ -862,7 +856,7 @@ export function makeFace(keep: Keep, quality: 'low' | 'medium' | 'high', look: F
     ear.rotation.set(0.1, 0.35 * e, -0.12 * e);
     face.add(ear);
   }
-  return { face, eyes, brows, pupils, mouthLine };
+  return { face, eyes, brows, pupils, mouthLine, skin: skinned.material };
 }
 
 /** Fingers, loosely closed. The palm is part of the body. */

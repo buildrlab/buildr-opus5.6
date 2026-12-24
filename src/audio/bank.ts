@@ -83,6 +83,8 @@ export class Bank {
     tuned('flute', 9);
     tuned('pipes', 9);
     tuned('drones', 1);
+    for (let i = 0; i < 4; i++) add('whoop', high, () => dsp.animal('whoop', high, rng));
+    step('applause', 2);
     tuned('piano', 4);
     step('sand', 4);
     add('bark', high, () => dsp.animal('bark', high, rng));
@@ -116,6 +118,7 @@ export class Bank {
     for (const k of ['boot', 'ash', 'football', 'sliotar', 'hands'] as const) step(k, 3);
     for (const k of ['oar', 'pull', 'lap'] as const) step(k, low ? 3 : 4);
     for (const k of ['post', 'net', 'referee', 'shutter', 'knock', 'fingers'] as const) step(k, 1);
+    for (const o of dsp.ORDER_NAMES) add(`order-${o}`, high, () => dsp.order(o, high, rng));
     step('hooves', low ? 2 : 3); step('clash', 2);
     if (!low) add('wave', plain, () => dsp.wave(plain, rng, 1));
   }

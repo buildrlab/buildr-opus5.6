@@ -130,7 +130,6 @@ export class Sheep extends Herd {
     });
   }
   protected tick(dt: number, st: GameState) {
-    const { rot, off } = this.crowd;
     const B = this.bone;
     const dog = st.dog.position;
     const pl = st.player.position;
@@ -219,33 +218,121 @@ export class Sheep extends Herd {
       e.g = damp(e.g, e.graze, 3.2, dt);
       e.bleat = Math.max(0, e.bleat - dt);
 
-      // legs
-      const run = smooth(1.6, 3, e.speed);
-      e.step += dt * (e.speed > 0.05 ? 4.5 + e.speed * 2.9 : 0);
-      const amp = clamp(e.speed * 0.5, 0, 0.62);
-      const leg = (n: string, ph: number, hind: boolean) => {
-        const a = Math.sin(e.step + ph);
-        rot[B[n]] = a * amp - (hind ? 0.02 : 0);
-        rot[B[n[0] + 'k' + n[1]]] = Math.max(0, Math.cos(e.step + ph)) * amp * (hind ? 1.0 : 1.5);
-      };
-      leg('fL', 0, false);
-      leg('fR', Math.PI * (1 - run * 0.8), false);
-      leg('hL', Math.PI * (1 - run * 0.1), true);
-      leg('hR', run * 2.2, true);
-      off[B.body + 1] = Math.abs(Math.sin(e.step)) * run * 0.07;
-      rot[B.body] = run * 0.07 * Math.sin(e.step + 0.6);
-      const chew = Math.sin(this.time * 7 + i) * 0.04;
-      rot[B.neck] = e.g * 1.15 + run * 0.1 - e.bleat * 0.3;
-      rot[B.neck + 1] = (1 - e.g) * e.look * 0.45 + e.g * 0.25 * Math.sin(this.time * 0.8 + i * 2);
-      rot[B.head] = e.g * 0.35 + chew - e.bleat * 0.35;
-      rot[B.head + 1] = (1 - e.g) * e.look * 0.5;
-      rot[B.tail + 1] = 0.35 * Math.sin(this.time * 9 + i * 3) * (Math.sin(this.time * 0.7 + i * 5) > 0.7 ? 1 : 0);
+      stride(this.crowd, B, e, i, this.time, dt);
       if (this.crowd.seen(this.ctx.camera, e.p, 1.5)) this.crowd.add(e.p, e.yaw, e.pitch, 0, e.size * smooth(0, 1, show - i));
     }
     const e = this.ewes[Math.floor(this.rng() * Math.max(1, Math.floor(show)))];
     if (e && this.call(dt, e.p, 90, 8, 22)) e.bleat = 0.9;
   }
 }
+/** What the legs, neck and tail of a sheep need to know. */
+interface Gait {
+  speed: number;
+  step: number;
+  /** 0 head up .. 1 nose in the grass. */
+  g: number;
+  look: number;
+  bleat: number;
+}
+function stride(crowd: Crowd, B: Record<string, number>, e: Gait, i: number, time: number, dt: number) {
+  const { rot, off } = crowd;
+  // legs
+  const run = smooth(1.6, 3, e.speed);
+  e.step += dt * (e.speed > 0.05 ? 4.5 + e.speed * 2.9 : 0);
+  const amp = clamp(e.speed * 0.5, 0, 0.62);
+  const leg = (n: string, ph: number, hind: boolean) => {
+    const a = Math.sin(e.step + ph);
+    rot[B[n]] = a * amp - (hind ? 0.02 : 0);
+    rot[B[n[0] + 'k' + n[1]]] = Math.max(0, Math.cos(e.step + ph)) * amp * (hind ? 1.0 : 1.5);
+  };
+  leg('fL', 0, false);
+  leg('fR', Math.PI * (1 - run * 0.8), false);
+  leg('hL', Math.PI * (1 - run * 0.1), true);
+  leg('hR', run * 2.2, true);
+  off[B.body + 1] = Math.abs(Math.sin(e.step)) * run * 0.07;
+  rot[B.body] = run * 0.07 * Math.sin(e.step + 0.6);
+  const chew = Math.sin(time * 7 + i) * 0.04;
+  rot[B.neck] = e.g * 1.15 + run * 0.1 - e.bleat * 0.3;
+  rot[B.neck + 1] = (1 - e.g) * e.look * 0.45 + e.g * 0.25 * Math.sin(time * 0.8 + i * 2);
+  rot[B.head] = e.g * 0.35 + chew - e.bleat * 0.35;
+  rot[B.head + 1] = (1 - e.g) * e.look * 0.5;
+  rot[B.tail + 1] = 0.35 * Math.sin(time * 9 + i * 3) * (Math.sin(time * 0.7 + i * 5) > 0.7 ? 1 : 0);
+}
+
+interface Out extends Gait {
+  p: THREE.Vector3;
+  yaw: number;
+  want: number;
+  graze: number;
+  size: number;
+  pitch: number;
+  on: boolean;
+}
+/** The sheep of the trial. The trial decides where they go; this moves their feet. */
+export class Flock extends Herd {
+  private out: Out[];
+  constructor(
+    ctx: Ctx,
+    private world: World,
+    rng: Rng,
+  ) {
+    super(ctx, sheep(ctx.quality === 'high' ? 0.032 : 0.045), 5, rng, 'sheep', 0.95);
+    this.out = Array.from({ length: 5 }, () => ({
+      p: new THREE.Vector3(),
+      yaw: 0,
+      want: 0,
+      speed: 0,
+      step: rng() * 6,
+      g: 1,
+      graze: 1,
+      look: 0,
+      bleat: 0,
+      size: rng.range(0.94, 1.08),
+      pitch: 0,
+      on: false,
+    }));
+  }
+  set(i: number, x: number, z: number, yaw: number, speed: number, graze: number) {
+    const e = this.out[i];
+    if (!e) return;
+    if (!e.on) {
+      e.p.y = this.world.heightAt(x, z);
+      e.yaw = yaw;
+    }
+    e.on = true;
+    this.presence = this.target = 1;
+    e.p.x = x;
+    e.p.z = z;
+    e.want = yaw;
+    e.speed = speed;
+    e.graze = graze;
+  }
+  clear() {
+    for (const e of this.out) e.on = false;
+    this.presence = this.target = 0;
+  }
+  protected tick(dt: number, st: GameState) {
+    const h = this.world.heightAt;
+    this.out.forEach((e, i) => {
+      if (!e.on) return;
+      e.yaw += wrapAngle(e.want - e.yaw) * (1 - Math.exp(-12 * dt));
+      const s = Math.sin(e.yaw) * 0.32;
+      const c = Math.cos(e.yaw) * 0.32;
+      e.p.y = damp(e.p.y, h(e.p.x, e.p.z), 18, dt);
+      e.pitch = damp(e.pitch, Math.atan2(h(e.p.x + s, e.p.z + c) - h(e.p.x - s, e.p.z - c), 0.64), 8, dt);
+      e.g = damp(e.g, e.graze, 3.2, dt);
+      e.bleat = Math.max(0, e.bleat - dt);
+      // Every eye on the dog.
+      const to = wrapAngle(Math.atan2(st.dog.position.x - e.p.x, st.dog.position.z - e.p.z) - e.yaw);
+      e.look = damp(e.look, clamp(to, -1.2, 1.2) * (Math.abs(to) < 2.4 ? 1 : 0), 4, dt);
+      stride(this.crowd, this.bone, e, i, this.time, dt);
+      if (this.crowd.seen(this.ctx.camera, e.p, 1.5)) this.crowd.add(e.p, e.yaw, e.pitch, 0, e.size);
+    });
+    const e = this.out[Math.floor(this.rng() * this.out.length)];
+    if (e.on && this.call(dt, e.p, 90, 4, 11)) e.bleat = 0.9;
+  }
+}
+
 const off3 = new THREE.Vector3();
 
 interface Pup {

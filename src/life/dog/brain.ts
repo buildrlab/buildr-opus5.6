@@ -167,6 +167,7 @@ export class DogBrain {
       if (c.do === 'lead' && before.do === 'lead' && before.to.distanceToSquared(c.to) < 1) return;
       if (c.do === 'dig' && before.do === 'dig' && before.at.distanceToSquared(c.at) < 0.2 && this.stage !== 'done') return;
       if (c.do === 'follow' || c.do === 'ride') return;
+      if (c.do === 'herd' && before === c) return;
       if (c.do === 'guard' && before.do === 'guard' && before.at.distanceToSquared(c.at) < 0.2 && before.ball === c.ball) return;
       if (c.do === 'fetch' && before.do === 'fetch' && before.ball === c.ball && this.stage !== 'done') return;
       if (c.do === 'pet' && this.stage !== 'done') return;
@@ -330,6 +331,9 @@ export class DogBrain {
         break;
       case 'guard':
         look = this.guard(dt);
+        break;
+      case 'herd':
+        look = this.herd(this.cmd);
         break;
       case 'dive':
         look = this.dive(dt);
@@ -1033,6 +1037,31 @@ export class DogBrain {
     return 1;
   }
 
+  /** Working sheep: low and slow with his eye on them, flat out round the side of them, or down in the grass. */
+  private herd(c: Extract<DogCommand, { do: 'herd' }>): number {
+    const b = this.body;
+    const W = b.want;
+    const facing = Math.atan2(c.eye.x - b.position.x, c.eye.z - b.position.z);
+    b.gaze.copy(c.eye).y += 0.4;
+    W.wag = 0;
+    if (c.pace < 0.1) {
+      this.faceYaw = Math.abs(wrapAngle(facing - b.yaw)) > 0.35 ? facing : null;
+      if (this.speed < 1) Object.assign(W, LIE, { wag: 0, tail: 0.1, neck: -0.1, ears: 1, jaw: 0.14, tongue: 0.35 });
+      return 1;
+    }
+    this.go(c.at, c.pace, 0.2);
+    const stalk = 1 - smooth(3.4, 5, c.pace);
+    W.chest = -0.12 * stalk;
+    W.hip = -0.075 * stalk;
+    W.neck = 0.95 * stalk;
+    W.neckOut = 0.3 * stalk;
+    W.headPitch = -0.25 * stalk;
+    W.ears = lerp(-0.35, 0.8, stalk);
+    W.tail = lerp(0.3, -0.25, stalk);
+    b.haste = 1.6;
+    return lerp(0.55, 1, stalk);
+  }
+
   private spring(at: THREE.Vector3, seconds: number) {
     const b = this.body;
     const g = this.world.heightAt(at.x, at.z);
@@ -1586,7 +1615,8 @@ export class DogBrain {
       else this.stuck = Math.max(0, this.stuck - dt * 2);
       this.lastDist = d;
     } else this.stuck = 0;
-    if (P.mode !== 'glide' && !this.aloft && (gap > 45 || (this.stuck > 6 && gap > 9 && !this.inView(pos)))) this.catchUp(st);
+    if (P.mode !== 'glide' && !this.aloft && this.cmd.do !== 'herd' && (gap > 45 || (this.stuck > 6 && gap > 9 && !this.inView(pos))))
+      this.catchUp(st);
   }
 
   private detour = 0;

@@ -159,14 +159,14 @@ export function read(text: string, sharps: string): Step[] {
 }
 
 /** Units in a bar, units in a beat, and units a minute at an easy pace. */
-const TIME: Record<Kind, { bar: number; beat: number; pace: number }> = {
+export const TIME: Record<Kind, { bar: number; beat: number; pace: number }> = {
   air: { bar: 6, beat: 2, pace: 132 }, jig: { bar: 6, beat: 3, pace: 324 }, reel: { bar: 8, beat: 4, pace: 376 }, hornpipe: { bar: 8, beat: 2, pace: 296 }, polka: { bar: 8, beat: 4, pace: 500 },
   // A pull every 1.9 seconds.
   row: { bar: 6, beat: 3, pace: 189 },
 };
 
 /** The lilt: where a moment written on the grid really falls. */
-function lilt(kind: Kind, u: number) {
+export function lilt(kind: Kind, u: number) {
   const k = Math.floor(u + 1e-6), f = u - k;
   const place = (n: number) => {
     if (kind === 'jig') { const g = Math.floor(n / 3) * 3; return g + [0, 1.17, 1.96][n - g]!; }
@@ -198,11 +198,11 @@ export interface Band {
 const OCTAVE: Partial<Record<Instrument, number>> = { tin: 12 };
 const VOICE: Partial<Record<Instrument, number>> = { tin: 0.72, flute: 0.8, fiddle: 0.82, pipes: 0.74, concertina: 0.7, harp: 0.9 };
 
-export interface SetPlan { band: Band; times: number; /** 1 is an easy pace. */ pace?: number; plain?: boolean }
+export interface SetPlan { band: Band; times: number; /** 1 is an easy pace. */ pace?: number; plain?: boolean; /** Somebody else has the drum: everyone else plays all through, and whoever listens decides who is heard. */ guest?: boolean }
 
 /** One tune into another, the way a set goes. `plain` leaves out every ornament, for checking the notes. */
 export function playSet(tunes: readonly Tune[], plan: SetPlan, rng: Rng): Piece {
-  const { band, times, plain = false } = plan;
+  const { band, times, plain = false, guest = false } = plan;
   const { kind } = tunes[0]!;
   const time = TIME[kind];
   const air = kind === 'air';
@@ -217,6 +217,12 @@ export function playSet(tunes: readonly Tune[], plan: SetPlan, rng: Rng): Piece 
   let bar = 0;
   let now = 0;
   if (!air && band.drum && !plain) { for (let k = 0; k < 4; k++) put('bodhran', k ? 2 : 1, k * (time.beat / 2), 1, 0.3 + 0.1 * k); now = time.beat * 2; for (const beat of [0, 1]) pulses.push({ at: beat * time.beat, bar: 0, beat, strength: beat ? 0.5 : 0.8, playing: [] }); bar = 1; }
+
+  if (guest) {
+    // The stick on the rim, two bars of it, so that she knows when.
+    for (let k = 0; k < 4; k++) { const at = (k * time.bar) / 2; put('bodhran', 3, at, 1, 0.75); pulses.push({ at, bar: 0, beat: k % 2, strength: k % 2 ? 0.6 : 0.9, playing: [] }); }
+    now = time.bar * 2; bar = 1;
+  }
 
   /** A player's own way through a stretch of tune. */
   const say = (part: Instrument, steps: readonly Step[], start: number, stretch: number, sharps: string, force: number) => {
@@ -301,7 +307,7 @@ export function playSet(tunes: readonly Tune[], plan: SetPlan, rng: Rng): Piece 
     if (tune.pickup) {
       const steps = read(tune.pickup, tune.sharps);
       const long = steps[steps.length - 1]!.at + steps[steps.length - 1]!.length;
-      if (which === 0) { say(band.melody[0]!, steps, now, 1, tune.sharps, 0.86); now += long; }
+      if (which === 0) { say(band.melody[0]!, steps, guest ? now - long : now, 1, tune.sharps, 0.86); if (!guest) now += long; }
     }
     // A drone belongs to one note, so it only sounds under tunes that live there.
     const droning = band.drones && tune.home === 'D';
@@ -320,8 +326,8 @@ export function playSet(tunes: readonly Tune[], plan: SetPlan, rng: Rng): Piece 
           });
           // How many have joined: it only ever grows, and thins out when a tune is new.
           const far = (which * times + pass + (p + again * 0.5) / tune.parts.length) / (tunes.length * times);
-          const players = plain ? 1 : Math.min(band.melody.length, 1 + Math.floor(far * 1.35 * band.melody.length));
-          const full = plain ? 0 : air ? 0.3 + 0.5 * far : which === 0 && pass === 0 && p === 0 && again === 0 ? 0.25 : 0.5 + 0.5 * far;
+          const players = plain ? 1 : guest ? band.melody.length : Math.min(band.melody.length, 1 + Math.floor(far * 1.35 * band.melody.length));
+          const full = plain ? 0 : guest ? 1 : air ? 0.3 + 0.5 * far : which === 0 && pass === 0 && p === 0 && again === 0 ? 0.25 : 0.5 + 0.5 * far;
           const lastTime = pass === times - 1 && p === tune.parts.length - 1 && again === (part.twice ? 1 : 0);
           bars.forEach((bar, b) => {
             const steps = read(bar, tune.sharps);

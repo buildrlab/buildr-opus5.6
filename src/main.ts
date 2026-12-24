@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { create as createAudio } from './audio';
+import { create as createBodhran } from './bodhran';
 import { CameraRig } from './core/camera';
 import { ColliderIndex } from './core/colliders';
 import { EventBus } from './core/events';
@@ -10,6 +11,7 @@ import { makeRng } from './core/rng';
 import { LIGHT_IDS, type Ctx, type GameState, type LightId, type LightState, type Pastime, type Quality } from './core/types';
 import { create as createGaa } from './gaa';
 import { create as createRace } from './race';
+import { create as createTrial } from './trial';
 import { Album, KINDS, PAGES } from './game/album';
 import { Game } from './game/game';
 import { saveChart, savePostcard } from './game/postcard';
@@ -153,6 +155,16 @@ async function start(): Promise<void> {
     });
   }
   join(createRace(ctx, { ...parts, player: game.player, say: (lines) => ui.say(lines), words: story.race }));
+  join(createTrial(ctx, { ...parts, say: (lines) => ui.say(lines), words: story.trial }));
+
+  const { cottage } = world.sites;
+  if (cottage && life.session) {
+    const { position, yaw } = cottage;
+    join({
+      id: 'bodhran', label: 'the bodhrán', sport: createBodhran(ctx, parts), position, radius: 4.2,
+      start: { x: position.x + Math.sin(yaw) * 3, z: position.z + Math.cos(yaw) * 3, yaw: yaw + Math.PI }, hour: 0.785, lit: 5,
+    });
+  }
 
   const lantern = new THREE.PointLight(0xff9a48, 0, 22, 1.7);
   scene.add(lantern);

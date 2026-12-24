@@ -2122,7 +2122,7 @@ export class Game {
     this.updateFlame(dt);
     this.updateLights(dt);
     this.updateGlow(dt);
-    this.asides.update(dt);
+    if (!playing) this.asides.update(dt);
     this.places.update(dt, p.position, this.started && !this.busy && !playing && p.mode !== 'glide');
     this.watchAnimals(dt);
     this.watchLost(dt);

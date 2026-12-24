@@ -155,7 +155,7 @@ export class Racers {
   /** Off the saddle and low over the neck at a gallop, upright at a walk. */
   private sit(r: Racer, i: number, dt: number) {
     const { q } = r;
-    const { root, rig, hair, eyes } = r.folk!;
+    const { root, rig, hair, gaze } = r.folk!;
     root.visible = true;
     root.position.copy(q.saddle);
     root.quaternion.setFromEuler(e4.set(-q.pitch * 0.9, q.yaw, -q.roll));
@@ -180,7 +180,8 @@ export class Racers {
     const level = -(lean + run * 0.36) * 0.86 - nod * 0.05;
     rig.get('neck').quaternion.setFromEuler(e1.set(level * 0.45, r.look * 0.3, 0));
     rig.get('head').quaternion.setFromEuler(e1.set(level * 0.55, r.look * 0.45, 0));
-    eyes.scale.y = (t * 0.29) % 1 > 0.965 ? 0.12 : 1;
+    const eyeing = pick > 0.72 ? (pick > 0.86 ? 0.35 : -0.35) : 0.1 * Math.sin(Math.floor(t * 0.9) * 2.4);
+    gaze.update(dt, t, eyeing, 0.05, 0.3 * run);
     hair.time.value = t;
     const push = run * 0.035 * Math.cos(beat + 1);
     for (const S of [1, -1] as const) {

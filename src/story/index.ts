@@ -342,7 +342,7 @@ export const story: Story = {
       [{ text: 'Bosun thinks we might have talked about this first.', hold: 4.3 }],
     ],
     rainbow: [
-      [{ text: "Gran walked to the end of one once. She said it was worth it for the walk.", hold: 5 }],
+      [{ text: 'Gran walked to the end of one once. She said it was worth it for the walk.', hold: 5 }],
       [{ text: "Bosun can't see what I'm pointing at. He's very happy for me.", hold: 4.8 }],
     ],
     rain: [
@@ -426,6 +426,17 @@ export const story: Story = {
       [{ text: 'Trees. They all lean the one way,', hold: 3.3 }, { text: 'like people listening at a wall.', hold: 3.3 }],
       [{ text: "It's quieter in here.", hold: 3.0 }, { text: 'The wind has to ask.', hold: 3.0 }],
     ],
+  },
+
+  race: {
+    ready: [{ text: 'They used to race the whole strand, and the tide was the referee.', hold: 4.6 }, { text: 'Hold on to the mane. Not the ears.', hold: 3.2 }],
+    won: [{ text: 'First!', hold: 2.0 }, { text: "The pony did the running. I'd like it known I did the steering.", hold: 4.6 }],
+    lost: [{ text: "We weren't last.", hold: 2.6 }, { text: 'We were giving the others something to look back at.', hold: 4.0 }],
+  },
+
+  trial: {
+    penned: [{ text: 'Five in, and the gate shut.', hold: 2.8 }, { text: 'Bosun would like to do it again. Bosun would like to do it forever.', hold: 4.6 }],
+    late: [{ text: 'Time.', hold: 1.8 }, { text: 'The sheep say it was a lovely walk.', hold: 3.4 }],
   },
 
   tune: (rng: Rng) => [...rng.pick(TUNES)],

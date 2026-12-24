@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { Ctx, SessionPlayers, Spot } from '../../core/types';
 import { Spring, aim, clamp, damp, lerp, reach, smooth } from '../rig';
 import { settle } from '../steady';
+import type { DrumKit } from './drumming';
 import { Figure, Hold } from './figure';
 import type { V3 } from '../sculpt';
 import { bake, type FolkShop, type Folk, type FolkLook } from './folk';
@@ -245,6 +246,7 @@ export class Session {
             parts[k] = m;
           }
           const stool = new THREE.Mesh(this.keep(makeStool()), wood);
+          stool.name = 'stool';
           stool.scale.setScalar(1 / LOOKS[name].scale);
           stool.castShadow = stool.receiveShadow = this.ctx.quality !== 'low';
           folk.root.add(stool);
@@ -289,6 +291,32 @@ export class Session {
     return this.out;
   }
 
+  /** He gives her his drum and tipper, and slaps his knees while she has them. The stool is for her too. */
+  private lent: DrumKit | null = null;
+  private spare: THREE.Mesh | null = null;
+  lend(to: THREE.Object3D | null, seat?: THREE.Vector3): DrumKit | null {
+    if (!to === !this.lent) {
+      if (to && this.spare) this.spare.position.copy(seat!).y -= 0.45;
+      return this.lent;
+    }
+    while (!this.prepare());
+    const p = this.players.find((o) => o.name === 'bodhran')!;
+    const { drum, tipper } = p.parts;
+    const home = to ?? p.folk.root;
+    home.add(drum, tipper);
+    if (!this.spare) {
+      const pattern = p.folk.root.getObjectByName('stool') as THREE.Mesh;
+      this.spare = pattern.clone();
+      this.spare.scale.setScalar(1);
+    }
+    if (to && seat) {
+      this.spare.position.copy(seat).y -= 0.45;
+      this.ctx.scene.add(this.spare);
+    } else this.spare.removeFromParent();
+    this.lent = to ? { drum, tipper } : null;
+    return this.lent;
+  }
+
   update(dt: number) {
     this.time += dt;
     if (!this.on) {
@@ -314,13 +342,14 @@ export class Session {
       p.on = damp(p.on, playing ? 1 : 0, playing ? 9 : 5, dt);
       p.up = damp(p.up, playing ? 1 : 0, playing ? 7 : 1.6, dt);
       // Everything below is in the player's own space, seated, facing +Z with the left at +X.
-      INSTRUMENT[p.name](p, beats, this.notes, this.time);
+      if (this.lent && p.name === 'bodhran') slap(p, beats);
+      else INSTRUMENT[p.name](p, beats, this.notes, this.time);
       this.body(p, beats, alive, dt, eye);
     }
   }
 
   private body(p: Player, beats: number, alive: boolean, dt: number, eye: THREE.Vector3) {
-    const { rig, root, hair, eyes } = p.folk;
+    const { rig, root, hair, gaze } = p.folk;
     const t = this.time + p.n * 7.3;
     const live = alive ? 1 : 0;
     const swing = Math.sin(beats * Math.PI * 0.5 + p.n) * p.on;
@@ -338,14 +367,18 @@ export class Session {
     const pick = Math.abs(Math.sin(turn * 12.9898 + p.n * 78.233) * 43758.5453) % 1;
     root.worldToLocal(v2.copy(eye));
     const you = clamp(Math.atan2(v2.x, v2.z), -0.9, 0.9);
-    const aside = p.look.step((pick > 0.7 ? you : (pick - 0.35) * 1.8) * (1 - 0.65 * p.on), dt);
+    // Whoever is near gets looked at more.
+    const met = pick > (v2.z > 0 && v2.length() < 4 ? 0.45 : 0.7);
+    const to = met ? you : (pick - 0.35) * 1.8;
+    const aside = p.look.step(to * (1 - 0.65 * p.on), dt);
     const ex = lerp(0.02, p.headX, p.up) + pulse - p.lean * 0.5;
     const ey = p.headY * p.up + aside;
     const ez = p.headZ * p.up - p.side * 0.5;
     rig.get('neck').quaternion.setFromEuler(e1.set(ex * 0.4, ey * 0.4, ez * 0.4));
     rig.get('head').quaternion.setFromEuler(e1.set(ex * 0.6, ey * 0.6, ez * 0.6));
-    const b = (t * 0.27 + p.n * 0.13) % 1;
-    eyes.scale.y = b > 0.965 ? 0.12 : 1;
+    // The eyes make up what the head does not turn; playing, they rest on the hands between looks.
+    const down = met ? clamp(-0.6 * Math.atan2(v2.y - 1.05, Math.hypot(v2.x, v2.z)), -0.2, 0.25) : 0.3 * p.on * p.up;
+    gaze.update(dt, t, to - ey, down, met ? 0.7 : 0.25 + 0.3 * live);
     hair.time.value = t;
 
     // Feet flat in front; one of them keeps time.
@@ -362,6 +395,7 @@ export class Session {
   }
 
   dispose() {
+    this.spare?.removeFromParent();
     for (const o of this.offs) o();
     for (const t of this.trash) t.dispose();
   }
@@ -390,6 +424,28 @@ const sweep = (notes: number) => {
 };
 /** The same small choice every time for the same note. */
 const chance = (n: number, k: number) => Math.abs(Math.sin(Math.floor(n) * 12.9898 + k * 78.233) * 43758.5453) % 1;
+
+/** Slaps his knees on each beat. */
+function slap(p: Player, beats: number) {
+  const u = smooth(0, 1, p.on);
+  p.lean = 0.06;
+  p.side = 0.02;
+  p.headX = 0.06;
+  p.headY = 0.25 * Math.sin(beats * 0.35);
+  p.headZ = 0.05 * Math.sin(beats * Math.PI) * u;
+  const open = Math.sin((beats - Math.floor(beats)) * Math.PI) ** 0.7;
+  for (const S of [1, -1] as const) {
+    const h = S > 0 ? p.L : p.R;
+    // One hand a little higher than the other, taking turns.
+    const lift = open * u * (Math.floor(beats) % 2 === (S > 0 ? 0 : 1) ? 0.15 : 0.08);
+    h.at.set(0.135 * S, 0.705 + lift, 0.3 - lift * 0.35);
+    h.fingers.set(-0.2 * S, -0.25 + lift * 3, 0.95);
+    h.palm.set(-0.1 * S, -1, -0.2);
+    h.pole.set(0.7, -0.8, -0.35);
+  }
+  p.sound.set(0, 1, 0.3);
+  toWorld(p);
+}
 
 const INSTRUMENT: Record<Name, (p: Player, beats: number, notes: number, time: number) => void> = {
   fiddle(p, beats, notes) {

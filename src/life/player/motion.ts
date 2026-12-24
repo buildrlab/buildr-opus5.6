@@ -1,6 +1,9 @@
 /** The keeper's body: planted feet, carried hips, cloth and a swinging lantern. */
 import * as THREE from 'three';
 import type { Afloat, Ctx, GameState, PlayerGesture } from '../../core/types';
+import { DrumPlay, STOOL, type DrumKit } from './drumming';
+import { Gaze } from './eyes';
+import { grip } from './figure';
 import { Spring, aim, clamp, damp, lerp, reach, smooth, wrapAngle } from '../rig';
 import type { Quad } from '../wild/quad';
 import { type Capsule, type Cloth } from '../cloth';
@@ -26,6 +29,7 @@ const qSpine = new THREE.Quaternion();
 const qChest = new THREE.Quaternion();
 const qNeck = new THREE.Quaternion();
 const qHead = new THREE.Quaternion();
+const qGrip = new THREE.Quaternion();
 const e1 = new THREE.Euler();
 const mat = new THREE.Matrix4();
 const A0 = new THREE.Vector3();
@@ -63,6 +67,8 @@ const REST = {
   sit: 0,
   /** At the oars. */
   row: 0,
+  /** Swaying to the music, side to side. */
+  swing: 0,
 };
 type Pose = typeof REST;
 const KEYS = Object.keys(REST) as (keyof Pose)[];
@@ -132,8 +138,6 @@ const THIGH = 0.406;
 const SHIN = 0.388;
 const RAD = Math.PI / 180;
 
-const BLINKS = [1.1, 3.9, 4.2, 6.4];
-
 export class KeeperMotion {
   private want: Pose = { ...REST };
   private now: Pose = { ...REST };
@@ -200,6 +204,7 @@ export class KeeperMotion {
   ) {
     for (const k of KEYS) this.springs[k] = new Spring(REST[k], k === 'lw' || k === 'rw' ? 2.4 : /^[lr][xyz]$/.test(k) ? 2.6 : 2.0, 0.95);
     const rig = model.rig;
+    this.gaze = new Gaze(model.pupils, model.lids);
     for (const n of rig.names) {
       this.bones[n] = rig.get(n);
       this.rest[n] = rig.rest[rig.id(n)];
@@ -295,8 +300,7 @@ export class KeeperMotion {
   private lookW = 0;
   private lookY = 0;
   private lookX = 0;
-  private eyeY = 0;
-  private eyeX = 0;
+  private gaze: Gaze;
   private joy = 0;
   /** Holding up the camera, 0..1. */
   private snapW = 0;
@@ -309,6 +313,12 @@ export class KeeperMotion {
   private catchW = 0;
   private strokes = 0;
   private wasPhase = 0;
+  readonly drumming = new DrumPlay();
+  /** The drum and tipper, while they are lent to her. */
+  kit: DrumKit | null = null;
+  /** Beats a second. Set by the owner. */
+  pace = 0;
+  private beats = 0;
   /** Toes lifted, falling with each beat of the session. Set by the owner. */
   tap = 0;
 
@@ -352,23 +362,17 @@ export class KeeperMotion {
     const dart = Math.floor(this.time * 0.9);
     const ey = on > 0 ? y - this.lookY * this.lookW * 0.8 : 0.16 * Math.sin(dart * 2.4) * (dart % 3 ? 1 : 0);
     const ex = on > 0 ? x - this.lookX * this.lookW * 0.8 : 0.08 * Math.sin(dart * 4.1);
-    this.eyeY = damp(this.eyeY, clamp(ey, -0.5, 0.5), 28, dt);
-    this.eyeX = damp(this.eyeX, clamp(ex, -0.4, 0.4), 28, dt);
-    for (const p of M.pupils) p.position.set(this.eyeY * 0.0105, -this.eyeX * 0.007, 0);
-    const glad = st.player.gesture === 'pet' || st.player.riding ? 1 : on > 0 ? 0.75 : 0;
+    const glad = st.player.drum ? this.drumming.joy : st.player.gesture === 'pet' || st.player.riding ? 1 : on > 0 ? 0.75 : 0;
     this.joy = damp(this.joy, glad, 4, dt);
     M.mouthLine.scale.set(1 + 0.2 * this.joy, 1 + 0.9 * this.joy, 1);
     M.brows.position.y = 0.0035 * this.joy;
+    this.gaze.update(dt, this.time, ey, ex, this.joy);
   }
 
   update(dt: number, st: GameState) {
     const P = st.player;
     const M = this.model;
     this.time += dt;
-    // Blinks at uneven times, now and then two together.
-    const beat = this.time % 7.3;
-    const shut = Math.max(...BLINKS.map((b) => 1 - Math.abs(beat - b) / 0.075));
-    M.eyes.scale.y = 1 - 0.9 * clamp(shut * 1.6);
     const jump = !this.placed || this.lastPos.distanceToSquared(P.position) > 9;
     this.lastPos.copy(P.position);
     const boat = P.boat ?? null;
@@ -409,6 +413,8 @@ export class KeeperMotion {
     }
     const squash = this.land.step(0, dt);
 
+    this.drumming.update(dt, P.drum ?? null, this.kit);
+    this.beats += this.pace * dt;
     this.ball.update(dt, P.play ?? null, {
       toLocal: this.ballLocal,
       toWorld: this.ballWorld,
@@ -431,10 +437,10 @@ export class KeeperMotion {
         this.now[k] = this.want[k];
       }
     const N = this.now;
-    const base = boat ? boat.position : P.position;
+    const base = boat ? boat.position : P.drum ? A0.copy(P.drum.seat).setY(P.drum.seat.y - STOOL) : P.position;
     if (jump) this.gy.set(base.y);
     // Follow the ground exactly in height, but round off steps.
-    const y = air || glide || swim || boat ? (this.gy.set(base.y), base.y) : this.gy.step(P.position.y, dt);
+    const y = air || glide || swim || boat ? (this.gy.set(base.y), base.y) : this.gy.step(base.y, dt);
     this.floorY = P.position.y;
     const on = this.pony !== null || boat !== null;
     if (on !== this.wasOn) {
@@ -494,6 +500,18 @@ export class KeeperMotion {
       }
       // A nod as the hands go away.
       W.headPitch = -this.rowPitch * 0.55 + 0.1 * smooth(0.45, 0.6, Q.phase) * (1 - smooth(0.7, 0.95, Q.phase)) * clamp(Q.effort * 2);
+      return;
+    }
+    if (P.drum) {
+      // At first she watches her hands; when it goes well she looks up at the others and sways.
+      const { joy } = this.drumming;
+      W.sit = W.hook = 1;
+      W.lw = W.rw = 1;
+      W.curve = 0.16 - 0.08 * joy;
+      W.headPitch = lerp(0.42, 0.02, joy) + 0.05 * joy * Math.cos(this.beats * Math.PI * 2);
+      W.headYaw = lerp(0.3, 0.55 * Math.sin(this.time * 0.5), smooth(0.25, 0.8, joy));
+      W.swing = joy * 0.075 * Math.sin(this.beats * Math.PI);
+      W.twist = -W.swing * 0.6;
       return;
     }
     const wind = st.storm * (1 - st.shelter * 0.8);
@@ -871,6 +889,7 @@ export class KeeperMotion {
     if (N.sit > 0.001) {
       hips.lerp(v2.set(0, SEAT, -0.01), N.sit);
       pitch = lerp(pitch, -0.06, N.sit);
+      roll += N.swing;
     }
     if (N.row > 0.001 && this.boat) {
       // The hands are where the oars are; she leans as far as it takes to have hold of them.
@@ -925,6 +944,7 @@ export class KeeperMotion {
         this.snapW > 0.1 ||
         N.fly > 0.3 ||
         N.swim > 0.3 ||
+        (P.drum ? this.drumming.joy < 0.5 : false) ||
         (P.gesture !== 'none' && P.gesture !== 'pet' && P.gesture !== 'sit'),
     );
     const lw = this.lookW * upright;
@@ -1127,6 +1147,11 @@ export class KeeperMotion {
         if (S === this.catchSide) v6.lerp(v1.set(0.6 * S, 0.5, 0.3), smooth(0, 1, this.catchW));
         H.lerp(v6.sub(v5), N.row);
       }
+      const D = this.drumming;
+      if (D.w > 0.01) {
+        grip(S, S > 0 ? D.L : D.R, v5, qGrip);
+        H.lerp(v5, D.w);
+      }
       const elbowPole = v5.set(S * (0.55 + run * 0.1), -0.55 - N.air * 0.2, -0.75);
       if (N.fly > 0.5) elbowPole.set(S, -0.2, -0.3);
       const lu = this.armU;
@@ -1148,6 +1173,7 @@ export class KeeperMotion {
       if (S < 0) q1.slerp(q4.setFromEuler(e1.set(-0.3, 0, 0)), 0.55 * N.rw * (1 - N.hook));
       if (S > 0 && this.gesture === 'pet') q1.setFromEuler(e1.set(-1.35, -0.2, 0));
       if (N.row > 0.01 && this.boat) q1.slerp(q4.setFromEuler(e1.set(-1.2, 0, 0)).multiply(qHold.setFromAxisAngle(Y, -S * 1.45)), N.row);
+      if (D.w > 0.01) q1.slerp(qGrip, D.w);
       B['hand' + n].quaternion.copy(q3.copy(q2).invert()).multiply(q1);
     }
   }

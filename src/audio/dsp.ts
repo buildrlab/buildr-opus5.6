@@ -518,6 +518,42 @@ export function* whistle(notes: readonly number[], sr: number, rnd: Random, shap
   return normalise([out], 0.7);
 }
 
+/** What a handler whistles to a dog a field away: [starts, lasts, from Hz, to Hz]. Every handler has their own; these are hers. */
+const ORDERS = {
+  // Falling sends him left, rising sends him right.
+  'come by': [[0, 0.27, 2620, 2540], [0.3, 0.42, 1960, 1780]],
+  away: [[0, 0.27, 1800, 1880], [0.3, 0.42, 2420, 2700]],
+  'walk up': [[0, 0.15, 2180, 2240], [0.23, 0.17, 2180, 2260]],
+  // One long note, and down he goes.
+  'lie down': [[0, 0.95, 2360, 2080]],
+  home: [[0, 0.13, 2050, 2050], [0.17, 0.13, 2450, 2450], [0.34, 0.6, 2750, 1850]],
+} as const;
+export type Order = keyof typeof ORDERS;
+export const ORDER_NAMES = Object.keys(ORDERS) as Order[];
+export function* order(kind: Order, sr: number, rnd: Random): Render {
+  const parts = ORDERS[kind], last = parts[parts.length - 1]!;
+  const out = new Float32Array(Math.floor((last[0] + last[1] + 0.12) * sr));
+  const air = new Biquad(sr, 'band', 2200, 7), wobble = new Drift(rnd, 11 / sr);
+  let phase = 0, hz: number = parts[0]![2];
+  for (let i = 0; i < out.length; i++) {
+    const t = i / sr;
+    let k = 0;
+    while (k < parts.length - 1 && t >= parts[k + 1]![0]) k++;
+    const [at, long, from, to] = parts[k]!, u = clamp((t - at) / long, 0, 1);
+    // A long note holds, and lets go at the end.
+    const want = from + (to - from) * (long > 0.5 ? smooth(0.45, 1, u) : u);
+    hz += (want - hz) * (1 - Math.exp(-1 / (sr * 0.009)));
+    const now = hz * cents(wobble.next() * 14);
+    phase += (TAU * now) / sr;
+    if ((i & 31) === 0) air.set(now, 7);
+    const env = smooth(0, 0.016, t - at) * (1 - smooth(long - 0.03, long, t - at));
+    out[i] = env * (Math.sin(phase) + 0.16 * Math.sin(2 * phase) + 0.05 * Math.sin(3 * phase) + 0.45 * air.run(rnd() * 2 - 1));
+    if (i % SLICE === 0) yield;
+  }
+  tail(out, sr * 0.01);
+  return normalise([out], 0.7);
+}
+
 /* ---------- room ---------- */
 
 /** An echo that is half stone tower, half open hillside. */
@@ -725,7 +761,7 @@ const bump = (u: number, attack: number, release: number) => smooth(0, attack, u
 export type Animal =
   | 'bark' | 'yip' | 'whine' | 'howl' | 'pant' | 'gull' | 'gullfar' | 'lark' | 'sheep' | 'lamb' | 'seal' | 'puffin' | 'gannet'
   | 'wader' | 'curlew' | 'dolphin' | 'whale' | 'corncrake' | 'raven' | 'wings'
-  | 'whinny' | 'nicker' | 'snort' | 'huff' | 'stag' | 'deer' | 'goat' | 'fox' | 'eagle' | 'owl' | 'robin' | 'finch' | 'pigeon';
+  | 'whinny' | 'nicker' | 'snort' | 'huff' | 'stag' | 'deer' | 'goat' | 'fox' | 'eagle' | 'owl' | 'whoop' | 'robin' | 'finch' | 'pigeon';
 
 export function* animal(kind: Animal, sr: number, rnd: Random): Render {
   const v = (spread: number) => 1 + (rnd() * 2 - 1) * spread;
@@ -983,6 +1019,19 @@ export function* animal(kind: Animal, sr: number, rnd: Random): Render {
       yield* cry(out, sr, rnd, 0.02, { seconds: 1.15 * v(0.12), rough: 1, breath: 1.3, slope: 0.35, hz: (u) => f * (0.8 + 0.3 * smooth(0, 0.3, u) - 0.12 * u + 0.05 * Math.sin(u * 170)), env: (u) => bump(u, 0.18, 0.22) * (0.7 + 0.3 * u), throat: () => [[2300, 700, 1], [3700, 800, 0.8]] });
       break;
     }
+    case 'whoop': {
+      // Hup! or yeow!, from somebody who has been told to keep it down.
+      const hup = rnd() < 0.5, seconds = (hup ? 0.24 : 0.62) * v(0.12), f = (rnd() < 0.5 ? 175 : 290) * v(0.1);
+      out = make(seconds + 0.25);
+      yield* cry(out, sr, rnd, 0.01, {
+        seconds, rough: 0.12, breath: 0.12, slope: 0.95,
+        hz: (u) => f * (hup ? 1.25 + 0.3 * smooth(0, 0.5, u) - 0.35 * smooth(0.6, 1, u) : 1.2 + 0.75 * smooth(0, 0.35, u) - 0.95 * smooth(0.45, 1, u)),
+        env: (u) => bump(u, hup ? 0.1 : 0.14, hup ? 0.3 : 0.45),
+        throat: (u) => hup ? [[620, 130, 1], [1180, 170, 0.6], [2600, 300, 0.2]]
+          : [[330 + 430 * smooth(0.05, 0.4, u) - 330 * smooth(0.6, 1, u), 130, 1], [2150 - 950 * smooth(0.05, 0.45, u) - 350 * smooth(0.6, 1, u), 190, 0.6], [2800, 320, 0.2]],
+      });
+      break;
+    }
     case 'robin': case 'finch': {
       const robin = kind === 'robin';
       out = make(robin ? 2.8 : 2.3);
@@ -1028,7 +1077,7 @@ export const POOL_NOTE = 86;
 export const LAMP_CATCHES = 0.14;
 
 export type Foley =
-  | 'sand' | 'grass' | 'heather' | 'rock' | 'wood' | 'shingle' | 'water' | 'paw'
+  | 'applause' | 'sand' | 'grass' | 'heather' | 'rock' | 'wood' | 'shingle' | 'water' | 'paw'
   | 'dig' | 'shake' | 'pat' | 'flame-on' | 'flame-off' | 'brazier' | 'lamp' | 'splash' | 'cloth' | 'land' | 'page' | 'click' | 'shard' | 'beam' | 'tide' | 'door'
   | 'drip' | 'weed' | 'pool' | 'timber' | 'whale-fall' | 'flock' | 'ribbons'
   | 'oar' | 'pull' | 'lap'
@@ -1118,6 +1167,16 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
     case 'ash': out = make(0.4); yield* modes(out, sr, [{ hz: 780 * v(0.05), amp: 0.8, decay: 0.06 }, { hz: 1510 * v(0.05), amp: 1, decay: 0.05 }, { hz: 2680 * v(0.05), amp: 0.7, decay: 0.035 }, { hz: 4100, amp: 0.3, decay: 0.02 }], rnd); burst(out, sr, rnd, 0, 2300, 0.6, 0.005, 2.2); thud(out, 0, 190, 0.02, 0.6); break;
     case 'football': out = make(0.4); thud(out, 0, 128 * v(0.08), 0.05, 1); yield* modes(out, sr, [{ hz: 232 * v(0.06), amp: 0.5, decay: 0.16 }, { hz: 415 * v(0.06), amp: 0.22, decay: 0.09 }], rnd); burst(out, sr, rnd, 0, 700, 0.8, 0.008, 0.7); break;
     case 'sliotar': out = make(0.2); thud(out, 0, 290 * v(0.08), 0.016, 0.9); burst(out, sr, rnd, 0, 1050 * v(0.1), 1.2, 0.006, 1); break;
+    case 'applause': {
+      // Six pairs of hands, each at its own speed, stopping one by one.
+      out = make(3);
+      for (let who = 0; who < 6; who++) {
+        const gap = 0.19 + 0.07 * rnd(), hz = 1250 * v(0.25), until = 1.5 + 1.2 * rnd();
+        for (let t = 0.02 + 0.3 * rnd(); t < until; t += gap * v(0.08)) { const a = v(0.3) * (1 - (0.55 * t) / until); burst(out, sr, rnd, t, hz * v(0.05), 1.1, 0.007, 1.4 * a); burst(out, sr, rnd, t + 0.005, hz * 1.8, 0.8, 0.006, 0.8 * a); }
+        yield;
+      }
+      break;
+    }
     case 'hands': out = make(0.3); burst(out, sr, rnd, 0, 880 * v(0.12), 0.7, 0.012, 1.6); burst(out, sr, rnd, 0.018, 1300, 0.7, 0.01, 0.8); thud(out, 0, 150, 0.02, 0.6); break;
     case 'post': out = make(2.6); yield* modes(out, sr, [{ hz: 268, amp: 0.8, decay: 1.9 }, { hz: 271.5, amp: 0.5, decay: 1.7 }, { hz: 739, amp: 1, decay: 1.3 }, { hz: 1448, amp: 0.7, decay: 0.8 }, { hz: 2394, amp: 0.45, decay: 0.45 }, { hz: 3575, amp: 0.25, decay: 0.25 }], rnd); burst(out, sr, rnd, 0, 1500, 0.7, 0.006, 1.6); thud(out, 0, 120, 0.03, 0.8); break;
     case 'net': out = make(0.9); yield* swell(out, 0, 0.5, 700, 3800, 0.5, 1.4, 0.4); grains(out, 40, 0.02, 0.5, 1800, 5200, 2, 0.4, 0.003); thud(out, 0.02, 95, 0.05, 0.5); break;

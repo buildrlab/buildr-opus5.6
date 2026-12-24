@@ -33,3 +33,6 @@ Damien asked on 24 December 2026 for 25 rounds. In each one the game is played, 
 | 27 | A long, lovely strand with nothing to do on it. | A pony race against three riders, round two flags. Gallop until its wind is nearly gone, ease off, and look for the hard wet sand. Your best time is kept for each island. |
 | 28 | Someone following the story would never hear of the race or the pitch. | The pause menu takes you off to any of them once a light is lit, and brings you back to where you were. The race is on the chart. |
 | 29 | All that rain and sudden sun, and never a rainbow. | A rainbow stands opposite the sun when a storm goes over, and a second one, fainter, outside it. |
+| 30 | Bosun is a sheepdog with no sheep. | A sheepdog trial. Whistle him out round five ewes, bring them through two gates and shut them in the pen, for a score out of 100. |
+| 31 | You could listen to the band, but not join it. | Take the bodhrán. The ring goes round once a bar, you say "rashers and sausages" and strike, and the others come in as you find the beat. Jig, reel, polka or hornpipe. |
+| 32 | Everyone stared. | Lids, blinks and glances for her, the band and the riders. The pony race has a finish you can hear, and Bosun's lamp no longer lights his whole head. |

@@ -221,6 +221,7 @@ class Race implements Sport {
     this.finished = this.rivals.filter((r) => r.time > 0).length + 1;
     this.phase = 'home';
     this.t = 0;
+    this.ctx.events.emit('race:finish', { position: this.deps.state.player.position, won: this.finished === 1 });
     let best = Infinity;
     try {
       best = Number(localStorage.getItem(KEY + this.ctx.seed)) || Infinity;

@@ -96,10 +96,24 @@ export interface PlayerState {
   shield: number;
   /** What she is doing with a ball. Set by the pitch, drawn by the life module. */
   play?: Play | null;
+  /** The bodhrán, while she sits in with the band. Set by src/bodhran, drawn by the life module. */
+  drum?: Drumming | null;
   /** True while the player holds up the camera. */
   camera?: boolean;
   /** The currach, while she is out in it. `position` is then the boat's. */
   boat?: Afloat | null;
+}
+
+export interface Drumming {
+  /** Top of her stool, 0.45 m above the ground. She faces the player's yaw. */
+  seat: THREE.Vector3;
+  /** Goes up by one at each stroke. The sound is already out, so the stick lands now. */
+  strokes: number;
+  /** 1 down, 2 up. */
+  stick: 1 | 2;
+  force: number;
+  /** How well it is going, 0..1. */
+  joy: number;
 }
 
 /** The currach under her. Everything but `position` and `quaternion` is in the boat's own frame: +Z the bow, Y up, 0 the waterline. */
@@ -173,6 +187,8 @@ export interface GameEvents {
   'place:named': { position: THREE.Vector3 };
   /** The shutter. `kind` is the animal that went into the album, if any; `first` when its page was empty. */
   'photo:taken': { kind: SightKind | null; first: boolean };
+  /** She crosses the line at the end of the pony race. */
+  'race:finish': { position: THREE.Vector3; won: boolean };
   /** A shepherd's whistle from the handler. */
   'trial:whistle': { command: 'come by' | 'away' | 'walk up' | 'lie down' | 'home'; position: THREE.Vector3 };
   /** The background session starts a tune, such as The Kesh, a jig. */
@@ -488,6 +504,8 @@ export interface Story {
   boat?: BoatWords;
   /** The race on the strand: at the line, and coming home first or not. */
   race?: { ready: StoryLine[]; won: StoryLine[]; lost: StoryLine[] };
+  /** The sheepdog trial: all five in the pen, or the time gone. */
+  trial?: { penned: StoryLine[]; late: StoryLine[] };
   /** The four-note tune as stone indexes, for this seed. */
   tune(rng: Rng): number[];
   /** Short lines for the end card. */

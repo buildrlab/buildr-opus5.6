@@ -1,0 +1,66 @@
+/* The sheepdog trial. Sits in #ui, so it shares its type, colours and safe edges. */
+.trial { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0.4s; }
+.trial.on { opacity: 1; visibility: visible; }
+/* Captions clear the orders. */
+#ui.sport:not(#_):has(.trial.on) .low { top: auto; bottom: calc(var(--safe) + 104px); }
+#ui:has(.trial.on) .t-use { display: none; }
+#ui:has(.trial.on) .tune { bottom: auto; top: calc(var(--safe) + 62px); }
+.trial p { margin: 0; }
+#ui:has(.layer.on) .trial, .photographing .trial { visibility: hidden; }
+.t-top { position: absolute; top: calc(var(--safe) - 2px); left: 50%; translate: -50% 0; width: min(620px, 100% - 32px); display: grid; justify-items: center; text-align: center; text-shadow: 0 1px 3px #000c, 0 0 14px #000b; }
+.t-part { font: italic 20px/1.2 'Fell', Georgia, serif; }
+.t-clock { font: 500 54px/1 'Alegreya Sans', sans-serif; font-variant-numeric: lining-nums tabular-nums; }
+.t-clock.late { color: #ffb08a; }
+.t-points { font-size: 18px; font-variant-numeric: lining-nums tabular-nums; }
+.t-ease { position: absolute; top: var(--safe); left: var(--safe); display: grid; gap: 5px; font-size: 16px; text-shadow: 0 1px 5px #000c; }
+.t-ease div { width: 112px; height: 9px; padding: 2px; border: 1px solid rgb(235 230 214 / 0.6); border-radius: 6px; background: rgb(7 20 25 / 0.55); }
+.t-ease i { display: block; height: 100%; border-radius: 4px; background: #cfe8b0; transform-origin: left; transform: scaleX(0); transition: background 0.2s; }
+.t-ease.hot i { background: #ff7a4a; }
+.t-shout { position: absolute; top: 34vh; left: 0; right: 0; text-align: center; font: italic clamp(32px, 5.2vw, 66px)/1.1 'Fell', Georgia, serif; text-shadow: 0 2px 22px #000a, 0 0 3px #0008; opacity: 0; transition: opacity 0.4s; }
+.t-shout.on { opacity: 1; animation: t-shout 0.45s cubic-bezier(0.2, 1.3, 0.4, 1); }
+.t-shout.poor { color: #ffd2b8; }
+@keyframes t-shout { from { opacity: 0; scale: 0.75; } }
+.t-foot { position: absolute; left: 0; right: 0; bottom: var(--safe); display: grid; justify-items: center; gap: 11px; padding-inline: var(--safe); }
+.trial .t-tip { margin-top: 9px; font-size: 18px; text-align: center; text-wrap: balance; padding: 6px 15px; border-radius: 3px; background: rgb(7 20 25 / 0.62); }
+.t-tip:empty { display: none; }
+.t-orders { display: flex; gap: 8px; pointer-events: auto; }
+.t-order { display: grid; grid-template-columns: auto auto; align-items: center; gap: 2px 9px; min-width: 116px; padding: 8px 13px; touch-action: manipulation; }
+.t-order i { grid-row: 1 / 3; width: 30px; height: 30px; transition: transform 0.2s; }
+.t-order.down i { transform: rotate(180deg); }
+.t-order svg { width: 100%; height: 100%; fill: var(--lamp); }
+.t-order b { font-weight: 500; text-align: left; }
+.t-order kbd { justify-self: start; }
+.t-order.now { background: var(--lamp); border-color: var(--lamp); color: #24170a; }
+.t-order.now svg { fill: #24170a; }
+.t-order.now kbd { color: #24170a; border-color: rgb(36 23 10 / 0.5); background: none; }
+.t-leave { position: absolute; right: var(--safe); bottom: 0; pointer-events: auto; }
+.t-card { display: none; position: absolute; top: 50%; left: 24%; translate: -50% -50%; padding: 20px 30px 22px; border-radius: 4px; background: rgb(7 20 25 / 0.86); text-align: center; pointer-events: auto; }
+.trial.over .t-card { display: block; }
+.trial.over :is(.t-orders, .t-tip, .t-ease) { display: none; }
+.t-card table { margin: 0 auto 10px; border-collapse: collapse; font-size: 20px; font-variant-numeric: lining-nums tabular-nums; }
+.t-card th { font-weight: 400; text-align: left; padding: 2px 34px 2px 0; }
+.t-card td { text-align: right; font-weight: 500; }
+.t-card .of { padding-left: 8px; font-weight: 400; font-size: 16px; opacity: 0.75; }
+.t-card .sum > * { border-top: 1px solid rgb(235 230 214 / 0.4); padding-top: 7px; font-size: 26px; }
+.t-card .sum .of { font-size: 16px; }
+.t-card button { margin-top: 14px; }
+[data-device='touch'] :is(.t-order, .t-leave, .t-card) kbd { display: none; }
+@media (max-width: 700px) {
+  .t-card { left: 50%; width: max-content; }
+  .t-clock { font-size: 42px; }
+  .trial .t-tip { margin-top: 20px; font-size: 16px; }
+  .t-orders { width: 100%; gap: 6px; }
+  .t-order { flex: 1; min-width: 0; grid-template-columns: 1fr; justify-items: center; padding: 8px 4px; font-size: 15px; }
+  .t-order i { grid-row: auto; width: 24px; height: 24px; }
+  .t-order kbd { display: none; }
+  .t-leave { bottom: auto; top: calc(-100vh + var(--safe) * 2 + 122px); }
+}
+@media (max-height: 480px) {
+  .t-clock { font-size: 34px; }
+  .t-part { display: none; }
+  
+  .trial .t-tip { margin-top: 3px; font-size: 15px; padding: 3px 11px; }
+  .t-card { padding: 10px 24px 12px; }
+  .t-card table { font-size: 16px; margin-bottom: 4px; }
+}
+@media (prefers-reduced-motion: reduce) { .t-shout.on { animation: none; } }

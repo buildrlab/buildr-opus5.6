@@ -9,7 +9,8 @@ import {
   PARTS, arrival, comingHome, crossing, gathering, landing, lastRound, listening, recognised, remembering, round, soar,
   type Instrument, type Note, type Part, type Piece, type Player,
 } from './score';
-import { TUNES, playSet, type Band, type Kind } from './trad';
+import type { GuestKind, Sitting } from './guest';
+import { TIME, TUNES, lilt, playSet, type Band, type Kind } from './trad';
 
 /** How each player sits in the mix. `tail` is how long the sound takes to leave when the note
  * stops; `early` makes up for how slowly bows and voices begin. */
@@ -56,6 +57,9 @@ export type Players = Partial<Record<(typeof FIVE)[number], { x: number; z: numb
 /** What the title plays, in turn: old ones that people know. */
 const TITLE_SETS = [['The Kesh', 'The Swallowtail'], ['Drowsy Maggie', 'The Wind that Shakes the Barley'], ['The Breeches Full of Stitches'], ['The Harvest Home']] as const;
 const YARD_SETS: readonly Kind[] = ['jig', 'reel', 'polka', 'air', 'hornpipe', 'reel', 'jig', 'air', 'polka'];
+
+/** Slower than they'd go by themselves. They are being kind. */
+const GUEST_PACE: Record<GuestKind, number> = { jig: 0.82, reel: 0.8, polka: 0.86, hornpipe: 0.88 };
 
 export class Music {
   private seats = new Map<Seat, { bus: GainNode; send: GainNode; pan: StereoPannerNode }>();
@@ -246,6 +250,63 @@ export class Music {
     this.yardTake = this.take;
   }
 
+  /* ---------- somebody new on the drum ---------- */
+
+  private guest: { take?: Take; drive: number; players: number; decide: number; phrase: number; seat: { x: number; z: number } | null } | undefined;
+
+  /** The pub's own four, and a drum in somebody else's hands. */
+  guestSet(kind: GuestKind): Sitting | null {
+    const all: Instrument[] = ['fiddle', 'flute', 'concertina', 'pipes'];
+    if (this.busy || !all.every((p) => this.bank.note(p, 74)) || !this.bank.get('bodhran3')) return null;
+    this.guest ??= { drive: 0, players: 1, decide: 0, phrase: 0, seat: null };
+    const { guest } = this;
+    const now = this.mixer.ac.currentTime;
+    this.fade(0.8);
+    const n = this.guestSets++;
+    const melody = all.map((_, i) => all[(i + n) % all.length]!);
+    const tunes = this.tunes(kind, kind === 'jig' || kind === 'reel' ? 2 : 1);
+    const piece = playSet(tunes, { band: { melody, drum: false, strings: false, harp: false, drones: true, reeds: false }, times: tunes.length > 1 ? 1 : 2, pace: GUEST_PACE[kind], guest: true }, this.rng);
+    this.begin(piece, now + 1.1);
+    Object.assign(guest, { take: this.take, players: 1, decide: 0, phrase: TIME[kind].bar * 4 });
+    this.yardTake = this.take;
+    this.guestOrder = melody;
+    const width = TIME[kind].bar, downs = piece.pulses!.filter((p) => p.beat === 0);
+    return { kind, tunes: tunes.map((t) => t.name), width, second: 60 / piece.bpm, place: (u) => lilt(kind, u), from: width * 2, to: downs[downs.length - 1]!.at };
+  }
+  private guestOrder: Instrument[] = [];
+  private guestSets = 0;
+
+  guestStop() {
+    if (!this.guest) return;
+    if (this.take && this.take === this.guest.take) { this.fade(2.5); this.rest = this.mixer.ac.currentTime + 4; }
+    this.guest = undefined;
+  }
+
+  set guestSeat(at: { x: number; z: number } | null) { if (at) this.guest ??= { drive: 0, players: 1, decide: 0, phrase: 0, seat: null }; if (this.guest) this.guest.seat = at; }
+  get guestPlayers() { return this.guest?.players ?? 0; }
+  set guestDrive(v: number) { if (this.guest) this.guest.drive = v; }
+  get guestDrive() { return this.guest?.drive ?? 0; }
+
+  /** Beats into her set at this moment on the audio clock, or null. */
+  guestBeat(at: number): number | null {
+    const t = this.guest?.take;
+    if (!t || t !== this.take) return null;
+    // Coming back from a pause, the music has not moved yet but the clock has.
+    const missed = Math.max(0, this.mixer.ac.currentTime - this.before - 0.3);
+    return (at - missed - t.start) / t.beat;
+  }
+
+  /** Whether this note is heard: players come in and go out at the end of a line, never in the middle of one. */
+  private guestHears(n: Note): boolean {
+    const g = this.guest!;
+    while (n.at >= g.decide - 0.5) {
+      if (g.decide > 0) g.players = Math.max(1, Math.min(4, Math.floor(1 + g.drive * 3.6)));
+      g.decide = g.decide ? g.decide + g.phrase : g.phrase * 1.5;
+    }
+    const i = this.guestOrder.indexOf(n.part === 'drones' ? 'pipes' : n.part);
+    return i < g.players;
+  }
+
   private feel(state: GameState) {
     const p = state.player.position;
     const pitch = this.sites?.pitch;
@@ -356,6 +417,7 @@ export class Music {
     // Too far down the road to hear them any more.
     if (this.indoors && this.indoors === this.take && this.pubAt > 75 || this.yard && this.yardTake && this.yardTake === this.take && this.yardAt > 95) { this.fade(3); this.rest = now + 3; }
     this.matchFor = this.mood === 'match' || this.mood === 'pub' || this.mood === 'yard' || this.mood === 'sea' ? this.matchFor + dt : 0;
+    if (this.guest) return;
     if (this.matchFor < 1.5 || this.busy || this.quiet || this.galloping || this.flying) return;
     const kind = this.take?.piece.session;
     if (this.mood === 'sea' && this.take ? kind === 'row' : this.mood === 'yard' && this.take ? this.take === this.yardTake : this.mood === 'pub' && this.take ? this.take === this.indoors : this.take ? kind && kind !== 'air' : now < this.rest && this.rest - now < 4) return;
@@ -624,14 +686,14 @@ export class Music {
       if (title && session && now >= t.start + title.at * t.beat) { t.named++; this.events.emit('music:tune', { name: title.name, kind: session === 'row' ? 'rowing song' : session }); }
       const { pulses } = t.piece;
       if (t === this.yardTake && pulses) {
-        for (let p = pulses[t.pulse]; p && now >= t.start + p.at * t.beat; p = pulses[++t.pulse]) this.events.emit('music:beat', { bar: p.bar, beat: p.beat, strength: p.strength, playing: p.playing });
+        for (let p = pulses[t.pulse]; p && now >= t.start + p.at * t.beat; p = pulses[++t.pulse]) this.events.emit('music:beat', { bar: p.bar, beat: p.beat, strength: p.strength, playing: t === this.guest?.take ? p.playing.filter((who) => this.guestOrder.indexOf(who) < this.guest!.players) : p.playing });
       }
       while (t.next < notes.length) {
         const n = notes[t.next]!;
         const at = t.start + n.at * t.beat;
         if (at > now + LOOKAHEAD) break;
         t.next++;
-        if (at < now - 0.2) continue;
+        if (at < now - 0.2 || (t === this.guest?.take && !this.guestHears(n))) continue;
         const early = n.part in SEATS ? SEATS[n.part as Seat].early : 0;
         this.strike(n, Math.max(now + 0.005, at - early + (n.at === 0 ? 0 : (this.rng() - 0.4) * 0.018)), t.beat);
       }
@@ -646,7 +708,7 @@ export class Music {
       // One glass, very quietly, on the note the tune stopped on.
       if (now > this.nudgeAt) { this.nudgeAt = now + 9; this.strike({ at: 0, part: 'glass', midi: 88, length: 3, force: 0.32 }, now + 0.02, 1); }
     } else if (this.holding && !this.quiet) { if (now > this.rest) this.begin(listening(this.parts(), this.rng), now + 0.1); }
-    else if (now > this.rest && !this.quiet && !state.title && this.phase !== 'answered' && (this.turn > 0 || now > 8 || this.bank.note('cello', 50))) this.begin(this.choose(), now + 0.1);
+    else if (now > this.rest && !this.quiet && !state.title && !this.guest && this.phase !== 'answered' && (this.turn > 0 || now > 8 || this.bank.note('cello', 50))) this.begin(this.choose(), now + 0.1);
   }
 
   /** Ten times a second: lean toward the lighthouse you are standing at, and make room for the stones. */
@@ -676,13 +738,13 @@ export class Music {
       const site = i < 0 ? undefined : sites?.lighthouses[i];
       const near = site && !this.busy ? Math.max(0, 1 - this.mixer.distance(site.lamp) / 130) * state.lights[LIGHT_IDS[i]!].lit : 0;
       const heard = !this.only || this.only === name ? 1 : 0;
-      const chair = outside ? this.yard?.seats[name] : undefined;
+      const chair = name === 'bodhran' && this.guest?.seat ? this.guest.seat : outside ? this.yard?.seats[name] : undefined;
       if (chair) {
         // Out in the open, each of them is heard from where they sit.
         const { at } = this.mixer;
         const d = Math.hypot(chair.x - at.x, chair.z - at.z);
         seat.pan.pan.setTargetAtTime(this.mixer.side(chair.x - at.x, chair.z - at.z) * 0.75, time, 0.2);
-        seat.bus.gain.setTargetAtTime((SEATS[name].gain * 1.7) / (1 + (Math.max(0, d - 5) / 20) ** 2), time, 0.3);
+        seat.bus.gain.setTargetAtTime((SEATS[name].gain * (!this.guest ? 1.7 : name === 'bodhran' ? 1.9 : 1.05)) / (1 + (Math.max(0, d - 5) / 20) ** 2), time, 0.3);
         continue;
       }
       seat.pan.pan.setTargetAtTime(SEATS[name].pan * (1 - Math.abs(lean)) + lean * 0.7, time, 0.3);

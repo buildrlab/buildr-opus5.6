@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Rig, clamp } from '../rig';
 import { mirror, sculpt, smoothWeights, toGeometry, type Prim, type Sculpt, type V3 } from '../sculpt';
 import { settle, steady } from '../steady';
+import { Gaze, makeLids } from './eyes';
 import { growHair, type Hair, type HairLook } from './dress';
 import { KEEPER_BONES, makeFace, makeFingers, type FaceLook } from './model';
 
@@ -31,8 +32,7 @@ export interface Folk {
   root: THREE.Group;
   rig: Rig;
   hair: Hair;
-  /** Squash upright to blink. */
-  eyes: THREE.Mesh;
+  gaze: Gaze;
 }
 
 const TAGS = ['body', 'sleeve', 'collar', 'skin', 'scalp', 'leg', 'sock', 'boot'] as const;
@@ -308,7 +308,7 @@ export function makeFolk(
   // Parts are made with their own materials, then baked together and thrown away.
   const scrap: { dispose(): void }[] = [];
   const temp = <T extends { dispose(): void }>(t: T) => (scrap.push(t), t);
-  const { face, eyes } = makeFace(temp, quality, look.face);
+  const { face, eyes, pupils } = makeFace(temp, quality, look.face);
   if (look.cap !== undefined) face.add(flatCap(temp, look.cap));
   if (look.bun) {
     const m = temp(new THREE.MeshStandardMaterial({ color: look.hair.mid }));
@@ -317,10 +317,16 @@ export function makeFolk(
     bun.position.set(0, 0.062, -0.152);
     face.add(bun);
   }
-  const eyeMesh = new THREE.Mesh(keep(bake(eyes)), mats.eyes);
+  // The irises move in the white and the lids move over both, so each is its own piece.
+  const irises = new THREE.Group();
+  face.add(irises);
+  face.updateMatrixWorld(true);
+  for (const p of pupils) irises.attach(p);
+  const iris = new THREE.Mesh(keep(bake(irises)), mats.eyes);
+  face.remove(irises);
+  const lids = new THREE.Mesh(keep(makeLids(look.face.skin)), mats.face);
   const head = new THREE.Group();
-  head.add(new THREE.Mesh(keep(bake(face, eyes)), mats.face), eyeMesh);
-  eyeMesh.position.copy(eyes.position);
+  head.add(new THREE.Mesh(keep(bake(face)), mats.face), iris, lids);
   hang('head', head, 0, 1.575, 0.034);
   const skinM = temp(new THREE.MeshStandardMaterial({ color: look.face.skin }));
   for (const e of [1, -1] as const) hang(e > 0 ? 'handL' : 'handR', new THREE.Mesh(keep(bake(makeFingers(temp, skinM, e))), mats.skin));
@@ -334,7 +340,7 @@ export function makeFolk(
   root.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = quality !== 'low';
   });
-  return { root, rig, hair, eyes: eyeMesh };
+  return { root, rig, hair, gaze: new Gaze([iris], lids) };
 }
 
 /** A tweed cap: a flat crown pulled forward over a stiff peak. In the face's own space. */

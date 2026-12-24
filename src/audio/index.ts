@@ -2,6 +2,7 @@ import type { Audio, Ctx, GameEvents, GameState, Surface } from '../core/types';
 import { story } from '../story';
 import { Ambience } from './ambience';
 import { Bank } from './bank';
+import { offerDesk } from './guest';
 import { Mixer } from './mixer';
 import { Music } from './music';
 import { Nearby } from './nearby';
@@ -44,6 +45,19 @@ const CALLS: Record<string, { key: string; gain: number; reach: number; room?: n
 
 const STEP_GAIN: Record<Surface, number> = { sand: 0.2, grass: 0.19, heather: 0.19, rock: 0.2, wood: 0.24, shingle: 0.24, water: 0.24 };
 const DOG_STRIDE = 0.42;
+
+/** What is coming out of the speakers at `when`, on the audio clock. Sound leaves later than it is asked for, by far more on some headphones. */
+function heard(ac: BaseAudioContext, when: number): number {
+  const since = (when - performance.now()) / 1000;
+  if (!(ac instanceof AudioContext)) return ac.currentTime + since;
+  const stamp = ac.getOutputTimestamp?.();
+  if (stamp?.contextTime && stamp.performanceTime) {
+    const t = stamp.contextTime + (when - stamp.performanceTime) / 1000;
+    // Some browsers report nonsense just after waking up.
+    if (Math.abs(t - ac.currentTime) < 0.6) return t;
+  }
+  return ac.currentTime + since - (ac.outputLatency || ac.baseLatency || 0);
+}
 
 /** Makes no sound until start(). `offline` renders the same thing to a buffer, for checking. */
 export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready(): boolean; solo(part?: string): void } {
@@ -103,7 +117,23 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     events.on('pony:mount', () => desk?.saddle.mount()),
     events.on('pony:dismount', () => desk?.saddle.dismount()),
     events.on('pony:jump', () => desk?.saddle.jump()),
-    events.on('pony:step', (e) => desk?.saddle.step(e.surface, e.speed)),
+    events.on('pony:step', (e) => {
+      const me = last?.player;
+      if (me?.riding && Math.hypot(e.position.x - me.position.x, e.position.z - me.position.z) < 2.2) desk?.saddle.step(e.surface, e.speed);
+      else desk?.saddle.other(e.position, e.surface, e.speed);
+    }),
+    // It goes out over the field, and a little of it comes back.
+    events.on('trial:whistle', ({ command }) => {
+      play(`order-${command}`, 0.13, { rate: vary(0.012), room: 0.35 });
+      play(`order-${command}`, 0.018, { delay: 0.46, room: 0.9, lowpass: 2600, pan: 0.4 });
+    }),
+    events.on('race:finish', ({ position, won }) => {
+      play('applause', won ? 0.4 : 0.26, { room: 0.35, rate: vary(0.04) });
+      if (won) play('applause', 0.28, { room: 0.35, delay: 0.7, rate: 0.93, pan: -0.4 });
+      for (let i = 0; i < (won ? 4 : 1); i++) play('whoop', (won ? 0.2 : 0.13) * vary(0.2), { delay: 0.1 + 0.45 * i * vary(0.3), pan: (rng() - 0.5) * 1.4, room: 0.45, rate: vary(0.12) });
+      place('gull', position, 0.24, 30, 0.5, vary(0.05), 0.5);
+      if (won) desk?.music.onScore('goal');
+    }),
     events.on('player:glide', (e) => {
       const p = last?.player.position;
       if (p) desk?.music.onGlide(e.on, p.y - Math.max(last!.tide, world?.heightAt(p.x, p.z) ?? 0));
@@ -178,6 +208,20 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     };
     mixer.volume(...volume);
     mixer.duck.gain.value = 1 - ducked;
+    const { music } = desk;
+    offerDesk(events, {
+      ready: () => !!bank.get('bodhran3') && !!bank.note('pipes', 74),
+      play: (kind) => music.guestSet(kind),
+      clock: (when = performance.now()) => music.guestBeat(heard(ac, when)),
+      hit(stick, force) { music.strike({ at: 0, part: 'bodhran', midi: stick, length: 1, force }, ac.currentTime, 1); },
+      get drive() { return music.guestDrive; },
+      set drive(v) { music.guestDrive = v; },
+      get players() { return music.guestPlayers; },
+      seat(at) { music.guestSeat = at; },
+      whoop(size) { play('whoop', (0.1 + 0.12 * size) * vary(0.2), { pan: (rng() - 0.5) * 1.2, room: 0.4, rate: vary(0.08), delay: 0.12 * rng() }); },
+      applaud(size) { play('applause', 0.34 * size, { room: 0.25 }); },
+      stop() { music.guestStop(); },
+    });
     waitingBraziers.forEach((i) => desk!.ambience.braziers(i));
     ctx.camera.updateMatrixWorld();
     mixer.listen(ctx.camera);

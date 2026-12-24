@@ -1,0 +1,368 @@
+/** The sheepdog trial: Bosun, five sheep, two gates and a pen. The core hands over the player and the camera while `active`. */
+import * as THREE from 'three';
+import type { Input } from '../core/input';
+import { clamp, damp, lerp } from '../core/math';
+import type { Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World } from '../core/types';
+import { GATES, HOLD, PEN, penGate } from './course';
+import { Field, Frame, findField } from './field';
+import { Flock, Work, type Dog, type Order } from './flock';
+import { Hud, type Ask } from './hud';
+import { Judge, best, keepBest, type Part } from './score';
+
+export interface Deps {
+  state: GameState;
+  world: World;
+  life: Life;
+  /** The element the on-screen score goes in. */
+  screen: HTMLElement;
+  /** Her own words when they are penned, and when the time runs out. */
+  say?: (lines: StoryLine[]) => void;
+  words?: { penned: StoryLine[]; late: StoryLine[] };
+}
+const TIPS: Record<Part, string> = {
+  outrun: 'Send Bosun out round the sheep, left or right. He will lie down behind them.',
+  lift: 'Now walk him up, and they will come to you.',
+  fetch: 'Sheep go away from the dog. Swing him left to turn them right, and bring them through the flags.',
+  drive: 'Turn them, and take them out through the second gate.',
+  pen: 'Last of all, the pen. She has the gate: bring them in quietly.',
+  time: '',
+};
+
+const v = new THREE.Vector3();
+const v2 = new THREE.Vector3();
+
+/** Null when the island has no field fit for it. */
+export function create(ctx: Ctx, deps: Deps): Pastime | null {
+  const frame = findField(deps.world);
+  if (!frame || !deps.life.flock) return null;
+  const sport = new Trials(ctx, deps, frame);
+  const { x, z } = sport.post;
+  return { id: 'trial', label: 'the sheepdog trial', sport, position: sport.post, radius: 5, start: { x, z, yaw: frame.yaw }, hour: 0.36 };
+}
+
+class Trials implements Sport {
+  readonly object: THREE.Group;
+  readonly colliders: Collider[];
+  /** Where she stands: the prompt is here too. */
+  readonly post: THREE.Vector3;
+  active = false;
+
+  private field: Field;
+  private hud: Hud;
+  private flock: Flock;
+  private work = new Work();
+  private judge = new Judge();
+  private rng: () => number;
+  private phase: 'ready' | 'run' | 'shut' | 'over' = 'ready';
+  private since = 0;
+  private dog: Dog = { x: 0, z: 0, vx: 0, vz: 0 };
+  private dogWas = new THREE.Vector3();
+  private her = { x: 0, z: 0 };
+  private cmd = { do: 'herd' as const, at: new THREE.Vector3(), eye: new THREE.Vector3(), pace: 0 };
+  private left: Order = 'come by';
+  private right: Order = 'away';
+  private blow = 0;
+  private warned = 0;
+  private camAt = new THREE.Vector3();
+  private camTo = new THREE.Vector3();
+  private camFov = 45;
+  private camNew = true;
+  private near = false;
+
+  constructor(
+    private ctx: Ctx,
+    private deps: Deps,
+    private frame: Frame,
+  ) {
+    this.rng = ctx.rng('trial');
+    this.flock = new Flock(this.rng);
+    this.field = new Field(deps.world, frame, ctx.rng('trial-wood'), ctx.quality !== 'low');
+    this.object = this.field.object;
+    this.colliders = this.field.colliders;
+    this.hud = new Hud(deps.screen);
+    this.post = this.field.ground(0, 0, new THREE.Vector3());
+  }
+
+  prompt(position: THREE.Vector3): string | null {
+    return position.distanceTo(this.post) < 4.5 ? 'Run the sheepdog trial' : null;
+  }
+  use(): void {
+    this.enter();
+  }
+  begin(): void {
+    this.enter();
+  }
+
+  private enter(): void {
+    this.active = true;
+    this.hud.show(true);
+    this.reset();
+  }
+
+  private reset(): void {
+    this.flock = new Flock(this.rng);
+    this.work = new Work();
+    this.judge = new Judge();
+    this.phase = 'ready';
+    this.since = 0;
+    this.warned = 0;
+    this.camNew = true;
+    this.her.x = this.her.z = 0;
+    const p = this.deps.state.player;
+    p.position.copy(this.post);
+    p.velocity.set(0, 0, 0);
+    p.yaw = this.frame.yaw;
+    p.gesture = 'none';
+    // Bosun beside her, down and waiting.
+    this.field.ground(-1.5, 0.9, v);
+    if (this.deps.state.dog.position.distanceTo(v) > 9) this.deps.life.placeDog(v, this.frame.yaw);
+    this.field.swing(1);
+    this.field.next(0);
+    this.hud.card(null);
+    this.hud.tip(TIPS.outrun);
+    this.see();
+    this.cmd.at.copy(v);
+    this.cmd.pace = 0;
+    this.deps.life.command(this.cmd);
+  }
+
+  stop(): void {
+    if (!this.active) return;
+    this.active = false;
+    this.hud.show(false);
+    const p = this.deps.state.player;
+    p.velocity.set(0, 0, 0);
+    p.gesture = 'none';
+    this.field.next(-1);
+    this.whistle('home');
+    this.deps.life.command({ do: 'follow' });
+  }
+
+  private whistle(command: Order | 'home'): void {
+    this.ctx.events.emit('trial:whistle', { command, position: this.deps.state.player.position });
+    this.blow = 0.75;
+  }
+
+  private order(o: Order): void {
+    this.work.give(o, this.judge.part === 'outrun');
+    this.whistle(o);
+    if (this.phase === 'ready') this.phase = 'run';
+  }
+
+  /** Bosun as he really is, in the field's frame. */
+  private see(dt = 0): void {
+    const p = this.deps.state.dog.position;
+    this.frame.local(p, this.dog);
+    if (dt > 0) {
+      const k = 1 - Math.exp(-10 * dt);
+      const vx = this.dog.vx;
+      const vz = this.dog.vz;
+      this.frame.turn(clamp((p.x - this.dogWas.x) / dt, -14, 14), clamp((p.z - this.dogWas.z) / dt, -14, 14), this.dog);
+      this.dog.vx = lerp(vx, this.dog.vx, k);
+      this.dog.vz = lerp(vz, this.dog.vz, k);
+    } else this.dog.vx = this.dog.vz = 0;
+    this.dogWas.copy(p);
+  }
+
+  play(dt: number, input: Input): void {
+    this.since += dt;
+    const ask = this.hud.ask(input);
+    for (const a of ['jump', 'whistle'] as const) input.take(a);
+    if (ask === 'leave') return this.stop();
+    this.flanks();
+    if (this.phase === 'over') {
+      if (ask === 'again' && this.since > 0.6) this.reset();
+    } else if (this.phase !== 'shut') this.obey(ask);
+
+    if (this.phase === 'run') this.running(dt);
+    if (this.phase === 'shut') this.shutting();
+    this.stand(dt);
+    this.hud.state(this.judge.part, this.judge.left, this.judge.total, this.flock.fear);
+    this.hud.orders(this.work.order, this.left, this.right, this.arrow(this.left), this.arrow(this.right));
+  }
+
+  private obey(ask: Ask | null): void {
+    const o: Order | null =
+      ask === 'left' ? this.left : ask === 'right' ? this.right : ask === 'up' ? 'walk up' : ask === 'down' ? 'lie down' : null;
+    if (!o) return;
+    // Straight at them from the post is no way to begin.
+    if (this.phase === 'ready' && (o === 'walk up' || o === 'lie down')) this.hud.say('Round them first', false, 1.4);
+    else this.order(o);
+  }
+
+  /** Left and right are as she sees them, so which order each one is depends on where he stands. */
+  private flanks(): void {
+    const c = Math.cos(Math.atan2(this.dog.x - this.flock.x, this.dog.z - this.flock.z));
+    const turning = this.work.order === 'come by' || this.work.order === 'away';
+    if (Math.abs(c) < (turning ? 0.35 : 0.1)) return;
+    this.left = c < 0 ? 'come by' : 'away';
+    this.right = c < 0 ? 'away' : 'come by';
+  }
+  /** Which way an order would take him, on the screen, from straight up. */
+  private arrow(o: Order): number {
+    const at = Math.atan2(this.dog.x - this.flock.x, this.dog.z - this.flock.z);
+    const s = o === 'come by' ? 1 : -1;
+    return Math.atan2(Math.cos(at) * s, Math.sin(at) * s);
+  }
+
+  private running(dt: number): void {
+    const { judge, flock } = this;
+    const news = judge.watch(dt, flock, this.dog, this.behind);
+    this.behind = false;
+    if (news) {
+      if (news === 'behind') this.hud.say('He is behind them');
+      if (news === 'gate') this.hud.say(judge.part === 'drive' ? 'Through the first gate' : 'Through the second');
+      if (news === 'missed') this.hud.say('Past the gate', false);
+      if (news === 'lifted') this.hud.say('Here they come');
+      this.hud.tip(TIPS[judge.part]);
+      this.field.next(judge.part === 'drive' ? 1 : judge.part === 'pen' ? 2 : 0);
+    }
+    this.warned = Math.max(0, this.warned - dt);
+    if (flock.fear > 0.62 && this.warned === 0 && judge.part !== 'time') {
+      this.warned = 6;
+      this.hud.say('Steady! Lie him down', false, 1.5);
+    }
+    if (news === 'penned') {
+      this.phase = 'shut';
+      this.since = 0;
+      this.field.next(-1);
+      this.hud.tip('');
+      this.work.give('lie down', false);
+    } else if (judge.left <= 0) {
+      this.hud.say('Time', false, 2);
+      this.work.give('lie down', false);
+      this.speak('late');
+      this.finish();
+    }
+  }
+  private behind = false;
+
+  private shutting(): void {
+    this.flock.gate = 1 - clamp((this.since - 0.3) / 1.7);
+    this.field.swing(this.flock.gate);
+    if (this.since > 2.2) {
+      this.hud.say('Penned!', true, 1.6);
+      this.whistle('home');
+      this.deps.life.command({ do: 'follow' });
+      this.speak('penned');
+      this.finish();
+    }
+  }
+
+  private speak(k: 'penned' | 'late'): void {
+    const { say, words } = this.deps;
+    if (say && words) say(words[k]);
+  }
+
+  private finish(): void {
+    this.phase = 'over';
+    this.since = 0;
+    const { judge } = this;
+    const was = best();
+    const record = keepBest(judge.total);
+    this.hud.tip('');
+    this.hud.card({ points: judge.points, done: judge.part, total: judge.total, best: Math.max(was, judge.total), record });
+  }
+
+  /** At the post until they are ready to pen, then over to the gate, and shut it after them. */
+  private stand(dt: number): void {
+    const p = this.deps.state.player;
+    const penning = this.judge.part === 'pen' || this.phase === 'shut' || (this.phase === 'over' && this.judge.part === 'time');
+    let tx = 0;
+    let tz = 0;
+    if (penning) {
+      const g = penGate(this.flock.gate);
+      const k = this.flock.gate;
+      const ox = g.x2 - g.x1;
+      const oz = g.z2 - g.z1;
+      const l = Math.hypot(ox, oz) || 1;
+      // Behind the gate's free end, on the side away from the sheep.
+      tx = k === 1 ? HOLD.x : g.x2 - (oz / l) * 0.6 - (ox / l) * 0.3;
+      tz = k === 1 ? HOLD.z : g.z2 + (ox / l) * 0.6 - (oz / l) * 0.3;
+    }
+    const dx = tx - this.her.x;
+    const dz = tz - this.her.z;
+    const d = Math.hypot(dx, dz);
+    const pace = Math.min(2.4, d * 3);
+    const mx = d > 0.02 ? (dx / d) * pace : 0;
+    const mz = d > 0.02 ? (dz / d) * pace : 0;
+    this.her.x += mx * dt;
+    this.her.z += mz * dt;
+    this.field.ground(this.her.x, this.her.z, p.position);
+    v.set(0, 0, 0);
+    this.frame.world(mx, mz, v);
+    p.velocity.set(v.x - this.frame.x, 0, v.z - this.frame.z);
+    this.frame.world(this.flock.x, this.flock.z, v);
+    const face = pace > 0.5 ? Math.atan2(p.velocity.x, p.velocity.z) : Math.atan2(v.x - p.position.x, v.z - p.position.z);
+    p.yaw += Math.atan2(Math.sin(face - p.yaw), Math.cos(face - p.yaw)) * (1 - Math.exp(-6 * dt));
+    this.blow = Math.max(0, this.blow - dt);
+    p.gesture = this.blow > 0 && pace < 0.5 ? 'whistle' : 'none';
+  }
+
+  camera(dt: number, position: THREE.Vector3, target: THREE.Vector3): number {
+    // From this side of whatever matters now, close enough to read the sheep: them, him, and the opening they are to go through.
+    const f = this.flock;
+    const { part } = this.judge;
+    const goal = part === 'lift' || part === 'fetch' ? GATES[0] : part === 'drive' ? GATES[1] : part === 'outrun' ? this.dog : PEN;
+    const near = Math.min(f.z, this.dog.z, goal.z);
+    const deep = Math.max(f.z, this.dog.z, goal.z) - near;
+    const x0 = Math.min(f.x, this.dog.x, goal.x);
+    const x1 = Math.max(f.x, this.dog.x, goal.x);
+    const tall = clamp(1.5 / this.ctx.camera.aspect, 0.8, 2.6);
+    const back = 9.5 + (x1 - x0) * 0.5 * tall + Math.min(deep, 40) * 0.22 + (this.phase === 'ready' ? 4.5 : 0);
+    const mx = (x0 + x1) / 2;
+    this.field.ground(mx * 0.85, near - back, v);
+    v.y += 4.2 + back * 0.17 + Math.min(deep, 40) * 0.05;
+    this.field.ground(mx, near + deep * 0.36 - 2.2, v2);
+    v2.y += 0.8;
+    // First a look at the sheep, and then back over the field to her.
+    if (this.phase === 'ready' && this.since < 2.6) {
+      this.field.ground(f.x + 3.2, f.z - 9 - this.since * 0.5, v);
+      v.y += 1.9;
+      this.field.ground(f.x, f.z, v2);
+      v2.y += 0.5;
+    }
+    const k = this.camNew ? 1 : 1 - Math.exp(-(this.phase === 'ready' ? 2.1 : 1.5) * dt);
+    this.camNew = false;
+    this.camAt.lerp(v, k);
+    this.camTo.lerp(v2, k);
+    this.camFov = damp(this.camFov, this.ctx.camera.aspect < 1 ? 48 : 33, 2, dt);
+    position.copy(this.camAt);
+    target.copy(this.camTo);
+    return this.camFov;
+  }
+
+  update(dt: number, st: GameState): void {
+    this.hud.update(dt);
+    const { life } = this.deps;
+    const near = this.active || st.player.position.distanceTo(this.post) < 170;
+    if (!near) {
+      if (this.near) life.flock!.clear();
+      this.near = false;
+      return;
+    }
+    this.near = true;
+    this.field.update(st.time, st.wind);
+    this.see(dt);
+    if (this.active && this.phase !== 'ready') {
+      if (this.work.update(dt, this.dog, this.flock)) this.behind = true;
+    }
+    if (!this.active) this.frame.local(st.player.position, this.her);
+    this.flock.update(dt, this.dog, this.active ? this.work.calm : 0.5, this.her);
+    this.flock.ewes.forEach((e, i) => {
+      this.frame.world(e.x, e.z, v);
+      life.flock!.set(i, v.x, v.z, e.yaw + this.frame.yaw, e.speed, e.graze);
+    });
+    if (this.active && this.phase !== 'ready' && !(this.phase === 'over' && this.judge.part === 'time')) {
+      this.field.ground(this.work.to.x, this.work.to.z, this.cmd.at);
+      this.cmd.pace = this.work.pace;
+    }
+    this.field.ground(this.flock.x, this.flock.z, this.cmd.eye);
+  }
+
+  dispose(): void {
+    this.hud.dispose();
+    this.field.dispose();
+    this.deps.life.flock?.clear();
+  }
+}

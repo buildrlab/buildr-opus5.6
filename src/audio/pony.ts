@@ -34,6 +34,17 @@ export class Saddle {
     if (also) mixer.play(also, alsoGain! * push, { rate: 0.85 * this.vary(0.08), pan });
   }
 
+  private otherAt = 0;
+  /** Somebody else's horse. A field of them is a drumming, not a count of feet, so most of the far ones go unheard. */
+  other(at: { x: number; y: number; z: number }, surface: Surface, speed: number) {
+    const { mixer } = this;
+    const now = mixer.ac.currentTime, far = mixer.distance(at);
+    if (now - this.otherAt < 0.06 + 0.0016 * far || far > 90) return;
+    this.otherAt = now;
+    const [main, gain] = UNDER[surface] ?? UNDER.grass;
+    mixer.place(main, at, { gain: gain * Math.min(1.1, 0.5 + 0.05 * speed) * this.vary(0.2), reach: 13, room: 0.12, rate: (0.95 - 0.003 * speed) * this.vary(0.09) });
+  }
+
   mount() {
     this.mixer.play('tack', 0.2, { rate: 0.9, delay: 0.25 });
     this.mixer.play('cloth', 0.2, { rate: 0.9, delay: 0.45 });

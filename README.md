@@ -12,7 +12,7 @@ Skerrylight is a 3D island adventure that runs in a web browser. A storm puts yo
 
 It was started in one night, and is still being improved, by Claude Opus 5.6, working as several threads: one each for the engine and the game, the land and weather, the animals, the music and story, and the Gaelic pitch.
 
-**Everything you see and hear is code.** There are no 3D models, no image files and no sound recordings. The island, the sea, the grass, the dog's coat, the lighthouses and the music are all worked out on your computer when the page opens. The whole game is a single web page of about 1.5 MB.
+**Everything you see and hear is code.** There are no 3D models, no image files and no sound recordings. The island, the sea, the grass, the dog's coat, the lighthouses and the music are all worked out on your computer when the page opens. The whole game is a single web page of about 2 MB.
 
 | | |
 |---|---|
@@ -41,7 +41,9 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Play Gaelic games.** There is a full pitch beside the second path, and a button on the title screen that goes straight to it. Football: frees off the ground, kicks from the hands, penalties and two-pointers. Hurling: frees, strikes from the hand, penalties and sideline cuts. Bosun keeps goal.
 - **Row out to sea.** Take the currach from the pier, with Bosun in the bow, and lift five lobster pots. Dolphins ride beside you, and a basking shark lives in the deep water.
 - **Race the strand.** Two laps of the sand against three riders, as at Laytown. Hold Shift to gallop, and ease off before your pony's wind is gone.
+- **Run the sheepdog trial.** Send Bosun out round the sheep with A or D, walk him up with W and lie him down with S. Two gates, then the pen, for a score out of 100.
 - **Hear the session.** Once every light is lit, five musicians play outside the pub in the evenings. Sit on the bench as long as you like. The title goes straight there too.
+- **Play the bodhrán.** Take the drum in the session: F is the down stroke and J the up. Keep the beat and the whole band joins in, through a jig, a reel, a polka and a hornpipe.
 - **Fill the album.** Photograph the island's animals, and each goes into a book under its Irish name. The album is kept from island to island.
 - **Take a photograph.** Photo mode lets you move the camera and the time of day, and saves a postcard.
 

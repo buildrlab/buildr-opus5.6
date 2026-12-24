@@ -55,20 +55,22 @@ export class CollarLamp {
           depthWrite: false,
           blending: THREE.AdditiveBlending,
           // Never smaller on the screen than something you can pick out, however far ahead he is.
-          vertexShader: `varying vec2 vAt;
+          vertexShader: `varying vec2 vAt; varying float vNear;
             void main() {
               vAt = position.xy;
               vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
               float far = max(0.0, -c.z);
+              // Close to, the lamp itself is there to see.
+              vNear = mix(0.3, 1.0, smoothstep(3.0, 14.0, far));
               c.xy += vAt * (0.27 + 0.05 * min(far, 60.0));
               c.z += min(0.15, far * 0.1);
               gl_Position = projectionMatrix * c;
             }`,
-          fragmentShader: `varying vec2 vAt; uniform float uGlow;
+          fragmentShader: `varying vec2 vAt; varying float vNear; uniform float uGlow;
             void main() {
               float d = length(vAt);
               float g = pow(max(0.0, 1.0 - d), 3.0) * 0.5 + exp(-d * d * 90.0) * 1.1;
-              gl_FragColor = vec4(vec3(1.0, 0.58, 0.2) * g * uGlow, 1.0);
+              gl_FragColor = vec4(vec3(1.0, 0.58, 0.2) * g * uGlow * vNear, 1.0);
             }`,
         }),
       ),
@@ -78,9 +80,10 @@ export class CollarLamp {
     this.object.add(this.halo);
   }
 
-  update(dt: number, st: GameState) {
+  /** `bright` is how much light there is about him already, 0..1. */
+  update(dt: number, st: GameState, bright = 0) {
     this.time += dt;
-    this.glow = damp(this.glow, gloom(st), 1.2, dt);
+    this.glow = damp(this.glow, gloom(st) * (1 - 0.6 * bright), 1.2, dt);
     const g = this.glow < 0.01 ? 0 : clamp(this.glow) * (0.95 + 0.05 * Math.sin(this.time * 11) * Math.sin(this.time * 4.3));
     this.bead.color.copy(glass).multiplyScalar(0.35 + 3.2 * g);
     this.halo.visible = g > 0;

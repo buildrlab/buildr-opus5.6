@@ -32,6 +32,23 @@ export class Hold {
   pole = new THREE.Vector3(0.6, -0.8, -0.4);
 }
 
+const gf = new THREE.Vector3();
+const gp = new THREE.Vector3();
+const gx = new THREE.Vector3();
+/** Where the wrist must be, and how the hand is turned, for it to hold as `h` says. */
+export function grip(S: 1 | -1, h: Hold, wrist: THREE.Vector3, turn: THREE.Quaternion) {
+  gf.copy(h.fingers).normalize();
+  gp.copy(h.palm).addScaledVector(gf, -h.palm.dot(gf)).normalize();
+  gx.copy(gp).multiplyScalar(-S);
+  gf.negate();
+  turn.setFromRotationMatrix(m1.makeBasis(gx, gf, gp.crossVectors(gx, gf)));
+  wrist
+    .copy(GRIP[S > 0 ? 0 : 1])
+    .applyQuaternion(turn)
+    .negate()
+    .add(h.at);
+}
+
 export class Figure {
   private qHips = new THREE.Quaternion();
   private qChest = new THREE.Quaternion();
@@ -82,17 +99,7 @@ export class Figure {
     const n = S > 0 ? 'L' : 'R';
     const r = (k: string) => rig.rest[rig.id(k + n)];
     v2.copy(r('arm')).sub(rig.rest[rig.id('chest')]).applyQuaternion(qChest).add(this.chest);
-    // The hand's own frame: fingers, palm and thumb.
-    const f = v3.copy(h.fingers).normalize();
-    const palm = v4.copy(h.palm).addScaledVector(f, -h.palm.dot(f)).normalize();
-    const bx = v5.copy(palm).multiplyScalar(-S);
-    const by = f.multiplyScalar(-1);
-    m1.makeBasis(bx, by, palm.crossVectors(bx, by));
-    qHand.setFromRotationMatrix(m1);
-    v3.copy(GRIP[S > 0 ? 0 : 1])
-      .applyQuaternion(qHand)
-      .negate()
-      .add(h.at);
+    grip(S, h, v3, qHand);
     v5.copy(h.pole);
     v5.x *= S;
     reach(v4, v2, v3, r('elbow').distanceTo(r('arm')), r('hand').distanceTo(r('elbow')), v5);
