@@ -97,7 +97,7 @@ const DAY: Key[] = [
   K(0.88, ...NIGHT), K(1.0, ...NIGHT),
 ];
 /** What the same sky turns into under a full gale, at midday brightness. */
-const GALE = K(0, 0x2a3540, 0x3c4a55, 0x73858c, 0xa9ab97, 0xc9d2d2, 0.55, 0x8a9ba8, 0x4c4e4a, 1.05, 0x8d9aa0, 0x2a343e, 0.0034);
+const GALE = K(0, 0x1a2c4c, 0x2b4766, 0x5f86a0, 0xc39a80, 0xc4d4e4, 0.55, 0x7ba2d2, 0x3f4c60, 1.12, 0x86a0bc, 0x1b2b45, 0.0034);
 
 const cols = ['zen', 'mid', 'hor', 'horS', 'sun', 'amb', 'gnd', 'lit', 'shade'] as const;
 type Palette = Record<(typeof cols)[number], THREE.Color> & { sunI: number; ambI: number; fog: number };

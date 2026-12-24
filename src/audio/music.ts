@@ -211,7 +211,6 @@ export class Music {
     });
     seats.drones = seats.pipes;
     this.yard = { x: at.x, z: at.z, seats };
-    this.yardSets = 0;
   }
 
   offSession() {
@@ -239,14 +238,14 @@ export class Music {
       this.rest = now;
     }
     if (!on || this.take || now < this.rest) return;
-    // Nobody lifts a bow until everybody has something to play.
-    const here = (['concertina', 'fiddle', 'flute', 'pipes'] as const).every((p) => this.bank.note(p, 74)) && this.bank.get('bodhran2');
-    if (!here) return;
     const names = TITLE_SETS[this.titleSets % TITLE_SETS.length]!;
     const all: Instrument[] = ['fiddle', 'flute', 'concertina', 'pipes'];
     const melody = all.map((_, i) => all[(i + this.titleSets) % all.length]!);
+    // Nobody lifts a bow until there is something to play. The first set needs only the two who start it; the rest are made while they do.
+    const first = this.titleSets === 0;
+    if (!(first ? melody.slice(0, 1) : melody).every((p) => this.bank.note(p, 62)?.root === 62 || this.bank.note(p, 62)?.root === 63) || !this.bank.get('bodhran2')) return;
     this.titleSets++;
-    this.begin(playSet(names.map((name) => TUNES.find((t) => t.name === name)!), { band: { melody, drum: true, strings: false, harp: false, drones: true, reeds: false }, times: 2 }, this.rng), now + 0.1);
+    this.begin(playSet(names.map((name) => TUNES.find((t) => t.name === name)!), { band: { melody, drum: true, strings: false, harp: false, drones: true, reeds: false }, times: 2, quick: first }, this.rng), now + 0.1);
     this.yardTake = this.take;
   }
 
@@ -551,6 +550,22 @@ export class Music {
   private left: { piece: Piece; at: number } | undefined;
 
   /** The pony stretches out and the band goes with it; it eases up and they hold on a while, in case it goes again. */
+  private wasAt: { x: number; z: number } | undefined;
+  /** Set down in another part of the island, by the menu or a door on the title. The tune they were playing back there stays there. */
+  private elsewhere(state: GameState, now: number) {
+    const { x, z } = state.player.position;
+    const far = this.wasAt && Math.hypot(x - this.wasAt.x, z - this.wasAt.z) > 40;
+    this.wasAt = { x, z };
+    if (!far || state.title || this.busy || this.quiet) return;
+    this.galloping = false;
+    this.left = undefined;
+    // Unless somebody has just struck up for where she is now.
+    if (this.take && this.take.start > now) return;
+    this.ceremony = false;
+    if (this.take) this.fade(1);
+    this.rest = Math.max(now + 1.2, Math.min(this.rest, now + 3));
+  }
+
   private ride(state: GameState, dt: number, now: number) {
     const { player } = state;
     const speed = player.riding ? Math.hypot(player.velocity.x, player.velocity.z) : 0;
@@ -672,6 +687,7 @@ export class Music {
     const dt = Math.min(0.1, Math.max(0, now - this.before));
     this.before = now;
     this.onTitle(!!state.title, now);
+    this.elsewhere(state, now);
     this.ride(state, dt, now);
     this.match(dt, now);
     this.reach(state.catching);

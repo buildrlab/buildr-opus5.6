@@ -315,6 +315,14 @@ export function makeTerrainMaterial(tex: LandTextures, shingle = 3): THREE.MeshL
         float wet = smoothstep(swash + 0.5, swash - 0.1, sea);
         col *= mix(1.0, 0.56, wet);
         col *= mix(1.0, 0.74, aStorm * smoothstep(-0.5, 0.5, sea));
+        // in a downpour the strand holds a film of water in its shallow hollows
+        if (aStorm > 0.3 && sd > 0.3) {
+          float hw = texture2D(tNoise, vW.xz * 0.043).r * 0.62 + texture2D(tNoise, vW.zx * 0.17 + 0.3).r * 0.30 + (gr - 0.5) * 0.10;
+          float film = smoothstep(0.3, 0.85, aStorm) * smoothstep(0.45, 0.9, sd) * smoothstep(0.93, 0.985, wn.y) * smoothstep(0.1, 0.5, sea) * (1.0 - under)
+            * smoothstep(0.465 + 0.12 * farP, 0.425 - 0.10 * farP, hw);
+          col *= 1.0 - 0.42 * film;
+          pud = max(pud, film * 0.75);
+        }
         diffuseColor.rgb = col;
       `)
       .replace('#include <normal_fragment_begin>', /* glsl */ `
@@ -335,6 +343,17 @@ export function makeTerrainMaterial(tex: LandTextures, shingle = 3): THREE.MeshL
             pr.y = abs(pr.y);
             outgoingLight = mix(outgoingLight, skAir(pr) + aSunCol * pow(max(dot(pr, aSunDir), 0.0), 220.0) * 2.0, pud * (1.0 - 0.70 * farP) * (0.12 + 0.88 * pow(max(1.0 - max(-sv.y, 0.0), 0.0), 2.5)));
           }
+          #if NUM_POINT_LIGHTS > 0
+          if (pud > 0.01) { // a fire or a lantern stands in the water as a long broken streak
+            vec3 lv = normalize(-vViewPosition), ln = normalize((viewMatrix * vec4((gr - 0.5) * 0.10 + (n2 - 0.5) * 0.05, 1.0, (n1 - 0.5) * 0.10, 0.0)).xyz), lr = reflect(lv, ln);
+            vec3 lu = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+            for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
+              vec3 l = pointLights[i].position + vViewPosition; float ld = length(l); l /= ld;
+              vec3 dl = lr - l; float vert = dot(dl, lu); float off = length(dl - lu * vert);
+              outgoingLight += pointLights[i].color * pud * exp(-off * off * 260.0 - vert * vert * 9.0) * 0.55 / (1.0 + 0.03 * ld * ld);
+            }
+          }
+          #endif
           shine = max(shine, under * step(aTide, vW.y) * (0.45 + 0.4 * n1));
           outgoingLight += skAir(reflect(sv, up)) * fr * shine * 0.8;
           if (pool > 0.01) {

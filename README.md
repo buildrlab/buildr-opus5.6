@@ -33,7 +33,7 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Ride the wind.** After the third light, pale spirals rise from the island. Fly into one, or jump inside it, and it carries you up. You can cross the whole island without landing.
 - **Ride a pony.** A herd of Connemara ponies grazes by the first path. Walk up to one and climb on. Hold Shift to gallop, jump with Space, and whistle to call your pony back later.
 - **Watch the wild things.** Red deer, goats, foxes, seals, hares, puffins, dolphins and whales live on and around the island, and they notice you.
-- **Listen.** Traditional Irish tunes play in the background, and more players join in as you light each lamp. The tunes and their sources are listed at the top of [trad.ts](src/audio/trad.ts).
+- **Listen.** Traditional Irish tunes play in the background, and more players join in as you light each lamp. The tunes and their sources are listed in [TUNES.md](docs/TUNES.md).
 - **Whistle.** Bosun comes. Later, other things answer.
 - **Look for the pages.** Ten pages of the keepers' watch book are hidden on the island. Once the story is over, whistle, and Bosun will lead you to the ones you missed.
 - **Draw another island.** Every name on the title screen makes a different island. Share the link and a friend lands on the same one.

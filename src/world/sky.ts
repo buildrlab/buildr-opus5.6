@@ -82,7 +82,7 @@ void main() {
       // the light breaks low behind the island, to the north; everything above it is lid
       float back = 0.5 - 0.5 * normalize(d.xz + 1e-4).y; back *= back;
       float lum = dot(aHorizon, vec3(0.3, 0.5, 0.2));
-      vec3 band = (vec3(1.15, 1.02, 0.66) * lum * 0.75 + aHorizonSun * 0.25) * mix(0.9, 2.6, back) * (0.55 + 0.75 * exp(-max(d.y, 0.0) * 8.0));
+      vec3 band = (vec3(1.42, 0.84, 0.58) * lum * 0.75 + aHorizonSun * 0.25) * mix(0.9, 2.6, back) * (0.55 + 0.75 * exp(-max(d.y, 0.0) * 8.0));
       float lift = d.y + (torn - 0.5) * 0.30;
       float open = smoothstep(mix(0.13, 0.25, back), mix(0.02, 0.10, back), lift);
       vec3 belly = mix(aCloudShade * 0.45, aCloudLit * 0.40, smoothstep(0.34, 0.92, torn + (e - 0.5) * 0.35) * (0.55 + 0.9 * abs(b - 0.5) + 0.5 * (a - 0.5)));

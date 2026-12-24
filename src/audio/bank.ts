@@ -66,22 +66,23 @@ export class Bank {
 
     // What the first half minute needs.
     add('click', high, () => dsp.foley('click', high, rng));
+    // The five on the title screen, in the order they come in, with the sea behind them. Middle notes first.
+    tuned('fiddle', 5);
+    for (const n of [1, 2, 1, 2, 2, 3] as const) add(`bodhran${n}`, plain, () => dsp.bodhran(n, plain, rng));
+    loop('surf', low ? 9 : 14);
+    tuned('flute', 9);
     // One whistle and something under it: the first air starts with the first click.
     tuned('tin', 9);
     tuned('cello', 2);
     loop('noise', low ? 7 : 11);
-    loop('surf', low ? 9 : 14);
+    tuned('concertina', 9);
+    tuned('pipes', 9);
+    tuned('fiddle', 9, 5);
     add('room', plain, () => dsp.impulse(low ? 1.8 : 3.1, plain, rng));
     for (let i = 0; i < 2; i++) add('whistle', high, () => dsp.whistle(whistleNotes(tune), high, rng, { small: false }));
     loop('rain', 6);
     add('wave', plain, () => dsp.wave(plain, rng, 0.8));
     add('thunder-near', plain, () => dsp.thunder(plain, rng, true));
-    // The five on the title screen.
-    tuned('concertina', 9);
-    for (const n of [1, 2, 1, 2, 2, 3] as const) add(`bodhran${n}`, plain, () => dsp.bodhran(n, plain, rng));
-    tuned('fiddle', 9);
-    tuned('flute', 9);
-    tuned('pipes', 9);
     tuned('drones', 1);
     for (let i = 0; i < 4; i++) add('whoop', high, () => dsp.animal('whoop', high, rng));
     step('applause', 2);

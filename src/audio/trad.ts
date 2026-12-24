@@ -1,21 +1,11 @@
 /*
- * The session: old Irish tunes, and three new ones, written as musicians write them down and played as they play them,
+ * The session: ten old Irish tunes, and four new ones, written as musicians write them down and played as they play them,
  * which is not the same thing. Everybody has the tune at once, each with their own cuts and rolls, and nobody plays it
  * straight.
  *
  * The Five Pots is ours too, and is for rowing: one pull of the oars to a bar.
  *
- * The old tunes are traditional, or by Turlough O'Carolan (1670-1738). Settings checked against:
- *   She Moved Through the Fair      old air, collected by Herbert Hughes, printed 1909
- *   The Maids of Mourne Shore       old air, better known as Down by the Salley Gardens
- *   Si Bheag, Si Mhor               O'Carolan
- *   The Swallowtail                 jig, 19th century (in Kerr's collection)
- *   The Kesh                        jig (in Petrie's collection, 1850s, as Tear the Callies)
- *   The Irish Washerwoman           jig, 18th century
- *   Drowsy Maggie                   reel (in O'Neill, 1907)
- *   The Wind that Shakes the Barley reel
- *   The Harvest Home                hornpipe (The Athole Collection, 1884)
- *   The Breeches Full of Stitches   polka (in Roche, 1912)
+ * The old ones are traditional, or by Turlough O'Carolan (1670-1738). docs/TUNES.md says where each comes from.
  */
 import type { Rng } from '../core/rng';
 import type { Instrument, Note, Piece } from './score';
@@ -198,11 +188,11 @@ export interface Band {
 const OCTAVE: Partial<Record<Instrument, number>> = { tin: 12 };
 const VOICE: Partial<Record<Instrument, number>> = { tin: 0.72, flute: 0.8, fiddle: 0.82, pipes: 0.74, concertina: 0.7, harp: 0.9 };
 
-export interface SetPlan { band: Band; times: number; /** 1 is an easy pace. */ pace?: number; plain?: boolean; /** Somebody else has the drum: everyone else plays all through, and whoever listens decides who is heard. */ guest?: boolean }
+export interface SetPlan { band: Band; times: number; /** 1 is an easy pace. */ pace?: number; plain?: boolean; /** Everybody in within the first tune's first turn, for somebody who has only just sat down. */ quick?: boolean; /** Somebody else has the drum: everyone else plays all through, and whoever listens decides who is heard. */ guest?: boolean }
 
 /** One tune into another, the way a set goes. `plain` leaves out every ornament, for checking the notes. */
 export function playSet(tunes: readonly Tune[], plan: SetPlan, rng: Rng): Piece {
-  const { band, times, plain = false, guest = false } = plan;
+  const { band, times, plain = false, guest = false, quick = false } = plan;
   const { kind } = tunes[0]!;
   const time = TIME[kind];
   const air = kind === 'air';
@@ -215,6 +205,8 @@ export function playSet(tunes: readonly Tune[], plan: SetPlan, rng: Rng): Piece 
 
   const pulses: { at: number; bar: number; beat: number; strength: number; playing: Instrument[] }[] = [];
   let bar = 0;
+  /** Bars of tune gone by. */
+  let sung = 0;
   let now = 0;
   if (!air && band.drum && !plain) { for (let k = 0; k < 4; k++) put('bodhran', k ? 2 : 1, k * (time.beat / 2), 1, 0.3 + 0.1 * k); now = time.beat * 2; for (const beat of [0, 1]) pulses.push({ at: beat * time.beat, bar: 0, beat, strength: beat ? 0.5 : 0.8, playing: [] }); bar = 1; }
 
@@ -327,14 +319,18 @@ export function playSet(tunes: readonly Tune[], plan: SetPlan, rng: Rng): Piece 
           // How many have joined: it only ever grows, and thins out when a tune is new.
           const far = (which * times + pass + (p + again * 0.5) / tune.parts.length) / (tunes.length * times);
           const players = plain ? 1 : guest ? band.melody.length : Math.min(band.melody.length, 1 + Math.floor(far * 1.35 * band.melody.length));
-          const full = plain ? 0 : guest ? 1 : air ? 0.3 + 0.5 * far : which === 0 && pass === 0 && p === 0 && again === 0 ? 0.25 : 0.5 + 0.5 * far;
+          const full = plain ? 0 : guest ? 1 : quick ? Math.max(0.55, 0.5 + 0.5 * far) : air ? 0.3 + 0.5 * far : which === 0 && pass === 0 && p === 0 && again === 0 ? 0.25 : 0.5 + 0.5 * far;
           const lastTime = pass === times - 1 && p === tune.parts.length - 1 && again === (part.twice ? 1 : 0);
           bars.forEach((bar, b) => {
             const steps = read(bar, tune.sharps);
             // The very last bar lands and stays.
             if (lastTime && which === tunes.length - 1 && b === bars.length - 1 && !plain) return;
-            for (let k = 0; k < players; k++) say(band.melody[k]!, steps, starts[b]!, stretches[b]!, tune.sharps, k ? 0.8 : 1);
+            // One bow, then a flute over it four bars later, and so on until the second part, which has everybody.
+            const since = quick && which === 0 ? sung + b : Infinity;
+            const here = quick ? Math.min(band.melody.length, since < 4 ? 1 : since < 8 ? 2 : since < 16 ? 3 : 4) : players;
+            for (let k = 0; k < here; k++) say(band.melody[k]!, steps, starts[b]!, stretches[b]!, tune.sharps, k ? 0.8 : 1);
           });
+          sung += bars.length;
           if (!plain) {
             back(part.chords, bars.length - (lastTime && which === tunes.length - 1 ? 1 : 0), (b) => starts[b]!, (b) => stretches[b]! * (width / time.bar), full, true);
             if (droning && (air || full > 0.4)) for (let b = 0; b < bars.length; b += 2) put('drones', 38, starts[b]!, width * 2.15 * stretches[b]!, air ? 0.5 : 0.42);

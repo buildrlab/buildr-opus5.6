@@ -60,7 +60,7 @@ function heard(ac: BaseAudioContext, when: number): number {
 }
 
 /** Makes no sound until start(). `offline` renders the same thing to a buffer, for checking. */
-export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready(): boolean; solo(part?: string): void } {
+export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready(): boolean; solo(part?: string): void; /** For tests. */ internals(): { music: Music; mixer: Mixer } | undefined } {
   const rng = ctx.rng('audio');
   const tune = story.tune(ctx.rng('tune'));
   const { events, world } = ctx;
@@ -231,6 +231,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
 
   return {
     ready: () => bank.done,
+    internals: () => desk,
 
     /** For the demo desk: hear one player alone. */
     solo(part) { desk?.music.solo(part); },

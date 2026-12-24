@@ -552,6 +552,9 @@ export class Game {
     else if (!s.on && s.heard > 0 && Math.abs(day - MORNING) > 0.02) this.weather.day = day + dt * 0.03;
   }
 
+  /** Settled on the bench. Cleared from outside, it gets her up. */
+  private sitting = false;
+
   /** On the bench outside the pub, for as long as she likes. After the ending, the hours pass while she sits. */
   private *sitAWhile(bench: { position: THREE.Vector3; yaw: number }): Scene {
     const p = this.state.player;
@@ -584,11 +587,13 @@ export class Game {
     const start = this.state.time;
     yield 1.2;
     this.input.clear();
+    this.sitting = true;
     yield () => {
       if (this.finished && !this.session.on) this.weather.day = day + Math.max(0, this.state.time - start - 3) * 0.008;
       const { move } = this.input;
-      return Math.hypot(move.x, move.y) > 0.4 || this.input.take('use') || this.input.take('jump');
+      return !this.sitting || Math.hypot(move.x, move.y) > 0.4 || this.input.take('use') || this.input.take('jump');
     };
+    this.sitting = false;
     this.weather.day %= 1;
     p.position.addScaledVector(dir, 0.6);
     p.position.y = this.player.groundAt(p.position.x, p.position.z, p.position.y + 0.5);
@@ -706,7 +711,7 @@ export class Game {
   /** What the menu can take her to in the middle of the story, and the way back. */
   get outings(): { id: Door; label: string }[] {
     const { state } = this;
-    if (!this.started || this.busy || state.lit < 1 || state.storm > 0.45 || state.player.mode !== 'walk') return [];
+    if (!this.started || (this.busy && !this.sitting) || state.lit < 1 || state.storm > 0.45 || state.player.mode !== 'walk') return [];
     const all = this.doors.filter(({ id }) => id !== 'music' || this.finished);
     if (this.left) all.push({ id: 'back', label: 'back where I was' });
     return all;
@@ -717,6 +722,8 @@ export class Game {
   }
 
   private *goOut(door: Door): Scene {
+    this.sitting = false;
+    yield () => !this.busy;
     const { position, yaw } = this.state.player;
     const back = door === 'back' ? this.left : null;
     // The first outing marks the spot. One after another still leads back to it.
@@ -2194,6 +2201,12 @@ export class Game {
 
   private updateUse(): void {
     const p = this.state.player;
+    if (this.sitting) {
+      // The press belongs to the bench.
+      this.ui.prompt('Get up');
+      this.lastUse = null;
+      return;
+    }
     if (p.boat) {
       this.useAfloat();
       return;

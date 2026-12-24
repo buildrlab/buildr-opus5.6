@@ -58,6 +58,12 @@
       return fov;
     };
   };
+  /** Straight to one of the island's pastimes from the title. Returns the sport, if it is one. */
+  const door = (id) => {
+    k.game.visitDoor(id);
+    for (let i = 0; i < 30 * 12; i++) { k.input.script = { x: 0, y: 0, run: false, jumpHeld: false, shield: false }; k.step(1 / 30); }
+    return k.game.pastimes.find((p) => p.id === id)?.sport;
+  };
   const finale = () => {
     begin();
     const g = k.game;
@@ -172,6 +178,148 @@
         for (let i = 0; i < 40 && !k.game.whistled; i++) { k.input.press('whistle'); step(0.5, false); }
         until(() => S.dayTime < 0.9 && k.world.sky.sunDirection.y > 0.05, 60, false);
       } },
+    // ---- Life on the island, for the second trailer.
+    evening: { seed: 'wild-gannet-7', lit: 0, seconds: 4.2, bot: false, setup() { step(3, false); k.post.fade = 0; } },
+    rainbow: { seed: 'tern-9', lit: 1, seconds: 4.2, bot: true,
+      setup() {
+        begin();
+        step(55, true);
+        k.game.weather.day = 0.7;
+        for (let i = 0; i < 6; i++) { k.game.rainbow.wet = 1; step(1, true); }
+        const s = k.world.sky.sunDirection, p = S.player.position, at = p.clone();
+        return (t, position, target) => {
+          k.game.rainbow.wet = 1;
+          at.lerp(p, 0.3);
+          const a = Math.atan2(-s.x, -s.z) + t * 0.02, sin = Math.sin(a), cos = Math.cos(a);
+          position.set(at.x - sin * 4.6 - cos * 1.2, 0, at.z - cos * 4.6 + sin * 1.2);
+          position.y = Math.max(at.y + 1.5, ground(position.x, position.z) + 0.6);
+          target.set(at.x + cos * 0.6, at.y + 2.3, at.z - sin * 0.6);
+          return 64;
+        };
+      } },
+    session: { seed: 'wild-gannet-7', lit: 0, seconds: 3.2, bot: false,
+      setup() {
+        door('music');
+        const { position: c, yaw } = k.world.sites.cottage;
+        return (t, position, target) => {
+          const a = yaw + 0.62 - t * 0.09, d = 5.6 - t * 0.25;
+          position.set(c.x + Math.sin(a) * d, c.y + 1.55, c.z + Math.cos(a) * d);
+          target.set(c.x, c.y + 0.95, c.z);
+          return 46;
+        };
+      } },
+    drum: { seed: 'wild-gannet-7', lit: 0, seconds: 2.7, bot: false,
+      setup() {
+        door('bodhran');
+        const { position: c, yaw } = k.world.sites.cottage;
+        const sin = Math.sin(yaw), cos = Math.cos(yaw), unit = 60 / 116 / 3;
+        let last = -1;
+        return (t, position, target) => {
+          // Down up down, down up down, as the jig goes.
+          const n = Math.floor(t / unit), { drum } = S.player;
+          if (drum && n !== last) Object.assign(drum, { strokes: drum.strokes + 1, stick: n % 3 === 1 ? 2 : 1, force: n % 3 ? 0.55 : 0.95, joy: 1 });
+          last = n;
+          const side = -0.95 + t * 0.12;
+          position.set(c.x + sin * 0.15 + cos * side, c.y + 1.12, c.z + cos * 0.15 - sin * side);
+          target.set(c.x + sin * 1.7, c.y + 0.98, c.z + cos * 1.7);
+          return 44;
+        };
+      } },
+    race: { seed: 'wild-gannet-7', lit: 0, seconds: 3.7, bot: false, hands: true,
+      setup() {
+        const sport = door('race');
+        const m = { x: 0, z: 0, yaw: 0 };
+        const ride = () => {
+          const pony = k.game.player.ride;
+          let x = 0;
+          if (pony && sport.phase === 'race') {
+            sport.course.at(sport.s + 9, 1, m);
+            const w = Math.atan2(m.x - pony.position.x, m.z - pony.position.z) - sport.yaw;
+            x = Math.max(-1, Math.min(1, -Math.atan2(Math.sin(w), Math.cos(w)) * 2.2));
+          }
+          k.input.script = { x, y: 0.9, run: sport.course.bend(sport.s + 6) > 16 && sport.wind > 0.2, jumpHeld: false, shield: false };
+        };
+        for (let i = 0; i < 30 * 60 && !(sport.phase === 'race' && sport.s > 46); i++) { ride(); k.step(1 / 30); }
+        const p = S.player.position, at = p.clone();
+        let yaw = sport.yaw;
+        return (t, position, target) => {
+          ride();
+          at.lerp(p, 0.4);
+          yaw += Math.atan2(Math.sin(sport.yaw - yaw), Math.cos(sport.yaw - yaw)) * 0.06;
+          // Ahead of them on the wet sand, looking back.
+          const a = yaw + 0.5 - t * 0.05, d = 8.6 - t * 0.5;
+          position.set(at.x + Math.sin(a) * d, 0, at.z + Math.cos(a) * d);
+          position.y = Math.max(at.y - 0.3, ground(position.x, position.z) + 0.7);
+          target.set(at.x - Math.sin(yaw) * 1.5, at.y + 0.5, at.z - Math.cos(yaw) * 1.5);
+          return 46;
+        };
+      } },
+    trial: { seed: 'wild-gannet-7', lit: 0, seconds: 3.7, bot: false, hands: true,
+      setup() {
+        const sport = door('trial');
+        const gate = { x: 0, z: 36 };
+        const herd = () => {
+          const { flock: f, dog: d, judge } = sport;
+          let o = null;
+          if (sport.phase === 'ready') o = 'left';
+          else if (judge.part !== 'outrun') {
+            const want = Math.atan2(f.x - gate.x, f.z - (gate.z - 4)), e = want - Math.atan2(d.x - f.x, d.z - f.z), w = Math.atan2(Math.sin(e), Math.cos(e));
+            o = Math.abs(w) > 0.35 ? ((w > 0 ? 'away' : 'come by') === sport.left ? 'left' : 'right') : 'up';
+          }
+          const now = { left: sport.left, right: sport.right, up: 'walk up' }[o];
+          k.input.script = { x: 0, y: 0, run: false, jumpHeld: false, shield: false };
+          if (o && now !== sport.work.order) sport.obey(o);
+        };
+        for (let i = 0; i < 30 * 70 && sport.flock.z > gate.z + 4.5; i++) { if (i % 15 === 0) herd(); k.step(1 / 30); }
+        const { frame } = sport, at = new Vector3(), look = new Vector3();
+        let n = 0;
+        return (t, position, target) => {
+          if (n++ % 12 === 0) herd();
+          frame.world(gate.x - 4.4 + t * 0.4, gate.z - 8.5, at);
+          position.set(at.x, ground(at.x, at.z) + 1.0, at.z);
+          frame.world(sport.flock.x, sport.flock.z + 1.5, look);
+          target.set(look.x, ground(look.x, look.z) + 0.9, look.z);
+          return 40;
+        };
+      } },
+    goal: { seed: 'wild-gannet-7', lit: 0, seconds: 3.7, bot: false, hands: true,
+      setup() {
+        const sport = door('pitch');
+        sport.choose('football', 2);
+        const hold = (useHeld) => { k.input.script = { x: 0, y: 0, run: false, jumpHeld: false, shield: false, useHeld }; };
+        hold(false);
+        for (let i = 0; i < 90; i++) k.step(1 / 60);
+        // Into the corner. Bosun goes for it, and today he doesn't get there.
+        sport.aim -= 0.24;
+        Object.defineProperty(sport, 'save', { get: () => null, set() {} });
+        hold(true);
+        for (let i = 0; i < 44; i++) k.step(1 / 60);
+        hold(false);
+      } },
+    dolphins: { seed: 'wild-gannet-7', lit: 0, seconds: 3.7, bot: false, hands: true,
+      setup() {
+        door('sea');
+        const b = k.game.currach.afloat;
+        const pod = Object.values(k.life.internals.wild).find((w) => w && w.pod && w.pod[0].p).pod;
+        const deep = (a) => { for (let r = 6; r < 70; r += 6) if (ground(b.position.x + Math.sin(a) * r, b.position.z + Math.cos(a) * r) > -1.2) return false; return true; };
+        const row = () => {
+          const out = Math.atan2(b.position.x, b.position.z), far = Math.hypot(b.position.x, b.position.z);
+          let a = out + (far < 520 ? 0.3 : 1.5);
+          for (let j = 0; j < 20 && !deep(a); j++) a += (j % 2 ? 1 : -1) * (j + 1) * 0.2;
+          k.rig.yaw = a;
+          k.input.script = { x: 0, y: 1, run: true, jumpHeld: false, shield: false };
+        };
+        const near = () => pod.some((d) => d.p.y > 0.2 && Math.hypot(d.p.x - b.position.x, d.p.z - b.position.z) < 11);
+        for (let i = 0; i < 30 * 400 && !(i > 600 && near()); i++) { row(); k.step(1 / 30); }
+        for (let i = 0; i < 40; i++) { row(); k.step(1 / 30); }
+        return (t, position, target) => {
+          row();
+          const a = b.yaw + 0.62 - t * 0.05;
+          position.set(b.position.x + Math.sin(a) * 9.5, Math.max(b.position.y + 1.5, 1.2), b.position.z + Math.cos(a) * 9.5);
+          target.set(b.position.x + Math.sin(b.yaw) * 1.4, b.position.y + 0.7, b.position.z + Math.cos(b.yaw) * 1.4);
+          return 48;
+        };
+      } },
   };
 
   /** Gets one shot ready. Afterwards each __frame(i) moves the game on by one frame and draws it. */
@@ -194,7 +342,7 @@
     window.__frame = () => {
       shot.cue?.[frame++]?.();
       for (let n = 0; n < 2; n++) {
-        if (shot.bot) { window.__bot(half); k.input.script = script; } else k.input.script = null;
+        if (shot.bot) { window.__bot(half); k.input.script = script; } else if (!shot.hands) k.input.script = null;
         k.step(half);
       }
       k.draw(1 / fps);
