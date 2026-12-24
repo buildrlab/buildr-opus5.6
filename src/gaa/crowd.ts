@@ -1294,7 +1294,8 @@ export class Supporters {
     if (!playing && away > FAR) this.object.visible = false;
     if (!this.object.visible) return;
     this.time += dt;
-    this.gate.update(dt * pace, outcome);
+    // A ball in the air turns every head on the bank.
+    this.gate.update(dt * pace, outcome, playing && ball.y > 1.6 ? ball : undefined);
     for (const f of this.fans)
       if (f === this.out?.fan) f.take(dt, this.time, this.out.taker);
       else if (this.team.has(f)) f.play(dt * pace, this.time, this.team.get(f)!.runner);

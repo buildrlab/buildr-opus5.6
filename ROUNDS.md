@@ -158,3 +158,9 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 152 | On some islands road bowling began in long grass behind the lighthouse, between two plain white balls. | It begins where the road is worn, between limewashed stones, and the Poc Fada flags stand on proper cairns. |
 | 153 | The pictures you pick a game from on the title screen were from this afternoon, before the new look. | Thirteen are new, taken in the game as it is now. |
 | 154 | Half the games were off the edge of the title screen, with nothing to say so. | A computer shows every one at once in two rows, and a phone shows twice as many. |
+| 155 | The ring an oar leaves looked like a badge stamped on the water. | It is broken by the chop, and fades like a ripple. |
+| 156 | The bodhrán asked for down and up strokes at once from somebody who had never held one, and one tune ran into the next. | The pad lights on each beat, with one stroke to learn first and the up stroke later. The tune ends, and the card waits for you. |
+| 157 | At the sheepdog trial it was hard to know what to tell him next, and one stray ewe could stand by the pen until the time ran out. | The order to give lights up until you've done well once, and a ewe on her own finds the gate. |
+| 158 | A first go at handball or the long puck was mostly misses. | Your first three hits are helped, and then it's up to you. |
+| 159 | At its hardest three-a-side beat even a good player, and a hurling match might never finish. | A sensible player can win at the hardest, and a careless one at the easiest. |
+| 160 | The crowd at the pitch looked straight ahead whatever happened. | Heads follow the ball while it's in the air. |

@@ -24,17 +24,12 @@
 .pf-foot { position: absolute; left: 0; right: 0; bottom: var(--safe); display: grid; justify-items: center; gap: 11px; padding-inline: var(--safe); }
 .pf-tip { font-size: 18px; text-align: center; text-wrap: balance; padding: 6px 15px; border-radius: 3px; background: rgb(7 20 25 / 0.62); text-shadow: none; }
 .pf-tip:empty { display: none; }
-.pf-power { width: min(340px, 58vw); height: 14px; padding: 2px; border: 1px solid rgb(235 230 214 / 0.65); border-radius: 8px; background: rgb(7 20 25 / 0.6); opacity: 0; transition: opacity 0.2s; }
+.pf-power { position: relative; width: min(380px, 62vw); height: 20px; border: 1px solid rgb(235 230 214 / 0.75); border-radius: 5px; background: rgb(7 20 25 / 0.75); opacity: 0; transition: opacity 0.2s; }
 .pf-power.on { opacity: 1; }
-.pf-power { position: relative; }
-.pf-power i { position: absolute; top: -4px; bottom: -4px; border: 2px solid #b9f5cb; border-radius: 4px; }
-.pf-power u[hidden] { display: none; }
-.pf-power u { position: absolute; top: -8px; bottom: -8px; width: 4px; margin-left: -2px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 2px rgb(7 20 25 / 0.75); }
-.pf-power.near i { display: none; }
-.pf-power.sweet:not(.near) b { background: #7be39a; }
-.pf-power b { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #ebe6d6, var(--lamp) 85%, #ff7a4a); transform-origin: left; }
+.pf-power i { position: absolute; top: 0; bottom: 0; background: #21a85a; border-radius: 3px; }
+.pf-power b { position: absolute; top: -7px; bottom: -7px; width: 6px; margin-left: -3px; border-radius: 3px; background: #fffaf0; box-shadow: 0 0 0 1.5px rgb(7 20 25 / 0.8); }
 .pf-bar { display: flex; gap: 9px; pointer-events: auto; }
-.pocfada:not(.over) [data-ask='again'] { display: none; }
+.pocfada:has(.finish.on) :is(.pf-foot, .pf-shout, .pf-flag) { visibility: hidden; }
 [data-device='touch'] .pf-foot { padding-inline: 130px; }
 @media (max-width: 600px) {
   .pf-puck { font-size: 26px; top: calc(var(--safe) + 26px); }
@@ -46,7 +41,7 @@
   .pf-tip { margin-inline: 14px; }
   /* Clear of the round button. */
   [data-device='touch'] .pf-foot { bottom: calc(var(--safe) + 116px); padding-inline: 0; }
-  [data-device='touch'] .pocfada:not(.over) .pf-bar { position: absolute; bottom: -100px; left: 50%; translate: -50% 0; }
+  [data-device='touch'] .pf-bar { position: absolute; bottom: -100px; left: 50%; translate: -50% 0; }
   .pf-tip { font-size: 16px; }
 }
 @media (max-height: 480px) {

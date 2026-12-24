@@ -14,7 +14,7 @@
 .al-shout { position: absolute; top: 25vh; left: 0; right: 0; text-align: center; font: italic clamp(34px, 6vw, 78px)/1.1 'Fell', Georgia, serif; opacity: 0; transition: opacity 0.25s; }
 .al-shout.on { opacity: 1; }
 .al-shout small { display: block; font: 500 0.42em/1.3 'Alegreya Sans', sans-serif; font-variant-numeric: lining-nums; }
-.al-call { position: absolute; bottom: calc(var(--safe) + 108px); left: 0; right: 0; text-align: center; font: 500 26px/1 'Alegreya Sans', sans-serif; opacity: 0; }
+.al-call { position: absolute; bottom: calc(var(--safe) + 168px); left: 0; right: 0; text-align: center; font: 500 26px/1 'Alegreya Sans', sans-serif; opacity: 0; }
 .al-call.good { color: #a5ffba; }
 .al-call.poor { color: #ffb199; }
 .al-call.go { animation: al-call 0.75s ease-out; }
@@ -24,7 +24,7 @@
 .al-tip { font-size: 18px; text-align: center; text-wrap: balance; padding: 6px 15px; border-radius: 3px; background: rgb(7 20 25 / 0.62); text-shadow: none; }
 .al-tip:empty { display: none; }
 .al-bar { display: flex; gap: 9px; pointer-events: auto; }
-.alley:not(.over) [data-ask='again'] { display: none; }
+.alley:has(.finish.on) :is(.al-foot, .al-shout, .al-call, .al-rally) { visibility: hidden; }
 [data-device='touch'] .al-foot { padding-inline: 130px; }
 @media (max-width: 600px) {
   .al-board { top: calc(var(--safe) - 2px); gap: 0 16px; padding: 4px 14px 6px; }
@@ -37,7 +37,7 @@
   .al-call { bottom: calc(var(--safe) + 200px); }
   /* Clear of the round button. */
   [data-device='touch'] .al-foot { bottom: calc(var(--safe) + 116px); padding-inline: 0; }
-  [data-device='touch'] .alley:not(.over) .al-bar { position: absolute; bottom: -100px; left: 50%; translate: -50% 0; }
+  [data-device='touch'] .al-bar { position: absolute; bottom: -100px; left: 50%; translate: -50% 0; }
 }
 @media (max-height: 480px) {
   .al-board b { font-size: 26px; }

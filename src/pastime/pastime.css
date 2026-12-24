@@ -7,11 +7,15 @@
 .cue[data-state='hold'] kbd { translate: 0 0; box-shadow: 0 0 0 rgb(235 230 214 / 0.5); border-color: var(--lamp); color: var(--lamp); }
 .cue[data-state='go'] { color: #ffe0a6; }
 .cue[data-state='go'] kbd { color: #24170a; background: var(--lamp); border-color: var(--lamp); box-shadow: 0 6px 0 #a97a35, 0 0 24px var(--lamp); }
+.cue[data-state='now'] { color: #ffe0a6; }
+.cue[data-state='now'] kbd { translate: 0 0; color: #24170a; background: var(--lamp); border-color: var(--lamp); box-shadow: 0 0 28px var(--lamp); }
 @keyframes cue-press { 0%, 25%, 100% { translate: 0 -6px; box-shadow: 0 6px 0 rgb(235 230 214 / 0.5); } 45%, 80% { translate: 0 0; box-shadow: 0 0 0 rgb(235 230 214 / 0.5); } }
+/* Room for it under the line where people talk. */
+#ui.sport:not([data-device='touch']):has(.on .cue:not([data-state=''])) .low { bottom: calc(var(--safe) + 190px); }
 /* On glass it is the round button itself that says so. */
 #ui[data-cue='press'] .t-use { animation: cue-touch 1.3s ease-out infinite; }
 #ui[data-cue='hold'] .t-use { box-shadow: 0 0 0 4px rgb(255 207 125 / 0.45); }
-#ui[data-cue='go'] .t-use { background: var(--lamp); color: #24170a; box-shadow: 0 0 0 9px rgb(255 207 125 / 0.55), 0 0 34px var(--lamp); }
+#ui:is([data-cue='go'], [data-cue='now']) .t-use { background: var(--lamp); color: #24170a; box-shadow: 0 0 0 9px rgb(255 207 125 / 0.55), 0 0 34px var(--lamp); }
 @keyframes cue-touch { from { box-shadow: 0 0 0 0 rgb(255 207 125 / 0.95); } to { box-shadow: 0 0 0 26px rgb(255 207 125 / 0); } }
 
 .finish { position: absolute; left: 50%; bottom: calc(var(--safe) + 12px); translate: -50% 14px; width: max-content; max-width: min(560px, calc(100vw - 2 * var(--safe))); box-sizing: border-box; padding: 18px 26px 22px; text-align: center; border-radius: 6px; background: rgb(7 20 25 / 0.86); opacity: 0; visibility: hidden; transition: opacity 0.3s, translate 0.3s, visibility 0.3s; }

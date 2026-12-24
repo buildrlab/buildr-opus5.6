@@ -1,12 +1,14 @@
 /** Handball on screen: the score, how long the rally has gone, and what to do next. */
 import type { Input } from '../core/input';
+import { Cue } from '../pastime/cue';
 import './alley.css';
 
 export class Hud {
-  private root = document.createElement('div');
+  readonly root = document.createElement('div');
+  readonly cue: Cue;
   private el: Record<string, HTMLElement> = {};
   private last: Record<string, string> = {};
-  private asked: 'again' | 'leave' | null = null;
+  private asked: 'leave' | null = null;
   private open = false;
   private padB = false;
   private shoutLeft = 0;
@@ -25,15 +27,17 @@ export class Hud {
       <p class="al-call" data-p="call" aria-hidden="true"></p>
       <div class="al-foot">
         <p class="al-tip" data-p="tip" role="status"></p>
-        <div class="al-bar"><button class="main" data-ask="again"></button><button class="small" data-ask="leave"></button></div>
+        <div class="al-bar"><button class="small" data-ask="leave"></button></div>
       </div>`;
     parent.append(this.root);
     this.root.querySelectorAll<HTMLElement>('[data-p]').forEach((e) => (this.el[e.dataset.p!] = e));
+    this.cue = new Cue(this.root.querySelector('.al-foot')!);
+    this.el.tip.before(this.cue.root);
     this.root.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ask]');
       if (!b) return;
       b.blur();
-      this.asked = b.dataset.ask as 'again' | 'leave';
+      this.asked = b.dataset.ask as 'leave';
     });
     this.onKey = (e) => {
       if (this.open && e.code === 'KeyX' && !e.repeat && !e.ctrlKey && !e.metaKey) this.asked = 'leave';
@@ -48,12 +52,11 @@ export class Hud {
     if (!on) this.shout('', 0);
   }
 
-  ask(input: Input, over: boolean): 'again' | 'leave' | null {
+  ask(): 'leave' | null {
     const pad = navigator.getGamepads?.().find((p) => p && p.mapping === 'standard');
     const b = !!pad?.buttons[1]?.pressed;
     if (b && !this.padB) this.asked = 'leave';
     this.padB = b;
-    if (over && (input.take('use') || input.take('confirm'))) this.asked = 'again';
     const { asked } = this;
     this.asked = null;
     return asked;
@@ -109,18 +112,16 @@ export class Hud {
     if (this.shoutLeft > 0 && (this.shoutLeft -= dt) <= 0) this.shout('', 0);
   }
 
-  over(on: boolean, device: Input['device']): void {
-    this.root.classList.toggle('over', on);
+  bar(device: Input['device']): void {
     if (this.last.bar === device) return;
     this.last.bar = device;
-    const key = (k: string, p: string) => (device === 'keyboard' ? `<kbd>${k}</kbd> ` : device === 'gamepad' ? `<kbd>${p}</kbd> ` : '');
-    const [again, leave] = this.root.querySelectorAll<HTMLElement>('[data-ask]');
-    again.innerHTML = `${key('E', 'X')}Play again`;
-    leave.innerHTML = `${key('X', 'B')}Leave`;
+    this.root.querySelector('[data-ask]')!.innerHTML =
+      `${device === 'keyboard' ? '<kbd>X</kbd> ' : device === 'gamepad' ? '<kbd>B</kbd> ' : ''}Leave`;
   }
 
   dispose(): void {
     removeEventListener('keydown', this.onKey);
+    this.cue.dispose();
     this.root.remove();
   }
 }

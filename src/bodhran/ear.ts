@@ -25,6 +25,10 @@ export class Ear {
   drive = 0.3;
   /** Strokes in time without a slip. */
   run = 0;
+  /** Strokes of hers that met a beat. */
+  struck = 0;
+  /** How far the last stroke was from its beat, in seconds: under 0 is early. */
+  off = 0;
   private wanted: Wanted[] = [];
   private written = 0;
   private bars: number;
@@ -49,9 +53,6 @@ export class Ear {
   get score(): number {
     return this.count ? this.sum / this.count : 0;
   }
-  get struck(): number {
-    return this.count;
-  }
 
   private write(bar: number): void {
     if (bar < this.written || bar > this.bars) return;
@@ -74,6 +75,7 @@ export class Ear {
 
   hit(units: number, stick: Stick): Grade {
     const { set } = this;
+    this.off = 0;
     const heard = units * set.second;
     const t = heard - this.late;
     this.learn(heard);
@@ -82,9 +84,11 @@ export class Ear {
     if (best && Math.abs(best.at - t) <= this.reach(best)) {
       const off = t - best.at;
       best.done = true;
+      this.struck++;
+      this.off = off;
       // People drift a little, and nobody else in the room minds.
       this.late = Math.max(-0.08, Math.min(0.3, this.late + off * 0.06));
-      return this.mark(best.tap.stick !== stick ? 'other' : Math.abs(off) <= TRUE ? 'true' : 'near', true);
+      return this.mark(best.tap.stick !== stick && this.level > 0 ? 'other' : Math.abs(off) <= TRUE ? 'true' : 'near', true);
     }
     // Before the first bar she can warm up as she likes, and a stroke from later in the pattern is only keenness.
     if (units < set.from - set.width * 0.25 || units > set.to + set.width * 0.3) return 'near';

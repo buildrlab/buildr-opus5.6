@@ -88,6 +88,7 @@ export class Match {
     { goals: 0, points: 0 },
   ];
   clock = LENGTH;
+  private extra = 0;
   state: 'play' | 'dead' | 'over' = 'dead';
   /** For the wall: what just happened, and how long ago. */
   mood: Result | null = null;
@@ -348,7 +349,9 @@ export class Match {
       for (const b of bodies) this.moveOn(b, dt);
       this.apart();
       this.contest(dt);
-      if (this.clock <= 0 && this.holder && !this.aiming && this.holder.move !== this.hit) {
+      // Time is up once somebody has it in hand, and a ball nobody can get to is no reason to stay out all night.
+      this.extra = this.clock > 0 ? 0 : this.extra + dt;
+      if ((this.clock <= 0 && this.holder && !this.aiming && this.holder.move !== this.hit) || this.extra > 9) {
         host.emit('gaa:whistle', { position: v.set(0, 1.6, host.line - 20) });
         this.finish();
       }
@@ -597,7 +600,7 @@ export class Match {
     const ahead = (this.total(0) - this.total(1)) / 6;
     // Against somebody who has never won they are only out for the exercise.
     if (this.level === 0) return clamp(ahead / 2 - 1, -1.4, -0.4);
-    return clamp((this.ash ? 0.7 : 0.35) + [0, -0.2, 0.1, 0.45][this.level] + ahead, -0.4, 1.3);
+    return clamp((this.ash ? 0.7 : 0.35) + [0, -0.2, 0.45, 0.95][this.level] + ahead, -0.4, [0, 1.1, 1.6, 2.1][this.level]);
   }
 
   /** She goes in for the ball: a hand in, or two hands up if it is about to be kicked. */

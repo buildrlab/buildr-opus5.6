@@ -36,6 +36,12 @@ export const shellsFor = (id: string): number => all()[id] ?? 0;
 export const shellsIn = (ids: readonly string[]): number => ids.reduce((n, id) => n + (id in ASKS ? shellsFor(id) : 0), 0);
 export const allShells = (): number => shellsIn(Object.keys(ASKS));
 
+/** What a score is worth in shells, and what the next one asks, without keeping it. */
+export function worthOf(id: string, score: number): { shells: number; next: string | null } {
+  const { to } = ASKS[id]!;
+  const shells = worth(id, score);
+  return { shells, next: to[shells] ?? null };
+}
 /** How many shells a score is worth. */
 export const worth = (id: string, score: number): number => ASKS[id].at.filter((n) => score >= n - 0.5).length;
 

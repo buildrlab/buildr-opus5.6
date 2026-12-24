@@ -54,7 +54,11 @@ export class Flock {
   gate = 1;
   private rails: Rail[] = [...FIXED, penGate(1)];
 
-  constructor(private rng: () => number) {
+  /** `nerve` is how much mind of their own they have: 1 is a fair test of a good dog. */
+  constructor(
+    private rng: () => number,
+    private nerve = 1,
+  ) {
     this.mood = rng() * 6.283;
     for (let i = 0; i < EWES; i++) {
       const a = (i / EWES) * 6.283 + rng();
@@ -68,7 +72,7 @@ export class Flock {
         speed: 0,
         fear: 0,
         graze: 1,
-        flighty: 0.8 + rng() * 0.45,
+        flighty: (0.8 + rng() * 0.45) * (0.7 + 0.3 * nerve),
         broke: 0,
         penned: false,
       });
@@ -108,9 +112,10 @@ export class Flock {
     const cd = Math.hypot(cx, cz) || 1;
     // Sheep have ideas of their own about the way, and change them.
     this.age += dt;
-    const whim = WILFUL * (Math.sin(this.age * 0.37 + this.mood) + Math.sin(this.age * 0.83 + this.mood * 2.3) * 0.6);
+    const whim = WILFUL * this.nerve * (Math.sin(this.age * 0.37 + this.mood) + Math.sin(this.age * 0.83 + this.mood * 2.3) * 0.6);
     const wc = Math.cos(whim);
     const ws = Math.sin(whim);
+    const inside = this.penned;
     for (const e of this.ewes) {
       const dx = e.x - dog.x;
       const dz = e.z - dog.z;
@@ -180,6 +185,19 @@ export class Flock {
         wx = (bx / b) * k;
         wz = (bz / b) * k;
       }
+      // The last one or two hate to be alone. Left at the pen's side, they find their own way round to the mouth and in.
+      if (!e.penned && !e.broke && inside >= EWES - 2) {
+        const px = e.x - PEN.x;
+        const pz = e.z - PEN.z;
+        if (Math.hypot(px, pz) < 7) {
+          const along = px * PEN.nx + pz * PEN.nz;
+          const across = pz * PEN.nx - px * PEN.nz;
+          const p = this.way(across, along);
+          const o = Math.hypot(p.x - e.x, p.z - e.z) || 1;
+          wx = ((p.x - e.x) / o) * 1.5;
+          wz = ((p.z - e.z) / o) * 1.5;
+        }
+      }
       // Elbow room.
       for (const o of this.ewes) {
         if (o === e) continue;
@@ -221,6 +239,21 @@ export class Flock {
     this.measure();
   }
 
+  /** Where a ewe outside heads for next to come in at the mouth, going round the open gate if she is behind it. */
+  private way(across: number, along: number): { x: number; z: number } {
+    if (Math.abs(across) < PEN.half - 0.3) return pen(0, 1.6);
+    if (across < 0) return along < -1.2 ? pen(0, -1.5) : pen(-PEN.half - 1.3, -1.8);
+    const g = penGate(this.gate);
+    const [hx, hz, tx, tz] = [g.x1 - PEN.x, g.z1 - PEN.z, g.x2 - PEN.x, g.z2 - PEN.z];
+    const flat = (x: number, z: number) => [z * PEN.nx - x * PEN.nz, x * PEN.nx + z * PEN.nz] as const;
+    const [ha, hl] = flat(hx, hz);
+    const [ta, tl] = flat(tx, tz);
+    // Which side of the gate she is on.
+    const behind = (across - ha) * (hl - tl) + (along - hl) * (ta - ha) > 0;
+    if (behind && along > tl - 0.5) return pen(ta + 0.9, tl - 0.9);
+    return behind ? pen(0.4, tl - 0.9) : pen(0, 0.4);
+  }
+
   /** Hurdles turn them, and cannot be walked through. */
   private fence(e: Ewe, dt: number): void {
     for (const r of this.rails) {
@@ -245,6 +278,17 @@ export class Flock {
       }
     }
   }
+}
+
+/** The order a good handler would give now, to bring them towards `goal`. */
+export function advice(dog: Dog, flock: Flock, goal: { x: number; z: number }, order: Order): Order {
+  if (flock.fear > 0.5 || (order === 'lie down' && flock.fear > 0.32)) return 'lie down';
+  const at = Math.atan2(dog.x - flock.x, dog.z - flock.z);
+  const off = wrap(Math.atan2(flock.x - goal.x, flock.z - goal.z) - at);
+  // Once he is walking them on, small wanderings are let go.
+  if (Math.abs(off) < (order === 'walk up' ? 0.42 : 0.16)) return 'walk up';
+  // Already going round, and nearly there: keep going, sooner than turn back.
+  return off < 0 ? 'come by' : 'away';
 }
 
 /** What Bosun does with an order: where to run to next, and how fast. */

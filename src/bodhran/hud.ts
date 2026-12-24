@@ -1,6 +1,7 @@
 /** The drum on screen: one bar of the tune laid round its rim, and a hand going round to say where the band is. */
 import { PATTERNS, type GuestKind, type Sitting, type Stick } from '../audio/guest';
 import type { Device } from '../core/input';
+import { ASKS } from '../game/shells';
 import './bodhran.css';
 import type { Grade } from './ear';
 import { KINDS, LESSONS } from './words';
@@ -23,13 +24,16 @@ export class Hud {
   private unit = -1;
   private last = { tip: '', bar: '', band: '', count: '' };
   private flash = 0;
+  private called = 0;
+  private cue = '';
   private off: (() => void)[] = [];
 
   /** `strike` is called the moment a key, button or finger goes down, with when that was. */
   constructor(parent: HTMLElement, private strike: (stick: Stick, when: number) => void) {
     this.root.className = 'bod';
     this.root.innerHTML = /* html */ `
-      <div class="b-top"><p class="b-title">The bodhrán</p><p class="b-band" data-b="band" aria-label="Who is playing"></p></div>
+      <div class="b-top"><p class="b-title">The bodhrán</p><p class="b-band" data-b="band" aria-label="Who is playing"></p>
+        <div class="b-score" aria-hidden="true"><i data-b="fill"></i>${ASKS.bodhran!.at.map((n) => `<u style="left:${n}%" data-at="${n}"></u>`).join('')}<span data-b="share"></span></div></div>
       <p class="b-word" data-b="word" aria-live="polite"></p>
       <div class="b-foot">
         <p class="b-tip" data-b="tip"></p>
@@ -38,8 +42,8 @@ export class Hud {
           <svg class="b-drum" viewBox="0 0 300 300" aria-hidden="true">
             <circle class="frame" cx="150" cy="150" r="141"/><circle class="skin" data-b="skin" cx="150" cy="150" r="130"/>
             <circle class="ring" cx="150" cy="150" r="${RIM}"/>
-            <g data-b="pips"></g><g class="hand" data-b="hand"><path d="M150 150V${150 - RIM + 25}"/><circle cx="150" cy="${150 - RIM}" r="23"/></g>
-            <text class="count" data-b="count" x="150" y="152"></text>
+            <g data-b="pips"></g><g class="hand" data-b="hand"><path d="M150 100V${150 - RIM + 25}"/><circle cx="150" cy="${150 - RIM}" r="23"/></g>
+            <text class="count" data-b="count" x="150" y="152"></text><text class="b-call" data-b="call" x="150" y="150"></text>
           </svg>
           <button class="b-pad" data-stick="2" aria-label="Up stroke"><b>↑</b><span data-b="keyUp"></span></button>
         </div>
@@ -68,7 +72,7 @@ export class Hud {
     };
     on('keydown', (e) => {
       if (!this.live || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (/^(KeyF|KeyD|ArrowDown|Space)$/.test(e.code)) this.strike(1, e.timeStamp);
+      if (/^(KeyF|KeyD|KeyE|ArrowDown|Space)$/.test(e.code)) this.strike(1, e.timeStamp);
       else if (/^(KeyJ|KeyK|ArrowUp)$/.test(e.code)) this.strike(2, e.timeStamp);
       else if (/^Digit[1-4]$/.test(e.code)) this.asks.push(KINDS[Number(e.code[5]) - 1]!);
       else if (e.code === 'KeyX') this.asks.push('leave');
@@ -109,7 +113,32 @@ export class Hud {
   word(text: string | null, small = ''): void {
     const e = this.el.word!;
     e.classList.toggle('on', !!text);
+    this.root.classList.toggle('said', !!text);
     if (text) e.innerHTML = `${text}<small>${small}</small>`;
+  }
+
+  /** The share on the beat so far, against what each shell takes. */
+  share(n: number | null): void {
+    const text = n === null ? '' : `${n}% on the beat`;
+    if (this.el.share!.textContent === text) return;
+    this.el.share!.textContent = text;
+    this.el.fill!.style.width = `${n ?? 0}%`;
+    this.root.querySelectorAll<HTMLElement>('.b-score u').forEach((u) => u.classList.toggle('got', (n ?? 0) >= Number(u.dataset.at)));
+  }
+
+  /** A word in the middle of the drum on the stroke just made. */
+  call(text: string, good = false): void {
+    this.el.call!.textContent = text;
+    this.el.call!.classList.toggle('good', good);
+    this.called = text ? 0.7 : 0;
+  }
+
+  /** Lights the pad that the next stroke wants: 'soon' as the hand comes to it, 'now' on the beat. */
+  ready(stick: Stick | 0, now: boolean): void {
+    const cue = stick ? `${stick}${now ? 'now' : 'soon'}` : '';
+    if (cue === this.cue) return;
+    this.cue = cue;
+    for (const pad of this.root.querySelectorAll<HTMLElement>('.b-pad')) pad.dataset.cue = cue[0] === pad.dataset.stick ? cue.slice(1) : '';
   }
 
   buttons(now: GuestKind, device: Device, resting: boolean): void {
@@ -153,6 +182,7 @@ export class Hud {
     if (!set) return;
     if (level !== this.level) {
       this.level = level;
+      this.root.classList.toggle('one', level === 0);
       for (const t of PATTERNS[set.kind].taps) this.pips.get(t.unit)!.classList.toggle('on', t.level <= level);
     }
     const counting = units < set.from - 0.4;
@@ -163,6 +193,20 @@ export class Hud {
     if (n !== this.last.count) this.el.count!.textContent = this.last.count = n;
     let now = -1;
     for (const unit of this.pips.keys()) if (set.place(unit) <= inBar + 0.05) now = unit;
+    // The next stroke wanted, and how near it is.
+    let next: Stick | 0 = 0;
+    let gap = Infinity;
+    // Lit for a moment after the beat too.
+    const past = 0.045 / set.second;
+    if (units > set.from - 1) {
+      for (const t of PATTERNS[set.kind].taps) {
+        if (t.level > level) continue;
+        const g = (((set.place(t.unit) - inBar + past) % set.width) + set.width) % set.width;
+        if (g < gap) [gap, next] = [g, t.stick];
+      }
+    }
+    const wait = (gap - past) * set.second;
+    this.ready(wait < 0.32 ? next : 0, wait < 0.07);
     if (now !== this.unit) {
       this.pips.get(this.unit)?.classList.remove('now');
       this.pips.get((this.unit = now))?.classList.add('now');
@@ -196,6 +240,7 @@ export class Hud {
 
   update(dt: number): void {
     if (this.flash > 0 && (this.flash -= dt) <= 0) delete this.root.dataset.hit;
+    if (this.called > 0 && (this.called -= dt) <= 0) this.call('');
   }
 
   dispose(): void {

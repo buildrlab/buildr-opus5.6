@@ -2,8 +2,9 @@
 import type { Device } from '../core/input';
 import './pastime.css';
 
-export type CueState = '' | 'press' | 'hold' | 'go';
-const WORD: Record<CueState, string> = { '': '', press: 'Hold', hold: 'Keep holding', go: 'Let go' };
+/** press, hold and go are for a strength to be held for. wait and now are for a single press at the right moment. */
+export type CueState = '' | 'press' | 'hold' | 'go' | 'wait' | 'now';
+const WORD: Record<CueState, string> = { '': '', press: 'Hold', hold: 'Keep holding', go: 'Let go', wait: 'Wait for it', now: 'Now!' };
 
 export class Cue {
   readonly root = document.createElement('p');

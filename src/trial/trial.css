@@ -34,20 +34,20 @@
 .t-order.now svg { fill: #24170a; }
 .t-order.now kbd { color: #24170a; border-color: rgb(36 23 10 / 0.5); background: none; }
 .t-leave { position: absolute; right: var(--safe); bottom: 0; pointer-events: auto; }
-.t-card { display: none; position: absolute; top: 50%; left: 24%; translate: -50% -50%; padding: 20px 30px 22px; border-radius: 4px; background: rgb(7 20 25 / 0.86); text-align: center; pointer-events: auto; }
-.trial.over .t-card { display: block; }
-.trial.over :is(.t-orders, .t-tip, .t-ease) { display: none; }
-.t-card table { margin: 0 auto 10px; border-collapse: collapse; font-size: 20px; font-variant-numeric: lining-nums tabular-nums; }
-.t-card th { font-weight: 400; text-align: left; padding: 2px 34px 2px 0; }
-.t-card td { text-align: right; font-weight: 500; }
-.t-card .of { padding-left: 8px; font-weight: 400; font-size: 16px; opacity: 0.75; }
-.t-card .sum > * { border-top: 1px solid rgb(235 230 214 / 0.4); padding-top: 7px; font-size: 26px; }
-.t-card .sum .of { font-size: 16px; }
-.t-card button { margin-top: 14px; }
-[data-device='touch'] :is(.t-order, .t-leave, .t-card) kbd { display: none; }
+.trial.over :is(.t-foot, .t-tip, .t-ease, .t-clock, .t-points) { display: none; }
+[data-device='touch'] :is(.t-order, .t-leave) kbd { display: none; }
+/* The order that would do it next. */
+.t-order.next { border-color: var(--lamp); animation: t-next 1.1s ease-out infinite; }
+@keyframes t-next { from { box-shadow: 0 0 0 0 rgb(255 207 125 / 0.95); } to { box-shadow: 0 0 0 18px rgb(255 207 125 / 0); } }
+.t-steps { display: flex; gap: 7px; margin: 5px 0 1px !important; }
+.t-steps i { width: 26px; height: 6px; border-radius: 3px; background: rgb(7 20 25 / 0.6); box-shadow: 0 0 0 1px rgb(235 230 214 / 0.6); }
+.t-steps .done { background: var(--lamp); }
+.t-steps .now { background: #fffaf0; }
 @media (max-width: 700px) {
-  .t-card { left: 50%; width: max-content; }
   .t-clock { font-size: 42px; }
+  .t-points { font-size: 15px; }
+  .t-steps i { width: 17px; }
+  .t-ease div { width: 74px; }
   .trial .t-tip { margin-top: 20px; font-size: 16px; }
   .t-orders { width: 100%; gap: 6px; }
   .t-order { flex: 1; min-width: 0; grid-template-columns: 1fr; justify-items: center; padding: 8px 4px; font-size: 15px; }
@@ -60,7 +60,5 @@
   .t-part { display: none; }
   
   .trial .t-tip { margin-top: 3px; font-size: 15px; padding: 3px 11px; }
-  .t-card { padding: 10px 24px 12px; }
-  .t-card table { font-size: 16px; margin-bottom: 4px; }
 }
-@media (prefers-reduced-motion: reduce) { .t-shout.on { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .t-shout.on { animation: none; } .t-order.next { animation: none; box-shadow: 0 0 0 5px var(--lamp); } }

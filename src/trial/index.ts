@@ -2,12 +2,15 @@
 import * as THREE from 'three';
 import type { Input } from '../core/input';
 import { clamp, damp, lerp } from '../core/math';
+import { even } from '../game/form';
+import { ASKS, worthOf } from '../game/shells';
 import type { Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World } from '../core/types';
 import { GATES, HOLD, PEN, penGate } from './course';
 import { Field, Frame, findField } from './field';
-import { Flock, Work, type Dog, type Order } from './flock';
+import { Flock, Work, advice, type Dog, type Order } from './flock';
+import type { Ending } from '../pastime/finish';
 import { Hud, type Ask } from './hud';
-import { Judge, best, keepBest, type Part } from './score';
+import { FULL, Judge, PARTS, best, keepBest, type Part } from './score';
 
 export interface Deps {
   state: GameState;
@@ -20,16 +23,31 @@ export interface Deps {
   words?: { penned: StoryLine[]; late: StoryLine[] };
 }
 const TIPS: Record<Part, string> = {
-  outrun: 'Send Bosun out round the sheep, left or right. He will lie down behind them.',
+  outrun: 'Send Bosun round behind the sheep, left or right.',
   lift: 'Now walk him up, and they will come to you.',
-  fetch: 'Sheep go away from the dog. Swing him left to turn them right. The straighter they come through the flags, the better.',
-  drive: 'Turn them now, and straight out through the second gate.',
-  pen: 'Last of all, the pen. She has the gate: bring them in quietly.',
+  fetch: 'Sheep go away from the dog. Swing him left to turn them right.',
+  drive: 'Now turn them, and out through the second gate.',
+  pen: 'Last, the pen. Quietly.',
   time: '',
 };
 
+/** What cost the most points in each part, and what to do about it. */
+const WHY: Record<Part, string> = {
+  outrun: 'Leave him run wide. Close to them, he frightens them early.',
+  lift: 'Lie him down the moment they start to run.',
+  fetch: 'Points go when they stray off the straight line to the first gate.',
+  drive: 'Points go when they stray on the way to the second gate. Swing him early.',
+  pen: 'At the pen, lie him down often and let them walk in.',
+  time: 'Home inside 70 seconds keeps all ten points for time.',
+};
+/** Seconds without an order before the next one is pointed out to somebody who knows the job. */
+const STUCK = 7;
+/** Seconds between the end and the card. */
+const PAUSE = 2.2;
+
 const v = new THREE.Vector3();
 const v2 = new THREE.Vector3();
+const aim = { x: 0, z: 0 };
 
 /** Null when the island has no field fit for it. */
 export function create(ctx: Ctx, deps: Deps): Pastime | null {
@@ -68,6 +86,9 @@ class Trials implements Sport {
   private camFov = 45;
   private camNew = true;
   private near = false;
+  /** Seconds since the last order. */
+  private idle = 0;
+  private ending: Ending | null = null;
 
   constructor(
     private ctx: Ctx,
@@ -99,8 +120,16 @@ class Trials implements Sport {
     this.reset();
   }
 
+  /** Quiet sheep until she has penned some, and wilder ones for a champion. */
+  private get nerve(): number {
+    const was = best();
+    return even.on ? 1 : was < ASKS.trial.at[1] ? 0.35 : was < ASKS.trial.at[2] ? 0.8 : 1.6;
+  }
+
   private reset(): void {
-    this.flock = new Flock(this.rng);
+    this.flock = new Flock(this.rng, this.nerve);
+    this.idle = 0;
+    this.ending = null;
     this.work = new Work();
     this.judge = new Judge();
     this.phase = 'ready';
@@ -166,19 +195,42 @@ class Trials implements Sport {
 
   play(dt: number, input: Input): void {
     this.since += dt;
-    const ask = this.hud.ask(input);
-    for (const a of ['jump', 'whistle'] as const) input.take(a);
+    this.idle += dt;
+    const over = this.phase === 'over';
+    if (over && this.ending && this.since > PAUSE) {
+      this.hud.card(this.ending);
+      this.ending = null;
+    }
+    const choice = over && this.hud.finish.open ? this.hud.choose(input) : null;
+    if (choice === 'leave') return this.stop();
+    if (choice) this.reset();
+    const ask = this.hud.finish.open || choice ? null : this.hud.ask(input);
+    input.take('whistle');
     if (ask === 'leave') return this.stop();
     this.flanks();
-    if (this.phase === 'over') {
-      if (ask === 'again' && this.since > 0.6) this.reset();
-    } else if (this.phase !== 'shut') this.obey(ask);
+    if (this.phase === 'ready' || this.phase === 'run') this.obey(ask);
 
     if (this.phase === 'run') this.running(dt);
     if (this.phase === 'shut') this.shutting();
     this.stand(dt);
     this.hud.state(this.judge.part, this.judge.left, this.judge.total, this.flock.fear);
-    this.hud.orders(this.work.order, this.left, this.right, this.arrow(this.left), this.arrow(this.right));
+    this.hud.orders(this.work.order, this.left, this.right, this.arrow(this.left), this.arrow(this.right), this.next());
+  }
+
+  /** The order to point out: every one, until she has penned them well, and then only when she is stuck. */
+  private next(): Order | null {
+    const { phase, work, judge } = this;
+    if (phase === 'ready') return this.right;
+    if (phase !== 'run' || work.casting) return null;
+    if ((even.on || best() >= ASKS.trial.at[1]) && this.idle < STUCK) return null;
+    const { part } = judge;
+    const g = part === 'pen' ? PEN : part === 'drive' ? GATES[1] : GATES[0];
+    // A little past the opening, so that they are lined up with it before they get there.
+    const near = Math.hypot(this.flock.x - g.x, this.flock.z - g.z);
+    const reach = near < 4 ? 2.5 : -Math.min(5, near * 0.35);
+    aim.x = g.x + g.nx * reach;
+    aim.z = g.z + g.nz * reach;
+    return advice(this.dog, this.flock, aim, work.order);
   }
 
   private obey(ask: Ask | null): void {
@@ -188,6 +240,7 @@ class Trials implements Sport {
     // Straight at them from the post is no way to begin.
     if (this.phase === 'ready' && (o === 'walk up' || o === 'lie down')) this.hud.say('Round them first', false, 1.4);
     else this.order(o);
+    this.idle = 0;
   }
 
   /** Left and right are as she sees them, so which order each one is depends on where he stands. */
@@ -211,9 +264,10 @@ class Trials implements Sport {
     this.behind = false;
     if (news) {
       if (news !== 'penned') this.ctx.events.emit('sport:mark', { position: this.deps.state.player.position, good: news !== 'missed' });
-      if (news === 'behind') this.hud.say('He is behind them');
-      if (news === 'gate') this.hud.say(judge.part === 'drive' ? 'Through the first gate' : 'Through the second');
-      if (news === 'missed') this.hud.say('Past the gate', false);
+      const got = (p: Part) => `. ${judge.points[p]} of ${FULL[p]}`;
+      if (news === 'behind') this.hud.say(`Behind them${got('outrun')}`);
+      if (news === 'gate') this.hud.say(`Through the gate${got(judge.part === 'drive' ? 'fetch' : 'drive')}`);
+      if (news === 'missed') this.hud.say(`Past the gate${got(judge.part === 'drive' ? 'fetch' : 'drive')}`, false);
       if (news === 'lifted') this.hud.say('Here they come');
       this.hud.tip(TIPS[judge.part]);
       this.field.next(judge.part === 'drive' ? 1 : judge.part === 'pen' ? 2 : 0);
@@ -265,7 +319,19 @@ class Trials implements Sport {
     // Pattern Day adds these up.
     this.ctx.events.emit('sport:result', { id: 'trial', score: judge.total, note: judge.part === 'time' ? 'All five in the pen' : 'Out of time' });
     this.hud.tip('');
-    this.hud.card({ points: judge.points, done: judge.part, total: judge.total, best: Math.max(was, judge.total), record });
+    const penned = judge.part === 'time';
+    // The worst of what she got through, or the part she was at when the clock ran out.
+    const lost = (p: Part) => FULL[p] - judge.points[p];
+    const worst = penned ? PARTS.reduce((a, b) => (lost(b) > lost(a) ? b : a)) : judge.part;
+    const { shells, next } = worthOf('trial', judge.total);
+    this.ending = {
+      title: penned ? 'All five in the pen' : `Out of time, with ${this.flock.penned || 'none'} in the pen`,
+      result: `${judge.total} points`,
+      shells,
+      best: `${was === 0 ? '' : record ? 'Your best yet. ' : `Your best is ${was}. `}${next ? `Next shell at ${ASKS.trial.at[shells]}` : ''}`,
+      hint: lost(worst) > 0 || !penned ? WHY[worst] : 'Not a point dropped. Even Bosun is quiet.',
+      again: 'Run it again',
+    };
   }
 
   /** At the post until they are ready to pen, then over to the gate, and shut it after them. */

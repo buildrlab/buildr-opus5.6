@@ -76,4 +76,21 @@
   .b-word { top: 11vh; }
   #ui .b-bar button { padding: 3px 10px; min-height: 36px; font-size: 15px; }
 }
+/* The pad that is wanted next lights up as the beat comes. */
+#ui .b-pad[data-cue='soon'] { box-shadow: 0 0 0 5px rgb(255 207 125 / 0.45); }
+#ui .b-pad[data-cue='now'] { background: var(--lamp); color: #24170a; box-shadow: 0 0 0 11px rgb(255 207 125 / 0.55), 0 0 34px var(--lamp); }
+#ui .b-pad[data-cue='now'] kbd { color: #24170a; border-color: rgb(36 23 10 / 0.5); background: none; }
+/* Until the up stroke comes into it there is only the one to think of. */
+.one .b-pad[data-stick='2'] { opacity: 0.25; }
+.b-drum .b-call { font: 500 27px 'Alegreya Sans', sans-serif; fill: #6b4a28; }
+.b-drum .b-call.good { fill: #a33c08; }
+.counting .b-call { visibility: hidden; }
+.b-score { position: relative; width: min(330px, 62vw); height: 10px; margin: 11px auto 0; border-radius: 6px; background: rgb(7 20 25 / 0.75); box-shadow: 0 0 0 1px rgb(235 230 214 / 0.5); }
+.b-score i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 6px; background: var(--lamp); transition: width 0.4s; }
+.b-score u { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: #fffaf0; }
+.b-score u.got { background: #ffb347; box-shadow: 0 0 8px #ffb347; }
+.b-score span { position: absolute; top: 16px; left: 0; right: 0; font-size: 17px; font-variant-numeric: lining-nums tabular-nums; }
+.bod.over :is(.b-play, .b-tip, .b-score) { display: none; }
+.bod.over .b-bar, .bod.said .b-score { visibility: hidden; }
+@media (max-height: 480px) { .b-score { margin-top: 5px; } }
 @media (prefers-reduced-motion: reduce) { .ripple { animation-duration: 0.01s; } .b-drum .skin { transition: none; } }

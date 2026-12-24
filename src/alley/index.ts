@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import type { Input } from '../core/input';
+import { Finish, reward, type Ending } from '../pastime/finish';
 import { clamp, damp, lerp, smooth } from '../core/math';
 import type { Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World } from '../core/types';
 import type { Play } from '../gaa/play';
@@ -100,6 +101,10 @@ class Alley implements Sport {
   active = false;
 
   private hud: Hud;
+  private finished: Finish;
+  private card: Ending | null = null;
+  /** Said once for each ball that she let go by. */
+  private scolded = false;
   private court: Court;
   private rng: () => number;
   private phase: Phase = 'wait';
@@ -167,6 +172,7 @@ class Alley implements Sport {
     this.colliders = this.court.colliders;
     this.object.add(this.court.object);
     this.hud = new Hud(deps.screen);
+    this.finished = new Finish(this.hud.root);
     this.playing = { sport: 'football', move: 'palm', t: -9, load: -1, power: 0, ball: new THREE.Vector3(), hold: new THREE.Vector3() };
     this.kept = this.read();
   }
@@ -216,6 +222,8 @@ class Alley implements Sport {
   }
 
   private afresh(): void {
+    this.finished.show(null);
+    this.card = null;
     this.own = this.other = this.points = this.butts = 0;
     this.server = 'her';
     this.cut = true;
@@ -339,6 +347,7 @@ class Alley implements Sport {
       if (Math.abs(him.vx) > 0.7 && him.vx * (this.meant[0] * 2.3 - him.x) < 0) him.blind += lerp(0.26, 0.14, level);
     }
     this.pressed = null;
+    this.scolded = false;
     foresee(this.ball, this.speed, -1, this.path);
     this.since = 0;
     this.meet();
@@ -577,7 +586,14 @@ class Alley implements Sport {
     this.write();
     const margin = Math.abs(own - other);
     const score = Math.round(won ? 64 + (27 * margin) / to + Math.min(9, 3 * this.butts) : (62 * own) / to);
-    hud.shout(`${won ? `You win ${own}\u2013${other}` : `${name} wins ${other}\u2013${own}`}\nLongest rally ${kept.rally} hits`, 7);
+    hud.shout(`${won ? `You win ${own}\u2013${other}` : `${name} wins ${other}\u2013${own}`}`, 2.4);
+    this.card = {
+      title: 'Handball',
+      result: `${won ? 'You win' : `${name} wins`}, ${Math.max(own, other)}\u2013${Math.min(own, other)}`,
+      best: `Longest rally ${kept.rally} hits. ${kept.won} won, ${kept.lost} lost so far`,
+      ...reward('alley', score, `All three shells. ${name} will be better the next time.`),
+    };
+    if (!won && own > 2) this.card.hint = `Aim away from ${name}: send it to the side they have just left.`;
     this.ctx.events.emit('sport:result', { id: 'alley', score, note: `${won ? 'Won' : 'Lost'} ${own}\u2013${other}` });
     if (won) this.ctx.events.emit('gaa:score', { position: this.toWorld({ x: 0, y: 1, z: 0 }, v).clone(), kind: 'goal' });
     if (this.rival) this.hear(won ? 'lost' : 'won', false);
@@ -601,9 +617,14 @@ class Alley implements Sport {
     }
     state.slow = dt < real ? dt / real : undefined;
     this.t += dt;
-    const asked = hud.ask(input, this.phase === 'over' && this.t > 1.2);
-    if (asked === 'leave') return this.stop();
-    if (asked === 'again') this.afresh();
+    if (this.finished.open) {
+      const choice = this.finished.ask(input);
+      if (choice === 'leave') return this.stop();
+      if (choice === 'again') {
+        this.afresh();
+        this.wasHeld = true;
+      }
+    } else if (hud.ask() === 'leave') return this.stop();
 
     const held = input.useHeld;
     // Any of them will do: there is only the one thing to press.
@@ -649,6 +670,10 @@ class Alley implements Sport {
         }
         break;
       case 'over':
+        if (this.card && this.t > 2.4) {
+          this.finished.show(this.card);
+          this.card = null;
+        }
         break;
     }
     if (this.flying) this.fly(dt);
@@ -713,13 +738,18 @@ class Alley implements Sport {
     // Too far off to try again.
     if (due < -5) return;
     if (this.pressed === null) {
-      if (press && due < EARLY && due > -LATE * this.kind) this.swing(-due);
+      // The first few she plays by herself, on the moment, for the look of it.
+      const shown = this.easy && due <= 0;
+      if (shown || (press && due < EARLY && due > -LATE * this.kind)) this.swing(shown ? 0 : -due);
+      else if (press && due < 8 && this.could && !this.scolded) this.hud.call('Too soon. Wait for the ring', 'poor');
       her.t = Math.max(-due, -9);
       // Drawn back, and waiting for the word.
       if (her.t > -0.12) her.t = -0.12;
       if (due < -LATE * this.kind) {
         court.hint(null);
         her.t = 9;
+        if (this.could && !this.scolded) this.hud.call('Press as the ring closes', 'poor');
+        this.scolded = true;
         return;
       }
     } else {
@@ -874,9 +904,31 @@ class Alley implements Sport {
     rival.update(dt * slow);
   }
 
+  /** The first three hits ever, but not where others are being given the same game. */
+  private get easy(): boolean {
+    return this.learnt < 3 && this.to === 7;
+  }
+
+  private signal(device: Input['device']): void {
+    const { phase, due, learnt } = this;
+    const coming = phase === 'rally' && this.turn === 'her' && this.could && this.pressed === null && due < 8 && due > -LATE;
+    this.hud.cue.show(
+      phase === 'serve' && this.server === 'her' && this.due > 8 && (learnt < 6 || this.t > 6)
+        ? 'press'
+        : coming && learnt < 9
+          ? due < 0.11
+            ? 'now'
+            : 'wait'
+          : '',
+      device,
+      'Serve',
+    );
+  }
+
   private tips(device: Input['device']): void {
     const { hud, phase, learnt } = this;
-    hud.over(phase === 'over', device);
+    hud.bar(device);
+    this.signal(device);
     const touch = device === 'touch';
     const hit = touch ? 'the round button' : device === 'gamepad' ? '<kbd>X</kbd>' : '<kbd>E</kbd> or <kbd>Space</kbd>';
     const steer = touch || device === 'gamepad' ? 'the stick' : '<kbd>A</kbd><kbd>D</kbd>';
@@ -898,7 +950,6 @@ class Alley implements Sport {
           ? `Press ${hit} when the ring closes on the ball`
           : `Aim away from ${this.name} with ${steer}. ${touch || device === 'gamepad' ? 'Down' : '<kbd>S</kbd>'} sends it high and deep`,
       );
-    else if (phase === 'over') hud.tip(`${this.kept.won} won, ${this.kept.lost} lost so far`);
     else if (phase !== 'rally' || learnt >= 6) hud.tip('');
   }
 
@@ -951,6 +1002,8 @@ class Alley implements Sport {
   stop(): void {
     if (!this.active) return;
     this.active = false;
+    this.finished.show(null);
+    this.hud.cue.show('', 'touch');
     const { state, life, world } = this.deps;
     state.slow = undefined;
     this.slow = this.jolt = 0;
@@ -971,6 +1024,7 @@ class Alley implements Sport {
   }
 
   dispose(): void {
+    this.finished.dispose();
     this.hud.dispose();
     this.court.dispose();
   }

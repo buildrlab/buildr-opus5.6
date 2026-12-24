@@ -12,6 +12,8 @@ import { Throng, pick, type Seat } from './throng';
 const KEY = 'skerrylight:gate';
 /** Scores it takes for the whole island, and half of the mainland, to have heard. */
 const HEARD = 45;
+/** Too far off for anybody to look at. */
+const NOWHERE = new THREE.Vector3(1e6, 0, 0);
 const ROW = 0.62;
 const RISE = 0.34;
 const DEEP = 0.8;
@@ -100,7 +102,7 @@ export class Gate {
   }
 
   private last: Result | null = null;
-  update(dt: number, outcome: Result | null): void {
+  update(dt: number, outcome: Result | null, by?: THREE.Vector3): void {
     if (outcome !== this.last) {
       this.last = outcome;
       const count = this.throng?.count ?? 0;
@@ -112,7 +114,7 @@ export class Gate {
       }
     }
     const joy = outcome === 'goal' ? 1 : outcome === 'two' ? 0.85 : outcome === 'point' ? 0.55 : outcome === 'saved' ? 0.2 : 0;
-    this.throng?.update(dt, joy, outcome === 'wide' || outcome === 'post' || outcome === 'short' ? 1 : 0);
+    this.throng?.update(dt, joy, outcome === 'wide' || outcome === 'post' || outcome === 'short' ? 1 : 0, by ?? NOWHERE);
   }
 
   dispose(): void {

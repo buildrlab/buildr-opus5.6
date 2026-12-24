@@ -1,6 +1,7 @@
 /** How a game ends: the result, shells, the best so far, one thing to try, and the way on. The same card and buttons for all of the island's games. */
 import type { Device, Input } from '../core/input';
 import { even } from '../game/form';
+import { worthOf } from '../game/shells';
 import { shellRow } from '../ui/shells';
 import './pastime.css';
 
@@ -21,6 +22,16 @@ export interface Ending {
   share?: string;
 }
 export type Choice = 'again' | 'next' | 'leave';
+
+/** The shells for a score out of 100 in one of the games that has three of its own, and what the next would take. */
+export function reward(
+  id: string,
+  score: number,
+  all = 'All three shells. There is no more to get out of this one.',
+): Pick<Ending, 'shells' | 'hint'> {
+  const { shells, next } = worthOf(id, score);
+  return { shells, hint: next ? `${shells ? 'Next shell' : 'For a shell'}: ${next[0].toLowerCase()}${next.slice(1)}.` : all };
+}
 
 const plain = (t: string) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
 

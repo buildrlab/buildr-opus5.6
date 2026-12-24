@@ -243,7 +243,7 @@ const plantColor = (kind: Kind) => /* glsl */ `
   // seen close, grass among the heather is straw and olive, not heather-coloured
   ground = mix(ground, mix(vec3(0.135, 0.145, 0.045), vec3(0.30, 0.25, 0.10), aSeed.w), heath * smoothstep(26.0, 9.0, camD));
   ${kind === 0 ? /* glsl */ `
-  vec3 tip = mix(ground * 1.18, vec3(0.335, 0.300, 0.140), 0.34 * smoothstep(0.35, 0.8, aSeed.w) + 0.45 * step(0.88, aSeed.z));
+  vec3 tip = mix(ground * 1.18, vec3(0.335, 0.300, 0.140), (0.34 * smoothstep(0.35, 0.8, aSeed.w) + 0.45 * step(0.88, aSeed.z)) * mix(0.22, 1.0, smoothstep(46.0, 14.0, camD)));
   vCol = mix(ground * 0.92, tip, t * t) * bright;
   vCol = mix(vCol, vec3(0.40, 0.42, 0.29), gust * t * 0.30 * pw);` : kind === 1 ? /* glsl */ `
   vec3 bell = mix(vec3(0.270, 0.120, 0.185), vec3(0.390, 0.230, 0.315), aSeed.z);

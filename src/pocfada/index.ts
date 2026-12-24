@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import type { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
+import { even } from '../game/form';
+import { Finish, reward, type Ending } from '../pastime/finish';
 import { clamp, damp, lerp, smooth } from '../core/math';
 import type { Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World } from '../core/types';
 import { Onlooker } from '../gaa/crowd';
@@ -107,6 +109,14 @@ class PocFada implements Sport {
   private phase: Phase = 'aim';
   private t = 0;
   private wasHeld = false;
+  private finish: Finish;
+  private card: Ending | null = null;
+  /** Pucks she has ever struck, and how many times she has beaten Packie lately: 0 to 3. */
+  private kept = { struck: 0, form: 0 };
+  /** Why the last one was not all it might have been. */
+  private why = '';
+  /** Good strengths for this one. */
+  private zone: [number, number] = [SWEET[0], 1];
   private pucks = 0;
   private rests: number[] = [];
   /** The flag she is making for. */
@@ -149,8 +159,13 @@ class PocFada implements Sport {
     this.hud = new Hud(
       deps.screen,
       course.along.slice(1).map((a) => a / course.length),
-      SWEET,
     );
+    this.finish = new Finish(this.hud.root);
+    try {
+      this.kept = { ...this.kept, ...JSON.parse(localStorage.getItem(`${KEY}:way`) ?? '{}') };
+    } catch {
+      /* storage is off, or somebody has been at it */
+    }
     const tide = () => state.tide;
     this.ball = new Sliotar(world, colliders, this.wind, tide);
     this.scout = new Sliotar(world, colliders, this.wind, tide);
@@ -204,7 +219,18 @@ class PocFada implements Sport {
     );
   }
 
+  private keep(): void {
+    try {
+      localStorage.setItem(`${KEY}:way`, JSON.stringify(this.kept));
+    } catch {
+      /* storage is off */
+    }
+  }
+
   private afresh(): void {
+    this.finish.show(null);
+    this.card = null;
+    this.why = '';
     this.pucks = 0;
     this.rests.length = 0;
     this.next = 1;
@@ -357,7 +383,8 @@ class PocFada implements Sport {
       }
       this.notch = Math.max(0.03, high);
     }
-    this.hud.notch(this.notch);
+    this.zone = this.notch === null ? [SWEET[0], 1] : [Math.max(0.02, this.notch - 0.035), Math.min(1, this.notch + 0.045)];
+    this.hud.zone(this.zone);
   }
 
   /** Whether a ball lying there has got to the next flag, or gone by it. */
@@ -393,10 +420,19 @@ class PocFada implements Sport {
     this.since += dt;
     this.punch *= Math.exp(-8 * dt);
     hud.update(dt);
-    const asked = hud.ask(input, this.phase === 'over' && this.t > 0.8);
-    if (asked === 'leave') return this.stop();
-    if (asked === 'again') this.afresh();
-    const held = input.useHeld;
+    if (this.finish.open) {
+      hud.cue.show('', input.device);
+      const choice = this.finish.ask(input);
+      if (choice === 'leave') return this.stop();
+      if (choice === 'again') {
+        this.afresh();
+        this.wasHeld = true;
+      } else playing.t += dt;
+      return;
+    }
+    if (hud.ask() === 'leave') return this.stop();
+    // The jump button does as well: there is nothing else here for it to do.
+    const held = input.useHeld || input.jumpHeld;
     const press = held && !this.wasHeld;
     this.wasHeld = held;
     input.take('use');
@@ -415,7 +451,7 @@ class PocFada implements Sport {
         this.foresee(this.notch ?? 1);
         playing.t = -2;
         playing.load = damp(playing.load, 0, 8, dt);
-        hud.power(null);
+        hud.power(0);
         if (press && this.t > 0.2) {
           this.gauge();
           this.go('load');
@@ -424,13 +460,32 @@ class PocFada implements Sport {
       case 'load': {
         this.tired = Math.max(0, this.t - FILL - STEADY);
         this.power = clamp(this.t / FILL - this.tired * 0.4, 0.45 * Math.min(1, this.t / FILL), 1);
+        // The first few wait for her at the right strength.
+        if (this.easy && this.power > this.notchOr) {
+          this.power = this.notchOr;
+          this.tired = 0;
+        }
         // Held too long, the hurley wanders, and the ring goes with it for all to see.
         this.aim += Math.cos(this.t * 2.6) * Math.min(1, this.tired) * 0.16 * dt;
         playing.load = damp(playing.load, 1, 7, dt);
         this.stand();
         this.foresee(this.power);
-        hud.power(this.power, this.power >= SWEET[0]);
+        hud.power(this.power);
         if (!held) {
+          // And letting go too soon still gets it there.
+          if (this.easy) this.power = this.notchOr;
+          this.why =
+            this.tired > 0.3
+              ? 'Held too long, and her arms shook. Let go as soon as it is in the green'
+              : this.power < this.zone[0] - 0.02
+                ? 'Let go too soon. Wait until the marker is in the green'
+                : this.power > this.zone[1] + 0.03 && this.notch !== null
+                  ? 'A bit too hard. Let go inside the green'
+                  : '';
+          if (this.kept.struck < 9) {
+            this.kept.struck++;
+            this.keep();
+          }
           playing.power = this.power;
           playing.t = -LEAD.lift;
           this.launch(this.power, this.velocity);
@@ -454,6 +509,10 @@ class PocFada implements Sport {
         if (this.t > 2 || (press && this.t > 0.35)) this.toBall();
         break;
       case 'over':
+        if (this.card && this.t > 1.8) {
+          this.finish.show(this.card);
+          this.card = null;
+        }
         playing.t += dt;
         break;
     }
@@ -474,7 +533,10 @@ class PocFada implements Sport {
     const { state } = this.deps;
     const base = Math.hypot(state.wind.x, state.wind.z);
     const way = base > 0.01 ? Math.atan2(state.wind.x, state.wind.z) : 2;
-    const speed = Math.min(8, base * 3.4 + 1.6) * (0.9 + 0.2 * state.gust);
+    // It gets up a little each time she beats him, and lies down for somebody new.
+    const { form, struck } = this.kept;
+    const more = even.on ? 1 : struck < 5 ? 0.5 : 0.8 + form * 0.25;
+    const speed = Math.min(8, base * 3.4 + 1.6) * (0.9 + 0.2 * state.gust) * more;
     this.wind.set(Math.sin(way) * speed, 0, Math.cos(way) * speed);
   }
 
@@ -652,7 +714,8 @@ class PocFada implements Sport {
         score: 100 * clamp(metres / (THREE_PUCKS * GREAT)),
         note: `${metres} metres in three pucks`,
       });
-      return this.end();
+      const score = 100 * clamp(metres / (THREE_PUCKS * GREAT));
+      return this.end({ title: 'Three long pucks', result: `${metres} metres`, ...reward('pocfada', score) });
     }
     if (this.pucks >= MOST) {
       this.hud.shout(`Home for the tea\n${MOST} pucks, and ${Math.ceil(this.left(this.ball.position))} m still to go`, 5);
@@ -662,13 +725,19 @@ class PocFada implements Sport {
         score: Math.round(40 * clamp(metres / this.course.length)),
         note: `${metres} metres, and the light went`,
       });
-      return this.end();
+      return this.end({
+        title: 'Poc Fada',
+        result: 'Home for the tea',
+        shells: 0,
+        hint: 'For a shell: get home over the moor. Follow the flags, and keep the ring off the water.',
+      });
     }
     this.go('rest');
     if (!moved) this.look.endTrail();
   }
 
-  private end(): void {
+  private end(card: Ending): void {
+    this.card = card;
     this.go('over');
   }
 
@@ -694,7 +763,16 @@ class PocFada implements Sport {
     if (this.packie) this.hear(pucks < par ? PACKIE.record : PACKIE.done, false);
     else this.deps.say(HERS.done[this.told % HERS.done.length]);
     this.gather(b);
-    this.end();
+    if (!even.on) {
+      this.kept.form = Math.max(0, Math.min(3, this.kept.form + (pucks <= par ? 1 : pucks > par + 3 ? -1 : 0)));
+      this.keep();
+    }
+    this.end({
+      title: 'Poc Fada',
+      result: `Home in ${pucks} pucks`,
+      best: `${record ? 'Your best yet' : `Your best is ${best}`}. Packie's is ${par}`,
+      ...reward('pocfada', score, 'All three shells. There will be more wind the next time.'),
+    });
   }
 
   /** The two of them beside the ball at the finish, for the picture. */
@@ -718,10 +796,34 @@ class PocFada implements Sport {
     this.went = null;
   }
 
+  /** The first few ever, but not where others are being given the same. */
+  private get easy(): boolean {
+    return this.kept.struck < 3 && !even.on;
+  }
+  private get notchOr(): number {
+    return this.notch ?? 0.97;
+  }
+
+  private signal(device: Input['device']): void {
+    const { phase, kept } = this;
+    const learning = kept.struck < 6;
+    this.hud.cue.show(
+      phase === 'aim' && (learning || this.t > 8)
+        ? 'press'
+        : phase === 'load' && learning
+          ? this.power >= this.zone[0]
+            ? 'go'
+            : 'hold'
+          : '',
+      device,
+    );
+  }
+
   private tips(device: Input['device']): void {
+    this.signal(device);
     const { hud } = this;
     const touch = device === 'touch';
-    hud.over(this.phase === 'over', device);
+    hud.bar(device);
     const use = touch ? 'the round button' : device === 'gamepad' ? '<kbd>X</kbd>' : '<kbd>E</kbd> or the mouse button';
     if (this.phase === 'aim') {
       const turn = touch
@@ -729,30 +831,14 @@ class PocFada implements Sport {
         : device === 'gamepad'
           ? 'Stick to aim'
           : 'Look, or <kbd>A</kbd><kbd>D</kbd><kbd>W</kbd><kbd>S</kbd>, to aim';
-      if (this.pucks === 1) hud.tip(`${turn}. Hold ${use}, and let go ${this.notch !== null ? 'at the white notch' : 'in the green'}`);
+      if (this.pucks === 1) hud.tip(`Hold ${use}, and let go in the green`);
+      else if (this.pucks === 2 && !this.wet) hud.tip(`${turn}. The ring is where it will land`);
       else if (this.wet) hud.tip('The ring is red: that one is in the water');
-      else if (this.notch !== null) hud.tip('The flag is near. Let go at the white notch');
+      else if (this.notch !== null) hud.tip('The flag is near, so the green has moved. Let go in it');
       else if (this.lie === 'soft') hud.tip(LIES.soft);
-      else
-        hud.tip(
-          this.pucks === 2
-            ? 'The ring is where it will land, wind and all'
-            : this.pucks === 3
-              ? 'Aim higher to clear a wall, lower to run on'
-              : LIES[this.lie],
-        );
-    } else if (this.phase === 'load')
-      hud.tip(
-        this.tired > 0
-          ? 'Her arms are tiring. Let go!'
-          : this.notch !== null
-            ? 'Let go at the white notch to land by the flag'
-            : 'Let go in the green for the longest puck',
-      );
-    else if (this.phase === 'over') {
-      const { best, pucks } = this;
-      hud.tip(this.short ? '' : pucks === best ? 'Your best yet' : best ? `Your best is ${best}` : '');
-    } else hud.tip('');
+      else hud.tip(this.pucks === 3 ? 'Aim higher to clear a wall, lower to run on' : LIES[this.lie]);
+    } else if (this.phase === 'load') hud.tip(this.tired > 0 ? 'Her arms are tiring. Let go!' : '');
+    else hud.tip(this.phase === 'rest' ? this.why : '');
   }
 
   /* ---------------------------------------------------------------- the view */
@@ -879,6 +965,8 @@ class PocFada implements Sport {
 
   stop(): void {
     if (!this.active) return;
+    this.finish.show(null);
+    this.hud.cue.show('', 'touch');
     this.active = false;
     const { state, life, world, colliders } = this.deps;
     const p = state.player;
@@ -902,6 +990,7 @@ class PocFada implements Sport {
   }
 
   dispose(): void {
+    this.finish.dispose();
     this.hud.dispose();
     this.look.dispose();
     this.flags.dispose();

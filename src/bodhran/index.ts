@@ -5,7 +5,9 @@ import type { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
 import { clamp, damp } from '../core/math';
 import type { Collider, Ctx, GameState, Life, Sport, World } from '../core/types';
-import { Ear } from './ear';
+import { even } from '../game/form';
+import { Finish, reward, type Ending } from '../pastime/finish';
+import { Ear, type Grade } from './ear';
 import { Hud } from './hud';
 import { KINDS, LESSONS, MORE, word } from './words';
 
@@ -22,8 +24,11 @@ const OUT = 1.75;
 const STOOL = 0.45;
 const BEST = 'skerrylight:bodhran';
 const LATE = 'skerrylight:late';
-/** Seconds between one set and the next. */
-const REST = 9;
+const LEARNT = 'skerrylight:bodhran:level';
+/** Seconds of clapping before the card comes up. */
+const CLAP = 2.6;
+/** The next tune to try, after each. */
+const after = (kind: GuestKind): GuestKind => KINDS[(KINDS.indexOf(kind) + 1) % KINDS.length]!;
 
 const read = <T>(key: string, other: T): T => {
   try {
@@ -47,6 +52,8 @@ class Drummer implements Sport {
   active = false;
 
   private hud: Hud;
+  private finish: Finish;
+  private ending: Ending | null = null;
   private offs: (() => void)[] = [];
   /** The band is out, whoever is drumming. */
   private session = false;
@@ -71,6 +78,7 @@ class Drummer implements Sport {
 
   constructor(private ctx: Ctx, private deps: Deps) {
     this.hud = new Hud(deps.screen, (stick, when) => this.strike(stick, when));
+    this.finish = new Finish(this.hud.root);
     this.offs.push(
       ctx.events.on('session:start', () => (this.session = true)),
       ctx.events.on('session:stop', () => {
@@ -117,6 +125,9 @@ class Drummer implements Sport {
     beside.y = world.heightAt(beside.x, beside.z);
     life.command({ do: 'sit', at: beside, yaw: this.yaw });
     this.hud.show(true);
+    this.show(null);
+    // What she had learned the last time, less a step to warm up. In a string of games everybody starts from the beat.
+    this.level = even.on ? 0 : Math.max(0, read(LEARNT, 0) - 1);
     this.hud.word(null);
     this.hud.band([]);
     this.enter('wait');
@@ -127,10 +138,18 @@ class Drummer implements Sport {
     this.since = 0;
   }
 
+  private show(ending: Ending | null): void {
+    this.finish.show(ending);
+    this.hud.root.classList.toggle('over', !!ending);
+  }
+
   private start(kind: GuestKind): boolean {
     const set = this.desk?.play(kind);
     if (!set) return false;
     this.kind = kind;
+    this.ending = null;
+    this.show(null);
+    this.hud.share(0);
     this.ear = new Ear(set, this.level, this.late);
     this.level = this.ear.level;
     this.players = 1;
@@ -139,7 +158,8 @@ class Drummer implements Sport {
     this.hud.pattern(set);
     this.hud.word(null);
     this.hud.band([]);
-    this.hud.tip(LESSONS[kind].tip);
+    // What to do, for somebody who has never had a drum in her hand, and otherwise how this kind of tune goes.
+    this.hud.tip(Object.keys(read(BEST, {})).length ? LESSONS[kind].tip : 'Press each time the <b>↓</b> lights up. That is the whole job.');
     this.toldLate = 0;
     this.enter('play');
     return true;
@@ -147,7 +167,7 @@ class Drummer implements Sport {
 
   /** The very moment a key goes down: the sound first, and then what we thought of it. */
   private strike(stick: Stick, when: number): void {
-    if (!this.active) return;
+    if (!this.active || this.finish.open) return;
     const { desk, ear } = this;
     const units = this.phase === 'play' && desk ? desk.clock(when) : null;
     const grade = units === null || !ear ? 'near' : ear.hit(units, stick);
@@ -157,10 +177,20 @@ class Drummer implements Sport {
     const drum = this.deps.state.player.drum;
     if (drum) Object.assign(drum, { strokes: ++this.strokes, stick, force });
     this.hud.hit(stick, grade);
+    if (units !== null && ear) this.hud.call(this.verdict(grade, ear, stick, units), grade === 'true');
     if (ear && ear.run > 0 && ear.run % 48 === 0 && ear.run !== this.shouted) {
       this.shouted = ear.run;
       desk?.whoop(0.8);
     }
+  }
+
+  /** Every stroke gets a word, and one that went wrong gets the reason. */
+  private verdict(grade: Grade, ear: Ear, stick: Stick, units: number): string {
+    if (units < ear.set.from - 1) return 'Nearly';
+    if (grade === 'true') return ear.run > 0 && ear.run % 16 === 0 ? `${ear.run} in a row` : 'On it';
+    if (grade === 'other') return stick === 1 ? 'That one is up' : 'That one is down';
+    if (grade === 'stray') return 'No beat there';
+    return ear.off < -0.02 ? 'A shade early' : ear.off > 0.02 ? 'A shade late' : 'Good';
   }
 
   private buttons(input: Input): void {
@@ -169,7 +199,7 @@ class Drummer implements Sport {
     const pressed = (...which: number[]) => which.some((i) => now[i] && !this.pad[i]);
     if (pressed(0, 4, 6, 13)) this.strike(1, performance.now());
     if (pressed(2, 5, 7, 12)) this.strike(2, performance.now());
-    const leave = pressed(1);
+    const leave = pressed(1) && !this.finish.open;
     const turn = pressed(15) ? 1 : pressed(14) ? 3 : 0;
     this.pad = now;
     if (leave) return this.stop();
@@ -177,7 +207,8 @@ class Drummer implements Sport {
     for (let ask = this.hud.ask(); ask; ask = this.hud.ask()) {
       if (ask === 'leave') return this.stop();
       if (ask !== 'again') return this.change(ask);
-      if (this.phase === 'rest' && this.since > 1.5) return this.change(this.kind);
+      // Enter, while they are still clapping.
+      if (this.phase === 'rest' && this.since > 1.2 && !this.finish.open && !even.on) return this.change(this.kind);
     }
     this.hud.buttons(this.kind, input.device, this.phase === 'rest');
   }
@@ -199,6 +230,9 @@ class Drummer implements Sport {
       input.captureMouse = false;
       input.releaseMouse();
     }
+    const choice = this.finish.ask(input);
+    if (choice === 'leave') return this.stop();
+    if (choice) return this.change(choice === 'next' ? after(this.kind) : this.kind);
     this.buttons(input);
     input.clear();
     if (!this.active) return;
@@ -213,17 +247,22 @@ class Drummer implements Sport {
       this.hud.tip("They're tuning up.");
       if (this.since > 1.4 && this.session && desk?.ready()) this.start(this.kind);
     } else if (this.phase === 'play' && desk && ear) this.follow(desk, ear);
-    else if (this.phase === 'rest' && this.since > REST) this.change(KINDS[(KINDS.indexOf(this.kind) + 1) % KINDS.length]!);
+    else if (this.phase === 'rest' && this.ending && this.since > CLAP) {
+      this.hud.word(null);
+      this.show(this.ending);
+      this.ending = null;
+    }
     if (player.drum) player.drum.joy = damp(player.drum.joy, this.phase === 'rest' ? 1 : ear?.drive ?? 0.3, 1.5, dt);
     this.hud.update(dt);
   }
 
   private follow(desk: GuestDesk, ear: Ear): void {
     const units = desk.clock();
-    if (units === null || units > ear.set.to + ear.set.width * 0.6) return this.finish(desk, ear);
+    if (units === null || units > ear.set.to + ear.set.width * 0.6) return this.end(desk, ear);
     const { set } = ear;
     this.hud.missed(ear.update(units));
     this.hud.turn(units, ear.level);
+    this.hud.share(Math.round(ear.score * 100));
     desk.drive = ear.drive;
     const bar = (units - set.from) / set.width;
     if (ear.level > this.level) this.hud.tip(MORE[set.kind][ear.level - 1] ?? '');
@@ -231,7 +270,7 @@ class Drummer implements Sport {
     // The words go away once they have been read, and the first ones once they have been learned.
     if (bar > 6 && ear.level === 0 && ear.struck < 3 && this.toldLate === 0) {
       this.toldLate = 1;
-      this.hud.tip('Strike down each time the ring reaches a big <b>↓</b>. The band is waiting on you.');
+      this.hud.tip('Press each time the <b>↓</b> lights up. The band is waiting on you.');
     } else if (bar > 8 && bar % 4 > 3.6 && this.toldLate === 0) this.hud.tip('');
     const { players } = desk;
     if (players > this.players) desk.whoop(players === 4 ? 1 : 0.45);
@@ -239,20 +278,32 @@ class Drummer implements Sport {
     this.players = players;
   }
 
-  private finish(desk: GuestDesk, ear: Ear): void {
+  private end(desk: GuestDesk, ear: Ear): void {
     const share = Math.round(ear.score * 100);
     const best = read<Partial<Record<GuestKind, number>>>(BEST, {});
     const before = best[this.kind] ?? 0;
     const played = ear.struck > 12;
     if (played && share > before) write(BEST, { ...best, [this.kind]: share });
     this.late = ear.late;
+    if (played && !even.on) write(LEARNT, this.level);
     if (played) write(LATE, Math.round(this.late * 1000) / 1000);
     this.hud.band([]);
+    this.hud.ready(0, false);
+    const next = after(this.kind);
+    this.ending = {
+      title: LESSONS[this.kind].name,
+      result: `${share}% on the beat`,
+      best: before === 0 ? undefined : share > before ? 'Your best yet' : `Your best is ${before}%`,
+      ...reward('bodhran', share, 'All three shells. Try it with another tune.'),
+      again: 'Play it again',
+      next: LESSONS[next].name,
+    };
+    if (!played) Object.assign(this.ending, { result: 'They played it anyway', hint: 'Press each time the ↓ lights up, and the others will join in.' });
     if (played) {
       desk.applaud(0.5 + ear.score * 0.5);
       desk.whoop(ear.score);
-      this.hud.word(word(ear.score, this.sets), `${share}% on the beat${before === 0 ? '' : share > before ? `. Your best ${LESSONS[this.kind].name.toLowerCase()} yet` : `. Your best is ${before}`}`);
-    } else this.hud.word('They played it anyway.', 'Pick a tune and strike down with the beat');
+      this.hud.word(word(ear.score, this.sets));
+    } else this.hud.word('They played it anyway.');
     this.ctx.events.emit('sport:result', { id: 'bodhran', score: played ? share : 0, note: played ? `${share}% on the beat` : 'They played it anyway' });
     this.sets++;
     this.hud.tip('');
@@ -289,12 +340,14 @@ class Drummer implements Sport {
     player.position.y = this.deps.world.heightAt(player.position.x, player.position.z);
     this.deps.life.command({ do: 'follow' });
     if (this.input) this.input.captureMouse = !this.deps.state.cinematic;
+    this.show(null);
     this.hud.show(false);
   }
 
   dispose(): void {
     this.stop();
     this.offs.forEach((f) => f());
+    this.finish.dispose();
     this.hud.dispose();
   }
 }
