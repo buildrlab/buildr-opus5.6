@@ -148,7 +148,7 @@
         step(1.6, true);
         return follow(6, 2.2, 0.9, 9, 54, 0);
       } },
-    beams: { seed: 'salt-petrel-3', lit: 4, seconds: 5.4, bot: false,
+    beams: { seed: 'salt-petrel-3', lit: 4, seconds: 3.8, bot: false,
       setup() { finale(); step(9.6 + 2, false); } },
     whale: { seed: 'salt-petrel-3', lit: 4, seconds: 4.4, bot: false,
       setup() { finale(); step(19 + 1.2, false); } },
@@ -166,7 +166,16 @@
   /** Gets one shot ready. Afterwards each __frame(i) moves the game on by one frame and draws it. */
   window.__roll = (name, fps = 24) => {
     const shot = window.__shots[name];
+    // The run-up takes thousands of steps. Nothing is drawn meanwhile, which matters without a graphics card.
+    const { render } = k.renderer;
+    k.renderer.render = () => {};
     const camera = shot.setup();
+    k.renderer.render = render;
+    // A jump in the weather makes the sky repaint its clouds in one go.
+    for (const jump of [0.3, -0.3]) {
+      S.storm += jump;
+      k.world.update(1e-4, S);
+    }
     if (camera) k.rig.play(camera, 0);
     k.rig.update(1 / 60);
     const half = 1 / fps / 2;

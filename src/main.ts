@@ -72,6 +72,24 @@ async function start(): Promise<void> {
     return;
   }
 
+  // Phones take the 3D context away from pages left in the background, and the baked island goes with it.
+  // Progress is saved, so load the page again. Twice in a minute means the graphics chip can't cope.
+  canvas.addEventListener('webglcontextlost', () => {
+    const again = () => {
+      if (document.hidden) return;
+      document.removeEventListener('visibilitychange', again);
+      const last = Number(sessionStorage.getItem('skerrylight:lost') ?? 0);
+      if (Date.now() - last < 60000) {
+        ui.trouble('This device keeps running out of graphics memory. Close other tabs, then reload the page.');
+        return;
+      }
+      sessionStorage.setItem('skerrylight:lost', String(Date.now()));
+      location.reload();
+    };
+    document.addEventListener('visibilitychange', again);
+    again();
+  });
+
   const seed = seedFromAddress() ?? lastSeed() ?? FIRST_ISLAND;
   const forced = new URLSearchParams(location.search).get('quality') as Quality | null;
   const quality = forced ?? (settings.quality === 'auto' ? chooseQuality(renderer) : settings.quality);
