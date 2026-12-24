@@ -19,6 +19,8 @@ export class Risers {
   readonly object = new THREE.Group();
   readonly items: Riser[] = [];
   awake = false;
+  /** Out of sight while a scene plays on the summit. */
+  hidden = false;
 
   constructor(spots: THREE.Vector3[], uniforms: SharedUniforms, rand: () => number) {
     const geometry = ribbons(rand);
@@ -35,7 +37,7 @@ export class Risers {
 
   update(dt: number): void {
     for (const r of this.items) {
-      r.on = damp(r.on, this.awake ? 1 : 0, 0.8, dt);
+      r.on = damp(r.on, this.awake && !this.hidden ? 1 : 0, this.hidden ? 3 : 0.8, dt);
       r.mesh.visible = r.on > 0.01;
       r.mesh.material.uniforms.uOn.value = r.on;
     }

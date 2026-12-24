@@ -201,6 +201,7 @@ export class Game {
   /** Jumping in a rising wind, or flying through one, is enough to be carried up. */
   private updateRisers(dt: number): void {
     this.risers.awake = this.state.lit >= 3;
+    this.risers.hidden = this.state.lit >= 4 && this.state.cinematic;
     this.risers.update(dt);
     const p = this.state.player;
     if (this.busy || !this.player.hasWing || p.grounded || p.mode === 'swim' || this.player.lofting) return;
@@ -1377,9 +1378,11 @@ export class Game {
     const c = Math.cos(p.yaw);
     const out = v1.set(p.position.x - site.lamp.x, 0, p.position.z - site.lamp.z).normalize().clone();
     return (time, position, target) => {
-      const d = lerp(from, to, smooth(time / seconds));
-      position.set(p.position.x - s * d, p.position.y + 1.75, p.position.z - c * d).addScaledVector(out, 1.5);
-      target.set(p.position.x + s * 8, p.position.y + 1.9, p.position.z + c * 8).addScaledVector(out, 1.1);
+      // An upright screen has no room to one side, so there the two of them stand near the middle.
+      const upright = this.camera.camera.aspect < 1;
+      const d = lerp(from, to, smooth(time / seconds)) * (upright ? 1.25 : 1);
+      position.set(p.position.x - s * d, p.position.y + 1.75, p.position.z - c * d).addScaledVector(out, upright ? 0.55 : 1.5);
+      target.set(p.position.x + s * 8, p.position.y + 1.9, p.position.z + c * 8).addScaledVector(out, upright ? 0.3 : 1.1);
       return 50;
     };
   }
