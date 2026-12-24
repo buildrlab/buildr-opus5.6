@@ -62,7 +62,7 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Keep goal.** Gráinne takes five penalties. Point where you mean to dive, and go as she strikes it.
 - **Take pictures.** Press P for the camera. Fly it about, turn it on her and Bosun, soften the background, change the hour, the sky or the film, and keep a postcard or an eight-second video.
 - **Bowl the road.** Road bowling, as it's still played in Cork and Armagh: an iron ball, a winding road over the moor, and the fewest throws to the end. Lean with A and D to bend it round a corner.
-- **Race the strand.** Two laps of the sand against three riders, as at Laytown. Hold Shift to gallop, and ease off before your pony's wind is gone.
+- **Race the strand.** Two laps of the sand against three riders, as at Laytown. Hold Space to gallop. Let go on the word for a flying start, tuck in behind another pony to save your own pony's wind, keep to the firm sand, and give it everything down the home straight.
 - **Run the sheepdog trial.** Send Bosun out round the sheep with A or D, walk him up with W and lie him down with S. Two gates, then the pen, for a score out of 100.
 - **Hear the session.** Once every light is lit, five musicians play outside the pub in the evenings. Sit on the bench as long as you like. The title goes straight there too.
 - **Go inside O'Malley's.** The door is always open, and there's a button for it on the title screen. Inside there's a fire, a map of the island you're on, and the five keepers on the wall. Finish the story and the band moves in.

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { guestDesk, type GuestDesk, type GuestKind } from '../audio/guest';
 import type { Input } from '../core/input';
+import { grain, timber } from '../game/timber';
 import { clamp, damp } from '../core/math';
 import type { Rng } from '../core/rng';
 import type { Collider, Ctx, GameState, Life, Pastime, Sport, World } from '../core/types';
@@ -130,9 +131,7 @@ class Dancer implements Sport {
   /** Boards, ledges and two strap hinges, on a pair of battens. */
   private build(): void {
     const { object, at, yaw } = this;
-    const paint = new THREE.MeshStandardMaterial({ color: 0x8c2f23, roughness: 0.72 });
-    const worn = new THREE.MeshStandardMaterial({ color: 0xa5673f, roughness: 0.85 });
-    const wood = new THREE.MeshStandardMaterial({ color: 0x5a4330, roughness: 0.95 });
+    const wood = timber(0.8);
     const iron = new THREE.MeshStandardMaterial({ color: 0x23262a, roughness: 0.6, metalness: 0.5 });
     const box = (m: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number) => {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
@@ -140,11 +139,22 @@ class Dancer implements Sport {
       mesh.castShadow = mesh.receiveShadow = true;
       object.add(mesh);
     };
+    const plank = (color: number, w: number, h: number, d: number, x: number, y: number, z: number) => {
+      const g = grain(new THREE.BoxGeometry(w, h, d));
+      const c = new THREE.Color(color);
+      const a = new Float32Array(g.attributes.position.count * 3);
+      for (let i = 0; i < a.length; i += 3) c.toArray(a, i);
+      g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+      const mesh = new THREE.Mesh(g, wood);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = mesh.receiveShadow = true;
+      object.add(mesh);
+    };
     const n = 7;
     const w = (DOOR.x * 2) / n;
     // The middle boards have lost their paint to other people's feet.
-    for (let i = 0; i < n; i++) box(i > 1 && i < 5 ? worn : paint, w - 0.012, 0.035, DOOR.z * 2, -DOOR.x + w * (i + 0.5), DOOR.top - 0.0175 - (i % 2) * 0.002, 0);
-    for (const s of [-1, 1]) box(wood, DOOR.x * 2 - 0.1, 0.6, 0.11, 0, DOOR.top - 0.335, s * (DOOR.z - 0.16));
+    for (let i = 0; i < n; i++) plank(i > 1 && i < 5 ? 0xa5774f : 0x8c3a2c, w - 0.012, 0.035, DOOR.z * 2, -DOOR.x + w * (i + 0.5), DOOR.top - 0.0175 - (i % 2) * 0.002, 0);
+    for (const s of [-1, 1]) plank(0x5a4330, DOOR.x * 2 - 0.1, 0.6, 0.11, 0, DOOR.top - 0.335, s * (DOOR.z - 0.16));
     for (const s of [-1, 1]) box(iron, 0.62, 0.008, 0.05, -DOOR.x + 0.33, DOOR.top + 0.003, s * (DOOR.z - 0.16));
     // A lantern on a crook either side at the front, so that the feet can be seen.
     const glass = new THREE.MeshBasicMaterial({ color: 0xffc879 });

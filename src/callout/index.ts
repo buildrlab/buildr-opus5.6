@@ -192,7 +192,7 @@ class CallOut implements Sport {
     this.fresh = true;
 
     boat.moor();
-    boat.afloat.yaw = Math.atan2(this.spot.x - boat.afloat.position.x, this.spot.z - boat.afloat.position.z);
+    boat.afloat.yaw = boat.mooring.yaw;
     boat.manned = true;
     player.boat = boat;
     state.player.boat = boat.afloat;
@@ -286,9 +286,13 @@ class CallOut implements Sport {
     const { afloat } = boat;
     const free = this.phase === 'out' && !this.souls.some((s) => s.haul >= 0 && s.haul < HAUL);
     const back = move.y < -0.3;
-    const go = free && !back ? Math.max(move.y, Math.abs(move.x) * 0.45) : 0;
-    const want = afloat.yaw - clamp(move.x, -1, 1) * 1.25;
-    if (back) afloat.speed *= Math.exp(-1.7 * dt);
+    let go = free && !back ? Math.max(move.y, Math.abs(move.x) * 0.45) : 0;
+    let want = afloat.yaw - clamp(move.x, -1, 1) * 1.25;
+    // She is on her way out while the story is told: straight off the pier's end, then round towards the flare.
+    if (this.phase === 'call') {
+      go = 1;
+      want = this.t < 3.4 ? boat.mooring.yaw : Math.atan2(this.spot.x - afloat.position.x, this.spot.z - afloat.position.z);
+    } else if (back) afloat.speed *= Math.exp(-1.7 * dt);
     move.x = 0;
     move.y = go > 0.08 ? Math.max(0.35, go) : 0;
     input.run = true;

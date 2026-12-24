@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { ColliderIndex } from '../core/colliders';
 import { angleTo, clamp, damp, smoothstep } from '../core/math';
+import { grain, tarred, timber } from './timber';
 import { swellAt, type Swell } from '../core/swell';
 import type { Afloat, Ctx, GameState, Spot, World } from '../core/types';
 
@@ -11,6 +12,7 @@ const LATH = 0xa88a5c;
 const RAIL = 0x8c6f48;
 const CANVAS = 0x4d4a42;
 const BLADE = 0xc9a878;
+const ROPE = 0xb59a66;
 
 const LENGTH = 5.8;
 const STERN = -2.6;
@@ -57,7 +59,7 @@ function paint(g: THREE.BufferGeometry, color: number): THREE.BufferGeometry {
   const a = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) c.toArray(a, i * 3);
   out.setAttribute('color', new THREE.BufferAttribute(a, 3));
-  return out;
+  return grain(out);
 }
 const box = (w: number, h: number, d: number, x: number, y: number, z: number, color: number) =>
   paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), color);
@@ -66,8 +68,8 @@ function lath(points: THREE.Vector3[], r: number, color: number, sides = 5): THR
 }
 
 function sheet(inset: number, inwards: boolean): THREE.BufferGeometry {
-  const along = 30;
-  const across = 18;
+  const along = 44;
+  const across = 26;
   const at: number[] = [];
   const index: number[] = [];
   const p = new THREE.Vector3();
@@ -120,9 +122,23 @@ function hullGeometry(): { tar: THREE.BufferGeometry; wood: THREE.BufferGeometry
     parts.push(box(0.1, 0.07, 0.34, s * PIN.x, PIN.y - 0.05, PIN.z, RAIL));
     parts.push(paint(new THREE.CylinderGeometry(0.017, 0.02, 0.2, 7).translate(s * PIN.x, PIN.y + 0.04, PIN.z + 0.05), BLADE));
   }
+  // A loop of rope holds each oar to its pin, and cord ties the seats to the rail.
+  for (const s of [1, -1]) {
+    parts.push(paint(new THREE.TorusGeometry(0.062, 0.011, 6, 18).rotateY(Math.PI / 2).rotateZ(0.3 * s).translate(s * PIN.x, PIN.y + 0.02, PIN.z + 0.02), ROPE));
+    for (const z of [0.42, -1.25, 1.75]) {
+      const { wide } = section((z - STERN) / LENGTH);
+      for (const off of [-0.07, 0, 0.07]) parts.push(paint(new THREE.TorusGeometry(0.036, 0.007, 5, 10).translate(s * wide * 0.9, 0.275, z + off), ROPE));
+    }
+  }
   // Boards to put her feet against, and a coil of rope in the stern.
   parts.push(box(0.7, 0.05, 0.06, 0, 0.02, -0.52, RAIL));
-  for (let k = 0; k < 4; k++) parts.push(paint(new THREE.TorusGeometry(0.17 - k * 0.012, 0.022, 5, 18).rotateX(Math.PI / 2).translate(0.12, 0.02 + k * 0.036, -2.0), 0xb59a66));
+  const coil = Array.from({ length: 90 }, (_, i) => {
+    const a = i * 0.42;
+    const turn = Math.floor(a / (Math.PI * 2));
+    const out = 0.2 - 0.034 * (turn % 3) + 0.006 * Math.sin(i * 1.7);
+    return new THREE.Vector3(0.1 + Math.sin(a) * out, 0.02 + 0.024 * Math.floor(turn / 3) + 0.012 * (turn % 3) + 0.004 * Math.sin(i * 2.3), -2 + Math.cos(a) * out);
+  });
+  parts.push(paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(coil), 260, 0.0135, 6), ROPE));
   const lid: THREE.Vector3[] = [];
   for (let i = 0; i < 20; i++) {
     const [a, b, c, d] = [skin(i / 20, 0, 0, p()), skin(i / 20, 1, 0, p()), skin((i + 1) / 20, 0, 0, p()), skin((i + 1) / 20, 1, 0, p())];
@@ -135,13 +151,30 @@ function hullGeometry(): { tar: THREE.BufferGeometry; wood: THREE.BufferGeometry
   };
 }
 
+/** Thin at the edges and thick down the middle, and hardly wider than the loom. */
+function blade(): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(1, 1, 1, 14, 1, 6);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const k = p.getX(i) + 0.5;
+    const across = p.getZ(i) * 2;
+    const wide = 0.03 + 0.026 * smoothstep(0.02, 0.3, k) - 0.012 * smoothstep(0.93, 1, k);
+    const thick = (0.026 - 0.017 * smoothstep(0.02, 0.4, k)) * (1 - 0.62 * across * across);
+    p.setXYZ(i, 0.95 + k, across * wide, p.getY(i) * 2 * thick);
+  }
+  g.computeVertexNormals();
+  return g.rotateX(Math.PI / 2);
+}
+
 /** Along +X, with the pin at the origin. Currach oars have hardly any blade. */
 function oarGeometry(): THREE.BufferGeometry {
   const parts = [
     paint(new THREE.CylinderGeometry(0.019, 0.019, 0.15, 8).rotateZ(Math.PI / 2).translate(-INBOARD, 0, 0), BLADE),
     paint(new THREE.CylinderGeometry(0.03, 0.026, 1.4, 8).rotateZ(Math.PI / 2).translate(0.32, 0, 0), BLADE),
     box(0.3, 0.075, 0.075, 0.02, 0, 0, RAIL),
-    box(1.0, 0.105, 0.022, 1.45, 0, 0, BLADE),
+    paint(blade(), BLADE),
+    // Leather where it rubs, and rope round it.
+    paint(new THREE.CylinderGeometry(0.036, 0.035, 0.2, 10).rotateZ(Math.PI / 2).translate(0.19, 0, 0), 0x4a2f1c),
   ];
   return mergeGeometries(parts);
 }
@@ -197,13 +230,13 @@ export class Currach {
 
     const { tar, wood, lid } = hullGeometry();
     const shadows = ctx.quality !== 'low';
-    const skinMesh = new THREE.Mesh(tar, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, side: THREE.DoubleSide }));
-    const woodMesh = new THREE.Mesh(wood, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 }));
+    const skinMesh = new THREE.Mesh(tar, tarred());
+    const woodMesh = new THREE.Mesh(wood, timber(0.82));
     // Nothing to see, but the sea is not drawn where it lies, and so never inside the boat.
     const dry = new THREE.Mesh(lid, new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true, side: THREE.DoubleSide }));
     dry.renderOrder = 9;
     const oar = oarGeometry();
-    const oarWood = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
+    const oarWood = timber(0.7);
     for (const s of [1, -1]) {
       const mesh = new THREE.Mesh(oar, oarWood);
       mesh.position.set(s * PIN.x, PIN.y + 0.03, PIN.z);

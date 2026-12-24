@@ -130,3 +130,10 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 124 | When you left a game you were just standing there. | An arrow to one you haven't done much at yet. |
 | 125 | On the road you bowled against a number. | You bowl against the postman: a red rag shows how far he got with each throw. |
 | 126 | The crowd all did the same thing at once. | Some clap, some throw up an arm, some both. |
+| 127 | The boats looked like plain brown plastic close up. | Weathered boards with their own grain, brushed tar over canvas, thin shaped blades, rope loops on the pins and a proper coil of rope. |
+| 128 | The rescue opened with the pier hiding your boat. | She rows out past the pier's end by herself while the story is told, into the storm. |
+| 129 | The dance floor was flat red plastic. | Real boards, the paint worn off the middle ones by feet. |
+| 130 | Flags were painted boards. | Cloth that folds in the wind, with the light on the folds and a hem. |
+| 131 | The crowd stood like shop dummies, with flagpoles growing out of their heads. | They stand on one hip, turn to watch you go by, clap with bent elbows, and hold their flags in their hands. |
+| 132 | Riding well in the pony race gained a third of a second over just holding the button. | Close in behind another pony its wind lasts far longer; a flying start, a sprint down the home straight, and a blown pony really tires. |
+| 133 | The best rivals couldn't be beaten, and some islands' sand made it worse. | Rivals ride the same sand and corners she does; a well-ridden race wins at every level. |

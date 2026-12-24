@@ -16,7 +16,7 @@ export class Hud {
   private onKey: (e: KeyboardEvent) => void;
   private open = false;
   private padB = false;
-  private last = { place: -1, tenths: -1, blown: false };
+  private last = { place: -1, tenths: -1, blown: false, tucked: false };
 
   constructor(parent: HTMLElement) {
     this.root.className = 'race';
@@ -67,7 +67,7 @@ export class Hud {
     return asked;
   }
 
-  race(place: number, lap: string, time: number, along: readonly number[], wind: number, blown: boolean): void {
+  race(place: number, lap: string, time: number, along: readonly number[], wind: number, blown: boolean, tucked: boolean): void {
     const { last, el } = this;
     if (place !== last.place) {
       last.place = place;
@@ -84,6 +84,11 @@ export class Hud {
     if (blown !== last.blown) {
       last.blown = blown;
       el.wind.classList.toggle('blown', blown);
+    }
+    if (tucked !== last.tucked) {
+      last.tucked = tucked;
+      el.wind.classList.toggle('tucked', tucked);
+      el.wind.firstElementChild!.textContent = tucked ? 'Out of the wind' : 'Wind';
     }
   }
 

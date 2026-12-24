@@ -1,6 +1,7 @@
 /** What stands on the strand for the race: a start line with bunting over it, and flags down the course. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { CLOTH, CLOTH_FACE } from '../core/cloth';
 import type { Ctx, World } from '../core/types';
 import type { Course, Mark } from './course';
 
@@ -22,7 +23,7 @@ const pole = (r: number, h: number) => tint(new THREE.CylinderGeometry(r * 0.8, 
 
 /** A cloth on a pole at the origin, flying along +X, with how far it is from the pole in `sway`. */
 function cloth(wide: number, high: number, top: number): THREE.BufferGeometry {
-  const g = new THREE.PlaneGeometry(wide, high, 8, 2).translate(wide / 2, top - high / 2, 0);
+  const g = new THREE.PlaneGeometry(wide, high, 16, 6).translate(wide / 2, top - high / 2, 0);
   return g;
 }
 
@@ -34,13 +35,20 @@ export function dress(ctx: Ctx, world: World, course: Course): THREE.Group {
   flying.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = time;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace('#include <common>', `#include <common>\nuniform float uTime; varying vec2 vHung;${CLOTH}`)
+      .replace('#include <beginnormal_vertex>', /* glsl */ `
+        float phase = instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 0.9;
+        vec2 hung = position.xy;
+        vHung = uv;
+        vec3 objectNormal = facing(hung, uTime * 7.0 + phase, 0.6);`)
       .replace('#include <begin_vertex>', /* glsl */ `
         vec3 transformed = position;
-        float phase = instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 0.9;
         float out_ = max(0.0, position.x);
-        transformed.z += sin(uTime * 7.0 - out_ * 5.0 + phase) * 0.11 * out_;
+        transformed.z += billow(hung, uTime * 7.0 + phase, 0.6);
         transformed.y -= out_ * out_ * 0.08 * (1.0 + 0.5 * sin(uTime * 1.3 + phase));`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vHung;')
+      .replace('#include <color_fragment>', `#include <color_fragment>\n{ float u = vHung.x, h = vHung.y; ${CLOTH_FACE} }`);
   };
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();

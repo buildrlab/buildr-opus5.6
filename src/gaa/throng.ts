@@ -4,6 +4,7 @@
  * goes by, and wear her colours.
  */
 import * as THREE from 'three';
+import { CLOTH, CLOTH_FACE } from '../core/cloth';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { damp } from '../core/math';
 import type { Ctx } from '../core/types';
@@ -137,7 +138,27 @@ export class Throng {
           attribute vec2 aPart; attribute vec3 aCoat, aHairC, aSkinC; attribute vec2 aOwn;
           uniform float uTime, uUp, uWoe; uniform vec3 uBy;
           varying vec3 vP, vCoat, vHair, vSkin; varying vec4 vWho; varying float vGlad;
-          mat2 turned(float a) { float s = sin(a), c = cos(a); return mat2(c, -s, s, c); }`,
+          mat2 turned(float a) { float s = sin(a), c = cos(a); return mat2(c, -s, s, c); }
+          // How somebody holds themselves: about the elbow, the shoulder, the waist and the neck, in radians.
+          float elbow, lift, arm, twist, look, stoop, hip;
+          vec3 posed(vec3 v, vec3 at, float side, float point) {
+            if (side != 0.0) {
+              vec3 o = vec3(0.24 * side, 1.12, -0.005) * point;
+              v.zy = o.zy + turned(-elbow * (1.0 - smoothstep(1.05, 1.17, at.y))) * (v.zy - o.zy);
+              o = vec3(0.185 * side, 1.39, 0.0) * point;
+              v.zy = o.zy + turned(-lift) * (v.zy - o.zy);
+              v.xy = o.xy + turned(-arm) * (v.xy - o.xy);
+            }
+            // The weight on one hip, the other knee a little bent, and the shoulders the other way to balance.
+            float high = side != 0.0 ? 1.0 : smoothstep(0.98, 1.4, at.y);
+            v.x += point * hip * (smoothstep(0.0, 0.95, at.y) - 1.25 * high);
+            v.z += point * 0.06 * smoothstep(0.02, 0.05, -at.x * sign(hip)) * smoothstep(0.08, 0.5, at.y) * (1.0 - smoothstep(0.55, 0.9, at.y)) * (side != 0.0 ? 0.0 : 1.0);
+            v.zy = vec2(0.0, 0.95) * point + turned(-stoop * high) * (v.zy - vec2(0.0, 0.95) * point);
+            float a = twist * (side != 0.0 ? 1.0 : smoothstep(0.88, 1.36, at.y));
+            if (side == 0.0) a += look * smoothstep(1.47, 1.56, at.y);
+            v.xz = turned(-a) * v.xz;
+            return v;
+          }`,
         )
         .replace(
           '#include <beginnormal_vertex>',
@@ -151,29 +172,32 @@ export class Throng {
           // Some throw up both, some the one, and some clap.
           float way = fract(aOwn.x * 9.17), claps = step(0.58, way) * hands;
           float raise = hands * (way < 0.24 ? 1.0 : way < 0.58 ? step(0.0, aPart.y * (aOwn.y - 0.5)) * 1.08 : 0.0);
-          float arm = aPart.y * (0.1 + 0.05 * sin(t * 0.17) + raise * (2.5 + 0.32 * sin(t * 1.3)) + uWoe * (1.0 - up) * step(0.45, aOwn.y) * 2.2);
-          if (aPart.y != 0.0) objectNormal.xy = turned(-arm) * objectNormal.xy;`,
+          // One in nine has a flag to mind, in the one hand.
+          float bears = float(gl_InstanceID % 9 == 4);
+          float holds = bears * step(0.0, aPart.y);
+          raise *= 1.0 - bears; claps *= 1.0 - bears;
+          float grief = uWoe * (1.0 - up) * step(0.45, aOwn.y) * (1.0 - bears);
+          // At rest: some with their hands hanging, some with an elbow out, some with their arms half folded.
+          float ease = fract(aOwn.y * 5.71) * (1.0 - hands) * (1.0 - grief);
+          float beat = sin(uTime * (15.0 + 5.0 * aOwn.y) + aOwn.x * 40.0);
+          arm = aPart.y * (0.1 + 0.05 * sin(t * 0.17) + raise * (2.45 + 0.28 * sin(t * 1.3)) + grief * 2.2) * (1.0 - holds);
+          elbow = 0.12 + 1.25 * claps + raise * (0.3 + 0.25 * sin(t * 1.3 + 1.0)) + 1.1 * holds + grief * 0.7 + step(0.62, ease) * 1.45 * step(0.0, 1.0 - raise);
+          lift = claps * (0.55 + 0.1 * aOwn.y) + 0.6 * holds + step(0.62, ease) * 0.12;
+          // They turn to watch her go by.
+          vec3 to = transpose(mat3(instanceMatrix)) * (uBy - instanceMatrix[3].xyz);
+          float away = length(to.xz);
+          float eyes = clamp(atan(to.x, to.z), -1.5, 1.5) * (1.0 - smoothstep(30.0, 55.0, away)) * step(-0.35 * away, to.z);
+          float idle = 0.45 * sin(uTime * 0.23 + aOwn.x * 50.0) * sin(uTime * 0.11 + aOwn.y * 30.0);
+          twist = (eyes * 0.38 + 0.3 * (fract(aOwn.x * 3.31) - 0.5) + 0.05 * sin(t * 0.21)) * (1.0 - bears);
+          look = eyes * 0.55 + idle * (1.0 - min(1.0, abs(eyes) * 2.0));
+          stoop = 0.03 + 0.1 * fract(aOwn.x * 11.3) * (1.0 - up) + 0.2 * grief + 0.07 * claps;
+          hip = (fract(aOwn.y * 7.7) > 0.5 ? 1.0 : -1.0) * (0.025 + 0.04 * fract(aOwn.x * 17.1)) * (1.0 - 0.6 * up);
+          if (bears > 0.5) { hip *= 0.2; stoop = 0.0; }
+          objectNormal = posed(objectNormal, position, aPart.y, 0.0);`,
         )
         .replace(
           '#include <begin_vertex>',
           `vec3 transformed = position;
-          if (aPart.y != 0.0) {
-            vec2 joint = vec2(aPart.y * 0.185, 1.39);
-            // Clapping: out in front, and the hands meet.
-            float reach = 1.0 - smoothstep(0.78, 1.36, position.y);
-            float lift = claps * (1.05 + 0.12 * aOwn.y);
-            vec2 out2 = turned(-lift) * vec2(transformed.z, transformed.y - 1.39);
-            transformed.zy = mix(transformed.zy, vec2(out2.x, out2.y + 1.39), claps);
-            transformed.x -= aPart.y * claps * reach * (0.13 + 0.07 * sin(uTime * (15.0 + 5.0 * aOwn.y) + aOwn.x * 40.0));
-            // The elbow gives as it goes up.
-            transformed.z += up * 0.12 * (1.0 - smoothstep(0.75, 1.15, transformed.y));
-            transformed.xy = joint + turned(-arm) * (transformed.xy - joint);
-            // Woe is hands on the head.
-            transformed.x = mix(transformed.x, transformed.x * 0.55, uWoe * (1.0 - up) * step(0.45, aOwn.y) * smoothstep(1.4, 1.7, transformed.y));
-          }
-          transformed.y += up * abs(sin(t)) * (0.04 + 0.22 * aOwn.y * step(way, 0.58));
-          transformed.x += 0.03 * sin(t * 0.21) * transformed.y;
-          transformed.z += (0.02 * sin(t * 0.13) - 0.05 * uWoe) * transformed.y;
           // Everybody is cut from the one cloth, so a few things are let out, taken in or left off.
           vec3 head = vec3(0.0, 1.62, -0.02);
           float hat = step(0.72, aOwn.y), let = step(0.5, fract(aOwn.x * 7.31)), old = fract(aOwn.y * 13.7);
@@ -189,6 +213,18 @@ export class Throng {
             transformed.xz *= 1.0 + hem * max(0.0, drop) * 0.35;
             // Some eat well.
             transformed.z += 0.05 * step(0.7, fract(aOwn.x * 3.77)) * smoothstep(0.82, 1.04, position.y) * (1.0 - smoothstep(1.04, 1.3, position.y)) * max(0.0, normal.z);
+          }
+          // Hands that meet when they clap, or on top of the head for a miss, or across the chest.
+          if (aPart.y != 0.0) {
+            float hand = 1.0 - smoothstep(0.78, 1.2, position.y);
+            transformed.x -= aPart.y * hand * (claps * (0.15 + 0.07 * beat) + step(0.62, ease) * 0.2 * (1.0 - claps));
+          }
+          transformed = posed(transformed, position, aPart.y, 1.0);
+          if (aPart.y != 0.0) transformed.x = mix(transformed.x, transformed.x * 0.55, grief * smoothstep(1.4, 1.7, transformed.y));
+          // Up on their toes for it, or clean off the ground.
+          if (bears < 0.5) {
+            transformed.y += up * abs(sin(t)) * (0.04 + 0.22 * aOwn.y * step(way, 0.58));
+            transformed.x += 0.02 * sin(t * 0.21) * transformed.y;
           }
           vP = position; vCoat = aCoat; vHair = aHairC; vSkin = aSkinC; vWho = vec4(aPart, aOwn); vGlad = up;`,
         );
@@ -281,7 +317,7 @@ export class Throng {
             normal = normalize(mix(normal, bent, 1.0 - smoothstep(9.0, 20.0, length(vViewPosition))));
           }`);
     };
-    mat.customProgramCacheKey = () => 'gaa-gate-5';
+    mat.customProgramCacheKey = () => 'gaa-gate-6';
     const crowd = (this.crowd = new THREE.InstancedMesh(g, mat, n));
     const c = new THREE.Color();
     const m = new THREE.Matrix4();
@@ -318,8 +354,8 @@ export class Throng {
     crowd.receiveShadow = fine;
 
     // One in every nine brought a flag.
-    const cloth = new THREE.PlaneGeometry(1.15, 0.75, 8, 3).translate(0.6, 2.75, 0).toNonIndexed();
-    const pole = new THREE.CylinderGeometry(0.014, 0.018, 1.75, 5, 1, true).translate(0, 2.28, 0).toNonIndexed();
+    const cloth = new THREE.PlaneGeometry(1.15, 0.75, 18, 7).translate(0.6, 2.75, 0).toNonIndexed();
+    const pole = new THREE.CylinderGeometry(0.014, 0.018, 2.3, 6, 1, true).translate(0, 2, 0).toNonIndexed();
     const sheet = this.keep(mergeGeometries([cloth, pole])!);
     cloth.dispose();
     pole.dispose();
@@ -327,7 +363,14 @@ export class Throng {
     fm.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, this.u, { uHome: this.home.main, uTrim: this.home.trim });
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uTime, uUp; varying vec3 vAt; varying float vWhich;')
+        .replace('#include <common>', `#include <common>\nuniform float uTime, uUp; varying vec3 vAt; varying float vWhich;${CLOTH}`)
+        .replace(
+          '#include <beginnormal_vertex>',
+          `#include <beginnormal_vertex>
+          vec2 hung = vec2(position.x - 0.03, position.y - 2.375);
+          float gust = uTime * (5.0 + 4.0 * uUp) + float(gl_InstanceID) * 2.4;
+          if (position.x > 0.02) objectNormal = facing(hung, gust, uUp);`,
+        )
         .replace(
           '#include <begin_vertex>',
           `vAt = position;
@@ -335,12 +378,13 @@ export class Throng {
           vec3 transformed = position;
           float id = float(gl_InstanceID) * 2.4;
           float free = max(0.0, position.x - 0.03);
-          float ph = uTime * (5.0 + 4.0 * uUp) + id - free * 5.0;
-          transformed.z += free * (0.16 * sin(ph) + 0.05 * sin(ph * 2.1));
+          if (position.x > 0.02) transformed.z += billow(hung, gust, uUp);
           transformed.y -= free * free * 0.12;
           // Swung from side to side, and wildly for a goal.
           float a = (0.1 + 0.5 * uUp) * sin(uTime * (1.3 + 3.2 * uUp) + id);
-          transformed.xy = vec2(0.0, 1.3) + mat2(cos(a), -sin(a), sin(a), cos(a)) * (transformed.xy - vec2(0.0, 1.3));`,
+          transformed.xy = vec2(0.0, 1.3) + mat2(cos(a), -sin(a), sin(a), cos(a)) * (transformed.xy - vec2(0.0, 1.3));
+          // In the bearer's hand, not over their head.
+          transformed.xz += vec2(0.245, 0.43);`,
         );
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform vec3 uHome, uTrim; varying vec3 vAt; varying float vWhich;')
@@ -349,10 +393,11 @@ export class Throng {
           `float u = (vAt.x - 0.025) / 1.15;
           float h = (vAt.y - 2.375) / 0.75;
           float on = vWhich < 0.5 ? step(0.5, h) : vWhich < 1.5 ? step(0.5, u) : step(0.5, fract(floor(u * 4.0) * 0.5 + floor(h * 3.0) * 0.5));
-          diffuseColor.rgb = vAt.x < 0.02 ? vec3(0.22, 0.15, 0.08) : mix(uTrim, uHome, on);`,
+          diffuseColor.rgb = vAt.x < 0.02 ? vec3(0.22, 0.15, 0.08) : mix(uTrim, uHome, on);
+          if (vAt.x > 0.02) ${CLOTH_FACE}`,
         );
     };
-    fm.customProgramCacheKey = () => 'gaa-gate-flag';
+    fm.customProgramCacheKey = () => 'gaa-gate-flag-2';
     const k = Math.floor(n / 9);
     const flags = (this.flags = new THREE.InstancedMesh(sheet, fm, k));
     for (let i = 0; i < k; i++) {

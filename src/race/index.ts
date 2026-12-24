@@ -48,6 +48,9 @@ export function create(ctx: Ctx, deps: Deps): Pastime | null {
   };
 }
 
+/** How the sand rides, by its height over the tide: 1 is as grass. */
+const going = (dry: number): number => (dry > 0.15 && dry < 0.95 ? 1.06 : 1 - 0.13 * smooth(clamp((dry - 1.2) / 1.4)));
+
 class Race implements Sport {
   readonly object: THREE.Group;
   readonly colliders: Collider[] = [];
@@ -62,6 +65,13 @@ class Race implements Sport {
   private time = 0;
   private s = 0;
   private wind = 1;
+  /** 0 to 1: how well in behind another pony she is, and whether she has the way of it yet. */
+  private tuck = 0;
+  private tuckFor = 0;
+  private tuckedIn = false;
+  private held = false;
+  /** Seconds left of a good start. */
+  private flying = 0;
   private blown = false;
   private yaw = 0;
   private wide = 0;
@@ -180,11 +190,21 @@ class Race implements Sport {
     this.counted = 4;
     this.t = this.time = this.s = this.finished = this.lost = 0;
     this.wind = 1;
+    this.tuck = this.flying = 0;
+    this.held = true;
     this.blown = false;
     const first = Math.floor(this.random() * RIVALS);
+    // No strand is as quick as the next, and going round it twice is more turning. The others feel that as she does.
+    const { course, mark, deps } = this;
+    let ground = 0;
+    for (let i = 0; i < 60; i++) {
+      course.at((i / 60) * course.lap, 0, mark);
+      ground += going(deps.world.heightAt(mark.x, mark.z) - deps.state.tide) / 60;
+    }
+    const fair = (ground / 1.017) * (course.laps > 1 ? 0.93 : 1);
     this.rivals.forEach((r, i) => {
       // One of them is good, one fair and one there for the day out, and it is not always the same one.
-      Object.assign(r, { s: 0, side: STALLS[i], speed: 0, time: 0, class: 10.3 + ((i + first) % RIVALS) * 0.5 + this.random() * 0.4 + this.form.level * 0.7, kick: 40 + this.random() * 60 });
+      Object.assign(r, { s: 0, side: STALLS[i], speed: 0, time: 0, class: (10.3 + ((i + first) % RIVALS) * 0.5 + this.random() * 0.4 + this.form.level * 0.7) * fair, kick: 40 + this.random() * 60 });
     });
   }
 
@@ -202,7 +222,8 @@ class Race implements Sport {
     // It runs of its own accord. They steer, hold it back, or let it go.
     const { move } = input;
     const back = move.y < -0.35;
-    const running = this.phase === 'race' && (input.run || input.useHeld || input.jumpHeld) && !this.blown && !back;
+    const held = input.run || input.useHeld || input.jumpHeld;
+    const running = this.phase === 'race' && held && !this.blown && !back;
     move.x = still ? 0 : clamp(move.x, -1, 1) * 0.95;
     move.y = still ? 0 : back ? 0.2 : 0.9;
     if (this.phase === 'home' || this.phase === 'over') {
@@ -218,13 +239,27 @@ class Race implements Sport {
     input.take('jump');
     input.jumpHeld = false;
 
-    this.wind = clamp(this.wind + (running && ride.speed > 9 ? -dt / WIND : dt / REST) * (still ? 0 : 1));
+    // Close in behind another pony there is hardly any wind to push against, and hers keeps its own for longer.
+    const lane = this.sideOf();
+    const tucked = this.phase === 'race' && this.rivals.some((r) => r.s - this.s > 2 && r.s - this.s < 10 && Math.abs(r.side - lane) < 1.5);
+    this.tuck = damp(this.tuck, tucked ? 1 : 0, tucked ? 5 : 1.1, dt);
+    const cost = running && ride.speed > 9 ? (-1 / WIND) * (1 - 0.72 * this.tuck) : (1 + 0.6 * this.tuck) / REST;
+    this.wind = clamp(this.wind + (still ? 0 : cost * dt));
     if (this.wind <= 0) this.blown = true;
-    else if (this.wind > 0.3) this.blown = false;
+    else if (this.wind > 0.35) this.blown = false;
+    // Let go on the word and it leaps away. Leaning on it before the word does nothing.
+    if (this.phase === 'race' && held && !this.held && this.time < 0.45) {
+      this.flying = 2.2;
+      hud.shout('A flying start!', true);
+    }
+    this.held = held;
+    this.flying = Math.max(0, this.flying - dt);
+    const sprint = this.phase === 'race' && running && course.length - this.s < 90;
 
     // Hard, wet sand is quick. Soft sand higher up is slow.
     const dry = ride.position.y - state.tide;
-    player.pace = (this.blown ? 0.9 : 1) * (dry > 0.15 && dry < 0.95 ? 1.05 : 1 - 0.13 * smooth(clamp((dry - 1.2) / 1.4)));
+    player.pace = (this.blown ? 0.84 : 1) * going(dry)
+      * (1 + 0.035 * this.tuck + (this.flying ? 0.07 : 0) + (sprint ? 0.05 : 0));
     player.enabled = true;
     player.update(dt, input, this.yaw);
     this.yaw = dampAngle(this.yaw, ride.yaw, 3.4, dt);
@@ -243,7 +278,7 @@ class Race implements Sport {
     }
     if (this.phase === 'race') {
       this.time += dt;
-      if (this.t > 1) hud.shout('');
+      if (this.t > 1.2) hud.shout('');
       const near = course.nearest(ride.position.x, ride.position.z, this.s - 4, this.s + 16);
       this.s = Math.max(this.s, near.s);
       this.lost = near.off > 17 ? this.lost + dt : 0;
@@ -254,10 +289,15 @@ class Race implements Sport {
         : this.time < 5 ? `${run} to gallop. Ease off before its wind is gone.`
         : this.blown ? 'Blown. Give it a moment.'
         : this.time > 5 && this.time < 9 && this.wisp.on ? `The blue flame is ${this.wisp.dared ? 'your friend, riding it' : 'you, on your best day'}`
+        : tucked && !this.tuckedIn ? 'Tucked in behind: its wind lasts far longer here'
+        : course.length - this.s < 110 && this.wind > 0.2 ? `Home straight. ${running ? 'Everything it has!' : `${run}!`}`
         : this.time > 7 && this.time < 13 ? 'The wet sand by the water is quicker'
+        : !this.tuckedIn && this.time > 13 && this.time < 19 ? 'Get in close behind another pony, out of the wind'
         : course.bend(this.s + 32) < 14 && this.s < course.lap ? 'Round the red flag. Ease off to turn'
         : '',
       );
+      if (this.tuck > 0.9 && this.time > 4) this.tuckFor += dt;
+      if (this.tuckFor > 3) this.tuckedIn = true;
       this.wisp.track(this.time, this.s);
       if (this.s >= course.length - 2) this.home();
     }
@@ -270,7 +310,7 @@ class Race implements Sport {
     const place = this.finished ? this.finished - 1 : this.rivals.filter((r) => r.time || r.s > this.s).length;
     for (let i = 0; i < RIVALS; i++) this.along[i] = this.rivals[i].s / course.length;
     this.along[RIVALS] = this.s / course.length;
-    hud.race(place, course.laps > 1 ? `Lap ${Math.min(course.laps, 1 + Math.floor(Math.max(0, this.s) / course.lap))} of ${course.laps}` : '', this.time, this.along, this.wind, this.blown);
+    hud.race(place, course.laps > 1 ? `Lap ${Math.min(course.laps, 1 + Math.floor(Math.max(0, this.s) / course.lap))} of ${course.laps}` : '', this.time, this.along, this.wind, this.blown, this.tuck > 0.4 && this.phase === 'race');
     this.follow();
     if (this.phase === 'home' && this.t === 0 && words) say(place === 0 ? words.won : words.lost);
   }

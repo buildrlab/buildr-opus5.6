@@ -24,6 +24,8 @@
 .r-wind div { width: 100%; height: 13px; padding: 2px; border: 1px solid rgb(235 230 214 / 0.65); border-radius: 8px; background: rgb(7 20 25 / 0.6); }
 .r-wind b { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #ebe6d6, #8fd08a); transform-origin: left; }
 .r-wind.blown b { background: #ff7a4a; }
+.r-wind.tucked b { background: linear-gradient(90deg, #bfe6f2, #6fc3e0); }
+.r-wind.tucked div { border-color: #bfe6f2; box-shadow: 0 0 14px rgb(140 215 240 / 0.55); }
 .r-wind span { font: italic 17px/1 'Fell', Georgia, serif; }
 .r-bar { display: none; gap: 9px; pointer-events: auto; }
 .race.over .r-bar { display: flex; }

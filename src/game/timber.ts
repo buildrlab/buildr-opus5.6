@@ -1,0 +1,90 @@
+/** Boat stuff, close to: weathered wood with its grain, and canvas under coats of tar. Worked out in the shader, so there is nothing to load. */
+import * as THREE from 'three';
+
+let parts = 0;
+/** Marks a piece with which way its grain runs: along its longest side. The three numbers are along, across, and which piece it is. */
+export function grain(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  g.computeBoundingBox();
+  const size = g.boundingBox!.getSize(new THREE.Vector3()).toArray();
+  const long = size.indexOf(Math.max(...size));
+  const p = g.attributes.position;
+  const a = new Float32Array(p.count * 3);
+  const which = (parts = (parts * 7 + 3) % 101);
+  for (let i = 0; i < p.count; i++) {
+    const at = [p.getX(i), p.getY(i), p.getZ(i)];
+    a[i * 3] = at[long];
+    a[i * 3 + 1] = at[(long + 1) % 3] + 1.31 * at[(long + 2) % 3];
+    a[i * 3 + 2] = which;
+  }
+  g.setAttribute('aGrain', new THREE.BufferAttribute(a, 3));
+  return g;
+}
+
+const NOISE = /* glsl */ `
+  float hash2(vec2 p) { vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  float veil(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f);
+    return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y); }
+  float rise = 0.0;`;
+
+/** Turns `rise`, in metres, into a surface that catches the light. */
+const BUMP = /* glsl */ `#include <normal_fragment_maps>
+  {
+    vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition);
+    vec3 r1 = cross(py, normal), r2 = cross(normal, px);
+    float det = dot(px, r1);
+    vec3 bent = normalize(abs(det) * normal - sign(det) * (dFdx(rise) * r1 + dFdy(rise) * r2));
+    normal = normalize(mix(bent, normal, smoothstep(5.0, 16.0, length(vViewPosition))));
+  }`;
+
+function patch(m: THREE.MeshStandardMaterial, key: string, head: string, color: string, rough: string): void {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>\n${key === 'timber' ? 'attribute vec3 aGrain; varying vec3 vGrain;' : ''} varying vec3 vAt;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${key === 'timber' ? 'vGrain = aGrain;' : ''} vAt = position;`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vAt; ${head}${NOISE}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${color}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${rough}`)
+      .replace('#include <normal_fragment_maps>', BUMP);
+  };
+  m.customProgramCacheKey = () => `boat-${key}`;
+}
+
+export function timber(roughness: number): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness });
+  patch(m, 'timber', 'varying vec3 vGrain;', /* glsl */ `
+    vec2 g = vec2(vGrain.x, vGrain.y) + vGrain.z * vec2(3.7, 1.9);
+    float wave = veil(vec2(g.x * 2.2, g.y * 14.0)) - 0.5;
+    float lines = veil(vec2(g.x * 3.0, g.y * 150.0 + wave * 9.0));
+    float fine = veil(vec2(g.x * 14.0, g.y * 520.0));
+    float split = smoothstep(0.80, 0.9, veil(vec2(g.x * 1.6 + 9.0, g.y * 90.0 + wave * 5.0)));
+    float worn = veil(g * vec2(1.7, 9.0) + 4.0);
+    // No two boards are off the one tree, and where hands and boots go it is polished pale.
+    diffuseColor.rgb *= 0.78 + 0.34 * fract(vGrain.z * 0.381);
+    diffuseColor.rgb *= 0.70 + 0.42 * lines + 0.14 * (fine - 0.5);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.36, 0.45, 0.19))) * vec3(1.02, 1.0, 0.95), 0.42 * worn);
+    diffuseColor.rgb *= 1.0 - 0.6 * split;
+    rise = 0.0011 * lines - 0.0022 * split + 0.0004 * fine;`,
+  'roughnessFactor = clamp(roughnessFactor + 0.16 * (lines - 0.5) - 0.2 * worn, 0.3, 1.0);');
+  return m;
+}
+
+export function tarred(): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide });
+  patch(m, 'tarred', '', /* glsl */ `
+    // Brushed on along her, one coat over another, over canvas drawn tight on the ribs.
+    float brush = veil(vec2(vAt.z * 1.4, atan(vAt.x, vAt.y - 0.4) * 34.0));
+    float pool = veil(vec2(vAt.z * 5.0, atan(vAt.x, vAt.y - 0.4) * 7.0));
+    float weave = sin(vAt.z * 1100.0) * sin((vAt.y + vAt.x) * 1100.0);
+    float rib = pow(0.5 + 0.5 * cos((vAt.z + 2.43) * 6.2832 / 0.4157), 8.0);
+    float patchy = smoothstep(0.62, 0.68, veil(vec2(vAt.z * 0.9 + 3.0, vAt.y * 2.2 + step(0.0, vAt.x) * 5.0)));
+    // Dried salt and scum where the water comes to.
+    float line = smoothstep(0.05, 0.0, abs(vAt.y - 0.09 - 0.03 * pool)) * smoothstep(0.35, 0.75, veil(vec2(vAt.z * 9.0, vAt.y * 40.0)));
+    float below = 1.0 - smoothstep(0.06, 0.13, vAt.y + 0.03 * pool);
+    diffuseColor.rgb *= 0.72 + 0.5 * brush + 0.35 * patchy;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.30, 0.27), 0.5 * line);
+    diffuseColor.rgb *= 1.0 - 0.35 * below;
+    rise = 0.0016 * brush + 0.0022 * pool + 0.004 * rib + 0.00016 * weave + 0.001 * patchy;`,
+  'roughnessFactor = clamp(0.38 + 0.4 * pool - 0.1 * brush + 0.3 * line - 0.24 * below, 0.12, 1.0);');
+  return m;
+}
