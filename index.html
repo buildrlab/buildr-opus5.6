@@ -4468,7 +4468,7 @@ vCut = ${n?`vec3(aCut, 0.0)`:`position`};`);let r={coat:`
 #include <alphamap_fragment>`),wC(e)},e}function tw(e,t,n,r){let i=new Float32Array(t*n*2);for(let e=0;e<n;e++)for(let a=0;a<t;a++)i[(e*t+a)*2]=a/(r?t:t-1),i[(e*t+a)*2+1]=e/(n-1);e.setAttribute(`aCut`,new mc(i,2))}var nw={cols:5,rows:13};function rw(){let{cols:e,rows:t}=nw,n=new Float32Array(e*t*3);for(let r=0;r<t;r++)for(let i=0;i<e;i++){let a=r/(t-1),o=(r*e+i)*3;n[o]=.055+(i/(e-1)-.5)*(.075+.045*Math.min(1,a*3))+.03*a,n[o+1]=1.44-a*.74,n[o+2]=-.15-.125*Math.min(1,a*2.4)+.05*Math.max(0,a-.45)}return n}var iw=0xf7a35,aw=0xf2b705,ow=0xc8161d,sw=0xe9e7df,cw=1855400,lw=7148848,uw=[[`Antrim`,0xf0a018,sw],[`Armagh`,0xee6a12,sw],[`Carlow`,ow,iw],[`Cavan`,cw,sw],[`Clare`,0xf2b41a,1785743],[`Cork`,ow,sw],[`Derry`,sw,ow],[`Donegal`,aw,iw],[`Down`,ow,1513498],[`Dublin`,5943008,1321039],[`Fermanagh`,iw,sw],[`Galway`,lw,sw],[`Kerry`,iw,aw],[`Kildare`,sw,0xcfcdc4],[`Kilkenny`,1776413,0xf0a418],[`Laois`,2382264,sw],[`Leitrim`,iw,0xe8c020],[`Limerick`,1206586,sw],[`Longford`,2314408,aw],[`Louth`,ow,sw],[`Mayo`,iw,ow],[`Meath`,1212474,aw],[`Monaghan`,sw,cw],[`Offaly`,iw,aw],[`Roscommon`,0xf0cf3a,1919644],[`Sligo`,1710620,sw],[`Tipperary`,1855664,aw],[`Tyrone`,sw,ow],[`Waterford`,sw,2777784],[`Westmeath`,lw,sw],[`Wexford`,5909126,aw],[`Wicklow`,1922472,aw]].map(([e,t,n])=>({id:e.toLowerCase(),name:e,main:t,trim:n})),dw=[{id:`silver`,name:`Salmon skin`,main:0xaab7bb,trim:3952984,how:`Land the Old Bailiff`,won:()=>pS()},{id:`spiral`,name:`The spiral`,main:0xb8502c,trim:0xf0c25a,how:`See the sun come into the tomb`,won:()=>uS(`dawn`)},{id:`swan`,name:`Swan`,main:0xe6e8e6,trim:2106410,how:`Wait for the evening at the lough`,won:()=>uS(`lir`)},{id:`seafire`,name:`Sea fire`,main:1062236,trim:3520242,how:`Find the carving in the sea cave`,won:()=>uS(`cave`)},{id:`eve`,name:`Christmas jumper`,main:0xb3171c,trim:0xf1ece0,how:`Light the candles in the village at Christmas`,won:()=>uS(`eve`)},{id:`shell`,name:`Mother of pearl`,main:0xe9b7ae,trim:0xf6efe6,how:`Win 24 shells at the games`,won:fS},{id:`cup`,name:`The cup`,main:2303531,trim:0xd8d4c4,how:`Beat every mark on the slate`,won:cS},{id:`gold`,name:`Keeper's gold`,main:0xd99a1c,trim:7148848,how:`Do everything there is to do`,won:e=>e>=100}],fw=`skerrylight:colours`;function pw(){try{return localStorage.getItem(fw)}catch{return null}}function mw(e,t=!0){let n=uw.find(t=>t.id===e)??dw.find(t=>t.id===e);if(function(e){EC.uDyed.value=+!!e,e&&(EC.uMain.value.set(e.main),EC.uTrim.value.set(e.trim))}(n??null),t)try{n?localStorage.setItem(fw,n.id):localStorage.removeItem(fw)}catch{}}var[hw,gw,_w,vw,yw,bw,xw,Sw]=[0,1,2,3,4,5,6,7];function Cw(e,t){let n=[],r=[],i=t+1,a=e[0],o=e[e.length-1],s=[[a[0],1e-4,1e-4,a[3],a[4]],...e,[o[0],1e-4,1e-4,o[3],o[4]]];s.forEach(([e,a,o,s=0,c=0],l)=>{for(let u=0;u<=t;u++){let d=u/t*Math.PI*2;if(n.push(s+Math.sin(d)*a,e,c+Math.cos(d)*o),l&&u){let e=l*i+u;r.push(e-i-1,e-1,e-i,e-i,e-1,e)}}});let c=new ll;c.setAttribute(`position`,new z(n,3)),c.setIndex(r),c.computeVertexNormals();let l=c.attributes.normal;for(let e=0;e<s.length;e++){let[n,r]=[e*i,e*i+t],[a,o,s]=[l.getX(n)+l.getX(r),l.getY(n)+l.getY(r),l.getZ(n)+l.getZ(r)],c=Math.hypot(a,o,s)||1;l.setXYZ(n,a/c,o/c,s/c),l.setXYZ(r,a/c,o/c,s/c)}return c}function ww(e){let t=[],n=(e,n,r=0)=>{let i=e.attributes.position.count;e.setAttribute(`aPart`,new mc(new Float32Array(i*2).map((e,t)=>t%2?r:n),2)),t.push(e)},r=t=>e?t:t.filter((e,n)=>n%2==0||n===t.length-1),i=e?12:6,a=e?8:5;for(let e of[1,-1]){let t=e*.025;n(Cw(r([[.98,.1,.11,.075*e,0],[.82,.092,.1,.09*e,t*.3],[.66,.078,.085,.097*e,t*.6],[.52,.066,.072,.1*e,.012+t],[.44,.064,.068,.1*e,.008+t],[.3,.064,.072,.102*e,t-.008],[.14,.058,.062,.104*e,t-.01],[.06,.066,.076,.105*e,t]]),a),vw),n(Cw(r([[.105,.04,.055,.108*e,t],[.075,.047,.105,.112*e,.035+t],[.03,.053,.135,.114*e,.045+t],[0,.05,.13,.114*e,.045+t]]),a),Sw),n(Cw(r([[1.435,.03,.04,.165*e,-.005],[1.4,.062,.07,.19*e,-.005],[1.3,.06,.066,.215*e,-.012],[1.18,.053,.058,.232*e,-.014],[1.1,.05,.056,.24*e,-.004],[1,.046,.05,.246*e,.03],[.88,.041,.044,.246*e,.072]]),a),hw,e),n(Cw(r([[.885,.026,.03,.246*e,.072],[.845,.026,.038,.246*e,.086],[.8,.023,.04,.242*e,.1],[.755,.015,.026,.236*e,.108]]),a),gw,e)}if(n(Cw(r([[1.475,.066,.07,0,-.01],[1.445,.13,.088,0,-.012],[1.395,.182,.108,0,-.008],[1.3,.19,.124,0,.002],[1.18,.178,.124,0,.006],[1.08,.168,.118],[.98,.178,.128],[.88,.19,.14],[.8,.196,.146]]),i),hw),n(Cw([[1.53,.052,.056,0,0],[1.42,.058,.062,0,-.008]],a),gw),n(Cw(r([[1.752,.03,.035,0,-.005],[1.735,.062,.074,0,-.004],[1.69,.082,.098,0,0],[1.635,.086,.104,0,.002],[1.59,.083,.1,0,.005],[1.55,.075,.09,0,.012],[1.515,.058,.07,0,.024],[1.492,.032,.036,0,.044]]),e?14:8),gw),e){n(new _m(.017,.052,5,1).rotateX(-.42).translate(0,1.598,.108).deleteAttribute(`uv`),gw);for(let e of[1,-1])n(new h_(.021,6,4).scale(.42,1.2,.8).translate(.086*e,1.602,-.004).deleteAttribute(`uv`),gw)}n(Cw(r([[1.776,.03,.034,0,-.012],[1.76,.068,.08,0,-.014],[1.715,.09,.106,0,-.014],[1.665,.096,.105,0,-.022],[1.62,.094,.082,0,-.045],[1.57,.085,.062,0,-.056],[1.53,.066,.04,0,-.062]]),i),_w),n(Cw(r([[1.69,.092,.07,0,-.045],[1.6,.102,.068,0,-.056],[1.5,.108,.056,0,-.078],[1.4,.108,.044,0,-.1],[1.3,.085,.03,0,-.112],[1.24,.04,.016,0,-.114]]),a),bw),n(Cw(r([[1.808,.03,.03,0,-.01],[1.792,.075,.085,0,-.008],[1.745,.1,.116,0,0],[1.7,.103,.12,0,.002],[1.678,.102,.118,0,.004]]),i),xw),n(Cw([[1.505,.078,.084,0,0],[1.475,.096,.1,0,.002],[1.435,.1,.106,0,.004],[1.41,.084,.09,0,.004]],a),yw),n(new pm(.07,.36,.02,1,3,1).rotateX(.06).translate(.045,1.25,.132).deleteAttribute(`uv`),yw);let o=t.map(e=>{let t=e.toNonIndexed();return e.dispose(),t}),s=bC(o);for(let e of o)e.dispose();return s}var Tw=(e,t)=>{let n=Math.sin(e*91.7+t*47.3)*24634.63;return n-Math.floor(n)},Ew=[3229276,5916212,3951157,7024428,2829619,8088138,4931422,9078135,2379866,9721130],eT=[2759186,4992024,9062943,0xb9b1a6,1380623,0xc79a55,7301732],tT=[0xeebf9f,0xe0a583,0xd2946f,0x9a6244,0xf3cbb0,7160622],nT=class{object=new L;trash=[];crowd;flags;home={main:{value:new R},trim:{value:new R}};u={uTime:{value:0},uUp:{value:0},uWoe:{value:0},uBy:{value:new I(1e6,0,0)}};keep=e=>(this.trash.push(e),e);constructor(e,t){let n=e.quality===`high`,r=t.length,i=this.keep(ww(n)),a=this.keep(new V({roughness:.82})),o=e=>{let t=new Td(new Float32Array(r*3),3);return i.setAttribute(e,t),t},[s,c,l]=[o(`aCoat`),o(`aHairC`),o(`aSkinC`)],u=new Td(new Float32Array(r*2),2);i.setAttribute(`aOwn`,u),a.onBeforeCompile=e=>{Object.assign(e.uniforms,this.u,{uHome:this.home.main,uTrim:this.home.trim}),e.vertexShader=e.vertexShader.replace(`#include <common>`,`#include <common>
           attribute vec2 aPart; attribute vec3 aCoat, aHairC, aSkinC; attribute vec2 aOwn;
           uniform float uTime, uUp, uWoe; uniform vec3 uBy;
-          varying vec3 vP, vCoat, vHair, vSkin; varying vec4 vWho;
+          varying vec3 vP, vCoat, vHair, vSkin; varying vec4 vWho; varying float vGlad;
           mat2 turned(float a) { float s = sin(a), c = cos(a); return mat2(c, -s, s, c); }`).replace(`#include <beginnormal_vertex>`,`#include <beginnormal_vertex>
           // Nobody is quite as quick on their feet as the next one.
           float near = 1.0 - smoothstep(7.0, 24.0, distance(instanceMatrix[3].xz, uBy.xz));
@@ -4492,6 +4492,8 @@ vCut = ${n?`vec3(aCut, 0.0)`:`position`};`);let r={coat:`
           float hat = step(0.72, aOwn.y), let = step(0.5, fract(aOwn.x * 7.31)), old = fract(aOwn.y * 13.7);
           if (aPart.x > 4.5 && aPart.x < 5.5 && let < 0.5) transformed.xyz = head + vec3(0.0, transformed.y - position.y, 0.0);
           if (aPart.x > 5.5 && aPart.x < 6.5 && hat < 0.5) transformed.xyz = head + vec3(0.0, transformed.y - position.y, 0.0);
+          // Not everybody has a scarf, whatever about a jersey.
+          if (aPart.x > 3.5 && aPart.x < 4.5 && fract(aOwn.x * 5.13) < 0.55) transformed = vec3(0.0, transformed.y - position.y + 1.4, 0.0);
           // Long coats and short jackets.
           if (aPart.x < 0.5 && aPart.y == 0.0) {
             float hem = 1.0 - smoothstep(0.8, 1.08, position.y);
@@ -4501,8 +4503,8 @@ vCut = ${n?`vec3(aCut, 0.0)`:`position`};`);let r={coat:`
             // Some eat well.
             transformed.z += 0.05 * step(0.7, fract(aOwn.x * 3.77)) * smoothstep(0.82, 1.04, position.y) * (1.0 - smoothstep(1.04, 1.3, position.y)) * max(0.0, normal.z);
           }
-          vP = position; vCoat = aCoat; vHair = aHairC; vSkin = aSkinC; vWho = vec4(aPart, aOwn);`),e.fragmentShader=e.fragmentShader.replace(`#include <common>`,`#include <common>
-          varying vec3 vP, vCoat, vHair, vSkin; varying vec4 vWho; uniform vec3 uHome, uTrim;
+          vP = position; vCoat = aCoat; vHair = aHairC; vSkin = aSkinC; vWho = vec4(aPart, aOwn); vGlad = up;`),e.fragmentShader=e.fragmentShader.replace(`#include <common>`,`#include <common>
+          varying vec3 vP, vCoat, vHair, vSkin; varying vec4 vWho; varying float vGlad; uniform vec3 uHome, uTrim; float fold;
           float blot(vec2 p, vec2 at, vec2 r) { vec2 d = (p - at) / r; return 1.0 - smoothstep(0.6, 1.15, dot(d, d)); }`).replace(`#include <color_fragment>`,`
           int part = int(vWho.x + 0.5);
           vec2 own = vWho.zw;
@@ -4515,7 +4517,7 @@ vCut = ${n?`vec3(aCut, 0.0)`:`position`};`);let r={coat:`
             bool jersey = own.x < 0.42;
             c = vCoat;
             if (jersey) {
-              c = uHome;
+              c = uHome * 0.86;
               if (!sleeve && vP.y > 1.17 && vP.y < 1.27) c = uTrim;
               if (sleeve && vP.y < 0.925) c = uTrim;
               if (vP.y > 1.43) c = uTrim;
@@ -4523,7 +4525,7 @@ vCut = ${n?`vec3(aCut, 0.0)`:`position`};`);let r={coat:`
               // A zip or buttons, a collar, a pocket and a hem.
               if (!sleeve && vP.z > 0.0) {
                 c *= 1.0 - 0.45 * (1.0 - smoothstep(0.004, 0.009, ax));
-                c *= 1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.006, abs(vP.y - 0.99 - 0.25 * (ax - 0.1)))) * step(0.06, ax) * step(ax, 0.14);
+                c *= 1.0 - 0.35 * (1.0 - smoothstep(0.002, 0.006, abs(vP.y - 0.97 - 0.5 * (ax - 0.1)))) * step(0.075, ax) * step(ax, 0.135);
               }
               if (vP.y > 1.42) c *= 0.7;
               if (sleeve && vP.y < 0.92) c *= 0.72;
@@ -4531,21 +4533,25 @@ vCut = ${n?`vec3(aCut, 0.0)`:`position`};`);let r={coat:`
               if (old > 0.6) c *= 0.86 + 0.28 * step(0.5, fract((vP.x + vP.y) * 34.0)) * step(0.5, fract((vP.y - vP.x) * 34.0));
             }
             // Folds, where the cloth hangs and where it is pulled in.
-            float bend = sin(vP.y * 41.0 + vP.x * 23.0 * sign(vP.z) + own.x * 60.0) * sin(vP.y * 17.0 - vP.x * 31.0 + own.y * 40.0);
-            c *= 1.0 + 0.13 * bend;
+            fold = sin(vP.y * 37.0 + ax * 34.0 + own.x * 60.0 + 1.5 * sin(vP.x * 19.0 + own.y * 30.0)) * (0.35 + 0.65 * smoothstep(-0.3, 0.8, sin(vP.y * 11.0 - vP.x * 14.0 + own.y * 40.0)));
+            if (sleeve) fold = sin(vP.y * 58.0 + vP.z * 40.0 + own.x * 50.0) * (0.25 + 0.75 * (1.0 - smoothstep(0.05, 0.14, abs(vP.y - 1.12))));
+            c *= 0.9 + 0.1 * fold;
             if (!sleeve) c *= 1.0 - 0.28 * smoothstep(0.13, 0.19, ax) * (1.0 - smoothstep(1.3, 1.4, vP.y));
           } else if (part == 1) {
             c = vSkin;
             if (!sleeve && vP.y > 1.48) {
               vec2 f = vec2(ax, vP.y);
               float front = step(0.02, vP.z);
-              c = mix(c, c * vec3(1.12, 0.72, 0.66), 0.55 * blot(f, vec2(0.047, 1.582), vec2(0.03, 0.022)) * front);
+              c = mix(c, c * vec3(1.12, 0.72, 0.66), 0.32 * blot(f, vec2(0.05, 1.586), vec2(0.026, 0.02)) * front);
               float eye = blot(f, vec2(0.033, 1.627), vec2(0.0155, 0.0085)) * front;
               c = mix(c, c * 0.72, 0.8 * blot(f, vec2(0.033, 1.634), vec2(0.026, 0.018)) * front);
-              c = mix(c, vec3(0.72, 0.7, 0.66), eye);
+              c = mix(c, vec3(0.52, 0.49, 0.46), eye);
               c = mix(c, vec3(0.07, 0.06, 0.06), blot(f, vec2(0.032, 1.627), vec2(0.0075, 0.0085)) * front);
               c = mix(c, vHair * 0.6, 0.85 * blot(f, vec2(0.036, 1.652 + 0.1 * (ax - 0.036)), vec2(0.024, 0.0055)) * front);
-              c = mix(c, vec3(0.45, 0.13, 0.11) * (0.5 + vSkin), 0.8 * blot(vP.xy, vec2(0.0, 1.546), vec2(0.027, 0.0065)) * front);
+              // Most are smiling, and they shout when it goes over.
+              vec2 lip = vec2(vP.x, vP.y - (0.35 + old) * 6.0 * ax * ax);
+              c = mix(c, vec3(0.45, 0.13, 0.11) * (0.5 + vSkin), 0.75 * blot(lip, vec2(0.0, 1.545), vec2(0.029, 0.006 + 0.01 * vGlad)) * front);
+              c = mix(c, vec3(0.1, 0.02, 0.02), blot(lip, vec2(0.0, 1.545), vec2(0.022, 0.0125)) * smoothstep(0.3, 0.8, vGlad) * front);
               // A beard on some of those with their hair short.
               if (fract(own.x * 7.31) < 0.5 && old > 0.62) {
                 float chin = (1.0 - smoothstep(1.545, 1.585, vP.y + 0.35 * (0.09 - ax))) * step(0.0, vP.z);
@@ -4562,13 +4568,26 @@ vCut = ${n?`vec3(aCut, 0.0)`:`position`};`);let r={coat:`
           } else if (part == 3) {
             // Jeans, or whatever else was clean.
             c = own.x > 0.5 ? vec3(0.05, 0.085, 0.16) * (0.7 + old) : vCoat * 0.3 + 0.015;
-            c *= 1.0 + 0.16 * sin(vP.y * 60.0 + vP.x * 40.0) * (1.0 - smoothstep(0.1, 0.24, abs(vP.y - 0.5)));
+            fold = sin(vP.y * 60.0 + vP.x * 40.0) * (1.0 - smoothstep(0.1, 0.24, abs(vP.y - 0.5)));
+            c *= 1.0 + 0.1 * sin(vP.y * 60.0 + vP.x * 40.0) * (1.0 - smoothstep(0.1, 0.24, abs(vP.y - 0.5)));
           } else if (part == 7) {
             c = own.y > 0.6 ? vec3(0.035, 0.05, 0.03) : vec3(0.05, 0.032, 0.022);
             if (vP.y < 0.016) c = own.x > 0.7 ? vec3(0.5) : vec3(0.02);
-          } else c = mix(uHome, uTrim, step(0.5, fract(vP.y * 11.0)));
+          } else {
+            c = mix(uHome, uTrim, step(0.5, fract(vP.y * 11.0)));
+            fold = sin(vP.y * 90.0 + vP.x * 60.0) * 0.5;
+          }
           // Darker towards the ground, where they stand in each other's light.
-          diffuseColor.rgb = c * (0.5 + 0.5 * smoothstep(0.1, 1.2, vP.y));`)},a.customProgramCacheKey=()=>`gaa-gate-2`;let d=this.crowd=new sf(i,a,r),f=new R,p=new xa,m=new Si,h=new I,g=new I(0,1,0);for(let e=0;e<r;e++){let{at:n,yaw:r}=t[e],i=Tw(e,9)<.16?.66+.12*Tw(e,8):.93+.16*Tw(e,8);d.setMatrixAt(e,p.compose(n,m.setFromAxisAngle(g,r),h.set(i*(.94+.2*Tw(e,7)),i,i)));let a=.75+.5*Tw(e,6);f.set(Ew[Math.floor(Tw(e,5)*Ew.length)]).multiplyScalar(a).toArray(s.array,e*3),f.set(eT[Math.floor(Tw(e,10)*eT.length)]).toArray(c.array,e*3),f.set(tT[Math.floor(Tw(e,11)**1.6*tT.length)]).toArray(l.array,e*3),u.setXY(e,Tw(e,12),Tw(e,13))}d.frustumCulled=!1,d.receiveShadow=n;let _=new d_(1.15,.75,8,3).translate(.6,2.75,0).toNonIndexed(),v=new gm(.014,.018,1.75,5,1,!0).translate(0,2.28,0).toNonIndexed(),y=this.keep(bC([_,v]));_.dispose(),v.dispose();let b=this.keep(new V({roughness:.95,side:2}));b.onBeforeCompile=e=>{Object.assign(e.uniforms,this.u,{uHome:this.home.main,uTrim:this.home.trim}),e.vertexShader=e.vertexShader.replace(`#include <common>`,`#include <common>
+          diffuseColor.rgb = c * (0.5 + 0.5 * smoothstep(0.1, 1.2, vP.y));`).replace(`#include <normal_fragment_maps>`,`#include <normal_fragment_maps>
+          {
+            // The folds stand up from the cloth, as far off as they can still be made out.
+            float h = fold * 0.0055;
+            vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition);
+            vec3 r1 = cross(py, normal), r2 = cross(normal, px);
+            float det = dot(px, r1);
+            vec3 bent = normalize(abs(det) * normal - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2) * -1.0);
+            normal = normalize(mix(normal, bent, 1.0 - smoothstep(9.0, 20.0, length(vViewPosition))));
+          }`)},a.customProgramCacheKey=()=>`gaa-gate-3`;let d=this.crowd=new sf(i,a,r),f=new R,p=new xa,m=new Si,h=new I,g=new I(0,1,0);for(let e=0;e<r;e++){let{at:n,yaw:r}=t[e],i=Tw(e,9)<.16?.66+.12*Tw(e,8):.93+.16*Tw(e,8);d.setMatrixAt(e,p.compose(n,m.setFromAxisAngle(g,r),h.set(i*(.94+.2*Tw(e,7)),i,i)));let a=.75+.5*Tw(e,6);f.set(Ew[Math.floor(Tw(e,5)*Ew.length)]).multiplyScalar(a).toArray(s.array,e*3),f.set(eT[Math.floor(Tw(e,10)*eT.length)]).toArray(c.array,e*3),f.set(tT[Math.floor(Tw(e,11)**1.6*tT.length)]).toArray(l.array,e*3),u.setXY(e,Tw(e,12),Tw(e,13))}d.frustumCulled=!1,d.receiveShadow=n;let _=new d_(1.15,.75,8,3).translate(.6,2.75,0).toNonIndexed(),v=new gm(.014,.018,1.75,5,1,!0).translate(0,2.28,0).toNonIndexed(),y=this.keep(bC([_,v]));_.dispose(),v.dispose();let b=this.keep(new V({roughness:.95,side:2}));b.onBeforeCompile=e=>{Object.assign(e.uniforms,this.u,{uHome:this.home.main,uTrim:this.home.trim}),e.vertexShader=e.vertexShader.replace(`#include <common>`,`#include <common>
 uniform float uTime, uUp; varying vec3 vAt; varying float vWhich;`).replace(`#include <begin_vertex>`,`vAt = position;
           vWhich = float(gl_InstanceID % 3);
           vec3 transformed = position;
