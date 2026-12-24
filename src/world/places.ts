@@ -743,7 +743,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     for (const X of doors) {
       const gd = g(X, Z);
       b.set(Surf.Paint, 0x0d0a08); b.quad([X - 0.48, gd, Z + 0.03], [X + 0.48, gd, Z + 0.03], [X + 0.48, gd + 1.95, Z + 0.03], [X - 0.48, gd + 1.95, Z + 0.03]);
-      const hold = b.glow; b.glow = id; b.set(Surf.Glow, 0x1a1008); b.quad([X - 0.40, gd + 1.08, Z + 0.04], [X + 0.40, gd + 1.08, Z + 0.04], [X + 0.40, gd + 1.84, Z + 0.04], [X - 0.40, gd + 1.84, Z + 0.04]); b.glow = hold;
+      b.pane([X - 0.40, gd + 1.08, Z + 0.04], [X + 0.40, gd + 1.08, Z + 0.04], [X + 0.40, gd + 1.84, Z + 0.04], [X - 0.40, gd + 1.84, Z + 0.04], id, true);
       b.set(Surf.Wood, trim);
       for (let k = 0; k < 5; k++) b.box(X - 0.38 + k * 0.19, gd + 0.04, Z + 0.07, 0.18, 1.0, 0.07, { shade: 0.88 + r() * 0.24 });
       b.box(X, gd + 1.02, Z + 0.09, 1.0, 0.09, 0.13);

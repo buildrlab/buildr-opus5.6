@@ -206,3 +206,6 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 200 | On a slope one foot sank into the hill and the other hung over it. | Both feet meet the ground, and slip about half as much as before. |
 | 201 | Hair ended in hard square tips. | Each lock thins out to its own end. |
 | 202 | People waved with stiff boards for hands, and a wool hat could be seen through from below. | The hands are loose, and the hat is closed. |
+| 203 | In a gale the sunset kept its full color, and the sea turned brick red. | The storm drains it: a grey sea, with one warm band low by the sun. |
+| 204 | At night her own lantern burned her coat, face and scarf out to white. | A flame has a size now: the light levels off up close, so you see the weave and her face by it. |
+| 205 | The open tops of the cottage half-doors were blank yellow squares. | You look into a lamplit kitchen: a dresser of blue and white plates, a hearth, jugs and a clock on the mantel. |

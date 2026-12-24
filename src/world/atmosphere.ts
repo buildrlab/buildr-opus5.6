@@ -39,6 +39,11 @@ export function installAtmosphere() {
   if (installed) return;
   installed = true;
   const C = THREE.ShaderChunk as Record<string, string>;
+  // A flame is not a point: right beside it the light levels off instead of growing without end, and the further it
+  // carries, the bigger it is taken to be. Without this a lantern burns its own bearer white.
+  const point = '1.0 / max( pow( lightDistance, decayExponent ), 0.01 )';
+  if (!C.lights_pars_begin.includes(point)) throw new Error('three: distance falloff has changed');
+  C.lights_pars_begin = C.lights_pars_begin.replace(point, '1.0 / max( length( vec2( pow( lightDistance, decayExponent ), 0.13 * min( cutoffDistance, 26.0 ) ) ), 0.01 )');
   C.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth;\n varying vec3 vFogView;\n#endif';
   C.fog_vertex = '#ifdef USE_FOG\n vFogDepth = -mvPosition.z;\n vFogView = mvPosition.xyz;\n#endif';
   C.fog_pars_fragment = `#ifdef USE_FOG
@@ -127,7 +132,7 @@ const DAY: Key[] = [
   K(0.88, ...NIGHT), K(1.0, ...NIGHT),
 ];
 /** What the same sky turns into under a full gale, at midday brightness. */
-const GALE = K(0, 0x1a2c4c, 0x2b4766, 0x5f86a0, 0xc39a80, 0xc4d4e4, 0.55, 0x7ba2d2, 0x3f4c60, 1.12, 0x86a0bc, 0x1b2b45, 0.0034);
+const GALE = K(0, 0x1a2c4c, 0x2b4766, 0x5f86a0, 0xb2ada2, 0xc4d4e4, 0.55, 0x7ba2d2, 0x3f4c60, 1.12, 0x86a0bc, 0x1b2b45, 0.0034);
 
 const cols = ['zen', 'mid', 'hor', 'horS', 'sun', 'amb', 'gnd', 'lit', 'shade'] as const;
 type Palette = Record<(typeof cols)[number], THREE.Color> & { sunI: number; ambI: number; fog: number };
@@ -213,6 +218,9 @@ export class Atmosphere {
     for (const c of cols) {
       const g = GALEP[c], q = p[c], m = c === 'sun' ? 1 : c === 'amb' || c === 'gnd' ? lerp(0.62, 1, lum) : c === 'horS' ? Math.max(lum, 0.3) : lum;
       const keep = c === 'horS' ? 0.35 : 0.16; // a little of the true sky shows through at the horizon
+      // under a gale a sunset goes grey, and the sea with it: only the low band by the sun keeps some of its warmth
+      const grey = q.r * 0.3 + q.g * 0.55 + q.b * 0.15, dull = k * (c === 'horS' ? 0.4 : c === 'sun' ? 0.45 : 0.75);
+      q.r = lerp(q.r, grey * 0.97, dull); q.g = lerp(q.g, grey, dull); q.b = lerp(q.b, grey * 1.08, dull);
       q.r = lerp(q.r, lerp(g.r * m, q.r, keep), k); q.g = lerp(q.g, lerp(g.g * m, q.g, keep), k); q.b = lerp(q.b, lerp(g.b * m, q.b, keep), k);
     }
     p.sunI = lerp(p.sunI, Math.min(p.sunI, 0.75), k);

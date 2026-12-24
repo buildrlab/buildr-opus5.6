@@ -64,11 +64,11 @@ export class Builder {
   quad(a: number[], b: number[], c: number[], d: number[], shade = 1) { this.tri(a, b, c, shade); this.tri(a, c, d, shade); }
 
   /** A window you can see into: the shader paints the room behind it. Corners run round from bottom left. */
-  pane(a: number[], b: number[], c: number[], d: number[], id: number) {
+  pane(a: number[], b: number[], c: number[], d: number[], id: number, door = false) {
     const hold = this.glow, x = (b[1] - a[1]) * (d[2] - a[2]) - (b[2] - a[2]) * (d[1] - a[1]), y = (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]), z = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]);
     const l = 1 / (Math.hypot(x, y, z) || 1), n = [x * l, y * l, z * l], E = [[-1, -1], [1, -1], [1, 1], [-1, 1]], P = [a, b, c, d];
     this.set(Surf.Pane, 0x050505); this.glow = id;
-    for (const i of [0, 1, 2, 0, 2, 3]) this.vert(P[i], n, 1, E[i][0], E[i][1]);
+    for (const i of [0, 1, 2, 0, 2, 3]) this.vert(P[i], n, 1, E[i][0] + (door ? 20 : 0), E[i][1]); // twenty over marks the open top of a half-door
     this.glow = hold;
   }
 
@@ -485,6 +485,54 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           bc *= 1.0 - 0.13 * smoothstep(0.80, 1.0, course + (straw - 0.5) * 0.2);
           bc = mix(bc, vec3(dot(bc, vec3(0.4, 0.45, 0.15))) * vec3(1.02, 0.98, 0.90), 0.16 + smoothstep(0.38, 0.70, na) * 0.34);
           bc = mix(bc, vec3(0.13, 0.17, 0.05) * (0.6 + 0.8 * straw), smoothstep(0.54, 0.80, texture2D(tNoise, st * 0.13 + 0.2).r * 0.65 + straw * 0.35) * 0.50);
+        } else if (sf > 6.5 && vEdge.x > 10.0) { // the open top of a half-door, and the kitchen beyond it
+          int gi = int(floor(fract(vSurf + 0.001) * 10.0 + 0.5));
+          float home = 0.0;
+          for (int i = 0; i < 5; i++) if (i == gi) home = uHome[i];
+          if (aYule > 0.5) for (int i = 0; i < 3; i++) if (distance(vWP.xz, uSills[i].xy) < 6.2) home *= mix(0.03, 1.0, uSills[i].z);
+          // metres from the middle of the opening: x along the wall, y up, z into the house
+          vec3 vv = normalize(vWP - cameraPosition), dv = vec3(dot(vv, normalize(vec3(bn.z, 0.0, -bn.x))), vv.y, max(dot(-vv, bn), 0.05)), p0 = vec3((vEdge.x - 20.0) * 0.40, vEdge.y * 0.38, 0.0);
+          vec3 far = vec3(dv.x > 0.0 ? 1.9 : -1.9, dv.y > 0.0 ? 0.95 : -1.46, 3.0);
+          vec3 th = abs(far - p0) / (abs(dv) + 1e-4);
+          float t = min(th.x, min(th.y, th.z));
+          vec3 q = p0 + dv * t, wall = vec3(0.80, 0.70, 0.54), face = vec3(0.0, 0.0, -1.0);
+          float fire = 0.0;
+          if (t == th.y) { // boards overhead, flags underfoot
+            face = vec3(0.0, dv.y > 0.0 ? -1.0 : 1.0, 0.0);
+            wall = dv.y > 0.0 ? vec3(0.26, 0.16, 0.09) * (0.75 + 0.25 * step(0.10, fract(q.x * 5.0))) * (1.0 - 0.55 * step(fract(q.z * 1.1), 0.14)) : vec3(0.24, 0.22, 0.20);
+          } else if (t == th.x) { face = vec3(-sign(dv.x), 0.0, 0.0); wall *= 0.92 + 0.08 * sin(q.z * 9.0 + q.y * 4.0); }
+          else { // the back wall: a painted dresser with its delft, and the hearth
+            wall *= 0.92 + 0.08 * sin(q.x * 7.0 + 2.0 * sin(q.y * 5.0));
+            vec2 dr = q.xy - vec2(-0.72, 0.0);
+            if (abs(dr.x) < 0.62 && dr.y < 0.62) {
+              wall = vec3(0.10, 0.26, 0.24);
+              float row = fract((dr.y + 0.36) / 0.32), up = step(-0.36, dr.y) * step(dr.y, 0.60) * step(abs(dr.x), 0.56);
+              vec2 pl = vec2(fract(dr.x / 0.224) - 0.5, (row - 0.42) * 1.43) * 0.224; float rim = length(pl);
+              wall = mix(wall, vec3(0.035, 0.07, 0.065), up * step(0.10, row));
+              wall = mix(wall, mix(vec3(0.82, 0.84, 0.82), vec3(0.16, 0.28, 0.52), step(0.070, rim) + step(rim, 0.028)), up * step(rim, 0.092));
+            }
+            vec2 he = q.xy - vec2(0.85, -1.46);
+            { // on the mantel, two jugs and a clock, and over it a picture of somebody's boat
+              vec2 m = he - vec2(0.0, 1.30); float side = abs(abs(m.x) - 0.50);
+              wall = mix(wall, vec3(0.42, 0.20, 0.10), step(side, 0.055 + 0.022 * sin(m.y * 22.0)) * step(0.0, m.y) * step(m.y, 0.24));
+              if (abs(m.x) < 0.10 && m.y > 0.0 && m.y < 0.25) wall = length(m - vec2(0.0, 0.15)) < 0.065 ? vec3(0.85, 0.80, 0.66) : vec3(0.17, 0.08, 0.04);
+              vec2 f = abs(m - vec2(0.0, 0.58)) - vec2(0.27, 0.19); float edge = max(f.x, f.y);
+              if (edge < 0.0) wall = edge > -0.035 ? vec3(0.16, 0.09, 0.04) : m.y > 0.56 ? vec3(0.48, 0.55, 0.56) : vec3(0.10, 0.20, 0.24);
+              if (edge < -0.035 && m.y > 0.53 && m.y < 0.56 && abs(m.x) < 0.10) wall = vec3(0.05);
+              if (edge < -0.035 && m.y > 0.56 && m.y < 0.70 - 1.6 * abs(m.x - 0.01)) wall = vec3(0.50, 0.22, 0.12);
+            }
+            if (abs(he.x) < 0.80 && he.y < 1.30) {
+              vec2 br = vec2(he.x * 3.0 + 0.5 * floor(he.y * 5.0), he.y * 5.0), bf = abs(fract(br) - 0.5);
+              wall = vec3(0.30, 0.27, 0.24) * (0.80 + 0.35 * fract(sin(dot(floor(br), vec2(12.9, 78.2))) * 43758.5)) * (1.0 - 0.45 * smoothstep(0.42, 0.47, max(bf.x, bf.y)));
+              if (he.y > 1.16) wall = vec3(0.30, 0.17, 0.08);
+              if (abs(he.x) < 0.52 && he.y < 0.98) { wall = vec3(0.02); fire = exp(-dot(he - vec2(0.0, 0.22), he - vec2(0.0, 0.22)) * 9.0) * (0.85 + 0.15 * sin(aTime * 8.3) * sin(aTime * 5.1)); }
+            }
+          }
+          vec3 lamp = vec3(0.05, 0.42, 1.75), tl = lamp - q; float dl = dot(tl, tl), al = max(dot(lamp - p0, dv), 0.0);
+          float lum = (0.35 + 0.65 * max(dot(normalize(tl), face), 0.0)) / (0.55 + 0.85 * dl), globe = length(p0 + dv * al - lamp);
+          bc = wall * 0.05;
+          totalEmissiveRadiance += (wall * vec3(1.0, 0.60, 0.27) * lum * 1.25 + vec3(1.0, 0.36, 0.08) * fire * 1.6
+            + step(al, t) * (vec3(1.0, 0.74, 0.40) * smoothstep(0.11, 0.07, globe) * 2.2 + vec3(1.0, 0.55, 0.20) * 0.10 * exp(-globe * 5.0))) * home * mix(0.55, 1.5, max(aNight, aStorm));
         } else if (sf > 6.5) { // a cottage window: curtains, a jug of flowers on the sill, and a lamp once someone is home
           int gi = int(floor(fract(vSurf + 0.001) * 10.0 + 0.5));
           float home = 0.0;
