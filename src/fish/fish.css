@@ -3,7 +3,7 @@
 .fish.on { opacity: 1; visibility: visible; }
 .fish p { margin: 0; }
 #ui:has(.layer.on) .fish, .photographing .fish { visibility: hidden; }
-#ui:has(.fish.on) .t-use { display: none !important; }
+#ui:has(.fish.on.over) .t-use { visibility: hidden; }
 .f-out { position: absolute; top: calc(var(--safe) - 2px); left: var(--safe); font: 500 34px/1.05 'Alegreya Sans', sans-serif; font-variant-numeric: lining-nums tabular-nums; }
 .f-shout { position: absolute; top: 17vh; left: 0; right: 0; text-align: center; font: italic clamp(34px, 6vw, 80px)/1.1 'Fell', Georgia, serif; opacity: 0; transition: opacity 0.25s; }
 .f-shout.on { opacity: 1; transition: opacity 0.05s; }

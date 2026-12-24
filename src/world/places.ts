@@ -326,10 +326,20 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     const by = z.bowl.y - gy;
     if (z.plain) {
       // driftwood fire in a ring of beach stones
-      b.set(Surf.Stone, STONE2);
-      for (let k = 0; k < 11; k++) { const a = (k / 11) * 6.283; b.rock(Math.sin(a) * 0.72, -0.1, Math.cos(a) * 0.72, 0.42, 0.36, 0.36, 0.8 + r() * 0.4); }
-      b.set(Surf.Wood, 0xa39782);
-      for (let k = 0; k < 9; k++) { const a = r() * 6.283; b.bar([Math.sin(a) * 0.6, 0.05, Math.cos(a) * 0.6], [Math.sin(a) * -0.08, 0.62 + r() * 0.15, Math.cos(a) * -0.08], 0.05 + r() * 0.03, 5, 0.03); }
+      b.set(Surf.Stone, 0x4a4a4a);
+      for (let k = 0; k < 11; k++) { const a = (k / 11) * 6.283 + r() * 0.2, q = 0.76 + r() * 0.1; b.rock(Math.sin(a) * q, -0.14, Math.cos(a) * q, 0.34 + r() * 0.2, 0.24 + r() * 0.16, 0.3 + r() * 0.14, 0.45 + r() * 0.4); }
+      // ash, and what has burnt through
+      b.set(Surf.Paint, 0x1b1816);
+      b.lathe(0, 0, [[0, 0.09], [0.4, 0.06], [0.68, -0.06]], 12);
+      for (let k = 0; k < 7; k++) { const a = r() * 6.283, q = r() * 0.34; b.rock(Math.sin(a) * q, 0, Math.cos(a) * q, 0.14 + r() * 0.1, 0.12, 0.13, 0.7); }
+      // charred where they meet, and still the colour of driftwood at the other end
+      for (let k = 0; k < 9; k++) {
+        const a = (k / 9) * 6.283 + r() * 0.5, far = 0.58 + r() * 0.3, thick = 0.035 + r() * 0.035, top = 0.42 + r() * 0.24, over = 0.1 + r() * 0.08;
+        const end: [number, number, number] = [Math.sin(a) * far, 0.05, Math.cos(a) * far], tip: [number, number, number] = [Math.sin(a) * -over, top, Math.cos(a) * -over];
+        const mid = end.map((v, i) => v + (tip[i] - v) * (0.28 + r() * 0.2)) as [number, number, number];
+        b.set(Surf.Wood, 0x6d6355); b.bar(end, mid, thick, 6, thick * 0.9);
+        b.set(Surf.Wood, 0x15110e); b.bar(mid, tip, thick * 0.9, 6, thick * 0.4);
+      }
       b.set(Surf.Stone, 0xa89b84);
       const gl = groundFor(b, gy); b.bar([-2.3, gl(-2.3, 1.2) + 0.1, 1.2], [-1.5, gl(-1.5, -1.3) + 0.08, -1.3], 0.17, 7, 0.12);
     } else {

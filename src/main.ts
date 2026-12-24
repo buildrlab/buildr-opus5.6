@@ -17,7 +17,7 @@ import { CameraRig } from './core/camera';
 import { ColliderIndex } from './core/colliders';
 import { EventBus } from './core/events';
 import { Input } from './core/input';
-import { clamp, damp } from './core/math';
+import { clamp, damp, smoothstep } from './core/math';
 import { Post } from './core/post';
 import { makeRng } from './core/rng';
 import { LIGHT_IDS, type Ctx, type GameState, type LightId, type LightState, type Pastime, type Quality } from './core/types';
@@ -353,6 +353,7 @@ async function start(): Promise<void> {
 
   let paused = false;
   const flame = new THREE.Vector3();
+  const hearth = new THREE.Vector3();
   const u = ctx.uniforms;
 
   const share = (dt: number) => {
@@ -368,6 +369,15 @@ async function start(): Promise<void> {
     u.uLantern.value.set(flame.x, flame.y, flame.z, strength);
     const candle = game.candle;
     lantern.position.copy(candle ?? flame);
+    // Beside a fire it is the fire that lights her, and it is never still.
+    const fire = candle ? null : game.hearth(9);
+    const warmth = fire ? 1 - smoothstep(2.5, 9, fire.distanceTo(state.player.position)) : 0;
+    if (fire && warmth) {
+      const t = state.time;
+      hearth.set(fire.x + 0.12 * Math.sin(t * 7.3), fire.y + 0.75 + 0.1 * Math.sin(t * 9.1), fire.z + 0.12 * Math.sin(t * 6.1 + 2));
+      lantern.position.lerp(hearth, 0.8 * warmth);
+    }
+    const blaze = Math.max(strength, 0) * (1 - warmth) + warmth * (1.5 + 0.22 * Math.sin(state.time * 11) * Math.sin(state.time * 6.7) + 0.12 * Math.sin(state.time * 23));
     // By daylight a flame hardly shows on the ground; in the dark it is all there is.
     const height = Math.sin((state.dayTime - 0.25) * Math.PI * 2);
     const cave = world.inCave?.(flame.x, flame.z) ?? 0;
@@ -376,7 +386,7 @@ async function start(): Promise<void> {
     post.exposure = damp(post.exposure, 1 + cave * (height > 0 ? 0.3 : 0.75), 1.6, dt);
     lantern.distance = 22 + 18 * cave;
     // The pub has its own lights.
-    lantern.intensity = state.inside ? 0 : damp(lantern.intensity, (candle ? 0.95 : strength) * 26 * dark * (state.player.boat ? 1 + 0.4 * cave : 1 - 0.25 * cave), 14, dt);
+    lantern.intensity = state.inside ? 0 : damp(lantern.intensity, (candle ? 0.95 : blaze) * 26 * dark * (state.player.boat ? 1 + 0.4 * cave : 1 - 0.25 * cave), 14, dt);
   };
 
   const step = (dt: number) => {
@@ -726,7 +736,7 @@ async function start(): Promise<void> {
   ctx.events.on('sport:done', lay);
 
   /** These show no way out of their own while they are on. */
-  const NO_WAY_OUT = ['race', 'row', 'puca', 'callout'];
+  const NO_WAY_OUT = ['bowls', 'race', 'row', 'puca', 'callout'];
   ui.onQuit = () => game.pastimes.find((p) => p.sport.active)?.sport.stop();
 
   let before = performance.now();

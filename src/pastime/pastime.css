@@ -45,5 +45,12 @@
   .f-row { margin-top: 9px; }
 }
 @media (prefers-reduced-motion: reduce) { .cue kbd, #ui .t-use, .finish.on .shells .got { animation: none !important; } }
-/* What she says at the end keeps clear of the clock and the button beside it. */
+/* What she says at the end goes up over the card, and keeps clear of the clock and the button beside it. */
+#ui.sport:not(#_):has(.finish.on) .low { top: calc(var(--safe) + 58px); bottom: auto; }
 @media (max-width: 600px) { #ui.sport:not(#_):has(.finish.on) .low { top: calc(var(--safe) + 104px); bottom: auto; } }
+/* The card has its own way out. */
+#ui:has(.finish.on) .quit { visibility: hidden; }
+/* Held upright, a phone has no room beside the round button, so the words go above it. */
+@media (max-width: 600px) {
+  #ui[data-device='touch'] .race:not(.over) .r-foot, #ui[data-device='touch'] .bowls:not(.over) .bw-foot, #ui[data-device='touch'] .fish:not(.over) .f-foot { bottom: calc(var(--safe) + 118px); padding-inline: var(--safe); }
+}

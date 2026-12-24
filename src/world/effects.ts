@@ -199,6 +199,7 @@ export class Shine {
           float hz = skHaze(cameraPosition, aPos).w, dark = 0.35 + 0.65 * max(aNight, aStorm);
           if (aKind < 0.5) dark *= mix(0.30, 1.0, smoothstep(6.0, 45.0, d));
           vec3 sc = aKind < 2.05 ? vec3(1.0, 0.62, 0.20) : aKind < 2.15 ? vec3(0.16, 0.95, 0.80) : aKind < 2.25 ? vec3(0.62, 0.40, 1.0) : vec3(1.0, 0.34, 0.52);
+          vK *= aKind > 0.5 && aKind < 1.5 ? 0.28 : 1.0;
           vC = (aKind < 0.5 ? vec3(1.0, 0.76, 0.44) * 2.2 : aKind < 1.5 ? vec3(1.0, 0.45, 0.14) * 0.85 : sc * 0.7) * aOn * (1.0 - hz * 0.6) * dark;
           gl_Position = projectionMatrix * mv;
         }`,
@@ -218,27 +219,46 @@ export class Shine {
         void main() {
           vQ = vec2(position.x, position.y * 0.5 + 0.5); vOn = aOn; vS = aPos.x + aPos.z;
           vec3 r = normalize(vec3(cameraPosition.z - aPos.z, 0.0, aPos.x - cameraPosition.x));
-          float h = 1.55 * aKind * (0.3 + 0.7 * aOn);
-          vec3 p = aPos + r * position.x * 0.62 * aKind + vec3(0.0, vQ.y * h - 0.12, 0.0);
-          p.xz += aWindDir * vQ.y * vQ.y * h * (0.12 + 0.28 * aWindPow);
+          float h = 2.9 * aKind * (0.3 + 0.7 * aOn);
+          vec3 p = aPos + r * position.x * 0.95 * aKind + vec3(0.0, vQ.y * h - 0.2, 0.0);
+          p.xz += aWindDir * vQ.y * vQ.y * h * (0.10 + 0.34 * aWindPow);
           gl_Position = projectionMatrix * viewMatrix * vec4(p, step(0.01, aOn));
         }`,
-      fragmentShader: /* glsl */ `${ATM}\nuniform sampler2D tNoise; varying vec2 vQ; varying float vOn, vS;
+      fragmentShader: /* glsl */ `${ATM}\nvarying vec2 vQ; varying float vOn, vS;
+        float dice(vec2 p) { vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+        float smoke(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f);
+          return mix(mix(dice(i), dice(i + vec2(1, 0)), f.x), mix(dice(i + vec2(0, 1)), dice(i + vec2(1, 1)), f.x), f.y); }
         void main() {
-          float t = aTime;
-          vec2 q = vec2(vQ.x * 0.16 + vS, vQ.y * 0.17 - t * 0.42);
-          float n = texture2D(tNoise, q).r * 0.6 + texture2D(tNoise, q * 2.3 + 0.3).g * 0.4;
-          float x = vQ.x + (n - 0.5) * 1.1 * vQ.y;
-          float w = mix(0.78, 0.06, pow(max(vQ.y, 0.0), 0.75)) * (0.65 + 0.6 * n);
-          float f = smoothstep(w, w * 0.25, abs(x)) * smoothstep(1.0, 0.65, vQ.y) * smoothstep(0.0, 0.06, vQ.y);
-          float core = smoothstep(w * 0.55, 0.0, abs(x)) * smoothstep(0.72, 0.05, vQ.y);
-          vec3 c = mix(vec3(1.0, 0.17, 0.02) * 1.8, vec3(1.0, 0.46, 0.09) * 4.2, smoothstep(0.2, 0.8, f));
-          c = mix(c, vec3(1.0, 0.80, 0.42) * 7.0, core);
-          // sparks
-          vec2 g = vec2(vQ.x * 7.0 + sin(vQ.y * 9.0 + t * 3.0), vQ.y * 5.0 - t * 2.3), id = floor(g);
-          float rn = fract(sin(dot(id, vec2(12.9, 78.2)) + vS) * 43758.5);
-          float sp = step(0.93, rn) * smoothstep(0.16, 0.0, length(fract(g) - 0.5));
-          gl_FragColor = vec4((c * f + vec3(1.0, 0.5, 0.12) * 5.0 * sp * smoothstep(1.0, 0.6, vQ.y)) * vOn, 1.0);
+          float t = aTime + vS;
+          // The flames keep to the lower half; above them there are only sparks.
+          float y = vQ.y * 2.0, x = vQ.x;
+          // Hot gas rolls as it rises, and tears into tongues that come loose at the top.
+          float sway = smoke(vec2(y * 1.3 - t * 1.7, vS)) - 0.5;
+          vec2 q = vec2(x * 2.6 + sway * 1.5 * y, y * 1.35 - t * 2.5);
+          q.x += (smoke(q * 1.3 + 7.0) - 0.5) * 0.9;
+          float n = smoke(q) * 0.46 + smoke(q * 2.1 + 3.1) * 0.30 + smoke(q * vec2(5.2, 3.4) + 9.7) * 0.24;
+          float across = abs(x + sway * 0.5 * y) / mix(0.80, 0.42, clamp(y, 0.0, 1.0));
+          float heat = 1.42 - across * across * 1.15 - y * 1.55 + (n - 0.5) * (1.9 + 1.3 * y);
+          heat *= smoothstep(0.0, 0.10, vQ.y);
+          float body = smoothstep(0.20, 0.52, heat);
+          // From the red at the ragged edge to the yellow in its heart. Low down it is nearly clear, and a little blue.
+          vec3 c = mix(vec3(0.85, 0.09, 0.012) * 0.6, vec3(1.0, 0.27, 0.035) * 1.15, smoothstep(0.24, 0.55, heat));
+          c = mix(c, vec3(1.0, 0.50, 0.12) * 1.75, smoothstep(0.55, 1.0, heat));
+          c = mix(c, vec3(1.0, 0.72, 0.34) * 2.5, smoothstep(1.0, 1.65, heat));
+          c *= 0.55 + 0.45 * smoothstep(0.0, 0.35, y);
+          c += vec3(0.05, 0.10, 0.35) * smoothstep(0.28, 0.0, y) * body;
+          vec3 sum = c * body;
+          // Sparks go up in ones and twos, wander, and die.
+          for (int k = 0; k < 2; k++) {
+            float s = 5.0 + 3.0 * float(k);
+            vec2 g = vec2((x + 0.22 * sin(vQ.y * 5.0 + t * 1.3 + float(k) * 2.0) * vQ.y) * s, vQ.y * s * 1.5 - t * (1.5 + 0.8 * float(k)));
+            vec2 id = floor(g);
+            float rn = dice(id + 17.0 * float(k) + 3.0);
+            vec2 at = fract(g) - 0.5 - 0.3 * vec2(rn * 11.0 - floor(rn * 11.0) - 0.5, 0.0);
+            float lit = step(0.90, rn) * smoothstep(0.075, 0.015, length(at * vec2(1.0, 0.55)));
+            sum += vec3(1.0, 0.42, 0.10) * 5.0 * lit * smoothstep(1.0, 0.45, vQ.y) * smoothstep(0.95, 0.5, abs(x));
+          }
+          gl_FragColor = vec4(sum * vOn, 1.0);
         }`,
     });
     this.mats.push(fire);

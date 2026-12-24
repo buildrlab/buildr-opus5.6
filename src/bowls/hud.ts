@@ -1,5 +1,6 @@
 /** Road bowling on screen: which throw it is, how much road is left, and how hard this one will go. */
 import type { Input } from '../core/input';
+import { Finish, type Ending } from '../pastime/finish';
 import './bowls.css';
 
 const MOST = 24;
@@ -10,6 +11,7 @@ export class Hud {
   private marks: HTMLElement[] = [];
   private last: Record<string, string> = {};
   private asked: 'again' | 'leave' | null = null;
+  private finish: Finish;
   private open = false;
   private padB = false;
   private shoutLeft = 0;
@@ -25,9 +27,9 @@ export class Hud {
       <div class="bw-foot">
         <div class="bw-power" data-b="power"><b data-b="fill"></b></div>
         <p class="bw-tip" data-b="tip" role="status"></p>
-        <div class="bw-bar"><button class="main" data-ask="again"></button><button class="small" data-ask="leave"></button></div>
       </div>`;
     parent.append(this.root);
+    this.finish = new Finish(this.root);
     this.root.querySelectorAll<HTMLElement>('[data-b]').forEach((e) => (this.el[e.dataset.b!] = e));
     for (let i = 0; i < MOST; i++) {
       const dot = document.createElement('i');
@@ -53,12 +55,12 @@ export class Hud {
     if (!on) this.shout('', 0);
   }
 
-  ask(input: Input, over: boolean): 'again' | 'leave' | null {
+  ask(input: Input): 'again' | 'leave' | null {
+    if (this.finish.open) return this.finish.ask(input) as 'again' | 'leave' | null;
     const pad = navigator.getGamepads?.().find((p) => p && p.mapping === 'standard');
     const b = !!pad?.buttons[1]?.pressed;
     if (b && !this.padB) this.asked = 'leave';
     this.padB = b;
-    if (over && (input.take('use') || input.take('confirm'))) this.asked = 'again';
     const { asked } = this;
     this.asked = null;
     return asked;
@@ -113,16 +115,14 @@ export class Hud {
   }
 
   /** The end of the road, or null while still on it. */
-  over(on: boolean, device: Input['device']): void {
-    this.root.classList.toggle('over', on);
-    const key = (k: string, p: string) => (device === 'keyboard' ? `<kbd>${k}</kbd> ` : device === 'gamepad' ? `<kbd>${p}</kbd> ` : '');
-    const [again, leave] = this.root.querySelectorAll<HTMLElement>('[data-ask]');
-    again.innerHTML = `${key('E', 'X')}Bowl again`;
-    leave.innerHTML = `${key('X', 'B')}Leave`;
+  over(ending: Ending | null): void {
+    this.root.classList.toggle('over', !!ending);
+    this.finish.show(ending);
   }
 
   dispose(): void {
     removeEventListener('keydown', this.onKey);
+    this.finish.dispose();
     this.root.remove();
   }
 }

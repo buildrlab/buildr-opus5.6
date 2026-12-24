@@ -142,3 +142,6 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 136 | Every game on the pitch was as hard on the first day as the last. | Each gets harder as you win and easier as you lose, and ends with what to try next. |
 | 137 | Trees were bright green clumps. | Pines have needles, thorns have sky between their branches, and the greens are true. |
 | 138 | Walls, towers and houses were flat close up. | Rock with lichen and damp, whitewash with rain streaks and rubble showing through, and grey weathered straw. |
+| 139 | The road ended with a number and two buttons. | The same clear card as the other games, and what to do about the throws that found the ditch. |
+| 140 | The campfire, the first thing you use, was a cartoon spike on glowing clubs. | Flames that roll and tear, sparks, charred driftwood in ash, and firelight that flickers on her and the sand. |
+| 141 | On a phone held upright, the words in the race, the bowling and the fishing sat under the round button, and the fishing hid the very button it told you to hold. | The words sit clear above the button, and the fishing shows it. I opened every game at phone size to check that each one shows what it asks you to press. |

@@ -3,6 +3,7 @@
  * The core hands over the player and the camera while `active`.
  */
 import * as THREE from 'three';
+import { worth } from '../game/shells';
 import type { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
 import { clamp, damp, lerp, smooth } from '../core/math';
@@ -264,7 +265,8 @@ const dg = own(new THREE.BufferGeometry());
     this.throws = 0;
     this.rests.length = 0;
     this.hud.rests(this.rests);
-    this.hud.over(false, 'keyboard');
+    this.hud.over(null);
+    this.stops.fill(0);
     this.s = 0;
     this.toMark();
   }
@@ -325,7 +327,7 @@ const dg = own(new THREE.BufferGeometry());
     const p = this.deps.state.player;
     this.t += dt;
     hud.update(dt);
-    const asked = hud.ask(input, this.phase === 'over' && this.t > 0.8);
+    const asked = hud.ask(input);
     if (asked === 'leave') return this.stop();
     if (asked === 'again') this.afresh();
     const held = input.useHeld || input.jumpHeld;
@@ -461,6 +463,9 @@ const dg = own(new THREE.BufferGeometry());
     if (iron.moving && this.t < 26) return;
     iron.moving = false;
     const gone = this.s - this.from;
+    // For a word of advice at the end.
+    if (this.deep > 0.5) this.stops[0]++;
+    else if (gone < 42) this.stops[1]++;
     this.rests.push(clamp(this.s / course.length));
     hud.rests(this.rests);
     const said = gone > 78 ? WORDS.far : gone > 42 ? WORDS.fair : WORDS.poor;
@@ -475,6 +480,8 @@ const dg = own(new THREE.BufferGeometry());
 
   /** On Pattern Day it is how far three will go. */
   private three = false;
+  /** How many throws finished in the grass, and how many fell short on the road. */
+  private stops = [0, 0];
   private threeDone(): void {
     const metres = Math.round(this.s);
     this.ctx.events.emit('sport:result', { id: 'bowls', score: 100 * clamp(metres / (THREE_THROWS * GREAT)), note: `${metres} metres` });
@@ -492,9 +499,21 @@ const dg = own(new THREE.BufferGeometry());
     const said = throws < this.postman ? WORDS.record : WORDS.done;
     this.deps.say(said[this.told % said.length]);
     if (this.three) this.threeDone();
-    else this.ctx.events.emit('sport:done', { id: 'bowls', score: clamp(100 - (throws - this.postman + 1) * 9, 25, 100) });
+    const score = clamp(100 - (throws - this.postman + 1) * 9, 25, 100);
+    if (!this.three) this.ctx.events.emit('sport:done', { id: 'bowls', score });
     this.go('over');
-    hud.over(true, 'keyboard');
+    const [ditch, short] = this.stops;
+    const behind = throws - this.postman;
+    hud.over({
+      title: behind < 0 ? 'Better than the postman' : behind ? 'Home' : 'Level with the postman', result: `${throws} throws`,
+      shells: worth('bowls', score),
+      best: record ? (best ? 'Your best yet' : undefined) : `Your best is ${best}`,
+      hint: behind < 0 ? 'The fewer throws, the longer they will talk about it.'
+        : ditch > 1 && ditch >= short ? `${ditch} throws finished in the grass. Lean on it as it comes to the corner, before it gets there.`
+        : short > 1 ? `${short} throws were short. Hold until the bar is all but full, then let go.`
+        : `The postman does it in ${this.postman}. Aim for the inside of the bend, and let the road carry it round.`,
+      again: 'Bowl again',
+    });
   }
 
   private tips(device: Input['device']): void {
@@ -506,11 +525,7 @@ const dg = own(new THREE.BufferGeometry());
       hud.tip(this.throws === 2 && this.peg.visible ? "The red rag is how far the postman's second got" : this.throws < 3 ? `${turn}. Hold ${use}, and let go at the top` : `Hold ${use} to throw`);
     } else if (this.phase === 'load') hud.tip('Let go when the bar is full');
     else if (this.phase === 'roll') hud.tip(this.t > 0.6 && this.throws < 4 ? `${touch ? 'Push left or right' : 'Lean with <kbd>A</kbd><kbd>D</kbd>'} to bend it round the corner` : '');
-    else if (this.phase === 'over') {
-      const { best, throws } = this;
-      hud.tip(throws === best ? 'Your best yet' : `Your best is ${best}`);
-      hud.over(true, device);
-    }
+    else if (this.phase === 'over') hud.tip('');
   }
 
   /** Chalk dots along the way it would go, and the sop beyond them. */

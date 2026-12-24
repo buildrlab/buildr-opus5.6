@@ -20,8 +20,6 @@
 .bw-power { width: min(340px, 58vw); height: 14px; padding: 2px; border: 1px solid rgb(235 230 214 / 0.65); border-radius: 8px; background: rgb(7 20 25 / 0.6); opacity: 0; transition: opacity 0.2s; }
 .bw-power.on { opacity: 1; }
 .bw-power b { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #ebe6d6, var(--lamp) 85%, #ff7a4a); transform-origin: left; }
-.bw-bar { display: flex; gap: 9px; pointer-events: auto; }
-.bowls:not(.over) [data-ask='again'] { display: none; }
 [data-device='touch'] .bw-foot { padding-inline: 130px; }
 @media (max-width: 600px) {
   .bw-throw { font-size: 26px; top: calc(var(--safe) + 26px); }
@@ -36,3 +34,4 @@
   .bw-tip { font-size: 15px; padding: 3px 11px; }
   .bw-foot { gap: 6px; }
 }
+.bowls.over .bw-shout, .bowls.over .bw-tip { visibility: hidden; }

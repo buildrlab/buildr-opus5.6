@@ -217,6 +217,17 @@ export class Game {
     });
   }
 
+  /** The lit fire she is nearest, if she is close enough to feel it. */
+  hearth(reach: number): THREE.Vector3 | null {
+    let near: THREE.Vector3 | null = null;
+    for (const i of this.litBraziers) {
+      const { bowl } = this.world.sites.braziers[i];
+      const d = bowl.distanceTo(this.state.player.position);
+      if (d < reach) [near, reach] = [bowl, d];
+    }
+    return near;
+  }
+
   /** Three along the long way round from the cliff to the singing stones. */
   private riserSpots(): THREE.Vector3[] {
     const along = (from: string, to: string, k: number) => {
