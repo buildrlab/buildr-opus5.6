@@ -11,6 +11,7 @@ import { makeNoiseTexture } from './noisetex';
 import { Plants } from './plants';
 import { Sea } from './sea';
 import { Sky } from './sky';
+import { Seabed } from './seabed';
 
 const v3 = (p: P3) => new THREE.Vector3(p.x, p.y, p.z);
 const spot = (s: PSpot): Spot => ({ position: v3(s.position), yaw: s.yaw });
@@ -46,9 +47,9 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   await pause();
   const terrain = new Terrain(island, makeTerrainMaterial(tex), ctx.quality === 'low' ? 0.45 : ctx.quality === 'medium' ? 0.8 : 1, ctx.quality !== 'low');
   root.add(terrain.object);
-  const clouds = ctx.quality === 'high' ? new CloudMap(ctx.renderer, 1024, 32, 30, 4)
-    : ctx.quality === 'medium' ? new CloudMap(ctx.renderer, 768, 32, 22, 3) : new CloudMap(ctx.renderer, 512, 32, 16, 2);
-  const sky = new Sky(clouds.uniforms);
+  const clouds = ctx.quality === 'high' ? new CloudMap(ctx.renderer, 1024, 32, 40, 4)
+    : ctx.quality === 'medium' ? new CloudMap(ctx.renderer, 768, 32, 30, 3) : new CloudMap(ctx.renderer, 512, 32, 22, 2);
+  const sky = new Sky(clouds.uniforms, ctx.quality === 'low' ? 20 : 38);
   const sea = new Sea(tex, clouds.uniforms, ctx.quality);
   let lastDay = -1, lastStorm = 0;
   const plants = new Plants(ctx, tex);
@@ -57,12 +58,13 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   await pause();
 
   const places = buildPlaces(ctx, island);
+  const seabed = new Seabed(ctx, island, places.material, places.colliders);
   progress(0.93);
   await pause();
   const beams = new Beams(tex, ctx.quality === 'high' ? 16 : ctx.quality === 'medium' ? 11 : 7);
   const shine = new Shine(ctx, island);
   const weather = new Weather(ctx, tex, atmosphere, island.heightAt);
-  root.add(places.object, beams.object, shine.object, weather.object);
+  root.add(places.object, seabed.object, beams.object, shine.object, weather.object);
   root.add(atmosphere.sun, atmosphere.sun.target, atmosphere.hemi);
   root.userData.strike = () => weather.strikeNow();
   ctx.scene.add(root);
@@ -91,11 +93,17 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       plants.update(state);
       sea.update(ctx.camera.position);
       for (let i = 0; i < 5; i++) places.glow.value[i] = atmosphere.lampPower[i];
+      seabed.update(state.tide);
+      for (let i = 0; i < 4; i++) {
+        // the marks wake as you come near, and flare when rung
+        const c = sites.chimes[i].top, d = Math.hypot(c.x - state.player.position.x, c.z - state.player.position.z);
+        places.glow.value[5 + i] = 0.10 + 0.55 * Math.max(0, Math.min(1, (16 - d) / 12)) + 1.7 * shine.chime(i);
+      }
       beams.update(ctx.camera.position);
       shine.update(dt, atmosphere, state.time);
       weather.update(dt, state);
       terrain.update(ctx.camera.position);
     },
-    dispose() { terrain.dispose(); sky.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
+    dispose() { terrain.dispose(); sky.dispose(); seabed.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
   };
 }

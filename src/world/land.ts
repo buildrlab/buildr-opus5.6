@@ -91,16 +91,19 @@ vec3 skRock(vec3 p, vec3 n) {
   // level rock shows its worn top, not the edges of its beds
   float flatk = smoothstep(0.62, 0.88, n.y);
   float t1 = texture2D(tNoise, p.xz * 0.045).r * 0.55 + texture2D(tNoise, p.xz * 0.19).r * 0.30 + texture2D(tNoise, p.xz * 0.6).a * 0.15;
-  vec3 worn = mix(vec3(0.105, 0.105, 0.115), vec3(0.215, 0.205, 0.190), smoothstep(0.40, 0.47, t1));
-  worn = mix(worn, vec3(0.32, 0.30, 0.265), smoothstep(0.55, 0.62, t1));
+  vec3 worn = mix(vec3(0.105, 0.105, 0.115), vec3(0.215, 0.205, 0.190), smoothstep(0.34, 0.54, t1));
+  worn = mix(worn, vec3(0.32, 0.30, 0.265), smoothstep(0.50, 0.70, t1));
   c = mix(c, worn, flatk);
   c *= mix(0.55, 1.0, max(smoothstep(0.97, 0.80, cr), flatk));
-  c *= 0.70 + 0.60 * smoothstep(0.32, 0.68, texture2D(tNoise, vec2(along, p.y * 1.4) * 0.45 + p.xz * 0.23).a * 0.6 + texture2D(tNoise, vec2(along, p.y) * 1.9 + p.zx * 0.9).a * 0.4);
-  float lich = texture2D(tNoise, p.xz * 0.031 + p.y * 0.02).a * 0.5 + texture2D(tNoise, vec2(along, p.y) * 0.013).r * 0.5;
+  // grain, laid on whichever way the face looks
+  vec2 fw = abs(n.x) > abs(n.z) ? vec2(p.z, p.y) : vec2(p.x, p.y);
+  float g1 = mix(texture2D(tNoise, fw * 0.45).a, texture2D(tNoise, p.xz * 0.45).a, flatk), g2 = mix(texture2D(tNoise, fw * 1.9).a, texture2D(tNoise, p.xz * 1.9).a, flatk);
+  c *= 0.74 + 0.52 * smoothstep(0.30, 0.70, g1 * 0.55 + g2 * 0.45);
+  float lich = texture2D(tNoise, p.xz * 0.031 + p.y * 0.02).r * 0.45 + texture2D(tNoise, vec2(along, p.y) * 0.013).r * 0.40 + g1 * 0.15;
   // the shore's own bands: black, then orange lichen, then bare stone
   float up = p.y + (wob - 0.5) * 5.0;
-  c = mix(c, vec3(0.52, 0.29, 0.055), smoothstep(0.52, 0.60, lich) * smoothstep(1.2, 3.5, up) * smoothstep(15.0, 6.0, up) * 0.75);
-  c = mix(c, vec3(0.42, 0.43, 0.38), smoothstep(0.60, 0.66, lich) * smoothstep(9.0, 20.0, up) * 0.55);
+  c = mix(c, vec3(0.52, 0.29, 0.055), smoothstep(0.52, 0.66, lich) * smoothstep(1.2, 3.5, up) * smoothstep(15.0, 6.0, up) * 0.75);
+  c = mix(c, vec3(0.42, 0.43, 0.38), smoothstep(0.56, 0.72, lich) * smoothstep(9.0, 20.0, up) * 0.55);
   c = mix(c, vec3(0.022, 0.026, 0.026), smoothstep(2.6, 0.9, up));
   return c;
 }
@@ -120,7 +123,7 @@ export function makeTerrainMaterial(tex: LandTextures): THREE.MeshLambertMateria
         vec4 spl = texture2D(tSplat, skTexM(vW.xz));
         vec2 nq = gnd.rg * 2.0 - 1.0;
         vec3 wn = vec3(nq.x, sqrt(max(0.02, 1.0 - dot(nq, nq))), nq.y);
-        float n1 = texture2D(tNoise, vW.xz * 0.017).r, n2 = texture2D(tNoise, vW.xz * 0.061).r;
+        float n1 = texture2D(tNoise, vW.xz * 0.017).r, n2 = (texture2D(tNoise, vW.xz * 0.061).r * 0.55 + texture2D(tNoise, vec2(vW.x * 0.81 + vW.z * 0.59, vW.z * 0.81 - vW.x * 0.59) * 0.041).r * 0.45 - 0.5) * 1.35 + 0.5;
         float gr = texture2D(tNoise, vW.xz * 0.31).a;
         float cav = gnd.b * 0.6 + spl.a * 0.4;
 
@@ -188,10 +191,14 @@ export function makeTerrainMaterial(tex: LandTextures): THREE.MeshLambertMateria
           vec3 up = normalize(mix(wn, vec3(0.0, 1.0, 0.0), 0.75));
           float fr = pow(1.0 - max(dot(-sv, up), 0.0), 4.0);
           float shine = max(wet * smoothstep(-0.4, 0.0, sea) * 0.85, aStorm * (0.18 + 0.7 * pt * smoothstep(0.50, 0.40, n2)));
+          shine = max(shine, under * step(aTide, vW.y) * (0.45 + 0.4 * n1));
           outgoingLight += skAir(reflect(sv, up)) * fr * shine * 0.8;
           if (pool > 0.01) {
             vec3 rp = reflect(sv, normalize(vec3((gr - 0.5) * 0.03, 1.0, (n1 - 0.5) * 0.03)));
             float pf = 0.10 + 0.90 * pow(1.0 - max(-sv.y, 0.0), 3.0);
+            // small lights living in the pools
+            float bio = smoothstep(0.42, 0.75, texture2D(tNoise, vW.xz * 0.23 + aTime * 0.004).r) * (0.75 + 0.25 * sin(aTime * 0.8 + vW.x * 0.6));
+            outgoingLight += mix(vec3(0.05, 0.62, 0.52), vec3(0.12, 0.34, 0.95), smoothstep(0.4, 0.6, n1)) * bio * pool * (0.10 + 0.55 * aNight);
             outgoingLight = mix(outgoingLight, skAir(rp) + aSunCol * pow(max(dot(rp, aSunDir), 0.0), 260.0) * 3.0, pf * pool);
           }
         }

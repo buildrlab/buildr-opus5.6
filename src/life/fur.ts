@@ -5,6 +5,7 @@
  * flattens and darkens when it is wet.
  */
 import * as THREE from 'three';
+import { steady } from './steady';
 
 export interface FurUniforms {
   uLean: { value: THREE.Vector3 };
@@ -72,7 +73,7 @@ export function furMaterial(u: FurUniforms, strand = 0.0052, rough = 0.78): THRE
       )
       .replace(
         '#include <color_fragment>',
-        `#include <color_fragment>
+        `diffuseColor.rgb *= clamp(vColor.rgb, 0.0, 1.0);
         vec2 st = strands(vRest / ${strand.toFixed(5)});
         float px = length(fwidth(vRest)) / ${strand.toFixed(5)};
         float fine = clamp(1.3 - px * 0.9, 0.0, 1.0);
@@ -87,7 +88,7 @@ export function furMaterial(u: FurUniforms, strand = 0.0052, rough = 0.78): THRE
         shade *= mix(1.0, 0.82 + 0.36 * st.y, fine);
         diffuseColor.rgb *= shade * mix(1.0, 0.55, uWet);
         // sun catching the tips of the coat at the edges of the figure
-        float edge = 1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0);
+        float edge = 1.0 - clamp(dot(normalize(vNormal + 1e-5), normalize(vViewPosition)), 0.0, 1.0);
         diffuseColor.rgb += vec3(0.085, 0.082, 0.095) * edge * edge * (0.25 + vShell) * (1.0 - 0.6 * uWet);`,
       )
       .replace(
@@ -95,6 +96,7 @@ export function furMaterial(u: FurUniforms, strand = 0.0052, rough = 0.78): THRE
         `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, 0.38, uWet);`,
       );
+    s.fragmentShader = steady(s.fragmentShader);
   };
   return m;
 }

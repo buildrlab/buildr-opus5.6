@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import type { BoneDef } from '../rig';
+import { steady } from '../steady';
 
 const head = `
 attribute vec4 skinIndex;
@@ -74,7 +75,8 @@ export class Crowd {
     g.setIndex(base.index);
     g.instanceCount = 0;
     this.geo = g;
-    const patch = (sh: { uniforms: Record<string, unknown>; vertexShader: string }) => {
+    const patch = (sh: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string }) => {
+      sh.fragmentShader = steady(sh.fragmentShader);
       sh.uniforms.uBones = { value: this.tex };
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\n' + head)
@@ -110,6 +112,7 @@ export class Crowd {
   /** Add the animal described by `rot` and `off`, standing at `at`. */
   add(at: THREE.Vector3, yaw: number, pitch: number, roll: number, size: number) {
     if (this.count >= this.max) return;
+    if (this.count === 0) (this.mesh.userData.at ??= new THREE.Vector3()).copy(at);
     const { rot, off, world, rest, parent, data } = this;
     const row = this.bones * 12;
     let o = this.count * row;

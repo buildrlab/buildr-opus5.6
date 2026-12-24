@@ -190,6 +190,7 @@ export class DogBrain {
   }
 
   private setStage(s: string) {
+    if (s === 'start') this.spotNew = true;
     this.stage = s;
     this.stageT = 0;
   }
@@ -665,16 +666,50 @@ export class DogBrain {
       }
       return 1;
     }
-    const ahead = known && yours < Infinity ? yours - mine : gap;
-    // How far he dares go depends on how briskly you are coming.
-    const leash = 6.5 + Math.min(this.playerSpeed, 9) * 0.85;
-    if (known) f.along(b.position.x, b.position.z, 8, this.route);
-    else this.route.copy(to);
+    // He wants to be a little further along *your* way, not his own: two good ways
+    // round a hill can lie thirty metres apart. The faster you come, the further ahead.
+    const reachM = 6 + Math.min(this.playerSpeed, 9) * 0.6;
+    const spot = this.spot;
+    if (yours < Infinity && f.along(P.position.x, P.position.z, reachM, v)) {
+      // Slightly to one side, so that you do not hide him from the camera.
+      let wx = v.x - P.position.x;
+      let wz = v.z - P.position.z;
+      let w = Math.hypot(wx, wz) || 1;
+      // You may know a way of your own. As long as it is no wrong turning he runs ahead on that.
+      const vx = P.velocity.x;
+      const vz = P.velocity.z;
+      const pace = Math.hypot(vx, vz);
+      if (pace > 1.5 && vx * wx + vz * wz > 0.1 * pace * w) {
+        const nx = wx / w + (vx / pace) * 1.3;
+        const nz = wz / w + (vz / pace) * 1.3;
+        const n = Math.hypot(nx, nz) || 1;
+        wx = (nx / n) * Math.min(w, reachM);
+        wz = (nz / n) * Math.min(w, reachM);
+        w = Math.hypot(wx, wz) || 1;
+        v.x = P.position.x + wx;
+        v.z = P.position.z + wz;
+      }
+      const aside = Math.min(1.5, Math.max(0, direct - 4)) * this.slotSide;
+      v.x += (wz / w) * aside;
+      v.z -= (wx / w) * aside;
+      if (this.spotNew || spot.distanceToSquared(v) > 400) spot.copy(v);
+      else spot.lerp(v, 1 - Math.exp(-5 * dt));
+      this.spotNew = false;
+    } else if (!known || !f.along(b.position.x, b.position.z, 8, spot)) spot.copy(to);
+    const toSpot = Math.hypot(spot.x - b.position.x, spot.z - b.position.z);
+    // Straight there when the ground allows, otherwise by the way he knows.
+    this.clearT -= dt;
+    if (this.clearT <= 0) {
+      this.clearT = 0.25;
+      this.clear = toSpot < 40 && this.open(b.position, spot, st.tide);
+    }
+    if (this.clear || !known) this.route.copy(spot);
+    else f.along(b.position.x, b.position.z, 8, this.route);
 
     if (this.stage === 'start') {
       // Up first, a look at the way, then off.
       this.faceYaw = Math.atan2(this.route.x - b.position.x, this.route.z - b.position.z);
-      if (this.stageT > 0.7) this.setStage('run');
+      if (this.stageT > (this.playerSpeed > 2 ? 0.1 : 0.7)) this.setStage('run');
       b.gaze.copy(this.route).y = b.position.y + 0.8;
       return 1;
     }
@@ -717,21 +752,40 @@ export class DogBrain {
         if (cycle > 2.55 && this.speed < 0.2) b.holdFoot(FL, 0.07, 0.2, 0.2);
       }
       if (this.waitT > 3.6 && this.barkT <= 0) this.say(this.mood === 'worried' ? 'alert' : 'happy');
-      if (ahead < leash * 0.72 || gap < 4.5) this.setStage('run');
+      if (toSpot > 3.2 && (this.playerSpeed > 0.6 || gap < 4.5 || toSpot > 9)) this.setStage('run');
       else if (this.stageT > 9) this.setStage('fetch');
       return 1;
     }
     // run
     this.waitT = Math.max(0, this.waitT - dt);
-    if (ahead > leash && gap > 6) {
+    if (toSpot < 1.6 && this.playerSpeed < 0.6) {
       this.setStage('wait');
       return 1;
     }
-    const room = clamp((leash - ahead) / 6, 0.2, 1);
-    this.go(this.route, lerp(1.6, clamp(this.playerSpeed + 3, 4.6, 12), room), 0.1);
-    if (direct < 9) this.go(to, Math.min(this.goalSpeed, 5), 1.6);
+    const keepUp = this.playerSpeed + (toSpot - 1.2) * 0.9;
+    this.go(this.route, clamp(keepUp, this.playerSpeed < 0.6 ? 2.6 : 0.9, 14.5), 0.1);
+    if (direct < 9) this.go(to, Math.max(Math.min(this.goalSpeed, 5), Math.min(this.playerSpeed + 1, 9)), 1.6);
     // he keeps checking that you are there
     return this.time % 3.1 < 0.9 ? 0.95 : 0.12;
+  }
+
+  private readonly spot = new THREE.Vector3();
+  private spotNew = true;
+  private clear = false;
+  private clearT = 0;
+  /** Can he simply run from a to c? */
+  private open(a: THREE.Vector3, c: THREE.Vector3, tide: number): boolean {
+    const d = Math.hypot(c.x - a.x, c.z - a.z);
+    const n = Math.max(2, Math.ceil(d / 2));
+    let h0 = this.world.heightAt(a.x, a.z);
+    for (let i = 1; i <= n; i++) {
+      const x = lerp(a.x, c.x, i / n);
+      const z = lerp(a.z, c.z, i / n);
+      const h = this.world.heightAt(x, z);
+      if (h < tide - 0.55 || Math.abs(h - h0) > (d / n) * 0.85) return false;
+      h0 = h;
+    }
+    return true;
   }
 
   private dig(dt: number, _st: GameState, _gap: number): number {

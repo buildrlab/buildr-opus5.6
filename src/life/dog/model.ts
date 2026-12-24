@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { settle } from '../steady';
 import { furMaterial, furUniforms, shellGeometry, type FurUniforms } from '../fur';
 import { Cloth } from '../cloth';
 import { Rig, clamp, smooth, type BoneDef } from '../rig';
@@ -174,7 +175,7 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
     return o;
   };
   const std = (color: THREE.ColorRepresentation, roughness: number, extra = {}) => {
-    const m = new THREE.MeshStandardMaterial({ color, roughness, ...extra });
+    const m = settle(new THREE.MeshStandardMaterial({ color, roughness, ...extra }));
     trash.push(m);
     return m;
   };

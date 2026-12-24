@@ -11,12 +11,14 @@ export interface Places {
   colliders: Collider[];
   /** Per tower: 0 dark .. 1 lit windows */
   glow: { value: number[] };
+  /** The painted material everything built by hand shares */
+  material: THREE.Material;
   dispose(): void;
 }
 
 export function buildPlaces(ctx: Ctx, island: Island): Places {
   const r = ctx.rng('world/places'), object = new THREE.Group(), colliders: Collider[] = [];
-  const glow = { value: [0, 0, 0, 0, 0] }, mat = makeBuiltMaterial(glow), shadows = ctx.quality !== 'low';
+  const glow = { value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] }, mat = makeBuiltMaterial(glow), shadows = ctx.quality !== 'low';
   const extra: { dispose(): void }[] = [];
   const size = ctx.quality === 'low' ? 1.55 : ctx.quality === 'medium' ? 1.2 : 1;
   object.name = 'places';
@@ -249,6 +251,17 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     b.set(Surf.Stone, [0x7d8288, 0x86807c, 0x797f80, 0x8a8783][i]);
     b.box(0, -0.6, 0, 0.98, H + 0.72, 0.6, { jit: 0.09, taper: 0.72, tilt: 0.05, roll: (i - 1.5) * 0.045 });
     for (let k = 0; k < 5; k++) { const a = r() * 6.283; b.rock(Math.sin(a) * 0.72, -0.12, Math.cos(a) * 0.62, 0.35 + r() * 0.3, 0.3, 0.34); }
+    // the carved mark, on both broad faces: spiral, waves, sun, branching tree
+    b.set(Surf.Glow, 0x39464a); b.glow = 5 + i;
+    const marks: [number, number][][] = i === 0 ? [Array.from({ length: 27 }, (_, k) => { const a = k * 0.52, q = 0.02 + k * 0.0105; return [Math.sin(a) * q, Math.cos(a) * q]; })]
+      : i === 1 ? [-0.16, 0, 0.16].map((o) => Array.from({ length: 13 }, (_, k) => [(k / 12 - 0.5) * 0.54, o + 0.05 * Math.sin(k * 1.05)]))
+        : i === 2 ? [Array.from({ length: 15 }, (_, k) => [Math.sin(k * 0.4488) * 0.12, Math.cos(k * 0.4488) * 0.12]), ...Array.from({ length: 8 }, (_, k): [number, number][] => [[Math.sin(k * 0.785) * 0.18, Math.cos(k * 0.785) * 0.18], [Math.sin(k * 0.785) * 0.28, Math.cos(k * 0.785) * 0.28]])]
+          : [[[0, -0.32], [0, 0.3]], [[0, -0.12], [0.2, 0.06], [0.2, 0.2]], [[0, -0.12], [-0.2, 0.06], [-0.2, 0.2]], [[0, 0.04], [0.1, 0.14], [0.1, 0.28]], [[0, 0.04], [-0.1, 0.14], [-0.1, 0.28]]];
+    const my = Math.min(H * 0.62, 1.75);
+    for (const s of [-1, 1]) for (const line of marks) for (let k = 1; k < line.length; k++) {
+      const P = ([u, v]: [number, number]) => { const y = my + v * 1.25, tp = 1 - 0.28 * ((y + 0.6) / (H + 0.72)); return [u * 1.1 * s - (i - 1.5) * 0.045 * (y + 0.6), y, s * 0.3 * tp + (y + 0.6) * 0.05]; };
+      b.bar(P(line[k - 1]), P(line[k]), 0.026, 4);
+    }
     colliders.push({ kind: 'cylinder', x: c.top.x, z: c.top.z, r: 0.55, y0: gy - 1, y1: c.top.y + 0.1 });
   });
 
@@ -525,5 +538,5 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
   }
   cells.forEach(done);
 
-  return { object, colliders, glow, dispose() { extra.forEach((e) => e.dispose()); mat.dispose(); object.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); } };
+  return { object, colliders, glow, material: mat, dispose() { extra.forEach((e) => e.dispose()); mat.dispose(); object.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); } };
 }

@@ -141,7 +141,9 @@ export class Shine {
           float f = pow(1.0 - abs(dot(v, n)), 2.0);
           vec3 c = mix(vec3(0.03, 0.055, 0.05), skAir(normalize(reflect(v, n) + vec3(0.0, 0.3, 0.0))), 0.25 + 0.6 * f);
           c += aSunCol * pow(max(dot(reflect(v, n), aSunDir), 0.0), 30.0) * 1.5;
-          c += vec3(1.0, 0.72, 0.36) * pw * (7.0 + 9.0 * (1.0 - f));
+          // every other face of the prism rings turns the light on you
+          float ring = smoothstep(-0.25, 0.25, n.y), near = mix(0.42, 1.0, smoothstep(5.0, 40.0, distance(vP, cameraPosition)));
+          c += mix(vec3(1.0, 0.50, 0.16) * 0.75, vec3(1.0, 0.76, 0.42) * 3.4, ring * (0.35 + 0.65 * (1.0 - f))) * pw * near;
           vec4 hz = skHaze(cameraPosition, vP);
           gl_FragColor = vec4(mix(c, hz.rgb, hz.w * (1.0 - 0.7 * min(pw, 1.0))), 1.0);
         }`,
@@ -164,7 +166,7 @@ export class Shine {
       return { g, a };
     };
     const H = inst([...s.lighthouses.map((l) => ({ ...l.lamp, y: l.lamp.y + 0.2 })), ...s.braziers.map((b) => ({ ...b.bowl, y: b.bowl.y + 0.45 })), ...s.chimes.map((c) => ({ ...c.top, y: c.top.y - 0.9 }))],
-      [...Array(5).fill(0), ...Array(F).fill(1), ...Array(4).fill(2)]);
+      [...Array(5).fill(0), ...Array(F).fill(1), 2, 2.1, 2.2, 2.3]);
     this.glow = H.a;
     const halo = new THREE.ShaderMaterial({
       uniforms: { ...shared }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -177,7 +179,9 @@ export class Shine {
           mv.xyz += normalize(-mv.xyz) * min(aKind < 0.5 ? 3.2 : size * 0.35, d * 0.4);
           mv.xy += position.xy * size * step(0.004, aOn);
           float hz = skHaze(cameraPosition, aPos).w, dark = 0.35 + 0.65 * max(aNight, aStorm);
-          vC = (aKind < 0.5 ? vec3(1.0, 0.76, 0.44) * 2.2 : aKind < 1.5 ? vec3(1.0, 0.45, 0.14) * 0.85 : vec3(0.35, 0.85, 1.0) * 0.8) * aOn * (1.0 - hz * 0.6) * dark;
+          if (aKind < 0.5) dark *= mix(0.30, 1.0, smoothstep(6.0, 45.0, d));
+          vec3 sc = aKind < 2.05 ? vec3(1.0, 0.62, 0.20) : aKind < 2.15 ? vec3(0.16, 0.95, 0.80) : aKind < 2.25 ? vec3(0.62, 0.40, 1.0) : vec3(1.0, 0.34, 0.52);
+          vC = (aKind < 0.5 ? vec3(1.0, 0.76, 0.44) * 2.2 : aKind < 1.5 ? vec3(1.0, 0.45, 0.14) * 0.85 : sc * 0.7) * aOn * (1.0 - hz * 0.6) * dark;
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: 'varying vec2 vQ; varying vec3 vC; void main() { float r = length(vQ); if (r > 1.0) discard; float e = 1.0 - r; gl_FragColor = vec4(vC * (0.10 * e * e + 0.9 * pow(e, 7.0)), 1.0); }',
@@ -228,6 +232,7 @@ export class Shine {
   }
   setBrazier(i: number, on: boolean) { if (i < this.nF) this.lit[i] = on; }
   setChime(i: number, v: number) { this.stones[i] = v; }
+  chime(i: number) { return this.stones[i]; }
   /** Glow of the lit fires, for the built things round them */
   update(dt: number, atm: Atmosphere, t: number) {
     const g = this.glow.array as Float32Array, f = this.flame.array as Float32Array;

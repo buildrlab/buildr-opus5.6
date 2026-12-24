@@ -215,7 +215,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }): THREE.MeshLambert
       .replace('#include <common>', '#include <common>\nattribute float aSurf; attribute vec2 aEdge; varying vec2 vEdge; varying float vSurf; varying vec3 vWP, vWN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf; vEdge = aEdge; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = mat3(modelMatrix) * normal;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vEdge; varying float vSurf; varying vec3 vWP, vWN; uniform float uGlow[5];\n${ATM}\n${LAND}`)
+      .replace('#include <common>', `#include <common>\nvarying vec2 vEdge; varying float vSurf; varying vec3 vWP, vWN; uniform float uGlow[10];\n${ATM}\n${LAND}`)
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         vec3 bn = normalize(vWN);
         if (vSurf > 0.95 && vSurf < 1.05) bn = normalize(cross(dFdx(vWP), dFdy(vWP))) * (gl_FrontFacing ? 1.0 : -1.0);
@@ -223,6 +223,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }): THREE.MeshLambert
         float na = texture2D(tNoise, tq * 0.09).r, nb = texture2D(tNoise, tq * 0.42).a, nc = texture2D(tNoise, tq * vec2(0.35, 0.07)).r;
         vec3 bc = diffuseColor.rgb;
         float sf = floor(vSurf + 0.05), glowing = 0.0;
+        vec3 glowCol = vec3(0.0);
         if (sf < 0.5) { // old paint: runs, chips, salt
           float run = smoothstep(0.50, 0.72, nc) * 0.5;
           bc *= 0.90 + 0.18 * nb;
@@ -255,11 +256,12 @@ export function makeBuiltMaterial(uGlow: { value: number[] }): THREE.MeshLambert
           bc *= (0.8 + 0.4 * nb) * (1.0 - 0.35 * rowl);
         } else {
           int gi = int(floor(fract(vSurf + 0.001) * 10.0 + 0.5));
-          for (int i = 0; i < 5; i++) if (i == gi) glowing = uGlow[i];
+          for (int i = 0; i < 10; i++) if (i == gi) glowing = uGlow[i];
+          glowCol = gi < 5 || gi == 9 ? vec3(1.0, 0.56, 0.20) : gi == 5 ? vec3(1.0, 0.62, 0.20) : gi == 6 ? vec3(0.16, 0.95, 0.80) : gi == 7 ? vec3(0.62, 0.40, 1.0) : vec3(1.0, 0.34, 0.52);
         }
         bc *= mix(1.0, 0.76, aStorm);
         diffuseColor.rgb = bc;
-        totalEmissiveRadiance += vec3(1.0, 0.56, 0.20) * glowing * 2.6;`);
+        totalEmissiveRadiance += glowCol * glowing * 2.6;`);
   };
   void shared;
   return m;

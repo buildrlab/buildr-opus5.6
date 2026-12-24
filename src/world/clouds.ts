@@ -16,6 +16,14 @@ vec4 skCloudAt(vec3 d, float wob) {
   vec2 uv = (q + w) * 0.5 + 0.5;
   return mix(texture2D(tCloudA, uv), texture2D(tCloudB, uv), uCloudMix);
 }
+/** The same through a small tent filter, which also averages away the march's dither. */
+vec4 skCloudSoft(vec3 d) {
+  vec2 q = d.xz / (1.0 + max(d.y, 0.0));
+  vec2 uv = (q + (texture2D(tNoise, q * 1.9).rg - 0.5) * 0.008) * 0.5 + 0.5, e = 0.9 / vec2(textureSize(tCloudA, 0));
+  vec4 a = texture2D(tCloudA, uv + e) + texture2D(tCloudA, uv - e) + texture2D(tCloudA, uv + vec2(e.x, -e.y)) + texture2D(tCloudA, uv + vec2(-e.x, e.y));
+  vec4 b = texture2D(tCloudB, uv + e) + texture2D(tCloudB, uv - e) + texture2D(tCloudB, uv + vec2(e.x, -e.y)) + texture2D(tCloudB, uv + vec2(-e.x, e.y));
+  return mix(a, b, uCloudMix) * 0.25;
+}
 `;
 
 const frag = (steps: number, lightSteps: number) => /* glsl */ `
@@ -44,7 +52,6 @@ float dens(vec3 p, float h, float det) {
   }
   return clamp(d * 9.5, 0.0, 1.0) * smoothstep(0.0, 0.05, h) * smoothstep(1.0, 0.75, h);
 }
-float h12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 void main() {
   vec2 q = vUv * 2.0 - 1.0;
   float r2 = dot(q, q);
@@ -55,7 +62,7 @@ void main() {
   float t0 = shell(d.y, gBase), t1 = shell(d.y, gTop);
   t1 = min(t1, t0 + 7000.0);
   float dt = (t1 - t0) / float(${steps});
-  float t = t0 + dt * (0.36 + 0.28 * h12(gl_FragCoord.xy));
+  float t = t0 + dt * (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))));
   vec3 L = normalize(vec3(aSunDir.x, max(aSunDir.y, 0.10), aSunDir.z));
   float mu = dot(d, L);
   // forward glow and an even base

@@ -85,8 +85,8 @@ const NIGHT = [0x0a1638, 0x16305f, 0x2b4a7c, 0x34568a, 0xa9c2ff, 1.05, 0x4a6cb4,
 const DAY: Key[] = [
   K(0.0, ...NIGHT), K(0.15, ...NIGHT),
   K(0.21, 0x18294f, 0x3c557f, 0x8390a4, 0xd79a78, 0xa9c2ff, 0.25, 0x6680b4, 0x343a50, 1.1, 0x8d8fa8, 0x2c3658, 0.0006),
-  K(0.25, 0x2f5590, 0x86a3c2, 0xd3beb4, 0xffb473, 0xff9a52, 2.0, 0x8ba2cb, 0x5d4d4a, 1.1, 0xffc79c, 0x6a7092, 0.0007),
-  K(0.29, 0x3a72ac, 0x92b9d2, 0xe0d6c8, 0xffd9a0, 0xffcd94, 2.8, 0x9dbbdc, 0x66604c, 1.15, 0xffe6c8, 0x8c9db4, 0.0006),
+  K(0.25, 0x2f5590, 0x7f9cc8, 0xe6b09c, 0xff9a55, 0xff9a52, 2.0, 0x8ba2cb, 0x5d4d4a, 1.1, 0xffc79c, 0x6a7092, 0.0007),
+  K(0.29, 0x3a72ac, 0x86b2d6, 0xf0cfae, 0xffbf78, 0xffcd94, 2.8, 0x9dbbdc, 0x66604c, 1.15, 0xffe6c8, 0x8c9db4, 0.0006),
   K(0.36, 0x3a7cb6, 0x8ebcd6, 0xdbe8e8, 0xfff3da, 0xfff0d2, 3.2, 0xa6c9e6, 0x6c6c4e, 1.15, 0xfffaf0, 0x9cb3c6, 0.00052),
   K(0.5, 0x2a72b6, 0x6fb1da, 0xcfe6ec, 0xeaf4ee, 0xfffaf0, 3.5, 0xa2cbec, 0x6f7050, 1.15, 0xffffff, 0x9fb8cc, 0.00042),
   K(0.6, 0x2c78b4, 0x7cbcd4, 0xe6edd4, 0xfff0bf, 0xffe7b0, 3.4, 0xa4c8de, 0x7c7840, 1.12, 0xfffaea, 0x9db0ba, 0.00045),
@@ -178,7 +178,7 @@ export class Atmosphere {
       q.r = lerp(q.r, lerp(g.r * m, q.r, keep), k); q.g = lerp(q.g, lerp(g.g * m, q.g, keep), k); q.b = lerp(q.b, lerp(g.b * m, q.b, keep), k);
     }
     p.sunI = lerp(p.sunI, Math.min(p.sunI, 0.75), k);
-    p.fog = lerp(p.fog, 0.0030, k * k);
+    p.fog = lerp(p.fog, 0.0030, k * k) * lerp(1, 0.45, clamp(state.finale, 0, 1));
 
     // clouds move with the wind, and race when the core runs the clock fast
     const dd = this.lastDay < 0 ? 0 : Math.abs(state.dayTime - this.lastDay);
@@ -208,11 +208,11 @@ export class Atmosphere {
     set(10, this.moon.x, this.moon.y, this.moon.z, night * smooth(-0.02, 0.1, this.moon.y));
     for (let q = 0; q < 5; q++) {
       const l = state.lights[LIGHT_IDS[q]], L = this.lamps[q], cp = Math.cos(l.pitch), pw = flashPattern(q, state.time) * l.lit;
-      this.lampPower[q] = pw;
+      this.lampPower[q] = pw * lerp(0.2, 1, Math.max(night, storm * 0.8));
       set(11 + q, L.x, L.y, L.z, l.beam * pw * lerp(0.3, 1, Math.max(night, storm * 0.8)));
       set(16 + q, Math.sin(l.yaw) * cp, Math.sin(l.pitch), Math.cos(l.yaw) * cp, 0.03);
     }
-    set(21, this.flashPos.x, this.flashPos.y, this.flashPos.z, 0);
+    set(21, this.flashPos.x, this.flashPos.y, this.flashPos.z, Math.max(state.finale, 0));
     col(22, p.amb, p.ambI);
     set(23, wx, wz, state.gust, wl);
 

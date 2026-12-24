@@ -32,6 +32,7 @@ uniform vec4 uAtm[${ATM_SLOTS}];
 #define aBeamPos(i) uAtm[11 + i]
 #define aBeamDir(i) uAtm[16 + i]
 #define aFlashPos uAtm[21].xyz
+#define aFinale uAtm[21].w
 #define aAmbSky uAtm[22].rgb
 #define aWindDir uAtm[23].xy
 #define aGust uAtm[23].z
@@ -106,7 +107,7 @@ vec3 skBeams(vec3 p, vec3 n) {
     vec3 v = p - b.xyz;
     // the lamp's own spill on its gallery
     float dl = length(v);
-    if (dl < 22.0) sum += vec3(1.0, 0.72, 0.38) * b.w * 1.5 / (1.0 + dl * dl * 0.12) * smoothstep(-5.0, -2.0, v.y) * (0.45 + 0.55 * max(dot(n, -v / max(dl, 0.1)), 0.0));
+    if (dl < 22.0) sum += vec3(1.0, 0.72, 0.38) * b.w * 1.0 / (1.0 + dl * dl * 0.12) * smoothstep(-5.0, -2.0, v.y) * (0.45 + 0.55 * max(dot(n, -v / max(dl, 0.1)), 0.0));
     float along = dot(v, q.xyz);
     if (along < 1.0) continue;
     float r = length(v - q.xyz * along), w = 1.6 + along * q.w;

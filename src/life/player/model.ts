@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { settle, steady } from '../steady';
 import { Rig, clamp, smooth, type BoneDef } from '../rig';
 import { mirror, sculpt, smoothWeights, toGeometry, type Prim, type V3 } from '../sculpt';
 import { Cloth } from '../cloth';
@@ -120,7 +121,7 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   const trash: { dispose(): void }[] = [geo];
   const keep = <T extends { dispose(): void }>(t: T) => (trash.push(t), t);
 
-  const coat = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }));
+  const coat = keep(settle(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 })));
   const root = new THREE.Group();
   root.name = 'keeper';
   root.add(rig.bones[0]);
@@ -180,7 +181,7 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   const skirt = new Cloth(SKIRT.cols, SKIRT.rows, true, skirtRest);
   clothColours(cape, OIL, OIL_DARK, true);
   clothColours(skirt, OIL, OIL_DARK, false);
-  const clothMat = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }));
+  const clothMat = keep(settle(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide })));
   const loose = new THREE.Group();
   for (const c of [skirt, cape]) {
     const m = new THREE.Mesh(c.geometry, clothMat);
@@ -566,6 +567,7 @@ function buildWing(keep: <T extends { dispose(): void }>(t: T) => T) {
       sail = mix(sail, vec3(0.9, 0.86, 0.74), dash * step(0.016, seam) * step(seam, 0.022) * 0.8);
       diffuseColor.rgb = sail;`,
       );
+    s.fragmentShader = steady(s.fragmentShader);
   };
   const cloth = new THREE.Mesh(g, m);
   cloth.castShadow = true;

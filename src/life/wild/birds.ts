@@ -4,6 +4,7 @@
  * plan (loaf on the sand, ride the wind, dive for fish, shuffle on a ledge).
  */
 import * as THREE from 'three';
+import { steady } from '../steady';
 import type { Ctx, GameState, World } from '../../core/types';
 import type { Rng } from '../../core/rng';
 import { clamp, damp, smooth, wrapAngle } from '../rig';
@@ -276,6 +277,7 @@ function birdMaterial(sp: Species): THREE.MeshStandardMaterial {
   m.customProgramCacheKey = () => 'bird-' + sp;
   const sh = L.prims[0].ra * 0.62;
   m.onBeforeCompile = (s) => {
+    s.fragmentShader = steady(s.fragmentShader);
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
