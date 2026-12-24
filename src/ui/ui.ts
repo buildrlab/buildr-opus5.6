@@ -25,6 +25,8 @@ export interface MenuActions {
   photo(): void;
   chart(): void;
   album(): void;
+  /** Off to one of the island's pastimes, and back again. Empty when this is no time to leave. */
+  outings: { id: string; label: string; go(): void }[];
   link: string;
   seed: string;
 }
@@ -421,6 +423,7 @@ export class Ui {
       <div class="menu" role="dialog" aria-label="Paused">
         <h2>Paused</h2>
         <div class="row"><button class="main" data-a="resume">Back to the island</button><button data-a="chart">Unroll the chart</button><button data-a="photo">Take a photograph</button><button data-a="album">Open the album</button><button data-a="unstick">I'm stuck, back to the path</button></div>
+        ${m.outings.length ? `<div class="row doors"><span>Or go off to</span>${m.outings.map((d) => `<button class="small" data-a="${d.id}">${d.label}</button>`).join('')}</div>` : ''}
         <div class="cols">
           <section class="grid">
             ${slider('music', 'Music', 0, 1)}${slider('effects', 'Sea, wind and dog', 0, 1)}${slider('sensitivity', 'Look speed', 0.3, 2.5)}
@@ -461,6 +464,7 @@ export class Ui {
     on('photo', () => m.photo());
     on('album', () => m.album());
     on('unstick', () => m.unstick());
+    m.outings.forEach((d) => on(d.id, () => d.go()));
     on('copy', (b) => this.copy(m.link, b));
     on('restart', (b) => {
       if (b.dataset.sure) m.restart();

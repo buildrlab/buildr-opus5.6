@@ -271,6 +271,7 @@ async function start(): Promise<void> {
     rig.update(dt, input);
     share(dt);
     world.update(dt, state);
+    game.rainbow.update(dt, state, lens.position);
     life.update(dt, state);
     audio.update(dt, state);
     ui.update(dt);
@@ -311,6 +312,13 @@ async function start(): Promise<void> {
         storeSave(seed, { v: 1, lit: 0, pages: [], braziers: [], seconds: 0, finished: false });
         location.reload();
       },
+      outings: game.outings.map(({ id, label }) => ({
+        id, label,
+        go: () => {
+          pause(false);
+          game.outing(id);
+        },
+      })),
       photo: openPhoto,
       chart: openChart,
       album: () => openAlbum(() => pause(false)),

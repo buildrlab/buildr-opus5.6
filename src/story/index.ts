@@ -341,6 +341,10 @@ export const story: Story = {
       [{ text: "It's grand once you can't feel anything.", hold: 3.8 }],
       [{ text: 'Bosun thinks we might have talked about this first.', hold: 4.3 }],
     ],
+    rainbow: [
+      [{ text: "Gran walked to the end of one once. She said it was worth it for the walk.", hold: 5 }],
+      [{ text: "Bosun can't see what I'm pointing at. He's very happy for me.", hold: 4.8 }],
+    ],
     rain: [
       [{ text: "It's coming in sideways, to save me looking up.", hold: 4.3 }],
       [{ text: "My coat gave up about an hour ago. I don't blame it.", hold: 4.8 }],

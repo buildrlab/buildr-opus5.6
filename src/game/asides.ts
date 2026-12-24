@@ -24,6 +24,8 @@ export class Asides {
     private say: (lines: StoryLine[]) => void,
     /** Has every page of the album got its picture? */
     private full: () => boolean,
+    /** How plainly a rainbow can be seen, 0..1. */
+    private rainbow: () => number,
   ) {
     // The wreck lies some seven tenths of the way over the part of the crossing that the sea covers.
     const walk = world.sites.paths.find((p) => p.to === 'tide')?.points.filter((p) => p.y < -1.1);
@@ -75,6 +77,7 @@ export class Asides {
     if (this.still > 25) this.want('idle');
     if (this.soaring > 10) this.want('high');
     if (this.wet > 50) this.want('rain');
+    if (this.rainbow() > 0.6) this.want('rainbow');
     if (p.mode === 'swim') this.want('swim');
     this.rowed = p.boat ? this.rowed + dt : 0;
     if (this.rowed > 55) this.want('afloat');

@@ -38,7 +38,7 @@ export function create(ctx: Ctx, deps: Deps): Pastime | null {
   const start: Mark = course.at(-5, 1, { x: 0, z: 0, yaw: 0 });
   const line: Mark = course.at(0, 0, { x: 0, z: 0, yaw: 0 });
   return {
-    id: 'race', label: 'the race on the strand', sport: new Race(ctx, deps, course),
+    id: 'race', label: 'the race on the strand', chart: 'The strand race', sport: new Race(ctx, deps, course),
     position: new THREE.Vector3(line.x, deps.world.heightAt(line.x, line.z), line.z), radius: 13,
     start: { ...start }, hour: 0.38, mounted: true,
   };

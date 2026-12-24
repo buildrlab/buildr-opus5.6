@@ -24,6 +24,7 @@ import { Kick } from './kick';
 import { Places } from './places';
 import { RISE, Risers } from './risers';
 import { storeSave, type SaveData } from './save';
+import { Rainbow } from './rainbow';
 import { DAY, Weather } from './weather';
 
 /** A pastime's id, or one of the two that are part of the game itself. */
@@ -74,6 +75,7 @@ export class Game {
   private risers: Risers;
   private kick: Kick;
   private places: Places;
+  readonly rainbow: Rainbow;
   private pagesFound = new Set<string>();
   private litBraziers = new Set<number>();
   private seconds = 0;
@@ -160,7 +162,10 @@ export class Game {
       () => this.started && !this.busy && !ui.reading && !ui.hintNow && !ui.promptNow,
       (lines) => ui.say(lines),
       () => album.count === KINDS.length,
+      () => this.rainbow.strength,
     );
+    this.rainbow = new Rainbow(world.sky.sunDirection);
+    ctx.scene.add(this.rainbow.object);
   }
 
   /* ---------------------------------------------------------------- set-up */
@@ -666,17 +671,22 @@ export class Game {
     this.state.player.flame = 0;
     this.started = true;
     this.ui.hud(true);
+    if (lit > 4) this.finished = true;
+    if (door === 'music') this.state.player.flame = 1;
+    yield* this.setDown(door, pastime);
+  }
+
+  /** In the dark: puts her where a pastime begins, starts it, and brings the light up. */
+  private *setDown(door: Door, pastime?: Pastime): Scene {
     if (pastime) {
       const { x, z, yaw } = pastime.start;
       this.arrive(x, z, yaw);
-      this.finished = lit > 4;
     } else if (door === 'music') {
       const { position, yaw } = this.bench!;
       this.arrive(position.x + Math.sin(yaw), position.z + Math.cos(yaw), yaw);
-      this.finished = true;
-      this.state.player.flame = 1;
       yield 0.3;
     } else {
+      this.currach!.moor();
       const { position, yaw } = this.currach!.step;
       this.arrive(position.x, position.z, yaw);
       this.board();
@@ -688,6 +698,39 @@ export class Game {
     if (door === 'music') this.director.run(this.visitPlace('sit', this.bench!.position, () => this.sitAWhile(this.bench!)));
     if (door === 'sea') this.firstRow();
     yield* this.fade(0, 1.2);
+  }
+
+  /** Where she was before the menu took her off to a pastime. */
+  private left: { position: THREE.Vector3; yaw: number } | null = null;
+
+  /** What the menu can take her to in the middle of the story, and the way back. */
+  get outings(): { id: Door; label: string }[] {
+    const { state } = this;
+    if (!this.started || this.busy || state.lit < 1 || state.storm > 0.45 || state.player.mode !== 'walk') return [];
+    const all = this.doors.filter(({ id }) => id !== 'music' || this.finished);
+    if (this.left) all.push({ id: 'back', label: 'back where I was' });
+    return all;
+  }
+
+  outing(door: Door): void {
+    if (this.outings.some(({ id }) => id === door)) this.director.run(this.goOut(door));
+  }
+
+  private *goOut(door: Door): Scene {
+    const { position, yaw } = this.state.player;
+    const back = door === 'back' ? this.left : null;
+    // The first outing marks the spot. One after another still leads back to it.
+    if (back) this.left = null;
+    else this.left ??= { position: position.clone(), yaw };
+    this.cinematic(true);
+    yield* this.fade(1, 0.6);
+    if (back) {
+      this.arrive(back.position.x, back.position.z, back.yaw);
+      this.camera.release(0);
+      this.camera.behindPlayer();
+      this.cinematic(false);
+      yield* this.fade(0, 1);
+    } else yield* this.setDown(door, this.pastimes.find((p) => p.id === door));
   }
 
   private arrive(x: number, z: number, yaw: number): void {
@@ -805,7 +848,7 @@ export class Game {
         const found = this.pagesFound.has(this.story.pages[i]?.id);
         return found || this.pageGlints[i]?.target >= 1 ? [{ x: spot.position.x, z: spot.position.z, found }] : [];
       }),
-      places: this.places.named,
+      places: [...this.places.named, ...(this.state.lit > 0 ? this.pastimes.flatMap((p) => (p.chart ? [{ irish: p.chart, x: p.position.x, z: p.position.z }] : [])) : [])],
       pots: this.sea.told || this.pots?.lifted ? this.pots?.items.map((q) => ({ x: q.position.x, z: q.position.z, found: q.lifted })) ?? [] : [],
       boat: this.currach ? { x: this.currach.afloat.position.x, z: this.currach.afloat.position.z, yaw: this.currach.afloat.yaw } : null,
       fires: [...this.litBraziers].map((i) => sites.braziers[i].position),
