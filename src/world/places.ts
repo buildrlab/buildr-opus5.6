@@ -207,11 +207,13 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
       for (let k = 0; k < 12; k++) { const u = -0.82 + k * 0.149; b.set(Surf.Paint, k === 11 ? 0xd2503c : 0xbfe0da); b.lathe(1.95 + u * 0.9, R * 0.86 - u * 0.435, [[0.05, 0.92], [0.052, 0.98 + (12 - k) * 0.012], [0.03, 1.1 + (12 - k) * 0.02]], 7); }
     } else {
       // Brid's: eight-sided, white, a green copper dome, built round the great lens
+      // A flat side, not a corner, faces the door and each window.
+      const sides = { flat: true, from: Math.PI / 8, to: Math.PI * 2.125 };
       const n = 8, prof: [number, number][] = Array.from({ length: n + 1 }, (_, k) => [lerp(R, R * 0.76, k / n), -1.2 + (k / n) * (H + 0.8)]);
       b.set(Surf.Wash, 0xf0eadb);
-      b.lathe(0, 0, prof, 8, { flat: true, shade: (yy, a) => stain(yy) * (0.96 + 0.05 * Math.sin(a * 3)) });
-      b.set(Surf.Wash, 0xbdb5a2); b.lathe(0, 0, [[R + 0.45, -1.4], [R + 0.45, 0.2], [R + 0.05, 0.5]], 8, { flat: true });
-      for (const yy of [H * 0.36, H * 0.7]) { const q = lerp(R, R * 0.76, yy / H); b.lathe(0, 0, [[q, yy - 0.2], [q + 0.16, yy - 0.05], [q + 0.16, yy + 0.12], [q, yy + 0.2]], 8, { flat: true }); }
+      b.lathe(0, 0, prof, 8, { ...sides, shade: (yy, a) => stain(yy) * (0.96 + 0.05 * Math.sin(a * 3)) });
+      b.set(Surf.Wash, 0xbdb5a2); b.lathe(0, 0, [[R + 0.45, -1.4], [R + 0.45, 0.2], [R + 0.05, 0.5]], 8, sides);
+      for (const yy of [H * 0.36, H * 0.7]) { const q = lerp(R, R * 0.76, yy / H); b.lathe(0, 0, [[q, yy - 0.2], [q + 0.16, yy - 0.05], [q + 0.16, yy + 0.12], [q, yy + 0.2]], 8, sides); }
       door(b, id, R * 0.94, 0x37695c, WHITE);
       [[5, 2.36], [9.4, -0.79], [12, 3.14], [15.4, 1.57]].forEach(([wy, a]) => window(b, id, lerp(R, R * 0.76, wy / H) * 0.93, wy, a, 0.55, 1.0));
       lantern(b, H, 1.75, 2.9, 0xe9e3d3, 0x5fa08c, 12, 1.7);
@@ -219,7 +221,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     // gallery: corbels, deck, railing
     const top = l.id === 'moor' ? R * 0.95 : l.id === 'cliff' ? R * 0.56 : l.id === 'tide' ? R * 0.6 : l.id === 'summit' ? R * 0.76 : R * 0.7, G = 3.05;
     b.set(Surf.Paint, l.id === 'cliff' ? 0x7e241a : l.id === 'tide' ? 0x8f8b80 : 0x4a4e50);
-    { const e = l.id === 'summit' ? { flat: true } : {}, n = l.id === 'summit' ? 8 : seg, g8 = l.id === 'summit' ? G * 1.07 : G;
+    { const e = l.id === 'summit' ? { flat: true, from: Math.PI / 8, to: Math.PI * 2.125 } : {}, n = l.id === 'summit' ? 8 : seg, g8 = l.id === 'summit' ? G * 1.07 : G;
       b.lathe(0, 0, [[top, H - 0.9], [g8 - 0.25, H - 0.22], [g8, H - 0.2], [g8, H], [0, H]], n, e); }
     railing(b, H, G - 0.08, 18);
     colliders.push({ kind: 'cylinder', x: l.base.x, z: l.base.z, r: R, y0: y - 1.5, y1: y + H });

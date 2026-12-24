@@ -11,6 +11,7 @@ export interface EndingInfo {
   found: number;
   seconds: number;
   seed: string;
+  link: string;
   saveChart(): Promise<string>;
 }
 
@@ -446,9 +447,14 @@ export class Ui {
         <h1><span>Skerrylight</span></h1>
         <p class="lines">${info.lines.map(escape).join('<br>')}</p>
         <p class="note">${minutes} ${minutes === 1 ? 'minute' : 'minutes'} ashore, ${info.found} of 10 finds, chart ${escape(info.seed)}</p>
-        <div class="row"><button class="main" data-a="stay">Stay a while</button><button data-a="chart">Keep your chart</button></div>
+        <div class="row"><button class="main" data-a="stay">Stay a while</button><button data-a="share">Share this island</button><button data-a="chart">Keep your chart</button></div>
         <p class="note">Every hill, wave, note and hair on the dog was made by code, written by Claude Opus 5.6.</p>
       </div>`);
+    const share = box.querySelector<HTMLButtonElement>('[data-a=share]')!;
+    share.addEventListener('click', () => {
+      this.sound();
+      this.share(info.link, share);
+    });
     const chart = box.querySelector<HTMLButtonElement>('[data-a=chart]')!;
     chart.addEventListener('click', async () => {
       this.sound();
@@ -493,9 +499,19 @@ export class Ui {
   private async copy(text: string, button: HTMLButtonElement): Promise<void> {
     try {
       await navigator.clipboard.writeText(text);
-      button.textContent = 'Copied';
+      button.textContent = 'Link copied';
     } catch {
       button.textContent = text;
+    }
+  }
+
+  /** The phone's own share sheet where there is one, otherwise the link on the clipboard. */
+  private async share(link: string, button: HTMLButtonElement): Promise<void> {
+    if (this.device !== 'touch' || !navigator.share) return this.copy(link, button);
+    try {
+      await navigator.share({ title: 'Skerrylight', text: 'I lit the five lights of Inishfan. This is my island.', url: link });
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') await this.copy(link, button);
     }
   }
 

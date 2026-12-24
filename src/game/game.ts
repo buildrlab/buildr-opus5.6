@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Asides } from './asides';
 import { Chart, type ChartNotes } from './chart';
 import { saveChart } from './postcard';
+import { shareLink } from './seed';
 import type { CameraRig, Shot } from '../core/camera';
 import { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
@@ -1218,6 +1219,7 @@ export class Game {
     this.save();
     const done = this.ui.ending({
       lines: this.story.ending, found: this.pagesFound.size, seconds: this.seconds, seed: this.ctx.seed,
+      link: shareLink(this.ctx.seed),
       saveChart: () => saveChart(this.drawChart(), this.ctx.seed),
     });
     yield done;
