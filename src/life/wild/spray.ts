@@ -59,6 +59,8 @@ export class Spray {
     this.mesh.visible = false;
     this.mesh.renderOrder = 14; // after the sea, which would paint over it
   }
+  /** How high the sea stands at a place, for foam to lie on. */
+  sea: ((x: number, z: number) => number) | null = null;
   /** Brightness of the daylight on the water. */
   light(v: number, aurora = 0) {
     this.mat.uniforms.uLight.value.setRGB(0.92 * v + 0.16 * aurora, 0.97 * v + 0.42 * aurora, 1.03 * v + 0.42 * aurora);
@@ -138,6 +140,11 @@ export class Spray {
       a[i * 4] += this.vel[k] * dt;
       a[i * 4 + 1] += this.vel[k + 1] * dt;
       a[i * 4 + 2] += this.vel[k + 2] * dt;
+      if (flat && this.sea) {
+        const y = this.sea(a[i * 4], a[i * 4 + 2]) + 0.05;
+        // The lough is up the hill, and has no part in this.
+        if (Math.abs(y - a[i * 4 + 1]) < 3) a[i * 4 + 1] = y;
+      }
     }
     this.a.needsUpdate = true;
     this.b.needsUpdate = true;

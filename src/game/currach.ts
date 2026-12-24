@@ -296,6 +296,8 @@ export class Currach {
     // The pull does the work, and she glides between.
     a.speed += pulling * Math.max(0, top - a.speed * 0.72) * 1.9 * dt;
     a.speed *= Math.exp(-(0.22 + 0.035 * Math.abs(a.speed)) * dt);
+    // Down the face of a roller she runs, and up the back of the next one she has to be hauled.
+    a.speed += Math.sin(this.pitch) * 2.6 * dt;
     this.turning = damp(this.turning, clamp(off * 1.6, -1, 1) * (0.85 + 0.25 * pulling), 2.2, dt);
     a.yaw += this.turning * dt;
     this.move(dt);
@@ -351,8 +353,8 @@ export class Currach {
     const left = height(0, 0.6);
     const right = height(0, -0.6);
     this.lift = damp(this.lift, (bow + stern + left + right) / 4, 9 * k, dt);
-    this.pitch = damp(this.pitch, clamp((stern - bow) / 4, -0.3, 0.3) - 0.012 * a.effort * Math.sin(a.phase * 6.283), 6 * k, dt);
-    const lean = clamp((left - right) / 1.2, -0.22, 0.22) * 0.7 - this.turning * 0.05 * clamp(Math.abs(a.speed) / 3);
+    this.pitch = damp(this.pitch, clamp((stern - bow) / 4, -0.5, 0.5) - 0.012 * a.effort * Math.sin(a.phase * 6.283), 6 * k, dt);
+    const lean = clamp((left - right) / 1.2, -0.34, 0.34) * 0.7 - this.turning * 0.05 * clamp(Math.abs(a.speed) / 3);
     // A round hull rocks a little past where it settles.
     this.rolling += ((lean - this.roll) * 26 - this.rolling * 3.2) * dt;
     this.roll += this.rolling * dt;

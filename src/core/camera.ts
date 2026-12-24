@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import type { ColliderIndex } from './colliders';
 import type { Input } from './input';
 import { clamp, damp, dampAngle, lerp, smooth } from './math';
+import { swellAt, type Swell } from './swell';
 import type { GameState, World } from './types';
+
+const swell: Swell = { height: 0, slopeX: 0, slopeZ: 0 };
 
 /** Fills in where the camera is and what it looks at, t seconds into the shot. Returns the field of view, or nothing. */
 export type Shot = (t: number, position: THREE.Vector3, target: THREE.Vector3) => number | void;
@@ -163,7 +166,9 @@ export class CameraRig {
   }
 
   private floor(x: number, z: number): number {
-    return Math.max(this.world.heightAt(x, z), this.state.tide);
+    const { state } = this;
+    const ground = this.world.heightAt(x, z);
+    return ground > state.tide ? ground : Math.max(ground, state.tide + swellAt(x, z, state.tide - ground, state, swell).height);
   }
 
   private follow(dt: number, input: Input): number {

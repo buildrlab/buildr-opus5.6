@@ -614,7 +614,7 @@ class CallOut implements Sport {
     let back = 8.2;
     let up = 3.4;
     let wide = 58;
-    this.look.set(p.x + Math.sin(yaw) * 5, state.tide + 1.5, p.z + Math.cos(yaw) * 5);
+    this.look.set(p.x + Math.sin(yaw) * 5, state.tide + 1.5 + (p.y - state.tide) * 0.55, p.z + Math.cos(yaw) * 5);
     if (this.phase === 'call') {
       // Over her shoulder, up at the flare.
       const k = 1 - smooth(clamp((this.t - 4) / 2.2));
@@ -629,10 +629,12 @@ class CallOut implements Sport {
     back -= 0.8 * this.close;
     if (this.ctx.camera.aspect < 1) back *= 1.2;
     position.set(p.x - Math.sin(yaw) * back, 0, p.z - Math.cos(yaw) * back);
-    // It rides the sea a little behind the boat.
+    // It rides the sea a little behind the boat, and never goes under a crest.
     position.y = Math.max(state.tide + up + (p.y - state.tide) * 0.6, world.heightAt(position.x, position.z) + 1.2);
     this.eye.lerp(position, this.fresh ? 1 : 1 - Math.exp(-5 * dt));
     this.fresh = false;
+    const { x, z } = this.eye;
+    this.eye.y = Math.max(this.eye.y, state.tide + swellAt(x, z, state.tide - world.heightAt(x, z), state, swell).height + 1.1);
     position.copy(this.eye);
     target.copy(this.look);
     return wide;

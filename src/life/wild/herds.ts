@@ -1,5 +1,6 @@
 /** What the sheep, seals, hares, dolphins and whales do all day. */
 import * as THREE from 'three';
+import { seaAt } from '../../core/swell';
 import type { Rng } from '../../core/rng';
 import type { Ctx, GameState, World } from '../../core/types';
 import { PELTS } from './pelts';
@@ -569,7 +570,7 @@ export class Seals extends Herd {
       s.p.z += cos * speed * dt;
       y = this.world.heightAt(s.p.x, s.p.z);
       const swim = s.state === 'swim' || afloat;
-      const floatY = st.tide - 0.3 - s.under * 0.7 + Math.sin(this.time * 1.5 + i) * 0.05;
+      const floatY = (swim ? seaAt(this.world, s.p.x, s.p.z, st) : st.tide) - 0.3 - s.under * 0.7 + Math.sin(this.time * 1.5 + i) * 0.05;
       s.p.y = damp(s.p.y, swim ? Math.max(floatY, y) : y, swim ? 5 : 14, dt);
       const f = this.world.heightAt(s.p.x + sin * 0.6, s.p.z + cos * 0.6);
       const b = this.world.heightAt(s.p.x - sin * 0.6, s.p.z - cos * 0.6);
@@ -819,6 +820,7 @@ export class Dolphins extends Herd {
   private p = new THREE.Vector3();
   constructor(
     ctx: Ctx,
+    private world: World,
     pools: THREE.Vector3[],
     rng: Rng,
     private spray: Spray,
@@ -841,12 +843,13 @@ export class Dolphins extends Herd {
       const beat = (t / 2.1) % 2;
       const up = beat < 1 ? 4 * beat * (1 - beat) : -4 * (beat - 1) * (2 - beat);
       const slope = beat < 1 ? 1 - 2 * beat : -(1 - 2 * (beat - 1));
-      const y = st.tide - 0.35 + (up > 0 ? up * 2.0 : up * 1.5);
-      this.p.set(c.x + Math.sin(a) * (R + d.side), y, c.z + Math.cos(a) * (R + d.side));
-      const over = y > st.tide - 0.1;
+      this.p.set(c.x + Math.sin(a) * (R + d.side), 0, c.z + Math.cos(a) * (R + d.side));
+      const sea = seaAt(this.world, this.p.x, this.p.z, st);
+      this.p.y = sea - 0.35 + (up > 0 ? up * 2.0 : up * 1.5);
+      const over = this.p.y > sea - 0.1;
       if (over !== d.was) {
         d.was = over;
-        if (this.p.distanceTo(this.ctx.camera.position) < 260) this.spray.splash(this.p, st.tide, over ? 1.1 : 1.6);
+        if (this.p.distanceTo(this.ctx.camera.position) < 260) this.spray.splash(this.p, sea, over ? 1.1 : 1.6);
         if (over && i % 5 === 0) this.call(4, this.p, 220, 8, 20);
       }
       const pitch = Math.atan2(slope * 7.6, 6.2);

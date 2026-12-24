@@ -1,6 +1,7 @@
 /** Company for a small boat: dolphins at the bow, seals that come up to look, and a basking shark. */
 import * as THREE from 'three';
 import type { Rng } from '../../core/rng';
+import { seaAt } from '../../core/swell';
 import type { Afloat, Ctx, GameState, World } from '../../core/types';
 import { clamp, damp, smooth, wrapAngle } from '../rig';
 import type { BoneDef } from '../rig';
@@ -10,6 +11,8 @@ import type { Spray } from './spray';
 
 const v = new THREE.Vector3();
 const TAU = Math.PI * 2;
+/** In more wind than this they keep below, and out of the way of anybody who is busy. */
+const ROUGH = 0.5;
 /** Height of the water near the boat. */
 const level = { value: 0 };
 
@@ -72,7 +75,7 @@ export class BowRiders extends Herd {
     level.value = boat ? boat.position.y : st.tide;
     const deep = boat !== null && this.world.heightAt(boat.position.x, boat.position.z) < st.tide - 2.2;
     if (!this.here) {
-      this.wait -= boat && deep && boat.speed > 0.7 ? dt : 0;
+      this.wait -= boat && deep && boat.speed > 0.7 && st.storm < ROUGH ? dt : 0;
       if (!boat || this.wait > 0) return;
       // Out of the deep behind her, on the quarter.
       this.here = true;
@@ -86,6 +89,7 @@ export class BowRiders extends Herd {
       this.ctx.events.emit('wildlife:call', { kind: 'dolphin', position: this.pod[0].p });
     }
     this.stay -= dt;
+    if (st.storm > ROUGH) this.stay = Math.min(this.stay, 0);
     const going = this.stay < 0 || !boat || !deep;
     let left = 0;
     for (let i = 0; i < this.pod.length; i++) {
@@ -120,13 +124,14 @@ export class BowRiders extends Herd {
       const slope = b < 0.72 ? Math.cos((b / 0.72) * Math.PI) * 1.8 : -Math.cos(((b - 0.72) / 1.28) * Math.PI);
       const high = 0.25 + 0.95 * smooth(3, 7, speed);
       const sink = going ? smooth(0, -5, this.stay) * 3 : 0;
-      d.p.y = st.tide - 0.32 + (up > 0 ? up * high : up * 0.75) - sink;
-      const over = d.p.y > st.tide - 0.14;
+      const sea = seaAt(this.world, d.p.x, d.p.z, st);
+      d.p.y = sea - 0.32 + (up > 0 ? up * high : up * 0.75) - sink;
+      const over = d.p.y > sea - 0.14;
       if (over !== d.was) {
         d.was = over;
-        this.spray.splash(d.p, st.tide, over ? 0.45 : 0.7);
+        this.spray.splash(d.p, sea, over ? 0.45 : 0.7);
         if (over)
-          this.spray.puff(d.p.x + Math.sin(d.yaw) * 0.35, st.tide + 0.35, d.p.z + Math.cos(d.yaw) * 0.35, 0, 1.6, 0, 0.22, 0.6, 0.35);
+          this.spray.puff(d.p.x + Math.sin(d.yaw) * 0.35, sea + 0.35, d.p.z + Math.cos(d.yaw) * 0.35, 0, 1.6, 0, 0.22, 0.6, 0.35);
       }
       const pitch = Math.atan2(slope * (up > 0 ? high : 0.75) * 1.5, Math.max(2.5, speed));
       const beat = this.time * (5 + speed * 0.5) + i;
@@ -174,7 +179,7 @@ export class Peepers extends Herd {
       const s = this.all[i];
       s.t -= dt;
       if (s.for === 0) {
-        if (s.t > 0 || !boat) continue;
+        if (s.t > 0 || !boat || st.storm > ROUGH) continue;
         // Off to one side and a bit ahead, where she and the dog will both see it.
         const a = boat.yaw + (this.rng() < 0.5 ? 1 : -1) * (0.5 + this.rng() * 1.3);
         const r = 9 + this.rng() * 9;
@@ -197,7 +202,7 @@ export class Peepers extends Herd {
           s.yaw + wrapAngle(Math.atan2(boat.position.x - s.p.x, boat.position.z - s.p.z) - s.yaw) * (1 - Math.exp(-2 * dt)),
         );
       // Upright in the water like a bottle, chin level.
-      s.p.y = st.tide - 0.62 - (1 - s.up) * 1.1 + 0.05 * Math.sin(this.time * 1.4 + i * 2);
+      s.p.y = seaAt(this.world, s.p.x, s.p.z, st) - 0.62 - (1 - s.up) * 1.1 + 0.05 * Math.sin(this.time * 1.4 + i * 2);
       rot.fill(0);
       const pitch = -(0.35 + 0.75 * s.up);
       rot[B.head] = 0.85 * s.up;
@@ -288,7 +293,7 @@ export class Shark extends Herd {
     const boat = st.player.boat ?? null;
     const floor = (x: number, z: number) => this.world.heightAt(x, z);
     if (!this.here) {
-      if (!boat) return;
+      if (!boat || st.storm > ROUGH) return;
       this.wait -= dt;
       if (this.wait > 0) return;
       this.wait = 2;
@@ -353,13 +358,14 @@ export class Shark extends Herd {
     rot[B.jaw] = 0.62 * smooth(0.2, 0.8, Math.sin(this.time * 0.22) * 0.5 + 0.7);
     rot[B.finL + 2] = 0.05 * Math.sin(this.time * 0.9);
     rot[B.finR + 2] = -rot[B.finL + 2];
-    this.p.y = st.tide + this.y;
+    const sea = seaAt(this.world, this.p.x, this.p.z, st);
+    this.p.y = sea + this.y;
     const pitch = clamp((want - this.y) * 0.12, -0.3, 0.2);
     this.crowd.add(this.p, this.yaw, pitch, 0.04 * Math.sin(this.time * 0.4), 1);
     if (this.y > -1.1 && (this.wake -= dt) < 0) {
       this.wake = 0.28;
-      this.spray.puff(this.p.x - s * 0.5, st.tide + 0.04, this.p.z - c * 0.5, -s * 0.2, 0.02, -c * 0.2, 0.4, 2.2, 0.22, true);
-      this.spray.puff(this.p.x - s * 3.9, st.tide + 0.04, this.p.z - c * 3.9, 0, 0.02, 0, 0.35, 1.8, 0.2, true);
+      this.spray.puff(this.p.x - s * 0.5, sea + 0.04, this.p.z - c * 0.5, -s * 0.2, 0.02, -c * 0.2, 0.4, 2.2, 0.22, true);
+      this.spray.puff(this.p.x - s * 3.9, sea + 0.04, this.p.z - c * 3.9, 0, 0.02, 0, 0.35, 1.8, 0.2, true);
     }
     if (this.y > -3) tell(this.notice, this.p, st);
   }

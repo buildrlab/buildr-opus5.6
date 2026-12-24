@@ -164,3 +164,6 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 158 | A first go at handball or the long puck was mostly misses. | Your first three hits are helped, and then it's up to you. |
 | 159 | At its hardest three-a-side beat even a good player, and a hurling match might never finish. | A sensible player can win at the hardest, and a careless one at the easiest. |
 | 160 | The crowd at the pitch looked straight ahead whatever happened. | Heads follow the ball while it's in the air. |
+| 161 | The sea rescue is set in a gale, but the sea was nearly flat. | Waves over four metres from trough to crest, breaking white, that ease off as you near the pier. |
+| 162 | The boat and the camera didn't belong to those waves. | She climbs each face, tips over the top and runs down the back, and the camera stays above the crests. |
+| 163 | Dolphins, seals and patches of foam sat on a flat sea and hung in the air. | They ride the same waves you do, and the dolphins stay away in a storm. |

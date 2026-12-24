@@ -5,13 +5,34 @@ import { GRAIN } from './grain';
 import { LANDTEX, type LandTextures } from './land';
 import { STIR, stirs } from './cave';
 import { CLOUDMAP, type CloudMap } from './clouds';
+import { DEEP, LEAN, lee, RISE, ROLLERS, SHARP } from '../core/swell';
+
+const f = (v: number) => v.toFixed(5);
+/** the lee of the sea cave: x, z, near, far */
+const uLee = { value: new THREE.Vector4() };
+
+/** The long waves of a gale, the same sums as swellAt in core/swell.ts, so that boats ride on what is drawn. */
+export const ROLLING = /* glsl */ `
+uniform vec4 uLee;
+float skOpen(vec2 p) { return smoothstep(uLee.z, uLee.w, distance(p, uLee.xy)); }
+/** how much of the gale's sea there is here, 0..1 */
+float skRough(vec2 p, float depth) { return aStorm > ${f(RISE[0])} ? smoothstep(${f(RISE[0])}, ${f(RISE[1])}, aStorm) * skOpen(p) * smoothstep(${f(DEEP[0])}, ${f(DEEP[1])}, depth) : 0.0; }
+/** x height, yz slope, w how near this is to breaking: 1 at the top of the highest. fine: metres between samples, so that waves too short for them fade */
+vec4 skRollers(vec2 p, float fine) {
+  vec4 o = vec4(0.0); float at, s2, c2, a;
+${ROLLERS.map((r) => { const k = 6.2832 / r.length; return `  at = dot(p, vec2(${f(r.x)}, ${f(r.z)})) * ${f(k)} - ${f(Math.sqrt(9.8 * k) * 0.82)} * aTime + ${f(r.start)}; s2 = sin(2.0 * at); c2 = cos(2.0 * at); a = ${f(r.high)} * smoothstep(fine * 1.6, fine * 4.0, ${f(r.length)});
+  o.x += a * (sin(at) - ${f(SHARP)} * c2 - ${f(LEAN)} * s2); o.yz += vec2(${f(r.x)}, ${f(r.z)}) * a * ${f(k)} * (cos(at) + ${f(2 * SHARP)} * s2 - ${f(2 * LEAN)} * c2);`; }).join('\n')}
+  o.w = o.x / ${f(ROLLERS.reduce((n, r) => n + r.high, 0) * (1 + SHARP))};
+  return o;
+}
+`;
 
 const WAVES = /* glsl */ `
 const int NW = 6;
 /** Rolling swell. xyz offset, and the slope for the normal. size fades waves too short for the mesh. */
 vec3 skSwell(vec2 p, float mesh, float depth, out vec2 slope, out float crest) {
   vec3 o = vec3(0.0); slope = vec2(0.0); crest = 0.0;
-  float st = aStorm, amp = mix(0.13, 0.86, st * st * 0.75 + st * 0.25);
+  float st = aStorm, open = st > 0.0 ? skOpen(p) : 1.0, amp = 0.13 + 0.73 * (st * st * 0.75 + st * 0.25) * open - 0.3 * smoothstep(${f(RISE[0])}, ${f(RISE[1])}, st) * open;
   float len = 58.0, ang = 0.0, shore = smoothstep(-0.3, 9.0, depth);
   vec2 wd = normalize(aWindDir + 1e-3);
   for (int i = 0; i < NW; i++) {
@@ -26,6 +47,7 @@ vec3 skSwell(vec2 p, float mesh, float depth, out vec2 slope, out float crest) {
     crest += s * A * k;
     len *= 0.64; ang = -ang + (ang > 0.0 ? -0.35 : 0.55) ;
   }
+  { float g = skRough(p, depth); if (g > 0.0) o.y += g * skRollers(p, mesh).x; } // their slope is worked out for each pixel
   return o;
 }
 `;
@@ -34,9 +56,10 @@ const vert = /* glsl */ `
 ${ATM}
 uniform vec2 uCentre;
 attribute float aMesh;
-varying vec3 vP; varying vec2 vSlope; varying float vCrest; varying float vMesh;
+varying vec3 vP; varying vec2 vSlope; varying float vCrest; varying float vMesh; varying vec2 vAt;
 ${LANDTEX}
 ${LAND}
+${ROLLING}
 ${WAVES}
 void main() {
   vec2 xz = position.xz + uCentre;
@@ -45,7 +68,7 @@ void main() {
   if (aCaveOn.y > 0.5) { vec2 q = skCaveUW(xz); if (q.x > -2.0 && q.x < 44.0 && abs(q.y) < 14.0) bed = min(bed, skCaveBed(q)); } // under the cliff
   vec3 o = skSwell(xz, aMesh, aTide - bed, vSlope, vCrest);
   vP = vec3(xz.x + o.x, aTide + o.y, xz.y + o.z);
-  vMesh = aMesh;
+  vMesh = aMesh; vAt = xz;
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
 }`;
 
@@ -58,7 +81,8 @@ ${CLOUDMAP}
 ${STIR}
 ${GRAIN}
 ${RINGS}
-varying vec3 vP; varying vec2 vSlope; varying float vCrest; varying float vMesh;
+${ROLLING}
+varying vec3 vP; varying vec2 vSlope; varying float vCrest; varying float vMesh; varying vec2 vAt;
 void main() {
   vec3 v = vP - cameraPosition;
   float L = length(v);
@@ -81,26 +105,36 @@ void main() {
   vec4 r1 = texture2D(tNoise, a1), r2 = texture2D(tNoise, a2);
   vec4 r1x = texture2D(tNoise, a1 + vec2(0.012, 0.0)), r1z = texture2D(tNoise, a1 + vec2(0.0, 0.012));
   vec2 rip = vec2(r1x.r - r1.r, r1z.r - r1.r) * 5.0 + (vec2(r2.r, r2.a) - 0.5) * 0.5 * near;
-  float chop = mix(0.16, 0.42, aStorm), close = smoothstep(46.0, 6.0, L);
+  float gale = skRough(vAt, depth); vec4 big = vec4(0.0);
+  if (gale > 0.0) big = skRollers(vAt, min(L * L * 0.0009 / max(cameraPosition.y - vP.y, 1.0), L * 0.012)) * gale;
+  float chop = mix(0.10, 0.34, aStorm), close = smoothstep(90.0, 20.0, L);
+  vec2 small = vec2(0.0);
   if (close > 0.0) { // small wind ripples running over the swell, and rings when it rains
-    vec2 s1 = q * 0.31 - wd * aTime * 0.075, s2 = q.yx * 0.83 + vec2(wd.y, wd.x) * aTime * -0.13;
-    rip += (vec2(texture2D(tNoise, s1, 0.6).g, texture2D(tNoise, s1 + 0.43, 0.6).g) - 0.5) * 0.85 * close + (vec2(texture2D(tNoise, s2, 0.8).g, texture2D(tNoise, s2 + 0.57, 0.8).g) - 0.5) * 0.45 * smoothstep(16.0, 3.0, L);
-    float wetAir = max(aStorm * 0.9, aRain); if (wetAir > 0.05) rip += skRings(q) * 3.2 * wetAir * smoothstep(26.0, 5.0, L);
+    // four trains of them, each a smooth ridge, bent by the slower noise so that none runs straight
+    vec2 bend = (r1.rg - 0.5) * 5.0 + (vec2(r2.r, r2.b) - 0.5) * 1.6; float puff = 0.35 + 1.1 * smoothstep(0.36, 0.64, r1.b), px = L * 0.0016 / max(0.10, -v.y);
+    vec4 kk = vec4(3.1, 5.3, 9.1, 15.0), ph = vec4(dot(q, wd), dot(q, vec2(wd.x * 0.87 - wd.y * 0.5, wd.y * 0.87 + wd.x * 0.5)), dot(q, vec2(wd.x * 0.80 + wd.y * 0.6, wd.y * 0.80 - wd.x * 0.6)), dot(q, vec2(wd.x * 0.97 - wd.y * 0.26, wd.y * 0.97 + wd.x * 0.26))) * kk
+      + (bend.x + bend.y * vec4(1.0, -0.8, 0.7, -1.0)) * vec4(0.8, 1.1, 1.5, 2.1) - sqrt(kk * 9.8) * aTime;
+    vec4 st4 = cos(ph) * vec4(0.060, 0.058, 0.052, 0.045) * smoothstep(vec4(1.0), vec4(0.25), kk * px * 0.5) * puff * (1.0 + 0.9 * aStorm);
+    small = wd * (st4.x + 0.97 * st4.w) + vec2(wd.x * 0.87 - wd.y * 0.5, wd.y * 0.87 + wd.x * 0.5) * st4.y + vec2(wd.x * 0.80 + wd.y * 0.6, wd.y * 0.80 - wd.x * 0.6) * st4.z;
+    float wetAir = max(aStorm * 0.9, aRain); if (wetAir > 0.05) rip += skRings(q) * mix(2.4, 1.1, gale) * wetAir * smoothstep(26.0, 5.0, L);
   }
-  vec3 n = normalize(vec3(-vSlope.x - rip.x * chop, 1.0, -vSlope.y - rip.y * chop));
+  vec2 lean = vSlope + big.yz + small * close;
+  vec3 n = normalize(vec3(-lean.x - rip.x * chop, 1.0, -lean.y - rip.y * chop));
 
   // colour of the water itself, laid down in painted steps
   float dn = depth + (r1.b - 0.5) * 1.6;
   vec3 shallow = mix(vec3(0.112, 0.218, 0.176), vec3(0.120, 0.205, 0.185), aStorm);
   vec3 mid = mix(vec3(0.028, 0.128, 0.132), vec3(0.050, 0.108, 0.110), aStorm);
   vec3 deep = mix(vec3(0.010, 0.058, 0.086), vec3(0.018, 0.045, 0.053), aStorm);
+  { float g = smoothstep(0.4, 0.8, aStorm); shallow = mix(shallow, vec3(0.085, 0.120, 0.112), g); mid = mix(mid, vec3(0.034, 0.060, 0.062), g); }
   vec3 body = mix(shallow, mid, smoothstep(0.6, 4.6, dn));
   body = mix(body, deep, smoothstep(4.0, 17.0, dn));
   float sun = skSunAt(vP);
   vec3 light = aAmbSky * 0.62 + aSunCol * sun * (0.16 + 0.30 * max(aSunDir.y, 0.0));
   vec3 c = body * light;
+  c *= 1.0 - 0.45 * gale * smoothstep(0.15, -0.75, big.w); // the troughs lie in the shade of the waves on either side
   // light through the back of a wave
-  float thin = clamp(vCrest * 1.6 + 0.15, 0.0, 1.0) * pow(max(dot(v, aSunDir) * 0.5 + 0.5, 0.0), 3.0);
+  float thin = clamp(vCrest * 1.6 + 0.15 + max(big.w, 0.0) * 0.9, 0.0, 1.0) * pow(max(dot(v, aSunDir) * 0.5 + 0.5, 0.0), 3.0);
   c += vec3(0.05, 0.34, 0.27) * thin * aSunCol * sun * 0.35;
 
   // sky on the surface
@@ -118,11 +152,21 @@ void main() {
     cl *= mix(0.62, 0.45, smoothstep(20.0, 300.0, L)); sky = sky * (1.0 - cl.a) + cl.rgb; }
   c = mix(c, sky, fr);
 
-  // the sun's (or moon's) road: broken into brush dabs
+  // the sun's (or moon's) road: a soft sheen, and on it the glint of every ripple that happens to face the right way
   float sp = max(dot(r, aSunDir), 0.0);
-  float dab = texture2D(tNoise, q * vec2(0.10, 0.10) + wd * aTime * 0.03).a * 0.6 + r2.g * 0.4;
-  float road = pow(sp, 90.0) * 1.1 + pow(sp, 14.0) * smoothstep(0.55, 0.68, dab) * 0.55;
-  c += aSunCol * sun * road * (0.55 + 1.6 * smoothstep(0.52, 0.66, dab));
+  float dab = r2.g;
+  float road = pow(sp, 10.0) * 0.10 + pow(sp, 60.0) * 0.35 + pow(sp, 520.0) * 4.5 * smoothstep(120.0, 20.0, L);
+  if (sp > 0.55) { // each a point in a drifting cell, smaller than a hand near to, drawn out and run together far off
+    float far = smoothstep(12.0, 160.0, L); 
+    float cell = exp2(ceil(log2(max(0.075, L * 0.0042))));
+    for (int k = 0; k < 2; k++) {
+      vec2 g = q / (cell * (k == 0 ? 1.0 : 0.62)) + small * 2.0 + float(k) * 3.7, gi = floor(g); float hh = fract(sin(dot(gi, vec2(127.1, 311.7))) * 43758.5);
+      vec2 o = vec2(hh, fract(hh * 57.3)) * 0.5 + 0.25, e = fract(g) - o;
+      float wink = pow(0.5 + 0.5 * sin(aTime * (2.0 + 3.0 * fract(hh * 13.7)) + hh * 60.0), 6.0);
+      road += wink * smoothstep(0.30, 0.0, length(e * vec2(1.0, 1.0))) * smoothstep(0.80 - 0.10 * far, 0.995, sp + 0.10 * (hh - 0.5)) * 3.2 * step(0.48, fract(hh * 7.9));
+    }
+  }
+  c += aSunCol * sun * road * (1.0 - 0.88 * smoothstep(0.35, 0.8, aStorm)); // a gale's cloud lets no such light through
 
   // foam: lace at the edge, lines rolling in, whitecaps in the wind
   float lace = texture2D(tNoise, q * 0.12 + r1.ra * 0.12).g, fine = texture2D(tNoise, q * 0.41 - wd * aTime * 0.01).g;
@@ -150,7 +194,14 @@ void main() {
   float back = fract(roll / 6.28318), run = smoothstep(3.4 + aStorm * 6.0, 0.5, depth) * smoothstep(0.36, 0.58, texture2D(tNoise, q * 0.021 + 0.4).r + 0.12 * aStorm + 0.10);
   float front = smoothstep(0.0, 0.03, back) * smoothstep(0.13, 0.04, back) * run, trail = smoothstep(0.02, 0.08, back) * smoothstep(0.75, 0.10, back) * run;
   float cap = smoothstep(mix(0.62, 0.20, aStorm), mix(0.95, 0.62, aStorm), vCrest + (lace - 0.5) * 0.7) * smoothstep(0.05, 0.5, aStorm + 0.12);
-  float streak = smoothstep(0.62, 0.80, texture2D(tNoise, vec2(dot(q, wd) * 0.006, dot(q, vec2(-wd.y, wd.x)) * 0.05) + aTime * 0.004).b) * aStorm * 0.5;
+  if (gale > 0.0) { // the highest crests topple: white along the lip, and down the back a trail of lace
+    float tip = big.w + (texture2D(tNoise, q * 0.019 - wd * aTime * 0.02).r - 0.5) * 0.9 + (lace - 0.5) * 0.30, down = dot(big.yz, vec2(0.985, 0.17));
+    cap = max(cap * (1.0 - 0.6 * gale), gale * max(smoothstep(0.26, 0.60, tip + 0.25 * (froth - 0.5)) * (0.55 + 0.45 * smoothstep(0.04, -0.08, down)), 0.75 * smoothstep(-0.15, 0.40, tip) * smoothstep(-0.02, 0.09, down) * max(vein, smoothstep(0.52, 0.72, froth))));
+  }
+  // long threads of spume drawn out down the wind, broken and wandering
+  float streak = 0.0;
+  if (aStorm > 0.3) { vec2 along = vec2(dot(q, wd), dot(q, vec2(-wd.y, wd.x)) + (r1.g - 0.5) * 7.0 + (lace - 0.5) * 2.0);
+    streak = smoothstep(0.075, 0.0, abs(texture2D(tNoise, along * vec2(0.008, 0.055)).g - 0.5)) * smoothstep(0.42, 0.62, fine * 0.6 + r2.g * 0.4) * smoothstep(0.3, 0.9, aStorm) * 0.55; }
   float foam = max(edge * max(vein * 0.8, smoothstep(0.44, 0.78, froth + (net - 0.35) * 0.30 + edge * 0.26)), max(front * smoothstep(0.38, 0.60, froth + front * 0.10) * 0.85, trail * vein * 0.75));
   foam = max(foam, max(slam * smoothstep(0.75, 0.25, 1.0 - froth) * smoothstep(0.25, 0.7, slam), slam * vein * 0.9));
   foam = max(foam, max(cap * smoothstep(0.35, 0.75, web + cap * 0.3), streak * web));
@@ -198,8 +249,48 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+/** Spindrift: where the highest crests are, the wind tears smoke off them. Each puff picks a crest, runs with it a second or two and is gone. */
+const sprayV = /* glsl */ `
+${ATM}
+${LANDTEX}
+${ROLLING}
+attribute vec4 aSeed; varying vec2 vQ; varying float vA, vS;
+void main() {
+  float per = 1.5 + aSeed.z * 1.1, cyc = aTime / per + aSeed.w * 9.0, n = floor(cyc), k = fract(cyc);
+  vec2 h = fract(sin(vec2(n * 12.98 + aSeed.x * 91.0, n * 78.23 + aSeed.y * 57.0)) * 43758.5453);
+  vec3 look = -vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
+  float t0 = aTime - k * per; vec2 dir = vec2(${f(ROLLERS[0].x)}, ${f(ROLLERS[0].z)}), wd = normalize(aWindDir + 1e-3);
+  vec2 xz = cameraPosition.xz + look.xz * 62.0 + (h - 0.5) * 170.0;
+  // slide it on to the lip of the nearest long wave, as that stood when the puff began, and let it run on with the wave
+  float kk = ${f(6.2832 / ROLLERS[0].length)}, w0 = ${f(Math.sqrt(9.8 * 6.2832 / ROLLERS[0].length) * 0.82)};
+  float at = dot(xz, dir) * kk - w0 * t0 + ${f(ROLLERS[0].start)}, off = mod(1.95 - at + 3.14159, 6.28318) - 3.14159;
+  xz += dir * (off / kk + k * per * w0 / kk);
+  vec2 e = abs(xz) - 760.0; float bed = max(e.x, e.y) > 0.0 ? -42.0 : skHeight(xz), g = skRough(xz, aTide - bed);
+  vec4 r = g > 0.0 ? skRollers(xz, 0.0) : vec4(0.0);
+  float d = distance(xz, cameraPosition.xz);
+  vA = g * smoothstep(0.30, 0.65, r.w) * smoothstep(0.0, 0.18, k) * smoothstep(1.0, 0.35, k) * smoothstep(3.0, 9.0, d) * smoothstep(150.0, 80.0, d);
+  vQ = position.xy * 2.0; vS = aSeed.x * 7.0 + n;
+  float size = 1.3 + 2.8 * k + aSeed.y;
+  vec3 p = vec3(xz.x, aTide + g * r.x + 0.25 + 0.5 * k, xz.y) + vec3(wd.x, 0.05, wd.y) * k * (2.5 + 3.0 * aSeed.x);
+  vec3 run = normalize(vec3(wd.x, 0.10, wd.y)), side = vec3(0.0, 1.0, 0.0);
+  p += run * position.x * size * 1.9 + side * position.y * size * 0.55 + vec3(-wd.y, 0.0, wd.x) * (position.x * 0.3 + position.y * 0.5) * size;
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, step(0.002, vA));
+}`;
+const sprayF = /* glsl */ `
+${ATM}
+uniform sampler2D tNoise;
+varying vec2 vQ; varying float vA, vS;
+void main() {
+  float n = texture2D(tNoise, vQ * vec2(0.05, 0.13) + vS * 0.37 - vec2(aTime * 0.05, 0.0)).g * 0.6 + texture2D(tNoise, vQ * vec2(0.13, 0.31) + vS).g * 0.4;
+  float a = vA * smoothstep(1.0, 0.15, length(vQ * vec2(1.0, 0.95))) * smoothstep(0.32, 0.72, n) * 0.55;
+  gl_FragColor = vec4(aAmbSky * 0.80 + aSunCol * 0.14 + aHorizon * 0.18 + vec3(0.6, 0.75, 1.0) * aFlash * 0.4, a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
 export class Sea {
   readonly object: THREE.Mesh;
+  private spray: THREE.Mesh;
   private centre = { value: new THREE.Vector2() };
   constructor(tex: LandTextures, clouds: CloudMap['uniforms'], quality: 'low' | 'medium' | 'high') {
     // rings that widen with distance, always centred on the camera
@@ -228,14 +319,25 @@ export class Sea {
     g.setAttribute('aMesh', new THREE.Float32BufferAttribute(mesh, 1));
     g.setIndex(idx);
     const m = new THREE.ShaderMaterial({
-      uniforms: { ...shared, ...tex, ...clouds, ...stirs, uCentre: this.centre },
+      uniforms: { ...shared, ...tex, ...clouds, ...stirs, uCentre: this.centre, uLee },
       vertexShader: vert, fragmentShader: frag({ low: 2, medium: 3, high: 5 }[quality]), transparent: true, side: THREE.DoubleSide,
     });
     this.object = new THREE.Mesh(g, m);
     this.object.frustumCulled = false;
     this.object.renderOrder = 10;
     this.object.name = 'sea';
+    const count = { low: 40, medium: 90, high: 170 }[quality], plane = new THREE.PlaneGeometry(1, 1), sg = new THREE.InstancedBufferGeometry(), seeds = new Float32Array(count * 4);
+    sg.setAttribute('position', plane.getAttribute('position')); sg.setIndex(plane.getIndex());
+    // an even scatter without a dice throw: each number steps round by a share of the whole that never repeats
+    for (let i = 0; i < count; i++) [0.7549, 0.5698, 0.8192, 0.6711].forEach((s, k) => { seeds[i * 4 + k] = ((i + 1) * s) % 1; });
+    sg.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 4)); sg.instanceCount = count;
+    this.spray = new THREE.Mesh(sg, new THREE.ShaderMaterial({ uniforms: { ...shared, ...tex, uLee }, vertexShader: sprayV, fragmentShader: sprayF, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    this.spray.frustumCulled = false; this.spray.renderOrder = 12; this.spray.visible = false; this.spray.name = 'spindrift';
+    this.object.add(this.spray);
   }
-  update(cam: THREE.Vector3) { this.centre.value.set(Math.round(cam.x * 2) / 2, Math.round(cam.z * 2) / 2); }
-  dispose() { this.object.geometry.dispose(); (this.object.material as THREE.Material).dispose(); }
+  update(cam: THREE.Vector3, storm: number) {
+    this.spray.visible = storm > 0.45;
+    uLee.value.set(lee.x, lee.z, lee.near, lee.far);
+    this.centre.value.set(Math.round(cam.x * 2) / 2, Math.round(cam.z * 2) / 2); }
+  dispose() { this.spray.geometry.dispose(); (this.spray.material as THREE.Material).dispose(); this.object.geometry.dispose(); (this.object.material as THREE.Material).dispose(); }
 }

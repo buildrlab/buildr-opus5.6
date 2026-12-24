@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { Biome, Ctx, GameState, World } from '../../core/types';
 import type { Rng } from '../../core/rng';
+import { seaAt } from '../../core/swell';
 import type { DogBrain } from '../dog/brain';
 import { Raids } from './raids';
 import { Otters } from './otters';
@@ -158,7 +159,7 @@ export class Wild {
     banks.sort((a, b) => a.at.distanceTo(beach) - b.at.distanceTo(beach));
     this.otters = new Otters(ctx, world, banks[0], ctx.rng('otters'), this.spray);
     this.hares = new Hares(ctx, world, this.spots(rng, moor, 14, 220, Math.round(14 * k), ['meadow', 'moor']), ctx.rng('hares'));
-    this.dolphins = new Dolphins(ctx, this.deep(S.lighthouses[3].position, 2, 45, 6), ctx.rng('dolphins'), this.spray);
+    this.dolphins = new Dolphins(ctx, world, this.deep(S.lighthouses[3].position, 2, 45, 6), ctx.rng('dolphins'), this.spray);
     this.whales = new Whales(ctx, this.deep(S.lighthouses[4].position, 5, 90, 10), ctx.rng('whales'), this.spray);
     this.bow = new BowRiders(ctx, world, ctx.rng('bow'), this.spray, this.notice);
     this.peepers = new Peepers(ctx, world, ctx.rng('peepers'), this.notice);
@@ -302,6 +303,7 @@ export class Wild {
     mind.seaFar = this.notice.far;
   }
 
+  private waves: ((x: number, z: number) => number) | null = null;
   update(dt: number, st: GameState, mind: DogBrain) {
     this.afloat(dt, st, mind);
     Flock.warm(this.world.sites.lighthouses[4].lamp, Math.min(1, st.finale * 1.6) * 1.1);
@@ -345,6 +347,8 @@ export class Wild {
     this.hares.update(dt, st);
     this.dolphins.update(dt, st);
     this.whales.update(dt, st);
+    // In a calm the foam stays where it fell. In a sea it goes up and down with it.
+    this.spray.sea = st.storm > 0.3 ? (this.waves ??= (x, z) => seaAt(this.world, x, z, st)) : null;
     this.spray.update(dt, st.wind.x, st.wind.z);
     // Something for the dog to notice.
     this.noticeT -= dt;

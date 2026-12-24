@@ -21,6 +21,7 @@ import { Tomb } from './tomb';
 import { Climb } from './climb';
 import { Lough } from './lough';
 import { Cave } from './cave';
+import { lee } from '../core/swell';
 import { CAVE, fromCave } from './cavern';
 import { Wilds } from './wilds';
 
@@ -57,6 +58,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   if (s.causeway) Object.assign(sites, { causeway: { ...spot(s.causeway), tip: v3(s.causeway.tip), crag: v3(s.causeway.crag) } });
   if (s.tomb) Object.assign(sites, { tomb: { ...spot(s.tomb), chamber: v3(s.tomb.chamber) } });
   if (s.lough) Object.assign(sites, { lough: { centre: v3(s.lough.centre), radius: s.lough.radius, level: s.lough.level, shore: spot(s.lough.shore), fall: v3(s.lough.fall) } });
+  lee.x = s.cave ? s.cave.mouth.position.x : 1e6; lee.z = s.cave ? s.cave.mouth.position.z : 1e6;
   if (s.cave) Object.assign(sites, { cave: { mouth: spot(s.cave.mouth), middle: v3(s.cave.middle), beach: spot(s.cave.beach), radius: s.cave.radius, level: s.cave.level } });
   shared.tNoise.value = makeNoiseTexture(ctx.rng('world/noise'));
   const atmosphere = new Atmosphere(ctx, sites.lighthouses.map((l) => l.lamp));
@@ -152,7 +154,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       plants.update(state);
       wilds.update();
       strand.update(ctx.camera.position);
-      sea.update(ctx.camera.position);
+      sea.update(ctx.camera.position, state.storm);
       for (let i = 0; i < 5; i++) places.glow.value[i] = atmosphere.lampPower[i];
       for (let i = 0; i < 5; i++) places.home.value[i] = state.lights[sites.lighthouses[i].id].lit;
       places.mend(state.lights[sites.lighthouses[4].id].lit > 0.5);

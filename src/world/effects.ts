@@ -357,13 +357,13 @@ export class Weather {
         vec2 xz = cameraPosition.xz + look.xz * 9.0 + (rnd - 0.5) * 22.0;
         float g = max(max(abs(xz.x), abs(xz.y)) > 750.0 ? -40.0 : skHeight(xz), aTide);
         vec3 p = vec3(xz.x, g + 0.03, xz.y);
-        vA = step(aSeed.w, uRate) * smoothstep(16.0, 6.0, distance(p, cameraPosition));
+        vA = step(aSeed.w, uRate) * smoothstep(16.0, 6.0, distance(p, cameraPosition)) * step(aTide + 0.02, g); // the sea draws its own rings
         vQ = position.xy * 2.0;
         p.xyz += (vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * position.x + vec3(0.0, position.y + 0.5, 0.0) * (1.0 - vT)) * (0.05 + 0.07 * sqrt(vT)); p.y += 0.01;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, step(0.001, vA));
       }`, /* glsl */ `${ATM}\nvarying float vA, vT; varying vec2 vQ;
       void main() {
-        float crown = smoothstep(0.34, 0.0, abs(vQ.y + 0.75 - vQ.x * vQ.x * 1.5)) * smoothstep(1.0, 0.7, abs(vQ.x)) + 0.7 * smoothstep(0.22, 0.0, length(vQ - vec2(0.3 * sin(vA * 40.0), 0.2)));
+        float crown = smoothstep(1.0, 0.0, length(vQ * vec2(1.0, 1.5) + vec2(0.0, 0.5))) * (0.55 + 0.45 * sin(vQ.x * 9.0 + vA * 40.0));
         gl_FragColor = vec4(aHorizon * 1.6 + aAmbSky * 0.3, crown * vA * (1.0 - vT) * (1.0 - vT) * 0.45);
       }`);
     this.rain.renderOrder = 40; this.splash.renderOrder = 39;
