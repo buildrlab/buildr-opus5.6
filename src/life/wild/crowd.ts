@@ -47,6 +47,8 @@ export class Crowd {
   private rest: THREE.Vector3[];
   private geo: THREE.InstancedBufferGeometry;
   private depth: THREE.MeshDepthMaterial;
+  /** Light from a bright sky catching wet edges. */
+  readonly glow = { value: new THREE.Color(0, 0, 0) };
   count = 0;
   private close = 0;
   private frustum = new THREE.Frustum();
@@ -78,6 +80,18 @@ export class Crowd {
     const patch = (sh: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string }) => {
       sh.fragmentShader = steady(sh.fragmentShader);
       sh.uniforms.uBones = { value: this.tex };
+      sh.uniforms.uGlow = this.glow;
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec3 uGlow;')
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+          {
+            float edge = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+            float above = 0.35 + 0.65 * clamp(inverseTransformDirection(normal, viewMatrix).y * 0.5 + 0.5, 0.0, 1.0);
+            totalEmissiveRadiance += uGlow * (diffuseColor.rgb * 0.4 + edge * edge * edge) * above;
+          }`,
+        );
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\n' + head)
         .replace('#include <beginnormal_vertex>', 'mat4 cm = crowdMatrix(); vec3 objectNormal = mat3(cm) * normal;')

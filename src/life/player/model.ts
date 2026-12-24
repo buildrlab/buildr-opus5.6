@@ -266,6 +266,9 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   const skirtRest = skirtShape();
   const cape = new Cloth(CAPE.cols, CAPE.rows, false, capeRest);
   const skirt = new Cloth(SKIRT.cols, SKIRT.rows, true, skirtRest);
+  for (const c of [cape, skirt]) c.carry = 0.8;
+  cape.rise = 0.3;
+  skirt.rise = 0.26;
   clothColours(cape, OIL, OIL_DARK, true);
   clothColours(skirt, OIL, OIL_DARK, false);
   const clothMat = keep(settle(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide })));

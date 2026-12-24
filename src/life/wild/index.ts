@@ -265,7 +265,7 @@ export class Wild {
     this.dolphins.target = st.lit >= 4 ? 1 : 0;
     this.whales.target = st.finale > 0.15 ? 1 : 0;
     const day = st.dayTime % 1;
-    this.spray.light(0.28 + 0.62 * Math.max(0, Math.sin((day - 0.2) * Math.PI * 1.66)) * (day > 0.2 && day < 0.8 ? 1 : 0));
+    this.spray.light(0.28 + 0.62 * Math.max(0, Math.sin((day - 0.2) * Math.PI * 1.66)) * (day > 0.2 && day < 0.8 ? 1 : 0), st.finale);
     this.seals.update(dt, st);
     this.sheep.update(dt, st);
     this.hares.update(dt, st);

@@ -607,6 +607,8 @@ export class Whales extends Herd {
   }
   protected tick(dt: number, st: GameState) {
     const { rot } = this.crowd;
+    // The northern lights on wet skin.
+    this.crowd.glow.value.setRGB(0.12, 0.4, 0.38).multiplyScalar(st.finale);
     const B = this.bone;
     for (let i = 0; i < this.pod.length; i++) {
       const w = this.pod[i];

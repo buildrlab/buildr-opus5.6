@@ -1307,11 +1307,12 @@ export class Game {
           leapt = true;
           this.whales?.breach(0);
         }
-        const a = Math.atan2(whale.x, whale.z) + 0.16 + t * 0.006;
-        const r = Math.hypot(whale.x, whale.z) + 34;
-        position.set(Math.sin(a) * r, 5 + t * 0.25, Math.cos(a) * r);
-        target.copy(whale).setY(15);
-        return 54;
+        // Low on the water and close: near enough to look up at him.
+        const r = Math.hypot(whale.x, whale.z);
+        const a = Math.atan2(whale.x, whale.z) + (15 + t * 0.9) / r;
+        position.set(Math.sin(a) * (r + 30), 2.4 + t * 0.16, Math.cos(a) * (r + 30));
+        target.copy(whale).setY(9);
+        return 56;
       },
       round(46, -7, seaward + 2, 0.05, 7),
       (t, position, target) => {

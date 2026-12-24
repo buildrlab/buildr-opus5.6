@@ -34,6 +34,11 @@ export class Cloth {
   /** Pull towards the hanging shape, 0..1 per step. */
   shape = 0.02;
   floor = -1e9;
+  /** How much of the wearer's own rise and fall the cloth shares, 0..1. The rest is left as flutter. */
+  carry = 0;
+  /** How far the free edge may fly above where it hangs, in metres. */
+  rise = Infinity;
+  private seat = 0;
   /** Hanging shape in world space, refreshed by the owner every frame. */
   readonly goal: Float32Array;
 
@@ -102,6 +107,16 @@ export class Cloth {
       p.set(goal);
       q.set(goal);
       this.fresh = false;
+      this.seat = goal[1];
+    }
+    if (this.carry > 0) {
+      const dy = (goal[1] - this.seat) * this.carry;
+      this.seat = goal[1];
+      for (let i = 0; i < inv.length; i++) {
+        if (inv[i] === 0) continue;
+        p[i * 3 + 1] += dy;
+        q[i * 3 + 1] += dy;
+      }
     }
     this.acc = Math.min(this.acc + dt, 0.05);
     const h = 1 / 60;
@@ -140,10 +155,24 @@ export class Cloth {
         this.relax();
         this.collide();
       }
+      if (this.rise < Infinity) this.settle();
     }
     this.normals();
     this.geometry.attributes.position.needsUpdate = true;
     this.geometry.attributes.normal.needsUpdate = true;
+  }
+
+  /** Keeps a coat from blowing over its wearer's head. */
+  private settle() {
+    const { p, q, goal, inv, cols, rows } = this;
+    for (let i = cols; i < inv.length; i++) {
+      if (inv[i] === 0) continue;
+      const k = i * 3 + 1;
+      const most = goal[k] + (this.rise * Math.floor(i / cols)) / (rows - 1);
+      if (p[k] <= most) continue;
+      p[k] = most;
+      q[k] = most;
+    }
   }
 
   private relax() {
