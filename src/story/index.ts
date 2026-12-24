@@ -219,8 +219,49 @@ export const story: Story = {
     },
   ],
 
+  // What she says when she stops to do something.
+  visits: {
+    well: [
+      [{ text: 'I tied on a thread from my scarf.', hold: 3.3 }, { text: "You don't tell what you asked for. That's the rule.", hold: 4.0 }],
+      [{ text: 'All these rags, and every one of them is somebody hoping.', hold: 4.6 }],
+      [{ text: 'I asked for dry socks.', hold: 2.8 }, { text: 'Start small, Gran said, and see who is listening.', hold: 4.0 }],
+    ],
+    ogham: [
+      [{ text: 'You read it from the ground up, like climbing.', hold: 3.8 }, { text: 'It says: Colmán, son of Brocc.', hold: 3.6 }],
+      [{ text: "It's only a name. Colmán, son of Brocc.", hold: 3.8 }, { text: 'Fifteen hundred years, and nobody has struck him off.', hold: 4.3 }],
+      [{ text: "Colmán, son of Brocc. That's the whole of it.", hold: 3.8 }, { text: 'Somebody wanted him remembered. It worked.', hold: 3.8 }],
+    ],
+    pub: [
+      [{ text: 'I knocked. Nobody.', hold: 2.6 }, { text: "But the fire's lit, and there's a fiddle going somewhere.", hold: 4.3 }],
+      [{ text: 'Céad míle fáilte, it says. A hundred thousand welcomes.', hold: 4.3 }, { text: "I'd have settled for one.", hold: 2.8 }],
+      [{ text: 'I can hear the music.', hold: 2.4 }, { text: "I just can't find anybody making it.", hold: 3.3 }],
+    ],
+    sit: [
+      [{ text: 'Five minutes, I told Bosun.', hold: 2.8 }, { text: 'He has heard about my five minutes.', hold: 3.2 }],
+      [{ text: 'Whisht, now, Bosun. Listen.', hold: 3.0 }],
+      [{ text: "It's a good bench. It knows what it's for.", hold: 3.8 }],
+    ],
+    castle: [
+      [{ text: "This was somebody's whole kingdom.", hold: 3.2 }, { text: "You could throw a ball across it. Bosun would like me to.", hold: 4.3 }],
+      [{ text: 'I stood where the king stood.', hold: 2.8 }, { text: 'He had a lovely view of the rain.', hold: 3.2 }],
+      [{ text: 'I shouted hello.', hold: 2.4 }, { text: 'It shouted back, but slower.', hold: 3.0 }],
+    ],
+    currach: [
+      [{ text: 'A currach. Laths, and canvas, and tar.', hold: 3.5 }, { text: 'The rest of it is nerve.', hold: 2.8 }],
+      [{ text: 'Saint Brendan went to America in one of these, Gran said.', hold: 4.3 }, { text: "I'd say he never got the smell of tar out of his beard.", hold: 4.3 }],
+      [{ text: "I gave it a push. It said no.", hold: 3.3 }],
+    ],
+  },
+
   // Small things she notices on the way. Each is said once, and none of them matters, which is why they are here.
   asides: {
+    album: [
+      [{ text: 'Got you.', hold: 2.0 }, { text: 'Now they will have to believe me.', hold: 3.2 }],
+      [{ text: 'One for the album.', hold: 2.4 }, { text: 'Bosun would like it known he was sitting very still.', hold: 4.3 }],
+    ],
+    albumFull: [
+      [{ text: "That's every one of them.", hold: 2.8 }, { text: 'And only a small bit of my thumb.', hold: 3.2 }],
+    ],
     wreck: [
       [{ text: "There's a lantern hung up in her ribs.", hold: 3.8 }, { text: 'Nobody does that for just any boat.', hold: 3.3 }],
       [{ text: 'In at one end and out at the other.', hold: 3.3 }, { text: 'Boats are meant to be harder to walk through.', hold: 4.3 }],

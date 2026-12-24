@@ -58,9 +58,14 @@ const REST = {
   splay: 0,
   /** On a pony's back. */
   astride: 0,
+  /** On a bench. */
+  sit: 0,
 };
 type Pose = typeof REST;
 const KEYS = Object.keys(REST) as (keyof Pose)[];
+
+/** Height of the hips above the ground on a bench 45 cm high. */
+const SEAT = 0.585;
 
 interface Foot {
   side: 1 | -1;
@@ -286,6 +291,8 @@ export class KeeperMotion {
   private joy = 0;
   /** Holding up the camera, 0..1. */
   private snapW = 0;
+  /** Toes lifted, falling with each beat of the session. Set by the owner. */
+  tap = 0;
 
   /** Where the keeper's attention is: the way ahead, Bosun, or an animal near by. */
   private attend(dt: number, st: GameState, busy: boolean) {
@@ -571,6 +578,20 @@ export class KeeperMotion {
         W.headYaw = 0.3 * Math.sin(this.time * 0.35);
         W.curve = -0.05;
         break;
+      case 'sit':
+        W.sit = 1;
+        W.hook = 1;
+        W.lw = W.rw = 1;
+        W.lx = 0.085;
+        W.ly = 0.7 + 0.004 * breathe;
+        W.lz = 0.29;
+        W.rx = -0.075;
+        W.ry = 0.715 + 0.004 * breathe;
+        W.rz = 0.3;
+        W.curve = 0.1;
+        W.headYaw = 0.5 * Math.sin(this.time * 0.23) + 0.2 * Math.sin(this.time * 0.61);
+        W.headPitch = -0.03;
+        break;
       case 'whistle': {
         const k = smooth(0, 0.22, t);
         W.lw = k;
@@ -791,6 +812,10 @@ export class KeeperMotion {
       roll = lerp(roll, Q ? -Q.roll * 0.8 : 0, N.astride);
       hipYaw *= 1 - N.astride;
     }
+    if (N.sit > 0.001) {
+      hips.lerp(v2.set(0, SEAT, -0.01), N.sit);
+      pitch = lerp(pitch, -0.06, N.sit);
+    }
     const O = this.ball.on ? this.ball.pose : null;
     if (O) {
       hips.x += O[AT.hx];
@@ -817,7 +842,15 @@ export class KeeperMotion {
     qChest.copy(qSpine).multiply(q1);
 
     // Head: steady, looks where you are going, and into turns.
-    this.attend(dt, st, this.ball.on || this.snapW > 0.1 || N.fly > 0.3 || N.swim > 0.3 || (P.gesture !== 'none' && P.gesture !== 'pet'));
+    this.attend(
+      dt,
+      st,
+      this.ball.on ||
+        this.snapW > 0.1 ||
+        N.fly > 0.3 ||
+        N.swim > 0.3 ||
+        (P.gesture !== 'none' && P.gesture !== 'pet' && P.gesture !== 'sit'),
+    );
     const lw = this.lookW * upright;
     const hy = this.headY.step(N.headYaw * (1 - lw) + this.lookY * lw * 0.8 + clamp(this.yawRate * 0.16, -0.5, 0.5) * upright, dt);
     const hp = this.headX.step(N.headPitch * (1 - lw) + this.lookX * lw * 0.8 + run * 0.03 + N.swim * -0.1 - N.fly * 0.06, dt);
@@ -863,12 +896,20 @@ export class KeeperMotion {
         T.lerp(v4, N.astride);
         tip = lerp(tip, -0.12, N.astride);
       }
+      if (N.sit > 0.01) {
+        const fy = this.ground(f.at.x, f.at.z) - M.root.position.y;
+        v4.set(0.115 * f.side, clamp(fy, -0.15, 0.2), f.side > 0 ? 0.4 : 0.46);
+        T.lerp(v4, N.sit);
+        // In time with the music, once there is some.
+        const tap = f.side < 0 ? this.tap : 0;
+        tip = lerp(tip, -0.26 * tap, N.sit);
+      }
       // The foot pivots on its toes when the heel lifts and on its heel when it lands.
       const pivot = tip > 0 ? 0.125 : -0.055;
       const A = v4.set(0, 0.095, -0.025 - pivot).applyAxisAngle(X, tip);
       A.z += pivot;
       A.add(T);
-      const free = N.air + N.fly + N.swim + N.astride > 0.01;
+      const free = N.air + N.fly + N.swim + N.astride + N.sit > 0.01;
       if (f.striding && !free) tip = this.stride(f, S, A);
       // A foot put down for a kick or a swing, then the leg that does the kicking.
       const put = O ? (f.side > 0 ? AT.footL : AT.footR) : 0;

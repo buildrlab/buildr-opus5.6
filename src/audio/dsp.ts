@@ -293,6 +293,24 @@ export function* tin(hz: number, seconds: number, sr: number, rnd: Random): Rend
   return normalise([out], 0.7);
 }
 
+/** A wooden flute: an octave under the whistle, reedy at the bottom, and you can hear who is blowing it. */
+export function* flute(hz: number, seconds: number, sr: number, rnd: Random): Render {
+  const out = new Float32Array(Math.floor(seconds * sr));
+  yield* held(out, {
+    hz, seconds, sr, rnd, attack: 0.03, wander: 5, tremble: 0.08, topHz: 7000,
+    vibrato: { rate: 4.9, cents: 9, delay: 0.55 },
+    colour: (_, n) => [0, 1, 0.62, 0.34, 0.12, 0.07, 0.03][n] ?? 0,
+  });
+  const p = peak([out]) || 1;
+  const edge = new Biquad(sr, 'band', hz * 2, 5), air = new Biquad(sr, 'band', 1900, 0.7);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / sr, w = rnd() * 2 - 1;
+    out[i] = out[i]! / p + (edge.run(w) * 0.2 + air.run(w) * 0.09) * (0.7 + 2.4 * Math.exp(-t / 0.028)) * smooth(0, 0.01, t);
+  }
+  tail(out, sr * 0.15);
+  return normalise([out], 0.7);
+}
+
 /** The chanter of the uilleann pipes: a hard little double reed that never stops for breath. */
 export function* pipes(hz: number, seconds: number, sr: number, rnd: Random): Render {
   const out = new Float32Array(Math.floor(seconds * sr));
@@ -1013,6 +1031,7 @@ export type Foley =
   | 'sand' | 'grass' | 'heather' | 'rock' | 'wood' | 'shingle' | 'water' | 'paw'
   | 'dig' | 'shake' | 'pat' | 'flame-on' | 'flame-off' | 'brazier' | 'lamp' | 'splash' | 'cloth' | 'land' | 'page' | 'click' | 'shard' | 'beam' | 'tide' | 'door'
   | 'drip' | 'weed' | 'pool' | 'timber' | 'whale-fall' | 'flock' | 'ribbons'
+  | 'knock' | 'shutter' | 'fingers'
   | 'boot' | 'ash' | 'football' | 'sliotar' | 'hands' | 'post' | 'net' | 'referee'
   | 'hoof-grass' | 'hoof-rock' | 'hoof-sand' | 'hoof-water' | 'hooves' | 'tack' | 'clash';
 
@@ -1082,6 +1101,12 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
     case 'shard': out = make(3); for (const [k, m] of [86, 90, 93, 98].entries()) yield* modes(out, sr, [{ hz: midiToHz(m), amp: 0.7, decay: 2 }, { hz: midiToHz(m) * 2.32, amp: 0.25, decay: 0.8 }], rnd, Math.floor(k * 0.085 * sr)); break;
     case 'beam': out = make(3.5); yield* swell(out, 0, 1.4, 200, 2600, 0.6, 1, 0.6); yield* modes(out, sr, [146.8, 293.7, 440, 587.3, 880, 1318.5].map((hz, k) => ({ hz, amp: 0.5 / (1 + k * 0.3), decay: 3 - k * 0.25 })), rnd, Math.floor(0.45 * sr)); break;
     case 'door': out = make(2); burst(out, sr, rnd, 0.02, 1300, 5, 0.012, 1.2); burst(out, sr, rnd, 0.2, 760, 5, 0.025, 1.7); yield* cry(out, sr, rnd, 0.45, { seconds: 1.0, rough: 0.6, breath: 0.05, slope: 0.5, hz: (u) => 92 + 60 * u + 25 * Math.sin(u * 9), env: (u) => bump(u, 0.2, 0.4) * 0.35, throat: () => [[640, 90, 1], [1330, 130, 0.7], [2100, 200, 0.3]] }); thud(out, 1.5, 58, 0.12, 1.3); burst(out, sr, rnd, 1.5, 300, 0.8, 0.05, 1.2); break;
+    // Knuckles on a thick door, with a room behind it. Three, and a wait.
+    case 'knock': out = make(1.5); for (const t of [0.02, 0.24, 0.47]) { yield* modes(out, sr, [{ hz: 168 * v(0.03), amp: 1, decay: 0.09 }, { hz: 331 * v(0.03), amp: 0.7, decay: 0.06 }, { hz: 690 * v(0.04), amp: 0.4, decay: 0.03 }], rnd, t); burst(out, sr, rnd, t, 1500, 0.8, 0.004, 0.8); } break;
+    // Mirror up, light in, mirror down.
+    case 'shutter': out = make(0.3); burst(out, sr, rnd, 0, 2600, 1, 0.004, 1.2); burst(out, sr, rnd, 0.012, 900, 1.2, 0.007, 0.8); burst(out, sr, rnd, 0.085, 3100, 1, 0.004, 1.3); burst(out, sr, rnd, 0.098, 700, 1.2, 0.009, 0.9); break;
+    // Fingertips finding the cuts on a stone, one after the other.
+    case 'fingers': out = make(1.4); yield* swell(out, 0, 1.1, 900, 2600, 0.6, 0.5, 0.5); for (let k = 0; k < 9; k++) burst(out, sr, rnd, 0.08 + k * 0.115 * v(0.12), 1700 * v(0.2), 1.2, 0.006, 0.7); break;
     // Boot, ash, leather and steel.
     case 'boot': out = make(0.4); thud(out, 0, 104 * v(0.06), 0.045, 1); thud(out, 0.001, 236 * v(0.06), 0.02, 0.7); burst(out, sr, rnd, 0, 620 * v(0.12), 0.8, 0.011, 1.8); burst(out, sr, rnd, 0, 1900, 0.8, 0.004, 0.7); break;
     case 'ash': out = make(0.4); yield* modes(out, sr, [{ hz: 780 * v(0.05), amp: 0.8, decay: 0.06 }, { hz: 1510 * v(0.05), amp: 1, decay: 0.05 }, { hz: 2680 * v(0.05), amp: 0.7, decay: 0.035 }, { hz: 4100, amp: 0.3, decay: 0.02 }], rnd); burst(out, sr, rnd, 0, 2300, 0.6, 0.005, 2.2); thud(out, 0, 190, 0.02, 0.6); break;

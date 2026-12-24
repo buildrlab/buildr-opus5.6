@@ -185,7 +185,7 @@ export interface Band {
 }
 
 const OCTAVE: Partial<Record<Instrument, number>> = { tin: 12 };
-const VOICE: Partial<Record<Instrument, number>> = { tin: 0.72, fiddle: 0.82, pipes: 0.74, concertina: 0.7, harp: 0.9 };
+const VOICE: Partial<Record<Instrument, number>> = { tin: 0.72, flute: 0.8, fiddle: 0.82, pipes: 0.74, concertina: 0.7, harp: 0.9 };
 
 export interface SetPlan { band: Band; times: number; /** 1 is an easy pace. */ pace?: number; plain?: boolean }
 
@@ -202,8 +202,10 @@ export function playSet(tunes: readonly Tune[], plan: SetPlan, rng: Rng): Piece 
   const titles: { at: number; name: string }[] = [];
   const put = (part: Instrument, midi: number, at: number, length: number, force: number, slide?: number) => { notes.push({ part, midi, at, length, force, slide }); };
 
+  const pulses: { at: number; bar: number; beat: number; strength: number; playing: Instrument[] }[] = [];
+  let bar = 0;
   let now = 0;
-  if (!air && band.drum && !plain) { for (let k = 0; k < 4; k++) put('bodhran', k ? 2 : 1, k * (time.beat / 2), 1, 0.3 + 0.1 * k); now = time.beat * 2; }
+  if (!air && band.drum && !plain) { for (let k = 0; k < 4; k++) put('bodhran', k ? 2 : 1, k * (time.beat / 2), 1, 0.3 + 0.1 * k); now = time.beat * 2; for (const beat of [0, 1]) pulses.push({ at: beat * time.beat, bar: 0, beat, strength: beat ? 0.5 : 0.8, playing: [] }); bar = 1; }
 
   /** A player's own way through a stretch of tune. */
   const say = (part: Instrument, steps: readonly Step[], start: number, stretch: number, sharps: string, force: number) => {
@@ -300,6 +302,11 @@ export function playSet(tunes: readonly Tune[], plan: SetPlan, rng: Rng): Piece 
           const width = air ? widthOf(part.bars, tune.sharps) : time.bar;
           const starts: number[] = [], stretches: number[] = [];
           bars.forEach((_, b) => { const k = plain || !air ? 1 : b % 4 === 3 ? 1.16 : b % 4 === 2 ? 1.04 : 0.98; starts.push(now); stretches.push(k); now += width * k; });
+          bars.forEach((_, b) => {
+            const beats = Math.round(width / time.beat);
+            for (let beat = 0; beat < beats; beat++) pulses.push({ at: starts[b]! + beat * time.beat * stretches[b]!, bar, beat, strength: beat === 0 ? 1 : beats === 4 && beat === 2 ? 0.75 : 0.55, playing: [] });
+            bar++;
+          });
           // How many have joined: it only ever grows, and thins out when a tune is new.
           const far = (which * times + pass + (p + again * 0.5) / tune.parts.length) / (tunes.length * times);
           const players = plain ? 1 : Math.min(band.melody.length, 1 + Math.floor(far * 1.35 * band.melody.length));
@@ -339,7 +346,17 @@ export function playSet(tunes: readonly Tune[], plan: SetPlan, rng: Rng): Piece 
     if (band.drum && !air) { put('bodhran', 1, landing, 1, 0.8); }
     now = Math.max(now, landing + long);
   }
-  return { notes, length: now + 1.5 * second, bpm, session: kind, titles };
+  // Who is sounding in each bar.
+  const sounding = Array.from({ length: bar }, () => new Set<Instrument>());
+  const firsts = pulses.filter((p) => p.beat === 0);
+  for (const n of notes) {
+    let k = 0, top = firsts.length - 1;
+    while (k < top) { const m = (k + top + 1) >> 1; if (firsts[m]!.at <= n.at + 0.3) k = m; else top = m - 1; }
+    for (; k < firsts.length && firsts[k]!.at < n.at + Math.max(0.1, n.length - 0.5); k++) sounding[firsts[k]!.bar]!.add(n.part === 'drones' ? 'pipes' : n.part);
+  }
+  const names = sounding.map((s) => [...s]);
+  for (const p of pulses) p.playing = names[p.bar]!;
+  return { notes, length: now + 1.5 * second, bpm, session: kind, titles, pulses };
 }
 
 /** Units in a bar of this tune: airs come in threes and in fours. */

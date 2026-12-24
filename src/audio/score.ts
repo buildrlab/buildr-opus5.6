@@ -8,7 +8,7 @@ import type { Rng } from '../core/rng';
 export const PARTS = ['concertina', 'harp', 'cello', 'glass', 'voice'] as const;
 export type Part = (typeof PARTS)[number];
 /** Who else turns up when there is a session. The bodhran's `midi` is a stroke: 1 low, 2 high, 3 on the rim. */
-export type Player = 'tin' | 'fiddle' | 'pipes' | 'drones' | 'bouzouki' | 'bodhran';
+export type Player = 'tin' | 'fiddle' | 'flute' | 'pipes' | 'drones' | 'bouzouki' | 'bodhran';
 export type Instrument = Part | Player | 'piano' | 'drum' | 'whistle' | 'far-whistle';
 
 export interface Note {
@@ -35,6 +35,8 @@ export interface Piece {
   session?: 'air' | 'jig' | 'reel' | 'hornpipe' | 'polka';
   /** The old tunes in it, by name, and the beat each one starts on. */
   titles?: { at: number; name: string }[];
+  /** Where feet tap, and who is sounding in that bar. */
+  pulses?: { at: number; bar: number; beat: number; strength: number; playing: readonly Instrument[] }[];
 }
 
 /** Stones 0..3: A, D, E, F sharp. */

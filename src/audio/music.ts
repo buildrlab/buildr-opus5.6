@@ -24,6 +24,7 @@ const SEATS: Record<'piano' | 'drum' | Part | Player, { gain: number; pan: numbe
   // The session sits closer together than the keepers do: a corner of a kitchen, not five towers.
   tin: { gain: 0.15, pan: 0.16, room: 0.5, tail: 0.022, held: true, early: 0.008, snap: true },
   fiddle: { gain: 0.2, pan: -0.24, room: 0.42, tail: 0.03, held: true, early: 0.015, snap: true },
+  flute: { gain: 0.19, pan: -0.08, room: 0.42, tail: 0.028, held: true, early: 0.012, snap: true },
   pipes: { gain: 0.15, pan: 0.3, room: 0.42, tail: 0.016, held: true, early: 0.004, snap: true },
   drones: { gain: 0.1, pan: 0.22, room: 0.4, tail: 0.25, held: true, early: 0.1 },
   bouzouki: { gain: 0.2, pan: -0.36, room: 0.34, tail: 0.12, held: false, early: 0 },
@@ -39,6 +40,8 @@ interface Take {
   next: number;
   /** How many of its tunes have been announced. */
   named: number;
+  /** How many of its beats have gone out. */
+  pulse: number;
   ending?: 'last' | 'home';
 }
 
@@ -46,6 +49,11 @@ const LOOKAHEAD = 0.4;
 
 /** The thatched pub on the path to the moor. */
 interface Spot { x: number; y: number; z: number }
+
+/** The five outside it at the end, left to right. */
+const FIVE = ['fiddle', 'flute', 'concertina', 'bodhran', 'pipes'] as const;
+export type Players = Partial<Record<(typeof FIVE)[number], { x: number; z: number }>>;
+const YARD_SETS: readonly Kind[] = ['jig', 'reel', 'polka', 'air', 'hornpipe', 'reel', 'jig', 'air', 'polka'];
 
 export class Music {
   private seats = new Map<Seat, { bus: GainNode; send: GainNode; pan: StereoPannerNode }>();
@@ -90,8 +98,9 @@ export class Music {
 
   private begin(piece: Piece, start: number, ending?: Take['ending']) {
     piece.notes.sort((a, b) => a.at - b.at);
-    this.take = { piece, start, beat: 60 / piece.bpm, next: 0, named: 0, ending };
+    this.take = { piece, start, beat: 60 / piece.bpm, next: 0, named: 0, pulse: 0, ending };
     if (this.mood === 'pub' && piece.session && !this.galloping && !this.ceremony) this.indoors = this.take;
+    if (this.mood === 'yard' && piece.pulses && !this.galloping) this.yardTake = this.take;
   }
 
   /** Take a piece up again at a beat in the middle of it. */
@@ -177,10 +186,42 @@ export class Music {
   private parts(): Part[] { return PARTS.slice(0, this.lit) as Part[]; }
 
   /** What the island feels like just now, as a musician would put it. */
-  private mood: 'still' | 'shore' | 'open' | 'match' | 'pub' = 'still';
+  private mood: 'still' | 'shore' | 'open' | 'match' | 'pub' | 'yard' = 'still';
   private pubAt = Infinity;
   /** The set being played in the pub, which stays there when the player walks on. */
   private indoors: Take | undefined;
+
+  /** The five keepers outside the pub, and where each of them is sitting. */
+  private yard: { x: number; z: number; seats: Partial<Record<Seat, { x: number; z: number }>> } | undefined;
+  private yardAt = Infinity;
+  private yardTake: Take | undefined;
+  private yardSets = 0;
+
+  onSession(at: { x: number; z: number }, players?: Players) {
+    const seats: Partial<Record<Seat, { x: number; z: number }>> = {};
+    FIVE.forEach((part, i) => {
+      const a = (i / (FIVE.length - 1)) * Math.PI;
+      seats[part] = players?.[part] ?? { x: at.x + Math.cos(a) * 2.2, z: at.z + Math.sin(a) * 2.2 };
+    });
+    seats.drones = seats.pipes;
+    this.yard = { x: at.x, z: at.z, seats };
+    this.yardSets = 0;
+  }
+
+  offSession() {
+    if (this.yardTake && this.take === this.yardTake) { this.fade(3); this.rest = this.mixer.ac.currentTime + 5; }
+    this.yard = undefined;
+  }
+
+  /** Only what the five of them have in their hands. The first set is always the same one: theirs. */
+  private yardSet(): Piece {
+    const n = this.yardSets++;
+    const kind = YARD_SETS[n % YARD_SETS.length]!;
+    const tunes = n === 0 ? ['The Lamp on the Strand', 'The Kesh'].map((name) => TUNES.find((t) => t.name === name)!) : this.tunes(kind, kind === 'jig' || kind === 'reel' ? 2 : 1);
+    const all: Instrument[] = ['concertina', 'fiddle', 'flute', 'pipes'];
+    const melody = all.map((_, i) => all[(i + n) % all.length]!);
+    return playSet(tunes, { band: { melody, drum: true, strings: false, harp: false, drones: true, reeds: false }, times: kind === 'air' ? 1 : kind === 'polka' ? 3 : 2 }, this.rng);
+  }
 
   private feel(state: GameState) {
     const p = state.player.position;
@@ -188,7 +229,9 @@ export class Music {
     const hour = ((state.dayTime % 1) + 1) % 1;
     const pub = this.world?.object?.userData.pub as Spot | undefined;
     this.pubAt = pub ? Math.hypot(pub.x - p.x, pub.z - p.z) : Infinity;
-    if (pitch && Math.hypot(p.x - pitch.position.x, p.z - pitch.position.z) < pitch.length * 0.62) this.mood = 'match';
+    this.yardAt = this.yard ? Math.hypot(this.yard.x - p.x, this.yard.z - p.z) : Infinity;
+    if (this.yardAt < 70) this.mood = 'yard';
+    else if (pitch && Math.hypot(p.x - pitch.position.x, p.z - pitch.position.z) < pitch.length * 0.62) this.mood = 'match';
     // Nobody is in there until the first lamp is lit.
     else if (state.lit > 0 && this.pubAt < 45) this.mood = 'pub';
     else if (state.lit === 0 || state.storm > 0.55 || hour < 0.22 || hour > 0.78) this.mood = 'still';
@@ -241,6 +284,7 @@ export class Music {
     const { rng } = this;
     const n = this.turn++;
     this.ceremony = false;
+    if (this.mood === 'yard') return this.yardSet();
     if (this.mood === 'match' || this.mood === 'pub') return this.session(rng() < 0.4 ? 'polka' : rng() < 0.5 ? 'reel' : 'jig', 1.04);
     // Mostly the old tunes. Every third time the keepers' own, so nobody forgets it before the end.
     if (n % 3 === 2 || (this.lit === 0 && n % 2 === 1)) return this.keepers(Math.floor(n / 3));
@@ -270,11 +314,11 @@ export class Music {
   /** Walk onto the pitch and somebody strikes up. */
   private match(dt: number, now: number) {
     // Too far down the road to hear them any more.
-    if (this.indoors && this.indoors === this.take && this.pubAt > 75) { this.fade(3); this.rest = now + 3; }
-    this.matchFor = this.mood === 'match' || this.mood === 'pub' ? this.matchFor + dt : 0;
+    if (this.indoors && this.indoors === this.take && this.pubAt > 75 || this.yardTake && this.yardTake === this.take && this.yardAt > 95) { this.fade(3); this.rest = now + 3; }
+    this.matchFor = this.mood === 'match' || this.mood === 'pub' || this.mood === 'yard' ? this.matchFor + dt : 0;
     if (this.matchFor < 1.5 || this.busy || this.quiet || this.galloping || this.flying) return;
     const kind = this.take?.piece.session;
-    if (this.mood === 'pub' && this.take ? this.take === this.indoors : this.take ? kind && kind !== 'air' : now < this.rest && this.rest - now < 4) return;
+    if (this.mood === 'yard' && this.take ? this.take === this.yardTake : this.mood === 'pub' && this.take ? this.take === this.indoors : this.take ? kind && kind !== 'air' : now < this.rest && this.rest - now < 4) return;
     if (this.ceremony && this.take && now - this.take.start < 14) return;
     this.fade(1.5);
     this.begin(this.choose(), now + 0.6);
@@ -285,6 +329,14 @@ export class Music {
     if (this.busy) return;
     const now = this.mixer.ac.currentTime + 0.1;
     [38, 45, 50, 57, 62, 69, 74, 81, 86].forEach((midi, i) => this.strike({ at: 0, part: 'harp', midi, length: 3.4 - i * 0.1, force: 0.5 + 0.035 * i }, now + i * 0.085 + i * i * 0.004, 1));
+  }
+
+  /** The first picture of somebody. Three notes on the harp, going up, like a page being turned to. */
+  onPage() {
+    if (this.busy) return;
+    const now = this.mixer.ac.currentTime + 0.3;
+    [62, 69, 74, 81].forEach((midi, i) => this.strike({ at: 0, part: 'harp', midi, length: 2.6, force: 0.55 + 0.05 * i }, now + i * 0.11, 1));
+    this.strike({ at: 0, part: 'glass', midi: 86, length: 2.4, force: 0.4 }, now + 0.44, 1);
   }
 
   private cheeredAt = -1e9;
@@ -365,7 +417,7 @@ export class Music {
     this.fast = speed > 9 ? this.fast + dt : 0;
     this.slow = speed < 7 ? this.slow + dt : 0;
     if (!this.galloping) {
-      if (this.fast < 1.1 || this.busy || this.quiet || this.holding || this.flying || now - this.settledAt < 5) return;
+      if (this.mood === 'yard' || this.fast < 1.1 || this.busy || this.quiet || this.holding || this.flying || now - this.settledAt < 5) return;
       // A lamp that has just been lit is worth more than a horse.
       if (this.ceremony && this.take && now - this.take.start < 14) return;
       this.fade(1.2);
@@ -491,6 +543,10 @@ export class Music {
       const { notes, titles, session } = t.piece;
       const title = titles?.[t.named];
       if (title && session && now >= t.start + title.at * t.beat) { t.named++; this.events.emit('music:tune', { name: title.name, kind: session }); }
+      const { pulses } = t.piece;
+      if (t === this.yardTake && pulses) {
+        for (let p = pulses[t.pulse]; p && now >= t.start + p.at * t.beat; p = pulses[++t.pulse]) this.events.emit('music:beat', { bar: p.bar, beat: p.beat, strength: p.strength, playing: p.playing });
+      }
       while (t.next < notes.length) {
         const n = notes[t.next]!;
         const at = t.start + n.at * t.beat;
@@ -505,7 +561,7 @@ export class Music {
         if (t.ending === 'last') { this.phase = 'waiting'; this.nudgeAt = now + 11; this.events.emit('ending:gap', {}); }
         else if (t.ending === 'home') { this.phase = 'after'; this.quiet = false; this.turn = 1; this.rest = now + 6; }
         else if (this.galloping) this.begin(this.session('reel', 1.16, 1), t.start + t.piece.length * t.beat);
-        else this.rest = now + (this.mood === 'match' || this.mood === 'pub' ? 3 + 3 * this.rng() : 6 + 6 * this.rng());
+        else this.rest = now + (this.mood === 'match' || this.mood === 'pub' || this.mood === 'yard' ? 3 + 3 * this.rng() : 6 + 6 * this.rng());
       }
     } else if (this.phase === 'waiting') {
       // One glass, very quietly, on the note the tune stopped on.
@@ -525,6 +581,7 @@ export class Music {
     if (inside) level = 1.05 / (1 + (Math.max(0, this.pubAt - 6) / 22) ** 2);
     const pub = this.world?.object?.userData.pub as Spot | undefined;
     const lean = inside && pub ? this.mixer.side(pub.x - this.mixer.at.x, pub.z - this.mixer.at.z) * Math.min(1, this.pubAt / 25) : 0;
+    const outside = !!this.take && this.take === this.yardTake;
     if (this.busy) level = 1;
     else if (sites) {
       if (state.lit === 3 && state.tide > -1 && sites.chimes[0]) {
@@ -540,6 +597,15 @@ export class Music {
       const site = i < 0 ? undefined : sites?.lighthouses[i];
       const near = site && !this.busy ? Math.max(0, 1 - this.mixer.distance(site.lamp) / 130) * state.lights[LIGHT_IDS[i]!].lit : 0;
       const heard = !this.only || this.only === name ? 1 : 0;
+      const chair = outside ? this.yard?.seats[name] : undefined;
+      if (chair) {
+        // Out in the open, each of them is heard from where they sit.
+        const { at } = this.mixer;
+        const d = Math.hypot(chair.x - at.x, chair.z - at.z);
+        seat.pan.pan.setTargetAtTime(this.mixer.side(chair.x - at.x, chair.z - at.z) * 0.75, time, 0.2);
+        seat.bus.gain.setTargetAtTime((SEATS[name].gain * 1.15) / (1 + (Math.max(0, d - 5) / 20) ** 2), time, 0.3);
+        continue;
+      }
       seat.pan.pan.setTargetAtTime(SEATS[name].pan * (1 - Math.abs(lean)) + lean * 0.7, time, 0.3);
       seat.bus.gain.setTargetAtTime(SEATS[name].gain * level * (1 + 0.4 * near) * heard, time, 0.5);
     }

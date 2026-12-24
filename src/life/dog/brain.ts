@@ -965,7 +965,7 @@ export class DogBrain {
     const P = st.player.position;
     const yaw = this.cmd.yaw ?? Math.atan2(P.x - b.position.x, P.z - b.position.z);
     if (this.stageT < 1.2) this.faceYaw = yaw;
-    if (this.stageT > 0.25) Object.assign(b.want, SIT, { wag: gap < 4 ? 0.45 : 0.1 });
+    if (this.stageT > 0.25) Object.assign(b.want, st.player.gesture === 'sit' ? LIE : SIT, { wag: gap < 4 ? 0.45 : 0.1 });
     if (this.interestHeat > 0) {
       b.gaze.copy(this.interest);
       b.want.ears = 1;

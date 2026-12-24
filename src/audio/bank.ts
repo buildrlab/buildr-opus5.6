@@ -17,6 +17,7 @@ const TUNED: Record<'piano' | (typeof PARTS)[number] | Exclude<Player, 'bodhran'
   fiddle: { make: dsp.fiddle, roots: [69, 76, 62, 73, 81, 66, 57], seconds: 3.4 },
   pipes: { make: dsp.pipes, roots: [69, 76, 62, 73, 81, 66], seconds: 3.4 },
   drones: { make: dsp.drones, roots: [38], seconds: 6.5 },
+  flute: { make: dsp.flute, roots: [69, 76, 62, 73, 81], seconds: 3.4 },
   bouzouki: { make: dsp.bouzouki, roots: [50, 62, 43, 57, 38], seconds: 2.2 },
   piano: { make: dsp.piano, roots: [62, 38, 50, 74, 44, 68, 56, 80, 30], seconds: 5.5 },
   concertina: { make: dsp.concertina, roots: [69, 63, 75, 57, 80], seconds: 5.5 },
@@ -52,7 +53,7 @@ export class Bank {
       this.queue.push({ sr, run, keep: (b) => { const l = this.sounds.get(key); if (l) l.push(b); else this.sounds.set(key, [b]); } });
     const tuned = (part: keyof typeof TUNED, count: number, skip = 0) => {
       const t = TUNED[part];
-      const sr = part === 'harp' || part === 'glass' || part === 'concertina' || part === 'fiddle' || part === 'tin' || part === 'pipes' ? high : plain;
+      const sr = part === 'harp' || part === 'glass' || part === 'concertina' || part === 'fiddle' || part === 'tin' || part === 'flute' || part === 'pipes' ? high : plain;
       for (const root of t.roots.slice(skip, skip + count)) {
         this.queue.push({
           sr, run: () => t.make(dsp.midiToHz(root), t.seconds, sr, rng),
@@ -101,6 +102,7 @@ export class Bank {
     for (const [kind, n] of ANIMALS) for (let i = kind === 'bark' || kind === 'gull' ? 1 : 0; i < (low ? Math.min(n, 2) : n); i++) add(kind, high, () => dsp.animal(kind, high, rng));
     tuned('pipes', 9);
     tuned('drones', 1);
+    tuned('flute', 9);
     tuned('cello', 9, 2);
     tuned('glass', 9);
     tuned('voice', 9);
@@ -111,7 +113,7 @@ export class Bank {
     // Whatever lives in the hills and the trees.
     for (const [kind, n] of BEASTS) for (let i = 0; i < (low ? 1 : n); i++) add(kind, high, () => dsp.animal(kind, high, rng));
     for (const k of ['boot', 'ash', 'football', 'sliotar', 'hands'] as const) step(k, 3);
-    for (const k of ['post', 'net', 'referee'] as const) step(k, 1);
+    for (const k of ['post', 'net', 'referee', 'shutter', 'knock', 'fingers'] as const) step(k, 1);
     step('hooves', low ? 2 : 3); step('clash', 2);
     if (!low) add('wave', plain, () => dsp.wave(plain, rng, 1));
   }

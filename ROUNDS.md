@@ -20,3 +20,5 @@ Damien asked on 24 December 2026 for 25 rounds. In each one the game is played, 
 | 14 | The animals mostly grazed. | White-tailed eagles circle and take fish off the sea, hares box, foxes pounce, puffins carry fish, and Bosun sits and tilts his head when you raise the camera. |
 | 15 | You could walk past a place and never find it again. | The chart shows the Gaelic pitch, and the Irish name of every place you have walked into. |
 | 16 | The music stopped dead when a gallop ended, and never came from anywhere. | The reel plays on as the pony slows, shorter rests between tunes, and music to hear from the pub. |
+| 17 | The new places were only for looking at. | Knock at the pub, tie a rag and wish at the well, read the old stone, shout into the castle, push a currach, or sit outside the pub with Bosun for as long as you like. |
+| 18 | A goal went by in a blink, and once, straight through the net. | The net bulges, time slows, the green flag goes up and Bosun howls. "Today's ten" gives everyone the same ten balls and the same wind, with a result to share. |

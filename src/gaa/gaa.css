@@ -7,7 +7,7 @@
 #ui:has(.layer.on) .gaa, .photographing .gaa { visibility: hidden; }
 .g-top { position: absolute; top: calc(var(--safe) - 2px); left: 50%; translate: -50% 0; text-align: center; text-shadow: 0 1px 8px #000c, 0 0 2px #0009; }
 .g-title { font: italic 20px/1.2 'Fell', Georgia, serif; }
-.g-score { font: 62px/1 'Fell', Georgia, serif; font-variant-numeric: lining-nums tabular-nums; }
+.g-score { font: 500 58px/1 'Alegreya Sans', sans-serif; letter-spacing: 0.01em; font-variant-numeric: lining-nums tabular-nums; }
 .g-dots { display: flex; justify-content: center; gap: 7px; margin-top: 7px !important; min-height: 11px; }
 .g-dots i { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid rgb(235 230 214 / 0.8); background: rgb(7 20 25 / 0.35); }
 .g-dots i.goal { background: #21a85a; border-color: #c9f2d6; }
@@ -42,7 +42,7 @@
 [data-device='touch'] .g-foot { right: 118px; justify-items: start; }
 [data-device='touch'] .g-bar { justify-content: start; }
 @media (max-width: 600px) {
-  .g-score { font-size: 48px; }
+  .g-score { font-size: 46px; }
   .g-tip { font-size: 16px; }
   .g-bar button { padding: 4px 10px; font-size: 15px; }
 }

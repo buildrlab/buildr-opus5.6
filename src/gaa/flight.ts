@@ -45,6 +45,8 @@ export class Ball {
   live = false;
   resting = true;
   netted = false;
+  /** It has struck the net since going in. */
+  rung = false;
   constructor(public kind: BallKind) {}
 }
 
@@ -109,7 +111,7 @@ export class Flight {
         const k = (make.r - a) / Math.max(1e-6, c - a);
         this.touch(b, { what: 'line', x: x0 + (p.x - x0) * k, y: y0 + (p.y - y0) * k, end });
       }
-      if (c > 0 || b.netted) this.net(b, make, end, a);
+      if (c > 0 || (b.netted && p.z * end > 0)) this.net(b, make, end, a);
     }
     this.floor(b, make, dt);
   }
@@ -120,7 +122,9 @@ export class Flight {
     if (p.y > g + make.r) return;
     const e = 0.5;
     n.set(this.field.ground(p.x - e, p.z) - this.field.ground(p.x + e, p.z), 2 * e, this.field.ground(p.x, p.z - e) - this.field.ground(p.x, p.z + e)).normalize();
-    p.y = g + make.r;
+    // Out along the slope, not straight up it: off the field the ground can be a cliff.
+    p.addScaledVector(n, (g + make.r - p.y) * n.y);
+    const pace = v.length();
     const into = v.dot(n);
     if (into < -0.7) {
       v.addScaledVector(n, -into * (1 + make.bounce * Math.min(1, 0.55 + 4 / (4 - into))));
@@ -128,6 +132,8 @@ export class Flight {
       const k = 1 - make.scrub * Math.min(1, -into / 6);
       v.x = v.x * k - b.spin.z * make.r * 0.12;
       v.z = v.z * k + b.spin.x * make.r * 0.12;
+      // The ground never gives back more than it was given.
+      if (v.length() > pace) v.setLength(pace);
       b.spin.set(v.z / make.r, b.spin.y * 0.5, -v.x / make.r).multiplyScalar(0.8);
       if (-into > 1.1) this.touch(b, { what: 'bounce', speed: -into });
       return;
@@ -190,8 +196,9 @@ export class Flight {
       return;
     }
     if (!b.netted) {
-      if (before < 0.4 && Math.abs(p.x) < GOAL.half && p.y < GOAL.bar) b.netted = true;
-      else return;
+      if (c < make.r || before > 0.4 || Math.abs(p.x) > GOAL.half || p.y > GOAL.bar) return;
+      b.netted = true;
+      b.rung = false;
     }
     const y = Math.max(0, Math.min(1, p.y / GOAL.bar));
     const deep = GOAL.deep + (GOAL.deepTop - GOAL.deep) * y - make.r;
@@ -201,6 +208,8 @@ export class Flight {
       p.z = (this.field.halfLength + deep + Math.min(0.35, (c - deep) * 0.9)) * end;
       v.z *= 0.86;
       v.z -= end * (c - deep) * 9;
+      // Slack cord: it lets the ball down inside rather than throwing it back.
+      if (v.z * end < -1.1) v.z = -1.1 * end;
       v.x *= 0.95;
       v.y *= 0.95;
     }
@@ -214,6 +223,8 @@ export class Flight {
       p.y = GOAL.bar - make.r;
       v.y *= -0.1;
     }
-    if (speed > 2.5) this.touch(b, { what: 'net', speed });
+    if (speed < 2.5 || b.rung) return;
+    b.rung = true;
+    this.touch(b, { what: 'net', speed });
   }
 }

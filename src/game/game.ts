@@ -261,27 +261,35 @@ export class Game {
 
   /** Things to do at the well, the ring fort and the pub. */
   private addVisits(): void {
-    const { cottage } = this.world.sites;
     const ruins = this.world.object?.userData.ruins as { kind: string; position: THREE.Vector3; yaw: number }[] | undefined;
     const add = (kind: VisitId, position: THREE.Vector3, radius: number, label: string, scene: () => Scene) => this.usables.push({
       position, radius, rank: 4,
       label: () => (this.state.player.riding || !this.story.visits?.[kind] ? null : label),
       act: () => this.director.run(this.visitPlace(kind, position, scene)),
     });
-    const at = (kind: string) => {
+    /** A point of a building, from its middle: `x` along the front, `z` out of the door. */
+    const at = (kind: string, x = 0, z = 0) => {
       const ruin = ruins?.find((r) => r.kind === kind);
-      return ruin && new THREE.Vector3(ruin.position.x, this.world.heightAt(ruin.position.x, ruin.position.z), ruin.position.z);
+      if (!ruin) return null;
+      const c = Math.cos(ruin.yaw);
+      const s = Math.sin(ruin.yaw);
+      const point = new THREE.Vector3(ruin.position.x + x * c + z * s, 0, ruin.position.z - x * s + z * c);
+      point.y = this.world.heightAt(point.x, point.z);
+      return point;
     };
     const well = at('well');
     if (well) add('well', well, 3.6, 'Tie a rag and wish', () => this.pause(2.2));
-    const stone = this.world.object?.userData.ogham as THREE.Vector3 | undefined ?? at('ringfort');
-    if (stone) add('ogham', stone, 3.4, 'Read the stone', () => this.pause(2.4));
-    if (cottage) {
-      const forward = new THREE.Vector3(Math.sin(cottage.yaw), 0, Math.cos(cottage.yaw));
-      add('pub', cottage.position.clone().addScaledVector(forward, -4.9), 2.6, 'Knock', () => this.pause(1.8));
-      const bench = this.world.object?.userData.bench as { position: THREE.Vector3; yaw: number } | undefined;
-      if (bench) add('sit', new THREE.Vector3(bench.position.x, bench.position.y, bench.position.z), 2.4, 'Sit a while', () => this.sitAWhile(bench));
-    }
+    const stone = at('ringfort');
+    if (stone) add('ogham', stone, 3, 'Read the stone', () => this.pause(2.4));
+    const castle = at('towerhouse');
+    if (castle) add('castle', castle, 3.4, 'Shout hello', () => this.pause(1.6));
+    const currach = at('pier', -1, 11.5);
+    if (currach) add('currach', currach, 3.4, 'Give it a push', () => this.pause(1.6));
+    const door = at('pub', -0.6, 3);
+    if (door) add('pub', door, 2.2, 'Knock', () => this.pause(1.8));
+    const bench = at('pub', 2.7, 3.3);
+    const yaw = ruins?.find((r) => r.kind === 'pub')?.yaw ?? 0;
+    if (bench) add('sit', bench, 1.9, 'Sit a while', () => this.sitAWhile({ position: bench, yaw }));
   }
 
   private *pause(seconds: number): Scene {
@@ -318,7 +326,7 @@ export class Game {
     if (s.on ? away > 130 : away < 75 && !this.state.cinematic) {
       s.on = !s.on;
       const players = this.life.session(cottage, s.on);
-      if (s.on) this.ctx.events.emit('session:start', { position: cottage.position, players });
+      if (s.on) this.ctx.events.emit('session:start', { position: cottage.position, players: players ?? undefined });
       else this.ctx.events.emit('session:stop', {});
     }
     if (s.on && away < 14) s.heard += dt;
@@ -333,13 +341,14 @@ export class Game {
     const p = this.state.player;
     const { x, y, z } = bench.position;
     const dir = v1.set(Math.sin(bench.yaw), 0, Math.cos(bench.yaw)).clone();
-    p.position.set(x, y, z).addScaledVector(dir, 0.1);
+    p.position.set(x, y, z);
     p.yaw = bench.yaw;
     this.gesture('sit', 9999);
     const beside = new THREE.Vector3(x + dir.x * 1.1 + dir.z * 1.1, y, z + dir.z * 1.1 - dir.x * 1.1);
     this.life.command({ do: 'sit', at: beside, yaw: bench.yaw });
     this.camera.play((t, position, target) => {
-      const a = bench.yaw + 0.75 + Math.sin(t * 0.045) * 0.9;
+      // Kept to the side of the yard where nothing stands in the way.
+      const a = bench.yaw - 0.3 + Math.cos(t * 0.06) * 0.6;
       const r = 5.2 + Math.sin(t * 0.06) * 0.8;
       position.set(x + Math.sin(a) * r, y + 1.5 + Math.sin(t * 0.05) * 0.4, z + Math.cos(a) * r);
       target.set(x, y + 1.05, z);
@@ -355,7 +364,7 @@ export class Game {
       return Math.hypot(move.x, move.y) > 0.4 || this.input.take('use') || this.input.take('jump');
     };
     this.weather.day %= 1;
-    p.position.addScaledVector(dir, 0.75);
+    p.position.addScaledVector(dir, 0.6);
     p.position.y = this.player.groundAt(p.position.x, p.position.z, p.position.y + 0.5);
     this.life.command({ do: 'follow' });
     this.camera.behindPlayer();

@@ -81,6 +81,17 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   const off = [
     ...pitchSounds(events, () => desk, ctx.rng('crowd')),
     events.on('place:named', () => desk?.music.onPlace()),
+    events.on('session:start', (e) => desk?.music.onSession(e.position, e.players)),
+    events.on('session:stop', () => desk?.music.offSession()),
+    events.on('photo:taken', (e) => { play('shutter', 0.3, { rate: vary(0.03), room: 0.06 }); if (e.first) desk?.music.onPage(); }),
+    events.on('place:used', ({ kind, position: at }) => {
+      if (kind === 'well') { place('cloth', at, 0.2, 8, 0.1, 1.4); [0.7, 1.5, 2.9].forEach((t, i) => place('drip', at, 0.5 - 0.1 * i, 8, 1.6, 0.8 + 0.12 * i, t * vary(0.1))); place('pool', at, 0.12, 8, 1.4, 1, 1.52); }
+      else if (kind === 'ogham') place('fingers', at, 0.3, 8, 0.12);
+      else if (kind === 'pub') place('knock', at, 0.6, 10, 0.3, vary(0.03));
+      else if (kind === 'sit') { place('timber', at, 0.16, 8, 0.05, 1.5); place('cloth', at, 0.18, 8, 0.05, 0.9, 0.1); }
+      else if (kind === 'castle') { step('rock', 2); place('rock', at, 0.3, 14, 1.8, 0.85, 0.35); place('rock', at, 0.18, 14, 2, 0.8, 0.8); }
+      else { place('timber', at, 0.34, 9, 0.12, 1.25); place('timber', at, 0.24, 9, 0.12, 1.45 * vary(0.08), 0.9); place('water', at, 0.3, 9, 0.15, 0.7, 0.35); }
+    }),
     events.on('player:step', (e) => step(e.surface, e.speed)),
     events.on('player:jump', () => play('cloth', 0.14, { rate: 1.25 * vary(0.1) })),
     events.on('player:land', (e) => { if (last?.player.riding) { desk?.saddle.land(e.surface, e.speed); return; } step(e.surface, e.speed, 1.2); play('land', Math.min(0.5, 0.1 + 0.035 * e.speed), { rate: vary(0.08) }); }),

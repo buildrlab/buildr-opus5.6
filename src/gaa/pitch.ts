@@ -13,7 +13,7 @@ const TAR = 0x2a2420;
 const TIMBER = 0x7d6a52;
 
 export type FlagColour = 'green' | 'white' | 'orange';
-const FLAG = { green: new THREE.Color(0x0f8a3c), white: new THREE.Color(0xf6f4ea), orange: new THREE.Color(0xf07a14) };
+const FLAG = { green: new THREE.Color(0x0f8a3c), white: new THREE.Color(1.6, 1.56, 1.46), orange: new THREE.Color(0xf07a14) };
 
 /** A solid of one colour, ready to be merged with the rest. */
 function part(g: THREE.BufferGeometry, color: number, at: [number, number, number] = [0, 0, 0], turn: [number, number, number] = [0, 0, 0]): THREE.BufferGeometry {
@@ -218,7 +218,7 @@ export class Pitch {
     };
     m.customProgramCacheKey = () => 'gaa-net';
     const mesh = new THREE.Mesh(g, m);
-    mesh.renderOrder = 6;
+    mesh.renderOrder = 11; // after the sea, which would otherwise paint over it
     return mesh;
   }
 
@@ -287,8 +287,8 @@ export class Pitch {
     c.textBaseline = 'middle';
     c.font = "italic 34px Fell, Georgia, serif";
     c.fillText(title, 256, 38);
-    c.font = "118px Fell, Georgia, serif";
-    c.fillText(`${tally.goals} - ${String(tally.points).padStart(2, '0')}`, 256, 124);
+    c.font = "500 112px 'Alegreya Sans', sans-serif";
+    c.fillText(`${tally.goals}-${String(tally.points).padStart(2, '0')}`, 256, 124);
     this.board.texture.needsUpdate = true;
   }
 

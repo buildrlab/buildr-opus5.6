@@ -96,6 +96,29 @@ export interface PlayerState {
   play?: Play | null;
   /** True while the player holds up the camera. */
   camera?: boolean;
+  /** The currach, while she is out in it. `position` is then the boat's. */
+  boat?: Afloat | null;
+}
+
+/** The currach under her. Everything but `position` and `quaternion` is in the boat's own frame: +Z the bow, Y up, 0 the waterline. */
+export interface Afloat {
+  position: THREE.Vector3;
+  quaternion: THREE.Quaternion;
+  yaw: number;
+  /** Metres a second, forward. */
+  speed: number;
+  /** Where in the stroke the oars are: 0 the catch, 0..0.45 the pull, the rest the return. */
+  phase: number;
+  /** How hard she pulls, 0 resting .. 1. */
+  effort: number;
+  /** Where she sits, facing the stern. */
+  seat: THREE.Vector3;
+  feet: THREE.Vector3;
+  /** The grips of the oars. Moved every step. `handL` is for her own left hand. */
+  handL: THREE.Vector3;
+  handR: THREE.Vector3;
+  /** Bosun's place. */
+  bow: THREE.Vector3;
 }
 
 export type DogMood = 'happy' | 'curious' | 'worried' | 'proud' | 'sleepy';
@@ -153,10 +176,16 @@ export interface GameEvents {
   /** Something at a place was used: a rag tied at the well, a knock at the pub. */
   'place:used': { kind: VisitId; position: THREE.Vector3 };
   /** The keepers' session outside the pub, after the last lamp. */
-  'session:start': { position: THREE.Vector3; players?: SessionPlayers | null };
+  'session:start': { position: THREE.Vector3; players?: SessionPlayers };
   'session:stop': Record<string, never>;
   /** Audio: each beat of the session, for feet and bows. `strength` 0..1, strongest at the start of a bar. */
-  'music:beat': { bar: number; beat: number; strength: number; playing?: (keyof SessionPlayers)[] };
+  'music:beat': { bar: number; beat: number; strength: number; playing?: readonly string[] };
+  /** The currach. `stroke` is each time the blades bite; `effort` 0..1. */
+  'boat:launch': { position: THREE.Vector3 };
+  'boat:stroke': { position: THREE.Vector3; effort: number };
+  'boat:land': { position: THREE.Vector3 };
+  /** A lobster pot has come up. `found` is false if it was lifted before. */
+  'boat:pot': { position: THREE.Vector3; index: number; found: boolean };
   'player:splash': { position: THREE.Vector3 };
   'weather:change': { storm: number };
   'weather:lightning': { position: THREE.Vector3; strength: number };
@@ -391,6 +420,18 @@ export interface Card {
   from?: string;
 }
 
+/** Words for the currach and the five lobster pots round the coast. */
+export interface BoatWords {
+  /** The first time out. */
+  launch: StoryLine[];
+  /** Exactly five, in the order she lifts them, wherever she starts. */
+  pots: { id: PotId; name: string; lines: StoryLine[] }[];
+  all: StoryLine[];
+  /** A long way out. */
+  far: StoryLine[];
+}
+export type PotId = 'crab' | 'boot' | 'sliotar' | 'lobster' | 'bottle';
+
 export interface Story {
   tagline: string;
   lightNames: Record<LightId, string>;
@@ -408,6 +449,7 @@ export interface Story {
   asides?: Partial<Record<AsideId, StoryLine[][]>>;
   /** What she says when she does something at a place. Several variants each. */
   visits?: Partial<Record<VisitId, StoryLine[][]>>;
+  boat?: BoatWords;
   /** The four-note tune as stone indexes, for this seed. */
   tune(rng: Rng): number[];
   /** Short lines for the end card. */

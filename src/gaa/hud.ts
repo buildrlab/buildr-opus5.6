@@ -41,11 +41,13 @@ export class Hud {
       if (!b) return;
       b.blur();
       const { ask } = b.dataset;
+      if (ask === 'share') return void this.send();
       this.asks.push(ask === 'swap' || ask === 'leave' ? ask : { drill: Number(ask) });
     });
     this.onKey = (e) => {
       if (!this.open || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (/^Digit[1-4]$/.test(e.code)) this.asks.push({ drill: Number(e.code[5]) - 1 });
+      if (/^Digit[1-5]$/.test(e.code)) this.asks.push({ drill: Number(e.code[5]) - 1 });
+      if (e.code === 'KeyC' && this.result) void this.send();
       if (e.code === 'KeyX') this.asks.push('leave');
     };
     addEventListener('keydown', this.onKey);
@@ -78,16 +80,49 @@ export class Hud {
     return this.asks.shift() ?? null;
   }
 
+  private result: string | null = null;
+  private bar = '';
+  private keys = false;
+  /** Offers the round to be sent to a friend, or takes the offer away. */
+  share(text: string | null): void {
+    if (text === this.result) return;
+    this.result = text;
+    this.drawBar();
+  }
+  private drawBar(note = 'Share your ten'): void {
+    this.el.bar.innerHTML = (this.result ? `<button class="small now" data-ask="share">${this.keys ? '<kbd>C</kbd>' : ''}${note}</button>` : '') + this.bar;
+    // On a phone the row is longer than the screen.
+    const now = this.el.bar.querySelector<HTMLElement>('.now');
+    this.el.bar.scrollLeft = now ? now.offsetLeft - this.el.bar.offsetLeft - 60 : 0;
+  }
+  private async send(): Promise<void> {
+    const text = this.result;
+    if (!text) return;
+    try {
+      if (!this.keys && navigator.share) await navigator.share({ text });
+      else {
+        await navigator.clipboard.writeText(text);
+        this.drawBar('Copied, ready to paste');
+      }
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') this.tip(text.replace(/\n/g, '<br>'));
+    }
+  }
+
   drills(sport: Sport, names: string[], now: number, device: Input['device']): void {
-    const key = (k: string) => (device === 'keyboard' ? `<kbd>${k}</kbd>` : '');
-    this.el.bar.innerHTML = names.map((n, i) => `<button class="small${i === now ? ' now' : ''}" data-ask="${i}" aria-pressed="${i === now}">${key(String(i + 1))}${n}</button>`).join('')
-      + `<button class="small swap" data-ask="swap">${key('Q')}${sport === 'football' ? 'Take the hurley' : 'Take the football'}</button>`
-      + `<button class="small swap" data-ask="leave">${key('X')}Leave</button>`;
+    const key = (k: string, pad = '') => (device === 'keyboard' ? `<kbd>${k}</kbd>` : device === 'gamepad' && pad ? `<kbd>${pad}</kbd>` : '');
+    // On a gamepad, A steps to the next drill.
+    const next = (now + 1) % names.length;
+    this.keys = device === 'keyboard';
+    this.bar = names.map((n, i) => `<button class="small${i === now ? ' now' : ''}" data-ask="${i}" aria-pressed="${i === now}">${key(String(i + 1), i === next ? 'A' : '')}${n}</button>`).join('')
+      + `<button class="small swap" data-ask="swap">${key('Q', 'Y')}${sport === 'football' ? 'Take the hurley' : 'Take the football'}</button>`
+      + `<button class="small swap" data-ask="leave">${key('X', 'B')}Leave</button>`;
+    this.drawBar();
   }
 
   score(title: string, t: Tally, dots: Result[], total: number): void {
     this.el.title.textContent = title;
-    this.el.score.textContent = `${t.goals}\u2013${String(t.points).padStart(2, '0')}`;
+    this.el.score.textContent = `${t.goals}-${String(t.points).padStart(2, '0')}`;
     this.el.score.setAttribute('aria-label', `${t.goals} goals and ${t.points} points`);
     const mark = (r?: Result) => `<i class="${r ?? ''}"></i>`;
     this.el.dots.innerHTML = total ? Array.from({ length: total }, (_, i) => mark(dots[i])).join('') : '';
