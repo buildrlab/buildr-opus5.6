@@ -4,7 +4,7 @@ import type { Settings } from '../game/save';
 import { icons } from './icons';
 
 export type Hint =
-  | 'whistle' | 'move' | 'follow' | 'fire' | 'shield' | 'relight' | 'lost' | 'shards' | 'carry' | 'aim' | 'leap' | 'glide' | 'rise' | 'launch' | 'chimes' | 'gather' | 'gap';
+  | 'whistle' | 'move' | 'follow' | 'fire' | 'shield' | 'relight' | 'lost' | 'shards' | 'carry' | 'aim' | 'leap' | 'glide' | 'rise' | 'launch' | 'chimes' | 'gather' | 'gap' | 'stay' | 'all';
 
 export interface EndingInfo {
   lines: string[];
@@ -81,6 +81,8 @@ const HINTS: Record<Hint, (d: Device) => string> = {
   chimes: () => 'Four stones glow, one after another. Ring them in the same order.',
   gather: () => 'Turn the great lens to each light, and hold it there',
   gap: (d) => KEY.whistle[d],
+  stay: (d) => `The island is yours. ${KEY.whistle[d]} Whistle, and Bosun will lead you to a page of the watch book.`,
+  all: () => 'That is every page. All that is left is to wander.',
 };
 
 const LAMPS = 5;
@@ -134,7 +136,7 @@ export class Ui {
     this.el.prompt.addEventListener('click', () => input.press('use'));
     this.el.hint.addEventListener('click', () => {
       if (this.hintNow === 'leap') input.press('jump');
-      if (this.hintNow === 'whistle' || this.hintNow === 'lost' || this.hintNow === 'gap') input.press('whistle');
+      if (this.hintNow === 'whistle' || this.hintNow === 'lost' || this.hintNow === 'gap' || this.hintNow === 'stay') input.press('whistle');
     });
     this.el.menuButton.addEventListener('click', () => input.press('pause'));
     this.wireTouch();

@@ -486,6 +486,38 @@ export class Game {
     if (from < 3) yield* this.cliff();
     if (from < 4) yield* this.tideLight();
     if (from < 5) yield* this.summit();
+    yield* this.afterwards();
+  }
+
+  /** With the lights lit the island is theirs, and Bosun knows where the rest of the pages are. */
+  private *afterwards(): Scene {
+    const spots = this.world.sites.pages;
+    const missing = () => spots.map((_, i) => i).filter((i) => !this.pagesFound.has(this.story.pages[i].id));
+    if (!missing().length) return;
+    yield 2;
+    this.ui.hint('stay');
+    this.director.run(this.dropHint(() => this.busy, 14, 'stay'));
+    // Once they have followed him to one page, he goes on to the next without being asked.
+    let led = false;
+    for (let left = missing(); left.length; left = missing()) {
+      const at = this.state.player.position;
+      const next = left.reduce((a, b) => (spots[a].position.distanceTo(at) < spots[b].position.distanceTo(at) ? a : b));
+      this.pageGlints[next].target = 1;
+      this.goal = spots[next].position;
+      if (led) this.lead();
+      led = false;
+      const before = this.pagesFound.size;
+      yield () => {
+        led ||= this.leading;
+        return this.pagesFound.size > before && !this.busy;
+      };
+      yield 1.5;
+    }
+    this.goal = null;
+    this.leading = false;
+    this.life.command({ do: 'follow' });
+    this.ui.hint('all');
+    this.director.run(this.dropHint(() => this.busy, 14, 'all'));
   }
 
   private *resume(lit: number, finished: boolean): Scene {

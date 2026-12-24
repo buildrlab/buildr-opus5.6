@@ -32,7 +32,7 @@ It was made in one night by Claude Opus 5.6, working as four threads: one for th
 - **Glide.** Jump off any gallery and hold on. The wind lifts you along the cliffs.
 - **Ride the wind.** After the third light, pale spirals rise from the island. Fly into one, or jump inside it, and it carries you up. You can cross the whole island without landing.
 - **Whistle.** Bosun comes. Later, other things answer.
-- **Look for the pages.** Ten pages of the keepers' watch book are hidden on the island.
+- **Look for the pages.** Ten pages of the keepers' watch book are hidden on the island. Once the story is over, whistle, and Bosun will lead you to the ones you missed.
 - **Draw another island.** Every name on the title screen makes a different island. Share the link and a friend lands on the same one.
 - **Unroll the chart.** Each island gets its own ink chart, which fills in as you light lamps and find things. You can keep a copy.
 - **Take a photograph.** Photo mode lets you move the camera and the time of day, and saves a postcard.

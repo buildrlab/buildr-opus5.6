@@ -685,7 +685,7 @@ export class DogBrain {
     W.ears = Math.max(W.ears, 0.7);
     W.wag = Math.max(W.wag, 0.3);
 
-    if (direct < 2.4) {
+    if (direct < 2.4 && !this.nav.walled(b.position.x, b.position.z, to.x, to.z, 1)) {
       // Here it is.
       if (!this.arrived) {
         this.arrived = true;
@@ -727,7 +727,7 @@ export class DogBrain {
       const vx = P.velocity.x;
       const vz = P.velocity.z;
       const pace = Math.hypot(vx, vz);
-      if (pace > 1.5 && vx * wx + vz * wz > 0.1 * pace * w) {
+      if (!f.tight && pace > 1.5 && vx * wx + vz * wz > 0.1 * pace * w) {
         const nx = wx / w + (vx / pace) * 1.3;
         const nz = wz / w + (vz / pace) * 1.3;
         const n = Math.hypot(nx, nz) || 1;
@@ -737,7 +737,8 @@ export class DogBrain {
         v.x = P.position.x + wx;
         v.z = P.position.z + wz;
       }
-      const aside = Math.min(1.5, Math.max(0, direct - 4)) * this.slotSide;
+      // Through a gate there is no room to one side.
+      const aside = f.tight ? 0 : Math.min(1.5, Math.max(0, direct - 4)) * this.slotSide;
       v.x += (wz / w) * aside;
       v.z -= (wx / w) * aside;
       if (this.spotNew || spot.distanceToSquared(v) > 400) spot.copy(v);
@@ -749,7 +750,8 @@ export class DogBrain {
     this.clearT -= dt;
     if (this.clearT <= 0) {
       this.clearT = 0.25;
-      this.clear = toSpot < 40 && this.open(b.position, spot, st.tide);
+      this.clear = toSpot < 40 && this.open(b.position, spot, st.tide)
+        && !this.nav.walled(b.position.x, b.position.z, spot.x, spot.z);
     }
     if (this.clear || !known) this.route.copy(spot);
     else f.along(b.position.x, b.position.z, 8, this.route);

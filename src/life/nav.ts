@@ -10,12 +10,25 @@ const CELL = 5;
 const HALF = 660;
 const N = Math.ceil((HALF * 2) / CELL);
 
+/** Walls are kept on a finer map, this many squares to a metre: doorways are narrow. */
+const G = 2;
+const M = HALF * 2 * G;
+/** How far ahead a way round walls is looked for, in squares either side. */
+const R = 28 * G;
+const W = R * 2 + 1;
+
+const v = new THREE.Vector3();
+const square = (x: number) => Math.floor((x + HALF) * G);
+const middle = (i: number) => (i + 0.5) / G - HALF;
+
 export class Nav {
   private height = new Float32Array(N * N);
   private weight = new Float32Array(N * N).fill(1);
   private blocked = new Uint8Array(N * N);
   private trail = new Uint8Array(N * N);
   private heights = 0;
+  private trod = new Map<number, { sum: number; n: number }>();
+  private walls = new Uint8Array(M * M);
 
   constructor(private world: World) {
     for (const p of world.sites.paths) {
@@ -24,12 +37,23 @@ export class Nav {
         const b = p.points[i + 1];
         const n = Math.ceil(a.distanceTo(b) / 1.5);
         for (let s = 0; s <= n; s++) {
-          const c = this.cell(a.x + ((b.x - a.x) * s) / n, a.z + ((b.z - a.z) * s) / n);
-          if (c >= 0) this.trail[c] = 1;
+          const x = a.x + ((b.x - a.x) * s) / n;
+          const z = a.z + ((b.z - a.z) * s) / n;
+          const c = this.cell(x, z);
+          if (c < 0) continue;
+          this.trail[c] = 1;
+          // Its height is that of the path, not of the bank the square's middle may lie on.
+          const t = this.trod.get(c) ?? { sum: 0, n: 0 };
+          t.sum += world.heightAt(x, z);
+          t.n += 1;
+          this.trod.set(c, t);
         }
       }
     }
-    for (const c of world.colliders) this.block(c);
+    for (const c of world.colliders) {
+      this.block(c);
+      this.build(c);
+    }
   }
 
   private block(c: Collider) {
@@ -41,8 +65,118 @@ export class Nav {
         if (i < 0) continue;
         const cx = ((i % N) + 0.5) * CELL - HALF;
         const cz = (Math.floor(i / N) + 0.5) * CELL - HALF;
-        if (insideCollider(c, cx, cz, 0.3)) this.blocked[i] = 1;
+        if (!insideCollider(c, cx, cz, 0.3)) continue;
+        // A thin wall only makes a square a poor choice: the finer map knows where its gates are.
+        if (c.kind === 'box' && Math.min(c.hx, c.hz) < 1) this.weight[i] = 4;
+        else this.blocked[i] = 1;
       }
+  }
+
+  /** Anything too high to step over and too low to walk under. */
+  private build(c: Collider) {
+    const ground = this.world.heightAt(c.x, c.z);
+    if (c.y1 < ground + 0.7 || c.y0 > ground + 1.4) return;
+    const pad = 0.42;
+    const r = (c.kind === 'cylinder' ? c.r : Math.hypot(c.hx, c.hz)) + pad;
+    for (let j = square(c.z - r); j <= square(c.z + r); j++)
+      for (let i = square(c.x - r); i <= square(c.x + r); i++) {
+        if (i < 0 || j < 0 || i >= M || j >= M) continue;
+        if (insideCollider(c, middle(i), middle(j), pad)) this.walls[j * M + i] = 1;
+      }
+  }
+
+  private shut(i: number, j: number): boolean {
+    return i >= 0 && j >= 0 && i < M && j < M && this.walls[j * M + i] === 1;
+  }
+
+  wallAt(x: number, z: number): boolean {
+    return this.shut(square(x), square(z));
+  }
+
+  /** Is there a wall on the straight line? The last `spare` metres do not count: things lie against walls. */
+  walled(ax: number, az: number, bx: number, bz: number, spare = 0): boolean {
+    const d = Math.hypot(bx - ax, bz - az);
+    // Whoever stands against a wall is not behind it.
+    for (let s = 0.8; s < d - spare; s += 0.3) {
+      if (this.wallAt(ax + ((bx - ax) * s) / d, az + ((bz - az) * s) / d)) return true;
+    }
+    return false;
+  }
+
+  /** Can anyone simply walk there in a straight line? */
+  easy(ax: number, az: number, bx: number, bz: number): boolean {
+    const n = 5;
+    const run = Math.hypot(bx - ax, bz - az) / n;
+    let last = this.world.heightAt(ax, az);
+    for (let i = 1; i <= n; i++) {
+      const h = this.world.heightAt(ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n);
+      if (Math.abs(h - last) > run * 0.8 + 0.05) return false;
+      last = h;
+    }
+    return !this.walled(ax, az, bx, bz);
+  }
+
+  onTrail(cell: number): boolean {
+    return this.trail[cell] === 1;
+  }
+
+  private from = new Int16Array(W * W);
+  private queue = new Int16Array(W * W);
+  /** The last few answers: they hold until somebody has moved half a metre. */
+  private answers: { key: string; way: boolean; x: number; z: number }[] = [];
+
+  /** Through the gate and round the end of the wall: a point `ahead` metres on, or false when there is no way. */
+  round(ax: number, az: number, bx: number, bz: number, ahead: number, out: THREE.Vector3): boolean {
+    const key = [square(ax), square(az), square(bx), square(bz), Math.round(ahead)].join();
+    let known = this.answers.find((k) => k.key === key);
+    if (!known) {
+      known = { key, way: this.search(ax, az, bx, bz, ahead, v), x: v.x, z: v.z };
+      this.answers.push(known);
+      if (this.answers.length > 4) this.answers.shift();
+    }
+    if (known.way) out.set(known.x, 0, known.z);
+    return known.way;
+  }
+
+  private search(ax: number, az: number, bx: number, bz: number, ahead: number, out: THREE.Vector3): boolean {
+    const ox = square(ax) - R;
+    const oz = square(az) - R;
+    const { from, queue } = this;
+    from.fill(-1);
+    const start = R * W + R;
+    from[start] = start;
+    queue[0] = start;
+    let end = -1;
+    for (let head = 0, tail = 1; head < tail; head++) {
+      const c = queue[head];
+      const i = c % W;
+      const j = (c / W) | 0;
+      const x = middle(ox + i);
+      const z = middle(oz + j);
+      if (Math.hypot(x - bx, z - bz) < 1.7 && !this.walled(x, z, bx, bz, 1)) {
+        end = c;
+        break;
+      }
+      for (const [dx, dz] of SQ) {
+        const u = i + dx;
+        const w = j + dz;
+        const n = w * W + u;
+        if (u < 0 || w < 0 || u >= W || w >= W || from[n] >= 0) continue;
+        // Whoever starts inside the margin of a wall may step out of it.
+        if (Math.hypot(u - R, w - R) > 1.5 && this.shut(ox + u, oz + w)) continue;
+        from[n] = c;
+        queue[tail++] = n;
+      }
+    }
+    if (end < 0) return false;
+    // Back along it: the furthest point within reach that can be walked to in a straight line.
+    for (let c = end; c !== start; c = from[c]) {
+      const x = middle(ox + (c % W));
+      const z = middle(oz + ((c / W) | 0));
+      out.set(x, 0, z);
+      if (Math.hypot(x - ax, z - az) <= ahead && !this.walled(ax, az, x, z)) return true;
+    }
+    return true;
   }
 
   cell(x: number, z: number): number {
@@ -56,7 +190,8 @@ export class Nav {
     const w = this.world;
     for (; this.heights < N * N && budget > 0; this.heights++, budget--) {
       const i = this.heights;
-      this.height[i] = w.heightAt(((i % N) + 0.5) * CELL - HALF, (Math.floor(i / N) + 0.5) * CELL - HALF);
+      const t = this.trod.get(i);
+      this.height[i] = t ? t.sum / t.n : w.heightAt(((i % N) + 0.5) * CELL - HALF, (Math.floor(i / N) + 0.5) * CELL - HALF);
     }
     return this.heights >= N * N;
   }
@@ -95,7 +230,8 @@ export class Nav {
     } else {
       const s = Math.abs(ha - hb) / run;
       const t = this.trail[a] && this.trail[b];
-      if (s > 0.78 && !t) return Infinity;
+      // Two loops of a path can lie side by side with a crag between them.
+      if (s > (t ? 1.1 : 0.78)) return Infinity;
       c *= 1 + s * s * 5;
       if (t) c *= 0.55;
       else if (s > 0.25) {
@@ -216,32 +352,86 @@ export class Flow {
       }
     }
   }
+  /**
+   * The square to set out from. Neighbouring squares can disagree about the way, so it is the one
+   * with the shortest way in all from this very spot, among those that can be walked to.
+   */
+  private stand(x: number, z: number): number {
+    const { nav, dist } = this;
+    const own = nav.cell(x, z);
+    if (own < 0) return -1;
+    let best = -1;
+    let least = Infinity;
+    for (let i = -1; i < 8; i++) {
+      const c = i < 0 ? own : nav.cell(x + SQ[i][0] * CELL, z + SQ[i][1] * CELL);
+      if (c < 0 || dist[c] === Infinity) continue;
+      const cx = ((c % N) + 0.5) * CELL - HALF;
+      const cz = (((c / N) | 0) + 0.5) * CELL - HALF;
+      const away = Math.hypot(cx - x, cz - z);
+      let total = dist[c] + away;
+      if (total >= least || away > CELL * 1.3) continue;
+      if (!nav.easy(x, z, cx, cz)) {
+        // The middle of their own square may be up on a crag. That will do only for want of better.
+        if (i >= 0 && best >= 0) continue;
+        total += 15;
+      }
+      best = c;
+      least = total;
+    }
+    return best;
+  }
   /** Walking distance from here, or Infinity when it is not known (yet). */
   from(x: number, z: number): number {
-    const c = this.nav.cell(x, z);
+    const c = this.stand(x, z);
     return c < 0 ? Infinity : this.dist[c];
   }
+  /** True when the last answer from `along` led round a wall, and corners must not be cut. */
+  tight = false;
   /** Point `ahead` metres along the way from (x, z). False when unknown. */
   along(x: number, z: number, ahead: number, out: THREE.Vector3): boolean {
-    let c = this.nav.cell(x, z);
-    if (c < 0 || this.dist[c] === Infinity) return false;
-    let cx = x;
-    let cz = z;
-    let gone = 0;
-    while (gone < ahead) {
-      const next = this.via[c];
-      if (next < 0) {
-        out.copy(this.goal);
-        return true;
-      }
-      const px = ((next % N) + 0.5) * CELL - HALF;
-      const pz = (((next / N) | 0) + 0.5) * CELL - HALF;
-      gone += Math.hypot(px - cx, pz - cz);
-      cx = px;
-      cz = pz;
-      c = next;
+    const { nav, goal } = this;
+    let c = this.stand(x, z);
+    this.tight = false;
+    if (c < 0) return false;
+    if (Math.hypot(goal.x - x, goal.z - z) < CELL * 1.5 && nav.easy(x, z, goal.x, goal.z)) {
+      out.copy(goal);
+      return true;
     }
-    out.set(cx, 0, cz);
+    // Where the way leads, and where it comes out behind the last wall in sight.
+    let px = x;
+    let pz = z;
+    let gone = 0;
+    let found = false;
+    let walled = false;
+    let beyondX = 0;
+    let beyondZ = 0;
+    for (let i = 0; i < 9 || !found; i++) {
+      const next = this.via[c];
+      const last = next < 0;
+      const qx = last ? goal.x : ((next % N) + 0.5) * CELL - HALF;
+      const qz = last ? goal.z : (((next / N) | 0) + 0.5) * CELL - HALF;
+      // The worn paths have their own gates.
+      const trusted = !last && nav.onTrail(c) && nav.onTrail(next);
+      if (Math.hypot(qx - x, qz - z) < 20 && !trusted && (nav.walled(px, pz, qx, qz, last ? 1 : 0) || (!last && nav.wallAt(qx, qz)))) {
+        walled = true;
+        beyondX = NaN;
+      }
+      if (walled && Number.isNaN(beyondX) && (last || !nav.wallAt(qx, qz))) {
+        beyondX = qx;
+        beyondZ = qz;
+      }
+      gone += Math.hypot(qx - px, qz - pz);
+      if (!found && (last || gone >= ahead)) {
+        found = true;
+        if (last) out.copy(goal);
+        else out.set(qx, 0, qz);
+      }
+      px = qx;
+      pz = qz;
+      c = next;
+      if (last) break;
+    }
+    if (walled && !Number.isNaN(beyondX)) this.tight = nav.round(x, z, beyondX, beyondZ, ahead, out);
     return true;
   }
 }
