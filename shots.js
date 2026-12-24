@@ -201,7 +201,7 @@
       } },
     session: { seed: 'wild-gannet-7', lit: 0, seconds: 3.2, bot: false,
       setup() {
-        door('music');
+        door('bodhran'); k.game.pastimes.find((p) => p.id === 'bodhran').sport.stop(); step(2, false);
         const { position: c, yaw } = k.world.sites.cottage;
         return (t, position, target) => {
           const a = yaw + 0.62 - t * 0.09, d = 5.6 - t * 0.25;
