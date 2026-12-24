@@ -54,7 +54,7 @@ Progress is saved in your browser. Drawing quality, volume and mouse speed are i
 
 ## What you need
 
-A recent Chrome, Edge, Safari or Firefox with WebGL 2. On an Apple M5 at 1280 × 720 on the highest setting a frame takes about 5 ms, which leaves plenty of room at 60 frames a second. The game lowers its quality by itself on slower machines. If it still feels slow, choose Light under Picture in the menu.
+A recent Chrome, Edge, Safari or Firefox with WebGL 2. On an Apple M5 at 1280 × 720 a frame takes about 6.5 ms on the highest setting and 3 ms on the lightest, where 60 frames a second allows 16.7 ms. While it loads, the game times a few frames and picks the setting that suits your machine, then keeps adjusting as you play. If it still feels slow, choose Light under Picture in the menu.
 
 ## Run it on your own computer
 

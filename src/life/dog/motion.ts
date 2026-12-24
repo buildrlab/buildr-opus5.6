@@ -116,6 +116,13 @@ const qNape = new THREE.Quaternion();
 const qHead = new THREE.Quaternion();
 const e1 = new THREE.Euler();
 
+/** Weights for the head's smoothed ground, from the middle out. */
+const LEVEL = [0.25, 0.1875, 0.125, 0.0625];
+
+/** Most the neck gives to steady the head, in metres, and how far it prefers to bend little. */
+const STEADY_REACH = 0.08;
+const STEADY_EASE = 0.003;
+
 export type GroundFn = (x: number, z: number) => number;
 
 export class DogMotion {
@@ -405,6 +412,10 @@ export class DogMotion {
     }
   }
   private rise = 0;
+  /** Smoothed ground height under the neck, and how high above it the neck is carried. */
+  private level = 0;
+  private carry = 0;
+  private steadyW = 0;
   private gallopK = 0;
   private trotK = 0;
   private freq = 1;
@@ -439,12 +450,26 @@ export class DogMotion {
     const c = Math.cos(this.yaw);
     const gy = (x: number, z: number) =>
       this.carried ? this.seat.y - 0.5 : this.ground(this.position.x + x * c + z * s, this.position.z - x * s + z * c);
-    const flL = gy(0.075, 0.16);
-    const flR = gy(-0.075, 0.16);
-    const hiL = gy(0.075, -0.27);
-    const hiR = gy(-0.075, -0.27);
+    // The faster he goes, the less the body follows each stone: the ground is averaged evenly
+    // ahead and behind, so it is smoothed without lagging, and the legs take up the rest.
+    const w = 0.055 * v;
+    const under = (x: number, z: number) => (w < 0.02 ? gy(x, z) : gy(x, z) * 0.4 + (gy(x, z + w) + gy(x, z - w)) * 0.3);
+    const flL = under(0.075, 0.16);
+    const flR = under(-0.075, 0.16);
+    const hiL = under(0.075, -0.27);
+    const hiR = under(-0.075, -0.27);
+    // The line the head keeps: longer still.
+    const wide = 0.12 + 0.12 * v;
+    let level = 0;
+    let climb = 0;
+    for (let i = -3; i <= 3; i++) {
+      const h = gy(0, 0.2 + (i / 3) * wide);
+      level += h * LEVEL[Math.abs(i)];
+      climb += h * i;
+    }
+    this.level = level;
     // Lean into what is coming: at a gallop the smoothing alone would lag a leg's length behind the hill.
-    const rise = clamp((gy(0, 0.3 + v * 0.04) - gy(0, -0.4 - v * 0.02)) / (0.7 + v * 0.06), -0.9, 0.9) * this.speed;
+    const rise = clamp(climb / ((28 / 3) * wide), -0.9, 0.9) * this.speed;
     this.rise = this.carried ? 0 : damp(this.rise, rise, 16, dt);
     const hz = 3.2 + v * 0.85;
     this.gFront.freq = this.gHind.freq = hz;
@@ -512,7 +537,7 @@ export class DogMotion {
     const puff = 1 + breath * 4;
     this.boneById.chest.scale.set(puff, puff, 1);
 
-    this.head(dt, P, pitch, rock, walk, trot, ph, wave);
+    this.head(dt, P, pitch, rock, bob, walk, trot, ph, wave);
     this.legs(dt, P);
     this.tail(dt, P, v, g);
     this.face(dt, P);
@@ -537,7 +562,17 @@ export class DogMotion {
     this.gust = gust * Math.min(1, Math.hypot(wx, wz));
   }
 
-  private head(dt: number, P: DogPose, pitch: number, rock: number, walk: number, trot: number, ph: number, wave: (l: number) => number) {
+  private head(
+    dt: number,
+    P: DogPose,
+    pitch: number,
+    rock: number,
+    bob: number,
+    walk: number,
+    trot: number,
+    ph: number,
+    wave: (l: number) => number,
+  ) {
     // Where is the thing he is looking at, seen from his head?
     let yaw = 0;
     let pit = 0;
@@ -557,14 +592,37 @@ export class DogMotion {
 
     // Neck carriage is mostly independent of the body's own pitch.
     const down = P.neck + nod - lp * 0.35 + pitch * -0.3 - rock * -0.5;
+
+    // Eyes and ears want a steady ride: the neck gives as the shoulders rise and reaches as
+    // they fall, so the head runs along a smooth line while the body takes the bumps.
+    const R = this.model.rig;
+    const at = R.rest[R.id('neck')];
+    const nape = R.rest[R.id('nape')];
+    const skull = R.rest[R.id('head')];
+    const above = this.position.y + this.jointAt(at, false, v1).y - this.level - bob * 0.3 - this.air;
+    // Standing, swimming or carried there is nothing to steady, and the height is simply followed.
+    const steady = this.carried || this.swim > 0.05 ? 0 : this.moving;
+    this.steadyW = damp(this.steadyW, steady, 8, dt);
+    this.carry = damp(this.carry, above, lerp(30, 4, smooth(0, 0.6, this.steadyW)), dt);
+    // The two joints of the neck fold against each other, as an S, so the head goes up and
+    // down without also being thrown forward and back: least squares, for small angles.
+    v2.subVectors(nape, at).applyAxisAngle(X, down * 0.75 + P.neckOut * 0.7);
+    v3.subVectors(skull, nape).applyAxisAngle(X, down * 1.05 + P.neckOut * 0.5);
+    const lift = STEADY_REACH * Math.tanh(((this.carry - above) * this.steadyW) / STEADY_REACH);
+    const aa = v2.z * v2.z + v2.y * v2.y + STEADY_EASE;
+    const ab = v2.z * v3.z + v2.y * v3.y;
+    const bb = v3.z * v3.z + v3.y * v3.y + STEADY_EASE;
+    const det = aa * bb - ab * ab;
+    const giveNeck = clamp((-lift * (v2.z * bb - v3.z * ab)) / det, -0.8, 0.8);
+    const giveNape = clamp((-lift * (v3.z * aa - v2.z * ab)) / det, -0.8, 0.8);
     qNeck
       .setFromAxisAngle(Y, ly * 0.28)
-      .multiply(q1.setFromAxisAngle(X, down * 0.75 + P.neckOut * 0.7))
+      .multiply(q1.setFromAxisAngle(X, down * 0.75 + P.neckOut * 0.7 + giveNeck))
       .multiply(q1.setFromAxisAngle(Z, wave(0.3) * 0.16));
     this.setIn('neck', qChest, qNeck);
     qNape
       .setFromAxisAngle(Y, ly * 0.58)
-      .multiply(q1.setFromAxisAngle(X, down * 1.05 + P.neckOut * 0.5))
+      .multiply(q1.setFromAxisAngle(X, down * 1.05 + P.neckOut * 0.5 + giveNape))
       .multiply(q1.setFromAxisAngle(Z, P.headRoll * 0.3 + wave(0.1) * 0.24));
     this.setIn('nape', qNeck, qNape);
     e1.set(-lp * 0.95 + P.headPitch + nod * 0.4 + rock * -0.25, ly * 0.96, P.headRoll + wave(-0.2) * 0.42, 'YXZ');

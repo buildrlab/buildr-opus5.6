@@ -15,7 +15,7 @@ import {
   LIGHT_IDS, type Audio, type BeatId, type Card, type Ctx, type GameState, type Life, type LighthouseSite, type LightId,
   type Story, type World,
 } from '../core/types';
-import type { Ui } from '../ui/ui';
+import type { Hint, Ui } from '../ui/ui';
 import { Glints, type Glint } from './glints';
 import { storeSave, type SaveData } from './save';
 import { DAY, Weather } from './weather';
@@ -288,6 +288,7 @@ export class Game {
   whistle(): void {
     if (this.whistleRest > 0) return;
     this.whistleRest = 1.7;
+    if (this.ui.hintNow === 'lost') this.ui.hint(null);
     this.gesture('whistle', 1.5);
     this.ctx.events.emit('player:whistle', { position: this.state.player.position });
     if (this.busy || !this.started) return;
@@ -505,7 +506,11 @@ export class Game {
     });
     yield* this.fade(0, 2.2);
     yield* this.speak('opening');
-    this.camera.yaw = landing.yaw;
+    const fire = this.world.sites.braziers[0].position;
+    const toFire = Math.atan2(fire.x - p.position.x, fire.z - p.position.z);
+    const aside = Math.atan2(Math.sin(landing.yaw - toFire), Math.cos(landing.yaw - toFire));
+    // On an upright phone the fire would be out of the picture, so look its way, a little to one side.
+    this.camera.yaw = innerWidth < innerHeight ? toFire + clamp(aside, -0.16, 0.16) : landing.yaw;
     this.camera.pitch = -0.08;
     this.camera.release(1.6);
     this.gesture('none', 0);
@@ -535,26 +540,31 @@ export class Game {
     const fire = this.world.sites.braziers[0].position;
     const p = this.state.player;
     if (this.goal !== fire) this.goal = fire;
-    yield () => p.flame > 0 || fire.distanceTo(p.position) < 7;
+    yield () => p.flame > 0 || fire.distanceTo(p.position) < 3;
     this.ui.hint(p.flame > 0 ? null : 'fire');
     yield () => p.flame > 0;
     this.ui.hint(null);
     yield* this.speak('first-flame', 0.7);
     this.goal = this.site('strand').position;
     this.lead();
+    this.ui.hint('follow');
+    const from = p.position.clone();
+    let shown = 0;
+    yield () => (shown += this.clock.dt) > 4 && (from.distanceTo(p.position) > 14 || shown > 20);
     this.ui.hint('shield');
     let held = 0;
-    this.director.run(this.dropHint(() => (held += p.shield > 0.5 ? this.clock.dt : 0) > 0.8, 26));
+    this.director.run(this.dropHint(() => (held += p.shield > 0.5 ? this.clock.dt : 0) > 0.8, 26, 'shield'));
     yield* this.door('strand', 'strand-door');
     yield* this.lightUp('strand', 'strand-lit');
     this.player.hasWing = true;
     yield* this.leapOff('strand', 'moor', 'first-glide');
   }
 
-  private *dropHint(until: () => boolean, seconds: number): Scene {
+  /** Takes a hint away after a while, or once it has done its work, unless another has replaced it. */
+  private *dropHint(until: () => boolean, seconds: number, hint: Hint): Scene {
     let t = 0;
     yield () => until() || (t += this.clock.dt) > seconds;
-    this.ui.hint(null);
+    if (this.ui.hintNow === hint) this.ui.hint(null);
   }
 
   /** Waits for the player to reach a door with a living flame and use it. */
@@ -737,7 +747,7 @@ export class Game {
     if (beat) this.say(beat);
     this.ui.hint('glide');
     this.locked.delete(id);
-    this.director.run(this.dropHint(() => p.mode !== 'glide', 12));
+    this.director.run(this.dropHint(() => p.mode !== 'glide', 12, 'glide'));
     this.director.run(this.dogLands());
   }
 
@@ -818,6 +828,8 @@ export class Game {
     yield* this.speak('moor-door', 0.8);
 
     const { shards } = this.world.sites;
+    this.ui.hint('shards');
+    this.director.run(this.dropHint(() => this.dug.size > 1, 14, 'shards'));
     for (let i = 0; i < 3; i++) {
       // Nearest first, so the walk never doubles back for nothing.
       const left = shards.filter((s) => !this.dug.has(s));
@@ -826,6 +838,8 @@ export class Game {
       this.dug.add(spot);
       yield* this.digUp(spot.position, i);
     }
+    this.ui.hint('carry');
+    this.director.run(this.dropHint(() => this.busy, 9, 'carry'));
     yield* this.door('moor', null);
     yield* this.lightUp('moor', 'moor-lit');
     yield* this.leapOff('moor', 'cliff', null);
@@ -920,8 +934,22 @@ export class Game {
     this.leading = false;
     this.life.command({ do: 'sit', at: centre });
     this.say('chimes-found');
-    yield 1;
+    // From behind and above, so that all four stones are in the picture when they sing.
+    const isle = this.site('tide').lamp;
+    const out = new THREE.Vector3(isle.x - centre.x, 0, isle.z - centre.z).normalize();
+    this.cinematic(true);
+    this.camera.play((t, position, target) => {
+      position.copy(centre).addScaledVector(out, -15 + t * 0.25);
+      position.y = Math.max(centre.y + 6.4, this.world.heightAt(position.x, position.z) + 3);
+      target.copy(centre).addScaledVector(out, 3).setY(centre.y + 1.6);
+      return 58;
+    }, 1.6);
+    yield 2;
     yield* this.sing();
+    this.camera.yaw = Math.atan2(out.x, out.z);
+    this.camera.pitch = -0.2;
+    this.camera.release(1.4);
+    this.cinematic(false);
     yield* this.ringStones();
     yield* this.turnTide(centre);
     this.goal = this.site('tide').position;
@@ -1332,7 +1360,7 @@ export class Game {
     const s = this.state;
     const p = s.player;
     s.time += dt;
-    if (this.started && !s.cinematic) this.seconds += dt;
+    if (this.started) this.seconds += dt;
     this.whistleRest -= dt;
 
     this.weather.update(dt);
@@ -1344,6 +1372,7 @@ export class Game {
     this.updateLights(dt);
     this.updateGlow(dt);
     this.asides.update(dt);
+    this.watchLost(dt);
     this.checkSea();
     this.watchGlides();
     this.director.update(dt);
@@ -1357,6 +1386,30 @@ export class Game {
 
   drawGlints(dt: number, pixelHeight: number): void {
     this.glints.update(dt, pixelHeight);
+  }
+
+  private lost = { goal: null as THREE.Vector3 | null, best: 0, seconds: 0, told: 0 };
+
+  /** A minute and a quarter without getting any nearer: remind the player who knows the way. */
+  private watchLost(dt: number): void {
+    const l = this.lost;
+    const goal = this.goal;
+    if (this.ui.hintNow === 'lost' && ((l.seconds += dt) > 10 || this.busy || !goal)) {
+      this.ui.hint(null);
+      l.seconds = 0;
+    }
+    if (!goal || !this.started || this.busy || this.ui.hintNow) return;
+    const away = Math.hypot(goal.x - this.state.player.position.x, goal.z - this.state.player.position.z);
+    if (goal !== l.goal) this.lost = { goal, best: away, seconds: 0, told: 0 };
+    else if (away < l.best - 8 || away < 14) {
+      l.best = Math.min(l.best, away);
+      l.seconds = 0;
+    } else if ((l.seconds += dt) > 75 && l.told < 3) {
+      l.told += 1;
+      l.seconds = 0;
+      l.best = away;
+      this.ui.hint('lost');
+    }
   }
 
   private updateUse(): void {
@@ -1394,7 +1447,7 @@ export class Game {
       this.ctx.events.emit('flame:out', { position: p.position });
       if (!this.saidFlameLost) this.say('flame-lost');
       this.saidFlameLost = true;
-      this.director.run(this.dropHint(() => p.flame > 0, 12));
+      this.director.run(this.dropHint(() => p.flame > 0, 12, 'relight'));
       this.ui.hint('relight');
     }
   }

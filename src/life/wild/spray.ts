@@ -34,7 +34,7 @@ export class Spray {
           float s = t >= 1.0 ? 0.0 : aA.w * mix(0.35 + 1.1 * sqrt(t), 0.8, vF);
           vec4 c;
           if (aB.z > 0.5) { c = viewMatrix * vec4(aA.xyz + vec3(vUv.x, 0.0, vUv.y) * s, 1.0);
-            if (aA.w > 6.0) c.xyz *= 0.9; } // same place on screen, but in front of the wave tops
+            if (aA.w > 1.5) c.xyz *= 0.9; } // same place on screen, but in front of the wave tops
           else { c = viewMatrix * vec4(aA.xyz, 1.0);
             vec2 v = (viewMatrix * vec4(aV, 0.0)).xy; float l = length(v); vec2 d = l > 0.01 ? v / l : vec2(0.0, 1.0);
             float k = min(l * 0.09, 1.1) + vF * l * 0.75;

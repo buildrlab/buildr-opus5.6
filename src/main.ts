@@ -22,11 +22,22 @@ const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const boot = document.querySelector<HTMLElement>('#boot')!;
 const bar = boot.querySelector<HTMLElement>('i')!;
 
-function chooseQuality(renderer: THREE.WebGLRenderer): Quality {
-  const coarse = matchMedia('(pointer: coarse)').matches;
+const LEARNED = 'skerrylight:tier';
+
+function graphicsName(renderer: THREE.WebGLRenderer): string {
   const gl = renderer.getContext();
   const info = gl.getExtension('WEBGL_debug_renderer_info');
-  const name = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+  return info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+}
+
+/** The tier a timed frame once settled on for this graphics chip, or else a guess from its name. */
+function chooseQuality(name: string): Quality {
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  try {
+    const [tier, chip, when] = (localStorage.getItem(LEARNED) ?? '').split('|');
+    // Asked again after a week, in case the machine was only busy that day.
+    if (chip === name && (tier === 'low' || tier === 'medium') && Date.now() - Number(when) < 6048e5) return tier;
+  } catch { /* storage is off */ }
   if (/swiftshader|llvmpipe|software/i.test(name)) return 'low';
   if (coarse) return /Apple GPU|Adreno \(TM\) [78]\d\d|Mali-G7[1-9]\d|Mali-G[89]/i.test(name) && Math.min(screen.width, screen.height) > 700 ? 'medium' : 'low';
   if (/Intel/i.test(name) && !/Arc|Iris/i.test(name)) return 'medium';
@@ -92,7 +103,8 @@ async function start(): Promise<void> {
 
   const seed = seedFromAddress() ?? lastSeed() ?? FIRST_ISLAND;
   const forced = new URLSearchParams(location.search).get('quality') as Quality | null;
-  const quality = forced ?? (settings.quality === 'auto' ? chooseQuality(renderer) : settings.quality);
+  const chip = graphicsName(renderer);
+  const quality = forced ?? (settings.quality === 'auto' ? chooseQuality(chip) : settings.quality);
   renderer.shadowMap.enabled = quality !== 'low';
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
@@ -136,6 +148,8 @@ async function start(): Promise<void> {
   // Hold the frame rate by drawing fewer pixels when a machine cannot keep up.
   let average = 1 / 60;
   let sinceChange = 0;
+  let grew = false;
+  let ceiling = 1;
   const adapt = (real: number) => {
     if (real > 0.25) return;
     average = damp(average, real, 1.2, real);
@@ -143,11 +157,64 @@ async function start(): Promise<void> {
     if (sinceChange < 2.5) return;
     const slow = average > 1 / 42;
     const fast = average < 1 / 57;
-    if (slow && post.scale > 0.5) post.scale = Math.max(0.5, post.scale * (average > 1 / 28 ? 0.76 : 0.88));
-    else if (fast && post.scale < 1 && sinceChange > 14) post.scale = Math.min(1, post.scale * 1.08);
-    else return;
+    if (slow && post.scale > 0.5) {
+      // A step up that did not hold is not tried again.
+      if (grew) ceiling = post.scale / 1.08;
+      grew = false;
+      post.scale = Math.max(0.5, post.scale * (average > 1 / 28 ? 0.76 : 0.88));
+    } else if (fast && post.scale * 1.08 <= ceiling && sinceChange > 14) {
+      grew = true;
+      post.scale *= 1.08;
+    } else return;
     sinceChange = 0;
     resize();
+  };
+
+  /**
+   * Times a few real frames behind the loading screen, so that play starts at a resolution this machine can hold.
+   * The title view costs about what walking does. Returns true when the page is loading again in a lighter tier.
+   */
+  const calibrate = (): boolean => {
+    const gl = renderer.getContext();
+    const pixel = new Uint8Array(4);
+    const time = (scale: number): number => {
+      post.scale = scale;
+      resize();
+      let best = Infinity;
+      for (let i = 0; i < 4; i++) {
+        const from = performance.now();
+        step(0.001);
+        draw(0.001);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); // waits for the graphics chip
+        const took = performance.now() - from;
+        // The first frame at a new size also pays for new buffers.
+        if (i > 0) best = Math.min(best, took);
+        if (took > (i > 0 ? 250 : 2000)) return took;
+      }
+      return best;
+    };
+    const small = time(0.5);
+    const full = small > 60 ? small * 4 : time(1);
+    const million = (innerWidth * innerHeight * Math.min(devicePixelRatio, cap) ** 2) / 1e6;
+    const perMillion = Math.max(0.01, (full - small) / (million * 0.75));
+    const fixed = Math.max(0, small - perMillion * million * 0.25);
+    const lighter: Quality | null = quality === 'high' ? 'medium' : quality === 'medium' ? 'low' : null;
+    // Sharp enough to look right in this tier, and still quick?
+    if (lighter && !forced && settings.quality === 'auto' && fixed + perMillion * Math.min(million, quality === 'high' ? 0.9 : 0.6) > (quality === 'high' ? 14 : 16)) {
+      try {
+        localStorage.setItem(LEARNED, `${lighter}|${chip}|${Date.now()}`);
+        if (localStorage.getItem(LEARNED)) {
+          location.reload();
+          return true;
+        }
+      } catch { /* storage is off: carry on as we are */ }
+    }
+    const within = (ms: number) => Math.sqrt(Math.max(0, (ms - fixed) / perMillion / million));
+    // Sixty frames a second if the picture stays fairly sharp; otherwise nearer forty-five, rather than a blur.
+    post.scale = clamp(Math.max(within(13), Math.min(0.75, within(20))), 0.5, 1);
+    resize();
+    return false;
   };
 
   /* ------------------------------------------------ one frame */
@@ -355,6 +422,7 @@ async function start(): Promise<void> {
   step(0.016);
   await renderer.compileAsync(scene, lens).catch(() => {});
   draw(0.016);
+  if (!new URLSearchParams(location.search).has('still') && calibrate()) return;
   bar.style.width = '100%';
 
   ui.title({

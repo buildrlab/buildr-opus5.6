@@ -4,7 +4,7 @@ import type { Settings } from '../game/save';
 import { icons } from './icons';
 
 export type Hint =
-  | 'whistle' | 'move' | 'fire' | 'shield' | 'relight' | 'aim' | 'leap' | 'glide' | 'launch' | 'chimes' | 'gather' | 'gap';
+  | 'whistle' | 'move' | 'follow' | 'fire' | 'shield' | 'relight' | 'lost' | 'shards' | 'carry' | 'aim' | 'leap' | 'glide' | 'launch' | 'chimes' | 'gather' | 'gap';
 
 export interface EndingInfo {
   lines: string[];
@@ -61,19 +61,23 @@ const KEY: Record<'use' | 'whistle' | 'jump' | 'shield' | 'run' | 'chart', Keys>
 const HINTS: Record<Hint, (d: Device) => string> = {
   whistle: (d) => `${KEY.whistle[d]} Whistle`,
   move: (d) => d === 'touch'
-    ? 'Left thumb walks, right thumb looks. Follow Bosun.'
-    : d === 'gamepad' ? 'Left stick walks, right stick looks. Follow Bosun.'
-      : `${key('W')}${key('A')}${key('S')}${key('D')} walk, mouse looks, ${KEY.run[d]} runs. Follow Bosun.`,
+    ? 'Left thumb walks, right thumb looks. Go to the fire.'
+    : d === 'gamepad' ? 'Left stick walks, right stick looks. Go to the fire.'
+      : `${key('W')}${key('A')}${key('S')}${key('D')} walk. Click, then move the mouse to look. Go to the fire.`,
+  follow: (d) => (d === 'touch' ? 'Push the stick right out to run. Follow Bosun up the path.' : `Hold ${KEY.run[d]} to run. Follow Bosun up the path.`),
   fire: (d) => `${KEY.use[d]} Light the lantern at the driftwood fire`,
   shield: (d) => `When the grass flattens, a gust is coming. Hold ${KEY.shield[d]} to shield the flame, or get behind a wall.`,
   relight: (d) => `The lantern is out. ${KEY.whistle[d]} and Bosun will take you to the last fire.`,
+  lost: (d) => `${KEY.whistle[d]} Whistle, and Bosun will show you the way`,
+  shards: () => 'Three pieces of the lens are buried nearby. Follow Bosun.',
+  carry: () => 'Take the pieces back to the lighthouse',
   aim: (d) => (d === 'touch' ? 'Drag to turn the light. Find the next lighthouse.' : 'Turn the light. Find the next lighthouse.'),
   leap: (d) => `${KEY.jump[d]} Leap`,
   glide: (d) => d === 'touch'
     ? 'Steer with your left thumb. Up dives, down climbs.'
     : `${key('A')}${key('D')} bank, ${key('W')} dive, ${key('S')} climb. Wind lifts you along the cliffs.`,
   launch: (d) => `Run off the edge and press ${KEY.jump[d]} in the air`,
-  chimes: () => 'Ring the four stones in the order of your whistle',
+  chimes: () => 'Four stones glow, one after another. Ring them in the same order.',
   gather: () => 'Turn the great lens to each light, and hold it there',
   gap: (d) => KEY.whistle[d],
 };
@@ -129,7 +133,7 @@ export class Ui {
     this.el.prompt.addEventListener('click', () => input.press('use'));
     this.el.hint.addEventListener('click', () => {
       if (this.hintNow === 'leap') input.press('jump');
-      if (this.hintNow === 'whistle' || this.hintNow === 'gap') input.press('whistle');
+      if (this.hintNow === 'whistle' || this.hintNow === 'lost' || this.hintNow === 'gap') input.press('whistle');
     });
     this.el.menuButton.addEventListener('click', () => input.press('pause'));
     this.wireTouch();
