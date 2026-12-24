@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { ColliderIndex } from '../core/colliders';
 import { angleTo, clamp, damp, smoothstep } from '../core/math';
 import { grain, tarred, timber } from './timber';
+import { Wake } from './wake';
 import { swellAt, type Swell } from '../core/swell';
 import type { Afloat, Ctx, GameState, Spot, World } from '../core/types';
 
@@ -22,11 +23,11 @@ const PIN = new THREE.Vector3(0.6, 0.47, -0.02);
 const INBOARD = 0.46;
 const OUTBOARD = 1.95;
 const PULL = 0.45;
+const light = new THREE.Color();
 const EASY = 4.4;
 const HARD = 7.4;
 /** Water the boat needs under it. */
 const DRAUGHT = 0.32;
-const WAKE = 56;
 
 /** The hull `t` of the way from stern to bow: half its width, the rail's height and the keel's. */
 function section(t: number): { wide: number; rail: number; keel: number } {
@@ -206,9 +207,8 @@ export class Currach {
   private lift = 0;
   private rolling = 0;
   private turning = 0;
-  private wake: THREE.Mesh;
-  private wakeAt: { x: number; z: number; yaw: number; born: number; strong: number }[] = [];
-  private lastWake = 0;
+  private wake: Wake;
+  private phaseWas = 1;
   private struck = 0;
 
   constructor(private ctx: Ctx, private world: World, private colliders: ColliderIndex, private state: GameState, pier: { position: THREE.Vector3; yaw: number }, private quiet = false) {
@@ -244,49 +244,9 @@ export class Currach {
     }
     this.hull.add(skinMesh, woodMesh, dry, ...this.oars);
     for (const m of [skinMesh, woodMesh, ...this.oars]) m.castShadow = m.receiveShadow = shadows;
-    this.wake = this.makeWake();
-    this.object.add(this.hull, this.wake);
+    this.wake = new Wake(ctx.uniforms.uTime);
+    this.object.add(this.hull, this.wake.mesh);
     this.settle(1 / 60, 1);
-  }
-
-  private makeWake(): THREE.Mesh {
-    const g = new THREE.BufferGeometry();
-    const n = WAKE * 4;
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
-    g.setAttribute('aFoam', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
-    const index: number[] = [];
-    for (let i = 0; i < WAKE - 1; i++) {
-      for (const k of [0, 2]) {
-        const a = i * 4 + k;
-        index.push(a, a + 1, a + 4, a + 1, a + 5, a + 4);
-      }
-    }
-    g.setIndex(index);
-    const { uniforms } = this.ctx;
-    const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { uTime: uniforms.uTime, uLight: { value: new THREE.Color(1, 1, 1) } },
-      transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      vertexShader: /* glsl */ `
-        attribute vec3 aFoam; varying vec3 vFoam; varying vec2 vAt;
-        void main() { vFoam = aFoam; vAt = position.xz; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: /* glsl */ `
-        uniform float uTime; uniform vec3 uLight; varying vec3 vFoam; varying vec2 vAt;
-        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-        float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
-        void main() {
-          // x across the band, y how fresh, z how strong
-          float edge = smoothstep(0.0, 0.5, vFoam.x) * smoothstep(1.0, 0.5, vFoam.x);
-          float lace = noise(vAt * 5.0 + uTime * 0.2) * 0.65 + noise(vAt * 13.0 - uTime * 0.3) * 0.35;
-          float a = vFoam.z * smoothstep(0.0, 0.3, edge * (0.45 + 0.4 * vFoam.y) + lace * 0.62 - 0.62);
-          if (a < 0.01) discard;
-          gl_FragColor = vec4(uLight, a * 0.62);
-        }`,
-    }));
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 11;
-    for (let i = 0; i < WAKE; i++) this.wakeAt.push({ x: 0, z: 0, yaw: 0, born: -100, strong: 0 });
-    return mesh;
   }
 
   private depth(x: number, z: number): number {
@@ -447,54 +407,27 @@ export class Currach {
       .applyQuaternion(this.hull.quaternion).add(this.hull.position);
   }
 
+  private level = (x: number, z: number): number => this.state.tide + swellAt(x, z, this.depth(x, z), this.state, swell).height;
+
   private spread(): void {
     const a = this.afloat;
     const now = this.state.time;
-    const fx = Math.sin(a.yaw);
-    const fz = Math.cos(a.yaw);
-    const head = this.wakeAt[0];
-    if (now - this.lastWake > 0.16) {
-      this.lastWake = now;
-      const spare = this.wakeAt.pop()!;
-      this.wakeAt.unshift(spare);
-      spare.born = now;
-    }
-    const front = this.wakeAt[0] ?? head;
-    front.x = a.position.x + fx * 1.9;
-    front.z = a.position.z + fz * 1.9;
-    front.yaw = a.yaw;
-    front.born = now;
+    const x = a.position.x + Math.sin(a.yaw) * 1.2;
+    const z = a.position.z + Math.cos(a.yaw) * 1.2;
     // In the cave it is another sort of light that she leaves behind her.
-    front.strong = this.manned ? clamp((a.speed - 0.8) / 4) * (1 - 0.85 * (this.world.inCave?.(front.x, front.z) ?? 0)) : 0;
-    const g = this.wake.geometry;
-    const at = g.attributes.position as THREE.BufferAttribute;
-    const foam = g.attributes.aFoam as THREE.BufferAttribute;
-    let any = false;
-    this.wakeAt.forEach((w, i) => {
-      const age = now - w.born;
-      const life = clamp(1 - age / 6);
-      any ||= w.strong * life > 0.01;
-      const nx = Math.cos(w.yaw);
-      const nz = -Math.sin(w.yaw);
-      const y = this.state.tide + 0.035 + swellAt(w.x, w.z, this.depth(w.x, w.z), this.state, swell).height;
-      const middle = 0.22 + Math.min(age, 0.5) * 0.75 + age * 0.4;
-      const wide = 0.12 + age * 0.13;
-      for (let k = 0; k < 4; k++) {
-        const s = k < 2 ? 1 : -1;
-        const off = s * (middle + (k % 2 ? wide : -wide));
-        at.setXYZ(i * 4 + k, w.x + nx * off, y, w.z + nz * off);
-        foam.setXYZ(i * 4 + k, k % 2, life, w.strong * life);
+    const open = 1 - 0.85 * (this.world.inCave?.(x, z) ?? 0);
+    if (this.manned && this.phaseWas < PULL && a.phase >= PULL && a.effort > 0.1)
+      for (const side of [1, -1] as const) {
+        this.tip(side, v1);
+        this.wake.stroke(v1.x, v1.z, now, clamp(0.4 + a.effort * 0.6) * open);
       }
-    });
-    this.wake.visible = any;
-    if (!any) return;
-    at.needsUpdate = foam.needsUpdate = true;
+    this.phaseWas = a.phase;
     const { sunColor } = this.world.sky;
     const top = Math.max(sunColor.r, sunColor.g, sunColor.b, 0.001);
     const day = this.state.dayTime % 1;
     const bright = 0.13 + 0.8 * clamp(Math.sin((day - 0.2) * Math.PI * 1.66)) * (day > 0.2 && day < 0.8 ? 1 : 0);
-    const light = (this.wake.material as THREE.ShaderMaterial).uniforms.uLight.value as THREE.Color;
     light.setRGB(bright * (0.5 + (0.5 * sunColor.r) / top), bright * (0.5 + (0.5 * sunColor.g) / top), bright * (0.5 + (0.5 * sunColor.b) / top));
+    this.wake.update(x, z, a.yaw, now, this.manned ? clamp((a.speed - 0.6) / 3.4) * open : 0, this.level, light);
   }
 
   /** The nearest firm ground she could step out on to, or null. */

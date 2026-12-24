@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Collider, SharedUniforms, World } from '../core/types';
+import { fieldstone, stone } from '../game/stone';
 import type { Course } from './course';
 
 const TALL = 5.6;
@@ -42,9 +43,8 @@ export class Flags {
         const top = k > 6;
         const r = (top ? 0.2 : 0.29) + 0.05 * Math.sin(k * 5 + i);
         const d = top ? 0.1 : 0.38;
-        const g = new THREE.IcosahedronGeometry(r, 1);
-        g.scale(1.2, 0.75, 1)
-          .rotateY(b)
+        const g = stone(r, k + i * 9, 2);
+        g.rotateY(b)
           .translate(x + Math.sin(b) * d, y + (top ? 0.42 : 0.12), z + Math.cos(b) * d);
         rocks.push(g);
       }
@@ -52,7 +52,7 @@ export class Flags {
     });
     this.stones = new THREE.Mesh(
       mergeGeometries(rocks),
-      new THREE.MeshStandardMaterial({ color: 0xb9b4a8, roughness: 0.95, flatShading: true }),
+      fieldstone(0x9b968a),
     );
     rocks.forEach((g) => g.dispose());
     this.stones.castShadow = this.stones.receiveShadow = true;

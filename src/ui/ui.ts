@@ -471,7 +471,7 @@ export class Ui {
         <h1><span>Skerrylight</span></h1>
         <p class="tag">${escape(info.tagline)}</p>
         <div class="row">${start}<button data-a="today">Today’s Pattern Day</button></div>
-        ${info.doors.length ? `<p class="straight">Or go straight to</p><div class="gallery">${info.doors.map((d) => `<button data-a="${d.id}">${picture(d.id)}${d.shells === null ? '' : shellRow(d.shells)}<span>${named(d.label)}</span></button>`).join('')}</div>` : ''}
+        ${info.doors.length ? `<p class="straight">Or go straight to</p><div class="gallery" style="--across:${Math.ceil(info.doors.length / 2)}">${info.doors.map((d) => `<button data-a="${d.id}">${picture(d.id)}${d.shells === null ? '' : shellRow(d.shells)}<span>${named(d.label)}</span></button>`).join('')}</div>` : ''}
         <form class="chart">
           <label for="seed">Chart of Inishfan</label>
           <input id="seed" value="${escape(info.seed)}" spellcheck="false" autocapitalize="none" autocomplete="off" maxlength="40">

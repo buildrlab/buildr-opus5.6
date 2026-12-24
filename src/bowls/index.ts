@@ -9,6 +9,7 @@ import type { Input } from '../core/input';
 import { clamp, damp, lerp, smooth } from '../core/math';
 import type { Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World } from '../core/types';
 import type { Play } from '../gaa/play';
+import { fieldstone, stone } from '../game/stone';
 import { findCourse, type Course, type Mark } from './course';
 import { Hud } from './hud';
 import { HALF, Iron, R } from './iron';
@@ -173,15 +174,13 @@ const dg = own(new THREE.BufferGeometry());
   private finish(): void {
     const own = <T extends { dispose(): void }>(x: T): T => (this.trash.push(x), x);
     const { course, road, deps } = this;
-    const white = own(new THREE.MeshLambertMaterial({ color: 0xf0ece0 }));
-    const stone = own(new THREE.DodecahedronGeometry(0.34, 1));
+    const white = own(fieldstone(0x8d887c, 0.94));
     for (const s of [0, course.length]) {
       for (const side of [-1, 1]) {
         const { x, z } = course.at(s, side * (HALF + 0.55), road);
-        const m = new THREE.Mesh(stone, white);
+        const m = new THREE.Mesh(own(stone(0.36, s + side * 1.7)), white);
         const y = deps.world.heightAt(x, z);
         m.position.set(x, y + 0.12, z);
-        m.scale.set(1, 0.85, 0.8);
         m.rotation.y = s + side;
         m.castShadow = m.receiveShadow = true;
         this.object.add(m);

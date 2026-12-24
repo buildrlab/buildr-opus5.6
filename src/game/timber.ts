@@ -36,7 +36,7 @@ const BUMP = /* glsl */ `#include <normal_fragment_maps>
     normal = normalize(mix(bent, normal, smoothstep(5.0, 16.0, length(vViewPosition))));
   }`;
 
-function patch(m: THREE.MeshStandardMaterial, key: string, head: string, color: string, rough: string): void {
+export function patch(m: THREE.MeshStandardMaterial, key: string, head: string, color: string, rough: string): void {
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\n${key === 'timber' ? 'attribute vec3 aGrain; varying vec3 vGrain;' : ''} varying vec3 vAt;`)

@@ -147,6 +147,17 @@ h1 span { background: linear-gradient(102deg, #cfd6d3 0 38%, #fff6df 47%, #ffd99
 .straight { margin: 22px 0 8px; font: italic 20px 'Fell', Georgia, serif; }
 .gallery { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(118px, 178px); gap: 10px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; margin: 0 -8px; padding: 6px 8px; }
 .gallery::-webkit-scrollbar { display: none; }
+/* Room to see every one at once: two rows of them, with no scrolling. */
+@media (min-width: 900px) and (min-height: 600px) {
+  .title { width: 100%; }
+  .gallery { grid-auto-flow: row; grid-template-columns: repeat(var(--across), minmax(0, 176px)); overflow: visible; }
+  .title .chart, .title .note { display: inline-flex; vertical-align: middle; }
+  .title .note { margin-left: 24px; max-width: none; }
+  .title h1 { font-size: min(12.5vw, 20vh, 168px); }
+}
+@media (min-width: 900px) and (max-width: 1220px) and (min-height: 600px) { .title .note { display: none; } }
+/* A phone held upright has the height for two rows to swipe along. */
+@media (max-width: 600px) and (min-height: 700px) { .gallery { grid-template-rows: auto auto; } }
 .gallery button { position: relative; display: block; padding: 0; overflow: hidden; aspect-ratio: 8 / 5; min-height: 0; scroll-snap-align: center; transition: transform 0.18s, border-color 0.18s; }
 .gallery img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .gallery span { position: absolute; inset: auto 0 0; padding: 18px 8px 5px; text-align: left; font-size: 15px; line-height: 1.15; color: #fff8e6; background: linear-gradient(to top, rgb(4 12 16 / 0.88), rgb(4 12 16 / 0.6) 55%, transparent); }

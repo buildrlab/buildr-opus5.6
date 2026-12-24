@@ -152,3 +152,9 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 146 | She sat a galloping pony as if it were a chair. | She leans over its neck and gives with each stride, with the reins in her hands. Ponies sit back on their haunches to stop, and lead a turn with the neck. |
 | 147 | Animals were smooth and blank close up. | Muscle under the coat, wet eyes that blink, whiskers on the seals, feathers in rows, and breath that shows in the cold. |
 | 148 | The people cheering beside you were shop dummies: tubes for arms, mittens for hands, and painted faces. | The nearest two dozen have a sculpted face that breaks into a cheer, eyelids, hair in locks, beards, fingers round the flagpole, and a shadow on the sand. It costs no more to draw than it did. |
+| 149 | A boat left two white painted stripes on the water, like a road. | Churned foam that tears and thins behind the stern, a feathered line off each side, and a ring where each oar came out. |
+| 150 | At Christmas her breath hung in front of her face all day like smoke. | By day it is only a hint. It shows properly at night and at dawn. |
+| 151 | Look down on any boulder on the island and there was a black tear in the top of it. | Boulders are whole. |
+| 152 | On some islands road bowling began in long grass behind the lighthouse, between two plain white balls. | It begins where the road is worn, between limewashed stones, and the Poc Fada flags stand on proper cairns. |
+| 153 | The pictures you pick a game from on the title screen were from this afternoon, before the new look. | Thirteen are new, taken in the game as it is now. |
+| 154 | Half the games were off the edge of the title screen, with nothing to say so. | A computer shows every one at once in two rows, and a phone shows twice as many. |

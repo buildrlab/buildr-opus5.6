@@ -290,6 +290,9 @@ export class Builder {
       }
       P.push(row);
     }
+    // the crown is one point, or the noise tears a hole there
+    const crown = P[0].reduce((s, p) => s + p[1], 0) / seg;
+    for (const p of P[0]) p[1] = crown;
     const cy = y + h * 0.2;
     for (let j = 0; j <= rings; j++) N.push(P[j].map((p, i) => {
       if (!j) return [0, 1, 0];
