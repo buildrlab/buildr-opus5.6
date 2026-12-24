@@ -192,12 +192,13 @@ export class Builder {
         let k = 1 + 0.13 * Math.sin(b * 2 + f[0] + a) + 0.08 * Math.sin(b * 3 + f[1] - a * 2) + 0.05 * Math.sin(a * 7 + f[2] + b) + (r() - 0.5) * 0.07;
         // two broad faces where frost split it
         for (const c of cut) { const q = Math.cos(b - c) * Math.sin(a); if (q > 0.62) k *= 0.62 / q * 0.6 + 0.4; }
-        row.push([x + Math.sin(a) * Math.cos(b) * w * 0.55 * k, y + (Math.cos(a) * 0.75 + 0.18) * h * (0.93 + 0.07 * Math.sin(b * 2 + f[3])), z + Math.sin(a) * Math.sin(b) * d * 0.55 * k]);
+        row.push([x + Math.sin(a) * Math.cos(b) * w * 0.55 * k, y + (Math.cos(a) * 0.75 + 0.18) * h * (0.96 + 0.09 * Math.sin(b * 2 + f[3]) * Math.sin(a)), z + Math.sin(a) * Math.sin(b) * d * 0.55 * k]);
       }
       P.push(row);
     }
     const cy = y + h * 0.2;
     for (let j = 0; j <= rings; j++) N.push(P[j].map((p, i) => {
+      if (!j) return [0, 1, 0];
       // slope from the neighbours, softened toward a ball
       const l = P[j][(i + seg - 1) % seg], q = P[j][(i + 1) % seg], u = P[Math.max(0, j - 1)][i], v = P[Math.min(rings, j + 1)][i];
       const A = [q[0] - l[0], q[1] - l[1], q[2] - l[2]], B = [v[0] - u[0], v[1] - u[1], v[2] - u[2]];

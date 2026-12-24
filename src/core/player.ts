@@ -72,7 +72,8 @@ export class Player {
     const h = (d: number) => this.world.heightAt(x + dirX * d, z + dirZ * d);
     return [1.2, 2, 2.8, 3.6].some((d) => {
       const top = h(d);
-      return top - y < 3 && h(d + 1.2) - top < 0.9;
+      // Going along a cliff is not going up a bank: there has to be something to climb.
+      return top - y > 0.5 && top - y < 3 && h(d + 1.2) - top < 0.9;
     });
   }
 

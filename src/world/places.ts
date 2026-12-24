@@ -564,8 +564,8 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
           float t = fract(aTime / 11.0 + aSeed.x), s = t * 11.0;
           vec3 p = aAt.xyz + vec3(0.0, s * 0.95 * (1.0 - 0.45 * min(aWindPow, 1.0)), 0.0);
           p.xz += aWindDir * s * (0.12 + 0.95 * aWindPow) * smoothstep(0.0, 0.25, t) + vec2(sin(s * 0.8 + aSeed.y * 6.0), cos(s * 0.7 + aSeed.y * 9.0)) * 0.28 * t;
-          float a = aSeed.y * 6.28 + s * 0.15, size = 0.14 + 1.15 * t;
-          vQ = position.xy; vR = aSeed.y; vA = on * smoothstep(0.0, 0.06, t) * (1.0 - t) * sqrt(1.0 - t) * 0.72;
+          float a = aSeed.y * 6.28 + s * 0.15, size = 0.24 + 1.1 * t;
+          vQ = position.xy; vR = aSeed.y; vA = on * smoothstep(0.0, 0.16, t) * (1.0 - t) * sqrt(1.0 - t) * 0.66;
           vec4 mv = viewMatrix * vec4(p, 1.0);
           mv.xy += mat2(cos(a), sin(a), -sin(a), cos(a)) * position.xy * size * step(0.004, on);
           vP = p; gl_Position = projectionMatrix * mv;

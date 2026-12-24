@@ -15,9 +15,8 @@ export class Climb {
   /** Middle of the old lens, and the way it faces */
   readonly eye = new THREE.Vector3();
   eyeYaw = 0;
-  lamps: { x: number; z: number; on: number; lit: boolean }[] = [];
+  lamps: { x: number; y: number; z: number; on: number; lit: boolean }[] = [];
   private on: THREE.InstancedBufferAttribute;
-  private onPool: THREE.InstancedBufferAttribute;
   private flash = { value: 0 };
   private mats: THREE.Material[] = [];
 
@@ -46,28 +45,59 @@ export class Climb {
       const y = h(E.x, E.z), R = 2.72, cy = 2.15;
       this.eye.set(E.x, y + cy, E.z); this.eyeYaw = E.yaw;
       b.at(E.x, y, E.z, E.yaw);
-      const ring = (rad: number, thick: number, z: number, hex: number, n: number) => {
+      // one bay of the rim has broken away, and lies in the heather where it fell
+      const GAP0 = 0.42, GAP1 = 1.15, gap = (a: number) => a > GAP0 && a < GAP1;
+      const ring = (rad: number, thick: number, hex: number, n: number, broken: boolean) => {
         b.set(Surf.Metal, hex);
         for (let k = 0; k < n; k++) {
           const a = (k / n) * 6.28319, c = ((k + 1.06) / n) * 6.28319;
-          b.bar([Math.sin(a) * rad, cy + Math.cos(a) * rad, z], [Math.sin(c) * rad, cy + Math.cos(c) * rad, z], thick, 6);
+          if (broken && gap((a + c) / 2)) continue;
+          b.bar([Math.sin(a) * rad, cy + Math.cos(a) * rad, 0], [Math.sin(c) * rad, cy + Math.cos(c) * rad, 0], thick, 6);
         }
       };
-      ring(R, 0.13, 0, 0x6d5a34, low ? 22 : 40); ring(1.74, 0.06, 0, 0x7d6a40, low ? 18 : 32);
+      ring(R, 0.13, 0x6d5a34, low ? 24 : 44, true); ring(1.74, 0.06, 0x7d6a40, low ? 18 : 32, false);
       for (let k = 0; k < 8; k++) { const a = (k / 8) * 6.28319 + 0.39; b.bar([Math.sin(a) * 1.74, cy + Math.cos(a) * 1.74, 0], [Math.sin(a) * R, cy + Math.cos(a) * R, 0], 0.045, 5); }
+      { // the fallen bay
+        const fx = 3.9, fz = 1.7, lay = (a: number, rad: number, up: number): [number, number, number] => {
+          const u = Math.sin(a - 0.8) * rad, v = Math.cos(a - 0.8) * rad - 2.2, x = fx + u * 0.8 + v * 0.55, z = fz + v * 0.8 - u * 0.55;
+          return [x, h(E.x + Math.cos(E.yaw) * x + Math.sin(E.yaw) * z, E.z - Math.sin(E.yaw) * x + Math.cos(E.yaw) * z) - y + up, z];
+        };
+        b.set(Surf.Metal, 0x64532f);
+        for (let k = 0; k < 6; k++) b.bar(lay(GAP0 + k * 0.12, R, 0.03 * k - 0.04), lay(GAP0 + (k + 1.05) * 0.12, R, 0.03 * k - 0.01), 0.13, 6);
+        for (const k of [1.2, 3.4]) b.bar(lay(GAP0 + k * 0.12, R, 0.03 * k), lay(GAP0 + k * 0.12, 1.95 + r() * 0.2, 0.05), 0.045, 5);
+      }
       // stone feet hold it upright
       for (const q of [-1, 1]) {
         const gx = q * 2.85, wx = E.x + Math.cos(E.yaw) * gx, wz = E.z - Math.sin(E.yaw) * gx, g = h(wx, wz) - y;
-        b.set(Surf.Stone, 0x9a958b);
-        b.box(gx, g - 0.6, 0, 1.0, 1.5, 1.35, { round: true, jit: 0.07 }); b.box(gx + q * 0.1, g + 0.85, 0, 0.8, 0.75, 1.05, { round: true, jit: 0.1 }); b.box(gx + q * 0.12, g + 1.55, 0, 0.6, 0.55, 0.8, { round: true, jit: 0.12 });
+        // broken masonry: rough courses that step in as they rise, no two stones alike
+        const tall = q < 0 ? 7 : 5;
+        for (let c = 0; c < tall; c++) {
+          const t = c / tall, half = 0.72 - 0.34 * t, deep = 0.82 - 0.36 * t, yy = g - 0.35 + c * 0.33;
+          for (const zz of [-1, 0, 1]) {
+            if (c === tall - 1 && r() < 0.45) continue;
+            let u = -half + r() * 0.12;
+            while (u < half - 0.12) {
+              const w = Math.min(half - u + 0.08, 0.30 + r() * 0.42);
+              b.set(Surf.Stone, [0x9a958b, 0x8b877f, 0xa49c8c, 0x7f7d79][Math.floor(r() * 4)]);
+              b.box(gx + q * 0.10 * t + u + w / 2, yy + (r() - 0.5) * 0.05, zz * deep * 0.62 + (r() - 0.5) * 0.10, w * 1.02, 0.35 + r() * 0.07, deep * 0.66, { round: true, jit: 0.17, turn: (r() - 0.5) * 0.28, roll: (r() - 0.5) * 0.10, tilt: (r() - 0.5) * 0.08, shade: 0.88 + r() * 0.2 });
+              u += w;
+            }
+          }
+        }
+        for (let k = 0; k < 7; k++) {
+          const a = r() * 6.28, d = 1.0 + r() * 0.9, x = gx + q * Math.abs(Math.sin(a)) * d, z = Math.cos(a) * d, w = 0.22 + r() * 0.36;
+          const ty = h(E.x + Math.cos(E.yaw) * x + Math.sin(E.yaw) * z, E.z - Math.sin(E.yaw) * x + Math.cos(E.yaw) * z) - y;
+          if (k % 2) b.rock(x, ty - 0.08, z, w * 1.3, w, w * 1.1, 0.85 + r() * 0.2); else b.box(x, ty - 0.08, z, w * 1.3, w * 0.8, w, { round: true, jit: 0.2, turn: r() * 6, tilt: (r() - 0.5) * 0.6, roll: (r() - 0.5) * 0.6 });
+        }
         colliders.push({ kind: 'cylinder', x: wx, z: wz, r: 0.62, y0: y - 2, y1: y + 2.4 });
       }
       // glass: prism rings between the two frames, open in the middle to walk through
       const N = low ? 48 : 96, gp: number[] = [], ga: number[] = [];
       const c = Math.cos(E.yaw), q = Math.sin(E.yaw);
       for (let k = 0; k < N; k++) for (const [j, u] of [[k, 0], [k + 1, 0], [k + 1, 1], [k, 0], [k + 1, 1], [k, 1]]) {
-        const a = (j / N) * 6.28319, rad = 1.76 + u * (R - 1.84), lx = Math.sin(a) * rad;
-        gp.push(E.x + lx * c, y + cy + Math.cos(a) * rad, E.z - lx * q); ga.push(u, a);
+        // jagged where the rim broke
+        const a = (j / N) * 6.28319, whole = gap(a) ? 0.16 + 0.55 * Math.abs(Math.sin(j * 12.9898) * 43.7 % 1) : 1, rad = 1.76 + u * whole * (R - 1.84), lx = Math.sin(a) * rad;
+        gp.push(E.x + lx * c, y + cy + Math.cos(a) * rad, E.z - lx * q); ga.push(u * whole, a);
       }
       const gg = new THREE.BufferGeometry();
       gg.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3)); gg.setAttribute('aAt', new THREE.Float32BufferAttribute(ga, 2));
@@ -114,9 +144,9 @@ export class Climb {
           vec3 hue(float t) { return clamp(abs(fract(t + vec3(0.0, 0.667, 0.333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
           void main() {
             float r = length(vec2(vAt.x * 2.0, vAt.y * 0.9)), band = r * 3.2;
-            float arc = pow(0.5 + 0.5 * cos(band * 6.28), 2.0), n = texture2D(tNoise, vP.xz * 0.35).g;
+            float lobe = fract(band + 0.5), arc = smoothstep(0.0, 0.22, lobe) * smoothstep(1.0, 0.70, lobe), n = texture2D(tNoise, vP.xz * 0.35).g;
             float m = smoothstep(1.0, 0.7, abs(vAt.x) * 2.0) * smoothstep(0.0, 0.08, vAt.y) * smoothstep(1.0, 0.35, vAt.y);
-            gl_FragColor = vec4(hue(band * 0.95 + 0.02) * arc * m * (0.5 + 0.8 * n) * (0.03 * aNight + uFlash * 0.42) * (1.0 - skHaze(cameraPosition, vP).w), 1.0);
+            gl_FragColor = vec4(hue(0.02 + lobe * 0.80) * arc * m * (0.5 + 0.8 * n) * (0.03 * aNight + uFlash * 0.42) * (1.0 - skHaze(cameraPosition, vP).w), 1.0);
           }`,
       });
       this.mats.push(fm);
@@ -137,13 +167,20 @@ export class Climb {
         if (near(x, z, 5) || (E && Math.hypot(E.x - x, E.z - z) < 4.5) || island.slopeAt(x, z) > 0.8) continue;
         const y = h(x, z);
         b.at(x, y, z, r() * 6.28);
-        b.set(Surf.Stone, 0x8f8b84);
-        b.box(0, -0.25, 0, 0.62, 0.45, 0.56, { round: true, jit: 0.14 }); b.box(0.02, 0.18, 0, 0.46, 0.22, 0.42, { round: true, jit: 0.14, turn: 0.5 }); b.box(0, 0.38, 0.01, 0.34, 0.16, 0.32, { round: true, jit: 0.14, turn: 1.1 });
-        b.set(Surf.Metal, 0x3a342c);
-        b.lathe(0, 0, [[0.10, 0.53], [0.10, 0.57], [0.0, 0.575]], 8); b.lathe(0, 0, [[0.11, 0.80], [0.05, 0.88], [0.0, 0.93]], 8);
-        for (let k = 0; k < 4; k++) { const a = k * 1.571; b.bar([Math.sin(a) * 0.088, 0.56, Math.cos(a) * 0.088], [Math.sin(a) * 0.088, 0.81, Math.cos(a) * 0.088], 0.009, 3); }
-        this.lamps.push({ x, z, on: 0, lit: false });
-        glow.push(x, y + 0.68, z, r());
+        // a heap of field stones, each picked up from beside the path
+        for (let k = 0; k < (low ? 3 : 5); k++) { const a = k * (low ? 2.09 : 1.257) + r() * 0.7, q = 0.21 + r() * 0.08; b.set(Surf.Stone, [0x8f8b84, 0x7d7a76, 0xa09786][k % 3]); b.rock(Math.sin(a) * q, -0.09 - r() * 0.05, Math.cos(a) * q, 0.40 + r() * 0.22, 0.30 + r() * 0.14, 0.36 + r() * 0.2, 0.85 + r() * 0.25); }
+        for (let k = 0; k < (low ? 1 : 3); k++) { const a = k * 2.09 + r(), q = 0.09 + r() * 0.05; b.rock(Math.sin(a) * q, 0.12 + r() * 0.03, Math.cos(a) * q, 0.34 + r() * 0.12, 0.24 + r() * 0.06, 0.30 + r() * 0.1, 0.9 + r() * 0.2); }
+        b.set(Surf.Stone, 0x98938a); b.box(0, 0.315, 0, 0.33, 0.07, 0.30, { round: true, jit: 0.16, turn: r() });
+        // a small caged lantern
+        const L0 = 0.385;
+        b.set(Surf.Metal, 0x2c2822);
+        b.lathe(0, 0, [[0.115, L0], [0.125, L0 + 0.035], [0.06, L0 + 0.06], [0, L0 + 0.06]], 8);
+        b.lathe(0, 0, [[0.135, L0 + 0.335], [0.13, L0 + 0.355], [0.055, L0 + 0.43], [0.05, L0 + 0.46], [0, L0 + 0.47]], 8);
+        for (let k = 0; k < 6; k++) { const a = k * 1.0472; b.bar([Math.sin(a) * 0.10, L0 + 0.03, Math.cos(a) * 0.10], [Math.sin(a) * 0.112, L0 + 0.345, Math.cos(a) * 0.112], 0.0075, 3); }
+        if (!low) for (const yy of [0.13, 0.24]) for (let k = 0; k < 6; k++) { const a = k * 1.0472, c = a + 1.0472; b.bar([Math.sin(a) * 0.107, L0 + yy, Math.cos(a) * 0.107], [Math.sin(c) * 0.107, L0 + yy, Math.cos(c) * 0.107], 0.006, 3); }
+        if (!low) for (let k = 0; k < 6; k++) { const a = k * 0.5236, c = a + 0.5236, U = (v: number): [number, number, number] => [Math.cos(v) * 0.10, L0 + 0.46 + Math.sin(v) * 0.09, 0]; b.bar(U(a), U(c), 0.006, 3); }
+        this.lamps.push({ x, y: y + 0.565, z, on: 0, lit: false });
+        glow.push(x, y + 0.565, z, r());
         next = run + 15 - 5 * t; sd = -q;
         break;
       }
@@ -151,59 +188,48 @@ export class Climb {
     this.object.add(b.mesh(built, !low));
     const n = this.lamps.length, quad = new THREE.PlaneGeometry(2, 2), hg = new THREE.InstancedBufferGeometry();
     hg.setAttribute('position', quad.getAttribute('position')); hg.setIndex(quad.getIndex());
-    hg.setAttribute('aPos', new THREE.InstancedBufferAttribute(new Float32Array(glow), 4));
-    this.on = new THREE.InstancedBufferAttribute(new Float32Array(n), 1); this.on.setUsage(THREE.DynamicDrawUsage);
-    hg.setAttribute('aOn', this.on); hg.instanceCount = n;
+    // two sheets each: the flame, which the cage crosses, and a soft glow in front of everything
+    hg.setAttribute('aPos', new THREE.InstancedBufferAttribute(new Float32Array([...glow, ...glow]), 4));
+    hg.setAttribute('aFlame', new THREE.InstancedBufferAttribute(new Float32Array(n * 2).fill(1, 0, n), 1));
+    this.on = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 1); this.on.setUsage(THREE.DynamicDrawUsage);
+    hg.setAttribute('aOn', this.on); hg.instanceCount = n * 2;
     const hm = new THREE.ShaderMaterial({
       uniforms: { ...shared }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: /* glsl */ `${ATM}\nattribute vec4 aPos; attribute float aOn; varying vec2 vQ; varying float vI;
+      vertexShader: /* glsl */ `${ATM}\nattribute vec4 aPos; attribute float aOn, aFlame; varying vec2 vQ; varying float vI, vF, vS;
         void main() {
-          vQ = position.xy;
+          vF = aFlame; vS = aPos.w;
           vec4 mv = viewMatrix * vec4(aPos.xyz, 1.0);
-          float d = length(mv.xyz), size = max(1.5, d * 0.014);
-          mv.xyz += normalize(-mv.xyz) * min(0.25, d * 0.3);
+          float d = length(mv.xyz), size = aFlame > 0.5 ? max(0.115, d * 0.0042) : max(1.1, d * 0.012);
+          vQ = position.xy;
+          mv.xyz += normalize(-mv.xyz) * (aFlame > 0.5 ? 0.0 : min(0.45, d * 0.3));
           mv.xy += position.xy * size * step(0.004, aOn);
           float fl = 0.88 + 0.12 * sin(aTime * 7.0 + aPos.w * 40.0) * sin(aTime * 4.1 + aPos.w * 17.0);
-          vI = aOn * fl * (1.0 - skHaze(cameraPosition, aPos.xyz).w * 0.7) * (0.35 + 0.65 * aNight);
+          vI = aOn * fl * (1.0 - skHaze(cameraPosition, aPos.xyz).w * 0.7) * (aFlame > 0.5 ? 1.0 : 0.15 + 0.85 * aNight);
           gl_Position = projectionMatrix * mv;
         }`,
-      fragmentShader: 'varying vec2 vQ; varying float vI; void main() { float r = length(vQ), e = max(0.0, 1.0 - r); gl_FragColor = vec4((vec3(1.0, 0.55, 0.20) * (0.20 * e * e + 1.1 * pow(e, 6.0)) + vec3(1.0, 0.84, 0.55) * 5.0 * smoothstep(0.10, 0.03, r)) * vI, 1.0); }',
+      fragmentShader: /* glsl */ `${ATM}\nvarying vec2 vQ; varying float vI, vF, vS;
+        void main() {
+          vec3 c;
+          if (vF > 0.5) { // a teardrop of flame, wavering
+            float y = vQ.y * 0.5 + 0.5, x = vQ.x + 0.16 * y * y * sin(aTime * 9.0 + vS * 30.0 - y * 3.0);
+            float w = 0.40 * sqrt(max(y - 0.10, 0.0) * 2.2) * smoothstep(1.0, 0.25, y);
+            float f = smoothstep(w, w * 0.45, abs(x)) * step(0.10, y);
+            c = mix(vec3(1.0, 0.30, 0.04) * 1.3, vec3(1.0, 0.66, 0.22) * 2.6, smoothstep(0.75, 0.2, y) * smoothstep(w, 0.0, abs(x))) * f;
+            c += vec3(1.0, 0.42, 0.10) * 0.16 * max(0.0, 1.0 - length(vQ));
+          } else { float e = max(0.0, 1.0 - length(vQ)); c = vec3(1.0, 0.48, 0.14) * (0.13 * e * e + 0.30 * pow(e, 6.0)); }
+          gl_FragColor = vec4(c * vI, 1.0);
+        }`,
     });
     this.mats.push(hm);
     const halo = new THREE.Mesh(hg, hm);
     halo.frustumCulled = false; halo.renderOrder = 31;
     this.object.add(halo);
 
-    // warm light on the ground round each lamp, laid over the real slope
-    const pp: number[] = [], pr: number[] = [], SEG = low ? 8 : 12, RINGS = [0, 1.2, 2.6, 4.2];
-    for (const l of this.lamps) for (let k = 1; k < RINGS.length; k++) for (let j = 0; j < SEG; j++) {
-      const V = (q: number, m: number) => { const a = (m / SEG) * 6.28319, x = l.x + Math.sin(a) * RINGS[q], z = l.z + Math.cos(a) * RINGS[q]; pp.push(x, h(x, z) + 0.06, z); pr.push(RINGS[q] / 4.2); };
-      V(k - 1, j); V(k, j); V(k, j + 1); V(k - 1, j); V(k, j + 1); V(k - 1, j + 1);
-    }
-    const pg = new THREE.BufferGeometry(), per = (RINGS.length - 1) * SEG * 6;
-    pg.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3)); pg.setAttribute('aR', new THREE.Float32BufferAttribute(pr, 1));
-    this.onPool = new THREE.BufferAttribute(new Float32Array(n * per), 1) as unknown as THREE.InstancedBufferAttribute; this.onPool.setUsage(THREE.DynamicDrawUsage);
-    pg.setAttribute('aOn', this.onPool);
-    const pm = new THREE.ShaderMaterial({
-      uniforms: { ...shared, tNoise: shared.tNoise }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
-      vertexShader: 'attribute float aR, aOn; varying float vR, vOn; varying vec3 vP; void main() { vR = aR; vOn = aOn; vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, step(0.004, aOn)); }',
-      fragmentShader: /* glsl */ `${ATM}\nuniform sampler2D tNoise; varying float vR, vOn; varying vec3 vP;
-        void main() {
-          float e = max(0.0, 1.0 - vR), n = 0.55 + 0.9 * texture2D(tNoise, vP.xz * 0.8).a;
-          gl_FragColor = vec4(vec3(0.42, 0.20, 0.055) * e * e * n * vOn * (0.08 + 0.75 * aNight) * (1.0 - skHaze(cameraPosition, vP).w), 1.0);
-        }`,
-    });
-    this.mats.push(pm);
-    const pool = new THREE.Mesh(pg, pm);
-    pool.frustumCulled = false; pool.renderOrder = 17;
-    this.object.add(pool);
-    this.per = per;
     this.object.name = 'climb';
   }
-  private per = 0;
 
   update(dt: number, state: GameState) {
-    const p = state.player.position, wake = state.lit >= 4, a = this.on.array as Float32Array, b = this.onPool.array as Float32Array;
+    const p = state.player.position, wake = state.lit >= 4, n = this.lamps.length, a = this.on.array as Float32Array;
     let moved = false;
     for (let i = 0; i < this.lamps.length; i++) {
       const l = this.lamps[i], dx = l.x - p.x, dz = l.z - p.z;
@@ -212,12 +238,13 @@ export class Climb {
       const to = l.lit ? 1 : 0;
       if (l.on === to) continue;
       l.on = Math.abs(to - l.on) < 0.004 ? to : l.on + (to - l.on) * Math.min(1, dt * 1.6);
-      a[i] = l.on; b.fill(l.on, i * this.per, (i + 1) * this.per);
+      a[i] = a[n + i] = l.on;
       moved = true;
     }
-    if (moved) { this.on.needsUpdate = true; this.onPool.needsUpdate = true; }
+    if (moved) this.on.needsUpdate = true;
     // how squarely any beam meets the old lens
     const A = shared.uAtm.value;
+    this.nearest(A);
     let f = 0;
     for (let i = 0; i < 5; i++) {
       const o = (11 + i) * 4, d = (16 + i) * 4;
@@ -229,7 +256,31 @@ export class Climb {
       if (c > 0.9) f = Math.max(f, Math.exp((c - 1) * 110) * A[o + 3] * Math.min(1, 900 / (l + 500)));
     }
     this.flash.value += (f - this.flash.value) * Math.min(1, dt * 5);
-    void this.ctx;
+  }
+  /** The six lit lamps nearest the eye go to the shaders, which light the ground and the plants from them. */
+  private order: number[] = [];
+  private far = new Float32Array(7);
+  private nearest(A: Float32Array) {
+    const c = this.ctx.camera.position, o = this.order, D = this.far, S = 25 * 4;
+    D.fill(1e9); o.length = 0;
+    for (let i = 0; i < this.lamps.length; i++) {
+      const l = this.lamps[i];
+      if (l.on < 0.004) continue;
+      const d = Math.hypot(l.x - c.x, l.y - c.y, l.z - c.z);
+      let k = 6;
+      if (d >= D[6]) continue;
+      while (k > 0 && D[k - 1] > d) { D[k] = D[k - 1]; o[k] = o[k - 1]; k--; }
+      D[k] = d; o[k] = i;
+    }
+    // each fades out before a nearer one takes its place, so none pops
+    const cut = Math.min(D[6], 90), night = 0.12 + 0.88 * A[3];
+    for (let k = 0; k < 6; k++) {
+      const q = S + k * 4;
+      if (D[k] > 1e8) { A[q + 3] = 0; continue; }
+      const l = this.lamps[o[k]];
+      A[q] = l.x; A[q + 1] = l.y + 0.25; A[q + 2] = l.z;
+      A[q + 3] = Math.max(0.011, l.on * night * Math.min(1, Math.max(0, (cut - D[k]) / 9)) * (0.94 + 0.06 * Math.sin(this.ctx.uniforms.uTime.value * 6.3 + o[k] * 2)));
+    }
   }
   dispose() { this.mats.forEach((m) => m.dispose()); this.object.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); }
 }

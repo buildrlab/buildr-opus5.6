@@ -1,5 +1,5 @@
 /** GLSL shared by everything in the world: the air, the sky, sunlight on the land and the beams. */
-export const ATM_SLOTS = 25;
+export const ATM_SLOTS = 31;
 
 /** Slots of the packed uniform array `uAtm` (see atmosphere.ts, which fills it). */
 export const ATM = /* glsl */ `
@@ -39,6 +39,8 @@ uniform vec4 uAtm[${ATM_SLOTS}];
 #define aWindPow uAtm[23].w
 /** how far the island has recovered: 0 no lights, 1 all five */
 #define aHeal uAtm[24].x
+/** the small lamps nearest the eye, closest first: position, brightness */
+#define aLamp(i) uAtm[25 + i]
 
 /** Sky without clouds or discs. Also the colour of the haze when y is near 0. */
 vec3 skAir(vec3 d) {
@@ -118,6 +120,14 @@ vec3 skBeams(vec3 p, vec3 n) {
     vec3 l = -v / max(length(v), 0.1);
     float nl = 0.35 + 0.65 * max(dot(n, l), 0.0);
     sum += vec3(1.0, 0.80, 0.48) * a * nl * b.w * (5.0 / (1.0 + along * 0.006));
+  }
+  // the wayside lamps on the last climb
+  for (int i = 0; i < 6; i++) {
+    vec4 q = aLamp(i);
+    if (q.w < 0.01) break;
+    vec3 v = q.xyz - p;
+    float d2 = dot(v, v), e = max(0.0, 1.0 - d2 / 60.0);
+    sum += vec3(2.3, 1.12, 0.36) * q.w * e * e / (0.55 + d2 * 0.42) * (0.25 + 0.75 * max(dot(n, v) * inversesqrt(max(d2, 0.01)), 0.0));
   }
   return sum;
 }

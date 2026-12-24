@@ -20,7 +20,9 @@ function island(quality: Ctx['quality'] = 'high') {
     pages: [], shards: [], launch: spot(-150, 0), paths: [],
     chimes: [0, 1, 2, 3].map((i) => { const s = spot(100 + i * 3, -180); return { ...s, top: s.position }; }),
   };
-  const world = { sites, heightAt } as unknown as World;
+  const object = new THREE.Object3D();
+  object.userData.thorn = { position: spot(-100, 60).position };
+  const world = { sites, heightAt, object } as unknown as World;
   const ctx = { camera, seed: 'demo', rng: (n: string) => makeRng('demo', n), quality, events, world } as unknown as Ctx;
   const lights = Object.fromEntries(LIGHT_IDS.map((id) => [id, { lit: 0, yaw: 0, pitch: 0, beam: 0 }])) as GameState['lights'];
   const state: GameState = {
@@ -51,16 +53,30 @@ const cues: Record<string, (i: Isle, n: number) => void> = {
   storm: (i, n) => { i.state.storm = n; }, gust: (i, n) => { i.state.gust = n; }, day: (i, n) => { i.state.dayTime = n; }, tide: (i, n) => { i.state.tide = n; },
   lit: (i, n) => { i.state.lit = n; }, flame: (i, n) => { i.state.player.flame = n; }, shelter: (i, n) => { i.state.shelter = n; },
   inland: (i, n) => { i.state.player.position.set(0, 60 - n / 5, n); i.place(); },
+  at: (i, n) => { const p = [V(-100, 0, 100), V(-100, 0, 64), V(104, 0, -140), V(104, 0, -176)][n]!; i.state.player.position.set(p.x, i.ctx.world!.heightAt(p.x, p.z), p.z); i.place(); },
   walk: (i, n) => { i.state.player.velocity.set(0, 0, -n); },
   glide: (i, n) => { if (n) i.state.player.position.y += 40; i.state.player.mode = n ? 'glide' : 'walk'; i.state.player.velocity.set(0, 0, -n); i.events.emit('player:glide', { on: n > 0 }); },
   catch: (i, n) => { i.state.catching = n; },
   caught: (i, n) => i.events.emit('beam:caught', { index: n }),
   climb: (i, n) => { i.state.player.position.copy(i.ctx.world!.sites.lighthouses[n]!.position); i.state.player.gesture = 'kindle'; i.state.cinematic = true; },
   turn: (i) => i.events.emit('tide:turned', { position: HERE(i) }),
+  finale: (i, n) => { i.state.finale = n; },
+  splash: (i, n) => i.events.emit('player:splash', { position: HERE(i).add(V(n, 0, 0)) }),
   bark: (i) => i.events.emit('dog:bark', { position: HERE(i).add(V(3, 0, -4)), kind: 'alert' }),
 };
 
 interface Script { seconds: number; cues: [at: number, cue: string, n?: number][]; surface?: Surface; music?: number; effects?: number; solo?: string; quality?: Ctx['quality'] }
+
+/** 16-bit stereo, as base64. */
+function pack(out: AudioBuffer) {
+  const pcm = new Int16Array(out.length * 2);
+  const l = out.getChannelData(0), r = out.getChannelData(1);
+  for (let i = 0; i < out.length; i++) { pcm[i * 2] = Math.max(-1, Math.min(1, l[i]!)) * 32767; pcm[i * 2 + 1] = Math.max(-1, Math.min(1, r[i]!)) * 32767; }
+  const bytes = new Uint8Array(pcm.buffer);
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  return btoa(text);
+}
 
 /** Render a script faster than real time. Returns 16-bit stereo PCM as base64, and when each game event went out. */
 async function render(script: Script) {
@@ -88,14 +104,46 @@ async function render(script: Script) {
   for (let t = tick; t < script.seconds - tick; t += tick) void ac.suspend(t).then(() => { frame(); void ac.resume(); });
   frame();
   const out = await ac.startRendering();
-  const pcm = new Int16Array(out.length * 2);
-  const l = out.getChannelData(0), r = out.getChannelData(1);
-  for (let i = 0; i < out.length; i++) { pcm[i * 2] = Math.max(-1, Math.min(1, l[i]!)) * 32767; pcm[i * 2 + 1] = Math.max(-1, Math.min(1, r[i]!)) * 32767; }
   audio.dispose();
-  const bytes = new Uint8Array(pcm.buffer);
-  let text = '';
-  for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
-  return { rate, heard, pcm: btoa(text) };
+  return { rate, heard, pcm: pack(out) };
+}
+
+/* ---------- a recorded playthrough ---------- */
+
+/** One tenth of a second of a real game, as recorded from the headless player. */
+type Frame = [time: number, at: number[], velocity: number[], mode: GameState['player']['mode'], gesture: GameState['player']['gesture'], flame: number, yaw: number, storm: number, gust: number, shelter: number, dayTime: number, lit: number, tide: number, finale: number, catching: number, cinematic: boolean, dog: number[], wind: number[], camera: number[], lamps: number[]];
+interface Trace { sites: Sites; h: number[]; ev: [time: number, name: keyof GameEvents, payload: never][]; fr: Frame[] }
+
+/** Render seconds `from`..`to` of a recorded game. */
+async function replay(trace: Trace, from: number, to: number, solo?: { music?: number; effects?: number }) {
+  const rate = 44100;
+  const events = new EventBus();
+  const camera = new THREE.PerspectiveCamera();
+  camera.matrixAutoUpdate = false;
+  const heightAt = (x: number, z: number) => trace.h[Math.max(0, Math.min(179, Math.round((z + 716) / 8))) * 180 + Math.max(0, Math.min(179, Math.round((x + 716) / 8)))]!;
+  const isle = island();
+  const ctx = { ...isle.ctx, camera, events, world: { sites: trace.sites, heightAt } as unknown as World } as Ctx;
+  const ac = new OfflineAudioContext(2, Math.ceil((to - from) * rate), rate);
+  const audio = create(ctx, ac);
+  audio.setVolume(1, solo?.music ?? 1, solo?.effects ?? 1);
+  const frames = trace.fr.filter((f) => f[0] >= from && f[0] <= to);
+  const todo = trace.ev.filter((e) => e[0] >= from && e[0] <= to);
+  const { state } = isle;
+  const show = (f: Frame) => {
+    const [time, at, velocity, mode, gesture, flame, yaw, storm, gust, shelter, dayTime, lit, tide, finale, catching, cinematic, dog, wind, cam, lamps] = f;
+    Object.assign(state, { time, storm, gust, shelter, dayTime, lit, tide, finale, catching, cinematic });
+    Object.assign(state.player, { mode, gesture, flame, yaw });
+    state.player.position.fromArray(at); state.player.velocity.fromArray(velocity); state.dog.position.fromArray(dog); state.wind.fromArray(wind);
+    LIGHT_IDS.forEach((id, i) => { state.lights[id].lit = lamps[i]!; });
+    camera.matrixWorld.fromArray(cam);
+    while (todo[0] && todo[0][0] <= time) { const e = todo.shift()!; events.emit(e[1], e[2]); }
+    audio.update(0.1, state);
+  };
+  for (const f of frames.slice(1)) { const t = f[0] - from; if (t > 0.05 && t < to - from - 0.1) void ac.suspend(t).then(() => { show(f); void ac.resume(); }); }
+  show(frames[0]!);
+  const out = await ac.startRendering();
+  audio.dispose();
+  return { rate, heard: [], pcm: pack(out) };
 }
 
 /* ---------- the desk ---------- */
@@ -156,4 +204,4 @@ const loop = (t: number) => {
 requestAnimationFrame(loop);
 for (const name of ['ending:gap', 'ending:resolved', 'whistle:answered'] as const) live.events.on(name, () => { $('log').textContent += ` ${name}`; });
 
-Object.assign(window, { __demo: { render, audio, live } });
+Object.assign(window, { __demo: { render, replay, audio, live } });

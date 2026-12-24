@@ -90,7 +90,8 @@ export class Music {
   /** Where each part last was, so bows and voices can slide from note to note. */
   private from = new Map<Instrument, { midi: number; end: number }>();
 
-  private strike(n: Note, at: number, beat: number) {
+  /** Public so the trailer can be scored note by note. */
+  strike(n: Note, at: number, beat: number) {
     if (n.part === 'far-whistle' || n.part === 'whistle') {
       if (this.phase === 'home') this.events.emit('whistle:answered', {});
       this.mixer.play('far-whistle', 0.075 * n.force, { delay: at - this.mixer.ac.currentTime, pan: 0.35, room: 0.55, lowpass: 3200 });

@@ -77,6 +77,7 @@ export class DogBrain {
   private barkQueue: { at: number; kind: 'alert' | 'happy' | 'whine' | 'howl' }[] = [];
   private startle = 0;
   private readonly startleAt = new THREE.Vector3();
+  private slip = 0;
   private shakeT = -1;
   private wantShake = false;
   private shookAt = -99;
@@ -1145,6 +1146,14 @@ export class DogBrain {
     if (Math.abs(this.speed) > 0.5) {
       const h = this.world.heightAt(pos.x + Math.sin(b.yaw) * 0.6, pos.z + Math.cos(b.yaw) * 0.6) - this.world.heightAt(pos.x, pos.z);
       wantV *= clamp(1.12 - Math.max(0, h / 0.6) * 0.55, 0.35, 1);
+      // Going down he checks his pace before the drop, not on it.
+      const far = 0.8 + this.speed * 0.22;
+      const x = pos.x + Math.sin(b.yaw) * far;
+      const z = pos.z + Math.cos(b.yaw) * far;
+      const fall = Math.max(-h / 0.6, (this.world.heightAt(pos.x, pos.z) - this.world.heightAt(x, z)) / far);
+      // Showing the way comes first: never slower than keeps him ahead of you.
+      const keep = this.cmd.do === 'lead' ? Math.hypot(P.velocity.x, P.velocity.z) + 2 : 0;
+      wantV = Math.min(wantV, Math.max(keep, lerp(9.5, 3.6, smooth(0.3, 0.85, fall))));
     }
     if (b.swim > 0.4) wantV = Math.min(wantV, 2.7);
     const rate = wantV > this.speed ? 9 : 13;
@@ -1160,7 +1169,7 @@ export class DogBrain {
 
     // He is brave, not foolish: no running over an edge or up a wall. He tries to slip
     // along it, and if that is no good either he stops there and looks for another way.
-    let along = b.yaw;
+    let slip = 0;
     if (this.speed > 0.05 && !this.aloft && b.swim < 0.3) {
       const h0 = this.world.heightAt(pos.x, pos.z);
       let best = NaN;
@@ -1174,10 +1183,12 @@ export class DogBrain {
       }
       if (Number.isNaN(best)) this.speed *= Math.exp(-18 * dt);
       else {
-        along += best;
+        slip = best;
         if (best !== 0) this.speed *= Math.exp(-3 * dt);
       }
     }
+    this.slip = damp(this.slip, slip, 14, dt);
+    const along = b.yaw + this.slip;
     pos.x += Math.sin(along) * this.speed * dt;
     pos.z += Math.cos(along) * this.speed * dt;
 

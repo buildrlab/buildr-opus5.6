@@ -247,17 +247,17 @@ export class Plants {
     const hi = q === 'high', low = q === 'low';
     const layers: Layer[] = [
       // three finenesses of grass, each finer as it comes to the eye
-      { size: n(36, 30, 24), count: n(13000, 6500, 5000), geo: tuft(low ? 1 : 5, 2, low ? 0 : 0.13, r), kind: 0, height: 0.52, width: n(0.02, 0.026, 0.045), thin: n(14, 14, 10) },
-      { size: n(96, 84, 64), count: n(26000, 13000, 4200), geo: tuft(4, 1, 0.34, r), kind: 0, height: 0.62, width: n(0.05, 0.06, 0.08), thin: 26 },
+      { size: n(36, 30, 24), count: n(9000, 5200, 5000), geo: tuft(low ? 1 : 5, 2, low ? 0 : 0.13, r), kind: 0, height: 0.52, width: n(0.02, 0.026, 0.045), thin: n(14, 14, 10) },
+      { size: n(96, 84, 64), count: n(15000, 9500, 4200), geo: tuft(4, 1, 0.34, r), kind: 0, height: 0.62, width: n(0.062, 0.068, 0.08), thin: 26 },
       { size: n(300, 220, 150), count: n(26000, 11000, 3000), geo: tuft(3, 1, 0.9, r), kind: 0, height: 0.85, width: n(0.13, 0.15, 0.2), thin: 60 },
-      { size: n(110, 90, 60), count: n(12000, 5500, 1500), geo: tuft(low ? 5 : 9, 1, 0.42, r), kind: 1, height: 0.46, width: n(0.055, 0.06, 0.09), thin: n(22, 20, 14), inner: low ? 0 : 8 },
-      { size: n(80, 70, 44), count: n(6500, 3000, 500), geo: flower(3, r), kind: 2, height: 0.36, width: 0.02, thin: 0.01 },
+      { size: n(110, 90, 60), count: n(8000, 4600, 1500), geo: tuft(low ? 5 : 9, 1, 0.42, r), kind: 1, height: 0.46, width: n(0.055, 0.06, 0.09), thin: n(22, 20, 14), inner: low ? 0 : 8 },
+      { size: n(80, 70, 44), count: n(4800, 2600, 500), geo: flower(3, r), kind: 2, height: 0.36, width: 0.02, thin: 0.01 },
     ];
     if (!low) layers.push(
-      { size: hi ? 15 : 13, count: hi ? 6500 : 2600, geo: tuft(6, 3, 0.11, r), kind: 0, height: 0.40, width: 0.0125, thin: 6 },
-      { size: hi ? 19 : 17, count: hi ? 1700 : 900, geo: heather(hi ? 13 : 9, hi ? 8 : 6, r), kind: 3, height: 0.36, width: hi ? 0.017 : 0.021, thin: 7 },
-      { size: hi ? 16 : 14, count: hi ? 2200 : 900, geo: clover(hi ? 7 : 5, r), kind: 4, height: 0.05, width: 0.020, thin: 0.01 },
-      { size: hi ? 20 : 16, count: hi ? 1500 : 600, geo: litter(r), kind: 5, height: 0.045, width: 0.02, thin: 0.01 },
+      { size: hi ? 15 : 13, count: hi ? 4700 : 2300, geo: tuft(6, 3, 0.11, r), kind: 0, height: 0.40, width: 0.0140, thin: 6 },
+      { size: hi ? 19 : 17, count: hi ? 1450 : 850, geo: heather(hi ? 11 : 9, hi ? 7 : 6, r), kind: 3, height: 0.36, width: hi ? 0.019 : 0.022, thin: 7 },
+      { size: hi ? 16 : 14, count: hi ? 1700 : 800, geo: clover(hi ? 7 : 5, r), kind: 4, height: 0.05, width: 0.020, thin: 0.01 },
+      { size: hi ? 20 : 16, count: hi ? 900 : 500, geo: litter(r), kind: 5, height: 0.045, width: 0.02, thin: 0.01 },
     );
     for (const L of layers) this.add(L, tex, r);
     this.object.name = 'plants';

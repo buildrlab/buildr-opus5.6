@@ -188,7 +188,9 @@ export function makeTerrainMaterial(tex: LandTextures): THREE.MeshLambertMateria
         float onT = pt * (1.0 - sd) * smoothstep(0.93, 0.975, wn.y) * smoothstep(95.0, 70.0, vW.y);
         float pn = texture2D(tNoise, vW.xz * 0.083 + 0.17).r * 0.72 + texture2D(tNoise, vW.xz * 0.33).r * 0.28;
         float lvl = mix(0.425, 0.28, aHeal) + 0.035 * aStorm;
-        float pud = smoothstep(lvl, lvl - 0.022, pn) * smoothstep(0.55, 0.85, onT), mud = smoothstep(lvl + 0.09, lvl, pn) * onT;
+        // far off they melt into one soft sheen: hard-edged water a hundred metres away reads as paint
+        float farP = smoothstep(14.0, 46.0, distance(vW, cameraPosition));
+        float pud = smoothstep(lvl + 0.15 * farP, lvl - 0.022 - 0.15 * farP, pn) * smoothstep(0.55 - 0.3 * farP, 0.85, onT) * (1.0 - 0.45 * farP), mud = smoothstep(lvl + 0.09, lvl, pn) * onT;
         float nearT = smoothstep(42.0, 9.0, distance(vW, cameraPosition));
         { // feet and cartwheels: two darker grooves, gravel, and flat stones trodden level with the earth
           float gv = texture2D(tNoise, vW.xz * 3.7).a, gv2 = texture2D(tNoise, vW.xz * 1.15 + 0.5).g;
@@ -235,7 +237,7 @@ export function makeTerrainMaterial(tex: LandTextures): THREE.MeshLambertMateria
             float drop = aStorm * (texture2D(tNoise, vW.xz * 1.9 + aTime * 0.9).a - 0.5) * 0.10;
             vec3 pr = reflect(sv, normalize(vec3((gr - 0.5) * 0.02 + drop, 1.0, (n1 - 0.5) * 0.02 - drop)));
             pr.y = abs(pr.y);
-            outgoingLight = mix(outgoingLight, skAir(pr) + aSunCol * pow(max(dot(pr, aSunDir), 0.0), 220.0) * 2.0, pud * (0.12 + 0.88 * pow(max(1.0 - max(-sv.y, 0.0), 0.0), 2.5)));
+            outgoingLight = mix(outgoingLight, skAir(pr) + aSunCol * pow(max(dot(pr, aSunDir), 0.0), 220.0) * 2.0, pud * (1.0 - 0.70 * farP) * (0.12 + 0.88 * pow(max(1.0 - max(-sv.y, 0.0), 0.0), 2.5)));
           }
           shine = max(shine, under * step(aTide, vW.y) * (0.45 + 0.4 * n1));
           outgoingLight += skAir(reflect(sv, up)) * fr * shine * 0.8;

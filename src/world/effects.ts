@@ -186,13 +186,15 @@ export class Shine {
     this.glow = H.a;
     const halo = new THREE.ShaderMaterial({
       uniforms: { ...shared }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: /* glsl */ `${ATM}\nattribute vec3 aPos; attribute float aKind, aOn; varying vec2 vQ; varying vec3 vC;
+      vertexShader: /* glsl */ `${ATM}\nattribute vec3 aPos; attribute float aKind, aOn; varying vec2 vQ; varying vec3 vC; varying float vK;
         void main() {
           vQ = position.xy;
           float d = distance(aPos, cameraPosition);
+          // from the foot of a tower its gallery hides the lamp itself, and only the glow shows
+          vK = aKind < 0.5 ? smoothstep(0.72, 0.42, (aPos.y - cameraPosition.y) / d) : 1.0;
           float size = aKind < 0.5 ? max(7.5, d * 0.028) : aKind < 1.5 ? max(3.4, d * 0.013) : 2.6;
           vec4 mv = viewMatrix * vec4(aPos, 1.0);
-          mv.xyz += normalize(-mv.xyz) * min(aKind < 0.5 ? 3.2 : size * 0.35, d * 0.4);
+          mv.xyz += normalize(-mv.xyz) * min(aKind < 0.5 ? 5.0 : size * 0.35, d * 0.4);
           mv.xy += position.xy * size * step(0.004, aOn);
           float hz = skHaze(cameraPosition, aPos).w, dark = 0.35 + 0.65 * max(aNight, aStorm);
           if (aKind < 0.5) dark *= mix(0.30, 1.0, smoothstep(6.0, 45.0, d));
@@ -200,7 +202,7 @@ export class Shine {
           vC = (aKind < 0.5 ? vec3(1.0, 0.76, 0.44) * 2.2 : aKind < 1.5 ? vec3(1.0, 0.45, 0.14) * 0.85 : sc * 0.7) * aOn * (1.0 - hz * 0.6) * dark;
           gl_Position = projectionMatrix * mv;
         }`,
-      fragmentShader: 'varying vec2 vQ; varying vec3 vC; void main() { float r = length(vQ); if (r > 1.0) discard; float e = 1.0 - r; gl_FragColor = vec4(vC * (0.10 * e * e + 0.9 * pow(e, 7.0)), 1.0); }',
+      fragmentShader: 'varying vec2 vQ; varying vec3 vC; varying float vK; void main() { float r = length(vQ); if (r > 1.0) discard; float e = 1.0 - r; gl_FragColor = vec4(vC * (0.10 * e * e + 0.9 * vK * pow(e, 7.0)), 1.0); }',
     });
     this.mats.push(halo);
     const hm = new THREE.Mesh(H.g, halo);

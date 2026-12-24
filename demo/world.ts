@@ -35,7 +35,7 @@ const lights = Object.fromEntries(LIGHT_IDS.map((id) => [id, { lit: 0, yaw: 0, p
 const S = world.sites;
 const state: GameState = {
   time: 0, dayTime: num('t', 0.36), storm: num('storm', 0), wind: new THREE.Vector3(), gust: 0, shelter: 0, lit: 0, total: 5, lights,
-  tide: num('tide', 0), finale: num('finale', 0), cinematic: false,
+  tide: num('tide', 0), finale: num('finale', 0), cinematic: false, catching: 0,
   player: { position: S.landing.position.clone(), velocity: new THREE.Vector3(), yaw: S.landing.yaw, roll: 0, grounded: true, mode: 'walk', gesture: 'none', flame: 1, shield: 0 },
   dog: { position: new THREE.Vector3(0, -99, 0), mood: 'happy' },
 };
@@ -77,6 +77,27 @@ S.braziers.forEach((s, i) => { views['brazier' + i] = () => behind(s.position, s
 S.shards.forEach((s, i) => { views['shard' + i] = () => behind(s.position, s.yaw, 6, 2.2, 4, 1); });
 S.paths.forEach((p) => [0.3, 0.6].forEach((t, k) => { views[`path-${p.to}-${k}`] = () => { const i = Math.floor(p.points.length * t), a = p.points[i], b = p.points[i + 2]; return behind(a, Math.atan2(b.x - a.x, b.z - a.z), 6, 2.4, 30, 3); }; }));
 
+for (let k = 1; k < 20; k++) views['bed' + k] = () => { const P = S.paths.find((p) => p.to === 'tide')!.points, i = Math.floor((P.length - 2) * k / 20), a = P[i], b = P[i + 1]; return behind(a, Math.atan2(b.x - a.x, b.z - a.z), 4, 2.2, 30, 3); };
+
+for (const l of S.lighthouses) views[l.id + 'door'] = () => { const e = l.position.clone().add(V(0, 1.6, 0)), d = dir(l.yaw), q = l.base.clone().sub(l.position).setY(0).normalize(); void d; e.addScaledVector(q, -9); e.y = world.heightAt(e.x, e.z) + 1.7; return { eye: e, at: l.base.clone().setY(l.lamp.y - 4), p: e.clone().add(V(0, 0, 40)) }; };
+for (const [n, k] of [['lantern', 2], ['lanterns', 9]] as const) views[n] = () => { const L = (world.object!.userData.climb as { lamps: { x: number; y: number; z: number }[] }).lamps[n === 'lantern' ? 14 : 14], e = V(L.x + k * 0.8, 0, L.z + k * 0.6); e.y = Math.max(world.heightAt(e.x, e.z) + 0.6, L.y + k * 0.18); return { eye: e, at: V(L.x, L.y, L.z), p: V(L.x, L.y, L.z + 3) }; };
+views.eye = () => { const c = world.object!.userData.climb as { eye: THREE.Vector3; eyeYaw: number }, d = dir(c.eyeYaw), e = c.eye.clone().addScaledVector(d, -9).add(V(d.z * 2, 0, -d.x * 2)); e.y = world.heightAt(e.x, e.z) + 1.8; return { eye: e, at: c.eye.clone(), p: c.eye.clone().addScaledVector(d, -4) }; };
+views.eyeback = () => { const c = world.object!.userData.climb as { eye: THREE.Vector3; eyeYaw: number }, d = dir(c.eyeYaw), e = c.eye.clone().addScaledVector(d, 12); e.y = world.heightAt(e.x, e.z) + 2; return { eye: e, at: c.eye.clone().setY(c.eye.y - 1.5), p: c.eye.clone() }; };
+for (const [i, n] of [[0, 'cottage0'], [1, 'cottage1']] as const) views[n] = () => { const w = world.colliders.find((c) => c.kind === 'box' && Math.hypot(c.x - S.lighthouses[i].base.x, c.z - S.lighthouses[i].base.z) < 9) as { x: number; z: number; yaw: number }, d = dir(Math.atan2(w.x - S.lighthouses[i].base.x, w.z - S.lighthouses[i].base.z) + 0.95), e = V(w.x + d.x * 8, 0, w.z + d.z * 8); e.y = world.heightAt(e.x, e.z) + 1.7; return { eye: e, at: V(w.x, e.y, w.z), p: e.clone().add(V(0, 0, 30)) }; };
+/** Eye height beside a path, in the thickest heather (heath) or the greenest turf (turf) */
+const beside = (sign: number) => () => {
+  let best = V(0, 0, 0), look = V(0, 0, 0), top = -1e9;
+  for (const p of S.paths) for (let i = 4; i < p.points.length - 4; i += 2) for (const q of [-1, 1]) {
+    const a = p.points[i], b = p.points[i + 2], d = V(b.z - a.z, 0, a.x - b.x).normalize().multiplyScalar(q), h = world.object!.userData.heath as (x: number, z: number) => number;
+    const v = [3, 5, 7, 9].reduce((s, k) => s + h(a.x + d.x * k, a.z + d.z * k), 0) * sign;
+    if (v > top && a.y < 60) { top = v; best = a.clone(); look = a.clone().addScaledVector(d, 5).add(V((b.x - a.x) * 0.8, 0, (b.z - a.z) * 0.8)); }
+  }
+  best.y += 1.75; look.y = world.heightAt(look.x, look.z) + 0.2;
+  return { eye: best, at: look, p: best.clone().add(V(0, 0, 60)) };
+};
+views.heath = beside(1); views.turf = beside(-1);
+views.thorn = () => { const t = world.object!.userData.thorn as { position: THREE.Vector3; from: THREE.Vector3 }, P = S.paths.find((p) => p.to === 'launch')!.points, i = P.reduce((b, p, k) => (p.distanceTo(t.from) < P[b].distanceTo(t.from) ? k : b), 0), e = P[Math.max(0, i - 4)].clone(); e.y += 2; return { eye: e, at: t.position.clone().add(V(1, 3, 0)), p: P[Math.max(0, i - 2)].clone() }; };
+
 const go = (name: string) => {
   const v = views[name]();
   camera.position.copy(v.eye); controls.target.copy(v.at); camera.lookAt(v.at);
@@ -105,8 +126,10 @@ const apply = (query: string) => {
   S.braziers.forEach((_, i) => world.setBrazier(i, i < g('fires', 0)));
   S.chimes.forEach((_, i) => world.setChimeGlow(i, g('glow', 0)));
   go(p.get('view') ?? 'landing');
+  if (p.has('yaw')) { const y = g('yaw', 0) / 57.3, e = g('pitch', 0) / 57.3; camera.lookAt(camera.position.clone().add(V(Math.sin(y) * Math.cos(e), Math.sin(e), Math.cos(y) * Math.cos(e)))); }
   camera.fov = g('fov', 55); camera.updateProjectionMatrix();
-  t = g('time', 40); step(0.4);
+  if (p.has('wake')) for (const l of (world.object!.userData.climb as { lamps: { lit: boolean }[] }).lamps) l.lit = true;
+  t = g('time', 40); step(0.4); if (p.has('wake')) for (let i = 0; i < 12; i++) step(0.4);
   if (p.has('bolt')) { world.object!.userData.strike(); step(0.03); }
   frame();
 };
