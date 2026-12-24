@@ -11,6 +11,10 @@ export interface LandTextures {
   tGround: { value: THREE.DataTexture };
   /** path, heather, sand, cavity */
   tSplat: { value: THREE.DataTexture };
+  /** Gaelic pitch: middle xz, sine and cosine of its yaw */
+  uPitch: { value: THREE.Vector4 };
+  /** half length, half width; zero where there is none */
+  uPitchSize: { value: THREE.Vector2 };
 }
 
 export function makeLandTextures(island: Island): LandTextures {
@@ -39,7 +43,10 @@ export function makeLandTextures(island: Island): LandTextures {
     t.needsUpdate = true;
     return { value: t };
   };
+  const P = island.sites.pitch;
   return {
+    uPitch: { value: P ? new THREE.Vector4(P.position.x, P.position.z, Math.sin(P.yaw), Math.cos(P.yaw)) : new THREE.Vector4(9e3, 9e3, 0, 1) },
+    uPitchSize: { value: P ? new THREE.Vector2(P.length / 2, P.width / 2) : new THREE.Vector2(0, 0) },
     tHeight: mk(half, N, THREE.RedFormat, THREE.HalfFloatType, false),
     tGround: mk(g, N, THREE.RGBAFormat, THREE.UnsignedByteType, true),
     tSplat: mk(island.splat, M, THREE.RGBAFormat, THREE.UnsignedByteType, true),
@@ -60,7 +67,9 @@ export function shadeLand(tex: LandTextures, spots: readonly (readonly [number, 
 
 /** Lookups into the land textures. Texel centres sit on grid vertices. */
 export const LANDTEX = /* glsl */ `
-uniform sampler2D tHeight; uniform sampler2D tGround; uniform sampler2D tSplat;
+uniform sampler2D tHeight; uniform sampler2D tGround; uniform sampler2D tSplat; uniform vec4 uPitch; uniform vec2 uPitchSize;
+/** on the Gaelic pitch: along, across (metres from the middle) and how far outside the lines */
+vec3 skPitch(vec2 xz) { vec2 d = xz - uPitch.xy, q = vec2(d.x * uPitch.z + d.y * uPitch.w, d.x * uPitch.w - d.y * uPitch.z), e = abs(q) - uPitchSize; return vec3(q, max(e.x, e.y)); }
 vec2 skTex(vec2 xz) { return (xz / ${CELL.toFixed(4)} + ${((N - 1) / 2).toFixed(1)} + 0.5) / ${N}.0; }
 vec2 skTexM(vec2 xz) { return (xz / ${(CELL * 2).toFixed(4)} + ${((M - 1) / 2).toFixed(1)} + 0.5) / ${M}.0; }
 float skHeight(vec2 xz) { return texture2D(tHeight, skTex(xz)).r; }
@@ -139,6 +148,8 @@ export function makeTerrainMaterial(tex: LandTextures): THREE.MeshLambertMateria
         vec3 wn = vec3(nq.x, sqrt(max(0.02, 1.0 - dot(nq, nq))), nq.y);
         float n1 = texture2D(tNoise, vW.xz * 0.017).r, n2 = (texture2D(tNoise, vW.xz * 0.061).r * 0.55 + texture2D(tNoise, vec2(vW.x * 0.81 + vW.z * 0.59, vW.z * 0.81 - vW.x * 0.59) * 0.041).r * 0.45 - 0.5) * 1.35 + 0.5;
         float gr = texture2D(tNoise, vW.xz * 0.31).a;
+        vec3 gp = skPitch(vW.xz);
+        float mown = smoothstep(4.6, 3.2, gp.z + (gr - 0.5) * 0.8);
         float cav = gnd.b * 0.6 + spl.a * 0.4;
 
         vec3 rock = skRock(vW, wn);
@@ -169,14 +180,41 @@ export function makeTerrainMaterial(tex: LandTextures): THREE.MeshLambertMateria
           float st1 = texture2D(tNoise, lean * vec2(9.0, 0.9)).a, st2 = texture2D(tNoise, lean.yx * vec2(8.0, 0.8) + 0.3).a;
           turf = mix(turf, vec3(0.36, 0.28, 0.13), nd * smoothstep(0.70, 0.80, max(st1, st2)) * smoothstep(0.44, 0.60, 1.0 - lie) * 0.65);
         }
-        float rk = smoothstep(0.80, 0.70, wn.y + (n2 - 0.5) * 0.16 + (cav - 0.5) * 0.20);
-        rk = max(rk, smoothstep(88.0, 128.0, vW.y + (n1 - 0.5) * 60.0) * smoothstep(0.30, 0.52, n2 + (cav - 0.5) * 1.4));
+        if (mown > 0.0) { // cut short and rolled, one swathe up and the next one down; worn to earth where goalkeepers stand
+          float fine = texture2D(tNoise, vW.xz * 2.3).a * 0.55 + texture2D(tNoise, vW.xz * 6.1).a * 0.45, swathe = smoothstep(-0.12, 0.12, sin(gp.x * 3.14159 / 5.0));
+          vec3 lawn = mix(vec3(0.112, 0.205, 0.040), vec3(0.158, 0.262, 0.056), swathe) * (0.72 + 0.56 * fine) * (0.90 + 0.22 * n1);
+          vec2 ln = vec2(gp.x * (swathe > 0.5 ? 1.0 : -1.0), gp.y);
+          float cutb = texture2D(tNoise, ln * vec2(1.6, 6.4)).a * 0.6 + texture2D(tNoise, ln.yx * vec2(5.2, 1.9) + 0.4).a * 0.4;
+          lawn *= 1.0 + smoothstep(34.0, 4.0, distance(vW, cameraPosition)) * 1.35 * (cutb - 0.5);
+          float away = uPitchSize.x - abs(gp.x), worn = smoothstep(7.5, 1.0, length(vec2((away - 3.0) * 1.1, gp.y))) + 0.7 * smoothstep(3.0, 0.4, length(vec2(uPitchSize.x - 11.0 - abs(gp.x), gp.y))) + 0.5 * smoothstep(4.0, 0.5, length(gp.xy));
+          lawn = mix(lawn, vec3(0.235, 0.180, 0.095) * (0.7 + 0.6 * fine), smoothstep(0.42, 0.85, worn * (0.45 + 0.9 * n2 + 0.35 * (gr - 0.5))) * 0.72);
+          turf = mix(turf, lawn, mown);
+        }
+        // rock breaks through the turf along a ragged lip, with a shadow under the overhang
+        float fr = (gr - 0.5) * 0.05 + (texture2D(tNoise, vW.xz * 1.3).a - 0.5) * 0.05 * smoothstep(90.0, 25.0, distance(vW, cameraPosition));
+        float rv = max((0.75 - wn.y - (n2 - 0.5) * 0.16 - (cav - 0.5) * 0.20) * 1.0 + fr, (min(smoothstep(88.0, 128.0, vW.y + (n1 - 0.5) * 60.0), smoothstep(0.26, 0.56, n2 + (cav - 0.5) * 1.4)) - 0.5) * 0.12 + fr);
+        float soften = fwidth(rv) * 0.7 + 0.004, rk = smoothstep(-soften, soften, rv) * (1.0 - mown);
+        turf *= 1.0 - 0.42 * smoothstep(-0.045, 0.0, rv);
+        rock *= 1.0 + 0.30 * smoothstep(0.05, 0.0, rv) - 0.35 * smoothstep(0.012, 0.0, rv);
         vec3 col = mix(turf, rock, rk);
 
         // sand, shingle and the strand line
         float sea = vW.y - aTide;
         vec3 sand = mix(vec3(0.50, 0.385, 0.235), vec3(0.66, 0.545, 0.365), smoothstep(0.42, 0.60, n1 * 0.6 + n2 * 0.4));
         vec3 peb = mix(vec3(0.16, 0.16, 0.17), vec3(0.46, 0.43, 0.39), smoothstep(0.35, 0.75, texture2D(tNoise, vW.xz * 0.62).a));
+        { // shingle: rounded stones of two sizes, melting into one grey further off
+          float far = smoothstep(9.0, 26.0, distance(vW, cameraPosition));
+          vec3 st = vec3(0.085, 0.080, 0.075);
+          for (int k = 0; k < 2; k++) {
+            vec2 g = (k == 0 ? vW.xz * 9.0 : vec2(vW.x * 0.8 + vW.z * 0.6, vW.z * 0.8 - vW.x * 0.6) * 5.0), id = floor(g), f = fract(g) - 0.5;
+            vec3 hh = fract(sin(vec3(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)), dot(id, vec2(419.2, 371.9)))) * 43758.5453);
+            f -= (hh.xy - 0.5) * 0.24; float an = hh.z * 6.28; f = vec2(f.x * cos(an) - f.y * sin(an), (f.x * sin(an) + f.y * cos(an)) * 1.35);
+            float d = length(f) / (0.36 + 0.10 * hh.x), on = smoothstep(1.0, 0.86, d) * (k == 0 ? 1.0 : step(0.45, hh.y));
+            vec3 tint = mix(mix(vec3(0.20, 0.205, 0.22), vec3(0.44, 0.41, 0.37), hh.x), vec3(0.42, 0.30, 0.24), step(0.86, hh.z));
+            st = mix(st, tint * (1.12 - 0.42 * d * d), on);
+          }
+          peb = mix(st, vec3(0.265, 0.255, 0.245) * (0.8 + 0.4 * gr), far);
+        }
         sand = mix(sand, peb, smoothstep(0.55, 0.66, n2 * 0.5 + n1 * 0.5) * smoothstep(1.7, 3.2, vW.y) * 0.85);
         float wrack = smoothstep(0.35, 0.0, abs(vW.y - 1.05 - (n1 - 0.5) * 0.8)) * smoothstep(0.50, 0.64, texture2D(tNoise, vW.xz * vec2(0.13, 0.11)).g);
         sand = mix(sand, vec3(0.075, 0.050, 0.022), wrack * 0.8);
@@ -236,7 +274,7 @@ export function makeTerrainMaterial(tex: LandTextures): THREE.MeshLambertMateria
         col = mix(col, trail, pt * (1.0 - sd * 0.55));
 
         // painted light and dark in the folds of the land
-        col *= mix(0.52, 1.32, smoothstep(0.22, 0.80, cav));
+        col *= mix(mix(0.52, 1.32, smoothstep(0.22, 0.80, cav)), 1.0, mown);
         col *= mix(vec3(0.30, 0.34, 0.42), vec3(1.0), gnd.a);
         // wet sand shines dark where the last wave reached; rain darkens everything
         float swash = 0.35 + 0.22 * sin(aTime * 0.55 + n1 * 9.0);

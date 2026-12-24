@@ -183,13 +183,13 @@ export class Builder {
 
   /** A weathered boulder: bulges and worn ledges, rounded shading, dark where it beds into the ground. */
   rock(x: number, y: number, z: number, w: number, h: number, d: number, shade = 1) {
-    const r = this.r, big = Math.min(1, w / 1.6), seg = Math.round(7 + 7 * big), rings = Math.round(4 + 4 * big), turn = r() * 6.28;
+    const r = this.r, big = Math.min(1, w / 1.6), huge = Math.max(0, Math.min(1, w - 1.1)), seg = Math.round(7 + 7 * big + 5 * huge), rings = Math.round(4 + 4 * big + 2 * huge), turn = r() * 6.28;
     const f = [r() * 6, r() * 6, r() * 6, r() * 6], cut = [r() * 6.28, r() * 6.28], P: number[][][] = [], N: number[][][] = [];
     for (let j = 0; j <= rings; j++) {
       const a = (j / rings) * Math.PI * 0.64, row: number[][] = [];
       for (let i = 0; i < seg; i++) {
         const b = (i / seg) * Math.PI * 2 + turn;
-        let k = 1 + 0.13 * Math.sin(b * 2 + f[0] + a) + 0.08 * Math.sin(b * 3 + f[1] - a * 2) + 0.05 * Math.sin(a * 7 + f[2] + b) + (r() - 0.5) * 0.07;
+        let k = 1 + 0.13 * Math.sin(b * 2 + f[0] + a) + 0.08 * Math.sin(b * 3 + f[1] - a * 2) + 0.05 * Math.sin(a * 7 + f[2] + b) + (r() - 0.5) * 0.07 * (1 - 0.85 * big);
         // two broad faces where frost split it
         for (const c of cut) { const q = Math.cos(b - c) * Math.sin(a); if (q > 0.62) k *= 0.62 / q * 0.6 + 0.4; }
         row.push([x + Math.sin(a) * Math.cos(b) * w * 0.55 * k, y + (Math.cos(a) * 0.75 + 0.18) * h * (0.96 + 0.09 * Math.sin(b * 2 + f[3]) * Math.sin(a)), z + Math.sin(a) * Math.sin(b) * d * 0.55 * k]);
@@ -203,7 +203,7 @@ export class Builder {
       const l = P[j][(i + seg - 1) % seg], q = P[j][(i + 1) % seg], u = P[Math.max(0, j - 1)][i], v = P[Math.min(rings, j + 1)][i];
       const A = [q[0] - l[0], q[1] - l[1], q[2] - l[2]], B = [v[0] - u[0], v[1] - u[1], v[2] - u[2]];
       let n = [A[1] * B[2] - A[2] * B[1], A[2] * B[0] - A[0] * B[2], A[0] * B[1] - A[1] * B[0]];
-      const o = [p[0] - x, p[1] - cy, p[2] - z], s = n[0] * o[0] + n[1] * o[1] + n[2] * o[2] < 0 ? -1 : 1, m = s / (Math.hypot(n[0], n[1], n[2]) || 1), e = 0.35 / (Math.hypot(o[0], o[1], o[2]) || 1);
+      const o = [p[0] - x, p[1] - cy, p[2] - z], s = n[0] * o[0] + n[1] * o[1] + n[2] * o[2] < 0 ? -1 : 1, m = s / (Math.hypot(n[0], n[1], n[2]) || 1), e = (0.35 + 0.35 * big) / (Math.hypot(o[0], o[1], o[2]) || 1);
       n = [n[0] * m + o[0] * e, n[1] * m + o[1] * e, n[2] * m + o[2] * e];
       const t = 1 / (Math.hypot(n[0], n[1], n[2]) || 1);
       return [n[0] * t, n[1] * t, n[2] * t];

@@ -61,7 +61,7 @@ const BARK: V = [0.16, 0.115, 0.085], BARK2: V = [0.145, 0.128, 0.110];
 
 /** Scots pine, bent and flagged by the west wind; its crown streams toward +x. */
 function pine(r: Rand, full: boolean): Shape {
-  const S = new Shape(), H = 6.2, seg = full ? 7 : 4;
+  const S = new Shape(), H = 6.2, seg = full ? 7 : 3;
   let p: V = [0, -0.4, 0], w = 0.24; const lean = 0.10 + r() * 0.10, kink = r() * 6;
   const T: V[] = [p];
   for (let k = 1; k <= 5; k++) { const y = (H * k) / 5, q: V = [lean * y * y * 0.105 + Math.sin(kink + k * 1.4) * 0.13, y - 0.4, Math.cos(kink + k) * 0.15]; S.limb(p, q, w, w * 0.80, seg, BARK.map((c) => c * (0.8 + 0.22 * k)) as V, (k - 1) / 6, k / 6); p = q; w *= 0.80; T.push(q); }
@@ -69,8 +69,8 @@ function pine(r: Rand, full: boolean): Shape {
   for (const [t, out, rad, dir] of pads) {
     const f = t * 5, i = Math.min(4, Math.floor(f)), u = f - i, a = T[i], b = T[i + 1], o: V = [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u)];
     const an = dir + (r() - 0.5) * 0.7, c: V = [o[0] + Math.cos(an) * out + 0.35, o[1] + 0.35 + r() * 0.35, o[2] + Math.sin(an) * out];
-    if (t < 1) S.limb(o, [c[0] - 0.2, c[1] - 0.2, c[2]], 0.075, 0.03, full ? 5 : 3, BARK, t * 0.8, t);
-    puff(S, r, c, rad, rad * 0.44, full ? 34 : 9, full ? 0.50 : 0.92, Leaf.Pine, [0.030, 0.062, 0.040], [0.115, 0.195, 0.082], H);
+    if (t < 1) S.limb(o, [c[0] - 0.2, c[1] - 0.2, c[2]], 0.075, 0.03, full ? 5 : 2, BARK, t * 0.8, t);
+    puff(S, r, c, rad, rad * 0.44, full ? 30 : 5, full ? 0.52 : 1.12, Leaf.Pine, [0.052, 0.098, 0.056], [0.135, 0.220, 0.090], H);
   }
   return S;
 }
@@ -83,8 +83,8 @@ function thorn(r: Rand, full: boolean): Shape {
   for (let k = 0; k < 7; k++) {
     // low on the windward side, rising and reaching out to leeward
     const u = k / 6, x = -0.75 + u * 2.7 + (r() - 0.5) * 0.3, y = 1.75 + 1.45 * Math.sin(Math.min(1, u * 1.25) * 1.45) + (r() - 0.5) * 0.25, z = ((k * 1.7) % 2 - 1) * 0.75, R = 0.86 + 0.26 * Math.sin(u * 3.1);
-    S.limb(c, [x, y - 0.25, z], 0.075, 0.025, full ? 4 : 3, BARK2, 0.3, 0.6);
-    puff(S, r, [x, y, z], R, R * 0.62, full ? 32 : 8, full ? 0.42 : 0.80, Leaf.Round, [0.040, 0.072, 0.018], [0.185, 0.270, 0.062], H);
+    if (full || k % 2) S.limb(c, [x, y - 0.25, z], 0.075, 0.025, full ? 4 : 2, BARK2, 0.3, 0.6);
+    puff(S, r, [x, y, z], R, R * 0.62, full ? 28 : 5, full ? 0.44 : 0.92, Leaf.Round, [0.068, 0.112, 0.030], [0.195, 0.285, 0.068], H);
   }
   return S;
 }
@@ -92,14 +92,14 @@ function thorn(r: Rand, full: boolean): Shape {
 function gorse(r: Rand, full: boolean): Shape {
   const S = new Shape();
   for (const [x, z, R, q] of [[0, 0, 0.78, 1], [0.62, 0.28, 0.55, 0.72], [-0.52, 0.36, 0.50, 0.66]] as const)
-    puff(S, r, [x, 0.42 * q, z], R, 0.66 * q, full ? 24 : 7, full ? 0.34 : 0.60, Leaf.Gorse, [0.035, 0.060, 0.016], [0.120, 0.190, 0.042], 1.3);
+    puff(S, r, [x, 0.42 * q, z], R, 0.66 * q, full ? 20 : 4, full ? 0.36 : 0.70, Leaf.Gorse, [0.062, 0.102, 0.028], [0.140, 0.215, 0.050], 1.3);
   return S;
 }
 
 function bracken(r: Rand, full: boolean): Shape {
-  const S = new Shape(), n = full ? 9 : 5;
+  const S = new Shape(), n = full ? 8 : 4;
   for (let k = 0; k < n; k++) {
-    const a = (k / n) * 6.283 + r() * 0.5, L = 0.95 + r() * 0.35, w = 0.34 * L, up = 0.62 + r() * 0.35, c = Math.cos(a), s = Math.sin(a), seg = full ? 3 : 2, sh = 0.8 + r() * 0.4;
+    const a = (k / n) * 6.283 + r() * 0.5, L = 0.95 + r() * 0.35, w = 0.34 * L, up = 0.62 + r() * 0.35, c = Math.cos(a), s = Math.sin(a), seg = full ? 3 : 1, sh = 0.8 + r() * 0.4;
     // rises, then arches over
     const at = (t: number): V => { const o = L * (0.10 + t * 0.95 - 0.12 * t * t), y = up * Math.sin(Math.min(1, t * 0.82 + 0.12) * 2.2) * 0.98 - 0.08; return [c * o * 0.86, y, s * o * 0.86]; };
     for (let q = 0; q < seg; q++) {
@@ -113,7 +113,7 @@ function bracken(r: Rand, full: boolean): Shape {
 const VERT_HEAD = /* glsl */ `
 attribute vec4 aCard; attribute float aSway; attribute vec4 aAt; attribute vec3 aHow; attribute vec3 aTone;
 uniform vec3 uPlayer, uDog;
-varying vec3 vLeaf; varying vec3 vTone; varying float vBloom, vThick;
+varying vec3 vLeaf; varying vec3 vTone; varying float vBloom, vThick, vHide;
 `;
 /** Places a vertex: turns the plant, leans it in the wind, and faces each leaf card to the eye. */
 const VERT = /* glsl */ `
@@ -139,6 +139,10 @@ const VERT = /* glsl */ `
     vec3 rt = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), uv0 = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
     wp0 += (rt * cc.x + uv0 * cc.y) * aCard.z * sc;
   }
+  { // leaves thin out where they come between you and the camera, or right up against it
+    vec3 ch = uPlayer + vec3(0.0, 1.2, 0.0) - cameraPosition, rel = wp0 - cameraPosition;
+    float al = clamp(dot(rel, ch) / max(dot(ch, ch), 0.01), 0.0, 1.0);
+    vHide = max(smoothstep(1.5, 0.75, length(rel - ch * al)) * step(length(ch), 14.0) * smoothstep(1.0, 0.86, al), smoothstep(2.1, 1.3, length(rel))); }
 `;
 const FRAG_CUT = /* glsl */ `
   vec4 leaf = vec4(1.0, 0.75, 0.0, 1.0);
@@ -156,6 +160,8 @@ export class Wilds {
   readonly object = new THREE.Group();
   /** Stands of trees, for the sound of wind in them */
   readonly groves: { x: number; z: number; r: number }[] = [];
+  /** Upturned curraghs on the beach */
+  readonly boats: { x: number; z: number }[] = [];
   /** Soft contact shade for things without colliders: x, z, radius, strength */
   readonly shade: [number, number, number, number][] = [];
   private kinds: Kind[] = [];
@@ -181,8 +187,9 @@ export class Wilds {
         s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${defs}${ATM}\n${VERT_HEAD}`)
           .replace('#include <beginnormal_vertex>', `${VERT}\nvec3 objectNormal = wn0; vTone = aTone * mix(${vec(tones[0])}, ${vec(tones[1])}, aHow.y); vBloom = aHow.z; vThick = aCard.z == 0.0 ? 0.0 : 0.35 + 0.65 * aSway;`)
           .replace('#include <begin_vertex>', 'vec3 transformed = wp0;');
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D tLeaf; varying vec3 vLeaf, vTone; varying float vBloom, vThick;`)
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D tLeaf; varying vec3 vLeaf, vTone; varying float vBloom, vThick, vHide;`)
           .replace('#include <color_fragment>', /* glsl */ `${FRAG_CUT}
+            if (vLeaf.z > -0.5 && vHide > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) + 0.02) discard;
             vec3 lc = vTone * (0.45 + 0.85 * leaf.g);
             float fl = leaf.b * vBloom;
             lc = mix(lc, ${vec(tones[2])} * (0.55 + 0.5 * leaf.g), smoothstep(0.35, 0.6, fl));
@@ -191,7 +198,11 @@ export class Wilds {
           .replace('#include <opaque_fragment>', /* glsl */ `
             { vec3 tv = normalize((vec4(-vViewPosition, 0.0) * viewMatrix).xyz);
               float th = max(dot(tv, aSunDir), 0.0); th *= th * th;
-              outgoingLight += diffuseColor.rgb * vec3(1.25, 1.12, 0.55) * aSunCol * skSun * th * vThick * 0.6; }
+              vec3 wn = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+              float back = clamp(0.5 - 0.5 * dot(wn, aSunDir), 0.0, 1.0), rim = pow(clamp(1.0 - abs(dot(wn, tv)), 0.0, 1.0), 2.0);
+              // leaves pass light on: a green glow on the shaded side, sky from all round, a warm edge against the sun
+              vec3 lg = vec3(1.30, 1.14, 0.52) * aSunCol * vThick;
+              outgoingLight += diffuseColor.rgb * (lg * (skSun * th * (0.7 + 1.5 * rim) + (0.10 + 0.14 * skSun) * back) + aAmbSky * 0.30 * vThick); }
             #include <opaque_fragment>`);
       };
       const d = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
@@ -228,6 +239,7 @@ export class Wilds {
     const free = (x: number, z: number, rad: number, tall = false) => {
       const y = h(x, z);
       if (y < 1.4 || Math.abs(x) > 700 || Math.abs(z) > 700) return false;
+      if (island.pitchAt(x, z) < 11 + rad) return false;
       for (let k = 0; k < 8; k++) if (island.pathAt(x + Math.cos(k * 0.785) * (rad + 0.9), z + Math.sin(k * 0.785) * (rad + 0.9)) > 0.10) return false;
       if (island.pathAt(x, z) > 0.06) return false;
       if (s.braziers.some((p) => D(p.bowl, x, z) < 4.6 + rad || D(p.position, x, z) < 3 + rad) || s.pages.some((p) => D(p.position, x, z) < 4.5 + rad) || s.shards.some((p) => D(p.position, x, z) < 4 + rad)) return false;
@@ -329,7 +341,7 @@ export class Wilds {
       const b = near(pts[0][0], pts[0][1]), H = 1.05, seed = r() * 20;
       b.at(0, 0, 0, 0); b.set(Surf.Stone, 0xa8a49a);
       const top = (t: number) => clamp(1.0 - smooth(0.55, 1, t) * 0.9 + 0.42 * Math.sin(t * 9 + seed) * Math.sin(t * 23 + seed * 2) - (Math.sin(t * 6.5 + seed) > 0.93 ? 0.8 : 0), 0, 1);
-      b.wall(pts, H, 0.52, { size: low ? 0.72 : hi ? 0.46 : 0.56, ground: h, top, cope: !low });
+      b.wall(pts, H, 0.52, { size: low ? 0.72 : hi ? 0.52 : 0.62, ground: h, top, cope: !low });
       // a tall stone stands at the gate
       const [gx, gz] = pts[0]; b.box(gx - nx * 0.5, h(gx, gz) - 0.3, gz - nz * 0.5, 0.42, 1.75 + r() * 0.3, 0.36, { round: true, jit: 0.12, turn: -a });
       for (let i = 1; i < pts.length; i++) {
@@ -337,6 +349,32 @@ export class Wilds {
         this.shade.push([mx, mz, 1.0, 0.5]);
         if (hh > 0.5) colliders.push({ kind: 'box', x: mx, z: mz, hx: Math.hypot(bx - ax, bz - az) / 2, hz: 0.31, yaw: Math.atan2(-(bz - az), bx - ax), y0: h(mx, mz) - 1.5, y1: h(mx, mz) + hh });
         if (r() < 0.22) { const w = 0.7 + r() * 0.5, sx = mx - (bz - az) * 0.6, sz = mz + (bx - ax) * 0.6; if (free(sx, sz, 0.2)) add(r() < 0.5 ? BRACKEN : GORSE, sx, sz, w); }
+      }
+    }
+
+    // ---- a low wall round the pitch, open where the trail comes in
+    if (s.pitch) {
+      const P = s.pitch, a = Math.sin(P.yaw), c = Math.cos(P.yaw), hl = P.length / 2 + 6.6, hw = P.width / 2 + 6.6, R = 7;
+      const ring: [number, number][] = [], put = (u: number, v: number) => ring.push([P.position.x + u * a + v * c, P.position.z + u * c - v * a]);
+      for (const [su, sv, t0] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]] as const) {
+        for (let k = 0; k <= 4; k++) { const t = (t0 + k / 4) * 1.5708; put(su * (hl - R) + Math.cos(t) * R, sv * (hw - R) + Math.sin(t) * R); }
+        const long = su !== (sv as number), len = long ? 2 * (hw - R) : 2 * (hl - R), n = Math.round(len / 2.2);
+        for (let k = 1; k < n; k++) { const e = (k / n) * len; if (!long) put(su > 0 ? hl - R - e : -(hl - R) + e, sv * hw); else put(su * hl, sv > 0 ? hw - R - e : -(hw - R) + e); }
+      }
+      const runs: [number, number][][] = [[]], open = (p: [number, number]) => Math.hypot(p[0] - P.gate.x, p[1] - P.gate.z) < 7.2 || island.pathAt(p[0], p[1]) > 0.06;
+      let i0 = ring.findIndex(open); if (i0 < 0) i0 = 0;
+      for (let k = 0; k < ring.length; k++) { const p = ring[(i0 + k) % ring.length]; if (open(p)) { if (runs[runs.length - 1].length) runs.push([]); } else runs[runs.length - 1].push(p); }
+      for (const pts of runs) {
+        if (pts.length < 3) continue;
+        const b = near(P.position.x, P.position.z), seed = r() * 20, H = 0.95;
+        b.at(0, 0, 0, 0); b.set(Surf.Stone, 0xa8a49a);
+        b.wall(pts, H, 0.5, { size: low ? 0.9 : hi ? 0.62 : 0.74, ground: h, top: (t) => 0.92 + 0.08 * Math.sin(t * 40 + seed), cope: !low });
+        for (const [e, f] of [[0, 1], [pts.length - 1, pts.length - 2]]) { const g = pts[e], q = pts[f]; b.box(g[0], h(g[0], g[1]) - 0.3, g[1], 0.46, 1.75, 0.42, { round: true, jit: 0.1, turn: -Math.atan2(q[1] - g[1], q[0] - g[0]) }); }
+        for (let i = 1; i < pts.length; i++) {
+          const [ax, az] = pts[i - 1], [bx, bz] = pts[i], mx = (ax + bx) / 2, mz = (az + bz) / 2;
+          this.shade.push([mx, mz, 1.0, 0.45]);
+          colliders.push({ kind: 'box', x: mx, z: mz, hx: Math.hypot(bx - ax, bz - az) / 2, hz: 0.3, yaw: Math.atan2(-(bz - az), bx - ax), y0: h(mx, mz) - 1.5, y1: h(mx, mz) + H });
+        }
       }
     }
 
@@ -392,7 +430,7 @@ export class Wilds {
       }
       b.set(Surf.Wood, 0x8d7450);
       for (let i = 0; i < NS; i++) for (const k of [0, NR]) b.bar(P[i][k] as V, P[i + 1][k] as V, 0.035, 4);
-      if (flip) for (let i = 1; i < NS; i++) b.bar(P[i][NR / 2] as V, P[i + 1][NR / 2] as V, 0.03, 4);
+      if (flip) { b.set(Surf.Wood, 0x5d594f); for (const k of [2, 3, 4, 5, 6]) for (let i = 0; i < NS; i++) b.bar(P[i][k] as V, P[i + 1][k] as V, k === 4 ? 0.035 : 0.02, 3); }
       else for (const i of [3, 6, 9]) { const a = P[i][0], c = P[i][NR]; b.box(0, a[1] - 0.14, a[2], Math.abs(a[0] - c[0]) * 0.96, 0.05, 0.26); }
     };
     const pot = (b: Builder, x: number, y: number, z: number, turn: number) => {
@@ -407,9 +445,9 @@ export class Wilds {
       const p = find(3.4, 13, 34); if (!p) continue;
       const [x, z] = p, y = h(x, z), yaw = r() * 6.283, b = near(x, z);
       b.at(x, y, z, yaw);
-      b.set(Surf.Stone, 0x8e8b85); for (const [a, c] of [[-0.45, -1.6], [0.45, -1.6], [-0.45, 1.5], [0.45, 1.5]]) b.rock(a, -0.1, c, 0.5, 0.42, 0.45);
-      hull(b, 5.2, 1.35, 0.55, 0.32, true, k ? 0x2b2a2a : 0x1f2123, 0, null);
-      box(x, z, 0.68, 2.5, yaw, 0.85); this.shade.push([x, z, 1.9, 0.85]);
+      b.set(Surf.Stone, 0x8e8b85); for (const [a, c] of [[-0.45, -1.6], [0.45, -1.6], [-0.45, 1.5], [0.45, 1.5]]) b.rock(a, -0.16, c, 0.5, 0.36, 0.45);
+      hull(b, 5.2, 1.45, 0.62, 0.13, true, k ? 0x46443f : 0x3a3d40, 0, null);
+      box(x, z, 0.68, 2.5, yaw, 0.85); this.boats.push({ x, z }); this.shade.push([x, z, 1.9, 0.85]);
     }
     // a painted punt, drawn up and leaning
     { const p = find(3, 12, 30); if (p) { const [x, z] = p, y = h(x, z), yaw = r() * 6.283, b = near(x, z); b.at(x, y, z, yaw); hull(b, 4.2, 1.5, 0.58, -0.06, false, 0x2f6f8f, 0xb8a888, 0xe4ddcc); b.set(Surf.Wood, 0xa08a62); b.bar([-0.2, 0.62, -1.7], [0.35, 0.60, 1.9], 0.028, 4); b.bar([0.1, 0.62, -1.5], [-0.3, 0.60, 2.0], 0.028, 4); box(x, z, 0.72, 2.0, yaw, 0.62); this.shade.push([x, z, 1.7, 0.75]); } }

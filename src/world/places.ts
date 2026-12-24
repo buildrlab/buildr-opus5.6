@@ -534,7 +534,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
   };
   for (let k = 0, tries = 0; k < want && tries < want * 14; tries++) {
     const x = (r() - 0.5) * 1150, z = (r() - 0.5) * 1150, y = h(x, z);
-    if (y < 0.3 || island.pathAt(x, z) > 0.02) continue;
+    if (y < 0.3 || island.pathAt(x, z) > 0.02 || island.pitchAt(x, z) < 9) continue;
     const sl = island.slopeAt(x, z);
     // more of them on broken ground and along the tide line
     if (r() > 0.12 + sl * 3.2 + (y < 3.5 ? 0.5 : 0) + (y > 80 ? 0.35 : 0) || sl > 0.42 || taken(x, z)) continue;

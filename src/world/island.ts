@@ -29,6 +29,8 @@ export interface PPath { from: string; to: string; points: P3[] }
 export interface PSites {
   landing: PSpot; lighthouses: PLight[]; braziers: PBrazier[]; pages: PSpot[]; shards: PSpot[];
   chimes: (PSpot & { top: P3 })[]; launch: PSpot; paths: PPath[];
+  /** Gaelic pitch: middle, yaw along its length toward the main goal, line to line sizes. gate: where the trail comes in */
+  pitch?: PSpot & { length: number; width: number; gate: { x: number; z: number } };
 }
 export type Biome = 'sea' | 'beach' | 'meadow' | 'moor' | 'rock' | 'cliff' | 'summit' | 'seabed';
 
@@ -56,6 +58,8 @@ export interface Island {
   pathAt(x: number, z: number): number;
   heathAt(x: number, z: number): number;
   sandAt(x: number, z: number): number;
+  /** metres outside the lines of the Gaelic pitch, negative on it */
+  pitchAt(x: number, z: number): number;
   sites: PSites;
   ruins: Ruin[];
   stack: { x: number; z: number; r: number };
@@ -387,6 +391,51 @@ export function createIsland(rng: RngFactory): Island {
   const launchP = p3(lc * (edgeR - 2.6), ls * (edgeR - 2.6));
   const chimeP = toward(chime, sum, 0.01);
   const sumDoor = toward(sum, { x: lerp(chime.x, land.x, 0.35), z: lerp(chime.z, land.z, 0.35) }, doorR);
+  // ---- a level field for the Gaelic pitch, before the trail between the first two lights is laid round it ----
+  let pitch: PSites['pitch'];
+  const EDGE = 5;
+  /** metres outside a rectangle, 0 within it */
+  const outside = (x: number, z: number, c: { x: number; z: number }, s: number, k: number, hl: number, hw: number) => {
+    const dx = x - c.x, dz = z - c.z;
+    return Math.hypot(Math.max(0, Math.abs(dx * s + dz * k) - hl), Math.max(0, Math.abs(dx * k - dz * s) - hw));
+  };
+  /** a bank no steeper than about one in three, easing into the hill */
+  const banked = (h: number, y: number, d: number) => {
+    const f = 0.05 + 0.34 * d, t = Math.abs(h - y) / f;
+    return t < 0.6 ? h : y + Math.sign(h - y) * f * (0.6 + 0.4 * Math.tanh((t - 0.6) / 0.4));
+  };
+  {
+    const fixed = [{ ...strand, r: 14 }, { ...moor, r: 14 }, { x: sum.x, z: sum.z, r: 60 }, { ...chime, r: 40 }, { x: land.x, z: land.z, r: 25 }, { x: launchP.x, z: launchP.z, r: 60 }];
+    // the walk up the beach stays open
+    for (let t = 0.15; t < 0.9; t += 0.12) fixed.push({ x: lerp(land.x, strand.x, t), z: lerp(land.z, strand.z, t), r: 9 });
+    const ax = moor.x - strand.x, az = moor.z - strand.z, al = Math.hypot(ax, az);
+    let best = { v: 1e9, x: 0, z: 0, yaw: 0, y: 0, len: 0, wid: 0 };
+    for (const size of [1, 0.9, 0.8, 0.7]) {
+      const len = 90 * size, wid = 55 * size, hl = len / 2 + EDGE, hw = wid / 2 + EDGE;
+      for (let q = 0.1; q < 0.91; q += 0.05) for (let e = -110; e <= 110; e += 11) for (let t = 0; t < 12; t++) {
+        const c = { x: strand.x + ax * q - (az / al) * e, z: strand.z + az * q + (ax / al) * e }, yaw = (t / 12) * Math.PI, s = Math.sin(yaw), k = Math.cos(yaw);
+        let mean = 0, lo = 1e9, hi = -1e9;
+        for (let u = -3; u <= 3; u++) for (let v = -2; v <= 2; v++) {
+          const p = (u / 3) * hl, w = (v / 2) * hw, h = heightAt(c.x + p * s + w * k, c.z + p * k - w * s);
+          mean += h / 35; lo = Math.min(lo, h); hi = Math.max(hi, h);
+        }
+        const v = (hi - lo) + Math.abs(e) * 0.035 + Math.abs(q - 0.4) * 5;
+        if (v >= best.v || lo < 2.2 || mean < 4.6 || hi - lo > 24) continue;
+        if (fixed.some((w) => { const d = outside(w.x, w.z, c, s, k, hl, hw) - w.r, h = heightAt(w.x, w.z); return d < 6 || (d < 70 && Math.abs(banked(h, mean, d) - h) > 0.3); })) continue;
+        best = { v, x: c.x, z: c.z, yaw, y: mean, len, wid };
+      }
+      if (best.v < 1e8) break;
+    }
+    if (best.v < 1e8) {
+      const { x, z, y, len, wid } = best, hl = len / 2 + EDGE, hw = wid / 2 + EDGE, R = Math.hypot(hl, hw);
+      // play toward the mountain
+      const yaw = best.yaw + (Math.sin(best.yaw) * (sum.x - x) + Math.cos(best.yaw) * (sum.z - z) < 0 ? Math.PI : 0), s = Math.sin(yaw), k = Math.cos(yaw);
+      stampDisc(heights, x, z, R + 70, (px, pz, h, dd) => lerp(banked(h, y, outside(px, pz, { x, z }, s, k, hl, hw)), h, smooth(R + 40, R + 70, dd)));
+      pitch = { position: { x, y, z }, yaw, length: len, width: wid, gate: { x, z } };
+      const step = hl / 2;
+      for (let q = 0; q < 4; q++) { const e = -hl + step * (q + 0.5); keep.push({ x: x + e * s, z: z + e * k, r: Math.hypot(hw, step / 2) + 4 }); }
+    }
+  }
   carve(landP, strandDoor, ['landing', 'strand']);
   carve(strandDoor, moorDoor, ['strand', 'moor']);
   carve(moorDoor, launchP, ['moor', 'launch']);
@@ -428,6 +477,23 @@ export function createIsland(rng: RngFactory): Island {
   };
   const tilt = (x: number, z: number, e: number) =>
     Math.hypot(heightAt(x + e, z) - heightAt(x - e, z), heightAt(x, z + e) - heightAt(x, z - e)) / (2 * e);
+
+  // ---- the trail into the Gaelic pitch --------------------------------------------------------
+  if (pitch) {
+    const { x, z, y } = pitch.position, s = Math.sin(pitch.yaw), k = Math.cos(pitch.yaw), hl = pitch.length / 2 + EDGE, hw = pitch.width / 2 + EDGE;
+    let bd = 1e9, bp = strandDoor;
+    for (const p of route('moor').slice(2, -2)) { const d = outside(p.x, p.z, pitch.position, s, k, hl, hw); if (d < bd) { bd = d; bp = p; } }
+    const dx = bp.x - x, dz = bp.z - z, a = dx * s + dz * k, b = dx * k - dz * s, byEnd = Math.abs(a) - hl > Math.abs(b) - hw;
+    // beside a goal, not behind it
+    const u = byEnd ? Math.sign(a) * (hl - 2) : clamp(a, 14 - hl, hl - 14), v = byEnd ? (b < 0 ? -1 : 1) * clamp(Math.abs(b), 12, hw - 8) : Math.sign(b) * (hw - 2);
+    const gate = { x: x + u * s + v * k, z: z + u * k - v * s }, held = keep.splice(keep.length - 4, 4);
+    carve(p3(bp.x, bp.z), p3(gate.x, gate.z));
+    pitch.gate = gate;
+    keep.push(...held);
+    used.push(...held);
+    // the digging since may not leave a dent in the field
+    stampDisc(heights, x, z, Math.hypot(hl, hw) + 2, (px, pz, h) => (outside(px, pz, pitch!.position, s, k, hl, hw) < 1.2 ? y : h));
+  }
 
   const braziers: PBrazier[] = [];
   const addBrazier = (x: number, z: number, look: { x: number; z: number }, plain: boolean) => {
@@ -607,6 +673,14 @@ export function createIsland(rng: RngFactory): Island {
     used.push({ x: c.x, z: c.z, r: 4 });
   }
 
+  const pitchAt = (x: number, z: number) => {
+    if (!pitch) return 1e3;
+    const dx = x - pitch.position.x, dz = z - pitch.position.z, s = Math.sin(pitch.yaw), k = Math.cos(pitch.yaw);
+    return Math.max(Math.abs(dx * s + dz * k) - pitch.length / 2, Math.abs(dx * k - dz * s) - pitch.width / 2);
+  };
+  // whatever was dug nearby since, the field is level
+  if (pitch) stampDisc(heights, pitch.position.x, pitch.position.z, 80, (px, pz, h) => { const d = pitchAt(px, pz); return d < 9 ? lerp(pitch!.position.y, h, smooth(6.2, 9, d)) : h; });
+
   // ---- final heights for everything placed before the last digging ------------------------------------
   const settle = (p: P3) => { p.y = heightAt(p.x, p.z); };
   for (const q of routes) q.points.forEach(settle);
@@ -638,6 +712,11 @@ export function createIsland(rng: RngFactory): Island {
     splat[o * 4 + 1] = 255 * clamp(smooth(-0.02, 0.4, n1 * 0.9 + n2 * 0.2 - 0.16 + wild), 0, 1);
     const c = Math.atan2(z, x), cl = cliffAt(Math.cos(c), Math.sin(c));
     splat[o * 4 + 2] = 255 * clamp(smooth(5.4 - cl * 2.5, 2.3 - cl, h + n2 * 0.9), 0, 1);
+    if (pitch) {
+      // mown turf: no heather, no sand, and the trail stops at the rope
+      const d = pitchAt(x, z), m = smooth(4, 12, d);
+      if (m < 1) { splat[o * 4 + 1] *= m; splat[o * 4 + 2] *= m; if (d < 2) splat[o * 4] = 0; }
+    }
     splat[o * 4 + 3] = clamp(128 + (h - blur[o]) * 26, 0, 255);
   }
 
@@ -671,12 +750,13 @@ export function createIsland(rng: RngFactory): Island {
     pathAt: (x, z) => splatAt(x, z, 0),
     heathAt: (x, z) => splatAt(x, z, 1),
     sandAt: (x, z) => splatAt(x, z, 2),
+    pitchAt,
     sites: {
       // up the beach, turned a little toward the strand light so both it and the summit are in view
       landing: { position: p3(land.x, land.z), yaw: lerpAngle(faceTo(land, sum), faceTo(land, strand), 0.42) },
       lighthouses: lights, braziers, pages: ruins.slice(0, 10).map((q) => pageSpot(q, heightAt)), shards, chimes,
       launch: { position: p3(launchP.x, launchP.z), yaw: faceTo(launchP, stack) },
-      paths: routes,
+      paths: routes, pitch,
     },
     ruins, stack, islet: isle,
   };

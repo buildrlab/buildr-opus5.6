@@ -41,6 +41,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     pages: s.pages.map(spot), shards: s.shards.map(spot),
     chimes: s.chimes.map((c) => ({ ...spot(c), top: v3(c.top) })),
     launch: spot(s.launch),
+    pitch: s.pitch && { ...spot(s.pitch), length: s.pitch.length, width: s.pitch.width },
     paths: s.paths.map((p) => ({ from: p.from, to: p.to, points: p.points.map(v3) })),
   };
   shared.tNoise.value = makeNoiseTexture(ctx.rng('world/noise'));
@@ -57,7 +58,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   const sky = new Sky(clouds.uniforms, ctx.quality === 'low' ? 36 : ctx.quality === 'medium' ? 42 : 48);
   const sea = new Sea(tex, clouds.uniforms, ctx.quality);
   let lastDay = -1, lastStorm = 0;
-  const plants = new Plants(ctx, tex, island.heathAt);
+  const plants = new Plants(ctx, tex, island.heathAt, island.heightAt);
   root.add(sky.object, sea.object, plants.object);
   progress(0.8);
   await pause();

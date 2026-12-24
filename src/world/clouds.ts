@@ -47,11 +47,11 @@ float gBase, gTop, gPix; // gPix: metres covered by one texel of the map at this
 float dens(vec3 p, float h, float det) {
   vec2 q = p.xz * 0.00011 + uOff;
   float a = textureLod(tNoise, q * 0.62, 0.0).r, b = textureLod(tNoise, q * 2.1 + 0.31, 0.0).r;
-  float big = a * 0.68 + b * 0.32;
+  float big = a * 0.76 + b * 0.24;
   float th = mix(0.66, 0.24, aCover);
   // flat bases, heaped tops
   float heap = mix(0.40, 0.14, aCover) * h * h + 0.06 * h + 0.012;
-  float d = big - th - heap;
+  float d = min((big - th - 0.01) * 2.0, 0.46) - heap * mix(1.9, 0.55, smoothstep(0.32, 0.68, b));
   if (d < 0.0) return 0.0;
   vec3 e = vec3(p.xz + uOff * 7000.0, p.y).xzy;
   float lod = log2(gPix / 34.0) + 0.3;
@@ -135,7 +135,7 @@ export class CloudMap {
   constructor(private renderer: THREE.WebGLRenderer, private size: number, private strips: number, steps: number, lightSteps: number, private heap: THREE.Data3DTexture) {
     this.maps = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, depthBuffer: false }));
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { ...shared, uOff: { value: new THREE.Vector2() }, uPix: { value: 3.2 / size }, tHeap: { value: heap } },
+      uniforms: { ...shared, uAtm: { value: shared.uAtm.value.slice() }, uOff: { value: new THREE.Vector2() }, uPix: { value: 3.2 / size }, tHeap: { value: heap } },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: frag(steps, lightSteps), depthTest: false, depthWrite: false,
     });
@@ -153,8 +153,10 @@ export class CloudMap {
     const h = Math.ceil(this.size / this.strips);
     for (let k = 0; k < n; k++) {
       if (this.strip === 0) {
-        // one map is one moment: hold the wind offset still while it is drawn
+        // one map is one moment: hold the wind, storm and light still while it is drawn, or strips will not meet
         const A = shared.uAtm.value;
+        const held = this.mat.uniforms.uAtm.value as typeof A;
+        for (let i = 0; i < A.length; i++) held[i] = A[i];
         (this.mat.uniforms.uOff.value as THREE.Vector2).set(A[32], A[33]);
       }
       const t = this.maps[this.write];

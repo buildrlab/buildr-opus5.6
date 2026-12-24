@@ -157,6 +157,9 @@ const plantVertex = (kind: Kind) => /* glsl */ `
   vec2 root = xz + aOff.xy * (0.8 + 0.5 * aSeed.w);
   vec2 inside = step(abs(xz), vec2(745.0));
   keep *= inside.x * inside.y;
+  // the pitch is mown: only the nearest grass is drawn there, cut to a finger's length
+  float mown = smoothstep(4.4, 3.4, skPitch(root).z);
+  ${kind === 0 ? 'keep *= uSize > 40.0 ? 1.0 - mown : 1.0;' : 'keep *= 1.0 - mown;'}
   float y = skHeight(root);
   vec3 gn = skNormal(root);
   vec4 sp = texture2D(tSplat, skTexM(root));
@@ -200,7 +203,7 @@ const plantVertex = (kind: Kind) => /* glsl */ `
   float pp = smoothstep(1.0, 0.1, length(dp)) * step(abs(uPlayer.y - y), 1.6), pq = smoothstep(0.7, 0.05, length(dq)) * step(abs(uDog.y - y), 1.2);
   bend += normalize(dp + 1e-3) * pp * 1.5 + normalize(dq + 1e-3) * pq * 1.2;
   // at the edges of things plants get shorter and finer together, never stubby and wide
-  H *= keep;
+  H *= keep${kind === 0 ? ' * mix(1.0, 0.045 / uHeight, mown)' : ''};
   float bl = length(bend), curl = bl * t * t;
   vec3 up = normalize(mix(gn, vec3(0.0, 1.0, 0.0), 0.6));
   float W = uWidth * clamp(camD / uThin, 0.16, 1.0) * (1.0 + camD * 0.011) * (0.25 + 0.75 * keep) * step(0.01, H);
@@ -257,33 +260,37 @@ const plantColor = (kind: Kind) => /* glsl */ `
   petal = mix(petal, mix(petal, vec3(0.94, 0.93, 0.88), 0.7), heath);
   vCol = position.y > 1.5 ? petal * (position.y > 2.5 ? 1.0 : 0.62) : ground * 1.1;
   ${kind === 6 ? 'if (position.y > 3.5) vCol = vec3(0.92, 0.60, 0.05); else if (position.y < 1.5) vCol = mix(vec3(0.075, 0.150, 0.035), vec3(0.19, 0.30, 0.08), position.y);' : ''}`}
+  ${kind === 0 ? 'vCol = mix(vCol, vec3(0.135, 0.232, 0.048) * (0.75 + 0.45 * t), mown);' : ''}
   vCol *= mix(vec3(0.42, 0.46, 0.50), vec3(1.0), texture2D(tGround, skTex(root)).a);
   vThin = ${kind === 2 || kind === 6 ? 'position.y > 1.5 ? 0.7 : 0.3' : kind === 5 ? '0.0' : kind === 4 ? '0.5' : 't'};
 `;
 
 export class Plants {
   readonly object = new THREE.Group();
-  private layers: { u: Uniforms; ahead: number; mesh: THREE.Mesh; heath: number }[] = [];
+  private layers: { u: Uniforms; size: number; side: number; ahead: number; group: THREE.Group; blocks: { g: THREE.InstancedBufferGeometry; n: number; x: number; z: number }[]; step: number; heath: number }[] = [];
   private bloom = { value: 0 };
   private fwd = new THREE.Vector3();
+  private view = new THREE.Frustum();
+  private m4 = new THREE.Matrix4();
+  private box = new THREE.Box3();
 
-  constructor(private ctx: Ctx, tex: LandTextures, private heathAt: (x: number, z: number) => number) {
+  constructor(private ctx: Ctx, tex: LandTextures, private heathAt: (x: number, z: number) => number, private heightAt: (x: number, z: number) => number) {
     const r = ctx.rng('world/plants'), q = ctx.quality;
     const n = (h: number, m: number, l: number) => ({ high: h, medium: m, low: l })[q as Quality];
     const hi = q === 'high', low = q === 'low';
     const layers: Layer[] = [
       // three finenesses of grass, each finer as it comes to the eye
-      { size: n(36, 30, 24), count: n(9000, 5200, 5000), geo: tuft(low ? 1 : 5, 2, low ? 0 : 0.13, r), kind: 0, height: 0.52, width: n(0.02, 0.026, 0.045), thin: n(14, 14, 10) },
+      { size: n(36, 30, 24), count: n(7600, 4800, 5000), geo: tuft(low ? 1 : 5, 2, low ? 0 : 0.13, r), kind: 0, height: 0.52, width: n(0.02, 0.026, 0.045), thin: n(14, 14, 10) },
       { size: n(96, 84, 64), count: n(15000, 9500, 4200), geo: tuft(4, 1, 0.34, r), kind: 0, height: 0.62, width: n(0.062, 0.068, 0.08), thin: 26 },
       { size: n(300, 220, 150), count: n(26000, 11000, 3000), geo: tuft(3, 1, 0.9, r), kind: 0, height: 0.85, width: n(0.13, 0.15, 0.2), thin: 60 },
       { size: n(110, 90, 60), count: n(8000, 4600, 1500), geo: tuft(low ? 5 : 9, 1, 0.42, r), kind: 1, height: 0.46, width: n(0.055, 0.06, 0.09), thin: n(22, 20, 14), inner: low ? 0 : 8 },
       { size: n(80, 70, 44), count: n(4800, 2600, 500), geo: flower(3, r), kind: 2, height: 0.36, width: 0.02, thin: 0.01, inner: low ? 0 : 11 },
     ];
     if (!low) layers.push(
-      { size: hi ? 15 : 13, count: hi ? 4700 : 2300, geo: tuft(6, 3, 0.11, r), kind: 0, height: 0.40, width: 0.0140, thin: 6 },
-      { size: hi ? 19 : 17, count: hi ? 1450 : 850, geo: heather(hi ? 11 : 9, hi ? 7 : 6, r), kind: 3, height: 0.36, width: hi ? 0.019 : 0.022, thin: 7 },
+      { size: hi ? 15 : 13, count: hi ? 4000 : 2100, geo: tuft(6, 3, 0.11, r), kind: 0, height: 0.40, width: 0.0140, thin: 6 },
+      { size: hi ? 19 : 17, count: hi ? 1250 : 800, geo: heather(hi ? 11 : 9, hi ? 7 : 6, r), kind: 3, height: 0.36, width: hi ? 0.019 : 0.022, thin: 7 },
       { size: 27, count: hi ? 620 : 420, geo: bloom(3, r), kind: 6, height: 0.34, width: 0.02, thin: 0.01 },
-      { size: hi ? 16 : 14, count: hi ? 1700 : 800, geo: clover(hi ? 7 : 5, r), kind: 4, height: 0.05, width: 0.020, thin: 0.01 },
+      { size: hi ? 16 : 14, count: hi ? 1300 : 700, geo: clover(hi ? 7 : 5, r), kind: 4, height: 0.05, width: 0.020, thin: 0.01 },
       { size: hi ? 20 : 16, count: hi ? 900 : 500, geo: litter(r), kind: 5, height: 0.045, width: 0.02, thin: 0.01 },
     );
     for (const L of layers) this.add(L, tex, r);
@@ -291,11 +298,6 @@ export class Plants {
   }
 
   private add(L: Layer, tex: LandTextures, r: Rand) {
-    const g = new THREE.InstancedBufferGeometry();
-    g.setAttribute('position', L.geo.getAttribute('position'));
-    g.setAttribute('aOff', L.geo.getAttribute('aOff'));
-    if (L.geo.hasAttribute('aBell')) g.setAttribute('aBell', L.geo.getAttribute('aBell'));
-    g.setIndex(L.geo.getIndex());
     const seed = new Float32Array(L.count * 4), side = Math.ceil(Math.sqrt(L.count));
     for (let i = 0; i < L.count; i++) {
       // jittered grid: even cover without clumps or rows
@@ -304,8 +306,20 @@ export class Plants {
       seed[i * 4 + 2] = r();
       seed[i * 4 + 3] = r();
     }
-    g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 4));
-    g.instanceCount = L.count;
+    // Sorted into square blocks, runs of neighbours drawn together, so what is behind you costs nothing.
+    const B = this.ctx.quality === 'low' ? 1 : L.size > 60 ? 6 : 5, bins: number[][] = Array.from({ length: B * B }, () => []);
+    for (let i = 0; i < L.count; i++) bins[Math.min(B - 1, Math.floor(seed[i * 4 + 1] * B)) * B + Math.min(B - 1, Math.floor(seed[i * 4] * B))].push(i);
+    const sorted = new Float32Array(seed.length), buf = new THREE.InstancedInterleavedBuffer(sorted, 4);
+    let at = 0;
+    const blocks = bins.map((list, k) => {
+      const g = new THREE.InstancedBufferGeometry();
+      for (const n of ['position', 'aOff', 'aBell']) if (L.geo.hasAttribute(n)) g.setAttribute(n, L.geo.getAttribute(n));
+      g.setIndex(L.geo.getIndex());
+      g.setAttribute('aSeed', new THREE.InterleavedBufferAttribute(buf, 4, at * 4));
+      g.instanceCount = list.length;
+      for (const i of list) { for (let c = 0; c < 4; c++) sorted[at * 4 + c] = seed[i * 4 + c]; at++; }
+      return { g, n: list.length, x: ((k % B) + 0.5) / B, z: (Math.floor(k / B) + 0.5) / B };
+    });
     const u: Uniforms = {
       ...tex, uSize: { value: L.size }, uCentre: { value: new THREE.Vector2() }, uHeight: { value: L.height },
       uWidth: { value: L.width }, uThin: { value: L.thin }, uInner: { value: L.inner ?? 0 }, uBloom: this.bloom, uPlayer: this.ctx.uniforms.uPlayer, uDog: this.ctx.uniforms.uDog,
@@ -338,18 +352,24 @@ export class Plants {
           }
           #include <opaque_fragment>`);
     };
-    const mesh = new THREE.Mesh(g, m);
-    mesh.frustumCulled = false;
-    mesh.receiveShadow = this.ctx.quality !== 'low';
-    mesh.matrixAutoUpdate = false;
-    this.object.add(mesh);
-    this.layers.push({ u, ahead: L.size * 0.29, mesh, heath: kind === 3 ? L.size : 0 });
+    const group = new THREE.Group();
+    for (const b of blocks) {
+      const mesh = new THREE.Mesh(b.g, m);
+      mesh.frustumCulled = false;
+      mesh.receiveShadow = this.ctx.quality !== 'low';
+      mesh.matrixAutoUpdate = false;
+      group.add(mesh);
+    }
+    this.object.add(group);
+    this.layers.push({ u, size: L.size, side: B, ahead: L.size * 0.29, group, blocks: B > 1 ? blocks : [], step: L.size / B, heath: kind === 3 ? L.size : 0 });
   }
 
   update(state: GameState) {
     const cam = this.ctx.camera, f = this.fwd;
     cam.getWorldDirection(f);
     const l = Math.hypot(f.x, f.z) || 1;
+    cam.updateMatrixWorld();
+    this.view.setFromProjectionMatrix(this.m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     for (const L of this.layers) {
       const k = (L.ahead * Math.min(1, l * 1.4)) / l;
       (L.u.uCentre.value as THREE.Vector2).set(cam.position.x + f.x * k, cam.position.z + f.z * k);
@@ -358,10 +378,36 @@ export class Plants {
         const c = L.u.uCentre.value as THREE.Vector2;
         let any = false;
         for (let i = -2; i <= 2 && !any; i++) for (let j = -2; j <= 2 && !any; j++) any = this.heathAt(c.x + i * L.heath * 0.25, c.y + j * L.heath * 0.25) > 0.12;
-        L.mesh.visible = any;
+        L.group.visible = any;
+        if (!any) continue;
+      }
+      let run = -1;
+      for (let i = 0; i < L.blocks.length; i++) {
+        const b = L.blocks[i], on = this.seen(L, b);
+        if (i % L.side === 0 || !on) run = -1;
+        const first = on && run < 0;
+        if (first) { run = i; b.g.instanceCount = b.n; } else if (on) L.blocks[run].g.instanceCount += b.n;
+        L.group.children[i].visible = first;
       }
     }
     this.bloom.value += (state.lit / 5 - this.bloom.value) * 0.01;
+  }
+  /** Whether any copy of a block that falls in the patch round the eye is in view and on land. */
+  private seen(L: Plants['layers'][number], b: { x: number; z: number }) {
+    const c = L.u.uCentre.value as THREE.Vector2, S = L.size, s = L.step, half = (S + s) / 2, far = S * 0.12;
+    const x0 = b.x * S + Math.floor((c.x - b.x * S) / S + 0.5) * S, z0 = b.z * S + Math.floor((c.y - b.z * S) / S + 0.5) * S;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const x = x0 + i * S, z = z0 + j * S;
+      // the outer rim has faded to nothing already
+      if (Math.abs(x - c.x) > half - far * 0.1 || Math.abs(z - c.y) > half - far * 0.1) continue;
+      const y = this.heightAt(x, z), e = s * 0.5, hi = Math.max(y, this.heightAt(x - e, z - e), this.heightAt(x + e, z - e), this.heightAt(x - e, z + e), this.heightAt(x + e, z + e));
+      if (hi < -1) continue;
+      const lo = Math.min(y, this.heightAt(x - e, z - e), this.heightAt(x + e, z - e), this.heightAt(x - e, z + e), this.heightAt(x + e, z + e));
+      const bump = s * 0.06;
+      this.box.min.set(x - e - 0.4, lo - bump, z - e - 0.4); this.box.max.set(x + e + 0.4, hi + bump + 0.9, z + e + 0.4);
+      if (this.view.intersectsBox(this.box)) return true;
+    }
+    return false;
   }
   dispose() {
     this.object.traverse((o) => {

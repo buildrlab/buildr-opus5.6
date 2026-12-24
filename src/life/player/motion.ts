@@ -234,6 +234,8 @@ export class KeeperMotion {
       const err = this.phase - Math.round(this.phase * 2) / 2;
       this.phase = (this.phase - err * 0.35 + 1) % 1;
     });
+    // The scarf's end lies over the cape, so it keeps a little further out.
+    for (const c of this.capeCaps) model.scarf.capsules.push({ a: c.a, b: c.b, ra: c.ra + 0.085, rb: c.rb + 0.085 });
     model.cape.shape = 0.012;
     model.skirt.shape = 0.03;
   }
@@ -1048,6 +1050,15 @@ export class KeeperMotion {
     M.coat.roughness = lerp(0.62, 0.34, this.wet);
     this.hangCloth(M.cape, M.capeRest, 'chest', dt, st, jump);
     this.hangCloth(M.skirt, M.skirtRest, 'hips', dt, st, jump);
+    this.hangCloth(M.scarf, M.scarfRest, 'chest', dt, st, jump);
+    // Hair: down, and wherever the wind and the running send it.
+    const H = M.hair;
+    H.time.value = this.time;
+    const airy = (0.05 + 0.05 * st.gust) * (1 - st.shelter * 0.7);
+    v1.set(st.wind.x * airy, -1, st.wind.z * airy).addScaledVector(P.velocity, -0.1);
+    v1.y = clamp(v1.y, -2.2, 0.4);
+    B.head.matrixWorld.decompose(v2, q1, v3);
+    H.pull.value.lerp(v1.clampLength(0, 2.4).applyQuaternion(q1.invert()), 1 - Math.exp(-9 * dt));
   }
 
   /**

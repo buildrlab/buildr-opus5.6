@@ -18,6 +18,7 @@ import {
 import type { Hint, Ui } from '../ui/ui';
 import { Glints, type Glint } from './glints';
 import { Kick } from './kick';
+import { Places } from './places';
 import { RISE, Risers } from './risers';
 import { storeSave, type SaveData } from './save';
 import { DAY, Weather } from './weather';
@@ -60,6 +61,7 @@ export class Game {
   private pageGlints: Glint[] = [];
   private risers: Risers;
   private kick: Kick;
+  private places: Places;
   private pagesFound = new Set<string>();
   private litBraziers = new Set<number>();
   private seconds = 0;
@@ -127,6 +129,7 @@ export class Game {
     );
     ctx.scene.add(this.papers);
 
+    this.places = new Places(world, story.lightNames, (irish, english) => ui.place(irish, english));
     this.placePages();
     this.placeBraziers();
     this.placeRisers();
@@ -1590,6 +1593,7 @@ export class Game {
     this.updateLights(dt);
     this.updateGlow(dt);
     this.asides.update(dt);
+    this.places.update(dt, p.position, this.started && !this.busy && !playing && p.mode !== 'glide');
     this.watchLost(dt);
     this.checkSea();
     this.updateRisers(dt);

@@ -114,6 +114,8 @@ export interface GameEvents {
   'flame:out': { position: THREE.Vector3 };
   'dog:bark': { position: THREE.Vector3; kind: 'alert' | 'happy' | 'whine' | 'howl' };
   'dog:dig': { position: THREE.Vector3 };
+  'dog:pickup': { position: THREE.Vector3 };
+  'dog:drop': { position: THREE.Vector3 };
   'dog:arrived': { position: THREE.Vector3 };
   'dog:petted': { position: THREE.Vector3 };
   'player:step': { position: THREE.Vector3; surface: Surface; speed: number };
@@ -247,6 +249,12 @@ export type DogCommand =
   | { do: 'dig'; at: THREE.Vector3 }
   | { do: 'sit'; at?: THREE.Vector3; yaw?: number }
   | { do: 'howl' }
+  /** Keep goal: stand at `at` facing `yaw` and shuffle across to stay in line with `ball`, which the caller keeps up to date. */
+  | { do: 'guard'; at: THREE.Vector3; yaw: number; ball: THREE.Vector3 }
+  /** Spring so that his chest reaches `at` in `seconds`, then land, get up and go back on guard. */
+  | { do: 'dive'; at: THREE.Vector3; seconds: number }
+  /** Run after `ball`, pick it up and bring it to `to`, both kept up to date by the caller. Emits dog:pickup and dog:drop. */
+  | { do: 'fetch'; ball: THREE.Vector3; to: THREE.Vector3 }
   | { do: 'pet' }
   /** Curled in the player's satchel while gliding. */
   | { do: 'ride' };
@@ -282,6 +290,8 @@ export interface Life extends Module {
   command(command: DogCommand): void;
   /** Put the dog somewhere at once, for the opening and for scenes. */
   placeDog(position: THREE.Vector3, yaw: number): void;
+  /** Where a ball sits in his mouth. */
+  dogMouth?(out: THREE.Vector3): THREE.Vector3;
   /** World position of the lantern's flame; the core puts the light there. */
   lanternPosition(out: THREE.Vector3): THREE.Vector3;
 }

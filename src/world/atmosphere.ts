@@ -222,7 +222,9 @@ export class Atmosphere {
     this.sun.intensity = sunI + flick * 1.5;
     this.hemi.color.copy(p.amb);
     this.hemi.groundColor.copy(p.gnd);
-    this.hemi.intensity = p.ambI * 1.15 + flick * 2.2;
+    // shade by day is lit by a whole bright sky; dusk and night keep their depth
+    const noon = smooth(0.12, 0.42, this.disc.y) * (1 - 0.6 * storm);
+    this.hemi.intensity = p.ambI * (1.15 + 0.42 * noon) + flick * 2.2;
     this.sky.sunColor.copy(p.sun).multiplyScalar(sunI);
     this.sky.fogColor.copy(p.hor);
 

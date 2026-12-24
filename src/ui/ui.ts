@@ -122,6 +122,7 @@ export class Ui {
         <div class="found" data-el="found"></div>
       </div>
       <div class="ring" data-el="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44"/><circle class="k" data-el="ringK" cx="50" cy="50" r="44" pathLength="1"/></svg></div>
+      <div class="place" data-el="place"><b lang="ga"></b><span></span></div>
       <div class="toast" data-el="toast" role="status"></div>
       <div class="low">
         <p class="say" data-el="say" aria-live="polite"></p>
@@ -245,6 +246,16 @@ export class Ui {
     this.el.toast.textContent = text;
     this.el.toast.classList.add('on');
     this.toastLeft = 2.6;
+  }
+
+  /** A place's name, large, for a few seconds. */
+  place(irish: string, english: string): void {
+    const box = this.el.place;
+    box.firstElementChild!.textContent = irish;
+    box.lastElementChild!.textContent = english;
+    box.classList.remove('on');
+    void box.offsetWidth;
+    box.classList.add('on');
   }
 
   hud(on: boolean): void {
