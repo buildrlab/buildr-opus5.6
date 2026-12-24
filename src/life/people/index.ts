@@ -156,6 +156,7 @@ export class People implements Asked {
   private trash: { dispose(): void }[] = [];
   private wood: THREE.Material | null = null;
   private made = 0;
+  private off: () => void;
   private beat: { way: Way; from: number; far: number };
   private contest: Race | null = null;
   private rounds: Round[] = [];
@@ -170,6 +171,7 @@ export class People implements Asked {
     private dog: Runner,
   ) {
     this.object.name = 'people';
+    this.off = ctx.events.on('row:finish', ({ position, won }) => this.rowed(won, position));
     const spots = new Spots(world);
     this.beat = { way: spots.ways[0], from: 26, far: Math.min(120, spots.ways[0].length - 40) };
     const { sites } = world;
@@ -587,6 +589,7 @@ export class People implements Asked {
       const p = this.list.find((q) => q.id === (i ? 'colm' : 'sorcha'));
       if (!p) return;
       if (!p.body) this.make(p);
+      p.body!.result = 0;
       if (p.boat) return void (p.boat = boat);
       p.home = p.here;
       p.boat = boat;
@@ -614,6 +617,17 @@ export class People implements Asked {
       }
     },
   };
+  /** She is over the line. The crew that is ahead of the other has beaten it, and her too unless she `won`. */
+  private rowed(won: boolean, her: THREE.Vector3): void {
+    const out = this.list.filter((p) => p.boat);
+    // Whoever beat her has gone on past.
+    const gone = (p: Islander) => {
+      const { position: a, yaw } = p.boat!;
+      return (a.x - her.x) * Math.sin(yaw) + (a.z - her.z) * Math.cos(yaw);
+    };
+    const first = out.sort((a, b) => gone(b) - gone(a))[0];
+    for (const p of out) p.body!.result = !won && p === first ? 1 : -1;
+  }
   private rowing(p: Islander, dt: number, st: GameState): void {
     const b = p.body!;
     const boat = p.boat!;
@@ -625,8 +639,6 @@ export class People implements Asked {
     if (!near) return;
     // An eye on her when she is close enough to worry about.
     b.look = st.player.position.distanceTo(boat.position) < 26 ? head(st, p.eyes) : null;
-    b.glad = 0.7;
-    b.mouth = 0;
     b.row(dt, this.time, boat);
   }
 
@@ -802,6 +814,7 @@ export class People implements Asked {
   }
 
   dispose(): void {
+    this.off();
     this.stray?.dispose();
     for (const t of this.trash) t.dispose();
     this.object.removeFromParent();

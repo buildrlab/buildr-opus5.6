@@ -186,3 +186,8 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 180 | On the drained sea floor the seaweed stood up stiff, like a field of maize. | Oarweed as it really looks with the tide out: a stout stalk and wet brown straps hanging to the sand, moving a little in the wind. |
 | 181 | Up close, islanders had orange skin, small dark eyes and beards like loose straw. | Paler skin with colour in the cheeks and knuckles, open eyes that catch the light, and solid beards that follow the jaw. |
 | 182 | The handball opponent slid about and reacted the same way to every point. | Feet stay planted, turns are leaned into, a long rally leaves them out of breath, and each point won or lost gets one of three reactions. |
+| 183 | Each oar stroke threw up a cluster of equal white dots, and its ring on the water was a perfect circle. | Drops of every size, mostly fine; a small whirl of froth where the blade came out, broken up by the chop. |
+| 184 | On a bright morning her breath hung over her face like smoke while she rowed. | Breath shows before sunrise, after dark and in snow, and is gone once the sun is properly up. |
+| 185 | Seen from a galloping pony, the seaweed along the strand turned into large dark patches. | It keeps its real amount at every distance. |
+| 186 | Up close, wall stones had dotted, jumping seams. | Each stone has one unbroken grain, with soft edges and light on its top. |
+| 187 | Trees at middle distance were ragged and noisy, and dry days had far too many puddles. | Fuller, calmer leaves; puddles shrink on dry days and come back with rain. |

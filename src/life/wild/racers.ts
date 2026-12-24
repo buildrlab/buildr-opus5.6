@@ -4,6 +4,7 @@ import type { Ctx, GameState, World } from '../../core/types';
 import { Figure, Hold } from '../player/figure';
 import type { Folk, FolkLook, FolkShop } from '../player/folk';
 import { clamp, damp } from '../rig';
+import { smooth } from '../../core/math';
 import { Crowd } from './crowd';
 import { Quad, type Ground } from './quad';
 import { COATS, type Roam } from './roam';
@@ -51,6 +52,11 @@ interface Racer {
   folk: Folk | null;
   figure: Figure | null;
   look: number;
+  /** How far they have come, and how the race went: 1 for whoever won it, -1 for the rest, 0 while it is on. */
+  gone: number;
+  result: number;
+  since: number;
+  puff: number;
 }
 
 export class Racers {
@@ -61,6 +67,7 @@ export class Racers {
   private hold = [new Hold(), new Hold()];
   private time = 0;
   private tide = 0;
+  private off: () => void;
 
   constructor(
     private ctx: Ctx,
@@ -69,6 +76,11 @@ export class Racers {
     private shop: FolkShop,
   ) {
     this.object.name = 'racers';
+    this.off = ctx.events.on('race:finish', ({ won }) => {
+      const out = this.list.filter((r) => r.on);
+      const first = out.sort((a, b) => b.gone - a.gone)[0];
+      for (const r of out) r.result = !won && r === first ? 1 : -1;
+    });
   }
 
   private keep = <T extends { dispose(): void }>(t: T) => (this.trash.push(t), t);
@@ -87,7 +99,18 @@ export class Racers {
       q.seed = i * 17.3;
       q.phase = i * 0.31;
       q.onStep = (_foot, at) => this.step(q, at);
-      this.list.push({ q, tint: COATS[MOUNTS[i]].slice(), on: false, folk: null, figure: null, look: 0 });
+      this.list.push({
+        q,
+        tint: COATS[MOUNTS[i]].slice(),
+        on: false,
+        folk: null,
+        figure: null,
+        look: 0,
+        gone: 0,
+        result: 0,
+        since: 0,
+        puff: 0,
+      });
     });
   }
 
@@ -108,7 +131,11 @@ export class Racers {
     if (!r) return;
     const { q } = r;
     const y = this.world.heightAt(x, z);
-    if (!r.on || Math.hypot(q.at.x - x, q.at.z - z) > 4) q.place(v.set(x, y, z), yaw);
+    // Brought out, or back to the line for another.
+    if (!r.on || Math.hypot(q.at.x - x, q.at.z - z) > 4) {
+      q.place(v.set(x, y, z), yaw);
+      r.gone = r.result = r.since = r.puff = 0;
+    }
     r.on = true;
     q.at.set(x, y, z);
     q.yaw = yaw;
@@ -155,7 +182,7 @@ export class Racers {
   /** Off the saddle and low over the neck at a gallop, upright at a walk. */
   private sit(r: Racer, i: number, dt: number) {
     const { q } = r;
-    const { root, rig, hair, gaze } = r.folk!;
+    const { root, rig, hair, gaze, mouth, brows } = r.folk!;
     root.visible = true;
     root.position.copy(q.saddle);
     root.quaternion.setFromEuler(e4.set(-q.pitch * 0.9, q.yaw, -q.roll));
@@ -167,21 +194,36 @@ export class Racers {
     // Knees and ankles take up the pony's rise and fall; the head stays nearly still.
     const up = 0.05 + post + run * 0.11 - nod * 0.022;
     const lean = 0.03 + run * 0.86 + post * 1.2;
+    r.gone += Math.max(0, q.speed) * dt;
+    r.puff = clamp(r.puff + (q.speed > 6 ? 0.03 : -0.05) * dt);
+    r.since = r.result ? r.since + dt : 0;
+    const { since } = r;
+    // The winner stands in the stirrups with a fist up. The others sit back and pat a neck that did its best.
+    const proud = r.result > 0 ? smooth(since / 0.5) * (1 - smooth((since - 4) / 0.8)) : 0;
+    const kind = r.result < 0 ? smooth((since - 0.8) / 0.8) * (1 - smooth((since - 5) / 1)) * (1 - 0.7 * run) : 0;
+    const heave = Math.sin(t * (2 + 4 * r.puff)) * 0.035 * r.puff * (1 - run);
     // Now and then a look across at the others.
     const turn = Math.floor(t / 2.7);
     const pick = Math.abs(Math.sin(turn * 12.9898 + i * 78.233) * 43758.5453) % 1;
     r.look = damp(r.look, pick > 0.72 ? (pick > 0.86 ? 0.9 : -0.9) : 0, 6, dt);
     r.figure!.trunk(
-      v.set(0, up, -0.03 - run * 0.14),
-      e1.set(lean, 0, 0),
-      e2.set(run * 0.22 + nod * 0.03, r.look * 0.12, 0),
+      v.set(0, up + 0.07 * proud, -0.03 - run * 0.14),
+      e1.set(lean * (1 - 0.6 * proud) + 0.3 * kind, 0, 0),
+      e2.set(run * 0.22 + nod * 0.03 + heave, r.look * 0.12, 0),
       e3.set(run * 0.14 + nod * 0.03, r.look * 0.14, 0),
     );
-    const level = -(lean + run * 0.36) * 0.86 - nod * 0.05;
+    const level = -(lean * (1 - 0.6 * proud) + run * 0.36) * 0.86 - nod * 0.05 - 0.12 * proud + 0.1 * kind;
     rig.get('neck').quaternion.setFromEuler(e1.set(level * 0.45, r.look * 0.3, 0));
     rig.get('head').quaternion.setFromEuler(e1.set(level * 0.55, r.look * 0.45, 0));
     const eyeing = pick > 0.72 ? (pick > 0.86 ? 0.35 : -0.35) : 0.1 * Math.sin(Math.floor(t * 0.9) * 2.4);
-    gaze.update(dt, t, eyeing, 0.05, 0.3 * run);
+    gaze.update(dt, t, eyeing, 0.05 + 0.2 * kind, clamp(0.2 + proud + 0.3 * kind));
+    // Set against the wind while it lasts.
+    const lips = mouth.morphTargetInfluences!;
+    const frown = brows.morphTargetInfluences!;
+    lips[0] = damp(lips[0], 0.75 * clamp(0.15 + proud + 0.35 * kind) * (1 - 0.4 * run), 8, dt);
+    lips[1] = damp(lips[1], clamp(0.45 * r.puff * (0.5 + 0.5 * Math.sin(t * 7)) + 0.8 * proud * (1 - smooth((since - 1.6) / 0.5))), 14, dt);
+    frown[0] = damp(frown[0], 0.6 * proud + (Math.abs(r.look) > 0.4 ? 0.4 : 0), 9, dt);
+    frown[1] = damp(frown[1], 0.7 * run * (1 - proud), 7, dt);
     hair.time.value = t;
     hair.pull.value.set(0, -1 + nod * 0.2, -0.95 * run);
     const push = run * 0.035 * Math.cos(beat + 1);
@@ -194,11 +236,24 @@ export class Racers {
       h.fingers.set(-0.75 * S, -0.35, 0.55);
       h.palm.set(-0.35 * S, -0.7, -0.6);
       h.pole.set(0.75, -0.65, -0.5);
+      h.spread(0);
+      if (S > 0 && proud > 0.002) {
+        h.at.lerp(v.set(0.3, 0.86 + 0.04 * Math.sin(since * 10), 0.1), proud);
+        h.fingers.lerp(v.set(0, 1, 0.1), proud);
+        h.palm.lerp(v.set(-1, 0, 0.2), proud);
+        h.pole.lerp(v.set(0.9, -0.2, -0.2), proud);
+      } else if (S < 0 && kind > 0.002) {
+        h.at.lerp(v.set(-0.15, 0.13 + 0.035 * Math.abs(Math.sin(since * 6)), 0.52), kind);
+        h.fingers.lerp(v.set(0.1, -0.3, 0.95), kind);
+        h.palm.lerp(v.set(0.65, -0.75, 0), kind);
+        h.spread(0.8 * kind);
+      }
       r.figure!.hand(S, h);
     }
   }
 
   dispose() {
+    this.off();
     this.crowd?.dispose();
     for (const t of this.trash) t.dispose();
     this.object.removeFromParent();

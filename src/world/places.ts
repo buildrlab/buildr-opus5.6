@@ -929,11 +929,16 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     },
     bog(b: Builder, _q: Ruin, y: number) {
       // a turf cutting: the face with its spade marks, sods footed to dry, the big rick, a sleán and a barrow
-      const g = groundFor(b, y), PEAT = [0x46301f, 0x523824, 0x3a281d, 0x5c4029], FZ = -2.1;
+      const g = groundFor(b, y), PEAT = [0x3d3128, 0x483a2f, 0x342a21, 0x51443a], WET = [0x251d17, 0x2a211a, 0x30261d], FZ = -2.1;
       const sod = (x: number, yy: number, z: number, turn: number, tilt = 0, roll = 0) => { b.set(Surf.Lime, PEAT[Math.floor(r() * 4)]); b.box(x, yy, z, 0.12, 0.12, 0.38, { jit: 0.03, turn, tilt, roll }); };
       for (let k = 0; k < 24; k++) {
         const x = -5.5 + k * 0.48, top = g(x, FZ - 0.9) + 0.02, bot = Math.min(g(x, FZ + 1), top - 0.3) - 0.2;
-        for (let j = 0; j < 2; j++) { b.set(Surf.Lime, PEAT[(k + j) % 4]); const y0 = j ? (top + bot) / 2 : bot, y1 = j ? top : (top + bot) / 2; b.box(x, y0, FZ - 0.35 + (j ? 0 : 0.24) + r() * 0.05, 0.47, y1 - y0, 0.95, { jit: 0.03 }); }
+        // spits a spade deep, stepped back a little at the top, black and wet at the foot and drying brown toward the sod
+        const n = Math.max(3, Math.round((top - bot) / 0.19)), out = [r() * 0.05, r() * 0.05];
+        for (let j = 0; j < n; j++) {
+          const u = j / (n - 1), odd = ((k * 7 + j * 13) % 11) / 11; b.set(Surf.Lime, u < 0.55 ? WET[(k + j * 2) % 3] : PEAT[(k * 3 + j) % 4]);
+          b.box(x + (j & 1 ? 0.03 : -0.02), bot + ((top - bot) * j) / n, FZ - 0.35 + (u < 0.5 ? 0.24 : 0) + out[u < 0.5 ? 0 : 1] + odd * 0.025, 0.50, (top - bot) / n + 0.015, 0.95, { jit: 0.025, turn: (odd - 0.5) * 0.03 });
+        }
       }
       // footings: four sods leaned together and one across the top
       for (let k = 0; k < 34; k++) {

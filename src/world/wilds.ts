@@ -174,16 +174,23 @@ const FRAG_CUT = /* glsl */ `
   if (vLeaf.z > -0.5) {
     float tl = floor(vLeaf.z + 0.5);
     vec2 luv = (clamp(vLeaf.xy, 0.01, 0.99) * vec2(1.0, -1.0) + vec2(0.0, 1.0) + vec2(mod(tl, 2.0), floor(tl * 0.5))) * 0.5;
-    leaf = texture2D(tLeaf, luv);
+    #ifdef SOFT
+      leaf = texture2D(tLeaf, luv, -0.8); // needles hold a little farther out
+    #else
+      leaf = texture2D(tLeaf, luv);
+    #endif
     vec2 px = fwidth(vLeaf.xy) * 512.0;
     float far0 = clamp(log2(max(max(px.x, px.y), 1.0)) * 0.26, 0.0, 1.0);
     #ifdef SOFT // four samples a pixel: leaves too fine to draw one by one still let their share of the sky through
       cover = mix(smoothstep(0.32, 0.60, leaf.r), clamp(leaf.r * 1.55, 0.0, 1.0), smoothstep(0.15, 0.55, far0));
+      // from far off a card's own outline would show, and one gap in it lets a white dot of sky through: close the middle, thin the rim
+      cover = mix(cover, clamp(leaf.r * mix(0.7, 1.8, smoothstep(0.52, 0.28, length(vLeaf.xy - 0.5))), 0.0, 1.0), smoothstep(0.35, 0.75, far0) * step(tl, 2.5));
       if (cover < 0.10) discard;
     #else
       // far off the mask thins as it blurs: lower the bar to keep the crown as full as it is up close
       if (leaf.r < mix(0.46, 0.30, far0)) discard;
     #endif
+    if (tl < 1.5) leaf.g = mix(leaf.g, 0.46, 0.62 * smoothstep(0.15, 0.70, far0)); // tufts light and dark by turns look like scales from afar
   }
 `;
 

@@ -395,6 +395,10 @@ export class Body {
   private lay = 0;
   private strokes = 0;
   private was = 0;
+  /** How the boat race went for them, 1 won and -1 lost, 0 while it is on; how long ago; and how out of breath it has left them. */
+  result = 0;
+  private since = 0;
+  private puff = 0;
   /** Sitting in a boat with an oar in each hand, back to the way it is going. */
   row(dt: number, time: number, boat: Afloat): void {
     const { folk, figure, now, scale } = this;
@@ -415,7 +419,15 @@ export class Body {
     const oar = (-(boat.handL.z + boat.handR.z) / 2) * k;
     const high = ((boat.handL.y + boat.handR.y) / 2) * k - (hips.y + 0.4);
     const far = oar - 0.05 - Math.sqrt(Math.max(0.01, arm * arm - high * high)) - hips.z;
-    this.lay = damp(this.lay, clamp(Math.asin(clamp(far / 0.44, -0.6, 0.8)), -0.45, 0.75), 16, dt);
+    const working = clamp(boat.effort * 1.6);
+    this.puff = clamp(this.puff + (boat.effort > 0.15 ? 0.03 : -0.06) * dt, 0, 1);
+    this.since = this.result ? this.since + dt : 0;
+    // Once the oars are still: an arm in the air, or slumped over the handles until the breath comes back.
+    const rested = this.result ? 1 - working : 0;
+    const proud = this.result > 0 ? rested * smooth(0.2, 0.6, this.since) * (1 - smooth(3.4, 4.2, this.since)) : 0;
+    const spent = this.result < 0 ? rested * smooth(0.2, 1, this.since) * (1 - smooth(3.2, 4.6, this.since)) : 0;
+    const heave = Math.sin(time * lerp(2, 6, this.puff) + this.seed * 9) * lerp(0.008, 0.045, this.puff) * (1 - working);
+    this.lay = damp(this.lay, clamp(Math.asin(clamp(far / 0.44, -0.6, 0.8)), -0.45, 0.75) + 0.3 * spent, spent ? 5 : 16, dt);
     // Every few strokes a look over the shoulder for the way ahead.
     const over = (this.strokes + Math.floor(this.seed * 8)) % 5 === 2 && boat.effort > 0.1;
     const round = over ? smooth(0.42, 0.55, boat.phase) * (1 - smooth(0.88, 1, boat.phase)) : 0;
@@ -424,11 +436,21 @@ export class Body {
     figure.trunk(
       hips,
       e1.set(this.lay * 0.62, 0, 0),
-      e2.set(this.lay * 0.22 + 0.04, twist * 0.5, 0),
+      e2.set(this.lay * 0.22 + 0.04 + heave, twist * 0.5, 0),
       e3.set(this.lay * 0.16 + 0.03, twist * 0.5, 0),
     );
     now.nod = 0.1 * smooth(0.45, 0.6, boat.phase) * (1 - smooth(0.7, 0.95, boat.phase)) + this.lay * 0.45;
     now.tip = 0;
+    now.nod += 0.35 * spent;
+    // Teeth set through the pull, a breath on the way back.
+    const drive = working * smooth(0, 0.12, boat.phase) * (1 - smooth(0.34, 0.5, boat.phase));
+    const gasp =
+      this.puff * (working > 0.3 ? smooth(0.5, 0.62, boat.phase) * (1 - smooth(0.8, 0.98, boat.phase)) : clamp(0.5 + 12 * heave));
+    this.glad = clamp(0.35 * (1 - drive) + proud - 0.3 * spent);
+    this.frown = clamp(0.75 * drive + 0.5 * spent);
+    this.brow = 0.6 * proud + 0.3 * spent;
+    this.mouth = damp(this.mouth, clamp(Math.max(0.6 * gasp, 0.8 * proud * (1 - smooth(1.4, 2, this.since)))), 14, dt);
+    if (spent > 0.3) this.look = null;
     if (round > 0.01) {
       this.look = null;
       this.headYaw = damp(this.headYaw, round * side * 1.2, 12, dt);
@@ -444,6 +466,13 @@ export class Body {
       hold.fingers.set(-0.12 * S, -0.36, 0.93);
       hold.palm.set(0, -0.93, -0.36);
       hold.pole.set(0.6, -0.6, -0.7);
+      hold.spread(0);
+      if (S < 0 && proud > 0.002) {
+        hold.at.lerp(v1.set(-0.3, hips.y + 0.86 + 0.035 * Math.sin(this.since * 11), 0.12), proud);
+        hold.fingers.lerp(v1.set(0, 1, 0.1), proud);
+        hold.palm.lerp(v1.set(1, 0, 0.2), proud);
+        hold.pole.lerp(v1.set(0.9, -0.2, -0.2), proud);
+      }
       figure.hand(S, hold);
     }
     e2.order = 'XYZ';

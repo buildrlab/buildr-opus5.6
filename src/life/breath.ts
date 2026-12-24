@@ -30,7 +30,7 @@ export class Breath {
   /** How cold it is: worst before sunrise, and all day long when there is snow. */
   weather(dt: number, st: GameState, snow: number) {
     const day = ((st.dayTime % 1) + 1) % 1;
-    const night = Math.max(smooth(0.76, 0.86, day), 1 - smooth(0.3, 0.4, day));
+    const night = Math.max(smooth(0.76, 0.86, day), 1 - smooth(0.25, 0.33, day));
     // By day it is a hint: any more hangs in front of her face like smoke.
     const winter = st.christmas ? 0.14 : 0;
     this.cold = damp(this.cold, clamp(Math.max(night * 0.7, winter, snow)) * (1 - 0.7 * st.storm), 0.5, dt);

@@ -274,8 +274,10 @@ export function makeTerrainMaterial(tex: LandTextures, open = false): THREE.Mesh
             float bulk = texture2D(tNoise, vW.xz * 0.47 + 0.7).r; th = bulk * 0.6 + texture2D(tNoise, vW.zx * 1.3).r * 0.4;
             vec2 wq = vW.xz * 1.35 + (vec2(n2, bulk) - 0.5) * 0.9;
             float t1 = texture2D(tNoise, wq).g, t2 = texture2D(tNoise, wq.yx * 1.7 + 0.31).g, t3 = texture2D(tNoise, vW.xz * 4.3 + t1 * 0.25).g;
-            float str = max(max(smoothstep(0.085, 0.015, abs(t1 - 0.5)), 0.92 * smoothstep(0.10, 0.02, abs(t2 - 0.5))), 0.75 * smoothstep(0.11, 0.03, abs(t3 - 0.5)));
-            wr = smoothstep(0.34, 0.56, line * (0.18 + 0.52 * str + 0.62 * th));
+            // strands finer than a pixel can't be drawn: give way to their average, or the blurred noise, all near its middle, reads as one dark strand
+            float px = max(length(gx.xz), length(gy.xz)), far1 = smoothstep(0.004, 0.018, px), far2 = smoothstep(0.012, 0.045, px);
+            float str = max(max(smoothstep(0.085, 0.015, abs(t1 - 0.5)), 0.92 * smoothstep(0.10, 0.02, abs(t2 - 0.5))), 0.75 * smoothstep(0.11, 0.03, abs(t3 - 0.5)) * (1.0 - far1)); str = mix(str, 0.40, far2);
+            wr = smoothstep(0.34 - 0.10 * far2, 0.56 + 0.14 * far2, line * (0.18 + 0.52 * str + 0.62 * th)) * (1.0 - 0.22 * far2);
             sand *= 1.0 - 0.35 * smoothstep(0.20, 0.45, line * (0.34 + 0.18 * str + 0.62 * th)); // damp sand and shade under its edge
             sand = mix(sand, mix(vec3(0.040, 0.030, 0.014), mix(vec3(0.150, 0.088, 0.030), vec3(0.085, 0.080, 0.026), t2), str * (0.35 + 0.65 * th)), wr * 0.94);
           }
@@ -316,11 +318,11 @@ export function makeTerrainMaterial(tex: LandTextures, open = false): THREE.Mesh
           trail *= 1.0 - 0.18 * rut;
           // rain left standing on the way; it dries as the lights come back
           float onT = smoothstep(0.35, 0.65, pw) * (1.0 - sd) * smoothstep(0.93, 0.975, wn.y) * smoothstep(95.0, 70.0, vW.y);
-          float pn = texture2D(tNoise, vW.xz * 0.083 + 0.17).r * 0.74 + texture2D(tNoise, vW.xz * 0.27).r * 0.26 - 0.05 * rut + (bw.h - 0.40) * 0.34;
-          float lvl = mix(0.345, 0.255, aHeal) + 0.055 * aSoak;
+          float pn = texture2D(tNoise, vW.xz * 0.083 + 0.17).r * 0.74 + texture2D(tNoise, vW.xz * 0.27).r * 0.26 - 0.05 * rut + (bw.h - 0.40) * 0.22;
+          float lvl = mix(0.300, 0.226, aHeal) + 0.10 * aSoak;
           // water finds its own level: stones and the grass stand out of it. Far off it melts into one soft sheen
           float deep = lvl - pn;
-          pud = smoothstep(-0.10 * farP, 0.006 + 0.10 * farP, deep) * smoothstep(0.55 - 0.3 * farP, 0.85, onT) * (1.0 - 0.45 * farP) * smoothstep(0.3, 0.7, pt);
+          pud = smoothstep(-0.10 * farP, 0.020 + 0.09 * farP, deep) * smoothstep(0.55 - 0.3 * farP, 0.85, onT) * (1.0 - 0.45 * farP) * smoothstep(0.3, 0.7, pt);
           mud = smoothstep(-0.13, -0.01, deep) * onT;
           trail *= 1.0 - 0.52 * mud; // soaked round the edge
           trail = mix(trail, vec3(0.058, 0.046, 0.034) * (0.6 + 0.8 * dot(bw.c, vec3(2.0))), smoothstep(0.0, 0.05, deep) * pud * 0.85); // the bed shows through the shallows

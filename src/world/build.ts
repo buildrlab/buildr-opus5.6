@@ -405,14 +405,14 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           float bas = step(1.015, vSurf); // basalt
           vec2 wrap = vWP.xz + vWP.y * vec2(0.83, 0.61); na = texture2D(tNoise, wrap * 0.09).r; // patches that run round a corner
           vec2 ed = abs(vEdge) + (texture2D(tNoise, tq * 0.20).r - 0.5) * 0.12;
-          bc *= 1.0 - 0.72 * smoothstep(0.76, 1.06, length(pow(max(ed, 0.0), vec2(5.0))) * 0.9 + 0.12);
+          bc *= 1.0 - 0.72 * (1.0 - 0.8 * smoothstep(0.35, 0.8, soft.y) * (1.0 - bas)) * smoothstep(0.76, 1.06, length(pow(max(ed, 0.0), vec2(5.0))) * 0.9 + 0.12); // a joint is dark because it is shut in: not along a top open to the sky
           float fine = texture2D(tNoise, tq * 1.3).a;
           { // the same rock the hills are made of
             vec3 am = abs(soft), gx = dFdx(vWP), gy = dFdy(vWP); bool lvl = am.y > max(am.x, am.z), side = am.x > am.z;
             vec2 gu = lvl ? gx.xz : side ? gx.zy : gx.xy, gv = lvl ? gy.xz : side ? gy.zy : gy.xy;
-            Bit g = skGrain(tq + bc.r * 37.0, gu, gv, 2.0, 3.1, 0.0);
+            Bit g = skGrain(tq + vColor.r * 37.0, gu, gv, 2.0, 3.1, 0.0); // each stone its own patch, by its own colour: before the seam and the weather, which change across it
             bc *= mix(vec3(1.0), g.c / vec3(0.189, 0.186, 0.176), 0.46) * mix(0.82, 1.0, g.o); fine = mix(fine, g.h * 1.1, 0.5);
-            skDent = (lvl ? vec3(-g.s.x, 0.0, -g.s.y) : side ? vec3(0.0, -g.s.y, -g.s.x) : vec3(-g.s.x, -g.s.y, 0.0)) * 0.42;
+            skDent = (lvl ? vec3(-g.s.x, 0.0, -g.s.y) : side ? vec3(0.0, -g.s.y, -g.s.x) : vec3(-g.s.x, -g.s.y, 0.0)) * 0.34;
           }
           float dry = (1.0 - aRoom.w) * (1.0 - skTomb(vWP).z), li = smoothstep(0.55, 0.68, na * 0.7 + nb * 0.3) * dry; // nothing grows on stone indoors
           bc = mix(bc, vec3(0.42, 0.42, 0.36), li * 0.32);
@@ -463,6 +463,10 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           float lump = texture2D(tNoise, tq * 0.30).r * 0.65 + texture2D(tNoise, tq * 0.75 + 0.3).r * 0.35, slope = lump - texture2D(tNoise, tq * 0.30 + vec2(0.012, 0.03)).r * 0.65 - texture2D(tNoise, tq * 0.75 + 0.3 + vec2(0.012, 0.03)).r * 0.35;
           bc *= (0.93 + 0.12 * lump) * (1.0 + clamp(slope * 1.1, -0.16, 0.10));
           bc = mix(bc, bc * vec3(0.80, 0.76, 0.66), smoothstep(0.56, 0.80, nc) * 0.40);
+          if (vColor.r < 0.10 && vColor.r > vColor.b * 1.25) { // turf: crumbly, full of root and fibre, and grey where it has dried
+            Bit g = skGrain(tq + vColor.g * 53.0, dFdx(tq), dFdy(tq), 0.0, 1.3, 0.0);
+            bc *= 0.55 + 0.9 * smoothstep(0.15, 0.75, g.h); bc = mix(bc, vec3(dot(bc, vec3(0.45))) + 0.012, 0.35 * smoothstep(0.45, 0.65, nb)); skDent = vec3(bn.z, 0.0, -bn.x) * -g.s.x * 0.35 + vec3(0.0, -g.s.y * 0.35, 0.0);
+          }
           if (bc.r > 0.30 && abs(bn.y) < 0.7) { // the rubble shows through the coats; rain streaks it from the eaves and green damp climbs from the ground
             vec3 tx = vec3(bn.z, 0.0, -bn.x), gx = dFdx(vWP), gy = dFdy(vWP);
             Bit g = skGrain(tq, vec2(dot(gx, tx), gx.y), vec2(dot(gy, tx), gy.y), 2.0, 3.2, 0.0);

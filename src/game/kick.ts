@@ -91,7 +91,7 @@ export class Kick {
     const dirt = DIRT[splashes ? 'water' : surface];
     if (dirt.soft === 1 && state.storm > 0.55) return;
     const push = clamp(speed / 13) * weight;
-    const n = Math.round(dirt.bits * (0.5 + push));
+    const n = Math.round(dirt.bits * (0.5 + push) * (splashes ? 1.7 : 1));
     const p = state.player;
     const now = this.uniforms.uTime.value as number;
     const back = splashes ? 0.25 : -0.12;
@@ -109,7 +109,7 @@ export class Kick {
         now);
       const shade = 0.75 + rng() * 0.5;
       this.look.setXYZW(j, dirt.color[0] * shade, dirt.color[1] * shade, dirt.color[2] * shade,
-        dirt.size * (0.6 + rng() * 0.8) * (0.8 + weight * 0.2));
+        dirt.size * (splashes ? 0.22 + 1.05 * rng() ** 4 : 0.6 + rng() * 0.8) * (0.8 + weight * 0.2)); // water breaks up small, with a few fat drops
       this.shape.setXY(j, dirt.soft === 1 ? 0.9 + rng() * 0.7 : 0.45 + rng() * 0.35, dirt.soft);
     }
     if (n === 0) return;
