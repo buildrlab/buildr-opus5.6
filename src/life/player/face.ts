@@ -270,3 +270,51 @@ export function freckled<T extends THREE.Material>(m: T): T {
   m.customProgramCacheKey = () => 'life-freckled';
   return m;
 }
+
+/** An ear for those whose hair doesn't hide it: a rolled rim, the fold inside it, a hollow and a lobe. */
+export function earShape(e: 1 | -1, skin: THREE.ColorRepresentation, fine: boolean): THREE.BufferGeometry {
+  const [rings, segs] = fine ? [12, 30] : [7, 16];
+  const pos: number[] = [];
+  const col: number[] = [];
+  const index: number[] = [];
+  const base = new THREE.Color(skin);
+  const c = new THREE.Color();
+  const bell = (v: number, at: number, w: number) => Math.exp(-(((v - at) / w) ** 2));
+  const flare = 0.32;
+  for (let i = 0; i <= rings; i++)
+    for (let j = 0; j <= segs; j++) {
+      const r = i / rings;
+      // 0 at the top, going round by the back.
+      const a = (j / segs) * Math.PI * 2;
+      const up = Math.cos(a);
+      const back = Math.sin(a);
+      const low = clamp(-up);
+      const wide = (0.0178 + 0.0035 * up) * (1 - 0.3 * low * low);
+      const f = -back * r * wide + 0.004 * low * r;
+      const u = up * r * 0.031;
+      const lobe = smooth(-0.008, -0.022, u);
+      const front = smooth(-0.35, 0.75, -back);
+      const rim = bell(r, 0.86, 0.13) * 0.0052 * (1 - lobe) * (1 - 0.75 * front);
+      const fold = bell(r, 0.52, 0.13) * 0.0038 * (1 - lobe) * (1 - front) * smooth(0.9, 0.2, up);
+      const hollow = bell(Math.hypot(f - 0.003, (u + 0.003) * 0.75), 0, 0.0075);
+      const flap = bell(Math.hypot(f - 0.0125, u + 0.004), 0, 0.005);
+      // The edge goes back to the head, so there is no seeing behind it.
+      const h = 0.004 + rim + fold + lobe * 0.003 - 0.0075 * hollow + 0.0035 * flap - 0.028 * smooth(0.9, 1, r);
+      pos.push(e * (0.1025 + h * Math.cos(flare) - f * Math.sin(flare)), -0.008 + u, -0.03 + f * Math.cos(flare) + h * Math.sin(flare));
+      const deep = clamp(0.75 * hollow + 0.35 * bell(r, 0.69, 0.08) * (1 - lobe) * (1 - front));
+      c.copy(base).multiply(new THREE.Color(1 - 0.45 * deep, 0.84 - 0.45 * deep, 0.8 - 0.42 * deep));
+      col.push(c.r, c.g, c.b);
+      if (i && j) {
+        const k = i * (segs + 1) + j;
+        const o = k - segs - 1;
+        if (e > 0) index.push(o, k, k - 1, o, k - 1, o - 1);
+        else index.push(o, k - 1, k, o, o - 1, k - 1);
+      }
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}

@@ -23,6 +23,9 @@ export interface Hair {
 const SKULL = new THREE.Vector3(0, 1.594, -0.006);
 const SIZE = new THREE.Vector3(0.0985, 0.114, 0.108);
 
+/** Below this length hair is cut to the head, and trimmed round the ears. */
+export const CROPPED = 0.4;
+
 export interface HairLook {
   dark: number;
   mid: number;
@@ -54,6 +57,8 @@ interface Lock {
   wave: number;
   /** How far down the head it is held before the wind can move it, 0..1. */
   held?: number;
+  /** 1 to lie in close to the head by its end, as cut hair does. */
+  close?: number;
   /** How much lighter it is at the end. */
   pale?: number;
   seed: number;
@@ -87,7 +92,8 @@ class Locks {
 
   add(o: Lock) {
     const { rows } = this;
-    const over = Math.max(2, Math.round(rows * clamp(1 - o.tail * 3.4, 0.36, 0.62)));
+    // Cut hair ends on the head; the rest leaves it, and hangs.
+    const over = o.close ? rows : Math.max(2, Math.round(rows * clamp(1 - o.tail * 3.4, 0.36, 0.62)));
     const pts: THREE.Vector3[] = [];
     const out: THREE.Vector3[] = [];
     const turn = Math.acos(clamp(o.from.dot(o.to), -1, 1)) || 1e-3;
@@ -95,7 +101,7 @@ class Locks {
       const d = new THREE.Vector3()
         .addScaledVector(o.from, Math.sin((1 - t) * turn) / Math.sin(turn))
         .addScaledVector(o.to, Math.sin(t * turn) / Math.sin(turn));
-      const h = lerp(o.lift, o.full, Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.5));
+      const h = lerp(o.lift, o.full, Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.5)) * (1 - 0.8 * (o.close ?? 0) * smooth(0.45, 1, t));
       return { d, p: new THREE.Vector3(d.x * (SIZE.x + h), d.y * (SIZE.y + h), d.z * (SIZE.z + h)).add(SKULL) };
     };
     for (let i = 0; i <= over; i++) {
@@ -258,6 +264,8 @@ export function growHair(quality: 'low' | 'medium' | 'high', look: HairLook = CO
     return new THREE.Vector3(0.17 * (1 - 0.5 * q) + side * 0.05, Math.sin(a), Math.cos(a)).normalize();
   };
   const long = look.long;
+  // Cut short, it follows the head down to the nape and ends there; longer, it leaves the head and hangs.
+  const crop = long < CROPPED ? 1 : 0;
   const n = low ? 38 : quality === 'medium' ? 120 : 190;
   // An under layer, close and dark, that no skull shows through; then the locks that are seen, of all widths.
   for (let layer = 0; layer < 2; layer++) {
@@ -268,6 +276,8 @@ export function growHair(quality: 'low' | 'medium' | 'high', look: HairLook = CO
       const lon = 1.12 + u * (Math.PI * 2 - 2.24);
       const back = 0.5 - 0.5 * Math.cos(lon);
       const side = Math.sin(lon) > 0 ? 1 : -1;
+      // Trimmed round the ears.
+      const over = 0.42 * Math.exp(-(((Math.min(lon, Math.PI * 2 - lon) - 1.62) / 0.24) ** 2));
       const from = look.capped
         ? dir(lon, 0.5 - layer * 0.05)
         : parting(clamp(smooth(0.12, 0.62, back) * 0.9 + (scatter(id, 2) - 0.4) * 0.45), side);
@@ -275,13 +285,17 @@ export function growHair(quality: 'low' | 'medium' | 'high', look: HairLook = CO
       const width = (layer ? lerp(0.009, 0.026, thick) : low ? 0.022 : 0.046) * wide;
       locks.add({
         from,
-        to: dir(lon + (scatter(id, 4) - 0.5) * 0.3, -0.1 - 0.38 * back - 0.16 * scatter(id, 5)),
+        to: dir(
+          lon + (scatter(id, 4) - 0.5) * 0.3,
+          -0.1 - (0.38 + 0.36 * crop) * back - (0.16 + 0.1 * crop) * scatter(id, 5) + over * crop,
+        ),
         tail: (layer ? 0.07 + 0.06 * back + 0.075 * scatter(id, 6) : 0.085 + 0.05 * back) * long,
         width,
         lift: 0.002 + layer * (0.003 + 0.005 * ((i * 0.618) % 1)),
-        full: look.capped ? 0.006 + layer * 0.006 : 0.007 + layer * (0.007 + 0.014 * ((i * 0.618) % 1)) * (0.45 + 0.55 * Math.min(1, long)),
+        full: look.capped ? 0.006 + layer * 0.006 : 0.01 + layer * (0.003 + 0.011 * ((i * 0.618) % 1)) * (0.45 + 0.55 * Math.min(1, long)),
         shade: layer ? 0.4 + 0.3 * scatter(id, 9) : 0.16,
-        flick: layer ? lerp(-0.25, 1.1, scatter(id, 10)) : 0,
+        flick: layer ? lerp(-0.25, 1.1, scatter(id, 10)) * (1 - crop) : 0,
+        close: crop,
         wave: (layer ? 0.007 + 0.012 * scatter(id, 11) : 0.006) * Math.min(1, long),
         // Cut short, it has no bleached ends.
         pale: 0.3 * Math.min(1, long * 2),
@@ -329,9 +343,11 @@ export function growHair(quality: 'low' | 'medium' | 'high', look: HairLook = CO
   }
   if (look.beard > 0) growBeard(locks, look.beard, low);
 
+  // Four samples to a pixel let a tip finer than a pixel cover part of it.
+  const soft = quality === 'high';
   const pull = { value: new THREE.Vector3(0, -1, 0) };
   const time = { value: 0 };
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide, alphaToCoverage: soft });
   const move = (s: THREE.WebGLProgramParametersWithUniforms) => {
     s.uniforms.uPull = pull;
     s.uniforms.uTime = time;
@@ -351,8 +367,8 @@ export function growHair(quality: 'low' | 'medium' | 'high', look: HairLook = CO
       'vec3 objectNormal = normal;\nvec3 runs = aAlong;\nsway(position, objectNormal, runs);',
     );
     s.fragmentShader = steady(s.fragmentShader)
-      .replace('#include <common>', `#include <common>\n${low ? '#define PLAIN' : ''}\n${STRANDS}`)
-      .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\nstrands(diffuseColor.rgb);')
+      .replace('#include <common>', `#include <common>\n${low ? '#define PLAIN' : soft ? '#define SOFT' : ''}\n${STRANDS}`)
+      .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\nstrands(diffuseColor.rgb);\ndiffuseColor.a = hairCover;')
       .replace(
         '#include <normal_fragment_maps>',
         '#include <normal_fragment_maps>\nnormal = normalize(vNormal + vec3(0.0, 1e-5, 0.0));\nnormal = comb(normal);',
@@ -360,7 +376,7 @@ export function growHair(quality: 'low' | 'medium' | 'high', look: HairLook = CO
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${SHEEN}`);
     moonlit(s, 0.25);
   };
-  m.customProgramCacheKey = () => 'keeper-hair' + (low ? '-plain' : '');
+  m.customProgramCacheKey = () => 'keeper-hair' + (low ? '-plain' : soft ? '-soft' : '');
   const mesh = new THREE.Mesh(locks.geometry(), m);
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
   depth.onBeforeCompile = move;
@@ -415,7 +431,7 @@ const STRANDS = /* glsl */ `
 varying vec4 vLock; varying vec3 vAlong;
 float hairHash(float x) { return fract(sin(x * 127.1) * 43758.5453); }
 float hairNoise(float x) { float i = floor(x); float f = fract(x); return mix(hairHash(i), hairHash(i + 1.0), f * f * (3.0 - 2.0 * f)); }
-float hairStrand;
+float hairStrand, hairCover = 1.0;
 void strands(inout vec3 colour) {
   float x = vLock.x * 0.5 + 0.5;
   float id = floor(vLock.z * 977.0);
@@ -430,16 +446,27 @@ void strands(inout vec3 colour) {
   float edge = mat ? 0.0 : abs(vLock.x);
   colour *= mix(0.58, 1.3, hairStrand) * (1.0 - 0.38 * edge * edge * (1.0 - vLock.w * 0.6));
   #ifndef PLAIN
-  // Ragged ends, and edges that come apart where the lock hangs free.
-  // A single loose strand (seed over 1) stays whole.
-  if (mat && vLock.z < 3.0) {
-    if (vLock.y > 0.72 + 0.3 * hairNoise(bend * 9.0 + id * 2.3)) discard;
-    if (vLock.y < 0.13 * hairNoise(bend * 11.0 + id)) discard;
+  // Every strand thins to its own tip, and the edges come apart where the lock hangs free.
+  // A single loose strand (seed over 1) stays whole, and so does the mat under a beard.
+  float cover = 1.0;
+  float many = clamp(1.5 - fwidth(bend) * 11.0, 0.0, 1.0);
+  float strand = hairNoise(bend * 21.0 + id * 2.3) * 0.7 + hairNoise(bend * 9.0 + id) * 0.3;
+  if (vLock.z < 1.0 || (mat && vLock.z < 3.0)) {
+    float gone = smoothstep(0.62, 1.0, vLock.y + 0.1 * (hairNoise(bend * 5.0 + id) - 0.5));
+    if (mat) gone = max(gone, 1.0 - smoothstep(0.0, 0.13, vLock.y));
+    // Seen from too far to tell one from the next, they are a haze that gets thinner.
+    cover = mix(1.0 - gone, smoothstep(-0.12, 0.12, strand - gone * 1.12 + 0.06), many);
   }
   if (vLock.z < 1.0) {
-  if (vLock.y > 0.7 + 0.36 * hairNoise(bend * 9.0 + id * 2.3)) discard;
-  if (edge > 1.0 - 0.45 * vLock.w * hairNoise(vLock.y * 7.0 + id + vLock.x)) discard;
+    float rim = 1.0 - 0.45 * vLock.w * hairNoise(vLock.y * 7.0 + id + vLock.x);
+    cover *= 1.0 - smoothstep(-0.06, 0.06, edge - rim);
   }
+  hairCover = cover;
+  #ifdef SOFT
+  if (cover < 0.03) discard;
+  #else
+  if (cover < 0.5) discard;
+  #endif
 #endif
 }
 vec3 comb(vec3 n) {
@@ -449,6 +476,9 @@ vec3 comb(vec3 n) {
 
 /** Light along the strands instead of off a surface, and red light coming through the edges against the sun. */
 const SHEEN = /* glsl */ `
+#if defined( PLAIN ) && NUM_DIR_LIGHTS > 0
+reflectedLight.indirectDiffuse += directionalLights[0].color * material.diffuseColor * RECIPROCAL_PI * 0.12;
+#endif
 #if !defined( PLAIN ) && NUM_DIR_LIGHTS > 0
 {
   if (dot(vAlong, vAlong) > 0.01) {

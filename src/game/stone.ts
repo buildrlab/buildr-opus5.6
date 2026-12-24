@@ -40,11 +40,14 @@ export function fieldstone(color: number, lime = 0): THREE.MeshStandardMaterial 
     float px = fwidth(s.x) + fwidth(s.y);
     float lumps = veil(s * 9.0), grit = mix(0.5, veil(s * 70.0), holds(px * 70.0)), fine = mix(0.5, veil(s * 240.0), holds(px * 240.0));
     float crust = smoothstep(0.60, 0.70, veil(s * 13.0 + 5.0) * 0.75 + 0.3 * grit);
-    float coat = ${lime.toFixed(2)} * smoothstep(0.20, 0.32, veil(s * 11.0 + 21.0) * 0.8 + 0.25 * grit);
+    float coat = ${lime.toFixed(2)} * smoothstep(0.34, 0.46, veil(s * 11.0 + 21.0) * 0.55 + 0.25 * grit + 0.30 * veil(s * 4.0 + 8.0) + smoothstep(-0.10, 0.16, vAt.y) * 0.22);
+    // splashed with the road, and green where the grass holds the wet to it
+    float foot = smoothstep(0.02, -0.20, vAt.y + 0.10 * (lumps - 0.5));
     diffuseColor.rgb *= 0.66 + 0.34 * lumps + 0.24 * grit + 0.12 * fine;
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.52, 0.50, 0.36), 0.55 * crust);
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.72, 0.65) * (0.84 + 0.16 * lumps + 0.08 * grit), coat);
-    rise = 0.004 * lumps + 0.0022 * grit + 0.0006 * fine + 0.0012 * coat;`,
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.72, 0.65) * (0.70 + 0.22 * lumps + 0.14 * grit), coat);
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.50, 0.50, 0.34), foot * ${lime > 0 ? '0.8' : '0.0'});
+    rise = 0.009 * lumps + 0.0022 * grit + 0.0006 * fine + 0.0012 * coat;`,
   'roughnessFactor = 0.95;');
   return m;
 }

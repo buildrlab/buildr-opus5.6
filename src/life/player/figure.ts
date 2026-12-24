@@ -4,7 +4,7 @@
  * facing +Z with the left at +X.
  */
 import * as THREE from 'three';
-import { aim, reach, type Rig } from '../rig';
+import { aim, reach, swingTo, type Rig } from '../rig';
 
 const v1 = new THREE.Vector3();
 const v2 = new THREE.Vector3();
@@ -126,7 +126,6 @@ export class Figure {
     v5.copy(h.pole);
     v5.x *= S;
     reach(v4, v2, v3, r('elbow').distanceTo(r('arm')), r('hand').distanceTo(r('elbow')), v5);
-    side.set(1, 0, 0);
     this.limb('arm', 'elbow', 'hand', n, v2, v4, v3, qChest);
     rig
       .get('hand' + n)
@@ -150,13 +149,16 @@ export class Figure {
     const { rig } = this;
     const r = (k: string) => rig.rest[rig.id(k + n)];
     v6.copy(r(mid)).sub(r(up)).normalize();
-    aim(q1, v6, v7.subVectors(b, a), side);
+    const arm = up === 'arm';
+    if (arm) swingTo(q1, v6, v7.subVectors(b, a), parent);
+    else aim(q1, v6, v7.subVectors(b, a), side);
     rig
       .get(up + n)
       .quaternion.copy(q3.copy(parent).invert())
       .multiply(q1);
     v6.copy(r(end)).sub(r(mid)).normalize();
-    aim(q2, v6, v7.subVectors(c, b), side);
+    if (arm) swingTo(q2, v6, v7.subVectors(c, b), q1);
+    else aim(q2, v6, v7.subVectors(c, b), side);
     rig
       .get(mid + n)
       .quaternion.copy(q3.copy(q1).invert())

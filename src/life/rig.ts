@@ -114,6 +114,16 @@ export function aim(out: THREE.Quaternion, restDir: THREE.Vector3, dir: THREE.Ve
 }
 
 /**
+ * The turn that takes a bone from its rest to point along `dir` with no twist in it, from how its parent is turned.
+ * An arm wants this: held to a fixed side axis it spins half a turn as it passes level, and wrings the shoulder thin.
+ */
+export function swingTo(out: THREE.Quaternion, restDir: THREE.Vector3, dir: THREE.Vector3, parent: THREE.Quaternion): THREE.Quaternion {
+  _d.copy(dir).applyQuaternion(_q.copy(parent).invert()).normalize();
+  out.setFromUnitVectors(_n.copy(restDir).normalize(), _d);
+  return out.premultiply(parent);
+}
+
+/**
  * Two-bone reach. Returns the middle joint for a limb from `root` to `end`.
  * `pole` is the direction the joint should bend towards.
  */

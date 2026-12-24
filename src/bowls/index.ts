@@ -10,6 +10,7 @@ import { clamp, damp, lerp, smooth } from '../core/math';
 import type { Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World } from '../core/types';
 import type { Play } from '../gaa/play';
 import { fieldstone, stone } from '../game/stone';
+import { patch } from '../game/timber';
 import { findCourse, type Course, type Mark } from './course';
 import { Hud } from './hud';
 import { HALF, Iron, R } from './iron';
@@ -190,7 +191,9 @@ const dg = own(new THREE.BufferGeometry());
       const pos: number[] = [];
       const index: number[] = [];
       for (let i = 0; i <= 12; i++) {
-        for (const d of [-0.08, 0.08]) {
+        // drawn by hand with a brush, over a rough road
+        const wander = 0.03 * Math.sin(i * 1.7 + s) + 0.015 * Math.sin(i * 4.1);
+        for (const d of [wander - 0.07, wander + 0.07]) {
           const { x, z } = course.at(s + d, ((i / 12) * 2 - 1) * HALF, road);
           pos.push(x, deps.world.heightAt(x, z) + 0.08, z);
         }
@@ -199,7 +202,15 @@ const dg = own(new THREE.BufferGeometry());
       const g = own(new THREE.BufferGeometry());
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setIndex(index);
-      const line = new THREE.Mesh(g, own(new THREE.MeshBasicMaterial({ color: 0xe9e4d6, transparent: true, opacity: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 })));
+      g.computeVertexNormals();
+      const paint = own(new THREE.MeshStandardMaterial({ color: 0xc9c3b2, roughness: 0.95, transparent: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
+      patch(paint, 'road-paint', '', /* glsl */ `
+        float worn = veil(vAt.xz * 7.0) * 0.6 + veil(vAt.xz * 31.0) * 0.4;
+        diffuseColor.rgb *= 0.75 + 0.4 * worn;
+        diffuseColor.a = 0.92 * smoothstep(0.24, 0.44, worn);
+        rise = 0.0;`, '');
+      const line = new THREE.Mesh(g, paint);
+      line.receiveShadow = true;
       line.renderOrder = 2;
       this.object.add(line);
     }

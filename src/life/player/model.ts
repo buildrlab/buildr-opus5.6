@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import { settle, steady } from '../steady';
 import { EYE, makeLids } from './eyes';
 import { Rig, clamp, smooth, type BoneDef } from '../rig';
+import { ease, share } from '../halfway';
 import { mirror, sculpt, smoothWeights, toGeometry, type Prim, type V3 } from '../sculpt';
 import { Cloth, Sheet } from '../cloth';
 import { flesh, leather as grained, woolly } from './fabric';
 import { SCARF, scarfShape, tailor, trimmed } from './dress';
 import { growHair, type Hair } from './hair';
 import { fingered } from './folk';
-import { browShape, faceShape, freckled, lipShape } from './face';
+import { browShape, earShape, faceShape, freckled, lipShape } from './face';
 
 /** The keeper: about 1.7 m, hooded oilskin, cape, sea boots. Faces +Z, left is +X. */
 const side = (L: 1 | -1): BoneDef[] => {
@@ -87,6 +88,7 @@ export interface KeeperModel {
 export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   const low = quality === 'low';
   const rig = new Rig(KEEPER_BONES);
+  ease(rig);
   const id = (n: string) => rig.id(n);
   rig.get('head').scale.setScalar(HEAD);
   const prims: Prim[] = [];
@@ -145,6 +147,7 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   );
   smoothWeights(s, rig.bones.length, 2);
   const geo = toGeometry(s);
+  share(geo, rig);
   paint(geo, prims, tags);
   undercut(geo);
   const trash: { dispose(): void }[] = [geo];
@@ -828,6 +831,8 @@ export interface FaceLook {
   skin: THREE.ColorRepresentation;
   brow: THREE.ColorRepresentation;
   iris: THREE.ColorRepresentation;
+  /** The hair is cut short enough to show them. */
+  ears?: boolean;
 }
 
 /** A face, weathered, kind and a bit amused, centred on its own middle. */
@@ -896,7 +901,11 @@ export function makeFace(keep: Keep, quality: 'low' | 'medium' | 'high', look?: 
   const lips = new THREE.Mesh(keep(lipShape(look.skin, 0xc4453f, mine ? 0.6 : 0.36)), painted);
   face.add(lips);
   // Ears, mostly under the hair
-  for (const e of [1, -1]) {
+  for (const e of [1, -1] as const) {
+    if (look.ears) {
+      face.add(new THREE.Mesh(keep(earShape(e, look.skin, quality !== 'low')), painted));
+      continue;
+    }
     const ear = new THREE.Mesh(
       keep(new THREE.SphereGeometry(0.02, 10, 8)),
       std(new THREE.Color(look.skin).multiply(new THREE.Color(0.9, 0.7, 0.66)), 0.75),

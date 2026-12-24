@@ -1,12 +1,13 @@
 /** Other keepers: the same bones as the hero, in jumpers, waistcoats and caps. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { ease, share } from '../halfway';
 import { Rig, clamp } from '../rig';
 import { mirror, sculpt, smoothWeights, toGeometry, type Prim, type Sculpt, type V3 } from '../sculpt';
 import { settle, steady } from '../steady';
 import { Gaze, makeLids } from './eyes';
 import { fabric, FLESH, type Stuff } from './fabric';
-import { growHair, type Hair, type HairLook } from './hair';
+import { CROPPED, growHair, type Hair, type HairLook } from './hair';
 import { browPair } from './face';
 import { HEAD, KEEPER_BONES, makeFace, makeFingers, type FaceLook } from './model';
 
@@ -482,13 +483,16 @@ export function makeFolk(
   keep: <T extends { dispose(): void }>(t: T) => T,
 ): Folk {
   const rig = new Rig(KEEPER_BONES);
+  ease(rig);
   const root = new THREE.Group();
   root.scale.setScalar(look.scale);
   root.add(rig.bones[0]);
   // A child's head is large for the body; a grown one's is not.
   if (look.scale > 0.85) rig.get('head').scale.setScalar(HEAD);
+  const cloth = keep(pattern.cut(look));
+  share(cloth, rig);
   const body = new THREE.SkinnedMesh(
-    keep(pattern.cut(look)),
+    cloth,
     look.vest === undefined && !look.over ? mats.cloth : keep(folkMaterial(look.vest, look.over, quality === 'low')),
   );
   body.frustumCulled = false;
@@ -504,7 +508,7 @@ export function makeFolk(
   // Parts are made with their own materials, then baked together and thrown away.
   const scrap: { dispose(): void }[] = [];
   const temp = <T extends { dispose(): void }>(t: T) => (scrap.push(t), t);
-  const { face, eyes, brows: still, pupils, lips } = makeFace(temp, quality, look.face);
+  const { face, eyes, brows: still, pupils, lips } = makeFace(temp, quality, { ...look.face, ears: look.hair.long < CROPPED });
   // Lips move, so they are not baked in.
   face.remove(lips, still);
   if (look.cap !== undefined) face.add(flatCap(temp, look.cap));

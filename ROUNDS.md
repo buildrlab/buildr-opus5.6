@@ -201,3 +201,8 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 195 | On the long puck, what she says was printed across the power bar. | It sits clear above it. |
 | 196 | On the lightest graphics setting, which most phones use, nothing had a shadow, and ponies and people floated over the sand. | People and animals throw real ones there too. |
 | 197 | Paused in the middle of a game, the menu offered the way back to the path and the keys for walking. | It offers the way back to that game, to start it over, or to leave it. |
+| 198 | The painted stones and the line at the start of the road bowls looked like plastic. | The limewash is worn, with mud at the foot, and the line is brushed on by hand. |
+| 199 | Her shoulders, and everyone else's, pinched in when an arm went up. | The shoulder stays full, at the pitch, in the alley and on the road. |
+| 200 | On a slope one foot sank into the hill and the other hung over it. | Both feet meet the ground, and slip about half as much as before. |
+| 201 | Hair ended in hard square tips. | Each lock thins out to its own end. |
+| 202 | People waved with stiff boards for hands, and a wool hat could be seen through from below. | The hands are loose, and the hat is closed. |

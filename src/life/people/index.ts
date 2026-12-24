@@ -858,16 +858,29 @@ function wave(p: Islander, st: GameState): void {
     b.quick = 9;
     return;
   }
-  const w = Math.sin(p.greet * (8 + 4 * wild));
+  // The forearm swings and the hand is dragged after it, loose at the wrist. It starts small, and dies away.
+  const own = pick(p.n, 41);
+  const rate = 8.5 + 1.5 * own + 2.5 * wild;
+  const big = smooth(0.1, 0.5, p.greet) * smooth(1.9, 1.35, p.greet);
+  const w = Math.sin(p.greet * rate) * big;
+  const drag = Math.sin(p.greet * rate - 1.15) * big;
   const R = b.want.R;
-  R.at.set(-0.33 - 0.05 * w * (1 + wild), 1.5 + 0.22 * wild + up, 0.2);
-  R.fingers.set(-0.12 - 0.34 * w, 1, 0.05);
-  R.palm.set(0, -0.05, 1);
-  R.pole.set(0.8, -0.7, -0.1);
-  R.spread(1);
+  R.at.set(
+    -0.31 - 0.03 * own - 0.08 * w * (1 + 0.8 * wild),
+    1.44 + 0.05 * own + 0.25 * wild + 0.018 * Math.abs(w) + up,
+    0.23 - 0.03 * wild,
+  );
+  R.fingers.set(-0.08 - 0.62 * drag, 1, 0.24 - 0.12 * Math.abs(drag));
+  R.palm.set(0.22 + 0.3 * drag, -0.1, 1);
+  R.pole.set(0.7, -0.9, -0.1);
+  // No two fingers alike: the little one curls most, and they give as the hand changes direction.
+  for (let i = 0; i < 4; i++)
+    R.open[i] = clamp(
+      [0.86, 0.95, 0.8, 0.56][i] + 0.14 * wild + 0.12 * Math.sin(p.greet * rate - 1.7 - 0.35 * i) - 0.12 * pick(p.n, 50 + i),
+    );
   b.want.nod = 0.1 * Math.sin(p.greet * 5);
   b.busyHands = 1;
-  b.quick = 9;
+  b.quick = 14;
 }
 
 /** A football on the hip, with an arm round it. */
@@ -1204,7 +1217,8 @@ const HABITS: Record<PersonId, Habit> = {
   ingrid(p, _dt, _st, now) {
     const b = p.body!;
     const W = b.want;
-    const watching = p.state === 'work' && !p.talking;
+    // The glasses come down for anybody she has something to say to.
+    const watching = p.state === 'work' && !p.talking && p.greet < 0 && p.heed <= 0 && p.cross <= 0;
     p.goal.yaw = p.place.yaw + (watching ? 0.35 * Math.sin(now * 0.21) : 0);
     if (p.state === 'work' && p.t > 9) p.enter('write');
     else if (p.state === 'write' && p.t > 5) p.enter('work');

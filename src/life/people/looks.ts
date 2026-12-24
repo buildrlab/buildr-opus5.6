@@ -178,6 +178,12 @@ export const woolHat = (colour: number, band: number) => (keep: Keep) => {
   const m = keep(new THREE.MeshStandardMaterial({ color: band }));
   const hat = new THREE.Group();
   hat.add(new THREE.Mesh(shell, m), ball(keep, m, [0, 0.166, -0.024], [0.027, 0.025, 0.027]));
+  // Its inside, seen from below when the head goes back.
+  const lining = keep(new THREE.SphereGeometry(1, 40, 10, 0, Math.PI * 2, 0, Math.PI * 0.5));
+  lining.scale(0.1185, 0.106, 0.1265).translate(0, 0.0445, -0.022);
+  lining.setIndex([...lining.index!.array].reverse());
+  lining.computeVertexNormals();
+  hat.add(new THREE.Mesh(lining, keep(new THREE.MeshStandardMaterial({ color: a.clone().multiplyScalar(0.35) }))));
   hat.rotation.x = -0.12;
   g.add(hat);
   return g;

@@ -5,7 +5,7 @@ import { BEND, SOAK } from './fabric';
 import { DrumPlay, STOOL, type DrumKit } from './drumming';
 import { Gaze } from './eyes';
 import { grip } from './figure';
-import { Spring, aim, clamp, damp, lerp, reach, smooth, wrapAngle } from '../rig';
+import { Spring, aim, clamp, damp, lerp, reach, smooth, swingTo, wrapAngle } from '../rig';
 import type { Quad } from '../wild/quad';
 import { type Capsule, type Cloth } from '../cloth';
 import { AT, BallPlay } from './ball';
@@ -31,6 +31,8 @@ const qChest = new THREE.Quaternion();
 const qNeck = new THREE.Quaternion();
 const qHead = new THREE.Quaternion();
 const qGrip = new THREE.Quaternion();
+const qArm = new THREE.Quaternion();
+const qFore = new THREE.Quaternion();
 const e1 = new THREE.Euler();
 const mat = new THREE.Matrix4();
 const A0 = new THREE.Vector3();
@@ -92,6 +94,8 @@ interface Foot {
   pitch: number;
   /** Rolled to lie on ground that falls to one side. */
   roll: number;
+  /** How far the sole is tilted to the hill. */
+  lie: number;
   /** Ankle and pitch at the moment the foot left the ground. */
   lift: THREE.Vector3;
   liftVel: THREE.Vector3;
@@ -268,6 +272,7 @@ export class KeeperMotion {
       vel: new THREE.Vector3(),
       pitch: 0,
       roll: 0,
+      lie: 0,
       lift: new THREE.Vector3(),
       liftVel: new THREE.Vector3(),
       liftPitch: 0,
@@ -1178,7 +1183,7 @@ export class KeeperMotion {
         const A = this.sole(f, this.toLocal(f.at, v3), f.tip, this.slopeAlong(f.at), wrapAngle(f.face - this.yaw), v4);
         const flat2 = (S.x - A.x) ** 2 + (S.z - A.z) ** 2;
         const short = S.y - A.y - Math.sqrt(Math.max(0.01, LEG * LEG - flat2));
-        if (short > 0.05 && A.z < S.z) f.spent = true;
+        if (short > (f.tip > 0.4 ? 0.012 : 0.05) && A.z < S.z) f.spent = true;
         // For a foot she is leaving behind, as in stepping up on a stone, it is not worth going down on one knee.
         need = Math.max(need, A.z < S.z - 0.25 ? Math.min(short, 0.07) : short);
       }
@@ -1269,11 +1274,21 @@ export class KeeperMotion {
       const way = busy ? 3 : f.striding ? 1 : free ? 2 : 0;
       const ankY = A.y;
       if (way !== f.way) {
+        const was = f.way;
         f.way = way;
         f.err.subVectors(f.ank, A);
         // A foot that has just landed stays put while the body goes on over it.
         if (way === 0) f.err.addScaledVector(v5.set(this.sideV, 0, this.fwdV), -dt);
         f.err.clampLength(0, 0.6);
+        if (way === 0 && was === 1) {
+          // Where it has come down is where it stands.
+          A0.set(T.x + f.err.x, T.y, T.z + f.err.z);
+          this.toWorld(A0, f.at);
+          f.at.y = this.ground(f.at.x, f.at.z);
+          A.x += f.err.x;
+          A.z += f.err.z;
+          f.err.x = f.err.z = 0;
+        }
         f.errPitch = f.pitch - tip;
       }
       const fade = Math.exp(-dt * (this.placed ? 22 : 1e3));
@@ -1313,7 +1328,10 @@ export class KeeperMotion {
       B['knee' + n].quaternion.copy(q3.copy(q1).invert()).multiply(q2);
       const across = f.t < 0 && !free ? this.slopeAcross(f.at) : 0;
       f.roll = damp(f.roll, across, 18, dt);
-      q1.setFromEuler(e1.set(tip - slope, 0.12 * f.side + turn, f.roll, 'YXZ'));
+      // In the air it is already turning to the lie of the ground it is coming to.
+      const lie = free ? 0 : f.t < 0 ? slope : this.slopeAlong(f.to) * smooth(0.4, 1, f.t);
+      f.lie = damp(f.lie, lie, f.t < 0 ? 40 : 22, dt);
+      q1.setFromEuler(e1.set(tip - f.lie, 0.12 * f.side + turn, f.roll, 'YXZ'));
       e1.order = 'XYZ';
       B['ankle' + n].quaternion.copy(q3.copy(q2).invert()).multiply(q1);
       B['toe' + n].quaternion.setFromAxisAngle(X, f.t < 0 ? -clamp(tip, 0, 0.8) * (1 - N.fly) * (1 - N.swim) : -0.12 * clamp(tip));
@@ -1400,13 +1418,15 @@ export class KeeperMotion {
       v1.copy(this.rest['elbow' + n])
         .sub(this.rest['arm' + n])
         .normalize();
-      aim(q1, v1, v5.subVectors(v6, sh), side);
-      B['arm' + n].quaternion.copy(q3.copy(qChest).invert()).multiply(q1);
+      swingTo(qArm, v1, v5.subVectors(v6, sh), qChest);
+      B['arm' + n].quaternion.copy(q3.copy(qChest).invert()).multiply(qArm);
       v1.copy(this.rest['hand' + n])
         .sub(this.rest['elbow' + n])
         .normalize();
-      aim(q2, v1, v5.subVectors(H, v6), side);
-      B['elbow' + n].quaternion.copy(q3.copy(q1).invert()).multiply(q2);
+      v5.subVectors(H, v6);
+      swingTo(qFore, v1, v5, qArm);
+      B['elbow' + n].quaternion.copy(q3.copy(qArm).invert()).multiply(qFore);
+      aim(q2, v1, v5, side);
       // relaxed hand continues the forearm; the lantern hand hangs level
       q1.copy(q2);
       if (S < 0) q1.slerp(q4.setFromEuler(e1.set(-0.3, 0, 0)), 0.55 * N.rw * (1 - N.hook));
@@ -1471,8 +1491,8 @@ export class KeeperMotion {
       A1.sub(A0).divideScalar(-e);
       this.toLocal(f.to, A2);
       A2.set(f.hx + this.sideV * f.landAhead, A2.y, this.fwdV * f.landAhead);
-      A2.add(A3.set(0, 0.095, 0.03).applyAxisAngle(X, landTip));
-      A2.z -= 0.055;
+      // Set down along the hill, not level, or it would shuffle into place afterwards.
+      this.sole(f, A3.copy(A2), landTip, this.slopeAlong(f.to), 0, A2);
       const h0 = b * b * (3 - 2 * b);
       const h1 = b * b * (b - 1) * 0.4;
       A.addScaledVector(A2.sub(A0), h0);
