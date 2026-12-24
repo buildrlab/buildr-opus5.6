@@ -22,6 +22,8 @@ It was made in one night by Claude Opus 5.6, working as four threads: one for th
 | ![Lightning over the beach where you come ashore](docs/screenshots/storm.jpg) | ![A whale leaping under the northern lights](docs/screenshots/whale.jpg) |
 | ![The ink chart of an island, with four lights lit](docs/screenshots/chart.jpg) | ![The cliff lighthouse in the rain](docs/screenshots/cliff-light.jpg) |
 
+![At the rail of the cliff light at sunset, with Bosun in the satchel, about to leap](docs/screenshots/leap.jpg)
+
 ![Flying from one rising wind to the next at sunset](docs/screenshots/winds.jpg)
 
 ![Sunrise from the summit, with Bosun](docs/screenshots/sunrise.jpg)

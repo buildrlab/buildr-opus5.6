@@ -773,7 +773,10 @@ export class Game {
       held = off < 0.075 ? held + dt : Math.max(0, held - dt * 2);
       this.catching(held / 1.2);
       // A slow tide in the hand, for anyone who has not found it after a while.
-      if (looked > 22 && this.aim) this.aim.wantYaw += angleTo(this.aim.wantYaw, bearing) * dt * 0.5;
+      if (looked > 22 && this.aim) {
+        this.aim.wantYaw += angleTo(this.aim.wantYaw, bearing) * dt * 0.5;
+        this.aim.wantPitch += (pitchTo - this.aim.wantPitch) * dt * 0.5;
+      }
       return held >= 1.2;
     };
     this.catching(0);
@@ -814,11 +817,13 @@ export class Game {
     const way = Math.atan2(first.x - site.lamp.x, first.z - site.lamp.z);
     p.position.copy(site.gallery.position);
     p.yaw = way;
-    const edge = this.galleryAt(site, way);
+    // To one side of the lamp room, which would otherwise stand between the camera and the keeper.
+    const edge = this.galleryAt(site, way + 1.3);
     p.position.copy(edge);
     const back = v1.set(-Math.sin(way), 0, -Math.cos(way)).clone();
+    const aside = new THREE.Vector3(Math.cos(way), 0, -Math.sin(way));
     this.camera.play((t, position, target) => {
-      position.copy(edge).addScaledVector(back, 5.6);
+      position.copy(edge).addScaledVector(back, 5.6).addScaledVector(aside, 0.7);
       position.y += 2.6 + Math.sin(t * 0.7) * 0.05;
       target.copy(edge).addScaledVector(back, -14);
       target.y += 0.2;
