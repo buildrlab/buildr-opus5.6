@@ -1,3 +1,4 @@
+import { COUNTIES, PRIZES } from '../game/colours';
 import type { Device, Input } from '../core/input';
 import type { Card, SightKind, StoryLine } from '../core/types';
 import { KINDS, PAGES, type Album } from '../game/album';
@@ -21,6 +22,11 @@ export interface MenuActions {
   settings: Settings;
   change(settings: Settings): void;
   restart(): void;
+  /** How much is done, line by line and altogether. */
+  sofar: { what: string; have: number; of: number; hint: string }[];
+  share: number;
+  /** Not offered where she can't be seen properly. */
+  dress?: () => void;
   unstick(): void;
   photo(): void;
   chart(): void;
@@ -422,8 +428,9 @@ export class Ui {
     const box = this.layer('menu-layer', /* html */ `
       <div class="menu" role="dialog" aria-label="Paused">
         <h2>Paused</h2>
-        <div class="row"><button class="main" data-a="resume">Back to the island</button><button data-a="chart">Unroll the chart</button><button data-a="photo">Take a photograph</button><button data-a="album">Open the album</button><button data-a="unstick">I'm stuck, back to the path</button></div>
+        <div class="row"><button class="main" data-a="resume">Back to the island</button><button data-a="chart">Unroll the chart</button><button data-a="photo">Take a photograph</button><button data-a="album">Open the album</button>${m.dress ? '<button data-a="dress">Change her colours</button>' : ''}<button data-a="unstick">I'm stuck, back to the path</button></div>
         ${m.outings.length ? `<div class="row doors"><span>Or go off to</span>${m.outings.map((d) => `<button class="small" data-a="${d.id}">${d.label}</button>`).join('')}</div>` : ''}
+        <section class="sofar" aria-label="The island so far"><p><b>${m.share}%</b> of the island</p><ul>${m.sofar.map((l) => `<li${l.have >= l.of ? ' class="full"' : ''} title="${l.hint}"><span>${l.what}</span><b>${l.have}/${l.of}</b><i style="--k:${Math.min(1, l.have / l.of)}"></i></li>`).join('')}</ul></section>
         <div class="cols">
           <section class="grid">
             ${slider('music', 'Music', 0, 1)}${slider('effects', 'Sea, wind and dog', 0, 1)}${slider('sensitivity', 'Look speed', 0.3, 2.5)}
@@ -463,6 +470,7 @@ export class Ui {
     on('chart', () => m.chart());
     on('photo', () => m.photo());
     on('album', () => m.album());
+    if (m.dress) on('dress', m.dress);
     on('unstick', () => m.unstick());
     m.outings.forEach((d) => on(d.id, () => d.go()));
     on('copy', (b) => this.copy(m.link, b));
@@ -615,6 +623,34 @@ export class Ui {
     });
     this.sound();
     box.querySelector<HTMLButtonElement>('[data-a=close]')!.focus({ preventScroll: true });
+  }
+
+  /** County colours down one side, with her in the rest of the picture. `pick` puts them on at once. */
+  wardrobe(now: string | null, share: number, pick: (id: string | null) => void, close: () => void): void {
+    const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
+    const swatch = (id: string, name: string, main: number, trim: number) =>
+      `<button class="kit${id === (now ?? '') ? ' on' : ''}" data-id="${id}"><i style="background:linear-gradient(115deg, ${hex(main)} 58%, ${hex(trim)} 58%)"></i>${name}</button>`;
+    const box = this.layer('dress-layer', /* html */ `
+      <div class="dress" role="dialog" aria-label="Her colours">
+        <h2>Her colours</h2>
+        <div class="kits">${swatch('', 'Oilskin', 0xf2ab0c, 0x14666b)}${COUNTIES.map((c) => swatch(c.id, c.name, c.main, c.trim)).join('')}
+          ${PRIZES.map((c) => (c.won(share) ? swatch(c.id, c.name, c.main, c.trim) : `<p class="kit locked"><i>?</i><span>${c.name}<small>${c.how}</small></span></p>`)).join('')}</div>
+        <div class="row"><button class="main" data-a="close">That's the one</button></div>
+      </div>`);
+    for (const b of box.querySelectorAll<HTMLButtonElement>('button.kit')) {
+      b.addEventListener('click', () => {
+        this.sound();
+        box.querySelector('.kit.on')?.classList.remove('on');
+        b.classList.add('on');
+        pick(b.dataset.id || null);
+      });
+    }
+    box.querySelector('[data-a=close]')!.addEventListener('click', () => {
+      this.sound();
+      close();
+    });
+    this.sound();
+    box.querySelector<HTMLButtonElement>('.kit.on')?.focus();
   }
 
   /** Shown in place of the game when it cannot run. */

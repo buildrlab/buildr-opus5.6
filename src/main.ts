@@ -17,7 +17,9 @@ import { create as createPub } from './pub';
 import { create as createRace } from './race';
 import { create as createTrial } from './trial';
 import { Album, KINDS, PAGES } from './game/album';
+import { putOn, worn } from './game/colours';
 import { Game } from './game/game';
+import { share as shareOf } from './game/ledger';
 import { saveChart, savePostcard } from './game/postcard';
 import { lastSeed, loadSave, loadSettings, storeSave, storeSettings } from './game/save';
 import { FIRST_ISLAND, newSeed, seedFromAddress, shareLink } from './game/seed';
@@ -185,6 +187,8 @@ async function start(): Promise<void> {
     join(createDance(ctx, parts));
   }
 
+  putOn(worn(), false);
+
   const lantern = new THREE.PointLight(0xff9a48, 0, 22, 1.7);
   scene.add(lantern);
 
@@ -330,7 +334,9 @@ async function start(): Promise<void> {
     input.releaseMouse();
     input.captureMouse = false;
     pause(true);
+    const sofar = game.ledger([album.count, KINDS.length]);
     ui.menu({
+      sofar, share: shareOf(sofar),
       seed, settings, link: shareLink(seed),
       resume: () => pause(false),
       change: (s) => {
@@ -354,6 +360,7 @@ async function start(): Promise<void> {
       photo: openPhoto,
       chart: openChart,
       album: () => openAlbum(() => pause(false)),
+      dress: canDress() ? openWardrobe : undefined,
       unstick: () => {
         pause(false);
         game.backToPath();
@@ -373,6 +380,55 @@ async function start(): Promise<void> {
     charting = input.tabOpensChart = true;
     const picture = game.drawChart();
     ui.chart(picture, { save: () => saveChart(picture, seed), close: closeChart });
+  };
+
+  /* She turns to the camera to be looked at. Only on her own two feet, out of doors. */
+  let closeWardrobe: (() => void) | null = null;
+  const canDress = () => {
+    const p = state.player;
+    return game.started && !state.cinematic && !state.inside && !p.riding && !p.boat && !p.play && p.mode === 'walk' && p.grounded && p.gesture === 'none' && !rig.inShot;
+  };
+  const openWardrobe = () => {
+    paused = false;
+    const p = state.player;
+    p.velocity.set(0, 0, 0);
+    game.player.enabled = false;
+    // From whichever side is lit, and with nothing in the way: no wall, and the ground no higher than her knees.
+    const { sunDirection } = world.sky;
+    const lit = Math.atan2(sunDirection.x, sunDirection.z);
+    let from = p.yaw;
+    let least = Infinity;
+    for (let i = 0; i < 16; i++) {
+      const a = p.yaw + (i / 16) * Math.PI * 2;
+      let cost = Math.abs(Math.atan2(Math.sin(a - lit), Math.cos(a - lit))) * 0.35;
+      for (const d of [0.8, 1.6, 2.4, 3.2, 4, 4.8]) cost += Math.max(0, world.heightAt(p.position.x + Math.sin(a) * d, p.position.z + Math.cos(a) * d) - p.position.y - 0.15) * 3;
+      for (const c of world.colliders) {
+        const [x, z] = [c.x - p.position.x, c.z - p.position.z];
+        const ahead = x * Math.sin(a) + z * Math.cos(a);
+        if (c.y1 > p.position.y + 0.5 && ahead > 0 && ahead < 5 && Math.abs(x * Math.cos(a) - z * Math.sin(a)) < 0.6 + (c.kind === 'box' ? Math.hypot(c.hx, c.hz) : c.r)) cost += 4;
+      }
+      if (cost < least) [least, from] = [cost, a];
+    }
+    // She turns to whoever is looking.
+    p.yaw = from;
+    rig.play((t, position, target) => {
+      const turn = from + 0.3 * Math.sin(t * 0.35);
+      const wide = innerWidth > innerHeight;
+      const far = wide ? 3.5 : 4.4;
+      position.set(p.position.x + Math.sin(turn) * far, 0, p.position.z + Math.cos(turn) * far);
+      position.y = Math.max(p.position.y + 1.25, world.heightAt(position.x, position.z) + 0.4);
+      // The list has the left of a wide screen and the foot of a tall one.
+      const aside = wide ? 0.85 : 0;
+      target.set(p.position.x - Math.cos(turn) * -aside * -1, p.position.y + (wide ? 0.88 : 0.35), p.position.z + Math.sin(turn) * -aside * -1);
+      return 42;
+    }, 0.7);
+    closeWardrobe = () => {
+      closeWardrobe = null;
+      rig.release(0.7);
+      game.player.enabled = true;
+      pause(false);
+    };
+    ui.wardrobe(worn(), shareOf(game.ledger([album.count, KINDS.length])), putOn, () => closeWardrobe?.());
   };
 
   let closeAlbum: (() => void) | null = null;
@@ -492,9 +548,10 @@ async function start(): Promise<void> {
     frame(real);
   };
   const frame = (real: number) => {
-    const free = game.started && !state.cinematic && !ui.reading;
+    const free = game.started && !state.cinematic && !ui.reading && !closeWardrobe;
     if (input.take('pause')) {
       if (closeAlbum) closeAlbum();
+      else if (closeWardrobe) closeWardrobe();
       else if (photographing) closePhoto();
       else if (charting) closeChart();
       else if (paused) pause(false);

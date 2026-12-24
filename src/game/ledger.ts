@@ -1,0 +1,39 @@
+/** How much of the island she has seen and done, for the menu, and for what it earns her. */
+import { FISH } from '../fish/kinds';
+
+export interface Line { what: string; have: number; of: number; hint: string }
+
+const read = <T>(key: string, other: T): T => {
+  try {
+    return (JSON.parse(localStorage.getItem(key) ?? 'null') as T) ?? other;
+  } catch {
+    return other;
+  }
+};
+
+const MARKS = 7;
+const SWIMMERS = FISH.filter((f) => f.id !== 'boot');
+
+export const marksBeaten = (): number => Math.min(MARKS, read<string[]>('skerrylight:slate', []).length);
+const fishCaught = (): Record<string, number> => read('skerrylight:fish', {});
+export const landedSalmon = (): boolean => 'salmon' in fishCaught();
+
+/** What belongs to this island comes in from the game; the rest she carries from one island to the next. */
+export function ledger(island: { lit: number; pages: number; fires: [number, number]; places: [number, number]; pots: [number, number]; album: [number, number] }): Line[] {
+  const caught = fishCaught();
+  return [
+    { what: 'Lamps', have: island.lit, of: 5, hint: 'Light all five' },
+    { what: 'Fires', have: island.fires[0], of: island.fires[1], hint: 'Stone bowls by the paths' },
+    { what: 'Lost pages', have: island.pages, of: 10, hint: 'Bosun can smell them' },
+    { what: 'Places', have: island.places[0], of: island.places[1], hint: 'Walk up to anything old' },
+    { what: 'Animals', have: island.album[0], of: island.album[1], hint: 'Photograph them' },
+    { what: 'Lobster pots', have: island.pots[0], of: island.pots[1], hint: 'Out in the currach' },
+    { what: 'Fish', have: SWIMMERS.filter((f) => f.id in caught).length, of: SWIMMERS.length, hint: 'Off the rocks' },
+    { what: 'Marks beaten', have: marksBeaten(), of: MARKS, hint: "On the slate in O'Malley's" },
+  ].filter((l) => l.of > 0);
+}
+
+/** 0..100, every line counting the same. It says 100 only when it is all done. */
+export function share(lines: readonly Line[]): number {
+  return Math.floor((lines.reduce((n, l) => n + Math.min(1, l.have / l.of), 0) / lines.length) * 100 + 1e-6);
+}

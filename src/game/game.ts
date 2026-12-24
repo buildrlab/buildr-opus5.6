@@ -21,6 +21,7 @@ import {
 import type { Hint, Ui } from '../ui/ui';
 import { Glints, type Glint } from './glints';
 import { Kick } from './kick';
+import { ledger, type Line } from './ledger';
 import { Places } from './places';
 import { RISE, Risers } from './risers';
 import { storeSave, type SaveData } from './save';
@@ -563,6 +564,15 @@ export class Game {
   }
 
   /** The pub's front step, facing the yard. */
+  /** How much of the island is done. The album is kept elsewhere. */
+  ledger(album: [number, number]): Line[] {
+    const { places, pots } = this;
+    return ledger({
+      lit: this.state.lit, pages: this.pagesFound.size, fires: [this.litBraziers.size, this.world.sites.braziers.length],
+      places: [places.named.length, places.total], pots: [pots?.items.filter((p) => p.lifted).length ?? 0, pots?.items.length ?? 0], album,
+    });
+  }
+
   get porch(): { position: THREE.Vector3; yaw: number } | null {
     const pub = this.ruins?.find((r) => r.kind === 'pub');
     if (!pub) return null;

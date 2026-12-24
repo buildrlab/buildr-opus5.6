@@ -20,6 +20,8 @@ const OTHERS: Record<string, [irish: string, english: string]> = {
 export class Places {
   private left: Place[] = [];
   private wait = 0;
+  /** How many there are to find, lighthouses aside. */
+  readonly total: number;
   /** Those walked into, for the chart. Lighthouses are drawn there anyway. */
   readonly named: { irish: string; x: number; z: number }[] = [];
 
@@ -41,6 +43,7 @@ export class Places {
       const { x, z } = pitch.position;
       this.left.push({ irish: 'Páirc an Phobail', english: 'The island pitch', x, z, reach: pitch.length * 0.62 });
     }
+    this.total = this.left.length - lighthouses.length;
   }
 
   /** From a saved voyage. */

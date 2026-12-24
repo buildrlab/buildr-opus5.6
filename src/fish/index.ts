@@ -1,4 +1,4 @@
-/** Fishing off the western rocks. The core hands over the player and the camera while `active`. */
+/** Fishing off the rocks. The core hands over the player and the camera while `active`. */
 import * as THREE from 'three';
 import type { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
@@ -25,7 +25,7 @@ type Phase = 'aim' | 'load' | 'cast' | 'wait' | 'bite' | 'fight' | 'wind' | 'sho
 
 const BEST = 'skerrylight:fish';
 const FILL = 1.05;
-const NEAR = 11;
+const NEAR = 12;
 const FAR = 38;
 const TURN = 0.75;
 const RINGS = 12;
@@ -48,39 +48,67 @@ const e = new THREE.Vector3();
 
 interface Stand { position: THREE.Vector3; yaw: number }
 
-/** A flat rock by a path, with deep water in front of it. */
+const CELL = 4;
+const GRID = 400;
+
+/** Every place, on a coarse grid, that can be walked to from a path without a climb. */
+function walkable(world: World): number[] {
+  const half = (GRID * CELL) / 2;
+  const high = new Float32Array(GRID * GRID).fill(NaN);
+  const seen = new Uint8Array(GRID * GRID);
+  const at = (i: number) => (Number.isNaN(high[i]) ? (high[i] = world.heightAt((i % GRID) * CELL - half, Math.floor(i / GRID) * CELL - half)) : high[i]);
+  const found: number[] = [];
+  const visit = (i: number) => {
+    seen[i] = 1;
+    found.push(i);
+  };
+  // The road over the seabed is under water for most of the game.
+  for (const path of world.sites.paths) {
+    if (path.to === 'tide') continue;
+    for (const p of path.points) {
+      const i = Math.round((p.x + half) / CELL) + GRID * Math.round((p.z + half) / CELL);
+      if (!seen[i]) visit(i);
+    }
+  }
+  for (let n = 0; n < found.length; n++) {
+    const i = found[n];
+    for (const j of [i + 1, i - 1, i + GRID, i - GRID]) {
+      if (j < 0 || j >= seen.length || seen[j]) continue;
+      if (at(j) > 0.8 && Math.abs(at(j) - at(i)) < CELL * 0.5) visit(j);
+    }
+  }
+  return found.filter((i) => at(i) > 1 && at(i) < 5);
+}
+
+/** A flat place by the sea that she can walk to, with deep water in front of it. */
 function findStand(world: World): Stand | null {
   const h = (x: number, z: number) => world.heightAt(x, z);
-  const { sites } = world;
-  const road = sites.paths.filter((p) => p.to !== 'tide').flatMap((p) => p.points);
+  const half = (GRID * CELL) / 2;
   let least = Infinity;
   let found: Stand | null = null;
-  for (let i = 0; i < 360; i++) {
-    const turn = (i / 360) * Math.PI * 2;
-    let r = 760;
-    while (r > 60 && h(Math.sin(turn) * r, Math.cos(turn) * r) < 0.9) r -= 2.5;
-    // A little back from the edge as well.
-    for (const back of [0, 2.5, 5]) {
-      const x = Math.sin(turn) * (r - back);
-      const z = Math.cos(turn) * (r - back);
+  for (const i of walkable(world)) {
+    const cx = (i % GRID) * CELL - half;
+    const cz = Math.floor(i / GRID) * CELL - half;
+    for (const [ox, oz] of [[0, 0], [1.5, 1], [-1.5, -1], [1, -1.5], [-1, 1.5]]) {
+      const x = cx + ox;
+      const z = cz + oz;
       const y = h(x, z);
-      if (y < 0.9 || y > 3.6) continue;
-      let path = Infinity;
-      for (const p of road) path = Math.min(path, Math.hypot(p.x - x, p.z - z));
-      if (path > 110) continue;
+      if (y < 1 || y > 3.8) continue;
       let deep = 0;
       let yaw = 0;
       for (let j = 0; j < 24; j++) {
         const t = (j / 24) * Math.PI * 2;
-        const at = (d: number) => h(x + Math.sin(t) * d, z + Math.cos(t) * d);
-        const m = (Math.max(at(7), -9) + Math.max(at(12), -9) + Math.max(at(20), -9) + Math.max(at(32), -9)) / 4;
-        if (at(7) < -1.2 && at(12) < -5 && at(20) < -5.5 && at(38) < -5 && m < deep) [deep, yaw] = [m, t];
+        const at = (d: number) => Math.max(-8, h(x + Math.sin(t) * d, z + Math.cos(t) * d));
+        if (at(11) > -2.2 || at(20) > -4.5) continue;
+        // A view of the sunset is worth a metre or two.
+        const m = (at(8) + at(13) + at(20) + at(36)) / 4 - 1.2 * Math.max(0, -Math.sin(t));
+        if (m < deep) [deep, yaw] = [m, t];
       }
       if (!deep) continue;
       let rough = 0;
-      for (let j = 0; j < 8; j++) rough = Math.max(rough, Math.abs(h(x + Math.sin(j * 0.785) * 0.8, z + Math.cos(j * 0.785) * 0.8) - y));
+      for (let j = 0; j < 8; j++) rough = Math.max(rough, Math.abs(h(x + Math.sin(j * 0.785) * 0.9, z + Math.cos(j * 0.785) * 0.9) - y));
       if (world.colliders.some((k) => Math.hypot(k.x - x, k.z - z) < 2.2 && k.y1 > y)) continue;
-      const cost = path * 0.02 + rough * 2.2 + deep * 0.1 + (sites.lighthouses.some((l) => Math.hypot(l.base.x - x, l.base.z - z) < 26) ? 4 : 0);
+      const cost = deep + rough * 3.5 + y * 0.35;
       if (cost < least) [least, found] = [cost, { position: new THREE.Vector3(x, y, z), yaw }];
     }
   }
@@ -225,7 +253,9 @@ class Angler implements Sport {
 
   prompt(): string | null {
     const { state } = this.deps;
-    return state.lit >= 1 && state.storm < 0.6 && !state.player.riding && state.player.gesture === 'none' ? 'Fish off the rocks' : null;
+    // Not while the tide is drawn out from under the float.
+    const deep = state.tide - this.deps.world.heightAt(this.stand.position.x + Math.sin(this.stand.yaw) * 14, this.stand.position.z + Math.cos(this.stand.yaw) * 14);
+    return deep > 1.6 && state.lit >= 1 && state.storm < 0.6 && !state.player.riding && state.player.gesture === 'none' ? 'Fish off the rocks' : null;
   }
 
   use(): void {
@@ -621,11 +651,18 @@ class Angler implements Sport {
       const yaw = stand.yaw + this.aim + this.round * 0.75;
       const fight = this.phase === 'fight' ? 1 : 0;
       // Further round to the side in a fight, where the bend in the rod can be seen.
-      const r = (tall ? 4.3 : 3.5) - fight * (tall ? 0.2 : 0.7);
+      let r = (tall ? 4.3 : 3.5) - fight * (tall ? 0.2 : 0.7);
       const off = tall ? 0.55 + fight * 0.75 : 1.05 + fight * 0.8;
-      // Behind her, over the right shoulder.
-      a.set(x - Math.sin(yaw) * r - Math.cos(yaw) * off, y + 2.25 - fight * 0.35, z - Math.cos(yaw) * r + Math.sin(yaw) * off);
-      a.y = Math.max(a.y, this.deps.world.heightAt(a.x, a.z) + 0.7);
+      // Behind her, over the right shoulder, and closer in where the land rises at her back.
+      const high = y + 2.25 - fight * 0.35;
+      for (; ; r -= 0.35) {
+        a.set(x - Math.sin(yaw) * r - Math.cos(yaw) * off, high, z - Math.cos(yaw) * r + Math.sin(yaw) * off);
+        const ground = this.deps.world.heightAt(a.x, a.z) + 0.55;
+        if (ground < high || r < 2.2) {
+          a.y = Math.max(high, ground);
+          break;
+        }
+      }
       const d = tall ? 13 : 11;
       b.set(x + Math.sin(yaw) * d, lerp(y, this.deps.state.tide, 0.7) + (tall ? -0.6 : 0.5), z + Math.cos(yaw) * d);
       if (this.phase === 'bite' || fight) fov -= 4;

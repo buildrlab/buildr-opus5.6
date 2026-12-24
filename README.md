@@ -46,6 +46,7 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Run the sheepdog trial.** Send Bosun out round the sheep with A or D, walk him up with W and lie him down with S. Two gates, then the pen, for a score out of 100.
 - **Hear the session.** Once every light is lit, five musicians play outside the pub in the evenings. Sit on the bench as long as you like. The title goes straight there too.
 - **Go inside O'Malley's.** The door is always open, and there's a button for it on the title screen. Inside there's a fire, a map of the island you're on, and the five keepers on the wall. Finish the story and the band moves in.
+- **Wear your county.** Pick any of the 32 counties' colours for her coat and scarf from the menu. Three more are earned.
 - **Beat the marks.** A slate in O'Malley's holds seven old marks: one for each keeper (frees, hurling, the race, the trial and the bodhrán), the postman's best on the road, and his wife Nell's on the half-door. Beat them all and the cup is yours.
 - **Fish off the rocks.** Cast into the sunset, wait for the float to go under, and strike. Let the fish run, wind when it rests, and lean the rod against it. Seven kinds, and one old salmon nobody has landed.
 - **Dance on the half-door.** By lantern light, in time with the band: the arrow keys are left, right, up and stamp.

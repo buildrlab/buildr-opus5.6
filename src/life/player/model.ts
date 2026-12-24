@@ -4,7 +4,7 @@ import { EYE, makeLids } from './eyes';
 import { Rig, clamp, smooth, type BoneDef } from '../rig';
 import { mirror, sculpt, smoothWeights, toGeometry, type Prim, type V3 } from '../sculpt';
 import { Cloth } from '../cloth';
-import { SCARF, cutMarks, scarfShape, tailor } from './dress';
+import { SCARF, cutMarks, scarfShape, tailor, trimmed } from './dress';
 import { growHair, type Hair } from './hair';
 
 /** The keeper: about 1.7 m, hooded oilskin, cape, sea boots. Faces +Z, left is +X. */
@@ -187,6 +187,7 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   for (const e of [1, -1] as const) put(e > 0 ? 'handL' : 'handR', makeFingers(keep, skinM, e), 0, 0, 0);
   // Turned-back cuffs, open at the end so that the wrist goes up inside
   const cloth = std(new THREE.Color().setRGB(0.045, 0.12, 0.14), 0.88, { side: THREE.DoubleSide });
+  trimmed(cloth);
   const turned = [
     [0.05, -0.03],
     [0.0585, -0.026],
