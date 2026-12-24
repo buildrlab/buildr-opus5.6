@@ -2,62 +2,98 @@
 (() => {
   const k = window.__sk;
   const { state, world, game, input, ui } = k;
-  const points = [];
-  const links = [];
-  for (const path of world.sites.paths) {
-    let before = -1;
-    for (const p of path.points) {
-      points.push(p);
-      links.push([]);
-      const i = points.length - 1;
-      if (before >= 0) {
-        links[i].push(before);
-        links[before].push(i);
-      }
-      before = i;
-    }
-  }
   const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-  for (let i = 0; i < points.length; i++) {
-    for (let j = 0; j < i; j++) {
-      if (flat(points[i], points[j]) < 7 && Math.abs(points[i].y - points[j].y) < flat(points[i], points[j]) * 0.5) {
-        links[i].push(j);
-        links[j].push(i);
+
+  // A walking map of the whole island, 4 m to a square: where can a person get to on foot?
+  const CELL = 4;
+  const N = 330;
+  const HALF = (N * CELL) / 2;
+  const heights = new Float32Array(N * N);
+  const blocked = new Uint8Array(N * N);
+  const centre = (i) => -HALF + (i + 0.5) * CELL;
+  const cell = (v) => Math.max(0, Math.min(N - 1, Math.floor((v + HALF) / CELL)));
+  for (let j = 0; j < N; j++) {
+    for (let i = 0; i < N; i++) {
+      const x = centre(i);
+      const z = centre(j);
+      heights[j * N + i] = world.heightAt(x, z);
+      const y = heights[j * N + i];
+      for (const [dx, dz] of [[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]]) {
+        if (game.colliders.blocks(x + dx, y + 0.8, z + dz, 0.3)) blocked[j * N + i] = 1;
       }
     }
   }
-  // Points the player failed to walk to are tried again only once everything nearer has failed too.
-  const shunned = new Map();
-  const far = (p, i) => flat(p, points[i]) + (shunned.get(i) ?? 0);
-  const nearest = (p) => points.reduce((b, _, i) => (far(p, i) < far(p, b) ? i : b), 0);
+  const onPath = new Uint8Array(N * N);
+  for (const path of world.sites.paths) for (const p of path.points) onPath[cell(p.z) * N + cell(p.x)] = 1;
 
   function route(from, to) {
-    const a = nearest(from);
-    const b = nearest(to);
-    const cost = new Array(points.length).fill(Infinity);
-    const prev = new Array(points.length).fill(-1);
-    const open = new Set([a]);
+    const a = cell(from.z) * N + cell(from.x);
+    const b = cell(to.z) * N + cell(to.x);
+    const cost = new Float32Array(N * N).fill(Infinity);
+    const prev = new Int32Array(N * N).fill(-1);
+    const heap = [[0, a]];
     cost[a] = 0;
-    while (open.size) {
-      let i = -1;
-      for (const j of open) if (i < 0 || cost[j] < cost[i]) i = j;
-      open.delete(i);
-      if (i === b) break;
-      for (const j of links[i]) {
-        const c = cost[i] + flat(points[i], points[j]) + 0.01;
-        if (c < cost[j]) {
-          cost[j] = c;
-          prev[j] = i;
-          open.add(j);
+    const push = (item) => {
+      let i = heap.push(item) - 1;
+      while (i > 0) {
+        const up = (i - 1) >> 1;
+        if (heap[up][0] <= heap[i][0]) break;
+        [heap[up], heap[i]] = [heap[i], heap[up]];
+        i = up;
+      }
+    };
+    const pop = () => {
+      const top = heap[0];
+      const end = heap.pop();
+      if (heap.length) {
+        heap[0] = end;
+        for (let i = 0; ;) {
+          let c = i * 2 + 1;
+          if (c >= heap.length) break;
+          if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c += 1;
+          if (heap[c][0] >= heap[i][0]) break;
+          [heap[c], heap[i]] = [heap[i], heap[c]];
+          i = c;
+        }
+      }
+      return top;
+    };
+    while (heap.length) {
+      const [c, k] = pop();
+      if (k === b) break;
+      if (c > cost[k]) continue;
+      const i = k % N;
+      const j = (k - i) / N;
+      for (let dj = -1; dj <= 1; dj++) {
+        for (let di = -1; di <= 1; di++) {
+          if (!di && !dj) continue;
+          const x = i + di;
+          const z = j + dj;
+          if (x < 0 || z < 0 || x >= N || z >= N) continue;
+          const n = z * N + x;
+          const run = Math.hypot(di, dj) * CELL;
+          const slope = (heights[n] - heights[k]) / run;
+          if (slope > 0.72 || slope < -1.1 || (blocked[n] && n !== b) || heights[n] < state.tide - 0.9) continue;
+          const next = c + run * (onPath[n] ? 0.6 : 1 + Math.abs(slope) * 2 + (shunned.get(n) ?? 0));
+          if (next < cost[n]) {
+            cost[n] = next;
+            prev[n] = k;
+            push([next, n]);
+          }
         }
       }
     }
+    if (cost[b] === Infinity) window.__noWay = `${Math.round(from.x)},${Math.round(from.z)} to ${Math.round(to.x)},${Math.round(to.z)}`;
     const out = [];
-    for (let i = b; i >= 0; i = prev[i]) out.unshift(points[i]);
+    for (let k = b; k >= 0; k = prev[k]) out.unshift({ x: centre(k % N), z: centre(Math.floor(k / N)) });
+    out.shift();
+    out.pop();
     out.push(to);
     return out;
   }
 
+  /** Squares the player failed to cross cost more the next time. */
+  const shunned = new Map();
   const script = { x: 0, y: 0, run: false, jumpHeld: false, shield: false };
   input.script = script;
   let plan = [];
@@ -163,8 +199,10 @@
       input.press('jump');
       script.x = Math.sin(state.time) > 0 ? 0.8 : -0.8;
       if (stuck > 4) {
-        const i = points.indexOf(plan[0]);
-        for (let j = 0; j < points.length; j++) if (i >= 0 && flat(points[i], points[j]) < 14) shunned.set(j, (shunned.get(j) ?? 0) + 40);
+        for (const dj of [-1, 0, 1]) for (const di of [-1, 0, 1]) {
+          const n = (cell(p.position.z) + dj) * N + cell(p.position.x) + di;
+          shunned.set(n, (shunned.get(n) ?? 0) + 6);
+        }
         planFor = null;
         stuck = 0;
       }

@@ -1,0 +1,518 @@
+import * as THREE from 'three';
+import { Rig, clamp, smooth, type BoneDef } from '../rig';
+import { mirror, sculpt, smoothWeights, toGeometry, type Prim, type V3 } from '../sculpt';
+import { Cloth } from '../cloth';
+
+/** The keeper: about 1.7 m, hooded oilskin, cape, sea boots. Faces +Z, left is +X. */
+const side = (L: 1 | -1): BoneDef[] => {
+  const s = L > 0 ? 'L' : 'R';
+  return [
+    { name: 'arm' + s, parent: 'chest', at: [0.172 * L, 1.352, -0.005] },
+    { name: 'elbow' + s, parent: 'arm' + s, at: [0.292 * L, 1.119, -0.02] },
+    { name: 'hand' + s, parent: 'elbow' + s, at: [0.385 * L, 0.892, 0.012] },
+    { name: 'thigh' + s, parent: 'hips', at: [0.093 * L, 0.885, 0] },
+    { name: 'knee' + s, parent: 'thigh' + s, at: [0.098 * L, 0.48, 0.015] },
+    { name: 'ankle' + s, parent: 'knee' + s, at: [0.098 * L, 0.095, -0.025] },
+    { name: 'toe' + s, parent: 'ankle' + s, at: [0.102 * L, 0.035, 0.095] },
+  ];
+};
+export const KEEPER_BONES: BoneDef[] = [
+  { name: 'hips', parent: null, at: [0, 0.93, 0] },
+  { name: 'spine', parent: 'hips', at: [0, 1.06, -0.005] },
+  { name: 'chest', parent: 'spine', at: [0, 1.22, -0.005] },
+  { name: 'neck', parent: 'chest', at: [0, 1.425, -0.01] },
+  { name: 'head', parent: 'neck', at: [0, 1.49, 0.005] },
+  ...side(1),
+  ...side(-1),
+];
+
+const OIL = new THREE.Color(0xe0a018);
+const OIL_DARK = new THREE.Color(0xb87a12);
+const BOOT = new THREE.Color(0x20302c);
+const BOOT_TOP = new THREE.Color(0xc9bfa4);
+const TROUSER = new THREE.Color(0x2b3a4c);
+const SKIN = new THREE.Color(0xd9a07c);
+const KNIT = new THREE.Color(0xe6dcc4);
+const LEATHER = new THREE.Color(0x6b4024);
+
+export const CAPE = { cols: 25, rows: 10 };
+export const SKIRT = { cols: 24, rows: 8 };
+
+export interface KeeperModel {
+  rig: Rig;
+  root: THREE.Group;
+  /** Hanging cloth, in world space. */
+  loose: THREE.Group;
+  cape: Cloth;
+  skirt: Cloth;
+  capeRest: Float32Array;
+  skirtRest: Float32Array;
+  lantern: THREE.Group;
+  flame: THREE.Mesh;
+  halo: THREE.Mesh;
+  satchel: THREE.Group;
+  /** Where the dog sits when he rides. */
+  seat: THREE.Object3D;
+  wing: THREE.Group;
+  wingCloth: THREE.Mesh;
+  page: THREE.Mesh;
+  coat: THREE.MeshStandardMaterial;
+  dispose(): void;
+}
+
+export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
+  const rig = new Rig(KEEPER_BONES);
+  const id = (n: string) => rig.id(n);
+  const prims: Prim[] = [];
+  const tags: string[] = [];
+  const add = (tag: string, bone: string, a: V3, b: V3, ra: number, rb: number, k = 0.03, extra: Partial<Prim> = {}) => {
+    prims.push({ bone: id(bone), a, b, ra, rb, k, ...extra });
+    tags.push(tag);
+  };
+  const pair = (tag: string, bone: string, a: V3, b: V3, ra: number, rb: number, k = 0.03, extra: Partial<Prim> = {}) => {
+    const p: Prim = { bone: id(bone + 'L'), a, b, ra, rb, k, ...extra };
+    prims.push(p, mirror(p, id(bone + 'R')));
+    tags.push(tag, tag);
+  };
+  const flat = { squash: [{ n: [0, 0, 1] as V3, s: 0.72 }], soft: 0.05 };
+  add('coat', 'hips', [0, 0.93, -0.005], [0, 0.98, -0.005], 0.158, 0.15, 0.04, flat);
+  add('coat', 'spine', [0, 1.05, -0.005], [0, 1.15, -0.005], 0.147, 0.158, 0.06, flat);
+  add('coat', 'chest', [0, 1.22, -0.01], [0, 1.31, -0.01], 0.168, 0.158, 0.06, flat);
+  add('coat', 'chest', [0.08, 1.36, -0.012], [-0.08, 1.36, -0.012], 0.078, 0.078, 0.06, { soft: 0.03 });
+  add('scarf', 'neck', [0, 1.405, 0], [0, 1.45, 0.006], 0.092, 0.082, 0.02, { soft: 0.03 });
+  // Hood, opening forward, with a soft point behind
+  add('hood', 'head', [0, 1.592, -0.01], [0, 1.6, 0.008], 0.138, 0.13, 0.02);
+  add('hood', 'head', [0, 1.52, -0.02], [0, 1.55, -0.01], 0.118, 0.128, 0.04);
+  add('hood', 'head', [0, 1.64, -0.08], [0, 1.628, -0.165], 0.082, 0.022, 0.05);
+  add('hood', 'head', [0, 1.68, 0.045], [0, 1.672, 0.095], 0.06, 0.032, 0.06, { squash: [{ n: [1, 0, 0], s: 1.5 }] });
+  add('face', 'head', [0, 1.57, 0.118], [0, 1.585, 0.118], 0.086, 0.09, 0.025, { cut: true });
+  // Arms: roomy sleeves, turned cuffs
+  pair('coat', 'arm', [0.158, 1.352, -0.005], [0.287, 1.128, -0.018], 0.072, 0.059, 0.05, { soft: 0.025 });
+  pair('coat', 'elbow', [0.292, 1.119, -0.02], [0.371, 0.927, 0.008], 0.059, 0.054, 0.03, { soft: 0.02 });
+  pair('cuff', 'elbow', [0.3665, 0.938, 0.007], [0.378, 0.911, 0.01], 0.061, 0.0615, 0.008);
+  pair('skin', 'hand', [0.383, 0.897, 0.012], [0.4, 0.852, 0.022], 0.036, 0.034, 0.01, { squash: [{ n: [0.92, 0.38, 0], s: 0.7 }] });
+  pair('skin', 'hand', [0.385, 0.88, 0.034], [0.388, 0.846, 0.058], 0.0165, 0.014, 0.012);
+  // Legs
+  pair('leg', 'thigh', [0.088, 0.87, 0], [0.097, 0.5, 0.012], 0.093, 0.068, 0.02, { soft: 0.025 });
+  pair('leg', 'knee', [0.098, 0.48, 0.013], [0.098, 0.4, 0.004], 0.067, 0.064, 0.03, { soft: 0.02 });
+  pair('bootTop', 'knee', [0.098, 0.405, 0.002], [0.098, 0.372, 0], 0.0755, 0.0755, 0.006);
+  pair('boot', 'knee', [0.098, 0.37, -0.002], [0.098, 0.13, -0.02], 0.07, 0.054, 0.012);
+  pair('boot', 'ankle', [0.098, 0.085, -0.032], [0.1, 0.055, 0.06], 0.056, 0.05, 0.03);
+  pair('boot', 'toe', [0.101, 0.05, 0.085], [0.103, 0.045, 0.13], 0.05, 0.044, 0.02, { squash: [{ n: [0, 1, 0], s: 0.85 }] });
+  // Satchel strap goes across the chest
+  add('strap', 'chest', [-0.115, 1.385, 0.028], [0.01, 1.24, 0.108], 0.019, 0.019, 0.006, { soft: 0.05 });
+  add('strap', 'spine', [0.01, 1.24, 0.108], [0.135, 1.05, 0.062], 0.019, 0.019, 0.006, { soft: 0.05 });
+  add('belt', 'hips', [0, 1.005, -0.005], [0, 1.02, -0.005], 0.158, 0.158, 0.006, { squash: [{ n: [0, 0, 1], s: 0.74 }] });
+
+  const cell = quality === 'high' ? 0.0135 : quality === 'medium' ? 0.0165 : 0.023;
+  const s = sculpt(
+    prims,
+    {
+      x: { from: -0.47, to: 0.47, cell: () => cell },
+      y: { from: -0.02, to: 1.78, cell: () => cell },
+      z: { from: -0.24, to: 0.22, cell: () => cell },
+    },
+    rig.parent,
+    1,
+  );
+  smoothWeights(s, rig.bones.length, 2);
+  const geo = toGeometry(s);
+  paint(geo, prims, tags);
+  const trash: { dispose(): void }[] = [geo];
+  const keep = <T extends { dispose(): void }>(t: T) => (trash.push(t), t);
+
+  const coat = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }));
+  const root = new THREE.Group();
+  root.name = 'keeper';
+  root.add(rig.bones[0]);
+  const mesh = new THREE.SkinnedMesh(geo, coat);
+  mesh.frustumCulled = false;
+  mesh.castShadow = mesh.receiveShadow = quality !== 'low';
+  mesh.bind(rig.skeleton, new THREE.Matrix4());
+  root.add(mesh);
+
+  const std = (color: THREE.ColorRepresentation, roughness = 0.8, extra = {}) =>
+    keep(new THREE.MeshStandardMaterial({ color, roughness, ...extra }));
+  const put = (parent: string, m: THREE.Object3D, x: number, y: number, z: number) => {
+    const r = rig.rest[id(parent)];
+    m.position.set(x - r.x, y - r.y, z - r.z);
+    rig.get(parent).add(m);
+    m.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) o.castShadow = quality !== 'low';
+    });
+    return m;
+  };
+  // Face in the hood: simple, warm, mostly shadow
+  const face = new THREE.Group();
+  const skinM = std(SKIN, 0.7);
+  const fg = keep(new THREE.SphereGeometry(0.092, 20, 16));
+  fg.scale(0.94, 1.1, 0.92);
+  face.add(new THREE.Mesh(fg, skinM));
+  const nose = new THREE.Mesh(keep(new THREE.SphereGeometry(0.016, 10, 8)), skinM);
+  nose.position.set(0, -0.006, 0.088);
+  face.add(nose);
+  const dark = std(0x1a1410, 0.4);
+  const eg = keep(new THREE.SphereGeometry(0.0092, 10, 8));
+  for (const e of [1, -1]) {
+    const eye = new THREE.Mesh(eg, dark);
+    eye.position.set(0.031 * e, 0.012, 0.0775);
+    face.add(eye);
+  }
+  const fr = keep(new THREE.SphereGeometry(0.098, 18, 8, 0, Math.PI * 2, 0, 1.05));
+  fr.scale(0.98, 1.08, 0.98);
+  const hair = new THREE.Mesh(fr, std(0x4a2a18, 0.9));
+  hair.rotation.x = -0.18;
+  face.add(hair);
+  put('head', face, 0, 1.575, 0.028);
+
+  // Hanging cloth
+  const capeRest = capeShape();
+  const skirtRest = skirtShape();
+  const cape = new Cloth(CAPE.cols, CAPE.rows, false, capeRest);
+  const skirt = new Cloth(SKIRT.cols, SKIRT.rows, true, skirtRest);
+  clothColours(cape, OIL, OIL_DARK, true);
+  clothColours(skirt, OIL, OIL_DARK, false);
+  const clothMat = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }));
+  const loose = new THREE.Group();
+  for (const c of [skirt, cape]) {
+    const m = new THREE.Mesh(c.geometry, clothMat);
+    m.frustumCulled = false;
+    m.castShadow = m.receiveShadow = quality !== 'low';
+    loose.add(m);
+    trash.push(c.geometry);
+  }
+
+  // Satchel on the left hip, slung towards the back
+  const satchel = new THREE.Group();
+  const leather = std(LEATHER, 0.75);
+  const sg = keep(roundedBox(0.2, 0.17, 0.085, 0.03));
+  satchel.add(new THREE.Mesh(sg, leather));
+  const flap = new THREE.Mesh(keep(roundedBox(0.208, 0.095, 0.095, 0.03)), std(0x7d4d2c, 0.7));
+  flap.position.set(0, 0.045, 0);
+  satchel.add(flap);
+  const buckle = new THREE.Mesh(keep(roundedBox(0.026, 0.034, 0.012, 0.005)), std(0xd7a84a, 0.3, { metalness: 0.7 }));
+  buckle.position.set(0, 0.002, 0.05);
+  satchel.add(buckle);
+  satchel.rotation.set(0, 1.95, 0);
+  put('hips', satchel, 0.175, 0.9, -0.07);
+  const seat = new THREE.Object3D();
+  put('spine', seat, 0.03, 1.2, -0.2);
+
+  // Lantern
+  const lantern = new THREE.Group();
+  const brass = std(0xb98a3c, 0.35, { metalness: 0.65 });
+  const ring = new THREE.Mesh(keep(new THREE.TorusGeometry(0.036, 0.0045, 6, 18)), brass);
+  ring.position.y = -0.036;
+  lantern.add(ring);
+  const cap = new THREE.Mesh(keep(new THREE.ConeGeometry(0.062, 0.05, 8)), brass);
+  cap.position.y = -0.092;
+  lantern.add(cap);
+  const foot = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.056, 0.064, 0.026, 8)), brass);
+  foot.position.y = -0.247;
+  lantern.add(foot);
+  const pg = keep(new THREE.CylinderGeometry(0.0045, 0.0045, 0.125, 5));
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const post = new THREE.Mesh(pg, brass);
+    post.position.set(Math.sin(a) * 0.052, -0.175, Math.cos(a) * 0.052);
+    lantern.add(post);
+  }
+  const glass = new THREE.Mesh(
+    keep(new THREE.CylinderGeometry(0.044, 0.044, 0.12, 12, 1, true)),
+    std(0xbfd8d8, 0.1, { transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  glass.position.y = -0.175;
+  lantern.add(glass);
+  const fm = keep(new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 2.6, 0.7) }));
+  const flg = keep(new THREE.SphereGeometry(0.019, 10, 10));
+  const fp = flg.attributes.position;
+  for (let i = 0; i < fp.count; i++) {
+    const y = fp.getY(i) / 0.019;
+    const t = y > 0 ? 1 - y * 0.75 : 1;
+    fp.setXYZ(i, fp.getX(i) * t, y > 0 ? y * 0.05 : y * 0.018, fp.getZ(i) * t);
+  }
+  const flame = new THREE.Mesh(flg, fm);
+  flame.position.y = -0.2;
+  lantern.add(flame);
+  const halo = new THREE.Mesh(keep(new THREE.PlaneGeometry(1, 1)), keep(haloMaterial()));
+  halo.position.y = -0.18;
+  halo.renderOrder = 5;
+  lantern.add(halo);
+  root.add(lantern);
+
+  const { wing, cloth: wingCloth } = buildWing(keep);
+  wing.visible = false;
+  root.add(wing);
+
+  const page = new THREE.Mesh(keep(new THREE.PlaneGeometry(0.19, 0.25, 4, 4)), std(0xeadcb8, 0.9, { side: THREE.DoubleSide }));
+  const pp = page.geometry.attributes.position;
+  for (let i = 0; i < pp.count; i++) pp.setZ(i, 0.012 * Math.sin(pp.getX(i) * 14 + pp.getY(i) * 6));
+  page.geometry.computeVertexNormals();
+  page.visible = false;
+  root.add(page);
+
+  return {
+    rig,
+    root,
+    loose,
+    cape,
+    skirt,
+    capeRest,
+    skirtRest,
+    lantern,
+    flame,
+    halo,
+    satchel,
+    seat,
+    wing,
+    wingCloth,
+    page,
+    coat,
+    dispose() {
+      for (const t of trash) t.dispose();
+      rig.skeleton.dispose();
+    },
+  };
+}
+
+function paint(geo: THREE.BufferGeometry, prims: Prim[], tags: string[]) {
+  const p = geo.attributes.position;
+  const n = geo.attributes.normal;
+  const c = new Float32Array(p.count * 3);
+  const col = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const y = p.getY(i);
+    const z = p.getZ(i);
+    let best = 9;
+    let tag = '';
+    for (let j = 0; j < prims.length; j++) {
+      const q = prims[j];
+      const reachR = Math.max(q.ra, q.rb) * 1.6 + 0.05;
+      if (y > Math.max(q.a[1], q.b[1]) + reachR || y < Math.min(q.a[1], q.b[1]) - reachR) continue;
+      const d = Math.abs(dist(q, x, y, z));
+      if (q.cut ? d < 0.004 && best > 0 : d < best) {
+        best = q.cut ? 0 : d;
+        tag = tags[j];
+      }
+    }
+    switch (tag) {
+      case 'cuff':
+      case 'belt':
+        col.copy(OIL_DARK);
+        break;
+      case 'boot':
+        col.copy(BOOT);
+        if (y < 0.022) col.multiplyScalar(0.5);
+        break;
+      case 'bootTop':
+        col.copy(BOOT_TOP);
+        break;
+      case 'leg':
+        col.copy(TROUSER);
+        break;
+      case 'skin':
+        col.copy(SKIN);
+        break;
+      case 'scarf':
+        col.copy(KNIT).multiplyScalar(0.88 + 0.12 * Math.sin(y * 420));
+        break;
+      case 'strap':
+        col.copy(LEATHER);
+        break;
+      case 'face':
+        col.copy(OIL_DARK).multiplyScalar(0.45);
+        break;
+      default:
+        col.copy(OIL);
+        // a seam down the middle of the hood and back
+        if (z < 0 && Math.abs(x) < 0.0065) col.multiplyScalar(0.72);
+    }
+    // hand-painted shading: darker underneath and in the folds
+    col.multiplyScalar(0.86 + 0.14 * clamp(n.getY(i) * 0.6 + 0.6));
+    col.toArray(c, i * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
+}
+function dist(q: Prim, x: number, y: number, z: number) {
+  const bx = q.b[0] - q.a[0];
+  const by = q.b[1] - q.a[1];
+  const bz = q.b[2] - q.a[2];
+  let px = x - q.a[0];
+  let py = y - q.a[1];
+  let pz = z - q.a[2];
+  if (q.squash)
+    for (const s of q.squash) {
+      const d = (px * s.n[0] + py * s.n[1] + pz * s.n[2]) * (1 / s.s - 1);
+      px += s.n[0] * d;
+      py += s.n[1] * d;
+      pz += s.n[2] * d;
+    }
+  const bb = bx * bx + by * by + bz * bz;
+  const t = bb > 0 ? clamp((px * bx + py * by + pz * bz) / bb) : 0;
+  return Math.hypot(px - bx * t, py - by * t, pz - bz * t) - (q.ra + (q.rb - q.ra) * t);
+}
+
+/** Shoulder cape: open at the front, longest down the back. Rest shape around the resting body. */
+function capeShape(): Float32Array {
+  const { cols, rows } = CAPE;
+  const out = new Float32Array(cols * rows * 3);
+  for (let r = 0; r < rows; r++) {
+    const t = r / (rows - 1);
+    for (let c = 0; c < cols; c++) {
+      const s = (c / (cols - 1)) * 2 - 1;
+      const a = Math.PI + s * 2.45; // 180 degrees is straight behind
+      const back = 0.5 + 0.5 * Math.cos(s * 2.45);
+      const long = 0.36 + 0.3 * back;
+      const k = Math.pow(t, 0.72);
+      const wide = 0.1 + 0.168 * Math.min(1, k * 1.6) + 0.05 * t;
+      const deep = 0.1 + 0.075 * Math.min(1, k * 1.6) + 0.07 * t * back;
+      const i = (r * cols + c) * 3;
+      out[i] = Math.sin(a) * wide;
+      out[i + 1] = 1.452 - t * long - 0.035 * Math.min(1, t * 4);
+      out[i + 2] = Math.cos(a) * deep - 0.012;
+    }
+  }
+  return out;
+}
+/** Coat skirts from the belt to the knee. */
+function skirtShape(): Float32Array {
+  const { cols, rows } = SKIRT;
+  const out = new Float32Array(cols * rows * 3);
+  for (let r = 0; r < rows; r++) {
+    const t = r / (rows - 1);
+    for (let c = 0; c < cols; c++) {
+      const a = (c / cols) * Math.PI * 2;
+      const pleat = 1 + 0.045 * t * Math.sin(a * 8);
+      const i = (r * cols + c) * 3;
+      out[i] = Math.sin(a) * (0.16 + 0.088 * t) * pleat;
+      out[i + 1] = 1.02 - t * 0.48;
+      out[i + 2] = Math.cos(a) * (0.12 + 0.105 * t) * pleat - 0.005;
+    }
+  }
+  return out;
+}
+function clothColours(c: Cloth, base: THREE.Color, dark: THREE.Color, cape: boolean) {
+  const col = new Float32Array(c.cols * c.rows * 3);
+  const k = new THREE.Color();
+  for (let r = 0; r < c.rows; r++)
+    for (let i = 0; i < c.cols; i++) {
+      const t = r / (c.rows - 1);
+      k.copy(base).lerp(dark, smooth(0.72, 1, t) * 0.55 + (cape ? 0.08 : 0.22));
+      if (r === c.rows - 1) k.copy(dark).multiplyScalar(0.8);
+      // a mended patch
+      if (cape && r >= 5 && r <= 7 && i >= 14 && i <= 16) k.setHex(0x8b6a3a);
+      if (!cape && (i === 0 || i === 1)) k.multiplyScalar(0.85);
+      k.toArray(col, (r * c.cols + i) * 3);
+    }
+  c.geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
+}
+
+function roundedBox(w: number, h: number, d: number, r: number): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(w, h, d, 6, 6, 4);
+  const p = g.attributes.position;
+  const v = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    c.set(clamp(v.x, -w / 2 + r, w / 2 - r), clamp(v.y, -h / 2 + r, h / 2 - r), clamp(v.z, -d / 2 + r, d / 2 - r));
+    v.sub(c);
+    if (v.lengthSq() > 0) v.setLength(r);
+    v.add(c);
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+function haloMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { uGlow: { value: 1 } },
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexShader: `varying vec2 vUv; uniform float uGlow;
+      void main(){ vUv = uv * 2.0 - 1.0;
+        vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        c.xy += vUv * 0.62 * (0.6 + 0.4 * uGlow); c.z += 0.1;
+        gl_Position = projectionMatrix * c; }`,
+    fragmentShader: `varying vec2 vUv; uniform float uGlow;
+      void main(){ float d = length(vUv); float g = pow(max(0.0, 1.0 - d), 3.0) * 0.55 + exp(-d * d * 60.0) * 0.8;
+        gl_FragColor = vec4(vec3(1.0, 0.52, 0.16) * g * uGlow, 1.0); }`,
+  });
+}
+
+/** A sail patched from old canvas on driftwood spars: about 3.6 m from tip to tip. */
+function buildWing(keep: <T extends { dispose(): void }>(t: T) => T) {
+  const wing = new THREE.Group();
+  const C = 24;
+  const R = 9;
+  const pos: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  const k = new THREE.Color();
+  const patches = [0xe9dcc0, 0xdccaa4, 0xe4d2ae, 0xc9543a, 0xefe6d2, 0x5f8391];
+  for (let r = 0; r <= R; r++)
+    for (let c = 0; c <= C; c++) {
+      const s = (c / C) * 2 - 1;
+      const t = r / R;
+      const [x, y, z] = wingPoint(s, t, 1);
+      pos.push(x, y, z);
+      const pc = Math.floor(((c / C) * 7.99 + (t > 0.55 ? 3 : 0)) % 6);
+      k.setHex(patches[[0, 1, 4, 2, 0, 3][pc]] ?? patches[0]);
+      if (Math.abs(s) > 0.78 && t > 0.5) k.setHex(patches[5]);
+      const seam = Math.abs(((c / C) * 8) % 1) < 0.08 ? 0.8 : 1;
+      k.multiplyScalar(seam * (0.92 + 0.08 * Math.sin(r * 3 + c)));
+      col.push(k.r, k.g, k.b);
+    }
+  for (let r = 0; r < R; r++)
+    for (let c = 0; c < C; c++) {
+      const a = r * (C + 1) + c;
+      idx.push(a, a + C + 1, a + 1, a + 1, a + C + 1, a + C + 2);
+    }
+  const g = keep(new THREE.BufferGeometry());
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const m = keep(
+    new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.95,
+      side: THREE.DoubleSide,
+      emissive: 0x3a2c18,
+      emissiveIntensity: 0.35,
+    }),
+  );
+  const cloth = new THREE.Mesh(g, m);
+  cloth.castShadow = true;
+  wing.add(cloth);
+  const wood = keep(new THREE.MeshStandardMaterial({ color: 0x7a5a3a, roughness: 0.9 }));
+  const spar = (a: V3, b: V3, r: number) => {
+    const A = new THREE.Vector3(...a);
+    const B = new THREE.Vector3(...b);
+    const o = new THREE.Mesh(keep(new THREE.CylinderGeometry(r * 0.7, r, A.distanceTo(B), 6)), wood);
+    o.position.copy(A).add(B).multiplyScalar(0.5);
+    o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.sub(A).normalize());
+    wing.add(o);
+  };
+  const nose = wingPoint(0, 0, 0);
+  const lt = wingPoint(1, 0, 0);
+  const rt = wingPoint(-1, 0, 0);
+  spar(nose, lt, 0.017);
+  spar(nose, rt, 0.017);
+  spar(nose, wingPoint(0, 1, 0), 0.018);
+  // control bar and its uprights
+  spar([0.32, -0.62, 0.16], [-0.32, -0.62, 0.16], 0.015);
+  spar([0.32, -0.62, 0.16], [0.02, 0.0, 0.05], 0.011);
+  spar([-0.32, -0.62, 0.16], [-0.02, 0.0, 0.05], 0.011);
+  return { wing, cloth };
+}
+/** s: -1..1 tip to tip, t: 0 leading edge .. 1 trailing edge, b: how full of wind. */
+export function wingPoint(s: number, t: number, b: number): V3 {
+  const a = Math.abs(s);
+  const lead = 0.72 - a * 0.95;
+  const chord = 1.35 * (1 - a * 0.72) - 0.16 * Math.sin(a * Math.PI * 3) * (1 - a);
+  const billow = b * 0.24 * Math.sin(Math.PI * Math.min(1, a * 1.02)) * Math.sin(Math.PI * Math.pow(t, 0.7)) * (1 - 0.3 * a);
+  return [s * 1.8, 0.02 + a * a * 0.2 + billow - t * 0.05, lead - chord * t];
+}

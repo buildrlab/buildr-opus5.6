@@ -174,7 +174,7 @@ export class Post {
   /** Pixels drawn per screen pixel; moved up and down to hold the frame rate. */
   scale = 1;
   readonly grade: Grade = {
-    exposure: 1, saturation: 1.08, contrast: 0.25,
+    exposure: 1.7, saturation: 1.08, contrast: 0.25,
     shadows: new THREE.Color(0.47, 0.5, 0.53), highlights: new THREE.Color(0.52, 0.5, 0.48),
   };
 

@@ -702,7 +702,7 @@ export class Game {
       const a = this.aim ?? { yaw, pitch };
       const s = Math.sin(a.yaw);
       const c = Math.cos(a.yaw);
-      position.set(lamp.x - s * 8.5, lamp.y + 3.1, lamp.z - c * 8.5);
+      position.set(lamp.x - s * 10.5, lamp.y + 4.6, lamp.z - c * 10.5);
       target.set(lamp.x + s * 30, lamp.y + 2 + Math.sin(a.pitch) * 24, lamp.z + c * 30);
       return 58;
     });
@@ -1101,6 +1101,8 @@ export class Game {
 
     this.ctx.events.emit('finale:sunrise', {});
     this.life.command({ do: 'howl' });
+    let home = 0;
+    this.director.run(tween(80, this.clock, () => (home += this.clock.dt)));
     const sun = () => this.world.sky.sunDirection;
     this.camera.play((time, position, target) => {
       const k = smooth(time / 24);
@@ -1118,9 +1120,27 @@ export class Game {
     );
     yield 3;
     yield* this.speak('sunrise');
-    yield 1;
+    // The full tune plays out over the island waking up.
+    const strand = this.site('strand').lamp;
+    const { landing } = this.world.sites;
+    this.camera.play((time, position, target) => {
+      const k = smooth(time / 13);
+      position.lerpVectors(lamp, strand, lerp(0.42, 0.86, k)).setY(lerp(lamp.y - 20, strand.y + 11, k));
+      target.copy(landing.position).setY(lerp(20, 4, k));
+      return 60;
+    });
+    yield () => home > 40;
+    this.camera.play((time, position, target) => {
+      const a = p.yaw;
+      const r = lerp(9, 5.2, smooth(time / 26));
+      position.set(p.position.x - Math.sin(a + 0.5) * r, p.position.y + 2.1, p.position.z - Math.cos(a + 0.5) * r);
+      target.set(p.position.x + Math.sin(a) * 6, p.position.y + 1.3, p.position.z + Math.cos(a) * 6);
+      return 50;
+    });
+    yield () => home > 49;
     yield* this.speak('after');
-    yield 0.6;
+    // Far off, very small, somebody whistles from a gate. The music has that at 68 seconds.
+    yield () => home > 70.5;
     yield* this.read(this.story.lastCard, 'book');
 
     this.finished = true;

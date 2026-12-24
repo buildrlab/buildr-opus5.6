@@ -1,0 +1,853 @@
+/** The keeper's body: planted feet, carried hips, cloth and a swinging lantern. */
+import * as THREE from 'three';
+import type { Ctx, GameState, PlayerGesture } from '../../core/types';
+import { Spring, aim, clamp, damp, lerp, reach, smooth, wrapAngle } from '../rig';
+import { type Capsule, type Cloth } from '../cloth';
+import { wingPoint, type KeeperModel } from './model';
+
+const X = new THREE.Vector3(1, 0, 0);
+const Y = new THREE.Vector3(0, 1, 0);
+const v1 = new THREE.Vector3();
+const v2 = new THREE.Vector3();
+const v3 = new THREE.Vector3();
+const v4 = new THREE.Vector3();
+const v5 = new THREE.Vector3();
+const v6 = new THREE.Vector3();
+const side = new THREE.Vector3();
+const q1 = new THREE.Quaternion();
+const q2 = new THREE.Quaternion();
+const q3 = new THREE.Quaternion();
+const q4 = new THREE.Quaternion();
+const qHips = new THREE.Quaternion();
+const qSpine = new THREE.Quaternion();
+const qChest = new THREE.Quaternion();
+const qNeck = new THREE.Quaternion();
+const qHead = new THREE.Quaternion();
+const e1 = new THREE.Euler();
+const mat = new THREE.Matrix4();
+
+/** Body targets, all eased. Hands are in body space: x left, y up, z forward. */
+const REST = {
+  drop: 0,
+  hipZ: 0,
+  lean: 0,
+  curve: 0,
+  twist: 0,
+  headPitch: 0,
+  headYaw: 0,
+  kneel: 0,
+  lx: 0.24,
+  ly: 0.8,
+  lz: 0.06,
+  lw: 0,
+  rx: -0.29,
+  ry: 1.0,
+  rz: 0.33,
+  rw: 1,
+  /** 0 lantern in the hand, 1 hooked on the belt. */
+  hook: 0,
+  fly: 0,
+  swim: 0,
+  air: 0,
+  splay: 0,
+};
+type Pose = typeof REST;
+const KEYS = Object.keys(REST) as (keyof Pose)[];
+
+interface Foot {
+  side: 1 | -1;
+  at: THREE.Vector3;
+  from: THREE.Vector3;
+  to: THREE.Vector3;
+  t: number;
+  dur: number;
+  tip: number;
+}
+
+export class KeeperMotion {
+  private want: Pose = { ...REST };
+  private now: Pose = { ...REST };
+  private springs: Record<string, Spring> = {};
+  private feet: Foot[];
+  private phase = 0;
+  private speed = 0;
+  private yaw = 0;
+  private yawRate = 0;
+  private moving = 0;
+  private time = 0;
+  private gy = new Spring(0, 5, 1);
+  private land = new Spring(0, 3.1, 0.55);
+  private wasAir = false;
+  private fallV = 0;
+  private gesture: PlayerGesture = 'none';
+  private gestureT = 0;
+  private lean = new Spring(0, 2, 0.9);
+  private swingX = new Spring(0, 1.35, 0.13);
+  private swingZ = new Spring(0, 1.35, 0.13);
+  private lastHand = new THREE.Vector3();
+  private handV = new THREE.Vector3();
+  private headY = new Spring(0, 1.6, 0.9);
+  private headX = new Spring(0, 1.6, 0.9);
+  private placed = false;
+  private lastPos = new THREE.Vector3();
+  private paddle = 0;
+  private wingOpen = new Spring(0, 1.7, 0.5);
+  private caps: Capsule[] = [];
+  private capeCaps: Capsule[] = [];
+  private hipBase: THREE.Vector3;
+  private bones: Record<string, THREE.Bone> = {};
+  private rest: Record<string, THREE.Vector3> = {};
+  private armU: number;
+  private armF: number;
+  private off: () => void;
+  dispose() {
+    this.off();
+  }
+  readonly flameWorld = new THREE.Vector3();
+  /** Set each frame by the owner. */
+  readonly dogHead = new THREE.Vector3();
+  private accel = new THREE.Vector3();
+  private lastVel = new THREE.Vector3();
+  private flick = 0;
+  private carry = 0;
+  riding = false;
+  readonly seat = new THREE.Vector3();
+  private wet = 0;
+
+  constructor(
+    readonly model: KeeperModel,
+    private ctx: Ctx,
+  ) {
+    for (const k of KEYS) this.springs[k] = new Spring(REST[k], k === 'lw' || k === 'rw' ? 2.4 : /^[lr][xyz]$/.test(k) ? 2.6 : 2.0, 0.95);
+    const rig = model.rig;
+    for (const n of rig.names) {
+      this.bones[n] = rig.get(n);
+      this.rest[n] = rig.rest[rig.id(n)];
+    }
+    this.armU = this.rest.armL.distanceTo(this.rest.elbowL);
+    this.armF = this.rest.elbowL.distanceTo(this.rest.handL);
+    this.hipBase = this.rest.hips.clone();
+    const foot = (s: 1 | -1): Foot => ({
+      side: s,
+      at: new THREE.Vector3(),
+      from: new THREE.Vector3(),
+      to: new THREE.Vector3(),
+      t: -1,
+      dur: 0.28,
+      tip: 0,
+    });
+    this.feet = [foot(1), foot(-1)];
+    const cap = (list: Capsule[], ra: number, rb: number) => {
+      const c = { a: new THREE.Vector3(), b: new THREE.Vector3(), ra, rb };
+      list.push(c);
+      return c;
+    };
+    for (let i = 0; i < 4; i++) this.caps.push(cap(model.skirt.capsules, i < 2 ? 0.108 : 0.086, i < 2 ? 0.084 : 0.07));
+    this.capeCaps.push(cap(model.cape.capsules, 0.155, 0.142)); // trunk
+    this.capeCaps.push(cap(model.cape.capsules, 0.115, 0.115)); // shoulders
+    this.capeCaps.push(cap(model.cape.capsules, 0.092, 0.074)); // upper arms
+    this.capeCaps.push(cap(model.cape.capsules, 0.092, 0.074));
+    this.capeCaps.push(cap(model.cape.capsules, 0.15, 0.17)); // hips
+    // Settle into step with the footfalls the core announces.
+    this.off = ctx.events.on('player:step', () => {
+      const err = this.phase - Math.round(this.phase * 2) / 2;
+      this.phase = (this.phase - err * 0.35 + 1) % 1;
+    });
+    model.cape.shape = 0.012;
+    model.skirt.shape = 0.03;
+  }
+
+  private ground(x: number, z: number): number {
+    return this.groundFn(x, z, this.floorY);
+  }
+  groundFn: (x: number, z: number, near: number) => number = (x, z) => this.ctx.world!.heightAt(x, z);
+  private floorY = 0;
+
+  private toWorld(l: THREE.Vector3, out: THREE.Vector3) {
+    const p = this.model.root.position;
+    const s = Math.sin(this.yaw);
+    const c = Math.cos(this.yaw);
+    const x = l.x;
+    const z = l.z;
+    return out.set(p.x + x * c + z * s, p.y + l.y, p.z - x * s + z * c);
+  }
+  private toLocal(w: THREE.Vector3, out: THREE.Vector3) {
+    const p = this.model.root.position;
+    const s = Math.sin(this.yaw);
+    const c = Math.cos(this.yaw);
+    const x = w.x - p.x;
+    const z = w.z - p.z;
+    return out.set(x * c - z * s, w.y - p.y, x * s + z * c);
+  }
+
+  update(dt: number, st: GameState) {
+    const P = st.player;
+    const M = this.model;
+    this.time += dt;
+    const jump = !this.placed || this.lastPos.distanceToSquared(P.position) > 9;
+    this.lastPos.copy(P.position);
+    const yr = wrapAngle(P.yaw - this.yaw);
+    this.yawRate = jump ? 0 : damp(this.yawRate, yr / Math.max(dt, 1e-3), 14, dt);
+    this.yaw = P.yaw;
+    const vx = P.velocity.x;
+    const vz = P.velocity.z;
+    const s = Math.sin(this.yaw);
+    const c = Math.cos(this.yaw);
+    const fwdV = vx * s + vz * c;
+    const sideV = vx * c - vz * s;
+    const v = Math.hypot(vx, vz);
+    this.speed = v;
+    v1.subVectors(P.velocity, this.lastVel).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 25);
+    this.lastVel.copy(P.velocity);
+    this.accel.lerp(v1, 1 - Math.exp(-6 * dt));
+    const accF = this.accel.x * s + this.accel.z * c;
+
+    if (P.gesture !== this.gesture) {
+      this.gesture = P.gesture;
+      this.gestureT = 0;
+    }
+    this.gestureT += dt;
+
+    const glide = P.mode === 'glide';
+    const swim = P.mode === 'swim';
+    const air = !P.grounded && !glide && !swim;
+    if (air) {
+      this.fallV = Math.min(this.fallV, P.velocity.y);
+      this.wasAir = true;
+    } else if (this.wasAir) {
+      this.wasAir = false;
+      if (P.grounded) this.land.v -= clamp(-this.fallV * 0.32, 0.5, 3.2);
+      this.fallV = 0;
+    }
+    const squash = this.land.step(0, dt);
+
+    this.choose(st, air, glide, swim);
+    for (const k of KEYS) this.now[k] = this.springs[k].step(this.want[k], dt * (k === 'air' ? 2.2 : 1));
+    if (jump)
+      for (const k of KEYS) {
+        this.springs[k].set(this.want[k]);
+        this.now[k] = this.want[k];
+      }
+    const N = this.now;
+    if (jump) this.gy.set(P.position.y);
+    // Follow the ground exactly in height, but round off steps.
+    const y = air || glide || swim ? (this.gy.set(P.position.y), P.position.y) : this.gy.step(P.position.y, dt);
+    this.floorY = P.position.y;
+    M.root.position.set(P.position.x, y, P.position.z);
+    M.root.rotation.set(0, this.yaw, 0);
+    M.root.updateMatrixWorld();
+    if (jump) {
+      for (const f of this.feet) {
+        this.toWorld(v1.set(0.1 * f.side, 0, 0), f.at);
+        f.at.y = this.ground(f.at.x, f.at.z);
+        f.t = -1;
+      }
+    }
+    this.gait(dt, fwdV, sideV, v, air || glide || swim);
+    this.body(dt, st, fwdV, accF, squash, N);
+    this.hang(dt, st, jump);
+    this.placed = true;
+  }
+
+  // ---- what to do with the body ----------------------------------------------
+
+  private choose(st: GameState, air: boolean, glide: boolean, swim: boolean) {
+    const W = this.want;
+    const P = st.player;
+    Object.assign(W, REST);
+    const t = this.gestureT;
+    const breathe = Math.sin(this.time * 1.7);
+    const wind = st.storm * (1 - st.shelter * 0.8);
+    // Into the wind: hunch, one hand up at the hood.
+    W.curve = 0.05 + wind * 0.14 + st.gust * wind * 0.12;
+    W.ry += breathe * 0.006;
+    if (P.shield > 0.02) {
+      const k = P.shield;
+      W.rx = lerp(W.rx, -0.055, k);
+      W.ry = lerp(W.ry, 1.12, k);
+      W.rz = lerp(W.rz, 0.26, k);
+      W.lx = lerp(0.24, 0.1, k);
+      W.ly = lerp(0.8, 1.0, k);
+      W.lz = lerp(0.06, 0.36, k);
+      W.lw = k;
+      W.curve += 0.34 * k;
+      W.headPitch = 0.22 * k;
+      W.drop = 0.07 * k;
+    }
+    if (air) {
+      W.air = 1;
+      W.lw = 0.8;
+      W.lx = 0.5;
+      W.ly = 1.3;
+      W.lz = 0.05;
+      W.rx = -0.42;
+      W.ry = 1.22;
+      W.rz = 0.26;
+    }
+    if (swim) {
+      W.swim = 1;
+      W.hook = 1;
+      W.lw = W.rw = 1;
+      return;
+    }
+    if (glide) {
+      W.fly = 1;
+      W.hook = 1;
+      W.lw = W.rw = 1;
+      return;
+    }
+    switch (this.gesture) {
+      case 'kindle':
+        W.kneel = 0.55;
+        W.lean = 0.3;
+        W.curve = 0.35;
+        W.rx = -0.1;
+        W.ry = 0.86 + 0.015 * breathe;
+        W.rz = 0.52;
+        W.lw = 1;
+        W.lx = 0.13;
+        W.ly = 0.86;
+        W.lz = 0.5;
+        W.headPitch = 0.3;
+        break;
+      case 'pet':
+        W.kneel = 1;
+        W.lean = 0.16;
+        W.curve = 0.26;
+        W.headPitch = 0.3;
+        W.headYaw = 0.1;
+        W.rx = -0.36;
+        W.ry = 0.62;
+        W.rz = 0.16;
+        this.toLocal(this.dogHead, v1);
+        if (v1.length() < 1.6) {
+          const stroke = Math.sin(t * 3.4);
+          W.lw = smooth(0.15, 0.6, t);
+          W.lx = clamp(v1.x + 0.035 + 0.02 * Math.cos(t * 3.4), -0.2, 0.4);
+          W.ly = v1.y + 0.115 + 0.012 * stroke;
+          W.lz = clamp(v1.z - 0.02 - stroke * 0.055, 0.2, 0.75);
+        }
+        break;
+      case 'read':
+        W.lw = 1;
+        W.lx = 0.045;
+        W.ly = 1.2;
+        W.lz = 0.33;
+        W.rx = -0.2;
+        W.ry = 1.16;
+        W.rz = 0.3;
+        W.headPitch = 0.42;
+        W.curve = 0.16;
+        break;
+      case 'ring': {
+        const hit = smooth(0.28, 0.42, t) * (1 - smooth(0.6, 1.3, t));
+        const up = smooth(0, 0.26, t) * (1 - smooth(0.28, 0.42, t));
+        W.lw = 1;
+        W.lx = lerp(lerp(0.26, 0.3, up), 0.07, hit);
+        W.ly = lerp(lerp(1.0, 1.62, up), 1.22, hit);
+        W.lz = lerp(lerp(0.2, 0.05, up), 0.52, hit);
+        W.twist = 0.35 * up - 0.25 * hit;
+        W.lean = 0.1 * hit;
+        break;
+      }
+      case 'turn': {
+        W.hook = 1;
+        const a = this.time * 0.9;
+        W.lw = 1;
+        W.lx = 0.2 + 0.03 * Math.cos(a);
+        W.ly = 1.16 + 0.05 * Math.sin(a);
+        W.lz = 0.44;
+        W.rx = -0.2 + 0.03 * Math.cos(a);
+        W.ry = 1.16 - 0.05 * Math.sin(a);
+        W.rz = 0.44;
+        W.lean = 0.12;
+        W.drop = 0.03;
+        W.splay = 0.05;
+        break;
+      }
+      case 'lookout':
+        W.lw = 1;
+        W.lx = 0.085;
+        W.ly = 1.655;
+        W.lz = 0.175;
+        W.headPitch = -0.08;
+        W.headYaw = 0.3 * Math.sin(this.time * 0.35);
+        W.curve = -0.05;
+        break;
+      case 'whistle': {
+        const k = smooth(0, 0.22, t);
+        W.lw = k;
+        W.lx = 0.045;
+        W.ly = 1.555;
+        W.lz = 0.165;
+        W.headPitch = -0.16;
+        W.curve = -0.09;
+        break;
+      }
+    }
+    // Stooping into a strong headwind
+    if (this.gesture === 'none' && wind > 0.35 && this.speed < 0.4 && P.shield < 0.1) {
+      const k = smooth(0.35, 0.8, wind) * smooth(0.45, 0.9, st.gust);
+      W.lw = k;
+      W.lx = 0.12;
+      W.ly = 1.66;
+      W.lz = 0.12;
+      W.headPitch += 0.15 * k;
+    }
+  }
+
+  // ---- feet --------------------------------------------------------------------
+
+  private gait(dt: number, fwdV: number, sideV: number, v: number, off: boolean) {
+    const go = v > 0.12 && !off;
+    this.moving = damp(this.moving, go ? 1 : 0, 9, dt);
+    const run = smooth(2.3, 3.7, v);
+    this.runK = run;
+    // Same stride the core counts footsteps by, so sound and sole agree.
+    const freq = lerp(0.5 + v * 0.42, v / (2.3 + v * 0.26), run);
+    const duty = lerp(0.62, Math.min(0.36, (0.98 * freq) / Math.max(v, 0.1)), run);
+    this.duty = duty;
+    if (go) this.phase = (this.phase + freq * dt) % 1;
+    const N = this.now;
+    const stand = 0.095 + N.splay + 0.02 * (1 - this.moving);
+    for (let i = 0; i < 2; i++) {
+      const f = this.feet[i];
+      const kn = N.kneel;
+      const hx = f.side * lerp(stand, 0.075, this.moving) + f.side * kn * 0.03;
+      const hz = kn > 0.05 ? (f.side > 0 ? 0.24 : -0.34) * kn : f.side * 0.03 * (1 - this.moving);
+      if (off) {
+        f.t = -1;
+        this.toWorld(v1.set(hx, 0, 0), f.at);
+        f.tip = damp(f.tip, 0.5, 8, dt);
+        continue;
+      }
+      if (go) {
+        let p = this.phase + (i === 0 ? 0 : 0.5);
+        p -= Math.floor(p);
+        if (p < duty) {
+          if (f.t >= 0) {
+            f.t = -1;
+            f.at.y = this.ground(f.at.x, f.at.z);
+          }
+          this.toLocal(f.at, v1);
+          const lim = 0.52 + run * 0.12;
+          if (Math.abs(v1.z) > lim || Math.abs(v1.x - hx) > 0.35) {
+            v1.z = clamp(v1.z, -lim, lim);
+            v1.x = clamp(v1.x, hx - 0.35, hx + 0.35);
+            this.toWorld(v1, v2);
+            f.at.set(v2.x, this.ground(v2.x, v2.z), v2.z);
+          }
+          // heel strike, flat, then roll onto the toes
+          const u = p / duty;
+          const tip = u < 0.18 ? lerp(-0.28, 0, u / 0.18) * (1 - run * 0.6) : smooth(0.55, 1, u) * lerp(0.75, 0.95, run);
+          f.tip = damp(f.tip, tip, 40, dt);
+        } else {
+          if (f.t < 0) f.from.copy(f.at);
+          const t = (p - duty) / (1 - duty);
+          f.t = Math.max(f.t, t);
+          if (t < 0.88) {
+            const left = ((1 - t) * (1 - duty)) / freq;
+            const ahead = left + (duty / freq) * 0.5;
+            const y2 = this.yaw + clamp(this.yawRate, -4, 4) * Math.min(left, 0.35);
+            const s2 = Math.sin(y2);
+            const c2 = Math.cos(y2);
+            const p0 = this.model.root.position;
+            f.to.x = p0.x + (fwdV * s2 + sideV * c2) * ahead + hx * c2;
+            f.to.z = p0.z + (fwdV * c2 - sideV * s2) * ahead - hx * s2;
+            f.to.y = this.ground(f.to.x, f.to.z);
+          }
+          this.swing(f, lerp(0.07, 0.24, run), run);
+          f.tip = damp(f.tip, lerp(lerp(0.85, 1.25, run), -0.28, smooth(0.25, 0.85, t)), 30, dt);
+        }
+      } else {
+        this.toWorld(v1.set(hx, 0, hz), v2);
+        v2.y = this.ground(v2.x, v2.z);
+        const other = this.feet[1 - i];
+        if (f.t >= 0) {
+          f.t += dt / f.dur;
+          f.to.copy(v2);
+          this.swing(f, 0.06, 0);
+          if (f.t >= 1) {
+            f.t = -1;
+            f.at.copy(v2);
+          }
+        } else if (Math.hypot(v2.x - f.at.x, v2.z - f.at.z) > 0.09 && (other.t < 0 || other.t > 0.75)) {
+          f.from.copy(f.at);
+          f.t = 0;
+          f.dur = clamp(0.3 - Math.abs(this.yawRate) * 0.03, 0.16, 0.3);
+        }
+        const tip = kn > 0.05 && f.side < 0 ? kn * 1.25 : f.t >= 0 ? 0.35 * Math.sin(Math.PI * clamp(f.t)) : 0;
+        f.tip = damp(f.tip, tip, 14, dt);
+      }
+      if (f.t < 0) f.at.y = damp(f.at.y, this.ground(f.at.x, f.at.z), 30, dt);
+    }
+  }
+  private runK = 0;
+  private duty = 0.6;
+
+  private swing(f: Foot, lift: number, run: number) {
+    const t = clamp(f.t);
+    const e = t * t * (3 - 2 * t);
+    f.at.lerpVectors(f.from, f.to, e);
+    // running feet kick up behind before they come through
+    const up = Math.sin(Math.PI * Math.pow(t, lerp(0.9, 0.7, run))) * lift;
+    f.at.y = Math.max(f.at.y + up, this.ground(f.at.x, f.at.z) + up * 0.8);
+  }
+
+  // ---- body ----------------------------------------------------------------------
+
+  private body(dt: number, st: GameState, fwdV: number, accF: number, squash: number, N: Pose) {
+    const M = this.model;
+    const B = this.bones;
+    const m = this.moving;
+    const run = this.runK * m;
+    const walk = m * (1 - this.runK);
+    const ph = this.phase * Math.PI * 2;
+    const mid = ph - Math.PI * this.duty;
+    const v = this.speed;
+    const P = st.player;
+    this.paddle += dt * (2.6 + v * 0.7);
+    const pad = this.paddle;
+
+    const bob = walk * 0.02 * Math.cos(mid * 2) * smooth(0, 1.2, v) - run * 0.042 * Math.cos(mid * 2);
+    const sway = (walk * 0.022 + run * 0.01) * Math.cos(mid);
+    const swingYaw = (walk * 0.12 + run * 0.2) * Math.sin(mid) * -1;
+    const lean = this.lean.step(N.lean + m * (0.03 + clamp(fwdV, -2, 7) * 0.028) + clamp(accF * 0.012, -0.12, 0.16), dt);
+    // On a slope the back foot is lower: keep the hips low enough to reach it.
+    let low = 0;
+    for (const f of this.feet) if (f.t < 0) low = Math.min(low, f.at.y - M.root.position.y);
+    const upright = 1 - N.fly;
+    const sinkTo = clamp(low, -0.35, 0) * 0.55 * (N.fly + N.swim > 0.3 ? 0 : 1);
+    const turnRoll = clamp(this.yawRate * v * 0.018, -0.22, 0.22);
+
+    const hips = v1.copy(this.hipBase);
+    hips.y += bob - 0.018 - run * 0.03 - N.drop - N.kneel * 0.43 + squash * 0.16 + sinkTo - N.air * 0.02;
+    hips.x += sway;
+    hips.z += N.hipZ - lean * 0.12 - N.kneel * 0.06;
+    let pitch = lean;
+    let roll = -turnRoll - sway * 0.6;
+    let hipYaw = swingYaw * 0.8 + N.twist * 0.3;
+    // Flying: hung below the wing, nearly flat, banking with it.
+    if (N.fly > 0.001) {
+      const dive = clamp(-P.velocity.y * 0.04, -0.2, 0.35);
+      const fy = 1.02 + 0.03 * Math.sin(this.time * 1.9);
+      hips.lerp(v2.set(-P.roll * 0.18, fy, -0.34), N.fly);
+      pitch = lerp(pitch, 1.12 + dive * 0.5, N.fly);
+      roll = lerp(roll, 0, N.fly);
+      hipYaw *= upright;
+    }
+    if (N.swim > 0.001) {
+      const surf = st.tide - M.root.position.y;
+      hips.lerp(v2.set(0, surf - 0.27 + 0.035 * Math.sin(pad), -0.35), N.swim);
+      pitch = lerp(pitch, 1.22 - 0.12 * Math.sin(pad), N.swim);
+    }
+    const bank = P.roll * N.fly;
+    qHips.setFromAxisAngle(v3.set(0, 0, 1), bank);
+    qHips.multiply(q1.setFromAxisAngle(Y, hipYaw)).multiply(q1.setFromEuler(e1.set(pitch, 0, roll)));
+    if (N.fly > 0.001) hips.applyAxisAngle(v3.set(0, 0, 1), 0);
+    B.hips.position.copy(hips);
+    B.hips.quaternion.copy(qHips);
+    const breath = Math.sin(this.time * (1.6 + v * 0.5)) * 0.012;
+    const curve = N.curve * upright * (1 - N.swim) - (N.fly + N.swim) * 0.12 + breath;
+    q1.setFromEuler(e1.set(curve * 0.5, -hipYaw * 0.9 + N.twist * 0.4 + swingYaw * -0.4, -roll * 0.7));
+    B.spine.quaternion.copy(q1);
+    qSpine.copy(qHips).multiply(q1);
+    q1.setFromEuler(e1.set(curve * 0.55, N.twist * 0.4 + swingYaw * -0.5, -roll * 0.4));
+    B.chest.quaternion.copy(q1);
+    qChest.copy(qSpine).multiply(q1);
+
+    // Head: steady, looks where you are going, and into turns.
+    const hy = this.headY.step(N.headYaw + clamp(this.yawRate * 0.16, -0.5, 0.5) * upright, dt);
+    const hp = this.headX.step(N.headPitch + run * 0.03 + N.swim * -0.1 - N.fly * 0.06, dt);
+    q1.setFromEuler(e1.set(hp + 0.02, hy, bank * 0.4, 'YXZ'));
+    qNeck.copy(qChest).slerp(q1, 0.5);
+    B.neck.quaternion.copy(q3.copy(qChest).invert()).multiply(qNeck);
+    qHead.copy(q1);
+    B.head.quaternion.copy(q3.copy(qNeck).invert()).multiply(qHead);
+    e1.order = 'XYZ';
+
+    // Legs
+    for (let i = 0; i < 2; i++) {
+      const f = this.feet[i];
+      const n = f.side > 0 ? 'L' : 'R';
+      const S = v2
+        .copy(this.rest['thigh' + n])
+        .sub(this.hipBase)
+        .applyQuaternion(qHips)
+        .add(hips);
+      const T = this.toLocal(f.at, v3);
+      let tip = f.tip;
+      if (N.air > 0.01) {
+        v4.set(S.x * 1.1, (f.side > 0 ? 0.3 : 0.12) + clamp(-P.velocity.y * 0.02, -0.1, 0.12), f.side > 0 ? 0.22 : -0.26);
+        T.lerp(v4, N.air);
+        tip = lerp(tip, f.side > 0 ? 0.25 : 0.9, N.air);
+      }
+      if (N.fly > 0.01) {
+        const k = Math.sin(this.time * 1.7 + i * 1.9) * 0.035;
+        v4.set(0.085 * f.side - P.roll * 0.25, hips.y - 0.33 + k, hips.z - 0.72);
+        T.lerp(v4, N.fly);
+        tip = lerp(tip, 1.75, N.fly);
+      }
+      if (N.swim > 0.01) {
+        const a = pad + 0.6;
+        const kick = Math.max(0, Math.sin(a));
+        v4.set((0.11 + 0.17 * kick) * f.side, hips.y - 0.22 - 0.05 * kick, hips.z - 0.72 + 0.3 * Math.max(0, -Math.cos(a)));
+        T.lerp(v4, N.swim);
+        tip = lerp(tip, 1.5, N.swim);
+      }
+      // The foot pivots on its toes when the heel lifts and on its heel when it lands.
+      const pivot = tip > 0 ? 0.125 : -0.055;
+      const A = v4.set(0, 0.095, -0.025 - pivot).applyAxisAngle(X, tip);
+      A.z += pivot;
+      A.add(T);
+      const pole = v5.set(0.12 * f.side + N.kneel * 0.1 * f.side, 0.15, 1);
+      if (N.fly > 0.5) pole.set(0.1 * f.side, -1, 0.3);
+      if (N.swim > 0.5) pole.set(0.8 * f.side, -0.7, 0.4);
+      const l1 = 0.406;
+      const l2 = 0.388;
+      reach(v6, S, A, l1, l2, pole);
+      side
+        .set(1, 0, 0)
+        .addScaledVector(pole, -pole.x / pole.lengthSq())
+        .normalize();
+      v1.copy(this.rest['knee' + n])
+        .sub(this.rest['thigh' + n])
+        .normalize();
+      aim(q1, v1, v5.subVectors(v6, S), side);
+      B['thigh' + n].quaternion.copy(q3.copy(qHips).invert()).multiply(q1);
+      v1.copy(this.rest['ankle' + n])
+        .sub(this.rest['knee' + n])
+        .normalize();
+      aim(q2, v1, v5.subVectors(A, v6), side);
+      B['knee' + n].quaternion.copy(q3.copy(q1).invert()).multiply(q2);
+      const slope = f.t < 0 && N.fly + N.swim + N.air < 0.2 ? this.slopeAlong(f.at) : 0;
+      q1.setFromEuler(e1.set(tip - slope, 0.12 * f.side, 0));
+      B['ankle' + n].quaternion.copy(q3.copy(q2).invert()).multiply(q1);
+      B['toe' + n].quaternion.setFromAxisAngle(X, f.t < 0 ? -clamp(tip, 0, 0.8) * (1 - N.fly) * (1 - N.swim) : 0);
+      // v1 held the hips; put it back for the other leg
+      hips.copy(B.hips.position);
+    }
+
+    // Arms
+    for (const S of [1, -1] as const) {
+      const n = S > 0 ? 'L' : 'R';
+      const sh = this.shoulder(n, v2);
+      // free swing, opposite to the leg on the same side
+      const a = Math.sin(mid) * S;
+      const amp = walk * 0.34 * smooth(0, 1.3, v) + run * 0.62;
+      const bend = 0.16 + walk * 0.14 + run * 1.25;
+      const ang = a * amp - run * 0.12 + 0.02 * Math.sin(this.time * 1.3);
+      // hand position of a swinging arm
+      const u = this.armU;
+      const l = this.armF;
+      v3.set(S * (0.05 + run * 0.03), -Math.cos(ang) * u, Math.sin(ang) * u);
+      v4.set(S * (0.012 - run * 0.09), -Math.cos(ang + bend) * l, Math.sin(ang + bend) * l);
+      const H = v3.add(v4);
+      H.applyQuaternion(q1.setFromEuler(e1.set(pitch * 0.5, 0, 0))).add(sh);
+      const wgt = S > 0 ? N.lw : N.rw;
+      const G = v4.set(S > 0 ? N.lx : N.rx, S > 0 ? N.ly : N.ry, S > 0 ? N.lz : N.rz);
+      if (S < 0 && N.kneel < 0.1) {
+        // the lantern arm gives with the stride
+        G.y += bob * 0.5 + run * 0.05 * Math.sin(mid * 2 + 0.7) + squash * 0.1;
+        G.x -= run * 0.04;
+        G.z += a * 0.05 * m;
+      }
+      if (N.fly > 0.01) {
+        v5.set(0.24 * S, -0.62, 0.16).applyAxisAngle(v6.set(0, 0, 1), bank);
+        v5.add(this.wingAt(v6, bank));
+        G.lerp(v5, N.fly);
+      }
+      if (N.swim > 0.01) {
+        const k = pad;
+        const open = 0.5 + 0.5 * Math.sin(k);
+        v5.set(S * lerp(0.1, 0.44, open), sh.y - 0.05 - 0.13 * open, sh.z + lerp(0.44, 0.08, open));
+        G.lerp(v5, N.swim);
+      }
+      // hands follow the body's lean unless they hold something in front
+      H.lerp(G, wgt);
+      const elbowPole = v5.set(S * (0.55 + run * 0.1), -0.55 - N.air * 0.2, -0.75);
+      if (N.fly > 0.5) elbowPole.set(S, -0.2, -0.3);
+      const lu = this.armU;
+      const lf = this.armF;
+      reach(v6, sh, H, lu, lf, elbowPole);
+      side.set(1, 0, 0);
+      v1.copy(this.rest['elbow' + n])
+        .sub(this.rest['arm' + n])
+        .normalize();
+      aim(q1, v1, v5.subVectors(v6, sh), side);
+      B['arm' + n].quaternion.copy(q3.copy(qChest).invert()).multiply(q1);
+      v1.copy(this.rest['hand' + n])
+        .sub(this.rest['elbow' + n])
+        .normalize();
+      aim(q2, v1, v5.subVectors(H, v6), side);
+      B['elbow' + n].quaternion.copy(q3.copy(q1).invert()).multiply(q2);
+      // relaxed hand continues the forearm; the lantern hand hangs level
+      q1.copy(q2);
+      if (S < 0) q1.slerp(q4.setFromEuler(e1.set(-0.3, 0, 0)), 0.55 * N.rw * (1 - N.hook));
+      if (S > 0 && this.gesture === 'pet') q1.setFromEuler(e1.set(-1.35, -0.2, 0));
+      B['hand' + n].quaternion.copy(q3.copy(q2).invert()).multiply(q1);
+    }
+  }
+
+  private wingAt(out: THREE.Vector3, bank: number) {
+    out.set(0, 1.86, 0.1);
+    // pivot the wing about the flyer's middle
+    out.y -= 1.05;
+    out.applyAxisAngle(v1.set(0, 0, 1), bank);
+    out.y += 1.05;
+    return out;
+  }
+
+  private shoulder(n: 'L' | 'R', out: THREE.Vector3) {
+    const R = this.rest;
+    const B = this.bones;
+    out.copy(R.spine).sub(R.hips).applyQuaternion(qHips).add(B.hips.position);
+    v1.copy(R.chest).sub(R.spine).applyQuaternion(qSpine);
+    out.add(v1);
+    v1.copy(R['arm' + n])
+      .sub(R.chest)
+      .applyQuaternion(qChest);
+    return out.add(v1);
+  }
+  private slopeAlong(p: THREE.Vector3) {
+    const s = Math.sin(this.yaw) * 0.09;
+    const c = Math.cos(this.yaw) * 0.09;
+    return clamp(Math.atan((this.ground(p.x + s, p.z + c) - this.ground(p.x - s, p.z - c)) / 0.18), -0.7, 0.7);
+  }
+
+  // ---- everything that hangs --------------------------------------------------------
+
+  private hang(dt: number, st: GameState, jump: boolean) {
+    const M = this.model;
+    const B = this.bones;
+    const N = this.now;
+    const P = st.player;
+    M.root.updateMatrixWorld(true);
+
+    // Lantern: a damped pendulum driven by the hand's movement and the wind.
+    const hand = v1.set(-0.002, -0.05, 0.035).applyMatrix4(B.handR.matrixWorld);
+    const belt = v2.set(-0.2, 0.02, 0.09).applyMatrix4(B.hips.matrixWorld);
+    hand.lerp(belt, smooth(0.2, 0.8, N.hook));
+    if (jump) {
+      this.lastHand.copy(hand);
+      this.handV.set(0, 0, 0);
+      this.swingX.set(0);
+      this.swingZ.set(0);
+    }
+    v2.subVectors(hand, this.lastHand).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 14);
+    v3.subVectors(v2, this.handV).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 45);
+    this.handV.copy(v2);
+    this.lastHand.copy(hand);
+    this.swingX.v += (-v3.z * 1.5 + st.wind.z * 2.2 * (0.5 + st.gust) * (1 - st.shelter)) * dt;
+    this.swingZ.v += (v3.x * 1.5 - st.wind.x * 2.2 * (0.5 + st.gust) * (1 - st.shelter)) * dt;
+    const sx = clamp(this.swingX.step(0, dt), -1.1, 1.1);
+    const sz = clamp(this.swingZ.step(0, dt), -1.1, 1.1);
+    const L = M.lantern;
+    this.toLocal(hand, L.position);
+    q1.setFromEuler(e1.set(-sx, 0, sz));
+    q2.setFromAxisAngle(Y, -this.yaw);
+    q3.setFromAxisAngle(Y, this.yaw);
+    L.quaternion.copy(q2).multiply(q1).multiply(q3);
+    const fl = clamp(P.flame);
+    this.flick = Math.sin(this.time * 17) * 0.5 + Math.sin(this.time * 29.3) * 0.3 + Math.sin(this.time * 7.1) * 0.4;
+    const gust = st.gust * (1 - st.shelter) * (1 - P.shield * 0.8);
+    M.flame.visible = fl > 0.02;
+    const h = fl * (1 + 0.14 * this.flick) * (1 - 0.35 * gust);
+    M.flame.scale.set(0.55 + 0.5 * fl, Math.max(0.05, h), 0.55 + 0.5 * fl);
+    M.flame.rotation.set(st.wind.z * -0.4 * gust - sx * 0.4, 0, st.wind.x * -0.5 * gust - sz * 0.4 + this.flick * 0.05);
+    M.halo.visible = fl > 0.02;
+    (M.halo.material as THREE.ShaderMaterial).uniforms.uGlow.value = fl * (0.85 + 0.1 * this.flick);
+    L.updateMatrixWorld(true);
+    this.flameWorld.set(0, -0.18, 0).applyMatrix4(L.matrixWorld);
+
+    // Wing
+    const open = clamp(this.wingOpen.step(P.mode === 'glide' ? 1 : 0, dt * 1.4), 0, 1.15);
+    M.wing.visible = open > 0.03;
+    if (M.wing.visible) {
+      const bank = P.roll * N.fly;
+      this.wingAt(M.wing.position, bank);
+      M.wing.rotation.set(-0.06 + clamp(P.velocity.y * 0.02, -0.2, 0.2), 0, bank);
+      M.wing.scale.set(clamp(open, 0.08, 1.05), 0.6 + 0.4 * open, 0.7 + 0.3 * open);
+      const g = M.wingCloth.geometry.attributes.position as THREE.BufferAttribute;
+      for (let r = 0; r <= 9; r++)
+        for (let c = 0; c <= 24; c++) {
+          const s = (c / 24) * 2 - 1;
+          const t = r / 9;
+          const p = wingPoint(s, t, 1 + 0.12 * Math.sin(this.time * 3));
+          const fl2 = t * t * (0.018 + 0.03 * st.gust) * Math.sin(this.time * 21 - t * 5 + s * 9);
+          g.setXYZ(r * 25 + c, p[0], p[1] + fl2, p[2]);
+        }
+      g.needsUpdate = true;
+      M.wingCloth.geometry.computeVertexNormals();
+    }
+
+    // Page being read
+    M.page.visible = this.gesture === 'read' && this.gestureT > 0.25;
+    if (M.page.visible) {
+      v1.set(-0.05, -0.02, 0.06).applyMatrix4(B.handL.matrixWorld);
+      this.toLocal(v1, M.page.position);
+      M.page.position.x -= 0.03;
+      M.page.rotation.set(-0.75, 0, 0.06 + 0.03 * Math.sin(this.time * 9) * st.gust);
+    }
+
+    // The satchel slides round to the back when it has a passenger.
+    this.carry = damp(this.carry, this.riding ? 1 : 0, 6, dt);
+    const k = this.carry;
+    M.satchel.position.set(lerp(0.175, 0.0, k), lerp(-0.03, 0.2, k), lerp(-0.07, -0.21, k));
+    M.satchel.rotation.set(0, lerp(1.95, Math.PI, k), 0);
+    M.satchel.scale.setScalar(lerp(1, 1.45, k));
+    this.seat.set(0, 0.32, -0.27).applyMatrix4(B.hips.matrixWorld);
+
+    // Cloth
+    const rainy = smooth(0.35, 0.9, st.storm);
+    this.wet = P.mode === 'swim' ? 1 : damp(this.wet, rainy, 0.15, dt);
+    M.coat.roughness = lerp(0.62, 0.34, this.wet);
+    this.hangCloth(M.cape, M.capeRest, 'chest', dt, st, jump);
+    this.hangCloth(M.skirt, M.skirtRest, 'hips', dt, st, jump);
+  }
+
+  private hangCloth(cl: Cloth, rest: Float32Array, bone: string, dt: number, st: GameState, jump: boolean) {
+    const B = this.bones;
+    const b = B[bone];
+    const r = this.rest[bone];
+    mat.copy(b.matrixWorld);
+    for (let i = 0; i < rest.length; i += 3) {
+      v1.set(rest[i] - r.x, rest[i + 1] - r.y, rest[i + 2] - r.z).applyMatrix4(mat);
+      cl.goal[i] = v1.x;
+      cl.goal[i + 1] = v1.y;
+      cl.goal[i + 2] = v1.z;
+    }
+    const at = (o: THREE.Bone, out: THREE.Vector3) => out.setFromMatrixPosition(o.matrixWorld);
+    if (cl === this.model.skirt) {
+      at(B.thighL, this.caps[0].a);
+      at(B.kneeL, this.caps[0].b);
+      at(B.thighR, this.caps[1].a);
+      at(B.kneeR, this.caps[1].b);
+      this.caps[2].a.copy(this.caps[0].b);
+      at(B.ankleL, this.caps[2].b);
+      this.caps[3].a.copy(this.caps[1].b);
+      at(B.ankleR, this.caps[3].b);
+    } else {
+      const c = this.capeCaps;
+      v1.set(0, 0.1, 0.02).applyMatrix4(B.chest.matrixWorld);
+      c[0].a.copy(v1);
+      at(B.spine, c[0].b);
+      at(B.armL, c[1].a);
+      at(B.armR, c[1].b);
+      c[2].a.copy(c[1].a);
+      at(B.elbowL, c[2].b);
+      c[3].a.copy(c[1].b);
+      at(B.elbowR, c[3].b);
+      at(B.spine, c[4].a);
+      at(B.hips, c[4].b);
+    }
+    const open = 1 - st.shelter * 0.75;
+    cl.wind.set(st.wind.x, 0, st.wind.z).multiplyScalar((0.35 + st.gust * 0.9) * open);
+    cl.gust = st.gust * open * Math.min(1, Math.hypot(st.wind.x, st.wind.z));
+    // moving through the air is wind too
+    cl.wind.addScaledVector(st.player.velocity, st.player.mode === 'glide' ? -0.1 : -0.13);
+    cl.floor = -1e9;
+    if (jump) cl.reset();
+    cl.update(dt);
+  }
+}

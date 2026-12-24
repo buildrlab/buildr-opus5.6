@@ -1,0 +1,188 @@
+import type { Audio, Ctx, GameEvents, GameState, Surface } from '../core/types';
+import { story } from '../story';
+import { Ambience } from './ambience';
+import { Bank } from './bank';
+import { Mixer } from './mixer';
+import { Music } from './music';
+
+type P = GameEvents['player:step']['position'];
+
+/** What the wildlife calls itself, and how it sounds. */
+const CALLS: Record<string, { key: string; gain: number; reach: number; room?: number }> = {
+  gull: { key: 'gull', gain: 0.42, reach: 22, room: 0.5 },
+  seal: { key: 'seal', gain: 0.6, reach: 20, room: 0.5 },
+  wader: { key: 'wader', gain: 0.4, reach: 18 },
+  oystercatcher: { key: 'wader', gain: 0.4, reach: 18 },
+  sandpiper: { key: 'wader', gain: 0.35, reach: 16 },
+  curlew: { key: 'curlew', gain: 0.45, reach: 24, room: 0.7 },
+  sheep: { key: 'sheep', gain: 0.5, reach: 16 },
+  lamb: { key: 'lamb', gain: 0.42, reach: 16 },
+  lark: { key: 'lark', gain: 0.22, reach: 26 },
+  puffin: { key: 'puffin', gain: 0.5, reach: 11 },
+  gannet: { key: 'gannet', gain: 0.42, reach: 22 },
+  raven: { key: 'raven', gain: 0.4, reach: 24, room: 0.6 },
+  corncrake: { key: 'corncrake', gain: 0.25, reach: 18 },
+  dolphin: { key: 'dolphin', gain: 0.4, reach: 24 },
+  whale: { key: 'whale', gain: 0.9, reach: 90, room: 0.9 },
+  wings: { key: 'wings', gain: 0.4, reach: 9 },
+  hare: { key: 'paw', gain: 0.4, reach: 6 },
+};
+
+const STEP_GAIN: Record<Surface, number> = { sand: 0.2, grass: 0.19, heather: 0.19, rock: 0.2, wood: 0.24, shingle: 0.24, water: 0.24 };
+const DOG_STRIDE = 0.42;
+
+/** Makes no sound until start(). `offline` renders the same thing to a buffer, for checking. */
+export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready(): boolean; solo(part?: string): void } {
+  const rng = ctx.rng('audio');
+  const tune = story.tune(ctx.rng('tune'));
+  const { events, world } = ctx;
+  const bank = new Bank(rng, tune, ctx.quality === 'low');
+  let desk: { ac: BaseAudioContext; mixer: Mixer; music: Music; ambience: Ambience } | undefined;
+  let last: GameState | undefined;
+  let ducked = 0;
+  let volume: [number, number, number] = [1, 1, 1];
+  let slow = 0;
+  let foot = 0;
+  let hush = 0;
+  let dogWalked = 0;
+  let dogX = 0, dogZ = 0;
+  let pantAt = 0;
+
+  if (!offline) bank.begin();
+
+  const play = (key: string, gain: number, o?: Parameters<Mixer['play']>[2]) => desk?.mixer.play(key, gain, o);
+  const place = (key: string, at: P, gain: number, reach = 10, room = 0.25, rate = 1, delay = 0) =>
+    desk?.mixer.place(key, at, { gain, reach, room, rate, delay });
+  const vary = (by: number) => 1 + (rng() * 2 - 1) * by;
+
+  const step = (surface: Surface, speed: number, weight = 1) => {
+    // Left foot, right foot.
+    foot = -foot || 1;
+    const push = Math.min(1.25, 0.5 + speed * 0.12) * weight;
+    play(surface, STEP_GAIN[surface] * push * vary(0.15), { rate: vary(0.09), pan: foot * 0.09, room: surface === 'rock' || surface === 'wood' ? 0.16 : 0.05 });
+    if (surface !== 'water' && (last?.storm ?? 0) > 0.6 && rng() < 0.3) play('water', 0.05 * push, { rate: 1.3 * vary(0.2) });
+  };
+
+  const off = [
+    events.on('player:step', (e) => step(e.surface, e.speed)),
+    events.on('player:jump', () => play('cloth', 0.14, { rate: 1.25 * vary(0.1) })),
+    events.on('player:land', (e) => { step(e.surface, e.speed, 1.2); play('land', Math.min(0.5, 0.1 + 0.035 * e.speed), { rate: vary(0.08) }); }),
+    events.on('player:glide', (e) => play(e.on ? 'cloth' : 'wings', e.on ? 0.55 : 0.2, { rate: e.on ? 0.8 : 1, room: 0.2 })),
+    events.on('player:splash', () => play('splash', 0.5, { room: 0.15 })),
+    events.on('player:whistle', () => {
+      if (!desk) return;
+      const at = 0.015;
+      play('whistle', desk.music.waiting ? 0.3 : 0.17, { delay: at, room: desk.music.waiting ? 0.9 : 0.45 });
+      desk.music.onWhistle(desk.ac.currentTime + at);
+    }),
+    events.on('flame:lit', () => play('flame-on', 0.34, { rate: vary(0.06), room: 0.1 })),
+    events.on('flame:out', () => play('flame-off', 0.42, { rate: vary(0.05), room: 0.1 })),
+    events.on('brazier:lit', (e) => { place('brazier', e.position, 0.85, 14, 0.4); desk?.ambience.braziers(e.index); if (!desk) waitingBraziers.push(e.index); }),
+    events.on('light:lit', (e) => { play('lamp', 0.75, { room: 0.6 }); desk?.music.onLit(e.index); }),
+    events.on('ending:round', () => desk?.music.onLastRound()),
+    events.on('beam:caught', (e) => play('beam', 0.4, { rate: 2 ** ([0, 2, 4, 7][e.index % 4]! / 12), room: 0.6 })),
+    events.on('shard:found', () => play('shard', 0.24, { room: 0.6, delay: 0.1 })),
+    events.on('story:found', () => play('page', 0.3, { room: 0.08 })),
+    events.on('tide:turned', () => play('tide', 0.8, { room: 0.35 })),
+    events.on('ui:click', () => play('click', 0.12)),
+    events.on('dog:bark', (e) => {
+      if (e.kind === 'whine') place('whine', e.position, 0.32, 9, 0.2, vary(0.08));
+      else if (e.kind === 'howl') place('howl', e.position, 0.6, 30, 0.9, vary(0.02));
+      else place(e.kind === 'happy' ? 'yip' : 'bark', e.position, e.kind === 'happy' ? 0.4 : 0.58, 16, 0.4, vary(0.05));
+    }),
+    events.on('dog:dig', (e) => place('dig', e.position, 0.5, 8, 0.1, vary(0.06))),
+    events.on('dog:arrived', (e) => place('pant', e.position, 0.2, 5, 0.05)),
+    events.on('dog:petted', (e) => { place('pat', e.position, 0.42, 6, 0.05); place('pant', e.position, 0.26, 5, 0.05, vary(0.05), 0.5); }),
+    events.on('weather:lightning', (e) => {
+      if (!desk) return;
+      const d = desk.mixer.distance(e.position);
+      const near = d < 900 && e.strength > 0.45;
+      desk.mixer.play(near ? 'thunder-near' : 'thunder-far', (near ? 0.85 : 0.6) * (0.4 + 0.6 * e.strength) * Math.min(1, 700 / (d + 300)) * (desk.music.waiting ? 0.2 : 1), {
+        delay: Math.min(7, d / 343), rate: vary(0.12), room: 0.3, lowpass: 500 + 9000 * Math.exp(-d / 600),
+        pan: 0.6 * desk.mixer.side(e.position.x - ctx.camera.position.x, e.position.z - ctx.camera.position.z), to: desk.mixer.weather,
+      });
+    }),
+    events.on('wildlife:call', (e) => {
+      const c = CALLS[e.kind.toLowerCase()];
+      if (c) place(c.key, e.position, c.gain, c.reach, c.room ?? 0.35, vary(0.07));
+    }),
+  ];
+  const waitingBraziers: number[] = [];
+
+  const onHide = () => {
+    const ac = desk?.ac;
+    if (!(ac instanceof AudioContext)) return;
+    if (document.hidden) void ac.suspend(); else void ac.resume();
+  };
+
+  const open = (ac: BaseAudioContext) => {
+    const mixer = new Mixer(ac, bank, rng);
+    desk = {
+      ac, mixer,
+      music: new Music(mixer, bank, ctx.rng('music'), events, tune, world?.sites),
+      ambience: new Ambience(mixer, bank, rng, world),
+    };
+    mixer.volume(...volume);
+    mixer.duck.gain.value = 1 - ducked;
+    waitingBraziers.forEach((i) => desk!.ambience.braziers(i));
+    ctx.camera.updateMatrixWorld();
+    mixer.listen(ctx.camera);
+  };
+
+  if (offline) { while (!bank.work(1000)); open(offline); }
+
+  return {
+    ready: () => bank.done,
+
+    /** For the demo desk: hear one player alone. */
+    solo(part) { desk?.music.solo(part); },
+
+    async start() {
+      if (!desk) {
+        open(new AudioContext({ latencyHint: 'interactive' }));
+        document.addEventListener('visibilitychange', onHide);
+      }
+      if (desk!.ac instanceof AudioContext) await desk!.ac.resume();
+    },
+
+    setVolume(master, music, effects) { volume = [master, music, effects]; desk?.mixer.volume(master, music, effects); },
+
+    playChime(index, position) { place(`stone${index}`, position, 0.85, 16, 0.7); },
+
+    setDuck(amount) {
+      ducked = Math.min(1, Math.max(0, amount));
+      desk?.mixer.duck.gain.setTargetAtTime(1 - ducked, desk.ac.currentTime, 0.15);
+    },
+
+    update(dt, state) {
+      last = state;
+      if (!desk) return;
+      const { mixer, music, ambience, ac } = desk;
+      mixer.listen(ctx.camera);
+      music.update(state);
+      slow += dt;
+      if (slow >= 0.1) {
+        hush += ((music.waiting ? 1 : 0) - hush) * Math.min(1, slow * 1.4);
+        slow = 0;
+        mixer.tryRoom();
+        music.balance(state, ac.currentTime);
+        ambience.update(state, hush);
+      }
+      // Four small feet.
+      const d = state.dog.position;
+      const moved = Math.hypot(d.x - dogX, d.z - dogZ);
+      dogX = d.x; dogZ = d.z;
+      if (moved < 1.5 && state.player.mode !== 'glide') dogWalked += moved;
+      if (dogWalked > DOG_STRIDE) { dogWalked %= DOG_STRIDE; place('paw', d, 0.13, 4, 0.03, vary(0.2)); }
+      if (state.player.mode === 'still' && !state.cinematic && ac.currentTime > pantAt) { pantAt = ac.currentTime + 14 + 16 * rng(); place('pant', d, 0.14, 4, 0.03, vary(0.05)); }
+    },
+
+    dispose() {
+      off.forEach((f) => f());
+      bank.stop();
+      document.removeEventListener('visibilitychange', onHide);
+      desk?.ambience.stop();
+      if (desk?.ac instanceof AudioContext) void desk.ac.close();
+    },
+  };
+}

@@ -12,7 +12,8 @@ if (!seeds.length) seeds.push('wild-gannet-7');
 
 const browser = await chromium.launch({ args: ['--allow-file-access-from-files'] });
 let failed = 0;
-for (const seed of seeds) {
+
+async function play(seed) {
   const page = await browser.newPage({ viewport: { width: 320, height: 180 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -48,8 +49,14 @@ for (const seed of seeds) {
   }
   const done = await page.evaluate(() => __sk.game.finished);
   if (!done || errors.length) failed += 1;
-  console.log(`${done ? 'done ' : 'STUCK'} ${seed}: ${log.join(', ')}, total ${Math.round(time)}s ${errors.slice(0, 3).join(' | ')}`);
+  console.log(`${done ? 'done ' : 'STUCK'} ${seed}: ${log.join(', ')}, total ${Math.round(time)}s ${[...errors.slice(0, 3), await page.evaluate(() => (window.__noWay ? `no way on foot from ${window.__noWay}` : ''))].join(' | ')}`);
   await page.close();
 }
+
+// Four islands at a time.
+const waiting = [...seeds];
+await Promise.all(Array.from({ length: 4 }, async () => {
+  while (waiting.length) await play(waiting.shift());
+}));
 await browser.close();
 process.exit(failed ? 1 : 0);

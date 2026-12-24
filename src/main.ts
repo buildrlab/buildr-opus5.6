@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { create as createAudio } from './audio';
 import { CameraRig } from './core/camera';
 import { ColliderIndex } from './core/colliders';
 import { EventBus } from './core/events';
@@ -7,11 +8,11 @@ import { clamp, damp } from './core/math';
 import { Post } from './core/post';
 import { makeRng } from './core/rng';
 import { LIGHT_IDS, type Ctx, type GameState, type LightId, type LightState, type Quality } from './core/types';
-import { createAudio, createLife } from './dev/stubs';
 import { Game } from './game/game';
 import { savePostcard } from './game/postcard';
 import { lastSeed, loadSave, loadSettings, storeSave, storeSettings } from './game/save';
 import { FIRST_ISLAND, newSeed, seedFromAddress, shareLink } from './game/seed';
+import { create as createLife } from './life';
 import { story } from './story';
 import { Ui } from './ui/ui';
 import './ui/style.css';
@@ -149,7 +150,10 @@ async function start(): Promise<void> {
     const strength = state.player.flame * flicker;
     u.uLantern.value.set(flame.x, flame.y, flame.z, strength);
     lantern.position.copy(flame);
-    lantern.intensity = damp(lantern.intensity, strength * 26, 14, dt);
+    // By daylight a flame hardly shows on the ground; in the dark it is all there is.
+    const height = Math.sin((state.dayTime - 0.25) * Math.PI * 2);
+    const dark = clamp(0.2 - height * 1.6 + state.storm * 0.4, 0.12, 1);
+    lantern.intensity = damp(lantern.intensity, strength * 26 * dark, 14, dt);
   };
 
   const step = (dt: number) => {

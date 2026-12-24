@@ -1,0 +1,700 @@
+/**
+ * Birds. One draw call for each kind: the wings, head and legs bend in the
+ * vertex shader from four numbers per bird, and each bird has its own small
+ * plan (loaf on the sand, ride the wind, dive for fish, shuffle on a ledge).
+ */
+import * as THREE from 'three';
+import type { Ctx, GameState, World } from '../../core/types';
+import type { Rng } from '../../core/rng';
+import { clamp, damp, smooth, wrapAngle } from '../rig';
+import { evenAxis, sculpt, type Prim, type V3 } from '../sculpt';
+
+export type Species = 'gull' | 'gannet' | 'puffin' | 'wader' | 'lark';
+
+interface Look {
+  length: number;
+  /** Half wingspan. */
+  span: number;
+  chord: number;
+  legs: number;
+  prims: Prim[];
+  body(x: number, y: number, z: number, ny: number): number;
+  wingTop: number;
+  wingTip: number;
+  legColor: number;
+  tail: number;
+  tailColor: number;
+  neck: V3;
+  cell: number;
+}
+const P = (bone: number, a: V3, b: V3, ra: number, rb: number, k = 0.02, squash?: Prim['squash']): Prim => ({
+  bone,
+  a,
+  b,
+  ra,
+  rb,
+  k,
+  squash,
+});
+
+const LOOKS: Record<Species, Look> = {
+  gull: {
+    length: 0.6,
+    span: 0.68,
+    chord: 0.19,
+    legs: 0.1,
+    cell: 0.017,
+    prims: [
+      P(0, [0, 0.0, 0.08], [0, 0.0, -0.14], 0.075, 0.035, 0.03),
+      P(0, [0, 0.03, 0.14], [0, 0.07, 0.19], 0.05, 0.045, 0.05),
+      P(1, [0, 0.075, 0.2], [0, 0.078, 0.215], 0.046, 0.043, 0.03),
+      P(2, [0, 0.07, 0.245], [0, 0.06, 0.305], 0.016, 0.009, 0.01),
+    ],
+    body: (_x, y, z, ny) => (z > 0.248 ? 0xe8a52a : z > 0.1 ? 0xf4f3ee : ny > 0.25 && y > 0.01 ? 0x9fb0bb : 0xf4f3ee),
+    wingTop: 0x9aacb8,
+    wingTip: 0x25282c,
+    legColor: 0xd98a6a,
+    tail: 0.1,
+    tailColor: 0xf4f3ee,
+    neck: [0, 0.04, 0.15],
+  },
+  gannet: {
+    length: 0.95,
+    span: 0.98,
+    chord: 0.2,
+    legs: 0.09,
+    cell: 0.024,
+    prims: [
+      P(0, [0, 0, 0.12], [0, 0, -0.22], 0.092, 0.035, 0.03),
+      P(0, [0, 0.02, 0.18], [0, 0.05, 0.3], 0.062, 0.05, 0.05),
+      P(1, [0, 0.055, 0.32], [0, 0.055, 0.345], 0.053, 0.047, 0.03),
+      P(2, [0, 0.05, 0.38], [0, 0.04, 0.49], 0.022, 0.006, 0.012),
+    ],
+    body: (_x, _y, z) => (z > 0.385 ? 0x9fb3bf : z > 0.24 ? 0xe9c069 : 0xf8f6ef),
+    wingTop: 0xf6f4ee,
+    wingTip: 0x1b1c1f,
+    legColor: 0x33363a,
+    tail: 0.16,
+    tailColor: 0xf6f4ee,
+    neck: [0, 0.03, 0.22],
+  },
+  puffin: {
+    length: 0.3,
+    span: 0.3,
+    chord: 0.1,
+    legs: 0.075,
+    cell: 0.0115,
+    prims: [
+      P(0, [0, 0, 0.03], [0, 0, -0.08], 0.062, 0.035, 0.02),
+      P(0, [0, 0.035, 0.065], [0, 0.07, 0.085], 0.045, 0.042, 0.04),
+      P(1, [0, 0.085, 0.09], [0, 0.088, 0.1], 0.043, 0.04, 0.02),
+      P(2, [0, 0.08, 0.135], [0, 0.072, 0.168], 0.023, 0.01, 0.006, [{ n: [1, 0, 0], s: 0.42 }]),
+    ],
+    body: (x, y, z, ny) =>
+      z > 0.134
+        ? z > 0.153
+          ? 0xf2682a
+          : z > 0.146
+            ? 0xf3d9a0
+            : 0x3c5468
+        : z > 0.075 && y > 0.055 && y < 0.115 && Math.abs(x) > 0.016 && z < 0.134 && z > 0.088 - 0.012
+          ? 0xf2efe8
+          : ny > 0.1 && z < 0.05
+            ? 0x17171b
+            : z < 0.075 && y > 0.03
+              ? 0x17171b
+              : y > 0.1
+                ? 0x17171b
+                : 0xf2efe8,
+    wingTop: 0x17171b,
+    wingTip: 0x101014,
+    legColor: 0xf0702a,
+    tail: 0.035,
+    tailColor: 0x17171b,
+    neck: [0, 0.045, 0.07],
+  },
+  wader: {
+    length: 0.4,
+    span: 0.4,
+    chord: 0.12,
+    legs: 0.13,
+    cell: 0.013,
+    prims: [
+      P(0, [0, 0, 0.05], [0, 0, -0.09], 0.055, 0.028, 0.02),
+      P(0, [0, 0.03, 0.09], [0, 0.065, 0.115], 0.034, 0.031, 0.03),
+      P(1, [0, 0.075, 0.12], [0, 0.077, 0.13], 0.033, 0.03, 0.02),
+      P(2, [0, 0.07, 0.155], [0, 0.056, 0.235], 0.0125, 0.007, 0.006),
+    ],
+    body: (_x, y, z, ny) => (z > 0.158 ? 0xf2572a : z > 0.06 || (ny > 0.05 && y > -0.005) ? 0x18181c : 0xf4f0e8),
+    wingTop: 0x1c1c20,
+    wingTip: 0x121215,
+    legColor: 0xe88a86,
+    tail: 0.06,
+    tailColor: 0xf4f0e8,
+    neck: [0, 0.03, 0.09],
+  },
+  lark: {
+    length: 0.18,
+    span: 0.17,
+    chord: 0.065,
+    legs: 0.03,
+    cell: 0.009,
+    prims: [
+      P(0, [0, 0, 0.02], [0, 0, -0.045], 0.03, 0.016, 0.02),
+      P(1, [0, 0.022, 0.05], [0, 0.024, 0.056], 0.021, 0.02, 0.02),
+      P(2, [0, 0.02, 0.075], [0, 0.017, 0.088], 0.006, 0.004, 0.006),
+    ],
+    body: (_x, _y, _z, ny) => (ny > 0 ? 0x9a7444 : 0xe6d3ac),
+    wingTop: 0x8d6a3e,
+    wingTip: 0x5f4526,
+    legColor: 0x9a7a5a,
+    tail: 0.05,
+    tailColor: 0x5f4526,
+    neck: [0, 0.01, 0.035],
+  },
+};
+
+export function birdGeometry(sp: Species): THREE.BufferGeometry {
+  const L = LOOKS[sp];
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const col: number[] = [];
+  const part: number[] = []; // x: kind (0 body, 1 wing, 2 leg, 3 head), y: signed distance along the wing
+  const idx: number[] = [];
+  const c = new THREE.Color();
+  const s = sculpt(
+    L.prims,
+    { x: evenAxis(-0.13, 0.13, L.cell), y: evenAxis(-0.13, 0.16, L.cell), z: evenAxis(-0.28, 0.52, L.cell) },
+    [-1, 0, 1],
+  );
+  for (let i = 0; i < s.count; i++) {
+    const x = s.position[i * 3];
+    const y = s.position[i * 3 + 1];
+    const z = s.position[i * 3 + 2];
+    pos.push(x, y, z);
+    nor.push(s.normal[i * 3], s.normal[i * 3 + 1], s.normal[i * 3 + 2]);
+    c.setHex(L.body(x, y, z, s.normal[i * 3 + 1]));
+    col.push(c.r, c.g, c.b);
+    part.push(z > L.neck[2] ? 3 : 0, smooth(L.neck[2], L.neck[2] + 0.05, z));
+  }
+  idx.push(...s.index);
+  // eyes
+  const headP = L.prims.find((p) => p.bone === 1)!;
+  const er = headP.rb * 0.19;
+  const eg = new THREE.SphereGeometry(er, 6, 5);
+  for (const e of [1, -1]) {
+    const base = pos.length / 3;
+    const gp = eg.attributes.position;
+    for (let i = 0; i < gp.count; i++) {
+      pos.push(gp.getX(i) + e * headP.rb * 0.8, gp.getY(i) + headP.b[1] + headP.rb * 0.3, gp.getZ(i) + headP.b[2] + headP.rb * 0.5);
+      nor.push(gp.getX(i) / er, gp.getY(i) / er, gp.getZ(i) / er);
+      col.push(0.01, 0.01, 0.012);
+      part.push(3, 1);
+    }
+    for (const k of eg.index!.array) idx.push(base + k);
+  }
+  // wings: a shaped grid on each side, arched, dark at the tip
+  const sh = L.prims[0].ra * 0.62;
+  const N = 9;
+  for (const e of [1, -1]) {
+    const base = pos.length / 3;
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      const chord = L.chord * (1 - 0.25 * t - 0.6 * Math.pow(t, 3));
+      const lead = L.prims[0].a[2] * 0.9 + L.chord * (0.18 * Math.sin(t * 2.6) - 0.62 * t * t);
+      for (let j = 0; j <= 3; j++) {
+        const u = j / 3;
+        const arch = Math.sin(Math.PI * Math.min(1, u * 1.2)) * 0.09 * L.chord;
+        pos.push(e * (sh + t * L.span), L.prims[0].ra * 0.42 + arch, lead - chord * u);
+        nor.push(0, 1, 0);
+        c.setHex(L.wingTop).lerp(new THREE.Color(L.wingTip), smooth(0.68, 0.84, t + u * 0.06));
+        if (u === 1 && t < 0.74) c.lerp(new THREE.Color(0xf4f3ee), sp === 'gull' || sp === 'wader' ? 0.8 : 0.1);
+        col.push(c.r, c.g, c.b);
+        part.push(1, e * t * L.span);
+      }
+    }
+    for (let i = 0; i < N; i++)
+      for (let j = 0; j < 3; j++) {
+        const a = base + i * 4 + j;
+        if (e > 0) idx.push(a, a + 4, a + 1, a + 1, a + 4, a + 5);
+        else idx.push(a, a + 1, a + 4, a + 1, a + 5, a + 4);
+      }
+  }
+  // tail fan
+  {
+    const base = pos.length / 3;
+    const z0 = L.prims[0].b[2];
+    c.setHex(L.tailColor);
+    for (let i = 0; i <= 4; i++) {
+      const a = (i / 4 - 0.5) * 0.7;
+      for (const r of [0, 1]) {
+        pos.push(Math.sin(a) * (r ? L.tail + 0.03 : 0.02), 0.008, z0 - Math.cos(a) * (r ? L.tail + 0.03 : -0.02));
+        nor.push(0, 1, 0);
+        col.push(c.r, c.g, c.b);
+        part.push(0, 0);
+      }
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = base + i * 2;
+      idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+    }
+  }
+  // legs with a flat foot
+  c.setHex(L.legColor);
+  const lr = Math.max(0.0035, L.length * 0.011);
+  for (const e of [1, -1]) {
+    const x = e * L.prims[0].ra * 0.42;
+    const y0 = -L.prims[0].ra * 0.7;
+    const y1 = -L.prims[0].ra - L.legs * 0.72;
+    const box = (cx: number, cy: number, cz: number, hx: number, hy: number, hz: number) => {
+      const g = new THREE.BoxGeometry(hx * 2, hy * 2, hz * 2);
+      const base = pos.length / 3;
+      for (let i = 0; i < g.attributes.position.count; i++) {
+        pos.push(g.attributes.position.getX(i) + cx, g.attributes.position.getY(i) + cy, g.attributes.position.getZ(i) + cz);
+        nor.push(g.attributes.normal.getX(i), g.attributes.normal.getY(i), g.attributes.normal.getZ(i));
+        col.push(c.r, c.g, c.b);
+        part.push(2, e);
+      }
+      for (const k of g.index!.array) idx.push(base + k);
+    };
+    box(x, (y0 + y1) / 2, 0, lr, (y0 - y1) / 2, lr);
+    box(x, y1 + 0.003, L.length * 0.04, L.length * 0.035, 0.003, L.length * 0.055);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('aPart', new THREE.Float32BufferAttribute(part, 2));
+  g.setIndex(idx);
+  return g;
+}
+const footDrop = (sp: Species) => LOOKS[sp].prims[0].ra + LOOKS[sp].legs * 0.72;
+
+function birdMaterial(sp: Species): THREE.MeshStandardMaterial {
+  const L = LOOKS[sp];
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
+  m.customProgramCacheKey = () => 'bird-' + sp;
+  const sh = L.prims[0].ra * 0.62;
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        attribute vec2 aPart;
+        attribute vec4 aMove; // wing angle, wrist angle, fold, head pitch
+        attribute vec4 aMore; // step phase, step size, leg tuck, head yaw
+        vec3 birdPos; vec3 birdNor;
+        void birdBend(){
+          birdPos = position; birdNor = normal;
+          if (aPart.x > 0.5 && aPart.x < 1.5) {
+            float e = sign(aPart.y); float t = abs(aPart.y);
+            float li = ${(L.span * 0.46).toFixed(4)};
+            float f = aMove.z;
+            float d1 = min(t, li), d2 = max(0.0, t - li);
+            float a1 = mix(aMove.x, -0.95, f), a2 = a1 + mix(aMove.y, -0.35, f);
+            float wide = mix(1.0, 0.2, f);
+            float zc = position.z;
+            birdPos.x = e * (${sh.toFixed(4)} + (cos(a1) * d1 + cos(a2) * d2) * wide);
+            birdPos.y = position.y + (sin(a1) * d1 + sin(a2) * d2) * mix(1.0, 0.12, f);
+            birdPos.z = zc - f * (d1 * 0.35 + d2 * 0.62) - abs(aMove.y) * d2 * 0.25 * (1.0 - f);
+            float a = t < li ? a1 : a2;
+            birdNor = normalize(vec3(-e * sin(a), cos(a), 0.0));
+            birdNor = mix(birdNor, normalize(vec3(e, 0.75, 0.0)), f);
+          } else if (aPart.x > 2.5) {
+            vec3 pv = vec3(${L.neck.map((v) => v.toFixed(4)).join(',')});
+            float k = aPart.y; float p = aMove.w * k, y = aMore.w * k;
+            vec3 q = position - pv;
+            q.yz = mat2(cos(p), -sin(p), sin(p), cos(p)) * q.yz;
+            q.xz = mat2(cos(y), -sin(y), sin(y), cos(y)) * q.xz;
+            birdPos = pv + q;
+          } else if (aPart.x > 1.5) {
+            float a = sin(aMore.x + (aPart.y > 0.0 ? 0.0 : 3.1416)) * aMore.y;
+            float top = ${(-L.prims[0].ra * 0.7).toFixed(4)};
+            float l = position.y - top;
+            a += aMore.z * -1.35;
+            birdPos.z = position.z * (1.0 - aMore.z) - sin(a) * l * 1.0;
+            birdPos.y = top + cos(a) * l + max(0.0, cos(aMore.x + (aPart.y > 0.0 ? 0.0 : 3.1416))) * aMore.y * 0.06;
+          }
+        }`,
+      )
+      .replace('#include <beginnormal_vertex>', 'birdBend(); vec3 objectNormal = birdNor;')
+      .replace('#include <begin_vertex>', 'vec3 transformed = birdPos;');
+  };
+  return m;
+}
+
+type Plan = 'ground' | 'soar' | 'land' | 'dive' | 'float' | 'hover';
+interface Bird {
+  i: number;
+  sp: Species;
+  plan: Plan;
+  p: THREE.Vector3;
+  v: THREE.Vector3;
+  home: THREE.Vector3;
+  yaw: number;
+  roll: number;
+  pitch: number;
+  fold: number;
+  flap: number;
+  flapA: number;
+  phase: number;
+  step: number;
+  stepA: number;
+  head: number;
+  headYaw: number;
+  t: number;
+  mood: number;
+  r: number;
+  dir: number;
+  alt: number;
+  size: number;
+  shy: number;
+  here: number;
+  walkYaw: number;
+  walk: number;
+}
+
+const v = new THREE.Vector3();
+const w = new THREE.Vector3();
+const q = new THREE.Quaternion();
+const e = new THREE.Euler(0, 0, 0, 'YXZ');
+const sc = new THREE.Vector3();
+const m4 = new THREE.Matrix4();
+
+export class Flock {
+  readonly mesh: THREE.InstancedMesh;
+  readonly birds: Bird[] = [];
+  private move: THREE.InstancedBufferAttribute;
+  private more: THREE.InstancedBufferAttribute;
+  private geo: THREE.BufferGeometry;
+  private mat: THREE.MeshStandardMaterial;
+  /** 0..1, how many of them have come back to the island. */
+  presence = 0;
+  target = 0;
+  onSplash?: (at: THREE.Vector3) => void;
+  private time = 0;
+  private callT = 3;
+  private stagger = 0;
+  /** Everything up, all at once. */
+  private alarm = 0;
+  private drop: number;
+
+  constructor(
+    private ctx: Ctx,
+    readonly sp: Species,
+    homes: THREE.Vector3[],
+    private rng: Rng,
+    private opt: { fly: number; low: number; high: number; radius: [number, number] },
+  ) {
+    const n = homes.length;
+    this.geo = birdGeometry(sp);
+    this.move = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    this.more = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    this.geo.setAttribute('aMove', this.move);
+    this.geo.setAttribute('aMore', this.more);
+    this.mat = birdMaterial(sp);
+    this.mesh = new THREE.InstancedMesh(this.geo, this.mat, Math.max(1, n));
+    this.mesh.frustumCulled = false;
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.drop = footDrop(sp);
+    homes.forEach((h, i) => {
+      const fly = rng() < opt.fly;
+      const b: Bird = {
+        i,
+        sp,
+        plan: fly ? 'soar' : sp === 'lark' ? 'hover' : 'ground',
+        p: h.clone(),
+        v: new THREE.Vector3(),
+        home: h.clone(),
+        yaw: rng() * 6.28,
+        roll: 0,
+        pitch: 0,
+        fold: fly ? 0 : 1,
+        flap: 0,
+        flapA: 0,
+        phase: rng() * 6.28,
+        step: 0,
+        stepA: 0,
+        head: 0,
+        headYaw: 0,
+        t: rng() * 4,
+        mood: rng(),
+        r: rng.range(opt.radius[0], opt.radius[1]),
+        dir: rng() < 0.5 ? 1 : -1,
+        alt: rng.range(opt.low, opt.high),
+        size: rng.range(0.92, 1.1),
+        shy: rng.range(5, 9),
+        here: 0,
+        walkYaw: rng() * 6.28,
+        walk: 0,
+      };
+      if (fly) {
+        b.p.y += b.alt;
+        b.p.x += Math.sin(b.yaw) * b.r;
+        b.p.z += Math.cos(b.yaw) * b.r;
+        b.v.set(Math.cos(b.yaw) * 9, 0, -Math.sin(b.yaw) * 9);
+      }
+      this.birds.push(b);
+    });
+    this.mesh.count = 0;
+  }
+
+  startle(at: THREE.Vector3, r: number) {
+    for (const b of this.birds) if (b.plan === 'ground' && b.p.distanceTo(at) < r) this.launch(b, at);
+  }
+  /** All rise together, for the big moments. */
+  rise() {
+    this.alarm = 1;
+  }
+
+  private launch(b: Bird, from: THREE.Vector3) {
+    b.plan = 'soar';
+    b.t = 9 + this.rng() * 14;
+    v.subVectors(b.p, from).setY(0).normalize();
+    b.v.set(v.x * 3.5 + (this.rng() - 0.5) * 2, 3.4, v.z * 3.5 + (this.rng() - 0.5) * 2);
+    b.flapA = 1;
+  }
+
+  update(dt: number, st: GameState, world: World) {
+    this.time += dt;
+    this.presence += clamp(this.target - this.presence, -dt * 0.4, dt * 0.09);
+    const n = this.birds.length;
+    const show = this.presence * n;
+    if (show <= 0.01) {
+      this.mesh.count = 0;
+      return;
+    }
+    this.mesh.count = n;
+    if (this.alarm > 0) {
+      this.alarm -= dt;
+      const i = Math.floor(this.rng() * n);
+      if (this.birds[i].plan === 'ground') this.launch(this.birds[i], w.copy(this.birds[i].p).addScalar(-0.5));
+    }
+    const cam = this.ctx.camera.position;
+    this.stagger = (this.stagger + 1) & 3;
+    for (let i = 0; i < n; i++) {
+      const b = this.birds[i];
+      const on = clamp(show - i);
+      if (on <= 0) {
+        m4.makeScale(0, 0, 0);
+        this.mesh.setMatrixAt(i, m4);
+        b.here = 0;
+        continue;
+      }
+      if (b.here === 0 && b.plan === 'ground' && this.time > 1.5) {
+        // Newcomers arrive on the wing.
+        b.plan = 'land';
+        b.t = 40;
+        const a = Math.atan2(b.home.x, b.home.z) + (this.rng() - 0.5);
+        b.p.set(b.home.x + Math.sin(a) * 90, b.home.y + 26 + this.rng() * 20, b.home.z + Math.cos(a) * 90);
+        b.v.set(-Math.sin(a) * 9, 0, -Math.cos(a) * 9);
+        b.fold = 0;
+      }
+      b.here = Math.min(1, b.here + dt);
+      const d2 = b.p.distanceToSquared(cam);
+      b.t -= dt;
+      if (b.plan === 'ground') this.loaf(b, dt, st, world, d2);
+      else this.flyOn(b, dt, st, world);
+      const size = b.size * (b.sp === 'lark' ? 1.25 : 1.12);
+      e.set(-b.pitch, b.yaw, -b.roll);
+      q.setFromEuler(e);
+      v.copy(b.p);
+      if (b.plan === 'ground') v.y += this.drop * size;
+      m4.compose(v, q, sc.setScalar(size * Math.min(1, b.here * 3)));
+      this.mesh.setMatrixAt(i, m4);
+      const down = Math.sin(b.phase);
+      this.move.setXYZW(
+        i,
+        0.1 + b.flapA * (0.12 + down * 0.72) + 0.03 * Math.sin(this.time * 2 + i),
+        -0.2 + b.flapA * Math.cos(b.phase) * 0.5 - b.flapA * 0.05,
+        b.fold,
+        b.head,
+      );
+      this.more.setXYZW(i, b.step, b.stepA, b.plan === 'ground' ? 0 : 1, b.headYaw);
+    }
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.move.needsUpdate = true;
+    this.more.needsUpdate = true;
+
+    this.callT -= dt;
+    if (this.callT < 0) {
+      this.callT = (this.sp === 'lark' ? 5 : 7) * (0.5 + this.rng());
+      const b = this.birds[Math.floor(this.rng() * Math.max(1, Math.floor(show)))];
+      if (b.p.distanceToSquared(cam) < 120 * 120) this.ctx.events.emit('wildlife:call', { kind: this.sp, position: b.p });
+    }
+  }
+
+  private loaf(b: Bird, dt: number, st: GameState, world: World, d2: number) {
+    b.fold = damp(b.fold, 1, 7, dt);
+    b.flapA = damp(b.flapA, 0, 10, dt);
+    b.roll = damp(b.roll, 0, 8, dt);
+    b.pitch = damp(b.pitch, 0, 8, dt);
+    const dog = st.dog.position;
+    const pl = st.player.position;
+    const dd = Math.hypot(dog.x - b.p.x, dog.z - b.p.z);
+    const dp = Math.hypot(pl.x - b.p.x, pl.z - b.p.z);
+    const nerve = this.sp === 'puffin' ? 0.32 : 1;
+    if (dd < b.shy * nerve || dp < b.shy * 0.8 * nerve) {
+      this.launch(b, dd < dp ? dog : pl);
+      if (this.rng() < 0.5) this.ctx.events.emit('wildlife:call', { kind: this.sp, position: b.p });
+      return;
+    }
+    if (d2 > 130 * 130) return;
+    if (b.t < 0) {
+      b.mood = this.rng();
+      b.t = 0.8 + this.rng() * 3;
+      if (b.mood < 0.45) {
+        b.walk = this.sp === 'wader' ? 1.1 : 0.32;
+        const back = Math.atan2(b.home.x - b.p.x, b.home.z - b.p.z);
+        b.walkYaw = Math.hypot(b.home.x - b.p.x, b.home.z - b.p.z) > 3.5 ? back : b.yaw + (this.rng() - 0.5) * 2.4;
+      } else b.walk = 0;
+    }
+    const near = dd < b.shy * 1.8 || dp < b.shy * 1.8;
+    if (near) {
+      const from = dd < dp ? dog : pl;
+      b.walk = 0.5;
+      b.walkYaw = Math.atan2(b.p.x - from.x, b.p.z - from.z);
+    }
+    b.yaw = wrapAngle(b.yaw + clamp(wrapAngle(b.walkYaw - b.yaw), -3 * dt, 3 * dt));
+    if (b.walk > 0) {
+      const nx = b.p.x + Math.sin(b.yaw) * b.walk * dt;
+      const nz = b.p.z + Math.cos(b.yaw) * b.walk * dt;
+      const h = world.heightAt(nx, nz);
+      if (
+        h > st.tide + 0.05 &&
+        Math.abs(h - b.p.y) < 0.5 &&
+        Math.abs(h - world.heightAt(nx + Math.sin(b.yaw) * 0.5, nz + Math.cos(b.yaw) * 0.5)) < 0.5
+      ) {
+        b.p.x = nx;
+        b.p.z = nz;
+        b.p.y = h;
+      } else b.walkYaw = b.yaw + 1.6;
+      b.step += (dt * b.walk * 5.2) / Math.max(0.12, LOOKS[this.sp].legs);
+      b.stepA = damp(b.stepA, 0.5, 10, dt);
+      if (this.sp === 'puffin') b.roll = 0.12 * Math.sin(b.step);
+    } else b.stepA = damp(b.stepA, 0, 10, dt);
+    // heads: pecking, glancing, tucked in a gale
+    const peck = b.mood > 0.7 && b.walk === 0 ? 0.55 + 0.45 * Math.sin(this.time * 7 + b.i) : 0;
+    b.head = damp(b.head, near ? -0.3 : peck * 0.95, 12, dt);
+    const glance = Math.sin(Math.floor(this.time * 0.9 + b.i * 1.7) * 12.9);
+    b.headYaw = damp(b.headYaw, near ? 0 : glance * 0.9 * (1 - peck), 14, dt);
+    // face the wind when it blows
+    if (st.storm > 0.6 && b.walk === 0 && !near) b.walkYaw = Math.atan2(-st.wind.x, -st.wind.z) + Math.sin(b.i) * 0.3;
+  }
+
+  private flyOn(b: Bird, dt: number, st: GameState, world: World) {
+    b.fold = damp(b.fold, b.plan === 'dive' ? 0.72 : 0, 6, dt);
+    b.stepA = damp(b.stepA, 0, 10, dt);
+    b.head = damp(b.head, 0, 4, dt);
+    b.headYaw = damp(b.headYaw, Math.sin(this.time * 0.7 + b.i * 2) * 0.35, 4, dt);
+    let speed = this.sp === 'gannet' ? 12.5 : this.sp === 'puffin' ? 13 : this.sp === 'lark' ? 4 : 9;
+    if (b.plan === 'hover') {
+      // a lark climbs, hangs singing, then drops
+      const cyc = (this.time * 0.05 + b.mood) % 1;
+      const y = b.home.y + 1 + 16 * smooth(0, 0.35, cyc) * (1 - smooth(0.82, 0.95, cyc));
+      const a = this.time * 0.5 * b.dir + b.i;
+      v.set(b.home.x + Math.sin(a) * 3, y, b.home.z + Math.cos(a) * 3);
+      b.v.subVectors(v, b.p).multiplyScalar(1.5);
+      b.p.addScaledVector(b.v, dt);
+      b.yaw = a + (Math.PI / 2) * b.dir;
+      b.flapA = 1;
+      b.phase += dt * 62;
+      b.pitch = 0.4;
+      return;
+    }
+    if (b.plan === 'dive') {
+      b.v.y -= 16 * dt;
+      b.v.x *= 1 - dt * 0.4;
+      b.v.z *= 1 - dt * 0.4;
+      b.p.addScaledVector(b.v, dt);
+      b.pitch = damp(b.pitch, Math.atan2(b.v.y, Math.hypot(b.v.x, b.v.z)), 9, dt);
+      b.fold = damp(b.fold, 1, 5, dt);
+      if (b.p.y < st.tide) {
+        this.onSplash?.(b.p);
+        b.plan = 'float';
+        b.t = 1.1 + this.rng();
+        b.p.y = st.tide - 1.2;
+      }
+      return;
+    }
+    if (b.plan === 'float') {
+      // under water for a moment, then up and away with the catch
+      if (b.t < 0) {
+        b.p.y = st.tide + 0.1;
+        b.v.set(Math.sin(b.yaw) * 4, 3.6, Math.cos(b.yaw) * 4);
+        b.pitch = 0.4;
+        b.plan = 'soar';
+        b.t = 6 + this.rng() * 12;
+        this.onSplash?.(b.p);
+      }
+      return;
+    }
+    if (this.sp === 'gannet' && b.t < 0 && b.p.y > st.tide + 14 && world.heightAt(b.p.x, b.p.z) < st.tide - 2) {
+      if (this.rng() < 0.35) {
+        b.plan = 'dive';
+        return;
+      }
+      b.t = 2 + this.rng() * 6;
+    }
+    // where to?
+    const ang = Math.atan2(b.p.x - b.home.x, b.p.z - b.home.z) + 0.5 * b.dir;
+    const rr = b.r * (0.85 + 0.25 * Math.sin(this.time * 0.13 + b.i * 1.3));
+    v.set(b.home.x + Math.sin(ang) * rr, b.home.y + b.alt + 5 * Math.sin(this.time * 0.21 + b.i), b.home.z + Math.cos(ang) * rr);
+    if (b.plan === 'land') {
+      v.copy(b.home);
+      v.y += clamp(Math.hypot(b.p.x - v.x, b.p.z - v.z) * 0.34 - 0.4, 0, 18);
+      const d = b.p.distanceTo(b.home);
+      speed = clamp(1.6 + d * 0.55, 1.6, speed);
+      if (d < 0.5 || (d < 1.6 && b.p.y < b.home.y + 0.25)) {
+        b.p.y = world.heightAt(b.p.x, b.p.z);
+        b.plan = 'ground';
+        b.walkYaw = b.yaw;
+        b.t = 1 + this.rng() * 2;
+        b.v.set(0, 0, 0);
+        return;
+      }
+    } else if (b.t < 0 && this.rng() < this.landing(b)) {
+      const home = st.dog.position.distanceTo(b.home) > 16 && st.player.position.distanceTo(b.home) > 14;
+      b.t = 8 + this.rng() * 16;
+      if (home) {
+        b.plan = 'land';
+        b.t = 40;
+      }
+    }
+    w.subVectors(v, b.p);
+    const dist = w.length() || 1;
+    w.multiplyScalar(speed / dist);
+    // a gale tosses them about
+    const toss = st.storm * 3.2;
+    w.x += toss * Math.sin(this.time * 1.3 + b.i * 2.1) - st.wind.x * 0.8;
+    w.y += toss * 0.7 * Math.sin(this.time * 1.9 + b.i * 3.7);
+    w.z += toss * Math.cos(this.time * 1.1 + b.i * 1.7) - st.wind.z * 0.8;
+    const steer = b.plan === 'land' ? 2.6 : 0.9;
+    const ox = b.v.x;
+    const oz = b.v.z;
+    b.v.lerp(w, 1 - Math.exp(-steer * dt));
+    b.p.addScaledVector(b.v, dt);
+    const ground = Math.max(world.heightAt(b.p.x, b.p.z), st.tide);
+    if (b.plan !== 'land' && b.p.y < ground + 2.5) b.v.y += (ground + 2.5 - b.p.y) * 4 * dt;
+    if (b.p.y < ground + 0.15) b.p.y = ground + 0.15;
+    const yaw = Math.atan2(b.v.x, b.v.z);
+    const turn = wrapAngle(Math.atan2(b.v.x, b.v.z) - Math.atan2(ox, oz)) / Math.max(dt, 1e-3);
+    b.yaw = wrapAngle(b.yaw + wrapAngle(yaw - b.yaw) * (1 - Math.exp(-7 * dt)));
+    b.roll = damp(b.roll, clamp(turn * 0.95, -1.05, 1.05), 4, dt);
+    const flare = b.plan === 'land' && dist < 4 ? 0.7 : 0;
+    b.pitch = damp(b.pitch, clamp(b.v.y * 0.055, -0.6, 0.6) + flare, 5, dt);
+    const climb = b.v.y > 0.4 || speed < 4 || this.sp === 'puffin';
+    const burst = Math.sin(this.time * 0.6 + b.i * 2.3) > (this.sp === 'gannet' ? 0.2 : 0.55);
+    b.flapA = damp(b.flapA, climb ? 1 : burst ? 0.75 : 0.03, 3, dt);
+    b.phase += dt * (this.sp === 'puffin' ? 46 : this.sp === 'wader' ? 30 : this.sp === 'gannet' ? 17 : 19) * (0.7 + 0.3 * b.flapA);
+  }
+  private landing(b: Bird) {
+    return this.opt.fly >= 1 || b.i % 5 === 0 ? 0 : 0.02;
+  }
+
+  dispose() {
+    this.geo.dispose();
+    this.mat.dispose();
+    this.mesh.dispose();
+  }
+}

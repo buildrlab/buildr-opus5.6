@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
+    "test": "node test/play.mjs wild-gannet-7 salt-petrel-3 quiet-harbour-21 blue-oar-88",
+    "publish:pages": "scripts/publish-pages.sh",
     "build": "tsc --noEmit && vite build"
   },
   "dependencies": {

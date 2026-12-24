@@ -1,0 +1,108 @@
+/**
+ * Fur drawn as a stack of thin shells around the skin. Every strand is a cell
+ * of a 3D pattern fixed to the resting body, so it stays put while the animal
+ * moves. The coat leans with the wind and with the animal's own momentum, and
+ * flattens and darkens when it is wet.
+ */
+import * as THREE from 'three';
+
+export interface FurUniforms {
+  uLean: { value: THREE.Vector3 };
+  uWet: { value: number };
+  uSnow: { value: number };
+}
+
+export function furUniforms(): FurUniforms {
+  return { uLean: { value: new THREE.Vector3() }, uWet: { value: 0 }, uSnow: { value: 0 } };
+}
+
+export function furMaterial(u: FurUniforms, strand = 0.0052, rough = 0.78): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: 0 });
+  m.customProgramCacheKey = () => 'life-fur' + strand;
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = s.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        attribute vec4 aFur; // comb direction and length
+        attribute float aShell;
+        uniform vec3 uLean;
+        uniform float uWet;
+        varying vec3 vRest;
+        varying float vShell;
+        varying float vLen;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `vRest = position;
+        vShell = aShell;
+        float len = aFur.w * mix(1.0, 0.5, uWet);
+        vLen = len;
+        float h2 = aShell * aShell;
+        vec3 bend = aFur.xyz * mix(0.75, 1.1, uWet) + uLean;
+        vec3 dirn = normalize(objectNormal * (1.15 - 0.45 * h2) + bend * (0.35 + aShell));
+        vec3 transformed = position + dirn * len * aShell;`,
+      )
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>`);
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uWet;
+        varying vec3 vRest;
+        varying float vShell;
+        varying float vLen;
+        float furHash(vec3 p){ p = fract(p * vec3(.1031,.1030,.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+        vec2 strands(vec3 p){
+          // nearest strand on a jittered grid: x = distance, y = random height
+          vec3 c = floor(p); vec3 f = p - c; float best = 9.0; float h = 0.0;
+          for(int i=0;i<8;i++){
+            vec3 o = vec3(float(i&1), float((i>>1)&1), float(i>>2));
+            vec3 g = o * sign(f - 0.5);
+            vec3 id = c + g;
+            float r = furHash(id);
+            vec3 j = g + 0.5 + (vec3(r, fract(r*57.3), fract(r*113.7)) - 0.5) * 0.6 - f;
+            float d = dot(j, j);
+            if(d < best){ best = d; h = fract(r * 317.1); }
+          }
+          return vec2(sqrt(best), h);
+        }`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        vec2 st = strands(vRest / ${strand.toFixed(5)});
+        float px = length(fwidth(vRest)) / ${strand.toFixed(5)};
+        float fine = clamp(1.3 - px * 0.9, 0.0, 1.0);
+        float tuft = furHash(floor(vRest * 46.0) + 7.0);
+        if (vShell > 0.001) {
+          float reachH = mix(0.55, 1.0, st.y) * mix(1.0, 0.8 + 0.3 * tuft, 0.5);
+          float thick = mix(0.72, 0.16, smoothstep(0.0, 1.0, vShell / reachH));
+          float keep = mix(1.0 - vShell * 0.95 - st.y * 0.12, thick + 0.35 - st.x * 0.95, fine);
+          if (vShell > reachH * mix(1.15, 1.0, fine) || keep < mix(0.22, 0.0, fine)) discard;
+        }
+        float shade = mix(0.42, 1.12, smoothstep(0.0, 0.9, vShell + (1.0 - smoothstep(0.0, 0.012, vLen)) * 0.8));
+        shade *= mix(1.0, 0.82 + 0.36 * st.y, fine);
+        diffuseColor.rgb *= shade * mix(1.0, 0.55, uWet);`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.38, uWet);`,
+      );
+  };
+  return m;
+}
+
+/** Turn a plain geometry into `layers` instanced shells. */
+export function shellGeometry(base: THREE.BufferGeometry, layers: number): THREE.InstancedBufferGeometry {
+  const g = new THREE.InstancedBufferGeometry();
+  for (const k of Object.keys(base.attributes)) g.setAttribute(k, base.attributes[k] as THREE.BufferAttribute);
+  g.setIndex(base.index);
+  const h = new Float32Array(layers + 1);
+  for (let i = 0; i <= layers; i++) h[i] = i / layers;
+  g.setAttribute('aShell', new THREE.InstancedBufferAttribute(h, 1));
+  g.instanceCount = layers + 1;
+  return g;
+}

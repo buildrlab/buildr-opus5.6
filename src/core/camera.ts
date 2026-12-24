@@ -160,7 +160,9 @@ export class CameraRig {
     const dx = -Math.sin(this.yaw) * cy;
     const dy = -Math.sin(this.pitch);
     const dz = -Math.cos(this.yaw) * cy;
-    const wanted = gliding ? this.distance * 1.45 : this.distance;
+    // A narrow screen needs more room round the figure.
+    const room = this.camera.aspect < 1 ? 1.3 : 1;
+    const wanted = this.distance * room * (gliding ? 1.45 : 1);
     const ox = this.focus.x;
     const oy = this.focus.y + (gliding ? 1.5 : 1.55);
     const oz = this.focus.z;

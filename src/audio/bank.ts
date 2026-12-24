@@ -1,0 +1,130 @@
+/* Renders every sound the game needs, a few milliseconds at a time, most urgent first. */
+import type { Rng } from '../core/rng';
+import * as dsp from './dsp';
+import type { Animal, Foley, Loop, Render } from './dsp';
+import { PARTS, STONE_NOTES, whistleNotes, type Instrument } from './score';
+
+export interface Sample { root: number; buffer: AudioBuffer }
+
+interface Tuned {
+  make(hz: number, seconds: number, sr: number, rnd: dsp.Random): Render;
+  roots: readonly number[];
+  seconds: number;
+}
+
+const TUNED: Record<'piano' | (typeof PARTS)[number], Tuned> = {
+  piano: { make: dsp.piano, roots: [62, 38, 50, 74, 44, 68, 56, 80, 30], seconds: 5.5 },
+  concertina: { make: dsp.concertina, roots: [69, 63, 75, 57, 80], seconds: 5.5 },
+  harp: { make: dsp.harp, roots: [62, 74, 50, 40, 68, 56, 80, 86], seconds: 3.6 },
+  cello: { make: dsp.cello, roots: [50, 57, 45, 62, 67], seconds: 6.6 },
+  glass: { make: dsp.glass, roots: [88, 81, 94], seconds: 3.6 },
+  voice: { make: dsp.voice, roots: [69, 74, 65, 78, 82], seconds: 6 },
+};
+
+const STEPS: readonly Foley[] = ['sand', 'grass', 'rock', 'wood', 'heather', 'shingle', 'water'];
+const TOUCH: readonly Foley[] = ['click', 'page', 'flame-on', 'flame-off', 'dig', 'pat', 'shake', 'brazier', 'land', 'cloth', 'splash', 'door', 'lamp', 'shard', 'beam', 'tide'];
+const ANIMALS: readonly [Animal, number][] = [
+  ['bark', 4], ['yip', 3], ['whine', 2], ['pant', 1], ['howl', 1], ['gull', 3], ['gullfar', 2], ['seal', 2], ['wader', 2], ['sheep', 2], ['lamb', 2],
+  ['lark', 2], ['puffin', 2], ['gannet', 2], ['curlew', 2], ['corncrake', 1], ['raven', 1], ['wings', 1], ['dolphin', 2], ['whale', 2],
+];
+
+export class Bank {
+  private sounds = new Map<string, AudioBuffer[]>();
+  private notes = new Map<Instrument, Sample[]>();
+  private queue: { run(): Render; keep(buffer: AudioBuffer): void; sr: number }[] = [];
+  private current: { render: Render; keep(buffer: AudioBuffer): void; sr: number } | undefined;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(rng: Rng, tune: readonly number[], low: boolean) {
+    const high = low ? 24000 : 32000;
+    const plain = 24000;
+    const add = (key: string, sr: number, run: () => Render) =>
+      this.queue.push({ sr, run, keep: (b) => { const l = this.sounds.get(key); if (l) l.push(b); else this.sounds.set(key, [b]); } });
+    const tuned = (part: keyof typeof TUNED, count: number, skip = 0) => {
+      const t = TUNED[part];
+      const sr = part === 'harp' || part === 'glass' || part === 'concertina' ? high : plain;
+      for (const root of t.roots.slice(skip, skip + count)) {
+        this.queue.push({
+          sr, run: () => t.make(dsp.midiToHz(root), t.seconds, sr, rng),
+          keep: (buffer) => { const l = this.notes.get(part); if (l) l.push({ root, buffer }); else this.notes.set(part, [{ root, buffer }]); },
+        });
+      }
+    };
+    const loop = (kind: Loop, seconds: number) => add(kind, kind === 'rain' || kind === 'noise' ? high : plain, () => dsp.loop(kind, seconds, kind === 'rain' || kind === 'noise' ? high : plain, rng));
+    const step = (kind: Foley, n: number) => { for (let i = 0; i < n; i++) add(kind, high, () => dsp.foley(kind, high, rng)); };
+
+    // What the first half minute needs.
+    add('click', high, () => dsp.foley('click', high, rng));
+    loop('noise', low ? 7 : 11);
+    loop('surf', low ? 9 : 14);
+    add('room', plain, () => dsp.impulse(low ? 1.8 : 3.1, plain, rng));
+    for (let i = 0; i < 2; i++) add('whistle', high, () => dsp.whistle(whistleNotes(tune), high, rng, { small: false }));
+    loop('rain', 6);
+    add('wave', plain, () => dsp.wave(plain, rng, 0.8));
+    add('thunder-near', plain, () => dsp.thunder(plain, rng, true));
+    tuned('piano', 4);
+    step('sand', 4);
+    add('bark', high, () => dsp.animal('bark', high, rng));
+    add('gull', high, () => dsp.animal('gull', high, rng));
+    for (let i = 0; i < 2; i++) add('wave', plain, () => dsp.wave(plain, rng, i * 0.5));
+    add('thunder-far', plain, () => dsp.thunder(plain, rng, false));
+    tuned('piano', 9, 4);
+    for (const k of TOUCH.slice(1, 9)) step(k, 1);
+    loop('fire', 5);
+    step('paw', 4);
+    for (const k of STEPS.slice(1)) step(k, 4);
+    // Then the rest, in the order the lights ask for it.
+    STONE_NOTES.forEach((n, i) => add(`stone${i}`, high, () => dsp.stone(dsp.midiToHz(n), high, rng)));
+    tuned('concertina', 9);
+    for (const k of TOUCH.slice(9)) step(k, 1);
+    tuned('harp', 9);
+    for (const [kind, n] of ANIMALS) for (let i = kind === 'bark' || kind === 'gull' ? 1 : 0; i < (low ? Math.min(n, 2) : n); i++) add(kind, high, () => dsp.animal(kind, high, rng));
+    tuned('cello', 9);
+    tuned('glass', 9);
+    tuned('voice', 9);
+    add('drum', plain, () => dsp.drum(plain, rng));
+    add('far-whistle', high, () => dsp.whistle(whistleNotes(tune), high, rng, { small: true }));
+    if (!low) add('wave', plain, () => dsp.wave(plain, rng, 1));
+  }
+
+  /** Keep working in the gaps between frames until everything is made. */
+  begin() {
+    if (this.timer !== undefined) return;
+    const pump = () => { this.timer = this.work(5) ? undefined : setTimeout(pump, 9); };
+    this.timer = setTimeout(pump, 0);
+  }
+
+  /** Render for up to `ms`. True when there is nothing left to do. */
+  work(ms: number): boolean {
+    const until = performance.now() + ms;
+    do {
+      if (!this.current) {
+        const job = this.queue.shift();
+        if (!job) return true;
+        this.current = { render: job.run(), keep: job.keep, sr: job.sr };
+      }
+      const r = this.current.render.next();
+      if (r.done) {
+        const channels = r.value;
+        const buffer = new AudioBuffer({ numberOfChannels: channels.length, length: channels[0]!.length, sampleRate: this.current.sr });
+        channels.forEach((c, i) => buffer.copyToChannel(c as Float32Array<ArrayBuffer>, i));
+        this.current.keep(buffer);
+        this.current = undefined;
+      }
+    } while (performance.now() < until);
+    return false;
+  }
+
+  get(key: string): readonly AudioBuffer[] | undefined { return this.sounds.get(key); }
+
+  /** The recorded note nearest to this one. */
+  note(part: Instrument, midi: number): Sample | undefined {
+    let best: Sample | undefined;
+    for (const s of this.notes.get(part) ?? []) if (!best || Math.abs(s.root - midi) < Math.abs(best.root - midi)) best = s;
+    return best;
+  }
+
+  get done() { return !this.current && this.queue.length === 0; }
+
+  stop() { clearTimeout(this.timer); this.queue.length = 0; this.current = undefined; }
+}

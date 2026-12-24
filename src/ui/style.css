@@ -97,7 +97,7 @@ kbd { display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75
 .layer { position: absolute; inset: 0; display: none; overflow: auto; pointer-events: auto; }
 .layer.on { display: grid; animation: show 0.4s both; }
 @keyframes show { from { opacity: 0; } }
-h1 { margin: 0; font: 400 clamp(56px, 12.5vw, 168px)/0.92 'Fell', Georgia, serif; letter-spacing: -0.025em; }
+h1 { margin: 0; font: 400 clamp(56px, 12.5vw, 168px)/1.16 'Fell', Georgia, serif; letter-spacing: -0.025em; }
 /* The title is lit by a passing beam. */
 h1 span { background: linear-gradient(102deg, #cfd6d3 0 38%, #fff6df 47%, #ffd993 50%, #fff6df 53%, #cfd6d3 62% 100%) 100% 0 / 340% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; padding: 0 0.05em 0.1em 0; animation: sweep 9s linear infinite; }
 @keyframes sweep { 0%, 12% { background-position: 100% 0; } 62%, 100% { background-position: 0 0; } }
@@ -150,6 +150,9 @@ select { font: inherit; font-size: 16px; color: var(--foam); background: #0b1d24
 .photo input { width: 170px; }
 .photo .note { margin: 0; flex-basis: 100%; text-align: center; }
 .photographing .hud, .photographing .low, .photographing .bars, .photographing .touch button { visibility: hidden; }
+
+/* Nothing from play shows through a page, a menu or the title. */
+#ui:has(.layer.on:not(.photo-layer)) :is(.hud, .low, .toast, .ring), #ui:has(.layer.on:not(.photo-layer)) .touch > button { visibility: hidden; }
 
 /* Before the island exists */
 #boot { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 20px; background: var(--sea); transition: opacity 1.2s; }

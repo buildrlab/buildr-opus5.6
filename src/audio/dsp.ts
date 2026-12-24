@@ -1,0 +1,881 @@
+/*
+ * Sound from arithmetic. Every function here fills a Float32Array and nothing else: no browser APIs, so the same code
+ * runs in the game and in the offline checks. They are generators that yield every few milliseconds of work, so the
+ * caller can spread the rendering over many frames.
+ */
+
+export type Render = Generator<void, Float32Array[], void>;
+/** 0 <= n < 1 */
+export type Random = () => number;
+
+const TAU = Math.PI * 2;
+/** Samples computed between yields. */
+const SLICE = 4096;
+
+export const midiToHz = (m: number) => 440 * 2 ** ((m - 69) / 12);
+const cents = (c: number) => 2 ** (c / 1200);
+const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
+const smooth = (a: number, b: number, v: number) => {
+  const t = clamp((v - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+
+/* ---------- building blocks ---------- */
+
+type FilterKind = 'low' | 'high' | 'band';
+
+export class Biquad {
+  private b0 = 0; private b1 = 0; private b2 = 0; private a1 = 0; private a2 = 0;
+  private z1 = 0; private z2 = 0;
+  constructor(private sr: number, private kind: FilterKind, hz: number, q = 0.707) {
+    this.set(hz, q);
+  }
+  set(hz: number, q: number) {
+    const w = (TAU * clamp(hz, 5, this.sr * 0.47)) / this.sr;
+    const c = Math.cos(w);
+    const alpha = Math.sin(w) / (2 * q);
+    const a0 = 1 + alpha;
+    if (this.kind === 'low') { this.b1 = (1 - c) / a0; this.b0 = this.b2 = this.b1 / 2; }
+    else if (this.kind === 'high') { this.b1 = -(1 + c) / a0; this.b0 = this.b2 = -this.b1 / 2; }
+    else { this.b0 = alpha / a0; this.b1 = 0; this.b2 = -this.b0; }
+    this.a1 = (-2 * c) / a0;
+    this.a2 = (1 - alpha) / a0;
+  }
+  run(x: number) {
+    const y = this.b0 * x + this.z1;
+    this.z1 = this.b1 * x - this.a1 * y + this.z2;
+    this.z2 = this.b2 * x - this.a2 * y;
+    return y;
+  }
+}
+
+/** Pink-ish noise, about unit level. */
+class Pink {
+  private a = 0; private b = 0; private c = 0;
+  constructor(private rnd: Random) {}
+  next() {
+    const w = this.rnd() * 2 - 1;
+    this.a = 0.99765 * this.a + w * 0.099046;
+    this.b = 0.963 * this.b + w * 0.2965164;
+    this.c = 0.57 * this.c + w * 1.0526913;
+    return (this.a + this.b + this.c + w * 0.1848) * 0.35;
+  }
+}
+
+/** A value that wanders smoothly in -1..1, changing direction about `hz` times a second. */
+class Drift {
+  private from = 0; private to = 0; private t = 1;
+  constructor(private rnd: Random, private step: number) {}
+  next() {
+    this.t += this.step;
+    if (this.t >= 1) { this.t %= 1; this.from = this.to; this.to = this.rnd() * 2 - 1; }
+    const k = this.t * this.t * (3 - 2 * this.t);
+    return this.from + (this.to - this.from) * k;
+  }
+}
+
+export function peak(channels: Float32Array[]) {
+  let p = 0;
+  for (const c of channels) for (let i = 0; i < c.length; i++) { const v = Math.abs(c[i]!); if (v > p) p = v; }
+  return p;
+}
+
+function normalise(channels: Float32Array[], level: number) {
+  const p = peak(channels);
+  if (p > 0) { const k = level / p; for (const c of channels) for (let i = 0; i < c.length; i++) c[i]! *= k; }
+  return channels;
+}
+
+/** Fade the last stretch to nothing, so no sample ends in a click. */
+function tail(x: Float32Array, samples: number) {
+  const n = Math.min(samples, x.length);
+  for (let i = 0; i < n; i++) x[x.length - 1 - i]! *= i / n;
+}
+
+/** Fold the extra `over` samples at the end back over the start, so the buffer loops without a seam. */
+function loopable(x: Float32Array, over: number) {
+  const n = x.length - over;
+  const out = x.slice(0, n);
+  for (let i = 0; i < over; i++) {
+    const k = i / over;
+    out[i] = x[i]! * Math.sqrt(k) + x[n + i]! * Math.sqrt(1 - k);
+  }
+  return out;
+}
+
+/** Struck and plucked things: a sum of decaying sine waves. */
+interface Mode { hz: number; amp: number; decay: number }
+function* modes(out: Float32Array, sr: number, list: Mode[], rnd: Random, at = 0): Generator<void> {
+  let work = 0;
+  for (const m of list) {
+    if (m.hz > sr * 0.45 || m.amp === 0) continue;
+    const w = (TAU * m.hz) / sr;
+    const r = Math.exp(-6.91 / (m.decay * sr));
+    const a = 2 * r * Math.cos(w);
+    const b = r * r;
+    const ph = rnd() * 0.6;
+    let y1 = m.amp * Math.sin(ph - w) / r;
+    let y2 = m.amp * Math.sin(ph - 2 * w) / b;
+    const n = Math.min(out.length, at + Math.ceil(m.decay * 1.35 * sr));
+    for (let i = at; i < n; i++) {
+      const y = a * y1 - b * y2;
+      y2 = y1; y1 = y;
+      out[i]! += y;
+    }
+    work += n - at;
+    if (work > SLICE * 24) { work = 0; yield; }
+  }
+}
+
+/** A short burst of filtered noise added at `at`: hammers, picks, clicks, taps. */
+function burst(out: Float32Array, sr: number, rnd: Random, at: number, hz: number, q: number, decay: number, amp: number, attack = 0.001) {
+  const f = new Biquad(sr, 'band', hz, q);
+  const start = Math.floor(at * sr);
+  const n = Math.min(out.length - start, Math.ceil(decay * 7 * sr));
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    out[start + i]! += f.run(rnd() * 2 - 1) * amp * Math.min(1, t / attack) * Math.exp(-t / decay);
+  }
+}
+
+/* ---------- held tones: cello, reeds, voice ---------- */
+
+interface Held {
+  hz: number; seconds: number; sr: number; rnd: Random;
+  /** Loudness of a partial at this frequency and number, 0..1. `t` in seconds. */
+  colour(hz: number, n: number, t: number): number;
+  attack: number;
+  vibrato: { rate: number; cents: number; delay: number };
+  /** Random pitch wander in cents. */
+  wander: number;
+  /** Random loudness wander 0..1. */
+  tremble: number;
+  detune?: number;
+  topHz?: number;
+}
+
+/** Sum of harmonics whose strengths follow the instrument's body as the pitch moves, which is what makes vibrato live. */
+function* held(out: Float32Array, p: Held): Generator<void> {
+  const block = 64;
+  const count = Math.min(48, Math.floor(Math.min(p.topHz ?? 7000, p.sr * 0.42) / p.hz));
+  const amp = new Float64Array(count + 1);
+  const step = new Float64Array(count + 1);
+  const pitch = new Drift(p.rnd, (block / p.sr) * 5);
+  const loud = new Drift(p.rnd, (block / p.sr) * 6);
+  const rate = new Drift(p.rnd, (block / p.sr) * 0.8);
+  const base = p.hz * cents(p.detune ?? 0);
+  let phase = p.rnd() * TAU;
+  let vib = p.rnd() * 0.5;
+  for (let i = 0; i < out.length; i += block) {
+    const t = i / p.sr;
+    vib += (TAU * p.vibrato.rate * (1 + 0.08 * rate.next()) * block) / p.sr;
+    const depth = p.vibrato.cents * smooth(p.vibrato.delay, p.vibrato.delay + 0.9, t);
+    const hz = base * cents(Math.sin(vib) * depth + pitch.next() * p.wander - 25 * Math.exp(-t / 0.035));
+    const level = smooth(0, p.attack, t) * (1 + p.tremble * loud.next());
+    for (let n = 1; n <= count; n++) step[n] = (p.colour(hz * n, n, t) * level - amp[n]!) / block;
+    const dp = (TAU * hz) / p.sr;
+    const end = Math.min(block, out.length - i);
+    for (let j = 0; j < end; j++) {
+      phase += dp;
+      const c2 = 2 * Math.cos(phase);
+      let s0 = 0, s1 = Math.sin(phase), sum = 0;
+      for (let n = 1; n <= count; n++) {
+        const a = (amp[n]! += step[n]!);
+        sum += a * s1;
+        const s2 = c2 * s1 - s0;
+        s0 = s1; s1 = s2;
+      }
+      out[i + j]! += sum;
+    }
+    if (phase > 1e4) phase %= TAU;
+    if (((i / block) & 31) === 31) yield;
+  }
+}
+
+/** Resonances as [centre Hz, width Hz, strength]. */
+type Peaks = readonly (readonly [number, number, number])[];
+function resonance(peaks: Peaks, floor: number) {
+  // Table by frequency, 10 Hz steps, so the inner loop never touches a formula.
+  const table = new Float32Array(1200);
+  for (let i = 0; i < table.length; i++) {
+    const hz = i * 10;
+    let v = floor;
+    for (const [c, w, g] of peaks) v += g / (1 + ((hz - c) / w) ** 2);
+    table[i] = v;
+  }
+  return (hz: number) => table[Math.min(1199, (hz / 10) | 0)]!;
+}
+
+const CELLO_BODY = resonance([[105, 25, 0.7], [185, 35, 1], [230, 45, 0.6], [410, 90, 0.8], [640, 140, 0.55], [1150, 260, 0.42], [2300, 520, 0.5], [3100, 500, 0.2]], 0.12);
+const REED_BOX = resonance([[420, 220, 0.7], [950, 300, 0.9], [1900, 420, 0.6], [3300, 700, 0.35]], 0.18);
+const VOWEL_OO = resonance([[370, 110, 1], [820, 130, 0.42], [2750, 260, 0.05]], 0.012);
+const VOWEL_AH = resonance([[640, 130, 1], [1120, 150, 0.6], [2800, 300, 0.14]], 0.018);
+
+export function* cello(hz: number, seconds: number, sr: number, rnd: Random): Render {
+  const out = new Float32Array(Math.floor(seconds * sr));
+  yield* held(out, {
+    hz, seconds, sr, rnd, attack: 0.16, wander: 5, tremble: 0.09, topHz: 5200,
+    vibrato: { rate: 5.1, cents: 17, delay: 0.35 },
+    colour: (f, n, t) => (CELLO_BODY(f) / n ** 0.95) * (n > 6 ? 0.55 + 0.45 * smooth(0.1, 1, t) : 1),
+  });
+  const p = peak([out]) || 1;
+  // Bow hair: noise shaped by the same body, louder as the bow bites.
+  const a = new Biquad(sr, 'band', 1900, 0.8);
+  const b = new Biquad(sr, 'band', 420, 1.2);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / sr;
+    const w = rnd() * 2 - 1;
+    out[i] = out[i]! / p + (a.run(w) * 0.022 + b.run(w) * 0.03) * (smooth(0, 0.08, t) + 1.6 * Math.exp(-t / 0.07) * Math.min(1, t / 0.01));
+  }
+  tail(out, sr * 0.3);
+  return normalise([out], 0.8);
+}
+
+export function* concertina(hz: number, seconds: number, sr: number, rnd: Random): Render {
+  const out = new Float32Array(Math.floor(seconds * sr));
+  // Two reeds a few cents apart: the slow shimmer between them is the whole character of the thing.
+  for (const detune of [-3.2, 3.6]) {
+    yield* held(out, {
+      hz, seconds, sr, rnd, detune, attack: 0.075, wander: 1.6, tremble: 0.05, topHz: 6500,
+      vibrato: { rate: 4, cents: 0, delay: 9 },
+      colour: (f, n) => (REED_BOX(f) * (n % 2 ? 1 : 0.72)) / n ** 0.75,
+    });
+  }
+  const p = peak([out]) || 1;
+  const air = new Biquad(sr, 'band', 2600, 0.6);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / sr;
+    out[i] = out[i]! / p + air.run(rnd() * 2 - 1) * 0.008 * smooth(0, 0.1, t);
+  }
+  burst(out, sr, rnd, 0, 1400, 1.5, 0.006, 0.12);
+  tail(out, sr * 0.25);
+  return normalise([out], 0.7);
+}
+
+export function* voice(hz: number, seconds: number, sr: number, rnd: Random): Render {
+  const out = new Float32Array(Math.floor(seconds * sr));
+  // Three quiet takes of the same note, so it is somebody singing in a room and not a machine.
+  for (const [detune, vowel] of [[0, 0.35], [-7, 0.15], [6, 0.55]] as const) {
+    yield* held(out, {
+      hz, seconds, sr, rnd, detune, attack: 0.28, wander: 9, tremble: 0.07, topHz: 5000,
+      vibrato: { rate: 5.0 + rnd() * 0.7, cents: 24, delay: 0.5 },
+      colour: (f, n, t) => {
+        const open = vowel * smooth(0.15, 1.4, t);
+        return (VOWEL_OO(f) * (1 - open) + VOWEL_AH(f) * open) / n ** 0.8;
+      },
+    });
+  }
+  const p = peak([out]) || 1;
+  const breath = [new Biquad(sr, 'band', 700, 1.4), new Biquad(sr, 'band', 2600, 1)] as const;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / sr;
+    const w = rnd() * 2 - 1;
+    out[i] = out[i]! / p + (breath[0].run(w) * 0.03 + breath[1].run(w) * 0.012) * (0.4 + 1.2 * Math.exp(-t / 0.25)) * smooth(0, 0.12, t);
+  }
+  tail(out, sr * 0.4);
+  return normalise([out], 0.75);
+}
+
+/* ---------- struck and plucked ---------- */
+
+export function* piano(hz: number, seconds: number, sr: number, rnd: Random): Render {
+  const out = new Float32Array(Math.floor(seconds * sr));
+  const list: Mode[] = [];
+  const stiff = 0.00025 * (hz / 220) ** 1.2;
+  for (let n = 1; n <= 28 && n * hz < 6000; n++) {
+    const f = n * hz * Math.sqrt(1 + stiff * n * n);
+    // A felt-covered hammer: warm, with the top taken off.
+    const amp = (Math.abs(Math.sin((n * Math.PI) / 7.3)) + 0.06) / n ** 0.6 * Math.exp(-(n * hz) / 950);
+    const life = seconds * 0.95 / (1 + 0.24 * n) * (260 / (hz + 130)) ** 0.35;
+    list.push({ hz: f * cents(-0.7), amp, decay: life }, { hz: f * cents(0.9), amp: amp * 0.6, decay: life * 1.7 });
+  }
+  yield* modes(out, sr, list, rnd);
+  const p = peak([out]) || 1;
+  for (let i = 0; i < out.length; i++) out[i]! *= Math.min(1, i / (sr * 0.004)) / p;
+  burst(out, sr, rnd, 0, 240, 0.8, 0.02, 0.3, 0.002);
+  burst(out, sr, rnd, 0, 1500, 0.7, 0.008, 0.05, 0.002);
+  tail(out, sr * 0.4);
+  return normalise([out], 0.8);
+}
+
+export function* harp(hz: number, seconds: number, sr: number, rnd: Random): Render {
+  const out = new Float32Array(Math.floor(seconds * sr));
+  const list: Mode[] = [];
+  for (let n = 1; n <= 30 && n * hz < 9000; n++) {
+    // Plucked two fifths along, by a fingertip.
+    const amp = Math.abs(Math.sin(n * Math.PI * 0.41)) / n ** 1.15 * Math.exp(-(n * hz) / 3600);
+    const decay = (seconds * 0.9 * (300 / (hz + 200)) ** 0.4) / (1 + 0.13 * n + 0.012 * n * n);
+    list.push({ hz: n * hz * (1 + 0.00005 * n * n), amp, decay });
+  }
+  yield* modes(out, sr, list, rnd);
+  const p = peak([out]) || 1;
+  for (let i = 0; i < out.length; i++) out[i]! *= Math.min(1, i / (sr * 0.0012)) / p;
+  burst(out, sr, rnd, 0, 330, 1.2, 0.03, 0.14);
+  burst(out, sr, rnd, 0, 2800, 0.8, 0.004, 0.09);
+  tail(out, sr * 0.3);
+  return normalise([out], 0.8);
+}
+
+export function* glass(hz: number, seconds: number, sr: number, rnd: Random): Render {
+  const out = new Float32Array(Math.floor(seconds * sr));
+  const list: Mode[] = [];
+  for (const [ratio, amp, life] of [[1, 1, 1], [2.32, 0.34, 0.5], [4.25, 0.16, 0.26], [6.63, 0.08, 0.13], [9.38, 0.04, 0.07]] as const) {
+    // No glass is perfectly round, so each note is really two, beating.
+    list.push({ hz: hz * ratio, amp, decay: seconds * 0.9 * life }, { hz: hz * ratio * cents(4), amp: amp * 0.55, decay: seconds * 0.8 * life });
+  }
+  yield* modes(out, sr, list, rnd);
+  burst(out, sr, rnd, 0, 5200, 1.2, 0.0025, 0.35);
+  for (let i = 0; i < 40; i++) out[i]! *= i / 40;
+  tail(out, sr * 0.3);
+  return normalise([out], 0.7);
+}
+
+/** A singing stone: heavier than glass, slow to die, with a hum under it. */
+export function* stone(hz: number, sr: number, rnd: Random): Render {
+  const out = new Float32Array(Math.floor(5.5 * sr));
+  yield* modes(out, sr, [
+    { hz: hz / 2, amp: 0.5, decay: 5 }, { hz, amp: 1, decay: 4.2 }, { hz: hz * 1.0032, amp: 0.6, decay: 4 },
+    { hz: hz * 2.756, amp: 0.28, decay: 1.5 }, { hz: hz * 5.404, amp: 0.13, decay: 0.6 }, { hz: hz * 8.93, amp: 0.06, decay: 0.2 },
+  ], rnd);
+  burst(out, sr, rnd, 0, 700, 0.8, 0.018, 1.1);
+  burst(out, sr, rnd, 0, 2600, 1, 0.005, 0.5);
+  tail(out, sr * 0.5);
+  return normalise([out], 0.8);
+}
+
+export function* drum(sr: number, rnd: Random, hz = 68): Render {
+  const out = new Float32Array(Math.floor(1.3 * sr));
+  let phase = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / sr;
+    phase += (TAU * hz * (1 + 0.5 * Math.exp(-t / 0.03))) / sr;
+    out[i] = Math.sin(phase) * Math.exp(-t / 0.24) + 0.35 * Math.sin(phase * 1.59) * Math.exp(-t / 0.12);
+    out[i]! *= Math.min(1, i / 60);
+  }
+  burst(out, sr, rnd, 0, 420, 0.7, 0.02, 0.5);
+  tail(out, sr * 0.2);
+  return normalise([out], 0.85);
+}
+
+/* ---------- the whistle ---------- */
+
+export interface WhistleShape { small: boolean }
+/** Four notes on one breath. Returns the sound; the last note starts at WHISTLE_LAST seconds. */
+export const WHISTLE_STARTS = [0, 0.23, 0.46, 0.84] as const;
+export const WHISTLE_LAST = WHISTLE_STARTS[3];
+export function* whistle(notes: readonly number[], sr: number, rnd: Random, shape: WhistleShape): Render {
+  const length = 1.95;
+  const out = new Float32Array(Math.floor(length * sr));
+  const f = new Biquad(sr, 'band', 1000, 9);
+  const soft = new Biquad(sr, 'band', 3500, 0.7);
+  const wobble = new Drift(rnd, 9 / sr);
+  const speed = shape.small ? 1.12 : 1;
+  let phase = 0, hz = midiToHz(notes[0]!) * 0.94;
+  for (let i = 0; i < out.length; i++) {
+    const t = (i / sr) * speed;
+    let k = 0;
+    while (k < 3 && t >= WHISTLE_STARTS[k + 1]!) k++;
+    const into = t - WHISTLE_STARTS[k]!;
+    let want = midiToHz(notes[k]!);
+    if (k === 3) want *= cents(-14 * smooth(0.55, 1.05, into) + 14 * Math.sin(TAU * 5.4 * into) * smooth(0.2, 0.5, into));
+    hz += (want - hz) * (1 - Math.exp(-1 / (sr * (k === 0 ? 0.03 : 0.016))));
+    const now = hz * cents(wobble.next() * (shape.small ? 13 : 7));
+    phase += (TAU * now) / sr;
+    // Between notes the breath dips and never quite stops.
+    const gap = k === 0 ? smooth(0, 0.035, into) : 1 - 0.6 * Math.exp(-(((into - 0.004) / 0.018) ** 2));
+    const end = 1 - smooth(1.45, 1.9, t);
+    const env = gap * end * (k === 3 ? 1 - 0.25 * smooth(0, 0.7, into) : 0.86);
+    if ((i & 31) === 0) f.set(now, 9);
+    const w = rnd() * 2 - 1;
+    out[i] = env * (Math.sin(phase) + 0.05 * Math.sin(2 * phase) + 0.012 * Math.sin(3 * phase) + f.run(w) * (shape.small ? 0.5 : 0.32) + soft.run(w) * 0.035);
+    if (i % SLICE === 0) yield;
+  }
+  tail(out, sr * 0.05);
+  return normalise([out], 0.7);
+}
+
+/* ---------- room ---------- */
+
+/** An echo that is half stone tower, half open hillside. */
+export function* impulse(seconds: number, sr: number, rnd: Random): Render {
+  const n = Math.floor(seconds * sr);
+  const chans: Float32Array[] = [];
+  for (let c = 0; c < 2; c++) {
+    const x = new Float32Array(n);
+    const low = new Biquad(sr, 'low', 900);
+    const mid = new Biquad(sr, 'band', 1800, 0.5);
+    const high = new Biquad(sr, 'high', 3800);
+    const cut = new Biquad(sr, 'high', 110);
+    for (let i = 0; i < n; i++) {
+      const t = i / sr;
+      const w = rnd() * 2 - 1;
+      const v = low.run(w) * 1.2 * Math.exp((-6.9 * t) / seconds) + mid.run(w) * Math.exp((-6.9 * t) / (seconds * 0.72)) + high.run(w) * 0.5 * Math.exp((-6.9 * t) / (seconds * 0.34));
+      x[i] = cut.run(v) * smooth(0.012, 0.05, t);
+      if (i % (SLICE * 2) === 0) yield;
+    }
+    for (let e = 0; e < 9; e++) {
+      const at = Math.floor((0.009 + 0.075 * rnd() ** 1.3) * sr);
+      x[at]! += (rnd() < 0.5 ? -1 : 1) * (0.9 - e * 0.07);
+    }
+    tail(x, sr * 0.3);
+    chans.push(x);
+  }
+  let e = 0;
+  for (const c of chans) for (let i = 0; i < n; i++) e += c[i]! * c[i]!;
+  const k = 1 / Math.sqrt(e / 2);
+  for (const c of chans) for (let i = 0; i < n; i++) c[i]! *= k;
+  return chans;
+}
+
+/* ---------- weather and water ---------- */
+
+export type Loop = 'noise' | 'surf' | 'rain' | 'fire';
+export function* loop(kind: Loop, seconds: number, sr: number, rnd: Random): Render {
+  const over = Math.floor(sr * 1.2);
+  const n = Math.floor(seconds * sr) + over;
+  const chans: Float32Array[] = [];
+  const width = kind === 'fire' ? 1 : 2;
+  for (let c = 0; c < width; c++) {
+    const x = new Float32Array(n);
+    const pink = new Pink(rnd);
+    if (kind === 'noise') {
+      for (let i = 0; i < n; i++) { x[i] = pink.next(); if (i % (SLICE * 4) === 0) yield; }
+    } else if (kind === 'surf') {
+      // The far roar: many breaking waves heard as one, rising and falling out of step.
+      const body = new Biquad(sr, 'low', 420, 0.6);
+      const hiss = new Biquad(sr, 'band', 1500, 0.4);
+      const a = new Drift(rnd, 0.22 / sr), b = new Drift(rnd, 0.35 / sr);
+      for (let i = 0; i < n; i++) {
+        const w = pink.next();
+        x[i] = body.run(w) * (0.8 + 0.35 * a.next()) + hiss.run(w) * (0.22 + 0.17 * b.next());
+        if (i % (SLICE * 2) === 0) yield;
+      }
+    } else if (kind === 'rain') {
+      const bed = new Biquad(sr, 'high', 1800, 0.6);
+      const soft = new Biquad(sr, 'low', 7500, 0.6);
+      for (let i = 0; i < n; i++) { x[i] = soft.run(bed.run(rnd() * 2 - 1)) * 0.16; if (i % (SLICE * 4) === 0) yield; }
+      for (let d = 0; d < seconds * 130; d++) {
+        const v = rnd() ** 3;
+        burst(x, sr, rnd, rnd() * (seconds + 1), 900 + rnd() * 4500, 3, 0.002 + 0.006 * rnd(), 0.35 + 1.6 * v);
+        if (d % 60 === 0) yield;
+      }
+    } else {
+      const low = new Biquad(sr, 'band', 210, 0.6);
+      const flap = new Drift(rnd, 7 / sr);
+      for (let i = 0; i < n; i++) { x[i] = low.run(pink.next()) * (0.55 + 0.35 * flap.next()); if (i % (SLICE * 4) === 0) yield; }
+      for (let d = 0; d < seconds * 11; d++) burst(x, sr, rnd, rnd() * (seconds + 1), 700 + 3600 * rnd(), 2, 0.001 + 0.005 * rnd(), 0.3 + 2.4 * rnd() ** 4);
+    }
+    chans.push(loopable(x, over));
+    yield;
+  }
+  return normalise(chans, 0.8);
+}
+
+/** One wave: it gathers, breaks, and drags the shingle back. */
+export function* wave(sr: number, rnd: Random, size: number): Render {
+  const seconds = 5 + size * 2.5;
+  const n = Math.floor(seconds * sr);
+  const crash = 1.1 + 0.9 * rnd() + size * 0.5;
+  const chans: Float32Array[] = [];
+  const from = rnd() < 0.5 ? -1 : 1;
+  for (let c = 0; c < 2; c++) {
+    const x = new Float32Array(n);
+    const pink = new Pink(rnd);
+    const low = new Biquad(sr, 'low', 300, 0.7);
+    const foam = new Biquad(sr, 'low', 2000, 0.5);
+    const hiss = new Biquad(sr, 'high', 2600, 0.5);
+    const lag = (c ? 1 : -1) * from * 0.16;
+    for (let i = 0; i < n; i++) {
+      const t = i / sr - lag;
+      const rise = smooth(0, crash, t) ** 2;
+      const brk = t < crash ? rise * 0.45 : 0.45 + 0.55 * smooth(crash, crash + 0.18, t);
+      const env = brk * (t < crash ? 1 : Math.exp(-(t - crash) / (0.9 + size * 0.7)));
+      const drag = smooth(crash + 0.7, crash + 1.7, t) * (1 - smooth(crash + 1.9, seconds - 0.2, t));
+      if ((i & 63) === 0) foam.set(350 + 2900 * env, 0.5);
+      const w = pink.next();
+      const white = rnd() * 2 - 1;
+      x[i] = foam.run(w) * env + low.run(w) * env * size * 1.3 + hiss.run(white) * (0.045 * env + 0.03 * drag * (0.7 + 0.3 * rnd()));
+      if (i % (SLICE * 2) === 0) yield;
+    }
+    // Pebbles knocking as the water leaves.
+    for (let d = 0; d < 34; d++) burst(x, sr, rnd, crash + 0.9 + rnd() * 1.8, 1700 + 2600 * rnd(), 9, 0.004 + 0.004 * rnd(), 0.05 + 0.3 * rnd() ** 2);
+    for (let i = 0; i < 400; i++) x[i]! *= i / 400;
+    tail(x, sr * 0.8);
+    chans.push(x);
+  }
+  return normalise(chans, 0.8);
+}
+
+export function* thunder(sr: number, rnd: Random, near: boolean): Render {
+  const seconds = near ? 6.5 : 8;
+  const n = Math.floor(seconds * sr);
+  const claps = Array.from({ length: near ? 7 : 9 }, (_, i) => ({ t: i === 0 ? 0.03 : rnd() ** 1.4 * 3.4, a: i === 0 ? 1 : 0.25 + 0.6 * rnd(), d: 0.25 + 0.9 * rnd() }));
+  const chans: Float32Array[] = [];
+  for (let c = 0; c < 2; c++) {
+    const x = new Float32Array(n);
+    const pink = new Pink(rnd);
+    const low = new Biquad(sr, 'low', near ? 190 : 105, 0.8);
+    const lower = new Biquad(sr, 'low', near ? 900 : 260, 0.5);
+    const cut = new Biquad(sr, 'high', 32, 0.7);
+    const roll = new Drift(rnd, 5.5 / sr);
+    for (let i = 0; i < n; i++) {
+      const t = i / sr;
+      let env = 0;
+      for (const k of claps) if (t > k.t) env += k.a * Math.exp(-(t - k.t) / k.d) * Math.min(1, (t - k.t) / (near ? 0.004 : 0.07));
+      const v = pink.next();
+      if ((i & 63) === 0) lower.set((near ? 260 : 120) + (near ? 3600 : 260) * Math.exp(-t / 0.28), 0.5);
+      x[i] = cut.run((low.run(v) * 3 + lower.run(v) * 0.8) * env * (1 + 0.45 * roll.next()));
+      if (i % SLICE === 0) yield;
+    }
+    if (near) for (let d = 0; d < 26; d++) burst(x, sr, rnd, 0.01 + 0.35 * rnd() ** 2, 1400 + 3200 * rnd(), 0.8, 0.004 + 0.012 * rnd(), 1.4 * rnd());
+    tail(x, sr * 1.5);
+    chans.push(x);
+  }
+  // Rounded off the way air rounds off a loud thing.
+  normalise(chans, 1.6);
+  for (const c of chans) for (let i = 0; i < n; i++) c[i] = Math.tanh(c[i]!);
+  return normalise(chans, 0.9);
+}
+
+/* ---------- animals ---------- */
+
+interface Cry {
+  seconds: number;
+  /** Pitch in Hz over 0..1 of the call. */
+  hz(u: number): number;
+  /** Loudness over 0..1. */
+  env(u: number): number;
+  /** Throat resonances; may move through the call. */
+  throat(u: number): Peaks;
+  /** 0 clear .. 1 hoarse. */
+  rough: number;
+  breath: number;
+  slope: number;
+}
+
+/** Anything with a throat: a buzzing source through moving resonances. */
+function* cry(out: Float32Array, sr: number, rnd: Random, at: number, c: Cry, level = 1): Generator<void> {
+  const start = Math.floor(at * sr);
+  const n = Math.min(out.length - start, Math.floor(c.seconds * sr));
+  const block = 48;
+  const amp = new Float64Array(61);
+  const step = new Float64Array(61);
+  const jitter = new Drift(rnd, 70 / sr * block);
+  const growl = new Drift(rnd, 45 / sr);
+  const air = new Biquad(sr, 'band', 1500, 0.8);
+  let phase = 0;
+  for (let i = 0; i < n; i += block) {
+    const u = i / n;
+    const hz = c.hz(u) * (1 + 0.035 * c.rough * jitter.next());
+    const count = Math.min(60, Math.floor((sr * 0.42) / hz));
+    const peaks = c.throat(u);
+    const e = c.env(u) * level;
+    for (let k = 1; k <= 60; k++) {
+      let v = 0;
+      if (k <= count) {
+        v = 0.03;
+        for (const [f, w, g] of peaks) v += g / (1 + ((hz * k - f) / w) ** 2);
+        v *= e / k ** c.slope;
+      }
+      step[k] = (v - amp[k]!) / block;
+    }
+    air.set(peaks[0]![0] * 1.6, 0.8);
+    const dp = (TAU * hz) / sr;
+    for (let j = 0; j < block && i + j < n; j++) {
+      phase += dp;
+      const c2 = 2 * Math.cos(phase);
+      let s0 = 0, s1 = Math.sin(phase), sum = 0;
+      for (let k = 1; k <= 60; k++) {
+        const a = (amp[k]! += step[k]!);
+        if (k <= count) { sum += a * s1; const s2 = c2 * s1 - s0; s0 = s1; s1 = s2; }
+      }
+      const g = growl.next();
+      out[start + i + j]! += sum * (1 - c.rough * 0.7 * Math.abs(g)) + air.run(rnd() * 2 - 1) * c.breath * e;
+    }
+    if (((i / block) & 31) === 31) yield;
+  }
+}
+
+const bump = (u: number, attack: number, release: number) => smooth(0, attack, u) * (1 - smooth(1 - release, 1, u));
+
+export type Animal =
+  | 'bark' | 'yip' | 'whine' | 'howl' | 'pant' | 'gull' | 'gullfar' | 'lark' | 'sheep' | 'lamb' | 'seal' | 'puffin' | 'gannet'
+  | 'wader' | 'curlew' | 'dolphin' | 'whale' | 'corncrake' | 'raven' | 'wings';
+
+export function* animal(kind: Animal, sr: number, rnd: Random): Render {
+  const v = (spread: number) => 1 + (rnd() * 2 - 1) * spread;
+  const make = (s: number) => new Float32Array(Math.floor(s * sr));
+  let out: Float32Array;
+  switch (kind) {
+    case 'bark': case 'yip': {
+      const small = kind === 'yip';
+      const pups = small ? 2 : rnd() < 0.5 ? 1 : 2;
+      out = make(0.95);
+      for (let b = 0; b < pups; b++) {
+        const base = (small ? 470 : 330) * v(0.07);
+        const size = small ? 1.12 : 1;
+        yield* cry(out, sr, rnd, 0.01 + b * (small ? 0.21 : 0.29), {
+          seconds: (small ? 0.13 : 0.19) * v(0.12), rough: small ? 0.45 : 0.75, breath: 0.35, slope: 0.35,
+          hz: (u) => base * (0.72 + 0.62 * Math.sin(Math.PI * Math.min(1, u * 1.25)) ** 0.8 - 0.25 * u),
+          env: (u) => Math.min(1, u / 0.06) * (1 - u) ** 1.1,
+          // The jaw snaps open and shut: "wuh-oof".
+          throat: (u) => { const o = Math.sin(Math.PI * Math.min(1, u * 1.15)); return [[(480 + 620 * o) * size, 150, 1], [(1150 + 650 * o) * size, 220, 0.75], [2900 * size, 500, 0.28]]; },
+        }, b ? 0.8 : 1);
+      }
+      break;
+    }
+    case 'whine': {
+      out = make(1.1);
+      const f = 780 * v(0.1);
+      yield* cry(out, sr, rnd, 0.01, {
+        seconds: 0.95, rough: 0.12, breath: 0.08, slope: 1.6,
+        hz: (u) => f * (1 + 0.35 * Math.sin(Math.PI * u) ** 1.4 - 0.12 * u + 0.012 * Math.sin(u * 60)), env: (u) => bump(u, 0.25, 0.4),
+        throat: () => [[900, 400, 1], [2100, 500, 0.3]],
+      });
+      break;
+    }
+    case 'howl': {
+      out = make(3.4);
+      const f = 392 * v(0.02);
+      yield* cry(out, sr, rnd, 0.02, {
+        seconds: 3.2, rough: 0.1, breath: 0.05, slope: 1.35,
+        hz: (u) => f * (0.68 + 0.32 * smooth(0, 0.2, u) - 0.2 * smooth(0.72, 1, u)) * (1 + 0.007 * Math.sin(u * 95) * smooth(0.3, 0.6, u)),
+        env: (u) => bump(u, 0.16, 0.35),
+        throat: (u) => [[480 + 140 * Math.sin(Math.PI * u), 170, 1], [980, 220, 0.4], [2500, 500, 0.07]],
+      });
+      break;
+    }
+    case 'pant': {
+      out = make(2);
+      for (let b = 0; b < 7; b++) {
+        const f = new Biquad(sr, 'band', b % 2 ? 1500 : 2300, 1.1);
+        const s = Math.floor((0.02 + b * 0.27) * sr), n = Math.floor(0.2 * sr);
+        for (let i = 0; i < n; i++) out[s + i]! += f.run(rnd() * 2 - 1) * Math.sin((Math.PI * i) / n) ** 1.6 * (b % 2 ? 1 : 0.6);
+      }
+      break;
+    }
+    case 'gull': case 'gullfar': {
+      const calls = kind === 'gull' ? 4 + Math.floor(rnd() * 3) : 2;
+      out = make(calls * 0.42 + 0.9);
+      const f = 1050 * v(0.12);
+      for (let k = 0; k < calls; k++) {
+        const long = kind === 'gullfar' ? 0.62 : k === 0 ? 0.6 : 0.3;
+        yield* cry(out, sr, rnd, 0.01 + (kind === 'gullfar' ? k * 0.8 : k === 0 ? 0 : 0.28 + k * 0.38), {
+          seconds: long * v(0.1), rough: 0.35, breath: 0.12, slope: 0.7,
+          hz: (u) => f * (0.78 + 0.42 * smooth(0, 0.18, u) - 0.36 * smooth(0.35, 1, u)), env: (u) => bump(u, 0.08, 0.5),
+          throat: (u) => [[1700 - 300 * u, 420, 1], [3300, 600, 0.5]],
+        }, 1 - k * 0.09);
+      }
+      break;
+    }
+    case 'lark': {
+      // A minute of skylark is thousands of tiny notes. Five seconds of it, looped with gaps, will do.
+      out = make(6);
+      let t = 0.05, phase = 0;
+      const speak = 2900 * v(0.05);
+      while (t < 5.7) {
+        const kindOf = rnd(), reps = 2 + Math.floor(rnd() * 5), len = 0.035 + rnd() * 0.05;
+        const from = speak * (0.8 + rnd() * 0.75), to = from * (0.72 + rnd() * 0.65);
+        for (let r = 0; r < reps && t < 5.7; r++) {
+          const s = Math.floor(t * sr), n = Math.floor(len * sr);
+          for (let i = 0; i < n; i++) {
+            const u = i / n;
+            phase += (TAU * (from + (to - from) * (kindOf < 0.5 ? u : Math.sin(Math.PI * u)))) / sr;
+            out[s + i]! += Math.sin(phase) * Math.sin(Math.PI * u) ** 0.8 * (0.5 + 0.5 * smooth(0, 1, t));
+          }
+          t += len * (1.15 + rnd() * 0.2);
+        }
+        yield;
+      }
+      break;
+    }
+    case 'sheep': case 'lamb': {
+      const lamb = kind === 'lamb';
+      out = make(1.3);
+      const f = (lamb ? 330 : 175) * v(0.1), beat = (lamb ? 9 : 7) * TAU;
+      yield* cry(out, sr, rnd, 0.01, {
+        seconds: lamb ? 0.75 : 1.1, rough: 0.35, breath: 0.06, slope: 0.55,
+        hz: (u) => f * (1 + 0.1 * Math.sin(Math.PI * u) - 0.1 * u) * (1 + 0.045 * Math.sin(u * beat)),
+        env: (u) => bump(u, 0.12, 0.3) * (0.68 + 0.32 * Math.sin(u * beat)),
+        throat: (u) => { const o = smooth(0.05, 0.22, u); return [[420 + 260 * o, 130, 1], [1000 + 750 * o, 200, 0.8], [2600, 350, 0.45]]; },
+      });
+      break;
+    }
+    case 'seal': {
+      out = make(2.6);
+      const f = 215 * v(0.15);
+      yield* cry(out, sr, rnd, 0.02, {
+        seconds: 2.3 * v(0.1), rough: 0.3, breath: 0.1, slope: 0.9,
+        hz: (u) => f * (0.8 + 0.55 * Math.sin(Math.PI * u ** 0.8) - 0.1 * u), env: (u) => bump(u, 0.2, 0.45),
+        throat: (u) => [[380 + 260 * Math.sin(Math.PI * u), 120, 1], [900, 200, 0.4], [2200, 400, 0.06]],
+      });
+      break;
+    }
+    case 'puffin': {
+      out = make(1.9);
+      const f = 125 * v(0.1);
+      yield* cry(out, sr, rnd, 0.01, {
+        seconds: 1.6, rough: 0.55, breath: 0.1, slope: 0.5,
+        hz: (u) => f * (1 + 0.35 * Math.sin(Math.PI * u)), env: (u) => bump(u, 0.15, 0.4) * (0.75 + 0.25 * Math.sin(u * 22)),
+        throat: (u) => [[430 + 170 * Math.sin(Math.PI * u), 110, 1], [1150, 200, 0.35]],
+      });
+      break;
+    }
+    case 'gannet': case 'raven': case 'corncrake': {
+      const g = kind === 'gannet', crake = kind === 'corncrake';
+      const reps = g ? 4 : crake ? 6 : 2;
+      out = make(reps * 0.42 + 0.4);
+      const f = (g ? 260 : crake ? 95 : 165) * v(0.08);
+      for (let r = 0; r < reps; r++) {
+        yield* cry(out, sr, rnd, 0.01 + r * (g ? 0.27 : crake ? (r % 2 ? 0.4 : 0.42) : 0.42), {
+          seconds: g ? 0.19 : crake ? 0.2 : 0.3, rough: 0.9, breath: crake ? 0.25 : 0.5, slope: 0.2,
+          hz: (u) => f * (1.08 - 0.16 * u), env: (u) => bump(u, 0.08, 0.35) * (crake ? 0.55 + 0.45 * Math.sin(u * TAU * 9) : 1),
+          throat: () => (crake ? [[3300, 700, 1], [4600, 700, 0.6]] : g ? [[1100, 260, 1], [2400, 500, 0.5]] : [[950, 200, 1], [1500, 260, 0.6]]),
+        }, 0.8 + 0.2 * rnd());
+      }
+      break;
+    }
+    case 'wader': case 'curlew': {
+      const cur = kind === 'curlew';
+      out = make(cur ? 2.9 : 1.7);
+      const reps = cur ? 8 : 6;
+      let t = 0.02;
+      for (let r = 0; r < reps; r++) {
+        const len = cur ? 0.34 - r * 0.02 : 0.13;
+        const f = (cur ? 1250 + r * 70 : 2650) * v(0.03);
+        yield* cry(out, sr, rnd, t, {
+          seconds: len, rough: 0.05, breath: 0.03, slope: 2.6,
+          hz: (u) => f * (cur ? 0.78 + 0.45 * smooth(0.1, 0.95, u) : 0.86 + 0.2 * Math.sin(Math.PI * u)), env: (u) => bump(u, 0.15, 0.35),
+          throat: () => [[f, 900, 1]],
+        }, cur ? 0.5 + 0.5 * smooth(0, 4, r) : 1 - r * 0.1);
+        t += len * (cur ? 0.98 : 1.5);
+      }
+      break;
+    }
+    case 'dolphin': {
+      out = make(1.5);
+      for (let k = 0; k < 3; k++) {
+        const f = 3200 * v(0.25), d = 0.2 + 0.2 * rnd();
+        yield* cry(out, sr, rnd, 0.02 + k * 0.4, { seconds: d, rough: 0, breath: 0.01, slope: 3, hz: (u) => f * (1 + 0.6 * u), env: (u) => bump(u, 0.2, 0.4) * 0.6, throat: () => [[4000, 3000, 1]] });
+      }
+      for (let k = 0; k < 40; k++) burst(out, sr, rnd, 0.7 + k * 0.014 * (1 + k * 0.006), 6500, 1.5, 0.0009, 0.5);
+      break;
+    }
+    case 'whale': {
+      out = make(6.5);
+      const f = 146.8 * v(0.03);
+      const up = rnd() < 0.5;
+      yield* cry(out, sr, rnd, 0.05, {
+        seconds: 6.2, rough: 0.06, breath: 0.015, slope: 1.1,
+        hz: (u) => f * (up ? 0.75 + 0.75 * smooth(0.15, 0.6, u) - 0.25 * smooth(0.7, 1, u) : 1.5 - 0.75 * smooth(0.2, 0.8, u)) * (1 + 0.01 * Math.sin(u * 48)),
+        env: (u) => bump(u, 0.25, 0.4), throat: (u) => [[320 + 260 * Math.sin(Math.PI * u), 160, 1], [900, 260, 0.25]],
+      });
+      break;
+    }
+    case 'wings': {
+      out = make(1.5);
+      for (let k = 0; k < 11; k++) burst(out, sr, rnd, 0.02 + k * 0.105 * v(0.06), 620 * v(0.3), 0.8, 0.022, 1 - k * 0.07, 0.014);
+      break;
+    }
+  }
+  for (let i = 0; i < 32; i++) out[i]! *= i / 32;
+  tail(out, sr * 0.03);
+  return normalise([out], 0.8);
+}
+
+/* ---------- everything you touch ---------- */
+
+export type Foley =
+  | 'sand' | 'grass' | 'heather' | 'rock' | 'wood' | 'shingle' | 'water' | 'paw'
+  | 'dig' | 'shake' | 'pat' | 'flame-on' | 'flame-off' | 'brazier' | 'lamp' | 'splash' | 'cloth' | 'land' | 'page' | 'click' | 'shard' | 'beam' | 'tide' | 'door';
+
+export function* foley(kind: Foley, sr: number, rnd: Random): Render {
+  const v = (spread: number) => 1 + (rnd() * 2 - 1) * spread;
+  const make = (s: number) => new Float32Array(Math.floor(s * sr));
+  /** Many tiny grains crowding round a moment. */
+  const grains = (x: Float32Array, count: number, from: number, span: number, lo: number, hi: number, q: number, amp: number, decay = 0.004) => {
+    for (let g = 0; g < count; g++) burst(x, sr, rnd, from + span * rnd() ** 1.4, lo + (hi - lo) * rnd(), q, decay * (0.5 + rnd()), amp * (0.3 + 0.7 * rnd()));
+  };
+  /** Noise with a rounded swell, for cloth, air and fire. */
+  const swell = (x: Float32Array, from: number, seconds: number, lo: number, hi: number, q: number, amp: number, lean = 1) => {
+    const f = new Biquad(sr, 'band', lo, q);
+    const p = new Pink(rnd);
+    const s = Math.floor(from * sr), n = Math.min(x.length - s, Math.floor(seconds * sr));
+    for (let i = 0; i < n; i++) {
+      const u = i / n;
+      const e = Math.sin(Math.PI * u ** lean) ** 1.5;
+      if ((i & 63) === 0) f.set(lo + (hi - lo) * e, q);
+      x[s + i]! += f.run(p.next()) * amp * e;
+    }
+  };
+  const thud = (x: Float32Array, at: number, hz: number, decay: number, amp: number) => {
+    const s = Math.floor(at * sr);
+    let ph = 0;
+    for (let i = 0; i < decay * 7 * sr && s + i < x.length; i++) {
+      const t = i / sr;
+      ph += (TAU * hz * (1 + 0.8 * Math.exp(-t / 0.012))) / sr;
+      x[s + i]! += Math.sin(ph) * amp * Math.exp(-t / decay) * Math.min(1, t / 0.002);
+    }
+  };
+  let out: Float32Array;
+  let level = 0.8;
+  switch (kind) {
+    case 'sand': out = make(0.35); swell(out, 0, 0.17, 380, 1300, 0.6, 1, 0.6); grains(out, 26, 0.01, 0.16, 1500, 5000, 1, 0.16); thud(out, 0, 82 * v(0.1), 0.03, 0.35); break;
+    case 'grass': out = make(0.36); swell(out, 0, 0.13 * v(0.2), 700, 2600, 0.5, 0.8, 0.6); swell(out, 0.06, 0.2, 1700, 4600 * v(0.2), 0.7, 0.45, 0.8); thud(out, 0, 74 * v(0.1), 0.035, 0.5); break;
+    case 'heather': out = make(0.4); swell(out, 0, 0.14, 800, 3200, 0.5, 0.6, 0.6); grains(out, 16, 0, 0.24, 1300, 5200, 3, 0.55, 0.003); thud(out, 0, 70 * v(0.1), 0.035, 0.45); break;
+    case 'rock': out = make(0.3); thud(out, 0, 130 * v(0.12), 0.018, 0.6); burst(out, sr, rnd, 0, 950 * v(0.2), 1.4, 0.011, 1.5); burst(out, sr, rnd, 0.055 * v(0.2), 1700 * v(0.2), 1.2, 0.013, 0.65); grains(out, 9, 0.01, 0.12, 2200, 5200, 2, 0.24); break;
+    case 'wood': out = make(0.4); yield* modes(out, sr, [{ hz: 118 * v(0.06), amp: 1, decay: 0.2 }, { hz: 247 * v(0.06), amp: 0.6, decay: 0.14 }, { hz: 520 * v(0.08), amp: 0.3, decay: 0.08 }], rnd); burst(out, sr, rnd, 0, 1100, 0.8, 0.008, 1); break;
+    case 'shingle': out = make(0.42); grains(out, 34, 0, 0.23, 900, 4200, 5, 1, 0.0055); swell(out, 0, 0.2, 700, 2300, 0.6, 0.55, 0.6); thud(out, 0, 90 * v(0.1), 0.025, 0.35); break;
+    case 'water': out = make(0.55); swell(out, 0, 0.3, 500, 2400, 0.6, 1, 0.6); for (let b = 0; b < 7; b++) { const f = 420 + 900 * rnd(); bubble(out, sr, 0.03 + 0.3 * rnd(), f, 0.03, 0.3 * rnd()); } break;
+    case 'paw': out = make(0.12); thud(out, 0, 155 * v(0.15), 0.012, 0.5); burst(out, sr, rnd, 0, 1900 * v(0.3), 0.8, 0.008, 0.8); break;
+    case 'dig': out = make(1.1); for (let k = 0; k < 5; k++) { swell(out, k * 0.19 * v(0.05), 0.15, 600, 2500 * v(0.2), 0.6, 1, 0.5); grains(out, 9, k * 0.19 + 0.05, 0.16, 900, 3800, 2, 0.4); thud(out, k * 0.19, 95 * v(0.1), 0.022, 0.4); } break;
+    case 'shake': out = make(1.2); for (let k = 0; k < 13; k++) { swell(out, k * 0.075, 0.085, 700, 2700, 0.7, Math.sin((Math.PI * (k + 1)) / 14)); } grains(out, 50, 0.2, 0.85, 2500, 6500, 2, 0.35, 0.002); break;
+    case 'pat': out = make(1.2); for (let k = 0; k < 3; k++) { swell(out, k * 0.34, 0.27, 450, 1500, 0.6, 0.8); thud(out, k * 0.34, 105, 0.02, 0.35); } break;
+    case 'flame-on': out = make(1.3); swell(out, 0, 0.12, 2500, 6000, 0.7, 0.8, 0.5); swell(out, 0.08, 0.8, 160, 1250, 0.5, 1.6, 0.45); grains(out, 18, 0.15, 0.9, 1200, 4500, 2, 0.5, 0.003); break;
+    case 'flame-off': out = make(0.9); swell(out, 0, 0.3, 300, 1700, 0.5, 1.3, 0.4); swell(out, 0.1, 0.7, 3000, 5200, 0.8, 0.28, 0.4); break;
+    case 'brazier': out = make(2.2); swell(out, 0, 1.6, 110, 950, 0.45, 2, 0.4); thud(out, 0.03, 52, 0.22, 0.9); grains(out, 46, 0.15, 1.9, 900, 4600, 2, 0.75, 0.004); break;
+    case 'lamp': {
+      // Gears wind, the burner catches, and the great glass takes the light and rings.
+      out = make(6);
+      for (let k = 0; k < 9; k++) { const at = 0.05 + k * 0.11 * (1 - k * 0.025); burst(out, sr, rnd, at, 1500 * v(0.15), 5, 0.009, 0.9); burst(out, sr, rnd, at, 420, 3, 0.02, 0.8); }
+      thud(out, 1.05, 46, 0.5, 1.5); swell(out, 1.0, 2.2, 90, 1700, 0.4, 2.6, 0.35);
+      yield;
+      const at = Math.floor(1.12 * sr);
+      yield* modes(out, sr, [73.4, 146.8, 220, 293.7, 440, 587.3, 659.3, 880].map((hz, k) => ({ hz, amp: 0.3 / (1 + k * 0.35), decay: 4.4 - k * 0.25 })), rnd, at);
+      level = 0.9;
+      break;
+    }
+    case 'splash': out = make(1.8); swell(out, 0, 0.7, 260, 3000, 0.4, 2.2, 0.35); thud(out, 0, 62, 0.1, 1); grains(out, 60, 0.15, 1.2, 1400, 5200, 3, 0.35, 0.003); for (let b = 0; b < 26; b++) bubble(out, sr, 0.2 + 1.2 * rnd(), 280 + 900 * rnd(), 0.035, 0.35 * rnd()); break;
+    case 'cloth': out = make(0.7); swell(out, 0, 0.16, 300, 1500, 0.5, 1.5, 0.5); swell(out, 0.13, 0.4, 500, 1100, 0.6, 0.8, 0.5); burst(out, sr, rnd, 0.1, 620, 0.8, 0.02, 1.2); break;
+    case 'land': out = make(0.5); thud(out, 0, 62, 0.075, 1.3); swell(out, 0, 0.22, 260, 1300, 0.5, 1, 0.4); grains(out, 14, 0.02, 0.2, 900, 3600, 2, 0.3); break;
+    case 'page': out = make(0.75); swell(out, 0, 0.34, 1300, 5200, 0.5, 0.9, 0.7); grains(out, 32, 0.03, 0.45, 2300, 7500, 1.5, 0.3, 0.0025); swell(out, 0.36, 0.13, 700, 2600, 0.6, 0.9, 0.5); break;
+    case 'click': out = make(0.12); yield* modes(out, sr, [{ hz: 880, amp: 0.7, decay: 0.07 }, { hz: 2050, amp: 0.3, decay: 0.03 }], rnd); burst(out, sr, rnd, 0, 1800, 1, 0.003, 0.5); break;
+    case 'shard': out = make(3); for (const [k, m] of [86, 90, 93, 98].entries()) yield* modes(out, sr, [{ hz: midiToHz(m), amp: 0.7, decay: 2 }, { hz: midiToHz(m) * 2.32, amp: 0.25, decay: 0.8 }], rnd, Math.floor(k * 0.085 * sr)); break;
+    case 'beam': out = make(3.5); swell(out, 0, 1.4, 200, 2600, 0.6, 1, 0.6); yield* modes(out, sr, [146.8, 293.7, 440, 587.3, 880, 1318.5].map((hz, k) => ({ hz, amp: 0.5 / (1 + k * 0.3), decay: 3 - k * 0.25 })), rnd, Math.floor(0.45 * sr)); break;
+    case 'door': out = make(2); burst(out, sr, rnd, 0.02, 1300, 5, 0.012, 1.2); burst(out, sr, rnd, 0.2, 760, 5, 0.025, 1.7); yield* cry(out, sr, rnd, 0.45, { seconds: 1.0, rough: 0.6, breath: 0.05, slope: 0.5, hz: (u) => 92 + 60 * u + 25 * Math.sin(u * 9), env: (u) => bump(u, 0.2, 0.4) * 0.35, throat: () => [[640, 90, 1], [1330, 130, 0.7], [2100, 200, 0.3]] }); thud(out, 1.5, 58, 0.12, 1.3); burst(out, sr, rnd, 1.5, 300, 0.8, 0.05, 1.2); break;
+    case 'tide': {
+      // A whole sea changing its mind.
+      out = make(9);
+      swell(out, 0, 8.6, 60, 520, 0.4, 3, 0.55); yield;
+      swell(out, 0.6, 7.6, 700, 3200, 0.4, 0.8, 0.6); yield;
+      thud(out, 0.1, 37, 1.1, 1.6);
+      for (let b = 0; b < 90; b++) bubble(out, sr, 2.5 + 5.5 * rnd(), 180 + 700 * rnd(), 0.05, 0.3 * rnd());
+      level = 0.9;
+      break;
+    }
+  }
+  yield;
+  tail(out, sr * 0.04);
+  return normalise([out], level);
+}
+
+/** A bubble rises in pitch as it shrinks. */
+function bubble(out: Float32Array, sr: number, at: number, hz: number, decay: number, amp: number) {
+  const s = Math.floor(at * sr);
+  let ph = 0;
+  for (let i = 0; i < decay * 6 * sr && s + i < out.length; i++) {
+    const t = i / sr;
+    ph += (TAU * hz * (1 + t * 7)) / sr;
+    out[s + i]! += Math.sin(ph) * amp * Math.exp(-t / decay) * Math.min(1, t / 0.003);
+  }
+}
