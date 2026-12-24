@@ -4486,7 +4486,7 @@ vCut = ${n?`vec3(aCut, 0.0)`:`position`};`);let r={coat:`
             // Clapping: out in front, and the hands meet.
             float reach = 1.0 - smoothstep(0.78, 1.36, position.y);
             float lift = claps * (1.05 + 0.12 * aOwn.y);
-            vec2 out2 = turned(lift) * vec2(transformed.z, transformed.y - 1.39);
+            vec2 out2 = turned(-lift) * vec2(transformed.z, transformed.y - 1.39);
             transformed.zy = mix(transformed.zy, vec2(out2.x, out2.y + 1.39), claps);
             transformed.x -= aPart.y * claps * reach * (0.13 + 0.07 * sin(uTime * (15.0 + 5.0 * aOwn.y) + aOwn.x * 40.0));
             // The elbow gives as it goes up.
