@@ -141,9 +141,12 @@
       return;
     }
     if (state.cinematic || !game.started || !game.player.enabled) return;
+    game.risers.items.forEach((r, i) => { if (flat(r.base, p.position) < 9) window.__bot.rode = i + 1; });
     if (p.mode === 'glide') {
       const overEdge = p.offEdge ? world.sites.lighthouses[2].position : null;
-      const to = overEdge ?? game.goal ?? world.sites.lighthouses[Math.min(4, state.lit)].position;
+      // On the long way round, from one rising wind to the next.
+      const round = state.lit === 3 ? game.risers.items.find((r, i) => i > (window.__bot.rode ?? 0) - 1)?.base : null;
+      const to = overEdge ?? round ?? game.goal ?? world.sites.lighthouses[Math.min(4, state.lit)].position;
       let off = (Math.atan2(to.x - p.position.x, to.z - p.position.z) - p.yaw) % (Math.PI * 2);
       if (off > Math.PI) off -= Math.PI * 2;
       if (off < -Math.PI) off += Math.PI * 2;
