@@ -7,14 +7,16 @@ export const RISE = 46;
 const REACH = 6;
 const RIBBONS = 72;
 const STEPS = 24;
+const PETALS = 260;
 
 interface Riser {
   base: THREE.Vector3;
   mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  petals: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
   on: number;
 }
 
-/** Columns of rising wind, drawn as pale ribbons winding upwards. Step in and ride. */
+/** Columns of rising wind, drawn as pale ribbons winding upwards with petals off the heather. Step in and ride. */
 export class Risers {
   readonly object = new THREE.Group();
   readonly items: Riser[] = [];
@@ -24,21 +26,27 @@ export class Risers {
 
   constructor(spots: THREE.Vector3[], uniforms: SharedUniforms, rand: () => number) {
     const geometry = ribbons(rand);
+    const loose = petals(rand);
     for (const base of spots) {
       const mesh = new THREE.Mesh(geometry, material(uniforms));
       mesh.position.copy(base);
       mesh.frustumCulled = false;
       mesh.renderOrder = 19;
       mesh.visible = false;
-      this.object.add(mesh);
-      this.items.push({ base: base.clone(), mesh, on: 0 });
+      const blown = new THREE.Points(loose, petalMaterial(uniforms, mesh.material.uniforms.uOn));
+      blown.position.copy(base);
+      blown.frustumCulled = false;
+      blown.renderOrder = 20;
+      blown.visible = false;
+      this.object.add(mesh, blown);
+      this.items.push({ base: base.clone(), mesh, petals: blown, on: 0 });
     }
   }
 
   update(dt: number): void {
     for (const r of this.items) {
       r.on = damp(r.on, this.awake && !this.hidden ? 1 : 0, this.hidden ? 3 : 0.8, dt);
-      r.mesh.visible = r.on > 0.01;
+      r.mesh.visible = r.petals.visible = r.on > 0.01;
       r.mesh.material.uniforms.uOn.value = r.on;
     }
   }
@@ -97,7 +105,7 @@ function material(uniforms: SharedUniforms): THREE.ShaderMaterial {
         vAcross = position.y;
         // In at the ground, out at the top, and never across the lens.
         vA = uOn * smoothstep(-1.0, 3.0, h) * smoothstep(1.0, 0.72, t) * smoothstep(4.0, 13.0, -a.z)
-          * mix(1.0, 0.55, smoothstep(120.0, 500.0, -a.z));
+          * mix(0.85, 0.38, smoothstep(12.0, 80.0, -a.z));
       }`,
     fragmentShader: /* glsl */ `
       varying float vAlong; varying float vAcross; varying float vA;
@@ -106,5 +114,49 @@ function material(uniforms: SharedUniforms): THREE.ShaderMaterial {
         gl_FragColor = vec4(1.0, 0.93, 0.8, a);
       }`,
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  });
+}
+
+/** Heather and whitethorn, carried round and up. */
+function petals(rand: () => number): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  const seeds = new Float32Array(PETALS * 4);
+  for (let i = 0; i < seeds.length; i++) seeds[i] = rand();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(PETALS * 3), 3));
+  g.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 4));
+  return g;
+}
+
+function petalMaterial(uniforms: SharedUniforms, on: { value: number }): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime: uniforms.uTime, uOn: on },
+    vertexShader: /* glsl */ `
+      attribute vec4 aSeed; uniform float uTime; uniform float uOn;
+      varying vec3 vCol; varying float vA; varying vec2 vTurn;
+      void main() {
+        float t = fract(aSeed.z + uTime * (0.045 + 0.05 * aSeed.w));
+        float h = t * ${(RISE + 6).toFixed(1)};
+        float r = mix(0.8, 6.0, sqrt(aSeed.x)) * (0.5 + 0.85 * t) + 0.5 * sin(uTime * 1.3 + aSeed.y * 40.0);
+        float a = aSeed.y * 6.2832 + uTime * (0.9 + 0.5 * aSeed.w) + h * 0.16;
+        vec4 p = modelViewMatrix * vec4(cos(a) * r, h + 0.3 * sin(uTime * 2.1 + aSeed.x * 30.0), sin(a) * r, 1.0);
+        gl_Position = projectionMatrix * p;
+        // It tumbles, so it is broad one moment and an edge the next.
+        float spin = uTime * (2.0 + 3.0 * aSeed.w) + aSeed.z * 20.0;
+        vTurn = vec2(cos(spin * 0.7), sin(spin * 0.7));
+        gl_PointSize = clamp((0.10 + 0.10 * aSeed.w) * projectionMatrix[1][1] * 420.0 / -p.z, 1.6, 26.0);
+        vCol = mix(vec3(0.62, 0.22, 0.50), vec3(1.0, 0.92, 0.88), step(0.55, aSeed.w)) * (0.75 + 0.35 * sin(spin));
+        vA = uOn * smoothstep(0.0, 0.06, t) * smoothstep(1.0, 0.8, t) * smoothstep(1.5, 5.0, -p.z) * mix(1.0, 0.5, smoothstep(60.0, 260.0, -p.z));
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec3 vCol; varying float vA; varying vec2 vTurn;
+      void main() {
+        vec2 q = gl_PointCoord * 2.0 - 1.0;
+        q = vec2(q.x * vTurn.x - q.y * vTurn.y, q.x * vTurn.y + q.y * vTurn.x);
+        q.y *= 1.9;
+        float a = smoothstep(1.0, 0.7, length(q)) * vA;
+        if (a < 0.02) discard;
+        gl_FragColor = vec4(vCol, a);
+      }`,
+    transparent: true, depthWrite: false,
   });
 }

@@ -23,7 +23,9 @@ export type RuinKind =
   // scenery
   | 'boathouse' | 'stones' | 'towerhouse' | 'graveyard' | 'well'
   // people still live here
-  | 'pub' | 'croft' | 'ringfort' | 'pier';
+  | 'pub' | 'croft' | 'ringfort' | 'pier'
+  // something to stop at where the walk was bare
+  | 'dolmen' | 'bog' | 'tractor';
 /** A dressed place. The first ten each hold a logbook page. */
 export interface Ruin { kind: RuinKind; position: P3; yaw: number; radius: number }
 export interface PBrazier extends PSpot { bowl: P3; /** Way the shelter wall's back faces */ back: number; plain: boolean }
@@ -33,6 +35,8 @@ export interface PSites {
   chimes: (PSpot & { top: P3 })[]; launch: PSpot; paths: PPath[];
   /** Gaelic pitch: middle, yaw along its length toward the main goal, line to line sizes. gate: where the trail comes in */
   pitch?: PSpot & { length: number; width: number; gate: { x: number; z: number } };
+  /** Sheepdog field: the handler's post, yaw up the field. Clear from 6 m behind to 74 m ahead and 25 m each side */
+  field?: PSpot;
   /** The clear yard before the pub's half-door, facing away from it */
   cottage?: PSpot;
 }
@@ -66,6 +70,8 @@ export interface Island {
   sandAt(x: number, z: number): number;
   /** metres outside the lines of the Gaelic pitch, negative on it */
   pitchAt(x: number, z: number): number;
+  /** Metres outside the sheepdog field, negative within */
+  fieldAt(x: number, z: number): number;
   sites: PSites;
   ruins: Ruin[];
   stack: { x: number; z: number; r: number };
@@ -675,6 +681,48 @@ export function createIsland(rng: RngFactory): Island {
       deck = b;
     }
   }
+  // ---- something to stop at on the barest stretch of each walk ---------------------------------------
+  {
+    const seen = (x: number, z: number) => ruins.some((q) => Math.hypot(q.position.x - x, q.position.z - z) < q.radius + 22)
+      || lights.some((l) => Math.hypot(l.base.x - x, l.base.z - z) < 40) || braziers.some((b) => Math.hypot(b.position.x - x, b.position.z - z) < 14)
+      || (pitch !== undefined && Math.hypot(pitch.position.x - x, pitch.position.z - z) < 60);
+    /** Longest run of a trail with nothing beside it, as point numbers */
+    const bare = (pts: P3[]) => {
+      let a = 0, best = { from: 0, to: 0 };
+      for (let k = 0; k < pts.length; k++) { if (seen(pts[k].x, pts[k].z)) a = k + 1; else if (k - a > best.to - best.from) best = { from: a, to: k }; }
+      return best;
+    };
+    /** Beside the middle of that run, on the most level ground, facing the trail. False where there is no room */
+    const fill = (kind: RuinKind, pts: P3[], radius: number, gap: number, level: number) => {
+      const run = bare(pts), mid = (run.from + run.to) / 2, half = Math.max(4, (run.to - run.from) * 0.36);
+      let bx = 0, bz = 0, bp = pts[0], bv = -1e9;
+      for (let k = Math.ceil(mid - half); k <= mid + half; k++) {
+        if (k < 1 || k >= pts.length - 1) continue;
+        const p = pts[k], dx = pts[k + 1].x - pts[k - 1].x, dz = pts[k + 1].z - pts[k - 1].z, l = Math.hypot(dx, dz) || 1;
+        for (const s of [-1, 1]) for (let e = 0; e < 4; e++) {
+          const d = radius + gap + e * 2.5, x = p.x - (dz / l) * d * s, z = p.z + (dx / l) * d * s, h = heightAt(x, z);
+          if (h < 3.5 || !clearOf(x, z, radius + 2) || !offPath(x, z, radius)) continue;
+          const v = -tilt(x, z, radius * 0.8) * 40 - Math.abs(h - p.y) * 0.8 - e * 0.5 - (Math.abs(k - mid) / half) * 2;
+          if (v > bv) { bv = v; bx = x; bz = z; bp = p; }
+        }
+      }
+      if (bv < -24) return false;
+      soften(heights, bx, bz, radius, radius + 8, level, onPath);
+      put(kind, bx, bz, radius, faceTo({ x: bx, z: bz }, bp));
+      return true;
+    };
+    fill('dolmen', route('launch'), 4.5, 3, 0.75);
+    if (fill('bog', route('chimes'), 8.5, 1.5, 0.92)) {
+      // the cutting: a level floor two sods down, open toward the trail
+      const f = ruins[ruins.length - 1], s = Math.sin(f.yaw), c = Math.cos(f.yaw);
+      stampDisc(heights, f.position.x, f.position.z, 11, (x, z, h) => {
+        const dx = x - f.position.x, dz = z - f.position.z, u = Math.abs(dx * c - dz * s), w = dx * s + dz * c;
+        return h - 0.95 * (1 - smooth(5.6, 7.2, u)) * smooth(-2.6, -1.6, w) * (1 - smooth(2.2, 7, w)) * (1 - near01(onPath, x, z));
+      });
+    }
+    const spare = [route('strand'), route('moor'), route('chimes')].sort((a, b) => { const p = bare(a), q = bare(b); return q.to - q.from - (p.to - p.from); });
+    for (const w of spare) if (fill('tractor', w, 3.6, 2.5, 0.7)) break;
+  }
   // side trails to the bigger places
   for (const l of links) {
     let bd = 1e9, bp = landP;
@@ -685,6 +733,56 @@ export function createIsland(rng: RngFactory): Island {
     if (bd < l.r + 6 || bd > 220) continue;
     const stop = toward(l, bp, l.r * 0.8);
     carve(p3(bp.x, bp.z), stop);
+  }
+
+  // ---- a gentle field for the sheepdog, close by a trail, with nothing in it -------------------------------
+  let field: PSpot | undefined;
+  const fieldAt = (x: number, z: number) => {
+    if (!field) return 1e3;
+    const dx = x - field.position.x, dz = z - field.position.z, s = Math.sin(field.yaw), k = Math.cos(field.yaw);
+    return Math.max(Math.abs(dx * s + dz * k - 34) - 40, Math.abs(dx * k - dz * s) - 25);
+  };
+  {
+    // where nothing stands and no trail runs, on a 4 m grid
+    const G = 4, R = 100, W = R * 2 + 1, open = new Uint8Array(W * W);
+    for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+      const x = (i - R) * G, z = (j - R) * G;
+      open[j * W + i] = heightAt(x, z) > 5.5 && clearOf(x, z, 1) && near01(onPath, x, z) === 0 ? 1 : 0;
+    }
+    const trail = routes.filter((q) => q.to !== 'tide').flatMap((q) => q.points.filter((_, k) => k % 3 === 0));
+    let bv = -1e9, best: { x: number; z: number; yaw: number } | undefined;
+    for (let cz = -380; cz <= 380; cz += 10) for (let cx = -380; cx <= 380; cx += 10) {
+      if (!open[Math.round(cz / G + R) * W + Math.round(cx / G + R)]) continue;
+      for (let e = 0; e < 16; e++) {
+        const yaw = (e / 16) * TAU, s = Math.sin(yaw), c = Math.cos(yaw), Y: number[] = [];
+        let n = 0, sy = 0, sa = 0, sb = 0, ii = 0, jj = 0, ok = true;
+        for (let j = -40; j <= 40 && ok; j += 5) for (let i = -25; i <= 25; i += 5) {
+          const X = cx + c * i + s * j, Z = cz - s * i + c * j;
+          if (!open[Math.round(Z / G + R) * W + Math.round(X / G + R)]) { ok = false; break; }
+          if ((i + 25) % 10 || (j + 40) % 10) continue;
+          const h = heightAt(X, Z); Y.push(i, j, h); n++; sy += h; sa += i * h; sb += j * h; ii += i * i; jj += j * j;
+        }
+        if (!ok) continue;
+        const m = sy / n, a = sa / ii, b = sb / jj, x = cx - s * 34, z = cz - c * 34; let res = 0, d = 1e9;
+        for (let q = 0; q < Y.length; q += 3) res += Math.abs(Y[q + 2] - m - a * Y[q] - b * Y[q + 1]) / n;
+        for (const p of trail) d = Math.min(d, Math.hypot(p.x - x, p.z - z));
+        const v = -Math.hypot(a, b) * 45 - res * 5 - Math.max(0, d - 14) * 0.12;
+        if (v > bv) { bv = v; best = { x, z, yaw }; }
+      }
+    }
+    if (best) {
+      const f = best, s = Math.sin(f.yaw), c = Math.cos(f.yaw), cx = f.x + s * 34, cz = f.z + c * 34;
+      field = { position: p3(f.x, f.z), yaw: f.yaw };
+      let n = 0, sy = 0, sa = 0, sb = 0, ii = 0, jj = 0;
+      stampDisc(heights, cx, cz, 50, (x, z, h) => { if (fieldAt(x, z) < 0) { const i = (x - cx) * c - (z - cz) * s, j = (x - cx) * s + (z - cz) * c; n++; sy += h; sa += i * h; sb += j * h; ii += i * i; jj += j * j; } return h; });
+      // ironed to one easy slope, with a little of its own roll left in it
+      const m = sy / n, a = clamp(sa / ii, -0.16, 0.16), b = clamp(sb / jj, -0.16, 0.16);
+      stampDisc(heights, cx, cz, 72, (x, z, h) => {
+        const i = (x - cx) * c - (z - cz) * s, j = (x - cx) * s + (z - cz) * c, d = fieldAt(x, z);
+        return d > 18 ? h : lerp(h, lerp(m + a * i + b * j, h, 0.12), (1 - smooth(1, 18, d)) * (1 - near01(onPath, x, z)));
+      });
+      for (const e of [-6, 34, 74]) used.push({ x: f.x + s * lerp(e, 34, 0.45), z: f.z + c * lerp(e, 34, 0.45), r: 33 });
+    }
   }
 
   // ---- keepers' cottages stand where no trail runs
@@ -757,6 +855,7 @@ export function createIsland(rng: RngFactory): Island {
   for (const b of braziers) { settle(b.position); b.bowl.y = heightAt(b.bowl.x, b.bowl.z) + (b.plain ? 0.35 : 0.95); }
   for (const s of shards) settle(s.position);
   for (const q of ruins) settle(q.position);
+  if (field) settle(field.position);
 
   const chimes: PSites['chimes'] = [];
   const chYaw = faceTo(chime, isle);
@@ -769,7 +868,7 @@ export function createIsland(rng: RngFactory): Island {
   }
 
   // ---- ground cover masks ---------------------------------------------------------------
-  const low = new Float32Array(M * M), yards = ruins.filter((q) => q.kind === 'pub' || q.kind === 'croft');
+  const low = new Float32Array(M * M), yards = ruins.filter((q) => q.kind === 'pub' || q.kind === 'croft'), cut = ruins.find((q) => q.kind === 'bog');
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) low[j * M + i] = heights[j * 2 * N + i * 2];
   const blur = boxBlur(boxBlur(low, M, 3), M, 3);
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
@@ -785,6 +884,12 @@ export function createIsland(rng: RngFactory): Island {
       const dx = x - q.position.x, dz = z - q.position.z, s = Math.sin(q.yaw), k = Math.cos(q.yaw), a = dx * k - dz * s, f = dx * s + dz * k;
       // trodden earth before the door
       splat[o * 4] = Math.max(splat[o * 4], 255 * 0.47 * smooth(1, 0.55, Math.hypot(a / 7.5, (f - 4.6) / 3.8) + n2 * 0.12));
+    }
+    if (field) splat[o * 4 + 1] *= smooth(-1, 8, fieldAt(x, z)); // grazed: no heather
+    if (cut) {
+      // bare peat where the turf has been cut
+      const dx = x - cut.position.x, dz = z - cut.position.z, s = Math.sin(cut.yaw), k = Math.cos(cut.yaw), a = Math.abs(dx * k - dz * s), f = dx * s + dz * k;
+      splat[o * 4] = Math.max(splat[o * 4], 255 * smooth(7, 5.6, a) * smooth(-3, -1.8, f) * smooth(5, 3.4, f));
     }
     if (pitch) {
       // mown turf: no heather, no sand, and the trail stops at the rope
@@ -824,13 +929,13 @@ export function createIsland(rng: RngFactory): Island {
     pathAt: (x, z) => splatAt(x, z, 0),
     heathAt: (x, z) => splatAt(x, z, 1),
     sandAt: (x, z) => splatAt(x, z, 2),
-    pitchAt,
+    pitchAt, fieldAt,
     sites: {
       // up the beach, turned a little toward the strand light so both it and the summit are in view
       landing: { position: p3(land.x, land.z), yaw: lerpAngle(faceTo(land, sum), faceTo(land, strand), 0.42) },
       lighthouses: lights, braziers, pages: ruins.slice(0, 10).map((q) => pageSpot(q, heightAt)), shards, chimes,
       launch: { position: p3(launchP.x, launchP.z), yaw: faceTo(launchP, stack) },
-      paths: routes, pitch,
+      paths: routes, pitch, field,
       cottage: yard && { position: p3(yard.position.x + Math.sin(yard.yaw) * 6.4, yard.position.z + Math.cos(yard.yaw) * 6.4), yaw: yard.yaw },
     },
     ruins, stack, islet: isle,

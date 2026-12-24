@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Ctx, GameState, Sites, Spot, Surface, World } from '../core/types';
 import { createIsland, type P3, type PSpot } from './island';
+import { Strand } from './strand';
 import { Terrain } from './terrain';
 import { makeCloudNoise } from './noise3';
 import { CloudMap } from './clouds';
@@ -44,6 +45,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     pitch: s.pitch && { ...spot(s.pitch), length: s.pitch.length, width: s.pitch.width },
     paths: s.paths.map((p) => ({ from: p.from, to: p.to, points: p.points.map(v3) })),
   };
+  if (s.field) (sites as Sites & { field?: Spot }).field = spot(s.field);
   if (s.cottage) (sites as Sites & { cottage?: Spot }).cottage = spot(s.cottage);
   shared.tNoise.value = makeNoiseTexture(ctx.rng('world/noise'));
   const atmosphere = new Atmosphere(ctx, sites.lighthouses.map((l) => l.lamp));
@@ -51,7 +53,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   const sunMap = new SunMap(ctx.renderer, tex, ctx.quality === 'low' ? 256 : 512, ctx.quality === 'low' ? 26 : 44);
   progress(0.65);
   await pause();
-  const terrain = new Terrain(island, makeTerrainMaterial(tex), ctx.quality === 'low' ? 0.45 : ctx.quality === 'medium' ? 0.8 : 1, ctx.quality !== 'low');
+  const terrain = new Terrain(island, makeTerrainMaterial(tex, ctx.quality === 'low' ? 1 : ctx.quality === 'medium' ? 2 : 3), ctx.quality === 'low' ? 0.45 : ctx.quality === 'medium' ? 0.8 : 1, ctx.quality !== 'low');
   root.add(terrain.object);
   const heap = makeCloudNoise(ctx.rng('world/clouds'), ctx.quality === 'low' ? 32 : 64);
   const clouds = ctx.quality === 'high' ? new CloudMap(ctx.renderer, 1536, 64, 42, 4, heap)
@@ -78,7 +80,8 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   const beams = new Beams(tex, ctx.quality === 'high' ? 16 : ctx.quality === 'medium' ? 11 : 7);
   const shine = new Shine(ctx, island);
   const weather = new Weather(ctx, tex, atmosphere, island.heightAt);
-  root.add(places.object, seabed.object, thorn.object, climb.object, wilds.object, beams.object, shine.object, weather.object);
+  const strand = new Strand(ctx, island, places.material, places.colliders);
+  root.add(places.object, seabed.object, thorn.object, climb.object, wilds.object, strand.object, beams.object, shine.object, weather.object);
   root.add(atmosphere.sun, atmosphere.sun.target, atmosphere.hemi);
   root.userData.thorn = { position: thorn.position, from: thorn.from };
   root.userData.heath = island.heathAt;
@@ -116,6 +119,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       lastStorm = state.storm;
       plants.update(state);
       wilds.update();
+      strand.update(ctx.camera.position);
       sea.update(ctx.camera.position);
       for (let i = 0; i < 5; i++) places.glow.value[i] = atmosphere.lampPower[i];
       for (let i = 0; i < 5; i++) places.home.value[i] = state.lights[sites.lighthouses[i].id].lit;

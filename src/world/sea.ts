@@ -45,7 +45,8 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
 }`;
 
-const frag = /* glsl */ `
+const frag = (taps: number) => /* glsl */ `
+#define TAPS ${taps}
 ${ATM}
 ${LAND}
 ${LANDTEX}
@@ -93,7 +94,9 @@ void main() {
   r = normalize(r);
   vec3 sky = skAir(r);
   { // clouds in the water: many small facets blur them, more so far off, so they tint it and never lie on it like a sheet
-    vec4 cl = (skCloudSoft(r) * 2.0 + skCloudSoft(normalize(r + vec3(0.10, 0.03, 0.05))) + skCloudSoft(normalize(r + vec3(-0.07, 0.05, -0.09)))) * 0.25;
+    vec4 cl = vec4(0.0);
+    for (int k = 0; k < TAPS; k++) { float a = float(k) * 2.4; cl += skCloudAt(normalize(r + vec3(cos(a), 0.45, sin(a)) * 0.045 * float(k)), 0.0); }
+    cl /= float(TAPS);
     cl *= mix(0.62, 0.45, smoothstep(20.0, 300.0, L)); sky = sky * (1.0 - cl.a) + cl.rgb; }
   c = mix(c, sky, fr);
 
@@ -166,7 +169,7 @@ export class Sea {
     g.setIndex(idx);
     const m = new THREE.ShaderMaterial({
       uniforms: { ...shared, ...tex, ...clouds, uCentre: this.centre },
-      vertexShader: vert, fragmentShader: frag, transparent: true, side: THREE.DoubleSide,
+      vertexShader: vert, fragmentShader: frag({ low: 2, medium: 3, high: 5 }[quality]), transparent: true, side: THREE.DoubleSide,
     });
     this.object = new THREE.Mesh(g, m);
     this.object.frustumCulled = false;

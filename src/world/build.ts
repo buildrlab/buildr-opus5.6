@@ -145,9 +145,30 @@ export class Builder {
     f(4, 5, 7, 6); f(1, 0, 2, 3); f(5, 1, 3, 7); f(0, 4, 6, 2); f(6, 7, 3, 2); f(0, 1, 5, 4);
   }
 
+  /** A great undressed slab, lumpy below and weathered smooth above, rising by `up` metres in each metre along z */
+  slab(x: number, y: number, z: number, w: number, h: number, d: number, up: number) {
+    const r = this.r, n = 14, rings: [number, number][] = [[0.0, 0.02], [0.72, 0.0], [0.97, 0.26], [1.0, 0.55], [0.86, 0.9], [0.5, 1.06], [0.0, 1.12]];
+    const lump = Array.from({ length: n }, (_, i) => 1 + 0.11 * Math.sin(i * 1.7 + 1) + (r() - 0.5) * 0.13), P = rings.map(([k, v], j) => lump.map((l, i) => {
+      const a = (i / n) * 6.2832, c = Math.cos(a), s = Math.sin(a), sq = 1 / Math.pow(c ** 4 + s ** 4, 0.25), Z = s * sq * l * k * d;
+      return [x + c * sq * l * k * w, y + v * h + Z * up + (j > 0 && j < 6 ? (r() - 0.5) * 0.05 : 0), z + Z];
+    }));
+    const N = P.map((row, j) => row.map((_, i) => {
+      if (j === 0) return [0, -1, 0]; if (j === 6) return [0, 1, 0];
+      const q = row[(i + 1) % n], l = row[(i + n - 1) % n], u = P[j + 1][i], v = P[j - 1][i], A = [q[0] - l[0], q[1] - l[1], q[2] - l[2]], B = [u[0] - v[0], u[1] - v[1], u[2] - v[2]];
+      const m = [B[1] * A[2] - B[2] * A[1], B[2] * A[0] - B[0] * A[2], B[0] * A[1] - B[1] * A[0]], t = 1 / (Math.hypot(m[0], m[1], m[2]) || 1); return [m[0] * t, m[1] * t, m[2] * t];
+    }));
+    for (let j = 0; j < 6; j++) for (let i = 0; i < n; i++) {
+      const k = (i + 1) % n, sh = [0.55, 0.62, 0.85, 1, 1, 1, 1];
+      if (j < 5) { this.vert(P[j][i], N[j][i], sh[j]); this.vert(P[j + 1][i], N[j + 1][i], sh[j + 1]); this.vert(P[j + 1][k], N[j + 1][k], sh[j + 1]); } else { this.vert(P[j][i], N[j][i], 1); this.vert(P[6][0], N[6][0], 1); this.vert(P[j][k], N[j][k], 1); }
+      if (j && j < 5) { this.vert(P[j][i], N[j][i], sh[j]); this.vert(P[j + 1][k], N[j + 1][k], sh[j + 1]); this.vert(P[j][k], N[j][k], sh[j]); }
+    }
+  }
+
   /** Surface of revolution. prof: [radius, y] from bottom to top. Smooth round the axis. */
   lathe(x: number, z: number, prof: [number, number][], seg: number, o: { flat?: boolean; from?: number; to?: number; shade?: (y: number, a: number) => number; color?: (k: number) => number | null } = {}) {
     const a0 = o.from ?? 0, a1 = o.to ?? Math.PI * 2, keep = this.color;
+    // Painted walls carry their own coordinates, metres round and up, joined at the back. 100 marks them for the shader.
+    const wide = Math.max(...prof.map((p) => p[0])), around = (Math.max(1, Math.round((wide * 2 * Math.PI) / 0.85)) * 0.85) / (2 * Math.PI);
     for (let k = 0; k < prof.length - 1; k++) {
       const [r0, y0] = prof[k], [r1, y1] = prof[k + 1];
       const l = Math.hypot(r0 - r1, y1 - y0) || 1, ny = (r0 - r1) / l, nr = (y1 - y0) / l;
@@ -159,9 +180,13 @@ export class Builder {
         const p = [x + sa * r0, y0, z + ca * r0], q = [x + sb * r0, y0, z + cb * r0], u = [x + sb * r1, y1, z + cb * r1], v = [x + sa * r1, y1, z + ca * r1];
         const sh = o.shade ? o.shade((y0 + y1) / 2, (a + b) / 2) : 1;
         if (o.flat) { this.quad(p, q, u, v, sh); continue; }
-        const na = [sa * nr, ny, ca * nr], nb = [sb * nr, ny, cb * nr];
+        const na = [sa * nr, ny, ca * nr], nb = [sb * nr, ny, cb * nr], from = this.edge.length;
         if (r0 > 1e-3) this.tri(p, q, u, sh, na, nb, nb);
         if (r1 > 1e-3) this.tri(p, u, v, sh, na, nb, na);
+        if (this.surf !== Surf.Wash) continue;
+        const turn = (a + b) / 2 > Math.PI ? 2 * Math.PI : 0, A = 100 + (a - turn) * around, B = 100 + (b - turn) * around;
+        const uv = [...(r0 > 1e-3 ? [A, y0, B, y0, B, y1] : []), ...(r1 > 1e-3 ? [A, y0, B, y1, A, y1] : [])];
+        uv.forEach((q, m) => (this.edge[from + m] = q));
       }
       this.color = keep;
     }
@@ -297,6 +322,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
         vec2 tq = abs(bn.y) > 0.7 ? vWP.xz : vec2(vWP.x * bn.z - vWP.z * bn.x, vWP.y);
         // stone picks one of three flat projections: a normal from derivatives wavers from pixel to pixel and would print a grid
         if (vSurf > 0.95 && vSurf < 1.05) { vec3 am = abs(soft); tq = am.y > max(am.x, am.z) ? vWP.xz : am.x > am.z ? vWP.zy : vWP.xy; }
+        if (vEdge.x > 50.0) tq = vEdge;
         float na = texture2D(tNoise, tq * 0.09).r, nb = texture2D(tNoise, tq * 0.42).a, nc = texture2D(tNoise, tq * vec2(0.35, 0.07)).r;
         vec3 bc = diffuseColor.rgb;
         float sf = floor(vSurf + 0.05), glowing = 0.0;
@@ -324,7 +350,9 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           vec2 fb = abs(fract(bk) - 0.5);
           float joint = max(smoothstep(0.455, 0.49, fb.x), smoothstep(0.42, 0.48, fb.y));
           float hb = fract(sin(dot(floor(bk), vec2(12.99, 78.2))) * 43758.5);
-          bc *= (0.92 + 0.12 * hb) * (0.90 + 0.20 * nb) * (1.0 - joint * 0.16);
+          // each block catches a little light along its top, and the joint under it is in shade
+          float lip = smoothstep(0.30, 0.42, fract(bk.y) - 0.5) - smoothstep(0.30, 0.42, 0.5 - fract(bk.y));
+          bc *= (0.90 + 0.15 * hb) * (0.88 + 0.22 * nb) * (1.0 - joint * 0.24) * (1.0 + 0.07 * lip);
           bc = mix(bc, bc * vec3(0.66, 0.62, 0.55), smoothstep(0.52, 0.76, nc) * 0.55);
         } else if (sf < 3.5) { // boards
           float gr = texture2D(tNoise, vec2(tq.y * 0.35 + tq.x * 0.05, tq.x * 0.9)).b;

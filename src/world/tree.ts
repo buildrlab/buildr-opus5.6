@@ -30,7 +30,7 @@ export class WishingThorn {
       const a = pts[i - 1], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
       const x = pts[i].x - ((b.z - a.z) / l) * d * sd, z = pts[i].z + ((b.x - a.x) / l) * d * sd, y = h(x, z);
       const near = (p: { x: number; z: number }, q: number) => Math.hypot(p.x - x, p.z - z) < q;
-      if (island.pathAt(x, z) > 0.05 || island.pitchAt(x, z) < 12 || island.ruins.some((q) => near(q.position, q.radius + 6)) || s.braziers.some((q) => near(q.bowl, 11))
+      if (island.pathAt(x, z) > 0.05 || island.pitchAt(x, z) < 12 || island.fieldAt(x, z) < 5 || island.ruins.some((q) => near(q.position, q.radius + 6)) || s.braziers.some((q) => near(q.bowl, 11))
         || s.pages.some((q) => near(q.position, 8)) || s.shards.some((q) => near(q.position, 7)) || near(s.launch.position, 26)) continue;
       let ring = 0;
       for (let k = 0; k < 8; k++) ring += h(x + 26 * Math.cos(k * 0.785), z + 26 * Math.sin(k * 0.785)) / 8;

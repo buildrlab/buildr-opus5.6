@@ -185,6 +185,7 @@ const plantVertex = (kind: Kind) => /* glsl */ `
   float which = fract(aSeed.z * 7.31 + patchN * 3.0);
   float drift = texture2D(tNoise, xz * 0.027 + 0.7).r;
   keep *= step(0.60 - uBloom * 0.14, drift);
+  keep *= max(smoothstep(-2.0, 4.0, skField(root)), step(0.6, fract(aSeed.w * 17.3))); // the sheep have been at these
   float H = uHeight * (0.6 + 0.6 * aSeed.w) * aOff.w * mix(1.0, 0.75, heath);`}
   float camD = distance(vec3(xz.x, y, xz.y), cameraPosition);
   keep *= smoothstep(uInner * 0.6, uInner * 1.1 + 0.001, camD + 0.0005);
@@ -203,6 +204,7 @@ const plantVertex = (kind: Kind) => /* glsl */ `
   float pp = smoothstep(1.0, 0.1, length(dp)) * step(abs(uPlayer.y - y), 1.6), pq = smoothstep(0.7, 0.05, length(dq)) * step(abs(uDog.y - y), 1.2);
   bend += normalize(dp + 1e-3) * pp * 1.5 + normalize(dq + 1e-3) * pq * 1.2;
   // at the edges of things plants get shorter and finer together, never stubby and wide
+  H *= mix(1.0, ${kind === 0 ? '0.33' : '0.55'}, smoothstep(3.0, -1.0, skField(root))); // grazed short
   H *= keep${kind === 0 ? ' * mix(1.0, 0.045 / uHeight, mown)' : ''};
   float bl = length(bend), curl = bl * t * t;
   vec3 up = normalize(mix(gn, vec3(0.0, 1.0, 0.0), 0.6));
@@ -260,6 +262,7 @@ const plantColor = (kind: Kind) => /* glsl */ `
   petal = mix(petal, mix(petal, vec3(0.94, 0.93, 0.88), 0.7), heath);
   vCol = position.y > 1.5 ? petal * (position.y > 2.5 ? 1.0 : 0.62) : ground * 1.1;
   ${kind === 6 ? 'if (position.y > 3.5) vCol = vec3(0.92, 0.60, 0.05); else if (position.y < 1.5) vCol = mix(vec3(0.075, 0.150, 0.035), vec3(0.19, 0.30, 0.08), position.y);' : ''}`}
+  ${kind === 0 ? 'vCol = mix(vCol, vec3(0.150, 0.235, 0.050) * (0.62 + 0.62 * t), 0.7 * smoothstep(4.0, -2.0, skField(root)));' : ''}
   ${kind === 0 ? 'vCol = mix(vCol, vec3(0.122, 0.180, 0.052) * (0.70 + 0.55 * t), mown);' : ''}
   vCol *= mix(vec3(0.42, 0.46, 0.50), vec3(1.0), texture2D(tGround, skTex(root)).a);
   vThin = ${kind === 2 || kind === 6 ? 'position.y > 1.5 ? 0.7 : 0.3' : kind === 5 ? '0.0' : kind === 4 ? '0.5' : 't'};

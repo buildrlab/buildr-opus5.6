@@ -35,6 +35,9 @@ export interface Dog {
 const FLIGHT = 13;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
+/** How far they lean from the way the dog sends them, radians. */
+const WILFUL = 0.34;
+
 export class Flock {
   readonly ewes: Ewe[] = [];
   /** Middle of the flock, how spread it is and how it moves. */
@@ -45,11 +48,14 @@ export class Flock {
   vz = 0;
   /** The worst fright among them. */
   fear = 0;
+  private age = 0;
+  private mood = 0;
   /** The pen's gate, 1 open. */
   gate = 1;
   private rails: Rail[] = [...FIXED, penGate(1)];
 
   constructor(private rng: () => number) {
+    this.mood = rng() * 6.283;
     for (let i = 0; i < EWES; i++) {
       const a = (i / EWES) * 6.283 + rng();
       const r = i ? 1.3 + rng() * 0.9 : 0;
@@ -70,21 +76,25 @@ export class Flock {
     this.measure();
   }
 
+  /** The middle of those he still has to bring: once some are in the pen, they are done with. */
   private measure(): void {
+    const left = EWES - this.penned || EWES;
+    const counts = (e: Ewe) => left === EWES || !e.penned;
     let x = 0,
       z = 0,
       vx = 0,
       vz = 0,
       fear = 0;
     for (const e of this.ewes) {
-      x += e.x / EWES;
-      z += e.z / EWES;
-      vx += e.vx / EWES;
-      vz += e.vz / EWES;
+      if (!counts(e)) continue;
+      x += e.x / left;
+      z += e.z / left;
+      vx += e.vx / left;
+      vz += e.vz / left;
       fear = Math.max(fear, e.fear);
     }
     let s = 0;
-    for (const e of this.ewes) s = Math.max(s, Math.hypot(e.x - x, e.z - z));
+    for (const e of this.ewes) if (counts(e)) s = Math.max(s, Math.hypot(e.x - x, e.z - z));
     Object.assign(this, { x, z, vx, vz, fear, spread: s });
   }
   get penned(): number {
@@ -96,6 +106,11 @@ export class Flock {
     const cx = this.x - dog.x;
     const cz = this.z - dog.z;
     const cd = Math.hypot(cx, cz) || 1;
+    // Sheep have ideas of their own about the way, and change them.
+    this.age += dt;
+    const whim = WILFUL * (Math.sin(this.age * 0.37 + this.mood) + Math.sin(this.age * 0.83 + this.mood * 2.3) * 0.6);
+    const wc = Math.cos(whim);
+    const ws = Math.sin(whim);
     for (const e of this.ewes) {
       const dx = e.x - dog.x;
       const dz = e.z - dog.z;
@@ -114,6 +129,9 @@ export class Flock {
       // Away from him, half her own way and half the flock's.
       let ax = 0.45 * (dx / d) + 0.55 * (cx / cd);
       let az = 0.45 * (dz / d) + 0.55 * (cz / cd);
+      const sx = ax * wc - az * ws;
+      az = ax * ws + az * wc;
+      ax = sx;
       if (e.broke) {
         ax = dx / d;
         az = dz / d;

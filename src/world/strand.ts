@@ -1,0 +1,118 @@
+import * as THREE from 'three';
+import type { Ctx } from '../core/types';
+import type { Island } from './island';
+import { Builder, Surf } from './build';
+
+/**
+ * What the sea leaves on the sand: kelp and wrack along the tide lines, shells, driftwood, feathers,
+ * a cork or a crab. All of it small, none of it solid, drawn only round about the camera.
+ */
+export class Strand {
+  readonly object = new THREE.Group();
+  private patches: { mesh: THREE.Mesh; x: number; z: number }[] = [];
+  private reach: number;
+
+  constructor(ctx: Ctx, island: Island, built: THREE.Material, solid: { x: number; z: number }[]) {
+    this.object.name = 'strand';
+    const r = ctx.rng('world/strand'), q = ctx.quality, h = island.heightAt, CELL = 40;
+    this.reach = q === 'low' ? 45 : q === 'medium' ? 65 : 85;
+    const want = q === 'low' ? 700 : q === 'medium' ? 1500 : 2400;
+    const cells = new Map<string, { b: Builder; x: number; z: number }>();
+    const at = (x: number, z: number) => {
+      const i = Math.floor(x / CELL), j = Math.floor(z / CELL), key = `${i},${j}`;
+      let c = cells.get(key);
+      if (!c) cells.set(key, (c = { b: new Builder(r), x: (i + 0.5) * CELL, z: (j + 0.5) * CELL }));
+      return c.b;
+    };
+    /** height above the local origin, for a point in the builder's frame */
+    const lie = (b: Builder, y: number) => (x: number, z: number) => { const [wx, wz] = b.world(x, z); return h(wx, wz) - y; };
+    let n = 0;
+    for (let t = 0; t < want * 40 && n < want; t++) {
+      const a = r() * 6.28319, R = 250 + r() * 380, x = Math.cos(a) * R, z = Math.sin(a) * R, y = h(x, z);
+      if (y < 0.35 || y > 3.4 || island.sandAt(x, z) < 0.6 || island.pierAt(x, z) || island.slopeAt(x, z) > 0.2) continue;
+      // thickest where the last two tides turned
+      const line = Math.max(Math.exp(-(((y - 1.0) / 0.22) ** 2)), 0.8 * Math.exp(-(((y - 1.6) / 0.16) ** 2)));
+      if (r() > 0.10 + line) continue;
+      const b = at(x, z), k = r();
+      b.at(x, y, z, r() * 6.28319);
+      const g = lie(b, y);
+      if (k < 0.50) this.weed(b, r, g, line);
+      else if (k < 0.76) this.shells(b, r, g);
+      else if (k < 0.85) this.feather(b, r, g);
+      else if (k < 0.95) { if (y > 0.9 && !solid.some((s) => Math.hypot(s.x - x, s.z - z) < 4)) this.driftwood(b, r, g); }
+      else this.oddment(b, r, g);
+      n++;
+    }
+    cells.forEach((c) => {
+      if (!c.b.triangles) return;
+      const mesh = c.b.mesh(built, false);
+      mesh.receiveShadow = q !== 'low';
+      mesh.visible = false;
+      this.object.add(mesh);
+      this.patches.push({ mesh, x: c.x, z: c.z });
+    });
+  }
+
+  /** Straps of kelp thrown over one another, or a tangle of bladderwrack. */
+  private weed(b: Builder, r: () => number, g: (x: number, z: number) => number, line: number) {
+    const n = 2 + Math.floor(r() * (2 + 4 * line)), kelp = r() < 0.55;
+    for (let k = 0; k < n; k++) {
+      b.set(Surf.Wood, kelp ? [0x4a3413, 0x5c4218, 0x3b3a16][k % 3] : [0x2c2a10, 0x3d3514, 0x473a12][k % 3]);
+      let a = r() * 6.28, x = (r() - 0.5) * 0.5, z = (r() - 0.5) * 0.5;
+      const w = kelp ? 0.035 + r() * 0.035 : 0.02, L = kelp ? 0.24 : 0.12, seg = kelp ? 5 : 4;
+      let p: number[] | null = null, q: number[] | null = null;
+      for (let s = 0; s <= seg; s++) {
+        const t = s / seg, W = w * (0.5 + Math.sin(Math.min(1, t + 0.15) * 2.9)), c = Math.cos(a), d = Math.sin(a), up = 0.012 + 0.012 * k + (kelp ? 0.03 : 0.02) * Math.abs(Math.sin(s * 2.1 + k));
+        const u = [x - d * W, g(x - d * W, z + c * W) + up, z + c * W], v = [x + d * W, g(x + d * W, z - c * W) + up + 0.008, z - c * W];
+        if (p && q) b.quad(q, v, u, p, 0.8 + 0.4 * r());
+        p = u; q = v; x += c * L; z += d * L; a += (r() - 0.5) * 1.3;
+      }
+    }
+  }
+
+  private shells(b: Builder, r: () => number, g: (x: number, z: number) => number) {
+    const n = 2 + Math.floor(r() * 5);
+    for (let k = 0; k < n; k++) {
+      const x = (r() - 0.5) * 0.9, z = (r() - 0.5) * 0.9, y = g(x, z), s = 0.022 + r() * 0.03, a = r() * 6.28;
+      b.set(Surf.Lime, [0xf1e4d0, 0xe7c3ac, 0xcfd3da, 0x5b5f78, 0xf6efe4][Math.floor(r() * 5)]);
+      // a ribbed fan, humped along the middle
+      const P = Array.from({ length: 5 }, (_, i) => { const q = a + (i / 4 - 0.5) * 2.5, e = s * (1 - 0.12 * Math.abs(i - 2)); return [x + Math.cos(q) * e * 1.5, y + 0.004, z + Math.sin(q) * e * 1.5]; });
+      const top = [x + Math.cos(a) * s * 0.6, y + s * 0.62, z + Math.sin(a) * s * 0.6], back = [x - Math.cos(a) * s * 0.35, y + 0.004, z - Math.sin(a) * s * 0.35];
+      for (let i = 0; i < 4; i++) b.tri(top, P[i + 1], P[i], i & 1 ? 0.86 : 1.05);
+      b.tri(top, P[0], back, 0.95); b.tri(top, back, P[4], 0.95);
+    }
+  }
+
+  private feather(b: Builder, r: () => number, g: (x: number, z: number) => number) {
+    const L = 0.10 + r() * 0.10, w = L * 0.13, y = g(0, 0);
+    b.set(Surf.Lime, r() < 0.6 ? 0xf4f3ef : 0x9aa0a6);
+    for (const s of [-1, 1]) { b.quad([0, y + 0.012, 0], [0, y + 0.035, L * 0.6], [s * w, y + 0.03, L * 0.55], [s * w * 0.8, y + 0.012, L * 0.1]); b.tri([0, y + 0.035, L * 0.6], [0, y + 0.03, L], [s * w, y + 0.03, L * 0.55], s > 0 ? 0.55 : 0.75); }
+  }
+
+  /** A bough silvered by salt, half sunk */
+  private driftwood(b: Builder, r: () => number, g: (x: number, z: number) => number) {
+    b.set(Surf.Wood, [0xb3a996, 0x9c9180, 0xc2b8a4][Math.floor(r() * 3)]);
+    const L = 0.7 + r() * r() * 2.4, R = 0.022 + L * 0.022, n = 4;
+    let a = 0, x = -L / 2, z = 0, p = [x, g(x, z) + R * 0.4, z];
+    for (let k = 1; k <= n; k++) {
+      a += (r() - 0.5) * 0.55; x += (Math.cos(a) * L) / n; z += (Math.sin(a) * L) / n;
+      const q = [x, g(x, z) + R * 0.5 + (k === n ? 0.08 * L * r() : 0), z];
+      b.bar(p, q, R * (1 - (k - 1) * 0.17), 6, R * (1 - k * 0.17));
+      if (k > 1 && r() < 0.55) { const s = r() < 0.5 ? -1 : 1, e = L * (0.12 + r() * 0.16); b.bar(p, [p[0] + Math.cos(a + s * 0.9) * e, p[1] + e * (0.2 + r() * 0.5), p[2] + Math.sin(a + s * 0.9) * e], R * 0.42, 4, R * 0.14); }
+      p = q;
+    }
+  }
+
+  /** Net corks, a lost float, a length of blue rope, a crab's back */
+  private oddment(b: Builder, r: () => number, g: (x: number, z: number) => number) {
+    const y = g(0, 0), k = Math.floor(r() * 4);
+    if (k === 0) { b.set(Surf.Wood, 0xa8794a); for (let i = 0; i < 4; i++) { const x = i * 0.12 - 0.2, z = Math.sin(i * 1.9) * 0.06; b.lathe(x, z, [[0.045, g(x, z)], [0.052, g(x, z) + 0.035], [0, g(x, z) + 0.05]], 7); } }
+    else if (k === 1) { b.set(Surf.Paint, r() < 0.5 ? 0xd9542b : 0xe0b43a); b.lathe(0, 0, [[0.06, y - 0.02], [0.11, y + 0.05], [0.10, y + 0.12], [0.045, y + 0.17], [0, y + 0.18]], 9); }
+    else if (k === 2) { b.set(Surf.Lime, 0x3f86ad); let p = [0, y + 0.012, 0], a = r() * 6; for (let i = 0; i < 9; i++) { a += 0.6 + (r() - 0.5) * 1.2; const x = p[0] + Math.cos(a) * 0.11, z = p[2] + Math.sin(a) * 0.11, q = [x, g(x, z) + 0.012, z]; b.bar(p, q, 0.010, 4); p = q; } }
+    else { b.set(Surf.Lime, 0xc0633a); b.lathe(0, 0, [[0.055, y], [0.05, y + 0.018], [0, y + 0.03]], 8); for (const s of [-1, 1]) for (let i = 0; i < 3; i++) b.bar([s * 0.045, y + 0.012, (i - 1) * 0.025], [s * 0.10, y + 0.006, (i - 1) * 0.05], 0.004, 3); }
+  }
+
+  update(eye: THREE.Vector3) {
+    for (const p of this.patches) p.mesh.visible = Math.abs(p.x - eye.x) < this.reach && Math.abs(p.z - eye.z) < this.reach && eye.y < 40;
+  }
+}

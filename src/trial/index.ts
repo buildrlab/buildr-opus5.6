@@ -22,8 +22,8 @@ export interface Deps {
 const TIPS: Record<Part, string> = {
   outrun: 'Send Bosun out round the sheep, left or right. He will lie down behind them.',
   lift: 'Now walk him up, and they will come to you.',
-  fetch: 'Sheep go away from the dog. Swing him left to turn them right, and bring them through the flags.',
-  drive: 'Turn them, and take them out through the second gate.',
+  fetch: 'Sheep go away from the dog. Swing him left to turn them right. The straighter they come through the flags, the better.',
+  drive: 'Turn them now, and straight out through the second gate.',
   pen: 'Last of all, the pen. She has the gate: bring them in quietly.',
   time: '',
 };
@@ -313,7 +313,7 @@ class Trials implements Sport {
     const mx = (x0 + x1) / 2;
     this.field.ground(mx * 0.85, near - back, v);
     v.y += 4.2 + back * 0.17 + Math.min(deep, 40) * 0.05;
-    this.field.ground(mx, near + deep * 0.36 - 2.2, v2);
+    this.field.ground(mx, near + deep * (part === 'lift' || part === 'fetch' ? 0.56 : 0.36) - 2.2, v2);
     v2.y += 0.8;
     // First a look at the sheep, and then back over the field to her.
     if (this.phase === 'ready' && this.since < 2.6) {
@@ -326,7 +326,7 @@ class Trials implements Sport {
     this.camNew = false;
     this.camAt.lerp(v, k);
     this.camTo.lerp(v2, k);
-    this.camFov = damp(this.camFov, this.ctx.camera.aspect < 1 ? 48 : 33, 2, dt);
+    this.camFov = damp(this.camFov, this.ctx.camera.aspect < 1 ? 48 : this.phase === 'ready' && this.since > 2.6 ? 44 : 33, 2, dt);
     position.copy(this.camAt);
     target.copy(this.camTo);
     return this.camFov;

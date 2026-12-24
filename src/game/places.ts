@@ -1,14 +1,7 @@
+import { LIGHT_NAMES } from '../core/names';
 import type { LightId, World } from '../core/types';
 
 interface Place { irish: string; english: string; x: number; z: number; reach: number }
-
-const LIGHTS: Record<LightId, string> = {
-  strand: 'Solas na Trá',
-  moor: 'An Solas Dall',
-  cliff: 'Solas an Ioruaigh',
-  tide: 'An Solas Gloine',
-  summit: 'An Solas Ceolmhar',
-};
 
 const OTHERS: Record<string, [irish: string, english: string]> = {
   pub: ['Tigh Uí Mháille', "O'Malley's pub"],
@@ -19,6 +12,8 @@ const OTHERS: Record<string, [irish: string, english: string]> = {
   towerhouse: ['An Caisleán', 'The old castle'],
   village: ['An Seanbhaile', 'The empty village'],
   graveyard: ['An Reilig', 'The graveyard'],
+  dolmen: ['Leaba Dhiarmada', "Diarmuid's bed"],
+  bog: ['An Portach', 'The turf bog'],
 };
 
 /** Shows a place's Irish name, once, the first time the player walks into it. */
@@ -30,7 +25,7 @@ export class Places {
 
   constructor(world: World, names: Record<LightId, string>, private show: (irish: string, english: string) => void) {
     const { lighthouses, chimes, pitch } = world.sites;
-    for (const { id, base } of lighthouses) this.left.push({ irish: LIGHTS[id], english: names[id], x: base.x, z: base.z, reach: 30 });
+    for (const { id, base } of lighthouses) this.left.push({ irish: LIGHT_NAMES[id], english: names[id], x: base.x, z: base.z, reach: 30 });
     const middle = { x: 0, z: 0 };
     for (const c of chimes) {
       middle.x += c.position.x / chimes.length;
@@ -58,7 +53,7 @@ export class Places {
 
   private meet(i: number): Place {
     const [place] = this.left.splice(i, 1);
-    if (!Object.values(LIGHTS).includes(place.irish)) this.named.push(place);
+    if (!Object.values(LIGHT_NAMES).includes(place.irish)) this.named.push(place);
     return place;
   }
 

@@ -15,6 +15,8 @@ export interface LandTextures {
   uPitch: { value: THREE.Vector4 };
   /** half length, half width; zero where there is none */
   uPitchSize: { value: THREE.Vector2 };
+  /** The sheepdog field: post x, z, then sin and cos of the way up it */
+  uField: { value: THREE.Vector4 };
 }
 
 export function makeLandTextures(island: Island): LandTextures {
@@ -43,9 +45,10 @@ export function makeLandTextures(island: Island): LandTextures {
     t.needsUpdate = true;
     return { value: t };
   };
-  const P = island.sites.pitch;
+  const P = island.sites.pitch, F = island.sites.field;
   return {
     uPitch: { value: P ? new THREE.Vector4(P.position.x, P.position.z, Math.sin(P.yaw), Math.cos(P.yaw)) : new THREE.Vector4(9e3, 9e3, 0, 1) },
+    uField: { value: F ? new THREE.Vector4(F.position.x, F.position.z, Math.sin(F.yaw), Math.cos(F.yaw)) : new THREE.Vector4(9e3, 9e3, 0, 1) },
     uPitchSize: { value: P ? new THREE.Vector2(P.length / 2, P.width / 2) : new THREE.Vector2(0, 0) },
     tHeight: mk(half, N, THREE.RedFormat, THREE.HalfFloatType, false),
     tGround: mk(g, N, THREE.RGBAFormat, THREE.UnsignedByteType, true),
@@ -67,8 +70,9 @@ export function shadeLand(tex: LandTextures, spots: readonly (readonly [number, 
 
 /** Lookups into the land textures. Texel centres sit on grid vertices. */
 export const LANDTEX = /* glsl */ `
-uniform sampler2D tHeight; uniform sampler2D tGround; uniform sampler2D tSplat; uniform vec4 uPitch; uniform vec2 uPitchSize;
+uniform sampler2D tHeight; uniform sampler2D tGround; uniform sampler2D tSplat; uniform vec4 uPitch; uniform vec2 uPitchSize; uniform vec4 uField;
 /** on the Gaelic pitch: along, across (metres from the middle) and how far outside the lines */
+float skField(vec2 xz) { vec2 d = xz - uField.xy; return max(abs(d.x * uField.z + d.y * uField.w - 34.0) - 40.0, abs(d.x * uField.w - d.y * uField.z) - 25.0); }
 vec3 skPitch(vec2 xz) { vec2 d = xz - uPitch.xy, q = vec2(d.x * uPitch.z + d.y * uPitch.w, d.x * uPitch.w - d.y * uPitch.z), e = abs(q) - uPitchSize; return vec3(q, max(e.x, e.y)); }
 vec2 skTex(vec2 xz) { return (xz / ${CELL.toFixed(4)} + ${((N - 1) / 2).toFixed(1)} + 0.5) / ${N}.0; }
 vec2 skTexM(vec2 xz) { return (xz / ${(CELL * 2).toFixed(4)} + ${((M - 1) / 2).toFixed(1)} + 0.5) / ${M}.0; }
@@ -132,7 +136,7 @@ vec3 skRock(vec3 p, vec3 n) {
 }
 `;
 
-export function makeTerrainMaterial(tex: LandTextures): THREE.MeshLambertMaterial {
+export function makeTerrainMaterial(tex: LandTextures, shingle = 3): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial();
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, tex);
@@ -140,7 +144,7 @@ export function makeTerrainMaterial(tex: LandTextures): THREE.MeshLambertMateria
       .replace('#include <common>', '#include <common>\nvarying vec3 vW;')
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0); vW = position;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vW;\n${ATM}\n${LAND}\n${LANDTEX}\n${TURF}\n${ROCK}\n`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vW;\n#define SHINGLE ${shingle}\n${ATM}\n${LAND}\n${LANDTEX}\n${TURF}\n${ROCK}\n`)
       .replace('#include <color_fragment>', /* glsl */ `
         vec4 gnd = texture2D(tGround, skTex(vW.xz));
         vec4 spl = texture2D(tSplat, skTexM(vW.xz));
@@ -180,6 +184,7 @@ export function makeTerrainMaterial(tex: LandTextures): THREE.MeshLambertMateria
           float st1 = texture2D(tNoise, lean * vec2(9.0, 0.9)).a, st2 = texture2D(tNoise, lean.yx * vec2(8.0, 0.8) + 0.3).a;
           turf = mix(turf, vec3(0.36, 0.28, 0.13), nd * smoothstep(0.70, 0.80, max(st1, st2)) * smoothstep(0.44, 0.60, 1.0 - lie) * 0.65);
         }
+        turf = mix(turf, vec3(0.128, 0.205, 0.045) * (0.80 + 0.40 * gr), 0.65 * smoothstep(4.0, -3.0, skField(vW.xz) + (n2 - 0.5) * 6.0)); // grazed by the sheep: short and bright
         if (mown > 0.0) { // cut short and rolled, one swathe up and the next one down; worn to earth where goalkeepers stand
           float fine = texture2D(tNoise, vW.xz * 2.3).a * 0.55 + texture2D(tNoise, vW.xz * 6.1).a * 0.45, swathe = smoothstep(-0.12, 0.12, sin(gp.x * 3.14159 / 5.0));
           vec3 lawn = mix(vec3(0.082, 0.140, 0.038), vec3(0.168, 0.232, 0.068), swathe) * (0.66 + 0.68 * fine);
@@ -204,23 +209,48 @@ export function makeTerrainMaterial(tex: LandTextures): THREE.MeshLambertMateria
         // sand, shingle and the strand line
         float sea = vW.y - aTide;
         vec3 sand = mix(vec3(0.50, 0.385, 0.235), vec3(0.66, 0.545, 0.365), smoothstep(0.42, 0.60, n1 * 0.6 + n2 * 0.4));
-        vec3 peb = mix(vec3(0.16, 0.16, 0.17), vec3(0.46, 0.43, 0.39), smoothstep(0.35, 0.75, texture2D(tNoise, vW.xz * 0.62).a));
-        { // shingle: rounded stones of two sizes, melting into one grey further off
-          float far = smoothstep(9.0, 26.0, distance(vW, cameraPosition));
-          vec3 st = vec3(0.085, 0.080, 0.075);
-          for (int k = 0; k < 2; k++) {
-            vec2 g = (k == 0 ? vW.xz * 9.0 : vec2(vW.x * 0.8 + vW.z * 0.6, vW.z * 0.8 - vW.x * 0.6) * 5.0), id = floor(g), f = fract(g) - 0.5;
-            vec3 hh = fract(sin(vec3(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)), dot(id, vec2(419.2, 371.9)))) * 43758.5453);
-            f -= (hh.xy - 0.5) * 0.24; float an = hh.z * 6.28; f = vec2(f.x * cos(an) - f.y * sin(an), (f.x * sin(an) + f.y * cos(an)) * 1.35);
-            float d = length(f) / (0.36 + 0.10 * hh.x), on = smoothstep(1.0, 0.86, d) * (k == 0 ? 1.0 : step(0.45, hh.y));
-            vec3 tint = mix(mix(vec3(0.20, 0.205, 0.22), vec3(0.44, 0.41, 0.37), hh.x), vec3(0.42, 0.30, 0.24), step(0.86, hh.z));
-            st = mix(st, tint * (1.12 - 0.42 * d * d), on);
+        { // shingle: loose stones of three sizes, thick in the middle of a bank and straying out over the sand
+          float bank = smoothstep(0.46, 0.68, n2 * 0.5 + n1 * 0.5 + (gr - 0.5) * 0.10) * smoothstep(1.5, 3.0, vW.y), eyeD = distance(vW, cameraPosition);
+          if (bank > 0.01 && spl.b > 0.05) {
+            float shF = smoothstep(16.0, 44.0, eyeD);
+            vec3 grey = mix(sand * 0.80, vec3(0.30, 0.285, 0.265), 0.75) * (0.72 + 0.56 * texture2D(tNoise, vW.xz * 0.9).a);
+            vec3 st = mix(sand, grey * 0.62, smoothstep(0.55, 1.0, bank) * 0.8); // damp grit between the stones
+            if (shF < 1.0) for (int k = 0; k < SHINGLE; k++) {
+              float sc = k == 0 ? (SHINGLE == 1 ? 7.0 : 13.0) : k == 1 ? (SHINGLE == 2 ? 5.0 : 6.3) : 2.9, turn = float(k) * 1.1, fade = smoothstep(150.0, 60.0, eyeD * sc * 0.5);
+              vec2 q = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * vW.xz * sc, id = floor(q), fq = q - id;
+              float best = 9.0, lit = 0.0; vec3 hb = vec3(0.0);
+              for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+                vec2 o = vec2(float(i), float(j)), c = id + o;
+                vec3 hh = fract(sin(vec3(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)))) * 43758.5453);
+                if (fract(hh.x * 7.7 + hh.y * 3.1) > bank * (k == 2 ? 0.55 : 1.05)) continue;
+                vec2 f = fq - o - 0.5 - (hh.xy - 0.5) * 0.95;
+                float an = hh.z * 6.28, up = dot(f, normalize(aSunDir.xz + 1e-3)); f = vec2(f.x * cos(an) - f.y * sin(an), (f.x * sin(an) + f.y * cos(an)) * (1.05 + 0.45 * hh.x));
+                float d = length(f) / (0.22 + 0.36 * hh.z * hh.z);
+                if (d < best) { best = d; hb = hh; lit = up; }
+              }
+              float aa = eyeD * sc * 0.0030 + 0.05, on = smoothstep(1.0 + aa, 1.0 - aa, best) * fade;
+              st *= 1.0 - 0.45 * smoothstep(1.55, 0.95, best) * fade * (1.0 - on); // each sits in its own shade
+              vec3 tint = mix(mix(vec3(0.205, 0.21, 0.225), vec3(0.50, 0.47, 0.42), hb.y), vec3(0.44, 0.31, 0.24), step(0.84, hb.x));
+              tint = mix(tint, vec3(0.66, 0.64, 0.60), step(0.93, hb.y));
+              st = mix(st, tint * (1.06 - 0.34 * best * best + clamp(lit, -0.4, 0.4) * 0.7), on);
+            }
+            sand = mix(sand, mix(st, mix(sand, grey, bank), shF), smoothstep(0.0, 0.10, bank));
           }
-          peb = mix(st, vec3(0.265, 0.255, 0.245) * (0.8 + 0.4 * gr), far);
         }
-        sand = mix(sand, peb, smoothstep(0.55, 0.66, n2 * 0.5 + n1 * 0.5) * smoothstep(1.7, 3.2, vW.y) * 0.85);
-        float wrack = smoothstep(0.35, 0.0, abs(vW.y - 1.05 - (n1 - 0.5) * 0.8)) * smoothstep(0.50, 0.64, texture2D(tNoise, vW.xz * vec2(0.13, 0.11)).g);
-        sand = mix(sand, vec3(0.075, 0.050, 0.022), wrack * 0.8);
+        { // what the last tides left: ragged ropes of weed with broken shell in them, one line for each tide
+          float wander = (n1 - 0.5) * 0.7 + (n2 - 0.5) * 0.28, th = texture2D(tNoise, vW.xz * vec2(0.83, 0.71)).a * 0.6 + texture2D(tNoise, vW.zx * 2.3).a * 0.4;
+          float l1 = smoothstep(0.17, 0.0, abs(vW.y - 1.00 - wander)), l2 = smoothstep(0.12, 0.0, abs(vW.y - 1.55 - wander * 0.8)) * 0.8, l3 = smoothstep(0.10, 0.0, abs(vW.y - 0.62 - wander * 0.5)) * 0.6;
+          float line = max(l1, max(l2, l3)) * smoothstep(0.36, 0.55, texture2D(tNoise, vW.xz * vec2(0.041, 0.037)).g), wr = smoothstep(0.50, 0.62, th * 0.62 + line * 0.38);
+          sand = mix(sand, mix(vec3(0.070, 0.046, 0.020), vec3(0.150, 0.095, 0.032), gr), wr * 0.88);
+          sand = mix(sand, vec3(0.74, 0.68, 0.60), smoothstep(0.77, 0.80, texture2D(tNoise, vW.xz * 3.1).a) * line * (1.0 - wr) * smoothstep(40.0, 12.0, distance(vW, cameraPosition)));
+          // ground the ponies have galloped over: pits with a crumbled lip
+          float ch = smoothstep(0.50, 0.62, texture2D(tNoise, vW.xz * vec2(0.019, 0.023) + 0.6).r) * smoothstep(0.7, 1.1, vW.y) * smoothstep(3.0, 2.2, vW.y) * smoothstep(34.0, 14.0, distance(vW, cameraPosition));
+          if (ch > 0.01) {
+            vec2 q = vW.xz * 1.7; float d = 9.0, sd2 = 0.0;
+            for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { vec2 c = floor(q - 0.5) + vec2(float(i), float(j)), hh = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453), f = q - c - 0.5 - (hh - 0.5) * 0.5; float l = length(f * vec2(1.0, 1.2)) / 0.24; if (l < d) { d = l; sd2 = dot(f, normalize(aSunDir.xz + 1e-3)) * 4.0; } }
+            sand *= 1.0 + ch * (smoothstep(1.1, 0.5, d) * (-0.30 - 0.25 * clamp(sd2, -1.0, 1.0)) + 0.16 * smoothstep(0.35, 0.0, abs(d - 1.25)));
+          }
+        }
         // the sea floor: rippled, weedy, uncovered at low tide
         float under = smoothstep(0.0, -0.8, vW.y);
         float rip = texture2D(tNoise, vW.xz * vec2(0.33, 0.29) + n1 * 0.25).r;

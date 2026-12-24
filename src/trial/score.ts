@@ -3,7 +3,7 @@ import { GATES, PEN, SET } from './course';
 import type { Dog, Flock } from './flock';
 
 export type Part = 'outrun' | 'lift' | 'fetch' | 'drive' | 'pen' | 'time';
-export const FULL: Record<Part, number> = { outrun: 20, lift: 10, fetch: 20, drive: 20, pen: 20, time: 10 };
+export const FULL: Record<Part, number> = { outrun: 10, lift: 10, fetch: 25, drive: 25, pen: 20, time: 10 };
 export const PARTS = Object.keys(FULL) as Part[];
 export const TOTAL = 100;
 export const CLOCK = 180;
@@ -64,10 +64,11 @@ export class Judge {
         }
         break;
       case 'fetch':
-        lost.fetch += Math.max(0, Math.abs(flock.x) - 2.2) * 0.3 * dt;
+        lost.fetch += this.stray(flock, SET, GATES[0], 1.6) * dt;
         news = this.through(0, flock, 'fetch', 'drive');
         break;
       case 'drive':
+        lost.drive += this.stray(flock, GATES[0], GATES[1], 3.2) * dt;
         news = this.through(1, flock, 'drive', 'pen');
         break;
       case 'pen':
@@ -77,6 +78,9 @@ export class Judge {
           news = 'penned';
         } else {
           const d = Math.hypot(flock.x - PEN.x, flock.z - PEN.z);
+          // A good pen is a short one.
+          this.penning += dt;
+          if (this.penning > 20) lost.pen += 0.22 * dt;
           if (d < 5) this.close = true;
           else if (d > 9 && this.close) {
             this.close = false;
@@ -88,13 +92,22 @@ export class Judge {
         break;
     }
     for (const p of PARTS) this.points[p] = Math.max(0, Math.round(FULL[p] - lost[p]));
-    // Home with three fifths of the clock left keeps all ten.
-    this.points.time = Math.round(10 * Math.min(1, this.left / (CLOCK * 0.6)));
+    // Home inside seventy seconds keeps all ten.
+    this.points.time = Math.round(10 * Math.min(1, this.left / (CLOCK - 70)));
     this.was.x = flock.x;
     this.was.z = flock.z;
     return news;
   }
   private close = false;
+  private penning = 0;
+
+  /** Points a second for being off the straight line between two marks. */
+  private stray(flock: Flock, a: { x: number; z: number }, b: { x: number; z: number }, free: number): number {
+    const lx = b.x - a.x;
+    const lz = b.z - a.z;
+    const off = Math.abs((flock.x - a.x) * lz - (flock.z - a.z) * lx) / Math.hypot(lx, lz);
+    return Math.min(1.6, Math.max(0, off - free) * 0.4);
+  }
 
   /** The flock's middle has crossed the line of a gate: through it, or past the end of a hurdle. */
   private through(i: number, flock: Flock, part: 'fetch' | 'drive', next: Part): News | null {
