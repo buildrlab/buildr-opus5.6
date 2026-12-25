@@ -558,7 +558,9 @@ export class Saga {
     const { weather, clock } = this.deps.game;
     const { chapter } = this;
     const from = weather.day;
-    const far = (hour - from + 1) % 1;
+    // The same hour is no time at all, not a whole day.
+    const gap = (hour - from + 1) % 1;
+    const far = gap > 0.95 ? 0 : gap;
     const wet = weather.stormOverride ?? 0;
     let t = 0;
     yield () => {
@@ -623,20 +625,25 @@ export class Saga {
     }
     if (step.leave) world.leave?.(step.leave, true);
     const by = step.at === 'fire';
-    const mid = by ? world.sites.braziers[0].bowl : game.spot(step.at);
+    const mid = (by ? world.sites.braziers[0].bowl : game.spot(step.at))?.clone();
     if (!mid || !life.people?.gather) return;
     if (by) world.setBrazier(0, true);
     const who = Object.entries(step.who) as [AnyId, NonNullable<(typeof step.who)[AnyId]>][];
     const standing = who.filter(([, pose]) => pose !== 'away').length;
-    const ring = by ? 2 : 1.7;
+    let ring = by ? 2 : 1.7;
     const between = 0.95;
     // One alone is just there. Somebody lying down is where he fell.
     const { farField, lockup } = world.sites;
     const fallen = step.at === 'farfield' && farField ? who.filter(([, pose]) => pose === 'lie') : [];
     if (fallen.length) {
+      // Whoever comes, comes to where he is lying.
+      mid.copy(farField!.body);
+      ring = 3.2;
       world.farField?.('found');
+      life.mourn?.(farField!.body);
       who.splice(0, who.length, ...who.filter(([, pose]) => pose !== 'lie'));
     }
+    if (!fallen.length) life.mourn?.(null);
     if (step.at === 'cell-under' && lockup) return this.bring(who.map(([id, pose]) => ({ id, at: lockup.under.position, yaw: lockup.under.yaw, pose })));
     if (standing > 4) {
       this.hearth = null;
@@ -813,13 +820,21 @@ export class Saga {
       this.side.set(Math.cos(yaw), 0, -Math.sin(yaw));
     } else if (fire) this.settle(fire);
     else this.stand(body.position, body.yaw);
+    if (this.chapter === 'field' && step.to === 'sergeant') this.deps.state.player.gesture = 'stone';
     this.speaker = 'them';
     this.voice = step.to;
     this.wide = fire ? 6.5 : 0;
     stage.camera.play(this.shot, 0.7);
     this.facing = true;
     yield 0.6;
-    yield* this.speak(step.to, this.chosen(step.lines));
+    let lines = this.chosen(step.lines);
+    if (this.chapter === 'field' && step.to === 'sergeant' && this.deps.state.player.gesture === 'stone') {
+      // Found with it in her two hands. She gets up when she is told to put it down.
+      yield* this.speak(step.to, lines.slice(0, 1));
+      lines = lines.slice(1);
+      this.deps.state.player.gesture = 'none';
+    }
+    yield* this.speak(step.to, lines);
     if (step.replies?.length) {
       this.speaker = 'her';
       ui.root.classList.add('answering');
@@ -954,8 +969,8 @@ export class Saga {
       this.glow.copy(f).setY(f.y + 1);
       return innerWidth < innerHeight ? 58 : 44;
     }
-    const seated = state.player.gesture === 'sit';
-    this.her.copy(state.player.position).setY(state.player.position.y + (seated ? 1.2 : 1.56));
+    const seated = state.player.gesture === 'sit' || state.player.gesture === 'table';
+    this.her.copy(state.player.position).setY(state.player.position.y + (state.player.gesture === 'stone' ? 1.02 : seated ? 1.2 : 1.56));
     if (!life.people!.facing?.(this.them, this.voice ?? undefined)) this.them.copy(this.her).addScaledVector(v.set(Math.sin(state.player.yaw), 0, Math.cos(state.player.yaw)), APART);
     const [near, far] = this.speaker === 'them' ? [this.her, this.them] : [this.them, this.her];
     v.subVectors(far, near).setY(0).normalize();
@@ -1058,6 +1073,13 @@ export class Saga {
     const { sites } = this.deps.world;
     if (find.spot) return sites.lockup?.[find.spot] ?? null;
     if (find.clue === 'keel') return sites.keel?.position ?? null;
+    const his = sites.farField;
+    if (his && (find.clue === 'raddle' || find.clue === 'docket')) {
+      // On himself: the shoulder of his coat, and the hand he has outside it.
+      const [hx, hz] = [Math.sin(his.lie), Math.cos(his.lie)];
+      const [up, left] = find.clue === 'raddle' ? [0.42, 0.14] : [0.1, 0.32];
+      return new THREE.Vector3(his.body.x + hx * up - hz * left, his.body.y + 0.24, his.body.z + hz * up + hx * left);
+    }
     const there = sites.farField?.clues as Record<string, THREE.Vector3> | undefined;
     const spot = there?.[find.clue ?? ''];
     if (spot) return spot;
@@ -1129,12 +1151,37 @@ export class Saga {
     const p = state.player.position;
     const yaw = Math.hypot(at.x - p.x, at.z - p.z) > 0.25 ? Math.atan2(at.x - p.x, at.z - p.z) : state.player.yaw;
     state.player.yaw = yaw;
+    // Near enough to reach it.
+    if (low) {
+      let left = Math.min(1.6, Math.hypot(at.x - p.x, at.z - p.z) - 0.72);
+      yield () => {
+        if (left <= 0) return true;
+        const d = Math.min(left, game.clock.dt * 1.5);
+        left -= d;
+        const [x, z] = [p.x + Math.sin(yaw) * d, p.z + Math.cos(yaw) * d];
+        if (colliders.blocks(x, p.y + 0.7, z, 0.2)) return true;
+        p.set(x, world.heightAt(x, z), z);
+        state.player.velocity.set(Math.sin(yaw) * 1.5, 0, Math.cos(yaw) * 1.5);
+        return left <= 0;
+      };
+      state.player.velocity.set(0, 0, 0);
+    }
     if (low) state.player.gesture = 'kneel';
     // From the side of her that is open, near enough to read what is there.
-    const hand = colliders.blocks(at.x + Math.cos(yaw) * 1.3, at.y + 0.8, at.z - Math.sin(yaw) * 1.3, 0.25) ? -1 : 1;
     const up = low ? 1.15 : 1.55;
+    const clear = (turn: number) => {
+      const a = yaw + Math.PI + turn;
+      let free = 0;
+      for (const far of [0.6, 1, 1.4, 1.75]) {
+        const [x, z] = [at.x + Math.sin(a) * far, at.z + Math.cos(a) * far];
+        if (!colliders.blocks(x, at.y + (up * far) / 1.75, z, 0.28) && world.heightAt(x, z) < at.y + up - 0.35) free++;
+      }
+      return free;
+    };
+    const turns = [0.95, -0.95, 1.35, -1.35, 1.9, -1.9, 0.6, -0.6, 2.5, -2.5];
+    const turn = turns.reduce((best, a) => (clear(a) > clear(best) ? a : best));
     stage.camera.play((t, position, target) => {
-      const a = yaw + Math.PI + hand * (0.95 + t * 0.012);
+      const a = yaw + Math.PI + turn + Math.sign(turn) * t * 0.012;
       const far = 1.75 - 0.04 * Math.min(t, 8);
       position.set(at.x + Math.sin(a) * far, 0, at.z + Math.cos(a) * far);
       position.y = Math.max(at.y + up, state.lockup ? at.y + up : world.heightAt(position.x, position.z) + 0.5);
@@ -1152,24 +1199,95 @@ export class Saga {
   }
 
   /** At the table. What she says weighs on her, and then eight people come in out of the rain and say it was them. */
+  /** Down off the hill with his hand on her arm, and Bosun left behind. */
+  private *ledAway(): Scene {
+    const { game, life, world, state, colliders } = this.deps;
+    const { stage, clock } = game;
+    const { farField, lockup } = world.sites;
+    const p = state.player;
+    if (!farField || !lockup || !life.people?.escort || Math.hypot(p.position.x - farField.body.x, p.position.z - farField.body.z) > 25) return;
+    yield* stage.fade(1, 0.35);
+    // The easiest ten metres downhill, more or less towards the pier, with nothing in the way.
+    const home = Math.atan2(lockup.position.x - p.position.x, lockup.position.z - p.position.z);
+    const far = 10;
+    let best = { yaw: home, from: p.position.clone() };
+    let least = Infinity;
+    for (const back of [0, 3, 6]) {
+      for (let i = 0; i < 24; i++) {
+        const yaw = home + ((i % 2 ? -1 : 1) * Math.ceil(i / 2) * Math.PI) / 12;
+        const from = new THREE.Vector3(p.position.x + Math.sin(home + Math.PI / 2) * back, 0, p.position.z + Math.cos(home + Math.PI / 2) * back);
+        let worth = Math.ceil(i / 2) * 0.35 + back * 0.1;
+        let last = world.heightAt(from.x, from.z);
+        for (let d = 0.5; d <= far + 4; d += 0.5) {
+          const x = from.x + Math.sin(yaw) * d;
+          const z = from.z + Math.cos(yaw) * d;
+          const y = world.heightAt(x, z);
+          worth += Math.max(0, Math.abs(y - last) - 0.12) * 14 + (d <= far && colliders.blocks(x, y + 0.7, z, 0.75) ? 8 : 0);
+          last = y;
+        }
+        if (worth < least) [least, best] = [worth, { yaw, from }];
+      }
+    }
+    const { yaw, from } = best;
+    stage.place(from, yaw);
+    p.gesture = 'led';
+    life.people.escort('sergeant');
+    let gone = 0;
+    const walk = (dt: number) => {
+      gone += dt * 1.12;
+      p.position.set(from.x + Math.sin(yaw) * gone, 0, from.z + Math.cos(yaw) * gone);
+      p.position.y = world.heightAt(p.position.x, p.position.z);
+      p.velocity.set(Math.sin(yaw) * 1.12, 0, Math.cos(yaw) * 1.12);
+      p.yaw = yaw;
+    };
+    const walked = (metres: number) => () => {
+      walk(clock.dt);
+      return gone > metres;
+    };
+    // Coming down towards us, and then from behind, with the whole island in front of them.
+    const [fx, fz] = [Math.sin(yaw), Math.cos(yaw)];
+    const hand = colliders.blocks(from.x + fx * 7 + fz * 1.6, world.heightAt(from.x + fx * 7 + fz * 1.6, from.z + fz * 7 - fx * 1.6) + 1, from.z + fz * 7 - fx * 1.6, 0.4) ? -1 : 1;
+    stage.camera.play((t, position, target) => {
+      position.set(from.x + fx * 7.4 + fz * 1.5 * hand, 0, from.z + fz * 7.4 - fx * 1.5 * hand);
+      position.y = Math.max(world.heightAt(position.x, position.z) + 0.75, p.position.y + 0.5);
+      target.copy(p.position).setY(p.position.y + 1.2 - t * 0.02);
+      return 38;
+    });
+    yield walked(0.6);
+    game.director.run(stage.fade(0, 0.5));
+    yield walked(5);
+    const eye = new THREE.Vector3(p.position.x - fx * 4.2 + fz * 1.1 * hand, 0, p.position.z - fz * 4.2 - fx * 1.1 * hand);
+    eye.y = Math.max(world.heightAt(eye.x, eye.z) + 0.6, p.position.y + 1.75);
+    stage.camera.play((t, position, target) => {
+      position.copy(eye);
+      position.y += t * 0.12;
+      target.set(p.position.x + fx * 3, p.position.y + 0.9, p.position.z + fz * 3);
+      return 46;
+    });
+    yield walked(far - 0.4);
+  }
+
   private *question(step: Extract<Step, { do: 'question' }>): Scene {
     const { game, life, ui, input, world, state } = this.deps;
     const { stage } = game;
     const { events } = this.ctx;
     const table = world.sites.lockup?.table ?? { position: game.spot('pub')!.clone(), yaw: 0 };
     stage.cinematic(true);
-    yield* stage.fade(1, 0.8);
     events.emit('case:turn', { to: 'taken' });
+    yield* this.ledAway();
+    yield* stage.fade(1, 0.8);
+    life.people?.escort?.(null);
+    life.mourn?.(null);
     world.lockup?.(true, true);
     state.lockup = 'room';
     const { position: mid, yaw } = table;
     const side = (far: number, turn = 0, aside = 0) => new THREE.Vector3(mid.x + Math.sin(yaw + turn) * far + Math.cos(yaw) * aside, mid.y, mid.z + Math.cos(yaw + turn) * far - Math.sin(yaw) * aside);
-    life.people?.gather?.([{ id: 'sergeant', at: side(-0.86), yaw, pose: 'sit' }]);
+    life.people?.gather?.([{ id: 'sergeant', at: side(-0.86), yaw, pose: 'write' }]);
     // The one lamp throws a shadow behind him too.
     const shadows = (world.object?.userData.hold as { figures?: { x: number; z: number; tall: number }[] } | undefined)?.figures;
     if (shadows) shadows.splice(0, 3, { x: side(-0.86).x, z: side(-0.86).z, tall: 1.4 });
     stage.place(side(0.86), yaw + Math.PI);
-    state.player.gesture = 'sit';
+    state.player.gesture = 'table';
     this.side.set(Math.cos(yaw), 0, -Math.sin(yaw));
     this.speaker = 'them';
     this.voice = 'sergeant';
@@ -1210,7 +1328,7 @@ export class Saga {
         // Each stands at the end of the table, in the light of the one lamp.
         yield* stage.fade(1, 0.16);
         const at = side(0.25, 0, 1.25);
-        life.people?.gather?.([{ id: 'sergeant', at: side(-0.86), yaw, pose: 'sit' }, { id: who, at, yaw: yaw - Math.PI / 2 - 0.35, pose: 'stand' }]);
+        life.people?.gather?.([{ id: 'sergeant', at: side(-0.86), yaw, pose: 'write' }, { id: who, at, yaw: yaw - Math.PI / 2 - 0.35, pose: 'confess' }]);
         const tall = who === 'tadhg' ? 1.05 : 1.42;
         const wider = 12 * clamp((1.2 - innerWidth / innerHeight) / 0.7);
         const them = (t: number, position: THREE.Vector3, target: THREE.Vector3) => {
@@ -1237,7 +1355,7 @@ export class Saga {
           yield* this.speak(who, [l]);
         }
       }
-      life.people?.gather?.([{ id: 'sergeant', at: side(-0.86), yaw, pose: 'sit' }]);
+      life.people?.gather?.([{ id: 'sergeant', at: side(-0.86), yaw, pose: 'write' }]);
       this.speaker = 'them';
       this.voice = 'sergeant';
       stage.camera.play(this.shot, 0.4);

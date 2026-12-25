@@ -42,7 +42,7 @@ export interface Ctx {
 }
 
 export type PlayerMode = 'walk' | 'glide' | 'swim' | 'still';
-export type PlayerGesture = 'none' | 'kindle' | 'pet' | 'read' | 'ring' | 'turn' | 'lookout' | 'whistle' | 'sit' | 'kneel' | 'crouch';
+export type PlayerGesture = 'none' | 'kindle' | 'pet' | 'read' | 'ring' | 'turn' | 'lookout' | 'whistle' | 'sit' | 'kneel' | 'crouch' | 'stone' | 'table' | 'led';
 
 export interface GameState {
   time: number;
@@ -622,6 +622,8 @@ export interface Life extends Module {
     clear(): void;
   };
   command(command: DogCommand): void;
+  /** He goes to whoever is lying at `at`, nudges him, and lies down beside him with his chin on his paws, whatever else he is told, until null. */
+  mourn?(at: THREE.Vector3 | null): void;
   /** Put the dog somewhere at once, for the opening and for scenes. */
   placeDog(position: THREE.Vector3, yaw: number): void;
   /** Makes somebody new, dressed like that, for a game to place and pose. `keep` is told of all there is to throw away after. */
@@ -679,10 +681,12 @@ export interface People {
   speak(id: AnyId, seconds: number): void;
   /** A step back and a turned head, from somebody who has been named. */
   flinch?(id: AnyId): void;
+  /** One of them walks at her right side with a hand on her arm, wherever she goes, until null; then they stay where they are. Goes with her gesture `led`. */
+  escort?(id: AnyId | null): void;
   /** Turns from everybody and runs flat out to a place. What it returns says whether they are there yet. */
   flee?(id: AnyId, to: THREE.Vector3): () => boolean;
   /** Sits them on the middle thwart of a boat, to go wherever it goes, down included. Null gives them back. */
-  aboard?(id: AnyId, boat: THREE.Object3D | null): void;
+  aboard?(id: AnyId, boat: THREE.Object3D | null, at?: THREE.Vector3): void;
   /** Hands one of them over, to be placed and posed by somebody else until `back`. Null if they have not come, or are busy. */
   borrow?(id: AnyId): Borrowed | null;
   /** Tadhg against Bosun, on foot. `done` when both are there. */
@@ -691,8 +695,8 @@ export interface People {
   ewe?: { position: THREE.Vector3; stray(at: THREE.Vector3 | null): void; lead(on: boolean): void };
 }
 
-/** `away` is nowhere to be found. `lie` is Manus on his back under his own coat, for good. */
-export interface Gathered { id: AnyId; at: THREE.Vector3; yaw: number; pose: 'stand' | 'sit' | 'sleep' | 'dance' | 'wave' | 'away' | 'lie' }
+/** `away` is nowhere to be found. `write` is the sergeant at the table in the lock-up; `confess` is standing in front of it, each in their own way. `lie` is Manus on his back under his own coat, for good. */
+export interface Gathered { id: AnyId; at: THREE.Vector3; yaw: number; pose: 'stand' | 'sit' | 'sleep' | 'dance' | 'wave' | 'away' | 'lie' | 'write' | 'confess' }
 
 export interface Borrowed {
   readonly rig: Rig;
