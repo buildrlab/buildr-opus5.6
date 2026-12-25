@@ -329,3 +329,5 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 323 | Pushing straight ahead in the first seconds walked her off Slieve League, 78 metres into the sea. | On the mainland she stops at the brink or goes along it. Only a jump takes her over. |
 | 324 | On a phone held upright, the bodhrán's buttons were squashed to slivers, because the bicycle's panel shared a name with it. | Big round buttons under both thumbs. The rowing race and Wren Day had the same clash. |
 | 325 | In a boat, a phone still showed buttons for jumping and shielding the lantern, which did nothing. | Only the ones that work are there. |
+| 326 | On phones, the heather by the path was plain pink cones, and chimney smoke came out in white balls. | Sprigs with bells near her, low clumps farther off, one soft plume of smoke, and ropes that lie on the thatch. |
+| 327 | The rock on the path up Slieve League was a blurred sheet. | Worn grey rock with lichen, cracks and moss. |
