@@ -21,8 +21,6 @@ const GALLOP = 13.5;
 const PONY_JUMP = 7;
 const PONY_GRAVITY = 15.5;
 /** Steeper than this and they slide. Up to it they scramble, slower and slower, so no hillside is a trap. */
-/** Ways round the edge of a cliff, the least turn first. */
-const TURNS = [0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.35, -1.35];
 const MAX_SLOPE = Math.cos((61 * Math.PI) / 180);
 
 /** Moves the player: walking, jumping, swimming and gliding. Drawing them is the life module's job. */
@@ -108,29 +106,36 @@ export class Player {
   }
 
   /** Nobody walks off Slieve League. She goes along the edge or stops at it; a jump is another matter. */
-  private brink(dt: number, oldX: number, oldZ: number): void {
+  private brink(oldX: number, oldZ: number): void {
     const { position: pos, velocity: vel } = this.state.player;
     const mx = pos.x - oldX;
     const mz = pos.z - oldZ;
     const gone = Math.hypot(mx, mz);
     if (gone < 1e-4 || !this.fallsAway(oldX, oldZ, pos.y, mx / gone, mz / gone)) return;
-    // The nearest way round that is safe, to either hand.
-    for (const turn of TURNS) {
-      const c = Math.cos(turn);
-      const n = Math.sin(turn);
-      const sx = mx * c - mz * n;
-      const sz = mx * n + mz * c;
-      if (this.fallsAway(oldX, oldZ, pos.y, sx / gone, sz / gone)) continue;
-      pos.x = oldX + sx * c;
-      pos.z = oldZ + sz * c;
-      vel.x = (pos.x - oldX) / dt;
-      vel.z = (pos.z - oldZ) / dt;
-      return;
+    // Which way is down, from the lip.
+    const h = (x: number, z: number) => this.world.heightAt(x, z);
+    const lx = oldX + (mx / gone) * 1.6;
+    const lz = oldZ + (mz / gone) * 1.6;
+    let nx = h(lx - 1, lz) - h(lx + 1, lz);
+    let nz = h(lx, lz - 1) - h(lx, lz + 1);
+    const flat = Math.hypot(nx, nz) || 1;
+    nx /= flat;
+    nz /= flat;
+    const out = Math.max(0, mx * nx + mz * nz);
+    const sx = mx - out * nx;
+    const sz = mz - out * nz;
+    const slid = Math.hypot(sx, sz);
+    const stop = slid < gone * 0.3 || this.fallsAway(oldX, oldZ, pos.y, sx / slid, sz / slid);
+    pos.x = stop ? oldX : oldX + sx;
+    pos.z = stop ? oldZ : oldZ + sz;
+    if (stop) {
+      vel.x *= 0.5;
+      vel.z *= 0.5;
+    } else {
+      const v = Math.max(0, vel.x * nx + vel.z * nz);
+      vel.x -= v * nx;
+      vel.z -= v * nz;
     }
-    pos.x = oldX;
-    pos.z = oldZ;
-    vel.x *= 0.5;
-    vel.z *= 0.5;
   }
 
   groundAt(x: number, z: number, y: number): number {
@@ -397,7 +402,7 @@ export class Player {
     pos.z += vel.z * dt;
     this.colliders.resolve(pos, RADIUS, HEIGHT, STEP);
 
-    if (p.grounded && !jumpHeld && this.world.where === 'mainland') this.brink(dt, oldX, oldZ);
+    if (p.grounded && !jumpHeld && this.world.where === 'mainland') this.brink(oldX, oldZ);
 
     let next = this.groundAt(pos.x, pos.z, pos.y);
     // A wall of rock turns them along its foot. Only when that is blocked too do they stop.
