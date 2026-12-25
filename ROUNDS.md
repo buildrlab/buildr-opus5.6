@@ -429,3 +429,5 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 423 | Several walks in the week went back over 600 m to a kilometre she had just crossed. | The picture dips, and she has a hundred metres or so left to go. |
 | 424 | On some islands the first job, fishing for the supper, was 900 m away. | She starts 170 m from it. |
 | 425 | The Púca said it put her down near the old tomb, and it was up to 800 m from there. | It is near the old tomb. |
+| 426 | On a phone, what was said over road bowling covered the Leave button, and at the loom it ran in under the colours. | It has its own place in both. |
+| 427 | On a phone held sideways, the bar for a kick lay over her feet and the ball. | It stops short of them. |

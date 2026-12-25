@@ -94,6 +94,8 @@
   .g-shout { top: 33vh; }
   .g-tip { font-size: 15px; padding: 3px 11px; }
   .g-foot { gap: 6px; }
+  /* Short of her feet and the ball. */
+  [data-device='touch'] .g-meter { width: min(270px, 31vw); }
 }
 @media (prefers-reduced-motion: reduce) { .g-shout.on, .g-meter.over { animation: none; } }
 
