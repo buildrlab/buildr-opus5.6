@@ -441,9 +441,9 @@
         const lamp = k.game.offing.window.material;
         for (let i = 0; i < 30 * 60 && lamp.opacity < 0.01; i++) k.step(1 / 30);
         document.querySelector('.say')?.remove();
-        let t = 0;
         // It is lit when the music says so.
-        Object.defineProperty(lamp, 'opacity', { get: () => Math.min(1, Math.max(0, ((t += 1 / 48) - 1.43) * 4)), set() {} });
+        const from = S.time;
+        Object.defineProperty(lamp, 'opacity', { get: () => Math.min(1, Math.max(0, (S.time - from - 1.43) * 4)), set() {} });
       } },
     maghera: { seed: 'gannet-5', lit: 0, seconds: 3, bot: false, hands: true,
       async setup() {
