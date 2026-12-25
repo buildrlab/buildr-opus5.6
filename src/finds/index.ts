@@ -134,7 +134,7 @@ export class Finds {
       return;
     }
     // The second light is all about digging already.
-    if (state.lit < 2 || !deps.free() || p.riding || p.mode !== 'walk') return;
+    if (state.lit < 2 || state.grave || !deps.free() || p.riding || p.mode !== 'walk') return;
     for (const s of this.spots) {
       s.rest = Math.max(0, s.rest - dt);
       if (s.rest || this.has(s) || s.at.distanceTo(p.position) > NOSE || state.dog.position.distanceTo(p.position) > 14) continue;

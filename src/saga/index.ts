@@ -470,6 +470,8 @@ export class Saga {
   private stool: THREE.Mesh | null = null;
   /** For this long the picture stays wide before it goes in to the faces. */
   private wide = 0;
+  /** Something is open over the bottom half of the picture, so the face goes in the top of it. */
+  private raised = false;
 
   /** Down on a stool across the fire from them. */
   private settle(fire: THREE.Vector3): void {
@@ -828,7 +830,7 @@ export class Saga {
     position.y = near.y * 0.4 + far.y * 0.6 + 0.05;
     if (!state.lockup) position.y = Math.max(position.y, world.heightAt(position.x, position.z) + 0.5);
     target.copy(far).addScaledVector(this.side, 0.1).addScaledVector(v, -0.1);
-    target.y -= 0.1;
+    target.y -= this.raised ? 0.34 : 0.1;
     // A little light from beside the lens, as if off a pale wall, so no face is lost against the sky.
     this.glow.copy(far).addScaledVector(v, -0.95).addScaledVector(this.side, 0.75);
     this.glow.y += 0.45;
@@ -1056,15 +1058,30 @@ export class Saga {
         const at = side(0.25, 0, 1.25);
         life.people?.gather?.([{ id: 'sergeant', at: side(-0.86), yaw, pose: 'sit' }, { id: who, at, yaw: yaw - Math.PI / 2 - 0.35, pose: 'stand' }]);
         const tall = who === 'tadhg' ? 1.05 : 1.42;
-        stage.camera.play((t, position, target) => {
+        const wider = 12 * clamp((1.2 - innerWidth / innerHeight) / 0.7);
+        const them = (t: number, position: THREE.Vector3, target: THREE.Vector3) => {
           position.copy(side(-0.55, 0, -1.25 + t * 0.03));
           position.y = mid.y + 1.5;
           target.copy(at).setY(mid.y + tall);
-          return 36 + 12 * clamp((1.2 - innerWidth / innerHeight) / 0.7);
-        });
-        yield 0.1;
-        yield* stage.fade(0, 0.16);
-        yield* this.speak(who, lines);
+          return 36 + wider;
+        };
+        // He looks up from the page at each of them, from down where they are standing.
+        const him = (t: number, position: THREE.Vector3, target: THREE.Vector3) => {
+          position.copy(side(0.62, 0, 0.72 - t * 0.02));
+          position.y = mid.y + 1.42;
+          target.copy(side(-0.86)).setY(mid.y + 1.14);
+          return 36 + wider;
+        };
+        let on: typeof them | null = null;
+        for (const l of lines) {
+          const next = l.who === called('sergeant') ? him : them;
+          if (next !== on) stage.camera.play((on = next));
+          if (stage.dark > 0) {
+            yield 0.1;
+            yield* stage.fade(0, 0.16);
+          }
+          yield* this.speak(who, [l]);
+        }
       }
       life.people?.gather?.([{ id: 'sergeant', at: side(-0.86), yaw, pose: 'sit' }]);
       this.speaker = 'them';
@@ -1225,9 +1242,11 @@ export class Saga {
         const last = claim.says[claim.says.length - 1];
         ui.say([{ ...last, who: last.who ?? called(step.right), hold: 90 }]);
         ui.root.classList.add('answering');
+        this.raised = true;
         const page = notebook(ui.root, input, 'What do you put in front of him?', this.pages, () => this.deps.click());
         yield () => page() !== null;
         ui.root.classList.remove('answering');
+        this.raised = false;
         const shown = page()!;
         broken = claim.proof.includes(shown.id);
         events.emit('case:turn', { to: broken ? 'proof' : 'wrong' });

@@ -61,7 +61,7 @@
 #ui .notebook button { display: block; min-height: 92px; padding: 8px 11px; text-align: left; color: var(--ink); background: rgb(255 253 244 / 0.8); border: 1px solid rgb(42 33 24 / 0.35); border-radius: 2px; }
 #ui .notebook button:hover, #ui .notebook button:focus { background: #fff8e0; border-color: #b0413a; outline: 2px solid #b0413a; outline-offset: 0; }
 .notebook button b { display: block; font: italic 20px/1.15 'Fell', Georgia, serif; } .notebook button span { display: block; margin-top: 3px; font-size: 14.5px; line-height: 1.25; }
-#ui.answering:has(.notebook) .low, #ui:has(.recorder) .low { bottom: auto; top: calc(9vh + 14px); }
+#ui.answering:has(.notebook) .low, #ui.answering:has(.answers) .low, #ui:has(.recorder) .low { bottom: auto; top: calc(9vh + 14px); }
 .belief { position: absolute; left: 50%; top: calc(9vh + 14px); translate: -50% 0; width: min(280px, 60vw); display: grid; gap: 6px; text-align: center; font-size: 15px; text-shadow: 0 1px 6px #000; }
 .belief i { height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--lamp) calc(var(--k) * 100%), rgb(235 230 214 / 0.2) 0); transition: --k 0.5s; }
 .belief.low i { background: linear-gradient(90deg, #e0674a calc(var(--k) * 100%), rgb(235 230 214 / 0.2) 0); }
