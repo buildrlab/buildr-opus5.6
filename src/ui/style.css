@@ -463,6 +463,7 @@ p.kit small { display: block; font-size: 14px; line-height: 1.2; opacity: 0.8; }
 /* Over whoever or whatever is next, out in the world. */
 .mark { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity 0.35s; pointer-events: none; will-change: transform; }
 .playing:not(.scene, .quiet, .photographing) .mark.on { opacity: 0.95; }
+.playing:not(.scene, .quiet, .photographing) .mark.on.behind { opacity: 0.12; }
 .mark svg { position: absolute; left: -14px; top: -30px; width: 28px; height: 28px; animation: nod 1.6s ease-in-out infinite; filter: drop-shadow(0 0 5px rgb(255 190 90 / 0.8)) drop-shadow(0 1px 2px #000a); }
 .mark path { fill: var(--lamp); stroke: rgb(42 26 8 / 0.7); stroke-width: 1.2; }
 @keyframes nod { 50% { translate: 0 -5px; } }

@@ -300,6 +300,7 @@ export class Ui {
         this.lineNow = line;
         line.shown?.();
         this.el.say.classList.add('on');
+        this.said = this.el.say.getBoundingClientRect();
         this.lineLeft = (line.hold ?? 3.5) - 0.35;
       }
     }
@@ -391,8 +392,15 @@ export class Ui {
   mark(x: number | null, y = 0, size = 1): void {
     const { mark } = this.el;
     mark.classList.toggle('on', x !== null);
-    if (x !== null) mark.style.transform = `translate(${(((x + 1) / 2) * innerWidth).toFixed(1)}px, ${(((1 - y) / 2) * innerHeight).toFixed(1)}px) scale(${size.toFixed(2)})`;
+    if (x === null) return;
+    const across = ((x + 1) / 2) * innerWidth;
+    const down = ((1 - y) / 2) * innerHeight;
+    mark.style.transform = `translate(${across.toFixed(1)}px, ${down.toFixed(1)}px) scale(${size.toFixed(2)})`;
+    const { said } = this;
+    mark.classList.toggle('behind', this.lineLeft > 0 && !!said && across > said.left - 12 && across < said.right + 12 && down > said.top - 6 && down < said.bottom + 32);
   }
+  /** Where the line being spoken is on the screen, so that the light keeps out of the words. */
+  private said: DOMRect | null = null;
 
   goal(text: string | null, turn = 0): void {
     const { goal } = this.el;

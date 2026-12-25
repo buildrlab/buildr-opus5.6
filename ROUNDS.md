@@ -438,3 +438,8 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 432 | "Goal!" at the pitch, and the green dots that count your goals, picked up the look of the sign that says where to go next. | They look as they were meant to. The lamp's low-oil warning and the sergeant's patience had the same kind of mix-up. |
 | 433 | The first path starts behind you, so a newcomer's first push went straight at the cliff edge. | Whenever there is somewhere new to go, the view comes gently round to face the way, unless you look elsewhere yourself. |
 | 434 | On a phone, the first lesson in walking covered the name of Slieve League. | The name moves down while a lesson is up. |
+| 435 | The guiding light could sit on top of what somebody was saying, so the words were hard to read. | It fades while the words are in front of it. |
+| 436 | Three walks could be nearly 800 m on some islands, on days you have already crossed the hill. | You are set down for the last 200 m or so. |
+| 437 | Close to the pier, the guiding light jumped to whoever was out on it, so on some islands you were led at the wall of the pier, and into the water. | It leads you round to the landward end first, every time. |
+| 438 | It was easy to run off the side of the pier into the sea by accident, and a long way round to get back. | She keeps to the pier, as she does to the cliff path. Jump if you want to go in. |
+| 439 | On the night of the gale the bell by the pier offered a practice rescue in the middle of the real one. | The bell is quiet that night. |

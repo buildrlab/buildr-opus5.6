@@ -208,7 +208,7 @@ export const chapters: Chapter[] = [
     steps: [
       { do: 'scene', id: 'morning' },
       {
-        do: 'talk', to: 'packie', goal: 'Every chimney is smoking. Ask Packie why',
+        do: 'talk', to: 'packie', goal: 'Every chimney is smoking. Ask Packie why', near: 230,
         lines: [
           you('You lit your fire.'),
           line("I saw smoke at Una's. I couldn't be the only cold man on the island. People would talk."),
@@ -445,7 +445,7 @@ export const chapters: Chapter[] = [
     id: 'balor', day: 'Oíche Aoine', title: 'The Old Story', irish: 'An seanscéal', who: 'tadhg', hour: 0.79, leaves: 'fire',
     steps: [
       {
-        do: 'talk', to: 'tadhg', goal: 'Find Tadhg. He has a complaint',
+        do: 'talk', to: 'tadhg', goal: 'Find Tadhg. He has a complaint', near: 200,
         lines: [
           line("I looked at the form. There's a box for go and there's a box for stay, and there's no box for me."),
           you('What would you put?'),
@@ -481,7 +481,7 @@ export const chapters: Chapter[] = [
         body: 'As it was told on Tory Island in 1835 to a man who was going round Ireland writing down the names of places.\n\nBalor had one eye in his forehead and one in the back of his skull. The druids told him he would die by his own grandson, so he shut his daughter Ethnea in a tower on the high rock of Tor Mór.\n\nOn the mainland lived Mac Kineely, who had a cow, the Glas Gaivlen, that could never be milked dry. Balor stole her. A woman of the hills called Biroge took Mac Kineely across on a storm to the tower.\n\nOf the children born there one was saved, and reared by his uncle the smith. When he was grown, Balor came to the forge and boasted of killing Mac Kineely. The young man took a red-hot rod out of the fire.\n\nThey still show you the places.',
       },
       { do: 'gather', at: 'tomb', who: { nora: 'sit', tadhg: 'sleep' }, leave: 'fire' },
-      { do: 'go', to: 'lough', goal: 'Tadhg is not in his bed. Look by the lough', lines: say('One small shoe, and the other one a good bit further on.', "There's a horse. It is very black, and it is looking at me."), act: 'Hold out your hand' },
+      { do: 'go', to: 'lough', goal: 'Tadhg is not in his bed. Look by the lough', near: 260, lines: say('One small shoe, and the other one a good bit further on.', "There's a horse. It is very black, and it is looking at me."), act: 'Hold out your hand' },
       {
         do: 'play', id: 'puca', goal: 'Hold on to the Púca', how: 'It is not a horse. Follow the lights and it will bring you home.',
         good: say('I asked it where he was, and it took me by every hill on the island first.', "It let me down as gently as an egg. There's smoke at the old tomb."),

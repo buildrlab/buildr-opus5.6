@@ -160,6 +160,8 @@ class CallOut implements Sport {
 
   prompt(): string | null {
     const { state, boat } = this.deps;
+    // Not on the night of the gale: that rescue is in the story, and comes when it comes.
+    if (state.week && state.weekDay === 6) return null;
     return state.lit >= 5 && Math.abs(state.tide) < 0.5 && !boat.manned && !state.player.riding ? 'Ring the bell: go out on a call' : null;
   }
   use(): void {

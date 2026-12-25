@@ -25,6 +25,9 @@ const PONY_GRAVITY = 15.5;
 /** Steeper than this and they slide. Up to it they scramble, slower and slower, so no hillside is a trap. */
 const MAX_SLOPE = Math.cos((61 * Math.PI) / 180);
 
+/** How near the edge of the pier she goes, in metres. */
+const LIP = 0.3;
+
 /** Moves the player: walking, jumping, swimming and gliding. Drawing them is the life module's job. */
 export class Player {
   /** Set once the sailcloth wing has been given. */
@@ -150,6 +153,49 @@ export class Player {
       vel.x -= v * nx;
       vel.z -= v * nz;
     }
+  }
+
+  /** Where the pier is, once there is one: in from the landward end along `yaw`. */
+  pier: () => { position: { x: number; y: number; z: number }; yaw: number } | undefined = () => undefined;
+  private paving: { x: number; z: number; s: number; c: number; y: number; wide: number; long: number } | null = null;
+  /** Nor does anybody walk off the pier into deep water. Jumping in is another matter, and so is stepping down to the sand. */
+  private quayside(oldX: number, oldZ: number): void {
+    const { position: pos, velocity: vel } = this.state.player;
+    if (!this.paving) {
+      const pier = this.pier();
+      if (!pier) return;
+      const { x, y, z } = pier.position;
+      const [s, c] = [Math.sin(pier.yaw), Math.cos(pier.yaw)];
+      const paved = (u: number, v: number) => this.groundAt(x + s * u + c * v, z + c * u - s * v, y) > y - 0.5;
+      let wide = 1;
+      while (wide < 6 && paved(20, wide + 0.1) && paved(20, -wide - 0.1)) wide += 0.1;
+      let long = 20;
+      while (long < 40 && paved(long + 0.1, 0)) long += 0.1;
+      this.paving = { x, z, s, c, y, wide, long };
+    }
+    const { x, z, s, c, y, wide, long } = this.paving;
+    if (pos.y < y - 0.3 || pos.y > y + 0.8) return;
+    const oldU = (oldX - x) * s + (oldZ - z) * c;
+    const oldV = (oldX - x) * c - (oldZ - z) * s;
+    if (oldU < 0 || oldU > long || Math.abs(oldV) > wide) return;
+    const u = (pos.x - x) * s + (pos.z - z) * c;
+    const v = (pos.x - x) * c - (pos.z - z) * s;
+    const atSide = Math.abs(v) > wide - LIP;
+    const atEnd = u > long - LIP;
+    if (!atSide && !atEnd) return;
+    const inU = atEnd ? Math.min(u, Math.max(oldU, long - LIP)) : u;
+    const inV = atSide ? Math.sign(v) * Math.min(Math.abs(v), Math.max(Math.abs(oldV), wide - LIP)) : v;
+    const beyondU = atEnd ? long + 1 : u;
+    const beyondV = atSide ? Math.sign(v) * (wide + 1) : v;
+    if (this.world.heightAt(x + s * beyondU + c * beyondV, z + c * beyondU - s * beyondV) > this.state.tide - 0.35) return;
+    pos.x = x + s * inU + c * inV;
+    pos.z = z + c * inU - s * inV;
+    const along = vel.x * s + vel.z * c;
+    const across = vel.x * c - vel.z * s;
+    const keepU = atEnd && along > 0 ? 0 : along;
+    const keepV = atSide && across * v > 0 ? 0 : across;
+    vel.x = s * keepU + c * keepV;
+    vel.z = c * keepU - s * keepV;
   }
 
   groundAt(x: number, z: number, y: number): number {
@@ -471,7 +517,10 @@ export class Player {
     pos.z += vel.z * dt;
     this.colliders.resolve(pos, RADIUS, HEIGHT, STEP);
 
-    if (p.grounded && !jumpHeld && this.world.where === 'mainland') this.brink(oldX, oldZ);
+    if (p.grounded && !jumpHeld) {
+      if (this.world.where === 'mainland') this.brink(oldX, oldZ);
+      else this.quayside(oldX, oldZ);
+    }
 
     let next = this.groundAt(pos.x, pos.z, pos.y);
     // A wall of rock turns them along its foot. Only when that is blocked too do they stop.
