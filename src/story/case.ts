@@ -485,7 +485,7 @@ export const run: Chapter = {
     },
     { do: 'gather', at: 'farfield', who: { packie: 'stand' }, hour: 0.3 },
     {
-      do: 'talk', to: 'packie', goal: 'Packie has gone up to the wall. Go to him',
+      do: 'talk', to: 'packie', goal: 'Packie has gone up to the wall. Go to him', near: 140,
       lines: [
         line("I was here on Wednesday night. Till twelve. His light was on. I didn't knock."),
         line('I only wanted to tell him it was well rowed.'),

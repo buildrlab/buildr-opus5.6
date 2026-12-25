@@ -332,6 +332,34 @@ export class Saga {
     yield* stage.fade(0, 0.8);
   }
 
+  /** Cuts a walk she has only just made the other way, so that there are `left` metres of it to go. */
+  private *shorten(at: THREE.Vector3, left: number): Scene {
+    const { game, life, state, colliders, world } = this.deps;
+    const { stage } = game;
+    const { position } = state.player;
+    let waited = 0;
+    yield () => game.free || (waited += game.clock.dt) > 3;
+    if (!game.free || !life.way || state.player.riding || state.player.boat || position.distanceTo(at) < left * 1.6) return;
+    if (stage.dark < 1) yield* stage.fade(1, 0.5);
+    const flow = life.way(at.clone());
+    flow.grow(1e6);
+    const path = flow.path(position.x, position.z);
+    let [x, z, gone] = [at.x, at.z, 0];
+    for (let i = path.length - 1; i > 0; i--) {
+      const q = path[i];
+      gone += Math.hypot(q.x - x, q.z - z);
+      ({ x, z } = q);
+      const y = world.heightAt(x, z);
+      if (gone < left || y < state.tide + 0.4 || colliders.blocks(x, y + 0.9, z, 0.6)) continue;
+      const on = path[Math.min(i + 3, path.length - 1)];
+      stage.place(new THREE.Vector3(x, y, z), Math.atan2(on.x - x, on.z - z));
+      stage.camera.release(0);
+      stage.camera.behindPlayer();
+      break;
+    }
+    yield* stage.fade(0, 0.8);
+  }
+
   private save(): void {
     try {
       localStorage.setItem((this.alone ? CASE : KEY) + this.ctx.seed, JSON.stringify(this.kept));
@@ -807,6 +835,7 @@ export class Saga {
     const spot = person ? null : game.spot(step.to);
     const at = () => person?.position ?? spot;
     if (!at()) return;
+    if (step.near) yield* this.shorten(at()!, step.near);
     yield* this.reach(step.goal, at, step.act ? 4 : 9, step.act ?? null, step.way);
     if (!step.lines?.length) return;
     if (step.to === 'boat') return yield* this.lookAcross(step.lines);
@@ -951,6 +980,7 @@ export class Saga {
     life.people!.keep?.(step.to);
     // Through the bars of the cell: she goes to the window, and they stay where they are.
     const bars = this.deps.state.lockup === 'cell' ? this.deps.world.sites.lockup ?? null : null;
+    if (step.near) yield* this.shorten(body.position, step.near);
     if (!step.now) yield* this.reach(step.goal, () => bars?.window ?? body.position, bars ? 1.4 : 3.6, `Talk to ${called(step.to)}`);
     game.asideHush();
     stage.cinematic(true);

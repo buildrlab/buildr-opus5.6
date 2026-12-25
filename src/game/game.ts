@@ -655,6 +655,8 @@ export class Game {
     const { walk, state } = this;
     const p = state.player;
     if (straight < 4 || p.boat || !this.life.way) return false;
+    // Near enough to see, with nothing between: straight there.
+    if (straight < 25 && this.plain(p.position.x, p.position.z, at)) return false;
     walk.age += this.clock.dt;
     // Somebody who is walking about is not looked up again at every step they take.
     const moved = walk.to.distanceTo(at);
@@ -672,16 +674,18 @@ export class Game {
       walk.left = 0;
       walk.next.copy(at);
       let [a, b] = [x, z];
-      let open = true;
-      // As far ahead as she can walk straight at it. A house on the way she goes round by herself.
+      let near = false;
+      // The furthest of it that she can walk straight to. A house on the way she goes round by herself.
       for (const q of path) {
+        const far = Math.hypot(q.x - x, q.z - z);
         walk.left += Math.hypot(q.x - a, q.z - b);
         [a, b] = [q.x, q.z];
-        if (!open || walk.left < 4) continue;
-        if (walk.next.equals(at) || (walk.left < 24 && this.plain(x, z, q))) walk.next.set(a, 0, b);
-        else open = false;
+        if (far < 1.5 || walk.left > 24) continue;
+        // With nothing clear in front of her, first the middle of the square she is in.
+        if (!near || this.plain(x, z, q)) walk.next.set(a, 0, b);
+        near = true;
       }
-      if (open && this.plain(x, z, at)) walk.next.copy(at);
+      if (walk.left < 24 && this.plain(x, z, at)) walk.next.copy(at);
       walk.left = Math.max(straight, walk.left + Math.hypot(at.x - a, at.z - b));
     }
     return walk.known;
@@ -689,6 +693,43 @@ export class Game {
   /** Somebody else knows the way for now: over the island in the dark. */
   guide: (() => { next: THREE.Vector3; left: number } | null) | null = null;
   /** Which way to go for `at`, and how far. Along the cliffs that is by the path, since straight on is over the edge. */
+  private get pierhead(): { position: THREE.Vector3; yaw: number } | undefined {
+    return this.ruins?.find((r) => r.kind === 'pier');
+  }
+  private readonly gate = new THREE.Vector3();
+  /**
+   * Where to go first when the side of the pier is between (x, z) and a place, and how far it is from there.
+   * Null when nothing is, and -1 when they are both on the paving, or as good as.
+   * `u` is metres out along the pier, and `v` metres to the side of its middle.
+   */
+  private quay(p: { x: number; y: number; z: number }, to: { x: number; y: number; z: number }, out: THREE.Vector3): number | null {
+    const pier = this.pierhead;
+    if (!pier) return null;
+    const { position: o, yaw } = pier;
+    const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+    const [pu, pv] = [(p.x - o.x) * s + (p.z - o.z) * c, (p.x - o.x) * c - (p.z - o.z) * s];
+    const [tu, tv] = [(to.x - o.x) * s + (to.z - o.z) * c, (to.x - o.x) * c - (to.z - o.z) * s];
+    const side = 3.7;
+    const on = (u: number, v: number) => u > 0 && u < 32 && Math.abs(v) < side;
+    // She may be under the edge of it, in the water.
+    const up = on(pu, pv) && p.y > o.y - 0.6;
+    const there = on(tu, tv);
+    if (up && there) return -1;
+    if (!there && !up) {
+      // Neither is on it. Is it between them?
+      if (Math.sign(pv) === Math.sign(tv) || Math.max(pu, tu) < 0) return null;
+      const u = pu + ((tu - pu) * Math.abs(pv)) / (Math.abs(pv) + Math.abs(tv));
+      if (u < 0 || u > 32) return null;
+    }
+    // On to it or off it at the end, and round the corner of it from beside.
+    let [u, v] = [-2.5, 0];
+    if (up ? pu < 0.5 : Math.abs(pv) < 2.6 && pu < 0.5 && pu > -8) return there ? -1 : null;
+    if (!up && pu > -2 && Math.abs(pv) > 2.6) [u, v] = [-3.5, Math.sign(pv) * 5];
+    out.set(o.x + s * u + c * v, 0, o.z + c * u - s * v);
+    out.y = this.world.heightAt(out.x, out.z);
+    return Math.hypot(tu - u, tv - v);
+  }
+
   private along(at: THREE.Vector3): { next: THREE.Vector3; left: number } {
     const told = this.guide?.();
     if (told) return told;
@@ -696,10 +737,29 @@ export class Game {
     const { position: p } = this.state.player;
     way.next.copy(at);
     way.left = Math.hypot(at.x - p.x, at.z - p.z);
-    if (!this.abroad && this.overLand(at, way.left)) {
-      way.next.copy(this.walk.next);
-      way.left = this.walk.left;
-      return way;
+    if (!this.abroad && !this.state.player.boat) {
+      // The pier is a wall down both sides, and is walked on to from the land.
+      const gate = this.quay(p, at, way.next);
+      if (gate === -1) return way;
+      if (gate !== null) {
+        const near = Math.hypot(way.next.x - p.x, way.next.z - p.z);
+        way.left = near + gate;
+        if (near < 25) return way;
+        at = this.gate.copy(way.next);
+        if (this.overLand(at, near)) {
+          way.next.copy(this.walk.next);
+          way.left = this.walk.left + gate;
+        }
+        return way;
+      }
+      if (this.overLand(at, way.left)) {
+        way.next.copy(this.walk.next);
+        way.left = this.walk.left;
+        // Not over the pier on the way from one side of it to the other.
+        const over = this.quay(p, way.next, this.gate);
+        if (over !== null && over >= 0) way.next.copy(this.gate);
+        return way;
+      }
     }
     const climb = this.abroad ? this.world.mainland?.climb : undefined;
     if (!climb || way.left < 40 || climb[climb.length - 1].distanceTo(at) > 25) return way;

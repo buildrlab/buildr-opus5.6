@@ -164,7 +164,7 @@ export const chapters: Chapter[] = [
         poor: say("Never mind. There's always an egg.", "The hens don't care how you got on."),
       },
       {
-        do: 'talk', to: 'nora', goal: 'Go back to Nóra and tell her how you got on',
+        do: 'talk', to: 'nora', goal: 'Go back to Nóra and tell her how you got on', near: 110,
         lines: [
           line("Look along at the chimneys. Count what's coming out of them."),
           you('One. Yours.'),
@@ -266,7 +266,7 @@ export const chapters: Chapter[] = [
       },
       { do: 'gather', at: 'loom', who: { delia: 'stand' } },
       {
-        do: 'talk', to: 'delia', goal: 'Go to Delia. She will show you what a sheep is for',
+        do: 'talk', to: 'delia', goal: 'Go to Delia. She will show you what a sheep is for', near: 90,
         lines: [
           line("Are they down? Good. Now I'll show you what they're for."),
           you('Dinner?'),
@@ -286,7 +286,7 @@ export const chapters: Chapter[] = [
         good: say("My father would have found something wrong with that. He'd have had to put on his glasses.", "I'm keeping it. I'll know what it's for when I need it."),
         poor: say('Well. Nobody could say a machine did it.', "I'm keeping it all the same. I'll know what it's for when I need it."),
       },
-      { do: 'go', to: 'well', goal: 'Fill a can for Packie at the well', act: 'Fill the can', lines: say("There's a sheep looking in my window.", 'She has the look of somebody who was told about it by the others.', 'That is forty of them awake, and Packie asleep. He must have counted them.') },
+      { do: 'go', to: 'well', goal: 'Fill a can for Packie at the well', near: 110, act: 'Fill the can', lines: say("There's a sheep looking in my window.", 'She has the look of somebody who was told about it by the others.', 'That is forty of them awake, and Packie asleep. He must have counted them.') },
     ],
   },
   {
@@ -458,7 +458,7 @@ export const chapters: Chapter[] = [
       },
       { do: 'gather', at: 'fire', who: { nora: 'sit', tadhg: 'sit' } },
       {
-        do: 'talk', to: 'nora', goal: 'Sit in to the fire. Nóra is telling the old story',
+        do: 'talk', to: 'nora', goal: 'Sit in to the fire. Nóra is telling the old story', near: 120,
         lines: [
           line("Out there, past where you can see, is Tory. That's where Balor lived. He had an eye that killed whatever it looked at."),
           line('Two eyes. There was one at the back.', 'Tadhg'),
@@ -487,7 +487,7 @@ export const chapters: Chapter[] = [
         good: say('I asked it where he was, and it took me by every hill on the island first.', "It let me down as gently as an egg. There's smoke at the old tomb."),
         poor: say('It put me down in a wet place, and it laughed.', "It put me down near the old tomb, all the same. There's smoke there."),
       },
-      { do: 'go', to: 'tomb', goal: 'Go to the fire at the old tomb', lines: say('Tadhg, asleep in a blanket. And Nóra, wide awake.') },
+      { do: 'go', to: 'tomb', goal: 'Go to the fire at the old tomb', near: 110, lines: say('Tadhg, asleep in a blanket. And Nóra, wide awake.') },
       { do: 'scene', id: 'dawn' },
       {
         do: 'talk', to: 'nora', goal: 'Sit down beside Nóra',
