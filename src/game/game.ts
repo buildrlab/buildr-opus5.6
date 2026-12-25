@@ -1690,6 +1690,11 @@ export class Game {
   }
 
   private leaving = false;
+  /** The title's pictures go on turning until the first dark. From here on they leave the fading alone. */
+  depart(): void {
+    this.leaving = true;
+  }
+
   /** How wide the picture is for its height, less one: how much room there is beside the words. */
   private get aspect(): number {
     return clamp(this.ctx.camera.aspect - 0.6, 0, 1.3);

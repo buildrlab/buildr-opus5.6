@@ -138,6 +138,9 @@ export class Saga {
 
   begin(fresh: boolean): void {
     if (fresh) this.kept = { v: 1, day: 0, step: 0, marks: [], done: false };
+    // The week has its own time of year, with a corncrake in it. Christmas is for the open island and its own evening.
+    this.deps.state.christmas = this.deps.state.wrenDay = false;
+    this.deps.game.depart();
     this.deps.game.director.run(this.kept.done ? this.home() : this.week());
   }
 
