@@ -1016,7 +1016,7 @@ export class Saga {
     // Through the bars of the cell: she goes to the window, and they stay where they are.
     const bars = this.deps.state.lockup === 'cell' ? this.deps.world.sites.lockup ?? null : null;
     if (step.near) yield* this.shorten(body.position, step.near);
-    if (!step.now) yield* this.reach(step.goal, () => bars?.window ?? body.position, bars ? 1.4 : 3.6, `Talk to ${called(step.to)}`);
+    if (!step.now) yield* this.reach(step.goal, () => bars?.window ?? body.position, bars ? 1.4 : 3.6, step.act ?? `Talk to ${called(step.to)}`);
     game.asideHush();
     stage.cinematic(true);
     life.people!.talk(step.to);

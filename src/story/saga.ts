@@ -67,7 +67,7 @@ export const chapters: Chapter[] = [
         body: "Una's house on Inishfan is still standing.\n\nThe door sticks. Lift it, and it will let you in.\n\nIf you were ever going to come, it would want to be this week.",
       },
       {
-        do: 'talk', to: 'colm', goal: 'Talk to the man with the bicycle',
+        do: 'talk', to: 'colm', goal: 'Talk to the man with the bicycle', act: 'Talk to him',
         lines: [
           line("You might take one step back. It's near two thousand feet, and the first bit is the worst."),
           you('Is that a bicycle?'),
@@ -132,7 +132,7 @@ export const chapters: Chapter[] = [
     steps: [
       { do: 'scene', id: 'boat' },
       {
-        do: 'talk', to: 'nora', goal: 'Say hello to the woman at the slip',
+        do: 'talk', to: 'nora', goal: 'Say hello to the woman at the slip', act: 'Say hello',
         lines: [
           line('That dog is looking at me as if I owe him money.'),
           you("That's Bosun. He comes to a whistle. Four notes. My gran taught me it."),
@@ -247,7 +247,7 @@ export const chapters: Chapter[] = [
       },
       { do: 'gather', at: 'pen', who: { condy: 'stand' } },
       {
-        do: 'talk', to: 'condy', goal: 'The man in the good coat is at the pen. Talk to him',
+        do: 'talk', to: 'condy', goal: 'The man in the good coat is at the pen. Talk to him', act: 'Talk to him',
         lines: [
           line("Condy Boyce. I won't shake hands. I'd leave my mark on you."),
           you('They are very blue.'),

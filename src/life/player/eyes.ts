@@ -78,7 +78,7 @@ export function makeLids(skin: THREE.ColorRepresentation): THREE.BufferGeometry 
 }
 
 /** Seconds into each round of 7.3 at which they blink: uneven, now and then two together. */
-const BLINKS = [1.1, 3.9, 4.2, 6.4];
+const BLINKS = [1.1, 4.6, 4.9];
 
 /** Whatever has morphs, or stands in for something that does. */
 export interface Morphs {
@@ -129,10 +129,10 @@ export class Gaze {
     this.shut = Math.max(smooth(0, 0.62, shut), this.asleep);
     const m = this.lids.morphTargetInfluences!;
     // The upper lid rides on the eye: down when it looks down, up when it looks up.
-    m[1] = Math.max(0.75 * glad, this.narrow) * (1 - this.shut);
+    m[1] = Math.max(0.4 * glad, this.narrow) * (1 - this.shut);
     m[0] = Math.max(
       this.shut,
-      clamp((0.05 + this.x * this.follow + 0.06 * glad) * (1 - wide) + this.lid, -0.12 + Math.min(0, this.lid), 0.5),
+      clamp((-0.06 + this.x * this.follow + 0.04 * glad) * (1 - wide) + this.lid, -0.16 + Math.min(0, this.lid), 0.5),
     );
     this.shade?.value.setX(0.0055 * (1 - 1.7 * m[0]));
   }

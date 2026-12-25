@@ -406,7 +406,7 @@ export class Body {
         ? Math.floor(Math.abs(Math.sin(dart * 12.9898 + this.seed * 31) * 43758.5453) % 4)
         : -1;
     const dy = spot === 0 ? 0.09 : spot === 1 ? -0.09 : 0;
-    const dx = spot === 2 ? 0.1 : 0;
+    const dx = spot === 2 ? 0.06 : 0;
     const glad = F.smile(this.glad);
     folk.gaze.lid = F.weight * F.now.lid;
     folk.gaze.narrow = F.weight * F.now.squint;

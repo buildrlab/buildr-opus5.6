@@ -39,7 +39,7 @@ export const field: Chapter = {
   steps: [
     { do: 'gather', at: 'farfield', who: { manus: 'lie' } },
     {
-      do: 'go', to: 'farfield', goal: 'Go up to the far field. Manus is expecting you',
+      do: 'go', to: 'farfield', goal: 'Go up to the far field. Manus is expecting you', near: 350,
       way: [
         say('The far field. The morning. Bring the dog. I have it here in his writing.'),
         say("There's no smoke from his side of the hill. He said he had to shave."),

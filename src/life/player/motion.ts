@@ -520,7 +520,7 @@ export class KeeperMotion {
       }
     } else if (spot >= 0) {
       y += spot < 3 ? 0.08 : spot < 6 ? -0.08 : 0;
-      if (spot > 5) x += 0.09 * smooth(0.35, 0.1, x);
+      if (spot > 5) x += 0.06 * smooth(0.35, 0.1, x);
     }
     const ey = on > 0 ? y - this.lookY * this.lookW * 0.8 : 0.16 * Math.sin(dart * 2.4) * (dart % 3 ? 1 : 0);
     // Down to somebody lower than she is, the whole head goes; up, the eyes do the last of it.

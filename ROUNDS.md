@@ -445,3 +445,6 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 439 | On the night of the gale the bell by the pier offered a practice rescue in the middle of the real one. | The bell is quiet that night. |
 | 440 | If you stopped part of the way through a day and came back, you had to cross the island, or climb Slieve League, all over again. | You are set down a short walk from whatever you were on your way to. |
 | 441 | An iPhone with its ring switch off plays the game in silence, with no sign why. | The title and How to play say so, on an iPhone only. |
+| 442 | People looked half asleep when they talked. Whenever somebody glanced at the other's mouth, a quarter of the time, their eyelids came down over most of the eye. | Everybody's eyes are open and on whoever they are talking to, and they blink as often as people do. |
+| 443 | On Thursday the walk up to the far field was as long as half a mile, on a story that should be tightening. | You are set down 350 metres short, with the three things she notices on the way still to come. |
+| 444 | Buttons gave away names nobody had told you yet: "Talk to Colm" on a man who was only "the man with the bicycle". | Three meetings say "Talk to him" or "Say hello" until you are introduced. |
