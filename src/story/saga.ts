@@ -593,10 +593,61 @@ export const chapters: Chapter[] = [
   },
 ];
 
+/** What the county man wrote up that night, in the order he went round the doors. It sets out as a return for the Council. Under twelve words a house. */
+export const formsTitle = 'Inishfan: Intentions of Households';
+export const forms: { house: string; line: string | If }[] = [
+  {
+    house: 'N. Coyle',
+    line: when({
+      'lamp-nora': say('Would stay. One occupant. Lit the harbour lamp herself.'),
+      'lamp-you': say('Would stay. One occupant. Harbour lamp lit. Not on our list.'),
+      'lamp-both': say('Would stay. One occupant. Harbour lamp lit. It took two.'),
+    }, say('Would stay. One occupant. Minds the harbour lamp.')),
+  },
+  {
+    house: 'S. Breen and son',
+    line: when({
+      'boat-una': say('Would stay. Two occupants. New boat, the Una. Two more ordered.'),
+      'boat-dan': say('Would stay. Two occupants. New boat, the Dan Coyle. Two ordered.'),
+      'boat-late': say('Would stay. Two occupants. New boat, Better Late. Two more ordered.'),
+    }, say('Would stay. Two occupants. One new boat. Two more ordered.')),
+  },
+  {
+    house: 'P. Gannon',
+    line: when({
+      'packie-forty': say('Would stay. Forty sheep. All named. List attached.'),
+      'packie-kind': say('Would stay. Forty-one sheep. One is in the porch.'),
+    }, say('Would stay. Some sheep.')),
+  },
+  {
+    house: 'G. Moy',
+    line: when({
+      'grainne-go': say('House would stay. Occupant is off to Dublin. Home for matches.'),
+      'grainne-stay': say('Would stay. Ticked it through the form and into the table.'),
+    }, say('Would stay, except Mondays to Thursdays. I have allowed it.')),
+  },
+  { house: 'C. Devane', line: 'Would stay. He delivered the form to himself. I saw it.' },
+  { house: 'I. Holm', line: 'Would stay. She enclosed a graph. It is going up.' },
+  {
+    house: 'D. Quill',
+    line: when({
+      'loom:good': say('Staying. Three buns. They put a good cloth round me.'),
+      'loom:poor': say('Staying. Three buns. My cloth has a hole for the head.'),
+    }, say('Staying. Three buns. I did not like to ask for four.')),
+  },
+  {
+    house: "Una's",
+    line: when({
+      leaving: say('Lived in. The boy drew me a box for it.'),
+    }, say('Staying. They all went quiet, and then nobody did.')),
+  },
+];
+export const formsEnd = '[ X ]  Village. I drew that one myself.';
+
 /** Hers, over the last pictures, if she ticked stay. */
 export const staying: StoryLine[] = say(
   'The county man went home in the morning, with eight forms and a loaf. He forgot to give back the cloth.',
-  'He put us down as a village. There was no box for it. He drew one.',
+  'He wrote to say he would bring it back himself, some Sunday. He asked would there be buns.',
   'I light the fire first thing now. You look along, and you count them. You do it without thinking.',
   'Nóra finished the net. She said it was a terrible net. She started another.',
   'She still comes down to the slip in the evening. She says it is for the air.',
