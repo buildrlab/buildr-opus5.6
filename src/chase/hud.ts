@@ -94,7 +94,7 @@ export class Hud {
   private over(e: HTMLElement, at: THREE.Vector3, camera: THREE.Camera): boolean {
     const v = this.v.copy(at).project(camera);
     const on = v.z < 1 && Math.abs(v.x) < 0.96 && Math.abs(v.y) < 0.94;
-    if (on) e.style.transform = `translate(${((v.x + 1) * 50).toFixed(2)}cqw, ${((1 - v.y) * 50).toFixed(2)}cqh)`;
+    if (on) e.style.transform = `translate(clamp(42px, ${((v.x + 1) * 50).toFixed(2)}cqw, 100cqw - 42px), ${((1 - v.y) * 50).toFixed(2)}cqh)`;
     return on;
   }
 
