@@ -65,6 +65,8 @@ export class Ambience {
   private seaX = 0;
   private seaZ = 1;
   private spoke = 0;
+  private feltX = 0;
+  private feltZ = 0;
   private reach = new Float32Array(SPOKES).fill(60);
   /** The sea hears about a storm late, and is the last to let it go. */
   private swell = -1;
@@ -116,10 +118,17 @@ export class Ambience {
     bed.pan.pan.setTargetAtTime(pan, t, ease * 1.6);
   }
 
-  /** Feel outward for water, one spoke at a time. */
+  /** Feel outward for water, one spoke at a time. Somewhere else altogether, all of them at once. */
   private feel(x: number, z: number, tide: number) {
     const { world } = this;
     if (!world) return;
+    const jumped = Math.hypot(x - this.feltX, z - this.feltZ) > 25;
+    this.feltX = x; this.feltZ = z;
+    if (jumped) { this.coast = 0; this.nextWave = 0; for (let i = 0; i < SPOKES * 2; i++) this.spokeAt(world, x, z, tide); }
+    else this.spokeAt(world, x, z, tide);
+  }
+
+  private spokeAt(world: World, x: number, z: number, tide: number) {
     const a = (this.spoke / SPOKES) * Math.PI * 2;
     const dx = Math.sin(a), dz = Math.cos(a);
     let d = 260;
@@ -167,7 +176,9 @@ export class Ambience {
     const back = p.y < -0.4 && state.tide < -1.5 ? 0.35 : 1;
     const facing = mixer.front(this.seaX, this.seaZ);
     const pan = mixer.side(this.seaX * 8, this.seaZ * 8);
-    const sea = back * (0.06 + 0.42 * this.coast) * (0.5 + 1.15 * swell) * (0.55 + 0.45 * high) * (1 - 0.95 * cover.tomb) * (1 - 0.3 * cover.cave);
+    // A scene set right out on the water has nothing else to listen to.
+    const out = state.cinematic && !state.title && this.reach.every((r) => r === RINGS[0]) ? 1.9 : 1;
+    const sea = out * back * (0.06 + 0.42 * this.coast) * (0.5 + 1.15 * swell) * (0.55 + 0.45 * high) * (1 - 0.95 * cover.tomb) * (1 - 0.3 * cover.cave);
     this.set(this.bed('sea', 'surf', 'lowpass', 900, 0.4), sea * quiet, (230 + 2700 * this.coast ** 1.4 * high + 700 * swell) * (0.8 + 0.2 * facing) * (1 - 0.6 * cover.cave), pan * 0.55 * (1 - 0.5 * this.coast), t, 0.5);
 
     // Wind. How hard it blows here: by the weather, by the height of the ground, and by what stands in front of her.

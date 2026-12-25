@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import type { Audio, Ctx, GameEvents, GameState, Surface } from '../core/types';
 import { story } from '../story';
 import { Ambience } from './ambience';
@@ -59,6 +60,8 @@ const CALLS: Record<string, { key: string; gain: number; reach: number; room?: n
 };
 
 
+const STILL = new THREE.Vector3();
+
 /** What is coming out of the speakers at `when`, on the audio clock. Sound leaves later than it is asked for, by far more on some headphones. */
 function heard(ac: BaseAudioContext, when: number): number {
   const since = (when - performance.now()) / 1000;
@@ -112,6 +115,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   const off = [
     ...pitch.off,
     ...games.off, ...bicycle.off, ...loom, ...callout.off, ...wren.off, ...folk.off, ...swans.off,
+    events.on('saga:shot', ({ of }) => desk?.music.onShot(of)),
     events.on('place:named', () => desk?.music.onPlace()),
     events.on('pub:in', () => desk?.room.door(false)),
     events.on('pub:out', () => desk?.room.door(true)),
@@ -233,6 +237,17 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   ];
   const waitingBraziers: number[] = [];
 
+  /** The state as the camera has it, where a scene is looking on from a long way off: the ears go with the eyes. */
+  let ears: GameState | undefined;
+  const from = (state: GameState): GameState => {
+    const { position: eye } = ctx.camera, p = state.player.position;
+    if (!state.cinematic || state.title || state.inside || Math.hypot(eye.x - p.x, eye.y - p.y, eye.z - p.z) < 20) return state;
+    ears ??= Object.assign(Object.create(state) as GameState, { player: Object.create(state.player) as GameState['player'], shelter: 0 });
+    // Nobody is there: no hood for the rain to land on, no lantern, no air going past.
+    Object.assign(ears.player, { position: eye, velocity: STILL, flame: 0, mode: 'swim' });
+    return ears;
+  };
+
   const onHide = () => {
     const ac = desk?.ac;
     if (!(ac instanceof AudioContext)) return;
@@ -323,8 +338,9 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
         slow = 0;
         mixer.tryRoom();
         music.balance(state, ac.currentTime);
-        ambience.update(state, hush, places.update(state));
-        if (!state.inside) nearby.update(state, hush);
+        const here = from(state);
+        ambience.update(here, hush, places.update(here));
+        if (!state.inside) nearby.update(here, hush);
         room.update(state);
         pitch.update();
       }

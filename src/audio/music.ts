@@ -567,8 +567,8 @@ export class Music {
     else if (this.yardAt < 70) this.mood = 'yard';
     else if (state.player.boat) this.mood = 'sea';
     else if (pitch && Math.hypot(p.x - pitch.position.x, p.z - pitch.position.z) < pitch.length * 0.62) this.mood = 'match';
-    // Nobody is in there until the first lamp is lit.
-    else if (this.heads > 0 && this.pubAt < 45) this.mood = 'pub';
+    // Nobody is in there until the first lamp is lit, nor on the Saturday, when three of them are out in the gale.
+    else if (this.heads > 0 && this.pubAt < 45 && this.week !== 6) this.mood = 'pub';
     else if (this.heads === 0 || state.storm > 0.55 || hour < 0.22 || hour > 0.78) this.mood = 'still';
     else this.mood = p.y < 5 ? 'shore' : 'open';
   }
@@ -783,6 +783,15 @@ export class Music {
   }
 
   /** The sun in the tomb. One low note that has been there all along, and light coming up the wall over it. */
+  /** The gale, seen from far off. The band stops for the sea. Under Nóra, one fiddle plays the old tune as far as it goes, and it stops where it always stops. */
+  onShot(of: 'sea' | 'nora' | 'over') {
+    const now = this.mixer.ac.currentTime;
+    if (this.busy) return;
+    if (of === 'sea') { this.fade(1.4); this.rest = now + 40; return; }
+    if (of === 'over') { this.rest = now + 9; return; }
+    ([[59, 1.4, 1], [62, 2.4, 1], [66, 3.4, 1.05], [64, 4.5, 3.2]] as const).forEach(([midi, at, length], i) => this.ring({ at: 0, part: 'fiddle', midi, length, force: [0.6, 0.56, 0.58, 0.52][i]! }, now + at));
+  }
+
   onSunrise() {
     if (this.busy) return;
     this.fade(2.5);

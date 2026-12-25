@@ -52,7 +52,7 @@ export const chapters: Chapter[] = [
         body: "Una's house on Inishfan is still standing.\n\nThe door sticks. Lift it, and it will let you in.\n\nIf you were ever going to come, it would want to be this week.",
       },
       {
-        do: 'talk', to: 'colm', goal: 'There is a man up here with a bicycle',
+        do: 'talk', to: 'colm', goal: 'Talk to the man with the bicycle',
         lines: [
           line("You might take one step back. It's near two thousand feet, and the first bit is the worst."),
           you('Is that a bicycle?'),
@@ -83,7 +83,7 @@ export const chapters: Chapter[] = [
       { do: 'scene', id: 'maghera' },
       { do: 'gather', at: 'strand', who: { colm: 'stand' } },
       {
-        do: 'talk', to: 'colm', goal: 'Colm is on the strand before you',
+        do: 'talk', to: 'colm', goal: 'Colm is on the strand before you. Ask him how',
         lines: [
           you('How are you here first?'),
           line('The priest gave me a lift. We passed you at the second bend. He blessed you.'),
@@ -101,7 +101,7 @@ export const chapters: Chapter[] = [
         lines: say('You can hear the sea thinking about it.', 'I had a match in my pocket. I left it there.'),
       },
       {
-        do: 'go', to: 'boat', goal: 'There is a boat at the edge of the water', act: 'Look across',
+        do: 'go', to: 'boat', goal: 'Go to the boat at the edge of the water', act: 'Look across',
         lines: [
           line("That's for you. Go over in the morning, with the tide. Keep the smoke in front of you.", 'Colm'),
           line("I'll be round by the pier with the parcels. I was never here. It's Sunday.", 'Colm'),
@@ -116,10 +116,10 @@ export const chapters: Chapter[] = [
     steps: [
       { do: 'scene', id: 'boat' },
       {
-        do: 'talk', to: 'nora', goal: 'There is a woman at the slip. Say hello',
+        do: 'talk', to: 'nora', goal: 'Say hello to the woman at the slip',
         lines: [
           line('That dog is looking at me as if I owe him money.'),
-          you("That's Bosun. He comes to a whistle. Three notes. My gran taught me it."),
+          you("That's Bosun. He comes to a whistle. Four notes. My gran taught me it."),
           line('Whistle it again.'),
           you('She was Una. She was born here. She never said much about it.'),
           line("She wouldn't. She was nine."),
@@ -147,7 +147,7 @@ export const chapters: Chapter[] = [
         poor: say("Never mind. There's always an egg.", "The hens don't care how you got on."),
       },
       {
-        do: 'talk', to: 'nora', goal: 'Bring it up to Nóra',
+        do: 'talk', to: 'nora', goal: 'Go back to Nóra and tell her how you got on',
         lines: [
           line('Look along there. What do you see?'),
           you('Houses.'),
@@ -158,7 +158,7 @@ export const chapters: Chapter[] = [
           line('I left turf in at Una\u2019s. My grandfather Dan rowed her out of that door. Ask me another day.'),
         ],
       },
-      { do: 'go', to: 'bench', goal: 'Light your own fire, and look back at it', act: 'Look back', lines: say('Two chimneys.', "It doesn't look like much. It looks like twice as much.") },
+      { do: 'go', to: 'bench', goal: 'Your fire is lit. Look back at it from the bench', act: 'Look back', lines: say('The door did stick. I lifted it, and it let me in.', 'Two chimneys now.', "It doesn't look like much. It looks like twice as much.") },
     ],
   },
   {
@@ -182,7 +182,7 @@ export const chapters: Chapter[] = [
         poor: say("Well. Some of them are in, and some of them are thinking about it.", "That's better than I do. When I whistle they sit down."),
       },
       {
-        do: 'talk', to: 'packie', goal: 'Packie wants to know how many',
+        do: 'talk', to: 'packie', goal: 'Tell Packie how many sheep you counted',
         lines: [
           line('Did you count them, coming through?'),
           you('I did.'),
@@ -200,7 +200,7 @@ export const chapters: Chapter[] = [
         ),
       },
       {
-        do: 'talk', to: 'delia', goal: 'Delia says she will show you what a sheep is for',
+        do: 'talk', to: 'delia', goal: 'Go to Delia. She will show you what a sheep is for',
         lines: [
           line("Are they down? Good. Now I'll show you what they're for."),
           you('Dinner?'),
@@ -220,14 +220,14 @@ export const chapters: Chapter[] = [
         good: say("My father would have found something wrong with that. He'd have had to put on his glasses.", "I'm keeping it. I'll know what it's for when I need it."),
         poor: say('Well. Nobody could say a machine did it.', "I'm keeping it all the same. I'll know what it's for when I need it."),
       },
-      { do: 'go', to: 'well', goal: 'Bring Packie a drink of water', act: 'Fill the can', lines: say("There's a sheep looking in my window.", 'She has the look of somebody who was told about it by the others.') },
+      { do: 'go', to: 'well', goal: 'Fill a can for Packie at the well', act: 'Fill the can', lines: say("There's a sheep looking in my window.", 'She has the look of somebody who was told about it by the others.', 'That is forty of them awake, and Packie asleep. He must have counted them.') },
     ],
   },
   {
     id: 'boat', day: 'Dé Céadaoin', title: 'The Boat', irish: 'An curach', who: 'sorcha', hour: 0.4, leaves: 'boats',
     steps: [
       {
-        do: 'talk', to: 'sorcha', goal: 'Sorcha is hammering at something by the slip',
+        do: 'talk', to: 'sorcha', goal: 'Sorcha is hammering by the slip. Ask her what it is',
         lines: when({
           'came-to-sign': [
             line('Nóra says you came to sign the form. Mind the tar.'),
@@ -248,7 +248,7 @@ export const chapters: Chapter[] = [
       },
       { do: 'go', to: 'landing', goal: 'Hold the canvas while Sorcha tacks it down', act: 'Hold it tight', lines: say('Laths, canvas and tar. You can see daylight through her until the very last coat.', 'And then you can put the sea on the other side of it.') },
       {
-        do: 'talk', to: 'sorcha', goal: 'The boat needs a name',
+        do: 'talk', to: 'sorcha', goal: "Give Sorcha's boat a name",
         lines: [
           line("That's her. She weighs about the same as an argument."),
           line('You held the canvas, so you can name her. That was my mother\u2019s rule. She made it up when she ran out of names.'),
@@ -270,7 +270,7 @@ export const chapters: Chapter[] = [
         poor: say("They'd have won that in a wardrobe. They're twice the size of you.", 'But they looked back. Did you see them look back? They never had to look back before.'),
       },
       {
-        do: 'talk', to: 'sorcha', goal: 'See what the mainland men wanted with Sorcha',
+        do: 'talk', to: 'sorcha', goal: 'Ask Sorcha what the mainland men wanted',
         lines: [
           line('The big one asked who built her. I said I did. He asked would I build him one.'),
           you('What did you say?'),
@@ -291,7 +291,7 @@ export const chapters: Chapter[] = [
     id: 'match', day: 'Déardaoin', title: 'The Match', irish: 'An cluiche', who: 'grainne', hour: 0.58, leaves: 'colours',
     steps: [
       {
-        do: 'talk', to: 'grainne', goal: 'Gráinne wants you at the pitch',
+        do: 'talk', to: 'grainne', goal: 'Find Gráinne. She wants you for the match',
         lines: [
           line('Can you run?'),
           you('A bit.'),
@@ -309,7 +309,7 @@ export const chapters: Chapter[] = [
         poor: say("That's all right. That's all right! We were in it until they started scoring.", 'My father says well done. I am never going to hear the end of that.'),
       },
       {
-        do: 'talk', to: 'grainne', goal: 'Gráinne has something in her glove',
+        do: 'talk', to: 'grainne', goal: 'Ask Gráinne what is in her glove',
         lines: [
           line("I carry this in the glove so Nóra won't see it. It's a letter."),
           line("There's a club in Dublin wants a goalkeeper, and there's a job goes with it. In a bank. With a chair."),
@@ -324,7 +324,7 @@ export const chapters: Chapter[] = [
         ],
       },
       {
-        do: 'talk', to: 'delia', goal: 'Delia is feeding both teams',
+        do: 'talk', to: 'delia', goal: 'Go to Delia. She is feeding both teams',
         lines: [
           line("I've eleven people eating, and I've four plates. They're taking turns. It's going very well."),
           line('I found the old flags in the press, behind the good tablecloth. I gave one to every house.'),
@@ -341,7 +341,7 @@ export const chapters: Chapter[] = [
     id: 'balor', day: 'Dé hAoine', title: 'The Old Story', irish: 'An seanscéal', who: 'tadhg', hour: 0.74, leaves: 'fire',
     steps: [
       {
-        do: 'talk', to: 'tadhg', goal: 'Tadhg has a complaint',
+        do: 'talk', to: 'tadhg', goal: 'Find Tadhg. He has a complaint',
         lines: [
           line("I looked at the form. There's a box for go and there's a box for stay, and there's no box for me."),
           you('What would you put?'),
@@ -383,7 +383,7 @@ export const chapters: Chapter[] = [
         good: say('I asked it where he was, and it took me by every hill on the island first.', "It let me down as gently as an egg. There's smoke at the old tomb."),
         poor: say('It put me down in a wet place, and it laughed.', "It put me down near the old tomb, all the same. There's smoke there."),
       },
-      { do: 'go', to: 'tomb', goal: 'There is a fire at the old tomb', lines: say('Tadhg, asleep in a blanket. And Nóra, wide awake.') },
+      { do: 'go', to: 'tomb', goal: 'Go to the fire at the old tomb', lines: say('Tadhg, asleep in a blanket. And Nóra, wide awake.') },
       { do: 'scene', id: 'dawn' },
       {
         do: 'talk', to: 'nora', goal: 'Sit down beside Nóra',
@@ -406,23 +406,23 @@ export const chapters: Chapter[] = [
     ],
   },
   {
-    id: 'gale', day: 'Dé Sathairn', title: 'The Gale', irish: 'An stoirm', who: 'colm', hour: 0.79, storm: 0.9, leaves: 'light',
+    id: 'gale', day: 'Dé Sathairn', title: 'The Gale', irish: 'An stoirm', who: 'colm', hour: 0.79, storm: 0.65, leaves: 'light',
     steps: [
       { do: 'gather', at: 'pier', who: { nora: 'stand', colm: 'away', packie: 'away', ingrid: 'away' } },
       {
-        do: 'talk', to: 'delia', goal: 'Delia is standing at the door with a teapot',
+        do: 'talk', to: 'delia', goal: 'Ask Delia who the three cups are for',
         lines: [
           line("I've three cups poured, and nobody to put in front of them."),
           you('Who is out?'),
           line('Colm. He left the last of the football men home. He brought Packie for the rocks, and Ingrid went to see about a bird.'),
           line('They said they would be back for their tea. That was two teas ago.'),
           line("I don't worry. I never worry. I have washed that floor four times."),
-          line('Nóra is at the slip. She will not come in. Will you go down to her?'),
+          line('Nóra is down on the pier. She will not come in. Will you go to her?'),
         ],
       },
       { do: 'scene', id: 'gale' },
       {
-        do: 'talk', to: 'nora', goal: 'Go down to Nóra at the slip',
+        do: 'talk', to: 'nora', goal: 'Go down to Nóra on the pier',
         lines: [
           line("There's a lamp on that pier. It was lit for my grandfather, and it burned till the oil was gone."),
           line("My father wouldn't have it lit after. He said it was no use to anybody. I kept it clean. I don't know why."),
@@ -444,13 +444,13 @@ export const chapters: Chapter[] = [
       },
       { do: 'gather', at: 'pier', who: { nora: 'stand' } },
       {
-        do: 'talk', to: 'colm', goal: 'Colm wants a word, when he is dry',
+        do: 'talk', to: 'colm', goal: 'Colm is dry, or nearly. He wants a word with you',
         lines: when({
           'road-card': colmLetter('That is how I found you. I wrote the card. You showed it to me on Slieve League, and I told a lie to your face.'),
         }, colmLetter('That is how I found you. The card was me. I am not only a pair of bicycle clips.')),
       },
       {
-        do: 'talk', to: 'nora', goal: "Bring the letter to Dan Coyle's people",
+        do: 'talk', to: 'nora', goal: 'Bring the letter to Nóra on the pier',
         lines: when({
           'lamp-nora': [line("I'm watching that lamp in case it changes its mind."), you('This is for you. It is sixty years late.'), line("I haven't my glasses. I have them. I can't see out of them. You read it.")],
           'lamp-both': [line('We did that well. It only took the two of us and a box of matches.'), you('This is for you. It is sixty years late.'), line("I haven't my glasses. I have them. I can't see out of them. You read it.")],
@@ -477,7 +477,7 @@ export const chapters: Chapter[] = [
     id: 'bignight', day: 'Dé Domhnaigh', title: 'The Big Night', irish: 'An oíche mhór', who: 'nora', hour: 0.77, leaves: 'music',
     steps: [
       {
-        do: 'talk', to: 'colm', goal: 'Colm has a bundle of forms',
+        do: 'talk', to: 'colm', goal: 'Ask Colm about his bundle of forms',
         lines: [
           line("The county man is here. He's in the boat. He says he won't get out until it stops moving."),
           you("It's tied up."),
@@ -500,7 +500,7 @@ export const chapters: Chapter[] = [
         body: 'there was no box for me so I drew one\n\n[ X ]  We would stay\n\nReason: I am the fastest\n\nother Reason: if we all go who will Nóra tell it to\n\nI also ticked for Bosun. he said yes',
       },
       {
-        do: 'talk', to: 'grainne', goal: 'Gráinne is moving the furniture out for the dancing',
+        do: 'talk', to: 'grainne', goal: 'Ask Gráinne what she put',
         lines: when({
           'grainne-go': [line("I'm going. I told Nóra. She said, about time, and then she gave me her good scarf."), line('But I ticked stay for the house. I can\u2019t have the house thinking it was something it said.'), line("I'll be home for the matches. My father says he'll row me himself, to be sure I don't miss one and blame him.")],
           'grainne-stay': [line("I wrote to Dublin and said no. I said I had a team. They asked how many. I said, enough."), line('They said to ask again next year. So I will be asked again next year. That suits me rightly.'), line("I ticked stay so hard it went through to the table.")],
@@ -513,7 +513,7 @@ export const chapters: Chapter[] = [
         poor: say('You missed one or two. Nobody was looking at your feet, love. They were looking at your face.', 'Sit down and have a bun. Then get up again.'),
       },
       {
-        do: 'talk', to: 'delia', goal: 'Delia found a use for the cloth',
+        do: 'talk', to: 'delia', goal: 'Delia has something to tell you about the county man',
         lines: when({
           'loom:good': [
             line('I found out what your cloth was for. The county man was blue, in that boat. I sent Tadhg down to put it round him.'),
@@ -535,7 +535,7 @@ export const chapters: Chapter[] = [
         ]),
       },
       {
-        do: 'talk', to: 'packie', goal: 'Packie has kept you a seat by the band',
+        do: 'talk', to: 'packie', goal: 'Sit with Packie. He has kept you a seat',
         lines: when({
           'packie-forty': [line('I told them there are forty. Out loud. You were right. It was one of the lads needed telling, and it was me.'), line("They took it very well.")],
           'packie-kind': [line('Forty-one, you told me. I thought about that a good deal.'), line("So I went over and bought one. She's in the porch. Now neither of us is a liar.")],
@@ -547,7 +547,7 @@ export const chapters: Chapter[] = [
         poor: say('You were a small bit behind, there. We went back for you. It was no trouble.', 'I was behind once in 1954, and I never caught up. I took up sheep.'),
       },
       {
-        do: 'talk', to: 'colm', goal: 'One form left. It is yours',
+        do: 'talk', to: 'colm', goal: 'Give Colm your answer. Yours is the last form',
         lines: when({
           'came-to-sign': [
             line('Seven houses, and seven for stay. I counted it twice, and then I had Packie count it, and we ignored him.'),
@@ -570,7 +570,7 @@ export const chapters: Chapter[] = [
         last: say('That is the whole island, so.', 'Go in to Nóra. She has been watching the door, and saying she is not.'),
       },
       {
-        do: 'talk', to: 'nora', goal: 'Nóra is asking for you',
+        do: 'talk', to: 'nora', goal: 'Go in to Nóra. She is asking for you',
         lines: when({
           'nora-whistle': [
             line("There's one more. They played it here every night at lamp-lighting, when I was small."),
