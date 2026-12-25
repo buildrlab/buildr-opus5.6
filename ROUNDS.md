@@ -311,4 +311,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 305 | Some goals were riddles ("Packie wants to know how many"), and a passing hare could cut a story line off halfway. | 23 goals say who to go to and what to do. Remarks wait until nobody is speaking. |
 | 306 | The last words were spoken over an empty pier. | If you stay, Nóra is there at her net. If you leave, all eight are at the end of the pier, waving until they are too small to see. |
 | 307 | The county man came with a form, and it was never seen again. | It is the last page of the week: eight houses, one line each in his handwriting, changed by what you did, and one box he drew himself. |
-| 308 | E did nothing on the last cards, and could not skip a line of a scene. Skipping left an old subtitle on the screen afterwards. | E, Enter, Space and a click all work in every scene and on every card, and the screen is clear when it ends. |
+| 308 | E did nothing on the last cards, and could not skip a line of a scene. | E, Enter, Space and a click all work in every scene and on every card. |
