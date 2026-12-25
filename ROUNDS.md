@@ -234,3 +234,5 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 228 | On a boulder the lichen changed colour along a hard straight line. | It runs round the stone and streaks down with the rain. |
 | 229 | Among the fine grass at her feet stood stiff, wide blades meant for the distance. | The coarse grass keeps its distance, and the meadow up close is all fine blades. |
 | 230 | On phones the grass was single thick spikes, and flowers were flat pentagons. | Clumps of fine blades, and flowers with petals and a yellow eye, at no measurable cost. |
+| 231 | The whale's great leap at the end hardly wet the sea: one puff, and a lit disc for foam. | White water boils round him, sheets pour off his back, and he lands in a wall of spray that leaves lace on the sea. |
+| 232 | Dolphins came and went through the sea almost dry. | They trail water as they leap, and go in with a crown of bright drops. So do seals, gannets and eagles. |

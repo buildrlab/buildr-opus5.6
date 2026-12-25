@@ -129,7 +129,7 @@ export class BowRiders extends Herd {
       const over = d.p.y > sea - 0.14;
       if (over !== d.was) {
         d.was = over;
-        this.spray.splash(d.p, sea, over ? 0.45 : 0.7);
+        this.spray.splash(d.p, sea, over ? 1 : 1.4);
         if (over) this.spray.puff(d.p.x + Math.sin(d.yaw) * 0.35, sea + 0.35, d.p.z + Math.cos(d.yaw) * 0.35, 0, 1.6, 0, 0.22, 0.6, 0.35);
       }
       const pitch = Math.atan2(slope * (up > 0 ? high : 0.75) * 1.5, Math.max(2.5, speed));

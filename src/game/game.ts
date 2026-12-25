@@ -2407,7 +2407,7 @@ export class Game {
     };
   }
 
-  private get whales(): { first?: THREE.Vector3; breach(i?: number): void } | undefined {
+  private get whales(): { first?: THREE.Vector3; breach(i?: number, yaw?: number): void } | undefined {
     return (this.life as Partial<ReturnType<typeof createLife>>).internals?.wild.whales;
   }
 
@@ -2449,7 +2449,8 @@ export class Game {
         }
         if (t > 1 && !leapt) {
           leapt = true;
-          this.whales?.breach(0);
+          // Leaping across the view and a little away, his dark back to us.
+          this.whales?.breach(0, Math.atan2(whale.x, whale.z) - Math.PI / 2 - 0.1);
         }
         // Low on the water and close: near enough to look up at him.
         const r = Math.hypot(whale.x, whale.z);

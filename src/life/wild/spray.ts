@@ -14,7 +14,7 @@ export class Spray {
   /** `n` puffs at most at a time; `fall` is how fast they come down, below 0 for warm air that rises. */
   constructor(
     private rand: () => number,
-    private n = 420,
+    private n = 900,
     private fall = 5,
   ) {
     this.vel = new Float32Array(n * 3);
@@ -32,8 +32,8 @@ export class Spray {
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide, // foam lying on the water faces up
-      vertexShader: `attribute vec4 aA; attribute vec4 aB; attribute vec3 aV; varying vec2 vUv; varying float vA; varying float vS; varying float vF;
-        void main(){ vUv = uv * 2.0 - 1.0; vF = step(aA.w, 0.045); float t = aB.x / aB.y; vS = fract(aA.x * 3.7 + aA.z * 1.3);
+      vertexShader: `attribute vec4 aA; attribute vec4 aB; attribute vec3 aV; varying vec2 vUv; varying float vA; varying float vS; varying float vF; varying vec3 vK;
+        void main(){ vUv = uv * 2.0 - 1.0; vK = vec3(aB.z, clamp(aB.x / aB.y, 0.0, 1.0), smoothstep(0.7, 1.6, aA.w)); vF = step(aA.w, 0.045); float t = aB.x / aB.y; vS = fract(aA.x * 3.7 + aA.z * 1.3);
           vA = t >= 1.0 ? 0.0 : aB.w * smoothstep(0.0, 0.08, t) * pow(1.0 - t, 1.4);
           float s = t >= 1.0 ? 0.0 : aA.w * mix(0.35 + 1.1 * sqrt(t), 0.8, vF);
           vec4 c;
@@ -44,13 +44,19 @@ export class Spray {
             float k = min(l * 0.09, 1.1) + vF * l * 0.75;
             c.xy += (d * vUv.y * (1.0 + k) + vec2(d.y, -d.x) * vUv.x * (1.0 - 0.38 * min(k, 1.1))) * s; }
           gl_Position = projectionMatrix * c; }`,
-      fragmentShader: `varying vec2 vUv; varying float vA; varying float vS; varying float vF; uniform vec3 uLight;
+      fragmentShader: `varying vec2 vUv; varying float vA; varying float vS; varying float vF; varying vec3 vK; uniform vec3 uLight;
         float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
         float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(h(i), h(i + vec2(1,0)), f.x), mix(h(i + vec2(0,1)), h(i + vec2(1,1)), f.x), f.y); }
         void main(){ float d = length(vUv); vec2 q = vUv * 2.2 + vS * 60.0;
           float w = n(q) * 0.55 + n(q * 2.3) * 0.3 + n(q * 5.1) * 0.15;
           float a = smoothstep(1.0, 0.1, d) * smoothstep(0.22, 0.72, w + 0.28 * (1.0 - d)) * vA;
+          // big water tears into rags as it falls, and broad foam opens into lace
+          float t = vK.y * vK.z, up = 1.0 - vK.x;
+          a *= mix(1.0, smoothstep(0.30 + 0.22 * t, 0.50 + 0.22 * t, w + 0.22 * (1.0 - d)), vK.z * up);
+          vec2 g = vUv * 5.0 + vS * 40.0; g += 1.3 * vec2(n(g * 0.6), n(g * 0.6 + 9.0));
+          float lace = 1.0 - min(1.0, 2.6 * min(abs(n(g) - 0.5), abs(n(g * 2.1 + 4.0) - 0.5) + 0.10 * t));
+          a = mix(a, smoothstep(1.0, 0.35, d + 0.5 * (n(g * 0.5) - 0.5)) * vA * mix(0.55 + 0.45 * lace, lace * lace, smoothstep(0.0, 0.5, t + 0.35 * d)), vK.z * vK.x);
           a = mix(a, smoothstep(1.0, 0.3, d) * vA * 0.85, vF); if (a < 0.004) discard;
           gl_FragColor = vec4(uLight * (0.72 + 0.5 * w), a); }`,
     });
@@ -100,7 +106,19 @@ export class Spray {
     const r = this.rand;
     this.puff(at.x, sea + (size > 4 ? 0.3 : 0.06), at.z, 0, 0, 0, size * 1.5, 2.6, 0.75, true);
     if (size > 4) this.puff(at.x, sea + 0.36, at.z, 0, 0, 0, size * 0.8, 4.5, 0.55, true);
-    const n = size > 4 ? 46 : 7;
+    // Out of the middle of a great splash go jets, far and fast.
+    if (size > 8)
+      for (let i = 0; i < 80; i++) {
+        const a = r() * 6.28, v = Math.sqrt(size) * (2.6 + r() * 2.4), lean = 0.35 + r() * 0.75;
+        this.puff(at.x + Math.sin(a) * size * 0.2, sea + 0.2, at.z + Math.cos(a) * size * 0.2, Math.sin(a) * v * lean, v, Math.cos(a) * v * lean, 0.08 + r() * r() * 0.3, 1.6 + r() * 1.2, 0.8);
+      }
+    // A smaller one leaves a crown of bright drops.
+    if (size >= 1 && size <= 4)
+      for (let i = 0; i < 22; i++) {
+        const a = r() * 6.28, v = Math.sqrt(size) * (1.6 + r() * 2.2), lean = 0.2 + r() * 0.6;
+        this.puff(at.x + Math.sin(a) * size * 0.16, sea + 0.05, at.z + Math.cos(a) * size * 0.16, Math.sin(a) * v * lean, v, Math.cos(a) * v * lean, 0.02 + r() * 0.024, 0.7 + r() * 0.5, 0.95);
+      }
+    const n = size > 4 ? 46 : size >= 1 ? 13 : 7;
     for (let i = 0; i < n; i++) {
       const a = r() * 6.28;
       const k = (0.35 + r() * 0.65) * size * 0.3;
