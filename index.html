@@ -9940,8 +9940,14 @@ ${c}${Ze}
 ${BV}`).replace(`#include <beginnormal_vertex>`,`${VV}
 vec3 objectNormal = wn0; vTone = aTone * mix(${u(i[0])}, ${u(i[1])}, aHow.y); vBloom = aHow.z; { float hb = fract(dot(position, vec3(9.1, 4.3, 7.7)) + aHow.y * 5.0); vBloom *= mix(0.10, 1.25, smoothstep(0.32, 0.72, hb * 0.55 + 0.45 * smoothstep(-0.2, 0.7, wn0.y))); } vThick = aCard.z == 0.0 ? 0.0 : (0.35 + 0.65 * aSway) * THRU * mix(0.45, 1.0, smoothstep(0.04, 0.40, aSunDir.y));`).replace(`#include <begin_vertex>`,`vec3 transformed = wp0;`),e.fragmentShader=e.fragmentShader.replace(`#include <common>`,`#include <common>
 ${l?`#define SOFT
-`:``}uniform sampler2D tLeaf; varying vec3 vLeaf, vTone; varying float vBloom, vThick, vHide;`).replace(`#include <color_fragment>`,`${HV}
-            if (vLeaf.z > -0.5 && vHide > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) + 0.02) discard;
+`:``}uniform sampler2D tLeaf; uniform vec3 uPlayer; varying vec3 vLeaf, vTone; varying float vBloom, vThick, vHide;`).replace(`#include <color_fragment>`,`${HV}
+            float hide = vHide;
+            if (vLeaf.z < -0.5) { // wood too, pixel by pixel, for a bough is long enough to cross the view with both its ends far off
+              vec3 rel = (vec4(-vViewPosition, 0.0) * viewMatrix).xyz, ch = uPlayer + vec3(0.0, 1.2, 0.0) - cameraPosition;
+              float al = clamp(dot(rel, ch) / max(dot(ch, ch), 0.01), 0.0, 1.0);
+              hide = max(smoothstep(0.85, 0.45, length(rel - ch * al)) * step(length(ch), 14.0) * smoothstep(1.0, 0.86, al), smoothstep(1.9, 1.1, length(rel)));
+            }
+            if (hide > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) + 0.02) discard;
             vec3 lc = vTone * (0.16 + 1.45 * leaf.g);
             vec3 wup = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz);
             float blur = clamp(log2(max(max(fwidth(vLeaf.x), fwidth(vLeaf.y)) * 512.0, 1.0)) * 0.30, 0.0, 1.0);
