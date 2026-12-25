@@ -393,3 +393,18 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 387 | If you lost the man with the lantern, you had lost him. | You pick him up again further along the road. |
 | 388 | You never met the one person on the island who is dangerous. | Before it is light somebody is on the strand ahead of you, rubbing out the mark of the boat. He comes up into the grass, and you lie still. |
 | 389 | The mark in the sand was the same whoever had been there. | Half of it is gone when you get to it. |
+| 390 | Everything behind somebody who was talking was as sharp as they were. | The island goes a little soft behind whoever is speaking. |
+| 391 | The bulb in the interview room was so bright that you could not see the sergeant think. | The room is lower lit, and his face does the asking. |
+| 392 | There were no instructions, only hints that came once and went. | A ? beside the menu, H on a keyboard, and How to play on the title. It says what you are trying to do and which buttons do it, for a phone, a keyboard or a controller. |
+| 393 | Games began before you knew what the buttons were. | The first time you start each game it waits, with the goal and the controls on one card. |
+| 394 | The pause menu hid the controls just when you were in a game. | It lists the controls of whatever you are playing. |
+| 395 | On a phone there was no way to hurry a conversation. | Tap anywhere, and the first few lines say so. A click does it too. |
+| 396 | The round buttons on a phone were pictures only. | Each has its name under it. |
+| 397 | On the keys alone, the view did not turn to where you were walking. | If you leave the mouse alone, the view follows you round. |
+| 398 | On a phone held sideways, the houses lay over the goal and hints lay over her. | Signs keep to the edges and off one another. Upright, the ? moves under the menu during games. |
+| 399 | A game's own signs shone through the pause menu. | They wait until you are back. |
+| 400 | By Sunday morning everybody had already said they would stay, and nothing was at stake. | Nóra's form is blank, and a blank counts as going. Only you know, all through the party. |
+| 401 | The last answer of the week was given in passing. | When the tune is finished she looks at the island, and then at you, and asks Colm for a pen. |
+| 402 | If you never whistled, the ending carried on as if you had. | Nóra tells you to. If you still don't, Tadhg does it for you. |
+| 403 | Storms were one long grey noise. | Squalls come in off the sea, land on you and pass, and lightning lights things from its own side. |
+| 404 | The night chase was too blue and too easy to see in. | Moonlight takes the colour out, walls go black, and the moon goes in and out of cloud. |

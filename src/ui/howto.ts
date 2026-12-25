@@ -40,7 +40,7 @@ export const GUIDES: Readonly<Record<string, Guide>> = {
     title: 'The week',
     goal: 'Follow the arrow at the top left. It always points to the next part of the story.',
     rows: WALKING,
-    tip: 'In a hurry? Open the menu and choose “Skip the walk”.',
+    tip: 'In a hurry? “Skip the walk” is on the screen, and in the menu.',
   },
   lamps: {
     title: 'The five lamps',

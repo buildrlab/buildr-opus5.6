@@ -149,7 +149,7 @@ const HINTS: Record<Hint, (d: Device) => string> = {
   launch: (d) => `Run off the edge and press ${KEY.jump[d]} in the air`,
   chimes: () => 'Four stones glow, one after another. Ring them in the same order.',
   gather: () => 'Turn the great lens to each light, and hold it there',
-  gap: (d) => KEY.whistle[d],
+  gap: (d) => `${KEY.whistle[d]} Whistle`,
   stay: (d) => `The island is yours. ${KEY.whistle[d]} Whistle, and Bosun will lead you to a page of the watch book.`,
   ride: (d) => d === 'touch'
     ? `Push the stick right out to gallop. ${KEY.jump[d]} jumps. Use the prompt to climb down.`
