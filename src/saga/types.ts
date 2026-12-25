@@ -63,13 +63,16 @@ export type Step =
   | { do: 'search'; at: SagaPlace; goal: string; finds: { /** Where, too, for the four in the field and the keel. */ clue?: ClueId; /** In the cell, where there is no clue. */ spot?: 'wall' | 'bunk' | 'window' | 'door'; act: string; lines: StoryLine[] }[]; /** Once she has the last of them. */ done?: StoryLine[] }
   /** Across a table from the sergeant. Each answer weighs on her, 0 (straight) to 3 (a lie, and he knows it). */
   | { do: 'question'; opening: StoryLine[]; asks: { lines: StoryLine[]; replies: (Reply & { weight: 0 | 1 | 2 | 3 })[]; clue?: ClueId }[]; /** What he says at the end, by how it went. */ straight: StoryLine[]; crooked: StoryLine[]; /** Those who come in to say it was them, in order. `who` is whoever speaks. */ confess: { who: PersonId; lines: StoryLine[] }[]; last: StoryLine[] }
+  /** She goes after somebody with a lantern, up the hill at night, without being seen. `lines` are hers, spread along the way, `looks` is what she thinks each time he stops and turns,
+   *  `near` is for when she is too close, and `lost` for when his light goes out at the end of it. It can't be failed: he covers his light and waits until he hears nothing. */
+  | { do: 'follow'; to: string; goal: string; how: string; lines: StoryLine[]; looks: StoryLine[][]; near: StoryLine[]; lost: StoryLine[] }
   /** Over the island in the dark with the guards after her: see src/chase. */
   | { do: 'chase'; to: SagaPlace; goal: string; how: string; /** Said when they get her, one lot at a time, before she slips them again. */ caught: StoryLine[][]; good: StoryLine[]; poor: StoryLine[]; /** 0 the first time, 1 once they are stirred up. */ heat: 0 | 1 }
   /** Ingrid's recorder: she winds through the night and stops it where something is wrong. */
   | { do: 'tape'; goal: string; how: string; /** Stopped at the wrong place. */ wrong: StoryLine[]; right: StoryLine[]; clue: ClueId }
   /** Who, and then how she knows. */
   | { do: 'accuse'; to: AnyId; goal: string; opening: StoryLine[]; ask: string; suspects: Suspect[]; right: AnyId; named: StoryLine[]; claims: Claim[]; confess: StoryLine[] }
-  | { do: 'scene'; id: 'boat' | 'gale' | 'dawn' | 'bignight' | 'cell' | 'out' | 'taken' | 'slieveleague' | 'glengesh' | 'maghera' | 'fog' | 'adrift' | 'crew' };
+  | { do: 'scene'; id: 'boat' | 'gale' | 'dawn' | 'bignight' | 'cell' | 'out' | 'taken' | 'slieveleague' | 'glengesh' | 'maghera' | 'fog' | 'roof' | 'adrift' | 'crew' };
 
 export interface Chapter {
   id: string;

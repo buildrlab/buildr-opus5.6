@@ -18,7 +18,7 @@ import type { Mood, StoryLine } from '../core/types';
 import type { Chapter, If, Reply } from '../saga/types';
 import { field, run } from './case';
 
-export { adrift, crew, fog } from './perils';
+export { adrift, crew, fog, roof } from './perils';
 
 const line = (text: string, who?: string): StoryLine => ({ text, hold: Math.round((1.7 + text.length * 0.052) * 10) / 10, ...(who ? { who } : {}) });
 /** What is on their face from here on, until they think of something else. */
@@ -176,6 +176,13 @@ export const chapters: Chapter[] = [
         ],
       },
       { do: 'go', to: 'bench', goal: 'Your fire is lit. Look back at it from the bench', act: 'Look back', lines: say('The door did stick. I lifted it, and it let me in.', 'Two chimneys now.', "It doesn't look like much. It looks like twice as much.") },
+      { do: 'scene', id: 'roof' },
+      {
+        do: 'follow', to: 'farfield', goal: 'Follow the light, and don’t be seen', how: 'Keep well back. When he stops, get down.',
+        lines: say('He knows every stone of this road.', 'Nobody goes home this way. There are no houses.', 'Whoever he is, he is not young.', 'That is the far side of the hill.'),
+        looks: [say('He heard something.'), say('Lie down, Bosun.'), say('He is looking straight at me.')],
+        near: say('I could hear him breathing.'), lost: say('The light went out at the wall, and there was nobody.'),
+      },
     ],
   },
   {

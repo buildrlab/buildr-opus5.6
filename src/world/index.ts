@@ -120,6 +120,8 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   // what the murder needs, on ground that nothing else has a use for
   const plots = findPlots(island, places.colliders, week.others(beds)), friel = new Friel(ctx, island, week, places.material, places.colliders, places, plots, tex), hold = new Hold(ctx, island, week, places.colliders, plots);
   Object.assign(sites, { farField: friel.farField, keel: friel.keel, lockup: hold.site });
+  const blue = places.spots.steps[1];
+  if (blue) sites.una = { position: new THREE.Vector3(blue.x, blue.y, blue.z), yaw: blue.yaw };
   if (plots.far) wilds.clear(plots.far, 12.4, 10); if (plots.lockup) wilds.clear(plots.lockup, 6, 4.6);
   week.show();
   let cover: Cover | null = null;

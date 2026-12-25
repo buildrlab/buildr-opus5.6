@@ -18,6 +18,7 @@ import { PREMISE } from './saga/houses';
 import { Saga } from './saga';
 import { TideRace } from './adrift';
 import { Chase } from './chase';
+import { Follow } from './follow';
 import { clues } from './story/case';
 import { adrift as adriftWords, chapters, forms, formsEnd, formsTitle, leaving, staying } from './story/saga';
 import { ColliderIndex } from './core/colliders';
@@ -282,7 +283,9 @@ async function start(): Promise<void> {
     place: (at, yaw) => game.stage.place(at, yaw), enable: (on) => (game.player.enabled = on),
   });
   game.guide = chase.guide;
-  const saga = new Saga(ctx, { game, ui, life, world, state, camera: rig, colliders, input, chase, click: () => events.emit('ui:click', {}), met: (id) => folk.met(id), view: () => (draw(0), canvas) }, chapters, { staying, leaving, list: { title: formsTitle, rows: forms, end: formsEnd } }, clues);
+  const follow = new Follow(ctx, { world, life, state, input, colliders, parent: ui.root, free: () => !state.cinematic && !game.playing, speaking: () => ui.speaking });
+  scene.add(follow.object);
+  const saga = new Saga(ctx, { game, ui, life, world, state, camera: rig, colliders, input, chase, follow, click: () => events.emit('ui:click', {}), met: (id) => folk.met(id), view: () => (draw(0), canvas) }, chapters, { staying, leaving, list: { title: formsTitle, rows: forms, end: formsEnd } }, clues);
 
 
   game.dogTaken = () => folk.busy || finds.atWork || life.toy?.state === 'mouth';
@@ -439,6 +442,7 @@ async function start(): Promise<void> {
   const step = (dt: number) => {
     input.update(dt);
     chase.update(dt);
+    follow.update(dt);
     game.update(dt);
     folk.update(dt);
     saga.update();
@@ -455,6 +459,7 @@ async function start(): Promise<void> {
     life.update(dt * (state.slow ?? 1), state);
     audio.update(dt, state);
     chase.draw(dt);
+    follow.draw(dt);
     ui.update(dt);
   };
 
@@ -943,7 +948,7 @@ async function start(): Promise<void> {
   setTimeout(() => boot.remove(), 1400);
 
   const tools = {
-    THREE, ctx, chase, saga, state, world, life, audio, game, rig, post, input, ui, step, draw, frame, album, folk, finds, renderer,
+    THREE, ctx, chase, follow, saga, state, world, life, audio, game, rig, post, input, ui, step, draw, frame, album, folk, finds, renderer,
     stop: () => (looping = false),
   };
   (window as unknown as { __sk: typeof tools }).__sk = tools;

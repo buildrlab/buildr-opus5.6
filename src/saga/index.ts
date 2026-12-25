@@ -12,7 +12,8 @@ import type { Game } from '../game/game';
 import { guests, people, type AnyId, type PersonId } from '../story/people';
 import type { Ui } from '../ui/ui';
 import { creepie } from '../life/people/things';
-import { crew, type Seat } from '../story/perils';
+import type { Follow } from '../follow';
+import { crew, roof, type Seat } from '../story/perils';
 import { answers } from './answers';
 import { belief, casebook, closed, notebook, recorder, slip } from './casework';
 import { frontPage } from './paper';
@@ -85,6 +86,8 @@ export interface SagaDeps {
   met(id: PersonId): void;
   /** Over the island in the dark, with the guards after her. */
   chase?: Chase;
+  /** After somebody with a lantern. */
+  follow?: Follow;
   /** Draws what the camera sees now, and hands over the picture. */
   view(): HTMLCanvasElement;
 }
@@ -109,6 +112,9 @@ function copy(view: HTMLCanvasElement): HTMLCanvasElement {
   c.getContext('2d')!.drawImage(view, 0, 0);
   return c;
 }
+/** The dead of night, and how far up the road he is by the time she is out. */
+const LATE = 0.955;
+const AHEAD = 24;
 const read = (l: StoryLine) => l.hold ?? 1.7 + l.text.length * 0.052;
 
 /** Plays the week, day by day, from src/story/saga.ts. */
@@ -421,6 +427,7 @@ export class Saga {
       this.save();
       // Across a day the light moves on a little with everything she does.
       yield* this.play(c.steps[this.kept.step], c);
+      this.easeFaces();
       if (!c.steps.some((s) => s.do === 'gather' && s.hour !== undefined)) game.weather.day = Math.min(Math.max(game.weather.day, c.hour + (this.kept.step / c.steps.length) * 0.1), 1);
     }
     game.task = null;
@@ -524,6 +531,7 @@ export class Saga {
       case 'search': return yield* this.search(step);
       case 'question': return yield* this.question(step);
       case 'chase': return yield* this.chase(step);
+      case 'follow': return yield* this.follow(step);
       case 'tape': return yield* this.tape(step);
       case 'accuse': return yield* this.accuse(step);
     }
@@ -896,6 +904,14 @@ export class Saga {
   }
 
   /** One line at a time, for as long as it takes to read or until she has read it. */
+  /** Whoever has something on their face from what was said, and all of it gone again. */
+  private moved = new Set<string>();
+  private easeFaces(): void {
+    const { life } = this.deps;
+    for (const who of this.moved) who === HER ? life.feel?.('calm') : life.people?.feel?.(who as AnyId, 'calm');
+    this.moved.clear();
+  }
+
   private *speak(who: AnyId, lines: StoryLine[]): Scene {
     const { ui, input, life } = this.deps;
     for (const l of lines) {
@@ -906,7 +922,10 @@ export class Saga {
       if (!hers) this.voice = id;
       const hold = Math.max(2, read(l));
       ui.say([{ ...l, hold, who: hers ? HER : l.who ?? called(who) }]);
-      if (l.mood) hers ? life.feel?.(l.mood) : life.people!.feel?.(id, l.mood);
+      if (l.mood) {
+        hers ? life.feel?.(l.mood) : life.people!.feel?.(id, l.mood);
+        this.moved.add(hers ? HER : id);
+      }
       if (!hers) {
         life.people!.speak(id, hold - 0.4);
         this.ctx.events.emit('folk:say', { who: id, text: l.text, position: (this.body(id) ?? this.body(who) ?? this.deps.state.player).position });
@@ -1559,6 +1578,130 @@ export class Saga {
     yield () => !ui.speaking;
   }
 
+  /** Monday night, in the house with the blue door: somebody overhead, and then a light going off up the road. */
+  private *roof(): Scene {
+    const { game, life, world, follow, colliders, state } = this.deps;
+    const { events } = this.ctx;
+    const { stage } = game;
+    const { una } = world.sites;
+    const to = game.spot('farfield');
+    if (!una || !follow || !to) return;
+    stage.cinematic(true);
+    yield* stage.fade(1, 1.2);
+    game.openDay(LATE, 0);
+    life.people?.hide?.(true);
+    state.hiding = true;
+    const { position: step, yaw } = una;
+    const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+    stage.place(step.clone(), yaw);
+    life.placeDog(new THREE.Vector3(step.x + c * 0.9, step.y, step.z - s * 0.9), yaw);
+    // On the ridge of the thatch, where the ropes cross.
+    const top = new THREE.Vector3(step.x - s * 4.1 + c * 1.7, 0, step.z - c * 4.1 - s * 1.7);
+    top.y = Math.max(colliders.roofAt(top.x, top.z), step.y + 3.4);
+    follow.plan(step, to);
+    follow.perch(top, yaw + 1.1);
+    events.emit('peril:beat', { id: 'roof', beat: 'start' });
+    yield 0.8;
+    yield* this.speak('nora', roof.start.map((l) => ({ ...l, who: HER })));
+    stage.camera.play((t, position, target) => {
+      // From across the yard, with the sky behind whoever is up there.
+      const near = 11.5 - Math.min(t, 9) * 0.22;
+      position.set(step.x + s * near + c * 4.4, 0, step.z + c * near - s * 4.4);
+      position.y = world.heightAt(position.x, position.z) + 1.1;
+      target.set(step.x - s * 2, step.y + 2.7, step.z - c * 2);
+      return innerWidth < innerHeight ? 58 : 40;
+    });
+    events.emit('peril:beat', { id: 'roof', beat: 'step', position: top });
+    yield* stage.fade(0, 1);
+    yield* this.speak('nora', roof.step.map((l) => ({ ...l, who: HER })));
+    yield 0.8;
+    yield* stage.fade(1, 0.5);
+    // Out past whatever wall is in the way.
+    follow.start(follow.inSight(step, AHEAD));
+    events.emit('peril:beat', { id: 'roof', beat: 'light' });
+    stage.camera.play((t, position, target) => {
+      // Over her shoulder, up the road after him.
+      const him = follow.target;
+      const a = Math.atan2(him.x - step.x, him.z - step.z);
+      const side = 0.75;
+      position.set(step.x - Math.sin(a) * 1.9 + Math.cos(a) * side, step.y + 1.75, step.z - Math.cos(a) * 1.9 - Math.sin(a) * side);
+      if (colliders.blocks(position.x, position.y, position.z, 0.2)) position.set(step.x + Math.cos(a) * side + s * 0.6, step.y + 1.7, step.z - Math.sin(a) * side + c * 0.6);
+      target.set(him.x, him.y + 0.9, him.z);
+      return 34 - Math.min(t, 8) * 0.8;
+    });
+    yield* stage.fade(0, 0.7);
+    yield* this.speak('nora', roof.light.map((l) => ({ ...l, who: HER })));
+    events.emit('peril:beat', { id: 'roof', beat: 'away' });
+    yield* this.speak('nora', roof.away.map((l) => ({ ...l, who: HER })));
+    yield* stage.fade(1, 0.5);
+    follow.stop();
+  }
+
+  /** Up the hill after the lantern. If it is a long way she is set down for the last of it further on. */
+  private *follow(step: Extract<Step, { do: 'follow' }>): Scene {
+    const { game, life, world, follow, ui, state } = this.deps;
+    const { stage } = game;
+    const { una } = world.sites;
+    const to = game.spot(step.to);
+    if (!una || !follow || !to) return;
+    stage.cinematic(true);
+    if (stage.dark < 1) yield* stage.fade(1, 0.8);
+    if (Math.abs(game.weather.day - LATE) > 0.05) game.openDay(LATE, 0);
+    life.people?.hide?.(true);
+    const length = follow.plan(una.position, to);
+    // The first of it out of the village, and the last of it to the wall.
+    const legs = length > 330 ? [[0, 95], [length - 190, length]] : [[0, length]];
+    const whole = legs.reduce((sum, [a, b]) => sum + b - a, 0);
+    let walked = 0;
+    let told = 0;
+    let turns = 0;
+    let warned = false;
+    const at = new THREE.Vector3();
+    game.task = { text: step.goal, at: () => follow.target };
+    try {
+      for (const [from, end] of legs) {
+        const yaw = follow.point(from, at);
+        stage.place(from ? at.clone() : una.position.clone(), yaw);
+        life.placeDog(at.set(at.x + Math.cos(yaw), 0, at.z - Math.sin(yaw)).setY(world.heightAt(at.x, at.z)), yaw);
+        follow.start(from + AHEAD);
+        stage.camera.release(0);
+        stage.camera.behindPlayer();
+        stage.cinematic(false);
+        yield* stage.fade(0, 1);
+        if (!from) ui.say([{ text: step.how, hold: read({ text: step.how }) + 0.5 }]);
+        yield () => {
+          game.goal = follow.target;
+          const done = (walked + follow.along - from) / whole;
+          if (follow.turns > turns) {
+            const said = step.looks[Math.min(turns++, step.looks.length - 1)];
+            if (said) ui.say(said);
+          } else if (follow.near && !warned && !ui.speaking) {
+            warned = true;
+            ui.say(step.near);
+          } else if (told < step.lines.length && done > (told + 0.6) / (step.lines.length + 0.4) && follow.calm && !ui.speaking) ui.say([step.lines[told++]]);
+          return follow.state === 'there' || (end < length && follow.along >= end && follow.calm);
+        };
+        walked += end - from;
+        game.goal = null;
+        stage.cinematic(true);
+        if (end < length) {
+          yield* stage.fade(1, 0.9);
+          follow.stop();
+        }
+      }
+      yield 0.6;
+      yield* this.speak('nora', step.lost.map((l) => ({ ...l, who: HER })));
+      yield* stage.fade(1, 1.4);
+    } finally {
+      follow.stop();
+      game.task = null;
+      game.goal = null;
+      state.hiding = false;
+      life.people?.hide?.(false);
+    }
+    this.kept.marks.push(`lantern:${follow.seen ? 'seen' : 'clean'}`);
+  }
+
   private *tape(step: Extract<Step, { do: 'tape' }>): Scene {
     const { game, ui, input } = this.deps;
     const { stage } = game;
@@ -1866,6 +2009,7 @@ export class Saga {
     }
     if (id === 'adrift') yield* this.ordeal(0.845);
     if (id === 'crew') yield* this.crew();
+    if (id === 'roof') yield* this.roof();
     if (id === 'cell' || id === 'out') yield* this.cell(id === 'out');
     if (id === 'dawn') yield* game.tombDawn();
     if (id === 'bignight') yield* this.bigNight();

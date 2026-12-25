@@ -203,6 +203,7 @@ export class TideRace implements Sport {
     const { life, say } = this.deps;
     say([{ ...l, hold }]);
     const id = l.who ? WHO[l.who] : undefined;
+    if (l.mood) id ? life.people?.feel?.(id, l.mood) : life.feel?.(l.mood);
     if (!id) return void life.say?.(l.text);
     life.people?.speak(id, hold - 0.3);
     const body = [...(life.people?.list ?? []), ...(life.people?.guests ?? [])].find((p) => p.id === id);
@@ -855,6 +856,8 @@ export class TideRace implements Sport {
   update(): void {}
 
   stop(): void {
+    this.deps.life.feel?.('calm');
+    for (const id of ['sorcha', 'manus', 'nora'] as const) this.deps.life.people?.feel?.(id, 'calm');
     if (!this.active) return;
     this.active = false;
     this.director.stopAll();

@@ -262,8 +262,8 @@ export interface GameEvents {
   'case:turn': { to: 'found' | 'taken' | 'confess' | 'cell' | 'out' | 'dawn' | 'proof' | 'wrong' | 'over' };
   /** The fog on Tuesday, the tide race on Wednesday and the seats in the boat on Saturday, as each part of them happens. The words are in src/story/perils.ts. */
   'peril:beat': {
-    id: 'fog' | 'adrift' | 'crew';
-    beat: 'start' | 'whistle' | 'call' | 'edge' | 'found' | 'home' | 'out' | 'turn' | 'oar' | 'wave' | 'slip' | 'bail' | 'light' | 'throw' | 'tow' | 'seat' | 'empty' | 'away';
+    id: 'fog' | 'adrift' | 'crew' | 'roof';
+    beat: 'start' | 'whistle' | 'call' | 'edge' | 'found' | 'home' | 'out' | 'turn' | 'oar' | 'wave' | 'slip' | 'step' | 'covered' | 'bail' | 'light' | 'throw' | 'tow' | 'seat' | 'empty' | 'away';
     /** Where a whistle is. */
     position?: THREE.Vector3;
   };
@@ -466,6 +466,8 @@ export interface Sites {
   /** The old coastguard lock-up near the pier: outside its door, `yaw` in to it. `cell` is where she stands inside, with the door shut; `table` the middle of the table in the outer room,
    *  she sits on the side at `yaw`. The spots inside are where she has to stand. */
   lockup?: Spot & { cell: Spot; door: THREE.Vector3; window: THREE.Vector3; /** Outside the window, where somebody can stand and be seen from the cell. */ under: Spot; wall: THREE.Vector3; bunk: THREE.Vector3; table: Spot };
+  /** The blue door in the village: the house that was Una's. The spot is on its step, facing out. */
+  una?: Spot;
   /** On open strand, above the weed: the mark of Condy's keel, and `yaw` out to sea. 60 m or more from the pier. */
   keel?: Spot;
 }
