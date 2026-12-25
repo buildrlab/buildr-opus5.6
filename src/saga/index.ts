@@ -16,13 +16,14 @@ import { creepie } from '../life/people/things';
 import { Hud } from '../chase/hud';
 import type { Follow } from '../follow';
 import { crew, roof, strand as shore, type Seat } from '../story/perils';
+import { shutIn } from '../story/case';
 import type { Strand } from '../strand';
 import { answers } from './answers';
 import { belief, casebook, closed, notebook, recorder, slip } from './casework';
 import { frontPage } from './paper';
 import { soFar } from '../story/sofar';
 import { keep } from '../game/postcard';
-import { CASE_OPENING, homes, HOUSES, OPENING, row, wonOn } from './houses';
+import { CASE_OPENING, CROSSING, homes, HOUSES, OPENING, row, wonOn } from './houses';
 import './saga.css';
 import type { Chapter, Clue, ClueId, If, Step } from './types';
 
@@ -253,15 +254,16 @@ export class Saga {
   }
 
   /** On a dark screen, before anything: who she is, what is being asked, and what she can do about it. */
-  private *opening(lines = OPENING, houses = true): Scene {
+  private *opening(lines = OPENING, houses = true, seen?: (n: number) => Scene): Scene {
     const { game, ui, input } = this.deps;
     const words = document.createElement('div');
-    words.className = 'premise';
+    words.className = seen ? 'premise over' : 'premise';
     words.innerHTML = `${houses ? row(0) : ''}<p></p>`;
     ui.root.append(words);
     const p = words.querySelector('p')!;
     yield 0.4;
-    for (const text of lines) {
+    for (const [n, text] of lines.entries()) {
+      if (seen) yield* seen(n);
       p.textContent = text;
       words.classList.add('on');
       input.clear();
@@ -277,6 +279,86 @@ export class Saga {
     }
     words.remove();
     input.clear();
+  }
+
+  /**
+   * The same words over the island itself, in the evening: from out at sea, then along its houses, then at the door that is hers.
+   * For the murder by itself: the houses, the far field from the air, and the foot of the wall where he will be lying.
+   */
+  private *overIsland(lines = OPENING): Scene {
+    const { game, world, ui, state } = this.deps;
+    const { stage } = game;
+    const { una, landing } = world.sites;
+    const pier = game.spot('pier') ?? landing.position;
+    const homes = (world.object?.userData.ruins as { kind: string; position: { x: number; z: number }; yaw: number }[] | undefined)?.find((r) => r.kind === 'village');
+    const field = lines === CASE_OPENING ? world.sites.farField : undefined;
+    if ((world.where ?? 'island') !== 'island' || !una || !homes) return yield* this.opening(lines, !this.alone);
+    game.openDay(field ? 0.735 : 0.755, 0);
+    // As they left it: lived in, and with no smoke yet from the one that is hers.
+    this.dress();
+    world.leave?.('week', true);
+    world.look?.(field ? 'ember' : 'gold', 0);
+    ui.quiet(true);
+    const out = this.seaward(pier);
+    const [ox, oz] = [Math.sin(out), Math.cos(out)];
+    const wide = innerWidth < innerHeight ? 1.3 : 1;
+    const above = (p: THREE.Vector3, up: number) => (p.y = Math.max(world.heightAt(p.x, p.z), state.tide) + up);
+    const heart = new THREE.Vector3(homes.position.x, 0, homes.position.z);
+    heart.y = world.heightAt(heart.x, heart.z);
+    const shots: ((t: number, position: THREE.Vector3, target: THREE.Vector3) => number)[] = [
+      (t, position, target) => {
+        position.set(pier.x + ox * (190 - t * 4), 0, pier.z + oz * (190 - t * 4));
+        above(position, 9);
+        target.copy(heart).setY(heart.y + 22);
+        return 50 * wide;
+      },
+      (t, position, target) => {
+        const a = homes.yaw + 0.5 - t * 0.03;
+        position.set(heart.x + Math.sin(a) * 31, 0, heart.z + Math.cos(a) * 31);
+        position.y = Math.max(world.heightAt(position.x, position.z), heart.y) + 5;
+        target.copy(heart).setY(heart.y + 0.6);
+        return 42 * wide;
+      },
+      (t, position, target) => {
+        const far = 8.5 - 4.2 * smooth(clamp(t / 11));
+        const a = una.yaw + 0.26 - t * 0.012;
+        position.set(una.position.x + Math.sin(a) * far, 0, una.position.z + Math.cos(a) * far);
+        position.y = Math.max(una.position.y, world.heightAt(position.x, position.z)) + 1.55;
+        target.copy(una.position).setY(una.position.y + 1.45);
+        return 40 * wide;
+      },
+    ];
+    if (field) {
+      const { body, position: gate, yaw } = field;
+      shots.shift();
+      shots.splice(1, 1, (t, position, target) => {
+        const a = yaw + 2.5 + t * 0.03;
+        position.set(body.x + Math.sin(a) * 38, 0, body.z + Math.cos(a) * 38);
+        position.y = Math.max(world.heightAt(position.x, position.z), body.y) + 15;
+        target.copy(gate).lerp(body, 0.5).setY(body.y);
+        return 44 * wide;
+      }, (t, position, target) => {
+        position.lerpVectors(gate, body, 0.3 + 0.42 * smooth(clamp(t / 11)));
+        position.y = world.heightAt(position.x, position.z) + 1.3;
+        target.copy(body).setY(body.y + 0.35);
+        return 38 * wide;
+      });
+    }
+    yield 0.6;
+    this.lit.set(una.position.x + Math.sin(una.yaw - 0.35) * 1.05, una.position.y + 1.75, una.position.z + Math.cos(una.yaw - 0.35) * 1.05);
+    const light = (on: boolean) => (this.lamplit = this.byFire = on);
+    yield* this.opening(lines, false, function* (n) {
+      if (n) yield* stage.fade(1, 0.35);
+      // As if by a lantern: enough to see the county's notice by, on the boards.
+      light(n === 2 && !field);
+      stage.camera.play(shots[n]);
+      yield 0.2;
+      yield* stage.fade(0, n ? 0.6 : 1.4);
+    });
+    yield* stage.fade(1, 0.7);
+    light(false);
+    stage.camera.release(0);
+    ui.quiet(false);
   }
 
   /** For the pause menu, while the week is under way. */
@@ -462,9 +544,11 @@ export class Saga {
     game.task = null;
     stage.cinematic(true);
     yield* stage.fade(1, 1);
-    if (this.alone && this.kept.day === 0 && this.kept.step === 0) yield* this.opening(CASE_OPENING, false);
+    if (this.alone && this.kept.day === 0 && this.kept.step === 0) yield* this.overIsland(CASE_OPENING);
     // Every day but the first is on the island. What is under way on the mainland goes on there.
-    yield* this.deps.game.travel(c.id === 'road' ? 'mainland' : 'island', c.id === 'road' && this.kept.step === 0 ? this.opening() : undefined);
+    const first = c.id === 'road' && this.kept.step === 0;
+    if (first) yield* this.overIsland();
+    yield* this.deps.game.travel(c.id === 'road' ? 'mainland' : 'island', first ? this.opening(CROSSING) : undefined);
     game.openDay(c.hour, c.storm ?? 0);
     this.deps.world.look?.(this.skyAt(c, this.kept.step), 0);
     this.dress();
@@ -507,8 +591,8 @@ export class Saga {
       for (const s of before) if (s.do === 'gather') this.gather(s, true);
     }
     else if (!opens) {
-      const first = this.kept.step === 0 ? c.steps.find((s) => s.do !== 'gather') : undefined;
-      if (first?.do === 'talk') yield* this.meanwhile(first.to);
+      const start = this.kept.step === 0 ? c.steps.find((s) => s.do !== 'gather') : undefined;
+      if (start?.do === 'talk') yield* this.meanwhile(start.to);
       this.pickUp(c);
       stage.camera.release(0);
       stage.camera.behindPlayer();
@@ -905,19 +989,22 @@ export class Saga {
     gap.y = world.heightAt(gap.x, gap.z) + 1.6;
     const him = field.body.clone();
     him.y += 0.3;
+    // On from the gap, to where there is no mistaking what it is.
+    const near2 = gap.clone().lerp(him, clamp(1 - 4.2 / gap.distanceTo(him)));
+    near2.y = world.heightAt(near2.x, near2.z) + 1.6;
     let past = 0;
-    let since: number | null = null;
+    let on = 0;
     stage.cinematic(true);
     yield* stage.fade(1, 0.35);
     const lens = () => (innerWidth < innerHeight ? 1.4 : 1);
     stage.camera.play((t, position, target) => {
       position.lerpVectors(near, gap, past);
       position.addScaledVector(out, 0.55 * Math.sin(past * Math.PI) - (past ? 0 : Math.min(t, 6) * 0.012));
+      if (on) position.lerp(near2, on);
       target.lerpVectors(at, him, smooth(clamp(past * 1.25)));
-      if (past === 1) since ??= t;
       // From the knot to him, and the lens goes with it.
       stage.camera.sharp = position.distanceTo(target);
-      return (30 + 10 * past - 16 * smooth(clamp((t - (since ?? t)) / 16))) * lens();
+      return (30 + 10 * past - 6 * on) * lens();
     });
     // He got there first.
     if (state.dog.position.distanceTo(field.body) > 3) {
@@ -930,13 +1017,54 @@ export class Saga {
     ui.say(lines.slice(0, 1));
     yield () => !ui.speaking;
     yield 0.5;
-    yield* tween(3.4, clock, (k) => (past = smooth(k)));
-    ui.say(lines.slice(1));
+    yield* tween(2.6, clock, (k) => (past = smooth(k)));
+    ui.say(lines.slice(1, 2));
+    yield* tween(5, clock, (k) => (on = smooth(k)));
     yield () => !ui.speaking;
+    yield 0.3;
+    // Down beside him, on the open side, with Bosun at his shoulder.
+    yield* stage.fade(1, 0.3);
+    const [hx, hz] = [Math.sin(field.lie), Math.cos(field.lie)];
+    // `off` is out from him on the side that is not the wall.
+    const shut = (side: number) => [0.9, 1.3, 1.8].filter((d) => this.deps.colliders.blocks(field.body.x - hz * d * side, field.body.y + 0.6, field.body.z + hx * d * side, 0.3)).length;
+    const side = shut(1) > shut(-1) ? -1 : 1;
+    const by = (up: number, off: number, high: number) => {
+      const spot = new THREE.Vector3(field.body.x + hx * up - hz * off * side, 0, field.body.z + hz * up + hx * off * side);
+      return spot.setY(world.heightAt(spot.x, spot.z) + high);
+    };
+    const knees = by(-0.45, 0.86, 0);
+    stage.place(knees, Math.atan2(field.body.x + hx * 0.35 - knees.x, field.body.z + hz * 0.35 - knees.z));
+    state.player.gesture = 'kneel';
+    const face = by(-0.26, 0.66, 0.98);
+    const coat = by(0.3, 0.02, 0.2);
+    // Over him, to the two of them; then what she is looking at; then only her.
+    const shots: [THREE.Vector3, THREE.Vector3, number][] = [
+      [by(1.8, 0.6, 1), by(-0.2, 0.5, 0.58), 42],
+      [by(-0.05, 1.3, 1.45), coat, 34],
+      [by(0.85, 0.3, 0.85), face, 27],
+    ];
+    let [from, to, wide] = shots[0];
+    let gone = 0;
+    stage.camera.play((_t, position, target) => {
+      position.copy(from).lerp(to, 0.012 * Math.min((gone += clock.dt), 9));
+      target.copy(to);
+      stage.camera.sharp = position.distanceTo(to);
+      return wide * lens();
+    });
+    yield 0.3;
+    yield* stage.fade(0, 0.45);
+    for (const [n, line] of lines.slice(2).entries()) {
+      if (n && shots[n]) {
+        [from, to, wide] = shots[n];
+        gone = 0;
+      }
+      yield 0.5;
+      ui.say([line]);
+      yield () => !ui.speaking;
+      yield 0.4;
+    }
     yield 0.6;
-    // She is standing in the gap herself by now.
-    const p = state.player.position;
-    if (Math.hypot(p.x - gap.x, p.z - gap.z) > 2.5) stage.place(gap.clone().setY(world.heightAt(gap.x, gap.z)), Math.atan2(him.x - gap.x, him.z - gap.z));
+    state.player.gesture = 'none';
     stage.camera.behindPlayer();
     stage.camera.release(1.4);
     stage.cinematic(false);
@@ -1231,7 +1359,8 @@ export class Saga {
       position.set(far.x + Math.sin(a) * off, far.y + 0.04, far.z + Math.cos(a) * off);
       if (!state.lockup) position.y = Math.max(position.y, world.heightAt(position.x, position.z) + 0.5);
       target.copy(far);
-      target.y -= this.raised ? 0.27 : 0.1;
+      // Above a list of things to choose from, but with the top of the head still in.
+      target.y -= this.raised ? 0.13 + 0.14 * narrow : 0.1;
       this.deps.camera.sharp = position.distanceTo(far);
       this.glow.copy(far).add(v.set(Math.sin(yaw - 0.5) * 0.9, 0.45, Math.cos(yaw - 0.5) * 0.9));
       this.byFire = !!fire;
@@ -1689,6 +1818,24 @@ export class Saga {
       life.people?.gather?.([]);
       this.due.clear();
       this.ctx.events.emit('case:turn', { to: 'cell' });
+      // From the window, by what light it lets in: her, and the shut door.
+      const { cell, window } = lockup;
+      const [fx, fz] = [Math.sin(cell.yaw), Math.cos(cell.yaw)];
+      const eye = new THREE.Vector3(window.x - fz * 0.42, cell.position.y + 1.36, window.z + fx * 0.42);
+      const head = cell.position.clone().setY(cell.position.y + 1.46);
+      const wide = innerWidth < innerHeight ? 1.35 : 1;
+      stage.camera.play((t, position, target) => {
+        position.copy(eye).lerp(head, 0.016 * Math.min(t, 14));
+        target.copy(head);
+        stage.camera.sharp = position.distanceTo(head);
+        return 44 * wide;
+      });
+      yield 1.7;
+      yield* stage.fade(0, 2.2);
+      this.deps.ui.say(shutIn);
+      yield () => !this.deps.ui.speaking;
+      yield 0.4;
+      yield* stage.fade(1, 0.3);
     }
     stage.camera.release(0);
     stage.camera.behindPlayer();
@@ -2169,10 +2316,33 @@ export class Saga {
     for (let named = false; !named;) {
       const left = step.suspects.filter((s) => !tried.has(s.id));
       this.speaker = 'her';
-      ui.say([{ who: HER, text: step.ask, hold: 60 }]);
+      ui.say([{ who: HER, text: step.ask, hold: 600 }]);
       ui.root.classList.add('answering');
-      const answer = answers(ui.root, input, left.map((s) => s.name), () => this.deps.click());
-      yield () => answer() !== null;
+      let at = -1;
+      let stay = 1.8;
+      // From face to face while she makes up her mind, and to whoever the player is thinking of.
+      const face = (i: number) => {
+        at = i;
+        this.speaker = 'them';
+        this.voice = left[i].id;
+        this.tight = 0.4;
+        this.closer = 1;
+        ui.root.querySelectorAll('.answers button').forEach((b, k) => b.classList.toggle('looked', k === i));
+      };
+      const answer = answers(ui.root, input, left.map((s) => s.name), () => this.deps.click(), (i) => {
+        if (i !== at) face(i);
+        stay = 5;
+      });
+      this.raised = true;
+      yield () => {
+        if (answer() !== null) return true;
+        if ((stay -= game.clock.dt) <= 0) {
+          face((at + 1) % left.length);
+          stay = 2.8;
+        }
+        return false;
+      };
+      this.raised = false;
       ui.root.classList.remove('answering');
       const who = left[answer()!];
       named = who.id === step.right;
@@ -2197,7 +2367,7 @@ export class Saga {
         ui.say([{ ...last, who: last.who ?? called(step.right), hold: 90 }]);
         ui.root.classList.add('answering');
         this.raised = true;
-        const page = notebook(ui.root, input, 'What do you put in front of him?', this.pages.filter((c) => !spent.has(c.id)), () => this.deps.click());
+        const page = notebook(ui.root, input, claim.lie, this.pages.filter((c) => !spent.has(c.id)), () => this.deps.click());
         yield () => page() !== null;
         ui.root.classList.remove('answering');
         this.raised = false;
@@ -2401,15 +2571,22 @@ export class Saga {
         // From whichever side has nothing standing between.
         const round = (p: THREE.Vector3, far: number, turn: number) =>
           p.set(nora.x + Math.sin(out + turn) * far, nora.y + 1.7, nora.z + Math.cos(out + turn) * far);
-        const turn = this.clearTurn(nora, out, 11, [-0.7, 0.7, -1, 1, -0.4, 0.4, -1.4, 1.4]);
+        const turn = this.clearTurn(nora, out, 9.5, [-0.7, 0.7, -1, 1, -0.4, 0.4, -1.4, 1.4]);
+        // It is the sea she is watching. A little light off it, or she is only a shape.
+        const apart: AnyId[] = ['colm', 'packie', 'ingrid'];
+        this.bring([{ id: 'nora', at: nora.clone(), yaw: out, pose: 'stand' }, ...apart.map((who) => ({ id: who, at: nora.clone(), yaw: 0, pose: 'away' as const }))]);
+        this.lit.set(nora.x + ox * 1.5, nora.y + 1.8, nora.z + oz * 1.5);
+        this.lamplit = true;
         this.ctx.events.emit('saga:shot', { of: 'nora' });
         stage.camera.play((t, position, target) => {
-          round(position, 11 - t * 0.55, turn - t * 0.02);
+          // All the way in to her face.
+          round(position, 9.5 - 6.6 * smooth(clamp(t / 6.5)), turn - t * 0.02);
           target.set(nora.x, nora.y + 1.45, nora.z);
           return 34 - t * 0.8;
         });
         yield 6;
         yield* stage.fade(1, 0.5);
+        this.lamplit = false;
         this.ctx.events.emit('saga:shot', { of: 'over' });
         stage.camera.release(0);
         stage.camera.behindPlayer();
@@ -2713,10 +2890,14 @@ export class Saga {
 
     // Nobody on the island has ever known what goes here, but one.
     const her = at(0.14, 4.3);
+    // Not by the lamp in her own hand, which is hard on a face this near.
+    this.lamplit = true;
     stage.camera.play((time, position, target) => {
-      position.copy(at(0.3 - time * 0.008, 2.3, 1.62));
-      target.copy(her).setY(her.y + 1.5);
-      return 38;
+      position.copy(at(0.3 - time * 0.008, 2.3 + 0.25 * smooth(clamp(time / 12)), 1.62));
+      target.copy(her).setY(her.y + 1.42);
+      this.lit.copy(position).setY(position.y + 0.5);
+      stage.camera.sharp = position.distanceTo(target);
+      return innerWidth < innerHeight ? 38 : 31;
     });
     let whistled = false;
     off.push(events.on('player:whistle', () => (whistled = true)));
@@ -2734,6 +2915,10 @@ export class Saga {
       return whistled || silent > 60;
     };
     ui.hint(null);
+    // Her hands to her mouth, before the yard opens out again.
+    if (whistled) yield 1.4;
+    this.lamplit = false;
+    stage.camera.sharp = 0;
     stage.camera.play((time, position, target) => {
       position.copy(at(0.3 + time * 0.02, 5 + smooth(clamp(time / 14)) * 9, 1.8 + smooth(clamp(time / 14)) * 4));
       target.copy(c).setY(c.y + 1.2);

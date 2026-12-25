@@ -56,9 +56,9 @@ export const adrift: {
   home: StoryLine[];
 } = {
   out: [
-    you('Sorcha built this boat, and she had never sat in her. We went out past the point, to see the island from the sea.'),
+    you('Sorcha built this boat, and she had never sat in her.'), you('We went out past the point, to see the island from the sea.'),
     sorcha('Look at it. You would nearly think it was a place.'),
-    sorcha("That's far enough. It's the biggest tide of the month, and it turns about now. I'd like to be in before it does."),
+    sorcha("That's far enough. It's the biggest tide of the month, and it turns about now."), felt('worried', sorcha("I'd like to be in before it does.")),
   ],
   turn: [
     you('The water went smooth. Then all of it started to go the one way, and it was not our way.'),
@@ -112,7 +112,7 @@ export const adrift: {
     felt('shut', manus('I was passing.')),
     you('He said nothing else until we were in under the hill.'),
     felt('grieving', manus('The night Una was rowed out past here, I was told to stay in my bed. I was eight. I stayed in it.')),
-    felt('warm', manus("Take this. Blow it, the next time. It was never once wrong in twenty-two years. I'll want it back on Friday, for the match.")),
+    manus('Take this. Blow it, the next time. It was never once wrong in twenty-two years.'), felt('warm', manus("I'll want it back on Friday, for the match.")),
   ],
   home: [
     you('There was a lantern on the slip, on a stone, and nobody with it.'),
@@ -192,12 +192,12 @@ export const fog: {
     you('Packie!'),
     felt('lying', condy('Ah. Good. You can give me a hand. He was going over, and I got him by the coat.')),
     packie('I was sitting down.'),
-    condy("He's confused. You'd want somebody to mind him, in a place like this. You'd want him in a nice house, in a row."),
+    felt('lying', condy("He's confused. You'd want somebody to mind him, in a place like this.")), condy("You'd want him in a nice house, in a row."),
     felt('angry', packie("I have been sitting on that rock since before you were born. Let go of my coat.")),
     you('He let go of it. He took a moment to do it.'),
   ],
   home: [
-    you('There were four blue marks on the shoulder of Packie\u2019s coat, going down the hill. He rubbed at them the whole way.'),
+    you("There were four blue marks on the shoulder of Packie's coat, going down the hill."), felt('worried', you('He rubbed at them the whole way.')),
     packie("I only went up to see was she there. Don't mind me. Come on and count."),
   ],
 };
@@ -249,7 +249,7 @@ export const strand: {
     line('Ah, there you are.', 'Somebody'),
   ],
   away: [
-    you('Then there were torches at the far end, and he walked off. He did not run. He walked, like a man on his way home.'),
+    you('Then there were torches at the far end, and he walked off.'), you('He did not run. He walked, like a man on his way home.'),
     felt('calm', you('He had left me the half of it.')),
   ],
 };

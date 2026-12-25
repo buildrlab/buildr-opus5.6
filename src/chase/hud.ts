@@ -15,8 +15,7 @@ const WORDS: Record<Look, string> = {
 };
 const key = (d: Device, k: string, pad: string, icon: string) =>
   d === 'touch' ? `<i class="ico">${icon}</i>` : `<kbd>${d === 'gamepad' ? pad : k}</kbd>`;
-const HIDE =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="15" cy="9" r="2.4"/><path d="M4 21c1-5 3-8 7-8.5l3 2-2 5.5M3 21h18M5 17 3 12M8 15 7 9M19 21l1-7"/></svg>';
+const HIDE = icons.hide;
 
 export class Hud {
   private root = document.createElement('div');

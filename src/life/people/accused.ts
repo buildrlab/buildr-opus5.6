@@ -244,14 +244,14 @@ export function admit(p: Islander<AnyId>, now: number): void {
   b.quick = 9;
 }
 
-/** Named for it in front of everybody: a step back, a hand coming up, and the head turned away. False once it is over. */
-export function recoil(p: Islander<AnyId>, dt: number): boolean {
+/** Named for it in front of everybody: a step back, a hand coming up, and the head turned away. `room` is how much of the step there is space for. False once it is over. */
+export function recoil(p: Islander<AnyId>, dt: number, room = 1): boolean {
   const b = p.body!;
   const W = b.want;
   const t = p.shock;
   const hold = smooth(0, 0.16, t) * (1 - smooth(1.7, 2.6, t));
   if (t < 0.42) {
-    const d = 0.75 * Math.sin((t / 0.42) * Math.PI) * dt * 1.6;
+    const d = 0.75 * Math.sin((t / 0.42) * Math.PI) * dt * 1.6 * room;
     p.position.x -= Math.sin(p.yaw) * d;
     p.position.z -= Math.cos(p.yaw) * d;
   }

@@ -865,6 +865,18 @@ export class People implements Asked {
     const p = this.find(id);
     if (p?.body && p.here && !p.lent) p.shock = 0;
   }
+  /** How much of a step back they can take before they are standing on somebody, 0..1. */
+  private behind(p: Islander<AnyId>): number {
+    const [s, c] = [-Math.sin(p.yaw), -Math.cos(p.yaw)];
+    let room = 1;
+    for (const q of this.everybody) {
+      if (q === p || !q.here) continue;
+      const [x, z] = [q.position.x - p.position.x, q.position.z - p.position.z];
+      const back = x * s + z * c;
+      if (back > -0.1 && back < 1.3 && Math.abs(x * c - z * s) < 0.55) room = Math.min(room, clamp((back - 0.7) / 0.3));
+    }
+    return room;
+  }
 
   /** Off as fast as they can go to `to`. What it gives back is true once they are there, or can't get any nearer. */
   flee(id: AnyId, to: THREE.Vector3): () => boolean {
@@ -1495,7 +1507,7 @@ export class People implements Asked {
       this.habit(p, dt, st, this.time);
       if (p.shock >= 0) {
         p.shock += dt;
-        if (!recoil(p, dt)) p.shock = -1;
+        if (!recoil(p, dt, this.behind(p))) p.shock = -1;
       }
       if (p.fled) this.run(p, dt);
       if (p === this.minder) this.walkWith(p, dt, st);

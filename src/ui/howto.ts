@@ -28,7 +28,8 @@ const SIDES = all('Left thumb', AD, 'Left stick');
 const USE = all('Tap the words', key('E'), key('X'));
 const JUMP = all(`${ico('jump')} button`, key('Space'), key('A'));
 const WHISTLE = all(`${ico('whistle')} button`, key('Q'), key('Y'));
-const DOWN = all('Tap the bottom button', key('C'), key('LT'));
+const DOWN = all(`${ico('hide')} button`, key('C'), key('LT'));
+const SHIELD = all(`${ico('shield')} button`, key('C'), key('LT'));
 /** The one big button of most games, held or pressed. */
 const HOLD = all('Hold the round button', `Hold ${key('Space')}`, `Hold ${key('A')}`);
 const STRIKE = all('Hold the round button', `Hold ${key('E')}, ${key('Space')} or the mouse`, `Hold ${key('X')}`);
@@ -45,7 +46,7 @@ export const GUIDES: Readonly<Record<string, Guide>> = {
   lamps: {
     title: 'The five lamps',
     goal: 'Carry the flame up to each lighthouse, light it, and glide down to the next.',
-    rows: [[WALK, 'Walk'], [LOOK, 'Look around'], [RUN, 'Run'], [JUMP, 'Jump, and again in the air to glide'], [DOWN, 'Shield the flame from a gust'], [WHISTLE, 'Bosun shows you the way']],
+    rows: [[WALK, 'Walk'], [LOOK, 'Look around'], [RUN, 'Run'], [JUMP, 'Jump, and again in the air to glide'], [SHIELD, 'Shield the flame from a gust'], [WHISTLE, 'Bosun shows you the way']],
     tip: 'If the lantern goes out, whistle. Bosun takes you to the last fire.',
   },
   free: {

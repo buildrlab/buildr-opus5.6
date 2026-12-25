@@ -1,7 +1,7 @@
 import type { Input } from '../core/input';
 
 /** Two or three things she could say. Keys 1 to 3, arrows and Enter, a tap, or a gamepad. */
-export function answers(root: HTMLElement, input: Input, choices: string[], picked: () => void): () => number | null {
+export function answers(root: HTMLElement, input: Input, choices: string[], picked: () => void, /** Told when the player moves to one of them, before choosing. */ weighed?: (i: number) => void): () => number | null {
   const box = document.createElement('div');
   box.className = 'answers';
   box.setAttribute('role', 'group');
@@ -13,6 +13,7 @@ export function answers(root: HTMLElement, input: Input, choices: string[], pick
     k.textContent = String(i + 1);
     b.append(k, text);
     b.addEventListener('click', () => choose(i));
+    b.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && weighed?.(i));
     box.append(b);
     return b;
   });
@@ -26,7 +27,9 @@ export function answers(root: HTMLElement, input: Input, choices: string[], pick
   };
   const move = (by: number) => {
     const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    buttons[(Math.max(0, at) + by + buttons.length) % buttons.length].focus({ preventScroll: true });
+    const to = (Math.max(0, at) + by + buttons.length) % buttons.length;
+    buttons[to].focus({ preventScroll: true });
+    weighed?.(to);
   };
   const key = (e: KeyboardEvent) => {
     if (root.querySelector('.menu')) return;

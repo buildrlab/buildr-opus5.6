@@ -38,6 +38,8 @@ export const OPENING: readonly string[] = [
   'There are eight houses on that island. On Sunday the county will ask each of them one question: would you go, or would you stay?',
   'One of the eight is yours. You have a week to find out what your gran left behind her, and to give the other seven a reason to stay.',
 ];
+/** While the rest of Donegal is got ready, and it is dark. */
+export const CROSSING: readonly string[] = ['First you have to get there. It is a long way, on foot, by bicycle and by boat, and it starts at the cliffs of Slieve League.'];
 /** Before the case, for somebody who has come only for that. */
 export const CASE_OPENING: readonly string[] = [
   'Donegal, 1980. There is an island with eight houses and one farm. You came on Monday, to the house your gran was taken from as a child.',

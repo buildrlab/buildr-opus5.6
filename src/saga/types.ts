@@ -40,6 +40,8 @@ export interface Suspect { id: AnyId; name: string; wrong?: StoryLine[] }
 
 /** Something he says for himself, and the page that will not let him. */
 export interface Claim {
+  /** What he says, and what she has to show, over the notebook while she looks for it. */
+  lie: string;
   says: StoryLine[];
   /** Any of these will do. */
   proof: ClueId[];
