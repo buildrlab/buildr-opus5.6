@@ -2860,7 +2860,7 @@ export class Game {
     if (push > 0.3 && input.run) f.ran += dt;
     if (f.went <= 2.2) {
       f.stood += dt;
-      if (f.stood > 1 && (!ui.hintNow || ui.hintNow === 'snap') && !ui.promptNow) ui.hint('walk');
+      if (f.stood > (state.weekDay ? 5 : 1) && (!ui.hintNow || ui.hintNow === 'snap') && !ui.promptNow) ui.hint('walk');
       return;
     }
     if (ui.hintNow === 'walk') ui.hint(null);
