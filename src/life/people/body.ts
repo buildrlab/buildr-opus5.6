@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Afloat } from '../../core/types';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../rig';
 import { Figure, Hold } from '../player/figure';
+import { Feeling } from '../player/mood';
 import type { Folk } from '../player/folk';
 
 /** Everything in metres and radians in the body's own space, facing +Z with the left at +X, as if it were 1.7 m tall. */
@@ -118,11 +119,15 @@ export class Body {
   round = 0;
   /** Lips drawn wide, as for an ee. */
   wide = 0;
+  /** The weight on the syllable being said. */
+  stress = 0;
   /** Eyes that are on a face go from one part of it to another. */
   close = false;
   /** Eyebrows: up, and drawn together. */
   brow = 0;
   frown = 0;
+  /** What they feel, over whatever the rest of this says. */
+  readonly feeling: Feeling;
   private browNow = 0;
   private frownNow = 0;
   /** Which leg the weight is on, eased. */
@@ -146,6 +151,7 @@ export class Body {
   ) {
     this.figure = new Figure(folk.rig);
     this.phase = seed % 1;
+    this.feeling = new Feeling(seed);
   }
 
   /** How far through a stride, 0..1: the left foot comes down at 0. */
@@ -312,7 +318,7 @@ export class Body {
       e3.set(now.chest.x + breath, now.chest.y + twist * 1.1, now.chest.z + go * Math.cos(beat) * 0.015 - this.rest * 0.03),
     );
     void ahead;
-    figure.shrug = 0.004 + breath * 0.45;
+    figure.shrug = 0.004 + breath * 0.45 + this.feeling.weight * this.feeling.now.shoulders;
 
     this.face(dt, time, hips.y, now.pelvis.x + now.spine.x + now.chest.x + forward, now.pelvis.y + now.spine.y + now.chest.y);
 
@@ -368,6 +374,12 @@ export class Body {
 
   /** Neck, eyes and mouth, on a back that is already bent and turned by so much. */
   private face(dt: number, time: number, hips: number, bent: number, twist: number): void {
+    const F = this.feeling;
+    if (F.step(dt, this.stress)) this.folk.gaze.blink();
+    const held = this.close ? 1 : 0.4;
+    // How far the eyes have been taken off whoever it is, and the head after them.
+    const left = F.left * held;
+    const below = F.below * held;
     // Head: towards what it looks at, as far as a neck will go.
     const { folk, now, scale } = this;
     const root = folk.root;
@@ -379,8 +391,8 @@ export class Body {
       yaw = clamp(wrapAngle(Math.atan2(v1.x, v1.z) - this.yaw - twist), -1.35, 1.35);
       pitch = clamp(-Math.atan2(v1.y - (hips + 0.66) * scale, Math.max(flat, 0.3)), -0.7, 0.9);
     } else pitch = 0.04;
-    this.headYaw = damp(this.headYaw, yaw * 0.88, 6, dt);
-    this.headPitch = damp(this.headPitch, pitch, 6, dt);
+    this.headYaw = damp(this.headYaw, yaw * 0.88 + 0.55 * F.turn * Math.sign(F.left) * held, 6, dt);
+    this.headPitch = damp(this.headPitch, pitch + 0.4 * F.turn * Math.max(0, below) + F.weight * F.now.bow, 6, dt);
     const px = this.headPitch - bent + now.nod;
     const tilt = now.tip + this.headYaw * 0.08;
     const rig = folk.rig;
@@ -389,28 +401,36 @@ export class Body {
     e1.order = 'XYZ';
     // One eye, the other, the mouth: a little leap every second or so.
     const dart = Math.floor(time * 1.35 + this.seed * 11 + 0.4 * Math.sin(time * 0.9));
-    const spot = this.close ? Math.floor(Math.abs(Math.sin(dart * 12.9898 + this.seed * 31) * 43758.5453) % 4) : -1;
+    const spot =
+      this.close && Math.abs(left) + Math.abs(below) < 0.05
+        ? Math.floor(Math.abs(Math.sin(dart * 12.9898 + this.seed * 31) * 43758.5453) % 4)
+        : -1;
     const dy = spot === 0 ? 0.09 : spot === 1 ? -0.09 : 0;
     const dx = spot === 2 ? 0.1 : 0;
+    const glad = F.smile(this.glad);
+    folk.gaze.lid = F.weight * F.now.lid;
+    folk.gaze.narrow = F.weight * F.now.squint;
     folk.gaze.update(
       dt,
       time + this.seed * 7.3,
-      yaw - this.headYaw - now.shake + dy,
-      clamp((pitch - this.headPitch) * 0.6 + dx, -0.3, 0.3),
-      this.glad,
+      yaw - this.headYaw - now.shake + dy + left,
+      clamp((pitch - this.headPitch) * 0.6 + dx + below, -0.3, 0.38),
+      glad,
       this.browNow * 0.6,
     );
     folk.hair.time.value = time + this.seed * 3;
     const lips = folk.mouth.morphTargetInfluences!;
-    lips[0] = clamp(0.75 * this.glad * (1 - 0.7 * this.mouth) + 0.4 * this.wide);
-    lips[1] = this.mouth * (1 - this.round);
-    lips[2] = this.mouth * this.round;
+    const open = Math.max(this.mouth, F.weight * F.now.open);
+    lips[0] = clamp(0.75 * glad * (1 - 0.7 * open) + 0.4 * this.wide);
+    lips[1] = open * (1 - this.round);
+    lips[2] = open * this.round;
+    F.wear(folk.feel, open);
     this.browNow = damp(this.browNow, this.brow, 11, dt);
     this.frownNow = damp(this.frownNow, this.frown, 8, dt);
     const brows = folk.brows.morphTargetInfluences!;
     // They go up a little with the eyes, too.
-    brows[0] = clamp(this.browNow + clamp(-this.headPitch * 0.5, 0, 0.25), 0, 1);
-    brows[1] = this.frownNow;
+    brows[0] = clamp(this.browNow + F.lift + clamp(-this.headPitch * 0.5, 0, 0.25), 0, 1);
+    brows[1] = Math.max(this.frownNow, F.knit);
   }
 
   private readonly bow = new THREE.Vector3();
@@ -434,7 +454,7 @@ export class Body {
       e2.set(now.spine.x + breath, now.spine.y, now.spine.z),
       e3.set(now.chest.x + breath, now.chest.y, now.chest.z),
     );
-    figure.shrug = 0.012;
+    figure.shrug = 0.012 + this.feeling.weight * this.feeling.now.shoulders;
     this.face(dt, time, now.hips.y, now.pelvis.x + now.spine.x + now.chest.x, 0);
     for (const S of [1, -1] as const) {
       const f = S > 0 ? now.footL : now.footR;

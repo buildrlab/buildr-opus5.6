@@ -301,13 +301,14 @@ export const LOOKS: Record<PersonId, FolkLook> = {
     knit: false,
     neck: 'none',
     wear: [
-      wear.shirt(0xd8d2c4, 0.3, 0.022),
+      wear.shirt(0xd8d2c4, 0.3, 0.018),
       wear.coat({
         colour: 0x2b3850,
         kind: 'knit',
         gap: [0.004, 0.003, 0.06],
         shut: 1.24,
         to: 0.9,
+        thick: 0.0062,
         bands: 0x263248,
         buttons: { colour: 0x1a1d26, at: [1.225, 1.16, 1.095, 1.03, 0.965], across: 0 },
       }),

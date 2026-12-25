@@ -92,11 +92,16 @@ export class Gaze {
   private flick = 0;
   /** 0..1, shut and staying shut. */
   asleep = 0;
+  /** What is felt: the upper lid hanging, or below 0 drawn up off the eye, and both lids narrowed, 0..1. */
+  lid = 0;
+  narrow = 0;
 
   /** `look` turns the eyes, x to the left and y down; the lids' first morph shuts them and the second is a smile. */
   constructor(
     private look: { value: THREE.Vector2 },
     private lids: Morphs,
+    /** How far the lids stand from the middle of the ball, up and down, for the shade they throw on it. */
+    private shade?: { value: THREE.Vector2 },
   ) {}
 
   /** Shuts them for a moment, unless they have just been shut. */
@@ -122,7 +127,8 @@ export class Gaze {
     this.shut = Math.max(smooth(0, 0.62, shut), this.asleep);
     const m = this.lids.morphTargetInfluences!;
     // The upper lid rides on the eye: down when it looks down, up when it looks up.
-    m[1] = 0.75 * glad * (1 - this.shut);
-    m[0] = Math.max(this.shut, clamp((0.05 + this.x * 0.75 + 0.06 * glad) * (1 - wide), -0.12, 0.45));
+    m[1] = Math.max(0.75 * glad, this.narrow) * (1 - this.shut);
+    m[0] = Math.max(this.shut, clamp((0.05 + this.x * 0.75 + 0.06 * glad) * (1 - wide) + this.lid, -0.12 + Math.min(0, this.lid), 0.5));
+    this.shade?.value.setX(0.0055 * (1 - 1.7 * m[0]));
   }
 }

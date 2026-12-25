@@ -72,12 +72,12 @@ export class Week {
     cloth.sheet([wx, by + y + tall - 0.08, wz], [wx + s * long, by + y + tall - 0.12, wz + c * long], long * 0.62, (_v, u) => (u < 0.5 ? GREEN : GOLD), undefined, 6, 4);
   }
 
-  /** Three houses standing in the village: two lived in, and one with boards across it. */
+  /** Three houses standing in the village: Nóra's, one that is dark until the last night, and Una's, with boards across it until Monday. */
   private village() {
     const q = this.island.ruins.find((p) => p.kind === 'village'); if (!q) return;
     const at = { x: q.position.x, z: q.position.z, yaw: q.yaw }, L = this.left;
-    // the blue door, shut up since they went to Glasgow
-    this.part('boarded', at, () => !L.music, (b, _y, g) => {
+    // the blue door: Una's, shut up by the county until somebody comes home to it
+    this.part('boarded', at, () => !L.smoke && !L.music, (b, _y, g) => {
       const r = this.ctx.rng('world/week/boards'), z = -4 + 2.7, G = g(-12, z), F = z + 0.17;
       const plank = (x0: number, y0: number, x1: number, y1: number, w: number, zz: number) => {
         const l = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / l, uy = (y1 - y0) / l, P = (a: number, e: number, d: number): V3 => [x0 + ux * a * l - uy * e * w / 2, y0 + uy * a * l + ux * e * w / 2, zz + d];

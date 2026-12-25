@@ -349,7 +349,7 @@ export interface GameEvents {
   /** Wren Day, at a door. While `on`, the tune has stopped dead. */
   'wren:hush': { on: boolean };
   /** Saturday's gale is shown from far away: out on the water, then Nóra on the pier, then back with the player. */
-  'saga:shot': { of: 'sea' | 'nora' | 'over' };
+  'saga:shot': { of: 'knot' | 'sea' | 'nora' | 'over' };
   'wren:knock': { position: THREE.Vector3 };
   'wren:cheer': { position: THREE.Vector3; size: number };
   'wren:caught': { position: THREE.Vector3 };

@@ -210,7 +210,7 @@ export class Nav {
     squares.reverse();
     const out: Spot[] = [];
     let long = 0;
-    for (let i = 0; i < squares.length - 1; ) {
+    for (let i = 0; i < squares.length - 1;) {
       let j = squares.length - 1;
       while (j > i + 1 && this.touches(squares[i], squares[j])) j--;
       long += Math.hypot(squares[j].x - squares[i].x, squares[j].z - squares[i].z);
@@ -476,7 +476,8 @@ export class Flow {
   /** All of the way from here, a square at a time. Empty when it is not known. */
   path(x: number, z: number): { x: number; z: number }[] {
     const out: { x: number; z: number }[] = [];
-    for (let c = this.stand(x, z); c >= 0; c = this.via[c]) out.push({ x: ((c % N) + 0.5) * CELL - HALF, z: (((c / N) | 0) + 0.5) * CELL - HALF });
+    for (let c = this.stand(x, z); c >= 0; c = this.via[c])
+      out.push({ x: ((c % N) + 0.5) * CELL - HALF, z: (((c / N) | 0) + 0.5) * CELL - HALF });
     return out;
   }
   /** The same way, round whatever stands in it. */

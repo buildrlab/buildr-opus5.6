@@ -452,7 +452,7 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
       for (let i = 0; i < N; i++) {
         const u = (i + 0.8 * r(1)) / N;
         // Where it leaves the head: from the temple round the back to the other.
-        const lon = 0.91 + u * (2 * PI - 1.82);
+        const lon = 0.86 + u * (2 * PI - 1.72);
         const a = Math.min(lon, 2 * PI - lon);
         const side = lon < PI ? 1 : -1;
         const behind = smooth(1.1, 2.9, a);
@@ -473,10 +473,10 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
       }
     }
     // The edge beside the face is no sheet: single locks of it fall forward of the rest, a few of them over the cheek.
-    for (let i = 0; i < (low ? 14 : 90 * many); i++) {
+    for (let i = 0; i < (low ? 18 : 130 * many); i++) {
       const side = i % 2 ? 1 : -1;
       const near = r(1);
-      put(part((r(2) - 0.2) * 0.2, side), dir(side * lerp(0.86, 1.16, near) + 0.05 * (r(4) - 0.5), lerp(0.1, -0.3, r(5))), {
+      put(part((r(2) - 0.2) * 0.2, side), dir(side * lerp(0.7, 1.12, near) + 0.05 * (r(4) - 0.5), lerp(0.1, -0.3, r(5))), {
         drape: 1,
         tail: (0.07 + 0.08 * r(6)) * look.long,
         width: lerp(0.0016, 0.0048, r(3)) * wide,

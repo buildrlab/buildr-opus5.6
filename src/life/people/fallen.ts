@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { clamp, lerp, smooth } from '../rig';
-import { bake, flatCap, type Folk, type FolkLook, type FolkShop } from '../player/folk';
+import { bake, flatCap, tweed, type Folk, type FolkLook, type FolkShop } from '../player/folk';
 import { Figure, Hold } from '../player/figure';
 import * as wear from '../player/wardrobe';
 
@@ -235,7 +235,7 @@ export class Fallen {
     if (cap !== undefined) {
       const g = new THREE.Group();
       g.add(flatCap(temp, cap));
-      const o = add(dull(bake(g)), shop.mats.hat, folk.root);
+      const o = add(tweed(bake(g)), shop.mats.hat, folk.root);
       o.position.set(0.36, -0.035, -0.62);
       o.rotation.set(0.05, 2.3, 0.1);
     }

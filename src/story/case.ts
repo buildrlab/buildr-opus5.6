@@ -43,9 +43,10 @@ export const field: Chapter = {
       way: [
         say('The far field. The morning. Bring the dog. I have it here in his writing.'),
         say("There's no smoke from his side of the hill. He said he had to shave."),
-        say('Bosun has gone on ahead. He is not barking.'),
+        say('I know that wall. That is where the lantern went out on Monday.', 'Bosun has gone on ahead. He is not barking.'),
       ],
-      lines: say('Bosun was there before me. He was lying down beside him.', 'I said his name. I said it the way you would to somebody asleep.', felt('grieving', 'He had his good coat on.'), 'I had his whistle in my pocket. He wanted it back for Friday.'),
+      // The first of these is over the knot, close to; the rest, from the gate.
+      lines: say('A very small, tidy knot. Oh. It was him.', 'Bosun was there before me. He was lying down beside him.', 'I said his name. I said it the way you would to somebody asleep.', felt('grieving', 'He had his good coat on.'), 'I had his whistle in my pocket. He wanted it back for Friday.'),
     },
     {
       do: 'search', at: 'farfield', goal: 'Something is wrong here. Look round him',
@@ -123,6 +124,18 @@ export const field: Chapter = {
             { say: 'Asleep.', weight: 0, then: say('Can anybody say so?', "The dog can't make a statement. I looked it up once.") },
             { say: "I don't know. I had no clock.", weight: 1, then: say('He had one.') },
             { say: 'Out for a walk.', weight: 3, mark: 'lied-walk', then: say('Were you.', "If that's true, you're in trouble. And if it isn't, I don't know why you'd say it.") },
+          ],
+        },
+        {
+          lines: say(
+            "And I've a witness who is honest. Tadhg Breen says you're a great person for going out at night.",
+            'He saw you from his window on Monday. You were going up to the far field with no light, and getting down behind things.',
+            'He thought it would help you.',
+          ),
+          replies: [
+            { say: 'I was following a man with a lantern.', weight: 0, then: say('What man?', "Him. I see. I was afraid you'd say that.") },
+            { say: 'I was walking the dog.', weight: 1, then: say('Behind a wall. On your hands and knees.', 'He says the dog was better at it.') },
+            { say: 'It was not me.', weight: 3, mark: 'lied-hill', then: say('He knew you by the dog.', 'Another small mark.') },
           ],
         },
         {
@@ -486,7 +499,20 @@ export const run: Chapter = {
     },
     {
       do: 'read', title: 'The Far Field',
-      body: 'I, Manus Friel, being in good health and a better coat, leave the far field to the people of Una, that was taken from this island as a child, if any of them should ever come home to it.\n\nShe sat in front of me at school, and she let me copy.\n\nThe corner is not to be cut until the bird is finished with it.\n\nThe wall is to be kept up on both sides. I do Packie\u2019s. He is not to be told.\n\nManus Friel\n\nWitnessed by two men who get nothing out of it:\nJ. Ward, P.P.\nT. McHugh, schoolmaster',
+      body: 'I, Manus Friel, being in good health and a better coat, leave the far field to the people of Una, that was taken from this island as a child, if any of them should ever come home to it.\n\nShe sat in front of me at school, and she let me copy.\n\nThe corner is not to be cut until the bird is finished with it.\n\nThe wall is to be kept up on both sides. I do Packie\u2019s. He is not to be told.\n\nThe thatch on Una\u2019s house is good for this winter. After that they will want a ladder. Mine is behind the turf.\n\nManus Friel\n\nWitnessed by two men who get nothing out of it:\nJ. Ward, P.P.\nT. McHugh, schoolmaster',
+    },
+    {
+      do: 'talk', to: 'packie', goal: 'Ask Packie about the roof',
+      lines: [
+        you('On Monday night, that was Manus on my roof.'),
+        line("It was. Since he was let up a ladder. Twice a year, and after every storm."),
+        line('We all knew. Nobody was let say it to him.'),
+        you('There was a lamp in the window on Sunday, before I ever came. I saw it from Maghera.'),
+        line("That was him. He lit it every Sunday. If you asked him, he said it was for the damp."),
+        you('For sixty years.'),
+        felt('grieving', line("He sat behind her at school. He was only waiting for her to turn round.")),
+      ],
+      last: [felt('calm', you('I followed him home, Packie. I thought he was a burglar.')), felt('warm', line('He would have been delighted.'))],
     },
   ],
 };

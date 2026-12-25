@@ -119,7 +119,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   const off = [
     ...pitch.off,
     ...games.off, ...bicycle.off, ...loom, ...callout.off, ...perils, ...wren.off, ...folk.off, ...murder.off, ...swans.off,
-    events.on('saga:shot', ({ of }) => desk?.music.onShot(of)),
+    events.on('saga:shot', ({ of }) => of !== 'knot' && desk?.music.onShot(of)),
     events.on('place:named', () => desk?.music.onPlace()),
     events.on('pub:in', () => desk?.room.door(false)),
     events.on('pub:out', () => desk?.room.door(true)),

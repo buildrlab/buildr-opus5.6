@@ -1337,7 +1337,7 @@ export type Foley =
   | 'shoe' | 'stamp' | 'iron-road' | 'iron-grass' | 'rolling'
   | 'mud' | 'heel' | 'snow' | 'swish' | 'lantern' | 'tag' | 'slosh'
   | 'pier-bell' | 'flare-up' | 'flare-burst' | 'jacket-0' | 'jacket-1' | 'jacket-2' | 'haul' | 'gasp' | 'horn'
-  | 'putt' | 'recorder' | 'garda' | 'keys' | 'cell-shut' | 'cell-lift' | 'oar-snap' | 'scoop' | 'packie'
+  | 'putt' | 'recorder' | 'garda' | 'keys' | 'cell-shut' | 'cell-lift' | 'oar-snap' | 'scoop' | 'packie' | 'overhead' | 'rope' | 'cough'
   | 'boot' | 'ash' | 'football' | 'sliotar' | 'hands' | 'post' | 'net' | 'referee'
   | 'hoof-grass' | 'hoof-rock' | 'hoof-sand' | 'hoof-water' | 'hooves' | 'tack' | 'clash';
 
@@ -1598,6 +1598,38 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
       burst(out, sr, rnd, 0.06, 1200, 1.2, 0.006, 0.7);
       break;
     // A guard's whistle: two pipes in one, tuned so that they quarrel, and no pea.
+    case 'overhead': {
+      // A foot on a rafter, from underneath: put down slowly, by somebody who hopes you are asleep.
+      out = make(1.6);
+      thud(out, 0.02, 71 * v(0.08), 0.09, 1); thud(out, 0.05, 118 * v(0.08), 0.05, 0.4);
+      yield* cry(out, sr, rnd, 0.22, {
+        seconds: 0.75 * v(0.25), rough: 0.7, breath: 0.02, slope: 0.35, hz: (u) => 48 + 30 * Math.sin(Math.PI * u), env: (u) => bump(u, 0.2, 0.5) * 0.7,
+        throat: () => [[290, 60, 1], [610, 90, 0.7], [1080, 150, 0.35]],
+      });
+      grains(out, 10, 0.1, 0.7, 900, 2600, 2, 0.12, 0.003);
+      break;
+    }
+    case 'rope': {
+      // Straw rope over straw, hauled down hand under hand and made fast.
+      out = make(1.5);
+      for (const [at, lasts, amp] of [[0, 0.42, 0.8], [0.5, 0.5, 1]] as const) {
+        yield* swell(out, at, lasts, 700, 2400, 0.7, amp * 0.8, 1.3);
+        yield* cry(out, sr, rnd, at + 0.1, { seconds: lasts * 0.8, rough: 0.8, breath: 0.03, slope: 0.3, hz: (u) => 70 + 60 * u, env: (u) => bump(u, 0.5, 0.4) * 0.4 * amp, throat: () => [[520, 90, 1], [1150, 140, 0.6], [2100, 260, 0.2]] });
+      }
+      grains(out, 40, 0, 1.1, 1200, 4200, 1.5, 0.22, 0.003);
+      thud(out, 1.05, 96, 0.04, 0.5);
+      break;
+    }
+    case 'cough': {
+      // Kept in, with his mouth shut. Then the end of it gets out.
+      out = make(0.95);
+      for (const [at, lasts, amp] of [[0, 0.13, 0.6], [0.24, 0.2, 1]] as const) {
+        burst(out, sr, rnd, at, 620, 1, 0.012, 0.5 * amp);
+        yield* cry(out, sr, rnd, at, { seconds: lasts, rough: 0.6, breath: 0.5, slope: 0.5, hz: (u) => 150 - 40 * u, env: (u) => bump(u, 0.08, 0.5) * amp, throat: () => [[430, 110, 1], [1080, 170, 0.5], [2300, 300, 0.12]] });
+      }
+      yield* swell(out, 0.46, 0.4, 500, 1100, 0.7, 0.14);
+      break;
+    }
     case 'oar-snap': {
       // Ash, across the grain: two fibres first, then all of it, and the blade slaps the water on its way.
       out = make(1.5);

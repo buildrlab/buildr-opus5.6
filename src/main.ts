@@ -284,7 +284,7 @@ async function start(): Promise<void> {
   });
   game.guide = chase.guide;
   const follow = new Follow(ctx, { world, life, state, input, colliders, parent: ui.root, free: () => !state.cinematic && !game.playing, speaking: () => ui.speaking });
-  scene.add(follow.object);
+  scene.add(follow.object, follow.knots.object);
   const saga = new Saga(ctx, { game, ui, life, world, state, camera: rig, colliders, input, chase, follow, click: () => events.emit('ui:click', {}), met: (id) => folk.met(id), view: () => (draw(0), canvas) }, chapters, { staying, leaving, list: { title: formsTitle, rows: forms, end: formsEnd } }, clues);
 
 
@@ -436,6 +436,13 @@ async function start(): Promise<void> {
       return;
     }
     lantern.color.set(0xff9a48);
+    if (follow.lit > 0) {
+      // Only one real light goes about at night, and on Monday he has it.
+      lantern.position.copy(follow.glow);
+      lantern.distance = 16;
+      lantern.intensity = 15 * follow.lit;
+      return;
+    }
     lantern.intensity = state.inside || state.lockup ? 0 : damp(lantern.intensity, (candle ? 0.95 : blaze) * 26 * dark * (state.player.boat ? 1 + 0.4 * cave : 1 - 0.25 * cave), 14, dt);
   };
 

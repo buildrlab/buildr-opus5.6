@@ -1,6 +1,6 @@
 /** The keeper's body: planted feet, carried hips, cloth and a swinging lantern. */
 import * as THREE from 'three';
-import type { Afloat, Cycling, Ctx, GameState, PlayerGesture } from '../../core/types';
+import type { Afloat, Cycling, Ctx, GameState, PlayerGesture, Mood } from '../../core/types';
 import { seaAt } from '../../core/swell';
 import { waterAt } from '../../core/water';
 import { BEND, SOAK } from './fabric';
@@ -11,6 +11,7 @@ import { Idling } from './idling';
 import type { Sign } from '../people/manner';
 import { Talk } from '../people/talk';
 import { grip } from './figure';
+import { Feeling } from './mood';
 import { Spring, aim, clamp, damp, lerp, reach, smooth, swingTo, wrapAngle } from '../rig';
 import type { Quad } from '../wild/quad';
 import { type Capsule, type Cloth } from '../cloth';
@@ -190,6 +191,9 @@ const FIFE = handTurned(new THREE.Vector3(-0.28, 0.9, -0.3), new THREE.Vector3(0
 const BAR_L = handTurned(new THREE.Vector3(0.45, -0.4, 0.8), new THREE.Vector3(-0.25, -0.9, -0.3));
 const BAR_R = handTurned(new THREE.Vector3(-0.45, -0.4, 0.8), new THREE.Vector3(0.25, -0.9, -0.3));
 const RAD = Math.PI / 180;
+
+/** Seconds that a feeling stays on her face once nobody is talking. */
+const LASTS = 7;
 
 export class KeeperMotion {
   private want: Pose = { ...REST };
@@ -402,6 +406,34 @@ export class KeeperMotion {
   private lookX = 0;
   private gaze: Gaze;
   private joy = 0;
+  private readonly feeling = new Feeling(0.37);
+  /** What she has been told to feel, and how much; otherwise it follows from where she is. */
+  private asked: Mood | null = null;
+  private much = 1;
+  private lasts = 0;
+  /** Until something else is felt, or the talk has been over for a while. */
+  feel(mood: Mood, strength = 1): void {
+    this.asked = mood;
+    this.much = strength;
+    this.lasts = LASTS;
+  }
+  /** She has found him, and nobody has come yet. Set by the owner. */
+  bereft = false;
+  /** 0..1, how nearly the ones hunting her have her. Set by the owner. */
+  hunted = 0;
+  private feels(dt: number, st: GameState): void {
+    const P = st.player;
+    const F = this.feeling;
+    if (this.listening || this.talk.on) this.lasts = LASTS;
+    else if ((this.lasts -= dt) < 0) this.asked = null;
+    if (this.asked) F.set(this.asked, this.much);
+    else if (P.gesture === 'table') F.set('worried', 0.8);
+    else if (P.gesture === 'led') F.set('shut', 0.85);
+    else if (st.lockup) F.set('worried', 0.65);
+    else if (st.hiding || P.crouch !== undefined) F.set('afraid', 0.45 + 0.55 * this.hunted);
+    else if (this.bereft) F.set('grieving', 0.75);
+    else F.set(null);
+  }
   /** Holding up the camera, 0..1. */
   private snapW = 0;
   /** The boat under her, if there is one. */
@@ -458,16 +490,21 @@ export class KeeperMotion {
       // Not over the shoulder: that far round, the way ahead matters more.
       on = 1 - smooth(1.5, 1.9, Math.abs(y));
     }
+    this.feels(dt, st);
+    const F = this.feeling;
+    if (F.step(dt, this.talk.stress)) this.gaze.blink();
+    const averted = hears ? 1 : 0;
     this.lookW = damp(this.lookW, on, 5, dt);
     if (on > 0) {
-      this.lookY = damp(this.lookY, clamp(y, -1.15, 1.15), 7, dt);
-      this.lookX = damp(this.lookX, clamp(x, -0.5, 0.6), 7, dt);
+      this.lookY = damp(this.lookY, clamp(y + 0.55 * averted * F.turn * Math.sign(F.left), -1.15, 1.15), 7, dt);
+      this.lookX = damp(this.lookX, clamp(x + F.weight * F.now.bow + 0.4 * averted * F.turn * Math.max(0, F.below), -0.5, 0.6), 7, dt);
     }
     // Eyes get there first; at rest they wander a little.
     const dart = Math.floor(this.time * 0.9);
     // On a face they go from one eye to the other and to the mouth, and now and then away to the dog for a moment.
     const leap = Math.floor(this.time * 1.4 + 0.4 * Math.sin(this.time * 0.9));
-    const spot = hears ? Math.floor(Math.abs(Math.sin(leap * 12.9898) * 43758.5453) % 9) : -1;
+    const spot =
+      hears && Math.abs(F.left) + Math.abs(F.below) < 0.05 ? Math.floor(Math.abs(Math.sin(leap * 12.9898) * 43758.5453) % 9) : -1;
     if (spot === 8 && dogFar < 5) {
       const d = this.toLocal(this.dogHead, v3);
       const to = Math.atan2(d.x, d.z);
@@ -497,19 +534,30 @@ export class KeeperMotion {
     this.heard = damp(this.heard, hears && !talk.on ? 1 : 0, 4, dt);
     this.joy = damp(this.joy, glad, 4, dt);
     const blow = this.atFace === FIFE ? this.faceW : 0;
-    M.lips.morphTargetInfluences![0] = clamp((0.3 + 0.7 * this.joy) * (1 - 0.5 * talk.open) + 0.3 * talk.wide + 0.4 * M1.warm) * (1 - blow);
+    const open = Math.max(talk.open, F.weight * F.now.open);
+    M.lips.morphTargetInfluences![0] =
+      clamp(F.smile(0.3 + 0.7 * this.joy) * (1 - 0.5 * talk.open) + 0.3 * talk.wide + 0.4 * M1.warm) * (1 - blow);
     // A word or two of her own, unheard: yes, and is that so.
     M.lips.morphTargetInfluences![1] =
-      talk.open * (1 - talk.round) +
+      open * (1 - talk.round) +
       0.3 * this.heard * smooth(0.9, 1, Math.sin(this.time * 1.1)) * Math.abs(Math.sin(this.time * 9)) * (1 - blow);
     M.lips.morphTargetInfluences![2] = Math.max(blow, talk.open * talk.round);
-    const up = clamp(0.1 * this.joy + 0.3 * this.heard * smooth(0.5, 1, Math.sin(this.time * 0.53 + 1)) + 0.4 * this.halt + M1.brow);
+    const up = clamp(
+      0.1 * this.joy +
+        0.3 * this.heard * smooth(0.5, 1, Math.sin(this.time * 0.53 + 1)) +
+        0.4 * this.halt * (1 - F.weight) +
+        M1.brow +
+        F.lift,
+    );
     // Drawn together against a gale, or when she is blown.
     const knit = clamp((st.storm * (1 - st.shelter) - 0.4) * 1.4 + (this.puffed - 0.5) * 0.7) * (1 - this.joy) + M1.frown;
     const brows = M.brows.morphTargetInfluences!;
     brows[0] = up;
-    brows[1] = Math.min(1, knit);
-    this.gaze.update(dt, this.time, ey, ex, this.joy, posing ? 0.75 : 0);
+    brows[1] = Math.max(Math.min(1, knit), F.knit);
+    F.wear(M.feel, open);
+    this.gaze.lid = F.weight * F.now.lid;
+    this.gaze.narrow = F.weight * F.now.squint;
+    this.gaze.update(dt, this.time, ey + averted * F.left, ex + averted * F.below, F.smile(this.joy), posing ? 0.75 : 0);
   }
 
   update(dt: number, st: GameState) {

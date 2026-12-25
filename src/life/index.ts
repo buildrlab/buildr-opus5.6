@@ -167,6 +167,10 @@ export function create(
     refreshNear(dog.position);
   });
 
+  const offCase = [
+    ctx.events.on('case:turn', ({ to }) => (keeper.bereft = to === 'found')),
+    ctx.events.on('chase:alert', ({ level }) => (keeper.hunted = level)),
+  ];
   const offPot = ctx.events.on('boat:pot', (e) => {
     keeper.hauled(e.position);
     mind.hauled(e.position);
@@ -304,6 +308,7 @@ export function create(
       setDown(p, yaw);
     },
     say: (text) => keeper.talk.start(HERSELF, text, tongue, 0.7),
+    feel: (mood, strength) => keeper.feel(mood, strength),
     folk: (look, keep) => shop.make(look, keep),
     change: (look, badge) => keeperModel.change(look, badge),
     session: (spot, on) => session.set(spot, on),
@@ -467,6 +472,7 @@ export function create(
     dispose() {
       offSplash();
       offPot();
+      for (const off of offCase) off();
       offTravel();
       mind.dispose();
       dogModel.dispose();

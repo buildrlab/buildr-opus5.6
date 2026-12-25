@@ -32,6 +32,8 @@ const APART = 1.45;
 /** A game counts as gone well from here. */
 const GOOD = 60;
 const HER = 'You';
+/** Metres along from Una's door to the new rope over her thatch. */
+const ALONG = 1.7;
 /** The two evenings before it, out of the days they belong to: enough to know everybody that matters when the case is played by itself. */
 function caseAlone(week: readonly Chapter[]): Chapter[] {
   const part = (id: string, opens: (s: Step) => boolean, title: string, irish: string): Chapter[] => {
@@ -39,13 +41,13 @@ function caseAlone(week: readonly Chapter[]): Chapter[] {
     const from = day?.steps.findIndex(opens) ?? -1;
     if (!day || from < 0) return [];
     let to = from + (day.steps[from].do === 'scene' ? 2 : 1);
-    while (to < day.steps.length && (day.steps[to].do === 'talk' || day.steps[to].do === 'read')) to++;
+    while (to < day.steps.length && ['talk', 'read', 'follow'].includes(day.steps[to].do)) to++;
     const steps = day.steps.slice(from, to);
     const who = steps.flatMap((s) => (s.do === 'talk' ? [s.to] : []))[0];
     // Only what is said to her by the one she has come to meet.
     return [{ ...day, id: `before-${id}`, title, irish, who, hour: 0.7, storm: 0, leaves: undefined, steps: steps.filter((s) => s.do !== 'talk' || s.to === who) }];
   };
-  return [...part('flock', (s) => s.do === 'gather' && s.at === 'pen', 'The Dealer', 'An ceannaí'), ...part('boat', (s) => s.do === 'scene' && s.id === 'adrift', 'The Good Coat', 'An cóta maith'), ...week.filter((c) => c.id === 'field' || c.id === 'run')];
+  return [...part('home', (s) => s.do === 'scene' && s.id === 'roof', 'The Lantern', 'An lóchrann'), ...part('flock', (s) => s.do === 'gather' && s.at === 'pen', 'The Dealer', 'An ceannaí'), ...part('boat', (s) => s.do === 'scene' && s.id === 'adrift', 'The Good Coat', 'An cóta maith'), ...week.filter((c) => c.id === 'field' || c.id === 'run')];
 }
 /** Where each of the four sits in the boat on Saturday. Three will be sitting between them on the way home, and the one nearest her is not taken. */
 const SEATS: Record<Seat['who'], THREE.Vector3> = {
@@ -57,7 +59,8 @@ const FAR = 70;
 const ENGLISH: Record<string, string> = { 'Dé Domhnaigh': 'Sunday', 'Dé Luain': 'Monday', 'Dé Máirt': 'Tuesday', 'Dé Céadaoin': 'Wednesday', Déardaoin: 'Thursday', 'Dé hAoine': 'Friday', 'Oíche Déardaoin': 'Thursday night', 'Tráthnóna Aoine': 'Friday evening', 'Oíche Aoine': 'Friday night', 'Dé Sathairn': 'Saturday' };
 
 export interface WeekSave {
-  v: 1 | 2;
+  /** 2: with the far field in it. 3: the case by itself, beginning on Monday night. */
+  v: 1 | 2 | 3;
   day: number;
   step: number;
   marks: string[];
@@ -67,7 +70,9 @@ export const loadWeek = (seed: string, alone = false): WeekSave | null => {
   try {
     const kept = JSON.parse(localStorage.getItem((alone ? CASE : KEY) + seed) ?? 'null') as WeekSave | null;
     if (kept?.v === 1 && !alone) return { ...kept, v: 2, day: kept.day >= FIELD ? kept.day + 2 : kept.day };
-    return kept?.v === 2 ? kept : null;
+    // And the case by itself began on Tuesday.
+    if (kept?.v === 2 && alone) return { ...kept, v: 3, day: kept.day + 1 };
+    return kept?.v === (alone ? 3 : 2) ? kept : null;
   } catch {
     return null;
   }
@@ -204,8 +209,8 @@ export class Saga {
   solve(): void {
     this.alone = true;
     this.chapters = caseAlone(this.chapters);
-    this.kept = loadWeek(this.ctx.seed, true) ?? { v: 2, day: 0, step: 0, marks: [], done: false };
-    if (this.kept.done || !this.chapters[this.kept.day]) this.kept = { v: 2, day: 0, step: 0, marks: [], done: false };
+    this.kept = loadWeek(this.ctx.seed, true) ?? { v: 3, day: 0, step: 0, marks: [], done: false };
+    if (this.kept.done || !this.chapters[this.kept.day]) this.kept = { v: 3, day: 0, step: 0, marks: [], done: false };
     this.deps.state.christmas = this.deps.state.wrenDay = false;
     this.deps.game.depart();
     this.deps.game.director.run(this.week());
@@ -213,7 +218,7 @@ export class Saga {
   private alone = false;
 
   begin(fresh: boolean): void {
-    if (fresh) this.kept = { v: 2, day: 0, step: 0, marks: [], done: false };
+    if (fresh) this.kept = { v: this.alone ? 3 : 2, day: 0, step: 0, marks: [], done: false };
     // The week has its own time of year, with a corncrake in it. Christmas is for the open island and its own evening.
     this.deps.state.christmas = this.deps.state.wrenDay = false;
     this.deps.game.depart();
@@ -326,14 +331,21 @@ export class Saga {
     if (this.chapter !== 'run') this.deps.state.hiding = false;
     this.deps.state.grave = !this.kept.done && (this.alone || ['field', 'run'].includes(this.chapter));
     // Sound goes by the day of the week, and Thursday and Friday have two chapters each.
-    this.deps.state.weekDay = this.kept.done ? 8 : ({ road: 0, home: 1, flock: 2, 'before-flock': 2, boat: 3, 'before-boat': 3, field: 4, run: 4, match: 5, balor: 5, gale: 6, bignight: 7 } as Record<string, number>)[this.chapters[this.kept.day]?.id] ?? this.kept.day;
+    this.deps.state.weekDay = this.kept.done ? 8 : ({ road: 0, home: 1, 'before-home': 1, flock: 2, 'before-flock': 2, boat: 3, 'before-boat': 3, field: 4, run: 4, match: 5, balor: 5, gale: 6, bignight: 7 } as Record<string, number>)[this.chapters[this.kept.day]?.id] ?? this.kept.day;
     this.chapters.forEach((c, i) => c.leaves && this.deps.world.leave?.(c.leaves, i < this.kept.day || this.kept.done));
+    // Her own fire is lit before she looks back at it.
+    const lit = this.chapters[this.kept.day]?.id === 'home' && this.kept.step >= this.chapters[this.kept.day].steps.findIndex((s) => s.do === 'go' && s.to === 'bench');
+    if (this.alone || lit) this.deps.world.leave?.('smoke', true);
     const { world } = this.deps;
     const case_ = this.chapters.findIndex((c) => c.id === 'field');
     const { day, step, done } = this.kept;
     const past = done || day > case_ + 1;
     world.farField?.(past ? 'after' : day < case_ || (day === case_ && step < 1) ? 'before' : 'found');
     if (!past) for (const c of this.pages) if (['stick', 'moss', 'raddle', 'docket', 'keel'].includes(c.id)) world.taken?.(c.id as 'keel');
+    const { knots } = this.deps.follow ?? {};
+    const after = done || day >= (this.alone ? 1 : 2);
+    knots?.gate(after);
+    if (after && !(this.chapter === 'flock' && step < 1)) knots?.tie(ALONG);
     world.condy?.(!done && ['flock', 'before-flock', 'field', 'run'].includes(this.chapter));
   }
 
@@ -425,6 +437,7 @@ export class Saga {
     }
     for (; this.kept.step < c.steps.length; this.kept.step++) {
       this.save();
+      if (c.id === 'home') this.dress();
       // Across a day the light moves on a little with everything she does.
       yield* this.play(c.steps[this.kept.step], c);
       this.easeFaces();
@@ -767,8 +780,64 @@ export class Saga {
     yield* this.reach(step.goal, at, step.act ? 4 : 9, step.act ?? null, step.way);
     if (!step.lines?.length) return;
     if (step.to === 'boat') return yield* this.lookAcross(step.lines);
+    if (step.to === 'farfield') return yield* this.atHisGate(step.lines);
     ui.say(step.lines);
     yield () => !ui.speaking;
+  }
+
+  /** Thursday: the knot on his gate, and then past it, into the field. */
+  private *atHisGate(lines: StoryLine[]): Scene {
+    const { game, ui, follow, world, state, life } = this.deps;
+    const { stage, clock } = game;
+    const { events } = this.ctx;
+    const field = world.sites.farField;
+    const knot = follow?.knots.his;
+    if (!field || !knot?.out.lengthSq()) {
+      ui.say(lines);
+      yield () => !ui.speaking;
+      return;
+    }
+    const { at, out } = knot;
+    const [s, c] = [-out.x, -out.z];
+    const near = at.clone().addScaledVector(out, 0.62).add(new THREE.Vector3(c * 0.1, 0.05, -s * 0.1));
+    // In the middle of the gap, at the height of her eyes.
+    const gap = field.position.clone().addScaledVector(out, 1.5);
+    gap.y = world.heightAt(gap.x, gap.z) + 1.6;
+    const him = field.body.clone();
+    him.y += 0.3;
+    let past = 0;
+    let since: number | null = null;
+    stage.cinematic(true);
+    yield* stage.fade(1, 0.35);
+    const lens = () => (innerWidth < innerHeight ? 1.4 : 1);
+    stage.camera.play((t, position, target) => {
+      position.lerpVectors(near, gap, past);
+      position.addScaledVector(out, 0.55 * Math.sin(past * Math.PI) - (past ? 0 : Math.min(t, 6) * 0.012));
+      target.lerpVectors(at, him, smooth(clamp(past * 1.25)));
+      if (past === 1) since ??= t;
+      return (30 + 10 * past - 16 * smooth(clamp((t - (since ?? t)) / 16))) * lens();
+    });
+    // He got there first.
+    if (state.dog.position.distanceTo(field.body) > 3) {
+      const near = field.body.clone().addScaledVector(out, 1.6);
+      life.placeDog(near.setY(world.heightAt(near.x, near.z)), field.yaw);
+    }
+    events.emit('saga:shot', { of: 'knot' });
+    yield* stage.fade(0, 0.45);
+    yield 0.7;
+    ui.say(lines.slice(0, 1));
+    yield () => !ui.speaking;
+    yield 0.5;
+    yield* tween(3.4, clock, (k) => (past = smooth(k)));
+    ui.say(lines.slice(1));
+    yield () => !ui.speaking;
+    yield 0.6;
+    // She is standing in the gap herself by now.
+    const p = state.player.position;
+    if (Math.hypot(p.x - gap.x, p.z - gap.z) > 2.5) stage.place(gap.clone().setY(world.heightAt(gap.x, gap.z)), Math.atan2(him.x - gap.x, him.z - gap.z));
+    stage.camera.behindPlayer();
+    stage.camera.release(1.4);
+    stage.cinematic(false);
   }
 
   /** The end of the first day: it gets dark over the water, and one window is lit out there. */
@@ -1599,7 +1668,8 @@ export class Saga {
     const top = new THREE.Vector3(step.x - s * 4.1 + c * 1.7, 0, step.z - c * 4.1 - s * 1.7);
     top.y = Math.max(colliders.roofAt(top.x, top.z), step.y + 3.4);
     follow.plan(step, to);
-    follow.perch(top, yaw + 1.1);
+    const lean = (out: number, up: number) => new THREE.Vector3(step.x + s * out + c * 2.4, step.y + up, step.z + c * out - s * 2.4);
+    follow.perch(top, yaw + 1.1, lean(0.75, 0), lean(-0.35, 2.75));
     events.emit('peril:beat', { id: 'roof', beat: 'start' });
     yield 0.8;
     yield* this.speak('nora', roof.start.map((l) => ({ ...l, who: HER })));
@@ -1617,14 +1687,14 @@ export class Saga {
     yield 0.8;
     yield* stage.fade(1, 0.5);
     // Out past whatever wall is in the way.
-    follow.start(follow.inSight(step, AHEAD));
+    follow.start(follow.inSight(step.clone().setY(step.y + 0.4), AHEAD));
     events.emit('peril:beat', { id: 'roof', beat: 'light' });
     stage.camera.play((t, position, target) => {
       // Over her shoulder, up the road after him.
       const him = follow.target;
       const a = Math.atan2(him.x - step.x, him.z - step.z);
       const side = 0.75;
-      position.set(step.x - Math.sin(a) * 1.9 + Math.cos(a) * side, step.y + 1.75, step.z - Math.cos(a) * 1.9 - Math.sin(a) * side);
+      position.set(step.x - Math.sin(a) * 1.9 + Math.cos(a) * side, step.y + 2.05, step.z - Math.cos(a) * 1.9 - Math.sin(a) * side);
       if (colliders.blocks(position.x, position.y, position.z, 0.2)) position.set(step.x + Math.cos(a) * side + s * 0.6, step.y + 1.7, step.z - Math.sin(a) * side + c * 0.6);
       target.set(him.x, him.y + 0.9, him.z);
       return 34 - Math.min(t, 8) * 0.8;
@@ -1635,6 +1705,46 @@ export class Saga {
     yield* this.speak('nora', roof.away.map((l) => ({ ...l, who: HER })));
     yield* stage.fade(1, 0.5);
     follow.stop();
+  }
+
+  /** Tuesday, first thing: what he was at. */
+  private *morning(): Scene {
+    const { game, world, follow, colliders } = this.deps;
+    const { stage } = game;
+    const { una } = world.sites;
+    if (!una || !follow || !follow.knots.tie(ALONG)) return;
+    const { at, out } = follow.knots.thatch;
+    stage.cinematic(true);
+    yield* stage.fade(1, 0.6);
+    const { position: step, yaw } = una;
+    const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+    // In the yard, looking up at it.
+    const yard = new THREE.Vector3(step.x + s * 3 + c * 0.6, 0, step.z + c * 3 - s * 0.6);
+    yard.y = world.heightAt(yard.x, yard.z);
+    if (!colliders.blocks(yard.x, yard.y + 0.8, yard.z, 0.3)) stage.place(yard, yaw + Math.PI);
+    stage.camera.play((t, position, target) => {
+      const near = 6.6 - Math.min(t, 8) * 0.12;
+      position.set(step.x + s * near + c * 3.6, 0, step.z + c * near - s * 3.6);
+      position.y = world.heightAt(position.x, position.z) + 1.75;
+      target.copy(at).y += 0.1;
+      return innerWidth < innerHeight ? 58 : 40;
+    });
+    yield* stage.fade(0, 0.8);
+    yield 1.1;
+    yield* this.speak('nora', [{ ...roof.morning[0], who: HER }]);
+    stage.camera.play((t, position, target) => {
+      position.copy(at).addScaledVector(out, 0.62 - Math.min(t, 6) * 0.025);
+      position.x += c * 0.12;
+      position.z -= s * 0.12;
+      position.y += 0.04;
+      target.copy(at);
+      return innerWidth < innerHeight ? 44 : 30;
+    });
+    yield* this.speak('nora', roof.morning.slice(1).map((l) => ({ ...l, who: HER })));
+    yield* stage.fade(1, 0.6);
+    stage.camera.release(0);
+    stage.camera.behindPlayer();
+    yield* stage.fade(0, 0.7);
   }
 
   /** Up the hill after the lantern. If it is a long way she is set down for the last of it further on. */
@@ -1655,15 +1765,17 @@ export class Saga {
     let walked = 0;
     let told = 0;
     let turns = 0;
-    let warned = false;
+    let covers = 0;
     const at = new THREE.Vector3();
     game.task = { text: step.goal, at: () => follow.target };
     try {
       for (const [from, end] of legs) {
-        const yaw = follow.point(from, at);
-        stage.place(from ? at.clone() : una.position.clone(), yaw);
+        // Out from under the eaves, so that there is a view.
+        const yaw = follow.point(from || Math.min(9, end / 4), at);
+        stage.place(at.clone(), yaw);
         life.placeDog(at.set(at.x + Math.cos(yaw), 0, at.z - Math.sin(yaw)).setY(world.heightAt(at.x, at.z)), yaw);
         follow.start(from + AHEAD);
+        this.deps.camera.shoulder = true;
         stage.camera.release(0);
         stage.camera.behindPlayer();
         stage.cinematic(false);
@@ -1675,10 +1787,8 @@ export class Saga {
           if (follow.turns > turns) {
             const said = step.looks[Math.min(turns++, step.looks.length - 1)];
             if (said) ui.say(said);
-          } else if (follow.near && !warned && !ui.speaking) {
-            warned = true;
-            ui.say(step.near);
-          } else if (told < step.lines.length && done > (told + 0.6) / (step.lines.length + 0.4) && follow.calm && !ui.speaking) ui.say([step.lines[told++]]);
+          } else if (follow.seen > covers) ui.say([step.near[Math.min(covers++, step.near.length - 1)]]);
+          else if (told < step.lines.length && done > (told + 0.6) / (step.lines.length + 0.4) && follow.calm && !ui.speaking) ui.say([step.lines[told++]]);
           return follow.state === 'there' || (end < length && follow.along >= end && follow.calm);
         };
         walked += end - from;
@@ -1694,6 +1804,7 @@ export class Saga {
       yield* stage.fade(1, 1.4);
     } finally {
       follow.stop();
+      this.deps.camera.shoulder = false;
       game.task = null;
       game.goal = null;
       state.hiding = false;
@@ -2010,6 +2121,7 @@ export class Saga {
     if (id === 'adrift') yield* this.ordeal(0.845);
     if (id === 'crew') yield* this.crew();
     if (id === 'roof') yield* this.roof();
+    if (id === 'morning') yield* this.morning();
     if (id === 'cell' || id === 'out') yield* this.cell(id === 'out');
     if (id === 'dawn') yield* game.tombDawn();
     if (id === 'bignight') yield* this.bigNight();

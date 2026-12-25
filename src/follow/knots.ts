@@ -1,0 +1,105 @@
+/** The one clue he leaves: new rope over her thatch, and the same small, tidy knot on his own gate. */
+import * as THREE from 'three';
+import type { Sites, World } from '../core/types';
+import { knot, roped } from './things';
+
+const down = new THREE.Vector3(0, -1, 0);
+
+export class Knots {
+  readonly object = new THREE.Group();
+  /** Where the one on the thatch is, and which way it faces, once it has been tied. */
+  readonly thatch = { at: new THREE.Vector3(), out: new THREE.Vector3() };
+  /** And the one on his gate. */
+  readonly his = { at: new THREE.Vector3(), out: new THREE.Vector3() };
+  private over: THREE.Group | null = null;
+  private post: THREE.Group | null = null;
+
+  constructor(private world: World) {}
+
+  /** Over the roof of the blue-door house, `aside` metres along from its door. */
+  tie(aside: number): boolean {
+    if (this.over) {
+      this.over.visible = true;
+      return true;
+    }
+    const { una } = this.world.sites;
+    if (!una) return false;
+    const { position: step, yaw } = una;
+    const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+    const ray = new THREE.Raycaster();
+    ray.far = 7;
+    const hits: { p: THREE.Vector3; n: THREE.Vector3 }[] = [];
+    const near = this.solids(step);
+    for (let k = 0; k <= 26; k++) {
+      const back = -0.9 + k * 0.35;
+      ray.set(new THREE.Vector3(step.x - s * back + c * aside, step.y + 7.4, step.z - c * back - s * aside), down);
+      const hit = ray.intersectObjects(near, false).find((h) => (h.face?.normal.y ?? 0) > 0.1);
+      // Only the thatch: not the ground in front of it, and not what is behind.
+      if (hit && hit.point.y > step.y + 1.7) hits.push({ p: hit.point.clone().addScaledVector(hit.face!.normal, 0.012), n: hit.face!.normal.clone() });
+      else if (hits.length) break;
+    }
+    if (hits.length < 5) return false;
+    this.over = new THREE.Group();
+    const a = hits[1];
+    const b = hits[2];
+    if (!a || !b) return false;
+    const up = b.p.clone().sub(a.p).normalize();
+    const at = a.p.clone().lerp(b.p, 0.4);
+    const out = a.n.clone().addScaledVector(up, -a.n.dot(up)).normalize();
+    const tied = knot();
+    tied.position.copy(at).addScaledVector(out, 0.012);
+    tied.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(up, out.clone().cross(up), out));
+    // The rope itself, up to the knot from below, and on over the ridge from the other side of it.
+    this.over.add(roped([hits[0].p, a.p, at.clone().addScaledVector(up, -0.12)], 0.011));
+    this.over.add(roped([at.clone().addScaledVector(up, 0.12), ...hits.slice(2).map((h) => h.p)], 0.011));
+    this.over.add(tied);
+    this.thatch.at.copy(at);
+    this.thatch.out.copy(out);
+    this.object.add(this.over);
+    return true;
+  }
+
+  /** Round the stone at the gap in his wall. */
+  gate(on: boolean): void {
+    const far: Sites['farField'] = this.world.sites.farField;
+    if (!far) return;
+    if (on && !this.post) {
+      const [s, c] = [-Math.sin(far.yaw), -Math.cos(far.yaw)];
+      const y = 0.98;
+      const loop: THREE.Vector3[] = [];
+      for (let k = 0; k < 20; k++) {
+        const a = (k / 20) * Math.PI * 2;
+        const square = (u: number) => Math.sign(u) * Math.abs(u) ** 0.55;
+        loop.push(new THREE.Vector3(square(Math.cos(a)) * 0.215, y + 0.012 * Math.sin(a * 2), square(Math.sin(a)) * 0.195));
+      }
+      const post = new THREE.Group();
+      post.add(roped(loop, 0.011, true));
+      const tied = knot();
+      tied.position.set(0, y, 0.208);
+      post.add(tied);
+      const x = far.position.x + s * 0.9 + c * 1.36;
+      const z = far.position.z + c * 0.9 - s * 1.36;
+      post.position.set(x, this.world.heightAt(x, z), z);
+      post.rotation.y = Math.atan2(s, c);
+      this.his.at.set(x + s * 0.208, post.position.y + y, z + c * 0.208);
+      this.his.out.set(s, 0, c);
+      this.object.add(post);
+      this.post = post;
+    }
+    if (this.post) this.post.visible = on;
+  }
+
+  /** Meshes that could be the house. */
+  private solids(at: THREE.Vector3): THREE.Mesh[] {
+    const found: THREE.Mesh[] = [];
+    const sphere = new THREE.Sphere();
+    this.world.object?.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || (o as THREE.InstancedMesh).isInstancedMesh || !mesh.visible) return;
+      mesh.geometry.computeBoundingSphere();
+      sphere.copy(mesh.geometry.boundingSphere!).applyMatrix4(mesh.matrixWorld);
+      if (sphere.distanceToPoint(at) < 6 && sphere.radius < 220) found.push(mesh);
+    });
+    return found;
+  }
+}

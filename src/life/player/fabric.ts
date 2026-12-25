@@ -181,7 +181,7 @@ export function fabric(s: Shader, stuff: Stuff): void {
       uniform float uSoak;
       ${NOISE}
       ${stuff.body ? BODY + STRAP + OILED : ''}
-      float cH, cPx, cRough, cShade, cNear;
+      float cH, cPx, cRough, cShade, cNear, cGloss, cWet;
       float clothHeight(vec3 p) { ${stuff.height} }
       ${TILT}`,
     )
@@ -194,12 +194,20 @@ export function fabric(s: Shader, stuff: Stuff): void {
         cNear = 1.0 - smoothstep(0.006, 0.016, cPx);
         cH = cNear > 0.01 ? clothHeight(p) : 0.0;
         cRough = roughness;
+        cGloss = -1.0; cWet = -1.0;
         cShade = mix(1.0, 0.66 + 0.46 * smoothstep(0.0, ${(stuff.deep ?? 0.0035).toFixed(4)}, cH), cNear);
         ${stuff.look ?? ''}
         float thirst = ${stuff.thirst ?? '0.8'};
         diffuseColor.rgb *= cShade * (1.0 - 0.42 * uSoak * thirst);
-        cRough = mix(cRough, 0.2 + 0.32 * thirst, uSoak * 0.85);
+        // Wool drinks the rain and goes dark, with hardly a shine on it; what cannot drink is left with it on the outside.
+        cRough = mix(cRough, cWet < 0.0 ? 0.24 + 0.52 * thirst : cWet, uSoak * 0.85);
+        if (cGloss < 0.0) cGloss = mix(1.0, 0.3 + 0.25 * uSoak, smoothstep(0.5, 0.8, thirst));
       }`,
+    )
+    .replace(
+      '#include <lights_physical_fragment>',
+      `#include <lights_physical_fragment>
+      material.specularColor *= cGloss; material.specularColorBlended *= cGloss; material.specularF90 *= cGloss;`,
     )
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(cRough, 0.08, 1.0);')
     .replace(

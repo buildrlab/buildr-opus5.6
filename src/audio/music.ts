@@ -1227,6 +1227,11 @@ export class Music {
         const air = TUNES.find((t) => t.name === 'The South Wind')!;
         this.begin(playSet([air], { band: { melody: ['fiddle'], drum: false, strings: false, harp: true, drones: false, reeds: false }, times: 1, pace: 0.9 }, this.rng), now + ASHORE);
       }
+    } else if (id === 'roof') {
+      // Nobody plays while she is listening. At the end two notes of his, on one fiddle: she hears the other two in the boat on Wednesday.
+      if (beat === 'start') { this.fade(1.5); this.rest = now + 400; this.cue([['cello', 38, 1, 0.24, 6]]); }
+      if (beat === 'away') this.perilAt = now + 300;
+      if (beat === 'out') { this.perilAt = undefined; this.becalmed(16); this.cue([['fiddle', 57, 1.6, 0.34, 1.4], ['fiddle', 62, 3, 0.36, 3.2]]); }
     } else if (id === 'fog') {
       // There is no music in fog. It would only be somewhere else to walk to.
       if (beat === 'start') { this.fade(2.2); this.rest = now + 400; this.cue([['cello', 38, 0.5, 0.3, 7], ['glass', 74, 1.4, 0.2, 5]]); }

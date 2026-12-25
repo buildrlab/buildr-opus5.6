@@ -24,10 +24,12 @@ export interface Visage {
   mouth: Morphs;
   /** Lifted, knitted. */
   brows: Morphs;
+  /** For mood.ts: grieve, fall, press, draw, sneer, and how near to tears. */
+  feel: Morphs;
 }
 
 /** A few of the skin's moves by themselves, under numbers of their own. */
-function some(all: number[], names: (typeof MOVES)[number][], changed?: () => void): Morphs {
+function some(all: number[], names: readonly (typeof MOVES)[number][], changed?: () => void): Morphs {
   const own: number[] = [];
   names.forEach((name, i) => {
     const k = MOVES.indexOf(name);
@@ -51,9 +53,9 @@ export function makeVisage(
 ): Visage {
   const low = quality === 'low';
   const skull = new Skull(look.bones);
-  const feel = { value: new THREE.Vector3() };
+  const feel = { value: new THREE.Vector4() };
   const skin = new THREE.Mesh(keep(headShape(skull, quality, look.bushy)), keep(complexion(look, skull, own, feel, low)));
-  const balls = eyeballs(look.iris, look.bones.age, !low);
+  const balls = eyeballs(look.iris, look.bones.age, !low, feel);
   const eyes = new THREE.Mesh(keep(balls.geometry), keep(balls.material));
   const face = new THREE.Group();
   face.add(skin, eyes);
@@ -61,14 +63,22 @@ export function makeVisage(
   skin.receiveShadow = eyes.receiveShadow = !low;
   thinned(skin, { full, stray: [0.003, 0.009, 0.03] });
   const all = skin.morphTargetInfluences!;
-  const [smile, lift, knit] = (['smile', 'lift', 'knit'] as const).map((n) => MOVES.indexOf(n));
-  const felt = () => feel.value.set(all[lift], all[knit], all[smile]);
+  const [smile, lift, knit, grieve] = (['smile', 'lift', 'knit', 'grieve'] as const).map((n) => MOVES.indexOf(n));
+  const felt = () => {
+    feel.value.x = Math.min(1, all[lift] + 0.7 * all[grieve]);
+    feel.value.y = Math.min(1, all[knit] + 0.4 * all[grieve]);
+    feel.value.z = all[smile];
+  };
+  const deep = some(all, ['grieve', 'fall', 'press', 'draw', 'sneer'], felt);
+  // The last is for the colour alone.
+  Object.defineProperty(deep.morphTargetInfluences!, 5, { get: () => feel.value.w, set: (v: number) => (feel.value.w = v) });
   return {
     face,
     skull,
-    gaze: new Gaze(balls.look, some(all, ['blink', 'squint'])),
+    gaze: new Gaze(balls.look, some(all, ['blink', 'squint']), balls.lids),
     mouth: some(all, ['smile', 'open', 'round'], felt),
     brows: some(all, ['lift', 'knit'], felt),
+    feel: deep,
   };
 }
 

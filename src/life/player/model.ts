@@ -56,8 +56,9 @@ const HER = {
     age: 0.1,
     jaw: 0.94,
     long: 0.9,
-    taper: 0.5,
-    full: 0.3,
+    taper: 0.62,
+    full: 0.12,
+    slim: 1,
     soft: 1,
     chin: 0.8,
     calm: 1,
@@ -122,6 +123,8 @@ export interface KeeperModel {
   camera: THREE.Group;
   /** Lifted, knitted. */
   brows: Morphs;
+  /** What mood.ts does to her face. */
+  feel: Morphs;
   /** Left hand and right: how far each finger is held out straight. */
   fingers: number[][];
   /** Smile, open, round. */
@@ -193,7 +196,7 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
     return m;
   };
   const rod = rods(keep);
-  const { face, skull, brows, gaze, mouth: lips } = makeVisage(keep, quality, { ...HER, roots: SCALP }, 1.7, true);
+  const { face, skull, brows, feel, gaze, mouth: lips } = makeVisage(keep, quality, { ...HER, roots: SCALP }, 1.7, true);
   put('head', face, 0, 1.575, 0.034);
   const hair = growHair(quality, undefined, skull);
   put('head', hair.mesh, 0, 0, 0);
@@ -423,6 +426,7 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
     gaze,
     camera,
     brows,
+    feel,
     fingers,
     lips,
     rig,

@@ -237,7 +237,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       for (let i = 0; i < 5; i++) places.glow.value[i] = atmosphere.lampPower[i];
       const last = state.lights[sites.lighthouses[4].id].lit;
       if (week.on) { // 1980: the fires are lit by the story, not by the lamps
-        const w = week.left; for (let i = 0; i < 5; i++) places.home.value[i] = i === 3 ? (w.music ? 1 : 0) : w.smoke || w.music ? 1 : 0;
+        const w = week.left; for (let i = 0; i < 5; i++) places.home.value[i] = i === 4 || w.music || (i !== 2 && w.smoke) ? 1 : 0; // Nóra's, then hers, and the last of them on the big night
         places.mend(true, w.smoke, false);
       } else { for (let i = 0; i < 5; i++) places.home.value[i] = i === 3 ? last : state.lights[sites.lighthouses[i].id].lit; places.mend(last > 0.5); }
       shine.setFire(0, week.on && week.left.fire); shine.setFire(1, week.on && week.left.light);

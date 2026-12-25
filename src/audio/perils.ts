@@ -21,7 +21,15 @@ export function perilSounds(events: EventBus, desk: () => { mixer: Mixer; music:
         else mixer.play(key, (o.gain ?? 1) * 0.6, { rate: o.rate, delay: o.delay, room: o.room });
       };
       music.onPeril(id, beat);
-      if (id === 'adrift') {
+      if (id === 'roof') {
+        // From in bed it is all above her. From outside it is wherever he is.
+        // A step or two along the thatch, a rope drawn tight, and a cough that he very nearly keeps in.
+        if (beat === 'step') for (const [key, delay, gain] of [['overhead', 0, 0.5], ['overhead', 1.5, 0.42], ['rope', 3.4, 0.5], ['rope', 4.7, 0.4], ['cough', 7.4, 0.36], ['overhead', 9, 0.34]] as const) { if (position) mixer.place(key, position, { gain, reach: 14, room: 0.08, rate: vary(0.05), delay }); else play(key, gain, { lowpass: 1500, room: 0.2, rate: vary(0.05), delay }); }
+        if (beat === 'light') { play('latch-out', 0.2, { room: 0.2 }); place('lantern', { gain: 0.3, reach: 16, delay: 0.6 }); }
+        // A hand round the glass, and then nothing.
+        if (beat === 'covered') { place('lantern', { gain: 0.34, reach: 14, rate: 1.1 }); place('cloth', { gain: 0.26, reach: 14, delay: 0.08 }); }
+        if (beat === 'out') { place('lantern', { gain: 0.3, reach: 20, rate: 0.95 }); place('breath-out', { gain: 0.3, reach: 20, delay: 0.3 }); }
+      } else if (id === 'adrift') {
         // Everything in a canvas boat is heard through her knees.
         if (beat === 'turn') play('slosh', 0.4, { rate: 0.7, room: 0.1 });
         if (beat === 'oar') { play('oar-snap', 0.8, { pan: 0.35, room: 0.15 }); play('gasp', 0.2, { delay: 0.35, pan: 0.2 }); }

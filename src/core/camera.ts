@@ -24,6 +24,9 @@ export class CameraRig {
   company: THREE.Vector3 | null = null;
   /** People are walking behind her: stand back and look over their heads. */
   crowd = false;
+  /** Stand off to her right, so that she is not in front of whoever she is looking at. */
+  shoulder = false;
+  private off = 0;
   private over = 0;
 
   private shot: Shot | null = null;
@@ -246,14 +249,19 @@ export class CameraRig {
     const sz = Math.sin(this.yaw) * 0.55;
     if (aside > 0 && this.colliders.blocks(this.wantPosition.x + sx, this.wantPosition.y + 0.3, this.wantPosition.z + sz, 0.2)) aside = 0;
     this.aside = damp(this.aside, aside, 7, dt);
-    this.wantPosition.x += sx * this.aside;
+    // Only half as far on a narrow screen, or she is out of the picture.
+    const off = this.shoulder && !riding && !gliding ? (this.camera.aspect < 1 ? 0.5 : 1.15) : 0;
+    const clear = !off || !this.colliders.blocks(this.wantPosition.x + sx * 2, this.wantPosition.y, this.wantPosition.z + sz * 2, 0.25);
+    this.off = damp(this.off, clear ? off : 0, 3, dt);
+    const across = this.aside + this.off / 0.55;
+    this.wantPosition.x += sx * across;
     this.wantPosition.y += 0.3 * this.aside;
-    this.wantPosition.z += sz * this.aside;
+    this.wantPosition.z += sz * across;
     const floor = this.floor(this.wantPosition.x, this.wantPosition.z) + 0.45;
     if (this.wantPosition.y < floor) this.wantPosition.y = floor;
 
     // Look a little ahead and over the shoulder, so the player sits left of centre.
-    const side = gliding ? 0 : 0.42 + this.aside * 0.5 + this.mounted * 0.35 + this.afloat * 0.35;
+    const side = gliding ? 0 : 0.42 + this.aside * 0.5 + this.mounted * 0.35 + this.afloat * 0.35 + this.off;
     this.wantTarget.set(
       ox + Math.sin(this.yaw) * 2 - Math.cos(this.yaw) * side,
       oy + Math.sin(this.pitch) * 2 + 0.12 - this.over * 1.5,

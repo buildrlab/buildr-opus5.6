@@ -72,6 +72,8 @@ export interface Folk {
   mouth: Morphs;
   /** The first morph lifts them and the second knits them. */
   brows: Morphs;
+  /** What mood.ts does to it. */
+  feel: Morphs;
   /** A tweed cap, for whoever wears one: hidden when it is in their hands. */
   cap?: THREE.Mesh;
 }
@@ -668,9 +670,26 @@ function hatter(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = position; vShine = aShine;');
     s.fragmentShader = steady(s.fragmentShader).replace('#include <common>', '#include <common>\nvarying float vShine; varying vec3 vCut;');
     fabric(s, {
-      height: 'return (1.0 - vShine) * (0.00022 * cNoise(p * 900.0) + 0.0003 * cNoise(p * 60.0));',
+      height: `
+        if (vShine > -0.5) return (1.0 - vShine) * (0.00022 * cNoise(p * 900.0) + 0.0003 * cNoise(p * 60.0));
+        // A tweed cap: a seam from front to back, rows of stitching round the peak, and the slack in the crown.
+        return 0.0003 * cNoise(p * 700.0) + 0.0012 * cNoise(p * vec3(34.0, 50.0, 26.0)) - 0.0009 * cBell(p.x, 0.0014) * step(p.z, 0.075);`,
       deep: 0.0005,
-      look: 'cShade = mix(cShade, 1.0, vShine); diffuseColor.rgb *= mix(0.9 + 0.2 * cNoise(p * 700.0), 1.0, vShine); cRough = mix(0.95, 0.2, vShine);',
+      look: `
+        float shine = max(vShine, 0.0);
+        cShade = mix(cShade, 1.0, shine);
+        diffuseColor.rgb *= mix(0.9 + 0.2 * cNoise(p * 700.0), 1.0, shine);
+        cRough = mix(0.95, 0.2, shine);
+        if (vShine < -0.5) {
+          cShade = mix(0.9, 1.0, cShade);
+          float close = 1.0 - smoothstep(0.0005, 0.0016, cPx);
+          float leg = abs(fract(p.x / 0.0095) - 0.5) * 2.0;
+          diffuseColor.rgb *= 1.0 + 0.32 * sin((p.z / 0.0034 + leg * 1.6) * 6.2832) * 0.5 * close;
+          float fleck = cNoise(p * 900.0), other = cNoise(p.zxy * 820.0 + 7.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.7 + vec3(0.05, 0.035, 0.015), 0.5 * smoothstep(0.74, 0.84, fleck) * (0.35 + 0.65 * close));
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45, 0.5 * smoothstep(0.7, 0.8, other) * (0.35 + 0.65 * close));
+          cRough = 1.0;
+        }`,
       thirst: 'vShine > 0.1 ? 0.0 : 0.8',
     });
     moonlit(s);
@@ -769,7 +788,7 @@ export function makeFolk(
   if (look.cap !== undefined) {
     const g = new THREE.Group();
     g.add(flatCap(temp, look.cap));
-    cap = new THREE.Mesh(keep(bake(g)), mats.face);
+    cap = new THREE.Mesh(keep(tweed(bake(g))), mats.hat);
     head.add(cap);
   }
   if (look.hat) {
@@ -812,39 +831,37 @@ export function makeFolk(
   if (worn) thinned(worn, { at });
   if (cap) thinned(cap, { at });
   for (const bone of ['handL', 'handR']) thinned(rig.get(bone).userData.fingers, { at });
-  return { root, rig, hair, gaze: visage.gaze, mouth: visage.mouth, brows: visage.brows, cap };
+  return { root, rig, hair, gaze: visage.gaze, mouth: visage.mouth, brows: visage.brows, feel: visage.feel, cap };
 }
 
-/** A tweed cap: a flat crown pulled forward over a stiff peak. In the face's own space. */
 /** What is seen between the locks: more hair in the shade, and where it is cut short some of the skin as well. */
 function scalpOf({ hair, face }: { hair: HairLook; face: FaceLook }): THREE.Color {
   const c = new THREE.Color(hair.dark).lerp(new THREE.Color(hair.mid), 0.7).multiplyScalar(1.3);
   return hair.long < CROPPED && hair.style !== 'mop' ? c.lerp(new THREE.Color(face.skin), 0.1) : c;
 }
 
+/** Marks a baked shape as tweed, for the hat material. */
+export function tweed(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  return g.setAttribute('aShine', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(-1), 1));
+}
+
+/** A tweed cap: a flat crown pulled forward over a stiff peak. In the face's own space. */
 export function flatCap(keep: <T extends { dispose(): void }>(t: T) => T, colour: number): THREE.Group {
   const g = new THREE.Group();
   const crown = keep(new THREE.SphereGeometry(1, 40, 20));
   const p = crown.attributes.position;
-  const c = new Float32Array(p.count * 3);
-  const base = new THREE.Color(colour);
-  const col = new THREE.Color();
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i);
     let y = p.getY(i);
     const z = p.getZ(i);
-    const fleck = Math.sin(x * 47) * Math.sin(z * 41);
-    const pane = Math.max(Math.cos(x * 24), Math.cos(z * 24)) > 0.96 ? 0.72 : 1;
     y = y > 0 ? y * (0.72 - 0.34 * z) : y * 0.28;
-    p.setXYZ(i, x * 0.111, y * 0.076, z * 0.134);
-    col.copy(base).multiplyScalar((0.94 + 0.1 * fleck) * pane);
-    col.toArray(c, i * 3);
+    p.setXYZ(i, x * 0.104, y * 0.076, z * 0.13);
   }
-  crown.setAttribute('color', new THREE.BufferAttribute(c, 3));
   crown.computeVertexNormals();
   const m = keep(
     new THREE.MeshStandardMaterial({
-      color: new THREE.Color(colour).multiplyScalar(0.8),
+      // Undyed wool goes into it with the rest.
+      color: new THREE.Color(colour).lerp(new THREE.Color(0x5a5348), 0.35),
     }),
   );
   const peak = new THREE.Mesh(keep(new THREE.SphereGeometry(1, 28, 10)), m);

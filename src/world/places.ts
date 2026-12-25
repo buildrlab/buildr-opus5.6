@@ -727,7 +727,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     for (const [x, z, w, d, turn, at, trim, wash] of HOMES) {
       const [wx, wz] = o.world(x, z);
       b.at(wx, y, wz, q.yaw + turn);
-      thatched(b, y, w, d, x < -11 ? 3 : 4, trim, [at], wash); // the blue house has its own fire: in 1980 it stands empty
+      thatched(b, y, w, d, x < -11 ? 3 : x > 0 ? 2 : 4, trim, [at], wash); // each with its own fire: in 1980 the blue one is Una's, and only Nóra's is lit
       wreaths.push([b.world(at, d / 2 + 0.12), b.world(at, d / 2 + 1.12), y + groundFor(b, y)(at, d / 2) + 0.60]);
       const f = turn ? -1 : 1, front = z + (f * d) / 2;
       spots.steps.push(stand(x + f * at, front + f * 1.5, turn));

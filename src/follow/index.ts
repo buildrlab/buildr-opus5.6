@@ -17,6 +17,8 @@ import { clamp, damp, dampAngle, smoothstep } from '../core/math';
 import type { Borrowed, Ctx, GameState, Life, World } from '../core/types';
 import { dancer, type Playing, type Runner } from '../gaa/crowd';
 import { Hold } from '../life/player/figure';
+import { Knots } from './knots';
+import { ladder, LADDER, lantern } from './things';
 
 interface Deps {
   world: World;
@@ -37,6 +39,8 @@ const GAP = 24;
 const FAR = 46;
 /** Closer than this he would hear her, crouching or not. */
 const HEARD = 8;
+/** Nearer than this he makes her out even if she stands as still as a post. */
+const NEAR = 14;
 /** Further off than this she is part of the hill. */
 const SEES = 44;
 const v = new THREE.Vector3();
@@ -51,13 +55,17 @@ export class Follow {
   /** 0..1 along the way. */
   done = 0;
   readonly object = new THREE.Group();
+  readonly knots: Knots;
   private hud: Hud | null = null;
   private lamps: Lamps;
   private lantern: THREE.Group;
+  /** On the shoulder that is not the bad one, and against the house before that. */
+  readonly ladder = ladder();
   private lent: Borrowed | null = null;
   private playing: Playing | null = null;
   private run: Runner = { x: 0, z: 0, yaw: 0, speed: 0, ash: false, move: 'run', t: 0, carrying: false, solo: -1, eyes: new THREE.Vector3() };
   private hand = new Hold();
+  private rail = new Hold();
   private way: Point[] = [];
   private at: number[] = [];
   private length = 0;
@@ -77,7 +85,9 @@ export class Follow {
   constructor(private ctx: Ctx, private deps: Deps) {
     this.lamps = new Lamps(ctx.uniforms, 1);
     this.lantern = lantern();
-    this.object.add(this.lantern, this.lamps.object);
+    this.knots = new Knots(deps.world);
+    this.object.add(this.lantern, this.ladder, this.lamps.object);
+    this.ladder.rotation.order = 'YXZ';
     this.object.visible = false;
   }
 
@@ -129,14 +139,14 @@ export class Follow {
     this.yaw = this.point(ahead, this.position);
     this.borrow();
     this.hud = new Hud(parent);
-    this.object.visible = true;
+    this.object.visible = this.lantern.visible = this.ladder.visible = true;
     state.player.crouch = 0;
     state.hiding = true;
     this.state = 'running';
   }
 
-  /** Before all that: up on something, at his work, with his light. */
-  perch(at: THREE.Vector3, yaw: number): void {
+  /** Before all that: up on something, at his work, with his light. The ladder leans from `foot` up to `eave`. */
+  perch(at: THREE.Vector3, yaw: number, foot: THREE.Vector3, eave: THREE.Vector3): void {
     this.stop();
     this.position.copy(at);
     this.light = 1;
@@ -145,6 +155,10 @@ export class Follow {
     this.yaw = yaw;
     this.borrow();
     this.perched = this.object.visible = true;
+    v.subVectors(eave, foot);
+    const out = Math.hypot(v.x, v.z);
+    this.ladder.position.copy(foot).addScaledVector(v.normalize(), LADDER / 2);
+    this.ladder.rotation.set(-Math.atan2(v.y * LADDER, out), Math.atan2(eave.x - foot.x, eave.z - foot.z), Math.PI / 2);
   }
   private borrow(): void {
     this.lent = this.deps.life.people?.borrow?.('manus') ?? null;
@@ -155,6 +169,14 @@ export class Follow {
     this.lent = this.playing = null;
   }
   private perched = false;
+
+  /** The light he has with him, and where it is: for the ground round about it. */
+  get lit(): number {
+    return this.state === 'idle' && !this.perched ? 0 : Math.max(0.001, this.light);
+  }
+  get glow(): THREE.Vector3 {
+    return this.lamps.list[0].at;
+  }
 
   /** Metres along the way he is, and whether he is only walking. */
   get along(): number {
@@ -221,12 +243,12 @@ export class Follow {
     } else if (this.mind === 'look') {
       face = back + Math.sin(this.t * 1.5) * 0.35;
       // It is dark, she is a good way off, and he is holding a light in front of his own eyes. Only something moving, or standing up near him, is anything.
-      const open = this.t > 0.7 && far < SEES && !this.behind(p.position) && (far < HEARD || (!down && (moving > 0.6 || far < 30)));
+      const open = this.t > 0.7 && far < SEES && !this.behind(p.position) && (far < HEARD || (!down && (moving > 0.6 || far < NEAR)));
       this.sure = clamp(this.sure + (open ? dt * (1.15 - far / 70) : -dt * 0.8));
       if (this.sure > 0.75) {
         this.seen++;
         this.still = 0;
-        this.ctx.events.emit('peril:beat', { id: 'roof', beat: 'covered' });
+        this.ctx.events.emit('peril:beat', { id: 'roof', beat: 'covered', position });
         this.go('wait');
       } else if (this.t > 3.6) this.go('walk');
     } else if (this.mind === 'wait') {
@@ -235,6 +257,11 @@ export class Follow {
       if (this.still > 2.4 && this.t > 3) this.go('walk');
       else if (this.t > 14) this.go('walk');
     } else if (this.mind === 'last') {
+      // Once it is dark he has gone in and across the field, and there is only the wall.
+      if (this.t > 1.5 && this.lent) {
+        this.giveBack();
+        this.lantern.visible = this.ladder.visible = false;
+      }
       if (this.t > 2.6 && far < 34) this.state = 'there';
     }
     if (this.mind !== 'look') this.sure = Math.max(0, this.sure - dt * 0.6);
@@ -250,14 +277,20 @@ export class Follow {
     this.mind = mind;
     this.t = 0;
     if (mind === 'walk') this.next = 11 + this.ctx.rng(`follow/${this.turns}`)() * 7;
-    if (mind === 'last') this.ctx.events.emit('peril:beat', { id: 'roof', beat: 'out' });
+    if (mind === 'last') this.ctx.events.emit('peril:beat', { id: 'roof', beat: 'out', position: this.position });
   }
 
   /** From how far along the way his light can be seen from `eyes`, at `from` metres or the next place after it. */
   inSight(eyes: THREE.Vector3, from: number): number {
     for (let s = from; s < Math.min(from + 50, this.length); s += 4) {
       this.point(s, this.position);
-      if (!this.behind(eyes)) return s;
+      // And not gone again behind something with the next step he takes.
+      let clear = !this.behind(eyes);
+      for (let on = 3; clear && on <= 12; on += 3) {
+        this.point(s + on, this.position);
+        clear = !this.behind(eyes);
+      }
+      if (clear) return s;
     }
     return from;
   }
@@ -298,6 +331,18 @@ export class Follow {
       hand.pole.set(-0.5, -1, -0.6);
       hand.spread(0.05);
       playing.hand(-1, hand);
+      if (!this.perched) {
+        const { rail } = this;
+        rail.at.set(0.3, 1.04, 0.36);
+        rail.fingers.set(-0.1, 0.25, 1);
+        rail.palm.set(-1, 0, 0);
+        rail.pole.set(0.7, -1, -0.4);
+        rail.spread(0.05);
+        playing.hand(1, rail);
+        const dip = Math.sin(this.time * 5.2 + 0.6) * 0.012 * Math.min(1, this.speed / 2);
+        this.ladder.position.set(position.x + Math.cos(this.yaw) * 0.25, position.y + 1.4 + dip, position.z - Math.sin(this.yaw) * 0.25);
+        this.ladder.rotation.set(-0.07 + dip, this.yaw + 0.03, 0.05);
+      }
       const { position: at, rotation } = playing.root;
       at.y += position.y;
       lent.stand(at, rotation.y, dt);
@@ -335,22 +380,4 @@ export class Follow {
         : mind === 'look' ? (down ? 'Stay down till he goes on.' : `Hold ${hide} to get down`)
           : this.near ? 'Not so close. He will hear you.' : '');
   }
-}
-
-/** A storm lantern, hung from its handle: the middle of the glass is 0.14 up. */
-function lantern(): THREE.Group {
-  const g = new THREE.Group();
-  const iron = new THREE.MeshStandardMaterial({ color: 0x2c3032, roughness: 0.5, metalness: 0.6 });
-  const glass = new THREE.MeshBasicMaterial({ color: 0xffc46a });
-  const part = (geometry: THREE.BufferGeometry, material: THREE.Material, y: number) => {
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.y = y;
-    g.add(mesh);
-  };
-  part(new THREE.CylinderGeometry(0.075, 0.085, 0.07, 14), iron, 0.035);
-  part(new THREE.CylinderGeometry(0.05, 0.055, 0.13, 14), glass, 0.14);
-  part(new THREE.CylinderGeometry(0.03, 0.07, 0.06, 14), iron, 0.235);
-  part(new THREE.TorusGeometry(0.075, 0.006, 6, 20, Math.PI), iron, 0.25);
-  g.userData.glass = glass;
-  return g;
 }

@@ -35,12 +35,17 @@ export interface Bones {
   merry?: number;
   /** How wide the mouth is. */
   mouth?: number;
+  /** How much narrower the whole face is below the brow, 0..1. */
+  slim?: number;
   /** Rounded all over, with nothing of the bone showing: 1 a young woman's. */
   soft?: number;
 }
 
-/** What the face can do; each is a morph of the one skin, in this order. */
-export const MOVES = ['blink', 'squint', 'smile', 'open', 'round', 'lift', 'knit'] as const;
+/**
+ * What the face can do; each is a morph of the one skin, in this order. The last five are for feelings: the inner ends of the
+ * brows drawn up, the corners of the mouth down over a bunched chin, lips pressed thin, lips stretched back, and a raised lip.
+ */
+export const MOVES = ['blink', 'squint', 'smile', 'open', 'round', 'lift', 'knit', 'grieve', 'fall', 'press', 'draw', 'sneer'] as const;
 export type Moves = Record<(typeof MOVES)[number], number>;
 
 /** The middle of each eyeball, and its size. */
@@ -109,12 +114,13 @@ export class Skull {
       merry: 0,
       mouth: 1,
       soft: 0,
+      slim: 0,
       ...o,
       man,
     };
     this.nose = { long: 1, wide: 1, hump: 0, up: 0, ...o.nose };
     this.age = o.age;
-    const { long, jaw, full, chin, taper, soft } = this.b;
+    const { long, jaw, full, chin, taper, soft, slim } = this.b;
     const down = (y: number) => 0.012 + (y - 0.012) * long;
     this.base = down(-0.0365);
     this.mouth = down(-0.0565);
@@ -142,10 +148,10 @@ export class Skull {
       [0.098, 0.039],
       [0.082, 0.0585],
       [0.055, 0.0722],
-      [0.02, 0.0758],
-      [-0.004, 0.0772 * (1 - 0.03 * taper)],
-      [down(-0.03), 0.0742 * (1 - 0.085 * taper) + f],
-      [down(-0.055), 0.0665 * lerp(1, jaw, 0.7) * (1 - 0.18 * taper) + 1.6 * f + 0.002 * soft],
+      [0.02, 0.0758 * (1 - 0.035 * slim)],
+      [-0.004, 0.0772 * (1 - 0.03 * taper) * (1 - 0.065 * slim)],
+      [down(-0.03), 0.0742 * (1 - 0.085 * taper) * (1 - 0.085 * slim) + f],
+      [down(-0.055), 0.0665 * lerp(1, jaw, 0.7) * (1 - 0.18 * taper) * (1 - 0.09 * slim) + 1.6 * f + 0.002 * soft],
       [down(-0.075), 0.0592 * jaw * (1 - 0.24 * taper) + 2 * f + 0.0038 * soft],
       [down(-0.095), 0.0445 * jaw * (1 - 0.27 * taper) + 1.6 * f + 0.0042 * soft],
       [this.chin, 0.034 * jaw * (1 - 0.22 * taper) + f],
@@ -159,7 +165,9 @@ export class Skull {
     const a = Math.pow(1 - Math.pow(Math.abs(u + 0.12 * (1 - u * u)), 2.3), 0.72);
     const c = Math.pow(1 - Math.pow(Math.abs(u - 0.14 * (1 - u * u)), 2.4), 0.8);
     const low = 0.0047 * eyes * c * (1 - 0.42 * m.squint) + 0.0006 * this.age * c;
-    let up = 0.0049 * eyes * a * (1 - 0.3 * hood * (0.7 + 0.5 * u)) - 0.0008 * m.squint * a;
+    let up = 0.0044 * eyes * a * (1 - 0.3 * hood * (0.7 + 0.5 * u)) - 0.0008 * m.squint * a;
+    // In grief the lid is lifted at the nose and falls away to the outside; under angry brows it is the other way about.
+    up *= 1 - 0.34 * m.grieve * smooth(-0.5, 0.8, u) - 0.2 * m.knit * smooth(0.3, -0.8, u);
     up = lerp(up, -low * 0.86, m.blink);
     return [up, low];
   }
@@ -182,19 +190,24 @@ export class Skull {
     z += (0.0015 + 0.0022 * Math.max(0, full)) * hill(a, y, 0.034, base + 0.006, 0.013, 0.016);
     z -= 0.0022 * hill(a, y, 0.064, 0.048, 0.012, 0.018);
     // Bags, and the trough from the inner corner of the eye across the cheek.
-    const bag = 0.0005 + 0.0026 * age;
+    const bag = 0.0004 + 0.0018 * age;
     const under = -0.0015 - 0.0035 * Math.sin(clamp((a - 0.017) / 0.032) * Math.PI);
     z += bag * bell((y - under) / 0.0036) * smooth(0.016, 0.024, a) * smooth(0.051, 0.043, a);
-    z -= (0.0002 + 0.0024 * age * age) * bell((y - under + 0.0062) / 0.0026) * smooth(0.012, 0.019, a) * smooth(0.049, 0.035, a);
+    z -= (0.0002 + 0.0016 * age * age) * bell((y - under + 0.0062) / 0.0034) * smooth(0.012, 0.019, a) * smooth(0.049, 0.035, a);
     // The fold from the nose past the corner of the mouth, and the one below it.
     const t = clamp((base + 0.006 - y) / (base + 0.006 - (mouth - 0.01)));
     const fold = 0.0192 + 0.0058 * t + 0.0115 * t * t;
     const here = smooth(base + 0.012, base + 0.002, y) * smooth(mouth - 0.016, mouth - 0.004, y);
     const crease =
-      (0.0006 * (1 - soft) + 0.0021 * age * (1 - 0.6 * soft) + 0.0016 * m.smile * (1 - 0.6 * soft) + 0.0003 * full) * here * (1 - 0.35 * t);
+      (0.0006 * (1 - soft) +
+        0.0021 * age * (1 - 0.6 * soft) +
+        0.0016 * (m.smile + 0.4 * m.fall + 0.9 * m.sneer) * (1 - 0.6 * soft) +
+        0.0003 * full) *
+      here *
+      (1 - 0.35 * t);
     z += crease * (1.2 * bell((a - fold - 0.0078) / 0.0075) - 0.85 * bell((a - fold) / 0.0034));
     const marionette = smooth(mouth - 0.002, mouth - 0.009, y) * smooth(mouth - 0.034, mouth - 0.02, y);
-    z -= 0.0014 * age * marionette * bell((a - 0.031 - 0.12 * (mouth - y)) / 0.0028);
+    z -= 0.0014 * (age + 0.7 * m.fall) * marionette * bell((a - 0.031 - 0.12 * (mouth - y)) / 0.0028);
     z += 0.004 * clamp(age * 0.8 + 0.4 * full) * hill(a, y, 0.045, mouth - 0.027, 0.013, 0.013);
     z += this.noseAt(x, a, y);
     // Lips: each swells between its edge and the line where they meet, over the round of the teeth.
@@ -202,9 +215,9 @@ export class Skull {
     const [v, thin] = this.lip(x, y, s);
     if (v < 1.6) {
       const n = clamp(1 - v);
-      const plump = lips * (1 - 0.42 * age) * (s > 0 ? 0.0034 : 0.0044) * (1 - 0.22 * soft);
+      const plump = (1 - 0.6 * m.press) * lips * (1 - 0.42 * age) * (s > 0 ? 0.0034 : 0.0044) * (1 - 0.22 * soft);
       z += plump * thin * Math.pow(Math.sin(Math.PI * Math.pow(n, 0.8) * 0.93), 0.8) - 0.0021 * Math.pow(n, 7) * Math.pow(thin, 0.4);
-      z += 0.0006 * bell((v - 1.04) / 0.14) * thin * (1 - age);
+      z += 0.00025 * bell((v - 1.04) / 0.16) * thin * (1 - age);
     }
     z -= 0.0019 * (1 - 0.5 * age) * hill(x, y, 0, lerp(base, mouth, 0.45), 0.0033, 0.0058);
     z += 0.0008 * (1 - 0.6 * age) * hill(a, y, 0.0056, lerp(base, mouth, 0.45), 0.0024, 0.0062);
@@ -352,7 +365,45 @@ export class Skull {
     out.y -= m.knit * (0.0034 * inner + 0.0008 * brow);
     out.x -= side * m.knit * 0.0034 * inner * smooth(0, 0.008, a);
     out.z += m.knit * 0.0011 * inner;
+    this.felt(x, y, s, m, out, { a, side, wide, corner, lipward, brow });
     return out;
+  }
+
+  /** The moves that are only for feelings, on top of the rest. No face does these alike on both sides. */
+  private felt(
+    x: number,
+    y: number,
+    s: number,
+    m: Moves,
+    out: THREE.Vector3,
+    at: { a: number; side: number; wide: number; corner: number; lipward: number; brow: number },
+  ): void {
+    const { mouth, base } = this;
+    const { a, side, wide, corner, lipward, brow } = at;
+    const near = brow * smooth(0.036, 0.01, a);
+    out.y += m.grieve * (0.0078 * near - 0.0028 * brow * smooth(0.028, 0.05, a));
+    out.x -= side * m.grieve * 0.0021 * near * smooth(0, 0.008, a);
+    out.z += m.grieve * 0.0006 * near;
+    const chin = hill(x, y, 0, lerp(mouth, this.chin, 0.6), 0.02, 0.013);
+    // Only the corners fall. The middle of the lower lip is pushed up by the chin.
+    const down = hill(a, y, this.wide * 1.02, mouth - 0.001, 0.0115, 0.0125);
+    out.y += m.fall * (-0.0068 * down + 0.0025 * chin + 0.0016 * lipward * smooth(0.6, 0, wide));
+    out.x += side * m.fall * 0.0008 * down;
+    out.z += m.fall * (0.0018 * chin + 0.0008 * lipward * smooth(0.7, 0, wide));
+    const red = bell((y - mouth) / 0.0098) * smooth(1.25, 0.8, wide);
+    const line = mouth + this.seam(x);
+    out.y += m.press * (red * 0.42 * (line - y) + 0.0016 * chin);
+    out.z -= m.press * (0.0021 * red - 0.0012 * chin);
+    out.x += side * m.press * 0.0012 * corner;
+    out.x += side * m.draw * 0.0068 * corner;
+    out.y -= m.draw * (0.0022 * corner + (s < 0 ? 0.0026 * lipward * smooth(0.05, 0.6, wide) : 0));
+    out.z -= m.draw * 0.0022 * lipward;
+    const lifted = side > 0 ? 1 : 0.55;
+    const upper = s > 0 ? hill(a, y, 0.014, mouth + 0.006, 0.013, 0.012) * smooth(1.15, 0.7, wide) : 0;
+    const wing = hill(a, y, 0.0145 * this.nose.wide, base + 0.006, 0.007, 0.008);
+    out.y += m.sneer * lifted * (0.0044 * upper + 0.0018 * wing + 0.0016 * hill(a, y, 0.026, base + 0.012, 0.014, 0.014));
+    out.x += side * m.sneer * lifted * 0.0012 * wing;
+    out.z += m.sneer * lifted * 0.0014 * hill(a, y, 0.024, base + 0.01, 0.012, 0.012);
   }
 
   /** How much the jaw carries a point with it, 0..1. */
@@ -392,7 +443,20 @@ export class Skull {
     return this.width(y);
   }
 }
-export const REST: Moves = { blink: 0, squint: 0, smile: 0, open: 0, round: 0, lift: 0, knit: 0 };
+export const REST: Moves = {
+  blink: 0,
+  squint: 0,
+  smile: 0,
+  open: 0,
+  round: 0,
+  lift: 0,
+  knit: 0,
+  grieve: 0,
+  fall: 0,
+  press: 0,
+  draw: 0,
+  sneer: 0,
+};
 
 /** Steps from a to b, finer where `dense` is larger, always landing on each of `must`. */
 function steps(a: number, b: number, size: (v: number) => number, must: number[]): number[] {

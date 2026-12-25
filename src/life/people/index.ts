@@ -6,7 +6,7 @@
 import { thinned } from '../thin';
 import { Talk } from './talk';
 import * as THREE from 'three';
-import type { Afloat, Borrowed, Ctx, GameState, Gathered, People as Asked, World } from '../../core/types';
+import type { Afloat, Borrowed, Ctx, GameState, Gathered, Mood, People as Asked, World } from '../../core/types';
 import { guests as visiting, people as story, type AnyId, type GuestId, type PersonId } from '../../story/people';
 import { dressed } from '../festive';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../rig';
@@ -81,6 +81,10 @@ export class Islander<Id extends AnyId = PersonId> {
   /** Seconds of the line still to come, and how long it has been going. */
   line = 0;
   said = 0;
+  /** What a scene has told them to feel, and how much. */
+  felt: Mood | null = null;
+  keenly = 1;
+  lasts = 0;
   /** Seconds since they last nodded at what somebody else said. */
   agree = 9;
   /** Lips parted without a word. */
@@ -762,14 +766,22 @@ export class People implements Asked {
         folk.root.position.copy(at);
         folk.root.rotation.y = p.yaw = yaw;
         p.position.copy(at);
-        folk.gaze.update(dt, time + p.n * 7.3, mien.left, mien.down, mien.glad);
         p.words.step(dt);
-        const { open, round, wide, on } = p.words;
-        lips[0] = damp(lips[0], 0.75 * mien.glad * (1 - 0.6 * mien.open) + 0.4 * wide, on ? 20 : 8, dt);
+        const { round, wide, on, stress } = p.words;
+        const F = p.body!.feeling;
+        this.feels(p, dt);
+        if (F.step(dt, stress)) folk.gaze.blink();
+        const open = Math.max(p.words.open, F.weight * F.now.open);
+        const glad = F.smile(mien.glad);
+        folk.gaze.lid = F.weight * F.now.lid;
+        folk.gaze.narrow = F.weight * F.now.squint;
+        folk.gaze.update(dt, time + p.n * 7.3, mien.left + 0.6 * F.left, mien.down + 0.6 * F.below, glad);
+        F.wear(folk.feel, Math.max(open, mien.open));
+        lips[0] = damp(lips[0], 0.75 * glad * (1 - 0.6 * mien.open) + 0.4 * wide, on ? 20 : 8, dt);
         lips[1] = damp(lips[1], Math.max(mien.open, open * (1 - round)), on ? 40 : 14, dt);
         lips[2] = damp(lips[2], open * round, 24, dt);
-        brows[0] = damp(brows[0], mien.brow, 11, dt);
-        brows[1] = damp(brows[1], mien.frown, 8, dt);
+        brows[0] = damp(brows[0], clamp(mien.brow + F.lift), 11, dt);
+        brows[1] = damp(brows[1], Math.max(mien.frown, F.knit), 8, dt);
         folk.hair.time.value = time;
       },
       back: () => {
@@ -815,6 +827,23 @@ export class People implements Asked {
     this.contest = null;
     this.dog.stop();
     r.done();
+  }
+
+  /** Over whatever else they are doing, until something else is felt, or the talk has been over for a while. */
+  feel(id: AnyId, mood: Mood, strength = 1): void {
+    const p = this.find(id);
+    if (!p) return;
+    p.felt = mood;
+    p.keenly = strength;
+    p.lasts = 10;
+  }
+  private feels(p: Islander<AnyId>, dt: number): void {
+    if (p.talking || p.line > 0 || p.seat || this.within(p)) p.lasts = Math.max(p.lasts, 10);
+    else if ((p.lasts -= dt) < 0) p.felt = null;
+    const F = p.body!.feeling;
+    if (p.felt) F.set(p.felt, p.keenly);
+    else if (p.fled || p.shock >= 0) F.set('afraid', p.fled ? 1 : 0.8);
+    else F.set(null);
   }
 
   /** A step back and a turned head, from somebody who has been named. */
@@ -1138,6 +1167,7 @@ export class People implements Asked {
     b.mouth = Math.max(words.open, p.mum);
     b.round = words.round;
     b.wide = words.wide;
+    b.stress = words.stress;
     if (words.paused && pick(p.round, Math.floor(p.said * 10)) < 0.7) b.folk.gaze.blink();
     if (p.line > 0) {
       p.line -= dt;
@@ -1445,6 +1475,7 @@ export class People implements Asked {
       p.t += dt;
       // Deep in talk with somebody, they see her only when she is nearly beside them.
       p.notice(dt, this.time, gap, free && !this.talker && !(p.visit?.on && gap > 6));
+      this.feels(p, dt);
       this.habit(p, dt, st, this.time);
       if (p.shock >= 0) {
         p.shock += dt;

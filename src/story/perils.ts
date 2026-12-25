@@ -1,8 +1,11 @@
 /*
- * The three times in the week that the island itself nearly has somebody: the fog on Tuesday, the tide race on Wednesday, and the seats in the
- * boat on Saturday. The steps that lead in and out of them are in saga.ts. src/saga stages them, and says these in the order they are written.
+ * The nights and the bad hours of the week: a lantern on Monday, the fog on Tuesday, the tide race on Wednesday, and the seats in the boat on
+ * Saturday. The steps that lead in and out of them are in saga.ts. src/saga stages them, and says these in the order they are written.
  *
  * What each is for:
+ *   roof    Somebody is up on Una's roof in the dark. It is Manus Friel. He has kept that house dry for sixty years, and he lit the lamp she saw
+ *           from Maghera. She works it out at his gate, a minute before she finds him, so nobody says his name here, or sees more than a shape and a light. The only
+ *           clue is how neatly he does things: the knot on her thatch is the knot on his gate, and she sees that on Thursday. Tadhg sees her go after him, and on Thursday that is held against her.
  *   fog     She meets Condy Boyce with his hand on an old man at the edge of a cliff, and cannot tell whether he was pushing or pulling. He
  *           leaves four blue fingers on Packie's shoulder. She will see the same four on Thursday.
  *   adrift  Manus Friel rows out by himself to save her, five hours before he is killed. When Una was taken away he was told to stay in his bed.
@@ -114,6 +117,41 @@ export const adrift: {
     you('Nóra was there with the net on her knee. She looked at the boats, and she counted us.'),
     line('Three.', 'Nóra'),
     you('And she got up, and she went home.'),
+  ],
+};
+
+/** Monday night. The words for the walk after the lantern are with its step, in saga.ts. */
+export const roof: {
+  /** In the dark, before there is a picture. */
+  start: StoryLine[];
+  /** The house from outside, with a light on the thatch. */
+  step: StoryLine[];
+  /** At the door, as it goes off up the road. */
+  light: StoryLine[];
+  /** She makes up her mind. */
+  away: StoryLine[];
+  /** Tuesday, first thing, looking up at it. */
+  morning: StoryLine[];
+} = {
+  start: [
+    you('I woke up. I did not know why.'),
+    felt('worried', you('Bosun knew. He was looking at the ceiling.')),
+  ],
+  step: [
+    you('Somebody was on my roof, and being very careful about it.'),
+    you('I could hear a rope being pulled tight. Then a cough, and then somebody being annoyed that he had coughed.'),
+  ],
+  light: [
+    you('Then a ladder came down, and a lantern went off up the road.'),
+  ],
+  away: [
+    you('The right thing to do was to lock the door. It does not lock. It only sticks.'),
+    felt('calm', you('Not a sound, Bosun. I mean it.')),
+  ],
+  morning: [
+    you('There was a new rope over my thatch in the morning, and the straw was combed.'),
+    you('It was tied with a very small, tidy knot. It looked like the full stop at the end of something.'),
+    you('It rained before breakfast. Not one drop came in.'),
   ],
 };
 
