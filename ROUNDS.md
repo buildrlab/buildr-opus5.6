@@ -338,3 +338,16 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 332 | On an upright phone, short messages landed on top of the goal. | They come below it. |
 | 333 | The only way out of the animal album was a button at the very end of all 21 pages. | It stays in view. |
 | 334 | In "Change her colours", the button to finish was far below the screen, on every size, and locked colours were hard to reach. | The list scrolls by itself, with the button always there. |
+| 335 | A newcomer couldn't tell what the game was about. | The title says it in two sentences: eight houses, one week, and a murder. |
+| 336 | The first day began without a word about why she was there. | Three lines before it say who she is, what the county is asking, and what she can do about it. |
+| 337 | Nothing showed how the week was going. | A row of eight houses at the top. A window lights in one each time somebody has a reason to stay, and the morning card says who and why. |
+| 338 | The middle of the week had no danger in it. | A farmer she has met is found dead in his field, and she is found beside him. Four things to notice, in any order. |
+| 339 | She was never in trouble herself. | She is taken in and questioned. What she says counts, and the sergeant remembers a lie. |
+| 340 | The islanders never had to choose her. | All eight come in, one after another, and say it was them. |
+| 341 | Clues had nowhere to go. | A notebook. A page slides in for each, and the pause menu has them all. |
+| 342 | Ingrid recorded the birds at night, and nobody ever listened. | Wind her tape through the night to find where something is wrong. It can be done with the sound off. |
+| 343 | Nobody could get it wrong. | On the pier she has to say who, and answer three lies with the right page. A wrong name has a face, and something to say about it. |
+| 344 | Ten people on a small pier stood in the sea. | They stand where there is stone, and nobody blocks anybody's close-up. |
+| 345 | Their breath in the cold hung over their faces. | It is thinner when the camera is close. |
+| 346 | It ended without saying how she had done. | A closing card: with the sergeant, in the dark, and on the pier. |
+| 347 | A friend sent the link for the murder had to play three days first. | "A murder to solve" is the first picture on the title screen, and starts two evenings before it. |
