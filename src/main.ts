@@ -935,6 +935,13 @@ async function start(): Promise<void> {
     adapt(real);
   };
 
+  // In a scene there are no buttons on the screen: a tap or a click anywhere hurries it along.
+  let touched = 0;
+  canvas.addEventListener('pointerdown', () => (touched = performance.now()));
+  canvas.addEventListener('pointerup', () => {
+    if (state.cinematic && !paused && !photographing && performance.now() - touched < 350) input.press('confirm');
+  });
+
   // Leaving the captured mouse with Escape means the player wants the menu.
   document.addEventListener('pointerlockchange', () => {
     if (!document.pointerLockElement && input.captureMouse && game.started && !paused && !photographing && !state.cinematic) openMenu();

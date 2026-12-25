@@ -446,3 +446,13 @@ p.kit small { display: block; font-size: 14px; line-height: 1.2; opacity: 0.8; }
   .how-card .row, .how-hands { margin-top: 8px; }
   .how-again { display: none; }
 }
+
+/* A phone on its side: signs keep to the edges, so that nothing lies over her or over another. */
+@media (max-height: 480px) {
+  [data-device='touch'].playing:not(.scene) .hint:not([data-hint='leap'], [data-hint='whistle'], [data-hint='gap'], [data-hint='snap']) { grid-row: 3; align-self: end; max-width: 46vw; }
+  [data-device='touch'].playing:not(.scene) .low { bottom: calc(var(--safe) + 6px); top: calc(var(--safe) + 60px); }
+  .goal { max-width: 46vw; }
+}
+
+.onward { position: absolute; right: calc(var(--safe) + 6px); bottom: calc(var(--safe) + 4px); margin: 0; font-size: 16px; opacity: 0; transition: opacity 0.4s; pointer-events: none; text-shadow: 0 1px 4px #000; }
+.scene .onward.on { opacity: 0.85; }

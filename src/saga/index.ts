@@ -264,6 +264,7 @@ export class Saga {
       input.clear();
       const hold = 2 + text.length * 0.055;
       let left = hold;
+      ui.onward();
       yield () => {
         left -= game.clock.dt;
         return left <= 0 || (left < hold - 0.7 && (input.take('use') || input.take('confirm') || input.take('jump')));
@@ -1032,6 +1033,7 @@ export class Saga {
       } else life.say?.(l.text);
       input.clear();
       let left = hold + 0.15;
+      ui.onward();
       yield () => {
         left -= this.deps.game.clock.dt;
         return left <= 0 || (left < hold - 0.4 && (input.take('use') || input.take('confirm') || input.take('jump')));
@@ -2741,6 +2743,7 @@ export class Saga {
       input.clear();
       const hold = read(lines[i]) + 0.7;
       let left = hold;
+      ui.onward();
       yield () => {
         left -= game.clock.dt;
         game.weather.day = Math.min(0.37, game.weather.day + game.clock.dt * 0.0022);

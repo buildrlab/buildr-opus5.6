@@ -23,7 +23,7 @@
 .menu .homes { margin: 12px 0 14px; } .menu .homes .houses { justify-content: flex-start; font-size: 26px; }
 .menu .homes p { margin: 6px 0 0; } .menu .homes ul { margin: 8px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 3px 18px; font-size: 16px; }
 .menu .homes li b { color: var(--lamp); }
-@media (max-height: 480px) { .day-card .won { margin-top: 8px; font-size: 24px; } .day-card .won p { margin-top: 5px; font-size: 17px; } .premise { gap: 16px; font-size: 26px; } .premise p { font-size: 20px; } .eight { font-size: 15px; } }
+@media (max-height: 480px) { .day-card .won { margin-top: 8px; font-size: 24px; } .day-card .won p { margin-top: 5px; font-size: 17px; } .premise { gap: 16px; font-size: 26px; } .premise p { font-size: 20px; } .eight { font-size: 15px; left: auto; right: calc(var(--safe) + 112px); translate: none; } }
 @media (max-width: 640px) { .eight { font-size: 13px; top: calc(var(--safe) - 10px); } .premise p { font-size: 21px; } }
 @media (prefers-reduced-motion: reduce) { .houses .fresh .pane { animation: none; } }
 

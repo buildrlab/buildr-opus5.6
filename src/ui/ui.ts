@@ -130,7 +130,7 @@ const HINTS: Record<Hint, (d: Device) => string> = {
   walk: (d) => d === 'touch'
     ? 'Put your left thumb down and push to walk. Drag on the right to look around.'
     : d === 'gamepad' ? 'Left stick walks, right stick looks.'
-      : `${key('W')}${key('A')}${key('S')}${key('D')} walk. Click, then move the mouse to look.`,
+      : `${key('W')}${key('A')}${key('S')}${key('D')} or the arrows walk, and the view follows. Click to look about with the mouse.`,
   faster: (d) => (d === 'touch' ? 'Push right out to run.' : `Hold ${KEY.run[d]} to run.`),
   follow: (d) => (d === 'touch' ? 'Push the stick right out to run. Follow Bosun up the path.' : `Hold ${KEY.run[d]} to run. Follow Bosun up the path.`),
   fire: (d) => `${KEY.use[d]} Light the lantern at the driftwood fire`,
@@ -218,6 +218,7 @@ export class Ui {
         <button class="t-use" data-t="use" aria-label="Kick or strike">${icons.use}</button>
         <button class="t-jump" data-t="jump" aria-label="Jump">${icons.jump}</button>
       </div>
+      <p class="onward" data-el="onward"></p>
       <div class="layer" data-el="layer"></div>`;
     parent.append(this.root);
     this.root.querySelectorAll<HTMLElement>('[data-el]').forEach((e) => (this.el[e.dataset.el!] = e));
@@ -300,6 +301,10 @@ export class Ui {
         this.el.say.classList.add('on');
         this.lineLeft = (line.hold ?? 3.5) - 0.35;
       }
+    }
+    if (this.onwardLeft > 0) {
+      this.onwardLeft -= dt;
+      this.el.onward.classList.toggle('on', this.onwardLeft > 0 && this.onwardLeft < 1.9);
     }
     if (this.toastLeft > 0 && (this.toastLeft -= dt) <= 0) this.el.toast.classList.remove('on');
 
@@ -450,6 +455,15 @@ export class Ui {
   catching(k: number): void {
     this.el.ring.classList.toggle('on', k > 0.02);
     this.el.ringK.style.strokeDashoffset = String(1 - Math.min(1, k));
+  }
+
+  private onwards = 0;
+  private onwardLeft = 0;
+  /** A line is being said that a press will hurry along. The first few of a sitting say so. */
+  onward(): void {
+    if (++this.onwards > 8) return;
+    this.el.onward.innerHTML = this.device === 'touch' ? 'Tap to go on' : `${key(this.device === 'gamepad' ? 'A' : 'Space')} to go on`;
+    this.onwardLeft = 2.6;
   }
 
   /* ------------------------------------------------------------ cards */
