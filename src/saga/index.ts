@@ -16,6 +16,7 @@ import { crew, type Seat } from '../story/perils';
 import { answers } from './answers';
 import { belief, casebook, closed, notebook, recorder, slip } from './casework';
 import { frontPage } from './paper';
+import { soFar } from '../story/sofar';
 import { keep } from '../game/postcard';
 import { CASE_OPENING, homes, HOUSES, OPENING, row, wonOn } from './houses';
 import './saga.css';
@@ -334,6 +335,7 @@ export class Saga {
 
   private *week(): Scene {
     const { kept } = this;
+    this.resumed = kept.day > 0 || kept.step > 0;
     while (kept.day < this.chapters.length) {
       if (this.chapters[kept.day].id === 'road' && !this.deps.world.travel) {
         kept.day += 1;
@@ -357,6 +359,9 @@ export class Saga {
     yield* this.home();
   }
 
+  /** She had been at it before this page was opened. */
+  private resumed = false;
+
   private *dayOf(c: Chapter): Scene {
     const { game, ui } = this.deps;
     const { stage } = game;
@@ -373,6 +378,10 @@ export class Saga {
     // A morning says what the day before it did for the island.
     const fresh = this.kept.step === 0 ? wonOn(this.chapters[this.kept.day - 1]?.id) : [];
     won.innerHTML = c.id === 'road' || this.alone ? '' : `${row(this.won, fresh.length)}${fresh.map((h) => `<p><b>${h.name}</b> ${h.why}</p>`).join('')}`;
+    // Somebody who comes back to it after a while is told where they were.
+    const back = this.resumed ? soFar[c.id.replace('before-', '')] : undefined;
+    this.resumed = false;
+    if (back) won.innerHTML += `<p class="sofar">${back}</p>`;
     this.houses.innerHTML = this.alone ? '' : row(this.won);
     day.innerHTML = `<i lang="ga">${c.day}</i> ${ENGLISH[c.day] ?? ''}`;
     title.textContent = c.title;
@@ -389,7 +398,7 @@ export class Saga {
     const before = c.steps.slice(0, this.kept.step);
     for (const s of before) if (s.do === 'gather') this.gather(s, true);
     if (before.some((s) => s.do === 'scene' && s.id === 'gale')) game.weather.stormOverride = 0.95;
-    yield 3.4 + fresh.length * 2;
+    yield 3.4 + fresh.length * 2 + (back ? 3.2 : 0);
     this.card.classList.remove('on');
     yield 0.7;
     const last = before.slice().reverse().find((s) => s.do === 'scene');

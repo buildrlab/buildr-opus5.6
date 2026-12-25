@@ -371,3 +371,14 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 365 | At three in the morning Sorcha was out on the strand tarring a boat. | Everybody else is in bed. |
 | 366 | On a phone the sign that says you've been seen sat on top of the sign that says where to go. | One above the other. |
 | 367 | When what you had to do ran to two lines, "Skip the walk" sat on the second. | It moves down. |
+| 368 | Wednesday's row in the evening was calm from start to finish. | The tide turns, an oar breaks, and you are in a race of steep water in the dark. Keep her bow to the waves. |
+| 369 | A wave over the side did nothing. | It comes in, it slops about, and you have to bail it out with a tin before the next one. |
+| 370 | You met Manus once before he died, and he only talked. | He is the light low down on the water, and the whistle. He rows out and tows you home, and the next morning you find him. |
+| 371 | On Saturday you went out to the rescue by yourself. | Whoever you were good to in the week is in the boat before you. The others' seats are empty, and they say why. One seat is Manus's. |
+| 372 | Saturday's rescue had nobody to talk to. | Your crew sit in the boat, she goes a little quicker for each of them, and they have something to say to the three they pull in. |
+| 373 | When the scene at the slip was over, the screen stayed black until you pressed a key. | It goes straight out to sea. |
+| 374 | The torch beam hid the guard who was holding it. | You can see who it is. |
+| 375 | In a game, the row of houses covered the names of the people in the water. | The top of the screen belongs to the game. |
+| 376 | After the rescue somebody talked about lamps that the week never mentions, and a button asked you to challenge a friend. | Neither is there in the story. |
+| 377 | The murder ended on a list with three marks. | It ends on the front page of The Rosses Lantern. The headline, the report and the picture depend on how you did, and you can keep it to show somebody. It doesn't give away who did it. |
+| 378 | If you closed the page and came back, nothing told you where you were in the story. | The day's card has two sentences: what has happened, and what is coming. |
