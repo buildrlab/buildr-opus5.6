@@ -281,13 +281,14 @@ const PROOF = 0x1d2433;
 /** For the night and the rain: a long waterproof over the uniform, buttoned to the neck. */
 const raincoat: wear.Garment[] = [
   wear.trousers(0x181d2c, 'serge', 0.09),
-  wear.shirt(0x9fb7d2, 0.2),
+  // Only the band of the shirt collar: its points would come out through the coat.
+  wear.collar({ colour: 0x9fb7d2, kind: 'plain', open: 0.17, round: 0.056, tall: 0.036, fall: 0.022, point: 0.008, out: 0.007 }),
   wear.tie(0x12172a),
   wear.coat({
     colour: PROOF,
     kind: 'twill',
-    gap: [0.012, 0.001, 0.04],
-    shut: 1.3,
+    gap: [0.012, 0.001, 0.05],
+    shut: 1.32,
     to: 0.93,
     thick: 0.017,
     buttons: { colour: 0x0b0d12, at: [1.27, 1.17, 1.07, 0.97], across: 0.016, r: 0.0115 },

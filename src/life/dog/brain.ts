@@ -1769,9 +1769,10 @@ export class DogBrain {
       const a = Math.hypot(ax, az);
       const min = b.swim > 0.4 ? 1.35 : 0.72;
       if (a < min && Math.abs(P.position.y - pos.y) < 1.5) {
-        const k = ((min - a) / (a || 1)) * (1 - Math.exp(-14 * dt));
-        pos.x += (a > 0.01 ? ax : 0.1) * k;
-        pos.z += (a > 0.01 ? az : 0) * k;
+        // Put down exactly where she stands, he has to go some way or other.
+        const k = (min - a) * (1 - Math.exp(-14 * dt));
+        pos.x += a > 0.01 ? (ax / a) * k : k;
+        pos.z += a > 0.01 ? (az / a) * k : 0;
       }
     }
 

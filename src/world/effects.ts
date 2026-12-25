@@ -351,6 +351,7 @@ export class Weather {
         float len = 0.75 + 0.5 * aSeed.w;
         float g = max(max(abs(p.x), abs(p.z)) > 750.0 ? -40.0 : skHeight(p.xz), aTide);
         vA = step(aSeed.w, uRate) * smoothstep(1.2, 3.5, d) * smoothstep(17.0, 9.0, d) * step(g, p.y);
+        if (aHold.w > 0.5) { vec3 hq = skHoldAt(p); if (abs(hq.x) < 4.7 && abs(hq.z) < 2.9 && hq.y < 9.0) vA = 0.0; } // not under the lock-up's roof
         vQ = position.xy; vS = max(dot(normalize(p - cameraPosition), aSunDir), 0.0);
         if (snow) {
           float size = 0.022 + 0.030 * fract(aSeed.x * 7.3) + d * 0.0011;
@@ -374,6 +375,7 @@ export class Weather {
         float g = max(max(abs(xz.x), abs(xz.y)) > 750.0 ? -40.0 : skHeight(xz), aTide);
         vec3 p = vec3(xz.x, g + 0.03, xz.y);
         vA = step(aSeed.w, uRate) * smoothstep(16.0, 6.0, distance(p, cameraPosition)) * step(aTide + 0.02, g); // the sea draws its own rings
+        if (aHold.w > 0.5) { vec3 hq = skHoldAt(p); if (abs(hq.x) < 4.7 && abs(hq.z) < 2.9) vA = 0.0; }
         vQ = position.xy * 2.0;
         p.xyz += (vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * position.x + vec3(0.0, position.y + 0.5, 0.0) * (1.0 - vT)) * (0.05 + 0.07 * sqrt(vT)); p.y += 0.01;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, step(0.001, vA));

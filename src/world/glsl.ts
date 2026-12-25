@@ -79,6 +79,9 @@ uniform vec4 uAtm[${ATM_SLOTS}];
 /** what the weather has done to the ground: a gale's wet or a shower's */
 #define aSoak max(uAtm[1].w, uAtm[44].y * 0.72)
 
+/** The lock-up's own frame (see hold.ts): across it, up from its floor, and out toward its front */
+vec3 skHoldAt(vec3 p) { vec3 d = p - aHold.xyz; return vec3(d.x * aHoldWay.y - d.z * aHoldWay.x, d.y, d.x * aHoldWay.x + d.z * aHoldWay.y); }
+
 /** Sky without clouds or discs. Also the colour of the haze when y is near 0. */
 vec3 skAir(vec3 d) {
   vec2 sxz = normalize(aDiscDir.xz + 1e-4), dxz = normalize(d.xz + 1e-5);
@@ -182,8 +185,7 @@ float skRoomAO(vec3 p) {
 }
 ${CAVERN}
 ${HOLLOWS}
-/** The lock-up's own frame (see hold.ts): across it, up from its floor, and out toward its front */
-vec3 skHoldAt(vec3 p) { vec3 d = p - aHold.xyz; return vec3(d.x * aHoldWay.y - d.z * aHoldWay.x, d.y, d.x * aHoldWay.x + d.z * aHoldWay.y); }
+/** Whether a point in the lock-up's own frame is within its walls */
 bool skHoldIn(vec3 q) { return abs(q.x) < 4.22 && abs(q.z) < 2.42 && q.y > -0.4 && q.y < 2.36 + 1.02 * max(1.0 - abs(q.z) / 2.3, 0.0); }
 /** Within four walls: one bare lamp, whose shadows are as hard as it is small, and the moon through the bars of the cell */
 vec3 skHold(vec3 p, vec3 nw, vec3 eye) {
@@ -192,7 +194,7 @@ vec3 skHold(vec3 p, vec3 nw, vec3 eye) {
   float lit = aHoldWay.w * step(1e-4, aHoldWay.w);
   if (lit > 0.0) {
     // the tin shade over it
-    lit *= mix(0.16, 1.0, smoothstep(-0.42, -0.30, l.y));
+    lit *= mix(0.10, 1.0, smoothstep(-0.42, -0.30, l.y));
     // through the partition only by the door, or with that shut by the hole in it
     if (cell > 0.0) {
       vec3 w = L + (q - L) * ((0.70 - L.x) / max(q.x - L.x, 1e-3)); vec2 e = w.zy; float s = 0.008 + 0.02 * max(q.x - 0.7, 0.0);
@@ -216,7 +218,7 @@ vec3 skHold(vec3 p, vec3 nw, vec3 eye) {
     // wet stone gives some of it back
     vec3 hv = normalize(l + normalize(skHoldAt(eye) - q)); sum += vec3(1.0, 0.70, 0.40) * lit * pow(max(dot(n, hv), 0.0), 38.0) * 1.5 / (0.3 + d2 * 0.5);
     // what the walls and the table throw about
-    sum += vec3(1.0, 0.60, 0.30) * aHoldWay.w * 0.030 * (1.0 - cell * mix(0.75, 0.97, aHoldWay.z));
+    sum += vec3(1.0, 0.60, 0.30) * aHoldWay.w * 0.050 * mix(1.0, 0.45, smoothstep(1.7, 3.2, q.y)) * (1.0 - cell * mix(0.75, 0.97, aHoldWay.z));
   }
   { // the moon, low over the sea: its bars lie across the far wall, and rain runs through them
     vec3 D = vec3(0.05, -0.085, 1.0); float t = (q.z + 2.42) , s = 0.006 + 0.010 * t; vec2 e = q.xy - D.xy * t - vec2(2.45, 1.39);
@@ -224,7 +226,7 @@ vec3 skHold(vec3 p, vec3 nw, vec3 eye) {
     float in1 = smoothstep(0.34 + s, 0.34 - s, abs(e.x)) * smoothstep(0.31 + s, 0.31 - s, abs(e.y)) * bars * run * cell * step(0.0, t);
     vec4 f = aHoldFig(0); if (f.w > 0.5) { vec3 c = skHoldAt(vec3(f.x, aHold.y, f.y)); float k = q.z - c.z, y = q.y + 0.085 * k, off = abs(q.x - 0.05 * k - c.x); if (k > 0.42) in1 *= 1.0 - smoothstep(0.02, -0.02, off - max(0.19 * smoothstep(0.875 * f.z, 0.80 * f.z, y), sqrt(max(0.0, 0.0145 - (y - 0.925 * f.z) * (y - 0.925 * f.z))))); }
     vec3 o = vec3(2.45, 1.39, -2.30) - q; float o2 = dot(o, o); o *= inversesqrt(o2 + 1e-4);
-    sum += vec3(0.50, 0.68, 1.0) * cell * (in1 * 2.6 * max(-dot(n, normalize(D)), 0.0) + (0.10 + 0.90 * max(dot(n, o), 0.0)) * max(-o.z, 0.0) * 0.62 / (0.35 + o2 * 0.45) + 0.040);
+    sum += vec3(0.50, 0.68, 1.0) * cell * (in1 * 1.5 * max(-dot(n, normalize(D)), 0.0) + 0.50 * max(-n.z, 0.0) * smoothstep(1.6, 2.4, q.z) * exp(-dot(q.xy - vec2(2.69, 1.05), q.xy - vec2(2.69, 1.05)) * 2.2) + (0.10 + 0.90 * max(dot(n, o), 0.0)) * max(-o.z, 0.0) * 0.62 / (0.35 + o2 * 0.45) + 0.040);
     vec3 hv = normalize(o + normalize(skHoldAt(eye) - q)); sum += vec3(0.50, 0.68, 1.0) * cell * pow(max(dot(n, hv), 0.0), 30.0) * 0.7 / (0.4 + o2 * 0.4);
   }
   return sum;

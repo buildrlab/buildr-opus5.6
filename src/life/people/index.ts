@@ -362,7 +362,9 @@ export class People implements Asked {
       at.x += dx * k;
       at.z += dz * k;
     };
-    for (const p of this.everybody) if (p.here && p.body && Math.abs(at.y - p.position.y) < 1.3) push(p.position.x, p.position.z, r + 0.3);
+    // Not whoever has her by the arm.
+    for (const p of this.everybody)
+      if (p.here && p.body && p !== this.minder && Math.abs(at.y - p.position.y) < 1.3) push(p.position.x, p.position.z, r + 0.3);
     for (const c of this.rounds) if ((c.owner.here || c.owner.posted) && !this.abroad) push(c.x, c.z, c.r + r);
   }
 
@@ -893,7 +895,7 @@ export class People implements Asked {
     p!.here = true;
     p!.fled = null;
     if (p!.position.distanceTo(her.position) > 4) {
-      p!.position.copy(this.beside(her.position, her.yaw, -0.1, -0.46));
+      p!.position.copy(this.beside(her.position, her.yaw, -0.1, -0.5));
       p!.yaw = her.yaw;
       p!.body?.place(p!.position, her.yaw);
     }
@@ -904,7 +906,7 @@ export class People implements Asked {
     const b = p.body!;
     const W = b.want;
     // Half a pace behind her shoulder.
-    this.trod.set(her.x - Math.cos(yaw) * 0.46 - Math.sin(yaw) * 0.1, 0, her.z + Math.sin(yaw) * 0.46 - Math.cos(yaw) * 0.1);
+    this.trod.set(her.x - Math.cos(yaw) * 0.5 - Math.sin(yaw) * 0.1, 0, her.z + Math.sin(yaw) * 0.5 - Math.cos(yaw) * 0.1);
     v.copy(p.position);
     const k = 1 - Math.exp(-11 * dt);
     p.position.x += (this.trod.x - p.position.x) * k;
@@ -916,7 +918,7 @@ export class People implements Asked {
     // His left hand round her right arm, above the elbow.
     const s = 1 / b.scale;
     const { L } = W;
-    L.at.set(0.265 * s, 1.17 * s, 0.13);
+    L.at.set(0.29 * s, 1.17 * s, 0.13);
     L.fingers.set(0.75, -0.1, 0.55);
     L.palm.set(0.35, -0.35, -0.85);
     L.pole.set(0.35, -1, -0.5);

@@ -23,7 +23,7 @@ export class Friel {
   readonly farField: Sites['farField'];
   readonly keel: Sites['keel'];
   /** Condy's boat, for whoever has to sail her or sink her. Give her back with `hold` false. Waterline at 0, bow +z. */
-  readonly boat = { object: new THREE.Group() as THREE.Object3D, moored: new THREE.Vector3(), yaw: 0, held: false };
+  readonly boat = { object: new THREE.Group() as THREE.Object3D, moored: new THREE.Vector3(), yaw: 0, held: false, /** Keeps the sea out of her. Hide it as she fills */ dry: null as THREE.Object3D | null };
   private stage: Stage = null;
   private gone = new Set<Clue>();
   private inPort = false;
@@ -78,7 +78,9 @@ export class Friel {
     week.part('far-head-found', f, found, (b, y) => { b.set(Surf.Stone, 0x9d988e); kit.dryWall(b, y, head, H, { cope: true, thick: 0.62, top: (t) => 1 - 0.09 * near(t * 2 * X - X, -2.35, 1.05) }); });
     week.part('far-fallen', f, found, (b, _y, g) => {
       const r = this.ctx.rng('world/friel/fallen');
-      for (let k = 0; k < 11; k++) { const x = -2.9 + r() * 2.1, z = HEAD + 0.42 + r() * r() * 1.5, w = 0.19 + r() * 0.15; if (Math.hypot(x - STONE.x, z - STONE.z) < 0.42 || (z > LIE.z - 0.42 && z < LIE.z + 0.5 && x > -2.1)) continue; b.set(Surf.Stone, [0xa29d93, 0x8f8b83, 0x99948a][k % 3]); b.box(x, g(x, z) - 0.05, z, w * 1.4, w * 0.75, w, { round: true, worn: !low, jit: 0.16, turn: r() * 6, tilt: (r() - 0.5) * 0.5, roll: (r() - 0.5) * 0.5 }); }
+      // round about him, as if they had come down on him: none on the coat or the hand he holds out, and room beside him for the dog
+      const down: [number, number, number][] = [[-3.05, 0.42, 0.30], [-2.15, 0.36, 0.26], [-3.35, 0.95, 0.24], [-2.80, 1.50, 0.27], [-1.60, 2.42, 0.20], [-0.45, 2.30, 0.25], [-3.35, 1.85, 0.21], [-1.05, 2.65, 0.17], [0.85, 1.45, 0.22], [-2.45, 2.25, 0.16], [0.75, 0.45, 0.24], [-0.25, 0.30, 0.18]];
+      down.forEach(([x, d, w], k) => { const z = HEAD + d; b.set(Surf.Stone, [0xa29d93, 0x8f8b83, 0x99948a, 0xaaa59a][k % 4]); b.box(x, g(x, z) - 0.04, z, w * 1.45, w * 0.72, w, { round: true, worn: !low, jit: 0.15, turn: r() * 6, tilt: (r() - 0.5) * 0.5, roll: (r() - 0.5) * 0.6 }); });
     });
     week.part('far-stick', f, () => found() && !this.gone.has('stick'), (b, _y, g) => {
       // blackthorn, with the knob left on it and the stumps of its thorns
@@ -90,15 +92,18 @@ export class Friel {
     // the stone that was carried: the side that lay in the ground is up, and its moss is underneath
     week.part('far-moss', f, () => found() && !this.gone.has('moss'), (b, _y, g) => {
       const { x, z } = STONE, G = g(x, z), r = this.ctx.rng('world/friel/moss');
-      b.set(Surf.Stone, 0x8b8479); b.box(x, G + 0.015, z, 0.37, 0.21, 0.27, { round: true, worn: true, jit: 0.13, turn: 0.5, tilt: 0.12, taper: 0.82 });
+      b.trodden = true; b.set(Surf.Stone, 0x9a8f7e); b.box(x, G + 0.015, z, 0.37, 0.21, 0.27, { round: true, worn: true, jit: 0.13, turn: 0.5, tilt: 0.12, taper: 0.82 }); b.trodden = false;
       b.set(Surf.Lime, 0x4a3a28); b.rock(x + 0.02, G + 0.165, z - 0.01, 0.20, 0.075, 0.15, 0.9); // earth still on it
-      for (let k = 0; k < (low ? 26 : 60); k++) { const a = r() * 6.283, c = Math.cos(a), s = Math.sin(a), e = 0.92 + r() * 0.16, u = c * 0.185 * e, w = s * 0.135 * e, q = 0.5, X = x + u * Math.cos(q) + w * Math.sin(q), Zz = z - u * Math.sin(q) + w * Math.cos(q); b.set(Surf.Lime, [0x4d6b1e, 0x63802a, 0x3c5719, 0x78923a][k % 4]); b.rock(X, G + 0.0 + r() * 0.045, Zz, 0.05 + r() * 0.04, 0.03 + r() * 0.03, 0.05 + r() * 0.03, 0.8 + r() * 0.4); }
+      // a mat of it round the foot, torn along its upper edge
+      const n = low ? 26 : 44, q = 0.5, P = (k: number, out: number, up: number): V3 => { const a = (k / n) * 6.2832, c = Math.cos(a), s = Math.sin(a), u = Math.sign(c) * Math.abs(c) ** 0.5 * 0.186 * out, w = Math.sign(s) * Math.abs(s) ** 0.5 * 0.137 * out; return [x + u * Math.cos(q) + w * Math.sin(q), G + up, z - u * Math.sin(q) + w * Math.cos(q)]; };
+      const top = Array.from({ length: n }, (_, k) => 0.060 + 0.022 * Math.sin(k * 0.7) + 0.012 * Math.sin(k * 1.9 + 1) + r() * 0.012);
+      for (let k = 0; k < n; k++) { const m = (k + 1) % n; b.set(Surf.Lime, [0x5f7a2c, 0x50691f, 0x708c38, 0x48601f][(k * 7) % 4]); b.quad(P(k + 1, 1.13, -0.03), P(k, 1.13, -0.03), P(k, 1.12, top[k] * 0.55), P(k + 1, 1.12, top[m] * 0.55), 0.8); b.quad(P(k + 1, 1.12, top[m] * 0.55), P(k, 1.12, top[k] * 0.55), P(k, 0.97, top[k]), P(k + 1, 0.97, top[m]), 1.1); }
     });
     week.part('far-after', f, () => this.stage === 'after', (b, _y, g) => {
       // clean stones among the grey ones, put in from either side
       const r = this.ctx.rng('world/friel/mended');
-      for (const s of [-1, 1]) for (let k = 0; k < 20; k++) { const x = -5.5 + r() * 9.5, yy = 0.12 + r() * 0.92, w = 0.2 + r() * 0.16; b.set(Surf.Stone, [0xc4bdae, 0xb8b0a0, 0xcbc6ba][k % 3]); b.box(x, g(x, HEAD) + yy - 0.07, HEAD + s * (0.235 - 0.03 * yy), w * 1.25, 0.16, 0.16, { round: true, worn: !low, jit: 0.12, turn: (r() - 0.5) * 0.1 }); }
-      cap(b, LIE.x + 0.2, g(LIE.x + 0.2, HEAD) + H + 0.13, HEAD + 0.02);
+      for (const s of [-1, 1]) for (let k = 0; k < 26; k++) { const x = -5.5 + r() * 9.5, yy = 0.12 + r() * 0.92, w = 0.2 + r() * 0.16; b.set(Surf.Stone, [0xc4bdae, 0xb8b0a0, 0xcbc6ba][k % 3]); b.box(x, g(x, HEAD) + yy - 0.07, HEAD + 0.12 * Math.sin((x + X) / (2 * X) * 14.3) + s * (0.262 - 0.05 * yy), w * 1.3, 0.17, 0.13, { round: true, worn: !low, jit: 0.12, turn: (r() - 0.5) * 0.1 }); }
+      const cx = LIE.x + 0.2, cy = g(cx, HEAD) + H + 0.18, cz = HEAD + 0.12 * Math.sin((cx + X) / (2 * X) * 14.3); b.set(Surf.Stone, 0xb8b0a0); b.box(cx, cy, cz, 0.62, 0.11, 0.56, { round: true, worn: !low, jit: 0.03, turn: 0.06 }); cap(b, cx, cy + 0.115, cz);
     });
     week.part('far-hut', f, always, (b, y, g) => this.hut(b, y, g));
   }
@@ -134,8 +139,10 @@ export class Friel {
   private condy() {
     const q = this.island.ruins.find((p) => p.kind === 'pier'); if (!q) return;
     const h = this.island.heightAt, side0 = (x: number) => { const [X, Z] = spun({ x: q.position.x, z: q.position.z, yaw: q.yaw }, x, 25); return h(X, Z); }, s = side0(5.2) < side0(-5.2) ? -1 : 1; // the side that the half-decker lies on; she has the outer berth
-    const [x, z] = spun({ x: q.position.x, z: q.position.z, yaw: q.yaw }, s * 4.75, 28.9), b = new Builder(this.ctx.rng('world/friel/boat'), this.low); b.at(0, 0, 0, 0); launch(b, this.low);
-    const o = this.boat.object; o.add(b.mesh(this.built, !this.low)); o.name = 'condy'; o.rotation.order = 'YXZ'; o.position.set(x, 0, z); o.rotation.y = q.yaw + 0.05; this.boat.moored.copy(o.position); this.boat.yaw = o.rotation.y; this.week.object.add(o);
+    const [x, z] = spun({ x: q.position.x, z: q.position.z, yaw: q.yaw }, s * 4.75, 28.9), b = new Builder(this.ctx.rng('world/friel/boat'), this.low); b.at(0, 0, 0, 0); const lid = launch(b, this.low);
+    const o = this.boat.object; o.add(b.mesh(this.built, !this.low));
+    { // nothing to see, but the sea is not drawn behind it, and so never inside the boat
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(lid, 3)); const dry = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true, side: THREE.DoubleSide })); dry.renderOrder = 9; o.add(dry); this.boat.dry = dry; } o.name = 'condy'; o.rotation.order = 'YXZ'; o.position.set(x, 0, z); o.rotation.y = q.yaw + 0.05; this.boat.moored.copy(o.position); this.boat.yaw = o.rotation.y; this.week.object.add(o);
     const c: Collider = { kind: 'box', x, z, hx: 0.95, hz: 2.5, yaw: q.yaw + 0.05, y0: -1, y1: 1.2 }; this.colliders.push(c); this.week.also('condy', o, () => this.inPort, [c]);
   }
   /** The boat on the water, while nobody else has the use of her */
@@ -154,17 +161,15 @@ export const spun = (p: Plot, x: number, z: number): [number, number] => [p.x + 
 
 /** A flat tweed cap, set down on a wall */
 function cap(b: Builder, x: number, y: number, z: number) {
-  const n = 14, P = (k: number, r: number, up: number): V3 => { const a = (k / n) * 6.2832, c = Math.cos(a), s = Math.sin(a); return [x + c * r * 0.118, y + up + 0.014 * c, z + s * r * (0.135 + 0.018 * Math.max(0, s))]; };
-  const rings: [number, number][] = [[0.88, 0], [1.03, 0.022], [1.0, 0.050], [0.72, 0.074], [0.34, 0.084]];
-  for (let j = 0; j < rings.length - 1; j++) for (let k = 0; k < n; k++) { b.set(Surf.Lime, (k * 3 + j) % 4 ? 0x6b6047 : 0x5a513d); b.quad(P(k + 1, ...rings[j]), P(k, ...rings[j]), P(k, ...rings[j + 1]), P(k + 1, ...rings[j + 1])); }
-  for (let k = 0; k < n; k++) b.tri(P(k + 1, 0.34, 0.084), P(k, 0.34, 0.084), [x, y + 0.087, z]);
+  b.set(Surf.Lime, 0x6b6047); b.lathe(x, z, [[0.137, y], [0.143, y + 0.018], [0.146, y + 0.040], [0.128, y + 0.062], [0.080, y + 0.080], [0, y + 0.086]], 18);
+  b.set(Surf.Lime, 0x5a513d); for (let k = 0; k < 8; k++) { const a = (k / 8) * 6.2832; b.bar([x, y + 0.087, z], [x + Math.cos(a) * 0.128, y + 0.0635, z + Math.sin(a) * 0.128], 0.0022, 3); }
   // the peak
-  b.set(Surf.Lime, 0x625840); for (let k = 0; k < 6; k++) { const a = 0.55 + (k / 6) * 2.04, e = 0.55 + ((k + 1) / 6) * 2.04, I = (q: number): V3 => [x + Math.cos(q) * 0.118, y + 0.026, z + Math.sin(q) * 0.140], O = (q: number): V3 => [x + Math.cos(q) * 0.112, y + 0.004, z + Math.sin(q) * 0.140 + 0.062 * Math.sin((q - 0.55) / 2.04 * Math.PI) ** 0.6]; b.quad(I(e), I(a), O(a), O(e)); b.quad(O(e), O(a), I(a), I(e), 0.6); }
-  b.set(Surf.Lime, 0x575038); b.rock(x, y + 0.080, z, 0.022, 0.014, 0.022);
+  b.set(Surf.Lime, 0x625840); for (let k = 0; k < 6; k++) { const a = 0.55 + (k / 6) * 2.04, e = 0.55 + ((k + 1) / 6) * 2.04, I = (q: number): V3 => [x + Math.cos(q) * 0.134, y + 0.024, z + Math.sin(q) * 0.134], O = (q: number): V3 => [x + Math.cos(q) * 0.130, y + 0.004, z + Math.sin(q) * 0.134 + 0.075 * Math.sin((q - 0.55) / 2.04 * Math.PI) ** 0.6]; b.quad(I(e), I(a), O(a), O(e)); b.quad(I(a), I(e), O(e), O(a)); }
+  b.set(Surf.Lime, 0x575038); b.rock(x, y + 0.084, z, 0.022, 0.014, 0.022);
 }
 
 /** Condy's boat: planks lapped one over the next, thwarts, oars, and forty horses on the transom. Bow +z, waterline 0. */
-export function launch(b: Builder, low: boolean) {
+export function launch(b: Builder, low: boolean): number[] {
   const n = low ? 10 : 18, m = 7, L = 5.0, Z = (t: number) => (t - 0.5) * L;
   const half = (t: number) => { const f = Math.max(0, (t - 0.42) / 0.58), a = Math.max(0, (0.42 - t) / 0.42); return 0.92 * Math.sqrt(Math.max(0, 1 - f ** 2.2)) * (1 - 0.16 * a * a) + 0.02; };
   const rail = (t: number) => 0.52 + 0.34 * Math.max(0, (t - 0.45) / 0.55) ** 2 + 0.05 * (1 - t) ** 2, keel = (t: number) => -0.26 + 0.34 * Math.max(0, (t - 0.74) / 0.26) ** 2;
@@ -185,7 +190,7 @@ export function launch(b: Builder, low: boolean) {
   { const P = (v: number): V3 => { const p = S(n, v, 1); return [0, p[1], p[2] + 0.03]; }; for (let k = 0; k < 6; k++) b.bar(P(k / 6), P((k + 1) / 6), 0.032, 6); const p = P(1); b.bar(p, [0, p[1] + 0.09, p[2] + 0.02], 0.034, 6); }
   b.set(Surf.Wood, 0x8f8a74); if (!low) for (const s of [-1, 1]) for (let i = 2; i < n - 2; i += 2) for (let k = 1; k < 6; k++) b.bar(S(i, k / 6, s, -0.034), S(i, (k + 1) / 6, s, -0.034), 0.014, 4);
   b.set(Surf.Wood, 0x86745a); for (let k = -2; k <= 2; k++) b.box(k * 0.17, -0.11, -0.35, 0.155, 0.022, 3.3, { shade: 0.85 + 0.08 * (k & 1) });
-  b.set(Surf.Wood, 0x9b7447); for (const t of [0.24, 0.47, 0.70]) { const w = half(t) * 0.95; b.box(0, 0.24, Z(t), w * 2, 0.035, 0.23); }
+  b.set(Surf.Wood, 0x9b7447); for (const t of [0.24, 0.47, 0.70]) { const w = half(t) * 0.80; b.box(0, 0.24, Z(t), w * 2, 0.035, 0.23); }
   // oars shipped along the thwarts, a coil of rope, a creel, a bailer, the painter over the bow
   b.set(Surf.Wood, 0xb89a68); for (const s of [-1, 1]) { b.bar([s * 0.42, 0.31, -1.55], [s * 0.34, 0.33, 1.10], 0.021, 6); b.box(s * 0.44, 0.285, -1.72, 0.12, 0.018, 0.5, { taper: 0.95 }); }
   b.set(Surf.Thatch, 0xb7a071); for (let q = 0; q < 3; q++) for (let k = 0; k < 10; k++) { const a = (k / 10) * 6.283, e = ((k + 1) / 10) * 6.283, R = 0.15 - q * 0.018, y = -0.06 + q * 0.03; b.bar([Math.cos(a) * R, y, 1.35 + Math.sin(a) * R], [Math.cos(e) * R, y, 1.35 + Math.sin(e) * R], 0.016, 5); }
@@ -194,4 +199,7 @@ export function launch(b: Builder, low: boolean) {
   const E = -L / 2 - 0.13; b.set(Surf.Paint, 0x2b3a44); b.box(0, 0.62, E - 0.03, 0.25, 0.26, 0.40, { round: true, taper: 0.86, jit: 0.01 }); b.set(Surf.Paint, 0xd8d3c4); b.box(0, 0.70, E - 0.03, 0.262, 0.05, 0.405, { round: true }); b.set(Surf.Metal, 0x55606a); b.box(0, 0.54, E - 0.02, 0.21, 0.09, 0.30, { round: true });
   b.set(Surf.Metal, 0x6c767d); b.box(0, -0.42, E - 0.06, 0.075, 0.98, 0.14, { round: true }); b.box(0, -0.30, E - 0.11, 0.20, 0.016, 0.26); b.bar([0, -0.44, E + 0.06], [0, -0.44, E - 0.22], 0.045, 8, 0.03); for (let k = 0; k < 3; k++) { const a = k * 2.094; b.box(Math.cos(a) * 0.07, -0.44 + Math.sin(a) * 0.07 - 0.03, E - 0.24, 0.09, 0.06, 0.014, { roll: a, tilt: 0.4 }); }
   b.set(Surf.Metal, 0x3b4146); b.box(0, 0.34, E + 0.10, 0.17, 0.24, 0.10, { round: true }); b.bar([0.03, 0.62, E + 0.16], [0.08, 0.68, E + 0.62], 0.016, 6); b.set(Surf.Paint, 0x141516); b.bar([0.065, 0.665, E + 0.50], [0.082, 0.685, E + 0.66], 0.023, 7);
+  // the opening of her, a little under the gunwale
+  const lid: number[] = []; for (let i = 0; i < n; i++) { const a = S(i, 0.93, -1, -0.02), c = S(i, 0.93, 1, -0.02), d = S(i + 1, 0.93, 1, -0.02), f = S(i + 1, 0.93, -1, -0.02); lid.push(...a, ...c, ...d, ...a, ...d, ...f); }
+  return lid;
 }
