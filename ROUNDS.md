@@ -382,3 +382,8 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 376 | After the rescue somebody talked about lamps that the week never mentions, and a button asked you to challenge a friend. | Neither is there in the story. |
 | 377 | The murder ended on a list with three marks. | It ends on the front page of The Rosses Lantern. The headline, the report and the picture depend on how you did, and you can keep it to show somebody. It doesn't give away who did it. |
 | 378 | If you closed the page and came back, nothing told you where you were in the story. | The day's card has two sentences: what has happened, and what is coming. |
+| 379 | Monday ended with a look at a chimney. | Somebody is up on your roof in the dark. You follow his lantern over the hill, and get down when he stops to look back. |
+| 380 | The boards came off nobody's house, and your own fire never showed. | The blue house is yours. The county has it boarded up until Monday, and then its chimney smokes. |
+| 381 | You found Manus with no warning of who he was to you. | The knot he left on your thatch is on his gate. The picture goes from it, past it, to him. |
+| 382 | Whoever you followed was hidden behind you. | You stand to one side of the picture, and his lantern lights the grass he walks through. |
+| 383 | Faces kept one expression. | They are calm, warm, worried, afraid, angry, grieving, lying or shut, as the words are. |

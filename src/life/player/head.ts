@@ -48,6 +48,22 @@ export interface Bones {
 export const MOVES = ['blink', 'squint', 'smile', 'open', 'round', 'lift', 'knit', 'grieve', 'fall', 'press', 'draw', 'sneer'] as const;
 export type Moves = Record<(typeof MOVES)[number], number>;
 
+/** Between which heights each of them moves anything, in the face's own space. */
+const REACH: Record<keyof Moves, readonly [number, number]> = {
+  blink: [-0.016, 0.044],
+  squint: [-0.075, 0.044],
+  smile: [-0.12, 0.035],
+  open: [-1, 0.0],
+  round: [-1, 0.01],
+  lift: [-0.012, 0.085],
+  knit: [-0.012, 0.085],
+  grieve: [-0.016, 0.085],
+  fall: [-1, 0.0],
+  press: [-1, 0.0],
+  draw: [-1, 0.0],
+  sneer: [-0.12, 0.02],
+};
+
 /** The middle of each eyeball, and its size. */
 export const BALL = { x: 0.0332, y: 0.012, z: 0.0592, r: 0.0141 };
 /** Where an eyebrow begins, out from the middle, and how far it goes. */
@@ -174,6 +190,15 @@ export class Skull {
 
   /** How far the skin stands ahead at x, y. `s` is which side of a slit it is on: 1 above, -1 below. */
   private ahead(x: number, y: number, s: number, m: Moves): number {
+    // Most moves carry the skin about without changing its shape, and the same places are asked for again and again.
+    if (m.smile || m.fall || m.sneer || m.press) return this.shape(x, y, s, m);
+    const key = Math.abs(x) * 7919.17 + y * 104.729 + (s > 0 ? 1e4 : 0);
+    let z = this.known.get(key);
+    if (z === undefined) this.known.set(key, (z = this.shape(x, y, s, m)));
+    return z;
+  }
+  private known = new Map<number, number>();
+  private shape(x: number, y: number, s: number, m: Moves): number {
     const a = Math.abs(x);
     const { full, ridge, lips, man, soft } = this.b;
     const { age, base, mouth } = this;
@@ -438,6 +463,10 @@ export class Skull {
   /** How far the throat hangs. */
   get sag(): number {
     return 0.007 * clamp(this.age * 0.7 + 0.6 * Math.max(0, this.b.full));
+  }
+  /** Once the face is made, nobody asks for this much again. */
+  forget(): void {
+    this.known.clear();
   }
   halfWidth(y: number): number {
     return this.width(y);
@@ -789,9 +818,11 @@ export function headShape(skull: Skull, quality: 'low' | 'medium' | 'high', bush
 
   const count = corners.length;
   const v = new THREE.Vector3();
-  const pose = (m: Moves) => {
-    const out = new Float32Array(count * 3);
+  /** Where everything is while the face does `m`. What lies outside `reach` stays as it was at rest. */
+  const pose = (m: Moves, from?: Float32Array, reach?: readonly [number, number]) => {
+    const out = from ? from.slice() : new Float32Array(count * 3);
     corners.forEach((c, i) => {
+      if (from && (from[i * 3 + 1] < reach![0] || from[i * 3 + 1] > reach![1])) return;
       c.put(m, v);
       v.toArray(out, i * 3);
     });
@@ -810,7 +841,7 @@ export function headShape(skull: Skull, quality: 'low' | 'medium' | 'high', bush
   temp.setIndex(index);
   g.morphAttributes = { position: [], normal: [] };
   for (const k of MOVES) {
-    const p = pose({ ...REST, [k]: 1 });
+    const p = pose({ ...REST, [k]: 1 }, rested, REACH[k]);
     temp.setAttribute('position', new THREE.BufferAttribute(p, 3));
     temp.deleteAttribute('normal');
     temp.computeVertexNormals();
@@ -829,6 +860,7 @@ export function headShape(skull: Skull, quality: 'low' | 'medium' | 'high', bush
     );
   }
   temp.dispose();
+  skull.forget();
   g.morphTargetsRelative = true;
   return g;
 }
