@@ -1,4 +1,5 @@
 /** What comes out of the drawer between Christmas Eve and the sixth of January. */
+import type { Skull } from './player/head';
 import * as THREE from 'three';
 import { settle } from './steady';
 import { bake, type FolkLook } from './player/folk';
@@ -144,17 +145,14 @@ const straw = (keep: Keep) => {
 
 const both =
   (...parts: NonNullable<FolkLook['head']>[]) =>
-  (keep: Keep) => {
+  (keep: Keep, skull: Skull) => {
     const g = new THREE.Group();
-    for (const p of parts) g.add(p(keep));
+    for (const p of parts) g.add(p(keep, skull));
     return g;
   };
 
 const HATS: Partial<Record<PersonId, [number, number]>> = {
-  sorcha: [0x2f6b45, 0xf3eddc],
   tadhg: [0xb4231f, 0xf3eddc],
-  colm: [0xb4231f, 0xf3eddc],
-  grainne: [0x274a86, 0xf0c33c],
 };
 
 /** The same person, dressed for the season. */

@@ -220,6 +220,8 @@ export class KeeperMotion {
   /** Where each foot has been set down since she stopped, against where it would stand to attention. */
   private stance = [0, 0, 0, 0];
   readonly idling = new Idling();
+  /** 1 in the week by day, when she has no lantern with her. */
+  private bare = 0;
   /** 1 once she has let the lantern down to arm's length. */
   private arm = 0;
   private restT = 4;
@@ -270,7 +272,7 @@ export class KeeperMotion {
   ) {
     for (const k of KEYS) this.springs[k] = new Spring(REST[k], k === 'lw' || k === 'rw' ? 2.4 : /^[lr][xyz]$/.test(k) ? 2.6 : 2.0, 0.95);
     const rig = model.rig;
-    this.gaze = new Gaze(model.pupils, model.lids);
+    this.gaze = model.gaze;
     for (const n of rig.names) {
       this.bones[n] = rig.get(n);
       this.rest[n] = rig.rest[rig.id(n)];
@@ -322,14 +324,6 @@ export class KeeperMotion {
       this.phase = (this.phase - err * 0.35 + 1) % 1;
     });
     this.ball = new BallPlay(model.root, ctx.quality !== 'low', (position) => ctx.events.emit('gaa:solo', { position }));
-    // The scarf's end lies over the cape, so it keeps a little further out.
-    for (const c of this.capeCaps)
-      model.scarf.capsules.push({
-        a: c.a,
-        b: c.b,
-        ra: c.ra + 0.085,
-        rb: c.rb + 0.085,
-      });
     model.cape.shape = 0.012;
     model.skirt.shape = 0.03;
   }
@@ -472,14 +466,12 @@ export class KeeperMotion {
     M.lips.morphTargetInfluences![1] =
       0.3 * this.heard * smooth(0.9, 1, Math.sin(this.time * 1.1)) * Math.abs(Math.sin(this.time * 9)) * (1 - blow);
     M.lips.morphTargetInfluences![2] = blow;
-    M.skinned.morphTargetInfluences![0] = 0.15 + 0.85 * this.joy;
     const up = clamp(0.45 * this.joy + 0.5 * this.heard * smooth(0.3, 0.9, Math.sin(this.time * 0.53 + 1)) + 0.5 * this.halt);
     // Drawn together against a gale, or when she is blown.
     const knit = clamp((st.storm * (1 - st.shelter) - 0.4) * 1.4 + (this.puffed - 0.5) * 0.7) * (1 - this.joy);
-    for (const b of M.brows.children as THREE.Mesh[]) {
-      b.morphTargetInfluences![0] = up;
-      b.morphTargetInfluences![1] = knit;
-    }
+    const brows = M.brows.morphTargetInfluences!;
+    brows[0] = up;
+    brows[1] = knit;
     this.gaze.update(dt, this.time, ey, ex, this.joy, posing ? 0.75 : 0);
   }
 
@@ -583,6 +575,7 @@ export class KeeperMotion {
     this.idling.step(dt, free, this.puffed, this.dogHead.distanceTo(P.position), P.flame > 0.3);
     const day = smooth(0.24, 0.3, st.dayTime) * smooth(0.8, 0.74, st.dayTime);
     this.arm = damp(this.arm, free ? day : 0, free ? 0.8 : 5, dt);
+    this.bare = damp(this.bare, st.week && P.flame < 0.02 ? 1 : 0, 6, dt);
     this.choose(st, air, glide, swim);
     this.snapW = damp(this.snapW, P.camera && !air && !glide && !swim && !this.pony && !this.ball.on ? 1 : 0, 9, dt);
     M.camera.visible = this.snapW > 0.35;
@@ -899,6 +892,11 @@ export class KeeperMotion {
       W.rz = lerp(W.rz, 0.12, this.arm);
     }
     this.idling.apply(W);
+    // In the week nobody carries a lantern in daylight. It stays at the house, and the arm is her own.
+    if (this.bare > 0.001 && W.hook === 0) {
+      W.hook = this.bare;
+      W.rw *= 1 - this.bare;
+    }
   }
 
   // ---- feet --------------------------------------------------------------------
@@ -1573,7 +1571,7 @@ export class KeeperMotion {
       const to = whistle ? (i < 2 ? 0.8 : 0) : flat ? 0.95 - 0.06 * i : shut ? 0 : easy * free;
       L[i] = damp(L[i], clamp(to), 9, dt);
       // The other has the lantern.
-      R[i] = damp(R[i], N.swim > 0.5 ? 0.9 : 0, 9, dt);
+      R[i] = damp(R[i], N.swim > 0.5 ? 0.9 : easy * this.bare, 9, dt);
     }
   }
 
@@ -1693,6 +1691,7 @@ export class KeeperMotion {
     const sx = 0.62 * Math.tanh(this.swingX.step(0, dt) / 0.75);
     const sz = 0.62 * Math.tanh(this.swingZ.step(0, dt) / 0.75);
     const L = M.lantern;
+    L.visible = this.bare < 0.5;
     L.position.copy(hand);
     M.root.worldToLocal(L.position);
     q1.setFromEuler(e1.set(-sx, 0, sz));
@@ -1760,10 +1759,11 @@ export class KeeperMotion {
       return clamp(Math.hypot(x, y, z) * 1.5);
     };
     BEND.value.set(bent('elbowL'), bent('elbowR'), bent('kneeL'), bent('kneeR'));
-    this.hangCloth(M.cape, M.capeRest, 'chest', dt, st, jump);
+    // The cape is out only while it is carrying her.
+    const aloft = P.mode === 'glide';
+    if (aloft) this.hangCloth(M.cape, M.capeRest, 'chest', dt, st, jump || !M.capeMesh.visible);
+    M.capeMesh.visible = aloft;
     this.hangCloth(M.skirt, M.skirtRest, 'hips', dt, st, jump);
-    this.hangCloth(M.scarf, M.scarfRest, 'chest', dt, st, jump);
-    this.layer(M.scarf, M.cape);
     // Hair: down, and wherever the wind and the running send it.
     const H = M.hair;
     H.time.value = this.time;
@@ -1828,11 +1828,10 @@ export class KeeperMotion {
   private swingOf = [0, 0];
 
   /**
-   * The cape and the scarf's end stream out behind her as she runs, in one sweep with a ripple
-   * down it. Left to the wind alone they crumple up round her neck.
+   * The cape streams out behind her as she runs, in one sweep with a ripple
+   * down it. Left to the wind alone it crumples up round her neck.
    */
   private stream(cl: Cloth, rest: Float32Array, st: GameState) {
-    const scarf = cl === this.model.scarf;
     const r = this.rest.chest;
     mat.copy(this.bones.chest.matrixWorld);
     const { velocity: v } = st.player;
@@ -1847,11 +1846,11 @@ export class KeeperMotion {
     const side = clamp((ax * c - az * s) / 9, -1, 1);
     this.air = damp(this.air, back, 5, this.lastDt);
     this.airX = damp(this.airX, side, 5, this.lastDt);
-    const angle = this.air * (scarf ? 1.05 : 0.8);
+    const angle = this.air * 0.8;
     const wave = 0.03 + 0.13 * this.air;
     const top = 1.42;
     let lifted = 0;
-    if (!scarf) {
+    {
       // How each upper arm has swung from where it hangs, seen from the chest. Its twist is no matter to the cloth.
       q1.setFromRotationMatrix(mat).invert();
       for (let i = 0; i < 2; i++) {
@@ -1868,11 +1867,11 @@ export class KeeperMotion {
       const x = rest[i];
       const z = rest[i + 2];
       const down = Math.max(0, top - rest[i + 1]);
-      const behind = scarf ? 1 : smooth(0.08, -0.1, z);
+      const behind = smooth(0.08, -0.1, z);
       const a = (angle + wave * Math.sin(this.time * 9.5 - down * 11 + x * 5) * Math.min(1, down * 5)) * behind;
       const y = down > 0 ? top - down * Math.cos(a) : rest[i + 1];
       v1.set(x + this.airX * down * 0.35 * behind - r.x, y - r.y, z - down * Math.sin(a) - r.z);
-      if (!scarf) {
+      {
         // Over the shoulder it lies on the sleeve, and goes where that goes.
         const w = smooth(0.05, 0.23, Math.abs(x)) * smooth(0, 0.12, down) * lerp(0.15, 0.92, smooth(-0.13, 0.03, z));
         if (w > 0) {
@@ -1889,7 +1888,7 @@ export class KeeperMotion {
       cl.goal[i + 1] = v1.y;
       cl.goal[i + 2] = v1.z;
     }
-    cl.shape = scarf ? lerp(0.015, 0.06, this.air) : lerp(0.05, 0.2, Math.max(this.air, smooth(0.05, 0.6, lifted)));
+    cl.shape = lerp(0.05, 0.2, Math.max(this.air, smooth(0.05, 0.6, lifted)));
   }
   private swung = [new THREE.Quaternion(), new THREE.Quaternion()];
   private air = 0;
@@ -1898,34 +1897,6 @@ export class KeeperMotion {
   private hairV = new THREE.Vector3();
   private airX = 0;
   private lastDt = 0;
-
-  /** Keeps `over` lying on top of `under`. */
-  private layer(over: Cloth, under: Cloth) {
-    const p = over.p;
-    const u = under.p;
-    const N = under.geometry.attributes.normal.array;
-    v2.setFromMatrixPosition(this.bones.chest.matrixWorld);
-    for (let i = over.cols * 3; i < p.length; i += 3) {
-      let near = 1e9;
-      let k = 0;
-      for (let j = under.cols * 3; j < u.length; j += 3) {
-        const d = (p[i] - u[j]) ** 2 + (p[i + 1] - u[j + 1]) ** 2 + (p[i + 2] - u[j + 2]) ** 2;
-        if (d < near) {
-          near = d;
-          k = j;
-        }
-      }
-      v3.set(N[k], N[k + 1], N[k + 2]);
-      if (v3.x * (u[k] - v2.x) + v3.z * (u[k + 2] - v2.z) < 0) v3.negate();
-      const off = (p[i] - u[k]) * v3.x + (p[i + 1] - u[k + 1]) * v3.y + (p[i + 2] - u[k + 2]) * v3.z;
-      const along = Math.sqrt(Math.max(0, near - off * off));
-      const push = (0.02 - off) * smooth(0.1, 0.04, along);
-      if (push <= 0) continue;
-      p[i] += v3.x * push;
-      p[i + 1] += v3.y * push;
-      p[i + 2] += v3.z * push;
-    }
-  }
 
   private hangCloth(cl: Cloth, rest: Float32Array, bone: string, dt: number, st: GameState, jump: boolean) {
     const B = this.bones;
@@ -1950,7 +1921,7 @@ export class KeeperMotion {
       this.caps[3].a.copy(this.caps[1].b);
       at(B.ankleR, this.caps[3].b);
     } else {
-      this.lastDt = cl === this.model.cape ? dt : 0;
+      this.lastDt = dt;
       this.stream(cl, rest, st);
       const c = this.capeCaps;
       v1.set(0, 0.1, 0.02).applyMatrix4(B.chest.matrixWorld);

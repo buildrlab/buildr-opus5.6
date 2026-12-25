@@ -107,13 +107,15 @@ export class Shine {
   private lit: boolean[];
   private stones = [0, 0, 0, 0];
   private mats: THREE.ShaderMaterial[] = [];
-  private nF: number;
+  private nF: number; private own: number;
 
-  constructor(private ctx: Ctx, island: Island) {
-    const s = island.sites, F = s.braziers.length, n = 5 + F + 4;
+  /** `more` are fires of no brazier: they burn by `setFire`. A small one gives light and no flame. */
+  constructor(private ctx: Ctx, island: Island, more: { x: number; y: number; z: number; size: number }[] = []) {
+    const s = island.sites, bowls = [...s.braziers.map((b) => ({ ...b.bowl, size: b.plain ? 1.35 : 1 })), ...more], F = bowls.length, n = 5 + F + 4;
+    this.own = s.braziers.length;
     this.nF = F;
     this.fires = new Float32Array(F);
-    this.lit = s.braziers.map(() => false);
+    this.lit = bowls.map(() => false);
     // --- the lenses: stacked prisms of glass round a flame
     const geos: number[] = [], nor: number[] = [], id: number[] = [], at: number[] = [];
     s.lighthouses.forEach((l, i) => {
@@ -181,8 +183,8 @@ export class Shine {
       g.instanceCount = pos.length;
       return { g, a };
     };
-    const H = inst([...s.lighthouses.map((l) => ({ ...l.lamp, y: l.lamp.y + 0.2 })), ...s.braziers.map((b) => ({ ...b.bowl, y: b.bowl.y + 0.45 })), ...s.chimes.map((c) => ({ ...c.top, y: c.top.y - 0.9 }))],
-      [...Array(5).fill(0), ...Array(F).fill(1), 2, 2.1, 2.2, 2.3]);
+    const H = inst([...s.lighthouses.map((l) => ({ ...l.lamp, y: l.lamp.y + 0.2 })), ...bowls.map((b) => ({ x: b.x, y: b.y + (b.size > 0.1 ? 0.45 : 0), z: b.z })), ...s.chimes.map((c) => ({ ...c.top, y: c.top.y - 0.9 }))],
+      [...Array(5).fill(0), ...bowls.map((b) => (b.size > 0.1 ? 1 : 1.4)), 2, 2.1, 2.2, 2.3]);
     this.glow = H.a;
     const halo = new THREE.ShaderMaterial({
       uniforms: { ...shared }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -199,7 +201,7 @@ export class Shine {
           float hz = skHaze(cameraPosition, aPos).w, dark = 0.35 + 0.65 * max(aNight, aStorm);
           if (aKind < 0.5) dark *= mix(0.30, 1.0, smoothstep(6.0, 45.0, d));
           vec3 sc = aKind < 2.05 ? vec3(1.0, 0.62, 0.20) : aKind < 2.15 ? vec3(0.16, 0.95, 0.80) : aKind < 2.25 ? vec3(0.62, 0.40, 1.0) : vec3(1.0, 0.34, 0.52);
-          vK *= aKind > 0.5 && aKind < 1.5 ? 0.28 : 1.0;
+          vK *= aKind > 0.5 && aKind < 1.2 ? 0.28 : 1.0;
           vC = (aKind < 0.5 ? vec3(1.0, 0.76, 0.44) * 2.2 : aKind < 1.5 ? vec3(1.0, 0.45, 0.14) * 0.85 : sc * 0.7) * aOn * (1.0 - hz * 0.6) * dark;
           gl_Position = projectionMatrix * mv;
         }`,
@@ -212,7 +214,7 @@ export class Shine {
 
     // --- flames: a small volume of burning gas behind each card, walked through a few steps at a time, so it has a near side
     // and a far side and changes as you go round it
-    const X = inst(s.braziers.map((b) => b.bowl), s.braziers.map((b) => (b.plain ? 1.35 : 1)));
+    const X = inst(bowls, bowls.map((b) => b.size));
     this.flame = X.a;
     const steps = this.ctx.quality === 'low' ? 8 : this.ctx.quality === 'medium' ? 12 : 18;
     const fire = new THREE.ShaderMaterial({
@@ -280,7 +282,9 @@ export class Shine {
     this.object.name = 'shine';
     void n;
   }
-  setBrazier(i: number, on: boolean) { if (i < this.nF) this.lit[i] = on; }
+  setBrazier(i: number, on: boolean) { if (i < this.own) this.lit[i] = on; }
+  /** The fires of no brazier, in the order they were given */
+  setFire(i: number, on: boolean) { if (this.own + i < this.nF) this.lit[this.own + i] = on; }
   setChime(i: number, v: number) { this.stones[i] = v; }
   chime(i: number) { return this.stones[i]; }
   /** Glow of the lit fires, for the built things round them */

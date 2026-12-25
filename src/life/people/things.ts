@@ -32,6 +32,81 @@ export const fishBox = () =>
     return out;
   });
 
+/** A creepie: a low stool on three legs, as stood beside every fire. */
+export const creepie = () =>
+  bench((keep, m) => {
+    const rod = rods(keep);
+    const [top, leg] = [m(0x6a4a30), m(0x553a26)];
+    const seat = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.185, 0.17, 0.045, 22)), top);
+    seat.position.y = 0.435;
+    const out: THREE.Object3D[] = [seat];
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + 0.5;
+      out.push(rod([Math.sin(a) * 0.1, 0.42, Math.cos(a) * 0.1], [Math.sin(a) * 0.19, -0.04, Math.cos(a) * 0.19], 0.019, leg));
+    }
+    return out;
+  });
+
+/** A grey wool blanket round somebody small who is sitting on the ground with their knees drawn up. */
+export function blanket(): THREE.BufferGeometry {
+  const [N, M] = [64, 22];
+  const pos: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  const [wool, stripe, c] = [new THREE.Color(0x8d8a80), new THREE.Color(0x7a3a38), new THREE.Color()];
+  // From the back of the neck, over the shoulders and the knees, to the ground: how wide it is, and how far in front its middle lies.
+  const line = [
+    [0.085, 0.69, -0.035],
+    [0.16, 0.66, -0.045],
+    [0.265, 0.58, -0.035],
+    [0.31, 0.44, 0.02],
+    [0.31, 0.3, 0.075],
+    [0.34, 0.14, 0.1],
+    [0.4, 0.012, 0.12],
+    [0.46, 0.006, 0.12],
+  ].map(([r, y, z]) => new THREE.Vector3(r, y, z));
+  const curve = new THREE.CatmullRomCurve3(line, false, 'centripetal');
+  const p = new THREE.Vector3();
+  for (const inside of [0, 1]) {
+    const first = pos.length / 3;
+    for (let j = 0; j <= M; j++) {
+      const t = j / M;
+      curve.getPoint(t, p);
+      for (let i = 0; i <= N; i++) {
+        // It is open a little at the throat, and one side is drawn over the other.
+        const u = i / N;
+        const a = 0.12 + u * (Math.PI * 2 + 0.25);
+        const over = u > 0.94 ? 0.012 : 0;
+        const fold =
+          (Math.sin(a * 11 + 2 * Math.sin(a * 2)) * 0.55 + Math.sin(a * 5 + 1) * 0.45) *
+          0.022 *
+          Math.min(1, t * 1.6) *
+          (t > 0.88 ? 1.5 : 1);
+        const r = p.x + fold + over - inside * 0.006;
+        pos.push(
+          Math.sin(a) * r,
+          p.y + (t > 0.88 ? Math.max(0, fold) * 0.6 : 0) - inside * 0.003,
+          p.z + Math.cos(a) * r * (0.82 + 0.25 * t),
+        );
+        c.copy(Math.abs(t - 0.8) < 0.03 || Math.abs(t - 0.7) < 0.015 ? stripe : wool).multiplyScalar(inside ? 0.45 : 0.92 + 5 * fold);
+        col.push(c.r, c.g, c.b);
+        if (i && j) {
+          const k = first + j * (N + 1) + i;
+          const o = k - N - 1;
+          if (inside) idx.push(o - 1, k - 1, o, o, k - 1, k);
+          else idx.push(o - 1, o, k - 1, o, k, k - 1);
+        }
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 /** A wooden netting needle, along its own +Y. */
 export const needle = () =>
   bench((keep, m) => {

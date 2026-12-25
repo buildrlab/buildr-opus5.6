@@ -75,7 +75,7 @@ const FIVE = ['fiddle', 'flute', 'concertina', 'bodhran', 'pipes'] as const;
 export type Players = Partial<Record<(typeof FIVE)[number], { x: number; z: number }>>;
 /** What the title plays, in turn: old ones that people know. */
 const TITLE_SETS = [['The Kesh', 'The Swallowtail'], ['Drowsy Maggie', 'The Wind that Shakes the Barley'], ['The Breeches Full of Stitches'], ['The Harvest Home']] as const;
-const YARD_SETS: readonly Kind[] = ['jig', 'reel', 'polka', 'air', 'hornpipe', 'reel', 'jig', 'air', 'polka'];
+const YARD_SETS: readonly Kind[] = ['jig', 'reel', 'highland', 'air', 'barndance', 'reel', 'jig', 'highland', 'polka'];
 
 /** Seconds from the first flare going up to the first pull. */
 const CLIMBED = 2.7;
@@ -399,8 +399,10 @@ export class Music {
     const kind = YARD_SETS[n % YARD_SETS.length]!;
     const tunes = n === 0 ? ['The Lamp on the Strand', 'The Kesh'].map((name) => TUNES.find((t) => t.name === name)!) : this.tunes(kind, kind === 'jig' || kind === 'reel' ? 2 : 1);
     const all: Instrument[] = ['concertina', 'fiddle', 'flute', 'pipes'];
-    const melody = all.map((_, i) => all[(i + n) % all.length]!);
-    return playSet(tunes, { band: { melody, drum: true, strings: false, harp: false, drones: true, reeds: false }, times: kind === 'air' ? 1 : kind === 'polka' ? 3 : 2 }, this.rng);
+    // The fiddle's own tunes are started by the fiddle, and its lament is left to it.
+    const own = tunes[0]!.fiddle;
+    const melody = own ? kind === 'air' ? (['fiddle'] as Instrument[]) : (['fiddle', 'flute', 'concertina', 'pipes'] as Instrument[]) : all.map((_, i) => all[(i + n) % all.length]!);
+    return playSet(tunes, { band: { melody, drum: true, strings: false, harp: false, drones: !(own && kind === 'air'), reeds: false }, times: kind === 'air' ? 1 : kind === 'polka' || kind === 'highland' || kind === 'barndance' ? 3 : 2 }, this.rng);
   }
 
   private titled = false;
@@ -452,7 +454,7 @@ export class Music {
     // Only the old ones. Una's is not theirs to hum until she is home.
     let tune = this.tunes('air', 1)[0]!;
     if (tune.name === "Una's Boat") tune = this.tunes('air', 1)[0]!;
-    return playSet([tune], { band: { melody: [who], drum: false, strings: false, harp: false, drones: false, reeds: false }, times: 1, pace: 0.86 }, this.rng);
+    return playSet([tune], { band: { melody: [tune.fiddle ? 'fiddle' : who], drum: false, strings: false, harp: false, drones: false, reeds: false }, times: 1, pace: 0.86 }, this.rng);
   }
   private hummed = 0;
 
@@ -566,13 +568,28 @@ export class Music {
     else if (state.player.boat) this.mood = 'sea';
     else if (pitch && Math.hypot(p.x - pitch.position.x, p.z - pitch.position.z) < pitch.length * 0.62) this.mood = 'match';
     // Nobody is in there until the first lamp is lit.
-    else if (state.lit > 0 && this.pubAt < 45) this.mood = 'pub';
-    else if (state.lit === 0 || state.storm > 0.55 || hour < 0.22 || hour > 0.78) this.mood = 'still';
+    else if (this.heads > 0 && this.pubAt < 45) this.mood = 'pub';
+    else if (this.heads === 0 || state.storm > 0.55 || hour < 0.22 || hour > 0.78) this.mood = 'still';
     else this.mood = p.y < 5 ? 'shore' : 'open';
   }
 
-  /** Each light sends somebody down to the kitchen. */
-  private band(kind: Kind): Band {
+  /** How many have come in to play. A lamp brings somebody, and so does a day of the week, which begins with one fiddle. */
+  private get heads(): number { return this.week === undefined ? this.lit : [1, 1, 2, 2, 3, 3, 3, 4, 4][this.week] ?? 4; }
+  /** Which day of the week it is: see GameState. */
+  private week: number | undefined;
+
+  /** Each light, or each day, sends somebody down to the kitchen. */
+  private band(kind: Kind, fiddle = false): Band {
+    if (fiddle || this.week !== undefined) {
+      const heads = this.mood === 'pub' ? Math.max(3, this.heads) : this.heads;
+      const others: Instrument[] = heads < 2 ? [] : heads < 3 ? ['tin'] : heads < 4 ? ['tin', 'concertina'] : ['tin', 'concertina', 'pipes'];
+      // Whoever else is in, the fiddle is in front two times in three.
+      const lead = fiddle || !others.length || this.turn % 3 ? 0 : this.rng.int(1, others.length);
+      const all: Instrument[] = ['fiddle', ...others];
+      const order = [all[lead]!, ...all.filter((_, i) => i !== lead)];
+      const air = kind === 'air', alone = heads < 2 || (air && fiddle);
+      return { melody: alone ? ['fiddle'] : order.slice(0, air ? 2 : 3), drum: !alone, strings: !alone, harp: heads >= 3 && !alone, drones: heads >= 4 && !alone, reeds: heads >= 3 && !alone && !order.slice(0, air ? 2 : 3).includes('concertina') };
+    }
     // Whoever has or has not come home yet, there is always a full table in the pub.
     const lit = this.mood === 'pub' ? Math.max(3, this.lit) : this.lit;
     // Before there is a lamp there is one player out in the rain: a whistle first, and pipes the next time.
@@ -613,6 +630,7 @@ export class Music {
   }
 
   private polka = false;
+  private lamented = false;
   /** When they last had the song in the pub. */
   private sang = -9;
   /** After a slow one, a quick one. */
@@ -621,7 +639,8 @@ export class Music {
   private session(kind: Kind, pace = 1, times = 2): Piece {
     this.slowLast = kind === 'air';
     const pair = kind === 'jig' || kind === 'reel';
-    return playSet(this.tunes(kind, pair ? 2 : 1), { band: this.band(kind), times: kind === 'air' ? 1 : kind === 'polka' ? 3 : times, pace }, this.rng);
+    const tunes = this.tunes(kind, pair ? 2 : 1);
+    return playSet(tunes, { band: this.band(kind, tunes[0]!.fiddle), times: kind === 'air' ? 1 : kind === 'polka' || kind === 'highland' || kind === 'barndance' ? 3 : times, pace }, this.rng);
   }
 
   /** What comes next when nobody has asked for anything. */
@@ -637,6 +656,8 @@ export class Music {
       const tune = TUNES.find((t) => t.name === ours)!;
       return playSet([{ ...tune, kind: 'row' }], { band: this.band('row'), times: 2 }, rng);
     }
+    // The first sound on the cliffs, and the one at the tomb on Friday night.
+    if (this.week === 0 && n < 1 || this.week === 5 && this.mood === 'still' && !this.lamented) { this.lamented = this.week === 5; return this.named("Niel Gow's Lament for the Death of His Second Wife", 1); }
     const festive = this.festive();
     if (festive) return festive;
     if (this.mood === 'match' || this.mood === 'pub') {
@@ -644,14 +665,17 @@ export class Music {
       if (this.mood === 'pub' && this.phase === 'after' && this.sang < n - 3 && rng() < 0.4) { this.sang = n; return allIn(this.band('jig').melody, rng); }
       // Never two polkas running: they are for getting up on the floor.
       this.polka = !this.polka && rng() < 0.4;
+      if (this.polka && rng() < 0.6) return this.session(rng() < 0.6 ? 'highland' : 'barndance', 1.04);
       return this.session(this.polka ? 'polka' : rng() < 0.5 ? 'reel' : 'jig', 1.04);
     }
     // Mostly the old tunes. Every third time the keepers' own, so nobody forgets it before the end.
-    if (n % 3 === (this.lit === 0 ? 1 : 2)) return this.keepers(Math.floor(n / 3));
+    // In the week it is only half remembered, and nobody hears it to the end until Sunday.
+    if (this.week !== undefined && this.lit === 0 ? n % 5 === 3 : n % 3 === (this.lit === 0 ? 1 : 2)) return this.keepers(Math.floor(n / 3));
     if (this.mood === 'still') return this.session('air', 0.96);
     const roll = rng() * (this.slowLast ? 0.8 : 1);
     if (this.mood === 'shore') return this.session(roll < 0.6 ? 'hornpipe' : roll < 0.8 ? 'jig' : 'air');
-    return this.session(roll < 0.58 ? 'jig' : roll < 0.72 ? 'polka' : roll < 0.84 ? 'hornpipe' : 'air');
+    if (this.week !== undefined) return this.session(roll < 0.3 ? 'highland' : roll < 0.5 ? 'jig' : roll < 0.64 ? 'reel' : roll < 0.8 ? 'barndance' : 'air');
+    return this.session(roll < 0.4 ? 'jig' : roll < 0.54 ? 'polka' : roll < 0.66 ? 'highland' : roll < 0.74 ? 'barndance' : roll < 0.84 ? 'hornpipe' : 'air');
   }
 
   private season: 'none' | 'christmas' | 'wren' = 'none';
@@ -689,7 +713,7 @@ export class Music {
 
   private named(name: string, times: number): Piece {
     const tune = TUNES.find((t) => t.name === name)!;
-    const band = this.band(tune.kind), bag = this.unplayed.get(tune.kind);
+    const band = this.band(tune.kind, tune.fiddle), bag = this.unplayed.get(tune.kind);
     // It has had its turn, if it is one they play all year.
     if (bag?.includes(tune)) bag.splice(bag.indexOf(tune), 1);
     return playSet([tune], { band: name === 'Hunt the Wren' ? { ...band, drum: true } : band, times, pace: tune.kind === 'air' ? 0.94 : 1 }, this.rng);
@@ -852,7 +876,7 @@ export class Music {
     // Whatever is playing keeps its head down for a moment.
     this.hushed = at + run.length * unit + 1.1;
     for (const g of this.sounding) { g.gain.cancelScheduledValues(at); g.gain.setTargetAtTime(0.25, at - 0.05, 0.04); g.gain.setTargetAtTime(1, at + run.length * unit + 1.1, 0.25); }
-    const players: Instrument[] = this.lit >= 2 || kind === 'goal' ? ['tin', 'fiddle'] : ['tin'];
+    const players: Instrument[] = this.heads >= 2 || kind === 'goal' ? ['tin', 'fiddle'] : ['tin'];
     run.forEach((midi, i) => {
       const last = i === run.length - 1;
       for (const part of players) this.ring({ at: 0, part, midi: midi + (part === 'tin' && midi < 80 ? 12 : 0), length: last ? 1.1 : unit * 0.96, force: last ? 0.95 : 0.8 }, at + i * unit);
@@ -1213,7 +1237,10 @@ export class Music {
     this.match(dt, now);
     this.reach(state.catching);
     this.storm = state.storm;
-    if (this.phase === 'play' || this.phase === 'after') this.lit = Math.max(this.lit, Math.min(PARTS.length, state.lit));
+    this.week = state.weekDay;
+    // In the week the lamps are all lit and beside the point. Until Sunday night nobody has the whole of the old tune.
+    if (this.phase === 'play' && this.week !== undefined && this.week < 8) this.lit = 0;
+    else if (this.phase === 'play' || this.phase === 'after') this.lit = Math.max(this.lit, Math.min(PARTS.length, state.lit));
 
     if (this.phase === 'answered' && now >= this.resolveAt) { this.phase = 'home'; this.events.emit('ending:resolved', {}); }
     this.hum.update(state, !this.take && !this.busy && !this.quiet);
@@ -1248,7 +1275,7 @@ export class Music {
         else {
           const out = this.mood === 'open' || this.mood === 'shore' || this.mood === 'still';
           const hers = out && session && !this.ceremony && !this.holding ? this.hum.offer(titles![titles!.length - 1]!.name) : 0;
-          this.rest = now + Math.max(hers, this.mood === 'match' || this.mood === 'pub' || this.mood === 'yard' ? 3 + 3 * this.rng() : this.mood === 'room' ? 13 + 12 * this.rng() : this.lit === 0 ? 1 + 2 * this.rng() : 6 + 6 * this.rng());
+          this.rest = now + Math.max(hers, this.mood === 'match' || this.mood === 'pub' || this.mood === 'yard' ? 3 + 3 * this.rng() : this.mood === 'room' ? 13 + 12 * this.rng() : this.heads === 0 ? 1 + 2 * this.rng() : 6 + 6 * this.rng());
         }
       }
     } else if (this.phase === 'waiting') {
@@ -1264,7 +1291,7 @@ export class Music {
     const { sites, place } = this;
     if (this.company.update(state, time, Math.min(0.5, Math.max(0, time - this.leantAt)), this.take || this.mood === 'match' ? place : 'out')) this.onView(time);
     this.leantAt = time;
-    let level = (1 - 0.1 * state.storm) * (this.galloping ? (this.slow > 1.5 ? 0.72 : 1) : this.mood === 'match' ? 0.85 : this.flying ? 0.84 : this.ceremony || state.lit === 0 ? 1 : 0.76);
+    let level = (1 - 0.1 * state.storm) * (this.galloping ? (this.slow > 1.5 ? 0.72 : 1) : this.mood === 'match' ? 0.85 : this.flying ? 0.84 : this.ceremony || this.heads === 0 ? 1 : 0.76);
     if (this.guest?.door) level = 1.35;
     // Out in the gale they have to be heard over it, until everybody is found and it is only the way home.
     if (this.taken === 'sea') level *= this.saved + this.gone < 3 ? 1.85 : 1.25;

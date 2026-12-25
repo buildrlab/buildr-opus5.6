@@ -1,0 +1,568 @@
+/*
+ * The road there, and then the week. Eight people in seven houses on an island off Donegal in 1980, and an eighth house that is hers. On Sunday the
+ * county asks each door whether it would go or stay.
+ *
+ * Under it is one older thing, told a piece at a time. Sixty years ago Nóra's grandfather, Dan Coyle, rowed a sick child called
+ * Una out into a gale. In the spring there were boards on the strand and never a word. Una lived. She was the visitor's gran. Dan
+ * had turned round to come back and tell them. Nóra has sat at the slip ever since, and says it is to mend a net.
+ *
+ * The first day is on the mainland, in places anybody can go and stand in: Slieve League, Glengesh and Maghera. What is said of them is
+ * marked as told where it is only told. Accounts of the caves do not agree on who came, or when, or how many were killed.
+ *
+ * A line with no `who` belongs to whoever is being spoken to, or to her where she is alone. src/saga plays all this.
+ */
+import type { StoryLine } from '../core/types';
+import type { Chapter, If, Reply } from '../saga/types';
+
+const line = (text: string, who?: string): StoryLine => ({ text, hold: Math.round((1.7 + text.length * 0.052) * 10) / 10, ...(who ? { who } : {}) });
+const say = (...texts: string[]) => texts.map((t) => line(t));
+const you = (text: string) => line(text, 'You');
+const reply = (words: string, mark: string, ...then: string[]): Reply => ({ say: words, mark, then: say(...then) });
+const when = (marks: Record<string, StoryLine[]>, otherwise: StoryLine[]): If => ({ marks, else: otherwise });
+
+/** Colm, on the night of the gale. He sent the card on the first day, and pretended he had not. */
+const colmLetter = (found: string): StoryLine[] => [
+  line('I saw the lamp. I said to Packie, that lamp is never lit. He said, well, it is now, so row at it.'),
+  line("I have something for you. I had it under my shirt. It's the only thing on me that is dry."),
+  line('My aunt was a nurse, over at the cottage hospital. She died in the spring, and I found this in a drawer.'),
+  line("It's to Dan Coyle's people. She never posted it. I'm thirty years a postman. You can imagine how I slept."),
+  line('She told me the name of the child, near the end. Una.'),
+  line(found),
+  you("It isn't for me."),
+  line("No. But I think it was you that was to bring it."),
+];
+
+export const chapters: Chapter[] = [
+  {
+    id: 'road', day: 'Dé Domhnaigh', title: 'The Road Home', irish: "An bealach 'na bhaile", who: 'colm', hour: 0.56,
+    steps: [
+      { do: 'scene', id: 'slieveleague' },
+      { do: 'gather', at: 'cliffs-end', who: { colm: 'stand' } },
+      {
+        do: 'go', to: 'cliffs-end', goal: 'Follow the path to the end of the cliffs', act: 'Take out the card',
+        lines: say('Gran was from an island. She would say that much, and then she would put on the kettle.', 'Last week I got this.'),
+      },
+      {
+        do: 'read', title: 'A Postcard, Not Signed',
+        body: "Una's house on Inishfan is still standing.\n\nThe door sticks. Lift it, and it will let you in.\n\nIf you were ever going to come, it would want to be this week.",
+      },
+      {
+        do: 'talk', to: 'colm', goal: 'There is a man up here with a bicycle',
+        lines: [
+          line("You might take one step back. It's near two thousand feet, and the first bit is the worst."),
+          you('Is that a bicycle?'),
+          line("It's the post office's. I brought it up for the view. It has a hard week."),
+          you("There's no post on a Sunday."),
+          line("There isn't. That's how I have the time."),
+          you("I'm looking for Inishfan."),
+          line("There. Past the last of the land. The small one with the smoke."),
+          line("That's Nóra's smoke. The rest of them have nearly stopped bothering."),
+        ],
+        replies: [
+          reply('Somebody sent me this card.', 'road-card', "Show me. That's a lovely clear hand. You'd nearly say he did it for a living.", "No. No idea. I'd tell you if I knew."),
+          reply('My gran was born there.', 'road-gran', 'Was she? Was she, now.', "Don't mind me. It's the wind. It gets in your eyes up here."),
+          reply('How do I get there?', 'road-how', "There's a hill, and then a strand, and then a bit of sea.", 'People have done it in worse shoes.'),
+        ],
+        last: say('You could bring the bicycle down to Maghera strand for me. I have a bad foot.', "It's downhill. That's what is wrong with it."),
+      },
+      { do: 'scene', id: 'glengesh' },
+      {
+        do: 'go', to: 'glen-top', goal: 'Bring the bicycle to the top of Glengesh', act: 'Get on',
+        lines: say('Glengesh. People will tell you it means the glen of the swans.', 'The people who mind the names say nobody knows.', 'It has two brakes. One of them is a rumour.'),
+      },
+      {
+        do: 'play', id: 'bike', goal: 'Down Glengesh Pass', how: 'Lean into the bends, and brake before them. The sheep have right of way.',
+        good: say('I did not touch one sheep.', 'Bosun got to the bottom ahead of me. He is not even breathing.'),
+        poor: say('I stopped twice to look at the view. Both times I was in a ditch.', 'It was a very good view.'),
+      },
+      { do: 'scene', id: 'maghera' },
+      { do: 'gather', at: 'strand', who: { colm: 'stand' } },
+      {
+        do: 'talk', to: 'colm', goal: 'Colm is on the strand before you',
+        lines: [
+          you('How are you here first?'),
+          line('The priest gave me a lift. We passed you at the second bend. He blessed you.'),
+          line("The tide's out, so you can see the caves. You can't when it's in. It doesn't knock."),
+          line('A whole village hid in there once, from soldiers. A hundred, some say. Some say five hundred.'),
+          line("Some say it was Cromwell's men, and some say it was Vikings. Nobody wrote it down. It was only told."),
+          line('But they all tell the one thing the same. Somebody in there lit a light, and it was seen across the bay.'),
+          you('And then?'),
+          line('And then there was one man left, up on a ledge, to tell it.'),
+        ],
+        last: say("There's a story about a dog as well. He went in at the back of that cave and came out in Glencolmcille.", "I'd keep yours beside you. That's a long way to go and collect him."),
+      },
+      {
+        do: 'go', to: 'cave', goal: 'Look into the cave before the tide turns', act: 'Stand and listen',
+        lines: say('You can hear the sea thinking about it.', 'I had a match in my pocket. I left it there.'),
+      },
+      {
+        do: 'go', to: 'boat', goal: 'There is a boat at the edge of the water', act: 'Look across',
+        lines: [
+          line("That's for you. Go over in the morning, with the tide. Keep the smoke in front of you.", 'Colm'),
+          line("I'll be round by the pier with the parcels. I was never here. It's Sunday.", 'Colm'),
+          you('It got dark, and I could not see the island at all.'),
+          you('Then somebody out there put a lamp in a window.'),
+        ],
+      },
+    ],
+  },
+  {
+    id: 'home', day: 'Dé Luain', title: 'Home', irish: "'Na bhaile", who: 'nora', hour: 0.5, leaves: 'smoke',
+    steps: [
+      { do: 'scene', id: 'boat' },
+      {
+        do: 'talk', to: 'nora', goal: 'There is a woman at the slip. Say hello',
+        lines: [
+          line('That dog is looking at me as if I owe him money.'),
+          you("That's Bosun. He comes to a whistle. Three notes. My gran taught me it."),
+          line('Whistle it again.'),
+          you('She was Una. She was born here. She never said much about it.'),
+          line("She wouldn't. She was nine."),
+          line('So she got there.'),
+          you('Got where?'),
+          line('Never mind me. And what has you here, after sixty years?'),
+        ],
+        replies: [
+          reply('I want to see where she came from.', 'came-to-see', "Look quick, so. It's thinking of closing."),
+          reply('The county sent me a form to sign.', 'came-to-sign', 'They sent us all one. I lit the range with mine.', 'It burned very well. I will say that for the county.'),
+          reply("I don't know yet.", 'came-unsure', "That's the first sensible thing anybody has said on this slip all year."),
+        ],
+        last: say(
+          "There's a man coming on Sunday. He'll ask at every door: would you go, or would you stay.",
+          "There's eight of us, in seven houses. The eighth house is yours.",
+        ),
+      },
+      {
+        do: 'read', title: 'To the Householder',
+        body: 'The Council wishes to know the intentions of each household on the island of Inishfan.\n\nA new house on the mainland is offered to any household that would leave. It has a bath.\n\nTick one box only.\n\n[  ]  We would go.\n[  ]  We would stay.\n\nReason, if any: ..............................',
+      },
+      {
+        do: 'play', id: 'fish', goal: 'Catch something for the supper', how: 'Nóra has potatoes. She is hoping for a fish.', from: 'nora',
+        good: say("That's a supper. You've done that before.", "You haven't? Don't tell anybody."),
+        poor: say("Never mind. There's always an egg.", "The hens don't care how you got on."),
+      },
+      {
+        do: 'talk', to: 'nora', goal: 'Bring it up to Nóra',
+        lines: [
+          line('Look along there. What do you see?'),
+          you('Houses.'),
+          line("Chimneys. Count what's coming out of them."),
+          you('One. Yours.'),
+          line("They've stopped lighting them. They eat at Delia's and go home to their coats."),
+          line("Nobody carries turf to a house they're leaving. That's how a place goes. It isn't a boat that does it."),
+          line('I left turf in at Una\u2019s. My grandfather Dan rowed her out of that door. Ask me another day.'),
+        ],
+      },
+      { do: 'go', to: 'bench', goal: 'Light your own fire, and look back at it', act: 'Look back', lines: say('Two chimneys.', "It doesn't look like much. It looks like twice as much.") },
+    ],
+  },
+  {
+    id: 'flock', day: 'Dé Máirt', title: 'The Flock', irish: 'Na caoirigh', who: 'packie', hour: 0.36, leaves: 'flock',
+    steps: [
+      {
+        do: 'talk', to: 'packie', goal: 'Every chimney is smoking. Ask Packie why',
+        lines: [
+          you('You lit your fire.'),
+          line("I saw smoke at Una's. I couldn't be the only cold man on the island. People would talk."),
+          you('There are eight people.'),
+          line("That's seven to talk."),
+          line("They're giving me a house in a row. Number fourteen. It has a garden the size of a gate."),
+          line("There's a man coming to price the sheep. They're up the hill, and they won't come down for me. They know why I'm asking."),
+          line('Would the dog do it? They might think it was his idea.'),
+        ],
+      },
+      {
+        do: 'play', id: 'trial', goal: 'Bring the sheep down with Bosun', how: 'Two gates, then the pen. Go slowly. They can smell a hurry.', from: 'packie',
+        good: say("Would you look at that. They walked in like people going to Mass.", "I've been thirty years at that, and I never once got the last one in without language."),
+        poor: say("Well. Some of them are in, and some of them are thinking about it.", "That's better than I do. When I whistle they sit down."),
+      },
+      {
+        do: 'talk', to: 'packie', goal: 'Packie wants to know how many',
+        lines: [
+          line('Did you count them, coming through?'),
+          you('I did.'),
+          line("There should be forty-one. I tell everybody forty-one."),
+          line('How many did you get?'),
+        ],
+        replies: [
+          reply("Forty. You're one short.", 'packie-forty', 'I know. She went over the cliff in the spring, after a bit of grass.', "I've been saying forty-one since. I didn't like to be the one to tell her mother."),
+          reply('Forty-one. All there.', 'packie-kind', "That's the nicest lie I was told this year.", 'She went over the cliff in the spring. I was hoping you mightn\u2019t notice.'),
+          reply('I lost count.', 'packie-lost', "Good woman. I lose it every night. It's how I get to sleep.", "There's forty. There used to be one more."),
+        ],
+        last: say(
+          "You can't bring forty sheep to number fourteen. I measured the bath.",
+          "Leave them down here on the near grass tonight. I'd like to hear them. I'll tell the man to price something else.",
+        ),
+      },
+      { do: 'go', to: 'well', goal: 'Bring Packie a drink of water', act: 'Fill the can', lines: say("There's a sheep looking in my window.", 'She has the look of somebody who was told about it by the others.') },
+    ],
+  },
+  {
+    id: 'boat', day: 'Dé Céadaoin', title: 'The Boat', irish: 'An curach', who: 'sorcha', hour: 0.4, leaves: 'boats',
+    steps: [
+      {
+        do: 'talk', to: 'sorcha', goal: 'Sorcha is hammering at something by the slip',
+        lines: when({
+          'came-to-sign': [
+            line('Nóra says you came to sign the form. Mind the tar.'),
+            you('I came to read it first.'),
+            line("I read mine. It's under that tin. I start in the fish factory in Killybegs on Monday."),
+            you("And who's the boat for?"),
+            line("Nobody. I started her before the form came, and I can't leave a thing half made. It's a sickness."),
+            line('She wants two hands for the last of the canvas. Have you two hands?'),
+          ],
+        }, [
+          line('Mind the tar. Everybody says they will mind the tar.'),
+          you("Who's the boat for?"),
+          line("Nobody. I start in the fish factory in Killybegs on Monday. It's steady. Tadhg needs shoes."),
+          you('So why finish her?'),
+          line("I can't leave a thing half made. It's a sickness."),
+          line('She wants two hands for the last of the canvas. Have you two hands?'),
+        ]),
+      },
+      { do: 'go', to: 'landing', goal: 'Hold the canvas while Sorcha tacks it down', act: 'Hold it tight', lines: say('Laths, canvas and tar. You can see daylight through her until the very last coat.', 'And then you can put the sea on the other side of it.') },
+      {
+        do: 'talk', to: 'sorcha', goal: 'The boat needs a name',
+        lines: [
+          line("That's her. She weighs about the same as an argument."),
+          line('You held the canvas, so you can name her. That was my mother\u2019s rule. She made it up when she ran out of names.'),
+          line('Go on. Before the tar dries.'),
+        ],
+        replies: [
+          reply('Una.', 'boat-una', 'Una. That will be a great comfort to Nóra. Or it will not. We will find out.'),
+          reply('Dan Coyle.', 'boat-dan', "Dan Coyle. There hasn't been a boat of that name out of here in sixty years.", 'It was time somebody was let use it.'),
+          reply('Better Late.', 'boat-late', 'Better Late. I have a clock like that.'),
+        ],
+        last: say(
+          "There's three men coming out from the mainland for a race. They come every year, to win.",
+          'They have a boat out of a shop.',
+        ),
+      },
+      {
+        do: 'play', id: 'row', goal: 'Race the mainland men', how: 'Pull when the oars come forward. Long and even beats quick and cross.', from: 'sorcha',
+        good: say('Did you hear that? Three grown men, and not a word out of them.', "They're over there now looking for the engine."),
+        poor: say("They'd have won that in a wardrobe. They're twice the size of you.", 'But they looked back. Did you see them look back? They never had to look back before.'),
+      },
+      {
+        do: 'talk', to: 'sorcha', goal: 'See what the mainland men wanted with Sorcha',
+        lines: [
+          line('The big one asked who built her. I said I did. He asked would I build him one.'),
+          you('What did you say?'),
+          line('I said I had a job in Killybegs. He said, doing what? I said, gutting mackerel.'),
+          line('He looked at the boat, and then he looked at me, and he wrote down his address.'),
+          line("One boat isn't a living."),
+        ],
+        replies: [
+          reply('What do you want to do?', 'sorcha-ask', "Nobody has asked me that since I was about Tadhg's age.", 'I said I wanted to be a horse.'),
+          reply('Two boats might be.', 'sorcha-two', "And three would be a yard. I know. I can count.", "It's only that I never let myself count that far."),
+          reply('The factory is steady.', 'sorcha-steady', "It is. It's steady, and it's dry, and you can smell it in your sleep.", "I'm not saying you're wrong. I'm saying hold that hammer a minute."),
+        ],
+        last: say("I'll put the tin back on top of the form for now.", 'It gets windy.'),
+      },
+    ],
+  },
+  {
+    id: 'match', day: 'Déardaoin', title: 'The Match', irish: 'An cluiche', who: 'grainne', hour: 0.58, leaves: 'colours',
+    steps: [
+      {
+        do: 'talk', to: 'grainne', goal: 'Gráinne wants you at the pitch',
+        lines: [
+          line('Can you run?'),
+          you('A bit.'),
+          line('Can you stand in the way of somebody who can? Grand. You\u2019re on the team.'),
+          line("It's three a side. We had fifteen when I was at school. Then we had eleven, and said the rest were injured."),
+          you('Who are we playing?'),
+          line("The next island. We don't say the name of it. My mother married a man from there, and we don't say his name either."),
+          you("Isn't that your father?"),
+          line("He's in their goal. Get your boots."),
+        ],
+      },
+      {
+        do: 'play', id: 'match', goal: 'Three a side against the next island', how: 'Over the bar is a point. Under it is a goal, and that is three.', from: 'grainne',
+        good: say('Did you see their faces? Did you see my father\u2019s face?', "He's delighted. He'd never say it. He told me my kick-outs were short."),
+        poor: say("That's all right. That's all right! We were in it until they started scoring.", 'My father says well done. I am never going to hear the end of that.'),
+      },
+      {
+        do: 'talk', to: 'grainne', goal: 'Gráinne has something in her glove',
+        lines: [
+          line("I carry this in the glove so Nóra won't see it. It's a letter."),
+          line("There's a club in Dublin wants a goalkeeper, and there's a job goes with it. In a bank. With a chair."),
+          line('They want to know by Sunday. Everybody wants to know by Sunday.'),
+          you('What do you think?'),
+          line("I think if I go, there's no team. And if there's no team, what was I practising for?"),
+        ],
+        replies: [
+          reply("Go. You're too good to waste.", 'grainne-go', "That's what my father said. He had to walk away and look at a wall after it."),
+          reply('Stay. Who would keep goal?', 'grainne-stay', "That's what I say to myself at night. It sounds better when it's somebody else."),
+          reply('Could you not do both?', 'grainne-both', "Both.", "There's a boat of a Friday, and there's a boat of a Sunday. Huh. They all said go, or else they cried. Nobody said both."),
+        ],
+      },
+      {
+        do: 'talk', to: 'delia', goal: 'Delia is feeding both teams',
+        lines: [
+          line("I've eleven people eating, and I've four plates. They're taking turns. It's going very well."),
+          line('I found the old flags in the press, behind the good tablecloth. I gave one to every house.'),
+          you('Did they put them up?'),
+          line("Packie put his up on the sheep's side, so they'd know who won. Or who didn't."),
+          line('I told the other crowd to come back on Sunday. We are having a big night.'),
+          you('Are we?'),
+          line("We are now. If the county wants to know is there anybody living here, it can come in and try to get a seat."),
+        ],
+      },
+    ],
+  },
+  {
+    id: 'balor', day: 'Dé hAoine', title: 'The Old Story', irish: 'An seanscéal', who: 'tadhg', hour: 0.74, leaves: 'fire',
+    steps: [
+      {
+        do: 'talk', to: 'tadhg', goal: 'Tadhg has a complaint',
+        lines: [
+          line("I looked at the form. There's a box for go and there's a box for stay, and there's no box for me."),
+          you('What would you put?'),
+          line("Nobody asked me. If we go to Killybegs there's a school with two hundred in it. I'd only be the fastest in my class."),
+          line('Here I am the fastest in the school.'),
+          you("You're the only one in the school."),
+          line("I'm still the fastest."),
+          line("Nóra is telling the Balor one tonight. You have to come. I know it already. I only go to make sure she gets it right."),
+        ],
+      },
+      { do: 'gather', at: 'fire', who: { nora: 'sit', tadhg: 'sit' } },
+      {
+        do: 'talk', to: 'nora', goal: 'Sit in to the fire. Nóra is telling the old story',
+        lines: [
+          line("Out there, past where you can see, is Tory. That's where Balor lived. He had an eye that killed whatever it looked at."),
+          line('Two eyes. There was one at the back.', 'Tadhg'),
+          line('One at the front, and one at the back of his head, for people like Tadhg.'),
+          line("He was told his own grandson would kill him. He had only the one daughter. So he shut her up in a tower on a rock."),
+          line('And then he robbed a cow.', 'Tadhg'),
+          line("He robbed a cow. The best cow in Ireland, off a man on the mainland. And the man came over the water after his cow, and he found the daughter."),
+          line('And that was the grandson.', 'Tadhg'),
+          line("That was the grandson. He grew up a blacksmith's boy. And one day an old man with a covered eye came in out of the rain, looking for spears."),
+        ],
+        replies: [
+          reply('Good for the boy.', 'balor-boy', 'He put the red iron through it. Aye. Good for the boy.', 'That was his grandfather, all the same.'),
+          reply('Poor Balor.', 'balor-poor', "Now. That's what I think. Nobody ever says it.", 'He was so afraid of who was coming that he never met him.'),
+          reply('What happened to the cow?', 'balor-cow', 'All the people that ask me about the tower, and you are the first to ask about the cow.', "She went home. It's all she ever wanted."),
+        ],
+        last: [line("Is that the end?", 'Tadhg'), line("It's the end for you. Bed."), line('I saw a horse out by the lough. A black one. It looked at me.', 'Tadhg'), line('You did not. Bed.')],
+      },
+      {
+        do: 'read', title: 'Balor of the Evil Eye',
+        body: 'As it was told on Tory Island in 1835 to a man who was going round Ireland writing down the names of places.\n\nBalor had one eye in his forehead and one in the back of his skull. The druids told him he would die by his own grandson, so he shut his daughter Ethnea in a tower on the high rock of Tor Mór.\n\nOn the mainland lived Mac Kineely, who had a cow, the Glas Gaivlen, that could never be milked dry. Balor stole her. A woman of the hills called Biroge took Mac Kineely across on a storm to the tower.\n\nOf the children born there one was saved, and reared by his uncle the smith. When he was grown, Balor came to the forge and boasted of killing Mac Kineely. The young man took a red-hot rod out of the fire.\n\nThey still show you the places.',
+      },
+      { do: 'gather', at: 'tomb', who: { nora: 'sit', tadhg: 'sleep' }, leave: 'fire' },
+      { do: 'go', to: 'lough', goal: 'Tadhg is not in his bed. Look by the lough', lines: say('One small shoe, and the other one a good bit further on.', "There's a horse. It is very black, and it is looking at me."), act: 'Hold out your hand' },
+      {
+        do: 'play', id: 'puca', goal: 'Hold on to the Púca', how: 'It is not a horse. Follow the lights and it will bring you home.',
+        good: say('I asked it where he was, and it took me by every hill on the island first.', "It let me down as gently as an egg. There's smoke at the old tomb."),
+        poor: say('It put me down in a wet place, and it laughed.', "It put me down near the old tomb, all the same. There's smoke there."),
+      },
+      { do: 'go', to: 'tomb', goal: 'There is a fire at the old tomb', lines: say('Tadhg, asleep in a blanket. And Nóra, wide awake.') },
+      { do: 'scene', id: 'dawn' },
+      {
+        do: 'talk', to: 'nora', goal: 'Sit down beside Nóra',
+        lines: [
+          line('He came up here to see if the horse would pass. I knew he would. I did it myself, when your gran went.'),
+          line('She had a fever. There was a gale. My grandfather Dan put her in the boat, and he rowed out into it.'),
+          line('In the spring there were boards on the strand. We never got a word. So we thought it was the two of them.'),
+          you('She lived. She was sixty-eight. There was always a dog, and she called every one of them Bosun.'),
+          line("I know. I knew on Monday, when you whistled. I only wanted somebody to tell me."),
+          you('He got her there, Nóra.'),
+          line('He got her there. And then he turned round, to come home and say so.'),
+          line("Well. That's said now."),
+        ],
+        replies: [
+          reply('Will I whistle it for you?', 'nora-whistle', 'Do.', 'That\u2019s her. She was always flat on the last one.'),
+          reply('He was a brave man.', 'nora-brave', 'He was. I was cross with him for sixty years. It passes the time.'),
+          reply("I'll sit with you a while.", 'nora-sit', 'You will. Put another sod on that.', 'They will see it from the other side, and wonder who we are.'),
+        ],
+      },
+    ],
+  },
+  {
+    id: 'gale', day: 'Dé Sathairn', title: 'The Gale', irish: 'An stoirm', who: 'colm', hour: 0.79, storm: 0.9, leaves: 'light',
+    steps: [
+      { do: 'gather', at: 'pier', who: { nora: 'stand', colm: 'away', packie: 'away', ingrid: 'away' } },
+      {
+        do: 'talk', to: 'delia', goal: 'Delia is standing at the door with a teapot',
+        lines: [
+          line("I've three cups poured, and nobody to put in front of them."),
+          you('Who is out?'),
+          line('Colm. He left the last of the football men home. He brought Packie for the rocks, and Ingrid went to see about a bird.'),
+          line('They said they would be back for their tea. That was two teas ago.'),
+          line("I don't worry. I never worry. I have washed that floor four times."),
+          line('Nóra is at the slip. She will not come in. Will you go down to her?'),
+        ],
+      },
+      { do: 'scene', id: 'gale' },
+      {
+        do: 'talk', to: 'nora', goal: 'Go down to Nóra at the slip',
+        lines: [
+          line("There's a lamp on that pier. It was lit for my grandfather, and it burned till the oil was gone."),
+          line("My father wouldn't have it lit after. He said it was no use to anybody. I kept it clean. I don't know why."),
+          line("I do know why."),
+          you("They'll be looking for the harbour."),
+          line("They'll be looking for something."),
+        ],
+        replies: [
+          reply('You light it, Nóra.', 'lamp-nora', 'Give me the matches. My hands are bad.', "They're not bad. They're only shaking."),
+          reply("I'll light it.", 'lamp-you', 'Do, then. Lift the glass straight up, or it sticks.', 'I would know it in the dark.'),
+          reply('The two of us will do it.', 'lamp-both', 'We will. You strike, and I will keep the wind off.', 'I have had plenty of practice at standing in the wind.'),
+        ],
+      },
+      { do: 'go', to: 'pier', goal: 'Light the harbour lamp', act: 'Light the lamp', lines: say("It isn't very bright.", 'It is the only thing out there that is not moving.') },
+      {
+        do: 'play', id: 'callout', goal: 'Take the boat out and find them', how: 'Listen for the whistles on their jackets, and row to them.', from: 'delia',
+        good: say("Three. That's three. Sit down, the three of you, you're wasting away.", 'I am not crying. It is the onions. I will be putting in onions in a minute.'),
+        poor: say('The Arranmore lifeboat got whoever you did not? Then that is everybody. Say it again. Everybody.', 'Come in. You went out in that. That is the part I will be telling people.'),
+      },
+      { do: 'gather', at: 'pier', who: { nora: 'stand' } },
+      {
+        do: 'talk', to: 'colm', goal: 'Colm wants a word, when he is dry',
+        lines: when({
+          'road-card': colmLetter('That is how I found you. I wrote the card. You showed it to me on Slieve League, and I told a lie to your face.'),
+        }, colmLetter('That is how I found you. The card was me. I am not only a pair of bicycle clips.')),
+      },
+      {
+        do: 'talk', to: 'nora', goal: "Bring the letter to Dan Coyle's people",
+        lines: when({
+          'lamp-nora': [line("I'm watching that lamp in case it changes its mind."), you('This is for you. It is sixty years late.'), line("I haven't my glasses. I have them. I can't see out of them. You read it.")],
+          'lamp-both': [line('We did that well. It only took the two of us and a box of matches.'), you('This is for you. It is sixty years late.'), line("I haven't my glasses. I have them. I can't see out of them. You read it.")],
+        }, [line("You trimmed that lamp too high. I fixed it. It's all right."), you('This is for you. It is sixty years late.'), line("I haven't my glasses. I have them. I can't see out of them. You read it.")]),
+      },
+      {
+        do: 'read', title: "To Dan Coyle's People, Inishfan",
+        body: 'The child is safe. The fever has turned. She has a dog under the window who will not be moved.\n\nThe man who brought her would not sit down. I said nobody could go back out in that. He said there was a house waiting to hear, and that Nóra would be at the slip.\n\nI ought to have stopped him. I have written this out many times, and each time I was ashamed to send it.\n\nHe asked me for nothing, only that I would fill his lantern.\n\nM. Devane, nurse',
+      },
+      {
+        do: 'talk', to: 'nora', goal: 'Stay with Nóra',
+        lines: [
+          line('Nóra would be at the slip.'),
+          line('I was. I was there till they carried me in.'),
+          line("I've been there since, mostly. People think it's the net."),
+          you('He knew you would be.'),
+          line('He did. He knew.'),
+          line('Leave the lamp lit.'),
+        ],
+      },
+    ],
+  },
+  {
+    id: 'bignight', day: 'Dé Domhnaigh', title: 'The Big Night', irish: 'An oíche mhór', who: 'nora', hour: 0.77, leaves: 'music',
+    steps: [
+      {
+        do: 'talk', to: 'colm', goal: 'Colm has a bundle of forms',
+        lines: [
+          line("The county man is here. He's in the boat. He says he won't get out until it stops moving."),
+          you("It's tied up."),
+          line('I told him that. He asked me to tell the boat.'),
+          line('So I am collecting them for him. Packie ticked stay. Under reason, he put forty sheep, and he named them.'),
+          line("Delia ticked stay. For a reason she put, who would make the tea? Ingrid isn't let have one, so she made her own. With a graph."),
+          line('I got one as well. I delivered it to myself. I ticked it, and I handed it to myself, and I thanked me.'),
+          line("That leaves Sorcha, and Gráinne, and Nóra. And you."),
+        ],
+      },
+      {
+        do: 'talk', to: 'sorcha', goal: 'Ask Sorcha what she put',
+        lines: when({
+          'boat-una': [line('The Una is ordered. Not that one. Another two the same as her.'), you('Two?'), line("The big man, and the big man's brother-in-law. So that's three boats. I let myself count."), line('I wrote to Killybegs. I said thank you, and I hoped the mackerel would understand.'), line("Tadhg filled in one of his own. I'm to give it to you, and I'm not to look.")],
+          'boat-dan': [line('Nóra came down to see the Dan Coyle. She put her hand on her, and said she was a bit narrow.'), line('Then she told the mainland men that nobody else on the coast could build one like it. So I have two orders.'), you('So you ticked stay.'), line('I wrote to Killybegs. I said thank you, and I hoped the mackerel would understand.'), line("Tadhg filled in one of his own. I'm to give it to you, and I'm not to look.")],
+        }, [line('Two more orders. The big man, and the big man\u2019s brother-in-law. He wants his called Never.'), you('Never?'), line('To go with Better Late. They think they are very funny. They paid half of it down, so they are.'), line('I wrote to Killybegs. I said thank you, and I hoped the mackerel would understand.'), line("Tadhg filled in one of his own. I'm to give it to you, and I'm not to look.")]),
+      },
+      {
+        do: 'read', title: 'FORM by Tadhg Breen',
+        body: 'there was no box for me so I drew one\n\n[ X ]  We would stay\n\nReason: I am the fastest\n\nother Reason: if we all go who will Nóra tell it to\n\nI also ticked for Bosun. he said yes',
+      },
+      {
+        do: 'talk', to: 'grainne', goal: 'Gráinne is moving the furniture out for the dancing',
+        lines: when({
+          'grainne-go': [line("I'm going. I told Nóra. She said, about time, and then she gave me her good scarf."), line('But I ticked stay for the house. I can\u2019t have the house thinking it was something it said.'), line("I'll be home for the matches. My father says he'll row me himself, to be sure I don't miss one and blame him.")],
+          'grainne-stay': [line("I wrote to Dublin and said no. I said I had a team. They asked how many. I said, enough."), line('They said to ask again next year. So I will be asked again next year. That suits me rightly.'), line("I ticked stay so hard it went through to the table.")],
+        }, [line('Both. I went over and rang them, and I said it. Down on a Sunday, and home on a Friday.'), line('There was a long quiet. Then the woman said, nobody ever asked us that.'), line("So I ticked stay, and I wrote beside it, except Mondays to Thursdays.")]),
+        last: [line('Come on. The other crowd are here, and they think they can dance.')],
+      },
+      {
+        do: 'play', id: 'dance', goal: 'Dance a set on the half-door', how: 'Listen to the fiddle, and put your feet where it does.', from: 'delia',
+        good: say('That door was in this house a hundred years, and it never enjoyed itself before.', "Mind the lamp. Mind the dresser. Ah, don't mind them. Go on."),
+        poor: say('You missed one or two. Nobody was looking at your feet, love. They were looking at your face.', 'Sit down and have a bun. Then get up again.'),
+      },
+      {
+        do: 'talk', to: 'packie', goal: 'Packie has kept you a seat by the band',
+        lines: when({
+          'packie-forty': [line('I told them there are forty. Out loud. You were right. It was one of the lads needed telling, and it was me.'), line("They took it very well.")],
+          'packie-kind': [line('Forty-one, you told me. I thought about that a good deal.'), line("So I went over and bought one. She's in the porch. Now neither of us is a liar.")],
+        }, [line("I counted them again for the county man. I fell asleep. He had to wait."), line('He put down: some sheep.')]),
+      },
+      {
+        do: 'play', id: 'bodhran', goal: 'They are short a drum. Sit in', how: 'Keep it steady and they will do the rest.', from: 'packie',
+        good: say('That was mighty. The sheep have come down to the window.', 'They never come down for me.'),
+        poor: say('You were a small bit behind, there. We went back for you. It was no trouble.', 'I was behind once in 1954, and I never caught up. I took up sheep.'),
+      },
+      {
+        do: 'talk', to: 'colm', goal: 'One form left. It is yours',
+        lines: when({
+          'came-to-sign': [
+            line('Seven houses, and seven for stay. I counted it twice, and then I had Packie count it, and we ignored him.'),
+            line("The county man says the houses on the mainland are built, and what is he to do with them? Delia said, put people in them."),
+            line("He is after getting out of the boat, by the way. He heard the music. He's in there on his third bun."),
+            line("There's only the eighth house. You came here to sign a form. I have it here, and I have a pen."),
+            line('Would you go, or would you stay?'),
+          ],
+        }, [
+          line('Seven houses, and seven for stay. I counted it twice, and then I had Packie count it, and we ignored him.'),
+          line("The county man says the houses on the mainland are built, and what is he to do with them? Delia said, put people in them."),
+          line("He is after getting out of the boat, by the way. He heard the music. He's in there on his third bun."),
+          line("There's only the eighth house. It never got an answer. There was never anybody to ask."),
+          line('Would you go, or would you stay?'),
+        ]),
+        replies: [
+          reply("I'll stay.", 'staying', "Right. Right so. I'll need you to tick it. I'd do it for you, only I'm the postman.", "That's a very careful tick."),
+          reply('I have to go back. But keep it lit.', 'leaving', "Then I'll put it down as lived in. There's no box for that. Tadhg can draw me one.", 'And I will write to you. Do you know how long it is since I wrote to anybody?'),
+        ],
+        last: say('That is the whole island, so.', 'Go in to Nóra. She has been watching the door, and saying she is not.'),
+      },
+      {
+        do: 'talk', to: 'nora', goal: 'Nóra is asking for you',
+        lines: when({
+          'nora-whistle': [
+            line("There's one more. They played it here every night at lamp-lighting, when I was small."),
+            line('Nobody plays it now, because it stops. There is a gap at the end of it. You whistled me what goes there, on Friday night.'),
+            line('The tune stopped, and wherever she was on this island, she whistled. It meant, I\u2019m in.'),
+            line("I never could whistle. I've sat through that gap for sixty years."),
+            line("They're starting. Don't be early."),
+          ],
+        }, [
+          line("There's one more. It's an old one. They played it here every night at lamp-lighting when I was small."),
+          line('Nobody plays it now, because it stops. There is a gap at the end of it, and nobody knows what goes there.'),
+          you('Do you?'),
+          line('It was hers. The tune stopped, and wherever she was on this island, she whistled. It meant, I\u2019m in.'),
+          line("I never could whistle. I've sat through that gap for sixty years."),
+          line("They're starting. Don't be early."),
+        ]),
+      },
+      { do: 'scene', id: 'bignight' },
+    ],
+  },
+];
+
+/** Hers, over the last pictures, if she ticked stay. */
+export const staying: StoryLine[] = say(
+  'The county man went home in the morning, with eight forms and a loaf.',
+  'He put us down as a village. There was no box for it. He drew one.',
+  'I light the fire first thing now. You look along, and you count them. You do it without thinking.',
+  'Nóra finished the net. She said it was a terrible net. She started another.',
+  'She still comes down to the slip in the evening. She says it is for the air.',
+  "And I whistle for the dog, and somewhere up the road, badly, somebody whistles back.",
+  'She has been practising.',
+);
+
+/** Hers, if she had to go. The house is still hers, and somebody lights the fire. */
+export const leaving: StoryLine[] = say(
+  'They all came to the slip. Packie said the sheep would have come, only they were busy.',
+  'Nóra gave me a shoe. A small one. She said it was Una\u2019s, and she had been minding it.',
+  'They waved the whole way. I would say they are at it yet.',
+  'Colm writes on Fridays. He writes to say it is raining. I never got better letters.',
+  "He says there's smoke from all eight chimneys. They take it in turns to do mine.",
+  'I am going back in the summer. I have the ticket on the dresser, beside the shoe.',
+  'I whistled from the boat when I could hardly see them. And I waited. And then, very small, all of them at once.',
+);

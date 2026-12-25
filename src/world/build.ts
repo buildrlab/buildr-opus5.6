@@ -47,6 +47,8 @@ export class Builder {
   hearth = false;
   set(surf: Surf, hex: number) { this.surf = surf; this.color = rgb(hex); return this; }
   /** Local point to world */
+  /** Height of its own frame above the sea */
+  get height() { return this.oy; }
   world(x: number, z: number): [number, number] { return [this.ox + x * this.c + z * this.s, this.oz - x * this.s + z * this.c]; }
 
   private vert(p: number[], n: number[], shade: number, eu = 0, ev = 0) {
@@ -185,6 +187,34 @@ export class Builder {
       if (j < 5) { this.vert(P[j][i], N[j][i], sh[j]); this.vert(P[j + 1][i], N[j + 1][i], sh[j + 1]); this.vert(P[j + 1][k], N[j + 1][k], sh[j + 1]); } else { this.vert(P[j][i], N[j][i], 1); this.vert(P[6][0], N[6][0], 1); this.vert(P[j][k], N[j][k], 1); }
       if (j && j < 5) { this.vert(P[j][i], N[j][i], sh[j]); this.vert(P[j + 1][k], N[j + 1][k], sh[j + 1]); this.vert(P[j][k], N[j][k], sh[j]); }
     }
+  }
+
+  /**
+   * A chimney from y0 to y1: rubble under limewash, a course of slates standing proud, a cap of mortar sloped to shed the rain and
+   * a clay pot in it. Soot blackens the top and runs down with the wet. Returns the height of the pot's mouth.
+   */
+  chimney(x: number, y0: number, y1: number, z: number, w: number, d: number, wall: Surf, wash: number, pots = 1): number {
+    const r = this.r, rows = this.coarse ? 3 : 7, cols = this.coarse ? 2 : 5, H = y1 - y0, seed = r() * 40;
+    const wob = (i: number, k: number) => { const v = Math.sin(i * 12.9898 + k * 78.233 + seed) * 43758.5453; return v - Math.floor(v); };
+    // black at the lip, streaked below it, and clean again an arm's length down
+    const soot = (i: number, t: number) => { const down = (1 - t) * H, run = 0.34 + 0.8 * wob(i, 1) ** 1.3; return lerp(1, 0.07, Math.exp(-((down / run) ** 1.3)) * (0.75 + 0.25 * wob(i, 3))); };
+    this.set(wall, wash);
+    [[1, 0, w, d], [-1, 0, w, d], [0, 1, d, w], [0, -1, d, w]].forEach(([nx, nz, off, wide], side) => {
+      const P = (c: number, t: number) => { const a = (c / cols - 0.5) * wide, out = off / 2 + (wob(c + side * 9, Math.round(t * rows) + 5) - 0.5) * 0.035 * (t > 0 && c > 0 && c < cols ? 1 : 0); return [x + nx * out - nz * a, y0 + H * t, z + nz * out + nx * a]; };
+      for (let j = 0; j < rows; j++) for (let c = 0; c < cols; c++) for (const [a, b] of [[c, j], [c + 1, j + 1], [c + 1, j], [c, j], [c, j + 1], [c + 1, j + 1]]) { const q = (a / cols - 0.5) * 0.5; this.vert(P(a, b / rows), [nx - nz * q, 0, nz + nx * q], soot(a + side * 9, b / rows) * (0.96 + 0.08 * wob(a, b))); }
+    });
+    this.set(Surf.Stone, 0x4d4a47); this.box(x, y1 - 0.02, z, w + 0.16, 0.07, d + 0.16, { jit: 0.03, round: true });
+    this.set(Surf.Lime, 0x55504a); this.box(x, y1 + 0.05, z, w + 0.02, 0.13, d + 0.02, { taper: 0.55, jit: 0.04, round: true });
+    const top = y1 + 0.13, seg = this.coarse ? 8 : 14, X0 = x, gap = Math.min(0.42, w * 0.44);
+    for (let k = 0; k < pots; k++) {
+      const px = X0 + (k - (pots - 1) / 2) * gap, tall = k ? 0.44 : 0.52, grime = r() * 6;
+      this.set(Surf.Lime, k ? 0x9c7a5e : 0x93664e); // clay, matt and salt-stained
+      this.lathe(px, z, [[0.165, top - 0.06], [0.155, top + 0.05], [0.125, top + tall * 0.62], [0.122, top + tall * 0.80], [0.158, top + tall * 0.86], [0.160, top + tall * 0.97], [0.146, top + tall], [0.112, top + tall], [0.108, top + tall * 0.55], [0, top + tall * 0.55]], seg,
+        { shade: (y, a) => { const t = (y - top) / tall; return t > 0.985 ? 0.22 : t < 0.6 && t > 0.5 ? 0.45 : lerp(0.92, 0.26, Math.min(1, Math.max(0, (t - 0.35 - 0.22 * Math.sin(a * 2 + grime)) * 1.5))); } });
+      // the inside, black
+      this.set(Surf.Lime, 0x0b0a09); this.lathe(px, z, [[0.111, top + tall - 0.004], [0.106, top + tall * 0.56], [0, top + tall * 0.56]], seg);
+    }
+    return top + (pots > 1 ? 0.48 : 0.52);
   }
 
   /** Surface of revolution. prof: [radius, y] from bottom to top. Smooth round the axis. */
@@ -441,21 +471,32 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           bc = mix(bc, vec3(0.095, 0.125, 0.036) * (0.7 + 0.6 * nb), step(0.9, vWP.y) * smoothstep(0.45, 0.92, soft.y + (nb - 0.5) * 0.5) * smoothstep(0.38, 0.56, na) * mix(0.28, 0.85, smoothstep(1.7, 3.2, vWP.y)) * dry * bare * (1.0 - bas * 0.72) * smoothstep(0.25, 0.60, fine));
           bc = mix(bc, mix(vec3(0.060, 0.072, 0.030), vec3(0.120, 0.140, 0.045), fine), damp * dry * bare * (1.0 - bas) * smoothstep(0.35, 0.70, nb * 0.5 + fine * 0.5) * 0.75); bc *= 1.0 - 0.30 * damp * bare;
           bc = mix(bc, vec3(0.40, 0.41, 0.38), bas * smoothstep(0.64, 0.76, texture2D(tNoise, tq * 0.7 + 0.7).a * 0.6 + na * 0.4) * smoothstep(0.5, 0.9, soft.y) * smoothstep(1.2, 2.4, vWP.y) * 0.5); // pale lichen in coins
-        } else if (sf < 2.5) { // limewash over coursed blocks
-          vec2 bk = vec2(tq.x / 0.85 + floor(tq.y / 0.42) * 0.5, tq.y / 0.42);
+        } else if (sf < 2.5) { // coat over coat of whitewash on coursed blocks: the joints only ghost through it, and it has cracked and flaked
+          vec2 wx = dFdx(tq), wy = dFdy(tq); float px = max(length(wx), length(wy)), close = smoothstep(0.022, 0.005, px);
+          vec4 w0 = texture2D(tNoise, tq * 0.27 + 0.13), w1 = texture2D(tNoise, tq * 1.45 + 0.37);
+          vec2 bk = vec2(tq.x / 0.85 + floor(tq.y / 0.42) * 0.5, tq.y / 0.42) + vec2(w1.g - 0.5, w1.r - 0.5) * vec2(0.05, 0.10);
           vec2 fb = abs(fract(bk) - 0.5);
-          float joint = max(smoothstep(0.455, 0.49, fb.x), smoothstep(0.42, 0.48, fb.y));
-          float hb = fract(sin(dot(floor(bk), vec2(12.99, 78.2))) * 43758.5);
-          // each block catches a little light along its top, and the joint under it is in shade
-          float lip = smoothstep(0.30, 0.42, fract(bk.y) - 0.5) - smoothstep(0.30, 0.42, 0.5 - fract(bk.y));
-          bc *= (0.90 + 0.15 * hb) * (0.88 + 0.22 * nb) * (1.0 - joint * 0.24) * (1.0 + 0.07 * lip);
-          bc = mix(bc, bc * vec3(0.66, 0.62, 0.55), smoothstep(0.52, 0.76, nc) * 0.55);
-          { // rain has drawn long grey streaks down it, and the damp has come up it
-            float streak = texture2D(tNoise, tq * vec2(1.1, 0.045)).r * 0.65 + texture2D(tNoise, tq * vec2(3.7, 0.11) + 0.3).a * 0.35;
-            bc *= mix(vec3(1.0), vec3(0.70, 0.69, 0.64), smoothstep(0.50, 0.74, streak) * 0.55 * out0);
-            bc = mix(bc, bc * vec3(0.50, 0.56, 0.38), damp * smoothstep(0.25, 0.65, nb * 0.6 + streak * 0.4));
-            skDent = vec3(bn.z, 0.0, -bn.x) * (smoothstep(0.455, 0.49, fb.x) * sign(fract(bk.x) - 0.5)) * 0.22 + vec3(0.0, 1.0, 0.0) * (smoothstep(0.42, 0.48, fb.y) * sign(fract(bk.y) - 0.5)) * 0.35;
-          }
+          float hb = fract(sin(dot(floor(bk), vec2(12.99, 78.2))) * 43758.5), thin = smoothstep(0.40, 0.66, w0.g * 0.75 + w1.r * 0.25);
+          float jx = smoothstep(0.462, 0.494, fb.x), jy = smoothstep(0.425, 0.485, fb.y), joint = max(jx, jy) * (0.10 + 0.90 * thin);
+          bc *= (0.955 + 0.07 * hb) * (0.955 + 0.075 * nb) * (1.0 - joint * 0.24);
+          bc = mix(bc, bc * vec3(0.76, 0.71, 0.61), smoothstep(0.52, 0.76, nc) * 0.50);
+          // rain has drawn long grey streaks down it, and the damp has come up it
+          float streak = texture2D(tNoise, tq * vec2(1.1, 0.045)).r * 0.65 + texture2D(tNoise, tq * vec2(3.7, 0.11) + 0.3).a * 0.35;
+          bc *= mix(vec3(1.0), vec3(0.70, 0.69, 0.64), smoothstep(0.52, 0.78, streak) * 0.42 * out0);
+          bc = mix(bc, bc * vec3(0.92, 0.60, 0.34), smoothstep(0.70, 0.84, texture2D(tNoise, tq * vec2(1.3, 0.052) + 0.61).r * 0.6 + w0.r * 0.4) * 0.45 * out0); // iron, weeping
+          // where the coats have let go: the old stone, with the edge of the paint standing round it
+          float low = smoothstep(3.2, 0.2, foot), peel = w0.r * 0.44 + texture2D(tNoise, tq * 0.62 + 0.55).r * 0.34 + w1.r * 0.13 + texture2D(tNoise, tq * 4.3 + 0.71).r * 0.09 + 0.075 * low + 0.03 * joint, gone = smoothstep(0.768, 0.780, peel) * out0;
+          float rim = smoothstep(0.741, 0.768, peel) * (1.0 - gone) * out0;
+          bc *= 1.0 + 0.10 * rim;
+          bc = mix(bc, vec3(0.270, 0.252, 0.214) * (0.55 + 0.9 * w1.a) * (0.85 + 0.3 * hb) * (1.0 - 0.45 * max(jx, jy)), gone * 0.92);
+          bc *= 1.0 - 0.34 * gone * smoothstep(0.806, 0.780, peel);
+          bc = mix(bc, bc * vec3(0.50, 0.56, 0.38), damp * smoothstep(0.25, 0.65, nb * 0.6 + streak * 0.4));
+          // lumps the brush went over, and the dints of the joints
+          vec2 e = vec2(0.035, 0.0);
+          float lx = texture2D(tNoise, (tq + e.xy) * 1.45 + 0.37).r - w1.r, ly = texture2D(tNoise, (tq + e.yx) * 1.45 + 0.37).r - w1.r;
+          vec3 side = vec3(bn.z, 0.0, -bn.x), up = vec3(0.0, 1.0, 0.0);
+          skDent = side * (jx * sign(fract(bk.x) - 0.5) * 0.12 * thin - lx * 0.36 * close) + up * (jy * sign(fract(bk.y) - 0.5) * 0.20 * thin - ly * 0.36 * close);
+          bc *= 1.0 - clamp((lx + ly) * 0.18, -0.02, 0.03) * close;
         } else if (sf < 3.5) { // boards
           float gr = texture2D(tNoise, vec2(tq.y * 0.35 + tq.x * 0.05, tq.x * 0.9)).b;
           if (vEdge.x > 50.0) { // a log: checks open along the grain, and the light catches the ridges between

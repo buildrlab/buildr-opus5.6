@@ -14,7 +14,7 @@ const AFTER = 0.75;
 
 const HER = 18;
 const EACH = 8;
-const PLAYERS = 5;
+const PLAYERS = 10;
 const SIZE = HER + EACH * PLAYERS;
 const FRAMES = KEPT * 75;
 

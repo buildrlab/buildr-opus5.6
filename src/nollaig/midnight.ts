@@ -7,6 +7,8 @@ import type { CameraRig } from '../core/camera';
 
 /** What the core lends to a scene. */
 export interface Stage {
+  /** How far the picture is faded out, 0..1. */
+  readonly dark: number;
   camera: CameraRig;
   weather: { day: number; stormOverride: number | null };
   clock: { dt: number };

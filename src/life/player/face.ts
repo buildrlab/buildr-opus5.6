@@ -1,9 +1,6 @@
 /** The front of a head: one skin over bone and nose, with lips and brows laid on it. */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, smooth } from '../rig';
-import { moonlit, steady } from '../steady';
-import { FLESH } from './fabric';
 
 const RX = 0.0795;
 const RY = 0.1035;
@@ -185,14 +182,6 @@ export function browShape(e: 1 | -1, colour: THREE.ColorRepresentation): THREE.B
   return g;
 }
 
-/** Both together. The first morph lifts them and the second knits them. */
-export function browPair(colour: THREE.ColorRepresentation): THREE.BufferGeometry {
-  const both = [browShape(1, colour), browShape(-1, colour)];
-  const g = mergeGeometries(both)!;
-  for (const b of both) b.dispose();
-  return g;
-}
-
 function browAt(e: 1 | -1, colour: THREE.ColorRepresentation, up: number, knit: number): THREE.BufferGeometry {
   const ALONG = 22;
   const OVER = 6;
@@ -232,47 +221,6 @@ function browAt(e: 1 | -1, colour: THREE.ColorRepresentation, up: number, knit: 
   g.setIndex(index);
   g.computeVertexNormals();
   return g;
-}
-
-/** Skin that lets a little light through where it turns from the sun, with freckles too fine to hang on corners. */
-export function freckled<T extends THREE.Material>(m: T): T {
-  m.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vFace;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFace = position;');
-    s.fragmentShader = steady(s.fragmentShader).replace(
-      '#include <common>',
-      `#include <common>
-      varying vec3 vFace;
-      vec2 speck(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
-      float freckles(vec2 p, float cell) {
-        vec2 i = floor(p / cell), f = p / cell - i;
-        vec2 r = speck(i), q = speck(i + 17.0);
-        float size = 0.1 + 0.17 * q.x;
-        float d = length(f - (0.28 + 0.44 * r));
-        float soft = max(fwidth(d), 0.05);
-        return step(0.42, q.y) * (0.45 + 0.55 * r.x) * (1.0 - smoothstep(size - soft, size + soft, d));
-      }`,
-    );
-    s.fragmentShader = s.fragmentShader.replace(
-      '#include <roughnessmap_fragment>',
-      `#include <roughnessmap_fragment>
-      if (vFace.z > 0.02) {
-        float across = abs(vFace.x);
-        // Over the nose and cheeks, thinning out towards the jaw and temples.
-        float where = exp(-pow((vFace.y + 0.017) / 0.017, 2.0)) * smoothstep(0.066, 0.03, across);
-        float spots = max(freckles(vFace.xy, 0.0052), 0.8 * freckles(vFace.xy * mat2(0.8, 0.6, -0.6, 0.8) + 0.013, 0.0038));
-        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.68, 0.5, 0.4), spots * where * 0.8);
-        vec2 nostril = (vec2(across, vFace.y) - vec2(0.0066, -0.0298)) / vec2(0.0034, 0.0018);
-        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.3, 0.17, 0.14), 0.7 * smoothstep(1.4, 0.5, length(nostril)));
-        roughnessFactor -= 0.16 * exp(-pow(vFace.x / 0.007, 2.0) - pow((vFace.y + 0.008) / 0.02, 2.0));
-      }`,
-    );
-    s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${FLESH}`);
-    moonlit(s);
-  };
-  m.customProgramCacheKey = () => 'life-freckled';
-  return m;
 }
 
 /** An ear for those whose hair doesn't hide it: a rolled rim, the fold inside it, a hollow and a lobe. */

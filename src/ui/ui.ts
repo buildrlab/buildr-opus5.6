@@ -49,6 +49,8 @@ export interface MenuActions {
   photo(): void;
   chart(): void;
   album(): void;
+  /** Where she is in the week: the day, what comes next, and a way straight to it. */
+  week: { day: string; task: string; go: (() => void) | null } | null;
   /** The game she is in the middle of. */
   game: { label: string; again: (() => void) | null; leave(): void } | null;
   /** Off to one of the island's pastimes, and back again. Empty when this is no time to leave. */
@@ -63,7 +65,10 @@ export interface TitleInfo {
   canContinue: boolean;
   lit: number;
   finished: boolean;
+  /** The old story of the lamps. */
   begin(fresh: boolean): void;
+  /** The main game: the day she is on, 'done', or null before the first. */
+  week: { at: string | null; begin(fresh: boolean): void };
   /** Ways straight to one of the pleasures of the island, for those with only a few minutes. */
   doors: { id: string; label: string; /** How many of its three shells she has, or null if it has none to give. */ shells: number | null; go(): void }[];
   newIsland(): void;
@@ -464,17 +469,22 @@ export class Ui {
   /* ------------------------------------------------------------ title, menu, ending, photo */
 
   title(info: TitleInfo): void {
-    const start = info.canContinue
-      ? `<button class="main" data-a="continue">${info.finished ? 'Go back to the island' : `Continue, ${info.lit} of 5 lit`}</button>
-         <button data-a="fresh">Start again</button>`
-      : '<button class="main" data-a="fresh">Come ashore</button>';
+    const { at } = info.week;
+    const start = at
+      ? `<button class="main" data-a="week">${at === 'done' ? 'Go back to the island' : `Continue, ${at}`}</button>
+         <button data-a="new-week">Start the week again</button>`
+      : '<button class="main" data-a="week">Come home</button>';
+    const lamps = info.canContinue
+      ? `<button class="small" data-a="continue">${info.finished ? 'the island after the lamps' : `the five lamps, ${info.lit} lit`}</button>`
+      : '<button class="small" data-a="fresh">the old story of the five lamps</button>';
     const box = this.layer('title-layer', /* html */ `
       <div class="title">
         <h1><span>Skerrylight</span></h1>
         <p class="tag">${escape(info.tagline)}</p>
         <div class="row">${start}<button data-a="today">Today’s Pattern Day</button></div>
-        ${info.doors.length ? `<p class="straight">Or go straight to</p><div class="gallery" style="--across:${Math.ceil(info.doors.length / 2)}">${info.doors.map((d) => `<button data-a="${d.id}">${picture(d.id)}${d.shells === null ? '' : shellRow(d.shells)}<span>${named(d.label)}</span></button>`).join('')}</div>` : ''}
+        ${info.doors.length ? `<div class="straight"><span>Or go straight to</span><button type="button" class="small turn" data-turn="-1" aria-label="Earlier games">‹</button><button type="button" class="small turn" data-turn="1" aria-label="More games">›</button></div><div class="gallery">${info.doors.map((d) => `<button data-a="${d.id}">${picture(d.id)}${d.shells === null ? '' : shellRow(d.shells)}<span>${named(d.label)}</span></button>`).join('')}</div>` : ''}
         <form class="chart">
+          <span class="old">Or play</span>${lamps.replace('<button ', '<button type="button" ')}
           <label for="seed">Chart of Inishfan</label>
           <input id="seed" value="${escape(info.seed)}" spellcheck="false" autocapitalize="none" autocomplete="off" maxlength="40">
           <button type="submit" class="small" data-a="go" hidden>Sail there</button>
@@ -491,11 +501,23 @@ export class Ui {
       if (clean().length > 1 && clean() !== info.seed) info.useSeed(clean());
     });
     const on = (a: string, f: () => void) => box.querySelector(`[data-a=${a}]`)?.addEventListener('click', f);
+    on('week', () => this.leaveTitle(() => info.week.begin(false)));
+    on('new-week', () => this.leaveTitle(() => info.week.begin(true)));
     on('continue', () => this.leaveTitle(() => info.begin(false)));
     on('fresh', () => this.leaveTitle(() => info.begin(true)));
     on('new', () => info.newIsland());
     on('today', () => info.pattern());
     info.doors.forEach((d) => on(d.id, () => this.leaveTitle(d.go)));
+    const strip = box.querySelector<HTMLElement>('.gallery');
+    if (!strip) return;
+    const turns = box.querySelectorAll<HTMLButtonElement>('[data-turn]');
+    const ends = () => {
+      turns[0].disabled = strip.scrollLeft < 8;
+      turns[1].disabled = strip.scrollLeft > strip.scrollWidth - strip.clientWidth - 8;
+    };
+    turns.forEach((b) => b.addEventListener('click', () => strip.scrollBy({ left: +b.dataset.turn! * strip.clientWidth * 0.8, behavior: 'smooth' })));
+    strip.addEventListener('scroll', ends, { passive: true });
+    ends();
   }
 
   private leaveTitle(then: () => void): void {
@@ -513,6 +535,7 @@ export class Ui {
     const box = this.layer('menu-layer', /* html */ `
       <div class="menu" role="dialog" aria-label="Paused">
         <h2>Paused</h2>
+        ${m.week && !m.game ? `<p class="now"><b>${escape(m.week.day)}</b> ${escape(m.week.task)}${m.week.go ? ' <button class="small" data-a="there">Skip the walk</button>' : ''}</p>` : ''}
         <div class="row"><button class="main" data-a="resume">Back to ${m.game?.label ?? 'the island'}</button>${m.game ? `${m.game.again ? '<button data-a="again">Start it over</button>' : ''}<button data-a="leave">Leave it</button>` : '<button data-a="chart">Unroll the chart</button>'}<button data-a="photo">Take a photograph</button><button data-a="album">Open the album</button>${m.dress ? '<button data-a="dress">Change her colours</button>' : ''}${m.game ? '' : '<button data-a="unstick">I\'m stuck, back to the path</button>'}</div>
         ${m.outings.length ? `<div class="row doors"><span>Or go off to</span>${m.outings.map((d) => `<button class="small" data-a="${d.id}">${d.label}</button>`).join('')}</div>` : ''}
         <section class="sofar" aria-label="The island so far"><p><b>${m.share}%</b> of the island</p><ul>${m.sofar.map((l) => `<li${l.have >= l.of ? ' class="full"' : ''} title="${l.hint}"><span>${l.what}</span><b>${l.have}/${l.of}</b><i style="--k:${Math.min(1, l.have / l.of)}"></i></li>`).join('')}</ul>${m.asked.length ? `<p class="asked">${m.asked.map(escape).join('<br>')}</p>` : ''}</section>
@@ -552,6 +575,7 @@ export class Ui {
       });
     };
     on('resume', () => m.resume());
+    if (m.week?.go && !m.game) on('there', m.week.go);
     if (m.game) {
       if (m.game.again) on('again', m.game.again);
       on('leave', () => m.game!.leave());

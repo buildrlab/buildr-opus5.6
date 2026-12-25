@@ -1,0 +1,18 @@
+declare module 'three/addons/libs/meshopt_simplifier.module.js' {
+  export const MeshoptSimplifier: {
+    ready: Promise<void>;
+    supported: boolean;
+    simplifyWithAttributes(
+      indices: Uint32Array,
+      positions: Float32Array,
+      positionStride: number,
+      attributes: Float32Array,
+      attributeStride: number,
+      weights: number[],
+      lock: Uint8Array | null,
+      targetCount: number,
+      targetError: number,
+      flags?: string[],
+    ): [Uint32Array<ArrayBuffer>, number];
+  };
+}

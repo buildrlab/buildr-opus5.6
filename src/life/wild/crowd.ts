@@ -6,16 +6,20 @@
 import * as THREE from 'three';
 import type { BoneDef } from '../rig';
 import { steady } from '../steady';
+import { pick, reach, strips, thin, type Cut } from '../thin';
 
+/** Which animal this is. */
+const ROW = 'int(aRow + 0.5)';
 const head = `
 attribute vec4 skinIndex;
 attribute vec4 skinWeight;
+attribute float aRow;
 uniform highp sampler2D uBones;
 mat4 boneAt(float b) {
   int x = int(b + 0.5) * 3;
-  vec4 r0 = texelFetch(uBones, ivec2(x, gl_InstanceID), 0);
-  vec4 r1 = texelFetch(uBones, ivec2(x + 1, gl_InstanceID), 0);
-  vec4 r2 = texelFetch(uBones, ivec2(x + 2, gl_InstanceID), 0);
+  vec4 r0 = texelFetch(uBones, ivec2(x, ${ROW}), 0);
+  vec4 r1 = texelFetch(uBones, ivec2(x + 1, ${ROW}), 0);
+  vec4 r2 = texelFetch(uBones, ivec2(x + 2, ${ROW}), 0);
   return transpose(mat4(r0, r1, r2, vec4(0.0, 0.0, 0.0, 1.0)));
 }
 mat4 crowdMatrix() {
@@ -38,7 +42,7 @@ varying vec4 vT2;
 /** An eyelid slides round the ball it covers, from the top: a quarter of the way when open, right over in a blink. */
 vec3 lidded(vec3 at) {
   if (aHair.x > 0.0 || aHair.y < 1.5) return at;
-  float own = float(gl_InstanceID) * 0.37;
+  float own = float(${ROW}) * 0.37;
   float beat = fract((uTime + own * 9.0) / (4.3 + fract(own * 3.1) * 2.0));
   float shut = 1.0 - smoothstep(0.012, 0.03, abs(beat - 0.5));
   vec3 d = at - aRoot;
@@ -49,7 +53,7 @@ vec3 lidded(vec3 at) {
 /** Ribs go out and in as they breathe. */
 vec3 breathing(vec3 at) {
   if (aHair.x > 0.0) return at;
-  return at + normal * vec3(1.0, 0.5, 0.0) * 0.011 * at.y * skinWeight.x * step(skinIndex.x, 0.5) * (0.5 + 0.5 * sin(uTime * 1.9 + float(gl_InstanceID) * 2.4));
+  return at + normal * vec3(1.0, 0.5, 0.0) * 0.011 * at.y * skinWeight.x * step(skinIndex.x, 0.5) * (0.5 + 0.5 * sin(uTime * 1.9 + float(${ROW}) * 2.4));
 }
 vec3 hang(mat4 cm, vec3 at) {
   if (aHair.x <= 0.0) return (cm * vec4(at, 1.0)).xyz;
@@ -60,7 +64,7 @@ vec3 hang(mat4 cm, vec3 at) {
   vec3 o = mix(mat3(cm) * d, mat3(body) * d, aHair.y * smoothstep(0.0, 0.5, t));
   float len = length(d) + 1e-4;
   float w = uTime * 2.3 + dot(aRoot, vec3(31.0, 17.0, 23.0));
-  vec4 t0 = texelFetch(uBones, ivec2(TINT, gl_InstanceID), 0);
+  vec4 t0 = texelFetch(uBones, ivec2(TINT, ${ROW}), 0);
   vec3 back = -normalize(body[2].xyz);
   o += t * t * len * (uWind * 0.035 * (0.7 + 0.5 * sin(w * 1.7)) + 0.09 * vec3(sin(w), 0.0, cos(w * 1.3)) + back * t0.w * (0.8 + 0.25 * sin(w * 4.0)) + vec3(0.0, 0.3 * t0.w, 0.0));
   return r + normalize(o + vec3(0.0, 1e-5, 0.0)) * len;
@@ -89,6 +93,16 @@ float cNoise(vec3 x) {
     mix(mix(cHash(i + vec3(0,0,1)), cHash(i + vec3(1,0,1)), f.x), mix(cHash(i + vec3(0,1,1)), cHash(i + vec3(1,1,1)), f.x), f.y), f.z);
 }
 `;
+
+/** The same animals, some of them, in one cut of their shape. */
+interface Level {
+  mesh: THREE.Mesh;
+  geo: THREE.InstancedBufferGeometry;
+  rows: THREE.InstancedBufferAttribute;
+  count: number;
+}
+/** Which cut casts the shadows. */
+const PLAIN = 1;
 
 /** Metres within which animals cast shadows. */
 const NEAR = 24;
@@ -121,7 +135,13 @@ export class Crowd {
   count = 0;
   /** Where each one being drawn stands, and its size: x y z size. */
   readonly spots: Float32Array;
-  private close = 0;
+  /** One for each cut of the shape, the finest first; only that one until the others are ready. */
+  private levels: Level[] = [];
+  private cuts: Cut[] | null = null;
+  private caster: Level | null = null;
+  private camera: THREE.Camera | null = null;
+  /** How far any part of the resting body is from where it stands. */
+  private girth = 1;
   /** Colours of the animal being posed: coat (w: how far its hair streams back), mane, patches (w: how much of it). */
   readonly tint = new Float32Array([1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0]);
   private coat: boolean;
@@ -161,11 +181,10 @@ export class Crowd {
     this.data = new Float32Array(this.row * max);
     this.tex = new THREE.DataTexture(this.data, this.row / 4, max, THREE.RGBAFormat, THREE.FloatType);
     this.tex.needsUpdate = true;
-    const g = new THREE.InstancedBufferGeometry();
-    for (const k of Object.keys(base.attributes)) g.setAttribute(k, base.attributes[k] as THREE.BufferAttribute);
-    g.setIndex(base.index);
-    g.instanceCount = 0;
-    this.geo = g;
+    base.computeBoundingSphere();
+    this.girth = (base.boundingSphere!.center.length() + base.boundingSphere!.radius) * 1.25;
+    const g = this.share(base);
+    this.geo = g.geo;
     const T = this.bones * 3;
     const coat = this.coat;
     const patch = (sh: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string }) => {
@@ -228,9 +247,9 @@ export class Crowd {
         'vec3 transformed = (crowdMatrix() * vec4(position, 1.0)).xyz;',
         `vec3 transformed = hang(crowdMatrix(), breathing(lidded(position)));
           vRest = aHair.x > 0.0 ? aRoot : position; vPart = vec2(aHair.z, aHair.x);
-          vT0 = texelFetch(uBones, ivec2(${T}, gl_InstanceID), 0);
-          vT1 = texelFetch(uBones, ivec2(${T + 1}, gl_InstanceID), 0);
-          vT2 = texelFetch(uBones, ivec2(${T + 2}, gl_InstanceID), 0);`,
+          vT0 = texelFetch(uBones, ivec2(${T}, ${ROW}), 0);
+          vT1 = texelFetch(uBones, ivec2(${T + 1}, ${ROW}), 0);
+          vT2 = texelFetch(uBones, ivec2(${T + 2}, ${ROW}), 0);`,
       );
       sh.fragmentShader = sh.fragmentShader
         .replace('uniform vec3 uGlow;', 'uniform vec3 uGlow;\n' + coatFragment)
@@ -307,16 +326,90 @@ export class Crowd {
     mat.customProgramCacheKey = () =>
       coat ? 'crowd-hide' + T : 'crowd' + (mat.userData.fur ?? '') + (mat.userData.mottled ? 'mottled' : '');
     mat.onBeforeCompile = patch;
-    this.mesh = new THREE.Mesh(g, mat);
-    this.mesh.frustumCulled = false;
-    this.mesh.receiveShadow = shadow;
-    this.mesh.castShadow = shadow;
+    const add = (l: Omit<Level, 'mesh'>, parent?: THREE.Mesh): Level => {
+      const mesh = new THREE.Mesh(l.geo, mat);
+      mesh.frustumCulled = false;
+      mesh.receiveShadow = shadow;
+      parent?.add(mesh);
+      return { ...l, mesh };
+    };
+    this.levels.push(add(g));
+    this.mesh = this.levels[0].mesh;
     this.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     this.depth.customProgramCacheKey = () => (coat ? 'crowd-depth-coat' + T : 'crowd-depth');
     this.depth.onBeforeCompile = patch;
-    this.mesh.customDepthMaterial = this.depth;
-    this.mesh.onBeforeShadow = () => (g.instanceCount = this.close);
-    this.mesh.onAfterShadow = () => (g.instanceCount = this.count);
+    if (shadow) {
+      // Seen by lamps and the sun only: to everybody else there are none of it.
+      const c = (this.caster = add(this.share(base), this.mesh));
+      c.mesh.castShadow = true;
+      c.mesh.customDepthMaterial = this.depth;
+      c.mesh.onBeforeShadow = () => (c.geo.instanceCount = c.count);
+      c.mesh.onAfterShadow = () => (c.geo.instanceCount = 0);
+    }
+    // Just before each picture is drawn, whoever moved the camera last.
+    const place = this.mesh.updateMatrixWorld;
+    this.mesh.updateMatrixWorld = (force) => {
+      this.sort();
+      place.call(this.mesh, force);
+    };
+    const copy = base.clone();
+    void thin(copy, strips(copy)).then((cuts) => {
+      if (!cuts) return;
+      const use = (geo: THREE.BufferGeometry, c: Cut) => {
+        geo.setIndex(copy.index);
+        geo.setDrawRange(c.start, c.count);
+      };
+      this.cuts = cuts;
+      use(this.geo, cuts[0]);
+      for (const c of cuts.slice(1)) {
+        const l = add(this.share(base), this.mesh);
+        use(l.geo, c);
+        this.levels.push(l);
+      }
+      if (this.caster) use(this.caster.geo, cuts[PLAIN]);
+      if (this.shadeGeo) use(this.shadeGeo.geo, cuts[1]);
+    });
+  }
+  /** The shape once more, with a list of its own of who is to be drawn with it. */
+  private share(base: THREE.BufferGeometry): Omit<Level, 'mesh'> {
+    const geo = new THREE.InstancedBufferGeometry();
+    for (const k of Object.keys(base.attributes)) geo.setAttribute(k, base.attributes[k] as THREE.BufferAttribute);
+    geo.setIndex(base.index);
+    geo.instanceCount = 0;
+    const rows = new THREE.InstancedBufferAttribute(new Float32Array(this.max), 1).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aRow', rows);
+    return { geo, rows, count: 0 };
+  }
+
+  /** Who is drawn with which cut: by how far off they are, and nobody who is out of sight. */
+  private sort(): void {
+    const { levels, cuts, caster, camera, spots } = this;
+    for (const l of levels) l.count = 0;
+    if (caster) caster.count = 0;
+    if (camera && this.count) {
+      if (!camera.parent) camera.updateMatrixWorld();
+      this.frustum.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      const eye = p.setFromMatrixPosition(camera.matrixWorld);
+      for (let i = 0; i < this.count; i++) {
+        const size = spots[i * 4 + 3];
+        const { center } = this.ball;
+        const far = center.fromArray(spots, i * 4).distanceTo(eye);
+        this.ball.radius = this.girth * size;
+        if (caster && far < NEAR) caster.rows.setX(caster.count++, i);
+        if (!this.frustum.intersectsSphere(this.ball)) continue;
+        const l = levels[cuts ? cuts.indexOf(pick(cuts, reach(camera, far - this.ball.radius) / size)) : 0];
+        l.rows.setX(l.count++, i);
+      }
+    }
+    levels.forEach((l, k) => {
+      l.geo.instanceCount = l.count;
+      if (k) l.mesh.visible = l.count > 0;
+      if (l.count) l.rows.needsUpdate = true;
+    });
+    if (caster) {
+      caster.mesh.visible = caster.count > 0;
+      if (caster.count) caster.rows.needsUpdate = true;
+    }
   }
 
   /**
@@ -358,13 +451,16 @@ export class Crowd {
           gl_FragColor = vec4(mix(vec3(0.010, 0.075, 0.100), vec3(1.0), gone * gone), 1.0);`,
         );
     };
-    const mesh = new THREE.Mesh(this.geo, m);
+    const all = (this.shadeGeo = this.share(this.geo));
+    for (let i = 0; i < this.max; i++) all.rows.setX(i, i);
+    const mesh = new THREE.Mesh(all.geo, m);
     mesh.frustumCulled = false;
     mesh.renderOrder = 11;
     this.shadeMat = m;
     return mesh;
   }
   private shadeMat: THREE.Material | null = null;
+  private shadeGeo: Omit<Level, 'mesh'> | null = null;
 
   private fleece: {
     mesh: THREE.Mesh;
@@ -405,7 +501,7 @@ export class Crowd {
           varying vec3 vRest;
           varying float vShell;
           varying float vDeep;
-          ${head.replace(/gl_InstanceID/g, `int(uWho[gl_InstanceID / ${layers}] + 0.5)`)}`,
+          ${head.replaceAll(ROW, `int(uWho[gl_InstanceID / ${layers}] + 0.5)`)}`,
         )
         .replace('#include <beginnormal_vertex>', 'mat4 cm = crowdMatrix(); vec3 objectNormal = normalize(mat3(cm) * normal);')
         .replace(
@@ -507,7 +603,7 @@ export class Crowd {
       this.mat.onBeforeCompile(sh, renderer);
       sh.uniforms.uWho = { value: who };
       sh.vertexShader = sh.vertexShader
-        .replace(/gl_InstanceID/g, `int(uWho[gl_InstanceID / ${layers}] + 0.5)`)
+        .replaceAll(ROW, `int(uWho[gl_InstanceID / ${layers}] + 0.5)`)
         .replace(
           '#include <common>',
           `#include <common>\nuniform float uWho[${WOOLLY}];\nattribute float aDeep;\nvarying vec3 vPelt;\nvarying vec2 vStrand;`,
@@ -565,7 +661,7 @@ export class Crowd {
     let n = 0;
     far.fill(reach * reach);
     const rest = this.rest[0].y;
-    for (let i = 0; i < this.close; i++) {
+    for (let i = 0; i < this.count; i++) {
       const o = i * this.row;
       const d = this.data;
       const x = d[o + 1] * rest + d[o + 3] - this.eye.x;
@@ -601,8 +697,8 @@ export class Crowd {
   }
   begin(camera: THREE.Camera) {
     this.eye = camera.position;
+    this.camera = camera;
     this.frustum.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    this.close = 0;
     this.count = 0;
   }
   /** Add the animal described by `rot` and `off`, standing at `at`. */
@@ -618,11 +714,6 @@ export class Crowd {
     const { rot, off, world, rest, parent, data } = this;
     const row = this.row;
     let o = this.count * row;
-    if (at.distanceToSquared(this.eye) < NEAR * NEAR) {
-      // Near ones go first, so the shadow pass can stop after them.
-      data.copyWithin(o, this.close * row, this.close * row + row);
-      o = this.close++ * row;
-    }
     for (let b = 0; b < this.bones; b++) {
       const k = b * 3;
       e.set(rot[k], rot[k + 1], rot[k + 2], 'YXZ');
@@ -663,7 +754,7 @@ export class Crowd {
     this.count++;
   }
   end() {
-    this.geo.instanceCount = this.count;
+    if (this.shadeGeo) this.shadeGeo.geo.instanceCount = this.count;
     this.mesh.visible = this.count > 0;
     if (this.count > 0) this.tex.needsUpdate = true;
     if (this.fleece) this.shear();
@@ -674,7 +765,9 @@ export class Crowd {
       this.fleece.geo.dispose();
       (this.fleece.mesh.material as THREE.Material).dispose();
     }
-    this.geo.dispose();
+    for (const l of this.levels) l.geo.dispose();
+    this.caster?.geo.dispose();
+    this.shadeGeo?.geo.dispose();
     this.mat.dispose();
     this.depth.dispose();
     this.tex.dispose();

@@ -28,6 +28,8 @@ export interface FolkDeps {
   beside(who: THREE.Vector3 | null): void;
   /** True while she is free to be talked to. */
   free(): boolean;
+  /** The story is over, and they can speak of it. */
+  settled(): boolean;
 }
 
 const KEY = 'skerrylight:folk:';
@@ -141,6 +143,14 @@ export class Folk {
     }
   }
 
+  /** The story has introduced them. */
+  met(id: PersonId): void {
+    if (this.kept.met.includes(id)) return;
+    this.kept.met.push(id);
+    this.kept.turn[id] = -1;
+    save(this.ctx.seed, this.kept);
+  }
+
   private talk(who: Person): void {
     const { kept, deps } = this;
     this.talking = who.id;
@@ -220,7 +230,7 @@ export class Folk {
       state.dog.position.distanceTo(state.player.position) < 5 && when.dog,
     ].filter((x): x is StoryLine[] => !!x);
     if (fits.length && turn % 3 === 1) return fits[Math.floor(turn / 3) % fits.length];
-    const all = state.lit > 4 ? [...who.after, ...who.says] : who.says;
+    const all = this.deps.settled() ? [...who.after, ...who.says] : who.says;
     return all[Math.max(0, turn - Math.floor((turn + 1) / 3)) % all.length];
   }
 
@@ -296,7 +306,7 @@ export class Folk {
     });
     deps.offer({
       position: summit, radius: 9, rank: 0.8,
-      label: () => (this.step('visit', 'summit') ? 'Read them the letter' : null),
+      label: () => (this.step('visit', 'summit') ? 'Read out the letter' : null),
       act: () => this.finish(this.step('visit', 'summit')!),
     });
     if (ewe) deps.offer({

@@ -251,3 +251,17 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 245 | Running past a tree in the first minute could put the camera among its branches, with black boughs across the whole screen. | Boughs that come between you and her thin away, as leaves already did. |
 | 246 | The wishing tree was made of pipes and pink triangles, hung with flat plastic streamers. | An ancient hawthorn with a fluted trunk, white with may, hung with worn strips of woven cloth that turn in the wind. Small cupped petals blow off it. |
 | 247 | The campfire you wake beside was a soft blob with a pink hem, on striped stones. | Flames with a near side and a far side that tear into tongues, coals that glow through cracked charcoal, beach cobbles round them, and driftwood with its grain running along it. |
+| 248 | The waterfall into the lough was a flat white ribbon. | It breaks over ledges into ropes and veils that find their own way down, over dark wet rock. |
+| 249 | The game was about lighting lamps. | A new main game about an island in Donegal in 1980. Eight people, a week to decide whether they stay, and one day for each part of it. The lamps are now an old story on the side. |
+| 250 | Talking to people was a caption under their feet. | You sit or stand face to face, the picture goes from one to the other, and you choose what to say. Some of it comes back days later. |
+| 251 | Seven days had to have something to do in them. | Fishing, the sheepdog trial, the currach race, a match, the Púca, the rescue and the dance each have their place in somebody's day, and people talk about how it went. |
+| 252 | The tune with the gap at the end was only heard at the top of a lighthouse. | On the big night everybody hears it in the pub yard, it stops, and the island waits for your whistle. Two endings, by what you ticked. |
+| 253 | Finding your way depended on the dog. | The day's next thing is always on screen with an arrow and how far, and the menu can take you there. |
+| 254 | The pitch had drills and a shoot-out, but never a match. | Three a side with goalkeepers, two halves and half time. It's Thursday in the week, and in Games on the pitch. |
+| 255 | Some of the week's walks are long the second time. | Once the next thing is 70 metres off, "Skip the walk" takes you there: G on a keyboard, a button on a phone. It's in the pause menu too. |
+| 256 | She carried a lit lantern about in broad daylight. | In the week it stays at the house by day, both her arms swing, and it comes out at dusk. |
+| 257 | The title was all lighthouses at dusk, with fifteen pictures of games across the middle of it. | You see the village with smoke from its chimneys, the band outside the pub and Nóra at her net. The games are in a strip along the foot. |
+| 258 | People were stylised figures in story-book clothes. | New heads, faces, hair and hands for her and all eight islanders, each their own age, in what people wore in 1980. |
+| 259 | The island looked the same on Sunday as it had on Monday. | It starts with cold chimneys and a boarded-up door, and every day leaves something behind: smoke, a mended wall, boats on the slip, flags, lights. |
+| 260 | Faces went dark against the sky when people talked. | A soft light falls on whoever is speaking. |
+| 261 | A game that was part of a day offered itself again at the end, and the rod could be cast for ever. | The way on is "On with the day". One fish is enough for a supper. |

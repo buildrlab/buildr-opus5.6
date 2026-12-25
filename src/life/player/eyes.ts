@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { clamp, damp, smooth } from '../rig';
 
+/** For the plainer faces of the crowd at the pitch. */
 export const EYE = { x: 0.031, y: 0.012, z: 0.0682, turn: 0.3, size: 0.96 };
 const W = 0.0176;
 const H = 0.0148;
@@ -79,16 +80,23 @@ export function makeLids(skin: THREE.ColorRepresentation): THREE.BufferGeometry 
 /** Seconds into each round of 7.3 at which they blink: uneven, now and then two together. */
 const BLINKS = [1.1, 3.9, 4.2, 6.4];
 
+/** Whatever has morphs, or stands in for something that does. */
+export interface Morphs {
+  morphTargetInfluences?: number[];
+}
+
 export class Gaze {
   private y = 0;
   private x = 0;
   private shut = 0;
   private flick = 0;
+  /** 0..1, shut and staying shut. */
+  asleep = 0;
 
-  /** `irises` slide in the white of the eye; `t` is this person's own clock, so that no two blink together. */
+  /** `look` turns the eyes, x to the left and y down; the lids' first morph shuts them and the second is a smile. */
   constructor(
-    private irises: THREE.Object3D[],
-    private lids: THREE.Mesh,
+    private look: { value: THREE.Vector2 },
+    private lids: Morphs,
   ) {}
 
   /** Shuts them for a moment, unless they have just been shut. */
@@ -98,21 +106,23 @@ export class Gaze {
 
   /** `y` and `x` are how far the eyes turn from where the head points, to the left and down; `glad` is 0..1, and `wide` keeps the lids up. */
   update(dt: number, t: number, y: number, x: number, glad: number, wide = 0) {
-    y = clamp(y, -0.5, 0.5);
+    y = clamp(y, -0.55, 0.55);
     x = clamp(x, -0.4, 0.4);
     // People blink as their eyes leap to something new.
     if (Math.abs(y - this.y) > 0.45 && this.flick <= 0) this.flick = 0.17;
     this.flick = Math.max(-1.5, this.flick - dt);
     this.y = damp(this.y, y, 28, dt);
     this.x = damp(this.x, x, 28, dt);
-    for (const i of this.irises) i.position.set(this.y * 0.0105, -this.x * 0.007, 0);
+    // Never quite still, even on one thing.
+    const drift = Math.sin(t * 1.7) + Math.sin(t * 2.9 + 1);
+    this.look.value.set(this.y + 0.006 * drift, this.x + 0.004 * Math.sin(t * 2.3));
     const beat = t % 7.3;
     let shut = this.flick > 0 ? Math.sin((this.flick / 0.17) * Math.PI) : 0;
     for (const b of BLINKS) shut = Math.max(shut, 1 - Math.abs(beat - b) / 0.09);
-    this.shut = smooth(0, 0.62, shut);
+    this.shut = Math.max(smooth(0, 0.62, shut), this.asleep);
     const m = this.lids.morphTargetInfluences!;
     // The upper lid rides on the eye: down when it looks down, up when it looks up.
     m[1] = 0.75 * glad * (1 - this.shut);
-    m[0] = Math.max(this.shut, clamp((0.09 + this.x * 0.7 + 0.06 * glad) * (1 - wide), 0, 0.45));
+    m[0] = Math.max(this.shut, clamp((0.02 + this.x * 0.75 + 0.06 * glad) * (1 - wide), -0.12, 0.45));
   }
 }

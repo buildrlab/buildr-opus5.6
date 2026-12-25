@@ -4,10 +4,10 @@ import type { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
 import { clamp, damp, dampAngle, lerp, smooth } from '../core/math';
 import type { Rng } from '../core/rng';
-import type { Collider, Ctx, Gaa, GameState, Life, World } from '../core/types';
+import type { Collider, Ctx, Gaa, GameEvents, GameState, Life, World } from '../core/types';
 import { Supporters, type Hush, type Taker } from './crowd';
 import { Finish, type Ending } from '../pastime/finish';
-import { DRILLS, ROAMING, SHOOT_OUT, THREES, type Drill } from './drills';
+import { DRILLS, MATCH, ROAMING, SHOOT_OUT, THREES, type Drill } from './drills';
 import { Games } from './games';
 import { Dive, Duel, RUN_UP, plan, type Shot } from './duel';
 import { Ball, Flight, GOAL, MAKES, fly, type BallKind, type Touch } from './flight';
@@ -15,10 +15,12 @@ import { shareLink } from '../game/seed';
 import { Hud } from './hud';
 import { DOTS, Look } from './look';
 import { Banter, FINGERTIP, KEEP, NEARLY, Reach, SHOTS } from './keep';
+import { FullMatch, HALF } from './full';
 import { LENGTH, OUT, Match } from './match';
 import { Pitch } from './pitch';
 import { LEAD, LIFT_AT, MEET, type Play, type Sport } from './play';
 import { RATE, Tape, lowCamera, type Pose } from './replay';
+import { Squad } from './squad';
 import { shareText, todayKey, TODAY, todaysBalls, type TodayBall } from './today';
 import { add, best, record, worth, type Result, type Tally } from './score';
 import { Way } from './way';
@@ -57,6 +59,10 @@ const WANDER = [0.35, 0.7, 1, 3.8];
 /** A hurley strike goes further for the same turn, and a cut further still, so the most sway is less for them. */
 const STILL: Partial<Record<string, number>> = { lift: 0.9, swing: 0.9, cut: 0.7 };
 const FOOLED = [0.7, 0.58, 0.5, 0.4];
+/** Her own side, on the board. */
+const HOME = 'Inishfan';
+/** Nobody here says the name of the next island. */
+const AWAY = 'Visitors';
 const HARD = [0.8, 0.9, 1, 1.07];
 /** At the strike everything all but stops for an instant, so that it lands. Seconds at full power, and how slow. */
 const JOLT = 0.07;
@@ -169,6 +175,13 @@ class Practice implements Gaa {
   private duel: Duel | null = null;
   /** Three-a-side, if that is on. */
   private match: Match | null = null;
+  /** The match against the next island, and the people in it. */
+  private full: FullMatch | null = null;
+  private squad: Squad | null = null;
+  /** Whichever of the two is on. */
+  private get game(): Match | FullMatch | null {
+    return this.full ?? this.match;
+  }
   private jolt = 0;
   /** How far the view is still jarred by a strike, 0..1. */
   private punch = 0;
@@ -274,7 +287,7 @@ class Practice implements Gaa {
     this.enter(this.side, this.pick[this.side]);
   }
   begin(how?: string): void {
-    this.enter('football', how === 'ten' ? DRILLS.football.length : 0);
+    this.enter('football', how === 'ten' ? DRILLS.football.length : how === MATCH ? DRILLS.football.findIndex((d) => d.id === MATCH) : 0);
   }
 
   private enter(sport: Sport, drill: number): void {
@@ -343,6 +356,7 @@ class Practice implements Gaa {
   private startRound(): void {
     this.newRound();
     if (this.drill.id.endsWith(THREES)) this.startMatch();
+    else if (this.drill.id === MATCH) this.startFull();
     else {
       this.guard();
       this.nextBall();
@@ -359,11 +373,12 @@ class Practice implements Gaa {
   }
 
   /** The card at the end. `score` is what its shells go by, unless they are given. */
-  private conclude(e: Omit<Ending, 'shells' | 'next'>, score: number, earned = this.way.earned(this.id, score)): void {
+  private conclude(e: Omit<Ending, 'shells' | 'next'>, score: number, earned = this.way.earned(this.id, score), proper?: { score: number; note: string }): void {
     const { way, id } = this;
     way.done(id, earned);
     // Today's ten is out of a hundred, for Pattern Day and for friends. The rest are only for the shells.
-    if (!this.today) this.ctx.events.emit('sport:done', { id: 'pitch', score: [0, 34, 67, 100][earned] });
+    if (proper) this.ctx.events.emit('sport:result', { id: 'pitch', ...proper });
+    else if (!this.today) this.ctx.events.emit('sport:done', { id: 'pitch', score: [0, 34, 67, 100][earned] });
     const list = DRILLS[this.side];
     const next = way.next(id, list.map((d) => d.id));
     this.card = { ...e, shells: earned, next: list.find((d) => d.id === next)!.name };
@@ -418,7 +433,7 @@ class Practice implements Gaa {
   private target(): void {
     const { hud, way } = this;
     if (this.duel) hud.goal(null, 'Score more than the islanders');
-    else if (this.drill.id.endsWith(THREES)) hud.goal(null, '');
+    else if (this.drill.id.endsWith(THREES) || this.drill.id === MATCH) hud.goal(null, '');
     else {
       const aims = way.aims(this.id)!;
       const score = this.minding ? this.results.filter((r) => r !== 'goal').length : this.tally.goals * 3 + this.tally.points;
@@ -471,7 +486,7 @@ class Practice implements Gaa {
     this.errand = null;
     this.idle = false;
     // Hers to keep while an islander is on the ball: he watches from beside the post.
-    const at = this.toWorld(this.inGoal ? v1.set(5.8, 0, this.halfL - 0.2) : v1.set(0, 0, this.halfL - 0.7), new THREE.Vector3());
+    const at = this.toWorld(this.inGoal || this.full ? v1.set(5.8, 0, this.halfL - 0.2) : v1.set(0, 0, this.halfL - 0.7), new THREE.Vector3());
     this.deps.life.command({ do: 'guard', at, yaw: this.yaw + Math.PI, ball: this.ballWorld });
   }
 
@@ -607,11 +622,11 @@ class Practice implements Gaa {
     this.hud.again(true, this.device === 'touch' ? '\u00b7 tap the button to skip' : `\u00b7 <kbd>${this.device === 'gamepad' ? 'X' : 'E'}</kbd> to skip`);
     this.deps.state.slow = RATE;
     // Back on his line, and looking as if he had never seen it before.
-    const at = this.toWorld(v1.set(0, 0, this.halfL - 0.7), new THREE.Vector3());
+    const at = this.toWorld(v1.set(this.full ? 5.8 : 0, 0, this.halfL - 0.7), new THREE.Vector3());
     at.y = this.deps.world.heightAt(at.x, at.z);
     this.deps.life.placeDog(at, this.yaw + Math.PI);
     this.guard();
-    this.match?.marks(false);
+    this.game?.marks(false);
     // Out of whatever she was at, and into how she stood then, before anybody sees.
     this.restage(cue.from);
     for (let i = 0; i < 36; i++) this.deps.life.update(0.05, this.deps.state);
@@ -622,7 +637,7 @@ class Practice implements Gaa {
   private restage(at: number): void {
     const { pose } = this;
     const p = this.deps.state.player;
-    this.tape.read(at, pose, this.playing, this.ball, this.match?.runners ?? []);
+    this.tape.read(at, pose, this.playing, this.ball, this.game?.runners ?? []);
     this.toWorld(v1.set(pose.x, 0, pose.z), p.position);
     p.position.y = this.deps.world.heightAt(p.position.x, p.position.z) + pose.y;
     p.yaw = this.yaw + pose.yaw;
@@ -636,7 +651,7 @@ class Practice implements Gaa {
     this.deps.state.slow = undefined;
     this.pitch.veil(false);
     this.hud.again(false);
-    this.match?.marks(true);
+    this.game?.marks(true);
     this.camNew = true;
     this.tape.wipe();
   }
@@ -684,13 +699,14 @@ class Practice implements Gaa {
     const c = Math.cos(this.yaw);
     pose.vx = p.velocity.x * c - p.velocity.z * s;
     pose.vz = p.velocity.x * s + p.velocity.z * c;
-    this.tape.push(dt, pose, this.playing, this.ball, this.match?.runners ?? []);
+    this.tape.push(dt, pose, this.playing, this.ball, this.game?.runners ?? []);
   }
 
   /* ---------------------------------------------------------------- three-a-side */
 
-  private startMatch(): void {
-    const { hud, look, playing } = this;
+  /** The ball in her hands and nothing left over from before. */
+  private readyUp(): void {
+    const { look, playing } = this;
     const p = this.deps.state.player;
     const b = (this.ball = this.pool[(this.pool.indexOf(this.ball) + 1) % this.pool.length]);
     b.kind = this.sport === 'football' ? 'football' : 'sliotar';
@@ -707,23 +723,40 @@ class Practice implements Gaa {
     this.save = null;
     this.go('game');
     look.show(0);
+  }
+
+  /** Puts her somewhere on the field, moving like that. */
+  private place(x: number, z: number, yaw: number, vx: number, vz: number): void {
+    const p = this.deps.state.player;
+    this.toWorld(v3.set(x, 0, z), p.position);
+    p.position.y = this.deps.world.heightAt(p.position.x, p.position.z);
+    p.yaw = this.yaw + yaw;
+    p.velocity.set(vx, 0, vz).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.yaw);
+  }
+  /** Where the ball is in her hands. */
+  private inHand(out: THREE.Vector3): THREE.Vector3 {
+    const { hold } = this.playing;
+    this.toField(hold.lengthSq() ? hold : this.deps.state.player.position, out);
+    if (!hold.lengthSq()) out.y += 1.1;
+    return out;
+  }
+  /** Tells everybody, with the place as it is in the world. */
+  private emit<K extends keyof GameEvents>(type: K, data: GameEvents[K]): void {
+    const d = data as { position?: THREE.Vector3 };
+    this.ctx.events.emit(type, (d.position ? { ...d, position: this.toWorld(d.position, new THREE.Vector3()) } : d) as GameEvents[K]);
+  }
+
+  private startMatch(): void {
+    const { hud, look, playing } = this;
+    this.readyUp();
     this.match = new Match({
       line: this.halfL,
       half: this.halfW,
       rng: this.rng,
       playing,
       ball: () => this.ball,
-      put: (x, z, yaw, vx, vz) => {
-        this.toWorld(v3.set(x, 0, z), p.position);
-        p.position.y = this.deps.world.heightAt(p.position.x, p.position.z);
-        p.yaw = this.yaw + yaw;
-        p.velocity.set(vx, 0, vz).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.yaw);
-      },
-      held: (out) => {
-        this.toField(playing.hold.lengthSq() ? playing.hold : p.position, out);
-        if (!playing.hold.lengthSq()) out.y += 1.1;
-        return out;
-      },
+      put: (x, z, yaw, vx, vz) => this.place(x, z, yaw, vx, vz),
+      held: (out) => this.inHand(out),
       solve: (from, speed, x, y, v, spin) => this.solve(from, speed, x, y, v, spin),
       foresee: (from, v, spin) => this.foresee(from, v, spin),
       ring: (strength) => look.ring(this.mark, strength),
@@ -757,10 +790,7 @@ class Practice implements Gaa {
         this.pitch.raise(result === 'goal' ? 'green' : result === 'two' ? 'orange' : 'white', 1);
         if (this.match) this.pitch.chalk(this.match.score[0], this.drill.name);
       },
-      emit: (type, data) => {
-        const d = data as { position?: THREE.Vector3 };
-        this.ctx.events.emit(type, (d.position ? { ...d, position: this.toWorld(d.position, new THREE.Vector3()) } : d) as typeof data);
-      },
+      emit: (type, data) => this.emit(type, data),
       shout: (text, kind, hold) => hud.say(text, kind, hold),
       step: (dt) => this.steps(dt),
     });
@@ -774,14 +804,161 @@ class Practice implements Gaa {
     this.ctx.events.emit('gaa:whistle', { position: this.toWorld(v1.set(3, 1.6, this.halfL - 30), new THREE.Vector3()) });
   }
 
+  private startFull(): void {
+    const { hud, look, playing } = this;
+    this.readyUp();
+    const { wind } = this.flight;
+    const m = (this.full = new FullMatch({
+      line: this.halfL,
+      half: this.halfW,
+      rng: this.rng,
+      playing,
+      ball: () => this.ball,
+      put: (x, z, yaw, vx, vz) => this.place(x, z, yaw, vx, vz),
+      held: (out) => this.inHand(out),
+      solve: (from, speed, x, y, end, v, spin) => {
+        if (end > 0) {
+          this.solve(from, speed, x, y, v, spin);
+          return;
+        }
+        // The other goal is this one with everything turned half way round.
+        const round = (o: THREE.Vector3) => o.set(-o.x, o.y, -o.z);
+        round(wind);
+        this.solve(round(t4.copy(from)), speed, -x, y, v, spin);
+        round(wind);
+        round(v);
+        round(spin);
+      },
+      foresee: (from, v, spin) => this.foresee(from, v, spin),
+      crossing: () => {
+        const { ball } = this;
+        const t = this.tryOut(ball.position, ball.velocity, ball.spin);
+        const line = this.scoutLine;
+        return t === null || !line ? null : { t, x: line.x, y: line.y, end: this.scoutBall.position.z > 0 ? 1 : -1 };
+      },
+      ring: (strength) => look.ring(this.mark, strength),
+      trail: (from) => {
+        if (!from) {
+          look.endTrail();
+          return;
+        }
+        this.from.copy(from);
+        this.tape.strike();
+        look.startTrail(from);
+      },
+      thump: (power) => this.thump(power, false),
+      flag: (result, end) => {
+        this.pitch.raise(result === 'goal' ? 'green' : 'white', end);
+        this.pitch.chalkBoth(m.score[0], m.score[1], HOME, AWAY);
+        if (end > 0) this.crowd.gate.tell();
+      },
+      emit: (type, data) => this.emit(type, data),
+      shout: (text, kind, hold) => hud.say(text, kind, hold),
+      step: (dt) => this.steps(dt),
+    }));
+    m.level = this.level;
+    this.whistled = false;
+    this.target();
+    this.pitch.chalkBoth(m.score[0], m.score[1], HOME, AWAY);
+    this.object.add(m.object);
+    this.squad = new Squad(this.deps.life, (l, out) => this.toWorld(l, out), (x, z) => this.deps.world.heightAt(x, z), this.yaw);
+    this.object.add(this.squad.object);
+    this.camNew = true;
+    // Bosun has to watch this one from beside the post.
+    this.deps.life.placeDog(this.toWorld(v1.set(5.8, 0, this.halfL - 0.2), new THREE.Vector3()), this.yaw + Math.PI);
+    this.guard();
+  }
+
+  private playFull(dt: number, input: Input, tapped: boolean): void {
+    const m = this.full!;
+    this.wasHeld = input.useHeld;
+    input.take('use');
+    if (input.take('confirm') && m.state !== 'play') tapped = true;
+    if (m.state === 'dead' && m.mood === 'goal' && m.ours && m.since > 1.7 && this.again(() => m.resume())) return;
+    m.play(dt, input, tapped);
+    if (m.cut) {
+      m.cut = false;
+      this.camNew = true;
+    }
+    const over = m.state === 'over';
+    const { hud } = this;
+    if (over && !this.whistled) {
+      this.whistled = true;
+      this.fullTime(m);
+    }
+    if (over && m.since > 3) this.finale();
+    hud.clear(false);
+    hud.second(m.mine ? 'Solo' : m.state === 'toss' ? 'Jump' : m.plight === 'ours' ? 'Call' : 'Tackle');
+    hud.game(!over, m.clock, m.score[0], m.score[1], m.mine && !m.aiming ? m.steps : -1, 'Them', m.half === 1 ? '1st half' : '2nd half');
+    hud.paint(HARDER);
+    hud.power(m.power > 0 && m.aiming ? m.power : -1, m.over > STEADY);
+    const sure = worth(this.mark.result) > 0 && m.power > 0.45;
+    const cue = m.aiming ? (input.useHeld ? (sure ? 'go' : 'hold') : '') : m.cue;
+    hud.cue.show(over || (this.level > 1 && m.state === 'play') ? '' : cue, input.device, m.cueWord || undefined);
+    hud.tip(over ? '' : this.fullTip(m));
+  }
+
+  /** The result, for the card, for the shells and for whoever sent her here. */
+  private fullTime(m: FullMatch): void {
+    const [own, other] = [m.total(0), m.total(1)];
+    const by = own - other;
+    const line = (t: Tally) => `${t.goals}-${t.points}`;
+    const missed = m.shots[0] - m.score[0].goals - m.score[0].points;
+    const beaten = record(this.drill.id, own);
+    this.conclude(
+      {
+        title: by > 0 ? 'You win the match' : by < 0 ? 'They win' : 'A draw',
+        result: `${line(m.score[0])} to ${line(m.score[1])}`,
+        best: beaten ? 'The most you have scored' : undefined,
+        hint:
+          missed > 3
+            ? `${missed} shots missed. Get closer, and let go when the ring turns gold or green.`
+            : by <= 0
+              ? 'When a team-mate has it, run into space and press to call for it.'
+              : by < 5
+                ? 'Win by 5 for three shells.'
+                : 'Three shells. They will be sharper next time.',
+      },
+      own,
+      by < 0 ? 0 : by === 0 ? 1 : by < 5 ? 2 : 3,
+      { score: clamp(by > 0 ? 70 + by * 6 : by === 0 ? 60 : 50 + by * 5, 5, 100), note: `${line(m.score[0])} to ${line(m.score[1])}` },
+    );
+  }
+
+  private fullTip(m: FullMatch): string {
+    const touch = this.device === 'touch';
+    const pad = this.device === 'gamepad';
+    const main = touch ? 'the big button' : pad ? '<kbd>X</kbd>' : '<kbd>E</kbd>';
+    const solo = touch ? '<b>Solo</b>' : pad ? '<kbd>A</kbd>' : '<kbd>Space</kbd>';
+    if (m.state === 'half') return '';
+    if (m.aiming) return m.half === 1 ? 'Steer the ring, and let go' : '';
+    if (m.tip === 'tap') return this.level ? `${solo} to take it on your toe` : '';
+    if (m.tip) return m.tip;
+    if (m.state !== 'play' || m.half > 1 || m.clock < HALF - 60) return '';
+    switch (m.plight) {
+      case 'mine':
+        return `Your goal is up the field. Tap ${main} to pass, hold it to shoot`;
+      case 'theirs':
+        return `Get goal side of them, and tap ${main} to tackle`;
+      case 'ours':
+        return `Run into space, and tap ${main} to call for it`;
+      case 'loose':
+        return 'Loose ball. Run onto it';
+      default:
+        return '';
+    }
+  }
+
   private mates = '';
   /** The game is over and the card is written. */
   private whistled = false;
 
   private endMatch(): void {
-    if (!this.match) return;
-    this.match.dispose();
-    this.match = null;
+    if (!this.game) return;
+    this.game.dispose();
+    this.squad?.dispose();
+    if (this.full) this.pitch.chalk(this.tally, 'P\u00e1irc an Phobail');
+    this.match = this.full = this.squad = null;
     this.playing.taps = undefined;
     this.playing.load = 0;
     this.ball.live = false;
@@ -1242,7 +1419,7 @@ class Practice implements Gaa {
     mark.x = line.x;
     mark.y = line.y;
     mark.z = this.halfL;
-    mark.result = this.judge(line.x, line.y, Math.hypot(from.x, this.halfL - from.z) >= 40);
+    mark.result = this.judge(line.x, line.y, !this.full && Math.hypot(from.x, this.halfL - from.z) >= 40);
   }
 
   private judge(x: number, y: number, far: boolean): Result {
@@ -1328,6 +1505,10 @@ class Practice implements Gaa {
     } else if (t.what === 'line' && b === this.ball && this.phase === 'flight') {
       this.tape.cross();
       this.settle(this.judge(t.x, t.y, this.far), t.end);
+    } else if (t.what === 'line' && b === this.ball && this.full) {
+      this.tape.cross();
+      // Two points for a long one came in long after this was played.
+      this.full.settled(this.judge(t.x, t.y, false), t.end);
     } else if (t.what === 'line' && b === this.ball && this.match) {
       this.tape.cross();
       this.match.settled(this.judge(t.x, t.y, this.far));
@@ -1452,7 +1633,7 @@ class Practice implements Gaa {
       return;
     }
     // In a game the jump button is hers, and not the way to the next drill.
-    const tapped = this.match || this.show ? [this.hud.takeTap(), input.take('jump')].some(Boolean) : false;
+    const tapped = this.game || this.show ? [this.hud.takeTap(), input.take('jump')].some(Boolean) : false;
     const ask = this.hud.ask(input);
     if (ask === 'leave') {
       this.stop();
@@ -1460,10 +1641,10 @@ class Practice implements Gaa {
     }
     if (ask) this.browse = true;
     // Once the ball is dead, or at once if there is a whole game to give up.
-    if (this.browse && !this.show && (this.match || this.phase === 'ready' || this.phase === 'after' || (this.phase === 'face' && this.taker.t < -RUN_UP))) {
+    if (this.browse && !this.show && (this.game || this.phase === 'ready' || this.phase === 'after' || (this.phase === 'face' && this.taker.t < -RUN_UP))) {
       this.browse = false;
       const now = { sport: this.side, drill: this.pick[this.side] };
-      if (this.match) this.choose(this.side, 0);
+      if (this.game) this.choose(this.side, 0);
       this.hud.cue.show('', input.device);
       this.games.show(now, input.device);
       return;
@@ -1472,6 +1653,10 @@ class Practice implements Gaa {
     this.since += dt;
     if (this.show) {
       this.playShow(dt, input, tapped);
+      return;
+    }
+    if (this.full) {
+      this.playFull(dt, input, tapped);
       return;
     }
     if (this.match) {
@@ -1987,7 +2172,7 @@ class Practice implements Gaa {
     const way = set ? set.way : (base > 0.01 ? Math.atan2(w.x, w.z) : 2) - this.yaw + this.veer;
     const speed = set ? set.wind : Math.min(8, base * 3.2 + this.breeze) * (0.85 + 0.3 * state.gust);
     // It holds from the moment she lets go, so that the ring keeps its word.
-    if (!this.active || (this.phase !== 'run' && this.phase !== 'flight' && this.phase !== 'shot' && !this.match?.inFlight)) this.flight.wind.set(Math.sin(way) * speed, 0, Math.cos(way) * speed);
+    if (!this.active || (this.phase !== 'run' && this.phase !== 'flight' && this.phase !== 'shot' && !this.game?.inFlight)) this.flight.wind.set(Math.sin(way) * speed, 0, Math.cos(way) * speed);
 
     const b = this.ball;
     if (this.active) {
@@ -2022,7 +2207,8 @@ class Practice implements Gaa {
     const hush: Hush = !this.active ? 'easy' : this.phase === 'run' || (this.phase === 'face' && this.taker.t > -RUN_UP) || (this.phase === 'load' && this.power > 0.15) ? 'still' : this.phase === 'flight' || this.phase === 'shot' || this.phase === 'after' || this.phase === 'game' ? 'watch' : 'easy';
     // Between games they watch her, wherever she goes.
     if (!this.active) this.toField(player.position, v2);
-    this.crowd.update(dt, away, this.active, hush, this.active ? (this.show ? (this.show.at > this.show.line ? 'goal' : null) : this.match ? this.match.mood : this.mood()) : null, this.show ? (this.show.at - this.show.line) / RATE : this.match ? this.match.since : this.since, this.active ? b.position : v2, this.show ? RATE : 1);
+    this.crowd.update(dt, away, this.active, hush, this.active ? (this.show ? (this.show.at > this.show.line ? 'goal' : null) : this.game ? this.game.mood : this.mood()) : null, this.show ? (this.show.at - this.show.line) / RATE : this.game ? this.game.since : this.since, this.active ? b.position : v2, this.show ? RATE : 1);
+    if (this.full) this.squad?.update(dt, this.show ? RATE : 1, this.full.runners);
     if (!this.crowd.here) this.crowded(false);
     const heard = this.crowd.here ? hush : null;
     if (heard !== this.heard) {
@@ -2120,6 +2306,9 @@ class Practice implements Gaa {
       this.pitch.veil(true, 0.035);
       fov = lowCamera(this.halfL, b, this.show.kicked, narrow > 1, at, to);
       quick = 60;
+    } else if (this.full) {
+      fov = this.full.camera(narrow > 1, at, to, dt);
+      quick = this.full.aiming ? 6 : 5;
     } else if (this.match) {
       fov = this.match.camera(narrow > 1, at, to);
       quick = this.match.aiming ? 6 : 3.5;

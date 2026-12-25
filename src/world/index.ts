@@ -25,6 +25,7 @@ import { Cave } from './cave';
 import { lee } from '../core/swell';
 import { CAVE, fromCave } from './cavern';
 import { Wilds } from './wilds';
+import { Week, type Left } from './week';
 
 const v3 = (p: P3) => new THREE.Vector3(p.x, p.y, p.z);
 const spot = (s: PSpot): Spot => ({ position: v3(s.position), yaw: s.yaw });
@@ -101,15 +102,16 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   progress(0.93);
   await pause();
   const beams = new Beams(tex, ctx.quality === 'high' ? 16 : ctx.quality === 'medium' ? 11 : 7);
-  const shine = new Shine(ctx, island);
   const weather = new Weather(ctx, tex, atmosphere, island.heightAt);
   const strand = new Strand(ctx, island, places.material, places.colliders);
-  root.add(places.object, seabed.object, thorn.object, climb.object, stair.object, causeway.object, tomb.object, lough.object, cave.object, wilds.object, strand.object, beams.object, shine.object, weather.object);
+  const week = new Week(ctx, island, places.material, places.colliders, places, wilds.groves), shine = new Shine(ctx, island, [...(week.bowl ? [{ ...week.bowl, size: 0.8 }] : [{ x: 0, y: -900, z: 0, size: 0.8 }]), ...(week.harbour ? [{ ...week.harbour, size: 0 }] : [])]);
+  root.add(places.object, seabed.object, thorn.object, climb.object, stair.object, causeway.object, tomb.object, lough.object, cave.object, wilds.object, strand.object, week.object, beams.object, shine.object, weather.object);
   root.add(atmosphere.sun, atmosphere.sun.target, atmosphere.hemi);
   root.userData.thorn = { position: thorn.position, from: thorn.from };
   root.userData.heath = island.heathAt;
   root.userData.climb = climb;
   root.userData.wilds = wilds;
+  root.userData.week = week;
   root.userData.tomb = tomb;
   root.userData.lough = lough;
   root.userData.cave = cave;
@@ -138,6 +140,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       return b === 'moor' ? 'heather' : b === 'summit' ? 'rock' : 'grass';
     },
     setBrazier(i, lit) { shine.setBrazier(i, lit); },
+    leave(what: Left | 'week', on: boolean) { week.set(what, on); },
     setChimeGlow(i, g) { shine.setChime(i, g); },
     inCave: (x, z) => cave.inside(x, z),
     update(dt: number, state: GameState) {
@@ -158,8 +161,13 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       strand.update(ctx.camera.position);
       sea.update(ctx.camera.position, state.storm);
       for (let i = 0; i < 5; i++) places.glow.value[i] = atmosphere.lampPower[i];
-      for (let i = 0; i < 5; i++) places.home.value[i] = state.lights[sites.lighthouses[i].id].lit;
-      places.mend(state.lights[sites.lighthouses[4].id].lit > 0.5);
+      const last = state.lights[sites.lighthouses[4].id].lit;
+      if (week.on) { // 1980: the fires are lit by the story, not by the lamps
+        const w = week.left; for (let i = 0; i < 5; i++) places.home.value[i] = i === 3 ? (w.music ? 1 : 0) : w.smoke || w.music ? 1 : 0;
+        places.mend(true, w.smoke, false);
+      } else { for (let i = 0; i < 5; i++) places.home.value[i] = i === 3 ? last : state.lights[sites.lighthouses[i].id].lit; places.mend(last > 0.5); }
+      shine.setFire(0, week.on && week.left.fire); shine.setFire(1, week.on && week.left.light);
+      week.update(state); places.pierLamp.visible = !week.on;
       places.yule(!!state.christmas);
       climb.update(dt, state);
       stair.update(ctx.camera.position.x, ctx.camera.position.z);
@@ -175,6 +183,6 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       weather.update(dt, state);
       terrain.update(ctx.camera.position);
     },
-    dispose() { grain.dispose(); terrain.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); stair.dispose(); causeway.dispose(); tomb.dispose(); lough.dispose(); cave.dispose(); wilds.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
+    dispose() { grain.dispose(); terrain.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); stair.dispose(); causeway.dispose(); tomb.dispose(); lough.dispose(); cave.dispose(); wilds.dispose(); week.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
   };
 }

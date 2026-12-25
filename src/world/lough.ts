@@ -148,7 +148,7 @@ void main() {
       for (let k = 0; k < n; k++) {
         const p = pts[k], a = pts[Math.max(0, k - 1)], b = pts[Math.min(n - 1, k + 1)], dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, h = Math.hypot(dx, dz) || 1, len = Math.hypot(h, dy);
         if (k) s += Math.hypot(p.x - pts[k - 1].x, p.y - pts[k - 1].y, p.z - pts[k - 1].z);
-        const drop = clamp(-dy / len, 0, 1), W = wide(k / (n - 1)) * (1 + 0.45 * smooth(0.5, 0.95, drop)), sx = -dz / h, sz = dx / h;
+        const drop = clamp(-dy / len, 0, 1), W = wide(k / (n - 1)) * (1 + 1.15 * smooth(0.5, 0.95, drop)), sx = -dz / h, sz = dx / h;
         // steep water stands off the rock a little
         const nx = (dx / h) * drop, ny = h / len, nz = (dz / h) * drop, off = 0.05 + 0.35 * smooth(0.45, 0.9, drop);
         for (const u of [-1, -0.33, 0.33, 1]) {
@@ -167,7 +167,7 @@ void main() {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aRun', new THREE.Float32BufferAttribute(inf, 4)); g.setIndex(idx);
     g.computeBoundingSphere();
     const m = new THREE.ShaderMaterial({
-      uniforms: { ...shared }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { ...shared, uFoot: { value: l.level } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       vertexShader: /* glsl */ `${ATM}\nattribute vec4 aRun; varying vec4 vR; varying vec3 vW, vN;
         void main() {
           vR = aRun; vW = position; vN = normal;
@@ -178,13 +178,19 @@ void main() {
           vec4 f = projectionMatrix * viewMatrix * vec4(position + normalize(cameraPosition - position) * min(d * 0.4, 0.05 + d * 0.022), 1.0);
           c.z = f.z / f.w * c.w; gl_Position = c;
         }`,
-      fragmentShader: /* glsl */ `${ATM}\n${LAND}\n${LIT}\nvarying vec4 vR; varying vec3 vW, vN;
+      fragmentShader: /* glsl */ `${ATM}\n${LAND}\n${LIT}\nuniform float uFoot; varying vec4 vR; varying vec3 vW, vN;
         void main() {
           float steep = smoothstep(0.30, 0.80, vR.z), d = distance(vW, cameraPosition), e = abs(vR.w);
-          // threads falling, some quicker than others
-          float a = texture2D(tNoise, vec2(vR.x * 0.21, vR.y * 0.030 - aTime * 0.20)).a, b = texture2D(tNoise, vec2(vR.x * 0.55 + 0.3, vR.y * 0.052 - aTime * 0.29)).g, c1 = texture2D(tNoise, vec2(vR.x * 0.09, vR.y * 0.016 - aTime * 0.11) + 0.6).r;
-          float th = a * 0.42 + b * 0.36 + c1 * 0.30, body = smoothstep(1.0, 0.45, e + (b - 0.5) * 0.7);
-          float white = body * smoothstep(0.36, 0.60, th + 0.10);
+          // Falling water: a main rope and two lesser ones, each finding its own way down the rock, with thin veils between.
+          // Every couple of metres a ledge breaks it, and it goes on wider and whiter below. All of it drops at six or seven metres a second.
+          float x = vR.x, run = vR.y, low = smoothstep(9.0, 0.0, vW.y - uFoot);
+          float a = texture2D(tNoise, vec2(x * 0.90, run * 0.045 - aTime * 0.30)).a, mid = texture2D(tNoise, vec2(x * 0.26 + 0.3, run * 0.018 - aTime * 0.125)).a, surge = texture2D(tNoise, vec2(x * 0.10 + 0.6, run * 0.030 - aTime * 0.19)).r;
+          float lv = run * 0.42 + 0.30 * sin(x * 1.7 + run * 0.3) + 0.2 * mid, hit = fract(sin(floor(lv) * 12.99) * 43758.5), burst = exp(-fract(lv) * 4.5) * smoothstep(0.25, 0.8, hit);
+          vec3 at = (vec3(texture2D(tNoise, vec2(0.13, run * 0.040)).r, texture2D(tNoise, vec2(0.57, run * 0.033)).r, texture2D(tNoise, vec2(0.81, run * 0.047)).r) - 0.5) * vec3(1.6, 2.6, 2.6) + vec3(0.0, 0.62, -0.58) * (0.35 + 0.65 * low);
+          vec3 wide = vec3(0.40, 0.19, 0.17) * (1.0 + 0.9 * burst + 0.7 * low), g3 = (vec3(x) - at) / wide;
+          float dens = dot(exp(-g3 * g3), vec3(1.0, 0.72, 0.60)) + 0.26 * smoothstep(1.7 + 0.5 * low, 0.3, abs(x)) * (0.5 + burst);
+          float th = a * 0.55 + mid * 0.45, fallA = smoothstep(0.06, 1.20, dens * (0.10 + 1.55 * smoothstep(0.22, 0.72, th) + 0.7 * burst) * (0.55 + 0.9 * surge)) * smoothstep(1.0, 0.8, e);
+          float wet = 0.62 * smoothstep(1.0, 0.35, e + (a - 0.5) * 0.3 + (surge - 0.5) * 0.2); // the rock round it is black with spray
           // on the flat: brown water over stones, broken by riffles
           float rf = texture2D(tNoise, vec2(vR.x * 0.30, vR.y * 0.11 - aTime * 0.10)).g * 0.6 + texture2D(tNoise, vec2(vR.x * 0.8, vR.y * 0.32 - aTime * 0.21)).a * 0.4;
           float broken = smoothstep(0.60 - 0.22 * smoothstep(0.08, 0.4, vR.z), 0.74, rf);
@@ -193,9 +199,9 @@ void main() {
           vec3 r = reflect(v, n); r.y = abs(r.y);
           vec3 beck = mix(vec3(0.045, 0.030, 0.016) * lit, skAir(normalize(r)) * 0.8, fr) + aSunCol * skSunAt(vW) * pow(max(dot(r, aSunDir), 0.0), 60.0) * 0.8;
           vec3 foam = vec3(0.82, 0.88, 0.90) * lit * 1.12;
-          vec3 col = mix(mix(beck, foam, broken * 0.75), foam * (0.60 + 0.55 * th), steep);
-          float alpha = mix(smoothstep(1.0, 0.72, e + (rf - 0.5) * 0.35) * 0.86, max(white, body * 0.34), steep);
-          alpha = mix(alpha, smoothstep(1.0, 0.5, e) * mix(0.35, 0.80, steep), smoothstep(90.0, 260.0, d));
+          vec3 col = mix(mix(beck, foam, broken * 0.75), mix(foam * vec3(0.52, 0.58, 0.62), foam * 1.08, smoothstep(0.15, 0.85, fallA) * (0.55 + 0.65 * th)) * mix(0.10, 1.0, smoothstep(0.0, 0.22, fallA)), steep);
+          float alpha = mix(smoothstep(1.0, 0.72, e + (rf - 0.5) * 0.35) * 0.86, max(fallA * 0.96, wet * (1.0 - fallA)), steep);
+          alpha = mix(alpha, mix(smoothstep(1.0, 0.5, e) * 0.35, smoothstep(0.70, 0.12, e) * 0.80, steep), smoothstep(90.0, 260.0, d));
           vec4 hz = skHaze(cameraPosition, vW);
           gl_FragColor = vec4(mix(col, hz.rgb, hz.w), clamp(alpha, 0.0, 1.0));
           #include <tonemapping_fragment>

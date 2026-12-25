@@ -21,6 +21,8 @@ export interface Ending {
   /** Text that can be sent to a friend. */
   share?: string;
 }
+/** On while a game is part of somebody's day in the week: then the way on is the day, and once is enough. */
+export const day = { on: false };
 export type Choice = 'again' | 'next' | 'leave';
 
 /** The shells for a score out of 100 in one of the games that has three of its own, and what the next would take. */
@@ -90,7 +92,7 @@ export class Finish {
     this.padB = b;
     // In a string of games it is not for this card to say what comes next.
     if (even.on) this.asked = this.asked === 'leave' ? 'leave' : null;
-    else if (ready && !this.asked) this.asked = on && ending.next ? 'next' : yes ? 'again' : null;
+    else if (ready && !this.asked) this.asked = day.on ? (yes ? 'leave' : on ? 'again' : null) : on && ending.next ? 'next' : yes ? 'again' : null;
     const { asked } = this;
     this.asked = null;
     return asked;
@@ -99,7 +101,7 @@ export class Finish {
   private draw(e: Ending, device: Device): void {
     const key = (k: string, p: string) => (device === 'keyboard' ? `<kbd>${k}</kbd>` : device === 'gamepad' && p ? `<kbd>${p}</kbd>` : '');
     this.root.innerHTML = `<h2>${plain(e.title)}</h2>${e.shells === undefined ? '' : shellRow(e.shells)}<p class="f-result">${plain(e.result)}</p>${e.best ? `<p class="f-best">${plain(e.best)}</p>` : ''}${e.hint ? `<p class="f-hint">${plain(e.hint)}</p>` : ''}
-      ${even.on ? '' : `<div class="f-row"><button class="main" data-ask="again">${key('E', 'X')}${plain(e.again ?? 'Again')}</button>${e.next ? `<button data-ask="next">${key('Q', 'Y')}${plain(e.next)}</button>` : ''}${e.share ? `<button data-ask="share">${key('C', '')}Share</button>` : ''}<button data-ask="leave">${key('X', 'B')}Leave</button></div>`}`;
+      ${even.on ? '' : day.on ? `<div class="f-row"><button class="main" data-ask="leave">${key('E', 'X')}On with the day</button><button data-ask="again">${key('Q', 'Y')}${plain(e.again ?? 'Again')}</button></div>` : `<div class="f-row"><button class="main" data-ask="again">${key('E', 'X')}${plain(e.again ?? 'Again')}</button>${e.next ? `<button data-ask="next">${key('Q', 'Y')}${plain(e.next)}</button>` : ''}${e.share ? `<button data-ask="share">${key('C', '')}Share</button>` : ''}<button data-ask="leave">${key('X', 'B')}Leave</button></div>`}`;
   }
 
   private async send(button: HTMLElement): Promise<void> {

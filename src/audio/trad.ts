@@ -1,5 +1,5 @@
 /*
- * The session: twenty-nine old tunes, and four new ones, written as musicians write them down and played as they play them,
+ * The session: thirty-three old tunes, and four new ones, written as musicians write them down and played as they play them,
  * which is not the same thing. Everybody has the tune at once, each with their own cuts and rolls, and nobody plays it
  * straight.
  *
@@ -10,7 +10,7 @@
 import type { Rng } from '../core/rng';
 import type { Instrument, Note, Piece } from './score';
 
-export type Kind = 'air' | 'jig' | 'reel' | 'hornpipe' | 'polka' | 'row';
+export type Kind = 'air' | 'jig' | 'reel' | 'hornpipe' | 'polka' | 'highland' | 'barndance' | 'row';
 
 interface Tune {
   name: string;
@@ -19,10 +19,12 @@ interface Tune {
   sharps: string;
   /** Where it comes to rest. */
   home: Chord;
-  /** Bars, with `|` between. Capital C to B are the octave from middle C, small letters the one above, ' another. A number is a length, / is half of it, and = _ ^ are natural, flat and sharp. */
+  /** Bars, with `|` between. Capital C to B are the octave from middle C, small letters the one above, ' another, and a comma one below. A number is a length, / is half of it, and = _ ^ are natural, flat and sharp. */
   parts: { bars: string; chords: string; twice: boolean }[];
   /** A few notes before the first bar. */
   pickup?: string;
+  /** A fiddle has it, and in an air nobody else does. */
+  fiddle?: true;
   /** Only heard in its season, and then only when asked for by name. */
   kept?: true;
 }
@@ -272,6 +274,36 @@ export const TUNES: readonly Tune[] = [
       { twice: false, chords: 'D D D/A D/A D D G D', bars: 'd2dd2d|AFDDFA|d2deee|f3/e/dcBA|d2dd2d|AFDFGA|B2BB2B|d6' },
     ],
   },
+  // ---- The fiddle's own, as they have it in Donegal ----
+  {
+    name: 'Moneymusk', kind: 'highland', sharps: 'F', home: 'G', pickup: 'e', fiddle: true,
+    parts: [
+      { twice: true, chords: 'G/C G/Am G D/G', bars: 'd/G3/B3/G/d3/G/c3/e/|d/G3/B3/G/(3ABAce|d/G3/B3/G/(3Bcdd3/g/|e3/c/A3/d/B/G3/Ge' },
+      { twice: true, chords: 'G G/D C/G D/G', bars: 'g2d3/g/B3/g/d3/f/|g3/d/c3/g/B3/g/A3/f/|g3/d/e3/g/d3/g/B3/g/|e3/c/A3/d/B/G3/Gf' },
+    ],
+  },
+  {
+    name: 'Green Grow the Rushes O', kind: 'highland', sharps: 'F', home: 'G', fiddle: true,
+    parts: [
+      { twice: true, chords: 'G Am C/G D/G', bars: 'G3/G/G3/A/B3/G/G2|A3/B/c3/d/e3/A/A3/B/|c2e3/c/B2d3/B/|A3/c/B3/A/G3/E/D2' },
+      { twice: true, chords: 'G Am/D G D/G', bars: 'g3/f/g3/a/g3/e/d2|e/a3/a3/b/a3/g/e3/f/|g3/f/g3/a/g3/e/d3/B/|A3/c/B3/A/G3/E/D2' },
+    ],
+  },
+  {
+    name: 'The Keel Row', kind: 'barndance', sharps: 'F', home: 'G', pickup: 'dc', fiddle: true,
+    parts: [
+      { twice: true, chords: 'G/C G/D G/C D/G', bars: 'B2GBc2Ac|B2GBAFD2|B2GBc2Ac|BGAFG2dc' },
+      { twice: true, chords: 'G/C G/D G/C D/G', bars: 'Bddge2dc|BAGBAFD2|Bddge2dc|BGAFG2dc' },
+    ],
+  },
+  {
+    name: "Niel Gow's Lament for the Death of His Second Wife", kind: 'air', sharps: 'FC', home: 'D', pickup: 'D/B,/', fiddle: true,
+    parts: [
+      { twice: true, chords: 'D/Bm A/G D/A Bm/G D/Bm A/G D/G A/D', bars: 'A,3/B,/DD3/E/D|EFAB2d|A3/F/DE3/D/E|FDB,B,2D/B,/|A,3/B,/DD3/E/D|EFAd2c/B/|A3/F/DB,2A,|B,/D3/DD2D/B,/' },
+      { twice: false, chords: 'D/A G/D A/Bm Bm/G D/A G/D A/Bm A/D', bars: 'd3/f/decA|B/A/B/c/dB/A/G/F/E/D/|E3/D/EF3/E/D|FDB,B,2(3A/B/c/|d3/f/decA|B/A/B/c/dB/A/G/F/E/D/|E3/D/EFDB,|A,/D3/DD2(3A/B/c/' },
+      { twice: false, chords: 'D/A G/D D/Bm Em/A D/Bm A/G D/G A/D', bars: 'd3/f/decA|B/A/B/c/dB/A/G/F/E/D/|F/D/A/F/d/A/B/A/G/F/E/D/|FEEE2D/B,/|A,B,DD3/E/D|EFAd2c/B/|A3/F/DB,2A,|B,D3/D/D3' },
+    ],
+  },
 ];
 
 interface Step { at: number; midi: number; length: number }
@@ -280,11 +312,11 @@ interface Step { at: number; midi: number; length: number }
 export function read(text: string, sharps: string): Step[] {
   const out: Step[] = [];
   let at = 0, inThree = 0;
-  for (const m of text.matchAll(/\(3|([=_^]?)([A-Ga-gz])('?)(\d*)(\/?)/g)) {
+  for (const m of text.matchAll(/\(3|([=_^]?)([A-Ga-gz])([',]?)(\d*)(\/?)/g)) {
     if (m[0] === '(3') { inThree = 3; continue; }
     const letter = m[2]!, sign = m[1], upper = letter.toUpperCase();
     const length = Number(m[4] || 1) * (m[5] ? 0.5 : 1) * (inThree-- > 0 ? 2 / 3 : 1);
-    if (letter !== 'z') out.push({ at, length, midi: { C: 60, D: 62, E: 64, F: 65, G: 67, A: 69, B: 71 }[upper]! + (sign ? { '=': 0, _: -1, '^': 1 }[sign]! : sharps.includes(upper) ? 1 : 0) + (letter === upper ? 0 : 12) + (m[3] ? 12 : 0) });
+    if (letter !== 'z') out.push({ at, length, midi: { C: 60, D: 62, E: 64, F: 65, G: 67, A: 69, B: 71 }[upper]! + (sign ? { '=': 0, _: -1, '^': 1 }[sign]! : sharps.includes(upper) ? 1 : 0) + (letter === upper ? 0 : 12) + (m[3] === ',' ? -12 : m[3] ? 12 : 0) });
     at += length;
   }
   return out;
@@ -293,6 +325,8 @@ export function read(text: string, sharps: string): Step[] {
 /** Units in a bar, units in a beat, and units a minute at an easy pace. */
 export const TIME: Record<Kind, { bar: number; beat: number; pace: number }> = {
   air: { bar: 6, beat: 2, pace: 132 }, jig: { bar: 6, beat: 3, pace: 324 }, reel: { bar: 8, beat: 4, pace: 376 }, hornpipe: { bar: 8, beat: 2, pace: 296 }, polka: { bar: 8, beat: 4, pace: 500 },
+  // Danced on the spot, so neither is in any hurry.
+  highland: { bar: 8, beat: 2, pace: 268 }, barndance: { bar: 8, beat: 2, pace: 290 },
   // A pull every 1.9 seconds.
   row: { bar: 6, beat: 3, pace: 189 },
 };
@@ -303,6 +337,9 @@ export function lilt(kind: Kind, u: number) {
   const place = (n: number) => {
     if (kind === 'jig') { const g = Math.floor(n / 3) * 3; return g + [0, 1.17, 1.96][n - g]!; }
     if (kind === 'reel') return n + (n % 2 ? 0.1 : 0);
+    // The long and the short of a highland are written down. This is only the bow leaning on them.
+    if (kind === 'highland') return n + (n % 2 ? 0.12 : 0);
+    if (kind === 'barndance') return n + (n % 2 ? 0.3 : 0);
     if (kind === 'hornpipe') return n + (n % 2 ? 0.27 : 0);
     return n;
   };
@@ -380,6 +417,14 @@ const GROOVES: Record<Kind, readonly (readonly Hit[])[]> = {
   hornpipe: [
     [[0, 1, 0.78], [2, 2, 0.5], [3, 2, 0.26], [4, 1, 0.54], [6, 2, 0.52], [7, 2, 0.28]],
     [[0, 1, 0.78], [1, 2, 0.24], [2, 2, 0.5], [4, 1, 0.54], [5, 2, 0.26], [6, 1, 0.42]],
+  ],
+  highland: [
+    [[0, 1, 0.8], [2, 2, 0.42], [3.5, 2, 0.24], [4, 1, 0.6], [6, 2, 0.46], [7.5, 2, 0.26]],
+    [[0, 1, 0.8], [1.5, 2, 0.24], [2, 1, 0.44], [4, 1, 0.6], [5.5, 2, 0.26], [6, 2, 0.5]],
+  ],
+  barndance: [
+    [[0, 1, 0.78], [2, 2, 0.46], [3, 2, 0.24], [4, 1, 0.56], [5, 1, 0.4], [6, 1, 0.5]],
+    [[0, 1, 0.78], [1, 2, 0.24], [2, 2, 0.46], [4, 1, 0.56], [6, 2, 0.5], [7, 2, 0.26]],
   ],
   polka: [
     [[0, 1, 0.72], [2, 2, 0.5], [3, 2, 0.22], [4, 1, 0.6], [6, 2, 0.54], [7, 2, 0.24]],
@@ -466,7 +511,7 @@ export function playSet(tunes: readonly Tune[], plan: SetPlan, rng: Rng): Piece 
       } else if (long && !air && part === 'fiddle' && s.length < 3.5) {
         // Or the bow shivers instead.
         sing(m, at, length * 0.5, f, { join }); sing(m, at + length * 0.5, length * 0.24, f * 0.8); sing(m, at + length * 0.75, length * 0.25, f * 0.88);
-      } else if (kind !== 'air' && kind !== 'polka' && s.length === 2 && strong && (part === 'fiddle' || part === 'pipes') && rng() < 0.3) {
+      } else if (kind !== 'air' && kind !== 'polka' && s.length === 2 && strong && (part === 'fiddle' || part === 'pipes') && rng() < (kind === 'highland' && part === 'fiddle' ? 0.55 : 0.3)) {
         for (let k = 0; k < 3; k++) sing(m, at + (length * k) / 3, length / 3, f * (k ? 0.82 : 1), { join: !k && join });
       } else if (same || (strong && s.length >= (air ? 2 : 1) && rng() < (air ? 0.3 : 0.26))) {
         // A cut, which is how you say the same note twice without stopping.
@@ -591,16 +636,20 @@ export function playSet(tunes: readonly Tune[], plan: SetPlan, rng: Rng): Piece 
     const [bass, ...tones] = CHORDS[last.home];
     const bars = last.parts[last.parts.length - 1]!.bars.split('|');
     const end = read(bars[bars.length - 1]!, last.sharps);
-    const rest = end[0]!.midi === end[end.length - 1]!.midi || kind === 'polka' || end[0]!.length >= 3 ? end[0]! : end[Math.min(1, end.length - 1)]!;
+    // These two run down to the last note in the middle of the bar.
+    const run = kind === 'highland' || kind === 'barndance' ? end.findIndex((s) => s.at >= 4 && s.length >= 1 && (s.midi - bass) % 12 === 0) : -1;
+    const rest = run > 0 ? end[run]! : end[0]!.midi === end[end.length - 1]!.midi || kind === 'polka' || end[0]!.length >= 3 ? end[0]! : end[Math.min(1, end.length - 1)]!;
     const long = 1.5 * second;
     for (const part of band.melody) {
-      if (rest !== end[0]) put(part, end[0]!.midi + (OCTAVE[part] ?? 0), landing, rest.at, (VOICE[part] ?? 0.8) * 0.9, { line: part !== 'harp' });
+      if (run > 1) say(part, { steps: end.slice(0, run), start: landing, stretch: 1, sharps: last.sharps, force: 0.95 });
+      else if (rest !== end[0]) put(part, end[0]!.midi + (OCTAVE[part] ?? 0), landing, rest.at, (VOICE[part] ?? 0.8) * 0.9, { line: part !== 'harp' });
       put(part, rest.midi + (OCTAVE[part] ?? 0), landing + lilt(kind, rest.at), long, (VOICE[part] ?? 0.8) * 0.9, { line: part !== 'harp' });
     }
-    put(band.strings ? 'bouzouki' : 'harp', bass, landing, long * 1.5, 0.6);
-    tones.forEach((n, i) => { if (band.strings || band.harp) put(band.strings ? 'bouzouki' : 'harp', n, landing + (0.02 + i * 0.025) * second, long * 1.5, 0.42); });
-    if (band.drum && !air) { put('bodhran', 1, landing, 1, 0.8); }
-    now = Math.max(now, landing + long);
+    const down = run > 0 ? landing + 4 : landing;
+    put(band.strings ? 'bouzouki' : 'harp', bass, down, long * 1.5, 0.6);
+    tones.forEach((n, i) => { if (band.strings || band.harp) put(band.strings ? 'bouzouki' : 'harp', n, down + (0.02 + i * 0.025) * second, long * 1.5, 0.42); });
+    if (band.drum && !air) { put('bodhran', 1, down, 1, 0.8); }
+    now = Math.max(now, down + long);
   }
   // One finger at a time: a note stops where the next begins.
   const ends = new Map<Instrument, Note>();

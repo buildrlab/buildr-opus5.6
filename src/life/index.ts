@@ -142,6 +142,8 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
   let aloft = 0;
   const offSplash = ctx.events.on('player:splash', (e) => splash(e.position, 18, 2.6, tide));
 
+  const offTravel = ctx.events.on('world:travel', ({ to }) => people.travel(to === 'mainland'));
+
   const offPot = ctx.events.on('boat:pot', (e) => {
     keeper.hauled(e.position);
     mind.hauled(e.position);
@@ -263,6 +265,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
       riding = false;
       setDown(p, yaw);
     },
+    folk: (look, keep) => shop.make(look, keep),
     session: (spot, on) => session.set(spot, on),
     racers,
     people,
@@ -326,7 +329,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
       keeper.sight.copy(roam.sight);
       keeper.sightFar = roam.sightFar;
       keeper.lens.copy(ctx.camera.position);
-      keeper.listening = people.facing(keeper.voice);
+      keeper.listening = people.facing(keeper.voice, people.voice);
       keeper.holding = toy.state === 'hand' || toy.tossed >= 0;
       keeper.charge = toy.charge;
       keeper.toss = toy.tossed;
@@ -423,6 +426,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
     dispose() {
       offSplash();
       offPot();
+      offTravel();
       mind.dispose();
       dogModel.dispose();
       keeper.dispose();

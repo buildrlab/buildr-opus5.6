@@ -1,9 +1,12 @@
 /** The eight who come over once lamps are lit: what each of them looks like and wears. */
 import * as THREE from 'three';
 import type { PersonId } from '../../story/people';
-import { smooth } from '../rig';
+import { lerp, smooth } from '../rig';
 import { bake, type FolkLook } from '../player/folk';
 import type { HairLook } from '../player/hair';
+import type { Skull } from '../player/head';
+import { CROWN, Scalp } from '../player/scalp';
+import * as wear from '../player/wardrobe';
 
 type Keep = <T extends { dispose(): void }>(t: T) => T;
 
@@ -95,65 +98,108 @@ const ball = (keep: Keep, m: THREE.Material, at: [number, number, number], size:
   return o;
 };
 
-/** A square of cotton over the head, knotted under the chin. */
-const headscarf = (colour: number, spot: number) => (keep: Keep) => {
-  const g = new THREE.Group();
-  const shell = keep(new THREE.SphereGeometry(1, 48, 28));
-  const p = shell.attributes.position;
-  const c = new Float32Array(p.count * 3);
-  const a = new THREE.Color(colour);
-  const b = new THREE.Color(spot);
-  const v = new THREE.Vector3();
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i);
-    // The front edge runs from the hairline down past the cheeks: whatever is ahead of it is drawn back to it.
-    const edge = 0.36 + 0.34 * smooth(0.9, 0.2, v.y) - 0.3 * smooth(-0.1, -0.8, v.y);
-    const z = Math.min(v.z, edge);
-    const slim = v.y < 0 ? 1 - 0.32 * v.y * v.y : 1;
-    const fold = 1 + 0.018 * Math.sin(v.y * 16 + v.x * 5) * smooth(0.3, -0.6, v.y);
-    p.setXYZ(
-      i,
-      v.x * 0.127 * slim * fold,
-      0.02 + v.y * (v.y > 0 ? 0.13 - 0.016 * smooth(0, 0.5, v.z) : 0.144),
-      -0.03 + z * 0.136 * fold - (z < 0 ? 0.012 * smooth(0, -1, v.y) : 0),
+/** A square of cotton folded in two, close over the hair, drawn along the jaw and knotted under the chin. */
+const headscarf =
+  (colour: number, edge: number) =>
+  (keep: Keep, skull: Skull): THREE.Object3D => {
+    const g = new THREE.Group();
+    const scalp = new Scalp(skull);
+    const [ROUND, BACK] = [72, 26];
+    const base = new THREE.Color(colour);
+    const line = new THREE.Color(edge);
+    const col = new THREE.Color();
+    // Under the chin, in the body's own space as the scalp is.
+    const knot = new THREE.Vector3(0, 1.575 + skull.chin * 0.97 - 0.006, 0.034 + 0.05);
+    const d = new THREE.Vector3();
+    const p = new THREE.Vector3();
+    // The edge round the face, from the top of the head to the knot, for the left side.
+    const w = (y: number) => skull.halfWidth(y);
+    const edgeLine = new THREE.CatmullRomCurve3(
+      [
+        [0, 0.116, 0.004],
+        [0.05, 0.1, 0.008],
+        [0.083, 0.05, 0.012],
+        [w(0) + 0.008, 0, 0.012],
+        [w(-0.04) + 0.0065, -0.045, 0.014],
+        [w(-0.08) + 0.004, skull.rim(1.1) - 0.004, 0.024],
+        [0.024, skull.rim(0.4) - 0.006, 0.044],
+        [0.004, knot.y - 1.575, 0.05],
+      ].map(([x, y, z]) => new THREE.Vector3(x, y + 1.575, z + 0.034)),
+      false,
+      'centripetal',
     );
-    const dot = Math.sin(v.x * 26) * Math.sin(v.y * 26 + 1) * Math.sin(v.z * 26) > 0.42 ? 1 : 0;
-    (dot ? b : a).toArray(c, i * 3);
-  }
-  shell.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  // What was drawn back lies flat over the face opening: leave it out.
-  const index = shell.index!.array;
-  const keepers: number[] = [];
-  const src = new THREE.SphereGeometry(1, 48, 28).attributes.position;
-  for (let i = 0; i < index.length; i += 3) {
-    let open = 0;
-    for (let k = 0; k < 3; k++) {
-      v.fromBufferAttribute(src, index[i + k]);
-      if (v.z > 0.36 + 0.34 * smooth(0.9, 0.2, v.y) - 0.3 * smooth(-0.1, -0.8, v.y)) open++;
+    const e = new THREE.Vector3();
+    const sheet = (off: number, inside: boolean) => {
+      const pos: number[] = [];
+      const color: number[] = [];
+      const index: number[] = [];
+      for (let j = 0; j <= BACK; j++)
+        for (let i = 0; i <= ROUND; i++) {
+          const t = j / BACK;
+          const u = (i / ROUND) * 2 - 1;
+          // Round the face from one side of the chin over the head to the other, and from its edge to the back.
+          const a = u * lerp(2.5, Math.PI, smooth(0.1, 0.5, t));
+          const top = Math.cos(a);
+          const b = lerp(0.1, -1.56, t ** 0.9);
+          d.set(Math.sin(a) * Math.cos(b), top * Math.cos(b), Math.sin(b)).normalize();
+          // Loose behind, where the hair is pinned up under it, and with creases that run to the knot.
+          const under = smooth(-0.25, -0.75, d.y);
+          const crease =
+            (0.0016 * Math.sin(a * 7 + 5 * t + 2 * Math.sin(a * 3)) + 0.0012 * Math.sin(a * 13 - 9 * t)) *
+            smooth(1, -0.2, top) *
+            smooth(0, 0.2, t);
+          const slack = 0.013 + 0.012 * smooth(0.1, 0.7, t) * (1 - under) + crease;
+          p.copy(d)
+            .multiplyScalar(scalp.reach(d) + slack)
+            .add(CROWN);
+          p.y = Math.max(p.y, 1.468 + 0.01 * t);
+          edgeLine.getPoint(Math.abs(u), e);
+          if (u < 0) e.x = -e.x;
+          p.lerp(e, 1 - smooth(0, 0.34, t));
+          p.addScaledVector(d, -off);
+          pos.push(p.x, p.y - 1.575, p.z - 0.034);
+          col.copy(t > 0.045 && t < 0.085 ? line : base).multiplyScalar(inside ? 0.4 : 0.93 + 30 * crease);
+          color.push(col.r, col.g, col.b);
+          if (i && j) {
+            const k = j * (ROUND + 1) + i;
+            const o = k - ROUND - 1;
+            if (inside) index.push(o - 1, o, k - 1, o, k, k - 1);
+            else index.push(o - 1, k - 1, o, o, k - 1, k);
+          }
+        }
+      const s = keep(new THREE.BufferGeometry());
+      s.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      s.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+      s.setIndex(index);
+      s.computeVertexNormals();
+      return s;
+    };
+    const m = keep(new THREE.MeshStandardMaterial({ color: colour }));
+    g.add(new THREE.Mesh(sheet(0, false), m), new THREE.Mesh(sheet(0.0022, true), m));
+    const [y, z] = [knot.y - 1.575, knot.z - 0.034];
+    g.add(ball(keep, m, [0, y - 0.002, z + 0.004], [0.0125, 0.0105, 0.011]));
+    // The two ends, flat and pointed.
+    for (const s of [1, -1]) {
+      const tail = keep(new THREE.PlaneGeometry(1, 1, 5, 9));
+      const q = tail.attributes.position;
+      for (let i = 0; i < q.count; i++) {
+        const t = 0.5 - q.getY(i);
+        const w = (0.011 + 0.024 * Math.sin(Math.min(1, t * 1.5) * Math.PI * 0.75)) * (1 - smooth(0.7, 1, t) * 0.75);
+        const x = q.getX(i) * w;
+        q.setXYZ(i, x + s * (0.006 + 0.03 * t), -0.062 * t, 0.006 + 0.004 * Math.sin(x * 420 + s) + 0.009 * Math.sin(t * 2.6));
+      }
+      tail.computeVertexNormals();
+      const back = keep(tail.clone());
+      back.setIndex([...tail.index!.array].reverse());
+      back.computeVertexNormals();
+      for (const f of [tail, back]) {
+        const o = new THREE.Mesh(f, m);
+        o.position.set(0, y - 0.004, z + 0.006);
+        g.add(o);
+      }
     }
-    if (open < 3) keepers.push(index[i], index[i + 1], index[i + 2]);
-  }
-  shell.setIndex(keepers);
-  shell.computeVertexNormals();
-  const m = keep(new THREE.MeshStandardMaterial({ color: colour }));
-  g.add(new THREE.Mesh(shell, m));
-  // Its inside, seen past the cheek.
-  const lining = keep(shell.clone());
-  lining.setIndex(keepers.slice().reverse());
-  const dim = lining.attributes.color;
-  for (let i = 0; i < dim.count; i++) a.toArray(dim.array, i * 3);
-  for (let i = 0; i < dim.array.length; i++) dim.array[i] *= 0.4;
-  lining.computeVertexNormals();
-  lining.scale(0.985, 0.985, 0.985);
-  g.add(new THREE.Mesh(lining, m));
-  g.add(ball(keep, m, [0, -0.118, 0.05], [0.017, 0.013, 0.013]));
-  for (const s of [1, -1]) {
-    const tail = ball(keep, m, [0.018 * s, -0.142, 0.058], [0.012, 0.03, 0.006]);
-    tail.rotation.z = 0.5 * s;
-    g.add(tail);
-  }
-  return g;
-};
+    return g;
+  };
 
 export const woolHat = (colour: number, band: number) => (keep: Keep) => {
   const g = new THREE.Group();
@@ -168,7 +214,7 @@ export const woolHat = (colour: number, band: number) => (keep: Keep) => {
     v.fromBufferAttribute(p, i);
     const rib = 1 + 0.02 * Math.cos(Math.atan2(v.x, v.z) * 26);
     const cuff = v.y < 0.24 ? 1.045 - 0.06 * smooth(0.14, 0, v.y) : 1;
-    p.setXYZ(i, v.x * 0.119 * rib * cuff, 0.044 + v.y * 0.108, -0.022 + v.z * 0.127 * rib * cuff);
+    p.setXYZ(i, v.x * 0.1035 * rib * cuff, 0.036 + v.y * 0.108, -0.034 + v.z * 0.122 * rib * cuff);
     const star = v.y > 0.36 && v.y < 0.56 && Math.sin(Math.atan2(v.x, v.z) * 12) > 0 !== v.y > 0.46;
     out.copy(v.y < 0.24 || star ? b : a).multiplyScalar(0.9 + 4 * (rib - 1));
     out.toArray(c, i * 3);
@@ -177,10 +223,10 @@ export const woolHat = (colour: number, band: number) => (keep: Keep) => {
   shell.computeVertexNormals();
   const m = keep(new THREE.MeshStandardMaterial({ color: band }));
   const hat = new THREE.Group();
-  hat.add(new THREE.Mesh(shell, m), ball(keep, m, [0, 0.166, -0.024], [0.027, 0.025, 0.027]));
+  hat.add(new THREE.Mesh(shell, m), ball(keep, m, [0, 0.156, -0.036], [0.022, 0.021, 0.022]));
   // Its inside, seen from below when the head goes back.
   const lining = keep(new THREE.SphereGeometry(1, 40, 10, 0, Math.PI * 2, 0, Math.PI * 0.5));
-  lining.scale(0.1185, 0.106, 0.1265).translate(0, 0.0445, -0.022);
+  lining.scale(0.103, 0.106, 0.1215).translate(0, 0.0365, -0.034);
   lining.setIndex([...lining.index!.array].reverse());
   lining.computeVertexNormals();
   hat.add(new THREE.Mesh(lining, keep(new THREE.MeshStandardMaterial({ color: a.clone().multiplyScalar(0.35) }))));
@@ -211,9 +257,9 @@ const glasses = (keep: Keep) => {
 /** A carpenter's pencil, where she will look for it last. */
 const pencil = (keep: Keep) => {
   const m = keep(new THREE.MeshStandardMaterial({ color: 0xc8452a }));
-  const o = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.0038, 0.0038, 0.13, 6)), m);
-  o.position.set(-0.106, 0.028, 0.006);
-  o.rotation.set(1.35, 0, 0.12);
+  const o = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.0035, 0.0035, 0.115, 6)), m);
+  o.position.set(-0.088, 0.026, -0.03);
+  o.rotation.set(1.42, 0, 0.1);
   return o;
 };
 
@@ -232,129 +278,303 @@ export const LOOKS: Record<PersonId, FolkLook> = {
     scale: 0.93,
     girth: 1.14,
     woman: true,
-    face: { skin: 0xebcfbf, brow: 0xaaa39a, iris: 0x4c7391 },
-    hair: hair(0x8f8b86, 0xb5b1aa, 0xdedad3, 0.1, { capped: true }),
-    head: headscarf(0x9c2f3a, 0xf0e4cf),
-    body: 0x24365a,
-    sleeve: 0x24365a,
-    collar: 0x1d2c4a,
+    face: {
+      skin: 0xe2b9a2,
+      brow: 0xa39b92,
+      iris: 0x5a7f9c,
+      ruddy: 0.4,
+      bushy: 0.5,
+      bones: { age: 0.95, full: 0.15, jaw: 0.96, long: 0.97, lips: 0.7, hood: 0.7, nose: { long: 1.02, wide: 1.02, hump: 0.4 } },
+    },
+    hair: hair(0x8f8b86, 0xb5b1aa, 0xdedad3, 0.1, { capped: true, style: 'swept' }),
+    head: headscarf(0x7c3038, 0xcdbf9f),
+    body: 0xcfc8b8,
+    sleeve: 0xcfc8b8,
+    collar: 0xcfc8b8,
     trousers: 0x4b3d35,
-    socks: 0x4b3d35,
+    socks: 0x6b5a4c,
     boots: 0x2b1a16,
-    knit: true,
-    hem: hem([{ colour: 0x5a5b57, from: 1.0, to: 0.36, wide: [0.168, 0.255], round: Math.PI, trim: 0x4a4b48 }]),
+    knit: false,
+    neck: 'none',
+    wear: [
+      wear.shirt(0xd8d2c4, 0.3),
+      wear.coat({
+        colour: 0x2b3850,
+        kind: 'knit',
+        gap: [0.004, 0.003, 0.06],
+        shut: 1.24,
+        to: 0.9,
+        bands: 0x263248,
+        buttons: { colour: 0x1a1d26, at: [1.225, 1.16, 1.095, 1.03, 0.965], across: 0 },
+      }),
+    ],
+    hem: hem([{ colour: 0x55544f, from: 1.0, to: 0.4, wide: [0.162, 0.235], round: Math.PI, trim: 0x4c4b47 }]),
   },
   packie: {
     scale: 1.03,
     girth: 1.2,
-    face: { skin: 0xe3bda6, brow: 0x8c8379, iris: 0x55708a },
-    hair: hair(0x6a645d, 0x97918a, 0xc7c2ba, 0.06, { capped: true, fringe: false, beard: 0.28 }),
+    face: {
+      skin: 0xdfb298,
+      brow: 0x8c8379,
+      iris: 0x5b7690,
+      ruddy: 0.65,
+      stubble: 0.9,
+      beard: 0x9b958c,
+      bushy: 2,
+      bones: {
+        age: 0.88,
+        man: true,
+        full: 0.05,
+        jaw: 1.06,
+        long: 1.02,
+        ridge: 1.4,
+        hood: 0.75,
+        nose: { long: 1.12, wide: 1.2, hump: 0.7 },
+      },
+    },
+    hair: hair(0x6a645d, 0x97918a, 0xc7c2ba, 0.06, { capped: true, fringe: false, back: 1 }),
     cap: 0x5d5a44,
-    body: 0xb9a26f,
-    sleeve: 0x6d5b41,
-    collar: 0x6d5b41,
+    body: 0x7b7460,
+    sleeve: 0x7b7460,
+    collar: 0x6d6753,
     trousers: 0x3b3c38,
-    boots: 0x27382c,
+    boots: 0x23302a,
     wellies: true,
     knit: true,
-    over: { kind: 'jacket', colour: 0x75613f },
-    hem: hem([
-      { colour: 0x75613f, from: 1.0, to: 0.79, wide: [0.178, 0.212], round: -(Math.PI - 0.42) },
+    stitch: 0.5,
+    neck: 'none',
+    wear: [
+      wear.trousers(0x3b3c38, 'twill', 0.3),
+      wear.wellingtons(0x23302a),
+      wear.shirt(0xc9c6bb, 0.26),
+      wear.coat({
+        colour: 0x6b5a40,
+        kind: 'tweed',
+        gap: [0.055, 0.03, 0.075],
+        shut: 1.06,
+        to: 0.8,
+        thick: 0.014,
+        lapels: { wide: 0.05 },
+        pockets: [{ x: 0.108, y: 0.955, wide: 0.11, deep: 0.04 }],
+      }),
       // Tied shut with twine.
-      { colour: 0xc9a864, from: 1.062, to: 1.048, wide: [0.19, 0.19], round: Math.PI },
-    ]),
+      wear.band(0xb79a5e, 1.05, 1.058, 0.02, ['body']),
+      wear.band(0xa98d54, 1.041, 1.0475, 0.0195, ['body']),
+    ],
   },
   sorcha: {
     scale: 1.0,
     girth: 1.0,
     woman: true,
-    face: { skin: 0xeccebc, brow: 0x4a2a16, iris: 0x5b7a45 },
-    hair: hair(0x2c170d, 0x5f3820, 0x99643a, 0.55),
-    bun: true,
+    face: {
+      skin: 0xe8bfa7,
+      brow: 0x3f2413,
+      iris: 0x6b7a45,
+      ruddy: 0.45,
+      freckles: 0.35,
+      bushy: 1.15,
+      bones: { age: 0.42, full: -0.35, jaw: 1.02, long: 1, lips: 0.95, nose: { long: 1.02, wide: 0.95, hump: 0.35 } },
+    },
+    hair: hair(0x2c170d, 0x5f3820, 0x99643a, 0.55, { style: 'bun' }),
     head: pencil,
-    body: 0xd8cdb4,
-    sleeve: 0xd8cdb4,
-    collar: 0xcfc3a8,
-    trousers: 0x34506b,
+    body: 0xb9b6a8,
+    sleeve: 0xb9b6a8,
+    collar: 0xb9b6a8,
+    trousers: 0x33465a,
+    boots: 0x3a2a1e,
     knit: false,
-    over: { kind: 'bib', colour: 0x34506b },
+    neck: 'none',
+    wear: [wear.trousers(0x33465a), wear.shirt(0xbfbcae, 0.34), wear.dungarees(0x33465a)],
   },
   tadhg: {
     scale: 0.77,
     girth: 0.94,
-    face: { skin: 0xf2d5c4, brow: 0x8a4a20, iris: 0x4a86a8 },
-    hair: hair(0x6b2f10, 0xb4622a, 0xe39a52, 0.22),
-    body: 0x3f7d4e,
-    sleeve: 0x3f7d4e,
-    collar: 0x2f6640,
-    trousers: 0x4d5561,
+    face: {
+      skin: 0xf0c7b0,
+      brow: 0x8f5226,
+      iris: 0x5a8fb0,
+      ruddy: 0.4,
+      freckles: 1,
+      bushy: 0.5,
+      bones: {
+        age: 0,
+        long: 0.86,
+        jaw: 0.94,
+        full: 0.55,
+        ridge: 0,
+        eyes: 1.12,
+        chin: 0.85,
+        lips: 0.92,
+        nose: { long: 0.7, wide: 0.9, up: 1 },
+      },
+    },
+    hair: hair(0x6b2f10, 0xb4622a, 0xe39a52, 0.22, { style: 'mop' }),
+    body: 0x4a6650,
+    sleeve: 0x4a6650,
+    collar: 0x42594a,
+    trousers: 0x4d4f52,
     shorts: {},
-    socks: 0xe8dcc0,
-    boots: 0x5a3a22,
+    socks: 0xb9b4a4,
+    boots: 0x4a3020,
     knit: true,
+    stitch: 0.5,
+    wear: [
+      wear.shirt(0xd5d2c6, 0.3, 0.011),
+      wear.elbows(0x8a6a48),
+      // One up, one down.
+      wear.band(0xb9b4a4, 0.1, 0.42, 0.004, ['leg', 'sock'], false, 1),
+      wear.band(0x7d2f2c, 0.385, 0.4, 0.006, ['leg'], false, 1),
+      wear.band(0xb9b4a4, 0.13, 0.2, 0.011, ['leg', 'sock'], false, -1),
+      wear.band(0xa9a494, 0.15, 0.17, 0.016, ['leg', 'sock'], false, -1),
+    ],
   },
   grainne: {
     scale: 1.03,
     girth: 1.0,
     woman: true,
-    face: { skin: 0xdcb79e, brow: 0x1d120c, iris: 0x4b3420 },
-    hair: hair(0x0f0a08, 0x2a1c16, 0x55402f, 1.0),
-    body: 0xe07a1f,
-    sleeve: 0xe07a1f,
-    collar: 0x20242c,
-    trousers: 0x46505f,
-    shorts: { below: 0x15171c },
-    socks: 0xf0ece2,
+    face: {
+      skin: 0xe4b99e,
+      brow: 0x1d120c,
+      iris: 0x5a3f28,
+      ruddy: 0.35,
+      bushy: 1.35,
+      bones: { age: 0.2, full: 0, jaw: 1.03, long: 0.98, lips: 1.15, nose: { long: 0.95, wide: 1.02 } },
+    },
+    hair: hair(0x0f0a08, 0x2a1c16, 0x55402f, 1.0, { style: 'tail' }),
+    body: 0xc07a2c,
+    sleeve: 0xc07a2c,
+    collar: 0x23262c,
+    trousers: 0x2f3642,
+    shorts: { below: 0x1b1c20 },
+    socks: 0x2f3642,
     boots: 0x17191d,
-    gloves: 0xdfe6ea,
+    gloves: 0xc9ccc8,
     knit: false,
+    wear: [wear.band(0xd8d5cb, 0.345, 0.375, 0.004, ['leg']), wear.band(0x2f3642, 0.1, 0.345, 0.003, ['leg', 'sock'])],
   },
   colm: {
     scale: 1.05,
     girth: 1.1,
-    face: { skin: 0xe7c5b1, brow: 0x4a3a30, iris: 0x4f6a4a },
-    hair: hair(0x3a2d26, 0x6a5a4e, 0x9c8f83, 0.12, { fringe: false }),
+    face: {
+      skin: 0xe3b59d,
+      brow: 0x4a3a30,
+      iris: 0x55704e,
+      ruddy: 0.5,
+      stubble: 0.25,
+      beard: 0x4a3f38,
+      bushy: 1.5,
+      bones: { age: 0.62, man: true, full: 0.65, jaw: 1.1, long: 1, ridge: 0.8, hood: 0.35, nose: { long: 1, wide: 1.22, up: 0.3 } },
+    },
+    hair: hair(0x3a2d26, 0x6a5a4e, 0x9c8f83, 0.12, { fringe: false, back: 0.8, capped: true }),
     cap: 0x1f3d33,
-    body: 0xe6e2d6,
-    sleeve: 0x24493c,
-    collar: 0x24493c,
-    trousers: 0x2c3036,
+    body: 0xc3cad0,
+    sleeve: 0xc3cad0,
+    collar: 0xc3cad0,
+    trousers: 0x2a2f33,
     knit: false,
-    over: { kind: 'jacket', colour: 0x24493c },
-    hem: hem([{ colour: 0x24493c, from: 1.0, to: 0.8, wide: [0.172, 0.2], round: -(Math.PI - 0.38), trim: 0xc9a227 }]),
+    neck: 'none',
+    wear: [
+      wear.trousers(0x2a2f33, 'plain', 0.11),
+      wear.shirt(0xc9d0d6, 0.2),
+      wear.tie(0x23282b),
+      wear.coat({
+        colour: 0x2c4a3e,
+        kind: 'plain',
+        gap: [0.03, 0.001, 0.07],
+        shut: 1.2,
+        to: 0.81,
+        lapels: { wide: 0.05 },
+        buttons: { colour: 0xb8974a, metal: true, at: [1.18, 1.1, 1.02, 0.94], across: 0.012 },
+        pockets: [
+          { x: 0.105, y: 0.95, wide: 0.11, deep: 0.042 },
+          { x: 0.085, y: 1.235, wide: 0.075, deep: 0.03 },
+        ],
+      }),
+      // Bicycle clips.
+      wear.band(0xa7abab, 0.142, 0.152, 0.0235, ['leg', 'sock'], true),
+    ],
   },
   ingrid: {
     scale: 1.04,
     girth: 1.04,
     woman: true,
-    face: { skin: 0xf4dacb, brow: 0xb99a66, iris: 0x6b9ab8 },
-    hair: hair(0xa98a58, 0xd4ba85, 0xf3e4bd, 0.8, { capped: true }),
+    face: {
+      skin: 0xecc0a6,
+      brow: 0xa98a5c,
+      iris: 0x7aa3bd,
+      ruddy: 0.45,
+      freckles: 0.3,
+      bones: { age: 0.52, full: -0.2, jaw: 1, long: 1.04, ridge: 0.6, lips: 0.85, hood: 0.3, nose: { long: 1.08, wide: 0.9, up: 0.3 } },
+    },
+    hair: hair(0xa98a58, 0xd4ba85, 0xf3e4bd, 0.8, { capped: true, style: 'plait' }),
     head: woolHat(0x24476b, 0xe9e2d0),
-    body: 0x2d4b66,
-    sleeve: 0xe2b21c,
-    collar: 0xe2b21c,
-    trousers: 0x6a6550,
+    body: 0x3f566a,
+    sleeve: 0x3f566a,
+    collar: 0x3f566a,
+    trousers: 0x5d5a48,
+    boots: 0x4a3524,
     knit: true,
-    over: { kind: 'jacket', colour: 0xe2b21c },
-    hem: hem([{ colour: 0xe2b21c, from: 1.0, to: 0.77, wide: [0.18, 0.212], round: -(Math.PI - 0.3) }]),
+    stitch: 0.5,
+    neck: 'roll',
+    wear: [
+      wear.trousers(0x5d5a48),
+      wear.patchPockets(0x5d5a48, [
+        [0.9, 0.66],
+        [-0.9, 0.66],
+        [0.9, 0.5],
+        [-0.9, 0.5],
+      ]),
+      wear.coat({
+        colour: 0xc99a1e,
+        kind: 'oilskin',
+        gap: [0.05, 0.035, 0.07],
+        shut: 1.1,
+        to: 0.8,
+        thick: 0.015,
+        pockets: [
+          { x: 0.11, y: 0.93, wide: 0.11, deep: 0.1 },
+          { x: 0.105, y: 1.24, wide: 0.08, deep: 0.03 },
+        ],
+      }),
+      wear.collar({
+        colour: 0xc99a1e,
+        kind: 'oilskin',
+        open: 0.75,
+        round: 0.078,
+        tall: 0.036,
+        fall: 0.05,
+        point: 0.012,
+        out: 0.02,
+        thick: 0.004,
+      }),
+    ],
   },
   delia: {
     scale: 0.92,
     girth: 1.26,
     woman: true,
-    face: { skin: 0xefd6c9, brow: 0xc9c2ba, iris: 0x6a7f94 },
-    hair: hair(0xb5b0aa, 0xd9d5cf, 0xf4f1ec, 0.12),
-    bun: true,
+    face: {
+      skin: 0xe8bfab,
+      brow: 0xb9b1a8,
+      iris: 0x7288a0,
+      ruddy: 0.45,
+      bushy: 0.4,
+      rouge: 0.25,
+      bones: { age: 0.9, full: 0.95, jaw: 1.04, long: 0.95, lips: 0.8, hood: 0.4, nose: { long: 0.95, wide: 1.1, up: 0.4 } },
+    },
+    hair: hair(0xb5b0aa, 0xd9d5cf, 0xf4f1ec, 0.12, { style: 'bun', back: 0.25 }),
     head: glasses,
-    body: 0x6b3f63,
-    sleeve: 0x6b3f63,
-    collar: 0xe9ddc8,
+    body: 0x54415a,
+    sleeve: 0x54415a,
+    collar: 0x54415a,
     trousers: 0x7a5a48,
     socks: 0x7a5a48,
     knit: false,
+    neck: 'none',
+    wear: [wear.shirt(0xd9d2c4, 0.22), wear.panel(0xd8d0bd, 1.29, 1.02, (y) => 0.112 - Math.max(0, y - 1.1) * 0.12, 0.006)],
     hem: hem([
-      { colour: 0x6b3f63, from: 1.0, to: 0.36, wide: [0.18, 0.27], round: Math.PI },
-      { colour: 0xf1ead9, from: 1.02, to: 0.46, wide: [0.196, 0.272], round: 1.15, trim: 0xb8493f },
+      { colour: 0x54415a, from: 1.0, to: 0.4, wide: [0.168, 0.25], round: Math.PI },
+      { colour: 0xd8d0bd, from: 1.03, to: 0.48, wide: [0.172, 0.253], round: 1.15, trim: 0xa3564c },
     ]),
   },
 };

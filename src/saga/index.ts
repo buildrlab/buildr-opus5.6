@@ -1,0 +1,730 @@
+import { day as inTheDay } from '../pastime/finish';
+import * as THREE from 'three';
+import type { CameraRig } from '../core/camera';
+import type { ColliderIndex } from '../core/colliders';
+import type { Input } from '../core/input';
+import { clamp, smooth } from '../core/math';
+import { tween, type Scene } from '../core/script';
+import type { Ctx, GameState, Life, StoryLine, World } from '../core/types';
+import type { Game } from '../game/game';
+import { people, type PersonId } from '../story/people';
+import type { Ui } from '../ui/ui';
+import { answers } from './answers';
+import './saga.css';
+import type { Chapter, If, Step } from './types';
+
+const KEY = 'skerrylight:week:';
+/** Metres between two people talking. */
+const APART = 1.45;
+/** A game counts as gone well from here. */
+const GOOD = 60;
+const HER = 'You';
+/** From this far she is offered a way past the walk. */
+const FAR = 70;
+const ENGLISH: Record<string, string> = { 'Dé Domhnaigh': 'Sunday', 'Dé Luain': 'Monday', 'Dé Máirt': 'Tuesday', 'Dé Céadaoin': 'Wednesday', Déardaoin: 'Thursday', 'Dé hAoine': 'Friday', 'Dé Sathairn': 'Saturday' };
+
+export interface WeekSave {
+  v: 1;
+  day: number;
+  step: number;
+  marks: string[];
+  done: boolean;
+}
+export const loadWeek = (seed: string): WeekSave | null => {
+  try {
+    const kept = JSON.parse(localStorage.getItem(KEY + seed) ?? 'null') as WeekSave | null;
+    return kept?.v === 1 ? kept : null;
+  } catch {
+    return null;
+  }
+};
+
+export interface SagaDeps {
+  game: Game;
+  ui: Ui;
+  life: Life;
+  world: World;
+  state: GameState;
+  camera: CameraRig;
+  colliders: ColliderIndex;
+  input: Input;
+  click(): void;
+  met(id: PersonId): void;
+}
+
+const called = (id: PersonId) => people.find((p) => p.id === id)!.called;
+const read = (l: StoryLine) => l.hold ?? 1.7 + l.text.length * 0.052;
+
+/** Plays the week, day by day, from src/story/saga.ts. */
+export class Saga {
+  private kept: WeekSave;
+  private card: HTMLElement;
+  private skip: HTMLButtonElement;
+  private offered = false;
+  /** Whose line is up: they are looked at, and the other one listens. */
+  private speaker: 'her' | 'them' = 'them';
+  /** Who that is, when it is not the one she came to talk to. */
+  private voice: PersonId | null = null;
+  private her = new THREE.Vector3();
+  private them = new THREE.Vector3();
+  private side = new THREE.Vector3();
+
+  constructor(private ctx: Ctx, private deps: SagaDeps, private chapters: readonly Chapter[], private endings: { staying: StoryLine[]; leaving: StoryLine[] }) {
+    this.kept = loadWeek(ctx.seed) ?? { v: 1, day: 0, step: 0, marks: [], done: false };
+    this.card = document.createElement('div');
+    this.card.className = 'day-card';
+    this.card.innerHTML = '<span></span><b></b><em lang="ga"></em>';
+    this.skip = document.createElement('button');
+    this.skip.className = 'skip-walk';
+    this.skip.innerHTML = '<kbd>G</kbd> Skip the walk';
+    this.skip.addEventListener('click', () => this.jump());
+    addEventListener('keydown', (e) => {
+      if (e.code === 'KeyG' && !e.repeat && !e.ctrlKey && !e.metaKey) this.jump();
+    });
+    deps.ui.root.append(this.card, this.skip);
+  }
+
+  /** What the title says about it: the day she is on, or null before the first. */
+  get at(): string | null {
+    const { day, step, done } = this.kept;
+    const name = this.chapters[day]?.day ?? '';
+    return done ? 'done' : day || step ? ENGLISH[name] ?? name : null;
+  }
+
+  begin(fresh: boolean): void {
+    if (fresh) this.kept = { v: 1, day: 0, step: 0, marks: [], done: false };
+    this.deps.game.director.run(this.kept.done ? this.home() : this.week());
+  }
+
+  forget(): void {
+    this.kept = { v: 1, day: 0, step: 0, marks: [], done: false };
+    this.save();
+  }
+
+  /** For the pause menu, while the week is under way. */
+  get now(): { day: string; task: string; go: (() => void) | null } | null {
+    const { game, state } = this.deps;
+    const c = this.chapters[this.kept.day];
+    if (!game.days || this.kept.done || !c) return null;
+    const at = game.task?.at();
+    const far = !!at && at.distanceTo(state.player.position) > 25;
+    return { day: ENGLISH[c.day] ?? c.day, task: game.task?.text ?? '', go: far && game.free && !state.player.boat ? () => game.director.run(this.skipTo(at!.clone())) : null };
+  }
+
+  private jump(): void {
+    if (!this.offered) return;
+    this.now?.go?.();
+  }
+
+  /** Every frame. */
+  update(): void {
+    const { game, state, ui } = this.deps;
+    const at = game.task?.at();
+    const { position } = state.player;
+    const on = !!at && game.free && !ui.reading && !state.inside && !state.player.riding && !state.player.boat && Math.hypot(at.x - position.x, at.z - position.z) > FAR;
+    if (on === this.offered) return;
+    this.offered = on;
+    this.skip.classList.toggle('on', on);
+  }
+
+  private *skipTo(at: THREE.Vector3): Scene {
+    const { game, world, colliders, state } = this.deps;
+    const { stage } = game;
+    stage.cinematic(true);
+    yield* stage.fade(1, 0.5);
+    let best = at;
+    let least = Infinity;
+    for (let i = 0; i < 24; i++) {
+      const far = 3.6 + Math.floor(i / 12) * 4;
+      const a = (i / 12) * Math.PI * 2;
+      const p = new THREE.Vector3(at.x + Math.sin(a) * far, 0, at.z + Math.cos(a) * far);
+      p.y = world.heightAt(p.x, p.z);
+      const worth = Math.abs(p.y - at.y) + (colliders.blocks(p.x, p.y + 0.9, p.z, 0.5) ? 40 : 0) + (p.y < state.tide + 0.4 ? 60 : 0) + i * 0.01;
+      if (worth < least) [least, best] = [worth, p];
+    }
+    stage.place(best, Math.atan2(at.x - best.x, at.z - best.z));
+    stage.camera.release(0);
+    stage.camera.behindPlayer();
+    stage.cinematic(false);
+    yield* stage.fade(0, 0.8);
+  }
+
+  private save(): void {
+    try {
+      localStorage.setItem(KEY + this.ctx.seed, JSON.stringify(this.kept));
+      localStorage.setItem('skerrylight:last', JSON.stringify(this.ctx.seed));
+    } catch { /* storage is off: the week has to be done in one go */ }
+  }
+
+  /** What the days so far have left behind them. */
+  private dress(): void {
+    this.deps.game.days = [this.kept.done ? this.chapters.length : this.kept.day, this.chapters.length];
+    this.deps.state.weekDay = this.kept.done ? 8 : this.kept.day;
+    this.chapters.forEach((c, i) => c.leaves && this.deps.world.leave?.(c.leaves, i < this.kept.day || this.kept.done));
+  }
+
+  /* ---------------------------------------------------------------- the days */
+
+  private *week(): Scene {
+    const { kept } = this;
+    while (kept.day < this.chapters.length) {
+      if (this.chapters[kept.day].id === 'road' && !this.deps.world.travel) {
+        kept.day += 1;
+        continue;
+      }
+      yield* this.dayOf(this.chapters[kept.day]);
+      kept.day += 1;
+      kept.step = 0;
+      this.save();
+    }
+    yield* this.mornings();
+    kept.done = true;
+    this.save();
+    yield* this.home();
+  }
+
+  private *dayOf(c: Chapter): Scene {
+    const { game, ui } = this.deps;
+    const { stage } = game;
+    game.task = null;
+    stage.cinematic(true);
+    yield* stage.fade(1, 1);
+    // Every day but the first is on the island. What is under way on the mainland goes on there.
+    yield* this.travel(c.id === 'road' ? 'mainland' : 'island');
+    game.openDay(c.hour, c.storm ?? 0);
+    this.dress();
+    ui.say([]);
+    const [day, title, irish] = Array.from(this.card.children);
+    day.innerHTML = `<i lang="ga">${c.day}</i> ${ENGLISH[c.day] ?? ''}`;
+    title.textContent = c.title;
+    irish.textContent = c.irish;
+    this.card.classList.add('on');
+    const next = c.steps[this.kept.step];
+    // Some days open on their own scene, which sees to where she is.
+    const opens = next?.do === 'scene' && next.id !== 'gale' && next.id !== 'dawn';
+    if (!opens) this.wake();
+    // Taken up again part of the way through: whoever was brought together is there still.
+    this.deps.life.people?.gather?.(null);
+    const before = c.steps.slice(0, this.kept.step);
+    for (const s of before) if (s.do === 'gather') this.gather(s);
+    yield 3.4;
+    this.card.classList.remove('on');
+    yield 0.7;
+    const last = before.reverse().find((s) => s.do === 'scene');
+    if (!opens && c.id === 'road' && last) yield* this.scene(last.id);
+    else if (!opens) {
+      stage.camera.release(0);
+      stage.camera.behindPlayer();
+      stage.cinematic(false);
+      yield* stage.fade(0, 1.4);
+    }
+    for (; this.kept.step < c.steps.length; this.kept.step++) {
+      this.save();
+      // Across a day the light moves on a little with everything she does.
+      yield* this.play(c.steps[this.kept.step], c);
+      game.weather.day = Math.min(Math.max(game.weather.day, c.hour + (this.kept.step / c.steps.length) * 0.1), 1);
+    }
+    game.task = null;
+  }
+
+  /** Every morning starts at the pier house, looking up at the village. */
+  private wake(): void {
+    const { game, world } = this.deps;
+    const at = game.porch;
+    if (at) game.stage.place(new THREE.Vector3(at.position.x + Math.sin(at.yaw) * 7, 0, at.position.z + Math.cos(at.yaw) * 7).setY(at.position.y), at.yaw);
+    else game.stage.place(world.sites.landing.position, world.sites.landing.yaw);
+  }
+
+  /** The week is over and the island is hers. */
+  private *home(): Scene {
+    const { game } = this.deps;
+    const { stage } = game;
+    stage.cinematic(true);
+    yield* stage.fade(1, 1);
+    game.openDay(0.4, 0);
+    this.dress();
+    game.finished = true;
+    game.task = null;
+    this.wake();
+    stage.camera.release(0);
+    stage.camera.behindPlayer();
+    stage.cinematic(false);
+    yield* stage.fade(0, 1.5);
+  }
+
+  /* ---------------------------------------------------------------- one step */
+
+  private *play(step: Step, day: Chapter): Scene {
+    switch (step.do) {
+      case 'talk': return yield* this.talk(step);
+      case 'go': return yield* this.go(step);
+      case 'play': return yield* this.game(step, day);
+      case 'read': {
+        const { ui, input } = this.deps;
+        input.releaseMouse();
+        input.clear();
+        yield ui.card({ title: step.title, text: step.body } as Parameters<Ui['card']>[0], 'paper');
+        input.clear();
+        return;
+      }
+      case 'gather': return this.gather(step);
+      case 'scene': return yield* this.scene(step.id);
+    }
+  }
+
+  private body(id: PersonId) {
+    return this.deps.life.people?.list.find((p) => p.id === id && p.here);
+  }
+
+  private chosen(lines: StoryLine[] | If): StoryLine[] {
+    if (Array.isArray(lines)) return lines;
+    const mark = Object.keys(lines.marks).find((m) => this.kept.marks.includes(m));
+    return mark ? lines.marks[mark] : lines.else;
+  }
+
+  /** In a half ring round the place, on the side with the most level ground, looking in. */
+  private gather(step: Extract<Step, { do: 'gather' }>): void {
+    const { game, life, world } = this.deps;
+    if (step.leave) world.leave?.(step.leave, true);
+    const mid = game.spot(step.at);
+    if (!mid || !life.people?.gather) return;
+    const who = Object.entries(step.who) as [PersonId, NonNullable<(typeof step.who)[PersonId]>][];
+    let best = 0;
+    let least = Infinity;
+    const point = (a: number) => {
+      const x = mid.x + Math.sin(a) * 1.7;
+      const z = mid.z + Math.cos(a) * 1.7;
+      return new THREE.Vector3(x, world.heightAt(x, z), z);
+    };
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const worth = who.reduce((sum, _, n) => {
+        const p = point(a + n * 0.95);
+        return sum + Math.abs(p.y - mid.y) + (this.deps.colliders.blocks(p.x, p.y + 0.9, p.z, 0.3) ? 9 : 0);
+      }, 0);
+      if (worth < least) [least, best] = [worth, a];
+    }
+    life.people.gather(who.map(([id, pose], n) => ({ id, at: point(best + n * 0.95), yaw: best + n * 0.95 + Math.PI, pose })));
+  }
+
+  /** Waits for E at a place, with the way there on screen. */
+  private *reach(goal: string, at: () => THREE.Vector3 | null, radius: number, label: string | null): Scene {
+    const { game, state } = this.deps;
+    game.task = { text: goal, at };
+    game.goal = at();
+    let there = false;
+    const usable = {
+      position: new THREE.Vector3(), radius, rank: -1,
+      label: () => (label && game.free ? label : null),
+      act: () => { there = true; },
+      near: () => { const p = at(); if (p) usable.position.copy(p); },
+    };
+    if (label) game.offer(usable);
+    yield () => {
+      const p = at();
+      if (p) game.goal = p;
+      if (!label && p) there = game.free && Math.hypot(p.x - state.player.position.x, p.z - state.player.position.z) < radius;
+      return there || !p;
+    };
+    if (label) game.withdraw(usable);
+    game.task = null;
+    game.goal = null;
+  }
+
+  private *go(step: Extract<Step, { do: 'go' }>): Scene {
+    const { game, ui, life } = this.deps;
+    const person = life.people?.list.find((p) => p.id === step.to);
+    const spot = person ? null : game.spot(step.to);
+    const at = () => person?.position ?? spot;
+    if (!at()) return;
+    yield* this.reach(step.goal, at, step.act ? 4 : 9, step.act ?? null);
+    if (!step.lines?.length) return;
+    ui.say(step.lines);
+    yield () => !ui.speaking;
+  }
+
+  /* ---------------------------------------------------------------- face to face */
+
+  private *talk(step: Extract<Step, { do: 'talk' }>): Scene {
+    const { game, life, ui, input } = this.deps;
+    const { stage } = game;
+    const body = this.body(step.to);
+    if (!body) return;
+    yield* this.reach(step.goal, () => body.position, 3.6, `Talk to ${called(step.to)}`);
+    game.asideHush();
+    stage.cinematic(true);
+    life.people!.talk(step.to);
+    this.deps.met(step.to);
+    yield 0.35;
+    this.stand(body.position, body.yaw);
+    this.speaker = 'them';
+    this.voice = step.to;
+    stage.camera.play(this.shot, 0.7);
+    this.facing = true;
+    yield 0.6;
+    yield* this.speak(step.to, this.chosen(step.lines));
+    if (step.replies?.length) {
+      this.speaker = 'her';
+      ui.root.classList.add('answering');
+      const answer = answers(ui.root, input, step.replies.map((r) => r.say), () => this.deps.click());
+      yield () => answer() !== null;
+      ui.root.classList.remove('answering');
+      const reply = step.replies[answer()!];
+      if (reply.mark) this.kept.marks.push(reply.mark);
+      yield* this.speak(step.to, [{ who: HER, text: reply.say }, ...reply.then]);
+    }
+    if (step.last) yield* this.speak(step.to, step.last);
+    ui.say([]);
+    this.facing = false;
+    life.people!.talk(null);
+    stage.camera.behindPlayer();
+    stage.camera.release(0.9);
+    stage.cinematic(false);
+  }
+
+  /** One line at a time, for as long as it takes to read or until she has read it. */
+  private *speak(who: PersonId, lines: StoryLine[]): Scene {
+    const { ui, input, life } = this.deps;
+    for (const l of lines) {
+      const hers = l.who === HER;
+      // Somebody else may put in a word.
+      const id = people.find((p) => p.called === l.who)?.id ?? who;
+      this.speaker = hers ? 'her' : 'them';
+      if (!hers) this.voice = id;
+      const hold = Math.max(2, read(l));
+      ui.say([{ ...l, hold, who: hers ? HER : l.who ?? called(who) }]);
+      if (!hers) {
+        life.people!.speak(id, hold - 0.4);
+        this.ctx.events.emit('folk:say', { who: id, text: l.text, position: (this.body(id) ?? this.body(who)!).position });
+      }
+      input.clear();
+      let left = hold + 0.15;
+      yield () => {
+        left -= this.deps.game.clock.dt;
+        return left <= 0 || (left < hold - 0.4 && (input.take('use') || input.take('confirm') || input.take('jump')));
+      };
+    }
+  }
+
+  /** Puts her in front of them, on ground she can stand on, with room for the camera on one side. */
+  private stand(at: THREE.Vector3, facing: number): void {
+    const { state, world, colliders, game } = this.deps;
+    const p = state.player.position;
+    // As near as she can to where she came from, but where somebody sitting down can see her.
+    const turn = Math.atan2(p.x - at.x, p.z - at.z) - facing;
+    const from = facing + clamp(Math.atan2(Math.sin(turn), Math.cos(turn)), -0.55, 0.55);
+    let best = from;
+    let least = Infinity;
+    for (let i = 0; i < 16; i++) {
+      const a = from + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * (Math.PI / 8);
+      const x = at.x + Math.sin(a) * APART;
+      const z = at.z + Math.cos(a) * APART;
+      const y = world.heightAt(x, z);
+      const worth = Math.abs(y - at.y) * 4 + Math.ceil(i / 2) * 0.2 + (colliders.blocks(x, y + 0.9, z, 0.35) ? 50 : 0);
+      if (worth < least) [least, best] = [worth, a];
+    }
+    const x = at.x + Math.sin(best) * APART;
+    const z = at.z + Math.cos(best) * APART;
+    // On a floor of planks or stone she stands on that, not on the ground under it.
+    game.stage.place(new THREE.Vector3(x, Math.max(world.heightAt(x, z), Math.abs(at.y - world.heightAt(at.x, at.z)) > 0.15 ? at.y : -1e3), z), best + Math.PI);
+    this.side.set(Math.cos(best), 0, -Math.sin(best));
+    if (this.blocked(1) && !this.blocked(-1)) this.side.negate();
+  }
+  private blocked(hand: number): boolean {
+    const { state, world, colliders } = this.deps;
+    const p = state.player.position;
+    const x = p.x + this.side.x * hand * 0.8;
+    const z = p.z + this.side.z * hand * 0.8;
+    return colliders.blocks(x, p.y + 1.5, z, 0.3) || world.heightAt(x, z) > p.y + 1;
+  }
+
+  private facing = false;
+  private readonly glow = new THREE.Vector3();
+  /** Where a soft light on whoever is speaking belongs, while two people talk. */
+  get fill(): THREE.Vector3 | null {
+    return this.facing ? this.glow : null;
+  }
+
+  /** Over the shoulder of whoever listens, always from the same side of the two. */
+  private shot = (t: number, position: THREE.Vector3, target: THREE.Vector3): number => {
+    const { state, life, world } = this.deps;
+    this.her.copy(state.player.position).setY(state.player.position.y + 1.56);
+    if (!life.people!.facing?.(this.them, this.voice ?? undefined)) this.them.copy(this.her).addScaledVector(v.set(Math.sin(state.player.yaw), 0, Math.cos(state.player.yaw)), APART);
+    const [near, far] = this.speaker === 'them' ? [this.her, this.them] : [this.them, this.her];
+    v.subVectors(far, near).setY(0).normalize();
+    const narrow = clamp((1.2 - innerWidth / innerHeight) / 0.7);
+    // Over somebody standing, down to somebody sitting: come round in front, or the coat fills the picture.
+    const down = clamp((near.y - far.y - 0.15) / 0.3);
+    const back = 0.2 + narrow * 0.6 - 0.12 * smooth(clamp(t / 14)) - down * 0.42;
+    position.copy(near).addScaledVector(v, -back).addScaledVector(this.side, 0.44);
+    position.y = near.y * 0.4 + far.y * 0.6 + 0.05;
+    position.y = Math.max(position.y, world.heightAt(position.x, position.z) + 0.5);
+    target.copy(far).addScaledVector(this.side, 0.1).addScaledVector(v, -0.1);
+    target.y -= 0.1;
+    // A little light from beside the lens, as if off a pale wall, so no face is lost against the sky.
+    this.glow.copy(far).addScaledVector(v, -0.95).addScaledVector(this.side, 0.75);
+    this.glow.y += 0.45;
+    return 36 + narrow * 12;
+  };
+
+  /* ---------------------------------------------------------------- games and scenes */
+
+  private *game(step: Extract<Step, { do: 'play' }>, day: Chapter): Scene {
+    const { game, ui } = this.deps;
+    // The match is played on the pitch, where there is much else to do besides.
+    const [id, how] = step.id === 'match' ? ['pitch', 'match'] : [step.id, undefined];
+    const pastime = game.pastimes.find((p) => p.id === id);
+    if (!pastime) return;
+    let score: number | null = null;
+    if (step.how) this.deps.ui.say([{ text: step.how, hold: read({ text: step.how }) + 0.5, who: step.from && called(step.from) }]);
+    const heard = (e: { id: string; score: number }) => {
+      if (e.id === id) score = e.score;
+    };
+    const off = [this.ctx.events.on('sport:done', heard), this.ctx.events.on('sport:result', heard)];
+    for (let tries = 0; score === null && tries < 3; tries++) {
+      yield* this.reach(step.goal, () => pastime.position, Math.max(5, Math.min(pastime.radius, 14)), step.goal);
+      // A storm belongs to the call-out alone.
+      if (day.storm && id !== 'callout') game.weather.stormOverride = 0;
+      yield* game.takeUp(id, how);
+      yield () => pastime.sport.active;
+      inTheDay.on = true;
+      // The rod can be cast all day. One fish is enough for a supper.
+      let landed = 0;
+      yield () => {
+        if (id === 'fish' && score !== null && (landed += game.clock.dt) > 4) pastime.sport.stop();
+        return !pastime.sport.active;
+      };
+      inTheDay.on = false;
+      yield 0.6;
+      // Left twice: they have had enough of it, and the day goes on.
+      if (score === null && tries > 0) score = 0;
+    }
+    off.forEach((f) => f());
+    yield () => game.free;
+    // A fish on the rocks is a supper, whatever it weighs.
+    const went = (score ?? 0) >= (id === 'fish' ? 1 : GOOD);
+    this.kept.marks.push(`${step.id}:${went ? 'good' : 'poor'}`);
+    const lines = went ? step.good : step.poor;
+    if (!lines.length) return;
+    ui.say(lines.map((l) => ({ ...l, who: l.who === HER ? undefined : l.who ?? (step.from && called(step.from)) })));
+    yield () => !ui.speaking;
+  }
+
+  private *scene(id: string): Scene {
+    const { game, ui, state, input } = this.deps;
+    const { stage } = game;
+    if (id === 'boat') {
+      if (!game.offshore(70)) return this.wake();
+      stage.camera.release(0);
+      stage.camera.behindPlayer();
+      stage.cinematic(false);
+      const pier = () => game.spot('pier');
+      game.task = { text: 'Row in to the pier', at: pier };
+      yield* stage.fade(0, 1.8);
+      ui.hint('row');
+      let time = 0;
+      yield () => {
+        if (ui.hintNow === 'row' && (time += game.clock.dt) > 9) ui.hint(null);
+        return !state.player.boat && game.free;
+      };
+      ui.hint(null);
+      game.task = null;
+    }
+    if (id === 'gale') {
+      const { weather } = game;
+      const from = weather.stormOverride ?? 0;
+      const hour = weather.day;
+      stage.cinematic(true);
+      yield* tween(6, game.clock, (k) => {
+        weather.stormOverride = from + (0.95 - from) * k;
+        weather.day = hour + (0.79 - hour) * k;
+      });
+      stage.cinematic(false);
+    }
+    if (id === 'dawn') yield* game.tombDawn();
+    if (id === 'bignight') yield* this.bigNight();
+    if (id === 'slieveleague' || id === 'glengesh' || id === 'maghera') yield* this.setDown(id);
+  }
+
+  /** Over to the mainland, or back to the island. To be run in the dark. */
+  private *travel(to: 'island' | 'mainland'): Scene {
+    const { world } = this.deps;
+    if (!world.travel || (world.where ?? 'island') === to) return;
+    let there = false;
+    void world.travel(to).then(() => (there = true));
+    yield () => there;
+    this.ctx.events.emit('world:travel', { to });
+  }
+
+  /** Sets her down at the cliffs, at the head of the glen or on the strand. */
+  private *setDown(id: 'slieveleague' | 'glengesh' | 'maghera'): Scene {
+    const { stage } = this.deps.game;
+    stage.cinematic(true);
+    if (stage.dark < 1) yield* stage.fade(1, 0.9);
+    yield* this.travel('mainland');
+    const spot = this.deps.world.mainland?.sites[({ slieveleague: 'bunglass', glengesh: 'glenTop', maghera: 'strand' } as const)[id]];
+    if (spot) stage.place(spot.position, spot.yaw);
+    stage.camera.release(0);
+    stage.camera.behindPlayer();
+    yield 0.2;
+    stage.cinematic(false);
+    yield* stage.fade(0, 1.6);
+  }
+
+  /** Everybody in the yard. The tune goes round once more and stops where it always stops, and she knows what comes next. */
+  private *bigNight(): Scene {
+    const { game, ui, input, life, world } = this.deps;
+    const { stage } = game;
+    const { events } = this.ctx;
+    const yard = world.sites.cottage ?? world.sites.landing;
+    const c = yard.position;
+    /** Out in front of the door, `turn` round from straight ahead and `far` metres off. */
+    const at = (turn: number, far: number, up = 0) => {
+      const x = c.x + Math.sin(yard.yaw + turn) * far;
+      const z = c.z + Math.cos(yard.yaw + turn) * far;
+      return new THREE.Vector3(x, world.heightAt(x, z) + up, z);
+    };
+    stage.cinematic(true);
+    yield* stage.fade(1, 1);
+    game.weather.day = 0.82;
+    // Round the players in a horseshoe, with a place left for her.
+    const round: [PersonId, number][] = [['delia', -1.5], ['packie', -1.15], ['sorcha', -0.8], ['tadhg', -0.5], ['colm', 0.42], ['ingrid', 0.75], ['grainne', 1.1], ['nora', -0.16]];
+    const places = round.map(([id, turn]) => ({ id, at: at(turn, 4.3), yaw: yard.yaw + turn + Math.PI, pose: 'stand' as const }));
+    life.people?.gather?.(places);
+    stage.place(at(0.14, 4.3), yard.yaw + 0.14 + Math.PI);
+    if (world.sites.cottage) life.session?.(world.sites.cottage, true);
+    ui.quiet(true);
+    let gap = false;
+    let home = false;
+    const off = [events.on('ending:gap', () => (gap = true)), events.on('ending:resolved', () => (home = true))];
+    events.emit('ending:round', {});
+
+    // Along the faces, one after another, and then the whole yard.
+    const shots: ((t: number, position: THREE.Vector3, target: THREE.Vector3) => number)[] = [
+      (t, position, target) => {
+        position.copy(at(0.5 - t * 0.03, 8.5 - t * 0.15, 2.4));
+        target.copy(c).setY(c.y + 1);
+        return 46;
+      },
+      ...[[0, 1], [2, 3], [4, 5], [6, 7]].map(([a, b]) => (t: number, position: THREE.Vector3, target: THREE.Vector3) => {
+        const turn = (round[a][1] + round[b][1]) / 2;
+        position.copy(at(turn + 0.05 * (t - 4), 1.7, 1.55));
+        target.copy(at(turn, 4.3, 1.4));
+        return 40;
+      }),
+      (t, position, target) => {
+        position.copy(at(-0.7 + t * 0.03, 7.4, 3));
+        target.copy(c).setY(c.y + 0.9);
+        return 50;
+      },
+    ];
+    let shot = 0;
+    let t = 0;
+    let all = 0;
+    stage.camera.play(shots[0]);
+    yield* stage.fade(0, 1.8);
+    yield () => {
+      t += game.clock.dt;
+      all += game.clock.dt;
+      if (t > 7.5 && shot < shots.length - 1) {
+        t = 0;
+        stage.camera.play(shots[++shot]);
+      }
+      return gap || all > 62;
+    };
+
+    // Nobody on the island has ever known what goes here, but one.
+    const her = at(0.14, 4.3);
+    stage.camera.play((time, position, target) => {
+      position.copy(at(0.3 - time * 0.008, 2.3, 1.62));
+      target.copy(her).setY(her.y + 1.5);
+      return 38;
+    });
+    let whistled = false;
+    off.push(events.on('player:whistle', () => (whistled = true)));
+    input.clear();
+    ui.hint('gap');
+    let silent = 0;
+    yield () => {
+      silent += game.clock.dt;
+      if (input.take('whistle') || input.take('confirm') || input.take('use')) game.whistle();
+      return whistled || silent > 60;
+    };
+    ui.hint(null);
+    stage.camera.play((time, position, target) => {
+      position.copy(at(0.3 + time * 0.02, 5 + smooth(clamp(time / 14)) * 9, 1.8 + smooth(clamp(time / 14)) * 4));
+      target.copy(c).setY(c.y + 1.2);
+      return 48;
+    }, 1.6);
+    let wait = 0;
+    yield () => {
+      wait += game.clock.dt;
+      return wait > 13 || (home && wait > 9);
+    };
+    off.forEach((f) => f());
+    ui.quiet(false);
+    stage.camera.behindPlayer();
+    stage.camera.release(1.5);
+    stage.cinematic(false);
+  }
+
+  /** And in the morning. What she says over it depends on the box she ticked. */
+  private *mornings(): Scene {
+    const { game, ui, input, life, world } = this.deps;
+    const { stage } = game;
+    const yard = world.sites.cottage ?? world.sites.landing;
+    const c = yard.position;
+    stage.cinematic(true);
+    yield* stage.fade(1, 1.6);
+    ui.quiet(true);
+    life.people?.gather?.(null);
+    if (world.sites.cottage) life.session?.(world.sites.cottage, false);
+    game.weather.day = 0.295;
+    const slip = game.spot('pier') ?? world.sites.landing.position;
+    const from = Math.atan2(slip.x - c.x, slip.z - c.z);
+    const mornings: ((t: number, position: THREE.Vector3, target: THREE.Vector3) => number)[] = [
+      (time, position, target) => {
+        position.set(c.x + Math.sin(yard.yaw + 0.6) * (24 - time * 0.2), 0, c.z + Math.cos(yard.yaw + 0.6) * (24 - time * 0.2));
+        position.y = Math.max(world.heightAt(position.x, position.z) + 3, c.y + 7);
+        target.copy(c).setY(c.y + 2.5);
+        return 46;
+      },
+      (time, position, target) => {
+        position.set(slip.x + Math.sin(from + 0.9) * 15, slip.y + 3 + time * 0.05, slip.z + Math.cos(from + 0.9) * 15);
+        position.y = Math.max(position.y, world.heightAt(position.x, position.z) + 1.5);
+        target.set(slip.x, slip.y + 1, slip.z);
+        return 44;
+      },
+      (time, position, target) => {
+        const k = smooth(clamp(time / 24));
+        position.set(slip.x + Math.sin(from) * (60 + 190 * k), 10 + 26 * k, slip.z + Math.cos(from) * (60 + 190 * k));
+        target.set(c.x, c.y + 18, c.z);
+        return 50;
+      },
+    ];
+    const lines = this.kept.marks.includes('leaving') ? this.endings.leaving : this.endings.staying;
+    stage.camera.play(mornings[0]);
+    yield* stage.fade(0, 1.8);
+    for (let i = 0; i < lines.length; i++) {
+      const scene = Math.floor((i / lines.length) * mornings.length);
+      if (i && scene !== Math.floor(((i - 1) / lines.length) * mornings.length)) stage.camera.play(mornings[scene]);
+      ui.say([lines[i]]);
+      input.clear();
+      const hold = read(lines[i]) + 0.7;
+      let left = hold;
+      yield () => {
+        left -= game.clock.dt;
+        game.weather.day = Math.min(0.37, game.weather.day + game.clock.dt * 0.0022);
+        return left <= 0 || (left < hold - 0.6 && (input.take('use') || input.take('confirm')));
+      };
+    }
+    yield 1.5;
+    yield* stage.fade(1, 1.6);
+    ui.quiet(false);
+    input.releaseMouse();
+    yield ui.card({ title: 'All in.', text: 'Inishfan, 1980.\n\nEight houses, and smoke from every one.\n\nThe island is yours to walk now, and so are its games. Everybody is at home.' } as Parameters<Ui['card']>[0], 'book');
+    input.clear();
+  }
+}
+
+const v = new THREE.Vector3();

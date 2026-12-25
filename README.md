@@ -1,8 +1,12 @@
 # Skerrylight
 
-**Five lights. One dog. A tune with a piece missing.**
+**Donegal, 1980. Eight people left on the island, and a week to decide.**
 
-Skerrylight is a 3D island adventure that runs in a web browser. A storm puts you ashore on Inishfan with your dog, Bosun, a lantern that keeps blowing out, and four notes your grandmother taught you. Relight the island's five lighthouses, glide from one to the next, and find out who the tune was for. A quick crossing takes about a quarter of an hour; there is more if you wander.
+Skerrylight is a 3D adventure about an Irish island, and it runs in a web browser. You come home to Inishfan, off the coast of Donegal, where your grandmother was born. Eight people still live there. On Sunday a man from the county will ask at every door whether they would go or stay.
+
+Each day of the week belongs to one of them. You fish for the supper, bring down Packie's sheep with your dog, Bosun, race a tarred currach against the mainland men, play a football match, hear the story of Balor by the fire, row out into a gale, and end in the pub yard on the big night, where your grandmother's whistle turns out to be the end of an old tune. What you say to people is remembered. The week takes about an hour and a half, and saves as you go.
+
+Inishfan and everybody on it are invented. What they were facing was real: Gola lost its people in the 1960s, and in the early 1980s the people of Tory were fighting to stay.
 
 ### [Play it now](https://buildrlab.github.io/buildr-opus5.6/)
 
@@ -39,19 +43,18 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 
 ## What to try
 
-- **Turn the lamps.** Once a lighthouse is lit, its beam is yours to aim. It shows where to go next, and whatever it crosses starts to glint.
-- **Glide.** Jump off any gallery and hold on. The wind lifts you along the cliffs.
-- **Ride the wind.** After the third light, pale spirals rise from the island. Fly into one, or jump inside it, and it carries you up. You can cross the whole island without landing.
+- **Skip the walk.** The menu shows the day and what comes next, and will take you straight there.
+- **Play the old story.** Skerrylight began as another game, about a storm, five dark lighthouses and a lantern that keeps blowing out. It is still there, under the pictures on the title screen, with its gliding and its rising winds.
 - **Ride a pony.** A herd of Connemara ponies grazes by the first path. Walk up to one and climb on. Hold Shift to gallop, jump with Space, and whistle to call your pony back later.
 - **Watch the wild things.** Red deer, goats, foxes, seals, hares, puffins, dolphins and whales live on and around the island, and they notice you.
-- **Listen.** Traditional Irish tunes play in the background, and more players join in as you light each lamp. The tunes and their sources are listed in [TUNES.md](docs/TUNES.md).
-- **Meet the islanders.** Eight people come over as the lamps are lit: a net mender, a sheep farmer who can't count, a boy who thinks he's faster than your dog. Each has a small favour to ask. Light the last lamp and the old village gets its roofs back.
+- **Listen.** Traditional Irish tunes play in the background. The tunes and their sources are listed in [TUNES.md](docs/TUNES.md).
+- **Talk to everybody.** A net mender, a sheep farmer who can't count, a boy who thinks he's faster than your dog. Each has a small favour to ask as well as their day.
 - **Play with Bosun.** Stand still a while and he brings you a stick to throw. When he smells something, follow him: eight old things are buried round every island, and they end up on a shelf in the pub.
 - **Watch the weather.** Mist lies in the hollows of a morning, showers bring rainbows, and some nights the northern lights come out.
 - **Whistle.** Bosun comes. Later, other things answer.
 - **Look for the pages.** Ten pages of the keepers' watch book are hidden on the island. Once the story is over, whistle, and Bosun will lead you to the ones you missed.
 - **Draw another island.** Every name on the title screen makes a different island. Share the link and a friend lands on the same one.
-- **Unroll the chart.** Each island gets its own ink chart, which fills in as you light lamps and find things. You can keep a copy.
+- **Unroll the chart.** Each island gets its own ink chart, which fills in as you find things. You can keep a copy.
 - **Play Gaelic games.** There is a full pitch beside the second path, and a button on the title screen that goes straight to it. Football: frees off the ground, kicks from the hands, penalties and two-pointers. Hurling: frees, strikes from the hand, penalties and sideline cuts. Aim with the mouse or A and D, and a ring shows where the ball will go. Bosun keeps goal, and remembers your last corner.
 - **Play handball.** One against one in an old alley by the village. Hit it as the ring closes, and go low into the corner to finish it.
 - **Win the shells.** Every game has three to earn, and tells you what the next one takes. The other riders and crews get better as you do.
@@ -59,14 +62,14 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Row out to sea.** Take the currach from the pier, with Bosun in the bow, and lift five lobster pots. Dolphins ride beside you, and a basking shark lives in the deep water.
 - **Row into the sea cave.** Go at night, when the water lights up under your oars, and step ashore at the back with your lantern.
 - **Race the currachs.** Out round the buoy and home against Sorcha and Colm. Pull as the ring closes: rowing in time beats rowing hard.
-- **Answer the call-out.** Once every light is lit, ring the bell on the pier. A gale is blowing and three people are in the water. The beams of your own lighthouses help you find them.
+- **Answer the call-out.** It comes on the Saturday of the week, or start it from the title screen. A gale is blowing and three people are in the water. Row out, find them by their whistles, and bring them home.
 - **Play the long puck.** The Poc Fada: a hurley, a ball and the whole moor, in as few pucks as you can. Mind the wind and the bog.
 - **Keep goal.** Gráinne takes five penalties. Point where you mean to dive, and go as she strikes it.
 - **Take pictures.** Press P for the camera. Fly it about, turn it on her and Bosun, soften the background, change the hour, the sky or the film, and keep a postcard or an eight-second video.
 - **Bowl the road.** Road bowling, as it's still played in Cork and Armagh: an iron ball, a winding road over the moor, and the fewest throws to the end. Lean with A and D to bend it round a corner.
 - **Race the strand.** Two laps of the sand against three riders, as at Laytown. Hold Space to gallop. Let go on the word for a flying start, tuck in behind another pony to save your own pony's wind, keep to the firm sand, and give it everything down the home straight.
 - **Run the sheepdog trial.** Send Bosun out round the sheep with A or D, walk him up with W and lie him down with S. Two gates, then the pen, for a score out of 100.
-- **Hear the session.** Once every light is lit, five musicians play outside the pub in the evenings. Sit on the bench as long as you like. The title goes straight there too.
+- **Hear the session.** Five musicians play outside the pub in the evenings. Sit on the bench as long as you like. The title goes straight there too.
 - **Go inside O'Malley's.** The door is always open, and there's a button for it on the title screen. Inside there's a fire, a map of the island you're on, and the five keepers on the wall. Finish the story and the band moves in.
 - **Wear your county.** Pick any of the 32 counties' colours for her coat and scarf from the menu. Eight more are earned. You can try them on at the pegs in the pub.
 - **Challenge a friend.** Finish a game and send the link. They land in the same game on the same island with your score to beat, and in the two races a blue flame goes round exactly as you did.

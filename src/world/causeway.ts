@@ -77,7 +77,7 @@ export class Causeway {
         const u0 = k * R - half, u1 = k * R + half;
         b.vert(D, ne, u0, D[1]); b.vert(C, nf, u1, C[1]); b.vert(F, nf, u1, f); b.vert(D, ne, u0, D[1]); b.vert(F, nf, u1, f); b.vert(E, ne, u0, e);
       }
-      colliders.push({ kind: 'cylinder', x: q.x, z: q.z, r: COLUMN * 0.53, y0: q.y - 12, y1: q.y });
+      colliders.push({ kind: 'cylinder', x: q.x, z: q.z, r: COLUMN * 0.585, /* round stones must meet at the corners of three, or she drops down the joint */ y0: q.y - 12, y1: q.y });
     }
 
     // sand blown and washed up against the outermost, so none stands on the beach like a tile

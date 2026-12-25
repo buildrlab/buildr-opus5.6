@@ -38,8 +38,10 @@ type Door = string;
 /** When the session plays, and the hour the ending leaves the island at. */
 const EVENING = 0.785;
 /** The title's fine evening, and how long each of its views lasts. */
-const TITLE_HOUR = 0.735;
+const TITLE_HOUR = 0.7;
 const TITLE_SHOT = 13;
+/** What the seven days leave behind them. */
+const WEEK_LEAVES = ['smoke', 'flock', 'boats', 'colours', 'fire', 'light', 'music'] as const;
 const MORNING = 0.275;
 
 interface Usable {
@@ -455,6 +457,11 @@ export class Game {
       this.lastGame = null;
     }
     if (sport?.active || player.play || this.busy || state.cinematic || state.inside) return ui.goal(null);
+    const at = this.task?.at();
+    if (this.task && at) {
+      const left = Math.hypot(at.x - player.position.x, at.z - player.position.z);
+      return this.point(left > 12 ? `${this.task.text}, ${Math.round(left / 10) * 10}\u00a0m` : this.task.text, at);
+    }
     if (this.currach && this.showCave()) return;
     if (this.currach?.manned) return this.showPots();
     if (!this.next || (this.nextFor -= dt) < 0) return ui.goal(null);
@@ -464,7 +471,7 @@ export class Game {
       this.next = null;
       return ui.goal(null);
     }
-    this.point(`${label[0].toUpperCase()}${label.slice(1)}, ${Math.max(10, Math.round(far / 10) * 10)} m`, position);
+    this.point(`${label[0].toUpperCase()}${label.slice(1)}, ${Math.max(10, Math.round(far / 10) * 10)}\u00a0m`, position);
   }
   /** The one she has done least at, and of those the nearest. */
   private another(last: Pastime): Pastime | null {
@@ -489,7 +496,7 @@ export class Game {
     else {
       const far = Math.hypot(cave.mouth.position.x - position.x, cave.mouth.position.z - position.z);
       if (far > 140) return false;
-      this.point(`Into the sea cave, ${Math.max(10, Math.round(far / 10) * 10)} m`, cave.mouth.position);
+      this.point(`Into the sea cave, ${Math.max(10, Math.round(far / 10) * 10)}\u00a0m`, cave.mouth.position);
     }
     return true;
   }
@@ -507,7 +514,7 @@ export class Game {
     if (!pot) return ui.goal(null);
     const far = Math.hypot(pot.position.x - position.x, pot.position.z - position.z);
     // Told in tens, so that it is not for ever changing.
-    this.point(`Lobster pots ${pots.lifted} of ${pots.items.length}. Next, ${far < 12 ? 'right here' : `${Math.round(far / 10) * 10} m`}`, pot.position);
+    this.point(`Lobster pots ${pots.lifted} of ${pots.items.length}. Next, ${far < 12 ? 'right here' : `${Math.round(far / 10) * 10}\u00a0m`}`, pot.position);
   }
 
   /** Remarks on whatever has come up beside the boat. */
@@ -666,7 +673,7 @@ export class Game {
   ledger(album: [number, number], favours: [number, number], dug: [number, number]): Line[] {
     const { places, pots } = this;
     return ledger({
-      lit: this.state.lit, pages: this.pagesFound.size, fires: [this.litBraziers.size, this.world.sites.braziers.length],
+      days: this.days, lit: this.state.lit, pages: this.pagesFound.size, fires: [this.litBraziers.size, this.world.sites.braziers.length],
       places: [places.named.length, places.total], pots: [pots?.items.filter((p) => p.lifted).length ?? 0, pots?.items.length ?? 0], album, favours, dug,
       games: this.pastimes.map((p) => p.id).filter((id) => id in ASKS && id !== 'wren').concat(this.pots ? ['sea'] : []),
     });
@@ -954,7 +961,7 @@ export class Game {
   }
 
   /** In the dark: puts her where a pastime begins, starts it, and brings the light up. */
-  private *setDown(door: Door, pastime?: Pastime): Scene {
+  private *setDown(door: Door, pastime?: Pastime, how?: string): Scene {
     if (pastime) {
       const { x, z, yaw } = pastime.start;
       this.arrive(x, z, yaw);
@@ -981,7 +988,7 @@ export class Game {
     this.camera.release(0);
     this.camera.behindPlayer();
     this.cinematic(false);
-    pastime?.sport.begin?.();
+    pastime?.sport.begin?.(how);
     if (door === 'music') this.director.run(this.visitPlace('sit', this.bench!.position, () => this.sitAWhile(this.bench!)));
     if (door === 'sea') this.firstRow();
     if (door === 'cave') {
@@ -990,6 +997,89 @@ export class Game {
       this.director.run(this.dropHint(() => this.sea.out > 7 || !this.currach!.manned, 16, 'cave'));
     }
     yield* this.fade(0, 1.2);
+  }
+
+  /* ---------------------------------------------------------------- the week: src/saga */
+
+  /** What she is to do next in the week, and where. */
+  task: { text: string; at: () => THREE.Vector3 | null } | null = null;
+  private inWeek = false;
+  /** Days done, and how many there are. Null in the old story. */
+  days: [number, number] | null = null;
+
+  /** In the dark: a morning of the week. Everybody lives here, no lamp burns, and nothing of the old story is under way. */
+  openDay(hour: number, storm: number): void {
+    const { state, weather } = this;
+    if (!this.inWeek) {
+      this.inWeek = this.visiting = state.week = true;
+      this.undress();
+      this.litBraziers.add(0);
+      this.world.setBrazier(0, true);
+      this.player.hasWing = true;
+      // The games and the people go by how many lamps are lit. Here it only means that the island is open.
+      state.lit = LIGHT_IDS.length;
+      this.ui.root.classList.add('week');
+      weather.advance(2, 1);
+      this.started = true;
+      this.ui.hud(true);
+      this.director.run(this.tides());
+    }
+    weather.day = hour;
+    weather.stormOverride = state.storm = storm;
+    state.player.flame = hour < 0.24 || hour > 0.79 ? 1 : 0;
+  }
+
+  /** Somewhere the week can send her, by name. Null when this island has no such place. */
+  spot(name: string): THREE.Vector3 | null {
+    const { sites } = this.world;
+    const abroad = this.world.mainland?.sites;
+    if (abroad && this.world.where === 'mainland') {
+      const there = ({ 'cliffs-end': 'summit', 'glen-top': 'glenTop', strand: 'strand', cave: 'caves', boat: 'quay' } as const)[name];
+      return there ? abroad[there].position : null;
+    }
+    const ruin = (kind: string) => {
+      const at = this.ruins?.find((r) => r.kind === kind)?.position;
+      return at ? new THREE.Vector3(at.x, this.world.heightAt(at.x, at.z), at.z) : null;
+    };
+    switch (name) {
+      case 'fire': return sites.braziers[0].position;
+      case 'landing': return sites.landing.position;
+      case 'launch': return sites.launch.position;
+      case 'pitch': return sites.pitch?.position ?? null;
+      case 'tomb': return sites.tomb?.position ?? null;
+      case 'lough': return sites.lough?.shore.position ?? null;
+      case 'pier': return this.currach?.step.position ?? null;
+      case 'pub': return this.porch?.position ?? null;
+      case 'bench': return this.bench?.position ?? null;
+      case 'summit': return this.site('summit').position;
+      case 'castle': return ruin('towerhouse');
+      default: return ruin(name);
+    }
+  }
+
+  /** Puts her at one of the games and starts it. */
+  *takeUp(id: string, how?: string): Scene {
+    this.cinematic(true);
+    yield* this.fade(1, 0.6);
+    yield* this.setDown(id as Door, this.pastimes.find((p) => p.id === id), how);
+  }
+
+  /** In the dark: in the boat, `metres` off the end of the pier with the bow towards it. False if there is no boat here. */
+  offshore(metres: number): boolean {
+    const boat = this.currach;
+    if (!boat) return false;
+    boat.moor();
+    const { position, yaw } = boat.mooring;
+    boat.afloat.position.set(position.x + Math.sin(yaw) * metres, this.state.tide, position.z + Math.cos(yaw) * metres);
+    boat.afloat.yaw = yaw + Math.PI;
+    this.sea.told = true;
+    this.board();
+    return true;
+  }
+
+  /** The sun coming into the tomb. */
+  tombDawn(): Scene {
+    return this.midwinter();
   }
 
   /** Pattern Day: the island on its best day, every lamp lit, and no story to be getting on with. */
@@ -1072,6 +1162,12 @@ export class Game {
   offer(usable: Usable): void {
     this.usables.push(usable);
   }
+  withdraw(usable: Usable): void {
+    this.usables = this.usables.filter((u) => u !== usable);
+  }
+  asideHush(): void {
+    this.asides.hush();
+  }
   /** Bosun is taking her somewhere. */
   get guided(): boolean {
     return this.leading;
@@ -1136,7 +1232,7 @@ export class Game {
   /** What somebody else's scene needs of the core. */
   get stage(): Stage {
     return {
-      camera: this.camera, weather: this.weather, clock: this.clock, run: (scene) => void this.director.run(scene),
+      camera: this.camera, weather: this.weather, clock: this.clock, dark: this.post.fade, run: (scene) => void this.director.run(scene),
       fade: (to, seconds) => this.fade(to, seconds), cinematic: (on) => this.cinematic(on), place: (at, yaw) => this.player.place(at, yaw),
       gesture: (kind, seconds) => this.gesture(kind, seconds),
     };
@@ -1346,14 +1442,14 @@ export class Game {
 
   /* ---------------------------------------------------------------- title */
 
-  /** Slow flight around the island behind the title. */
-  /** Behind the title: the island as it will be when every light is burning. The story starts in the dark. */
+  /** Behind the title: the island as the week leaves it, with smoke from every chimney. */
   titleShot(): Shot {
     const { state } = this;
     this.weather.day = TITLE_HOUR;
     state.title = true;
     this.weather.stormOverride = state.storm = 0.04;
-    LIGHT_IDS.forEach((id) => Object.assign(state.lights[id], { lit: 1, beam: 1 }));
+    WEEK_LEAVES.forEach((what) => this.world.leave?.(what, true));
+    this.life.people?.home?.(true);
     const { cottage, landing } = this.world.sites;
     if (this.bench && cottage) {
       const { position, yaw } = this.bench;
@@ -1388,6 +1484,31 @@ export class Game {
         return 46;
       });
     }
+    const homes = this.ruins?.find((r) => r.kind === 'village');
+    if (homes) {
+      const village = new THREE.Vector3(homes.position.x, 0, homes.position.z);
+      village.y = this.world.heightAt(village.x, village.z);
+      shots.push((t, position, target) => {
+        // Up from the pier to the three houses, going by them slowly.
+        const a = homes.yaw + 0.45 - t * 0.02;
+        const x = village.x + Math.sin(a) * 33;
+        const z = village.z + Math.cos(a) * 33;
+        position.set(x, Math.max(this.world.heightAt(x, z), village.y) + 4.6, z);
+        const aside = this.aspect * 9;
+        target.set(village.x - Math.cos(a) * aside, village.y + 3, village.z + Math.sin(a) * aside);
+        return 46;
+      });
+    }
+    const nora = this.life.people?.list.find((p) => p.id === 'nora');
+    if (nora) {
+      shots.push((t, position, target) => {
+        const a = nora.yaw + 0.62 - t * 0.012;
+        const aside = this.aspect * 0.85;
+        position.set(nora.position.x + Math.sin(a) * 3.4, nora.position.y + 1.35, nora.position.z + Math.cos(a) * 3.4);
+        target.set(nora.position.x - Math.cos(a) * aside, nora.position.y + 0.85, nora.position.z + Math.sin(a) * aside);
+        return 38;
+      });
+    }
     const summit = this.site('summit').lamp;
     const from = new THREE.Vector3().copy(landing.position).sub(summit).setY(0).normalize();
     shots.push((t, position, target) => {
@@ -1397,6 +1518,8 @@ export class Game {
       target.set(summit.x - Math.cos(a) * aside, summit.y - 38, summit.z + Math.sin(a) * aside);
       return 50;
     });
+    // The houses first, if there are any to show, and in off the sea later.
+    if (homes) shots.unshift(...shots.splice(cottage ? 2 : 1, 1));
     let index = 0;
     let since = 0;
     let first = true;
@@ -1423,6 +1546,8 @@ export class Game {
   private undress(): void {
     const { state } = this;
     state.title = false;
+    this.world.leave?.('week', false);
+    this.life.people?.home?.(false);
     LIGHT_IDS.forEach((id) => Object.assign(state.lights[id], { lit: 0, beam: 0 }));
     state.player.gesture = 'none';
     this.weather.stormOverride = null;
@@ -2608,6 +2733,13 @@ export class Game {
   private updateFlame(dt: number): void {
     const s = this.state;
     const p = s.player;
+    if (this.inWeek) {
+      // A storm lantern, lit when it gets dark. No wind puts it out.
+      const hour = s.dayTime % 1;
+      p.flame = damp(p.flame, p.mode !== 'swim' && (hour < 0.24 || hour > 0.79) ? 1 : 0, 2, dt);
+      if (p.flame < 0.01) p.flame = 0;
+      return;
+    }
     if (p.flame <= 0 || p.mode === 'still' || this.busy) return;
     const exposed = s.gust * (1 - s.shelter * 0.9) * (1 - p.shield * 0.94);
     if (p.mode === 'swim' && this.player.deepTime > 1.2) p.flame = 0;

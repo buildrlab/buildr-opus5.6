@@ -1,0 +1,722 @@
+/**
+ * A head to stand face to face with. One skin runs over brow, lids, nose, lips and jaw, slit where the
+ * eyes and the mouth open, so everything a face does moves all of it a little: the jaw takes the lower lip
+ * and the chin with it, a smile pushes the cheeks up under the eyes, a lid slides down over the ball.
+ *
+ * Everything is in the face's own space: +z ahead, the middle of the skull a little above and behind.
+ * Heads are worn at nine tenths of this size.
+ */
+import * as THREE from 'three';
+import { clamp, lerp, smooth } from '../rig';
+
+/** What makes one face a different person's from another. Lengths are 1 for the ordinary. */
+export interface Bones {
+  /** Lines, folds, thinner lips and heavier lids: 0 a child, 0.3 thirty, 1 past eighty. */
+  age: number;
+  man?: boolean;
+  /** Flesh on the cheeks and under the jaw: -1 gaunt, 1 stout. */
+  full?: number;
+  /** How far the lower face comes down, and how wide the jaw is. */
+  long?: number;
+  jaw?: number;
+  nose?: { long?: number; wide?: number; hump?: number; up?: number };
+  lips?: number;
+  /** The bone over the eyes. */
+  ridge?: number;
+  /** How much the upper lid hangs, 0..1, and how large the eyes are. */
+  hood?: number;
+  eyes?: number;
+  chin?: number;
+}
+
+/** What the face can do; each is a morph of the one skin, in this order. */
+export const MOVES = ['blink', 'squint', 'smile', 'open', 'round', 'lift', 'knit'] as const;
+export type Moves = Record<(typeof MOVES)[number], number>;
+
+/** The middle of each eyeball, and its size. */
+export const BALL = { x: 0.0332, y: 0.012, z: 0.0592, r: 0.0141 };
+/** Half the length of the opening between the lids. */
+const SLIT = 0.0143;
+
+const bell = (d: number) => Math.exp(-d * d);
+const hill = (x: number, y: number, cx: number, cy: number, rx: number, ry: number) =>
+  Math.exp(-(((x - cx) / rx) ** 2) - ((y - cy) / ry) ** 2);
+/** A smooth line through points given from the top down. */
+function line(points: readonly (readonly [number, number])[]) {
+  return (y: number): number => {
+    const n = points.length;
+    if (y >= points[0][0]) return points[0][1];
+    if (y <= points[n - 1][0]) return points[n - 1][1];
+    let i = 0;
+    while (points[i + 1][0] > y) i++;
+    const at = (k: number) => points[clamp(k, 0, n - 1)];
+    const [y1, v1] = at(i);
+    const [y2, v2] = at(i + 1);
+    const t = (y1 - y) / (y1 - y2);
+    const m1 = ((v2 - at(i - 1)[1]) / (at(i - 1)[0] - y2 || 1)) * (y1 - y2);
+    const m2 = ((at(i + 2)[1] - v1) / (y1 - at(i + 2)[0] || 1)) * (y1 - y2);
+    const [a, b] = [t * t, t * t * t];
+    return (2 * b - 3 * a + 1) * v1 + (b - 2 * a + t) * m1 + (3 * a - 2 * b) * v2 + (b - a) * m2;
+  };
+}
+/** The larger of two, with the join rounded over `k`. */
+const over = (a: number, b: number, k: number) => {
+  const h = clamp(0.5 + (0.5 * (a - b)) / k);
+  return b + (a - b) * h + k * h * (1 - h);
+};
+
+const TOP = 0.106;
+
+/** The shape of one head: where any point of its skin lies, whatever it is doing. */
+export class Skull {
+  readonly age: number;
+  readonly mouth: number;
+  readonly chin: number;
+  /** Under the nose. */
+  readonly base: number;
+  /** Half the width of the mouth. */
+  readonly wide: number;
+  private depth: (y: number) => number;
+  private width: (y: number) => number;
+  private b: Required<Omit<Bones, 'nose' | 'man'>> & { man: number };
+  private nose: { long: number; wide: number; hump: number; up: number };
+
+  constructor(o: Bones) {
+    const man = o.man ? 1 : 0;
+    this.b = {
+      full: 0,
+      long: 1,
+      jaw: 1,
+      lips: 1,
+      ridge: man ? 1 : 0.35,
+      hood: 0,
+      eyes: 1,
+      chin: 1,
+      ...o,
+      man,
+    };
+    this.nose = { long: 1, wide: 1, hump: 0, up: 0, ...o.nose };
+    this.age = o.age;
+    const { long, jaw, full, chin } = this.b;
+    const down = (y: number) => 0.012 + (y - 0.012) * long;
+    this.base = down(-0.0365);
+    this.mouth = down(-0.0565);
+    this.chin = down(-0.109);
+    this.wide = (0.0278 + 0.0014 * man) * (0.55 + 0.45 * long);
+    const f = 0.003 * full;
+    this.depth = line([
+      [TOP, 0.012],
+      [0.099, 0.0445],
+      [0.086, 0.063],
+      [0.066, 0.0765],
+      [0.048, 0.0825],
+      [0.033, 0.0852 + 0.0022 * this.b.ridge],
+      [0.017, 0.082],
+      [0, 0.0828],
+      [this.base, 0.0868],
+      [this.mouth, 0.0872],
+      [down(-0.074), 0.0838],
+      [down(-0.092), 0.0862 + 0.0025 * (chin - 1)],
+      [down(-0.103), 0.081],
+      [this.chin, 0.07],
+    ]);
+    this.width = line([
+      [TOP, 0.012],
+      [0.098, 0.039],
+      [0.082, 0.0585],
+      [0.055, 0.0722],
+      [0.02, 0.0758],
+      [-0.004, 0.0772],
+      [down(-0.03), 0.0742 + f],
+      [down(-0.055), 0.0665 * lerp(1, jaw, 0.7) + 1.6 * f],
+      [down(-0.075), 0.0592 * jaw + 2 * f],
+      [down(-0.095), 0.0445 * jaw + 1.6 * f],
+      [this.chin, 0.034 * jaw + f],
+    ]);
+  }
+
+  /** How far the lids stand from the middle of the eye at `u`, -1 the inner corner and 1 the outer. */
+  private lids(u: number, m: Moves): [number, number] {
+    if (Math.abs(u) >= 1) return [0, 0];
+    const { hood, eyes } = this.b;
+    const a = Math.pow(1 - Math.pow(Math.abs(u + 0.12 * (1 - u * u)), 2.3), 0.72);
+    const c = Math.pow(1 - Math.pow(Math.abs(u - 0.14 * (1 - u * u)), 2.4), 0.8);
+    const low = 0.0047 * eyes * c * (1 - 0.42 * m.squint) + 0.0006 * this.age * c;
+    let up = 0.0053 * eyes * a * (1 - 0.3 * hood * (0.7 + 0.5 * u)) - 0.0008 * m.squint * a;
+    up = lerp(up, -low * 0.86, m.blink);
+    return [up, low];
+  }
+
+  /** How far the skin stands ahead at x, y. `s` is which side of a slit it is on: 1 above, -1 below. */
+  private ahead(x: number, y: number, s: number, m: Moves): number {
+    const a = Math.abs(x);
+    const { full, ridge, lips, man } = this.b;
+    const { age, base, mouth } = this;
+    const w = this.width(y);
+    const q = Math.min(1, a / w);
+    let z = this.depth(y) * Math.pow(1 - Math.pow(q, 2.55), 0.56);
+    // Brow, sockets, cheekbones, and what lies under them.
+    z += 0.0034 * ridge * hill(a, y, 0.024, 0.0315, 0.016, 0.0075) - 0.0014 * ridge * hill(x, y, 0, 0.03, 0.006, 0.008);
+    z -= 0.0112 * hill(a, y, 0.0325, 0.0135, 0.0175, 0.0125);
+    z -= 0.0042 * hill(a, y, 0.0165, 0.013, 0.0065, 0.0105);
+    z += 0.0042 * hill(a, y, 0.0505, -0.0085, 0.0165, 0.0125);
+    z -= (0.0036 - 0.0034 * full) * hill(a, y, 0.047, lerp(base, mouth, 0.8), 0.014, 0.018);
+    z += (0.0015 + 0.0022 * Math.max(0, full)) * hill(a, y, 0.034, base + 0.006, 0.013, 0.016);
+    z -= 0.0022 * hill(a, y, 0.064, 0.048, 0.012, 0.018);
+    // Bags, and the trough from the inner corner of the eye across the cheek.
+    const bag = 0.0005 + 0.0026 * age;
+    const under = -0.0015 - 0.0035 * Math.sin(clamp((a - 0.017) / 0.032) * Math.PI);
+    z += bag * bell((y - under) / 0.0036) * smooth(0.016, 0.024, a) * smooth(0.051, 0.043, a);
+    z -= (0.0002 + 0.0024 * age * age) * bell((y - under + 0.0062) / 0.0026) * smooth(0.012, 0.019, a) * smooth(0.049, 0.035, a);
+    // The fold from the nose past the corner of the mouth, and the one below it.
+    const t = clamp((base + 0.006 - y) / (base + 0.006 - (mouth - 0.01)));
+    const fold = 0.0192 + 0.0058 * t + 0.0115 * t * t;
+    const here = smooth(base + 0.012, base + 0.002, y) * smooth(mouth - 0.016, mouth - 0.004, y);
+    const crease = (0.0006 + 0.0021 * age + 0.0016 * m.smile + 0.0003 * full) * here * (1 - 0.35 * t);
+    z += crease * (1.2 * bell((a - fold - 0.0078) / 0.0075) - 0.85 * bell((a - fold) / 0.0034));
+    const marionette = smooth(mouth - 0.002, mouth - 0.009, y) * smooth(mouth - 0.034, mouth - 0.02, y);
+    z -= 0.0014 * age * marionette * bell((a - 0.031 - 0.12 * (mouth - y)) / 0.0028);
+    z += 0.004 * clamp(age * 0.8 + 0.4 * full) * hill(a, y, 0.045, mouth - 0.027, 0.013, 0.013);
+    z += this.noseAt(x, a, y);
+    // Lips: each swells between its edge and the line where they meet, over the round of the teeth.
+    z += 0.0031 * hill(x, y, 0, mouth, 0.027, 0.0165);
+    const [v, thin] = this.lip(x, y, s);
+    if (v < 1.6) {
+      const n = clamp(1 - v);
+      const plump = lips * (1 - 0.42 * age) * (s > 0 ? 0.0034 : 0.0044);
+      z += plump * thin * Math.pow(Math.sin(Math.PI * Math.pow(n, 0.8) * 0.93), 0.8) - 0.0021 * Math.pow(n, 7) * Math.pow(thin, 0.4);
+      z += 0.0006 * bell((v - 1.04) / 0.14) * thin * (1 - age);
+    }
+    z -= 0.0019 * (1 - 0.5 * age) * hill(x, y, 0, lerp(base, mouth, 0.45), 0.0033, 0.0058);
+    z += 0.0008 * (1 - 0.6 * age) * hill(a, y, 0.0056, lerp(base, mouth, 0.45), 0.0024, 0.0062);
+    z -= 0.0021 * hill(x, y, 0, lerp(mouth, this.chin, 0.34), 0.017, 0.0055);
+    z += (0.0026 + 0.0014 * man) * this.b.chin * hill(x, y, 0, lerp(mouth, this.chin, 0.68), 0.0145, 0.0105);
+    if (man) z += 0.0014 * hill(a, y, 0.0105, lerp(mouth, this.chin, 0.72), 0.008, 0.008);
+    return z;
+  }
+
+  private noseAt(x: number, a: number, y: number): number {
+    const { long, wide, hump, up } = this.nose;
+    const { base, age } = this;
+    const from = 0.0155;
+    const tip = base + 0.0098 + 0.0022 * up - 0.0014 * age;
+    let z = 0;
+    if (y < from + 0.012 && y > base - 0.009) {
+      const t = clamp((from - y) / (from - tip));
+      const out = 0.0172 * long;
+      const root = smooth(from + 0.012, from - 0.002, y);
+      let h = lerp(0.0036, out, Math.pow(t, 1.12)) * root + (hump * 0.0032 + 0.0012) * bell((t - 0.42) / 0.23);
+      // Under the tip it goes back to the lip.
+      if (y < tip) h *= Math.pow(Math.max(0, 1 - ((tip - y) / (tip - base + 0.003)) ** 2), 0.8);
+      const w = lerp(0.0064, 0.0086 * lerp(1, wide, 0.6), smooth(0.1, 0.95, t));
+      z += 0.72 * h * Math.exp(-Math.pow(a / w, 2.2)) + 0.4 * h * Math.exp(-Math.pow(a / (w * 1.95), 2));
+      z += 0.004 * hill(a, y, 0.0022, tip + 0.0004, 0.0078 * wide, 0.0072);
+    }
+    const wing = 0.0138 * wide;
+    const k = hill(a, y, wing, base + 0.0066, 0.0056, 0.0066) * smooth(base - 0.0022, base + 0.0012, y);
+    z += 0.0104 * k;
+    z -= 0.0016 * bell(Math.hypot(a - wing - 0.0062, (y - base - 0.0075) * 0.55) / 0.0024);
+    z -= 0.0052 * hill(a, y, 0.0066 * wide, base + 0.0006, 0.0034, 0.0022);
+    return z;
+  }
+
+  /** How far from the line of the mouth to the edge of the lip a point is, 0..1 and on; and how full the lip is here. */
+  lip(x: number, y: number, s: number): [number, number] {
+    const u = Math.abs(x) / this.wide;
+    if (u >= 1) return [9, 0];
+    const { lips } = this.b;
+    const thin = Math.pow(1 - Math.pow(u, 2.1), 0.72);
+    const k = lips * (1 - 0.42 * this.age);
+    const tall =
+      s > 0
+        ? 0.0078 * k * thin * (1 - 0.2 * bell(u / 0.13) + 0.12 * bell((u - 0.25) / 0.14))
+        : 0.0098 * k * Math.pow(thin, 0.85) * (1 - 0.1 * u);
+    const seam = this.mouth + 0.0012 * u * u - 0.0009 * bell(u / 0.2) + 0.0006 * bell((u - 0.35) / 0.2);
+    return [Math.max(0, s > 0 ? y - seam : seam - y) / Math.max(tall, 0.0007), thin];
+  }
+  private seam(x: number): number {
+    const u = Math.min(1, Math.abs(x) / this.wide);
+    return 0.0012 * u * u - 0.0009 * bell(u / 0.2) + 0.0006 * bell((u - 0.35) / 0.2);
+  }
+
+  /** The front of an eyeball, or far behind where there is none. */
+  static ball(a: number, y: number, r = BALL.r): number {
+    const d = r * r - (a - BALL.x) ** 2 - (y - BALL.y) ** 2;
+    return d > 0 ? BALL.z + Math.sqrt(d) : BALL.z - 0.01 * Math.sqrt(-d / (r * r));
+  }
+
+  /**
+   * Where the skin that rests at x, y is while the face does `m`. `s` says which side of a slit it is on.
+   * `deep` metres back from a lid's edge is its rim, against the eye; from a lip's edge, the inside of the mouth.
+   */
+  at(x: number, y: number, s: number, m: Moves, out: THREE.Vector3, deep = 0): THREE.Vector3 {
+    const a = Math.abs(x);
+    const side = x < 0 ? -1 : 1;
+    const { mouth } = this;
+    // The lids part the skin above and below the eye.
+    const u = (a - BALL.x) / SLIT;
+    let y1 = y;
+    let edge = 9;
+    const eyeward = Math.abs(u) < 1.6 && y > BALL.y - 0.02 && y < BALL.y + 0.024;
+    const [up, low] = eyeward ? this.lids(u, m) : [0, 0];
+    const slant = 0.0011 * clamp(u, -1.4, 1.4) * smooth(1.7, 1, Math.abs(u));
+    if (eyeward) {
+      const d = y - BALL.y;
+      const room = s > 0 ? 0.0165 : 0.0155;
+      const k = clamp(1 - Math.abs(d) / room);
+      y1 = y + (s > 0 ? up : -low) * k ** 1.35 + slant * k;
+      edge = s > 0 ? y1 - (BALL.y + up + slant) : BALL.y - low + slant - y1;
+    }
+    // Near the mouth the grid leans to the line where the lips meet.
+    y1 += this.seam(x) * bell((y - mouth) / 0.006);
+    let z = this.ahead(x, y1, s, m);
+    if (eyeward) {
+      const near = smooth(1.45, 0.98, Math.abs(u));
+      const thick = 0.0013 + 0.0006 * smooth(0, 0.003, edge) + (s > 0 ? 0.0006 * this.b.hood : 0);
+      const lid = Skull.ball(a, y1) + thick;
+      // Drawn down, the lid lies on the whole front of the eye.
+      const shut = s > 0 ? 0.013 * m.blink : 0;
+      const reach = near * smooth((s > 0 ? 0.0115 : 0.0085) + shut, 0.002 + 0.8 * shut, edge);
+      z = lerp(z, over(z, lid, 0.0022), reach);
+      // A crease above the lid, which goes as the eye shuts, and the brow's own weight hanging over it.
+      if (s > 0) {
+        const line = 0.0038 + 0.0012 * m.blink;
+        const c = near * (1 - 0.65 * m.blink);
+        z -= 0.0017 * c * bell((edge - line) / 0.0011);
+        z += (0.001 + 0.0022 * this.b.hood) * c * bell((edge - line - 0.0032) / 0.0026);
+      }
+    }
+    out.set(x, y1, z);
+    if (deep > 0) {
+      if (Math.abs(y - mouth) > 0.01) {
+        out.z = Math.min(z, lerp(z, Skull.ball(a, y1) - 0.0006, clamp(deep / 0.002)));
+      } else {
+        out.z -= deep;
+        out.y += s * Math.min(deep * 0.35, 0.002) * Math.max(0, 1 - (a / this.wide) ** 2);
+      }
+    }
+    // What the muscles do.
+    const wide = a / this.wide;
+    const jaw = this.jaw(wide, y, s);
+    const drop = m.open * jaw;
+    out.y -= drop * 0.0125 * (1 - 0.35 * smooth(0.02, 0.07, a));
+    out.z -= drop * 0.0045;
+    out.x *= 1 - 0.05 * drop;
+    const corner = hill(a, y, this.wide, mouth, 0.013, 0.012);
+    const lipward = hill(x, y, 0, mouth, 0.03, 0.017);
+    out.x += side * m.smile * (0.0052 * corner + 0.0012 * hill(a, y, 0.042, mouth + 0.02, 0.018, 0.016));
+    out.y += m.smile * (0.0048 * corner - 0.0012 * lipward * (1 - smooth(0, 1, wide)));
+    out.z -= m.smile * 0.0024 * lipward;
+    const cheek = hill(a, y, 0.043, lerp(this.base, 0.012, 0.36), 0.016, 0.015);
+    out.y += (0.0036 * m.smile + 0.002 * m.squint) * cheek;
+    out.z += (0.0036 * m.smile + 0.0012 * m.squint) * cheek;
+    const pucker = hill(x, y, 0, mouth, 0.034, 0.02);
+    out.x *= 1 - 0.36 * m.round * pucker;
+    out.z += m.round * 0.0052 * pucker;
+    out.y -= m.round * 0.55 * jaw * 0.0105 * smooth(1, 0.7, wide);
+    const brow = bell((y - 0.0345) / 0.0125) * smooth(0.066, 0.05, a);
+    out.y += m.lift * brow * (0.0054 + 0.0012 * Math.sin(clamp(a / 0.05) * Math.PI));
+    out.z -= m.lift * brow * 0.0008;
+    const inner = brow * smooth(0.034, 0.012, a);
+    out.y -= m.knit * (0.0034 * inner + 0.0008 * brow);
+    out.x -= side * m.knit * 0.0034 * inner * smooth(0, 0.008, a);
+    out.z += m.knit * 0.0011 * inner;
+    return out;
+  }
+
+  /** How much the jaw carries a point with it, 0..1. */
+  private jaw(wide: number, y: number, s: number): number {
+    const { mouth } = this;
+    const free = smooth(mouth + 0.02, mouth - 0.014, y);
+    if (wide >= 1.12) return free;
+    return y > mouth + 1e-6 || (s > 0 && y > mouth - 1e-6) ? free * smooth(0.72, 1.12, wide) : lerp(1, free, smooth(0.55, 1.12, wide));
+  }
+
+  /** The skin at rest, for what lies on it. */
+  rest(x: number, y: number): number {
+    return this.ahead(x, y, y > this.mouth ? 1 : -1, REST);
+  }
+  /** The lower edge of the jaw at a turn from straight ahead. */
+  rim(lon: number): number {
+    const a = Math.min(Math.abs(lon), Math.PI / 2);
+    const { full } = this.b;
+    const side = lerp(this.chin, -0.064 - 0.006 * Math.max(0, full) - 0.004 * this.age, smooth(0.22, 1.5, a) ** 1.15);
+    return lerp(side, -0.03, smooth(1.7, 2.6, Math.abs(lon)));
+  }
+  /** How far the throat hangs. */
+  get sag(): number {
+    return 0.007 * clamp(this.age * 0.7 + 0.6 * Math.max(0, this.b.full));
+  }
+  halfWidth(y: number): number {
+    return this.width(y);
+  }
+}
+export const REST: Moves = { blink: 0, squint: 0, smile: 0, open: 0, round: 0, lift: 0, knit: 0 };
+
+/** Steps from a to b, finer where `dense` is larger, always landing on each of `must`. */
+function steps(a: number, b: number, size: (v: number) => number, must: number[]): number[] {
+  const stops = [a, ...must.slice().sort((p, q) => p - q), b];
+  const out = [a];
+  for (let i = 0; i + 1 < stops.length; i++) {
+    const [p, q] = [stops[i], stops[i + 1]];
+    // As many as the local size asks for, spread by it.
+    const N = 200;
+    const sum = [0];
+    for (let k = 0; k < N; k++) sum.push(sum[k] + (q - p) / N / size(p + ((k + 0.5) / N) * (q - p)));
+    const n = Math.max(1, Math.round(sum[N]));
+    let k = 0;
+    for (let j = 1; j < n; j++) {
+      const want = (j / n) * sum[N];
+      while (sum[k + 1] < want) k++;
+      out.push(p + ((k + (want - sum[k]) / (sum[k + 1] - sum[k])) / N) * (q - p));
+    }
+    out.push(q);
+  }
+  return out;
+}
+
+/** What a corner of the head is, for the shader. */
+const enum Kind {
+  Skin = 0,
+  /** The wet edge of a lid. */
+  Rim = 1,
+  /** Inside the mouth. */
+  Inside = 2,
+  Hair = 3,
+  Tooth = 4,
+}
+
+/** Where one corner of the mesh rests, so that it can be put where any move takes it. */
+interface Corner {
+  put: (m: Moves, out: THREE.Vector3) => void;
+  kind: Kind;
+  /** Distance over the lip: under 1 is on it. */
+  lip: number;
+  tint: number;
+}
+
+const scatter = (i: number, k: number) => {
+  const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453;
+  return s - Math.floor(s);
+};
+
+export interface HeadLook {
+  bones: Bones;
+  /** Thickness of the eyebrows, 1 for an ordinary woman's. */
+  bushy?: number;
+}
+
+/**
+ * The skin with its moves as morphs, eyebrows and lashes hair by hair, teeth, and the inside of the mouth.
+ * `aFace` holds what each corner is, how far over the lip, and a shade of its own.
+ */
+export function headShape(skull: Skull, quality: 'low' | 'medium' | 'high', bushy = 1): THREE.BufferGeometry {
+  const fine = quality === 'high' ? 0.00155 : quality === 'medium' ? 0.0021 : 0.0042;
+  const corners: Corner[] = [];
+  const index: number[] = [];
+  const { mouth, wide } = skull;
+  const add = (kind: Kind, put: Corner['put'], lip = 9, tint = 1) => corners.push({ put, kind, lip, tint }) - 1;
+  const tri = (a: number, b: number, c: number) => index.push(a, b, c);
+
+  // Rows from the crown down to the jaw, the same number at every turn; columns by the turn from straight ahead.
+  const from = 0.1045;
+  const nearFace = (y: number) =>
+    y > 0.052
+      ? fine * lerp(1, 3.6, smooth(0.052, 0.08, y))
+      : y < mouth - 0.022
+        ? fine * lerp(1, 2, smooth(mouth - 0.022, mouth - 0.04, y))
+        : fine;
+  const down = steps(-from, -skull.chin, (v) => nearFace(-v), [-BALL.y, -mouth]).map((v) => -v);
+  const X = 0.0772;
+  const turnOf = (x: number) => Math.asin(clamp(x / X, -1, 1));
+  const half = steps(
+    0,
+    Math.PI,
+    (t) => {
+      const x = X * Math.sin(Math.min(t, Math.PI / 2));
+      return t < turnOf(0.056) ? fine / (X * Math.cos(t)) : lerp(fine, 0.012, smooth(0.056, 0.0772, x)) / 0.05;
+    },
+    [Math.PI / 2],
+  );
+  const turns = [
+    ...half
+      .slice(1, -1)
+      .reverse()
+      .map((t) => -t),
+    ...half,
+  ];
+  const COLS = turns.length;
+  const ROWS = down.length;
+  const eyeRow = down.indexOf(BALL.y);
+  const lipRow = down.indexOf(mouth);
+  /** Where the grid rests: below the eyes the rows close up towards the back, along the jaw. */
+  const rest = (i: number, j: number): { x: number; y: number; back: number } => {
+    const t = turns[i];
+    const y0 = down[j];
+    const rim = skull.rim(t);
+    const y = y0 > BALL.y ? y0 : lerp(BALL.y, rim, (BALL.y - y0) / (BALL.y - skull.chin));
+    return { x: Math.sin(t) * skull.halfWidth(y), y, back: Math.cos(t) };
+  };
+  const grid: number[] = [];
+  const twin = new Map<number, number>();
+  const slit = (i: number, j: number) => {
+    const { x } = rest(i, j);
+    if (Math.cos(turns[i]) <= 0) return 0;
+    if (j === eyeRow && Math.abs(Math.abs(x) - BALL.x) < SLIT) return 1;
+    if (j === lipRow && Math.abs(x) < wide) return 2;
+    return 0;
+  };
+  const place =
+    (i: number, j: number, s: number, deep = 0): Corner['put'] =>
+    (m, out) => {
+      const { x, y, back } = rest(i, j);
+      if (back > 0) {
+        skull.at(x, y, s, m, out, deep);
+        return;
+      }
+      out.set(x, y, back * 0.072 * Math.sqrt(Math.max(0, 1 - (y / 0.112) ** 2)));
+      out.y -= m.open * 0.004 * smooth(mouth, mouth - 0.02, y) * (1 + back);
+    };
+  const between = lerp(BALL.y, mouth, 0.5);
+  for (let j = 0; j < ROWS; j++)
+    for (let i = 0; i < COLS; i++) {
+      const { x, y } = rest(i, j);
+      // Above or below whichever slit is the nearer.
+      const s = j <= eyeRow || (down[j] < between && j <= lipRow) ? 1 : -1;
+      const lipness = Math.cos(turns[i]) > 0 && Math.abs(y - mouth) < 0.02 ? skull.lip(x, y, s)[0] : 9;
+      grid.push(add(Kind.Skin, place(i, j, s), lipness));
+      if (slit(i, j)) twin.set(j * COLS + i, add(Kind.Skin, place(i, j, -1), slit(i, j) === 2 ? 0 : 9));
+    }
+  const upper = (i: number, j: number) => grid[j * COLS + (i % COLS)];
+  const lower = (i: number, j: number) => twin.get(j * COLS + (i % COLS)) ?? upper(i, j);
+  const crown = add(Kind.Skin, (_m, out) => out.set(0, from + 0.002, 0));
+  for (let i = 0; i < COLS; i++) {
+    tri(crown, upper(i, 0), upper(i + 1, 0));
+    for (let j = 0; j + 1 < ROWS; j++) {
+      const [a, b, c, d] = [lower(i, j), lower(i + 1, j), upper(i, j + 1), upper(i + 1, j + 1)];
+      tri(a, c, b);
+      tri(b, c, d);
+    }
+  }
+  // Under the jaw it goes back and up to the neck.
+  let ring = turns.map((_, i) => upper(i, ROWS - 1));
+  const CLOSE = 5;
+  const sag = skull.sag;
+  for (let r = 1; r <= CLOSE; r++) {
+    const t = r / CLOSE;
+    const next = turns.map((_, i) => {
+      const put = place(i, ROWS - 1, -1);
+      return add(Kind.Skin, (m, out) => {
+        put(m, out);
+        out.x *= 1 - t * 0.9;
+        // The floor of the jaw falls away to the throat, further with age and flesh.
+        out.y -= 0.0015 * Math.sin(Math.PI * Math.min(1, t * 1.6)) + (0.006 + sag) * smooth(0.15, 1, t);
+        out.z = lerp(out.z, -0.02, t * 0.9);
+      });
+    });
+    for (let i = 0; i < COLS; i++) {
+      const k = (i + 1) % COLS;
+      tri(ring[i], next[i], ring[k]);
+      tri(ring[k], next[i], next[k]);
+    }
+    ring = next;
+  }
+
+  // The wet rims of the lids, and lips that turn in over the teeth.
+  for (const [row, kind, backs] of [
+    [eyeRow, Kind.Rim, [0.0009, 0.0021]],
+    [lipRow, Kind.Inside, [0.0016, 0.0045, 0.011]],
+  ] as const)
+    for (const s of [1, -1]) {
+      const cols: number[] = [];
+      for (let i = 0; i < COLS; i++) if (slit(i, row)) cols.push(i);
+      // An edge of its own, so that the light breaks along it.
+      let last = cols.map((i) => add(kind, place(i, row, s), 0, 1));
+      backs.forEach((deep, n) => {
+        const next = cols.map((i) => add(kind, place(i, row, s, deep), 0, 1 - (n + 1) / (backs.length + 0.4)));
+        for (let k = 0; k + 1 < cols.length; k++) {
+          if (cols[k + 1] !== cols[k] + 1) continue;
+          const [a, b, c, d] = [last[k], last[k + 1], next[k], next[k + 1]];
+          if (s > 0) {
+            tri(a, c, b);
+            tri(b, c, d);
+          } else {
+            tri(a, b, c);
+            tri(b, d, c);
+          }
+        }
+        last = next;
+      });
+    }
+
+  // What an eyeball leaves of the opening at its corners.
+  for (const e of [1, -1]) {
+    const at = [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ].map(([u, v]) =>
+      add(
+        Kind.Rim,
+        (_m, out) => out.set((BALL.x + u * SLIT * 1.15) * e, BALL.y + v * 0.008, u > 0 ? BALL.z - 0.006 : BALL.z + 0.0058),
+        0,
+        0.45,
+      ),
+    );
+    tri(at[0], e > 0 ? at[1] : at[2], e > 0 ? at[2] : at[1]);
+    tri(at[0], e > 0 ? at[2] : at[3], e > 0 ? at[3] : at[2]);
+  }
+
+  // The dark at the back, and the upper teeth, which stay where they are; the lower go with the jaw.
+  const arch = (x: number) => skull.rest(0, mouth) - 0.0075 - 15 * x * x;
+  const sheet = (kind: Kind, half: number, y0: number, y1: number, back: number, moves: boolean, tint = 1) => {
+    const N = quality === 'low' ? 8 : 24;
+    const at: number[] = [];
+    for (let i = 0; i <= N; i++)
+      for (const t of [0, 1]) {
+        // Lower down the jaw is narrower, and nothing in it may show outside.
+        const x = ((i / N) * 2 - 1) * Math.min(half, skull.halfWidth(lerp(y0, y1, t)) * 0.72);
+        at.push(
+          add(
+            kind,
+            (m, out) => {
+              const drop = moves ? m.open * 0.0118 + m.round * 0.005 : 0;
+              out.set(x, lerp(y0, y1, t) - drop, arch(x) - back - (moves ? m.open * 0.003 : 0));
+            },
+            t,
+            tint,
+          ),
+        );
+      }
+    for (let i = 0; i < N; i++) {
+      const [a, b, c, d] = [at[i * 2], at[i * 2 + 1], at[i * 2 + 2], at[i * 2 + 3]];
+      if (y1 < y0) {
+        tri(a, b, c);
+        tri(c, b, d);
+      } else {
+        tri(a, c, b);
+        tri(c, d, b);
+      }
+    }
+  };
+  sheet(Kind.Inside, 0.046, mouth + 0.02, mouth - 0.028, 0.012, false, 0);
+  sheet(Kind.Tooth, 0.0225, mouth + 0.009, mouth - 0.0034, 0, false);
+  sheet(Kind.Tooth, 0.0195, mouth - 0.012, mouth - 0.0036, 0.0022, true);
+
+  // Hair by hair: a root on the skin, a point off it, and both go where the skin goes.
+  const p1 = new THREE.Vector3();
+  const p2 = new THREE.Vector3();
+  const n1 = new THREE.Vector3();
+  const strand = (
+    x: number,
+    y: number,
+    s: number,
+    dir: (m: Moves, n: THREE.Vector3, out: THREE.Vector3) => void,
+    long: number,
+    thick: number,
+    tint: number,
+  ) => {
+    const tip = new THREE.Vector3();
+    const across = new THREE.Vector3();
+    const spot = (m: Moves, e: number, out: THREE.Vector3) => {
+      skull.at(x, y, s, m, out);
+      skull.at(x + 0.0006, y, s, m, p1);
+      skull.at(x, y + 0.0006 * s, s, m, p2);
+      n1.crossVectors(p1.sub(out), p2.sub(out)).normalize();
+      if (n1.z < 0) n1.negate();
+      dir(m, n1, tip);
+      if (e === 9) out.addScaledVector(tip, long).addScaledVector(n1, 0.0003);
+      else out.addScaledVector(across.crossVectors(tip, n1).normalize(), e * thick).addScaledVector(n1, 0.0002);
+    };
+    const [a, b, c] = [-1, 1, 9].map((e) => add(Kind.Hair, (m, out) => spot(m, e, out), e === 9 ? 1 : 0, tint));
+    tri(a, b, c);
+    tri(b, a, c);
+  };
+  const low = quality === 'low';
+  for (const e of [1, -1]) {
+    const N = Math.round((low ? 34 : quality === 'medium' ? 120 : 210) * (0.6 + 0.4 * bushy));
+    for (let i = 0; i < N; i++) {
+      const t = Math.pow((i + scatter(i, 1)) / N, 0.92);
+      const x = 0.0125 + 0.0385 * t;
+      const middle = 0.0308 + 0.0062 * Math.sin(Math.PI * Math.min(1, 0.1 + t * 0.78)) - 0.0062 * t * t;
+      const tall = 0.0031 * (0.65 + 0.35 * bushy) * Math.pow(Math.min(1, t * 6 + 0.4), 0.7) * (1 - 0.78 * t * t);
+      const v = scatter(i, 2) * 2 - 1;
+      const rise = lerp(0.95, 0.12, smooth(0, 0.4, t)) - 0.45 * v * smooth(0.1, 0.4, t) - 0.3 * t;
+      const lean = (scatter(i, 3) - 0.5) * 0.45;
+      strand(
+        x * e,
+        middle + v * tall,
+        1,
+        (_m, n, out) => {
+          out.set(e * Math.cos(rise + lean), Math.sin(rise + lean), 0);
+          out.addScaledVector(n, -out.dot(n) + 0.16).normalize();
+        },
+        (0.0058 + 0.0028 * scatter(i, 4)) * (0.8 + 0.2 * bushy) * (1 - 0.25 * t),
+        (low ? 0.0007 : 0.00021) * (0.85 + 0.3 * scatter(i, 5)),
+        0.75 + 0.5 * scatter(i, 6),
+      );
+    }
+    for (const s of [1, -1]) {
+      const L = low ? 7 : s > 0 ? 34 : 18;
+      for (let i = 0; i < L; i++) {
+        const u = lerp(-0.78, 0.95, (i + scatter(i, 7 + s) * 0.8) / L);
+        const fan = u * 0.75 + (scatter(i, 8) - 0.5) * 0.3;
+        strand(
+          (BALL.x + u * SLIT) * e,
+          BALL.y,
+          s,
+          (m, _n, out) => out.set(e * fan, s > 0 ? lerp(0.62, -0.75, m.blink) : -0.75, 1).normalize(),
+          s > 0 ? 0.0062 * (0.75 + 0.35 * smooth(-0.6, 0.7, u)) : 0.0034,
+          low ? 0.0005 : 0.00021,
+          s > 0 ? 0.32 : 0.45,
+        );
+      }
+    }
+  }
+
+  const count = corners.length;
+  const v = new THREE.Vector3();
+  const pose = (m: Moves) => {
+    const out = new Float32Array(count * 3);
+    corners.forEach((c, i) => {
+      c.put(m, v);
+      v.toArray(out, i * 3);
+    });
+    return out;
+  };
+  const g = new THREE.BufferGeometry();
+  const rested = pose(REST);
+  g.setIndex(index);
+  g.setAttribute('position', new THREE.BufferAttribute(rested, 3));
+  g.computeVertexNormals();
+  const normal = g.attributes.normal.array as Float32Array;
+  const face = new Float32Array(count * 3);
+  corners.forEach((c, i) => face.set([c.kind, Math.min(c.lip, 9), c.tint], i * 3));
+  g.setAttribute('aFace', new THREE.BufferAttribute(face, 3));
+  const temp = new THREE.BufferGeometry();
+  temp.setIndex(index);
+  g.morphAttributes = { position: [], normal: [] };
+  for (const k of MOVES) {
+    const p = pose({ ...REST, [k]: 1 });
+    temp.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    temp.deleteAttribute('normal');
+    temp.computeVertexNormals();
+    const n = temp.attributes.normal.array as Float32Array;
+    g.morphAttributes.position!.push(
+      new THREE.BufferAttribute(
+        p.map((q, i) => q - rested[i]),
+        3,
+      ),
+    );
+    g.morphAttributes.normal!.push(
+      new THREE.BufferAttribute(
+        n.map((q, i) => q - normal[i]),
+        3,
+      ),
+    );
+  }
+  temp.dispose();
+  g.morphTargetsRelative = true;
+  return g;
+}

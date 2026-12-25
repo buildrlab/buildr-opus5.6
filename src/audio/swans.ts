@@ -266,7 +266,7 @@ export class Swans {
   /** At dusk, over the hill, a piece of it. She has to go up to hear the rest. */
   private far(state: GameState, lough: { centre: Spot; radius: number }, t: number, music: Music, mixer: Mixer) {
     const hour = ((state.dayTime % 1) + 1) % 1, d = mixer.distance(lough.centre);
-    if (hour < 0.7 || hour > 0.82 || state.lit === 0 || state.storm > 0.5 || state.title || state.inside || state.cinematic || state.player.riding || this.stage || d < lough.radius + 30 || d > 380) { if (this.nextFar < t + 3) this.nextFar = t + 3; return; }
+    if (hour < 0.7 || hour > 0.82 || (state.lit === 0 && state.weekDay === undefined) || state.storm > 0.5 || state.title || state.inside || state.cinematic || state.player.riding || this.stage || d < lough.radius + 30 || d > 380) { if (this.nextFar < t + 3) this.nextFar = t + 3; return; }
     if (t < this.nextFar) return;
     // They wait for a gap in whatever else is being played.
     if (!music.resting) { this.nextFar = t + 1; return; }

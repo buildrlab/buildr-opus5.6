@@ -154,7 +154,7 @@ export const FLESH = /* glsl */ `
   vec3 lit = directionalLights[0].color;
   float ndl = dot(geometryNormal, directionalLights[0].direction);
   float reach = clamp(dot(reflectedLight.directDiffuse, vec3(1.0)) / (dot(lit * material.diffuseColor, vec3(0.32)) * max(ndl, 0.12) + 1e-4), 0.0, 1.0);
-  vec3 wrap = clamp((vec3(ndl) + vec3(0.32, 0.18, 0.13)) / vec3(1.32, 1.18, 1.13), 0.0, 1.0) - clamp(ndl, 0.0, 1.0);
+  vec3 wrap = clamp((vec3(ndl) + vec3(0.26, 0.19, 0.16)) / vec3(1.26, 1.19, 1.16), 0.0, 1.0) - clamp(ndl, 0.0, 1.0);
   reflectedLight.directDiffuse += lit * material.diffuseColor * RECIPROCAL_PI * max(wrap, 0.0) * mix(0.35, 1.0, reach);
 }
 #endif`;

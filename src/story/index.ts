@@ -19,7 +19,7 @@ const TUNES: readonly (readonly number[])[] = [
 ];
 
 export const story: Story = {
-  tagline: 'Five lights. One dog. A tune with a piece missing.',
+  tagline: 'Donegal, 1980. Eight people left on the island, and a week to decide.',
   dogName: 'Bosun',
   lightNames: {
     strand: 'The Landing Light',

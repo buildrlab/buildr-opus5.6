@@ -5,6 +5,7 @@ import type { EventBus } from './events';
 import type { Input } from './input';
 import type { Rng } from './rng';
 import type { Play } from '../gaa/play';
+import type { Folk, FolkLook } from '../life/player/folk';
 import type { Rig } from '../life/rig';
 
 export type Quality = 'low' | 'medium' | 'high';
@@ -65,6 +66,10 @@ export interface GameState {
   tide: number;
   /** 0..1 strength of the finale: aurora, beams joined, whales. */
   finale: number;
+  /** The main game, a week in 1980, and not the old story of the lamps. */
+  week?: boolean;
+  /** Which day of it she is on: 0 on the road there, 1 to 7 on the island, 8 once it is over. Sound goes by it. Undefined for anybody not playing the week. */
+  weekDay?: number;
   /** 0..1 while the player holds a beam on what it should find. */
   catching: number;
   /** True while a camera scene plays or the title shows; hide nothing, but do not grab attention. */
@@ -298,6 +303,8 @@ export interface GameEvents {
   'wildlife:call': { kind: string; position: THREE.Vector3 };
   'finale:start': Record<string, never>;
   'finale:sunrise': Record<string, never>;
+  /** She has gone over to the mainland, or come home. Sent in the dark, once the ground is there. */
+  'world:travel': { to: 'island' | 'mainland' };
   'ui:click': Record<string, never>;
   /** The swans on the lough: they start to sing, she whistles and is answered, they turn, and the bell that turns them back. */
   'lir:song': { position: THREE.Vector3; stage: 'call' | 'gather' | 'turn' | 'after' };
@@ -388,6 +395,14 @@ export interface World extends Module {
   surfaceAt(x: number, z: number): Surface;
   /** How far into the sea cave a place is, 0 outside .. 1. */
   inCave?(x: number, z: number): number;
+  /** What a day of the week leaves behind on the island: see src/saga/types.ts. */
+  leave?(what: 'smoke' | 'flock' | 'boats' | 'colours' | 'fire' | 'light' | 'music' | 'week', on: boolean): void;
+  /** The mainland takes its turn where the island stands, so ask `where` before using an island position. */
+  readonly where?: 'island' | 'mainland';
+  /** To be called in the dark. The ground, the colliders and the paths are the other ones once it resolves. */
+  travel?(to: 'island' | 'mainland'): Promise<void>;
+  /** South-west Donegal, squeezed: from the cliffs of Slieve League over Glengesh Pass to Maghera strand. */
+  mainland?: { sites: Record<'quay' | 'strand' | 'caves' | 'glenFoot' | 'glenTop' | 'bunglass' | 'summit', Spot>; road?: THREE.Vector3[] };
   /** Where a brazier has been lit. */
   setBrazier(index: number, lit: boolean): void;
   /** Make a singing stone glow, 0..1 (the core animates it). */
@@ -520,6 +535,8 @@ export interface Life extends Module {
   command(command: DogCommand): void;
   /** Put the dog somewhere at once, for the opening and for scenes. */
   placeDog(position: THREE.Vector3, yaw: number): void;
+  /** Makes somebody new, dressed like that, for a game to place and pose. `keep` is told of all there is to throw away after. */
+  folk?(look: FolkLook, keep: <T extends { dispose(): void }>(t: T) => T): Folk;
   /** The five keepers playing outside the pub. `spot` is the middle of the yard, facing away from the door. */
   session?(spot: Spot, on: boolean): SessionPlayers | null;
   /** Where a ball sits in his mouth. */
@@ -555,6 +572,12 @@ export interface People {
   lit(count: number): void;
   /** Leaves off work and turns to her, until somebody else or nobody (null) is being talked to. */
   talk(id: PersonId | null): void;
+  /** The eyes of whoever she is talking to, in `out`. False when it is nobody. */
+  facing?(out: THREE.Vector3, id?: PersonId): boolean;
+  /** Puts some of them somewhere for a scene, to stay and be talked to there. Null sends everybody home. */
+  gather?(places: Gathered[] | null): void;
+  /** With true, all eight live on the island whatever is lit. */
+  home?(all: boolean): void;
   /** Hands and head, for as long as a line of theirs is up. */
   speak(id: PersonId, seconds: number): void;
   /** Hands one of them over, to be placed and posed by somebody else until `back`. Null if they have not come, or are busy. */
@@ -564,6 +587,8 @@ export interface People {
   /** The ewe Packie is short of: where she strayed to, and whether she is coming along behind the dog. Null `at` puts her away. */
   ewe?: { position: THREE.Vector3; stray(at: THREE.Vector3 | null): void; lead(on: boolean): void };
 }
+
+export interface Gathered { id: PersonId; at: THREE.Vector3; yaw: number; /** `away` is nowhere to be found. */ pose: 'stand' | 'sit' | 'sleep' | 'dance' | 'away' }
 
 export interface Borrowed {
   readonly rig: Rig;

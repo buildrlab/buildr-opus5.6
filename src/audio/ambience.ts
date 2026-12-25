@@ -286,7 +286,7 @@ export class Ambience {
     if (rng() < Math.max(1.35 * state.storm, 0.95 * this.after)) return;
     const { x, y, z } = state.player.position;
     const home = HOMES[world?.biomeAt(x, z) ?? 'meadow'];
-    const chance = (c: Call) => (state.lit < (c.lit ?? 0) ? 0 : (c.when[hour] ?? 0));
+    const chance = (c: Call) => (state.weekDay === undefined && state.lit < (c.lit ?? 0) ? 0 : (c.when[hour] ?? 0));
     let roll = rng() * Math.max(2.5, home.reduce((n, c) => n + chance(c), 0));
     const who = home.find((c) => (roll -= chance(c)) < 0);
     if (!who || (who.key === 'bee' && (state.gust > 0.4 || y > 60))) return;

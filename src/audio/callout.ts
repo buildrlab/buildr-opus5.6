@@ -49,7 +49,7 @@ export function calloutSounds(events: EventBus, desk: () => { mixer: Mixer; musi
       desk()?.music.onSaved();
     }),
     events.on('callout:gone', ({ position }) => {
-      // The Galway boat, answering for one of them, from the seaward side.
+      // The Arranmore boat, answering for one of them, from the seaward side.
       const far = Math.hypot(position.x, position.z) || 1;
       const at = { x: position.x * (1 + 130 / far), y: position.y + 5, z: position.z * (1 + 130 / far) };
       for (const delay of [0.2, 1.75]) place('horn', at, { gain: 0.75, reach: 95, room: 0.7, delay });

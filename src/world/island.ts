@@ -1139,6 +1139,30 @@ export function createIsland(rng: RngFactory): Island {
       if (y < g - 0.35 && u < -12) continue;
       columns.push({ x, z, y, i, j });
     }
+    let tu = -99, ty = -99, tip: Column | undefined, crag: Column | undefined;
+    const uOf = (q: { x: number; z: number }) => (q.x - c.x) * c.ox + (q.z - c.z) * c.oz;
+    for (const q of columns) {
+      const u = uOf(q);
+      if (q.y > 0.35 && u > tu) { tu = u; tip = q; }
+      if (q.y > ty) { ty = q.y; crag = q; }
+    }
+    if (tip) {
+      // worn by all who have gone out to the end: along that line no step is too high to walk up or down
+      const ax = c.x - c.ox * 16, az = c.z - c.oz * 16, dx = tip.x - ax, dz = tip.z - az, l = Math.hypot(dx, dz);
+      const stray = (x: number, z: number) => Math.abs((x - ax) * dz - (z - az) * dx) / l, laid = new Set(columns.map((q) => q.i * 1000 + q.j));
+      // and where the paving bends away from it, the gap is filled
+      for (let j = -17; j <= 44; j++) for (let i = -17; i <= 17; i++) {
+        const u = j * row, w = (i + (j & 1) * 0.5) * COLUMN, x = c.x + c.ox * u + wx * w, z = c.z + c.oz * u + wz * w;
+        if (u < -9 || u > tu - 0.5 || laid.has(i * 1000 + j) || stray(x, z) > 1.45) continue;
+        columns.push({ x, z, y: 0.45 + 0.1 * Math.sin(i * 2.3 + j * 1.7), i, j });
+      }
+      const way = columns.filter((q) => { const t = ((q.x - ax) * dx + (q.z - az) * dz) / l, off = Math.abs((q.x - ax) * dz - (q.z - az) * dx) / l; return t < l + 0.6 && off < (uOf(q) < -9 ? 2.7 : 1.45); });
+      const pairs: [Column, Column, number][] = [];
+      for (const q of way) { q.y = Math.max(q.y, 0.30); for (const p of way) if (p !== q && Math.hypot(p.x - q.x, p.z - q.z) < COLUMN * 1.1) pairs.push([q, p, lerp(0.07, 0.36, smooth(-13, -9, uOf(q)))]); }
+      for (let k = 0, again = true; again && k < 80; k++) { again = false; for (const [q, p, most] of pairs) if (q.y > p.y + most + 1e-6) { q.y = p.y + most; again = true; } }
+      causeTip = { x: tip.x, y: tip.y, z: tip.z };
+    }
+    if (crag) causeCrag = { x: crag.x, y: crag.y, z: crag.z };
     // ground well under the tops, so that none of it shows between them
     stampDisc(heights, c.x + c.ox * 10, c.z + c.oz * 10, 42, (x, z, h) => {
       let lid = 1e9, d = 1e9, y = 0;
@@ -1155,12 +1179,6 @@ export function createIsland(rng: RngFactory): Island {
       for (const [a, b] of [[3, 0], [-3, 0], [0, 3], [0, -3]]) sum += heightAt(x + a, z + b);
       return lerp(Math.min(sum / 4, h + 0.1), h, Math.max(smooth(38, 46, d), near01(onPath, x, z)));
     });
-    let tu = -99, ty = -99;
-    for (const q of columns) {
-      const u = (q.x - c.x) * c.ox + (q.z - c.z) * c.oz;
-      if (q.y > 0.35 && u > tu) { tu = u; causeTip = { x: q.x, y: q.y, z: q.z }; }
-      if (q.y > ty) { ty = q.y; causeCrag = { x: q.x, y: q.y, z: q.z }; }
-    }
   }
 
   // ---- a sea cave, where the cliff stands straight out of deep water ------------------------------------

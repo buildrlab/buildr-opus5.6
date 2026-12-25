@@ -1,15 +1,19 @@
 import * as THREE from 'three';
 import { settle, steady } from '../steady';
-import { EYE, makeLids } from './eyes';
+import { EYE, type Gaze, type Morphs } from './eyes';
 import { Rig, clamp, smooth, type BoneDef } from '../rig';
 import { ease, share } from '../halfway';
 import { mirror, sculpt, smoothWeights, toGeometry, type Prim, type V3 } from '../sculpt';
 import { Cloth, Sheet } from '../cloth';
 import { flesh, leather as grained, woolly } from './fabric';
-import { SCARF, scarfShape, tailor, trimmed } from './dress';
+import { tailor } from './dress';
 import { growHair, type Hair } from './hair';
-import { fingered } from './folk';
-import { browShape, earShape, faceShape, freckled, lipShape } from './face';
+import { thinned } from '../thin';
+import { FolkPattern, fingered, folkMaterial, folkMaterials, neckband, type FolkLook } from './folk';
+import * as garb from './wardrobe';
+import { CLOTH } from './wardrobe';
+import { browShape, faceShape, lipShape } from './face';
+import { makeVisage } from './visage';
 
 /** The keeper: about 1.7 m, hooded oilskin, cape, sea boots. Faces +Z, left is +X. */
 const side = (L: 1 | -1): BoneDef[] => {
@@ -37,35 +41,83 @@ export const KEEPER_BONES: BoneDef[] = [
 /** Heads are sculpted a little large, to be easy to work on, and worn at the size a head is. */
 export const HEAD = 0.9;
 
-const OIL = new THREE.Color(0xe0a018);
-const OIL_DARK = new THREE.Color(0xb87a10);
-const BOOT = new THREE.Color(0x20302c);
-const BOOT_TOP = new THREE.Color(0xb5a988);
-const TROUSER = new THREE.Color(0x2b3a4c);
+const OIL = new THREE.Color(0xc58f1c);
+const OIL_DARK = new THREE.Color(0xa87514);
 const SKIN = new THREE.Color(0xf1c7ac);
-const WOOL = new THREE.Color(0x1c5458);
+/** Red-haired and freckled, thirty or so, and out in the wind. */
+const HER = {
+  skin: 0xecc3aa,
+  brow: 0x6b3518,
+  iris: 0x4d7a56,
+  ruddy: 0.45,
+  freckles: 0.7,
+  bones: { age: 0.3, jaw: 0.93, long: 0.95, nose: { long: 0.92, wide: 0.92, up: 0.6 } },
+};
+const SCALP = 0x5e2812;
+/** An oilskin over an Aran jumper, cord trousers and good wellingtons: what she packed for a week at home. */
+const HERS: FolkLook = {
+  scale: 1,
+  girth: 1,
+  woman: true,
+  face: HER,
+  hair: { dark: SCALP, mid: SCALP, light: SCALP, long: 1, fringe: false, beard: 0 },
+  body: 0xcfc4a8,
+  sleeve: 0xcfc4a8,
+  collar: 0xcfc4a8,
+  trousers: 0x3a3f45,
+  boots: 0x27352d,
+  wellies: true,
+  knit: true,
+  neck: 'roll',
+  wear: [
+    garb.trousers(0x3a3f45, 'twill', 0.3),
+    garb.wellingtons(0x27352d),
+    garb.coat({
+      colour: 0xc58f1c,
+      kind: 'oilskin',
+      gap: [0.0015, 0.0015, 0.07],
+      shut: 1.235,
+      to: 0.978,
+      thick: 0.0125,
+      buttons: { colour: 0x4a3620, at: [1.215, 1.14, 1.065, 0.995], across: 0.013, r: 0.0085 },
+      pockets: [{ x: 0.085, y: 1.225, wide: 0.075, deep: 0.03 }],
+    }),
+    garb.collar({
+      colour: 0xc58f1c,
+      kind: 'oilskin',
+      open: 0.62,
+      round: 0.078,
+      tall: 0.034,
+      fall: 0.05,
+      point: 0.014,
+      out: 0.021,
+      thick: 0.004,
+    }),
+    garb.sling(0x6b4a2e, 0.0165),
+  ],
+};
 const LEATHER = new THREE.Color(0x6b4024);
 
 export const CAPE = { cols: 25, rows: 8 };
 export const SKIRT = { cols: 32, rows: 8 };
 
 export interface KeeperModel {
-  pupils: THREE.Group[];
+  gaze: Gaze;
   camera: THREE.Group;
-  brows: THREE.Group;
+  /** Lifted, knitted. */
+  brows: Morphs;
   /** Left hand and right: how far each finger is held out straight. */
   fingers: number[][];
-  lips: THREE.Mesh;
-  /** The skin of the face: its morph lifts the cheeks. */
-  skinned: THREE.Mesh;
+  /** Smile, open, round. */
+  lips: Morphs;
   rig: Rig;
   root: THREE.Group;
   /** Hanging cloth, in world space. */
   loose: THREE.Group;
   cape: Cloth;
   skirt: Cloth;
-  scarf: Cloth;
-  scarfRest: Float32Array;
+  /** Seen only while she glides. */
+  capeMesh: THREE.Mesh;
   hair: Hair;
   capeRest: Float32Array;
   skirtRest: Float32Array;
@@ -81,7 +133,6 @@ export interface KeeperModel {
   wingCloth: THREE.Mesh;
   page: THREE.Mesh;
   coat: THREE.MeshStandardMaterial;
-  lids: THREE.Mesh;
   dispose(): void;
 }
 
@@ -91,69 +142,16 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   ease(rig);
   const id = (n: string) => rig.id(n);
   rig.get('head').scale.setScalar(HEAD);
-  const prims: Prim[] = [];
-  const tags: string[] = [];
-  const add = (tag: string, bone: string, a: V3, b: V3, ra: number, rb: number, k = 0.03, extra: Partial<Prim> = {}) => {
-    prims.push({ bone: id(bone), a, b, ra, rb, k, ...extra });
-    tags.push(tag);
-  };
-  const pair = (tag: string, bone: string, a: V3, b: V3, ra: number, rb: number, k = 0.03, extra: Partial<Prim> = {}) => {
-    const p: Prim = { bone: id(bone + 'L'), a, b, ra, rb, k, ...extra };
-    prims.push(p, mirror(p, id(bone + 'R')));
-    tags.push(tag, tag);
-  };
-  const flat = { squash: [{ n: [0, 0, 1] as V3, s: 0.72 }], soft: 0.05 };
-  add('coat', 'hips', [0, 0.93, -0.005], [0, 0.98, -0.005], 0.158, 0.15, 0.04, flat);
-  add('coat', 'spine', [0, 1.05, -0.005], [0, 1.15, -0.005], 0.147, 0.158, 0.06, flat);
-  add('coat', 'chest', [0, 1.22, -0.01], [0, 1.31, -0.01], 0.168, 0.158, 0.06, flat);
-  add('coat', 'chest', [0.08, 1.36, -0.012], [-0.08, 1.36, -0.012], 0.078, 0.078, 0.06, { soft: 0.03 });
-  // Neck, and a scarf wound twice round it
-  add('skin', 'neck', [0, 1.4, -0.005], [0, 1.52, 0.004], 0.05, 0.05, 0.01);
-  add('scarf', 'neck', [0.012, 1.43, -0.002], [-0.012, 1.436, 0.01], 0.099, 0.099, 0.012, {
-    squash: [{ n: [0.12, 1, 0.1], s: 0.42 }],
-    soft: 0.03,
-  });
-  add('scarf', 'neck', [-0.01, 1.468, 0.006], [0.01, 1.464, 0.014], 0.088, 0.088, 0.008, {
-    squash: [{ n: [-0.14, 1, 0.12], s: 0.4 }],
-    soft: 0.03,
-  });
-  // The skull under the hair, and the hood lying back on the shoulders
-  add('scalp', 'head', [0, 1.6, -0.004], [0, 1.588, -0.012], 0.1, 0.099, 0.02);
-  for (const e of [1, -1]) add('hood', 'chest', [0.03 * e, 1.4, -0.135], [0.105 * e, 1.425, -0.06], 0.046, 0.034, 0.03, { soft: 0.03 });
-  add('hood', 'chest', [0, 1.392, -0.14], [0, 1.345, -0.155], 0.058, 0.026, 0.03, { soft: 0.03 });
-  // Arms: roomy sleeves, turned cuffs
-  pair('coat', 'arm', [0.158, 1.352, -0.005], [0.287, 1.128, -0.018], 0.066, 0.053, 0.05, { soft: 0.025 });
-  pair('coat', 'elbow', [0.292, 1.119, -0.02], [0.356, 0.963, 0.004], 0.053, 0.049, 0.03, { soft: 0.02 });
-  pair('skin', 'elbow', [0.366, 0.938, 0.006], [0.38, 0.905, 0.01], 0.031, 0.031, 0.008);
-  pair('skin', 'hand', [0.383, 0.897, 0.012], [0.396, 0.862, 0.02], 0.034, 0.033, 0.01, { squash: [{ n: [0.92, 0.38, 0], s: 0.62 }] });
-  pair('skin', 'hand', [0.385, 0.88, 0.034], [0.388, 0.846, 0.058], 0.0165, 0.014, 0.012);
-  // Legs
-  pair('leg', 'thigh', [0.088, 0.87, 0], [0.097, 0.5, 0.012], 0.093, 0.068, 0.02, { soft: 0.025 });
-  pair('leg', 'knee', [0.098, 0.48, 0.013], [0.098, 0.4, 0.004], 0.067, 0.064, 0.03, { soft: 0.02 });
-  pair('boot', 'knee', [0.098, 0.37, -0.002], [0.098, 0.13, -0.02], 0.07, 0.054, 0.012);
-  pair('boot', 'ankle', [0.098, 0.085, -0.032], [0.1, 0.055, 0.06], 0.056, 0.05, 0.03);
-  pair('boot', 'toe', [0.101, 0.05, 0.085], [0.103, 0.045, 0.13], 0.05, 0.044, 0.02, { squash: [{ n: [0, 1, 0], s: 0.85 }] });
-
-  const cell = quality === 'high' ? 0.0135 : quality === 'medium' ? 0.0165 : 0.023;
-  const s = sculpt(
-    prims,
-    {
-      x: { from: -0.47, to: 0.47, cell: () => cell },
-      y: { from: -0.02, to: 1.78, cell: () => cell },
-      z: { from: -0.24, to: 0.22, cell: () => cell },
-    },
-    rig.parent,
-    1,
-  );
-  smoothWeights(s, rig.bones.length, 2);
-  const geo = toGeometry(s);
+  // The same block as everybody else is cut from, in clothes of her own.
+  const pattern = new FolkPattern(quality);
+  const geo = pattern.cut(HERS);
+  pattern.dispose();
   share(geo, rig);
-  paint(geo, prims, tags);
   undercut(geo);
   const trash: { dispose(): void }[] = [geo];
   const keep = <T extends { dispose(): void }>(t: T) => (trash.push(t), t);
 
-  const coat = keep(tailor(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }), 'coat', low));
+  const coat = keep(folkMaterial(undefined, undefined, low, true));
   const root = new THREE.Group();
   root.name = 'keeper';
   root.add(rig.bones[0]);
@@ -163,15 +161,6 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   mesh.receiveShadow = quality !== 'low';
   mesh.bind(rig.skeleton, new THREE.Matrix4());
   root.add(mesh);
-
-  // Satchel strap: a leather ribbon over the right shoulder to the left hip
-  const strapMesh = new THREE.SkinnedMesh(
-    keep(strap(id('chest'), id('spine'), id('hips'))),
-    keep(grained(new THREE.MeshStandardMaterial({ color: LEATHER, roughness: 0.75, side: THREE.DoubleSide }), low)),
-  );
-  strapMesh.frustumCulled = false;
-  strapMesh.bind(rig.skeleton, new THREE.Matrix4());
-  root.add(strapMesh);
 
   const std = (color: THREE.ColorRepresentation, roughness = 0.8, extra = {}) =>
     keep(new THREE.MeshStandardMaterial({ color, roughness, ...extra }));
@@ -185,20 +174,21 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
     return m;
   };
   const rod = rods(keep);
-  const { face, brows, pupils, lips, skinned, skin } = makeFace(keep, quality);
-  const lids = new THREE.Mesh(keep(makeLids(SKIN)), skin);
-  face.add(lids);
+  const { face, skull, brows, gaze, mouth: lips } = makeVisage(keep, quality, { ...HER, roots: SCALP }, 1.7, true);
   put('head', face, 0, 1.575, 0.034);
-  const hair = growHair(quality);
+  const hair = growHair(quality, undefined, skull);
   put('head', hair.mesh, 0, 0, 0);
+  // She is always close, so only her shadow is spared.
+  thinned(hair.mesh, { full: true, locks: hair.mesh.geometry.userData.strips });
+  thinned(mesh, { full: true });
   trash.push(hair.mesh.geometry, hair.mesh.material as THREE.Material, hair.mesh.customDepthMaterial!);
 
   // Inside each sleeve, where a sharp bend would otherwise pinch it flat.
   for (const e of [1, -1]) {
-    const g = keep(new THREE.SphereGeometry(0.0505, 18, 12).translate(0.292 * e, 1.119, -0.02));
-    const kind = new Float32Array(g.attributes.position.count * 4);
-    for (let i = 0; i < kind.length; i += 4) kind[i] = 1;
-    g.setAttribute('aStuff', new THREE.BufferAttribute(kind, 4));
+    const g = keep(new THREE.SphereGeometry(0.047, 18, 12).translate(0.292 * e, 1.119, -0.02));
+    const { count } = g.attributes.position;
+    g.setAttribute('aStuff', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+    g.setAttribute('aKnit', new THREE.BufferAttribute(new Float32Array(count).fill(CLOTH.oilskin), 1));
     const c = new Float32Array(g.attributes.position.count * 3);
     for (let i = 0; i < c.length; i += 3) OIL.toArray(c, i);
     g.setAttribute('color', new THREE.BufferAttribute(c, 3));
@@ -212,69 +202,15 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
     put(e > 0 ? 'handL' : 'handR', hand, 0, 0, 0);
     return hand.morphTargetInfluences!;
   });
+  // The roll of her jumper.
+  put(
+    'chest',
+    new THREE.Mesh(keep(neckband((t) => (scrap.push(t), t), HERS)), keep(folkMaterials(low).skin as THREE.Material)),
+    0,
+    1.446,
+    -0.003,
+  );
   for (const s of scrap) s.dispose();
-  // Turned-back cuffs, open at the end so that the wrist goes up inside
-  const cloth = std(new THREE.Color().setRGB(0.028, 0.076, 0.085), 0.88, { side: THREE.DoubleSide });
-  trimmed(cloth, low);
-  const turned = [
-    [0.05, -0.03],
-    [0.0585, -0.026],
-    [0.061, -0.018],
-    [0.0625, 0.02],
-    [0.0615, 0.026],
-    [0.057, 0.029],
-    [0.051, 0.027],
-    [0.046, 0.015],
-    [0.03, -0.004],
-  ];
-  const cuff = keep(
-    new THREE.LatheGeometry(
-      turned.map(([r, y]) => new THREE.Vector2(r, -y)),
-      quality === 'low' ? 14 : 28,
-    ),
-  );
-  for (const e of [1, -1] as const) {
-    const m = put(e > 0 ? 'elbowL' : 'elbowR', new THREE.Mesh(cuff, cloth), 0.3695 * e, 0.93, 0.0075);
-    m.quaternion.setFromUnitVectors(UP, v.set(-0.4 * e, 1, -0.05).normalize());
-  }
-  // Thick stockings turned down over the boots
-  const N = quality === 'low' ? 16 : 40;
-  const sock = keep(
-    new THREE.LatheGeometry(
-      [
-        [0.06, 0.05],
-        [0.071, 0.047],
-        [0.078, 0.038],
-        [0.0815, 0.018],
-        [0.0825, -0.014],
-        [0.08, -0.024],
-        [0.073, -0.026],
-        [0.064, -0.02],
-      ]
-        .map(([r, y]) => new THREE.Vector2(r, y))
-        .reverse(),
-      N,
-    ),
-  );
-  const fleece = std(BOOT_TOP, 0.95, { side: THREE.DoubleSide });
-  if (!low) woolly(fleece);
-  for (const e of [1, -1] as const) put(e > 0 ? 'kneeL' : 'kneeR', new THREE.Mesh(sock, fleece), 0.098 * e, 0.388, 0.001);
-  // Horn toggles down the coat and a brass buckle
-  const horn = std(0xe9d6ae, 0.45);
-  const cord = std(0x5d3a1f, 0.8);
-  for (const [bone, y, z] of [
-    ['chest', 1.318, 0.108],
-    ['spine', 1.128, 0.119],
-    ['spine', 1.06, 0.115],
-  ] as const) {
-    const t = new THREE.Group();
-    t.add(rod([-0.021, 0, 0.008], [0.021, 0, 0.008], 0.0085, horn), rod([-0.04, 0, 0], [0.04, 0, 0], 0.0042, cord));
-    put(bone, t, 0, y, z);
-  }
-  const clasp = new THREE.Mesh(keep(new THREE.TorusGeometry(0.027, 0.0062, 6, 4)), std(0xd7a84a, 0.3, { metalness: 0.7 }));
-  clasp.rotation.z = Math.PI / 4;
-  put('hips', clasp, 0, 1.013, 0.138);
-  put('hips', new THREE.Mesh(keep(beltBand()), grained(std(LEATHER, 0.7), low)), 0, 1.013, -0.004);
 
   // Hanging cloth
   const capeRest = capeShape();
@@ -286,19 +222,11 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   skirt.rise = 0.26;
   clothColours(cape, OIL, OIL_DARK, true);
   clothColours(skirt, OIL, OIL_DARK, false);
-  const scarfRest = scarfShape();
-  const scarf = new Cloth(SCARF.cols, SCARF.rows, false, scarfRest);
-  scarf.carry = 0.7;
-  scarf.rise = 0.62;
-  scarf.shape = 0.006;
-  const wool = new Float32Array(SCARF.cols * SCARF.rows * 3);
-  for (let i = 0; i < wool.length; i += 3) WOOL.toArray(wool, i);
-  scarf.geometry.setAttribute('color', new THREE.BufferAttribute(wool, 3));
   const loose = new THREE.Group();
+  let capeMesh!: THREE.Mesh;
   for (const [c, kind] of [
     [skirt, 'skirt'],
     [cape, 'cape'],
-    [scarf, 'scarf'],
   ] as const) {
     const sheet = new Sheet(c, low ? 2 : 3, PLEATS[kind]);
     const m = new THREE.Mesh(
@@ -307,7 +235,7 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
         tailor(
           new THREE.MeshStandardMaterial({
             vertexColors: true,
-            roughness: kind === 'scarf' ? 0.95 : 0.55,
+            roughness: 0.55,
             side: THREE.DoubleSide,
           }),
           kind,
@@ -319,6 +247,11 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
     m.castShadow = true;
     m.receiveShadow = quality !== 'low';
     loose.add(m);
+    if (kind === 'cape') {
+      // Only for the glide: it comes out of the bag and goes back in it.
+      capeMesh = m;
+      m.visible = false;
+    }
     trash.push(c.geometry, sheet.geometry);
   }
 
@@ -431,19 +364,17 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   root.add(page);
 
   return {
-    pupils,
+    gaze,
     camera,
     brows,
     fingers,
     lips,
-    skinned,
     rig,
     root,
     loose,
     cape,
     skirt,
-    scarf,
-    scarfRest,
+    capeMesh,
     hair,
     capeRest,
     skirtRest,
@@ -457,7 +388,6 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
     wingCloth,
     page,
     coat,
-    lids,
     dispose() {
       for (const t of trash) t.dispose();
       rig.skeleton.dispose();
@@ -473,120 +403,13 @@ const PLEATS = {
     // The front lies flat, where it buttons over.
     const flat = 1 - 0.8 * Math.exp(-((Math.sin(a / 2) / 0.12) ** 2));
     const wave = 0.6 * Math.sin(9 * a + 1.1 * Math.sin(3 * a)) + 0.4 * Math.sin(14 * a + 1.3 * Math.sin(5 * a + 1) + 2 * v);
-    return flat * (0.002 + 0.0115 * smooth(0.05, 0.9, v)) * wave;
+    return flat * (0.0008 + 0.0085 * smooth(0.05, 0.9, v)) * wave;
   },
   cape: (u: number, v: number) => (0.001 + 0.011 * smooth(0.15, 1, v)) * fold(u * 34 + v * 1.4, 1.7) * smooth(0, 0.08, Math.min(u, 1 - u)),
-  scarf: (u: number, v: number) => 0.004 * fold(v * 17 + u * 2, 0.4) + 0.003 * Math.sin(u * 9 + v * 5),
 };
 
 const UP = new THREE.Vector3(0, 1, 0);
 const v = new THREE.Vector3();
-
-function strap(chest: number, spine: number, hips: number): THREE.BufferGeometry {
-  const pos: number[] = [];
-  const si: number[] = [];
-  const sw: number[] = [];
-  const idx: number[] = [];
-  const N = 72;
-  for (let i = 0; i <= N; i++) {
-    // all the way round, front and back
-    const a = (i / N) * Math.PI * 2;
-    const t = (1 - Math.cos(a)) / 2;
-    const y = 1.447 - t * 0.44;
-    // hug the trunk: narrow at the neck, round at the ribs
-    const z = Math.sin(a) * (a > Math.PI ? 0.136 + 0.02 * Math.sin(t * Math.PI) : 0.143 + 0.006 * Math.sin(t * Math.PI)) - 0.008;
-    const x = -0.085 + t * 0.262;
-    for (const w of [-1, 1]) {
-      pos.push(x + w * 0.016, y + w * 0.012, z);
-      const c = smooth(1.12, 1.26, y);
-      const h = 1 - smooth(0.98, 1.1, y);
-      si.push(chest, spine, hips, 0);
-      sw.push(c, Math.max(0, 1 - c - h), h, 0);
-    }
-    if (i < N) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
-  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
-}
-
-function paint(geo: THREE.BufferGeometry, prims: Prim[], tags: string[]) {
-  const p = geo.attributes.position;
-  const n = geo.attributes.normal;
-  const c = new Float32Array(p.count * 3);
-  const stuff = new Float32Array(p.count * 4);
-  const col = new THREE.Color();
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i);
-    const y = p.getY(i);
-    const z = p.getZ(i);
-    let best = 9;
-    let tag = '';
-    for (let j = 0; j < prims.length; j++) {
-      const q = prims[j];
-      const reachR = Math.max(q.ra, q.rb) * 1.6 + 0.05;
-      if (y > Math.max(q.a[1], q.b[1]) + reachR || y < Math.min(q.a[1], q.b[1]) - reachR) continue;
-      const d = Math.abs(dist(q, x, y, z));
-      if (q.cut ? d < 0.004 && best > 0 : d < best) {
-        best = q.cut ? 0 : d;
-        tag = tags[j];
-      }
-    }
-    switch (tag) {
-      case 'boot':
-        col.copy(BOOT);
-        if (y < 0.022) col.multiplyScalar(0.5);
-        break;
-      case 'leg':
-        col.copy(TROUSER);
-        // The seat of the trousers is the coat's own lining, so no gap shows at the belt.
-        if (y > 0.85) col.copy(OIL_DARK).multiplyScalar(0.8);
-        break;
-      case 'skin':
-        col.copy(SKIN);
-        break;
-      case 'scarf':
-        col.copy(WOOL);
-        break;
-      case 'scalp':
-        col.setHex(SCALP);
-        break;
-      default:
-        col.copy(OIL);
-        if (tag === 'hood') col.lerp(OIL_DARK, 0.3);
-    }
-    // Coat, trousers, boots, skin: each creases and shines in its own way.
-    const kind = tag === 'boot' ? 2 : tag === 'leg' ? (y > 0.85 ? 0 : 1) : tag === 'skin' ? 3 : tag === 'scarf' || tag === 'scalp' ? -1 : 0;
-    if (kind >= 0) stuff[i * 4 + kind] = 1;
-    // hand-painted shading: darker underneath and in the folds
-    col.multiplyScalar(0.86 + 0.14 * clamp(n.getY(i) * 0.6 + 0.6));
-    col.toArray(c, i * 3);
-  }
-  geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  geo.setAttribute('aStuff', new THREE.BufferAttribute(stuff, 4));
-}
-function dist(q: Prim, x: number, y: number, z: number) {
-  const bx = q.b[0] - q.a[0];
-  const by = q.b[1] - q.a[1];
-  const bz = q.b[2] - q.a[2];
-  let px = x - q.a[0];
-  let py = y - q.a[1];
-  let pz = z - q.a[2];
-  if (q.squash)
-    for (const s of q.squash) {
-      const d = (px * s.n[0] + py * s.n[1] + pz * s.n[2]) * (1 / s.s - 1);
-      px += s.n[0] * d;
-      py += s.n[1] * d;
-      pz += s.n[2] * d;
-    }
-  const bb = bx * bx + by * by + bz * bz;
-  const t = bb > 0 ? clamp((px * bx + py * by + pz * bz) / bb) : 0;
-  return Math.hypot(px - bx * t, py - by * t, pz - bz * t) - (q.ra + (q.rb - q.ra) * t);
-}
 
 /** Shoulder cape: open at the front, longest down the back. Rest shape around the resting body. */
 function capeShape(): Float32Array {
@@ -622,36 +445,7 @@ function undercut(geo: THREE.BufferGeometry) {
   }
 }
 
-/** A flat leather band round the waist, over the top of the skirts. */
-function beltBand(): THREE.BufferGeometry {
-  const edge = [
-    [-0.004, -0.024],
-    [0.004, -0.021],
-    [0.006, 0],
-    [0.004, 0.021],
-    [-0.004, 0.024],
-  ];
-  const N = 48;
-  const at: number[] = [];
-  const index: number[] = [];
-  for (let i = 0; i <= N; i++) {
-    const a = (i / N) * Math.PI * 2;
-    for (const [out, y] of edge) at.push(Math.sin(a) * (0.169 + out), y, Math.cos(a) * (0.134 + out));
-    if (i === N) break;
-    for (let j = 0; j + 1 < edge.length; j++) {
-      const q = i * edge.length + j;
-      const r = q + edge.length;
-      index.push(q, r, q + 1, q + 1, r, r + 1);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
-  g.setIndex(index);
-  g.computeVertexNormals();
-  return g;
-}
-
-/** Coat skirts from the belt to the knee. */
+/** The skirts of the coat, from the waist to half way down the thigh. */
 function skirtShape(): Float32Array {
   const { cols, rows } = SKIRT;
   const out = new Float32Array(cols * rows * 3);
@@ -659,11 +453,11 @@ function skirtShape(): Float32Array {
     const t = r / (rows - 1);
     for (let c = 0; c < cols; c++) {
       const a = (c / cols) * Math.PI * 2;
-      const pleat = 1 + 0.045 * t * Math.sin(a * 8);
+      const pleat = 1 + 0.028 * t * Math.sin(a * 6);
       const i = (r * cols + c) * 3;
-      out[i] = Math.sin(a) * (0.16 + 0.078 * t) * pleat;
-      out[i + 1] = 1.02 - t * 0.38;
-      out[i + 2] = Math.cos(a) * (0.125 + 0.085 * t) * pleat - 0.005;
+      out[i] = Math.sin(a) * (0.158 + 0.062 * t) * pleat;
+      out[i + 1] = 1.0 - t * 0.35;
+      out[i + 2] = Math.cos(a) * (0.122 + 0.07 * t) * pleat - 0.005;
     }
   }
   return out;
@@ -827,31 +621,24 @@ export function rods(keep: Keep) {
   };
 }
 
-const SCALP = 0x5e2812;
-
 export interface FaceLook {
   skin: THREE.ColorRepresentation;
   brow: THREE.ColorRepresentation;
   iris: THREE.ColorRepresentation;
   /** Colour of the scalp, as it shows through the hair. */
   roots?: THREE.ColorRepresentation;
-  /** The hair is cut short enough to show them. */
-  ears?: boolean;
 }
 
-/** A face, weathered, kind and a bit amused, centred on its own middle. */
-export function makeFace(keep: Keep, quality: 'low' | 'medium' | 'high', look?: FaceLook) {
-  // Without a look of its own the face is the keeper's, seen closest and drawn finest.
-  const mine = !look;
-  look ??= { skin: SKIN, brow: 0x5e2812, iris: 0x3f7f58 };
+/** A plain face for the crowd at the pitch, who are never seen from nearer than the wall. */
+export function makeFace(keep: Keep, quality: 'low' | 'medium' | 'high', look: FaceLook) {
   const std = (color: THREE.ColorRepresentation, roughness = 0.8, extra = {}) =>
     keep(new THREE.MeshStandardMaterial({ color, roughness, ...extra }));
   const rod = rods(keep);
   const face = new THREE.Group();
   const skinned = new THREE.Mesh(
-    keep(faceShape(mine ? (quality === 'low' ? 36 : 72) : quality === 'low' ? 28 : 48, look.skin, look.roots ?? SCALP)),
+    keep(faceShape(quality === 'low' ? 28 : 48, look.skin, look.roots ?? SCALP)),
     keep(
-      (mine ? freckled : settle)(
+      settle(
         new THREE.MeshStandardMaterial({
           vertexColors: true,
           roughness: 0.62,
@@ -865,7 +652,7 @@ export function makeFace(keep: Keep, quality: 'low' | 'medium' | 'high', look?: 
   const dark = std(0x120c0b, 0.08);
   const white = std(0xffffff, 0.3, { emissive: 0x8a8a8a });
   // Baked with the rest there is no glow to give it, so it is made whiter than white.
-  if (!mine) white.color.setScalar(3);
+  white.color.setScalar(3);
   const eyes = new THREE.Group();
   eyes.position.set(0, EYE.y, 0);
   const ball = keep(new THREE.SphereGeometry(1, 16, 12));
@@ -878,8 +665,6 @@ export function makeFace(keep: Keep, quality: 'low' | 'medium' | 'high', look?: 
   const pupils: THREE.Group[] = [];
   const brows = new THREE.Group();
   const painted = keep(settle(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide })));
-  // Skin is never quite black, and lips by moonlight must not be either.
-  if (mine) painted.emissive.setHex(0x1c0b09);
   for (const e of [1, -1] as const) {
     // White, iris, pupil and the light in it, each a little further out along the way the eye looks.
     const eye = new THREE.Group();
@@ -904,14 +689,10 @@ export function makeFace(keep: Keep, quality: 'low' | 'medium' | 'high', look?: 
     brows.add(new THREE.Mesh(keep(browShape(e, look.brow)), painted));
   }
   face.add(eyes, brows);
-  const lips = new THREE.Mesh(keep(lipShape(look.skin, 0xc4453f, mine ? 0.6 : 0.36)), painted);
+  const lips = new THREE.Mesh(keep(lipShape(look.skin, 0xc4453f, 0.36)), painted);
   face.add(lips);
   // Ears, mostly under the hair
   for (const e of [1, -1] as const) {
-    if (look.ears) {
-      face.add(new THREE.Mesh(keep(earShape(e, look.skin, quality !== 'low')), painted));
-      continue;
-    }
     const ear = new THREE.Mesh(
       keep(new THREE.SphereGeometry(0.02, 10, 8)),
       std(new THREE.Color(look.skin).multiply(new THREE.Color(0.9, 0.7, 0.66)), 0.75),

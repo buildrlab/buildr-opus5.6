@@ -41,7 +41,7 @@ export interface Piece {
   gap?: number;
   bpm: number;
   /** An old tune, played for its own sake, and what kind. */
-  session?: 'air' | 'jig' | 'reel' | 'hornpipe' | 'polka' | 'row';
+  session?: 'air' | 'jig' | 'reel' | 'hornpipe' | 'polka' | 'highland' | 'barndance' | 'row';
   /** Sung, not played. */
   song?: boolean;
   /** The old tunes in it, by name, and the beat each one starts on. */

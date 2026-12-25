@@ -7,6 +7,8 @@ type P3 = [number, number, number];
 export class Linen {
   private pos: number[] = []; private nor: number[] = []; private col: number[] = []; private hang: number[] = [];
   private c = new THREE.Color();
+  /** Whether anything has been hung yet */
+  get some() { return this.pos.length > 0; }
 
   /** A sheet pinned along its top from a to b, `drop` metres long. `cut` gives its half-width (1 is full) and `paint` its colour, both from 0 at the top to 1 at the hem; `at` picks a colour across. */
   sheet(a: P3, b: P3, drop: number, paint: (v: number, u: number) => number, cut: (v: number) => number = () => 1, nu = 4, nv = 6) {

@@ -325,7 +325,7 @@ class CallOut implements Sport {
       if (s.left <= 0) {
         s.fate = 'gone';
         ctx.events.emit('callout:gone', { position: s.at, who: LOST[souls.indexOf(s)].id });
-        deps.say([{ text: `The Galway lifeboat has ${s.name}. I can see her lights.`, hold: 3.6 }]);
+        deps.say([{ text: `The Arranmore lifeboat has ${s.name}. I can see her lights.`, hold: 3.6 }]);
         continue;
       }
       const d = Math.hypot(s.at.x - afloat.position.x, s.at.z - afloat.position.z);
@@ -385,7 +385,7 @@ class CallOut implements Sport {
       if (aboard === 3 && time < best) localStorage.setItem(KEY + ctx.seed, time.toFixed(2));
     } catch { /* Private windows keep nothing. */ }
     this.told = aboard < 3
-      ? 'The Galway lifeboat has the rest. Everybody is accounted for.'
+      ? 'The Arranmore lifeboat has the rest. Everybody is accounted for.'
       : time < best ? (best < Infinity ? `${clock(time)}. Your quickest yet, by ${(best - time).toFixed(1)} seconds.` : `${clock(time)}, and nobody the worse for it.`)
       : `${clock(time)}. Your quickest is ${clock(best)}.`;
     const score = [5, 45, 70, 100][aboard];

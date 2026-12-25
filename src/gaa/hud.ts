@@ -164,18 +164,18 @@ export class Hud {
   }
   private board = '';
   /** Three-a-side: the clock and both scores. `on` puts everything but the way out of sight. */
-  game(on: boolean, clock = 0, hers?: Tally, theirs?: Tally, steps = 0): void {
+  game(on: boolean, clock = 0, hers?: Tally, theirs?: Tally, steps = 0, them = 'Islanders', half = ''): void {
     this.root.classList.toggle('game', on);
     if (!hers || !theirs) return;
     const s = Math.ceil(clock);
     const line = (t: Tally) => `${t.goals}-${String(t.points).padStart(2, '0')}`;
     const left = steps < 0 ? -1 : Math.max(0, 4 - Math.floor(steps));
-    const sum = `${s}|${line(hers)}|${line(theirs)}|${left}`;
+    const sum = `${s}|${line(hers)}|${line(theirs)}|${left}|${them}|${half}`;
     if (sum === this.board) return;
     this.board = sum;
-    this.el.title.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-    this.el.score.innerHTML = `<span class="pair"><b>You</b><span>${tally(hers)}</span><em></em><span>${tally(theirs)}</span><b>Islanders</b></span>`;
-    this.el.score.setAttribute('aria-label', `You ${line(hers)}, islanders ${line(theirs)}`);
+    this.el.title.textContent = `${half ? `${half} \u00b7 ` : ''}${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    this.el.score.innerHTML = `<span class="pair"><b>You</b><span>${tally(hers)}</span><em></em><span>${tally(theirs)}</span><b${half ? ' class="away"' : ''}>${them}</b></span>`;
+    this.el.score.setAttribute('aria-label', `You ${line(hers)}, ${them} ${line(theirs)}`);
     this.el.dots.innerHTML = left < 0 ? '' : Array.from({ length: 4 }, (_, i) => `<i class="${i < left ? 'point' : 'wide'}"></i>`).join('');
   }
 

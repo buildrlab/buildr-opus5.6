@@ -294,6 +294,28 @@ export class Pitch {
     this.board.texture.needsUpdate = true;
   }
 
+  /** Both sides of a match. */
+  chalkBoth(hers: Tally, theirs: Tally, us: string, them: string): void {
+    const c = this.board.canvas.getContext('2d')!;
+    c.fillStyle = '#1d2422';
+    c.fillRect(12, 12, 488, 176);
+    c.fillStyle = '#efe9d6';
+    c.textBaseline = 'middle';
+    [
+      [us, hers, 62],
+      [them, theirs, 144],
+    ].forEach(([name, t, y]) => {
+      const { goals, points } = t as Tally;
+      c.textAlign = 'left';
+      c.font = 'italic 48px Fell, Georgia, serif';
+      c.fillText(name as string, 32, y as number, 280);
+      c.textAlign = 'right';
+      c.font = "500 72px 'Alegreya Sans', sans-serif";
+      c.fillText(`${goals}-${String(points).padStart(2, '0')}`, 484, y as number);
+    });
+    this.board.texture.needsUpdate = true;
+  }
+
   /** Green for a goal, white for a point, orange for two. */
   raise(colour: FlagColour, end: 1 | -1, hold = 2.6): void {
     const base = end > 0 ? 0 : 2;

@@ -1,0 +1,23 @@
+/* The week: no lamps to count, a card for each day, and what she can answer. */
+.week .lamps { display: none; }
+.day-card { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; opacity: 0; transition: opacity 0.9s; pointer-events: none; text-shadow: 0 2px 18px #000; }
+.day-card.on { opacity: 1; }
+.day-card span { font-size: 20px; color: var(--lamp); }
+.day-card b { font: 400 clamp(42px, 8vw, 84px)/1.1 'Uncial', serif; }
+.day-card em { font: italic 24px/1.4 'Fell', serif; }
+.answers { position: absolute; left: 50%; bottom: calc(9vh + 22px); translate: -50% 0; width: min(560px, calc(100vw - 36px)); display: grid; gap: 8px; pointer-events: auto; animation: show 0.35s both; }
+.answers button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 9px 16px; text-align: left; font-size: 19px; background: rgb(7 20 25 / 0.8); }
+.answers button:hover, .answers button:focus { background: rgb(20 42 48 / 0.94); border-color: var(--lamp); outline: none; }
+.answers kbd { flex: none; }
+#ui:not([data-device='keyboard']) .answers kbd { display: none; }
+@media (max-height: 460px) { .answers { bottom: 12px; gap: 5px; } .answers button { min-height: 44px; padding: 5px 14px; font-size: 17px; } }
+.straight.old { margin-top: 4px; }
+.week .flame, .week .t-shield { display: none; }
+.menu .now { margin: 0 0 14px; padding: 8px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; background: rgb(255 207 125 / 0.1); border-left: 3px solid var(--lamp); } .menu .now b { color: var(--lamp); }
+.day-card span i { font: italic 24px/1 'Fell', serif; margin-right: 8px; color: var(--foam); }
+.skip-walk { position: absolute; left: var(--safe); top: calc(var(--safe) + 44px); min-height: 36px; padding: 4px 11px 4px 7px; font-size: 15px; opacity: 0; visibility: hidden; transition: opacity 0.4s; }
+.skip-walk.on { opacity: 0.85; visibility: visible; }
+.scene .skip-walk, .photographing .skip-walk, .quiet .skip-walk, #ui:has(.layer.on) .skip-walk { display: none; }
+#ui:not([data-device='keyboard']) .skip-walk kbd { display: none; }
+#ui:not([data-device='keyboard']) .skip-walk { padding-left: 11px; }
+@media (max-width: 640px) { .skip-walk { left: auto; right: var(--safe); top: calc(var(--safe) + 56px); min-height: 44px; } .week[data-device='touch'].playing:not(.scene) .say { margin-top: 74px; } }

@@ -472,7 +472,7 @@ export interface Runner {
   speed: number;
   /** Has a hurley. */
   ash: boolean;
-  move: 'run' | 'punt' | 'swing' | 'pass' | 'catch' | 'pick' | 'tackle' | 'block' | 'cheer' | 'rue';
+  move: 'run' | 'punt' | 'swing' | 'pass' | 'catch' | 'pick' | 'tackle' | 'block' | 'cheer' | 'rue' | 'dive';
   /** Seconds since the move began, or from boot on ball for a kick: negative before it. */
   t: number;
   /** Has the ball in the hands. */
@@ -481,7 +481,17 @@ export interface Runner {
   solo: number;
   /** Which way to look, in the field's frame. */
   eyes: THREE.Vector3;
+  /** Diving: how flat out, -1..1, and negative to their own left. */
+  lean?: number;
 }
+
+/** Anybody who can be made to run about, whoever's bones they are. `root` says where they should stand. */
+export interface Playing {
+  readonly root: THREE.Group;
+  play(dt: number, time: number, r: Runner): void;
+}
+export const dancer = (rig: Rig, tall: number, n: number): Playing =>
+  new Fan({ ...PEOPLE[0], tall, girth: 1, child: false }, n, false, rig);
 
 /** The run, metres, and where each boot lands on the way in, counted back from the last step. */
 const RUN = 3.9;
@@ -717,8 +727,10 @@ class Fan {
   play(dt: number, time: number, r: Runner): void {
     const { rig, root, look, L, R, stride } = this;
     const t = r.t;
-    root.position.set(r.x, 0, r.z);
-    root.rotation.y = r.yaw;
+    const dive = r.move === 'dive' ? soft(t / 0.24) * (1 - soft((t - 0.85) / 0.4)) : 0;
+    // Off the ground at first, and then along it.
+    root.position.set(r.x, dive ? 0.12 * dive + 0.45 * Math.sin(Math.PI * clamp(t / 0.5)) : 0, r.z);
+    root.rotation.set(0, r.yaw, (r.lean ?? 0) * 1.42 * dive);
     const v0 = r.speed;
     const span = lerp(1.1, 2.5, clamp(v0 / 6.5)) * look.tall;
     this.gait = (this.gait + (v0 * dt) / span) % 1;
@@ -732,7 +744,7 @@ class Fan {
     const woe = r.move === 'rue' ? soft((t - 0.1) / 0.4) : 0;
     const bump = (a: number, b: number, c: number) => soft(t / a) * (1 - soft((t - b) / c));
     const reach = r.move === 'tackle' ? bump(0.12, 0.25, 0.25) : 0;
-    const block = r.move === 'block' ? bump(0.12, 0.4, 0.25) : 0;
+    const block = r.move === 'block' ? bump(0.12, 0.4, 0.25) : dive;
     const stoop = r.move === 'pick' ? bump(0.14, 0.18, 0.22) : 0;
     const fist = r.move === 'pass' ? soft((t + 0.2) / 0.1) * (1 - soft((t - 0.16) / 0.2)) : 0;
     const snatch = r.move === 'catch' ? bump(0.05, 0.12, 0.25) : 0;
@@ -745,7 +757,7 @@ class Fan {
     if (kick > 0) curve(PUNT_BODY, clamp(t, -0.42, 0.66), kicking, 0);
     if (swing > 0) curve(SWING_BODY, clamp(t, -0.5, 0.85), kicking, 0);
     const [hx, hy, hz, pitch, roll, turned, twist] = kicking;
-    const jump = joy * 0.12 * Math.max(0, beat) + block * 0.14;
+    const jump = joy * 0.12 * Math.max(0, beat) + (block - dive) * 0.14;
     v.set(
       hx * whole,
       0.9 + hy * whole + 0.032 * run * Math.abs(jog) - 0.03 * run + jump - stoop * 0.24 - reach * 0.05,

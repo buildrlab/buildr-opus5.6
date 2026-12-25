@@ -1,6 +1,7 @@
 import { holly } from '../festive';
 import * as THREE from 'three';
 import { settle } from '../steady';
+import { evenly, thinned } from '../thin';
 import { coatMaterial, coatShown, growCoat } from './coat';
 import { CollarLamp } from './lamp';
 import { furMaterial, furUniforms, shellGeometry, type FurUniforms } from '../fur';
@@ -168,16 +169,20 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
   locks.bind(rig.skeleton, new THREE.Matrix4());
   root.add(locks);
   trash.push(locks.geometry, locks.material as THREE.Material);
+  thinned(locks, { at: rig.get('head'), locks: evenly(locks.geometry.attributes.position.count), stray: [0.004, 0.0085, 0.0135] });
+  let caster: THREE.SkinnedMesh | undefined;
   if (quality !== 'low') {
     // A plain copy of the skin only casts the shadow; the shells would cost too much.
     const sm = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-    const caster = new THREE.SkinnedMesh(geo, sm);
+    caster = new THREE.SkinnedMesh(geo, sm);
     caster.frustumCulled = false;
     caster.castShadow = true;
     caster.bind(rig.skeleton, new THREE.Matrix4());
     root.add(caster);
     trash.push(sm);
   }
+  // Deep fur hides the skin beneath it, so even close to him it need not be the finest.
+  thinned(coat, { at: rig.get('head'), stray: [0.0018, 0.005, 0.013, 0.036], caster });
 
   const head = rig.get('head');
   const headAt = rig.rest[id('head')];

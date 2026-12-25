@@ -35,8 +35,8 @@ export const rescued: Record<Rescued, {
     aboard: [
       say("I wasn't drowning. I was showing the other two where the rocks were."),
       say('My cap is dry again. It came back a size smaller, or I came back a size bigger.'),
-      say('Every lamp on the island was looking for me.', 'I never felt so counted.'),
+      say('There was a lamp lit on that pier, and it was looking for me.', 'I never felt so counted.'),
     ],
-    lifeboat: say('The Galway lads lifted me out. A grand boat, and no conversation.', "I'd have waited for you if they'd let me."),
+    lifeboat: say('The Arranmore lads lifted me out. A grand boat, and no conversation.', "I'd have waited for you if they'd let me."),
   },
 };

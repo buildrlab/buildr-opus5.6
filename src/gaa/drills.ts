@@ -28,6 +28,8 @@ export interface Drill {
 export const ROAMING = 8;
 export const SHOOT_OUT = 'duel';
 export const THREES = 'threes';
+/** The whole thing: three a side with goalkeepers, both goals, two halves. */
+export const MATCH = 'match';
 
 export const DRILLS: Record<Sport, Drill[]> = {
   football: [
@@ -46,6 +48,7 @@ export const DRILLS: Record<Sport, Drill[]> = {
     { id: SHOOT_OUT, name: 'Shoot-out', brief: 'Five kicks each, and you keep goal too', strike: 'kick', loft: 7, par: 0.72, speed: [15, 28], tip: 'Five kicks each against the islanders. You take one, then you keep goal for one.', spots: [[0, 11], [0, 11], [0, 11], [0, 11], [0, 11]], penalty: true },
     { id: KEEP, name: 'Keep goal', brief: 'Stop five of theirs', strike: 'kick', loft: 7, par: 0.72, speed: [15, 28], tip: '', spots: [[0, 11], [0, 11], [0, 11], [0, 11], [0, 11]], penalty: true },
     { id: THREES, name: 'Three-a-side', brief: 'A real game, three minutes long', strike: 'punt', loft: 32, par: 0.6, speed: [13, 28], tip: '', spots: [] },
+    { id: MATCH, name: 'The match', brief: 'Against the next island: both goals, two short halves', strike: 'punt', loft: 32, par: 0.6, speed: [13, 28], tip: '', spots: [] },
   ],
   hurling: [
     {

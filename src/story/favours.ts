@@ -37,7 +37,7 @@ export interface Favour {
   smile: StoryLine[];
   /** Theirs, instead of the thanks, if it went the funny way. */
   twist?: { when: string; lines: StoryLine[] };
-  /** Only once this many lamps are lit, if it is later than when they came. */
+  /** Only once this many lamps are lit. Nothing uses it now. */
   after?: 5;
   /** A page to read. */
   card?: { title: string; text: string; from?: string };
@@ -52,7 +52,7 @@ export const favours: readonly Favour[] = [
     ask: say("My knees won't do the hill.", "There's a bench on the headland that looks the wrong way.", 'Would you sit on it for me, and tell me is there a line?'),
     nudge: say("You'll know the bench. It has its back to everything."),
     done: say('Grey water. And then, very thin, as if somebody had ruled it: a line.'),
-    thanks: say("There is? That's my house, that line.", 'Sixty years I looked at this side from that one. I always wondered was anybody looking back.'),
+    thanks: say("There is? That's the mainland, that line. I like to know it's still there.", 'I would never go. But I would not want it to leave.'),
     smile: say('She put down the net and waved at it.', 'Well, you would.'),
   },
   {
@@ -65,7 +65,7 @@ export const favours: readonly Favour[] = [
   },
   {
     id: 'pin', who: 'sorcha', title: 'Find a pin for the boat', todo: { kind: 'fetch', thing: 'thole-pin', place: 'wreck' },
-    ask: say("I'm short one thole pin. It's what the oar leans on.", "There might be one yet in the old wreck. I'd rather a piece of a boat than a piece of a shop."),
+    ask: say("I'm short one thole pin. It's what the oar leans on.", "There might be one yet in the old wreck. I'd rather a piece of a boat than a piece of a shop, and the shop's over there."),
     nudge: say("A wooden peg, about as long as your hand. It'll be the only thing in there still doing its job."),
     done: say("It came out as if it had been waiting to be asked."),
     thanks: say('Look at that. Sound as a bell. Whoever cut that wanted it to last.', "Now there's a bit of the old boat pulling the new one."),
@@ -87,24 +87,24 @@ export const favours: readonly Favour[] = [
     twist: { when: 'saved', lines: say('Ha! Read you like a postcard.', "Again. I'll pretend I'm looking at the sea.") },
   },
   {
-    id: 'letter', who: 'colm', title: 'A letter for the top light', todo: { kind: 'visit', place: 'summit' }, after: 5,
-    ask: say('My aunt was a nurse. She died in the spring, and there was this in her drawer. Stamped, and never sent.', "It's for The Keepers, Inishfan. I'm the postman. It has bothered me something terrible.", 'Would you bring it up to the top light?'),
-    nudge: say('The Singing Light. All the way up. I would go myself, only I have the bad foot, and I would read it.'),
-    done: say('I read it out loud, so they would all get it at the one time.'),
+    id: 'letter', who: 'colm', title: 'A letter for the top of the hill', todo: { kind: 'visit', place: 'summit' },
+    ask: say('I have one here I can\u2019t deliver. Glasgow postmark. It says: The Top of the Hill, Inishfan.', 'There is nobody at the top of the hill. I have checked. I checked it for a week.', 'Would you bring it up, and see what it wants?'),
+    nudge: say('The top. The very top. I would go myself, only I have the bad foot, and I would read it.'),
+    done: say('I read it out. It seemed to be what it was for.'),
     card: {
-      title: 'To the Keepers, Inishfan',
-      text: "I was a young nurse when your letter came, and it was answered before I saw it. No child of that name. That was true.\n\nBut we had a child that winter with no name at all, and a dog under the window who would not be moved. I put the two together twenty years too late, and by then your lamps were out, and I was ashamed.\n\nShe is grown. She laughs a great deal. There is always a dog. When she comes in the gate she whistles, and nobody knows where she got it.\n\nI thought you would want telling.",
-      from: 'M. Devane, nurse',
+      title: 'The Top of the Hill, Inishfan',
+      text: "To whoever is up there,\n\nMy father herded sheep on that hill until he was sixteen. Then he came over here to dig, and he dug for forty years, mostly under rivers.\n\nHe is not well now. He says that every morning he used to stand at the top and say good morning to the whole lot of it, out loud, and that he never said it here, because there was a roof.\n\nHe would be obliged if somebody would say it for him. It does not have to be the morning.",
+      from: 'His daughter, Annie',
     },
-    thanks: say('Delivered? And was there anyone in?', "There was? Right. Right so. I'll tick it, then."),
-    smile: say('He took out a small black book, and he found the page.', 'It was a very careful tick.'),
+    thanks: say('And did you say it?', "Good. I'll write and tell her it was delivered, and that it was a clear day.", 'I know it wasn\u2019t. I am a postman. I am not a barometer.'),
+    smile: say('I had said it quietly the first time.', 'Then I thought of the roof, and I said it again.'),
   },
   {
     id: 'eagle', who: 'ingrid', title: 'A picture for Ingrid', todo: { kind: 'photo', of: 'eagle' },
-    ask: say('There is a sea eagle here. I have seen it nine times, and each time I was holding a sandwich.', 'You have a camera. Please. For science, and also for my sister, who does not believe me.'),
+    ask: say('There are no sea eagles left in Ireland. I know this. I am the one who writes the list.', 'I have seen it nine times. Nobody believes me. Each time I was holding a sandwich.', 'You have a camera. Please.'),
     nudge: say('Look up. It is like a door that has left its house.'),
-    thanks: say('It is blurred, and there is a thumb in it.', 'It is exactly how they look. Thank you. I am very moved. You can see it, here, beside the eyebrow.'),
-    smile: say('I looked at the eyebrow for a good while.', 'I think I saw it go.'),
+    thanks: say('It is blurred, and there is a thumb in it.', 'It is exactly how they look. Thank you. I am very moved. I will send it to Dublin, and they will say it is a door.'),
+    smile: say('She did not write it on the list.', 'She wrote it on the inside of the cover, where the important things go.'),
   },
   {
     id: 'chowder', who: 'delia', title: "Something for Delia's pot", todo: { kind: 'fish' },

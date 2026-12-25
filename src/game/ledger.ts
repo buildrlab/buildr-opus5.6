@@ -36,10 +36,10 @@ export const shellCoat = (): boolean => allShells() >= ENOUGH_SHELLS;
 export const landedSalmon = (): boolean => 'salmon' in fishCaught();
 
 /** What belongs to this island comes in from the game; the rest she carries from one island to the next. */
-export function ledger(island: { lit: number; pages: number; fires: [number, number]; places: [number, number]; pots: [number, number]; album: [number, number]; favours: [number, number]; dug: [number, number]; games: string[] }): Line[] {
+export function ledger(island: { /** Days of the week behind her, or null in the old story. */ days: [number, number] | null; lit: number; pages: number; fires: [number, number]; places: [number, number]; pots: [number, number]; album: [number, number]; favours: [number, number]; dug: [number, number]; games: string[] }): Line[] {
   const caught = fishCaught();
   return [
-    { what: 'Lamps', have: island.lit, of: 5, hint: 'Light all five' },
+    island.days ? { what: 'Days', have: island.days[0], of: island.days[1], hint: 'One for everybody on the island' } : { what: 'Lamps', have: island.lit, of: 5, hint: 'Light all five' },
     { what: 'Fires', have: island.fires[0], of: island.fires[1], hint: 'Stone bowls by the paths' },
     { what: 'Lost pages', have: island.pages, of: 10, hint: 'Bosun can smell them' },
     { what: 'Places', have: island.places[0], of: island.places[1], hint: 'Walk up to anything old' },

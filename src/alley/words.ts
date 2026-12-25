@@ -28,7 +28,7 @@ export const TALK: Partial<Record<PersonId, Talk>> = {
     ready: [
       say('Thirty years carrying letters. There is nothing wrong with this arm.'),
       say("I'll put the satchel down, so. It's only fair."),
-      say('First to seven. I have a round to finish. I have had it to finish since 1994.'),
+      say('First to seven. I have a round to finish. I have had it to finish since 1961.'),
     ],
     butt: [say('Where did it go? It went nowhere!'), say('Flat as an envelope.')],
     long: [say('Would one of us ever miss?'), say('That was a grand long one. I could have done without it.')],

@@ -95,7 +95,7 @@ export class Asides {
       if (lough && state.lit > 0 && Math.hypot(x - lough.centre.x, z - lough.centre.z) < lough.radius + 12) this.want('lough', 14);
       if (y > this.world.heightAt(x, z) + 0.6) this.want('wall');
       const biome = this.world.biomeAt(x, z);
-      if (state.lit >= 1 && state.storm < 0.3 && biome === 'moor') this.want('heather');
+      if (!state.week && state.lit >= 1 && state.storm < 0.3 && biome === 'moor') this.want('heather');
       if (state.lit === 4 && y > 70) this.want('dusk');
     }
 

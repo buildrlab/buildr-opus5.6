@@ -14,6 +14,8 @@ import { Currach } from './game/currach';
 import { create as createRowing } from './row';
 import { create as createFishing } from './fish';
 import { CameraRig } from './core/camera';
+import { Saga } from './saga';
+import { chapters, leaving, staying } from './story/saga';
 import { ColliderIndex } from './core/colliders';
 import { EventBus } from './core/events';
 import { Input } from './core/input';
@@ -253,10 +255,12 @@ async function start(): Promise<void> {
 
   const folk = new Folk(ctx, {
     world, life, state, say: (lines) => ui.say(lines), next: () => ui.nextLine(), speaking: () => ui.speaking,
-    read: (card) => game.show(card), toast: (text) => ui.toast(text), offer: (o) => game.offer(o), free: () => game.free,
+    read: (card) => game.show(card), toast: (text) => ui.toast(text), offer: (o) => game.offer(o), free: () => game.free, settled: () => game.finished,
     beside: (who) => { rig.company = who; },
   });
   game.outOnTheSands = folk.onTheSands;
+  const saga = new Saga(ctx, { game, ui, life, world, state, camera: rig, colliders, input, click: () => events.emit('ui:click', {}), met: (id) => folk.met(id) }, chapters, { staying, leaving });
+
 
   game.dogTaken = () => folk.busy || finds.atWork || life.toy?.state === 'mouth';
   game.marks = () => ({ ...folk.marks(), dug: finds.marks() });
@@ -397,6 +401,14 @@ async function start(): Promise<void> {
     post.exposure = damp(post.exposure, 1 + cave * (height > 0 ? 0.3 : 0.75), 1.6, dt);
     lantern.distance = 22 + 18 * cave;
     // The pub has its own lights.
+    if (saga.fill) {
+      lantern.position.copy(saga.fill);
+      lantern.color.set(0xffe2c4);
+      lantern.intensity = 1.7 * Math.max(0.3, Math.min(1, height * 2 + 0.4));
+      lantern.distance = 5;
+      return;
+    }
+    lantern.color.set(0xff9a48);
     lantern.intensity = state.inside ? 0 : damp(lantern.intensity, (candle ? 0.95 : blaze) * 26 * dark * (state.player.boat ? 1 + 0.4 * cave : 1 - 0.25 * cave), 14, dt);
   };
 
@@ -404,6 +416,7 @@ async function start(): Promise<void> {
     input.update(dt);
     game.update(dt);
     folk.update(dt);
+    saga.update();
     stick.update(dt);
     finds.update(dt);
     dares.update(dt);
@@ -459,6 +472,10 @@ async function start(): Promise<void> {
         },
       } : null,
       sofar, share: shareOf(sofar), asked: folk.asked,
+      week: saga.now && { ...saga.now, go: saga.now.go && (() => {
+        pause(false);
+        saga.now?.go?.();
+      }) },
       seed, settings, link: shareLink(seed),
       resume: () => pause(false),
       change: (s) => {
@@ -469,6 +486,7 @@ async function start(): Promise<void> {
         audio.setVolume(1, settings.music, settings.effects);
       },
       restart: () => {
+        saga.forget();
         storeSave(seed, { v: 1, lit: 0, pages: [], braziers: [], seconds: 0, finished: false });
         forget(seed);
         rebury(seed);
@@ -835,7 +853,13 @@ async function start(): Promise<void> {
   addEventListener('keydown', wake, { once: true });
 
   const title = () => ui.title({
-    seed, tagline: story.tagline, canContinue: !!save && save.lit > 0, lit: save?.lit ?? 0, finished: save?.finished ?? false,
+    seed, tagline: story.tagline,
+    week: { at: saga.at, begin: (fresh) => {
+      wake();
+      canvas.focus({ preventScroll: true });
+      saga.begin(fresh);
+    } },
+    canContinue: !!save && save.lit > 0, lit: save?.lit ?? 0, finished: save?.finished ?? false,
     begin: (fresh) => {
       wake();
       canvas.focus({ preventScroll: true });
@@ -885,7 +909,7 @@ async function start(): Promise<void> {
   setTimeout(() => boot.remove(), 1400);
 
   const tools = {
-    THREE, ctx, state, world, life, audio, game, rig, post, input, ui, step, draw, frame, album, folk, finds, renderer,
+    THREE, ctx, saga, state, world, life, audio, game, rig, post, input, ui, step, draw, frame, album, folk, finds, renderer,
     stop: () => (looping = false),
   };
   (window as unknown as { __sk: typeof tools }).__sk = tools;
