@@ -48,3 +48,5 @@
 .chased .eight { display: none !important; }
 .chased .t-shield { display: block !important; }
 .chased .place { visibility: hidden; }
+
+.chased .t-shield.low { background: var(--lamp); color: #24170a; }

@@ -96,7 +96,7 @@ export class Hud {
     this.device = device;
     this.root.dataset.device = device;
     this.el.kThrow.innerHTML = key(device, 'E', 'X');
-    this.el.kBeat.innerHTML = key(device, 'Space', 'A');
+    this.el.kBeat.innerHTML = key(device, 'E', 'X');
     this.el.take.innerHTML = `${key(device, 'E', 'X')}Take it`;
   }
 

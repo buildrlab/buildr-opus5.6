@@ -28,8 +28,8 @@ export class Hud {
   private cue = '';
   private off: (() => void)[] = [];
 
-  /** `strike` is called the moment a key, button or finger goes down, with when that was. */
-  constructor(parent: HTMLElement, private strike: (stick: Stick, when: number) => void) {
+  /** `strike` is called the moment a key, button or finger goes down, with when that was. 0 is whichever stroke is due. */
+  constructor(parent: HTMLElement, private strike: (stick: Stick | 0, when: number) => void) {
     this.root.className = 'bod';
     this.root.innerHTML = /* html */ `
       <div class="b-top"><p class="b-title">The bodhrán</p><p class="b-band" data-b="band" aria-label="Who is playing"></p>
@@ -72,7 +72,8 @@ export class Hud {
     };
     on('keydown', (e) => {
       if (!this.live || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (/^(KeyF|KeyD|KeyE|ArrowDown|Space)$/.test(e.code)) this.strike(1, e.timeStamp);
+      if (/^(Space|KeyE)$/.test(e.code)) this.strike(0, e.timeStamp);
+      else if (/^(KeyF|KeyD|ArrowDown)$/.test(e.code)) this.strike(1, e.timeStamp);
       else if (/^(KeyJ|KeyK|ArrowUp)$/.test(e.code)) this.strike(2, e.timeStamp);
       else if (/^Digit[1-4]$/.test(e.code)) this.asks.push(KINDS[Number(e.code[5]) - 1]!);
       else if (e.code === 'KeyX') this.asks.push('leave');
@@ -80,11 +81,11 @@ export class Hud {
       else return;
       e.preventDefault();
     });
-    // Anywhere on the picture does as well: either half of a phone, either button of a mouse.
+    // Anywhere on the picture does as well.
     on('pointerdown', (e) => {
       if (!this.live || !(e.target instanceof HTMLCanvasElement)) return;
-      if (e.pointerType === 'touch') this.strike(e.clientX < innerWidth / 2 ? 1 : 2, e.timeStamp);
-      else if (e.button === 0 || e.button === 2) this.strike(e.button ? 2 : 1, e.timeStamp);
+      if (e.button === 0) this.strike(0, e.timeStamp);
+      else if (e.button === 2) this.strike(2, e.timeStamp);
     });
   }
 
@@ -149,8 +150,8 @@ export class Hud {
     this.last.bar = html;
     this.el.bar!.innerHTML = html;
     this.root.classList.toggle('resting', resting);
-    this.el.keyDown!.innerHTML = device === 'keyboard' ? '<kbd>F</kbd>' : device === 'gamepad' ? '<kbd>A</kbd>' : 'down';
-    this.el.keyUp!.innerHTML = device === 'keyboard' ? '<kbd>J</kbd>' : device === 'gamepad' ? '<kbd>X</kbd>' : 'up';
+    this.el.keyDown!.innerHTML = device === 'keyboard' ? '<kbd>F</kbd>' : device === 'gamepad' ? '<kbd>LB</kbd>' : 'down';
+    this.el.keyUp!.innerHTML = device === 'keyboard' ? '<kbd>J</kbd>' : device === 'gamepad' ? '<kbd>RB</kbd>' : 'up';
   }
 
   band(playing: readonly string[]): void {

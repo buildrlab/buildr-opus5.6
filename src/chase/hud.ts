@@ -58,12 +58,16 @@ export class Hud {
     }
   }
 
-  keys(d: Device): { hide: string; whistle: string; run: string } {
+  keys(d: Device): { hide: string; whistle: string } {
     return {
       hide: key(d, 'C', 'LT', HIDE),
       whistle: key(d, 'Q', 'Y', icons.whistle),
-      run: d === 'touch' ? 'Push right out' : `Hold ${d === 'gamepad' ? '<kbd>RT</kbd>' : '<kbd>Shift</kbd>'}`,
     };
+  }
+
+  /** The button stays lit while she is down, because a press will get her up again. */
+  low(on: boolean): void {
+    this.button?.classList.toggle('low', on);
   }
 
   show(on: boolean): void {
@@ -135,6 +139,7 @@ export class Hud {
     this.root.remove();
     this.parent.classList.remove('chased');
     if (this.button) {
+      this.low(false);
       this.button.innerHTML = this.buttonWas;
       this.button.setAttribute('aria-label', 'Shield');
     }

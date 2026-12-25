@@ -109,6 +109,7 @@ class PocFada implements Sport {
   private phase: Phase = 'aim';
   private t = 0;
   private wasHeld = false;
+  private early = false;
   private finish: Finish;
   private card: Ending | null = null;
   /** Pucks she has ever struck, and how many times she has beaten Packie lately: 0 to 3. */
@@ -435,6 +436,8 @@ class PocFada implements Sport {
     const held = input.useHeld || input.jumpHeld;
     const press = held && !this.wasHeld;
     this.wasHeld = held;
+    // Pressed before she is ready, and still held: it counts as soon as she is.
+    this.early = held && (press || this.early);
     input.take('use');
     input.take('confirm');
     input.take('jump');
@@ -452,7 +455,8 @@ class PocFada implements Sport {
         playing.t = -2;
         playing.load = damp(playing.load, 0, 8, dt);
         hud.power(0);
-        if (press && this.t > 0.2) {
+        if (this.early && this.t > 0.2) {
+          this.early = false;
           this.gauge();
           this.go('load');
         }

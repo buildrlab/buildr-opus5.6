@@ -200,7 +200,7 @@ class Weaving implements Sport {
     const yes = [input.take('use'), input.take('confirm')].some(Boolean);
     const jump = [input.take('jump'), input.take('whistle')].some(Boolean);
     if (this.phase === 'choose') this.choose(side, yes || jump || taps.take, taps.yarn);
-    else if (this.phase === 'weave') this.work(dt, side as -1 | 0 | 1, yes || taps.throw, jump || taps.beat, input.device);
+    else if (this.phase === 'weave') this.work(dt, side as -1 | 0 | 1, yes || jump || taps.throw || taps.beat, input.device);
     else if (this.phase === 'look' && this.t > LOOK) this.finish();
     hud.update(dt);
     made!.loom.update(dt, this.weave);
@@ -242,12 +242,11 @@ class Weaving implements Sport {
     hud.paper(this.weave.turns);
   }
 
-  private work(dt: number, side: -1 | 0 | 1, thrown: boolean, beaten: boolean, device: Device): void {
+  private work(dt: number, side: -1 | 0 | 1, pressed: boolean, device: Device): void {
     const w = this.weave!;
     const { hud } = this;
     if (side) w.tread(side);
-    if (thrown) w.throw();
-    if (beaten) w.beat();
+    if (pressed) w.press();
     w.update(dt);
     this.report(w);
     const n = w.cloth.length;

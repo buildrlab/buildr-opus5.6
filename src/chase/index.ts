@@ -58,6 +58,7 @@ export class Chase {
   private reeds: Reeds | null = null;
   private hud: Hud | null = null;
   private readonly ground: Ground;
+  private readonly down = { on: false, held: false, t: 0 };
   private readonly her: Quarry = { x: 0, y: 0, z: 0, vx: 0, vz: 0, crouch: 0, riding: false };
   private holding: Guard | null = null;
   private time = 0;
@@ -240,6 +241,25 @@ export class Chase {
     this.deps.post.relight = null;
   }
 
+  /** One press gets her down and the next gets her up. Holding it works too. */
+  private stoop(dt: number, live: boolean): void {
+    const { down } = this;
+    const { input, state } = this.deps;
+    const held = live && input.shield;
+    if (held && !down.held) {
+      down.on = !down.on;
+      down.t = 0;
+    } else if (held) down.t += dt;
+    else if (down.held && down.t > 0.45) down.on = false;
+    down.held = held;
+    if (!live || state.player.riding) down.on = false;
+    // With somebody after her she runs without being asked, and nobody runs bent double.
+    if (live && this.hunt!.chased && !this.hunt!.hidden && Math.hypot(input.move.x, input.move.y) > 0.4 && !held) {
+      input.run = true;
+      if (this.hunt!.guards.some((g) => g.mind === 'run' && g.blind < 0.5)) down.on = false;
+    }
+  }
+
   /** Before the core, so that the whistle is this one's to take. */
   update(dt: number): void {
     const { hunt, deps, her } = this;
@@ -253,7 +273,8 @@ export class Chase {
     const p = deps.state.player;
     this.time += dt;
     const live = this.state === 'running' && deps.free();
-    p.crouch = damp(p.crouch ?? 0, live && deps.input.shield && !p.riding && p.mode === 'walk' && p.grounded ? 1 : 0, 9, dt);
+    this.stoop(dt, live);
+    p.crouch = damp(p.crouch ?? 0, live && this.down.on && !p.riding && p.mode === 'walk' && p.grounded ? 1 : 0, 9, dt);
     if (p.crouch < 0.01) p.crouch = 0;
     Object.assign(her, {
       x: p.position.x,
@@ -454,6 +475,7 @@ export class Chase {
       if (now === 'hidden') this.knows.hide++;
     }
     hud.look(this.look, sure);
+    hud.low(this.down.on);
 
     const k = hud.keys(input.device);
     // The nearest long grass, while she is still learning what it is for, and whenever somebody is after her.
@@ -469,7 +491,7 @@ export class Chase {
       'grass',
       wants ? v.set(grass!.x, this.ground.heightAt(grass!.x, grass!.z) + 1.7, grass!.z) : null,
       camera,
-      least < 2.6 ? `Hold ${k.hide}` : 'Hide here',
+      least < 2.6 ? `${k.hide} Get down` : 'Hide here',
     );
     hud.spot('dog', dog.t > 2.2 ? v.copy(dog.at).setY(dog.at.y + 1.3) : null, camera);
 
@@ -482,7 +504,7 @@ export class Chase {
         : hunt.chased && there
           ? 'Not to the door with them behind you. Lose them first.'
           : hunt.chased
-            ? `${k.run} to run. Get out of their light, then down in the long grass.`
+            ? 'Run for the long grass, out of their light, and get down in it.'
             : dog.t >= 0
               ? dog.t > 2.4
                 ? dog.drew
@@ -490,11 +512,11 @@ export class Chase {
                   : 'Nobody was near enough to hear him.'
                 : 'Bosun is off to make a noise.'
               : hunt.hidden && near < 16
-                ? 'Stay down till he goes by.'
+                ? `Stay down till he goes by. Then ${k.hide} to get up.`
                 : ready && ahead && (!this.knows.whistle || (this.look === 'looking' && dog.used < 3))
                   ? `${k.whistle} Whistle, and Bosun will draw them off.`
                   : this.knows.hide === 0 && grass && least < 18
-                    ? `Hold ${k.hide} in the long grass and they cannot see you.`
+                    ? `Press ${k.hide} in the long grass to hide.`
                     : '',
     );
   }

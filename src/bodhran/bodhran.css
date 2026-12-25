@@ -94,3 +94,5 @@
 .bod.over .b-bar, .bod.said .b-score { visibility: hidden; }
 @media (max-height: 480px) { .b-score { margin-top: 5px; } }
 @media (prefers-reduced-motion: reduce) { .ripple { animation-duration: 0.01s; } .b-drum .skin { transition: none; } }
+/* Taps on the picture are strokes here, so no thumb stick is drawn under them. */
+#ui:has(.bod.on) .stick { opacity: 0; }

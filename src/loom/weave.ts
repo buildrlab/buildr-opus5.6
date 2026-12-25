@@ -133,6 +133,13 @@ export class Weave {
     }
   }
 
+  /** Whichever of the two is wanted next. Any key will do for it. */
+  press(): void {
+    if (this.phase === 'throw') this.throw();
+    // A second finger coming down with the first is not a beat.
+    else if (this.phase !== 'fly' || this.since > 0.15) this.beat();
+  }
+
   throw(): void {
     if (this.done) return;
     if (this.phase !== 'throw') {

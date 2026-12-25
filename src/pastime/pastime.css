@@ -58,3 +58,5 @@
 @media (max-width: 600px) {
   #ui[data-device='touch'] .race:not(.over) .r-foot, #ui[data-device='touch'] .bowls:not(.over) .bw-foot, #ui[data-device='touch'] .fish:not(.over) .f-foot { bottom: calc(var(--safe) + 118px); padding-inline: var(--safe); }
 }
+/* A thumb wants 48 pixels at the least. */
+#ui[data-device='touch'] :is(.g-bar, .g-foot, .pf-bar, .al-bar, .b-bar, .bk-foot, .t-foot, .finish, .loom) button { min-height: 48px; min-width: 64px; }

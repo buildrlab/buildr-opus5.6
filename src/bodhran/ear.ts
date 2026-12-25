@@ -73,6 +73,14 @@ export class Ear {
     return Math.min(0.15, gap * 0.48);
   }
 
+  /** The stroke whose moment is nearest. */
+  wants(units: number): Stick {
+    const t = units * this.set.second - this.late;
+    let best: Wanted | null = null;
+    for (const w of this.wanted) if (!w.done && (!best || Math.abs(w.at - t) < Math.abs(best.at - t))) best = w;
+    return best ? best.tap.stick : 1;
+  }
+
   hit(units: number, stick: Stick): Grade {
     const { set } = this;
     this.off = 0;

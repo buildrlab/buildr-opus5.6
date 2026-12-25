@@ -91,6 +91,7 @@
 @media (max-height: 480px) {
   .g-score { font-size: 38px; }
   .g-title { display: none; }
+  .g-shout { top: 33vh; }
   .g-tip { font-size: 15px; padding: 3px 11px; }
   .g-foot { gap: 6px; }
 }

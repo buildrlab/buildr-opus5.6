@@ -203,6 +203,7 @@ class Practice implements Gaa {
   private ballWorld = new THREE.Vector3();
   private device: Input['device'] | null = null;
   private wasHeld = true;
+  private eager = false;
 
   private camAt = new THREE.Vector3();
   private camTo = new THREE.Vector3();
@@ -1671,6 +1672,8 @@ class Practice implements Gaa {
     const held = input.useHeld || input.jumpHeld;
     const press = held && !this.wasHeld;
     this.wasHeld = held;
+    // Pressed while the last one was still going, and still held: it counts as soon as she is ready.
+    this.eager = held && !this.inGoal && (press || this.eager);
     input.take('jump');
     input.take('use');
     input.take('confirm');
@@ -1696,7 +1699,8 @@ class Practice implements Gaa {
         playing.load = damp(playing.load, 0, 8, dt);
         playing.t += dt;
         this.sway = 0;
-        if (press) {
+        if (press || this.eager) {
+          this.eager = false;
           this.swayFrom = this.rng() * 6.28;
           if (roaming) this.square();
           this.go('load');

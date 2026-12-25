@@ -159,17 +159,19 @@ class Drummer implements Sport {
     this.hud.word(null);
     this.hud.band([]);
     // What to do, for somebody who has never had a drum in her hand, and otherwise how this kind of tune goes.
-    this.hud.tip(Object.keys(read(BEST, {})).length ? LESSONS[kind].tip : 'Press each time the <b>↓</b> lights up. That is the whole job.');
+    this.hud.tip(Object.keys(read(BEST, {})).length ? LESSONS[kind].tip : `${this.press} each time the <b>↓</b> lights up. That is the whole job.`);
     this.toldLate = 0;
     this.enter('play');
     return true;
   }
 
   /** The very moment a key goes down: the sound first, and then what we thought of it. */
-  private strike(stick: Stick, when: number): void {
+  private strike(asked: Stick | 0, when: number): void {
     if (!this.active || this.finish.open) return;
     const { desk, ear } = this;
     const units = this.phase === 'play' && desk ? desk.clock(when) : null;
+    // One button does for the whole tune: her wrist knows which way it is going.
+    const stick = asked || (units !== null && ear ? ear.wants(units) : 1);
     const grade = units === null || !ear ? 'near' : ear.hit(units, stick);
     // Every other stroke of a real hand is a little lighter, and so is one that found no beat.
     const force = (stick === 1 ? 0.95 : 0.72) * (grade === 'stray' ? 0.75 : 1) * (0.92 + 0.08 * Math.sin(this.strokes * 2.4));
@@ -197,8 +199,9 @@ class Drummer implements Sport {
     const pad = navigator.getGamepads?.().find((p) => p && p.mapping === 'standard');
     const now = pad?.buttons.map((b) => b.pressed) ?? [];
     const pressed = (...which: number[]) => which.some((i) => now[i] && !this.pad[i]);
-    if (pressed(0, 4, 6, 13)) this.strike(1, performance.now());
-    if (pressed(2, 5, 7, 12)) this.strike(2, performance.now());
+    if (pressed(0, 2)) this.strike(0, performance.now());
+    if (pressed(4, 6, 13)) this.strike(1, performance.now());
+    if (pressed(5, 7, 12)) this.strike(2, performance.now());
     const leave = pressed(1) && !this.finish.open;
     const turn = pressed(15) ? 1 : pressed(14) ? 3 : 0;
     this.pad = now;
@@ -211,6 +214,11 @@ class Drummer implements Sport {
       if (this.phase === 'rest' && this.since > 1.2 && !this.finish.open && !even.on) return this.change(this.kind);
     }
     this.hud.buttons(this.kind, input.device, this.phase === 'rest');
+  }
+
+  private get press(): string {
+    const device = this.input?.device;
+    return device === 'keyboard' ? 'Press <kbd>E</kbd>' : device === 'gamepad' ? 'Press <kbd>X</kbd>' : 'Tap';
   }
 
   private change(kind: GuestKind): void {
@@ -270,7 +278,7 @@ class Drummer implements Sport {
     // The words go away once they have been read, and the first ones once they have been learned.
     if (bar > 6 && ear.level === 0 && ear.struck < 3 && this.toldLate === 0) {
       this.toldLate = 1;
-      this.hud.tip('Press each time the <b>↓</b> lights up. The band is waiting on you.');
+      this.hud.tip(`${this.press} each time the <b>↓</b> lights up. The band is waiting on you.`);
     } else if (bar > 8 && bar % 4 > 3.6 && this.toldLate === 0) this.hud.tip('');
     const { players } = desk;
     if (players > this.players) desk.whoop(players === 4 ? 1 : 0.45);
