@@ -20,6 +20,10 @@ interface Sheet {
   round: number;
   /** A band of another colour along the bottom. */
   trim?: number;
+  /** How far it stands out before and behind, for a big stomach: 1 is ordinary. */
+  deep?: number;
+  /** What it is made of, if that has a grain to show. */
+  kind?: wear.ClothKind;
 }
 
 /** Cloth hanging from the waist: skirts, aprons and the tails of coats. Two-faced, and carried by the legs. */
@@ -50,7 +54,7 @@ export function hem(sheets: Sheet[]) {
             const fold = Math.sin(a * 9 + 1) * 0.5 + Math.sin(a * 5) * 0.5;
             const w = s.wide[0] + (s.wide[1] - s.wide[0]) * t ** 0.8 + fold * 0.014 * t - (face < 0 ? 0.005 : 0);
             const x = Math.sin(a) * w;
-            const z = Math.cos(a) * w * (0.74 + 0.16 * t) - 0.004;
+            const z = Math.cos(a) * w * (0.74 + 0.16 * t) * (s.deep ?? 1) - 0.004;
             pos.push(x, y, z);
             n.set(Math.sin(a), (s.wide[1] - s.wide[0]) / Math.max(0.1, s.from - s.to), Math.cos(a) / 0.8)
               .normalize()
@@ -58,7 +62,7 @@ export function hem(sheets: Sheet[]) {
             nor.push(n.x, n.y, n.z);
             c.copy(t > 0.93 ? trim : base).multiplyScalar((face > 0 ? 0.92 : 0.45) + 0.1 * fold * t);
             col.push(c.r, c.g, c.b);
-            knit.push(-1);
+            knit.push(s.kind ? wear.CLOTH[s.kind] : -1);
             // Down the leg it goes with the thigh, the front more than the back, and with the shin past the knee.
             const left = smooth(-0.07, 0.07, x);
             const leg = smooth(0.92, 0.7, y) * (0.72 + 0.23 * smooth(-0.1, 0.1, z));
@@ -263,7 +267,7 @@ const pencil = (keep: Keep) => {
   return o;
 };
 
-const hair = (dark: number, mid: number, light: number, long: number, more: Partial<HairLook> = {}): HairLook => ({
+export const hair = (dark: number, mid: number, light: number, long: number, more: Partial<HairLook> = {}): HairLook => ({
   dark,
   mid,
   light,

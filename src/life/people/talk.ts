@@ -2,7 +2,7 @@
 import type { Random } from '../../audio/dsp';
 import { VOICES, speak, type Voice } from '../../audio/speech';
 import type { Syllable, Vowel } from '../../audio/throat';
-import type { PersonId } from '../../story/people';
+import type { AnyId } from '../../story/people';
 import { clamp, damp, smooth } from '../rig';
 import { Manner } from './manner';
 
@@ -21,6 +21,9 @@ const LATE = 0.2;
 /** Nobody hears hers; it is only for her lips. */
 export const HERSELF: Voice = { ...VOICES.grainne, tempo: 5.6 };
 
+/** Whoever has no voice of their own yet has the lips of somebody who has. */
+const voiceOf = (who: AnyId): Voice => (VOICES as Partial<Record<AnyId, Voice>>)[who] ?? VOICES.packie;
+
 export class Talk {
   /** 0..1 each. */
   open = 0;
@@ -36,8 +39,8 @@ export class Talk {
   private i = 0;
   private t = 0;
 
-  start(who: PersonId | Voice, text: string, rnd: Random, lively = 0.6): void {
-    this.line = speak(text, typeof who === 'string' ? VOICES[who] : who, rnd, 1.1 + text.length * 0.052);
+  start(who: AnyId | Voice, text: string, rnd: Random, lively = 0.6): void {
+    this.line = speak(text, typeof who === 'string' ? voiceOf(who) : who, rnd, 1.1 + text.length * 0.052);
     this.i = 0;
     this.t = -LATE;
     this.manner.start(text, this.line, rnd, lively);

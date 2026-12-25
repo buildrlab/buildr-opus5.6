@@ -248,8 +248,9 @@ export function create(
           shades.put(ctx.camera.position, f.shown.x, g, f.shown.z, dog.yaw, 0.12, 0.14, 0.7, Math.max(0, f.shown.y - g - 0.03));
       }
     }
-    for (const p of people.list)
-      if (p.body && p.here) for (const side of ['ankleL', 'ankleR']) tread(p.body.folk.rig.get(side), p.yaw, 0.2, 0.3, 0.05);
+    for (const p of people.everybody)
+      if (p.body && p.here && p.now?.pose !== 'lie')
+        for (const side of ['ankleL', 'ankleR']) tread(p.body.folk.rig.get(side), p.yaw, 0.2, 0.3, 0.05);
     for (const h of wild.abroad ? [wild.abroad.sheep, wild.abroad.seals] : [wild.otters, wild.hares, wild.sheep, wild.seals, wild.crabs]) {
       if (h.presence <= 0.001) continue;
       print = PRINTS[h.kind];
@@ -439,8 +440,8 @@ export function create(
         Math.cos(dog.yaw) * dog.speed,
         pant,
       );
-      for (const p of people.list) {
-        if (!p.body || !p.here) continue;
+      for (const p of people.everybody) {
+        if (!p.body || !p.here || p.now?.pose === 'lie') continue;
         mouth.set(0, 0.036, 0.15).applyMatrix4(p.body.folk.rig.get('head').matrixWorld);
         const m = p.body.folk.rig.get('head').matrixWorld.elements;
         breath.from(p, dt, mouth, Math.atan2(m[8], m[10]), 0.27, p.talking ? 0.08 : 0.13, 0, 0, 0);

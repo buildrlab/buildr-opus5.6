@@ -517,3 +517,50 @@ export const fishTray = () =>
     return out;
   });
 export const oneFish = () => bench((keep, m) => [mackerel(keep, m)]);
+
+/** A referee's whistle on a bootlace round the neck. Modelled where it hangs when he stands. */
+export const whistle = () =>
+  bench((keep, m) => {
+    const lace = new THREE.CatmullRomCurve3(
+      [
+        [-0.062, 1.44, 0.03],
+        [-0.055, 1.385, 0.098],
+        [-0.036, 1.3, 0.142],
+        [0, 1.2, 0.166],
+        [0.036, 1.3, 0.142],
+        [0.055, 1.385, 0.098],
+        [0.062, 1.44, 0.03],
+      ].map(([x, y, z]) => new THREE.Vector3(x, y, z)),
+    );
+    const out = [new THREE.Mesh(keep(new THREE.TubeGeometry(lace, 40, 0.0017, 6)), m(0xcfc6b2))];
+    const steel = m(0xb4b8bb);
+    const drum = cyl(keep, steel, 0.0105, 0.0105, 0.017, 0, 1.183, 0.172, 18);
+    drum.rotation.z = Math.PI / 2;
+    const pipe = new THREE.Mesh(keep(new THREE.BoxGeometry(0.0165, 0.009, 0.026)), steel);
+    pipe.position.set(0, 1.191, 0.188);
+    const slot = new THREE.Mesh(keep(new THREE.BoxGeometry(0.013, 0.0015, 0.005)), m(0x17181a));
+    slot.position.set(0, 1.196, 0.181);
+    const ring = new THREE.Mesh(keep(new THREE.TorusGeometry(0.005, 0.0011, 6, 14)), steel);
+    ring.position.set(0, 1.198, 0.167);
+    return [...out, drum, pipe, slot, ring];
+  });
+
+/** Where the light leaves the torch, from the wrist, in the resting hand's space. The beam goes the way the forearm does, straight down there. */
+export const LENS = new THREE.Vector3(0.026, -0.205, 0.012);
+/** A black rubber torch, in the right hand of a resting arm: the wrist is the origin and the light points down. */
+export const torch = () =>
+  bench((keep, m) => {
+    const rubber = m(0x15171a);
+    const { x, y, z } = LENS;
+    const out = [
+      cyl(keep, rubber, 0.0165, 0.0165, 0.13, x, y + 0.105, z, 18),
+      cyl(keep, rubber, 0.027, 0.0175, 0.034, x, y + 0.023, z, 20),
+      cyl(keep, rubber, 0.0285, 0.0285, 0.012, x, y + 0.002, z, 20),
+      cyl(keep, m(0xe9e4c8), 0.024, 0.024, 0.002, x, y - 0.0045, z, 20),
+      cyl(keep, rubber, 0.018, 0.018, 0.008, x, y + 0.174, z, 18),
+    ];
+    for (let i = 0; i < 5; i++) out.push(cyl(keep, rubber, 0.0178, 0.0178, 0.004, x, y + 0.06 + i * 0.022, z, 18));
+    const knob = new THREE.Mesh(keep(new THREE.BoxGeometry(0.009, 0.02, 0.006)), m(0x8c1f1a));
+    knob.position.set(x, y + 0.055, z + 0.018);
+    return [...out, knob];
+  });

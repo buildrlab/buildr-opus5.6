@@ -22,8 +22,8 @@ interface Piece {
   hides?: boolean;
   /** Seen from across a pitch: its edges are cut no finer than the body is. */
   coarse?: boolean;
-  /** Thinner than the faces of the body it lies on, which are cut up finely enough to follow it. */
-  narrow?: boolean;
+  /** Thinner than the faces of the body it lies on, which are cut up finely enough to follow it: a number is how many times they are halved. */
+  narrow?: boolean | number;
   /** Boots and belts shine. */
   leather?: boolean;
 }
@@ -169,7 +169,7 @@ export class Tailor {
       if (o.hides && least > 0.024) this.gone[t / 3] = 1;
       // A narrow piece can cross a face without any corner of it being near.
       if (most < (o.narrow ? -0.07 : -0.02)) continue;
-      split(a, b, c, o.narrow ? (this.fine ? 1 : 2) : this.fine && !o.coarse ? 1 : 0);
+      split(a, b, c, o.narrow ? (o.narrow === true ? 1 : o.narrow) + (this.fine ? 0 : 1) : this.fine && !o.coarse ? 1 : 0);
     }
     this.push(out);
   }
@@ -476,7 +476,7 @@ interface Coat {
   /** How low it comes. */
   to: number;
   thick?: number;
-  lapels?: { colour?: number; wide: number };
+  lapels?: { colour?: number; wide: number; proud?: number };
   buttons?: { colour: number; metal?: boolean; at: number[]; r?: number; across?: number };
   pockets?: { y: number; x: number; wide: number; deep: number }[];
   /** Colour of the bands at the cuffs and bottom edge. */
@@ -526,7 +526,7 @@ export const coat =
           const a = Math.abs(x) - gap(y);
           return Math.min(a, grow(y) - a, 1.332 + 0.5 * a - y, y - o.shut);
         },
-        out: (x, y, z) => off(x, y, z) + 0.006,
+        out: (x, y, z) => off(x, y, z) + (o.lapels!.proud ?? 0.006),
         narrow: true,
         colour: colour ?? o.colour,
         kind: o.kind,

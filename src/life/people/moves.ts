@@ -1,6 +1,6 @@
 /** What their hands and feet do in more than one of their days: talk, hold a thing in a fist, get from here to there. */
 import * as THREE from 'three';
-import type { PersonId } from '../../story/people';
+import type { AnyId } from '../../story/people';
 import { clamp, smooth, wrapAngle } from '../rig';
 import type { Hold } from '../player/figure';
 import type { Body } from './body';
@@ -11,7 +11,7 @@ const v2 = new THREE.Vector3();
 const ay = new THREE.Vector3();
 
 /** How much of what each of them says goes into their hands. */
-export const LIVELY: Record<PersonId, number> = {
+export const LIVELY: Record<AnyId, number> = {
   nora: 0.75,
   packie: 0.95,
   sorcha: 0.7,
@@ -20,11 +20,17 @@ export const LIVELY: Record<PersonId, number> = {
   colm: 0.65,
   ingrid: 0.6,
   delia: 0.6,
+  manus: 0.7,
+  condy: 1.15,
+  sergeant: 0.4,
+  garda1: 0.7,
+  garda2: 0.5,
+  garda3: 0.6,
 };
 
 const LIFT = new THREE.Vector3();
 /** Where their hands are while they talk and have nothing to do. */
-export function atEase(p: Islander, seated: boolean): void {
+export function atEase(p: Islander<AnyId>, seated: boolean): void {
   const b = p.body!;
   const W = b.want;
   if (seated || p.posted) return;
@@ -51,7 +57,7 @@ export function atEase(p: Islander, seated: boolean): void {
 }
 
 /** What the head, the face and the hands do while somebody is speaking: see manner.ts for what is chosen and when. */
-export function gesture(p: Islander, seated: boolean): void {
+export function gesture(p: Islander<AnyId>, seated: boolean): void {
   const b = p.body!;
   const W = b.want;
   const { words } = p;

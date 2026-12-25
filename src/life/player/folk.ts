@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ease, share } from '../halfway';
 import { Rig, clamp, lerp, smooth } from '../rig';
 import { mirror, sculpt, smoothWeights, toGeometry, type Prim, type Sculpt, type V3 } from '../sculpt';
-import { settle, steady } from '../steady';
+import { moonlit, settle, steady } from '../steady';
 import type { Gaze, Morphs } from './eyes';
 import { fabric, FLESH, type Stuff } from './fabric';
 import { thinned } from '../thin';
@@ -43,6 +43,10 @@ export interface FolkLook {
   /** Boots to the knee. */
   wellies?: boolean;
   gloves?: number;
+  /** A hat of cloth, leather and metal, which shines where its materials are smooth. */
+  hat?: (temp: <T extends { dispose(): void }>(t: T) => T, skull: Skull) => THREE.Object3D;
+  /** Dye that has got into the skin of both hands, and will not come off. */
+  stain?: number;
   /** Cloth that hangs from the waist: added to the body, and moved by the legs. */
   hem?: (skin: (name: string) => number) => THREE.BufferGeometry;
   /** Anything worn on the head, in the face's own space. */
@@ -589,13 +593,27 @@ export function neckband(temp: <T extends { dispose(): void }>(t: T) => T, look:
 }
 
 /** One hand's fingers in one mesh, closed, with a morph for each that opens it. */
-export function fingered(keep: <T extends { dispose(): void }>(t: T) => T, skinM: THREE.Material, e: 1 | -1): THREE.BufferGeometry {
+export function fingered(
+  keep: <T extends { dispose(): void }>(t: T) => T,
+  skinM: THREE.Material,
+  e: 1 | -1,
+  stain?: number,
+): THREE.BufferGeometry {
   const g = bake(makeFingers(keep, skinM, e));
+  const dye = stain === undefined ? null : new THREE.Color(stain);
   // Knuckles and finger ends are pinker than the rest.
   const { position: p, color: c } = g.attributes;
   for (let i = 0; i < p.count; i++) {
     const red = 0.2 * Math.exp(-(((p.getY(i) - 0.853) / 0.009) ** 2)) + 0.12 * clamp((0.818 - p.getY(i)) / 0.02);
     c.setXYZ(i, c.getX(i), c.getY(i) * (1 - red), c.getZ(i) * (1 - red));
+    if (!dye) continue;
+    // Worked in deepest at the finger ends and the knuckles, worn thin and blotched over the back of the hand, gone at the wrist.
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+    const blotch = 0.5 + 0.5 * Math.sin(x * 210 + 2.2 * Math.sin(z * 150 + y * 60)) * Math.sin(y * 190 + 1.7 * Math.sin(x * 130));
+    const k = lerp(0.12, 0.95, smooth(0.885, 0.825, y)) * (1 - 0.42 * blotch * smooth(0.815, 0.86, y)) * smooth(0.915, 0.88, y);
+    // A stain is on skin, and the skin still shows through it.
+    const [r, g2, b] = [c.getX(i), c.getY(i), c.getZ(i)];
+    c.setXYZ(i, lerp(r, dye.r * (0.45 + r), k), lerp(g2, dye.g * (0.45 + g2), k), lerp(b, dye.b * (0.45 + b), k));
   }
   g.morphAttributes = { position: [], normal: [] };
   for (let f = 0; f < 4; f++) {
@@ -611,6 +629,7 @@ export interface FolkMaterials {
   face: THREE.Material;
   eyes: THREE.Material;
   skin: THREE.Material;
+  hat: THREE.Material;
 }
 /** Faces and hands: pores, and light that goes a little way in. A cap or a neckband baked into the same mesh is left as it is. */
 function living(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
@@ -638,6 +657,25 @@ function living(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
   return m;
 }
 
+/** Felt and serge, hard shiny peaks and badges, all in one: `aShine` says which. */
+function hatter(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  m.customProgramCacheKey = () => 'folk-hat';
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aShine; varying float vShine; varying vec3 vCut;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = position; vShine = aShine;');
+    s.fragmentShader = steady(s.fragmentShader).replace('#include <common>', '#include <common>\nvarying float vShine; varying vec3 vCut;');
+    fabric(s, {
+      height: 'return (1.0 - vShine) * (0.00022 * cNoise(p * 900.0) + 0.0003 * cNoise(p * 60.0));',
+      deep: 0.0005,
+      look: 'cShade = mix(cShade, 1.0, vShine); diffuseColor.rgb *= mix(0.9 + 0.2 * cNoise(p * 700.0), 1.0, vShine); cRough = mix(0.95, 0.2, vShine);',
+      thirst: 'vShine > 0.1 ? 0.0 : 0.8',
+    });
+    moonlit(s);
+  };
+  return m;
+}
+
 export function folkMaterials(plain = false): FolkMaterials {
   const skin = plain ? settle : living;
   return {
@@ -658,6 +696,7 @@ export function folkMaterials(plain = false): FolkMaterials {
       }),
     ),
     skin: skin(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 })),
+    hat: hatter(new THREE.MeshStandardMaterial({ vertexColors: true })),
   };
 }
 
@@ -724,11 +763,24 @@ export function makeFolk(
   head.add(visage.face);
   const worn = face.children.length ? new THREE.Mesh(keep(bake(face)), mats.face) : null;
   if (worn) head.add(worn);
+  if (look.hat) {
+    const hat = new THREE.Group();
+    hat.add(look.hat(temp, visage.skull));
+    const g = keep(bake(hat));
+    const shine: number[] = [];
+    hat.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const n = 1 - (o.material as THREE.MeshStandardMaterial).roughness;
+      for (let i = 0; i < o.geometry.attributes.position.count; i++) shine.push(n);
+    });
+    g.setAttribute('aShine', new THREE.Float32BufferAttribute(shine, 1));
+    head.add(new THREE.Mesh(g, mats.hat));
+  }
   hang('head', head, 0, 1.575, 0.034);
   const skinM = temp(new THREE.MeshStandardMaterial({ color: look.gloves ?? look.face.skin }));
   if (look.neck !== 'none') hang('chest', new THREE.Mesh(keep(neckband(temp, look)), mats.skin), 0, 1.446, -0.003);
   for (const e of [1, -1] as const) {
-    const hand = new THREE.Mesh(keep(fingered(temp, skinM, e)), mats.skin);
+    const hand = new THREE.Mesh(keep(fingered(temp, skinM, e, look.stain)), mats.skin);
     const bone = e > 0 ? 'handL' : 'handR';
     hang(bone, hand);
     rig.get(bone).userData.fingers = hand;

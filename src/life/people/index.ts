@@ -7,7 +7,7 @@ import { thinned } from '../thin';
 import { Talk } from './talk';
 import * as THREE from 'three';
 import type { Afloat, Borrowed, Ctx, GameState, Gathered, People as Asked, World } from '../../core/types';
-import { people as story, type PersonId } from '../../story/people';
+import { guests as visiting, people as story, type AnyId, type GuestId, type PersonId } from '../../story/people';
 import { dressed } from '../festive';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../rig';
 import { settle } from '../steady';
@@ -18,6 +18,7 @@ import { Pulse, keepTime } from './clap';
 import { Flock } from '../wild/herds';
 import type { Flow, Nav } from '../nav';
 import { LOOKS } from './looks';
+import { STRANGERS } from './strangers';
 import { Spots, type Place, type Way } from './spots';
 import * as things from './things';
 import { Company, GUESTS, type Meeting } from './company';
@@ -40,7 +41,8 @@ const pick = (n: number, k: number) => {
   return s - Math.floor(s);
 };
 
-export class Islander {
+/** One of the eight, or with `AnyId` anybody at all. */
+export class Islander<Id extends AnyId = PersonId> {
   readonly position = new THREE.Vector3();
   yaw = 0;
   here = false;
@@ -100,7 +102,7 @@ export class Islander {
   seen = -999;
   /** Gone from where they work to be with somebody. */
   get out(): boolean {
-    return this.visit?.guest === this;
+    return !!this.visit && this.visit.guest.id === this.id;
   }
   /** Nobody has seen them go, or come back, for this long. */
   wait = 0;
@@ -110,7 +112,7 @@ export class Islander {
   course: { to: THREE.Vector3; flow: Flow } | null = null;
 
   constructor(
-    readonly id: PersonId,
+    readonly id: Id,
     readonly comes: number,
     readonly n: number,
     place: Place,
@@ -174,14 +176,23 @@ interface Round {
   owner: Islander;
 }
 
+/** Not a stranger, who has no work here and no home. */
+const local = (p: Islander<AnyId>): p is Islander => p.id in HABITS;
+
 type Habit = (p: Islander, dt: number, st: GameState, now: number) => void;
 
 export class People implements Asked {
   readonly object = new THREE.Group();
   readonly list: Islander[] = [];
+  /** Those who are only here while a scene has put them somewhere, or somebody has borrowed them. */
+  readonly guests: Islander<GuestId>[] = visiting.map(
+    (g, i) => new Islander(g.id, 0, 8 + i, { at: new THREE.Vector3(0, -999, 0), yaw: 0 }),
+  );
+  readonly everybody: Islander<AnyId>[] = [];
+  private find = (id: AnyId) => this.everybody.find((p) => p.id === id);
   private lamps = -1;
   private time = 0;
-  private talker: Islander | null = null;
+  private talker: Islander<AnyId> | null = null;
   private trash: { dispose(): void }[] = [];
   private wood: THREE.Material | null = null;
   private made = 0;
@@ -206,7 +217,7 @@ export class People implements Asked {
     const spots = new Spots(world);
     const offs = [
       ctx.events.on('row:finish', ({ position, won }) => this.rowed(won, position)),
-      ctx.events.on('folk:say', ({ who, text }) => this.list.find((p) => p.id === who)?.words.start(who as PersonId, text, rnd, LIVELY[who as PersonId])),
+      ctx.events.on('folk:say', ({ who, text }) => this.find(who)?.words.start(who, text, rnd, LIVELY[who])),
     ];
     this.pulse = new Pulse(ctx);
     this.company = new Company({
@@ -328,6 +339,7 @@ export class People implements Asked {
       if (p.id === 'delia') this.rounds.push({ x: mid!.x, z: mid!.z, r: 0.5, owner: one });
       if (p.id === 'nora') this.rounds.push({ x: one.place.at.x, z: one.place.at.z, r: 0.42, owner: one });
     });
+    this.everybody.push(...this.list, ...this.guests);
   }
 
   /** Moves something out of people and what belongs to them. */
@@ -341,7 +353,7 @@ export class People implements Asked {
       at.x += dx * k;
       at.z += dz * k;
     };
-    for (const p of this.list) if (p.here && p.body && Math.abs(at.y - p.position.y) < 1.3) push(p.position.x, p.position.z, r + 0.3);
+    for (const p of this.everybody) if (p.here && p.body && Math.abs(at.y - p.position.y) < 1.3) push(p.position.x, p.position.z, r + 0.3);
     for (const c of this.rounds) if ((c.owner.here || c.owner.posted) && !this.abroad) push(c.x, c.z, c.r + r);
   }
 
@@ -381,7 +393,8 @@ export class People implements Asked {
     this.all = all;
     if (!this.gone && !this.abroad) for (const p of this.list) p.here = this.lives(p) && p.post?.pose !== 'away';
   }
-  private lives(p: Islander): boolean {
+  private lives(p: Islander<AnyId>): boolean {
+    if (!local(p)) return false;
     return this.all || this.lamps >= p.comes;
   }
 
@@ -396,7 +409,7 @@ export class People implements Asked {
     if (abroad === this.abroad) return;
     this.abroad = abroad;
     this.talk(null);
-    for (const p of this.list) {
+    for (const p of this.everybody) {
       this.settleDown(p, null);
       p.here = !abroad && !this.gone && this.lives(p);
     }
@@ -404,7 +417,7 @@ export class People implements Asked {
 
   /** Puts some of them somewhere for a scene, and sends the rest home. Whoever she can see waits until she can't. */
   gather(places: Gathered[] | null): void {
-    for (const p of this.list) {
+    for (const p of this.everybody) {
       const g = places?.find((q) => q.id === p.id) ?? null;
       if (!g && !p.post && !p.now) continue;
       p.post = g;
@@ -415,11 +428,12 @@ export class People implements Asked {
     if (!places) this.company.afresh();
   }
   /** She is on her way to this one, who stays where they work until she has been. */
-  keep(id: PersonId | null): void {
-    this.company.keep(id);
+  keep(id: AnyId | null): void {
+    const p = id && this.find(id);
+    this.company.keep(p && local(p) ? p.id : null);
   }
-  private move(p: Islander, dt: number): void {
-    if (p.post === p.now) return;
+  private move(p: Islander<AnyId>, dt: number): void {
+    if (p.post === p.now || (p.lent && !local(p))) return;
     // Waiting until nobody is looking; but a scene can't wait for ever.
     p.wait += dt;
     const to = p.post;
@@ -434,8 +448,8 @@ export class People implements Asked {
     ball.radius = 1.2;
     return frustum.intersectsSphere(ball);
   }
-  private settleDown(p: Islander, g: Gathered | null): void {
-    this.company.drop(p);
+  private settleDown(p: Islander<AnyId>, g: Gathered | null): void {
+    if (local(p)) this.company.drop(p);
     p.post = g;
     p.now = g;
     p.greet = -1;
@@ -459,12 +473,12 @@ export class People implements Asked {
     if (!g) p.enter(p.id === 'colm' ? 'walk' : p.id === 'tadhg' ? 'look' : 'work');
   }
   /** What goes with them, and what stays where they work. */
-  private carrying(p: Islander): void {
+  private carrying(p: Islander<AnyId>): void {
     for (const k of ['needle', 'net', 'letter', 'brush', 'ball', 'pot', 'glass', 'book', 'stub'])
       if (p.parts[k]) p.parts[k].visible = !p.posted && !p.out;
   }
-  private seats = new Map<Islander, THREE.Mesh>();
-  private seat(p: Islander, kind: 'stool' | 'blanket' | null): void {
+  private seats = new Map<Islander<AnyId>, THREE.Mesh>();
+  private seat(p: Islander<AnyId>, kind: 'stool' | 'blanket' | null): void {
     let o = this.seats.get(p);
     if (o && o.name !== kind) {
       o.removeFromParent();
@@ -491,7 +505,7 @@ export class People implements Asked {
   }
 
   /** How somebody who was put here holds themselves. */
-  private posture(p: Islander, dt: number): void {
+  private posture(p: Islander<AnyId>, dt: number): void {
     const b = p.body!;
     const W = b.want;
     const at = p.now!;
@@ -561,8 +575,10 @@ export class People implements Asked {
       p.goal.yaw = at.yaw + 0.6 * Math.sin(now * 0.35 + p.n);
       b.glad = 1;
       b.quick = 14;
-    } else if (this.near(p) && keepTime(p.id, b, this.pulse)) {
+    } else if (local(p) && this.near(p) && keepTime(p.id, b, this.pulse)) {
       // With the band playing in front of them they are part of it.
+    } else if (!local(p)) {
+      bearing(p, now);
     } else {
       // Standing about: hands in front, or behind, or folded, by who it is.
       const way = Math.floor(now / 11 + p.n * 0.7) % 3;
@@ -598,13 +614,13 @@ export class People implements Asked {
   }
 
   /** Whoever is speaking just now, out of those she is with; otherwise the one she is talking to. */
-  get voice(): PersonId | undefined {
+  get voice(): AnyId | undefined {
     if (!this.talker) return undefined;
-    for (const p of this.list) if (p.line > 0 && p !== this.talker && this.within(p)) return p.id;
+    for (const p of this.everybody) if (p.line > 0 && p !== this.talker && this.within(p)) return p.id;
     return this.talker.id;
   }
   /** Near enough to the one she is talking to to be in it as well. */
-  private within(p: Islander): boolean {
+  private within(p: Islander<AnyId>): boolean {
     return (
       !!this.talker &&
       p !== this.talker &&
@@ -614,8 +630,8 @@ export class People implements Asked {
       p.position.distanceTo(this.talker.position) < 5.5
     );
   }
-  talk(id: PersonId | null): void {
-    const next = id === null ? null : (this.list.find((p) => p.id === id) ?? null);
+  talk(id: AnyId | null): void {
+    const next = id === null ? null : (this.find(id) ?? null);
     if (next === this.talker) return;
     if (this.talker) {
       this.talker.talking = false;
@@ -628,8 +644,8 @@ export class People implements Asked {
     }
   }
   /** Puts the eyes of whoever she is talking to in `out`; false when it is nobody. */
-  facing(out: THREE.Vector3, id?: PersonId): boolean {
-    const p = id ? this.list.find((q) => q.id === id) : this.talker;
+  facing(out: THREE.Vector3, id?: AnyId): boolean {
+    const p = id ? this.find(id) : this.talker;
     const b = p?.here ? p.body : null;
     if (!b) return false;
     b.folk.rig.get('head').getWorldPosition(out);
@@ -654,26 +670,31 @@ export class People implements Asked {
   private gone = false;
   /** The player's own words, for whoever is listening to them. */
   hers: Talk | null = null;
-  speak(id: PersonId, seconds: number): void {
-    const p = this.list.find((o) => o.id === id);
+  speak(id: AnyId, seconds: number): void {
+    const p = this.find(id);
     if (!p) return;
     p.line = seconds;
     p.said = 0;
     p.round++;
   }
 
-  borrow(id: PersonId): Borrowed | null {
-    const p = this.list.find((o) => o.id === id);
-    if (!p?.here || p.lent || p.posted || p.talking || !this.last) return null;
-    this.company.drop(p);
+  /** Strangers can be borrowed at any time, wherever a scene has left them; the eight only from their own work. */
+  borrow(id: AnyId): Borrowed | null {
+    const p = this.find(id);
+    if (!p || p.lent || p.talking || !this.last) return null;
+    if (local(p)) {
+      if (!p.here || p.posted) return null;
+      this.company.drop(p);
+    }
     if (!p.body) this.make(p);
     const { folk, scale } = p.body!;
-    p.lent = true;
+    p.lent = p.here = true;
+    folk.gaze.asleep = 0;
     p.greet = -1;
     p.line = 0;
     for (const toe of ['toeL', 'toeR']) folk.rig.get(toe).rotation.x = 0;
     const things = Object.values(p.parts);
-    for (const o of things) o.visible = false;
+    for (const o of things) o.visible = o.name === 'torch';
     let time = 0;
     const mien = new Mien();
     folk.rig.get('head').userData.mien = mien;
@@ -701,8 +722,9 @@ export class People implements Asked {
       back: () => {
         p.lent = false;
         for (const o of things) o.visible = true;
-        p.position.copy(p.place.at);
-        p.yaw = p.place.yaw;
+        p.here = local(p) || (!!p.now && p.now.pose !== 'away');
+        p.position.copy(p.now?.at ?? p.place.at);
+        p.yaw = p.now?.yaw ?? p.place.yaw;
         p.body!.place(p.position, p.yaw);
         p.enter('work');
       },
@@ -790,8 +812,12 @@ export class People implements Asked {
 
   private own = <T extends { dispose(): void }>(t: T): T => (this.trash.push(t), t);
 
-  private make(p: Islander): void {
-    const look = this.last?.christmas ? dressed(p.id, LOOKS[p.id], !!this.last.wrenDay) : LOOKS[p.id];
+  private lookOf(p: Islander<AnyId>) {
+    if (!local(p)) return STRANGERS[p.id as GuestId];
+    return this.last?.christmas ? dressed(p.id, LOOKS[p.id], !!this.last.wrenDay) : LOOKS[p.id];
+  }
+  private make(p: Islander<AnyId>): void {
+    const look = this.lookOf(p);
     const folk = this.shop.make(look, this.own);
     const body = new Body(folk, look.scale, this.floor, p.n * 0.37 + 0.21);
     if (p.id === 'tadhg') folk.rig.get('head').scale.setScalar(1.17);
@@ -800,6 +826,7 @@ export class People implements Asked {
     const solid = this.ctx.quality !== 'low';
     const thing = (name: string, g: THREE.BufferGeometry, m: THREE.Material, on: THREE.Object3D) => {
       const o = new THREE.Mesh(this.own(g), m);
+      o.name = name;
       o.castShadow = o.receiveShadow = solid;
       on.add(o);
       // Not the net: what is printed on it would slide about.
@@ -863,7 +890,9 @@ export class People implements Asked {
         stand('spare', things.teapot(), at, a + 0.6);
       }
     }
-    if (p.id === 'delia' || GUESTS.includes(p.id)) hold('cup', things.teacup()).visible = false;
+    if (p.id === 'manus') worn('whistle', things.whistle(), 'chest');
+    if (p.id.startsWith('garda')) thing('torch', things.torch(), this.wood, folk.rig.get('handR'));
+    if (p.id === 'delia' || (local(p) && GUESTS.includes(p.id))) hold('cup', things.teacup()).visible = false;
     this.object.add(folk.root);
     this.carrying(p);
     folk.gaze.asleep = p.now?.pose === 'sleep' ? 1 : 0;
@@ -874,7 +903,7 @@ export class People implements Asked {
 
   /* ---- their days ---- */
 
-  private habit(p: Islander, dt: number, st: GameState, now: number): void {
+  private habit(p: Islander<AnyId>, dt: number, st: GameState, now: number): void {
     const b = p.body!;
     b.want.stand();
     b.look = null;
@@ -887,6 +916,7 @@ export class People implements Asked {
     p.goal.speed = 0;
     p.goal.turn = 5;
     if (p.posted) this.posture(p, dt);
+    else if (!local(p)) bearing(p, now);
     else if (p.visit) this.company.pose(p, dt, st);
     else HABITS[p.id](p, dt, st, now);
     if (p.now?.pose === 'sleep') b.glad = 0;
@@ -895,7 +925,7 @@ export class People implements Asked {
     else if (p.now?.pose === 'wave') wave(p, st, now + pick(p.n, 43) * 3);
     else if (p.greet >= 0) wave(p, st);
     else if (p.heed > 0) this.heed(p, st);
-    if (p.visit) this.company.hands(p);
+    if (local(p) && p.visit) this.company.hands(p);
     // An empty left hand would hang inside his bag; it lies along the top of it.
     if (p.id === 'colm' && b.speed < 0.2 && b.want.L.at.y < 0.85) onBag(b);
     const { words } = p;
@@ -988,7 +1018,7 @@ export class People implements Asked {
     p.greet = -1;
   }
   /** A fist after it. */
-  private shake(p: Islander, dt: number): void {
+  private shake(p: Islander<AnyId>, dt: number): void {
     const b = p.body!;
     p.cross -= dt;
     b.look = p.at.copy(p.culprit!);
@@ -1013,7 +1043,7 @@ export class People implements Asked {
   }
 
   /** She is about: they look up from what they are doing, and turn to her a little when she is close. */
-  private heed(p: Islander, st: GameState): void {
+  private heed(p: Islander<AnyId>, st: GameState): void {
     const b = p.body!;
     const W = b.want;
     b.look = head(st, p.eyes);
@@ -1030,8 +1060,8 @@ export class People implements Asked {
   }
 
   /** Who somebody in a conversation looks at: whoever is speaking, and for whoever speaks, mostly her. */
-  private listener(p: Islander, st: GameState): THREE.Vector3 {
-    const other = this.voice === p.id ? null : this.list.find((q) => q.id === this.voice);
+  private listener(p: Islander<AnyId>, st: GameState): THREE.Vector3 {
+    const other = this.voice === p.id ? null : this.voice && this.find(this.voice);
     const speaking = p.line > 0;
     // One who puts in a word says it to the other as much as to her.
     const to = speaking ? (p !== this.talker && Math.floor(p.said / 1.3) % 2 ? this.talker : null) : other?.line ? other : null;
@@ -1047,7 +1077,7 @@ export class People implements Asked {
     return p.eyes;
   }
 
-  private converse(p: Islander, dt: number, st: GameState): void {
+  private converse(p: Islander<AnyId>, dt: number, st: GameState): void {
     const b = p.body!;
     const W = b.want;
     b.look = this.listener(p, st);
@@ -1071,7 +1101,7 @@ export class People implements Asked {
       const beat = Math.sin(this.time * 0.83 + p.n * 2);
       b.brow = 0.25 * smooth(0.3, 0.9, beat);
       // A nod where the other stops for breath, and one of their own now and then.
-      const other = this.list.find((q) => q !== p && q.line > 0 && (q === this.talker || this.within(q)));
+      const other = this.everybody.find((q) => q !== p && q.line > 0 && (q === this.talker || this.within(q)));
       const heard = other?.words ?? (this.hers?.on ? this.hers : undefined);
       if (heard?.paused && pick(p.round + (other?.round ?? 0), Math.floor(this.time * 7) + p.n) < 0.55) p.agree = 0;
       p.agree += dt;
@@ -1129,8 +1159,8 @@ export class People implements Asked {
     this.company.update(dt, st, this.time);
     let busy = this.made > 0;
     this.made = Math.max(0, this.made - 1);
-    for (const p of this.list) {
-      if (p.boat) {
+    for (const p of this.everybody) {
+      if (p.boat && local(p)) {
         this.rowing(p, dt, st);
         continue;
       }
@@ -1171,7 +1201,10 @@ export class People implements Asked {
       for (const k in p.parts)
         if (p.parts[k].parent === this.object)
           p.parts[k].visible =
-            work && !((p.posted || p.out) && k === 'net') && !(k === 'table' && this.crowded(p)) && !(k === 'spare' && p.parts.pot.visible);
+            work &&
+            !((p.posted || p.out) && k === 'net') &&
+            !(k === 'table' && local(p) && this.crowded(p)) &&
+            !(k === 'spare' && p.parts.pot.visible);
       const pose = p.now?.pose ?? (p.out && p.visit!.kind === 'tea' ? 'sit' : null);
       this.seat(p, !near ? null : pose === 'sit' ? 'stool' : pose === 'sleep' ? 'blanket' : null);
       if (p.parts.top && this.time - this.stolen < 45) p.parts.top.visible = false;
@@ -1216,7 +1249,7 @@ export class People implements Asked {
 const head = (st: GameState, out: THREE.Vector3) => out.copy(st.player.position).setY(st.player.position.y + 1.5);
 
 /** A hand up to her as she passes. With `on`, seconds of a goodbye that goes on until the boat is out of sight. */
-function wave(p: Islander, st: GameState, on = -1): void {
+function wave(p: Islander<AnyId>, st: GameState, on = -1): void {
   const bye = on >= 0;
   const greet = bye ? 0.9 : p.greet;
   const beat = bye ? on : p.greet;
@@ -1270,6 +1303,76 @@ function wave(p: Islander, st: GameState, on = -1): void {
   b.quick = 14;
 }
 
+/** How somebody holds themselves who has come here on business. */
+function bearing(p: Islander<AnyId>, now: number): void {
+  const b = p.body!;
+  const W = b.want;
+  const { L, R } = W;
+  b.busyHands = 1;
+  if (p.id === 'condy') {
+    // Hands clasped on his front, where there is somewhere to rest them, and rubbed together now and then at the thought of a price.
+    const rub = smooth(0.55, 0.9, Math.sin(now * 0.5)) * Math.sin(now * 9);
+    L.at.set(0.045, 1.02 + 0.012 * rub, 0.29);
+    L.fingers.set(-0.85, 0.25, 0.4);
+    L.palm.set(-0.15, -0.35, -0.9);
+    R.at.set(-0.045, 1.035 - 0.012 * rub, 0.315);
+    R.fingers.set(0.85, 0.2, 0.35);
+    R.palm.set(0.1, -0.3, -0.95);
+    for (const h of [L, R]) {
+      h.pole.set(0.9, -0.6, -0.3);
+      h.spread(0.35);
+    }
+    W.pelvis.x = -0.05;
+    b.glad = 0.85;
+  } else if (p.id === 'sergeant') {
+    // A bad back: one hand in the small of it, and every so often he leans on the hand.
+    const ease = smooth(0.7, 0.95, Math.sin(now * 0.31));
+    R.at.set(-0.105, 1.03, -0.15);
+    R.fingers.set(0.7, -0.6, 0.15);
+    R.palm.set(0.2, 0, 1);
+    R.pole.set(1, 0, -0.7);
+    R.spread(0.5);
+    // The other thumb in his belt.
+    L.at.set(0.15, 0.985, 0.15);
+    L.fingers.set(-0.55, -0.75, 0.2);
+    L.palm.set(-0.2, 0, -1);
+    L.pole.set(1, -0.1, -0.4);
+    L.spread(0.3);
+    W.hips.z = 0.025 * ease;
+    W.pelvis.x = -0.05 * ease;
+    W.spine.x = 0.04 - 0.16 * ease;
+    b.glad = 0.15;
+  } else if (p.id === 'manus') {
+    // Behind his back, one in the other, as he would stand at the side of a pitch.
+    behind(L, R);
+    W.spine.x = 0.07;
+    W.chest.x = 0.05;
+    b.glad = 0.6;
+  } else {
+    // The torch held out at the hip, lighting the ground ahead, and wandering a little as he looks about.
+    const roam = 0.25 * Math.sin(now * 0.55 + p.n * 2) + 0.12 * Math.sin(now * 1.3 + p.n);
+    R.at.set(-0.24, 1.0, 0.27);
+    R.fingers.set(roam, -0.22, 1);
+    R.palm.set(1, 0, 0);
+    R.pole.set(0.5, -0.5, -1);
+    R.spread(0);
+    b.glad = 0.1;
+  }
+}
+/** One hand holds the other wrist in the small of the back. */
+function behind(L: Hold, R: Hold): void {
+  L.at.set(0.02, 0.93, -0.175);
+  L.fingers.set(-0.75, -0.6, -0.1);
+  L.palm.set(-0.1, 0.1, 1);
+  R.at.set(-0.03, 0.905, -0.2);
+  R.fingers.set(0.7, -0.6, -0.1);
+  R.palm.set(0.1, 0.1, 1);
+  for (const h of [L, R]) {
+    h.pole.set(1, -0.1, -0.8);
+    h.spread(0.3);
+  }
+}
+
 /** A football on the hip, with an arm round it. */
 function carry(h: Hold): void {
   h.at.set(0.33, 0.97, 0.13);
@@ -1292,7 +1395,7 @@ const ay = new THREE.Vector3();
 const az = new THREE.Vector3();
 const am = new THREE.Matrix4();
 /** Things held go where the hands are. */
-function tools(p: Islander): void {
+function tools(p: Islander<AnyId>): void {
   for (const [name, S] of HANDS) {
     const o = p.parts[name];
     if (!o || !o.visible) continue;

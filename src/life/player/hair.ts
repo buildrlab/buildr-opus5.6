@@ -45,6 +45,8 @@ export interface HairLook {
   fringe: boolean;
   /** Under a cap: hair starts at its band. */
   capped?: boolean;
+  /** A moustache and no beard. */
+  moustache?: boolean;
   /** Length of a beard, 0 for none. */
   beard: number;
 }
@@ -343,19 +345,21 @@ function growBeard(locks: Locks, long: number, low: boolean, skull?: Skull) {
     out.set(out.x * w, y, out.z * w);
     return out.set(out.x, out.y + Y, out.z + Z);
   };
-  const layers = low ? 1 : 3;
+  const layers = long <= 0 ? 0 : low ? 1 : 3;
   // The innermost is whole; those over it are ragged at both ends, so that no edge is a line.
   for (let i = layers - 1; i >= 0; i--)
     locks.sheet(low ? 20 : 34, low ? 6 : 11, jaw(i), 9 + i * 2, (i === layers - 1 ? 3.1 : 2.1) + i * 0.17, 0.62 - 0.17 * i);
+  // By itself a moustache is thicker, and meets in the middle; with a beard it is only the top of it.
+  const alone = long <= 0 ? 1 : 0;
   for (const e of [1, -1])
     locks.sheet(
       low ? 3 : 5,
       low ? 5 : 9,
       (s, t, out) => {
-        const x = lerp(0.0015, 0.041, t);
-        const tall = 0.0088 * (1 - 0.55 * t * t);
+        const x = lerp(0.0015 - 0.0035 * alone, 0.041 - 0.005 * alone, t);
+        const tall = (0.0088 + 0.0042 * alone) * (1 - 0.55 * t * t);
         const y = face.nose - 0.006 * t - 0.017 * t * t * t - tall * (s - 0.35);
-        const z = face.at(x, y) + face.off + 0.0062 * Math.sin(Math.PI * clamp(0.12 + s * 0.8)) * Math.sqrt(1 - 0.85 * t);
+        const z = face.at(x, y) + face.off + (0.0062 + 0.003 * alone) * Math.sin(Math.PI * clamp(0.12 + s * 0.8)) * Math.sqrt(1 - 0.85 * t);
         return out.set(x * e, y + Y, z + Z);
       },
       1.3,
@@ -702,7 +706,7 @@ export function growHair(quality: 'low' | 'medium' | 'high', look: HairLook = CO
     const short = (look.style ?? (look.long < CROPPED ? 'short' : 'loose')) === 'short' || look.style === 'mop';
     const locks = new Locks(look, low || short ? 6 : 12, new Scalp(skull));
     wearHair(locks, quality, look);
-    if (look.beard > 0) growBeard(locks, look.beard, low, skull);
+    if (look.beard > 0 || look.moustache) growBeard(locks, look.beard, low, skull);
     // Of a long lock only the first centimetre is where it comes out of the skin.
     return finish(locks, quality, true, short ? 0.2 : 0.05);
   }
