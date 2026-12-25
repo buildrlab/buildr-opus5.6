@@ -552,6 +552,22 @@
 
   Object.assign(window.__shots, {
     // Monday night, up the hill after somebody's lantern.
+    // The last picture, under the title: the lantern far off over the dark fields, and nobody's face.
+    cend: { seed: 'heron-3', lit: 0, seconds: 7.6, bot: false, hands: true, week: [1, 7], tick: () => window.__shots.clantern.tick(),
+      async setup() {
+        await window.__shots.clantern.setup();
+        for (let i = 0; i < 3000 && k.follow.along < 75; i++) { this.tick(); k.step(1 / 30); }
+        const l = k.follow.target;
+        const y = k.follow.yaw ?? 0;
+        const at = v(l.x - Math.sin(y + 0.5) * 24, 0, l.z - Math.cos(y + 0.5) * 24);
+        at.y = ground(at.x, at.z) + 2.6;
+        return (t, position, target) => {
+          position.copy(at);
+          position.y += t * 0.14;
+          target.set(l.x, l.y + 4.2, l.z);
+          return 40;
+        };
+      } },
     clantern: { seed: 'heron-3', lit: 0, seconds: 4, bot: false, hands: true, week: [1, 7],
       tick() {
         const f = k.follow;
