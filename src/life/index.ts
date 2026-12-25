@@ -332,6 +332,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
       keeper.toss = toy.tossed;
       keeper.shower = (world.object?.userData.moods as { shower?: number } | undefined)?.shower ?? 0;
       keeper.update(dt, st);
+      if (keeper.idling.called && !dog.carried) mind.patted();
       const mount = puca.mount ? null : (roam.ride?.beast.q ?? null);
       reins.mesh.visible = !!mount && mount.halter.length > 0;
       if (mount) {

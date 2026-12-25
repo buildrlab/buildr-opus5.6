@@ -6,6 +6,7 @@ import { waterAt } from '../../core/water';
 import { BEND, SOAK } from './fabric';
 import { DrumPlay, STOOL, type DrumKit } from './drumming';
 import { Gaze } from './eyes';
+import { Idling } from './idling';
 import { grip } from './figure';
 import { Spring, aim, clamp, damp, lerp, reach, smooth, swingTo, wrapAngle } from '../rig';
 import type { Quad } from '../wild/quad';
@@ -216,6 +217,11 @@ export class KeeperMotion {
   /** Which leg she is resting on, -1..1, and seconds until she changes. */
   private rest1 = 0;
   private restTo = 1;
+  /** Where each foot has been set down since she stopped, against where it would stand to attention. */
+  private stance = [0, 0, 0, 0];
+  readonly idling = new Idling();
+  /** 1 once she has let the lantern down to arm's length. */
+  private arm = 0;
   private restT = 4;
   private lastPos = new THREE.Vector3();
   private paddle = 0;
@@ -413,6 +419,7 @@ export class KeeperMotion {
       const r = Math.sin(n * 12.9898) * 43758.5453;
       this.glanceT = (this.glance === 'ahead' ? 1.6 : 1.3) + 2.4 * (r - Math.floor(r));
     }
+    if (this.idling.kind === 'dog') this.glance = 'dog';
     let on = 0;
     let y = 0;
     let x = 0;
@@ -557,6 +564,25 @@ export class KeeperMotion {
       speed: v,
       phase: this.phase,
     });
+    const free =
+      foot &&
+      P.grounded &&
+      v < 0.15 &&
+      Math.abs(this.yawRate) < 0.3 &&
+      P.gesture === 'none' &&
+      P.shield < 0.02 &&
+      !P.drum &&
+      !P.camera &&
+      !P.posing &&
+      !this.ball.on &&
+      !this.holding &&
+      !this.listening &&
+      this.pole < 0 &&
+      this.gusty < 0.1 &&
+      !st.cinematic;
+    this.idling.step(dt, free, this.puffed, this.dogHead.distanceTo(P.position), P.flame > 0.3);
+    const day = smooth(0.24, 0.3, st.dayTime) * smooth(0.8, 0.74, st.dayTime);
+    this.arm = damp(this.arm, free ? day : 0, free ? 0.8 : 5, dt);
     this.choose(st, air, glide, swim);
     this.snapW = damp(this.snapW, P.camera && !air && !glide && !swim && !this.pony && !this.ball.on ? 1 : 0, 9, dt);
     M.camera.visible = this.snapW > 0.35;
@@ -866,6 +892,13 @@ export class KeeperMotion {
       W.lz = 0.17;
       W.headPitch += 0.15 * k;
     }
+    // By day, and standing a while, the lantern goes down to the length of her arm.
+    if (this.arm > 0.001 && P.shield < 0.02) {
+      W.rx = lerp(W.rx, -0.3, this.arm);
+      W.ry = lerp(W.ry, 0.85, this.arm);
+      W.rz = lerp(W.rz, 0.12, this.arm);
+    }
+    this.idling.apply(W);
   }
 
   // ---- feet --------------------------------------------------------------------
@@ -895,8 +928,9 @@ export class KeeperMotion {
     for (let i = 0; i < 2; i++) {
       const f = this.feet[i];
       const kn = N.kneel;
-      const hx = f.side * lerp(stand, 0.075, this.moving) + f.side * kn * 0.03;
-      const hz = kn > 0.05 ? (f.side > 0 ? 0.24 : -0.34) * kn : f.side * 0.03 * (1 - this.moving);
+      const loose = (1 - this.moving) * (1 - clamp(kn * 8)) * (this.gesture === 'none' && !this.ball.on ? 1 : 0);
+      const hx = f.side * lerp(stand + this.stance[i * 2] * loose, 0.075, this.moving) + f.side * kn * 0.03;
+      const hz = kn > 0.05 ? (f.side > 0 ? 0.24 : -0.34) * kn : (f.side * 0.03 + this.stance[i * 2 + 1] * loose) * (1 - this.moving);
       if (off) {
         f.t = -1;
         this.toWorld(v1.set(hx, 0, 0), f.at);
@@ -1102,14 +1136,19 @@ export class KeeperMotion {
       this.restTo = -this.restTo;
       const r = Math.sin(this.time * 91.7) * 43758.5453;
       this.restT = 4 + 6 * (r - Math.floor(r));
+      // The foot that is let off its work finds itself a new place.
+      const i = this.restTo > 0 ? 1 : 0;
+      const u = r * 7.31 - Math.floor(r * 7.31);
+      this.stance[i * 2] = 0.055 * (r - Math.floor(r));
+      this.stance[i * 2 + 1] = (u - 0.35) * 0.24;
     }
     this.rest1 = damp(this.rest1, this.restTo * (1 - m) * (this.ball.on || N.kneel > 0.05 ? 0 : 1), 2.2, dt);
     const idle = this.rest1 * (1 - clamp(N.fly + N.swim + N.astride + N.sit + N.row + N.air));
-    hips.x += idle * 0.032;
-    hips.y -= Math.abs(idle) * 0.008;
+    hips.x += idle * 0.045;
+    hips.y -= Math.abs(idle) * 0.012;
     hips.z += N.hipZ - lean * 0.12 - N.kneel * 0.06;
     let pitch = lean;
-    let roll = -turnRoll - sway * 0.6 + idle * 0.045;
+    let roll = -turnRoll - sway * 0.6 + idle * 0.062;
     let hipYaw = swingYaw + N.twist * 0.3 + idle * 0.05;
     // Flying: hung below the wing, nearly flat, banking with it.
     if (N.fly > 0.001) {
@@ -1203,6 +1242,7 @@ export class KeeperMotion {
       dt,
       st,
       this.ball.on ||
+        this.idling.head ||
         this.snapW > 0.1 ||
         N.fly > 0.3 ||
         N.swim > 0.3 ||
@@ -1520,8 +1560,13 @@ export class KeeperMotion {
     const shut = this.ball.on || this.holding || this.pole >= 0 || this.snapW > 0.3 || this.gesture === 'read' || this.gesture === 'ring';
     const whistle = this.gesture === 'whistle';
     if (whistle) this.atFace = FIFE;
-    else if (this.gesture === 'lookout' || this.gusty > 0) this.atFace = SHADE;
-    this.faceW = damp(this.faceW, whistle || this.gesture === 'lookout' ? 1 : this.gusty, 12, dt);
+    else if (this.gesture === 'lookout' || this.gusty > 0 || this.idling.kind === 'brow') this.atFace = SHADE;
+    this.faceW = damp(
+      this.faceW,
+      whistle || this.gesture === 'lookout' ? 1 : this.idling.kind === 'brow' ? this.idling.w : this.gusty,
+      12,
+      dt,
+    );
     const [L, R] = this.model.fingers;
     for (let i = 0; i < 4; i++) {
       const easy = lerp(0.62 - 0.1 * i, 0.16, run) + 0.05 * Math.sin(this.time * 0.8 + i) + 0.4 * this.halt;
@@ -1644,8 +1689,9 @@ export class KeeperMotion {
     this.lastHand.copy(hand);
     this.swingX.v += (-v3.z * 1.5 + st.wind.z * 2.2 * (0.5 + st.gust) * (1 - st.shelter)) * dt;
     this.swingZ.v += (v3.x * 1.5 - st.wind.x * 2.2 * (0.5 + st.gust) * (1 - st.shelter)) * dt;
-    const sx = clamp(this.swingX.step(0, dt), -1.1, 1.1);
-    const sz = clamp(this.swingZ.step(0, dt), -1.1, 1.1);
+    // It swings freely up to a point; past that its weight tells.
+    const sx = 0.62 * Math.tanh(this.swingX.step(0, dt) / 0.75);
+    const sz = 0.62 * Math.tanh(this.swingZ.step(0, dt) / 0.75);
     const L = M.lantern;
     L.position.copy(hand);
     M.root.worldToLocal(L.position);

@@ -594,6 +594,16 @@ export class DogBrain {
         W.wag = t % 5 < 1.4 ? 0.3 : 0;
         W.lids = t > 3 ? 0.35 : 0.1;
         look *= 0.6;
+        {
+          // Chin down on his paws, and up again at any small thing.
+          const c = (t + 2) % 6.5;
+          const down = smooth(2.6, 3.6, t) * (1 - smooth(4.4, 4.7, c) * smooth(6.5, 5.9, c));
+          W.neck = 1.05 * down;
+          W.headPitch = 0.1 * down;
+          W.lids = 0.1 + 0.4 * down;
+          W.ears = down > 0.5 ? (c % 2.1 < 0.16 ? 0.6 : -0.1) : 0.8;
+          look *= 1 - 0.85 * down;
+        }
         break;
       case 'sleep': {
         Object.assign(W, LIE);
@@ -708,6 +718,13 @@ export class DogBrain {
     return look;
   }
 
+  /** She has patted her leg: up he gets, unless he is fast asleep, and over for a scratch. */
+  patted() {
+    if (this.idle === 'sleep' || this.mood === 'worried' || this.calledT >= 0) return;
+    this.slotSide = 1;
+    this.setIdle('nudge', 5.5);
+  }
+
   private nextIdle(gap: number) {
     const long = this.still > 26;
     const table: [Idle, number, number][] =
@@ -792,8 +809,21 @@ export class DogBrain {
     if (this.arrived) {
       const face = Math.atan2(P.position.x - b.position.x, P.position.z - b.position.z);
       if (this.stageT < 1 || Math.abs(wrapAngle(face - b.yaw)) > 1) this.faceYaw = face;
-      if (gap < 9) Object.assign(W, SIT, { wag: 1, ears: 1, tail: 0.1 });
-      else {
+      if (gap < 9) {
+        Object.assign(W, SIT, { wag: 1, ears: 1, tail: 0.1 });
+        // Kept waiting, he does what a dog does: a tilt of the head, a yawn, and a paw held up to you.
+        const c = this.still > 5 ? this.still % 13 : 0;
+        const over = (a: number, z: number) => smooth(a, a + 0.35, c) * smooth(z, z - 0.35, c);
+        W.headRoll = 0.4 * over(1, 2.6) - 0.36 * over(2.6, 3.8);
+        const yawn = over(6, 7.6);
+        W.jaw = Math.max(W.jaw, 0.72 * yawn);
+        W.tongue = Math.max(W.tongue, yawn);
+        W.lids = Math.max(W.lids, yawn);
+        W.headPitch -= 0.3 * yawn;
+        W.wag = 1 - 0.75 * smooth(4, 6, this.still) + 0.6 * over(9, 11.5);
+        if (c > 9.3 && c < 11.2) b.holdFoot(FR, -0.07, 0.24 + 0.03 * Math.sin(this.time * 6), 0.3);
+        if (yawn > 0) return 1 - yawn;
+      } else {
         W.wag = 1;
         if (this.stageT > 5) {
           this.say('alert');
