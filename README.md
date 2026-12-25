@@ -6,7 +6,7 @@ Skerrylight is a 3D adventure about an Irish island, and it runs in a web browse
 
 The first day is the road home: on foot along the cliffs of Slieve League, down the bends of Glengesh Pass, and over Maghera strand to its caves, where a boat is waiting.
 
-Each day after that belongs to one of them. You fish for the supper, bring down Packie's sheep with your dog, Bosun, race a tarred currach against the mainland men, play a football match, hear the story of Balor by the fire, row out into a gale, and end in the pub yard on the big night, where your grandmother's whistle turns out to be the end of an old tune. What you say to people is remembered. The week takes about an hour and a half, and saves as you go.
+Each day after that belongs to one of them. You fish for the supper, bring down Packie's sheep with your dog, Bosun, race a tarred currach against the mainland men, play a football match, hear the story of Balor by the fire, row out into a gale, and end in the pub yard on the big night, where your grandmother's whistle turns out to be the end of an old tune. What you say to people is remembered, and so is what you say when the county man asks. The week takes about an hour and a half, and saves as you go.
 
 Inishfan and everybody on it are invented. What they were facing was real: Gola lost its people in the 1960s, and in the early 1980s the people of Tory were fighting to stay.
 
@@ -27,6 +27,7 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 
 | | |
 |---|---|
+| ![Delia pouring the tea, with a waterfall coming down the hill behind her](docs/screenshots/delia.jpg) | ![Seals on the strand as the waves come in, with Slieve League across the water](docs/screenshots/beach.jpg) |
 | ![Five musicians playing outside the pub at dusk, with her and Bosun listening](docs/screenshots/session.jpg) | ![Four ponies racing round the flag on the strand](docs/screenshots/race.jpg) |
 | ![Inside the pub, with the band around the fire and the five keepers' portraits on the wall](docs/screenshots/pub.jpg) | ![Sending Bosun round behind the ewes at the sheepdog trial](docs/screenshots/trial.jpg) |
 | ![Racing the currachs, with Bosun in the bow](docs/screenshots/currach.jpg) | ![Lining up a free on the Gaelic pitch, with the home crowd behind the goal](docs/screenshots/hurling.jpg) |
