@@ -544,6 +544,32 @@ export class Game {
   private lastGame: Pastime | null = null;
   /** One thing to do and the way to it, in the corner. */
   private showGoal(dt: number): void {
+    this.marked = false;
+    this.sayGoal(dt);
+    this.showMark(dt);
+  }
+
+  private marked = false;
+  private readonly markAt = new THREE.Vector3();
+  private readonly markNow = new THREE.Vector3();
+  private markSeen = 0;
+  /** The same goal out in the world: a small light over whoever or whatever it is, or over the next bend on the way there. */
+  private showMark(dt: number): void {
+    const { state, ui } = this;
+    const { player } = state;
+    const far = this.markAt.distanceTo(player.position);
+    const on = this.marked && !state.hiding && !state.lockup && (!ui.promptNow || far > 8) && far > 3.4;
+    if (on && (this.markSeen <= 0 || this.markNow.distanceTo(this.markAt) > 60)) this.markNow.copy(this.markAt);
+    this.markNow.lerp(this.markAt, 1 - Math.exp(-5 * dt));
+    this.markSeen = on ? 1 : 0;
+    if (!on) return ui.mark(null);
+    const lens = this.camera.camera;
+    const seen = v1.copy(this.markNow).project(lens);
+    if (seen.z > 1 || Math.abs(seen.x) > 0.94 || Math.abs(seen.y) > 0.9) return ui.mark(null);
+    ui.mark(seen.x, seen.y, clamp(1.25 - far / 160, 0.55, 1));
+  }
+
+  private sayGoal(dt: number): void {
     const { state, ui, sport } = this;
     const { player } = state;
     if (sport?.active) {
@@ -559,6 +585,10 @@ export class Game {
     const at = this.task?.at();
     if (this.task && at) {
       const way = this.along(at);
+      this.marked = true;
+      const last = way.left < 48;
+      this.markAt.copy(last ? at : way.next);
+      this.markAt.y = Math.max(this.markAt.y, this.world.heightAt(this.markAt.x, this.markAt.z)) + (last ? 2.15 : 1.5);
       return this.point(way.left > 12 ? `${this.task.text}, ${Math.round(way.left / 10) * 10}\u00a0m` : this.task.text, way.next);
     }
     if (this.currach && this.showCave()) return;
@@ -646,6 +676,8 @@ export class Game {
     if (!pot) return ui.goal(null);
     const far = Math.hypot(pot.position.x - position.x, pot.position.z - position.z);
     // Told in tens, so that it is not for ever changing.
+    this.marked = true;
+    this.markAt.copy(pot.position).setY(pot.position.y + 1.6);
     this.point(`Lobster pots ${pots.lifted} of ${pots.items.length}. Next, ${far < 12 ? 'right here' : `${Math.round(far / 10) * 10}\u00a0m`}`, pot.position);
   }
 

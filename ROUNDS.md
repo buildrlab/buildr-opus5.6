@@ -408,3 +408,6 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 402 | If you never whistled, the ending carried on as if you had. | Nóra tells you to. If you still don't, Tadhg does it for you. |
 | 403 | Storms were one long grey noise. | Squalls come in off the sea, land on you and pass, and lightning lights things from its own side. |
 | 404 | The night chase was too blue and too easy to see in. | Moonlight takes the colour out, walls go black, and the moon goes in and out of cloud. |
+| 405 | An arrow in the corner was the only thing that said where to go. | A small light stands over whoever or whatever is next, or over the next bend on the way there. |
+| 406 | A phone's own bars took up room, and pinching by accident zoomed the page. | "Fill the screen" is in the menu, saving the page to a phone's home screen opens it full size, and it no longer zooms. |
+| 407 | A phone went dark in the middle of a long conversation. | The screen stays awake while you play. |

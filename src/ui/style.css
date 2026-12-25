@@ -15,6 +15,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--sea); overscroll-behavior: none; }
 body { font: 500 17px/1.45 'Alegreya Sans', 'Gill Sans', sans-serif; color: var(--foam); -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+#ui { touch-action: manipulation; }
 canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
 #ui button, #ui input, #ui select, #ui .card, #ui .menu { pointer-events: auto; }
@@ -458,3 +459,12 @@ p.kit small { display: block; font-size: 14px; line-height: 1.2; opacity: 0.8; }
 .scene .onward.on { opacity: 0.85; }
 /* A phone upright: a game's own signs run along the top, so the ? goes under the menu. */
 @media (max-width: 640px) { .sport .ask { right: var(--safe); top: calc(var(--safe) + 52px); } .sport .quit { right: calc(var(--safe) + 54px); } }
+
+/* Over whoever or whatever is next, out in the world. */
+.mark { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity 0.35s; pointer-events: none; will-change: transform; }
+.playing:not(.scene, .quiet, .photographing) .mark.on { opacity: 0.95; }
+.mark svg { position: absolute; left: -14px; top: -30px; width: 28px; height: 28px; animation: nod 1.6s ease-in-out infinite; filter: drop-shadow(0 0 5px rgb(255 190 90 / 0.8)) drop-shadow(0 1px 2px #000a); }
+.mark path { fill: var(--lamp); stroke: rgb(42 26 8 / 0.7); stroke-width: 1.2; }
+@keyframes nod { 50% { translate: 0 -5px; } }
+#ui:has(.layer.on) .mark { opacity: 0 !important; }
+@media (prefers-reduced-motion: reduce) { .mark svg { animation: none; } }

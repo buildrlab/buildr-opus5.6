@@ -973,6 +973,15 @@ async function start(): Promise<void> {
   addEventListener('pointerup', wake, { once: true });
   addEventListener('keydown', wake, { once: true });
 
+  // Two thumbs on the glass are never a pinch, and a phone should not go dark in the middle of a conversation.
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+  let lit: WakeLockSentinel | null = null;
+  const keepLit = () => {
+    if (document.hidden || (lit && !lit.released) || input.device !== 'touch') return;
+    navigator.wakeLock?.request('screen').then((l) => (lit = l), () => {});
+  };
+  addEventListener('pointerup', keepLit);
+
   const title = () => ui.title({
     seed, tagline: saga.at === 'done' ? 'Donegal, 1980. Eight houses, and smoke from every one.' : story.tagline,
     premise: saga.at === 'done' ? 'The week is over, and the island stayed. It is yours to walk, and all its games with it.' : PREMISE,

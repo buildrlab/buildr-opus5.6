@@ -189,6 +189,7 @@ export class Ui {
     this.root = document.createElement('div');
     this.root.id = 'ui';
     this.root.innerHTML = /* html */ `
+      <div class="mark" data-el="mark"><svg viewBox="0 0 24 24"><path d="M12 21 4.5 10.5 12 3l7.5 7.5Z"/></svg></div>
       <div class="bars" data-el="bars"><b></b><b></b></div>
       <div class="hud" data-el="hud">
         <div class="lamps" data-el="lamps" role="img" aria-label="Lighthouses lit: 0 of 5">${'<i></i>'.repeat(LAMPS)}</div>
@@ -386,6 +387,13 @@ export class Ui {
 
   private aimed = '';
   /** What there is to do out here, how far it is, and an arrow `turn` radians round to the right from straight ahead. */
+  /** A light over the goal itself, at -1..1 across and up the screen. */
+  mark(x: number | null, y = 0, size = 1): void {
+    const { mark } = this.el;
+    mark.classList.toggle('on', x !== null);
+    if (x !== null) mark.style.transform = `translate(${(((x + 1) / 2) * innerWidth).toFixed(1)}px, ${(((1 - y) / 2) * innerHeight).toFixed(1)}px) scale(${size.toFixed(2)})`;
+  }
+
   goal(text: string | null, turn = 0): void {
     const { goal } = this.el;
     if (text !== this.aimed) {
@@ -629,7 +637,7 @@ export class Ui {
       <div class="menu" role="dialog" aria-label="Paused">
         <h2>Paused</h2>
         ${m.week && !m.game ? `<p class="now"><b>${escape(m.week.day)}</b> ${escape(m.week.task)}${m.week.go ? ' <button class="small" data-a="there">Skip the walk</button>' : ''}</p>${m.week.homes}` : ''}
-        <div class="row"><button class="main" data-a="resume">Back to ${m.game?.label ?? 'the island'}</button><button data-a="how">How to play</button>${m.game ? `${m.game.again ? '<button data-a="again">Start it over</button>' : ''}<button data-a="leave">Leave it</button>` : m.chart ? '<button data-a="chart">Unroll the chart</button>' : ''}<button data-a="photo">Take a photograph</button><button data-a="album">Open the album</button>${m.dress ? '<button data-a="dress">Change her colours</button>' : ''}${m.game ? '' : '<button data-a="unstick">I\'m stuck, back to the path</button>'}</div>
+        <div class="row"><button class="main" data-a="resume">Back to ${m.game?.label ?? 'the island'}</button><button data-a="how">How to play</button>${m.game ? `${m.game.again ? '<button data-a="again">Start it over</button>' : ''}<button data-a="leave">Leave it</button>` : m.chart ? '<button data-a="chart">Unroll the chart</button>' : ''}${document.fullscreenEnabled ? `<button data-a="fill">${document.fullscreenElement ? 'Leave full screen' : 'Fill the screen'}</button>` : ''}<button data-a="photo">Take a photograph</button><button data-a="album">Open the album</button>${m.dress ? '<button data-a="dress">Change her colours</button>' : ''}${m.game ? '' : '<button data-a="unstick">I\'m stuck, back to the path</button>'}</div>
         ${m.outings.length ? `<div class="row doors"><span>Or go off to</span>${m.outings.map((d) => `<button class="small" data-a="${d.id}">${d.label}</button>`).join('')}</div>` : ''}
         <section class="sofar" aria-label="The island so far"><p><b>${m.share}%</b> of the island</p><ul>${m.sofar.map((l) => `<li${l.have >= l.of ? ' class="full"' : ''} title="${l.hint}"><span>${l.what}</span><b>${l.have}/${l.of}</b><i style="--k:${Math.min(1, l.have / l.of)}"></i></li>`).join('')}</ul>${m.asked.length ? `<p class="asked"><b>Promised</b> ${m.asked.map(escape).join('. ')}</p>` : ''}</section>
         <div class="cols">
@@ -660,6 +668,10 @@ export class Ui {
     };
     on('resume', () => m.resume());
     on('how', () => m.how());
+    if (document.fullscreenEnabled) on('fill', () => {
+      (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+      m.resume();
+    });
     if (m.week?.go && !m.game) on('there', m.week.go);
     if (m.game) {
       if (m.game.again) on('again', m.game.again);
