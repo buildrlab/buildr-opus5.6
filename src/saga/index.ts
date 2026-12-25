@@ -1379,6 +1379,9 @@ export class Saga {
     const body = this.body(step.to);
     if (!body) return;
     yield* this.reach(step.goal, () => body.position, 4.5, null);
+    // All of them, before anybody chooses where to look from.
+    waited = 0;
+    yield () => [...this.due.keys()].every((id) => this.come(id)) || (waited += game.clock.dt) > 4;
     this.deps.state.hiding = false;
     game.asideHush();
     stage.cinematic(true);

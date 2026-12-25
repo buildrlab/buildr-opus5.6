@@ -351,3 +351,9 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 345 | Their breath in the cold hung over their faces. | It is thinner when the camera is close. |
 | 346 | It ended without saying how she had done. | A closing card: with the sergeant, in the dark, and on the pier. |
 | 347 | A friend sent the link for the murder had to play three days first. | "A murder to solve" is the first picture on the title screen, and starts two evenings before it. |
+| 348 | In the lock-up her own lantern filled the cell with yellow light, though they had taken it off her. | One bare lamp in the room, whose shadows fall on the walls, and only the moon through the bars in the cell. It stays out while she hides, too. |
+| 349 | Under that lamp every face was white. | You can read them. |
+| 350 | Closing the game in the cell put her back on the island next time, free. | Back behind the bars, or as far across the island as she had got. |
+| 351 | On the pier he would laugh at the same page for ever. | A page he has laughed off is not offered again. |
+| 352 | "He's gone for his boat!" and nobody saw it. | He gets fourteen metres. Sorcha has the bung. |
+| 353 | At the cell window, Colm's first line was spoken by a wall. | Nobody speaks until they are there. |
