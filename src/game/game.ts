@@ -290,7 +290,7 @@ export class Game {
   /** Jumping in a rising wind, or flying through one, is enough to be carried up. */
   private updateRisers(dt: number): void {
     this.risers.awake = this.state.lit >= 3;
-    this.risers.hidden = this.state.lit >= 4 && this.state.cinematic;
+    this.risers.hidden = this.state.grave || (this.state.lit >= 4 && this.state.cinematic);
     this.risers.flying = this.state.player.mode === 'glide' || !!this.player.lofting;
     this.risers.update(dt);
     const p = this.state.player;

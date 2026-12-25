@@ -82,6 +82,7 @@ export interface SagaDeps {
 /** What the week needs of src/chase. */
 export interface Chase {
   readonly state: 'idle' | 'running' | 'caught' | 'there';
+  readonly held: { x: number; y: number; z: number } | null;
   start(run: { to: THREE.Vector3; heat: 0 | 1; radius: number }): void;
   /** After she has been caught: she is somewhere she can start from again, and it is a little easier. */
   again(): void;
@@ -1433,6 +1434,32 @@ export class Saga {
     yield* stage.fade(0, 1.6);
   }
 
+  /** The two of them from the side, with his torch on her, wherever there is room to stand. */
+  private nabbed(by: { x: number; y: number; z: number } | null): void {
+    if (!by) return;
+    const { game, state, world, colliders } = this.deps;
+    const p = state.player.position;
+    const from = Math.atan2(p.x - by.x, p.z - by.z);
+    const [mx, mz] = [(p.x + by.x) / 2, (p.z + by.z) / 2];
+    const free = (turn: number) => {
+      let n = 0;
+      for (const far of [0.9, 1.5, 2.1, 2.6]) {
+        const [x, z] = [mx + Math.sin(from + turn) * far, mz + Math.cos(from + turn) * far];
+        if (!colliders.blocks(x, p.y + 1.4, z, 0.3) && world.heightAt(x, z) < p.y + 1) n++;
+      }
+      return n;
+    };
+    const turn = [1.3, -1.3, 0.8, -0.8, 1.8, -1.8].reduce((best, a) => (free(a) > free(best) ? a : best));
+    game.stage.camera.play((t, position, target) => {
+      const a = from + turn - Math.sign(turn) * Math.min(t, 6) * 0.03;
+      const far = 2.5 - Math.min(t, 6) * 0.05;
+      position.set(mx + Math.sin(a) * far, 0, mz + Math.cos(a) * far);
+      position.y = Math.max(p.y + 1.5, world.heightAt(position.x, position.z) + 0.6);
+      target.set(mx, (p.y + by.y) / 2 + 1.32, mz);
+      return 40;
+    }, 0.25);
+  }
+
   private *chase(step: Extract<Step, { do: 'chase' }>): Scene {
     const { game, ui, chase, state } = this.deps;
     const { stage } = game;
@@ -1444,6 +1471,8 @@ export class Saga {
     let caught = 0;
     state.hiding = true;
     game.task = { text: step.goal, at: () => to };
+    // Everybody else has been in bed for hours.
+    this.deps.life.people?.hide?.(true);
     chase.start({ to, heat: step.heat, radius: 8 });
     try {
       while (chase.state !== 'there') {
@@ -1455,6 +1484,7 @@ export class Saga {
         this.kept.marks.push(`caught${heat}`);
         const said = step.caught[Math.min(caught++, step.caught.length - 1)] ?? [];
         stage.cinematic(true);
+        this.nabbed(chase.held);
         ui.say(said);
         yield 0.8;
         yield () => !ui.speaking;
@@ -1468,6 +1498,7 @@ export class Saga {
       }
     } finally {
       chase.stop();
+      this.deps.life.people?.hide?.(false);
       game.task = null;
       game.goal = null;
     }

@@ -53,7 +53,20 @@ const FRAGMENT = /* glsl */ `
       // The nearest the line of sight comes to the torch, and a stretch either side of it.
       float mid = dot(uAt[i] - uEye, way);
       float a = max(0.3, mid - uRange), b = min(far, mid + uRange);
-      if (b <= a) continue;
+      // Only where that line is inside the beam, so that every step of it counts.
+      vec3 o = uEye - uAt[i];
+      float cc = cos(uHalf * 1.25); cc *= cc;
+      float wd = dot(way, uDir[i]), od = dot(o, uDir[i]);
+      float qa = wd * wd - cc, qb = wd * od + cc * mid, qc = od * od - cc * dot(o, o);
+      float disc = qb * qb - qa * qc;
+      if (disc > 0.0 && abs(qa) > 1e-5) {
+        float root = sqrt(disc), t0 = (-qb - root) / qa, t1 = (-qb + root) / qa;
+        if (t0 > t1) { float s = t0; t0 = t1; t1 = s; }
+        if (qa < 0.0) { if (od + wd * (t0 + t1) * 0.5 > 0.0) { a = max(a, t0); b = min(b, t1); } else b = a; }
+        else if (wd > 0.0) a = max(a, t1);
+        else b = min(b, t0);
+      } else if (qa < 0.0) b = a;
+      if (b > a) {
       float size = (b - a) / float(STEPS), sum = 0.0;
       for (int j = 0; j < STEPS; j++) {
         vec3 q = uEye + way * (a + (float(j) + jump) * size) - uAt[i];
@@ -62,7 +75,8 @@ const FRAGMENT = /* glsl */ `
       }
       // Looking into the light it glares, across it it only shows.
       float into = max(0.0, dot(uDir[i], -way));
-      air += uTint[i] * sum * size * (0.006 + 0.03 * into * into * into) * uOn[i];
+      air += uTint[i] * sum * size * mix(0.085, 0.05, into) * uOn[i];
+      }
       // The glass itself.
       vec3 e = uAt[i] - uEye;
       float t = dot(e, way), off = length(e - way * t);

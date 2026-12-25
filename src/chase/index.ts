@@ -339,6 +339,11 @@ export class Chase {
     this.ctx.events.emit('chase:shout', { position: new THREE.Vector3(g.x, g.y + 1.6, g.z) });
   }
 
+  /** Whoever has his hand on her. */
+  get held(): { x: number; y: number; z: number } | null {
+    return this.holding;
+  }
+
   private arrive(): void {
     this.state = 'there';
     this.hud?.show(false);

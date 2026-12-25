@@ -687,6 +687,8 @@ export interface People {
   flinch?(id: AnyId): void;
   /** One of them walks at her right side with a hand on her arm, wherever she goes, until null; then they stay where they are. Goes with her gesture `led`. */
   escort?(id: AnyId | null): void;
+  /** The eight of them are indoors for now, or out again */
+  hide?(on: boolean): void;
   /** Turns from everybody and runs flat out to a place. What it returns says whether they are there yet. */
   flee?(id: AnyId, to: THREE.Vector3): () => boolean;
   /** Sits them on the middle thwart of a boat, to go wherever it goes, down included. Null gives them back. */

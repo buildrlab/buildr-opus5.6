@@ -39,6 +39,7 @@
 .chased .lamps { visibility: hidden; }
 @media (max-width: 640px) {
   .ch-eye { top: calc(var(--safe) + 72px); }
+  .chased .goal { top: var(--safe); }
 }
 [data-device='touch'] .ch-tip { bottom: calc(var(--safe) + 176px); font-size: 17px; }
 @media (orientation: landscape) and (max-height: 480px) {
