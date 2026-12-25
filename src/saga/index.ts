@@ -764,6 +764,8 @@ export class Saga {
       this.hearth = null;
       return this.bring(this.crowd(mid, who.filter(([, pose]) => pose !== 'away').map(([id]) => id)).map((p) => ({ ...p, pose: step.who[p.id]! })));
     }
+    // Those who are only sent away take up no room.
+    who.sort(([, a], [, b]) => +(a === 'away') - +(b === 'away'));
     let best = 0;
     let least = Infinity;
     const point = (a: number) => {
@@ -777,7 +779,8 @@ export class Saga {
     if (sea !== null) this.hearth = mid.clone();
     for (let i = 0; i < 16 && sea === null; i++) {
       const a = (i / 16) * Math.PI * 2;
-      const worth = who.reduce((sum, _, n) => {
+      const worth = who.reduce((sum, [, pose], n) => {
+        if (pose === 'away') return sum;
         const p = point(a + n * between);
         return sum + Math.abs(p.y - mid.y) + (this.deps.colliders.blocks(p.x, p.y + 0.9, p.z, 0.3) ? 9 : 0);
       }, 0);

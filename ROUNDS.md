@@ -432,3 +432,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 426 | On a phone, what was said over road bowling covered the Leave button, and at the loom it ran in under the colours. | It has its own place in both. |
 | 427 | On a phone held sideways, the bar for a kick lay over her feet and the ball. | It stops short of them. |
 | 428 | On an upright phone the first screen of the story, and the card that starts each day, ran off the right-hand edge. | They fit, down to the smallest phones. |
+| 429 | On some islands Nóra stood in the sea beside the pier on Saturday, up to her chest. | She stands on the pier. |
