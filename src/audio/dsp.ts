@@ -1337,7 +1337,7 @@ export type Foley =
   | 'shoe' | 'stamp' | 'iron-road' | 'iron-grass' | 'rolling'
   | 'mud' | 'heel' | 'snow' | 'swish' | 'lantern' | 'tag' | 'slosh'
   | 'pier-bell' | 'flare-up' | 'flare-burst' | 'jacket-0' | 'jacket-1' | 'jacket-2' | 'haul' | 'gasp' | 'horn'
-  | 'putt' | 'recorder' | 'garda' | 'keys' | 'cell-shut' | 'cell-lift'
+  | 'putt' | 'recorder' | 'garda' | 'keys' | 'cell-shut' | 'cell-lift' | 'oar-snap' | 'scoop' | 'packie'
   | 'boot' | 'ash' | 'football' | 'sliotar' | 'hands' | 'post' | 'net' | 'referee'
   | 'hoof-grass' | 'hoof-rock' | 'hoof-sand' | 'hoof-water' | 'hooves' | 'tack' | 'clash';
 
@@ -1598,6 +1598,37 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
       burst(out, sr, rnd, 0.06, 1200, 1.2, 0.006, 0.7);
       break;
     // A guard's whistle: two pipes in one, tuned so that they quarrel, and no pea.
+    case 'oar-snap': {
+      // Ash, across the grain: two fibres first, then all of it, and the blade slaps the water on its way.
+      out = make(1.5);
+      for (const [at, amp] of [[0, 0.5], [0.09, 0.4], [0.15, 1.7]] as const) { burst(out, sr, rnd, at, 1300 * v(0.2), 0.7, 0.007, amp); burst(out, sr, rnd, at + 0.003, 2700 * v(0.2), 1, 0.003, amp * 0.5); }
+      grains(out, 30, 0.15, 0.16, 900, 3600, 1.5, 0.5, 0.003);
+      thud(out, 0.15, 128, 0.05, 1.1); thud(out, 0.62, 74, 0.06, 0.5);
+      yield* swell(out, 0.6, 0.55, 420, 1700, 0.6, 0.7, 0.5);
+      break;
+    }
+    case 'scoop': {
+      // A tin through a foot of water, and what was in it going over the side.
+      out = make(1.4);
+      yield* swell(out, 0, 0.36, 350, 1300, 0.7, 0.9, 0.8);
+      yield* modes(out, sr, [{ hz: 640 * v(0.05), amp: 0.16, decay: 0.05 }, { hz: 1490 * v(0.05), amp: 0.08, decay: 0.04 }], rnd);
+      yield* swell(out, 0.62, 0.5, 600, 2300, 0.5, 1, 0.45);
+      for (let b = 0; b < 14; b++) bubble(out, sr, 0.68 + 0.45 * rnd(), 300 + 700 * rnd(), 0.03, 0.25 * rnd());
+      break;
+    }
+    case 'packie': {
+      // Two notes through his teeth, the second lower. The sheep sit down when they hear it.
+      out = make(1.5);
+      const air = new Biquad(sr, 'band', 1900, 3);
+      let a = 0;
+      for (const [from, lasts, hz, amp] of [[0, 0.36, 1975, 0.9], [0.44, 0.78, 1480, 1]] as const) for (let i = 0, s = Math.floor(from * sr); i < lasts * sr; i++) {
+        const t = i / sr, e = smooth(0, 0.035, t) * (1 - smooth(lasts - 0.16, lasts, t));
+        a += (TAU * hz * (1 - 0.05 * Math.exp(-t / 0.03) - 0.05 * smooth(lasts * 0.6, lasts, t) + 0.006 * Math.sin(TAU * 5.2 * t))) / sr;
+        out[s + i]! += (Math.sin(a) + 0.12 * Math.sin(2 * a) + 0.5 * air.run(rnd() * 2 - 1)) * e * amp;
+        if (i % SLICE === 0) yield;
+      }
+      break;
+    }
     case 'garda': {
       out = make(1.25);
       const air = new Biquad(sr, 'band', 2300, 2);

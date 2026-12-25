@@ -1183,6 +1183,65 @@ export class Music {
     if (how === 'best') [80, 83, 88].forEach((midi, i) => this.ring({ at: 0, part: 'glass', midi, length: 3, force: 0.6 }, at + 3.7 + i * 0.14));
   }
 
+  /* ---------- fog, tide and an empty seat ---------- */
+
+  /** When the last thing happened out in the tide race. If nothing does for a good while, she has gone in by the menu. */
+  private perilAt: number | undefined;
+  private sitting = 0;
+
+  onPeril(id: GameEvents['peril:beat']['id'], beat: GameEvents['peril:beat']['beat']) {
+    if (this.busy) return;
+    const now = this.mixer.ac.currentTime;
+    if (id === 'adrift') {
+      if (this.perilAt !== undefined) this.perilAt = now;
+      if (beat === 'out') { this.fade(2); this.rest = now + 120; }
+      else if (beat === 'turn') { this.fade(1.5); this.rest = now + 120; this.cue([['cello', 38, 0, 0.4, 5], ['cello', 39, 1.8, 0.34, 4], ['bodhran', 1, 2.4, 0.4, 1], ['bodhran', 1, 3.6, 0.5, 1]]); }
+      else if (beat === 'oar') {
+        this.fade(0.1);
+        this.galloping = this.flying = false;
+        this.left = undefined;
+        this.taken = 'sea';
+        this.ceremony = true;
+        this.saved = this.gone = 0;
+        this.outSince = this.pulledAt = this.perilAt = now;
+        this.cue([['drum', 1, 0.15, 0.9, 3], ['cello', 38, 0.15, 0.6, 3], ['cello', 44, 0.15, 0.4, 3]]);
+        this.begin(this.gale(now), now + 2.2);
+      } else if (beat === 'bail') this.outSince = Math.min(this.outSince, now - 140);
+      else if (beat === 'light') { this.fade(1.1); this.becalmed(120); }
+      // A fiddle, going up. On Thursday, beside him, it will come down again.
+      else if (beat === 'tow') { this.becalmed(60); this.cue([['cello', 38, 0.2, 0.42, 7], ['cello', 45, 0.6, 0.32, 7], ['fiddle', 57, 1.4, 0.44, 1.3], ['fiddle', 62, 2.7, 0.48, 1.3], ['fiddle', 66, 4, 0.52, 2], ['fiddle', 64, 6, 0.46, 3.4]]); }
+      else if (beat === 'home') {
+        this.becalmed(0);
+        this.fade(1);
+        const air = TUNES.find((t) => t.name === 'The South Wind')!;
+        this.begin(playSet([air], { band: { melody: ['fiddle'], drum: false, strings: false, harp: true, drones: false, reeds: false }, times: 1, pace: 0.9 }, this.rng), now + 5);
+      }
+    } else if (id === 'fog') {
+      // There is no music in fog. It would only be somewhere else to walk to.
+      if (beat === 'start') { this.fade(2.2); this.rest = now + 400; this.cue([['cello', 38, 0.5, 0.3, 7], ['glass', 74, 1.4, 0.2, 5]]); }
+      if (beat === 'edge') this.cue([['drum', 1, 0, 0.7, 3], ['cello', 38, 0, 0.6, 1.8], ['cello', 39, 0, 0.5, 1.8]]);
+      if (beat === 'found') { this.rest = now + 400; this.cue([['cello', 38, 0, 0.5, 6], ['cello', 44, 0.4, 0.36, 6], ['bodhran', 1, 0, 0.5, 1]]); }
+      if (beat === 'home') { this.rest = now + 12; this.cue([['cello', 43, 0.2, 0.4, 5], ['harp', 62, 0.4, 0.4, 4], ['harp', 67, 0.7, 0.42, 4], ['harp', 71, 1, 0.44, 4]]); }
+    } else {
+      if (beat === 'start') { this.fade(1.5); this.rest = now + 240; this.sitting = 0; this.cue([['cello', 38, 0.2, 0.4, 8]]); }
+      if (beat === 'seat') {
+        // Everybody who sits in brings a part with them.
+        const more = ([[['cello', 45, 0.1, 0.44, 7], ['bouzouki', 57, 0.1, 0.5, 3]], [['fiddle', 62, 0.1, 0.46, 5], ['concertina', 66, 0.2, 0.34, 6]], [['cello', 50, 0.1, 0.44, 7], ['flute', 69, 0.2, 0.44, 5]]] as const)[Math.min(2, this.sitting++)]!;
+        this.cue([['bodhran', 1, 0, 0.5, 1], ...more]);
+      }
+      // A place left for one.
+      if (beat === 'empty') this.cue([['cello', 38, 0, 0.32, 5], ['fiddle', 66, 1, 0.36, 1.2], ['fiddle', 64, 2.2, 0.34, 2.6]]);
+      if (beat === 'away') { this.rest = now + 30; this.cue([['drum', 1, 0, 0.8, 3], ['cello', 38, 0, 0.6, 4], ['cello', 45, 0, 0.5, 4], ['bodhran', 1, 0, 0.8, 1], ['bodhran', 2, 0.5, 0.5, 1], ['bodhran', 1, 0.75, 0.7, 1], ['bouzouki', 62, 0, 0.6, 2], ['fiddle', 69, 0.75, 0.56, 2.4]]); }
+    }
+  }
+
+  /** The sea has let go of her. */
+  private becalmed(rest: number) {
+    this.perilAt = undefined;
+    if (this.taken === 'sea') { this.taken = undefined; this.ceremony = false; }
+    this.rest = this.mixer.ac.currentTime + rest;
+  }
+
   /* ---------- the call-out ---------- */
 
   private saved = 0;
@@ -1421,6 +1480,7 @@ export class Music {
     let level = (1 - 0.1 * state.storm) * (this.galloping ? (this.slow > 1.5 ? 0.72 : 1) : this.mood === 'match' ? 0.85 : this.flying ? 0.84 : this.ceremony || this.heads === 0 ? 1 : 0.76);
     if (this.guest?.door) level = 1.35;
     // Out in the gale they have to be heard over it, until everybody is found and it is only the way home.
+    if (this.perilAt !== undefined && time - this.perilAt > 60) { this.fade(1.5); this.becalmed(8); }
     if (this.taken === 'sea') level *= this.saved + this.gone < 3 ? 1.85 : 1.25;
     if (this.taken === 'chase') { level = 1.15; this.pressing(time); }
     if (place !== 'other') level *= 1 + 0.5 * this.company.swell;

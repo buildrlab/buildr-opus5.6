@@ -18,6 +18,8 @@ import type { StoryLine } from '../core/types';
 import type { Chapter, If, Reply } from '../saga/types';
 import { field, run } from './case';
 
+export { adrift, crew, fog } from './perils';
+
 const line = (text: string, who?: string): StoryLine => ({ text, hold: Math.round((1.7 + text.length * 0.052) * 10) / 10, ...(who ? { who } : {}) });
 const say = (...texts: string[]) => texts.map((t) => line(t));
 const you = (text: string) => line(text, 'You');
@@ -194,6 +196,7 @@ export const chapters: Chapter[] = [
         good: say("Would you look at that. They walked in like people going to Mass.", "I've been thirty years at that, and I never once got the last one in without language."),
         poor: say("Well. Some of them are in, and some of them are thinking about it.", "That's better than I do. When I whistle they sit down."),
       },
+      { do: 'scene', id: 'fog' },
       {
         do: 'talk', to: 'packie', goal: 'Tell Packie how many sheep you counted',
         lines: [
@@ -210,12 +213,12 @@ export const chapters: Chapter[] = [
         last: say(
           "You can't bring forty sheep to number fourteen. I measured the bath.",
           "Leave them down here on the near grass tonight. I'd like to hear them.",
-          "That's Boyce the dealer at the pen, in the coat. Tell him to go and price something else.",
+          "That's Boyce the dealer at the pen, that had a hold of me. Tell him to go and price something else.",
         ),
       },
       { do: 'gather', at: 'pen', who: { condy: 'stand' } },
       {
-        do: 'talk', to: 'condy', goal: 'There is a stranger at the pen in a good coat. Talk to him',
+        do: 'talk', to: 'condy', goal: 'The man in the good coat is at the pen. Talk to him',
         lines: [
           line("Condy Boyce. I won't shake hands. I'd leave my mark on you."),
           you('They are very blue.'),
@@ -316,25 +319,29 @@ export const chapters: Chapter[] = [
           reply('Two boats might be.', 'sorcha-two', "And three would be a yard. I know. I can count.", "It's only that I never let myself count that far."),
           reply('The factory is steady.', 'sorcha-steady', "It is. It's steady, and it's dry, and you can smell it in your sleep.", "I'm not saying you're wrong. I'm saying hold that hammer a minute."),
         ],
-        last: say("I'll put the tin back on top of the form for now.", 'It gets windy.'),
+        last: say(
+          "I'll put the tin back on top of the form for now. It gets windy.",
+          "Do you know I never sat in her myself? I only built her. Come out as far as the point with me, before the light goes.",
+        ),
       },
-      { do: 'gather', at: 'landing', who: { manus: 'stand' } },
+      { do: 'scene', id: 'adrift' },
+      { do: 'gather', at: 'landing', who: { manus: 'stand' }, hour: 0.77, storm: 0.1 },
       {
-        do: 'talk', to: 'manus', goal: 'There is a man at the slip, brushing his coat. He is waiting for you',
+        do: 'talk', to: 'manus', goal: 'Manus is still at the slip, brushing his coat. Go over to him',
         lines: [
+          you('Did you take your good coat out in that?'),
+          line("I did not. I left it on the wall, in a bag. It's for funerals and finals, and I wasn't sure which I would want."),
           line("You're Una's. You row like her. She never looked where she was going either."),
           you('You knew her?'),
           line("I sat behind her at school. She let me copy. I've a very good hand, and it is all hers."),
-          line('Manus Friel. I have the far field, over the hill. I had a visitor about it last night. I told him no.'),
-          you('That is a very good coat.'),
-          line("It's for funerals and finals. I have the whistle for the match on Friday. Twenty-two years, and I was never once wrong."),
-          you('What does Packie say?'),
-          line("I don't know. We haven't spoken in nine years. There's a wall between us, and we fell out over who would mend it."),
+          you('Somebody left a lantern on the slip for us.'),
+          line("I saw it. There's red on the handle, and only one man here has red hands. We haven't spoken in nine years."),
+          line("There's a wall between us, at the far field, and we fell out over who would mend it. I had a visitor about that field last night. I told him no."),
         ],
         replies: [
-          reply('Who mends it now?', 'manus-wall', "Nobody. It's a wonder it stands.", "It's a great wonder. Don't be asking about it."),
+          reply('Thank you for coming out.', 'manus-thanks', "You'd have come out for me.", 'Well. You will now.'),
+          reply('Who mends the wall now?', 'manus-wall', "Nobody. It's a wonder it stands.", "It's a great wonder. Don't be asking about it."),
           reply('Nine years is a long time.', 'manus-long', "It is. I had a thing to say to him in the third year, and I've been keeping it."),
-          reply('I could tell him something for you.', 'manus-tell', 'Tell him his gate is open.', "No. Don't. I shut it."),
         ],
         last: say(
           "Come up to the far field in the morning. There's something I want you to see before Sunday.",
@@ -364,7 +371,11 @@ export const chapters: Chapter[] = [
           you("Isn't that your father?"),
           line("He's in their goal. Get your boots."),
         ],
-        last: say("Packie has Manus's whistle. He's going to blow it once, to start us.", "Then he says he'll need to look at something in the grass."),
+        last: [
+          you('I have the whistle. He wanted it back for today.'),
+          line("Give it to Packie. He's going to blow it once, to start us."),
+          line("Then he says he'll need to look at something in the grass."),
+        ],
       },
       {
         do: 'play', id: 'match', goal: 'Three a side against the next island', how: 'Over the bar is a point. Under it is a goal, and that is three.', from: 'grainne',
@@ -500,6 +511,7 @@ export const chapters: Chapter[] = [
         ],
       },
       { do: 'go', to: 'pier', goal: 'Light the harbour lamp', act: 'Light the lamp', lines: say("It isn't very bright.", 'It is the only thing out there that is not moving.') },
+      { do: 'scene', id: 'crew' },
       {
         do: 'play', id: 'callout', goal: 'Take the boat out and find them', how: 'Listen for the whistles on their jackets, and row to them.', from: 'delia',
         good: say("Three. That's three. Sit down, the three of you, you're wasting away.", 'I am not crying. It is the onions. I will be putting in onions in a minute.'),

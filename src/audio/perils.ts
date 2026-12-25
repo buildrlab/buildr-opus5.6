@@ -1,0 +1,48 @@
+/* The fog, the tide race and the seats in the boat: what is heard in each, as src/saga plays them. The words are in src/story/perils.ts. */
+import type { EventBus } from '../core/events';
+import type { Rng } from '../core/rng';
+import type { GameEvents } from '../core/types';
+import type { Mixer, PlaceOptions } from './mixer';
+import type { Music } from './music';
+
+const SPEED_OF_SOUND = 343;
+
+export function perilSounds(events: EventBus, desk: () => { mixer: Mixer; music: Music } | undefined, rng: Rng): (() => void)[] {
+  const vary = (by: number) => 1 + (rng() * 2 - 1) * by;
+  return [
+    events.on('peril:beat', ({ id, beat, position }: GameEvents['peril:beat']) => {
+      const now = desk();
+      if (!now) return;
+      const { mixer, music } = now;
+      const play = (key: string, gain: number, o: Parameters<Mixer['play']>[2] = {}) => mixer.play(key, gain, o);
+      /** At the place it comes from, or beside her where there is none. Sound over water takes its time. */
+      const place = (key: string, o: PlaceOptions) => {
+        if (position) mixer.place(key, position, { ...o, delay: (o.delay ?? 0) + Math.min(0.6, mixer.distance(position) / SPEED_OF_SOUND) });
+        else mixer.play(key, (o.gain ?? 1) * 0.6, { rate: o.rate, delay: o.delay, room: o.room });
+      };
+      music.onPeril(id, beat);
+      if (id === 'adrift') {
+        // Everything in a canvas boat is heard through her knees.
+        if (beat === 'turn') play('slosh', 0.4, { rate: 0.7, room: 0.1 });
+        if (beat === 'oar') { play('oar-snap', 0.8, { pan: 0.35, room: 0.15 }); play('gasp', 0.2, { delay: 0.35, pan: 0.2 }); }
+        if (beat === 'wave') { play('slosh', 0.5 * vary(0.15), { rate: 0.8 * vary(0.12), pan: 0.5 * (rng() * 2 - 1) }); play('timber', 0.24 * vary(0.2), { rate: 0.95 * vary(0.1), delay: 0.5 }); }
+        if (beat === 'slip') { play('wave', 0.5, { rate: 1.1 * vary(0.08), room: 0.05 }); play('slosh', 0.6, { rate: 1.05, delay: 0.15 }); play('gasp', 0.3, { delay: 0.7, rate: 1.04 * vary(0.05) }); }
+        if (beat === 'bail') { play('scoop', 0.34 * vary(0.12), { rate: vary(0.08), pan: 0.15 }); }
+        // It is the same whistle that starts the match on Friday.
+        if (beat === 'whistle') place('referee', { gain: 0.55, reach: 42, room: 0.12, rate: 1 });
+        if (beat === 'throw') { play('swish', 0.4, { rate: 0.8, pan: -0.3 }); play('plop', 0.3, { delay: 0.75, rate: 0.8 }); }
+        if (beat === 'tow') { play('timber', 0.4, { rate: 0.85 }); play('haul', 0.3, { delay: 0.2 }); }
+        if (beat === 'home') { play('timber', 0.3, { rate: 0.9 }); play('water', 0.26, { rate: 0.7, delay: 0.1 }); }
+      } else if (id === 'fog') {
+        // Nothing round it but air: she has to be able to tell which side it is on.
+        if (beat === 'whistle') place('packie', { gain: 0.42, reach: 24, room: 0.05, rate: vary(0.012) });
+        if (beat === 'edge') { play('paw', 0.34, { pan: -0.2 }); play('cloth', 0.4, { pan: -0.2, delay: 0.05 }); play('whine', 0.2, { delay: 0.5, pan: -0.2 }); play('rock', 0.22, { delay: 0.35, pan: 0.3, rate: 1.5 }); }
+        if (beat === 'found') play('cloth', 0.2, { room: 0.05 });
+      } else {
+        if (beat === 'seat') { play('wood', 0.3, { rate: 0.85 * vary(0.06), room: 0.1 }); play('timber', 0.3, { delay: 0.22, rate: vary(0.08) }); }
+        if (beat === 'empty') play('lap', 0.34, { rate: 0.9, room: 0.1 });
+        if (beat === 'away') for (let i = 0; i < 4; i++) play('timber', 0.26 * vary(0.2), { delay: 0.04 * i, rate: 0.95 * vary(0.12), pan: i % 2 ? 0.3 : -0.3 });
+      }
+    }),
+  ];
+}

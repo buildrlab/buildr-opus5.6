@@ -3,7 +3,8 @@
  * what, is in CASE.md in the shared folder. src/saga plays it.
  *
  * It has to be fair. Everything that hangs Condy Boyce is said or shown to the player before anybody asks her for it, and some of it twice:
- * his hands, his bed, and what he has been buying, on Tuesday; the clean coat and the handwriting on Wednesday.
+ * his hands, his bed, and what he has been buying, on Tuesday; the clean coat and the handwriting on Wednesday. His four blue
+ * fingers are seen first on Packie's coat, in the fog, in perils.ts.
  *
  * Why the paper with her name on it was left where it was: by the Succession Act of 1965, section 120, whoever is guilty of a murder can take
  * nothing under the dead person's will. With her convicted, the field would go to whoever held the next best paper.
@@ -42,7 +43,7 @@ export const field: Chapter = {
         say("There's no smoke from his side of the hill. He said he had to shave."),
         say('Bosun has gone on ahead. He is not barking.'),
       ],
-      lines: say('Bosun was there before me. He was lying down beside him.', 'I said his name. I said it the way you would to somebody asleep.', 'He had his good coat on.'),
+      lines: say('Bosun was there before me. He was lying down beside him.', 'I said his name. I said it the way you would to somebody asleep.', 'He had his good coat on.', 'I had his whistle in my pocket. He wanted it back for Friday.'),
     },
     {
       do: 'search', at: 'farfield', goal: 'Something is wrong here. Look round him',
@@ -80,11 +81,11 @@ export const field: Chapter = {
       ],
       asks: [
         {
-          lines: say('How well did you know Manus Friel?'),
+          lines: say('This is his whistle. It was in your pocket. How did you know the man?'),
           replies: [
-            { say: 'I met him once. Last evening, at the slip.', weight: 0, then: say('Once. And this morning you were holding the stone.') },
-            { say: 'Hardly at all.', weight: 1, then: say("Hardly. That's a word with a lot of room in it.") },
-            { say: 'I never met him.', weight: 3, mark: 'lied-met', then: say('Sorcha saw the two of you at the slip last evening. She waved.', "I'll put a small mark beside that.") },
+            { say: 'He saved my life last evening.', weight: 0, then: say("He did. Sorcha told me, and she had to stop twice.", "I've known a man killed for a field, and a man killed for a cow. I never knew one killed for coming out in a boat.") },
+            { say: 'Hardly at all.', weight: 1, then: say("Hardly. That's a word with a lot of room in it.", 'He rowed out to the tide race for you, with one arm. I would call that an introduction.') },
+            { say: 'I never met him.', weight: 3, mark: 'lied-met', then: say('He took you and Sorcha off the tide race last evening. Nóra Coyle counted the three of you in.', "I'll put a small mark beside that.") },
           ],
         },
         {
@@ -166,7 +167,9 @@ export const field: Chapter = {
         {
           who: 'sorcha', lines: [
             line("He's nine, he was in his bed. It was me. I did it with the hammer."),
-            law('It was a stone, Sorcha.'),
+            law('He took you out of the sea last evening, Sorcha.'),
+            line('He did. I was mortified.'),
+            law('It was a stone.'),
             line("I started with the hammer. I finished with the stone. I can't leave a thing half done."),
           ],
         },
@@ -215,6 +218,7 @@ export const field: Chapter = {
         you('Monday.'),
         law('Monday.'),
         law('I have to do it right. The boat is coming for you at first light.'),
+        law("You can hold on to his whistle. There's a match to be started with it, whoever starts it."),
         law('There are four guards on the pier, and it is a wet night.'),
         law("There's a blanket. Don't mind that door, it sticks. It was always a bad door."),
       ],
@@ -466,6 +470,7 @@ export const run: Chapter = {
       do: 'talk', to: 'packie', goal: 'Packie has gone up to the wall. Go to him',
       lines: [
         line("I was here on Wednesday night. Till twelve. His light was on. I didn't knock."),
+        line('I only wanted to tell him it was well rowed.'),
         you('What were you doing?'),
         line("His side. When stones come down on his side, I put them back. He had a bad shoulder. I do it in the dark, so he won't know."),
         you('For how long?'),
