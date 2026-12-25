@@ -22,7 +22,7 @@ const named = (label: string): string => {
 };
 
 export type Hint =
-  | 'whistle' | 'move' | 'follow' | 'fire' | 'shield' | 'relight' | 'lost' | 'shards' | 'carry' | 'aim' | 'leap' | 'glide' | 'rise' | 'launch' | 'chimes' | 'gather' | 'gap' | 'stay' | 'all' | 'ride' | 'snap' | 'session' | 'row' | 'home' | 'cave' | 'pub';
+  | 'whistle' | 'move' | 'walk' | 'faster' | 'follow' | 'fire' | 'shield' | 'relight' | 'lost' | 'shards' | 'carry' | 'aim' | 'leap' | 'glide' | 'rise' | 'launch' | 'chimes' | 'gather' | 'gap' | 'stay' | 'all' | 'ride' | 'snap' | 'session' | 'row' | 'home' | 'cave' | 'pub';
 
 export interface EndingInfo {
   lines: string[];
@@ -120,6 +120,11 @@ const HINTS: Record<Hint, (d: Device) => string> = {
     ? 'Left thumb walks, right thumb looks. Go to the fire.'
     : d === 'gamepad' ? 'Left stick walks, right stick looks. Go to the fire.'
       : `${key('W')}${key('A')}${key('S')}${key('D')} walk. Click, then move the mouse to look. Go to the fire.`,
+  walk: (d) => d === 'touch'
+    ? 'Put your left thumb down and push to walk. Drag on the right to look around.'
+    : d === 'gamepad' ? 'Left stick walks, right stick looks.'
+      : `${key('W')}${key('A')}${key('S')}${key('D')} walk. Click, then move the mouse to look.`,
+  faster: (d) => (d === 'touch' ? 'Push right out to run.' : `Hold ${KEY.run[d]} to run.`),
   follow: (d) => (d === 'touch' ? 'Push the stick right out to run. Follow Bosun up the path.' : `Hold ${KEY.run[d]} to run. Follow Bosun up the path.`),
   fire: (d) => `${KEY.use[d]} Light the lantern at the driftwood fire`,
   shield: (d) => `When the grass flattens, a gust is coming. Hold ${KEY.shield[d]} to shield the flame, or get behind a wall.`,
@@ -291,6 +296,13 @@ export class Ui {
 
     const s = this.input.stick;
     this.el.stick.classList.toggle('on', !!s);
+    // Drawn where the thumb should go, until it goes there.
+    const show = !s && this.hintNow === 'walk' && this.device === 'touch';
+    this.el.stick.classList.toggle('show', show);
+    if (show) {
+      this.el.stick.style.transform = `translate(92px, ${innerHeight - 112}px)`;
+      (this.el.stick.firstElementChild as HTMLElement).style.transform = '';
+    }
     if (s) {
       const d = Math.hypot(s.x - s.x0, s.y - s.y0);
       const k = Math.min(1, 52 / Math.max(d, 1));

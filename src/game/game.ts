@@ -2796,6 +2796,7 @@ export class Game {
     // Not on a gallery either: the leap that follows needs a clear view.
     this.places.update(dt, p.position, this.started && this.post.fade < 0.5 && !this.busy && !playing && p.mode !== 'glide' && p.position.y < this.world.heightAt(p.position.x, p.position.z) + 5 && !this.ui.speaking);
     this.watchAnimals(dt);
+    this.teachWalking(dt);
     this.watchLost(dt);
     this.checkSea();
     this.watchGlides();
@@ -2838,6 +2839,35 @@ export class Game {
     if (this.ui.hintNow !== 'snap') return null;
     this.ui.hint(null);
     return this.album.focus(this.ctx.camera) ? this.album.subject : null;
+  }
+
+  private feet = { stood: 0, went: 0, ran: 0, left: 9 };
+
+  /** Says how to walk, and stays until she has. Then, on a long road, how to run. */
+  private teachWalking(dt: number): void {
+    const f = this.feet;
+    const { ui, input, state } = this;
+    if (f.went > 2.2 && (f.ran > 1.2 || f.left <= 0)) return;
+    if (ui.hintNow === 'move') f.went = 9;
+    const can = this.started && !this.busy && !this.sport?.active && state.player.mode === 'walk' && !state.player.boat && !state.player.riding && this.post.fade < 0.3;
+    const on = ui.hintNow === 'walk' || ui.hintNow === 'faster';
+    if (!can) {
+      if (on) ui.hint(null);
+      return;
+    }
+    const push = Math.min(1, Math.hypot(input.move.x, input.move.y));
+    f.went += push * dt;
+    if (push > 0.3 && input.run) f.ran += dt;
+    if (f.went <= 2.2) {
+      f.stood += dt;
+      if (f.stood > 1 && !ui.hintNow && !ui.promptNow) ui.hint('walk');
+      return;
+    }
+    if (ui.hintNow === 'walk') ui.hint(null);
+    const goal = this.goal;
+    const far = !!goal && Math.hypot(goal.x - state.player.position.x, goal.z - state.player.position.z) > 60;
+    if (far && !ui.hintNow && !ui.promptNow && f.ran <= 1.2) ui.hint('faster');
+    if (ui.hintNow === 'faster' && ((f.left -= dt) <= 0 || f.ran > 1.2)) ui.hint(null);
   }
 
   private lost = { goal: null as THREE.Vector3 | null, best: 0, seconds: 0, told: 0 };
