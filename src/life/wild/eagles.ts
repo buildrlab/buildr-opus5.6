@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import type { Rng } from '../../core/rng';
 import type { Ctx, GameState, World } from '../../core/types';
 import { clamp, damp, smooth, wrapAngle } from '../rig';
-import { birdGeometry, birdMaterial } from './birds';
+import { birdGeometry, birdMaterial } from './plumage';
 
 interface Eagle {
   p: THREE.Vector3;
@@ -39,6 +39,7 @@ export class Eagles {
   private mat = birdMaterial('eagle');
   private mesh: THREE.InstancedMesh;
   private fish: THREE.Mesh;
+  private live = new THREE.InstancedBufferAttribute(new Float32Array(8), 4);
   private move = new THREE.InstancedBufferAttribute(new Float32Array(8), 4);
   private more = new THREE.InstancedBufferAttribute(new Float32Array(8), 4);
   /** The middle of the circle they are turning in. */
@@ -57,6 +58,7 @@ export class Eagles {
     private rng: Rng,
     private splash: (at: THREE.Vector3, sea: number) => void,
   ) {
+    this.geo.setAttribute('aLive', this.live);
     this.geo.setAttribute('aMove', this.move);
     this.geo.setAttribute('aMore', this.more);
     this.mesh = new THREE.InstancedMesh(this.geo, this.mat, 2);
@@ -147,10 +149,11 @@ export class Eagles {
       this.move.setXYZW(
         i,
         0.13 + b.flapA * (0.05 + beat * 0.6),
-        -0.06 + b.flapA * Math.cos(b.phase) * 0.4,
+        -0.06 - b.flapA * Math.cos(b.phase) * 0.4,
         0.12 * smooth(0.25, 0.5, -b.pitch),
         b.head,
       );
+      this.live.setXYZW(i, 0.8 - 0.4 * b.flapA, 0.08, -Math.cos(b.phase) * b.flapA, (this.time + i * 2) % 5 < 0.12 ? 0 : 1);
       this.more.setXYZW(i, 0, 0, 1 - b.legs, 0.3 * Math.sin(this.time * 0.5 + i * 2));
       if (i === 0) {
         this.fish.visible = b.fish > 0;
@@ -162,7 +165,7 @@ export class Eagles {
       }
     });
     this.placed = true;
-    this.mesh.instanceMatrix.needsUpdate = this.move.needsUpdate = this.more.needsUpdate = true;
+    this.mesh.instanceMatrix.needsUpdate = this.move.needsUpdate = this.more.needsUpdate = this.live.needsUpdate = true;
     this.callT -= dt;
     if (this.callT < 0) {
       this.callT = this.rng.range(24, 55);

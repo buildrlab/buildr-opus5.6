@@ -109,14 +109,38 @@ export class Spray {
     // Out of the middle of a great splash go jets, far and fast.
     if (size > 8)
       for (let i = 0; i < 80; i++) {
-        const a = r() * 6.28, v = Math.sqrt(size) * (2.6 + r() * 2.4), lean = 0.35 + r() * 0.75;
-        this.puff(at.x + Math.sin(a) * size * 0.2, sea + 0.2, at.z + Math.cos(a) * size * 0.2, Math.sin(a) * v * lean, v, Math.cos(a) * v * lean, 0.08 + r() * r() * 0.3, 1.6 + r() * 1.2, 0.8);
+        const a = r() * 6.28,
+          v = Math.sqrt(size) * (2.6 + r() * 2.4),
+          lean = 0.35 + r() * 0.75;
+        this.puff(
+          at.x + Math.sin(a) * size * 0.2,
+          sea + 0.2,
+          at.z + Math.cos(a) * size * 0.2,
+          Math.sin(a) * v * lean,
+          v,
+          Math.cos(a) * v * lean,
+          0.08 + r() * r() * 0.3,
+          1.6 + r() * 1.2,
+          0.8,
+        );
       }
     // A smaller one leaves a crown of bright drops.
     if (size >= 1 && size <= 4)
       for (let i = 0; i < 22; i++) {
-        const a = r() * 6.28, v = Math.sqrt(size) * (1.6 + r() * 2.2), lean = 0.2 + r() * 0.6;
-        this.puff(at.x + Math.sin(a) * size * 0.16, sea + 0.05, at.z + Math.cos(a) * size * 0.16, Math.sin(a) * v * lean, v, Math.cos(a) * v * lean, 0.02 + r() * 0.024, 0.7 + r() * 0.5, 0.95);
+        const a = r() * 6.28,
+          v = Math.sqrt(size) * (1.6 + r() * 2.2),
+          lean = 0.2 + r() * 0.6;
+        this.puff(
+          at.x + Math.sin(a) * size * 0.16,
+          sea + 0.05,
+          at.z + Math.cos(a) * size * 0.16,
+          Math.sin(a) * v * lean,
+          v,
+          Math.cos(a) * v * lean,
+          0.02 + r() * 0.024,
+          0.7 + r() * 0.5,
+          0.95,
+        );
       }
     const n = size > 4 ? 46 : size >= 1 ? 13 : 7;
     for (let i = 0; i < n; i++) {

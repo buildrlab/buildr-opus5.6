@@ -462,7 +462,8 @@ export class KeeperMotion {
     const blow = this.atFace === FIFE ? this.faceW : 0;
     M.lips.morphTargetInfluences![0] = (0.3 + 0.7 * this.joy) * (1 - blow);
     // A word or two of her own, unheard: yes, and is that so.
-    M.lips.morphTargetInfluences![1] = 0.3 * this.heard * smooth(0.9, 1, Math.sin(this.time * 1.1)) * Math.abs(Math.sin(this.time * 9)) * (1 - blow);
+    M.lips.morphTargetInfluences![1] =
+      0.3 * this.heard * smooth(0.9, 1, Math.sin(this.time * 1.1)) * Math.abs(Math.sin(this.time * 9)) * (1 - blow);
     M.lips.morphTargetInfluences![2] = blow;
     M.skinned.morphTargetInfluences![0] = 0.15 + 0.85 * this.joy;
     const up = clamp(0.45 * this.joy + 0.5 * this.heard * smooth(0.3, 0.9, Math.sin(this.time * 0.53 + 1)) + 0.5 * this.halt);
@@ -1085,7 +1086,15 @@ export class KeeperMotion {
 
     const hips = v1.copy(this.hipBase);
     hips.y +=
-      bob - lerp(0.006, 0.018, m) - run * 0.03 - N.drop - N.kneel * 0.43 + squash * 0.16 + sinkTo - N.air * 0.02 - brace * (1 - N.astride - N.sit - N.row);
+      bob -
+      lerp(0.006, 0.018, m) -
+      run * 0.03 -
+      N.drop -
+      N.kneel * 0.43 +
+      squash * 0.16 +
+      sinkTo -
+      N.air * 0.02 -
+      brace * (1 - N.astride - N.sit - N.row);
     hips.x += sway;
     // Standing, the weight is on one leg at a time, and now and then it changes over.
     this.restT -= dt;
@@ -1502,7 +1511,12 @@ export class KeeperMotion {
   /** Fingers: easy when a hand hangs, loosely shut on the run, out flat to stroke a dog or shade her eyes. */
   private hands(dt: number, st: GameState, N: Pose, run: number) {
     const free = 1 - clamp(N.hook + N.astride + N.row + N.fly + this.drumming.w);
-    const flat = this.gesture === 'pet' || this.gesture === 'lookout' || this.gusty > 0.3 || (st.player.posing && this.gesture === 'none') || N.swim > 0.5;
+    const flat =
+      this.gesture === 'pet' ||
+      this.gesture === 'lookout' ||
+      this.gusty > 0.3 ||
+      (st.player.posing && this.gesture === 'none') ||
+      N.swim > 0.5;
     const shut = this.ball.on || this.holding || this.pole >= 0 || this.snapW > 0.3 || this.gesture === 'read' || this.gesture === 'ring';
     const whistle = this.gesture === 'whistle';
     if (whistle) this.atFace = FIFE;

@@ -288,7 +288,12 @@ export class Builder {
         const sh = 0.66 + r() * 0.5, warm = (r() - 0.5) * 0.12;
         this.color = [base[0] * (1 + warm), base[1], base[2] * (1 - warm)];
         const narrow = 1 - 0.22 * (y / Math.max(height, 1.4));
-        this.box(x, g + y - (row === 0 ? 0.25 : 0), z, w * 1.08, rh * 1.1 + (row === 0 ? 0.25 : 0), thick * narrow * (0.86 + r() * 0.26), { jit: 0.16, turn: turn + (r() - 0.5) * 0.07, shade: sh, round: true, worn: !o.cope && y + rh > lim - rh * 0.4 });
+        // where the wall has come down, what is left on top has settled anyhow: no two level, some gone
+        const broken = o.cope && y + rh > lim - rh * 0.4 && lim < height * 0.92, luck = (k: number) => { const v = Math.sin((x * 12.9898 + z * 78.233) * k) * 43758.5453; return v - Math.floor(v); };
+        const deep = thick * narrow * (0.86 + r() * 0.26), yaw = turn + (r() - 0.5) * 0.07;
+        if (broken && luck(1) < (row ? 0.22 : 0.3)) continue;
+        const slump = broken ? 0.62 + 0.62 * luck(2) : 1;
+        this.box(x, g + y - (row === 0 ? 0.25 + (broken ? 0.16 * luck(8) : 0) : broken ? 0.04 : 0), z, w * (broken ? 0.72 + 0.34 * luck(3) : 1.08), rh * 1.1 * slump + (row === 0 ? 0.25 : 0), deep * (broken ? 0.7 + 0.3 * luck(4) : 1), { jit: broken ? 0.3 : 0.16, turn: yaw + (broken ? (luck(5) - 0.5) * 0.7 : 0), tilt: broken ? (luck(6) - 0.5) * 0.28 : 0, roll: broken ? (luck(7) - 0.5) * 0.34 : 0, shade: sh, round: true, worn: broken || (!o.cope && y + rh > lim - rh * 0.4) });
       }
     }
     if (o.cope) {
@@ -604,7 +609,8 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
             fall = 0.34 + 0.52 * comb + (sf < 5.5 ? -0.34 * near * smoothstep(0.80, 0.95, fract(roofAt.y)) * (0.4 + 0.6 * nb) : 0.0);
           }
           float lie = smoothstep(0.34, 0.72, bn.y) * smoothstep(1.8, 3.4, vWP.y) * smoothstep(0.60 - 0.46 * aSnow - 0.4 * aDeep, 0.94 - 0.36 * aSnow - 0.4 * aDeep, fall + 0.10 * bn.y) * (1.0 - skTomb(vWP).z);
-          bc = mix(bc, vec3(0.95, 0.99, 1.02) * dot(bc, vec3(0.30, 0.58, 0.12)), 0.5 * smoothstep(0.34, 0.72, bn.y) * smoothstep(1.8, 3.4, vWP.y));
+          float cold = sf < 4.5 ? max(aDeep, smoothstep(5.0, 24.0, vWP.y)) : 1.0; lie *= cold; // what stands on the shore is no whiter than the grass around it
+          bc = mix(bc, vec3(0.95, 0.99, 1.02) * dot(bc, vec3(0.30, 0.58, 0.12)), 0.5 * cold * smoothstep(0.34, 0.72, bn.y) * smoothstep(1.8, 3.4, vWP.y));
           bc = mix(bc, vec3(0.80, 0.84, 0.90) * (0.92 + 0.16 * fall), lie * 0.92);
         }
         if (aSoak > 0.02 && aRoom.w < 0.5 && ((sf > 0.95 && sf < 1.5) || (sf > 4.5 && sf < 5.5))) { // rain on stone and slate: darker, and what lies open to the sky holds a film of it

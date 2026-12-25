@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { Rng } from '../../core/rng';
 import type { Ctx, GameState, World } from '../../core/types';
 import { clamp, damp, smooth } from '../rig';
-import { birdGeometry, birdMaterial } from './birds';
+import { birdGeometry, birdMaterial } from './plumage';
 
 const v = new THREE.Vector3();
 const w = new THREE.Vector3();
@@ -248,6 +248,7 @@ export class Owl {
   private mat = birdMaterial('owl');
   private move = new THREE.InstancedBufferAttribute(new Float32Array(4), 4);
   private more = new THREE.InstancedBufferAttribute(new Float32Array(4), 4);
+  private live = new THREE.InstancedBufferAttribute(new Float32Array(4), 4);
   private path: THREE.Vector3[];
   /** Seconds into her flight; below zero she has not come yet. */
   t = -1;
@@ -257,6 +258,7 @@ export class Owl {
   readonly dir = new THREE.Vector3();
   readonly p = new THREE.Vector3();
   constructor(private world: World) {
+    this.geo.setAttribute('aLive', this.live);
     this.geo.setAttribute('aMove', this.move);
     this.geo.setAttribute('aMore', this.more);
     this.mat.emissive.setRGB(0.07, 0.08, 0.095);
@@ -319,10 +321,11 @@ export class Owl {
     m4.compose(v, q.setFromEuler(e), w.setScalar(1.35 * smooth(0, 0.8, this.t) * (1 - smooth(11, 12, this.t))));
     this.mesh.setMatrixAt(0, m4);
     this.mesh.instanceMatrix.needsUpdate = true;
-    this.move.setXYZW(0, 0.2 + beat * 0.65, -0.1 + Math.cos(ph) * flap * 0.35, 0, 0.12);
+    this.move.setXYZW(0, 0.2 + beat * 0.65, -0.1 - Math.cos(ph) * flap * 0.35, 0, 0.12);
+    this.live.setXYZW(0, 0.5, 0.05, -Math.cos(ph) * flap, 1);
     // Her face turns to the path for a moment as she goes over it.
     this.more.setXYZW(0, 0, 0, 1, -0.7 * smooth(3.2, 4.4, this.t) * (1 - smooth(6, 7.2, this.t)));
-    this.move.needsUpdate = this.more.needsUpdate = true;
+    this.move.needsUpdate = this.more.needsUpdate = this.live.needsUpdate = true;
     this.mesh.visible = true;
   }
   dispose() {

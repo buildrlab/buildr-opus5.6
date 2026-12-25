@@ -856,10 +856,19 @@ export class Dolphins extends Herd {
       // Water streams off the tail as it climbs.
       if (over && slope > -0.2 && this.presence > 0.5 && this.p.distanceToSquared(this.ctx.camera.position) < 3600)
         for (let k = 0; k < 2; k++) {
-          const l = this.rng() * -1.1, fx = Math.cos(a), fz = -Math.sin(a);
+          const l = this.rng() * -1.1,
+            fx = Math.cos(a),
+            fz = -Math.sin(a);
           this.spray.puff(
-            this.p.x + fx * l + (this.rng() - 0.5) * 0.2, this.p.y + Math.sin(pitch) * l - 0.1, this.p.z + fz * l + (this.rng() - 0.5) * 0.2,
-            fx * 2.4, slope * 2 - this.rng(), fz * 2.4, 0.018 + this.rng() * 0.022, 0.6 + this.rng() * 0.3, 0.9,
+            this.p.x + fx * l + (this.rng() - 0.5) * 0.2,
+            this.p.y + Math.sin(pitch) * l - 0.1,
+            this.p.z + fz * l + (this.rng() - 0.5) * 0.2,
+            fx * 2.4,
+            slope * 2 - this.rng(),
+            fz * 2.4,
+            0.018 + this.rng() * 0.022,
+            0.6 + this.rng() * 0.3,
+            0.9,
           );
         }
       rot[B.head] = -pitch * 0.18;
@@ -961,28 +970,48 @@ export class Whales extends Herd {
         }
         if (y > -6 * z && w.t < slam && (w.drip -= dt) < 0) {
           w.drip = 0.033;
-          const r = this.rng, sp = Math.sin(pitch), cp = Math.cos(pitch), rise = clamp(-9.8 * g, -6, 9);
+          const r = this.rng,
+            sp = Math.sin(pitch),
+            cp = Math.cos(pitch),
+            rise = clamp(-9.8 * g, -6, 9);
           // Water pouring off him: it leaves at his own speed and falls behind.
           for (let k = 0; k < 4; k++) {
-            const l = (r() * 9.5 - 4.5) * z, h = y + sp * l, a = r() * 6.28;
+            const l = (r() * 9.5 - 4.5) * z,
+              h = y + sp * l,
+              a = r() * 6.28;
             if (h < 0.3) continue;
-            const wide = (1 - Math.abs(l) / (7 * z)) * 1.25 * z, f = ahead + cp * l;
+            const wide = (1 - Math.abs(l) / (7 * z)) * 1.25 * z,
+              f = ahead + cp * l;
             this.spray.puff(
-              w.c.x + s * f + Math.sin(a) * wide, st.tide + h, w.c.z + c * f + Math.cos(a) * wide,
-              Math.sin(a) * 1.1, rise * 0.55 - r() * 1.5, Math.cos(a) * 1.1,
-              0.25 + r() * 0.5, 0.9 + r() * 0.5, 0.42,
+              w.c.x + s * f + Math.sin(a) * wide,
+              st.tide + h,
+              w.c.z + c * f + Math.cos(a) * wide,
+              Math.sin(a) * 1.1,
+              rise * 0.55 - r() * 1.5,
+              Math.cos(a) * 1.1,
+              0.25 + r() * 0.5,
+              0.9 + r() * 0.5,
+              0.42,
             );
           }
           // The sea boiling round the place where he comes through it.
           const l = -y / Math.max(sp, 0.3);
           if (Math.abs(l) < 6.5 * z) {
-            const f = ahead + cp * l, girth = (1 - Math.abs(l) / (8.5 * z)) * 1.7 * z;
+            const f = ahead + cp * l,
+              girth = (1 - Math.abs(l) / (8.5 * z)) * 1.7 * z;
             for (let k = 0; k < 4; k++) {
-              const a = r() * 6.28, out = 1 + r() * 2.6;
+              const a = r() * 6.28,
+                out = 1 + r() * 2.6;
               this.spray.puff(
-                w.c.x + s * f + Math.sin(a) * girth, st.tide + 0.1, w.c.z + c * f + Math.cos(a) * girth,
-                Math.sin(a) * out, 2 + r() * r() * 6, Math.cos(a) * out,
-                (0.35 + r() * 0.75) * z, 0.8 + r() * 0.6, 0.7,
+                w.c.x + s * f + Math.sin(a) * girth,
+                st.tide + 0.1,
+                w.c.z + c * f + Math.cos(a) * girth,
+                Math.sin(a) * out,
+                2 + r() * r() * 6,
+                Math.cos(a) * out,
+                (0.35 + r() * 0.75) * z,
+                0.8 + r() * 0.6,
+                0.7,
               );
             }
             if (r() < 0.12) this.spray.puff(w.c.x + s * f, st.tide + 0.3, w.c.z + c * f, 0, 0, 0, (4 + r() * 3) * z, 3.5, 0.5, true);

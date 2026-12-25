@@ -493,6 +493,12 @@ export class Wilds {
         if (!flip) { b.set(Surf.Wood, inside); const inn = (p: number[]) => [p[0] * 0.95, p[1] + 0.03, p[2] * 0.985]; b.quad(inn(a), inn(e), inn(d), inn(c)); }
       }
       b.set(Surf.Wood, 0x8d7450);
+      { // the stern board
+        const S = P[NS], m = S[0].map((v, q) => (v + S[NR][q]) / 2);
+        b.set(Surf.Wood, flip ? 0x4b4a45 : band ?? skin);
+        for (let k = 0; k < NR; k++) { b.tri(m, S[k], S[k + 1]); b.tri(m, S[k + 1], S[k]); }
+        b.set(Surf.Wood, 0x8d7450); b.bar(S[0] as V, S[NR] as V, 0.035, 4);
+      }
       for (let i = 0; i < NS; i++) for (const k of [0, NR]) b.bar(P[i][k] as V, P[i + 1][k] as V, 0.035, 4);
       if (flip) { b.set(Surf.Wood, 0x5d594f); for (const k of [2, 3, 4, 5, 6]) for (let i = 0; i < NS; i++) b.bar(P[i][k] as V, P[i + 1][k] as V, k === 4 ? 0.035 : 0.02, 3); }
       else for (const i of [3, 6, 9]) { const a = P[i][0], c = P[i][NR]; b.box(0, a[1] - 0.14, a[2], Math.abs(a[0] - c[0]) * 0.96, 0.05, 0.26); }
