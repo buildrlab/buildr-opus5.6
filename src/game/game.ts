@@ -2963,7 +2963,7 @@ export class Game {
     if (this.inWeek) {
       // A storm lantern, lit when it gets dark. No wind puts it out.
       const hour = s.dayTime % 1;
-      p.flame = damp(p.flame, p.mode !== 'swim' && (hour < 0.24 || hour > 0.79) ? 1 : 0, 2, dt);
+      p.flame = damp(p.flame, p.mode !== 'swim' && !s.lockup && !s.hiding && (hour < 0.24 || hour > 0.79) ? 1 : 0, s.hiding || s.lockup ? 12 : 2, dt);
       if (p.flame < 0.01) p.flame = 0;
       return;
     }

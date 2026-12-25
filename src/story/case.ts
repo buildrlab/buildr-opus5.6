@@ -322,7 +322,7 @@ export const run: Chapter = {
       finds: [{ clue: 'keel', act: 'Look at the mark', lines: say('A keel. Right up here, above the weed.', 'You would only float a boat to this at the very top of the tide. That was two in the morning.') }],
       done: say('And then all the torches came on at once.'),
     },
-    { do: 'gather', at: 'landing', who: { sergeant: 'stand', condy: 'stand', nora: 'stand', packie: 'stand', delia: 'stand', sorcha: 'stand', tadhg: 'stand', grainne: 'stand', colm: 'stand', ingrid: 'stand' }, hour: 0.247 },
+    { do: 'gather', at: 'pier', who: { sergeant: 'stand', condy: 'stand', nora: 'stand', packie: 'stand', delia: 'stand', sorcha: 'stand', tadhg: 'stand', grainne: 'stand', colm: 'stand', ingrid: 'stand' }, hour: 0.247 },
     {
       do: 'accuse', to: 'sergeant', goal: 'Tell the sergeant what you know',
       opening: [

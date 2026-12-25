@@ -212,7 +212,7 @@ vec3 skHold(vec3 p, vec3 nw, vec3 eye) {
       float body = mix(0.205, 0.17, smoothstep(0.0, 0.7 * H, y)) * smoothstep(0.875 * H, 0.80 * H, y), head = sqrt(max(0.0, 0.0145 - (y - 0.925 * H) * (y - 0.925 * H)));
       lit *= mix(1.0, 0.06, smoothstep(max(body, head) + soft, max(body, head) - soft, off) * step(1e-3, max(body, head)));
     }
-    sum += vec3(1.0, 0.66, 0.32) * lit * (0.05 + 0.95 * max(dot(n, l), 0.0)) * 2.7 / (0.16 + d2 * 0.62);
+    sum += vec3(1.0, 0.66, 0.32) * lit * (0.05 + 0.95 * max(dot(n, l), 0.0)) * 2.4 / (1.1 + d2 * 0.42);
     // wet stone gives some of it back
     vec3 hv = normalize(l + normalize(skHoldAt(eye) - q)); sum += vec3(1.0, 0.70, 0.40) * lit * pow(max(dot(n, hv), 0.0), 38.0) * 1.5 / (0.3 + d2 * 0.5);
     // what the walls and the table throw about

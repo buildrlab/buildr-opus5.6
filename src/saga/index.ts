@@ -291,10 +291,18 @@ export class Saga {
   /** What the days so far have left behind them. */
   private dress(): void {
     this.deps.game.days = [this.kept.done ? this.chapters.length : this.kept.day, this.chapters.length];
+    if (this.chapter !== 'run') this.deps.state.hiding = false;
     this.deps.state.grave = !this.kept.done && (this.alone || ['field', 'run'].includes(this.chapter));
     // Sound goes by the day of the week, and Thursday and Friday have two chapters each.
     this.deps.state.weekDay = this.kept.done ? 8 : ({ road: 0, home: 1, flock: 2, 'before-flock': 2, boat: 3, 'before-boat': 3, field: 4, run: 4, match: 5, balor: 5, gale: 6, bignight: 7 } as Record<string, number>)[this.chapters[this.kept.day]?.id] ?? this.kept.day;
     this.chapters.forEach((c, i) => c.leaves && this.deps.world.leave?.(c.leaves, i < this.kept.day || this.kept.done));
+    const { world } = this.deps;
+    const case_ = this.chapters.findIndex((c) => c.id === 'field');
+    const { day, step, done } = this.kept;
+    const past = done || day > case_ + 1;
+    world.farField?.(past ? 'after' : day < case_ || (day === case_ && step < 1) ? 'before' : 'found');
+    if (!past) for (const c of this.pages) if (['stick', 'moss', 'raddle', 'docket', 'keel'].includes(c.id)) world.taken?.(c.id as 'keel');
+    world.condy?.(!done && ['flock', 'before-flock', 'field', 'run'].includes(this.chapter));
   }
 
   /* ---------------------------------------------------------------- the days */
@@ -770,6 +778,9 @@ export class Saga {
   private *talk(step: Extract<Step, { do: 'talk' }>): Scene {
     const { game, life, ui, input } = this.deps;
     const { stage } = game;
+    // Somebody who has only been sent for is not put there while she is looking at the place.
+    let waited = 0;
+    yield () => !!this.body(step.to) || (waited += game.clock.dt) > 11;
     const body = this.body(step.to);
     if (!body) return;
     life.people!.keep?.(step.to);
@@ -1134,6 +1145,9 @@ export class Saga {
     const { position: mid, yaw } = table;
     const side = (far: number, turn = 0, aside = 0) => new THREE.Vector3(mid.x + Math.sin(yaw + turn) * far + Math.cos(yaw) * aside, mid.y, mid.z + Math.cos(yaw + turn) * far - Math.sin(yaw) * aside);
     life.people?.gather?.([{ id: 'sergeant', at: side(-0.86), yaw, pose: 'sit' }]);
+    // The one lamp throws a shadow behind him too.
+    const shadows = (world.object?.userData.hold as { figures?: { x: number; z: number; tall: number }[] } | undefined)?.figures;
+    if (shadows) shadows.splice(0, 3, { x: side(-0.86).x, z: side(-0.86).z, tall: 1.4 });
     stage.place(side(0.86), yaw + Math.PI);
     state.player.gesture = 'sit';
     this.side.set(Math.cos(yaw), 0, -Math.sin(yaw));
@@ -1260,6 +1274,7 @@ export class Saga {
       this.leaveRoom();
       if (lockup) stage.place(lockup.position, lockup.yaw + Math.PI);
       this.ctx.events.emit('case:turn', { to: 'out' });
+      state.hiding = true;
     } else {
       world.lockup?.(true, true);
       state.lockup = 'cell';
@@ -1275,7 +1290,7 @@ export class Saga {
   }
 
   private *chase(step: Extract<Step, { do: 'chase' }>): Scene {
-    const { game, ui, chase } = this.deps;
+    const { game, ui, chase, state } = this.deps;
     const { stage } = game;
     const to = game.spot(step.to);
     if (!to) return;
@@ -1283,6 +1298,7 @@ export class Saga {
     if (!chase) return yield* this.reach(step.goal, () => to, 9, null);
     const { heat } = step;
     let caught = 0;
+    state.hiding = true;
     game.task = { text: step.goal, at: () => to };
     chase.start({ to, heat: step.heat, radius: 8 });
     try {
@@ -1342,9 +1358,12 @@ export class Saga {
     const { game, ui, input, life } = this.deps;
     const { stage } = game;
     const { events } = this.ctx;
+    let waited = 0;
+    yield () => !!this.body(step.to) || (waited += game.clock.dt) > 11;
     const body = this.body(step.to);
     if (!body) return;
     yield* this.reach(step.goal, () => body.position, 4.5, null);
+    this.deps.state.hiding = false;
     game.asideHush();
     stage.cinematic(true);
     this.stand(body.position, body.yaw, 2.3);
@@ -1381,6 +1400,9 @@ export class Saga {
     life.people?.flinch?.(step.right);
     yield* this.speak(step.right, step.named);
     for (const claim of step.claims) {
+      // Nobody can be left standing there without the one page that answers him.
+      if (!claim.proof.some((id) => this.has(id))) this.kept.marks.push(`clue:${claim.proof[0]}`);
+      const spent = new Set<string>();
       for (let broken = false; !broken;) {
         yield* this.speak(step.right, claim.says);
         this.speaker = 'them';
@@ -1388,7 +1410,7 @@ export class Saga {
         ui.say([{ ...last, who: last.who ?? called(step.right), hold: 90 }]);
         ui.root.classList.add('answering');
         this.raised = true;
-        const page = notebook(ui.root, input, 'What do you put in front of him?', this.pages, () => this.deps.click());
+        const page = notebook(ui.root, input, 'What do you put in front of him?', this.pages.filter((c) => !spent.has(c.id)), () => this.deps.click());
         yield () => page() !== null;
         ui.root.classList.remove('answering');
         this.raised = false;
@@ -1401,6 +1423,8 @@ export class Saga {
         } else {
           slips++;
           this.kept.marks.push('mistaken');
+          // What he has laughed off once is not offered to him again.
+          spent.add(shown.id);
           yield* this.speak(step.right, claim.wrong[shown.id] ?? claim.otherwise);
         }
       }

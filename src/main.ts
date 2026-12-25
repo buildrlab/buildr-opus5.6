@@ -408,7 +408,7 @@ async function start(): Promise<void> {
     post.exposure = damp(post.exposure, 1 + cave * (height > 0 ? 0.3 : 0.75), 1.6, dt);
     lantern.distance = 22 + 18 * cave;
     // The pub has its own lights.
-    if (saga.fill) {
+    if (saga.fill && !state.lockup) {
       lantern.position.copy(saga.fill);
       lantern.color.set(0xffe2c4);
       // Full until the sun is well down: against an evening sky a face needs it most.
@@ -417,7 +417,7 @@ async function start(): Promise<void> {
       return;
     }
     lantern.color.set(0xff9a48);
-    lantern.intensity = state.inside ? 0 : damp(lantern.intensity, (candle ? 0.95 : blaze) * 26 * dark * (state.player.boat ? 1 + 0.4 * cave : 1 - 0.25 * cave), 14, dt);
+    lantern.intensity = state.inside || state.lockup ? 0 : damp(lantern.intensity, (candle ? 0.95 : blaze) * 26 * dark * (state.player.boat ? 1 + 0.4 * cave : 1 - 0.25 * cave), 14, dt);
   };
 
   const step = (dt: number) => {

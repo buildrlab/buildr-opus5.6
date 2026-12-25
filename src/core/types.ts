@@ -80,6 +80,8 @@ export interface GameState {
   title?: boolean;
   /** In the lock-up near the pier: in the outer room, or behind the door. */
   lockup?: 'room' | 'cell';
+  /** She is being looked for, and has her lantern out. */
+  hiding?: boolean;
   /** In the pub, out of the weather. */
   inside?: boolean;
   /** Under 1 while something is being shown again slowly: how fast the living move. */
@@ -474,6 +476,10 @@ export interface World extends Module {
   farField?(stage: 'before' | 'found' | 'after' | null): void;
   /** Inside the lock-up: draws the room, the lamp and the rain, and hides what is overhead. The door of the cell shut or open. */
   lockup?(inside: boolean, shut?: boolean): void;
+  /** The dealer's boat, at the pier or not. To sail it, see `world.object.userData.condy`. */
+  condy?(on: boolean): void;
+  /** How well she is hidden crouching at a place, 0 in the open .. 1. */
+  coverAt?(x: number, z: number): number;
   /** One clue, once she has it: taken away, or left as it was. */
   taken?(clue: 'stick' | 'moss' | 'raddle' | 'docket' | 'keel'): void;
   /** The mainland takes its turn where the island stands, so ask `where` before using an island position. */
