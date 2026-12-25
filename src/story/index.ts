@@ -19,7 +19,7 @@ const TUNES: readonly (readonly number[])[] = [
 ];
 
 export const story: Story = {
-  tagline: 'Donegal, 1980. Eight people left on the island, and a week to decide.',
+  tagline: 'Donegal, 1980. One week to save an island.',
   dogName: 'Bosun',
   lightNames: {
     strand: 'The Landing Light',

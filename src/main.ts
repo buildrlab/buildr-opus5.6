@@ -14,8 +14,10 @@ import { Currach } from './game/currach';
 import { create as createRowing } from './row';
 import { create as createFishing } from './fish';
 import { CameraRig } from './core/camera';
+import { PREMISE } from './saga/houses';
 import { Saga } from './saga';
-import { chapters, forms, formsEnd, formsTitle, leaving, staying } from './story/saga';
+import { clues, field, run } from './story/case';
+import { chapters as days, forms, formsEnd, formsTitle, leaving, staying } from './story/saga';
 import { ColliderIndex } from './core/colliders';
 import { EventBus } from './core/events';
 import { Input } from './core/input';
@@ -264,7 +266,9 @@ async function start(): Promise<void> {
     beside: (who) => { rig.company = who; },
   });
   game.outOnTheSands = folk.onTheSands;
-  const saga = new Saga(ctx, { game, ui, life, world, state, camera: rig, colliders, input, click: () => events.emit('ui:click', {}), met: (id) => folk.met(id) }, chapters, { staying, leaving, list: { title: formsTitle, rows: forms, end: formsEnd } });
+  // Thursday's field and the night after it go in where the week turns.
+  const chapters = days.flatMap((c) => (c.id === 'match' ? [field, run, c] : [c]));
+  const saga = new Saga(ctx, { game, ui, life, world, state, camera: rig, colliders, input, click: () => events.emit('ui:click', {}), met: (id) => folk.met(id) }, chapters, { staying, leaving, list: { title: formsTitle, rows: forms, end: formsEnd } }, clues);
 
 
   game.dogTaken = () => folk.busy || finds.atWork || life.toy?.state === 'mouth';
@@ -861,6 +865,7 @@ async function start(): Promise<void> {
 
   const title = () => ui.title({
     seed, tagline: saga.at === 'done' ? 'Donegal, 1980. Eight houses, and smoke from every one.' : story.tagline,
+    premise: saga.at === 'done' ? 'The week is over, and the island stayed. It is yours to walk, and all its games with it.' : PREMISE,
     week: { at: saga.at, begin: (fresh) => {
       wake();
       canvas.focus({ preventScroll: true });

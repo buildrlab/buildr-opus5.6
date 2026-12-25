@@ -1,4 +1,5 @@
 /* Whoever has come to live on the island, saying what is on their mind. One of them talks at a time. */
+import type { PersonId } from '../story/people';
 import type { EventBus } from '../core/events';
 import type { Rng } from '../core/rng';
 import type { GameEvents } from '../core/types';
@@ -27,7 +28,7 @@ export class Folk {
   }
 
   private say(said: Said, low = false) {
-    const mixer = this.desk()?.mixer, voice = VOICES[said.who];
+    const mixer = this.desk()?.mixer, voice = VOICES[said.who as PersonId];
     this.hush();
     if (!mixer || !voice || mixer.distance(said.position) > (low ? 32 : 60)) return;
     const line = speak(said.text, voice, this.rng, 1.1 + said.text.length * 0.052);

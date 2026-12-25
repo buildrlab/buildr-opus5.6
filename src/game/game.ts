@@ -306,15 +306,20 @@ export class Game {
   offing: Offing | null = null;
 
   /** Over to the mainland, or back to the island. To be run in the dark. */
-  *travel(to: 'island' | 'mainland'): Scene {
+  /** `meanwhile` plays while the other ground is being made. */
+  *travel(to: 'island' | 'mainland', meanwhile?: Scene): Scene {
     const { world } = this;
-    if (!world.travel || (world.where ?? 'island') === to) return;
+    if (!world.travel || (world.where ?? 'island') === to) {
+      if (meanwhile) yield* meanwhile;
+      return;
+    }
     if (to === 'mainland') {
       this.offing ??= new Offing(world);
       this.ctx.scene.add(this.offing.object);
     } else if (this.offing) this.ctx.scene.remove(this.offing.object);
     let there = false;
     void world.travel(to).then(() => (there = true));
+    if (meanwhile) yield* meanwhile;
     yield () => there;
     this.ctx.events.emit('world:travel', { to });
   }
@@ -1216,6 +1221,14 @@ export class Game {
       case 'bench': return this.bench?.position ?? null;
       case 'summit': return this.site('summit').position;
       case 'castle': return ruin('towerhouse');
+      case 'farfield': return sites.farField?.position ?? ruin('towerhouse');
+      case 'keel': return sites.keel?.position ?? sites.landing.position;
+      case 'lockup': return sites.lockup?.position ?? null;
+      case 'cell': return sites.lockup?.cell.position ?? null;
+      case 'cell-door': return sites.lockup?.door ?? null;
+      case 'cell-window': return sites.lockup?.window ?? null;
+      case 'cell-under': return sites.lockup?.under.position ?? null;
+      case 'ingrid-door': return sites.lighthouses[2].position;
       default: return ruin(name);
     }
   }

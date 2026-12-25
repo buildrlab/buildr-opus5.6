@@ -206,7 +206,7 @@ export class People implements Asked {
     const spots = new Spots(world);
     const offs = [
       ctx.events.on('row:finish', ({ position, won }) => this.rowed(won, position)),
-      ctx.events.on('folk:say', ({ who, text }) => this.list.find((p) => p.id === who)?.words.start(who, text, rnd, LIVELY[who])),
+      ctx.events.on('folk:say', ({ who, text }) => this.list.find((p) => p.id === who)?.words.start(who as PersonId, text, rnd, LIVELY[who as PersonId])),
     ];
     this.pulse = new Pulse(ctx);
     this.company = new Company({

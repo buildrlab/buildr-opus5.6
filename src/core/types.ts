@@ -1,5 +1,5 @@
 import type { LirWords } from '../story/lir';
-import type { PersonId } from '../story/people';
+import type { AnyId, GuestId, PersonId } from '../story/people';
 import type * as THREE from 'three';
 import type { EventBus } from './events';
 import type { Input } from './input';
@@ -42,7 +42,7 @@ export interface Ctx {
 }
 
 export type PlayerMode = 'walk' | 'glide' | 'swim' | 'still';
-export type PlayerGesture = 'none' | 'kindle' | 'pet' | 'read' | 'ring' | 'turn' | 'lookout' | 'whistle' | 'sit';
+export type PlayerGesture = 'none' | 'kindle' | 'pet' | 'read' | 'ring' | 'turn' | 'lookout' | 'whistle' | 'sit' | 'kneel' | 'crouch';
 
 export interface GameState {
   time: number;
@@ -76,6 +76,8 @@ export interface GameState {
   cinematic: boolean;
   /** True while the title shows. */
   title?: boolean;
+  /** In the lock-up near the pier: in the outer room, or behind the door. */
+  lockup?: 'room' | 'cell';
   /** In the pub, out of the weather. */
   inside?: boolean;
   /** Under 1 while something is being shown again slowly: how fast the living move. */
@@ -243,7 +245,16 @@ export interface GameEvents {
   'dance:tap': { position: THREE.Vector3; step: 1 | 2 | 3 | 4; true: boolean };
   'dance:done': { position: THREE.Vector3; share: number; best: boolean };
   /** One of the people who came back says a line. The sound of it is made to fit the text; `position` may go on moving. */
-  'folk:say': { who: PersonId; text: string; position: THREE.Vector3 };
+  /** Ingrid's tape, wound to `at`, 0..1 through the night, and left off. */
+  'tape:play': { at: number };
+  'tape:stop': Record<string, never>;
+  /** A new page in her notebook, and how the case stands: found, taken in for it, in the cell, out of it, named him, and it is over. */
+  'case:clue': { id: string };
+  'case:turn': { to: 'found' | 'taken' | 'confess' | 'cell' | 'out' | 'dawn' | 'proof' | 'wrong' | 'over' };
+  /** 0..1, how near they are to having her, and a shout when she is seen. */
+  'chase:alert': { level: number };
+  'chase:shout': { position: THREE.Vector3 };
+  'folk:say': { who: AnyId; text: string; position: THREE.Vector3 };
   /** Said to one another and not to her: heard, if she is close enough, but never written up. */
   'folk:murmur': { who: PersonId; text: string; position: THREE.Vector3 };
   /** Sea fishing. `out` is line being taken, otherwise she is winding it in; sent about eight times a second. */
@@ -433,6 +444,14 @@ export interface Sites {
   pitch?: Spot & { length: number; width: number };
   /** The old handball alley: the middle of its floor, `yaw` toward the front wall. Level gravel from 12 m behind to 7 m ahead and 4.6 m each side. */
   alley?: Spot;
+  /** Manus Friel's field on the north side. The spot is where she comes in to it, facing him. He lies at `body`, turned `lie`, along the foot of the wall between
+   *  his land and Packie's. Each clue is where she has to stand near to look at it, all within 14 m of him and at least 2.5 m apart. */
+  farField?: Spot & { body: THREE.Vector3; lie: number; clues: Record<'stick' | 'moss' | 'raddle' | 'docket', THREE.Vector3> };
+  /** The old coastguard lock-up near the pier: outside its door, `yaw` in to it. `cell` is where she stands inside, with the door shut; `table` the middle of the table in the outer room,
+   *  she sits on the side at `yaw`. The spots inside are where she has to stand. */
+  lockup?: Spot & { cell: Spot; door: THREE.Vector3; window: THREE.Vector3; /** Outside the window, where somebody can stand and be seen from the cell. */ under: Spot; wall: THREE.Vector3; bunk: THREE.Vector3; table: Spot };
+  /** On open strand, above the weed: the mark of Condy's keel, and `yaw` out to sea. 60 m or more from the pier. */
+  keel?: Spot;
 }
 
 export type Biome = 'sea' | 'beach' | 'meadow' | 'moor' | 'rock' | 'cliff' | 'summit' | 'seabed';
@@ -448,6 +467,13 @@ export interface World extends Module {
   inCave?(x: number, z: number): number;
   /** What a day of the week leaves behind on the island: see src/saga/types.ts. */
   leave?(what: 'smoke' | 'flock' | 'boats' | 'colours' | 'fire' | 'light' | 'music' | 'week', on: boolean): void;
+  /** The far field, by stage of the case. `before`: his field as he kept it. `found`: the clues are lying in it, and the keel mark is on the strand. `after`: only the field,
+   *  with both sides of the wall mended and his cap on it. Null hides what belongs to the case. */
+  farField?(stage: 'before' | 'found' | 'after' | null): void;
+  /** Inside the lock-up: draws the room, the lamp and the rain, and hides what is overhead. The door of the cell shut or open. */
+  lockup?(inside: boolean, shut?: boolean): void;
+  /** One clue, once she has it: taken away, or left as it was. */
+  taken?(clue: 'stick' | 'moss' | 'raddle' | 'docket' | 'keel'): void;
   /** The mainland takes its turn where the island stands, so ask `where` before using an island position. */
   readonly where?: 'island' | 'mainland';
   /** To be called in the dark. The ground, the colliders and the paths are the other ones once it resolves. */
@@ -627,29 +653,34 @@ export interface Life extends Module {
 export interface People {
   /** Everyone, in the order of the story. `here` once they have come and can be met; `position` is theirs, and moves. */
   readonly list: readonly { id: PersonId; position: THREE.Vector3; yaw: number; here: boolean }[];
+  /** Those who are not of the eight. `here` only while `gather` has put them somewhere, and never found by folk or for the count of eight. */
+  readonly guests?: readonly { id: GuestId; position: THREE.Vector3; yaw: number; here: boolean }[];
   /** How many lamps are lit, at the start and whenever it changes. Who has come depends on it. Nobody pops in where she can see. */
   lit(count: number): void;
   /** Leaves off work and turns to her, until somebody else or nobody (null) is being talked to. */
-  talk(id: PersonId | null): void;
+  talk(id: AnyId | null): void;
   /** The eyes of whoever she is talking to, in `out`. False when it is nobody. */
-  facing?(out: THREE.Vector3, id?: PersonId): boolean;
+  facing?(out: THREE.Vector3, id?: AnyId): boolean;
   /** Puts some of them somewhere for a scene, to stay and be talked to there. Null sends everybody home. */
   gather?(places: Gathered[] | null): void;
   /** Who she is on her way to for the story. They stay where they work, and nobody calls on them. Null once she has been. */
-  keep?(id: PersonId | null): void;
+  keep?(id: AnyId | null): void;
   /** With true, all eight live on the island whatever is lit. */
   home?(all: boolean): void;
   /** Hands and head, for as long as a line of theirs is up. */
-  speak(id: PersonId, seconds: number): void;
+  speak(id: AnyId, seconds: number): void;
+  /** A step back and a turned head, from somebody who has been named. */
+  flinch?(id: AnyId): void;
   /** Hands one of them over, to be placed and posed by somebody else until `back`. Null if they have not come, or are busy. */
-  borrow?(id: PersonId): Borrowed | null;
+  borrow?(id: AnyId): Borrowed | null;
   /** Tadhg against Bosun, on foot. `done` when both are there. */
   race?(to: THREE.Vector3, done: () => void): void;
   /** The ewe Packie is short of: where she strayed to, and whether she is coming along behind the dog. Null `at` puts her away. */
   ewe?: { position: THREE.Vector3; stray(at: THREE.Vector3 | null): void; lead(on: boolean): void };
 }
 
-export interface Gathered { id: PersonId; at: THREE.Vector3; yaw: number; /** `away` is nowhere to be found. */ pose: 'stand' | 'sit' | 'sleep' | 'dance' | 'wave' | 'away' }
+/** `away` is nowhere to be found. `lie` is Manus on his back under his own coat, for good. */
+export interface Gathered { id: AnyId; at: THREE.Vector3; yaw: number; pose: 'stand' | 'sit' | 'sleep' | 'dance' | 'wave' | 'away' | 'lie' }
 
 export interface Borrowed {
   readonly rig: Rig;
