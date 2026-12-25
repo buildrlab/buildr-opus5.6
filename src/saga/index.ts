@@ -13,7 +13,7 @@ import { guests, people, type AnyId, type PersonId } from '../story/people';
 import type { Ui } from '../ui/ui';
 import { creepie } from '../life/people/things';
 import { answers } from './answers';
-import { belief, notebook, recorder, slip } from './casework';
+import { belief, casebook, notebook, recorder, slip } from './casework';
 import { homes, HOUSES, OPENING, row, wonOn } from './houses';
 import './saga.css';
 import type { Chapter, Clue, ClueId, If, Step } from './types';
@@ -209,7 +209,7 @@ export class Saga {
     if (!game.days || this.kept.done || !c) return null;
     const at = game.task?.at();
     const far = !!at && at.distanceTo(state.player.position) > 25;
-    return { day: ENGLISH[c.day] ?? c.day, task: game.task?.text ?? '', go: far && game.free && !state.player.boat ? () => game.director.run(this.skipTo(at!.clone())) : null, homes: homes(new Set(this.chapters.slice(0, this.kept.day).map((d) => d.id))) };
+    return { day: ENGLISH[c.day] ?? c.day, task: game.task?.text ?? '', go: far && game.free && !state.player.boat && !state.lockup && this.deps.chase?.state !== 'running' ? () => game.director.run(this.skipTo(at!.clone())) : null, homes: (state.grave || this.pages.length ? casebook(this.pages) : '') + homes(new Set(this.chapters.slice(0, this.kept.day).map((d) => d.id))) };
   }
 
   private jump(): void {
@@ -263,6 +263,7 @@ export class Saga {
   /** What the days so far have left behind them. */
   private dress(): void {
     this.deps.game.days = [this.kept.done ? this.chapters.length : this.kept.day, this.chapters.length];
+    this.deps.state.grave = !this.kept.done && ['field', 'run'].includes(this.chapters[this.kept.day]?.id);
     // Sound goes by the day of the week, and Thursday and Friday have two chapters each.
     this.deps.state.weekDay = this.kept.done ? 8 : ({ road: 0, home: 1, flock: 2, boat: 3, field: 4, run: 4, match: 5, balor: 5, gale: 6, bignight: 7 } as Record<string, number>)[this.chapters[this.kept.day]?.id] ?? this.kept.day;
     this.chapters.forEach((c, i) => c.leaves && this.deps.world.leave?.(c.leaves, i < this.kept.day || this.kept.done));
@@ -316,7 +317,7 @@ export class Saga {
     this.deps.life.people?.keep?.(next?.do === 'talk' ? next.to : null);
     this.deps.life.people?.gather?.(null);
     const before = c.steps.slice(0, this.kept.step);
-    for (const s of before) if (s.do === 'gather') this.gather(s);
+    for (const s of before) if (s.do === 'gather') this.gather(s, true);
     if (before.some((s) => s.do === 'scene' && s.id === 'gale')) game.weather.stormOverride = 0.95;
     yield 3.4 + fresh.length * 2;
     this.card.classList.remove('on');
@@ -335,7 +336,7 @@ export class Saga {
       this.save();
       // Across a day the light moves on a little with everything she does.
       yield* this.play(c.steps[this.kept.step], c);
-      game.weather.day = Math.min(Math.max(game.weather.day, c.hour + (this.kept.step / c.steps.length) * 0.1), 1);
+      if (!c.steps.some((s) => s.do === 'gather' && s.hour !== undefined)) game.weather.day = Math.min(Math.max(game.weather.day, c.hour + (this.kept.step / c.steps.length) * 0.1), 1);
     }
     game.task = null;
   }
@@ -490,8 +491,35 @@ export class Saga {
   }
 
   /** In a half ring round the place, on the side with the most level ground, looking in. */
-  private gather(step: Extract<Step, { do: 'gather' }>): void {
+  private get chapter(): string {
+    return this.chapters[this.kept.day]?.id ?? '';
+  }
+
+  /** The sky moves on to the hour and the weather a step asks for, while she gets on with it. */
+  private *drift(hour: number, storm: number): Scene {
+    const { weather, clock } = this.deps.game;
+    const { chapter } = this;
+    const from = weather.day;
+    const far = (hour - from + 1) % 1;
+    const wet = weather.stormOverride ?? 0;
+    let t = 0;
+    yield () => {
+      t = Math.min(1, t + clock.dt / 45);
+      if (this.chapter !== chapter) return true;
+      weather.day = (from + far * t) % 1;
+      weather.stormOverride = wet + (storm - wet) * t;
+      return t >= 1;
+    };
+  }
+
+  private gather(step: Extract<Step, { do: 'gather' }>, again = false): void {
     const { game, life, world } = this.deps;
+    const { weather } = game;
+    if (step.hour !== undefined || step.storm !== undefined) {
+      const [hour, storm] = [step.hour ?? weather.day, step.storm ?? weather.stormOverride ?? 0];
+      if (again) [weather.day, weather.stormOverride] = [hour, storm];
+      else game.director.run(this.drift(hour, storm));
+    }
     if (step.leave) world.leave?.(step.leave, true);
     const by = step.at === 'fire';
     const mid = by ? world.sites.braziers[0].bowl : game.spot(step.at);
@@ -723,7 +751,7 @@ export class Saga {
       ui.say([{ ...l, hold, who: hers ? HER : l.who ?? called(who) }]);
       if (!hers) {
         life.people!.speak(id, hold - 0.4);
-        this.ctx.events.emit('folk:say', { who: id, text: l.text, position: (this.body(id) ?? this.body(who)!).position });
+        this.ctx.events.emit('folk:say', { who: id, text: l.text, position: (this.body(id) ?? this.body(who) ?? this.deps.state.player).position });
       } else life.say?.(l.text);
       input.clear();
       let left = hold + 0.15;
@@ -890,6 +918,7 @@ export class Saga {
     const key = (f: (typeof step.finds)[number]) => `seen:${f.clue ?? f.spot}`;
     const left = step.finds.map((find, n) => ({ find, at: this.findAt(step.at, find, n) })).filter(({ find, at }) => at && !this.kept.marks.includes(key(find)));
     if (step.at === 'farfield' || step.at === 'keel') world.farField?.('found');
+    if (step.at === 'farfield') this.ctx.events.emit('case:turn', { to: 'found' });
     const total = step.finds.length;
     let picked: (typeof left)[number] | null = null;
     const usables = left.map((one) => ({

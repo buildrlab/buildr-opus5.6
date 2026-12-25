@@ -24,6 +24,10 @@ export function slip(root: HTMLElement, clue: Clue): void {
   setTimeout(() => box.remove(), 7000);
 }
 
+/** The same pages in the pause menu, to be read over. */
+export const casebook = (pages: readonly Clue[]): string =>
+  `<details class="casebook"><summary>Your notebook: who killed Manus Friel?</summary>${pages.length ? `<ul>${pages.map((c) => `<li><b>${esc(c.name)}</b>${esc(c.note)}</li>`).join('')}</ul>` : '<p>Nothing in it yet.</p>'}</details>`;
+
 /** Her notebook open at everything she has. The page she puts in front of him comes back. */
 export function notebook(root: HTMLElement, input: Input, title: string, pages: readonly Clue[], picked: () => void): () => Clue | null {
   const box = el('notebook', `<h3>${esc(title)}</h3><div class="leaves">${pages.map((c, i) => `<button data-i="${i}"><b>${esc(c.name)}</b><span>${esc(c.note)}</span></button>`).join('')}</div>`);

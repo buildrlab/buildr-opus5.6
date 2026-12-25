@@ -70,6 +70,8 @@ export interface GameState {
   week?: boolean;
   /** Which day of it she is on: 0 on the road there, 1 to 7 on the island, 8 once it is over. Sound goes by it. Undefined for anybody not playing the week. */
   weekDay?: number;
+  /** From the morning Manus is found until it is known who did it: no games, no small talk, and she makes no jokes about goats. */
+  grave?: boolean;
   /** 0..1 while the player holds a beam on what it should find. */
   catching: number;
   /** True while a camera scene plays or the title shows; hide nothing, but do not grab attention. */

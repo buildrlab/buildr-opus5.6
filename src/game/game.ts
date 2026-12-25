@@ -2805,7 +2805,7 @@ export class Game {
     this.updateFlame(dt);
     this.updateLights(dt);
     this.updateGlow(dt);
-    if (!playing && !this.abroad) this.asides.update(dt);
+    if (!playing && !this.abroad && !this.state.grave) this.asides.update(dt);
     // Not on a gallery either: the leap that follows needs a clear view.
     this.places.update(dt, p.position, this.started && this.post.fade < 0.5 && !this.busy && !playing && p.mode !== 'glide' && p.position.y < this.world.heightAt(p.position.x, p.position.z) + 5 && !this.ui.speaking);
     this.watchAnimals(dt);
@@ -2925,6 +2925,8 @@ export class Game {
     if (this.started && !this.busy && p.mode === 'walk') {
       for (const u of this.usables) {
         if (this.abroad && !u.abroad) continue;
+        // With a man lying dead there is the business in hand, a pony if she wants one, and the dog.
+        if (this.state.grave && u.rank > -1 && u.rank !== 6 && u.rank !== 9) continue;
         u.near?.();
         const d = Math.hypot(u.position.x - p.position.x, u.position.z - p.position.z);
         if (d > u.radius || Math.abs(u.position.y - p.position.y) > 4) continue;
