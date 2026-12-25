@@ -1,15 +1,17 @@
 /* The fog, the tide race and the seats in the boat: what is heard in each, as src/saga plays them. The words are in src/story/perils.ts. */
 import type { EventBus } from '../core/events';
 import type { Rng } from '../core/rng';
-import type { GameEvents } from '../core/types';
+import type { GameEvents, StoryLine } from '../core/types';
+import { strand } from '../story/perils';
 import type { Mixer, PlaceOptions } from './mixer';
 import type { Music } from './music';
 
 const SPEED_OF_SOUND = 343;
 
-export function perilSounds(events: EventBus, desk: () => { mixer: Mixer; music: Music } | undefined, rng: Rng): { off: (() => void)[]; /** Every frame, once the listener has moved. */ update(): void } {
+export function perilSounds(events: EventBus, desk: () => { mixer: Mixer; music: Music } | undefined, rng: Rng, dark: (lines: readonly StoryLine[], at: GameEvents['folk:say']['position']) => void): { off: (() => void)[]; /** Every frame, once the listener has moved. */ update(): void } {
   const vary = (by: number) => 1 + (rng() * 2 - 1) * by;
   /** A beat often comes with a cut, and is sent before the ear has moved to the new picture. So what is heard waits a frame for it. */
+  let found = false;
   const due: { beat: GameEvents['peril:beat']; frames: number }[] = [];
   const hear = ({ id, beat, position }: GameEvents['peril:beat']) => {
     const now = desk();
@@ -49,6 +51,10 @@ export function perilSounds(events: EventBus, desk: () => { mixer: Mixer; music:
     } else if (id === 'strand') {
       // One boot, dragged. The scene sends one of these for every pull of it.
       if (beat === 'step') { place('shingle', { gain: 0.6, reach: 30, room: 0.05, rate: 0.62 * vary(0.06) }); place('weed', { gain: 0.4, reach: 30, room: 0.05, rate: 0.7 * vary(0.06), delay: 0.12 }); }
+      // Once for the two kind lines, and again, after he has come near, for when he hears her.
+      if (beat === 'start') found = false;
+      if (beat === 'call' && position) dark(found ? strand.moved : strand.call, position);
+      if (beat === 'edge') found = true;
       // Bosun is lying against her.
       if (beat === 'covered') play('growl', 0.4, { pan: -0.25, room: 0.03 });
       if (beat === 'edge') { place('swish', { gain: 0.5, reach: 14, room: 0.03, rate: 0.8 }); place('breath-out', { gain: 0.5, reach: 10, room: 0.02, delay: 1.1, rate: 0.82 }); place('breath-out', { gain: 0.44, reach: 10, room: 0.02, delay: 3.4, rate: 0.8 }); }

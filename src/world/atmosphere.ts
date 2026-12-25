@@ -5,6 +5,7 @@ import { ATM, ATM_SLOTS, LAND } from './glsl';
 import { clamp, lerp, smooth } from './noise';
 import { Moods } from './moods';
 import { Looks } from './looks';
+import { Squalls } from './squall';
 
 /** Uniforms every material in the scene receives, by reference. */
 export const shared = {
@@ -71,7 +72,8 @@ export function installAtmosphere() {
     .replace('vec3 geometryPosition = - vViewPosition;', `vec3 geometryPosition = - vViewPosition;
       vec3 skWorld = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
       vec3 skIn = skTomb(skWorld);
-      float skSun = skSunAt(skWorld) * (1.0 - skIn.z);`)
+      float skSun = skSunAt(skWorld) * (1.0 - skIn.z);
+      if (aSilver > 0.0) material.diffuseColor = mix(material.diffuseColor, vec3(dot(material.diffuseColor, vec3(0.28, 0.58, 0.14))) * vec3(0.94, 1.0, 1.06), aSilver * (1.0 - skIn.z));`)
     .replace('getDirectionalLightInfo( directionalLight, directLight );',
       'getDirectionalLightInfo( directionalLight, directLight );\n directLight.color *= skSun;');
   // The ground under a lantern gives its light back, up under a coat and round to the side that is turned away.
@@ -85,6 +87,8 @@ export function installAtmosphere() {
     #endif`);
   C.lights_fragment_end += `
     { vec3 skN = (vec4(geometryNormal, 0.0) * viewMatrix).xyz;
+      // lightning lights one side of things, and leaves the other black
+      if (aFlash > 0.0 && aRoom.w < 0.5) reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.62, 0.76, 1.0) * aFlash * (1.0 - skIn.z) * 2.6 * max(dot(skN, normalize(aFlashPos + vec3(0.0, 160.0, 0.0) - skWorld)), 0.0);
       if (aRoom.w > 0.5) { reflectedLight.indirectDiffuse *= skRoomAO(skWorld); reflectedLight.directDiffuse += diffuseColor.rgb * skRoom(skWorld, skN) * (0.35 + 0.65 * skRoomAO(skWorld)); }
       else if (aHold.w > 0.5 && skIn.z > 0.5 && skHoldIn(skHoldAt(skWorld))) { reflectedLight.indirectDiffuse *= skIn.x; reflectedLight.directDiffuse += diffuseColor.rgb * skHold(skWorld, skN, cameraPosition); }
       else if (aCaveOn.y > 0.5 && skIn.z > 0.0) {
@@ -168,6 +172,7 @@ export class Atmosphere {
   readonly moods: Moods;
   /** A sky for a day of the story, over whatever the hour and the storm make of it */
   readonly looks = new Looks();
+  readonly squalls = new Squalls();
   /** How thickly snow is falling, 0 to 1 */
   flakes = 0;
   private lying = -1;
@@ -243,6 +248,8 @@ export class Atmosphere {
     mood.quiet = look.now !== null;
     mood.update(dt, state); look.update(dt, state);
     if (look.on) look.paint(p);
+    const sq = this.squalls; sq.update(dt, look.squalls * smooth(0.35, 0.6, storm), state);
+    if (sq.hit > 0) { p.sunI *= 1 - 0.5 * sq.hit; p.ambI *= 1 - 0.28 * sq.hit; }
     p.fog *= 1 + 1.6 * mood.shower + 2.4 * mood.snow; p.sunI *= 1 - 0.3 * mood.snow;
 
     // clouds move with the wind, and race when the core runs the clock fast
@@ -279,17 +286,17 @@ export class Atmosphere {
     }
     set(21, this.flashPos.x, this.flashPos.y, this.flashPos.z, Math.max(state.finale, 0));
     col(22, p.amb, p.ambI);
-    set(23, wx, wz, Math.min(1.2, state.gust + look.wind * 0.5), wl + look.wind);
+    set(23, wx, wz, Math.min(1.35, state.gust + look.wind * 0.5 + 0.8 * sq.hit), wl + look.wind + 0.7 * sq.hit);
     { const h = LIGHT_IDS.reduce((s, id) => s + state.lights[id].lit, 0) / 5; set(24, h, 0, 0, 0); }
 
     // three's own lights
     this.sun.color.copy(p.sun);
-    this.sun.intensity = sunI + flick * 1.5;
+    this.sun.intensity = sunI + flick * 0.8;
     this.hemi.color.copy(p.amb);
     this.hemi.groundColor.copy(p.gnd);
     // shade by day is lit by a whole bright sky; dusk and night keep their depth
     const noon = smooth(0.12, 0.42, this.disc.y) * (1 - 0.6 * storm);
-    this.hemi.intensity = p.ambI * (1.12 + 0.18 * noon + 0.55 * k) + flick * 2.2;
+    this.hemi.intensity = p.ambI * (1.12 + 0.18 * noon + 0.55 * k) + flick * 1.1;
     this.sky.sunColor.copy(p.sun).multiplyScalar(sunI);
     this.sky.fogColor.copy(p.hor);
 
@@ -318,6 +325,7 @@ export class Atmosphere {
     const veil = mood.now === 'shower' ? Math.min(1, mood.shower * 3) : 0;
     this.veil += (veil - this.veil) * Math.min(1, dt * 0.35);
     set(44, mood.shower, Math.max(mood.wet, look.wet), Math.atan2(mood.going ? wx : -wx, mood.going ? wz : -wz), this.veil * (1 - 0.6 * mood.shower) * (1 - night));
+    { const c = this.ctx.camera.position; set(57, sq.dir.x, sq.dir.y, sq.front(c.x, c.z), 0.026 * sq.power); set(58, sq.mid, sq.wide, look.silver * night, 0); }
     set(56, look.shafts, look.pools, look.lid, look.sick);
     // twelve days of it, by the player's own calendar
     const yule = state.christmas ? 1 : 0;

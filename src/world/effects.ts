@@ -441,6 +441,7 @@ export class Weather {
     const s = state.storm;
     const flakes = this.atm.flakes;
     this.rate.value = flakes > 0 ? flakes : Math.min(1, Math.max(0, (s - 0.42) / 0.43, 0.62 * this.atm.moods.shower, this.atm.looks.rain));
+    { const q = this.atm.looks.squalls; if (q > 0) this.rate.value *= 1 - q * 0.62 * (1 - this.atm.squalls.hit); } // hard while a squall is over her, and a lull after it
     this.rain.visible = this.rate.value > 0.01;
     this.splash.visible = this.rain.visible && flakes <= 0;
     this.age += dt;

@@ -29,9 +29,13 @@ interface Recipe {
   wind?: number;
   /** Clouds going across the moon, 0 to 1 */
   hunted?: number;
+  /** By moonlight the eye sees shapes and hardly any colour: how much of that, 0 to 1 */
+  silver?: number;
   aurora?: number;
   /** The strip of light under a gale's cloud gone the yellow-green of an old bruise, 0 to 1 */
   sick?: number;
+  /** Lines of black rain coming in off the sea, 0 to 1 (squall.ts) */
+  squalls?: number;
 }
 
 const RECIPES = {
@@ -50,7 +54,7 @@ const RECIPES = {
   /** Thursday night, in the cell: rain, and the moon somewhere behind it. */
   cell: { cover: 0.86, grey: 0.4, high: [0.70, 0.76, 0.86], mid: [0.72, 0.78, 0.88], low: [0.74, 0.82, 0.90], amb: [0.75, 0.82, 0.92], lit: [0.90, 0.95, 1.0], haze: 1.6, rain: 0.75, wet: 1, race: 2, wind: 0.2 },
   /** The chase: a hard white moon with rags of cloud going over it at a run. */
-  hunted: { cover: 0.43, high: [0.40, 0.46, 0.55], mid: [0.44, 0.52, 0.60], low: [0.60, 0.70, 0.78], sun: [2.1, 2.05, 1.85], amb: [0.46, 0.52, 0.60], lit: [1.9, 1.85, 1.7], shade: [0.46, 0.52, 0.58], grey: 0.42, haze: 0.8, race: 7, hunted: 1, wet: 0.85, wind: 0.55 },
+  hunted: { cover: 0.43, high: [0.40, 0.46, 0.55], mid: [0.44, 0.52, 0.60], low: [0.60, 0.70, 0.78], sun: [2.5, 2.45, 2.2], amb: [0.56, 0.62, 0.72], lit: [1.9, 1.85, 1.7], shade: [0.46, 0.52, 0.58], grey: 0.42, haze: 0.8, race: 7, hunted: 1, silver: 0.62, wet: 0.85, wind: 0.55 },
   /** The dawn after it, on the pier: iron grey, with one bar of light under the lid. */
   iron: { cover: 0.80, high: [0.72, 0.70, 0.72], mid: [0.62, 0.62, 0.66], low: [0.86, 0.80, 0.78], glow: [1.15, 1.04, 0.92], sun: [1.0, 0.95, 0.88], amb: [0.82, 0.86, 0.94], lit: [0.70, 0.68, 0.70], shade: [0.58, 0.62, 0.72], grey: 0.72, haze: 1.1, race: 1.6, shafts: 0.35, wet: 0.6, wind: 0.2 },
   /** Friday, the match: a blowing blue day, big white clouds and their shadows running over the hill. */
@@ -58,7 +62,7 @@ const RECIPES = {
   /** Friday night, the old story: deep blue and very still, and something moving in the north. */
   story: { cover: 0.12, high: [0.72, 0.72, 0.98], mid: [0.80, 0.74, 1.0], low: [0.95, 0.82, 0.95], glow: [1.10, 0.86, 0.86], amb: [0.85, 0.85, 1.05], haze: 0.7, race: 0.4, aurora: 0.6 },
   /** Saturday, the gale: as near black as day can be, with a strip of sick light under it. */
-  black: { cover: 1, high: [0.42, 0.46, 0.54], mid: [0.46, 0.50, 0.56], low: [0.80, 0.86, 0.76], glow: [0.72, 0.78, 0.62], sun: [0.55, 0.58, 0.62], amb: [0.66, 0.72, 0.80], lit: [0.58, 0.60, 0.62], shade: [0.42, 0.46, 0.54], grey: 0.4, haze: 0.8, race: 2.6, wet: 1, wind: 0.5, sick: 1 },
+  black: { cover: 1, high: [0.42, 0.46, 0.54], mid: [0.46, 0.50, 0.56], low: [0.80, 0.86, 0.76], glow: [0.72, 0.78, 0.62], sun: [0.55, 0.58, 0.62], amb: [0.66, 0.72, 0.80], lit: [0.58, 0.60, 0.62], shade: [0.42, 0.46, 0.54], grey: 0.4, haze: 0.8, race: 2.6, wet: 1, wind: 0.5, sick: 1, squalls: 1 },
   /** Sunday, after it: washed, dripping and gold. */
   gold: { cover: 0.20, high: [0.86, 0.98, 0.96], mid: [1.06, 1.14, 0.84], low: [1.10, 1.06, 0.76], glow: [1.26, 1.10, 0.64], sun: [1.36, 1.16, 0.80], amb: [1.02, 1.0, 0.90], lit: [1.20, 1.12, 0.82], shade: [0.98, 1.02, 0.92], haze: 0.62, race: 0.7, shafts: 0.25, wet: 0.8 },
 } as const satisfies Record<string, Recipe>;
@@ -68,8 +72,8 @@ export const LOOKS = Object.keys(RECIPES) as Look[];
 
 const TINTS = ['high', 'mid', 'low', 'glow', 'sun', 'amb', 'lit', 'shade'] as const;
 /** where each number lives once a recipe is laid out flat, after the eight colours */
-const AT = { own: 24, cover: 25, grey: 26, haze: 27, race: 28, shafts: 29, pools: 30, rain: 31, wet: 32, mist: 33, mistTop: 34, wind: 35, hunted: 36, aurora: 37, lid: 38, sick: 39 } as const;
-const SIZE = 40;
+const AT = { own: 24, cover: 25, grey: 26, haze: 27, race: 28, shafts: 29, pools: 30, rain: 31, wet: 32, mist: 33, mistTop: 34, wind: 35, hunted: 36, aurora: 37, lid: 38, sick: 39, squalls: 40, silver: 41 } as const;
+const SIZE = 42;
 const flat = (r: Recipe | null): Float32Array => {
   const a = new Float32Array(SIZE).fill(1, 0, 24);
   a[AT.haze] = a[AT.race] = 1; a[AT.mistTop] = 34; a[AT.cover] = 0.4;
@@ -126,6 +130,8 @@ export class Looks {
   get wind() { return this.a[AT.wind]; }
   get aurora() { return this.a[AT.aurora]; }
   get sick() { return this.a[AT.sick]; }
+  get squalls() { return this.a[AT.squalls]; }
+  get silver() { return this.a[AT.silver]; }
   get lid() { return this.a[AT.lid]; }
   cover(own: number) { return lerp(own, this.a[AT.cover], this.a[AT.own]); }
   paint(p: Painted) {

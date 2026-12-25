@@ -27,8 +27,8 @@ import { whistleNotes } from './score';
 type P = GameEvents['player:step']['position'];
 
 /** What the wildlife calls itself, and how it sounds. */
-/** Voices that carry over the whole island. */
-const DISTANT = new Set(['whale', 'eagle', 'raven', 'swan']);
+/** Whoever has the manners to keep quiet while she is in danger. Small birds go on, as they would. */
+const DISTANT = new Set(['whale', 'dolphin', 'eagle', 'raven', 'swan', 'stag', 'deer', 'clash', 'goat', 'pony', 'hooves', 'snort', 'fox', 'seal']);
 
 const CALLS: Record<string, { key: string; gain: number; reach: number; room?: number; rate?: number }> = {
   gull: { key: 'gull', gain: 0.42, reach: 22, room: 0.5 },
@@ -114,7 +114,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   const bicycle = bicycleSounds(events, () => desk, ctx.rng('bicycle'));
   const loom = loomSounds(events, () => desk, ctx.rng('loom sound'));
   const callout = calloutSounds(events, () => desk, ctx.rng('callout sound'));
-  const perils = perilSounds(events, () => desk, ctx.rng('peril sound'));
+  const perils = perilSounds(events, () => desk, ctx.rng('peril sound'), (lines, at) => folk.dark(lines, at));
   const wren = wrenSounds(events, () => desk, ctx.rng('wren sound'));
   const swans = new Swans(events, () => desk, ctx.rng('swans'), world, whistleNotes(tune).map((n) => n - 12));
   const folk = new Folk(events, () => desk, ctx.rng('folk'));

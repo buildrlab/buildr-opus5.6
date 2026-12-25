@@ -32,6 +32,7 @@ import { Friel, type Clue, type Stage } from './friel';
 import { Hold } from './hold';
 import { Cover } from './cover';
 import type { Look } from './looks';
+import { Burst } from './burst';
 import { findPlots } from './plots';
 import { Mainland } from './mainland/index';
 type MainSites = NonNullable<World['mainland']>['sites'];
@@ -125,6 +126,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   if (blue) sites.una = { position: new THREE.Vector3(blue.x, blue.y, blue.z), yaw: blue.yaw };
   if (plots.far) wilds.clear(plots.far, 12.4, 10); if (plots.lockup) wilds.clear(plots.lockup, 6, 4.6);
   week.show();
+  const pier = island.ruins.find((q) => q.kind === 'pier'), burst = new Burst(pier ? { x: pier.position.x, z: pier.position.z, yaw: pier.yaw } : null, ctx.quality); isle.add(burst.object);
   let cover: Cover | null = null;
   const across = new Across(ctx.quality); isle.add(across.object);
   isle.add(places.object, seabed.object, thorn.object, climb.object, stair.object, causeway.object, tomb.object, lough.object, cave.object, wilds.object, strand.object, week.object, beams.object, shine.object);
@@ -143,6 +145,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   root.userData.cave = cave;
   root.userData.moods = atmosphere.moods;
   root.userData.looks = atmosphere.looks;
+  root.userData.squalls = atmosphere.squalls;
   root.userData.ruins = island.ruins;
   // where music might be heard from, and where a door stands open
   { const q = island.ruins.find((p) => p.kind === 'pub'); if (q) root.userData.pub = { x: q.position.x, y: q.position.y, z: q.position.z, yaw: q.yaw }; }
@@ -258,9 +261,10 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       }
       beams.update(ctx.camera.position);
       shine.update(dt, atmosphere, state.time);
+      burst.update(state.storm);
       weather.update(dt, state);
       terrain.update(ctx.camera.position);
     },
-    dispose() { main?.dispose(); across.dispose(); grain.dispose(); terrain.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); stair.dispose(); causeway.dispose(); tomb.dispose(); lough.dispose(); cave.dispose(); wilds.dispose(); week.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
+    dispose() { main?.dispose(); burst.dispose(); across.dispose(); grain.dispose(); terrain.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); stair.dispose(); causeway.dispose(); tomb.dispose(); lough.dispose(); cave.dispose(); wilds.dispose(); week.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
   };
 }

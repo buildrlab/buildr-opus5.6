@@ -156,7 +156,7 @@ export const chapters: Chapter[] = [
       },
       {
         do: 'read', title: 'To the Householder',
-        body: 'The Council wishes to know the intentions of each household on the island of Inishfan.\n\nA new house on the mainland is offered to any household that would leave. It has a bath.\n\nTick one box only.\n\n[  ]  We would go.\n[  ]  We would stay.\n\nReason, if any: ..............................',
+        body: 'The Council wishes to know the intentions of each household on the island of Inishfan.\n\nA new house on the mainland is offered to any household that would leave. It has a bath.\n\nThe boat, the nurse and the teacher can be kept on for a whole island. They cannot be kept on for part of one.\n\nTick one box only.\n\n[  ]  We would go.\n[  ]  We would stay.\n\nReason, if any: ..............................',
       },
       {
         do: 'play', id: 'fish', goal: 'Catch something for the supper', how: 'Nóra has potatoes. She is hoping for a fish.', from: 'nora',
@@ -586,7 +586,8 @@ export const chapters: Chapter[] = [
           line("The county man is here. He's in the boat. He says he won't get out until it stops moving."),
           you("It's tied up."),
           line('I told him that. He asked me to tell the boat.'),
-          line('So I am collecting them for him. Packie ticked stay. Under reason, he put forty sheep, and he named them.'),
+          felt('worried', line('He wants them all tonight. It has to be every house. If there is one for going, there is no boat after the winter, and no nurse.')),
+          line('So I am collecting them. Packie ticked stay. Under reason, he put forty sheep, and he named them.'),
           line("Delia ticked stay. For a reason she put, who would make the tea? Ingrid isn't let have one, so she made her own. With a graph."),
           line('I got one as well. I delivered it to myself. I ticked it, and I handed it to myself, and I thanked me.'),
           line("That leaves Sorcha, and Gráinne, and Nóra. And you."),
@@ -609,7 +610,25 @@ export const chapters: Chapter[] = [
           'grainne-go': [line("I'm going. I told Nóra. She said, about time, and then she gave me her good scarf."), line('But I ticked stay for the house. I can\u2019t have the house thinking it was something it said.'), line("I'll be home for the matches. My father says he'll row me himself, to be sure I don't miss one and blame him.")],
           'grainne-stay': [line("I wrote to Dublin and said no. I said I had a team. They asked how many. I said, enough."), line('They said to ask again next year. So I will be asked again next year. That suits me rightly.'), line("I ticked stay so hard it went through to the table.")],
         }, [line('Both. I went over and rang them, and I said it. Down on a Sunday, and home on a Friday.'), line('There was a long quiet. Then the woman said, nobody ever asked us that.'), line("So I ticked stay, and I wrote beside it, except Mondays to Thursdays.")]),
-        last: [line('Come on. The other crowd are here, and they think they can dance.')],
+        last: [line('Come on. The other crowd are here, and they think they can dance. Bring Nóra. She has not given Colm her form.')],
+      },
+      {
+        // Saturday's letter set her free, and nobody had thought of that. What she does about it hangs over the whole of the party.
+        do: 'talk', to: 'nora', goal: "Nóra has not handed in her form. Ask her about it",
+        lines: [
+          line("It's there on the dresser. I have it read."),
+          you("There's nothing on it."),
+          felt('shut', line("There isn't.")),
+          line('I was never staying, you know. I was waiting. It looks the same from the road.'),
+          felt('grieving', line("And he's in. You read it to me yourself. I have nobody to be at the slip for.")),
+          line("There's a house over there with a bath. I'd be let sit down."),
+          line("Say nothing to them. Let them have their dance."),
+        ],
+        replies: [
+          reply('Stay, Nóra.', 'asked-stay', "That's a thing you say to a dog.", 'It was nice to hear it, all the same.'),
+          reply('You can go, if you want to.', 'asked-go', "I can. Nobody ever told me that before.", "It's a terrible thing to say to a person."),
+          reply('What would Dan say?', 'asked-dan', "He'd say he would be back in an hour.", 'That was the last thing he did say.'),
+        ],
       },
       {
         do: 'play', id: 'dance', goal: 'Dance a set on the half-door', how: 'Listen to the fiddle, and put your feet where it does.', from: 'delia',
@@ -654,24 +673,26 @@ export const chapters: Chapter[] = [
         do: 'talk', to: 'colm', goal: 'Give Colm your answer. Yours is the last form',
         lines: when({
           'came-to-sign': [
-            line('Seven houses, and seven for stay. I counted it twice, and then I had Packie count it, and we ignored him.'),
-            line("The county man says the houses on the mainland are built, and what is he to do with them? Delia said, put people in them."),
-            line("He is after getting out of the boat, by the way. He heard the music. He's in there on his third bun."),
-            line("There's only the eighth house. You came here to sign a form. I have it here, and I have a pen."),
+            line('Six houses, and six for stay. I counted it twice, and then I had Packie count it, and we ignored him.'),
+            line("The county man is after getting out of the boat. He heard the music. He's in there on his third bun."),
+            felt('worried', line("Nóra gave me hers folded. Thirty years, and I never once looked at another person's post. I looked.")),
+            line("It's blank. He says he has to put down a blank as going."),
+            line("And there's the eighth house. You came here to sign a form. I have it here, and I have a pen."),
             line('Would you go, or would you stay?'),
           ],
         }, [
-          line('Seven houses, and seven for stay. I counted it twice, and then I had Packie count it, and we ignored him.'),
-          line("The county man says the houses on the mainland are built, and what is he to do with them? Delia said, put people in them."),
-          line("He is after getting out of the boat, by the way. He heard the music. He's in there on his third bun."),
-          line("There's only the eighth house. It never got an answer. There was never anybody to ask."),
+          line('Six houses, and six for stay. I counted it twice, and then I had Packie count it, and we ignored him.'),
+          line("The county man is after getting out of the boat. He heard the music. He's in there on his third bun."),
+          felt('worried', line("Nóra gave me hers folded. Thirty years, and I never once looked at another person's post. I looked.")),
+          line("It's blank. He says he has to put down a blank as going."),
+          line("And there's the eighth house. It never got an answer. There was never anybody to ask."),
           line('Would you go, or would you stay?'),
         ]),
         replies: [
           reply("I'll stay.", 'staying', felt('warm', "Right. Right so. I'll need you to tick it. I'd do it for you, only I'm the postman."), "That's a very careful tick."),
           reply('I have to go back. But keep it lit.', 'leaving', felt('grieving', "Then I'll put it down as lived in. There's no box for that. Tadhg can draw me one."), 'And I will write to you. Do you know how long it is since I wrote to anybody?'),
         ],
-        last: say('That is the whole island, so.', 'Go in to Nóra. She has been watching the door, and saying she is not.'),
+        last: say('That leaves the one.', "I gave it back to her. I said there was postage owing. Go in to her. She has her coat on."),
       },
       {
         do: 'talk', to: 'nora', goal: 'Go in to Nóra. She is asking for you',
@@ -681,6 +702,7 @@ export const chapters: Chapter[] = [
             line('Nobody plays it now, because it stops. There is a gap at the end of it. You whistled me what goes there, on Friday night.'),
             line('The tune stopped, and wherever she was on this island, she whistled. It meant, I\u2019m in.'),
             felt('grieving', line("I never could whistle. I've sat through that gap for sixty years.")),
+            line("I'll hear it the once more. Then I'll fill in that form."),
             felt('warm', line("They're starting. Don't be early.")),
           ],
         }, [
@@ -689,10 +711,23 @@ export const chapters: Chapter[] = [
           you('Do you?'),
           line('It was hers. The tune stopped, and wherever she was on this island, she whistled. It meant, I\u2019m in.'),
           felt('grieving', line("I never could whistle. I've sat through that gap for sixty years.")),
+          line("I'll hear it the once more. Then I'll fill in that form."),
           felt('warm', line("They're starting. Don't be early.")),
         ]),
       },
       { do: 'scene', id: 'bignight' },
+      {
+        do: 'talk', to: 'nora', goal: 'Nóra has her form out. Go over to her',
+        lines: [
+          felt('warm', line("She's in.")),
+          line('Colm. Have you a pen? This pencil is no good.'),
+          line('I have six. What will I put?', 'Colm'),
+          line("Put down that there's somebody in."),
+          felt('grieving', line("There's no box for that, Nóra.", 'Colm')),
+          line('Then tick the one beside it.'),
+        ],
+        last: [line('That is the whole island.', 'Colm')],
+      },
     ],
   },
 ];
@@ -703,10 +738,10 @@ export const forms: { house: string; line: string | If }[] = [
   {
     house: 'N. Coyle',
     line: when({
-      'lamp-nora': say('Would stay. One occupant. Lit the harbour lamp herself.'),
-      'lamp-you': say('Would stay. One occupant. Harbour lamp lit. Not on our list.'),
-      'lamp-both': say('Would stay. One occupant. Harbour lamp lit. It took two.'),
-    }, say('Would stay. One occupant. Minds the harbour lamp.')),
+      'lamp-nora': say('Would stay. Handed in last. Lit the harbour lamp herself.'),
+      'lamp-you': say('Would stay. Handed in last. Harbour lamp lit. Not on our list.'),
+      'lamp-both': say('Would stay. Handed in last. Harbour lamp lit. It took two.'),
+    }, say('Would stay. Handed in last. Minds the harbour lamp.')),
   },
   {
     house: 'S. Breen and son',

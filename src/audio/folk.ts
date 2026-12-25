@@ -45,6 +45,15 @@ export class Folk {
     this.making = { said: { who: 'sergeant', text, position }, low: false, render: sing(voice, speak(text, voice, this.rng, 1.5), RATE, this.rng) };
   }
 
+  private next: { text: string; position: Said['position']; at: number }[] = [];
+  /** Somebody with no name, talking to the dark. He takes his time over it, a line after a line. */
+  dark(lines: readonly { text: string; hold?: number }[], position: Said['position']) {
+    const now = this.desk()?.mixer.ac.currentTime;
+    if (now === undefined) return;
+    let at = now;
+    this.next = lines.map(({ text, hold }) => { const one = { text, position, at }; at += hold ?? 3; return one; });
+  }
+
   /** Somebody else has started, or she has walked off. */
   hush() {
     this.making = undefined;
@@ -57,6 +66,11 @@ export class Folk {
   update() {
     const mixer = this.desk()?.mixer;
     if (!mixer) return;
+    if (this.next[0] && mixer.ac.currentTime >= this.next[0].at) {
+      const { text, position } = this.next.shift()!, voice = VOICES.somebody;
+      this.hush();
+      this.making = { said: { who: 'condy', text, position }, low: false, render: sing(voice, speak(text, voice, this.rng, 1.1 + text.length * 0.052), RATE, this.rng) };
+    }
     if (this.making) {
       const until = mixer.ac instanceof OfflineAudioContext ? Infinity : performance.now() + WORK;
       do {

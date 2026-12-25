@@ -18,7 +18,7 @@ export interface Voice extends Throat {
   lift: number;
 }
 
-export const VOICES: Record<AnyId | 'garda1' | 'garda2' | 'garda3', Voice> = {
+export const VOICES: Record<AnyId | 'garda1' | 'garda2' | 'garda3' | 'somebody', Voice> = {
   nora: { size: 1.13, soft: 0.5, breath: 0.6, wander: 16, gravel: 0.3, vibrato: 14, midi: 55, range: 4.5, tempo: 4.7, lift: -1 },
   packie: { size: 0.95, soft: 0.2, breath: 0.4, wander: 12, gravel: 0.55, vibrato: 5, midi: 44, range: 5, tempo: 5.2, lift: 1.5 },
   sorcha: { size: 1.15, soft: 0.2, breath: 0.35, wander: 9, gravel: 0.12, vibrato: 6, midi: 56, range: 5, tempo: 6, lift: 0 },
@@ -30,6 +30,8 @@ export const VOICES: Record<AnyId | 'garda1' | 'garda2' | 'garda3', Voice> = {
   manus: { size: 0.97, soft: 0.45, breath: 0.55, wander: 14, gravel: 0.4, vibrato: 9, midi: 46, range: 5.5, tempo: 4.8, lift: 1 },
   // Warm, round and quick, and up at the end of everything, so that you find yourself agreeing.
   condy: { size: 0.99, soft: 0.3, breath: 0.25, wander: 5, gravel: 0.06, vibrato: 7, midi: 50, range: 7.5, tempo: 6.1, lift: 2.2 },
+  // The same man, keeping his voice down, with nobody to sell to. It is close enough to be told afterwards, and not close enough to be sure.
+  somebody: { size: 0.98, soft: 0.8, breath: 1.3, wander: 4, gravel: 0, vibrato: 2, midi: 47, range: 3.4, tempo: 4.6, lift: 1 },
   // Low and level. He puts every word down as if it might be needed again.
   sergeant: { size: 0.91, soft: 0.25, breath: 0.35, wander: 6, gravel: 0.3, vibrato: 3, midi: 41, range: 3.2, tempo: 4.6, lift: -1.8 },
   // Three young guards: wet, out of breath, and one of them was at a dance.

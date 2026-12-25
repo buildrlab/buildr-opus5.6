@@ -2,7 +2,7 @@
 import { CAVERN } from './cavern';
 import { HOLLOWS } from './mainland/hollows';
 
-export const ATM_SLOTS = 57;
+export const ATM_SLOTS = 59;
 
 /** Slots of the packed uniform array `uAtm` (see atmosphere.ts, which fills it). */
 export const ATM = /* glsl */ `
@@ -81,6 +81,12 @@ uniform vec4 uAtm[${ATM_SLOTS}];
 #define aPools uAtm[56].y
 #define aLid uAtm[56].z
 #define aSick uAtm[56].w
+/** a squall (squall.ts): which way it goes, where its front has got to along that, and how thick it is */
+#define aSquall uAtm[57]
+/** the middle of it, sideways, and half its width */
+#define aSquallMid uAtm[58].xy
+/** colour the eye loses by moonlight (looks.ts) */
+#define aSilver uAtm[58].z
 /** what the weather has done to the ground: a gale's wet or a shower's */
 #define aSoak max(uAtm[1].w, uAtm[44].y * 0.72)
 
@@ -129,6 +135,18 @@ vec3 skMistCol(vec3 d) {
   return c * 1.04 + aHorizonSun * aDisc * (0.10 * s * s + 0.45 * pow(s, 14.0));
 }
 
+/** Rain of a squall along a line of sight, as optical depth. Its front wanders, and it hangs from a cloud 420 m up */
+float skSquall(vec3 cam, vec3 d, float L) {
+  if (d.y > 1e-3) L = min(L, 420.0 / d.y);
+  vec2 q = cam.xz + d.xz * min(L, 700.0), side = vec2(-aSquall.y, aSquall.x);
+  float s = dot(q, side), wander = 26.0 * sin(s * 0.0105 + 1.0) + 13.0 * sin(s * 0.031), a = aSquall.z + wander - dot(cam.xz, aSquall.xy), b = a - dot(d.xz, aSquall.xy) * L;
+  // both ends are given as metres behind the front: thickening over its first 40, gone after its last
+  return aSquall.w * L * max(skShare(a / 40.0, b / 40.0) - skShare((a - 150.0) / 90.0, (b - 150.0) / 90.0), 0.0) * smoothstep(1.0, 0.42, abs(s - aSquallMid.x + 90.0 * d.y + 34.0 * sin(d.y * 7.0 + s * 0.013)) / aSquallMid.y)
+    * (0.84 + 0.20 * sin(s * 0.047 + d.y * 2.6) * sin(s * 0.021 + 2.0) + 0.07 * sin(s * 0.13 + d.y * 5.0));
+}
+/** What it looks like: slate, and paler low down where it beats the sea white */
+vec3 skSquallCol(float y) { return mix(aCloudShade * 0.62 + aHorizon * 0.13, aHorizon * 0.42 + aAmbSky * 0.12, smoothstep(9.0, 0.0, y) * 0.7) + vec3(0.55, 0.66, 1.0) * aFlash * 0.30; }
+
 /** Haze between camera and p. xyz colour, w how much of it (0..1). */
 vec4 skHaze(vec3 cam, vec3 p) {
   if (aRoom.w > 0.5) return vec4(0.0);
@@ -150,6 +168,10 @@ vec4 skHaze(vec3 cam, vec3 p) {
     float m = 1.0 - exp(-skMist(cam, d, L) * smoothstep(2.0, 26.0, L));
     float both = f + m - f * m;
     c = (c * f * (1.0 - m * 0.5) + skMistCol(d) * m * (1.0 - f * 0.5)) / max(both, 1e-3); f = both;
+  }
+  if (aSquall.w > 1e-5) {
+    float s = 1.0 - exp(-skSquall(cam, d, L) * smoothstep(3.0, 40.0, L)), both = f + s - f * s;
+    c = mix(c * f, skSquallCol(p.y), s) / max(both, 1e-3); f = both;
   }
   return vec4(c, min(f, 0.985));
 }

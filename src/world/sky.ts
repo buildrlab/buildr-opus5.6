@@ -166,6 +166,7 @@ void main() {
     }
   }
   if (aMist.x > 1e-5) c = mix(c, skMistCol(d), 1.0 - exp(-skMist(cameraPosition, d, 20000.0)));
+  if (aSquall.w > 1e-5 && d.y > -0.02) c = mix(c, skSquallCol(max(d.y, 0.0) * 900.0), 1.0 - exp(-skSquall(cameraPosition, d, 5000.0)));
   { // the lowest sky is seen through the same air as the farthest sea, so the two meet without a line; a full gale keeps its pale band
     float meet = exp(-max(d.y, 0.0) * mix(46.0, 20.0, aStorm)) * (1.0 - smoothstep(0.78, 0.95, aStorm)) * (1.0 - 0.9 * pow(max(dot(d, aDiscDir), 0.0), 40.0) * aDisc);
     if (meet > 0.01) { vec4 hz = skHaze(cameraPosition, cameraPosition + normalize(vec3(d.x, -0.012, d.z)) * 6000.0); c = mix(c, hz.rgb, meet * hz.w); }

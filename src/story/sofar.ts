@@ -9,5 +9,5 @@ export const soFar: Record<string, string> = {
   match: "Manus's killer is in a cell, and it isn't you. This evening's match is being played for him.",
   balor: "Manus's killer is caught, and the match was played for him. Nobody on the island wants to be on their own tonight.",
   gale: "It has been a hard week, and there is a gale coming in. The county man will be here tomorrow.",
-  bignight: "Everybody is home out of the sea. The county man has come, and today every house has to answer him. Tonight there is music.",
+  bignight: "Everybody is home out of the sea. The county man has come. If any house says it would go, there is no more boat. Tonight there is music.",
 };
