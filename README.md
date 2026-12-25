@@ -106,6 +106,8 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 
 ## Controls
 
+The game shows you these itself. Press **?** beside the menu, or H on a keyboard, for what you are trying to do and the buttons that do it, on whatever you are holding. The first time you start each game it waits while you read them. Everything can be played on the keys alone, without a mouse.
+
 | | Keyboard and mouse | Gamepad | Phone or tablet |
 |---|---|---|---|
 | Move | W A S D or arrow keys | Left stick | Drag on the left side |
@@ -120,6 +122,8 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 | Album | B | Menu | Menu |
 | Pitch: choose a game | Q | Y | Games button |
 | Pitch: kick or strike | Hold E or the mouse button, let go | Hold X, let go | Hold the button, let go |
+| How to play | H | Menu | ? button |
+| Move a conversation on | Space, or click | A | Tap anywhere |
 | Menu | Esc | Start | Menu button |
 | Mute | M | | Menu |
 
