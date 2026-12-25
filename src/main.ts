@@ -506,7 +506,7 @@ async function start(): Promise<void> {
         },
       })),
       photo: openPhoto,
-      chart: openChart,
+      chart: game.abroad ? undefined : openChart,
       album: () => openAlbum(() => pause(false)),
       dress: canDress() ? openWardrobe : undefined,
       unstick: () => {

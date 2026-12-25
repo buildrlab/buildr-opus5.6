@@ -72,7 +72,7 @@ export const favours: readonly Favour[] = [
     smile: say('She tapped it in, and said a word to it.', "I didn't ask what. I had one for the wreck, myself."),
   },
   {
-    id: 'race', who: 'tadhg', title: 'A race for Bosun', todo: { kind: 'race', to: 'thorn' },
+    id: 'race', who: 'tadhg', title: 'Take Tadhg and Bosun to the thorn tree for their race', todo: { kind: 'race', to: 'thorn' },
     ask: say('I want a race. Him and me. To the thorn tree.', "You're not in it. You're the person who says go."),
     nudge: say('Is he scared? He can be scared. I was scared of a goose once.'),
     thanks: say('I won! Did you see? I won!', 'He let me. I know he let me. Tell him I know.'),
@@ -87,7 +87,7 @@ export const favours: readonly Favour[] = [
     twist: { when: 'saved', lines: say('Ha! Read you like a postcard.', "Again. I'll pretend I'm looking at the sea.") },
   },
   {
-    id: 'letter', who: 'colm', title: 'A letter for the top of the hill', todo: { kind: 'visit', place: 'summit' },
+    id: 'letter', who: 'colm', title: 'Take a letter to the top of the hill', todo: { kind: 'visit', place: 'summit' },
     ask: say('I have one here I can\u2019t deliver. Glasgow postmark. It says: The Top of the Hill, Inishfan.', 'There is nobody at the top of the hill. I have checked. I checked it for a week.', 'Would you bring it up, and see what it wants?'),
     nudge: say('The top. The very top. I would go myself, only I have the bad foot, and I would read it.'),
     done: say('I read it out. It seemed to be what it was for.'),
@@ -100,14 +100,14 @@ export const favours: readonly Favour[] = [
     smile: say('I had said it quietly the first time.', 'Then I thought of the roof, and I said it again.'),
   },
   {
-    id: 'eagle', who: 'ingrid', title: 'A picture for Ingrid', todo: { kind: 'photo', of: 'eagle' },
+    id: 'eagle', who: 'ingrid', title: 'Photograph an eagle for Ingrid', todo: { kind: 'photo', of: 'eagle' },
     ask: say('There are no sea eagles left in Ireland. I know this. I am the one who writes the list.', 'I have seen it nine times. Nobody believes me. Each time I was holding a sandwich.', 'You have a camera. Please.'),
     nudge: say('Look up. It is like a door that has left its house.'),
     thanks: say('It is blurred, and there is a thumb in it.', 'It is exactly how they look. Thank you. I am very moved. I will send it to Dublin, and they will say it is a door.'),
     smile: say('She did not write it on the list.', 'She wrote it on the inside of the cover, where the important things go.'),
   },
   {
-    id: 'chowder', who: 'delia', title: "Something for Delia's pot", todo: { kind: 'fish' },
+    id: 'chowder', who: 'delia', title: "Catch something for Delia's pot", todo: { kind: 'fish' },
     ask: say("I've onions, I've potatoes, I've cream. I've a pot the size of a font.", "What I haven't got is a fish. I don't mind which. I'm not proud."),
     nudge: say('Any fish. If it looks surprised, it will do.'),
     thanks: say('Oh, look at him. He was somebody.', "Dinner's at six. Bring a chair. Bring whoever is standing near you."),

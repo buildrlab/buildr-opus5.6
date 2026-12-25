@@ -76,7 +76,7 @@ export class Folk {
 
   /** What she has been asked and not yet done, for the menu. */
   get asked(): string[] {
-    return this.possible.filter((f) => ['asked', 'done'].includes(this.kept.steps[f.id])).map((f) => (this.kept.steps[f.id] === 'done' ? `Tell ${called(f.who)}` : f.title));
+    return this.possible.filter((f) => ['asked', 'done'].includes(this.kept.steps[f.id])).map((f) => (this.kept.steps[f.id] === 'done' ? `Go back and tell ${called(f.who)}` : (f.title.includes(called(f.who)) ? f.title : `${f.title}, for ${called(f.who)}`)));
   }
 
   /** Not every island has a wreck or an old bench. */

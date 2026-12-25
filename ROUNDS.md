@@ -331,3 +331,10 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 325 | In a boat, a phone still showed buttons for jumping and shielding the lantern, which did nothing. | Only the ones that work are there. |
 | 326 | On phones, the heather by the path was plain pink cones, and chimney smoke came out in white balls. | Sprigs with bells near her, low clumps farther off, one soft plume of smoke, and ropes that lie on the thatch. |
 | 327 | The rock on the path up Slieve League was a blurred sheet. | Worn grey rock with lichen, cracks and moss. |
+| 328 | On a sideways phone, a long letter ran off the bottom with its "Put it back" button out of sight. | Wider paper, and the button always in view. |
+| 329 | Upright, the camera's frame lines ran across its own buttons. | The frame sits clear of them, both ways up. |
+| 330 | The menu showed "A race for Bosun" with nothing to say what it was. | It says "Promised", what she has to do and for whom, and each favour is worded as a task. |
+| 331 | On the mainland the menu offered the chart, then refused to open it. | The button is only there on the island. |
+| 332 | On an upright phone, short messages landed on top of the goal. | They come below it. |
+| 333 | The only way out of the animal album was a button at the very end of all 21 pages. | It stays in view. |
+| 334 | In "Change her colours", the button to finish was far below the screen, on every size, and locked colours were hard to reach. | The list scrolls by itself, with the button always there. |

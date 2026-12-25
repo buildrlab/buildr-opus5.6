@@ -47,7 +47,8 @@ export interface MenuActions {
   dress?: () => void;
   unstick(): void;
   photo(): void;
-  chart(): void;
+  /** Not while she is off the chart. */
+  chart?(): void;
   album(): void;
   /** Where she is in the week: the day, what comes next, and a way straight to it. */
   week: { day: string; task: string; go: (() => void) | null } | null;
@@ -567,9 +568,9 @@ export class Ui {
       <div class="menu" role="dialog" aria-label="Paused">
         <h2>Paused</h2>
         ${m.week && !m.game ? `<p class="now"><b>${escape(m.week.day)}</b> ${escape(m.week.task)}${m.week.go ? ' <button class="small" data-a="there">Skip the walk</button>' : ''}</p>` : ''}
-        <div class="row"><button class="main" data-a="resume">Back to ${m.game?.label ?? 'the island'}</button>${m.game ? `${m.game.again ? '<button data-a="again">Start it over</button>' : ''}<button data-a="leave">Leave it</button>` : '<button data-a="chart">Unroll the chart</button>'}<button data-a="photo">Take a photograph</button><button data-a="album">Open the album</button>${m.dress ? '<button data-a="dress">Change her colours</button>' : ''}${m.game ? '' : '<button data-a="unstick">I\'m stuck, back to the path</button>'}</div>
+        <div class="row"><button class="main" data-a="resume">Back to ${m.game?.label ?? 'the island'}</button>${m.game ? `${m.game.again ? '<button data-a="again">Start it over</button>' : ''}<button data-a="leave">Leave it</button>` : m.chart ? '<button data-a="chart">Unroll the chart</button>' : ''}<button data-a="photo">Take a photograph</button><button data-a="album">Open the album</button>${m.dress ? '<button data-a="dress">Change her colours</button>' : ''}${m.game ? '' : '<button data-a="unstick">I\'m stuck, back to the path</button>'}</div>
         ${m.outings.length ? `<div class="row doors"><span>Or go off to</span>${m.outings.map((d) => `<button class="small" data-a="${d.id}">${d.label}</button>`).join('')}</div>` : ''}
-        <section class="sofar" aria-label="The island so far"><p><b>${m.share}%</b> of the island</p><ul>${m.sofar.map((l) => `<li${l.have >= l.of ? ' class="full"' : ''} title="${l.hint}"><span>${l.what}</span><b>${l.have}/${l.of}</b><i style="--k:${Math.min(1, l.have / l.of)}"></i></li>`).join('')}</ul>${m.asked.length ? `<p class="asked">${m.asked.map(escape).join('<br>')}</p>` : ''}</section>
+        <section class="sofar" aria-label="The island so far"><p><b>${m.share}%</b> of the island</p><ul>${m.sofar.map((l) => `<li${l.have >= l.of ? ' class="full"' : ''} title="${l.hint}"><span>${l.what}</span><b>${l.have}/${l.of}</b><i style="--k:${Math.min(1, l.have / l.of)}"></i></li>`).join('')}</ul>${m.asked.length ? `<p class="asked"><b>Promised</b> ${m.asked.map(escape).join('. ')}</p>` : ''}</section>
         <div class="cols">
           <section class="grid">
             ${slider('music', 'Music', 0, 1)}${slider('effects', 'Sea, wind and dog', 0, 1)}${slider('sensitivity', 'Look speed', 0.3, 2.5)}
@@ -611,7 +612,7 @@ export class Ui {
       if (m.game.again) on('again', m.game.again);
       on('leave', () => m.game!.leave());
     } else {
-      on('chart', () => m.chart());
+      if (m.chart) on('chart', m.chart);
       on('unstick', () => m.unstick());
     }
     on('photo', () => m.photo());
