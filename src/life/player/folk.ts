@@ -225,7 +225,7 @@ export class FolkPattern {
     g.setAttribute('aStuff', new THREE.BufferAttribute(stuff, 2));
     if (look.wear) {
       const t = new Tailor(g, this.tags, this.fine, (k) => this.names.id(k));
-      if (open) opening(look.body)(t);
+      if (open) opening(look.body, look.knit ? 'knit' : 'plain')(t);
       for (const put of look.wear) put(t);
       t.under();
       if (t.parts.length) {
@@ -342,7 +342,10 @@ const WORN: Stuff = {
     float knit = clamp(vKnit, 0.0, 1.0) * (1.0 - cOver);
     float side = abs(p.x) > 0.19 ? p.z : p.x;
     float h = 0.0003 * cNoise(p * 150.0);
-    if (cloth > 0.01) h += cloth * ((vKnit < -3.5 ? oilFolds(p) : bodyFolds(p) * mix(1.0, 0.75, knit)) + knit * (0.0011 * abs(sin(side * 310.0)) * (0.6 + 0.4 * sin(p.y * 620.0)) + 0.0007 * cNoise(p * 240.0)));
+    float jersey = step(0.1, vKnit) * step(vKnit, 0.4);
+    if (cloth > 0.01) h += cloth * (vKnit < -3.5 && vKnit > -4.5 ? oilFolds(p) : bodyFolds(p) * (1.0 + 0.35 * jersey));
+    if (jersey > 0.5) h += cloth * 0.0008 * stitch(threads(p)) * (1.0 - smoothstep(0.0006, 0.0017, cPx));
+    else h += cloth * knit * (0.0011 * abs(sin(side * 310.0)) * (0.6 + 0.4 * sin(p.y * 620.0)) + 0.0007 * cNoise(p * 240.0));
     if (vStuff.y > 0.01) h += vStuff.y * 0.0022 * cRidge(p * vec3(14.0, 34.0, 14.0)) * smoothstep(0.02, 0.08, p.y);
     return h;`,
   look: `
@@ -350,8 +353,11 @@ const WORN: Stuff = {
     float worn = cNoise(p * 9.0) * 0.6 + cNoise(p * 31.0) * 0.4;
     // White linen shows every shade, so on it the wear and the hollows are kept light, or they pass for stains.
     float pale = smoothstep(0.42, 0.72, min(diffuseColor.r, diffuseColor.b));
-    diffuseColor.rgb *= mix(0.86 + 0.28 * worn, 1.0, max(bare, 0.85 * pale));
-    cShade = mix(cShade, 1.0, 0.65 * pale);
+    bool oil = vKnit < -3.5 && vKnit > -4.5;
+    diffuseColor.rgb *= oil ? 0.93 + 0.14 * worn : hide > 0.5 ? 0.86 + 0.28 * worn : mix(0.93 + 0.06 * worn, 1.0, max(bare, pale));
+    // The folds are there for the light to find. Only the foot of one is a little darker.
+    if (hide < 0.5 && !oil) cShade = mix(0.93, 1.0, smoothstep(0.0, 0.0018, cH));
+    cFuzz = (1.0 - bare) * (1.0 - hide) * (oil ? 0.0 : 1.0);
     // Knees, elbows and the seat go pale before the rest does.
     float rub = (1.0 - bare) * (1.0 - hide) * (cBell(p.y - 0.48, 0.05) * step(0.02, p.z) * step(p.y, 0.8) + 0.6 * cBell(length(vec2(abs(p.x) - 0.29, p.y - 1.12)), 0.05)) * smoothstep(0.3, 0.7, worn);
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.35 + 0.012, rub);
@@ -359,8 +365,28 @@ const WORN: Stuff = {
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.066, 0.045), mud * 0.55);
     cShade = mix(cShade, 1.0, bare);
     cRough = mix(mix(0.92, 0.46 + 0.4 * mud, hide), 0.56, bare);
-    if (vKnit < -1.5) {
-      float across = side2(p);
+    if (bare < 0.5 && hide < 0.5 && !oil && (vKnit > -1.5 && vKnit < 0.4 || vKnit < -4.5)) {
+      vec2 run = threads(p);
+      if (vKnit > 0.1) {
+        // Knitted plain: every stitch a small V, the columns standing out from the rows.
+        float loop = stitch(run);
+        diffuseColor.rgb *= mix(0.96, 0.8 + 0.34 * loop, 1.0 - smoothstep(0.0005, 0.0017, cPx));
+        cRough = 0.98;
+      } else if (vKnit < -4.5) {
+        // Serge: a fine slanting rib, and wool that never takes the dye quite evenly.
+        float rib = 0.5 + 0.5 * sin((run.x + run.y) * 2100.0);
+        diffuseColor.rgb *= 1.0 + 0.3 * (rib - 0.5) * (1.0 - smoothstep(0.0006, 0.0015, cPx));
+        diffuseColor.rgb *= 0.88 + 0.24 * cNoise(p * 620.0);
+        cRough = 1.0;
+      } else {
+        // Linen and cotton: some threads are thicker than others, both ways.
+        float warp = cNoise(vec3(run.x * 1000.0, run.y * 45.0, 1.0)), weft = cNoise(vec3(run.x * 45.0, run.y * 1000.0, 5.0));
+        diffuseColor.rgb *= 1.0 + 0.26 * (warp + weft - 1.0) * (1.0 - smoothstep(0.0012, 0.003, cPx));
+        cRough = 0.95;
+      }
+    }
+    if (vKnit < -1.5 && vKnit > -4.5) {
+      float across = threads(p).x;
       if (vKnit > -2.5) {
         // Tweed: a herringbone, and flecks of every colour the sheep went through.
         float col = across / 0.011;
@@ -375,6 +401,9 @@ const WORN: Stuff = {
       } else if (vKnit > -3.5) {
         float twill = 0.5 + 0.5 * sin((across + p.y) * 2600.0);
         diffuseColor.rgb *= 0.92 + 0.16 * twill * (1.0 - smoothstep(0.0006, 0.0014, cPx));
+        // Washed often: the threads that run down have gone pale unevenly.
+        float faded = cNoise(vec3(across * 900.0, p.y * 38.0, 3.0));
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.35 + 0.016, 0.6 * faded * (1.0 - smoothstep(0.0012, 0.003, cPx)) + 0.2 * worn);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.5 + 0.02, 0.35 * smoothstep(0.4, 0.8, worn) * smoothstep(0.35, 0.8, cH / 0.004));
         cRough = 0.9;
       } else {
@@ -437,7 +466,9 @@ export function folkMaterial(vest?: number, over?: FolkLook['over'], plain = tru
     s.fragmentShader = steady(s.fragmentShader)
       .replace(
         '#include <common>',
-        '#include <common>\nvarying float vKnit; varying vec2 vStuff; varying vec3 vCut; uniform vec3 uCoat, uMain, uTrim; uniform float uDyed; float cOver = 0.0;\nfloat side2(vec3 q) { return abs(q.x) > 0.19 ? q.z : q.x + sign(q.x) * max(0.0, abs(q.z) < 0.05 ? 0.05 - abs(q.z) : 0.0); }',
+        '#include <common>\nvarying float vKnit; varying vec2 vStuff; varying vec3 vCut; uniform vec3 uCoat, uMain, uTrim; uniform float uDyed; float cOver = 0.0, cFuzz = 0.0;\n' +
+          '/** One stitch of plain knitting, 0..1, with v round and along in metres. */\n' +
+          'float stitch(vec2 v) { float c = abs(fract(v.x / 0.0044) - 0.5); return (0.5 + 0.5 * cos(6.2832 * (v.y / 0.0036 - c * 1.3))) * smoothstep(0.5, 0.36, c) * smoothstep(0.0, 0.07, c); }',
       )
       .replace(
         '#include <alphamap_fragment>',
@@ -451,7 +482,7 @@ export function folkMaterial(vest?: number, over?: FolkLook['over'], plain = tru
           float moss = 0.5 + 0.5 * sin(side * 620.0) * sin(vCut.y * 620.0);
           float rib = 0.5 + 0.5 * sin(side * 420.0);
           float wool = vCut.y < 0.99 ? rib : mix(moss * 0.55, 0.35 + cable, smoothstep(0.019, 0.015, u) * smoothstep(0.6, 0.9, vKnit));
-          diffuseColor.rgb *= mix(1.0, 0.66 + 0.46 * wool, max(vKnit, 0.0) * fine);
+          diffuseColor.rgb *= mix(1.0, 0.66 + 0.46 * wool, step(0.4, vKnit) * vKnit * fine);
         }
         if (vKnit > -0.5) { ${worn.replace('smoothstep(-w, w, d));', 'smoothstep(-w, w, d));\ncOver = smoothstep(-w, w, d);')} }
         #include <alphamap_fragment>`,
@@ -460,7 +491,10 @@ export function folkMaterial(vest?: number, over?: FolkLook['over'], plain = tru
     fabric(s, hers ? { ...WORN, body: 'keeper' } : WORN);
     s.fragmentShader = s.fragmentShader.replace(
       '#include <lights_fragment_end>',
-      `#include <lights_fragment_end>\nif (vStuff.x > 0.5) {${FLESH}\n}`,
+      `#include <lights_fragment_end>\nif (vStuff.x > 0.5) {${FLESH}\n}
+      // Wool and linen have no shine to speak of, only a nap that catches the light round the edge.
+      reflectedLight.directSpecular *= 1.0 - 0.7 * cFuzz; reflectedLight.indirectSpecular *= 1.0 - 0.7 * cFuzz;
+      reflectedLight.indirectDiffuse *= 1.0 + 0.5 * cFuzz * pow(1.0 - clamp(dot(geometryNormal, geometryViewDir), 0.0, 1.0), 3.0);`,
     );
   };
   return m;

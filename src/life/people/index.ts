@@ -1206,9 +1206,7 @@ function wave(p: Islander, st: GameState, on = -1): void {
   R.pole.set(0.7, -0.9, -0.1);
   // No two fingers alike: the little one curls most, and they give as the hand changes direction.
   for (let i = 0; i < 4; i++)
-    R.open[i] = clamp(
-      [0.86, 0.95, 0.8, 0.56][i] + 0.14 * wild + 0.12 * Math.sin(beat * rate - 1.7 - 0.35 * i) - 0.12 * pick(p.n, 50 + i),
-    );
+    R.open[i] = clamp([0.86, 0.95, 0.8, 0.56][i] + 0.14 * wild + 0.12 * Math.sin(beat * rate - 1.7 - 0.35 * i) - 0.12 * pick(p.n, 50 + i));
   b.want.nod = 0.1 * Math.sin(beat * 5);
   b.busyHands = 1;
   b.quick = 14;

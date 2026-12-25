@@ -396,7 +396,7 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
 
   if (style === 'short' || style === 'mop') {
     const mop = style === 'mop' ? 1 : 0;
-    const N = Math.round((mop ? 1000 : 1250) * many);
+    const N = Math.round((mop ? 1800 : 1250) * many);
     // From everywhere on the head at once, out of a whorl behind the crown.
     const whorl = dir(PI - 0.35, 1.05);
     for (let i = 0; i < N; i++) {
@@ -416,8 +416,8 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
       const across = new THREE.Vector3(Math.cos(lon), 0, -Math.sin(lon));
       flow.addScaledVector(across, front * (mop ? 0.5 : 1.5));
       flow.addScaledVector(across, Math.sign(lon) * 0.35 * smooth(0.9, 1.3, a) * smooth(0.5, 0.1, lat));
-      flow.addScaledVector(across, (r(1) - 0.5) * (0.35 + 0.5 * mop)).normalize();
-      const long = (0.28 + 0.2 * r(2)) * (1 + 0.4 * mop) * (0.55 + 0.45 * smooth(-0.3, 0.6, lat)) * Math.min(1.25, 0.75 + look.long * 1.8);
+      flow.addScaledVector(across, (r(1) - 0.5) * (0.35 + 0.3 * mop)).normalize();
+      const long = (0.28 + 0.2 * r(2)) * (1 + 0.6 * mop) * (0.55 + 0.45 * smooth(-0.3, 0.6, lat)) * Math.min(1.25, 0.75 + look.long * 1.8);
       const to = from.clone().multiplyScalar(Math.cos(long)).addScaledVector(flow, Math.sin(long)).normalize();
       // It stops a finger's breadth past the line, no more; a boy's falls over his forehead.
       const tl = Math.atan2(to.x, to.z);
@@ -431,10 +431,10 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
       put(from, end, {
         close: 0.85 - 0.5 * mop,
         lift: 0.001,
-        full: look.capped ? 0.004 : (0.004 + 0.0055 * r(5)) * (1 + 0.9 * mop) * (0.55 + 0.45 * smooth(-0.2, 0.5, lat)),
-        width: (mop ? lerp(0.0055, 0.0105, r(3)) : lerp(0.0035, 0.0075, r(3))) * wide,
-        shade: 0.4 + 0.2 * r(9),
-        pale: 0.12 + 0.2 * mop,
+        full: look.capped ? 0.004 : (0.004 + 0.0055 * r(5)) * (1 + 0.7 * mop) * (0.55 + 0.45 * smooth(-0.2, 0.5, lat)),
+        width: (mop ? lerp(0.0026, 0.0062, r(3) ** 1.5) : lerp(0.0035, 0.0075, r(3))) * wide,
+        shade: 0.4 + (0.2 + 0.08 * mop) * r(9),
+        pale: 0.12 + 0.05 * mop,
         seed: r(12),
       });
     }

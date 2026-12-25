@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { clamp, lerp, smooth } from '../rig';
 
 /** What a piece is made of, as the cloth shader knows it. */
-export const CLOTH = { cable: 1, knit: 0.5, plain: 0, tweed: -2, twill: -3, oilskin: -4 } as const;
+export const CLOTH = { cable: 1, knit: 0.5, jersey: 0.25, plain: 0, tweed: -2, twill: -3, oilskin: -4, serge: -5 } as const;
 export type ClothKind = keyof typeof CLOTH;
 export type Tag = 'body' | 'sleeve' | 'collar' | 'skin' | 'scalp' | 'leg' | 'sock' | 'boot';
 
@@ -143,13 +143,20 @@ export class Tailor {
       const most = Math.max(a.d, b.d, c.d);
       if (o.hides && least > 0.024) this.gone[t / 3] = 1;
       if (most < -0.02) continue;
-      if (this.fine && least < 0.02) {
-        const [p, q, r] = [mix(a, b, 0.5, ''), mix(b, c, 0.5, ''), mix(c, a, 0.5, '')];
-        emit(a, p, r);
-        emit(p, b, q);
-        emit(r, q, c);
-        emit(p, q, r);
-      } else emit(a, b, c);
+      // Edges are halved near where it is cut. Whether one is goes by its own two ends, so the faces on both sides of it agree and no light gets through.
+      const half = (p: Corner, q: Corner) => (this.fine && Math.min(p.d, q.d) < 0.02 ? mix(p, q, 0.5, '') : null);
+      const [p, q, r] = [half(a, b), half(b, c), half(c, a)];
+      const ring = [a, p, b, q, c, r].filter((x) => x !== null);
+      if (ring.length === 6) {
+        emit(a, p!, r!);
+        emit(p!, b, q!);
+        emit(r!, q!, c);
+        emit(p!, q!, r!);
+      } else {
+        // From a middle that is not in line with any two of the others.
+        const from = Math.max(0, ring.length === 4 ? ring.indexOf((p ?? q ?? r)!) : ring.indexOf((!p ? q : !q ? r : p)!));
+        for (let k = 1; k + 1 < ring.length; k++) emit(ring[from], ring[(from + k) % ring.length], ring[(from + k + 1) % ring.length]);
+      }
     }
     this.push(out);
   }
@@ -232,7 +239,7 @@ export class Tailor {
 
   /**
    * A collar that stands and falls. `open` is half the gap at the throat, as an angle; `tall` how high it stands;
-   * `fall` how deep it turns over, and `point` how much deeper in front.
+   * `fall` how deep it turns over, and `point` how much deeper it is at the two points in front.
    */
   collar(o: {
     colour: number;
@@ -255,13 +262,16 @@ export class Tailor {
     const turnOver = fall > 0;
     const M = turnOver ? 12 : 9;
     for (let i = 0; i <= N; i++) {
-      const u = i / N;
+      // Closer together towards the ends, where the points are.
+      const u = turnOver ? i / N - 0.11 * Math.sin((i / N) * Math.PI * 2) : i / N;
       const a = lerp(o.open, Math.PI * 2 - o.open, u);
+      /** 1 at the front edge, straight down to 0 well round the side: it makes a corner, not a curve. */
+      const tip = clamp(1 - Math.min(u, 1 - u) / 0.2);
       const ahead = Math.max(0, Math.cos(a));
       const near = smooth(0.32, 0, Math.min(u, 1 - u));
       const base = 1.452 - 0.034 * (0.5 + 0.5 * Math.cos(a)) - 0.012 * ahead - low * (0.5 + 0.5 * Math.cos(a));
-      const h = tall * (1 - 0.25 * near);
-      const drop = fall + point * near;
+      const h = tall * (1 - (turnOver ? 0.6 * tip : 0.25 * near));
+      const drop = fall + point * tip;
       const spread = out + 0.004 * near;
       const row: [number, number][] = turnOver
         ? [
@@ -291,10 +301,19 @@ export class Tailor {
             [0.014, 0],
             [0.014, -0.006],
           ];
-      for (const [r, y] of row) {
+      for (const [k, [r, y]] of row.entries()) {
         const w = round + r;
+        // The front edge slants away from the throat on its way down to the point.
+        const deep = turnOver && k > 3 ? clamp((h - y) / drop) : 0;
+        const b = a + (u < 0.5 ? 1 : -1) * 0.17 * tip * deep;
         // It lies on the slope of the shoulder, so further out is lower at the sides.
-        const p = new THREE.Vector3(Math.sin(a) * w * 0.98, base + y, Math.cos(a) * w * 1.04 - 0.008 + 0.006 * ahead);
+        const p = new THREE.Vector3(Math.sin(b) * w * 0.98, base + y, Math.cos(b) * w * 1.04 - 0.008 + 0.006 * ahead);
+        // The points lie on whatever is under them.
+        const under = deep > 0.25 && Math.cos(b) > 0.3 ? this.on(p.x, p.y) : null;
+        if (under) {
+          const rest = under.p.z + out * 0.55 + (k < 8 ? thick : 0);
+          p.z = lerp(p.z, clamp(p.z, rest, rest + 0.004), smooth(0.25, 0.6, deep) * smooth(0.3, 0.6, Math.cos(b)));
+        }
         s.corner(
           p,
           new THREE.Vector3(0, 1, 0),
@@ -302,6 +321,8 @@ export class Tailor {
             [chest, 1 - 0.35 * clamp(y / 0.05)],
             [neck, 0.35 * clamp(y / 0.05)],
           ]),
+          // Inside the fold it is always shade.
+          turnOver && k > 7 ? 0.62 : 1,
         );
       }
       if (i)
@@ -311,16 +332,28 @@ export class Tailor {
           s.index.push(p, p + 1, q, p + 1, q + 1, q);
         }
     }
-    // The ends.
-    for (const [i, turn] of [
-      [0, 1],
-      [N, 0],
-    ])
-      for (let k = 1; k < M - 1; k++) {
-        const f = i * (M + 1);
-        if (turn) s.index.push(f, f + k + 1, f + k);
-        else s.index.push(f, f + k, f + k + 1);
+    // The ends: the edge of a folded cloth, not a block.
+    if (turnOver)
+      for (const i of [0, N]) {
+        const from = i * (M + 1);
+        const copy = Array.from({ length: M + 1 }, (_, k) => s.again(from + k));
+        const inner = [12, 12, 11, 11, 11, 10, 9, 8];
+        for (let k = 0; k < 7; k++) {
+          const [a, b, c, d] = [copy[k], copy[k + 1], copy[inner[k + 1]], copy[inner[k]]];
+          if (i) s.index.push(a, b, c, a, c, d);
+          else s.index.push(a, c, b, a, d, c);
+        }
       }
+    else
+      for (const [i, turn] of [
+        [0, 1],
+        [N, 0],
+      ])
+        for (let k = 1; k < M - 1; k++) {
+          const f = i * (M + 1);
+          if (turn) s.index.push(f, f + k + 1, f + k);
+          else s.index.push(f, f + k, f + k + 1);
+        }
     const g = s.geometry();
     g.computeVertexNormals();
     this.dyed.push({ colour: o.colour, part: this.parts.length });
@@ -356,6 +389,16 @@ class Skin {
       this.si.push(top[k]?.[0] ?? 0);
       this.sw.push((top[k]?.[1] ?? 0) / sum);
     }
+    return this.position.length / 3 - 1;
+  }
+  /** The same corner once more, for an edge that is sharp. */
+  again(i: number): number {
+    const copy = (list: number[], n: number) => list.push(...list.slice(i * n, i * n + n));
+    copy(this.position, 3);
+    copy(this.normal, 3);
+    copy(this.color, 3);
+    copy(this.si, 4);
+    copy(this.sw, 4);
     return this.position.length / 3 - 1;
   }
   private outer(c: Corner, off: (c: Corner) => number): number {
@@ -494,6 +537,21 @@ export const coat =
       );
   };
 
+/** A plain jumper, with ribbing at the wrists and the hem. */
+export const jersey =
+  (colour: number, rib: number, to = 0.9): Garment =>
+  (t) => {
+    const where = (x: number, y: number, z: number, tag: Tag) => {
+      if (!tops(tag)) return isArm(x, y) && tag === 'skin' ? y - 0.922 : -1;
+      return isArm(x, y) && Math.abs(x) > 0.24 ? y - 0.922 : Math.min(y - to, nape(x, y, z, 0.07));
+    };
+    const cuff = (x: number, y: number) => (isArm(x, y) && Math.abs(x) > 0.24 ? 0.966 - y : to + 0.045 - y);
+    // The ribbing draws it in, so the wool above hangs over a little.
+    const out = (x: number, y: number) => 0.005 + 0.006 * smooth(0.0, -0.03, cuff(x, y)) * smooth(-0.14, -0.03, cuff(x, y));
+    t.wrap({ where, out, colour, kind: 'jersey', hides: true });
+    t.wrap({ where: (x, y, z, tag) => Math.min(where(x, y, z, tag), cuff(x, y)), out: 0.0095, colour: rib, kind: 'knit' });
+  };
+
 /** Trousers that hang from the knee and break over the boot. */
 export const trousers =
   (colour: number, kind: ClothKind = 'twill', to = 0.075): Garment =>
@@ -530,7 +588,7 @@ export const wellingtons =
 export const neckline = (z: number) => 1.437 - 0.3 * z;
 /** The top of a shirt, so that cloth ends in a line. */
 export const opening =
-  (colour: number): Garment =>
+  (colour: number, kind: ClothKind = 'plain'): Garment =>
   (t) =>
     t.wrap({
       where: (x, y, z, tag) =>
@@ -538,7 +596,7 @@ export const opening =
       // It goes into the cloth at its other edges, so that nobody sees them.
       out: (x, y) => lerp(-0.004, 0.0026, Math.min(smooth(1.37, 1.4, y), smooth(0.122, 0.095, Math.abs(x)))),
       colour,
-      kind: 'plain',
+      kind,
     });
 /** Bib, braces and all. */
 export const dungarees =
@@ -582,6 +640,25 @@ export const panel =
       colour,
       kind,
     });
+/** The top of an apron: a bib, a tape from each corner up round the neck, and a band at the waist. */
+export const bib =
+  (colour: number, top: number, off: number): Garment =>
+  (t) =>
+    t.wrap({
+      where: (x, y, z, tag) => {
+        if (tag !== 'body' && tag !== 'leg' && tag !== 'collar') return -1;
+        const ax = Math.abs(x);
+        const waist = Math.min(1.045 - y, y - 1.0);
+        if (z < 0) return waist;
+        const chest = Math.min(0.112 - Math.max(0, y - 1.1) * 0.12 - ax, top - y, y - 1.0);
+        const tape = y > top - 0.02 ? Math.min(0.0075 - Math.abs(ax - lerp(0.085, 0.068, smooth(top, 1.42, y))), y - top + 0.02) : -1;
+        return Math.max(waist, chest, tape);
+      },
+      // The tape goes in under the collar.
+      out: (_x, y) => lerp(off, 0.005, smooth(1.368, 1.392, y)),
+      colour,
+      kind: 'plain',
+    });
 /** An apron that wraps round and crosses in front, with no sleeves: one side lies over the other, and tape is sewn along every edge. */
 export const crossover =
   (colour: number, tape: number, off: number): Garment =>
@@ -623,11 +700,18 @@ export const tie =
     panel(colour, 1.4, to, (y) => 0.0125 + (1.4 - y) * 0.055, 0.0075)(t);
     const at = t.on(0, 1.402);
     if (!at) return;
-    const g = new THREE.SphereGeometry(1, 16, 12).scale(0.0155, 0.017, 0.0085);
+    // A wedge, wide at the top and pulled a little to one side, with the last turn lying across it.
+    const g = new THREE.BoxGeometry(2, 2, 2, 8, 8, 3);
     const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) * (1 + p.getY(i) * 22));
+    for (let i = 0; i < p.count; i++) {
+      const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+      const half = lerp(0.0105, 0.0175, smooth(-1, 1, y)) * (1 - 0.1 * z * z);
+      const swell = 0.0075 * Math.sqrt(1 - 0.72 * x * x) * (1 - 0.35 * y ** 4);
+      const turn = 0.0012 * smooth(-0.1, 0.1, y + 0.45 * x + 0.35);
+      p.setXYZ(i, x * half + 0.0012 * y, 0.0165 * y - 0.0025 * x * x * (y > 0 ? -1 : 1), z > 0 ? z * swell + turn : z * 0.004);
+    }
     g.computeVertexNormals();
-    t.sew(g, at, 0.011, colour);
+    t.sew(g, at, 0.009, colour);
   };
 /** An open shirt collar, as everybody wore under wool. */
 export const shirt = (colour: number, open = 0.32, over = 0): Garment =>

@@ -27,32 +27,67 @@ float cRidge(vec3 p) {
 }
 float cBell(float x, float w) { x /= w; return exp(-x * x); }`;
 
-/** Where sleeves, coat and trousers crease, on the bones that the keeper and everybody else share. Metres. */
+/**
+ * Where sleeves, jumpers and trousers fold, on the bones that the keeper and everybody else share. Metres.
+ * Cloth is flat between its folds, and each fold starts from what pulls it: the armpit, the inside of the elbow, a waistband, a boot.
+ */
 const BODY = /* glsl */ `
 uniform vec4 uBend;
-float bodyFolds(vec3 p) {
+/** One long soft ridge wherever the noise crosses its middle; flat everywhere else. */
+float cFold(float n) { float k = 1.0 - min(1.0, abs(2.0 * n - 1.0) * 1.5); return k * k * (1.6 - 0.6 * k); }
+/** Down the arm from the shoulder, out from its middle, and whether this is arm at all. */
+vec3 armAt(vec3 p) {
   float ax = abs(p.x);
-  vec2 bend = p.x > 0.0 ? uBend.xz : uBend.yw;
   float s = (ax - 0.172) * 0.42 + (1.352 - p.y) * 0.907;
-  float q = (ax - 0.172) * 0.907 - (1.352 - p.y) * 0.42;
-  float arm = smoothstep(0.03, 0.08, s) * smoothstep(0.17, 0.205, ax);
+  return vec3(s, (ax - 0.172) * 0.907 - (1.352 - p.y) * 0.42, smoothstep(0.03, 0.08, s) * smoothstep(0.17, 0.205, ax));
+}
+/** Round the limb or the trunk, and along it, in metres: the way the threads of a garment run. */
+vec2 threads(vec3 p) {
+  vec3 arm = armAt(p);
+  if (arm.z > 0.5) return vec2(atan(p.z + 0.01, arm.y) * 0.046, arm.x);
+  if (p.y < 0.84 && abs(vKnit + 1.0) > 0.4) return vec2(atan(p.z, abs(p.x) - 0.095) * 0.075, p.y);
+  return vec2(atan(p.x, p.z * 1.35 + 0.008) * 0.15, p.y);
+}
+float bodyFolds(vec3 p) {
+  float ax = abs(p.x), way = p.x > 0.0 ? 3.0 : 11.0;
+  vec2 bend = p.x > 0.0 ? uBend.xz : uBend.yw;
+  vec3 at = armAt(p);
+  float s = at.x, q = at.y, arm = at.z;
   float leg = smoothstep(0.86, 0.8, p.y);
-  float slack = cNoise(p * vec3(17.0, 13.0, 17.0));
   float h = 0.0;
   if (arm > 0.01) {
-    float at = 0.0015 + (0.0024 + 0.006 * bend.x) * cBell(s - 0.262, 0.065) * (0.55 + 0.45 * smoothstep(-0.05, 0.03, p.z)) + 0.0032 * cBell(s - 0.44, 0.075);
-    h += arm * at * cRidge(vec3(s * 34.0 + 3.0 * slack, q * 11.0, p.z * 11.0));
+    float round = atan(p.z + 0.01, q);
+    // Twisted a little from the armpit down, bunched across the inside of the elbow, pushed up above the cuff.
+    float twist = 0.0022 * smoothstep(0.02, 0.09, s) * smoothstep(0.24, 0.14, s) * cFold(cNoise(vec3(q * 24.0 + p.z * 20.0 + s * 15.0, s * 7.0, way)));
+    float inside = smoothstep(-0.035, 0.03, p.z);
+    float elbow = (0.0024 + 0.0055 * bend.x) * cBell(s - 0.258, 0.06) * mix(0.3, 1.0, inside) * cFold(cNoise(vec3((s + 0.012 * abs(round - 1.2)) * 48.0, round * 1.0, way + 5.0)));
+    float cuff = 0.0030 * cBell(s - 0.425, 0.05) * cFold(cNoise(vec3((s + 0.006 * sin(round * 2.0 + way)) * 58.0, round * 0.9, way + 9.0)));
+    h += arm * (twist + elbow + cuff);
   }
   if (leg > 0.01) {
-    float at = 0.0016 + (0.0028 + 0.006 * bend.y) * cBell(p.y - 0.47, 0.07) + 0.0036 * smoothstep(0.47, 0.38, p.y) + 0.002 * smoothstep(0.72, 0.82, p.y);
-    h += leg * at * cRidge(vec3(p.x * 12.0, p.y * 30.0 + 3.0 * slack, p.z * 12.0));
+    float round = atan(p.z, ax - 0.095);
+    float fall = 0.0022 * smoothstep(0.52, 0.66, p.y) * cFold(cNoise(vec3(p.x * 30.0 + p.y * 7.0, p.y * 4.0, p.z * 14.0 + way)));
+    float back = 0.45 + 0.55 * smoothstep(0.02, -0.03, p.z);
+    float knee = (0.002 + 0.0055 * bend.y) * cBell(p.y - 0.47, 0.065) * back * cFold(cNoise(vec3((p.y + 0.01 * sin(round + way)) * 42.0, round * 1.1, way + 5.0)));
+    float over = 0.0042 * smoothstep(0.42, 0.33, p.y) * cFold(cNoise(vec3((p.y + 0.012 * sin(round * 1.5)) * 38.0, round * 0.8, way + 8.0)));
+    h += leg * (fall + knee + over);
   }
   float trunk = (1.0 - arm) * (1.0 - leg);
   if (trunk > 0.01) {
-    float at = 0.0012 + 0.0036 * smoothstep(1.2, 1.05, p.y) + 0.0026 * cBell(length(vec2(ax - 0.17, p.y - 1.27)), 0.09);
-    h += trunk * at * cRidge(vec3(p.x * 9.0, p.y * 26.0 + ax * 14.0 + 3.0 * slack, p.z * 9.0));
+    float front = p.z > 0.0 ? 0.0 : 20.0;
+    // From under the arm towards the breastbone, in rays.
+    vec2 from = vec2(ax - 0.178, p.y - 1.268);
+    float far = length(from), round = atan(from.y, -from.x);
+    float pull = 0.0040 * smoothstep(0.015, 0.05, far) * smoothstep(0.155, 0.06, far) * cFold(cNoise(vec3(round * 3.4, far * 5.0, way + front)));
+    // Slack settles above the waist, across and a little downhill to the middle.
+    float slack = 0.0034 * cBell(p.y - 1.055, 0.055) * cFold(cNoise(vec3(p.x * 6.0, (p.y + 0.22 * ax + 0.008 * sin(p.x * 30.0)) * 34.0, 31.0 + front)));
+    float hang = 0.0014 * smoothstep(1.26, 1.14, p.y) * smoothstep(1.02, 1.1, p.y) * cFold(cNoise(vec3(p.x * 19.0 + p.y * 3.0, p.y * 2.4, 47.0 + front)));
+    h += trunk * (pull + slack + hang);
   }
-  return h * 1.9 + 0.0016 * cRidge(p * 29.0 + slack);
+  // Sewn: a sleeve into its armhole, front to back under the arm.
+  h -= 0.0011 * cBell(s - 0.034, 0.0024) * step(0.155, ax) * step(1.2, p.y);
+  h -= 0.0009 * cBell(p.z + 0.006, 0.0022) * step(0.1, ax) * trunk * step(p.y, 1.26);
+  return h;
 }`;
 
 /** Waxed cotton is stiff: it hangs in a few long folds from wherever it is held up, each with a crisp edge, and hardly creases between them. */

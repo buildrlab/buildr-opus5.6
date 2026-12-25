@@ -98,7 +98,8 @@ const LOOK = /* glsl */ `
     float under = smoothstep(-0.06, 0.08, along) * smoothstep(1.02, 0.6, along) * exp(-pow((p.y - line - 0.0012) / (0.0031 - 0.0016 * along), 2.0));
     tone = mix(tone, uBrow, 0.42 * under);
     // Lines hold the dark.
-    cShade = mix(0.72, 1.0, smoothstep(-0.0011, 0.00005, cH));
+    tone *= mix(vec3(0.84, 0.66, 0.6), vec3(1.0), smoothstep(-0.0011, 0.00005, cH));
+    cShade = 1.0;
     vec2 nostril = (vec2(a, p.y) - uNose.xy) / vec2(0.0033, 0.0016);
     tone *= mix(vec3(1.0), mix(vec3(0.22, 0.09, 0.075), vec3(0.34, 0.17, 0.145), uNose.z), smoothstep(1.4 + 0.5 * uNose.z, 0.4 - 0.3 * uNose.z, length(nostril)));
     // Lips.

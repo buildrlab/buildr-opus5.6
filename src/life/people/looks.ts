@@ -297,7 +297,7 @@ export const LOOKS: Record<PersonId, FolkLook> = {
     knit: false,
     neck: 'none',
     wear: [
-      wear.shirt(0xd8d2c4, 0.3),
+      wear.shirt(0xd8d2c4, 0.3, 0.022),
       wear.coat({
         colour: 0x2b3850,
         kind: 'knit',
@@ -394,7 +394,7 @@ export const LOOKS: Record<PersonId, FolkLook> = {
     boots: 0x3a2a1e,
     knit: false,
     neck: 'none',
-    wear: [wear.trousers(0x33465a), wear.shirt(0xbfbcae, 0.34), wear.dungarees(0x33465a)],
+    wear: [wear.trousers(0x33465a), wear.shirt(0xbfbcae, 0.34, 0.006), wear.dungarees(0x33465a)],
   },
   tadhg: {
     scale: 0.77,
@@ -428,6 +428,7 @@ export const LOOKS: Record<PersonId, FolkLook> = {
     boots: 0x4a3020,
     knit: true,
     stitch: 0.5,
+    neck: 'none',
     wear: [
       wear.shirt(0xd5d2c6, 0.3, 0.011),
       wear.elbows(0x8a6a48),
@@ -470,7 +471,11 @@ export const LOOKS: Record<PersonId, FolkLook> = {
     boots: 0x17191d,
     gloves: 0xc9ccc8,
     knit: false,
-    wear: [wear.band(0xd8d5cb, 0.345, 0.375, 0.004, ['leg']), wear.band(0x2f3642, 0.1, 0.345, 0.003, ['leg', 'sock'])],
+    wear: [
+      wear.jersey(0xb8752c, 0x23262c),
+      wear.band(0xd8d5cb, 0.345, 0.375, 0.004, ['leg']),
+      wear.band(0x2f3642, 0.1, 0.345, 0.003, ['leg', 'sock']),
+    ],
   },
   colm: {
     scale: 1.05,
@@ -494,12 +499,12 @@ export const LOOKS: Record<PersonId, FolkLook> = {
     knit: false,
     neck: 'none',
     wear: [
-      wear.trousers(0x2a2f33, 'plain', 0.11),
+      wear.trousers(0x2a2f33, 'serge', 0.11),
       wear.shirt(0xc9d0d6, 0.2),
       wear.tie(0x23282b),
       wear.coat({
-        colour: 0x2c4a3e,
-        kind: 'plain',
+        colour: 0x2b3d36,
+        kind: 'serge',
         gap: [0.03, 0.001, 0.07],
         shut: 1.2,
         to: 0.81,
@@ -601,7 +606,20 @@ export const LOOKS: Record<PersonId, FolkLook> = {
     socks: 0x7a5a48,
     knit: false,
     neck: 'none',
-    wear: [wear.shirt(0xd9d2c4, 0.22), wear.panel(0xd8d0bd, 1.29, 1.02, (y) => 0.112 - Math.max(0, y - 1.1) * 0.12, 0.006)],
+    wear: [
+      wear.shirt(0xd9d2c4, 0.22, 0.011),
+      wear.coat({
+        colour: 0x54415a,
+        kind: 'jersey',
+        gap: [0.003, 0.002, 0.05],
+        shut: 1.31,
+        to: 0.93,
+        thick: 0.008,
+        bands: 0x4c3a52,
+        buttons: { colour: 0x2e2433, at: [1.3], across: 0 },
+      }),
+      wear.bib(0xd8d0bd, 1.27, 0.014),
+    ],
     hem: hem([
       { colour: 0x54415a, from: 1.0, to: 0.4, wide: [0.168, 0.25], round: Math.PI },
       { colour: 0xd8d0bd, from: 1.03, to: 0.48, wide: [0.172, 0.253], round: 1.15, trim: 0xa3564c },
