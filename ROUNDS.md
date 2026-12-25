@@ -436,3 +436,5 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 430 | In Tuesday's fog, on a phone held sideways, a hint covered the button for calling out to Packie. | The hint sits above it. |
 | 431 | On a phone, hiding from the guards sent the "Get down" button to the top of the screen as a giant yellow oval, away from your thumb. | It lights up where it is, so the same thumb gets her up again. |
 | 432 | "Goal!" at the pitch, and the green dots that count your goals, picked up the look of the sign that says where to go next. | They look as they were meant to. The lamp's low-oil warning and the sergeant's patience had the same kind of mix-up. |
+| 433 | The first path starts behind you, so a newcomer's first push went straight at the cliff edge. | Whenever there is somewhere new to go, the view comes gently round to face the way, unless you look elsewhere yourself. |
+| 434 | On a phone, the first lesson in walking covered the name of Slieve League. | The name moves down while a lesson is up. |

@@ -473,5 +473,7 @@ p.kit small { display: block; font-size: 14px; line-height: 1.2; opacity: 0.8; }
 #ui.big :is(.say, .hint, .prompt, .waypoint, .onward, .answers, .how-body) { zoom: 1.22; }
 #ui.big .waypoint { max-width: 40vw; }
 /* What is said during a game keeps clear of that game's own signs: under the two corner buttons on a phone upright, and above the loom's wool sideways. */
+/* The name of a place, and the lesson in walking, come at the same moment. */
+@media (max-width: 640px) and (orientation: portrait) { [data-device='touch']:has(.hint.on) .place { top: 31vh; } }
 @media (max-width: 640px) and (orientation: portrait) { [data-device='touch'].sport.playing:not(.scene) .low { top: calc(var(--safe) + 122px); } }
 @media (max-height: 480px) and (orientation: landscape) { #ui.sport[data-device='touch']:not(#_):has(.loom.on[data-mode='choose']) .low { top: calc(var(--safe) + 30px); width: min(400px, 100% - 440px); } }

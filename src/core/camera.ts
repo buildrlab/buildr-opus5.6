@@ -89,6 +89,17 @@ export class CameraRig {
     this.pitch = pitch;
   }
 
+  /** Swings gently round to `yaw`, unless whoever is playing would sooner look somewhere else. */
+  turnTo(yaw: number): void {
+    this.wanted = yaw;
+    this.turnFor = 3;
+  }
+  get turning(): boolean {
+    return this.wanted !== null;
+  }
+  private wanted: number | null = null;
+  private turnFor = 0;
+
   private startBlend(seconds: number): void {
     this.fromPosition.copy(this.position);
     this.fromTarget.copy(this.target);
@@ -187,6 +198,7 @@ export class CameraRig {
 
     if (input.look.x || input.look.y) {
       this.idleLook = 0;
+      this.wanted = null;
       this.yaw += input.look.x;
       this.pitch = clamp(this.pitch + input.look.y, -1.25, 0.75);
     } else {
@@ -195,6 +207,11 @@ export class CameraRig {
     if (input.zoom) {
       this.distance = clamp(this.distance * (1 + input.zoom * 0.12), 2.6, 11);
       input.zoom = 0;
+    }
+    if (this.wanted !== null) {
+      this.yaw = dampAngle(this.yaw, this.wanted, 2.4, dt);
+      const off = this.yaw - this.wanted;
+      if ((this.turnFor -= dt) < 0 || Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.05) this.wanted = null;
     }
     // Drift back behind the player once they have stopped steering the view.
     if (gliding && this.idleLook > 0.5) {

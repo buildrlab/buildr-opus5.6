@@ -577,6 +577,32 @@ export class Game {
     ui.mark(seen.x, seen.y, clamp(1.25 - far / 160, 0.55, 1));
   }
 
+  private faced: object | null = null;
+  private facedFor = 0;
+  /**
+   * With somewhere new to go, the first push of the stick should be the right one. So the view comes round to face the way,
+   * once, after a moment to take in where she is.
+   */
+  private faceWay({ next, left }: { next: THREE.Vector3; left: number }, dt: number): void {
+    const { camera, input } = this;
+    const { player } = this.state;
+    if (this.faced !== this.task) {
+      this.faced = this.task;
+      this.facedFor = 2.6;
+    }
+    const yaw = Math.atan2(next.x - player.position.x, next.z - player.position.z);
+    const still = Math.hypot(player.velocity.x, player.velocity.z) < 0.4;
+    if (this.facedFor > 0) {
+      const pushed = Math.hypot(input.move.x, input.move.y) > 0.3;
+      if (input.look.x || input.look.y || player.boat || player.riding || player.mode !== 'walk') this.facedFor = 0;
+      else if ((this.facedFor -= dt) <= 0 || pushed) {
+        this.facedFor = 0;
+        const off = Math.abs(Math.atan2(Math.sin(yaw - camera.yaw), Math.cos(yaw - camera.yaw)));
+        if (left > 14 && off > 0.6) camera.turnTo(yaw);
+      }
+    } else if (camera.turning && still) player.yaw = dampAngle(player.yaw, yaw, 3, dt);
+  }
+
   private sayGoal(dt: number): void {
     const { state, ui, sport } = this;
     const { player } = state;
@@ -593,6 +619,7 @@ export class Game {
     const at = this.task?.at();
     if (this.task && at) {
       const way = this.along(at);
+      this.faceWay(way, dt);
       this.marked = true;
       const last = way.left < 48;
       this.markAt.copy(last ? at : way.next);
