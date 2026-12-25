@@ -951,7 +951,7 @@ export class Saga {
     life.people!.keep?.(step.to);
     // Through the bars of the cell: she goes to the window, and they stay where they are.
     const bars = this.deps.state.lockup === 'cell' ? this.deps.world.sites.lockup ?? null : null;
-    yield* this.reach(step.goal, () => bars?.window ?? body.position, bars ? 1.4 : 3.6, `Talk to ${called(step.to)}`);
+    if (!step.now) yield* this.reach(step.goal, () => bars?.window ?? body.position, bars ? 1.4 : 3.6, `Talk to ${called(step.to)}`);
     game.asideHush();
     stage.cinematic(true);
     life.people!.talk(step.to);
@@ -1816,6 +1816,7 @@ export class Saga {
       yield 0.9;
       yield* this.speak('nora', shore.stop.map((l) => ({ ...l, who: HER })));
       ui.say(shore.call);
+      events.emit('peril:beat', { id: 'strand', beat: 'call', position: strand.position });
       yield shore.call[0].hold ?? 3;
       hud = new Hud(ui.root);
       hud.show(true);
@@ -1855,6 +1856,7 @@ export class Saga {
           count.still = 0;
           if (!count.moved++) {
             ui.say(shore.moved);
+            events.emit('peril:beat', { id: 'strand', beat: 'call', position: strand.position });
             strand.approach(close(1.75));
           }
         }
@@ -2631,9 +2633,14 @@ export class Saga {
     input.clear();
     ui.hint('gap');
     let silent = 0;
+    let told = 0;
     yield () => {
       silent += game.clock.dt;
       if (input.take('whistle') || input.take('confirm') || input.take('use')) game.whistle();
+      // Somebody has to. After a while the smallest of them does it for her, badly.
+      if (told < 1 && silent > 16) told = 1, ui.say([{ who: 'Nóra', text: 'Go on. You have it. Whistle.' }]);
+      if (told < 2 && silent > 40) told = 2, ui.say([{ who: 'Tadhg', text: "I'll do it so." }]);
+      if (silent > 43) game.whistle();
       return whistled || silent > 60;
     };
     ui.hint(null);
@@ -2648,10 +2655,28 @@ export class Saga {
       return wait > 13 || (home && wait > 9);
     };
     off.forEach((f) => f());
+    // One of them has not said yet. She looks at the island for a while first, and then at you.
+    const nora = this.body('nora');
+    if (nora) {
+      life.people?.feel?.('nora', 'grieving');
+      stage.camera.sharp = 1.5;
+      stage.camera.play((time, position, target) => {
+        const k = smooth(clamp(time / 5));
+        const a = nora.yaw + 0.42 - 0.1 * k;
+        const { x, y, z } = nora.position;
+        position.set(x + Math.sin(a) * (1.7 - 0.35 * k), y + 1.52, z + Math.cos(a) * (1.7 - 0.35 * k));
+        target.set(x, y + 1.46, z);
+        return 30;
+      });
+      yield 3;
+      life.people?.feel?.('nora', 'warm');
+      yield 2;
+    } else {
+      stage.camera.behindPlayer();
+      stage.camera.release(1.5);
+      stage.cinematic(false);
+    }
     ui.quiet(false);
-    stage.camera.behindPlayer();
-    stage.camera.release(1.5);
-    stage.cinematic(false);
   }
 
   /** And in the morning. What she says over it depends on the box she ticked. */

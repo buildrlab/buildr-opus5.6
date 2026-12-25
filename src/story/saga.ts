@@ -717,7 +717,7 @@ export const chapters: Chapter[] = [
       },
       { do: 'scene', id: 'bignight' },
       {
-        do: 'talk', to: 'nora', goal: 'Nóra has her form out. Go over to her',
+        do: 'talk', to: 'nora', goal: 'Nóra has her form out. Go over to her', now: true,
         lines: [
           felt('warm', line("She's in.")),
           line('Colm. Have you a pen? This pencil is no good.'),
