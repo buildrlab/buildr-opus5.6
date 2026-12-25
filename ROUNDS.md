@@ -423,3 +423,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 417 | With a steep bank or a rock close behind her, the ground hid her from view. | The camera looks over the bank, or comes in close when it is a wall of rock. |
 | 418 | The arrow and the light pointed straight at the next job, so following them led into house walls, cliffs and the sea. | They lead by the paths, the way the islanders walk, and out along the pier. |
 | 419 | Beside the boat, "Take the currach out" came up in place of the job she was there for. | The next job always comes first. |
+| 420 | On the smallest phones, held sideways, a page from the notebook covered the sign that says whether you've been seen. | Each has its own place. |

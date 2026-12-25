@@ -37,7 +37,7 @@
 .ch-tip.on { opacity: 1; }
 .chased .hint, .chased .flame { display: none !important; }
 .chased .lamps { visibility: hidden; }
-@media (max-width: 640px) {
+@media (max-width: 640px) and (orientation: portrait) {
   .ch-eye { top: calc(var(--safe) + 72px); }
   .chased .goal { top: var(--safe); }
 }

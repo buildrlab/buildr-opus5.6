@@ -640,9 +640,15 @@ export class Game {
   private way = { next: new THREE.Vector3(), left: 0 };
   /** The way over the island to where she is going, as the islanders would walk it: by the paths, and not through the sea or a house. */
   private walk = { to: new THREE.Vector3(Infinity), flow: null as ReturnType<NonNullable<Life['way']>> | null, age: 0, next: new THREE.Vector3(), left: 0, known: false };
-  private dry(x: number, z: number, to: { x: number; z: number }): boolean {
-    const n = Math.ceil(Math.hypot(to.x - x, to.z - z) / 1.2);
-    for (let i = 1; i < n; i++) if (this.world.heightAt(x + ((to.x - x) * i) / n, z + ((to.z - z) * i) / n) < this.state.tide - 0.4) return false;
+  /** True when she can walk straight there: no deep water, and nothing like the side of the pier to climb. */
+  private plain(x: number, z: number, to: { x: number; z: number }): boolean {
+    const n = Math.ceil(Math.hypot(to.x - x, to.z - z) / 0.6);
+    let was = this.world.heightAt(x, z);
+    for (let i = 1; i < n; i++) {
+      const h = this.world.heightAt(x + ((to.x - x) * i) / n, z + ((to.z - z) * i) / n);
+      if (h < this.state.tide - 0.4 || h - was > 0.5) return false;
+      was = h;
+    }
     return true;
   }
   private overLand(at: THREE.Vector3, straight: number): boolean {
@@ -667,15 +673,15 @@ export class Game {
       walk.next.copy(at);
       let [a, b] = [x, z];
       let open = true;
-      // As far ahead as she can go straight at it with dry feet. A house on the way she goes round by herself.
+      // As far ahead as she can walk straight at it. A house on the way she goes round by herself.
       for (const q of path) {
         walk.left += Math.hypot(q.x - a, q.z - b);
         [a, b] = [q.x, q.z];
         if (!open || walk.left < 4) continue;
-        if (walk.next.equals(at) || (walk.left < 24 && this.dry(x, z, q))) walk.next.set(a, 0, b);
+        if (walk.next.equals(at) || (walk.left < 24 && this.plain(x, z, q))) walk.next.set(a, 0, b);
         else open = false;
       }
-      if (open && this.dry(x, z, at)) walk.next.copy(at);
+      if (open && this.plain(x, z, at)) walk.next.copy(at);
       walk.left = Math.max(straight, walk.left + Math.hypot(at.x - a, at.z - b));
     }
     return walk.known;

@@ -18,7 +18,7 @@ const week = {
     ['dolphins', 28.2], ['talk', 31.54], ['gale', 33.87], ['nora', 36.25], ['tomb', 38.29], ['sunrise', 42.5], ['end', 47]],
   cards: {}, title: 43.1, ink: '#33213c', glow: 'rgb(255 236 205/.75)', say: 'Play it free in your browser',
 };
-// The murder. The cards are black, and each comes in on a blow in the score. The engine fails at 42.2 and catches at 42.9.
+// The murder. The cards are black, and each comes in on a blow in the score. The last shot must not show who did it.
 const murder = {
   cuts: [['card-0', 0], ['clantern', 2], ['card-1', 6], ['cbody', 8], ['card-2', 11], ['cled', 13], ['ctable', 16], ['ccell', 19], ['card-3', 22.5], ['cbeam', 24.5],
     ['ctorch', 28.5], ['cgrass', 30.5], ['crun', 33], ['ccaught', 35.5], ['cpier', 37.5], ['cend', 40.5], ['end', 48]],

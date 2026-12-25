@@ -20,6 +20,8 @@ Inishfan and everybody on it are invented. What they were facing was real: Gola 
 
 ### [Watch the 47-second trailer](https://buildrlab.github.io/buildr-opus5.6/trailer.mp4)
 
+### [Watch the murder: 48 seconds, no spoilers](https://buildrlab.github.io/buildr-opus5.6/trailer-case.mp4)
+
 ![Above Bunglass with Bosun, looking across at the cliffs of Slieve League](docs/screenshots/slieve-league.jpg)
 
 | | |
