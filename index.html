@@ -9932,7 +9932,7 @@ void main() {
   gl_FragColor = vec4(mix(c, hz.rgb, hz.w), alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
-}`}),d=new V(s,u);d.position.set(e.x,e.level,e.z),d.renderOrder=9,d.name=`loughwater`,this.object.add(d),this.trash.push(s,u)}running(e,t){let n=[],r=[],i=[],a=[],o=(e,o,s)=>{if(e.length<3)return;let c=[];for(let t=0;t<e.length-1;t++)for(let n=0;n<3;n++){let r=n/3,i=e[t],a=e[t+1];c.push({x:Z(i.x,a.x,r),y:Z(i.y,a.y,r),z:Z(i.z,a.z,r)})}c.push(e[e.length-1]);let l=0,u=n.length/3,d=c.length;for(let e=0;e<d;e++){let s=c[e],f=c[Math.max(0,e-1)],p=c[Math.min(d-1,e+1)],m=p.x-f.x,h=p.y-f.y,g=p.z-f.z,_=Math.hypot(m,g)||1,v=Math.hypot(_,h);e&&(l+=Math.hypot(s.x-c[e-1].x,s.y-c[e-1].y,s.z-c[e-1].z));let y=Le(-h/v,0,1),b=o(e/(d-1))*(1+.45*Q(.5,.95,y)),x=-g/_,S=m/_,C=m/_*y,w=_/v,T=g/_*y,E=.05+.35*Q(.45,.9,y);for(let e of[-1,-.33,.33,1]){let a=s.x+x*e*b+C*E,o=s.z+S*e*b+T*E,c=Math.max(s.y+.1+w*E*.4,y<.5&&Math.abs(e)<1?t.heightAt(a,o)+.04:-99)-(Math.abs(e)===1?.1:0);n.push(a,c,o),r.push(C,w,T),i.push(e*b,l,y,e)}if(e)for(let t=0;t<3;t++){let n=u+(e-1)*4+t;a.push(n,n+1,n+4,n+1,n+5,n+4)}}for(let e=0;e<d;e++)for(let t=0;t<4;t++){let n=Math.min(Q(0,5,e),s?Q(d-1,d-7,e):1);n<1&&(i[(u+e*4+t)*4+3]=Math.sign(i[(u+e*4+t)*4+3])*Z(1,Math.abs(i[(u+e*4+t)*4+3]),n))}};o(e.fall,e=>Z(.55,1.15,Q(0,.6,e)),!1),o(e.stream,e=>Z(.8,1.05,e),!0);let s=new ul;s.setAttribute(`position`,new B(n,3)),s.setAttribute(`normal`,new B(r,3)),s.setAttribute(`aRun`,new B(i,4)),s.setIndex(a),s.computeBoundingSphere();let c=new o1({uniforms:{...At},transparent:!0,depthWrite:!1,side:2,vertexShader:`${Ze}
+}`}),d=new V(s,u);d.position.set(e.x,e.level,e.z),d.renderOrder=9,d.name=`loughwater`,this.object.add(d),this.trash.push(s,u)}running(e,t){let n=[],r=[],i=[],a=[],o=(e,o,s)=>{if(e.length<3)return;let c=[];for(let t=0;t<e.length-1;t++)for(let n=0;n<3;n++){let r=n/3,i=e[t],a=e[t+1];c.push({x:Z(i.x,a.x,r),y:Z(i.y,a.y,r),z:Z(i.z,a.z,r)})}c.push(e[e.length-1]);let l=0,u=n.length/3,d=c.length;for(let e=0;e<d;e++){let s=c[e],f=c[Math.max(0,e-1)],p=c[Math.min(d-1,e+1)],m=p.x-f.x,h=p.y-f.y,g=p.z-f.z,_=Math.hypot(m,g)||1,v=Math.hypot(_,h);e&&(l+=Math.hypot(s.x-c[e-1].x,s.y-c[e-1].y,s.z-c[e-1].z));let y=Le(-h/v,0,1),b=o(e/(d-1))*(1+1.15*Q(.5,.95,y)),x=-g/_,S=m/_,C=m/_*y,w=_/v,T=g/_*y,E=.05+.35*Q(.45,.9,y);for(let e of[-1,-.33,.33,1]){let a=s.x+x*e*b+C*E,o=s.z+S*e*b+T*E,c=Math.max(s.y+.1+w*E*.4,y<.5&&Math.abs(e)<1?t.heightAt(a,o)+.04:-99)-(Math.abs(e)===1?.1:0);n.push(a,c,o),r.push(C,w,T),i.push(e*b,l,y,e)}if(e)for(let t=0;t<3;t++){let n=u+(e-1)*4+t;a.push(n,n+1,n+4,n+1,n+5,n+4)}}for(let e=0;e<d;e++)for(let t=0;t<4;t++){let n=Math.min(Q(0,5,e),s?Q(d-1,d-7,e):1);n<1&&(i[(u+e*4+t)*4+3]=Math.sign(i[(u+e*4+t)*4+3])*Z(1,Math.abs(i[(u+e*4+t)*4+3]),n))}};o(e.fall,e=>Z(.55,1.15,Q(0,.6,e)),!1),o(e.stream,e=>Z(.8,1.05,e),!0);let s=new ul;s.setAttribute(`position`,new B(n,3)),s.setAttribute(`normal`,new B(r,3)),s.setAttribute(`aRun`,new B(i,4)),s.setIndex(a),s.computeBoundingSphere();let c=new o1({uniforms:{...At,uFoot:{value:e.level}},transparent:!0,depthWrite:!1,side:2,vertexShader:`${Ze}
 attribute vec4 aRun; varying vec4 vR; varying vec3 vW, vN;
         void main() {
           vR = aRun; vW = position; vN = normal;
@@ -9945,13 +9945,18 @@ attribute vec4 aRun; varying vec4 vR; varying vec3 vW, vN;
         }`,fragmentShader:`${Ze}
 ${Qe}
 ${WV}
-varying vec4 vR; varying vec3 vW, vN;
+uniform float uFoot; varying vec4 vR; varying vec3 vW, vN;
         void main() {
           float steep = smoothstep(0.30, 0.80, vR.z), d = distance(vW, cameraPosition), e = abs(vR.w);
-          // threads falling, some quicker than others
-          float a = texture2D(tNoise, vec2(vR.x * 0.21, vR.y * 0.030 - aTime * 0.20)).a, b = texture2D(tNoise, vec2(vR.x * 0.55 + 0.3, vR.y * 0.052 - aTime * 0.29)).g, c1 = texture2D(tNoise, vec2(vR.x * 0.09, vR.y * 0.016 - aTime * 0.11) + 0.6).r;
-          float th = a * 0.42 + b * 0.36 + c1 * 0.30, body = smoothstep(1.0, 0.45, e + (b - 0.5) * 0.7);
-          float white = body * smoothstep(0.36, 0.60, th + 0.10);
+          // Falling water: a main rope and two lesser ones, each finding its own way down the rock, with thin veils between.
+          // Every couple of metres a ledge breaks it, and it goes on wider and whiter below. All of it drops at six or seven metres a second.
+          float x = vR.x, run = vR.y, low = smoothstep(9.0, 0.0, vW.y - uFoot);
+          float a = texture2D(tNoise, vec2(x * 0.90, run * 0.045 - aTime * 0.30)).a, mid = texture2D(tNoise, vec2(x * 0.26 + 0.3, run * 0.018 - aTime * 0.125)).a, surge = texture2D(tNoise, vec2(x * 0.10 + 0.6, run * 0.030 - aTime * 0.19)).r;
+          float lv = run * 0.42 + 0.30 * sin(x * 1.7 + run * 0.3) + 0.2 * mid, hit = fract(sin(floor(lv) * 12.99) * 43758.5), burst = exp(-fract(lv) * 4.5) * smoothstep(0.25, 0.8, hit);
+          vec3 at = (vec3(texture2D(tNoise, vec2(0.13, run * 0.040)).r, texture2D(tNoise, vec2(0.57, run * 0.033)).r, texture2D(tNoise, vec2(0.81, run * 0.047)).r) - 0.5) * vec3(1.6, 2.6, 2.6) + vec3(0.0, 0.62, -0.58) * (0.35 + 0.65 * low);
+          vec3 wide = vec3(0.40, 0.19, 0.17) * (1.0 + 0.9 * burst + 0.7 * low), g3 = (vec3(x) - at) / wide;
+          float dens = dot(exp(-g3 * g3), vec3(1.0, 0.72, 0.60)) + 0.26 * smoothstep(1.7 + 0.5 * low, 0.3, abs(x)) * (0.5 + burst);
+          float th = a * 0.55 + mid * 0.45, fallA = smoothstep(0.16, 0.92, dens * (0.10 + 1.55 * smoothstep(0.22, 0.72, th) + 0.7 * burst) * (0.55 + 0.9 * surge)) * smoothstep(1.0, 0.8, e);
           // on the flat: brown water over stones, broken by riffles
           float rf = texture2D(tNoise, vec2(vR.x * 0.30, vR.y * 0.11 - aTime * 0.10)).g * 0.6 + texture2D(tNoise, vec2(vR.x * 0.8, vR.y * 0.32 - aTime * 0.21)).a * 0.4;
           float broken = smoothstep(0.60 - 0.22 * smoothstep(0.08, 0.4, vR.z), 0.74, rf);
@@ -9960,9 +9965,9 @@ varying vec4 vR; varying vec3 vW, vN;
           vec3 r = reflect(v, n); r.y = abs(r.y);
           vec3 beck = mix(vec3(0.045, 0.030, 0.016) * lit, skAir(normalize(r)) * 0.8, fr) + aSunCol * skSunAt(vW) * pow(max(dot(r, aSunDir), 0.0), 60.0) * 0.8;
           vec3 foam = vec3(0.82, 0.88, 0.90) * lit * 1.12;
-          vec3 col = mix(mix(beck, foam, broken * 0.75), foam * (0.60 + 0.55 * th), steep);
-          float alpha = mix(smoothstep(1.0, 0.72, e + (rf - 0.5) * 0.35) * 0.86, max(white, body * 0.34), steep);
-          alpha = mix(alpha, smoothstep(1.0, 0.5, e) * mix(0.35, 0.80, steep), smoothstep(90.0, 260.0, d));
+          vec3 col = mix(mix(beck, foam, broken * 0.75), mix(foam * vec3(0.52, 0.58, 0.62), foam * 1.08, smoothstep(0.15, 0.85, fallA) * (0.55 + 0.65 * th)), steep);
+          float alpha = mix(smoothstep(1.0, 0.72, e + (rf - 0.5) * 0.35) * 0.86, fallA * 0.94, steep);
+          alpha = mix(alpha, mix(smoothstep(1.0, 0.5, e) * 0.35, smoothstep(0.70, 0.12, e) * 0.80, steep), smoothstep(90.0, 260.0, d));
           vec4 hz = skHaze(cameraPosition, vW);
           gl_FragColor = vec4(mix(col, hz.rgb, hz.w), clamp(alpha, 0.0, 1.0));
           #include <tonemapping_fragment>
