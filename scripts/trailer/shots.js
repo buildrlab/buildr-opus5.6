@@ -699,7 +699,7 @@
         still();
         for (let i = 0; i < 18; i++) k.step(1 / 30);
       } },
-    cpier: { seed: 'heron-3', lit: 0, seconds: 3, bot: false, week: [5, 15],
+    cpier: { seed: 'heron-3', lit: 0, seconds: 3, bot: false, week: [5, 16],
       async setup() {
         await day();
         const him = k.life.people.everybody.find((q) => q.id === 'condy');
@@ -714,7 +714,7 @@
           return 40;
         };
       } },
-    cboat: { seed: 'salt-petrel-3', lit: 0, seconds: 7.6, bot: false, week: [5, 15],
+    cboat: { seed: 'salt-petrel-3', lit: 0, seconds: 7.6, bot: false, week: [5, 16],
       async setup() {
         await day();
         const at = k.game.task?.at();

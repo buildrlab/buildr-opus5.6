@@ -197,6 +197,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     look(name: Look | null, seconds = 12) { if (name === atmosphere.looks.now) return; atmosphere.looks.set(name, seconds); if (seconds <= 0) lastDay = -1; },
     farField(stage: Stage) { friel.set(stage); },
     taken(clue: Clue) { friel.taken(clue); },
+    rubbed(k: number) { friel.rubbed(k); },
     lockup(inside: boolean, shut = true) { hold.set(inside, shut); },
     coverAt(x: number, z: number) { return away ? 0 : (cover ??= new Cover(island, isleSolid, wilds.thickets, plots.far)).at(x, z); },
     condy(on: boolean) { friel.port(on); },

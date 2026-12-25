@@ -790,6 +790,7 @@ export function makeFolk(
     const g = new THREE.Group();
     g.add(flatCap(temp, look.cap));
     cap = new THREE.Mesh(keep(tweed(bake(g))), mats.hat);
+    cap.name = 'cap';
     head.add(cap);
   }
   if (look.hat) {
@@ -803,7 +804,9 @@ export function makeFolk(
       for (let i = 0; i < o.geometry.attributes.position.count; i++) shine.push(n);
     });
     g.setAttribute('aShine', new THREE.Float32BufferAttribute(shine, 1));
-    head.add(new THREE.Mesh(g, mats.hat));
+    const felt = new THREE.Mesh(g, mats.hat);
+    felt.name = 'hat';
+    head.add(felt);
   }
   hang('head', head, 0, 1.575, 0.034);
   const skinM = temp(new THREE.MeshStandardMaterial({ color: look.gloves ?? look.face.skin }));

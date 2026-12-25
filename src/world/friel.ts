@@ -51,10 +51,13 @@ export class Friel {
 
   set(stage: Stage) { this.stage = stage; this.gone.clear(); this.show(); }
   taken(clue: Clue) { this.gone.add(clue); this.show(); }
+  /** Somebody has been over the mark of the keel with his boot */
+  rubbed(k: number) { this.rub = k; this.tex.uFar.value[1].w = k; }
+  private rub = 0;
   /** Condy's boat lying at the pier, or away */
   port(on: boolean) { this.inPort = on; if (on) this.boat.held = false; this.show(); }
   private show() {
-    this.tex.uFar.value[1].set(this.stage === 'found' ? 1 : 0, this.stage === 'found' ? 1 : 0, this.stage === 'found' && !this.gone.has('moss') ? 1 : 0, 0);
+    this.tex.uFar.value[1].set(this.stage === 'found' ? 1 : 0, this.stage === 'found' ? 1 : 0, this.stage === 'found' && !this.gone.has('moss') ? 1 : 0, this.rub);
     this.week.show();
   }
 

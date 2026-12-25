@@ -27,7 +27,7 @@ for (const { name, seed, lit, week } of all.filter((s) => !only.length || only.i
     if (lit) localStorage.setItem(`skerrylight:save:${seed}`, JSON.stringify({ v: 1, lit, pages: [], braziers: [], seconds: 0, finished: false }));
   }, [seed, lit, week]);
   await page.goto(`${pathToFileURL(path.join(root, 'dist/index.html'))}?still&quality=high&date=2026-10-10#${seed}`);
-  await page.waitForFunction(() => window.__sk, null, { timeout: 120000 });
+  await page.waitForFunction(() => window.__sk, null, { timeout: 400000 });
   await page.evaluate(bot);
   await page.evaluate(shots);
   const frames = await page.evaluate((n) => window.__roll(n), name);

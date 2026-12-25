@@ -387,3 +387,9 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 381 | You found Manus with no warning of who he was to you. | The knot he left on your thatch is on his gate. The picture goes from it, past it, to him. |
 | 382 | Whoever you followed was hidden behind you. | You stand to one side of the picture, and his lantern lights the grass he walks through. |
 | 383 | Faces kept one expression. | They are calm, warm, worried, afraid, angry, grieving, lying or shut, as the words are. |
+| 384 | Tuesday had no danger in it. | Packie is out on the hill in thick fog, and you find him by his whistle. |
+| 385 | Every day had much the same sky. | Each has its own: cold, soft, shafts of sun, pearl, a red evening, white, moonlight, iron, black and gold. |
+| 386 | Hands, hair and coats did not say what the weather or the night was like. | Hair gets wet and dries slowly, sleeves hang and crease, and hands show what people feel. |
+| 387 | If you lost the man with the lantern, you had lost him. | You pick him up again further along the road. |
+| 388 | You never met the one person on the island who is dangerous. | Before it is light somebody is on the strand ahead of you, rubbing out the mark of the boat. He comes up into the grass, and you lie still. |
+| 389 | The mark in the sand was the same whoever had been there. | Half of it is gone when you get to it. |

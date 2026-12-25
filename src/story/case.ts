@@ -337,6 +337,7 @@ export const run: Chapter = {
       good: say('Four torches, and every one of them pointing at Bosun. He never enjoyed anything so much.'),
       poor: say('I left one of them my scarf. He said thank you.'),
     },
+    { do: 'scene', id: 'strand' },
     {
       do: 'search', at: 'keel', goal: 'Look for the place where the boat came in',
       finds: [{ clue: 'keel', act: 'Look at the mark', lines: say('A keel. Right up here, above the weed.', 'You would only float a boat to this at the very top of the tide. That was two in the morning.') }],
@@ -477,6 +478,7 @@ export const run: Chapter = {
         line('You could. So could I. I was behind you the whole way.'),
       ]),
       last: say(
+        "I saw him at the strand with his boot. Not his face. I'd have had a boot, and you can't put a boot in the dock.",
         "There's a doctor and a photographer coming down from Dublin. We'll have him home to you as soon as they're done with him.",
         "And tell Delia I'm keeping hers. I'll frame it.",
       ),

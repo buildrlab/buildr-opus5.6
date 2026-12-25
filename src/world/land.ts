@@ -476,6 +476,8 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
             vec2 kd = vW.xz - uFar[2].xy; vec2 kq = vec2(kd.x * uFar[2].w - kd.y * uFar[2].z, dot(kd, uFar[2].zw)); // across, and down to the sea
             if (abs(kq.x) < 3.2 && abs(kq.y) < 9.0) {
               float wob = 0.05 * sin(kq.y * 0.9), a = abs(kq.x - wob), run2 = smoothstep(-3.4, -2.6, kq.y) * smoothstep(0.02, 0.16, turned), deep2 = 0.085 * mix(0.75, 1.0, smoothstep(-3.0, 1.0, kq.y)), cr = (gr - 0.5) * 0.02;
+              float rub2 = uFar[1].w > 0.0 ? smoothstep(-0.15, 0.25, kq.y - 6.3 + 5.8 * uFar[1].w + 0.22 * sin(kq.x * 5.0) + (gr - 0.5) * 0.5) * smoothstep(7.6, 6.6, kq.y) : 0.0; run2 *= 1.0 - rub2; // rubbed out with a boot, from the sea up
+              if (rub2 > 0.0) { float sc = sin(kq.y * 11.0 + kq.x * kq.x * 5.0 + 1.6 * sin(kq.x * 3.0)) * smoothstep(1.7, 0.7, abs(kq.x)); sand *= 1.0 - rub2 * smoothstep(1.8, 0.8, abs(kq.x)) * (0.13 - 0.12 * sc); }
               float trench = smoothstep(deep2 + 0.022, deep2 - 0.016, a + cr), lip = smoothstep(0.10, 0.0, abs(a - deep2 - 0.075 + cr * 2.0)), sideS = sign(kq.x - wob);
               // where her bilge lay over on the one side, pressed smooth
               float bilge = smoothstep(0.30, 0.06, abs(kq.x - 0.56 - 0.05 * kq.y)) * smoothstep(-2.4, -1.2, kq.y) * smoothstep(3.6, 1.6, kq.y);
@@ -485,7 +487,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
               for (int g0 = 0; g0 < 2; g0++) {
                 float way = g0 == 0 ? -1.0 : 1.0, lane = g0 == 0 ? 1.25 : -0.95, st = 0.74, u2 = kq.y * way + (g0 == 0 ? 0.0 : 0.31), id = floor(u2 / st), foot = mod(id, 2.0) * 2.0 - 1.0;
                 vec2 f = vec2((kq.x - lane - 0.12 * sin(id * 1.7 + way)) * way - foot * 0.13, (fract(u2 / st) - 0.5) * st); float tw = foot * 0.16 + 0.10 * sin(id * 2.3); f = vec2(f.x * cos(tw) - f.y * sin(tw), f.x * sin(tw) + f.y * cos(tw)); f.x *= foot;
-                float sole = length(vec2(f.x - 0.006, max(abs(f.y - 0.062) - 0.045, 0.0)) * vec2(1.0, 0.94)) - 0.050, heel = max(length(vec2(f.x, f.y + 0.098)) - 0.040, -(f.y + 0.098) - 0.034), pr = min(sole, heel), on2 = smoothstep(-3.1, -2.4, kq.y) * smoothstep(0.10, 0.22, turned);
+                float sole = length(vec2(f.x - 0.006, max(abs(f.y - 0.062) - 0.045, 0.0)) * vec2(1.0, 0.94)) - 0.050, heel = max(length(vec2(f.x, f.y + 0.098)) - 0.040, -(f.y + 0.098) - 0.034), pr = min(sole, heel), on2 = (1.0 - rub2) * smoothstep(-3.1, -2.4, kq.y) * smoothstep(0.10, 0.22, turned);
                 float in2 = smoothstep(0.006, -0.006, pr + cr * 0.4) * on2; vec2 nl = f / 0.0215; nl.x += 0.5 * mod(floor(nl.y), 2.0); vec2 nc = (fract(nl) - 0.5) * 0.0215; float nails = smoothstep(0.0066, 0.0036, length(nc)) * smoothstep(-0.008, -0.014, pr);
                 sand = mix(sand, vec3(0.235, 0.182, 0.120), in2 * 0.92); sand *= 1.0 - 0.70 * nails * in2; sand *= 1.0 + on2 * 0.34 * smoothstep(0.028, 0.0, abs(pr - 0.014)) * (0.6 + 0.6 * dot(normalize(f + 1e-4) * vec2(way * foot, way), toSun));
                 bs.s *= 1.0 - 0.8 * in2;

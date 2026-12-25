@@ -265,7 +265,7 @@ export interface GameEvents {
   'case:turn': { to: 'found' | 'taken' | 'confess' | 'cell' | 'out' | 'dawn' | 'proof' | 'wrong' | 'over' };
   /** The fog on Tuesday, the tide race on Wednesday and the seats in the boat on Saturday, as each part of them happens. The words are in src/story/perils.ts. */
   'peril:beat': {
-    id: 'fog' | 'adrift' | 'crew' | 'roof';
+    id: 'fog' | 'adrift' | 'crew' | 'roof' | 'strand';
     beat: 'start' | 'whistle' | 'call' | 'edge' | 'found' | 'home' | 'out' | 'turn' | 'oar' | 'wave' | 'slip' | 'step' | 'covered' | 'bail' | 'light' | 'throw' | 'tow' | 'seat' | 'empty' | 'away';
     /** Where a whistle is. */
     position?: THREE.Vector3;
@@ -501,6 +501,8 @@ export interface World extends Module {
   coverAt?(x: number, z: number): number;
   /** One clue, once she has it: taken away, or left as it was. */
   taken?(clue: 'stick' | 'moss' | 'raddle' | 'docket' | 'keel'): void;
+  /** How much of the mark of the keel somebody has rubbed out with his boot, 0..1, from the sea up. Half of it is always left. */
+  rubbed?(k: number): void;
   /** The mainland takes its turn where the island stands, so ask `where` before using an island position. */
   readonly where?: 'island' | 'mainland';
   /** To be called in the dark. The ground, the colliders and the paths are the other ones once it resolves. */

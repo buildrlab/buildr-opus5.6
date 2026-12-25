@@ -13,8 +13,10 @@ import type { Game } from '../game/game';
 import { guests, people, type AnyId, type PersonId } from '../story/people';
 import type { Ui } from '../ui/ui';
 import { creepie } from '../life/people/things';
+import { Hud } from '../chase/hud';
 import type { Follow } from '../follow';
-import { crew, roof, type Seat } from '../story/perils';
+import { crew, roof, strand as shore, type Seat } from '../story/perils';
+import type { Strand } from '../strand';
 import { answers } from './answers';
 import { belief, casebook, closed, notebook, recorder, slip } from './casework';
 import { frontPage } from './paper';
@@ -100,6 +102,8 @@ export interface SagaDeps {
   fog?: () => Scene;
   /** After somebody with a lantern. */
   follow?: Follow;
+  /** Somebody at the mark of the keel before her. */
+  strand?: Strand;
   /** Draws what the camera sees now, and hands over the picture. */
   view(): HTMLCanvasElement;
 }
@@ -351,6 +355,8 @@ export class Saga {
     const past = done || day > case_ + 1;
     world.farField?.(past ? 'after' : day < case_ || (day === case_ && step < 1) ? 'before' : 'found');
     if (!past) for (const c of this.pages) if (['stick', 'moss', 'raddle', 'docket', 'keel'].includes(c.id)) world.taken?.(c.id as 'keel');
+    const been = this.chapter === 'run' && step > this.chapters[day].steps.findIndex((s) => s.do === 'scene' && s.id === 'strand');
+    world.rubbed?.(been ? 1 : 0);
     const { knots } = this.deps.follow ?? {};
     const after = done || day >= (this.alone ? 1 : 2);
     knots?.gate(after);
@@ -432,9 +438,9 @@ export class Saga {
     const last = before.slice().reverse().find((s) => s.do === 'scene');
     const ran = before.slice().reverse().find((s) => s.do === 'chase');
     if (!opens && c.id === 'road' && last) yield* this.scene(last.id);
-    else if (!opens && last && (last.id === 'cell' || last.id === 'out') && !before.some((s) => s.do === 'accuse')) {
+    else if (!opens && last && (last.id === 'cell' || last.id === 'out' || last.id === 'strand') && !before.some((s) => s.do === 'accuse')) {
       // Left in the middle of the night: back behind the bars, or as far as she had got.
-      yield* this.cell(last.id === 'out', ran?.do === 'chase' ? game.spot(ran.to) : null);
+      yield* this.cell(last.id !== 'cell', ran?.do === 'chase' ? game.spot(ran.to) : null);
       for (const s of before) if (s.do === 'gather') this.gather(s, true);
     }
     else if (!opens) {
@@ -1730,6 +1736,163 @@ export class Saga {
     follow.stop();
   }
 
+  /** Friday, before light. She is not the first on the strand, and whoever it is comes up into the grass to look for her. All she can do is lie there. */
+  private *strand(): Scene {
+    const { game, life, world, strand, ui, input, state } = this.deps;
+    const { events } = this.ctx;
+    const { stage } = game;
+    const { keel } = world.sites;
+    if (!strand || !keel) return;
+    stage.cinematic(true);
+    yield* stage.fade(1, 0.8);
+    const { position: mark } = keel;
+    const lair = strand.lair(keel);
+    const down = Math.atan2(mark.x - lair.x, mark.z - lair.z);
+    const [s, c] = [Math.sin(down), Math.cos(down)];
+    // Bosun is on her left, and whoever it is comes up on her right.
+    stage.place(lair.clone(), down);
+    const dog = new THREE.Vector3(lair.x + c * 0.8 + s * 0.1, 0, lair.z - s * 0.8 + c * 0.1);
+    dog.y = world.heightAt(dog.x, dog.z);
+    life.placeDog(dog, down);
+    life.command({ do: 'sit', at: dog, yaw: down });
+    life.people?.hide?.(true);
+    state.hiding = true;
+    state.player.crouch = 1;
+    const { flame } = state.player;
+    state.player.flame = 0;
+    strand.begin(keel);
+    const him = new THREE.Vector3();
+    const upright = innerWidth < innerHeight;
+    // Down among the grass, just behind the two of them.
+    const low = (back: number, across: number, high: number) => (position: THREE.Vector3) => {
+      position.set(lair.x - s * back + c * across, 0, lair.z - c * back - s * across);
+      position.y = Math.max(world.heightAt(position.x, position.z), lair.y) + high;
+    };
+    const above = low(2.7, upright ? -0.2 : -0.75, 1.3);
+    const beside = low(1.9, upright ? -0.45 : -0.8, 0.7);
+    const count = { moved: 0, still: 0, held: 0 };
+    let hud: Hud | null = null;
+    try {
+      events.emit('peril:beat', { id: 'strand', beat: 'start' });
+      stage.camera.play((t, position, target) => {
+        above(position);
+        him.lerp(strand.position, 0.05);
+        target.copy(him).y += 0.75;
+        return (upright ? 50 : 33) - Math.min(t, 16) * 0.35;
+      });
+      him.copy(strand.position);
+      yield* stage.fade(0, 1);
+      yield 1.8;
+      yield* this.speak('nora', shore.start.slice(0, 1).map((l) => ({ ...l, who: HER })));
+      // The one boot, and the mark going from under it.
+      const { yaw: out } = keel;
+      const [ks, kc] = [Math.sin(out), Math.cos(out)];
+      stage.camera.play((t, position, target) => {
+        const at = strand.position;
+        position.set(at.x + ks * 1.15 - kc * 2, 0, at.z + kc * 1.15 + ks * 2);
+        position.y = world.heightAt(position.x, position.z) + 0.42;
+        target.set(at.x + ks * 0.3, at.y + 0.16, at.z + kc * 0.3);
+        return (upright ? 46 : 34) - Math.min(t, 8) * 0.3;
+      });
+      yield* this.speak('nora', shore.start.slice(1).map((l) => ({ ...l, who: HER })));
+      yield 0.8;
+      stage.camera.play((t, position, target) => {
+        above(position);
+        him.copy(strand.position);
+        target.copy(him).y += 0.75;
+        return (upright ? 46 : 27) - Math.min(t, 16) * 0.2;
+      });
+      yield 0.7;
+      strand.listen();
+      events.emit('peril:beat', { id: 'strand', beat: 'covered', position: dog });
+      yield 0.9;
+      yield* this.speak('nora', shore.stop.map((l) => ({ ...l, who: HER })));
+      ui.say(shore.call);
+      yield shore.call[0].hold ?? 3;
+      hud = new Hud(ui.root);
+      hud.show(true);
+      game.task = { text: shore.stay.goal, at: () => lair };
+      const close = (apart: number) => {
+        const at = new THREE.Vector3(lair.x + s * apart - c * 0.7, 0, lair.z + c * apart + s * 0.7);
+        at.y = world.heightAt(at.x, at.z);
+        return at;
+      };
+      strand.approach(close(2.6));
+      stage.camera.play((_, position, target) => {
+        beside(position);
+        him.lerp(strand.position, 0.06);
+        target.copy(him).y += 1.05 + 0.35 * clamp(1 - him.distanceTo(lair) / 9);
+        return upright ? 58 : 46;
+      }, 2.2);
+      // He comes on while he is still talking.
+      yield () => !ui.speaking;
+      ui.say([{ text: shore.stay.how, hold: read({ text: shore.stay.how }) }]);
+      input.clear();
+      let told = false;
+      let sure = 0;
+      yield () => {
+        const { dt } = game.clock;
+        const stirs = Math.hypot(input.move.x, input.move.y) > 0.35 || input.take('jump') || input.take('use') || input.take('whistle');
+        count.held = stirs ? count.held + dt : 0;
+        if (strand.position.distanceTo(lair) < 6 && !told) {
+          told = true;
+          events.emit('peril:beat', { id: 'strand', beat: 'edge', position: strand.position });
+          if (!ui.speaking) ui.say(shore.near);
+        }
+        // A twitch is nothing. Anybody who goes on with it is heard.
+        const heard = told && count.held > 0.25;
+        sure = heard ? 1 : Math.max(0, sure - dt * 0.35);
+        if (heard) {
+          count.held = -1.5;
+          count.still = 0;
+          if (!count.moved++) {
+            ui.say(shore.moved);
+            strand.approach(close(1.75));
+          }
+        }
+        hud!.look(strand.near || told ? 'looking' : 'hidden', sure);
+        if (strand.near) count.still += dt;
+        return count.still > 6.5 && !ui.speaking;
+      };
+      hud.dispose();
+      hud = null;
+      game.task = null;
+      strand.leave();
+      events.emit('peril:beat', { id: 'strand', beat: 'away' });
+      // The lights first, and then him against them.
+      stage.camera.play((_, position, target) => {
+        above(position);
+        target.copy(strand.torch);
+        return upright ? 40 : 26;
+      });
+      yield 2.4;
+      stage.camera.play((_, position, target) => {
+        above(position);
+        him.lerp(strand.position, 0.08);
+        target.copy(him).y += 1.1;
+        return upright ? 54 : 40;
+      });
+      yield 1.2;
+      yield* this.speak('nora', shore.away.map((l) => ({ ...l, who: HER })));
+      yield* stage.fade(1, 0.8);
+    } finally {
+      hud?.dispose();
+      strand.end();
+      world.rubbed?.(1);
+      delete state.player.crouch;
+      state.player.flame = flame;
+      state.hiding = false;
+      game.task = null;
+      life.people?.hide?.(false);
+      life.command({ do: 'follow' });
+    }
+    this.kept.marks.push(`strand:${count.moved ? 'moved' : 'still'}`);
+    stage.camera.release(0);
+    stage.camera.behindPlayer();
+    stage.cinematic(false);
+    yield* stage.fade(0, 0.9);
+  }
+
   /** Tuesday, first thing: what he was at. */
   private *morning(): Scene {
     const { game, world, follow, colliders } = this.deps;
@@ -2165,6 +2328,7 @@ export class Saga {
     if (id === 'crew') yield* this.crew();
     if (id === 'roof') yield* this.roof();
     if (id === 'morning') yield* this.morning();
+    if (id === 'strand') yield* this.strand();
     if (id === 'cell' || id === 'out') yield* this.cell(id === 'out');
     if (id === 'dawn') yield* game.tombDawn();
     if (id === 'bignight') yield* this.bigNight();
