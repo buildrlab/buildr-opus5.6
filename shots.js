@@ -551,17 +551,38 @@
   };
 
   Object.assign(window.__shots, {
-    cfield: { seed: 'heron-3', lit: 0, seconds: 4, bot: false, week: [4, 1],
+    // Monday night, up the hill after somebody's lantern.
+    clantern: { seed: 'heron-3', lit: 0, seconds: 4, bot: false, hands: true, week: [1, 7],
+      tick() {
+        const f = k.follow;
+        const p = S.player.position;
+        const gone = Math.hypot(p.x - f.target.x, p.z - f.target.z);
+        const at = new Vector3();
+        let best = 0;
+        let near = Infinity;
+        for (let s = 0; s <= f.length; s += 3) {
+          f.point(s, at);
+          const d = Math.hypot(at.x - p.x, at.z - p.z);
+          if (d < near) [near, best] = [d, s];
+        }
+        f.point(Math.min(best + 5, f.length), at);
+        k.rig.yaw = Math.atan2(at.x - p.x, at.z - p.z);
+        k.input.script = { x: 0, y: f.mind === 'walk' && gone > 18 ? 1 : 0, run: false, jumpHeld: false, shield: f.mind !== 'walk' };
+      },
       async setup() {
         await day();
-        k.game.stage.place(field(8, 16), 0);
-        step(1, false);
-        const at = field(3.5, 9, 0.9);
-        const to = field(-1, 0, 0.5);
+        for (let i = 0; i < 600 && (k.follow.state !== 'running' || S.cinematic); i++) k.step(1 / 30);
+        for (let i = 0; i < 3000 && k.follow.along < 62; i++) { this.tick(); k.step(1 / 30); }
+        const to = new Vector3();
         return (t, position, target) => {
-          position.lerpVectors(at, to, 0.03 + t * 0.045).setY(Math.max(at.y, ground(position.x, position.z) + 0.8) - t * 0.05);
-          target.copy(to);
-          return 44;
+          const p = S.player.position;
+          to.copy(k.follow.target);
+          const a = Math.atan2(to.x - p.x, to.z - p.z);
+          const [x, z] = [Math.sin(a), Math.cos(a)];
+          position.set(p.x - x * 3.4 + z * 1.15, 0, p.z - z * 3.4 - x * 1.15);
+          position.y = Math.max(ground(position.x, position.z) + 0.9, p.y + 0.95);
+          target.set(p.x + (to.x - p.x) * 0.6, p.y + (to.y - p.y) * 0.6 + 1.5, p.z + (to.z - p.z) * 0.6);
+          return 42;
         };
       } },
     cbody: { seed: 'heron-3', lit: 0, seconds: 3, bot: false, week: [4, 2],
