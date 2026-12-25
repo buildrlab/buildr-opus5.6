@@ -38,7 +38,7 @@ const CURLEW: Call = { key: 'curlew', gain: 0.4, reach: 26, far: [60, 130], high
 const SNIPE: Call = { key: 'snipe', gain: 0.17, reach: 30, far: [35, 80], high: 35, when: { dawn: 0.8, dusk: 2, night: 1 }, lit: 1, room: 0.4 };
 const CRAKE: Call = { key: 'corncrake', gain: 0.17, reach: 22, far: [40, 90], when: { dusk: 0.5, night: 1.4 }, lit: 3, room: 0.3 };
 const JACKDAW: Call = { key: 'jackdaw', gain: 0.17, reach: 24, far: [35, 90], high: 15, when: { dawn: 0.8, day: 1, dusk: 1.6 }, lit: 1, room: 0.5 };
-const WADER: Call = { key: 'wader', gain: 0.27, reach: 26, far: [35, 90], when: { dawn: 1.5, day: 1.2, dusk: 1.2, night: 0.4 }, lit: 1, room: 0.5 };
+const WADER: Call = { key: 'wader', gain: 0.2, reach: 26, far: [35, 90], when: { dawn: 1.5, day: 1.2, dusk: 1.2, night: 0.4 }, lit: 1, room: 0.5 };
 const WREN: Call = { key: 'wren', gain: 0.07, reach: 18, far: [12, 35], high: 1, when: { dawn: 2, day: 1, dusk: 0.5 }, room: 0.25 };
 const BLACKBIRD: Call = { key: 'blackbird', gain: 0.13, reach: 28, far: [25, 70], high: 6, when: { dawn: 3, day: 0.4, dusk: 2.6 }, lit: 2, room: 0.45 };
 const GANNET: Call = { key: 'gannet', gain: 0.25, reach: 26, far: [50, 110], when: { day: 0.7 }, room: 0.6 };
@@ -58,6 +58,8 @@ export class Ambience {
   private lit: number[] = [];
   private nextWave = 0;
   private nextWild = 0;
+  /** Something is happening that no bird should sing over. */
+  still = false;
   private nextLap = 0;
   private nextDrop = 0;
   /** 1 at the water's edge .. 0 far inland, and which way the water is. */
@@ -288,7 +290,7 @@ export class Ambience {
   private wild(state: GameState, t: number, cover: Cover) {
     const { mixer, rng, world } = this;
     if (t > this.nextSpell) { this.lively = !this.lively; this.nextSpell = t + (this.lively ? 22 + 30 * rng() : 9 + 16 * rng()); }
-    if (t < this.nextWild) return;
+    if (t < this.nextWild || this.still) return;
     const h = ((state.dayTime % 1) + 1) % 1;
     const hour: Hour = h < 0.2 || h > 0.83 ? 'night' : h < 0.33 ? 'dawn' : h > 0.7 ? 'dusk' : 'day';
     this.nextWild = t + (this.lively ? 2.6 + 6 * rng() : 9 + 9 * rng()) * (hour === 'dawn' ? 0.6 : hour === 'night' ? 2 : 1);

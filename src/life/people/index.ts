@@ -74,6 +74,10 @@ export class Islander<Id extends AnyId = PersonId> {
   readonly at = new THREE.Vector3();
   culprit: THREE.Vector3 | null = null;
   private greeted = -100;
+  /** Whom they are passing on the road, for how long, and when they last did. */
+  passing: Islander<AnyId> | null = null;
+  passed = 0;
+  met = -100;
   noticed = 0;
   /** Seconds they have been looking at her, or 0 while they mind their own business, and how far off she is. */
   heed = 0;
@@ -1044,6 +1048,7 @@ export class People implements Asked {
     const look = this.lookOf(p);
     const folk = this.shop.make(look, this.own);
     const body = new Body(folk, look.scale, this.floor, p.n * 0.37 + 0.21);
+    body.old = smooth(0.5, 1, look.face?.bones?.age ?? 0);
     if (p.id === 'tadhg') folk.rig.get('head').scale.setScalar(1.17);
     p.body = body;
     this.wood ??= this.own(settle(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 })));
@@ -1184,7 +1189,11 @@ export class People implements Asked {
     else if (p.cross > 0) this.shake(p, dt);
     else if (p.now?.pose === 'wave') wave(p, st, now + pick(p.n, 43) * 3);
     else if (p.greet >= 0) wave(p, st);
-    else if (p.heed > 0) this.heed(p, st);
+    else {
+      this.meet(p, dt, now);
+      if (p.passing) this.pass(p);
+      else if (p.heed > 0) this.heed(p, st);
+    }
     if (local(p) && p.visit) this.company.hands(p);
     if (p.posted || p.talking || this.within(p)) heart(p, now);
     // An empty left hand would hang inside his bag; it lies along the top of it.
@@ -1319,6 +1328,50 @@ export class People implements Asked {
     const a = clamp(to, -1.2, 1.2) * close;
     W.spine.y += a * 0.2;
     W.chest.y += a * 0.24;
+  }
+
+  /** How far round from the way they face somebody else is. */
+  private round(p: Islander<AnyId>, q: Islander<AnyId>): number {
+    return Math.abs(wrapAngle(Math.atan2(q.position.x - p.position.x, q.position.z - p.position.z) - p.yaw));
+  }
+  /** Nobody on an island this size goes by a neighbour without a word: whoever is walking sees the other first. */
+  private meet(p: Islander<AnyId>, dt: number, now: number): void {
+    const q = p.passing;
+    if (q) {
+      p.passed += dt;
+      if (p.passed > 3.2 || !q.here || q.lent || p.position.distanceTo(q.position) > 7.5 || this.round(p, q) > 1.9) p.passing = null;
+      return;
+    }
+    if (p.body!.speed < 0.4 || p.posted || p.visit || p.state === 'race' || now - p.met < 40) return;
+    for (const o of this.everybody) {
+      if (o === p || !o.here || o.lent || o.talking || o.passing || o.boat || !o.body?.folk.root.visible) continue;
+      if (o.now?.pose === 'lie' || o.now?.pose === 'sleep') continue;
+      const gap = p.position.distanceTo(o.position);
+      if (gap > 5.5 || gap < 0.8 || this.round(p, o) > 1.1) continue;
+      p.passing = o;
+      p.passed = 0;
+      p.met = now;
+      if (this.round(o, p) < 1.7) {
+        o.passing = p;
+        // A moment behind.
+        o.passed = -0.35;
+        o.met = now;
+      }
+      return;
+    }
+  }
+  /** Eyes up, eyebrows, a nod, and the start of a smile. */
+  private pass(p: Islander<AnyId>): void {
+    const b = p.body!;
+    const t = p.passed;
+    if (t < 0) return;
+    p.passing!.body?.folk.rig.get('head')
+      .getWorldPosition(p.eyes)
+      .setY(p.eyes.y + 0.05);
+    b.look = p.eyes;
+    b.brow = Math.max(b.brow, 0.8 * smooth(0.15, 0.35, t) * smooth(1.2, 0.7, t));
+    b.glad = Math.max(b.glad, 0.45 + 0.35 * smooth(0.3, 0.8, t));
+    b.want.nod += 0.24 * smooth(0.45, 0.7, t) * smooth(1.25, 0.9, t);
   }
 
   /** Who somebody in a conversation looks at: whoever is speaking, and for whoever speaks, mostly her. */

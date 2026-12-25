@@ -18,6 +18,7 @@ import type { PersonId } from '../story/people';
 import { clock } from '../race/hud';
 import { Hud, type Fate } from './hud';
 import { Lamps } from './lamps';
+import { Kind, Still } from '../pastime/kind';
 import { findWaters, SPREAD, type Waters } from './waters';
 
 export interface Deps {
@@ -124,6 +125,8 @@ class CallOut implements Sport {
   private dark = 0;
   private spot: Waters;
   private calls = 0;
+  private still = new Still();
+  private owed = new Kind(KEY);
   private was: { day: number; storm: number | null } | null = null;
   private flare = { at: new THREE.Vector3(), v: new THREE.Vector3(), left: 0, wait: 0 };
   private held = false;
@@ -196,6 +199,7 @@ class CallOut implements Sport {
     this.phase = 'call';
     this.saidNear = false;
     this.astray = 0;
+    this.still.reset();
     this.fresh = true;
 
     boat.moor();
@@ -217,9 +221,9 @@ class CallOut implements Sport {
     const first = this.random() * Math.PI * 2;
     souls.forEach((s, i) => {
       const a = first + (i / souls.length) * Math.PI * 2 + (this.random() - 0.5) * 0.7;
-      const r = lerp(13, SPREAD - 6, (i + this.random() * 0.6) / souls.length);
+      const r = lerp(13, (SPREAD - 6) * (1 - 0.22 * this.owed.help), (i + this.random() * 0.6) / souls.length);
       s.at.set(this.spot.x + Math.sin(a) * r, 0, this.spot.z + Math.cos(a) * r);
-      s.last = COLD * (0.94 + 0.12 * this.random());
+      s.last = COLD * (1 + 0.1 * this.owed.help) * (0.94 + 0.12 * this.random());
       Object.assign(s, { fate: 'water', left: 1, haul: -1, flash: 0, whistle: 1.5 + i * 2.3, yaw: a });
     });
     this.lamps.clear();
@@ -318,6 +322,7 @@ class CallOut implements Sport {
     const { hud, souls, ctx, deps } = this;
     const { afloat, mooring } = deps.boat;
     this.time += dt;
+    this.still.update(dt, input);
     hud.time(this.time);
     const touch = input.device === 'touch';
     let near: Soul | null = null;
@@ -336,8 +341,8 @@ class CallOut implements Sport {
     }
     const hauling = souls.some((s) => s.haul >= 0 && s.haul < HAUL);
     this.close = damp(this.close, clamp((19 - far) / 8), 2, dt);
-    const reach = !!near && far < NEAR && !hauling;
-    const slow = Math.abs(afloat.speed) < SLOW;
+    const reach = !!near && far < NEAR * (1 + 0.2 * this.owed.help) && !hauling;
+    const slow = Math.abs(afloat.speed) < SLOW * (1 + 0.35 * this.owed.help);
     hud.reach(reach && slow ? `${touch ? '' : `<kbd>${input.device === 'gamepad' ? 'X' : 'E'}</kbd> `}Haul ${near!.name} in` : null);
     if (reach && slow && pressed) {
       near!.haul = 0;
@@ -355,11 +360,14 @@ class CallOut implements Sport {
       reach && !slow ? `Too fast. ${touch ? 'Let go' : input.device === 'gamepad' ? 'Pull back' : 'Hold <kbd>S</kbd>'} to slow her`
       : this.time < 7 ? `${steer}. Head for the flare`
       : this.time < 15 ? 'Watch the water: their jackets flash when a lamp sweeps over them'
-      : wet === 0 ? 'Home to the light on the pier'
-      : near && this.astray > 26 ? `A whistle, ${this.toward(near)}`
+      : this.still.wondering ? `${steer}${near ? `. A whistle, ${this.toward(near.at)}` : ''}`
+      : wet === 0 ? `Home to the light on the pier, ${this.toward(mooring.position)}`
+      : near && this.astray > 26 - 6 * this.owed.help ? `A whistle, ${this.toward(near.at)}`
       : '',
     );
     souls.forEach((s, i) => hud.person(i, s.fate, s.left));
+    // Nobody at the oars: the others will see to it.
+    if (this.still.gone && !hauling) return this.finish(aboard);
     if (wet === 0 && !hauling) {
       const d = Math.hypot(afloat.position.x - mooring.position.x, afloat.position.z - mooring.position.z);
       if (d < HOME || aboard === 0) this.finish(aboard);
@@ -367,9 +375,9 @@ class CallOut implements Sport {
   }
 
   /** Where somebody is, as she would say it from the bow. */
-  private toward(s: Soul): string {
+  private toward(at: THREE.Vector3): string {
     const { position } = this.deps.boat.afloat;
-    const off = angleTo(this.yaw, Math.atan2(s.at.x - position.x, s.at.z - position.z));
+    const off = angleTo(this.yaw, Math.atan2(at.x - position.x, at.z - position.z));
     const wide = Math.abs(off);
     return wide < 0.35 ? 'straight ahead' : wide > 2.4 ? 'behind you' : `${wide < 1 ? 'ahead and ' : ''}to the ${off > 0 ? 'left' : 'right'}`;
   }
@@ -392,6 +400,7 @@ class CallOut implements Sport {
       : time < best ? (best < Infinity ? `${clock(time)}. Your quickest yet, by ${(best - time).toFixed(1)} seconds.` : `${clock(time)}, and nobody the worse for it.`)
       : `${clock(time)}. Your quickest is ${clock(best)}.`;
     const score = [5, 45, 70, 100][aboard];
+    this.owed.went(aboard > 2 ? 'well' : aboard < 2 ? 'badly' : 'so-so');
     hud.ending = {
       title: aboard === 3 ? 'All three home' : aboard ? `${many} home` : 'The lifeboat got there first', result: aboard ? clock(time) : 'Nobody lost',
       shells: worth('callout', score),

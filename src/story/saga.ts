@@ -117,7 +117,7 @@ export const chapters: Chapter[] = [
         lines: say('You can hear the sea thinking about it.', 'I had a match in my pocket. I left it there.'),
       },
       {
-        do: 'go', to: 'boat', goal: 'Go to the boat at the edge of the water', act: 'Look across',
+        do: 'go', to: 'boat', goal: 'Go to the boat at the edge of the water', near: 130, act: 'Look across',
         lines: [
           line("That's for you. Go over in the morning, with the tide. Keep the smoke in front of you.", 'Colm'),
           line("I'll be round by the pier with the parcels. I was never here. It's Sunday.", 'Colm'),
@@ -612,7 +612,7 @@ export const chapters: Chapter[] = [
         body: 'there was no box for me so I drew one\n\n[ X ]  We would stay\n\nReason: I am the fastest\n\nother Reason: if we all go who will Nóra tell it to\n\nI also ticked for Bosun. he said yes',
       },
       {
-        do: 'talk', to: 'grainne', goal: 'Ask Gráinne what she put on her form',
+        do: 'talk', to: 'grainne', goal: 'Ask Gráinne what she put on her form', near: 120,
         lines: when({
           'grainne-go': [felt('worried', line("I'm going. I told Nóra. She said, about time, and then she gave me her good scarf.")), line('But I ticked stay for the house. I can\u2019t have the house thinking it was something it said.'), line("I'll be home for the matches. My father will row me himself, so I can't blame him for it.")],
           'grainne-stay': [line("I wrote to Dublin and said no. I said I had a team. They asked how many. I said, enough."), line('They said to ask again next year. So I will be asked again next year. That suits me rightly.'), line("I ticked stay so hard it went through to the table.")],

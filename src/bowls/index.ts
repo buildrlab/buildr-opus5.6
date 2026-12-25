@@ -13,6 +13,8 @@ import { fieldstone, stone } from '../game/stone';
 import { patch } from '../game/timber';
 import { findCourse, type Course, type Mark } from './course';
 import { Hud } from './hud';
+import { Kind, Still } from '../pastime/kind';
+import { even } from '../game/form';
 import { HALF, Iron, R } from './iron';
 
 export interface Deps {
@@ -38,6 +40,8 @@ const TURN = 0.8;
 /** Pattern Day's short game: three throws, and full marks for this many metres apiece. */
 const THREE_THROWS = 3;
 const GREAT = 82;
+/** However it goes, nobody is on the road all day. */
+const MOST = 14;
 const DOTS = 12;
 /** The best the postman ever did, as a share of the road. */
 const POSTMAN = 82;
@@ -102,6 +106,8 @@ class Bowls implements Sport {
   private wasHeld = false;
   private rolled = 0;
   private told = 0;
+  private still = new Still();
+  private owed = new Kind(KEY);
   private stride = 0.5;
   private last = new THREE.Vector3();
   private eye = new THREE.Vector3();
@@ -273,6 +279,7 @@ const dg = own(new THREE.BufferGeometry());
 
   private afresh(): void {
     this.throws = 0;
+    this.still.reset();
     this.rests.length = 0;
     this.hud.rests(this.rests);
     this.hud.over(null);
@@ -347,6 +354,10 @@ const dg = own(new THREE.BufferGeometry());
     input.take('confirm');
     input.take('jump');
 
+    if (this.phase === 'aim' || this.phase === 'load') this.still.update(dt, input);
+    else this.still.reset();
+    if (this.still.gone) return this.putAway('Whenever you are ready', 'Hold the button, and let go when the bar is full.');
+
     if (this.phase === 'aim' || this.phase === 'load') {
       const fine = this.phase === 'load' ? 0.35 : 0.6;
       this.aim = clamp(this.aim + input.look.x * fine - input.move.x * 0.55 * fine * dt, -TURN, TURN);
@@ -389,7 +400,10 @@ const dg = own(new THREE.BufferGeometry());
       case 'over':
         play1.t += dt;
         if (play1.t > 0.9) p.play = null;
-        if (this.phase === 'rest' && (this.t > 2.3 || (press && this.t > 0.5))) this.toMark();
+        if (this.phase === 'rest' && (this.t > 2.3 || (press && this.t > 0.5))) {
+          if (this.throws >= Math.max(MOST, this.postman + 6) && !this.three) this.carried();
+          else this.toMark();
+        }
         break;
     }
     if (this.phase === 'aim' || this.phase === 'load' || this.phase === 'run') iron.position.copy(play1.hold);
@@ -452,7 +466,7 @@ const dg = own(new THREE.BufferGeometry());
     iron.off = near.off;
     course.at(near.s, 0, road);
     this.deep = damp(this.deep, smooth(clamp((near.off - HALF) / 1.5)), 4, dt);
-    const k = near.off < HALF && near.off > 0.05 ? (0.9 * near.off) / HALF / near.off : 0;
+    const k = near.off < HALF && near.off > 0.05 ? (0.9 * (1 + 0.9 * this.owed.help) * near.off) / HALF / near.off : 0;
     iron.pull.x = (road.x - iron.position.x) * k;
     iron.pull.z = (road.z - iron.position.z) * k;
     const knock = iron.step(dt, this.lean);
@@ -481,7 +495,9 @@ const dg = own(new THREE.BufferGeometry());
     const said = gone > 78 ? WORDS.far : gone > 42 ? WORDS.fair : WORDS.poor;
     hud.shout(`${said[this.throws % said.length]}`, 2);
     const ahead = Math.round(this.s - this.postmanAt(this.throws));
-    hud.tip(`${Math.round(Math.max(0, gone))} metres. ${ahead > 0 ? `${ahead} m ahead of the postman` : ahead < 0 ? `The postman is ${-ahead} m ahead of you` : 'Level with the postman'}`);
+    // What became of a poor one, in as few words as will do.
+    const why = gone > 42 ? '' : this.power < 0.6 ? '. Hold for longer next time' : this.deep > 0.5 ? '. The grass stopped it: aim down the middle' : '';
+    hud.tip(`${Math.round(Math.max(0, gone))} metres. ${ahead > 0 ? `${ahead} m ahead of the postman` : ahead < 0 ? `The postman is ${-ahead} m ahead of you` : 'Level with the postman'}${why}`);
     const { position } = iron;
     this.deps.life.command({ do: 'sit', at: v.set(position.x + Math.cos(this.heading) * 0.7, position.y, position.z - Math.sin(this.heading) * 0.7), yaw: this.heading + Math.PI * 0.75 });
     this.go('rest');
@@ -495,6 +511,21 @@ const dg = own(new THREE.BufferGeometry());
   private threeDone(): void {
     const metres = Math.round(this.s);
     this.ctx.events.emit('sport:result', { id: 'bowls', score: 100 * clamp(metres / (THREE_THROWS * GREAT)), note: `${metres} metres` });
+  }
+
+  /** Off the road without having got to the end of it. */
+  private putAway(result: string, hint: string): void {
+    this.dots.visible = this.sop.visible = false;
+    this.hud.power(null);
+    this.hud.tip('');
+    this.go('over');
+    this.hud.over({ title: 'Road bowls', result, hint, again: 'Bowl again' });
+  }
+  private carried(): void {
+    this.owed.went('badly');
+    const metres = Math.round(this.s);
+    if (!even.on) this.ctx.events.emit('sport:done', { id: 'bowls', score: 15 });
+    this.putAway(`${metres} of ${Math.round(this.course.length)} metres, and Bosun carried it home`, 'Hold until the bar is all but full, then let go. Fewer throws, and further.');
   }
 
   private home(): void {
@@ -514,6 +545,7 @@ const dg = own(new THREE.BufferGeometry());
     this.go('over');
     const [ditch, short] = this.stops;
     const behind = throws - this.postman;
+    this.owed.went(behind > 2 ? 'badly' : behind < 1 ? 'well' : 'so-so');
     hud.over({
       title: behind < 0 ? 'Better than the postman' : behind ? 'Home' : 'Level with the postman', result: `${throws} throws`,
       shells: worth('bowls', score),
@@ -532,7 +564,7 @@ const dg = own(new THREE.BufferGeometry());
     const use = touch ? 'the round button' : device === 'gamepad' ? '<kbd>A</kbd>' : '<kbd>Space</kbd>';
     if (this.phase === 'aim') {
       const turn = touch ? 'Drag to aim' : device === 'gamepad' ? 'Stick to aim' : 'Look or <kbd>A</kbd><kbd>D</kbd> to aim';
-      hud.tip(this.throws === 2 && this.peg.visible ? "The red rag is how far the postman's second got" : this.throws < 3 ? `${turn}. Hold ${use}, and let go at the top` : `Hold ${use} to throw`);
+      hud.tip(this.still.wondering ? `Hold down ${use}, and let go when the bar is full` : this.throws === 2 && this.peg.visible ? "The red rag is how far the postman's second got" : this.throws < 3 ? `${turn}. Hold ${use}, and let go at the top` : `Hold ${use} to throw`);
     } else if (this.phase === 'load') hud.tip('Let go when the bar is full');
     else if (this.phase === 'roll') hud.tip(this.t > 0.6 && this.throws < 4 ? `${touch ? 'Push left or right' : 'Lean with <kbd>A</kbd><kbd>D</kbd>'} to bend it round the corner` : '');
     else if (this.phase === 'over') hud.tip('');

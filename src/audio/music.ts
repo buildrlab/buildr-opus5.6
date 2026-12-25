@@ -1034,6 +1034,7 @@ export class Music {
     this.ring({ at: 0, part: 'glass', midi: 86, length: 2.4, force: 0.4 }, now + 0.44);
   }
 
+  get playing() { return !!this.take; }
   /** Nobody is playing just now. */
   get resting() { return !this.take && !this.busy; }
 
@@ -1619,6 +1620,9 @@ export class Music {
     else if (now > this.rest && !this.quiet && !state.title && !this.guest && this.perilAt === undefined && this.phase !== 'answered' && (this.turn > 0 || now > 8 || this.bank.note('cello', 50))) this.begin(this.choose(), now + 0.1);
   }
 
+  private quietSince = Infinity;
+  private enter = -99;
+
   /** Ten times a second: lean toward the lighthouse you are standing at, and make room for the stones. */
   balance(state: GameState, time: number) {
     this.feel(state);
@@ -1641,6 +1645,10 @@ export class Music {
     const pub = this.world?.object?.userData.pub as Spot | undefined;
     const lean = state.inside && this.mood === 'room' ? 0.7 : inside && pub ? this.mixer.side(pub.x - this.mixer.at.x, pub.z - this.mixer.at.z) * Math.min(1, this.pubAt / 25) : 0;
     const outside = !!this.take && this.take === this.yardTake;
+    // Nobody strikes up at full strength into a quiet that has gone on for a while. It is low when they begin, and up by the end of the first line.
+    if (!this.take && !this.taken && !this.ceremony && !this.guest && !state.title) this.quietSince = Math.min(this.quietSince, time); else if (this.quietSince < Infinity) { this.enter = time - this.quietSince > 1.5 ? time : -99; this.quietSince = Infinity; }
+    if (this.quietSince < Infinity) level *= 0.36;
+    else if (!this.ceremony && !this.taken && !this.guest) level *= 0.36 + 0.64 * Math.min(1, (time - this.enter) / 4);
     if (this.busy) level = 1;
     else if (sites) {
       if (state.lit === 3 && state.tide > -1 && sites.chimes[0]) {

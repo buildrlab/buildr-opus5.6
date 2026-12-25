@@ -1,3 +1,4 @@
+import { Still } from '../pastime/kind';
 import { ASKS, shellsFor } from './shells';
 import { Currach } from './currach';
 import { Pots } from './pots';
@@ -335,6 +336,7 @@ export class Game {
     const { world, colliders } = this;
     const { state } = this;
     this.abroad = to === 'mainland';
+    this.walk.flow = null;
     // Christmas is the island's. Under snow, Slieve League has no colour in it.
     if (this.abroad) {
       this.yule = { christmas: state.christmas, wrenDay: state.wrenDay };
@@ -537,6 +539,7 @@ export class Game {
     if (this.ordeal?.active) return;
     if (afloat.speed > 1) this.sea.out += dt;
     this.updateCave();
+    this.adrift(dt, afloat.speed);
     if ((this.sea.look -= dt) < 0) {
       this.sea.look = 1;
       this.life.sights?.(this.alongside);
@@ -545,6 +548,24 @@ export class Game {
       this.sea.far = true;
       ui.say(this.story.boat.far);
     }
+  }
+
+  private oars = new Still();
+  private nudged: 'row' | 'cave' | null = null;
+  /** How to row, again, for somebody who has sat a while without doing it. */
+  private adrift(dt: number, speed: number): void {
+    const { ui, input } = this;
+    if (this.nudged && (Math.abs(speed) > 1.5 || ui.hintNow !== this.nudged)) {
+      if (ui.hintNow === this.nudged) ui.hint(null);
+      this.nudged = null;
+    }
+    if (this.busy || ui.speaking || Math.abs(speed) > 0.8 || this.pastimes.some((p) => p.sport.active)) return this.oars.reset();
+    this.oars.update(dt, input);
+    if (!this.oars.wondering || ui.hintNow) return;
+    const { cave } = this.world.sites;
+    const { position } = this.state.player;
+    const near = !!cave && this.caved.told && !seen('cave') && Math.hypot(cave.mouth.position.x - position.x, cave.mouth.position.z - position.z) < 140;
+    ui.hint((this.nudged = near ? 'cave' : 'row'));
   }
 
   /** The next game she might go to, for a while after she leaves one, and how much longer it is shown. */
@@ -797,7 +818,14 @@ export class Game {
       }
     }
     const climb = this.abroad ? this.world.mainland?.climb : undefined;
-    if (!climb || way.left < 40 || climb[climb.length - 1].distanceTo(at) > 25) return way;
+    if (!climb || way.left < 40 || climb[climb.length - 1].distanceTo(at) > 25) {
+      // Round the edge of the bay, and not out through it. The caves are under ground that the way would go over the top of.
+      if (this.abroad && !this.under(at) && !this.under(p) && this.overLand(at, way.left)) {
+        way.next.copy(this.walk.next);
+        way.left = this.walk.left;
+      }
+      return way;
+    }
     let near = 0;
     let least = Infinity;
     climb.forEach((c, i) => {
@@ -813,6 +841,9 @@ export class Game {
     way.next.copy(climb[ahead < 0 ? climb.length - 1 : ahead]);
     way.left = left;
     return way;
+  }
+  private under({ x, y, z }: { x: number; y: number; z: number }): boolean {
+    return (this.world.inCave?.(x, z) ?? 0) > 0 || this.world.heightAt(x, z) > y + 4;
   }
   /** How far it is to `at`, by the path where there is one to keep to. */
   metresTo(at: THREE.Vector3): number {
@@ -1067,7 +1098,8 @@ export class Game {
   private updateCave(): void {
     const { cave } = this.world.sites;
     const { player: p, storm, dayTime } = this.state;
-    if (!cave || !p.boat || this.busy || this.ui.speaking) return;
+    // Not in the middle of a race, or a call.
+    if (!cave || !p.boat || this.busy || this.ui.speaking || this.pastimes.some((s) => s.sport.active)) return;
     if (!this.caved.told && this.sea.out > 26 && storm < 0.4) {
       this.caved.told = true;
       this.ui.say(CAVE_WORDS.told(windFrom(p.position, cave.mouth.position)));

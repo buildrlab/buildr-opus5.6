@@ -234,9 +234,17 @@ const plantVertex = (kind: Kind) => /* glsl */ `
       if (uFar[1].x > 0.5) H *= smoothstep(0.24, 0.40, length(fq - vec2(-4.75, -6.2))) * smoothstep(0.0, 0.35, max(abs(fq.x + 1.0) - 0.95, abs(fq.y + 7.72) - 0.36)); }
   }
   H *= keep${kind === 0 ? ' * mix(1.0, 0.045 / uHeight, mown)' : ''};
+  ${kind === 0 ? /* glsl */ `
+  #ifdef SK_SPRIG
+  // on a small machine most of the grass on a heath is heather: the same few leaves, shorter and stiffer, fat above the middle and in flower
+  float sprig = heath * step(fract(aSeed.w * 9.7), 0.86) * (1.0 - mown);
+  H *= mix(1.0, 0.70, sprig); bend *= mix(1.0, 0.6, sprig);
+  #else
+  const float sprig = 0.0;
+  #endif` : ''}
   float bl = length(bend), curl = bl * t * t;
   vec3 up = normalize(mix(gn, vec3(0.0, 1.0, 0.0), 0.6));
-  float W = uWidth * clamp(camD / uThin, 0.16, 1.0) * (1.0 + camD * 0.011) * (0.25 + 0.75 * keep) * step(0.01, H);
+  float W = uWidth * clamp(camD / uThin, 0.16, 1.0) * (1.0 + camD * 0.011) * (0.25 + 0.75 * keep) * step(0.01, H)${kind === 0 ? ' * mix(1.0, uSize < 40.0 ? mix(0.35, 1.45, smoothstep(0.1, 0.5, t)) : 1.25, sprig)' : ''};
   vec3 transformed = vec3(root.x, y - 0.03, root.y);
   transformed += up * H * t / sqrt(1.0 + curl * curl * 0.8);
   transformed.xz += bend * H * t * t * 0.62;
@@ -272,8 +280,10 @@ const plantColor = (kind: Kind) => /* glsl */ `
   ${kind === 0 ? /* glsl */ `
   vec3 tip = mix(ground * 1.18, vec3(0.335, 0.300, 0.140), (0.34 * smoothstep(0.35, 0.8, aSeed.w) + 0.45 * step(0.88, aSeed.z)) * mix(0.22, 1.0, smoothstep(46.0, 14.0, camD)));
   vCol = mix(ground * 0.92, tip, t * t) * bright;
-  vCol = mix(vCol, vec3(0.40, 0.42, 0.29), gust * t * 0.30 * pw);` : kind === 1 ? /* glsl */ `
-  vec3 bell = mix(vec3(0.270, 0.120, 0.185), vec3(0.390, 0.230, 0.315), aSeed.z);
+  vCol = mix(vCol, vec3(0.40, 0.42, 0.29), gust * t * 0.30 * pw);
+  { vec3 bell = mix(vec3(0.440, 0.200, 0.310), vec3(0.340, 0.215, 0.335), fract(aSeed.z * 5.3 + position.z));
+    vCol = mix(vCol, mix(vec3(0.112, 0.118, 0.045), bell * (0.46 + 0.52 * fract(position.z * 17.0)), smoothstep(0.12, 0.6, t)) * (0.85 + 0.3 * fineN), sprig); }` : kind === 1 ? /* glsl */ `
+  vec3 bell = mix(vec3(0.350, 0.155, 0.240), vec3(0.420, 0.250, 0.345), aSeed.z);
   bell = mix(bell, vec3(0.17, 0.155, 0.05), step(0.74, fract(aSeed.w * 13.7)));
   vCol = mix(vec3(0.100, 0.108, 0.042), bell, smoothstep(0.30, 0.80, t)) * (0.96 + 0.5 * fineN);` : kind === 3 ? /* glsl */ `
   float hueN = fract(aSeed.w * 13.7), one = fract(position.z * 17.0 + position.y * 31.0 + aSeed.z);
@@ -314,14 +324,14 @@ export class Plants {
       // three finenesses of grass, each finer as it comes to the eye; the coarse ones, whose blades are one stiff
       // piece, stand back from it
       { size: n(36, 30, 24), count: n(7600, 4800, 4000), geo: tuft(low ? 4 : 5, 2, 0.13, r), kind: 0, height: 0.52, width: n(0.02, 0.026, 0.027), thin: n(14, 14, 10) },
-      { size: n(96, 84, 64), count: n(15000, 9500, 4200), geo: tuft(4, 1, 0.34, r), kind: 0, height: 0.62, width: n(0.062, 0.068, 0.08), thin: 26, inner: low ? 0 : 7 },
+      { size: n(96, 84, 64), count: n(15000, 9500, 5200), geo: tuft(4, 1, 0.34, r), kind: 0, height: 0.62, width: n(0.062, 0.068, 0.08), thin: 26, inner: low ? 0 : 7 },
       { size: n(300, 220, 150), count: n(26000, 11000, 3000), geo: tuft(3, 1, 0.9, r), kind: 0, height: 0.85, width: n(0.13, 0.15, 0.2), thin: 60, inner: low ? 6 : 15 },
-      low ? { size: 60, count: 800, geo: clump(4, 0.17, r), kind: 1, height: 0.25, width: 0.085, thin: 26, inner: 8 }
+      low ? { size: 60, count: 2200, geo: clump(4, 0.17, r), kind: 1, height: 0.25, width: 0.085, thin: 26, inner: 8 }
         : { size: n(110, 90, 60), count: n(8000, 4600, 1500), geo: tuft(9, 1, 0.42, r), kind: 1, height: 0.46, width: n(0.055, 0.06, 0.09), thin: n(22, 20, 14), inner: 8 },
-      { size: n(80, 70, 44), count: n(4800, 2600, 500), geo: flower(3, r, low), kind: 2, height: 0.36, width: 0.02, thin: 0.01, inner: low ? 0 : 11 },
+      { size: n(80, 70, 44), count: n(4800, 2600, 1000), geo: flower(3, r, low), kind: 2, height: 0.36, width: 0.02, thin: 0.01, inner: low ? 0 : 11 },
     ];
     // the sprigs near her feet, with fewer stems and larger bells: hidden altogether where no heather grows
-    if (low) layers.push({ size: 17, count: 210, geo: heather(3, 8, r), kind: 3, height: 0.30, width: 0.024, thin: 6 });
+    if (low) layers.push({ size: 17, count: 340, geo: heather(3, 8, r), kind: 3, height: 0.30, width: 0.024, thin: 6 });
     if (!low) layers.push(
       { size: hi ? 15 : 13, count: hi ? 4000 : 2100, geo: tuft(6, 3, 0.11, r), kind: 0, height: 0.40, width: 0.0140, thin: 6 },
       { size: hi ? 19 : 17, count: hi ? 1250 : 800, geo: heather(hi ? 11 : 9, hi ? 7 : 6, r), kind: 3, height: 0.36, width: hi ? 0.019 : 0.022, thin: 7 },
@@ -343,7 +353,7 @@ export class Plants {
       seed[i * 4 + 3] = r();
     }
     // Sorted into square blocks, runs of neighbours drawn together, so what is behind you costs nothing.
-    const B = this.ctx.quality === 'low' ? 1 : L.size > 60 ? 6 : 5, bins: number[][] = Array.from({ length: B * B }, () => []);
+    const B = this.ctx.quality === 'low' ? (L.size > 40 ? 4 : 1) : L.size > 60 ? 6 : 5, bins: number[][] = Array.from({ length: B * B }, () => []);
     for (let i = 0; i < L.count; i++) bins[Math.min(B - 1, Math.floor(seed[i * 4 + 1] * B)) * B + Math.min(B - 1, Math.floor(seed[i * 4] * B))].push(i);
     const sorted = new Float32Array(seed.length), buf = new THREE.InstancedInterleavedBuffer(sorted, 4);
     let at = 0;
@@ -363,6 +373,7 @@ export class Plants {
     const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
     const kind = L.kind;
     m.customProgramCacheKey = () => `plants${kind}`;
+    if (this.ctx.quality === 'low') m.defines = { ...m.defines, SK_SPRIG: 1 };
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, u);
       s.vertexShader = s.vertexShader

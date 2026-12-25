@@ -10,6 +10,7 @@ import type { Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World }
 import { Currach } from '../game/currach';
 import { pick, Throng, type Seat } from '../gaa/throng';
 import { insideCollider } from '../life/nav';
+import { Kind, Still } from '../pastime/kind';
 import { Chase, gapText } from '../race/chase';
 import { findCourse, type Course, type Mark } from './course';
 import { clock, Hud } from './hud';
@@ -94,6 +95,8 @@ class Rowing implements Sport {
   private along = [0, 0, 0];
   private mark: Mark = { x: 0, z: 0, yaw: 0 };
   private form = new Form(`${KEY}form`);
+  private owed = new Kind(`${KEY}form`);
+  private still = new Still();
   private random;
 
   constructor(private ctx: Ctx, private deps: Deps, private course: Course) {
@@ -190,12 +193,13 @@ class Rowing implements Sport {
     this.counted = 4;
     this.t = this.time = this.s = this.finished = this.lost = this.streak = this.most = this.stroke = this.crabs = this.early = this.late = this.idle = 0;
     this.vigour = 1;
+    this.still.reset();
     this.answered = -1;
     this.fresh = true;
     const first = this.random() < 0.5 ? 0 : 1;
     this.rivals.forEach((r, i) => {
       this.moorAt(r.boat, LANES[i]);
-      Object.assign(r, { s: 0, time: 0, beat: 0, class: (i === first ? 1.075 : 0.98) + this.random() * 0.03 + this.form.level * 0.05 });
+      Object.assign(r, { s: 0, time: 0, beat: 0, class: (i === first ? 1.075 : 0.98) + this.random() * 0.03 + this.form.level * 0.05 - this.owed.help * 0.035 });
       life.crews?.set(i as 0 | 1, r.boat.afloat);
     });
     this.moorAt(boat, LANES[2]);
@@ -271,6 +275,7 @@ class Rowing implements Sport {
     if (racing) {
       this.time += dt;
       if (this.t > 1) hud.shout('');
+      this.still.update(dt, input);
       this.pull(pressed);
       const near = course.nearest(afloat.position.x, afloat.position.z, this.s - 4, this.s + 12);
       this.s = Math.max(this.s, near.s);
@@ -278,7 +283,7 @@ class Rowing implements Sport {
       const key = input.device === 'touch' ? 'Tap the ring' : input.device === 'gamepad' ? 'Press <kbd>A</kbd>' : 'Press <kbd>Space</kbd>';
       hud.tip(
         this.lost > 1.5 ? 'Back towards the buoy'
-        : this.time < 7 ? `${key} as the ring closes`
+        : this.time < 7 || this.still.wondering ? `${key} as the ring closes`
         : this.time < 11 && this.wisp.on ? `The blue flame is ${this.wisp.dared ? 'your friend, rowing it' : 'you, on your best day'}`
         : this.streak > 5 && this.streak % 8 < 3 ? `${this.streak} clean strokes`
         : this.time > 11 && this.time < 16 ? 'In time is faster than hard'
@@ -325,7 +330,9 @@ class Rowing implements Sport {
     // Long before the time is no attempt at it at all.
     if (off < -0.62) return;
     this.answered = which;
-    if (Math.abs(off) > CRAB) {
+    // Wider for a while, for hands that are still learning it.
+    const easy = 1 + 0.25 * this.owed.help;
+    if (Math.abs(off) > CRAB * easy) {
       this.streak = 0;
       this.vigour = 0.62;
       afloat.speed *= 0.72;
@@ -335,7 +342,7 @@ class Rowing implements Sport {
       ctx.events.emit('row:crab', { position });
       return;
     }
-    const quality = 1 - clamp((Math.abs(off) - CLEAN) / (CRAB - CLEAN));
+    const quality = 1 - clamp((Math.abs(off) / easy - CLEAN) / (CRAB - CLEAN));
     const clean = quality === 1;
     if (!clean) this[off < 0 ? 'early' : 'late']++;
     this.streak = clean ? this.streak + 1 : 0;
@@ -352,7 +359,8 @@ class Rowing implements Sport {
     this.phase = 'home';
     this.t = 0;
     const won = this.finished === 1;
-    const harder = this.form.raced(this.finished, 3);
+    const harder = this.owed.help ? false : this.form.raced(this.finished, 3);
+    this.owed.went(won ? 'well' : this.finished === 3 ? 'badly' : 'so-so');
     this.ctx.events.emit('row:finish', { position: state.player.position, won });
     let best = Infinity;
     try {

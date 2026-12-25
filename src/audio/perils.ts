@@ -57,7 +57,7 @@ export function perilSounds(events: EventBus, desk: () => { mixer: Mixer; music:
       if (beat === 'edge') found = true;
       // Bosun is lying against her.
       if (beat === 'covered') play('growl', 0.4, { pan: -0.25, room: 0.03 });
-      if (beat === 'edge') { place('swish', { gain: 0.5, reach: 14, room: 0.03, rate: 0.8 }); place('breath-out', { gain: 0.5, reach: 10, room: 0.02, delay: 1.1, rate: 0.82 }); place('breath-out', { gain: 0.44, reach: 10, room: 0.02, delay: 3.4, rate: 0.8 }); }
+      if (beat === 'edge') { place('swish', { gain: 0.32, reach: 14, room: 0.03, rate: 0.8 }); place('breath-out', { gain: 0.5, reach: 10, room: 0.02, delay: 1.1, rate: 0.82 }); place('breath-out', { gain: 0.44, reach: 10, room: 0.02, delay: 3.4, rate: 0.8 }); }
     } else {
       if (beat === 'seat') { play('wood', 0.3, { rate: 0.85 * vary(0.06), room: 0.1 }); play('timber', 0.3, { delay: 0.22, rate: vary(0.08) }); }
       if (beat === 'empty') play('lap', 0.34, { rate: 0.9, room: 0.1 });

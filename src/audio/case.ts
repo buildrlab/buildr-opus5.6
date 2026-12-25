@@ -137,7 +137,7 @@ export function caseSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
       }
       if (state.lockup === 'cell' && t > nextDrip) {
         // It lands in the same place every time, and never when it is expected.
-        if (nextDrip) mixer.play('drip', 0.3 * vary(0.25), { pan: -0.5, room: 0.8, rate: 0.85 * vary(0.03) });
+        if (nextDrip) mixer.play('drip', 0.15 * vary(0.25), { pan: -0.5, room: 0.8, rate: 0.85 * vary(0.03) });
         nextDrip = t + 1.6 + 3.4 * rng();
       }
     },

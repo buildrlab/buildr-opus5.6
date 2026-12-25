@@ -3,6 +3,7 @@ import type { Look as Sky } from '../world/looks';
 import * as THREE from 'three';
 import { worth } from '../game/shells';
 import type { ColliderIndex } from '../core/colliders';
+import { Kind, Still } from '../pastime/kind';
 import type { Input } from '../core/input';
 import { angleTo, clamp, damp, dampAngle, lerp, smooth } from '../core/math';
 import type { Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World } from '../core/types';
@@ -72,6 +73,8 @@ class Ride implements Sport {
   private t = 0;
   private time = 0;
   private falls = 0;
+  private owed = new Kind(KEY);
+  private still = new Still();
   private best = Infinity;
   private record = false;
   /** Where it waits. */
@@ -158,6 +161,8 @@ class Ride implements Sport {
   private start(): void {
     const { state, life, world, weather } = this.deps;
     this.gallop = this.saddle();
+    this.gallop.help = this.owed.help;
+    this.still.reset();
     this.phase = 'take';
     this.t = this.time = this.falls = this.leaps = 0;
     this.record = false;
@@ -247,6 +252,7 @@ class Ride implements Sport {
   private running(dt: number, input: Input): void {
     const { gallop, reins, hud } = this;
     this.time += dt;
+    this.still.update(dt, input);
     hud.time(this.time);
     // It bolts: full stretch in a second and a half.
     gallop.update(dt, reins, clamp(0.55 + this.t * 0.45));
@@ -264,7 +270,7 @@ class Ride implements Sport {
       input.device === 'touch'
         ? 'Lean with the stick. Press to leap, and hold for longer.'
         : 'Lean left and right through the lights. Hold the leap to go further.';
-    hud.tip(this.time < 7 ? keys : gallop.missed === 1 && gallop.taken < 5 ? 'Clean through the middle makes it faster' : '');
+    hud.tip(this.time < 7 || this.still.wondering ? keys : gallop.missed === 1 && gallop.taken < 5 ? 'Clean through the middle makes it faster' : '');
   }
 
   private hear(n: News): void {
@@ -410,10 +416,25 @@ class Ride implements Sport {
     } else if (t > 4.2) {
       horse.cloud();
       horse.hide();
-      hud.shout('Thrown three times', 60);
-      hud.tip('It has had its fun. Hold the leap for longer over the bog.');
+      this.enough();
       this.finish();
     }
+  }
+
+  /** Three times is as often as it will have her back. */
+  private enough(): void {
+    const { gallop, run, hud } = this;
+    const lights = `${gallop.taken} of ${run.lights.length} lights`;
+    const score = (67 * gallop.taken) / run.lights.length;
+    hud.shout('');
+    hud.ending = {
+      title: 'Thrown three times', result: lights, shells: worth('puca', score),
+      best: this.best < Infinity ? `Your best is ${clock(this.best)}` : undefined,
+      hint: 'It has had its fun. Leap as the word comes up at the edge of the bog, and hold on to go further.',
+      again: 'Ride again',
+    };
+    this.owed.went('badly');
+    this.ctx.events.emit('sport:result', { id: 'puca', score, note: `${lights}, and thrown three times` });
   }
 
   /** On its back again, past what threw her. */
@@ -492,6 +513,8 @@ class Ride implements Sport {
     const quick = clamp((105 - time) / 35);
     const score = (67 * gallop.taken) / run.lights.length + 33 * quick;
     const left = run.lights.length - gallop.taken;
+    const share = gallop.taken / run.lights.length;
+    this.owed.went(share < 0.4 ? 'badly' : share > 0.8 && !gallop.help ? 'well' : 'so-so');
     hud.ending = {
       title: left ? lights : 'Every light', result: clock(time), shells: worth('puca', score),
       best: this.record ? (best < Infinity ? `Your best yet, by ${(best - time).toFixed(1)} seconds` : undefined) : `Your best is ${clock(best)}`,

@@ -45,3 +45,5 @@
   .f-foot { gap: 6px; }
   .f-log li { font-size: 13px; padding: 0 7px; }
 }
+
+.fish [data-ask] { min-height: 48px; }

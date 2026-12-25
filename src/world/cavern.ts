@@ -80,13 +80,13 @@ float skCaveIn(vec3 p) {
 vec3 skCaveLight(vec3 p, vec3 n) {
   vec2 q = skCaveUW(p.xz);
   vec3 nl = vec3(n.x * aCaveAt.z + n.z * aCaveAt.w, n.y, n.x * aCaveAt.w - n.z * aCaveAt.z), at = vec3(q.x, p.y - aTide * 0.5, q.y);
-  vec3 day = (aAmbSky * 0.62 + aSunCol * 0.11) * mix(1.0, 0.45, aNight), sum;
+  vec3 day = (aAmbSky * 0.62 + aSunCol * 0.11) * mix(1.0, 1.15, aNight), sum;
   vec3 v = vec3(-1.0, 4.2, 0.0) - at; float d2 = dot(v, v); v *= inversesqrt(d2 + 0.01);
   sum = day * (0.30 + 0.70 * max(dot(nl, v), 0.0)) * 60.0 / (60.0 + d2 * 0.42);
   v = vec3(${f(CAVE.holeU)}, ${f(CAVE.roof + 1.5)}, ${f(CAVE.holeW)}) - at; d2 = dot(v, v); v *= inversesqrt(d2 + 0.01);
   sum += (day + aSunCol * 0.10) * (0.12 + 0.88 * max(dot(nl, v), 0.0)) * mix(0.35, 1.0, max(v.y, 0.0)) * 46.0 / (26.0 + d2);
   // what the wet rock hands on from wall to wall
-  sum += day * (0.10 + 0.10 * max(n.y, 0.0));
+  sum += day * (0.10 + 0.10 * max(n.y, 0.0) + 0.16 * aNight);
   // sky straight down the chimney
   sum += day * 0.5 * smoothstep(${f(CAVE.roof - 1)}, ${f(CAVE.roof + 6)}, p.y);
   // the sun itself

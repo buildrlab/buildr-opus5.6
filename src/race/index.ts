@@ -12,6 +12,7 @@ import { dress, GATE } from './look';
 import { pick, Throng, type Seat } from '../gaa/throng';
 import { insideCollider } from '../life/nav';
 import { Form } from '../game/form';
+import { Kind, Still } from '../pastime/kind';
 
 export interface Deps {
   state: GameState;
@@ -87,6 +88,8 @@ class Race implements Sport {
   private lost = 0;
   /** How far she leaves the way to the pony: 1 after half a second without steering. */
   private trust = 1;
+  /** Metres from the line, as she last was. */
+  private wideOf = 0;
   private steered = 0;
   private galloped = 0;
   /** Just put back on the sand, after wandering off. */
@@ -99,6 +102,10 @@ class Race implements Sport {
   private fresh = true;
   private random;
   private form = new Form(`${KEY}form`);
+  private owed = new Kind(`${KEY}form`);
+  private still = new Still();
+  /** Seconds spent off the course altogether. */
+  private strayed = 0;
 
   constructor(private ctx: Ctx, private deps: Deps, private course: Course) {
     this.random = ctx.rng('race');
@@ -202,8 +209,10 @@ class Race implements Sport {
   private toLine(): void {
     this.phase = 'line';
     this.counted = 4;
-    this.t = this.time = this.s = this.finished = this.lost = this.puffed = this.soft = this.tuckFor = 0;
+    this.t = this.time = this.s = this.finished = this.lost = this.wideOf = this.puffed = this.soft = this.tuckFor = 0;
     this.flew = false;
+    this.strayed = 0;
+    this.still.reset();
     this.trust = 1;
     this.found = -99;
     this.galloped = 0;
@@ -222,7 +231,7 @@ class Race implements Sport {
     const fair = (ground / 1.017) * (course.laps > 1 ? 0.93 : 1);
     this.rivals.forEach((r, i) => {
       // One of them is good, one fair and one there for the day out, and it is not always the same one.
-      Object.assign(r, { s: 0, side: STALLS[i], speed: 0, time: 0, class: (10.3 + ((i + first) % RIVALS) * 0.5 + this.random() * 0.4 + this.form.level * 0.7) * fair, kick: 40 + this.random() * 60 });
+      Object.assign(r, { s: 0, side: STALLS[i], speed: 0, time: 0, class: (10.3 + ((i + first) % RIVALS) * 0.5 + this.random() * 0.4 + this.form.level * 0.7 - this.owed.help * 0.55) * fair, kick: 40 + this.random() * 60 });
     });
   }
 
@@ -243,8 +252,8 @@ class Race implements Sport {
     const back = move.y < -0.35;
     const held = input.run || input.useHeld || input.jumpHeld;
     const running = this.phase === 'race' && held && !this.blown && !back;
-    move.x = still ? 0 : clamp(move.x, -1, 1) * 0.95;
-    move.y = still ? 0 : back ? 0.2 : 0.9;
+    move.x = still ? 0 : clamp(move.x, -1, 1) * 0.95 * (1 - 0.2 * this.owed.help);
+    move.y = still ? 0 : back ? 0.2 + 0.2 * this.owed.help : 0.9;
     if (this.phase === 'race') {
       // It has raced here before: with nobody steering it keeps its own lane round the flags.
       const steering = Math.abs(move.x) > 0.12;
@@ -253,6 +262,11 @@ class Race implements Sport {
       if (!steering) {
         const ahead = course.at(this.s + 6 + ride.speed * 0.6, clamp(this.sideOf(), -5.5, 2.5), this.mark);
         move.x = clamp(-1.6 * Math.sin(Math.atan2(ahead.x - ride.position.x, ahead.z - ride.position.z) - this.yaw), -0.95, 0.95) * this.trust;
+      } else if (this.wideOf > 7) {
+        // Off the sand it has a mind of its own, and bends back towards the others.
+        const ahead = course.at(this.s + 8, 0, this.mark);
+        const home = clamp(-1.6 * Math.sin(Math.atan2(ahead.x - ride.position.x, ahead.z - ride.position.z) - this.yaw), -0.95, 0.95);
+        move.x = lerp(move.x, home, 0.85 * clamp((this.wideOf - 7) / 5));
       }
     }
     if (this.phase === 'home' || this.phase === 'over') {
@@ -314,6 +328,9 @@ class Race implements Sport {
       if (this.t > 1.2) hud.shout('');
       const near = course.nearest(ride.position.x, ride.position.z, this.s - 4, this.s + 16);
       this.s = Math.max(this.s, near.s);
+      this.wideOf = near.off;
+      if (near.off > 9) this.strayed += dt;
+      this.still.update(dt, input);
       this.lost = near.off > 17 ? this.lost + dt : 0;
       if (this.lost > 4.5) {
         // Far out in the water or up among the rocks: back on the sand, no further on than she had got.
@@ -322,7 +339,7 @@ class Race implements Sport {
         ride.yaw = this.yaw = yaw;
         ride.speed = 3;
         this.fresh = true;
-        this.lost = 0;
+        this.lost = this.wideOf = 0;
         this.trust = 1;
         this.found = this.time;
       }
@@ -332,6 +349,7 @@ class Race implements Sport {
         this.time - this.found < 2.5 ? 'Back on the sand. Go on!'
         : this.lost > 1.2 ? 'Back between the flags'
         : this.time < 5 ? `${run} to gallop. Ease off before its wind is gone.`
+        : this.still.wondering && !running && !this.blown ? `${run} to gallop`
         : this.blown ? 'Blown. Give it a moment.'
         : this.time > 5 && this.time < 9 && this.wisp.on ? `The blue flame is ${this.wisp.dared ? 'your friend, riding it' : 'you, on your best day'}`
         : tucked && !this.tuckedIn ? 'Tucked in behind: its wind lasts far longer here'
@@ -375,7 +393,9 @@ class Race implements Sport {
     } catch { /* Private windows keep nothing. */ }
     const run = this.wisp.end(time < best);
     this.ctx.events.emit('sport:result', { id: 'race', score: [100, 75, 55, 40][this.finished - 1], note: `${['First', 'Second', 'Third', 'Last'][this.finished - 1]}, in ${clock(time)}`, run });
-    const harder = this.form.raced(this.finished, RIVALS + 1);
+    // Beating them when they were going easy on her says nothing about the next time.
+    const harder = this.owed.help ? false : this.form.raced(this.finished, RIVALS + 1);
+    this.owed.went(this.finished > RIVALS ? 'badly' : this.finished === 1 ? 'well' : 'so-so');
     hud.shout(['First home!', 'Second', 'Third', 'Last, but home'][this.finished - 1]);
     const button = galloper(this.device);
     hud.ending = {
@@ -384,6 +404,7 @@ class Race implements Sport {
       best: time < best ? (best < Infinity ? (best - time < 0.05 ? 'As quick as your best, to the blink' : `Your best yet, by ${(best - time).toFixed(1)} seconds`) : undefined) : `Your best is ${clock(best)}`,
       hint: this.finished === 1 && harder ? 'They will ride harder for it next time.'
         : this.galloped < 6 ? `Hold ${button} to gallop, and let go before the bar runs out.`
+        : this.strayed > 5 ? 'The long way round, off the sand. Let go of the steering and the pony finds the way itself.'
         : this.puffed > 1.5 ? `Your pony was blown for ${Math.round(this.puffed)} seconds. Let it breathe before the bar runs out.`
         : !this.flew ? `Let go of ${button} at the line, and press it just as you hear “Go!” for a flying start.`
         : this.tuckFor < 5 ? 'Get in close behind another pony. Yours tires far more slowly there.'

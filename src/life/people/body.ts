@@ -112,6 +112,8 @@ export class Body {
   glad = 0.4;
   /** Hands do what `want` says even on the move. */
   busyHands = 0;
+  /** Years in the legs, 0..1: shorter steps, a roll in the hips, a bit of a stoop, and arms that swing less. */
+  old = 0;
   /** How quickly postures change. */
   quick = 5;
   /** 0..1, how far the mouth is open, and how round it is. */
@@ -263,7 +265,8 @@ export class Body {
     const moving = v > 0.25;
     this.go = damp(this.go, moving ? 1 : 0, moving ? 7 : 6, dt);
     const run = smooth(2.3, 3.3, v);
-    const stride = scale * lerp(0.62 + 0.5 * Math.min(v, 2), 0.9 + 0.42 * v, run);
+    const { old } = this;
+    const stride = scale * lerp(0.62 + 0.5 * Math.min(v, 2), 0.9 + 0.42 * v, run) * (1 - 0.24 * old);
     const duty = lerp(0.62, 0.36, run);
     if (moving) {
       this.phase = (this.phase + (this.speed / stride) * dt) % 1;
@@ -300,19 +303,19 @@ export class Body {
     this.rest = damp(this.rest, upright * (spell % 2 ? 1 : -1) * (0.55 + 0.45 * Math.sin(spell * 12.99 + this.seed * 40)), 1.8, dt);
     const shift = this.rest * 0.034 + Math.sin(time * 0.61 + this.seed * 5) * 0.006 * (1 - go);
     const hips = v2.copy(now.hips);
-    hips.x += shift + go * Math.cos(beat) * lerp(0.022, 0.01, run);
+    hips.x += shift + go * Math.cos(beat) * lerp(0.022 + 0.02 * old, 0.01, run);
     // Walking the hips are highest over the standing foot; running they are lowest there.
     hips.y += go * (Math.cos(beat * 2) * lerp(0.012, -0.034, run) - lerp(0.004, 0.05, run));
     const ahead = go * Math.sin(w - duty * Math.PI + Math.PI / 2);
     this.lean = damp(this.lean, clamp(this.turnRate * this.speed * 0.035, -0.25, 0.25), 5, dt);
-    const forward = go * lerp(0.03, 0.15, run);
+    const forward = go * lerp(0.03 + 0.09 * old, 0.15, run);
     const twist = go * Math.cos(w) * lerp(0.09, 0.17, run);
     figure.trunk(
       hips,
       e1.set(
         now.pelvis.x + forward * 0.4,
         now.pelvis.y - twist,
-        now.pelvis.z * (1 - go) - go * Math.cos(beat) * 0.03 - this.lean + this.rest * 0.06,
+        now.pelvis.z * (1 - go) - go * Math.cos(beat) * (0.03 + 0.03 * old) - this.lean + this.rest * 0.06,
       ),
       e2.set(now.spine.x + forward * 0.6 + breath, now.spine.y + twist * 0.9, now.spine.z + go * Math.cos(beat) * 0.02 - this.rest * 0.05),
       e3.set(now.chest.x + breath, now.chest.y + twist * 1.1, now.chest.z + go * Math.cos(beat) * 0.015 - this.rest * 0.03),
@@ -352,7 +355,7 @@ export class Body {
 
       const h = now.hand(S);
       const free = go * (1 - this.busyHands);
-      const swing = Math.cos(w - (S > 0 ? 0 : Math.PI)) * -1;
+      const swing = -Math.cos(w - (S > 0 ? 0 : Math.PI)) * (1 - 0.4 * old);
       // An arm goes with the other leg: from the shoulder at a walk, bent at the elbow at a run.
       hold.at.set(
         S * lerp(0.275, 0.2 + 0.04 * swing, run),

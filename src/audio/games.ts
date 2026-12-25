@@ -183,7 +183,7 @@ export function gameSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
     off,
     update(state) {
       const on = state.player.play?.move === 'vault';
-      if (on && !vaulting) { play('hands', 0.26, { rate: 0.82, room: 0.12 }); play('rock', 0.12, { rate: 1.2, delay: 0.02 }); play('cloth', 0.24, { rate: 1.05, delay: 0.09 }); }
+      if (on && !vaulting) { play('hands', 0.11, { rate: 0.82, room: 0.12 }); play('rock', 0.12, { rate: 1.2, delay: 0.02 }); play('cloth', 0.15, { rate: 1.05, delay: 0.09 }); }
       vaulting = on;
       const now = desk()?.mixer.ac.currentTime ?? 0;
       if (rolling && now - rolledAt > 0.25) { rolling.level.gain.setTargetAtTime(0, now, 0.08); if (now - rolledAt > 2) { rolling.src.stop(); rolling = undefined; } }

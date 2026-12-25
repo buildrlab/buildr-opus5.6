@@ -1,6 +1,7 @@
 /** Fishing off the rocks. The core hands over the player and the camera while `active`. */
 import * as THREE from 'three';
 import type { ColliderIndex } from '../core/colliders';
+import { Kind as Kindness, Still } from '../pastime/kind';
 import type { Input } from '../core/input';
 import { clamp, damp, lerp, smooth } from '../core/math';
 import type { Rng } from '../core/rng';
@@ -21,7 +22,7 @@ export interface Deps {
   say(lines: StoryLine[]): void;
 }
 
-type Phase = 'aim' | 'load' | 'cast' | 'wait' | 'bite' | 'fight' | 'wind' | 'show';
+type Phase = 'aim' | 'load' | 'cast' | 'wait' | 'bite' | 'fight' | 'wind' | 'show' | 'away';
 
 const BEST = 'skerrylight:fish';
 const FILL = 1.05;
@@ -183,6 +184,11 @@ class Angler implements Sport {
   private cut = true;
   private input: Input | null = null;
   private reeled = 0;
+  private still = new Still();
+  private owed = new Kindness(BEST);
+  /** Bites let go by, one after another. */
+  private slept = 0;
+  private landed = 0;
 
   constructor(private ctx: Ctx, private deps: Deps, private stand: Stand) {
     this.random = ctx.rng('fish');
@@ -269,7 +275,8 @@ class Angler implements Sport {
   begin(): void {
     if (this.active) return;
     this.active = true;
-    this.lost = 0;
+    this.lost = this.slept = 0;
+    this.still.reset();
     const { state, life, world } = this.deps;
     const p = state.player;
     p.position.copy(this.stand.position);
@@ -327,9 +334,19 @@ class Angler implements Sport {
     this.input = input;
     this.t += dt;
     hud.update(dt);
-    const asked = hud.ask(input, this.phase === 'show' && this.t > 1.2);
+    const asked = hud.ask(input, (this.phase === 'show' && this.t > 1.2) || (this.phase === 'away' && this.t > 0.6));
     if (asked === 'leave') return this.stop();
-    if (asked === 'again' && this.phase === 'show') this.ready();
+    if (asked === 'again' && (this.phase === 'show' || this.phase === 'away')) this.ready();
+    if (this.phase === 'show' || this.phase === 'away') this.still.reset();
+    else this.still.update(dt, input);
+    if (this.still.gone) {
+      hud.line(null);
+      hud.out(null);
+      hud.card('The fish will wait', '', 'Whenever you are ready.');
+      this.fight = null;
+      this.leap = this.dip = 0;
+      this.go('away');
+    }
     const held = input.useHeld || input.jumpHeld;
     const press = held && !this.wasHeld;
     this.wasHeld = held;
@@ -453,8 +470,9 @@ class Angler implements Sport {
       this.dip = damp(this.dip, 0.42, 16, dt);
       this.place();
       if (press) return this.strike();
-      if (this.t > (this.toldBite ? 0.95 : 1.8)) {
-        hud.shout('Gone');
+      if (this.t > (this.toldBite ? Math.min(1.8, 0.95 + 0.2 * this.owed.help + 0.25 * this.slept) : 1.8)) {
+        this.slept++;
+        hud.shout('Too late');
         this.dip = 0;
         this.again();
         this.go('wait');
@@ -497,6 +515,7 @@ class Angler implements Sport {
 
   private strike(): void {
     this.toldBite = true;
+    this.slept = 0;
     const { random } = this;
     const far = clamp((this.out - NEAR) / (FAR - NEAR));
     const { dayTime } = this.deps.state;
@@ -509,7 +528,7 @@ class Angler implements Sport {
     // Small ones are common.
     const size = random() ** 1.6;
     this.kg = lerp(...this.kind.kg, size);
-    this.fight = new Fight(this.kind, size, this.out, random);
+    this.fight = new Fight(this.kind, size, this.out, random, this.owed.help);
     this.fish.geometry = this.shape(this.kind.id);
     const scale = this.kind.long * (this.kg / this.kind.kg[1]) ** (1 / 3);
     this.fish.scale.setScalar(scale);
@@ -555,12 +574,14 @@ class Angler implements Sport {
     hud.line(null);
     hud.out(null);
     if (end !== 'landed') {
+      this.owed.went('badly');
+      this.landed = 0;
       this.fight = null;
       this.leap = 0;
       this.fish.visible = false;
       this.dip = 0;
       hud.shout(end === 'snapped' ? 'The line’s gone' : 'Slipped the hook', 2.2);
-      hud.tip(end === 'snapped' ? 'Let go while it runs, and wind while it rests.' : 'Keep winding once it tires, or the hook works loose.');
+      this.why = end === 'snapped' ? 'Let go while it runs, and wind while it rests.' : 'Keep winding once it tires, or the hook works loose.';
       this.ctx.events.emit('fish:lost', { position: this.at, snapped: end === 'snapped' });
       if (++this.lost === 3) this.ctx.events.emit('sport:result', { id: 'fish', score: 0, note: 'Three got away' });
       return this.go('wind');
@@ -568,8 +589,12 @@ class Angler implements Sport {
     this.land();
   }
 
+  private why = '';
   private land(): void {
     const { kind, hud, best, kg } = this;
+    // The next one pulls as it should again, once two running have come in.
+    if (++this.landed > 1 || !this.owed.help) this.owed.went('well');
+    this.why = '';
     this.fight = null;
     this.leap = 0;
     const was = best[kind.id] ?? 0;
@@ -623,8 +648,13 @@ class Angler implements Sport {
     switch (this.phase) {
       case 'aim':
       case 'load':
-        return hud.tip(`Hold ${use}, and let go to cast.${this.casts < 2 ? ' The further out, the bigger they are.' : ''}`);
+        return hud.tip(this.why && !this.still.wondering ? this.why : `Hold ${use}, and let go to cast.${this.casts < 2 ? ' The further out, the bigger they are.' : ''}`);
       case 'cast':
+        this.why = '';
+        return hud.tip('');
+      case 'wind':
+        return hud.tip(this.why);
+      case 'away':
         return hud.tip('');
       case 'wait':
         return hud.tip(this.casts < 3 ? 'Wait for the float to go right under. Never mind the nibbles.' : `Tap ${use} to twitch it, and strike when it goes right under.`);

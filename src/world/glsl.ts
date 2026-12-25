@@ -253,7 +253,7 @@ vec3 skHold(vec3 p, vec3 nw, vec3 eye) {
     float in1 = smoothstep(0.34 + s, 0.34 - s, abs(e.x)) * smoothstep(0.31 + s, 0.31 - s, abs(e.y)) * bars * run * cell * step(0.0, t);
     vec4 f = aHoldFig(0); if (f.w > 0.5) { vec3 c = skHoldAt(vec3(f.x, aHold.y, f.y)); float k = q.z - c.z, y = q.y + 0.085 * k, off = abs(q.x - 0.05 * k - c.x); if (k > 0.42) in1 *= 1.0 - smoothstep(0.02, -0.02, off - max(0.19 * smoothstep(0.875 * f.z, 0.80 * f.z, y), sqrt(max(0.0, 0.0145 - (y - 0.925 * f.z) * (y - 0.925 * f.z))))); }
     vec3 o = vec3(2.45, 1.39, -2.30) - q; float o2 = dot(o, o); o *= inversesqrt(o2 + 1e-4);
-    sum += vec3(0.50, 0.68, 1.0) * cell * (in1 * 1.5 * max(-dot(n, normalize(D)), 0.0) + 0.50 * max(-n.z, 0.0) * smoothstep(1.6, 2.4, q.z) * exp(-dot(q.xy - vec2(2.69, 1.05), q.xy - vec2(2.69, 1.05)) * 2.2) + (0.10 + 0.90 * max(dot(n, o), 0.0)) * max(-o.z, 0.0) * 0.62 / (0.35 + o2 * 0.45) + 0.040);
+    sum += vec3(0.50, 0.68, 1.0) * cell * (in1 * 1.5 * max(-dot(n, normalize(D)), 0.0) + 0.50 * max(-n.z, 0.0) * smoothstep(1.6, 2.4, q.z) * exp(-dot(q.xy - vec2(2.69, 1.05), q.xy - vec2(2.69, 1.05)) * 2.2) + (0.10 + 0.90 * max(dot(n, o), 0.0)) * max(-o.z, 0.0) * 0.80 / (0.35 + o2 * 0.38) + 0.120);
     vec3 hv = normalize(o + normalize(skHoldAt(eye) - q)); sum += vec3(0.50, 0.68, 1.0) * cell * pow(max(dot(n, hv), 0.0), 30.0) * 0.7 / (0.4 + o2 * 0.4);
   }
   return sum;

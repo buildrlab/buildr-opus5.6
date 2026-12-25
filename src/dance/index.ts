@@ -381,7 +381,7 @@ class Dancer implements Sport {
     const before = best[this.kind];
     this.ending = {
       title: `The ${NAMES[this.kind].toLowerCase()}`, result: `${now}% in time`, shells: worth('dance', now),
-      best: record ? (before ? 'Your best yet' : undefined) : `Your best is ${before}%`,
+      best: before === undefined ? undefined : record ? 'Your best yet' : `Your best is ${before}%`,
       hint: advice(caller, share), again: 'Dance again', next: NAMES[this.following],
     };
     desk.applaud(clamp(0.35 + share * 0.7));

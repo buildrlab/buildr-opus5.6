@@ -36,6 +36,7 @@ export class Mixer {
   readonly duck: GainNode;
   /** Loops that belong out of doors. */
   readonly open: GainNode;
+  private gap: BiquadFilterNode;
   private thatch: BiquadFilterNode;
   private wall: GainNode;
   private veil: BiquadFilterNode;
@@ -67,7 +68,10 @@ export class Mixer {
     this.music = gain(1, this.veil);
     this.wall = gain(1, this.duck);
     this.thatch = low(this.wall);
-    this.weather = gain(WEATHER, this.thatch);
+    this.gap = ac.createBiquadFilter();
+    this.gap.type = 'peaking'; this.gap.frequency.value = 950; this.gap.Q.value = 0.35; this.gap.gain.value = 0;
+    this.gap.connect(this.thatch);
+    this.weather = gain(WEATHER, this.gap);
     this.effects = gain(1, this.duck);
     this.open = gain(1, this.effects);
     this.outEcho = gain(1, this.duck);
@@ -154,11 +158,21 @@ export class Mixer {
   /** Music from the next room: only the round part of it comes through. */
   behindDoor(on: boolean) { this.veil.frequency.setTargetAtTime(on ? 1500 : 20000, this.ac.currentTime, 0.15); }
 
+  private carved = 0;
+  /** A storm makes room in its middle for whoever is speaking or playing, and keeps its weight and its hiss. In decibels. */
+  carve(by: number) {
+    if (Math.abs(by - this.carved) < 0.4) return;
+    this.carved = by;
+    this.gap.gain.setTargetAtTime(-by, this.ac.currentTime, 0.5);
+  }
+
   private asked = 1;
   private manners = 1;
+  /** Whether somebody has her ear just now. */
+  get spokenTo() { return this.manners < 1; }
   /** The band plays down while somebody is speaking to her. */
   giveWay(on: boolean) {
-    const to = on ? 0.55 : 1;
+    const to = on ? 0.42 : 1;
     if (to === this.manners) return;
     this.manners = to;
     const t = this.ac.currentTime, ease = on ? 0.12 : 0.6;

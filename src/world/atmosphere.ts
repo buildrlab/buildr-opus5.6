@@ -198,9 +198,10 @@ export class Atmosphere {
     s.shadow.normalBias = ctx.quality === 'high' ? 0.04 : 0.06;
     s.shadow.radius = ctx.quality === 'low' ? 1.1 : 1.8;
     this.shadowR = r;
+    this.least = ctx.quality === 'low' ? 0.66 : ctx.quality === 'medium' ? 0.56 : 0.50;
     ctx.scene.fog = new THREE.FogExp2(0xffffff, 0.001); // switches the haze on; values come from uAtm
   }
-  private shadowR = 60;
+  private shadowR = 60; private least = 0.3;
   private wasIn = false;
   private mistDir = new THREE.Vector2(-1, 0); private mistWas = 0; private veil = 0;
 
@@ -248,6 +249,10 @@ export class Atmosphere {
     mood.quiet = look.now !== null;
     mood.update(dt, state); look.update(dt, state);
     if (look.on) look.paint(p);
+    // The eye opens in the dark, and a phone is looked at in a lit room: ground in the shade never gets less light off the sky than this.
+    // Out under a running moon the dark is where she hides, so there it stays dark.
+    { const least = this.least * (1 - look.dark), has = p.ambI * (p.amb.r * 0.3 + p.amb.g * 0.55 + p.amb.b * 0.15);
+      if (has > 1e-3 && has < least * 2) p.ambI *= Math.pow(1 + Math.pow(least / has, 4), 0.25); }
     const sq = this.squalls; sq.update(dt, look.squalls * smooth(0.35, 0.6, storm), state);
     if (sq.hit > 0) { p.sunI *= 1 - 0.5 * sq.hit; p.ambI *= 1 - 0.28 * sq.hit; }
     p.fog *= 1 + 1.6 * mood.shower + 2.4 * mood.snow; p.sunI *= 1 - 0.3 * mood.snow;

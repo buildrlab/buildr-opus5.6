@@ -25,8 +25,8 @@ export class Fight {
   /** Heavier than most of its kind pulls harder than most of its kind. */
   private pull: number;
 
-  constructor(readonly kind: Kind, size: number, public out: number, private random: Rng) {
-    this.pull = kind.power * (0.85 + 0.3 * size);
+  constructor(readonly kind: Kind, size: number, public out: number, private random: Rng, private help = 0) {
+    this.pull = kind.power * (0.85 + 0.3 * size) * (1 - 0.13 * help);
     this.side = random() < 0.5 ? 1 : -1;
     this.running = kind.id !== 'boot';
     this.left = random.range(1, 1.8);
@@ -60,7 +60,7 @@ export class Fight {
 
     this.over = this.tension > 0.97 ? this.over + dt : Math.max(0, this.over - dt * 2);
     this.slack = this.tension < 0.075 ? this.slack + dt : 0;
-    if (this.over > 0.32 || this.out > LINE) return 'snapped';
+    if (this.over > 0.32 + 0.3 * this.help || this.out > LINE) return 'snapped';
     if (this.slack > 3.2) return 'slipped';
     return this.out < HOME ? 'landed' : null;
   }

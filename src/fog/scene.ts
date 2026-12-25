@@ -119,7 +119,8 @@ export function* fogScene(fog: Fog, { ctx, game, ui, life, world, state, input }
       position.copy(by(2.6, hand * (3.5 - t * 0.02))).y = him_y + 1.35;
       position.y = Math.max(position.y, world.heightAt(position.x, position.z) + 0.8);
       target.copy(by(0.7, -hand * 0.55)).y = him_y + 1.12;
-      return 37 + wide;
+      // Three of them across, and a narrow picture to get them into.
+      return 37 + wide * 1.6;
     };
     const close = (t: number, position: THREE.Vector3, target: THREE.Vector3) => {
       position.copy(by(0.95, hand * (1.55 - Math.min(t, 6) * 0.02))).y = him_y + 1.5;

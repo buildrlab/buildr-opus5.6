@@ -33,6 +33,8 @@ export class Cloth {
   gravity = -9.5;
   /** Pull towards the hanging shape, 0..1 per step. */
   shape = 0.02;
+  /** How much less the free edge is held to that shape than the pinned one, 0..1: what lets a hem swing. */
+  loose = 0;
   floor = -1e9;
   /** How much of the wearer's own rise and fall the cloth shares, 0..1. The rest is left as flutter. */
   carry = 0;
@@ -151,7 +153,7 @@ export class Cloth {
         q[k] = x;
         q[k + 1] = y;
         q[k + 2] = z;
-        const sh = this.shape;
+        const sh = this.shape * (1 - (this.loose * Math.floor(i / this.cols)) / (this.rows - 1));
         for (let a = 0; a < 3; a++) p[k + a] += (goal[k + a] - p[k + a]) * sh;
       }
       for (let it = 0; it < 3; it++) {

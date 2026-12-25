@@ -94,7 +94,10 @@ export class Folk {
     const src = ac.createBufferSource(), level = ac.createGain(), pan = ac.createStereoPanner(), dull = ac.createBiquadFilter(), room = ac.createGain();
     src.buffer = buffer;
     dull.type = 'lowpass'; dull.Q.value = 0.5;
-    src.connect(dull).connect(level).connect(pan);
+    // Where consonants live, and where a phone still has something to say.
+    const near = ac.createBiquadFilter();
+    near.type = 'peaking'; near.frequency.value = 1900; near.Q.value = 0.7; near.gain.value = 4.5;
+    src.connect(near).connect(dull).connect(level).connect(pan);
     pan.connect(mixer.open);
     pan.connect(room).connect(mixer.room);
     const talking = this.talking = { src, level, pan, dull, room, at: said.position, low };

@@ -27,15 +27,13 @@ import { whistleNotes } from './score';
 type P = GameEvents['player:step']['position'];
 
 /** What the wildlife calls itself, and how it sounds. */
-/** Whoever has the manners to keep quiet while she is in danger. Small birds go on, as they would. */
-const DISTANT = new Set(['whale', 'dolphin', 'eagle', 'raven', 'swan', 'stag', 'deer', 'clash', 'goat', 'pony', 'hooves', 'snort', 'fox', 'seal']);
 
 const CALLS: Record<string, { key: string; gain: number; reach: number; room?: number; rate?: number }> = {
   gull: { key: 'gull', gain: 0.42, reach: 22, room: 0.5 },
   seal: { key: 'seal', gain: 0.6, reach: 20, room: 0.5 },
-  wader: { key: 'wader', gain: 0.4, reach: 18 },
-  oystercatcher: { key: 'wader', gain: 0.4, reach: 18 },
-  sandpiper: { key: 'wader', gain: 0.35, reach: 16 },
+  wader: { key: 'wader', gain: 0.27, reach: 18 },
+  oystercatcher: { key: 'wader', gain: 0.27, reach: 18 },
+  sandpiper: { key: 'wader', gain: 0.24, reach: 16 },
   curlew: { key: 'curlew', gain: 0.45, reach: 24, room: 0.7 },
   sheep: { key: 'sheep', gain: 0.5, reach: 16 },
   lamb: { key: 'lamb', gain: 0.42, reach: 16 },
@@ -235,7 +233,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     events.on('dog:bark', (e) => {
       if (e.kind === 'whine') place('whine', e.position, 0.32, 9, 0.2, vary(0.08));
       else if (e.kind === 'howl') place('howl', e.position, desk?.music.busy ? 0.6 : 0.34, 30, 0.9, vary(0.02));
-      else place(e.kind === 'happy' ? 'yip' : 'bark', e.position, e.kind === 'happy' ? 0.4 : 0.58, 16, 0.4, vary(0.05));
+      else place(e.kind === 'happy' ? 'yip' : 'bark', e.position, e.kind === 'happy' ? 0.3 : 0.52, 16, 0.4, vary(0.05));
     }),
     events.on('dog:dig', (e) => place('dig', e.position, 0.5, 8, 0.1, vary(0.06))),
     events.on('dog:pickup', (e) => { place('pat', e.position, 0.2, 7, 0.05, 1.7); place('huff', e.position, 0.16, 7, 0.05, 1.7, 0.12); }),
@@ -254,7 +252,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     events.on('wildlife:call', (e) => {
       const c = CALLS[e.kind.toLowerCase()];
       // Nobody sings while she is in danger. And there are several whales, so between them they get one song a minute or so.
-      if (desk?.music.staged || DISTANT.has(e.kind) && desk?.music.inPeril) return;
+      if (desk?.music.staged || desk?.music.inPeril) return;
       if (e.kind === 'whale') { const now = desk?.ac.currentTime ?? 0; if (now < nextWhale) return; nextWhale = now + 45 + 40 * rng(); }
       if (c) place(c.key, e.position, c.gain, c.reach, c.room ?? 0.35, (c.rate ?? 1) * vary(0.07));
       // Going over, you hear the wings before you hear the bird.
@@ -368,7 +366,10 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
         mixer.tryRoom();
         music.balance(state, ac.currentTime);
         const here = from(state);
+        ambience.still = music.staged || music.inPeril;
         ambience.update(here, hush, places.update(here));
+        // It is only a storm that has to be asked.
+        mixer.carve(Math.min(1, 0.25 + 1.4 * state.storm) * (mixer.spokenTo ? 10 : music.playing ? 9 : 0));
         if (!state.inside) nearby.update(here, hush);
         room.update(state);
         pitch.update();

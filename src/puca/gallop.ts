@@ -71,9 +71,13 @@ export class Gallop {
   private sinceGround = 0;
   private up = 0;
   private held = false;
+  /** Leaping of its own accord, for as long as it takes to get over. */
+  private over = false;
   private mark: Mark = { x: 0, z: 0, yaw: 0 };
   private at = { s: 0, side: 0 };
   readonly news: News[] = [];
+  /** 0 to 3, after a bad go: the lights are wider, it goes a little slower, and it won't be ridden into a bog. */
+  help = 0;
 
   constructor(
     readonly run: Run,
@@ -134,16 +138,18 @@ export class Gallop {
     const rise = clamp((h(3.5) - h(-1)) / 4.5, -1.2, 1.2);
     this.slope = damp(this.slope, rise, 9, dt);
     const wet = going.tide - h(0);
-    const pace = (COLD + FIRE * this.fire) * clamp(1 - rise * (rise > 0 ? 0.42 : 0.16), 0.5, 1.12) * (1 - 0.35 * clamp(wet)) * most;
+    const pace = (COLD + FIRE * this.fire) * clamp(1 - rise * (rise > 0 ? 0.42 : 0.16), 0.5, 1.12) * (1 - 0.35 * clamp(wet)) * (1 - 0.05 * this.help) * most;
     if (this.grounded) this.speed = damp(this.speed, pace, this.tripped < 1 ? 0.7 : pace > this.speed ? 1.5 : 1.1, dt);
 
     this.buffer = reins.leap ? 0.17 : this.buffer - dt;
     this.sinceGround = this.grounded ? 0 : this.sinceGround + dt;
     const wall = this.grounded && this.s > 14 && this.lowWall(fx, fz);
-    if ((this.buffer > 0 && this.sinceGround < 0.1 && this.vy <= 0.5) || wall) {
+    const bog = this.help > 0 && this.grounded && this.brink();
+    if ((this.buffer > 0 && this.sinceGround < 0.1 && this.vy <= 0.5) || wall || bog) {
       this.vy = (wall && this.buffer <= 0 ? 6.4 : LEAP + this.fire * 0.5) + clamp(this.up * 0.35, 0, 2.5);
       this.grounded = false;
       this.held = true;
+      this.over = bog;
       this.buffer = 0;
       this.sinceGround = 1;
       news.push({ kind: 'leap' });
@@ -169,7 +175,7 @@ export class Gallop {
       }
     }
     if (!this.grounded) {
-      if (!reins.held) this.held = wall && this.held;
+      if (!reins.held && !this.over) this.held = wall && this.held;
       this.vy -= (this.vy > 0 ? (this.held ? HELD : LET) : FALL) * dt;
       this.y += this.vy * dt;
       if (this.y <= g && this.vy < Math.max(2, this.up)) {
@@ -178,6 +184,7 @@ export class Gallop {
         this.vy = 0;
         this.up = 0;
         this.grounded = true;
+        this.over = false;
         news.push({ kind: 'land', fall });
       }
     }
@@ -197,7 +204,7 @@ export class Gallop {
     if (light && this.s >= light.s) {
       const off = Math.hypot(this.side - light.side, Math.max(0, Math.abs(this.y + 1.7 - light.y) - 0.5));
       const index = this.nextLight++;
-      if (off < REACH) {
+      if (off < REACH + 0.6 * this.help) {
         const clean = off < CLEAN;
         this.gone[index] = true;
         this.taken++;
@@ -225,6 +232,14 @@ export class Gallop {
         news.push({ kind: 'thrown', wet: false });
     }
     if (this.grounded && wet > 0.75) news.push({ kind: 'thrown', wet: true });
+  }
+
+  /** At the edge of a bog, and about to go into it. */
+  private brink(): boolean {
+    return this.run.hazards.some((h) => {
+      const far = h.s - h.long / 2 - this.s;
+      return h.kind === 'pool' && far < 1.2 && far > -1 && Math.abs(this.side) < POOL_WIDE + 1;
+    });
   }
 
   /** It goes round trees and rocks by itself, however she leans: how far to turn for what is ahead. */

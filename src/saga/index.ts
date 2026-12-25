@@ -474,6 +474,21 @@ export class Saga {
     game.stage.camera.behindPlayer();
   }
 
+  /** Puts her on the path along Slieve League, facing on, with `left` metres of it to go. */
+  private setOnTheClimb(left: number): void {
+    const { game, world } = this.deps;
+    const climb = world.mainland?.climb;
+    if (!climb) return;
+    let gone = 0;
+    for (let i = climb.length - 1; i > 0; i--) {
+      gone += climb[i].distanceTo(climb[i - 1]);
+      if (gone < left) continue;
+      const [a, b] = [climb[i - 1], climb[i]];
+      game.stage.place(new THREE.Vector3(a.x, world.heightAt(a.x, a.z), a.z), Math.atan2(b.x - a.x, b.z - a.z));
+      return;
+    }
+  }
+
   private save(): void {
     try {
       localStorage.setItem((this.alone ? CASE : KEY) + this.ctx.seed, JSON.stringify(this.kept));
@@ -1579,7 +1594,11 @@ export class Saga {
       position.set(at.x + Math.sin(a) * far, 0, at.z + Math.cos(a) * far);
       position.y = Math.max(at.y + up, state.lockup ? at.y + up : world.heightAt(position.x, position.z) + 0.5);
       target.set(at.x, at.y + (low ? 0.18 : 1.35), at.z);
-      return 40;
+      if (innerWidth >= innerHeight) return 40;
+      // Narrow: wide enough for the whole of what is there, and some of her.
+      target.x += (p.x - at.x) * 0.14;
+      target.z += (p.z - at.z) * 0.14;
+      return 66;
     }, 0.9);
     yield 0.7;
     ui.say(lines);
@@ -1863,14 +1882,16 @@ export class Saga {
       }
       return n;
     };
-    const turn = [1.3, -1.3, 0.8, -0.8, 1.8, -1.8].reduce((best, a) => (free(a) > free(best) ? a : best));
+    // On a narrow screen from more behind one of them, so that they are closer together.
+    const upright = innerWidth < innerHeight;
+    const turn = (upright ? [0.7, -0.7, 0.5, -0.5, 1, -1] : [1.3, -1.3, 0.8, -0.8, 1.8, -1.8]).reduce((best, a) => (free(a) > free(best) ? a : best));
     game.stage.camera.play((t, position, target) => {
       const a = from + turn - Math.sign(turn) * Math.min(t, 6) * 0.03;
       const far = 2.5 - Math.min(t, 6) * 0.05;
       position.set(mx + Math.sin(a) * far, 0, mz + Math.cos(a) * far);
       position.y = Math.max(p.y + 1.5, world.heightAt(position.x, position.z) + 0.6);
       target.set(mx, (p.y + by.y) / 2 + 1.32, mz);
-      return 40;
+      return upright ? 54 : 40;
     }, 0.25);
   }
 
@@ -2839,6 +2860,8 @@ export class Saga {
     yield* this.deps.game.travel('mainland');
     const spot = this.deps.world.mainland?.sites[({ slieveleague: 'bunglass', glengesh: 'glenTop', maghera: 'strand' } as const)[id]];
     if (spot) stage.place(spot.position, spot.yaw);
+    // The best of the path is the end of it. The whole of it is there from the title, for whoever wants to walk it.
+    if (id === 'slieveleague') this.setOnTheClimb(335);
     set?.();
     // What people come from all over to see, before she has to walk it.
     const { from, to, at, on, seconds, lens } = SIGHTS[id];
@@ -2895,17 +2918,20 @@ export class Saga {
     const off = [events.on('ending:gap', () => (gap = true)), events.on('ending:resolved', () => (home = true))];
     events.emit('ending:round', {});
 
-    // Along the faces, one after another, and then the whole yard.
+    // Along the faces, one after another, and then the whole yard. Two of them do not fit side by side on an upright phone.
+    const upright = innerWidth < innerHeight;
+    const faces = upright ? [0, 1, 2, 3, 7, 4, 5, 6].map((a) => [a, a]) : [[0, 1], [2, 3], [7, 4], [5, 6]];
+    const lasts = upright ? 3.8 : 7.5;
     const shots: ((t: number, position: THREE.Vector3, target: THREE.Vector3) => number)[] = [
       (t, position, target) => {
         position.copy(at(0.5 - t * 0.03, 8.5 - t * 0.15, 2.4));
         target.copy(c).setY(c.y + 1);
         return 46;
       },
-      ...[[0, 1], [2, 3], [7, 4], [5, 6]].map(([a, b]) => (t: number, position: THREE.Vector3, target: THREE.Vector3) => {
+      ...faces.map(([a, b]) => (t: number, position: THREE.Vector3, target: THREE.Vector3) => {
         const turn = (round[a][1] + round[b][1]) / 2;
-        position.copy(at(turn + 0.05 * (t - 4), 1.7, 1.55));
-        target.copy(at(turn, 4.3, 1.4));
+        position.copy(at(turn + 0.05 * (t - lasts / 2), 1.7, 1.55));
+        target.copy(at(turn, 4.3, round[a][0] === 'tadhg' && upright ? 1.1 : 1.4));
         return 40;
       }),
       (t, position, target) => {
@@ -2922,7 +2948,7 @@ export class Saga {
     yield () => {
       t += game.clock.dt;
       all += game.clock.dt;
-      if (t > 7.5 && shot < shots.length - 1) {
+      if (t > (shot ? lasts : 7.5) && shot < shots.length - 1) {
         t = 0;
         stage.camera.play(shots[++shot]);
       }

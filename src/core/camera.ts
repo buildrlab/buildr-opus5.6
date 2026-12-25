@@ -276,7 +276,7 @@ export class CameraRig {
     this.reach = free < this.reach ? damp(this.reach, free, 18, dt) : damp(this.reach, free, 3, dt);
     this.wantPosition.set(ox + dx * this.reach, oy + dy * this.reach, oz + dz * this.reach);
     // With a wall close behind there is no room to stand back, so look over the keeper's shoulder instead.
-    let aside = gliding ? 0 : clamp((2.4 - this.reach) / 1.7) * (upright ? 0.3 : 1);
+    let aside = gliding ? 0 : clamp((2.4 - this.reach) / 1.7) * (narrow && open ? 0.3 : 1);
     const sx = -Math.cos(this.yaw) * 0.55;
     const sz = Math.sin(this.yaw) * 0.55;
     if (aside > 0 && this.colliders.blocks(this.wantPosition.x + sx, this.wantPosition.y + 0.3, this.wantPosition.z + sz, 0.2)) aside = 0;
@@ -295,7 +295,7 @@ export class CameraRig {
     // Look a little ahead and over the shoulder, so the player sits left of centre.
     const side = gliding ? 0 : 0.42 + this.aside * 0.5 + this.mounted * 0.35 + this.afloat * 0.35 + this.off;
     // Close to her on a narrow screen, look at her and not past her.
-    const close = upright ? clamp((2.8 - this.reach) / 1.2) : 0;
+    const close = narrow && open ? clamp((2.8 - this.reach) / 1.2) : 0;
     const ahead = 2 * (1 - close);
     this.wantTarget.set(
       ox + Math.sin(this.yaw) * ahead - Math.cos(this.yaw) * side * (1 - close),
@@ -303,7 +303,9 @@ export class CameraRig {
       oz + Math.cos(this.yaw) * ahead + Math.sin(this.yaw) * side * (1 - close),
     );
     this.talk(dt, speed);
-    return BASE_FOV - this.together * 9 + clamp((speed - 5) / (gliding ? 16 : 10)) * (gliding ? 15 : 13);
+    // A cell three metres across, on a narrow screen: a wider lens, or there is only wall to be seen.
+    const cramped = narrow && this.state.lockup ? 13 * (1 - this.together) : 0;
+    return BASE_FOV + cramped - this.together * 9 + clamp((speed - 5) / (gliding ? 16 : 10)) * (gliding ? 15 : 13);
   }
 
   /** Is there only sky over her? */

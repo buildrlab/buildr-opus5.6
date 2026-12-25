@@ -243,6 +243,7 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   for (const c of [cape, skirt]) c.carry = 0.8;
   cape.rise = 0.24;
   skirt.rise = 0.26;
+  skirt.loose = 0.8;
   clothColours(cape, OIL, OIL_DARK, true);
   clothColours(skirt, OIL, OIL_DARK, false);
   const loose = new THREE.Group();
@@ -517,9 +518,9 @@ function skirtShape(): Float32Array {
       const a = (c / cols) * Math.PI * 2;
       const pleat = 1 + 0.028 * t * Math.sin(a * 6);
       const i = (r * cols + c) * 3;
-      out[i] = Math.sin(a) * (0.158 + 0.062 * t) * pleat;
+      out[i] = Math.sin(a) * (0.158 + 0.07 * t) * pleat;
       out[i + 1] = 1.0 - t * 0.35;
-      out[i + 2] = Math.cos(a) * (0.122 + 0.07 * t) * pleat - 0.005;
+      out[i + 2] = Math.cos(a) * (0.122 + 0.082 * t) * pleat - 0.005;
     }
   }
   return out;

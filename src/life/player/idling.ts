@@ -4,7 +4,7 @@
  */
 import { clamp, lerp, smooth } from '../rig';
 
-type Kind = 'scan' | 'lantern' | 'scarf' | 'brow' | 'back' | 'sky' | 'hip' | 'dog' | 'winded';
+type Kind = 'scan' | 'lantern' | 'scarf' | 'brow' | 'back' | 'sky' | 'hip' | 'dog' | 'winded' | 'pockets' | 'strap' | 'hair';
 /** Seconds each takes, and how often it is chosen. */
 const TABLE: Record<Kind, readonly [number, number]> = {
   scan: [5.2, 3],
@@ -16,10 +16,13 @@ const TABLE: Record<Kind, readonly [number, number]> = {
   hip: [7.5, 2.2],
   dog: [4, 3],
   winded: [4.2, 0],
+  pockets: [9.5, 3],
+  strap: [2.8, 1.8],
+  hair: [3.4, 1.6],
 };
 const KINDS = Object.keys(TABLE) as Kind[];
 /** Those that need her head; in the others she may look at whatever she likes. */
-const HEAD: Kind[] = ['scan', 'lantern', 'back', 'sky', 'winded', 'scarf', 'brow'];
+const HEAD: Kind[] = ['scan', 'lantern', 'back', 'sky', 'winded', 'scarf', 'brow', 'strap', 'hair'];
 
 /** The parts of a pose that this touches. */
 export interface Loose {
@@ -48,12 +51,19 @@ export class Idling {
   private n = 0;
   private last: Kind | null = null;
   private side = 1;
+  /** How much of her right hand it wants, when there is no lantern in it. */
+  right = 0;
   /** True for the one frame in which she has patted her leg. */
   called = false;
 
   private chance(k: number) {
     const r = Math.sin(this.n * 12.9898 + k * 78.233) * 43758.5453;
     return r - Math.floor(r);
+  }
+
+  /** True for what her hands do on her own body, and not to something beside it. */
+  get near(): boolean {
+    return this.kind !== null && this.kind !== 'dog' && this.kind !== 'lantern' && this.kind !== 'winded';
   }
 
   get head(): boolean {
@@ -63,6 +73,7 @@ export class Idling {
   /** `free` while she stands with nothing to do; `puffed` 0..1; `dog` how far off he is; `lit` whether there is a flame to look at. */
   step(dt: number, free: boolean, puffed: number, dog: number, lit: boolean): void {
     this.called = false;
+    this.right = 0;
     if (!free) {
       this.kind = null;
       this.w = 0;
@@ -104,9 +115,11 @@ export class Idling {
             : 0
           : k === 'lantern' && !lit
             ? 0.4
-            : k === 'brow'
-              ? TABLE.brow[1] * (1 + 2 * puffed)
-              : TABLE[k][1];
+            : (k === 'pockets' || k === 'strap') && lit
+              ? 0
+              : k === 'brow'
+                ? TABLE.brow[1] * (1 + 2 * puffed)
+                : TABLE[k][1];
     let left = KINDS.reduce((s, k) => s + odds(k), 0) * this.chance(2);
     this.kind = 'scan';
     for (const k of KINDS) {
@@ -177,6 +190,38 @@ export class Idling {
         W.headYaw += 0.4 * side * w * Math.sin(0.5 + t * 0.35);
         W.curve -= 0.07 * w;
         break;
+      case 'pockets':
+        // Both hands down in the coat, shoulders up a little, and a slow rock on her feet.
+        left(0.158, 0.885, 0.035);
+        to('rx', -0.158);
+        to('ry', 0.885);
+        to('rz', 0.035);
+        this.right = w;
+        W.curve += 0.05 * w;
+        W.lean += 0.025 * Math.sin(t * 1.3) * w;
+        W.headYaw += 0.35 * side * Math.sin(t * 0.55) * w;
+        break;
+      case 'strap': {
+        // The bag has slipped: a thumb under the strap at her chest, and a shrug to settle it.
+        const tug = Math.max(0, Math.sin(clamp((t - 0.8) / 1.1) * Math.PI * 2));
+        to('rx', -0.045);
+        to('ry', 1.235 + 0.035 * tug);
+        to('rz', 0.2);
+        this.right = w;
+        W.twist -= 0.1 * tug;
+        W.curve -= 0.05 * tug;
+        W.headPitch += 0.16 * w;
+        W.headYaw -= 0.18 * w;
+        break;
+      }
+      case 'hair': {
+        // Out from inside the collar at the back of her neck, and a shake of the head after it.
+        const lift = smooth(0.8, 1.7, t);
+        left(lerp(0.135, 0.18, lift), lerp(1.43, 1.47, lift), lerp(-0.07, -0.1, lift));
+        W.headPitch += 0.14 * w;
+        W.headYaw += 0.16 * w * Math.sin(t * 7) * smooth(1.7, 2.1, t);
+        break;
+      }
       case 'hip':
         left(0.235, 1.01, 0.035);
         W.twist += 0.1 * w;

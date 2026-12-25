@@ -186,6 +186,8 @@ const TELL: Record<Sign, readonly [x: number, y: number, z: number, turn: THREE.
 };
 /** Flat over the brow, and two fingers up to the lips. */
 const SHADE = handTurned(new THREE.Vector3(-1, 0.12, 0.12), new THREE.Vector3(0, -1, -0.25));
+/** In behind her neck, palm to it. */
+const NAPE = handTurned(new THREE.Vector3(-0.9, 0.3, -0.12), new THREE.Vector3(-0.25, 0, 1));
 const FIFE = handTurned(new THREE.Vector3(-0.28, 0.9, -0.3), new THREE.Vector3(0, 0, -1));
 /** Over the grips of the bicycle. */
 const BAR_L = handTurned(new THREE.Vector3(0.45, -0.4, 0.8), new THREE.Vector3(-0.25, -0.9, -0.3));
@@ -1052,6 +1054,7 @@ export class KeeperMotion {
     if (this.bare > 0.001 && W.hook === 0) {
       W.hook = this.bare;
       W.rw *= 1 - this.bare;
+      W.rw = Math.max(W.rw, this.idling.right);
     }
   }
 
@@ -1319,12 +1322,15 @@ export class KeeperMotion {
     }
     this.rest1 = damp(this.rest1, this.restTo * (1 - m) * (this.ball.on || N.kneel > 0.05 ? 0 : 1), 2.2, dt);
     const idle = this.rest1 * (1 - clamp(N.fly + N.swim + N.astride + N.sit + N.row + N.cycle + N.air));
-    hips.x += idle * 0.045;
-    hips.y -= Math.abs(idle) * 0.012;
+    // Nobody stands as still as a post: she drifts a little over her feet all the time.
+    const drift = upright * (1 - m) * (0.6 * Math.sin(this.time * 0.71) + 0.4 * Math.sin(this.time * 1.13 + 2));
+    hips.x += idle * 0.058 + drift * 0.007;
+    hips.y -= Math.abs(idle) * 0.018;
+    hips.z += drift * 0.005 * Math.sin(this.time * 0.37);
     hips.z += N.hipZ - lean * 0.12 - N.kneel * 0.06;
     let pitch = lean;
-    let roll = -turnRoll - sway * 0.6 + idle * 0.062;
-    let hipYaw = swingYaw + N.twist * 0.3 + idle * 0.05;
+    let roll = -turnRoll - sway * 0.6 + idle * 0.085;
+    let hipYaw = swingYaw + N.twist * 0.3 + idle * 0.09;
     // Flying: hung below the wing, nearly flat, banking with it.
     if (N.fly > 0.001) {
       const dive = clamp(-P.velocity.y * 0.04, -0.2, 0.35);
@@ -1431,7 +1437,9 @@ export class KeeperMotion {
     q1.setFromEuler(e1.set(curve * 0.5, -hipYaw * 0.9 + twist * 0.4 + swingYaw * -0.45, -roll * 0.7));
     B.spine.quaternion.copy(q1);
     qSpine.copy(qHips).multiply(q1);
-    q1.setFromEuler(e1.set(curve * 0.55 - breath * 0.6 + this.puffed * 0.07 * (1 - run), twist * 0.4 + swingYaw * -0.6, -roll * 0.4));
+    q1.setFromEuler(
+      e1.set(curve * 0.55 - breath * 0.6 + this.puffed * 0.07 * (1 - run), twist * 0.4 + swingYaw * -0.6, -roll * 0.4 - idle * 0.055),
+    );
     B.chest.quaternion.copy(q1);
     qChest.copy(qSpine).multiply(q1);
 
@@ -1686,6 +1694,8 @@ export class KeeperMotion {
         G.z += a * 0.05 * m + this.halt * 0.09;
         G.y += this.halt * 0.05;
       }
+      // What she does to herself goes where she goes, whichever leg she is on.
+      if (this.idling.near) G.addScaledVector(v5.subVectors(B.hips.position, this.hipBase), this.idling.w);
       if (N.fly > 0.01) {
         v5.set(0.24 * S, -0.78, 0.16).applyAxisAngle(v6.set(0, 0, 1), bank);
         v5.add(this.wingAt(v6, bank));
@@ -1741,7 +1751,7 @@ export class KeeperMotion {
         grip(S, S > 0 ? E.L : E.R, v5, qHeld);
         H.lerp(v5, E.w);
       }
-      const elbowPole = v5.set(S * (0.55 + run * 0.1), -0.55 - N.air * 0.2, -0.75);
+      const elbowPole = v5.set(S * (0.5 - run * 0.27), -0.55 - N.air * 0.2, -0.75);
       if (N.fly > 0.5) elbowPole.set(S, -0.2, -0.3);
       // A hand held high keeps the elbow out to the side.
       if (!O) elbowPole.lerp(v6.set(0.9 * S, -0.7, 0), 0.8 * smooth(0, 0.25, H.y - sh.y) * upright * (1 - N.air - N.swim * (1 - N.air)));
@@ -1798,12 +1808,17 @@ export class KeeperMotion {
     const whistle = this.gesture === 'whistle';
     if (whistle) this.atFace = FIFE;
     else if (this.gesture === 'lookout' || this.gusty > 0 || this.idling.kind === 'brow') this.atFace = SHADE;
+    else if (this.idling.kind === 'hair') this.atFace = NAPE;
     const { sign, many } = this.talk.manner;
     const tells = !!sign && !whistle && this.speed < 0.3;
     if (tells) this.atFace = this.told;
     this.faceW = damp(
       this.faceW,
-      tells || whistle || this.gesture === 'lookout' ? 1 : this.idling.kind === 'brow' ? this.idling.w : this.gusty,
+      tells || whistle || this.gesture === 'lookout'
+        ? 1
+        : this.idling.kind === 'brow' || this.idling.kind === 'hair'
+          ? this.idling.w
+          : this.gusty,
       12,
       dt,
     );

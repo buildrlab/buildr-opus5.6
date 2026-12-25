@@ -290,6 +290,10 @@ export function* bouzouki(hz: number, seconds: number, sr: number, rnd: Random):
   return normalise([out], 0.8);
 }
 
+/** The upper voices of a stretched skin, as multiples of its lowest. A small speaker has only these to go by, and the ear puts the bottom back under them. */
+const skin = (hz: number, life: number, amp: number, rnd: Random): Mode[] =>
+  [2.65, 3.6, 4.06, 4.9, 5.98, 7.1, 8.65].map((ratio, i) => ({ hz: hz * ratio * (1 + (rnd() - 0.5) * 0.03), amp: amp * [1, 0.95, 0.85, 0.8, 0.6, 0.42, 0.3][i]!, decay: life * (1 - 0.1 * i) }));
+
 /** A goatskin and a short stick. The hand behind the skin changes the note while it is still sounding. */
 export function* bodhran(stroke: 1 | 2 | 3, sr: number, rnd: Random): Render {
   const v = (spread: number) => 1 + (rnd() * 2 - 1) * spread;
@@ -304,7 +308,8 @@ export function* bodhran(stroke: 1 | 2 | 3, sr: number, rnd: Random): Render {
       phase += (TAU * hz * (1 + (low ? 0.5 : 0.25) * Math.exp(-t / 0.018) + (low ? 0.16 * smooth(0.03, 0.2, t) : 0))) / sr;
       out[i] = (Math.sin(phase) + 0.42 * Math.sin(phase * 1.59) * Math.exp(-t / (life * 0.6)) + 0.3 * Math.sin(phase * 2.14) * Math.exp(-t / (life * 0.45))) * Math.exp(-t / life) * Math.min(1, t / 0.0015);
     }
-    burst(out, sr, rnd, 0, low ? 700 : 1300, 0.7, low ? 0.009 : 0.007, low ? 0.75 : 0.95); burst(out, sr, rnd, 0, 3000, 0.9, 0.003, 0.25);
+    yield* modes(out, sr, skin(hz, low ? 0.3 : 0.17, low ? 0.38 : 0.22, rnd), rnd);
+    burst(out, sr, rnd, 0, low ? 700 : 1300, 0.7, low ? 0.009 : 0.007, low ? 0.95 : 0.95); burst(out, sr, rnd, 0, 3000, 0.9, 0.003, 0.25);
   }
   yield;
   tail(out, sr * 0.05);
@@ -411,7 +416,8 @@ export function* drum(sr: number, rnd: Random, hz = 68): Render {
     out[i] = Math.sin(phase) * Math.exp(-t / 0.24) + 0.35 * Math.sin(phase * 1.59) * Math.exp(-t / 0.12);
     out[i]! *= Math.min(1, i / 60);
   }
-  burst(out, sr, rnd, 0, 420, 0.7, 0.02, 0.5);
+  yield* modes(out, sr, skin(hz * 1.4, 0.55, 0.32, rnd), rnd);
+  burst(out, sr, rnd, 0, 420, 0.7, 0.02, 0.6); burst(out, sr, rnd, 0, 1000, 0.7, 0.007, 0.5);
   tail(out, sr * 0.2);
   return normalise([out], 0.85);
 }
@@ -802,7 +808,7 @@ export function* thunder(sr: number, rnd: Random, near: boolean): Render {
     const pink = new Pink(rnd);
     const low = new Biquad(sr, 'low', near ? 190 : 105, 0.8);
     const lower = new Biquad(sr, 'low', near ? 900 : 260, 0.5);
-    const cut = new Biquad(sr, 'high', 32, 0.7);
+    const cut = new Biquad(sr, 'high', 32, 0.7), middle = new Biquad(sr, 'band', 560, 0.6);
     const roll = new Drift(rnd, 5.5 / sr);
     for (let i = 0; i < n; i++) {
       const t = i / sr;
@@ -810,7 +816,8 @@ export function* thunder(sr: number, rnd: Random, near: boolean): Render {
       for (const k of claps) if (t > k.t) env += k.a * Math.exp(-(t - k.t) / k.d) * Math.min(1, (t - k.t) / (near ? 0.004 : 0.07));
       const v = pink.next();
       if ((i & 63) === 0) lower.set((near ? 260 : 120) + (near ? 3600 : 260) * Math.exp(-t / 0.28), 0.5);
-      x[i] = cut.run((low.run(v) * 3 + lower.run(v) * 0.8) * env * (1 + 0.45 * roll.next()));
+      // Far off there is hardly any of its middle left, but hardly any is what a small speaker needs.
+      x[i] = cut.run((low.run(v) * 3 + lower.run(v) * 0.8 + (near ? 0 : middle.run(v) * 0.55)) * env * (1 + 0.45 * roll.next()));
       if (i % SLICE === 0) yield;
     }
     if (near) for (let d = 0; d < 26; d++) burst(x, sr, rnd, 0.01 + 0.35 * rnd() ** 2, 1400 + 3200 * rnd(), 0.8, 0.004 + 0.012 * rnd(), 1.4 * rnd());
@@ -1401,7 +1408,7 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
     case 'grass': out = make(0.36); yield* swell(out, 0, 0.13 * v(0.2), 700, 2600, 0.5, 0.8, 0.6); yield* swell(out, 0.06, 0.2, 1700, 4600 * v(0.2), 0.7, 0.45, 0.8); thud(out, 0, 74 * v(0.1), 0.035, 0.5); break;
     case 'heather': out = make(0.4); yield* swell(out, 0, 0.14, 800, 3200, 0.5, 0.6, 0.6); grains(out, 16, 0, 0.24, 1300, 5200, 3, 0.55, 0.003); thud(out, 0, 70 * v(0.1), 0.035, 0.45); break;
     // Under every step there is a heel, and in a wet field there is what the heel is standing in.
-    case 'heel': out = make(0.26); thud(out, 0, 88 * v(0.14), 0.024, 1); burst(out, sr, rnd, 0, 330 * v(0.2), 0.9, 0.009, 0.9, 0.0015); burst(out, sr, rnd, 0.085 * v(0.2), 520 * v(0.25), 0.9, 0.012, 0.32, 0.003); break;
+    case 'heel': out = make(0.26); thud(out, 0, 88 * v(0.14), 0.024, 1); burst(out, sr, rnd, 0, 330 * v(0.2), 0.9, 0.009, 0.9, 0.0015); burst(out, sr, rnd, 0, 780 * v(0.18), 1.3, 0.008, 0.85, 0.0012); burst(out, sr, rnd, 0.085 * v(0.2), 520 * v(0.25), 0.9, 0.012, 0.32, 0.003); break;
     case 'mud': {
       out = make(0.62);
       yield* swell(out, 0, 0.12, 260, 1100, 0.9, 0.9, 0.5);
@@ -1424,7 +1431,7 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
     // The sea coming a long way in under a roof, and finding the end of it.
     case 'slosh': out = make(3.4); yield* swell(out, 0, 2.2, 160, 700, 0.6, 1.3, 1.4); thud(out, 1.25, 47, 0.16, 1.3); yield* swell(out, 1.2, 1.7, 420, 1500, 0.6, 0.7, 0.5); for (let b = 0; b < 40; b++) bubble(out, sr, 1.3 + 1.8 * rnd(), 170 + 600 * rnd(), 0.05, 0.35 * rnd()); break;
     case 'rock': out = make(0.3); thud(out, 0, 130 * v(0.12), 0.018, 0.6); burst(out, sr, rnd, 0, 950 * v(0.2), 1.4, 0.011, 1.5); burst(out, sr, rnd, 0.055 * v(0.2), 1700 * v(0.2), 1.2, 0.013, 0.65); grains(out, 9, 0.01, 0.12, 2200, 5200, 2, 0.24); break;
-    case 'wood': out = make(0.4); yield* modes(out, sr, [{ hz: 118 * v(0.06), amp: 1, decay: 0.2 }, { hz: 247 * v(0.06), amp: 0.6, decay: 0.14 }, { hz: 520 * v(0.08), amp: 0.3, decay: 0.08 }], rnd); burst(out, sr, rnd, 0, 1100, 0.8, 0.008, 1); break;
+    case 'wood': out = make(0.4); yield* modes(out, sr, [{ hz: 118 * v(0.06), amp: 1, decay: 0.2 }, { hz: 247 * v(0.06), amp: 0.6, decay: 0.14 }, { hz: 520 * v(0.08), amp: 0.42, decay: 0.09 }, { hz: 905 * v(0.08), amp: 0.26, decay: 0.06 }], rnd); burst(out, sr, rnd, 0, 1100, 0.8, 0.009, 1.3); break;
     case 'shingle': out = make(0.42); grains(out, 34, 0, 0.23, 900, 4200, 5, 1, 0.0055); yield* swell(out, 0, 0.2, 700, 2300, 0.6, 0.55, 0.6); thud(out, 0, 90 * v(0.1), 0.025, 0.35); break;
     case 'water': out = make(0.55); yield* swell(out, 0, 0.3, 500, 2400, 0.6, 1, 0.6); for (let b = 0; b < 7; b++) { const f = 420 + 900 * rnd(); bubble(out, sr, 0.03 + 0.3 * rnd(), f, 0.03, 0.3 * rnd()); } break;
     case 'paw': out = make(0.12); thud(out, 0, 155 * v(0.15), 0.012, 0.5); burst(out, sr, rnd, 0, 1900 * v(0.3), 0.8, 0.008, 0.8); break;
@@ -1588,7 +1595,7 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
     // Boot, ash, leather and steel.
     case 'boot': out = make(0.4); thud(out, 0, 104 * v(0.06), 0.045, 1); thud(out, 0.001, 236 * v(0.06), 0.02, 0.7); burst(out, sr, rnd, 0, 620 * v(0.12), 0.8, 0.011, 1.8); burst(out, sr, rnd, 0, 1900, 0.8, 0.004, 0.7); break;
     case 'ash': out = make(0.4); yield* modes(out, sr, [{ hz: 780 * v(0.05), amp: 0.8, decay: 0.06 }, { hz: 1510 * v(0.05), amp: 1, decay: 0.05 }, { hz: 2680 * v(0.05), amp: 0.7, decay: 0.035 }, { hz: 4100, amp: 0.3, decay: 0.02 }], rnd); burst(out, sr, rnd, 0, 2300, 0.6, 0.005, 2.2); thud(out, 0, 190, 0.02, 0.6); break;
-    case 'football': out = make(0.4); thud(out, 0, 128 * v(0.08), 0.05, 1); yield* modes(out, sr, [{ hz: 232 * v(0.06), amp: 0.5, decay: 0.16 }, { hz: 415 * v(0.06), amp: 0.22, decay: 0.09 }], rnd); burst(out, sr, rnd, 0, 700, 0.8, 0.008, 0.7); break;
+    case 'football': out = make(0.4); thud(out, 0, 128 * v(0.08), 0.05, 1); yield* modes(out, sr, [{ hz: 232 * v(0.06), amp: 0.5, decay: 0.16 }, { hz: 415 * v(0.06), amp: 0.3, decay: 0.1 }, { hz: 690 * v(0.06), amp: 0.26, decay: 0.08 }, { hz: 1080 * v(0.06), amp: 0.16, decay: 0.05 }], rnd); burst(out, sr, rnd, 0, 900, 0.8, 0.009, 1.5); break;
     case 'sliotar': out = make(0.2); thud(out, 0, 290 * v(0.08), 0.016, 0.9); burst(out, sr, rnd, 0, 1050 * v(0.1), 1.2, 0.006, 1); break;
     case 'applause': {
       // Six pairs of hands, each at its own speed, stopping one by one.
@@ -1714,13 +1721,13 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
     case 'lock':
       out = make(0.75);
       for (let k = 0; k < 5; k++) burst(out, sr, rnd, 0.01 + 0.042 * k * v(0.1), 1500 + 700 * rnd(), 9, 0.005, 0.24 + 0.05 * k);
-      burst(out, sr, rnd, 0.25, 1250, 2.2, 0.012, 1.1); thud(out, 0.252, 132, 0.045, 1.1); burst(out, sr, rnd, 0.254, 520, 5, 0.05, 0.8); burst(out, sr, rnd, 0.29, 2100, 12, 0.03, 0.22);
+      burst(out, sr, rnd, 0.25, 1250, 2.2, 0.012, 1.1); thud(out, 0.252, 132, 0.045, 0.8); burst(out, sr, rnd, 0.254, 640, 5, 0.05, 2); yield* modes(out, sr, [{ hz: 740, amp: 0.3, decay: 0.16 }, { hz: 1180, amp: 0.24, decay: 0.12 }, { hz: 1910, amp: 0.13, decay: 0.08 }], rnd, Math.floor(0.252 * sr)); burst(out, sr, rnd, 0.29, 2100, 12, 0.03, 0.22);
       break;
     // A heavy door, into a frame that swelled years ago. Nothing is turned in the lock.
     case 'cell-shut':
       out = make(1.3);
       for (let k = 0; k < 7; k++) burst(out, sr, rnd, 0.02 + 0.045 * k, 380 + 60 * rnd(), 7, 0.012, 0.25);
-      thud(out, 0.4, 74, 0.09, 1.3); burst(out, sr, rnd, 0.4, 240, 0.8, 0.05, 1.7); burst(out, sr, rnd, 0.402, 1100, 0.8, 0.012, 0.6);
+      thud(out, 0.4, 74, 0.09, 1.3); burst(out, sr, rnd, 0.4, 240, 0.8, 0.05, 1.7); burst(out, sr, rnd, 0.402, 1100, 0.8, 0.014, 1.9); yield* modes(out, sr, [{ hz: 560, amp: 0.34, decay: 0.3 }, { hz: 870, amp: 0.24, decay: 0.22 }, { hz: 1340, amp: 0.13, decay: 0.14 }], rnd, Math.floor(0.4 * sr));
       thud(out, 0.55, 96, 0.03, 0.3);
       break;
     // The same door, lifted a half inch.
