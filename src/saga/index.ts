@@ -244,6 +244,11 @@ export class Saga {
     else game.stage.place(world.sites.landing.position, world.sites.landing.yaw);
   }
 
+  /** Metres that somebody stands off the middle of the picture. A phone held upright has no room for it. */
+  private get aside(): number {
+    return 0.55 * clamp(this.ctx.camera.aspect - 0.45);
+  }
+
   /** The day opens on whoever it belongs to, at what they are at, before she has set out to them. */
   private *meanwhile(id: PersonId): Scene {
     const { game, state, world, input } = this.deps;
@@ -258,7 +263,8 @@ export class Saga {
       position.set(p.x + Math.sin(a) * far, 0, p.z + Math.cos(a) * far);
       position.y = Math.max(p.y + 1.5, world.heightAt(position.x, position.z) + 0.9);
       // A little to one side of them, with the island in the rest of it.
-      target.set(p.x + Math.cos(a) * 0.55, p.y + 1.1, p.z - Math.sin(a) * 0.55);
+      const aside = this.aside;
+      target.set(p.x + Math.cos(a) * aside, p.y + 1.1, p.z - Math.sin(a) * aside);
       return 38;
     });
     input.clear();
@@ -935,7 +941,8 @@ export class Saga {
         const far = 4.8 - 0.05 * time;
         position.set(x + Math.sin(a) * far, 0, z + Math.cos(a) * far);
         position.y = Math.max(y + 1.4, world.heightAt(position.x, position.z) + 0.9);
-        target.set(x + Math.cos(a) * 0.5, y + 0.75, z - Math.sin(a) * 0.5);
+        const { aside } = this;
+        target.set(x + Math.cos(a) * aside, y + 0.75, z - Math.sin(a) * aside);
         return 38;
       },
       (time, position, target) => {
