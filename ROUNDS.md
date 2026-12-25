@@ -316,3 +316,5 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 310 | After the week, the sun raced from noon to dusk as soon as you arrived, and there was nothing to do. | You come home to a morning that lasts, and can say good morning to all eight. The title no longer asks a question you have answered. |
 | 311 | Backing out of a game while it was still fading in left the week with no next step. | The day carries on. |
 | 312 | The sea met the sand in a flat white sheet, and the waterfall was one smooth ribbon. | Waves come in one after another, break, run up the sand and slide back, leaving it wet. The fall is broken strands down dark rock. |
+| 313 | For the first ten seconds of the story, pictures from the title screen went on cutting and fading underneath it. | It goes dark, the day is named, and you are at Slieve League. |
+| 314 | From 24 December to 6 January the whole week lay under snow, corncrake, wild flowers and all. | The week keeps its own time of year. The snow is for Christmas Eve, Wren Day and the open island. |
