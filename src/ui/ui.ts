@@ -430,16 +430,22 @@ export class Ui {
   /* ------------------------------------------------------------ cards */
 
   /** Shows a page to read. Returns a function that turns true once it has been put away. */
-  card(card: Card, kind: 'paper' | 'book'): () => boolean {
+  /** The county man's list: what was printed is typed, and what he filled in is in his own hand, a house at a time. */
+  list(title: string, rows: { house: string; line: string }[], end: string): () => boolean {
+    return this.card({ title, text: end, rows } as Card & { rows: typeof rows }, 'form');
+  }
+
+  card(card: Card & { rows?: { house: string; line: string }[] }, kind: 'paper' | 'book' | 'form'): () => boolean {
     let done = false;
     let age = 0;
     const box = this.layer(`card-layer`, /* html */ `
       <article class="card ${kind}" role="dialog" aria-label="${escape(card.title)}">
         ${card.art ? `<svg class="ink" viewBox="0 0 120 90" aria-hidden="true">${card.art}</svg>` : ''}
         <h2>${escape(card.title)}</h2>
+        ${card.rows ? `<ol>${card.rows.map((r, i) => `<li style="--i:${i}"><b>${escape(r.house)}</b><span>${escape(r.line)}</span></li>`).join('')}</ol>` : ''}
         ${card.text.split('\n\n').map((p) => `<p>${escape(p).replace(/\n/g, '<br>')}</p>`).join('')}
         ${card.from ? `<footer>${escape(card.from)}</footer>` : ''}
-        <button class="turn">${card.art ? 'Keep it' : 'Put it back'}</button>
+        <button class="turn">${card.art ? 'Keep it' : card.rows ? 'Give it back to him' : 'Put it back'}</button>
       </article>`);
     const button = box.querySelector('button')!;
     const opened = performance.now();

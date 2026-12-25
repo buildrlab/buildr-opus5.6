@@ -72,7 +72,7 @@ export class Saga {
   private them = new THREE.Vector3();
   private side = new THREE.Vector3();
 
-  constructor(private ctx: Ctx, private deps: SagaDeps, private chapters: readonly Chapter[], private endings: { staying: StoryLine[]; leaving: StoryLine[] }) {
+  constructor(private ctx: Ctx, private deps: SagaDeps, private chapters: readonly Chapter[], private endings: { staying: StoryLine[]; leaving: StoryLine[]; list?: { title: string; rows: { house: string; line: string | If }[]; end: string } }) {
     this.kept = loadWeek(ctx.seed) ?? { v: 1, day: 0, step: 0, marks: [], done: false };
     this.card = document.createElement('div');
     this.card.className = 'day-card';
@@ -1002,6 +1002,13 @@ export class Saga {
     yield* stage.fade(1, 1.6);
     ui.quiet(false);
     input.releaseMouse();
+    const { list } = this.endings;
+    if (list) {
+      const said = (l: string | If) => (typeof l === 'string' ? l : this.chosen(l).map((x) => x.text).join(' '));
+      yield ui.list(list.title, list.rows.map((r) => ({ house: r.house, line: said(r.line) })), list.end);
+      input.clear();
+      yield 0.5;
+    }
     yield ui.card({ title: 'All in.', text: 'Inishfan, 1980.\n\nEight houses, and smoke from every one.\n\nThe island is yours to walk now, and so are its games. Everybody is at home.' } as Parameters<Ui['card']>[0], 'book');
     input.clear();
   }
