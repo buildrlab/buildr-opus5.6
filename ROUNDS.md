@@ -324,3 +324,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 318 | Slieve League looked like marble close up. | Broken faces, ledges with grass on them, and beds of ochre, rust and white quartzite. |
 | 319 | The islanders worked alone all week, and never seemed to know each other. | Colm hands Sorcha a letter by the boat, Packie or Nóra takes tea at Delia's table, and Tadhg torments Packie at his wall. They stop and turn when she walks up. |
 | 320 | On the Low setting, bag straps had torn edges. | Clean, front and back. |
+| 321 | At Christmas, Slieve League and Glengesh opened from the title were under snow. | The snow is the island's own. The mainland keeps its colour all year. |

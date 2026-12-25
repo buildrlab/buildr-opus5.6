@@ -319,10 +319,21 @@ export class Game {
     this.ctx.events.emit('world:travel', { to });
   }
 
+  private yule: { christmas?: boolean; wrenDay?: boolean } | null = null;
+
   private cross(to: 'island' | 'mainland'): void {
     const { scene } = this.ctx;
     const { world, colliders } = this;
+    const { state } = this.ctx;
     this.abroad = to === 'mainland';
+    // Christmas is the island's. Under snow, Slieve League has no colour in it.
+    if (this.abroad) {
+      this.yule = { christmas: state.christmas, wrenDay: state.wrenDay };
+      state.christmas = state.wrenDay = false;
+    } else if (this.yule) {
+      Object.assign(state, this.yule);
+      this.yule = null;
+    }
     if (this.abroad) {
       const { glints, risers, kick, shard, papers, currach, pots } = this;
       const theirs = this.pastimes.filter((p) => !p.abroad).map((p) => p.sport.object);
