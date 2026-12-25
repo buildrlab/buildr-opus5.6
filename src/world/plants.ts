@@ -228,6 +228,11 @@ const plantVertex = (kind: Kind) => /* glsl */ `
   ${kind === 0 ? 'float rush = skField(root) < 4.0 ? skRush(root) : 0.0;' : ''}
   { vec3 bed = skBeds(root); H *= mix(1.0, mix(0.16, 0.62, bed.y), bed.x); } // cropped on the ridges, thin and wet between them
   H *= mix(1.0, ${kind === 0 ? 'mix(0.33, 1.25, rush)' : '0.55'}, smoothstep(3.0, -1.0, skField(root))); // grazed short, all but the rushes
+  { // Manus's field: trodden along the foot of the wall at its head, bare where the stone lay, and up to her waist in the corner he left
+    vec2 fq = skFar(root); if (abs(fq.x) < 11.2 && abs(fq.y) < 8.7) { float corner = min(fq.x - 4.6, fq.y - 0.8);
+      H *= mix(mix(0.62, 0.30, smoothstep(-3.2, -6.4, fq.y)), ${kind === 0 ? '2.3' : '1.5'}, smoothstep(-0.1, 0.5, corner));
+      if (uFar[1].x > 0.5) H *= smoothstep(0.24, 0.40, length(fq - vec2(-4.75, -6.2))) * smoothstep(0.0, 0.35, max(abs(fq.x + 1.0) - 0.95, abs(fq.y + 7.72) - 0.36)); }
+  }
   H *= keep${kind === 0 ? ' * mix(1.0, 0.045 / uHeight, mown)' : ''};
   float bl = length(bend), curl = bl * t * t;
   vec3 up = normalize(mix(gn, vec3(0.0, 1.0, 0.0), 0.6));

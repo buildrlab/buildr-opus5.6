@@ -47,7 +47,7 @@ export class Week {
   }
 
   /** Builds one thing in a place's own frame, to be seen (and to stop her) only while `when` says so. */
-  private part(name: string, at: { x: number; z: number; yaw: number }, when: () => boolean, make: (b: Builder, y: number, g: (x: number, z: number) => number, cloth: Linen) => void) {
+  part(name: string, at: { x: number; z: number; yaw: number }, when: () => boolean, make: (b: Builder, y: number, g: (x: number, z: number) => number, cloth: Linen) => void) {
     const low = this.ctx.quality === 'low', shadows = !low, h = this.island.heightAt, b = new Builder(this.ctx.rng(`world/week/${name}`), low), y = h(at.x, at.z), first = this.colliders.length;
     b.at(at.x, y, at.z, at.yaw);
     const cloth = new Linen(), g = (x: number, z: number) => { const [wx, wz] = b.world(x, z); return h(wx, wz) - y; };
@@ -58,10 +58,13 @@ export class Week {
     this.groups.set(name, { o, when, walls: this.colliders.slice(first).map((w) => [w, w.y0, w.y1]) });
     return o;
   }
-  private post(b: Builder, x: number, z: number, r: number, h: number) {
+  post(b: Builder, x: number, z: number, r: number, h: number) {
     const [wx, wz] = b.world(x, z), g = this.island.heightAt(wx, wz);
     this.colliders.push({ kind: 'cylinder', x: wx, z: wz, r, y0: g - 1, y1: g + h });
   }
+  ground(x: number, z: number) { return this.island.heightAt(x, z); }
+  /** Something made elsewhere, to be shown and hidden, and made solid, along with the rest */
+  also(name: string, o: THREE.Object3D, when: () => boolean, walls: Collider[]) { this.groups.set(name, { o, when, walls: walls.map((w) => [w, w.y0, w.y1]) }); }
   /** A pole with a flag at the head of it, half green and half gold */
   private flag(b: Builder, cloth: Linen, x: number, y: number, z: number, tall: number, yaw: number, long = 1.5) {
     b.set(Surf.Wood, 0xa98d63); b.bar([x, y - 0.3, z], [x, y + tall, z], 0.032, 6, 0.022); b.set(Surf.Paint, 0xd9a520); b.rock(x, y + tall - 0.03, z, 0.09, 0.09, 0.09);
@@ -316,11 +319,15 @@ export class Week {
     }
   }
 
+  /** Ground that is spoken for: the mended field, the cross, the turf, the fire, the road's poles, and the old potato beds. */
+  others(beds: readonly { x: number; z: number }[]) {
+    return [...(this.fold ? [{ x: this.fold.x, z: this.fold.z, r: 14 }] : []), ...(this.bowl ? [{ x: this.bowl.x, z: this.bowl.z, r: 4 }] : []), ...this.marks.map((q) => ({ x: q.x, z: q.z, r: 7 })), ...beds.map((q) => ({ x: q.x, z: q.z, r: 15 }))];
+  }
   set(what: Left | 'week', on: boolean) {
     if (what === 'week') this.on = on; else { this.on = true; this.left[what] = on; }
     this.show();
   }
-  private show() {
+  show() {
     this.object.visible = this.on;
     for (const { o, when, walls } of this.groups.values()) { const v = this.on && when(); o.visible = v; for (const [w, a, b] of walls) { w.y0 = v ? a : -500; w.y1 = v ? b : -500; } }
   }

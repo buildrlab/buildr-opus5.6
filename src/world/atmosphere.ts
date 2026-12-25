@@ -85,6 +85,7 @@ export function installAtmosphere() {
   C.lights_fragment_end += `
     { vec3 skN = (vec4(geometryNormal, 0.0) * viewMatrix).xyz;
       if (aRoom.w > 0.5) { reflectedLight.indirectDiffuse *= skRoomAO(skWorld); reflectedLight.directDiffuse += diffuseColor.rgb * skRoom(skWorld, skN) * (0.35 + 0.65 * skRoomAO(skWorld)); }
+      else if (aHold.w > 0.5 && skIn.z > 0.5 && skHoldIn(skHoldAt(skWorld))) { reflectedLight.indirectDiffuse *= skIn.x; reflectedLight.directDiffuse += diffuseColor.rgb * skHold(skWorld, skN, cameraPosition); }
       else if (aCaveOn.y > 0.5 && skIn.z > 0.0) {
         reflectedLight.indirectDiffuse *= skIn.x;
         reflectedLight.directDiffuse += diffuseColor.rgb * mix(skBeams(skWorld, skN), aCaveOn.y > 1.5 ? skMagLight(skWorld, skN) : skCaveLight(skWorld, skN), skIn.z);

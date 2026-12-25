@@ -28,6 +28,10 @@ import { Wilds } from './wilds';
 import { Across } from './across';
 import { bedsUniform, findBeds } from './beds';
 import { Week, type Left } from './week';
+import { Friel, type Clue, type Stage } from './friel';
+import { Hold } from './hold';
+import { Cover } from './cover';
+import { findPlots } from './plots';
 import { Mainland } from './mainland/index';
 type MainSites = NonNullable<World['mainland']>['sites'];
 
@@ -36,7 +40,7 @@ const spot = (s: PSpot): Spot => ({ position: v3(s.position), yaw: s.yaw });
 const pause = () => new Promise<void>((r) => setTimeout(r, 0));
 
 /** The whole island: land, sea, sky, weather, plants and everything built on it. */
-export async function create(ctx: Ctx, progress: (p: number) => void = () => {}): Promise<World & { inCave(x: number, z: number): number }> {
+export async function create(ctx: Ctx, progress: (p: number) => void = () => {}): Promise<World & { inCave(x: number, z: number): number; condy(on: boolean): void; coverAt(x: number, z: number): number }> {
   progress(0.02);
   await pause();
   const island = createIsland((n) => ctx.rng(`world/${n}`));
@@ -113,6 +117,12 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   const weather = new Weather(ctx, tex, atmosphere, (x, z) => here.heightAt(x, z));
   const strand = new Strand(ctx, island, places.material, places.colliders);
   const week = new Week(ctx, island, places.material, places.colliders, places, wilds.groves), shine = new Shine(ctx, island, [...(week.bowl ? [{ ...week.bowl, size: 0.8 }] : [{ x: 0, y: -900, z: 0, size: 0.8 }]), ...(week.harbour ? [{ ...week.harbour, size: 0 }] : [])]);
+  // what the murder needs, on ground that nothing else has a use for
+  const plots = findPlots(island, places.colliders, week.others(beds)), friel = new Friel(ctx, island, week, places.material, places.colliders, places, plots, tex), hold = new Hold(ctx, island, week, places.colliders, plots);
+  Object.assign(sites, { farField: friel.farField, keel: friel.keel, lockup: hold.site });
+  if (plots.far) wilds.clear(plots.far, 12.4, 10); if (plots.lockup) wilds.clear(plots.lockup, 6, 4.6);
+  week.show();
+  let cover: Cover | null = null;
   const across = new Across(ctx.quality); isle.add(across.object);
   isle.add(places.object, seabed.object, thorn.object, climb.object, stair.object, causeway.object, tomb.object, lough.object, cave.object, wilds.object, strand.object, week.object, beams.object, shine.object);
   root.add(weather.object);
@@ -123,6 +133,8 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   root.userData.wilds = wilds;
   root.userData.week = week;
   root.userData.beds = beds;
+  root.userData.condy = friel.boat;
+  root.userData.hold = hold;
   root.userData.tomb = tomb;
   root.userData.lough = lough;
   root.userData.cave = cave;
@@ -137,10 +149,10 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   progress(1);
 
   // the mainland's places are known from the start; the rest of it is made when she first sets out for it
-  const own = { tHeight: tex.tHeight.value, tGround: tex.tGround.value, tSplat: tex.tSplat.value, uPitch: tex.uPitch.value, uPitchSize: tex.uPitchSize.value, uField: tex.uField.value, uBeds: tex.uBeds.value }, leeOf = { x: lee.x, z: lee.z };
+  const own = { tHeight: tex.tHeight.value, tGround: tex.tGround.value, tSplat: tex.tSplat.value, uPitch: tex.uPitch.value, uPitchSize: tex.uPitchSize.value, uField: tex.uField.value, uBeds: tex.uBeds.value, uFar: tex.uFar.value }, leeOf = { x: lee.x, z: lee.z };
   const change = (t: { [K in keyof typeof own]: { value: (typeof own)[K] } } | null) => {
-    const to = t ? { tHeight: t.tHeight.value, tGround: t.tGround.value, tSplat: t.tSplat.value, uPitch: t.uPitch.value, uPitchSize: t.uPitchSize.value, uField: t.uField.value, uBeds: t.uBeds.value } : own;
-    tex.tHeight.value = to.tHeight; tex.tGround.value = to.tGround; tex.tSplat.value = to.tSplat; tex.uPitch.value = to.uPitch; tex.uPitchSize.value = to.uPitchSize; tex.uField.value = to.uField; tex.uBeds.value = to.uBeds;
+    const to = t ? { tHeight: t.tHeight.value, tGround: t.tGround.value, tSplat: t.tSplat.value, uPitch: t.uPitch.value, uPitchSize: t.uPitchSize.value, uField: t.uField.value, uBeds: t.uBeds.value, uFar: t.uFar.value } : own;
+    tex.tHeight.value = to.tHeight; tex.tGround.value = to.tGround; tex.tSplat.value = to.tSplat; tex.uPitch.value = to.uPitch; tex.uPitchSize.value = to.uPitchSize; tex.uField.value = to.uField; tex.uBeds.value = to.uBeds; tex.uFar.value = to.uFar;
     shared.tHeight.value = to.tHeight;
   };
   const isleSolid = places.colliders.slice();
@@ -178,6 +190,11 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     },
     setBrazier(i, lit) { shine.setBrazier(i, lit); },
     leave(what: Left | 'week', on: boolean) { week.set(what, on); },
+    farField(stage: Stage) { friel.set(stage); },
+    taken(clue: Clue) { friel.taken(clue); },
+    lockup(inside: boolean, shut = true) { hold.set(inside, shut); },
+    coverAt(x: number, z: number) { return away ? 0 : (cover ??= new Cover(island, isleSolid, wilds.thickets, plots.far)).at(x, z); },
+    condy(on: boolean) { friel.port(on); },
     setChimeGlow(i, g) { shine.setChime(i, g); },
     inCave: (x, z) => (away ? main!.inside(x, z) : cave.inside(x, z)),
     update(dt: number, state: GameState) {
@@ -222,7 +239,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
         places.mend(true, w.smoke, false);
       } else { for (let i = 0; i < 5; i++) places.home.value[i] = i === 3 ? last : state.lights[sites.lighthouses[i].id].lit; places.mend(last > 0.5); }
       shine.setFire(0, week.on && week.left.fire); shine.setFire(1, week.on && week.left.light);
-      week.update(state); places.pierLamp.visible = !week.on; across.object.visible = week.on;
+      week.update(state); friel.update(state); hold.update(state, ctx.camera.position); places.pierLamp.visible = !week.on; across.object.visible = week.on;
       places.yule(!!state.christmas);
       climb.update(dt, state);
       stair.update(ctx.camera.position.x, ctx.camera.position.z);

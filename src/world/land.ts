@@ -25,6 +25,8 @@ export interface LandTextures {
   uField: { value: THREE.Vector4 };
   /** Lazy beds: the middle of each patch, then sin and cos of the way its ridges run */
   uBeds: { value: THREE.Vector4[] };
+  /** Manus Friel's field: middle and the way its gap faces. Then what the case has left on the ground: 1 while the clues lie in it, 1 while the keel's mark is on the strand. Then that mark, and the way out to sea */
+  uFar: { value: THREE.Vector4[] };
 }
 
 export function makeLandTextures(island: Island): LandTextures {
@@ -60,6 +62,7 @@ export function makeLandTextures(island: Island): LandTextures {
   return {
     uPitch: { value: P ? new THREE.Vector4(P.position.x, P.position.z, Math.sin(P.yaw), Math.cos(P.yaw)) : new THREE.Vector4(9e3, 9e3, 0, 1) },
     uField: { value: F ? new THREE.Vector4(F.position.x, F.position.z, Math.sin(F.yaw), Math.cos(F.yaw)) : new THREE.Vector4(9e3, 9e3, 0, 1) },
+    uFar: { value: [new THREE.Vector4(9e3, 9e3, 0, 1), new THREE.Vector4(), new THREE.Vector4(9e3, 9e3, 0, 1)] },
     uBeds: { value: bedsUniform([]).map((v) => new THREE.Vector4(...v)) },
     uPitchSize: { value: P ? new THREE.Vector2(P.length / 2, P.width / 2) : new THREE.Vector2(0, 0) },
     tHeight: mk(half, N, THREE.RGFormat, THREE.HalfFloatType, false),
@@ -82,9 +85,16 @@ export function shadeLand(tex: LandTextures, spots: readonly (readonly [number, 
 
 /** Lookups into the land textures. Texel centres sit on grid vertices. */
 export const LANDTEX = /* glsl */ `
-uniform sampler2D tHeight; uniform sampler2D tGround; uniform sampler2D tSplat; uniform vec4 uPitch; uniform vec2 uPitchSize; uniform vec4 uField; uniform vec4 uBeds[2];
+uniform sampler2D tHeight; uniform sampler2D tGround; uniform sampler2D tSplat; uniform vec4 uPitch; uniform vec2 uPitchSize; uniform vec4 uField; uniform vec4 uBeds[2]; uniform vec4 uFar[3];
+/** Within Manus Friel's field: across and up it, from its middle */
+vec2 skFar(vec2 xz) { vec2 d = xz - uFar[0].xy; return vec2(d.x * uFar[0].w - d.y * uFar[0].z, dot(d, uFar[0].zw)); }
 /** on the Gaelic pitch: along, across (metres from the middle) and how far outside the lines */
-float skField(vec2 xz) { vec2 d = xz - uField.xy; return max(abs(d.x * uField.z + d.y * uField.w - 34.0) - 40.0, abs(d.x * uField.w - d.y * uField.z) - 25.0); }
+float skField(vec2 xz) {
+  vec2 d = xz - uField.xy, q = skFar(xz);
+  // his is bitten as close, but for the corner he left for the corncrake
+  float far = max(max(abs(q.x) - 11.0, abs(q.y) - 8.5) * 2.0, 2.0 * min(q.x - 4.6, q.y - 0.8));
+  return min(far, max(abs(d.x * uField.z + d.y * uField.w - 34.0) - 40.0, abs(d.x * uField.w - d.y * uField.z) - 25.0));
+}
 vec3 skPitch(vec2 xz) { vec2 d = xz - uPitch.xy, q = vec2(d.x * uPitch.z + d.y * uPitch.w, d.x * uPitch.w - d.y * uPitch.z), e = abs(q) - uPitchSize; return vec3(q, max(e.x, e.y)); }
 vec2 skTex(vec2 xz) { return (xz / ${CELL.toFixed(4)} + ${((N - 1) / 2).toFixed(1)} + 0.5) / ${N}.0; }
 vec2 skTexM(vec2 xz) { return (xz / ${(CELL * 2).toFixed(4)} + ${((M - 1) / 2).toFixed(1)} + 0.5) / ${M}.0; }
@@ -321,6 +331,10 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
             g2 = mix(g2, vec3(0.262, 0.240, 0.110), 0.42 * smoothstep(0.48, 0.32, rank)); // and the dry crowns
             g2 *= 0.80 + 0.22 * gr + 0.50 * (bite - 0.5);
             g2 = mix(g2, vec3(0.052, 0.078, 0.028), 0.52 * rush);
+            { // where a stone has lately been lifted out: a clean bed of wet earth, the shape of it, with white roots round its edge
+              vec2 sk = skFar(vW.xz) - vec2(-4.75, -6.2); float so = length(vec2(sk.x * 0.88 + sk.y * 0.48, (sk.y * 0.88 - sk.x * 0.48) * 1.36)) + (bite - 0.5) * 0.05;
+              if (uFar[1].x > 0.5 && so < 0.42) { g2 = mix(g2, vec3(0.235, 0.215, 0.120), smoothstep(0.36, 0.24, so) * 0.75); g2 = mix(g2, vec3(0.052, 0.034, 0.020) * (0.7 + 0.7 * gr), smoothstep(0.215, 0.180, so)); turf = mix(turf, g2, smoothstep(0.40, 0.25, so)); }
+            }
             float way = 0.0;
             if (eye < 110.0) {
               float n0 = textureLod(tNoise, vW.xz * 0.0105 + 0.61, 3.0).r, n9 = 0.0;
@@ -436,7 +450,9 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           }
           float lean3 = sqrt(max(1.0 - wn.y * wn.y, 0.0)) + 0.012, fray = (th - 0.5) * 0.9; // a rope is as many strides wide on the flat as on the steep
           float l1 = smoothstep(min(0.17, 1.05 * lean3), 0.0, abs(turned + fray * lean3)), l2 = smoothstep(min(0.12, 0.7 * lean3), 0.0, abs(vW.y - 1.55 - wander * 0.8 + fray * lean3)) * 0.8, l3 = smoothstep(min(0.10, 0.6 * lean3), 0.0, abs(vW.y - 0.62 - wander * 0.5 + fray * lean3)) * 0.6;
-          float gaps = texture2D(tNoise, vW.xz * vec2(0.041, 0.037)).g, line = max(l1 * 1.30 * smoothstep(0.20, 0.38, gaps), max(l2, l3) * smoothstep(0.36, 0.55, gaps)), wr = 0.0;
+          float gaps = texture2D(tNoise, vW.xz * vec2(0.041, 0.037)).g, wr = 0.0;
+          float keel0 = uFar[1].y * smoothstep(16.0, 10.0, distance(vW.xz, uFar[2].xy)); l2 *= 1.0 - keel0; // round the keel's mark one line, unbroken, so that nobody can mistake which side of it the boat came to
+          float line = max(l1 * 1.30 * max(smoothstep(0.20, 0.38, gaps), keel0), max(l2, l3) * smoothstep(0.36, 0.55, gaps));
           if (line > 0.02) { // ribbons and threads tangled together: a mat where it is thick, single strands where it thins out
             float bulk = texture2D(tNoise, vW.xz * 0.47 + 0.7).r; th = bulk * 0.6 + texture2D(tNoise, vW.zx * 1.3).r * 0.4;
             vec2 wq = vW.xz * 1.35 + (vec2(n2, bulk) - 0.5) * 0.9;
@@ -455,8 +471,28 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
             if (fb > 0.02) { float lace = texture2D(tNoise, vW.xz * 1.15).g * 0.6 + texture2D(tNoise, vW.zx * 2.9).g * 0.4; sand = mix(sand, vec3(0.80, 0.77, 0.70), fb * (1.0 - wr) * smoothstep(0.62, 0.76, lace) * 0.85 * smoothstep(70.0, 25.0, eye)); }
           }
           #endif
+          if (uFar[1].y > 0.5) { // a boat's keel run up the sand and hauled off again, and a man's boots beside it, up and back
+            vec2 kd = vW.xz - uFar[2].xy; vec2 kq = vec2(kd.x * uFar[2].w - kd.y * uFar[2].z, dot(kd, uFar[2].zw)); // across, and down to the sea
+            if (abs(kq.x) < 3.2 && abs(kq.y) < 9.0) {
+              float wob = 0.05 * sin(kq.y * 0.9), a = abs(kq.x - wob), run2 = smoothstep(-3.4, -2.6, kq.y) * smoothstep(0.02, 0.16, turned), deep2 = 0.055 * mix(0.75, 1.0, smoothstep(-3.0, 1.0, kq.y)), cr = (gr - 0.5) * 0.02;
+              float trench = smoothstep(deep2 + 0.018, deep2 - 0.012, a + cr), lip = smoothstep(0.075, 0.0, abs(a - deep2 - 0.055 + cr * 2.0)), sideS = sign(kq.x - wob);
+              // where her bilge lay over on the one side, pressed smooth
+              float bilge = smoothstep(0.30, 0.06, abs(kq.x - 0.56 - 0.05 * kq.y)) * smoothstep(-2.4, -1.2, kq.y) * smoothstep(3.6, 1.6, kq.y);
+              vec2 toSun = normalize(vec2(aSunDir.x * uFar[2].w - aSunDir.z * uFar[2].z, dot(aSunDir.xz, uFar[2].zw)) + 1e-4);
+              sand = mix(sand, vec3(0.215, 0.165, 0.108), trench * run2 * 0.88); sand *= 1.0 + run2 * lip * (0.16 + 0.30 * sideS * toSun.x); sand = mix(sand, sand * 0.72, bilge * run2 * 0.7); bs.s *= 1.0 - 0.8 * bilge * run2;
+              // boots: a sole and a heel each, studded with nails. Down the right of it he came up, down the left he went back
+              for (int g0 = 0; g0 < 2; g0++) {
+                float way = g0 == 0 ? -1.0 : 1.0, lane = g0 == 0 ? 1.25 : -0.95, st = 0.74, u2 = kq.y * way + (g0 == 0 ? 0.0 : 0.31), id = floor(u2 / st), foot = mod(id, 2.0) * 2.0 - 1.0;
+                vec2 f = vec2((kq.x - lane - 0.12 * sin(id * 1.7 + way)) * way - foot * 0.13, (fract(u2 / st) - 0.5) * st); float tw = foot * 0.16 + 0.10 * sin(id * 2.3); f = vec2(f.x * cos(tw) - f.y * sin(tw), f.x * sin(tw) + f.y * cos(tw)); f.x *= foot;
+                float sole = length(vec2(f.x - 0.006, max(abs(f.y - 0.062) - 0.045, 0.0)) * vec2(1.0, 0.94)) - 0.050, heel = max(length(vec2(f.x, f.y + 0.098)) - 0.040, -(f.y + 0.098) - 0.034), pr = min(sole, heel), on2 = smoothstep(-3.1, -2.4, kq.y) * smoothstep(0.10, 0.22, turned);
+                float in2 = smoothstep(0.006, -0.006, pr + cr * 0.4) * on2; vec2 nl = f / 0.0215; nl.x += 0.5 * mod(floor(nl.y), 2.0); vec2 nc = (fract(nl) - 0.5) * 0.0215; float nails = smoothstep(0.0066, 0.0036, length(nc)) * smoothstep(-0.008, -0.014, pr);
+                sand = mix(sand, vec3(0.235, 0.182, 0.120), in2 * 0.80); sand *= 1.0 - 0.62 * nails * in2; sand *= 1.0 + on2 * 0.24 * smoothstep(0.028, 0.0, abs(pr - 0.014)) * (0.6 + 0.6 * dot(normalize(f + 1e-4) * vec2(way * foot, way), toSun));
+                bs.s *= 1.0 - 0.8 * in2;
+              }
+            }
+          }
           // ground the ponies have galloped over: pits with a crumbled lip
-          float ch = smoothstep(0.50, 0.62, texture2D(tNoise, vW.xz * vec2(0.019, 0.023) + 0.6).r) * smoothstep(0.7, 1.1, vW.y) * smoothstep(3.0, 2.2, vW.y) * smoothstep(34.0, 14.0, distance(vW, cameraPosition));
+          float ch = (1.0 - keel0) * smoothstep(0.50, 0.62, texture2D(tNoise, vW.xz * vec2(0.019, 0.023) + 0.6).r) * smoothstep(0.7, 1.1, vW.y) * smoothstep(3.0, 2.2, vW.y) * smoothstep(34.0, 14.0, distance(vW, cameraPosition));
           if (ch > 0.01) {
             vec2 q = vW.xz * 1.7; float d = 9.0, sd2 = 0.0;
             for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { vec2 c = floor(q - 0.5) + vec2(float(i), float(j)), hh = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453), f = q - c - 0.5 - (hh - 0.5) * 0.5; float l = length(f * vec2(1.0, 1.2)) / 0.24; if (l < d) { d = l; sd2 = dot(f, normalize(aSunDir.xz + 1e-3)) * 4.0; } }

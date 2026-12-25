@@ -116,6 +116,8 @@ export interface Island {
   cave?: CavePlan;
   /** While `on`, she is down at the water beside the cave and heightAt gives its floor; else the cliff top over it */
   below: { on: boolean };
+  /** Floors laid over the ground since: whatever one of them answers is stood on in place of the ground */
+  floors: ((x: number, z: number, ground: number) => number | undefined)[];
   /** Metres from the cave's walls, negative within */
   caveAt(x: number, z: number): number;
   /** Metres outside the sheepdog field, negative within */
@@ -322,7 +324,7 @@ export function createIsland(rng: RngFactory): Island {
   let lough: LoughPlan | undefined, loughAt = (_x: number, _z: number) => 1e3;
   const heightAt = (x: number, z: number) => sampleTri(heights, N, CELL, x, z);
   let cave: CavePlan | undefined;
-  const below = { on: false };
+  const below = { on: false }, floors: Island['floors'] = [];
   const caveAt = (x: number, z: number) => {
     if (!cave) return 1e3;
     const { u, w } = toCave(cave, x, z);
@@ -338,6 +340,7 @@ export function createIsland(rng: RngFactory): Island {
   const floorAt = (x: number, z: number) => {
     if (x > 880 && Math.hypot(x - SNUG_FLOOR.x, z - SNUG_FLOOR.z) < 12) return SNUG_FLOOR.y;
     const y = heightAt(x, z);
+    for (const f of floors) { const q = f(x, z, y); if (q !== undefined) return q; }
     if (below.on && caveAt(x, z) < 0.9) { const q = toCave(cave!, x, z); return Math.min(y, bedAt(q.u, q.w)); }
     if (loughAt(x, z) < 0) return Math.max(y, lough!.level - KNEE); // its real depth is not for wading
     if (!pierAt(x, z)) return y;
@@ -1380,7 +1383,7 @@ export function createIsland(rng: RngFactory): Island {
     sandAt: (x, z) => splatAt(x, z, 2),
     // whatever keeps off the pitch keeps off the alley too
     pitchAt: (x, z) => Math.min(pitchAt(x, z), alleyAt(alley, x, z) + 8.5), fieldAt, strandAt, loughAt: (x, z) => loughAt(x, z), lough,
-    cave, below, caveAt,
+    cave, below, floors, caveAt,
     sites: {
       // up the beach, turned a little toward the strand light so both it and the summit are in view
       landing: { position: p3(land.x, land.z), yaw: lerpAngle(faceTo(land, sum), faceTo(land, strand), 0.42) },

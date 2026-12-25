@@ -10,6 +10,7 @@ import { Music } from './music';
 import { Nearby } from './nearby';
 import { Currach } from './boat';
 import { calloutSounds } from './callout';
+import { caseSounds } from './case';
 import { Folk } from './folk';
 import { bicycleSounds } from './bicycle';
 import { loomSounds } from './loom';
@@ -112,9 +113,10 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   const wren = wrenSounds(events, () => desk, ctx.rng('wren sound'));
   const swans = new Swans(events, () => desk, ctx.rng('swans'), world, whistleNotes(tune).map((n) => n - 12));
   const folk = new Folk(events, () => desk, ctx.rng('folk'));
+  const murder = caseSounds(events, () => desk, folk, ctx.rng('case sound'));
   const off = [
     ...pitch.off,
-    ...games.off, ...bicycle.off, ...loom, ...callout.off, ...wren.off, ...folk.off, ...swans.off,
+    ...games.off, ...bicycle.off, ...loom, ...callout.off, ...wren.off, ...folk.off, ...murder.off, ...swans.off,
     events.on('saga:shot', ({ of }) => desk?.music.onShot(of)),
     events.on('place:named', () => desk?.music.onPlace()),
     events.on('pub:in', () => desk?.room.door(false)),
@@ -321,13 +323,14 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       if (!desk) return;
       const { mixer, music, ambience, nearby, saddle, currach, room, places, body, ac } = desk;
       mixer.listen(ctx.camera);
-      mixer.inside(!!state.inside);
+      mixer.inside(!!state.inside || !!state.lockup);
       music.update(state);
       saddle.update(state, dt);
       games.update(state);
       bicycle.update();
       callout.update(state);
       folk.update();
+      murder.update(state);
       swans.update(state);
       currach.update(state);
       const sunlit = (world?.object?.userData.tomb as { sunlit?: number } | undefined)?.sunlit ?? 0;

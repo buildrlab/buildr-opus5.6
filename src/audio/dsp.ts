@@ -1337,6 +1337,7 @@ export type Foley =
   | 'shoe' | 'stamp' | 'iron-road' | 'iron-grass' | 'rolling'
   | 'mud' | 'heel' | 'snow' | 'swish' | 'lantern' | 'tag' | 'slosh'
   | 'pier-bell' | 'flare-up' | 'flare-burst' | 'jacket-0' | 'jacket-1' | 'jacket-2' | 'haul' | 'gasp' | 'horn'
+  | 'putt' | 'recorder' | 'garda' | 'keys' | 'cell-shut' | 'cell-lift'
   | 'boot' | 'ash' | 'football' | 'sliotar' | 'hands' | 'post' | 'net' | 'referee'
   | 'hoof-grass' | 'hoof-rock' | 'hoof-sand' | 'hoof-water' | 'hooves' | 'tack' | 'clash';
 
@@ -1578,6 +1579,54 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
     case 'hands': out = make(0.3); burst(out, sr, rnd, 0, 880 * v(0.12), 0.7, 0.012, 1.6); burst(out, sr, rnd, 0.018, 1300, 0.7, 0.01, 0.8); thud(out, 0, 150, 0.02, 0.6); break;
     case 'post': out = make(2.6); yield* modes(out, sr, [{ hz: 268, amp: 0.8, decay: 1.9 }, { hz: 271.5, amp: 0.5, decay: 1.7 }, { hz: 739, amp: 1, decay: 1.3 }, { hz: 1448, amp: 0.7, decay: 0.8 }, { hz: 2394, amp: 0.45, decay: 0.45 }, { hz: 3575, amp: 0.25, decay: 0.25 }], rnd); burst(out, sr, rnd, 0, 1500, 0.7, 0.006, 1.6); thud(out, 0, 120, 0.03, 0.8); break;
     case 'net': out = make(0.9); yield* swell(out, 0, 0.5, 700, 3800, 0.5, 1.4, 0.4); grains(out, 40, 0.02, 0.5, 1800, 5200, 2, 0.4, 0.003); thud(out, 0.02, 95, 0.05, 0.5); break;
+    // An engine in an open boat, some way off and coming in. Two seconds that go round.
+    case 'putt': {
+      out = make(2);
+      for (let k = 0; k < 13; k++) {
+        const at = (k * 2) / 13 + 0.004, f = k % 2 ? 0.82 : 1;
+        thud(out, at, 92 * v(0.03), 0.028, 0.8 * f);
+        burst(out, sr, rnd, at, 330 * v(0.08), 1.6, 0.02, 1.5 * f, 0.003);
+        burst(out, sr, rnd, at + 0.012, 760 * v(0.1), 1.2, 0.012, 0.6 * f, 0.002);
+        yield;
+      }
+      break;
+    }
+    // A key going down on a tape machine.
+    case 'recorder':
+      out = make(0.3);
+      burst(out, sr, rnd, 0, 1900, 1.4, 0.004, 1); thud(out, 0.004, 210, 0.014, 0.7);
+      burst(out, sr, rnd, 0.06, 1200, 1.2, 0.006, 0.7);
+      break;
+    // A guard's whistle: two pipes in one, tuned so that they quarrel, and no pea.
+    case 'garda': {
+      out = make(1.25);
+      const air = new Biquad(sr, 'band', 2300, 2);
+      let a = 0, b = 0;
+      for (const [from, lasts] of [[0, 0.3], [0.42, 0.62]] as const) for (let i = 0, s = Math.floor(from * sr); i < lasts * sr; i++) {
+        const t = i / sr, e = smooth(0, 0.02, t) * (1 - smooth(lasts - 0.07, lasts, t));
+        // He has been running, and there is not much breath behind it.
+        const blow = 1 - 0.035 * Math.exp(-t / 0.04) - 0.03 * smooth(lasts * 0.6, lasts, t) + 0.004 * Math.sin(TAU * 6 * t);
+        a += (TAU * 2090 * blow) / sr; b += (TAU * 2330 * blow) / sr;
+        out[s + i]! += (Math.sin(a) + 0.85 * Math.sin(b) + 0.1 * Math.sin(2 * a) + 0.6 * air.run(rnd() * 2 - 1)) * e;
+        if (i % SLICE === 0) yield;
+      }
+      break;
+    }
+    // Keys on a ring. They are picked up, and put in a pocket.
+    case 'keys': out = make(0.8); for (let k = 0; k < 9; k++) burst(out, sr, rnd, 0.01 + 0.55 * rnd() ** 1.2, 2600 + 2600 * rnd(), 14, 0.02 + 0.03 * rnd(), 0.35 + 0.5 * rnd()); break;
+    // A heavy door, into a frame that swelled years ago. Nothing is turned in the lock.
+    case 'cell-shut':
+      out = make(1.3);
+      for (let k = 0; k < 7; k++) burst(out, sr, rnd, 0.02 + 0.045 * k, 380 + 60 * rnd(), 7, 0.012, 0.25);
+      thud(out, 0.4, 74, 0.09, 1.3); burst(out, sr, rnd, 0.4, 240, 0.8, 0.05, 1.7); burst(out, sr, rnd, 0.402, 1100, 0.8, 0.012, 0.6);
+      thud(out, 0.55, 96, 0.03, 0.3);
+      break;
+    // The same door, lifted a half inch.
+    case 'cell-lift':
+      out = make(1.5);
+      burst(out, sr, rnd, 0.02, 900, 1, 0.012, 0.7); thud(out, 0.02, 120, 0.03, 0.6);
+      for (let k = 0; k < 22; k++) burst(out, sr, rnd, 0.25 + 0.9 * (k / 22) ** 0.8, 520 + 14 * k + 40 * rnd(), 16, 0.016, 0.16 + 0.12 * rnd());
+      break;
     case 'referee': {
       // A pea in a whistle.
       out = make(0.95);

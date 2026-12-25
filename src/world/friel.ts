@@ -1,0 +1,196 @@
+import * as THREE from 'three';
+import type { Collider, Ctx, GameState, Sites, World } from '../core/types';
+import { seaAt } from '../core/swell';
+import { Builder, Surf } from './build';
+import type { Island } from './island';
+import type { LandTextures } from './land';
+import { FAR, type Plot, type Plots } from './plots';
+import type { Week } from './week';
+
+type V3 = [number, number, number];
+type DryWall = (b: Builder, y: number, pts: [number, number][], height: number, o?: { thick?: number; top?: (t: number) => number; cope?: boolean; size?: number }) => void;
+export type Stage = 'before' | 'found' | 'after' | null;
+export type Clue = 'stick' | 'moss' | 'raddle' | 'docket' | 'keel';
+
+/** Where things lie in the field, across it and up it: he is along the foot of the wall at its head, which is the one between his land and Packie's */
+const HEAD = -FAR.z, LIE = { x: -1.0, z: HEAD + 0.78 } as const;
+const STAND: Record<'stick' | 'moss' | 'raddle' | 'docket', readonly [number, number]> = { moss: [-3.45, HEAD + 1.35], raddle: [-1.55, HEAD + 3.2], docket: [0.95, HEAD + 2.0], stick: [4.1, HEAD + 1.45] };
+const STONE = { x: -2.62, z: HEAD + 0.86 }, SOCKET = { x: -4.75, z: HEAD + 2.3 }, STICK = { x: 4.15, z: HEAD + 0.30 };
+
+/** Manus Friel's far field, the mark on the strand, and Condy Boyce's boat. */
+export class Friel {
+  /** What the story needs to know of it */
+  readonly farField: Sites['farField'];
+  readonly keel: Sites['keel'];
+  /** Condy's boat, for whoever has to sail her or sink her. Give her back with `hold` false. Waterline at 0, bow +z. */
+  readonly boat = { object: new THREE.Group() as THREE.Object3D, moored: new THREE.Vector3(), yaw: 0, held: false };
+  private stage: Stage = null;
+  private gone = new Set<Clue>();
+  private inPort = false;
+  private slope = new THREE.Vector3();
+  private sea: World;
+  private low: boolean;
+
+  constructor(private ctx: Ctx, private island: Island, private week: Week, private built: THREE.Material, private colliders: Collider[], private kit: { dryWall: DryWall }, private plots: Plots, private tex: LandTextures) {
+    this.low = ctx.quality === 'low';
+    this.sea = { heightAt: island.heightAt } as World;
+    const h = island.heightAt, v = (x: number, z: number) => new THREE.Vector3(x, h(x, z), z), f = plots.far, k = plots.keel;
+    if (f) {
+      const at = (x: number, z: number) => { const [X, Z] = spun(f, x, z); return v(X, Z); };
+      this.farField = {
+        position: at(0, FAR.z - 0.9), yaw: f.yaw + Math.PI, body: at(LIE.x, LIE.z), lie: f.yaw - Math.PI / 2,
+        clues: { stick: at(...STAND.stick), moss: at(...STAND.moss), raddle: at(...STAND.raddle), docket: at(...STAND.docket) },
+      };
+      tex.uFar.value[0].set(f.x, f.z, Math.sin(f.yaw), Math.cos(f.yaw));
+      this.field(f);
+    }
+    if (k) { this.keel = { position: v(k.x, k.z), yaw: k.yaw }; tex.uFar.value[2].set(k.x, k.z, Math.sin(k.yaw), Math.cos(k.yaw)); }
+    this.condy();
+  }
+
+  set(stage: Stage) { this.stage = stage; this.gone.clear(); this.show(); }
+  taken(clue: Clue) { this.gone.add(clue); this.show(); }
+  /** Condy's boat lying at the pier, or away */
+  port(on: boolean) { this.inPort = on; if (on) this.boat.held = false; this.show(); }
+  private show() {
+    this.tex.uFar.value[1].set(this.stage === 'found' ? 1 : 0, this.stage === 'found' ? 1 : 0, this.stage === 'found' && !this.gone.has('moss') ? 1 : 0, 0);
+    this.week.show();
+  }
+
+  private field(f: Plot) {
+    const { week, kit, low } = this, H = 1.22, always = () => true, found = () => this.stage === 'found';
+    // three sides of it and half the front either way: corners rounded, as a wall that was built by hand has them
+    const X = FAR.x, Z = FAR.z, side: [number, number][] = [[1.55, Z], [X - 1.8, Z], [X - 0.4, Z - 0.5], [X, Z - 2], [X + 0.15, 0], [X, -Z]], left = side.map(([x, z]): [number, number] => [-x, z]);
+    week.part('far-walls', f, always, (b, y, g) => {
+      b.set(Surf.Stone, 0x9d988e);
+      kit.dryWall(b, y, side, H, { cope: true, thick: 0.58 }); kit.dryWall(b, y, left.reverse(), H, { cope: true, thick: 0.58 });
+      // a tall stone either side of the gap, one of them leaning a little
+      for (const s of [-1, 1]) { const x = s * 1.36, G = g(x, Z); b.set(Surf.Stone, 0x8c8980); b.box(x, G - 0.4, Z, 0.40, 1.95, 0.36, { round: true, worn: true, jit: 0.09, taper: 0.78, roll: s * 0.03 + 0.02 }); week.post(b, x, Z, 0.24, 1.5); }
+      // a hurdle of driftwood, drawn back against the wall inside
+      b.set(Surf.Wood, 0x8d8069); const G = (x: number) => g(x, Z - 0.62) + 0.06;
+      for (let k = 0; k < 4; k++) b.bar([1.75, G(1.75) + 0.16 + k * 0.27, Z - 0.60], [4.15, G(4.15) + 0.14 + k * 0.27, Z - 0.56], 0.034, 5, 0.026);
+      for (const x of [1.85, 2.95, 4.05]) b.bar([x, G(x), Z - 0.66], [x + 0.03, G(x) + 1.12, Z - 0.60], 0.036, 5); b.bar([1.85, G(1.85) + 0.1, Z - 0.69], [4.05, G(4.05) + 1.0, Z - 0.63], 0.024, 5);
+    });
+    // the wall between them. Nothing has fallen out of it; a few of the stones along its top have been thrown down to look as if it had
+    const head: [number, number][] = Array.from({ length: 12 }, (_, k): [number, number] => [-X + (k / 11) * 2 * X, HEAD + 0.12 * Math.sin(k * 1.3)]);
+    week.part('far-head', f, () => !found(), (b, y) => { b.set(Surf.Stone, 0x9d988e); kit.dryWall(b, y, head, H, { cope: true, thick: 0.62 }); });
+    week.part('far-head-found', f, found, (b, y) => { b.set(Surf.Stone, 0x9d988e); kit.dryWall(b, y, head, H, { cope: true, thick: 0.62, top: (t) => 1 - 0.09 * near(t * 2 * X - X, -2.35, 1.05) }); });
+    week.part('far-fallen', f, found, (b, _y, g) => {
+      const r = this.ctx.rng('world/friel/fallen');
+      for (let k = 0; k < 11; k++) { const x = -2.9 + r() * 2.1, z = HEAD + 0.42 + r() * r() * 1.5, w = 0.19 + r() * 0.15; if (Math.hypot(x - STONE.x, z - STONE.z) < 0.42 || (z > LIE.z - 0.42 && z < LIE.z + 0.5 && x > -2.1)) continue; b.set(Surf.Stone, [0xa29d93, 0x8f8b83, 0x99948a][k % 3]); b.box(x, g(x, z) - 0.05, z, w * 1.4, w * 0.75, w, { round: true, worn: !low, jit: 0.16, turn: r() * 6, tilt: (r() - 0.5) * 0.5, roll: (r() - 0.5) * 0.5 }); }
+    });
+    week.part('far-stick', f, () => found() && !this.gone.has('stick'), (b, _y, g) => {
+      // blackthorn, with the knob left on it and the stumps of its thorns
+      const G = g(STICK.x, STICK.z + 0.52), P = (t: number): V3 => [STICK.x + 0.16 * t + 0.012 * Math.sin(t * 9), G - 0.02 + t * 1.02, STICK.z + 0.52 - 0.40 * t + 0.010 * Math.sin(t * 13)];
+      b.set(Surf.Wood, 0x3a2219); const n = low ? 6 : 10; for (let k = 0; k < n; k++) b.bar(P(k / n), P((k + 1) / n), 0.0125 + 0.004 * k / n, 7, 0.0125 + 0.004 * (k + 1) / n);
+      const e = P(1); b.rock(e[0], e[1] - 0.02, e[2], 0.062, 0.062, 0.056); b.set(Surf.Metal, 0x6d6a63); b.bar(P(0), P(0.035), 0.0145, 7);
+      b.set(Surf.Wood, 0x4a2d20); for (let k = 0; k < 7; k++) { const p = P(0.15 + k * 0.115), a = k * 2.4; b.bar(p, [p[0] + Math.cos(a) * 0.024, p[1] + 0.012, p[2] + Math.sin(a) * 0.024], 0.007, 5, 0.003); }
+    });
+    // the stone that was carried: the side that lay in the ground is up, and its moss is underneath
+    week.part('far-moss', f, () => found() && !this.gone.has('moss'), (b, _y, g) => {
+      const { x, z } = STONE, G = g(x, z), r = this.ctx.rng('world/friel/moss');
+      b.set(Surf.Stone, 0x8b8479); b.box(x, G + 0.015, z, 0.37, 0.21, 0.27, { round: true, worn: true, jit: 0.13, turn: 0.5, tilt: 0.12, taper: 0.82 });
+      b.set(Surf.Lime, 0x4a3a28); b.rock(x + 0.02, G + 0.165, z - 0.01, 0.20, 0.075, 0.15, 0.9); // earth still on it
+      for (let k = 0; k < (low ? 26 : 60); k++) { const a = r() * 6.283, c = Math.cos(a), s = Math.sin(a), e = 0.92 + r() * 0.16, u = c * 0.185 * e, w = s * 0.135 * e, q = 0.5, X = x + u * Math.cos(q) + w * Math.sin(q), Zz = z - u * Math.sin(q) + w * Math.cos(q); b.set(Surf.Lime, [0x4d6b1e, 0x63802a, 0x3c5719, 0x78923a][k % 4]); b.rock(X, G + 0.0 + r() * 0.045, Zz, 0.05 + r() * 0.04, 0.03 + r() * 0.03, 0.05 + r() * 0.03, 0.8 + r() * 0.4); }
+    });
+    week.part('far-after', f, () => this.stage === 'after', (b, _y, g) => {
+      // clean stones among the grey ones, put in from either side
+      const r = this.ctx.rng('world/friel/mended');
+      for (const s of [-1, 1]) for (let k = 0; k < 20; k++) { const x = -5.5 + r() * 9.5, yy = 0.12 + r() * 0.92, w = 0.2 + r() * 0.16; b.set(Surf.Stone, [0xc4bdae, 0xb8b0a0, 0xcbc6ba][k % 3]); b.box(x, g(x, HEAD) + yy - 0.07, HEAD + s * (0.235 - 0.03 * yy), w * 1.25, 0.16, 0.16, { round: true, worn: !low, jit: 0.12, turn: (r() - 0.5) * 0.1 }); }
+      cap(b, LIE.x + 0.2, g(LIE.x + 0.2, HEAD) + H + 0.13, HEAD + 0.02);
+    });
+    week.part('far-hut', f, always, (b, y, g) => this.hut(b, y, g));
+  }
+
+  /** Where he slept when the ewes were lambing, or when he had no wish to go home: one room of dry stone under sods. */
+  private hut(b: Builder, y: number, g: (x: number, z: number) => number) {
+    const { low } = this, cx = -FAR.x + 2.75, cz = 1.6, W = 1.55, D = 2.05, H = 1.62, T = 0.5, r = this.ctx.rng('world/friel/hut'), size = low ? 0.5 : 0.34;
+    // the gable with the door in it looks across the field
+    const ex = cx + W, door = (t: number, yy: number) => Math.abs(t - 0.5) * 2 * D < 0.43 && yy < 1.42, base = Math.max(g(cx, cz), g(ex, cz + D), g(ex, cz - D), g(cx - W, cz - D), g(cx - W, cz + D));
+    const ground = (x: number, z: number) => g(x, z), up = (x: number, z: number) => (base + H - g(x, z)) / (H + 0.9);
+    b.set(Surf.Stone, 0x8f8b82);
+    const run = (p: [number, number], q: [number, number], gable: boolean, hole?: (t: number, y: number) => boolean) => { b.wall([p, q], H + 0.9, T, { size, ground, top: (t, x, z) => Math.min(1, up(x, z) + (gable ? (1 - Math.abs(t - 0.5) * 2) * 0.80 / (H + 0.9) : 0)), hole }); };
+    run([ex, cz + D], [ex, cz - D], true, door); run([cx - W, cz - D], [cx - W, cz + D], true); run([cx - W, cz + D], [ex, cz + D], false); run([ex, cz - D], [cx - W, cz - D], false);
+    const wall = (x0: number, z0: number, x1: number, z1: number) => { const [ax, az] = b.world(x0, z0), [bx, bz] = b.world(x1, z1); this.colliders.push({ kind: 'box', x: (ax + bx) / 2, z: (az + bz) / 2, hx: Math.hypot(bx - ax, bz - az) / 2 + T / 2, hz: T / 2, yaw: Math.atan2(-(bz - az), bx - ax), y0: y + base - 2, y1: y + base + H + 0.4 }); };
+    wall(ex, cz + D, ex, cz - D); wall(cx - W, cz + D, cx - W, cz - D); wall(cx - W, cz + D, ex, cz + D); wall(cx - W, cz - D, ex, cz - D);
+    // dark within, a door of boards pulled to, a lintel
+    b.set(Surf.Paint, 0x0b0907); b.quad([ex - 0.12, base - 0.3, cz + 0.6], [ex - 0.12, base - 0.3, cz - 0.6], [ex - 0.12, base + 1.5, cz - 0.6], [ex - 0.12, base + 1.5, cz + 0.6]);
+    for (let k = 0; k < 5; k++) { b.set(Surf.Wood, [0x7c7466, 0x6d6558, 0x857c6b][k % 3]); b.box(ex + 0.10, g(ex, cz) + 0.03, cz - 0.33 + k * 0.165, 0.045, 1.36, 0.155, { shade: 0.8 + r() * 0.3 }); }
+    b.set(Surf.Wood, 0x5f574b); for (const e of [0.25, 1.05]) b.box(ex + 0.14, g(ex, cz) + e, cz, 0.04, 0.11, 0.78); b.set(Surf.Metal, 0x2c2a28); b.box(ex + 0.17, g(ex, cz) + 0.72, cz + 0.26, 0.03, 0.10, 0.05);
+    b.set(Surf.Stone, 0x7f7c75); b.box(ex + 0.02, g(ex, cz) + 1.40, cz, 0.60, 0.20, 1.35, { round: true, jit: 0.06 }); b.box(ex + 0.55, g(ex + 0.5, cz) - 0.22, cz, 0.62, 0.30, 1.05, { round: true, worn: true, jit: 0.05 });
+    // sods, grown together again, hung with ropes and stones
+    const rib = (e: number, lift: number): [number, number][] => Array.from({ length: 11 }, (_, i) => { const u = (i / 10) * 2 - 1; return [cz + u * (D + e), base + H + lift - 0.12 + 0.98 * (1 - Math.abs(u) ** 1.35)]; }), R = rib(0.38, 0), x0 = cx - W - 0.36, x1 = ex + 0.36;
+    b.set(Surf.Thatch, 0x7d7f3e); b.thatch(R, x0, x1, 0.09);
+    b.set(Surf.Thatch, 0x6a6a34); for (const s of [-1, 1]) { b.roll(Array.from({ length: 9 }, (_, k) => [x0 + (k / 8) * (x1 - x0), R[0][1] - 0.02 + (r() - 0.5) * 0.05, cz + s * (D + 0.34)]), 0.13); b.roll(R.map(([z, yy], k) => [s > 0 ? x1 - 0.04 : x0 + 0.04, yy - 0.07 + (r() - 0.5) * 0.03, k === 0 ? z + 0.08 : k === 10 ? z - 0.08 : z]), 0.13); }
+    b.set(Surf.Thatch, 0x8a744a); for (const x of [cx - 1.1, cx, cx + 1.1]) { for (let k = 0; k < 10; k++) b.bar([x, R[k][1] + 0.045, R[k][0]], [x, R[k + 1][1] + 0.045, R[k + 1][0]], 0.016, 4); for (const s of [-1, 1]) { b.bar([x, R[0][1] + 0.03, cz + s * (D + 0.38)], [x, R[0][1] - 0.42, cz + s * (D + 0.46)], 0.014, 4); b.set(Surf.Stone, 0x8b877e); b.rock(x, R[0][1] - 0.58, cz + s * (D + 0.46), 0.22, 0.20, 0.17); b.set(Surf.Thatch, 0x8a744a); } }
+    // what he left outside: a creepie stool, a bucket, a spade against the wall
+    const sx = ex + 0.95, sz = cz + 1.35, sg = g(sx, sz); b.set(Surf.Wood, 0x8a6f4a); b.box(sx, sg + 0.30, sz, 0.36, 0.05, 0.26, { round: true, turn: 0.3 }); for (const [a, c] of [[-0.12, -0.08], [0.12, -0.08], [0, 0.1]]) b.bar([sx + a, sg + 0.31, sz + c], [sx + a * 1.4, sg - 0.02, sz + c * 1.4], 0.018, 5);
+    const bx = ex + 0.62, bz = cz - 1.25, bg = g(bx, bz); b.set(Surf.Metal, 0x8f979a); b.lathe(bx, bz, [[0.11, bg], [0.155, bg + 0.27], [0.165, bg + 0.28], [0.145, bg + 0.26], [0.10, bg + 0.05], [0, bg + 0.05]], low ? 8 : 14);
+    const px = ex + 0.36, pz = cz + 0.86, pg = g(px, pz); b.set(Surf.Wood, 0xa88a5c); b.bar([px + 0.14, pg + 0.34, pz], [px - 0.10, pg + 1.42, pz], 0.017, 6); b.set(Surf.Metal, 0x6d6963); b.box(px + 0.17, pg - 0.03, pz, 0.03, 0.40, 0.17, { roll: 0.22 });
+  }
+
+  /** Clinker, sixteen foot, sea green and cream, with an engine on her stern. */
+  private condy() {
+    const q = this.island.ruins.find((p) => p.kind === 'pier'); if (!q) return;
+    const h = this.island.heightAt, side0 = (x: number) => { const [X, Z] = spun({ x: q.position.x, z: q.position.z, yaw: q.yaw }, x, 25); return h(X, Z); }, s = side0(5.2) < side0(-5.2) ? -1 : 1; // the side that the half-decker lies on; she has the outer berth
+    const [x, z] = spun({ x: q.position.x, z: q.position.z, yaw: q.yaw }, s * 4.75, 28.9), b = new Builder(this.ctx.rng('world/friel/boat'), this.low); b.at(0, 0, 0, 0); launch(b, this.low);
+    const o = this.boat.object; o.add(b.mesh(this.built, !this.low)); o.name = 'condy'; o.rotation.order = 'YXZ'; o.position.set(x, 0, z); o.rotation.y = q.yaw + 0.05; this.boat.moored.copy(o.position); this.boat.yaw = o.rotation.y; this.week.object.add(o);
+    const c: Collider = { kind: 'box', x, z, hx: 0.95, hz: 2.5, yaw: q.yaw + 0.05, y0: -1, y1: 1.2 }; this.colliders.push(c); this.week.also('condy', o, () => this.inPort, [c]);
+  }
+  /** The boat on the water, while nobody else has the use of her */
+  update(state: GameState) {
+    const o = this.boat.object; if (!o.visible || !this.inPort || this.boat.held) return;
+    const { x, z } = o.position, yaw = this.boat.yaw, s = Math.sin(yaw), c = Math.cos(yaw), at = (a: number, f: number) => seaAt(this.sea, x + a * c + f * s, z - a * s + f * c, state), t = state.time;
+    const n = at(0, 1.8), e = at(0, -1.8), l = at(-0.7, 0), r = at(0.7, 0); this.slope.set(-Math.atan2(n - e, 3.6) * 0.8, 0, Math.atan2(r - l, 1.4) * 0.6);
+    o.position.y = Math.max((n + e + l + r) / 4, this.island.heightAt(x, z) + 0.30) + 0.02 * Math.sin(t * 1.4);
+    o.rotation.x = this.slope.x + 0.016 * Math.sin(t * 1.1 + 2); o.rotation.z = this.slope.z + 0.035 * Math.sin(t * 1.55);
+  }
+}
+
+const near = (x: number, c: number, w: number) => { const u = Math.min(1, Math.abs(x - c) / w); return 1 - u * u * (3 - 2 * u); };
+/** A point in a plot's own frame, out in the world */
+export const spun = (p: Plot, x: number, z: number): [number, number] => [p.x + x * Math.cos(p.yaw) + z * Math.sin(p.yaw), p.z - x * Math.sin(p.yaw) + z * Math.cos(p.yaw)];
+
+/** A flat tweed cap, set down on a wall */
+function cap(b: Builder, x: number, y: number, z: number) {
+  const n = 14, P = (k: number, r: number, up: number): V3 => { const a = (k / n) * 6.2832, c = Math.cos(a), s = Math.sin(a); return [x + c * r * 0.118, y + up + 0.014 * c, z + s * r * (0.135 + 0.018 * Math.max(0, s))]; };
+  const rings: [number, number][] = [[0.88, 0], [1.03, 0.022], [1.0, 0.050], [0.72, 0.074], [0.34, 0.084]];
+  for (let j = 0; j < rings.length - 1; j++) for (let k = 0; k < n; k++) { b.set(Surf.Lime, (k * 3 + j) % 4 ? 0x6b6047 : 0x5a513d); b.quad(P(k + 1, ...rings[j]), P(k, ...rings[j]), P(k, ...rings[j + 1]), P(k + 1, ...rings[j + 1])); }
+  for (let k = 0; k < n; k++) b.tri(P(k + 1, 0.34, 0.084), P(k, 0.34, 0.084), [x, y + 0.087, z]);
+  // the peak
+  b.set(Surf.Lime, 0x625840); for (let k = 0; k < 6; k++) { const a = 0.55 + (k / 6) * 2.04, e = 0.55 + ((k + 1) / 6) * 2.04, I = (q: number): V3 => [x + Math.cos(q) * 0.118, y + 0.026, z + Math.sin(q) * 0.140], O = (q: number): V3 => [x + Math.cos(q) * 0.112, y + 0.004, z + Math.sin(q) * 0.140 + 0.062 * Math.sin((q - 0.55) / 2.04 * Math.PI) ** 0.6]; b.quad(I(e), I(a), O(a), O(e)); b.quad(O(e), O(a), I(a), I(e), 0.6); }
+  b.set(Surf.Lime, 0x575038); b.rock(x, y + 0.080, z, 0.022, 0.014, 0.022);
+}
+
+/** Condy's boat: planks lapped one over the next, thwarts, oars, and forty horses on the transom. Bow +z, waterline 0. */
+export function launch(b: Builder, low: boolean) {
+  const n = low ? 10 : 18, m = 7, L = 5.0, Z = (t: number) => (t - 0.5) * L;
+  const half = (t: number) => { const f = Math.max(0, (t - 0.42) / 0.58), a = Math.max(0, (0.42 - t) / 0.42); return 0.92 * Math.sqrt(Math.max(0, 1 - f ** 2.2)) * (1 - 0.16 * a * a) + 0.02; };
+  const rail = (t: number) => 0.52 + 0.34 * Math.max(0, (t - 0.45) / 0.55) ** 2 + 0.05 * (1 - t) ** 2, keel = (t: number) => -0.26 + 0.34 * Math.max(0, (t - 0.74) / 0.26) ** 2;
+  /** Along her, and up plank by plank; `out` stands the lower edge of each plank proud of the one below */
+  const S = (i: number, v: number, s: number, out = 0): V3 => { const t = i / n, w = half(t) * Math.min(1, 0.06 + 0.97 * v ** 0.55) + out; return [s * w, keel(t) + (rail(t) - keel(t)) * v ** 1.35, Z(t) + 0.26 * v * Math.max(0, t - 0.8) * 4]; };
+  for (const s of [-1, 1]) for (let j = 0; j < m; j++) {
+    b.set(Surf.Paint, j < 2 ? 0x6d2a22 : j === m - 1 ? 0xeee6cf : 0x2e6e62);
+    for (let i = 0; i < n; i++) {
+      const v0 = j / m, v1 = (j + 1) / m, p = [S(i, v0, s, 0.026), S(i + 1, v0, s, 0.026), S(i + 1, v1, s, 0.004), S(i, v1, s, 0.004)], e = [S(i, v0, s, 0.002), S(i + 1, v0, s, 0.002)];
+      if (s > 0) { b.quad(p[1], p[0], p[3], p[2]); b.quad(e[1], e[0], p[0], p[1], 0.45); } else { b.quad(p[0], p[1], p[2], p[3]); b.quad(e[0], e[1], p[1], p[0], 0.45); }
+      const q = [S(i, v0, s, -0.02), S(i + 1, v0, s, -0.02), S(i + 1, v1, s, -0.02), S(i, v1, s, -0.02)]; b.set(Surf.Paint, 0xc9c1a8); if (s > 0) b.quad(q[0], q[1], q[2], q[3], 0.75 + 0.05 * (j % 2)); else b.quad(q[1], q[0], q[3], q[2], 0.75 + 0.05 * (j % 2)); b.set(Surf.Paint, j < 2 ? 0x6d2a22 : j === m - 1 ? 0xeee6cf : 0x2e6e62);
+    }
+    // the transom, plank by plank, and its inner side
+    const a = S(0, j / m, -1), c = S(0, (j + 1) / m, -1); b.set(Surf.Wood, 0x7a4f2c); if (s > 0) { b.quad([a[0], a[1], a[2]], [c[0], c[1], c[2]], [-c[0], c[1], c[2]], [-a[0], a[1], a[2]]); b.quad([-a[0], a[1], a[2] + 0.035], [-c[0], c[1], c[2] + 0.035], [c[0], c[1], c[2] + 0.035], [a[0], a[1], a[2] + 0.035], 0.7); }
+  }
+  // gunwale, stem, ribs, boards underfoot
+  b.set(Surf.Wood, 0xa67c49); for (const s of [-1, 1]) for (let i = 0; i < n; i++) b.bar(S(i, 1, s), S(i + 1, 1, s), 0.028, 6); b.bar(S(0, 1, -1), S(0, 1, 1), 0.028, 6);
+  { const P = (v: number): V3 => { const p = S(n, v, 1); return [0, p[1], p[2] + 0.03]; }; for (let k = 0; k < 6; k++) b.bar(P(k / 6), P((k + 1) / 6), 0.032, 6); const p = P(1); b.bar(p, [0, p[1] + 0.09, p[2] + 0.02], 0.034, 6); }
+  b.set(Surf.Wood, 0x8f8a74); if (!low) for (const s of [-1, 1]) for (let i = 2; i < n - 2; i += 2) for (let k = 1; k < 6; k++) b.bar(S(i, k / 6, s, -0.034), S(i, (k + 1) / 6, s, -0.034), 0.014, 4);
+  b.set(Surf.Wood, 0x86745a); for (let k = -2; k <= 2; k++) b.box(k * 0.17, -0.11, -0.35, 0.155, 0.022, 3.3, { shade: 0.85 + 0.08 * (k & 1) });
+  b.set(Surf.Wood, 0x9b7447); for (const t of [0.24, 0.47, 0.70]) { const w = half(t) * 0.95; b.box(0, 0.24, Z(t), w * 2, 0.035, 0.23); }
+  // oars shipped along the thwarts, a coil of rope, a creel, a bailer, the painter over the bow
+  b.set(Surf.Wood, 0xb89a68); for (const s of [-1, 1]) { b.bar([s * 0.42, 0.31, -1.55], [s * 0.34, 0.33, 1.10], 0.021, 6); b.box(s * 0.44, 0.285, -1.72, 0.12, 0.018, 0.5, { taper: 0.95 }); }
+  b.set(Surf.Thatch, 0xb7a071); for (let q = 0; q < 3; q++) for (let k = 0; k < 10; k++) { const a = (k / 10) * 6.283, e = ((k + 1) / 10) * 6.283, R = 0.15 - q * 0.018, y = -0.06 + q * 0.03; b.bar([Math.cos(a) * R, y, 1.35 + Math.sin(a) * R], [Math.cos(e) * R, y, 1.35 + Math.sin(e) * R], 0.016, 5); }
+  b.set(Surf.Paint, 0x2f5fa0); b.lathe(-0.38, -0.72, [[0.10, -0.09], [0.115, 0.10], [0.10, 0.10], [0.085, -0.06], [0, -0.06]], 10); // blue in the bottom of it: what he marks his sheep with
+  // the engine: cowl, leg, a tiller with a rubber grip, the clamp
+  const E = -L / 2 - 0.13; b.set(Surf.Paint, 0x2b3a44); b.box(0, 0.62, E - 0.03, 0.25, 0.26, 0.40, { round: true, taper: 0.86, jit: 0.01 }); b.set(Surf.Paint, 0xd8d3c4); b.box(0, 0.70, E - 0.03, 0.262, 0.05, 0.405, { round: true }); b.set(Surf.Metal, 0x55606a); b.box(0, 0.54, E - 0.02, 0.21, 0.09, 0.30, { round: true });
+  b.set(Surf.Metal, 0x6c767d); b.box(0, -0.42, E - 0.06, 0.075, 0.98, 0.14, { round: true }); b.box(0, -0.30, E - 0.11, 0.20, 0.016, 0.26); b.bar([0, -0.44, E + 0.06], [0, -0.44, E - 0.22], 0.045, 8, 0.03); for (let k = 0; k < 3; k++) { const a = k * 2.094; b.box(Math.cos(a) * 0.07, -0.44 + Math.sin(a) * 0.07 - 0.03, E - 0.24, 0.09, 0.06, 0.014, { roll: a, tilt: 0.4 }); }
+  b.set(Surf.Metal, 0x3b4146); b.box(0, 0.34, E + 0.10, 0.17, 0.24, 0.10, { round: true }); b.bar([0.03, 0.62, E + 0.16], [0.08, 0.68, E + 0.62], 0.016, 6); b.set(Surf.Paint, 0x141516); b.bar([0.065, 0.665, E + 0.50], [0.082, 0.685, E + 0.66], 0.023, 7);
+}

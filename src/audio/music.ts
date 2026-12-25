@@ -1,12 +1,12 @@
 /* Decides what is played and when, and plays it. */
 import type { EventBus } from '../core/events';
 import type { Rng } from '../core/rng';
-import { LIGHT_IDS, type GameState, type Sites, type World } from '../core/types';
+import { LIGHT_IDS, type GameEvents, type GameState, type Sites, type World } from '../core/types';
 import type { Bank } from './bank';
 import { LAMP_CATCHES, WHISTLE_LAST } from './dsp';
 import type { Mixer } from './mixer';
 import {
-  PARTS, arrival, comingHome, crossing, gathering, landing, lastRound, listening, recognised, remembering, round, soar,
+  PARTS, ROUND_CHORDS, arrival, comingHome, crossing, gathering, landing, lastRound, listening, recognised, remembering, round, soar,
   type Instrument, type Note, type Part, type Piece, type Player,
 } from './score';
 import { Maker, phrases, type Phrase } from './lines';
@@ -16,6 +16,7 @@ import { Company, type Hush } from './company';
 import { allIn, carol } from './song';
 import { TIME, TUNES, lilt, playSet, type Band, type Kind } from './trad';
 import { Hum } from './hum';
+import { chase, through } from './chase';
 import { LIFTED, ashore, gale, lift } from './gale';
 
 /** How each player sits in the mix. `tail` is how long the sound takes to leave when the note
@@ -42,6 +43,8 @@ const SEATS: Record<'piano' | 'drum' | Part | Player | Singer, { gain: number; p
   bodhran: { gain: 0.36, pan: 0.06, room: 0.24, tail: 0.1, held: false, early: 0 },
 };
 type Seat = keyof typeof SEATS;
+/** Thursday, when Manus Friel is found. */
+const MOURNING = 4;
 
 interface Take {
   piece: Piece;
@@ -568,13 +571,14 @@ export class Music {
     else if (state.player.boat) this.mood = 'sea';
     else if (pitch && Math.hypot(p.x - pitch.position.x, p.z - pitch.position.z) < pitch.length * 0.62) this.mood = 'match';
     // Nobody is in there until the first lamp is lit, nor on the Saturday, when three of them are out in the gale.
+    else if (this.week === MOURNING) this.mood = 'still';
     else if (this.heads > 0 && this.pubAt < 45 && this.week !== 6) this.mood = 'pub';
     else if (this.heads === 0 || state.storm > 0.55 || hour < 0.22 || hour > 0.78) this.mood = 'still';
     else this.mood = p.y < 5 ? 'shore' : 'open';
   }
 
   /** How many have come in to play. A lamp brings somebody, and so does a day of the week, which begins with one fiddle. */
-  private get heads(): number { return this.week === undefined ? this.lit : [1, 1, 2, 2, 3, 3, 3, 4, 4][this.week] ?? 4; }
+  private get heads(): number { return this.week === undefined ? this.lit : [1, 1, 2, 2, 1, 3, 3, 4, 4][this.week] ?? 4; }
   /** Which day of the week it is: see GameState. */
   private week: number | undefined;
 
@@ -658,6 +662,8 @@ export class Music {
     }
     // The first sound on the cliffs, and the one at the tomb on Friday night.
     if (this.week === 0 && n < 1 || this.week === 5 && this.mood === 'still' && !this.lamented) { this.lamented = this.week === 5; return this.named("Niel Gow's Lament for the Death of His Second Wife", 1); }
+    // Nobody is going to play a jig.
+    if (this.week === MOURNING) return this.session('air', 0.9);
     const festive = this.festive();
     if (festive) return festive;
     if (this.mood === 'match' || this.mood === 'pub') {
@@ -790,6 +796,118 @@ export class Music {
     if (of === 'sea') { this.fade(1.4); this.rest = now + 40; return; }
     if (of === 'over') { this.rest = now + 9; return; }
     ([[59, 1.4, 1], [62, 2.4, 1], [66, 3.4, 1.05], [64, 4.5, 3.2]] as const).forEach(([midi, at, length], i) => this.ring({ at: 0, part: 'fiddle', midi, length, force: [0.6, 0.56, 0.58, 0.52][i]! }, now + at));
+  }
+
+  /** 0..1, how near the guards are, as it is heard: quick to rise, and slow to believe that they have gone. */
+  private near = 0;
+  private nearing = 0;
+  private toldAt = -9;
+  private heat: 0 | 1 = 0;
+  private chases = 0;
+  /** On the pier there are no guards to be near. It goes by how much of his story is left. */
+  private trial = false;
+  private confessed = new Set<string>();
+  private confessing = false;
+
+  /** They are out looking for her. Sent all the while they are, and when it stops coming, so do they. */
+  onChase(level: number) {
+    const now = this.mixer.ac.currentTime;
+    this.toldAt = now;
+    this.nearing = Math.min(1, Math.max(0, level));
+    if (this.taken || this.busy) return;
+    this.trial = false;
+    this.press(Math.min(1, this.chases++) as 0 | 1, 0.5);
+  }
+
+  private press(heat: 0 | 1, wait: number) {
+    const now = this.mixer.ac.currentTime;
+    this.fade(0.5);
+    this.galloping = this.flying = false;
+    this.taken = 'chase';
+    this.ceremony = true;
+    this.heat = heat;
+    this.near = 0;
+    this.begin(chase(heat, this.rng), now + wait);
+  }
+
+  private easedAt = 0;
+  private pressing(time: number) {
+    const dt = Math.min(0.5, Math.max(0, time - this.easedAt));
+    this.easedAt = time;
+    this.near += (this.nearing - this.near) * Math.min(1, dt * (this.nearing > this.near ? 3.2 : 0.5));
+    if (!this.trial && time - this.toldAt > 2) this.letGo(1.2, 5);
+  }
+
+  private letGo(over: number, rest: number) {
+    if (this.taken !== 'chase') return;
+    this.fade(over);
+    this.taken = undefined;
+    this.ceremony = this.trial = false;
+    this.slowLast = true;
+    this.rest = this.mixer.ac.currentTime + rest;
+  }
+
+  /** Nobody plays while she has her ear to a tape, nor straight after it. */
+  listening() {
+    const now = this.mixer.ac.currentTime;
+    if (this.take && !this.taken && !this.busy) this.fade(0.8);
+    this.rest = Math.max(this.rest, now + 12);
+  }
+
+  /** How the case stands. */
+  onCase(to: GameEvents['case:turn']['to']) {
+    if (this.busy) return;
+    const now = this.mixer.ac.currentTime;
+    this.confessing = to === 'confess';
+    if (to === 'found') {
+      this.letGo(1, 0);
+      this.fade(1.2);
+      this.rest = now + 60;
+      this.cue([['cello', 38, 0.3, 0.55, 5], ['cello', 45, 0.5, 0.36, 5], ['fiddle', 65, 1.6, 0.5, 1.4], ['fiddle', 64, 3, 0.46, 1.4], ['fiddle', 57, 4.4, 0.42, 3.4]]);
+    } else if (to === 'taken') {
+      this.fade(0.6);
+      this.rest = now + 400;
+      this.cue([['drum', 1, 1, 0.8, 3], ['cello', 38, 1, 0.6, 5]]);
+    } else if (to === 'confess') {
+      this.fade(0.8);
+      this.confessed.clear();
+      this.rest = now + 400;
+    } else if (to === 'cell') {
+      this.fade(1);
+      this.chases = 0;
+      this.rest = now + 28;
+    } else if (to === 'out') this.rest = now + 20;
+    else if (to === 'proof' || to === 'wrong') {
+      if (this.taken !== 'chase') { this.press(0, 0.1); this.trial = true; this.nearing = 0.12; }
+      if (to === 'wrong') { this.nearing = Math.max(0.1, this.nearing - 0.08); this.cue([['cello', 39, 0, 0.5, 1.6], ['bodhran', 1, 0, 0.7, 1]]); return; }
+      // Each time there is less of him to hide behind.
+      const step = this.nearing < 0.3 ? 0 : this.nearing < 0.6 ? 1 : 2;
+      this.nearing = [0.42, 0.7, 1][step]!;
+      const [low, high] = ([[38, 74], [41, 77], [45, 81]] as const)[step]!;
+      this.cue([['drum', 1, 0, 0.95, 3], ['bodhran', 1, 0, 0.95, 1], ['cello', low, 0, 0.7, 2.6], ['cello', low + 7, 0, 0.5, 2.6], ['fiddle', high, 0, 0.66, 1.5], ['voice', high - 12, 0.05, 0.4, 2.4]]);
+    } else if (to === 'over') {
+      // Everything stops, and he is standing there in it.
+      this.trial = false;
+      this.letGo(0.06, 50);
+      this.cue([['drum', 1, 0, 1, 3], ['cello', 38, 0, 0.62, 4.5]]);
+    }
+  }
+
+  /** The old tune has eight bars to its first part. Each of the eight who own up to it brings one. */
+  onConfession(who: string) {
+    if (!this.confessing || this.confessed.has(who) || this.confessed.size >= 8) return;
+    const n = this.confessed.size;
+    this.confessed.add(who);
+    const { bass, tones } = ROUND_CHORDS[n]!, low = bass < 36 ? bass + 12 : bass;
+    const last = n === 7;
+    this.cue([
+      ['cello', low, 0.1, 0.34 + 0.02 * n, 7],
+      ...tones.map((midi, i) => ['harp', midi, 0.1 + 0.12 * i, 0.4 + 0.02 * n, 4] as const),
+      ...(n > 2 ? [['concertina', tones[tones.length - 1]!, 0.4, 0.3, 6] as const] : []),
+      ...(n > 4 ? [['voice', tones[0]! + 12, 0.6, 0.26, 6] as const] : []),
+      // The last is Nóra's, and somebody lifts a fiddle to it.
+      ...(last ? [['fiddle', tones[tones.length - 1]! + 12, 1.2, 0.36, 5] as const, ['drum', 1, 0.1, 0.4, 3] as const] : []),
+    ], 1);
   }
 
   onSunrise() {
@@ -991,7 +1109,7 @@ export class Music {
   }
 
   /** On the back of something that was never a horse. */
-  private taken: 'puca' | 'sea' | undefined;
+  private taken: 'puca' | 'sea' | 'chase' | undefined;
   onPuca() {
     if (this.busy) return;
     const now = this.mixer.ac.currentTime;
@@ -1279,7 +1397,7 @@ export class Music {
         this.take = undefined;
         if (t.ending === 'last') { this.phase = 'waiting'; this.nudgeAt = now + 11; this.events.emit('ending:gap', {}); }
         else if (t.ending === 'home') { this.phase = 'after'; this.quiet = false; this.turn = 1; this.rest = now + 6; }
-        else if (this.taken) this.begin(this.taken === 'sea' ? this.gale(now) : this.darkReel(), t.start + t.piece.length * t.beat);
+        else if (this.taken) this.begin(this.taken === 'sea' ? this.gale(now) : this.taken === 'chase' ? chase(this.heat, this.rng) : this.darkReel(), t.start + t.piece.length * t.beat);
         else if (this.galloping) this.begin(this.session('reel', 1.16, 1), t.start + t.piece.length * t.beat);
         else {
           const out = this.mood === 'open' || this.mood === 'shore' || this.mood === 'still';
@@ -1304,6 +1422,7 @@ export class Music {
     if (this.guest?.door) level = 1.35;
     // Out in the gale they have to be heard over it, until everybody is found and it is only the way home.
     if (this.taken === 'sea') level *= this.saved + this.gone < 3 ? 1.85 : 1.25;
+    if (this.taken === 'chase') { level = 1.15; this.pressing(time); }
     if (place !== 'other') level *= 1 + 0.5 * this.company.swell;
     this.holding = false;
     const inside = !!this.take && this.take === this.indoors;
@@ -1330,7 +1449,7 @@ export class Music {
       const heard = (!this.only || this.only === name ? 1 : 0) * (this.take?.piece.melody && (name !== 'cello' && name !== 'voice') ? this.company.heard(name, this.take.piece.melody, place) : 1);
       const chair = name === 'bodhran' && this.guest?.seat ? this.guest.seat : outside ? this.yard?.seats[name] : undefined;
       // Resting on the oars to listen: the drum and the strings listen too.
-      const oars = this.taken === 'sea' && (name === 'bodhran' || name === 'bouzouki' || name === 'fiddle' || name === 'drum') && time - this.pulledAt > 2.6 ? 0.22 : 1;
+      const oars = this.taken === 'sea' && (name === 'bodhran' || name === 'bouzouki' || name === 'fiddle' || name === 'drum') && time - this.pulledAt > 2.6 ? 0.22 : this.taken === 'chase' ? through(name, this.near) : 1;
       if (chair) {
         // Out in the open, each of them is heard from where they sit.
         const { at } = this.mixer;

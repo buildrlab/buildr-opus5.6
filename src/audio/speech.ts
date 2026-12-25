@@ -3,7 +3,7 @@
  * a breath at every comma, up at the end if it was a question. The notes lean toward the ones the tunes are made of, so
  * whoever is speaking sits well with whoever is playing.
  */
-import type { PersonId } from '../story/people';
+import type { AnyId } from '../story/people';
 import type { Random } from './dsp';
 import type { Onset, Syllable, Throat, Vowel } from './throat';
 
@@ -18,7 +18,7 @@ export interface Voice extends Throat {
   lift: number;
 }
 
-export const VOICES: Record<PersonId, Voice> = {
+export const VOICES: Record<AnyId | 'garda1' | 'garda2' | 'garda3', Voice> = {
   nora: { size: 1.13, soft: 0.5, breath: 0.6, wander: 16, gravel: 0.3, vibrato: 14, midi: 55, range: 4.5, tempo: 4.7, lift: -1 },
   packie: { size: 0.95, soft: 0.2, breath: 0.4, wander: 12, gravel: 0.55, vibrato: 5, midi: 44, range: 5, tempo: 5.2, lift: 1.5 },
   sorcha: { size: 1.15, soft: 0.2, breath: 0.35, wander: 9, gravel: 0.12, vibrato: 6, midi: 56, range: 5, tempo: 6, lift: 0 },
@@ -26,6 +26,16 @@ export const VOICES: Record<PersonId, Voice> = {
   grainne: { size: 1.17, soft: 0.12, breath: 0.35, wander: 9, gravel: 0.08, vibrato: 5, midi: 58, range: 6, tempo: 6.3, lift: 1 },
   colm: { size: 1.02, soft: 0.35, breath: 0.45, wander: 9, gravel: 0.22, vibrato: 6, midi: 48, range: 6, tempo: 5.6, lift: 1 },
   ingrid: { size: 1.12, soft: 0.35, breath: 0.4, wander: 6, gravel: 0.1, vibrato: 4, midi: 53, range: 3, tempo: 4.9, lift: -1.5 },
+  // An old man's voice that has not been used much, and is enjoying itself.
+  manus: { size: 0.97, soft: 0.45, breath: 0.55, wander: 14, gravel: 0.4, vibrato: 9, midi: 46, range: 5.5, tempo: 4.8, lift: 1 },
+  // Warm, round and quick, and up at the end of everything, so that you find yourself agreeing.
+  condy: { size: 0.99, soft: 0.3, breath: 0.25, wander: 5, gravel: 0.06, vibrato: 7, midi: 50, range: 7.5, tempo: 6.1, lift: 2.2 },
+  // Low and level. He puts every word down as if it might be needed again.
+  sergeant: { size: 0.91, soft: 0.25, breath: 0.35, wander: 6, gravel: 0.3, vibrato: 3, midi: 41, range: 3.2, tempo: 4.6, lift: -1.8 },
+  // Three young guards: wet, out of breath, and one of them was at a dance.
+  garda1: { size: 1.02, soft: 0.05, breath: 0.6, wander: 12, gravel: 0.25, vibrato: 3, midi: 55, range: 7, tempo: 5.4, lift: 1.5 },
+  garda2: { size: 0.95, soft: 0.1, breath: 0.6, wander: 10, gravel: 0.4, vibrato: 4, midi: 49, range: 6, tempo: 5, lift: -1 },
+  garda3: { size: 1.08, soft: 0.1, breath: 0.65, wander: 14, gravel: 0.12, vibrato: 4, midi: 58, range: 7.5, tempo: 6, lift: 2 },
   delia: { size: 1.14, soft: 0.25, breath: 0.45, wander: 13, gravel: 0.35, vibrato: 10, midi: 57, range: 6, tempo: 5.9, lift: 1.5 },
 };
 
