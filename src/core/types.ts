@@ -319,6 +319,8 @@ export interface GameEvents {
   'callout:home': { position: THREE.Vector3; saved: number };
   /** Wren Day, at a door. While `on`, the tune has stopped dead. */
   'wren:hush': { on: boolean };
+  /** Saturday's gale is shown from far away: out on the water, then Nóra on the pier, then back with the player. */
+  'saga:shot': { of: 'sea' | 'nora' | 'over' };
   'wren:knock': { position: THREE.Vector3 };
   'wren:cheer': { position: THREE.Vector3; size: number };
   'wren:caught': { position: THREE.Vector3 };
@@ -643,7 +645,7 @@ export interface People {
   ewe?: { position: THREE.Vector3; stray(at: THREE.Vector3 | null): void; lead(on: boolean): void };
 }
 
-export interface Gathered { id: PersonId; at: THREE.Vector3; yaw: number; /** `away` is nowhere to be found. */ pose: 'stand' | 'sit' | 'sleep' | 'dance' | 'away' }
+export interface Gathered { id: PersonId; at: THREE.Vector3; yaw: number; /** `away` is nowhere to be found. */ pose: 'stand' | 'sit' | 'sleep' | 'dance' | 'wave' | 'away' }
 
 export interface Borrowed {
   readonly rig: Rig;

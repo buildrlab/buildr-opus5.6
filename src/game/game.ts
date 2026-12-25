@@ -200,7 +200,7 @@ export class Game {
     this.chart = new Chart(world, ctx.rng('chart'));
     this.asides = new Asides(
       ctx, state, world, story, ctx.rng('asides'),
-      () => this.started && !this.busy && !ui.reading && !ui.hintNow && !ui.promptNow,
+      () => this.started && !this.busy && !ui.reading && !ui.hintNow && !ui.promptNow && !ui.speaking,
       (lines) => ui.say(lines),
       () => album.count === KINDS.length,
       () => this.rainbow.strength,

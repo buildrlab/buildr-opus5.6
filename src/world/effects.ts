@@ -397,6 +397,8 @@ export class Weather {
     this.bolt.frustumCulled = false; this.bolt.visible = false; this.bolt.renderOrder = 12;
     this.object.add(this.bolt);
     this.object.name = 'weather';
+    // The one shot of the open sea has to have its lightning, early enough for the thunder to follow.
+    this.ctx.events.on('saga:shot', ({ of }) => { if (of === 'sea') this.next = this.age + 1.6; });
   }
 
   /** Fork from cloud to ground, somewhere in front of the camera. */

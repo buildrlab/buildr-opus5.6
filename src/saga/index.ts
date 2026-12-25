@@ -213,6 +213,7 @@ export class Saga {
     this.deps.life.people?.gather?.(null);
     const before = c.steps.slice(0, this.kept.step);
     for (const s of before) if (s.do === 'gather') this.gather(s);
+    if (before.some((s) => s.do === 'scene' && s.id === 'gale')) game.weather.stormOverride = 0.95;
     yield 3.4;
     this.card.classList.remove('on');
     yield 0.7;
@@ -298,6 +299,7 @@ export class Saga {
     this.dress();
     game.finished = true;
     game.task = null;
+    this.deps.life.people?.gather?.(null);
     this.wake();
     stage.camera.release(0);
     stage.camera.behindPlayer();
@@ -746,6 +748,7 @@ export class Saga {
         const sea = (p: THREE.Vector3, far: number, aside: number, up: number) =>
           p.set(pier.x + ox * far + oz * aside, state.tide + up, pier.z + oz * far - ox * aside);
         yield* stage.fade(1, 0.5);
+        this.ctx.events.emit('saga:shot', { of: 'sea' });
         stage.camera.play((t, position, target) => {
           sea(position, 46 + t * 5, -6, 3.4 - t * 0.12);
           sea(target, 160, 10, 5);
@@ -760,6 +763,7 @@ export class Saga {
         const round = (p: THREE.Vector3, far: number, turn: number) =>
           p.set(nora.x + Math.sin(out + turn) * far, nora.y + 1.7, nora.z + Math.cos(out + turn) * far);
         const turn = this.clearTurn(nora, out, 11, [-0.7, 0.7, -1, 1, -0.4, 0.4, -1.4, 1.4]);
+        this.ctx.events.emit('saga:shot', { of: 'nora' });
         stage.camera.play((t, position, target) => {
           round(position, 11 - t * 0.55, turn - t * 0.02);
           target.set(nora.x, nora.y + 1.45, nora.z);
@@ -767,6 +771,7 @@ export class Saga {
         });
         yield 6;
         yield* stage.fade(1, 0.5);
+        this.ctx.events.emit('saga:shot', { of: 'over' });
         stage.camera.release(0);
         stage.camera.behindPlayer();
         yield 0.2;
@@ -895,7 +900,7 @@ export class Saga {
 
   /** And in the morning. What she says over it depends on the box she ticked. */
   private *mornings(): Scene {
-    const { game, ui, input, life, world } = this.deps;
+    const { game, ui, input, life, world, state } = this.deps;
     const { stage } = game;
     const yard = world.sites.cottage ?? world.sites.landing;
     const c = yard.position;
@@ -907,6 +912,7 @@ export class Saga {
     game.weather.day = 0.295;
     const slip = game.spot('pier') ?? world.sites.landing.position;
     const from = Math.atan2(slip.x - c.x, slip.z - c.z);
+    let round: number | null = null;
     const mornings: ((t: number, position: THREE.Vector3, target: THREE.Vector3) => number)[] = [
       (time, position, target) => {
         position.set(c.x + Math.sin(yard.yaw + 0.6) * (24 - time * 0.2), 0, c.z + Math.cos(yard.yaw + 0.6) * (24 - time * 0.2));
@@ -915,10 +921,22 @@ export class Saga {
         return 46;
       },
       (time, position, target) => {
-        position.set(slip.x + Math.sin(from + 0.9) * 15, slip.y + 3 + time * 0.05, slip.z + Math.cos(from + 0.9) * 15);
-        position.y = Math.max(position.y, world.heightAt(position.x, position.z) + 1.5);
-        target.set(slip.x, slip.y + 1, slip.z);
-        return 44;
+        const nora = this.body('nora');
+        if (!nora) {
+          position.set(slip.x + Math.sin(from + 0.9) * 15, slip.y + 3 + time * 0.05, slip.z + Math.cos(from + 0.9) * 15);
+          position.y = Math.max(position.y, world.heightAt(position.x, position.z) + 1.5);
+          target.set(slip.x, slip.y + 1, slip.z);
+          return 44;
+        }
+        // At the net, with the water behind her.
+        const { x, y, z } = nora.position;
+        round ??= nora.yaw + this.clearTurn(nora.position, nora.yaw, 5, [0.6, -0.6, 0.9, -0.9, 0.3, -0.3, 1.3, -1.3]);
+        const a = round - 0.02 * time;
+        const far = 4.8 - 0.05 * time;
+        position.set(x + Math.sin(a) * far, 0, z + Math.cos(a) * far);
+        position.y = Math.max(y + 1.4, world.heightAt(position.x, position.z) + 0.9);
+        target.set(x + Math.cos(a) * 0.5, y + 0.75, z - Math.sin(a) * 0.5);
+        return 38;
       },
       (time, position, target) => {
         const k = smooth(clamp(time / 24));
@@ -927,7 +945,37 @@ export class Saga {
         return 50;
       },
     ];
-    const lines = this.kept.marks.includes('leaving') ? this.endings.leaving : this.endings.staying;
+    const leaving = this.kept.marks.includes('leaving');
+    const lines = leaving ? this.endings.leaving : this.endings.staying;
+    if (leaving) {
+      // From the boat: everybody at the end of the pier, and then the smoke, and then the island getting small.
+      const out = this.seaward(slip);
+      const [ox, oz] = [Math.sin(out), Math.cos(out)];
+      // Where the stone ends, straight out from the steps.
+      let edge = 0;
+      while (edge < 14 && world.heightAt(slip.x + ox * edge, slip.z + oz * edge) > slip.y - 0.4) edge += 0.25;
+      const end = new THREE.Vector3(slip.x + ox * edge, slip.y, slip.z + oz * edge);
+      /** Room for one to stand, `aside` from the middle and `back` from the edge. */
+      const room: { at: THREE.Vector3; cost: number }[] = [];
+      for (const back of [0.7, 1.5, 2.3])
+        for (let n = -7; n <= 7; n++) {
+          const aside = (n + (back > 1 && back < 2 ? 0.5 : 0)) * 0.66;
+          const x = end.x - ox * back + oz * aside;
+          const z = end.z - oz * back - ox * aside;
+          const y = world.heightAt(x, z);
+          if (Math.abs(y - slip.y) < 0.4 && !this.deps.colliders.blocks(x, y + 0.6, z, 0.26)) room.push({ at: new THREE.Vector3(x, y, z), cost: Math.abs(aside) + back * 1.1 });
+        }
+      room.sort((a, b) => a.cost - b.cost);
+      const all: PersonId[] = ['nora', 'tadhg', 'delia', 'packie', 'sorcha', 'colm', 'grainne', 'ingrid'];
+      life.people?.gather?.(all.slice(0, room.length).map((id, n) => ({ id, at: room[n].at, yaw: out, pose: 'wave' as const })));
+      mornings[1] = mornings[0];
+      mornings[0] = (time, position, target) => {
+        const far = 4.6 + 0.55 * time;
+        position.set(end.x + ox * far + oz * 1.2, state.tide + 2.1 + 0.1 * Math.sin(time * 1.1), end.z + oz * far - ox * 1.2);
+        target.set(end.x, end.y + 1.05, end.z);
+        return 42;
+      };
+    }
     stage.camera.play(mornings[0]);
     yield* stage.fade(0, 1.8);
     for (let i = 0; i < lines.length; i++) {

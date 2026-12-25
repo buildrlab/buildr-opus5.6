@@ -843,6 +843,7 @@ export class People implements Asked {
     if (p.now?.pose === 'sleep') b.glad = 0;
     else if ((p.talking || this.within(p)) && p.state !== 'race') this.converse(p, dt, st);
     else if (p.cross > 0) this.shake(p, dt);
+    else if (p.now?.pose === 'wave') wave(p, st, now + pick(p.n, 43) * 3);
     else if (p.greet >= 0) wave(p, st);
     else if (p.heed > 0) this.heed(p, st);
     const { words } = p;
@@ -1156,40 +1157,44 @@ export class People implements Asked {
 
 const head = (st: GameState, out: THREE.Vector3) => out.copy(st.player.position).setY(st.player.position.y + 1.5);
 
-function wave(p: Islander, st: GameState): void {
+/** A hand up to her as she passes. With `on`, seconds of a goodbye that goes on until the boat is out of sight. */
+function wave(p: Islander, st: GameState, on = -1): void {
+  const bye = on >= 0;
+  const greet = bye ? 0.9 : p.greet;
+  const beat = bye ? on : p.greet;
   const b = p.body!;
-  b.look = head(st, p.eyes);
+  b.look = bye ? null : head(st, p.eyes);
   b.glad = 1;
   const seated = b.want.hips.y < 0.7;
   const up = seated ? b.want.hips.y - 0.915 : 0;
   // Older people give a hand and a nod; a boy gives his whole arm.
   const wild = p.id === 'tadhg' ? 1 : 0;
-  const k = p.greet < 1.9 ? 1 : 0;
+  const k = greet < 1.9 ? 1 : 0;
   if (!k) return;
-  b.brow = smooth(0, 0.12, p.greet) * smooth(0.6, 0.35, p.greet);
+  b.brow = smooth(0, 0.12, greet) * smooth(0.6, 0.35, greet);
   b.busyHands = 1;
-  if (p.id === 'packie' || p.id === 'colm') {
+  if (!bye && (p.id === 'packie' || p.id === 'colm')) {
     // Straightens up; two fingers to the peak, and a nod.
     b.want.stand();
     const R = b.want.R;
-    const on = smooth(0.15, 0.4, p.greet) * smooth(1.35, 0.95, p.greet);
+    const lift = smooth(0.15, 0.4, greet) * smooth(1.35, 0.95, greet);
     // Beside the peak and not in front of it, or the hand is nearer than the face and looks the size of it.
-    R.at.set(-0.185 - 0.07 * (1 - on), 1.42 + 0.115 * on + up, 0.1 + 0.08 * (1 - on));
+    R.at.set(-0.185 - 0.07 * (1 - lift), 1.42 + 0.115 * lift + up, 0.1 + 0.08 * (1 - lift));
     R.fingers.set(0.62, 0.78, 0.1);
     R.palm.set(0.5, -0.45, -0.72);
     R.pole.set(1, -0.5, 0.1);
     R.spread(0.35, 1);
     R.open[1] = 1;
-    b.want.nod = 0.16 * smooth(0.4, 0.7, p.greet) * smooth(1.3, 0.9, p.greet);
+    b.want.nod = 0.16 * smooth(0.4, 0.7, greet) * smooth(1.3, 0.9, greet);
     b.quick = 9;
     return;
   }
   // The forearm swings and the hand is dragged after it, loose at the wrist. It starts small, and dies away.
   const own = pick(p.n, 41);
   const rate = 8.5 + 1.5 * own + 2.5 * wild;
-  const big = smooth(0.1, 0.5, p.greet) * smooth(1.9, 1.35, p.greet);
-  const w = Math.sin(p.greet * rate) * big;
-  const drag = Math.sin(p.greet * rate - 1.15) * big;
+  const big = smooth(0.1, 0.5, greet) * smooth(1.9, 1.35, greet);
+  const w = Math.sin(beat * rate) * big;
+  const drag = Math.sin(beat * rate - 1.15) * big;
   const R = b.want.R;
   R.at.set(
     -0.31 - 0.03 * own - 0.08 * w * (1 + 0.8 * wild),
@@ -1202,9 +1207,9 @@ function wave(p: Islander, st: GameState): void {
   // No two fingers alike: the little one curls most, and they give as the hand changes direction.
   for (let i = 0; i < 4; i++)
     R.open[i] = clamp(
-      [0.86, 0.95, 0.8, 0.56][i] + 0.14 * wild + 0.12 * Math.sin(p.greet * rate - 1.7 - 0.35 * i) - 0.12 * pick(p.n, 50 + i),
+      [0.86, 0.95, 0.8, 0.56][i] + 0.14 * wild + 0.12 * Math.sin(beat * rate - 1.7 - 0.35 * i) - 0.12 * pick(p.n, 50 + i),
     );
-  b.want.nod = 0.1 * Math.sin(p.greet * 5);
+  b.want.nod = 0.1 * Math.sin(beat * 5);
   b.busyHands = 1;
   b.quick = 14;
 }
