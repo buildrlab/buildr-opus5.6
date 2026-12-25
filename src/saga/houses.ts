@@ -38,6 +38,12 @@ export const OPENING: readonly string[] = [
   'There are eight houses on that island. On Sunday the county will ask each of them one question: would you go, or would you stay?',
   'One of the eight is yours. You have a week to find out what your gran left behind her, and to give the other seven a reason to stay.',
 ];
+/** Before the case, for somebody who has come only for that. */
+export const CASE_OPENING: readonly string[] = [
+  'Donegal, 1980. There is an island with eight houses and one farm. You came on Monday, to the house your gran was taken from as a child.',
+  'The county wants everybody to leave it. A dealer is buying the hill, one field after another.',
+  'You will meet two men before Thursday. One of them will be dead, and you will be the one they find beside him.',
+];
 /** For the pause menu: what the week is for, and how it stands. */
 export const homes = (days: ReadonlySet<string>): string => {
   const won = HOUSES.filter((h) => days.has(h.day));

@@ -29,6 +29,7 @@ export function answers(root: HTMLElement, input: Input, choices: string[], pick
     buttons[(Math.max(0, at) + by + buttons.length) % buttons.length].focus({ preventScroll: true });
   };
   const key = (e: KeyboardEvent) => {
+    if (root.querySelector('.menu')) return;
     const n = Number(e.key);
     if (n >= 1 && n <= buttons.length) choose(n - 1);
     else if (e.code === 'ArrowDown' || e.code === 'KeyS') move(1);

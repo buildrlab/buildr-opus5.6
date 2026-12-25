@@ -876,14 +876,18 @@ async function start(): Promise<void> {
       game.begin(fresh ? null : save);
     },
     newIsland: () => sailTo(newSeed()),
-    doors: game.doors.map(({ id, label }) => ({
+    doors: [{ id: 'case', label: 'a murder to solve', shells: null, go: () => {
+      wake();
+      canvas.focus({ preventScroll: true });
+      saga.solve();
+    } }, ...game.doors.map(({ id, label }) => ({
       id, label, shells: id in ASKS ? shellsFor(id) : null,
       go: () => {
         wake();
         canvas.focus({ preventScroll: true });
         game.visitDoor(id);
       },
-    })),
+    }))],
     useSeed: sailTo,
     pattern: () => (pattern ? void openPattern() : sailTo(PATTERN)),
   });

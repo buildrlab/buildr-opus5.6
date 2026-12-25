@@ -1409,8 +1409,9 @@ export class Game {
 
   /** What somebody else's scene needs of the core. */
   get stage(): Stage {
+    const { post } = this;
     return {
-      camera: this.camera, weather: this.weather, clock: this.clock, dark: this.post.fade, run: (scene) => void this.director.run(scene),
+      camera: this.camera, weather: this.weather, clock: this.clock, get dark() { return post.fade; }, run: (scene) => void this.director.run(scene),
       fade: (to, seconds) => this.fade(to, seconds), cinematic: (on) => this.cinematic(on), place: (at, yaw) => this.player.place(at, yaw),
       gesture: (kind, seconds) => this.gesture(kind, seconds),
     };

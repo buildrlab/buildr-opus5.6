@@ -50,6 +50,7 @@ export function notebook(root: HTMLElement, input: Input, title: string, pages: 
     buttons[Math.min(buttons.length - 1, Math.max(0, now + dx + dy * across))].focus();
   };
   const key = (e: KeyboardEvent) => {
+    if (root.querySelector('.menu')) return;
     const n = Number(e.key);
     if (n >= 1 && n <= buttons.length) choose(n - 1);
     else if (e.code === 'ArrowRight' || e.code === 'KeyD') move(1, 0);
@@ -77,6 +78,28 @@ export function notebook(root: HTMLElement, input: Input, title: string, pages: 
       if (input.take('jump') || input.take('use') || input.take('confirm')) choose(Math.max(0, buttons.indexOf(document.activeElement as HTMLButtonElement)));
     }
     return chosen;
+  };
+}
+
+/** The case is closed: three lines about how it went, a mark for each that went well, and one way on. */
+export function closed(root: HTMLElement, input: Input, rows: { what: string; how: string; good: boolean }[], on: string): () => boolean {
+  const stars = rows.filter((r) => r.good).length;
+  const box = el('closed', `<small>An Garda S\u00edoch\u00e1na</small><h2>Case closed</h2>
+    <ul>${rows.map((r) => `<li class="${r.good ? 'good' : ''}"><b>${esc(r.what)}</b><span>${esc(r.how)}</span></li>`).join('')}</ul>
+    <p>${['Condy Boyce, dealer, for the murder of Manus Friel. You got there.', 'Condy Boyce, dealer, for the murder of Manus Friel. A near thing.', 'Condy Boyce, dealer, for the murder of Manus Friel. A good piece of work.', 'Condy Boyce, dealer, for the murder of Manus Friel. If you ever want a job, the sergeant knows of one.'][stars]}</p>
+    <button class="main">${esc(on)}</button>`);
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-label', 'Case closed');
+  root.append(box);
+  input.releaseMouse();
+  input.clear();
+  let gone = false;
+  const button = box.querySelector('button')!;
+  button.addEventListener('click', () => (gone = true));
+  button.focus({ preventScroll: true });
+  return () => {
+    if (input.device === 'gamepad' && (input.take('jump') || input.take('use') || input.take('confirm'))) gone = true;
+    return gone;
   };
 }
 
@@ -168,6 +191,7 @@ export function recorder(root: HTMLElement, input: Input, events: EventBus, how:
     draw();
   };
   const key = (e: KeyboardEvent) => {
+    if (root.querySelector('.menu')) return;
     if (e.code === 'ArrowRight' || e.code === 'KeyD') wind(e.shiftKey ? 30 : 7);
     else if (e.code === 'ArrowLeft' || e.code === 'KeyA') wind(e.shiftKey ? -30 : -7);
     else if (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter') {
