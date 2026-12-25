@@ -28,9 +28,8 @@ const OUT = 4.1;
 /** The one thing that cost her most, and what to do about it. */
 function advice({ slips: { loose, wrong, gone }, most }: Caller, share: number): string {
   if (share > 0.9) return `${most} steps in a row. Every twelve, the band hands you something harder.`;
-  const times = (n: number) => (n === 1 ? 'Once' : `${n} times`);
   if (gone >= wrong && gone * 4 >= loose) return `${gone} ${gone === 1 ? 'step' : 'steps'} went by without you. Even the wrong foot is better than none.`;
-  if (wrong * 3 >= loose) return `${times(wrong)} it was the wrong foot. Look at the next arrow, not the one in the ring.`;
+  if (wrong * 3 >= loose) return 'You have the beat. Now try the arrows themselves: look at the next one, not the one in the ring.';
   return 'You have the feet. Now listen for the beat, and press as the arrow fills the ring.';
 }
 
@@ -114,6 +113,7 @@ class Dancer implements Sport {
   private stand = new THREE.Vector3();
   private play_: Play;
   private struck = 9;
+  private struckLeft = false;
   private t = 0;
   private look = { x: 0, y: 0 };
   private near = 0;
@@ -232,17 +232,19 @@ class Dancer implements Sport {
     this.caller = new Caller(set, this.level, this.random, this.late);
     this.shouted = 0;
     this.hud.word(null);
-    this.hud.tip(TIPS[kind]);
+    this.hud.tip(this.level ? TIPS[kind] : this.simply);
     this.enter('play');
   }
 
-  private strike(step: Step, when: number): void {
+  private strike(asked: Step | 0, when: number): void {
     if (!this.active) return;
     const { desk, caller } = this;
     const units = this.phase === 'play' && desk ? desk.clock(when) : null;
     let grade: Grade = 'near';
+    let step: Step = asked || (this.struckLeft ? 2 : 1);
     if (units !== null && caller) {
-      const r = caller.hit(units, step);
+      const r = caller.hit(units, asked);
+      if (r.grade !== 'miss' && r.call) step = r.call.step;
       grade = r.grade;
       this.hud.run(caller.run);
       if (caller.run && caller.run % 24 === 0 && caller.run !== this.shouted) {
@@ -254,6 +256,7 @@ class Dancer implements Sport {
     // We face her, so the foot on the left of the screen is her right one.
     this.play_.load = step === 1 ? 2 : step === 2 ? 1 : step;
     this.struck = 0;
+    this.struckLeft = step === 1;
     this.ctx.events.emit('dance:tap', { position: this.stand, step, true: grade !== 'miss' });
   }
 
@@ -333,6 +336,13 @@ class Dancer implements Sport {
     this.hud.update(dt);
   }
 
+  /** For the first steps, when one finger will do. */
+  private get simply(): string {
+    const device = this.input?.device;
+    const press = device === 'touch' ? 'Tap the bar' : device === 'gamepad' ? 'Press any button' : 'Press <kbd>Space</kbd>';
+    return `${press} as each step reaches the ring. Its own arrow is worth more.`;
+  }
+
   private follow(desk: GuestDesk, caller: Caller): void {
     const { set } = caller;
     const units = desk.clock();
@@ -352,7 +362,7 @@ class Dancer implements Sport {
     this.hud.lane(caller.calls, units - caller.late / set.second, set.second, units < set.from ? 0 : (1 - beat) ** 3);
     const bar = (units - set.from) / set.width;
     if (level > 0 && bar > 9) this.hud.tip('');
-    else if (bar > 5) this.hud.tip('Press each arrow as it reaches the ring.');
+    else if (bar > 5) this.hud.tip(level ? 'Press each arrow as it reaches the ring.' : this.simply);
   }
 
   private finish(desk: GuestDesk, caller: Caller): void {

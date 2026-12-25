@@ -29,7 +29,7 @@ export class Hud {
   private finish: Finish;
 
   /** `hit` is called the moment a key, button or finger goes down, with when that was. */
-  constructor(parent: HTMLElement, private hit: (step: Step, when: number) => void) {
+  constructor(parent: HTMLElement, private hit: (step: Step | 0, when: number) => void) {
     const pad = (s: Step, name: string) => `<button class="s-pad k${s}" data-step="${s}" aria-label="${name}">${arrow(s)}</button>`;
     this.root.className = 'step';
     this.root.innerHTML = /* html */ `
@@ -59,6 +59,10 @@ export class Hud {
       b.addEventListener('click', (e) => e.detail === 0 && this.hit(Number(b.dataset.step) as Step, e.timeStamp));
       b.addEventListener('contextmenu', (e) => e.preventDefault());
     }
+    this.el.lane.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.hit(0, e.timeStamp);
+    });
     this.el.bar.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest('button');
       if (!b) return;
@@ -73,6 +77,10 @@ export class Hud {
       if (step) {
         e.preventDefault();
         return this.hit(step, e.timeStamp);
+      }
+      if (e.code === 'Space' || e.code === 'KeyE') {
+        e.preventDefault();
+        return this.hit(0, e.timeStamp);
       }
       if (e.code === 'KeyX') this.asks.push('leave');
       else if (/^Digit[1-4]$/.test(e.code)) this.asks.push(TUNES[Number(e.code[5]) - 1]);

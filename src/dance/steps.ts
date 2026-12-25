@@ -25,6 +25,8 @@ export class Caller {
   drive = 0.3;
   run = 0;
   most = 0;
+  /** The right foot, so many times together. */
+  private sure = 0;
   private written = 0;
   private sum = 0;
   private count = 0;
@@ -98,7 +100,8 @@ export class Caller {
     return missed;
   }
 
-  hit(units: number, step: Step): { grade: Grade; call: Call | null } {
+  /** 0 is a press that leaves her to find the foot. At the easiest level that is good enough, and so is the wrong one. */
+  hit(units: number, step: Step | 0): { grade: Grade; call: Call | null } {
     const { set } = this;
     let best: Call | null = null;
     let near = REACH;
@@ -116,7 +119,9 @@ export class Caller {
     // Slow headphones and slow screens are learned, not blamed.
     this.late += (off - this.late) * 0.08;
     const right = best.step === step;
-    best.done = right ? (near < TRUE ? 'true' : 'near') : 'miss';
+    const easy = this.level === 0;
+    best.done = right ? (near < TRUE ? 'true' : 'near') : easy ? 'near' : 'miss';
+    this.sure = right ? this.sure + 1 : 0;
     if (!right) this.slips.wrong++;
     else if (best.done === 'near') this.slips.loose++;
     this.mark(best.done === 'true' ? 1 : best.done === 'near' ? 0.75 : 0.2);
@@ -129,7 +134,8 @@ export class Caller {
     this.run = worth >= 0.75 ? this.run + 1 : 0;
     this.most = Math.max(this.most, this.run);
     this.drive += (worth - this.drive) * 0.14;
-    if (this.run && this.run % 12 === 0) this.level = Math.min(3, this.level + 1);
+    // Harder steps are for somebody who has been finding the right ones.
+    if (this.run && this.run % 12 === 0 && this.sure >= 12) this.level = Math.min(3, this.level + 1);
     else if (this.drive < 0.35 && this.level > 0) {
       this.level -= 1;
       this.drive = 0.5;

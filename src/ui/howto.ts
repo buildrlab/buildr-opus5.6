@@ -148,8 +148,8 @@ export const GUIDES: Readonly<Record<string, Guide>> = {
   },
   dance: {
     title: 'Step dancing',
-    goal: 'Press each arrow as it reaches the ring.',
-    rows: [[all('The arrows', `${key('←')}${key('↓')}${key('↑')}${key('→')}`, 'The arrows, or the stick'), 'Step']],
+    goal: 'Step each time an arrow reaches the ring.',
+    rows: [[all('Tap the bar', key('Space'), 'Any button'), 'Step, and let her find the foot'], [all('The arrows', `${key('←')}${key('↓')}${key('↑')}${key('→')}`, 'The arrows, or the stick'), 'Pick the foot yourself, for a better score']],
     tip: 'Listen for the beat rather than watching your feet.',
   },
   trial: {
