@@ -193,7 +193,6 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       return b === 'moor' ? 'heather' : b === 'summit' ? 'rock' : 'grass';
     },
     setBrazier(i, lit) { shine.setBrazier(i, lit); },
-    look(name, seconds) { atmosphere.looks.set(name, seconds); },
     leave(what: Left | 'week', on: boolean) { week.set(what, on); },
     look(name: Look | null, seconds = 12) { if (name === atmosphere.looks.now) return; atmosphere.looks.set(name, seconds); if (seconds <= 0) lastDay = -1; },
     farField(stage: Stage) { friel.set(stage); },

@@ -58,7 +58,7 @@ export const field: Chapter = {
       ],
       done: say('That wall never fell on him. I went back and picked up the stone again, to be sure.'),
     },
-    { do: 'gather', at: 'farfield', who: { manus: 'lie', sergeant: 'stand' }, storm: 0.45 },
+    { do: 'gather', at: 'farfield', who: { manus: 'lie', sergeant: 'stand' }, storm: 0.1 },
     {
       do: 'talk', to: 'sergeant', goal: 'There is somebody behind you',
       lines: [

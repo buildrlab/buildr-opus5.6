@@ -446,7 +446,8 @@ export class Saga {
     for (; this.kept.step < c.steps.length; this.kept.step++) {
       this.save();
       if (c.id === 'home') this.dress();
-      if (c.id === 'run') this.deps.world.look?.(this.skyAt(c, this.kept.step), 8);
+      // On the way somewhere it comes over slowly.
+      if (c.id === 'run' || c.id === 'boat') this.deps.world.look?.(this.skyAt(c, this.kept.step), c.id === 'run' ? 8 : 30);
       // Across a day the light moves on a little with everything she does.
       yield* this.play(c.steps[this.kept.step], c);
       this.easeFaces();
@@ -455,13 +456,14 @@ export class Saga {
     game.task = null;
   }
 
-  /** Thursday night has three of them: the rain on the lock-up, the moon she runs under, and what is there when it gets light. */
+  /** Wednesday goes red as Manus comes down to the landing. Thursday night has three of them: the rain on the lock-up, the moon she runs under, and what is there when it gets light. */
   private skyAt(c: Chapter, step: number): Look | null {
+    if (c.id === 'boat') return step < c.steps.findIndex((s) => s.do === 'gather' && s.at === 'landing' && s.hour !== undefined) ? 'pearl' : 'ember';
     if (c.id !== 'run') return SKIES[c.id] ?? null;
     const at = (d: Step['do']) => c.steps.findIndex((s) => s.do === d);
     // And when it is over, it is only a morning.
     const after = c.steps.findIndex((s) => s.do === 'gather' && s.at === 'farfield');
-    return step < at('chase') ? 'cell' : step < at('accuse') - 1 ? 'hunted' : after < 0 || step < after ? 'iron' : 'soft';
+    return step < at('chase') - 1 ? 'cell' : step < at('accuse') - 1 ? 'hunted' : after < 0 || step < after ? 'iron' : 'gold';
   }
 
   /** Every morning starts at the pier house, looking up at the village. */

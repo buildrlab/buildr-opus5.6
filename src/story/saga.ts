@@ -354,7 +354,7 @@ export const chapters: Chapter[] = [
         ),
       },
       { do: 'scene', id: 'adrift' },
-      { do: 'gather', at: 'landing', who: { manus: 'stand' }, hour: 0.845, storm: 0.1 },
+      { do: 'gather', at: 'landing', who: { manus: 'stand' }, hour: 0.735, storm: 0.1 },
       {
         do: 'talk', to: 'manus', goal: 'Manus is still at the slip, brushing his coat. Go over to him',
         lines: [
@@ -441,7 +441,7 @@ export const chapters: Chapter[] = [
     ],
   },
   {
-    id: 'balor', day: 'Oíche Aoine', title: 'The Old Story', irish: 'An seanscéal', who: 'tadhg', hour: 0.74, leaves: 'fire',
+    id: 'balor', day: 'Oíche Aoine', title: 'The Old Story', irish: 'An seanscéal', who: 'tadhg', hour: 0.79, leaves: 'fire',
     steps: [
       {
         do: 'talk', to: 'tadhg', goal: 'Find Tadhg. He has a complaint',
@@ -509,7 +509,7 @@ export const chapters: Chapter[] = [
     ],
   },
   {
-    id: 'gale', day: 'Dé Sathairn', title: 'The Gale', irish: 'An stoirm', who: 'colm', hour: 0.79, storm: 0.65, leaves: 'light',
+    id: 'gale', day: 'Dé Sathairn', title: 'The Gale', irish: 'An stoirm', who: 'colm', hour: 0.7, storm: 0.85, leaves: 'light',
     steps: [
       { do: 'gather', at: 'pier', who: { nora: 'stand', colm: 'away', packie: 'away', ingrid: 'away' } },
       {
@@ -578,7 +578,7 @@ export const chapters: Chapter[] = [
     ],
   },
   {
-    id: 'bignight', day: 'Dé Domhnaigh', title: 'The Big Night', irish: 'An oíche mhór', who: 'nora', hour: 0.77, leaves: 'music',
+    id: 'bignight', day: 'Dé Domhnaigh', title: 'The Big Night', irish: 'An oíche mhór', who: 'nora', hour: 0.68, leaves: 'music',
     steps: [
       {
         do: 'talk', to: 'colm', goal: 'Ask Colm about his bundle of forms',
