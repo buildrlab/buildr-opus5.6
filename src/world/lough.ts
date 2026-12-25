@@ -208,6 +208,10 @@ void main() {
           if (away > 0.0) {
             float knot = texture2D(tNoise, vec2(x * 0.05 + 0.2, run * 0.021 - aTime * 0.09)).r * 0.6 + texture2D(tNoise, vec2(x * 0.16, run * 0.055 - aTime * 0.21)).g * 0.4;
             vec2 rope = (vec2(x) - at.xy) / (vec2(0.62, 0.36) * (1.0 + 0.6 * burst + 0.8 * low)); float farA = clamp(dot(exp(-rope * rope), vec2(1.0, 0.75)), 0.0, 1.0) * smoothstep(0.34, 0.60, knot + 0.16 * burst + 0.06 * low);
+            // farther still the gaps close: one thin uneven thread from the lip to the pool, over the gentler steps as well
+            float join = smoothstep(60.0, 130.0, d), lane = (x - at.x * (1.0 - 0.4 * join)) / (0.22 + 0.62 * smoothstep(0.32, 0.66, knot) + 0.30 * low + 0.25 * burst + max(0.0, d - 130.0) * 0.0016);
+            farA = max(farA, join * exp(-lane * lane) * (0.55 + 0.50 * smoothstep(0.35, 0.62, knot)));
+            steep = mix(steep, max(steep, smoothstep(0.06, 0.28, vR.z)), join);
             col = mix(col, mix(col, mix(vec3(0.012) * lit, foam * 0.92, smoothstep(0.05, 0.7, farA)), steep), away);
             alpha = mix(alpha, mix(smoothstep(1.0, 0.5, e) * 0.35, max(farA, wet * 0.9), steep), away);
           }
