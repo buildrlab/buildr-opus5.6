@@ -20,6 +20,8 @@ export class CameraRig {
   /** Extra shake, decays by itself. */
   shake = 0;
   distance = 4.4;
+  /** How steeply the camera has to look down for the ground behind her not to hide her, as a slope. */
+  private lift = -1;
   /** Whoever she is talking to: while she stands with them the view keeps both in it. */
   company: THREE.Vector3 | null = null;
   /** People are walking behind her: stand back and look over their heads. */
@@ -237,6 +239,8 @@ export class CameraRig {
 
     // Walk outwards until something is in the way.
     let free = wanted;
+    let lift = -1;
+    const chest = this.focus.y + 0.95;
     for (let d = 0.6; d <= wanted; d += 0.4) {
       const x = ox + dx * d;
       const y = oy + dy * d;
@@ -245,7 +249,15 @@ export class CameraRig {
         free = Math.max(0.7, d - 0.4);
         break;
       }
+      // The ground behind her can stand between them. A bank is looked over, and a face of rock is a wall.
+      const rise = gliding || p.boat ? -1 : (this.floor(x, z) + 0.3 - chest) / d;
+      if (rise > 1.15) {
+        free = Math.max(0.7, d - 0.4);
+        break;
+      }
+      lift = Math.max(lift, rise);
     }
+    this.lift = damp(this.lift, lift, lift > this.lift ? 12 : 3, dt);
     this.reach = free < this.reach ? damp(this.reach, free, 18, dt) : damp(this.reach, free, 3, dt);
     this.wantPosition.set(ox + dx * this.reach, oy + dy * this.reach, oz + dz * this.reach);
     // With a wall close behind there is no room to stand back, so look over the keeper's shoulder instead.
@@ -263,7 +275,7 @@ export class CameraRig {
     this.wantPosition.y += 0.3 * this.aside;
     this.wantPosition.z += sz * across;
     const floor = this.floor(this.wantPosition.x, this.wantPosition.z) + 0.45;
-    if (this.wantPosition.y < floor) this.wantPosition.y = floor;
+    this.wantPosition.y = Math.max(this.wantPosition.y, floor, chest + this.lift * this.reach);
 
     // Look a little ahead and over the shoulder, so the player sits left of centre.
     const side = gliding ? 0 : 0.42 + this.aside * 0.5 + this.mounted * 0.35 + this.afloat * 0.35 + this.off;

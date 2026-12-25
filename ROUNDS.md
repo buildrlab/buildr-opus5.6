@@ -420,3 +420,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 414 | On Saturday she could end up in a pocket between two barrels and a wall, with no way out but backwards. | She climbs out of a corner like that by herself. |
 | 415 | Swimming up against the pier did nothing. | She pulls herself out of the water. |
 | 416 | On Wednesday the marker for holding the canvas pointed at the sign by the slip, and not at the boat. | It points at the boat. |
+| 417 | With a steep bank or a rock close behind her, the ground hid her from view. | The camera looks over the bank, or comes in close when it is a wall of rock. |
