@@ -6837,7 +6837,7 @@ The island is yours to walk now, and so are its games. Everybody is at home.`},`
       }
       // Looking into the light it glares, across it it only shows.
       float into = max(0.0, dot(uDir[i], -way));
-      air += uTint[i] * sum * size * (0.028 + 0.03 * into * into * into) * uOn[i];
+      air += uTint[i] * sum * size * mix(0.13, 0.055, into) * uOn[i];
       }
       // The glass itself.
       vec3 e = uAt[i] - uEye;
