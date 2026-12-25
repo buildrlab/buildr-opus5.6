@@ -255,6 +255,7 @@ export class Saga {
     const opens = next?.do === 'scene' && next.id !== 'gale' && next.id !== 'dawn';
     if (!opens) this.wake();
     // Taken up again part of the way through: whoever was brought together is there still.
+    this.deps.life.people?.keep?.(next?.do === 'talk' ? next.to : null);
     this.deps.life.people?.gather?.(null);
     const before = c.steps.slice(0, this.kept.step);
     for (const s of before) if (s.do === 'gather') this.gather(s);
@@ -585,10 +586,12 @@ export class Saga {
     const { stage } = game;
     const body = this.body(step.to);
     if (!body) return;
+    life.people!.keep?.(step.to);
     yield* this.reach(step.goal, () => body.position, 3.6, `Talk to ${called(step.to)}`);
     game.asideHush();
     stage.cinematic(true);
     life.people!.talk(step.to);
+    life.people!.keep?.(null);
     this.deps.met(step.to);
     const fire = this.hearth && this.hearth.distanceTo(body.position) < 4 ? this.hearth : null;
     yield 0.35;

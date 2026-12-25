@@ -244,6 +244,8 @@ export interface GameEvents {
   'dance:done': { position: THREE.Vector3; share: number; best: boolean };
   /** One of the people who came back says a line. The sound of it is made to fit the text; `position` may go on moving. */
   'folk:say': { who: PersonId; text: string; position: THREE.Vector3 };
+  /** Said to one another and not to her: heard, if she is close enough, but never written up. */
+  'folk:murmur': { who: PersonId; text: string; position: THREE.Vector3 };
   /** Sea fishing. `out` is line being taken, otherwise she is winding it in; sent about eight times a second. */
   'fish:cast': { position: THREE.Vector3; power: number };
   'fish:plop': { position: THREE.Vector3; size: number };
@@ -633,6 +635,8 @@ export interface People {
   facing?(out: THREE.Vector3, id?: PersonId): boolean;
   /** Puts some of them somewhere for a scene, to stay and be talked to there. Null sends everybody home. */
   gather?(places: Gathered[] | null): void;
+  /** Who she is on her way to for the story. They stay where they work, and nobody calls on them. Null once she has been. */
+  keep?(id: PersonId | null): void;
   /** With true, all eight live on the island whatever is lit. */
   home?(all: boolean): void;
   /** Hands and head, for as long as a line of theirs is up. */

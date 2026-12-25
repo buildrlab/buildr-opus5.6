@@ -14,20 +14,24 @@ const WORK = 3.5;
 type Said = GameEvents['folk:say'];
 
 export class Folk {
-  private making: { said: Said; render: Render } | undefined;
-  private talking: { src: AudioBufferSourceNode; level: GainNode; pan: StereoPannerNode; dull: BiquadFilterNode; room: GainNode; at: Said['position'] } | undefined;
+  private making: { said: Said; render: Render; low: boolean } | undefined;
+  private talking: { src: AudioBufferSourceNode; level: GainNode; pan: StereoPannerNode; dull: BiquadFilterNode; room: GainNode; at: Said['position']; low: boolean } | undefined;
   readonly off: (() => void)[];
 
   constructor(events: EventBus, private desk: () => { mixer: Mixer } | undefined, private rng: Rng) {
-    this.off = [events.on('folk:say', (said) => this.say(said))];
+    this.off = [
+      events.on('folk:say', (said) => this.say(said)),
+      // What they say to each other never talks over what is said to her.
+      events.on('folk:murmur', (said) => { if (!this.making && !this.talking) this.say(said, true); }),
+    ];
   }
 
-  private say(said: Said) {
+  private say(said: Said, low = false) {
     const mixer = this.desk()?.mixer, voice = VOICES[said.who];
     this.hush();
-    if (!mixer || !voice || mixer.distance(said.position) > 60) return;
+    if (!mixer || !voice || mixer.distance(said.position) > (low ? 32 : 60)) return;
     const line = speak(said.text, voice, this.rng, 1.1 + said.text.length * 0.052);
-    if (line.length) this.making = { said, render: sing(voice, line, RATE, this.rng) };
+    if (line.length) this.making = { said, low, render: sing(voice, line, RATE, this.rng) };
   }
 
   /** Somebody else has started, or she has walked off. */
@@ -46,14 +50,14 @@ export class Folk {
       const until = mixer.ac instanceof OfflineAudioContext ? Infinity : performance.now() + WORK;
       do {
         const r = this.making.render.next();
-        if (r.done) { this.speak(mixer, this.making.said, r.value[0]!); this.making = undefined; break; }
+        if (r.done) { this.speak(mixer, this.making.said, r.value[0]!, this.making.low); this.making = undefined; break; }
       } while (performance.now() < until);
     }
     if (this.talking) this.follow(mixer, 0.08);
-    mixer.giveWay(!!this.talking && mixer.distance(this.talking.at) < 12);
+    mixer.giveWay(!!this.talking && !this.talking.low && mixer.distance(this.talking.at) < 12);
   }
 
-  private speak(mixer: Mixer, said: Said, x: Float32Array) {
+  private speak(mixer: Mixer, said: Said, x: Float32Array, low: boolean) {
     const { ac } = mixer;
     // As loud as each other, whatever size they are.
     let sum = 0;
@@ -68,7 +72,7 @@ export class Folk {
     src.connect(dull).connect(level).connect(pan);
     pan.connect(mixer.open);
     pan.connect(room).connect(mixer.room);
-    const talking = this.talking = { src, level, pan, dull, room, at: said.position };
+    const talking = this.talking = { src, level, pan, dull, room, at: said.position, low };
     this.follow(mixer, 0);
     src.onended = () => { pan.disconnect(); if (this.talking === talking) this.talking = undefined; };
     // The breath before it is silent, and has been spent already.
@@ -76,10 +80,10 @@ export class Folk {
   }
 
   private follow(mixer: Mixer, ease: number) {
-    const { level, pan, dull, room, at } = this.talking!, t = mixer.ac.currentTime;
+    const { level, pan, dull, room, at, low } = this.talking!, t = mixer.ac.currentTime;
     const d = mixer.distance(at);
     const set = (p: AudioParam, v: number) => { if (ease) p.setTargetAtTime(v, t, ease); else p.value = v; };
-    set(level.gain, 0.8 * (9 / (9 + d)) ** 1.25);
+    set(level.gain, (low ? 0.4 : 0.8) * (9 / (9 + d)) ** 1.25);
     set(pan.pan, mixer.side(at.x - mixer.at.x, at.z - mixer.at.z) * 0.7);
     set(dull.frequency, 1200 + 9000 * Math.exp(-d / 40));
     set(room.gain, 0.12 + Math.min(0.5, d / 60));
