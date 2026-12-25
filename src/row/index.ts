@@ -471,6 +471,8 @@ class Rowing implements Sport {
   update(dt: number): void {
     this.cheer(dt);
     this.buoys.update(this.ctx.camera.position);
+    // Nobody is racing while there is a murder to be answered for.
+    if (this.deps.state.grave) this.buoys.object.visible = false;
   }
 
   stop(): void {

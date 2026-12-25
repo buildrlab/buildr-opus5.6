@@ -360,14 +360,21 @@ export class Saga {
     // Taken up again part of the way through: whoever was brought together is there still.
     this.deps.life.people?.keep?.(next?.do === 'talk' ? next.to : null);
     this.deps.life.people?.gather?.(null);
+    this.due.clear();
     const before = c.steps.slice(0, this.kept.step);
     for (const s of before) if (s.do === 'gather') this.gather(s, true);
     if (before.some((s) => s.do === 'scene' && s.id === 'gale')) game.weather.stormOverride = 0.95;
     yield 3.4 + fresh.length * 2;
     this.card.classList.remove('on');
     yield 0.7;
-    const last = before.reverse().find((s) => s.do === 'scene');
+    const last = before.slice().reverse().find((s) => s.do === 'scene');
+    const ran = before.slice().reverse().find((s) => s.do === 'chase');
     if (!opens && c.id === 'road' && last) yield* this.scene(last.id);
+    else if (!opens && last && (last.id === 'cell' || last.id === 'out') && !before.some((s) => s.do === 'accuse')) {
+      // Left in the middle of the night: back behind the bars, or as far as she had got.
+      yield* this.cell(last.id === 'out', ran?.do === 'chase' ? game.spot(ran.to) : null);
+      for (const s of before) if (s.do === 'gather') this.gather(s, true);
+    }
     else if (!opens) {
       const first = this.kept.step === 0 ? c.steps.find((s) => s.do !== 'gather') : undefined;
       if (first?.do === 'talk') yield* this.meanwhile(first.to);
@@ -455,6 +462,7 @@ export class Saga {
     game.finished = true;
     game.task = this.met < EVERYBODY.length ? { text: this.counting, at: this.nextToGreet } : null;
     this.deps.life.people?.gather?.(null);
+    this.due.clear();
     this.wake();
     stage.camera.release(0);
     stage.camera.behindPlayer();
@@ -608,6 +616,11 @@ export class Saga {
       if (again) [weather.day, weather.stormOverride] = [hour, storm];
       else game.director.run(this.drift(hour, storm));
     }
+    if (this.sunk) {
+      life.people?.aboard?.(this.sunk, null);
+      world.condy?.(false);
+      this.sunk = null;
+    }
     if (step.leave) world.leave?.(step.leave, true);
     const by = step.at === 'fire';
     const mid = by ? world.sites.braziers[0].bowl : game.spot(step.at);
@@ -624,10 +637,10 @@ export class Saga {
       world.farField?.('found');
       who.splice(0, who.length, ...who.filter(([, pose]) => pose !== 'lie'));
     }
-    if (step.at === 'cell-under' && lockup) return life.people.gather(who.map(([id, pose]) => ({ id, at: lockup.under.position, yaw: lockup.under.yaw, pose })));
+    if (step.at === 'cell-under' && lockup) return this.bring(who.map(([id, pose]) => ({ id, at: lockup.under.position, yaw: lockup.under.yaw, pose })));
     if (standing > 4) {
       this.hearth = null;
-      return life.people.gather(this.crowd(mid, who.filter(([, pose]) => pose !== 'away').map(([id]) => id)).map((p) => ({ ...p, pose: step.who[p.id]! })));
+      return this.bring(this.crowd(mid, who.filter(([, pose]) => pose !== 'away').map(([id]) => id)).map((p) => ({ ...p, pose: step.who[p.id]! })));
     }
     let best = 0;
     let least = Infinity;
@@ -649,7 +662,7 @@ export class Saga {
       if (worth < least) [least, best] = [worth, a];
     }
     if (sea !== null) best = sea - 0.475;
-    life.people.gather([...fallen.map(([id, pose]) => ({ id, at: farField!.body, yaw: farField!.lie, pose })), ...who.map(([id, pose], n) => ({ id, at: point(best + n * between), yaw: best + n * between + Math.PI, pose }))]);
+    this.bring([...fallen.map(([id, pose]) => ({ id, at: farField!.body, yaw: farField!.lie, pose })), ...who.map(([id, pose], n) => ({ id, at: point(best + n * between), yaw: best + n * between + Math.PI, pose }))]);
     // Off the island, the postman has the post office's bicycle beside him.
     if (step.who.colm && world.where === 'mainland') {
       const by = point(best - 0.75);
@@ -780,7 +793,7 @@ export class Saga {
     const { stage } = game;
     // Somebody who has only been sent for is not put there while she is looking at the place.
     let waited = 0;
-    yield () => !!this.body(step.to) || (waited += game.clock.dt) > 11;
+    yield () => this.come(step.to) || (waited += game.clock.dt) > 11;
     const body = this.body(step.to);
     if (!body) return;
     life.people!.keep?.(step.to);
@@ -1239,6 +1252,7 @@ export class Saga {
     state.lockup = undefined;
     world.lockup?.(false);
     life.people?.gather?.(null);
+    this.due.clear();
     game.stage.camera.release(0);
   }
 
@@ -1264,7 +1278,7 @@ export class Saga {
     ui.root.querySelector('.closed')?.remove();
   }
 
-  private *cell(out: boolean): Scene {
+  private *cell(out: boolean, from: THREE.Vector3 | null = null): Scene {
     const { game, state, world, life } = this.deps;
     const { stage } = game;
     const { lockup } = world.sites;
@@ -1272,7 +1286,8 @@ export class Saga {
     if (stage.dark < 1) yield* stage.fade(1, 0.5);
     if (out || !lockup) {
       this.leaveRoom();
-      if (lockup) stage.place(lockup.position, lockup.yaw + Math.PI);
+      if (from) stage.place(from.clone(), 0);
+      else if (lockup) stage.place(lockup.position, lockup.yaw + Math.PI);
       this.ctx.events.emit('case:turn', { to: 'out' });
       state.hiding = true;
     } else {
@@ -1280,6 +1295,7 @@ export class Saga {
       state.lockup = 'cell';
       stage.place(lockup.cell.position, lockup.cell.yaw);
       life.people?.gather?.([]);
+      this.due.clear();
       this.ctx.events.emit('case:turn', { to: 'cell' });
     }
     stage.camera.release(0);
@@ -1359,7 +1375,7 @@ export class Saga {
     const { stage } = game;
     const { events } = this.ctx;
     let waited = 0;
-    yield () => !!this.body(step.to) || (waited += game.clock.dt) > 11;
+    yield () => this.come(step.to) || (waited += game.clock.dt) > 11;
     const body = this.body(step.to);
     if (!body) return;
     yield* this.reach(step.goal, () => body.position, 4.5, null);
@@ -1431,15 +1447,134 @@ export class Saga {
     }
     this.kept.marks.push(slips === 0 ? 'case:clean' : slips < 4 ? 'case:good' : 'case:slow');
     events.emit('case:turn', { to: 'over' });
-    yield* this.speak(step.right, step.confess);
+    const off = step.confess.findIndex((l) => l.who === 'Tadhg');
+    yield* this.speak(step.right, off < 0 ? step.confess : step.confess.slice(0, off));
+    if (off >= 0) yield* this.getaway(step.right, step.confess.slice(off));
     ui.say([]);
     this.round = false;
     this.facing = false;
     life.people?.talk(null);
     stage.camera.behindPlayer();
-    stage.camera.release(0.9);
+    stage.camera.release(stage.dark > 0.5 ? 0 : 0.9);
     stage.cinematic(false);
+    if (stage.dark > 0) yield* stage.fade(0, 0.6);
   }
+
+  /** Where each of those last brought together is to be. */
+  private due = new Map<AnyId, THREE.Vector3>();
+
+  private bring(who: { id: AnyId; at: THREE.Vector3; yaw: number; pose: NonNullable<Extract<Step, { do: 'gather' }>['who'][AnyId]> }[]): void {
+    this.due.clear();
+    for (const w of who) if (w.pose !== 'away') this.due.set(w.id, w.at.clone());
+    this.deps.life.people?.gather?.(who);
+  }
+
+  /** Whether they are there, and not still at home while she looks at the place. */
+  private come(id: AnyId): boolean {
+    const body = this.body(id);
+    const at = this.due.get(id);
+    return !!body && (!at || Math.hypot(body.position.x - at.x, body.position.z - at.z) < 1.5);
+  }
+
+  /** He runs for his boat, and gets a little way out in it. Whoever is speaking says what is on the first line, then the rest. */
+  private *getaway(who: AnyId, lines: StoryLine[]): Scene {
+    const { life, world, state, game } = this.deps;
+    const { stage, clock } = game;
+    const { people } = life;
+    const boat = (world.object?.userData.condy ?? null) as { object: THREE.Object3D; moored: THREE.Vector3; yaw: number; held: boolean } | null;
+    const body = this.body(who);
+    if (!boat || !boat.object.visible || !body || !people) return yield* this.speak(who, lines);
+    const { object: hull, moored } = boat;
+    const from = body.position.clone();
+    // Whichever end of her looks at open water is the end he goes out by.
+    const depth = (yaw: number) => {
+      let least = 9;
+      for (let d = 4; d <= 24; d += 4) least = Math.min(least, state.tide - world.heightAt(moored.x + Math.sin(yaw) * d, moored.z + Math.cos(yaw) * d));
+      return least;
+    };
+    const yaw = depth(boat.yaw + Math.PI) > depth(boat.yaw) + 0.3 ? boat.yaw + Math.PI : boat.yaw;
+    const [fx, fz] = [Math.sin(yaw), Math.cos(yaw)];
+    // The edge of the pier beside her: the last step on the way there that is well above the water.
+    const edge = from.clone();
+    for (let k = 1; k <= 40; k++) {
+      const x = from.x + ((moored.x - from.x) * k) / 40;
+      const z = from.z + ((moored.z - from.z) * k) / 40;
+      const y = world.heightAt(x, z);
+      if (y < state.tide + 0.4) break;
+      edge.set(x, y, z);
+    }
+    const speaking = this.speak(who, lines.slice(0, 1));
+    this.speaker = 'them';
+    this.voice = 'tadhg';
+    const there = people.flee?.(who, edge) ?? null;
+    stage.camera.play((t, position, target) => {
+      // Over everybody's shoulders, down the pier to the boat.
+      const bx = from.x - edge.x;
+      const bz = from.z - edge.z;
+      const far = Math.hypot(bx, bz) || 1;
+      position.set(from.x + (bx / far) * 5.5 + (bz / far) * 1.6, from.y + 3.3, from.z + (bz / far) * 5.5 - (bx / far) * 1.6);
+      target.set(edge.x, edge.y + 0.7, edge.z);
+      return 40 - Math.min(t, 6) * 1.2;
+    }, 0.35);
+    yield* speaking;
+    let waited = 0;
+    yield () => (there ? there() : true) || (waited += clock.dt) > 9;
+    yield* stage.fade(1, 0.18);
+    boat.held = true;
+    this.sunk = who;
+    hull.rotation.set(0, yaw, 0);
+    people.aboard?.(who, hull);
+    if (!people.aboard) people.gather?.([{ id: who, at: edge, yaw, pose: 'away' }]);
+    let way = 0;
+    let speed = 0;
+    let time = 0;
+    let down = 0;
+    // Her gunwales awash and the water about his chest, and no lower.
+    const floor = (x: number, z: number) => Math.max(world.heightAt(x, z) + 0.3 - state.tide, -0.6);
+    const sail = (dt: number) => {
+      time += dt;
+      // Forty horses, until the water reaches them.
+      speed = time < 3 ? Math.min(speed + dt * 2.6, 5) : speed * Math.exp(-dt * 1.15);
+      way += speed * dt;
+      const x = moored.x + fx * way;
+      const z = moored.z + fz * way;
+      if (time > 2) down = Math.max(down - dt * (0.05 + Math.min(time - 2, 3) * 0.055), floor(x, z));
+      const afloat = 1 + down / 0.6;
+      hull.position.set(x, state.tide + down + Math.sin(time * 2.1) * 0.03 * afloat, z);
+      hull.rotation.set(-0.06 * Math.min(speed / 3, 1) + Math.sin(time * 1.7) * 0.015 * afloat, yaw, Math.sin(time * 1.3) * 0.03 * afloat);
+    };
+    // Low on the water, off her side: he goes away from us, slower, and then not at all.
+    const [sx, sz] = [fz, -fx];
+    const side = state.tide - world.heightAt(moored.x + fx * 12 + sx * 7, moored.z + fz * 12 + sz * 7) > state.tide - world.heightAt(moored.x + fx * 12 - sx * 7, moored.z + fz * 12 - sz * 7) ? 1 : -1;
+    stage.camera.play((t, position, target) => {
+      const lag = Math.min(way, 9);
+      position.set(moored.x + fx * (lag + 7.5) + sx * side * 6.2, state.tide + 1.55, moored.z + fz * (lag + 7.5) + sz * side * 6.2);
+      target.set(hull.position.x, state.tide + 0.75, hull.position.z);
+      return 44 - clamp(t - 4, 0, 5) * 3;
+    });
+    const until = (seconds: number) => () => {
+      sail(clock.dt);
+      return time > seconds;
+    };
+    yield* stage.fade(0, 0.2);
+    yield until(5.2);
+    for (const l of lines.slice(1)) {
+      const talk = this.speak(who, [l]);
+      for (let next = talk.next(); !next.done; next = talk.next()) {
+        const wait = next.value;
+        let left = typeof wait === 'number' ? wait : 0;
+        yield () => {
+          sail(clock.dt);
+          return typeof wait === 'function' ? wait() : (left -= clock.dt) <= 0;
+        };
+      }
+    }
+    yield until(time + 1.6);
+    yield* stage.fade(1, 0.4);
+  }
+
+  /** Whoever went down with his boat, until the next time people are brought together. */
+  private sunk: AnyId | null = null;
 
   private *scene(id: string): Scene {
     const { game, ui, state, input, life, world } = this.deps;
@@ -1636,6 +1771,7 @@ export class Saga {
     yield* stage.fade(1, 1.6);
     ui.quiet(true);
     life.people?.gather?.(null);
+    this.due.clear();
     if (world.sites.cottage) life.session?.(world.sites.cottage, false);
     game.weather.day = 0.295;
     const slip = game.spot('pier') ?? world.sites.landing.position;

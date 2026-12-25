@@ -679,6 +679,10 @@ export interface People {
   speak(id: AnyId, seconds: number): void;
   /** A step back and a turned head, from somebody who has been named. */
   flinch?(id: AnyId): void;
+  /** Turns from everybody and runs flat out to a place. What it returns says whether they are there yet. */
+  flee?(id: AnyId, to: THREE.Vector3): () => boolean;
+  /** Sits them on the middle thwart of a boat, to go wherever it goes, down included. Null gives them back. */
+  aboard?(id: AnyId, boat: THREE.Object3D | null): void;
   /** Hands one of them over, to be placed and posed by somebody else until `back`. Null if they have not come, or are busy. */
   borrow?(id: AnyId): Borrowed | null;
   /** Tadhg against Bosun, on foot. `done` when both are there. */
