@@ -572,17 +572,17 @@
       async setup() {
         await day();
         for (let i = 0; i < 600 && (k.follow.state !== 'running' || S.cinematic); i++) k.step(1 / 30);
-        for (let i = 0; i < 3000 && k.follow.along < 62; i++) { this.tick(); k.step(1 / 30); }
+        for (let i = 0; i < 3000 && k.follow.along < 35; i++) { this.tick(); k.step(1 / 30); }
         const to = new Vector3();
         return (t, position, target) => {
           const p = S.player.position;
           to.copy(k.follow.target);
           const a = Math.atan2(to.x - p.x, to.z - p.z);
           const [x, z] = [Math.sin(a), Math.cos(a)];
-          position.set(p.x - x * 3.4 + z * 1.15, 0, p.z - z * 3.4 - x * 1.15);
-          position.y = Math.max(ground(position.x, position.z) + 0.9, p.y + 0.95);
-          target.set(p.x + (to.x - p.x) * 0.6, p.y + (to.y - p.y) * 0.6 + 1.5, p.z + (to.z - p.z) * 0.6);
-          return 42;
+          position.set(p.x - x * 2.7 - z * 1.3, 0, p.z - z * 2.7 + x * 1.3);
+          position.y = Math.max(ground(position.x, position.z), p.y) + 1.2;
+          target.set(p.x + (to.x - p.x) * 0.6, p.y + (to.y - p.y) * 0.6 + 0.9, p.z + (to.z - p.z) * 0.6);
+          return 34;
         };
       } },
     cbody: { seed: 'heron-3', lit: 0, seconds: 3, bot: false, week: [4, 2],
@@ -699,7 +699,7 @@
         still();
         for (let i = 0; i < 18; i++) k.step(1 / 30);
       } },
-    cpier: { seed: 'heron-3', lit: 0, seconds: 3, bot: false, week: [5, 15],
+    cpier: { seed: 'heron-3', lit: 0, seconds: 3, bot: false, week: [5, 16],
       async setup() {
         await day();
         const him = k.life.people.everybody.find((q) => q.id === 'condy');
@@ -714,7 +714,7 @@
           return 40;
         };
       } },
-    cboat: { seed: 'salt-petrel-3', lit: 0, seconds: 7.6, bot: false, week: [5, 15],
+    cboat: { seed: 'salt-petrel-3', lit: 0, seconds: 7.6, bot: false, week: [5, 16],
       async setup() {
         await day();
         const at = k.game.task?.at();
