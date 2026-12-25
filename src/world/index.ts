@@ -88,7 +88,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   const thorn = new WishingThorn(ctx, island, places.material, places.colliders);
   const climb = new Climb(ctx, island, places.material, places.colliders);
   const stair = new Stair(ctx, island, places.material, places.colliders);
-  const causeway = new Causeway(ctx, island, places.material, places.colliders);
+  const causeway = new Causeway(ctx, island, places.colliders);
   const tomb = new Tomb(ctx, island, places.material, places.colliders);
   const lough = new Lough(ctx, island, places.material, places.colliders, tex, clouds.uniforms);
   const cave = new Cave(ctx, island, places.material, places.colliders, tex), roof = island.cave && fromCave(island.cave, CAVE.holeU, CAVE.holeW);
