@@ -166,7 +166,7 @@ export class Saga {
     });
     deps.ui.root.append(this.card, this.skip, this.houses);
     // Under what she has to do, however many lines that takes.
-    const goal = deps.ui.root.querySelector<HTMLElement>('.goal');
+    const goal = deps.ui.root.querySelector<HTMLElement>('.waypoint');
     if (goal) new ResizeObserver(() => this.skip.style.setProperty('--goal', `${goal.offsetHeight}px`)).observe(goal);
     ctx.events.on('folk:say', ({ who }) => !isGuest(who) && this.greeted(who as PersonId));
   }

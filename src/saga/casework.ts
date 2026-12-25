@@ -118,7 +118,7 @@ export function belief(root: HTMLElement, of: number): { set(left: number): void
     const k = Math.max(0, left);
     box.setAttribute('aria-valuenow', String(k));
     box.style.setProperty('--k', String(k / of));
-    box.classList.toggle('low', k / of < 0.4);
+    box.classList.toggle('weak', k / of < 0.4);
   };
   set(of);
   return { set, end: () => box.remove() };

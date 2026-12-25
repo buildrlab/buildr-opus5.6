@@ -39,7 +39,7 @@
 .chased .lamps { visibility: hidden; }
 @media (max-width: 640px) and (orientation: portrait) {
   .ch-eye { top: calc(var(--safe) + 72px); }
-  .chased .goal { top: var(--safe); }
+  .chased .waypoint { top: var(--safe); }
 }
 [data-device='touch'] .ch-tip { bottom: calc(var(--safe) + 176px); font-size: 17px; }
 @media (orientation: landscape) and (max-height: 480px) {
@@ -49,4 +49,4 @@
 .chased .t-shield { display: block !important; }
 .chased .place { visibility: hidden; }
 
-.t-shield.low { background: var(--lamp); color: #24170a; }
+.t-shield.ducked { background: var(--lamp); color: #24170a; }

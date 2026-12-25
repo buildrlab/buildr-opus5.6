@@ -196,7 +196,7 @@ export class Ui {
         <button class="round" data-el="menuButton" aria-label="Menu">${icons.menu}</button>
         <button class="round ask" data-el="askButton" aria-label="How to play" title="How to play (H)">?</button>
         <button class="quit" data-el="quit"></button>
-        <p class="goal" data-el="goal"><i>${icons.way}</i><span></span></p>
+        <p class="waypoint" data-el="goal"><i>${icons.way}</i><span></span></p>
         <div class="flame" data-el="flame" role="img" aria-label="Lantern flame">
           <svg viewBox="0 0 48 64"><path class="glass" d="M14 16h20l5 34H9Z"/><path class="frame" d="M14 16h20l5 34H9ZM17 16c0-8 14-8 14 0M24 4v4M8 56h32"/>
           <path class="fire" data-el="fire" d="M24 48c-6 0-8.5-3.8-8.5-7.7 0-5.5 5.6-7.8 6.3-14.3 5.6 2.8 10.7 7.6 10.7 14.3C32.5 44.2 30 48 24 48Z"/></svg>
@@ -457,7 +457,7 @@ export class Ui {
     if (v === this.flameDraw) return;
     this.flameDraw = v;
     this.el.fire.style.transform = `scale(${v > 0 ? 0.45 + v * 0.55 : 0}, ${v > 0 ? 0.3 + v * 0.7 : 0})`;
-    this.el.flame.classList.toggle('low', v > 0 && v < 0.45);
+    this.el.flame.classList.toggle('dim', v > 0 && v < 0.45);
   }
 
   catching(k: number): void {

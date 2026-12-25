@@ -64,7 +64,7 @@ kbd.k-down { animation: none; translate: 0 2px; color: #2a1a08; border-color: va
 .flame .glass { fill: rgb(7 20 25 / 0.45); }
 .flame .frame { fill: none; stroke: var(--foam); stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
 .flame .fire { fill: var(--lamp); transform-origin: 24px 48px; transition: transform 0.12s linear; }
-.flame.low .fire { fill: #ff8a4a; }
+.flame.dim .fire { fill: #ff8a4a; }
 .flame.gust svg { animation: shiver 0.13s linear infinite alternate; }
 .flame.held .frame { stroke: var(--lamp); }
 @keyframes shiver { from { transform: rotate(-3deg) translateX(-1px); } to { transform: rotate(4deg) translateX(1.5px); } }
@@ -399,12 +399,12 @@ p.kit small { display: block; font-size: 14px; line-height: 1.2; opacity: 0.8; }
 @media (prefers-reduced-motion: reduce) { .earned.on .shells b { animation: none; } }
 
 /* ---- what there is to do out here, and which way it is */
-.goal { left: var(--safe); top: var(--safe); margin: 0; display: flex; align-items: center; gap: 9px; padding: 6px 13px 6px 8px; font-size: 17px; background: rgb(8 22 28 / 0.62); border-radius: 4px; max-width: min(460px, 60vw); }
-.goal.on { opacity: 1; }
-.goal i { display: block; width: 24px; flex: none; color: var(--lamp); transition: transform 0.12s linear; }
-.goal svg { display: block; width: 100%; }
-.scene .goal, .photographing .goal { opacity: 0; }
-@media (max-width: 640px) { .goal { top: calc(var(--safe) + 30px); font-size: 15px; } }
+.waypoint { left: var(--safe); top: var(--safe); margin: 0; display: flex; align-items: center; gap: 9px; padding: 6px 13px 6px 8px; font-size: 17px; background: rgb(8 22 28 / 0.62); border-radius: 4px; max-width: min(460px, 60vw); }
+.waypoint.on { opacity: 1; }
+.waypoint i { display: block; width: 24px; flex: none; color: var(--lamp); transition: transform 0.12s linear; }
+.waypoint svg { display: block; width: 100%; }
+.scene .waypoint, .photographing .waypoint { opacity: 0; }
+@media (max-width: 640px) { .waypoint { top: calc(var(--safe) + 30px); font-size: 15px; } }
 @media (min-width: 900px) { #ui:has(.trial.on.over) .earned { left: 34vw; } }
 
 /* How to play */
@@ -452,7 +452,7 @@ p.kit small { display: block; font-size: 14px; line-height: 1.2; opacity: 0.8; }
 @media (max-height: 480px) {
   [data-device='touch'].playing:not(.scene) .hint:not([data-hint='leap'], [data-hint='whistle'], [data-hint='gap'], [data-hint='snap']) { grid-row: 3; align-self: end; max-width: 46vw; }
   [data-device='touch'].playing:not(.scene) .low { bottom: calc(var(--safe) + 6px); top: calc(var(--safe) + 60px); }
-  .goal { max-width: 34vw; }
+  .waypoint { max-width: 34vw; }
 }
 
 .onward { position: absolute; right: calc(var(--safe) + 6px); bottom: calc(var(--safe) + 4px); margin: 0; font-size: 16px; opacity: 0; transition: opacity 0.4s; pointer-events: none; text-shadow: 0 1px 4px #000; }
@@ -470,8 +470,8 @@ p.kit small { display: block; font-size: 14px; line-height: 1.2; opacity: 0.8; }
 @media (prefers-reduced-motion: reduce) { .mark svg { animation: none; } }
 
 /* Bigger words, for whoever asks for them in the menu. */
-#ui.big :is(.say, .hint, .prompt, .goal, .onward, .answers, .how-body) { zoom: 1.22; }
-#ui.big .goal { max-width: 40vw; }
+#ui.big :is(.say, .hint, .prompt, .waypoint, .onward, .answers, .how-body) { zoom: 1.22; }
+#ui.big .waypoint { max-width: 40vw; }
 /* What is said during a game keeps clear of that game's own signs: under the two corner buttons on a phone upright, and above the loom's wool sideways. */
 @media (max-width: 640px) and (orientation: portrait) { [data-device='touch'].sport.playing:not(.scene) .low { top: calc(var(--safe) + 122px); } }
 @media (max-height: 480px) and (orientation: landscape) { #ui.sport[data-device='touch']:not(#_):has(.loom.on[data-mode='choose']) .low { top: calc(var(--safe) + 30px); width: min(400px, 100% - 440px); } }

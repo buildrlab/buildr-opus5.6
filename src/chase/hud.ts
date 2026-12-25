@@ -67,7 +67,7 @@ export class Hud {
 
   /** The button stays lit while she is down, because a press will get her up again. */
   low(on: boolean): void {
-    this.button?.classList.toggle('low', on);
+    this.button?.classList.toggle('ducked', on);
   }
 
   show(on: boolean): void {

@@ -433,3 +433,6 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 427 | On a phone held sideways, the bar for a kick lay over her feet and the ball. | It stops short of them. |
 | 428 | On an upright phone the first screen of the story, and the card that starts each day, ran off the right-hand edge. | They fit, down to the smallest phones. |
 | 429 | On some islands Nóra stood in the sea beside the pier on Saturday, up to her chest. | She stands on the pier. |
+| 430 | In Tuesday's fog, on a phone held sideways, a hint covered the button for calling out to Packie. | The hint sits above it. |
+| 431 | On a phone, hiding from the guards sent the "Get down" button to the top of the screen as a giant yellow oval, away from your thumb. | It lights up where it is, so the same thumb gets her up again. |
+| 432 | "Goal!" at the pitch, and the green dots that count your goals, picked up the look of the sign that says where to go next. | They look as they were meant to. The lamp's low-oil warning and the sergeant's patience had the same kind of mix-up. |

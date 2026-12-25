@@ -21,4 +21,4 @@
   [data-device] .fg-tip.halt { top: calc(var(--safe) + 92px); }
 }
 [data-device='touch'] .fg-tip { bottom: calc(var(--safe) + 176px); font-size: 17px; }
-@media (orientation: landscape) and (max-height: 480px) { [data-device='touch'] .fg-tip { bottom: calc(var(--safe) + 6px); max-width: calc(100% - 420px); } }
+@media (orientation: landscape) and (max-height: 480px) { [data-device='touch'] .fg-tip { bottom: calc(var(--safe) + 66px); max-width: calc(100% - 420px); } }
