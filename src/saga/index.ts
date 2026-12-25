@@ -91,6 +91,8 @@ export interface SagaDeps {
   met(id: PersonId): void;
   /** Over the island in the dark, with the guards after her. */
   chase?: Chase;
+  /** Tuesday in the fog, all of it: see src/fog/scene.ts. */
+  fog?: () => Scene;
   /** After somebody with a lantern. */
   follow?: Follow;
   /** Draws what the camera sees now, and hands over the picture. */
@@ -2119,6 +2121,7 @@ export class Saga {
       stage.cinematic(false);
     }
     if (id === 'adrift') yield* this.ordeal(0.845);
+    if (id === 'fog' && this.deps.fog) yield* this.deps.fog();
     if (id === 'crew') yield* this.crew();
     if (id === 'roof') yield* this.roof();
     if (id === 'morning') yield* this.morning();

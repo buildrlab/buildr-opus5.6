@@ -302,6 +302,10 @@ export function create(
       if (bed) mind.mourn(bed.at, bed.yaw, bed.him);
       else mind.mourn(at, Math.atan2(at.x - dog.position.x, at.z - dog.position.z));
     },
+    hark(at) {
+      mind.interest.copy(at);
+      mind.interestHeat = 2.6;
+    },
     placeDog(p, yaw) {
       dog.carried = false;
       riding = false;

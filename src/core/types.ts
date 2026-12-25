@@ -118,6 +118,8 @@ export interface PlayerState {
   shield: number;
   /** 0..1, how far down she is, hiding. Set by the chase. */
   crouch?: number;
+  /** As fast as she will go, in metres a second, where she cannot see her feet. Set by the fog. */
+  pace?: number;
   /** What she is doing with a ball. Set by the pitch, drawn by the life module. */
   play?: Play | null;
   /** The bodhrán, while she sits in with the band. Set by src/bodhran, drawn by the life module. */
@@ -640,6 +642,8 @@ export interface Life extends Module {
   command(command: DogCommand): void;
   /** He goes to whoever is lying at `at`, nudges him, and lies down beside him with his chin on his paws, whatever else he is told, until null. */
   mourn?(at: THREE.Vector3 | null): void;
+  /** He pricks up his ears and looks round at something heard. */
+  hark?(at: THREE.Vector3): void;
   /** Put the dog somewhere at once, for the opening and for scenes. */
   placeDog(position: THREE.Vector3, yaw: number): void;
   /** Makes somebody new, dressed like that, for a game to place and pose. `keep` is told of all there is to throw away after. */
@@ -717,8 +721,8 @@ export interface People {
   ewe?: { position: THREE.Vector3; stray(at: THREE.Vector3 | null): void; lead(on: boolean): void };
 }
 
-/** `away` is nowhere to be found. `write` is the sergeant at the table in the lock-up; `confess` is standing in front of it, each in their own way. `lie` is Manus on his back under his own coat, for good. */
-export interface Gathered { id: AnyId; at: THREE.Vector3; yaw: number; pose: 'stand' | 'sit' | 'sleep' | 'dance' | 'wave' | 'away' | 'lie' | 'write' | 'confess' }
+/** `away` is nowhere to be found. `write` is the sergeant at the table in the lock-up; `confess` is standing in front of it, each in their own way. `grip` is standing over somebody who sits, with a hand on their shoulder. `lie` is Manus on his back under his own coat, for good. */
+export interface Gathered { id: AnyId; at: THREE.Vector3; yaw: number; pose: 'stand' | 'sit' | 'sleep' | 'dance' | 'wave' | 'away' | 'lie' | 'write' | 'confess' | 'grip' }
 
 export interface Borrowed {
   readonly rig: Rig;

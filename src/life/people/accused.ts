@@ -9,6 +9,7 @@ import type { Islander } from './index';
 const TABLE = { top: 0.74, edge: 0.44 } as const;
 
 const v = new THREE.Vector3();
+const w = new THREE.Vector3();
 const IN = new THREE.Vector3(0.6, -0.4, -0.3);
 const DOWN = new THREE.Vector3(0.3, -0.85, 0.35);
 
@@ -56,6 +57,38 @@ export function write(p: Islander<AnyId>, now: number): void {
     b.frown = 0.35 * on;
     b.brow = 0;
   }
+}
+/** Standing over somebody who is sitting down in front of him, with a hand on their shoulder. It could be to hold them back, and it could be the other thing. */
+export function grip(p: Islander<AnyId>, now: number, on?: Islander<AnyId>): void {
+  const b = p.body!;
+  const W = b.want;
+  const k = 1 / b.scale;
+  const lean = 0.02 * Math.sin(now * 0.9);
+  W.pelvis.set(0.12, 0, 0);
+  W.spine.set(0.2 + lean, -0.12, 0);
+  W.chest.set(0.12, -0.14, 0);
+  W.footL.set(0.13, 0.15, 0.2);
+  W.footR.set(-0.14, -0.2, -0.16);
+  // Just inside the point of the shoulder that is nearer that hand, on top of the coat.
+  W.R.at.set(-0.13, 1.0 * k, 0.5);
+  if (on?.body) {
+    const { rig } = on.body.folk;
+    rig.get('armR').getWorldPosition(v).lerp(rig.get('neck').getWorldPosition(w), 0.22);
+    const dx = v.x - p.position.x;
+    const dz = v.z - p.position.z;
+    const s = Math.sin(p.yaw);
+    const c = Math.cos(p.yaw);
+    W.R.at.set((dx * c - dz * s) * k, (v.y - p.position.y + 0.1) * k, (dx * s + dz * c) * k - 0.05);
+  }
+  W.R.fingers.set(0.1, -0.45, 0.88);
+  W.R.palm.set(0, -0.95, -0.3);
+  W.R.pole.set(0.8, -0.4, -0.5);
+  W.R.spread(0.3);
+  W.L.at.set(0.2, 0.88, 0.14);
+  W.L.pole.set(0.8, -0.6, -0.5);
+  b.busyHands = 1;
+  b.quick = 5;
+  if (p.line <= 0) b.look = p.eyes.set(p.position.x + Math.sin(p.yaw) * 1.4, p.position.y + 0.7, p.position.z + Math.cos(p.yaw) * 1.4);
 }
 /** Where his eyes are when they are on what he is writing. */
 export function page(p: Islander<AnyId>): THREE.Vector3 {

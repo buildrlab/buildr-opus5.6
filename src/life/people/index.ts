@@ -20,7 +20,7 @@ import { insideCollider, type Flow, type Nav } from '../nav';
 import { LOOKS } from './looks';
 import { STRANGERS } from './strangers';
 import { Fallen } from './fallen';
-import { BROUGHT, admit, afloat, page, recoil, write } from './accused';
+import { BROUGHT, admit, afloat, grip, page, recoil, write } from './accused';
 import { Spots, type Place, type Way } from './spots';
 import * as things from './things';
 import { Company, GUESTS, type Meeting } from './company';
@@ -621,6 +621,8 @@ export class People implements Asked {
       write(p, now);
     } else if (pose === 'confess') {
       admit(p, now);
+    } else if (pose === 'grip') {
+      grip(p, now, this.everybody.find((q) => q !== p && q.here && q.now?.pose === 'sit' && Math.hypot(q.position.x - p.position.x, q.position.z - p.position.z) < 1));
     } else if (pose === 'dance') {
       // Heel and toe, on the spot, with the arms left out of it.
       const beat = now * 2.05 + p.n * 0.5;
@@ -1321,8 +1323,8 @@ export class People implements Asked {
     b.glad = 0.75;
     const to = Math.atan2(p.eyes.x - p.position.x, p.eyes.z - p.position.z);
     const seated = W.hips.y < 0.7;
-    if (!seated && p.now?.pose === 'confess') {
-      // He faces the table and the man behind it, whoever he is talking to.
+    if (!seated && (p.now?.pose === 'confess' || p.now?.pose === 'grip')) {
+      // He faces the table and the man behind it, whoever he is talking to. Or he has a hold of somebody.
     } else if (!seated) {
       if (!p.posted) W.stand();
       p.goal.speed = 0;
@@ -1386,7 +1388,7 @@ export class People implements Asked {
       p.eyes.set(p.position.x + Math.sin(away) * 3, p.position.y + 1.2 + 0.9 * pick(spell, 2), p.position.z + Math.cos(away) * 3);
     }
     // Whoever has come to own up says it with what is in their hands, and one who is writing goes on writing.
-    if (p.now?.pose === 'confess' || p.now?.pose === 'write') {
+    if (p.now?.pose === 'confess' || p.now?.pose === 'write' || p.now?.pose === 'grip') {
       const { L, R } = W;
       kept.L.copy(L);
       kept.R.copy(R);

@@ -18,6 +18,8 @@ import { PREMISE } from './saga/houses';
 import { Saga } from './saga';
 import { TideRace } from './adrift';
 import { Chase } from './chase';
+import { Fog } from './fog';
+import { fogScene } from './fog/scene';
 import { Follow } from './follow';
 import { clues } from './story/case';
 import { adrift as adriftWords, chapters, forms, formsEnd, formsTitle, leaving, staying } from './story/saga';
@@ -283,12 +285,17 @@ async function start(): Promise<void> {
     place: (at, yaw) => game.stage.place(at, yaw), enable: (on) => (game.player.enabled = on),
   });
   game.guide = chase.guide;
+  const fog = new Fog(ctx, {
+    world, life, state, input, colliders, post, parent: ui.root, free: () => !state.cinematic && !game.playing, speaking: () => ui.speaking, say: (lines) => ui.say(lines),
+    place: (at, yaw) => game.stage.place(at, yaw), enable: (on) => (game.player.enabled = on), offer: (o) => game.offer(o), withdraw: (o) => game.withdraw(o), behind: () => rig.behindPlayer(),
+  });
+  const inFog = () => fogScene(fog, { ctx, game, ui, life, world, state, input });
   const follow = new Follow(ctx, { world, life, state, input, colliders, parent: ui.root, free: () => !state.cinematic && !game.playing, speaking: () => ui.speaking });
   scene.add(follow.object, follow.knots.object);
-  const saga = new Saga(ctx, { game, ui, life, world, state, camera: rig, colliders, input, chase, follow, click: () => events.emit('ui:click', {}), met: (id) => folk.met(id), view: () => (draw(0), canvas) }, chapters, { staying, leaving, list: { title: formsTitle, rows: forms, end: formsEnd } }, clues);
+  const saga = new Saga(ctx, { game, ui, life, world, state, camera: rig, colliders, input, chase, follow, fog: inFog, click: () => events.emit('ui:click', {}), met: (id) => folk.met(id), view: () => (draw(0), canvas) }, chapters, { staying, leaving, list: { title: formsTitle, rows: forms, end: formsEnd } }, clues);
 
 
-  game.dogTaken = () => folk.busy || finds.atWork || life.toy?.state === 'mouth';
+  game.dogTaken = () => fog.state === 'running' || folk.busy || finds.atWork || life.toy?.state === 'mouth';
   game.marks = () => ({ ...folk.marks(), dug: finds.marks() });
 
   const moods = (world.object?.userData as { moods?: { hold: boolean; readonly shower: number; pose(m: Exclude<Sky, 'as'>): void; ask(m: null): void } } | undefined)?.moods;
@@ -449,6 +456,7 @@ async function start(): Promise<void> {
   const step = (dt: number) => {
     input.update(dt);
     chase.update(dt);
+    fog.update(dt);
     follow.update(dt);
     game.update(dt);
     folk.update(dt);
@@ -466,6 +474,7 @@ async function start(): Promise<void> {
     life.update(dt * (state.slow ?? 1), state);
     audio.update(dt, state);
     chase.draw(dt);
+    fog.draw(dt);
     follow.draw(dt);
     ui.update(dt);
   };
@@ -955,7 +964,7 @@ async function start(): Promise<void> {
   setTimeout(() => boot.remove(), 1400);
 
   const tools = {
-    THREE, ctx, chase, follow, saga, state, world, life, audio, game, rig, post, input, ui, step, draw, frame, album, folk, finds, renderer,
+    THREE, ctx, chase, follow, fog, inFog, saga, state, world, life, audio, game, rig, post, input, ui, step, draw, frame, album, folk, finds, renderer,
     stop: () => (looping = false),
   };
   (window as unknown as { __sk: typeof tools }).__sk = tools;

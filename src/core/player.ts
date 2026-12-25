@@ -327,6 +327,7 @@ export class Player {
     speed *= 1 - 0.45 * wading;
     speed *= 1 - 0.42 * p.shield;
     if (p.crouch) speed = Math.min(speed, 7.2 - 4.9 * p.crouch);
+    if (p.pace) speed = Math.min(speed, p.pace);
     if (swimming) speed = run ? 3.1 : 2.4;
 
     // Slower uphill, a little quicker down.

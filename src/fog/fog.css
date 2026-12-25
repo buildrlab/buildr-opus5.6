@@ -1,0 +1,24 @@
+.fogged { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.4s; container-type: size; color: var(--foam); }
+.fogged.on { opacity: 1; }
+.scene .fogged, .photographing .fogged, #ui:has(.layer.on) .fogged { opacity: 0; }
+.fg-goal, .fg-tip { position: absolute; margin: 0; background: rgb(8 22 28 / 0.68); border-radius: 4px; }
+.fg-goal { left: var(--safe); top: var(--safe); padding: 7px 14px 8px; font-size: 17px; max-width: min(460px, 60vw); }
+.fg-tip { left: 50%; translate: -50% 0; bottom: calc(5vh + 62px); padding: 8px 18px; font-size: 19px; line-height: 1.35; text-align: center; text-wrap: balance; width: max-content; max-width: min(560px, 100% - 36px); opacity: 0; transition: opacity 0.3s; }
+.fg-tip.on { opacity: 1; }
+[data-device] .fg-tip.halt, .fg-tip.halt { bottom: auto; top: calc(var(--safe) + 74px); background: rgb(150 74 14 / 0.88); font-weight: 600; }
+/* The side he whistled on: three rings opening, and the two notes. */
+.fg-call { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; }
+.fg-call.on { animation: fg-call 2.2s ease-out both; }
+.fg-call svg { position: absolute; left: -36px; top: -36px; width: 72px; fill: none; stroke: #fff; stroke-width: 5; stroke-linecap: round; filter: drop-shadow(0 0 4px rgb(6 18 24 / 0.95)) drop-shadow(0 0 1px rgb(6 18 24)); }
+.fg-call.on path { animation: fg-ring 2.2s ease-out both; }
+.fg-call.on path:nth-child(2) { animation-delay: 0.14s; }
+.fg-call.on path:nth-child(3) { animation-delay: 0.28s; }
+.fg-call b { position: absolute; top: 32px; translate: -50% 0; font: italic 20px 'Fell', Georgia, serif; white-space: nowrap; text-shadow: 0 0 3px #000, 0 1px 6px #000; }
+@keyframes fg-call { 0% { opacity: 0; } 12%, 70% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes fg-ring { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0.25; } }
+@media (max-width: 640px) {
+  .fg-goal { font-size: 15px; top: calc(var(--safe) + 30px); }
+  [data-device] .fg-tip.halt { top: calc(var(--safe) + 92px); }
+}
+[data-device='touch'] .fg-tip { bottom: calc(var(--safe) + 176px); font-size: 17px; }
+@media (orientation: landscape) and (max-height: 480px) { [data-device='touch'] .fg-tip { bottom: calc(var(--safe) + 6px); max-width: calc(100% - 420px); } }
