@@ -413,7 +413,7 @@
           // Up from the heather behind them, until the whole wall of it is there.
           const up = ease(Math.min(1, t / 4.4));
           position.set(p.x - sin * mix(5.5, 10, up) + cos * 0.8, p.y + mix(1.1, 7.5, up), p.z - cos * mix(5.5, 10, up) - sin * 0.8);
-          target.set(p.x + sin * 60, p.y + mix(10, 13, up), p.z + cos * 60);
+          target.set(p.x + sin * 60, p.y + mix(10, 5, up), p.z + cos * 60);
           return 56;
         };
       } },
@@ -448,9 +448,12 @@
     maghera: { seed: 'gannet-5', lit: 0, seconds: 3, bot: false, hands: true,
       async setup() {
         await abroad('maghera');
-        place(-258, -551.5, 1.6, 2.2, 0.8);
-        k.game.stage.place(new Vector3(-258, 2.2, -551.5), 1.6);
-        k.life.placeDog(new Vector3(-255, 2.2, -550.5), 1.6);
+        // In by the mouth of it, or she would be set down on the hill above.
+        for (const x of [-212, -232, -246, -258]) {
+          k.game.stage.place(new Vector3(x, ground(x, -549), -549), 1.6);
+          step(0.5, false);
+        }
+        k.life.placeDog(new Vector3(-255, ground(-255, -550.5), -550.5), 1.6);
         const walk = () => { k.rig.yaw = 1.5; k.input.script = { x: 0, y: 1, run: false, jumpHeld: false, shield: false }; };
         for (let i = 0; i < 40; i++) { walk(); k.step(1 / 30); }
         const at = S.player.position.clone();
