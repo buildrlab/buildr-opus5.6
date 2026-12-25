@@ -31,6 +31,7 @@ import { Week, type Left } from './week';
 import { Friel, type Clue, type Stage } from './friel';
 import { Hold } from './hold';
 import { Cover } from './cover';
+import type { Look } from './looks';
 import { findPlots } from './plots';
 import { Mainland } from './mainland/index';
 type MainSites = NonNullable<World['mainland']>['sites'];
@@ -40,7 +41,7 @@ const spot = (s: PSpot): Spot => ({ position: v3(s.position), yaw: s.yaw });
 const pause = () => new Promise<void>((r) => setTimeout(r, 0));
 
 /** The whole island: land, sea, sky, weather, plants and everything built on it. */
-export async function create(ctx: Ctx, progress: (p: number) => void = () => {}): Promise<World & { inCave(x: number, z: number): number; condy(on: boolean): void; coverAt(x: number, z: number): number }> {
+export async function create(ctx: Ctx, progress: (p: number) => void = () => {}): Promise<World & { inCave(x: number, z: number): number; condy(on: boolean): void; coverAt(x: number, z: number): number; look(name: Look | null, seconds?: number): void }> {
   progress(0.02);
   await pause();
   const island = createIsland((n) => ctx.rng(`world/${n}`));
@@ -141,6 +142,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   root.userData.lough = lough;
   root.userData.cave = cave;
   root.userData.moods = atmosphere.moods;
+  root.userData.looks = atmosphere.looks;
   root.userData.ruins = island.ruins;
   // where music might be heard from, and where a door stands open
   { const q = island.ruins.find((p) => p.kind === 'pub'); if (q) root.userData.pub = { x: q.position.x, y: q.position.y, z: q.position.z, yaw: q.yaw }; }
@@ -193,6 +195,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     setBrazier(i, lit) { shine.setBrazier(i, lit); },
     look(name, seconds) { atmosphere.looks.set(name, seconds); },
     leave(what: Left | 'week', on: boolean) { week.set(what, on); },
+    look(name: Look | null, seconds = 12) { if (name === atmosphere.looks.now) return; atmosphere.looks.set(name, seconds); if (seconds <= 0) lastDay = -1; },
     farField(stage: Stage) { friel.set(stage); },
     taken(clue: Clue) { friel.taken(clue); },
     lockup(inside: boolean, shut = true) { hold.set(inside, shut); },
