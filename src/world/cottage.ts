@@ -81,22 +81,29 @@ export function makeCottages({ r, size, groundFor, colliders, smokes }: Yard) {
     }
     // roped down against the Atlantic: over the roof from pin to pin, long stones built into the wall under the eaves, and along it in three or four lines
     {
-      const few = size > 1.5, rope = (P: number[][]) => { for (let k = 0; k + 1 < P.length; k++) b.bar(P[k], P[k + 1], few ? 0.026 : 0.018, few ? 3 : 4); }, step = few ? 1.5 : 0.62, n = Math.round((w - 0.3) / step), pin = y1 - 0.54;
+      const few = size > 1.5, rope = (P: number[][], flat = [0, 0]) => {
+        for (let k = 0; k + 1 < P.length; k++) {
+          const p = P[k], q = P[k + 1]; if (!few) { b.bar(p, q, 0.018, 4); continue; }
+          // for small machines a flat strip lying on the straw: half the work of a round rope, and it cannot sink out of sight
+          const along = Math.abs(q[0] - p[0]) > Math.abs(q[2] - p[2]) + Math.abs(q[1] - p[1]), e = along ? [0, (-Math.sign(p[2]) * 0.022 * 1.62 * (yr - y1 + 0.42) * Math.pow(Math.abs(p[2]) / (d / 2 + 0.42), 0.62)) / (d / 2 + 0.42), 0.022] : [0.026, 0, 0], u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], ny = u[2] * e[0] - u[0] * e[2], nz = u[0] * e[1] - u[1] * e[0], out = ny * (flat[1] || 1) + nz * flat[0] > 0 ? 1 : -1;
+          const A = p.map((v, i) => v - e[i] * out), B = q.map((v, i) => v - e[i] * out), C = q.map((v, i) => v + e[i] * out), D = p.map((v, i) => v + e[i] * out); b.quad(A, B, C, D);
+        }
+      }, step = few ? 1.05 : 0.62, n = Math.round((w - 0.3) / step), pin = y1 - 0.54;
       // no pin where there is a door or a window: the rope is tied to the nearest one beside it
       const clear = (X: number, s: number) => { let q = X; for (const [c, half] of [...(s > 0 ? doors.map((e) => [e, 0.68]) : []), ...wins.filter((e) => e[1] === s).map((e) => [e[0] * s, 0.58])]) if (Math.abs(q - c) < half) q = c + (q < c ? -half : half); return q; };
       const top = (z: number) => y1 - 0.18 + (yr - y1 + 0.42) * (1 - Math.pow(Math.abs(z) / (d / 2 + 0.42), 1.62));
-      const over = (X: number, z: number) => Math.max(top(z), Math.abs(z) < 0.62 ? yr + 0.27 - 0.13 * (z / 0.62) ** 2 : -9) + sagAt(X) + 0.012;
+      const over = (X: number, z: number) => Math.max(top(z), Math.abs(z) < 0.62 ? yr + 0.27 - 0.13 * (z / 0.62) ** 2 : -9) + sagAt(X) + (few ? 0.045 : 0.012);
       for (let k = 0; k <= n; k++) {
-        const X = -w / 2 + 0.15 + (k / n) * (w - 0.3), P: number[][] = [], m = few ? 6 : 14;
+        const X = -w / 2 + 0.15 + (k / n) * (w - 0.3), P: number[][] = [], m = few ? 12 : 14;
         if (Math.abs(Math.abs(X) - (w / 2 - 0.5)) < 0.5) for (const s of [-1, 1]) { const Q: number[][] = []; for (let i = 0; i <= m / 2; i++) { const z = s * lerp(0.42, d / 2 + 0.30, i / (m / 2)); Q.push([X, over(X, z), z]); } b.set(Surf.Paint, 0xa8905c); rope(Q); }
         else { for (let i = 0; i <= m; i++) { const z = lerp(-1, 1, i / m) * (d / 2 + 0.30); P.push([X, over(X, z), z]); } b.set(Surf.Paint, 0xa8905c); rope(P); }
         for (const s of [-1, 1]) {
           const q = clear(X, s), zc = d / 2 + 0.34, yc = y1 - 0.20 + sagAt(X), round = (a: number) => [X, yc + Math.sin(a) * 0.185, s * (zc + Math.cos(a) * 0.185)];
-          b.set(Surf.Paint, 0xa8905c); rope([[X, over(X, s * (d / 2 + 0.30)), s * (d / 2 + 0.30)], ...(few ? [1.0, 0, -0.9] : [1.35, 0.8, 0.25, -0.3, -0.85, -1.35]).map(round), [q, pin + 0.05, s * (d / 2 + 0.13)]]);
+          b.set(Surf.Paint, 0xa8905c); rope([[X, over(X, s * (d / 2 + 0.30)), s * (d / 2 + 0.30)], ...(few ? [1.0, 0, -0.9] : [1.35, 0.8, 0.25, -0.3, -0.85, -1.35]).map(round), [q, pin + 0.05, s * (d / 2 + 0.13)]], [s, 0.3]);
           if (!few) { b.set(Surf.Stone, 0x9d978a); b.box(q, pin, s * (d / 2 + 0.07), 0.10, 0.09, 0.26, { jit: 0.02, round: true, tilt: s * 0.12 }); }
         }
       }
-      b.set(Surf.Paint, 0xa8905c); if (!few) for (const u of [0.30, 0.58, 0.86]) for (const s of [-1, 1]) { const z = s * u * (d / 2 + 0.30); rope(Array.from({ length: 11 }, (_, k) => { const X = lerp(-w / 2 - 0.12, w / 2 + 0.12, k / 10); return [X, over(X, z) + 0.012, z]; })); }
+      b.set(Surf.Paint, 0xa8905c); for (const u of few ? [0.42, 0.80] : [0.30, 0.58, 0.86]) for (const s of [-1, 1]) { const z = s * u * (d / 2 + 0.30), J = few ? 8 : 10; rope(Array.from({ length: J + 1 }, (_, k) => { const X = lerp(-w / 2 - 0.12, w / 2 + 0.12, k / J); return [X, over(X, z) + (few ? 0.03 : 0.012), z]; })); }
     }
     const [cx, cz] = b.world(0, 0);
     colliders.push({ kind: 'box', x: cx, z: cz, hx: w / 2 + 0.05, hz: d / 2 + 0.05, yaw: Math.atan2(b.world(0, 1)[0] - cx, b.world(0, 1)[1] - cz), y0: y + y0 - 1, y1: y + yr });
@@ -137,8 +144,8 @@ export function makeSmoke(quality: Quality, smokes: number[][], home: { value: n
         float t = fract(aTime / 11.0 + aSeed.x), s = t * 11.0; s -= 0.95 * (1.0 - exp(-s)); // it wells up out of the pot before the air takes it
         vec3 p = aAt.xyz + vec3(0.0, s * 0.95 * (1.0 - 0.45 * min(aWindPow, 1.0)), 0.0);
         p.xz += aWindDir * s * (0.12 + 0.95 * aWindPow) * smoothstep(-0.02, 0.22, t) + vec2(sin(s * 0.8 + aSeed.y * 6.0), cos(s * 0.7 + aSeed.y * 9.0)) * 0.28 * t;
-        float a = aSeed.y * 6.28 + s * 0.15, size = 0.15 + 0.55 * smoothstep(0.0, 0.16, t) + 1.45 * t; // no wider than the pot as it leaves it
-        vQ = position.xy; vR = aSeed.y; vA = on * smoothstep(0.0, 0.035, t) * (1.0 + 1.1 * smoothstep(0.16, 0.0, t)) * (1.0 - t) * sqrt(1.0 - t) * 0.40;
+        float a = aSeed.y * 6.28 + s * 0.15, size = ${quality === 'low' ? '1.18 * ' : ''}(0.15 + 0.55 * smoothstep(0.0, 0.16, t) + 1.45 * t); // no wider than the pot as it leaves it
+        vQ = position.xy; vR = aSeed.y; vA = on * smoothstep(0.0, 0.035, t) * (1.0 + ${quality === 'low' ? '0.15' : '1.1'} * smoothstep(0.16, 0.0, t)) * (1.0 - t) * sqrt(1.0 - t) * 0.40;
         vec4 mv = viewMatrix * vec4(p, 1.0);
         mv.xy += mat2(cos(a), sin(a), -sin(a), cos(a)) * position.xy * size * step(0.004, on);
         vP = p; gl_Position = projectionMatrix * mv;

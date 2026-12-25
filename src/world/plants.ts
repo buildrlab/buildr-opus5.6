@@ -49,6 +49,21 @@ function tuft(blades: number, segs: number, spread: number, r: Rand): THREE.Buff
   return g;
 }
 
+/** Heather from a few strides off, for small machines: leaning lozenges, widest above the middle, that crowd into a rounded clump instead of standing up as spikes. */
+function clump(tufts: number, spread: number, r: Rand): THREE.BufferGeometry {
+  const pos: number[] = [], off: number[] = [], idx: number[] = [];
+  for (let b = 0; b < tufts; b++) {
+    const a = (b / tufts) * 6.283 + r(), d = (0.35 + 0.65 * r()) * spread, yaw = r() * 6.283, h = 0.75 + r() * 0.4, q = r(), o = pos.length / 3;
+    for (const [x, y] of [[0, 0], [1, 0.62], [-0.85, 0.70], [0.12, 1]]) { pos.push(x, y, q); off.push(Math.cos(a) * d, Math.sin(a) * d, yaw, h); }
+    idx.push(o, o + 1, o + 2, o + 2, o + 1, o + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aOff', new THREE.Float32BufferAttribute(off, 4));
+  g.setIndex(idx);
+  return g;
+}
+
 /** A few stems with small bright heads, with a notch between the petals where they are all that is seen close to. For head vertices, up is above 1 and side/random hold the petal shape. */
 function flower(stems: number, r: Rand, petals = false): THREE.BufferGeometry {
   const pos: number[] = [], off: number[] = [], idx: number[] = [];
@@ -60,8 +75,8 @@ function flower(stems: number, r: Rand, petals = false): THREE.BufferGeometry {
     // head: a shallow four-sided cup
     const c = o + 3;
     add(0, 2, 0);
-    const rim = petals ? 15 : 5;
-    for (let k = 0; k < rim; k++) { const q = (k / rim) * 6.2832, d = petals ? (k % 3 ? 1.12 : 0.42) : 1; add(Math.cos(q) * d, 3, Math.sin(q) * d); }
+    const rim = petals ? 10 : 5;
+    for (let k = 0; k < rim; k++) { const q = (k / rim) * 6.2832, d = petals ? (k % 2 ? 1.04 : 0.74) : 1; add(Math.cos(q) * d, 3, Math.sin(q) * d); }
     for (let k = 0; k < rim; k++) idx.push(c, c + 1 + k, c + 1 + ((k + 1) % rim));
   }
   const g = new THREE.BufferGeometry();
@@ -296,9 +311,12 @@ export class Plants {
       { size: n(36, 30, 24), count: n(7600, 4800, 4000), geo: tuft(low ? 4 : 5, 2, 0.13, r), kind: 0, height: 0.52, width: n(0.02, 0.026, 0.027), thin: n(14, 14, 10) },
       { size: n(96, 84, 64), count: n(15000, 9500, 4200), geo: tuft(4, 1, 0.34, r), kind: 0, height: 0.62, width: n(0.062, 0.068, 0.08), thin: 26, inner: low ? 0 : 7 },
       { size: n(300, 220, 150), count: n(26000, 11000, 3000), geo: tuft(3, 1, 0.9, r), kind: 0, height: 0.85, width: n(0.13, 0.15, 0.2), thin: 60, inner: low ? 6 : 15 },
-      { size: n(110, 90, 60), count: n(8000, 4600, 1500), geo: tuft(low ? 5 : 9, 1, 0.42, r), kind: 1, height: 0.46, width: n(0.055, 0.06, 0.09), thin: n(22, 20, 14), inner: low ? 0 : 8 },
+      low ? { size: 60, count: 800, geo: clump(4, 0.17, r), kind: 1, height: 0.25, width: 0.085, thin: 26, inner: 8 }
+        : { size: n(110, 90, 60), count: n(8000, 4600, 1500), geo: tuft(9, 1, 0.42, r), kind: 1, height: 0.46, width: n(0.055, 0.06, 0.09), thin: n(22, 20, 14), inner: 8 },
       { size: n(80, 70, 44), count: n(4800, 2600, 500), geo: flower(3, r, low), kind: 2, height: 0.36, width: 0.02, thin: 0.01, inner: low ? 0 : 11 },
     ];
+    // the sprigs near her feet, with fewer stems and larger bells: hidden altogether where no heather grows
+    if (low) layers.push({ size: 17, count: 210, geo: heather(3, 8, r), kind: 3, height: 0.30, width: 0.024, thin: 6 });
     if (!low) layers.push(
       { size: hi ? 15 : 13, count: hi ? 4000 : 2100, geo: tuft(6, 3, 0.11, r), kind: 0, height: 0.40, width: 0.0140, thin: 6 },
       { size: hi ? 19 : 17, count: hi ? 1250 : 800, geo: heather(hi ? 11 : 9, hi ? 7 : 6, r), kind: 3, height: 0.36, width: hi ? 0.019 : 0.022, thin: 7 },

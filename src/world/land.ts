@@ -199,6 +199,7 @@ vec3 skRock(vec3 p, vec3 n) {
 /** Slieve League's own rock: thin beds of quartzite, grey, white and ochre, stained with iron, with grass and scree in the clefts. */
 export const QUARTZ = /* glsl */ `
 vec3 skQuartz(vec3 p, vec3 n) {
+  if (n.y > 0.965) return vec3(0.180, 0.172, 0.160); // as level as this it is all under grass or tar, and need not be worked out
   float along = p.x * 0.5 + p.z * 0.86, eye = distance(p, cameraPosition);
   float w1 = texture2D(tNoise, vec2(along * 0.0021, p.y * 0.0040)).r, w2 = texture2D(tNoise, vec2(along * 0.011, p.y * 0.017)).r;
   // the face itself is broken stone: blocks and scars of every size, wider than they are tall, each lit along its upper edge and dark beneath
@@ -232,6 +233,17 @@ vec3 skQuartz(vec3 p, vec3 n) {
     c *= 1.0 - 0.48 * runs * lipd;
     float hair = texture2D(tNoise, vec2(along * 0.45, p.y * 0.33)).a;
     c = mix(c, mix(vec3(0.052, 0.070, 0.026), vec3(0.142, 0.160, 0.056), hair * 0.6 + f3 * 0.4), 0.86 * runs * top);
+  }
+  float lies = smoothstep(0.40, 0.66, n.y);
+  if (lies > 0.01) { // where it lies back the beds are planed off: grey weathered backs of rock, split by frost, crusted with lichen, with moss and grit in the cracks
+    float w3 = texture2D(tNoise, p.xz * 0.052).r, w4 = texture2D(tNoise, p.xz * 0.19 + 0.4).r, w5 = texture2D(tNoise, p.xz * 0.83).a, w6 = texture2D(tNoise, vec2(p.x * 0.31 + p.z * 0.12, p.z * 0.24 - p.x * 0.10) + 0.7).g;
+    vec3 back = mix(vec3(0.118, 0.114, 0.112), vec3(0.236, 0.224, 0.206), smoothstep(0.34, 0.62, w3 * 0.40 + w4 * 0.38 + w5 * 0.22));
+    back = mix(back, c, 0.22); // a memory of the bed it belongs to
+    back = mix(back, vec3(0.330, 0.326, 0.290), 0.55 * smoothstep(0.56, 0.66, w4 * 0.55 + w5 * 0.45)); // pale crusts
+    float split = smoothstep(0.045, 0.010, abs(w6 - 0.5)) * smoothstep(160.0, 40.0, eye);
+    back *= 1.0 - 0.60 * split;
+    back = mix(back, vec3(0.070, 0.084, 0.032), 0.75 * smoothstep(0.53, 0.63, w3 * 0.5 + w6 * 0.2 + w5 * 0.3));
+    c = mix(c, back, lies * 0.92);
   }
   // black and weedy where the swell reaches, then a pale scoured band
   float up = p.y + (w2 - 0.5) * 6.0;
