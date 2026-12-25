@@ -100,9 +100,9 @@ export class Player {
     });
   }
 
-  /** How far the ground falls away within a stride and a half of here, going the way (dx, dz) points. */
+  /** Whether the ground drops too steeply to keep her feet, going the way (dx, dz) points. */
   private fallsAway(x: number, z: number, y: number, dx: number, dz: number): boolean {
-    return this.groundAt(x + dx * 2.2, z + dz * 2.2, y) < y - 4.5;
+    return this.groundAt(x + dx * 2.2, z + dz * 2.2, y) < y - 3.1 || this.groundAt(x + dx * 5, z + dz * 5, y) < y - 7.5;
   }
 
   /** Nobody walks off Slieve League. She goes along the edge or stops at it; a jump is another matter. */
