@@ -451,6 +451,22 @@ export const teaTable = () =>
     return out;
   });
 
+/** One of Delia's cups, as a right hand has it: the hand is at the origin, with the cup beside the palm. */
+export const teacup = () =>
+  bench((keep, m) => {
+    const white = m(0xf7f5ee);
+    const [x, y, z] = [0.052, 0.012, 0.062];
+    const ear = new THREE.Mesh(keep(new THREE.TorusGeometry(0.014, 0.0035, 6, 12)), white);
+    ear.position.set(x - 0.034, y, z - 0.026);
+    ear.rotation.y = -0.65;
+    return [
+      cyl(keep, white, 0.022, 0.039, 0.055, x, y, z, 24),
+      cyl(keep, m(0x37639a), 0.0395, 0.04, 0.006, x, y + 0.023, z, 24),
+      cyl(keep, m(0x7a3f16), 0.035, 0.035, 0.002, x, y + 0.0275, z, 18),
+      ear,
+    ];
+  });
+
 /** Held by its handle: the pot is ahead of the fist, its spout further still. */
 export const teapot = () =>
   bench((keep, m) => {

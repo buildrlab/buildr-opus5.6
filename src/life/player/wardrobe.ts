@@ -22,6 +22,8 @@ interface Piece {
   hides?: boolean;
   /** Seen from across a pitch: its edges are cut no finer than the body is. */
   coarse?: boolean;
+  /** Thinner than the faces of the body it lies on, which are cut up finely enough to follow it. */
+  narrow?: boolean;
   /** Boots and belts shine. */
   leather?: boolean;
 }
@@ -139,26 +141,35 @@ export class Tailor {
       // `cut` runs from where the outline goes out to where it comes back in.
       if (cut.length === 2) out.rim(ring, cut, off);
     };
+    // Edges are halved near where it is cut. Whether one is goes by its own two ends, so the faces on both sides of it agree and no light gets through.
+    const half = (p: Corner, q: Corner) => {
+      const low = Math.min(p.d, q.d);
+      return low < 0.02 && (!o.narrow || low > -0.02 - p.p.distanceTo(q.p)) ? mix(p, q, 0.5, '') : null;
+    };
+    const split = (a: Corner, b: Corner, c: Corner, times: number): void => {
+      if (!times) return emit(a, b, c);
+      const [p, q, r] = [half(a, b), half(b, c), half(c, a)];
+      const ring = [a, p, b, q, c, r].filter((x) => x !== null);
+      if (ring.length === 6) {
+        split(a, p!, r!, times - 1);
+        split(p!, b, q!, times - 1);
+        split(r!, q!, c, times - 1);
+        split(p!, q!, r!, times - 1);
+        return;
+      }
+      // From a middle that is not in line with any two of the others.
+      const from = Math.max(0, ring.length === 4 ? ring.indexOf((p ?? q ?? r)!) : ring.indexOf((!p ? q : !q ? r : p)!));
+      for (let k = 1; k + 1 < ring.length; k++)
+        split(ring[from], ring[(from + k) % ring.length], ring[(from + k + 1) % ring.length], times - 1);
+    };
     for (let t = 0; t < index.length; t += 3) {
       const [a, b, c] = [at(index[t]), at(index[t + 1]), at(index[t + 2])];
       const least = Math.min(a.d, b.d, c.d);
       const most = Math.max(a.d, b.d, c.d);
       if (o.hides && least > 0.024) this.gone[t / 3] = 1;
-      if (most < -0.02) continue;
-      // Edges are halved near where it is cut. Whether one is goes by its own two ends, so the faces on both sides of it agree and no light gets through.
-      const half = (p: Corner, q: Corner) => (this.fine && !o.coarse && Math.min(p.d, q.d) < 0.02 ? mix(p, q, 0.5, '') : null);
-      const [p, q, r] = [half(a, b), half(b, c), half(c, a)];
-      const ring = [a, p, b, q, c, r].filter((x) => x !== null);
-      if (ring.length === 6) {
-        emit(a, p!, r!);
-        emit(p!, b, q!);
-        emit(r!, q!, c);
-        emit(p!, q!, r!);
-      } else {
-        // From a middle that is not in line with any two of the others.
-        const from = Math.max(0, ring.length === 4 ? ring.indexOf((p ?? q ?? r)!) : ring.indexOf((!p ? q : !q ? r : p)!));
-        for (let k = 1; k + 1 < ring.length; k++) emit(ring[from], ring[(from + k) % ring.length], ring[(from + k + 1) % ring.length]);
-      }
+      // A narrow piece can cross a face without any corner of it being near.
+      if (most < (o.narrow ? -0.07 : -0.02)) continue;
+      split(a, b, c, o.narrow ? (this.fine ? 1 : 2) : this.fine && !o.coarse ? 1 : 0);
     }
     this.push(out);
   }
@@ -516,6 +527,7 @@ export const coat =
           return Math.min(a, grow(y) - a, 1.332 + 0.5 * a - y, y - o.shut);
         },
         out: (x, y, z) => off(x, y, z) + 0.006,
+        narrow: true,
         colour: colour ?? o.colour,
         kind: o.kind,
       });
@@ -525,6 +537,7 @@ export const coat =
         where: (x, y, z, tag) =>
           z < 0 || !tops(tag) ? -1 : Math.min(p.wide / 2 - Math.abs(Math.abs(x) - p.x), p.deep / 2 - Math.abs(y - p.y)),
         out: (x, y, z) => off(x, y, z) + 0.0035,
+        narrow: true,
         colour: o.colour,
         kind: o.kind,
       });
@@ -790,6 +803,7 @@ export const sling =
       colour,
       kind: 'plain',
       leather: true,
+      narrow: true,
     });
 /** A band right round: a belt, twine, or the ribbing at the top of a sock. */
 export const band =

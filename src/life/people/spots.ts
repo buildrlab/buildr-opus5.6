@@ -56,7 +56,7 @@ export class Spots {
     this.solid = world.colliders;
   }
 
-  private clear(x: number, z: number, y: number, pad: number, but?: Collider): boolean {
+  clear(x: number, z: number, y: number, pad: number, but?: Collider): boolean {
     for (const c of this.solid) {
       if (c === but || c.y0 > y + 1.8 || c.y1 < y + 0.15) continue;
       if (insideCollider(c, x, z, pad)) return false;
