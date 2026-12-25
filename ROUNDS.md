@@ -357,3 +357,11 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 351 | On the pier he would laugh at the same page for ever. | A page he has laughed off is not offered again. |
 | 352 | "He's gone for his boat!" and nobody saw it. | He gets fourteen metres. Sorcha has the bung. |
 | 353 | At the cell window, Colm's first line was spoken by a wall. | Nobody speaks until they are there. |
+| 354 | Manus was a body in the grass with nothing to find on him. | His coat, the blue marks, the docket in his hand, and Bosun lying beside him, who won't get up. |
+| 355 | The arrest was a line of text. | The sergeant takes her down the hill by the arm, and the dog is left behind. |
+| 356 | At the table nobody had any hands. | He writes it down, she folds hers, and the eight who confess bring a cap, scones and a hammer. |
+| 357 | When she knelt over a clue, she was in front of it. | The stone, the stick, the marks and the docket are what you see. |
+| 358 | The morning turned to night in under a minute while she looked round the field. | It is six in the morning until she is done. |
+| 359 | The sergeant's head came through the top of his cap. | It has a crown. |
+| 360 | The cell was four bare walls. | Names are scratched in the plaster by moonlight. One of them is "M. Friel, 1931, for singing". |
+| 361 | Condy sank with the sea outside his boat. | It comes in. |

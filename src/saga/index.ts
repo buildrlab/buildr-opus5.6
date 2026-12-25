@@ -621,6 +621,8 @@ export class Saga {
     if (this.sunk) {
       life.people?.aboard?.(this.sunk, null);
       world.condy?.(false);
+      const { dry } = (world.object?.userData.condy ?? {}) as { dry?: THREE.Object3D };
+      if (dry) dry.visible = true;
       this.sunk = null;
     }
     if (step.leave) world.leave?.(step.leave, true);
@@ -1612,7 +1614,7 @@ export class Saga {
     const { life, world, state, game } = this.deps;
     const { stage, clock } = game;
     const { people } = life;
-    const boat = (world.object?.userData.condy ?? null) as { object: THREE.Object3D; moored: THREE.Vector3; yaw: number; held: boolean } | null;
+    const boat = (world.object?.userData.condy ?? null) as { object: THREE.Object3D; moored: THREE.Vector3; yaw: number; held: boolean; dry?: THREE.Object3D | null } | null;
     const body = this.body(who);
     if (!boat || !boat.object.visible || !body || !people) return yield* this.speak(who, lines);
     const { object: hull, moored } = boat;
@@ -1670,6 +1672,7 @@ export class Saga {
       const x = moored.x + fx * way;
       const z = moored.z + fz * way;
       if (time > 2) down = Math.max(down - dt * (0.05 + Math.min(time - 2, 3) * 0.055), floor(x, z));
+      if (boat.dry) boat.dry.visible = down > -0.12;
       const afloat = 1 + down / 0.6;
       hull.position.set(x, state.tide + down + Math.sin(time * 2.1) * 0.03 * afloat, z);
       hull.rotation.set(-0.06 * Math.min(speed / 3, 1) + Math.sin(time * 1.7) * 0.015 * afloat, yaw, Math.sin(time * 1.3) * 0.03 * afloat);
