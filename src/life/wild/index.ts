@@ -4,6 +4,7 @@ import type { Biome, Ctx, GameState, World } from '../../core/types';
 import type { Rng } from '../../core/rng';
 import { seaAt } from '../../core/swell';
 import type { DogBrain } from '../dog/brain';
+import { Abroad } from './abroad';
 import { Raids } from './raids';
 import { Otters } from './otters';
 import { insideCollider } from '../nav';
@@ -114,7 +115,7 @@ export class Wild {
     flock('petrel', this.around(lamp, Math.round(18 * (0.5 + 0.5 * k))), CLIMB, { fly: 1, low: -17, high: 4, radius: [11, 30] });
     // A few that follow a boat for what it stirs up.
     flock('gannet', this.around(beach, 3 + Math.round(4 * k)), BOAT, { fly: 1, low: 15, high: 27, radius: [14, 32] });
-    // Swallows: over the grass by O'Malley's, and along the way to the moor.
+    // Swallows: over the grass by O'Boyle's, and along the way to the moor.
     const way = S.paths[1]?.points ?? [];
     const flies = [
       S.cottage?.position ?? beach,
@@ -218,7 +219,7 @@ export class Wild {
     return Array.from({ length: n }, () => c.clone());
   }
   /** Places at the water's edge, with the way to the sea. */
-  private shore(rng: Rng, c: THREE.Vector3, n: number): { at: THREE.Vector3; sea: number }[] {
+  shore(rng: Rng, c: THREE.Vector3, n: number): { at: THREE.Vector3; sea: number }[] {
     const out: { at: THREE.Vector3; sea: number }[] = [];
     const h = this.world.heightAt;
     for (let i = 0; i < n * 160 && out.length < n; i++) {
@@ -261,7 +262,7 @@ export class Wild {
     return pick;
   }
   /** Seeded resting places on suitable ground. */
-  private spots(rng: Rng, c: THREE.Vector3, r0: number, r1: number, n: number, on: Biome[]): THREE.Vector3[] {
+  spots(rng: Rng, c: THREE.Vector3, r0: number, r1: number, n: number, on: Biome[]): THREE.Vector3[] {
     const out: THREE.Vector3[] = [];
     for (let i = 0; i < n * 40 && out.length < n; i++) {
       const a = rng() * Math.PI * 2;
@@ -303,8 +304,26 @@ export class Wild {
     mind.seaFar = this.notice.far;
   }
 
+  /** What there is on the other side, while she is over there. */
+  abroad: Abroad | null = null;
+  private others: Abroad | null = null;
+  travel(away: boolean): void {
+    if (away && this.world.mainland) this.others ??= new Abroad(this.ctx, this.world, this);
+    this.abroad = away ? this.others : null;
+    if (this.others) this.object.add(this.others.object);
+    for (const o of this.object.children) o.visible = o === this.spray.mesh || (o === this.others?.object) === away;
+  }
+
   private waves: ((x: number, z: number) => number) | null = null;
   update(dt: number, st: GameState, mind: DogBrain) {
+    if (this.abroad) {
+      this.abroad.update(dt, st);
+      mind.seaFar = Infinity;
+      this.air(dt, st);
+      return;
+    }
+    // In the week the island is as full as it ever was, whatever is lit.
+    const lit = st.week ? Math.max(st.lit, 4) : st.lit;
     this.afloat(dt, st, mind);
     Flock.warm(this.world.sites.lighthouses[4].lamp, Math.min(1, st.finale * 1.6) * 1.1);
     for (let i = 0; i < this.flocks.length; i++) {
@@ -322,7 +341,7 @@ export class Wild {
                 ? st.tide < -3
                   ? 1
                   : 0
-                : st.lit >= this.returns[i] && (i !== this.swallows || (st.storm < 0.5 && Math.abs((st.dayTime % 1) - 0.5) < 0.27))
+                : lit >= this.returns[i] && (i !== this.swallows || (st.storm < 0.5 && Math.abs((st.dayTime % 1) - 0.5) < 0.27))
                   ? 1
                   : 0;
       this.flocks[i].update(dt, st, this.world);
@@ -334,22 +353,18 @@ export class Wild {
     this.eagles.update(dt, st);
     this.crabs.target = st.tide < -1.5 ? 1 : 0;
     this.crabs.update(dt, st);
-    this.seals.target = st.lit >= 1 ? 1 : 0;
-    this.sheep.target = this.hares.target = st.lit >= 2 ? 1 : 0;
-    this.dolphins.target = st.lit >= 4 ? 1 : 0;
+    this.seals.target = lit >= 1 ? 1 : 0;
+    this.sheep.target = this.hares.target = lit >= 2 ? 1 : 0;
+    this.dolphins.target = lit >= 4 ? 1 : 0;
     this.whales.target = st.finale > 0.15 || (st.lit === 5 && !st.cinematic) ? 1 : 0;
-    const day = st.dayTime % 1;
-    this.spray.light(0.28 + 0.62 * Math.max(0, Math.sin((day - 0.2) * Math.PI * 1.66)) * (day > 0.2 && day < 0.8 ? 1 : 0), st.finale);
     this.seals.update(dt, st);
-    this.otters.target = st.lit >= 1 ? 1 : 0;
+    this.otters.target = lit >= 1 ? 1 : 0;
     this.otters.update(dt, st);
     this.sheep.update(dt, st);
     this.hares.update(dt, st);
     this.dolphins.update(dt, st);
     this.whales.update(dt, st);
-    // In a calm the foam stays where it fell. In a sea it goes up and down with it.
-    this.spray.sea = st.storm > 0.3 ? (this.waves ??= (x, z) => seaAt(this.world, x, z, st)) : null;
-    this.spray.update(dt, st.wind.x, st.wind.z);
+    this.air(dt, st);
     // Something for the dog to notice.
     this.noticeT -= dt;
     if (this.noticeT < 0) {
@@ -370,7 +385,16 @@ export class Wild {
     }
   }
 
+  private air(dt: number, st: GameState): void {
+    const day = st.dayTime % 1;
+    this.spray.light(0.28 + 0.62 * Math.max(0, Math.sin((day - 0.2) * Math.PI * 1.66)) * (day > 0.2 && day < 0.8 ? 1 : 0), st.finale);
+    // In a calm the foam stays where it fell. In a sea it goes up and down with it.
+    this.spray.sea = st.storm > 0.3 ? (this.waves ??= (x, z) => seaAt(this.world, x, z, st)) : null;
+    this.spray.update(dt, st.wind.x, st.wind.z);
+  }
+
   dispose() {
+    this.others?.dispose();
     for (const f of this.off) f();
     for (const f of this.flocks) f.dispose();
     for (const h of [...this.herds, this.spray, this.moths, this.worms, this.owl, this.eagles]) h.dispose();

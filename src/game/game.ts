@@ -25,15 +25,41 @@ import { Kick } from './kick';
 import { ledger, see, seen, type Line } from './ledger';
 import { CAVE_WORDS, carvingShot, windFrom } from './cave';
 import { childrenOfLir } from './lir';
+import { Offing } from './offing';
 import { Places } from './places';
 import { RISE, Risers } from './risers';
 import { storeSave, type SaveData } from './save';
 import { Rainbow } from './rainbow';
 import { DAY, Weather } from './weather';
+import { MAG, magBed } from '../world/mainland/hollows';
 import type { Stage } from '../nollaig/midnight';
 
 /** A pastime's id, or one of the two that are part of the game itself. */
 type Door = string;
+
+type MainPlace = keyof NonNullable<World['mainland']>['sites'];
+interface Stroll {
+  from: MainPlace;
+  hour: number;
+  stops: { to: MainPlace; goal: string; words: string[] }[];
+}
+const TO_THE_CAVES: Stroll['stops'][number] = {
+  to: 'caves', goal: 'Along the strand and into the cave',
+  words: ['The Maghera caves. You can only see them when the tide is out.', 'They say a whole village hid in there once, and that one light gave them away.'],
+};
+/** The walks on the mainland that open from the title. */
+const STROLLS: Readonly<Record<string, Stroll>> = {
+  cliffs: {
+    from: 'bunglass', hour: 0.45,
+    stops: [
+      { to: 'summit', goal: 'Up the path to the top of Slieve League', words: ['Six hundred metres, straight down to the sea.', 'That is Inishfan out there. The small one with the smoke.'] },
+      { to: 'glenTop', goal: 'On to the top of Glengesh Pass', words: ['Glengesh. The road goes down in bends, because nothing else would hold on.'] },
+      { to: 'strand', goal: 'Down the glen to Maghera strand', words: ['Maghera. The biggest strand I ever had to myself.'] },
+      TO_THE_CAVES,
+    ],
+  },
+  maghera: { from: 'strand', hour: 0.6, stops: [TO_THE_CAVES] },
+};
 
 /** When the session plays, and the hour the ending leaves the island at. */
 const EVENING = 0.785;
@@ -55,6 +81,8 @@ interface Usable {
   mounted?: boolean;
   /** Moves the spot to where it is now, for things that are not fixed. */
   near?: () => void;
+  /** Also there on the mainland. */
+  abroad?: boolean;
 }
 
 const v1 = new THREE.Vector3();
@@ -153,6 +181,7 @@ export class Game {
     );
     ctx.scene.add(this.papers);
 
+    ctx.events.on('world:travel', ({ to }) => this.cross(to));
     this.places = new Places(world, story.lightNames, (irish, english) => {
       ui.place(irish, english);
       this.save();
@@ -267,6 +296,56 @@ export class Game {
     if (this.busy || !this.player.hasWing || p.grounded || p.mode === 'swim' || this.player.lofting) return;
     const top = this.risers.topAt(p.position);
     if (top !== null && (p.mode === 'glide' || p.velocity.y > 1)) this.player.loft(top, this.camera.yaw);
+  }
+
+  /** She is on the mainland, and everything that belongs to the island is put away. */
+  abroad = false;
+  private stowed: THREE.Object3D[] = [];
+  /** The island as it is seen from the mainland, once she has been there. */
+  offing: Offing | null = null;
+
+  /** Over to the mainland, or back to the island. To be run in the dark. */
+  *travel(to: 'island' | 'mainland'): Scene {
+    const { world } = this;
+    if (!world.travel || (world.where ?? 'island') === to) return;
+    if (to === 'mainland') {
+      this.offing ??= new Offing(world);
+      this.ctx.scene.add(this.offing.object);
+    } else if (this.offing) this.ctx.scene.remove(this.offing.object);
+    let there = false;
+    void world.travel(to).then(() => (there = true));
+    yield () => there;
+    this.ctx.events.emit('world:travel', { to });
+  }
+
+  private cross(to: 'island' | 'mainland'): void {
+    const { scene } = this.ctx;
+    const { world, colliders } = this;
+    this.abroad = to === 'mainland';
+    if (this.abroad) {
+      const { glints, risers, kick, shard, papers, currach, pots } = this;
+      const theirs = this.pastimes.filter((p) => !p.abroad).map((p) => p.sport.object);
+      this.stowed = [glints.object, risers.object, kick.object, shard, papers, currach?.object, pots?.object, ...theirs].filter((o): o is THREE.Object3D => !!o && o.parent === scene);
+      this.stowed.forEach((o) => scene.remove(o));
+    } else if (this.stowed.length) {
+      scene.add(...this.stowed);
+      this.stowed = [];
+    }
+    colliders.clear();
+    colliders.add(world.colliders);
+    for (const p of this.pastimes) {
+      if (this.abroad === !!p.abroad) colliders.add(p.sport.colliders);
+      if (p.abroad && p.sport.object) p.sport.object.visible = this.abroad;
+    }
+    this.places.cross(this.abroad ? world.mainland! : null);
+    this.goal = null;
+  }
+  /** The nearest place to stand on the mainland that is on the way to somewhere. */
+  private nearestRoad(from: THREE.Vector3): THREE.Vector3 {
+    const { sites, road } = this.world.mainland!;
+    let best = sites.bunglass.position;
+    for (const p of [...Object.values(sites).map((s) => s.position), ...(road ?? [])]) if (p.distanceToSquared(from) < best.distanceToSquared(from)) best = p;
+    return best.clone();
   }
 
   private rode = false;
@@ -459,8 +538,8 @@ export class Game {
     if (sport?.active || player.play || this.busy || state.cinematic || state.inside) return ui.goal(null);
     const at = this.task?.at();
     if (this.task && at) {
-      const left = Math.hypot(at.x - player.position.x, at.z - player.position.z);
-      return this.point(left > 12 ? `${this.task.text}, ${Math.round(left / 10) * 10}\u00a0m` : this.task.text, at);
+      const way = this.along(at);
+      return this.point(way.left > 12 ? `${this.task.text}, ${Math.round(way.left / 10) * 10}\u00a0m` : this.task.text, way.next);
     }
     if (this.currach && this.showCave()) return;
     if (this.currach?.manned) return this.showPots();
@@ -478,7 +557,7 @@ export class Game {
     const { position } = this.state.player;
     const away = (p: Pastime) => Math.hypot(p.position.x - position.x, p.position.z - position.z);
     return this.pastimes
-      .filter((p) => p !== last && p.id in ASKS && p.id !== 'wren' && away(p) > p.radius)
+      .filter((p) => p !== last && this.abroad === !!p.abroad && p.id in ASKS && p.id !== 'wren' && away(p) > p.radius)
       .sort((a, b) => shellsFor(a.id) - shellsFor(b.id) || away(a) - away(b))[0] ?? null;
   }
 
@@ -499,6 +578,35 @@ export class Game {
       this.point(`Into the sea cave, ${Math.max(10, Math.round(far / 10) * 10)}\u00a0m`, cave.mouth.position);
     }
     return true;
+  }
+  private way = { next: new THREE.Vector3(), left: 0 };
+  /** Which way to go for `at`, and how far. Along the cliffs that is by the path, since straight on is over the edge. */
+  private along(at: THREE.Vector3): { next: THREE.Vector3; left: number } {
+    const { way } = this;
+    const { position: p } = this.state.player;
+    way.next.copy(at);
+    way.left = Math.hypot(at.x - p.x, at.z - p.z);
+    const climb = this.abroad ? this.world.mainland?.climb : undefined;
+    if (!climb || way.left < 40 || climb[climb.length - 1].distanceTo(at) > 25) return way;
+    let near = 0;
+    let least = Infinity;
+    climb.forEach((c, i) => {
+      const d = Math.hypot(c.x - p.x, c.z - p.z);
+      if (d < least) [least, near] = [d, i];
+    });
+    let left = least;
+    let ahead = -1;
+    for (let i = near; i < climb.length - 1; i++) {
+      left += climb[i].distanceTo(climb[i + 1]);
+      if (ahead < 0 && left > least + 26) ahead = i + 1;
+    }
+    way.next.copy(climb[ahead < 0 ? climb.length - 1 : ahead]);
+    way.left = left;
+    return way;
+  }
+  /** How far it is to `at`, by the path where there is one to keep to. */
+  metresTo(at: THREE.Vector3): number {
+    return this.along(at).left;
   }
   private point(text: string, { x, z }: { x: number; z: number }): void {
     const { position } = this.state.player;
@@ -884,7 +992,7 @@ export class Game {
     const { sport, position, radius } = pastime;
     this.pastimes.push(pastime);
     this.usables.push({
-      position, radius, rank: pastime.rank ?? 3,
+      position, radius, rank: pastime.rank ?? 3, abroad: pastime.abroad,
       label: () => (this.state.player.grounded && (pastime.mounted || !this.state.player.riding) ? sport.prompt(this.state.player.position) : null),
       act: () => sport.use(),
     });
@@ -913,7 +1021,8 @@ export class Game {
       this.input.clear();
     }
     taken?.play(dt, this.input);
-    for (const p of this.pastimes) p.sport.update(dt, this.state);
+    for (const p of this.pastimes) if (this.abroad === !!p.abroad) p.sport.update(dt, this.state);
+    if (this.abroad) this.offing?.update(dt, this.ctx.camera.position, 1 - clamp((this.weather.day - 0.74) / 0.08));
   }
 
   /** What the title can take them straight to. */
@@ -923,6 +1032,11 @@ export class Game {
     if (this.life.session && this.bench && !this.pastimes.some(({ id }) => id === 'pub')) all.push({ id: 'music', label: 'the music at the pub' });
     if (this.currach) all.push({ id: 'sea', label: 'the currach' });
     if (this.currach && this.world.sites.cave) all.splice(Math.min(3, all.length), 0, { id: 'cave', label: 'the sea cave' });
+    if (this.world.travel) {
+      // The mainland together, in the order of the road.
+      const ride = all.splice(all.findIndex(({ id }) => id === 'bike') >>> 0, 1);
+      all.unshift({ id: 'cliffs', label: 'Slieve League' }, ...ride, { id: 'maghera', label: 'Maghera strand' });
+    }
     // It comes but once a year.
     // What is only here for a few days goes in front: Christmas, and from the 26th the wren ahead of it.
     const early = (id: string): number => (id === 'wren' ? 2 : id === 'nollaig' ? 1 : 0);
@@ -949,7 +1063,7 @@ export class Game {
     this.state.lit = lit;
     this.ui.setLit(lit);
     this.weather.advance(2, 1);
-    this.weather.day = pastime?.hour ?? (door === 'music' ? EVENING : door === 'cave' ? 0.93 : 0.36);
+    this.weather.day = pastime?.hour ?? STROLLS[door]?.hour ?? (door === 'music' ? EVENING : door === 'cave' ? 0.93 : 0.36);
     this.weather.stormOverride = this.state.storm = 0;
     this.player.hasWing = true;
     this.state.player.flame = 0;
@@ -957,8 +1071,37 @@ export class Game {
     this.ui.hud(true);
     if (lit > 4) this.finished = true;
     if (door === 'music') this.state.player.flame = 1;
-    yield* this.setDown(door, pastime);
+    if (pastime?.abroad || door in STROLLS) {
+      yield* this.travel('mainland');
+      // Nothing of the lamps over here: no lantern to carry and none to count.
+      this.state.week = true;
+      this.ui.root.classList.add('week');
+    }
+    if (door in STROLLS) yield* this.stroll(STROLLS[door]);
+    else yield* this.setDown(door, pastime);
   }
+
+  /** A walk over the mainland, from one place worth seeing to the next, with nothing to win. */
+  private *stroll({ from, stops }: Stroll): Scene {
+    const { ui } = this;
+    const { sites } = this.world.mainland!;
+    const { position: at, yaw } = sites[from];
+    this.arrive(at.x, at.z, yaw);
+    this.camera.release(0);
+    this.camera.behindPlayer();
+    this.cinematic(false);
+    yield* this.fade(0, 1.6);
+    for (const { to, goal, words } of stops) {
+      const spot = to === 'caves' ? this.spot('cave')! : sites[to].position;
+      this.task = { text: goal, at: () => spot };
+      yield () => !this.busy && Math.hypot(spot.x - this.state.player.position.x, spot.z - this.state.player.position.z) < (to === 'caves' ? 5 : 14);
+      this.task = null;
+      ui.say(words.map((text) => ({ text })));
+      yield () => !ui.speaking;
+      yield 3;
+    }
+  }
+
 
   /** In the dark: puts her where a pastime begins, starts it, and brings the light up. */
   private *setDown(door: Door, pastime?: Pastime, how?: string): Scene {
@@ -1034,7 +1177,8 @@ export class Game {
     const { sites } = this.world;
     const abroad = this.world.mainland?.sites;
     if (abroad && this.world.where === 'mainland') {
-      const there = ({ 'cliffs-end': 'summit', 'glen-top': 'glenTop', strand: 'strand', cave: 'caves', boat: 'quay' } as const)[name];
+      const there = ({ 'cliffs-end': 'summit', 'glen-top': 'glenTop', strand: 'strand', cave: 'caves', boat: 'slip' } as const)[name];
+      if (name === 'cave') return new THREE.Vector3(MAG.room.x, magBed(MAG.room.x, MAG.room.z), MAG.room.z);
       return there ? abroad[there].position : null;
     }
     const ruin = (kind: string) => {
@@ -1122,8 +1266,8 @@ export class Game {
   /** What the menu can take her to in the middle of the story, and the way back. */
   get outings(): { id: Door; label: string }[] {
     const { state } = this;
-    if (this.patternDay || !this.started || (this.busy && !this.sitting) || state.lit < 1 || state.storm > 0.45 || state.player.mode !== 'walk') return [];
-    const all = this.doors.filter(({ id }) => id !== 'music' || this.finished);
+    if (this.abroad || this.patternDay || !this.started || (this.busy && !this.sitting) || state.lit < 1 || state.storm > 0.45 || state.player.mode !== 'walk') return [];
+    const all = this.doors.filter(({ id }) => (id !== 'music' || this.finished) && !(id in STROLLS) && !this.pastimes.find((p) => p.id === id)?.abroad);
     if (this.left) all.push({ id: 'back', label: 'back where I was' });
     return all;
   }
@@ -1187,7 +1331,7 @@ export class Game {
   private addPetting(): void {
     this.usables.push({
       position: this.state.dog.position, radius: 1.9, rank: 9,
-      label: () => (this.state.player.grounded && !this.state.cinematic && !this.dogTaken() ? `Pet ${this.story.dogName}` : null),
+      abroad: true, label: () => (this.state.player.grounded && !this.state.cinematic && !this.dogTaken() ? `Pet ${this.story.dogName}` : null),
       act: () => this.director.run(this.pet()),
     });
   }
@@ -1428,14 +1572,14 @@ export class Game {
     this.cinematic(true);
     this.player.stopGlide();
     yield* this.fade(1, 0.9);
-    const to = this.respawn ?? this.nearestPath(this.player.lastSafe);
+    const to = this.abroad ? this.nearestRoad(this.player.lastSafe) : this.respawn ?? this.nearestPath(this.player.lastSafe);
     const yaw = this.goal ? Math.atan2(this.goal.x - to.x, this.goal.z - to.z) : this.state.player.yaw;
     this.player.place(to, yaw);
     this.life.placeDog(v1.set(to.x + Math.cos(yaw) * 1.6, to.y, to.z - Math.sin(yaw) * 1.6), yaw);
     this.life.command({ do: 'follow' });
     this.camera.behindPlayer();
     yield 0.6;
-    if (this.respawn) this.say('cliff-missed');
+    if (this.respawn && !this.abroad) this.say('cliff-missed');
     this.cinematic(false);
     yield* this.fade(0, 1);
   }
@@ -2609,8 +2753,11 @@ export class Game {
     this.updateAim(dt);
     if (this.started && !this.busy && !this.sport?.active && this.input.take('whistle')) this.whistle();
     this.updatePastimes(dt);
-    this.updateCurrach(dt);
-    this.updateSession(dt);
+    if (!this.abroad) {
+      this.updateCurrach(dt);
+      this.updateSession(dt);
+      this.updateRisers(dt);
+    }
     this.showGoal(dt);
     const playing = !!this.sport?.active;
     if (p.mode !== 'still' && !playing) this.player.update(dt, this.input, this.camera.yaw);
@@ -2618,13 +2765,12 @@ export class Game {
     this.updateFlame(dt);
     this.updateLights(dt);
     this.updateGlow(dt);
-    if (!playing) this.asides.update(dt);
+    if (!playing && !this.abroad) this.asides.update(dt);
     // Not on a gallery either: the leap that follows needs a clear view.
-    this.places.update(dt, p.position, this.started && !this.busy && !playing && p.mode !== 'glide' && p.position.y < this.world.heightAt(p.position.x, p.position.z) + 5 && !this.ui.speaking);
+    this.places.update(dt, p.position, this.started && this.post.fade < 0.5 && !this.busy && !playing && p.mode !== 'glide' && p.position.y < this.world.heightAt(p.position.x, p.position.z) + 5 && !this.ui.speaking);
     this.watchAnimals(dt);
     this.watchLost(dt);
     this.checkSea();
-    this.updateRisers(dt);
     this.watchGlides();
     this.director.update(dt);
 
@@ -2705,6 +2851,7 @@ export class Game {
     let bestScore = Infinity;
     if (this.started && !this.busy && p.mode === 'walk') {
       for (const u of this.usables) {
+        if (this.abroad && !u.abroad) continue;
         u.near?.();
         const d = Math.hypot(u.position.x - p.position.x, u.position.z - p.position.z);
         if (d > u.radius || Math.abs(u.position.y - p.position.y) > 4) continue;

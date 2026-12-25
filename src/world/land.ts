@@ -166,19 +166,52 @@ vec3 skRock(vec3 p, vec3 n) {
 }
 `;
 
-export function makeTerrainMaterial(tex: LandTextures, open = false, low = false): THREE.MeshLambertMaterial {
+/** Slieve League's own rock: thin beds of quartzite, grey, white and ochre, stained with iron, with grass and scree in the clefts. */
+export const QUARTZ = /* glsl */ `
+vec3 skQuartz(vec3 p, vec3 n) {
+  float along = p.x * 0.5 + p.z * 0.86, eye = distance(p, cameraPosition);
+  float w1 = texture2D(tNoise, vec2(along * 0.0021, p.y * 0.0040)).r, w2 = texture2D(tNoise, vec2(along * 0.011, p.y * 0.017)).r;
+  // the beds are folded and tipped, and slip against one another where the cliff has faulted
+  float bed = p.y + p.z * 0.14 - p.x * 0.06 + (w1 - 0.5) * 36.0 + (w2 - 0.5) * 4.5;
+  float b1 = texture2D(tNoise, vec2(bed * 0.0125, along * 0.0011)).r, b2 = texture2D(tNoise, vec2(bed * 0.047, along * 0.0032 + 0.3)).b, b3 = texture2D(tNoise, vec2(bed * 0.19, along * 0.012 + 0.6)).b, b4 = texture2D(tNoise, vec2(bed * 0.83, along * 0.05)).b;
+  // rain and rockfall draw their own lines down the face
+  float run = texture2D(tNoise, vec2(along * 0.034 + w2 * 0.25, p.y * 0.0042)).r, run2 = texture2D(tNoise, vec2(along * 0.13 + w2 * 0.6, p.y * 0.011)).b;
+  float tone = b1 * 0.44 + b2 * 0.40 + b3 * 0.26 + b4 * 0.14 * smoothstep(260.0, 60.0, eye) - 0.05 + (run2 - 0.5) * 0.24;
+  vec3 c = mix(vec3(0.092, 0.087, 0.086), vec3(0.150, 0.138, 0.126), smoothstep(0.32, 0.47, tone));
+  c = mix(c, vec3(0.262, 0.238, 0.205), smoothstep(0.46, 0.60, tone));
+  c = mix(c, vec3(0.430, 0.400, 0.350), smoothstep(0.62, 0.76, tone));
+  // iron: whole bays of the cliff are ochre and rust, others none at all
+  float iron = smoothstep(0.44, 0.66, texture2D(tNoise, vec2(along * 0.0043 + 0.2, p.y * 0.0063)).r * 0.62 + run * 0.38);
+  c = mix(c, c * mix(vec3(1.75, 1.05, 0.48), vec3(1.62, 0.78, 0.44), smoothstep(0.4, 0.6, b2)), iron * 0.78);
+  // joints and dark clefts
+  float cl = smoothstep(0.42, 0.26, run) * 0.42 + smoothstep(0.38, 0.28, run2) * 0.35 * smoothstep(420.0, 120.0, eye);
+  c *= 1.0 - cl;
+  c *= 0.82 + 0.36 * texture2D(tNoise, vec2(along, p.y) * 0.21).a;
+  // black and weedy where the swell reaches, then a pale scoured band
+  float up = p.y + (w2 - 0.5) * 6.0;
+  c = mix(c, vec3(0.205, 0.190, 0.165), 0.45 * smoothstep(14.0, 6.0, up));
+  return mix(c, vec3(0.022, 0.026, 0.026), smoothstep(4.0, 1.4, up));
+}
+`;
+
+/** `main` is for Slieve League and the country behind it: other rock, and grass that climbs higher up it. */
+export function makeTerrainMaterial(tex: LandTextures, open = false, low = false, main: { tTar: { value: THREE.Texture } } | null = null): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial();
   if (open) m.customProgramCacheKey = () => 'landopen';
   if (low) m.defines = { ...m.defines, LOW: 1 };
+  if (main) { m.defines = { ...m.defines, MAIN: 1 }; m.customProgramCacheKey = () => 'landmain'; }
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, tex);
+    Object.assign(s.uniforms, tex, main);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vW;')
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0); vW = position;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vW;\n${ATM}\n${LAND}\n${LANDTEX}\n${GRAIN}\n${RINGS}\n${TURF}\n${ROCK}\n`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vW;\n${main ? 'uniform sampler2D tTar;\n' : ''}${ATM}\n${LAND}\n${LANDTEX}\n${GRAIN}\n${RINGS}\n${TURF}\n${main ? QUARTZ.replace('skQuartz', 'skRock') : ROCK}\n`)
       .replace('#include <color_fragment>', /* glsl */ `${open ? `
         { vec2 q = skCaveUW(vW.xz); if (q.x > -8.0 && q.x < 45.0 && abs(q.y) < 14.0 && vW.y > skCaveBed(q) && skHollow(vec3(q.x, vW.y, q.y)) < -0.17) discard; } // the sea cave` : ''}
+        #ifdef MAIN
+        if (skMagNear(vW) && (vW.x < -227.8 || vW.z < -596.0 || vW.y > skMagBed(vW.xz) + 0.6) && vW.y > skMagBed(vW.xz) + (vW.x < -227.8 && vW.z > -596.0 ? -0.4 : 0.10) && skMag(vW) < (vW.x > -229.6 && vW.y < skMagBed(vW.xz) + 0.35 ? -0.8 : -0.17)) discard; // the caves at Maghera
+        #endif
         vec4 gnd = texture2D(tGround, skTex(vW.xz));
         vec4 spl = texture2D(tSplat, skTexM(vW.xz));
         vec2 nq = gnd.rg * 2.0 - 1.0;
@@ -271,6 +304,15 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         // rock breaks through the turf along a ragged lip, with a shadow under the overhang
         float fr = (gr - 0.5) * 0.05 + (br.h - bt.h) * 0.07 + (texture2D(tNoise, vW.xz * 1.3).a - 0.5) * 0.05 * smoothstep(90.0, 25.0, distance(vW, cameraPosition));
         float rv = max((0.75 - wn.y - (n2 - 0.5) * 0.16 - (cav - 0.5) * 0.20) * 1.0 + fr, (min(smoothstep(88.0, 128.0, vW.y + (n1 - 0.5) * 60.0), smoothstep(0.26, 0.56, n2 + (cav - 0.5) * 1.4)) - 0.5) * 0.12 + fr);
+        #ifdef MAIN
+        // grass hangs on as steep as it can root, in tongues down the ribs, and gives out toward the sea and in the wet clefts
+        {
+          float tg = texture2D(tNoise, vec2(dot(vW.xz, vec2(0.5, 0.86)) * 0.036, vW.y * 0.0065)).r, sc = texture2D(tNoise, vW.xz * 0.023).b;
+          float hold = 0.610 + 0.17 * smoothstep(95.0, 12.0, vW.y) + (0.5 - tg) * 0.42 + (sc - 0.5) * 0.18 - (cav - 0.5) * 0.10 - 0.155 * smoothstep(-120.0, -20.0, vW.x); // the glen is greener than the cliffs
+          rv = (hold - wn.y) * 1.0 + fr;
+          if (vW.x < -222.0 && vW.z < -505.0) rv += 0.8 * smoothstep(9.0, 5.0, vW.y) * smoothstep(0.95, 0.85, wn.y); // no grass where the tide scours the foot of it
+        }
+        #endif
         // seen from far off the lip frays: tongues of grass run down the clefts and thin out, stone shows through, and what grows on a steep place is poor and dull
         float afar = smoothstep(45.0, 160.0, eye), steepG = smoothstep(0.95, 0.80, wn.y);
         if (afar > 0.0) {
@@ -402,6 +444,26 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           gloss = max(gloss, pt * mud * (0.55 + 0.35 * smoothstep(0.5, 0.3, bw.h)) * (1.0 - pud));
           rockK *= 1.0 - pt;
         }
+
+        #ifdef MAIN
+        { // the county's tar: chippings rolled into it, polished where the wheels go, patched, crumbling at the edge and with grass up the middle
+          vec2 rd = texture2D(tTar, skTex(vW.xz)).rg; float away = rd.g * 7.97, off = (rd.r * 255.0 - 128.0) / 16.0;
+          if (away < 3.6) {
+            float ragged = (texture2D(tNoise, vW.xz * 0.34).a - 0.5) * 0.55 + (n2 - 0.5) * 0.5, edge = 2.25 + ragged, on = smoothstep(edge + 0.05 + 0.10 * farP, edge - 0.05 - 0.10 * farP, abs(off));
+            float chip = texture2D(tNoise, vW.xz * 5.3).a * 0.5 + texture2D(tNoise, vW.zx * 2.1).a * 0.5, blot = texture2D(tNoise, vW.xz * 0.11 + 0.4).r;
+            float wheel = smoothstep(0.42, 0.12, abs(abs(off) - 0.86));
+            vec3 t1 = mix(vec3(0.112, 0.108, 0.100), vec3(0.168, 0.160, 0.146), smoothstep(0.34, 0.66, blot)) * (0.62 + 0.76 * mix(chip, 0.5, farP));
+            t1 *= 1.0 - 0.20 * wheel;
+            float patchy = smoothstep(0.585, 0.600, texture2D(tNoise, vW.xz * vec2(0.057, 0.071) + 0.13).b) * smoothstep(1.95, 1.8, abs(off)); t1 = mix(t1, vec3(0.062, 0.062, 0.064) * (0.7 + 0.6 * chip), patchy * 0.32);
+            float strip = smoothstep(0.34, 0.12, abs(off) + (chip - 0.5) * 0.30) * smoothstep(0.42, 0.56, blot * 0.6 + n2 * 0.4);
+            t1 = mix(t1, turf * 0.92, strip * 0.92);
+            t1 = mix(t1, vec3(0.205, 0.180, 0.142) * (0.6 + 0.8 * chip), 0.55 * smoothstep(edge - 0.55, edge, abs(off))); // grit thrown to the side
+            float grass = smoothstep(edge - 0.02, edge + 0.22, abs(off)); // the verge comes right up to it
+            col = mix(mix(col, turf, grass * smoothstep(3.6, 3.0, away) * 0.95), t1, on);
+            dent = mix(dent, bt.s * 0.4 * strip + (vec2(chip, texture2D(tNoise, vW.xz * 5.3 + 0.03).a) - 0.5) * 0.10 * (1.0 - farP), on); sees = mix(sees, 1.0, on * (1.0 - strip)); pud *= mix(1.0 - grass, 0.35 * wheel, on); gloss = mix(gloss, 0.05 + 0.10 * wheel, on); rockK *= 1.0 - max(on, grass); pt *= 1.0 - max(on, grass);
+          }
+        }
+        #endif
 
         if (aSnow > 0.01) { // snow: more of it the higher you go, caught in the hollows, with the grass coming through
           float hi = smoothstep(5.0, 62.0, vW.y + (n2 - 0.5) * 26.0), fine = texture2D(tNoise, vW.xz * 1.1).a * 0.5 + gr * 0.5;

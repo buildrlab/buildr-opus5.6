@@ -280,7 +280,7 @@ export class Week {
 }
 
 /** Tarred canvas on laths, keel up. Bow toward +z. */
-function currach(b: Builder, x: number, y: number, z: number, turn: number) {
+export function currach(b: Builder, x: number, y: number, z: number, turn: number) {
   const c = Math.cos(turn), s = Math.sin(turn), n = 14, m = 8, L = 5.4;
   const P = (i: number, j: number): V3 => { const t = i / n, a = (j / m) * Math.PI, fore = Math.max(0, (t - 0.5) * 2), aft = Math.max(0, (0.5 - t) * 2), w = 0.60 * (1 - 0.3 * aft * aft) * Math.sqrt(Math.max(0, 1 - fore ** 2.6)) + 0.015, X = Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.72 * w, up = Math.sin(a) ** 0.72 * (0.54 - 0.16 * fore ** 3) - 0.36 * fore ** 2.4, Z = (t - 0.5) * L; return [x + X * c + Z * s, y + up, z - X * s + Z * c]; };
   b.set(Surf.Lime, 0x1d2022); for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) b.quad(P(i, j), P(i, j + 1), P(i + 1, j + 1), P(i + 1, j), 0.9 + 0.2 * ((i * 7 + j * 3) % 5) / 5);
@@ -290,7 +290,7 @@ function currach(b: Builder, x: number, y: number, z: number, turn: number) {
 }
 
 /** An eight and a half metre wooden half-decker of the kind that fished salmon and lobster: wheelhouse forward, open aft. Bow +z, waterline 0. */
-function halfDecker(b: Builder) {
+export function halfDecker(b: Builder) {
   const n = 18, m = 7, L = 8.6;
   const half = (t: number) => { const f = Math.max(0, (t - 0.45) / 0.55), a = Math.max(0, (0.45 - t) / 0.45); return 1.36 * Math.sqrt(Math.max(0, 1 - f ** 2.3)) * (1 - 0.20 * a * a) + 0.03; };
   const rail = (t: number) => 0.86 + 0.62 * Math.max(0, t - 0.35) ** 1.9 * 1.9 + 0.10 * (1 - t) ** 2, keel = (t: number) => -0.62 + 0.55 * Math.max(0, (t - 0.72) / 0.28) ** 2, Z = (t: number) => (t - 0.5) * L;

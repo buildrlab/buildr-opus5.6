@@ -55,6 +55,36 @@ float bodyFolds(vec3 p) {
   return h * 1.9 + 0.0016 * cRidge(p * 29.0 + slack);
 }`;
 
+/** Waxed cotton is stiff: it hangs in a few long folds from wherever it is held up, each with a crisp edge, and hardly creases between them. */
+const OILED = /* glsl */ `
+float oilEdge(float n) { float k = 1.0 - abs(2.0 * n - 1.0); return k * k * (1.5 - 0.5 * k); }
+float oilFolds(vec3 p) {
+  float ax = abs(p.x), way = p.x > 0.0 ? 3.0 : 11.0;
+  float bend = p.x > 0.0 ? uBend.x : uBend.y;
+  float s = (ax - 0.172) * 0.42 + (1.352 - p.y) * 0.907;
+  float q = (ax - 0.172) * 0.907 - (1.352 - p.y) * 0.42;
+  float arm = smoothstep(0.03, 0.08, s) * smoothstep(0.17, 0.205, ax);
+  float h = 0.0;
+  if (arm > 0.01) {
+    // Down the sleeve on the slant, and across it inside the elbow.
+    float turn = q * 9.0 + p.z * 13.0 + s * 9.0;
+    h += arm * 0.0034 * oilEdge(cNoise(vec3(turn, s * 5.0, way)));
+    h += arm * (0.0015 + 0.0045 * bend) * cBell(s - 0.262, 0.055) * smoothstep(-0.03, 0.03, p.z) * oilEdge(cNoise(vec3(s * 34.0, q * 8.0, way + 5.0)));
+  }
+  float trunk = 1.0 - arm;
+  if (trunk > 0.01) {
+    float front = p.z > 0.0 ? 0.0 : 20.0;
+    // Drawn from the point of the shoulder towards the buttons.
+    vec2 from = vec2(ax - 0.185, p.y - 1.425);
+    float far = length(from), round = atan(from.x, -from.y);
+    float drag = 0.0036 * smoothstep(0.03, 0.1, far) * smoothstep(0.34, 0.16, far) * oilEdge(cNoise(vec3(round * 4.6, far * 3.0, way + front)));
+    // Then straight down, deeper the lower it gets.
+    float hang = 0.0052 * smoothstep(1.32, 1.06, p.y) * oilEdge(cNoise(vec3(p.x * 15.0 + 0.8 * sin(p.y * 7.0), p.y * 1.9, 31.0 + front)));
+    h += trunk * (drag + hang);
+  }
+  return h + 0.0005 * cRidge(p * 42.0);
+}`;
+
 /** Bends the normal over a height field, as a bump map does. `clothHeight` is in metres. */
 const TILT = /* glsl */ `
 vec3 clothTilt(vec3 n, vec3 p, float h, float face) {
@@ -94,7 +124,7 @@ export function fabric(s: Shader, stuff: Stuff): void {
       `#include <normal_pars_fragment>
       uniform float uSoak;
       ${NOISE}
-      ${stuff.body ? BODY : ''}
+      ${stuff.body ? BODY + OILED : ''}
       float cH, cPx, cRough, cShade, cNear;
       float clothHeight(vec3 p) { ${stuff.height} }
       ${TILT}`,

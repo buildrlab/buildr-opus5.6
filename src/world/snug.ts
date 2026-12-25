@@ -7,7 +7,7 @@ import { garland, lantern, wreath } from './yule';
 import { ATM } from './glsl';
 
 export type Thing = 'door' | 'map' | 'dresser' | 'bar' | 'fire';
-/** Inside O'Malley's. All of it is in the world's own coordinates but `half`. A Spot is where she stands, facing the thing. */
+/** Inside O'Boyle's. All of it is in the world's own coordinates but `half`. A Spot is where she stands, facing the thing. */
 export interface Snug {
   object: THREE.Object3D;
   /** Middle of the floor */

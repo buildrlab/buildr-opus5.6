@@ -29,6 +29,11 @@ export class ColliderIndex {
     }
   }
 
+  /** Forgets everything it knew. */
+  clear(): void {
+    this.cells.clear();
+  }
+
   private key(i: number, j: number): number {
     return (i + 4096) * 8192 + (j + 4096);
   }

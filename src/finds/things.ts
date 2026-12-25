@@ -39,7 +39,7 @@ export const things: readonly Thing[] = [
   },
   {
     id: 'button', title: 'A brass button', from: 'Cnaipe práis',
-    text: "A lighthouse, a star, and a thread of navy wool still through the back. It came off a keeper's coat.\n\nThere is a coat at the back of a door in O'Malley's with one button that doesn't match.",
+    text: "A lighthouse, a star, and a thread of navy wool still through the back. It came off a keeper's coat.\n\nThere is a coat at the back of a door in O'Boyle's with one button that doesn't match.",
     art: '<circle cx="60" cy="45" r="30"/><circle cx="60" cy="45" r="25"/><path d="M53 63l4-27h6l4 27zM55 50h10M56 43h8M56 36v-6h8v6M58 30l2-5 2 5"/><path d="M42 40l3-1M42 32l4 2M78 40l-3-1M78 32l-4 2M44 66c5-3 9 2 16-1 6 3 10-2 16 1"/>',
   },
 ];

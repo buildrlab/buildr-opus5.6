@@ -28,6 +28,7 @@ import { create as createWren } from './wren';
 import { Keepsake, Reel } from './film';
 import { create as createPub } from './pub';
 import { create as createRace } from './race';
+import { create as createBike } from './bike';
 import { create as createTrial } from './trial';
 import { Album, KINDS, PAGES } from './game/album';
 import { distanceAhead, filmFor, type Sky } from './game/studio';
@@ -198,6 +199,7 @@ async function start(): Promise<void> {
   }
   join(createRace(ctx, { ...parts, player: game.player, say: (lines) => ui.say(lines), words: story.race }));
   join(createTrial(ctx, { ...parts, say: (lines) => ui.say(lines), words: story.trial }));
+  join(createBike(ctx, { ...parts, player: game.player, say: (lines) => ui.say(lines) }));
   join(createPuca(ctx, { ...parts, life, say: (lines) => ui.say(lines), weather: game.weather }));
 
   const bowls = createBowls(ctx, { ...parts, say: (lines) => ui.say(lines) });
@@ -516,6 +518,7 @@ async function start(): Promise<void> {
     pause(false);
   };
   const openChart = () => {
+    if (game.abroad) return void ui.toast('The chart only has the island on it');
     input.releaseMouse();
     input.captureMouse = false;
     pause(true);
@@ -778,7 +781,7 @@ async function start(): Promise<void> {
   ctx.events.on('sport:done', lay);
 
   /** These show no way out of their own while they are on. */
-  const NO_WAY_OUT = ['bowls', 'race', 'row', 'puca', 'callout'];
+  const NO_WAY_OUT = ['bowls', 'race', 'row', 'puca', 'callout', 'bike'];
   ui.onQuit = () => game.pastimes.find((p) => p.sport.active)?.sport.stop();
 
   let before = performance.now();

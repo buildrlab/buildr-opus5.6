@@ -4,7 +4,7 @@ import type { LightId, World } from '../core/types';
 interface Place { irish: string; english: string; x: number; z: number; reach: number; /** Only this low down or lower */ below?: number }
 
 const OTHERS: Record<string, [irish: string, english: string]> = {
-  pub: ['Tigh Uí Mháille', "O'Malley's pub"],
+  pub: ['Tigh Uí Bhaoill', "O'Boyle's pub"],
   croft: ['An Teach Ceann Tuí', 'The thatched cottage'],
   ringfort: ['An Lios', 'The ring fort'],
   well: ['An Tobar Beannaithe', 'The holy well'],
@@ -19,6 +19,26 @@ const OTHERS: Record<string, [irish: string, english: string]> = {
 /** Shows a place's Irish name, once, the first time the player walks into it. */
 export class Places {
   private left: Place[] = [];
+  /** On the mainland there are others. */
+  private there: Place[] | null = null;
+  private island: Place[] = [];
+  cross(sites: World['mainland'] | null): void {
+    this.wait = 9;
+    if (!sites) {
+      if (this.there) this.left = this.island;
+      return;
+    }
+    this.island = this.left;
+    const at = (name: keyof typeof sites.sites, irish: string, english: string, reach: number): Place => {
+      const { x, z } = sites.sites[name].position;
+      return { irish, english, x, z, reach };
+    };
+    this.left = this.there ??= [
+      at('bunglass', 'Sliabh Liag', 'Slieve League', 45), at('glenTop', 'Gleann Gheis', 'Glengesh Pass', 45),
+      at('strand', 'An Machaire', 'Maghera strand', 40), at('caves', 'Uaimheanna an Mhachaire', 'The Maghera caves', 28),
+    ];
+  }
+
   private wait = 0;
   /** How many there are to find, lighthouses aside. */
   readonly total: number;
@@ -60,7 +80,7 @@ export class Places {
 
   private meet(i: number): Place {
     const [place] = this.left.splice(i, 1);
-    if (!Object.values(LIGHT_NAMES).includes(place.irish)) this.named.push(place);
+    if (this.left !== this.there && !Object.values(LIGHT_NAMES).includes(place.irish)) this.named.push(place);
     return place;
   }
 

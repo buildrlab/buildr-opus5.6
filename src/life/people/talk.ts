@@ -1,9 +1,10 @@
 /** A mouth in time with the voice: the same syllables that are heard, as shapes for the lips. */
 import type { Random } from '../../audio/dsp';
-import { VOICES, speak } from '../../audio/speech';
+import { VOICES, speak, type Voice } from '../../audio/speech';
 import type { Syllable, Vowel } from '../../audio/throat';
 import type { PersonId } from '../../story/people';
 import { clamp, damp, smooth } from '../rig';
+import { Manner } from './manner';
 
 /** For each vowel: how far the jaw drops, how round the lips go, and how wide. */
 const SHAPE: Record<Vowel, readonly [number, number, number]> = {
@@ -17,6 +18,9 @@ const SHAPE: Record<Vowel, readonly [number, number, number]> = {
 /** The voice takes this long to be made, and to draw its breath. */
 const LATE = 0.2;
 
+/** Nobody hears hers; it is only for her lips. */
+export const HERSELF: Voice = { ...VOICES.grainne, tempo: 5.6 };
+
 export class Talk {
   /** 0..1 each. */
   open = 0;
@@ -26,17 +30,21 @@ export class Talk {
   stress = 0;
   /** True for the one frame in which a phrase has ended. */
   paused = false;
+  /** What the head and hands do with it. */
+  readonly manner = new Manner();
   private line: Syllable[] = [];
   private i = 0;
   private t = 0;
 
-  start(id: PersonId, text: string, rnd: Random): void {
-    this.line = speak(text, VOICES[id], rnd, 1.1 + text.length * 0.052);
+  start(who: PersonId | Voice, text: string, rnd: Random, lively = 0.6): void {
+    this.line = speak(text, typeof who === 'string' ? VOICES[who] : who, rnd, 1.1 + text.length * 0.052);
     this.i = 0;
     this.t = -LATE;
+    this.manner.start(text, this.line, rnd, lively);
   }
   stop(): void {
     this.line.length = 0;
+    this.manner.stop();
   }
   get on(): boolean {
     return this.i < this.line.length;
@@ -73,5 +81,6 @@ export class Talk {
     this.round = damp(this.round, round, 20, dt);
     this.wide = damp(this.wide, wide, 20, dt);
     this.stress = damp(this.stress, stress, 14, dt);
+    this.manner.step(dt, this.stress);
   }
 }

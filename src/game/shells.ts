@@ -12,6 +12,7 @@ export const ASKS: Readonly<Record<string, Asks>> = {
   pocfada: { at: [25, 64, 100], to: ['Get home over the moor', "Get within three pucks of Packie's best", "Beat Packie's best"] },
   bowls: { at: [25, 64, 100], to: ['Get to the end of the road', 'Get within three throws of the postman', 'Beat the postman'] },
   alley: { at: [20, 64, 84], to: ['Get a third of the points', 'Win the game', 'Win it by a distance'] },
+  bike: { at: [35, 68, 92], to: ['Get to the bottom with some of the letters', 'Get down with most of the letters, in fair time', 'Every letter, or near it, and as quick as Colm'] },
   trial: { at: [30, 60, 85], to: ['Get them round a gate or two', 'Get 60 out of 100', 'Get 85 out of 100'] },
   bodhran: { at: [45, 70, 90], to: ['Stay with the tune, 45% on the beat', '70% on the beat', '90% on the beat'] },
   dance: { at: [45, 72, 90], to: ['45% in time', '72% in time', '90% in time'] },

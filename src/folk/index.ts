@@ -245,7 +245,14 @@ export class Folk {
       },
     }));
     // The last word is hers, once they have gone back to what they were at.
-    hers.forEach((l, i) => lines.push(i ? l : { ...l, shown: () => deps.life.people!.talk(null) }));
+    hers.forEach((l, i) =>
+      lines.push({
+        ...l,
+        shown: () => {
+          if (!i) deps.life.people!.talk(null);
+          deps.life.say?.(l.text);
+        },
+      }));
     if (after) lines[theirs.length - 1].gone = after;
     deps.say(lines);
   }

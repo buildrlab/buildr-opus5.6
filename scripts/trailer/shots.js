@@ -64,6 +64,24 @@
     for (let i = 0; i < 30 * 12; i++) { k.input.script = { x: 0, y: 0, run: false, jumpHeld: false, shield: false }; k.step(1 / 30); }
     return k.game.pastimes.find((p) => p.id === id)?.sport;
   };
+  /** Lets the page catch its breath, which the crossing to the mainland needs. */
+  const breathe = () => new Promise((done) => setTimeout(done, 30));
+  const still = () => { k.input.script = { x: 0, y: 0, run: false, jumpHeld: false, shield: false }; };
+  /** Over to the mainland and down at one of its places, with her standing there. */
+  const abroad = async (id) => {
+    k.game.visitDoor(id);
+    still();
+    for (let i = 0; i < 60 || !k.game.task; i++) { for (let j = 0; j < 10; j++) k.step(1 / 30); await breathe(); }
+    k.game.task = null;
+    step(2, false);
+    return k.world.mainland.sites;
+  };
+  /** A day of the week, at one of its steps: start the shot with `week` set to match. */
+  const day = async () => {
+    document.querySelector('[data-a=week]').click();
+    still();
+    for (let i = 0; i < 40; i++) { for (let j = 0; j < 10; j++) k.step(1 / 30); await breathe(); }
+  };
   const finale = () => {
     begin();
     const g = k.game;
@@ -385,15 +403,114 @@
           return 48;
         };
       } },
+    // ---- Donegal, for the third.
+    cliffs: { seed: 'gannet-5', lit: 0, seconds: 4.5, bot: false,
+      async setup() {
+        const { bunglass, summit } = await abroad('cliffs');
+        const p = S.player.position.clone(), yaw = Math.atan2(summit.position.x - p.x, summit.position.z - p.z), sin = Math.sin(yaw), cos = Math.cos(yaw);
+        S.player.yaw = bunglass.yaw;
+        return (t, position, target) => {
+          // Up from the heather behind them, until the whole wall of it is there.
+          const up = ease(Math.min(1, t / 4.4));
+          position.set(p.x - sin * mix(5.5, 10, up) + cos * 0.8, p.y + mix(1.1, 7.5, up), p.z - cos * mix(5.5, 10, up) - sin * 0.8);
+          target.set(p.x + sin * 60, p.y + mix(10, 5, up), p.z + cos * 60);
+          return 56;
+        };
+      } },
+    summit: { seed: 'gannet-5', lit: 0, seconds: 4.2, bot: false,
+      async setup() {
+        const { summit } = await abroad('cliffs');
+        const { x, z } = summit.position, out = Math.atan2(-60 - x, -1650 - z);
+        place(x, z, out);
+        step(2, false);
+        const p = S.player.position.clone(), sin = Math.sin(out), cos = Math.cos(out);
+        return (t, position, target) => {
+          const side = mix(-2.6, -1.1, ease(t / 4.2));
+          position.set(p.x - sin * 5.2 + cos * side, p.y + 2.5, p.z - cos * 5.2 - sin * side);
+          target.set(p.x + sin * 40, p.y - 3.4, p.z + cos * 40);
+          return 40;
+        };
+      } },
+    window: { seed: 'gannet-5', lit: 0, seconds: 4, bot: false, week: [0, 12],
+      async setup() {
+        await day();
+        const at = k.game.task.at();
+        k.game.stage.place(new Vector3(at.x + 1, ground(at.x + 1, at.z), at.z), 0);
+        step(1, false);
+        k.input.press('use');
+        const lamp = k.game.offing.window.material;
+        for (let i = 0; i < 30 * 60 && lamp.opacity < 0.01; i++) k.step(1 / 30);
+        document.querySelector('.say')?.remove();
+        // It is lit when the music says so.
+        const from = S.time;
+        Object.defineProperty(lamp, 'opacity', { get: () => Math.min(1, Math.max(0, (S.time - from - 1.43) * 4)), set() {} });
+      } },
+    maghera: { seed: 'gannet-5', lit: 0, seconds: 3, bot: false, hands: true,
+      async setup() {
+        await abroad('maghera');
+        // In by the mouth of it, or she would be set down on the hill above.
+        for (const x of [-212, -232, -246, -258]) {
+          k.game.stage.place(new Vector3(x, ground(x, -549), -549), 1.6);
+          step(0.5, false);
+        }
+        k.life.placeDog(new Vector3(-255, ground(-255, -550.5), -550.5), 1.6);
+        const walk = () => { k.rig.yaw = 1.5; k.input.script = { x: 0, y: 1, run: false, jumpHeld: false, shield: false }; };
+        for (let i = 0; i < 40; i++) { walk(); k.step(1 / 30); }
+        const at = S.player.position.clone();
+        return (t, position, target) => {
+          walk();
+          at.lerp(S.player.position, 0.2);
+          position.set(at.x - 5.2, at.y + 1.3, at.z - 0.9);
+          target.set(at.x + 12, at.y + 1.9, at.z + 0.6);
+          return 58;
+        };
+      } },
+    bike: { seed: 'gannet-5', lit: 0, seconds: 3.7, bot: false, hands: true,
+      async setup() {
+        k.game.visitDoor('bike');
+        still();
+        for (let i = 0; i < 80 || !k.game.sport; i++) { for (let j = 0; j < 5; j++) k.step(1 / 30); await breathe(); }
+        const { ride: r } = k.game.sport, { road } = r, ahead = { x: 0, y: 0, z: 0, yaw: 0 };
+        const turn = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+        const ride = () => {
+          road.at(r.s + 8 + r.speed * 0.9, -1.05, ahead);
+          const off = turn(Math.atan2(ahead.x - r.x, ahead.z - r.z) - r.yaw);
+          road.at(r.s + 14 + r.speed * 1.6, 0, ahead);
+          k.input.script = { x: Math.max(-1, Math.min(1, -off * 3)), y: 0, run: false, jumpHeld: false, shield: false, useHeld: Math.abs(turn(ahead.yaw - r.yaw)) > 0.55 && r.speed > 5.5 };
+        };
+        for (let i = 0; i < 30 * 200 && r.s < 905; i++) { ride(); k.step(1 / 30); }
+        const at = new Vector3(r.x, 0, r.z);
+        return (t, position, target) => {
+          ride();
+          at.x += (r.x - at.x) * 0.4;
+          at.z += (r.z - at.z) * 0.4;
+          // Beside her and close to the road, dropping back until the houses and the sea are ahead.
+          const a = r.yaw + mix(1.9, 2.75, ease(Math.min(1, t / 3.4)));
+          position.set(at.x + Math.sin(a) * 5, 0, at.z + Math.cos(a) * 5);
+          position.y = Math.max(ground(at.x, at.z) + 1.1, ground(position.x, position.z) + 0.6);
+          target.set(at.x + Math.sin(r.yaw) * 3, ground(at.x, at.z) + 1.35, at.z + Math.cos(r.yaw) * 3);
+          return 54;
+        };
+      } },
+    talk: { seed: 'gannet-5', lit: 0, seconds: 2.4, bot: false, week: [1, 1],
+      async setup() {
+        await day();
+        const { position: p, yaw } = k.life.people.list.find((o) => o.id === 'nora');
+        k.game.stage.place(new Vector3(p.x + Math.sin(yaw) * 1.7, p.y, p.z + Math.cos(yaw) * 1.7), yaw + Math.PI);
+        step(1, false);
+        k.input.press('use');
+        // The game's own camera for two people talking, with her on Nóra's first words.
+        step(5.5, false);
+      } },
   };
 
   /** Gets one shot ready. Afterwards each __frame(i) moves the game on by one frame and draws it. */
-  window.__roll = (name, fps = 24) => {
+  window.__roll = async (name, fps = 24) => {
     const shot = window.__shots[name];
     // The run-up takes thousands of steps. Nothing is drawn meanwhile, which matters without a graphics card.
     const { render } = k.renderer;
     k.renderer.render = () => {};
-    const camera = shot.setup();
+    const camera = await shot.setup();
     k.renderer.render = render;
     // A jump in the weather makes the sky repaint its clouds in one go.
     for (const jump of [0.3, -0.3]) {

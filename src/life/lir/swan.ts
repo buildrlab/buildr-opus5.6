@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Rig, clamp, lerp, smooth, wrapAngle, type BoneDef } from '../rig';
 import { mirror, sculpt, smoothWeights, toGeometry, type Prim, type V3 } from '../sculpt';
+import { thinned } from '../thin';
 import { MOONLIT, moonlit, steady } from '../steady';
 
 type Quality = 'low' | 'medium' | 'high';
@@ -357,7 +358,7 @@ function plumage(u: SwanUniforms): THREE.MeshStandardMaterial {
 function mirrored(u: SwanUniforms, level: { value: number }): THREE.MeshStandardMaterial {
   const m = plumage(u);
   const plain = m.onBeforeCompile;
-  Object.assign(m, { transparent: true, opacity: 0.42, depthWrite: false });
+  Object.assign(m, { transparent: true, opacity: 0.42, depthWrite: false, forceSinglePass: true });
   m.customProgramCacheKey = () => 'swan-mirrored';
   m.onBeforeCompile = (s, r) => {
     plain.call(m, s, r);
@@ -443,6 +444,8 @@ export class Swan {
     m.matrix.makeScale(1, -1, 1).setPosition(0, 2 * level, 0);
     m.frustumCulled = false;
     m.renderOrder = 11;
+    // From the shore they are a few points long.
+    for (const o of [this.mesh, m]) thinned(o, { at: this.rig.bones[0] });
   }
 
   /** Ease the neck towards a pose, looking `yaw` to the side with the upper half of it. */

@@ -1,12 +1,14 @@
 /** The keeper's body: planted feet, carried hips, cloth and a swinging lantern. */
 import * as THREE from 'three';
-import type { Afloat, Ctx, GameState, PlayerGesture } from '../../core/types';
+import type { Afloat, Cycling, Ctx, GameState, PlayerGesture } from '../../core/types';
 import { seaAt } from '../../core/swell';
 import { waterAt } from '../../core/water';
 import { BEND, SOAK } from './fabric';
 import { DrumPlay, STOOL, type DrumKit } from './drumming';
 import { Gaze } from './eyes';
 import { Idling } from './idling';
+import type { Sign } from '../people/manner';
+import { Talk } from '../people/talk';
 import { grip } from './figure';
 import { Spring, aim, clamp, damp, lerp, reach, smooth, swingTo, wrapAngle } from '../rig';
 import type { Quad } from '../wild/quad';
@@ -73,6 +75,8 @@ const REST = {
   sit: 0,
   /** At the oars. */
   row: 0,
+  /** On the bicycle. */
+  cycle: 0,
   /** Swaying to the music, side to side. */
   swing: 0,
 };
@@ -160,9 +164,29 @@ function handTurned(f: THREE.Vector3, p: THREE.Vector3): THREE.Quaternion {
   const z = p.clone().addScaledVector(y, -p.dot(y)).normalize().negate();
   return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z));
 }
+const turned = (a: number, b: number, c: number, x: number, y: number, z: number) =>
+  handTurned(new THREE.Vector3(a, b, c), new THREE.Vector3(x, y, z));
+/** Where her free hand goes for each thing she may mean, how it is turned, and how open it is. */
+const TELL: Record<Sign, readonly [x: number, y: number, z: number, turn: THREE.Quaternion, open: number]> = {
+  no: [0.1, 1.05, 0.33, turned(0.1, 0.05, 0.9, 0, -1, 0.15), 0.92],
+  you: [0.14, 1.07, 0.4, turned(-0.05, 0.2, 1, -0.7, 0.8, 0), 0.8],
+  me: [0.05, 1.2, 0.19, turned(-1, 0.3, 0.12, 0, 0, -1), 0.75],
+  there: [0.42, 1.13, 0.3, turned(0.75, 0.14, 0.65, -0.4, -0.35, 0.7), 0.75],
+  count: [0.18, 1.19, 0.27, turned(-0.15, 1, 0.12, -0.75, 0, -0.65), 1],
+  wide: [0.27, 1.1, 0.27, turned(0.35, 0.2, 1, -0.75, 0.7, 0.1), 0.85],
+  small: [0.12, 1.15, 0.31, turned(-0.45, 0.55, 0.75, -0.8, 0.1, -0.35), 0.2],
+  ask: [0.23, 1.04, 0.31, turned(0.3, 0.2, 1, -0.7, 0.9, 0.1), 0.85],
+  grave: [0.03, 0.98, 0.21, turned(-0.85, -0.25, 0.3, 0, -0.2, -0.9), 0.5],
+  'so-so': [0.2, 1.06, 0.33, turned(0.1, 0.08, 1, 0, -1, 0), 0.8],
+  yes: [0.19, 1.0, 0.29, turned(-0.2, 0.1, 1, -1, 0.4, 0), 0.55],
+  beat: [0.19, 1.0, 0.29, turned(-0.2, 0.1, 1, -1, 0.4, 0), 0.55],
+};
 /** Flat over the brow, and two fingers up to the lips. */
 const SHADE = handTurned(new THREE.Vector3(-1, 0.12, 0.12), new THREE.Vector3(0, -1, -0.25));
 const FIFE = handTurned(new THREE.Vector3(-0.28, 0.9, -0.3), new THREE.Vector3(0, 0, -1));
+/** Over the grips of the bicycle. */
+const BAR_L = handTurned(new THREE.Vector3(0.45, -0.4, 0.8), new THREE.Vector3(-0.25, -0.9, -0.3));
+const BAR_R = handTurned(new THREE.Vector3(-0.45, -0.4, 0.8), new THREE.Vector3(0.25, -0.9, -0.3));
 const RAD = Math.PI / 180;
 
 export class KeeperMotion {
@@ -363,6 +387,8 @@ export class KeeperMotion {
   /** Whoever is talking to her has all her attention. */
   readonly voice = new THREE.Vector3();
   listening = false;
+  /** Her own words, when it is her turn. */
+  readonly talk = new Talk();
   private heard = 0;
   private glanceT = 1;
   private glance: 'ahead' | 'dog' | 'beast' = 'ahead';
@@ -376,6 +402,7 @@ export class KeeperMotion {
   private snapW = 0;
   /** The boat under her, if there is one. */
   private boat: Afloat | null = null;
+  private bike: Cycling | null = null;
   private rowPitch = 0;
   /** Looking over the rail at a lobster pot: which side of her it is on, and seconds left. */
   private catchSide = 0;
@@ -458,20 +485,25 @@ export class KeeperMotion {
             ? 0.35 + 0.45 * smooth(-0.2, 0.5, Math.sin(this.time * 0.8))
             : 0.75
           : 0;
-    this.heard = damp(this.heard, hears ? 1 : 0, 4, dt);
+    const { talk } = this;
+    if (!hears) talk.stop();
+    talk.step(dt);
+    const M1 = talk.manner;
+    this.heard = damp(this.heard, hears && !talk.on ? 1 : 0, 4, dt);
     this.joy = damp(this.joy, glad, 4, dt);
     const blow = this.atFace === FIFE ? this.faceW : 0;
-    M.lips.morphTargetInfluences![0] = (0.3 + 0.7 * this.joy) * (1 - blow);
+    M.lips.morphTargetInfluences![0] = clamp((0.3 + 0.7 * this.joy) * (1 - 0.5 * talk.open) + 0.3 * talk.wide + 0.4 * M1.warm) * (1 - blow);
     // A word or two of her own, unheard: yes, and is that so.
     M.lips.morphTargetInfluences![1] =
+      talk.open * (1 - talk.round) +
       0.3 * this.heard * smooth(0.9, 1, Math.sin(this.time * 1.1)) * Math.abs(Math.sin(this.time * 9)) * (1 - blow);
-    M.lips.morphTargetInfluences![2] = blow;
-    const up = clamp(0.45 * this.joy + 0.5 * this.heard * smooth(0.3, 0.9, Math.sin(this.time * 0.53 + 1)) + 0.5 * this.halt);
+    M.lips.morphTargetInfluences![2] = Math.max(blow, talk.open * talk.round);
+    const up = clamp(0.1 * this.joy + 0.3 * this.heard * smooth(0.5, 1, Math.sin(this.time * 0.53 + 1)) + 0.4 * this.halt + M1.brow);
     // Drawn together against a gale, or when she is blown.
-    const knit = clamp((st.storm * (1 - st.shelter) - 0.4) * 1.4 + (this.puffed - 0.5) * 0.7) * (1 - this.joy);
+    const knit = clamp((st.storm * (1 - st.shelter) - 0.4) * 1.4 + (this.puffed - 0.5) * 0.7) * (1 - this.joy) + M1.frown;
     const brows = M.brows.morphTargetInfluences!;
     brows[0] = up;
-    brows[1] = knit;
+    brows[1] = Math.min(1, knit);
     this.gaze.update(dt, this.time, ey, ex, this.joy, posing ? 0.75 : 0);
   }
 
@@ -483,8 +515,9 @@ export class KeeperMotion {
     this.lastPos.copy(P.position);
     const boat = P.boat ?? null;
     this.boat = boat;
-    const yaw = boat ? boat.yaw + Math.PI : P.yaw;
-    const foot = P.mode === 'walk' && !this.pony && !boat && !P.play && !P.drum && !P.riding;
+    const bike = (this.bike = P.bike ?? null);
+    const yaw = boat ? boat.yaw + Math.PI : bike ? bike.yaw : P.yaw;
+    const foot = P.mode === 'walk' && !this.pony && !boat && !bike && !P.play && !P.drum && !P.riding;
     this.heft = jump ? 0 : foot ? Math.min(1, this.heft + dt * 5) : Math.max(0, this.heft - dt * 9);
     const before = this.yaw;
     if (jump || !foot) {
@@ -536,7 +569,7 @@ export class KeeperMotion {
 
     const glide = P.mode === 'glide' && !boat;
     const swim = P.mode === 'swim' && !boat;
-    const air = !P.grounded && !glide && !swim && !this.pony && !boat;
+    const air = !P.grounded && !glide && !swim && !this.pony && !boat && !bike;
     if (air) {
       this.fallV = Math.min(this.fallV, P.velocity.y);
       this.wasAir = true;
@@ -591,7 +624,7 @@ export class KeeperMotion {
         this.now[k] = this.want[k];
       }
     const N = this.now;
-    const base = boat ? boat.position : P.drum ? A0.copy(P.drum.seat).setY(P.drum.seat.y - STOOL) : A0.copy(P.position);
+    const base = boat ? boat.position : bike ? bike.position : P.drum ? A0.copy(P.drum.seat).setY(P.drum.seat.y - STOOL) : A0.copy(P.position);
     this.floorY = P.position.y;
     if (h > 0) {
       base.x = lerp(base.x, this.bodyAt.x, h);
@@ -601,8 +634,8 @@ export class KeeperMotion {
     }
     if (jump) this.gy.set(base.y);
     // Follow the ground exactly in height, but round off steps.
-    const y = air || glide || swim || boat ? (this.gy.set(base.y), base.y) : this.gy.step(base.y, dt);
-    const on = this.pony !== null || boat !== null;
+    const y = air || glide || swim || boat || bike ? (this.gy.set(base.y), base.y) : this.gy.step(base.y, dt);
+    const on = this.pony !== null || boat !== null || bike !== null;
     if (on !== this.wasOn) {
       this.wasOn = on;
       this.climb = 0;
@@ -615,6 +648,7 @@ export class KeeperMotion {
     M.root.position.y += Math.sin(Math.PI * this.climb) * (on ? 0.16 : 0.1);
     // Diving in goal the whole of her goes over, from the boots.
     M.root.rotation.set(0, this.yaw, P.play?.lean ?? 0, 'YXZ');
+    if (bike) M.root.quaternion.copy(bike.quaternion);
     if (boat) M.root.quaternion.copy(boat.quaternion).multiply(q1.setFromAxisAngle(Y, Math.PI));
     M.root.updateMatrixWorld();
     if (jump) {
@@ -663,6 +697,17 @@ export class KeeperMotion {
       }
       // Eyes on the horizon, dipping a little with the back, and a nod as the hands go away.
       W.headPitch = this.rowPitch * 0.2 + 0.1 * smooth(0.45, 0.6, Q.phase) * (1 - smooth(0.7, 0.95, Q.phase)) * clamp(Q.effort * 2);
+      return;
+    }
+    if (P.bike) {
+      const Q = P.bike;
+      W.cycle = W.hook = 1;
+      W.lw = W.rw = 1;
+      W.curve = 0.13 + 0.05 * Q.effort + 0.1 * Q.jolt;
+      // Eyes on the road ahead, into the bend, and level whatever the bicycle is doing.
+      W.headPitch = -0.1 - 0.12 * Q.effort - 0.2 * Q.jolt;
+      W.headYaw = Q.look;
+      W.twist = Q.look * 0.25;
       return;
     }
     if (P.drum) {
@@ -892,11 +937,29 @@ export class KeeperMotion {
       W.rz = lerp(W.rz, 0.12, this.arm);
     }
     this.idling.apply(W);
+    this.tell(W);
     // In the week nobody carries a lantern in daylight. It stays at the house, and the arm is her own.
     if (this.bare > 0.001 && W.hook === 0) {
       W.hook = this.bare;
       W.rw *= 1 - this.bare;
     }
+  }
+
+  private told = new THREE.Quaternion();
+  /** Her free hand and her back, while she speaks. */
+  private tell(W: Pose) {
+    const { manner, stress } = this.talk;
+    W.lean += 0.5 * manner.lean;
+    W.curve += 0.5 * manner.lean + 0.03 * stress;
+    const { sign, since } = manner;
+    if (!sign || this.speed > 0.3) return;
+    const drop = 0.03 * smooth(0, 0.12, since) * smooth(0.5, 0.15, since) + 0.016 * stress;
+    const [x, y, z, turn] = TELL[sign];
+    this.told.copy(turn);
+    W.lw = 1;
+    W.lx = x + (sign === 'no' || sign === 'wide' ? 0.13 * smooth(-0.1, 0.3, since) : 0);
+    W.ly = y - drop;
+    W.lz = z;
   }
 
   // ---- feet --------------------------------------------------------------------
@@ -1126,7 +1189,7 @@ export class KeeperMotion {
       squash * 0.16 +
       sinkTo -
       N.air * 0.02 -
-      brace * (1 - N.astride - N.sit - N.row);
+      brace * (1 - N.astride - N.sit - N.row - N.cycle);
     hips.x += sway;
     // Standing, the weight is on one leg at a time, and now and then it changes over.
     this.restT -= dt;
@@ -1141,7 +1204,7 @@ export class KeeperMotion {
       this.stance[i * 2 + 1] = (u - 0.35) * 0.24;
     }
     this.rest1 = damp(this.rest1, this.restTo * (1 - m) * (this.ball.on || N.kneel > 0.05 ? 0 : 1), 2.2, dt);
-    const idle = this.rest1 * (1 - clamp(N.fly + N.swim + N.astride + N.sit + N.row + N.air));
+    const idle = this.rest1 * (1 - clamp(N.fly + N.swim + N.astride + N.sit + N.row + N.cycle + N.air));
     hips.x += idle * 0.045;
     hips.y -= Math.abs(idle) * 0.012;
     hips.z += N.hipZ - lean * 0.12 - N.kneel * 0.06;
@@ -1205,6 +1268,21 @@ export class KeeperMotion {
       roll = lerp(roll, -this.catchSide * 0.26 * this.catchW, N.row);
       hipYaw *= 1 - N.row;
     }
+    if (N.cycle > 0.001 && this.bike) {
+      const Q = this.bike;
+      const turn = Math.atan2(Q.pedalL.y - Q.pedalR.y, Q.pedalL.z - Q.pedalR.z);
+      // Off the saddle a little over the bumps and to brake, and down on one foot when it stops.
+      hips.lerp(
+        v2
+          .copy(Q.seat)
+          .add(v5.set(0.05 * Q.foot + 0.008 * Q.effort * Math.sin(turn), 0.118 + 0.05 * Q.jolt - 0.03 * Q.foot, 0.015 - 0.035 * Q.brake + 0.03 * Q.jolt)),
+        N.cycle,
+      );
+      pitch = lerp(pitch, 0.2 + 0.1 * Q.effort - 0.05 * Q.brake + 0.08 * Q.jolt, N.cycle);
+      // She stays a little more upright than it does.
+      roll = lerp(roll, Q.lean * 0.22 + 0.03 * Q.effort * Math.sin(turn), N.cycle);
+      hipYaw *= 1 - N.cycle;
+    }
     const O = this.ball.on ? this.ball.pose : null;
     if (O) {
       hips.x += O[AT.hx];
@@ -1257,11 +1335,12 @@ export class KeeperMotion {
         this.lookX * lw * 0.8 +
         run * 0.03 +
         this.heard * 0.09 * smooth(0.82, 1, Math.sin(this.time * 1.45)) +
+        this.talk.manner.nod +
         N.swim * -0.1 -
         N.fly * 0.06,
       dt,
     );
-    q1.setFromEuler(e1.set(hp + 0.02, hy, bank * 0.4, 'YXZ'));
+    q1.setFromEuler(e1.set(hp + 0.02, hy + this.talk.manner.shake, bank * 0.4 + this.talk.manner.tip, 'YXZ'));
     qNeck.copy(qChest).slerp(q1, 0.5);
     B.neck.quaternion.copy(q3.copy(qChest).invert()).multiply(qNeck);
     qHead.copy(q1);
@@ -1270,7 +1349,7 @@ export class KeeperMotion {
 
     // Legs. The hips come down as far as it takes for both feet on the ground to stay where they are.
     let need = 0;
-    if (!O && N.air + N.fly + N.swim + N.astride + N.sit + N.row < 0.01)
+    if (!O && N.air + N.fly + N.swim + N.astride + N.sit + N.row + N.cycle < 0.01)
       for (const f of this.feet) {
         if (f.t >= 0) continue;
         const S = v2
@@ -1335,8 +1414,24 @@ export class KeeperMotion {
         T.lerp(v4.set(-Q.feet.x + 0.1 * f.side, Q.feet.y, -Q.feet.z), N.row);
         tip = lerp(tip, -0.42, N.row);
       }
+      if (N.cycle > 0.01 && this.bike) {
+        const Q = this.bike;
+        const pedal = f.side > 0 ? Q.pedalL : Q.pedalR;
+        const high = clamp((pedal.y - 0.125) / 0.33);
+        // The ball of the foot on the pedal, heel down at the top and up a little at the bottom.
+        T.lerp(v4.set(pedal.x - 0.008 * f.side, pedal.y + 0.012, pedal.z - 0.075), N.cycle);
+        tip = lerp(tip, lerp(0.24, 0.02, high), N.cycle);
+        if (f.side > 0 && Q.foot > 0.001) {
+          v4.set(0.27, 0, 0.02);
+          this.toWorld(v4, v6);
+          v4.y = this.ground(v6.x, v6.z) - M.root.position.y + 0.27 * Math.sin(Q.lean);
+          T.lerp(v4, Q.foot * N.cycle);
+          T.y += 0.1 * Math.sin(Math.PI * Q.foot);
+          tip = lerp(tip, 0.1, Q.foot);
+        }
+      }
       // The foot pivots on its toes when the heel lifts and on its heel when it lands.
-      const free = N.air + N.fly + N.swim + N.astride + N.sit + N.row > 0.01;
+      const free = N.air + N.fly + N.swim + N.astride + N.sit + N.row + N.cycle > 0.01;
       const slope = f.t < 0 && !free ? this.slopeAlong(f.at) : 0;
       const turn = free ? 0 : wrapAngle(f.face - this.yaw);
       const A = this.sole(f, T, tip, slope, f.striding ? 0 : turn, v4);
@@ -1502,6 +1597,12 @@ export class KeeperMotion {
         if (S === this.catchSide) v6.lerp(v1.set(0.6 * S, 0.5, 0.3), smooth(0, 1, this.catchW));
         H.lerp(v6.sub(v5), N.row);
       }
+      if (N.cycle > 0.01 && this.bike) {
+        const q4 = S > 0 ? BAR_L : BAR_R;
+        v5.set(0, -0.055, 0.03).applyQuaternion(q4);
+        v6.copy(S > 0 ? this.bike.handL : this.bike.handR).sub(v5);
+        H.lerp(v6, N.cycle);
+      }
       const D = this.drumming;
       if (D.w > 0.01) {
         grip(S, S > 0 ? D.L : D.R, v5, qGrip);
@@ -1535,6 +1636,9 @@ export class KeeperMotion {
       if (S > 0) q1.slerp(this.atFace, this.faceW);
       if (S > 0 && this.gesture === 'pet') q1.setFromEuler(e1.set(-1.35, -0.2, 0));
       if (N.row > 0.01 && this.boat) q1.slerp(q4.setFromEuler(e1.set(-1.2, 0, 0)).multiply(qHold.setFromAxisAngle(Y, -S * 1.45)), N.row);
+      if (N.cycle > 0.01 && this.bike) {
+        q1.slerp(S > 0 ? BAR_L : BAR_R, N.cycle);
+      }
       if (D.w > 0.01) q1.slerp(qGrip, D.w);
       B['hand' + n].quaternion.copy(q3.copy(q2).invert()).multiply(q1);
     }
@@ -1548,7 +1652,7 @@ export class KeeperMotion {
 
   /** Fingers: easy when a hand hangs, loosely shut on the run, out flat to stroke a dog or shade her eyes. */
   private hands(dt: number, st: GameState, N: Pose, run: number) {
-    const free = 1 - clamp(N.hook + N.astride + N.row + N.fly + this.drumming.w);
+    const free = 1 - clamp(N.hook + N.astride + N.row + N.cycle + N.fly + this.drumming.w);
     const flat =
       this.gesture === 'pet' ||
       this.gesture === 'lookout' ||
@@ -1559,16 +1663,20 @@ export class KeeperMotion {
     const whistle = this.gesture === 'whistle';
     if (whistle) this.atFace = FIFE;
     else if (this.gesture === 'lookout' || this.gusty > 0 || this.idling.kind === 'brow') this.atFace = SHADE;
+    const { sign, many } = this.talk.manner;
+    const tells = !!sign && !whistle && this.speed < 0.3;
+    if (tells) this.atFace = this.told;
     this.faceW = damp(
       this.faceW,
-      whistle || this.gesture === 'lookout' ? 1 : this.idling.kind === 'brow' ? this.idling.w : this.gusty,
+      tells || whistle || this.gesture === 'lookout' ? 1 : this.idling.kind === 'brow' ? this.idling.w : this.gusty,
       12,
       dt,
     );
     const [L, R] = this.model.fingers;
     for (let i = 0; i < 4; i++) {
       const easy = lerp(0.62 - 0.1 * i, 0.16, run) + 0.05 * Math.sin(this.time * 0.8 + i) + 0.4 * this.halt;
-      const to = whistle ? (i < 2 ? 0.8 : 0) : flat ? 0.95 - 0.06 * i : shut ? 0 : easy * free;
+      const said = tells ? (sign === 'count' ? (i < many ? 1 : 0) : TELL[sign][4] - 0.08 * i) : -1;
+      const to = said >= 0 ? said : whistle ? (i < 2 ? 0.8 : 0) : flat ? 0.95 - 0.06 * i : shut ? 0 : easy * free;
       L[i] = damp(L[i], clamp(to), 9, dt);
       // The other has the lantern.
       R[i] = damp(R[i], N.swim > 0.5 ? 0.9 : easy * this.bare, 9, dt);

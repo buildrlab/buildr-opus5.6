@@ -153,13 +153,18 @@ export interface Thinning {
 /** The cut that casts the shadow is the first to stray this far: less than a point of the shadow's own picture, so nothing shades itself. */
 const SHADE = 0.004;
 
+/** Shapes that several meshes share are cut once. */
+const cut = new WeakMap<THREE.BufferGeometry, Promise<Cut[] | null>>();
+
 /**
  * One body with a skeleton, or one part of it: cut to suit its distance each time it is drawn, with a
  * plain cut for its shadow. The first few frames may come before the cuts are ready.
  */
 export function thinned(mesh: THREE.Mesh, { at = mesh, stray = STRAY, locks, scale = 1, full = false, caster }: Thinning = {}): void {
   const geo = mesh.geometry;
-  void thin(geo, locks, stray).then((cuts) => {
+  let ready = cut.get(geo);
+  if (!ready) cut.set(geo, (ready = thin(geo, locks, stray)));
+  void ready.then((cuts) => {
     if (!cuts) return;
     const k = stray.findIndex((s) => s >= SHADE) + 1;
     const plain = cuts[k || cuts.length - 1];

@@ -89,19 +89,23 @@ export class Sights {
     this.kind = 'dog';
     this.stood(d.x, d.y, d.z, 1);
     const W = this.wild;
-    for (const h of [W.sheep, W.hares, W.seals, W.crabs, W.dolphins, W.whales, W.bow, W.peepers, W.shark, W.otters]) {
+    const { abroad } = W;
+    for (const h of abroad
+      ? [abroad.sheep, abroad.seals]
+      : [W.sheep, W.hares, W.seals, W.crabs, W.dolphins, W.whales, W.bow, W.peepers, W.shark, W.otters]) {
       if (h.presence <= 0.001) continue;
       this.kind = h.kind as SightKind;
       h.each(this.stood);
     }
     for (const g of this.roam.bands) {
+      if (!g.out) continue;
       for (const b of g.list) {
         if (b.do === 'ridden') continue;
         this.kind = g.kind as SightKind;
         this.stood(b.q.at.x, b.q.at.y, b.q.at.z, b.q.size);
       }
     }
-    for (const f of W.flocks) {
+    for (const f of (abroad ?? W).flocks) {
       if ((f.sp !== 'gull' && f.sp !== 'gannet' && f.sp !== 'puffin' && f.sp !== 'swallow') || f.presence <= 0.01) continue;
       for (const b of f.birds) {
         if (b.here < 0.3 || b.p.y < tide - 0.3) continue;
@@ -111,6 +115,7 @@ export class Sights {
         this.see(f.sp, b.p.x, b.p.y + (loaf ? long * 0.4 : 0), b.p.z, (loaf ? long : wide) * b.size * 1.12);
       }
     }
+    if (abroad) return;
     this.swans()?.sights(this.swan);
     for (const e of W.eagles.pair) this.see('eagle', e.p.x, e.p.y, e.p.z, 2.6);
     const o = W.owl;

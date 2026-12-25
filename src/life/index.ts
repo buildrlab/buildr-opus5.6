@@ -15,6 +15,7 @@ import { Reins } from './player/reins';
 import { FolkShop } from './player/folk';
 import { Wrens } from './wren';
 import { People } from './people';
+import { HERSELF } from './people/talk';
 import { Swans, lough } from './lir';
 import { Flock } from './wild/herds';
 import { Puca } from './wild/puca';
@@ -43,7 +44,9 @@ export interface LifeInternals {
   toy: Toy;
 }
 
-export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca; toy: Toy; crews: People['crews']; wrens: Wrens } {
+export function create(
+  ctx: Ctx,
+): Life & { internals: LifeInternals; puca: Puca; toy: Toy; crews: People['crews']; say(text: string): void; wrens: Wrens } {
   const world = ctx.world!;
   const rein0 = new THREE.Vector3();
   const rein1 = new THREE.Vector3();
@@ -142,7 +145,23 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
   let aloft = 0;
   const offSplash = ctx.events.on('player:splash', (e) => splash(e.position, 18, 2.6, tide));
 
-  const offTravel = ctx.events.on('world:travel', ({ to }) => people.travel(to === 'mainland'));
+  const offTravel = ctx.events.on('world:travel', ({ to }) => {
+    const away = to === 'mainland';
+    nav.travel();
+    // His way was worked out over the other ground.
+    mind.travel();
+    people.travel(away);
+    wild.travel(away);
+    const { glenFoot, glenTop } = world.mainland?.sites ?? {};
+    const by = (c: THREE.Vector3 | undefined, kind: 'donkey' | 'goat') => {
+      if (!c) return undefined;
+      const steep = kind === 'goat' ? 0.7 : 0.4;
+      return roam.spot(c, 9, 22, steep, ctx.rng('abroad-' + kind)) ?? c;
+    };
+    roam.travel(away ? { donkey: by(glenFoot?.position, 'donkey'), goat: by(glenTop?.position, 'goat') } : null);
+    for (const o of [racers.object, puca.object, swans?.object]) if (o) o.visible = !away;
+    refreshNear(dog.position);
+  });
 
   const offPot = ctx.events.on('boat:pot', (e) => {
     keeper.hauled(e.position);
@@ -225,7 +244,7 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
     }
     for (const p of people.list)
       if (p.body && p.here) for (const side of ['ankleL', 'ankleR']) tread(p.body.folk.rig.get(side), p.yaw, 0.2, 0.3, 0.05);
-    for (const h of [wild.otters, wild.hares, wild.sheep, wild.seals, wild.crabs]) {
+    for (const h of wild.abroad ? [wild.abroad.sheep, wild.abroad.seals] : [wild.otters, wild.hares, wild.sheep, wild.seals, wild.crabs]) {
       if (h.presence <= 0.001) continue;
       print = PRINTS[h.kind];
       h.each(pressed);
@@ -253,6 +272,8 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
   object.add(session.object);
 
   const sights = new Sights(ctx.camera, world, wild, roam, dog, () => swans);
+  const tongue = ctx.rng('her-talk');
+  if (people) people.hers = keeper.talk;
   return {
     object,
     internals: { breath, dog, mind, keeper, wild, roam, session, racers, puca, people, toy },
@@ -265,7 +286,9 @@ export function create(ctx: Ctx): Life & { internals: LifeInternals; puca: Puca;
       riding = false;
       setDown(p, yaw);
     },
+    say: (text) => keeper.talk.start(HERSELF, text, tongue, 0.7),
     folk: (look, keep) => shop.make(look, keep),
+    change: (look, badge) => keeperModel.change(look, badge),
     session: (spot, on) => session.set(spot, on),
     racers,
     people,

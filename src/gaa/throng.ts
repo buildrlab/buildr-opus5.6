@@ -664,11 +664,11 @@ export class Throng {
     return this.crowd.count;
   }
 
-  /** How full it is, 0 to 1, from the front of the list. Their colours are whatever she has on now. */
+  /** How full it is, 0 to 1, from the front of the list. Their colours are whatever she has on now, or the parish's own green and gold. */
   fill(share: number): void {
     const mine = COUNTIES.find((c) => c.id === worn()) ?? PRIZES.find((c) => c.id === worn());
-    this.home.main.value.set(mine?.main ?? 0x1d4f9e);
-    this.home.trim.value.set(mine?.trim ?? 0xf1ecdc);
+    this.home.main.value.set(mine?.main ?? 0x1d6a37);
+    this.home.trim.value.set(mine?.trim ?? 0xe0ac1c);
     this.crowd.count = Math.round(this.crowd.instanceMatrix.count * share);
     this.shade.count = this.crowd.count;
     this.flags.count = Math.round(this.flags.instanceMatrix.count * share);

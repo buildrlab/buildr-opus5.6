@@ -24,7 +24,7 @@ function outcome(id: string, score: number, note: string): Outcome | undefined {
     case 'pocfada': return note.includes('the light went') ? 'lost' : note.includes('three pucks') ? 'done' : undefined;
     case 'fish': return score > 0 ? undefined : 'lost';
     case 'pitch': return score >= 60 ? 'won' : score > 0 ? 'done' : 'lost';
-    case 'bowls': case 'bodhran': case 'dance': return score >= 70 ? 'won' : 'done';
+    case 'bike': case 'bowls': case 'bodhran': case 'dance': return score >= 70 ? 'won' : 'done';
     // The Púca, the call-out and the wrenboys finish in their own way.
     default: return undefined;
   }

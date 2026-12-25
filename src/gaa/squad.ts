@@ -65,6 +65,8 @@ const LOOKS: [FolkLook, number][] = [
   [dress(BLACK, 1.0, 1.22, [0xe3bda6, 0x8c8379, 0x55708a, 0x6a645d, 0x97918a, 0xc7c2ba, 0.08]), 0],
 ];
 const GRAINNE = 2;
+/** Her own: only what is below the neck is used. */
+const HERS = dress(OURS, 1, 1, [0xecc9b4, 0x6b3417, 0x5b7a45, 0x54260f, 0x94501f, 0xc98040, 1], true);
 
 interface One {
   playing: Playing;
@@ -79,12 +81,13 @@ export class Squad {
   private time = 0;
 
   constructor(
-    life: Life,
+    private life: Life,
     private toWorld: (l: THREE.Vector3, out: THREE.Vector3) => THREE.Vector3,
     private heightAt: (x: number, z: number) => number,
     private turned: number,
   ) {
     const keep = <T extends { dispose(): void }>(t: T) => (this.trash.push(t), t);
+    life.change?.(HERS, shirt(11, '#123f22', 1, keep));
     LOOKS.forEach(([look, number], i) => {
       const lent = i === GRAINNE ? (life.people?.borrow?.('grainne') ?? null) : null;
       const folk = lent ? null : (life.folk?.(look, keep) ?? null);
@@ -126,6 +129,7 @@ export class Squad {
   }
 
   dispose(): void {
+    this.life.change?.(null);
     for (const o of this.list) {
       if (!o?.lent) continue;
       o.lent.rig.bones[0].parent!.rotation.z = 0;

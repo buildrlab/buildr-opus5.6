@@ -64,6 +64,7 @@ const BEAT: Record<Species, { arm: number; hand: number; deep: number; wrist: nu
   wader: { arm: 0.06, hand: -0.2, deep: 0.6, wrist: 0.45 },
   lark: { arm: 0.12, hand: -0.15, deep: 0.75, wrist: 0.4 },
   swallow: { arm: 0.06, hand: -0.16, deep: 0.75, wrist: 0.45 },
+  chough: { arm: 0.14, hand: -0.08, deep: 0.62, wrist: 0.4 },
   petrel: { arm: 0.16, hand: -0.24, deep: 0.65, wrist: 0.45 },
   owl: { arm: 0.15, hand: -0.1, deep: 0.6, wrist: 0.35 },
   eagle: { arm: 0.12, hand: -0.05, deep: 0.55, wrist: 0.35 },

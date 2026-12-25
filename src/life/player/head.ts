@@ -27,6 +27,14 @@ export interface Bones {
   hood?: number;
   eyes?: number;
   chin?: number;
+  /** How far the face narrows from the cheekbones to the chin, 0..1. */
+  taper?: number;
+  /** Brows that lie low and level over the eyes, 0..1. */
+  calm?: number;
+  /** Corners of the mouth that turn up by themselves, 0..1. */
+  merry?: number;
+  /** How wide the mouth is. */
+  mouth?: number;
 }
 
 /** What the face can do; each is a morph of the one skin, in this order. */
@@ -35,6 +43,8 @@ export type Moves = Record<(typeof MOVES)[number], number>;
 
 /** The middle of each eyeball, and its size. */
 export const BALL = { x: 0.0332, y: 0.012, z: 0.0592, r: 0.0141 };
+/** Where an eyebrow begins, out from the middle, and how far it goes. */
+export const BROW = { from: 0.0118, long: 0.0385 };
 /** Half the length of the opening between the lids. */
 const SLIT = 0.0143;
 
@@ -92,17 +102,21 @@ export class Skull {
       hood: 0,
       eyes: 1,
       chin: 1,
+      taper: 0,
+      calm: 0,
+      merry: 0,
+      mouth: 1,
       ...o,
       man,
     };
     this.nose = { long: 1, wide: 1, hump: 0, up: 0, ...o.nose };
     this.age = o.age;
-    const { long, jaw, full, chin } = this.b;
+    const { long, jaw, full, chin, taper } = this.b;
     const down = (y: number) => 0.012 + (y - 0.012) * long;
     this.base = down(-0.0365);
     this.mouth = down(-0.0565);
     this.chin = down(-0.109);
-    this.wide = (0.0278 + 0.0014 * man) * (0.55 + 0.45 * long);
+    this.wide = (0.0278 + 0.0014 * man) * (0.55 + 0.45 * long) * this.b.mouth;
     const f = 0.003 * full;
     this.depth = line([
       [TOP, 0.012],
@@ -126,12 +140,12 @@ export class Skull {
       [0.082, 0.0585],
       [0.055, 0.0722],
       [0.02, 0.0758],
-      [-0.004, 0.0772],
-      [down(-0.03), 0.0742 + f],
-      [down(-0.055), 0.0665 * lerp(1, jaw, 0.7) + 1.6 * f],
-      [down(-0.075), 0.0592 * jaw + 2 * f],
-      [down(-0.095), 0.0445 * jaw + 1.6 * f],
-      [this.chin, 0.034 * jaw + f],
+      [-0.004, 0.0772 * (1 - 0.03 * taper)],
+      [down(-0.03), 0.0742 * (1 - 0.085 * taper) + f],
+      [down(-0.055), 0.0665 * lerp(1, jaw, 0.7) * (1 - 0.18 * taper) + 1.6 * f],
+      [down(-0.075), 0.0592 * jaw * (1 - 0.24 * taper) + 2 * f],
+      [down(-0.095), 0.0445 * jaw * (1 - 0.27 * taper) + 1.6 * f],
+      [this.chin, 0.034 * jaw * (1 - 0.22 * taper) + f],
     ]);
   }
 
@@ -142,7 +156,7 @@ export class Skull {
     const a = Math.pow(1 - Math.pow(Math.abs(u + 0.12 * (1 - u * u)), 2.3), 0.72);
     const c = Math.pow(1 - Math.pow(Math.abs(u - 0.14 * (1 - u * u)), 2.4), 0.8);
     const low = 0.0047 * eyes * c * (1 - 0.42 * m.squint) + 0.0006 * this.age * c;
-    let up = 0.0053 * eyes * a * (1 - 0.3 * hood * (0.7 + 0.5 * u)) - 0.0008 * m.squint * a;
+    let up = 0.0049 * eyes * a * (1 - 0.3 * hood * (0.7 + 0.5 * u)) - 0.0008 * m.squint * a;
     up = lerp(up, -low * 0.86, m.blink);
     return [up, low];
   }
@@ -231,12 +245,16 @@ export class Skull {
       s > 0
         ? 0.0078 * k * thin * (1 - 0.2 * bell(u / 0.13) + 0.12 * bell((u - 0.25) / 0.14))
         : 0.0098 * k * Math.pow(thin, 0.85) * (1 - 0.1 * u);
-    const seam = this.mouth + 0.0012 * u * u - 0.0009 * bell(u / 0.2) + 0.0006 * bell((u - 0.35) / 0.2);
+    const seam = this.mouth + this.curl(u) - 0.0009 * bell(u / 0.2) + 0.0006 * bell((u - 0.35) / 0.2);
     return [Math.max(0, s > 0 ? y - seam : seam - y) / Math.max(tall, 0.0007), thin];
+  }
+  /** How much higher the mouth is towards its corners. */
+  private curl(u: number): number {
+    return (0.0012 + 0.0016 * this.b.merry) * u * u;
   }
   private seam(x: number): number {
     const u = Math.min(1, Math.abs(x) / this.wide);
-    return 0.0012 * u * u - 0.0009 * bell(u / 0.2) + 0.0006 * bell((u - 0.35) / 0.2);
+    return this.curl(u) - 0.0009 * bell(u / 0.2) + 0.0006 * bell((u - 0.35) / 0.2);
   }
 
   /** The front of an eyeball, or far behind where there is none. */
@@ -335,6 +353,14 @@ export class Skull {
   /** The skin at rest, for what lies on it. */
   rest(x: number, y: number): number {
     return this.ahead(x, y, y > this.mouth ? 1 : -1, REST);
+  }
+  /** The middle of an eyebrow, `t` of the way from its inner end to its outer. */
+  brow(t: number): number {
+    return 0.0308 - 0.0031 * this.b.calm + this.arch * (Math.sin(Math.PI * Math.min(1, 0.1 + t * 0.78)) - t * t);
+  }
+  /** How high it arches. */
+  get arch(): number {
+    return 0.0062 * (1 - 0.3 * this.b.calm);
   }
   /** The lower edge of the jaw at a turn from straight ahead. */
   rim(lon: number): number {
@@ -531,9 +557,11 @@ export function headShape(skull: Skull, quality: 'low' | 'medium' | 'high', bush
       const cols: number[] = [];
       for (let i = 0; i < COLS; i++) if (slit(i, row)) cols.push(i);
       // An edge of its own, so that the light breaks along it.
-      let last = cols.map((i) => add(kind, place(i, row, s), 0, 1));
+      // The upper lid's is marked, for the line that the lashes make.
+      const mark = kind === Kind.Rim && s > 0 ? 1 : 0;
+      let last = cols.map((i) => add(kind, place(i, row, s), mark, 1));
       backs.forEach((deep, n) => {
-        const next = cols.map((i) => add(kind, place(i, row, s, deep), 0, 1 - (n + 1) / (backs.length + 0.4)));
+        const next = cols.map((i) => add(kind, place(i, row, s, deep), mark, 1 - (n + 1) / (backs.length + 0.4)));
         for (let k = 0; k + 1 < cols.length; k++) {
           if (cols[k + 1] !== cols[k] + 1) continue;
           const [a, b, c, d] = [last[k], last[k + 1], next[k], next[k + 1]];
@@ -638,11 +666,11 @@ export function headShape(skull: Skull, quality: 'low' | 'medium' | 'high', bush
     const N = Math.round((low ? 34 : quality === 'medium' ? 120 : 210) * (0.6 + 0.4 * bushy));
     for (let i = 0; i < N; i++) {
       const t = Math.pow((i + scatter(i, 1)) / N, 0.92);
-      const x = 0.0125 + 0.0385 * t;
-      const middle = 0.0308 + 0.0062 * Math.sin(Math.PI * Math.min(1, 0.1 + t * 0.78)) - 0.0062 * t * t;
+      const x = BROW.from + BROW.long * t;
+      const middle = skull.brow(t);
       const tall = 0.0031 * (0.65 + 0.35 * bushy) * Math.pow(Math.min(1, t * 6 + 0.4), 0.7) * (1 - 0.78 * t * t);
       const v = scatter(i, 2) * 2 - 1;
-      const rise = lerp(0.95, 0.12, smooth(0, 0.4, t)) - 0.45 * v * smooth(0.1, 0.4, t) - 0.3 * t;
+      const rise = lerp(0.72, 0.12, smooth(0, 0.4, t)) - 0.45 * v * smooth(0.1, 0.4, t) - 0.3 * t;
       const lean = (scatter(i, 3) - 0.5) * 0.45;
       strand(
         x * e,
@@ -658,7 +686,7 @@ export function headShape(skull: Skull, quality: 'low' | 'medium' | 'high', bush
       );
     }
     for (const s of [1, -1]) {
-      const L = low ? 7 : s > 0 ? 34 : 18;
+      const L = low ? 7 : s > 0 ? 58 : 24;
       for (let i = 0; i < L; i++) {
         const u = lerp(-0.78, 0.95, (i + scatter(i, 7 + s) * 0.8) / L);
         const fan = u * 0.75 + (scatter(i, 8) - 0.5) * 0.3;

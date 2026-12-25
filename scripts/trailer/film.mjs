@@ -11,19 +11,21 @@ const here = path.dirname(fileURLToPath(import.meta.url)), root = path.resolve(h
 const [out, ...only] = process.argv.slice(2);
 if (!out) throw new Error('usage: film.mjs <output folder> [shot ...]');
 const shots = fs.readFileSync(path.join(here, 'shots.js'), 'utf8'), bot = fs.readFileSync(path.join(root, 'test/bot.js'), 'utf8');
-const all = [...shots.matchAll(/^\s*(\w+): \{ seed: '([^']+)', lit: (\d)/gm)].map(([, name, seed, lit]) => ({ name, seed, lit: +lit }));
+const all = [...shots.matchAll(/^\s*(\w+): \{ seed: '([^']+)', lit: (\d)(?:.*?week: \[(\d), (\d+)\])?/gm)]
+  .map(([, name, seed, lit, day, step]) => ({ name, seed, lit: +lit, week: day && { v: 1, day: +day, step: +step, marks: [], done: false } }));
 fs.mkdirSync(out, { recursive: true });
 
-for (const { name, seed, lit } of all.filter((s) => !only.length || only.includes(s.name))) {
+for (const { name, seed, lit, week } of all.filter((s) => !only.length || only.includes(s.name))) {
   try { fs.mkdirSync(path.join(out, `claim-${name}`)); } catch { continue; }
   // Whatever an interrupted run left is kept: those frames are played through again, but not drawn.
   const have = fs.existsSync(path.join(out, name)) ? fs.readdirSync(path.join(out, name)).length : 0;
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--allow-file-access-from-files'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on('pageerror', (e) => console.error(name, e.message));
-  await page.addInitScript(([seed, lit]) => {
+  await page.addInitScript(([seed, lit, week]) => {
+    if (week) localStorage.setItem(`skerrylight:week:${seed}`, JSON.stringify(week));
     if (lit) localStorage.setItem(`skerrylight:save:${seed}`, JSON.stringify({ v: 1, lit, pages: [], braziers: [], seconds: 0, finished: false }));
-  }, [seed, lit]);
+  }, [seed, lit, week]);
   await page.goto(`${pathToFileURL(path.join(root, 'dist/index.html'))}?still&quality=high&date=2026-10-10#${seed}`);
   await page.waitForFunction(() => window.__sk, null, { timeout: 120000 });
   await page.evaluate(bot);

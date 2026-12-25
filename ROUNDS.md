@@ -265,3 +265,22 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 259 | The island looked the same on Sunday as it had on Monday. | It starts with cold chimneys and a boarded-up door, and every day leaves something behind: smoke, a mended wall, boats on the slip, flags, lights. |
 | 260 | Faces went dark against the sky when people talked. | A soft light falls on whoever is speaking. |
 | 261 | A game that was part of a day offered itself again at the end, and the rod could be cast for ever. | The way on is "On with the day". One fish is enough for a supper. |
+| 262 | The week began with her already in the boat, and Donegal itself was nowhere to be seen. | An opening day, the road home: Slieve League on foot, its cliffs shaped from real survey heights. |
+| 263 | The road down to the sea was missing. | Glengesh Pass, bends and all, and Maghera strand at the foot of it. |
+| 264 | At Maghera the caves were a painted dark patch. | Two caves she can walk into, and a passage through to the open sea. |
+| 265 | The story spoke of a boat at the edge of the water, and there wasn't one. | A stone slip at the end of the road, with a tarred currach afloat at its foot, pots, a net and a boat upturned on trestles. |
+| 266 | Colm pointed at "the small one with the smoke", and there was no island out there. | The island lies off Maghera, the same shape as the one she lands on, with smoke by day. |
+| 267 | The first day stopped in broad daylight, in the middle of a sentence. | It ends at dusk on the slip. It gets dark, and somebody out there puts a lamp in a window. |
+| 268 | On the cliffs the arrow pointed straight across the bay. | It keeps to the path along the edge, and counts the metres you will really walk. |
+| 269 | "Skip the walk" covered half of a long direction. | Directions fit on one line, and skipping to the cave sets her down at its mouth. |
+| 270 | The mainland could only be seen by starting the week. | Slieve League and Maghera strand open from the title, with nothing to win. |
+| 271 | The shallows off Maghera ended in a straight line. | The seabed falls away into deep water on every side. |
+| 272 | When she spoke, her mouth stayed shut. | Her lips move with her words. |
+| 273 | People stood with their arms at their sides however much they had to say. | Their hands and heads follow the words: they point, shrug, nod and show how big or small. |
+| 274 | Animals and people far off were drawn as finely as those beside her. | They are drawn more simply far away, and the landing beach takes about a quarter less work to draw. |
+| 275 | A shared link still showed five lamps and an old description. | A new picture, from the cliffs, and a line about the week in Donegal. |
+| 276 | The climb along the cliffs was beautiful and silent for three minutes. | She has something to say about the pilgrims, the drop and One Man's Pass on the way up. |
+| 277 | Glengesh was a walk, and Damien asked for the pass itself. | Colm's post bicycle, down the hairpins: brake before the bends, mind the potholes, the sheep and the tractor, and arrive with your letters. |
+| 278 | The road to the sea had nobody living on it. | Seven thatched houses with smoking chimneys, and the island's cottages have roofs roped down against the wind, as on that coast. |
+| 279 | The pub was O'Malley's, a Mayo name. | It is O'Boyle's, a Donegal one. |
+| 280 | In Thursday's match she played in her coat. | She pulls on the green and gold, number 11, and the flags match. |

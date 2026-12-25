@@ -1,4 +1,4 @@
-/** The slate in O'Malley's: old marks, one for each keeper and a few more, and the cup for beating them all. */
+/** The slate in O'Boyle's: old marks, one for each keeper and a few more, and the cup for beating them all. */
 import * as THREE from 'three';
 import { best as pitchBest } from '../gaa/score';
 import { best as trialBest } from '../trial/score';
@@ -136,7 +136,7 @@ export class Slate {
     const { keeper } = this.marks.find((m) => m.id === id)!;
     const last = this.won.size === this.marks.length;
     if (last) this.keepCup(true);
-    this.news.push(last ? "All nine marks beaten. The cup in O'Malley's is yours" : `${keeper}'s mark is beaten. It's on the slate in O'Malley's`);
+    this.news.push(last ? "All nine marks beaten. The cup in O'Boyle's is yours" : `${keeper}'s mark is beaten. It's on the slate in O'Boyle's`);
     this.wait = 5;
   }
 

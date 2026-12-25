@@ -182,7 +182,7 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
     trash.push(sm);
   }
   // Deep fur hides the skin beneath it, so even close to him it need not be the finest.
-  thinned(coat, { at: rig.get('head'), stray: [0.0018, 0.005, 0.013, 0.036], caster });
+  thinned(coat, { at: rig.get('head'), stray: [0.0018, 0.005, 0.013], caster });
 
   const head = rig.get('head');
   const headAt = rig.rest[id('head')];

@@ -49,7 +49,7 @@ export function ledger(island: { /** Days of the week behind her, or null in the
     { what: 'Favours', have: island.favours[0], of: island.favours[1], hint: 'Ask anybody you meet' },
     { what: 'Dug up', have: island.dug[0], of: island.dug[1], hint: 'Follow Bosun when he smells something' },
     { what: 'Shells', have: shellsIn(island.games), of: 3 * island.games.length, hint: 'Three for every game on the island' },
-    { what: 'Marks beaten', have: marksBeaten(), of: MARKS, hint: "On the slate in O'Malley's" },
+    { what: 'Marks beaten', have: marksBeaten(), of: MARKS, hint: "On the slate in O'Boyle's" },
   ].filter((l) => l.of > 0);
 }
 

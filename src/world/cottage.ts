@@ -1,0 +1,157 @@
+import * as THREE from 'three';
+import { shared } from './atmosphere';
+import { ATM } from './glsl';
+import type { Collider, Quality } from '../core/types';
+import { Builder, Surf } from './build';
+import { lerp } from './noise';
+
+const PALE = 0xaea99d;
+
+/** What a cottage needs from the place it stands in */
+export interface Yard {
+  r: () => number;
+  /** 1 on high, more on a weaker machine: how coarse the stones and turves are */
+  size: number;
+  groundFor(b: Builder, y: number): (x: number, z: number) => number;
+  colliders: Collider[];
+  /** Where smoke comes out: x, y, z and which fire it is */
+  smokes: number[][];
+}
+
+/** The houses of the Donegal coast, their turf and their smoke, for the island and the mainland alike. */
+export function makeCottages({ r, size, groundFor, colliders, smokes }: Yard) {
+  /** A thatched house, whitewashed, with a half-door. Front is +z. */
+  const thatched = (b: Builder, y: number, w: number, d: number, id: number, trim: number, doors: number[], wash = 0xf2eee2) => {
+    const g = groundFor(b, y), y0 = Math.min(g(-w / 2, d / 2), g(w / 2, d / 2), g(-w / 2, -d / 2), g(w / 2, -d / 2)) - 0.4, G = g(0, d / 2), y1 = G + 2.25, yr = y1 + d * 0.48;
+    b.set(Surf.Lime, wash);
+    b.box(0, y0, 0, w, y1 - y0, d);
+    for (const s of [-1, 1]) b.tri([(s * w) / 2, y1, (s * d) / 2], [(s * w) / 2, y1, (-s * d) / 2], [(s * w) / 2, yr - 0.1, 0]);
+    // a band of tar and grit where the rain splashes
+    b.set(Surf.Lime, 0x4b4a48); b.box(0, y0 - 0.02, 0, w + 0.05, G + 0.28 - y0, d + 0.05);
+    // roof: a thick rounded coat, roped down
+    const rib = (e: number, lift: number): [number, number][] => Array.from({ length: 13 }, (_, i) => { const u = (i / 12) * 2 - 1, z = u * (d / 2 + e); return [z, lift + y1 - 0.18 + (yr - y1 + 0.42) * (1 - Math.pow(Math.abs(u), 1.62))]; });
+    b.set(Surf.Thatch, 0xd9b766); b.thatch(rib(0.42, 0), -w / 2 - 0.16, w / 2 + 0.16);
+    b.set(Surf.Thatch, 0x8d7038);
+    const R = rib(0.42, 0), under = rib(0.2, -0.32);
+    for (const e of [0, 12]) b.quad([-w / 2 - 0.16, R[e][1] - 0.1, R[e][0]], [w / 2 + 0.16, R[e][1] - 0.1, R[e][0]], [w / 2 + 0.16, under[e][1], under[e][0]], [-w / 2 - 0.16, under[e][1], under[e][0]], 0.6);
+    // the coat ends in a fat soft roll all the way round, with loose straw hanging from it
+    const nx = 10, sagAt = (X: number) => -0.05 * Math.sin(((X + w / 2) / w) * Math.PI);
+    b.set(Surf.Thatch, 0xc7a253);
+    for (const s of [-1, 1]) {
+      const Zr = s * (d / 2 + 0.34), Yr = R[0][1] - 0.02;
+      b.roll(Array.from({ length: nx + 1 }, (_, k) => { const X = -w / 2 - 0.2 + (k / nx) * (w + 0.4); return [X, Yr + sagAt(X) + (r() - 0.5) * 0.03, Zr]; }), 0.17);
+      b.roll(R.map(([z, yy], k) => [s * (w / 2 + 0.10), yy - 0.10 + (r() - 0.5) * 0.02, k === 0 ? z + 0.1 : k === 12 ? z - 0.1 : z]), 0.17);
+      const hang = (x: number, yy: number, z: number, ax: number, az: number) => { const L = 0.05 + r() * r() * 0.17, q = 0.010 + r() * 0.012, sk = (r() - 0.5) * 0.08; b.tri([x - ax * q, yy, z - az * q], [x + ax * q, yy, z + az * q], [x + ax * sk + az * 0.03 * s, yy - L, z + az * sk + ax * 0.05 * s], 0.72 + r() * 0.45); };
+      if (size < 1.5) {
+        for (let X = -w / 2 - 0.2; X < w / 2 + 0.2; X += 0.045) hang(X, Yr + sagAt(X) - 0.10, Zr + s * (0.02 + r() * 0.10), 1, 0);
+        for (let k = 0; k < 12; k++) for (let u = 0; u < 1; u += 0.2) hang(s * (w / 2 + 0.14 + r() * 0.08), R[k][1] + (R[k + 1][1] - R[k][1]) * u - 0.2, R[k][0] + (R[k + 1][0] - R[k][0]) * u, 0, 1);
+      }
+    }
+    // the ridge is one smooth round with the slopes, for the wind to slide over
+    b.set(Surf.Thatch, 0xc9a65a); b.thatch(Array.from({ length: 7 }, (_, i) => { const u = i / 3 - 1; return [u * 0.62, yr + 0.27 - 0.13 * u * u] as [number, number]; }), -w / 2 - 0.18, w / 2 + 0.18, 0.05);
+    if (size < 1.5) for (let k = Math.round((w + 0.3) / 0.52) * 2; k > 0; k--) r(); // (so that what is built after this stays where it was)
+    for (const s of [-1, 1]) {
+      const X = s * (w / 2 - 0.5), two = s < 0 && size < 1.5, mouth = b.chimney(X, yr - 0.5, yr + 1.0, 0, two ? 0.92 : 0.8, 0.75, Surf.Lime, 0xeae5d8, two ? 2 : 1);
+      if (s < 0) { const [sx, sz] = b.world(X - (two ? 0.202 : 0), 0); smokes.push([sx, y + mouth, sz, id]); }
+    }
+    const Z = d / 2;
+    for (const X of doors) {
+      const gd = g(X, Z);
+      b.set(Surf.Paint, 0x0d0a08); b.quad([X - 0.48, gd, Z + 0.03], [X + 0.48, gd, Z + 0.03], [X + 0.48, gd + 1.95, Z + 0.03], [X - 0.48, gd + 1.95, Z + 0.03]);
+      b.pane([X - 0.40, gd + 1.08, Z + 0.04], [X + 0.40, gd + 1.08, Z + 0.04], [X + 0.40, gd + 1.84, Z + 0.04], [X - 0.40, gd + 1.84, Z + 0.04], id, true);
+      b.set(Surf.Wood, trim);
+      for (let k = 0; k < 5; k++) b.box(X - 0.38 + k * 0.19, gd + 0.04, Z + 0.07, 0.18, 1.0, 0.07, { shade: 0.88 + r() * 0.24 });
+      b.box(X, gd + 1.02, Z + 0.09, 1.0, 0.09, 0.13);
+      // the upper half stands open against the wall
+      for (let k = 0; k < 4; k++) b.box(X + 0.70 + k * 0.2, gd + 1.12, Z + 0.10 + k * 0.035, 0.19, 0.80, 0.06, { shade: 0.88 + r() * 0.24, turn: -0.17 });
+      b.set(Surf.Lime, 0xf4f0e4); for (const s of [-1, 1]) b.box(X + s * 0.54, gd, Z + 0.04, 0.12, 2.05, 0.12); b.box(X, gd + 1.95, Z + 0.04, 1.2, 0.13, 0.12);
+      b.set(Surf.Stone, PALE); b.box(X, gd - 0.3, Z + 0.45, 1.5, 0.4, 0.8, { jit: 0.05, round: true });
+    }
+    const wins: [number, number][] = [];
+    for (let X = -w / 2 + 1.35; X <= w / 2 - 1.2; X += 1.0) if (doors.every((q) => (X < q ? q - X > 1.15 : X - q > 2.0)) && wins.every((q) => Math.abs(q[0] - X) > 1.9)) wins.push([X, 1]);
+    for (const X of [-w * 0.28, w * 0.28]) wins.push([X, -1]);
+    for (const [X, s] of wins) {
+      const gw = Math.min(G + 0.12, Math.max(G - 0.2, g(X, s * Z))), W = 0.42, f = (a: number, q: number, e: number) => [X + a * s, gw + q, s * (Z + e)];
+      b.pane(f(-W, 0.92, 0.03), f(W, 0.92, 0.03), f(W, 1.80, 0.03), f(-W, 1.80, 0.03), id);
+      b.set(Surf.Paint, trim);
+      const bar = (a0: number, a1: number, q0: number, q1: number, e = 0.06) => b.quad(f(a0, q0, e), f(a1, q0, e), f(a1, q1, e), f(a0, q1, e));
+      bar(-0.02, 0.02, 0.92, 1.80); bar(-W, W, 1.34, 1.38); bar(-W - 0.09, -W, 0.86, 1.88); bar(W, W + 0.09, 0.86, 1.88); bar(-W - 0.09, W + 0.09, 1.80, 1.89);
+      b.box(X, gw + 0.80, s * (Z + 0.07), 1.15, 0.08, 0.2);
+      if (s > 0) { b.set(Surf.Wood, 0x6a4b30); b.box(X, gw + 0.60, Z + 0.17, 0.95, 0.19, 0.22); for (let k = 0; k < 9; k++) { b.set(Surf.Paint, [0xd23b2c, 0xe58a9a, 0xf2ead2][k % 3]); b.rock(X - 0.40 + k * 0.10, gw + 0.80 + (k % 2) * 0.04, Z + 0.18 + (r() - 0.5) * 0.10, 0.12, 0.12, 0.12); } }
+    }
+    // roped down against the Atlantic: over the roof from pin to pin, long stones built into the wall under the eaves, and along it in three or four lines
+    {
+      const few = size > 1.5, rope = (P: number[][]) => { for (let k = 0; k + 1 < P.length; k++) b.bar(P[k], P[k + 1], few ? 0.026 : 0.018, few ? 3 : 4); }, step = few ? 1.5 : 0.62, n = Math.round((w - 0.3) / step), pin = y1 - 0.54;
+      // no pin where there is a door or a window: the rope is tied to the nearest one beside it
+      const clear = (X: number, s: number) => { let q = X; for (const [c, half] of [...(s > 0 ? doors.map((e) => [e, 0.68]) : []), ...wins.filter((e) => e[1] === s).map((e) => [e[0] * s, 0.58])]) if (Math.abs(q - c) < half) q = c + (q < c ? -half : half); return q; };
+      const top = (z: number) => y1 - 0.18 + (yr - y1 + 0.42) * (1 - Math.pow(Math.abs(z) / (d / 2 + 0.42), 1.62));
+      const over = (X: number, z: number) => Math.max(top(z), Math.abs(z) < 0.62 ? yr + 0.27 - 0.13 * (z / 0.62) ** 2 : -9) + sagAt(X) + 0.012;
+      for (let k = 0; k <= n; k++) {
+        const X = -w / 2 + 0.15 + (k / n) * (w - 0.3), P: number[][] = [], m = few ? 6 : 14;
+        if (Math.abs(Math.abs(X) - (w / 2 - 0.5)) < 0.5) for (const s of [-1, 1]) { const Q: number[][] = []; for (let i = 0; i <= m / 2; i++) { const z = s * lerp(0.42, d / 2 + 0.30, i / (m / 2)); Q.push([X, over(X, z), z]); } b.set(Surf.Paint, 0xa8905c); rope(Q); }
+        else { for (let i = 0; i <= m; i++) { const z = lerp(-1, 1, i / m) * (d / 2 + 0.30); P.push([X, over(X, z), z]); } b.set(Surf.Paint, 0xa8905c); rope(P); }
+        for (const s of [-1, 1]) {
+          const q = clear(X, s), zc = d / 2 + 0.34, yc = y1 - 0.20 + sagAt(X), round = (a: number) => [X, yc + Math.sin(a) * 0.185, s * (zc + Math.cos(a) * 0.185)];
+          b.set(Surf.Paint, 0xa8905c); rope([[X, over(X, s * (d / 2 + 0.30)), s * (d / 2 + 0.30)], ...(few ? [1.0, 0, -0.9] : [1.35, 0.8, 0.25, -0.3, -0.85, -1.35]).map(round), [q, pin + 0.05, s * (d / 2 + 0.13)]]);
+          if (!few) { b.set(Surf.Stone, 0x9d978a); b.box(q, pin, s * (d / 2 + 0.07), 0.10, 0.09, 0.26, { jit: 0.02, round: true, tilt: s * 0.12 }); }
+        }
+      }
+      b.set(Surf.Paint, 0xa8905c); if (!few) for (const u of [0.30, 0.58, 0.86]) for (const s of [-1, 1]) { const z = s * u * (d / 2 + 0.30); rope(Array.from({ length: 11 }, (_, k) => { const X = lerp(-w / 2 - 0.12, w / 2 + 0.12, k / 10); return [X, over(X, z) + 0.012, z]; })); }
+    }
+    const [cx, cz] = b.world(0, 0);
+    colliders.push({ kind: 'box', x: cx, z: cz, hx: w / 2 + 0.05, hz: d / 2 + 0.05, yaw: Math.atan2(b.world(0, 1)[0] - cx, b.world(0, 1)[1] - cz), y0: y + y0 - 1, y1: y + yr });
+  };
+  /** Footed turf, built up like a loaf with a rounded top */
+  const turfStack = (b: Builder, y: number, x: number, z: number, L: number, W: number, H: number, turn: number) => {
+    const g = groundFor(b, y), c = Math.cos(turn), s = Math.sin(turn), rows = Math.round(H / (0.17 * size)), step = 0.34 * size;
+    for (let q = 0; q < rows; q++) {
+      const t = q / rows, half = (W / 2) * Math.sqrt(1 - t * t * 0.86), end = L / 2 - t * 0.35;
+      for (const sd of [-1, 1]) for (let u = -end + (q % 2) * step * 0.5; u <= end; u += step) {
+        const a = u, e = sd * (half - 0.16), px = x + a * c + e * s, pz = z - a * s + e * c;
+        b.set(Surf.Wood, [0x6a4a33, 0x573d2b, 0x7b583c][Math.floor(r() * 3)]);
+        b.box(px, g(x, z) + t * H - 0.06, pz, step * 0.94, 0.17 * size, 0.36, { jit: 0.16, turn: turn + (r() - 0.5) * 0.12, shade: 0.75 + r() * 0.5 });
+      }
+      for (const sd of [-1, 1]) { b.set(Surf.Wood, 0x5a402d); b.box(x + sd * end * c, g(x, z) + t * H - 0.06, z - sd * end * s, 0.3, 0.17 * size, half * 1.8, { jit: 0.08, turn, shade: 0.7 + r() * 0.4 }); }
+    }
+    b.set(Surf.Wood, 0x4c3726); b.box(x, g(x, z) + H - 0.1, z, L * 0.86, 0.14, W * 0.42, { jit: 0.1, turn });
+    const [wx, wz] = b.world(x, z), [vx, vz] = b.world(x + c, z - s);
+    colliders.push({ kind: 'box', x: wx, z: wz, hx: L / 2, hz: W / 2, yaw: Math.atan2(-(vz - wz), vx - wx), y0: y - 1, y1: y + g(x, z) + H });
+  };
+  return { thatched, turfStack };
+}
+
+/** Smoke from the chimneys whose fires are lit. `home` is how well each fire burns. */
+export function makeSmoke(quality: Quality, smokes: number[][], home: { value: number[] }, r: () => number): THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> {
+  const N = quality === 'low' ? 9 : 18, q = new THREE.PlaneGeometry(2, 2), g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', q.getAttribute('position')); g.setIndex(q.getIndex());
+  const at: number[] = [], sd: number[] = [];
+  for (const s of smokes) for (let k = 0; k < N; k++) { at.push(...s); sd.push(k / N, r()); }
+  g.setAttribute('aAt', new THREE.InstancedBufferAttribute(new Float32Array(at), 4));
+  g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(sd), 2));
+  g.instanceCount = sd.length / 2;
+  const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { ...shared, uHome: home, tNoise: shared.tNoise },
+    vertexShader: /* glsl */ `${ATM}\nattribute vec4 aAt; attribute vec2 aSeed; uniform float uHome[5]; varying vec2 vQ; varying float vA, vR; varying vec3 vP;
+      void main() {
+        float on = 0.0; for (int i = 0; i < 5; i++) if (abs(aAt.w - float(i)) < 0.5) on = uHome[i];
+        float t = fract(aTime / 11.0 + aSeed.x), s = t * 11.0; s -= 0.95 * (1.0 - exp(-s)); // it wells up out of the pot before the air takes it
+        vec3 p = aAt.xyz + vec3(0.0, s * 0.95 * (1.0 - 0.45 * min(aWindPow, 1.0)), 0.0);
+        p.xz += aWindDir * s * (0.12 + 0.95 * aWindPow) * smoothstep(-0.02, 0.22, t) + vec2(sin(s * 0.8 + aSeed.y * 6.0), cos(s * 0.7 + aSeed.y * 9.0)) * 0.28 * t;
+        float a = aSeed.y * 6.28 + s * 0.15, size = 0.15 + 0.55 * smoothstep(0.0, 0.16, t) + 1.45 * t; // no wider than the pot as it leaves it
+        vQ = position.xy; vR = aSeed.y; vA = on * smoothstep(0.0, 0.035, t) * (1.0 + 1.1 * smoothstep(0.16, 0.0, t)) * (1.0 - t) * sqrt(1.0 - t) * 0.40;
+        vec4 mv = viewMatrix * vec4(p, 1.0);
+        mv.xy += mat2(cos(a), sin(a), -sin(a), cos(a)) * position.xy * size * step(0.004, on);
+        vP = p; gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `${ATM}\nuniform sampler2D tNoise; varying vec2 vQ; varying float vA, vR; varying vec3 vP;
+      void main() {
+        float n = texture2D(tNoise, vQ * 0.09 + vR * 7.0).r, e = smoothstep(1.0, 0.15, length(vQ) + (n - 0.5) * 0.9) * smoothstep(1.0, 0.2, length(vQ));
+        vec4 hz = skHaze(cameraPosition, vP);
+        vec3 c = vec3(0.72, 0.74, 0.78) * (aAmbSky * 1.5 + aSunCol * 0.34);
+        gl_FragColor = vec4(mix(c, hz.rgb, hz.w), e * vA);
+      }`,
+  });
+  const mesh = new THREE.Mesh(g, m);
+  mesh.frustumCulled = false; mesh.renderOrder = 21;
+  return mesh;
+}

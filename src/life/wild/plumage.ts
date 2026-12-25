@@ -9,7 +9,7 @@ import { steady } from '../steady';
 import { clamp, lerp, smooth } from '../rig';
 import { evenAxis, primDistance, sculpt, type Prim, type V3 } from '../sculpt';
 
-export type Species = 'gull' | 'gannet' | 'puffin' | 'wader' | 'lark' | 'owl' | 'petrel' | 'eagle' | 'swallow';
+export type Species = 'gull' | 'gannet' | 'puffin' | 'wader' | 'lark' | 'owl' | 'petrel' | 'eagle' | 'swallow' | 'chough';
 
 /** How far along a feather or a row of them: `q` 0 at the body, 1 at the wing tip; `v` 0 at the root, 1 at the end. */
 type Dye = (q: number, v: number) => number;
@@ -510,6 +510,49 @@ export const LOOKS: Record<Species, Look> = {
     },
     tail: { long: 0.27, count: 11, spread: 0.78, width: 0.037, outer: 0.72, dye: () => 0xf5f1e6 },
     fringe: 0.4,
+  },
+  chough: {
+    length: 0.39,
+    legs: 0.075,
+    cell: 0.0125,
+    prims: [P(0, [0, 0, 0.045], [0, -0.004, -0.1], 0.06, 0.028, 0.03), P(1, [0, 0.052, 0.105], [0, 0.056, 0.118], 0.036, 0.032, 0.03)],
+    neck: [0, 0.03, 0.07],
+    // Long, thin and curved down.
+    bill: [
+      [0.144, 0.064, 0.045, 0.0085],
+      [0.166, 0.0605, 0.0445, 0.006],
+      [0.186, 0.053, 0.0405, 0.004],
+      [0.203, 0.041, 0.0335, 0.0015],
+    ],
+    coat: `return mix(${rgb(0x14141b)}, ${rgb(0x24242f)}, 0.7 * bNoise(p.xz * 60.0));`,
+    horn: `return mix(${rgb(0xb8200f)}, ${rgb(0xd23a20)}, S(-0.4, 0.6, v));`,
+    iris: 0x120a08,
+    ring: 0x16161c,
+    eye: [0.95, 0.5, 0.2],
+    legColor: 0xc22a16,
+    wing: {
+      span: 0.43,
+      chord: 0.16,
+      wrist: 0.4,
+      hand: 0.68,
+      fore: 0.24,
+      sweep: 0.42,
+      arm: 9,
+      tips: 10,
+      // Fingered at the tips, as a crow's are.
+      splay: 1.2,
+      slim: 0.62,
+      reach: 1.15,
+      cover: () => 0x15151d,
+      below: 0x1b1b22,
+      second: () => 0x121219,
+      prime: () => 0x101016,
+      under: 0x2b2b33,
+      dark: 1.2,
+    },
+    tail: { long: 0.13, count: 10, spread: 0.6, width: 0.017, outer: 0.96, dye: () => 0x111118 },
+    fringe: 0.05,
+    gloss: 0.4,
   },
   petrel: {
     length: 0.18,

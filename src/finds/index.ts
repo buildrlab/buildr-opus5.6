@@ -119,7 +119,7 @@ export class Finds {
     deps.life.command({ do: 'follow' });
     deps.read({ title: thing.title, text: thing.text, from: thing.from, art: thing.art });
     const [n, of] = this.count;
-    deps.toast(n === of ? 'Everything Bosun could smell' : n === 1 ? "That's for the shelf in O'Malley's" : `${n} of ${of} dug up`);
+    deps.toast(n === of ? 'Everything Bosun could smell' : n === 1 ? "That's for the shelf in O'Boyle's" : `${n} of ${of} dug up`);
   }
 
   update(dt: number): void {

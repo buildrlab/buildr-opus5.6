@@ -4,6 +4,8 @@ import type { CameraRig } from '../core/camera';
 import type { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
 import { clamp, smooth } from '../core/math';
+import { MAG } from '../world/mainland/hollows';
+import { OFFING } from '../game/offing';
 import { tween, type Scene } from '../core/script';
 import type { Ctx, GameState, Life, StoryLine, World } from '../core/types';
 import type { Game } from '../game/game';
@@ -134,7 +136,10 @@ export class Saga {
     yield* stage.fade(1, 0.5);
     let best = at;
     let least = Infinity;
-    for (let i = 0; i < 24; i++) {
+    // Under a hill, so not to be set down on: at the mouth of it instead, to walk in.
+    const cave = world.where === 'mainland' && at.x < MAG.x1 && at.z < MAG.z1 && at.x > MAG.x0;
+    if (cave) best = new THREE.Vector3(-210, world.heightAt(-210, -546), -546);
+    for (let i = 0; i < 24 && !cave; i++) {
       const far = 3.6 + Math.floor(i / 12) * 4;
       const a = (i / 12) * Math.PI * 2;
       const p = new THREE.Vector3(at.x + Math.sin(a) * far, 0, at.z + Math.cos(a) * far);
@@ -190,7 +195,7 @@ export class Saga {
     stage.cinematic(true);
     yield* stage.fade(1, 1);
     // Every day but the first is on the island. What is under way on the mainland goes on there.
-    yield* this.travel(c.id === 'road' ? 'mainland' : 'island');
+    yield* this.deps.game.travel(c.id === 'road' ? 'mainland' : 'island');
     game.openDay(c.hour, c.storm ?? 0);
     this.dress();
     ui.say([]);
@@ -308,21 +313,33 @@ export class Saga {
   }
 
   /** Waits for E at a place, with the way there on screen. */
-  private *reach(goal: string, at: () => THREE.Vector3 | null, radius: number, label: string | null): Scene {
+  private *reach(goal: string, at: () => THREE.Vector3 | null, radius: number, label: string | null, way: StoryLine[][] = []): Scene {
     const { game, state } = this.deps;
     game.task = { text: goal, at };
     game.goal = at();
     let there = false;
     const usable = {
-      position: new THREE.Vector3(), radius, rank: -1,
+      position: new THREE.Vector3(), radius, rank: -1, abroad: true,
       label: () => (label && game.free ? label : null),
       act: () => { there = true; },
       near: () => { const p = at(); if (p) usable.position.copy(p); },
     };
     if (label) game.offer(usable);
+    let told = 0;
+    let longest = 0;
     yield () => {
       const p = at();
       if (p) game.goal = p;
+      if (p && told < way.length && game.free && !this.deps.ui.speaking) {
+        const left = game.metresTo(p);
+        longest = Math.max(longest, left);
+        // Past one that was meant for further back, it is let go: she may have skipped the walk.
+        const done = 1 - left / longest;
+        if (done > (told + 1) / (way.length + 1)) {
+          if (done < (told + 1.6) / (way.length + 1)) this.deps.ui.say(way[told]);
+          told++;
+        }
+      }
       if (!label && p) there = game.free && Math.hypot(p.x - state.player.position.x, p.z - state.player.position.z) < radius;
       return there || !p;
     };
@@ -337,10 +354,77 @@ export class Saga {
     const spot = person ? null : game.spot(step.to);
     const at = () => person?.position ?? spot;
     if (!at()) return;
-    yield* this.reach(step.goal, at, step.act ? 4 : 9, step.act ?? null);
+    yield* this.reach(step.goal, at, step.act ? 4 : 9, step.act ?? null, step.way);
     if (!step.lines?.length) return;
+    if (step.to === 'boat') return yield* this.lookAcross(step.lines);
     ui.say(step.lines);
     yield () => !ui.speaking;
+  }
+
+  /** The end of the first day: it gets dark over the water, and one window is lit out there. */
+  private *lookAcross(lines: StoryLine[]): Scene {
+    const { game, ui, state } = this.deps;
+    const { stage, weather, clock } = game;
+    const { world } = this.deps;
+    const p = state.player.position;
+    // The nearest bit of shore with nothing but water ahead of it.
+    const shore = p.clone();
+    let out = state.player.yaw;
+    let best = Infinity;
+    for (let r = 0; r <= 130; r += 10) {
+      for (let j = 0; j < (r ? 20 : 1); j++) {
+        const b = (j / 20) * Math.PI * 2;
+        const x = p.x + Math.sin(b) * r;
+        const z = p.z + Math.cos(b) * r;
+        const y = world.heightAt(x, z);
+        if (y < 0.7 || y > 6 || Math.abs(world.heightAt(x + 2, z) - y) + Math.abs(world.heightAt(x, z + 2) - y) > 1) continue;
+        const a = Math.atan2(OFFING.x - x, OFFING.z - z);
+        let up = 0;
+        for (const side of [-0.3, -0.1, 0, 0.1, 0.3]) {
+          for (const d of [8, 16, 30, 60, 100, 160, 240, 340, 480, 620, 800]) up += Math.max(0, world.heightAt(x + Math.sin(a + side) * d, z + Math.cos(a + side) * d) - y + 0.4) / d;
+        }
+        const score = up * 40 + r * 0.02 + y * 0.1;
+        if (score < best) {
+          best = score;
+          out = a;
+          shore.set(x, y, z);
+        }
+      }
+    }
+    if (shore.distanceTo(p) > 5) {
+      yield* stage.fade(1, 0.5);
+      stage.place(shore, out);
+      yield 0.2;
+      yield* stage.fade(0, 0.6);
+    }
+    const window = game.offing?.window.material;
+    stage.cinematic(true);
+    const eye = p.y + 1.75;
+    stage.camera.play((t, position, target) => {
+      const back = 2.9 - 0.5 * smooth(clamp(t / 24));
+      position.set(p.x - Math.sin(out) * back + Math.cos(out) * 0.9, eye, p.z - Math.cos(out) * back - Math.sin(out) * 0.9);
+      target.set(p.x + Math.sin(out) * 40, eye + 0.6, p.z + Math.cos(out) * 40);
+      return 40;
+    }, 1.6);
+    const turn = Math.atan2(Math.sin(out - state.player.yaw), Math.cos(out - state.player.yaw));
+    const from = state.player.yaw;
+    const theirs = lines.filter((l) => l.who !== HER);
+    const hers = lines.filter((l) => l.who === HER);
+    ui.say(theirs);
+    yield* tween(1.2, clock, (k) => (state.player.yaw = from + turn * k));
+    yield () => !ui.speaking;
+    const day = weather.day;
+    yield* tween(7, clock, (k) => (weather.day = day + (0.92 - day) * smooth(k)));
+    ui.say(hers.slice(0, 1));
+    yield () => !ui.speaking;
+    yield 0.8;
+    yield* tween(2.4, clock, (k) => window && (window.opacity = k));
+    ui.say(hers.slice(1));
+    yield () => !ui.speaking;
+    yield 2.2;
+    yield* stage.fade(1, 1.6);
+    if (window) window.opacity = 0;
+    stage.camera.release(0);
   }
 
   /* ---------------------------------------------------------------- face to face */
@@ -396,7 +480,7 @@ export class Saga {
       if (!hers) {
         life.people!.speak(id, hold - 0.4);
         this.ctx.events.emit('folk:say', { who: id, text: l.text, position: (this.body(id) ?? this.body(who)!).position });
-      }
+      } else life.say?.(l.text);
       input.clear();
       let left = hold + 0.15;
       yield () => {
@@ -546,22 +630,12 @@ export class Saga {
     if (id === 'slieveleague' || id === 'glengesh' || id === 'maghera') yield* this.setDown(id);
   }
 
-  /** Over to the mainland, or back to the island. To be run in the dark. */
-  private *travel(to: 'island' | 'mainland'): Scene {
-    const { world } = this.deps;
-    if (!world.travel || (world.where ?? 'island') === to) return;
-    let there = false;
-    void world.travel(to).then(() => (there = true));
-    yield () => there;
-    this.ctx.events.emit('world:travel', { to });
-  }
-
   /** Sets her down at the cliffs, at the head of the glen or on the strand. */
   private *setDown(id: 'slieveleague' | 'glengesh' | 'maghera'): Scene {
     const { stage } = this.deps.game;
     stage.cinematic(true);
     if (stage.dark < 1) yield* stage.fade(1, 0.9);
-    yield* this.travel('mainland');
+    yield* this.deps.game.travel('mainland');
     const spot = this.deps.world.mainland?.sites[({ slieveleague: 'bunglass', glengesh: 'glenTop', maghera: 'strand' } as const)[id]];
     if (spot) stage.place(spot.position, spot.yaw);
     stage.camera.release(0);

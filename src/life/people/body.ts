@@ -21,6 +21,8 @@ export class Posture {
   /** Tilt of the head on top of where it looks. */
   nod = 0;
   tip = 0;
+  /** The head turned from where it looks, as in shaking it. */
+  shake = 0;
 
   stand(): this {
     this.hips.set(0.012, 0.915, 0);
@@ -30,7 +32,7 @@ export class Posture {
     this.footL.set(0.1, 0.16, 0.03);
     this.footR.set(-0.105, 0.2, -0.02);
     this.knees.set(0.12, 0, 1);
-    this.nod = this.tip = 0;
+    this.nod = this.tip = this.shake = 0;
     for (const S of [1, -1] as const) this.rest(S);
     return this;
   }
@@ -56,6 +58,8 @@ export class Posture {
     this.knees.lerp(to.knees, k);
     this.nod = lerp(this.nod, to.nod, k);
     this.tip = lerp(this.tip, to.tip, k);
+    // Already eased, and too quick for this.
+    this.shake = to.shake;
   }
   easeHands(to: Posture, k: number): void {
     for (const [a, b] of [
@@ -380,8 +384,8 @@ export class Body {
     const px = this.headPitch - bent + now.nod;
     const tilt = now.tip + this.headYaw * 0.08;
     const rig = folk.rig;
-    rig.get('neck').quaternion.setFromEuler(e1.set(px * 0.42, this.headYaw * 0.42, tilt * 0.4, 'YXZ'));
-    rig.get('head').quaternion.setFromEuler(e1.set(px * 0.58, this.headYaw * 0.58, tilt * 0.6, 'YXZ'));
+    rig.get('neck').quaternion.setFromEuler(e1.set(px * 0.42, this.headYaw * 0.42 + now.shake * 0.3, tilt * 0.4, 'YXZ'));
+    rig.get('head').quaternion.setFromEuler(e1.set(px * 0.58, this.headYaw * 0.58 + now.shake * 0.7, tilt * 0.6, 'YXZ'));
     e1.order = 'XYZ';
     // One eye, the other, the mouth: a little leap every second or so.
     const dart = Math.floor(time * 1.35 + this.seed * 11 + 0.4 * Math.sin(time * 0.9));
@@ -391,7 +395,7 @@ export class Body {
     folk.gaze.update(
       dt,
       time + this.seed * 7.3,
-      yaw - this.headYaw + dy,
+      yaw - this.headYaw - now.shake + dy,
       clamp((pitch - this.headPitch) * 0.6 + dx, -0.3, 0.3),
       this.glad,
       this.browNow * 0.6,

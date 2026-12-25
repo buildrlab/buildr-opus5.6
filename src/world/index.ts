@@ -5,7 +5,7 @@ import { Strand } from './strand';
 import { Terrain } from './terrain';
 import { makeCloudNoise } from './noise3';
 import { CloudMap } from './clouds';
-import { Atmosphere, shared } from './atmosphere';
+import { Atmosphere, shared, tomb as tombLight } from './atmosphere';
 import { Grain } from './grain';
 import { makeLandTextures, shadeLand, makeTerrainMaterial, SunMap } from './land';
 import { Beams, Shine, Weather } from './effects';
@@ -26,6 +26,8 @@ import { lee } from '../core/swell';
 import { CAVE, fromCave } from './cavern';
 import { Wilds } from './wilds';
 import { Week, type Left } from './week';
+import { Mainland } from './mainland/index';
+type MainSites = NonNullable<World['mainland']>['sites'];
 
 const v3 = (p: P3) => new THREE.Vector3(p.x, p.y, p.z);
 const spot = (s: PSpot): Spot => ({ position: v3(s.position), yaw: s.yaw });
@@ -39,8 +41,10 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   progress(0.5);
   await pause();
 
-  const root = new THREE.Group();
-  root.name = 'world';
+  const root = new THREE.Group(), isle = new THREE.Group();
+  root.name = 'world'; isle.name = 'island';
+  /** What is under her feet now: the island, or the mainland while she is there */
+  let here: { heightAt(x: number, z: number): number; heathAt(x: number, z: number): number } = island, main: Mainland | null = null, away = false;
   const s = island.sites;
   const sites: Sites = {
     landing: spot(s.landing),
@@ -72,14 +76,15 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   const grain = new Grain(ctx.renderer, ctx.quality);
   tex.tGrain = grain.tGrain; tex.tGrainN = grain.tGrainN;
   const terrain = new Terrain(island, makeTerrainMaterial(tex, false, ctx.quality === 'low'), ctx.quality === 'low' ? 0.45 : ctx.quality === 'medium' ? 0.8 : 1, true, island.cave && makeTerrainMaterial(tex, true, ctx.quality === 'low'));
-  root.add(terrain.object);
+  isle.add(terrain.object);
+  root.add(isle);
   const heap = makeCloudNoise(ctx.rng('world/clouds'), ctx.quality === 'low' ? 32 : 64);
   const clouds = ctx.quality === 'high' ? new CloudMap(ctx.renderer, 1536, 64, 42, 4, heap)
     : ctx.quality === 'medium' ? new CloudMap(ctx.renderer, 768, 32, 30, 3, heap) : new CloudMap(ctx.renderer, 512, 32, 22, 2, heap);
   const sky = new Sky(clouds.uniforms, ctx.quality === 'low' ? 36 : ctx.quality === 'medium' ? 42 : 48);
   const sea = new Sea(tex, clouds.uniforms, ctx.quality, ctx.uniforms.uLantern);
   let lastDay = -1, lastStorm = 0;
-  const plants = new Plants(ctx, tex, island.heathAt, island.heightAt);
+  const plants = new Plants(ctx, tex, (x, z) => here.heathAt(x, z), (x, z) => here.heightAt(x, z));
   root.add(sky.object, sea.object, plants.object);
   progress(0.8);
   await pause();
@@ -102,10 +107,11 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   progress(0.93);
   await pause();
   const beams = new Beams(tex, ctx.quality === 'high' ? 16 : ctx.quality === 'medium' ? 11 : 7);
-  const weather = new Weather(ctx, tex, atmosphere, island.heightAt);
+  const weather = new Weather(ctx, tex, atmosphere, (x, z) => here.heightAt(x, z));
   const strand = new Strand(ctx, island, places.material, places.colliders);
   const week = new Week(ctx, island, places.material, places.colliders, places, wilds.groves), shine = new Shine(ctx, island, [...(week.bowl ? [{ ...week.bowl, size: 0.8 }] : [{ x: 0, y: -900, z: 0, size: 0.8 }]), ...(week.harbour ? [{ ...week.harbour, size: 0 }] : [])]);
-  root.add(places.object, seabed.object, thorn.object, climb.object, stair.object, causeway.object, tomb.object, lough.object, cave.object, wilds.object, strand.object, week.object, beams.object, shine.object, weather.object);
+  isle.add(places.object, seabed.object, thorn.object, climb.object, stair.object, causeway.object, tomb.object, lough.object, cave.object, wilds.object, strand.object, week.object, beams.object, shine.object);
+  root.add(weather.object);
   root.add(atmosphere.sun, atmosphere.sun.target, atmosphere.hemi);
   root.userData.thorn = { position: thorn.position, from: thorn.from };
   root.userData.heath = island.heathAt;
@@ -125,10 +131,36 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   ctx.scene.add(root);
   progress(1);
 
+  // the mainland's places are known from the start; the rest of it is made when she first sets out for it
+  const own = { tHeight: tex.tHeight.value, tGround: tex.tGround.value, tSplat: tex.tSplat.value, uPitch: tex.uPitch.value, uPitchSize: tex.uPitchSize.value, uField: tex.uField.value }, leeOf = { x: lee.x, z: lee.z };
+  const change = (t: { [K in keyof typeof own]: { value: (typeof own)[K] } } | null) => {
+    const to = t ? { tHeight: t.tHeight.value, tGround: t.tGround.value, tSplat: t.tSplat.value, uPitch: t.uPitch.value, uPitchSize: t.uPitchSize.value, uField: t.uField.value } : own;
+    tex.tHeight.value = to.tHeight; tex.tGround.value = to.tGround; tex.tSplat.value = to.tSplat; tex.uPitch.value = to.uPitch; tex.uPitchSize.value = to.uPitchSize; tex.uField.value = to.uField;
+    shared.tHeight.value = to.tHeight;
+  };
+  const isleSolid = places.colliders.slice();
+
   return {
     object: root, sites, colliders: places.colliders, sky: atmosphere.sky,
-    heightAt: island.heightAt, biomeAt: island.biomeAt,
+    heightAt: (x, z) => here.heightAt(x, z), biomeAt: (x, z) => (away ? main!.map.biomeAt(x, z) : island.biomeAt(x, z)),
+    get where() { return away ? 'mainland' as const : 'island' as const; },
+    get mainland() { return main ? { sites: main.sites as MainSites, road: main.road, climb: main.climb } : undefined; },
+    async travel(to) {
+      if (to === 'mainland' && !main) { main = new Mainland(ctx, tex); root.add(main.object); }
+      const go = to === 'mainland';
+      if (go === away) return;
+      away = go; here = go ? main! : island;
+      change(go ? main!.tex : null);
+      isle.visible = !go; if (main) main.object.visible = go;
+      lee.x = go ? 1e6 : leeOf.x; lee.z = go ? 1e6 : leeOf.z;
+      // the list keeps its place and changes what is in it, since others hold on to it
+      const list = places.colliders; if (go) isleSolid.splice(0, isleSolid.length, ...list);
+      list.splice(0, list.length, ...(go ? main!.colliders : isleSolid));
+      lastDay = -1;
+      if (go) await ctx.renderer.compileAsync(root, ctx.camera, ctx.scene);
+    },
     surfaceAt(x, z): Surface {
+      if (away) return main!.surfaceAt(x, z);
       if (cave.inside(x, z) > 0.05) return island.heightAt(x, z) < 0 ? 'water' : 'shingle';
       if (x > 880) return 'rock'; // the flags of the pub's own room
       const b = island.biomeAt(x, z), h = island.heightAt(x, z);
@@ -142,8 +174,26 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     setBrazier(i, lit) { shine.setBrazier(i, lit); },
     leave(what: Left | 'week', on: boolean) { week.set(what, on); },
     setChimeGlow(i, g) { shine.setChime(i, g); },
-    inCave: (x, z) => cave.inside(x, z),
+    inCave: (x, z) => (away ? main!.inside(x, z) : cave.inside(x, z)),
     update(dt: number, state: GameState) {
+      if (away) {
+        const cavesNear = main!.where(state.player.position, ctx.camera.position);
+        tombLight.here = tombLight.on = false;
+        atmosphere.update(dt, state);
+        // no lamps, no sea cave
+        const A = shared.uAtm.value; for (let i = 0; i < 5; i++) { A[(11 + i) * 4 + 3] = 0; atmosphere.lampPower[i] = 0; }
+        A[47 * 4 + 1] = cavesNear; A[24 * 4] = 0.6;
+        plants.object.visible = main!.inside(ctx.camera.position.x, ctx.camera.position.z) < 0.9;
+        sunMap.update(atmosphere.sky.sunDirection);
+        const jump = Math.abs(state.dayTime - lastDay);
+        if (lastDay < 0 || jump > 0.03 || Math.abs(state.storm - lastStorm) > 0.25) clouds.prime(); else clouds.update(jump > dt * 0.004);
+        lastDay = state.dayTime; lastStorm = state.storm;
+        plants.update(state);
+        sea.update(ctx.camera.position, state.storm);
+        weather.update(dt, state);
+        main!.update(ctx.camera.position, state);
+        return;
+      }
       cave.where(state);
       tomb.update(dt, state, ctx.camera.position);
       lough.update(state, ctx.camera.position);
@@ -183,6 +233,6 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       weather.update(dt, state);
       terrain.update(ctx.camera.position);
     },
-    dispose() { grain.dispose(); terrain.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); stair.dispose(); causeway.dispose(); tomb.dispose(); lough.dispose(); cave.dispose(); wilds.dispose(); week.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
+    dispose() { main?.dispose(); grain.dispose(); terrain.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); stair.dispose(); causeway.dispose(); tomb.dispose(); lough.dispose(); cave.dispose(); wilds.dispose(); week.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
   };
 }

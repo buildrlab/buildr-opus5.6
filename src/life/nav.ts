@@ -31,10 +31,27 @@ export class Nav {
   private walls = new Uint8Array(M * M);
 
   constructor(private world: World) {
-    for (const p of world.sites.paths) {
-      for (let i = 0; i + 1 < p.points.length; i++) {
-        const a = p.points[i];
-        const b = p.points[i + 1];
+    this.read(world.sites.paths.map((p) => p.points));
+  }
+
+  /** The ground has changed under everybody: she has crossed over, or come back. */
+  travel(): void {
+    const { world } = this;
+    this.weight.fill(1);
+    for (const a of [this.blocked, this.trail, this.walls]) a.fill(0);
+    this.trod.clear();
+    this.answers.length = 0;
+    this.heights = 0;
+    const { road } = world.where === 'mainland' ? (world.mainland ?? {}) : { road: undefined };
+    this.read(world.where === 'mainland' ? (road ? [road] : []) : world.sites.paths.map((p) => p.points));
+  }
+
+  private read(ways: THREE.Vector3[][]): void {
+    const { world } = this;
+    for (const points of ways) {
+      for (let i = 0; i + 1 < points.length; i++) {
+        const a = points[i];
+        const b = points[i + 1];
         const n = Math.ceil(a.distanceTo(b) / 1.5);
         for (let s = 0; s <= n; s++) {
           const x = a.x + ((b.x - a.x) * s) / n;

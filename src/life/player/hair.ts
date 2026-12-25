@@ -407,9 +407,9 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
       const lon = 1.15 + ((i + r(1)) / 9) * (2 * PI - 2.3);
       put(part(0.2 + 0.8 * r(2), lon < PI ? 1 : -1), dir(lon, 0.05 - 0.4 * r(3)), {
         tail: (0.08 + 0.07 * r(4)) * look.long,
-        width: 0.006,
-        lift: 0.004,
-        full: 0.017 + 0.008 * r(5),
+        width: 0.0045,
+        lift: 0.003,
+        full: 0.0095 + 0.005 * r(5),
         flick: 0.5,
         wave: 0.012,
         held: 0.6,

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { clamp } from '../rig';
 import { moonlit, steady } from '../steady';
 import { FLESH, fabric } from './fabric';
-import { BALL, type Bones, type Skull } from './head';
+import { BALL, BROW, type Bones, type Skull } from './head';
 
 export interface Complexion {
   skin: THREE.ColorRepresentation;
@@ -92,6 +92,11 @@ const LOOK = /* glsl */ `
       tone = mix(tone, mix(tone * vec3(0.80, 0.80, 0.84), uBeard, 0.35), chin * uTone.z * 0.55);
       tone = mix(tone, uBeard, chin * uTone.z * mix(0.12, prick * 0.8, soft));
     }
+    // Under the hairs of the brow there are finer ones.
+    float along = (a - ${f(BROW.from)}) / ${f(BROW.long)};
+    float line = uArch.x + uArch.y * sin(3.1416 * min(1.0, 0.1 + along * 0.78)) - uArch.y * along * along;
+    float under = smoothstep(-0.06, 0.08, along) * smoothstep(1.02, 0.6, along) * exp(-pow((p.y - line - 0.0012) / (0.0031 - 0.0016 * along), 2.0));
+    tone = mix(tone, uBrow, 0.42 * under);
     // Lines hold the dark.
     cShade = mix(0.72, 1.0, smoothstep(-0.0011, 0.00005, cH));
     vec2 nostril = (vec2(a, p.y) - uNose) / vec2(0.0033, 0.0016);
@@ -105,6 +110,7 @@ const LOOK = /* glsl */ `
     cShade *= mix(1.0, 0.8, exp(-pow((a - 0.026) / 0.014, 2.0) - pow((p.y - 0.018) / 0.0075, 2.0)));
   } else if (vMade.x < 1.5) {
     tone = mix(vec3(0.42, 0.13, 0.11), tone * vec3(0.95, 0.7, 0.66), vMade.z);
+    tone = mix(tone, uBrow * 0.22, 0.85 * vMade.y * smoothstep(0.15, 0.7, vMade.z));
     cRough = 0.16; cShade = mix(0.5, 1.0, vMade.z);
   } else if (vMade.x < 2.5) {
     tone = mix(vec3(0.03, 0.007, 0.006), uLips * 0.8, vMade.z * vMade.z * vMade.z);
@@ -138,6 +144,7 @@ export function complexion(look: Complexion, skull: Skull, own: number, feel: Fe
     uRoots: { value: new THREE.Color(look.roots) },
     uBack: { value: look.back ?? 0 },
     uMouth: { value: skull.mouth },
+    uArch: { value: new THREE.Vector2(skull.brow(0) - skull.arch * Math.sin(0.1 * Math.PI), skull.arch) },
     uNose: { value: new THREE.Vector2(0.0066 * (bones.nose?.wide ?? 1), skull.base + 0.0004) },
   };
   m.customProgramCacheKey = () => 'life-complexion' + (plain ? '-plain' : '');
@@ -153,7 +160,7 @@ export function complexion(look: Complexion, skull: Skull, own: number, feel: Fe
       uniform float uAge, uOwn, uMouth;
       uniform vec3 uFeel, uTone, uBeard, uBrow, uLips, uRoots;
       uniform float uBack;
-      uniform vec2 uNose;
+      uniform vec2 uNose, uArch;
       ${HAIRLINE}`,
     );
     fabric(s, {
@@ -239,7 +246,7 @@ export function eyeballs(iris: THREE.ColorRepresentation, age: number, fine: boo
           vec2 deep = q - vec2(dot(see, ex), dot(see, ey)) * 0.13 * smoothstep(0.62, 0.3, length(q));
           float r = length(deep), way = atan(deep.y, deep.x);
           float px = fwidth(r) + 1e-4;
-          const float R = 0.455;
+          const float R = 0.482;
           eIn = dot(b, eAxis) > 0.0 ? 1.0 - smoothstep(R - 0.03 - px, R + 0.03 + px, r) : 0.0;
           float t = r / R;
           float fibre = eNoise(vec2(way * 14.0, t * 2.2)) * 0.6 + eNoise(vec2(way * 34.0 + 9.0, t * 3.4)) * 0.4;

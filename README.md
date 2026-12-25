@@ -4,7 +4,9 @@
 
 Skerrylight is a 3D adventure about an Irish island, and it runs in a web browser. You come home to Inishfan, off the coast of Donegal, where your grandmother was born. Eight people still live there. On Sunday a man from the county will ask at every door whether they would go or stay.
 
-Each day of the week belongs to one of them. You fish for the supper, bring down Packie's sheep with your dog, Bosun, race a tarred currach against the mainland men, play a football match, hear the story of Balor by the fire, row out into a gale, and end in the pub yard on the big night, where your grandmother's whistle turns out to be the end of an old tune. What you say to people is remembered. The week takes about an hour and a half, and saves as you go.
+The first day is the road home: on foot along the cliffs of Slieve League, down the bends of Glengesh Pass, and over Maghera strand to its caves, where a boat is waiting.
+
+Each day after that belongs to one of them. You fish for the supper, bring down Packie's sheep with your dog, Bosun, race a tarred currach against the mainland men, play a football match, hear the story of Balor by the fire, row out into a gale, and end in the pub yard on the big night, where your grandmother's whistle turns out to be the end of an old tune. What you say to people is remembered. The week takes about an hour and a half, and saves as you go.
 
 Inishfan and everybody on it are invented. What they were facing was real: Gola lost its people in the 1960s, and in the early 1980s the people of Tory were fighting to stay.
 
@@ -12,11 +14,17 @@ Inishfan and everybody on it are invented. What they were facing was real: Gola 
 
 ### [Watch the 47-second trailer](https://buildrlab.github.io/buildr-opus5.6/trailer.mp4)
 
-![Running across the island after rain, under a double rainbow, with Bosun ahead](docs/screenshots/rainbow.jpg)
+![Above Bunglass with Bosun, looking across at the cliffs of Slieve League](docs/screenshots/slieve-league.jpg)
+
+![Cycling down Glengesh past the thatched houses, with the island out at sea](docs/screenshots/glengesh.jpg)
+
+| | |
+|---|---|
+| ![Walking out of the Maghera cave towards the strand, with Bosun running ahead](docs/screenshots/maghera-cave.jpg) | ![Night on the slip: the island across the water, with one window lit](docs/screenshots/one-window.jpg) |
 
 It was started in one night, and is still being improved, by Claude Opus 5.6, working as several threads: one each for the engine and the game, the land and weather, the animals, the music and story, and the Gaelic pitch.
 
-**Everything you see and hear is code.** There are no 3D models, no textures loaded from files and no sound recordings. The only pictures in it are the small photographs on the title screen, taken in the game itself. The island, the sea, the grass, the dog's coat, the lighthouses and the music are all worked out on your computer when the page opens. The whole game is a single web page of about 3 MB.
+**Everything you see and hear is code.** There are no 3D models, no textures loaded from files and no sound recordings. The only pictures in it are the small photographs on the title screen, taken in the game itself. The island, the sea, the grass, the dog's coat, the lighthouses and the music are all worked out on your computer when the page opens. The whole game is a single web page of under 4 MB. One thing was not made here: the shape of Slieve League itself, which follows real survey heights (EU-DEM, produced using Copernicus data and information funded by the European Union).
 
 | | |
 |---|---|
@@ -28,6 +36,8 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 | ![The title screen over the lit pub in the evening](docs/screenshots/title.jpg) | ![Gliding over the moor under a patchwork wing](docs/screenshots/flight.jpg) |
 | ![Crossing the seabed through the ribs of a wreck](docs/screenshots/seabed.jpg) | ![Climbing through a giant broken lens among glow-worms](docs/screenshots/lens.jpg) |
 | ![The ink chart of an island, with four lights lit](docs/screenshots/chart.jpg) | ![A whale leaping under the northern lights](docs/screenshots/whale.jpg) |
+
+![Running across the island after rain, under a double rainbow, with Bosun ahead](docs/screenshots/rainbow.jpg)
 
 ![The five lights meet over the summit, under the northern lights](docs/screenshots/five-lights.jpg)
 
@@ -43,6 +53,8 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 
 ## What to try
 
+- **Cycle down Glengesh.** Colm's post bicycle, the hairpins of the pass and a bag of letters. Lean with A and D, brake with E before the bend, and ring the bell at the sheep.
+- **Walk Slieve League.** It opens straight from the title screen, and so does Maghera strand. The places are real, drawn in to a size you can walk in a few minutes.
 - **Skip the walk.** The menu shows the day and what comes next, and will take you straight there.
 - **Play the old story.** Skerrylight began as another game, about a storm, five dark lighthouses and a lantern that keeps blowing out. It is still there, under the pictures on the title screen, with its gliding and its rising winds.
 - **Ride a pony.** A herd of Connemara ponies grazes by the first path. Walk up to one and climb on. Hold Shift to gallop, jump with Space, and whistle to call your pony back later.
@@ -70,7 +82,7 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Race the strand.** Two laps of the sand against three riders, as at Laytown. Hold Space to gallop. Let go on the word for a flying start, tuck in behind another pony to save your own pony's wind, keep to the firm sand, and give it everything down the home straight.
 - **Run the sheepdog trial.** Send Bosun out round the sheep with A or D, walk him up with W and lie him down with S. Two gates, then the pen, for a score out of 100.
 - **Hear the session.** Five musicians play outside the pub in the evenings. Sit on the bench as long as you like. The title goes straight there too.
-- **Go inside O'Malley's.** The door is always open, and there's a button for it on the title screen. Inside there's a fire, a map of the island you're on, and the five keepers on the wall. Finish the story and the band moves in.
+- **Go inside O'Boyle's.** The door is always open, and there's a button for it on the title screen. Inside there's a fire, a map of the island you're on, and the five keepers on the wall. Finish the story and the band moves in.
 - **Wear your county.** Pick any of the 32 counties' colours for her coat and scarf from the menu. Eight more are earned. You can try them on at the pegs in the pub.
 - **Challenge a friend.** Finish a game and send the link. They land in the same game on the same island with your score to beat, and in the two races a blue flame goes round exactly as you did.
 - **Play Pattern Day.** Five games a day on an island that is the same for everyone, marked out of 500, with a result to send to a friend.
@@ -80,7 +92,7 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Come at Christmas.** From 24 December to 6 January there's snow on the mountain, a candle in every window and carols in the pub. Add `?date=2026-12-24` to the address to see it at any time of year.
 - **Wait for the swans.** Four of them live on the lough under the waterfall. Sit on the flat stone until evening, and whistle when they sing.
 - **Find the old places.** Climb a causeway of basalt columns, and wait in a passage tomb for the sunrise to come in.
-- **Beat the marks.** A slate in O'Malley's holds nine old marks: one for each keeper (frees, hurling, the race, the trial and the bodhrán), the postman's best on the road, his wife Nell's on the half-door, and Packie's over the moor. Beat them all and the cup is yours.
+- **Beat the marks.** A slate in O'Boyle's holds nine old marks: one for each keeper (frees, hurling, the race, the trial and the bodhrán), the postman's best on the road, his wife Nell's on the half-door, and Packie's over the moor. Beat them all and the cup is yours.
 - **Fish off the rocks.** Cast into the sunset, wait for the float to go under, and strike. Let the fish run, wind when it rests, and lean the rod against it. Seven kinds, and one old salmon nobody has landed.
 - **Dance on the half-door.** By lantern light, in time with the band: the arrow keys are left, right, up and stamp.
 - **Play the bodhrán.** Take the drum in the session: F is the down stroke and J the up. Keep the beat and the whole band joins in, through a jig, a reel, a polka and a hornpipe.

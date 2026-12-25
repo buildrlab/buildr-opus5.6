@@ -51,7 +51,20 @@ const HER = {
   iris: 0x4d7a56,
   ruddy: 0.45,
   freckles: 0.7,
-  bones: { age: 0.3, jaw: 0.93, long: 0.95, nose: { long: 0.92, wide: 0.92, up: 0.6 } },
+  rouge: 0.22,
+  bones: {
+    age: 0.14,
+    jaw: 0.95,
+    long: 0.9,
+    taper: 0.72,
+    calm: 1,
+    merry: 0.6,
+    hood: 0.35,
+    eyes: 1.06,
+    lips: 1.06,
+    mouth: 0.93,
+    nose: { long: 0.84, wide: 0.82, up: 1 },
+  },
 };
 const SCALP = 0x5e2812;
 /** An oilskin over an Aran jumper, cord trousers and good wellingtons: what she packed for a week at home. */
@@ -87,10 +100,10 @@ const HERS: FolkLook = {
       kind: 'oilskin',
       open: 0.62,
       round: 0.078,
-      tall: 0.034,
-      fall: 0.05,
-      point: 0.014,
-      out: 0.021,
+      tall: 0.027,
+      fall: 0.054,
+      point: 0.016,
+      out: 0.034,
       thick: 0.004,
     }),
     garb.sling(0x6b4a2e, 0.0165),
@@ -133,6 +146,8 @@ export interface KeeperModel {
   wingCloth: THREE.Mesh;
   page: THREE.Mesh;
   coat: THREE.MeshStandardMaterial;
+  /** Out of the coat and into something else, cut from the same pattern, with anything given sewn on the back. Null puts the coat back on. */
+  change(look: FolkLook | null, badge?: THREE.Object3D): void;
   dispose(): void;
 }
 
@@ -145,10 +160,11 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   // The same block as everybody else is cut from, in clothes of her own.
   const pattern = new FolkPattern(quality);
   const geo = pattern.cut(HERS);
-  pattern.dispose();
   share(geo, rig);
   undercut(geo);
-  const trash: { dispose(): void }[] = [geo];
+  const trash: { dispose(): void }[] = [geo, pattern];
+  /** What comes off with the coat. */
+  const shed: THREE.Object3D[] = [];
   const keep = <T extends { dispose(): void }>(t: T) => (trash.push(t), t);
 
   const coat = keep(folkMaterial(undefined, undefined, low, true));
@@ -192,7 +208,7 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
     const c = new Float32Array(g.attributes.position.count * 3);
     for (let i = 0; i < c.length; i += 3) OIL.toArray(c, i);
     g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-    put(e > 0 ? 'elbowL' : 'elbowR', new THREE.Mesh(g, coat), 0, 0, 0);
+    shed.push(put(e > 0 ? 'elbowL' : 'elbowR', new THREE.Mesh(g, coat), 0, 0, 0));
   }
   const skinM = std(SKIN, 0.6);
   if (!low) flesh(skinM);
@@ -203,13 +219,14 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
     return hand.morphTargetInfluences!;
   });
   // The roll of her jumper.
-  put(
+  const roll = put(
     'chest',
     new THREE.Mesh(keep(neckband((t) => (scrap.push(t), t), HERS)), keep(folkMaterials(low).skin as THREE.Material)),
     0,
     1.446,
     -0.003,
   );
+  shed.push(roll);
   for (const s of scrap) s.dispose();
 
   // Hanging cloth
@@ -363,6 +380,42 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   page.visible = false;
   root.add(page);
 
+  shed.push(satchel, loose, ...lantern.children);
+  let kit: { geo: THREE.BufferGeometry; cloth: THREE.Material; band: THREE.Object3D; badge?: THREE.Object3D } | null = null;
+  const change = (look: FolkLook | null, badge?: THREE.Object3D) => {
+    if (kit) {
+      kit.geo.dispose();
+      kit.cloth.dispose();
+      (kit.band as THREE.Mesh).geometry.dispose();
+      kit.band.removeFromParent();
+      kit.badge?.removeFromParent();
+      kit = null;
+    }
+    for (const o of shed) o.visible = !look;
+    mesh.geometry = geo;
+    mesh.material = coat;
+    if (!look) return;
+    const cut = pattern.cut(look);
+    share(cut, rig);
+    const bits: { dispose(): void }[] = [];
+    const band = put(
+      'chest',
+      new THREE.Mesh(
+        neckband((t) => (bits.push(t), t), look),
+        folkMaterials(low).skin as THREE.Material,
+      ),
+      0,
+      1.446,
+      -0.003,
+    );
+    for (const t of bits) t.dispose();
+    if (badge) rig.get('chest').add(badge);
+    const cloth = folkMaterial(undefined, undefined, low);
+    kit = { geo: cut, cloth, band, badge };
+    mesh.geometry = cut;
+    mesh.material = cloth;
+  };
+
   return {
     gaze,
     camera,
@@ -388,7 +441,9 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
     wingCloth,
     page,
     coat,
+    change,
     dispose() {
+      change(null);
       for (const t of trash) t.dispose();
       rig.skeleton.dispose();
     },
@@ -468,7 +523,7 @@ function clothColours(c: Cloth, base: THREE.Color, dark: THREE.Color, cape: bool
   for (let r = 0; r < c.rows; r++)
     for (let i = 0; i < c.cols; i++) {
       const t = r / (c.rows - 1);
-      k.copy(base).lerp(dark, smooth(0.72, 1, t) * 0.55 + (cape ? 0.08 : 0.22));
+      k.copy(base).lerp(dark, smooth(0.72, 1, t) * (cape ? 0.55 : 0.25) + (cape ? 0.08 : 0));
       if (!cape && (i === 0 || i === 1)) k.multiplyScalar(0.85);
       k.toArray(col, (r * c.cols + i) * 3);
     }

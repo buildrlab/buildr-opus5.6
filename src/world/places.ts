@@ -5,6 +5,7 @@ import { LIGHT_NAMES } from '../core/names';
 import type { Collider, Ctx } from '../core/types';
 import type { Island, PLight, Ruin } from './island';
 import { Linen } from './linen';
+import { makeCottages, makeSmoke } from './cottage';
 import { wreath } from './yule';
 import { Builder, Surf, makeBuiltMaterial } from './build';
 import { lerp } from './noise';
@@ -697,102 +698,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
       for (const [px, py] of [[-0.62, 3.74], [0.62, 3.74], [0, 4.32], [0, 3.22], [-0.46, 4.2], [0.46, 4.2], [-0.46, 3.28], [0.46, 3.28]]) S(0.13, 0.13, 0.06, px, py - 0.065, f * (Math.abs(px) === 0.46 ? 0.1 : 0.16), { round: true, worn: true });
     }
   };
-  /** A thatched house, whitewashed, with a half-door. Front is +z. */
-  const thatched = (b: Builder, y: number, w: number, d: number, id: number, trim: number, doors: number[], wash = 0xf2eee2) => {
-    const g = groundFor(b, y), y0 = Math.min(g(-w / 2, d / 2), g(w / 2, d / 2), g(-w / 2, -d / 2), g(w / 2, -d / 2)) - 0.4, G = g(0, d / 2), y1 = G + 2.25, yr = y1 + d * 0.48;
-    b.set(Surf.Lime, wash);
-    b.box(0, y0, 0, w, y1 - y0, d);
-    for (const s of [-1, 1]) b.tri([(s * w) / 2, y1, -d / 2], [(s * w) / 2, y1, d / 2], [(s * w) / 2, yr - 0.1, 0]);
-    // a band of tar and grit where the rain splashes
-    b.set(Surf.Lime, 0x4b4a48); b.box(0, y0 - 0.02, 0, w + 0.05, G + 0.28 - y0, d + 0.05);
-    // roof: a thick rounded coat, roped down
-    const rib = (e: number, lift: number): [number, number][] => Array.from({ length: 13 }, (_, i) => { const u = (i / 12) * 2 - 1, z = u * (d / 2 + e); return [z, lift + y1 - 0.18 + (yr - y1 + 0.42) * (1 - Math.pow(Math.abs(u), 1.35))]; });
-    b.set(Surf.Thatch, 0xd9b766); b.thatch(rib(0.42, 0), -w / 2 - 0.16, w / 2 + 0.16);
-    b.set(Surf.Thatch, 0x8d7038);
-    const R = rib(0.42, 0), under = rib(0.2, -0.32);
-    for (const e of [0, 12]) b.quad([-w / 2 - 0.16, R[e][1] - 0.1, R[e][0]], [w / 2 + 0.16, R[e][1] - 0.1, R[e][0]], [w / 2 + 0.16, under[e][1], under[e][0]], [-w / 2 - 0.16, under[e][1], under[e][0]], 0.6);
-    // the coat ends in a fat soft roll all the way round, with loose straw hanging from it
-    const nx = 10, sagAt = (X: number) => -0.05 * Math.sin(((X + w / 2) / w) * Math.PI);
-    b.set(Surf.Thatch, 0xc7a253);
-    for (const s of [-1, 1]) {
-      const Zr = s * (d / 2 + 0.34), Yr = R[0][1] - 0.02;
-      b.roll(Array.from({ length: nx + 1 }, (_, k) => { const X = -w / 2 - 0.2 + (k / nx) * (w + 0.4); return [X, Yr + sagAt(X) + (r() - 0.5) * 0.03, Zr]; }), 0.17);
-      b.roll(R.map(([z, yy], k) => [s * (w / 2 + 0.10), yy - 0.10 + (r() - 0.5) * 0.02, k === 0 ? z + 0.1 : k === 12 ? z - 0.1 : z]), 0.17);
-      const hang = (x: number, yy: number, z: number, ax: number, az: number) => { const L = 0.05 + r() * r() * 0.17, q = 0.010 + r() * 0.012, sk = (r() - 0.5) * 0.08; b.tri([x - ax * q, yy, z - az * q], [x + ax * q, yy, z + az * q], [x + ax * sk + az * 0.03 * s, yy - L, z + az * sk + ax * 0.05 * s], 0.72 + r() * 0.45); };
-      if (size < 1.5) {
-        for (let X = -w / 2 - 0.2; X < w / 2 + 0.2; X += 0.045) hang(X, Yr + sagAt(X) - 0.10, Zr + s * (0.02 + r() * 0.10), 1, 0);
-        for (let k = 0; k < 12; k++) for (let u = 0; u < 1; u += 0.2) hang(s * (w / 2 + 0.14 + r() * 0.08), R[k][1] + (R[k + 1][1] - R[k][1]) * u - 0.2, R[k][0] + (R[k + 1][0] - R[k][0]) * u, 0, 1);
-      }
-    }
-    b.set(Surf.Paint, 0xd8bf86);
-    if (size < 1.5) {
-      // straw ropes, sunk into the coat, pegged under the eaves
-      const m = Math.round(w / 1.25);
-      for (let k = 0; k <= m; k++) { const X = -w / 2 + 0.25 + (k / m) * (w - 0.5); for (let i = 0; i < 12; i++) b.bar([X, R[i][1] + sagAt(X) - 0.002, R[i][0]], [X, R[i + 1][1] + sagAt(X) - 0.002, R[i + 1][0]], 0.011, 3); }
-    }
-    b.set(Surf.Thatch, 0xb8924a); b.thatch(Array.from({ length: 7 }, (_, i) => { const u = i / 3 - 1; return [u * 0.55, yr + 0.30 - 0.30 * u * u] as [number, number]; }), -w / 2 - 0.2, w / 2 + 0.2, 0.05);
-    if (size < 1.5) {
-      // the ridge is cut in scallops and pinned with crossed hazel rods
-      const rh = (z: number) => y1 - 0.18 + (yr - y1 + 0.42) * (1 - Math.pow(Math.abs(z) / (d / 2 + 0.42), 1.35)), n = Math.round((w + 0.3) / 0.52), sw = (w + 0.3) / n;
-      for (const s of [-1, 1]) {
-        for (let k = 0; k < n; k++) {
-          const X = -w / 2 - 0.15 + (k + 0.5) * sw, lift = sagAt(X) + 0.055, P = [[X, rh(0.4) + lift + 0.05, s * 0.4]];
-          for (let q = 0; q <= 6; q++) { const a = (q / 6) * Math.PI * s, z = 0.52 + 0.24 * Math.abs(Math.sin(a)); P.push([X - Math.cos(a) * s * sw * 0.5, rh(z) + lift, s * z]); }
-          b.set(Surf.Thatch, 0xc29b4e); b.straw(P, [0, 0.78, s * 0.62], 0.92 + r() * 0.14);
-        }
-        b.set(Surf.Wood, 0x7a5a34);
-        const rod = (x0: number, z0: number, x1: number, z1: number) => b.bar([x0, rh(z0) + sagAt(x0) + 0.10, s * z0], [x1, rh(z1) + sagAt(x1) + 0.10, s * z1], 0.012, 3);
-        for (let k = 0; k < n; k++) { const x = -w / 2 - 0.15 + k * sw; rod(x, 0.26, x + sw, 0.50); rod(x, 0.50, x + sw, 0.26); }
-      }
-    }
-    for (const s of [-1, 1]) {
-      const X = s * (w / 2 - 0.5), two = s < 0 && size < 1.5, mouth = b.chimney(X, yr - 0.5, yr + 1.0, 0, two ? 0.92 : 0.8, 0.75, Surf.Lime, 0xeae5d8, two ? 2 : 1);
-      if (s < 0) { const [sx, sz] = b.world(X - (two ? 0.202 : 0), 0); smokes.push([sx, y + mouth, sz, id]); }
-    }
-    const Z = d / 2;
-    for (const X of doors) {
-      const gd = g(X, Z);
-      b.set(Surf.Paint, 0x0d0a08); b.quad([X - 0.48, gd, Z + 0.03], [X + 0.48, gd, Z + 0.03], [X + 0.48, gd + 1.95, Z + 0.03], [X - 0.48, gd + 1.95, Z + 0.03]);
-      b.pane([X - 0.40, gd + 1.08, Z + 0.04], [X + 0.40, gd + 1.08, Z + 0.04], [X + 0.40, gd + 1.84, Z + 0.04], [X - 0.40, gd + 1.84, Z + 0.04], id, true);
-      b.set(Surf.Wood, trim);
-      for (let k = 0; k < 5; k++) b.box(X - 0.38 + k * 0.19, gd + 0.04, Z + 0.07, 0.18, 1.0, 0.07, { shade: 0.88 + r() * 0.24 });
-      b.box(X, gd + 1.02, Z + 0.09, 1.0, 0.09, 0.13);
-      // the upper half stands open against the wall
-      for (let k = 0; k < 4; k++) b.box(X + 0.70 + k * 0.2, gd + 1.12, Z + 0.10 + k * 0.035, 0.19, 0.80, 0.06, { shade: 0.88 + r() * 0.24, turn: -0.17 });
-      b.set(Surf.Lime, 0xf4f0e4); for (const s of [-1, 1]) b.box(X + s * 0.54, gd, Z + 0.04, 0.12, 2.05, 0.12); b.box(X, gd + 1.95, Z + 0.04, 1.2, 0.13, 0.12);
-      b.set(Surf.Stone, PALE); b.box(X, gd - 0.3, Z + 0.45, 1.5, 0.4, 0.8, { jit: 0.05, round: true });
-    }
-    const wins: [number, number][] = [];
-    for (let X = -w / 2 + 1.35; X <= w / 2 - 1.2; X += 1.0) if (doors.every((q) => (X < q ? q - X > 1.15 : X - q > 2.0)) && wins.every((q) => Math.abs(q[0] - X) > 1.9)) wins.push([X, 1]);
-    for (const X of [-w * 0.28, w * 0.28]) wins.push([X, -1]);
-    for (const [X, s] of wins) {
-      const gw = Math.min(G + 0.12, Math.max(G - 0.2, g(X, s * Z))), W = 0.42, f = (a: number, q: number, e: number) => [X + a * s, gw + q, s * (Z + e)];
-      b.pane(f(-W, 0.92, 0.03), f(W, 0.92, 0.03), f(W, 1.80, 0.03), f(-W, 1.80, 0.03), id);
-      b.set(Surf.Paint, trim);
-      const bar = (a0: number, a1: number, q0: number, q1: number, e = 0.06) => b.quad(f(a0, q0, e), f(a1, q0, e), f(a1, q1, e), f(a0, q1, e));
-      bar(-0.02, 0.02, 0.92, 1.80); bar(-W, W, 1.34, 1.38); bar(-W - 0.09, -W, 0.86, 1.88); bar(W, W + 0.09, 0.86, 1.88); bar(-W - 0.09, W + 0.09, 1.80, 1.89);
-      b.box(X, gw + 0.80, s * (Z + 0.07), 1.15, 0.08, 0.2);
-      if (s > 0) { b.set(Surf.Wood, 0x6a4b30); b.box(X, gw + 0.60, Z + 0.17, 0.95, 0.19, 0.22); for (let k = 0; k < 9; k++) { b.set(Surf.Paint, [0xd23b2c, 0xe58a9a, 0xf2ead2][k % 3]); b.rock(X - 0.40 + k * 0.10, gw + 0.80 + (k % 2) * 0.04, Z + 0.18 + (r() - 0.5) * 0.10, 0.12, 0.12, 0.12); } }
-    }
-    const [cx, cz] = b.world(0, 0);
-    colliders.push({ kind: 'box', x: cx, z: cz, hx: w / 2 + 0.05, hz: d / 2 + 0.05, yaw: Math.atan2(b.world(0, 1)[0] - cx, b.world(0, 1)[1] - cz), y0: y + y0 - 1, y1: y + yr });
-  };
-  /** Footed turf, built up like a loaf with a rounded top */
-  const turfStack = (b: Builder, y: number, x: number, z: number, L: number, W: number, H: number, turn: number) => {
-    const g = groundFor(b, y), c = Math.cos(turn), s = Math.sin(turn), rows = Math.round(H / (0.17 * size)), step = 0.34 * size;
-    for (let q = 0; q < rows; q++) {
-      const t = q / rows, half = (W / 2) * Math.sqrt(1 - t * t * 0.86), end = L / 2 - t * 0.35;
-      for (const sd of [-1, 1]) for (let u = -end + (q % 2) * step * 0.5; u <= end; u += step) {
-        const a = u, e = sd * (half - 0.16), px = x + a * c + e * s, pz = z - a * s + e * c;
-        b.set(Surf.Wood, [0x6a4a33, 0x573d2b, 0x7b583c][Math.floor(r() * 3)]);
-        b.box(px, g(x, z) + t * H - 0.06, pz, step * 0.94, 0.17 * size, 0.36, { jit: 0.16, turn: turn + (r() - 0.5) * 0.12, shade: 0.75 + r() * 0.5 });
-      }
-      for (const sd of [-1, 1]) { b.set(Surf.Wood, 0x5a402d); b.box(x + sd * end * c, g(x, z) + t * H - 0.06, z - sd * end * s, 0.3, 0.17 * size, half * 1.8, { jit: 0.08, turn, shade: 0.7 + r() * 0.4 }); }
-    }
-    b.set(Surf.Wood, 0x4c3726); b.box(x, g(x, z) + H - 0.1, z, L * 0.86, 0.14, W * 0.42, { jit: 0.1, turn });
-    const [wx, wz] = b.world(x, z), [vx, vz] = b.world(x + c, z - s);
-    colliders.push({ kind: 'box', x: wx, z: wz, hx: L / 2, hz: W / 2, yaw: Math.atan2(-(vz - wz), vx - wx), y0: y - 1, y1: y + g(x, z) + H });
-  };
+  const { thatched, turfStack } = makeCottages({ r, size, groundFor, colliders, smokes });
   /** The village as she finds it, and as it is when the last lamp is lit and people have come home. */
   const raise = (q: Ruin, y: number) => {
     const low = ctx.quality === 'low', v = ctx.rng('world/village'), o = new Builder(v, low).at(q.position.x, y, q.position.z, q.yaw);
@@ -896,7 +802,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
       { const [wx, wz] = b.world(px - 1.0, pz); colliders.push({ kind: 'cylinder', x: wx, z: wz, r: 0.12, y0: y - 1, y1: y + pg + 2.9 }); }
       b.set(Surf.Wood, 0x3c3026); b.box(px - 1.0, pg - 0.4, pz, 0.15, 3.35, 0.15, { jit: 0.02 }); b.box(px - 0.02, pg + 2.78, pz, 2.1, 0.11, 0.11); b.bar([px - 0.95, pg + 2.2, pz], [px - 0.4, pg + 2.8, pz], 0.04, 5);
       b.set(Surf.Metal, IRON); for (const e of [-0.55, 0.75]) b.bar([px + e, pg + 2.8, pz], [px + e, pg + 2.62, pz], 0.015, 4);
-      board(b, ['Ó MÁILLE', 'ceol · craic · pórtar'], 1.7, 0.86, '#173f2c', '#f0d9a0', px + 0.1, y + pg + 2.2, pz, q.yaw, 0.0, '700 $px Georgia, serif');
+      board(b, ['Ó BAOILL', 'ceol · craic · pórtar'], 1.7, 0.86, '#173f2c', '#f0d9a0', px + 0.1, y + pg + 2.2, pz, q.yaw, 0.0, '700 $px Georgia, serif');
       // benches, barrels for tables, a bicycle's worth of clutter
       for (const x of [2.7, -4.0]) {
         b.set(Surf.Wood, 0x9b7a4d); b.box(x, g(x, 3.25) + 0.42, 3.25, 2.1, 0.08, 0.38, { jit: 0.02 });
@@ -1128,38 +1034,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
 
   // ------------------------------------------------------------------ smoke from the chimneys of lit cottages
   {
-    const N = ctx.quality === 'low' ? 9 : 18, q = new THREE.PlaneGeometry(2, 2), g = new THREE.InstancedBufferGeometry();
-    g.setAttribute('position', q.getAttribute('position')); g.setIndex(q.getIndex());
-    const at: number[] = [], sd: number[] = [];
-    for (const s of smokes) for (let k = 0; k < N; k++) { at.push(...s); sd.push(k / N, r()); }
-    g.setAttribute('aAt', new THREE.InstancedBufferAttribute(new Float32Array(at), 4));
-    g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(sd), 2));
-    g.instanceCount = sd.length / 2;
-    const m = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, uniforms: { ...shared, uHome: home, tNoise: shared.tNoise },
-      vertexShader: /* glsl */ `${ATM}\nattribute vec4 aAt; attribute vec2 aSeed; uniform float uHome[5]; varying vec2 vQ; varying float vA, vR; varying vec3 vP;
-        void main() {
-          float on = 0.0; for (int i = 0; i < 5; i++) if (abs(aAt.w - float(i)) < 0.5) on = uHome[i];
-          float t = fract(aTime / 11.0 + aSeed.x), s = t * 11.0; s -= 0.95 * (1.0 - exp(-s)); // it wells up out of the pot before the air takes it
-          vec3 p = aAt.xyz + vec3(0.0, s * 0.95 * (1.0 - 0.45 * min(aWindPow, 1.0)), 0.0);
-          p.xz += aWindDir * s * (0.12 + 0.95 * aWindPow) * smoothstep(-0.02, 0.22, t) + vec2(sin(s * 0.8 + aSeed.y * 6.0), cos(s * 0.7 + aSeed.y * 9.0)) * 0.28 * t;
-          float a = aSeed.y * 6.28 + s * 0.15, size = 0.15 + 0.55 * smoothstep(0.0, 0.16, t) + 1.45 * t; // no wider than the pot as it leaves it
-          vQ = position.xy; vR = aSeed.y; vA = on * smoothstep(0.0, 0.035, t) * (1.0 + 1.1 * smoothstep(0.16, 0.0, t)) * (1.0 - t) * sqrt(1.0 - t) * 0.40;
-          vec4 mv = viewMatrix * vec4(p, 1.0);
-          mv.xy += mat2(cos(a), sin(a), -sin(a), cos(a)) * position.xy * size * step(0.004, on);
-          vP = p; gl_Position = projectionMatrix * mv;
-        }`,
-      fragmentShader: /* glsl */ `${ATM}\nuniform sampler2D tNoise; varying vec2 vQ; varying float vA, vR; varying vec3 vP;
-        void main() {
-          float n = texture2D(tNoise, vQ * 0.09 + vR * 7.0).r, e = smoothstep(1.0, 0.15, length(vQ) + (n - 0.5) * 0.9) * smoothstep(1.0, 0.2, length(vQ));
-          vec4 hz = skHaze(cameraPosition, vP);
-          vec3 c = vec3(0.72, 0.74, 0.78) * (aAmbSky * 1.5 + aSunCol * 0.34);
-          gl_FragColor = vec4(mix(c, hz.rgb, hz.w), e * vA);
-        }`,
-    });
-    extra.push(m);
-    const mesh = new THREE.Mesh(g, m);
-    mesh.frustumCulled = false; mesh.renderOrder = 21;
+    const mesh = makeSmoke(ctx.quality, smokes, home, r); extra.push(mesh.material);
     object.add(mesh);
   }
   const yule = (on: boolean) => { holly.visible = on; if (homeHolly) homeHolly.visible = on; };

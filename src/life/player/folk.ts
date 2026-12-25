@@ -342,7 +342,7 @@ const WORN: Stuff = {
     float knit = clamp(vKnit, 0.0, 1.0) * (1.0 - cOver);
     float side = abs(p.x) > 0.19 ? p.z : p.x;
     float h = 0.0003 * cNoise(p * 150.0);
-    if (cloth > 0.01) h += cloth * (bodyFolds(p) * (vKnit < -3.5 ? 1.25 : mix(1.0, 0.75, knit)) + knit * (0.0011 * abs(sin(side * 310.0)) * (0.6 + 0.4 * sin(p.y * 620.0)) + 0.0007 * cNoise(p * 240.0)));
+    if (cloth > 0.01) h += cloth * ((vKnit < -3.5 ? oilFolds(p) : bodyFolds(p) * mix(1.0, 0.75, knit)) + knit * (0.0011 * abs(sin(side * 310.0)) * (0.6 + 0.4 * sin(p.y * 620.0)) + 0.0007 * cNoise(p * 240.0)));
     if (vStuff.y > 0.01) h += vStuff.y * 0.0022 * cRidge(p * vec3(14.0, 34.0, 14.0)) * smoothstep(0.02, 0.08, p.y);
     return h;`,
   look: `
@@ -476,7 +476,9 @@ export function bake(parts: THREE.Object3D, skip?: THREE.Object3D): THREE.Buffer
     if (o === skip) return;
     const m = o as THREE.Mesh;
     if (m.isMesh) {
-      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      const g = m.geometry.clone();
+      g.setDrawRange(0, Infinity);
+      if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i));
       const mat = m.material as THREE.MeshStandardMaterial;
       if (!g.attributes.color) {
         const c = new Float32Array(g.attributes.position.count * 3);

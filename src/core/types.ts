@@ -120,6 +120,34 @@ export interface PlayerState {
   posing?: boolean;
   /** The currach, while she is out in it. `position` is then the boat's. */
   boat?: Afloat | null;
+  /** The bicycle, while she is on it. `position` is then where its wheels are. */
+  bike?: Cycling | null;
+}
+
+/** The bicycle under her. Everything after `jolt` is in its own frame: +Z the way it goes, +X her left, Y up from the road. */
+export interface Cycling {
+  position: THREE.Vector3;
+  /** With its lean and the fall of the road in it. */
+  quaternion: THREE.Quaternion;
+  yaw: number;
+  speed: number;
+  /** Radians, positive to her right. */
+  lean: number;
+  /** Which way she looks, radians to the left. */
+  look: number;
+  /** How hard she pedals and brakes, 0..1. */
+  effort: number;
+  brake: number;
+  /** 1 with her left foot on the ground. */
+  foot: number;
+  /** A knock from the road, dying away from 1. */
+  jolt: number;
+  /** The top of the saddle, the grips, and the middle of each pedal. */
+  seat: THREE.Vector3;
+  handL: THREE.Vector3;
+  handR: THREE.Vector3;
+  pedalL: THREE.Vector3;
+  pedalR: THREE.Vector3;
 }
 
 export interface Drumming {
@@ -305,6 +333,13 @@ export interface GameEvents {
   'finale:sunrise': Record<string, never>;
   /** She has gone over to the mainland, or come home. Sent in the dark, once the ground is there. */
   'world:travel': { to: 'island' | 'mainland' };
+  /** The bicycle (src/bike): the bell, a knock, the tyres letting go, and letters lost over the side. */
+  'bike:bell': { position: THREE.Vector3 };
+  'bike:knock': { position: THREE.Vector3; force: number };
+  'bike:skid': { position: THREE.Vector3; force: number };
+  'bike:letters': { position: THREE.Vector3; count: number };
+  /** Every frame of a ride: what the wheels, the brakes and the wind in her ears are doing. `on` false at the end. */
+  'bike:roll': { position: THREE.Vector3; speed: number; brake: number; grass: number; pedal: number; on: boolean; /** Where the tractor is, while there is one. */ tractor?: THREE.Vector3 };
   'ui:click': Record<string, never>;
   /** The swans on the lough: they start to sing, she whistles and is answered, they turn, and the bell that turns them back. */
   'lir:song': { position: THREE.Vector3; stage: 'call' | 'gather' | 'turn' | 'after' };
@@ -402,7 +437,7 @@ export interface World extends Module {
   /** To be called in the dark. The ground, the colliders and the paths are the other ones once it resolves. */
   travel?(to: 'island' | 'mainland'): Promise<void>;
   /** South-west Donegal, squeezed: from the cliffs of Slieve League over Glengesh Pass to Maghera strand. */
-  mainland?: { sites: Record<'quay' | 'strand' | 'caves' | 'glenFoot' | 'glenTop' | 'bunglass' | 'summit', Spot>; road?: THREE.Vector3[] };
+  mainland?: { sites: Record<'quay' | 'slip' | 'strand' | 'caves' | 'glenFoot' | 'glenTop' | 'bunglass' | 'summit', Spot>; road?: THREE.Vector3[]; /** The path up along the cliffs, ending at `summit`. */ climb?: THREE.Vector3[] };
   /** Where a brazier has been lit. */
   setBrazier(index: number, lit: boolean): void;
   /** Make a singing stone glow, 0..1 (the core animates it). */
@@ -457,6 +492,8 @@ export interface Pastime {
   rank?: number;
   /** Its name on the chart, unless the chart draws it already. */
   chart?: string;
+  /** It is over on the mainland. */
+  abroad?: boolean;
   /** Its prompts also show to someone on a pony. */
   mounted?: boolean;
 }
@@ -537,6 +574,8 @@ export interface Life extends Module {
   placeDog(position: THREE.Vector3, yaw: number): void;
   /** Makes somebody new, dressed like that, for a game to place and pose. `keep` is told of all there is to throw away after. */
   folk?(look: FolkLook, keep: <T extends { dispose(): void }>(t: T) => T): Folk;
+  /** Puts her in other clothes for a game, with a number to go on her back. Null puts her coat back on. */
+  change?(look: FolkLook | null, badge?: THREE.Object3D): void;
   /** The five keepers playing outside the pub. `spot` is the middle of the yard, facing away from the door. */
   session?(spot: Spot, on: boolean): SessionPlayers | null;
   /** Where a ball sits in his mouth. */
@@ -562,6 +601,8 @@ export interface Life extends Module {
   };
   /** World position of the lantern's flame; the core puts the light there. */
   lanternPosition(out: THREE.Vector3): THREE.Vector3;
+  /** She says this: her lips, face and free hand go with the words. Nothing is heard. */
+  say?(text: string): void;
 }
 
 /** The eight who come over once the lamps can be seen from the mainland (src/story/people.ts). They work, walk and wave by themselves. */
@@ -620,7 +661,7 @@ export interface Audio extends Module {
 
 /* ---------- story ---------- */
 
-/** What there is to say in O'Malley's. */
+/** What there is to say in O'Boyle's. */
 export interface PubWords {
   first: StoryLine[];
   again: StoryLine[];

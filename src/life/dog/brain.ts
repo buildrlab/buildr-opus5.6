@@ -266,6 +266,12 @@ export class DogBrain {
 
   // ---------------------------------------------------------------------------
 
+  /** Other ground under him, and whatever he had in mind was on the old. */
+  travel(): void {
+    this.flow = null;
+    this.interestHeat = 0;
+  }
+
   update(dt: number, st: GameState) {
     this.time += dt;
     this.stTide = st.tide;

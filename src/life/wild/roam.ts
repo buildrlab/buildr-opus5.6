@@ -85,8 +85,12 @@ const GOATS: number[][] = [
 ];
 const PLAIN = [1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0];
 
+const NOBODY: Beast[] = [];
+
 /** One group that keeps together. */
 class Band {
+  /** Out and about, and not put away while she is on the mainland. */
+  out = true;
   readonly list: Beast[] = [];
   readonly mid = new THREE.Vector3();
   /** Where they belong, and where they are staying now. */
@@ -148,6 +152,25 @@ class Band {
     };
     this.list.push(b);
     return b;
+  }
+
+  /** Set down round a new home. */
+  settle(home: THREE.Vector3) {
+    this.home.copy(home);
+    this.now.copy(home);
+    this.mid.copy(home);
+    this.bolted = 0;
+    for (const b of this.list) {
+      this.near(home, v, 3 + this.list.length);
+      v.y = this.owner.world.heightAt(v.x, v.z);
+      b.q.place(v, this.rng() * 6.283);
+      b.yaw = b.way = b.q.yaw;
+      b.do = 'graze';
+      b.pace = 0;
+      b.mate = b.prey = null;
+      b.to.copy(v);
+      b.shown = false;
+    }
   }
 
   /** Off somewhere together. */
@@ -962,7 +985,7 @@ export class Roam implements Ponies {
     return out.copy(r.position);
   }
   private whistled() {
-    if (this.ride) return;
+    if (this.ride || this.left) return;
     const p = this.lastPlayer;
     const f = this.friend;
     if (!f) {
@@ -1010,7 +1033,7 @@ export class Roam implements Ponies {
     if (this.wonder < 0.5) return;
     const { x: vx, z: vz } = p.velocity;
     const pace = Math.hypot(vx, vz);
-    const out = st.lit > 0 && p.mode === 'walk' && p.grounded && !p.riding && !p.boat && !p.play && !st.inside && !st.cinematic;
+    const out = (st.lit > 0 || !!st.week) && p.mode === 'walk' && p.grounded && !p.riding && !p.boat && !p.play && !st.inside && !st.cinematic;
     const cam = this.ctx.camera;
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     if (out && pace > 2) this.lonely += this.wonder;
@@ -1067,14 +1090,32 @@ export class Roam implements Ponies {
     this.lonely -= 1;
   }
 
+  /** Where each band was on the island, while some of them are lent to the mainland and the rest are put away. */
+  private left: Map<Band, THREE.Vector3> | null = null;
+  /** On the mainland only the kinds with a place there are out, one band of each. Null brings them all home. */
+  travel(places: Partial<Record<Kind, THREE.Vector3>> | null): void {
+    if (!places === !this.left) return;
+    const homes = this.left;
+    this.left = places ? new Map(this.bands.map((b) => [b, b.home.clone()])) : null;
+    const rest = { ...places };
+    for (const b of this.bands) {
+      const to = homes ? homes.get(b)! : rest[b.kind];
+      delete rest[b.kind];
+      b.out = !!to;
+      if (to) b.settle(to);
+      else for (const q of b.list) q.shown = false;
+    }
+    this.lonely = 0;
+  }
+
   update(dt: number, st: GameState) {
-    this.wander(dt, st);
+    if (!this.left) this.wander(dt, st);
     this.tide = st.tide;
     this.lastPlayer.copy(st.player.position);
     const cam = this.ctx.camera;
     this.closest = null;
     let least = Infinity;
-    for (const b of this.herd) {
+    for (const b of this.left ? NOBODY : this.herd) {
       const d = b.q.at.distanceToSquared(st.player.position);
       if (d < least) {
         least = d;
@@ -1083,7 +1124,7 @@ export class Roam implements Ponies {
     }
     this.sightFar = Infinity;
     for (const g of this.bands)
-      for (const b of g.list) {
+      for (const b of g.out ? g.list : NOBODY) {
         const d = b.q.at.distanceTo(st.player.position);
         if (d >= this.sightFar || b.do === 'ridden') continue;
         this.sightFar = d;
@@ -1091,10 +1132,10 @@ export class Roam implements Ponies {
         this.sight.copy(b.q.at);
         this.sight.y += (g.kind === 'fox' ? 0.4 : g.kind === 'goat' ? 0.8 : 1.3) * k;
       }
-    for (const b of this.bands) b.update(dt, st);
+    for (const b of this.bands) if (b.out) b.update(dt, st);
     for (const c of this.crowds) c.begin(cam);
     for (const band of this.bands)
-      for (const b of band.list) {
+      for (const b of band.out ? band.list : NOBODY) {
         const q = b.q;
         const r = this.ride?.beast === b ? this.ride : null;
         if (r) {

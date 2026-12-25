@@ -1,4 +1,4 @@
-/** Inside O'Malley's. She walks about the room under one watching camera; the core hands both over while `active`. */
+/** Inside O'Boyle's. She walks about the room under one watching camera; the core hands both over while `active`. */
 import * as THREE from 'three';
 import type { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
@@ -43,7 +43,7 @@ const LAST = 4;
 export function create(ctx: Ctx, deps: Deps, step: Spot): Pastime {
   const { position, yaw } = step;
   return {
-    id: 'pub', label: "O'Malley's pub", sport: new Pub(ctx, deps, step), position, radius: 2.2, rank: 3,
+    id: 'pub', label: "O'Boyle's pub", sport: new Pub(ctx, deps, step), position, radius: 2.2, rank: 3,
     start: { x: position.x + Math.sin(yaw) * 1.2, z: position.z + Math.cos(yaw) * 1.2, yaw: yaw + Math.PI }, hour: 0.785, lit: 5,
   };
 }

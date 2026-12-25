@@ -40,6 +40,11 @@ export const chapters: Chapter[] = [
       { do: 'gather', at: 'cliffs-end', who: { colm: 'stand' } },
       {
         do: 'go', to: 'cliffs-end', goal: 'Follow the path to the end of the cliffs', act: 'Take out the card',
+        way: [
+          say('The pilgrims came up this way. Some of them in their bare feet, people say.', 'I have good boots on, and I am still complaining.'),
+          say('The sea is so far down that you see the wave break, and then you hear it.'),
+          say("There's a narrow bit called One Man's Pass. Nobody says which man, or whether he got over it."),
+        ],
         lines: say('Gran was from an island. She would say that much, and then she would put on the kettle.', 'Last week I got this.'),
       },
       {

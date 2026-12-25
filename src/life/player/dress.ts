@@ -95,21 +95,23 @@ const STUFF: Record<'cape' | 'skirt', Stuff> = {
     thirst: '0.45',
   },
   skirt: {
-    deep: 0.0058,
+    deep: 0.0035,
     height: `
       vec3 m = vec3(p.x * 1.2, p.y * 0.38, 0.0);
       float slack = cNoise(m * 11.0);
-      // Gathered tight by the belt, falling into fewer and wider folds.
-      return 0.0056 * smoothstep(0.42, 0.0, p.y) * cRidge(vec3(m.x * 38.0 + slack, m.y * 6.0, 1.0)) + 0.006 * smoothstep(0.08, 0.5, p.y) * cRidge(vec3(m.x * 13.0 + 1.2 * slack, m.y * 4.0, 5.0)) + 0.0024 * cRidge(m * 27.0 + slack) + 0.0004 * cNoise(m * 90.0);`,
+      // The same few long folds that the jacket hangs in, opening towards the hem.
+      float n = 1.0 - abs(2.0 * cNoise(vec3(m.x * 13.0 + 0.6 * slack, m.y * 1.9, 5.0)) - 1.0);
+      return (0.004 + 0.0022 * p.y) * n * n * (1.5 - 0.5 * n) + 0.0005 * cRidge(m * 42.0) + 0.0003 * cNoise(m * 90.0);`,
     look: `
       vec3 q = vec3(p.x * 1.2, p.y * 0.38, 0.0);
-      #define DEEP 0.0075
-      ${WAXED}
+      float rub = cNoise(q * 9.0), grain = cNoise(q * 46.0);
+      float high = smoothstep(0.5, 1.0, cH / 0.006);
+      vec3 aged = mix(diffuseColor.rgb, diffuseColor.rgb * 1.18 + 0.012, high * 0.5) * (0.9 + 0.16 * cNoise(q * 13.0)) * (0.86 + 0.28 * (0.6 * rub + 0.4 * cNoise(q * 31.0)));
       float mud = smoothstep(0.72, 1.0, p.y + 0.14 * rub) * (0.35 + 0.65 * grain);
-      diffuseColor.rgb = mix(aged, aged * vec3(0.52, 0.45, 0.42), 0.6 * mud);
-      cRough = 0.64 - 0.16 * high + 0.2 * mud;
+      diffuseColor.rgb = mix(aged, aged * vec3(0.52, 0.45, 0.42), 0.4 * mud);
+      cRough = 0.5 - 0.1 * high + 0.3 * mud;
       if (!gl_FrontFacing) cShade *= 0.45;`,
-    thirst: '0.45',
+    thirst: '0.9',
   },
 };
 

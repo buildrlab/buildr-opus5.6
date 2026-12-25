@@ -123,6 +123,6 @@ export class Gaze {
     const m = this.lids.morphTargetInfluences!;
     // The upper lid rides on the eye: down when it looks down, up when it looks up.
     m[1] = 0.75 * glad * (1 - this.shut);
-    m[0] = Math.max(this.shut, clamp((0.02 + this.x * 0.75 + 0.06 * glad) * (1 - wide), -0.12, 0.45));
+    m[0] = Math.max(this.shut, clamp((0.05 + this.x * 0.75 + 0.06 * glad) * (1 - wide), -0.12, 0.45));
   }
 }

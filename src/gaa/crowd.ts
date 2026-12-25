@@ -48,7 +48,7 @@ interface Look {
   extra?: boolean;
 }
 
-const BLUE = 0x1d4f9e;
+const GREEN = 0x1d6a37;
 const [BOOT, EYE, PUPIL] = [0x241a14, 0xf3ebde, 0x1d1613];
 const CREAM = 0xf1ecdc;
 /** Between the wall and the posts, then three on the sideline by the bench. */
@@ -105,7 +105,7 @@ const PEOPLE: Look[] = [
     girth: 1,
     skin: 0xe6ab86,
     hair: 0x35231a,
-    top: BLUE,
+    top: GREEN,
     legs: 0x4a4038,
     scarf: true,
     arms: 'clasp',
@@ -322,7 +322,7 @@ class Tailor {
       piece(g, bone, CREAM);
       const o = out[out.length - 1];
       const [q, d] = [o.attributes.position, o.attributes.color];
-      c.set(BLUE);
+      c.set(GREEN);
       const mid = (get: (i: number) => number, i: number) => (get(i) + get(i + 1) + get(i + 2)) / 3;
       for (let i = 0; i < q.count; i += 3) {
         if (
@@ -1407,7 +1407,7 @@ export class Supporters {
   }
 }
 
-const SWATCHES = ['#1d4f9e', '#f1ecdc', '#5b4a36', '#e2b23c'];
+const SWATCHES = ['#1d6a37', '#e0ac1c', '#5b4a36', '#e2b23c'];
 
 /** Bedsheet, house paint, and one of the children doing the ends. */
 function paint(canvas: HTMLCanvasElement): void {
@@ -1416,7 +1416,7 @@ function paint(canvas: HTMLCanvasElement): void {
   const bottom = 222;
   c.fillStyle = '#efe9d8';
   c.fillRect(0, 0, W, H);
-  c.fillStyle = '#1d4f9e';
+  c.fillStyle = '#1d6a37';
   c.fillRect(0, 0, W, 13);
   c.fillRect(0, bottom - 13, W, 13);
   c.textAlign = 'center';
@@ -1432,7 +1432,7 @@ function paint(canvas: HTMLCanvasElement): void {
     c.rotate(0.05 * Math.sin(i * 3.7));
     c.lineWidth = 9;
     c.lineJoin = 'round';
-    c.strokeStyle = c.fillStyle = i < 7 ? '#1d4f9e' : '#a5341f';
+    c.strokeStyle = c.fillStyle = i < 7 ? '#1d6a37' : '#a5341f';
     c.strokeText(l, 0, 0);
     c.fillText(l, 0, 0);
     c.restore();

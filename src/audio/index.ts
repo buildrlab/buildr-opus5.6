@@ -10,6 +10,7 @@ import { Nearby } from './nearby';
 import { Currach } from './boat';
 import { calloutSounds } from './callout';
 import { Folk } from './folk';
+import { bicycleSounds } from './bicycle';
 import { gameSounds } from './games';
 import { pitchSounds } from './pitch';
 import { Places } from './places';
@@ -101,13 +102,14 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
 
   const pitch = pitchSounds(events, () => desk, ctx.rng('crowd'));
   const games = gameSounds(events, () => desk, ctx.rng('games'));
+  const bicycle = bicycleSounds(events, () => desk, ctx.rng('bicycle'));
   const callout = calloutSounds(events, () => desk, ctx.rng('callout sound'));
   const wren = wrenSounds(events, () => desk, ctx.rng('wren sound'));
   const swans = new Swans(events, () => desk, ctx.rng('swans'), world, whistleNotes(tune).map((n) => n - 12));
   const folk = new Folk(events, () => desk, ctx.rng('folk'));
   const off = [
     ...pitch.off,
-    ...games.off, ...callout.off, ...wren.off, ...folk.off, ...swans.off,
+    ...games.off, ...bicycle.off, ...callout.off, ...wren.off, ...folk.off, ...swans.off,
     events.on('place:named', () => desk?.music.onPlace()),
     events.on('pub:in', () => desk?.room.door(false)),
     events.on('pub:out', () => desk?.room.door(true)),
@@ -306,6 +308,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       music.update(state);
       saddle.update(state, dt);
       games.update(state);
+      bicycle.update();
       callout.update(state);
       folk.update();
       swans.update(state);

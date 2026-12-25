@@ -288,6 +288,22 @@ const FRAG_CUT = /* glsl */ `
   }
 `;
 
+/** What a layout of one's own is made with: see mainland/dress.ts */
+export interface Tools {
+  add(what: 'pine' | 'thorn' | 'gorse' | 'bracken', x: number, z: number, size: number): void;
+  boulder(x: number, z: number, wide: number): void;
+  marram(x: number, z: number, size: number): void;
+  /** The mesh that a thing built at this place goes into, one for each patch of country */
+  near(x: number, z: number): Builder;
+  spread(x: number, z: number, radius: number, count: number, gap: number, tall: boolean, steepest: number, put: (x: number, z: number, d: number) => void): number;
+  /** 0 pines and bracken, 1 thorns and gorse, 2 a bank of gorse, 3 mossy boulders and ferns */
+  scene(kind: number, x: number, z: number): void;
+  free(x: number, z: number, radius: number): boolean;
+  /** A count, thinned to suit the quality */
+  n(count: number): number;
+  r(): number;
+}
+
 export class Wilds {
   readonly object = new THREE.Group();
   /** Stands of trees, for the sound of wind in them */
@@ -303,7 +319,7 @@ export class Wilds {
   private look = new THREE.Vector3();
   private dir = new THREE.Vector3();
 
-  constructor(private ctx: Ctx, island: Island, built: THREE.Material, colliders: Collider[], clear: { x: number; z: number; r: number }[], wish: P3 | null) {
+  constructor(private ctx: Ctx, island: Island, built: THREE.Material, colliders: Collider[], clear: { x: number; z: number; r: number }[], wish: P3 | null, other?: (t: Tools) => void) {
     // Where things stand must not depend on the quality setting: courses are laid round the woods. So the layout draws from one
     // stream, and what is planted at each place from a stream of its own, whose length the quality may change.
     const lay = ctx.rng('world/wilds'), fixed = colliders.length, q = ctx.quality, low = q === 'low', hi = q === 'high', h = island.heightAt;
@@ -456,6 +472,8 @@ export class Wilds {
 
     const scene = (k: number, x: number, z: number) => apart(`grove${places++}`, () => planted[k](x, z));
 
+    if (other) other({ add: (what, x, z, size) => add({ pine: PINE, thorn: THORN, gorse: GORSE, bracken: BRACKEN }[what], x, z, size), boulder, near, spread, scene, free, n, r: () => r(), marram: (x, z, size) => { kinds[4].list.push({ x, y: h(x, z) - 0.02, z, s: size, yaw: r() * 6.28319, tint: r(), bloom: 0 }); } });
+    else {
     // ---- along the ways ------------------------------------------------------------------------
     let turn = Math.floor(r() * 4);
     const wallsAt: number[][] = [];
@@ -570,6 +588,7 @@ export class Wilds {
         if (L > 0.26 + 0.40 * thick || !free(x, z, 0.1, false, false, true)) continue;
         kinds[4].list.push({ x, y: y - 0.02, z, s: (0.74 + 0.46 * g()) * (0.74 + 0.36 * thick) * (1.12 - 0.5 * L), yaw: g() * 6.28319, tint: g(), bloom: 0 }); m++;
       }
+    }
     }
     for (const b of cells.values()) if (b.triangles) this.object.add(b.mesh(built, !low));
     for (const k of kinds) {
