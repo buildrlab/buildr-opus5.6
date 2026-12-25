@@ -384,7 +384,8 @@ class PocFada implements Sport {
       }
       this.notch = Math.max(0.03, high);
     }
-    this.zone = this.notch === null ? [SWEET[0], 1] : [Math.max(0.02, this.notch - 0.035), Math.min(1, this.notch + 0.045)];
+    const [under, over] = this.new ? [0.07, 0.1] : [0.035, 0.045];
+    this.zone = this.notch === null ? [SWEET[0], 1] : [Math.max(0.02, this.notch - under), Math.min(1, this.notch + over)];
     this.hud.zone(this.zone);
   }
 
@@ -477,7 +478,7 @@ class PocFada implements Sport {
         hud.power(this.power);
         if (!held) {
           // And letting go too soon still gets it there.
-          if (this.easy) this.power = this.notchOr;
+          if (this.easy || (this.new && this.power >= this.zone[0] && this.power <= this.zone[1])) this.power = this.notchOr;
           this.why =
             this.tired > 0.3
               ? 'Held too long, and her arms shook. Let go as soon as it is in the green'
@@ -804,13 +805,17 @@ class PocFada implements Sport {
   private get easy(): boolean {
     return this.kept.struck < 3 && !even.on;
   }
+  /** Has not got round in par yet: the green is wider, anywhere in it is right, and the signs stay up. */
+  private get new(): boolean {
+    return this.kept.form < 1 && !even.on;
+  }
   private get notchOr(): number {
     return this.notch ?? 0.97;
   }
 
   private signal(device: Input['device']): void {
     const { phase, kept } = this;
-    const learning = kept.struck < 6;
+    const learning = kept.struck < 6 || this.new;
     this.hud.cue.show(
       phase === 'aim' && (learning || this.t > 8)
         ? 'press'
