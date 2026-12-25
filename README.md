@@ -16,11 +16,10 @@ Inishfan and everybody on it are invented. What they were facing was real: Gola 
 
 ![Above Bunglass with Bosun, looking across at the cliffs of Slieve League](docs/screenshots/slieve-league.jpg)
 
-![Cycling down Glengesh past the thatched houses, with the island out at sea](docs/screenshots/glengesh.jpg)
-
 | | |
 |---|---|
 | ![Walking out of the Maghera cave towards the strand, with Bosun running ahead](docs/screenshots/maghera-cave.jpg) | ![Night on the slip: the island across the water, with one window lit](docs/screenshots/one-window.jpg) |
+| ![Cycling down Glengesh past the thatched houses, with the island out at sea](docs/screenshots/glengesh.jpg) | ![Nóra telling the old story across the fire, with Slieve League over the water](docs/screenshots/fireside.jpg) |
 
 It was started in one night, and is still being improved, by Claude Opus 5.6, working as several threads: one each for the engine and the game, the land and weather, the animals, the music and story, and the Gaelic pitch.
 

@@ -35,6 +35,8 @@ export interface Bones {
   merry?: number;
   /** How wide the mouth is. */
   mouth?: number;
+  /** Rounded all over, with nothing of the bone showing: 1 a young woman's. */
+  soft?: number;
 }
 
 /** What the face can do; each is a morph of the one skin, in this order. */
@@ -106,12 +108,13 @@ export class Skull {
       calm: 0,
       merry: 0,
       mouth: 1,
+      soft: 0,
       ...o,
       man,
     };
     this.nose = { long: 1, wide: 1, hump: 0, up: 0, ...o.nose };
     this.age = o.age;
-    const { long, jaw, full, chin, taper } = this.b;
+    const { long, jaw, full, chin, taper, soft } = this.b;
     const down = (y: number) => 0.012 + (y - 0.012) * long;
     this.base = down(-0.0365);
     this.mouth = down(-0.0565);
@@ -142,9 +145,9 @@ export class Skull {
       [0.02, 0.0758],
       [-0.004, 0.0772 * (1 - 0.03 * taper)],
       [down(-0.03), 0.0742 * (1 - 0.085 * taper) + f],
-      [down(-0.055), 0.0665 * lerp(1, jaw, 0.7) * (1 - 0.18 * taper) + 1.6 * f],
-      [down(-0.075), 0.0592 * jaw * (1 - 0.24 * taper) + 2 * f],
-      [down(-0.095), 0.0445 * jaw * (1 - 0.27 * taper) + 1.6 * f],
+      [down(-0.055), 0.0665 * lerp(1, jaw, 0.7) * (1 - 0.18 * taper) + 1.6 * f + 0.002 * soft],
+      [down(-0.075), 0.0592 * jaw * (1 - 0.24 * taper) + 2 * f + 0.0038 * soft],
+      [down(-0.095), 0.0445 * jaw * (1 - 0.27 * taper) + 1.6 * f + 0.0042 * soft],
       [this.chin, 0.034 * jaw * (1 - 0.22 * taper) + f],
     ]);
   }
@@ -164,16 +167,17 @@ export class Skull {
   /** How far the skin stands ahead at x, y. `s` is which side of a slit it is on: 1 above, -1 below. */
   private ahead(x: number, y: number, s: number, m: Moves): number {
     const a = Math.abs(x);
-    const { full, ridge, lips, man } = this.b;
+    const { full, ridge, lips, man, soft } = this.b;
     const { age, base, mouth } = this;
     const w = this.width(y);
     const q = Math.min(1, a / w);
-    let z = this.depth(y) * Math.pow(1 - Math.pow(q, 2.55), 0.56);
+    let z = this.depth(y) * Math.pow(1 - Math.pow(q, 2.55 - 0.35 * soft), 0.56 - 0.05 * soft);
     // Brow, sockets, cheekbones, and what lies under them.
     z += 0.0034 * ridge * hill(a, y, 0.024, 0.0315, 0.016, 0.0075) - 0.0014 * ridge * hill(x, y, 0, 0.03, 0.006, 0.008);
-    z -= 0.0112 * hill(a, y, 0.0325, 0.0135, 0.0175, 0.0125);
-    z -= 0.0042 * hill(a, y, 0.0165, 0.013, 0.0065, 0.0105);
-    z += 0.0042 * hill(a, y, 0.0505, -0.0085, 0.0165, 0.0125);
+    z -= (0.0112 - 0.0034 * soft) * hill(a, y, 0.0325, 0.0135, 0.0175, 0.0125);
+    z -= (0.0042 - 0.0016 * soft) * hill(a, y, 0.0165, 0.013, 0.0065 + 0.002 * soft, 0.0105);
+    z += 0.0042 * (1 - 0.6 * soft) * hill(a, y, 0.0505, -0.0085, 0.0165, 0.0125);
+    z += 0.0034 * soft * hill(a, y, 0.04, lerp(base, 0.012, 0.28), 0.021, 0.021);
     z -= (0.0036 - 0.0034 * full) * hill(a, y, 0.047, lerp(base, mouth, 0.8), 0.014, 0.018);
     z += (0.0015 + 0.0022 * Math.max(0, full)) * hill(a, y, 0.034, base + 0.006, 0.013, 0.016);
     z -= 0.0022 * hill(a, y, 0.064, 0.048, 0.012, 0.018);
@@ -186,18 +190,19 @@ export class Skull {
     const t = clamp((base + 0.006 - y) / (base + 0.006 - (mouth - 0.01)));
     const fold = 0.0192 + 0.0058 * t + 0.0115 * t * t;
     const here = smooth(base + 0.012, base + 0.002, y) * smooth(mouth - 0.016, mouth - 0.004, y);
-    const crease = (0.0006 + 0.0021 * age + 0.0016 * m.smile + 0.0003 * full) * here * (1 - 0.35 * t);
+    const crease =
+      (0.0006 * (1 - soft) + 0.0021 * age * (1 - 0.6 * soft) + 0.0016 * m.smile * (1 - 0.6 * soft) + 0.0003 * full) * here * (1 - 0.35 * t);
     z += crease * (1.2 * bell((a - fold - 0.0078) / 0.0075) - 0.85 * bell((a - fold) / 0.0034));
     const marionette = smooth(mouth - 0.002, mouth - 0.009, y) * smooth(mouth - 0.034, mouth - 0.02, y);
     z -= 0.0014 * age * marionette * bell((a - 0.031 - 0.12 * (mouth - y)) / 0.0028);
     z += 0.004 * clamp(age * 0.8 + 0.4 * full) * hill(a, y, 0.045, mouth - 0.027, 0.013, 0.013);
     z += this.noseAt(x, a, y);
     // Lips: each swells between its edge and the line where they meet, over the round of the teeth.
-    z += 0.0031 * hill(x, y, 0, mouth, 0.027, 0.0165);
+    z += (0.0031 - 0.0013 * soft) * hill(x, y, 0, mouth, 0.027 + 0.006 * soft, 0.0165);
     const [v, thin] = this.lip(x, y, s);
     if (v < 1.6) {
       const n = clamp(1 - v);
-      const plump = lips * (1 - 0.42 * age) * (s > 0 ? 0.0034 : 0.0044);
+      const plump = lips * (1 - 0.42 * age) * (s > 0 ? 0.0034 : 0.0044) * (1 - 0.22 * soft);
       z += plump * thin * Math.pow(Math.sin(Math.PI * Math.pow(n, 0.8) * 0.93), 0.8) - 0.0021 * Math.pow(n, 7) * Math.pow(thin, 0.4);
       z += 0.0006 * bell((v - 1.04) / 0.14) * thin * (1 - age);
     }
@@ -212,6 +217,7 @@ export class Skull {
   private noseAt(x: number, a: number, y: number): number {
     const { long, wide, hump, up } = this.nose;
     const { base, age } = this;
+    const { soft } = this.b;
     const from = 0.0155;
     const tip = base + 0.0098 + 0.0022 * up - 0.0014 * age;
     let z = 0;
@@ -219,18 +225,23 @@ export class Skull {
       const t = clamp((from - y) / (from - tip));
       const out = 0.0172 * long;
       const root = smooth(from + 0.012, from - 0.002, y);
-      let h = lerp(0.0036, out, Math.pow(t, 1.12)) * root + (hump * 0.0032 + 0.0012) * bell((t - 0.42) / 0.23);
+      let h = lerp(0.0036, out, Math.pow(t, 1.12 + 0.55 * soft)) * root + (hump * 0.0032 + 0.0012) * bell((t - 0.42) / 0.23);
       // Under the tip it goes back to the lip.
-      if (y < tip) h *= Math.pow(Math.max(0, 1 - ((tip - y) / (tip - base + 0.003)) ** 2), 0.8);
-      const w = lerp(0.0064, 0.0086 * lerp(1, wide, 0.6), smooth(0.1, 0.95, t));
-      z += 0.72 * h * Math.exp(-Math.pow(a / w, 2.2)) + 0.4 * h * Math.exp(-Math.pow(a / (w * 1.95), 2));
-      z += 0.004 * hill(a, y, 0.0022, tip + 0.0004, 0.0078 * wide, 0.0072);
+      if (y < tip) {
+        // Lowest in the middle, between the nostrils.
+        const under = tip - base + 0.003 + 0.0026 * soft * bell(a / 0.0045);
+        h *= Math.pow(Math.max(0, 1 - ((tip - y) / under) ** 2), 0.8 + 0.5 * soft);
+      }
+      const w = lerp(0.0064, 0.0086 * lerp(1, wide, 0.6), smooth(0.1, 0.95, t)) * (1 + 0.24 * soft);
+      z += 0.72 * h * Math.exp(-Math.pow(a / w, 2.2 - 0.3 * soft)) + 0.4 * h * Math.exp(-Math.pow(a / (w * 1.95), 2));
+      z +=
+        (0.004 - 0.0008 * soft) * hill(a, y, 0.0022, tip + 0.0004 - 0.001 * soft, (0.0078 + 0.0022 * soft) * wide, 0.0072 + 0.0014 * soft);
     }
     const wing = 0.0138 * wide;
     const k = hill(a, y, wing, base + 0.0066, 0.0056, 0.0066) * smooth(base - 0.0022, base + 0.0012, y);
     z += 0.0104 * k;
     z -= 0.0016 * bell(Math.hypot(a - wing - 0.0062, (y - base - 0.0075) * 0.55) / 0.0024);
-    z -= 0.0052 * hill(a, y, 0.0066 * wide, base + 0.0006, 0.0034, 0.0022);
+    z -= (0.0052 - 0.0022 * soft) * hill(a, y, 0.0066 * wide, base + 0.0006 + 0.0008 * soft, 0.0034 + 0.0006 * soft, 0.0022 + 0.001 * soft);
     return z;
   }
 
@@ -238,6 +249,8 @@ export class Skull {
   lip(x: number, y: number, s: number): [number, number] {
     const u = Math.abs(x) / this.wide;
     if (u >= 1) return [9, 0];
+    // Up at the eyes, 'below' means below the lids, which has nothing to do with the mouth.
+    if (y > this.mouth + 0.02) s = 1;
     const { lips } = this.b;
     const thin = Math.pow(1 - Math.pow(u, 2.1), 0.72);
     const k = lips * (1 - 0.42 * this.age);
@@ -346,8 +359,10 @@ export class Skull {
   private jaw(wide: number, y: number, s: number): number {
     const { mouth } = this;
     const free = smooth(mouth + 0.02, mouth - 0.014, y);
-    if (wide >= 1.12) return free;
-    return y > mouth + 1e-6 || (s > 0 && y > mouth - 1e-6) ? free * smooth(0.72, 1.12, wide) : lerp(1, free, smooth(0.55, 1.12, wide));
+    if (wide >= 1) return free;
+    // The lips part in a curve and meet at the corners.
+    const upper = y > mouth + 1e-6 || (s > 0 && y > mouth - 1e-6);
+    return upper ? free * wide * wide : lerp(1, free, wide ** 1.6);
   }
 
   /** The skin at rest, for what lies on it. */
@@ -366,7 +381,7 @@ export class Skull {
   rim(lon: number): number {
     const a = Math.min(Math.abs(lon), Math.PI / 2);
     const { full } = this.b;
-    const side = lerp(this.chin, -0.064 - 0.006 * Math.max(0, full) - 0.004 * this.age, smooth(0.22, 1.5, a) ** 1.15);
+    const side = lerp(this.chin, -0.064 - 0.006 * Math.max(0, full) - 0.004 * this.age, smooth(0.22, 1.5, a) ** 1.6);
     return lerp(side, -0.03, smooth(1.7, 2.6, Math.abs(lon)));
   }
   /** How far the throat hangs. */
@@ -496,11 +511,16 @@ export function headShape(skull: Skull, quality: 'low' | 'medium' | 'high', bush
     (i: number, j: number, s: number, deep = 0): Corner['put'] =>
     (m, out) => {
       const { x, y, back } = rest(i, j);
+      // The jaw turns under before it ends, so that there is no edge to it.
+      const v = (BALL.y - y) / (BALL.y - skull.rim(turns[i]));
+      const roll = 0.13 * smooth(0.72, 1.02, v) ** 2 * smooth(0.12, 0.75, Math.abs(turns[i]));
       if (back > 0) {
         skull.at(x, y, s, m, out, deep);
+        out.x *= 1 - roll;
+        out.z *= 1 - roll;
         return;
       }
-      out.set(x, y, back * 0.072 * Math.sqrt(Math.max(0, 1 - (y / 0.112) ** 2)));
+      out.set(x * (1 - roll), y, back * 0.072 * (1 - roll) * Math.sqrt(Math.max(0, 1 - (y / 0.112) ** 2)));
       out.y -= m.open * 0.004 * smooth(mouth, mouth - 0.02, y) * (1 + back);
     };
   const between = lerp(BALL.y, mouth, 0.5);

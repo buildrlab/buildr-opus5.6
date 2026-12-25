@@ -3,6 +3,7 @@ import { shared } from './atmosphere';
 import { ATM } from './glsl';
 import { LIGHT_NAMES } from '../core/names';
 import type { Collider, Ctx } from '../core/types';
+import { smooth } from './noise';
 import type { Island, PLight, Ruin } from './island';
 import { Linen } from './linen';
 import { makeCottages, makeSmoke } from './cottage';
@@ -643,16 +644,24 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
       spots.cross = stand(0, 5.8, 0, 3.4); spots.tower = stand(1.4, -1.2, 5.4, -4.6);
     },
   });
-  /** The monks' tower: bell-house, treasury and seamark, its door well out of reach. */
+  /** The monks' tower, or what is left of it: broken off below its bells, as on Tory. The door is well out of reach. */
   const roundTower = (b: Builder, y: number, x: number, z: number) => {
-    const g = groundFor(b, y)(x, z), H = 25, R0 = 2.45, R1 = 1.86, rad = (t: number) => lerp(R0, R1, t), low = ctx.quality === 'low', seg = low ? 18 : 32;
+    const g = groundFor(b, y)(x, z), H = 25, R0 = 2.45, R1 = 1.86, rad = (t: number) => lerp(R0, R1, t), low = ctx.quality === 'low', seg = low ? 18 : 32, UP = 10.4, T = 0.95, da = Math.atan2(-x, 3.4 - z);
     b.set(Surf.Stone, STONE2); b.lathe(x, z, [[R0 + 0.42, g - 1.2], [R0 + 0.42, g + 0.18], [R0 + 0.22, g + 0.2], [R0 + 0.22, g + 0.5], [R0, g + 0.52]], seg);
-    b.set(Surf.Wash, 0xa9a397);
-    b.lathe(x, z, Array.from({ length: 9 }, (_, k) => [rad(k / 8), g + 0.5 + (H * k) / 8] as [number, number]), seg, { shade: (h, a) => 0.94 + 0.07 * Math.sin(h * 0.9 + a * 2) });
-    // cornice and a cap of cut stone
-    b.set(Surf.Stone, PALE); b.lathe(x, z, [[R1, g + H + 0.42], [R1 + 0.2, g + H + 0.5], [R1 + 0.2, g + H + 0.72], [R1 + 0.08, g + H + 0.74]], seg);
-    b.set(Surf.Wash, 0x9c968a); b.lathe(x, z, [[R1 + 0.08, g + H + 0.74], [R1 * 0.66, g + H + 2.2], [R1 * 0.3, g + H + 3.6], [0.05, g + H + 4.6]], seg);
-    b.set(Surf.Stone, PALE); b.lathe(x, z, [[0.16, g + H + 4.35], [0.2, g + H + 4.55], [0, g + H + 4.8]], 8);
+    b.set(Surf.Stone, 0xa9a397);
+    b.lathe(x, z, Array.from({ length: 6 }, (_, k) => [rad((UP / H) * (k / 5)), g + 0.5 + (UP * k) / 5] as [number, number]), seg, { shade: (h, a) => 0.94 + 0.07 * Math.sin(h * 0.9 + a * 2) });
+    // the break: courses of loose stone, high on one side and gone on the other, with the hollow of the shaft showing dark
+    { const RT = rad(UP / H), n = low ? 14 : 22, rows = low ? 5 : 8, rise = (low ? 0.62 : 0.4), tall = (a: number) => 0.25 + 2.5 * smooth(-0.35, 0.9, Math.cos(a - da - 2.2)) + 0.45 * Math.sin(a * 3 + 1) * Math.sin(a * 5);
+      b.set(Surf.Paint, 0x0d0d0c); b.lathe(x, z, [[RT - T + 0.02, g + UP + 0.4], [RT - T, g + UP - 1.6], [0, g + UP - 1.6]], 10);
+      for (let k = 0; k < rows; k++) for (let i = 0; i < n; i++) {
+        const a = ((i + (k & 1) * 0.5) / n) * 6.2832, over = tall(a) - k * rise; if (over < 0.05) continue;
+        const R = RT - k * 0.012 - T / 2 + 0.04, w = ((RT * 6.2832) / n) * (0.94 + r() * 0.1); b.set(Surf.Stone, r() < 0.7 ? 0xa9a397 : STONE);
+        b.box(x + Math.sin(a) * R, g + 0.5 + UP + k * rise - 0.12, z + Math.cos(a) * R, w, rise * 1.08, T * (over < rise ? 0.7 + r() * 0.3 : 1), { round: true, worn: true, jit: over < rise ? 0.12 : 0.05, turn: a, shade: 0.86 + r() * 0.24 });
+      }
+      // what fell is still lying about its foot, and grass has taken root along the top
+      for (let k = 0; k < 9; k++) { const a = da + 2.6 + r() * 2.4, R = R0 + 0.5 + r() * 0.9, X = x + Math.sin(a) * R, Z = z + Math.cos(a) * R, w = 0.3 + r() * 0.35; b.set(Surf.Stone, 0xa9a397); b.rock(X, groundFor(b, y)(X, Z) - w * 0.25, Z, w * 1.2, w * 0.75, w); }
+      b.set(Surf.Lime, 0x5d7032); for (let k = 0; k < (low ? 16 : 46); k++) { const a = r() * 6.2832, R = RT - 0.2 - r() * 0.6, X = x + Math.sin(a) * R, Z = z + Math.cos(a) * R, Y = g + 0.45 + UP + Math.max(1, Math.ceil(tall(a) / rise)) * rise - 0.1, t = r() * 6.28; b.tri([X - 0.07 * Math.cos(t), Y, Z + 0.07 * Math.sin(t)], [X + 0.07 * Math.cos(t), Y, Z - 0.07 * Math.sin(t)], [X + 0.12 * Math.sin(t), Y + 0.25 + r() * 0.2, Z + 0.1]); }
+    }
     /** An opening with dressed stones round it: `a` round the tower, pointed or flat on top */
     const slit = (a: number, at: number, w: number, h: number, peak: boolean) => {
       const k = rad((at - 0.5) / H) + 0.015, s = Math.sin(a), c = Math.cos(a), P = (u: number, v: number, d: number) => [x + s * (k + d) + c * u, g + at + v, z + c * (k + d) - s * u];
@@ -662,15 +671,13 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
       const l = P(0, h + (peak ? w * 0.55 : 0), -0.06), i = P(0, -0.16, -0.05); b.box(l[0], l[1], l[2], w + (peak ? 0.2 : 0.5), 0.26, 0.28, { round: true, jit: 0.04, turn: a }); b.box(i[0], i[1], i[2], w + 0.4, 0.17, 0.32, { round: true, jit: 0.03, turn: a });
     };
     // the door looks toward the cross
-    const da = Math.atan2(-x, 3.4 - z);
     slit(da, 3.1, 0.72, 1.75, false);
-    slit(da + 1.9, 8.6, 0.34, 0.8, true); slit(da - 1.6, 13.2, 0.34, 0.8, false); slit(da + 0.4, 17.6, 0.34, 0.8, true);
-    for (let q = 0; q < 4; q++) slit(da + 0.78 + q * 1.5708, 22.6, 0.52, 1.25, true);
+    slit(da + 1.9, 8.2, 0.34, 0.8, true); slit(da - 1.6, 6.4, 0.34, 0.8, false);
     // a ladder, for whoever is trusted with it
     { const s = Math.sin(da), c = Math.cos(da), L = (u: number, t: number) => [x + s * lerp(R0 + 1.25, R0 + 0.08, t) + c * u, g + lerp(-0.15, 3.55, t), z + c * lerp(R0 + 1.25, R0 + 0.08, t) - s * u];
       b.set(Surf.Wood, GREY_WOOD); for (const u of [-0.24, 0.24]) b.bar(L(u, 0), L(u, 1), 0.04, 5); for (let q = 1; q < 11; q++) b.bar(L(-0.24, q / 11), L(0.24, q / 11), 0.025, 4); }
     const [wx, wz] = b.world(x, z);
-    colliders.push({ kind: 'cylinder', x: wx, z: wz, r: R0 + 0.3, y0: y - 2, y1: y + g + H + 2 });
+    colliders.push({ kind: 'cylinder', x: wx, z: wz, r: R0 + 0.3, y0: y - 2, y1: y + g + 0.5 + UP + 0.4 });
   };
   /** A high cross: a ringed head on a tall shaft, every face of it carved in panels. Its faces look along z. */
   const highCross = (b: Builder, x: number, g: number, z: number) => {

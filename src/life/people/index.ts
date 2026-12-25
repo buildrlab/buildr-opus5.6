@@ -14,6 +14,7 @@ import { settle } from '../steady';
 import type { FolkShop } from '../player/folk';
 import { Mien, type Hold } from '../player/figure';
 import { Body } from './body';
+import { Pulse, keepTime } from './clap';
 import { Flock } from '../wild/herds';
 import type { Flow, Nav } from '../nav';
 import { LOOKS } from './looks';
@@ -174,6 +175,7 @@ export class People implements Asked {
   private made = 0;
   private off: () => void;
   private beat: { way: Way; from: number; far: number };
+  private pulse: Pulse;
   private contest: Race | null = null;
   private rounds: Round[] = [];
   private stray: Flock | null = null;
@@ -192,7 +194,8 @@ export class People implements Asked {
       ctx.events.on('row:finish', ({ position, won }) => this.rowed(won, position)),
       ctx.events.on('folk:say', ({ who, text }) => this.list.find((p) => p.id === who)?.words.start(who, text, rnd, LIVELY[who])),
     ];
-    this.off = () => offs.forEach((o) => o());
+    this.pulse = new Pulse(ctx);
+    this.off = () => (offs.forEach((o) => o()), this.pulse.off());
     const spots = new Spots(world);
     this.beat = { way: spots.ways[0], from: 26, far: Math.min(120, spots.ways[0].length - 40) };
     const { sites } = world;
@@ -353,6 +356,11 @@ export class People implements Asked {
   }
   private lives(p: Islander): boolean {
     return this.all || this.lamps >= p.comes;
+  }
+
+  /** Somebody has been put just where Delia's table stands, so it goes in out of the way. */
+  private crowded(p: Islander): boolean {
+    return !!p.parts.table && this.list.some(({ now }) => now && now.pose !== 'away' && now.at.distanceTo(p.place.mid!) < 1.1);
   }
 
   private abroad = false;
@@ -519,6 +527,8 @@ export class People implements Asked {
       p.goal.yaw = at.yaw + 0.6 * Math.sin(now * 0.35 + p.n);
       b.glad = 1;
       b.quick = 14;
+    } else if (this.near(p) && keepTime(p.id, b, this.pulse)) {
+      // With the band playing in front of them they are part of it.
     } else {
       // Standing about: hands in front, or behind, or folded, by who it is.
       const way = Math.floor(now / 11 + p.n * 0.7) % 3;
@@ -534,16 +544,23 @@ export class People implements Asked {
       } else if (way === 1 && p.id !== 'nora') {
         for (const S of [1, -1] as const) {
           const h = W.hand(S);
-          h.at.set(0.1 * S, S > 0 ? 1.165 : 1.13, 0.2);
-          h.fingers.set(-1 * S, 0.12, 0.05);
-          h.palm.set(0, 0, -1);
-          h.pole.set(0.9, -0.7, 0.15);
-          h.spread(0.7);
+          // Each forearm right across, the hands at the other elbow: one over it, one tucked in under.
+          h.at.set(-0.055 * S, S > 0 ? 1.085 : 1.125, S > 0 ? 0.185 : 0.235);
+          h.fingers.set(-1 * S, S > 0 ? -0.1 : 0.22, S > 0 ? -0.25 : -0.45);
+          h.palm.set(-0.3 * S, 0, -1);
+          h.pole.set(0.55, -1, -0.1);
+          h.spread(0.75);
         }
         b.busyHands = 1;
       }
     }
     void dt;
+  }
+
+  /** Near enough to the players to keep time with them. */
+  private near(p: Islander): boolean {
+    const yard = this.world.sites.cottage?.position;
+    return !p.talking && !this.abroad && !!yard && yard.distanceTo(p.position) < 9;
   }
 
   /** Whoever is speaking just now, out of those she is with; otherwise the one she is talking to. */
@@ -1047,6 +1064,7 @@ export class People implements Asked {
   update(dt: number, st: GameState): void {
     this.last = st;
     this.time += dt;
+    this.pulse.update(dt);
     if (this.lamps < 0) this.lit(st.lit);
     const { camera } = this.ctx;
     frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -1094,7 +1112,9 @@ export class People implements Asked {
       b.folk.root.visible = near;
       // What they work with stays where they work when they are called away.
       const work = p.posted ? p.here && !this.abroad && camera.position.distanceTo(p.place.at) < SEEN : near;
-      for (const k in p.parts) if (p.parts[k].parent === this.object) p.parts[k].visible = work && !(p.posted && k === 'net');
+      for (const k in p.parts)
+        if (p.parts[k].parent === this.object)
+          p.parts[k].visible = work && !(p.posted && k === 'net') && !(k === 'table' && this.crowded(p));
       this.seat(p, p.posted && near ? (p.now!.pose === 'sit' ? 'stool' : p.now!.pose === 'sleep' ? 'blanket' : null) : null);
       if (p.parts.top && this.time - this.stolen < 45) p.parts.top.visible = false;
       if (!near || p.lent) continue;
@@ -1153,9 +1173,10 @@ function wave(p: Islander, st: GameState): void {
     b.want.stand();
     const R = b.want.R;
     const on = smooth(0.15, 0.4, p.greet) * smooth(1.35, 0.95, p.greet);
-    R.at.set(-0.12 - 0.12 * (1 - on), 1.44 + 0.1 * on + up, 0.19 + 0.04 * (1 - on));
-    R.fingers.set(0.5, 0.8, -0.12);
-    R.palm.set(0.75, -0.45, -0.2);
+    // Beside the peak and not in front of it, or the hand is nearer than the face and looks the size of it.
+    R.at.set(-0.185 - 0.07 * (1 - on), 1.42 + 0.115 * on + up, 0.1 + 0.08 * (1 - on));
+    R.fingers.set(0.62, 0.78, 0.1);
+    R.palm.set(0.5, -0.45, -0.72);
     R.pole.set(1, -0.5, 0.1);
     R.spread(0.35, 1);
     R.open[1] = 1;

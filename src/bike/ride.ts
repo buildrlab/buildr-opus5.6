@@ -6,7 +6,9 @@ const G = 9.81;
 /** The most of its weight a tyre can push sideways with: on dry tar, in the wet, and on grass. */
 const GRIP = { dry: 0.7, wet: 0.43, grass: 0.56 };
 /** Metres a second every second, off a pair of rod brakes. */
-const BRAKE = { dry: 3.3, wet: 1.9 };
+const BRAKE = { dry: 4.3, wet: 2.7 };
+/** The hill pulls harder than it ought to: the glen is a quarter of its real length, and has to feel like all of it. */
+const STEEP = 1.65;
 export const LETTERS = 24;
 /** Left of the crown, where anybody in Donegal ought to be. */
 export const LANE = -1.05;
@@ -103,7 +105,7 @@ export class Ride {
     random: () => number,
   ) {
     this.help = lerp(0.95, 0.5, level);
-    this.drag = lerp(0.0112, 0.0058, level);
+    this.drag = lerp(0.0104, 0.0076, level);
     this.lay(random);
     this.put(6, LANE);
   }
@@ -254,11 +256,13 @@ export class Ride {
     const held = this.grass ? GRIP.grass : this.wet ? GRIP.wet : GRIP.dry;
 
     // She turns the pedals by herself when it has nearly stopped.
-    this.braking = damp(this.braking, wish.brake, 9, dt);
+    // The first few times out she touches them herself, if she is very late about it.
+    const fright = clamp(1 - this.level * 2.5) * clamp((this.hurry() - 0.9) / 1.2);
+    this.braking = damp(this.braking, Math.max(wish.brake, fright), 9, dt);
     const push = wish.brake > 0.1 ? 0 : Math.max(wish.pedal, clamp((this.s < 60 ? 6.5 : 4.6) - this.speed));
     this.pedalling = damp(this.pedalling, this.speed > 9.5 ? 0 : push, 6, dt);
     const { speed: v } = this;
-    let a = G * road.slope(this.s) - 0.09 - this.drag * v * v;
+    let a = G * STEEP * road.slope(this.s) - 0.09 - this.drag * v * v;
     a += this.pedalling * Math.min(1.9, 7.5 / Math.max(1, v));
     a -= this.braking * (this.wet ? BRAKE.wet : BRAKE.dry);
     if (this.grass) a -= 1.5 + v * 0.12;
@@ -296,7 +300,7 @@ export class Ride {
       if (h.hit || Math.abs(h.s - s) > 0.7 || Math.abs(h.side - side) > h.r + 0.05) continue;
       h.hit = true;
       this.jolt = 1;
-      this.lose('hole', speed > 9.5 ? 3 : speed > 6 ? 2 : speed > 3.2 ? 1 : 0, 0.86);
+      this.lose('hole', speed > 11 ? 3 : speed > 7.5 ? 2 : speed > 3.2 ? 1 : 0, 0.86);
     }
     for (const e of this.ewes) {
       if (e.hit || Math.abs(e.s - s) > 1 || Math.abs(e.side - side) > 0.55) continue;
@@ -364,7 +368,7 @@ export class Ride {
 const worst = { s: 0, k: 0 };
 
 /** Seconds the postman takes over it. */
-export const par = (length: number, level: number): number => length / lerp(6.1, 7.7, level);
+export const par = (length: number, level: number): number => length / lerp(7.8, 8.7, level);
 
 /** Out of 100: seventy for the letters and thirty for the clock. */
 export function score(letters: number, time: number, best: number): number {

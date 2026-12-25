@@ -368,7 +368,7 @@ const WORN: Stuff = {
         float bone = 0.5 + 0.5 * sin((p.y / 0.0032 + leg * 1.7) * 6.2832);
         float close = 1.0 - smoothstep(0.0005, 0.0016, cPx);
         diffuseColor.rgb *= 1.0 + (bone - 0.5) * 0.34 * close;
-        float fleck = cNoise(p * 330.0), other = cNoise(p.zxy * 290.0 + 7.0);
+        float fleck = cNoise(p * 950.0), other = cNoise(p.zxy * 860.0 + 7.0);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.3, 0.13), 0.55 * smoothstep(0.72, 0.8, fleck) * (0.35 + 0.65 * close));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.13, 0.12), 0.5 * smoothstep(0.7, 0.78, other) * (0.35 + 0.65 * close));
         cRough = 0.95;
@@ -655,7 +655,7 @@ export function makeFolk(
     quality,
     {
       ...look.face,
-      bones: look.face.bones ?? { ...(look.scale > 0.85 ? PLAIN : CHILD), man: !woman && look.scale > 0.85 },
+      bones: look.face.bones ?? { ...(look.scale > 0.85 ? PLAIN : CHILD), calm: 0.7, man: !woman && look.scale > 0.85 },
       roots: scalpOf(look),
       back: look.hair.back,
     },
@@ -709,8 +709,8 @@ export function makeFolk(
 /** A tweed cap: a flat crown pulled forward over a stiff peak. In the face's own space. */
 /** What is seen between the locks: more hair in the shade, and where it is cut short some of the skin as well. */
 function scalpOf({ hair, face }: { hair: HairLook; face: FaceLook }): THREE.Color {
-  const c = new THREE.Color(hair.dark).lerp(new THREE.Color(hair.mid), 0.7).multiplyScalar(1.6);
-  return hair.long < CROPPED && hair.style !== 'mop' ? c.lerp(new THREE.Color(face.skin), 0.22) : c;
+  const c = new THREE.Color(hair.dark).lerp(new THREE.Color(hair.mid), 0.7).multiplyScalar(1.3);
+  return hair.long < CROPPED && hair.style !== 'mop' ? c.lerp(new THREE.Color(face.skin), 0.1) : c;
 }
 
 function flatCap(keep: <T extends { dispose(): void }>(t: T) => T, colour: number): THREE.Group {

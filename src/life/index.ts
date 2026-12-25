@@ -15,6 +15,7 @@ import { Reins } from './player/reins';
 import { FolkShop } from './player/folk';
 import { Wrens } from './wren';
 import { People } from './people';
+import { Doorstep } from './people/doorstep';
 import { HERSELF } from './people/talk';
 import { Swans, lough } from './lir';
 import { Flock } from './wild/herds';
@@ -151,6 +152,9 @@ export function create(
     // His way was worked out over the other ground.
     mind.travel();
     people.travel(away);
+    const door = away && !doorstep && world.mainland?.doors?.[3];
+    if (door) object.add((doorstep = new Doorstep(ctx, world, shop, door)).object);
+    if (doorstep) doorstep.object.visible = away;
     wild.travel(away);
     const { glenFoot, glenTop } = world.mainland?.sites ?? {};
     const by = (c: THREE.Vector3 | undefined, kind: 'donkey' | 'goat') => {
@@ -195,6 +199,8 @@ export function create(
     stop: () => (mind.racing = null),
   });
   object.add(people.object);
+  /** Made on the first crossing, as the rest of what lives over there. */
+  let doorstep: Doorstep | null = null;
   wild.raids.marks.unshift({ at: () => people.fish, taken: (thief) => people.robbed(thief) });
   roam.hares = wild.hares;
   wild.hares.near(roam.bands.filter((b) => b.kind === 'fox').map((b) => roam.spot(b.home, 16, 26, 0.5, ctx.rng('leverets')) ?? b.home));
@@ -343,6 +349,7 @@ export function create(
       racers.update(dt, st);
       puca.update(dt, st);
       people.update(dt, st);
+      doorstep?.update(dt, st);
       flock?.update(dt, st);
       swans?.update(dt, st);
       wrens.update(dt);
@@ -460,6 +467,7 @@ export function create(
       racers.dispose();
       puca.dispose();
       people.dispose();
+      doorstep?.dispose();
       toy.dispose();
       shades.dispose();
       flock?.dispose();

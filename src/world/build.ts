@@ -422,7 +422,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec2 vEdge; varying float vSurf; varying vec3 vWP, vWN; uniform float uGlow[10]; uniform float uHome[5]; uniform vec3 uSills[3];\n${ATM}\n${LAND}\n${GRAIN}
         uniform sampler2D tHeight; float skTile = 0.5; vec2 roofAt = vec2(0.0); vec3 skDent;
-        float skFoot(vec3 p) { return p.y - texture2D(tHeight, (p.xz / ${CELL.toFixed(4)} + ${((N - 1) / 2).toFixed(1)} + 0.5) / ${N}.0).r; }`)
+        float skFoot(vec3 p) { return p.y - dot(texture2D(tHeight, (p.xz / ${CELL.toFixed(4)} + ${((N - 1) / 2).toFixed(1)} + 0.5) / ${N}.0).rg, vec2(1.0)); }`)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(normal + (viewMatrix * vec4(skDent, 0.0)).xyz);')
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         skDent = vec3(0.0);

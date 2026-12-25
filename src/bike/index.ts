@@ -124,14 +124,30 @@ class BikeRide implements Sport {
 
   /** On its stand at the head of the glen. */
   private park(): void {
-    const { road, bicycle, deps } = this;
-    road.at(3, LANE - 1.6, mark);
-    bicycle.object.position.set(mark.x, deps.world.heightAt(mark.x, mark.z), mark.z);
-    bicycle.object.quaternion.setFromEuler(e.set(0, mark.yaw, 0.09, 'YXZ'));
+    this.road.at(3, LANE - 1.6, mark);
+    this.stand(mark, mark.yaw);
+  }
+
+  readonly prop = { stand: (at: { x: number; z: number }, yaw: number) => this.stand(at, yaw), stow: () => this.stow() };
+  /** Leaves it standing at a place, for the story. `yaw` is the way its front wheel points. It stays until she rides it or it is stowed. */
+  private stand(at: { x: number; z: number }, yaw: number): void {
+    if (this.active) return;
+    const { bicycle, deps } = this;
+    const { world } = deps;
+    const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+    const front = world.heightAt(at.x + sin * 0.62, at.z + cos * 0.62);
+    const back = world.heightAt(at.x - sin * 0.55, at.z - cos * 0.55);
+    const pitch = Math.atan2(back - front, 1.17);
+    bicycle.object.position.set(at.x, (front + back) / 2, at.z);
+    bicycle.object.quaternion.setFromEuler(e.set(pitch, yaw, 0.09, 'YXZ'));
     bicycle.under.position.copy(bicycle.object.position);
-    bicycle.under.quaternion.setFromEuler(e.set(0, mark.yaw, 0, 'YXZ'));
+    bicycle.under.quaternion.setFromEuler(e.set(pitch, yaw, 0, 'YXZ'));
     bicycle.move(0, 0, 0.35);
     bicycle.letters = LETTERS;
+  }
+  /** Back to the top of the glen, where the ride starts. */
+  private stow(): void {
+    if (!this.active) this.park();
   }
 
   begin(): void {
@@ -402,7 +418,7 @@ class BikeRide implements Sport {
     this.y = first ? y : damp(this.y, y, 28, dt);
     this.pitch = first ? pitch : damp(this.pitch, pitch, 12, dt);
     this.wobble = damp(this.wobble, 0, 2.2, dt);
-    const rough = (r.grass ? 0.02 : 0.004) * clamp(r.speed / 5);
+    const rough = (r.grass ? 0.02 : 0.004 + 0.006 * clamp((r.speed - 6) / 5)) * clamp(r.speed / 5);
     const shake = this.wobble * Math.sin(this.t * 17) * 0.09;
     const still = this.phase === 'ready' || r.down > 0 || r.speed < 0.7;
     pose.foot = damp(pose.foot, still ? 1 : 0, still ? 7 : 5, dt);
@@ -479,11 +495,11 @@ class BikeRide implements Sport {
     const { ride, eye, look, near, road, deps } = this;
     const r = ride!;
     const p = this.bicycle.object.position;
-    const quick = clamp((r.speed - 3) / 7);
+    const quick = clamp((r.speed - 3) / 7.5);
     this.wide = damp(this.wide, quick, 2.2, dt);
     this.yaw = this.cut ? r.yaw : dampAngle(this.yaw, r.yaw, 4.2, dt);
     let { yaw } = this;
-    let back = lerp(3.5, 4.3, this.wide);
+    let back = lerp(3.5, 4.0, this.wide);
     let up = lerp(2.2, 2.5, this.wide);
     // Off to the right of her, so that the road ahead of her wheel can be seen.
     const slim = clamp((1.2 - innerWidth / innerHeight) / 0.7);
@@ -514,9 +530,11 @@ class BikeRide implements Sport {
     near.lerp(eye, this.cut ? 1 : 1 - Math.exp(-13 * dt));
     this.cut = false;
     position.copy(near);
-    position.y += this.bicycle.pose.jolt * 0.03 * Math.sin(this.t * 41);
+    // The road comes up through it once it is running.
+    const buzz = 0.006 * clamp((r.speed - 7) / 4);
+    position.y += this.bicycle.pose.jolt * 0.03 * Math.sin(this.t * 41) + buzz * Math.sin(this.t * 53) * Math.sin(this.t * 17);
     target.copy(look);
-    return lerp(52, 66, this.wide);
+    return lerp(52, 76, this.wide);
   }
 
   update(): void {

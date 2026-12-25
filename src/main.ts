@@ -406,7 +406,8 @@ async function start(): Promise<void> {
     if (saga.fill) {
       lantern.position.copy(saga.fill);
       lantern.color.set(0xffe2c4);
-      lantern.intensity = 1.7 * Math.max(0.3, Math.min(1, height * 2 + 0.4));
+      // Full until the sun is well down: against an evening sky a face needs it most.
+      lantern.intensity = 1.7 * Math.max(0.4, Math.min(1, height * 4 + 1.2));
       lantern.distance = 5;
       return;
     }

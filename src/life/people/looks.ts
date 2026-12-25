@@ -116,8 +116,8 @@ const headscarf =
     const w = (y: number) => skull.halfWidth(y);
     const edgeLine = new THREE.CatmullRomCurve3(
       [
-        [0, 0.116, 0.004],
-        [0.05, 0.1, 0.008],
+        [0, 0.1215, 0.004],
+        [0.05, 0.1045, 0.008],
         [0.083, 0.05, 0.012],
         [w(0) + 0.008, 0, 0.012],
         [w(-0.04) + 0.0065, -0.045, 0.014],
@@ -374,6 +374,7 @@ export const LOOKS: Record<PersonId, FolkLook> = {
       freckles: 0.35,
       bushy: 1.15,
       bones: {
+        soft: 0.7,
         age: 0.42,
         calm: 0.7,
         taper: 0.4,
@@ -447,7 +448,17 @@ export const LOOKS: Record<PersonId, FolkLook> = {
       iris: 0x5a3f28,
       ruddy: 0.35,
       bushy: 1.35,
-      bones: { age: 0.2, calm: 0.7, taper: 0.45, full: 0, jaw: 1.03, long: 0.98, lips: 1.15, nose: { long: 0.95, wide: 1.02 } },
+      bones: {
+        age: 0.16,
+        soft: 0.85,
+        calm: 0.7,
+        taper: 0.35,
+        full: 0.2,
+        jaw: 1.03,
+        long: 0.98,
+        lips: 1.15,
+        nose: { long: 0.95, wide: 1.02 },
+      },
     },
     hair: hair(0x0f0a08, 0x2a1c16, 0x55402f, 1.0, { style: 'tail' }),
     body: 0xc07a2c,
@@ -513,7 +524,17 @@ export const LOOKS: Record<PersonId, FolkLook> = {
       iris: 0x7aa3bd,
       ruddy: 0.45,
       freckles: 0.3,
-      bones: { age: 0.52, full: -0.2, jaw: 1, long: 1.04, ridge: 0.6, lips: 0.85, hood: 0.3, nose: { long: 1.08, wide: 0.9, up: 0.3 } },
+      bones: {
+        age: 0.52,
+        full: -0.2,
+        jaw: 1,
+        soft: 0.5,
+        long: 1.04,
+        ridge: 0.6,
+        lips: 0.85,
+        hood: 0.3,
+        nose: { long: 1.08, wide: 0.9, up: 0.3 },
+      },
     },
     hair: hair(0xa98a58, 0xd4ba85, 0xf3e4bd, 0.8, { capped: true, style: 'plait' }),
     head: woolHat(0x24476b, 0xe9e2d0),
@@ -586,5 +607,44 @@ export const LOOKS: Record<PersonId, FolkLook> = {
       { colour: 0xd8d0bd, from: 1.03, to: 0.48, wide: [0.172, 0.253], round: 1.15, trim: 0xa3564c },
     ]),
   },
+};
+/** The old woman at a door in the glen: a wraparound apron over a dark cardigan, thick stockings and flat shoes. */
+export const WATCHER: FolkLook = {
+  scale: 0.9,
+  girth: 1.14,
+  woman: true,
+  face: {
+    skin: 0xe0b69e,
+    brow: 0xa8a097,
+    iris: 0x6d7f74,
+    ruddy: 0.6,
+    bushy: 0.45,
+    bones: { age: 1, full: 0.4, jaw: 1, long: 0.94, lips: 0.65, hood: 0.8, nose: { long: 1.05, wide: 1.12, hump: 0.25 } },
+  },
+  hair: hair(0x8d8983, 0xbab6b0, 0xe2dfda, 0.1, { style: 'bun', back: 0.35 }),
+  body: 0x2c2a30,
+  sleeve: 0x2c2a30,
+  collar: 0x2c2a30,
+  trousers: 0x6a5243,
+  socks: 0x6a5243,
+  boots: 0x1d1715,
+  knit: false,
+  neck: 'none',
+  wear: [
+    wear.shirt(0xcfc7ba, 0.24),
+    wear.coat({
+      colour: 0x2c2a30,
+      kind: 'knit',
+      gap: [0.02, 0.02, 0.06],
+      shut: 1.24,
+      to: 0.93,
+      bands: 0x26242a,
+    }),
+    wear.crossover(0x5b6f96, 0xd9d3c3, 0.017),
+  ],
+  hem: hem([
+    { colour: 0x3a3335, from: 1.0, to: 0.36, wide: [0.165, 0.238], round: Math.PI },
+    { colour: 0x5b6f96, from: 1.03, to: 0.43, wide: [0.176, 0.25], round: 2.5, trim: 0x4a5c80 },
+  ]),
 };
 export { bake };

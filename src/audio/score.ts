@@ -146,6 +146,7 @@ const CROSSING_VOICE: Line = [
 function ease(piece: Piece, from: number, to: number, extra: number): Piece {
   const warp = (b: number) => (b <= from ? b : b >= to ? b + extra : b + extra * ((b - from) / (to - from)) ** 2);
   for (const n of piece.notes) { const end = warp(n.at + n.length); n.at = warp(n.at); n.length = end - n.at; }
+  for (const p of piece.pulses ?? []) p.at = warp(p.at);
   piece.length = warp(piece.length);
   if (piece.gap !== undefined) piece.gap = warp(piece.gap);
   return piece;
@@ -465,6 +466,10 @@ export function remembering(rng: Rng, how: number): Piece {
   return { notes: w.notes, length: at + 5, bpm: 62 };
 }
 
+/** The beats of the round, so that a yard full of people can keep time to it. */
+const counted = (from: number, to: number): NonNullable<Piece['pulses']> =>
+  Array.from({ length: to - from }, (_, i) => ({ at: from + i, bar: Math.floor(i / BAR), beat: i % BAR, strength: i % BAR ? 0.55 : 1, playing: ['fiddle', 'flute', 'concertina', 'pipes', 'bodhran'] }));
+
 /** The last round, up to the silence. Each keeper comes in, in the order you met them. */
 export function lastRound(rng: Rng): Piece {
   const w = new Writer(rng);
@@ -477,7 +482,7 @@ export function lastRound(rng: Rng): Piece {
   w.line('voice', ROUND, 0, 0.9, 0, 1.05, 24);
   w.line('concertina', ROUND, 0, 0.5, -12, 1.04, 24);
   w.reeds(c.slice(8), 8 * BAR, 0.26);
-  return ease({ notes: w.notes, length: GAP_AT, gap: GAP_AT, bpm: 70 }, GAP_AT - 8, GAP_AT, 1.5);
+  return ease({ notes: w.notes, length: GAP_AT, gap: GAP_AT, bpm: 70, pulses: counted(0, GAP_AT) }, GAP_AT - 8, GAP_AT, 1.5);
 }
 
 /** What the whistle lets loose. Beat 0 is the moment the fourth note lands. */
@@ -531,5 +536,5 @@ export function comingHome(tune: readonly number[], rng: Rng): Piece & { answer:
   // Then nothing. Then, a long way off, somebody small.
   const answer = q + 23;
   w.put('far-whistle', 1, answer, 3, 1);
-  return { notes: w.notes, length: answer + 12, bpm: 74, answer };
+  return { notes: w.notes, length: answer + 12, bpm: 74, answer, pulses: counted(s, g) };
 }

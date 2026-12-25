@@ -12,6 +12,8 @@ export function bicycleSounds(events: EventBus, desk: () => { mixer: Mixer } | u
   let rolledAt = -1e9;
   /** When the next tick of the freewheel is due. */
   let tickAt = 0;
+  /** And of the mudguards, the lamp and the pump, which all start to talk at about eight metres a second. */
+  let rattleAt = 0;
 
   /** One second of a tired diesel: a thump for each time it fires, no two alike. */
   const putt = (ac: BaseAudioContext) => {
@@ -64,13 +66,18 @@ export function bicycleSounds(events: EventBus, desk: () => { mixer: Mixer } | u
     const k = Math.min(1, speed / 11), { road, wind, squeal } = running;
     road.level.gain.setTargetAtTime((grass ? 0.2 : 0.11) * k ** 0.7, t, 0.08);
     road.tone.frequency.setTargetAtTime(grass ? 380 : 600 + 1500 * k, t, 0.08);
-    wind.level.gain.setTargetAtTime(0.075 * k * k, t, 0.2);
-    wind.tone.frequency.setTargetAtTime(320 + 620 * k, t, 0.2);
+    wind.level.gain.setTargetAtTime(0.13 * k * k, t, 0.2);
+    wind.tone.frequency.setTargetAtTime(320 + 900 * k, t, 0.2);
     running.engine.level.gain.setTargetAtTime(tractor ? 0.5 / (1 + (mixer.distance(tractor) / 9) ** 2) : 0, t, 0.1);
     // They only cry out once they are nearly stopped.
     const cry = brake > 0.5 && speed > 0.4 ? 0.009 * Math.max(0, 1 - Math.abs(speed - 3) / 3.4) : 0;
     squeal.level.gain.setTargetAtTime(cry, t, 0.06);
     (squeal.src as OscillatorNode).frequency.setTargetAtTime(1080 + 45 * speed, t, 0.1);
+    const loose = Math.min(1, Math.max(0, (speed - 6.5) / 4.5));
+    if (loose > 0 && t > rattleAt) {
+      rattleAt = t + (0.075 + 0.1 * rng()) / (0.6 + loose);
+      mixer.play('ratchet', (0.02 + 0.045 * rng()) * loose, { rate: 0.55 + 0.5 * rng(), pan: (rng() - 0.5) * 0.25, room: 0, lowpass: 3800 });
+    }
     if (pedal > 0.05 || speed < 1) { tickAt = t; return; }
     if (tickAt < t) tickAt = t + 0.01;
     for (; tickAt < t + 0.06; tickAt += 1 / (speed * 4.2)) mixer.play('ratchet', 0.035, { rate: 1.7 * vary(0.03), delay: tickAt - t, pan: 0.05, room: 0 });

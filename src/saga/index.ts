@@ -11,6 +11,7 @@ import type { Ctx, GameState, Life, StoryLine, World } from '../core/types';
 import type { Game } from '../game/game';
 import { people, type PersonId } from '../story/people';
 import type { Ui } from '../ui/ui';
+import { creepie } from '../life/people/things';
 import { answers } from './answers';
 import './saga.css';
 import type { Chapter, If, Step } from './types';
@@ -287,21 +288,62 @@ export class Saga {
     return mark ? lines.marks[mark] : lines.else;
   }
 
+  /** The way to the sea from a place on the shore. */
+  private seaward(from: THREE.Vector3): number {
+    let [x, z] = [0, 0];
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const deep = clamp(1.5 - this.deps.world.heightAt(from.x + Math.sin(a) * 45, from.z + Math.cos(a) * 45), 0, 3);
+      x += Math.sin(a) * deep;
+      z += Math.cos(a) * deep;
+    }
+    return Math.atan2(x, z);
+  }
+  /** The fire they are sitting round, if they are. */
+  private hearth: THREE.Vector3 | null = null;
+  private stool: THREE.Mesh | null = null;
+
+  /** Down on a stool across the fire from them. */
+  private settle(fire: THREE.Vector3): void {
+    const { state, world, game } = this.deps;
+    const a = this.seaward(fire) + Math.PI;
+    const x = fire.x + Math.sin(a) * 2;
+    const z = fire.z + Math.cos(a) * 2;
+    game.stage.place(new THREE.Vector3(x, world.heightAt(x, z), z), a + Math.PI);
+    state.player.gesture = 'sit';
+    this.side.set(Math.cos(a), 0, -Math.sin(a));
+    this.stool ??= new THREE.Mesh(creepie(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
+    this.stool.castShadow = this.stool.receiveShadow = true;
+    this.stool.position.copy(state.player.position);
+    this.ctx.scene.add(this.stool);
+  }
+
+  private get bicycle() {
+    return this.deps.game.pastimes.find((p) => p.id === 'bike')?.sport.prop;
+  }
+
   /** In a half ring round the place, on the side with the most level ground, looking in. */
   private gather(step: Extract<Step, { do: 'gather' }>): void {
     const { game, life, world } = this.deps;
     if (step.leave) world.leave?.(step.leave, true);
-    const mid = game.spot(step.at);
+    const by = step.at === 'fire';
+    const mid = by ? world.sites.braziers[0].bowl : game.spot(step.at);
     if (!mid || !life.people?.gather) return;
+    if (by) world.setBrazier(0, true);
+    const ring = by ? 2 : 1.7;
     const who = Object.entries(step.who) as [PersonId, NonNullable<(typeof step.who)[PersonId]>][];
     let best = 0;
     let least = Infinity;
     const point = (a: number) => {
-      const x = mid.x + Math.sin(a) * 1.7;
-      const z = mid.z + Math.cos(a) * 1.7;
+      const x = mid.x + Math.sin(a) * ring;
+      const z = mid.z + Math.cos(a) * ring;
       return new THREE.Vector3(x, world.heightAt(x, z), z);
     };
-    for (let i = 0; i < 16; i++) {
+    this.hearth = null;
+    // Round the fire they sit with the sea behind them, and leave her the place across from it.
+    const sea = by ? this.seaward(mid) : null;
+    if (sea !== null) this.hearth = mid.clone();
+    for (let i = 0; i < 16 && sea === null; i++) {
       const a = (i / 16) * Math.PI * 2;
       const worth = who.reduce((sum, _, n) => {
         const p = point(a + n * 0.95);
@@ -309,7 +351,13 @@ export class Saga {
       }, 0);
       if (worth < least) [least, best] = [worth, a];
     }
+    if (sea !== null) best = sea - 0.475;
     life.people.gather(who.map(([id, pose], n) => ({ id, at: point(best + n * 0.95), yaw: best + n * 0.95 + Math.PI, pose })));
+    // Off the island, the postman has the post office's bicycle beside him.
+    if (step.who.colm && world.where === 'mainland') {
+      const by = point(best - 0.75);
+      this.bicycle?.stand(by, best + 1.1);
+    }
   }
 
   /** Waits for E at a place, with the way there on screen. */
@@ -349,6 +397,7 @@ export class Saga {
   }
 
   private *go(step: Extract<Step, { do: 'go' }>): Scene {
+    if (step.to === 'glen-top') this.bicycle?.stow();
     const { game, ui, life } = this.deps;
     const person = life.people?.list.find((p) => p.id === step.to);
     const spot = person ? null : game.spot(step.to);
@@ -439,8 +488,10 @@ export class Saga {
     stage.cinematic(true);
     life.people!.talk(step.to);
     this.deps.met(step.to);
+    const fire = this.hearth && this.hearth.distanceTo(body.position) < 4 ? this.hearth : null;
     yield 0.35;
-    this.stand(body.position, body.yaw);
+    if (fire) this.settle(fire);
+    else this.stand(body.position, body.yaw);
     this.speaker = 'them';
     this.voice = step.to;
     stage.camera.play(this.shot, 0.7);
@@ -460,6 +511,10 @@ export class Saga {
     if (step.last) yield* this.speak(step.to, step.last);
     ui.say([]);
     this.facing = false;
+    if (fire) {
+      this.deps.state.player.gesture = 'none';
+      this.stool?.removeFromParent();
+    }
     life.people!.talk(null);
     stage.camera.behindPlayer();
     stage.camera.release(0.9);
@@ -532,7 +587,8 @@ export class Saga {
   /** Over the shoulder of whoever listens, always from the same side of the two. */
   private shot = (t: number, position: THREE.Vector3, target: THREE.Vector3): number => {
     const { state, life, world } = this.deps;
-    this.her.copy(state.player.position).setY(state.player.position.y + 1.56);
+    const seated = state.player.gesture === 'sit';
+    this.her.copy(state.player.position).setY(state.player.position.y + (seated ? 1.2 : 1.56));
     if (!life.people!.facing?.(this.them, this.voice ?? undefined)) this.them.copy(this.her).addScaledVector(v.set(Math.sin(state.player.yaw), 0, Math.cos(state.player.yaw)), APART);
     const [near, far] = this.speaker === 'them' ? [this.her, this.them] : [this.them, this.her];
     v.subVectors(far, near).setY(0).normalize();
@@ -548,7 +604,8 @@ export class Saga {
     // A little light from beside the lens, as if off a pale wall, so no face is lost against the sky.
     this.glow.copy(far).addScaledVector(v, -0.95).addScaledVector(this.side, 0.75);
     this.glow.y += 0.45;
-    return 36 + narrow * 12;
+    // Across a fire they are further off.
+    return (seated ? 25 : 36) + narrow * 12;
   };
 
   /* ---------------------------------------------------------------- games and scenes */
@@ -605,10 +662,10 @@ export class Saga {
       const pier = () => game.spot('pier');
       game.task = { text: 'Row in to the pier', at: pier };
       yield* stage.fade(0, 1.8);
-      ui.hint('row');
+      ui.hint('home');
       let time = 0;
       yield () => {
-        if (ui.hintNow === 'row' && (time += game.clock.dt) > 9) ui.hint(null);
+        if (ui.hintNow === 'home' && (time += game.clock.dt) > 9) ui.hint(null);
         return !state.player.boat && game.free;
       };
       ui.hint(null);
@@ -680,7 +737,7 @@ export class Saga {
         target.copy(c).setY(c.y + 1);
         return 46;
       },
-      ...[[0, 1], [2, 3], [4, 5], [6, 7]].map(([a, b]) => (t: number, position: THREE.Vector3, target: THREE.Vector3) => {
+      ...[[0, 1], [2, 3], [7, 4], [5, 6]].map(([a, b]) => (t: number, position: THREE.Vector3, target: THREE.Vector3) => {
         const turn = (round[a][1] + round[b][1]) / 2;
         position.copy(at(turn + 0.05 * (t - 4), 1.7, 1.55));
         target.copy(at(turn, 4.3, 1.4));

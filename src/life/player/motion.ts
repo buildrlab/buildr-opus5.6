@@ -624,7 +624,13 @@ export class KeeperMotion {
         this.now[k] = this.want[k];
       }
     const N = this.now;
-    const base = boat ? boat.position : bike ? bike.position : P.drum ? A0.copy(P.drum.seat).setY(P.drum.seat.y - STOOL) : A0.copy(P.position);
+    const base = boat
+      ? boat.position
+      : bike
+        ? bike.position
+        : P.drum
+          ? A0.copy(P.drum.seat).setY(P.drum.seat.y - STOOL)
+          : A0.copy(P.position);
     this.floorY = P.position.y;
     if (h > 0) {
       base.x = lerp(base.x, this.bodyAt.x, h);
@@ -1275,7 +1281,13 @@ export class KeeperMotion {
       hips.lerp(
         v2
           .copy(Q.seat)
-          .add(v5.set(0.05 * Q.foot + 0.008 * Q.effort * Math.sin(turn), 0.118 + 0.05 * Q.jolt - 0.03 * Q.foot, 0.015 - 0.035 * Q.brake + 0.03 * Q.jolt)),
+          .add(
+            v5.set(
+              0.05 * Q.foot + 0.008 * Q.effort * Math.sin(turn),
+              0.118 + 0.05 * Q.jolt - 0.03 * Q.foot,
+              0.015 - 0.035 * Q.brake + 0.03 * Q.jolt,
+            ),
+          ),
         N.cycle,
       );
       pitch = lerp(pitch, 0.2 + 0.1 * Q.effort - 0.05 * Q.brake + 0.08 * Q.jolt, N.cycle);

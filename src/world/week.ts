@@ -42,7 +42,7 @@ export class Week {
     this.solid = [...colliders.filter((c) => c.kind === 'box' || c.r >= 1.4), ...groves.map((g): Collider => ({ kind: 'cylinder', x: g.x, z: g.z, r: Math.min(g.r ?? 5, 7), y0: 0, y1: 1 }))];
     this.object.name = 'week';
     this.object.visible = false;
-    this.village(); this.pub(); this.field(); this.quay(); this.tomb();
+    this.village(); this.pub(); this.field(); this.quay(); this.tomb(); this.tau(); this.turf();
     this.show();
   }
 
@@ -257,6 +257,63 @@ export class Week {
       this.colliders.push({ kind: 'cylinder', x: p.x, z: p.z, r: 0.6, y0: y - 1, y1: y + 1.0 });
     });
     (this as { bowl: Week['bowl'] }).bowl = { x: p.x, y: h(p.x, p.z) + 0.86, z: p.z };
+  }
+
+  /** The two below, for whoever wants to look for them */
+  readonly marks: { name: string; x: number; y: number; z: number; yaw: number }[] = [];
+  /** Open ground with nothing on it, `r` metres round: the best by `worth`, looking outward from a place. */
+  private open(from: { x: number; z: number }, near: number, far: number, r: number, worth: (x: number, z: number, road: number) => number | null) {
+    const I = this.island, h = I.heightAt, S = I.sites, road = S.paths.flatMap((q) => q.points), keep = [S.landing, S.launch, S.cottage, ...S.pages, ...S.shards, ...S.braziers].flatMap((k) => { const q = k as { position?: { x: number; z: number }; x?: number; z?: number } | undefined; return q ? [q.position ?? { x: q.x!, z: q.z! }] : []; }).filter((q) => Number.isFinite(q.x));
+    if (this.fold) keep.push(this.fold, this.fold); let best = -1e9, at: { x: number; z: number; yaw: number } | null = null;
+    for (let k = 0; k < 700; k++) {
+      const a = k * 2.39996, d = near + Math.sqrt(k / 700) * (far - near), x = from.x + Math.sin(a) * d, z = from.z + Math.cos(a) * d;
+      if (h(x, z) < 2.4 || I.strandAt(x, z) || I.pierAt(x, z) || I.pitchAt(x, z) < r + 6 || I.fieldAt(x, z) < r + 4 || I.loughAt(x, z) < r + 5 || I.caveAt(x, z) < r + 8) continue;
+      let nd = 1e9, nx = 0, nz = 0; for (const p of road) { const l = Math.hypot(p.x - x, p.z - z); if (l < nd) { nd = l; nx = p.x; nz = p.z; } }
+      if (nd < r + 3 || (I.lough && [...I.lough.fall, ...I.lough.stream].some((q) => Math.hypot(q.x - x, q.z - z) < r + 3))) continue; const w = worth(x, z, nd); if (w === null || w <= best) continue;
+      if (I.ruins.some((q) => Math.hypot(q.position.x - x, q.position.z - z) < q.radius + r + 1.5) || keep.some((q) => Math.hypot(q.x - x, q.z - z) < r + ('r' in q ? 14 : 6)) || S.lighthouses.some((l) => Math.hypot(l.base.x - x, l.base.z - z) < r + 18)) continue;
+      if (this.marks.some((q) => Math.hypot(q.x - x, q.z - z) < r + 14) || this.solid.some((c) => Math.hypot(c.x - x, c.z - z) < r + 0.8 + (c.kind === 'box' ? Math.hypot(c.hx, c.hz) : c.r))) continue;
+      const hs = [0, 1, 2, 3, 4, 5, 6, 7].map((q) => h(x + Math.sin(q * 0.785) * r, z + Math.cos(q * 0.785) * r)); if (Math.max(...hs) - Math.min(...hs) > r * 0.62) continue;
+      best = w; at = { x, z, yaw: Math.atan2(nx - x, nz - z) };
+    }
+    return at;
+  }
+  /** A cross like a T, cut from one slab, after the one on Tory: it stands by the way up from the pier. */
+  private tau() {
+    const q = this.island.ruins.find((p) => p.kind === 'pier'); if (!q) return;
+    const at = this.open(q.position, 7, 190, 1.2, (x, z, road) => (road > 16 ? null : -Math.hypot(x - q.position.x, z - q.position.z) - road * 2)); if (!at) return;
+    this.part('tau', at, () => true, (b, y, g) => {
+      // a round of old stones for it to stand in
+      b.set(Surf.Stone, 0x8f8c84); for (let k = 0; k < 11; k++) { const a = k * 0.571, x = Math.sin(a) * 0.72, z = Math.cos(a) * 0.72; b.rock(x, g(x, z) - 0.12, z, 0.36, 0.30, 0.30, 0.86 + (k % 4) * 0.08); }
+      b.box(0, g(0, 0) - 0.4, 0, 1.0, 0.62, 0.8, { round: true, worn: true, jit: 0.06 });
+      b.set(Surf.Stone, 0x9a9c98); const Y = g(0, 0) + 0.15;
+      b.box(0, Y, 0, 0.42, 1.52, 0.17, { round: true, worn: true, jit: 0.025, taper: 0.9, roll: 0.025 }); b.box(-0.04, Y + 1.46, 0, 1.12, 0.34, 0.17, { round: true, worn: true, jit: 0.03, roll: 0.025 });
+      this.colliders.push({ kind: 'cylinder', x: at.x, z: at.z, r: 0.62, y0: y - 1, y1: y + 2.0 });
+    });
+    this.marks.push({ name: 'tau', x: at.x, y: this.island.heightAt(at.x, at.z), z: at.z, yaw: at.yaw });
+  }
+  /** Turf won from the bog, footed to dry beside the road, with the first of it built into a long rick. */
+  private turf() {
+    const v = this.island.ruins.find((p) => p.kind === 'village'); if (!v) return;
+    for (let n = 0; n < 2; n++) {
+      const at = this.open(v.position, 26, 190, 5.4, (x, z, road) => (road > 19 ? null : -Math.hypot(x - v.position.x, z - v.position.z) * 0.08 - road * 0.4 + 5 * this.island.heathAt(x, z) - 60 * this.island.slopeAt(x, z))); if (!at) return;
+      this.part(`turf${n}`, at, () => true, (b, y, g) => {
+        const r = this.ctx.rng(`world/week/turf${n}`), low = this.ctx.quality === 'low', PEAT = [0x6a5442, 0x77604c, 0x5a4636, 0x84705c], pick = () => b.set(Surf.Lime, PEAT[Math.floor(r() * 4)]);
+        // footings: a handful of sods leaned together on end, one laid over them
+        for (let i = 0; i < 7; i++) for (let j = 0; j < 4; j++) {
+          const x = -4.2 + i * 1.4 + (r() - 0.5) * 0.5, z = -0.4 + j * 1.25 + (r() - 0.5) * 0.45, t = g(x, z), a0 = r() * 6.28, m = low ? 4 : 5; if (r() < 0.12) continue;
+          for (let k = 0; k < m; k++) { const a = a0 + k * 6.283 / m; pick(); const R = 0.19 + r() * 0.08, q = a + (r() - 0.5) * 0.7; b.bar([x + Math.sin(a) * R, t - 0.03, z + Math.cos(a) * R], [x + Math.sin(q) * 0.05, t + 0.27 + r() * 0.07, z + Math.cos(q) * 0.05], 0.072, 4); }
+          pick(); b.box(x, t + 0.27, z, 0.15, 0.11, 0.33, { turn: a0, jit: 0.035, tilt: (r() - 0.5) * 0.5, roll: (r() - 0.5) * 0.4 });
+        }
+        // the rick: sods laid in courses, drawn in to a rounded back, roughly herring-boned along its face
+        const L = 4.2, W = 1.5, H = 1.35, Z = -3.2, rows = low ? 6 : 10, cols = low ? 14 : 26;
+        b.set(Surf.Lime, PEAT[2]); for (let k = 0; k < 4; k++) { const x = -L / 2 + (k + 0.5) * L / 4; b.box(x, g(x, Z) - 0.3, Z, L / 4 + 0.02, H * 0.86 + 0.3, W * 0.72, { taper: 0.6 }); }
+        for (let q = 0; q < rows; q++) { const u = (q + 0.5) / rows, w = W / 2 * Math.sqrt(1 - u ** 2.4), l = L / 2 - 0.35 * u ** 2;
+          for (let k = 0; k <= cols; k++) { const x = -l + (2 * l * (k + (q & 1) * 0.5)) / (cols + 0.5), yy = g(x, Z) + u * H; for (const e of [-1, 1]) { pick(); b.box(x, yy - H / rows * 0.5, Z + e * w * 0.94, 2 * l / cols * 1.02, H / rows * 1.08, 0.26, { jit: 0.035, tilt: -e * 0.35 * u, roll: (q & 1 ? 1 : -1) * 0.18, shade: 0.8 + r() * 0.4 }); } }
+          for (const e of [-1, 1]) for (let k = -2; k <= 2; k++) { pick(); b.box(e * l, g(e * l, Z) + u * H - H / rows * 0.5, Z + k * w * 0.4, 0.28, H / rows * 1.06, w * 0.42 + 0.04, { jit: 0.035, shade: 0.8 + r() * 0.4 }); } }
+        const c = Math.cos(at.yaw), s = Math.sin(at.yaw); this.colliders.push({ kind: 'box', x: at.x + Z * s, z: at.z + Z * c, hx: L / 2 + 0.05, hz: W / 2, yaw: at.yaw, y0: y - 2, y1: y + g(0, Z) + H });
+      });
+      this.marks.push({ name: `turf${n}`, x: at.x, y: this.island.heightAt(at.x, at.z), z: at.z, yaw: at.yaw });
+    }
   }
 
   set(what: Left | 'week', on: boolean) {

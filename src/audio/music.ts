@@ -154,7 +154,7 @@ export class Music {
     const fold = this.guest && piece.session ? TIME[piece.session].bar * 2 : undefined;
     this.take = { piece, start, beat, next: 0, named: 0, pulse: 0, under: 0, phrases: phrases(piece, beat, fold), due: 0, loose: new Set(), ending };
     if (this.mood === 'pub' && piece.session && !this.galloping && !this.ceremony) this.indoors = this.take;
-    if (this.mood === 'yard' && piece.pulses && !this.galloping) this.yardTake = this.take;
+    if (this.mood === 'yard' && piece.pulses && !ending && !this.galloping) this.yardTake = this.take;
   }
 
   /** Take a piece up again at a beat in the middle of it. */
@@ -1251,7 +1251,7 @@ export class Music {
       const title = titles?.[t.named];
       if (title && session && now >= t.start + title.at * t.beat) { t.named++; this.events.emit('music:tune', { name: title.name, kind: t.piece.song ? 'song' : session === 'row' ? 'rowing song' : session }); }
       const { pulses } = t.piece;
-      if ((t === this.yardTake || t === this.guest?.take) && pulses) {
+      if ((t === this.yardTake || t === this.guest?.take || t.ending) && pulses) {
         for (let p = pulses[t.pulse]; p && now >= t.start + p.at * t.beat; p = pulses[++t.pulse]) this.events.emit('music:beat', { bar: p.bar, beat: p.beat, strength: p.strength, playing: t === this.guest?.take && !this.guest.door ? p.playing.filter((who) => this.guestOrder.indexOf(who) < this.guest!.players) : p.playing });
       }
       while (t.next < notes.length) {

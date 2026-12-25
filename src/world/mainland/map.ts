@@ -138,9 +138,13 @@ export function createMainland(): MainlandMap {
   }
   // ---- every 1.5 m ---------------------------------------------------------------------------
   const heights = new Float32Array(N * N);
+  // between the coarse points along a smooth curve: straight lines there showed on the hills as a net, once the light caught them
+  const at4 = (o: number, i: number, last: number, by: number) => (9 * (low[o] + low[o + by]) - low[i > 0 ? o - by : o] - low[i < last - 1 ? o + 2 * by : o + by]) / 16;
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const o = (j >> 1) * M + (i >> 1), o1 = o + (i & 1), o2 = o + (j & 1) * M, o3 = o1 + (j & 1) * M, x = -HALF + i * CELL, z = -HALF + j * CELL;
-    let h = (low[o] + low[o1] + low[o2] + low[o3]) / 4;
+    const o = (j >> 1) * M + (i >> 1), x = -HALF + i * CELL, z = -HALF + j * CELL;
+    let h = low[o]; const ii = i >> 1, jj = j >> 1;
+    if (i & 1 && j & 1) { const up = at4(o - (jj > 0 ? M : 0), ii, M - 1, 1), here = at4(o, ii, M - 1, 1), next = at4(o + M, ii, M - 1, 1), on = at4(o + (jj < M - 2 ? 2 * M : M), ii, M - 1, 1); h = (9 * (here + next) - up - on) / 16; }
+    else if (i & 1) h = at4(o, ii, M - 1, 1); else if (j & 1) h = at4(o, jj, M - 1, M);
     const k = clamp(rim[o], 0, 1);
     if (h > -6) {
       const sandy = h < 3.5 ? 0.15 : 1;

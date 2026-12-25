@@ -211,6 +211,7 @@ const plantVertex = (kind: Kind) => /* glsl */ `
   bend += normalize(dp + 1e-3) * pp * 1.5 + normalize(dq + 1e-3) * pq * 1.2;
   // at the edges of things plants get shorter and finer together, never stubby and wide
   ${kind === 0 ? 'float rush = skField(root) < 4.0 ? skRush(root) : 0.0;' : ''}
+  { vec3 bed = skBeds(root); H *= mix(1.0, mix(0.16, 0.62, bed.y), bed.x); } // cropped on the ridges, thin and wet between them
   H *= mix(1.0, ${kind === 0 ? 'mix(0.33, 1.25, rush)' : '0.55'}, smoothstep(3.0, -1.0, skField(root))); // grazed short, all but the rushes
   H *= keep${kind === 0 ? ' * mix(1.0, 0.045 / uHeight, mown)' : ''};
   float bl = length(bend), curl = bl * t * t;

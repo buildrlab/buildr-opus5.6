@@ -91,6 +91,16 @@ interface Ewe {
   bank?: number;
   /** Seconds left of going along a wall it ran up against. */
   wall: number;
+  /** Lying down: whether it wants to, and how far down it is. */
+  rest: boolean;
+  lie: number;
+}
+/** Where a flock lives, how many are in it, how far they spread, and how much of the time they lie about. */
+export interface Fold {
+  at: THREE.Vector3;
+  many: number;
+  wide?: number;
+  idle?: number;
 }
 
 /** Wool enough to put your hands in, where the machine can manage it. */
@@ -103,6 +113,7 @@ export class Sheep extends Herd {
   private ewes: Ewe[] = [];
   private solid: ColliderIndex;
   private homes: THREE.Vector3[];
+  private folds: Fold[];
   private mids: THREE.Vector3[];
   /** Nearest flock to the dog, for his herding instincts. */
   readonly nearest = new THREE.Vector3();
@@ -111,19 +122,27 @@ export class Sheep extends Herd {
   constructor(
     ctx: Ctx,
     private world: World,
-    homes: THREE.Vector3[],
-    each: number,
+    folds: Fold[],
     rng: Rng,
   ) {
-    super(ctx, sheep(ctx.quality === 'high' ? 0.04 : 0.056), homes.length * each, rng, 'sheep', 0.95);
+    super(
+      ctx,
+      sheep(ctx.quality === 'high' ? 0.04 : 0.056),
+      folds.reduce((n, f) => n + f.many, 0),
+      rng,
+      'sheep',
+      0.95,
+    );
     fleece(ctx, this.crowd);
     this.solid = new ColliderIndex(world.colliders);
-    this.homes = homes;
-    this.mids = homes.map((h) => h.clone());
-    homes.forEach((h, f) => {
-      for (let i = 0; i < each; i++) {
+    this.folds = folds;
+    this.homes = folds.map((f) => f.at);
+    this.mids = this.homes.map((h) => h.clone());
+    folds.forEach(({ at: h, many, wide = 7.5, idle = 0 }, f) => {
+      for (let i = 0; i < many; i++) {
         const a = rng() * 6.28;
-        const r = 1.5 + rng() * 6;
+        const r = wide * (0.2 + 0.8 * rng());
+        const rest = idle > 0 && rng() < idle;
         const lamb = i % 4 === 3;
         const p = new THREE.Vector3(h.x + Math.sin(a) * r, 0, h.z + Math.cos(a) * r);
         p.y = world.heightAt(p.x, p.z);
@@ -144,6 +163,8 @@ export class Sheep extends Herd {
           bleat: 0,
           look: 0,
           wall: 0,
+          rest,
+          lie: rest ? 1 : 0,
         });
       }
     });
@@ -154,8 +175,11 @@ export class Sheep extends Herd {
     const pl = st.player.position;
     const cam = this.ctx.camera.position;
     for (const m of this.mids) m.set(0, 0, 0);
-    const each = this.ewes.length / this.mids.length;
-    for (const e of this.ewes) this.mids[e.flock].addScaledVector(e.p, 1 / each);
+    for (const e of this.ewes) this.mids[e.flock].addScaledVector(e.p, 1 / this.folds[e.flock].many);
+    // Somebody coming down the road on a bicycle is noticed sooner than somebody on foot.
+    const vel = st.player.velocity;
+    const pace = Math.hypot(vel.x, vel.z);
+    const near = 4 + Math.max(0, pace - 5) * 1.6;
     this.nearestDistance = Infinity;
     this.mids.forEach((m) => {
       const d = m.distanceTo(dog);
@@ -179,16 +203,23 @@ export class Sheep extends Herd {
       const dp = Math.hypot(px, pz);
       e.t -= dt;
       e.wall -= dt;
-      if (dd < 9 || dp < 4) {
+      const { wide = 7.5, idle = 0 } = this.folds[e.flock];
+      if (dd < 9 || dp < near) {
         // Away from the dog, but staying together: that is what makes herding work.
         const k = clamp((10 - Math.min(dd, dp + 5)) / 7);
         v.set(dd < 9 ? dx / dd : 0, 0, dd < 9 ? dz / dd : 0);
-        if (dp < 4) v.add(off3.set(px / dp, 0, pz / dp));
+        if (dp < near) v.add(off3.set(px / dp, 0, pz / dp));
+        // Out of the way of what is coming fast, to whichever side is nearer, and not on ahead of it.
+        if (dp < near && pace > 5) {
+          const side = Math.sign(px * vel.z - pz * vel.x) || 1;
+          v.set((side * vel.z) / pace, 0, (-side * vel.x) / pace);
+        }
         v.x += (mid.x - e.p.x) * 0.09;
         v.z += (mid.z - e.p.z) * 0.09;
         if (e.wall <= 0) e.want = Math.atan2(v.x, v.z);
         e.goal = 1.2 + 3.6 * k;
         e.graze = 0;
+        e.rest = false;
         e.t = 1 + this.rng();
       } else if (e.t < 0) {
         e.t = 2 + this.rng() * 6;
@@ -196,9 +227,17 @@ export class Sheep extends Herd {
         const far = Math.hypot(e.p.x - h.x, e.p.z - h.z);
         const r = this.rng();
         e.graze = r < 0.75 ? 1 : 0;
-        e.goal = r < 0.35 ? 0.28 : far > 14 ? 0.6 : 0;
-        e.want = far > 11 ? Math.atan2(h.x - e.p.x, h.z - e.p.z) : e.yaw + (this.rng() - 0.5) * 2;
+        e.goal = r < 0.35 ? 0.28 : far > wide * 1.9 ? 0.6 : 0;
+        e.want = far > wide * 1.5 ? Math.atan2(h.x - e.p.x, h.z - e.p.z) : e.yaw + (this.rng() - 0.5) * 2;
         e.look = (this.rng() - 0.5) * 1.6;
+        // Down again near home when nothing is about; one that is down stays down a good while.
+        if (idle > 0) {
+          e.rest = far < wide * 1.6 && dp > near + 5 && this.rng() < (e.rest ? 0.92 : idle * 0.4);
+          if (e.rest) {
+            e.goal = e.graze = 0;
+            e.t += 6;
+          }
+        }
       } else if (dd < 16 && e.graze) {
         // heads come up when the dog is about
         e.graze = 0;
@@ -218,8 +257,9 @@ export class Sheep extends Herd {
           e.p.z += (az / a) * (0.95 - a) * dt * 3;
         }
       }
-      e.speed = damp(e.speed, e.goal, e.goal > e.speed ? 4 : 2.5, dt);
-      const turn = clamp(wrapAngle(e.want - e.yaw), -1, 1) * (e.speed > 0.1 ? 3.4 : 0.5);
+      e.lie = clamp(e.lie + clamp((e.rest ? 1 : 0) - e.lie, -dt * 1.6, dt * 0.55));
+      e.speed = damp(e.speed, e.lie > 0.25 ? 0 : e.goal, e.goal > e.speed ? 4 : 2.5, dt);
+      const turn = clamp(wrapAngle(e.want - e.yaw), -1, 1) * (e.speed > 0.1 ? 3.4 : 0.5) * smooth(0.25, 0, e.lie);
       e.yaw = wrapAngle(e.yaw + turn * dt);
       const nx = e.p.x + Math.sin(e.yaw) * e.speed * dt;
       const nz = e.p.z + Math.cos(e.yaw) * e.speed * dt;
@@ -264,6 +304,7 @@ export class Sheep extends Herd {
 }
 /** What the legs, neck and tail of a sheep need to know. */
 interface Gait {
+  pitch: number;
   speed: number;
   /** How far through the stride, 0..1. */
   step: number;
@@ -277,6 +318,8 @@ interface Gait {
   was?: number;
   /** How much higher the ground is on its left than on its right, per metre. */
   bank?: number;
+  /** Lying down, 0..1. */
+  lie?: number;
   spin?: number;
 }
 /** Each leg: its bones, how high the knee is, where in the stride it lands walking, trotting and galloping, and which way it bends. */
@@ -305,11 +348,18 @@ function stride(crowd: Crowd, B: Record<string, number>, e: Gait, i: number, tim
   // The hoof that is down goes back exactly as fast as the sheep goes forward.
   e.step = (e.step + dt * Math.max(((v * down) / (2 * reach)) * going, shuffle * 1.6)) % 1;
   const wave = Math.sin((e.step - 0.52) * Math.PI * 2);
+  // On a slope the legs stay upright under it, though the back goes with the hill.
+  const lean = -HIP * Math.tan(clamp(e.pitch, -0.45, 0.45)) * 0.8;
   const nose = run * 0.09 * Math.sin((e.step + 0.12) * Math.PI * 2);
   const bank = clamp(e.bank ?? 0, -0.55, 0.55);
-  const bob = run * 0.045 * wave - 0.012 - going * 0.012 - run * 0.022 - Math.abs(bank) * 0.12;
-  off[B.body + 1] = bob;
-  rot[B.body] = nose;
+  const bob = run * 0.045 * wave - 0.012 - going * 0.012 - run * 0.022 - Math.abs(bank) * 0.12 - lean * lean * 1.1;
+  // Down on its knees first and then its haunches, with its feet folded in under the wool.
+  const lie = e.lie ?? 0;
+  const foreDown = smooth(0, 0.6, lie);
+  const hindDown = smooth(0.35, 1, lie);
+  const tilt = 0.3 * (foreDown - hindDown);
+  off[B.body + 1] = bob - 0.13 * (foreDown + hindDown);
+  rot[B.body] = nose + tilt;
   for (const [hip, knee, bend, z, walk, trots, gallop, way] of LEGS) {
     const at = (e.step + 1 - lerp(lerp(walk, trots, trot), gallop, run) + 1) % 1;
     let fore = 0;
@@ -322,14 +372,15 @@ function stride(crowd: Crowd, B: Record<string, number>, e: Gait, i: number, tim
     }
     // From the hip to where the hoof should be, bent at the knee.
     const y = -(HIP + bob - nose * z) + lift + bank * (hip[1] === 'L' ? 0.12 : -0.12);
-    const x = fore * going;
+    const x = fore * going + lean;
     const a = HIP - bend;
     const far = Math.min(Math.hypot(x, y), HIP - 0.0005);
     const line = Math.atan2(-x, -y);
     const upper = line + way * Math.acos(clamp((a * a + far * far - bend * bend) / (2 * a * far), -1, 1));
     const lower = Math.atan2(-(x + a * Math.sin(upper)), -(y + a * Math.cos(upper)));
-    rot[B[hip]] = upper - nose;
-    rot[B[knee]] = lower - upper;
+    const folded = way > 0 ? hindDown : foreDown;
+    rot[B[hip]] = lerp(upper, way > 0 ? -1.25 : 1.05, folded) - nose - tilt;
+    rot[B[knee]] = lerp(lower - upper, way > 0 ? 2.75 : -2.6, folded);
   }
   const chew = Math.sin(time * 7 + i) * 0.04;
   rot[B.neck] = e.g * 1.15 + run * 0.1 - e.bleat * 0.3;

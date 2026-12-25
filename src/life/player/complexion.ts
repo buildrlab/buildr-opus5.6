@@ -99,8 +99,8 @@ const LOOK = /* glsl */ `
     tone = mix(tone, uBrow, 0.42 * under);
     // Lines hold the dark.
     cShade = mix(0.72, 1.0, smoothstep(-0.0011, 0.00005, cH));
-    vec2 nostril = (vec2(a, p.y) - uNose) / vec2(0.0033, 0.0016);
-    tone *= mix(vec3(1.0), vec3(0.22, 0.09, 0.075), smoothstep(1.4, 0.4, length(nostril)));
+    vec2 nostril = (vec2(a, p.y) - uNose.xy) / vec2(0.0033, 0.0016);
+    tone *= mix(vec3(1.0), mix(vec3(0.22, 0.09, 0.075), vec3(0.34, 0.17, 0.145), uNose.z), smoothstep(1.4 + 0.5 * uNose.z, 0.4 - 0.3 * uNose.z, length(nostril)));
     // Lips.
     vec3 lips = mix(tone, uLips, 0.78) * mix(0.86, 1.08, fine);
     lips *= mix(0.45, 1.0, smoothstep(0.0, 0.16, vMade.y));
@@ -145,7 +145,7 @@ export function complexion(look: Complexion, skull: Skull, own: number, feel: Fe
     uBack: { value: look.back ?? 0 },
     uMouth: { value: skull.mouth },
     uArch: { value: new THREE.Vector2(skull.brow(0) - skull.arch * Math.sin(0.1 * Math.PI), skull.arch) },
-    uNose: { value: new THREE.Vector2(0.0066 * (bones.nose?.wide ?? 1), skull.base + 0.0004) },
+    uNose: { value: new THREE.Vector3(0.0066 * (bones.nose?.wide ?? 1), skull.base + 0.0004, bones.soft ?? 0) },
   };
   m.customProgramCacheKey = () => 'life-complexion' + (plain ? '-plain' : '');
   m.onBeforeCompile = (s) => {
@@ -160,7 +160,8 @@ export function complexion(look: Complexion, skull: Skull, own: number, feel: Fe
       uniform float uAge, uOwn, uMouth;
       uniform vec3 uFeel, uTone, uBeard, uBrow, uLips, uRoots;
       uniform float uBack;
-      uniform vec2 uNose, uArch;
+      uniform vec2 uArch; uniform vec3 uNose;
+      float cGrown = 0.0;
       ${HAIRLINE}`,
     );
     fabric(s, {
@@ -171,13 +172,17 @@ export function complexion(look: Complexion, skull: Skull, own: number, feel: Fe
         {
           // Above the line where the hair begins it is hair that shows, thinly at first.
           float grown = aboveHairline(p, uBack) + 0.07 * (cNoise(p * 160.0) - 0.5) + 0.05 * (cNoise(p * vec3(700.0, 90.0, 300.0)) - 0.5);
-          diffuseColor.rgb = mix(diffuseColor.rgb, uRoots, 0.95 * smoothstep(-0.012, 0.055, grown) * step(vMade.x, 0.5));
+          cGrown = smoothstep(-0.012, 0.055, grown) * step(vMade.x, 0.5);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uRoots, 0.95 * cGrown);
+          cShade *= 1.0 - 0.45 * cGrown;
         }`,
       thirst: '0.2',
     });
     s.fragmentShader = s.fragmentShader.replace(
       '#include <lights_fragment_end>',
-      `#include <lights_fragment_end>\nif (vMade.x < 0.5) {${FLESH}\n}`,
+      `#include <lights_fragment_end>\nif (vMade.x < 0.5) {${FLESH}\n}
+      // Nothing shines down among the roots.
+      reflectedLight.directSpecular *= 1.0 - cGrown; reflectedLight.indirectSpecular *= 1.0 - cGrown;`,
     );
     moonlit(s);
   };

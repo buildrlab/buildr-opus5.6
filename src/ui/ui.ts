@@ -22,7 +22,7 @@ const named = (label: string): string => {
 };
 
 export type Hint =
-  | 'whistle' | 'move' | 'follow' | 'fire' | 'shield' | 'relight' | 'lost' | 'shards' | 'carry' | 'aim' | 'leap' | 'glide' | 'rise' | 'launch' | 'chimes' | 'gather' | 'gap' | 'stay' | 'all' | 'ride' | 'snap' | 'session' | 'row' | 'cave' | 'pub';
+  | 'whistle' | 'move' | 'follow' | 'fire' | 'shield' | 'relight' | 'lost' | 'shards' | 'carry' | 'aim' | 'leap' | 'glide' | 'rise' | 'launch' | 'chimes' | 'gather' | 'gap' | 'stay' | 'all' | 'ride' | 'snap' | 'session' | 'row' | 'home' | 'cave' | 'pub';
 
 export interface EndingInfo {
   lines: string[];
@@ -109,6 +109,11 @@ const KEY: Record<'use' | 'whistle' | 'jump' | 'shield' | 'run' | 'chart' | 'pho
   run: { keyboard: key('Shift'), gamepad: key('RT'), touch: 'Push the stick further' },
 };
 
+const rowing = (d: Device): string =>
+  d === 'touch' ? 'Left thumb rows. Push right out to pull harder.'
+    : d === 'gamepad' ? `Left stick rows. Hold ${KEY.run[d]} to pull harder.`
+      : `${key('W')}${key('A')}${key('S')}${key('D')} row. Hold ${KEY.run[d]} to pull harder.`;
+
 const HINTS: Record<Hint, (d: Device) => string> = {
   whistle: (d) => `${KEY.whistle[d]} Whistle`,
   move: (d) => d === 'touch'
@@ -139,10 +144,8 @@ const HINTS: Record<Hint, (d: Device) => string> = {
     : `Hold ${KEY.run[d]} to gallop. ${KEY.jump[d]} jumps, ${KEY.use[d]} climbs down.`,
   snap: (d) => `${KEY.photo[d]} Photograph it for the album`,
   session: (d) => `Somebody is playing music at the pub. ${KEY.whistle[d]} Whistle, and Bosun will take you.`,
-  row: (d) => d === 'touch'
-    ? 'Left thumb rows. Push right out to pull harder. Bright floats mark the lobster pots.'
-    : d === 'gamepad' ? `Left stick rows. Hold ${KEY.run[d]} to pull harder. Bright floats mark the lobster pots.`
-      : `${key('W')}${key('A')}${key('S')}${key('D')} row. Hold ${KEY.run[d]} to pull harder. Bright floats mark the lobster pots.`,
+  home: (d) => rowing(d),
+  row: (d) => `${rowing(d)} Bright floats mark the lobster pots.`,
   cave: (d) => d === 'touch'
     ? 'Left thumb rows. Go in under the arch, right to the back.'
     : `${d === 'gamepad' ? 'Left stick rows.' : `${key('W')}${key('A')}${key('S')}${key('D')} row.`} Go in under the arch, right to the back.`,

@@ -437,7 +437,7 @@ export interface World extends Module {
   /** To be called in the dark. The ground, the colliders and the paths are the other ones once it resolves. */
   travel?(to: 'island' | 'mainland'): Promise<void>;
   /** South-west Donegal, squeezed: from the cliffs of Slieve League over Glengesh Pass to Maghera strand. */
-  mainland?: { sites: Record<'quay' | 'slip' | 'strand' | 'caves' | 'glenFoot' | 'glenTop' | 'bunglass' | 'summit', Spot>; road?: THREE.Vector3[]; /** The path up along the cliffs, ending at `summit`. */ climb?: THREE.Vector3[] };
+  mainland?: { sites: Record<'quay' | 'slip' | 'strand' | 'caves' | 'glenFoot' | 'glenTop' | 'bunglass' | 'summit', Spot>; road?: THREE.Vector3[]; /** The path up along the cliffs, ending at `summit`. */ climb?: THREE.Vector3[]; /** Doorsteps of the thatched houses, facing out. */ doors?: Spot[] };
   /** Where a brazier has been lit. */
   setBrazier(index: number, lit: boolean): void;
   /** Make a singing stone glow, 0..1 (the core animates it). */
@@ -468,6 +468,8 @@ export interface Sport extends Module {
   camera(dt: number, position: THREE.Vector3, target: THREE.Vector3): number;
   /** Anything else, such as leaving through a menu or a scene starting. */
   stop(): void;
+  /** Leaves what it is played with standing at a place, for the story, and puts it back. The bicycle does. */
+  prop?: { stand(at: { x: number; z: number }, yaw: number): void; stow(): void };
 }
 
 /** The pitch and its goals. */

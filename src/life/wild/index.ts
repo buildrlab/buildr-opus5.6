@@ -153,7 +153,12 @@ export class Wild {
       floor.filter((_, i) => i % 4 !== 0),
       ctx.rng('crabs'),
     );
-    this.sheep = new Sheep(ctx, world, pasture, ctx.quality === 'high' ? 9 : 6, ctx.rng('sheep'));
+    this.sheep = new Sheep(
+      ctx,
+      world,
+      pasture.map((at) => ({ at, many: ctx.quality === 'high' ? 9 : 6, idle: 0.2 })),
+      ctx.rng('sheep'),
+    );
     this.seals = new Seals(ctx, world, this.shore(rng, beach, Math.round(10 * k) + 3), ctx.rng('seals'), this.spray, this.lying());
     // The nearest good landing to the beach that no seal has taken.
     const banks = this.shore(rng, beach, 26).filter((o) => this.seals.homes.every((s) => s.distanceTo(o.at) > 13));

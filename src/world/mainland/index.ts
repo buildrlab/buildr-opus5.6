@@ -4,6 +4,7 @@ import { N, type Island, type PSpot } from '../island';
 import { makeBuiltMaterial } from '../build';
 import { Wilds } from '../wilds';
 import { Caves } from './caves';
+import { Far } from './far';
 import { Homes } from './homes';
 import { Quay, slipAt } from './quay';
 import { dress } from './dress';
@@ -22,7 +23,7 @@ export class Mainland {
   readonly sites: Record<string, Spot> = {};
   readonly road: THREE.Vector3[]; readonly climb: THREE.Vector3[];
   readonly home = { value: [1, 1, 1, 1, 1] };
-  private built: THREE.MeshLambertMaterial; private wilds: Wilds; private caves: Caves; readonly quay: Quay; readonly homes: Homes;
+  private built: THREE.MeshLambertMaterial; private wilds: Wilds; private caves: Caves; readonly quay: Quay; readonly homes: Homes; private far: Far;
   private terrain: Terrain; private tar: { value: THREE.DataTexture };
 
   constructor(ctx: Ctx, tex: LandTextures) {
@@ -41,13 +42,16 @@ export class Mainland {
     shadeLand(this.tex, this.wilds.shade);
     this.climb = m.climb.map((p) => new THREE.Vector3(p.x, p.y, p.z));
     this.caves = new Caves(ctx, m.heightAt, this.colliders, tex);
+    this.far = new Far(ctx.quality, m.heightAt);
     this.homes = new Homes(ctx, m, m.homes, this.colliders, this.built, this.home);
     this.quay = new Quay(ctx, m, this.colliders, this.built, { heightAt: this.heightAt } as World);
     const slip = this.sites.slip.position; slip.y = slipAt(slip.x, slip.z)!;
     this.object.name = 'mainland';
-    this.object.add(this.terrain.object, this.wilds.object, this.caves.object, this.quay.object, this.homes.object);
+    this.object.add(this.terrain.object, this.wilds.object, this.caves.object, this.quay.object, this.homes.object, this.far.object);
   }
 
+  /** On the step of each door along the road, looking out at it: from the glen floor down to the strand */
+  get doors() { return this.homes.doors; }
   heightAt = (x: number, z: number) => slipAt(x, z) ?? this.caves.floor(x, z, this.map.heightAt(x, z));
   heathAt = (x: number, z: number) => this.map.heathAt(x, z);
   inside(x: number, z: number) { return this.caves.inside(x, z); }
@@ -63,5 +67,5 @@ export class Mainland {
     return b === 'rock' || b === 'cliff' ? 'rock' : b === 'moor' || b === 'summit' ? 'heather' : 'grass';
   }
   update(cam: THREE.Vector3, state: GameState) { this.terrain.update(cam); this.wilds.update(); this.quay.update(state); }
-  dispose() { this.terrain.dispose(); this.wilds.dispose(); this.caves.dispose(); this.quay.dispose(); this.homes.dispose(); this.built.dispose(); this.tar.value.dispose(); for (const k of ['tHeight', 'tGround', 'tSplat'] as const) this.tex[k].value.dispose(); }
+  dispose() { this.terrain.dispose(); this.wilds.dispose(); this.caves.dispose(); this.quay.dispose(); this.homes.dispose(); this.far.dispose(); this.built.dispose(); this.tar.value.dispose(); for (const k of ['tHeight', 'tGround', 'tSplat'] as const) this.tex[k].value.dispose(); }
 }

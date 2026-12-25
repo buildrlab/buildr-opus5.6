@@ -534,8 +534,9 @@ export const opening =
   (t) =>
     t.wrap({
       where: (x, y, z, tag) =>
-        Math.abs(x) < 0.15 && (tag === 'body' || tag === 'collar' || tag === 'skin') ? Math.min(neckline(z) - y, y - 1.37) : -1,
-      out: (_x, y) => lerp(-0.004, 0.0026, smooth(1.37, 1.4, y)),
+        tag === 'body' || tag === 'collar' || tag === 'skin' ? Math.min(neckline(z) - y, y - 1.37, 0.125 - Math.abs(x)) : -1,
+      // It goes into the cloth at its other edges, so that nobody sees them.
+      out: (x, y) => lerp(-0.004, 0.0026, Math.min(smooth(1.37, 1.4, y), smooth(0.122, 0.095, Math.abs(x)))),
       colour,
       kind: 'plain',
     });
@@ -581,6 +582,36 @@ export const panel =
       colour,
       kind,
     });
+/** An apron that wraps round and crosses in front, with no sleeves: one side lies over the other, and tape is sewn along every edge. */
+export const crossover =
+  (colour: number, tape: number, off: number): Garment =>
+  (t) => {
+    const inside = (x: number, y: number, z: number, tag: Tag) => {
+      if (tag !== 'body' && tag !== 'leg' && tag !== 'collar') return -1;
+      const ax = Math.abs(x);
+      // Cut away at the arms and in a deep V at the throat.
+      const arm = lerp(0.2, 0.104, smooth(1.12, 1.3, y)) - ax;
+      const neck = z > 0 ? (ax - 0.05 - Math.max(0, y - 1.2) * 0.2) * 0.98 : 1.4 - y;
+      return Math.min(arm, y < 1.2 ? 1 : neck, y - 0.95, 1.43 - y);
+    };
+    t.wrap({ where: inside, out: off, colour, kind: 'plain' });
+    t.wrap({
+      where: (x, y, z, tag) => Math.min(inside(x, y, z, tag), 0.009 - inside(x, y, z, tag)),
+      out: off + 0.0015,
+      colour: tape,
+      kind: 'plain',
+    });
+    // The edge that lies on top, from one side of the V down to the other hip.
+    t.wrap({
+      where: (x, y, z, tag) =>
+        z > 0 && tag !== 'sleeve'
+          ? Math.min(0.0048 - Math.abs((x - 0.05 + (1.2 - y) * 0.85) * 0.76), 1.204 - y, y - 0.95, inside(x, y, z, tag))
+          : -1,
+      out: off + 0.0015,
+      colour: tape,
+      kind: 'plain',
+    });
+  };
 export const collar =
   (o: Parameters<Tailor['collar']>[0]): Garment =>
   (t) =>
@@ -635,10 +666,12 @@ export const sling =
   (colour: number, off: number, side: 1 | -1 = 1): Garment =>
   (t) =>
     t.wrap({
-      where: (x, y, _z, tag) =>
-        tag === 'body' || tag === 'leg' || (tag === 'collar' && y > 1.3)
-          ? Math.min(0.0155 - Math.abs((x * side + 0.085) * 0.859 + (y - 1.447) * 0.512), y - 0.94, 0.21 - Math.abs(x))
-          : -1,
+      where: (x, y, z, tag) => {
+        if (tag !== 'body' && tag !== 'leg' && !(tag === 'collar' && y > 1.3)) return -1;
+        // It ends out of sight, a little way in under the collar.
+        const collar = Math.hypot(x, z + 0.008) - 0.108 + 3 * Math.max(0, 1.41 - y);
+        return Math.min(0.0155 - Math.abs((x * side + 0.085) * 0.859 + (y - 1.447) * 0.512), y - 0.94, 0.21 - Math.abs(x), collar);
+      },
       out: (_x, y) => off + 0.012 * smooth(1.02, 0.95, y),
       colour,
       kind: 'plain',

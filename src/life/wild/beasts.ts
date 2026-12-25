@@ -156,8 +156,9 @@ export function sheep(cell: number, plain = false): Shape {
   const pale = new THREE.Color(0xcdc3b6);
   const shape = c.build(
     [
-      [-0.3, -0.02, -0.6],
-      [0.3, 1.0, 0.72],
+      // Room to spare at the sides: the grid ends at a whole cell, and a coarse one once ended inside the flank.
+      [-0.35, -0.02, -0.6],
+      [0.35, 1.0, 0.72],
     ],
     cell,
     (x, y, z, n, b, o) => {

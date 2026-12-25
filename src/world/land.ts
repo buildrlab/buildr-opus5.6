@@ -1,3 +1,4 @@
+import { BEDS_GLSL, bedsUniform } from './beds';
 import * as THREE from 'three';
 import { CELL, M, N, type Island } from './island';
 import { shared } from './atmosphere';
@@ -6,7 +7,7 @@ import { GRAIN, GRAIN_SIZE } from './grain';
 import { clamp } from './noise';
 
 export interface LandTextures {
-  /** Metres, half float, one texel per grid vertex */
+  /** Metres, in two half floats to be added up, one texel per grid vertex */
   tHeight: { value: THREE.DataTexture };
   /** rg: normal xz, b: cavity, a: daylight left under trees and beside rocks */
   tGround: { value: THREE.DataTexture };
@@ -21,22 +22,27 @@ export interface LandTextures {
   tGrainN?: { value: THREE.Texture | null };
   /** The sheepdog field: post x, z, then sin and cos of the way up it */
   uField: { value: THREE.Vector4 };
+  /** Lazy beds: the middle of each patch, then sin and cos of the way its ridges run */
+  uBeds: { value: THREE.Vector4[] };
 }
 
 export function makeLandTextures(island: Island): LandTextures {
-  const h = island.heights, half = new Uint16Array(N * N), g = new Uint8Array(N * N * 4);
-  const toHalf = THREE.DataUtils.toHalfFloat;
+  const h = island.heights, half = new Uint16Array(N * N * 2), g = new Uint8Array(N * N * 4);
+  const toHalf = THREE.DataUtils.toHalfFloat, fromHalf = THREE.DataUtils.fromHalfFloat;
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const o = j * N + i;
-    half[o] = toHalf(h[o]);
+    // a half float only holds steps of 12 cm on a hill, which lit up as a net over the grass: what it misses goes in a second one
+    half[o * 2] = toHalf(h[o]); half[o * 2 + 1] = toHalf(h[o] - fromHalf(half[o * 2]));
     const nx = h[j * N + Math.max(0, i - 1)] - h[j * N + Math.min(N - 1, i + 1)];
     const nz = h[Math.max(0, j - 1) * N + i] - h[Math.min(N - 1, j + 1) * N + i];
     const l = 1 / Math.hypot(nx, 2 * CELL, nz);
     // small-scale hollows and crests, for painted light and dark
     const s = 4, a = h[Math.max(0, j - s) * N + i], b = h[Math.min(N - 1, j + s) * N + i];
     const c = h[j * N + Math.max(0, i - s)], d = h[j * N + Math.min(N - 1, i + s)];
-    g[o * 4] = (nx * l * 0.5 + 0.5) * 255;
-    g[o * 4 + 1] = (nz * l * 0.5 + 0.5) * 255;
+    // rounded up or down by chance, so that the steps between one slope and the next never line up
+    const c1 = Math.sin(i * 12.9898 + j * 78.233) * 43758.5453, c2 = Math.sin(i * 39.346 + j * 11.135) * 24634.6345;
+    g[o * 4] = clamp((nx * l * 0.5 + 0.5) * 255 + c1 - Math.floor(c1), 0, 255);
+    g[o * 4 + 1] = clamp((nz * l * 0.5 + 0.5) * 255 + c2 - Math.floor(c2), 0, 255);
     g[o * 4 + 2] = clamp(128 + (h[o] - (a + b + c + d) / 4) * 45, 0, 255);
     g[o * 4 + 3] = 255;
   }
@@ -53,8 +59,9 @@ export function makeLandTextures(island: Island): LandTextures {
   return {
     uPitch: { value: P ? new THREE.Vector4(P.position.x, P.position.z, Math.sin(P.yaw), Math.cos(P.yaw)) : new THREE.Vector4(9e3, 9e3, 0, 1) },
     uField: { value: F ? new THREE.Vector4(F.position.x, F.position.z, Math.sin(F.yaw), Math.cos(F.yaw)) : new THREE.Vector4(9e3, 9e3, 0, 1) },
+    uBeds: { value: bedsUniform([]).map((v) => new THREE.Vector4(...v)) },
     uPitchSize: { value: P ? new THREE.Vector2(P.length / 2, P.width / 2) : new THREE.Vector2(0, 0) },
-    tHeight: mk(half, N, THREE.RedFormat, THREE.HalfFloatType, false),
+    tHeight: mk(half, N, THREE.RGFormat, THREE.HalfFloatType, false),
     tGround: mk(g, N, THREE.RGBAFormat, THREE.UnsignedByteType, true),
     tSplat: mk(island.splat, M, THREE.RGBAFormat, THREE.UnsignedByteType, true),
   };
@@ -74,20 +81,31 @@ export function shadeLand(tex: LandTextures, spots: readonly (readonly [number, 
 
 /** Lookups into the land textures. Texel centres sit on grid vertices. */
 export const LANDTEX = /* glsl */ `
-uniform sampler2D tHeight; uniform sampler2D tGround; uniform sampler2D tSplat; uniform vec4 uPitch; uniform vec2 uPitchSize; uniform vec4 uField;
+uniform sampler2D tHeight; uniform sampler2D tGround; uniform sampler2D tSplat; uniform vec4 uPitch; uniform vec2 uPitchSize; uniform vec4 uField; uniform vec4 uBeds[2];
 /** on the Gaelic pitch: along, across (metres from the middle) and how far outside the lines */
 float skField(vec2 xz) { vec2 d = xz - uField.xy; return max(abs(d.x * uField.z + d.y * uField.w - 34.0) - 40.0, abs(d.x * uField.w - d.y * uField.z) - 25.0); }
 vec3 skPitch(vec2 xz) { vec2 d = xz - uPitch.xy, q = vec2(d.x * uPitch.z + d.y * uPitch.w, d.x * uPitch.w - d.y * uPitch.z), e = abs(q) - uPitchSize; return vec3(q, max(e.x, e.y)); }
 vec2 skTex(vec2 xz) { return (xz / ${CELL.toFixed(4)} + ${((N - 1) / 2).toFixed(1)} + 0.5) / ${N}.0; }
 vec2 skTexM(vec2 xz) { return (xz / ${(CELL * 2).toFixed(4)} + ${((M - 1) / 2).toFixed(1)} + 0.5) / ${M}.0; }
-float skHeight(vec2 xz) { return texture2D(tHeight, skTex(xz)).r; }
+float skHeight(vec2 xz) { vec2 h = texture2D(tHeight, skTex(xz)).rg; return h.r + h.g; }
 vec3 skNormal(vec2 xz) { vec2 q = texture2D(tGround, skTex(xz)).rg * 2.0 - 1.0; return vec3(q.x, sqrt(max(0.02, 1.0 - dot(q, q))), q.y); }
 `;
 
 /** Painted colours of turf and heather, shared by the ground and everything that grows on it. */
 export const TURF = /* glsl */ `
-/** Rushes: dark tufts that stand together where a field is damp */
+${BEDS_GLSL}/** Rushes: dark tufts that stand together where a field is damp */
 float skRush(vec2 xz) { return smoothstep(0.50, 0.60, texture2D(tNoise, xz * 0.021 + 0.3).r) * smoothstep(0.53, 0.62, texture2D(tNoise, xz * 0.19).r * 0.5 + texture2D(tNoise, vec2(xz.x * 0.052 - xz.y * 0.071, xz.x * 0.071 + xz.y * 0.052)).r * 0.5); }
+/** The noise drawn out down the slope. Laid along four set directions and blended: turned with the ground itself, far from the middle of the map, it shears at every cell of the terrain and shows them as a net. */
+vec4 skComb(vec2 p, vec2 gx, vec2 gy, vec2 down, vec2 k) {
+  float a = atan(down.y, down.x) / 0.7853982, i = floor(a), f = smoothstep(0.2, 0.8, a - i);
+  vec4 r = vec4(0.0);
+  for (int n = 0; n < 2; n++) {
+    float w = n == 0 ? 1.0 - f : f, t = mod(i + float(n), 4.0) * 0.7853982; if (w < 0.004) continue;
+    vec2 d = vec2(cos(t), sin(t)), e = vec2(-d.y, d.x);
+    r += w * textureGrad(tNoise, vec2(dot(p, e), dot(p, d)) * k + t * 0.37, vec2(dot(gx, e), dot(gx, d)) * k, vec2(dot(gy, e), dot(gy, d)) * k);
+  }
+  return r;
+}
 vec3 skTurf(vec2 xz, float heath, float y) {
   float a = texture2D(tNoise, xz * 0.0041).r;
   vec2 q = vec2(xz.x * 0.82 + xz.y * 0.57, xz.y * 0.82 - xz.x * 0.57);
@@ -235,10 +253,12 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           // far off: tussocks combed downhill, sheep tracks along the slope, and the lie of the land
           float fd = smoothstep(30.0, 90.0, distance(vW, cameraPosition));
           vec2 dn = wn.xz / max(length(wn.xz), 0.02);
-          float comb = texture2D(tNoise, vec2(dot(vW.xz, vec2(-dn.y, dn.x)) * 0.115, dot(vW.xz, dn) * 0.030)).b, tus = texture2D(tNoise, vW.xz * 0.15).g;
-          float track = texture2D(tNoise, vec2(vW.y * 0.16, dot(vW.xz, vec2(0.7, 0.7)) * 0.004)).b * smoothstep(0.985, 0.93, wn.y);
+          float comb = skComb(vW.xz, gx.xz, gy.xz, dn, vec2(0.115, 0.030)).b, tus = texture2D(tNoise, vW.xz * 0.15).g;
+// the tracks wander, and keep to a stretch of the hill here and there: even lines all over it look like a net from far off
+          float stray = texture2D(tNoise, vW.xz * 0.0130).r - 0.5, ty = vW.y * 0.16 + stray * 0.9;
+          float track = texture2D(tNoise, vec2(ty, dot(vW.xz, vec2(0.7, 0.7)) * 0.009)).b * smoothstep(0.985, 0.93, wn.y) * smoothstep(0.47, 0.60, texture2D(tNoise, vW.xz * 0.0061 + 0.31).g + 0.5 * stray) * smoothstep(0.20, 0.05, fwidth(ty));
           turf *= 1.0 + fd * (0.42 * (comb - 0.5) + 0.40 * (tus - 0.5) - 0.20 * smoothstep(0.52, 0.66, track));
-          turf *= mix(vec3(1.0), mix(vec3(0.80, 0.90, 1.02), vec3(1.12, 1.05, 0.86), smoothstep(-0.28, 0.28, dot(wn, vec3(aSunDir.x, 0.0, aSunDir.z)))), fd * 0.8);
+          turf *= mix(vec3(1.0), mix(vec3(1.28, 1.38, 1.52), vec3(1.12, 1.05, 0.86), smoothstep(-0.28, 0.28, dot(wn, vec3(aSunDir.x, 0.0, aSunDir.z)))), fd * 0.8);
         }
         {
           // close to: blade over blade, straw and moss among them; under heather, peat and old litter
@@ -272,6 +292,16 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
             }
             g2 = mix(g2, vec3(0.215, 0.168, 0.098) * (0.75 + 0.5 * bite), way * 0.62);
             turf = mix(turf, g2, 0.88 * fld);
+          }
+        }
+        { // lazy beds: broad ridges with a trench between, under grass this long time
+          vec3 bed = skBeds(vW.xz);
+          if (bed.x > 0.01) {
+            float wide = max(length(gx.xz), length(gy.xz)), keep = bed.x * smoothstep(1.3, 0.5, wide);
+            turf *= mix(vec3(1.0), mix(vec3(0.46, 0.56, 0.46), vec3(1.16, 1.10, 0.94), bed.y), keep * 0.85);
+            sees *= 1.0 - 0.35 * keep * (1.0 - bed.y);
+            float yawS = 0.0, yawC = 1.0; for (int k = 0; k < 2; k++) if (distance(vW.xz, uBeds[k].xy) < 29.0) { yawS = uBeds[k].z; yawC = uBeds[k].w; }
+            dent += vec2(yawC, -yawS) * bed.z * 0.55 * keep;
           }
         }
         if (mown > 0.0) { // cut short and rolled, one swathe up and the next one down; worn to earth where goalkeepers stand
@@ -317,7 +347,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         float afar = smoothstep(45.0, 160.0, eye), steepG = smoothstep(0.95, 0.80, wn.y);
         if (afar > 0.0) {
           vec2 dn = wn.xz / max(length(wn.xz), 0.02);
-          float tong = texture2D(tNoise, vec2(dot(vW.xz, vec2(-dn.y, dn.x)) * 0.060, vW.y * 0.016)).g * 0.6 + texture2D(tNoise, vW.xz * 0.19 + vW.y * 0.05).g * 0.4;
+          float tong = skComb(vW.xz, gx.xz, gy.xz, dn, vec2(0.060, 0.022)).g * 0.6 + texture2D(tNoise, vW.xz * 0.19 + vW.y * 0.05).g * 0.4;
           rv += (tong - 0.5) * 0.30 * afar * steepG;
           turf = mix(turf, vec3(0.128, 0.130, 0.062) * (0.55 + 0.9 * tong), afar * steepG * 0.60);
           rock = mix(rock, vec3(0.120, 0.124, 0.070) * (0.6 + 0.8 * tong), afar * smoothstep(0.16, 0.0, rv) * 0.55 * smoothstep(0.45, 0.75, wn.y));
@@ -435,7 +465,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           float lvl = mix(0.300, 0.226, aHeal) + 0.10 * aSoak;
           // water finds its own level: stones and the grass stand out of it. Far off it melts into one soft sheen
           float deep = lvl - pn;
-          pud = smoothstep(-0.10 * farP, 0.020 + 0.09 * farP, deep) * smoothstep(0.55 - 0.3 * farP, 0.85, onT) * (1.0 - 0.45 * farP) * smoothstep(0.3, 0.7, pt);
+          pud = smoothstep(-0.10 * farP, 0.020 + 0.09 * farP, deep) * smoothstep(0.55 - 0.3 * farP, 0.85, onT) * (1.0 - 0.45 * farP) * smoothstep(0.3, 0.7, pt) * smoothstep(0.9950, 0.9985, wn.y); // and stands only where it cannot run off
           mud = smoothstep(-0.13, -0.01, deep) * onT;
           trail *= 1.0 - 0.52 * mud; // soaked round the edge
           trail = mix(trail, vec3(0.058, 0.046, 0.034) * (0.6 + 0.8 * dot(bw.c, vec3(2.0))), smoothstep(0.0, 0.05, deep) * pud * 0.85); // the bed shows through the shallows
@@ -500,7 +530,11 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
       .replace('#include <normal_fragment_begin>', /* glsl */ `
         float faceDirection = 1.0;
         float lump = 1.0 - mown * 0.7;
-        vec3 dn = vec3(texture2D(tNoise, vW.xz * 0.21).r - 0.5, 0.0, texture2D(tNoise, vW.zx * 0.21 + 0.5).r - 0.5);
+        // The noise comes round again every few metres, which a low sun shows from far off as a net over the hill. So the near bumps die away with distance, and broader ones, turned so that the two never line up, take over.
+        float nearB = smoothstep(70.0, 14.0, eye);
+        vec2 wide2 = vec2(vW.x * 0.0268 - vW.z * 0.0179, vW.x * 0.0179 + vW.z * 0.0268);
+        vec3 dn = vec3(texture2D(tNoise, vW.xz * 0.21).r - 0.5, 0.0, texture2D(tNoise, vW.zx * 0.21 + 0.5).r - 0.5) * nearB
+          + vec3(texture2D(tNoise, wide2).r - 0.5, 0.0, texture2D(tNoise, wide2.yx * 1.37 + 0.5).r - 0.5) * (1.0 - nearB) * 0.8;
         wn = normalize(wn + dn * (0.30 + 0.5 * rockK) * lump + vec3(-dent.x, 0.0, -dent.y) * lump + dent3 * rockK * 0.9);
         vec3 normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
         vec3 nonPerturbedNormal = normal;`)

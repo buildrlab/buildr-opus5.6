@@ -284,3 +284,18 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 278 | The road to the sea had nobody living on it. | Seven thatched houses with smoking chimneys, and the island's cottages have roofs roped down against the wind, as on that coast. |
 | 279 | The pub was O'Malley's, a Mayo name. | It is O'Boyle's, a Donegal one. |
 | 280 | In Thursday's match she played in her coat. | She pulls on the green and gold, number 11, and the flags match. |
+| 281 | Close up, her face was all flat planes, with a hard edge at the jaw. | A rounder face, softer lips, finer hair that hangs by the cheeks, and the strap under her collar. Sorcha, Gráinne and Ingrid too. |
+| 282 | The first bicycle ride felt slow. | It is faster and steeper, the view widens with speed, and the wind and the rattle grow. She brakes a little for you if you are very late. |
+| 283 | Nothing lived on the Glengesh road or the cliffs. | Sheep that get up and move aside for you, and choughs and gannets along Slieve League. |
+| 284 | Beyond the mainland the land just stopped. | Hills run on to the east, with a pale cone like Errigal and a flat top like Benbulben. |
+| 285 | Puddles lay on slopes. | Water stands only on level ground. |
+| 286 | Colm talked about a bicycle that was not there. | It stands beside him on the cliffs, and again on the strand. |
+| 287 | Faces were lost against an evening sky. | The light on whoever is speaking stays up until the sun is well down. |
+| 288 | Rowing home to the pier, the hint talked about lobster pots. | It only tells you how to row. |
+| 289 | Nóra told the old story of Balor against bare sand, with the fire out of the picture. | She and Tadhg sit with the sea behind them, you sit down across the fire, and the flames are between you. |
+| 290 | The hills of Glengesh were covered in a faint net. | It came from a small bump pattern that repeats every five metres. It fades with distance now, and broader folds take its place. |
+| 291 | From the island you could not see where you had come from. | Slieve League and the pale cone stand across the water all week, and go in storm and mist. |
+| 292 | The village had no old stones of its own. | A T-shaped cross near the pier, turf set out to dry, old potato ridges, and a round tower broken off short. |
+| 293 | Nobody lived in the houses along Glengesh. | An old woman stands at her half-door and lifts a hand as you go by. |
+| 294 | On the big night everybody clapped the same way, with elbows out. | Eight people keep time eight ways, to the beat of the tune, and all stop at the silence. Gráinne and Nóra are in the picture now. |
+| 295 | Her parting showed white, and her hair hung in ribbons. | Dark roots, finer strands and a rounder nose. |

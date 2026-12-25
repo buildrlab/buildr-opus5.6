@@ -25,6 +25,8 @@ import { Cave } from './cave';
 import { lee } from '../core/swell';
 import { CAVE, fromCave } from './cavern';
 import { Wilds } from './wilds';
+import { Across } from './across';
+import { bedsUniform, findBeds } from './beds';
 import { Week, type Left } from './week';
 import { Mainland } from './mainland/index';
 type MainSites = NonNullable<World['mainland']>['sites'];
@@ -104,12 +106,14 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     ...(roof ? [{ ...roof, r: island.cave!.lip + 2 }] : []),
   ], thorn.stands ? thorn.position : null);
   shadeLand(tex, wilds.shade);
+  const beds = findBeds(island, places.colliders); bedsUniform(beds).forEach((v, k) => tex.uBeds.value[k].set(...v));
   progress(0.93);
   await pause();
   const beams = new Beams(tex, ctx.quality === 'high' ? 16 : ctx.quality === 'medium' ? 11 : 7);
   const weather = new Weather(ctx, tex, atmosphere, (x, z) => here.heightAt(x, z));
   const strand = new Strand(ctx, island, places.material, places.colliders);
   const week = new Week(ctx, island, places.material, places.colliders, places, wilds.groves), shine = new Shine(ctx, island, [...(week.bowl ? [{ ...week.bowl, size: 0.8 }] : [{ x: 0, y: -900, z: 0, size: 0.8 }]), ...(week.harbour ? [{ ...week.harbour, size: 0 }] : [])]);
+  const across = new Across(ctx.quality); isle.add(across.object);
   isle.add(places.object, seabed.object, thorn.object, climb.object, stair.object, causeway.object, tomb.object, lough.object, cave.object, wilds.object, strand.object, week.object, beams.object, shine.object);
   root.add(weather.object);
   root.add(atmosphere.sun, atmosphere.sun.target, atmosphere.hemi);
@@ -118,6 +122,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   root.userData.climb = climb;
   root.userData.wilds = wilds;
   root.userData.week = week;
+  root.userData.beds = beds;
   root.userData.tomb = tomb;
   root.userData.lough = lough;
   root.userData.cave = cave;
@@ -132,10 +137,10 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   progress(1);
 
   // the mainland's places are known from the start; the rest of it is made when she first sets out for it
-  const own = { tHeight: tex.tHeight.value, tGround: tex.tGround.value, tSplat: tex.tSplat.value, uPitch: tex.uPitch.value, uPitchSize: tex.uPitchSize.value, uField: tex.uField.value }, leeOf = { x: lee.x, z: lee.z };
+  const own = { tHeight: tex.tHeight.value, tGround: tex.tGround.value, tSplat: tex.tSplat.value, uPitch: tex.uPitch.value, uPitchSize: tex.uPitchSize.value, uField: tex.uField.value, uBeds: tex.uBeds.value }, leeOf = { x: lee.x, z: lee.z };
   const change = (t: { [K in keyof typeof own]: { value: (typeof own)[K] } } | null) => {
-    const to = t ? { tHeight: t.tHeight.value, tGround: t.tGround.value, tSplat: t.tSplat.value, uPitch: t.uPitch.value, uPitchSize: t.uPitchSize.value, uField: t.uField.value } : own;
-    tex.tHeight.value = to.tHeight; tex.tGround.value = to.tGround; tex.tSplat.value = to.tSplat; tex.uPitch.value = to.uPitch; tex.uPitchSize.value = to.uPitchSize; tex.uField.value = to.uField;
+    const to = t ? { tHeight: t.tHeight.value, tGround: t.tGround.value, tSplat: t.tSplat.value, uPitch: t.uPitch.value, uPitchSize: t.uPitchSize.value, uField: t.uField.value, uBeds: t.uBeds.value } : own;
+    tex.tHeight.value = to.tHeight; tex.tGround.value = to.tGround; tex.tSplat.value = to.tSplat; tex.uPitch.value = to.uPitch; tex.uPitchSize.value = to.uPitchSize; tex.uField.value = to.uField; tex.uBeds.value = to.uBeds;
     shared.tHeight.value = to.tHeight;
   };
   const isleSolid = places.colliders.slice();
@@ -144,7 +149,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     object: root, sites, colliders: places.colliders, sky: atmosphere.sky,
     heightAt: (x, z) => here.heightAt(x, z), biomeAt: (x, z) => (away ? main!.map.biomeAt(x, z) : island.biomeAt(x, z)),
     get where() { return away ? 'mainland' as const : 'island' as const; },
-    get mainland() { return main ? { sites: main.sites as MainSites, road: main.road, climb: main.climb } : undefined; },
+    get mainland() { return main ? { sites: main.sites as MainSites, road: main.road, climb: main.climb, doors: main.doors } : undefined; },
     async travel(to) {
       if (to === 'mainland' && !main) { main = new Mainland(ctx, tex); root.add(main.object); }
       const go = to === 'mainland';
@@ -217,7 +222,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
         places.mend(true, w.smoke, false);
       } else { for (let i = 0; i < 5; i++) places.home.value[i] = i === 3 ? last : state.lights[sites.lighthouses[i].id].lit; places.mend(last > 0.5); }
       shine.setFire(0, week.on && week.left.fire); shine.setFire(1, week.on && week.left.light);
-      week.update(state); places.pierLamp.visible = !week.on;
+      week.update(state); places.pierLamp.visible = !week.on; across.object.visible = week.on;
       places.yule(!!state.christmas);
       climb.update(dt, state);
       stair.update(ctx.camera.position.x, ctx.camera.position.z);
@@ -233,6 +238,6 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       weather.update(dt, state);
       terrain.update(ctx.camera.position);
     },
-    dispose() { main?.dispose(); grain.dispose(); terrain.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); stair.dispose(); causeway.dispose(); tomb.dispose(); lough.dispose(); cave.dispose(); wilds.dispose(); week.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
+    dispose() { main?.dispose(); across.dispose(); grain.dispose(); terrain.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); stair.dispose(); causeway.dispose(); tomb.dispose(); lough.dispose(); cave.dispose(); wilds.dispose(); week.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
   };
 }
