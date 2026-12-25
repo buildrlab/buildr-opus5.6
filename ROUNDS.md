@@ -306,3 +306,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 300 | You passed the T-shaped cross, the turf and the round tower without a word. | She has something to say about each, once. At the well and the bench, the next prompt waits until she has finished her sentence. |
 | 301 | After a game in the week, the sign pointed at some other game while people were still talking, and a place name could hang over the loom. | The sign waits for the day's next step, and place names clear when a game begins. |
 | 302 | If she had just brushed against a wall as she sat down to the loom, she vanished from it. | Her seat stays where it is, at the loom, on the bicycle and in the boat. |
+| 303 | Every day began on the same patch of road outside the pub. | Each day opens on the person it belongs to, at their own work: Packie at the wall, Sorcha at the boat, Gráinne juggling a ball, Tadhg running home at dusk. Then you start out facing the right way. |

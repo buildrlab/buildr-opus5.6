@@ -219,6 +219,8 @@ export class Saga {
     const last = before.reverse().find((s) => s.do === 'scene');
     if (!opens && c.id === 'road' && last) yield* this.scene(last.id);
     else if (!opens) {
+      const first = this.kept.step === 0 ? c.steps.find((s) => s.do !== 'gather') : undefined;
+      if (first?.do === 'talk') yield* this.meanwhile(first.to);
       stage.camera.release(0);
       stage.camera.behindPlayer();
       stage.cinematic(false);
@@ -239,6 +241,51 @@ export class Saga {
     const at = game.porch;
     if (at) game.stage.place(new THREE.Vector3(at.position.x + Math.sin(at.yaw) * 7, 0, at.position.z + Math.cos(at.yaw) * 7).setY(at.position.y), at.yaw);
     else game.stage.place(world.sites.landing.position, world.sites.landing.yaw);
+  }
+
+  /** The day opens on whoever it belongs to, at what they are at, before she has set out to them. */
+  private *meanwhile(id: PersonId): Scene {
+    const { game, state, world, input } = this.deps;
+    const { stage } = game;
+    const body = this.body(id);
+    if (!body) return;
+    const { position: p } = body;
+    const turn = this.clearTurn(p, body.yaw, 4.6, [0.55, -0.55, 0.9, -0.9, 0.2, -0.2, 1.4, -1.4]);
+    stage.camera.play((t, position, target) => {
+      const a = body.yaw + turn + 0.045 * t * (turn > 0 ? -1 : 1);
+      const far = 4.6 - 0.14 * t;
+      position.set(p.x + Math.sin(a) * far, 0, p.z + Math.cos(a) * far);
+      position.y = Math.max(p.y + 1.5, world.heightAt(position.x, position.z) + 0.9);
+      // A little to one side of them, with the island in the rest of it.
+      target.set(p.x + Math.cos(a) * 0.55, p.y + 1.1, p.z - Math.sin(a) * 0.55);
+      return 38;
+    });
+    input.clear();
+    yield* stage.fade(0, 1.1);
+    let t = 0;
+    yield () => (t += game.clock.dt) > 5 || input.take('use') || input.take('confirm') || input.take('jump');
+    yield* stage.fade(1, 0.6);
+    // She starts out looking their way, unless there is a wall at her back.
+    const her = state.player.position;
+    const yaw = Math.atan2(p.x - her.x, p.z - her.z);
+    const back = [1.5, 2.5, 3.5, 4.5].some((d) => this.deps.colliders.blocks(her.x - Math.sin(yaw) * d, her.y + 1.6, her.z - Math.cos(yaw) * d, 0.3));
+    if (!back) stage.place(her.clone(), yaw);
+    input.clear();
+  }
+
+  /** Which of `turns`, from `yaw`, gives the clearest view of somebody `far` metres off. The first is the one that is wanted. */
+  private clearTurn(at: THREE.Vector3, yaw: number, far: number, turns: number[]): number {
+    const { world, colliders } = this.deps;
+    const cost = (turn: number) => {
+      let n = 0.3 * turns.indexOf(turn);
+      for (let d = 0.9; d < far + 0.6; d += 0.4) {
+        const x = at.x + Math.sin(yaw + turn) * d;
+        const z = at.z + Math.cos(yaw + turn) * d;
+        if (colliders.blocks(x, at.y + 1, z, 0.15) || world.heightAt(x, z) > at.y + 1) n += 1;
+      }
+      return n;
+    };
+    return turns.reduce((best, a) => (cost(a) < cost(best) ? a : best));
   }
 
   /** The week is over and the island is hers. */
@@ -712,16 +759,7 @@ export class Saga {
         // From whichever side has nothing standing between.
         const round = (p: THREE.Vector3, far: number, turn: number) =>
           p.set(nora.x + Math.sin(out + turn) * far, nora.y + 1.7, nora.z + Math.cos(out + turn) * far);
-        const eye = new THREE.Vector3();
-        const inTheWay = (turn: number) => {
-          let n = Math.abs(Math.abs(turn) - 0.7);
-          for (let d = 1; d < 10; d += 0.4) {
-            round(eye, d, turn);
-            if (this.deps.colliders.blocks(eye.x, nora.y + 1, eye.z, 0.15) || world.heightAt(eye.x, eye.z) > nora.y + 1) n += 1;
-          }
-          return n;
-        };
-        const turn = [-0.7, 0.7, -1, 1, -0.4, 0.4, -1.4, 1.4].reduce((best, a) => (inTheWay(a) < inTheWay(best) ? a : best));
+        const turn = this.clearTurn(nora, out, 11, [-0.7, 0.7, -1, 1, -0.4, 0.4, -1.4, 1.4]);
         stage.camera.play((t, position, target) => {
           round(position, 11 - t * 0.55, turn - t * 0.02);
           target.set(nora.x, nora.y + 1.45, nora.z);
