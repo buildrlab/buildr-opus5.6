@@ -465,6 +465,33 @@
           return 58;
         };
       } },
+    bike: { seed: 'gannet-5', lit: 0, seconds: 3.7, bot: false, hands: true,
+      async setup() {
+        k.game.visitDoor('bike');
+        still();
+        for (let i = 0; i < 80 || !k.game.sport; i++) { for (let j = 0; j < 5; j++) k.step(1 / 30); await breathe(); }
+        const { ride: r } = k.game.sport, { road } = r, ahead = { x: 0, y: 0, z: 0, yaw: 0 };
+        const turn = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+        const ride = () => {
+          road.at(r.s + 8 + r.speed * 0.9, -1.05, ahead);
+          const off = turn(Math.atan2(ahead.x - r.x, ahead.z - r.z) - r.yaw);
+          road.at(r.s + 14 + r.speed * 1.6, 0, ahead);
+          k.input.script = { x: Math.max(-1, Math.min(1, -off * 3)), y: 0, run: false, jumpHeld: false, shield: false, useHeld: Math.abs(turn(ahead.yaw - r.yaw)) > 0.55 && r.speed > 5.5 };
+        };
+        for (let i = 0; i < 30 * 200 && r.s < 905; i++) { ride(); k.step(1 / 30); }
+        const at = new Vector3(r.x, 0, r.z);
+        return (t, position, target) => {
+          ride();
+          at.x += (r.x - at.x) * 0.4;
+          at.z += (r.z - at.z) * 0.4;
+          // Beside her and close to the road, dropping back until the houses and the sea are ahead.
+          const a = r.yaw + mix(1.9, 2.75, ease(Math.min(1, t / 3.4)));
+          position.set(at.x + Math.sin(a) * 5, 0, at.z + Math.cos(a) * 5);
+          position.y = Math.max(ground(at.x, at.z) + 1.1, ground(position.x, position.z) + 0.6);
+          target.set(at.x + Math.sin(r.yaw) * 3, ground(at.x, at.z) + 1.35, at.z + Math.cos(r.yaw) * 3);
+          return 54;
+        };
+      } },
     talk: { seed: 'gannet-5', lit: 0, seconds: 2.4, bot: false, week: [1, 1],
       async setup() {
         await day();
