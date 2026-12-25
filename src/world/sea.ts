@@ -6,15 +6,17 @@ import { LANDTEX, type LandTextures } from './land';
 import { SURF } from './surf';
 import { STIR, stirs, lamp } from './cave';
 import { CLOUDMAP, type CloudMap } from './clouds';
-import { DEEP, LEAN, lee, RISE, ROLLERS, SHARP } from '../core/swell';
+import { DEEP, LEAN, lee, race, RISE, ROLLERS, SHARP } from '../core/swell';
 
 const f = (v: number) => v.toFixed(5);
 /** the lee of the sea cave: x, z, near, far */
 const uLee = { value: new THREE.Vector4() };
+/** how much taller than a gale's the long waves are */
+const uHigh = { value: 1 };
 
 /** The long waves of a gale, the same sums as swellAt in core/swell.ts, so that boats ride on what is drawn. */
 export const ROLLING = /* glsl */ `
-uniform vec4 uLee;
+uniform vec4 uLee; uniform float uHigh;
 float skOpen(vec2 p) { return smoothstep(uLee.z, uLee.w, distance(p, uLee.xy)); }
 /** how much of the gale's sea there is here, 0..1 */
 float skRough(vec2 p, float depth) { return aStorm > ${f(RISE[0])} ? smoothstep(${f(RISE[0])}, ${f(RISE[1])}, aStorm) * skOpen(p) * smoothstep(${f(DEEP[0])}, ${f(DEEP[1])}, depth) : 0.0; }
@@ -24,6 +26,7 @@ vec4 skRollers(vec2 p, float fine) {
 ${ROLLERS.map((r) => { const k = 6.2832 / r.length; return `  at = dot(p, vec2(${f(r.x)}, ${f(r.z)})) * ${f(k)} - ${f(Math.sqrt(9.8 * k) * 0.82)} * aTime + ${f(r.start)}; s2 = sin(2.0 * at); c2 = cos(2.0 * at); a = ${f(r.high)} * smoothstep(fine * 1.6, fine * 4.0, ${f(r.length)});
   o.x += a * (sin(at) - ${f(SHARP)} * c2 - ${f(LEAN)} * s2); o.yz += vec2(${f(r.x)}, ${f(r.z)}) * a * ${f(k)} * (cos(at) + ${f(2 * SHARP)} * s2 - ${f(2 * LEAN)} * c2);`; }).join('\n')}
   o.w = o.x / ${f(ROLLERS.reduce((n, r) => n + r.high, 0) * (1 + SHARP))};
+  o.xyz *= uHigh;
   return o;
 }
 `;
@@ -359,7 +362,7 @@ export class Sea {
     g.setAttribute('aMesh', new THREE.Float32BufferAttribute(mesh, 1));
     g.setIndex(idx);
     const m = new THREE.ShaderMaterial({
-      uniforms: { ...shared, ...tex, ...clouds, ...stirs, ...lamp, uLantern: lantern, uCentre: this.centre, uLee },
+      uniforms: { ...shared, ...tex, ...clouds, ...stirs, ...lamp, uLantern: lantern, uCentre: this.centre, uLee, uHigh },
       vertexShader: vert, fragmentShader: frag({ low: 2, medium: 3, high: 5 }[quality]), transparent: true, side: THREE.DoubleSide,
     });
     this.object = new THREE.Mesh(g, m);
@@ -371,13 +374,14 @@ export class Sea {
     // an even scatter without a dice throw: each number steps round by a share of the whole that never repeats
     for (let i = 0; i < count; i++) [0.7549, 0.5698, 0.8192, 0.6711].forEach((s, k) => { seeds[i * 4 + k] = ((i + 1) * s) % 1; });
     sg.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 4)); sg.instanceCount = count;
-    this.spray = new THREE.Mesh(sg, new THREE.ShaderMaterial({ uniforms: { ...shared, ...tex, uLee }, vertexShader: sprayV, fragmentShader: sprayF, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    this.spray = new THREE.Mesh(sg, new THREE.ShaderMaterial({ uniforms: { ...shared, ...tex, uLee, uHigh }, vertexShader: sprayV, fragmentShader: sprayF, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
     this.spray.frustumCulled = false; this.spray.renderOrder = 12; this.spray.visible = false; this.spray.name = 'spindrift';
     this.object.add(this.spray);
   }
   update(cam: THREE.Vector3, storm: number) {
     this.spray.visible = storm > 0.45;
     uLee.value.set(lee.x, lee.z, lee.near, lee.far);
+    uHigh.value = race.high;
     this.centre.value.set(Math.round(cam.x * 2) / 2, Math.round(cam.z * 2) / 2); }
   dispose() { this.spray.geometry.dispose(); (this.spray.material as THREE.Material).dispose(); this.object.geometry.dispose(); (this.object.material as THREE.Material).dispose(); }
 }

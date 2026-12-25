@@ -191,6 +191,9 @@ export interface Afloat {
   handR: THREE.Vector3;
   /** Bosun's place. */
   bow: THREE.Vector3;
+  /** Which side she is bailing over, 1 for her left, while she is: her hand is off the oar and on the tin, and `scoop` is how far through a throw it is. */
+  bail?: 0 | 1 | -1;
+  scoop?: number;
 }
 
 export type DogMood = 'happy' | 'curious' | 'worried' | 'proud' | 'sleepy';
@@ -257,6 +260,13 @@ export interface GameEvents {
   /** A new page in her notebook, and how the case stands: found, taken in for it, in the cell, out of it, named him, and it is over. */
   'case:clue': { id: string };
   'case:turn': { to: 'found' | 'taken' | 'confess' | 'cell' | 'out' | 'dawn' | 'proof' | 'wrong' | 'over' };
+  /** The fog on Tuesday, the tide race on Wednesday and the seats in the boat on Saturday, as each part of them happens. The words are in src/story/perils.ts. */
+  'peril:beat': {
+    id: 'fog' | 'adrift' | 'crew';
+    beat: 'start' | 'whistle' | 'call' | 'edge' | 'found' | 'home' | 'out' | 'turn' | 'oar' | 'wave' | 'slip' | 'bail' | 'light' | 'throw' | 'tow' | 'seat' | 'empty' | 'away';
+    /** Where a whistle is. */
+    position?: THREE.Vector3;
+  };
   /** 0..1, how near they are to having her, and a shout when she is seen. */
   'chase:alert': { level: number };
   'chase:shout': { position: THREE.Vector3 };
@@ -507,7 +517,7 @@ export interface Sport extends Module {
   /** True from taking it up until it ends. The core stops walking, jumping and following. */
   active: boolean;
   /** Starts at once, for someone who came straight from the title. `how` is a short way of playing it, on Pattern Day. */
-  begin?(how?: string): void;
+  begin?(how?: string): void | boolean;
   /** Race against this run from now on, or against her own best again. */
   chase?(run: string | null): void;
   /** What E would do here, or null. Asked every frame while not active. */
@@ -604,7 +614,7 @@ export interface Life extends Module {
   readonly ponies: Ponies;
   readonly people?: People;
   /** A rower in each of the two other boats of the currach race. Nobody is made until the first `set`. */
-  crews?: { set(i: 0 | 1, boat: Afloat): void; clear(): void };
+  crews?: { set(i: 0 | 1 | GuestId, boat: Afloat): void; clear(): void };
   /** A stick or a ball to throw for him, in her left hand until it is thrown. */
   readonly toy?: {
     /** Live. */
@@ -692,7 +702,7 @@ export interface People {
   /** Turns from everybody and runs flat out to a place. What it returns says whether they are there yet. */
   flee?(id: AnyId, to: THREE.Vector3): () => boolean;
   /** Sits them on the middle thwart of a boat, to go wherever it goes, down included. Null gives them back. */
-  aboard?(id: AnyId, boat: THREE.Object3D | null, at?: THREE.Vector3): void;
+  aboard?(id: AnyId, boat: THREE.Object3D | null, at?: THREE.Vector3, hold?: 'knee' | 'rail' | 'oar'): void;
   /** Hands one of them over, to be placed and posed by somebody else until `back`. Null if they have not come, or are busy. */
   borrow?(id: AnyId): Borrowed | null;
   /** Tadhg against Bosun, on foot. `done` when both are there. */

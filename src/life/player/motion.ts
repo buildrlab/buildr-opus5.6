@@ -1319,7 +1319,8 @@ export class KeeperMotion {
       const to = clamp(Math.asin(clamp(far / 0.44, -0.6, 0.8)), -0.45, 0.75);
       this.catchT -= dt;
       this.catchW = damp(this.catchW, this.catchT > 0 ? 1 : 0, 3.2, dt);
-      this.rowPitch = damp(this.rowPitch, lerp(to, 0.42, this.catchW), 16, dt);
+      const stoop = Q.bail ? 1 - smooth(0.25, 0.55, Q.scoop ?? 0) * (1 - smooth(0.75, 1, Q.scoop ?? 0)) : 0;
+      this.rowPitch = damp(this.rowPitch, Q.bail ? 0.15 + 0.6 * stoop : lerp(to, 0.42, this.catchW), Q.bail ? 9 : 16, dt);
       pitch = lerp(pitch, this.rowPitch * 0.62, N.row);
       roll = lerp(roll, -this.catchSide * 0.26 * this.catchW, N.row);
       hipYaw *= 1 - N.row;
@@ -1657,6 +1658,12 @@ export class KeeperMotion {
         v6.set(-g.x, g.y, -g.z);
         // Off the oar and on to the rail, on the side the pot is.
         if (S === this.catchSide) v6.lerp(v1.set(0.6 * S, 0.5, 0.3), smooth(0, 1, this.catchW));
+        if (this.boat.bail === S) {
+          // Down between her feet for it, and up over the side.
+          const t = this.boat.scoop ?? 0;
+          const up = smooth(0.28, 0.62, t) * (1 - smooth(0.78, 1, t));
+          v6.set(lerp(0.12, 0.74, up) * S, lerp(0.2, 0.74, up) + 0.12 * Math.sin(Math.PI * clamp((t - 0.3) / 0.4)), lerp(0.42, 0.22, up));
+        }
         H.lerp(v6.sub(v5), N.row);
       }
       if (N.cycle > 0.01 && this.bike) {

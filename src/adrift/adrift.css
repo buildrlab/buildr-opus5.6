@@ -1,0 +1,9 @@
+/* The tide race. The rest of it is the call-out's. */
+#ui .adrift .a-water { width: min(300px, 70vw); font: 500 17px/1.2 'Alegreya Sans', sans-serif; text-align: center; }
+#ui .adrift .a-water[hidden] { display: none; }
+.a-water i { display: block; height: 9px; margin-top: 6px; border-radius: 5px; background: rgb(7 20 25 / 0.6); overflow: hidden; }
+.a-water b { display: block; height: 100%; background: #6fc3d8; transform-origin: left; transition: background 0.3s; }
+.a-water.deep b { background: #f0603a; }
+/* What is said keeps off the boat: under it to listen to, and up in the sky while there is something to do. */
+#ui:has(.adrift.on) .low { bottom: calc(5vh + 6px); }
+#ui:has(.adrift.busy.on) .low { bottom: auto; top: 13vh; }

@@ -115,6 +115,8 @@ export class Islander<Id extends AnyId = PersonId> {
   /** What they are sitting in, that moves and takes them with it: x is across, y up and z ahead. */
   seat: THREE.Object3D | null = null;
   readonly thwart = new THREE.Vector3();
+  /** What their hands are doing there. */
+  hold: 'knee' | 'rail' | 'oar' = 'knee';
   /** The stretch of trail that is theirs. */
   from = 0;
   far = 0;
@@ -862,11 +864,12 @@ export class People implements Asked {
   }
 
   /** Sits them in something that moves, on a seat `at` in its own space, facing its bow. Null lets them out. */
-  aboard(id: AnyId, boat: THREE.Object3D | null, at?: THREE.Vector3): void {
+  aboard(id: AnyId, boat: THREE.Object3D | null, at?: THREE.Vector3, hold: 'knee' | 'rail' | 'oar' = 'knee'): void {
     const p = this.find(id);
     if (!p || p.lent) return;
     this.due(p);
     p.seat = boat;
+    p.hold = hold;
     p.fled = null;
     if (!boat) {
       p.body?.place(p.position, p.yaw);
@@ -1143,13 +1146,13 @@ export class People implements Asked {
 
   /** Two of them in boats of their own, against her. */
   readonly crews = {
-    set: (i: 0 | 1, boat: Afloat): void => {
-      const p = this.list.find((q) => q.id === (i ? 'colm' : 'sorcha'));
+    set: (i: 0 | 1 | GuestId, boat: Afloat): void => {
+      const p = this.find(i === 0 ? 'sorcha' : i === 1 ? 'colm' : i);
       if (!p) return;
       if (!p.body) this.make(p);
       p.body!.result = 0;
       if (p.boat) return void (p.boat = boat);
-      this.company.drop(p);
+      if (local(p)) this.company.drop(p);
       p.home = p.here;
       p.boat = boat;
       p.here = false;
@@ -1162,12 +1165,12 @@ export class People implements Asked {
       for (const o of p.ashore) o.visible = false;
     },
     clear: (): void => {
-      for (const p of this.list) {
+      for (const p of this.everybody) {
         if (!p.boat) continue;
         p.boat = null;
         for (const o of p.ashore) o.visible = true;
         p.here = p.home;
-        p.position.copy(p.place.at);
+        p.position.copy(p.now?.at ?? p.place.at);
         if (p.way) p.way.put(p.s, -1.6, p.position);
         p.position.y = this.world.heightAt(p.position.x, p.position.z);
         p.body!.folk.root.visible = false;
@@ -1187,7 +1190,7 @@ export class People implements Asked {
     const first = out.sort((a, b) => gone(b) - gone(a))[0];
     for (const p of out) p.body!.result = !won && p === first ? 1 : -1;
   }
-  private rowing(p: Islander, dt: number, st: GameState): void {
+  private rowing(p: Islander<AnyId>, dt: number, st: GameState): void {
     const b = p.body!;
     const boat = p.boat!;
     p.position.copy(boat.position);
@@ -1380,7 +1383,7 @@ export class People implements Asked {
     let busy = this.made > 0;
     this.made = Math.max(0, this.made - 1);
     for (const p of this.everybody) {
-      if (p.boat && local(p)) {
+      if (p.boat) {
         this.rowing(p, dt, st);
         continue;
       }

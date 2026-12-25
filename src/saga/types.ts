@@ -69,7 +69,7 @@ export type Step =
   | { do: 'tape'; goal: string; how: string; /** Stopped at the wrong place. */ wrong: StoryLine[]; right: StoryLine[]; clue: ClueId }
   /** Who, and then how she knows. */
   | { do: 'accuse'; to: AnyId; goal: string; opening: StoryLine[]; ask: string; suspects: Suspect[]; right: AnyId; named: StoryLine[]; claims: Claim[]; confess: StoryLine[] }
-  | { do: 'scene'; id: 'boat' | 'gale' | 'dawn' | 'bignight' | 'cell' | 'out' | 'taken' | 'slieveleague' | 'glengesh' | 'maghera' };
+  | { do: 'scene'; id: 'boat' | 'gale' | 'dawn' | 'bignight' | 'cell' | 'out' | 'taken' | 'slieveleague' | 'glengesh' | 'maghera' | 'fog' | 'adrift' | 'crew' };
 
 export interface Chapter {
   id: string;

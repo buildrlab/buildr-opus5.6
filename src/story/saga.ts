@@ -325,7 +325,7 @@ export const chapters: Chapter[] = [
         ),
       },
       { do: 'scene', id: 'adrift' },
-      { do: 'gather', at: 'landing', who: { manus: 'stand' }, hour: 0.77, storm: 0.1 },
+      { do: 'gather', at: 'landing', who: { manus: 'stand' }, hour: 0.845, storm: 0.1 },
       {
         do: 'talk', to: 'manus', goal: 'Manus is still at the slip, brushing his coat. Go over to him',
         lines: [

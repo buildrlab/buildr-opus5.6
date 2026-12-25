@@ -16,9 +16,10 @@ import { create as createFishing } from './fish';
 import { CameraRig } from './core/camera';
 import { PREMISE } from './saga/houses';
 import { Saga } from './saga';
+import { TideRace } from './adrift';
 import { Chase } from './chase';
 import { clues } from './story/case';
-import { chapters, forms, formsEnd, formsTitle, leaving, staying } from './story/saga';
+import { adrift as adriftWords, chapters, forms, formsEnd, formsTitle, leaving, staying } from './story/saga';
 import { ColliderIndex } from './core/colliders';
 import { EventBus } from './core/events';
 import { Input } from './core/input';
@@ -220,6 +221,15 @@ async function start(): Promise<void> {
       ...parts, ...berth, player: game.player, weather: game.weather, say: (lines) => ui.say(lines), veil: (k) => (post.fade = k),
       spare: () => new Currach(ctx, world, colliders, state, berth.pier, true),
     }));
+  }
+
+  const adrift = game.berth && new TideRace(ctx, {
+    ...parts, ...game.berth, life, player: game.player, weather: game.weather, say: (lines) => ui.say(lines), veil: (k) => (post.fade = k), jolt: (k) => (rig.shake = Math.max(rig.shake, k)),
+    spare: () => new Currach(ctx, world, colliders, state, game.berth!.pier, true),
+  }, adriftWords);
+  if (adrift) {
+    game.ordeal = adrift;
+    scene.add(adrift.object);
   }
 
   const porch = game.porch;

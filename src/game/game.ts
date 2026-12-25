@@ -290,7 +290,7 @@ export class Game {
   /** Jumping in a rising wind, or flying through one, is enough to be carried up. */
   private updateRisers(dt: number): void {
     this.risers.awake = this.state.lit >= 3;
-    this.risers.hidden = this.state.grave || (this.state.lit >= 4 && this.state.cinematic);
+    this.risers.hidden = this.state.grave || !!this.ordeal?.active || (this.state.lit >= 4 && this.state.cinematic);
     this.risers.flying = this.state.player.mode === 'glide' || !!this.player.lofting;
     this.risers.update(dt);
     const p = this.state.player;
@@ -524,6 +524,7 @@ export class Game {
     boat.update(dt);
     pots.update(state);
     if (!boat.manned) return;
+    if (this.ordeal?.active) return;
     if (afloat.speed > 1) this.sea.out += dt;
     this.updateCave();
     if ((this.sea.look -= dt) < 0) {
@@ -552,6 +553,7 @@ export class Game {
       this.nextFor = 60;
       this.lastGame = null;
     }
+    if (this.ordeal?.active) return ui.goal(this.ordeal.goal, this.ordeal.turn);
     if (sport?.active || player.play || this.busy || state.cinematic || state.inside) return ui.goal(null);
     const at = this.task?.at();
     if (this.task && at) {
@@ -1013,6 +1015,8 @@ export class Game {
   readonly pastimes: Pastime[] = [];
   /** The one they are playing at, if any. */
   private sport: Sport | null = null;
+  /** Something the story makes a game of, that is nowhere on the island to be found. It takes the controls while it is active. */
+  ordeal: (Sport & { readonly goal: string | null; readonly turn: number }) | null = null;
 
   /** Football, the race and the rest join once they are built. */
   addPastime(pastime: Pastime): void {
@@ -1026,7 +1030,7 @@ export class Game {
   }
 
   private updatePastimes(dt: number): void {
-    const taken = this.pastimes.find((p) => p.sport.active)?.sport ?? null;
+    const taken = this.ordeal?.active ? this.ordeal : (this.pastimes.find((p) => p.sport.active)?.sport ?? null);
     if (taken && taken !== this.sport) {
       this.sport = taken;
       this.ui.clearPlace();
@@ -1049,6 +1053,7 @@ export class Game {
       this.input.clear();
     }
     taken?.play(dt, this.input);
+    this.ordeal?.update(dt, this.state);
     for (const p of this.pastimes) if (this.abroad === !!p.abroad) p.sport.update(dt, this.state);
     if (this.abroad) this.offing?.update(dt, this.ctx.camera.position, 1 - clamp((this.weather.day - 0.74) / 0.08));
   }

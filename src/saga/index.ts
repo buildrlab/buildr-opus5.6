@@ -12,6 +12,7 @@ import type { Game } from '../game/game';
 import { guests, people, type AnyId, type PersonId } from '../story/people';
 import type { Ui } from '../ui/ui';
 import { creepie } from '../life/people/things';
+import { crew, type Seat } from '../story/perils';
 import { answers } from './answers';
 import { belief, casebook, closed, notebook, recorder, slip } from './casework';
 import { CASE_OPENING, homes, HOUSES, OPENING, row, wonOn } from './houses';
@@ -29,19 +30,23 @@ const GOOD = 60;
 const HER = 'You';
 /** The two evenings before it, out of the days they belong to: enough to know everybody that matters when the case is played by itself. */
 function caseAlone(week: readonly Chapter[]): Chapter[] {
-  const part = (id: string, at: string, title: string, irish: string): Chapter[] => {
+  const part = (id: string, opens: (s: Step) => boolean, title: string, irish: string): Chapter[] => {
     const day = week.find((c) => c.id === id);
-    const from = day?.steps.findIndex((s) => s.do === 'gather' && s.at === at) ?? -1;
+    const from = day?.steps.findIndex(opens) ?? -1;
     if (!day || from < 0) return [];
-    let to = from + 1;
+    let to = from + (day.steps[from].do === 'scene' ? 2 : 1);
     while (to < day.steps.length && (day.steps[to].do === 'talk' || day.steps[to].do === 'read')) to++;
     const steps = day.steps.slice(from, to);
     const who = steps.flatMap((s) => (s.do === 'talk' ? [s.to] : []))[0];
     // Only what is said to her by the one she has come to meet.
     return [{ ...day, id: `before-${id}`, title, irish, who, hour: 0.7, storm: 0, leaves: undefined, steps: steps.filter((s) => s.do !== 'talk' || s.to === who) }];
   };
-  return [...part('flock', 'pen', 'The Dealer', 'An ceannaí'), ...part('boat', 'landing', 'The Good Coat', 'An cóta maith'), ...week.filter((c) => c.id === 'field' || c.id === 'run')];
+  return [...part('flock', (s) => s.do === 'gather' && s.at === 'pen', 'The Dealer', 'An ceannaí'), ...part('boat', (s) => s.do === 'scene' && s.id === 'adrift', 'The Good Coat', 'An cóta maith'), ...week.filter((c) => c.id === 'field' || c.id === 'run')];
 }
+/** Where each of the four sits in the boat on Saturday. Three will be sitting between them on the way home, and the one nearest her is not taken. */
+const SEATS: Record<Seat['who'], THREE.Vector3> = {
+  sorcha: new THREE.Vector3(0, 0.258, 1.95), grainne: new THREE.Vector3(0.21, 0.258, -1.95), sergeant: new THREE.Vector3(-0.21, 0.258, -1.95), manus: new THREE.Vector3(0, 0.258, 1.22),
+};
 const EVERYBODY: readonly PersonId[] = ['nora', 'packie', 'sorcha', 'tadhg', 'grainne', 'colm', 'ingrid', 'delia'];
 /** From this far she is offered a way past the walk. */
 const FAR = 70;
@@ -260,11 +265,9 @@ export class Saga {
     this.skip.classList.toggle('on', on);
   }
 
-  private *skipTo(at: THREE.Vector3): Scene {
-    const { game, world, colliders, state } = this.deps;
-    const { stage } = game;
-    stage.cinematic(true);
-    yield* stage.fade(1, 0.5);
+  /** Sets her down a few steps from somewhere, facing it, wherever there is room to stand. */
+  private nearby(at: THREE.Vector3): void {
+    const { world, colliders, state } = this.deps;
     let best = at;
     let least = Infinity;
     // Under a hill, so not to be set down on: at the mouth of it instead, to walk in.
@@ -278,7 +281,14 @@ export class Saga {
       const worth = Math.abs(p.y - at.y) + (colliders.blocks(p.x, p.y + 0.9, p.z, 0.5) ? 40 : 0) + (p.y < state.tide + 0.4 ? 60 : 0) + i * 0.01;
       if (worth < least) [least, best] = [worth, p];
     }
-    stage.place(best, Math.atan2(at.x - best.x, at.z - best.z));
+    this.deps.game.stage.place(best, Math.atan2(at.x - best.x, at.z - best.z));
+  }
+
+  private *skipTo(at: THREE.Vector3): Scene {
+    const { stage } = this.deps.game;
+    stage.cinematic(true);
+    yield* stage.fade(1, 0.5);
+    this.nearby(at);
     stage.camera.release(0);
     stage.camera.behindPlayer();
     stage.cinematic(false);
@@ -958,8 +968,11 @@ export class Saga {
   private readonly glow = new THREE.Vector3();
   /** Where a soft light on whoever is speaking belongs, while two people talk. */
   get fill(): THREE.Vector3 | null {
-    return this.facing ? this.glow : null;
+    return this.facing ? this.glow : this.lamplit ? this.lit : null;
   }
+  /** The same, where the picture is not of two people talking. */
+  private readonly lit = new THREE.Vector3();
+  private lamplit = false;
 
   /** Over the shoulder of whoever listens, always from the same side of the two. */
   private shot = (t: number, position: THREE.Vector3, target: THREE.Vector3): number => {
@@ -1024,8 +1037,14 @@ export class Saga {
       if (e.id === id) score = e.score;
     };
     const off = [this.ctx.events.on('sport:done', heard), this.ctx.events.on('sport:result', heard)];
+    const lifeboat = id === 'callout' && !this.alone;
+    if (lifeboat) {
+      this.man(true);
+      off.push(this.pulledIn());
+    }
     for (let tries = 0; score === null && tries < 3; tries++) {
-      yield* this.reach(step.goal, () => pastime.position, Math.max(5, Math.min(pastime.radius, 14)), step.goal);
+      // Straight out of a scene that has gone dark, there is nothing to walk to.
+      if (tries || game.stage.dark < 1) yield* this.reach(step.goal, () => pastime.position, Math.max(5, Math.min(pastime.radius, 14)), step.goal);
       // A storm belongs to the call-out alone.
       if (day.storm && id !== 'callout') game.weather.stormOverride = 0;
       yield* game.takeUp(id, how);
@@ -1045,6 +1064,7 @@ export class Saga {
       if (score === null && tries > 0) score = 0;
     }
     off.forEach((f) => f());
+    if (lifeboat) this.man(false);
     yield () => game.free;
     // A fish on the rocks is a supper, whatever it weighs.
     const went = (score ?? 0) >= (id === 'fish' ? 1 : GOOD);
@@ -1811,10 +1831,210 @@ export class Saga {
       weather.day = 0.79;
       stage.cinematic(false);
     }
+    if (id === 'adrift') yield* this.ordeal(0.845);
+    if (id === 'crew') yield* this.crew();
     if (id === 'cell' || id === 'out') yield* this.cell(id === 'out');
     if (id === 'dawn') yield* game.tombDawn();
     if (id === 'bignight') yield* this.bigNight();
     if (id === 'slieveleague' || id === 'glengesh' || id === 'maghera') yield* this.setDown(id);
+  }
+
+  /** Whether anybody is in that seat, after the week they have had. */
+  private sits(s: Seat): boolean {
+    return !!s.taken && !(s.unless && this.kept.marks.includes(s.unless));
+  }
+  /** Everybody who is coming is in the boat, or all of them out of it again. More hands take her along faster. */
+  private man(on: boolean): void {
+    const { game, life } = this.deps;
+    const boat = game.berth?.boat;
+    if (!boat) return;
+    let hands = 0;
+    for (const s of crew.seats) {
+      if (!this.sits(s)) continue;
+      hands++;
+      life.people?.aboard?.(s.who, on ? boat.hull : null, SEATS[s.who], s.who === 'sorcha' ? 'rail' : 'knee');
+    }
+    boat.vigour = on ? 1 + 0.05 * hands : 1;
+  }
+
+  /** Saturday, at the slip: who gets into the boat with her, and whose places are empty. */
+  private *crew(): Scene {
+    const { game, life, state, world, colliders } = this.deps;
+    const { stage, berth } = game;
+    const { events } = this.ctx;
+    if (!berth || !life.people?.aboard) return;
+    const { boat, pier } = berth;
+    const { hull } = boat;
+    stage.cinematic(true);
+    yield* stage.fade(1, 0.7);
+    boat.moor();
+    const [s, c] = [Math.sin(pier.yaw), Math.cos(pier.yaw)];
+    // Which side of the pier she lies on, and along it from there.
+    const by = boat.step.position;
+    const across = Math.sign((boat.mooring.position.x - by.x) * c - (boat.mooring.position.z - by.z) * s) || 1;
+    const on = (back: number, off: number) => {
+      const out = new THREE.Vector3(by.x - s * back - c * across * off, 0, by.z - c * back + s * across * off);
+      out.y = world.heightAt(out.x, out.z);
+      return out;
+    };
+    const down = pier.yaw + (across * Math.PI) / 2;
+    const waiting = crew.seats.filter((q) => q.who !== 'sorcha' && q.who !== 'manus' && (this.sits(q) || q.who === 'grainne'));
+    // On the stones, clear of whatever is stacked there and of one another, nearest the boat first.
+    const free: THREE.Vector3[] = [];
+    for (let i = 0; i < 60 && free.length < 5; i++) {
+      const p = on(-1.5 + (i % 15) * 0.9, 0.3 + Math.floor(i / 15) * 0.75);
+      const above = colliders.roofAt(p.x, p.z);
+      if (above > p.y + 0.12 || p.y < state.tide + 0.4 || colliders.blocks(p.x, p.y + 0.9, p.z, 0.35) || free.some((f) => f.distanceTo(p) < 0.85)) continue;
+      free.push(p);
+    }
+    while (free.length < 5) free.push(on(3 + free.length, 1));
+    const ids: AnyId[] = ['nora', 'tadhg', ...waiting.map((q) => q.who as AnyId)];
+    this.bring(ids.map((id, i) => ({ id, at: free[i], yaw: down, pose: 'stand' as const })));
+    stage.place(free[4], down);
+    life.people.aboard('sorcha', hull, SEATS.sorcha, 'rail');
+    /** A place in the boat, as she goes up and down. */
+    const at = (p: THREE.Vector3, up: number, out: THREE.Vector3) => hull.localToWorld(out.set(p.x, p.y + up, p.z));
+    const face = new THREE.Vector3();
+    /** On one seat, from the far side of her: over it to whoever is standing on the pier. */
+    const upon = (seat: THREE.Vector3, up: number, far: number) =>
+      stage.camera.play((t, position, target) => {
+        at(seat, up, face);
+        const near = far - Math.min(t, 8) * 0.05;
+        // From the edge of the pier, with the sea behind them that they are going out in.
+        position.set(face.x + (s * 0.78 - c * across * 0.62) * near, 0, face.z + (c * 0.78 + s * across * 0.62) * near);
+        position.y = Math.max(face.y + 0.42 * near * 0.5, state.tide + 1.25);
+        target.copy(face);
+        this.lit.copy(position).lerp(face, 0.35).y += 0.4;
+        return innerWidth < innerHeight ? 52 : 38;
+      });
+    // The first of these with nothing standing between it and her: there are posts and creels on a pier.
+    const { position: m } = boat.mooring;
+    const clear = ([along, off]: number[]) => {
+      for (let k = 0; k < 1; k += 0.04) {
+        const [a, o] = [along * (1 - k), off * (1 - k)];
+        const y = by.y + 1.75 + (state.tide + 0.75 - by.y - 1.75) * k;
+        if (colliders.blocks(m.x + s * a - c * across * o, y, m.z + c * a + s * across * o, 0.3)) return false;
+      }
+      return true;
+    };
+    const [along, off] = [[3.4, 3.9], [4.4, 3.2], [2.2, 4.2], [5.2, 2.4], [-3.4, 3.9], [-4.4, 3.2], [5.6, 1]].find(clear) ?? [5.6, 0.4];
+    const wide = () =>
+      stage.camera.play((t, position, target) => {
+        // Down off the stones at the boat, and all that sea on the other side of her.
+        const near = 1 - Math.min(t, 10) * 0.012;
+        position.set(m.x + (s * along - c * across * off) * near, by.y + 1.75, m.z + (c * along + s * across * off) * near);
+        target.set(m.x + s * 0.2, state.tide + 0.75, m.z + c * 0.2);
+        this.lit.set(m.x + s * 1.6 - c * across * 1.6, state.tide + 2.2, m.z + c * 1.6 + s * across * 1.6);
+        return innerWidth < innerHeight ? 60 : 46;
+      });
+    this.lamplit = true;
+    wide();
+    yield 0.5;
+    events.emit('peril:beat', { id: 'crew', beat: 'start' });
+    yield* stage.fade(0, 1);
+    yield* this.speak('sorcha', crew.start);
+    for (const seat of crew.seats) {
+      const { who } = seat;
+      const taken = this.sits(seat);
+      if (taken) {
+        if (who !== 'sorcha') {
+          yield* stage.fade(1, 0.2);
+          life.people.aboard(who, hull, SEATS[who]);
+        }
+        upon(SEATS[who], 0.78, 2.5);
+        events.emit('peril:beat', { id: 'crew', beat: 'seat' });
+        if (stage.dark) yield* stage.fade(0, 0.25);
+        yield* this.speak(who, seat.taken!);
+        continue;
+      }
+      if (who === 'grainne') {
+        // She has come down to say why.
+        const body = this.body('grainne');
+        if (body)
+          stage.camera.play((t, position, target) => {
+            const { x, y, z } = body.position;
+            const a = body.yaw + 0.35;
+            const far = 1.9 - Math.min(t, 8) * 0.04;
+            position.set(x + Math.sin(a) * far, y + 1.45, z + Math.cos(a) * far);
+            target.set(x, y + 1.32, z);
+            this.lit.copy(position).lerp(target, 0.4).y += 0.5;
+            return innerWidth < innerHeight ? 48 : 36;
+          });
+      } else upon(SEATS[who], 0.12, 2.1);
+      events.emit('peril:beat', { id: 'crew', beat: 'empty' });
+      yield 0.7;
+      yield* this.speak(who === 'manus' ? 'sorcha' : who, seat.empty!);
+      if (who === 'manus') yield 1.1;
+    }
+    const nora = this.body('nora');
+    if (nora)
+      stage.camera.play((t, position, target) => {
+        const { x, y, z } = nora.position;
+        const a = down + 0.2;
+        const far = 3.1 - Math.min(t, 10) * 0.05;
+        position.set(x + Math.sin(a) * far - s * 0.5, y + 1.5, z + Math.cos(a) * far - c * 0.5);
+        target.set(x - s * 0.5, y + 1.22, z - c * 0.5);
+        this.lit.copy(position).lerp(target, 0.5).y += 0.6;
+        return innerWidth < innerHeight ? 56 : 42;
+      });
+    yield* this.speak('nora', crew.ashore);
+    wide();
+    events.emit('peril:beat', { id: 'crew', beat: 'away' });
+    const empty = crew.seats.filter((q) => !this.sits(q)).length;
+    yield* this.speak('sorcha', empty > 1 ? crew.away.short : crew.away.full);
+    yield* stage.fade(1, 0.6);
+    this.lamplit = false;
+    // Straight out from here.
+    const bell = game.pastimes.find((p) => p.id === 'callout');
+    if (bell) stage.place(bell.position, pier.yaw);
+    stage.camera.release(0);
+    stage.camera.behindPlayer();
+    stage.cinematic(false);
+  }
+
+  /** What is said on the way, over the rescue itself: about the empty place, and coming in. */
+  private pulledIn(): () => void {
+    const { game, ui } = this.deps;
+    const { events } = this.ctx;
+    let left = 3;
+    const over = (lines: StoryLine[], after: number) =>
+      game.director.run((function* (): Scene {
+        yield after;
+        ui.say(lines);
+      })());
+    const one = (who: string | null) => {
+      if (who === 'packie') over(crew.aboard.packie, 2.2);
+      if (--left === 0) over(crew.home, who === 'packie' ? 10 : 4.5);
+    };
+    const off = [events.on('callout:saved', ({ who }) => one(who)), events.on('callout:gone', () => one(null))];
+    return () => off.forEach((f) => f());
+  }
+
+  /** What the core hands over to something with its own controls, and what time it is when she has them back. */
+  private *ordeal(hour: number): Scene {
+    const { game } = this.deps;
+    const { stage, ordeal } = game;
+    stage.cinematic(true);
+    if (stage.dark < 1) yield* stage.fade(1, 0.8);
+    if (ordeal?.begin?.() === false || !ordeal?.active) return yield* stage.fade(0, 0.8);
+    // Hers to hold from here, not the picture's.
+    stage.cinematic(false);
+    game.task = null;
+    yield () => !ordeal.active;
+    stage.cinematic(true);
+    game.weather.day = hour;
+    game.weather.stormOverride = 0.1;
+    // Whoever is to be there next is there when she can see again.
+    const next = this.chapters[this.kept.day]?.steps[this.kept.step + 1];
+    if (next?.do === 'gather') this.gather(next, true);
+    const by = next?.do === 'gather' ? game.spot(next.at) : null;
+    if (by) this.nearby(by);
+    else this.wake();
+    yield 0.4;
+    stage.camera.release(0);
+    stage.camera.behindPlayer();
+    stage.cinematic(false);
+    yield* stage.fade(0, 1.4);
   }
 
   /** Sets her down at the cliffs, at the head of the glen or on the strand. */

@@ -569,8 +569,8 @@
         await day();
         k.game.stage.place(field(6, 12), 0); // far enough off to be out of the picture, and near enough that he is drawn
         step(1, false);
-        const at = field(-2.6, 2.6, 0.75);
-        const to = field(-0.1, 0.35, 0.3);
+        const at = field(2.7, -2.5, 0.75);
+        const to = field(0.05, 0.1, 0.25);
         return (t, position, target) => { position.lerpVectors(at, to, 0.04 + t * 0.05); target.copy(to); return 36; };
       } },
     cled: { seed: 'heron-3', lit: 0, seconds: 3, bot: false, week: [4, 4],

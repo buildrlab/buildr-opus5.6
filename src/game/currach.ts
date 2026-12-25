@@ -15,8 +15,8 @@ const CANVAS = 0x4d4a42;
 const BLADE = 0xc9a878;
 const ROPE = 0xb59a66;
 
-const LENGTH = 5.8;
-const STERN = -2.6;
+export const LENGTH = 5.8;
+export const STERN = -2.6;
 /** Where the oars turn: across, up, along. */
 const PIN = new THREE.Vector3(0.6, 0.47, -0.02);
 /** From the pin to the grips, and to the tip of the blade. */
@@ -30,7 +30,7 @@ const HARD = 7.4;
 const DRAUGHT = 0.32;
 
 /** The hull `t` of the way from stern to bow: half its width, the rail's height and the keel's. */
-function section(t: number): { wide: number; rail: number; keel: number } {
+export function section(t: number): { wide: number; rail: number; keel: number } {
   const fore = clamp((t - 0.5) / 0.5);
   const aft = clamp((0.5 - t) / 0.5);
   return {
@@ -191,6 +191,8 @@ export class Currach {
   readonly afloat: Afloat;
   /** She is in it. */
   manned = false;
+  /** The oars lie along her sides, though she is in it. */
+  shipped = false;
   /** How well it is being pulled: 1 is as usual. */
   vigour = 1;
   /** How quick the stroke is: 1 is as usual. */
@@ -199,7 +201,8 @@ export class Currach {
   readonly mooring: Spot;
   readonly step: Spot;
 
-  private hull = new THREE.Group();
+  /** The boat itself, without her wake: what goes up and down with the sea. */
+  readonly hull = new THREE.Group();
   private oars: THREE.Mesh[] = [];
   private oarAt = { sweep: 0.2, dip: -0.12 };
   private roll = 0;
@@ -384,7 +387,7 @@ export class Currach {
         sweep = -0.58 + 1.2 * smoothstep(0, 1, k);
         dip = -0.03 - 0.09 * Math.sin(k * Math.PI);
       }
-    } else if (!this.manned) sweep = -1.25; // shipped along her sides
+    } else if (!this.manned || this.shipped) sweep = -1.25; // shipped along her sides
     oarAt.sweep = damp(oarAt.sweep, sweep, ease, dt);
     oarAt.dip = damp(oarAt.dip, dip, ease, dt);
     this.oars.forEach((mesh, i) => {

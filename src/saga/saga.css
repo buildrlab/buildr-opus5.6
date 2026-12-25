@@ -1,5 +1,7 @@
 /* What the week is for: eight houses, and a light in each that has a reason to stay. */
 .houses { display: flex; justify-content: center; gap: 0.32em; }
+/* A game has the top of the screen to itself. */
+.sport .houses { visibility: hidden; }
 .houses i { width: 1.15em; }
 .houses svg { display: block; width: 100%; overflow: visible; }
 .houses .wall { fill: rgb(7 20 25 / 0.72); stroke: rgb(235 230 214 / 0.8); stroke-width: 1.3; stroke-linejoin: round; }

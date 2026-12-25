@@ -275,6 +275,25 @@ export function afloat(p: Islander<AnyId>, dt: number, now: number): void {
   W.R.palm.set(0.85 * hat, -1 + hat, -0.35 - 0.2 * hat);
   W.R.pole.set(1, -0.3, -0.2);
   W.R.spread(0.7 - 0.45 * hat);
+  if (p.hold !== 'knee') {
+    // Holding on, low down in the middle of her: by the rail on both sides, or by one side and an oar over the stern.
+    const heave = Math.sin(now * 2.3) * 0.02;
+    W.spine.set(0.24 + heave, 0, 0);
+    W.footL.set(0.17, 0.12, 0.34);
+    W.footR.set(-0.17, 0.12, 0.34);
+    for (const S of [1, -1] as const) {
+      const h = W.hand(S);
+      const oar = S > 0 && p.hold === 'oar';
+      h.at.set(oar ? 0.2 : 0.5 * S, (oar ? 0.36 : 0.2) * k, oar ? 0.36 : 0.08).multiplyScalar(oar ? 1 : k);
+      h.fingers.set(oar ? -0.9 : 0.25 * S, oar ? 0 : -0.25, oar ? 0.2 : 0.9);
+      h.palm.set(0, -1, -0.1);
+      h.pole.set(0.9, -0.5, -0.5);
+      h.spread(0.1);
+    }
+    b.frown = 0.7;
+    b.brow = 0.45;
+    if (!p.talking) b.look = p.eyes.set(0, 0.75, 1.75).add(p.thwart).applyMatrix4(boat.matrixWorld);
+  }
   W.nod = -0.08 * down;
   b.quick = 5;
   b.glad = 0;

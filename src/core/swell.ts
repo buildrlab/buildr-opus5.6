@@ -23,6 +23,8 @@ export const LEAN = 0.17;
 export const DEEP = [2.6, 7.5] as const;
 /** Storm at which they begin, and at which they are full grown. */
 export const RISE = [0.4, 0.78] as const;
+/** How much taller than a gale's the long waves are, set by a scene: 1 except in the tide race. */
+export const race = { high: 1 };
 /** Sheltered water, set by the world: the mouth of the sea cave. No storm swell within `near`, all of it beyond `far`. */
 export const lee = { x: 1e6, z: 1e6, near: 45, far: 115 };
 
@@ -54,7 +56,7 @@ export function swellAt(x: number, z: number, depth: number, state: GameState, o
     len *= 0.64;
     ang = -ang + (ang > 0 ? -0.35 : 0.55);
   }
-  const roll = gale * smoothstep(DEEP[0], DEEP[1], depth);
+  const roll = gale * smoothstep(DEEP[0], DEEP[1], depth) * race.high;
   if (roll > 0) {
     for (const r of ROLLERS) {
       const k = 6.2832 / r.length;
