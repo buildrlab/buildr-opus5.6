@@ -204,9 +204,12 @@ const NAMES: readonly [Device, string][] = [['touch', 'Phone'], ['keyboard', 'Ke
 const rows = (g: Guide, d: Device) =>
   `<dl>${g.rows.map(([press, does]) => `<div><dt>${typeof press === 'string' ? press : press[d]}</dt><dd>${does}</dd></div>`).join('')}</dl>`;
 
+/** With its ring switch off, an iPhone plays a web page in silence, and says nothing about it. */
+export const ringSwitch = (): boolean => /iPhone/.test(navigator.userAgent);
+
 /** One thing's instructions. */
 export const guideHtml = (g: Guide, d: Device): string =>
-  `<p class="how-goal">${g.goal}</p>${rows(g, d)}${g.tip ? `<p class="how-tip">${g.tip}</p>` : ''}`;
+  `<p class="how-goal">${g.goal}</p>${rows(g, d)}${g.tip ? `<p class="how-tip">${g.tip}</p>` : ''}${ringSwitch() ? '<p class="how-tip">No sound? Turn on the ring switch at the side of your iPhone.</p>' : ''}`;
 
 export const switchHtml = (d: Device): string =>
   `<div class="how-hands" role="group" aria-label="Show the controls for">${NAMES.map(([id, name]) => `<button class="small${id === d ? ' now' : ''}" data-hands="${id}" aria-pressed="${id === d}">${name}</button>`).join('')}</div>`;

@@ -8,7 +8,7 @@ import { KINDS, PAGES, type Album } from '../game/album';
 import { FILMS, SKIES, type Film, type Sky } from '../game/studio';
 import type { Settings } from '../game/save';
 import { icons } from './icons';
-import { GUIDES, guideHtml, switchHtml } from './howto';
+import { GUIDES, guideHtml, switchHtml, ringSwitch } from './howto';
 
 /** Photographs taken in the game, one for each thing the title can go straight to. */
 const PICTURES = import.meta.glob<string>('./doors/*.webp', { eager: true, import: 'default' });
@@ -561,7 +561,7 @@ export class Ui {
           <button type="submit" class="small" data-a="go" hidden>Sail there</button>
           <button type="button" class="small" data-a="new">Draw another</button>
         </form>
-        <p class="note">No two charts agree. Share yours and a friend lands on the same island. Best with sound.</p>
+        <p class="note">No two charts agree. Share yours and a friend lands on the same island. Best with sound${ringSwitch() ? ', so turn on the ring switch at the side of your iPhone' : ''}.</p>
       </div>`);
     const seed = box.querySelector<HTMLInputElement>('#seed')!;
     const go = box.querySelector<HTMLButtonElement>('[data-a=go]')!;
