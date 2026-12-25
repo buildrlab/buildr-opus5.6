@@ -55,7 +55,7 @@ export type Step =
   | { do: 'talk'; to: AnyId; goal: string; lines: StoryLine[] | If; replies?: Reply[]; last?: StoryLine[]; /** Goes in the notebook. */ clue?: ClueId; /** It begins by itself, straight out of the scene before. */ now?: true; near?: number }
   | { do: 'go'; to: SagaPlace; goal: string; /** What she says there. */ lines?: StoryLine[]; /** The label on E, if she has to press it. */ act?: string; /** What she says on the way there, spread along the walk. */ way?: StoryLine[][]; /** Over ground she has only just crossed: the picture dips, and she has this many metres left to walk. */ near?: number }
   /** One of the games. It counts however it goes, and the words after it know how it went (0..100, `good` from 60). */
-  | { do: 'play'; id: string; goal: string; how?: string; good: StoryLine[]; poor: StoryLine[]; from?: PersonId }
+  | { do: 'play'; id: string; goal: string; near?: number; how?: string; good: StoryLine[]; poor: StoryLine[]; from?: PersonId }
   /** Puts people round a place, out of sight. They stay there till the next `gather` or the end of the day. */
   | { do: 'gather'; at: SagaPlace; who: Partial<Record<AnyId, 'stand' | 'sit' | 'sleep' | 'away' | 'lie'>>; leave?: Chapter['leaves']; /** The hour and the storm the sky has moved on to, a while after this. A day with an hour here goes only by these. */ hour?: number; storm?: number }
   | { do: 'read'; title: string; irish?: string; body: string }

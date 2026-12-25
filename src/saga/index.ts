@@ -1219,6 +1219,7 @@ export class Saga {
     }
     for (let tries = 0; score === null && tries < 3; tries++) {
       // Straight out of a scene that has gone dark, there is nothing to walk to.
+      if (step.near && !tries) yield* this.shorten(pastime.position, step.near);
       if (tries || game.stage.dark < 1) yield* this.reach(step.goal, () => pastime.position, Math.max(5, Math.min(pastime.radius, 14)), step.goal);
       // A storm belongs to the call-out alone.
       if (day.storm && id !== 'callout') game.weather.stormOverride = 0;

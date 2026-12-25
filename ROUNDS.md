@@ -425,4 +425,7 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 419 | Beside the boat, "Take the currach out" came up in place of the job she was there for. | The next job always comes first. |
 | 420 | On the smallest phones, held sideways, a page from the notebook covered the sign that says whether you've been seen. | Each has its own place. |
 | 421 | On Tuesday she walked 600 m to Delia, to be sent 600 m back to Delia's own loom. | Delia waits at her red door, beside it. |
-| 422 | In Saturday's gale the light led her to the side of the pier, a metre below the paving. | It leads round to where the pier can be walked on to. |
+| 422 | The light led her to the side of the pier, a metre below the paving, and left her there. | It leads round to the landward end and up on to it, from any side. |
+| 423 | Several walks in the week went back over 600 m to a kilometre she had just crossed. | The picture dips, and she has a hundred metres or so left to go. |
+| 424 | On some islands the first job, fishing for the supper, was 900 m away. | She starts 170 m from it. |
+| 425 | The Púca said it put her down near the old tomb, and it was up to 800 m from there. | It is near the old tomb. |

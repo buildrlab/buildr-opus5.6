@@ -159,7 +159,7 @@ export const chapters: Chapter[] = [
         body: 'The Council wishes to know the intentions of each household on the island of Inishfan.\n\nA new house on the mainland is offered to any household that would leave. It has a bath.\n\nThe boat, the nurse and the teacher can be kept on for a whole island. They cannot be kept on for part of one.\n\nTick one box only.\n\n[  ]  We would go.\n[  ]  We would stay.\n\nReason, if any: ..............................',
       },
       {
-        do: 'play', id: 'fish', goal: 'Catch something for the supper', how: 'Nóra has potatoes. She is hoping for a fish.', from: 'nora',
+        do: 'play', id: 'fish', goal: 'Catch something for the supper', near: 170, how: 'Nóra has potatoes. She is hoping for a fish.', from: 'nora',
         good: say("That's a supper. You've done that before.", "You haven't? Don't tell anybody."),
         poor: say("Never mind. There's always an egg.", "The hens don't care how you got on."),
       },
