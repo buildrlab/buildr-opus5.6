@@ -323,6 +323,7 @@ export const run: Chapter = {
         you('It is not going to the pier.'),
         line('No. It goes in to the strand. Who lands on a strand, when there is a good pier?', 'Ingrid'),
         you('Somebody who does not want to be asked.'),
+        line('If I can think of the mark of a boat, he can think of it also. And the boat comes for you when it is bright. Go.', 'Ingrid'),
       ],
     },
     {

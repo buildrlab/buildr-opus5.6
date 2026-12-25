@@ -18,7 +18,7 @@ import type { Mood, StoryLine } from '../core/types';
 import type { Chapter, If, Reply } from '../saga/types';
 import { field, run } from './case';
 
-export { adrift, crew, fog, roof } from './perils';
+export { adrift, crew, fog, roof, strand } from './perils';
 
 const line = (text: string, who?: string): StoryLine => ({ text, hold: Math.round((1.7 + text.length * 0.052) * 10) / 10, ...(who ? { who } : {}) });
 /** What is on their face from here on, until they think of something else. */

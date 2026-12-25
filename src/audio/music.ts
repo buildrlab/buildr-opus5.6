@@ -1200,7 +1200,7 @@ export class Music {
     this.perilAt = now;
     // Before his whistle, and once they are in under the hill. While the seats fill, there is a gale to talk over.
     if (id === 'crew') this.lulled = { by: 0.4, from: now };
-    else if (beat === 'light') this.lulled = { by: 0.62, from: now };
+    else if (id === 'adrift' && beat === 'light') this.lulled = { by: 0.62, from: now };
     else if (beat === 'tow') this.lulled = { by: 0.6, from: now + 7 };
     else if (beat === 'throw' || beat === 'out' || beat === 'start') this.lulled = undefined;
     if (id === 'adrift') {
@@ -1233,13 +1233,19 @@ export class Music {
       // Nobody plays while she is listening. At the end two notes of his, on one fiddle: she hears the other two in the boat on Wednesday.
       if (beat === 'start') { this.fade(1.5); this.rest = now + 400; this.cue([['cello', 38, 1, 0.24, 6]]); }
       if (beat === 'away') this.perilAt = now + 300;
-      if (beat === 'out') { this.perilAt = undefined; this.becalmed(16); this.cue([['fiddle', 57, 1.6, 0.34, 1.4], ['fiddle', 62, 3, 0.36, 3.2]]); }
+      if (beat === 'out') { this.perilAt = undefined; this.becalmed(30); this.cue([['fiddle', 57, 1.6, 0.34, 1.4], ['fiddle', 62, 3, 0.36, 3.2]]); }
     } else if (id === 'fog') {
       // There is no music in fog. It would only be somewhere else to walk to.
       if (beat === 'start') { this.fade(2.2); this.rest = now + 400; this.cue([['cello', 38, 0.5, 0.3, 7], ['glass', 74, 1.4, 0.2, 5]]); }
       if (beat === 'edge') this.cue([['drum', 1, 0, 0.7, 3], ['cello', 38, 0, 0.6, 1.8], ['cello', 39, 0, 0.5, 1.8]]);
       if (beat === 'found') { this.rest = now + 400; this.cue([['cello', 38, 0, 0.5, 6], ['cello', 44, 0.4, 0.36, 6], ['bodhran', 1, 0, 0.5, 1]]); }
       if (beat === 'home') { this.perilAt = undefined; this.becalmed(12); this.cue([['cello', 43, 0.2, 0.4, 5], ['harp', 62, 0.4, 0.4, 4], ['harp', 67, 0.7, 0.42, 4], ['harp', 71, 1, 0.44, 4]]); }
+    } else if (id === 'strand') {
+      // What was chasing her stops dead, and there is one low note, and his boot. The note goes up a half step when he does what she was afraid of.
+      if (beat === 'start') { this.fade(0.8); this.rest = now + 240; this.cue([['cello', 38, 0.6, 0.36, 8]]); this.lulled = { by: 0.5, from: now }; }
+      if (beat === 'covered') this.cue([['drum', 1, 0, 0.6, 3], ['cello', 38, 0, 0.42, 5]]);
+      if (beat === 'edge') this.cue([['cello', 39, 0, 0.46, 7], ['cello', 38, 0.3, 0.4, 7], ['bodhran', 1, 1, 0.34, 1], ['bodhran', 1, 1.9, 0.36, 1], ['bodhran', 1, 2.8, 0.4, 1], ['bodhran', 1, 3.6, 0.44, 1]]);
+      if (beat === 'away') { this.perilAt = undefined; this.lulled = undefined; this.becalmed(40); this.cue([['cello', 38, 0, 0.36, 5]]); }
     } else {
       if (beat === 'start') { this.fade(1.5); this.rest = now + 240; this.sitting = 0; this.cue([['cello', 38, 0.2, 0.4, 8]]); }
       if (beat === 'seat') {
@@ -1252,6 +1258,9 @@ export class Music {
       if (beat === 'away') { this.perilAt = undefined; this.becalmed(30); this.cue([['drum', 1, 0, 0.8, 3], ['cello', 38, 0, 0.6, 4], ['cello', 45, 0, 0.5, 4], ['bodhran', 1, 0, 0.8, 1], ['bodhran', 2, 0.5, 0.5, 1], ['bodhran', 1, 0.75, 0.7, 1], ['bouzouki', 62, 0, 0.6, 2], ['fiddle', 69, 0.75, 0.56, 2.4]]); }
     }
   }
+
+  /** Whether something is happening to her that wants everything else kept out of it. */
+  get inPeril() { return this.perilAt !== undefined; }
 
   /** 0..1: how far wind and sea stand back, for what has to be heard over them. A swell goes on for a minute after its storm, and nobody would hear an old man over that. */
   get lull(): number {
@@ -1454,7 +1463,7 @@ export class Music {
     else if (this.phase === 'play' || this.phase === 'after') this.lit = Math.max(this.lit, Math.min(PARTS.length, state.lit));
 
     if (this.phase === 'answered' && now >= this.resolveAt) { this.phase = 'home'; this.events.emit('ending:resolved', {}); }
-    this.hum.update(state, !this.take && !this.busy && !this.quiet);
+    this.hum.update(state, !this.take && !this.busy && !this.quiet && this.perilAt === undefined);
     const t = this.take;
     if (this.held) return;
     if (t) {

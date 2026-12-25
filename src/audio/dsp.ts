@@ -1337,7 +1337,7 @@ export type Foley =
   | 'shoe' | 'stamp' | 'iron-road' | 'iron-grass' | 'rolling'
   | 'mud' | 'heel' | 'snow' | 'swish' | 'lantern' | 'tag' | 'slosh'
   | 'pier-bell' | 'flare-up' | 'flare-burst' | 'jacket-0' | 'jacket-1' | 'jacket-2' | 'haul' | 'gasp' | 'horn'
-  | 'putt' | 'recorder' | 'garda' | 'keys' | 'cell-shut' | 'cell-lift' | 'oar-snap' | 'scoop' | 'packie' | 'overhead' | 'rope' | 'cough'
+  | 'putt' | 'recorder' | 'garda' | 'keys' | 'cell-shut' | 'cell-lift' | 'oar-snap' | 'scoop' | 'packie' | 'overhead' | 'rope' | 'cough' | 'growl'
   | 'boot' | 'ash' | 'football' | 'sliotar' | 'hands' | 'post' | 'net' | 'referee'
   | 'hoof-grass' | 'hoof-rock' | 'hoof-sand' | 'hoof-water' | 'hooves' | 'tack' | 'clash';
 
@@ -1628,6 +1628,15 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
         yield* cry(out, sr, rnd, at, { seconds: lasts, rough: 0.6, breath: 0.5, slope: 0.5, hz: (u) => 150 - 40 * u, env: (u) => bump(u, 0.08, 0.5) * amp, throat: () => [[430, 110, 1], [1080, 170, 0.5], [2300, 300, 0.12]] });
       }
       yield* swell(out, 0.46, 0.4, 500, 1100, 0.7, 0.14);
+      break;
+    }
+    case 'growl': {
+      // A big soft dog who has never had to do it before: low, with his mouth shut, and he runs out of breath and starts again.
+      out = make(2.6);
+      for (const [at, lasts, hz, amp] of [[0, 1.3, 82, 0.8], [1.42, 1.1, 90, 1]] as const) {
+        const f = hz * v(0.05);
+        yield* cry(out, sr, rnd, at, { seconds: lasts, rough: 1, breath: 0.16, slope: 0.35, hz: (u) => f * (0.92 + 0.14 * u + 0.03 * Math.sin(u * 170)), env: (u) => bump(u, 0.3, 0.3) * amp, throat: () => [[330, 130, 1], [760, 190, 0.6], [1500, 300, 0.18]] });
+      }
       break;
     }
     case 'oar-snap': {

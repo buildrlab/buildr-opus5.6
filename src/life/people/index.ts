@@ -23,6 +23,7 @@ import { Fallen } from './fallen';
 import { BROUGHT, admit, afloat, grip, page, recoil, write } from './accused';
 import { Spots, type Place, type Way } from './spots';
 import * as things from './things';
+import { heart } from './heart';
 import { Company, GUESTS, type Meeting } from './company';
 import { LIVELY, aimFist, follow, gesture, onBag, stroll } from './moves';
 
@@ -622,7 +623,13 @@ export class People implements Asked {
     } else if (pose === 'confess') {
       admit(p, now);
     } else if (pose === 'grip') {
-      grip(p, now, this.everybody.find((q) => q !== p && q.here && q.now?.pose === 'sit' && Math.hypot(q.position.x - p.position.x, q.position.z - p.position.z) < 1));
+      grip(
+        p,
+        now,
+        this.everybody.find(
+          (q) => q !== p && q.here && q.now?.pose === 'sit' && Math.hypot(q.position.x - p.position.x, q.position.z - p.position.z) < 1,
+        ),
+      );
     } else if (pose === 'dance') {
       // Heel and toe, on the spot, with the arms left out of it.
       const beat = now * 2.05 + p.n * 0.5;
@@ -1161,6 +1168,7 @@ export class People implements Asked {
     else if (p.greet >= 0) wave(p, st);
     else if (p.heed > 0) this.heed(p, st);
     if (local(p) && p.visit) this.company.hands(p);
+    if (p.posted || p.talking || this.within(p)) heart(p, now);
     // An empty left hand would hang inside his bag; it lies along the top of it.
     if (p.id === 'colm' && b.speed < 0.2 && b.want.L.at.y < 0.85) onBag(b);
     const { words } = p;
@@ -1381,7 +1389,8 @@ export class People implements Asked {
     }
     // Eyes leave her while they hunt for a word, and come back to see how it went down.
     const spell = Math.floor(p.said / 0.9);
-    if (spell && (spell % 5 === (p.n % 2 ? 1 : 0) || pick(spell, p.round + 11) < 0.12)) {
+    // Somebody with a feeling to hide has their own way of looking away.
+    if (spell && b.feeling.weight <= 0.3 && (spell % 5 === (p.n % 2 ? 1 : 0) || pick(spell, p.round + 11) < 0.12)) {
       b.close = false;
       const side = pick(spell, 5) < 0.5 ? 1 : -1;
       const away = Math.atan2(p.eyes.x - p.position.x, p.eyes.z - p.position.z) + side * 0.42;

@@ -27,6 +27,9 @@ import { whistleNotes } from './score';
 type P = GameEvents['player:step']['position'];
 
 /** What the wildlife calls itself, and how it sounds. */
+/** Voices that carry over the whole island. */
+const DISTANT = new Set(['whale', 'eagle', 'raven', 'swan']);
+
 const CALLS: Record<string, { key: string; gain: number; reach: number; room?: number; rate?: number }> = {
   gull: { key: 'gull', gain: 0.42, reach: 22, room: 0.5 },
   seal: { key: 'seal', gain: 0.6, reach: 20, room: 0.5 },
@@ -42,7 +45,7 @@ const CALLS: Record<string, { key: string; gain: number; reach: number; room?: n
   raven: { key: 'raven', gain: 0.4, reach: 24, room: 0.6 },
   corncrake: { key: 'corncrake', gain: 0.25, reach: 18 },
   dolphin: { key: 'dolphin', gain: 0.4, reach: 24 },
-  whale: { key: 'whale', gain: 0.9, reach: 90, room: 0.9 },
+  whale: { key: 'whale', gain: 0.3, reach: 90, room: 0.6 },
   wings: { key: 'wings', gain: 0.4, reach: 9 },
   hare: { key: 'paw', gain: 0.4, reach: 6 },
   stag: { key: 'stag', gain: 0.75, reach: 48, room: 0.8 },
@@ -118,7 +121,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   const murder = caseSounds(events, () => desk, folk, ctx.rng('case sound'));
   const off = [
     ...pitch.off,
-    ...games.off, ...bicycle.off, ...loom, ...callout.off, ...perils, ...wren.off, ...folk.off, ...murder.off, ...swans.off,
+    ...games.off, ...bicycle.off, ...loom, ...callout.off, ...perils.off, ...wren.off, ...folk.off, ...murder.off, ...swans.off,
     events.on('saga:shot', ({ of }) => desk?.music.onShot(of)),
     events.on('place:named', () => desk?.music.onPlace()),
     events.on('pub:in', () => desk?.room.door(false)),
@@ -194,7 +197,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     }),
     events.on('player:splash', (e) => {
       // Anything that lands in the sea this far off is a whale.
-      if (desk && desk.mixer.distance(e.position) > 40) place('whale-fall', e.position, 1, 110, 0.8, vary(0.08));
+      if (desk && desk.mixer.distance(e.position) > 40) { if (!desk.music.inPeril) place('whale-fall', e.position, 0.6, 110, 0.8, vary(0.08)); }
       else play('splash', 0.5, { room: 0.15 });
     }),
     events.on('player:whistle', () => {
@@ -234,11 +237,15 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     }),
     events.on('wildlife:call', (e) => {
       const c = CALLS[e.kind.toLowerCase()];
+      // Nobody sings while she is in danger. And there are several whales, so between them they get one song a minute or so.
+      if (DISTANT.has(e.kind) && desk?.music.inPeril) return;
+      if (e.kind === 'whale') { const now = desk?.ac.currentTime ?? 0; if (now < nextWhale) return; nextWhale = now + 45 + 40 * rng(); }
       if (c) place(c.key, e.position, c.gain, c.reach, c.room ?? 0.35, (c.rate ?? 1) * vary(0.07));
       // Going over, you hear the wings before you hear the bird.
       if (e.kind === 'swan' && world && e.position.y > world.heightAt(e.position.x, e.position.z) + 5) for (let i = 0; i < 3; i++) place('wings', e.position, 0.3, 22, 0.3, 0.62 * vary(0.05), 0.3 + 0.62 * i);
     }),
   ];
+  let nextWhale = 0;
   const waitingBraziers: number[] = [];
 
   /** The state as the camera has it, where a scene is looking on from a long way off: the ears go with the eyes. */
@@ -331,6 +338,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       games.update(state);
       bicycle.update();
       callout.update(state);
+      perils.update();
       folk.update();
       murder.update(state);
       swans.update(state);

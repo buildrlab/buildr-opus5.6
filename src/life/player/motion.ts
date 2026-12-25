@@ -304,6 +304,8 @@ export class KeeperMotion {
     for (const k of KEYS) this.springs[k] = new Spring(REST[k], k === 'lw' || k === 'rw' ? 2.4 : /^[lr][xyz]$/.test(k) ? 2.6 : 2.0, 0.95);
     const rig = model.rig;
     this.gaze = model.gaze;
+    // Hers are heavy enough already, and somebody seated is nearly always below them.
+    this.gaze.follow = 0.3;
     for (const n of rig.names) {
       this.bones[n] = rig.get(n);
       this.rest[n] = rig.rest[rig.id(n)];
@@ -403,6 +405,10 @@ export class KeeperMotion {
   private glanceN = 0;
   private lookW = 0;
   private lookY = 0;
+  /** How much of a look up or down the head takes on itself. */
+  private get dip() {
+    return lerp(0.8, 1.1, smooth(0.05, 0.3, this.lookX));
+  }
   private lookX = 0;
   private gaze: Gaze;
   private joy = 0;
@@ -497,7 +503,7 @@ export class KeeperMotion {
     this.lookW = damp(this.lookW, on, 5, dt);
     if (on > 0) {
       this.lookY = damp(this.lookY, clamp(y + 0.55 * averted * F.turn * Math.sign(F.left), -1.15, 1.15), 7, dt);
-      this.lookX = damp(this.lookX, clamp(x + F.weight * F.now.bow + 0.4 * averted * F.turn * Math.max(0, F.below), -0.5, 0.6), 7, dt);
+      this.lookX = damp(this.lookX, clamp(x + F.weight * F.now.bow + 0.4 * averted * F.turn * Math.max(0, F.below), -0.5, 0.85), 7, dt);
     }
     // Eyes get there first; at rest they wander a little.
     const dart = Math.floor(this.time * 0.9);
@@ -514,10 +520,11 @@ export class KeeperMotion {
       }
     } else if (spot >= 0) {
       y += spot < 3 ? 0.08 : spot < 6 ? -0.08 : 0;
-      if (spot > 5) x += 0.09;
+      if (spot > 5) x += 0.09 * smooth(0.35, 0.1, x);
     }
     const ey = on > 0 ? y - this.lookY * this.lookW * 0.8 : 0.16 * Math.sin(dart * 2.4) * (dart % 3 ? 1 : 0);
-    const ex = on > 0 ? x - this.lookX * this.lookW * 0.8 : 0.08 * Math.sin(dart * 4.1);
+    // Down to somebody lower than she is, the whole head goes; up, the eyes do the last of it.
+    const ex = on > 0 ? x - this.lookX * this.lookW * this.dip : 0.08 * Math.sin(dart * 4.1);
     const glad = st.player.drum
       ? this.drumming.joy
       : st.player.gesture === 'pet' || st.player.riding
@@ -1054,6 +1061,10 @@ export class KeeperMotion {
     const { manner, stress } = this.talk;
     W.lean += 0.5 * manner.lean;
     W.curve += 0.5 * manner.lean + 0.03 * stress;
+    // Grief and fear sit on the back; anger leans at whoever it is.
+    const { weight, now } = this.feeling;
+    W.curve += weight * (0.1 * now.grieve + 0.04 * now.draw);
+    W.lean += weight * 0.04 * Math.max(0, now.knit - 0.5);
     const { sign, since } = manner;
     if (!sign || this.speed > 0.3) return;
     const drop = 0.03 * smooth(0, 0.12, since) * smooth(0.5, 0.15, since) + 0.016 * stress;
@@ -1443,7 +1454,7 @@ export class KeeperMotion {
     );
     const hp = this.headX.step(
       N.headPitch * (1 - lw) +
-        this.lookX * lw * 0.8 +
+        this.lookX * lw * this.dip +
         run * 0.03 +
         this.heard * 0.09 * smooth(0.82, 1, Math.sin(this.time * 1.45)) +
         this.talk.manner.nod +
@@ -1987,7 +1998,9 @@ export class KeeperMotion {
 
     // Cloth
     const rainy = Math.max(smooth(0.35, 0.9, st.storm), 0.8 * clamp(this.shower));
-    this.wet = P.mode === 'swim' ? 1 : damp(this.wet, rainy, 0.15, dt);
+    // It takes a minute or two to dry, and none of the weather comes into the lock-up.
+    const falling = st.lockup ? 0 : rainy;
+    this.wet = P.mode === 'swim' ? 1 : falling > this.wet ? damp(this.wet, falling, 0.15, dt) : damp(this.wet, falling, 0.022, dt);
     SOAK.value = this.wet;
     // Creases deepen in the crook of an arm and behind a knee.
     const bent = (n: string) => {

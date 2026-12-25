@@ -16,6 +16,8 @@ const NAVY = 0x262f47;
 /** Lapels catch a little more light than the cloth under them. */
 const FACING = 0x2d3752;
 const SILVER = 0xb9bcc0;
+/** The cloth of the tunic. */
+const THICK = 0.012;
 
 /** Something turned on a lathe and then pushed out of round: `ring` gives the points of each row at an angle. */
 function turned(keep: Keep, rows: number, ring: (row: number, a: number) => [number, number, number], round = 56): THREE.BufferGeometry {
@@ -225,7 +227,7 @@ const bars: wear.Garment = (t) =>
       for (const k of [0.13, 0.148, 0.166]) d = Math.max(d, 0.0052 - Math.abs(v - k) * 0.85);
       return Math.min(d, 0.031 - Math.abs(z), side + 0.012);
     },
-    out: 0.0158,
+    out: (x, y, z) => wear.sleeve(THICK, x, y, z, t.fine ? 1 : 0) + 0.0035,
     colour: SILVER,
     kind: 'plain',
     narrow: 3,
@@ -256,7 +258,7 @@ const tunic: wear.Garment[] = [
     gap: [0.012, 0.001, 0.058],
     shut: 1.21,
     to: 0.79,
-    thick: 0.012,
+    thick: THICK,
     lapels: { wide: 0.052, proud: 0.009, colour: FACING },
     buttons: { colour: SILVER, metal: true, at: [1.19, 1.12, 1.05, 0.98], across: 0.012 },
     pockets: [
@@ -423,7 +425,7 @@ export const STRANGERS: Record<GuestId, FolkLook> = {
       brow: 0x6d625a,
       iris: 0x5d6b6e,
       ruddy: 0.6,
-      stubble: 0.15,
+      stubble: 0.6,
       beard: 0x6b6058,
       bushy: 1.5,
       bones: {

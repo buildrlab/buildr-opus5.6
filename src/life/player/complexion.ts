@@ -3,7 +3,7 @@ import { HAIRLINE } from './scalp';
 import * as THREE from 'three';
 import { clamp } from '../rig';
 import { moonlit, steady } from '../steady';
-import { FLESH, fabric } from './fabric';
+import { FLESH, fabric, lamplit } from './fabric';
 import { BALL, BROW, type Bones, type Skull } from './head';
 
 export interface Complexion {
@@ -34,7 +34,7 @@ const RELIEF = /* glsl */ `
   float old = uAge * uAge;
   if (p.z < 0.012) return 0.0002 * cNoise(p * 260.0);
   float n1 = cNoise(p * vec3(60.0, 90.0, 60.0));
-  float h = 0.0001 * cNoise(p * 620.0) + 0.0001 * cNoise(p * 260.0);
+  float h = (0.0001 + 0.0001 * uAge) * cNoise(p * 620.0) + (0.0001 + 0.00005 * uAge) * cNoise(p * 260.0);
   // Across the forehead, never quite level and never whole.
   float fy = p.y + 0.0022 * sin(p.x * 52.0 + uOwn) + 0.0014 * (cNoise(p * 70.0 + uOwn) - 0.5);
   float rows = abs(fract(fy / 0.0088 + uOwn) - 0.5);
@@ -60,7 +60,7 @@ const RELIEF = /* glsl */ `
   if (uSoak > 0.02) {
     float bead = smoothstep(0.66, 0.8, cNoise(p * vec3(330.0, 250.0, 330.0)));
     float run = smoothstep(0.7, 0.82, cNoise(p * vec3(210.0, 26.0, 210.0) + 5.0));
-    h += uSoak * (0.0005 * bead + 0.0003 * run) * (1.0 - 0.6 * lip);
+    h += uSoak * (0.00011 * bead + 0.00008 * run) * (1.0 - 0.6 * lip);
   }
   return h;`;
 
@@ -203,6 +203,7 @@ export function complexion(look: Complexion, skull: Skull, own: number, feel: Fe
       // Nothing shines down among the roots.
       reflectedLight.directSpecular *= 1.0 - cGrown; reflectedLight.indirectSpecular *= 1.0 - cGrown;`,
     );
+    lamplit(s);
     moonlit(s);
   };
   return m;
@@ -320,6 +321,7 @@ export function eyeballs(iris: THREE.ColorRepresentation, age: number, fine: boo
       )
       .replace('void main() {', 'uniform mat3 normalMatrix;\nvec3 normalMatrixOf(vec3 v) { return normalMatrix * v; }\nvoid main() {')
       .replace('(viewMatrix * vec4(0.0)).xyz + ', '');
+    lamplit(s, true);
     moonlit(s, 0.4);
   };
   return { geometry: g, material: m, look, lids };

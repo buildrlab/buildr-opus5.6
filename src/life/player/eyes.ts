@@ -95,6 +95,8 @@ export class Gaze {
   /** What is felt: the upper lid hanging, or below 0 drawn up off the eye, and both lids narrowed, 0..1. */
   lid = 0;
   narrow = 0;
+  /** How far the upper lid goes down with the eye, 0..1. */
+  follow = 0.75;
 
   /** `look` turns the eyes, x to the left and y down; the lids' first morph shuts them and the second is a smile. */
   constructor(
@@ -128,7 +130,10 @@ export class Gaze {
     const m = this.lids.morphTargetInfluences!;
     // The upper lid rides on the eye: down when it looks down, up when it looks up.
     m[1] = Math.max(0.75 * glad, this.narrow) * (1 - this.shut);
-    m[0] = Math.max(this.shut, clamp((0.05 + this.x * 0.75 + 0.06 * glad) * (1 - wide) + this.lid, -0.12 + Math.min(0, this.lid), 0.5));
+    m[0] = Math.max(
+      this.shut,
+      clamp((0.05 + this.x * this.follow + 0.06 * glad) * (1 - wide) + this.lid, -0.12 + Math.min(0, this.lid), 0.5),
+    );
     this.shade?.value.setX(0.0055 * (1 - 1.7 * m[0]));
   }
 }

@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { Strips } from '../thin';
 import { clamp, lerp, smooth } from '../rig';
 import { moonlit, steady } from '../steady';
+import { SOAK } from './fabric';
 import { skinAt, skinRound } from './face';
 import { CROWN, Scalp, hairline } from './scalp';
 import type { Skull } from './head';
@@ -831,6 +832,7 @@ function finish(locks: Locks, quality: 'low' | 'medium' | 'high', real = false, 
   const move = (s: THREE.WebGLProgramParametersWithUniforms) => {
     s.uniforms.uPull = pull;
     s.uniforms.uTime = time;
+    s.uniforms.uSoak = SOAK;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${sizes}\n${SWAY}`).replace(
       '#include <begin_vertex>',
       `vec3 swayed = normal;
@@ -856,6 +858,7 @@ function finish(locks: Locks, quality: 'low' | 'medium' | 'high', real = false, 
         '#include <normal_fragment_maps>',
         '#include <normal_fragment_maps>\nnormal = normalize(vNormal + vec3(0.0, 1e-5, 0.0));\nnormal = comb(normal);',
       )
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.4, uSoak);')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${SHEEN}`);
     moonlit(s, 0.25);
   };
@@ -873,7 +876,7 @@ function finish(locks: Locks, quality: 'low' | 'medium' | 'high', real = false, 
 /** Swings the loose part of a lock about the point where it leaves the head, more towards its end, and turns the normal with it. */
 const SWAY = /* glsl */ `
 attribute vec3 aRoot, aAlong; attribute vec4 aLock;
-uniform vec3 uPull; uniform float uTime;
+uniform vec3 uPull; uniform float uTime, uSoak;
 varying vec4 vLock; varying vec3 vAlong;
 vec3 clear(vec3 q, vec3 middle, vec3 size) {
   vec3 e = (q - middle) / size;
@@ -892,13 +895,16 @@ vec3 sway(vec3 p, inout vec3 n, inout vec3 along) {
   vec3 lean = uPull - vec3(0.0, -1.0, 0.0);
   // Locks beside the face blow back and out, never across her mouth.
   float front = smoothstep(-0.02, 0.05, aRoot.z);
+  // Full of water it is too heavy for the wind.
+  lean *= 1.0 - 0.75 * uSoak;
   lean.z -= front * max(lean.z, 0.0);
   if (lean.x * aRoot.x < 0.0) lean.x *= 1.0 - 0.9 * front;
   float give = 0.75 + 0.5 * fract(aLock.z * 7.3);
   // A ripple runs down each lock, faster and wider in more wind.
   float beat = uTime * (4.0 + 3.0 * s) - free * 4.0 + f;
-  float loose = 0.04 + 0.13 * clamp(length(lean), 0.0, 1.6);
-  vec3 o = normalize(d + lean * free * (1.75 - 0.45 * free) * give
+  float loose = (0.04 + 0.13 * clamp(length(lean), 0.0, 1.6)) * (1.0 - 0.8 * uSoak);
+  // What stood out from the head comes down against it.
+  vec3 o = normalize(d + lean * free * (1.75 - 0.45 * free) * give + vec3(0.0, -0.7 * uSoak * free, 0.0)
     + loose * free * vec3(sin(beat), 0.7 * sin(beat * 1.31 + f), cos(beat * 0.87 + f * 2.0)));
   vec3 axis = cross(d, o);
   float c = dot(d, o);
@@ -916,6 +922,7 @@ vec3 sway(vec3 p, inout vec3 n, inout vec3 along) {
 
 const STRANDS = /* glsl */ `
 varying vec4 vLock; varying vec3 vAlong;
+uniform float uSoak;
 float hairHash(float x) { return fract(sin(x * 127.1) * 43758.5453); }
 float hairNoise(float x) { float i = floor(x); float f = fract(x); return mix(hairHash(i), hairHash(i + 1.0), f * f * (3.0 - 2.0 * f)); }
 float hairStrand, hairCover = 1.0;
@@ -937,10 +944,13 @@ void strands(inout vec3 colour) {
   #else
   colour *= mix(0.58, 1.3, hairStrand) * (1.0 - 0.38 * edge * edge * (1.0 - vLock.w * 0.6));
   #endif
+  colour *= mix(vec3(1.0), vec3(0.42, 0.36, 0.34), uSoak);
   #ifndef PLAIN
   // Every strand thins to its own tip, and the edges come apart where the lock hangs free.
   // A single loose strand (seed over 1) stays whole, and so does the mat under a beard.
   float cover = 1.0;
+  // Wet, the ends run together into points, with gaps between one rope and the next.
+  float rope = uSoak * smoothstep(0.15, 0.7, vLock.y) * vLock.w;
   float many = clamp(1.5 - fwidth(bend) * 11.0, 0.0, 1.0);
   float strand = hairNoise(bend * 21.0 + id * 2.3) * 0.7 + hairNoise(bend * 9.0 + id) * 0.3;
   if (vLock.z < 1.0 || (mat && vLock.z < 3.0)) {
@@ -951,7 +961,7 @@ void strands(inout vec3 colour) {
     cover = mix(1.0 - gone, smoothstep(-0.12, 0.12, strand - gone * 1.12 + 0.06), many);
   }
   if (vLock.z < 1.0) {
-    float rim = 1.0 - 0.45 * vLock.w * hairNoise(vLock.y * 7.0 + id + vLock.x);
+    float rim = 1.0 - 0.45 * rope - 0.45 * vLock.w * hairNoise(vLock.y * 7.0 + id + vLock.x);
     cover *= 1.0 - smoothstep(-0.06, 0.06, edge - rim);
   }
   hairCover = cover;

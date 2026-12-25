@@ -253,6 +253,40 @@ export const FLESH = /* glsl */ `
 }
 #endif`;
 
+/**
+ * Skin and eyes under the lamp in the lock-up. It hangs an arm's length from two faces, and all of that light would leave
+ * one bright orange tone with nothing on it: an eye gets used to a lamp, so here some of its strength and colour is let go.
+ * In its place comes what the table top gives back, from below, which is how eyes are seen at all under the peak of a cap.
+ * `where` says which pixels are skin.
+ */
+export function lamplit(s: Shader, eye = false, where = 'true'): void {
+  // The room is drawn by the island's light code, which a face on its own in a test scene goes without.
+  if (!THREE.ShaderChunk.lights_fragment_end.includes('skHold(')) return;
+  s.fragmentShader = s.fragmentShader.replace(
+    '#include <lights_fragment_end>',
+    `#include <lights_fragment_end>
+    if (${where} && aHold.w > 0.5 && aHoldWay.w > 0.0 && skHoldIn(skHoldAt(skWorld))) {
+      vec3 skin = max(material.diffuseColor, vec3(1e-3)), e = reflectedLight.directDiffuse / skin;
+      float grey = dot(e, vec3(0.3, 0.6, 0.1));
+      e = mix(e, vec3(grey), 0.3) / (1.0 + 0.75 * grey);
+      vec3 q = skHoldAt(skWorld), up = vec3(-1.75, 0.74, -0.45) - q;
+      float far = dot(up, up);
+      vec3 world = inverseTransformDirection(geometryNormal, viewMatrix);
+      vec3 n = vec3(world.x * aHoldWay.y - world.z * aHoldWay.x, world.y, world.x * aHoldWay.x + world.z * aHoldWay.y);
+      float back = (0.25 + 0.75 * max(dot(n, up * inversesqrt(far + 1e-4)), 0.0)) / (0.7 + far * 1.3);
+      e += vec3(1.0, 0.72, 0.46) * aHoldWay.w * ${eye ? '0.62' : '0.26'} * back;
+      reflectedLight.directDiffuse = e * skin;
+      ${
+        eye
+          ? `vec3 eyes = skHoldAt(cameraPosition) - q, lamp = vec3(-1.75, 1.72, -0.45) - q;
+      float glint = pow(max(dot(n, normalize(normalize(eyes) + normalize(lamp))), 0.0), 260.0) + 0.35 * pow(max(dot(n, normalize(normalize(eyes) + normalize(up))), 0.0), 60.0);
+      reflectedLight.directSpecular += vec3(1.0, 0.82, 0.6) * aHoldWay.w * glint * smoothstep(0.2, 0.6, eCorner);`
+          : ''
+      }
+    }`,
+  );
+}
+
 /** Hands and wrists: pores, knuckles and a little red under it. */
 export function flesh<T extends THREE.MeshStandardMaterial>(m: T): T {
   m.customProgramCacheKey = () => 'life-flesh';
@@ -268,6 +302,7 @@ export function flesh<T extends THREE.MeshStandardMaterial>(m: T): T {
       thirst: '0.25',
     });
     s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${FLESH}`);
+    lamplit(s);
     moonlit(s);
   };
   return m;

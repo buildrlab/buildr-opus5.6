@@ -145,7 +145,7 @@ export class Bank {
     for (const k of ['pier-bell', 'flare-up', 'flare-burst', 'jacket-0', 'jacket-1', 'jacket-2', 'haul', 'gasp', 'horn'] as const) step(k, 1);
     // The week's bad night.
     for (const k of ['putt', 'recorder', 'garda', 'keys', 'cell-shut', 'cell-lift', 'oar-snap', 'packie'] as const) step(k, 1);
-    step('scoop', low ? 2 : 3); step('overhead', low ? 2 : 4); step('rope', 2); step('cough', 1);
+    step('scoop', low ? 2 : 3); step('overhead', low ? 2 : 4); step('rope', 2); step('cough', 1); step('growl', 1);
     // The room of the pub.
     add('parlour', plain, () => dsp.parlour(plain, rng));
     for (const k of ['latch-in', 'latch-out', 'tick', 'tock'] as const) step(k, 1);

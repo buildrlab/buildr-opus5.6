@@ -6,7 +6,7 @@ import { Rig, clamp, lerp, smooth } from '../rig';
 import { mirror, sculpt, smoothWeights, toGeometry, type Prim, type Sculpt, type V3 } from '../sculpt';
 import { moonlit, settle, steady } from '../steady';
 import type { Gaze, Morphs } from './eyes';
-import { fabric, FLESH, type Stuff } from './fabric';
+import { fabric, FLESH, lamplit, type Stuff } from './fabric';
 import { thinned } from '../thin';
 import { CROPPED, growHair, type Hair, type HairLook } from './hair';
 import { earShape } from './face';
@@ -353,7 +353,7 @@ const WORN: Stuff = {
     float side = abs(p.x) > 0.19 ? p.z : p.x;
     float h = 0.0003 * cNoise(p * 150.0);
     float jersey = step(0.1, vKnit) * step(vKnit, 0.4);
-    if (cloth > 0.01) h += cloth * (vKnit < -3.5 && vKnit > -4.5 ? oilFolds(p) : bodyFolds(p) * (1.0 + 0.35 * jersey));
+    if (cloth > 0.01) h += cloth * (vKnit < -3.5 && vKnit > -4.5 ? oilFolds(p) : bodyFolds(p) * (1.0 + 0.35 * jersey + 0.8 * step(0.4, knit) * step(knit, 0.6)));
     if (uStrap > 0.5 && vStuff.y < 0.5) h += strapFolds(p);
     if (jersey > 0.5) h += cloth * 0.0008 * stitch(threads(p)) * (1.0 - smoothstep(0.0006, 0.0017, cPx));
     else h += cloth * knit * (0.0011 * abs(sin(side * 310.0)) * (0.6 + 0.4 * sin(p.y * 620.0)) + 0.0007 * cNoise(p * 240.0));
@@ -515,6 +515,7 @@ export function folkMaterial(
       reflectedLight.directSpecular *= 1.0 - 0.7 * cFuzz; reflectedLight.indirectSpecular *= 1.0 - 0.7 * cFuzz;
       reflectedLight.indirectDiffuse *= 1.0 + 0.5 * cFuzz * pow(1.0 - clamp(dot(geometryNormal, geometryViewDir), 0.0, 1.0), 3.0);`,
     );
+    lamplit(s, false, 'vStuff.x > 0.5');
   };
   return m;
 }

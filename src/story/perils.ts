@@ -10,6 +10,8 @@
  *           leaves four blue fingers on Packie's shoulder. She will see the same four on Thursday.
  *   adrift  Manus Friel rows out by himself to save her, five hours before he is killed. When Una was taken away he was told to stay in his bed.
  *           He gives her his whistle to mind. It is in her pocket when she finds him, and Packie starts the match with it.
+ *   strand  Friday, before light. Somebody has got to the mark of the keel before her, and is rubbing it out with his boot. It is Condy Boyce, and
+ *           she must not know that yet: no face, no name, and his hands are in his pockets. He says 'miss', as he does on the pier an hour later.
  *   crew    Everybody's place in the boat, who is in it, and why the empty ones are empty.
  *
  * Nobody can be lost in any of them. Doing badly is only more frightening.
@@ -211,6 +213,47 @@ export interface Seat {
 }
 
 /** Saturday, at the slip, with the lamp lit. Four oars and hers. Read them in this order. */
+/** Friday, before it is light. She has given the guards the slip, and she is not the first on the strand. */
+export const strand: {
+  /** From the top of the grass, lying down. */
+  start: StoryLine[];
+  /** He stops, and listens. */
+  stop: StoryLine[];
+  /** He talks to the dark. He has no name yet, over his words or anywhere else. */
+  call: StoryLine[];
+  stay: { goal: string; how: string };
+  /** He walks up into the grass, to within a few feet of her. */
+  near: StoryLine[];
+  /** If she moves. He comes on a bit, and says this. */
+  moved: StoryLine[];
+  /** Torches at the far end, and he is gone. */
+  away: StoryLine[];
+} = {
+  start: [
+    you('There was somebody there before me.'),
+    felt('worried', you('No cap, and no torch. He was going backwards up the strand, dragging one boot.')),
+    you('He was rubbing it out.'),
+  ],
+  stop: [
+    you('Then Bosun growled. I did not know that he could.'),
+  ],
+  call: [
+    line('Is that you, miss?', 'Somebody'),
+    line("You'd be perished. Come down out of that, and I'll see you home.", 'Somebody'),
+  ],
+  stay: { goal: 'Stay down, and stay still', how: 'He has no light. If you do not move, he cannot see you.' },
+  near: [
+    felt('afraid', you('I could hear him breathing. I stopped doing it myself.')),
+  ],
+  moved: [
+    line('Ah, there you are.', 'Somebody'),
+  ],
+  away: [
+    you('Then there were torches at the far end, and he walked off. He did not run. He walked, like a man on his way home.'),
+    felt('calm', you('He had left me the half of it.')),
+  ],
+};
+
 export const crew: {
   start: StoryLine[];
   seats: Seat[];

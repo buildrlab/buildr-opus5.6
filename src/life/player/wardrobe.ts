@@ -51,7 +51,7 @@ export class Tailor {
   constructor(
     private body: THREE.BufferGeometry,
     private tag: (i: number) => Tag,
-    private fine: boolean,
+    readonly fine: boolean,
     readonly bone: (name: string) => number,
   ) {
     const a = body.attributes;
@@ -374,6 +374,11 @@ export class Tailor {
   }
 }
 
+const STEP = 0.004;
+const side = new THREE.Vector3();
+const over = new THREE.Vector3();
+const tilt = new THREE.Vector3();
+
 /** Corners as they are sewn. */
 class Skin {
   position: number[] = [];
@@ -417,7 +422,22 @@ class Skin {
   private outer(c: Corner, off: (c: Corner) => number): number {
     let k = this.made.get(c);
     if (k === undefined) {
-      k = this.corner(c.p.clone().addScaledVector(c.n, off(c)), c.n.clone().normalize(), c.w);
+      const out = off(c);
+      const n = c.n.clone().normalize();
+      // Where the cloth stands off more on one side than on the other, it faces another way than the body under it.
+      side.set(n.y, -n.x, 0);
+      if (side.lengthSq() < 0.01) side.set(0, n.z, -n.y);
+      side.normalize();
+      const { x, y, z } = c.p;
+      for (const way of [side, over.crossVectors(n, side)]) {
+        c.p.set(x + way.x * STEP, y + way.y * STEP, z + way.z * STEP);
+        const slope = clamp((off(c) - out) / STEP, -0.9, 0.9);
+        tilt.addScaledVector(way, -slope);
+      }
+      c.p.set(x, y, z);
+      n.add(tilt).normalize();
+      tilt.set(0, 0, 0);
+      k = this.corner(c.p.clone().addScaledVector(c.n, out), n, c.w);
       this.made.set(c, k);
     }
     return k;
@@ -483,6 +503,46 @@ interface Coat {
   bands?: number;
 }
 
+/** Down the arm from the shoulder, in metres, as `armAt` in fabric.ts has it. */
+const downArm = (x: number, y: number) => (Math.abs(x) - 0.172) * 0.42 + (1.352 - y) * 0.907;
+const bell = (x: number, wide: number) => Math.exp(-((x / wide) ** 2));
+
+/**
+ * How far a sleeve stands off the arm. Its weight hangs: it lies on the top of the arm and the front of the shoulder, and
+ * what is spare falls behind, which is below as soon as the arm is lifted. It breaks across the inside of the elbow,
+ * stands out at the point of it, and lies in rings above the cuff. `folds` is how deep those are, 0 where the body is cut too coarsely for them.
+ */
+export function sleeve(thick: number, x: number, y: number, z: number, folds: number): number {
+  const s = downArm(x, y);
+  const way = x > 0 ? 0 : 1.9;
+  const under = smooth(0.012, -0.04, z);
+  const slack = lerp(0.12, 1.05, under) * smooth(0.03, 0.2, s);
+  let out = thick * (0.3 + 0.55 * slack + 0.45 * smooth(0.3, 0.42, s));
+  out += thick * 0.55 * bell(s - 0.252, 0.035) * under;
+  if (folds) {
+    const round = Math.atan2(z + 0.01, Math.abs(x) - 0.292);
+    out +=
+      folds *
+      0.0052 *
+      bell(s - 0.25, 0.055) *
+      (0.35 + 0.65 * (1 - under)) *
+      Math.sin(((s + 0.011 * Math.abs(round - 1.2)) / 0.041) * 6.283 + way);
+    out += folds * 0.003 * bell(s - 0.395, 0.045) * Math.sin(((s + 0.005 * Math.sin(round * 2 + way)) / 0.036) * 6.283 + way);
+  }
+  return out;
+}
+
+/** The same for the trunk of it: drawn in rays from under the arm, and slack that settles in soft rolls above the waist. */
+function drawn(x: number, y: number, z: number): number {
+  const ax = Math.abs(x) - 0.178;
+  const dy = y - 1.268;
+  const far = Math.hypot(ax, dy);
+  const way = (x > 0 ? 0.6 : 2.5) + (z > 0 ? 0 : 1.7);
+  const rays = 0.0036 * smooth(0.02, 0.05, far) * smooth(0.15, 0.07, far) * Math.sin(Math.atan2(dy, -ax) * 5.2 + way);
+  const rolls = 0.0026 * bell(y - 1.06, 0.05) * smooth(0.02, 0.07, Math.abs(x)) * Math.sin(((y + 0.24 * Math.abs(x)) / 0.05) * 6.283 + way);
+  return rays + rolls;
+}
+
 /** A jacket, a cardigan or an oilskin: down the front, down the arms, open as far as it is worn open. */
 export const coat =
   (o: Coat): Garment =>
@@ -499,8 +559,13 @@ export const coat =
       return Math.min(front(x, y, z), y - o.to, nape(x, y, z, 0.066));
     };
     const off = (x: number, y: number, z: number) => {
-      if (isArm(x, y)) return thick * (0.75 + 0.55 * smooth(1.05, 0.93, y));
-      return thick * (1 + 0.5 * smooth(1.02, o.to, y)) + 0.014 * smooth(0.97, 0.82, y) - 0.4 * thick * smooth(0.02, 0, front(x, y, z));
+      // The seam of the armhole is where the one becomes the other.
+      const arm = smooth(0.166, 0.2, Math.abs(x)) * smooth(1.352, 1.325, y);
+      const on = arm > 0 ? sleeve(thick, x, y, z, t.fine ? 1 : 0) : 0;
+      if (arm >= 1) return on;
+      const trunk =
+        thick * (1 + 0.5 * smooth(1.02, o.to, y)) + 0.014 * smooth(0.97, 0.82, y) - 0.4 * thick * smooth(0.02, 0, front(x, y, z));
+      return lerp(trunk + (t.fine ? drawn(x, y, z) * smooth(0, 0.05, front(x, y, z)) : 0), on, arm);
     };
     t.wrap({ where, out: off, colour: o.colour, kind: o.kind, hides: true });
     if (o.bands !== undefined)
