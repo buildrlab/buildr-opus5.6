@@ -1,3 +1,4 @@
+import type { Look } from '../world/looks';
 import type { LirWords } from '../story/lir';
 import type { AnyId, GuestId, PersonId } from '../story/people';
 import type * as THREE from 'three';
@@ -486,6 +487,8 @@ export interface World extends Module {
   /** How far into the sea cave a place is, 0 outside .. 1. */
   inCave?(x: number, z: number): number;
   /** What a day of the week leaves behind on the island: see src/saga/types.ts. */
+  /** One of the named skies in world/looks.ts, or null for the day's own, over so many seconds. */
+  look?(name: Look | null, seconds?: number): void;
   leave?(what: 'smoke' | 'flock' | 'boats' | 'colours' | 'fire' | 'light' | 'music' | 'week', on: boolean): void;
   /** The far field, by stage of the case. `before`: his field as he kept it. `found`: the clues are lying in it, and the keel mark is on the strand. `after`: only the field,
    *  with both sides of the wall mended and his cap on it. Null hides what belongs to the case. */

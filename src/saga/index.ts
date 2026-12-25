@@ -8,6 +8,7 @@ import { MAG } from '../world/mainland/hollows';
 import { OFFING } from '../game/offing';
 import { tween, type Scene } from '../core/script';
 import type { Ctx, GameState, Life, StoryLine, World } from '../core/types';
+import type { Look } from '../world/looks';
 import type { Game } from '../game/game';
 import { guests, people, type AnyId, type PersonId } from '../story/people';
 import type { Ui } from '../ui/ui';
@@ -27,6 +28,10 @@ const KEY = 'skerrylight:week:';
 const CASE = 'skerrylight:case:';
 /** Version 1 had no far field: a week that was past Wednesday is two chapters further on now. */
 const FIELD = 4;
+/** The sky that each day has. */
+const SKIES: Record<string, Look> = {
+  road: 'cold', home: 'soft', flock: 'shafts', boat: 'pearl', 'before-boat': 'ember', field: 'white', run: 'cell', match: 'blowing', balor: 'story', gale: 'black', bignight: 'gold',
+};
 /** Metres between two people talking. */
 const APART = 1.45;
 /** A game counts as gone well from here. */
@@ -392,6 +397,7 @@ export class Saga {
     // Every day but the first is on the island. What is under way on the mainland goes on there.
     yield* this.deps.game.travel(c.id === 'road' ? 'mainland' : 'island', c.id === 'road' && this.kept.step === 0 ? this.opening() : undefined);
     game.openDay(c.hour, c.storm ?? 0);
+    this.deps.world.look?.(this.skyAt(c, this.kept.step), 0);
     this.dress();
     ui.say([]);
     const [day, title, irish, won] = Array.from(this.card.children);
@@ -440,12 +446,22 @@ export class Saga {
     for (; this.kept.step < c.steps.length; this.kept.step++) {
       this.save();
       if (c.id === 'home') this.dress();
+      if (c.id === 'run') this.deps.world.look?.(this.skyAt(c, this.kept.step), 8);
       // Across a day the light moves on a little with everything she does.
       yield* this.play(c.steps[this.kept.step], c);
       this.easeFaces();
       if (!c.steps.some((s) => s.do === 'gather' && s.hour !== undefined)) game.weather.day = Math.min(Math.max(game.weather.day, c.hour + (this.kept.step / c.steps.length) * 0.1), 1);
     }
     game.task = null;
+  }
+
+  /** Thursday night has three of them: the rain on the lock-up, the moon she runs under, and what is there when it gets light. */
+  private skyAt(c: Chapter, step: number): Look | null {
+    if (c.id !== 'run') return SKIES[c.id] ?? null;
+    const at = (d: Step['do']) => c.steps.findIndex((s) => s.do === d);
+    // And when it is over, it is only a morning.
+    const after = c.steps.findIndex((s) => s.do === 'gather' && s.at === 'farfield');
+    return step < at('chase') ? 'cell' : step < at('accuse') - 1 ? 'hunted' : after < 0 || step < after ? 'iron' : 'soft';
   }
 
   /** Every morning starts at the pier house, looking up at the village. */
@@ -514,6 +530,7 @@ export class Saga {
     stage.cinematic(true);
     yield* stage.fade(1, 1);
     game.openDay(0.4, 0);
+    this.deps.world.look?.(null, 0);
     this.dress();
     game.finished = true;
     game.task = this.met < EVERYBODY.length ? { text: this.counting, at: this.nextToGreet } : null;
@@ -1746,6 +1763,7 @@ export class Saga {
     yield* stage.fade(1, 0.6);
     stage.camera.release(0);
     stage.camera.behindPlayer();
+    stage.cinematic(false);
     yield* stage.fade(0, 0.7);
   }
 
@@ -2120,7 +2138,10 @@ export class Saga {
       weather.day = 0.79;
       stage.cinematic(false);
     }
-    if (id === 'adrift') yield* this.ordeal(0.845);
+    if (id === 'adrift') {
+      world.look?.('ember', 3);
+      yield* this.ordeal(0.845);
+    }
     if (id === 'fog' && this.deps.fog) yield* this.deps.fog();
     if (id === 'crew') yield* this.crew();
     if (id === 'roof') yield* this.roof();

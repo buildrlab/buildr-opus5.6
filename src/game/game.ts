@@ -200,7 +200,7 @@ export class Game {
     this.chart = new Chart(world, ctx.rng('chart'));
     this.asides = new Asides(
       ctx, state, world, story, ctx.rng('asides'),
-      () => this.started && !this.busy && !ui.reading && !ui.hintNow && !ui.promptNow && !ui.speaking && !state.grave,
+      () => this.started && !this.busy && !ui.reading && !ui.hintNow && !ui.promptNow && !ui.speaking && !state.grave && !state.hiding,
       (lines) => ui.say(lines),
       () => album.count === KINDS.length,
       () => this.rainbow.strength,
@@ -289,7 +289,8 @@ export class Game {
 
   /** Jumping in a rising wind, or flying through one, is enough to be carried up. */
   private updateRisers(dt: number): void {
-    this.risers.awake = this.state.lit >= 3;
+    // In the week nobody sees the wind: it is there for her when she is up in it.
+    this.risers.awake = this.state.lit >= 3 && (this.state.weekDay === undefined || this.state.player.mode === 'glide');
     this.risers.hidden = this.state.grave || !!this.ordeal?.active || (this.state.lit >= 4 && this.state.cinematic);
     this.risers.flying = this.state.player.mode === 'glide' || !!this.player.lofting;
     this.risers.update(dt);
@@ -1375,7 +1376,7 @@ export class Game {
   private addPetting(): void {
     this.usables.push({
       position: this.state.dog.position, radius: 1.9, rank: 9,
-      abroad: true, label: () => (this.state.player.grounded && !this.state.cinematic && !this.dogTaken() ? `Pet ${this.story.dogName}` : null),
+      abroad: true, label: () => (this.state.player.grounded && !this.state.cinematic && !this.state.hiding && !this.dogTaken() ? `Pet ${this.story.dogName}` : null),
       act: () => this.director.run(this.pet()),
     });
   }

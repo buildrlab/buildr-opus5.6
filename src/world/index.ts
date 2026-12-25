@@ -191,6 +191,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       return b === 'moor' ? 'heather' : b === 'summit' ? 'rock' : 'grass';
     },
     setBrazier(i, lit) { shine.setBrazier(i, lit); },
+    look(name, seconds) { atmosphere.looks.set(name, seconds); },
     leave(what: Left | 'week', on: boolean) { week.set(what, on); },
     farField(stage: Stage) { friel.set(stage); },
     taken(clue: Clue) { friel.taken(clue); },
