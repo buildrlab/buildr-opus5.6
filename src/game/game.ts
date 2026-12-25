@@ -1694,6 +1694,9 @@ export class Game {
   depart(): void {
     this.leaving = true;
   }
+  get departed(): boolean {
+    return this.leaving || this.started;
+  }
 
   /** How wide the picture is for its height, less one: how much room there is beside the words. */
   private get aspect(): number {

@@ -318,3 +318,7 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 312 | The sea met the sand in a flat white sheet, and the waterfall was one smooth ribbon. | Waves come in one after another, break, run up the sand and slide back, leaving it wet. The fall is broken strands down dark rock. |
 | 313 | For the first ten seconds of the story, pictures from the title screen went on cutting and fading underneath it. | It goes dark, the day is named, and you are at Slieve League. |
 | 314 | From 24 December to 6 January the whole week lay under snow, corncrake, wild flowers and all. | The week keeps its own time of year. The snow is for Christmas Eve, Wren Day and the open island. |
+| 315 | Pressing "Come home" as soon as the title appeared left the dark half lifted. | It goes fully dark, however quick you are. |
+| 316 | Players on the pitch had ragged hems, and Packie's cheeks looked scratched. | Clean jerseys with set-in sleeves, a soft weathered flush, and her coat gathers under the satchel strap. |
+| 317 | Pines were flat green plates, and puddles were white. | Boughs carry torn tufts, thinner to windward. Puddles are dark, with mud at the brim. |
+| 318 | Slieve League looked like marble close up. | Broken faces, ledges with grass on them, and beds of ochre, rust and white quartzite. |

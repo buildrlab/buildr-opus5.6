@@ -908,8 +908,10 @@ async function start(): Promise<void> {
 
   post.fade = 1;
   const lift = () => {
+    // Whoever has pressed something already has a fade of their own.
+    if (game.departed) return;
     post.fade = Math.max(0, post.fade - 0.012);
-    if (post.fade > 0 && !game.started) requestAnimationFrame(lift);
+    if (post.fade > 0) requestAnimationFrame(lift);
   };
   lift();
   boot.classList.add('gone');
