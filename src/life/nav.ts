@@ -34,7 +34,7 @@ export class Nav {
   private walls = new Uint8Array(M * M);
 
   constructor(private world: World) {
-    this.read(world.sites.paths.map((p) => p.points));
+    this.read(this.island());
   }
 
   /** The ground has changed under everybody: she has crossed over, or come back. */
@@ -46,8 +46,21 @@ export class Nav {
     this.answers.length = 0;
     this.heights = 0;
     const { road } = world.where === 'mainland' ? (world.mainland ?? {}) : { road: undefined };
-    this.read(world.where === 'mainland' ? (road ? [road] : []) : world.sites.paths.map((p) => p.points));
+    this.read(world.where === 'mainland' ? (road ? [road] : []) : this.island());
     if (world.where !== 'mainland') this.stand(this.things);
+  }
+
+  /** The worn paths, and the length of the pier: it is too narrow for a square to notice that it is there. */
+  private island(): THREE.Vector3[][] {
+    const { sites, object } = this.world;
+    const ways = sites.paths.map((p) => p.points);
+    const pier = (object?.userData.ruins as { kind: string; position: THREE.Vector3; yaw: number }[] | undefined)?.find((r) => r.kind === 'pier');
+    if (pier) {
+      const { position: p, yaw } = pier;
+      const at = (u: number) => new THREE.Vector3(p.x + Math.sin(yaw) * u, p.y, p.z + Math.cos(yaw) * u);
+      ways.push([at(-4), at(29)]);
+    }
+    return ways;
   }
 
   private things: { x: number; z: number; r: number }[] = [];
@@ -284,6 +297,21 @@ export class Nav {
     return this.heights >= N * N;
   }
 
+  /** The square to arrive by. At the edge of a pier the middle of its own square is out in the water, and the one beside it will do better. */
+  landing(goal: THREE.Vector3): number {
+    const own = this.cell(goal.x, goal.z);
+    if (own < 0 || goal.y - this.height[own] < 1.2) return own;
+    let best = own;
+    let least = Infinity;
+    for (const [i, j] of SQ) {
+      const c = this.cell(goal.x + i * CELL * 0.7, goal.z + j * CELL * 0.7);
+      if (c < 0 || this.blocked[c] || Math.abs(this.height[c] - goal.y) > 0.6) continue;
+      const away = Math.hypot(((c % N) + 0.5) * CELL - HALF - goal.x, (Math.floor(c / N) + 0.5) * CELL - HALF - goal.z);
+      if (away < least) [best, least] = [c, away];
+    }
+    return best;
+  }
+
   field(goal: THREE.Vector3, sea: number): Flow {
     return new Flow(this, goal, sea);
   }
@@ -367,7 +395,7 @@ export class Flow {
     readonly goal: THREE.Vector3,
     private sea: number,
   ) {
-    const c = nav.cell(goal.x, goal.z);
+    const c = nav.landing(goal);
     if (c >= 0) {
       this.dist[c] = 0;
       this.push(0, c);

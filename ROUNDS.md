@@ -421,3 +421,5 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 415 | Swimming up against the pier did nothing. | She pulls herself out of the water. |
 | 416 | On Wednesday the marker for holding the canvas pointed at the sign by the slip, and not at the boat. | It points at the boat. |
 | 417 | With a steep bank or a rock close behind her, the ground hid her from view. | The camera looks over the bank, or comes in close when it is a wall of rock. |
+| 418 | The arrow and the light pointed straight at the next job, so following them led into house walls, cliffs and the sea. | They lead by the paths, the way the islanders walk, and out along the pier. |
+| 419 | Beside the boat, "Take the currach out" came up in place of the job she was there for. | The next job always comes first. |

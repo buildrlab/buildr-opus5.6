@@ -445,12 +445,18 @@ export class Game {
       position: from, radius: 4.2, rank: 4,
       // Tied up, or pulled in wherever she last left it.
       near: () => from.copy(boat.afloat.position.distanceTo(boat.mooring.position) < 1 ? boat.step.position : boat.afloat.position),
-      label: () => (boat.manned || this.state.player.riding || Math.abs(this.state.tide) > 0.5 ? null : 'Take the currach out'),
+      label: () => (boat.manned || this.state.player.riding || Math.abs(this.state.tide) > 0.5 || this.wantedHere(from) ? null : 'Take the currach out'),
       act: () => this.director.run(this.launch()),
     });
     this.ctx.events.on('boat:stroke', ({ effort }) => {
       for (const side of [1, -1] as const) this.kick.step(boat.tip(side, v1), 'water', 4 + effort * 5, 0.7);
     });
+  }
+
+  /** The next thing to do is just here, and nothing else should be offered in its place. */
+  private wantedHere(at: THREE.Vector3): boolean {
+    const next = this.task?.at();
+    return !!next && next.distanceTo(at) < 15;
   }
 
   private *launch(): Scene {
@@ -632,6 +638,48 @@ export class Game {
     return true;
   }
   private way = { next: new THREE.Vector3(), left: 0 };
+  /** The way over the island to where she is going, as the islanders would walk it: by the paths, and not through the sea or a house. */
+  private walk = { to: new THREE.Vector3(Infinity), flow: null as ReturnType<NonNullable<Life['way']>> | null, age: 0, next: new THREE.Vector3(), left: 0, known: false };
+  private dry(x: number, z: number, to: { x: number; z: number }): boolean {
+    const n = Math.ceil(Math.hypot(to.x - x, to.z - z) / 1.2);
+    for (let i = 1; i < n; i++) if (this.world.heightAt(x + ((to.x - x) * i) / n, z + ((to.z - z) * i) / n) < this.state.tide - 0.4) return false;
+    return true;
+  }
+  private overLand(at: THREE.Vector3, straight: number): boolean {
+    const { walk, state } = this;
+    const p = state.player;
+    if (straight < 4 || p.boat || !this.life.way) return false;
+    walk.age += this.clock.dt;
+    // Somebody who is walking about is not looked up again at every step they take.
+    const moved = walk.to.distanceTo(at);
+    if (!walk.flow || moved > 40 || (moved > 6 && walk.age > 4)) {
+      walk.to.copy(at);
+      walk.flow = this.life.way(walk.to);
+      walk.known = false;
+      walk.age = 1;
+    }
+    if (!walk.flow.finished) walk.flow.grow(walk.known ? 1200 : 6000);
+    if (walk.age % 0.4 < this.clock.dt) {
+      const { x, z } = p.position;
+      const path = walk.flow.path(x, z);
+      walk.known = path.length > 0;
+      walk.left = 0;
+      walk.next.copy(at);
+      let [a, b] = [x, z];
+      let open = true;
+      // As far ahead as she can go straight at it with dry feet. A house on the way she goes round by herself.
+      for (const q of path) {
+        walk.left += Math.hypot(q.x - a, q.z - b);
+        [a, b] = [q.x, q.z];
+        if (!open || walk.left < 4) continue;
+        if (walk.next.equals(at) || (walk.left < 24 && this.dry(x, z, q))) walk.next.set(a, 0, b);
+        else open = false;
+      }
+      if (open && this.dry(x, z, at)) walk.next.copy(at);
+      walk.left = Math.max(straight, walk.left + Math.hypot(at.x - a, at.z - b));
+    }
+    return walk.known;
+  }
   /** Somebody else knows the way for now: over the island in the dark. */
   guide: (() => { next: THREE.Vector3; left: number } | null) | null = null;
   /** Which way to go for `at`, and how far. Along the cliffs that is by the path, since straight on is over the edge. */
@@ -642,6 +690,11 @@ export class Game {
     const { position: p } = this.state.player;
     way.next.copy(at);
     way.left = Math.hypot(at.x - p.x, at.z - p.z);
+    if (!this.abroad && this.overLand(at, way.left)) {
+      way.next.copy(this.walk.next);
+      way.left = this.walk.left;
+      return way;
+    }
     const climb = this.abroad ? this.world.mainland?.climb : undefined;
     if (!climb || way.left < 40 || climb[climb.length - 1].distanceTo(at) > 25) return way;
     let near = 0;
