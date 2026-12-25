@@ -286,6 +286,10 @@ class Practice implements Gaa {
   use(): void {
     this.enter(this.side, this.pick[this.side]);
   }
+  get manual(): string {
+    return this.game ? 'match' : 'pitch';
+  }
+
   begin(how?: string): void {
     this.enter('football', how === 'ten' ? DRILLS.football.length : how === MATCH ? DRILLS.football.findIndex((d) => d.id === MATCH) : 0);
   }

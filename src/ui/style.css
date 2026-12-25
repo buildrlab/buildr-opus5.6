@@ -51,8 +51,9 @@ kbd.k-down { animation: none; translate: 0 2px; color: #2a1a08; border-color: va
 .lamps i { width: 9px; height: 9px; rotate: 45deg; border: 1px solid rgb(235 230 214 / 0.75); background: rgb(7 20 25 / 0.4); transition: background 0.8s, box-shadow 0.8s, border-color 0.8s; }
 .lamps i.on { background: var(--lamp); border-color: #fff0cf; box-shadow: 0 0 14px 3px rgb(255 190 90 / 0.65); }
 .round { top: var(--safe); right: var(--safe); width: 44px; height: 44px; padding: 9px; border-radius: 50%; }
-.quit { position: absolute; top: calc(var(--safe) + 4px); right: calc(var(--safe) + 56px); padding: 5px 12px; font-size: 16px; pointer-events: auto; }
+.quit { position: absolute; top: calc(var(--safe) + 4px); right: calc(var(--safe) + 108px); padding: 5px 12px; font-size: 16px; pointer-events: auto; }
 .quit:not(:empty) { opacity: 1; }
+.ask { right: calc(var(--safe) + 52px); padding: 0; font: 500 23px/1 'Alegreya Sans', sans-serif; }
 /* On a narrow screen the course runs across the top, so it goes under the menu button. */
 @media (max-width: 640px) { .quit { top: calc(var(--safe) + 56px); right: calc(var(--safe) + 2px); } }
 .quit:empty, .scene .quit, .photographing .quit, #ui:has(.on.over) .quit { display: none; }
@@ -110,6 +111,8 @@ kbd.k-down { animation: none; translate: 0 2px; color: #2a1a08; border-color: va
 .touch button { position: absolute; padding: 15px; border-radius: 50%; width: 62px; height: 62px; background: rgb(7 20 25 / 0.42); touch-action: none; }
 .touch button.on { background: rgb(255 207 125 / 0.55); }
 .touch svg { width: 100%; height: 100%; display: block; }
+.touch button[aria-label]::after { content: attr(aria-label); position: absolute; left: 50%; bottom: -3px; translate: -50% 0; font: 500 13px/1 'Alegreya Sans', sans-serif; white-space: nowrap; text-shadow: 0 1px 3px #000, 0 0 6px #000; pointer-events: none; }
+.touch .t-use::after { display: none; }
 .t-jump { right: calc(var(--safe) + 4px); bottom: calc(var(--safe) + 10px); width: 76px !important; height: 76px !important; }
 .t-use { display: none; right: calc(var(--safe) + 4px); bottom: calc(var(--safe) + 10px); width: 92px !important; height: 92px !important; }
 .sport .t-use { display: block; }
@@ -214,11 +217,9 @@ h1 span { background: linear-gradient(102deg, #cfd6d3 0 38%, #fff6df 47%, #ffd99
 .menu { width: min(860px, 100%); }
 .menu h2 { margin: 0 0 18px; font: 400 46px/1 'Fell', Georgia, serif; }
 .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 48px; margin: 28px 0; }
-.grid, .keys { display: grid; grid-template-columns: auto 1fr; align-items: center; align-content: start; gap: 8px 18px; }
+.grid { display: grid; grid-template-columns: auto 1fr; align-items: center; align-content: start; gap: 8px 18px; }
 .grid > * { min-height: 34px; }
 .grid label { display: flex; align-items: center; }
-.keys p { margin: 0; min-height: 34px; display: flex; align-items: center; }
-.keys[hidden] { display: none; }
 .share { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 .share b { font: italic 21px 'Fell', Georgia, serif; color: var(--lamp); }
 input[type='range'] { width: 100%; accent-color: var(--lamp); }
@@ -404,3 +405,44 @@ p.kit small { display: block; font-size: 14px; line-height: 1.2; opacity: 0.8; }
 .scene .goal, .photographing .goal { opacity: 0; }
 @media (max-width: 640px) { .goal { top: calc(var(--safe) + 30px); font-size: 15px; } }
 @media (min-width: 900px) { #ui:has(.trial.on.over) .earned { left: 34vw; } }
+
+/* How to play */
+.how-layer { place-items: center; padding: 14px; background: rgb(4 12 16 / 0.78); overflow: auto; }
+.how-card { width: min(620px, 100%); max-height: 100%; display: flex; flex-direction: column; background: rgb(9 25 31 / 0.96); border: 1px solid rgb(235 230 214 / 0.2); border-radius: 8px; padding: 22px 28px 16px; box-sizing: border-box; }
+.how-card h2 { margin: 0 0 10px; font: 400 34px/1.05 'Fell', Georgia, serif; }
+.how-card h2 small { display: block; font: 500 14px/1.4 'Alegreya Sans', sans-serif; color: var(--lamp); }
+.how-body { overflow: auto; min-height: 0; flex: 0 1 auto; }
+.how-about { margin: 0 0 10px; font-size: 17px; opacity: 0.8; }
+.how-goal { margin: 0 0 12px; font-size: 19px; line-height: 1.35; }
+.how dl { margin: 0; }
+.how dl div { display: grid; grid-template-columns: minmax(9.5em, 40%) 1fr; gap: 4px 16px; align-items: center; min-height: 40px; padding: 3px 0; border-top: 1px solid rgb(235 230 214 / 0.13); }
+.how dt { font-weight: 500; color: var(--lamp); }
+.how dt kbd { color: var(--foam); }
+.how dd { margin: 0; line-height: 1.25; }
+.how .ico { display: inline-block; width: 30px; height: 30px; vertical-align: middle; }
+.how-tip { margin: 10px 0 0; font-style: italic; opacity: 0.86; }
+.how-card .row { margin-top: 14px; align-items: center; }
+.how-card .row .main { min-width: 150px; }
+.how-again { margin: 8px 0 0; font-size: 15px; opacity: 0.75; }
+.how-again:empty { display: none; }
+.how-foot { display: flex; flex-wrap: wrap-reverse; justify-content: space-between; align-items: center; gap: 0 18px; }
+.how-foot .row { order: -1; }
+.how-hands { display: flex; gap: 8px; margin-top: 14px; }
+/* Whatever a game writes on the screen waits behind the menu. */
+#ui:has(> :is(.menu-layer, .how-layer).on) > :not(.layer) { visibility: hidden !important; }
+.how-hands .now { border-color: var(--lamp); color: var(--lamp); }
+.keys .how-goal { font-size: 17px; }
+@media (max-width: 700px), (max-height: 480px) { .keys { display: none; } }
+@media (max-width: 600px) { .how-card { padding: 18px 18px 12px; } .how dl div { grid-template-columns: 8.6em 1fr; gap: 4px 12px; font-size: 16px; } .how-goal { font-size: 17.5px; } }
+@media (max-height: 480px) {
+  .how-layer { padding: 6px; }
+  .how-card { width: min(820px, 100%); padding: 10px 20px 8px; }
+  .how-card h2 { font-size: 25px; margin-bottom: 4px; }
+  .how-card h2 small { display: inline-block; margin-right: 12px; }
+  .how-goal { font-size: 16.5px; margin-bottom: 6px; line-height: 1.25; }
+  .how dl { columns: 2; column-gap: 26px; }
+  .how dl div { break-inside: avoid; min-height: 34px; padding: 1px 0; font-size: 15.5px; grid-template-columns: 8em 1fr; }
+  .how-tip { margin-top: 6px; font-size: 15px; }
+  .how-card .row, .how-hands { margin-top: 8px; }
+  .how-again { display: none; }
+}

@@ -136,7 +136,7 @@ export class Hud {
     this.parent.classList.remove('chased');
     if (this.button) {
       this.button.innerHTML = this.buttonWas;
-      this.button.setAttribute('aria-label', 'Shield the flame');
+      this.button.setAttribute('aria-label', 'Shield');
     }
   }
 }

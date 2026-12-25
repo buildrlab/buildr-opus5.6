@@ -525,6 +525,8 @@ export interface Sport extends Module {
   colliders: Collider[];
   /** True from taking it up until it ends. The core stops walking, jumping and following. */
   active: boolean;
+  /** Which of the instructions in ui/howto.ts fit what is being played now, when it is not the ones under its id. */
+  readonly manual?: string;
   /** Starts at once, for someone who came straight from the title. `how` is a short way of playing it, on Pattern Day. */
   begin?(how?: string): void | boolean;
   /** Race against this run from now on, or against her own best again. */

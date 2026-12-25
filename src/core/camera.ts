@@ -204,7 +204,8 @@ export class CameraRig {
     } else if (p.riding && this.idleLook > 0.9 && speed > 2.5) {
       this.yaw = dampAngle(this.yaw, p.yaw, 1.15, dt);
     } else if (this.idleLook > 1.6 && speed > 2 && input.move.y > -0.2) {
-      const turn = input.device === 'touch' ? 1.3 : 0.55;
+      // Whoever leaves the mouse alone is playing on the keys, and should never need it to see where they are going.
+      const turn = input.device === 'touch' ? 1.3 : lerp(0.55, 1.25, clamp((this.idleLook - 4) / 3));
       this.yaw = dampAngle(this.yaw, p.yaw, turn * Math.abs(input.move.x) + 0.12, dt);
     }
 

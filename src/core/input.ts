@@ -1,11 +1,11 @@
 import { clamp } from './math';
 
-export type Action = 'jump' | 'use' | 'whistle' | 'photo' | 'pause' | 'mute' | 'confirm' | 'chart' | 'album';
+export type Action = 'help' | 'jump' | 'use' | 'whistle' | 'photo' | 'pause' | 'mute' | 'confirm' | 'chart' | 'album';
 export type Device = 'keyboard' | 'touch' | 'gamepad';
 
 const KEYS: Record<string, Action> = {
   Space: 'jump', KeyE: 'use', KeyF: 'use', Enter: 'confirm', NumpadEnter: 'confirm', KeyQ: 'whistle',
-  KeyP: 'photo', Escape: 'pause', KeyM: 'mute', Tab: 'chart', KeyB: 'album',
+  KeyP: 'photo', Escape: 'pause', KeyM: 'mute', KeyH: 'help', Slash: 'help', Tab: 'chart', KeyB: 'album',
 };
 const PAD: Record<number, Action> = { 0: 'jump', 2: 'use', 3: 'whistle', 8: 'photo', 9: 'pause', 12: 'chart' };
 
@@ -216,12 +216,16 @@ export class Input {
     // The click that takes the mouse is not a kick.
     if (e.button === 0 && this.mouseLocked) this.mouseUse = true;
     if (e.button === 0 && !document.pointerLockElement) {
-      // Refused in some embedded frames; dragging works there instead.
-      try {
-        const asked = this.surface.requestPointerLock() as unknown as Promise<void> | undefined;
-        asked?.catch?.(() => {});
-      } catch { /* dragging still works */ }
+      this.lockMouse();
     }
+  }
+
+  lockMouse(): void {
+    // Refused in some embedded frames; dragging works there instead.
+    try {
+      const asked = this.surface.requestPointerLock() as unknown as Promise<void> | undefined;
+      asked?.catch?.(() => {});
+    } catch { /* dragging still works */ }
   }
 
   private moved(e: PointerEvent): void {

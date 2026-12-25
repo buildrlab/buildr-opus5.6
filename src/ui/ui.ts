@@ -8,6 +8,7 @@ import { KINDS, PAGES, type Album } from '../game/album';
 import { FILMS, SKIES, type Film, type Sky } from '../game/studio';
 import type { Settings } from '../game/save';
 import { icons } from './icons';
+import { GUIDES, guideHtml, switchHtml } from './howto';
 
 /** Photographs taken in the game, one for each thing the title can go straight to. */
 const PICTURES = import.meta.glob<string>('./doors/*.webp', { eager: true, import: 'default' });
@@ -34,6 +35,9 @@ export interface EndingInfo {
 }
 
 export interface MenuActions {
+  /** The instructions for what she is at, and the way to open them large. */
+  guide: string;
+  how(): void;
   resume(): void;
   settings: Settings;
   change(settings: Settings): void;
@@ -189,6 +193,7 @@ export class Ui {
       <div class="hud" data-el="hud">
         <div class="lamps" data-el="lamps" role="img" aria-label="Lighthouses lit: 0 of 5">${'<i></i>'.repeat(LAMPS)}</div>
         <button class="round" data-el="menuButton" aria-label="Menu">${icons.menu}</button>
+        <button class="round ask" data-el="askButton" aria-label="How to play" title="How to play (H)">?</button>
         <button class="quit" data-el="quit"></button>
         <p class="goal" data-el="goal"><i>${icons.way}</i><span></span></p>
         <div class="flame" data-el="flame" role="img" aria-label="Lantern flame">
@@ -208,7 +213,7 @@ export class Ui {
       </div>
       <div class="touch" data-el="touch">
         <div class="stick" data-el="stick"><b></b></div>
-        <button class="t-shield" data-t="shield" aria-label="Shield the flame">${icons.shield}</button>
+        <button class="t-shield" data-t="shield" aria-label="Shield">${icons.shield}</button>
         <button class="t-whistle" data-t="whistle" aria-label="Whistle">${icons.whistle}</button>
         <button class="t-use" data-t="use" aria-label="Kick or strike">${icons.use}</button>
         <button class="t-jump" data-t="jump" aria-label="Jump">${icons.jump}</button>
@@ -224,6 +229,7 @@ export class Ui {
       if (this.hintNow === 'whistle' || this.hintNow === 'lost' || this.hintNow === 'gap' || this.hintNow === 'stay' || this.hintNow === 'session') input.press('whistle');
     });
     this.el.menuButton.addEventListener('click', () => input.press('pause'));
+    this.el.askButton.addEventListener('click', () => input.press('help'));
     this.el.quit.addEventListener('click', () => this.onQuit());
     new LiveKeys(this.root);
     this.earned = new ShellCard(this.root);
@@ -516,7 +522,7 @@ export class Ui {
         <h1><span>Skerrylight</span></h1>
         <p class="tag">${escape(info.tagline)}</p>
         <p class="premise-line">${escape(info.premise)}</p>
-        <div class="row">${start}<button data-a="today">Today’s Pattern Day</button></div>
+        <div class="row">${start}<button data-a="today">Today’s Pattern Day</button><button data-a="how">How to play</button></div>
         ${info.doors.length ? `<div class="straight"><span>Or go straight to</span><button type="button" class="small turn" data-turn="-1" aria-label="Earlier games">‹</button><button type="button" class="small turn" data-turn="1" aria-label="More games">›</button></div><div class="gallery">${info.doors.map((d) => `<button data-a="${d.id}">${picture(d.id)}${d.shells === null ? '' : shellRow(d.shells)}<span>${named(d.label)}</span></button>`).join('')}</div>` : ''}
         <form class="chart">
           <span class="old">Or play</span>${lamps.replace('<button ', '<button type="button" ')}
@@ -542,6 +548,10 @@ export class Ui {
     on('fresh', () => this.leaveTitle(() => info.begin(true)));
     on('new', () => info.newIsland());
     on('today', () => info.pattern());
+    on('how', () => {
+      const guide = info.canContinue || info.week.at === 'done' ? 'free' : 'week';
+      this.how(guide, { about: info.premise, close: () => this.title(info) });
+    });
     info.doors.forEach((d) => on(d.id, () => this.leaveTitle(d.go)));
     const strip = box.querySelector<HTMLElement>('.gallery');
     if (!strip) return;
@@ -562,6 +572,40 @@ export class Ui {
     then();
   }
 
+  /**
+   * How to play whatever she is at, for the hands that are playing it. The first time it is a card before a game begins,
+   * and after that it opens whenever it is asked for.
+   */
+  how(id: string, opts: { first?: boolean; about?: string; close(): void; never?(): void }): void {
+    const guide = GUIDES[id] ?? GUIDES.free;
+    const { first } = opts;
+    const draw = (hands: Device) => {
+      const box = this.layer('how-layer', /* html */ `
+        <div class="how-card how" role="dialog" aria-label="How to play">
+          <h2><small>${first ? 'First time here' : 'How to play'}</small>${guide.title}</h2>
+          <div class="how-body">
+            ${opts.about ? `<p class="how-about">${escape(opts.about)}</p>` : ''}
+            ${guideHtml(guide, hands)}
+          </div>
+          <div class="how-foot">${first ? '' : switchHtml(hands)}
+          <div class="row"><button class="main" data-a="close">${first ? 'Play' : opts.about ? 'Got it' : 'Back to it'}</button>${first ? '<button class="small" data-a="never">Don’t show these</button>' : ''}</div></div>
+          <p class="how-again">${first ? `${this.device === 'touch' ? 'Tap <b>?</b> at the top' : this.device === 'gamepad' ? 'Open the menu' : `Press ${key('H')}`} to see this again.` : ''}</p>
+        </div>`);
+      box.querySelectorAll<HTMLButtonElement>('[data-hands]').forEach((b) => b.addEventListener('click', () => draw(b.dataset.hands as Device)));
+      const close = box.querySelector<HTMLButtonElement>('[data-a=close]')!;
+      close.addEventListener('click', () => {
+        this.sound();
+        opts.close();
+      });
+      box.querySelector('[data-a=never]')?.addEventListener('click', () => {
+        opts.never?.();
+        opts.close();
+      });
+      close.focus({ preventScroll: true });
+    };
+    draw(this.device);
+  }
+
   menu(m: MenuActions): void {
     const s = m.settings;
     const slider = (name: 'music' | 'effects' | 'sensitivity', label: string, min: number, max: number) =>
@@ -571,7 +615,7 @@ export class Ui {
       <div class="menu" role="dialog" aria-label="Paused">
         <h2>Paused</h2>
         ${m.week && !m.game ? `<p class="now"><b>${escape(m.week.day)}</b> ${escape(m.week.task)}${m.week.go ? ' <button class="small" data-a="there">Skip the walk</button>' : ''}</p>${m.week.homes}` : ''}
-        <div class="row"><button class="main" data-a="resume">Back to ${m.game?.label ?? 'the island'}</button>${m.game ? `${m.game.again ? '<button data-a="again">Start it over</button>' : ''}<button data-a="leave">Leave it</button>` : m.chart ? '<button data-a="chart">Unroll the chart</button>' : ''}<button data-a="photo">Take a photograph</button><button data-a="album">Open the album</button>${m.dress ? '<button data-a="dress">Change her colours</button>' : ''}${m.game ? '' : '<button data-a="unstick">I\'m stuck, back to the path</button>'}</div>
+        <div class="row"><button class="main" data-a="resume">Back to ${m.game?.label ?? 'the island'}</button><button data-a="how">How to play</button>${m.game ? `${m.game.again ? '<button data-a="again">Start it over</button>' : ''}<button data-a="leave">Leave it</button>` : m.chart ? '<button data-a="chart">Unroll the chart</button>' : ''}<button data-a="photo">Take a photograph</button><button data-a="album">Open the album</button>${m.dress ? '<button data-a="dress">Change her colours</button>' : ''}${m.game ? '' : '<button data-a="unstick">I\'m stuck, back to the path</button>'}</div>
         ${m.outings.length ? `<div class="row doors"><span>Or go off to</span>${m.outings.map((d) => `<button class="small" data-a="${d.id}">${d.label}</button>`).join('')}</div>` : ''}
         <section class="sofar" aria-label="The island so far"><p><b>${m.share}%</b> of the island</p><ul>${m.sofar.map((l) => `<li${l.have >= l.of ? ' class="full"' : ''} title="${l.hint}"><span>${l.what}</span><b>${l.have}/${l.of}</b><i style="--k:${Math.min(1, l.have / l.of)}"></i></li>`).join('')}</ul>${m.asked.length ? `<p class="asked"><b>Promised</b> ${m.asked.map(escape).join('. ')}</p>` : ''}</section>
         <div class="cols">
@@ -581,16 +625,7 @@ export class Ui {
             <label for="s-quality">Picture</label>
             <select id="s-quality">${(['auto', 'low', 'medium', 'high'] as const).map((q) => `<option value="${q}" ${q === s.quality ? 'selected' : ''}>${{ auto: 'Automatic', low: 'Light', medium: 'Balanced', high: 'Full' }[q]}</option>`).join('')}</select>
           </section>
-          <section class="keys"${m.game ? ' hidden' : ''}>
-            ${d === 'touch'
-              ? '<p>Left thumb</p><p>Walk, or run if pushed far</p><p>Right thumb</p><p>Look</p>'
-              : `<p>${d === 'gamepad' ? 'Left stick' : `${key('W')}${key('A')}${key('S')}${key('D')}`}</p><p>Walk</p><p>${KEY.run[d]}</p><p>Run</p>`}
-            <p>${KEY.jump[d]}</p><p>Jump, then again in the air to glide</p>
-            <p>${KEY.whistle[d]}</p><p>Whistle: Bosun shows the way</p>
-            <p>${KEY.shield[d]}</p><p>Shield the flame</p>
-            <p>${KEY.use[d]}</p><p>Use, light, read, pet</p>
-            ${d === 'touch' ? '' : `<p>${KEY.chart[d]}</p><p>Chart</p><p>${KEY.photo[d]}</p><p>Photograph</p>${d === 'keyboard' ? `<p>${key('B')}</p><p>Album</p>` : ''}`}
-          </section>
+          <section class="keys how" aria-label="Controls">${guideHtml(GUIDES[m.guide], d)}</section>
         </div>
         <div class="share"><span>Chart <b>${escape(m.seed)}</b></span><button class="small" data-a="copy">Copy a link to this island</button><button class="small" data-a="restart">Start again</button></div>
       </div>`);
@@ -610,6 +645,7 @@ export class Ui {
       });
     };
     on('resume', () => m.resume());
+    on('how', () => m.how());
     if (m.week?.go && !m.game) on('there', m.week.go);
     if (m.game) {
       if (m.game.again) on('again', m.game.again);

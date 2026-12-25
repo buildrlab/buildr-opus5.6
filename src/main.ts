@@ -14,6 +14,7 @@ import { Currach } from './game/currach';
 import { create as createRowing } from './row';
 import { create as createFishing } from './fish';
 import { CameraRig } from './core/camera';
+import { see, seen } from './ui/howto';
 import { PREMISE } from './saga/houses';
 import { Saga } from './saga';
 import { TideRace } from './adrift';
@@ -514,6 +515,45 @@ async function start(): Promise<void> {
     }
   };
 
+  /** Which instructions fit what she is at now. */
+  const guide = (): string => {
+    const at = game.pastimes.find((p) => p.sport.active);
+    if (at) return at.sport.manual ?? at.id;
+    if (adrift?.active) return 'adrift';
+    if (chase.state === 'running') return 'chase';
+    if (strand.near) return 'strand';
+    if (follow.state === 'running') return 'follow';
+    if (fog.state === 'running') return 'fog';
+    const { player } = state;
+    if (player.boat) return 'sea';
+    if (player.mode === 'glide') return 'glide';
+    if (player.riding) return 'ride';
+    return saga.now ? 'week' : game.abroad ? 'cliffs' : state.lit > 0 && state.lit < 5 ? 'lamps' : 'free';
+  };
+  /** These explain themselves on the way in, or are over before there is time to read. */
+  const QUIET = new Set(['pub', 'strand', 'sea', 'glide', 'ride', 'week', 'cliffs', 'lamps', 'free']);
+  const shown = seen();
+  let helping: (() => void) | null = null;
+  const openHow = (first = false, back = () => pause(false)) => {
+    const id = guide();
+    const locked = input.mouseLocked;
+    input.captureMouse = false;
+    input.releaseMouse();
+    pause(true);
+    see(id);
+    shown.add(id);
+    helping = () => {
+      helping = null;
+      back();
+      // The mouse goes back to looking about by itself.
+      if (locked && !paused && input.captureMouse) input.lockMouse();
+    };
+    ui.how(id, { first, close: () => helping?.(), never: () => {
+      see('*');
+      shown.add('*');
+    } });
+  };
+
   const openMenu = () => {
     input.releaseMouse();
     input.captureMouse = false;
@@ -522,6 +562,7 @@ async function start(): Promise<void> {
     const now = game.pastimes.find((p) => p.sport.active);
     const { outings } = game;
     ui.menu({
+      guide: guide(), how: () => openHow(false, openMenu),
       game: now ? {
         label: now.label,
         again: outings.some(({ id }) => id === now.id) ? () => {
@@ -860,13 +901,19 @@ async function start(): Promise<void> {
     if (!busyWith && !state.player.boat) ui.earned.hide();
     const free = game.started && !state.cinematic && !ui.reading && !closeWardrobe;
     if (input.take('pause')) {
-      if (closeAlbum) closeAlbum();
+      if (helping) helping();
+      else if (closeAlbum) closeAlbum();
       else if (closeWardrobe) closeWardrobe();
       else if (photographing) closePhoto();
       else if (charting) closeChart();
       else if (paused) pause(false);
       else if (game.started && !ui.reading) openMenu();
     }
+    if (input.take('help')) {
+      if (helping) helping();
+      else if (free && !paused && !photographing) openHow();
+    }
+    if (helping && (input.take('use') || input.take('confirm') || input.take('jump'))) helping();
     if (input.take('chart')) {
       if (charting) closeChart();
       else if (free && !paused && !photographing) openChart();
@@ -877,6 +924,10 @@ async function start(): Promise<void> {
     }
     if (photographing && !paused && (input.take('use') || input.take('confirm'))) takePhoto();
     if (input.take('photo') && free && !paused && !photographing) openPhoto();
+    if (free && !paused && !photographing && post.fade < 0.2 && !shown.has('*')) {
+      const id = guide();
+      if (!QUIET.has(id) && !shown.has(id)) openHow(true);
+    }
     if (paused) return;
     const dt = Math.min(0.05, real);
     step(dt);
