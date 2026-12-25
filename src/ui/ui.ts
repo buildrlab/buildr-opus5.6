@@ -404,6 +404,10 @@ export class Ui {
   sport(on: boolean): void {
     this.root.classList.toggle('sport', on);
   }
+  /** There is nothing to jump over in a boat, and no flame to shield. */
+  afloat(on: boolean): void {
+    this.root.classList.toggle('afloat', on);
+  }
 
   /** Finale: nothing on screen but the words. */
   quiet(on: boolean): void {

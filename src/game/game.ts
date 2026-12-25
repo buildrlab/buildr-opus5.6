@@ -2796,6 +2796,7 @@ export class Game {
     // Not on a gallery either: the leap that follows needs a clear view.
     this.places.update(dt, p.position, this.started && this.post.fade < 0.5 && !this.busy && !playing && p.mode !== 'glide' && p.position.y < this.world.heightAt(p.position.x, p.position.z) + 5 && !this.ui.speaking);
     this.watchAnimals(dt);
+    this.ui.afloat(!!this.state.player.boat);
     this.teachWalking(dt);
     this.watchLost(dt);
     this.checkSea();

@@ -112,6 +112,8 @@ kbd.k-down { animation: none; translate: 0 2px; color: #2a1a08; border-color: va
 .t-use { display: none; right: calc(var(--safe) + 4px); bottom: calc(var(--safe) + 10px); width: 92px !important; height: 92px !important; }
 .sport .t-use { display: block; }
 .sport :is(.t-shield, .t-whistle, .t-jump, .flame) { display: none; }
+.afloat :is(.t-shield, .t-jump) { display: none; }
+.afloat .t-whistle { bottom: calc(var(--safe) + 10px); }
 .t-shield { right: calc(var(--safe) + 90px); bottom: calc(var(--safe) + 4px); }
 .t-whistle { right: calc(var(--safe) + 14px); bottom: calc(var(--safe) + 98px); }
 .stick { position: absolute; left: 0; top: 0; opacity: 0; }
