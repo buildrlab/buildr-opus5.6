@@ -324,7 +324,7 @@ export class Game {
   private cross(to: 'island' | 'mainland'): void {
     const { scene } = this.ctx;
     const { world, colliders } = this;
-    const { state } = this.ctx;
+    const { state } = this;
     this.abroad = to === 'mainland';
     // Christmas is the island's. Under snow, Slieve League has no colour in it.
     if (this.abroad) {
