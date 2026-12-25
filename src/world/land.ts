@@ -201,28 +201,38 @@ export const QUARTZ = /* glsl */ `
 vec3 skQuartz(vec3 p, vec3 n) {
   float along = p.x * 0.5 + p.z * 0.86, eye = distance(p, cameraPosition);
   float w1 = texture2D(tNoise, vec2(along * 0.0021, p.y * 0.0040)).r, w2 = texture2D(tNoise, vec2(along * 0.011, p.y * 0.017)).r;
-  // the beds are tipped and gently folded; bent any harder they turn to marble
-  float bed = p.y + p.z * 0.14 - p.x * 0.06 + (w1 - 0.5) * 17.0 + (w2 - 0.5) * 2.6;
-  float b1 = texture2D(tNoise, vec2(bed * 0.0125, along * 0.0011)).r, b2 = texture2D(tNoise, vec2(bed * 0.047, along * 0.0042 + 0.3)).r, b3 = texture2D(tNoise, vec2(bed * 0.16, along * 0.021 + 0.6)).r;
-  // rain and rockfall draw their own lines down the face
-  float run = texture2D(tNoise, vec2(along * 0.034 + w2 * 0.25, p.y * 0.0042)).r, run2 = texture2D(tNoise, vec2(along * 0.13 + w2 * 0.35, p.y * 0.016)).r;
-  // the face itself is broken stone: blocks and scars of every size, each lit along its upper edge and dark beneath
-  vec2 q = vec2(along + p.y * 0.22, p.y - along * 0.12), lift = vec2(0.35, 1.0);
-  float f1 = texture2D(tNoise, q * vec2(0.026, 0.013)).r, f2 = texture2D(tNoise, q * vec2(0.115, 0.043) + 0.3).r, f3 = texture2D(tNoise, q * vec2(0.37, 0.24) + 0.7).g;
-  float r1 = f1 - texture2D(tNoise, (q + lift * 7.0) * vec2(0.026, 0.013)).r, r2 = f2 - texture2D(tNoise, (q + lift * 2.4) * vec2(0.115, 0.043) + 0.3).r, r3 = f3 - texture2D(tNoise, (q + lift * 0.7) * vec2(0.37, 0.24) + 0.7).g;
-  float fine = smoothstep(420.0, 90.0, eye), rel = r1 * 0.95 + r2 * 0.75 + r3 * 0.80 * fine;
-  float tone = b1 * 0.30 + b2 * 0.30 + b3 * 0.17 + f1 * 0.13 + f2 * 0.09 + f3 * 0.09 * fine + 0.045 * (1.0 - fine) - 0.040 + (run2 - 0.5) * 0.12;
-  vec3 c = mix(vec3(0.112, 0.106, 0.104), vec3(0.168, 0.157, 0.146), smoothstep(0.32, 0.50, tone));
-  c = mix(c, vec3(0.240, 0.222, 0.196), smoothstep(0.44, 0.62, tone));
-  c = mix(c, vec3(0.350, 0.328, 0.290), smoothstep(0.56, 0.76, tone));
-  // iron: some bays of the cliff are stained ochre and rust, bleeding downward, and most hardly at all
-  float iron = smoothstep(0.48, 0.70, texture2D(tNoise, vec2(along * 0.0043 + 0.2, p.y * 0.0063)).r * 0.52 + run * 0.28 + f2 * 0.20);
-  c = mix(c, c * mix(vec3(1.50, 1.04, 0.62), vec3(1.44, 0.88, 0.58), smoothstep(0.35, 0.65, b1)), iron * 0.72);
+  // the face itself is broken stone: blocks and scars of every size, wider than they are tall, each lit along its upper edge and dark beneath
+  vec2 q = vec2(along + p.y * 0.10, p.y - along * 0.12), lift = vec2(0.30, 1.0);
+  float f1 = texture2D(tNoise, q * vec2(0.017, 0.024)).r, f2 = texture2D(tNoise, q * vec2(0.058, 0.082) + 0.3).r, f3 = texture2D(tNoise, q * vec2(0.23, 0.31) + 0.7).g;
+  float r1 = f1 - texture2D(tNoise, (q + lift * 5.0) * vec2(0.017, 0.024)).r, r2 = f2 - texture2D(tNoise, (q + lift * 1.6) * vec2(0.058, 0.082) + 0.3).r, r3 = f3 - texture2D(tNoise, (q + lift * 0.6) * vec2(0.23, 0.31) + 0.7).g;
+  // the beds are tipped and gently folded; bent any harder they turn to marble. Every scar has slipped them up or down a little, so no band runs clean
+  float bed = p.y + p.z * 0.14 - p.x * 0.06 + (w1 - 0.5) * 19.0 + (w2 - 0.5) * 2.6 + (f1 - 0.5) * 5.5 + (f2 - 0.5) * 1.3;
+  float b1 = texture2D(tNoise, vec2(bed * 0.0125, along * 0.0011)).r, b2 = texture2D(tNoise, vec2(bed * 0.041, along * 0.0036 + 0.3)).r, b3 = texture2D(tNoise, vec2(bed * 0.14, along * 0.017 + 0.6)).r;
+  // rain and rockfall draw their own lines down the face, faintly
+  float run = texture2D(tNoise, vec2(along * 0.034 + w2 * 0.25, p.y * 0.0060)).r, run2 = texture2D(tNoise, vec2(along * 0.11 + w2 * 0.5, p.y * 0.030)).r;
+  float fine = smoothstep(420.0, 90.0, eye), rel = r1 * 1.05 + r2 * 0.95 + r3 * 0.85 * fine;
+  float tone = b1 * 0.30 + b2 * 0.34 + b3 * 0.18 + f1 * 0.08 + f2 * 0.07 + f3 * 0.08 * fine + 0.04 * (1.0 - fine) - 0.025;
+  vec3 c = mix(vec3(0.104, 0.100, 0.102), vec3(0.168, 0.157, 0.146), smoothstep(0.34, 0.47, tone));
+  c = mix(c, vec3(0.246, 0.226, 0.198), smoothstep(0.45, 0.58, tone));
+  // white quartzite in its own beds
+  c = mix(c, vec3(0.430, 0.408, 0.368), smoothstep(0.55, 0.68, tone));
+  // iron: whole bays and beds of the cliff are ochre or rust, others none at all; and a little green where copper and damp have got in
+  float bay = texture2D(tNoise, vec2(along * 0.0052 + 0.2, bed * 0.0085)).r, iron = smoothstep(0.42, 0.60, bay * 0.60 + b2 * 0.26 + f2 * 0.14);
+  c = mix(c, c * mix(vec3(1.56, 1.06, 0.50), vec3(1.40, 0.74, 0.44), smoothstep(0.42, 0.58, b3 * 0.5 + b1 * 0.5)), iron * 0.74);
+  c = mix(c, c * vec3(0.80, 0.98, 0.74), 0.55 * (1.0 - iron) * smoothstep(0.50, 0.64, texture2D(tNoise, vec2(bed * 0.021 + 0.5, along * 0.006)).r));
   c *= clamp(1.0 + rel * 1.35, 0.42, 1.60);
   // joints and dark clefts
-  float cl = smoothstep(0.42, 0.26, run) * 0.40 + smoothstep(0.38, 0.28, run2) * 0.30 * smoothstep(420.0, 120.0, eye);
+  float cl = smoothstep(0.40, 0.26, run) * 0.34 + smoothstep(0.38, 0.28, run2) * 0.20 * smoothstep(420.0, 120.0, eye);
   c *= 1.0 - cl;
   c *= 0.86 + 0.28 * texture2D(tNoise, vec2(along, p.y) * 0.21).a;
+  { // ledges: a shelf every eight or ten metres that runs a while and gives out, grassed along the top, in shadow under the lip
+    float sh = bed / 9.0 + (b1 - 0.5) * 2.0, sf = fract(sh), sid = floor(sh), aw = fwidth(sh);
+    float runs = smoothstep(0.47, 0.60, textureLod(tNoise, vec2(along * 0.019 + sid * 0.31, sid * 0.17), 1.0).r * 0.75 + f2 * 0.25) * smoothstep(0.5, 0.15, aw) * smoothstep(12.0, 26.0, p.y);
+    float top = smoothstep(0.30 + 0.25 * f3, 0.06, sf), lipd = smoothstep(0.80, 0.98, sf);
+    c *= 1.0 - 0.48 * runs * lipd;
+    float hair = texture2D(tNoise, vec2(along * 0.45, p.y * 0.33)).a;
+    c = mix(c, mix(vec3(0.052, 0.070, 0.026), vec3(0.142, 0.160, 0.056), hair * 0.6 + f3 * 0.4), 0.86 * runs * top);
+  }
   // black and weedy where the swell reaches, then a pale scoured band
   float up = p.y + (w2 - 0.5) * 6.0;
   c = mix(c, vec3(0.205, 0.190, 0.165), 0.45 * smoothstep(14.0, 6.0, up));
