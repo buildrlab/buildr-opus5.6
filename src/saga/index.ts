@@ -875,6 +875,13 @@ export class Saga {
     // As near as she can to where she came from, but where somebody sitting down can see her.
     const turn = Math.atan2(p.x - at.x, p.z - at.z) - facing;
     const from = facing + clamp(Math.atan2(Math.sin(turn), Math.cos(turn)), -0.55, 0.55);
+    // Nor with somebody else standing between the two of them.
+    const people = this.deps.life.people!;
+    const others = [...people.list, ...(people.guests ?? [])].filter((o) => o.here && Math.hypot(o.position.x - at.x, o.position.z - at.z) > 0.3).map((o) => o.position);
+    const crosses = (o: THREE.Vector3, x: number, z: number) => {
+      const k = clamp(((o.x - at.x) * (x - at.x) + (o.z - at.z) * (z - at.z)) / (apart * apart), 0, 1);
+      return Math.hypot(at.x + (x - at.x) * k - o.x, at.z + (z - at.z) * k - o.z) < 0.6;
+    };
     let best = from;
     let least = Infinity;
     for (let i = 0; i < 16; i++) {
@@ -882,7 +889,7 @@ export class Saga {
       const x = at.x + Math.sin(a) * apart;
       const z = at.z + Math.cos(a) * apart;
       const y = world.heightAt(x, z);
-      const worth = Math.abs(y - at.y) * 4 + Math.ceil(i / 2) * 0.2 + (colliders.blocks(x, y + 0.9, z, 0.35) ? 50 : 0);
+      const worth = Math.abs(y - at.y) * 4 + Math.ceil(i / 2) * 0.2 + (colliders.blocks(x, y + 0.9, z, 0.35) ? 50 : 0) + (others.some((o) => crosses(o, x, z)) ? 30 : 0);
       if (worth < least) [least, best] = [worth, a];
     }
     const x = at.x + Math.sin(best) * apart;
@@ -1393,6 +1400,8 @@ export class Saga {
     this.hearth = null;
     this.facing = true;
     this.round = true;
+    // He turns to her before anybody chooses where to look at him from.
+    yield 1.1;
     this.seen = null;
     stage.camera.play(this.shot, 0.7);
     yield* this.speak(step.to, step.opening);
