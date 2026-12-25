@@ -468,15 +468,12 @@
     talk: { seed: 'gannet-5', lit: 0, seconds: 2.4, bot: false, week: [1, 1],
       async setup() {
         await day();
-        const nora = k.life.people.list.find((p) => p.id === 'nora');
-        const p = nora.position, yaw = nora.yaw ?? 0, eye = p.y + 1.5;
-        const a = yaw + 0.42;
-        return (t, position, target) => {
-          const far = 1.5 - t * 0.06;
-          position.set(p.x + Math.sin(a) * far, eye + 0.06, p.z + Math.cos(a) * far);
-          target.set(p.x, eye - 0.04, p.z);
-          return 34;
-        };
+        const { position: p, yaw } = k.life.people.list.find((o) => o.id === 'nora');
+        k.game.stage.place(new Vector3(p.x + Math.sin(yaw) * 1.7, p.y, p.z + Math.cos(yaw) * 1.7), yaw + Math.PI);
+        step(1, false);
+        k.input.press('use');
+        // The game's own camera for two people talking, with her on Nóra's first words.
+        step(5.5, false);
       } },
   };
 
