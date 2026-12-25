@@ -219,6 +219,8 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
       const u = [x + w / 2 + 0.12, yr + 0.06, z], v = [x - w / 2 - 0.12, yr + 0.06, z];
       if (s > 0) b.quad(p, q, u, v); else b.quad(q, p, v, u);
     }
+    b.set(Surf.Paint, 0x6d625a); // clay ridge tiles along the top
+    for (let i = 0, n = Math.round(w / 0.55), l = (w + 0.2) / n; i < n; i++) b.box(x - w / 2 - 0.1 + l * (i + 0.5), yr - 0.03, z, l - 0.03, 0.13 + (i % 2) * 0.012, 0.24);
     const keep = { x, z };
     for (const s of [-1, 1]) for (const k of [-0.28, 0.28]) {
       const wx = keep.x + k * w, wz = keep.z + (s * d) / 2 + s * 0.03, W = 0.42;

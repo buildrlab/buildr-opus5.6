@@ -380,7 +380,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf; vEdge = aEdge; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = mat3(modelMatrix) * normal;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec2 vEdge; varying float vSurf; varying vec3 vWP, vWN; uniform float uGlow[10]; uniform float uHome[5]; uniform vec3 uSills[3];\n${ATM}\n${LAND}\n${GRAIN}
-        uniform sampler2D tHeight; vec3 skDent;
+        uniform sampler2D tHeight; float skTile = 0.5; vec2 roofAt = vec2(0.0); vec3 skDent;
         float skFoot(vec3 p) { return p.y - texture2D(tHeight, (p.xz / ${CELL.toFixed(4)} + ${((N - 1) / 2).toFixed(1)} + 0.5) / ${N}.0).r; }`)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(normal + (viewMatrix * vec4(skDent, 0.0)).xyz);')
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
@@ -452,8 +452,17 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           bc *= 0.85 + 0.3 * nb;
           bc = mix(bc, vec3(0.27, 0.105, 0.04), smoothstep(0.58, 0.70, na) * 0.55 * (1.0 - 0.8 * aRoom.w));
         } else if (sf < 5.5) {
-          float rowl = smoothstep(0.40, 0.5, abs(fract(vWP.y / 0.22) - 0.5));
-          bc *= (0.8 + 0.4 * nb) * (1.0 - 0.35 * rowl);
+          // slates hung in courses, each over the joint of the two below, no two off the same split of rock
+          vec2 along = normalize(vec2(bn.z, -bn.x) + 1e-5), sl = vec2(dot(vWP.xz, along), vWP.y) / vec2(0.30, 0.165);
+          roofAt = sl;
+          float course = floor(sl.y), cu = sl.x + course * 0.5 + 0.12 * fract(course * 0.618), up = fract(sl.y), far = smoothstep(0.55, 0.16, max(fwidth(sl.x), fwidth(sl.y)));
+          skTile = fract(sin(dot(vec2(floor(cu), course), vec2(12.99, 78.2))) * 43758.5); float ht = fract(skTile * 57.3), side = fract(cu) - 0.5;
+          float tail = smoothstep(0.80, 0.97, up), joint = smoothstep(0.445, 0.485, abs(side)), lip = smoothstep(0.13, 0.03, up);
+          bc *= mix(1.0, (0.74 + 0.50 * skTile) * (1.0 - 0.55 * tail) * (1.0 - 0.45 * joint) * (1.0 + 0.30 * lip), far) * (0.86 + 0.28 * nb);
+          bc *= mix(vec3(1.0), mix(vec3(1.10, 0.97, 1.06), vec3(0.94, 1.04, 0.98), ht), far);
+          bc = mix(bc, vec3(0.36, 0.37, 0.32), smoothstep(0.60, 0.70, texture2D(tNoise, sl * 0.21).a * 0.7 + nb * 0.3) * 0.45); // lichen
+          bc = mix(bc, vec3(0.075, 0.095, 0.030), smoothstep(0.50, 0.70, na * 0.6 + nb * 0.4 + 0.12 * tail) * 0.55);          // moss, where the wet sits
+          skDent = (vec3(along.x, 0.0, along.y) * (ht - 0.5) * 0.10 + vec3(0.0, 1.0, 0.0) * ((skTile - 0.5) * 0.12 - 0.25 * lip)) * far;
         } else if (sf > 11.5) { // holly: waxy, so it sheds the snow and catches what light there is
           bc *= 1.25; totalEmissiveRadiance += bc * vec3(1.0, 0.72, 0.42) * 0.28 * aNight * (1.0 - aRoom.w);
         } else if (sf > 10.5) { // a paper lantern with a candle in it
@@ -589,13 +598,19 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
         }
         if (aSnow > 0.01 && aRoom.w < 0.5 && (sf < 5.5 || sf > 7.5) && sf < 10.5) { // a dusting, thickest where nothing sheds it
           float fall = texture2D(tNoise, vWP.xz * 0.21).r * 0.55 + texture2D(tNoise, vWP.xz * 1.7).a * 0.45;
+          if (sf > 4.5) { // on a roof it goes from the bottom of each slate, or in combed streaks down thatch, and slips near the eaves
+            float near = smoothstep(70.0, 22.0, distance(vWP, cameraPosition));
+            float comb = sf < 5.5 ? 0.55 * texture2D(tNoise, roofAt * vec2(0.22, 0.09)).a + 0.25 * nb + 0.20 * skTile : 0.6 * texture2D(tNoise, vEdge * vec2(0.85, 0.12)).a + 0.4 * texture2D(tNoise, vEdge * vec2(2.3, 0.21) + 0.3).a;
+            fall = 0.34 + 0.52 * comb + (sf < 5.5 ? -0.34 * near * smoothstep(0.80, 0.95, fract(roofAt.y)) * (0.4 + 0.6 * nb) : 0.0);
+          }
           float lie = smoothstep(0.34, 0.72, bn.y) * smoothstep(1.8, 3.4, vWP.y) * smoothstep(0.60 - 0.46 * aSnow - 0.4 * aDeep, 0.94 - 0.36 * aSnow - 0.4 * aDeep, fall + 0.10 * bn.y) * (1.0 - skTomb(vWP).z);
           bc = mix(bc, vec3(0.95, 0.99, 1.02) * dot(bc, vec3(0.30, 0.58, 0.12)), 0.5 * smoothstep(0.34, 0.72, bn.y) * smoothstep(1.8, 3.4, vWP.y));
           bc = mix(bc, vec3(0.80, 0.84, 0.90) * (0.92 + 0.16 * fall), lie * 0.92);
         }
         if (aSoak > 0.02 && aRoom.w < 0.5 && ((sf > 0.95 && sf < 1.5) || (sf > 4.5 && sf < 5.5))) { // rain on stone and slate: darker, and what lies open to the sky holds a film of it
           float drench = aSoak * (1.0 - skTomb(vWP).z) * smoothstep(0.0, 0.6, vWP.y), film = smoothstep(0.25, 0.85, bn.y) * smoothstep(0.34, 0.62, na * 0.45 + nb * 0.55 + 0.10);
-          vec3 vv = normalize(vWP - cameraPosition), wnn = normalize(soft + skDent * 0.7 + vec3(0.0, 0.8, 0.0) * film);
+          if (sf > 4.5) film = 0.10 + 0.22 * skTile; // a pitched roof holds no puddles: every slate has its own thin shine
+          vec3 vv = normalize(vWP - cameraPosition), wnn = normalize(soft + skDent * 0.7 + vec3(0.0, sf > 4.5 ? 0.0 : 0.8, 0.0) * film);
           bc *= mix(1.0, 0.70, drench);
           totalEmissiveRadiance += skAir(reflect(vv, wnn)) * (0.05 + 0.95 * pow(1.0 - max(dot(-vv, wnn), 0.0), 5.0)) * drench * (0.18 + 0.62 * film);
         }

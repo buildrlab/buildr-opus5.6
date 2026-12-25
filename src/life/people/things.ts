@@ -148,8 +148,10 @@ export function currach(): THREE.BufferGeometry {
     const tar = new THREE.Color(0x141312);
     const bare = new THREE.Color(0x8c7f68);
     const c = new THREE.Color();
-    const COLS = 120;
-    const ROWS = 27;
+    const COLS = 86;
+    const ROWS = 45;
+    /** The last column of the tar: every row of points is stretched to end it where the brush did. */
+    const WET = 52;
     const pos: number[] = [];
     const col: number[] = [];
     const idx: number[] = [];
@@ -165,12 +167,14 @@ export function currach(): THREE.BufferGeometry {
       const base = pos.length / 3;
       for (let i = 0; i <= COLS; i++)
         for (let j = 0; j <= ROWS; j++) {
-          const u = (i / COLS) * 2 - 1;
+          const v = j / ROWS;
+          const edge = 0.2 + 0.07 * Math.sin(v * 21) + 0.035 * Math.sin(v * 47 + 1) + 0.03 * Math.sin(v * 117 + 2);
+          const u = i <= WET ? -1 + (i / WET) * (1 + edge) : edge + 0.005 + ((i - WET - 1) / (COLS - WET - 1)) * (0.995 - edge);
+          const wet = i <= WET;
           const a = ((j / ROWS) * 2 - 1) * 1.5;
           pos.push(...shape(u, a, grow));
-          const lath = Math.abs(((j / ROWS) * 9) % 1) < 0.34 || i % 13 < 2;
-          const edge = 0.2 + 0.09 * Math.sin(j * 1.27) + 0.05 * Math.sin(j * 2.9);
-          c.copy(grow < 1 ? bare : u < edge ? tar : bare).multiplyScalar(grow < 1 ? 0.35 : u < edge ? 1 : lath ? 1.12 : 0.8);
+          const lath = (v * 9) % 1 < 0.34 || ((u + 1) * 4.6) % 1 < 0.16;
+          c.copy(grow === 1 && wet ? tar : bare).multiplyScalar(grow < 1 ? 0.35 : wet ? 1 : lath ? 1.12 : 0.8);
           col.push(c.r, c.g, c.b);
         }
       for (let i = 0; i < COLS; i++)

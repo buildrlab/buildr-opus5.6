@@ -73,6 +73,15 @@ export function installAtmosphere() {
       float skSun = skSunAt(skWorld) * (1.0 - skIn.z);`)
     .replace('getDirectionalLightInfo( directionalLight, directLight );',
       'getDirectionalLightInfo( directionalLight, directLight );\n directLight.color *= skSun;');
+  // The ground under a lantern gives its light back, up under a coat and round to the side that is turned away.
+  const ambient = 'vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );';
+  if (!C.lights_fragment_begin.includes(ambient)) throw new Error('three: ambient light has changed');
+  C.lights_fragment_begin = C.lights_fragment_begin.replace(ambient, `${ambient}
+    #if defined( STANDARD ) && ( NUM_POINT_LIGHTS > 0 )
+      { vec3 skB = pointLights[ 0 ].position - ( viewMatrix * vec4( 0.0, 0.8, 0.0, 0.0 ) ).xyz - geometryPosition;
+        float skD = dot( skB, skB );
+        irradiance += pointLights[ 0 ].color * vec3( 0.95, 1.0, 0.8 ) * 0.11 * ( 0.55 + 0.45 * dot( skB, geometryNormal ) * inversesqrt( skD + 1e-4 ) ) / ( 1.0 + 1.1 * skD ); }
+    #endif`);
   C.lights_fragment_end += `
     { vec3 skN = (vec4(geometryNormal, 0.0) * viewMatrix).xyz;
       if (aRoom.w > 0.5) { reflectedLight.indirectDiffuse *= skRoomAO(skWorld); reflectedLight.directDiffuse += diffuseColor.rgb * skRoom(skWorld, skN) * (0.35 + 0.65 * skRoomAO(skWorld)); }

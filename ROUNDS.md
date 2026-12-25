@@ -236,3 +236,6 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 230 | On phones the grass was single thick spikes, and flowers were flat pentagons. | Clumps of fine blades, and flowers with petals and a yellow eye, at no measurable cost. |
 | 231 | The whale's great leap at the end hardly wet the sea: one puff, and a lit disc for foam. | White water boils round him, sheets pour off his back, and he lands in a wall of spray that leaves lace on the sea. |
 | 232 | Dolphins came and went through the sea almost dry. | They trail water as they leap, and go in with a crown of bright drops. So do seals, gannets and eagles. |
+| 233 | The wet tar on Sorcha's boat ended in a blocky staircase. | It ends in brush strokes. |
+| 234 | At dusk her lantern lit the grass around her, and her own back stayed black. | The ground gives its light back, up under her coat and onto anyone who stands by her. |
+| 235 | The keepers' cottage roofs were one flat dark colour with lines across, and Christmas snow lay on every roof in big round blotches. | Slates, hung in courses, each its own shade, with a thin shine when wet, lichen and moss, and clay tiles along the ridge. Snow goes slate by slate, and in combed streaks off thatch. |
