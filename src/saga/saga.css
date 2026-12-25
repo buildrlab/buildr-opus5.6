@@ -42,7 +42,7 @@
 .week .flame, .week .t-shield { display: none; }
 .menu .now { margin: 0 0 14px; padding: 8px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; background: rgb(255 207 125 / 0.1); border-left: 3px solid var(--lamp); } .menu .now b { color: var(--lamp); }
 .day-card span i { font: italic 24px/1 'Fell', serif; margin-right: 8px; color: var(--foam); }
-.skip-walk { position: absolute; left: var(--safe); top: calc(var(--safe) + 44px); min-height: 36px; padding: 4px 11px 4px 7px; font-size: 15px; opacity: 0; visibility: hidden; transition: opacity 0.4s; }
+.skip-walk { position: absolute; left: var(--safe); top: calc(var(--safe) + var(--goal, 37px) + 7px); min-height: 36px; padding: 4px 11px 4px 7px; font-size: 15px; opacity: 0; visibility: hidden; transition: opacity 0.4s; }
 .skip-walk.on { opacity: 0.85; visibility: visible; }
 .scene .skip-walk, .photographing .skip-walk, .quiet .skip-walk, #ui:has(.layer.on) .skip-walk { display: none; }
 #ui:not([data-device='keyboard']) .skip-walk kbd { display: none; }
