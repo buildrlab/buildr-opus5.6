@@ -28,17 +28,18 @@ export function headline({ honest, caught, wrong, shown }: Night): string {
 function report(n: Night): string[] {
   return [
     'A young woman held on Thursday for the killing of the island farmer Manus Friel (68) was let go at first light this morning, on the pier, in front of everybody who lives there. There are eight of them.',
-    'A dealer from the mainland has been charged. He was taken out of the water twenty metres from the slip, with his hat on. His boat had no bung in it. Nobody could say where the bung was, and several people said so.',
+    'On Wednesday evening Mr Friel had rowed out by himself to the tide race and brought in a boat with two women in it. She was one of the two. He told nobody about it. The islanders told us.',
+    'A dealer from the mainland has been charged. He was taken out of the water twenty metres from the slip, with his hat on. His boat had no bung in it. Nobody could say where the bung was. Several people said it without being asked.',
     n.caught
       ? `The woman had left the lock-up in the night by a door that sticks. The guards had hold of her ${times(n.caught)}, and lost her ${times(n.caught)}. "It was very dark," one of them said, "and there was a dog."`
       : 'The woman had left the lock-up in the night by a door that sticks. Four guards with torches looked for her until dawn and did not find her. One of them is understood to have said good night to a gatepost.',
     n.honest
-      ? 'She is said to have told the truth from the start. The sergeant says that this was very little help to her.'
+      ? 'She is said to have told the truth from the start. The sergeant says that it was no help to her at all, and that he noticed.'
       : 'Parts of her statement will need to be written again. The sergeant says that he has started a new page.',
     n.wrong
-      ? `She put the matter to ${n.wrong === 1 ? 'one other person' : `${n.wrong} other people`} first, and has since apologised, and been given tea.`
+      ? `She put the matter to ${n.wrong === 1 ? 'one other person' : `${['no', 'one', 'two', 'three'][n.wrong] ?? 'several'} other people`} first, and has since apologised, and been given tea.`
       : 'She named the right man at the first time of asking.',
-    'Before that, all eight islanders had confessed to it, one after another. Their statements do not agree. The boy, who is nine, asked for his back, to add to it.',
+    'Before that, all eight islanders had confessed to it, one after another. Their statements do not agree. The youngest, who is nine, has asked for his back, as he has thought of more.',
   ];
 }
 
@@ -130,9 +131,9 @@ export async function frontPage(view: HTMLCanvasElement | null, night: Night): P
   rule(150, 2);
   g.font = "italic 26px 'Fell', Georgia, serif";
   g.textAlign = 'left';
-  g.fillText('Friday, 4 July 1980', EDGE, 183);
+  g.fillText('Friday', EDGE, 183);
   g.textAlign = 'center';
-  g.fillText('Evening edition', WIDTH / 2, 183);
+  g.fillText('Evening edition, 1980', WIDTH / 2, 183);
   g.textAlign = 'right';
   g.fillText('18p', WIDTH - EDGE, 183);
   rule(196, 5);

@@ -14,22 +14,24 @@
  *
  * A line with no `who` belongs to whoever is being spoken to, or to her where she is alone. src/saga plays all this.
  */
-import type { StoryLine } from '../core/types';
+import type { Mood, StoryLine } from '../core/types';
 import type { Chapter, If, Reply } from '../saga/types';
 import { field, run } from './case';
 
 export { adrift, crew, fog } from './perils';
 
 const line = (text: string, who?: string): StoryLine => ({ text, hold: Math.round((1.7 + text.length * 0.052) * 10) / 10, ...(who ? { who } : {}) });
-const say = (...texts: string[]) => texts.map((t) => line(t));
+/** What is on their face from here on, until they think of something else. */
+const felt = (mood: Mood, l: string | StoryLine): StoryLine => ({ ...(typeof l === 'string' ? line(l) : l), mood });
+const say = (...texts: (string | StoryLine)[]) => texts.map((t) => (typeof t === 'string' ? line(t) : t));
 const you = (text: string) => line(text, 'You');
-const reply = (words: string, mark: string, ...then: string[]): Reply => ({ say: words, mark, then: say(...then) });
+const reply = (words: string, mark: string, ...then: (string | StoryLine)[]): Reply => ({ say: words, mark, then: say(...then) });
 const when = (marks: Record<string, StoryLine[]>, otherwise: StoryLine[]): If => ({ marks, else: otherwise });
 
 /** Colm, on the night of the gale. He sent the card on the first day, and pretended he had not. */
 const colmLetter = (found: string): StoryLine[] => [
   line('I saw the lamp. I said to Packie, that lamp is never lit. He said, well, it is now, so row at it.'),
-  line("I have something for you. I had it under my shirt. It's the only thing on me that is dry."),
+  felt('worried', line("I have something for you. I had it under my shirt. It's the only thing on me that is dry.")),
   line('My aunt was a nurse, over at the cottage hospital. She died in the spring, and I found this in a drawer.'),
   line("It's to Dan Coyle's people. She never posted it. On Wednesday, at midnight, I got as far as Nóra's gate with it. And I went home."),
   line('She told me the name of the child, near the end. Una.'),
@@ -42,7 +44,7 @@ const colmLetter = (found: string): StoryLine[] => [
 const chair = [
   line("Not that one. Sit on this side. That's Manus's."),
   you('Are you talking to him now?'),
-  line("I am not. I'm only letting him listen."),
+  felt('grieving', line("I am not. I'm only letting him listen.")),
 ];
 
 export const chapters: Chapter[] = [
@@ -78,8 +80,8 @@ export const chapters: Chapter[] = [
           line("Nobody has given them a reason not to. You'd have a week."),
         ],
         replies: [
-          reply('Somebody sent me this card.', 'road-card', "Show me. That's a lovely clear hand. You'd nearly say he did it for a living.", "No. No idea. I'd tell you if I knew."),
-          reply('My gran was born there.', 'road-gran', 'Was she? Was she, now.', "Don't mind me. It's the wind. It gets in your eyes up here."),
+          reply('Somebody sent me this card.', 'road-card', "Show me. That's a lovely clear hand. You'd nearly say he did it for a living.", felt('lying', "No. No idea. I'd tell you if I knew.")),
+          reply('My gran was born there.', 'road-gran', felt('grieving', 'Was she? Was she, now.'), "Don't mind me. It's the wind. It gets in your eyes up here."),
           reply('How do I get there?', 'road-how', "There's a hill, and then a strand, and then a bit of sea.", 'People have done it in worse shoes.'),
         ],
         last: say('You could bring the bicycle down to Maghera strand for me. I have a bad foot.', "It's downhill. That's what is wrong with it."),
@@ -137,9 +139,9 @@ export const chapters: Chapter[] = [
           line('Whistle it again.'),
           you('She was Una. She was born here. She never said much about it.'),
           line("She wouldn't. She was nine."),
-          line('So she got there.'),
+          felt('grieving', line('So she got there.')),
           you('Got where?'),
-          line('Never mind me. And what has you here, after sixty years?'),
+          felt('shut', line('Never mind me. And what has you here, after sixty years?')),
         ],
         replies: [
           reply('I want to see where she came from.', 'came-to-see', "Look quick, so. It's thinking of closing."),
@@ -207,7 +209,7 @@ export const chapters: Chapter[] = [
         ],
         replies: [
           reply("Forty. You're one short.", 'packie-forty', 'I know. She went over the cliff in the spring, after a bit of grass.', "I've been saying forty-one since. I didn't like to be the one to tell her mother."),
-          reply('Forty-one. All there.', 'packie-kind', "That's the nicest lie I was told this year.", 'She went over the cliff in the spring. I was hoping you mightn\u2019t notice.'),
+          reply('Forty-one. All there.', 'packie-kind', felt('warm', "That's the nicest lie I was told this year."), 'She went over the cliff in the spring. I was hoping you mightn\u2019t notice.'),
           reply('I lost count.', 'packie-lost', "Good woman. I lose it every night. It's how I get to sleep.", "There's forty. There used to be one more."),
         ],
         last: say(
@@ -226,14 +228,14 @@ export const chapters: Chapter[] = [
           line('I shook hands with the bishop once. He was blue till Easter.'),
           you('Packie says he is not selling.'),
           line("He'll sell. They all sell. I have five shares in that hill already, and I'm very fond of the view."),
-          line("There's only the one man won't talk to me, and that's Manus Friel. He has the far field. He laughed at me."),
+          felt('angry', line("There's only the one man won't talk to me, and that's Manus Friel. He has the far field. He laughed at me.")),
         ],
         replies: [
           reply('What do you want with a hill?', 'condy-hill', 'The day the last house shuts, it is all grass. No gates, no neighbours. I would only have to shake hands with myself.'),
           reply('Are you staying the night?', 'condy-night', 'On this? With no hotel? No, no. I like my own side of the water when it gets dark.'),
           reply('What if they all stay?', 'condy-stay', 'Then I have bought a very expensive view.', "They won't, though. Look at the chimneys. Well. Look at them last week."),
         ],
-        last: say("I'm away home on the tide. I'm a great man for my bed.", 'You have a lovely dog. If you were ever selling him.'),
+        last: say(felt('lying', "I'm away home on the tide. I'm a great man for my bed."), 'You have a lovely dog. If you were ever selling him.'),
       },
       {
         do: 'talk', to: 'delia', goal: 'Go to Delia. She will show you what a sheep is for',
@@ -312,10 +314,10 @@ export const chapters: Chapter[] = [
           you('What did you say?'),
           line('I said I had a job in Killybegs. He said, doing what? I said, gutting mackerel.'),
           line('He looked at the boat, and then he looked at me, and he wrote down his address.'),
-          line("One boat isn't a living."),
+          felt('worried', line("One boat isn't a living.")),
         ],
         replies: [
-          reply('What do you want to do?', 'sorcha-ask', "Nobody has asked me that since I was about Tadhg's age.", 'I said I wanted to be a horse.'),
+          reply('What do you want to do?', 'sorcha-ask', felt('warm', "Nobody has asked me that since I was about Tadhg's age."), 'I said I wanted to be a horse.'),
           reply('Two boats might be.', 'sorcha-two', "And three would be a yard. I know. I can count.", "It's only that I never let myself count that far."),
           reply('The factory is steady.', 'sorcha-steady', "It is. It's steady, and it's dry, and you can smell it in your sleep.", "I'm not saying you're wrong. I'm saying hold that hammer a minute."),
         ],
@@ -333,9 +335,9 @@ export const chapters: Chapter[] = [
           line("I did not. I left it on the wall, in a bag. It's for funerals and finals, and I wasn't sure which I would want."),
           line("You're Una's. You row like her. She never looked where she was going either."),
           you('You knew her?'),
-          line("I sat behind her at school. She let me copy. I've a very good hand, and it is all hers."),
+          felt('warm', line("I sat behind her at school. She let me copy. I've a very good hand, and it is all hers.")),
           you('Somebody left a lantern on the slip for us.'),
-          line("I saw it. There's red on the handle, and only one man here has red hands. We haven't spoken in nine years."),
+          felt('shut', line("I saw it. There's red on the handle, and only one man here has red hands. We haven't spoken in nine years.")),
           line("There's a wall between us, at the far field, and we fell out over who would mend it. I had a visitor about that field last night. I told him no."),
         ],
         replies: [
@@ -344,7 +346,7 @@ export const chapters: Chapter[] = [
           reply('Nine years is a long time.', 'manus-long', "It is. I had a thing to say to him in the third year, and I've been keeping it."),
         ],
         last: say(
-          "Come up to the far field in the morning. There's something I want you to see before Sunday.",
+          felt('warm', "Come up to the far field in the morning. There's something I want you to see before Sunday."),
           "I'd show you now, but I would want to shave. Here. I'll write it down for you.",
         ),
       },
@@ -387,20 +389,20 @@ export const chapters: Chapter[] = [
         lines: [
           line("I carry this in the glove so Nóra won't see it. It's a letter."),
           line("There's a club in Dublin wants a goalkeeper, and there's a job goes with it. In a bank. With a chair."),
-          line('They want to know by Sunday. Everybody wants to know by Sunday.'),
+          felt('worried', line('They want to know by Sunday. Everybody wants to know by Sunday.')),
           you('What do you think?'),
           line("I think if I go, there's no team. And if there's no team, what was I practising for?"),
         ],
         replies: [
           reply("Go. You're too good to waste.", 'grainne-go', "That's what my father said. He had to walk away and look at a wall after it."),
           reply('Stay. Who would keep goal?', 'grainne-stay', "That's what I say to myself at night. It sounds better when it's somebody else."),
-          reply('Could you not do both?', 'grainne-both', "Both.", "There's a boat of a Friday, and there's a boat of a Sunday. Huh. They all said go, or else they cried. Nobody said both."),
+          reply('Could you not do both?', 'grainne-both', "Both.", felt('warm', "There's a boat of a Friday, and there's a boat of a Sunday. Huh. They all said go, or else they cried. Nobody said both.")),
         ],
       },
       {
         do: 'talk', to: 'delia', goal: 'Go to Delia. She is feeding both teams',
         lines: [
-          line("Eleven people eating, and I've four plates. I put one out for Manus, and then I had to go and see to the kettle."),
+          felt('grieving', line("Eleven people eating, and I've four plates. I put one out for Manus, and then I had to go and see to the kettle.")),
           line('I found the old flags in the press, behind the good tablecloth. I gave one to every house.'),
           you('Did they put them up?'),
           line("Packie put his up on the sheep's side, so they'd know who won. Or who didn't."),
@@ -464,9 +466,9 @@ export const chapters: Chapter[] = [
         lines: [
           line('He came up here to see if the horse would pass. I knew he would. I did it myself, when your gran went.'),
           line('She had a fever. There was a gale. My grandfather Dan put her in the boat, and he rowed out into it.'),
-          line('In the spring there were boards on the strand. We never got a word. So we thought it was the two of them.'),
+          felt('grieving', line('In the spring there were boards on the strand. We never got a word. So we thought it was the two of them.')),
           you('She lived. She was sixty-eight. There was always a dog, and she called every one of them Bosun.'),
-          line("I know. I knew on Monday, when you whistled. I only wanted somebody to tell me."),
+          felt('warm', line("I know. I knew on Monday, when you whistled. I only wanted somebody to tell me.")),
           you('He got her there, Nóra.'),
           line('He got her there. And then he turned round, to come home and say so.'),
           line("Well. That's said now."),
@@ -490,7 +492,7 @@ export const chapters: Chapter[] = [
           you('Who is out?'),
           line('Colm. He left the last of the football men home. He brought Packie for the rocks, and Ingrid went to see about a bird.'),
           line('They said they would be back for their tea. That was two teas ago.'),
-          line("I don't worry. I never worry. I have washed that floor four times."),
+          felt('worried', line("I don't worry. I never worry. I have washed that floor four times.")),
           line('Nóra is down on the pier. She will not come in. Will you go to her?'),
         ],
       },
@@ -500,7 +502,7 @@ export const chapters: Chapter[] = [
         lines: [
           line("There's a lamp on that pier. It was lit for my grandfather, and it burned till the oil was gone."),
           line("My father wouldn't have it lit after. He said it was no use to anybody. I kept it clean. I don't know why."),
-          line("I do know why."),
+          felt('grieving', line("I do know why.")),
           you("They'll be looking for the harbour."),
           line("They'll be looking for something."),
         ],
@@ -539,11 +541,11 @@ export const chapters: Chapter[] = [
         do: 'talk', to: 'nora', goal: 'Stay with Nóra',
         lines: [
           line('Nóra would be at the slip.'),
-          line('I was. I was there till they carried me in.'),
+          felt('grieving', line('I was. I was there till they carried me in.')),
           line("I've been there since, mostly. People think it's the net."),
           you('He knew you would be.'),
           line('He did. He knew.'),
-          line('Leave the lamp lit.'),
+          felt('warm', line('Leave the lamp lit.')),
         ],
       },
     ],
@@ -639,8 +641,8 @@ export const chapters: Chapter[] = [
           line('Would you go, or would you stay?'),
         ]),
         replies: [
-          reply("I'll stay.", 'staying', "Right. Right so. I'll need you to tick it. I'd do it for you, only I'm the postman.", "That's a very careful tick."),
-          reply('I have to go back. But keep it lit.', 'leaving', "Then I'll put it down as lived in. There's no box for that. Tadhg can draw me one.", 'And I will write to you. Do you know how long it is since I wrote to anybody?'),
+          reply("I'll stay.", 'staying', felt('warm', "Right. Right so. I'll need you to tick it. I'd do it for you, only I'm the postman."), "That's a very careful tick."),
+          reply('I have to go back. But keep it lit.', 'leaving', felt('grieving', "Then I'll put it down as lived in. There's no box for that. Tadhg can draw me one."), 'And I will write to you. Do you know how long it is since I wrote to anybody?'),
         ],
         last: say('That is the whole island, so.', 'Go in to Nóra. She has been watching the door, and saying she is not.'),
       },
@@ -651,16 +653,16 @@ export const chapters: Chapter[] = [
             line("There's one more. They played it here every night at lamp-lighting, when I was small."),
             line('Nobody plays it now, because it stops. There is a gap at the end of it. You whistled me what goes there, on Friday night.'),
             line('The tune stopped, and wherever she was on this island, she whistled. It meant, I\u2019m in.'),
-            line("I never could whistle. I've sat through that gap for sixty years."),
-            line("They're starting. Don't be early."),
+            felt('grieving', line("I never could whistle. I've sat through that gap for sixty years.")),
+            felt('warm', line("They're starting. Don't be early.")),
           ],
         }, [
           line("There's one more. It's an old one. They played it here every night at lamp-lighting when I was small."),
           line('Nobody plays it now, because it stops. There is a gap at the end of it, and nobody knows what goes there.'),
           you('Do you?'),
           line('It was hers. The tune stopped, and wherever she was on this island, she whistled. It meant, I\u2019m in.'),
-          line("I never could whistle. I've sat through that gap for sixty years."),
-          line("They're starting. Don't be early."),
+          felt('grieving', line("I never could whistle. I've sat through that gap for sixty years.")),
+          felt('warm', line("They're starting. Don't be early.")),
         ]),
       },
       { do: 'scene', id: 'bignight' },

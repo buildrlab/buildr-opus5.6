@@ -339,7 +339,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       if (sunlit > 0.04 && !dawned) { dawned = true; if (state.cinematic) music.onSunrise(); } else if (sunlit < 0.01) dawned = false;
       slow += dt;
       if (slow >= 0.1) {
-        hush += ((music.waiting ? 1 : 0) - hush) * Math.min(1, slow * 1.4);
+        hush += ((music.waiting ? 1 : music.lull) - hush) * Math.min(1, slow * 1.4);
         slow = 0;
         mixer.tryRoom();
         music.balance(state, ac.currentTime);

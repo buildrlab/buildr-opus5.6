@@ -11,9 +11,11 @@
  *
  * Nobody can be lost in any of them. Doing badly is only more frightening.
  */
-import type { StoryLine } from '../core/types';
+import type { Mood, StoryLine } from '../core/types';
 
 const line = (text: string, who?: string): StoryLine => ({ text, hold: Math.round((1.7 + text.length * 0.052) * 10) / 10, ...(who ? { who } : {}) });
+/** What is on their face from here on, until they think of something else. */
+const felt = (mood: Mood, l: string | StoryLine): StoryLine => ({ ...(typeof l === 'string' ? line(l) : l), mood });
 const you = (text: string) => line(text, 'You');
 const sorcha = (text: string) => line(text, 'Sorcha');
 const manus = (text: string) => line(text, 'Manus');
@@ -67,10 +69,10 @@ export const adrift: {
     slips: [
       [sorcha('Round! Bring her round!')],
       [you('I saw the whole of that wave. I was looking up at it.')],
-      [sorcha("Tadhg is up at Delia's. He has no coat with him."), sorcha("I don't know why I'm thinking about his coat.")],
+      [felt('afraid', sorcha("Tadhg is up at Delia's. He has no coat with him.")), sorcha("I don't know why I'm thinking about his coat.")],
       [sorcha("Give me your hand a minute. Right. That's all I wanted. Round with her!")],
     ],
-    done: [sorcha('You have her. You have her! Oh, look at my feet. We have half the sea in here.')],
+    done: [felt('warm', sorcha('You have her. You have her! Oh, look at my feet. We have half the sea in here.'))],
   },
   bail: {
     goal: 'Bail her out',
@@ -102,10 +104,10 @@ export const adrift: {
   },
   tow: [
     sorcha('What had you out in that, Manus?'),
-    manus('I was passing.'),
+    felt('shut', manus('I was passing.')),
     you('He said nothing else until we were in under the hill.'),
-    manus('The night Una was rowed out past here, I was told to stay in my bed. I was eight. I stayed in it.'),
-    manus("Take this. Blow it, the next time. It was never once wrong in twenty-two years. I'll want it back on Friday, for the match."),
+    felt('grieving', manus('The night Una was rowed out past here, I was told to stay in my bed. I was eight. I stayed in it.')),
+    felt('warm', manus("Take this. Blow it, the next time. It was never once wrong in twenty-two years. I'll want it back on Friday, for the match.")),
   ],
   home: [
     you('There was a lantern on the slip, on a stone, and nobody with it.'),
@@ -148,10 +150,10 @@ export const fog: {
   found: [
     condy("Easy, now, old fellow. It would be a terrible thing if you slipped."),
     you('Packie!'),
-    condy('Ah. Good. You can give me a hand. He was going over, and I got him by the coat.'),
+    felt('lying', condy('Ah. Good. You can give me a hand. He was going over, and I got him by the coat.')),
     packie('I was sitting down.'),
     condy("He's confused. You'd want somebody to mind him, in a place like this. You'd want him in a nice house, in a row."),
-    packie("I have been sitting on that rock since before you were born. Let go of my coat."),
+    felt('angry', packie("I have been sitting on that rock since before you were born. Let go of my coat.")),
     you('He let go of it. He took a moment to do it.'),
   ],
   home: [
@@ -197,7 +199,7 @@ export const crew: {
       who: 'grainne', unless: 'match:poor',
       taken: [line("I've two good hands, and I have nothing to do with them till next year. Move over.", 'Gráinne')],
       empty: [
-        line("I stopped one with my wrist yesterday. I can't close my hand. Look. I can't close it.", 'Gráinne'),
+        felt('worried', line("I stopped one with my wrist yesterday. I can't close my hand. Look. I can't close it.", 'Gráinne')),
         line("I'd be no use to you. I'll stand out at the end with a torch, where you'll see me.", 'Gráinne'),
       ],
     },
@@ -232,7 +234,7 @@ export const crew: {
   aboard: {
     packie: [
       sorcha("Packie. That's Manus's seat."),
-      packie('I know whose it is.'),
+      felt('grieving', packie('I know whose it is.')),
       packie('Give me the oar.'),
     ],
   },
