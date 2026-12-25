@@ -56,11 +56,10 @@ export const chapters: Chapter[] = [
       {
         do: 'go', to: 'cliffs-end', goal: 'Follow the path to the end of the cliffs', act: 'Take out the card',
         way: [
-          say('The pilgrims came up this way. Some of them in their bare feet, people say.', 'I have good boots on, and I am still complaining.'),
+          say('Pilgrims came up this way in their bare feet. I have good boots on, and I am still complaining.'),
           say('The sea is so far down that you see the wave break, and then you hear it.'),
-          say("There's a narrow bit called One Man's Pass. Nobody says which man, or whether he got over it."),
         ],
-        lines: say('Gran was from an island. She would say that much, and then she would put on the kettle.', 'Last week I got this.'),
+        lines: say('My gran Una was from an island. She would say that much, and then she would put on the kettle.', 'Last week I got this.'),
       },
       {
         do: 'read', title: 'A Postcard, Not Signed',
@@ -72,7 +71,7 @@ export const chapters: Chapter[] = [
           line("You might take one step back. It's near two thousand feet, and the first bit is the worst.", 'A man with a bicycle'),
           you('Is that a bicycle?'),
           line("It's the post office's. I brought it up for the view. It has a hard week.", 'A man with a bicycle'),
-          you("I'm looking for Inishfan."),
+          you("I'm looking for Inishfan. My gran left me a house on it."),
           line('There. Past the last of the land. The small one with the one smoke.', 'A man with a bicycle'),
           line("Eight people. This day week the county is coming out to ask at every door: would you go, or would you stay.", 'A man with a bicycle'),
           line('If they say go, that is the end of it. They shut it, like a shop.', 'A man with a bicycle'),
@@ -81,7 +80,7 @@ export const chapters: Chapter[] = [
         ],
         replies: [
           reply('Somebody sent me this card.', 'road-card', line("Show me. That's a lovely clear hand. You'd nearly say he did it for a living.", 'A man with a bicycle'), felt('lying', line("No. No idea. I'd tell you if I knew.", 'A man with a bicycle'))),
-          reply('My gran was born there.', 'road-gran', felt('grieving', line('Was she? Was she, now.', 'A man with a bicycle')), line("Don't mind me. It's the wind. It gets in your eyes up here.", 'A man with a bicycle')),
+          reply('Her name was Una.', 'road-gran', felt('grieving', line('Was it? Was it, now.', 'A man with a bicycle')), line("Don't mind me. It's the wind. It gets in your eyes up here.", 'A man with a bicycle')),
           reply('How do I get there?', 'road-how', line("There's a hill, and then a strand, and then a bit of sea.", 'A man with a bicycle'), line('People have done it in worse shoes.', 'A man with a bicycle')),
         ],
         last: say('Colm is the name. You could bring the bicycle down to Maghera strand for me. I have a bad foot.', "It's downhill. That's what is wrong with it."),
@@ -89,7 +88,7 @@ export const chapters: Chapter[] = [
       { do: 'scene', id: 'glengesh' },
       {
         do: 'go', to: 'glen-top', goal: 'Bring the bicycle to the top of Glengesh', act: 'Get on',
-        lines: say('Glengesh. People will tell you it means the glen of the swans.', 'The people who mind the names say nobody knows.', 'It has two brakes. One of them is a rumour.'),
+        lines: say('Glengesh. People will tell you it means the glen of the swans. I did not see one swan.', 'The bicycle has two brakes. One of them is a rumour.'),
       },
       {
         do: 'play', id: 'bike', goal: 'Ride the bicycle down Glengesh Pass', how: 'Lean into the bends, and brake before them. The sheep have right of way.',
@@ -104,9 +103,8 @@ export const chapters: Chapter[] = [
           you('How are you here first?'),
           line('The priest gave me a lift. We passed you at the second bend. He blessed you.'),
           line("The tide's out, so you can see the caves. You can't when it's in. It doesn't knock."),
-          line('A whole village hid in there once, from soldiers. A hundred, some say. Some say five hundred.'),
-          line("Some say it was Cromwell's men, and some say it was Vikings. Nobody wrote it down. It was only told."),
-          felt('warm', line('But they all tell the one thing the same. Somebody in there lit a light, and it was seen across the bay.')),
+          line('A whole village hid in there once, the story goes. A hundred, some say, and some say five hundred.'),
+          felt('warm', line('But they all tell the one thing the same. Somebody in there lit a light, and the men who were after them saw it.')),
           you('And then?'),
           felt('grieving', line('And then there was one man left, up on a ledge, to tell it.')),
         ],
@@ -119,8 +117,8 @@ export const chapters: Chapter[] = [
       {
         do: 'go', to: 'boat', goal: 'Go to the boat at the edge of the water', near: 130, act: 'Look across',
         lines: [
-          line("That's for you. Go over in the morning, with the tide. Keep the smoke in front of you.", 'Colm'),
-          line("I'll be round by the pier with the parcels. I was never here. It's Sunday.", 'Colm'),
+          line("That's for you. Go over in the morning, with the tide, and keep the smoke in front of you.", 'Colm'),
+          line("I was never here. It's Sunday. You have till the next one.", 'Colm'),
           you('It got dark, and I could not see the island at all.'),
           felt('warm', you('Then somebody out there put a lamp in a window.')),
         ],
@@ -150,14 +148,13 @@ export const chapters: Chapter[] = [
         ],
         last: say(
           "I'm Nóra. I'm mending a net. I'm always mending a net.",
-          "There's a man coming on Sunday. He'll ask at every door: would you go, or would you stay.",
-          "There's eight of us, in seven houses. The eighth house is yours.",
+          "There's eight of us, in seven houses. The eighth house is yours, and so is this. It came on Friday.",
           "There's Manus Friel, on the far side of the hill. That would make nine. He says he is not with us.",
         ),
       },
       {
         do: 'read', title: 'To the Householder',
-        body: 'The Council wishes to know the intentions of each household on the island of Inishfan.\n\nA new house on the mainland is offered to any household that would leave. It has a bath.\n\nThe boat, the nurse and the teacher can be kept on for a whole island. They cannot be kept on for part of one.\n\nTick one box only.\n\n[  ]  We would go.\n[  ]  We would stay.\n\nReason, if any: ..............................',
+        body: 'An officer will call to the island of Inishfan on Sunday for your answer.\n\nAny household that would leave is offered a new house on the mainland. It has a bath.\n\nIf the whole island stays, the boat, the nurse and the teacher stay with it. If any house goes, they go too.\n\nTick one box only.\n\n[  ]  We would go.\n[  ]  We would stay.\n\nReason, if any: ..............................',
       },
       {
         do: 'play', id: 'fish', goal: 'Catch a fish for the supper', near: 170, how: 'Nóra has potatoes. She is hoping for a fish.', from: 'nora',
@@ -174,7 +171,7 @@ export const chapters: Chapter[] = [
           line("I left turf in at Una's. You'll find it dry."), felt('shut', line('My grandfather Dan rowed her out of that door. Ask me another day.')),
         ],
       },
-      { do: 'go', to: 'bench', goal: 'Your fire is lit. Look back at it from the bench', act: 'Look back', lines: say('The county had boards across it. I put them in the fire. The door did stick. I lifted it, and it let me in.', felt('warm', 'Two chimneys now.'), "It doesn't look like much. It looks like twice as much.") },
+      { do: 'go', to: 'bench', goal: 'Your fire is lit. Look back at it from the bench', act: 'Look back', lines: say('The county had boards across the door. I put them in the fire. It did stick.', felt('warm', 'Two chimneys now.'), "It doesn't look like much. It looks like twice as much.") },
       { do: 'scene', id: 'roof' },
       {
         do: 'follow', to: 'farfield', goal: 'Follow the lantern, and do not let him see you', how: 'Keep well back. When he stops, stand still or get down.',
@@ -183,7 +180,7 @@ export const chapters: Chapter[] = [
           'He has the ladder on one shoulder. He never changes it over. The other one must be bad.',
           'He shut that gate after him. What sort of a burglar shuts the gate?',
           'He took nothing. I have a bag, and a dog, and a loaf, and they are all still there.',
-          'There is a wall ahead, and a field behind it. Nobody told me there was anybody up here.',
+          'There is a wall ahead, and a field behind it. It is a long way to come to cough on a roof.',
         ),
         looks: [
           say('He has stopped. He is looking straight at me. I am a rock.'),

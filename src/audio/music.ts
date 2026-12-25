@@ -6,7 +6,7 @@ import type { Bank } from './bank';
 import { LAMP_CATCHES, WHISTLE_LAST } from './dsp';
 import type { Mixer } from './mixer';
 import {
-  PARTS, ROUND_CHORDS, arrival, comingHome, crossing, gathering, landing, lastRound, listening, recognised, remembering, round, soar,
+  PARTS, ROUND_CHORDS, arrival, bigRound, comingHome, crossing, gathering, landing, lastRound, listening, recognised, remembering, round, soar,
   type Instrument, type Note, type Part, type Piece, type Player,
 } from './score';
 import { Maker, phrases, type Phrase } from './lines';
@@ -465,6 +465,8 @@ export class Music {
   }
   private hummed = 0;
 
+  /** She has the drum, or is dancing to them. */
+  get seated() { return !!this.guest?.take; }
   private guest: { take?: Take; /** At somebody's door, on Wren Day. */ door?: boolean; drive: number; players: number; decide: number; phrase: number; seat: { x: number; z: number } | null } | undefined;
 
   /** The pub's own four, and a drum in somebody else's hands. */
@@ -666,6 +668,8 @@ export class Music {
     }
     // The first sound on the cliffs, and the one at the tomb on Friday night.
     if (this.week === 0 && n < 1 || this.week === 5 && this.mood === 'still' && !this.lamented) { this.lamented = this.week === 5; return this.named("Niel Gow's Lament for the Death of His Second Wife", 1); }
+    // And the first with her feet moving: Donegal's own way with a strathspey, on Donegal's own instrument.
+    if (this.settingOut) { this.settingOut = false; return this.named('Moneymusk', 3); }
     // Nobody is going to play a jig.
     if (this.week === MOURNING) return this.session('air', 0.9);
     const festive = this.festive();
@@ -850,11 +854,17 @@ export class Music {
     this.hush(14);
   }
 
+  private arrived: Arrival | undefined;
+  /** The first walk of all. */
+  private settingOut = false;
+  /** When somebody last had something to say to her. */
+  private spokeAt = -99;
+
   /** The gale, seen from far off. The band stops for the sea. Under Nóra, one fiddle plays the old tune as far as it goes, and it stops where it always stops. */
   onShot(of: GameEvents['saga:shot']['of']) {
     const now = this.mixer.ac.currentTime;
     if (this.busy) return;
-    if (of === 'slieveleague' || of === 'glengesh' || of === 'maghera') { this.arrive(of); return; }
+    if (of === 'slieveleague' || of === 'glengesh' || of === 'maghera') { this.arrived = of; this.arrive(of); return; }
     if (of === 'house' || of === 'chimneys' || of === 'net' || of === 'wall' || of === 'door' || of === 'away') { this.onDawn(of); return; }
     if (of === 'sea') { this.fade(1.4); this.rest = now + 40; return; }
     if (of === 'over') {
@@ -862,7 +872,10 @@ export class Music {
       if (this.arriving && this.take === this.arriving) this.fade(3.4);
       this.arriving = undefined;
       this.ceremony = false;
-      this.rest = now + 9;
+      // The walk up the cliffs is under a minute, and wants a tune from near the start of it. On the strand Colm has something to tell first.
+      this.rest = now + (this.arrived === 'slieveleague' ? 4.5 : this.arrived === 'maghera' ? 16 : 9);
+      this.settingOut = this.arrived === 'slieveleague';
+      this.arrived = undefined;
       return;
     }
     // Monday's two notes again, from the same fiddle, as she knows whose they were. The third would be the one that answers them, and it does not come.
@@ -1481,11 +1494,15 @@ export class Music {
   }
 
   onLastRound() {
+    // On the big night it is the eight who live there, and not the keepers of five lamps.
+    this.island = this.week === 7;
     this.lit = PARTS.length;
     this.fade(2.5);
     this.phase = 'last';
-    this.begin(lastRound(this.rng), this.mixer.ac.currentTime + 2.2, 'last');
+    this.begin((this.island ? bigRound : lastRound)(this.rng), this.mixer.ac.currentTime + 2.2, 'last');
   }
+
+  private island = false;
 
   /** Called when the player whistles, with the moment the first note sounds. */
   onWhistle(at: number) {
@@ -1494,7 +1511,7 @@ export class Music {
     if (this.phase === 'waiting') {
       this.phase = 'answered';
       this.resolveAt = landing;
-      this.begin(comingHome(this.tune, this.rng), landing, 'home');
+      this.begin(comingHome(this.tune, this.rng, this.island), landing, 'home');
       return;
     }
     if (!t || t.piece.gap === undefined || t.ending) return;
@@ -1567,6 +1584,7 @@ export class Music {
     else if (this.phase === 'play' || this.phase === 'after') this.lit = Math.max(this.lit, Math.min(PARTS.length, state.lit));
 
     if (this.phase === 'answered' && now >= this.resolveAt) { this.phase = 'home'; this.events.emit('ending:resolved', {}); }
+    if (this.mixer.spokenTo) this.spokeAt = now;
     this.hum.update(state, !this.take && !this.busy && !this.quiet && this.perilAt === undefined);
     const t = this.take;
     if (this.held) return;
@@ -1617,7 +1635,7 @@ export class Music {
       // One glass, very quietly, on the note the tune stopped on.
       if (now > this.nudgeAt) { this.nudgeAt = now + 9; this.ring({ at: 0, part: 'glass', midi: 88, length: 3, force: 0.32 }, now + 0.02); }
     } else if (this.holding && !this.quiet) { if (now > this.rest) this.begin(listening(this.parts(), this.rng), now + 0.1); }
-    else if (now > this.rest && !this.quiet && !state.title && !this.guest && this.perilAt === undefined && this.phase !== 'answered' && (this.turn > 0 || now > 8 || this.bank.note('cello', 50))) this.begin(this.choose(), now + 0.1);
+    else if (now > this.rest && !this.quiet && !state.title && !this.guest && this.perilAt === undefined && this.phase !== 'answered' && now - this.spokeAt > 7 && (this.turn > 0 || now > 8 || this.bank.note('cello', 50))) this.begin(this.choose(), now + 0.1);
   }
 
   private quietSince = Infinity;

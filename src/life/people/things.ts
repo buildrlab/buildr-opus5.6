@@ -120,6 +120,36 @@ export const needle = () =>
     ];
   });
 
+/** A bit of net gathered up in the fist, with the end of it hanging. */
+export const hank = () =>
+  bench((keep, m) => {
+    // Three sides are plenty for a thread, and there are a great many of them.
+    const thread = keep(new THREE.CylinderGeometry(0.0022, 0.0022, 1, 3, 1, true));
+    const [p, q, up] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(0, 1, 0)];
+    const line = (from: V3, to: V3, colour: THREE.Material) => {
+      const o = new THREE.Mesh(thread, colour);
+      q.set(...to).sub(p.set(...from));
+      o.scale.y = q.length();
+      o.position.copy(p).addScaledVector(q, 0.5);
+      o.quaternion.setFromUnitVectors(up, q.normalize());
+      return o;
+    };
+    const [twine, dark] = [m(0x2e6d5e), m(0x24574b)];
+    const out: THREE.Object3D[] = [];
+    // Nine strands through the hand, spreading below it, each knotted to the one beside it at every second step.
+    const at = (i: number, j: number): V3 => {
+      const a = ((i + (j % 2) * 0.5) / 9) * Math.PI * 2;
+      const wide = 1 + 0.75 * j;
+      return [Math.sin(a) * 0.016 * wide, 0.05 - j * 0.052, Math.cos(a) * 0.012 * wide];
+    };
+    for (let i = 0; i < 9; i++)
+      for (let j = 1; j < 6; j++) {
+        out.push(line(at(i, j - 1), at(i, j), i % 2 ? twine : dark));
+        out.push(line(at(j % 2 ? i + 1 : i - 1, j - 1), at(i, j), twine));
+      }
+    return out;
+  });
+
 /** An old net over the knees and down in a heap in front, for somebody seated at the origin. */
 export function net(material: (m: THREE.MeshStandardMaterial) => THREE.MeshStandardMaterial): {
   geometry: THREE.BufferGeometry;

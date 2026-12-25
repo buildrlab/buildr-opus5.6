@@ -8,6 +8,8 @@ import { Far } from './far';
 import { Homes } from './homes';
 import { Quay, slipAt } from './quay';
 import { dress } from './dress';
+import { Cotton, trail } from './trail';
+import { Gulf } from './gulf';
 import { makeLandTextures, shadeLand, makeTerrainMaterial, type LandTextures } from '../land';
 import { Terrain } from '../terrain';
 import { createMainland, type MainlandMap } from './map';
@@ -23,7 +25,7 @@ export class Mainland {
   readonly sites: Record<string, Spot> = {};
   readonly road: THREE.Vector3[]; readonly climb: THREE.Vector3[];
   readonly home = { value: [1, 1, 1, 1, 1] };
-  private built: THREE.MeshLambertMaterial; private wilds: Wilds; private caves: Caves; readonly quay: Quay; readonly homes: Homes; private far: Far;
+  private built: THREE.MeshLambertMaterial; private wilds: Wilds; private caves: Caves; readonly quay: Quay; readonly homes: Homes; private far: Far; private cotton: Cotton; private gulf: Gulf;
   private terrain: Terrain; private tar: { value: THREE.DataTexture };
 
   constructor(ctx: Ctx, tex: LandTextures) {
@@ -32,22 +34,22 @@ export class Mainland {
     for (const [k, s] of Object.entries(m.sites)) this.sites[k] = spot(s);
     this.road = m.glen.map((p) => new THREE.Vector3(p.x, p.y, p.z));
     this.tex = makeLandTextures(as);
-    const t = new THREE.DataTexture(m.tar as never, N, N, THREE.RGFormat, THREE.UnsignedByteType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; this.tar = { value: t };
+    const t = new THREE.DataTexture(m.tar as never, N, N, THREE.RGBAFormat, THREE.UnsignedByteType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; this.tar = { value: t };
     // the island's own slots, whose contents are changed over on the way, so everything already drawn from them goes on working
     this.terrain = new Terrain(as, makeTerrainMaterial(tex, false, low, { tTar: this.tar }), low ? 0.45 : ctx.quality === 'medium' ? 0.8 : 1, true);
     // the island's own planting, with a layout for this side
     const far = { x: 9e3, y: 0, z: 9e3 }, none = { position: far, yaw: 0 }, off = () => 1e3;
     const land = { ...as, ...m, pitchAt: off, fieldAt: off, loughAt: off, caveAt: off, strandAt: () => false, ruins: [], stack: far, islet: far, sites: { landing: none, launch: none, lighthouses: [{ ...none, base: far }], braziers: [], pages: [], shards: [], chimes: [], paths: [] } } as unknown as Island;
-    this.wilds = new Wilds({ ...ctx, rng: (n: string) => ctx.rng(`mainland/${n}`) } as Ctx, land, this.built, this.colliders, [], null, (t) => dress(ctx, m, this.colliders, t));
+    this.wilds = new Wilds({ ...ctx, rng: (n: string) => ctx.rng(`mainland/${n}`) } as Ctx, land, this.built, this.colliders, [], null, (t) => { dress(ctx, m, this.colliders, t); trail(ctx, m, this.colliders, t); });
     shadeLand(this.tex, this.wilds.shade);
     this.climb = m.climb.map((p) => new THREE.Vector3(p.x, p.y, p.z));
     this.caves = new Caves(ctx, m.heightAt, this.colliders, tex);
-    this.far = new Far(ctx.quality, m.heightAt);
+    this.far = new Far(ctx.quality, m.heightAt); this.cotton = new Cotton(ctx, m); this.gulf = new Gulf(ctx, m);
     this.homes = new Homes(ctx, m, m.homes, this.colliders, this.built, this.home);
     this.quay = new Quay(ctx, m, this.colliders, this.built, { heightAt: this.heightAt } as World);
     const slip = this.sites.slip.position; slip.y = slipAt(slip.x, slip.z)!;
     this.object.name = 'mainland';
-    this.object.add(this.terrain.object, this.wilds.object, this.caves.object, this.quay.object, this.homes.object, this.far.object);
+    this.object.add(this.terrain.object, this.wilds.object, this.caves.object, this.quay.object, this.homes.object, this.far.object, this.cotton.mesh, this.gulf.mesh);
   }
 
   /** On the step of each door along the road, looking out at it: from the glen floor down to the strand */
@@ -66,6 +68,6 @@ export class Mainland {
     if (b === 'beach' || b === 'seabed') return 'sand';
     return b === 'rock' || b === 'cliff' ? 'rock' : b === 'moor' || b === 'summit' ? 'heather' : 'grass';
   }
-  update(cam: THREE.Vector3, state: GameState) { this.terrain.update(cam); this.wilds.update(); this.quay.update(state); }
-  dispose() { this.terrain.dispose(); this.wilds.dispose(); this.caves.dispose(); this.quay.dispose(); this.homes.dispose(); this.far.dispose(); this.built.dispose(); this.tar.value.dispose(); for (const k of ['tHeight', 'tGround', 'tSplat'] as const) this.tex[k].value.dispose(); }
+  update(cam: THREE.Vector3, state: GameState) { this.terrain.update(cam); this.wilds.update(); this.quay.update(state); this.cotton.update(cam); this.gulf.update(cam, state.storm, state.dayTime); }
+  dispose() { this.terrain.dispose(); this.wilds.dispose(); this.caves.dispose(); this.quay.dispose(); this.homes.dispose(); this.far.dispose(); this.cotton.dispose(); this.gulf.dispose(); this.built.dispose(); this.tar.value.dispose(); for (const k of ['tHeight', 'tGround', 'tSplat'] as const) this.tex[k].value.dispose(); }
 }

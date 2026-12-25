@@ -660,6 +660,7 @@ function living(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
       '#include <lights_fragment_end>',
       `#include <lights_fragment_end>\nif (vColor.r > vColor.b * 1.3) {${FLESH}\n}`,
     );
+    lamplit(s, false, 'vColor.r > vColor.b * 1.3');
   };
   return m;
 }

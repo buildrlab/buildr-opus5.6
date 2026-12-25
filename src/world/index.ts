@@ -173,7 +173,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       if (to === 'mainland' && !main) { main = new Mainland(ctx, tex); root.add(main.object); }
       const go = to === 'mainland';
       if (go === away) return;
-      away = go; here = go ? main! : island;
+      away = go; here = go ? main! : island; atmosphere.gulf = go ? 0.055 : 0;
       change(go ? main!.tex : null);
       isle.visible = !go; if (main) main.object.visible = go;
       lee.x = go ? 1e6 : leeOf.x; lee.z = go ? 1e6 : leeOf.z;

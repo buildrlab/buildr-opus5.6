@@ -299,9 +299,9 @@ export class Body {
     const breath = Math.sin(time * 1.6 + this.seed * 9) * 0.009;
     // On the feet, the weight is on one leg at a time, and every so often it changes over.
     const upright = now.hips.y > 0.84 ? 1 - go : 0;
-    const spell = Math.floor(time / 6.5 + this.seed * 5);
+    const spell = Math.floor(time / (5.4 + 3 * ((this.seed * 7.7) % 1)) + this.seed * 5);
     this.rest = damp(this.rest, upright * (spell % 2 ? 1 : -1) * (0.55 + 0.45 * Math.sin(spell * 12.99 + this.seed * 40)), 1.8, dt);
-    const shift = this.rest * 0.034 + Math.sin(time * 0.61 + this.seed * 5) * 0.006 * (1 - go);
+    const shift = this.rest * 0.04 + Math.sin(time * 0.61 + this.seed * 5) * 0.006 * (1 - go);
     const hips = v2.copy(now.hips);
     hips.x += shift + go * Math.cos(beat) * lerp(0.022 + 0.02 * old, 0.01, run);
     // Walking the hips are highest over the standing foot; running they are lowest there.
@@ -415,7 +415,8 @@ export class Body {
     folk.gaze.narrow = F.weight * F.now.squint;
     folk.gaze.update(
       dt,
-      time + this.seed * 7.3,
+      // Nobody blinks as often as the next.
+      time * (0.85 + 0.35 * ((this.seed * 3.7) % 1)) + this.seed * 7.3,
       yaw - this.headYaw - now.shake + dy + left,
       clamp((pitch - this.headPitch) * 0.6 + dx + below, -0.3, 0.38),
       glad,

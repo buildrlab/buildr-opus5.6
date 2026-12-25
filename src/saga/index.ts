@@ -460,6 +460,8 @@ export class Saga {
     const { player } = state;
     const next = c.steps.slice(this.kept.step).find((s) => s.do === 'talk' || s.do === 'go' || s.do === 'play' || s.do === 'search');
     if (!next || this.kept.step === 0) return;
+    // Over there whoever is next is still where they were, until they are gathered. The scene has put her in the right place already.
+    if (world.where === 'mainland' && c.steps[this.kept.step].do === 'gather') return;
     const at = next.do === 'talk' ? this.body(next.to)?.position
       : next.do === 'play' ? game.pastimes.find((p) => p.id === (next.id === 'match' ? 'pitch' : next.id))?.position
       : next.do === 'go' ? this.body(next.to as AnyId)?.position ?? game.spot(next.to)
@@ -578,7 +580,9 @@ export class Saga {
     if (back) won.innerHTML += `<p class="sofar">${back}</p>`;
     this.houses.innerHTML = this.alone ? '' : row(this.won);
     day.innerHTML = `<i lang="ga">${c.day}</i> ${ENGLISH[c.day] ?? ''}`;
-    title.textContent = c.title;
+    // The lettering's capital H is a tall round one that reads as a D: "The Road Dome".
+    title.textContent = c.title.replace(/\bH/g, 'h');
+    title.setAttribute('aria-label', c.title);
     irish.textContent = c.irish;
     this.card.classList.add('on');
     const next = c.steps[this.kept.step];
@@ -695,6 +699,21 @@ export class Saga {
       return n;
     };
     return turns.reduce((best, a) => (cost(a) < cost(best) ? a : best));
+  }
+
+  /** Of these ways round somebody's face, the first with no pole growing out of their head. */
+  private plainBehind(at: THREE.Vector3, yaw: number, turns: number[]): number {
+    const { colliders } = this.deps;
+    const poles = (turn: number) => {
+      let n = 0;
+      for (let d = 0.8; d < 12; d += 0.15)
+        for (let side = -0.18; side < 0.19; side += 0.06) {
+          const a = yaw + turn + Math.PI + side;
+          if (colliders.blocks(at.x + Math.sin(a) * d, at.y + 1.6, at.z + Math.cos(a) * d, 0.08)) n++;
+        }
+      return n;
+    };
+    return turns.reduce((best, a) => (poles(a) < poles(best) ? a : best));
   }
 
   /** The week is over and the island is hers. */
@@ -1394,7 +1413,8 @@ export class Saga {
     position.y = near.y * 0.4 + far.y * 0.6 + 0.05;
     if (!state.lockup) position.y = Math.max(position.y, world.heightAt(position.x, position.z) + 0.5);
     target.copy(far).addScaledVector(this.side, 0.1).addScaledVector(v, -0.1);
-    target.y -= this.raised ? 0.34 : 0.1;
+    // This near, the top of the head would be out of it.
+    target.y -= this.raised ? 0.34 : 0.1 - 0.065 * this.tight;
     this.deps.camera.sharp = position.distanceTo(far);
     // A little light from beside the lens, as if off a pale wall, so no face is lost against the sky.
     this.glow.copy(far).addScaledVector(v, -0.95).addScaledVector(this.side, 0.75);
@@ -2959,8 +2979,13 @@ export class Saga {
     const her = at(0.14, 4.3);
     // Not by the lamp in her own hand, which is hard on a face this near.
     this.lamplit = true;
+    const facing = yard.yaw + 0.14 + Math.PI;
+    const from = facing + this.plainBehind(her, facing, [-0.18, 0.18, -0.4, 0.4, -0.6, 0.6]);
     stage.camera.play((time, position, target) => {
-      position.copy(at(0.3 - time * 0.008, 2.3 + 0.25 * smooth(clamp(time / 12)), 1.62));
+      const far = 2.05 - 0.25 * smooth(clamp(time / 12));
+      const a = from + time * 0.008;
+      position.set(her.x + Math.sin(a) * far, 0, her.z + Math.cos(a) * far);
+      position.y = world.heightAt(position.x, position.z) + 1.62;
       target.copy(her).setY(her.y + 1.42);
       this.lit.copy(position).setY(position.y + 0.5);
       stage.camera.sharp = position.distanceTo(target);
@@ -3001,10 +3026,11 @@ export class Saga {
     const nora = this.body('nora');
     if (nora) {
       life.people?.feel?.('nora', 'grieving');
+      const round = this.plainBehind(nora.position, nora.yaw, [0.42, -0.42, 0.62, -0.62, 0.22, -0.22, 0.85, -0.85]);
       stage.camera.sharp = 1.5;
       stage.camera.play((time, position, target) => {
         const k = smooth(clamp(time / 5));
-        const a = nora.yaw + 0.42 - 0.1 * k;
+        const a = nora.yaw + round * (1 - 0.24 * k);
         const { x, y, z } = nora.position;
         position.set(x + Math.sin(a) * (1.7 - 0.35 * k), y + 1.52, z + Math.cos(a) * (1.7 - 0.35 * k));
         target.set(x, y + 1.46, z);

@@ -210,7 +210,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     events.on('player:whistle', () => {
       if (!desk) return;
       const at = 0.015;
-      play('whistle', desk.music.waiting ? 0.19 : 0.14, { delay: at, room: desk.music.waiting ? 0.9 : 0.45 });
+      play('whistle', desk.music.waiting ? 0.19 : last?.inside ? 0.085 : 0.14, { delay: at, room: desk.music.waiting ? 0.9 : 0.45 });
       desk.music.onWhistle(desk.ac.currentTime + at);
     }),
     events.on('whistle:back', ({ all }) => {
@@ -252,7 +252,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     events.on('wildlife:call', (e) => {
       const c = CALLS[e.kind.toLowerCase()];
       // Nobody sings while she is in danger. And there are several whales, so between them they get one song a minute or so.
-      if (desk?.music.staged || desk?.music.inPeril) return;
+      if (desk?.music.staged || desk?.music.inPeril || desk?.music.busy || desk?.music.seated) return;
       if (e.kind === 'whale') { const now = desk?.ac.currentTime ?? 0; if (now < nextWhale) return; nextWhale = now + 45 + 40 * rng(); }
       if (c) place(c.key, e.position, c.gain, c.reach, c.room ?? 0.35, (c.rate ?? 1) * vary(0.07));
       // Going over, you hear the wings before you hear the bird.
@@ -366,7 +366,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
         mixer.tryRoom();
         music.balance(state, ac.currentTime);
         const here = from(state);
-        ambience.still = music.staged || music.inPeril;
+        ambience.still = music.staged || music.inPeril || music.busy || music.seated;
         ambience.update(here, hush, places.update(here));
         // It is only a storm that has to be asked.
         mixer.carve(Math.min(1, 0.25 + 1.4 * state.storm) * (mixer.spokenTo ? 10 : music.playing ? 9 : 0));

@@ -34,7 +34,8 @@ export function atEase(p: Islander<AnyId>, seated: boolean): void {
   const b = p.body!;
   const W = b.want;
   if (seated || p.posted) return;
-  const clasp = p.id === 'nora' || p.id === 'delia' || p.id === 'ingrid';
+  // The rest of them have ways of their own: see habits.ts.
+  const clasp = p.id === 'nora' || p.id === 'delia';
   if (clasp) {
     W.L.at.set(0.03, 0.95, 0.2);
     W.L.fingers.set(-0.75, -0.5, 0.2);
@@ -44,9 +45,9 @@ export function atEase(p: Islander<AnyId>, seated: boolean): void {
     W.R.palm.set(0, 0, -1);
     for (const S of [1, -1] as const) W.hand(S).pole.set(0.8, -0.5, -0.5);
     b.busyHands = 1;
-  } else if (p.id === 'packie' || p.id === 'sorcha') {
+  } else if (p.id === 'sorcha') {
     // One fist on the hip.
-    const S = p.id === 'packie' ? 1 : -1;
+    const S = -1;
     const h = W.hand(S);
     h.at.set(0.185 * S, 1, 0.06);
     h.fingers.set(-0.5 * S, -0.5, 0.6);
@@ -74,7 +75,8 @@ export function gesture(p: Islander<AnyId>, seated: boolean): void {
   atEase(p, seated);
   const { sign, side: S, since, chance } = M;
   // Arms that were folded come undone when one of them is wanted.
-  if (sign && sign !== 'grave' && p.posted && !seated) W.rest(S > 0 ? -1 : 1);
+  // One that has something in it, or was doing something by itself, stays as it was.
+  if (sign && sign !== 'grave' && p.posted && !seated && !p.ways?.out && (!p.ways || p.ways.uses(S))) W.rest(S > 0 ? -1 : 1);
   if (!sign) {
     b.quick = 4.5;
     return;
@@ -177,6 +179,10 @@ export function gesture(p: Islander<AnyId>, seated: boolean): void {
       h.palm.set(-S, 0.35 + 0.5 * words.stress, 0);
       h.pole.set(0.45, -1, -0.4);
       for (let i = 0; i < 4; i++) h.open[i] = 0.62 - 0.12 * i;
+  }
+  if (p.ways?.out) {
+    W.L.spread(0.12);
+    W.R.spread(0, 0.25);
   }
 }
 

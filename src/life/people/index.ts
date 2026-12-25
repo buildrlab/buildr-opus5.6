@@ -16,12 +16,13 @@ import type { FolkShop } from '../player/folk';
 import { Mien, Hold } from '../player/figure';
 import { Body } from './body';
 import { Pulse, keepTime } from './clap';
+import { Ways, hears } from './habits';
 import { Flock } from '../wild/herds';
 import { insideCollider, type Flow, type Nav } from '../nav';
 import { LOOKS } from './looks';
 import { STRANGERS } from './strangers';
 import { Fallen } from './fallen';
-import { BROUGHT, admit, afloat, grip, page, recoil, write } from './accused';
+import { BROUGHT, admit, afloat, grip, page, pencil, recoil, write } from './accused';
 import { Spots, type Place, type Way } from './spots';
 import * as things from './things';
 import { heart } from './heart';
@@ -62,6 +63,8 @@ export class Islander<Id extends AnyId = PersonId> {
   s = 0;
   way: Way | null = null;
   readonly parts: Record<string, THREE.Object3D> = {};
+  /** What their hands do when they have nothing to do. */
+  ways: Ways | null = null;
   /** Somebody else has them just now. */
   lent = false;
   greet = -1;
@@ -93,6 +96,8 @@ export class Islander<Id extends AnyId = PersonId> {
   lasts = 0;
   /** Seconds since they last nodded at what somebody else said. */
   agree = 9;
+  /** How many times, for the last of those. */
+  nods = 2;
   /** Lips parted without a word. */
   mum = 0;
   readonly eyes = new THREE.Vector3();
@@ -485,6 +490,7 @@ export class People implements Asked {
     if (local(p)) this.company.drop(p);
     p.post = g;
     p.now = g;
+    p.ways?.reset();
     p.greet = p.shock = -1;
     p.fled = p.seat = null;
     if (p === this.minder) this.minder = null;
@@ -652,38 +658,39 @@ export class People implements Asked {
       b.glad = 1;
       b.quick = 14;
     } else if (local(p) && this.near(p) && keepTime(p.id, b, this.pulse)) {
-      // With the band playing in front of them they are part of it.
+      // With the band playing in front of them they are part of it, and part of each other.
+      this.watches(p, now);
     } else if (!local(p)) {
       bearing(p, now);
     } else {
-      // Standing about: hands in front, or behind, or folded, by who it is.
-      const way = Math.floor(now / 11 + p.n * 0.7) % 3;
-      if (way === 0) {
-        W.L.at.set(0.03, 0.93, 0.21);
-        W.L.fingers.set(-0.75, -0.5, 0.2);
-        W.L.palm.set(0, 0, -1);
-        W.R.at.set(-0.03, 0.915, 0.235);
-        W.R.fingers.set(0.75, -0.5, 0.2);
-        W.R.palm.set(0, 0, -1);
-        for (const S of [1, -1] as const) W.hand(S).pole.set(0.8, -0.5, -0.5);
-        b.busyHands = 1;
-      } else if (way === 1 && p.id !== 'nora') {
-        for (const S of [1, -1] as const) {
-          const h = W.hand(S);
-          // Each forearm right across, the hands at the other elbow: one over it, one tucked in under.
-          h.at.set(-0.055 * S, S > 0 ? 1.085 : 1.125, S > 0 ? 0.185 : 0.235);
-          h.fingers.set(-1 * S, S > 0 ? -0.1 : 0.22, S > 0 ? -0.25 : -0.45);
-          h.palm.set(-0.3 * S, 0, -1);
-          h.pole.set(0.55, -1, -0.1);
-          h.spread(0.75);
-        }
-        b.busyHands = 1;
-      }
+      // Standing about, each in a way of their own.
+      const { mood, weight } = b.feeling;
+      const moved = !!mood && mood !== 'calm' && mood !== 'warm' && weight > 0.2;
+      if (moved) p.ways!.finish();
+      p.ways!.pose(W, dt, moved || p.line > 0);
+      hears(W, now, p.n);
+      b.busyHands = 1;
     }
-    void dt;
   }
 
   /** Near enough to the players to keep time with them. */
+  /** At the players, mostly, and now and then at somebody across the yard, who may be looking back. */
+  private watches(p: Islander, now: number): void {
+    const b = p.body!;
+    const turn = now * 0.21 + p.n * 0.43;
+    const spell = Math.floor(turn);
+    if (pick(spell, p.n + 21) < 0.4 && turn - spell < 0.55) {
+      const o = this.list[Math.floor(pick(spell, p.n + 33) * this.list.length)];
+      if (o !== p && o.body && o.here && o.position.distanceTo(p.position) < 9) {
+        o.body.folk.rig.get('head').getWorldPosition(p.eyes);
+        const a = Math.abs(wrapAngle(Math.atan2(p.eyes.x - p.position.x, p.eyes.z - p.position.z) - p.yaw));
+        if (a < 1.3) return void (b.look = p.eyes);
+      }
+    }
+    const yard = this.world.sites.cottage!.position;
+    const at = pick(spell, p.n + 9) * 6.28;
+    b.look = p.eyes.set(yard.x + Math.sin(at) * 0.8, yard.y + 1.35, yard.z + Math.cos(at) * 0.8);
+  }
   private near(p: Islander): boolean {
     const yard = this.world.sites.cottage?.position;
     return !p.talking && !this.abroad && !!yard && yard.distanceTo(p.position) < 9;
@@ -1051,6 +1058,7 @@ export class People implements Asked {
     body.old = smooth(0.5, 1, look.face?.bones?.age ?? 0);
     if (p.id === 'tadhg') folk.rig.get('head').scale.setScalar(1.17);
     p.body = body;
+    if (local(p)) p.ways ??= new Ways(p.id, p.n);
     this.wood ??= this.own(settle(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 })));
     const solid = this.ctx.quality !== 'low';
     const thing = (name: string, g: THREE.BufferGeometry, m: THREE.Material, on: THREE.Object3D) => {
@@ -1073,6 +1081,7 @@ export class People implements Asked {
       spread.rotation.y = p.place.yaw;
       spread.scale.setScalar(look.scale);
       thing('needle', things.needle(), this.wood, folk.root);
+      thing('hank', things.hank(), this.wood, folk.root).visible = false;
       const tray = thing('tray', things.fishTray(), this.wood, this.object);
       const top = thing('top', things.oneFish(), this.wood, this.object);
       const a = p.place.yaw + 1.9;
@@ -1405,7 +1414,14 @@ export class People implements Asked {
     if (!seated && (p.now?.pose === 'confess' || p.now?.pose === 'grip')) {
       // He faces the table and the man behind it, whoever he is talking to. Or he has a hold of somebody.
     } else if (!seated) {
-      if (!p.posted) W.stand();
+      if (!p.posted) {
+        W.stand();
+        hears(W, this.time, p.n);
+        if (EASY.has(p.id)) {
+          p.ways!.pose(W, dt, p.line > 0);
+          b.busyHands = 1;
+        }
+      }
       p.goal.speed = 0;
       p.goal.yaw = p === this.talker ? Math.atan2(st.player.position.x - p.position.x, st.player.position.z - p.position.z) : to;
       p.goal.turn = 4;
@@ -1429,11 +1445,17 @@ export class People implements Asked {
       // A nod where the other stops for breath, and one of their own now and then.
       const other = this.everybody.find((q) => q !== p && q.line > 0 && (q === this.talker || this.within(q)));
       const heard = other?.words ?? (this.hers?.on ? this.hers : undefined);
-      if (heard?.paused && pick(p.round + (other?.round ?? 0), Math.floor(this.time * 7) + p.n) < 0.55) p.agree = 0;
+      if (p.agree > 0.9 && heard?.paused && pick(p.round + (other?.round ?? 0), Math.floor(this.time * 7) + p.n) < 0.45) {
+        p.agree = 0;
+        p.nods = 1 + Math.floor(pick(Math.floor(this.time * 7), p.n + 5) * 2.6);
+      }
       p.agree += dt;
       const own = heard ? 0 : smooth(0.75, 1, Math.sin(this.time * 1.7 + p.n));
-      const yes = Math.max(own, p.agree < 0.7 ? Math.abs(Math.sin((p.agree / 0.7) * Math.PI * 2)) : 0);
-      W.nod = 0.09 * yes + 0.02;
+      const yes = Math.max(
+        own,
+        p.agree < 0.42 * p.nods ? Math.sin((p.agree / 0.42) * Math.PI) ** 2 * 0.72 ** Math.floor(p.agree / 0.42) : 0,
+      );
+      W.nod += (p.nods > 1 ? 0.095 : 0.13) * yes + 0.02;
       // What is hard to hear is felt by whoever hears it.
       const theirs = heard?.manner;
       if (theirs) {
@@ -1454,7 +1476,6 @@ export class People implements Asked {
         p.eyes.set(p.position.x + Math.sin(a) * 2.4, p.position.y + 1.05, p.position.z + Math.cos(a) * 2.4);
         b.close = false;
       }
-      W.tip = 0.06 * Math.sin(this.time * 0.4 + p.n * 3);
       if (p.id === 'grainne' && !p.posted) carry(W.L);
       return;
     }
@@ -1478,7 +1499,6 @@ export class People implements Asked {
       b.busyHands = 1;
     } else gesture(p, seated);
     if (p.id === 'grainne' && !p.posted) carry(W.L);
-    void dt;
   }
 
   update(dt: number, st: GameState): void {
@@ -1738,6 +1758,7 @@ function carry(h: Hold): void {
 const HANDS: [part: string, S: 1 | -1][] = [
   ['brush', -1],
   ['letter', 1],
+  ['hank', 1],
   ['book', 1],
   ['stub', -1],
   ['hammer', -1],
@@ -1750,10 +1771,19 @@ const az = new THREE.Vector3();
 const am = new THREE.Matrix4();
 /** Things held go where the hands are. */
 function tools(p: Islander<AnyId>): void {
+  // The mending comes out of her pocket when there is standing about to be done.
+  if (p.parts.hank) {
+    p.parts.hank.visible = p.posted && p.ways!.out;
+    if (p.posted) p.parts.needle.visible = p.ways!.out;
+  }
   for (const [name, S] of HANDS) {
     const o = p.parts[name];
     if (!o || !o.visible || (name === 'book' && p.now?.pose === 'write')) continue;
     const h = p.body!.now.hand(S);
+    if (name === 'stub' && p.now?.pose === 'write') {
+      pencil(o, h.at);
+      continue;
+    }
     az.copy(h.fingers).normalize();
     if (name === 'book') {
       // Lying open on the palm.
@@ -1779,6 +1809,9 @@ function tools(p: Islander<AnyId>): void {
   LIFT.set(0.5, 0.15, 0.6).normalize();
   n.quaternion.setFromUnitVectors(v2.set(0, 1, 0), LIFT);
 }
+
+/** Those with nothing in their hands when they are stopped on an ordinary day. */
+const EASY: ReadonlySet<AnyId> = new Set<AnyId>(['packie', 'ingrid', 'tadhg', 'colm']);
 
 /** Things made only when the story calls for them. */
 const PROPS: Record<string, () => THREE.BufferGeometry> = {

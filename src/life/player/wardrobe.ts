@@ -834,7 +834,7 @@ export const tie =
   };
 /** The same shirt with its top button done, for a tie. */
 export const buttoned = (colour: number): Garment =>
-  collar({ colour, kind: 'plain', open: 0.06, round: 0.05, tall: 0.036, fall: 0.036, point: 0.022, out: 0.012, shut: SHUT });
+  collar({ colour, kind: 'plain', open: 0.03, round: 0.05, tall: 0.036, fall: 0.036, point: 0.022, out: 0.012, shut: SHUT });
 /** An open shirt collar, as everybody wore under wool. */
 export const shirt = (colour: number, open = 0.32, over = 0): Garment =>
   collar({ colour, kind: 'plain', open, round: 0.058 + over * 0.4, tall: 0.03 + over, fall: 0.034, point: 0.026, out: 0.015 + over });

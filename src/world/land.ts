@@ -308,6 +308,24 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           float stray = texture2D(tNoise, vW.xz * 0.0130).r - 0.5, ty = vW.y * 0.16 + stray * 0.9;
           float track = texture2D(tNoise, vec2(ty, dot(vW.xz, vec2(0.7, 0.7)) * 0.009)).b * smoothstep(0.985, 0.93, wn.y) * smoothstep(0.47, 0.60, texture2D(tNoise, vW.xz * 0.0061 + 0.31).g + 0.5 * stray) * smoothstep(0.20, 0.05, fwidth(ty));
           turf *= 1.0 + fd * (0.42 * (comb - 0.5) + 0.40 * (tus - 0.5) - 0.20 * smoothstep(0.52, 0.66, track));
+          #ifdef MAIN
+          float mount = smoothstep(48.0, 90.0, vW.y) * smoothstep(9.0, 34.0, eye);
+          if (mount > 0.0) {
+            float steep = 1.0 - wn.y, run = texture2D(tNoise, vW.xz * 0.0085 + 0.13).g, wet1 = smoothstep(0.62, 0.36, cav + (run - 0.5) * 0.5) * smoothstep(0.30, 0.12, steep), tuss = texture2D(tNoise, vW.xz * 0.36).r;
+            #ifndef LOW
+            // little steps in the hill, a stride apart, where the ground has crept and sheep have gone along it; they fork and die out
+            float ry = vW.y * 1.05 + (texture2D(tNoise, vW.xz * 0.028).r - 0.5) * 5.0, wr = fwidth(ry), tread = abs(fract(ry) - 0.5) * 2.0;
+            float steps = smoothstep(0.08, 0.17, steep) * smoothstep(0.46, 0.40, steep) * smoothstep(0.40, 0.58, texture2D(tNoise, vW.xz * 0.019 + 0.5).b) * smoothstep(0.55, 0.18, wr);
+            turf *= 1.0 + mount * steps * (0.44 * smoothstep(0.15, 0.9, tread) - 0.24) * smoothstep(260.0, 90.0, eye);
+            #endif
+            turf = mix(turf, vec3(0.262, 0.226, 0.112) * (0.70 + 0.6 * tuss), mount * 0.55 * smoothstep(0.50, 0.66, run * 0.6 + tus * 0.4) * (1.0 - wet1));
+            turf = mix(turf, vec3(0.070, 0.088, 0.036) * (0.6 + 0.8 * tuss), mount * 0.50 * wet1 * smoothstep(0.30, 0.62, tus));
+            #ifndef LOW
+            float hag = wet1 * smoothstep(0.60, 0.70, texture2D(tNoise, vW.xz * 0.052 + 0.77).r * 0.7 + tuss * 0.3) * smoothstep(190.0, 70.0, eye); // the turf broken, and the black peat under it
+            turf = mix(turf, vec3(0.052, 0.038, 0.028), mount * 0.62 * hag);
+            #endif
+          }
+          #endif
           turf *= mix(vec3(1.0), mix(vec3(1.28, 1.38, 1.52), vec3(1.12, 1.05, 0.86), smoothstep(-0.28, 0.28, dot(wn, vec3(aSunDir.x, 0.0, aSunDir.z)))), fd * 0.8);
         }
         {
@@ -556,7 +574,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
 
         #ifdef MAIN
         { // the county's tar: chippings rolled into it, polished where the wheels go, patched, crumbling at the edge and with grass up the middle
-          vec2 rd = texture2D(tTar, skTex(vW.xz)).rg; float away = rd.g * 7.97, off = (rd.r * 255.0 - 128.0) / 16.0;
+          vec4 rd = texture2D(tTar, skTex(vW.xz)); float away = rd.g * 7.97, off = (rd.r * 255.0 - 128.0) / 16.0;
           if (away < 3.6) {
             float ragged = (texture2D(tNoise, vW.xz * 0.34).a - 0.5) * 0.55 + (n2 - 0.5) * 0.5, edge = 2.25 + ragged, on = smoothstep(edge + 0.05 + 0.10 * farP, edge - 0.05 - 0.10 * farP, abs(off));
             float chip = texture2D(tNoise, vW.xz * 5.3).a * 0.5 + texture2D(tNoise, vW.zx * 2.1).a * 0.5, blot = texture2D(tNoise, vW.xz * 0.11 + 0.4).r;
@@ -570,6 +588,26 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
             float grass = smoothstep(edge - 0.02, edge + 0.22, abs(off)); // the verge comes right up to it
             col = mix(mix(col, turf, grass * smoothstep(3.6, 3.0, away) * 0.95), t1, on);
             dent = mix(dent, bt.s * 0.4 * strip + (vec2(chip, texture2D(tNoise, vW.xz * 5.3 + 0.03).a) - 0.5) * 0.10 * (1.0 - farP), on); sees = mix(sees, 1.0, on * (1.0 - strip)); pud *= mix(1.0 - grass, 0.35 * wheel, on); gloss = mix(gloss, 0.05 + 0.10 * wheel, on); rockK *= 1.0 - max(on, grass); pt *= 1.0 - max(on, grass);
+          }
+          float by = rd.a * 7.97;
+          if (by < 4.2) { // the way up the cliffs: a trench worn through the turf to black peat, with stones washed clean in the bottom of it, and a lawn either side where the sheep walk too
+            float line = (rd.b * 255.0 - 128.0) / 16.0 + (texture2D(tNoise, vW.xz * 0.045 + 0.2).r - 0.5) * 1.1, nib = texture2D(tNoise, vW.xz * 0.62 + 0.1).a, crumb = texture2D(tNoise, vW.xz * 1.9).a;
+            float half1 = 0.56 + 1.10 * (texture2D(tNoise, vW.xz * 0.092 + 0.7).r - 0.45) + 0.55 * (nib - 0.5) + 0.22 * (crumb - 0.5), into1 = half1 - abs(line), bare = smoothstep(-0.03 - 0.10 * farP, 0.03 + 0.10 * farP, into1);
+            float lawn = smoothstep(2.1, 1.1, abs(line) + (n2 - 0.5) * 1.5) * smoothstep(4.2, 3.2, by);
+            vec3 crop = mix(vec3(0.078, 0.112, 0.032), vec3(0.150, 0.178, 0.056), smoothstep(0.30, 0.70, nib * 0.5 + n2 * 0.5)) * mix(vec3(1.0), bt.c / vec3(0.084, 0.096, 0.033), 0.45);
+            col = mix(col, crop, lawn * 0.85); rockK *= 1.0 - lawn; pt *= 1.0 - lawn; pud *= 1.0 - lawn;
+            if (bare > 0.0) {
+              Bit st = skGrain(vW.xz * 1.35, gx.xz * 1.35, gy.xz * 1.35, 0.0, ${GRAIN_SIZE[0].toFixed(2)}, lay);
+              float stony = smoothstep(0.30, 0.62, n1 * 0.45 + n2 * 0.55), up2 = smoothstep(0.42, 0.56, st.h), damp = smoothstep(0.62, 0.40, texture2D(tNoise, vW.xz * 0.083 + 0.17).r) * (1.0 - 0.6 * up2);
+              vec3 peat = mix(vec3(0.050, 0.036, 0.025), vec3(0.118, 0.088, 0.060), nib * 0.5 + crumb * 0.5) * (0.75 + 0.5 * st.h);
+              vec3 stone = st.c * vec3(1.28, 1.24, 1.18), way1 = mix(peat, stone, up2 * mix(0.35, 0.95, stony));
+              way1 *= mix(1.0, 0.62, damp) * mix(0.55, 1.0, smoothstep(0.0, 0.20, into1)); // under the lip of the turf it is dark
+              col = mix(col, way1, bare);
+              vec2 fall = vec2(dFdx(line), dFdy(line)); // which way the bank faces, in the ground's own metres
+              float dt = gx.x * gy.z - gx.z * gy.x; vec2 bank = abs(dt) > 1e-9 ? vec2(fall.x * gy.z - fall.y * gx.z, fall.y * gx.x - fall.x * gy.x) / dt : vec2(0.0);
+              float lip = smoothstep(0.16, 0.03, abs(into1 - 0.05)) * (1.0 - farP); bank = bank * sign(line) / max(length(bank), 0.6);
+              dent = mix(dent, st.s * (0.55 + 0.5 * stony), bare) + bank * lip * 0.55; sees = mix(sees, st.o, bare); pt = max(pt, bare * 0.6); gloss = max(gloss, bare * damp * 0.42);
+            }
           }
         }
         #endif

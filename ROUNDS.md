@@ -503,3 +503,14 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 497 | On the last two days, two walks across the whole island only led to the next talk. | You are set down part of the way there. |
 | 498 | On small upright phones "Got it" was cut off the bottom of the instructions. | The button is always in view, and the controls come first with the story after them. |
 | 499 | On the last night of the week the dance and the drum sat at "They're tuning up" and never started, because the band only came out once the story was over. | The band sits down as soon as you take up either one, and the first note comes in about three seconds. |
+| 500 | The path up Slieve League, the first thing you walk in the game, was a smear on a green slope. | It's a real mountain path: worn peat, stone steps, a wire fence on the seaward side, seabirds and white surf far below. |
+| 501 | Tunes struck up under people talking on Sunday and Monday, and the opening told you some things three times. | Music waits for the talk to finish, the first tune starts three seconds after you can move, and the letters say plainly what is at stake. |
+| 502 | The tune on the big night played all at once from the start. | Delia's fiddle starts alone and one more player joins with each face, up to the moment everybody stops. |
+| 503 | In the old Irish lettering the first title read as "The Road Dome". | It reads "The Road home". |
+| 504 | The title screen offered "Today's Pattern Day" and "Chart of Inishfan, draw another", which mean nothing to a newcomer. | "Today's five games", and "Your island, try another". |
+| 505 | At the two biggest moments of the last night a pole grew out of somebody's head. | The camera picks the side with nothing behind the face. |
+| 506 | Closing the game after the Maghera strand brought you back on Slieve League, 800 metres away. | You come back where you were. |
+| 507 | The islanders all stood the same way while they talked, and went still when it was your turn. | Each has habits of their own: Nóra mends a bit of net, Colm fidgets with his strap, Delia with her apron. They nod, glance away and shift their weight as they listen. |
+| 508 | At the party on the last night eight people stood in a row like posts. | Eight different poses to the tune, looking at the band and at one another, and only some of them clap. |
+| 509 | Ponies wandered into the party and stood in front of the band. | They keep to the edge of the yard that night. |
+| 510 | When somebody told you something hard, the camera came so close that it cut off the top of their head. | It comes as close, and the whole face stays in. |

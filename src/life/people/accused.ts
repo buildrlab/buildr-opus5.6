@@ -45,8 +45,11 @@ export function write(p: Islander<AnyId>, now: number): void {
     top + 0.055 + 0.02 * (1 - on),
     near + 0.12 - 0.012 * Math.floor(line) + quiver * 0.6,
   );
-  aimFist(W.R, -1, DOWN, IN);
+  // On the edge of the hand, with the pencil between the first two fingers and the thumb: see `pencil`.
+  W.R.fingers.set(0.5, -0.38, 0.78);
+  W.R.palm.set(0.62, -0.75, -0.2);
   W.R.pole.set(1, -0.5, -0.3);
+  W.R.spread(0.12, 0.3);
   b.busyHands = 1;
   b.quick = 7;
   if (!asking) {
@@ -57,6 +60,16 @@ export function write(p: Islander<AnyId>, now: number): void {
     b.frown = 0.35 * on;
     b.brow = 0;
   }
+}
+const LEAD = new THREE.Vector3(0.22, -0.8, 0.42).normalize();
+const UP = new THREE.Vector3(0, 1, 0);
+/** Where the stub is in a hand that writes: its point on the page, and the rest of it back over the thumb. */
+export function pencil(stub: THREE.Object3D, hand: THREE.Vector3): void {
+  stub.quaternion.setFromUnitVectors(UP, LEAD);
+  stub.position
+    .copy(hand)
+    .add(v.set(0.045, -0.045, 0.045))
+    .addScaledVector(LEAD, -0.082);
 }
 /** Standing over somebody who is sitting down in front of him, with a hand on their shoulder. It could be to hold them back, and it could be the other thing. */
 export function grip(p: Islander<AnyId>, now: number, on?: Islander<AnyId>): void {

@@ -65,7 +65,7 @@ export interface MainlandMap {
   homes: Home[];
   /** The tarred road, from Bunglass to the glen, down it, and on to the quay */
   bog: P[]; glen: P[]; low: P[];
-  /** Two bytes on the full grid for the tarred road: metres off its middle, to the right positive (128 on it, 16 a metre), and how far away it is (32 a metre, 255 for anything farther) */
+  /** Two bytes on the full grid for the tarred road: metres off its middle, to the right positive (128 on it, 16 a metre), and how far away it is (32 a metre, 255 for anything farther). Then the same two for the path up the cliffs. */
   tar: Uint8Array;
   /** The way up along the cliffs to the top of Slieve League */
   climb: P[];
@@ -172,7 +172,7 @@ export function createMainland(): MainlandMap {
   }
 
   // ---- the road and the path ------------------------------------------------------------------
-  const splat = new Uint8Array(M * M * 4), tar = new Uint8Array(N * N * 2).fill(255);
+  const splat = new Uint8Array(M * M * 4), tar = new Uint8Array(N * N * 4).fill(255);
   /** Gives a line its heights: the ground's own, evened out along the way, and no steeper than `most`. */
   const grade = (line: { x: number; z: number }[], over: number, y0?: number, y1?: number): P[] => {
     let y = line.map((p) => heightAt(p.x, p.z));
@@ -181,7 +181,7 @@ export function createMainland(): MainlandMap {
     return line.map((p, k) => ({ x: p.x, y: y[k], z: p.z }));
   };
   /** Cuts the ground to a line: level for `half` metres either side, then easing back over `soft`. `mark` is how worn it looks. */
-  const lay = (line: P[], half: number, soft: number, mark: number, wide: number, tarred = false) => {
+  const lay = (line: P[], half: number, soft: number, mark: number, wide: number, kept: 0 | 2 | null = null) => {
     const R = half + soft, near = new Map<number, [number, number, number]>(), worn = new Map<number, number>();
     for (let k = 0; k < line.length - 1; k++) {
       const a = line[k], b = line[k + 1], ex = b.x - a.x, ez = b.z - a.z, l2 = ex * ex + ez * ez || 1;
@@ -197,14 +197,14 @@ export function createMainland(): MainlandMap {
       go(M, MC, wide + 3, (o, d) => { const w = smooth(wide + 1.4, wide - 1.0, d); if (w > (worn.get(o) ?? 0)) worn.set(o, w); });
     }
     for (const [o, [d, y]] of near) heights[o] = lerp(y, heights[o], smooth(half, R, d));
-    if (tarred) for (const [o, [d, , off]] of near) if (d * 32 < tar[o * 2 + 1]) { tar[o * 2] = clamp(Math.round(128 + off * 16), 0, 255); tar[o * 2 + 1] = Math.min(255, Math.round(d * 32)); }
+    if (kept !== null) for (const [o, [d, , off]] of near) { const at = o * 4 + kept; if (d * 32 < tar[at + 1]) { tar[at] = clamp(Math.round(128 + off * 16), 0, 255); tar[at + 1] = Math.min(255, Math.round(d * 32)); } }
     for (const [o, w] of worn) splat[o * 4] = Math.max(splat[o * 4], 255 * mark * w);
   };
   const half = TAR / 2 + VERGE + CELL * 0.75;
   const bog = grade(through([[-398, 632], [-368, 652], [-300, 650], [-222, 612], [-160, 560], [-96, 520], [-30, 478], [24, 420], [62, 366], [84, 330], [95, 300]]), 7000, undefined, GLEN[0].y);
   const foot = GLEN[GLEN.length - 1];
   const down = grade(through([[foot.x, foot.z], [161, -398], [160, -432], [184, -462], [236, -484], [300, -506], [352, -534], [384, -566]]), 500, foot.y, 4.2);
-  lay(bog, half, 20, 1, TAR / 2 + 0.4, true); lay(GLEN, half, 9, 1, TAR / 2 + 0.4, true); lay(down, half, 9, 1, TAR / 2 + 0.4, true);
+  lay(bog, half, 20, 1, TAR / 2 + 0.4, 0); lay(GLEN, half, 9, 1, TAR / 2 + 0.4, 0); lay(down, half, 9, 1, TAR / 2 + 0.4, 0);
   // up along the cliffs, as near the edge as is safe
   const peak = { x: 0, z: 0, y: 0 }; for (let z = -200; z < 60; z += 3) for (let x = -620; x < -380; x += 3) { const y = heightAt(x, z); if (y > peak.y) { peak.x = x; peak.z = z; peak.y = y; } }
   for (let j = Math.floor((peak.z - 16 + HALF) / CELL); j < (peak.z + 16 + HALF) / CELL; j++) for (let i = Math.floor((peak.x - 16 + HALF) / CELL); i < (peak.x + 16 + HALF) / CELL; i++) {
@@ -218,8 +218,8 @@ export function createMainland(): MainlandMap {
     const way = through(pathTo(p).map((q): [number, number] => [q.x, q.z])), end = heightAt(p.to.x, p.to.z);
     lay(way.map((q, k) => ({ ...q, y: lerp(y, end, smooth(0.2, 0.95, k / (way.length - 1))) })), 0.9, 1.6, 0.9, 0.9);
   }
-  { const n = 24; lay(Array.from({ length: n + 1 }, (_, k) => { const s = (k / n) * SLIP.long; return { ...slipWorld(0, s), y: slipLevel(s) - 0.22 }; }), SLIP.half + 0.2, 2.4, 0.8, 1.6); const e = down[down.length - 1]; lay([e, { ...slipWorld(0, 0.6), y: SLIP.y0 - 0.03 }], 2.4, 2.6, 1, TAR / 2 + 0.4, true); }
-  lay(climb, 1.3, 3.2, 0.94, 1.0);
+  { const n = 24; lay(Array.from({ length: n + 1 }, (_, k) => { const s = (k / n) * SLIP.long; return { ...slipWorld(0, s), y: slipLevel(s) - 0.22 }; }), SLIP.half + 0.2, 2.4, 0.8, 1.6); const e = down[down.length - 1]; lay([e, { ...slipWorld(0, 0.6), y: SLIP.y0 - 0.03 }], 2.4, 2.6, 1, TAR / 2 + 0.4, 0); }
+  lay(climb, 1.3, 3.2, 0.94, 1.7, 2);
   const strandWay = grade(through([[160, -432], [142, -466], [96, -492], [40, -510]]), 10); lay(strandWay, 1.3, 3, 0.94, 1.0);
 
   // ---- what grows where -------------------------------------------------------------------------

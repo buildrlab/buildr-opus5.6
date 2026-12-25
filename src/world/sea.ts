@@ -212,11 +212,18 @@ void main() {
   }
   float vein = mix(0.30, net, smoothstep(160.0, 60.0, L)) * smoothstep(0.30, 0.62, web);
   // how far to the rock or the sand: the bed's fall tells it, and against a cliff the swell breaks all along the foot
-  float reach = 99.0, slam = 0.0;
+  float reach = 99.0, slam = 0.0, apron = 0.0;
   if (depth < 16.0 && L < 700.0) {
     reach = depth * 3.0 / max(climb, 0.06);
     float surge = 0.5 + 0.5 * sin(aTime * 0.8 + texture2D(tNoise, q * 0.011).r * 16.0);
-    slam = smoothstep(1.2, 3.0, climb) * smoothstep(-0.6, 0.4, climb - depth) * (1.0 - cave) * smoothstep(1.6 + 2.6 * surge + 4.0 * aStorm, 0.2, reach + (web - 0.5) * 3.5);
+    slam = smoothstep(1.2, 3.0, climb) * smoothstep(-0.6, 0.4, climb - depth) * (1.0 - cave) * smoothstep((1.6 + 2.6 * surge + 4.0 * aStorm), 0.2, reach + (web - 0.5) * 3.5);
+    // looked down on from the cliffs it is a white skirt round every rock, drawn out and sucked back
+    float down = smoothstep(80.0, 170.0, cameraPosition.y - vP.y);
+    if (down > 0.0) {
+      float skirt = 3.0 + 9.0 * surge * texture2D(tNoise, q * 0.031).g + 5.0 * aStorm + (texture2D(tNoise, q * 0.09).r - 0.5) * 8.0;
+      float rock = max(max(skHeight(vP.xz + vec2(skirt, 0.0)), skHeight(vP.xz - vec2(skirt, 0.0))), max(skHeight(vP.xz + vec2(0.0, skirt)), skHeight(vP.xz - vec2(0.0, skirt)))) - vP.y;
+      apron = down * (1.0 - cave) * smoothstep(0.0, 4.0, rock) * (1.0 - beach);
+    }
   }
   float swash = 0.35 + 0.22 * sin(aTime * 0.55 + texture2D(tNoise, q * 0.017).r * 9.0);
   float edge = smoothstep(0.16 + 0.55 * swash, 0.0, depth) * (1.0 - beach);
@@ -242,6 +249,7 @@ void main() {
   float foam = max(edge * max(vein * 0.8, smoothstep(0.44, 0.78, froth + (net - 0.35) * 0.30 + edge * 0.26)), max(max(front * smoothstep(0.26, 0.56, froth + front * 0.10) * (0.70 + 0.30 * fine + 0.12 * net), trail * vein * 0.85), rim));
   foam = max(foam, max(slam * smoothstep(0.75, 0.25, 1.0 - froth) * smoothstep(0.25, 0.7, slam), slam * vein * 0.9));
   foam = max(foam, max(cap * smoothstep(0.35, 0.75, web + cap * 0.3), streak * web));
+  foam = max(foam, apron * (0.30 + 0.85 * smoothstep(0.30, 0.62, froth * 0.5 + texture2D(tNoise, q * 0.13).r * 0.5)));
   foam *= mix(1.0, 0.35, smoothstep(250.0, 1400.0, L));
   vec3 fl = vec3(0.80, 0.86, 0.86) * (aAmbSky * 0.75 + aSunCol * sun * 0.42 * (0.35 + max(aSunDir.y, 0.0)));
   c = mix(c, fl, clamp(foam, 0.0, 1.0) * 0.92);

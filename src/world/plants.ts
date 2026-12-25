@@ -191,7 +191,8 @@ const plantVertex = (kind: Kind) => /* glsl */ `
   float bare = smoothstep(0.05, 0.22, sp.b) * smoothstep(0.80, 0.45, sp.b) * smoothstep(9.0, 6.0, y); // sand blown in among it, as the ground is painted
   keep *= smoothstep(0.52, 0.28, sp.b + bare * (0.20 + 1.5 * (0.50 - texture2D(tNoise, root * 0.115).r)) + (fineN - 0.5) * 0.25);
   keep *= smoothstep(0.76, 0.84, gn.y + (fineN - 0.5) * 0.10) * step(1.4, y);
-  keep *= smoothstep(125.0, 96.0, y + (fineN - 0.5) * 40.0);
+  float aloft = step(2000.0, skPitch(root).z); // Slieve League is grass to the top; only the island's own summit is bare
+  keep *= max(aloft, smoothstep(125.0, 96.0, y + (fineN - 0.5) * 40.0));
   ${kind === 0 ? /* glsl */ `
   float lush = smoothstep(0.30, 0.72, patchN) * 0.75 + 0.35;
   lush *= mix(1.0, 0.62, heath) * mix(1.0, 0.6, smoothstep(30.0, 90.0, y));
@@ -207,6 +208,7 @@ const plantVertex = (kind: Kind) => /* glsl */ `
   keep *= step(0.60 - uBloom * 0.14, drift);
   keep *= max(smoothstep(-2.0, 4.0, skField(root)), step(0.6, fract(aSeed.w * 17.3))); // the sheep have been at these
   float H = uHeight * (0.6 + 0.6 * aSeed.w) * aOff.w * mix(1.0, 0.75, heath);`}
+  H *= mix(1.0, 0.62, aloft * smoothstep(110.0, 160.0, y)); // bitten short by wind and sheep
   ${kind === 0 ? 'H *= 1.0 - 0.45 * aDeep;' : kind === 2 || kind === 6 || kind === 4 ? 'keep *= step(aDeep, 0.98 * fract(aSeed.w * 23.1) + 0.02 * (1.0 - aDeep));' : ''}
   float camD = distance(vec3(xz.x, y, xz.y), cameraPosition);
   keep *= smoothstep(uInner * 0.6, uInner * 1.1 + 0.001, camD + 0.0005);

@@ -566,16 +566,16 @@ export class Ui {
         <h1><span>Skerrylight</span></h1>
         <p class="tag">${escape(info.tagline)}</p>
         <p class="premise-line">${escape(info.premise)}</p>
-        <div class="row">${start}<button data-a="today">Today’s Pattern Day</button><button data-a="how">How to play</button></div>
+        <div class="row">${start}<button data-a="today">Today’s five games</button><button data-a="how">How to play</button></div>
         ${info.doors.length ? `<div class="straight"><span>Or go straight to</span><button type="button" class="small turn" data-turn="-1" aria-label="Earlier games">‹</button><button type="button" class="small turn" data-turn="1" aria-label="More games">›</button></div><div class="gallery">${info.doors.map((d) => `<button data-a="${d.id}">${picture(d.id)}${d.shells === null ? '' : shellRow(d.shells)}<span>${named(d.label)}</span></button>`).join('')}</div>` : ''}
         <form class="chart">
           <span class="old">Or play</span>${lamps.replace('<button ', '<button type="button" ')}
-          <label for="seed">Chart of Inishfan</label>
+          <label for="seed">Your island</label>
           <input id="seed" value="${escape(info.seed)}" spellcheck="false" autocapitalize="none" autocomplete="off" maxlength="40">
           <button type="submit" class="small" data-a="go" hidden>Sail there</button>
-          <button type="button" class="small" data-a="new">Draw another</button>
+          <button type="button" class="small" data-a="new">Try another</button>
         </form>
-        <p class="note">No two charts agree. Share yours and a friend lands on the same island. Best with sound${ringSwitch() ? ', so turn on the ring switch at the side of your iPhone' : ''}.</p>
+        <p class="note">Every name makes a different island. Share the link and a friend lands on the same one. Best with sound${ringSwitch() ? ', so turn on the ring switch at the side of your iPhone' : ''}.</p>
       </div>`);
     const seed = box.querySelector<HTMLInputElement>('#seed')!;
     const go = box.querySelector<HTMLButtonElement>('[data-a=go]')!;

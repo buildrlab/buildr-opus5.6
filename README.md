@@ -73,7 +73,7 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Watch the weather.** Mist lies in the hollows of a morning, showers bring rainbows, and some nights the northern lights come out.
 - **Whistle.** Bosun comes. Later, other things answer.
 - **Look for the pages.** Ten pages of the keepers' watch book are hidden on the island. Once the story is over, whistle, and Bosun will lead you to the ones you missed.
-- **Draw another island.** Every name on the title screen makes a different island. Share the link and a friend lands on the same one.
+- **Try another island.** Every name on the title screen makes a different island. Share the link and a friend lands on the same one.
 - **Unroll the chart.** Each island gets its own ink chart, which fills in as you find things. You can keep a copy.
 - **Play Gaelic games.** There is a full pitch beside the second path, and a button on the title screen that goes straight to it. Football: frees off the ground, kicks from the hands, penalties and two-pointers. Hurling: frees, strikes from the hand, penalties and sideline cuts. Aim with the mouse or A and D, and a ring shows where the ball will go. Bosun keeps goal, and remembers your last corner.
 - **Play handball.** One against one in an old alley by the village. Hit it as the ring closes, and go low into the corner to finish it.
@@ -93,7 +93,7 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Go inside O'Boyle's.** The door is always open, and there's a button for it on the title screen. Inside there's a fire, a map of the island you're on, and the five keepers on the wall. Finish the story and the band moves in.
 - **Wear your county.** Pick any of the 32 counties' colours for her coat and scarf from the menu. Eight more are earned. You can try them on at the pegs in the pub.
 - **Challenge a friend.** Finish a game and send the link. They land in the same game on the same island with your score to beat, and in the two races a blue flame goes round exactly as you did.
-- **Play Pattern Day.** Five games a day on an island that is the same for everyone, marked out of 500, with a result to send to a friend.
+- **Play today's five games.** Five games a day on an island that is the same for everyone, marked out of 500, with a result to send to a friend.
 - **Ride the Púca.** At night, the black horse of the old stories takes you over bogs and walls after the fairy lights.
 - **Spend Christmas Eve in the village.** Until 6 January, the first button on the title. Light a candle in each window, and stay up until midnight.
 - **Go out with the wren.** From 26 December to 6 January. Carry the holly bush to three doors with the straw boys behind you, then on to the pub. Add `?date=2026-12-26` to the address to see it any time.

@@ -86,6 +86,8 @@ const GOATS: number[][] = [
 const PLAIN = [1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0];
 
 const NOBODY: Beast[] = [];
+/** Metres of the pub yard left to the people on the big night. */
+const CLEAR = 25;
 
 /** One group that keeps together. */
 class Band {
@@ -1033,7 +1035,8 @@ export class Roam implements Ponies {
     if (this.wonder < 0.5) return;
     const { x: vx, z: vz } = p.velocity;
     const pace = Math.hypot(vx, vz);
-    const out = (st.lit > 0 || !!st.week) && p.mode === 'walk' && p.grounded && !p.riding && !p.boat && !p.play && !st.inside && !st.cinematic;
+    const out =
+      (st.lit > 0 || !!st.week) && p.mode === 'walk' && p.grounded && !p.riding && !p.boat && !p.play && !st.inside && !st.cinematic;
     const cam = this.ctx.camera;
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     if (out && pace > 2) this.lonely += this.wonder;
@@ -1048,7 +1051,9 @@ export class Roam implements Ponies {
       .filter((b) => b.list.every((q) => q.do !== 'ridden' && q.do !== 'come' && q.do !== 'wait' && q.do !== 'follow'))
       .filter((b) => b.list.every((q) => q.q.at.distanceTo(p.position) > 95 && !this.watched(q.q.at.x, q.q.at.z, 240)))
       // A fox is easily missed, so it goes last.
-      .sort((a, b) => Number(a.kind === 'fox') - Number(b.kind === 'fox') || a.mid.distanceTo(p.position) - b.mid.distanceTo(p.position))[0];
+      .sort(
+        (a, b) => Number(a.kind === 'fox') - Number(b.kind === 'fox') || a.mid.distanceTo(p.position) - b.mid.distanceTo(p.position),
+      )[0];
     if (!band) return;
     const { steep } = MANNERS[band.kind];
     const fx = vx / pace;
@@ -1090,6 +1095,42 @@ export class Roam implements Ponies {
     this.lonely -= 1;
   }
 
+  private swept = 0;
+  /** The last night of the week belongs to the people in the yard: the herds keep off as far as the edge of the light. */
+  private sweep(dt: number, st: GameState) {
+    const yard = this.world.sites.cottage?.position;
+    if (st.weekDay !== 7 || !yard || (this.swept += dt) < 0.4) return;
+    this.swept = 0;
+    const cam = this.ctx.camera;
+    this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const from = (at: THREE.Vector3) => Math.hypot(at.x - yard.x, at.z - yard.z);
+    const rng = this.crossing;
+    for (const band of this.bands) {
+      const { steep } = MANNERS[band.kind];
+      if (from(band.now) < CLEAR + 9) {
+        const to = this.spot(yard, CLEAR + 10, CLEAR + 30, steep, rng);
+        if (!to) continue;
+        band.now.copy(to);
+        band.home.copy(to);
+      }
+      for (const b of band.list) {
+        // Hers stays with her until the music starts.
+        const hers = b.do === 'ridden' || (!st.cinematic && (b.do === 'follow' || b.do === 'come' || b.do === 'wait'));
+        if (hers || from(b.q.at) > CLEAR || this.watched(b.q.at.x, b.q.at.z, 240)) continue;
+        const to = this.spot(band.now, 1, 9, steep, rng);
+        if (!to || from(to) < CLEAR || this.watched(to.x, to.z, 240)) continue;
+        to.y = this.world.heightAt(to.x, to.z);
+        b.q.place(to, b.q.yaw);
+        b.to.copy(to);
+        b.do = 'graze';
+        b.t = 4;
+        b.pace = 0;
+        b.mate = b.prey = null;
+        b.shown = false;
+      }
+    }
+  }
+
   /** Where each band was on the island, while some of them are lent to the mainland and the rest are put away. */
   private left: Map<Band, THREE.Vector3> | null = null;
   /** On the mainland only the kinds with a place there are out, one band of each. Null brings them all home. */
@@ -1109,7 +1150,10 @@ export class Roam implements Ponies {
   }
 
   update(dt: number, st: GameState) {
-    if (!this.left) this.wander(dt, st);
+    if (!this.left) {
+      this.wander(dt, st);
+      this.sweep(dt, st);
+    }
     this.tide = st.tide;
     this.lastPlayer.copy(st.player.position);
     const cam = this.ctx.camera;

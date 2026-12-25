@@ -201,6 +201,8 @@ export class Atmosphere {
     this.least = ctx.quality === 'low' ? 0.66 : ctx.quality === 'medium' ? 0.56 : 0.50;
     ctx.scene.fog = new THREE.FogExp2(0xffffff, 0.001); // switches the haze on; values come from uAtm
   }
+  /** Haze under the cliffs, 0 to 1 */
+  gulf = 0;
   private shadowR = 60; private least = 0.3;
   private wasIn = false;
   private mistDir = new THREE.Vector2(-1, 0); private mistWas = 0; private veil = 0;
@@ -324,7 +326,10 @@ export class Atmosphere {
     if (mood.mist > 0 && this.mistWas === 0) this.mistDir.set(-wx, -wz);
     this.mistWas = mood.mist;
     const m = this.mistDir, burn = mood.burn;
-    if (look.mist > 0.004 && mood.mist < 0.01) { set(42, 0.0145 * look.mist, look.mistTop, 25, 7); set(43, m.x, m.y, -1050, 0); }
+    // up on the cliffs of the mainland there is always a little haze lying on the water, which is what tells how far down it is
+    const gulf = this.gulf * smooth(70, 150, this.ctx.camera.position.y) * (1 - k);
+    if (gulf > 0.004 && look.mist < gulf && mood.mist < gulf) { set(42, 0.0145 * gulf, 70, 34, 9); set(43, m.x, m.y, -1050, 0); }
+    else if (look.mist > 0.004 && mood.mist < 0.01) { set(42, 0.0145 * look.mist, look.mistTop, 25, 7); set(43, m.x, m.y, -1050, 0); }
     else { set(42, 0.0145 * mood.mist * (1 - 0.7 * burn), lerp(36, 6, burn), lerp(25, 6, burn), lerp(6, 11, burn)); set(43, m.x, m.y, lerp(900, -1050, mood.come), 0); }
     // the shower is seen coming upwind, and going away downwind
     const veil = mood.now === 'shower' ? Math.min(1, mood.shower * 3) : 0;

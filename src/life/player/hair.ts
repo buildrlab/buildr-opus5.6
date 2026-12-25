@@ -357,11 +357,12 @@ function growBeard(locks: Locks, long: number, low: boolean, skull?: Skull) {
       low ? 3 : 5,
       low ? 5 : 9,
       (s, t, out) => {
-        const x = lerp(0.0015 - 0.0035 * alone, 0.041 - 0.005 * alone, t);
+        const x = lerp(0.0015 - 0.0065 * alone, 0.041 - 0.005 * alone, t);
         const tall = (0.0088 + 0.0058 * alone) * (1 - 0.55 * t * t);
         const y = face.nose - 0.006 * t - 0.017 * t * t * t - tall * (s - 0.35);
         const z = face.at(x, y) + face.off + (0.0062 + 0.003 * alone) * Math.sin(Math.PI * clamp(0.12 + s * 0.8)) * Math.sqrt(1 - 0.85 * t);
-        return out.set(x * e, y + Y, z + Z);
+        // Where the two halves cross, the end of each goes in under the other, or the light would find the edge.
+        return out.set(x * e, y + Y, z + Z - 0.004 * smooth(0, -0.004, x));
       },
       1.3,
       2.6 + e * 0.1,

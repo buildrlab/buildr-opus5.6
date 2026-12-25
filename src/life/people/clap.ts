@@ -97,20 +97,36 @@ export function keepTime(id: PersonId, b: Body, pulse: Pulse): boolean {
       W.nod = 0.1 * hit;
       return true;
     case 'delia':
-      // Hands one in the other, and her head going from side to side.
-      W.L.at.set(0.035, 1.0, 0.225);
-      W.L.fingers.set(-0.85, -0.3, 0.3);
-      W.L.palm.set(0, 0.5, -1);
-      W.R.at.set(-0.03, 1.025, 0.25);
-      W.R.fingers.set(0.85, -0.35, 0.25);
-      W.R.palm.set(0, -0.4, -1);
-      for (const S of [1, -1] as const) W.hand(S).pole.set(0.5, -1, -0.4);
+      // A bit of her apron in each hand, and all of her going from side to side.
+      for (const S of [1, -1] as const) {
+        const h = W.hand(S);
+        h.at.set(0.15 * S, 0.87 + 0.018 * Math.sin((at * Math.PI) / 2) * S * on, 0.21);
+        h.fingers.set(-0.35 * S, -0.9, 0.2);
+        h.palm.set(-0.35 * S, 0, -1);
+        h.pole.set(0.9, -0.4, -0.6);
+        h.spread(0.12);
+      }
+      W.hips.x += 0.024 * Math.sin((at * Math.PI) / 2) * on;
+      W.chest.z -= 0.04 * Math.sin((at * Math.PI) / 2) * on;
       W.tip = 0.09 * Math.sin((at * Math.PI) / 2) * on;
       return true;
     case 'nora':
-      // The fingers of one hand on the back of the other, hardly a sound.
-      together(b, 0.0, 1.08, 0.235, apart(u), 0.075, 1.15, 0.2);
-      break;
+      // An arm round herself and a hand on her heart, where two fingers keep the time. She has heard it before.
+      W.L.at.set(-0.12, 1.06, 0.205);
+      W.L.fingers.set(-0.95, 0.12, -0.15);
+      W.L.palm.set(0, 0, -1);
+      W.L.pole.set(0.6, -1, -0.1);
+      W.L.spread(0.55);
+      W.R.at.set(0.035, 1.265, 0.185);
+      W.R.fingers.set(0.8, 0.55, 0.05);
+      W.R.palm.set(0, 0, -1);
+      W.R.pole.set(0.55, -1, 0);
+      W.R.spread(0.6);
+      W.R.open[0] = W.R.open[1] = 0.6 + 0.35 * apart(u) * on;
+      W.nod = 0.05 + 0.03 * hit;
+      W.tip = 0.08;
+      b.quick = quick;
+      return true;
     case 'tadhg': {
       // Too fast, and he couldn't care less.
       const own = (at * 1.62) % 1;
@@ -126,17 +142,43 @@ export function keepTime(id: PersonId, b: Body, pulse: Pulse): boolean {
       W.chest.y += 0.12;
       break;
     case 'ingrid':
-      // Down into the palm of the other hand.
-      together(b, 0.02, 1.1, 0.26, apart(u), 0.21, 0.95, 0.25);
-      break;
+      // Arms folded, counting the bars on her sleeve, and a toe that she hasn't noticed.
+      W.R.at.set(0.105, 1.115, 0.215);
+      W.R.fingers.set(0.95, 0.22, -0.18);
+      W.R.palm.set(0, -0.15, -1);
+      W.L.at.set(-0.12, 1.085, 0.14);
+      W.L.fingers.set(-0.85, 0.12, -0.55);
+      W.L.palm.set(0, 0, -1);
+      for (const S of [1, -1] as const) {
+        W.hand(S).pole.set(0.75, -0.8, 0.05);
+        W.hand(S).spread(0.5);
+      }
+      W.R.open[Math.floor(at) % 4] += 0.4 * apart(u) * on;
+      b.kick(-1, 0.05 * apart(u) * on);
+      b.glad = 0.6;
+      b.quick = quick;
+      return true;
     case 'grainne':
       together(b, -0.02, 1.26, 0.27, apart(u), 0.27, -0.1, 0.85);
       W.hips.y -= 0.022 * hit;
       b.kick(which, 0.07 * apart(u) * on);
       break;
-    default:
-      // Every second beat, and neatly.
-      together(b, 0, 1.14, 0.25, apart((at / 2) % 1), 0.17, 0.4, 0.6);
+    default: {
+      // A thumb behind the strap, and the other hand playing it on the lid of his bag.
+      const { L, R } = W;
+      const up = apart(u) * on;
+      R.at.set(-0.03, 1.275, 0.178);
+      R.fingers.set(0.62, 0.5, -0.1);
+      R.palm.set(0.25, 0, -1);
+      R.pole.set(0.5, -1, 0);
+      R.spread(0.14);
+      L.at.set(0.3, 1.0 + 0.035 * up, 0.13);
+      L.fingers.set(-0.25, -0.15 + 0.3 * up, 1);
+      L.palm.set(-0.2, -1, 0);
+      L.pole.set(0.7, -0.4, -0.8);
+      L.spread(0.7);
+      W.nod = 0.07 * Math.exp(-((at / 2) % 1) * 5) * on;
+    }
   }
   b.quick = quick;
   return true;

@@ -485,8 +485,52 @@ export function lastRound(rng: Rng): Piece {
   return ease({ notes: w.notes, length: GAP_AT, gap: GAP_AT, bpm: 70, pulses: counted(0, GAP_AT) }, GAP_AT - 8, GAP_AT, 1.5);
 }
 
-/** What the whistle lets loose. Beat 0 is the moment the fourth note lands. */
-export function comingHome(tune: readonly number[], rng: Rng): Piece & { answer: number } {
+/** The bar in which each of them comes in, as src/saga goes along the faces: about 3.8 seconds to a face, or 7.5 to a pair of them. */
+const COMES = { packie: 4, sorcha: 6, tadhg: 7, nora: 9, colm: 10, ingrid: 12, grainne: 13 } as const;
+const VERSE = 4;
+
+/** The drum under a slow three. */
+const drummed = (w: Writer, from: number, to: number, at: number, force: (bar: number) => number) => {
+  for (let bar = from; bar < to; bar++) {
+    const f = force(bar), t = at + bar * BAR;
+    w.put('bodhran', 1, t, 1, 0.8 * f); w.put('bodhran', 2, t + 2, 1, 0.4 * f);
+    if (bar % 2) w.put('bodhran', 2, t + 1, 1, 0.3 * f);
+    if (bar % 4 === 3) w.put('bodhran', 2, t + 2.5, 1, 0.34 * f);
+  }
+};
+
+/**
+ * The same round in Una's yard, by the eight who are left. Delia has the first line of it to herself. Then it starts again, and
+ * there is one more of them for every face, until there is nobody on the island who is not playing. It stops where it always stops.
+ */
+export function bigRound(rng: Rng): Piece {
+  const w = new Writer(rng);
+  const at = VERSE * BAR;
+  const c = ROUND_CHORDS;
+  /** Beats into the round at which somebody comes in. */
+  const from = (who: keyof typeof COMES) => (COMES[who] - VERSE) * BAR;
+  const chords = (who: keyof typeof COMES) => c.slice(COMES[who] - VERSE);
+  w.line('fiddle', ROUND, 0, 0.62, 0, 1.02, 0, at);
+  w.line('fiddle', ROUND, at, 0.74, 0, 1.02);
+  drummed(w, COMES.packie, VERSE + ROUND_BARS, 0, (bar) => 0.5 + 0.035 * (bar - VERSE));
+  w.line('flute', ROUND, at, 0.62, 0, 1, from('sorcha'));
+  w.line('tin', ROUND, at, 0.36, 12, 0.98, from('tadhg'));
+  w.line('cello', ROUND_CELLO, at, 0.84, 0, 1.06, from('nora'));
+  w.line('concertina', ROUND, at, 0.56, -12, 1.04, from('colm'));
+  w.reeds(chords('colm'), COMES.colm * BAR, 0.26);
+  w.harp(chords('ingrid'), COMES.ingrid * BAR, 0.62, 1);
+  w.line('pipes', ROUND, at, 0.6, 0, 1, from('grainne'));
+  // And over the top of all of it, whoever is not holding anything.
+  w.line('voice', ROUND, at, 0.7, 0, 1.05, 10 * BAR);
+  for (const n of w.notes) if (n.part === 'fiddle' || n.part === 'flute' || n.part === 'tin' || n.part === 'pipes') n.line = true;
+  const come = [[0, 'fiddle'], [COMES.packie, 'bodhran'], [COMES.sorcha, 'flute'], [COMES.colm, 'concertina'], [COMES.grainne, 'pipes']] as const;
+  const length = at + GAP_AT;
+  const pulses = counted(0, length).map((p) => ({ ...p, playing: come.filter(([bar]) => bar <= p.bar).map(([, who]) => who) }));
+  return ease({ notes: w.notes, length, gap: length, bpm: 70, pulses }, length - 8, length, 1.5);
+}
+
+/** What the whistle lets loose. Beat 0 is the moment the fourth note lands. `band` when it is the whole island that was playing. */
+export function comingHome(tune: readonly number[], rng: Rng, band = false): Piece & { answer: number } {
   const w = new Writer(rng);
   const all: readonly Part[] = PARTS;
   // Home, at last, from the bottom of the piano to the top of the glass.
@@ -516,6 +560,12 @@ export function comingHome(tune: readonly number[], rng: Rng): Piece & { answer:
     w.put('drum', 1, s + bar * BAR + 2, 1, 0.3);
     if (bar % 2) w.put('drum', 1, s + bar * BAR + 2.5, 1, 0.26);
   });
+  if (band) {
+    // Nobody who came in for a face goes out again.
+    w.line('fiddle', ROUND, s, 0.7, 0, 1.02); w.line('flute', ROUND, s, 0.52); w.line('pipes', ROUND, s, 0.42, 0, 1, 24);
+    drummed(w, 0, ROUND_BARS, s, () => 0.7);
+    for (const n of w.notes) if (n.part === 'fiddle' || n.part === 'flute' || n.part === 'pipes') n.line = true;
+  }
   // This time the island whistles it: every part has the four notes, one after another.
   const four = tune.map((i) => STONE_NOTES[i]!);
   const g = s + GAP_AT;
