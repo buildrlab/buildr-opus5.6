@@ -446,6 +446,10 @@ async function start(): Promise<void> {
       // Full until the sun is well down: against an evening sky a face needs it most.
       lantern.intensity = 1.7 * Math.max(0.4, Math.min(1, height * 4 + 1.2));
       lantern.distance = 5;
+      if (saga.byFire) {
+        lantern.color.set(0xff8a3c);
+        lantern.intensity = 2.9 * blaze;
+      }
       return;
     }
     lantern.color.set(0xff9a48);

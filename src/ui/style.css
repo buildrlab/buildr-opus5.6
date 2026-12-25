@@ -73,7 +73,7 @@ kbd.k-down { animation: none; translate: 0 2px; color: #2a1a08; border-color: va
 .low p { margin: 0; }
 .say { font: italic 27px/1.25 'Fell', Georgia, serif; text-wrap: balance; color: #fffaf0; text-shadow: 0 0 2px #000c, 0 1px 10px #000c, 0 0 30px #0008; opacity: 0; transition: opacity 0.35s; }
 .say.on { opacity: 1; }
-.say b { display: block; font: 500 18px/1.3 'Alegreya Sans', sans-serif; color: var(--lamp); }
+.say b { display: block; font: 500 18px/1.3 'Alegreya Sans', sans-serif; color: var(--lamp); text-shadow: 0 0 2px #000, 0 0 5px #000c, 0 1px 12px #000c; }
 .hint { font-size: 18px; text-wrap: balance; padding: 7px 16px; border-radius: 3px; background: rgb(7 20 25 / 0.62); display: none; }
 .hint.on { display: block; animation: rise 0.5s both; }
 .hint[data-hint='leap'], .hint[data-hint='whistle'], .hint[data-hint='gap'] { pointer-events: auto; cursor: pointer; font-size: 21px; background: none; text-shadow: 0 1px 8px #000; }

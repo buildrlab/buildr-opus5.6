@@ -449,3 +449,7 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 443 | On Thursday the walk up to the far field was as long as half a mile, on a story that should be tightening. | You are set down 350 metres short, with the three things she notices on the way still to come. |
 | 444 | Buttons gave away names nobody had told you yet: "Talk to Colm" on a man who was only "the man with the bicycle". | Three meetings say "Talk to him" or "Say hello" until you are introduced. |
 | 445 | Step dancing asked for four different arrows from the first bar. | At first one button will do: Space, or a tap on the bar, and she finds the foot. The right arrow is worth more, and only somebody who is finding them is given harder steps. |
+| 446 | In conversations the camera stood well back, and on an upright phone a face was a tenth of the screen across. | It is closer on every screen, and it creeps in when somebody feels something: grief, fear, a lie. |
+| 447 | Round the fire on the night of the old story, whoever sat across from her was filmed through the flames, and could not be seen at all. | The camera comes round beside the fire. |
+| 448 | Their faces by that fire were blue with evening. | They are lit by it: orange, from below, and flickering. |
+| 449 | Speakers' names were lost against pale clothes, and a button said "Talk to The sergeant". | The names stand out, and the button is right. |

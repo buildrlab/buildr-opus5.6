@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { CameraRig } from '../core/camera';
 import type { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
-import { clamp, smooth } from '../core/math';
+import { clamp, damp, smooth } from '../core/math';
 import { MAG } from '../world/mainland/hollows';
 import { OFFING } from '../game/offing';
 import { tween, type Scene } from '../core/script';
@@ -120,6 +120,9 @@ export interface Chase {
 
 const everyone: readonly { id: AnyId; called: string }[] = [...people, ...guests];
 const called = (id: AnyId) => everyone.find((p) => p.id === id)!.called;
+/** Which way round a face the lens may stand, best first. */
+const AROUND = [0.24, -0.24, 0.5, -0.5, 0, 0.8, -0.8];
+const AROUND_FIRE = [0.85, -0.85, 0.65, -0.65, 1.05, -1.05];
 const isGuest = (id: AnyId) => guests.some((g) => g.id === id);
 /** The view is drawn over in the next frame, so what is to be kept of it is copied. */
 function copy(view: HTMLCanvasElement): HTMLCanvasElement {
@@ -669,6 +672,9 @@ export class Saga {
   private wide = 0;
   /** Something is open over the bottom half of the picture, so the face goes in the top of it. */
   private raised = false;
+  /** How near the lens is to a face, 0..1, and how near it is going: somebody who feels something is looked at more closely. */
+  private tight = 0;
+  private closer = 0;
   /** Everybody is standing round, and anybody may speak: whoever does is seen from in front, and she is as well. */
   private round = false;
   private seen: AnyId | 'her' | null = null;
@@ -1016,13 +1022,14 @@ export class Saga {
     // Through the bars of the cell: she goes to the window, and they stay where they are.
     const bars = this.deps.state.lockup === 'cell' ? this.deps.world.sites.lockup ?? null : null;
     if (step.near) yield* this.shorten(body.position, step.near);
-    if (!step.now) yield* this.reach(step.goal, () => bars?.window ?? body.position, bars ? 1.4 : 3.6, step.act ?? `Talk to ${called(step.to)}`);
+    if (!step.now) yield* this.reach(step.goal, () => bars?.window ?? body.position, bars ? 1.4 : 3.6, step.act ?? `Talk to ${called(step.to).replace(/^The /, 'the ')}`);
     game.asideHush();
     stage.cinematic(true);
     life.people!.talk(step.to);
     life.people!.keep?.(null);
     if (!isGuest(step.to)) this.deps.met(step.to as PersonId);
     const fire = this.hearth && this.hearth.distanceTo(body.position) < 4 ? this.hearth : null;
+    if (fire) this.seen = null;
     yield 0.35;
     if (bars) {
       const yaw = Math.atan2(body.position.x - bars.window.x, body.position.z - bars.window.z);
@@ -1033,6 +1040,7 @@ export class Saga {
     if (this.chapter === 'field' && step.to === 'sergeant') this.deps.state.player.gesture = 'stone';
     this.speaker = 'them';
     this.voice = step.to;
+    this.tight = this.closer = 0;
     this.wide = fire ? 6.5 : 0;
     stage.camera.play(this.shot, 0.7);
     this.facing = true;
@@ -1084,6 +1092,10 @@ export class Saga {
       const hers = l.who === HER;
       // Somebody else may put in a word.
       const id = everyone.find((p) => p.called === l.who)?.id ?? who;
+      // A new face is cut to as near as it should be. On the same one, the lens creeps in or out.
+      const cut = this.speaker !== (hers ? 'her' : 'them') || (!hers && this.voice !== id);
+      this.closer = l.mood ? 1 : 0;
+      if (cut) this.tight = this.closer * 0.75;
       this.speaker = hers ? 'her' : 'them';
       if (!hers) this.voice = id;
       const hold = Math.max(2, read(l));
@@ -1138,17 +1150,19 @@ export class Saga {
     if (this.blocked(1) && !this.blocked(-1)) this.side.negate();
   }
   /** In a crowd: the way round and how near to stand off somebody's face, so that nobody else is in the picture's way. */
-  private openSide(face: THREE.Vector3, yaw: number, off: number): { turn: number; far: number } {
+  private openSide(face: THREE.Vector3, yaw: number, off: number, fire: THREE.Vector3 | null = null): { turn: number; far: number } {
     const { life, state } = this.deps;
     const others = [...life.people!.list, ...(life.people!.guests ?? [])].filter((p) => p.here).map((p) => p.position);
     others.push(state.player.position);
-    let best = { turn: 0.24, far: 1 };
+    // Round a fire the lens comes in between it and them, well to one side, or there is nothing to be seen but flame.
+    if (fire) others.push(fire);
+    let best = { turn: fire ? 0.85 : 0.24, far: 1 };
     let most = -Infinity;
     for (const far of [1, 0.8, 0.66]) {
-      for (const turn of [0.24, -0.24, 0.5, -0.5, 0, 0.8, -0.8]) {
+      for (const turn of fire ? AROUND_FIRE : AROUND) {
         const x = Math.sin(yaw + turn) * off * far;
         const z = Math.cos(yaw + turn) * off * far;
-        let room = 0.62;
+        let room = fire ? 1 : 0.62;
         for (const p of others) {
           if (Math.hypot(p.x - face.x, p.z - face.z) < 0.3) continue;
           // How near they are to the line from the lens to the face, a little behind the lens too.
@@ -1172,6 +1186,8 @@ export class Saga {
   }
 
   private facing = false;
+  /** Whoever is speaking has a fire in front of them, and is lit by it. */
+  byFire = false;
   private readonly glow = new THREE.Vector3();
   /** Where a soft light on whoever is speaking belongs, while two people talk. */
   get fill(): THREE.Vector3 | null {
@@ -1196,17 +1212,20 @@ export class Saga {
       this.deps.camera.sharp = 0;
       return innerWidth < innerHeight ? 58 : 44;
     }
+    this.byFire = false;
+    this.tight = damp(this.tight, this.closer, 0.8, this.deps.game.clock.dt);
     const seated = state.player.gesture === 'sit' || state.player.gesture === 'table';
     this.her.copy(state.player.position).setY(state.player.position.y + (state.player.gesture === 'stone' ? 1.02 : seated ? 1.2 : 1.56));
     if (!life.people!.facing?.(this.them, this.voice ?? undefined)) this.them.copy(this.her).addScaledVector(v.set(Math.sin(state.player.yaw), 0, Math.cos(state.player.yaw)), APART);
     const [near, far] = this.speaker === 'them' ? [this.her, this.them] : [this.them, this.her];
     v.subVectors(far, near).setY(0).normalize();
     const narrow = clamp((1.2 - innerWidth / innerHeight) / 0.7);
-    if (this.round) {
+    const fire = this.hearth && this.hearth.distanceTo(far) < 4 ? this.hearth : null;
+    if (this.round || fire) {
       const hers = this.speaker === 'her';
       const who = hers ? 'her' : this.voice!;
       const yaw = (hers ? state.player.yaw : this.body(this.voice!)?.yaw) ?? 0;
-      if (this.seen !== who) [this.seen, this.slant] = [who, this.openSide(far, yaw, 1.6 + narrow * 0.12)];
+      if (this.seen !== who) [this.seen, this.slant] = [who, this.openSide(far, yaw, 1.6 + narrow * 0.12, fire)];
       const off = (1.62 + narrow * 0.12 - 0.1 * smooth(clamp(t / 14))) * this.slant.far + (this.raised ? 0.25 : 0);
       const a = yaw + this.slant.turn;
       position.set(far.x + Math.sin(a) * off, far.y + 0.04, far.z + Math.cos(a) * off);
@@ -1215,7 +1234,10 @@ export class Saga {
       target.y -= this.raised ? 0.27 : 0.1;
       this.deps.camera.sharp = position.distanceTo(far);
       this.glow.copy(far).add(v.set(Math.sin(yaw - 0.5) * 0.9, 0.45, Math.cos(yaw - 0.5) * 0.9));
-      return 34 + narrow * 19;
+      this.byFire = !!fire;
+      // From the fire itself, and from under the chin.
+      if (fire) this.glow.copy(far).lerp(fire, 0.5).setY(far.y - 0.25);
+      return 34 - 6 * this.tight + narrow * 13;
     }
     // Over somebody standing, down to somebody sitting: come round in front, or the coat fills the picture.
     const down = clamp((near.y - far.y - 0.15) / 0.3);
@@ -1230,7 +1252,7 @@ export class Saga {
     this.glow.copy(far).addScaledVector(v, -0.95).addScaledVector(this.side, 0.75);
     this.glow.y += 0.45;
     // Across a fire they are further off.
-    return (seated ? 25 : 36) + narrow * 12;
+    return (seated ? 24 : 33) * (1 - 0.2 * this.tight) + narrow * 4;
   };
 
   /* ---------------------------------------------------------------- games and scenes */
@@ -2132,6 +2154,7 @@ export class Saga {
     life.people?.talk(step.to);
     this.speaker = 'them';
     this.voice = step.to;
+    this.tight = this.closer = 0;
     this.wide = 0;
     this.hearth = null;
     this.facing = true;
