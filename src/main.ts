@@ -16,8 +16,8 @@ import { create as createFishing } from './fish';
 import { CameraRig } from './core/camera';
 import { PREMISE } from './saga/houses';
 import { Saga } from './saga';
-import { clues, field, run } from './story/case';
-import { chapters as days, forms, formsEnd, formsTitle, leaving, staying } from './story/saga';
+import { clues } from './story/case';
+import { chapters, forms, formsEnd, formsTitle, leaving, staying } from './story/saga';
 import { ColliderIndex } from './core/colliders';
 import { EventBus } from './core/events';
 import { Input } from './core/input';
@@ -266,8 +266,6 @@ async function start(): Promise<void> {
     beside: (who) => { rig.company = who; },
   });
   game.outOnTheSands = folk.onTheSands;
-  // Thursday's field and the night after it go in where the week turns.
-  const chapters = days.flatMap((c) => (c.id === 'match' ? [field, run, c] : [c]));
   const saga = new Saga(ctx, { game, ui, life, world, state, camera: rig, colliders, input, click: () => events.emit('ui:click', {}), met: (id) => folk.met(id) }, chapters, { staying, leaving, list: { title: formsTitle, rows: forms, end: formsEnd } }, clues);
 
 

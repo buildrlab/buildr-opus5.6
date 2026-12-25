@@ -9,10 +9,14 @@
  * The first day is on the mainland, in places anybody can go and stand in: Slieve League, Glengesh and Maghera. What is said of them is
  * marked as told where it is only told. Accounts of the caves do not agree on who came, or when, or how many were killed.
  *
+ * In the middle of the week a man called Manus Friel is murdered, and she is taken for it. That is in case.ts, and slots in between Wednesday
+ * and the match. What gives the killer away is planted here first: on Tuesday, by the pen, and on Wednesday, at the slip.
+ *
  * A line with no `who` belongs to whoever is being spoken to, or to her where she is alone. src/saga plays all this.
  */
 import type { StoryLine } from '../core/types';
 import type { Chapter, If, Reply } from '../saga/types';
+import { field, run } from './case';
 
 const line = (text: string, who?: string): StoryLine => ({ text, hold: Math.round((1.7 + text.length * 0.052) * 10) / 10, ...(who ? { who } : {}) });
 const say = (...texts: string[]) => texts.map((t) => line(t));
@@ -25,11 +29,18 @@ const colmLetter = (found: string): StoryLine[] => [
   line('I saw the lamp. I said to Packie, that lamp is never lit. He said, well, it is now, so row at it.'),
   line("I have something for you. I had it under my shirt. It's the only thing on me that is dry."),
   line('My aunt was a nurse, over at the cottage hospital. She died in the spring, and I found this in a drawer.'),
-  line("It's to Dan Coyle's people. She never posted it. I'm thirty years a postman. You can imagine how I slept."),
+  line("It's to Dan Coyle's people. She never posted it. On Wednesday, at midnight, I got as far as Nóra's gate with it. And I went home."),
   line('She told me the name of the child, near the end. Una.'),
   line(found),
   you("It isn't for me."),
   line("No. But I think it was you that was to bring it."),
+];
+
+/** Packie, on the big night, with an empty chair at his elbow. */
+const chair = [
+  line("Not that one. Sit on this side. That's Manus's."),
+  you('Are you talking to him now?'),
+  line("I am not. I'm only letting him listen."),
 ];
 
 export const chapters: Chapter[] = [
@@ -57,11 +68,12 @@ export const chapters: Chapter[] = [
           line("You might take one step back. It's near two thousand feet, and the first bit is the worst."),
           you('Is that a bicycle?'),
           line("It's the post office's. I brought it up for the view. It has a hard week."),
-          you("There's no post on a Sunday."),
-          line("There isn't. That's how I have the time."),
           you("I'm looking for Inishfan."),
-          line("There. Past the last of the land. The small one with the smoke."),
-          line("That's Nóra's smoke. The rest of them have nearly stopped bothering."),
+          line('There. Past the last of the land. The small one with the one smoke.'),
+          line("Eight people. This day week the county is coming out to ask at every door: would you go, or would you stay."),
+          line('If they say go, that is the end of it. They shut it, like a shop.'),
+          you('Will they go?'),
+          line("Nobody has given them a reason not to. You'd have a week."),
         ],
         replies: [
           reply('Somebody sent me this card.', 'road-card', "Show me. That's a lovely clear hand. You'd nearly say he did it for a living.", "No. No idea. I'd tell you if I knew."),
@@ -135,6 +147,7 @@ export const chapters: Chapter[] = [
         last: say(
           "There's a man coming on Sunday. He'll ask at every door: would you go, or would you stay.",
           "There's eight of us, in seven houses. The eighth house is yours.",
+          "There's Manus Friel, on the far side of the hill. That would make nine. He says he is not with us.",
         ),
       },
       {
@@ -196,8 +209,28 @@ export const chapters: Chapter[] = [
         ],
         last: say(
           "You can't bring forty sheep to number fourteen. I measured the bath.",
-          "Leave them down here on the near grass tonight. I'd like to hear them. I'll tell the man to price something else.",
+          "Leave them down here on the near grass tonight. I'd like to hear them.",
+          "That's Boyce the dealer at the pen, in the coat. Tell him to go and price something else.",
         ),
+      },
+      { do: 'gather', at: 'pen', who: { condy: 'stand' } },
+      {
+        do: 'talk', to: 'condy', goal: 'There is a stranger at the pen in a good coat. Talk to him',
+        lines: [
+          line("Condy Boyce. I won't shake hands. I'd leave my mark on you."),
+          you('They are very blue.'),
+          line("That's the raddle. It's for marking sheep, so you know which are yours. Packie's is red. Mine is blue, and it never comes off."),
+          line('I shook hands with the bishop once. He was blue till Easter.'),
+          you('Packie says he is not selling.'),
+          line("He'll sell. They all sell. I have five shares in that hill already, and I'm very fond of the view."),
+          line("There's only the one man won't talk to me, and that's Manus Friel. He has the far field. He laughed at me."),
+        ],
+        replies: [
+          reply('What do you want with a hill?', 'condy-hill', 'The day the last house shuts, it is all grass. No gates, no neighbours. I would only have to shake hands with myself.'),
+          reply('Are you staying the night?', 'condy-night', 'On this? With no hotel? No, no. I like my own side of the water when it gets dark.'),
+          reply('What if they all stay?', 'condy-stay', 'Then I have bought a very expensive view.', "They won't, though. Look at the chimneys. Well. Look at them last week."),
+        ],
+        last: say("I'm away home on the tide. I'm a great man for my bed.", 'You have a lovely dog. If you were ever selling him.'),
       },
       {
         do: 'talk', to: 'delia', goal: 'Go to Delia. She will show you what a sheep is for',
@@ -285,23 +318,53 @@ export const chapters: Chapter[] = [
         ],
         last: say("I'll put the tin back on top of the form for now.", 'It gets windy.'),
       },
+      { do: 'gather', at: 'landing', who: { manus: 'stand' } },
+      {
+        do: 'talk', to: 'manus', goal: 'There is a man at the slip, brushing his coat. He is waiting for you',
+        lines: [
+          line("You're Una's. You row like her. She never looked where she was going either."),
+          you('You knew her?'),
+          line("I sat behind her at school. She let me copy. I've a very good hand, and it is all hers."),
+          line('Manus Friel. I have the far field, over the hill. I had a visitor about it last night. I told him no.'),
+          you('That is a very good coat.'),
+          line("It's for funerals and finals. I have the whistle for the match on Friday. Twenty-two years, and I was never once wrong."),
+          you('What does Packie say?'),
+          line("I don't know. We haven't spoken in nine years. There's a wall between us, and we fell out over who would mend it."),
+        ],
+        replies: [
+          reply('Who mends it now?', 'manus-wall', "Nobody. It's a wonder it stands.", "It's a great wonder. Don't be asking about it."),
+          reply('Nine years is a long time.', 'manus-long', "It is. I had a thing to say to him in the third year, and I've been keeping it."),
+          reply('I could tell him something for you.', 'manus-tell', 'Tell him his gate is open.', "No. Don't. I shut it."),
+        ],
+        last: say(
+          "Come up to the far field in the morning. There's something I want you to see before Sunday.",
+          "I'd show you now, but I would want to shave. Here. I'll write it down for you.",
+        ),
+      },
+      {
+        do: 'read', title: 'On the Back of an Envelope',
+        body: 'The far field. In the morning, early.\n\nBring the dog.\n\nManus Friel',
+      },
     ],
   },
+  field,
+  run,
   {
-    id: 'match', day: 'Déardaoin', title: 'The Match', irish: 'An cluiche', who: 'grainne', hour: 0.58, leaves: 'colours',
+    id: 'match', day: 'Tráthnóna Aoine', title: 'The Match', irish: 'An cluiche', who: 'grainne', hour: 0.66, leaves: 'colours',
     steps: [
       {
-        do: 'talk', to: 'grainne', goal: 'Find Gráinne. She wants you for the match',
+        do: 'talk', to: 'grainne', goal: 'Find Gráinne. The match is going ahead',
         lines: [
-          line('Can you run?'),
-          you('A bit.'),
-          line('Can you stand in the way of somebody who can? Grand. You\u2019re on the team.'),
+          you('Is there still a match?'),
+          line("There were always games at a wake. It's so he'd have something to listen to."),
+          line('Can you run? What am I saying. The whole coast knows you can run. You\u2019re on the team.'),
           line("It's three a side. We had fifteen when I was at school. Then we had eleven, and said the rest were injured."),
           you('Who are we playing?'),
           line("The next island. We don't say the name of it. My mother married a man from there, and we don't say his name either."),
           you("Isn't that your father?"),
           line("He's in their goal. Get your boots."),
         ],
+        last: say("Packie has Manus's whistle. He's going to blow it once, to start us.", "Then he says he'll need to look at something in the grass."),
       },
       {
         do: 'play', id: 'match', goal: 'Three a side against the next island', how: 'Over the bar is a point. Under it is a goal, and that is three.', from: 'grainne',
@@ -326,19 +389,19 @@ export const chapters: Chapter[] = [
       {
         do: 'talk', to: 'delia', goal: 'Go to Delia. She is feeding both teams',
         lines: [
-          line("I've eleven people eating, and I've four plates. They're taking turns. It's going very well."),
+          line("Eleven people eating, and I've four plates. I put one out for Manus, and then I had to go and see to the kettle."),
           line('I found the old flags in the press, behind the good tablecloth. I gave one to every house.'),
           you('Did they put them up?'),
           line("Packie put his up on the sheep's side, so they'd know who won. Or who didn't."),
-          line('I told the other crowd to come back on Sunday. We are having a big night.'),
-          you('Are we?'),
-          line("We are now. If the county wants to know is there anybody living here, it can come in and try to get a seat."),
+          line('I told the other crowd to come back on Sunday. We were going to have a big night. Now we are having a bigger one.'),
+          you('Would he mind?'),
+          line("He'd mind if we didn't. If the county wants to know is there anybody living here, it can come in and try to get a seat."),
         ],
       },
     ],
   },
   {
-    id: 'balor', day: 'Dé hAoine', title: 'The Old Story', irish: 'An seanscéal', who: 'tadhg', hour: 0.74, leaves: 'fire',
+    id: 'balor', day: 'Oíche Aoine', title: 'The Old Story', irish: 'An seanscéal', who: 'tadhg', hour: 0.74, leaves: 'fire',
     steps: [
       {
         do: 'talk', to: 'tadhg', goal: 'Find Tadhg. He has a complaint',
@@ -537,9 +600,9 @@ export const chapters: Chapter[] = [
       {
         do: 'talk', to: 'packie', goal: 'Sit with Packie. He has kept you a seat',
         lines: when({
-          'packie-forty': [line('I told them there are forty. Out loud. You were right. It was one of the lads needed telling, and it was me.'), line("They took it very well.")],
-          'packie-kind': [line('Forty-one, you told me. I thought about that a good deal.'), line("So I went over and bought one. She's in the porch. Now neither of us is a liar.")],
-        }, [line("I counted them again for the county man. I fell asleep. He had to wait."), line('He put down: some sheep.')]),
+          'packie-forty': [...chair, line('I told them there are forty. Out loud. You were right. It was one of the lads needed telling, and it was me.'), line("They took it very well.")],
+          'packie-kind': [...chair, line('Forty-one, you told me. I thought about that a good deal.'), line("So I went over and bought one. She's in the porch. Now neither of us is a liar.")],
+        }, [...chair, line("I counted them again for the county man. I fell asleep. He had to wait."), line('He put down: some sheep.')]),
       },
       {
         do: 'play', id: 'bodhran', goal: 'They are short a drum. Sit in', how: 'Keep it steady and they will do the rest.', from: 'packie',
@@ -635,6 +698,7 @@ export const forms: { house: string; line: string | If }[] = [
       'loom:poor': say('Staying. Three buns. My cloth has a hole for the head.'),
     }, say('Staying. Three buns. I did not like to ask for four.')),
   },
+  { house: 'Far field', line: 'M. Friel, deceased. One bird. Good wall. Kept on both sides.' },
   {
     house: "Una's",
     line: when({
@@ -651,6 +715,7 @@ export const staying: StoryLine[] = say(
   'I light the fire first thing now. You look along, and you count them. You do it without thinking.',
   'Nóra finished the net. She said it was a terrible net. She started another.',
   'She still comes down to the slip in the evening. She says it is for the air.',
+  'I mend Packie\u2019s side of the wall, at night. He does mine. Neither of us has said a word about it.',
   "And I whistle for the dog, and somewhere up the road, badly, somebody whistles back.",
   'She has been practising.',
 );
@@ -662,6 +727,7 @@ export const leaving: StoryLine[] = say(
   'They waved the whole way. I would say they are at it yet.',
   'Colm writes on Fridays. He writes to say it is raining. I never got better letters.',
   "He says there's smoke from all eight chimneys. They take it in turns to do mine.",
+  'He says Packie has the wall up in the far field. He does both sides now, and he does it in the daylight.',
   'I am going back in the summer. I have the ticket on the dresser, beside the shoe.',
   'I whistled from the boat when I could hardly see them. And I waited. And then, very small, all of them at once.',
 );

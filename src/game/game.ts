@@ -200,7 +200,7 @@ export class Game {
     this.chart = new Chart(world, ctx.rng('chart'));
     this.asides = new Asides(
       ctx, state, world, story, ctx.rng('asides'),
-      () => this.started && !this.busy && !ui.reading && !ui.hintNow && !ui.promptNow && !ui.speaking,
+      () => this.started && !this.busy && !ui.reading && !ui.hintNow && !ui.promptNow && !ui.speaking && !state.grave,
       (lines) => ui.say(lines),
       () => album.count === KINDS.length,
       () => this.rainbow.strength,
@@ -1218,6 +1218,8 @@ export class Game {
       case 'lough': return sites.lough?.shore.position ?? null;
       case 'pier': return this.currach?.step.position ?? null;
       case 'pub': return this.porch?.position ?? null;
+      // Where she stood for the sheepdog trial.
+      case 'pen': return this.pastimes.find((p) => p.id === 'trial')?.position ?? null;
       case 'bench': return this.bench?.position ?? null;
       case 'summit': return this.site('summit').position;
       case 'castle': return ruin('towerhouse');
@@ -2807,7 +2809,7 @@ export class Game {
     this.updateGlow(dt);
     if (!playing && !this.abroad && !this.state.grave) this.asides.update(dt);
     // Not on a gallery either: the leap that follows needs a clear view.
-    this.places.update(dt, p.position, this.started && this.post.fade < 0.5 && !this.busy && !playing && p.mode !== 'glide' && p.position.y < this.world.heightAt(p.position.x, p.position.z) + 5 && !this.ui.speaking);
+    this.places.update(dt, p.position, this.started && this.post.fade < 0.5 && !this.busy && !playing && p.mode !== 'glide' && p.position.y < this.world.heightAt(p.position.x, p.position.z) + 5 && !this.ui.speaking && !this.state.grave);
     this.watchAnimals(dt);
     this.ui.afloat(!!this.state.player.boat);
     this.teachWalking(dt);
