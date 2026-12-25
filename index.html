@@ -6060,9 +6060,9 @@ normal = normalize(normal + (viewMatrix * vec4(skDent, 0.0)).xyz);`).replace(`#i
           if (vSurf > 3.01) { // in the fire: charcoal, cracked across into little blocks, with the heat showing in the cracks and ash on the edges
             float burn = smoothstep(0.13, 0.045, vColor.r + (nb - 0.5) * 0.05);
             vec2 cq = vEdge.x > 50.0 ? vec2(tq.x * 2.6, tq.y * 1.7) : vWP.xz * 2.2 + vWP.y * vec2(1.3, -0.9);
-            float ridge = texture2D(tNoise, cq).g, crack = smoothstep(0.78, 0.97, ridge), breath = 0.55 + 0.45 * sin(aTime * 1.7 + nb * 14.0) * sin(aTime * 0.9 + na * 20.0);
+            float ridge = texture2D(tNoise, cq).g, crack = smoothstep(0.90, 1.0, ridge), breath = 0.55 + 0.45 * sin(aTime * 1.7 + nb * 14.0) * sin(aTime * 0.9 + na * 20.0);
             bc = mix(bc, mix(vec3(0.016, 0.015, 0.015), vec3(0.24, 0.23, 0.22), smoothstep(0.45, 0.85, soft.y) * smoothstep(0.56, 0.74, nb) * 0.4), burn);
-            totalEmissiveRadiance += mix(vec3(1.0, 0.11, 0.012), vec3(1.0, 0.42, 0.08), crack * breath) * burn * (crack * 2.2 + 0.03) * breath * smoothstep(0.30, 0.62, texture2D(tNoise, vWP.xz * 0.9).r + 0.12);
+            totalEmissiveRadiance += mix(vec3(1.0, 0.11, 0.012), vec3(1.0, 0.42, 0.08), crack * breath) * burn * (crack * crack * 2.4 + 0.012) * breath * mix(1.0, 2.6, aNight) * smoothstep(0.30, 0.62, texture2D(tNoise, vWP.xz * 0.9).r + 0.12);
           }
         } else if (sf < 4.5) {
           bc *= 0.85 + 0.3 * nb;
@@ -8631,10 +8631,10 @@ uniform sampler2D tNoise; varying vec2 vQ; varying vec3 vP; varying vec4 vFoot; 
             // and tears into tongues that come loose at the top
             float a = texture2D(tNoise, vec2((p.x * 0.8 + p.z * 0.6) * 1.25 + seed, y * 0.36 - t * 0.62)).r, b = texture2D(tNoise, vec2((p.z * 0.8 - p.x * 0.6) * 1.25 + 0.5, y * 0.36 - t * 0.68)).r;
             float r = length(p.xz) / mix(0.34, 0.24, min(y, 1.0));
-            float f = 0.80 - r * r * 0.80 - y / (1.10 * tall) + ((a + b) - 1.0) * (1.6 + 2.8 * y);
+            float f = 0.86 - r * r * (1.05 + 0.5 * r) - y / (1.10 * tall) + ((a + b) - 1.0) * (1.6 + 2.8 * y);
             if (f < 0.0) continue;
             // it burns in a thin skin, where the gas meets the air
-            float skin = smoothstep(0.0, 0.07, f) * (0.30 + 1.25 * exp(-f * 7.0)), root = smoothstep(0.0, 0.30, y);
+            float skin = smoothstep(0.0, 0.05, f) * (0.30 + 1.25 * exp(-f * 7.0)), root = smoothstep(0.0, 0.30, y);
             float hot = clamp(1.05 - 0.75 * y + 0.35 * f, 0.0, 1.0);
             vec3 c = mix(vec3(1.0, 0.17, 0.016), vec3(1.0, 0.40, 0.065) * 2.0, hot * hot) * mix(0.35, 1.0, root);
             sum += c * skin * ds; solid += skin * ds * mix(0.4, 1.0, root);
