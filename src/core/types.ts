@@ -671,6 +671,8 @@ export interface Life extends Module {
   lanternPosition(out: THREE.Vector3): THREE.Vector3;
   /** She says this: her lips, face and free hand go with the words. Nothing is heard. */
   say?(text: string): void;
+  /** Her own face, the same way. */
+  feel?(mood: Mood, strength?: number): void;
 }
 
 /** The eight who come over once the lamps can be seen from the mainland (src/story/people.ts). They work, walk and wave by themselves. */
@@ -695,6 +697,8 @@ export interface People {
   speak(id: AnyId, seconds: number): void;
   /** A step back and a turned head, from somebody who has been named. */
   flinch?(id: AnyId): void;
+  /** Their face goes to this, over half a second or so, and stays there until it is told otherwise. Strength is 0 to 1. */
+  feel?(id: AnyId, mood: Mood, strength?: number): void;
   /** One of them walks at her right side with a hand on her arm, wherever she goes, until null; then they stay where they are. Goes with her gesture `led`. */
   escort?(id: AnyId | null): void;
   /** The eight of them are indoors for now, or out again */
@@ -780,8 +784,13 @@ export interface PubMore {
   nail: { before: StoryLine[]; after: StoryLine[] };
 }
 
+/** What is on a face while something is said. */
+export type Mood = 'calm' | 'warm' | 'worried' | 'afraid' | 'angry' | 'grieving' | 'lying' | 'shut';
+
 export interface StoryLine {
   text: string;
+  /** How they look as they say it, and until they say something else. */
+  mood?: Mood;
   /** Seconds on screen. */
   hold?: number;
   /** Whose it is, when it isn't hers. Goes in front of it. */

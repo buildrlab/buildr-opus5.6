@@ -81,20 +81,25 @@ export function notebook(root: HTMLElement, input: Input, title: string, pages: 
   };
 }
 
-/** The case is closed: three lines about how it went, a mark for each that went well, and one way on. */
-export function closed(root: HTMLElement, input: Input, rows: { what: string; how: string; good: boolean }[], on: string): () => boolean {
+/** The case is closed: the front page of the paper, three lines about how it went, a mark for each that went well, and one way on. */
+export function closed(root: HTMLElement, input: Input, rows: { what: string; how: string; good: boolean }[], on: string, paper: HTMLCanvasElement, keep: () => Promise<string>): () => boolean {
   const stars = rows.filter((r) => r.good).length;
-  const box = el('closed', `<small>An Garda S\u00edoch\u00e1na</small><h2>Case closed</h2>
+  const box = el('closed', `<div class="told"><small>An Garda S\u00edoch\u00e1na</small><h2>Case closed</h2>
     <ul>${rows.map((r) => `<li class="${r.good ? 'good' : ''}"><b>${esc(r.what)}</b><span>${esc(r.how)}</span></li>`).join('')}</ul>
     <p>${['Condy Boyce, dealer, for the murder of Manus Friel. You got there.', 'Condy Boyce, dealer, for the murder of Manus Friel. A near thing.', 'Condy Boyce, dealer, for the murder of Manus Friel. A good piece of work.', 'Condy Boyce, dealer, for the murder of Manus Friel. If you ever want a job, the sergeant knows of one.'][stars]}</p>
-    <button class="main">${esc(on)}</button>`);
+    <div class="ways"><button class="main">${esc(on)}</button><button class="keep">Keep the front page</button></div></div>`);
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-label', 'Case closed');
+  paper.setAttribute('role', 'img');
+  paper.setAttribute('aria-label', 'The front page of the paper');
+  box.prepend(paper);
+  const kept = box.querySelector<HTMLButtonElement>('.keep')!;
+  kept.addEventListener('click', () => void keep().then((said) => (kept.textContent = said)));
   root.append(box);
   input.releaseMouse();
   input.clear();
   let gone = false;
-  const button = box.querySelector('button')!;
+  const button = box.querySelector<HTMLButtonElement>('.main')!;
   button.addEventListener('click', () => (gone = true));
   button.focus({ preventScroll: true });
   return () => {

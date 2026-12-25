@@ -5,6 +5,7 @@
  * The core hands over the player and the camera while `active`.
  */
 import * as THREE from 'three';
+import { day as inTheDay } from '../pastime/finish';
 import { worth } from '../game/shells';
 import type { Input } from '../core/input';
 import { angleTo, clamp, damp, dampAngle, lerp, smooth } from '../core/math';
@@ -426,7 +427,7 @@ class CallOut implements Sport {
     hud.tip(this.told);
     const saved = souls.some((s) => s.fate === 'aboard');
     deps.say(saved
-      ? [{ text: ['Sixty years dark, and the first thing they did was find somebody.', 'Packie says he was never in the water at all.', 'Ingrid got her picture. It is mostly wave.'][(this.calls - 1) % 3], hold: 5 }]
+      ? [{ text: ['Sixty years dark, and the first thing they did was find somebody.', 'Packie says he was never in the water at all.', 'Ingrid got her picture. It is mostly wave.'][inTheDay.on ? 2 : (this.calls - 1) % 3], hold: 5 }]
       : [{ text: 'Everybody is home and dry. Everybody but me.', hold: 4 }]);
   }
 

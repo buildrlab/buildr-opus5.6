@@ -4,6 +4,7 @@ import type { EventBus } from '../core/events';
 import type { Input } from '../core/input';
 import type { Scene } from '../core/script';
 import type { Pastime } from '../core/types';
+import { day as inTheDay } from '../pastime/finish';
 import { isRun } from '../race/chase';
 import { send, type Board } from './board';
 import { eventFor, type Entry } from './days';
@@ -142,7 +143,7 @@ export class Dare {
     });
     events.on('sport:result', (r) => {
       // The pitch has its own way of sharing the day's ten.
-      if (!free() || r.id === 'pitch' || !eventFor(r.id) || r.score <= 0) return;
+      if (!free() || inTheDay.on || r.id === 'pitch' || !eventFor(r.id) || r.score <= 0) return;
       this.text = dare(r, link);
       this.button.textContent = 'Challenge a friend';
       this.left = 16;

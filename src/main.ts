@@ -282,7 +282,7 @@ async function start(): Promise<void> {
     place: (at, yaw) => game.stage.place(at, yaw), enable: (on) => (game.player.enabled = on),
   });
   game.guide = chase.guide;
-  const saga = new Saga(ctx, { game, ui, life, world, state, camera: rig, colliders, input, chase, click: () => events.emit('ui:click', {}), met: (id) => folk.met(id) }, chapters, { staying, leaving, list: { title: formsTitle, rows: forms, end: formsEnd } }, clues);
+  const saga = new Saga(ctx, { game, ui, life, world, state, camera: rig, colliders, input, chase, click: () => events.emit('ui:click', {}), met: (id) => folk.met(id), view: () => (draw(0), canvas) }, chapters, { staying, leaving, list: { title: formsTitle, rows: forms, end: formsEnd } }, clues);
 
 
   game.dogTaken = () => folk.busy || finds.atWork || life.toy?.state === 'mouth';

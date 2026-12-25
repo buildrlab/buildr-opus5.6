@@ -15,6 +15,8 @@ import { creepie } from '../life/people/things';
 import { crew, type Seat } from '../story/perils';
 import { answers } from './answers';
 import { belief, casebook, closed, notebook, recorder, slip } from './casework';
+import { frontPage } from './paper';
+import { keep } from '../game/postcard';
 import { CASE_OPENING, homes, HOUSES, OPENING, row, wonOn } from './houses';
 import './saga.css';
 import type { Chapter, Clue, ClueId, If, Step } from './types';
@@ -82,6 +84,8 @@ export interface SagaDeps {
   met(id: PersonId): void;
   /** Over the island in the dark, with the guards after her. */
   chase?: Chase;
+  /** Draws what the camera sees now, and hands over the picture. */
+  view(): HTMLCanvasElement;
 }
 
 /** What the week needs of src/chase. */
@@ -97,6 +101,13 @@ export interface Chase {
 const everyone: readonly { id: AnyId; called: string }[] = [...people, ...guests];
 const called = (id: AnyId) => everyone.find((p) => p.id === id)!.called;
 const isGuest = (id: AnyId) => guests.some((g) => g.id === id);
+/** The view is drawn over in the next frame, so what is to be kept of it is copied. */
+function copy(view: HTMLCanvasElement): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  [c.width, c.height] = [view.width, view.height];
+  c.getContext('2d')!.drawImage(view, 0, 0);
+  return c;
+}
 const read = (l: StoryLine) => l.hold ?? 1.7 + l.text.length * 0.052;
 
 /** Plays the week, day by day, from src/story/saga.ts. */
@@ -886,6 +897,7 @@ export class Saga {
       if (!hers) this.voice = id;
       const hold = Math.max(2, read(l));
       ui.say([{ ...l, hold, who: hers ? HER : l.who ?? called(who) }]);
+      if (l.mood) hers ? life.feel?.(l.mood) : life.people!.feel?.(id, l.mood);
       if (!hers) {
         life.people!.speak(id, hold - 0.4);
         this.ctx.events.emit('folk:say', { who: id, text: l.text, position: (this.body(id) ?? this.body(who) ?? this.deps.state.player).position });
@@ -1420,11 +1432,18 @@ export class Saga {
     const caught = marks.filter((m) => m.startsWith('caught')).length;
     const wrong = count('accused:');
     const shown = count('mistaken');
+    const night = { honest: marks.includes('honest'), caught, wrong, shown };
+    let paper: HTMLCanvasElement | null = null;
+    void frontPage(this.photograph, night).then((p) => (paper = p));
+    yield () => paper !== null;
     const done = closed(ui.root, input, [
       { what: 'With the sergeant', how: marks.includes('honest') ? 'You told him the truth, and it did you no good at all' : 'He has small marks beside some of it', good: marks.includes('honest') },
       { what: 'In the dark', how: caught ? `They had hold of you ${caught === 1 ? 'once' : caught === 2 ? 'twice' : `${caught} times`}` : 'Four guards, and not one of them saw you', good: !caught },
       { what: 'On the pier', how: wrong ? `You named ${wrong === 1 ? 'somebody' : `${wrong} people`} who had not done it` : shown ? `The right man, and ${shown === 1 ? 'one page' : `${shown} pages`} too many` : 'The right man, and the right page every time', good: !wrong && shown < 2 },
-    ], this.alone ? 'Back to the title' : 'On to Friday');
+    ], this.alone ? 'Back to the title' : 'On to Friday', paper!, async () => {
+      const blob = await new Promise<Blob | null>((yes) => paper!.toBlob(yes, 'image/jpeg', 0.9));
+      return blob ? keep(blob, `skerrylight-front-page-${this.ctx.seed}.jpg`) : 'That one did not come out. Try again.';
+    });
     yield done;
     input.clear();
     ui.root.querySelector('.closed')?.remove();
@@ -1758,8 +1777,13 @@ export class Saga {
       }
     }
     yield until(time + 1.6);
+    // Somebody had a camera.
+    this.photograph = copy(this.deps.view());
     yield* stage.fade(1, 0.4);
   }
+
+  /** The picture for the paper, if she was there to see it this time. */
+  private photograph: HTMLCanvasElement | null = null;
 
   /** Whoever went down with his boat, until the next time people are brought together. */
   private sunk: AnyId | null = null;
