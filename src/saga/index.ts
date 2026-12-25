@@ -1080,6 +1080,7 @@ export class Saga {
       const [up, left] = find.clue === 'raddle' ? [0.42, 0.14] : [0.1, 0.32];
       return new THREE.Vector3(his.body.x + hx * up - hz * left, his.body.y + 0.24, his.body.z + hz * up + hx * left);
     }
+    if (his?.lies && (find.clue === 'moss' || find.clue === 'stick')) return his.lies[find.clue];
     const there = sites.farField?.clues as Record<string, THREE.Vector3> | undefined;
     const spot = there?.[find.clue ?? ''];
     if (spot) return spot;
@@ -1178,7 +1179,7 @@ export class Saga {
       }
       return free;
     };
-    const turns = [0.95, -0.95, 1.35, -1.35, 1.9, -1.9, 0.6, -0.6, 2.5, -2.5];
+    const turns = [1.35, -1.35, 1.7, -1.7, 1.05, -1.05, 2.2, -2.2, 0.7, -0.7];
     const turn = turns.reduce((best, a) => (clear(a) > clear(best) ? a : best));
     stage.camera.play((t, position, target) => {
       const a = yaw + Math.PI + turn + Math.sign(turn) * t * 0.012;

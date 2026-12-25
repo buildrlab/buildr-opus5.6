@@ -40,6 +40,7 @@ export class Friel {
       this.farField = {
         position: at(0, FAR.z - 0.9), yaw: f.yaw + Math.PI, body: at(LIE.x, LIE.z), lie: f.yaw - Math.PI / 2,
         clues: { stick: at(...STAND.stick), moss: at(...STAND.moss), raddle: at(...STAND.raddle), docket: at(...STAND.docket) },
+        lies: { stick: at(STICK.x + 0.08, STICK.z + 0.32).add(new THREE.Vector3(0, 0.4, 0)), moss: at(STONE.x, STONE.z) },
       };
       tex.uFar.value[0].set(f.x, f.z, Math.sin(f.yaw), Math.cos(f.yaw));
       this.field(f);

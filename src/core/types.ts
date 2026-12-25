@@ -450,7 +450,7 @@ export interface Sites {
   alley?: Spot;
   /** Manus Friel's field on the north side. The spot is where she comes in to it, facing him. He lies at `body`, turned `lie`, along the foot of the wall between
    *  his land and Packie's. Each clue is where she has to stand near to look at it, all within 14 m of him and at least 2.5 m apart. */
-  farField?: Spot & { body: THREE.Vector3; lie: number; clues: Record<'stick' | 'moss' | 'raddle' | 'docket', THREE.Vector3> };
+  farField?: Spot & { body: THREE.Vector3; lie: number; clues: Record<'stick' | 'moss' | 'raddle' | 'docket', THREE.Vector3>; /** The things themselves, where `clues` is where to stand for them */ lies?: { stick: THREE.Vector3; moss: THREE.Vector3 } };
   /** The old coastguard lock-up near the pier: outside its door, `yaw` in to it. `cell` is where she stands inside, with the door shut; `table` the middle of the table in the outer room,
    *  she sits on the side at `yaw`. The spots inside are where she has to stand. */
   lockup?: Spot & { cell: Spot; door: THREE.Vector3; window: THREE.Vector3; /** Outside the window, where somebody can stand and be seen from the cell. */ under: Spot; wall: THREE.Vector3; bunk: THREE.Vector3; table: Spot };
