@@ -468,3 +468,7 @@ p.kit small { display: block; font-size: 14px; line-height: 1.2; opacity: 0.8; }
 @keyframes nod { 50% { translate: 0 -5px; } }
 #ui:has(.layer.on) .mark { opacity: 0 !important; }
 @media (prefers-reduced-motion: reduce) { .mark svg { animation: none; } }
+
+/* Bigger words, for whoever asks for them in the menu. */
+#ui.big :is(.say, .hint, .prompt, .goal, .onward, .answers, .how-body) { zoom: 1.22; }
+#ui.big .goal { max-width: 40vw; }

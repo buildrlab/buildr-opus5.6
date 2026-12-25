@@ -411,3 +411,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 405 | An arrow in the corner was the only thing that said where to go. | A small light stands over whoever or whatever is next, or over the next bend on the way there. |
 | 406 | A phone's own bars took up room, and pinching by accident zoomed the page. | "Fill the screen" is in the menu, saving the page to a phone's home screen opens it full size, and it no longer zooms. |
 | 407 | A phone went dark in the middle of a long conversation. | The screen stays awake while you play. |
+| 408 | Subtitles and hints could be small on a phone. | "Bigger words" in the menu makes them larger. |

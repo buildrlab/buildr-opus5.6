@@ -117,6 +117,7 @@ async function start(): Promise<void> {
   input.invertY = settings.invertY;
   const events = new EventBus();
   const ui = new Ui(document.body, input, () => events.emit('ui:click', {}));
+  ui.root.classList.toggle('big', settings.big);
 
   let renderer: THREE.WebGLRenderer;
   try {
@@ -586,6 +587,7 @@ async function start(): Promise<void> {
         storeSettings(settings);
         input.sensitivity = settings.sensitivity;
         input.invertY = settings.invertY;
+        ui.root.classList.toggle('big', settings.big);
         audio.setVolume(1, settings.music, settings.effects);
       },
       restart: () => {

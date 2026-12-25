@@ -644,6 +644,7 @@ export class Ui {
           <section class="grid">
             ${slider('music', 'Music', 0, 1)}${slider('effects', 'Sea, wind and dog', 0, 1)}${slider('sensitivity', 'Look speed', 0.3, 2.5)}
             <label for="s-invert">Invert look</label><input id="s-invert" type="checkbox" ${s.invertY ? 'checked' : ''}>
+            <label for="s-big">Bigger words</label><input id="s-big" type="checkbox" ${s.big ? 'checked' : ''}>
             <label for="s-quality">Picture</label>
             <select id="s-quality">${(['auto', 'low', 'medium', 'high'] as const).map((q) => `<option value="${q}" ${q === s.quality ? 'selected' : ''}>${{ auto: 'Automatic', low: 'Light', medium: 'Balanced', high: 'Full' }[q]}</option>`).join('')}</select>
           </section>
@@ -655,7 +656,7 @@ export class Ui {
       const v = (id: string) => box.querySelector<HTMLInputElement>(`#s-${id}`)!;
       m.change({
         music: +v('music').value, effects: +v('effects').value, sensitivity: +v('sensitivity').value,
-        invertY: v('invert').checked, quality: v('quality').value as Settings['quality'],
+        invertY: v('invert').checked, big: v('big').checked, quality: v('quality').value as Settings['quality'],
       });
     };
     box.addEventListener('input', read);

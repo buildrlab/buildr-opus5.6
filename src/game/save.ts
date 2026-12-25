@@ -16,10 +16,12 @@ export interface Settings {
   effects: number;
   sensitivity: number;
   invertY: boolean;
+  /** Larger subtitles, hints and instructions. */
+  big: boolean;
   quality: 'auto' | 'low' | 'medium' | 'high';
 }
 
-const DEFAULTS: Settings = { music: 0.8, effects: 0.9, sensitivity: 1, invertY: false, quality: 'auto' };
+const DEFAULTS: Settings = { music: 0.8, effects: 0.9, sensitivity: 1, invertY: false, big: false, quality: 'auto' };
 
 // Storage can be missing or refuse, for example in private windows and embedded frames.
 function read<T>(key: string): T | null {
