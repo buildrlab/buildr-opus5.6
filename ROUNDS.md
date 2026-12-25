@@ -412,3 +412,11 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 406 | A phone's own bars took up room, and pinching by accident zoomed the page. | "Fill the screen" is in the menu, saving the page to a phone's home screen opens it full size, and it no longer zooms. |
 | 407 | A phone went dark in the middle of a long conversation. | The screen stays awake while you play. |
 | 408 | Subtitles and hints could be small on a phone. | "Bigger words" in the menu makes them larger. |
+| 409 | The loom and the bodhrán each needed two buttons in the right order. | One button always plays the next move, in both. The old keys still work. |
+| 410 | Hiding meant holding a button down while steering. | One tap gets her down and another gets her up, in the chase and behind the lantern. She runs by herself once a guard is after her. |
+| 411 | Pressing a moment too early did nothing in Poc Fada and on the pitch. | An early press counts as soon as she is ready, and Poc Fada's target is wider until you know it. |
+| 412 | The menu and help buttons were small for a thumb, and a phone's clock could sit on top of the game. | Both buttons are bigger, and the game starts below the clock. |
+| 413 | Walking straight at the next goal could leave her pushing at the side of a house. | Keep pushing and she finds her own way round it, whichever side is shorter, people and their tables included. |
+| 414 | On Saturday she could end up in a pocket between two barrels and a wall, with no way out but backwards. | She climbs out of a corner like that by herself. |
+| 415 | Swimming up against the pier did nothing. | She pulls herself out of the water. |
+| 416 | On Wednesday the marker for holding the canvas pointed at the sign by the slip, and not at the boat. | It points at the boat. |

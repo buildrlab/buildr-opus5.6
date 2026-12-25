@@ -690,6 +690,10 @@ export interface Life extends Module {
 
 /** The eight who come over once the lamps can be seen from the mainland (src/story/people.ts). They work, walk and wave by themselves. */
 export interface People {
+  /** Everybody, and what stands beside them: Sorcha's boat, Delia's table. */
+  readonly object?: THREE.Object3D;
+  /** Rounds on the ground that push her away: people, and their things. */
+  readonly solid?: readonly { x: number; z: number; r: number }[];
   /** Everyone, in the order of the story. `here` once they have come and can be met; `position` is theirs, and moves. */
   readonly list: readonly { id: PersonId; position: THREE.Vector3; yaw: number; here: boolean }[];
   /** Those who are not of the eight. `here` only while `gather` has put them somewhere, and never found by folk or for the count of eight. */

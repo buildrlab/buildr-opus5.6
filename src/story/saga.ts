@@ -311,7 +311,7 @@ export const chapters: Chapter[] = [
           line('She wants two hands for the last of the canvas. Have you two hands?'),
         ]),
       },
-      { do: 'go', to: 'landing', goal: 'Hold the canvas while Sorcha tacks it down', act: 'Hold it tight', lines: say('Laths, canvas and tar. You can see daylight through her until the very last coat.', 'And then you can put the sea on the other side of it.') },
+      { do: 'go', to: 'hull', goal: 'Hold the canvas while Sorcha tacks it down', act: 'Hold it tight', lines: say('Laths, canvas and tar. You can see daylight through her until the very last coat.', 'And then you can put the sea on the other side of it.') },
       {
         do: 'talk', to: 'sorcha', goal: "Give Sorcha's boat a name",
         lines: [

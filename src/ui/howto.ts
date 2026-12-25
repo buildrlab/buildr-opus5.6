@@ -28,7 +28,7 @@ const SIDES = all('Left thumb', AD, 'Left stick');
 const USE = all('Tap the words', key('E'), key('X'));
 const JUMP = all(`${ico('jump')} button`, key('Space'), key('A'));
 const WHISTLE = all(`${ico('whistle')} button`, key('Q'), key('Y'));
-const DOWN = all('Hold the bottom button', `Hold ${key('C')}`, `Hold ${key('LT')}`);
+const DOWN = all('Tap the bottom button', key('C'), key('LT'));
 /** The one big button of most games, held or pressed. */
 const HOLD = all('Hold the round button', `Hold ${key('Space')}`, `Hold ${key('A')}`);
 const STRIKE = all('Hold the round button', `Hold ${key('E')}, ${key('Space')} or the mouse`, `Hold ${key('X')}`);
@@ -82,18 +82,18 @@ export const GUIDES: Readonly<Record<string, Guide>> = {
   chase: {
     title: 'The guards are after you',
     goal: 'Get to the arrow without being caught in a torch beam.',
-    rows: [[WALK, 'Move'], [DOWN, 'Get down. In long grass they cannot see you'], [RUN, 'Run. They will hear it'], [WHISTLE, 'Bosun barks somewhere else, and they go to look']],
+    rows: [[WALK, 'Move'], [DOWN, 'Get down, or up again. In long grass they cannot see you'], [RUN, 'Run. She does it herself once they are after her'], [WHISTLE, 'Bosun barks somewhere else, and they go to look']],
     tip: 'Caught? You start again from near where it happened.',
   },
   follow: {
     title: 'The man with the lantern',
     goal: 'Follow his light and find out who he is. Not too near, and not too far.',
-    rows: [[WALK, 'Move'], [DOWN, 'Get down when he stops to look round'], [RUN, 'Run. He will hear it']],
+    rows: [[WALK, 'Move'], [DOWN, 'Get down when he stops to look round. Again to get up'], [RUN, 'Run. He will hear it']],
   },
   strand: {
     title: 'On the strand',
     goal: 'He is coming with the light. Stay down and keep still until he goes.',
-    rows: [[DOWN, 'Stay down'], [WALK, 'Move. He will hear it']],
+    rows: [[all('Hands off', 'Hands off the keys', 'Hands off'), 'Keep still, and he cannot see you'], [WALK, 'Move. He will hear it']],
   },
   fog: {
     title: 'Lost in the fog',
@@ -115,7 +115,7 @@ export const GUIDES: Readonly<Record<string, Guide>> = {
   match: {
     title: 'The match',
     goal: 'Score more than they do. Over the bar is 1 point, under it is 3.',
-    rows: [[WALK, 'Run'], [all('Tap the big button', `Tap ${key('E')}`, `Tap ${key('X')}`), 'Pass. Without the ball: tackle'], [all('Hold the big button', `Hold ${key('E')}`, `Hold ${key('X')}`), 'Shoot: steer the ring, and let go'], [all('Solo', key('Space'), key('A')), 'Play the ball to yourself every four steps, and run on']],
+    rows: [[WALK, 'Run'], [all('Tap the big button', `Tap ${key('E')}`, `Tap ${key('X')}`), 'Pass. Without the ball: tackle'], [all('Hold the big button', `Hold ${key('E')}`, `Hold ${key('X')}`), 'Shoot: steer the ring, and let go'], [all('Solo', key('Space'), key('A')), 'Play the ball to yourself every four steps, and run on. At the first level she does it for you']],
     tip: 'Pass before they reach you, and shoot from in front of the posts.',
   },
   pocfada: {
@@ -143,8 +143,8 @@ export const GUIDES: Readonly<Record<string, Guide>> = {
   bodhran: {
     title: 'The bodhrán',
     goal: 'Play along with the band. Nobody minds a wrong beat.',
-    rows: [[all('down', key('F'), key('A')), 'Beat down, each time ↓ lights up'], [all('up', key('J'), key('X')), 'Beat up, when you are ready for it']],
-    tip: 'The down beat alone is enough to play along.',
+    rows: [[all('Tap the drum', key('E'), key('X')), 'Beat, each time an arrow lights up'], [all('down and up', `${key('F')}${key('J')}`, `${key('LB')}${key('RB')}`), 'Pick the stroke yourself, if you like']],
+    tip: 'The ↓ beats alone are enough to play along.',
   },
   dance: {
     title: 'Step dancing',
@@ -161,13 +161,13 @@ export const GUIDES: Readonly<Record<string, Guide>> = {
   bike: {
     title: 'Down Glengesh',
     goal: 'Ride to the bottom with the letters still in the bag.',
-    rows: [[SIDES, 'Steer'], [all('Hold the round button', `Hold ${key('E')} or ${key('S')}`, `Hold ${key('X')}`), 'Brake, before each bend'], [all('Thumb up', key('W'), 'Stick up'), 'Pedal'], [all(`${ico('jump')} button`, key('Space'), key('A')), 'Ring the bell']],
+    rows: [[SIDES, 'Steer'], [all('Hold Brake', `Hold ${key('E')} or ${key('S')}`, `Hold ${key('X')}`), 'Brake, before each bend'], [all('Thumb up', key('W'), 'Stick up'), 'Pedal'], [all('Bell', key('Space'), key('A')), 'Ring the bell']],
     tip: 'Steer round the painted rings: they mark potholes.',
   },
   loom: {
     title: 'The loom',
     goal: 'Weave Delia’s pattern: throw the shuttle, then beat the thread home.',
-    rows: [[all('The lit button', `${key('E')}, then ${key('Space')}`, `${key('X')}, then ${key('A')}`), 'Throw, then beat, as each one lights up'], [all('◀ ▶', `${key('A')}${key('D')}`, 'Stick left or right'), 'Turn the pattern, when it says to']],
+    rows: [[all('The lit button', key('E'), key('X')), 'Throw, then beat, as each one lights up'], [all('◀ ▶', `${key('A')}${key('D')}`, 'Stick left or right'), 'Turn the pattern, when it says to']],
     tip: 'Keep an even time, and the cloth comes out even.',
   },
   race: {

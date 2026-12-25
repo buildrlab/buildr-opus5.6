@@ -51,12 +51,12 @@ kbd.k-down { animation: none; translate: 0 2px; color: #2a1a08; border-color: va
 .lamps { top: calc(var(--safe) + 14px); left: 50%; translate: -50% 0; display: flex; gap: 14px; }
 .lamps i { width: 9px; height: 9px; rotate: 45deg; border: 1px solid rgb(235 230 214 / 0.75); background: rgb(7 20 25 / 0.4); transition: background 0.8s, box-shadow 0.8s, border-color 0.8s; }
 .lamps i.on { background: var(--lamp); border-color: #fff0cf; box-shadow: 0 0 14px 3px rgb(255 190 90 / 0.65); }
-.round { top: var(--safe); right: var(--safe); width: 44px; height: 44px; padding: 9px; border-radius: 50%; }
-.quit { position: absolute; top: calc(var(--safe) + 4px); right: calc(var(--safe) + 108px); padding: 5px 12px; font-size: 16px; pointer-events: auto; }
+.round { top: var(--safe); right: var(--safe); width: 48px; height: 48px; padding: 11px; border-radius: 50%; }
+.quit { position: absolute; top: calc(var(--safe) + 4px); right: calc(var(--safe) + 116px); padding: 5px 12px; font-size: 16px; pointer-events: auto; }
 .quit:not(:empty) { opacity: 1; }
-.ask { right: calc(var(--safe) + 52px); padding: 0; font: 500 23px/1 'Alegreya Sans', sans-serif; }
+.ask { right: calc(var(--safe) + 56px); padding: 0; font: 500 23px/1 'Alegreya Sans', sans-serif; }
 /* On a narrow screen the course runs across the top, so it goes under the menu button. */
-@media (max-width: 640px) { .quit { top: calc(var(--safe) + 56px); right: calc(var(--safe) + 2px); } }
+@media (max-width: 640px) { .quit { top: calc(var(--safe) + 60px); right: calc(var(--safe) + 2px); } }
 .quit:empty, .scene .quit, .photographing .quit, #ui:has(.on.over) .quit { display: none; }
 .found { top: calc(var(--safe) + 10px); left: var(--safe); text-shadow: 0 1px 4px #000a; }
 .flame { left: var(--safe); bottom: var(--safe); width: 46px; }
@@ -458,7 +458,7 @@ p.kit small { display: block; font-size: 14px; line-height: 1.2; opacity: 0.8; }
 .onward { position: absolute; right: calc(var(--safe) + 6px); bottom: calc(var(--safe) + 4px); margin: 0; font-size: 16px; opacity: 0; transition: opacity 0.4s; pointer-events: none; text-shadow: 0 1px 4px #000; }
 .scene .onward.on { opacity: 0.85; }
 /* A phone upright: a game's own signs run along the top, so the ? goes under the menu. */
-@media (max-width: 640px) { .sport .ask { right: var(--safe); top: calc(var(--safe) + 52px); } .sport .quit { right: calc(var(--safe) + 54px); } }
+@media (max-width: 640px) { .sport .ask { right: var(--safe); top: calc(var(--safe) + 56px); } .sport .quit { right: calc(var(--safe) + 58px); } }
 
 /* Over whoever or whatever is next, out in the world. */
 .mark { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity 0.35s; pointer-events: none; will-change: transform; }

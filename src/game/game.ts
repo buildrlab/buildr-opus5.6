@@ -150,6 +150,8 @@ export class Game {
     private album: Album,
   ) {
     this.player = new Player(world, colliders, state, ctx.events);
+    const none: readonly { x: number; z: number; r: number }[] = [];
+    this.player.also = () => this.life.people?.solid ?? none;
     this.weather = new Weather(state, world, colliders, ctx.rng('weather'));
     this.tune = story.tune(ctx.rng('tune'));
     this.glints = new Glints(ctx.uniforms);
@@ -1258,6 +1260,8 @@ export class Game {
       case 'pitch': return sites.pitch?.position ?? null;
       case 'tomb': return sites.tomb?.position ?? null;
       case 'lough': return sites.lough?.shore.position ?? null;
+      // Sorcha's own boat, keel up beside her.
+      case 'hull': return this.life.people?.object?.getObjectByName('boat')?.position ?? sites.landing.position;
       case 'pier': return this.currach?.step.position ?? null;
       case 'pub': return this.porch?.position ?? null;
       // Where she stood for the sheepdog trial.

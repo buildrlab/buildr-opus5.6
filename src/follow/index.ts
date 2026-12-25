@@ -14,6 +14,7 @@ import { Hud } from '../chase/hud';
 import type { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
 import { clamp, damp, dampAngle, smoothstep } from '../core/math';
+import { Stoop } from '../core/stoop';
 import type { Borrowed, Ctx, GameState, Life, World } from '../core/types';
 import { dancer, type Playing, type Runner } from '../gaa/crowd';
 import { Hold } from '../life/player/figure';
@@ -81,6 +82,7 @@ export class Follow {
   private sure = 0;
   private time = 0;
   private learnt = 0;
+  private readonly stoop = new Stoop();
 
   constructor(private ctx: Ctx, private deps: Deps) {
     this.lamps = new Lamps(ctx.uniforms, 1);
@@ -214,7 +216,9 @@ export class Follow {
     const p = deps.state.player;
     const live = deps.free();
     this.time += dt;
-    p.crouch = damp(p.crouch ?? 0, live && deps.input.shield && !p.riding && p.mode === 'walk' && p.grounded ? 1 : 0, 9, dt);
+    const low = this.stoop.update(dt, deps.input.shield, live && !p.riding);
+    this.hud?.low(low);
+    p.crouch = damp(p.crouch ?? 0, low && p.mode === 'walk' && p.grounded ? 1 : 0, 9, dt);
     if (p.crouch < 0.01) p.crouch = 0;
     const dx = p.position.x - position.x;
     const dz = p.position.z - position.z;
@@ -376,8 +380,8 @@ export class Follow {
     if (danger && down) this.learnt = Math.max(this.learnt, this.turns);
     const { hide } = hud.keys(deps.input.device);
     hud.say(deps.speaking() ? '' : mind === 'wait' ? 'He has covered his light. Keep still.'
-      : mind === 'stop' ? `He is stopping. Hold ${hide}`
-        : mind === 'look' ? (down ? 'Stay down till he goes on.' : `Hold ${hide} to get down`)
+      : mind === 'stop' ? down ? 'He is stopping. Stay down.' : `He is stopping. ${hide} Get down`
+        : mind === 'look' ? (down ? `Stay down till he goes on. Then ${hide} to get up.` : `${hide} Get down`)
           : this.near ? 'Not so close. He will hear you.' : '');
   }
 }

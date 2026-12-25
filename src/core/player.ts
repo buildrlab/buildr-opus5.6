@@ -2,12 +2,14 @@ import { waterAt } from './water';
 import * as THREE from 'three';
 import type { Play } from '../gaa/play';
 import type { ColliderIndex } from './colliders';
+import { Round } from './round';
 import type { EventBus } from './events';
 import type { Input } from './input';
 import { angleTo, clamp, damp, dampAngle, smoothstep } from './math';
 import type { Afloat, GameState, Ride, Surface, World } from './types';
 
 const RADIUS = 0.36;
+const NONE: readonly { x: number; z: number; r: number }[] = [];
 const HEIGHT = 1.7;
 const STEP = 0.55;
 /** The highest wall she can put a hand on and swing over. */
@@ -56,6 +58,18 @@ export class Player {
   private normal = new THREE.Vector3(0, 1, 0);
   private pitch = 0;
   private safeTimer = 0;
+  /** Rounds on the ground that somebody else keeps her out of, once she has moved. */
+  also: () => readonly { x: number; z: number; r: number }[] = () => NONE;
+  private wasX = 0;
+  private wasZ = 0;
+  private feeler = new THREE.Vector3();
+  private round = new Round((x, z, fromX, fromZ) => {
+    const here = this.groundAt(fromX, fromZ, Math.min(this.world.heightAt(fromX, fromZ) + 1, this.state.player.position.y));
+    const there = this.groundAt(x, z, here);
+    for (const c of this.also()) if ((c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + RADIUS) ** 2) return true;
+    if (there - here > 0.8 || here - there > 0.9 || this.state.tide - there > 0.9) return true;
+    return this.colliders.resolve(this.feeler.set(x, there, z), RADIUS - 0.03, HEIGHT, STEP);
+  });
 
   constructor(
     private world: World,
@@ -282,6 +296,41 @@ export class Player {
     return false;
   }
   private landing = new THREE.Vector3();
+  private ashore = 0;
+
+  /** Climbs to the nearest place she can stand and walk on from, ahead of her if there is one: out of a corner, or out of the water. */
+  private scramble(way: number, reach: number, rise: number): boolean {
+    const p = this.state.player;
+    const { position: pos } = p;
+    for (let d = 0.8; d <= reach; d += 0.4) {
+      for (let i = 0; i < 12; i++) {
+        const a = way + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 6);
+        const x = pos.x + Math.sin(a) * d;
+        const z = pos.z + Math.cos(a) * d;
+        const y = this.groundAt(x, z, pos.y + rise - STEP);
+        if (Math.abs(y - pos.y) > rise || y < this.state.tide - 0.4) continue;
+        if (this.colliders.resolve(this.landing.set(x, y, z), RADIUS, HEIGHT, STEP)) continue;
+        // Somewhere to go from there, in most directions.
+        let open = 0;
+        for (let k = 0; k < 8; k++) {
+          const b = (k * Math.PI) / 4;
+          const there = this.groundAt(x + Math.sin(b) * 1.1, z + Math.cos(b) * 1.1, y);
+          if (Math.abs(there - y) < 0.8 && !this.colliders.resolve(this.feeler.set(x + Math.sin(b) * 1.1, there, z + Math.cos(b) * 1.1), RADIUS, HEIGHT, STEP)) open++;
+        }
+        if (open < 4) continue;
+        const top = Math.max(y, pos.y + (p.mode === 'swim' ? 0.6 : 1)) + 0.34;
+        this.over = {
+          t: 0, time: 0.55 + d * 0.12 + Math.abs(y - pos.y) * 0.1, from: pos.clone(), to: new THREE.Vector3(x, y, z), top,
+          play: { sport: 'football', move: 'vault', t: 0, load: 0, power: 0, ball: new THREE.Vector3((pos.x + x) / 2, top, (pos.z + z) / 2), hold: new THREE.Vector3() },
+        };
+        p.play = this.over.play;
+        p.yaw = Math.atan2(x - pos.x, z - pos.z);
+        this.events.emit('player:jump', { position: pos });
+        return true;
+      }
+    }
+    return false;
+  }
 
   private crossing(dt: number): void {
     const over = this.over!;
@@ -310,10 +359,21 @@ export class Player {
     const s = Math.sin(cameraYaw);
     const c = Math.cos(cameraYaw);
     // Screen right is -X when looking along +Z.
-    const wx = s * my - c * mx;
-    const wz = c * my + s * mx;
+    let wx = s * my - c * mx;
+    let wz = c * my + s * mx;
     const amount = Math.min(1, Math.hypot(mx, my));
     if (this.over) return this.crossing(dt);
+    const pushing = amount > 0.6 && p.grounded && p.mode === 'walk' && !p.crouch && !this.state.inside && !this.state.lockup;
+    const asked = Math.atan2(wx, wz);
+    if (!pushing) this.round.reset();
+    else if (this.round.boxed) {
+      this.round.reset();
+      if (this.scramble(asked, 3.2, 1.3)) return;
+    } else if (this.round.side) {
+      const way = this.round.heading(dt, pos.x, pos.z, asked);
+      wx = Math.sin(way) * amount;
+      wz = Math.cos(way) * amount;
+    }
     if (amount > 0.1 && this.vault(dt, wx / Math.hypot(wx, wz), wz / Math.hypot(wx, wz), amount, run)) return;
 
     const tide = waterAt(this.world, this.state.tide, pos.x, pos.z);
@@ -354,7 +414,14 @@ export class Player {
       pos.x += vel.x * dt;
       pos.z += vel.z * dt;
       pos.y = damp(pos.y, tide - 1.18 + Math.sin(this.state.time * 1.7) * 0.05, 5, dt);
-      this.colliders.resolve(pos, RADIUS, HEIGHT, STEP);
+      const { x: swamX, z: swamZ } = pos;
+      const quay = this.colliders.resolve(pos, RADIUS, HEIGHT, STEP);
+      // Up against a quay or a ledge, and still swimming at it: she pulls herself out.
+      this.ashore = amount > 0.6 && quay && (pos.x - swamX) * wx + (pos.z - swamZ) * wz < 0 ? this.ashore + dt : 0;
+      if (this.ashore > 0.35) {
+        this.ashore = 0;
+        this.scramble(asked, 2.4, 3.4);
+      }
       this.jumpBuffer = 0;
       return;
     }
@@ -423,6 +490,10 @@ export class Player {
         next = this.groundAt(pos.x, pos.z, pos.y);
       }
     }
+    // Measured from step to step, so whatever moved her back in between counts too.
+    if (pushing) this.round.moved(dt, pos.x, pos.z, asked, Math.hypot(oldX - this.wasX, oldZ - this.wasZ), speed * amount * dt);
+    this.wasX = oldX;
+    this.wasZ = oldZ;
 
     pos.y += vel.y * dt;
     if (p.grounded) {

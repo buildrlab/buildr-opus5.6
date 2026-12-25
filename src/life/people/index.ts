@@ -184,6 +184,7 @@ interface Race {
   t: number;
   off: boolean;
 }
+const NOTHING: Round[] = [];
 /** Things that stand where the world knows nothing of them, as rounds on the ground. */
 interface Round {
   x: number;
@@ -217,6 +218,10 @@ export class People implements Asked {
   private pulse: Pulse;
   private contest: Race | null = null;
   private rounds: Round[] = [];
+  get solid(): readonly Round[] {
+    return this.abroad ? NOTHING : this.rounds;
+  }
+
   private stray: Flock | null = null;
   private company: Company;
 

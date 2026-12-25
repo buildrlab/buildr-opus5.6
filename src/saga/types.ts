@@ -6,7 +6,7 @@ import type { StoryLine } from '../core/types';
 import type { AnyId, PersonId } from '../story/people';
 
 /** Where a step can send her. A person's id means wherever that person is. */
-export type SagaPlace = PersonId | 'pen' | 'landing' | 'pier' | 'pub' | 'pitch' | 'tomb' | 'lough' | 'wreck' | 'bench' | 'well' | 'castle' | 'summit' | 'launch' | 'fire' | 'farfield' | 'keel' | 'lockup' | 'cell' | 'cell-door' | 'cell-window' | 'cell-under' | 'ingrid-door'
+export type SagaPlace = PersonId | 'pen' | 'landing' | 'hull' | 'pier' | 'pub' | 'pitch' | 'tomb' | 'lough' | 'wreck' | 'bench' | 'well' | 'castle' | 'summit' | 'launch' | 'fire' | 'farfield' | 'keel' | 'lockup' | 'cell' | 'cell-door' | 'cell-window' | 'cell-under' | 'ingrid-door'
   /** On the mainland. */
   | 'cliffs-end' | 'glen-top' | 'strand' | 'cave' | 'boat';
 
