@@ -334,14 +334,24 @@ export class Saga {
 
   /** Cuts a walk she has only just made the other way, so that there are `left` metres of it to go. */
   private *shorten(at: THREE.Vector3, left: number): Scene {
-    const { game, life, state, colliders, world } = this.deps;
+    const { game, life, state } = this.deps;
     const { stage } = game;
     const { position } = state.player;
     let waited = 0;
     yield () => game.free || (waited += game.clock.dt) > 3;
     if (!game.free || !life.way || state.player.riding || state.player.boat || position.distanceTo(at) < left * 1.6) return;
     if (stage.dark < 1) yield* stage.fade(1, 0.5);
-    const flow = life.way(at.clone());
+    this.setOnTheWay(at, left);
+    yield* stage.fade(0, 0.8);
+  }
+
+  /** Puts her down on the way to `at`, facing along it, with `left` metres to go. */
+  private setOnTheWay(at: THREE.Vector3, left: number): void {
+    const { game, life, state, colliders, world } = this.deps;
+    const { stage } = game;
+    const { position } = state.player;
+    const flow = life.way?.(at.clone());
+    if (!flow) return;
     flow.grow(1e6);
     const path = flow.path(position.x, position.z);
     let [x, z, gone] = [at.x, at.z, 0];
@@ -357,7 +367,26 @@ export class Saga {
       stage.camera.behindPlayer();
       break;
     }
-    yield* stage.fade(0, 0.8);
+  }
+
+  /** Whoever comes back to a day part of the way through it does not have to cross the island, or climb Slieve League, a second time. */
+  private pickUp(c: Chapter): void {
+    const { game, state, world } = this.deps;
+    const { player } = state;
+    const next = c.steps.slice(this.kept.step).find((s) => s.do === 'talk' || s.do === 'go' || s.do === 'play' || s.do === 'search');
+    if (!next || this.kept.step === 0) return;
+    const at = next.do === 'talk' ? this.body(next.to)?.position
+      : next.do === 'play' ? game.pastimes.find((p) => p.id === (next.id === 'match' ? 'pitch' : next.id))?.position
+      : next.do === 'go' ? this.body(next.to as AnyId)?.position ?? game.spot(next.to)
+      : game.spot(next.at);
+    if (!at || Math.hypot(at.x - player.position.x, at.z - player.position.z) < 90) return;
+    if (world.where !== 'mainland') return this.setOnTheWay(at, 45);
+    // Along the cliffs there is the one path, and this is the last bend of it.
+    const climb = world.mainland?.climb;
+    const bend = climb?.slice().reverse().find((p) => p.distanceTo(at) > 18);
+    if (!bend || climb![climb!.length - 1].distanceTo(at) > 25) return;
+    game.stage.place(new THREE.Vector3(bend.x, world.heightAt(bend.x, bend.z), bend.z), Math.atan2(at.x - bend.x, at.z - bend.z));
+    game.stage.camera.behindPlayer();
   }
 
   private save(): void {
@@ -466,7 +495,9 @@ export class Saga {
     yield 0.7;
     const last = before.slice().reverse().find((s) => s.do === 'scene');
     const ran = before.slice().reverse().find((s) => s.do === 'chase');
-    if (!opens && c.id === 'road' && last) yield* this.scene(last.id);
+    if (!opens && c.id === 'road' && last) {
+      yield* this.scene(last.id, () => this.pickUp(c));
+    }
     else if (!opens && last && (last.id === 'cell' || last.id === 'out' || last.id === 'strand') && !before.some((s) => s.do === 'accuse')) {
       // Left in the middle of the night: back behind the bars, or as far as she had got.
       yield* this.cell(last.id !== 'cell', ran?.do === 'chase' ? game.spot(ran.to) : null);
@@ -475,6 +506,7 @@ export class Saga {
     else if (!opens) {
       const first = this.kept.step === 0 ? c.steps.find((s) => s.do !== 'gather') : undefined;
       if (first?.do === 'talk') yield* this.meanwhile(first.to);
+      this.pickUp(c);
       stage.camera.release(0);
       stage.camera.behindPlayer();
       stage.cinematic(false);
@@ -2298,7 +2330,7 @@ export class Saga {
   /** Whoever went down with his boat, until the next time people are brought together. */
   private sunk: AnyId | null = null;
 
-  private *scene(id: string): Scene {
+  private *scene(id: string, set?: () => void): Scene {
     const { game, ui, state, input, life, world } = this.deps;
     const { stage } = game;
     if (id === 'boat') {
@@ -2377,7 +2409,7 @@ export class Saga {
     if (id === 'cell' || id === 'out') yield* this.cell(id === 'out');
     if (id === 'dawn') yield* game.tombDawn();
     if (id === 'bignight') yield* this.bigNight();
-    if (id === 'slieveleague' || id === 'glengesh' || id === 'maghera') yield* this.setDown(id);
+    if (id === 'slieveleague' || id === 'glengesh' || id === 'maghera') yield* this.setDown(id, set);
   }
 
   /** Whether anybody is in that seat, after the week they have had. */
@@ -2579,13 +2611,14 @@ export class Saga {
   }
 
   /** Sets her down at the cliffs, at the head of the glen or on the strand. */
-  private *setDown(id: 'slieveleague' | 'glengesh' | 'maghera'): Scene {
+  private *setDown(id: 'slieveleague' | 'glengesh' | 'maghera', set?: () => void): Scene {
     const { stage } = this.deps.game;
     stage.cinematic(true);
     if (stage.dark < 1) yield* stage.fade(1, 0.9);
     yield* this.deps.game.travel('mainland');
     const spot = this.deps.world.mainland?.sites[({ slieveleague: 'bunglass', glengesh: 'glenTop', maghera: 'strand' } as const)[id]];
     if (spot) stage.place(spot.position, spot.yaw);
+    set?.();
     stage.camera.release(0);
     stage.camera.behindPlayer();
     yield 0.2;

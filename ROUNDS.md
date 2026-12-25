@@ -443,3 +443,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 437 | Close to the pier, the guiding light jumped to whoever was out on it, so on some islands you were led at the wall of the pier, and into the water. | It leads you round to the landward end first, every time. |
 | 438 | It was easy to run off the side of the pier into the sea by accident, and a long way round to get back. | She keeps to the pier, as she does to the cliff path. Jump if you want to go in. |
 | 439 | On the night of the gale the bell by the pier offered a practice rescue in the middle of the real one. | The bell is quiet that night. |
+| 440 | If you stopped part of the way through a day and came back, you had to cross the island, or climb Slieve League, all over again. | You are set down a short walk from whatever you were on your way to. |
