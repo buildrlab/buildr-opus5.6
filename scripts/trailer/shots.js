@@ -501,9 +501,9 @@
         };
       } },
     // Saturday's gale, as the game itself shows it: out on the water with the lightning, and then Nóra beside the lamp.
-    gale: { seed: 'gannet-5', lit: 0, seconds: 2.4, bot: false, week: [6, 2],
+    gale: { seed: 'gannet-5', lit: 0, seconds: 2.4, bot: false, week: [8, 2],
       async setup() { await shown('sea'); step(1.1, false); } },
-    nora: { seed: 'gannet-5', lit: 0, seconds: 2.2, bot: false, week: [6, 2],
+    nora: { seed: 'gannet-5', lit: 0, seconds: 2.2, bot: false, week: [8, 2],
       async setup() { await shown('nora'); step(2, false); } },
     talk: { seed: 'gannet-5', lit: 0, seconds: 2.4, bot: false, week: [1, 1],
       async setup() {
@@ -516,6 +516,199 @@
         step(5.5, false);
       } },
   };
+
+  /* ------------------------------------------------------------ the murder */
+
+  const v = (x, y, z) => new Vector3(x, y, z);
+  /** How far into Thursday's dead man's field, and across it, as a place in the world. */
+  const field = (across, up, high = 0) => {
+    const f = k.world.sites.farField;
+    const x = f.body.x + Math.sin(f.lie) * across + Math.sin(f.yaw + Math.PI) * -up;
+    const z = f.body.z + Math.cos(f.lie) * across + Math.cos(f.yaw + Math.PI) * -up;
+    return v(x, ground(x, z) + high, z);
+  };
+  /** Over the island with four men after her, by the way the arrow tells. */
+  const run = (hide = true) => {
+    const h = k.chase.hunt;
+    const p = S.player.position;
+    const g = k.chase.guide();
+    if (!h || !g) return still();
+    const near = h.guards.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 24);
+    const to = Math.atan2(g.next.x - p.x, g.next.z - p.z) - k.rig.yaw;
+    k.rig.yaw += Math.atan2(Math.sin(to), Math.cos(to)) * 0.1;
+    k.input.script = { x: 0, y: 1, run: !near || h.chased || !hide, jumpHeld: false, shield: hide && near && !h.chased };
+  };
+  const chase = async () => {
+    await day();
+    for (let i = 0; i < 300 && (k.chase.state !== 'running' || S.cinematic); i++) k.step(1 / 30);
+  };
+  /** Puts one of the four somewhere, looking one way. */
+  const guard = (i, x, z, yaw, mind) => {
+    const g = k.chase.hunt.guards[i];
+    Object.assign(g, { x, z, y: ground(x, z), yaw, torch: yaw });
+    if (mind) g.mind = mind;
+    return g;
+  };
+
+  Object.assign(window.__shots, {
+    cfield: { seed: 'heron-3', lit: 0, seconds: 4, bot: false, week: [4, 1],
+      async setup() {
+        await day();
+        k.game.stage.place(field(8, 16), 0);
+        step(1, false);
+        const at = field(3.5, 9, 0.9);
+        const to = field(-1, 0, 0.5);
+        return (t, position, target) => {
+          position.lerpVectors(at, to, 0.03 + t * 0.045).setY(Math.max(at.y, ground(position.x, position.z) + 0.8) - t * 0.05);
+          target.copy(to);
+          return 44;
+        };
+      } },
+    cbody: { seed: 'heron-3', lit: 0, seconds: 3, bot: false, week: [4, 2],
+      async setup() {
+        await day();
+        k.game.stage.place(field(6, 12), 0); // far enough off to be out of the picture, and near enough that he is drawn
+        step(1, false);
+        const at = field(-2.6, 2.6, 0.75);
+        const to = field(-0.1, 0.35, 0.3);
+        return (t, position, target) => { position.lerpVectors(at, to, 0.04 + t * 0.05); target.copy(to); return 36; };
+      } },
+    cled: { seed: 'heron-3', lit: 0, seconds: 3, bot: false, week: [4, 4],
+      async setup() {
+        await day();
+        const at = field(0.5, 4);
+        k.game.director.stopAll();
+        k.game.stage.place(at, 0);
+        k.game.cinematic(true);
+        k.game.director.run(k.saga.ledAway());
+        step(2.4, false);
+      } },
+    ctable: { seed: 'heron-3', lit: 0, seconds: 3, bot: false, week: [4, 5],
+      async setup() {
+        await day();
+        for (let i = 0; i < 2400 && S.lockup !== 'room'; i++) k.step(1 / 30);
+        step(3, false);
+        const s = k.life.people.everybody.find((q) => q.id === 'sergeant').position.clone();
+        const h = S.player.position.clone();
+        const d = h.clone().sub(s).setY(0).normalize();
+        return (t, position, target) => {
+          position.set(s.x - d.x * 0.62 - d.z * 0.42, s.y + 1.5, s.z - d.z * 0.62 + d.x * 0.42).addScaledVector(d, t * 0.06);
+          target.copy(h).setY(h.y + 1.16);
+          return 33 - t * 0.6;
+        };
+      } },
+    ccell: { seed: 'heron-3', lit: 0, seconds: 3.5, bot: false, week: [5, 1],
+      async setup() {
+        await day();
+        const l = k.world.sites.lockup;
+        const p = S.player.position;
+        const from = l.wall.clone().setY(p.y + 1.35);
+        const c = l.cell.position;
+        const [wx, wz] = [l.window.x - c.x, l.window.z - c.z];
+        const far = Math.hypot(wx, wz);
+        k.game.stage.place(v(c.x + (wx / far) * (far - 0.75) - 0.25, p.y, c.z + (wz / far) * (far - 0.75)), Math.atan2(wx, wz));
+        const y = p.y;
+        return (t, position, target) => {
+          position.set(c.x - (wx / far) * 0.55, y + 1.5, c.z - (wz / far) * 0.55);
+          const u = ease(Math.min(1, t / 3.2));
+          target.copy(from).lerp(v(l.window.x, y + 1.62, l.window.z), u);
+          return 48;
+        };
+      } },
+    cbeam: { seed: 'heron-3', lit: 0, seconds: 4, bot: false, hands: true, week: [5, 8], tick: run,
+      async setup() {
+        await chase();
+        for (let i = 0; i < 1500 && !k.chase.hunt.chased; i++) { run(); k.step(1 / 30); }
+        for (let i = 0; i < 12; i++) { run(); k.step(1 / 30); }
+        return follow(5, 1.9, 0.9, 7, 50, 0.02);
+      } },
+    ctorch: { seed: 'heron-3', lit: 0, seconds: 2, bot: false, hands: true, week: [5, 8], tick: still,
+      async setup() {
+        await chase();
+        step(4, false);
+        const g = k.chase.hunt.guards[0];
+        return (t, position, target) => {
+          const a = g.torch + 0.16;
+          position.set(g.x + Math.sin(a) * 6.5, 0, g.z + Math.cos(a) * 6.5);
+          position.y = Math.max(ground(position.x, position.z) + 0.7, g.y + 1.2);
+          target.set(g.x, g.y + 1.35, g.z);
+          return 40;
+        };
+      } },
+    cgrass: { seed: 'heron-3', lit: 0, seconds: 2.5, bot: false, hands: true, week: [5, 8],
+      tick() { k.input.script = { x: 0, y: 0, run: false, jumpHeld: false, shield: true }; },
+      async setup() {
+        await chase();
+        const h = k.chase.hunt;
+        const p = S.player.position;
+        const c = [...h.clumps].sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[1];
+        const yaw = Math.atan2(c.x - p.x, c.z - p.z);
+        k.game.stage.place(v(c.x, ground(c.x, c.z), c.z), yaw);
+        for (let i = 0; i < 30; i++) { this.tick(); k.step(1 / 30); }
+        const [fx, fz] = [Math.sin(yaw), Math.cos(yaw)];
+        guard(0, c.x - fx * 6 + fz * 4.5, c.z - fz * 6 - fx * 4.5, Math.atan2(-fz, fx), 'search');
+        return (t, position, target) => {
+          position.set(c.x + fx * 1.9 + fz * 0.6, 0, c.z + fz * 1.9 - fx * 0.6);
+          position.y = ground(position.x, position.z) + 1.45;
+          target.set(c.x - fx * 0.6, ground(c.x, c.z) + 0.95, c.z - fz * 0.6);
+          return 44;
+        };
+      } },
+    crun: { seed: 'gannet-5', lit: 0, seconds: 2.5, bot: false, hands: true, week: [5, 12], tick: () => run(false),
+      async setup() {
+        await chase();
+        for (let i = 0; i < 100; i++) { run(false); k.step(1 / 30); }
+        const p = S.player.position;
+        const a = S.player.yaw;
+        [[5, -1.6], [6.5, 1.8], [8.5, -3.6], [9.5, 0.4]].forEach(([back, side], i) =>
+          guard(i, p.x - Math.sin(a) * back + Math.cos(a) * side, p.z - Math.cos(a) * back - Math.sin(a) * side, a, 'run'));
+        for (let i = 0; i < 10; i++) { run(false); k.step(1 / 30); }
+        return (t, position, target) => {
+          const y = S.player.yaw + 0.22;
+          position.set(p.x + Math.sin(y) * 4.4, 0, p.z + Math.cos(y) * 4.4);
+          position.y = Math.max(ground(position.x, position.z) + 0.6, p.y + 1.05);
+          target.set(p.x, p.y + 1.25, p.z);
+          return 46;
+        };
+      } },
+    ccaught: { seed: 'heron-3', lit: 0, seconds: 2, bot: false, hands: true, week: [5, 8], tick: still,
+      async setup() {
+        await chase();
+        for (let i = 0; i < 1500 && k.chase.state !== 'caught'; i++) { run(); k.step(1 / 30); }
+        still();
+        for (let i = 0; i < 18; i++) k.step(1 / 30);
+      } },
+    cpier: { seed: 'heron-3', lit: 0, seconds: 3, bot: false, week: [5, 15],
+      async setup() {
+        await day();
+        const him = k.life.people.everybody.find((q) => q.id === 'condy');
+        const c = him.position;
+        const p = S.player.position;
+        k.game.stage.place(v(c.x + (p.x - c.x) * 0.2, c.y, c.z + (p.z - c.z) * 0.2), 0);
+        step(14, false);
+        return (t, position, target) => {
+          const a = him.yaw + 0.55 - t * 0.06;
+          position.set(c.x + Math.sin(a) * (2.3 - t * 0.12), c.y + 1.62, c.z + Math.cos(a) * (2.3 - t * 0.12));
+          target.set(c.x, c.y + 1.5, c.z);
+          return 40;
+        };
+      } },
+    cboat: { seed: 'salt-petrel-3', lit: 0, seconds: 7.6, bot: false, week: [5, 15],
+      async setup() {
+        await day();
+        const at = k.game.task?.at();
+        if (at) k.game.stage.place(v(at.x + 1.5, ground(at.x + 1.5, at.z + 1), at.z + 1), 0);
+        step(8, false);
+        const s = k.saga;
+        const accuse = s.chapters.find((c) => c.id === 'run').steps.find((x) => x.do === 'accuse');
+        k.game.director.stopAll();
+        k.game.cinematic(true);
+        k.game.director.run(s.getaway('condy', accuse.confess.slice(accuse.confess.findIndex((l) => l.who === 'Tadhg'))));
+        const boat = k.world.object.userData.condy;
+        for (let i = 0; i < 900 && !boat.held; i++) k.step(1 / 30);
+        step(1.4, false);
+      } },
+  });
 
   /** Gets one shot ready. Afterwards each __frame(i) moves the game on by one frame and draws it. */
   window.__roll = async (name, fps = 24) => {
@@ -531,13 +724,14 @@
       k.world.update(1e-4, S);
     }
     if (camera) k.rig.play(camera, 0);
-    k.rig.update(1 / 60);
+    k.rig.update(1 / 60, k.input);
     const half = 1 / fps / 2;
     let frame = 0;
     window.__frame = () => {
       shot.cue?.[frame++]?.();
       for (let n = 0; n < 2; n++) {
         if (shot.bot) { window.__bot(half); k.input.script = script; } else if (!shot.hands) k.input.script = null;
+        shot.tick?.();
         k.step(half);
       }
       k.draw(1 / fps);

@@ -73,7 +73,9 @@ const FRAGMENT = /* glsl */ `
         float turn = k0 + (float(j) + jump) * size, u = tan(turn);
         vec3 q = way * (mid + off * u) - e;
         float r = length(q);
-        sum += cone(i, q, r) / (0.35 + r * r * 0.05) * (1.0 - smoothstep(uRange * 0.4, uRange, r)) * off * (1.0 + u * u);
+        sum += cone(i, q, r) / (0.35 + r * r * 0.05) * (1.0 - smoothstep(uRange * 0.4, uRange, r)) * off * (1.0 + u * u)
+          // Not the air right in front of us, or being caught in it would be all grey.
+          * (0.12 + 0.88 * smoothstep(1.0, 9.0, mid + off * u));
       }
       // Looking into the light it glares, across it it only shows.
       float into = max(0.0, dot(uDir[i], -way));

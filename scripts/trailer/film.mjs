@@ -12,7 +12,7 @@ const [out, ...only] = process.argv.slice(2);
 if (!out) throw new Error('usage: film.mjs <output folder> [shot ...]');
 const shots = fs.readFileSync(path.join(here, 'shots.js'), 'utf8'), bot = fs.readFileSync(path.join(root, 'test/bot.js'), 'utf8');
 const all = [...shots.matchAll(/^\s*(\w+): \{ seed: '([^']+)', lit: (\d)(?:.*?week: \[(\d), (\d+)\])?/gm)]
-  .map(([, name, seed, lit, day, step]) => ({ name, seed, lit: +lit, week: day && { v: 1, day: +day, step: +step, marks: [], done: false } }));
+  .map(([, name, seed, lit, day, step]) => ({ name, seed, lit: +lit, week: day && { v: 2, day: +day, step: +step, marks: +day > 4 ? ['stick', 'moss', 'raddle', 'docket'].map((c) => `clue:${c}`) : [], done: false } }));
 fs.mkdirSync(out, { recursive: true });
 
 for (const { name, seed, lit, week } of all.filter((s) => !only.length || only.includes(s.name))) {
