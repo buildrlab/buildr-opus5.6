@@ -9956,7 +9956,8 @@ uniform float uFoot; varying vec4 vR; varying vec3 vW, vN;
           vec3 at = (vec3(texture2D(tNoise, vec2(0.13, run * 0.040)).r, texture2D(tNoise, vec2(0.57, run * 0.033)).r, texture2D(tNoise, vec2(0.81, run * 0.047)).r) - 0.5) * vec3(1.6, 2.6, 2.6) + vec3(0.0, 0.62, -0.58) * (0.35 + 0.65 * low);
           vec3 wide = vec3(0.40, 0.19, 0.17) * (1.0 + 0.9 * burst + 0.7 * low), g3 = (vec3(x) - at) / wide;
           float dens = dot(exp(-g3 * g3), vec3(1.0, 0.72, 0.60)) + 0.26 * smoothstep(1.7 + 0.5 * low, 0.3, abs(x)) * (0.5 + burst);
-          float th = a * 0.55 + mid * 0.45, fallA = smoothstep(0.16, 0.92, dens * (0.10 + 1.55 * smoothstep(0.22, 0.72, th) + 0.7 * burst) * (0.55 + 0.9 * surge)) * smoothstep(1.0, 0.8, e);
+          float th = a * 0.55 + mid * 0.45, fallA = smoothstep(0.06, 1.20, dens * (0.10 + 1.55 * smoothstep(0.22, 0.72, th) + 0.7 * burst) * (0.55 + 0.9 * surge)) * smoothstep(1.0, 0.8, e);
+          float wet = 0.62 * smoothstep(1.0, 0.35, e + (a - 0.5) * 0.3 + (surge - 0.5) * 0.2); // the rock round it is black with spray
           // on the flat: brown water over stones, broken by riffles
           float rf = texture2D(tNoise, vec2(vR.x * 0.30, vR.y * 0.11 - aTime * 0.10)).g * 0.6 + texture2D(tNoise, vec2(vR.x * 0.8, vR.y * 0.32 - aTime * 0.21)).a * 0.4;
           float broken = smoothstep(0.60 - 0.22 * smoothstep(0.08, 0.4, vR.z), 0.74, rf);
@@ -9965,8 +9966,8 @@ uniform float uFoot; varying vec4 vR; varying vec3 vW, vN;
           vec3 r = reflect(v, n); r.y = abs(r.y);
           vec3 beck = mix(vec3(0.045, 0.030, 0.016) * lit, skAir(normalize(r)) * 0.8, fr) + aSunCol * skSunAt(vW) * pow(max(dot(r, aSunDir), 0.0), 60.0) * 0.8;
           vec3 foam = vec3(0.82, 0.88, 0.90) * lit * 1.12;
-          vec3 col = mix(mix(beck, foam, broken * 0.75), mix(foam * vec3(0.52, 0.58, 0.62), foam * 1.08, smoothstep(0.15, 0.85, fallA) * (0.55 + 0.65 * th)), steep);
-          float alpha = mix(smoothstep(1.0, 0.72, e + (rf - 0.5) * 0.35) * 0.86, fallA * 0.94, steep);
+          vec3 col = mix(mix(beck, foam, broken * 0.75), mix(foam * vec3(0.52, 0.58, 0.62), foam * 1.08, smoothstep(0.15, 0.85, fallA) * (0.55 + 0.65 * th)) * mix(0.10, 1.0, smoothstep(0.0, 0.22, fallA)), steep);
+          float alpha = mix(smoothstep(1.0, 0.72, e + (rf - 0.5) * 0.35) * 0.86, max(fallA * 0.96, wet * (1.0 - fallA)), steep);
           alpha = mix(alpha, mix(smoothstep(1.0, 0.5, e) * 0.35, smoothstep(0.70, 0.12, e) * 0.80, steep), smoothstep(90.0, 260.0, d));
           vec4 hz = skHaze(cameraPosition, vW);
           gl_FragColor = vec4(mix(col, hz.rgb, hz.w), clamp(alpha, 0.0, 1.0));
