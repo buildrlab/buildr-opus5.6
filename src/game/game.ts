@@ -2825,7 +2825,7 @@ export class Game {
     if (ui.hintNow === 'snap' && ((s.left -= dt) <= 0 || this.busy || ui.promptNow)) ui.hint(null);
     if ((s.wait -= dt) > 0) return;
     s.wait = 0.5;
-    if (!this.started || this.busy || this.sport?.active || state.lit < 1 || ui.hintNow || ui.promptNow || ui.speaking || state.player.mode !== 'walk') return;
+    if (!this.started || this.busy || this.sport?.active || state.lit < 1 || ui.hintNow || this.feet.went < 2.2 || ui.promptNow || ui.speaking || state.player.mode !== 'walk') return;
     const seen = this.album.focus(this.ctx.camera);
     if (!seen || seen.far || seen.kind === 'dog' || this.album.shots[seen.kind] || s.told.has(seen.kind)) return;
     s.told.add(seen.kind);
@@ -2860,7 +2860,7 @@ export class Game {
     if (push > 0.3 && input.run) f.ran += dt;
     if (f.went <= 2.2) {
       f.stood += dt;
-      if (f.stood > 1 && !ui.hintNow && !ui.promptNow) ui.hint('walk');
+      if (f.stood > 1 && (!ui.hintNow || ui.hintNow === 'snap') && !ui.promptNow) ui.hint('walk');
       return;
     }
     if (ui.hintNow === 'walk') ui.hint(null);

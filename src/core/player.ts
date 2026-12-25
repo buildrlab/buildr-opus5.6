@@ -100,6 +100,44 @@ export class Player {
     });
   }
 
+  /** How far the ground falls away within a stride and a half of here, going the way (dx, dz) points. */
+  private fallsAway(x: number, z: number, y: number, dx: number, dz: number): boolean {
+    return this.groundAt(x + dx * 2.2, z + dz * 2.2, y) < y - 4.5;
+  }
+
+  /** Nobody walks off Slieve League. She goes along the edge or stops at it; a jump is another matter. */
+  private brink(oldX: number, oldZ: number): void {
+    const { position: pos, velocity: vel } = this.state.player;
+    const mx = pos.x - oldX;
+    const mz = pos.z - oldZ;
+    const gone = Math.hypot(mx, mz);
+    if (gone < 1e-4 || !this.fallsAway(oldX, oldZ, pos.y, mx / gone, mz / gone)) return;
+    // Which way is down, from the lip.
+    const h = (x: number, z: number) => this.world.heightAt(x, z);
+    const lx = oldX + (mx / gone) * 1.6;
+    const lz = oldZ + (mz / gone) * 1.6;
+    let nx = h(lx - 1, lz) - h(lx + 1, lz);
+    let nz = h(lx, lz - 1) - h(lx, lz + 1);
+    const flat = Math.hypot(nx, nz) || 1;
+    nx /= flat;
+    nz /= flat;
+    const out = Math.max(0, mx * nx + mz * nz);
+    const sx = mx - out * nx;
+    const sz = mz - out * nz;
+    const slid = Math.hypot(sx, sz);
+    const stop = slid < gone * 0.3 || this.fallsAway(oldX, oldZ, pos.y, sx / slid, sz / slid);
+    pos.x = stop ? oldX : oldX + sx;
+    pos.z = stop ? oldZ : oldZ + sz;
+    if (stop) {
+      vel.x *= 0.5;
+      vel.z *= 0.5;
+    } else {
+      const v = Math.max(0, vel.x * nx + vel.z * nz);
+      vel.x -= v * nx;
+      vel.z -= v * nz;
+    }
+  }
+
   groundAt(x: number, z: number, y: number): number {
     return Math.max(this.world.heightAt(x, z), this.colliders.topAt(x, z, y + STEP));
   }
@@ -363,6 +401,8 @@ export class Player {
     pos.x += vel.x * dt;
     pos.z += vel.z * dt;
     this.colliders.resolve(pos, RADIUS, HEIGHT, STEP);
+
+    if (p.grounded && !jumpHeld && this.world.where === 'mainland') this.brink(oldX, oldZ);
 
     let next = this.groundAt(pos.x, pos.z, pos.y);
     // A wall of rock turns them along its foot. Only when that is blocked too do they stop.
