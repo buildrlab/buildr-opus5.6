@@ -161,7 +161,7 @@ The trailer is filmed inside the game too, and scored by its own instruments. Yo
 ```bash
 npm run build
 node scripts/trailer/film.mjs film
-node scripts/trailer/cut.mjs film scripts/trailer/score.m4a docs/trailer.mp4
+node scripts/trailer/cut.mjs film scripts/trailer/score-life.m4a docs/trailer.mp4
 ```
 
 ## How it is put together

@@ -44,3 +44,5 @@
   .r-tip { font-size: 15px; padding: 3px 11px; }
 }
 .race.over :is(.r-tip, .r-shout) { visibility: hidden; }
+/* Phone upright: the clock has the top corner, so what is said goes under the shout. */
+@media (max-width: 600px) and (orientation: portrait) { #ui:has(.race.on) .low { top: 31vh !important; } }

@@ -50,3 +50,5 @@
 /* The ring takes any tap: the walking buttons would only sit on top of the result. */
 #ui:has(.rowing.on) .touch > button { visibility: hidden; }
 .rowing.over :is(.w-tip, .w-shout) { visibility: hidden; }
+/* Phone upright: the clock has the top corner, so what is said goes under the shout. */
+@media (max-width: 600px) and (orientation: portrait) { #ui:has(.rowing.on) .low { top: 31vh !important; } }

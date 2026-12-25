@@ -239,3 +239,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 233 | The wet tar on Sorcha's boat ended in a blocky staircase. | It ends in brush strokes. |
 | 234 | At dusk her lantern lit the grass around her, and her own back stayed black. | The ground gives its light back, up under her coat and onto anyone who stands by her. |
 | 235 | The keepers' cottage roofs were one flat dark colour with lines across, and Christmas snow lay on every roof in big round blotches. | Slates, hung in courses, each its own shade, with a thin shine when wet, lichen and moss, and clay tiles along the ridge. Snow goes slate by slate, and in combed streaks off thatch. |
+| 236 | With a phone held upright, what's said at the start of the pony race and the currach race was printed over the clock. | It goes under the countdown, clear of everything. |
