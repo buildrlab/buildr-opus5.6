@@ -325,3 +325,5 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 319 | The islanders worked alone all week, and never seemed to know each other. | Colm hands Sorcha a letter by the boat, Packie or Nóra takes tea at Delia's table, and Tadhg torments Packie at his wall. They stop and turn when she walks up. |
 | 320 | On the Low setting, bag straps had torn edges. | Clean, front and back. |
 | 321 | At Christmas, Slieve League and Glengesh opened from the title were under snow. | The snow is the island's own. The mainland keeps its colour all year. |
+| 322 | Nobody told a newcomer how to walk, and a phone shows no stick until your thumb is down. | The first walk says how, a drawn thumb shows where, and it stays until you do it. On a long road it then says how to run. |
+| 323 | Pushing straight ahead in the first seconds walked her off Slieve League, 78 metres into the sea. | On the mainland she stops at the brink or goes along it. Only a jump takes her over. |
