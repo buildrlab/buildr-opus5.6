@@ -17,9 +17,15 @@ export const pick = (i: number, k: number) => {
   const s = Math.sin(i * 91.7 + k * 47.3) * 24634.63;
   return s - Math.floor(s);
 };
-const COATS = [0x31465c, 0x5a4634, 0x3c4a35, 0x6b2f2c, 0x2b2d33, 0x7b6a4a, 0x4b3f5e, 0x8a8577, 0x24505a, 0x94552a];
+const COATS = [0x31465c, 0x5a4634, 0x3c4a35, 0x6b2f2c, 0x2b2d33, 0x7b6a4a, 0x4b3f5e, 0x8a8577, 0x24505a, 0x94552a, 0xc9bfa6, 0x9c2f2a, 0x2f6f63, 0x4a4d52, 0xb98a2e, 0x5c2740];
 const HAIRS = [0x2a1a12, 0x4c2c18, 0x8a4a1f, 0xb9b1a6, 0x15110f, 0xc79a55, 0x6f6a64];
 const SKINS = [0xeebf9f, 0xe0a583, 0xd2946f, 0x9a6244, 0xf3cbb0, 0x6d432e];
+
+/** Who somebody is to the one beside them. */
+const [ALONE, KID, RIDER, BEARER] = [0, 0.5, 1, 2];
+/** Moments of where the ball was that are kept, and seconds between them: nobody's head follows at quite the same time. */
+const MOMENTS = 7;
+const MOMENT = 0.09;
 
 const v3 = (v: readonly number[]) => `vec3(${v.map((x) => x.toFixed(4)).join(', ')})`;
 /** How somebody holds themselves, and what it does to a corner of them. */
@@ -31,8 +37,8 @@ const POSED = `mat2 turned(float a) { float s = sin(a), c = cos(a); return mat2(
             const vec3 SHOULDER = vec3(0.185, 1.39, 0.0), ELBOW = vec3(0.24, 1.12, -0.005);
           #endif
           attribute float aWho;
-          // About the elbow, the shoulder, the waist and the neck, in radians.
-          float elbow, lift, arm, twist, look, stoop, hip;
+          // About the elbow, the shoulder, the waist and the neck, in radians. \`fold\` brings a forearm in across the body.
+          float elbow, fold, lift, arm, twist, look, nod, stoop, hip, astride;
           // \`side\` is how much of it is arm, + for the left. A sleeve grows out of the shoulder, so there it is some of each.
           vec3 posed(vec3 v, vec3 at, float side, float point) {
             float limb = abs(side), hand = side < 0.0 ? -1.0 : 1.0;
@@ -44,103 +50,174 @@ const POSED = `mat2 turned(float a) { float s = sin(a), c = cos(a); return mat2(
               #endif
               vec3 u = v, o = ELBOW * vec3(hand, 1.0, 1.0) * point;
               u.zy = o.zy + turned(-elbow * fore) * (u.zy - o.zy);
+              u.xz = o.xz + turned(-fold * fore * hand) * (u.xz - o.xz);
               o = SHOULDER * vec3(hand, 1.0, 1.0) * point;
               u.zy = o.zy + turned(-lift) * (u.zy - o.zy);
               u.xy = o.xy + turned(-arm) * (u.xy - o.xy);
               v = mix(v, u, limb);
+            }
+            if (astride > 0.0) {
+              // Up on somebody's shoulders: thighs forward, shins hanging.
+              float leg = 1.0 - limb;
+              vec2 knee = vec2(0.012, 0.5) * point, seat = vec2(0.0, 0.93) * point;
+              v.zy = knee + turned(1.25 * leg * (1.0 - smoothstep(0.44, 0.56, at.y))) * (v.zy - knee);
+              v.zy = seat + turned(-1.4 * leg * (1.0 - smoothstep(0.82, 0.92, at.y))) * (v.zy - seat);
             }
             // The weight on one hip, the other knee a little bent, and the shoulders the other way to balance.
             float high = max(limb, smoothstep(0.98, 1.4, at.y));
             v.x += point * hip * (smoothstep(0.0, 0.95, at.y) - 1.25 * high);
             v.z += point * 0.06 * smoothstep(0.02, 0.05, -at.x * sign(hip)) * smoothstep(0.08, 0.5, at.y) * (1.0 - smoothstep(0.55, 0.9, at.y)) * (1.0 - limb);
             v.zy = vec2(0.0, 0.95) * point + turned(-stoop * high) * (v.zy - vec2(0.0, 0.95) * point);
-            float a = twist * max(limb, smoothstep(0.88, 1.36, at.y)) + look * (1.0 - limb) * smoothstep(1.47, 1.56, at.y);
+            float skull = (1.0 - limb) * smoothstep(1.47, 1.56, at.y);
+            v.zy = vec2(0.0, 1.5) * point + turned(nod * skull) * (v.zy - vec2(0.0, 1.5) * point);
+            float a = twist * max(limb, smoothstep(0.88, 1.36, at.y)) + look * skull;
             v.xz = turned(-a) * v.xz;
             return v;
           }`;
 
 const BODY = `
-          attribute vec2 aPart; attribute vec3 aCoat, aHairC, aSkinC; attribute vec2 aOwn;
-          uniform float uTime, uUp, uWoe; uniform vec3 uBy;
+          attribute vec2 aPart; attribute vec3 aCoat, aHairC, aSkinC; attribute vec4 aOwn;
+          uniform float uTime, uUp, uWoe, uSince, uTick, uKeen; uniform vec3 uBy, uFrom, uBall[7];
           varying vec3 vP, vCoat, vHair, vSkin; varying vec4 vWho; varying float vGlad;
           ${POSED}`;
 /** What each of them is doing with themselves. */
 const STAND = `
-          // Nobody is quite as quick on their feet as the next one.
+          // Nobody is quite as quick on their feet as the next one, and word of it runs along the bank.
           float near = 1.0 - smoothstep(7.0, 24.0, distance(instanceMatrix[3].xz, uBy.xz));
-          float up = smoothstep(aOwn.x * 0.55, aOwn.x * 0.55 + 0.4, max(uUp, near));
+          float late = 0.04 + 0.42 * fract(aOwn.x * 23.7) + 0.022 * distance(instanceMatrix[3].xz, uFrom.xz);
+          float told = smoothstep(late, late + 0.28, uSince);
+          float up = max(smoothstep(aOwn.x * 0.55, aOwn.x * 0.55 + 0.4, uUp) * told, smoothstep(aOwn.x * 0.55, aOwn.x * 0.55 + 0.4, near));
           float t = uTime * (5.4 + 1.8 * aOwn.y) + aOwn.x * 40.0;
-          // Right up or not at all: nobody stands with them straight out.
-          float hands = smoothstep(0.38, 0.72, up);
-          // Some throw up both, some the one, and some clap.
-          float way = fract(aOwn.x * 9.17), claps = step(0.58, way) * hands;
-          float raise = hands * (way < 0.24 ? 1.0 : way < 0.58 ? step(0.0, aPart.y * (aOwn.y - 0.5)) * 1.08 : 0.0);
-          // One in nine has a flag to mind, in the one hand.
+          float side = aPart.y < 0.0 ? -1.0 : 1.0;
+          bool kid = aOwn.w > 0.25 && aOwn.w < 1.5, bearer = aOwn.w > 1.5;
+          astride = aOwn.w > 0.75 && aOwn.w < 1.5 ? 1.0 : 0.0;
+          // One in nine has a flag to mind, in the one hand, and somebody with a child up has none to spare.
           float bears = float((int(abs(aWho) + 0.5) - 1) % 9 == 4);
           float holds = bears * step(0.0, aPart.y);
-          raise *= 1.0 - bears; claps *= 1.0 - bears;
-          float grief = uWoe * (1.0 - up) * step(0.45, aOwn.y) * (1.0 - bears);
-          // At rest: some with their hands hanging, some with an elbow out, some with their arms half folded.
-          float ease = fract(aOwn.y * 5.71) * (1.0 - hands) * (1.0 - grief);
+          float idle = bearer ? 0.0 : 1.0 - bears;
+          // Right up or not at all: nobody stands with them straight out.
+          float hands = smoothstep(0.38, 0.72, up) * idle;
+          // Some throw up both, some the one, some shake a fist, and some clap.
+          float way = fract(aOwn.x * 9.17), first = step(0.0, side * (aOwn.y - 0.5));
+          float claps = step(0.62, way) * hands * (1.0 - astride);
+          float raise = hands * (way < 0.26 || astride > 0.5 ? 1.0 : way < 0.44 ? first * 1.08 : 0.0);
+          float fist = hands * step(0.44, way) * step(way, 0.62) * first * (1.0 - astride);
+          // For a miss: hands on the head, hands out to ask how, a hand over the eyes, or only the head going down.
+          float sad = uWoe * (1.0 - up) * told, rue = fract(aOwn.y * 3.91);
+          float grief = sad * step(rue, 0.34) * idle, ask = sad * step(0.34, rue) * step(rue, 0.58) * idle, hide = sad * step(0.58, rue) * step(rue, 0.72) * first * idle;
           float beat = sin(uTime * (15.0 + 5.0 * aOwn.y) + aOwn.x * 40.0);
-          arm = (aPart.y < 0.0 ? -1.0 : 1.0) * (0.1 + 0.05 * sin(t * 0.17) + raise * (2.45 + 0.28 * sin(t * 1.3)) + grief * 2.2) * (1.0 - holds);
-          elbow = 0.12 + 1.25 * claps + raise * (0.3 + 0.25 * sin(t * 1.3 + 1.0)) + 1.1 * holds + grief * 0.7 + step(0.62, ease) * 1.45 * step(0.0, 1.0 - raise);
-          lift = claps * (0.55 + 0.1 * aOwn.y) + 0.6 * holds + step(0.62, ease) * 0.12;
-          // They turn to watch her go by.
-          vec3 to = transpose(mat3(instanceMatrix)) * (uBy - instanceMatrix[3].xyz);
+          // At rest: hanging, in the pockets, folded, a hand on the hip, or a hand going while they talk.
+          float pose = fract(aOwn.y * 5.71 + aOwn.x * 3.3);
+          float chat = step(0.01, abs(aOwn.z)) * (1.0 - 0.75 * uKeen);
+          // Those in a pair take it in turns to do the talking.
+          float says = chat * smoothstep(-0.1, 0.3, sin(uTime * 0.7 + abs(aOwn.z) * 40.0) * sign(aOwn.z));
+          arm = 0.1 + 0.05 * sin(t * 0.17); elbow = 0.12 + 0.1 * aOwn.x; fold = 0.0; lift = 0.0;
+          vec4 rest = vec4(arm, elbow, fold, lift);
+          if (kid) { if (pose > 0.6) rest = vec4(0.12, 1.75, 0.95, 0.35); }
+          else if (pose < 0.3) rest = vec4(0.27, 0.72, 0.78, -0.3);
+          else if (pose < 0.56) rest = vec4(0.05, 1.5 + 0.12 * side, 1.12, 0.36);
+          else if (pose < 0.68) rest = first > 0.5 ? vec4(0.6, 1.13, 1.45, 0.0) : vec4(0.12, 0.2, 0.0, 0.0);
+          else if (pose < 0.78) rest = first > 0.5 ? vec4(0.27, 0.72, 0.78, -0.3) : rest;
+          else if (pose < 0.86) rest = vec4(0.08, 0.62, 0.72, 0.3);
+          rest = mix(rest, vec4(0.16, 1.35 + 0.3 * sin(t * 0.9) + 0.15 * sin(t * 2.1), 0.35 + 0.3 * sin(t * 0.63), 0.3 + 0.12 * sin(t * 0.8)), says * step(0.0, side * sign(aOwn.z)) * (kid ? 0.0 : 1.0));
+          // Now and then somebody has advice to give, through their hands.
+          float cup = smoothstep(0.955, 0.985, sin(uTime * 0.31 + aOwn.x * 71.0)) * (1.0 - chat) * (kid ? 0.0 : 1.0);
+          rest = mix(rest, vec4(0.2, 2.05, 0.62, 1.05), cup);
+          if (astride > 0.5) rest = vec4(0.1, 1.25, 0.5, 0.45);
+          if (bearer) rest = vec4(0.16, 2.0 + 0.05 * sin(t * 0.3), 0.42, 0.52);
+          rest = mix(rest, vec4(2.45 + 0.28 * sin(t * 1.3), 0.42 + 0.25 * sin(t * 1.3 + 1.0), 0.0, 0.0), raise);
+          rest = mix(rest, vec4(0.3, 1.95 + 0.3 * beat, 0.1, 1.0 + 0.45 * sin(t * 1.9)), fist);
+          rest = mix(rest, vec4(0.1, 1.4, 0.0, 0.55 + 0.1 * aOwn.y), claps);
+          rest = mix(rest, vec4(2.3, 0.82, 0.0, 0.0), grief);
+          rest = mix(rest, vec4(0.42, 1.35, -0.75, 0.2), ask);
+          rest = mix(rest, vec4(0.2, 2.35, 0.75, 1.15), hide);
+          rest = mix(rest, vec4(0.0, 1.22, 0.0, 0.6), holds);
+          arm = side * rest.x; elbow = rest.y; fold = rest.z; lift = rest.w;
+          // Their heads go round after the ball, some sooner than others.
+          float age = 1.0 + 3.9 * fract(aOwn.y * 17.3) - uTick + 1.0;
+          int back = int(age);
+          vec3 ball = mix(uBall[back], uBall[back + 1], fract(age));
+          vec3 to = transpose(mat3(instanceMatrix)) * (ball - instanceMatrix[3].xyz);
+          to /= dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz);
           float away = length(to.xz);
-          float eyes = clamp(atan(to.x, to.z), -1.5, 1.5) * (1.0 - smoothstep(30.0, 55.0, away)) * step(-0.35 * away, to.z);
-          float idle = 0.45 * sin(uTime * 0.23 + aOwn.x * 50.0) * sin(uTime * 0.11 + aOwn.y * 30.0);
-          twist = (eyes * 0.38 + 0.3 * (fract(aOwn.x * 3.31) - 0.5) + 0.05 * sin(t * 0.21)) * (1.0 - bears);
-          look = eyes * 0.55 + idle * (1.0 - min(1.0, abs(eyes) * 2.0));
-          stoop = 0.03 + 0.1 * fract(aOwn.x * 11.3) * (1.0 - up) + 0.2 * grief + 0.07 * claps;
-          hip = (fract(aOwn.y * 7.7) > 0.5 ? 1.0 : -1.0) * (0.025 + 0.04 * fract(aOwn.x * 17.1)) * (1.0 - 0.6 * up);
+          float mind = uKeen * step(-0.35 * away, to.z) * (1.0 - smoothstep(70.0, 110.0, away));
+          float eyes = clamp(atan(to.x, to.z), -1.5, 1.5) * mind;
+          float drift = 0.5 * sin(uTime * 0.23 + aOwn.x * 50.0) * sin(uTime * 0.11 + aOwn.y * 30.0);
+          float pal = clamp(aOwn.z, -1.5, 1.5) * chat * (1.0 - up) * (1.0 - sad);
+          twist = (mix(eyes * 0.38, pal * 0.5, chat) + 0.3 * (fract(aOwn.x * 3.31) - 0.5) + 0.05 * sin(t * 0.21)) * (1.0 - bears);
+          look = mix(eyes * 0.55 + drift * (1.0 - mind), pal * 0.5 + 0.1 * sin(t * 0.33), chat) * (1.0 - 0.6 * grief);
+          nod = clamp(atan(to.y - 1.5, away), -0.25, 0.75) * mind * 0.8 * (1.0 - chat) - sad * (rue > 0.72 ? 0.5 : 0.22) + says * 0.06 * sin(t * 1.4) + 0.1 * up;
+          // Grey heads stoop a little.
+          float grey = step(0.12, aHairC.b) * (kid ? 0.0 : 1.0);
+          stoop = 0.03 + 0.1 * fract(aOwn.x * 11.3) * (1.0 - up) + 0.09 * grey + 0.16 * sad + 0.07 * claps + 0.12 * cup;
+          // The weight goes over from one leg to the other, each in their own time.
+          float lean = sin(uTime * (0.16 + 0.1 * aOwn.x) + aOwn.y * 60.0);
+          hip = clamp(lean * 6.0, -1.0, 1.0) * (0.035 + 0.045 * fract(aOwn.x * 17.1)) * (1.0 - 0.6 * up);
+          if (abs(hip) < 1e-4) hip = 1e-4;
           if (bears > 0.5) { hip *= 0.2; stoop = 0.0; }
+          if (bearer || astride > 0.5) { hip *= 0.15; stoop = 0.02; twist *= 0.4; }
           objectNormal = posed(objectNormal, position, aPart.y, 0.0);`;
 const BEGIN = `vec3 transformed = position;
           // Everybody is cut from the one cloth, so a few things are let out, taken in or left off.
           vec3 head = vec3(0.0, 1.62, -0.02);
-          float hat = step(0.72, aOwn.y), let = step(0.5, fract(aOwn.x * 7.31)), old = fract(aOwn.y * 13.7);
+          float hat = step(0.54, aOwn.y), let = step(0.5, fract(aOwn.x * 7.31)), old = fract(aOwn.y * 13.7);
+          // A tweed cap instead of a woolly one: flat, forward, with a peak, and no bobble.
+          if (aPart.x > 5.5 && aPart.x < 6.5) {
+            if (old > 0.5 && !kid) {
+              float peak = smoothstep(0.05, 0.12, position.z) * (1.0 - smoothstep(1.675, 1.71, position.y));
+              transformed.y = position.y > 1.82 ? 1.72 : 1.69 + (position.y - 1.69) * 0.52 + 0.012 * smoothstep(-0.05, 0.1, position.z);
+              transformed.xz *= 1.0 + 0.1 * smoothstep(1.67, 1.71, position.y) * (1.0 - smoothstep(1.74, 1.8, position.y));
+              transformed.z += 0.052 * peak + 0.012;
+              transformed.y -= 0.014 * peak;
+            } else if (position.y > 1.815 && old < 0.16) transformed = vec3(0.0, 1.79, 0.0);
+          }
           #ifdef CLOSE
             int bit = int(aPart.x + 0.5);
             if ((bit == 5 && let < 0.5) || (bit == 8 && let > 0.5) || (bit == 9 && (let > 0.5 || old < 0.62)) || (bit == 6 && hat < 0.5) || (bit == 4 && fract(aOwn.x * 5.13) < 0.55)) transformed = vec3(0.0, 1.6, 0.0);
-            transformed += aGlad * (0.25 + 0.75 * up);
+            transformed += aGlad * (0.25 + 0.75 * max(max(up, cup), says * (0.3 + 0.3 * sin(t * 3.1))));
             vTint = aTint;
           #else
-          if (aPart.x > 4.5 && aPart.x < 5.5 && let < 0.5) transformed.xyz = head + vec3(0.0, transformed.y - position.y, 0.0);
-          if (aPart.x > 5.5 && aPart.x < 6.5 && hat < 0.5) transformed.xyz = head + vec3(0.0, transformed.y - position.y, 0.0);
+          if (aPart.x > 4.5 && aPart.x < 5.5 && let < 0.5) transformed = head;
+          if (aPart.x > 5.5 && aPart.x < 6.5 && hat < 0.5) transformed = head;
           // Not everybody has a scarf, whatever about a jersey.
           if (aPart.x > 3.5 && aPart.x < 4.5 && fract(aOwn.x * 5.13) < 0.55) transformed = vec3(0.0, transformed.y - position.y + 1.4, 0.0);
           #endif
+          // Trousers stay inside the coat.
+          if (aPart.x > 2.5 && aPart.x < 3.5) transformed.xz *= 1.0 - vec2(0.05, 0.2) * smoothstep(0.68, 0.8, position.y);
           // Long coats and short jackets.
           if (aPart.x < 0.5 && abs(aPart.y) < 0.5) {
             float hem = 1.0 - smoothstep(0.8, 1.08, position.y);
             #ifdef CLOSE
               hem *= aTint.w;
             #endif
-            float drop = aOwn.x < 0.42 ? -0.05 : let > 0.5 && old > 0.35 ? 0.34 : old > 0.8 ? 0.2 : -0.04 + 0.05 * old;
+            float drop = astride > 0.5 || aOwn.x < 0.3 ? -0.05 : let > 0.5 && old > 0.35 ? 0.34 : old > 0.8 ? 0.2 : -0.04 + 0.05 * old;
             transformed.y -= hem * drop;
-            transformed.xz *= 1.0 + hem * max(0.0, drop) * 0.35;
+            transformed.xz *= 1.0 + hem * max(0.0, drop) * 0.6;
+            // Room for the knee that is bent.
+            transformed.z += hem * max(0.0, drop) * 0.2 * smoothstep(-0.05, 0.08, position.z);
             // Some eat well.
-            transformed.z += 0.05 * step(0.7, fract(aOwn.x * 3.77)) * smoothstep(0.82, 1.04, position.y) * (1.0 - smoothstep(1.04, 1.3, position.y)) * max(0.0, normal.z);
+            transformed.z += (kid ? 0.0 : 0.075) * smoothstep(0.5, 1.0, fract(aOwn.x * 3.77)) * smoothstep(0.82, 1.04, position.y) * (1.0 - smoothstep(1.04, 1.3, position.y)) * max(0.0, normal.z);
           }
-          // Hands that meet when they clap, or on top of the head for a miss, or across the chest.
+          // A child's head is nearly the size of anybody's.
+          if (kid && aPart.y == 0.0) transformed = mix(transformed, vec3(0.0, 1.47, 0.0) + (transformed - vec3(0.0, 1.47, 0.0)) * 1.24, smoothstep(1.44, 1.52, position.y));
+          // Hands that meet when they clap, or on top of the head for a miss.
           if (aPart.y != 0.0) {
             float hand = 1.0 - smoothstep(0.78, 1.2, position.y);
-            transformed.x -= aPart.y * hand * (claps * (0.15 + 0.07 * beat) + step(0.62, ease) * 0.2 * (1.0 - claps));
+            transformed.x -= aPart.y * hand * (claps * (0.15 + 0.07 * beat));
           }
           transformed = posed(transformed, position, aPart.y, 1.0);
           if (aPart.y != 0.0) transformed.x = mix(transformed.x, transformed.x * 0.55, abs(aPart.y) * grief * smoothstep(1.4, 1.7, transformed.y));
           // Up on their toes for it, or clean off the ground.
           if (bears < 0.5) {
-            transformed.y += up * abs(sin(t)) * (0.04 + 0.22 * aOwn.y * step(way, 0.58));
-            transformed.x += 0.02 * sin(t * 0.21) * transformed.y;
+            float hop = up * abs(sin(t)) * (0.04 + (bearer || astride > 0.5 ? 0.0 : (kid ? 0.3 : 0.22) * aOwn.y * step(way, 0.62)));
+            transformed.y += hop * (astride > 0.5 ? 1.45 : 1.0);
+            if (!bearer && astride < 0.5) transformed.x += 0.015 * sin(t * 0.21) * transformed.y;
           }
           #ifndef CLOSE
             // Drawn with a face instead.
             if (aWho < 0.0) transformed = vec3(0.0, -50.0, 0.0);
           #endif
-          vP = position; vCoat = aCoat; vHair = aHairC; vSkin = aSkinC; vWho = vec4(aPart, aOwn); vGlad = up;`;
+          vP = position; vCoat = aCoat; vHair = aHairC; vSkin = aSkinC; vWho = vec4(aPart, aOwn.xy); vGlad = up;`;
 
 /** Metres from the eye at which somebody is drawn with a face and fingers, and how many of them at once. */
 const CLOSE = 15;
@@ -163,7 +240,24 @@ export class Throng {
   private wait = 0;
   private eye = new THREE.Vector3();
   private home = { main: { value: new THREE.Color() }, trim: { value: new THREE.Color() } };
-  private u = { uTime: { value: 0 }, uUp: { value: 0 }, uWoe: { value: 0 }, uBy: { value: new THREE.Vector3(1e6, 0, 0) } };
+  private u = {
+    uTime: { value: 0 },
+    uUp: { value: 0 },
+    uWoe: { value: 0 },
+    /** Seconds since the last thing to shout about, and where word of it starts from. */
+    uSince: { value: 99 },
+    uFrom: { value: new THREE.Vector3() },
+    uBy: { value: new THREE.Vector3(1e6, 0, 0) },
+    /** Where the ball is and was, how far on it is to the next moment, and how much they care, 0 to 1. */
+    uBall: { value: Array.from({ length: MOMENTS }, () => new THREE.Vector3()) },
+    uTick: { value: 0 },
+    uKeen: { value: 0 },
+  };
+  private moved = false;
+  private own: THREE.InstancedBufferAttribute;
+  /** Pairs that go together: a child and whose shoulders it is on, or two who are talking, each with the way to the other. */
+  private rides: [child: number, on: number][] = [];
+  private chats: [a: number, b: number, toB: number, toA: number][] = [];
 
   private keep = <T extends { dispose(): void }>(t: T): T => (this.trash.push(t), t);
 
@@ -178,7 +272,7 @@ export class Throng {
       return a;
     };
     const [coat, hair, skin] = [dye('aCoat'), dye('aHairC'), dye('aSkinC')];
-    const own = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2);
+    const own = (this.own = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4));
     g.setAttribute('aOwn', own);
     // Counted from one, and below nothing while somebody is drawn close up instead.
     const who = (this.who = new THREE.InstancedBufferAttribute(new Float32Array(n).map((_, i) => i + 1), 1));
@@ -191,29 +285,49 @@ export class Throng {
     const q = new THREE.Quaternion();
     const s = new THREE.Vector3();
     const up = new THREE.Vector3(0, 1, 0);
+    const child = (i: number) => pick(i, 9) < 0.16;
+    const size = (i: number) => (child(i) ? 0.64 + 0.14 * pick(i, 8) : 0.91 + 0.19 * pick(i, 8));
+    this.meet(seats, child);
+    const on = new Map(this.rides);
     for (let i = 0; i < n; i++) {
-      const { at, yaw } = seats[i];
-      const child = pick(i, 9) < 0.16;
-      const size = child ? 0.66 + 0.12 * pick(i, 8) : 0.93 + 0.16 * pick(i, 8);
-      crowd.setMatrixAt(i, m.compose(at, q.setFromAxisAngle(up, yaw), s.set(size * (0.94 + 0.2 * pick(i, 7)), size, size)));
+      let { at, yaw } = seats[i];
+      const under = on.get(i);
+      if (under !== undefined) {
+        // Behind the head, with a leg down either side of it.
+        const seat = seats[under];
+        yaw = seat.yaw;
+        at = seat.at.clone();
+        at.y += 1.47 * size(under) - 0.86 * size(i);
+        at.x -= 0.075 * Math.sin(yaw);
+        at.z -= 0.075 * Math.cos(yaw);
+      }
+      const k = size(i);
+      crowd.setMatrixAt(i, m.compose(at, q.setFromAxisAngle(up, yaw), s.set(k * (0.92 + 0.24 * pick(i, 7) ** 1.5), k, k)));
       const shade = 0.75 + 0.5 * pick(i, 6);
       c.set(COATS[Math.floor(pick(i, 5) * COATS.length)]).multiplyScalar(shade).toArray(coat.array, i * 3);
-      c.set(HAIRS[Math.floor(pick(i, 10) * HAIRS.length)]).toArray(hair.array, i * 3);
+      // No child is grey.
+      const grown = child(i) ? [0, 1, 2, 5] : null;
+      c.set(HAIRS[grown ? grown[Math.floor(pick(i, 10) * 4)] : Math.floor(pick(i, 10) * HAIRS.length)]).toArray(hair.array, i * 3);
       c.set(SKINS[Math.floor(pick(i, 11) ** 1.6 * SKINS.length)]).toArray(skin.array, i * 3);
-      own.setXY(i, pick(i, 12), pick(i, 13));
+      // The two of them move as one.
+      const who = under ?? i;
+      own.setXYZW(i, pick(who, 12), pick(who, 13), 0, child(i) ? KID : ALONE);
     }
+    this.u.uFrom.value.copy(seats[0]?.at ?? up);
     crowd.frustumCulled = false;
 
     // The dark patch under each of them, without which they would be floating.
     const patch = this.keep(new THREE.CircleGeometry(0.46, 14).rotateX(-Math.PI / 2).translate(0, 0.035, 0.02));
     const under = this.keep(new THREE.MeshBasicMaterial({ color: 0x0c1210, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
     under.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vOut;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOut = position.xz / 0.46;');
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aOwn; varying vec2 vOut;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOut = position.xz / 0.46; if (aOwn.w > 0.75 && aOwn.w < 1.5) transformed *= 0.0;');
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec2 vOut;')
         .replace('#include <color_fragment>', 'float far = min(1.0, dot(vOut, vOut)); diffuseColor.a = 0.62 * (1.0 - far) * (1.0 - far);');
     };
-    under.customProgramCacheKey = () => 'gaa-gate-under';
+    under.customProgramCacheKey = () => 'gaa-gate-under-2';
+    // Nobody up on shoulders has the ground under them.
+    patch.setAttribute('aOwn', own);
     const shade = (this.shade = new THREE.InstancedMesh(patch, under, n));
     shade.instanceMatrix = crowd.instanceMatrix;
     shade.frustumCulled = false;
@@ -286,7 +400,7 @@ export class Throng {
     const g = this.keep(new THREE.BufferGeometry());
     g.setIndex(from.index);
     for (const [k, a] of Object.entries(from.attributes)) g.setAttribute(k, a);
-    for (const [k, size] of [['aCoat', 3], ['aHairC', 3], ['aSkinC', 3], ['aOwn', 2], ['aWho', 1]] as const)
+    for (const [k, size] of [['aCoat', 3], ['aHairC', 3], ['aSkinC', 3], ['aOwn', 4], ['aWho', 1]] as const)
       g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(many * size), size).setUsage(THREE.DynamicDrawUsage));
     const mat = this.keep(new THREE.MeshStandardMaterial({ roughness: 0.82, side: THREE.DoubleSide }));
     this.dress(mat, true);
@@ -304,7 +418,7 @@ export class Throng {
           .replace('#include <common>', `#include <common>${BODY}`)
           .replace('#include <begin_vertex>', `vec3 objectNormal = normal;${STAND}\n${BEGIN}`);
       };
-      depth.customProgramCacheKey = () => 'gaa-gate-close-shadow';
+      depth.customProgramCacheKey = () => 'gaa-gate-close-shadow-2';
       mesh.customDepthMaterial = depth;
     }
     return mesh;
@@ -377,10 +491,15 @@ export class Throng {
           vec3 c;
           float ax = abs(vP.x);
           if (part == 0) {
-            bool jersey = own.x < 0.42;
+            bool jersey = own.x < 0.3;
+            // One or two are there to mind the rest.
+            bool maor = fract(own.x * 37.3 + own.y * 11.0) > 0.982;
             c = vCoat;
-            if (jersey) {
-              c = uHome * 0.86;
+            if (maor) {
+              c = sleeve ? vCoat * 0.6 : vec3(0.95, 0.27, 0.02);
+              if (!sleeve && abs(vP.y - 1.12) < 0.028) c = vec3(0.72);
+            } else if (jersey) {
+              c = uHome * (0.7 + 0.24 * old);
               if (!sleeve && vP.y > 1.17 && vP.y < 1.27) c = uTrim;
               if (sleeve && vP.y < 0.925) c = uTrim;
               #ifdef CLOSE
@@ -397,6 +516,10 @@ export class Throng {
               if (vP.y > 1.42) c *= 0.7;
               if (sleeve && vP.y < 0.92) c *= 0.72;
               // Wool, wax or tweed.
+              float weave = fract(own.y * 29.1);
+              // Hoops on a jumper, or a yoke of another shade on an anorak.
+              if (weave < 0.16) c = mix(c, c * 0.45 + 0.12, step(0.5, fract(vP.y * 9.0)));
+              else if (weave < 0.36 && vP.y > 1.3) c = c * 0.45;
               if (old > 0.6) c *= 0.86 + 0.28 * step(0.5, fract((vP.x + vP.y) * 34.0)) * step(0.5, fract((vP.y - vP.x) * 34.0));
             }
             // Folds, where the cloth hangs and where it is pulled in.
@@ -448,7 +571,10 @@ export class Throng {
             c = vHair * (0.78 + 0.34 * sin(vP.x * 210.0 + vP.y * 26.0 + own.x * 9.0) * 0.5 + 0.12);
             if (part == 5) c *= 0.7 + 0.3 * smoothstep(1.25, 1.6, vP.y);
           } else if (part == 6) {
-            c = own.y > 0.86 ? vCoat * 0.55 : mix(uTrim, uHome, step(0.5, fract(vP.y * 19.0)));
+            float strong = fract(own.x * 41.0);
+            if (old > 0.5) c = mix(vec3(0.13, 0.115, 0.09), vCoat * 0.5 + 0.03, 0.35) * (0.8 + 0.4 * step(0.5, fract((vP.x + vP.z) * 40.0)) * step(0.5, fract((vP.x - vP.z) * 40.0)));
+            else c = strong > 0.8 ? vCoat * 0.6 : strong > 0.5 ? uHome : mix(uTrim, uHome, step(0.5, fract(vP.y * 19.0)));
+            if (old <= 0.5 && vP.y > 1.815) c = uTrim;
             c *= 0.9 + 0.1 * sin(atan(vP.x, vP.z) * 40.0);
           } else if (part == 3) {
             // Jeans, or whatever else was clean.
@@ -463,6 +589,11 @@ export class Throng {
           } else {
             c = mix(uHome, uTrim, step(0.5, fract(vP.y * 11.0)));
             fold = sin(vP.y * 90.0 + vP.x * 60.0) * 0.5;
+          }
+          // Wool and brushed cotton catch the light along their edges.
+          if (part == 0 || part == 3 || part == 4 || part == 6) {
+            float edge = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));
+            c = c * (0.94 + 0.5 * edge * edge * edge) + 0.02 * edge * edge * edge;
           }
           // Darker towards the ground, where they stand in each other's light.
           diffuseColor.rgb = c * (0.5 + 0.5 * smoothstep(0.1, 1.2, vP.y));`)
@@ -481,11 +612,52 @@ export class Throng {
             vec3 r1 = cross(py, normal), r2 = cross(normal, px);
             float det = dot(px, r1);
             vec3 bent = normalize(abs(det) * normal - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2) * -1.0);
-            normal = normalize(mix(normal, bent, 1.0 - smoothstep(9.0, 20.0, length(vViewPosition))));
+            normal = normalize(mix(normal, bent, 1.0 - smoothstep(12.0, 26.0, length(vViewPosition))));
           }`);
     };
-    mat.customProgramCacheKey = () => (close ? 'gaa-gate-close-1' : 'gaa-gate-7');
+    mat.customProgramCacheKey = () => (close ? 'gaa-gate-close-2' : 'gaa-gate-8');
     if (close) mat.defines = { ...mat.defines, CLOSE: '' };
+  }
+
+  /** Puts some of the children up on somebody's shoulders, and finds others somebody to talk to. */
+  private meet(seats: Seat[], child: (i: number) => boolean): void {
+    const n = seats.length;
+    const taken = new Uint8Array(n);
+    // Those with a flag have their hands full.
+    for (let i = 4; i < n; i += 9) taken[i] = 1;
+    const nearest = (i: number, reach: number) => {
+      let [best, far] = [-1, reach];
+      for (let j = 0; j < i; j++) {
+        if (taken[j] || child(j)) continue;
+        const [a, b] = [seats[i].at, seats[j].at];
+        const d = Math.hypot(a.x - b.x, 2 * (a.y - b.y), a.z - b.z);
+        if (d < far) [best, far] = [j, d];
+      }
+      return best;
+    };
+    // Always to somebody who was there first, so that nobody is left up in the air when only some of them come.
+    for (let i = 1; i < n; i++) {
+      if (taken[i] || !child(i) || pick(i, 14) > 0.4) continue;
+      const j = nearest(i, 4);
+      if (j < 0) continue;
+      taken[i] = taken[j] = 1;
+      this.rides.push([i, j]);
+    }
+    for (let i = 1; i < n; i++) {
+      if (taken[i] || child(i) || pick(i, 15) > 0.45) continue;
+      const j = nearest(i, 0.95);
+      if (j < 0) continue;
+      const way = (a: number, b: number) => {
+        const [p, q] = [seats[a], seats[b]];
+        const turn = Math.atan2(q.at.x - p.at.x, q.at.z - p.at.z) - p.yaw;
+        return Math.atan2(Math.sin(turn), Math.cos(turn));
+      };
+      const [to, from] = [way(i, j), way(j, i)];
+      // One to the left and one to the right, or they would both be talking at once.
+      if (to * from >= 0 || Math.abs(to) > 2.1 || Math.abs(from) > 2.1) continue;
+      taken[i] = taken[j] = 1;
+      this.chats.push([i, j, to, from]);
+    }
   }
 
   get count(): number {
@@ -500,11 +672,38 @@ export class Throng {
     this.crowd.count = Math.round(this.crowd.instanceMatrix.count * share);
     this.shade.count = this.crowd.count;
     this.flags.count = Math.round(this.flags.instanceMatrix.count * share);
+    // Nobody talks to somebody who stayed at home, or holds up a child who did.
+    const { own, crowd } = this;
+    for (const [child, on] of this.rides) {
+      own.setW(child, RIDER);
+      own.setW(on, child < crowd.count ? BEARER : ALONE);
+    }
+    for (const [a, b, to, from] of this.chats) {
+      const both = a < crowd.count;
+      own.setZ(a, both ? to : 0);
+      own.setZ(b, both ? from : 0);
+    }
+    own.needsUpdate = true;
+    if (this.close) (this.close.geometry.attributes.aWho.array as Float32Array).fill(0);
   }
 
-  /** `joy` and `woe` are 0 to 1. Anybody within a few metres of `by`, in the throng's own space, waves at it. */
-  update(dt: number, joy: number, woe: number, by?: THREE.Vector3): void {
-    const { uTime, uUp, uWoe, uBy } = this.u;
+  /** `joy` and `woe` are 0 to 1. Anybody within a few metres of `by`, in the throng's own space, waves at it; they all watch `ball`. */
+  update(dt: number, joy: number, woe: number, by?: THREE.Vector3, ball = by): void {
+    const { uTime, uUp, uWoe, uBy, uSince, uBall, uTick, uKeen } = this.u;
+    const stirred = joy > 0 || woe > 0;
+    uSince.value = stirred && !this.moved ? 0 : uSince.value + dt;
+    this.moved = stirred;
+    const seen = !!ball && Math.abs(ball.x) < 1e5;
+    uKeen.value = damp(uKeen.value, seen ? 1 : 0, 2.5, dt);
+    if (seen) {
+      const at = uBall.value;
+      if (uKeen.value < 0.05) for (const b of at) b.copy(ball);
+      uTick.value += dt / MOMENT;
+      for (; uTick.value >= 1; uTick.value--) {
+        at.unshift(at.pop()!);
+        at[0].copy(ball);
+      }
+    }
     uTime.value += dt;
     uUp.value = damp(uUp.value, joy, joy ? 5 : 1.1, dt);
     uWoe.value = damp(uWoe.value, woe, 4, dt);

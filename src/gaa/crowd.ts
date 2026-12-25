@@ -41,12 +41,15 @@ interface Look {
   legs: number;
   scarf?: boolean;
   /** What the arms do between kicks. */
-  arms: 'hang' | 'fold' | 'clasp';
+  arms: 'hang' | 'fold' | 'clasp' | 'pockets' | 'hip';
+  /** Back against the wall, one boot up on it. */
+  leans?: boolean;
   /** Left at home on a slow machine. */
   extra?: boolean;
 }
 
 const BLUE = 0x1d4f9e;
+const [BOOT, EYE, PUPIL] = [0x241a14, 0xf3ebde, 0x1d1613];
 const CREAM = 0xf1ecdc;
 /** Between the wall and the posts, then three on the sideline by the bench. */
 const PEOPLE: Look[] = [
@@ -92,7 +95,7 @@ const PEOPLE: Look[] = [
     legs: 0x39506b,
     arms: 'hang',
   },
-  { name: 'Nóra', x: 0.9, tall: 0.97, girth: 1, skin: 0xe9b18f, hair: 0x4a2a18, long: true, top: 0x2f6f63, legs: 0x33303a, arms: 'clasp' },
+  { name: 'Nóra', x: 0.9, tall: 0.97, girth: 1, skin: 0xe9b18f, hair: 0x4a2a18, long: true, top: 0x2f6f63, legs: 0x33303a, arms: 'hip' },
   {
     name: 'Oisín',
     x: 2.1,
@@ -118,6 +121,7 @@ const PEOPLE: Look[] = [
     top: 0x8c3f28,
     legs: 0x33392f,
     arms: 'fold',
+    leans: true,
     extra: true,
   },
   {
@@ -131,7 +135,7 @@ const PEOPLE: Look[] = [
     top: 0xb8bcae,
     legs: 0x3b3040,
     scarf: true,
-    arms: 'hang',
+    arms: 'pockets',
   },
   {
     name: 'Peadar',
@@ -174,13 +178,16 @@ const PEOPLE: Look[] = [
     cap: 0x39424a,
     top: 0x36566e,
     legs: 0x3d372f,
-    arms: 'hang',
+    arms: 'pockets',
+    leans: true,
   },
 ];
 /** From the lines to the middle of the wall, and to somebody standing at it. */
 const WALL = 6.6;
 const STAND = 5.45;
 const SEAT = 1.1;
+/** From the middle of the wall to somebody with their back to it. */
+const LEAN = 0.44;
 const FAR = 150;
 
 const v = new THREE.Vector3();
@@ -250,10 +257,11 @@ class Tailor {
     const c = new THREE.Color();
 
     const body = this.body.clone();
-    const dyes = [look.top, look.skin, look.legs, 0x241a14].map((h) => new THREE.Color(h));
+    const dyes = [look.top, look.skin, look.legs, BOOT].map((h) => new THREE.Color(h));
     const p = body.attributes.position;
     const col = new Float32Array(p.count * 3);
     const knit = new Float32Array(p.count);
+    const stuff = new Float32Array(p.count * 2);
     const idx = new Uint16Array(p.count * 4);
     const from = body.attributes.skinIndex;
     for (let i = 0; i < p.count; i++) {
@@ -264,11 +272,13 @@ class Tailor {
         p.setXYZ(i, p.getX(i) * (1 + belly * 0.7), y, p.getZ(i) * (1 + belly * (p.getZ(i) > 0 ? 1.5 : 0.4)));
       }
       c.copy(dyes[part]).toArray(col, i * 3);
+      if (part % 2) stuff[i * 2 + (part === 3 ? 1 : 0)] = 1;
       knit[i] = part === 0 && n % 3 !== 1 ? 1 : 0;
       for (let k = 0; k < 4; k++) idx[i * 4 + k] = from.getComponent(i, k) + shift;
     }
     body.setAttribute('color', new THREE.BufferAttribute(col, 3));
     body.setAttribute('aKnit', new THREE.BufferAttribute(knit, 1));
+    body.setAttribute('aStuff', new THREE.BufferAttribute(stuff, 2));
     body.setAttribute('skinIndex', new THREE.BufferAttribute(idx, 4));
     out.push(body.toNonIndexed());
     body.dispose();
@@ -297,8 +307,13 @@ class Tailor {
       o.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
       o.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
       o.setAttribute('aKnit', new THREE.BufferAttribute(new Float32Array(q.count), 1));
+      // Skin, or something with a shine on it: leather and eyes. Everything else is cloth.
+      const kind = new Float32Array(q.count * 2);
+      if (colour === null || colour === look.skin) for (let i = 0; i < q.count; i++) kind[i * 2] = 1;
+      else if (colour === BOOT || colour === EYE || colour === PUPIL) for (let i = 0; i < q.count; i++) kind[i * 2 + 1] = 1;
+      o.setAttribute('aStuff', new THREE.BufferAttribute(kind, 2));
       for (const k of Object.keys(o.attributes))
-        if (!['position', 'normal', 'color', 'skinIndex', 'skinWeight', 'aKnit'].includes(k)) o.deleteAttribute(k);
+        if (!['position', 'normal', 'color', 'skinIndex', 'skinWeight', 'aKnit', 'aStuff'].includes(k)) o.deleteAttribute(k);
       out.push(o);
       if (o !== g) g.dispose();
     };
@@ -334,8 +349,8 @@ class Tailor {
     shape.morphTargetsRelative = false;
     piece(shape.translate(0, 1.575, 0.034), 'head', null);
     for (const s of [1, -1]) {
-      lump('head', [0.0335 * s, 1.588, 0.1085], [0.0165, 0.0135, 0.006], 0xf3ebde);
-      lump('head', [0.0335 * s, 1.588, 0.1135], [0.0085, 0.0105, 0.004], 0x1d1613);
+      lump('head', [0.0335 * s, 1.588, 0.1085], [0.0165, 0.0135, 0.006], EYE);
+      lump('head', [0.0335 * s, 1.588, 0.1135], [0.0085, 0.0105, 0.004], PUPIL);
       piece(new THREE.BoxGeometry(0.033, 0.0075, 0.008).rotateZ(-0.12 * s).translate(0.034 * s, 1.6195, 0.1125), 'head', look.hair);
     }
     piece(new THREE.BoxGeometry(0.044, 0.0055, 0.006).translate(0, 1.5335, 0.1155), 'head', 0x8a3f30);
@@ -365,7 +380,7 @@ class Tailor {
         b.setXYZ(i, 0.1 * s + x * 0.053, Math.max(0.006, 0.05 + y * (0.058 - 0.022 * z)), 0.035 + z * 0.125);
       }
       boot.computeVertexNormals();
-      piece(boot, s > 0 ? 'ankleL' : 'ankleR', 0x241a14);
+      piece(boot, s > 0 ? 'ankleL' : 'ankleR', BOOT);
     }
 
     // Hair: a cap of it drawn back from the face, down to the shoulders if it is long.
@@ -498,6 +513,10 @@ class Fan {
   private hop = 0;
   private lookX = 0;
   private lookY = 0;
+  /** Which leg the weight is on, -1 to 1, and how long until it changes. */
+  private weight = 0;
+  private onto = 1;
+  private shift = 0;
 
   constructor(
     readonly look: Look,
@@ -548,19 +567,31 @@ class Fan {
     this.lookY = damp(this.lookY, ly, quick, dt);
     this.lookX = damp(this.lookX, lx, quick, dt);
 
-    const sway = Math.sin(t * 0.55) * calm;
+    // On one leg, and after a while on the other.
+    if ((this.shift -= dt) < 0) {
+      this.onto = -this.onto;
+      this.shift = 5 + 8 * pick(turn, n + 4);
+    }
+    this.weight = damp(this.weight, this.onto * (look.child ? 0.5 : 1), 2.4, dt);
+    const leans = !!look.leans && !sit;
+    // Off the wall and up on both feet when there is something to see.
+    const back = leans ? (1 - up) * (1 - woe) * (1 - 0.35 * this.hush) : 0;
+    const sway = (Math.sin(t * 0.55) * 0.3 + this.weight * 1.25) * calm * (leans ? 0.4 : 1);
     const breath = Math.sin(t * 1.6) * 0.012;
     const beat = Math.sin(t * 10.5);
     const jump = this.hop * (look.child ? 0.27 : 0.15) * (look.girth > 1.2 ? 0.5 : 1) * Math.max(0, beat);
     const bounce = up * 0.02 * beat;
-    const lean = 0.05 + 0.13 * this.hush + woe * 0.14 - up * 0.1;
+    // Each has a way of taking it, good news and bad.
+    const glee = Math.floor(pick(n, 6) * 3);
+    const rue = Math.floor(pick(n, 7) * 3);
+    const lean = 0.05 + 0.13 * this.hush + woe * (rue === 2 ? 0.3 : 0.14) - up * 0.1 - back * 0.24;
     if (sit) v.set(0, SEAT / look.tall + bounce, -0.03);
-    else v.set(sway * 0.035, 0.915 - this.hush * 0.012 + jump + bounce, 0);
+    else v.set(sway * 0.042, 0.915 - this.hush * 0.012 - Math.abs(sway) * 0.01 - back * 0.035 + jump + bounce, -0.1 * back);
     this.figure.trunk(
       v,
-      e1.set(lean * (sit ? 0.5 : 0.35), this.lookY * 0.12, -sway * 0.035),
-      e2.set(lean * 0.5 + breath, this.lookY * 0.12, sway * 0.03),
-      e3.set(lean * 0.4 + breath - up * 0.06, this.lookY * 0.14, sway * 0.02 + up * 0.05 * Math.sin(t * 5.2)),
+      e1.set(lean * (sit ? 0.5 : 0.35), this.lookY * 0.12 + sway * 0.05, sway * 0.05),
+      e2.set(lean * 0.5 + breath, this.lookY * 0.12, -sway * 0.05),
+      e3.set(lean * 0.4 + breath - up * 0.06, this.lookY * 0.14 - sway * 0.04, -sway * 0.035 + up * 0.05 * Math.sin(t * 5.2)),
     );
     const nod = this.lookX - lean * 0.9 + woe * 0.3 + clap * 0.05 * beat;
     rig.get('neck').quaternion.setFromEuler(e1.set(nod * 0.4, this.lookY * 0.26, 0));
@@ -573,21 +604,52 @@ class Fan {
         v.set(0.11 * S, SEAT / look.tall - 0.42, 0.37 + swing);
         this.figure.foot(S, v, w.set(0.12 * S, 0.5, 1), e1.set(0.25, 0.15 * S, 0));
       } else {
-        v.set((0.115 + 0.03 * own) * S, 0.095 + jump * 0.96 + this.hop * 0.02, -0.025 + 0.05 * S * (own - 0.5));
-        this.figure.foot(S, v, w.set(0.2 * S, 0, 1), e1.set(jump * 2, 0.2 * S, 0));
+        // The leg that is resting goes a little forward, with the knee gone soft.
+        const slack = clamp(-this.weight * S) * calm * (leans ? 0 : 1);
+        v.set((0.115 + 0.03 * own + 0.02 * slack) * S, 0.095 + jump * 0.96 + this.hop * 0.02, -0.025 + 0.05 * S * (own - 0.5) + 0.07 * slack);
+        let toes = jump * 2;
+        if (leans) {
+          v.z += 0.13 * back;
+          if (S === (n % 2 ? 1 : -1)) {
+            // The sole flat against the stones behind.
+            v.y += 0.27 * back;
+            v.z -= 0.36 * back;
+            toes += 1.2 * back;
+          }
+        }
+        this.figure.foot(S, v, w.set((0.2 + 0.25 * slack) * S, 0, 1), e1.set(toes, (0.2 + 0.15 * slack) * S, 0));
       }
       const H = S > 0 ? L : R;
       if (sit) {
-        H.at.set(0.11 * S, SEAT / look.tall + 0.012, 0.27);
-        H.fingers.set(-0.5 * S, -0.2, 0.9);
-        H.palm.set(0, -1, 0);
-        H.pole.set(0.9, -0.6, -0.5);
+        if (n % 2 || look.child) {
+          // Hands on the coping either side.
+          H.at.set(0.27 * S, SEAT / look.tall - 0.02, 0.02);
+          H.fingers.set(0.35 * S, -0.35, 0.85);
+          H.palm.set(0, -1, 0);
+          H.pole.set(0.7, 0.1, -0.9);
+        } else {
+          H.at.set(0.11 * S, SEAT / look.tall + 0.012, 0.27);
+          H.fingers.set(-0.5 * S, -0.2, 0.9);
+          H.palm.set(0, -1, 0);
+          H.pole.set(0.9, -0.6, -0.5);
+        }
       } else if (look.arms === 'fold') {
         H.at.set(-0.095 * S, S > 0 ? 1.17 : 1.125, S > 0 ? 0.235 : 0.2);
         H.at.z += (look.girth - 1) * 0.16;
         H.fingers.set(-0.95 * S, 0.12, -0.05);
         H.palm.set(0, 0, -1);
         H.pole.set(0.8, -0.9, 0.1);
+      } else if (look.arms === 'pockets' || (look.arms === 'hip' && S < 0)) {
+        // Down in the pockets as far as the wrist, elbows out behind.
+        H.at.set((0.158 + (look.girth - 1) * 0.1) * S, 0.965, 0.085);
+        H.fingers.set(-0.35 * S, -0.9, 0.3);
+        H.palm.set(-0.5 * S, 0, -1);
+        H.pole.set(0.75, 0, -0.9);
+      } else if (look.arms === 'hip') {
+        H.at.set(0.185 * S, 1.0, 0.05);
+        H.fingers.set(-0.45 * S, -0.55, 0.65);
+        H.palm.set(-S, 0, 0);
+        H.pole.set(1, 0.05, -0.35);
       } else if (look.arms === 'clasp') {
         H.at.set(0.085 * S, 0.96 + 0.012 * S, 0.275 + 0.012 * S + (look.girth - 1) * 0.16);
         H.fingers.set(-0.9 * S, -0.3, 0.12);
@@ -599,11 +661,27 @@ class Fan {
         H.palm.set(-S, 0, 0);
         H.pole.set(0.5, -0.4, -0.8);
       }
+      // The shoulders have gone back, and the hands with them.
+      if (leans) H.at.z -= 0.13 * back;
       if (up > 0.002) {
         const pump = 0.06 * Math.sin(t * 10.5 + S * own * 2);
-        this.go(H, up, (0.3 + 0.06 * own) * S, 1.76 + pump + jump, 0.07, 0.1 * S, 1, 0.05, 0, 0.1, 1, 0.9, 0.1, -0.2);
+        const first = S === (n % 2 ? 1 : -1);
+        if (glee === 0 || look.child || this.hop > 0.8)
+          this.go(H, up, (0.3 + 0.06 * own) * S, 1.76 + pump + jump, 0.07, 0.1 * S, 1, 0.05, 0, 0.1, 1, 0.9, 0.1, -0.2);
+        else if (glee === 1) {
+          // A fist shaken at the sky, and the other arm left to itself.
+          if (first) this.go(H, up, 0.27 * S, 1.6 + pump * 2.2 + jump, 0.24, -0.1 * S, 1, 0.1, -S, 0, 0, 0.9, -0.4, -0.1);
+        } else {
+          const open = 0.02 + 0.095 * (0.5 + 0.5 * Math.sin(t * 17));
+          this.go(H, up, open * S, 1.42 + jump, 0.33 + (look.girth - 1) * 0.12, 0.05 * S, 0.85, 0.5, -S, 0, 0, 0.9, -0.6, -0.2);
+        }
       }
-      if (woe > 0.002) this.go(H, woe, 0.095 * S, 1.71, 0.035, -0.9 * S, 0.25, -0.25, -0.25 * S, -1, 0, 1, 0.05, 0.25);
+      if (woe > 0.002) {
+        if (rue === 0) this.go(H, woe, 0.095 * S, 1.71, 0.035, -0.9 * S, 0.25, -0.25, -0.25 * S, -1, 0, 1, 0.05, 0.25);
+        // How did he miss that?
+        else if (rue === 1) this.go(H, woe, 0.42 * S, 1.17, 0.27, 0.5 * S, 0.1, 0.85, 0, 1, 0.2, 0.7, -0.7, -0.4);
+        else this.go(H, woe, 0.2 * S, 1.0, 0.03, -0.45 * S, -0.55, 0.65, -S, 0, 0, 1, 0.05, -0.35);
+      }
       if (clap > 0.002) {
         const open = 0.02 + 0.085 * (0.5 + 0.5 * Math.sin(t * 17));
         this.go(H, clap, open * S, 1.2, 0.31 + (look.girth - 1) * 0.12, 0.05 * S, 0.75, 0.65, -S, 0, 0, 0.9, -0.7, -0.2);
@@ -1110,13 +1188,13 @@ export class Supporters {
       const fan = new Fan(look, n, sit);
       const { root } = fan;
       root.position.copy(wall);
-      if (side) root.position.x -= sit ? 0.06 : WALL - STAND;
-      else root.position.z -= sit ? 0.06 : WALL - STAND + 0.35 * pick(n, 5);
+      if (side) root.position.x -= sit ? 0.06 : look.leans ? LEAN : WALL - STAND;
+      else root.position.z -= sit ? 0.06 : look.leans ? LEAN : WALL - STAND + 0.35 * pick(n, 5);
       this.toWorld(root.position, w);
       root.position.y = this.world.heightAt(w.x, w.z) - this.toWorld(w.set(0, 0, 0), w).y;
       // Square to the wall if they sit on it, otherwise turned towards the play.
       const to = Math.atan2(-root.position.x, length / 2 - 24 - root.position.z);
-      root.rotation.y = side ? (sit ? -Math.PI / 2 : -Math.PI / 2 - 0.25) : sit ? Math.PI : to;
+      root.rotation.y = side ? (sit || look.leans ? -Math.PI / 2 : -Math.PI / 2 - 0.25) : sit || look.leans ? Math.PI : to;
       this.object.add(root);
       parts.push(tailor.make(look, n, !low));
       bones.push(...fan.rig.bones);
@@ -1128,7 +1206,7 @@ export class Supporters {
     this.starts = [0];
     for (const p of parts) this.starts.push(this.starts[this.starts.length - 1] + p.attributes.position.count);
     for (const p of parts) p.dispose();
-    const crowd = new THREE.SkinnedMesh(g, this.keep(folkMaterial()));
+    const crowd = new THREE.SkinnedMesh(g, this.keep(folkMaterial(undefined, undefined, low)));
     crowd.bind(this.keep(new THREE.Skeleton(bones, rests)), new THREE.Matrix4());
     // Told, not measured: measuring would walk every corner through its bones.
     crowd.boundingSphere = new THREE.Sphere(new THREE.Vector3(width / 4, 1, length / 2 - 5), width / 2 + 14);
@@ -1275,8 +1353,8 @@ export class Supporters {
       r: 0.3,
       y0: -1,
       y1: 1.7,
-      x: p.up === undefined ? p.x : shape.width / 2 + STAND,
-      z: p.up === undefined ? shape.length / 2 + STAND - 0.17 : shape.length / 2 - p.up,
+      x: p.up === undefined ? p.x : shape.width / 2 + (p.leans ? WALL - LEAN : STAND),
+      z: p.up === undefined ? shape.length / 2 + (p.leans ? WALL - LEAN : STAND - 0.17) : shape.length / 2 - p.up,
     }));
   }
 
@@ -1295,7 +1373,7 @@ export class Supporters {
     if (!this.object.visible) return;
     this.time += dt;
     // A ball in the air turns every head on the bank.
-    this.gate.update(dt * pace, outcome, playing && ball.y > 1.6 ? ball : undefined);
+    this.gate.update(dt * pace, outcome, undefined, playing ? ball : undefined);
     for (const f of this.fans)
       if (f === this.out?.fan) f.take(dt, this.time, this.out.taker);
       else if (this.team.has(f)) f.play(dt * pace, this.time, this.team.get(f)!.runner);

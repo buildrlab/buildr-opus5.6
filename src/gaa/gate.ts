@@ -102,7 +102,7 @@ export class Gate {
   }
 
   private last: Result | null = null;
-  update(dt: number, outcome: Result | null, by?: THREE.Vector3): void {
+  update(dt: number, outcome: Result | null, by?: THREE.Vector3, ball?: THREE.Vector3): void {
     if (outcome !== this.last) {
       this.last = outcome;
       const count = this.throng?.count ?? 0;
@@ -114,7 +114,7 @@ export class Gate {
       }
     }
     const joy = outcome === 'goal' ? 1 : outcome === 'two' ? 0.85 : outcome === 'point' ? 0.55 : outcome === 'saved' ? 0.2 : 0;
-    this.throng?.update(dt, joy, outcome === 'wide' || outcome === 'post' || outcome === 'short' ? 1 : 0, by ?? NOWHERE);
+    this.throng?.update(dt, joy, outcome === 'wide' || outcome === 'post' || outcome === 'short' ? 1 : 0, by ?? NOWHERE, ball);
   }
 
   dispose(): void {
