@@ -272,7 +272,9 @@ export class DogBrain {
     this.interestHeat = 0;
   }
 
+  private dtNow = 0;
   update(dt: number, st: GameState) {
+    this.dtNow = dt;
     this.time += dt;
     this.stTide = st.tide;
     this.cmdT += dt;
@@ -324,7 +326,9 @@ export class DogBrain {
     b.gaze.copy(P.position).y += 1.45;
     let look = gap < 14 ? 0.8 : 0.5;
 
-    if (this.racing) look = this.runRace(this.racing);
+    if (this.grief && this.cmd.do === 'ride') this.mourn(null);
+    if (this.grief) look = this.keepBy(this.grief, P, gap);
+    else if (this.racing) look = this.runRace(this.racing);
     else
       switch (this.cmd.do) {
         case 'follow':
@@ -369,7 +373,11 @@ export class DogBrain {
     }
     // A camera! He knows what to do about those.
     const posing =
-      (P.camera || P.posing) && gap < 12 && !this.aloft && (this.cmd.do === 'follow' || this.cmd.do === 'lead' || this.cmd.do === 'sit');
+      (P.camera || P.posing) &&
+      !this.grief &&
+      gap < 12 &&
+      !this.aloft &&
+      (this.cmd.do === 'follow' || this.cmd.do === 'lead' || this.cmd.do === 'sit');
     this.poseT = posing ? this.poseT + dt : 0;
     if (posing && this.poseT > 0.35) {
       const c = this.ctx.camera.position;
@@ -387,7 +395,7 @@ export class DogBrain {
       });
       look = 1;
     }
-    if (this.hush > 0) {
+    if (this.hush > 0 && !this.grief) {
       this.hasGoal = gap > 3.2 ? this.near2(P, 1.6) : false;
       if (!this.hasGoal) Object.assign(W, SIT, { ears: 1, wag: 0, headPitch: -0.1 });
       look = 1;
@@ -408,7 +416,7 @@ export class DogBrain {
     }
 
     // Reflexes
-    if (this.startle > 0.05 && this.cmd.do !== 'ride' && !this.post) {
+    if (this.startle > 0.05 && this.cmd.do !== 'ride' && !this.post && !this.grief) {
       const s = Math.min(1, this.startle * 1.6);
       W.hip -= 0.07 * s;
       W.chest -= 0.1 * s;
@@ -425,7 +433,14 @@ export class DogBrain {
     }
     // Rained on long enough, he shakes when it eases or when he comes under a roof. Kept
     // on the move, he stops for it once you are near.
-    if (this.wet > 0.3 && !this.post && b.swim < 0.05 && this.time - this.shookAt > 40 && (st.storm < 0.4 || st.shelter > 0.6))
+    if (
+      this.wet > 0.3 &&
+      !this.post &&
+      !this.grief &&
+      b.swim < 0.05 &&
+      this.time - this.shookAt > 40 &&
+      (st.storm < 0.4 || st.shelter > 0.6)
+    )
       this.wantShake = true;
     if (this.wantShake && this.shakeT < 0 && b.swim < 0.05 && this.cmd.do !== 'ride') {
       this.holdT += dt;
@@ -1038,6 +1053,67 @@ export class DogBrain {
     }
     if (this.stageT > 4) this.command({ do: 'follow' });
     return 1;
+  }
+
+  /** Where he lies down beside somebody who will not get up, and which way he faces. */
+  private grief: { at: THREE.Vector3; yaw: number; him: THREE.Vector3; stage: 'go' | 'nose' | 'down'; t: number } | null = null;
+  /** Goes to `at`, puts his nose to `him`, and lies down there, whatever else he is told, until null. */
+  mourn(at: THREE.Vector3 | null, yaw = 0, him = at): void {
+    if (!at) {
+      if (this.grief) this.setIdle('watch', 2);
+      this.grief = null;
+      return;
+    }
+    if (this.grief && this.grief.at.distanceToSquared(at) < 0.1) return;
+    this.grief = { at: at.clone(), yaw, him: him!.clone(), stage: 'go', t: 0 };
+    this.zoom = 0;
+    this.wantShake = false;
+  }
+  private keepBy(g: NonNullable<DogBrain['grief']>, P: GameState['player'], gap: number): number {
+    const b = this.body;
+    const W = b.want;
+    this.calledT = -1;
+    this.proud = 0;
+    g.t += this.dtNow;
+    Object.assign(W, { ears: -0.35, tail: -0.35, wag: 0, chest: 0, hip: 0, neck: 0.3 });
+    b.gaze.copy(g.him).y += 0.2;
+    if (g.stage === 'go') {
+      // He runs until he is nearly there, and then does not want to be.
+      const far = Math.hypot(g.at.x - b.position.x, g.at.z - b.position.z);
+      if (far > 0.3 && g.t < 40) {
+        this.go(g.at, far > 5 ? 6 : lerp(0.7, 2.2, smooth(0.8, 5, far)), 0.2);
+        W.neck = 0.3 + 0.35 * smooth(4, 1, far);
+        return 0.7;
+      }
+      g.stage = 'nose';
+      g.t = 0;
+      this.say('whine', 0.9);
+    }
+    if (g.stage === 'nose') {
+      // A nudge with his nose, twice, and a wait after each.
+      this.faceYaw = Math.atan2(g.him.x - b.position.x, g.him.z - b.position.z);
+      const push = Math.sin(Math.PI * clamp((g.t - 0.7) / 0.7)) + Math.sin(Math.PI * clamp((g.t - 2) / 0.7));
+      W.neck = 1.0 + 0.3 * push;
+      W.headPitch = 0.3 - 0.35 * push;
+      W.frontX = 0.02 * push;
+      if (g.t < 3.4) return 0.05;
+      g.stage = 'down';
+      g.t = 0;
+    }
+    if (g.t < 1.6) this.faceYaw = g.yaw;
+    if (g.t < 0.9) return 0.2;
+    // Down on his front with his chin on his paws. His eyes go up to her when she is near, and only his eyes.
+    const { t } = g;
+    const down = smooth(1.2, 2.6, t);
+    const up = gap < 5 ? smooth(4, 4.6, t % 11) * smooth(8.2, 7.4, t % 11) : 0;
+    Object.assign(W, LIE, { tail: -0.1, curl: 0.5 });
+    W.neck = (1.05 - 0.22 * up) * down;
+    W.headPitch = (0.1 - 0.1 * up) * down;
+    W.ears = -0.3 + 0.35 * up;
+    W.lids = 0.42 - 0.3 * up;
+    if (up > 0) b.gaze.copy(P.position).y += 1.4;
+    if (Math.floor(t / 27) !== Math.floor((t - this.dtNow) / 27)) this.say('whine');
+    return 0.12 + 0.3 * up;
   }
 
   private sit(st: GameState, gap: number): number {
@@ -1711,6 +1787,7 @@ export class DogBrain {
       !this.aloft &&
       this.cmd.do !== 'herd' &&
       !this.racing &&
+      !this.grief &&
       (gap > 45 || (this.stuck > 6 && gap > 9 && !this.inView(pos)))
     )
       this.catchUp(st);

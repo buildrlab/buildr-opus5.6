@@ -72,6 +72,8 @@ export interface Folk {
   mouth: Morphs;
   /** The first morph lifts them and the second knits them. */
   brows: Morphs;
+  /** A tweed cap, for whoever wears one: hidden when it is in their hands. */
+  cap?: THREE.Mesh;
 }
 
 const TAGS: readonly Tag[] = ['body', 'sleeve', 'collar', 'skin', 'scalp', 'leg', 'sock', 'boot'];
@@ -757,12 +759,19 @@ export function makeFolk(
       face.add(ear);
     }
   }
-  if (look.cap !== undefined) face.add(flatCap(temp, look.cap));
   if (look.head) face.add(look.head(temp, visage.skull));
   const head = new THREE.Group();
   head.add(visage.face);
   const worn = face.children.length ? new THREE.Mesh(keep(bake(face)), mats.face) : null;
   if (worn) head.add(worn);
+  // By itself, so that it can come off.
+  let cap: THREE.Mesh | undefined;
+  if (look.cap !== undefined) {
+    const g = new THREE.Group();
+    g.add(flatCap(temp, look.cap));
+    cap = new THREE.Mesh(keep(bake(g)), mats.face);
+    head.add(cap);
+  }
   if (look.hat) {
     const hat = new THREE.Group();
     hat.add(look.hat(temp, visage.skull));
@@ -801,8 +810,9 @@ export function makeFolk(
   thinned(body, { at });
   thinned(hair.mesh, { at, locks: hair.mesh.geometry.userData.strips });
   if (worn) thinned(worn, { at });
+  if (cap) thinned(cap, { at });
   for (const bone of ['handL', 'handR']) thinned(rig.get(bone).userData.fingers, { at });
-  return { root, rig, hair, gaze: visage.gaze, mouth: visage.mouth, brows: visage.brows };
+  return { root, rig, hair, gaze: visage.gaze, mouth: visage.mouth, brows: visage.brows, cap };
 }
 
 /** A tweed cap: a flat crown pulled forward over a stiff peak. In the face's own space. */
@@ -812,7 +822,7 @@ function scalpOf({ hair, face }: { hair: HairLook; face: FaceLook }): THREE.Colo
   return hair.long < CROPPED && hair.style !== 'mop' ? c.lerp(new THREE.Color(face.skin), 0.1) : c;
 }
 
-function flatCap(keep: <T extends { dispose(): void }>(t: T) => T, colour: number): THREE.Group {
+export function flatCap(keep: <T extends { dispose(): void }>(t: T) => T, colour: number): THREE.Group {
   const g = new THREE.Group();
   const crown = keep(new THREE.SphereGeometry(1, 40, 20));
   const p = crown.attributes.position;
@@ -851,17 +861,19 @@ function flatCap(keep: <T extends { dispose(): void }>(t: T) => T, colour: numbe
 /** One pattern and one set of materials between everybody, made when the first of them is. */
 export class FolkShop {
   private cutFrom: FolkPattern | null = null;
-  private mats: FolkMaterials | null = null;
-  constructor(private quality: Quality) {}
+  private made: FolkMaterials | null = null;
+  constructor(readonly quality: Quality) {}
+  get mats(): FolkMaterials {
+    return (this.made ??= folkMaterials(this.quality === 'low'));
+  }
   get pattern(): FolkPattern {
     return (this.cutFrom ??= new FolkPattern(this.quality));
   }
   make(look: FolkLook, keep: <T extends { dispose(): void }>(t: T) => T): Folk {
-    this.mats ??= folkMaterials(this.quality === 'low');
     return makeFolk(look, this.pattern, this.mats, this.quality, keep);
   }
   dispose() {
     this.cutFrom?.dispose();
-    for (const m of Object.values(this.mats ?? {})) m.dispose();
+    for (const m of Object.values(this.made ?? {})) m.dispose();
   }
 }

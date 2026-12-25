@@ -32,6 +32,14 @@ export class Hold {
   pole = new THREE.Vector3(0.6, -0.8, -0.4);
   /** Each finger from the first to the little one: 0 closed round something, 1 straight. */
   open = [0, 0, 0, 0];
+  copy(h: Hold): this {
+    this.at.copy(h.at);
+    this.fingers.copy(h.fingers);
+    this.palm.copy(h.palm);
+    this.pole.copy(h.pole);
+    for (let i = 0; i < 4; i++) this.open[i] = h.open[i];
+    return this;
+  }
   /** All the fingers alike, or the first by itself. */
   spread(k: number, first = k): this {
     const o = this.open;

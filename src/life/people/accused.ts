@@ -1,0 +1,292 @@
+/** The case, as bodies: the sergeant writing, eight people owning up, somebody named, and somebody going down with his boat. */
+import * as THREE from 'three';
+import type { AnyId, PersonId } from '../../story/people';
+import { clamp, damp, smooth } from '../rig';
+import { aimFist } from './moves';
+import type { Islander } from './index';
+
+/** The table in the lock-up: how high it is, and how far its edge is from whoever sits at it. */
+const TABLE = { top: 0.74, edge: 0.44 } as const;
+
+const v = new THREE.Vector3();
+const IN = new THREE.Vector3(0.6, -0.4, -0.3);
+const DOWN = new THREE.Vector3(0.3, -0.85, 0.35);
+
+/** Sitting at a table with a notebook in front of him. The chair is there already. He writes while nobody is asking him anything. */
+export function write(p: Islander<AnyId>, now: number): void {
+  const b = p.body!;
+  const W = b.want;
+  const k = 1 / b.scale;
+  const asking = p.line > 0;
+  // A line and a bit, and then a stop to think how it is spelt.
+  const spell = (now * 0.21 + p.n * 0.3) % 1;
+  const on = asking ? 0 : smooth(0, 0.05, spell) * (1 - smooth(0.74, 0.8, spell));
+  const line = (spell / 0.74) * 2.2;
+  W.hips.set(0, 0.575 * k, -0.03);
+  W.pelvis.set(0.12, 0, 0);
+  W.spine.set(0.16 + 0.08 * on, 0, 0);
+  W.chest.set(0.1 + 0.06 * on, 0, 0);
+  W.knees.set(0.18, 0.2, 1);
+  W.footL.set(0.14, 0.15, 0.34);
+  W.footR.set(-0.13, 0.12, 0.4);
+  const top = TABLE.top * k;
+  const near = TABLE.edge * k;
+  // The left hand keeps the page flat.
+  W.L.at.set(0.15, top + 0.03, near + 0.1);
+  W.L.fingers.set(-0.75, -0.1, 0.65);
+  W.L.palm.set(0, -1, -0.1);
+  W.L.pole.set(1, -0.5, -0.2);
+  W.L.spread(0.85);
+  // Along the line, with a small quick movement in it, and back for the next.
+  const quiver = on * Math.sin(now * 19) * 0.006;
+  W.R.at.set(
+    -0.085 + 0.09 * (line % 1) * on + quiver,
+    top + 0.055 + 0.02 * (1 - on),
+    near + 0.12 - 0.012 * Math.floor(line) + quiver * 0.6,
+  );
+  aimFist(W.R, -1, DOWN, IN);
+  W.R.pole.set(1, -0.5, -0.3);
+  b.busyHands = 1;
+  b.quick = 7;
+  if (!asking) {
+    W.nod = 0.06;
+    b.look = page(p);
+    b.close = false;
+    b.glad = 0.15;
+    b.frown = 0.35 * on;
+    b.brow = 0;
+  }
+}
+/** Where his eyes are when they are on what he is writing. */
+export function page(p: Islander<AnyId>): THREE.Vector3 {
+  return p.eyes.set(p.position.x + Math.sin(p.yaw) * 0.55, p.position.y + TABLE.top, p.position.z + Math.cos(p.yaw) * 0.55);
+}
+
+/** What each of them has brought in with them, that is not in their hands on an ordinary day. */
+export const BROUGHT: Partial<Record<string, readonly string[]>> = {
+  packie: ['cap'],
+  delia: ['scones'],
+  sorcha: ['hammer'],
+  ingrid: ['book', 'stub'],
+  colm: ['letter'],
+};
+
+const WAYS: Record<PersonId, (p: Islander<AnyId>, now: number) => void> = {
+  /** The cap off, as in church, and going round and round in his hands. */
+  packie(p, now) {
+    const W = p.body!.want;
+    const turn = 0.035 * Math.sin(now * 1.3);
+    for (const S of [1, -1] as const) {
+      const h = W.hand(S);
+      h.at.set(0.105 * S, 1.0 + turn * S, 0.27);
+      h.fingers.set(-0.35 * S, 0.1, 0.9);
+      h.palm.set(-1 * S, 0.25, -0.3);
+      h.pole.set(0.9, -0.8, -0.4);
+      h.spread(0.35);
+    }
+    W.nod = 0.06;
+    W.spine.x = 0.07;
+  },
+  /** With the evidence, on a plate. */
+  delia(p, now) {
+    const W = p.body!.want;
+    for (const S of [1, -1] as const) {
+      const h = W.hand(S);
+      h.at.set(0.105 * S, 1.04 + 0.006 * Math.sin(now * 1.7), 0.35);
+      h.fingers.set(-0.45 * S, 0.05, 0.85);
+      h.palm.set(-0.35 * S, 0.95, 0);
+      h.pole.set(0.8, -1, -0.3);
+      h.spread(0.7);
+    }
+    W.chest.x = -0.05;
+  },
+  /** Up on his toes, both hands on the edge of the table and his chin nearly on them. */
+  tadhg(p, now) {
+    const W = p.body!.want;
+    const k = 1 / p.body!.scale;
+    const bob = 0.5 + 0.5 * Math.sin(now * 5.2);
+    W.hips.set(0, 0.87 + 0.016 * bob, -0.13);
+    W.pelvis.set(0.24, 0, 0);
+    W.spine.set(0.16, 0, 0);
+    W.chest.set(0.04, 0, 0);
+    for (const S of [1, -1] as const) {
+      const h = W.hand(S);
+      h.at.set(0.13 * S, TABLE.top * k + 0.025, 0.31);
+      h.fingers.set(-0.1 * S, 0.02, 1);
+      h.palm.set(0, -1, 0);
+      h.pole.set(1, -0.3, -0.3);
+      h.spread(0.75);
+    }
+  },
+  /** Slapping the head of the hammer into her palm, as anybody does who is holding one. */
+  sorcha(p, now) {
+    const W = p.body!.want;
+    const t = (now * 0.62) % 1;
+    const up = t < 0.55 ? Math.sin((t / 0.55) * Math.PI) : 0;
+    W.L.at.set(0.13, 1.03 - 0.012 * (t < 0.1 ? 1 : 0), 0.33);
+    W.L.fingers.set(-0.55, 0.1, 0.8);
+    W.L.palm.set(-0.1, 1, -0.1);
+    W.L.pole.set(0.8, -1, -0.3);
+    W.L.spread(0.6);
+    W.R.at.set(-0.085, 1.045 + 0.035 * up, 0.255);
+    aimFist(W.R, -1, v.set(0.88, 0.12 + 0.75 * up, 0.35), IN.set(0.1, -1, 0.1));
+    IN.set(0.6, -0.4, -0.3);
+    W.R.pole.set(0.8, -0.8, -0.4);
+    W.footL.set(0.15, 0.25, 0.04);
+    W.footR.set(-0.15, 0.25, -0.03);
+  },
+  /** Hands on her hips and her chin out: it was never a penalty. */
+  grainne(p) {
+    const W = p.body!.want;
+    for (const S of [1, -1] as const) {
+      const h = W.hand(S);
+      h.at.set(0.19 * S, 1.0, 0.055);
+      h.fingers.set(-0.5 * S, -0.45, 0.65);
+      h.palm.set(-S, 0, -0.35);
+      h.pole.set(1, 0, -0.6);
+      h.spread(0.5);
+    }
+    W.footL.set(0.17, 0.3, 0.05);
+    W.footR.set(-0.17, 0.3, -0.03);
+    W.spine.x = -0.03;
+    W.nod = -0.07;
+  },
+  /** Reading it out of her own book. */
+  ingrid(p) {
+    const b = p.body!;
+    const W = b.want;
+    W.L.at.set(0.06, 1.1, 0.3);
+    W.L.fingers.set(-0.75, 0.05, 0.65);
+    W.L.palm.set(0, 1, -0.25);
+    W.L.pole.set(0.6, -1, -0.2);
+    W.R.at.set(-0.13, 1.11, 0.27);
+    aimFist(W.R, -1, DOWN, IN);
+    W.R.pole.set(0.8, -0.8, -0.2);
+  },
+  /** The letter flat against his chest, under both hands. */
+  colm(p, now) {
+    const W = p.body!.want;
+    const breath = 0.006 * Math.sin(now * 1.6);
+    W.L.at.set(0.035, 1.2, 0.215 + breath);
+    W.L.fingers.set(-0.8, 0.45, 0.05);
+    W.L.palm.set(0, 0, -1);
+    W.L.pole.set(0.8, -1, -0.1);
+    W.L.spread(0.8);
+    W.R.at.set(-0.03, 1.14, 0.235 + breath);
+    W.R.fingers.set(0.85, 0.3, 0.05);
+    W.R.palm.set(0, 0, -1);
+    W.R.pole.set(0.8, -1, -0.1);
+    W.R.spread(0.8);
+    W.spine.x = 0.08;
+    W.nod = 0.1;
+    W.footL.set(0.075, 0.05, 0.02);
+    W.footR.set(-0.075, 0.05, 0);
+  },
+  /** As at Mass: a fist to the breast, the other hand under it. */
+  nora(p, now) {
+    const W = p.body!.want;
+    const t = (now * 0.4) % 1;
+    const beat = t < 0.25 ? Math.sin((t / 0.25) * Math.PI) : 0;
+    W.R.at.set(0.0, 1.235, 0.2 + 0.05 * beat);
+    W.R.fingers.set(0.85, 0.35, 0.1);
+    W.R.palm.set(0, 0, -1);
+    W.R.pole.set(0.8, -1, 0);
+    W.R.spread(0.1);
+    W.L.at.set(0.02, 0.99, 0.2);
+    W.L.fingers.set(-0.85, -0.2, 0.2);
+    W.L.palm.set(0, 0.2, -1);
+    W.L.pole.set(0.8, -0.8, -0.3);
+    W.L.spread(0.5);
+    W.footL.set(0.08, 0.08, 0.02);
+    W.footR.set(-0.08, 0.08, 0);
+  },
+};
+
+/** Stood in front of the sergeant to say that it was them, each in their own way. */
+export function admit(p: Islander<AnyId>, now: number): void {
+  const b = p.body!;
+  b.want.stand();
+  WAYS[p.id as PersonId]?.(p, now);
+  b.busyHands = 1;
+  b.quick = 9;
+}
+
+/** Named for it in front of everybody: a step back, a hand coming up, and the head turned away. False once it is over. */
+export function recoil(p: Islander<AnyId>, dt: number): boolean {
+  const b = p.body!;
+  const W = b.want;
+  const t = p.shock;
+  const hold = smooth(0, 0.16, t) * (1 - smooth(1.7, 2.6, t));
+  if (t < 0.42) {
+    const d = 0.75 * Math.sin((t / 0.42) * Math.PI) * dt * 1.6;
+    p.position.x -= Math.sin(p.yaw) * d;
+    p.position.z -= Math.cos(p.yaw) * d;
+  }
+  const S = p.n % 2 ? 1 : -1;
+  W.shake = 0.85 * S * hold;
+  W.nod += 0.12 * hold;
+  if (W.hips.y > 0.7) W.hips.z -= 0.05 * hold;
+  W.spine.x -= 0.14 * hold;
+  W.chest.x -= 0.08 * hold;
+  if (hold > 0.3) {
+    const h = W.hand(-S as 1 | -1);
+    h.at.set(-0.13 * S, 1.2, 0.27);
+    h.fingers.set(0.25 * S, 0.9, 0.15);
+    h.palm.set(0.1 * S, -0.1, 1);
+    h.pole.set(0.8, -1, -0.2);
+    h.spread(0.85);
+    b.busyHands = 1;
+  }
+  b.quick = 13;
+  b.glad = Math.min(b.glad, 0.6 * (1 - hold));
+  b.brow = Math.max(b.brow, 0.85 * hold);
+  b.mouth = Math.max(b.mouth, 0.3 * hold * (1 - smooth(0.5, 1.2, t)));
+  return t < 2.6;
+}
+
+const bow = new THREE.Vector3();
+/** On a seat in something that floats, or is meant to. The lower it goes the straighter he sits, and he sees to his hat. */
+export function afloat(p: Islander<AnyId>, dt: number, now: number): void {
+  const b = p.body!;
+  const W = b.want;
+  const k = 1 / b.scale;
+  const boat = p.seat!;
+  boat.updateWorldMatrix(true, false);
+  bow.setFromMatrixPosition(boat.matrixWorld);
+  const down = smooth(-0.05, -0.55, bow.y);
+  W.stand();
+  W.hips.set(0, 0.135, 0);
+  W.pelvis.set(0.05 - 0.05 * down, 0, 0);
+  W.spine.set(0.1 - 0.13 * down, 0, 0);
+  W.chest.set(0.06 - 0.06 * down, 0, 0);
+  W.knees.set(0.2, 0.5, 1);
+  W.footL.set(0.13, 0.12, 0.42);
+  W.footR.set(-0.13, 0.12, 0.38);
+  // One hand on his knee, where it was when it was still a question of rowing.
+  W.L.at.set(0.15, 0.3 * k + 0.02, 0.36);
+  W.L.fingers.set(-0.15, -0.35, 0.9);
+  W.L.palm.set(0, -1, -0.35);
+  W.L.pole.set(0.9, -0.2, -0.6);
+  W.L.spread(0.7);
+  // The other goes up to the brim.
+  const hat = clamp(down * 2.2 - 0.5);
+  W.R.at.set(-0.15 + 0.02 * hat, 0.32 * k + 0.02 + 0.45 * hat, 0.36 - 0.21 * hat);
+  W.R.fingers.set(0.15 + 0.35 * hat, -0.35 + 1.1 * hat, 0.9 - 0.8 * hat);
+  W.R.palm.set(0.85 * hat, -1 + hat, -0.35 - 0.2 * hat);
+  W.R.pole.set(1, -0.3, -0.2);
+  W.R.spread(0.7 - 0.45 * hat);
+  W.nod = -0.08 * down;
+  b.quick = 5;
+  b.glad = 0;
+  b.brow = 0.35 + 0.5 * down;
+  b.frown = 0.35 * (1 - down);
+  if (!p.talking) {
+    b.mouth = damp(b.mouth, 0, 8, dt);
+    // At the water in the bottom of her, and then at the shore, to see who is watching.
+    const t = (now * 0.13) % 1;
+    b.look = t < 0.45 ? p.eyes.set(0.1, 0.05, 1.2).add(p.thwart).applyMatrix4(boat.matrixWorld) : null;
+  }
+  b.ride(dt, now, boat, p.thwart);
+  p.position.copy(b.folk.root.position);
+  p.yaw = b.yaw;
+}

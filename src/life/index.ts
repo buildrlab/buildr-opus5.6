@@ -288,6 +288,12 @@ export function create(
     command(c: DogCommand) {
       mind.command(c);
     },
+    mourn(at) {
+      if (!at) return mind.mourn(null);
+      const bed = people?.bedside(at, dog.position);
+      if (bed) mind.mourn(bed.at, bed.yaw, bed.him);
+      else mind.mourn(at, Math.atan2(at.x - dog.position.x, at.z - dog.position.z));
+    },
     placeDog(p, yaw) {
       dog.carried = false;
       riding = false;

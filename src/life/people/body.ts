@@ -413,6 +413,40 @@ export class Body {
     brows[1] = this.frownNow;
   }
 
+  private readonly bow = new THREE.Vector3();
+  /** Sitting on something that moves, `seat` in its space, facing its bow. The posture is measured from the seat. */
+  ride(dt: number, time: number, on: THREE.Object3D, seat: THREE.Vector3): void {
+    const { folk, figure, now, want, scale } = this;
+    const k = 1 - Math.exp(-this.quick * dt);
+    now.ease(want, k);
+    now.easeHands(want, k);
+    const root = folk.root;
+    root.position.copy(seat).applyMatrix4(on.matrixWorld);
+    on.getWorldQuaternion(root.quaternion);
+    this.at.copy(root.position);
+    this.bow.set(0, 0, 1).applyQuaternion(root.quaternion);
+    this.yaw = this.lastYaw = Math.atan2(this.bow.x, this.bow.z);
+    this.speed = this.go = 0;
+    const breath = Math.sin(time * 1.9 + this.seed * 9) * 0.012;
+    figure.trunk(
+      now.hips,
+      e1.set(now.pelvis.x, now.pelvis.y, now.pelvis.z),
+      e2.set(now.spine.x + breath, now.spine.y, now.spine.z),
+      e3.set(now.chest.x + breath, now.chest.y, now.chest.z),
+    );
+    figure.shrug = 0.012;
+    this.face(dt, time, now.hips.y, now.pelvis.x + now.spine.x + now.chest.x, 0);
+    for (const S of [1, -1] as const) {
+      const f = S > 0 ? now.footL : now.footR;
+      // Heels on the boards, a good way below the seat.
+      v1.set(f.x, -0.34 / scale + 0.095, f.z);
+      figure.foot(S, v1, pole.set(now.knees.x * S, now.knees.y, now.knees.z), e2.set(0, S * f.y, 0, 'YXZ'));
+      folk.rig.get(S > 0 ? 'toeL' : 'toeR').rotation.x = 0;
+      figure.hand(S, now.hand(S));
+    }
+    e2.order = 'XYZ';
+  }
+
   private lay = 0;
   private strokes = 0;
   private was = 0;

@@ -5,6 +5,7 @@ import { seaAt } from '../../core/swell';
 import { waterAt } from '../../core/water';
 import { BEND, SOAK } from './fabric';
 import { DrumPlay, STOOL, type DrumKit } from './drumming';
+import { Hands } from './held';
 import { Gaze } from './eyes';
 import { Idling } from './idling';
 import type { Sign } from '../people/manner';
@@ -36,6 +37,7 @@ const qChest = new THREE.Quaternion();
 const qNeck = new THREE.Quaternion();
 const qHead = new THREE.Quaternion();
 const qGrip = new THREE.Quaternion();
+const qHeld = new THREE.Quaternion();
 const qArm = new THREE.Quaternion();
 const qFore = new THREE.Quaternion();
 const e1 = new THREE.Euler();
@@ -265,6 +267,7 @@ export class KeeperMotion {
   dispose() {
     this.off();
     this.ball.dispose();
+    this.held.dispose();
   }
   readonly flameWorld = new THREE.Vector3();
   /** Set each frame by the owner. */
@@ -348,6 +351,7 @@ export class KeeperMotion {
       this.phase = (this.phase - err * 0.35 + 1) % 1;
     });
     this.ball = new BallPlay(model.root, ctx.quality !== 'low', (position) => ctx.events.emit('gaa:solo', { position }));
+    this.held = new Hands(model.root);
     model.cape.shape = 0.012;
     model.skirt.shape = 0.03;
   }
@@ -411,6 +415,7 @@ export class KeeperMotion {
   private strokes = 0;
   private wasPhase = 0;
   readonly drumming = new DrumPlay();
+  private readonly held: Hands;
   /** The drum and tipper, while they are lent to her. */
   kit: DrumKit | null = null;
   /** Beats a second. Set by the owner. */
@@ -566,6 +571,7 @@ export class KeeperMotion {
       this.gestureT = 0;
     }
     this.gestureT += dt;
+    this.held.update(dt, this.gesture, this.gestureT);
 
     const glide = P.mode === 'glide' && !boat;
     const swim = P.mode === 'swim' && !boat;
@@ -882,6 +888,31 @@ export class KeeperMotion {
         W.curve = 0.1;
         W.headYaw = 0.5 * Math.sin(this.time * 0.23) + 0.2 * Math.sin(this.time * 0.61);
         W.headPitch = -0.03;
+        break;
+      case 'kneel':
+        W.kneel = W.hook = 1;
+        W.lean = 0.3;
+        W.curve = 0.36;
+        W.headPitch = 0.42;
+        W.headYaw = -0.12 + 0.12 * Math.sin(this.time * 0.6);
+        break;
+      case 'stone':
+        W.kneel = W.hook = 1;
+        W.lean = 0.12;
+        W.curve = 0.2;
+        W.headPitch = 0.5;
+        break;
+      case 'table':
+        W.sit = W.hook = 1;
+        W.lean = 0.2;
+        W.curve = 0.22;
+        // At whoever is asking, and down at her hands when it is a hard one.
+        W.headPitch = 0.02 + 0.3 * smooth(0.75, 0.95, Math.sin(this.time * 0.53));
+        break;
+      case 'led':
+        W.hook = 1;
+        W.curve = 0.17;
+        W.headPitch = 0.34;
         break;
       case 'whistle': {
         const k = smooth(0, 0.22, t);
@@ -1252,7 +1283,8 @@ export class KeeperMotion {
     }
     if (N.sit > 0.001) {
       hips.lerp(v2.set(0, SEAT, -0.01), N.sit);
-      pitch = lerp(pitch, -0.06, N.sit);
+      // Back in the chair, or forward with both arms on the table.
+      pitch = lerp(pitch, this.gesture === 'table' ? 0.02 + 0.17 * this.held.w : -0.06, N.sit);
       roll += N.swing;
     }
     if (N.row > 0.001 && this.boat) {
@@ -1336,7 +1368,7 @@ export class KeeperMotion {
         N.fly > 0.3 ||
         N.swim > 0.3 ||
         (P.drum ? this.drumming.joy < 0.5 : false) ||
-        (P.gesture !== 'none' && P.gesture !== 'pet' && P.gesture !== 'sit'),
+        (P.gesture !== 'none' && P.gesture !== 'pet' && P.gesture !== 'sit' && P.gesture !== 'table'),
     );
     const lw = this.lookW * upright;
     const hy = this.headY.step(
@@ -1621,6 +1653,11 @@ export class KeeperMotion {
         grip(S, S > 0 ? D.L : D.R, v5, qGrip);
         H.lerp(v5, D.w);
       }
+      const E = this.held;
+      if (E.w > 0.01) {
+        grip(S, S > 0 ? E.L : E.R, v5, qHeld);
+        H.lerp(v5, E.w);
+      }
       const elbowPole = v5.set(S * (0.55 + run * 0.1), -0.55 - N.air * 0.2, -0.75);
       if (N.fly > 0.5) elbowPole.set(S, -0.2, -0.3);
       // A hand held high keeps the elbow out to the side.
@@ -1629,6 +1666,7 @@ export class KeeperMotion {
       if (S > 0) elbowPole.lerp(v6.set(0.8, this.atFace === SHADE ? -0.45 : -1, 0.1), this.faceW);
       const lu = this.armU;
       const lf = this.armF;
+      if (E.w > 0.01) elbowPole.lerp(v6.copy((S > 0 ? E.L : E.R).pole).setX(S * (S > 0 ? E.L : E.R).pole.x), E.w);
       reach(v6, sh, H, lu, lf, elbowPole);
       side.set(1, 0, 0);
       v1.copy(this.rest['elbow' + n])
@@ -1653,6 +1691,7 @@ export class KeeperMotion {
         q1.slerp(S > 0 ? BAR_L : BAR_R, N.cycle);
       }
       if (D.w > 0.01) q1.slerp(qGrip, D.w);
+      if (E.w > 0.01) q1.slerp(qHeld, E.w);
       B['hand' + n].quaternion.copy(q3.copy(q2).invert()).multiply(q1);
     }
   }
@@ -1693,6 +1732,10 @@ export class KeeperMotion {
       L[i] = damp(L[i], clamp(to), 9, dt);
       // The other has the lantern.
       R[i] = damp(R[i], N.swim > 0.5 ? 0.9 : easy * this.bare, 9, dt);
+      if (this.held.w > 0.01) {
+        L[i] = lerp(L[i], this.held.L.open[i], this.held.w);
+        R[i] = lerp(R[i], this.held.R.open[i], this.held.w);
+      }
     }
   }
 

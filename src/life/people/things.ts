@@ -361,6 +361,59 @@ export const pencilStub = () =>
     return [rod([0, -0.03, 0], [0, 0.07, 0], 0.004, m(0xd9a02e)), rod([0, 0.07, 0], [0, 0.082, 0], 0.002, m(0x222222))];
   });
 
+/** A plate of scones, the middle of its foot at 0. */
+export const scones = () =>
+  bench((keep, m) => {
+    const plate = new THREE.Mesh(
+      keep(
+        new THREE.LatheGeometry(
+          [
+            [0, 0],
+            [0.06, 0],
+            [0.105, 0.014],
+            [0.108, 0.018],
+            [0.06, 0.008],
+            [0, 0.007],
+          ].map(([x, y]) => new THREE.Vector2(x, y)),
+          28,
+        ),
+      ),
+      m(0xe9e4d6),
+    );
+    const out: THREE.Object3D[] = [plate];
+    const crust = m(0xc98f4e);
+    const side = m(0xe3c48e);
+    for (const [x, y, z] of [
+      [-0.036, 0.022, -0.02],
+      [0.037, 0.022, -0.018],
+      [0.001, 0.022, 0.043],
+      [0.004, 0.051, 0.004],
+    ]) {
+      const body = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.031, 0.033, 0.027, 16)), side);
+      const top = new THREE.Mesh(keep(new THREE.SphereGeometry(0.031, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2)), crust);
+      body.position.set(x, y, z);
+      top.position.set(x, y + 0.0125, z);
+      top.scale.y = 0.42;
+      out.push(body, top);
+    }
+    return out;
+  });
+
+/** A claw hammer, the grip at 0 and the head along +Y. */
+export const hammer = () =>
+  bench((keep, m) => {
+    const rod = rods(keep);
+    const ash = m(0xb58a55);
+    const iron = m(0x4b4e52);
+    return [
+      rod([0, -0.07, 0], [0, 0.21, 0], 0.0135, ash),
+      rod([0, 0.215, -0.02], [0, 0.215, 0.062], 0.0125, iron),
+      rod([0, 0.215, 0.05], [0, 0.215, 0.07], 0.0165, iron),
+      rod([0.007, 0.215, -0.02], [0.013, 0.197, -0.075], 0.006, iron),
+      rod([-0.007, 0.215, -0.02], [-0.013, 0.197, -0.075], 0.006, iron),
+    ];
+  });
+
 /** An envelope, held by its edge. */
 export const letter = () =>
   bench((keep, m) => {

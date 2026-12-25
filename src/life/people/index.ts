@@ -12,13 +12,15 @@ import { dressed } from '../festive';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../rig';
 import { settle } from '../steady';
 import type { FolkShop } from '../player/folk';
-import { Mien, type Hold } from '../player/figure';
+import { Mien, Hold } from '../player/figure';
 import { Body } from './body';
 import { Pulse, keepTime } from './clap';
 import { Flock } from '../wild/herds';
-import type { Flow, Nav } from '../nav';
+import { insideCollider, type Flow, type Nav } from '../nav';
 import { LOOKS } from './looks';
 import { STRANGERS } from './strangers';
+import { Fallen } from './fallen';
+import { BROUGHT, admit, afloat, page, recoil, write } from './accused';
 import { Spots, type Place, type Way } from './spots';
 import * as things from './things';
 import { Company, GUESTS, type Meeting } from './company';
@@ -106,6 +108,13 @@ export class Islander<Id extends AnyId = PersonId> {
   }
   /** Nobody has seen them go, or come back, for this long. */
   wait = 0;
+  /** Seconds since they were named, or -1. */
+  shock = -1;
+  /** Running somewhere. */
+  fled: Race | null = null;
+  /** What they are sitting in, that moves and takes them with it: x is across, y up and z ahead. */
+  seat: THREE.Object3D | null = null;
+  readonly thwart = new THREE.Vector3();
   /** The stretch of trail that is theirs. */
   from = 0;
   far = 0;
@@ -440,6 +449,10 @@ export class People implements Asked {
     if (p.wait > 9 || ((!p.here || !this.inView(p.position)) && (to?.pose === 'away' || !this.inView(to ? to.at : p.place.at))))
       this.settleDown(p, to);
   }
+  /** Puts them where they were told to be, whoever is looking: something else is wanted of them now. */
+  private due(p: Islander<AnyId>): void {
+    if (p.post !== p.now) this.settleDown(p, p.post);
+  }
   private inView(at: THREE.Vector3): boolean {
     const { camera } = this.ctx;
     if (this.last?.cinematic && !this.talker) return false;
@@ -452,7 +465,9 @@ export class People implements Asked {
     if (local(p)) this.company.drop(p);
     p.post = g;
     p.now = g;
-    p.greet = -1;
+    p.greet = p.shock = -1;
+    p.fled = p.seat = null;
+    if (p === this.minder) this.minder = null;
     p.cross = p.line = 0;
     const away = g?.pose === 'away';
     if (g) p.here = !away;
@@ -476,6 +491,35 @@ export class People implements Asked {
   private carrying(p: Islander<AnyId>): void {
     for (const k of ['needle', 'net', 'letter', 'brush', 'ball', 'pot', 'glass', 'book', 'stub'])
       if (p.parts[k]) p.parts[k].visible = !p.posted && !p.out;
+    this.bring(p);
+    // The sergeant's torch is only for the hunt.
+    if (p.id === 'sergeant' && p.parts.torch) p.parts.torch.visible = p.lent;
+  }
+  /** What they have in their hands to own up with, and the sergeant his notebook. */
+  private bring(p: Islander<AnyId>): void {
+    const { cap, root } = p.body!.folk;
+    const pose = p.now?.pose;
+    const names = pose === 'write' ? WRITING : pose === 'confess' ? (BROUGHT[p.id] ?? []) : [];
+    for (const k of names) {
+      if (!p.parts[k]) {
+        if (k === 'cap' && !cap) continue;
+        const o = k === 'cap' ? new THREE.Mesh(cap!.geometry, cap!.material) : new THREE.Mesh(this.own(PROPS[k]()), this.wood!);
+        o.name = k;
+        o.castShadow = o.receiveShadow = this.ctx.quality !== 'low';
+        root.add(o);
+        p.parts[k] = o;
+      }
+      p.parts[k].visible = true;
+    }
+    for (const k of ['cap', 'scones', 'hammer', 'book', 'stub'])
+      if (p.parts[k] && !names.includes(k) && (p.id !== 'ingrid' || p.posted)) p.parts[k].visible = false;
+    if (cap) cap.visible = !names.includes('cap');
+    if (pose === 'write') {
+      // Open on the table under his hands.
+      const s = 1 / p.body!.scale;
+      p.parts.book.position.set(-0.01, 0.73 * s, 0.56 * s);
+      p.parts.book.quaternion.identity();
+    }
   }
   private seats = new Map<Islander<AnyId>, THREE.Mesh>();
   private seat(p: Islander<AnyId>, kind: 'stool' | 'blanket' | null): void {
@@ -488,7 +532,7 @@ export class People implements Asked {
     }
     if (!kind) return;
     if (!o) {
-      o = new THREE.Mesh(kind === 'stool' ? things.creepie() : things.blanket(), kind === 'stool' ? this.wood! : this.wool());
+      o = new THREE.Mesh(kind === 'stool' ? things.creepie() : things.blanket(), kind === 'blanket' ? this.wool() : this.wood!);
       o.name = kind;
       o.castShadow = o.receiveShadow = this.ctx.quality !== 'low';
       this.object.add(o);
@@ -564,6 +608,10 @@ export class People implements Asked {
       b.busyHands = 1;
       b.look = null;
       b.quick = 3;
+    } else if (pose === 'write') {
+      write(p, now);
+    } else if (pose === 'confess') {
+      admit(p, now);
     } else if (pose === 'dance') {
       // Heel and toe, on the spot, with the arms left out of it.
       const beat = now * 2.05 + p.n * 0.5;
@@ -722,6 +770,7 @@ export class People implements Asked {
       back: () => {
         p.lent = false;
         for (const o of things) o.visible = true;
+        this.carrying(p);
         p.here = local(p) || (!!p.now && p.now.pose !== 'away');
         p.position.copy(p.now?.at ?? p.place.at);
         p.yaw = p.now?.yaw ?? p.place.yaw;
@@ -761,6 +810,119 @@ export class People implements Asked {
     this.contest = null;
     this.dog.stop();
     r.done();
+  }
+
+  /** A step back and a turned head, from somebody who has been named. */
+  flinch(id: AnyId): void {
+    const p = this.find(id);
+    if (p?.body && p.here && !p.lent) p.shock = 0;
+  }
+
+  /** Off as fast as they can go to `to`. What it gives back is true once they are there, or can't get any nearer. */
+  flee(id: AnyId, to: THREE.Vector3): () => boolean {
+    const p = this.find(id);
+    if (!p || p.lent) return () => true;
+    this.due(p);
+    p.here = true;
+    if (local(p)) this.company.drop(p);
+    p.greet = p.shock = -1;
+    p.fled = { to: to.clone(), flow: this.nav.field(to, this.last?.tide ?? 0), done: () => {}, t: 0, off: false };
+    const run = p.fled;
+    return () => p.fled !== run;
+  }
+  private run(p: Islander<AnyId>, dt: number): void {
+    const r = p.fled!;
+    r.t += dt;
+    if (this.nav.prepare(6000) && !r.flow.finished) r.flow.grow(4000);
+    const left = Math.hypot(r.to.x - p.position.x, r.to.z - p.position.z);
+    if (left < 0.5 || r.t > 45) {
+      p.fled = null;
+      // He stands where he has got to until he is put somewhere else.
+      p.post = p.now = { id: p.id, at: p.position.clone(), yaw: p.yaw, pose: 'stand' };
+      r.done();
+      return;
+    }
+    // Straight there until the way is known, and at the end of it.
+    if (left < 6 || !r.flow.along(p.position.x, p.position.z, 5, v)) v.copy(r.to);
+    const b = p.body!;
+    b.want.stand();
+    b.busyHands = 0;
+    b.look = null;
+    b.glad = 0;
+    b.brow = 0.6;
+    b.mouth = Math.max(b.mouth, 0.35 + 0.15 * Math.sin(this.time * 9));
+    // Looks back over his shoulder now and then, for as long as there is anybody behind him.
+    b.want.shake = 0.75 * smooth(0.7, 0.85, Math.sin(r.t * 1.9));
+    const G = p.goal;
+    G.yaw = Math.atan2(v.x - p.position.x, v.z - p.position.z);
+    G.turn = 7;
+    G.speed = left < 1.6 ? 2.2 : p.id === 'condy' ? 4.1 : 4.8;
+  }
+
+  /** Sits them in something that moves, on a seat `at` in its own space, facing its bow. Null lets them out. */
+  aboard(id: AnyId, boat: THREE.Object3D | null, at?: THREE.Vector3): void {
+    const p = this.find(id);
+    if (!p || p.lent) return;
+    this.due(p);
+    p.seat = boat;
+    p.fled = null;
+    if (!boat) {
+      p.body?.place(p.position, p.yaw);
+      return;
+    }
+    // The middle thwart of Condy's own boat, unless told otherwise.
+    p.thwart.copy(at ?? THWART);
+    p.here = true;
+    boat.getWorldPosition(p.position);
+    p.post = p.now = { id: p.id, at: p.position, yaw: 0, pose: 'stand' };
+  }
+
+  private minder: Islander<AnyId> | null = null;
+  private readonly trod = new THREE.Vector3();
+  /** One of them walks at her right side with a hand on her arm, wherever she goes, until null. Then they stay where they are. */
+  escort(id: AnyId | null): void {
+    const was = this.minder;
+    const p = id === null ? null : (this.find(id) ?? null);
+    if (p === was) return;
+    if (was) was.post = was.now = { id: was.id, at: was.position.clone(), yaw: was.yaw, pose: 'stand' };
+    this.minder = p && !p.lent ? p : null;
+    if (!this.minder || !this.last) return;
+    const her = this.last.player;
+    this.due(p!);
+    this.minder = p;
+    p!.here = true;
+    p!.fled = null;
+    if (p!.position.distanceTo(her.position) > 4) {
+      p!.position.copy(this.beside(her.position, her.yaw, -0.1, -0.46));
+      p!.yaw = her.yaw;
+      p!.body?.place(p!.position, her.yaw);
+    }
+    p!.post = p!.now = { id: p!.id, at: p!.position, yaw: her.yaw, pose: 'stand' };
+  }
+  private walkWith(p: Islander<AnyId>, dt: number, st: GameState): void {
+    const { position: her, yaw } = st.player;
+    const b = p.body!;
+    const W = b.want;
+    // Half a pace behind her shoulder.
+    this.trod.set(her.x - Math.cos(yaw) * 0.46 - Math.sin(yaw) * 0.1, 0, her.z + Math.sin(yaw) * 0.46 - Math.cos(yaw) * 0.1);
+    v.copy(p.position);
+    const k = 1 - Math.exp(-11 * dt);
+    p.position.x += (this.trod.x - p.position.x) * k;
+    p.position.z += (this.trod.z - p.position.z) * k;
+    const went = ((p.position.x - v.x) * Math.sin(p.yaw) + (p.position.z - v.z) * Math.cos(p.yaw)) / Math.max(dt, 1e-4);
+    p.goal.speed = Math.max(0, went);
+    p.goal.yaw = yaw;
+    p.goal.turn = 9;
+    // His left hand round her right arm, above the elbow.
+    const s = 1 / b.scale;
+    const { L } = W;
+    L.at.set(0.265 * s, 1.17 * s, 0.13);
+    L.fingers.set(0.75, -0.1, 0.55);
+    L.palm.set(0.35, -0.35, -0.85);
+    L.pole.set(0.35, -1, -0.5);
+    L.spread(0.25);
+    b.busyHands = 1;
+    if (!p.talking) b.look = p.eyes.set(her.x + Math.sin(yaw) * 5, her.y + 1.2, her.z + Math.cos(yaw) * 5);
   }
 
   /** A ewe with a black face and a bad attitude. */
@@ -891,7 +1053,7 @@ export class People implements Asked {
       }
     }
     if (p.id === 'manus') worn('whistle', things.whistle(), 'chest');
-    if (p.id.startsWith('garda')) thing('torch', things.torch(), this.wood, folk.rig.get('handR'));
+    if (p.id === 'sergeant' || p.id.startsWith('garda')) thing('torch', things.torch(), this.wood, folk.rig.get('handR'));
     if (p.id === 'delia' || (local(p) && GUESTS.includes(p.id))) hold('cup', things.teacup()).visible = false;
     this.object.add(folk.root);
     this.carrying(p);
@@ -900,6 +1062,42 @@ export class People implements Asked {
     body.place(p.position, p.yaw);
   }
   private last: GameState | null = null;
+  private fallen: Fallen | null = null;
+  /** A place for a dog beside whoever is lying there: along by his legs, facing up towards his chest, on the side that is open. */
+  bedside(at: THREE.Vector3, from: THREE.Vector3): { at: THREE.Vector3; yaw: number; him: THREE.Vector3 } | null {
+    const p = this.everybody.find((q) => q.now?.pose === 'lie' && Math.hypot(q.now.at.x - at.x, q.now.at.z - at.z) < 2.5);
+    if (!p) return null;
+    const { at: mid, yaw } = p.now!;
+    let best: { at: THREE.Vector3; yaw: number; him: THREE.Vector3 } | null = null;
+    let least = Infinity;
+    for (const side of [1, -1]) {
+      const spot = this.beside(mid, yaw, 0.5, 0.78 * side);
+      const shut = this.world.colliders.some((c) => insideCollider(c, spot.x, spot.z, 0.35));
+      // His left, for choice: that is the hand with the paper in it, and the side away from the wall.
+      const cost = (shut ? 100 : 0) + (side < 0 ? 3 : 0) + spot.distanceTo(from) * 0.1 + Math.abs(spot.y - mid.y) * 4;
+      if (cost >= least) continue;
+      least = cost;
+      best = { at: spot, yaw: yaw + Math.PI + 0.38 * side, him: this.beside(mid, yaw, -0.1, 0.25 * side) };
+    }
+    return best;
+  }
+  /** Manus has a second body, for where he is found. True when it has just been made. */
+  private lying(p: Islander<AnyId>, eye: number, busy: boolean): boolean {
+    if (p.id !== 'manus') return false;
+    const here = p.now?.pose === 'lie' && p.here && !p.lent && eye < SEEN;
+    let made = false;
+    if (here && !this.fallen && !busy) {
+      this.fallen = new Fallen(STRANGERS.manus, this.shop, this.own);
+      this.object.add(this.fallen.object);
+      made = true;
+    }
+    if (!this.fallen) return made;
+    this.fallen.object.visible = here;
+    if (!here) return made;
+    if (p.body) p.body.folk.root.visible = false;
+    this.fallen.place(p.now!.at, p.now!.yaw, STRANGERS.manus.scale, (x, z) => this.world.heightAt(x, z));
+    return made;
+  }
 
   /* ---- their days ---- */
 
@@ -1064,7 +1262,9 @@ export class People implements Asked {
     const other = this.voice === p.id ? null : this.voice && this.find(this.voice);
     const speaking = p.line > 0;
     // One who puts in a word says it to the other as much as to her.
-    const to = speaking ? (p !== this.talker && Math.floor(p.said / 1.3) % 2 ? this.talker : null) : other?.line ? other : null;
+    // It is the sergeant who has to be told that it was them.
+    const law = p.now?.pose === 'confess' ? this.everybody.find((q) => q.now?.pose === 'write') : undefined;
+    const to = law ?? (speaking ? (p !== this.talker && Math.floor(p.said / 1.3) % 2 ? this.talker : null) : other?.line ? other : null);
     if (to?.body) {
       to.body.folk.rig.get('head').getWorldPosition(p.eyes).y += 0.05;
       return p.eyes;
@@ -1085,7 +1285,9 @@ export class People implements Asked {
     b.glad = 0.75;
     const to = Math.atan2(p.eyes.x - p.position.x, p.eyes.z - p.position.z);
     const seated = W.hips.y < 0.7;
-    if (!seated) {
+    if (!seated && p.now?.pose === 'confess') {
+      // He faces the table and the man behind it, whoever he is talking to.
+    } else if (!seated) {
       if (!p.posted) W.stand();
       p.goal.speed = 0;
       p.goal.yaw = p === this.talker ? Math.atan2(st.player.position.x - p.position.x, st.player.position.z - p.position.z) : to;
@@ -1095,6 +1297,13 @@ export class People implements Asked {
       const a = clamp(wrapAngle(to - p.yaw), -1, 1);
       W.spine.y += a * 0.25;
       W.chest.y += a * 0.3;
+    }
+    if (p.line <= 0 && p.now?.pose === 'write') {
+      // What she says goes down on the page, and he looks at her when it is worth looking.
+      if (Math.sin(this.time * 0.9) < 0.55) b.look = page(p);
+      b.close = false;
+      b.glad = 0.1;
+      return;
     }
     if (p.line <= 0) {
       // Not their turn: they listen with their eyebrows, and nod.
@@ -1140,7 +1349,16 @@ export class People implements Asked {
       const away = Math.atan2(p.eyes.x - p.position.x, p.eyes.z - p.position.z) + side * 0.42;
       p.eyes.set(p.position.x + Math.sin(away) * 3, p.position.y + 1.2 + 0.9 * pick(spell, 2), p.position.z + Math.cos(away) * 3);
     }
-    gesture(p, seated);
+    // Whoever has come to own up says it with what is in their hands, and one who is writing goes on writing.
+    if (p.now?.pose === 'confess' || p.now?.pose === 'write') {
+      const { L, R } = W;
+      kept.L.copy(L);
+      kept.R.copy(R);
+      gesture(p, seated);
+      L.copy(kept.L);
+      R.copy(kept.R);
+      b.busyHands = 1;
+    } else gesture(p, seated);
     if (p.id === 'grainne' && !p.posted) carry(W.L);
     void dt;
   }
@@ -1167,6 +1385,11 @@ export class People implements Asked {
       const gap = Math.hypot(her.x - p.position.x, her.z - p.position.z);
       const eye = camera.position.distanceTo(p.position);
       this.move(p, dt);
+      if (this.lying(p, eye, busy)) {
+        busy = true;
+        this.made = 4;
+      }
+      if (p.now?.pose === 'lie' && !p.lent) continue;
       if (!p.here && !this.gone && !this.abroad && !p.post && this.lives(p)) {
         ball.center.copy(p.position);
         ball.radius = 2;
@@ -1186,7 +1409,7 @@ export class People implements Asked {
       }
       // In a race he runs on, though she stayed behind at the start.
       if (p.here && eye < 70 && this.inView(p.position)) p.seen = this.time;
-      const near = p.here && (p.lent || p.state === 'race' || eye < (p.body ? SEEN : MAKE));
+      const near = p.here && (p.lent || p.state === 'race' || p === this.minder || eye < (p.body ? SEEN : MAKE));
       if (near && !p.body && !busy) {
         this.make(p);
         busy = true;
@@ -1217,12 +1440,23 @@ export class People implements Asked {
       // Deep in talk with somebody, they see her only when she is nearly beside them.
       p.notice(dt, this.time, gap, free && !this.talker && !(p.visit?.on && gap > 6));
       this.habit(p, dt, st, this.time);
+      if (p.shock >= 0) {
+        p.shock += dt;
+        if (!recoil(p, dt)) p.shock = -1;
+      }
+      if (p.fled) this.run(p, dt);
+      if (p === this.minder) this.walkWith(p, dt, st);
+      if (p.seat) {
+        afloat(p, dt, this.time);
+        b.folk.root.updateMatrixWorld();
+        continue;
+      }
       const G = p.goal;
       b.speed = damp(b.speed, G.speed, G.speed > b.speed ? 3.2 : 6, dt);
       if (b.speed < 0.02) b.speed = 0;
       const turn = wrapAngle(G.yaw - p.yaw);
       p.yaw += clamp(turn * (1 - Math.exp(-G.turn * dt)), -7 * dt, 7 * dt);
-      if (!p.way || p.talking || p.astray || p.posted || p.loose) {
+      if (p !== this.minder && (!p.way || p.talking || p.astray || p.posted || p.loose)) {
         p.position.x += Math.sin(p.yaw) * b.speed * dt;
         p.position.z += Math.cos(p.yaw) * b.speed * dt;
       }
@@ -1387,6 +1621,7 @@ const HANDS: [part: string, S: 1 | -1][] = [
   ['letter', 1],
   ['book', 1],
   ['stub', -1],
+  ['hammer', -1],
   ['pot', -1],
   ['cup', -1],
 ];
@@ -1398,7 +1633,7 @@ const am = new THREE.Matrix4();
 function tools(p: Islander<AnyId>): void {
   for (const [name, S] of HANDS) {
     const o = p.parts[name];
-    if (!o || !o.visible) continue;
+    if (!o || !o.visible || (name === 'book' && p.now?.pose === 'write')) continue;
     const h = p.body!.now.hand(S);
     az.copy(h.fingers).normalize();
     if (name === 'book') {
@@ -1410,13 +1645,36 @@ function tools(p: Islander<AnyId>): void {
     o.position.copy(h.at);
     o.quaternion.setFromRotationMatrix(am.makeBasis(ax, ay, az));
   }
-  const { needle: n } = p.parts;
+  const { needle: n, cap, scones } = p.parts;
+  const { L, R } = p.body!.now;
+  if (cap?.visible) {
+    // By the two sides of it, crown up, tipping as it goes round.
+    cap.position.addVectors(L.at, R.at).multiplyScalar(0.5);
+    cap.rotation.set(0.35, 0, (L.at.y - R.at.y) * 5);
+    cap.position.y -= 0.045;
+  }
+  if (scones?.visible) scones.position.addVectors(L.at, R.at).multiplyScalar(0.5).y += 0.022;
   if (!n) return;
   const h = p.body!.now.R;
   n.position.copy(h.at);
   LIFT.set(0.5, 0.15, 0.6).normalize();
   n.quaternion.setFromUnitVectors(v2.set(0, 1, 0), LIFT);
 }
+
+/** Things made only when the story calls for them. */
+const PROPS: Record<string, () => THREE.BufferGeometry> = {
+  scones: things.scones,
+  hammer: things.hammer,
+  letter: things.letter,
+  book: things.notebook,
+  stub: things.pencilStub,
+};
+const WRITING = ['book', 'stub'];
+
+const THWART = new THREE.Vector3(0, 0.258, -0.15);
+
+/** Where hands were before talk moved them. */
+const kept = { L: new Hold(), R: new Hold() };
 
 const LIFT = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
