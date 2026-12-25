@@ -31,6 +31,8 @@ class Shape {
   sheet(P: V[], uv: [number, number][], n: V, tile: Leaf, c: V, sway: number[]) {
     for (const i of [0, 1, 2, 0, 2, 3]) this.v(P[i], n, c, [uv[i][0], uv[i][1], -1, tile], sway[i]);
   }
+  /** The point of a blade of grass, in one plain colour */
+  blade(P: V[], n: V, tile: Leaf, c: V, sway: number[]) { for (let i = 0; i < 3; i++) this.v(P[i], n, c, [0, 0, -1, tile], sway[i]); }
   /** Tapered limb */
   limb(a: V, b: V, r0: number, r1: number, seg: number, c: V, s0: number, s1: number) {
     const d: V = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1, u: V = Math.abs(d[1]) / l > 0.9 ? [1, 0, 0] : [0, 1, 0];
@@ -47,8 +49,8 @@ class Shape {
 const unit = (v: V): V => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 
 /** Fill a flattened ball with leaf clusters: a soft skin lit from its shape, and a dark heart behind it so the gaps look into shade. */
-function puff(S: Shape, r: Rand, c: V, rx: number, ry: number, n: number, size: number, tile: Leaf, dark: V, light: V, top: number) {
-  const core = Math.round(n * 0.22);
+function puff(S: Shape, r: Rand, c: V, rx: number, ry: number, n: number, size: number, tile: Leaf, dark: V, light: V, top: number, heart = 0.22) {
+  const core = Math.round(n * heart);
   for (let i = 0; i < n; i++) {
     const inner = i < core, j = inner ? i : i - core, m = inner ? core : n - core;
     // even cover of the ball, a little emptier below
@@ -87,30 +89,46 @@ function pine(r: Rand, full: boolean): Shape {
   return S;
 }
 
-/** Hawthorn: a short twisted trunk forking low, and a thick wedge of crown sheared by the wind. */
+/**
+ * Hawthorn on an open shore: a short twisted trunk leaning away from the weather. The west side is bitten back to bare
+ * twigs and a thin close hedge; the crown climbs from it like a wave and breaks up ragged to leeward, toward +x.
+ */
 function thorn(r: Rand, full: boolean): Shape {
-  const S = new Shape(), H = 4.1, seg = full ? 7 : 4;
-  const a: V = [0, -0.3, 0], b: V = [0.12, 0.45, 0.10], c: V = [0.06 + r() * 0.1, 0.95, -0.06], d: V = [0.36 + r() * 0.2, 1.4, 0.02];
-  const head = Array.from({ length: 11 }, (_, k) => {
-    // low on the windward side, rising and reaching out to leeward
-    const u = k / 10, x = -0.85 + u * 3.4 + (r() - 0.5) * 0.4, y = 1.72 + 1.45 * Math.sin(Math.min(1, u * 1.2) * 1.45) + (r() - 0.5) * 0.5, z = (((k * 1.7) % 2) - 1) * 1.0;
-    return { c: [x, y, z] as V, R: (0.62 + 0.22 * Math.sin(u * 3.1)) * (0.8 + r() * 0.4), wob: (r() - 0.5) * 0.35 };
-  });
+  const S = new Shape(), H = 4.1, seg = full ? 7 : 4, dark: V = [0.040, 0.058, 0.024], light: V = [0.132, 0.164, 0.056];
+  const a: V = [0, -0.3, 0], b: V = [0.10, 0.42, 0.09], c: V = [0.10 + r() * 0.1, 0.90, -0.07], d: V = [0.52 + r() * 0.2, 1.36, 0.03];
   if (full) S.limb([0.03, -0.3, 0], [0.04, 0.2, 0.03], 0.32, 0.20, seg, BARK2, 0, 0.02);
   S.limb(a, b, 0.21, 0.165, seg, BARK2, 0, 0.05); S.limb(b, c, 0.165, 0.14, seg, BARK2, 0.05, 0.12); S.limb(c, d, 0.13, 0.095, seg, BARK2, 0.12, 0.25);
-  // boughs fork from the trunk, and each forks again into its part of the crown
-  for (let g = 0; g < 4; g++) {
-    const mine = head.filter((_, k) => Math.min(3, Math.floor(k / 3)) === g), n = mine.length, from = g < 2 ? c : d;
-    const m: V = [0, 0, 0]; for (const q of mine) for (let i = 0; i < 3; i++) m[i] += q.c[i] / n;
-    const knee: V = [lerp(from[0], m[0], 0.42) + 0.08, lerp(from[1], m[1], 0.50) - 0.06, lerp(from[2], m[2], 0.42) + (g - 1.5) * 0.1];
-    S.limb(from, knee, 0.095, 0.060, full ? 6 : 3, BARK2, 0.2, 0.35);
+  const heads = Array.from({ length: 19 }, (_, k) => {
+    // the hem of the crown is sheared along one rising line; the lee end hangs in pieces
+    const u = (k + 0.5) / 19, lee = smooth(0.55, 1, u), z = Math.sin(k * 2.39996) * (0.55 + 0.75 * Math.sin(Math.min(1, u + 0.18) * 2.6)), top = 1.45 + 1.95 * Math.pow(u, 0.62) - 0.28 * z * z;
+    return { u, lee, c: [-0.75 + u * 3.9 + (r() - 0.5) * 0.3, top - (k % 3) * (0.20 + 0.26 * lee) - r() * (0.12 + 0.42 * lee), z] as V, R: (0.36 + 0.30 * Math.sin(Math.min(1, u * 1.3) * 2.4)) * (0.8 + r() * 0.4) };
+  });
+  // boughs fork from the trunk and lean over together, and each forks again into its part of the crown
+  for (let g = 0; g < 5; g++) {
+    const mine = heads.filter((_, k) => Math.min(4, Math.floor(k / 4)) === g), n = mine.length, from = g < 2 ? c : d, m: V = [0, 0, 0];
+    for (const q of mine) for (let i = 0; i < 3; i++) m[i] += q.c[i] / n;
+    const knee: V = [lerp(from[0], m[0], 0.40) - 0.05, lerp(from[1], m[1], 0.55), lerp(from[2], m[2], 0.42) + (g - 2) * 0.08];
+    S.limb(from, knee, 0.088, 0.056, full ? 6 : 3, BARK2, 0.2, 0.35);
     for (const q of mine) {
-      if (!full) { S.limb(knee, [q.c[0], q.c[1] - 0.1, q.c[2]], 0.045, 0.02, 2, BARK2, 0.35, 0.6); continue; }
-      const mid: V = [lerp(knee[0], q.c[0], 0.5) - q.wob * 0.4, lerp(knee[1], q.c[1], 0.42), lerp(knee[2], q.c[2], 0.5) + q.wob];
-      S.limb(knee, mid, 0.052, 0.034, 5, BARK2, 0.35, 0.45); S.limb(mid, [q.c[0], q.c[1] + 0.05, q.c[2]], 0.034, 0.012, 4, BARK2, 0.45, 0.6);
+      if (!full) { S.limb(knee, [q.c[0], q.c[1] - 0.05, q.c[2]], 0.040, 0.016, 2, BARK2, 0.35, 0.6); continue; }
+      const mid: V = [lerp(knee[0], q.c[0], 0.5) - 0.10, lerp(knee[1], q.c[1], 0.62), lerp(knee[2], q.c[2], 0.5) + (r() - 0.5) * 0.25];
+      S.limb(knee, mid, 0.046, 0.030, 5, BARK2, 0.35, 0.45); S.limb(mid, [q.c[0] + 0.12, q.c[1], q.c[2]], 0.030, 0.010, 4, BARK2, 0.45, 0.6);
     }
   }
-  for (const q of head) puff(S, r, q.c, q.R, q.R * 0.62, full ? 34 : 8, full ? 0.42 : 0.74, Leaf.Round, [0.036, 0.056, 0.022], [0.128, 0.166, 0.054], H);
+  if (full) for (let k = 0; k < 16; k++) { // killed by the salt: bare twigs to windward, pointing the way the wind goes
+    const y = 1.15 + r() * 1.25, z = (r() - 0.5) * 1.6, x = -0.75 - r() * 0.45, L = 0.5 + r() * 0.4;
+    S.limb([x + L * 0.9, y - 0.12, z * 0.7], [x, y, z], 0.016, 0.006, 3, BARK2, 0.4, 0.6); S.limb([x + 0.05, y, z], [x + 0.10 + r() * 0.2, y + 0.22 + r() * 0.15, z + (r() - 0.5) * 0.3], 0.007, 0.003, 3, BARK2, 0.6, 0.7);
+  }
+  for (const q of heads) {
+    const n = Math.round((full ? 4 + 18 * smooth(0.04, 0.42, q.u) - 7 * q.lee : 1.6 + 5 * smooth(0.04, 0.42, q.u) - q.lee)), size = full ? 0.34 : 0.56;
+    puff(S, r, q.c, q.R * (1 + 0.45 * q.lee), q.R * 0.50, n, size, Leaf.Round, dark, light, H, 0.06);
+    // shoots that got away to leeward, with sky between them
+    if (q.lee > 0.1 || (full && r() < 0.3)) for (let e = 0; e < (full ? 3 : 1); e++) {
+      const L = 0.45 + r() * 0.65, tip: V = [q.c[0] + q.R * 0.7 + L, q.c[1] + (r() - 0.62) * 0.55, q.c[2] + (r() - 0.5) * 0.9];
+      if (full) S.limb(q.c, tip, 0.012, 0.004, 3, BARK2, 0.6, 0.9);
+      for (let i = 0; i < (full ? 4 : 1); i++) { const t = full ? 0.45 + 0.18 * i : 0.8, sh = 0.75 + r() * 0.5; S.leaf([lerp(q.c[0], tip[0], t), lerp(q.c[1], tip[1], t) + (r() - 0.5) * 0.1, lerp(q.c[2], tip[2], t)], unit([0.5, 0.8, (r() - 0.5)]), (full ? 0.25 : 0.40) * (1.1 - 0.35 * t), Leaf.Round, [light[0] * sh * 0.9, light[1] * sh * 0.9, light[2] * sh * 0.9], 0.8); }
+    }
+  }
   return S;
 }
 
@@ -130,6 +148,26 @@ function bracken(r: Rand, full: boolean): Shape {
     for (let q = 0; q < seg; q++) {
       const t0 = q / seg, t1 = (q + 1) / seg, A = at(t0), B = at(t1), e = (p: V, m: number): V => [p[0] - s * w * m, p[1] - 0.06 * Math.abs(m), p[2] + c * w * m];
       for (const m of [-1, 1]) S.sheet([e(A, 0), e(A, m), e(B, m), e(B, 0)], [[0, -1 + 2 * t0], [m, -1 + 2 * t0], [m, -1 + 2 * t1], [0, -1 + 2 * t1]], unit([-c * 0.35 - s * m * 0.35, 1, -s * 0.35 + c * m * 0.35]), Leaf.Frond, [sh * (0.7 + 0.3 * t1), sh * (0.7 + 0.3 * t1), sh], [t0, t0, t1, t1].map((v) => v * 0.7));
+    }
+  }
+  return S;
+}
+
+/**
+ * Marram, the grass that holds a dune together: a dense tussock of rolled, grey-green blades that rise stiffly and bow over
+ * at the tips, with last year's bleached straw among them and round the foot.
+ */
+function marram(r: Rand, full: boolean): Shape {
+  const S = new Shape(), n = full ? 44 : 13, solid: [number, number][] = [[0, 0], [0, 0], [0, 0], [0, 0]];
+  for (let k = 0; k < n; k++) {
+    const a = k * 2.39996 + r() * 0.8, q = Math.sqrt((k + 0.5) / n), foot = 0.17 * q, old = r() < 0.26, L = (0.95 - 0.30 * q) * (0.72 + r() * 0.5) * (old ? 0.8 : 1), out = (0.10 + 0.46 * q) * (0.7 + r() * 0.6) + (old ? 0.14 : 0);
+    const c = Math.cos(a), s = Math.sin(a), w = (full ? 0.0078 : 0.030) * (0.8 + r() * 0.5), t = a + 1.5708 + (r() - 0.5) * 1.6, wx = Math.cos(t) * w, wz = Math.sin(t) * w, droop = 0.10 + 0.34 * q + r() * 0.2;
+    const at = (u: number): V => [c * (foot + out * u * (0.55 + 0.75 * u)) + 0.10 * u * u, L * (u - droop * u * u * u) - 0.03, s * (foot + out * u * (0.55 + 0.75 * u))];
+    const g = 0.75 + r() * 0.5, tone = (u: number): V => old ? [lerp(0.16, 0.68, u) * g, lerp(0.13, 0.58, u) * g, lerp(0.07, 0.36, u) * g] : [lerp(0.040, 0.310, u) * g, lerp(0.056, 0.345, u) * g, lerp(0.022, 0.150, u) * g];
+    const up = unit([c * 0.35, 1, s * 0.35]), cuts = full ? [0, 0.5, 0.82, 1] : [0, 0.62, 1];
+    for (let i = 1; i < cuts.length; i++) {
+      const u0 = cuts[i - 1], u1 = cuts[i], A = at(u0), B = at(u1), f0 = 1 - 0.55 * u0, f1 = i === cuts.length - 1 ? 0 : 1 - 0.55 * u1, P: V[] = [[A[0] - wx * f0, A[1], A[2] - wz * f0], [A[0] + wx * f0, A[1], A[2] + wz * f0], [B[0] + wx * f1, B[1], B[2] + wz * f1], [B[0] - wx * f1, B[1], B[2] - wz * f1]];
+      if (f1) S.sheet(P, solid, up, Leaf.Frond, tone((u0 + u1) / 2), [u0, u0, u1, u1]); else S.blade([P[0], P[1], B], up, Leaf.Frond, tone(0.92), [u0, u0, u1]);
     }
   }
   return S;
@@ -293,10 +331,10 @@ export class Wilds {
     const off = (a: { x: number; z: number }, b: { x: number; z: number }, x: number, z: number) => { const dx = b.x - a.x, dz = b.z - a.z, t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz), 0, 1); return Math.hypot(a.x + dx * t - x, a.z + dz * t - z); };
     const first = s.lighthouses[0].base;
     /** tall things also keep the views and the flight clear */
-    const free = (x: number, z: number, rad: number, tall = false, layout = false) => {
+    const free = (x: number, z: number, rad: number, tall = false, layout = false, dune = false) => {
       const y = h(x, z);
       if (y < 1.4 || Math.abs(x) > 700 || Math.abs(z) > 700) return false;
-      if (island.pitchAt(x, z) < 11 + rad || island.fieldAt(x, z) < 2 + rad || island.strandAt(x, z)) return false;
+      if (island.pitchAt(x, z) < 11 + rad || island.fieldAt(x, z) < 2 + rad || (!dune && island.strandAt(x, z))) return false;
       for (let k = 0; k < 8; k++) if (island.pathAt(x + Math.cos(k * 0.785) * (rad + 0.9), z + Math.sin(k * 0.785) * (rad + 0.9)) > 0.10) return false;
       if (island.pathAt(x, z) > 0.06) return false;
       if (s.braziers.some((p) => D(p.bowl, x, z) < 4.6 + rad || D(p.position, x, z) < 3 + rad) || s.pages.some((p) => D(p.position, x, z) < 4.5 + rad) || s.shards.some((p) => D(p.position, x, z) < 4 + rad)) return false;
@@ -312,13 +350,15 @@ export class Wilds {
       { shape: thorn, list: [], swap: hi ? 50 : 30, reach: 900, top: 4.6, mat: mk(0.6, false, false, [[0.86, 0.95, 0.95], [1.32, 1.14, 0.78], [0.80, 0.77, 0.70]], 0.85, { c: [0.098, 0.078, 0.042], k: 0.80, snow: 0.6 }), seed: 'thorn' },
       { shape: gorse, list: [], swap: hi ? 34 : 20, reach: low ? 150 : 330, top: 1.6, mat: mk(0.18, true, false, [[0.9, 0.95, 0.95], [1.2, 1.12, 0.9], [0.80, 0.50, 0.030]], 0.8, { c: [0.055, 0.076, 0.045], k: 0.55, snow: 0.45 }), seed: 'gorse' },
       { shape: bracken, list: [], swap: hi ? 24 : 14, reach: low ? 60 : 130, top: 1.2, mat: mk(0.22, true, false, [[0.080, 0.132, 0.038], [0.200, 0.150, 0.055], [1, 1, 1]], 0.45, { c: [0.125, 0.068, 0.032], k: 0.92, snow: 0.40 }), seed: 'bracken' },
+      { shape: marram, list: [], swap: hi ? 13 : 8, reach: low ? 55 : 130, top: 1, mat: mk(0.30, true, false, [[0.86, 0.92, 0.90], [1.12, 1.08, 1.0], [1, 1, 1]], 0.55, { c: [0.20, 0.165, 0.095], k: 0.45, snow: 0.35 }), seed: 'marram' },
     ];
     const [PINE, THORN, GORSE, BRACKEN] = [0, 1, 2, 3];
     const add = (k: number, x: number, z: number, size: number) => {
       if (island.sandAt(x, z) > 0.25) return;
       const p: Plant = { x, y: h(x, z) - 0.04, z, s: size, yaw: k < 2 ? (r() - 0.5) * 0.9 : r() * 6.283, tint: r(), bloom: k === GORSE ? 0.75 + r() * 0.5 : k === THORN ? (r() < 0.35 ? 1 : 0) : 0 };
       if (k === BRACKEN) p.tint = clamp(smooth(0.25, 0.75, island.heathAt(x, z)) * 0.55 + r() * 0.55, 0, 1);
-      kinds[k].list.push(p);
+      // no pine stands the salt behind the landing: hawthorns take their places there, and nobody walks into anything new
+      if (k === PINE && D(s.landing.position, x, z) < 260 && p.y < 34) kinds[THORN].list.push({ ...p, s: size * 1.28, bloom: p.tint < 0.22 ? 1 : 0 }); else kinds[k].list.push(p);
       if (k < 2) { colliders.push({ kind: 'cylinder', x, z, r: (k ? 0.26 : 0.30) * size, y0: p.y - 1, y1: p.y + (k ? 2.2 : 4) * size }); this.shade.push([x + 0.5, z, (k ? 2.2 : 2.7) * size, 0.55]); } else this.shade.push([x, z, (k === GORSE ? 1.15 : 0.8) * size, k === GORSE ? 0.6 : 0.35]);
     };
     const cells = new Map<string, Builder>(), patch = low ? 512 : 256;
@@ -458,10 +498,23 @@ export class Wilds {
     }
 
     this.shore(near, island, ctx.rng('world/shore'), free, colliders);
+    { // marram along the top of the strands: every tussock knows its neighbours, and the wind keeps the sand bare between
+      const g = ctx.rng('world/dunes'), land = s.landing.position, want = low ? 750 : hi ? 4200 : 2600, clump = 1 / 2.1;
+      const hash = (a: number, b: number) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+      const lump = (x: number, z: number) => { const X = x * clump, Z = z * clump, i = Math.floor(X), j = Math.floor(Z); let m = 9; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) m = Math.min(m, Math.hypot(i + a + 0.15 + 0.7 * hash(i + a, j + b) - X, j + b + 0.15 + 0.7 * hash(j + b + 7.3, i + a) - Z) + 0.35 * hash(i + a + 3.1, j + b)); return m; };
+      for (let t = 0, m = 0; t < 150000 && m < want; t++) {
+        const home = t % 5 < 3, a = g() * 6.28319, d = home ? 8 + g() * 210 : 0, x = home ? land.x + Math.cos(a) * d : (g() - 0.5) * 1300, z = home ? land.z + Math.sin(a) * d : (g() - 0.5) * 1300, e = island.sandAt(x, z);
+        if (e < 0.015 || e > 0.90) continue;
+        const y = h(x, z); if (y < 2.5 || y > 9 || island.pathAt(x, z) > 0.12 || flat(x, z) > 0.55) continue;
+        const thick = smooth(0.92, 0.62, e) * smooth(0.0, 0.10, e), L = lump(x, z);
+        if (L > 0.26 + 0.40 * thick || !free(x, z, 0.1, false, false, true)) continue;
+        kinds[4].list.push({ x, y: y - 0.02, z, s: (0.74 + 0.46 * g()) * (0.74 + 0.36 * thick) * (1.12 - 0.5 * L), yaw: g() * 6.28319, tint: g(), bloom: 0 }); m++;
+      }
+    }
     for (const b of cells.values()) if (b.triangles) this.object.add(b.mesh(built, !low));
     for (const k of kinds) {
       const g = ctx.rng(`world/${k.seed}`), max = Math.max(1, k.list.length), nearS = k.shape(g, !low), farS = k.shape(ctx.rng(`world/${k.seed}`), false);
-      this.kinds.push({ list: k.list, near: lod(nearS, max, k.mat, true), far: lod(farS, max, k.mat, false), swap: low ? k.swap * 0.5 : k.swap, reach: k.reach, top: k.top });
+      this.kinds.push({ list: k.list, near: lod(nearS, max, k.mat, k.seed !== 'marram'), far: lod(farS, max, k.mat, false), swap: low ? k.swap * 0.5 : k.swap, reach: k.reach, top: k.top });
     }
   }
 
@@ -565,6 +618,6 @@ export class Wilds {
     }
   }
 
-  get counts() { return this.kinds.map((k) => k.list.length); }
+  get counts() { return this.kinds.slice(0, 4).map((k) => k.list.length); }
   dispose() { this.tex.dispose(); this.mats.forEach((m) => m.dispose()); this.object.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); }
 }

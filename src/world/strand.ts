@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Ctx } from '../core/types';
 import type { Island } from './island';
 import { Builder, Surf } from './build';
+import { shared } from './atmosphere';
 
 /**
  * What the sea leaves on the sand: kelp and wrack along the tide lines, shells, driftwood, feathers,
@@ -42,6 +43,44 @@ export class Strand {
       else if (k < 0.95) { if (y > 0.9 && !solid.some((s) => Math.hypot(s.x - x, s.z - z) < 4)) this.driftwood(b, r, g); }
       else this.oddment(b, r, g);
       n++;
+    }
+    // ---- the landing, where everyone comes ashore: the line itself, step by step, where the ground is painted with it
+    const tex = shared.tNoise.value as THREE.DataTexture, px = tex.image.data as Uint8Array, S = tex.image.width;
+    const noise = (u: number, v: number, ch: number) => {
+      const X = u * S - 0.5, Y = v * S - 0.5, i = Math.floor(X), j = Math.floor(Y), fx = X - i, fy = Y - j, at0 = (a: number, b: number) => px[((((b % S) + S) % S) * S + (((a % S) + S) % S)) * 4 + ch] / 255;
+      return (at0(i, j) * (1 - fx) + at0(i + 1, j) * fx) * (1 - fy) + (at0(i, j + 1) * (1 - fx) + at0(i + 1, j + 1) * fx) * fy;
+    };
+    const n1 = (x: number, z: number) => noise(x * 0.017, z * 0.017, 0), n2 = (x: number, z: number) => (noise(x * 0.061, z * 0.061, 0) * 0.55 + noise((x * 0.81 + z * 0.59) * 0.041, (z * 0.81 - x * 0.59) * 0.041, 0) * 0.45 - 0.5) * 1.35 + 0.5;
+    const st = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const land = island.sites.landing.position, a0 = Math.atan2(land.z, land.x), R0 = Math.hypot(land.x, land.z), step = q === 'low' ? 1.3 : q === 'medium' ? 0.5 : 0.32;
+    for (let s = -165; s < 165; s += step * (0.6 + 0.8 * r())) {
+      const a = a0 + s / R0, c = Math.cos(a), d = Math.sin(a);
+      let R = R0 + 90; // in from the sea, to where the last tide turned
+      const over = (R: number) => h(c * R, d * R) - 1.0 - (n1(c * R, d * R) - 0.5) * 0.7 - (n2(c * R, d * R) - 0.5) * 0.28;
+      while (R > R0 - 60 && over(R) < 0) R -= 0.5;
+      if (R <= R0 - 60 || R >= R0 + 89) continue;
+      const thick = st(0.20, 0.38, noise(c * R * 0.041, d * R * 0.037, 1));
+      if (r() > 0.10 + 0.90 * thick) continue;
+      R += (r() + r() - 1) * (thick > 0.3 && r() < 0.8 ? 0.38 : 1.1);
+      const x = c * R, z = d * R, y = h(x, z), k = r();
+      if (island.pierAt(x, z) || island.sandAt(x, z) < 0.4 || island.pathAt(x, z) > 0.4) continue;
+      const b = at(x, z); b.at(x, y, z, r() * 6.28319);
+      const g = lie(b, y);
+      if (thick > 0.3) { // where it lies thick it is a rope of old weed, dark and matted, with the odd bright frond thrown on top
+        b.at(x, y, z, Math.atan2(-Math.cos(a), -Math.sin(a)) + (r() - 0.5) * 0.5); this.mat(b, r, g, thick);
+        if (k < 0.52) continue;
+      }
+      if (k < 0.70) this.weed(b, r, g, thick); else if (k < 0.88) this.shells(b, r, g); else if (k < 0.93) this.sticks(b, r, g); else if (k < 0.96) this.feather(b, r, g); else if (k < 0.985 || solid.some((p) => Math.hypot(p.x - x, p.z - z) < 4)) this.sticks(b, r, g); else this.driftwood(b, r, g);
+    }
+    // round stones standing out of the sand about the edges of the shingle
+    if (q !== 'low') for (let t = 0, m = 0; t < 26000 && m < (q === 'high' ? 620 : 300); t++) {
+      const a = a0 + ((r() - 0.5) * 300) / R0, R = R0 + (r() - 0.7) * 130, x = Math.cos(a) * R, z = Math.sin(a) * R, y = h(x, z);
+      if (y < 1.5 || y > 5 || island.sandAt(x, z) < 0.45 || island.pathAt(x, z) > 0.3) continue;
+      const bank = st(0.42, 0.70, n2(x, z) * 0.5 + n1(x, z) * 0.5) * st(1.5, 3, y);
+      if (bank < 0.03 || bank > 0.75 || r() > 0.35 + bank) continue;
+      const b = at(x, z); b.at(x, y, z, r() * 6.28319);
+      b.trodden = true; b.set(Surf.Stone, [0x6d727a, 0x7f8287, 0x9a9890, 0x8d7468, 0x5c6169, 0xaaa79d][Math.floor(r() * 6)]);
+      const w = 0.035 + r() * r() * 0.10; this.pebble(b, 0, -w * (0.05 + 0.22 * r()), 0, w, w * (0.42 + r() * 0.24), w * (0.62 + r() * 0.3)); b.trodden = false; m++;
     }
     cells.forEach((c) => {
       if (!c.b.triangles) return;
@@ -95,6 +134,16 @@ export class Strand {
     }
   }
 
+  /** A tangle of bladder wrack and thongweed drawn out along the line, dried nearly black on top */
+  private mat(b: Builder, r: () => number, g: (x: number, z: number) => number, thick: number) {
+    const n = Math.round((this.reach > 45 ? 12 : 6) * (0.4 + 0.7 * thick)), seg = 3;
+    for (let k = 0; k < n; k++) {
+      b.set(Surf.Wood, [0x2f2816, 0x3b3019, 0x4a3a1c, 0x54481f, 0x3a2414][Math.floor(r() * 5)]);
+      const w = 0.008 + r() * r() * 0.020, u = r();
+      this.ribbon(b, r, g, { x: (r() + r() - 1) * 0.62, z: (r() + r() - 1) * 0.24, a: (r() < 0.5 ? 0 : 3.14) + (r() - 0.5) * 1.9 }, 0.16 + r() * 0.36, seg, (t) => w * (1 - 0.6 * t * t), 0.006 + 0.022 * u * u * thick);
+    }
+  }
+
   private shells(b: Builder, r: () => number, g: (x: number, z: number) => number) {
     const n = 2 + Math.floor(r() * 5);
     for (let k = 0; k < n; k++) {
@@ -105,6 +154,24 @@ export class Strand {
       const top = [x + Math.cos(a) * s * 0.6, y + s * 0.62, z + Math.sin(a) * s * 0.6], back = [x - Math.cos(a) * s * 0.35, y + 0.004, z - Math.sin(a) * s * 0.35];
       for (let i = 0; i < 4; i++) b.tri(top, P[i + 1], P[i], i & 1 ? 0.86 : 1.05);
       b.tri(top, P[0], back, 0.95); b.tri(top, back, P[4], 0.95);
+    }
+  }
+
+  /** Bits of twig and reed, thrown down together */
+  private sticks(b: Builder, r: () => number, g: (x: number, z: number) => number) {
+    for (let k = 0, n = 2 + Math.floor(r() * 4); k < n; k++) {
+      b.set(Surf.Wood, [0x7a6a52, 0x5d4c38, 0xa89878][Math.floor(r() * 3)]);
+      const a = r() * 6.28, L = 0.08 + r() * r() * 0.34, x = (r() - 0.5) * 0.6, z = (r() - 0.5) * 0.6, X = x + Math.cos(a) * L, Z = z + Math.sin(a) * L, w = 0.004 + L * 0.018;
+      b.bar([x, g(x, z) + w * 0.6, z], [X, g(X, Z) + w * (0.8 + 2 * r()), Z], w, 4, w * 0.6);
+    }
+  }
+
+  /** A stone rolled round by the sea, showing its upper half */
+  private pebble(b: Builder, x: number, y: number, z: number, w: number, t: number, d: number) {
+    const N = 9, rings = [[1, 0], [0.88, 0.52], [0.52, 0.87]], at = (j: number, i: number) => { const a = (i / N) * 6.28319, [c, s] = rings[j], X = Math.cos(a) * c, Z = Math.sin(a) * c, l = Math.hypot(X / w, s / t, Z / d); return { p: [x + X * w, y + s * t, z + Z * d], n: [X / w / l, s / t / l, Z / d / l] }; };
+    for (let i = 0; i < N; i++) {
+      for (let j = 0; j < 2; j++) { const A = at(j, i), B = at(j, i + 1), C = at(j + 1, i + 1), D = at(j + 1, i), sh = j ? 1 : 0.86; b.tri(A.p, C.p, B.p, sh, A.n, C.n, B.n); b.tri(A.p, D.p, C.p, sh, A.n, D.n, C.n); }
+      const A = at(2, i), B = at(2, i + 1); b.tri(A.p, [x, y + t, z], B.p, 1.04, A.n, [0, 1, 0], B.n);
     }
   }
 

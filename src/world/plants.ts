@@ -173,7 +173,8 @@ const plantVertex = (kind: Kind) => /* glsl */ `
   ${kind === 4 ? 'keep *= smoothstep(0.80, 0.55, sp.r) * smoothstep(0.42, 0.56, fineN + 0.30 * smoothstep(0.05, 0.3, sp.r) + (aSeed.w - 0.5) * 0.25);'
     : kind === 5 ? 'keep *= smoothstep(0.98, 0.80, sp.r) * smoothstep(0.50, 0.62, 0.5 * smoothstep(0.04, 0.35, sp.r) + 0.5 * fineN + (aSeed.w - 0.5) * 0.5);'
       : 'keep *= smoothstep(0.66, 0.34, sp.r + (aSeed.w - 0.5) * 0.44);'}
-  keep *= smoothstep(0.55, 0.25, sp.b + (fineN - 0.5) * 0.35);
+  float bare = smoothstep(0.05, 0.22, sp.b) * smoothstep(0.80, 0.45, sp.b) * smoothstep(9.0, 6.0, y); // sand blown in among it, as the ground is painted
+  keep *= smoothstep(0.52, 0.28, sp.b + bare * (0.20 + 1.5 * (0.50 - texture2D(tNoise, root * 0.115).r)) + (fineN - 0.5) * 0.25);
   keep *= smoothstep(0.76, 0.84, gn.y + (fineN - 0.5) * 0.10) * step(1.4, y);
   keep *= smoothstep(125.0, 96.0, y + (fineN - 0.5) * 40.0);
   ${kind === 0 ? /* glsl */ `

@@ -70,6 +70,8 @@ vec4 blades(vec2 uv, float n, float seed, float len, float wide) {
   }
   return best;
 }
+/** Which stone lies uppermost here, 0..1; 1 where there is only grit */
+float which0 = 1.0;
 /** Colour (square root of it) and height of one tile */
 vec4 tile(vec2 uv, int kind) {
   vec3 c; float h;
@@ -131,7 +133,7 @@ vec4 tile(vec2 uv, int kind) {
       vec3 g = mix(vec3(0.125, 0.130, 0.145), vec3(0.330, 0.320, 0.295), s.y); g = mix(g, vec3(0.270, 0.180, 0.140), step(0.84, s.w)); g = mix(g, vec3(0.50, 0.48, 0.45), step(0.92, s.y));
       float vein = smoothstep(0.90, 0.97, nz(uv * 4.0 + s.w * 7.0).g) * step(0.5, fract(s.w * 9.0));
       g = mix(g, vec3(0.52, 0.50, 0.47), vein * 0.6) * (0.80 + 0.40 * nz(uv * 3.0 + s.y).a);
-      c = g * (1.0 - 0.25 * s.z * s.z); h = top;
+      c = g * (1.0 - 0.25 * s.z * s.z); h = top; which0 = 0.24 * (3.0 - float(k) + fract(s.w * 13.7 + s.y * 5.1)); // the great ones on top are the last to go, so each that is left is whole
     }
   } else {
     // sand the wind has combed, with grit, broken shell and a few pebbles
@@ -152,12 +154,12 @@ vec4 tile(vec2 uv, int kind) {
 
 const FIRST = `${COMMON}
 uniform int uKind;
-void main() { gl_FragColor = tile(vUv, uKind); }`;
+void main() { if (uKind == 5) { tile(vUv, 4); gl_FragColor = vec4(which0); } else gl_FragColor = tile(vUv, uKind); }`;
 /** Colour and height as bytes */
 const COLOUR = /* glsl */ `precision highp float; varying vec2 vUv; uniform sampler2D tFrom;
 void main() { gl_FragColor = clamp(textureLod(tFrom, vUv, 0.0), 0.0, 1.0); }`;
 /** Slope of the height, how rough, how much sky */
-const SLOPE = /* glsl */ `precision highp float; varying vec2 vUv; uniform sampler2D tFrom; uniform float uPx; uniform vec4 uMake;
+const SLOPE = /* glsl */ `precision highp float; varying vec2 vUv; uniform sampler2D tFrom, tId; uniform float uPx; uniform vec4 uMake;
 float H(vec2 o) { return textureLod(tFrom, vUv + o * uPx, 0.0).a; }
 void main() {
   float h = H(vec2(0.0));
@@ -165,15 +167,15 @@ void main() {
   float dark = 0.0;
   for (int i = 0; i < 24; i++) { float r = (float(i) + 0.5) / 24.0, a = float(i) * 2.39996; dark += max(0.0, H(vec2(cos(a), sin(a)) * r * uMake.y / uPx) - h - 0.01 * r); }
   g = g / sqrt(1.0 + dot(g, g) * 0.35);
-  gl_FragColor = vec4(clamp(g * 0.25 + 0.5, 0.0, 1.0), clamp(uMake.w + 0.25 * (0.5 - h), 0.0, 1.0), clamp(1.0 - dark / 24.0 * uMake.z, 0.0, 1.0));
+  gl_FragColor = vec4(clamp(g * 0.25 + 0.5, 0.0, 1.0), uMake.w < 0.0 ? textureLod(tId, vUv, 0.0).r : clamp(uMake.w + 0.25 * (0.5 - h), 0.0, 1.0), clamp(1.0 - dark / 24.0 * uMake.z, 0.0, 1.0));
 }`;
-/** for each tile: height against width, reach and strength of the hollows' shade, roughness */
-const MAKE = [[0.052, 0.012, 9.0, 0.62], [0.018, 0.014, 3.6, 0.85], [0.060, 0.016, 7.0, 0.70], [0.045, 0.012, 7.0, 0.80], [0.040, 0.016, 5.0, 0.55]] as const;
+/** for each tile: height against width, reach and strength of the hollows' shade, roughness; the shingle has the numbers of its stones there instead */
+const MAKE = [[0.052, 0.012, 9.0, 0.62], [0.018, 0.014, 3.6, 0.85], [0.060, 0.016, 7.0, 0.70], [0.045, 0.012, 7.0, 0.80], [0.040, 0.016, 5.0, -1]] as const;
 
 export class Grain {
   /** rgb: square root of the colour; a: height */
   readonly tGrain = shared.tGrain;
-  /** rg: slope; b: roughness; a: sky seen */
+  /** rg: slope; b: roughness, or which stone; a: sky seen */
   readonly tGrainN = shared.tGrainN;
   private targets: THREE.WebGLArrayRenderTarget[];
 
@@ -186,15 +188,17 @@ export class Grain {
     };
     this.targets = [make(), make()];
     const temp = new THREE.WebGLRenderTarget(S, S, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
+    const ids = new THREE.WebGLRenderTarget(S, S, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     const vertexShader = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', base = { vertexShader, depthTest: false, depthWrite: false };
     const uKind = { value: 0 }, tFrom = { value: temp.texture }, uMake = { value: new THREE.Vector4() };
     const first = new THREE.ShaderMaterial({ ...base, fragmentShader: FIRST, uniforms: { tNoise: shared.tNoise, uKind } });
     const colour = new THREE.ShaderMaterial({ ...base, fragmentShader: COLOUR, uniforms: { tFrom } });
-    const slope = new THREE.ShaderMaterial({ ...base, fragmentShader: SLOPE, uniforms: { tFrom, uPx: { value: 1 / S }, uMake } });
+    const slope = new THREE.ShaderMaterial({ ...base, fragmentShader: SLOPE, uniforms: { tFrom, tId: { value: ids.texture }, uPx: { value: 1 / S }, uMake } });
     const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), first);
     q.frustumCulled = false; scene.add(q);
     const old = r.getRenderTarget(), auto = r.shadowMap.autoUpdate;
     r.shadowMap.autoUpdate = false;
+    uKind.value = 5; q.material = first; r.setRenderTarget(ids); r.render(scene, cam);
     for (let k = 0; k < 5; k++) {
       uKind.value = k; uMake.value.fromArray(MAKE[k]);
       q.material = first; r.setRenderTarget(temp); r.render(scene, cam);
@@ -203,7 +207,7 @@ export class Grain {
     }
     r.setRenderTarget(old);
     r.shadowMap.autoUpdate = auto;
-    temp.dispose(); first.dispose(); colour.dispose(); slope.dispose(); q.geometry.dispose();
+    temp.dispose(); ids.dispose(); first.dispose(); colour.dispose(); slope.dispose(); q.geometry.dispose();
     this.tGrain.value = this.targets[0].texture;
     this.tGrainN.value = this.targets[1].texture;
   }

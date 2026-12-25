@@ -291,33 +291,40 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         vec3 sand = mix(vec3(0.50, 0.385, 0.235), vec3(0.66, 0.545, 0.365), smoothstep(0.42, 0.60, n1 * 0.6 + n2 * 0.4));
         Bit bs = Bit(vec3(0.221, 0.218, 0.214), 0.39, vec2(0.0), 0.8, 1.0);
         if (spl.b > 0.02 || vW.y < 2.0) { // sand, and shingle thick in the middle of a bank and straying out over it
-          float bank = smoothstep(0.46, 0.68, n2 * 0.5 + n1 * 0.5 + (gr - 0.5) * 0.10) * smoothstep(1.5, 3.0, vW.y);
+          float bank = smoothstep(0.42, 0.70, n2 * 0.5 + n1 * 0.5 + (gr - 0.5) * 0.10) * smoothstep(1.5, 3.0, vW.y);
           if (eye < 160.0) bs = skGrain(vW.xz, gx.xz, gy.xz, 3.0, ${GRAIN_SIZE[3].toFixed(2)}, lay);
           sand *= bs.c / vec3(0.221, 0.218, 0.214);
           if (bank > 0.01) {
             Bit bp = skGrain(vW.xz, gx.xz, gy.xz, 4.0, ${GRAIN_SIZE[4].toFixed(2)}, lay);
-            // where they thin out, the taller stones still stand through the sand
-            float on = smoothstep(0.0, 0.07, bp.h - (1.0 - bank) * 0.68 + 0.02) * smoothstep(0.03, 0.16, bank);
-            sand *= 1.0 - mix(0.20, 0.42, smoothstep(0.04, 0.32, aSunDir.y)) * smoothstep(-0.20, 0.0, bp.h - (1.0 - bank) * 0.68) * (1.0 - on) * smoothstep(0.03, 0.16, bank); // damp sand drawn up round the foot of each
+            // where they thin out whole stones go, one here and one there, and those left lie deeper in the sand
+            float px4 = 2.0 * min(length(gx.xz), length(gy.xz)), cov = bank * (0.55 + 0.55 * bank), soft4 = mix(0.012, 0.42, smoothstep(0.02, 0.16, px4)), deep4 = 0.17 * (1.0 - bank);
+            float here = smoothstep(cov + soft4, cov - soft4, bp.r) * smoothstep(0.0, 0.05, bank), on = here * smoothstep(0.0, 0.045 + 0.2 * smoothstep(0.03, 0.16, px4), bp.h - deep4 + 0.01);
+            sand *= 1.0 - mix(0.20, 0.42, smoothstep(0.04, 0.32, aSunDir.y)) * smoothstep(-0.14, 0.0, bp.h - deep4) * (1.0 - on) * here; // damp sand drawn up round the foot of each
             #ifndef LOW
             if (eye < 22.0 && on < 0.98 && bank > 0.03 && aSunDir.y > 0.04) { // and its shadow: is there a taller stone a hand's breadth toward the sun?
               vec2 to = aSunDir.xz * min(0.055 / aSunDir.y, 0.11);
               vec2 su = (vW.xz + to) / ${GRAIN_SIZE[4].toFixed(2)}; // the height alone, from whichever laying shows here
               if (lay > 0.5) su = vec2(su.x * 0.777 - su.y * 0.629, su.x * 0.629 + su.y * 0.777) * 0.87 + vec2(0.37, 0.71);
-              float tall = textureGrad(tGrain, vec3(su, 4.0), gx.xz * 0.43, gy.xz * 0.43).a - (1.0 - bank) * 0.68;
-              sand *= 1.0 - 0.50 * smoothstep(0.04, 0.32, aSunDir.y) * (1.0 - 0.7 * aNight) * smoothstep(0.02, 0.12, tall) * (1.0 - on) * smoothstep(0.03, 0.16, bank) * smoothstep(22.0, 12.0, eye);
+              float tall = textureGrad(tGrain, vec3(su, 4.0), gx.xz * 0.43, gy.xz * 0.43).a - deep4, whose = textureGrad(tGrainN, vec3(su, 4.0), gx.xz * 0.43, gy.xz * 0.43).b;
+              sand *= 1.0 - 0.55 * smoothstep(0.04, 0.32, aSunDir.y) * (1.0 - 0.7 * aNight) * smoothstep(0.02, 0.10, tall) * smoothstep(cov + soft4, cov - soft4, whose) * (1.0 - on) * smoothstep(22.0, 12.0, eye);
             }
             #endif
             // round-backed: light on the side to the sun, dark on the other, wet at the waterline of the sand
             float up1 = smoothstep(0.04, 0.32, aSunDir.y) * (1.0 - 0.7 * aNight); // a low sun lights nothing from the side here: all is sky
-            bp.c *= clamp(1.0 - 0.55 * up1 * dot(bp.s, aSunDir.xz), 0.50, 1.45) * mix(mix(0.86, 0.62, up1), 1.0, smoothstep(0.0, 0.16, bp.h - (1.0 - bank) * 0.68));
+            bp.c *= clamp(1.0 - 0.55 * up1 * dot(bp.s, aSunDir.xz), 0.50, 1.45) * mix(mix(0.86, 0.62, up1), 1.0, smoothstep(0.0, 0.16, bp.h - deep4));
             sand = mix(sand, bp.c * mix(1.45, 1.12, up1), on); bs.s = mix(bs.s, bp.s, on); bs.o = mix(bs.o, bp.o, on); bs.h = mix(bs.h, bp.h, on);
           }
         }
         { // what the last tides left: ragged ropes of weed with broken shell in them, one line for each tide
           float wander = (n1 - 0.5) * 0.7 + (n2 - 0.5) * 0.28, th = texture2D(tNoise, vW.xz * vec2(0.83, 0.71)).a * 0.6 + texture2D(tNoise, vW.zx * 2.3).a * 0.4;
-          float l1 = smoothstep(0.17, 0.0, abs(vW.y - 1.00 - wander)), l2 = smoothstep(0.12, 0.0, abs(vW.y - 1.55 - wander * 0.8)) * 0.8, l3 = smoothstep(0.10, 0.0, abs(vW.y - 0.62 - wander * 0.5)) * 0.6;
-          float line = max(l1, max(l2, l3)) * smoothstep(0.36, 0.55, texture2D(tNoise, vW.xz * vec2(0.041, 0.037)).g), wr = 0.0;
+          float turned = vW.y - 1.00 - wander, wash = smoothstep(0.03, -0.10, turned + 0.05 * (gr - 0.5)) * smoothstep(-0.6, 0.0, vW.y);
+          { // below the last high water the sand is still damp, dark and pressed smooth; above it the wind has dried and ruffled it
+            float gs = dot(sand, vec3(0.4, 0.45, 0.15)); sand = mix(sand, mix(vec3(0.262, 0.204, 0.134), sand * 0.55, 0.45), wash * 0.88); bs.s *= 1.0 - 0.70 * wash;
+            sand *= 1.0 + 0.10 * smoothstep(0.0, 0.10, turned) * smoothstep(0.7, 0.2, turned);
+          }
+          float lean3 = sqrt(max(1.0 - wn.y * wn.y, 0.0)) + 0.012, fray = (th - 0.5) * 0.9; // a rope is as many strides wide on the flat as on the steep
+          float l1 = smoothstep(min(0.17, 1.05 * lean3), 0.0, abs(turned + fray * lean3)), l2 = smoothstep(min(0.12, 0.7 * lean3), 0.0, abs(vW.y - 1.55 - wander * 0.8 + fray * lean3)) * 0.8, l3 = smoothstep(min(0.10, 0.6 * lean3), 0.0, abs(vW.y - 0.62 - wander * 0.5 + fray * lean3)) * 0.6;
+          float gaps = texture2D(tNoise, vW.xz * vec2(0.041, 0.037)).g, line = max(l1 * 1.30 * smoothstep(0.20, 0.38, gaps), max(l2, l3) * smoothstep(0.36, 0.55, gaps)), wr = 0.0;
           if (line > 0.02) { // ribbons and threads tangled together: a mat where it is thick, single strands where it thins out
             float bulk = texture2D(tNoise, vW.xz * 0.47 + 0.7).r; th = bulk * 0.6 + texture2D(tNoise, vW.zx * 1.3).r * 0.4;
             vec2 wq = vW.xz * 1.35 + (vec2(n2, bulk) - 0.5) * 0.9;
@@ -330,6 +337,12 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
             sand = mix(sand, mix(vec3(0.082, 0.064, 0.030), mix(vec3(0.190, 0.122, 0.046), vec3(0.128, 0.120, 0.044), t2), str * (0.45 + 0.55 * th)), wr * 0.94);
           }
           sand = mix(sand, vec3(0.74, 0.68, 0.60), smoothstep(0.77, 0.80, texture2D(tNoise, vW.xz * 3.1).a) * line * (1.0 - wr) * smoothstep(40.0, 12.0, distance(vW, cameraPosition)));
+          #ifndef LOW
+          { // scraps of foam the last wave let go of, drying to a scum of bubbles along the line and just under it
+            float fb = smoothstep(0.10, 0.0, abs(turned + 0.075)) * smoothstep(0.50, 0.60, texture2D(tNoise, vW.xz * 0.23 + 0.31).r);
+            if (fb > 0.02) { float lace = texture2D(tNoise, vW.xz * 1.15).g * 0.6 + texture2D(tNoise, vW.zx * 2.9).g * 0.4; sand = mix(sand, vec3(0.80, 0.77, 0.70), fb * (1.0 - wr) * smoothstep(0.62, 0.76, lace) * 0.85 * smoothstep(70.0, 25.0, eye)); }
+          }
+          #endif
           // ground the ponies have galloped over: pits with a crumbled lip
           float ch = smoothstep(0.50, 0.62, texture2D(tNoise, vW.xz * vec2(0.019, 0.023) + 0.6).r) * smoothstep(0.7, 1.1, vW.y) * smoothstep(3.0, 2.2, vW.y) * smoothstep(34.0, 14.0, distance(vW, cameraPosition));
           if (ch > 0.01) {
@@ -346,6 +359,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         bed = mix(bed, mix(vec3(0.050, 0.052, 0.016), vec3(0.145, 0.105, 0.026), smoothstep(0.4, 0.6, gr)), weed * 0.9);
         sand = mix(sand, bed, under);
         float sd = spl.b * (1.0 - rk * smoothstep(0.86, 0.74, wn.y));
+        { float dune = smoothstep(0.05, 0.22, sd) * smoothstep(0.80, 0.45, sd) * smoothstep(9.0, 6.0, vW.y); if (dune > 0.0) sd += dune * (0.20 + 1.5 * (0.50 - texture2D(tNoise, vW.xz * 0.115).r)); } // among the marram the wind has laid bare sand
         sd = smoothstep(0.38, 0.56, sd + (n2 - 0.5) * 0.35 - (bt.h - 0.5) * 0.30 * smoothstep(40.0, 10.0, eye));
         float pool = sd * smoothstep(-0.7, -1.3, vW.y) * smoothstep(0.42, 0.39, n2) * smoothstep(0.9, 0.97, wn.y) * step(aTide + 0.1, vW.y);
         { vec3 fc = cross(dFdx(vW), dFdy(vW)); sd *= mix(1.0, smoothstep(0.50, 0.72, abs(fc.y) / max(length(fc), 1e-9)), smoothstep(-1.5, 0.4, vW.y)); } // none clings to a sheer face
@@ -431,16 +445,19 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
       .replace('#include <opaque_fragment>', /* glsl */ `
         { // sky in the wet: rock faces, puddled trail and swash line
           vec3 sv = normalize(vW - cameraPosition);
-          vec3 up = normalize(mix(wn, vec3(0.0, 1.0, 0.0), 0.75));
+          // sand the sea has just left lies like a sheet of glass: from any way off its dimples are lost and it holds one calm sky
+          float glass = 0.94 * sd * smoothstep(2.0, 16.0, distance(vW, cameraPosition));
+          vec3 wn2 = normalize(mix(wn, vec3(0.0, 1.0, 0.0), glass));
+          vec3 up = normalize(mix(wn2, vec3(0.0, 1.0, 0.0), 0.75));
           float fr = pow(max(1.0 - max(dot(-sv, up), 0.0), 0.0), 4.0);
           float shine = max(wet * smoothstep(-0.4, 0.0, sea) * smoothstep(0.30, 0.75, wn.y) * 0.85, aSoak * (0.18 + 0.3 * pt) * mix(0.40, 1.0, smoothstep(0.86, 0.97, wn.y))); // it runs off a steep place
           if (gloss > 0.02) { // damp clay, wet stone and wet sand catch the sun and hold a dull sky
-            vec3 hv = normalize(aSunDir - sv); float hd = max(dot(wn, hv), 0.0), nl = max(dot(wn, aSunDir), 0.0), fre = 0.04 + 0.96 * pow(1.0 - max(dot(-sv, wn), 0.0), 5.0);
+            vec3 hv = normalize(aSunDir - sv); float hd = max(dot(wn2, hv), 0.0), nl = max(dot(wn, aSunDir), 0.0), fre = 0.04 + 0.96 * pow(1.0 - max(dot(-sv, wn2), 0.0), 5.0);
             // whatever shades the ground shades its shine
             float sunny = clamp(dot(reflectedLight.directDiffuse, vec3(1.0)) / max(dot(diffuseColor.rgb * aSunCol, vec3(1.0)) * nl * 0.318, 1e-3), 0.0, 1.0) * step(0.02, nl);
             float tight = mix(18.0, 260.0, gloss * gloss);
             outgoingLight += aSunCol * sunny * pow(hd, tight) * (tight + 8.0) * 0.0398 * 0.045 * gloss * nl;
-            vec3 rv2 = reflect(sv, normalize(mix(wn, vec3(0.0, 1.0, 0.0), 0.35))); rv2.y = abs(rv2.y);
+            vec3 rv2 = reflect(sv, normalize(mix(wn2, vec3(0.0, 1.0, 0.0), 0.35))); rv2.y = abs(rv2.y);
             outgoingLight += skAir(rv2) * fre * gloss * 0.55 * sees * skIn.x;
           }
           if (pud > 0.01) {
