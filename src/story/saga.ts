@@ -531,7 +531,7 @@ export const chapters: Chapter[] = [
       },
       { do: 'scene', id: 'gale' },
       {
-        do: 'talk', to: 'nora', goal: 'Go down to Nóra on the pier',
+        do: 'talk', to: 'nora', goal: 'Go down to Nóra on the pier', near: 130,
         lines: [
           line("There's a lamp on that pier. It was lit for my grandfather, and it burned till the oil was gone."),
           felt('shut', line("My father wouldn't have it lit after. He said it was no use to anybody. I kept it clean. I don't know why.")),
@@ -621,7 +621,7 @@ export const chapters: Chapter[] = [
       },
       {
         // Saturday's letter set her free, and nobody had thought of that. What she does about it hangs over the whole of the party.
-        do: 'talk', to: 'nora', goal: "Nóra has not handed in her form. Ask her about it",
+        do: 'talk', to: 'nora', goal: "Nóra has not handed in her form. Ask her about it", near: 130,
         lines: [
           line("It's there on the dresser. I have it read."),
           you("There's nothing on it."),

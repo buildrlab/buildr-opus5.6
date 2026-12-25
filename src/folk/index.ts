@@ -370,7 +370,7 @@ export class Folk {
       if (this.step('lead') && folk.ewe) this.stray();
     }
     this.racing = Math.max(0, this.racing - dt);
-    if (this.village && state.lit > 4 && deps.free() && !deps.speaking() && !this.kept.twist.includes('village') && this.village.distanceTo(state.player.position) < 34) {
+    if (this.village && state.weekDay === undefined && state.lit > 4 && deps.free() && !deps.speaking() && !this.kept.twist.includes('village') && this.village.distanceTo(state.player.position) < 34) {
       this.kept.twist.push('village');
       save(this.ctx.seed, this.kept);
       deps.say([

@@ -500,3 +500,6 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 494 | Bowls, fishing and the call-out could wait for ever for somebody who didn't know what to do. | They tell you again, then finish kindly. A short throw says why it was short, and the rowing hint comes back when you stop. |
 | 495 | Coming last in the pony race or the currach race led to the same rivals again. | They go easier on you the second time, and the pony turns back to the sand by itself. |
 | 496 | After a dance with no steps the card said "Your best is undefined%", and on upright phones "Challenge a friend" covered the help button. | Both are right. |
+| 497 | On the last two days, two walks across the whole island only led to the next talk. | You are set down part of the way there. |
+| 498 | On small upright phones "Got it" was cut off the bottom of the instructions. | The button is always in view, and the controls come first with the story after them. |
+| 499 | On the last night of the week the dance and the drum sat at "They're tuning up" and never started, because the band only came out once the story was over. | The band sits down as soon as you take up either one, and the first note comes in about three seconds. |

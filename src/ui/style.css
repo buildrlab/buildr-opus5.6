@@ -412,12 +412,14 @@ p.kit small { display: block; font-size: 14px; line-height: 1.2; opacity: 0.8; }
 @media (min-width: 900px) { #ui:has(.trial.on.over) .earned { left: 34vw; } }
 
 /* How to play */
-.how-layer { place-items: center; padding: 14px; background: rgb(4 12 16 / 0.78); overflow: auto; }
+.how-layer { grid-template-rows: 100%; place-items: center; padding: 14px; background: rgb(4 12 16 / 0.78); overflow: auto; }
 .how-card { width: min(620px, 100%); max-height: 100%; display: flex; flex-direction: column; background: rgb(9 25 31 / 0.96); border: 1px solid rgb(235 230 214 / 0.2); border-radius: 8px; padding: 22px 28px 16px; box-sizing: border-box; }
 .how-card h2 { margin: 0 0 10px; font: 400 34px/1.05 'Fell', Georgia, serif; }
 .how-card h2 small { display: block; font: 500 14px/1.4 'Alegreya Sans', sans-serif; color: var(--lamp); }
 .how-body { overflow: auto; min-height: 0; flex: 0 1 auto; }
 .how-about { margin: 0 0 10px; font-size: 17px; opacity: 0.8; }
+/* On a small phone the controls come first, and what the game is about after them. */
+@media (max-height: 700px) { .how-body { display: flex; flex-direction: column; } .how-about { order: 1; margin: 10px 0 0; } }
 .how-goal { margin: 0 0 12px; font-size: 19px; line-height: 1.35; }
 .how dl { margin: 0; }
 .how dl div { display: grid; grid-template-columns: minmax(9.5em, 40%) 1fr; gap: 4px 16px; align-items: center; min-height: 40px; padding: 3px 0; border-top: 1px solid rgb(235 230 214 / 0.13); }

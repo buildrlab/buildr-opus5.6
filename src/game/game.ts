@@ -993,7 +993,9 @@ export class Game {
   private updateSession(dt: number): void {
     const { cottage } = this.world.sites;
     const s = this.session;
-    if (!cottage || !this.life.session || !this.finished || !this.started) return;
+    // Somebody has the drum in her hands, or is up on the half-door. In the week that is before anything is finished, and there is no waiting for the evening.
+    const asked = this.pastimes.some(({ id, sport }) => sport.active && (id === 'bodhran' || id === 'dance'));
+    if (!cottage || !this.life.session || !(this.finished || asked || s.on) || !this.started) return;
     if (this.state.inside) {
       s.on = true;
       s.heard += dt;
@@ -1002,7 +1004,7 @@ export class Game {
     const away = this.state.player.position.distanceTo(cottage.position);
     // In the week she comes home to that very yard, in the morning: the evening waits until she has been somewhere and come back.
     if (this.inWeek && away > 90) this.rambled = true;
-    if (s.on ? away > 130 : away < (this.inWeek ? (this.rambled ? 24 : 0) : 75) && !this.state.cinematic) {
+    if (s.on ? away > 130 : (asked || away < (this.inWeek ? (this.rambled ? 24 : 0) : 75)) && !this.state.cinematic) {
       s.on = !s.on;
       const players = this.life.session(cottage, s.on);
       if (s.on) this.ctx.events.emit('session:start', { position: cottage.position, players: players ?? undefined });
@@ -1012,6 +1014,8 @@ export class Game {
       }
     }
     if (s.on && away < 14) s.heard += dt;
+    // The story keeps its own hours.
+    if (!this.finished) return;
     // The hour runs on to dusk as they start, and round to morning again afterwards.
     const day = this.weather.day % 1;
     if (s.on && Math.abs(day - EVENING) > 0.02) this.weather.day = day + dt * 0.045;
