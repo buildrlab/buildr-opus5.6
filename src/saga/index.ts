@@ -844,6 +844,8 @@ export class Saga {
       position.addScaledVector(out, 0.55 * Math.sin(past * Math.PI) - (past ? 0 : Math.min(t, 6) * 0.012));
       target.lerpVectors(at, him, smooth(clamp(past * 1.25)));
       if (past === 1) since ??= t;
+      // From the knot to him, and the lens goes with it.
+      stage.camera.sharp = position.distanceTo(target);
       return (30 + 10 * past - 16 * smooth(clamp((t - (since ?? t)) / 16))) * lens();
     });
     // He got there first.
@@ -1124,6 +1126,7 @@ export class Saga {
       position.set(p.x - v.x * out - v.z * 3.2, f.y + 1.5, p.z - v.z * out + v.x * 3.2);
       target.copy(f).setY(f.y + 0.55);
       this.glow.copy(f).setY(f.y + 1);
+      this.deps.camera.sharp = 0;
       return innerWidth < innerHeight ? 58 : 44;
     }
     const seated = state.player.gesture === 'sit' || state.player.gesture === 'table';
@@ -1143,6 +1146,7 @@ export class Saga {
       if (!state.lockup) position.y = Math.max(position.y, world.heightAt(position.x, position.z) + 0.5);
       target.copy(far);
       target.y -= this.raised ? 0.27 : 0.1;
+      this.deps.camera.sharp = position.distanceTo(far);
       this.glow.copy(far).add(v.set(Math.sin(yaw - 0.5) * 0.9, 0.45, Math.cos(yaw - 0.5) * 0.9));
       return 34 + narrow * 19;
     }
@@ -1154,6 +1158,7 @@ export class Saga {
     if (!state.lockup) position.y = Math.max(position.y, world.heightAt(position.x, position.z) + 0.5);
     target.copy(far).addScaledVector(this.side, 0.1).addScaledVector(v, -0.1);
     target.y -= this.raised ? 0.34 : 0.1;
+    this.deps.camera.sharp = position.distanceTo(far);
     // A little light from beside the lens, as if off a pale wall, so no face is lost against the sky.
     this.glow.copy(far).addScaledVector(v, -0.95).addScaledVector(this.side, 0.75);
     this.glow.y += 0.45;
@@ -1792,6 +1797,7 @@ export class Saga {
         position.set(at.x + ks * 1.15 - kc * 2, 0, at.z + kc * 1.15 + ks * 2);
         position.y = world.heightAt(position.x, position.z) + 0.42;
         target.set(at.x + ks * 0.3, at.y + 0.16, at.z + kc * 0.3);
+        this.deps.camera.sharp = position.distanceTo(target);
         return (upright ? 46 : 34) - Math.min(t, 8) * 0.3;
       });
       yield* this.speak('nora', shore.start.slice(1).map((l) => ({ ...l, who: HER })));
@@ -1924,6 +1930,7 @@ export class Saga {
       position.z -= s * 0.12;
       position.y += 0.04;
       target.copy(at);
+      stage.camera.sharp = position.distanceTo(at);
       return innerWidth < innerHeight ? 44 : 30;
     });
     yield* this.speak('nora', roof.morning.slice(1).map((l) => ({ ...l, who: HER })));

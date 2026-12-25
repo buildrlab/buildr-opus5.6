@@ -26,6 +26,8 @@ export class CameraRig {
   crowd = false;
   /** Stand off to her right, so that she is not in front of whoever she is looking at. */
   shoulder = false;
+  /** Metres to what a shot is about, and everything nearer or farther goes soft. A shot sets it as it runs. 0 is all of it sharp. */
+  sharp = 0;
   private off = 0;
   private over = 0;
 
@@ -63,6 +65,7 @@ export class CameraRig {
   play(shot: Shot, blend = 0): void {
     this.shot = shot;
     this.shotTime = 0;
+    this.sharp = 0;
     this.startBlend(blend);
   }
 
@@ -70,6 +73,7 @@ export class CameraRig {
   release(blend = 1.4): void {
     if (!this.shot) return;
     this.shot = null;
+    this.sharp = 0;
     this.focusReady = false;
     this.startBlend(blend);
   }

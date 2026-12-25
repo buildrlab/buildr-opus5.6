@@ -434,7 +434,8 @@ async function start(): Promise<void> {
     const cave = world.inCave?.(flame.x, flame.z) ?? 0;
     const dark = Math.max(clamp(0.16 - height * 2.6 + state.storm * 0.4, 0.05, 1), cave);
     // Eyes get used to it in there, and rock on all sides gives the light back.
-    post.exposure = damp(post.exposure, 1 + cave * (height > 0 ? 0.3 : 0.75), 1.6, dt);
+    // And across a table with one lamp on it, a face is lost if the lamp is not turned down.
+    post.exposure = damp(post.exposure, state.lockup === 'room' ? 0.64 : 1 + cave * (height > 0 ? 0.3 : 0.75), state.lockup === 'room' ? 6 : 1.6, dt);
     lantern.distance = 22 + 18 * cave;
     // The pub has its own lights.
     if (saga.fill && !state.lockup) {
@@ -484,8 +485,17 @@ async function start(): Promise<void> {
     ui.update(dt);
   };
 
+  /** Behind somebody who is talking everything goes a little soft. It is too much to ask of a phone. */
+  const talkLens = (dt: number) => {
+    const { lens: glass } = post;
+    glass.taps = photographing ? 72 : 36;
+    if (photographing || quality === 'low') return;
+    glass.focus = glass.blur < 0.03 ? rig.sharp : damp(glass.focus, rig.sharp || glass.focus, 8, dt);
+    glass.blur = damp(glass.blur, rig.sharp ? 0.42 : 0, rig.sharp ? 5 : 9, dt);
+  };
   const draw = (dt: number) => {
     game.drawGlints(dt, innerHeight * renderer.getPixelRatio() * post.scale);
+    talkLens(dt);
     post.render(scene, lens, state, world, dt);
     reel.frame();
   };
