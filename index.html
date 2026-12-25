@@ -8351,16 +8351,19 @@ ${qL}
         vec3 nonPerturbedNormal = normal;`).replace(`#include <opaque_fragment>`,`
         { // sky in the wet: rock faces, puddled trail and swash line
           vec3 sv = normalize(vW - cameraPosition);
-          vec3 up = normalize(mix(wn, vec3(0.0, 1.0, 0.0), 0.75));
+          // sand the sea has just left lies like a sheet of glass: from any way off its dimples are lost and it holds one calm sky
+          float glass = 0.94 * sd * smoothstep(2.0, 16.0, distance(vW, cameraPosition));
+          vec3 wn2 = normalize(mix(wn, vec3(0.0, 1.0, 0.0), glass));
+          vec3 up = normalize(mix(wn2, vec3(0.0, 1.0, 0.0), 0.75));
           float fr = pow(max(1.0 - max(dot(-sv, up), 0.0), 0.0), 4.0);
           float shine = max(wet * smoothstep(-0.4, 0.0, sea) * smoothstep(0.30, 0.75, wn.y) * 0.85, aSoak * (0.18 + 0.3 * pt) * mix(0.40, 1.0, smoothstep(0.86, 0.97, wn.y))); // it runs off a steep place
           if (gloss > 0.02) { // damp clay, wet stone and wet sand catch the sun and hold a dull sky
-            vec3 hv = normalize(aSunDir - sv); float hd = max(dot(wn, hv), 0.0), nl = max(dot(wn, aSunDir), 0.0), fre = 0.04 + 0.96 * pow(1.0 - max(dot(-sv, wn), 0.0), 5.0);
+            vec3 hv = normalize(aSunDir - sv); float hd = max(dot(wn2, hv), 0.0), nl = max(dot(wn, aSunDir), 0.0), fre = 0.04 + 0.96 * pow(1.0 - max(dot(-sv, wn2), 0.0), 5.0);
             // whatever shades the ground shades its shine
             float sunny = clamp(dot(reflectedLight.directDiffuse, vec3(1.0)) / max(dot(diffuseColor.rgb * aSunCol, vec3(1.0)) * nl * 0.318, 1e-3), 0.0, 1.0) * step(0.02, nl);
             float tight = mix(18.0, 260.0, gloss * gloss);
             outgoingLight += aSunCol * sunny * pow(hd, tight) * (tight + 8.0) * 0.0398 * 0.045 * gloss * nl;
-            vec3 rv2 = reflect(sv, normalize(mix(wn, vec3(0.0, 1.0, 0.0), 0.35))); rv2.y = abs(rv2.y);
+            vec3 rv2 = reflect(sv, normalize(mix(wn2, vec3(0.0, 1.0, 0.0), 0.35))); rv2.y = abs(rv2.y);
             outgoingLight += skAir(rv2) * fre * gloss * 0.55 * sees * skIn.x;
           }
           if (pud > 0.01) {
