@@ -78,7 +78,7 @@ void main() {
     // a full gale's lid hides the fair-weather clouds and the mares' tails: don't draw them behind it
     bool lid = aStorm > 0.78;
     vec4 cl = vec4(0.0);
-    if (!lid) cl = skCloudCrisp(d);
+    if (!lid && aLid < 0.99) cl = skCloudCrisp(d);
     if (aStorm > 0.02) {
       // the gale's own ceiling: low, torn, streaming downwind over a thin sick band of light
       vec2 w = normalize(aWindDir + 1e-3), across = vec2(-w.y, w.x);
@@ -94,6 +94,7 @@ void main() {
       float back = 0.5 - 0.5 * normalize(d.xz + 1e-4).y; back *= back;
       float lum = dot(aHorizon, vec3(0.3, 0.5, 0.2)), warm = smoothstep(0.55, 0.18, abs(aDiscDir.y)) * max(1.0 - aNight, smoothstep(1.1, 1.8, aHorizonSun.r / max(aHorizonSun.b, 1e-3))); // before dawn the sky knows first
       vec3 band = (mix(mix(vec3(0.92, 0.94, 0.90), vec3(0.46, 0.62, 0.86), aNight), vec3(1.42, 0.84, 0.58), warm) * lum * mix(0.60, 0.75, warm) + aHorizonSun * 0.25 * warm) * mix(0.9, 2.6, back * mix(0.45, 1.0, warm)) * (0.55 + 0.75 * exp(-max(d.y, 0.0) * 8.0));
+      band = mix(band, dot(band, vec3(0.3, 0.55, 0.15)) * vec3(1.02, 1.04, 0.70) * 0.82, aSick);
       float lift = d.y + (torn - 0.5) * 0.34;
       float open = smoothstep(mix(0.13, 0.25, back), mix(0.00, 0.06, back), lift);
       vec3 belly = mix(aCloudShade * 0.40, aCloudLit * 0.34, clamp(0.34 + (torn - 0.5) * 1.5 + fold * 5.0, 0.0, 1.0));
@@ -115,6 +116,10 @@ void main() {
       }
       float k = smoothstep(0.25, 0.78, aStorm);
       cl = mix(cl, vec4(st, 1.0), k);
+    }
+    if (aLid > 0.01) { // one ceiling, with hardly a fold in it, a little brighter where the sun would be
+      vec2 g = d.xz / (d.y + 0.30); float fold = textureLod(tNoise, g * 0.11 + aCloudOff * 0.4, 2.0).r * 0.6 + textureLod(tNoise, g * 0.31 + aCloudOff * 0.5, 2.0).r * 0.4;
+      cl = mix(cl, vec4(mix(aCloudShade, aCloudLit, clamp(0.55 + (fold - 0.5) * 0.9 + 0.35 * pow(max(dot(d, aDiscDir), 0.0), 3.0) - 0.25 * d.y, 0.0, 1.0)), 1.0), aLid * (1.0 - smoothstep(0.25, 0.78, aStorm) * 0.6));
     }
     // nothing stands in front of the last sunrise
     cl *= 1.0 - aFinale * smoothstep(0.80, 0.97, dot(d, aDiscDir)) * (1.0 - aNight);
@@ -142,6 +147,15 @@ void main() {
       float streak = texture2D(tNoise, vec2(side * 3.6, d.y * 0.35 + aTime * 0.016)).g;
       float v = smoothstep(0.52, 0.16, abs(side) + ragged * 0.35) * step(0.0, ahead) * smoothstep(0.40, 0.14, d.y + ragged * 0.2) * (0.55 + 0.9 * (streak - 0.3));
       c = mix(c, mix(aCloudShade, aHorizon, 0.12) * 0.66, clamp(v, 0.0, 1.0) * aVeil.y * 0.80);
+    }
+    if (aShafts > 0.01 && d.y < 0.75) {
+      // light let down through the holes: every line of it points back to the sun, and it shows where the air under the cloud is thick
+      vec3 S = normalize(vec3(aDiscDir.x, max(aDiscDir.y, 0.22), aDiscDir.z)), U = normalize(cross(S, vec3(0.0, 1.0, 0.0))), V = cross(S, U);
+      vec2 q = vec2(dot(d, U), dot(d, V)); float down = dot(d, S), off = length(q), a = atan(q.x, q.y);
+      float slow = aCloudOff.x * 0.9 + aCloudOff.y * 0.7;
+      float ray = textureLod(tNoise, vec2(a * 0.55 + slow, 0.37), 3.0).r * 0.50 + textureLod(tNoise, vec2(a * 1.45 - slow, 0.71), 3.0).r * 0.32 + textureLod(tNoise, vec2(a * 3.7 + slow, 0.13), 3.0).r * 0.18;
+      float v = smoothstep(0.44, 0.66, ray) * smoothstep(-0.10, 0.45, down) * smoothstep(0.03, 0.22, off) * exp(-off * 0.9) * smoothstep(S.y - 0.02, S.y - 0.24, d.y) * smoothstep(-0.01, 0.10, d.y);
+      c += (aHorizonSun * 0.42 + aSunCol * 0.03) * v * aShafts * aDisc;
     }
     // lightning inside the cloud, brightest where it struck
     if (aFlash > 0.0) {

@@ -8,20 +8,21 @@ import { ATM } from './glsl';
  * and the sea can reflect them for one texture read.
  */
 export const CLOUDMAP = /* glsl */ `
-uniform sampler2D tCloudA; uniform sampler2D tCloudB; uniform float uCloudMix;
+uniform sampler2D tCloudA; uniform sampler2D tCloudB; uniform float uCloudMix; uniform vec4 uCloudGone;
+/** where in a map to look for what now stands at d: the clouds have moved on since it was drawn */
+vec2 skGone(vec3 d, vec2 by) { vec3 e = normalize(vec3(d.xz + by * max(d.y, 0.0), max(d.y, 0.0))).xzy; return e.xz / (1.0 + e.y); }
 /** premultiplied colour, a coverage. wob smears the lookup into paint dabs. */
 vec4 skCloudAt(vec3 d, float wob) {
   vec2 q = d.xz / (1.0 + max(d.y, 0.0));
   vec2 w = (texture2D(tNoise, q * 1.9).rg - 0.5) * wob;
-  vec2 uv = (q + w) * 0.5 + 0.5;
-  return mix(texture2D(tCloudA, uv), texture2D(tCloudB, uv), uCloudMix);
+  return mix(texture2D(tCloudA, (skGone(d, uCloudGone.xy) + w) * 0.5 + 0.5), texture2D(tCloudB, (skGone(d, uCloudGone.zw) + w) * 0.5 + 0.5), uCloudMix);
 }
 /** The same through a small tent filter, which also averages away the march's dither. */
 vec4 skCloudSoft(vec3 d) {
   vec2 q = d.xz / (1.0 + max(d.y, 0.0));
-  vec2 uv = (q + (texture2D(tNoise, q * 1.9).rg - 0.5) * 0.008) * 0.5 + 0.5, e = 0.9 / vec2(textureSize(tCloudA, 0));
+  vec2 w = (texture2D(tNoise, q * 1.9).rg - 0.5) * 0.008, uv = (skGone(d, uCloudGone.xy) + w) * 0.5 + 0.5, ub = (skGone(d, uCloudGone.zw) + w) * 0.5 + 0.5, e = 0.9 / vec2(textureSize(tCloudA, 0));
   vec4 a = texture2D(tCloudA, uv + e) + texture2D(tCloudA, uv - e) + texture2D(tCloudA, uv + vec2(e.x, -e.y)) + texture2D(tCloudA, uv + vec2(-e.x, e.y));
-  vec4 b = texture2D(tCloudB, uv + e) + texture2D(tCloudB, uv - e) + texture2D(tCloudB, uv + vec2(e.x, -e.y)) + texture2D(tCloudB, uv + vec2(-e.x, e.y));
+  vec4 b = texture2D(tCloudB, ub + e) + texture2D(tCloudB, ub - e) + texture2D(tCloudB, ub + vec2(e.x, -e.y)) + texture2D(tCloudB, ub + vec2(-e.x, e.y));
   return mix(a, b, uCloudMix) * 0.25;
 }
 /** For looking straight at: thick in the middle, combed out to wisps at the rim, finer than the map's own texels. */
@@ -127,7 +128,7 @@ void main() {
 
 export class CloudMap {
   readonly uniforms = {
-    tCloudA: { value: null as THREE.Texture | null }, tCloudB: { value: null as THREE.Texture | null }, uCloudMix: { value: 0 },
+    tCloudA: { value: null as THREE.Texture | null }, tCloudB: { value: null as THREE.Texture | null }, uCloudMix: { value: 0 }, uCloudGone: { value: new THREE.Vector4() },
   };
   private maps: THREE.WebGLRenderTarget[];
   private scene = new THREE.Scene();
@@ -138,6 +139,8 @@ export class CloudMap {
   private from = 0;
   private to = 1;
   private filled = 0;
+  /** where the wind had the clouds when each map was begun */
+  private at = [0, 1, 2].map(() => new THREE.Vector2());
 
   constructor(private renderer: THREE.WebGLRenderer, private size: number, private strips: number, steps: number, lightSteps: number, private heap: THREE.Data3DTexture) {
     this.maps = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, depthBuffer: false }));
@@ -164,7 +167,7 @@ export class CloudMap {
         const A = shared.uAtm.value;
         const held = this.mat.uniforms.uAtm.value as typeof A;
         for (let i = 0; i < A.length; i++) held[i] = A[i];
-        (this.mat.uniforms.uOff.value as THREE.Vector2).set(A[32], A[33]);
+        (this.mat.uniforms.uOff.value as THREE.Vector2).set(A[32], A[33]); this.at[this.write].set(A[32], A[33]);
       }
       const t = this.maps[this.write];
       t.scissorTest = true;
@@ -184,6 +187,8 @@ export class CloudMap {
     this.uniforms.tCloudA.value = this.maps[this.filled < 2 ? this.to : this.from].texture;
     this.uniforms.tCloudB.value = this.maps[this.to].texture;
     this.uniforms.uCloudMix.value = this.strip / this.strips;
+    { const O = shared.uAtm.value, a = this.at[this.filled < 2 ? this.to : this.from], b = this.at[this.to], k = 5.0, lim = (v: number) => Math.max(-0.6, Math.min(0.6, v * k)); // 7 km of sky to a unit, about 1.4 km up
+      this.uniforms.uCloudGone.value.set(lim(O[32] - a.x), lim(O[33] - a.y), lim(O[32] - b.x), lim(O[33] - b.y)); }
   }
   /** Draw a whole sky at once: first frame, or a jump cut. */
   prime() { this.filled = 0; this.strip = 0; this.update(false); }

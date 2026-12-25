@@ -4,6 +4,7 @@ import { LIGHT_IDS } from '../core/types';
 import { ATM, ATM_SLOTS, LAND } from './glsl';
 import { clamp, lerp, smooth } from './noise';
 import { Moods } from './moods';
+import { Looks } from './looks';
 
 /** Uniforms every material in the scene receives, by reference. */
 export const shared = {
@@ -165,6 +166,8 @@ export class Atmosphere {
   /** Lamp brightness of each tower this frame, flash pattern included */
   readonly lampPower = new Float32Array(5);
   readonly moods: Moods;
+  /** A sky for a day of the story, over whatever the hour and the storm make of it */
+  readonly looks = new Looks();
   /** How thickly snow is falling, 0 to 1 */
   flakes = 0;
   private lying = -1;
@@ -236,15 +239,17 @@ export class Atmosphere {
     p.sunI = lerp(p.sunI, Math.min(p.sunI, 0.75), k);
     p.fog = lerp(p.fog, 0.0030, k * k) * lerp(1, 0.45, clamp(state.finale, 0, 1));
 
-    const mood = this.moods;
-    mood.update(dt, state);
+    const mood = this.moods, look = this.looks;
+    mood.quiet = look.now !== null;
+    mood.update(dt, state); look.update(dt, state);
+    if (look.on) look.paint(p);
     p.fog *= 1 + 1.6 * mood.shower + 2.4 * mood.snow; p.sunI *= 1 - 0.3 * mood.snow;
 
     // clouds move with the wind, and race when the core runs the clock fast
     const dd = this.lastDay < 0 ? 0 : Math.abs(state.dayTime - this.lastDay);
     this.lastDay = state.dayTime;
     const w = state.wind, wl = Math.hypot(w.x, w.z), wx = wl > 0.01 ? w.x / wl : 1, wz = wl > 0.01 ? w.z / wl : 0;
-    const drift = dt * (0.0012 + 0.0045 * storm) + dd * 2.2;
+    const drift = dt * (0.0012 + 0.0045 * storm) * look.race + dd * 2.2;
     this.cloudX -= wx * drift; this.cloudZ -= wz * drift;
     this.gust += dt * (5 + 11 * Math.min(1.5, wl));
     this.flash *= Math.exp(-dt * 7);
@@ -261,9 +266,9 @@ export class Atmosphere {
     col(3, p.horS, lerp(1 / 85, 1 / 240, k));
     col(4, p.mid, state.time);
     col(5, p.zen, state.tide);
-    col(6, p.lit, lerp(lerp(0.36, 0.22, night), 1, k));
+    col(6, p.lit, lerp(look.cover(lerp(0.36, 0.22, night)), 1, k));
     col(7, p.shade, flick);
-    set(8, this.cloudX, this.cloudZ, this.gust, Math.max(state.finale, 0, mood.aurora * 0.8) * smooth(0.1, 0.0, day));
+    set(8, this.cloudX, this.cloudZ, this.gust, Math.max(state.finale, 0, mood.aurora * 0.8, look.aurora * (1 - k)) * smooth(0.1, 0.0, day));
     set(9, this.disc.x, this.disc.y, this.disc.z, smooth(-0.12, 0.0, this.disc.y));
     set(10, this.moon.x, this.moon.y, this.moon.z, night * smooth(-0.02, 0.1, this.moon.y));
     for (let q = 0; q < 5; q++) {
@@ -274,7 +279,7 @@ export class Atmosphere {
     }
     set(21, this.flashPos.x, this.flashPos.y, this.flashPos.z, Math.max(state.finale, 0));
     col(22, p.amb, p.ambI);
-    set(23, wx, wz, state.gust, wl);
+    set(23, wx, wz, Math.min(1.2, state.gust + look.wind * 0.5), wl + look.wind);
     { const h = LIGHT_IDS.reduce((s, id) => s + state.lights[id].lit, 0) / 5; set(24, h, 0, 0, 0); }
 
     // three's own lights
@@ -307,12 +312,13 @@ export class Atmosphere {
     if (mood.mist > 0 && this.mistWas === 0) this.mistDir.set(-wx, -wz);
     this.mistWas = mood.mist;
     const m = this.mistDir, burn = mood.burn;
-    set(42, 0.0145 * mood.mist * (1 - 0.7 * burn), lerp(36, 6, burn), lerp(25, 6, burn), lerp(6, 11, burn));
-    set(43, m.x, m.y, lerp(900, -1050, mood.come), 0);
+    if (look.mist > 0.004 && mood.mist < 0.01) { set(42, 0.0145 * look.mist, look.mistTop, 25, 7); set(43, m.x, m.y, -1050, 0); }
+    else { set(42, 0.0145 * mood.mist * (1 - 0.7 * burn), lerp(36, 6, burn), lerp(25, 6, burn), lerp(6, 11, burn)); set(43, m.x, m.y, lerp(900, -1050, mood.come), 0); }
     // the shower is seen coming upwind, and going away downwind
     const veil = mood.now === 'shower' ? Math.min(1, mood.shower * 3) : 0;
     this.veil += (veil - this.veil) * Math.min(1, dt * 0.35);
-    set(44, mood.shower, mood.wet, Math.atan2(mood.going ? wx : -wx, mood.going ? wz : -wz), this.veil * (1 - 0.6 * mood.shower) * (1 - night));
+    set(44, mood.shower, Math.max(mood.wet, look.wet), Math.atan2(mood.going ? wx : -wx, mood.going ? wz : -wz), this.veil * (1 - 0.6 * mood.shower) * (1 - night));
+    set(56, look.shafts, look.pools, look.lid, look.sick);
     // twelve days of it, by the player's own calendar
     const yule = state.christmas ? 1 : 0;
     if (this.lying < 0) this.lying = 0.7;

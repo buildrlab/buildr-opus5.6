@@ -17,6 +17,8 @@ export class Moods {
   wet = 0;
   /** While true nothing new begins, and what there is goes */
   hold = false;
+  /** The same, kept by the look of the day (looks.ts), which has weather of its own */
+  quiet = false;
   /** 0..1, for Christmas Eve itself: snow over everything, down to the shore. */
   deep = 0;
   /** Mist: how far it has come in over the island (0..1) and how far it has burned off (0..1) */
@@ -47,9 +49,9 @@ export class Moods {
     const day = ((state.dayTime % 1) + 1) % 1, calm = state.storm < 0.3 && state.finale < 0.01 && !state.cinematic, yule = !!state.christmas;
     if (!this.now) {
       // the calm has to last a while before anything comes of it
-      if (calm && !this.hold) this.gap -= dt;
+      if (calm && !this.hold && !this.quiet) this.gap -= dt;
       if (yule && this.last === null) this.gap = Math.min(this.gap, 14); // it is Christmas: no long wait
-      if (this.gap <= 0) {
+      if (this.gap <= 0 && !this.quiet) {
         const can = (['mist', 'shower', 'aurora', 'snow'] as Mood[]).filter((m) => this.suits(m, day, yule)), other = can.filter((m) => m !== this.last), from = other.length ? other : can;
         if (from.length) this.begin(yule && this.last === null ? 'snow' : from[Math.floor(this.r() * from.length)]);
         this.gap = lerp(110, 230, this.r());
@@ -62,7 +64,7 @@ export class Moods {
       this.age += dt;
       if (this.left < 0) {
         k = clamp(this.age / s[0], 0, 1);
-        if (this.age > s[0] + this.stay || (!this.asked && (this.hold || state.storm > 0.42 || !this.suits(m, day, yule)))) this.finish();
+        if (this.age > s[0] + this.stay || (!this.asked && (this.hold || this.quiet || state.storm > 0.42 || !this.suits(m, day, yule)))) this.finish();
       }
       if (this.left >= 0) {
         k = this.left * (1 - clamp(this.age / s[3], 0, 1));

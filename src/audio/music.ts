@@ -792,11 +792,13 @@ export class Music {
 
   /** The sun in the tomb. One low note that has been there all along, and light coming up the wall over it. */
   /** The gale, seen from far off. The band stops for the sea. Under Nóra, one fiddle plays the old tune as far as it goes, and it stops where it always stops. */
-  onShot(of: 'sea' | 'nora' | 'over') {
+  onShot(of: 'sea' | 'nora' | 'over' | 'knot') {
     const now = this.mixer.ac.currentTime;
     if (this.busy) return;
     if (of === 'sea') { this.fade(1.4); this.rest = now + 40; return; }
     if (of === 'over') { this.rest = now + 9; return; }
+    // Monday's two notes again, from the same fiddle, as she knows whose they were. The third would be the one that answers them, and it does not come.
+    if (of === 'knot') { this.fade(0.9); this.rest = now + 60; this.cue([['fiddle', 57, 0.9, 0.42, 1.4], ['fiddle', 62, 2.3, 0.44, 3.4], ['cello', 38, 5, 0.3, 6]]); return; }
     ([[59, 1.4, 1], [62, 2.4, 1], [66, 3.4, 1.05], [64, 4.5, 3.2]] as const).forEach(([midi, at, length], i) => this.ring({ at: 0, part: 'fiddle', midi, length, force: [0.6, 0.56, 0.58, 0.52][i]! }, now + at));
   }
 

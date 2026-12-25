@@ -2,7 +2,7 @@
 import { CAVERN } from './cavern';
 import { HOLLOWS } from './mainland/hollows';
 
-export const ATM_SLOTS = 56;
+export const ATM_SLOTS = 57;
 
 /** Slots of the packed uniform array `uAtm` (see atmosphere.ts, which fills it). */
 export const ATM = /* glsl */ `
@@ -76,6 +76,11 @@ uniform vec4 uAtm[${ATM_SLOTS}];
 #define aHold uAtm[50]
 #define aHoldWay uAtm[51]
 #define aHoldFig(i) uAtm[52 + i]
+/** the look of the day (looks.ts): lines of light under the clouds, pools of it on the ground, one flat pale ceiling, and how sick the light is under a gale */
+#define aShafts uAtm[56].x
+#define aPools uAtm[56].y
+#define aLid uAtm[56].z
+#define aSick uAtm[56].w
 /** what the weather has done to the ground: a gale's wet or a shower's */
 #define aSoak max(uAtm[1].w, uAtm[44].y * 0.72)
 
@@ -162,7 +167,7 @@ vec2 skUV(vec2 xz) { return xz / SK_SIZE + 0.5; }
 float skCloudShadow(vec2 xz) {
   vec2 q = xz / 1500.0 + aCloudOff * 1.8;
   float n = texture2D(tNoise, q).r * 0.7 + texture2D(tNoise, q * 2.7 + 0.3).r * 0.3;
-  return 1.0 - smoothstep(0.62 - aCover * 0.35, 0.80 - aCover * 0.22, n) * mix(0.62, 0.4, aStorm);
+  return 1.0 - smoothstep(0.62 - aCover * 0.35, 0.80 - aCover * 0.22, n) * mix(mix(0.62, 0.94, aPools), 0.4, aStorm);
 }
 /** Firelight, two lamps and one window, for whatever is indoors */
 vec3 skRoom(vec3 p, vec3 n) {
