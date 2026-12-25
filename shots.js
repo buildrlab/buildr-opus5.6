@@ -82,6 +82,14 @@
     still();
     for (let i = 0; i < 40; i++) { for (let j = 0; j < 10; j++) k.step(1 / 30); await breathe(); }
   };
+  /** Saturday, up to one of the gale's own shots. */
+  const shown = async (which) => {
+    let there = false;
+    k.ctx.events.on('saga:shot', ({ of }) => { there ||= of === which; });
+    document.querySelector('[data-a=week]').click();
+    still();
+    for (let i = 0; i < 1500 && !there; i++) { k.step(1 / 30); if (i % 10 === 9) await breathe(); }
+  };
   const finale = () => {
     begin();
     const g = k.game;
@@ -492,6 +500,11 @@
           return 54;
         };
       } },
+    // Saturday's gale, as the game itself shows it: out on the water with the lightning, and then Nóra beside the lamp.
+    gale: { seed: 'gannet-5', lit: 0, seconds: 2.4, bot: false, week: [6, 2],
+      async setup() { await shown('sea'); step(1.1, false); } },
+    nora: { seed: 'gannet-5', lit: 0, seconds: 2.2, bot: false, week: [6, 2],
+      async setup() { await shown('nora'); step(2, false); } },
     talk: { seed: 'gannet-5', lit: 0, seconds: 2.4, bot: false, week: [1, 1],
       async setup() {
         await day();
