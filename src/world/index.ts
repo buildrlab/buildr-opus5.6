@@ -96,7 +96,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   const wilds = new Wilds(ctx, island, places.material, places.colliders, [
     { x: thorn.position.x, z: thorn.position.z, r: 9 }, { x: climb.eye.x, z: climb.eye.z, r: 7 }, ...climb.lamps.map((l) => ({ x: l.x, z: l.z, r: 1.6 })),
     ...(roof ? [{ ...roof, r: island.cave!.lip + 2 }] : []),
-  ]);
+  ], thorn.stands ? thorn.position : null);
   shadeLand(tex, wilds.shade);
   progress(0.93);
   await pause();

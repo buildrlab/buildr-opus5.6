@@ -327,26 +327,32 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     b.at(z.bowl.x, gy, z.bowl.z, z.yaw);
     const by = z.bowl.y - gy;
     if (z.plain) {
-      // driftwood fire in a ring of beach stones
-      b.set(Surf.Stone, 0x4a4a4a);
-      for (let k = 0; k < 11; k++) { const a = (k / 11) * 6.283 + r() * 0.2, q = 0.76 + r() * 0.1; b.rock(Math.sin(a) * q, -0.14, Math.cos(a) * q, 0.34 + r() * 0.2, 0.24 + r() * 0.16, 0.3 + r() * 0.14, 0.45 + r() * 0.4); }
-      // ash, and what has burnt through
-      b.set(Surf.Paint, 0x1b1816);
-      b.lathe(0, 0, [[0, 0.09], [0.4, 0.06], [0.68, -0.06]], 12);
-      for (let k = 0; k < 7; k++) { const a = r() * 6.283, q = r() * 0.34; b.rock(Math.sin(a) * q, 0, Math.cos(a) * q, 0.14 + r() * 0.1, 0.12, 0.13, 0.7); }
-      // charred where they meet, and still the colour of driftwood at the other end
-      for (let k = 0; k < 9; k++) {
-        const a = (k / 9) * 6.283 + r() * 0.5, far = 0.58 + r() * 0.3, thick = 0.035 + r() * 0.035, top = 0.42 + r() * 0.24, over = 0.1 + r() * 0.08;
-        const end: [number, number, number] = [Math.sin(a) * far, 0.05, Math.cos(a) * far], tip: [number, number, number] = [Math.sin(a) * -over, top, Math.cos(a) * -over];
-        const bow = (r() - 0.5) * 0.08, burnt = 0.3 + r() * 0.2, across = [Math.cos(a) * bow, 0, -Math.sin(a) * bow];
-        b.set(Surf.Wood, 0x7d7262);
-        b.limb(Array.from({ length: 7 }, (_, i) => end.map((v, m) => lerp(v, tip[m], i / 6) + across[m] * Math.sin((i / 6) * Math.PI))), (t) => thick * (1.05 - 0.5 * t), 7, (t) => lerp(1, 0.15, Math.min(1, Math.max(0, (t - burnt) / 0.22 + 0.5))));
+      // driftwood fire in a ring of beach cobbles, sooty on the side it licks
+      b.hearth = true;
+      const hues = [0x8d8a84, 0x74777b, 0x9a8c7e, 0x6b6660, 0x84807a];
+      for (let k = 0; k < 13; k++) {
+        const a = (k / 13) * 6.283 + (r() - 0.5) * 0.22, q = 0.76 + r() * 0.12, w = 0.24 + r() * 0.17;
+        b.set(Surf.Stone, hues[Math.floor(r() * 5)]); b.rock(Math.sin(a) * q, -0.07 - w * 0.12, Math.cos(a) * q, w, w * (0.55 + r() * 0.25), w * (0.75 + r() * 0.3), 0.5 + r() * 0.35);
+        if (k % 3 === 0) { b.set(Surf.Stone, hues[(k + 2) % 5]); b.rock(Math.sin(a + 0.2) * (q + 0.25), -0.05, Math.cos(a + 0.2) * (q + 0.25), 0.13 + r() * 0.07, 0.09, 0.12, 0.8); }
       }
+      // a bed of coals, and brands that have burnt through and fallen in
+      b.set(Surf.Wood, 0x201c1a);
+      b.lathe(0, 0, [[0, 0.10], [0.22, 0.085], [0.44, 0.04], [0.68, -0.06]], 14);
+      for (let k = 0; k < 22; k++) { const a = r() * 6.283, q = Math.sqrt(r()) * 0.46, w = 0.07 + r() * 0.10; b.rock(Math.sin(a) * q, 0.05 - q * 0.10, Math.cos(a) * q, w, w * 0.8, w * (0.7 + r() * 0.5), 0.9); }
+      // charred where they meet, and still the colour of driftwood at the other end
+      for (let k = 0; k < 11; k++) {
+        const a = (k / 11) * 6.283 + r() * 0.5, far = 0.52 + r() * 0.42, thick = 0.030 + r() * 0.042, top = 0.30 + r() * 0.34, over = 0.06 + r() * 0.16, skew = (r() - 0.5) * 0.5;
+        const end: [number, number, number] = [Math.sin(a) * far, 0.03, Math.cos(a) * far], tip: [number, number, number] = [Math.sin(a + skew) * -over, top, Math.cos(a + skew) * -over];
+        const bow = (r() - 0.5) * 0.16, burnt = 0.22 + r() * 0.22, across = [Math.cos(a) * bow, (r() - 0.5) * 0.06, -Math.sin(a) * bow];
+        b.set(Surf.Wood, [0x7d7262, 0x8a7f70, 0x6d6150][k % 3]);
+        b.limb(Array.from({ length: 9 }, (_, i) => end.map((v, m) => lerp(v, tip[m], i / 8) + across[m] * Math.sin((i / 8) * Math.PI))), (t) => thick * (1.08 - 0.62 * t + 0.14 * Math.sin(t * 13 + k)), 8, (t) => lerp(1, 0.10, Math.min(1, Math.max(0, (t - burnt) / 0.2 + 0.5))));
+      }
+      b.hearth = false;
       // a drift log to sit on, silvered by the salt and settled into the sand, with the stub of a branch
       const gl = groundFor(b, gy), from = [-2.45, 1.35], to = [-1.5, -1.45];
       const lie = Array.from({ length: 12 }, (_, k) => { const t = k / 11, x = lerp(from[0], to[0], t) - 0.16 * Math.sin(t * Math.PI), z = lerp(from[1], to[1], t); return [x, gl(x, z) + 0.12 + 0.05 * Math.sin(t * 2.6 + 0.4), z]; });
-      b.set(Surf.Wood, 0xa09684);
-      b.limb(lie, (t) => 0.235 - 0.075 * t + 0.05 * Math.exp(-((t - 0.62) ** 2) * 260) + 0.07 * Math.exp(-t * 14), 13, (t, q) => 0.86 + 0.14 * Math.sin(t * 40 + q * 9));
+      b.set(Surf.Wood, 0xb3a996);
+      b.limb(lie, (t) => 0.235 - 0.075 * t + 0.05 * Math.exp(-((t - 0.62) ** 2) * 260) + 0.07 * Math.exp(-t * 14), 13, () => 1);
       b.limb([[0, 0, 0], [-0.1, 0.12, 0.02], [-0.17, 0.26, 0.06], [-0.19, 0.36, 0.12]].map((p) => p.map((v, m) => v + lie[7][m])), (t) => 0.075 - 0.035 * t, 7);
     } else {
       b.set(Surf.Stone, STONE);

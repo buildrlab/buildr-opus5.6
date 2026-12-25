@@ -210,55 +210,67 @@ export class Shine {
     hm.frustumCulled = false; hm.renderOrder = 30;
     this.object.add(hm);
 
-    // --- flames: painted tongues that turn to face you
+    // --- flames: a small volume of burning gas behind each card, walked through a few steps at a time, so it has a near side
+    // and a far side and changes as you go round it
     const X = inst(s.braziers.map((b) => b.bowl), s.braziers.map((b) => (b.plain ? 1.35 : 1)));
     this.flame = X.a;
+    const steps = this.ctx.quality === 'low' ? 8 : this.ctx.quality === 'medium' ? 12 : 18;
     const fire = new THREE.ShaderMaterial({
-      uniforms: { ...shared }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-      vertexShader: /* glsl */ `${ATM}\nattribute vec3 aPos; attribute float aKind, aOn; varying vec2 vQ; varying float vOn, vS;
+      uniforms: { ...shared }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      // it glows, and it also hides a little of what is behind: against a bright sky a flame is still orange
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      vertexShader: /* glsl */ `${ATM}\nattribute vec3 aPos; attribute float aKind, aOn; varying vec2 vQ; varying vec3 vP; varying vec4 vFoot; varying float vOn;
         void main() {
-          vQ = vec2(position.x, position.y * 0.5 + 0.5); vOn = aOn; vS = aPos.x + aPos.z;
+          vQ = vec2(position.x, position.y * 0.5 + 0.5); vOn = aOn; vFoot = vec4(aPos, aKind);
           vec3 r = normalize(vec3(cameraPosition.z - aPos.z, 0.0, aPos.x - cameraPosition.x));
-          float h = 2.9 * aKind * (0.3 + 0.7 * aOn);
-          vec3 p = aPos + r * position.x * 0.95 * aKind + vec3(0.0, vQ.y * h - 0.2, 0.0);
-          p.xz += aWindDir * vQ.y * vQ.y * h * (0.10 + 0.34 * aWindPow);
-          gl_Position = projectionMatrix * viewMatrix * vec4(p, step(0.01, aOn));
+          float h = 2.9 * aKind;
+          vP = aPos + r * position.x * 0.95 * aKind + vec3(0.0, vQ.y * h - 0.2, 0.0);
+          vP.xz += aWindDir * vQ.y * vQ.y * h * (0.10 + 0.34 * aWindPow);
+          gl_Position = projectionMatrix * viewMatrix * vec4(vP, step(0.01, aOn));
         }`,
-      fragmentShader: /* glsl */ `${ATM}\nvarying vec2 vQ; varying float vOn, vS;
+      fragmentShader: /* glsl */ `${ATM}\nuniform sampler2D tNoise; varying vec2 vQ; varying vec3 vP; varying vec4 vFoot; varying float vOn;
         float dice(vec2 p) { vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-        float smoke(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f);
-          return mix(mix(dice(i), dice(i + vec2(1, 0)), f.x), mix(dice(i + vec2(0, 1)), dice(i + vec2(1, 1)), f.x), f.y); }
+        vec2 lean(float y) { float q = clamp((y * vFoot.w + 0.2) / (2.9 * vFoot.w), 0.0, 1.0); return aWindDir * q * q * 2.9 * (0.10 + 0.34 * aWindPow); }
         void main() {
-          float t = aTime + vS;
-          // The flames keep to the lower half; above them there are only sparks.
-          float y = vQ.y * 2.0, x = vQ.x;
-          // Hot gas rolls as it rises, and tears into tongues that come loose at the top.
-          float sway = smoke(vec2(y * 1.3 - t * 1.7, vS)) - 0.5;
-          vec2 q = vec2(x * 2.6 + sway * 1.5 * y, y * 1.35 - t * 2.5);
-          q.x += (smoke(q * 1.3 + 7.0) - 0.5) * 0.9;
-          float n = smoke(q) * 0.46 + smoke(q * 2.1 + 3.1) * 0.30 + smoke(q * vec2(5.2, 3.4) + 9.7) * 0.24;
-          float across = abs(x + sway * 0.5 * y) / mix(0.80, 0.42, clamp(y, 0.0, 1.0));
-          float heat = 1.42 - across * across * 1.15 - y * 1.55 + (n - 0.5) * (1.9 + 1.3 * y);
-          heat *= smoothstep(0.0, 0.10, vQ.y);
-          float body = smoothstep(0.20, 0.52, heat);
-          // From the red at the ragged edge to the yellow in its heart. Low down it is nearly clear, and a little blue.
-          vec3 c = mix(vec3(0.85, 0.09, 0.012) * 0.6, vec3(1.0, 0.27, 0.035) * 1.15, smoothstep(0.24, 0.55, heat));
-          c = mix(c, vec3(1.0, 0.50, 0.12) * 1.75, smoothstep(0.55, 1.0, heat));
-          c = mix(c, vec3(1.0, 0.72, 0.34) * 2.5, smoothstep(1.0, 1.65, heat));
-          c *= 0.55 + 0.45 * smoothstep(0.0, 0.35, y);
-          c += vec3(0.05, 0.10, 0.35) * smoothstep(0.28, 0.0, y) * body;
-          vec3 sum = c * body;
-          // Sparks go up in ones and twos, wander, and die.
-          for (int k = 0; k < 2; k++) {
-            float s = 5.0 + 3.0 * float(k);
-            vec2 g = vec2((x + 0.22 * sin(vQ.y * 5.0 + t * 1.3 + float(k) * 2.0) * vQ.y) * s, vQ.y * s * 1.5 - t * (1.5 + 0.8 * float(k)));
-            vec2 id = floor(g);
-            float rn = dice(id + 17.0 * float(k) + 3.0);
-            vec2 at = fract(g) - 0.5 - 0.3 * vec2(rn * 11.0 - floor(rn * 11.0) - 0.5, 0.0);
-            float lit = step(0.90, rn) * smoothstep(0.075, 0.015, length(at * vec2(1.0, 0.55)));
-            sum += vec3(1.0, 0.42, 0.10) * 5.0 * lit * smoothstep(1.0, 0.45, vQ.y) * smoothstep(0.95, 0.5, abs(x));
+          float t = aTime, seed = fract((vFoot.x + vFoot.z) * 0.173), k = vFoot.w;
+          vec3 ro = (cameraPosition - vFoot.xyz) / k, rd = normalize(vP - cameraPosition);
+          float flat0 = max(length(rd.xz), 0.30), y1 = (vP.y - vFoot.y) / k;
+          float mid = -dot(ro.xz - lean(y1), rd.xz) / (flat0 * flat0), span = 1.30 / flat0, ds = span / ${steps}.0;
+          float s = mid - span * 0.5 + ds * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+          vec3 sum = vec3(0.0); float solid = 0.0, tall = (0.35 + 0.65 * vOn) * (1.02 + 0.10 * sin(t * 2.1 + seed * 9.0) * sin(t * 3.7));
+          for (int i = 0; i < ${steps}; i++, s += ds) {
+            vec3 p = ro + rd * s; float y = p.y + 0.02;
+            if (y < 0.0 || y > 1.75) continue;
+            p.xz -= lean(p.y);
+            // hot gas rolls as it rises
+            float n1 = texture2D(tNoise, vec2(p.x * 0.34 + seed, y * 0.20 - t * 0.31)).r, n2 = texture2D(tNoise, vec2(p.z * 0.34 + 0.37, y * 0.20 - t * 0.34 + seed)).r;
+            p.xz += (vec2(n1, n2) - 0.5) * 0.80 * min(y, 0.9);
+            // and tears into tongues that come loose at the top
+            float a = texture2D(tNoise, vec2((p.x * 0.8 + p.z * 0.6) * 1.25 + seed, y * 0.36 - t * 0.62)).r, b = texture2D(tNoise, vec2((p.z * 0.8 - p.x * 0.6) * 1.25 + 0.5, y * 0.36 - t * 0.68)).r;
+            float r = length(p.xz) / mix(0.34, 0.24, min(y, 1.0));
+            float f = 0.86 - r * r * (1.05 + 0.5 * r) - y / (1.10 * tall) + ((a + b) - 1.0) * (1.6 + 2.8 * y);
+            if (f < 0.0) continue;
+            // it burns in a thin skin, where the gas meets the air
+            float skin = smoothstep(0.0, 0.05, f) * (0.30 + 1.25 * exp(-f * 7.0)), root = smoothstep(0.0, 0.30, y);
+            float hot = clamp(1.05 - 0.75 * y + 0.35 * f, 0.0, 1.0);
+            vec3 c = mix(vec3(1.0, 0.17, 0.016), vec3(1.0, 0.40, 0.065) * 2.0, hot * hot) * mix(0.35, 1.0, root);
+            sum += c * skin * ds; solid += skin * ds * mix(0.4, 1.0, root);
           }
-          gl_FragColor = vec4(sum * vOn, 1.0);
+          vec3 col = sum * 2.7; float hide = 1.0 - exp(-solid * 2.6);
+          // a little smoke above, seen only by day
+          { float up = smoothstep(0.42, 0.62, vQ.y) * smoothstep(1.0, 0.72, vQ.y), w = vQ.x / (0.30 + 0.55 * vQ.y);
+            float sm = texture2D(tNoise, vec2(vQ.x * 0.16 + seed, vQ.y * 0.30 - t * 0.10)).r * 0.6 + texture2D(tNoise, vec2(vQ.x * 0.42 + seed, vQ.y * 0.62 - t * 0.21)).r * 0.4;
+            float m = 0.42 * up * smoothstep(1.0, 0.2, abs(w)) * smoothstep(0.42, 0.66, sm) * (1.0 - hide);
+            col += (aAmbSky * 0.55 + aSunCol * 0.10) * 0.55 * m; hide += m; }
+          // sparks go up in ones and twos, wander, and die
+          for (int q = 0; q < 2; q++) {
+            float sc = 5.0 + 3.0 * float(q);
+            vec2 g = vec2((vQ.x + 0.22 * sin(vQ.y * 5.0 + t * 1.3 + float(q) * 2.0) * vQ.y) * sc, vQ.y * sc * 1.5 - t * (1.5 + 0.8 * float(q)));
+            float rn = dice(floor(g) + 17.0 * float(q) + 3.0 + floor(seed * 50.0));
+            vec2 at = fract(g) - 0.5 - 0.3 * vec2(rn * 11.0 - floor(rn * 11.0) - 0.5, 0.0);
+            col += vec3(1.0, 0.42, 0.10) * 5.0 * step(0.90, rn) * smoothstep(0.045, 0.010, length(at * vec2(1.0, 0.45))) * smoothstep(1.0, 0.45, vQ.y) * smoothstep(0.95, 0.5, abs(vQ.x));
+          }
+          gl_FragColor = vec4(col, hide) * vOn * smoothstep(1.0, 0.86, abs(vQ.x));
         }`,
     });
     this.mats.push(fire);

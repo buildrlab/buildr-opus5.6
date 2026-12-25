@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Collider, Ctx } from '../core/types';
 import { Builder, Surf } from './build';
-import { ATM } from './glsl';
+import { ATM, HIDE } from './glsl';
 import type { Island, P3 } from './island';
 import { Leaf, makeLeafTexture } from './leaves';
 import { clamp, lerp, smooth, type Rand } from './noise';
@@ -43,6 +43,19 @@ class Shape {
       const t0 = (k / seg) * 6.28319, t1 = ((k + 1) / seg) * 6.28319, A = at(a, r0, t0), B = at(a, r0, t1), C = at(b, r1, t1), D = at(b, r1, t0);
       for (const [q, s, e, u] of [[A, s0, 0, k], [B, s0, 0, k + 1], [C, s1, l, k + 1], [A, s0, 0, k], [C, s1, l, k + 1], [D, s1, l, k]] as [[V, V], number, number, number][]) this.v(q[0], q[1], c, [(u / seg) * 6.28319 * r0, a[1] + e, 0, 0], s);
     }
+  }
+  /** One unbroken limb through many points, with no seam where it bends */
+  tube(P: V[], R: number[], seg: number, c: V, s0: number, s1: number) {
+    const N = P.length, rings: [V, V][][] = [], dist = [0]; let x: V = [0.31, 0.12, 0.94];
+    for (let i = 0; i < N; i++) {
+      const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], t = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), k = x[0] * t[0] + x[1] * t[1] + x[2] * t[2];
+      x = unit([x[0] - t[0] * k, x[1] - t[1] * k, x[2] - t[2] * k]); // carried along, so it never twists
+      const y: V = [t[1] * x[2] - t[2] * x[1], t[2] * x[0] - t[0] * x[2], t[0] * x[1] - t[1] * x[0]];
+      if (i) dist.push(dist[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2]));
+      rings.push(Array.from({ length: seg }, (_, j) => { const q = (j / seg) * 6.28319, cs = Math.cos(q), sn = Math.sin(q), n: V = [x[0] * cs + y[0] * sn, x[1] * cs + y[1] * sn, x[2] * cs + y[2] * sn]; return [[P[i][0] + n[0] * R[i], P[i][1] + n[1] * R[i], P[i][2] + n[2] * R[i]], n]; }));
+    }
+    const put = (i: number, j: number) => { const [p, n] = rings[i][j % seg]; this.v(p, n, c, [(j / seg) * 6.28319 * R[0], P[0][1] + dist[i], 0, 0], lerp(s0, s1, i / (N - 1))); };
+    for (let i = 0; i < N - 1; i++) for (let j = 0; j < seg; j++) { put(i, j); put(i, j + 1); put(i + 1, j + 1); put(i, j); put(i + 1, j + 1); put(i + 1, j); }
   }
 }
 
@@ -128,6 +141,49 @@ function thorn(r: Rand, full: boolean): Shape {
       if (full) S.limb(q.c, tip, 0.012, 0.004, 3, BARK2, 0.6, 0.9);
       for (let i = 0; i < (full ? 4 : 1); i++) { const t = full ? 0.45 + 0.18 * i : 0.8, sh = 0.75 + r() * 0.5; S.leaf([lerp(q.c[0], tip[0], t), lerp(q.c[1], tip[1], t) + (r() - 0.5) * 0.1, lerp(q.c[2], tip[2], t)], unit([0.5, 0.8, (r() - 0.5)]), (full ? 0.25 : 0.40) * (1.1 - 0.35 * t), Leaf.Round, [light[0] * sh * 0.9, light[1] * sh * 0.9, light[2] * sh * 0.9], 0.8); }
     }
+  }
+  return S;
+}
+
+/**
+ * The wishing thorn: hundreds of years old and never cut, for nobody would dare. Several stems have grown into one fluted
+ * trunk, the boughs go out flat with the wind, and it is white with may. The boughs and where rags may hang are drawn from
+ * `r` before any leaf, so they come out the same however many leaves there are.
+ */
+export function oldThorn(r: Rand, full: boolean): Shape & { hangs: V[] } {
+  const S = Object.assign(new Shape(), { hangs: [] as V[] }), H = 5.6, seg = full ? 8 : 4;
+  const spine = (t: number): V => [0.10 * Math.sin(t * 3.1) + 0.62 * t * t, -0.45 + 2.35 * t, 0.13 * Math.sin(t * 4.2 + 0.6)];
+  const K = 7;
+  // three stems wound about each other, with a deep groove between each pair
+  for (let g = 0; g < 3; g++) {
+    const at = (j: number): V => { const t = j / K, p = spine(t), a = g * 2.094 + t * 1.9 + 0.4, w = 0.17 * (1 + 0.9 * Math.pow(1 - t, 3)); return [p[0] + Math.cos(a) * w, p[1], p[2] + Math.sin(a) * w]; };
+    const rad = (j: number) => { const t = j / K; return (0.205 - 0.055 * t + 0.13 * Math.pow(1 - t, 4)) * (1 + 0.10 * Math.sin(j * 2.3 + g * 1.7)); };
+    const js = Array.from({ length: K + 1 }, (_, j) => j); S.tube(js.map(at), js.map(rad), seg, BARK2, 0, 0.02);
+  }
+  // roots stand out of the turf
+  for (let k = 0; k < 7; k++) { const a = k * 0.898 + r() * 0.5, L = 0.7 + r() * 0.5, c = Math.cos(a), q = Math.sin(a); S.limb([c * 0.16, 0.30, q * 0.16], [c * 0.50, 0.03, q * 0.50], 0.15, 0.10, full ? 6 : 3, BARK2, 0, 0); S.limb([c * 0.50, 0.03, q * 0.50], [c * L * 1.25, -0.30, q * L * 1.25], 0.10, 0.04, full ? 6 : 3, BARK2, 0, 0); }
+  const heads: { c: V; R: number }[] = [], crown = spine(1);
+  // a crooked bough: every step turns a little up, down or aside, and always more to leeward
+  const bough = (p: V, d: V, len: number, rad: number, depth: number, sway: number) => {
+    const steps = depth === 3 ? 4 : 3; let q = p, e = d, w = rad; const line = [p], girth = [rad], from = sway;
+    for (let k = 0; k < steps; k++) {
+      e = unit([e[0] + 0.16 + (r() - 0.5) * 0.62, e[1] * 0.86 + (r() - 0.44) * 0.42, e[2] + (r() - 0.5) * 0.62]);
+      const l = (len / steps) * (0.8 + r() * 0.4), n: V = [q[0] + e[0] * l, Math.max(q[1] + e[1] * l, 1.75), q[2] + e[2] * l], w2 = w * 0.82, s1 = sway + 0.07;
+      line.push(n); girth.push(w2); q = n; w = w2; sway = s1;
+      if (depth < 3 && k > 0) S.hangs.push(n);
+      // side shoots all along it
+      if (depth > 1 && k > 0) { const g = r() < 0.5 ? 1 : -1, a = Math.atan2(e[2], e[0]) + g * (0.65 + r() * 0.5); bough(q, unit([Math.cos(a), 0.10 + r() * 0.45, Math.sin(a)]), len * (0.46 + r() * 0.16), w * 0.62, depth - 1, sway); }
+    }
+    if (full || depth > 1) S.tube(line, girth, full ? (depth === 3 ? 7 : depth === 2 ? 5 : 3) : 3, BARK2, from, sway);
+    heads.push({ c: [q[0], q[1] + 0.08, q[2]], R: 0.44 + r() * 0.26 + (depth - 1) * 0.10 });
+  };
+  for (let k = 0; k < 6; k++) { const a = k * 1.047 + (r() - 0.5) * 0.5; bough([crown[0] + Math.cos(a) * 0.08, crown[1] - 0.22 + r() * 0.2, crown[2] + Math.sin(a) * 0.08], unit([Math.cos(a) * 0.8 + 0.25, 0.55 + (k & 1) * 0.45, Math.sin(a) * 0.8]), 2.0 + r() * 0.5, 0.135, 3, 0.05); }
+  const dark: V = [0.044, 0.066, 0.026], light: V = [0.142, 0.182, 0.060];
+  for (const { c, R } of heads) {
+    const m = full ? 1 : 0.30, z = full ? 1 : 1.75;
+    puff(S, r, c, R * 1.15, R * 0.62, Math.max(2, Math.round(11 * m)), 0.33 * z, Leaf.Round, dark, light, H, 0.25);
+    // may blossom lies along the tops of the sprays in flat white heads
+    puff(S, r, [c[0], c[1] + R * 0.16, c[2]], R * 1.22, R * 0.62, Math.max(2, Math.round(13 * m)), 0.25 * z, Leaf.Round, [0.40, 0.385, 0.36], [0.70, 0.675, 0.63], H, 0);
   }
   return S;
 }
@@ -247,7 +303,7 @@ export class Wilds {
   private look = new THREE.Vector3();
   private dir = new THREE.Vector3();
 
-  constructor(private ctx: Ctx, island: Island, built: THREE.Material, colliders: Collider[], clear: { x: number; z: number; r: number }[]) {
+  constructor(private ctx: Ctx, island: Island, built: THREE.Material, colliders: Collider[], clear: { x: number; z: number; r: number }[], wish: P3 | null) {
     // Where things stand must not depend on the quality setting: courses are laid round the woods. So the layout draws from one
     // stream, and what is planted at each place from a stream of its own, whose length the quality may change.
     const lay = ctx.rng('world/wilds'), fixed = colliders.length, q = ctx.quality, low = q === 'low', hi = q === 'high', h = island.heightAt;
@@ -267,9 +323,12 @@ export class Wilds {
         s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${defs}${ATM}\n${VERT_HEAD}`)
           .replace('#include <beginnormal_vertex>', `${VERT}\nvec3 objectNormal = wn0; vTone = aTone * mix(${vec(tones[0])}, ${vec(tones[1])}, aHow.y); vBloom = aHow.z; { float hb = fract(dot(position, vec3(9.1, 4.3, 7.7)) + aHow.y * 5.0); vBloom *= mix(0.10, 1.25, smoothstep(0.32, 0.72, hb * 0.55 + 0.45 * smoothstep(-0.2, 0.7, wn0.y))); } vThick = aCard.z == 0.0 ? 0.0 : (0.35 + 0.65 * aSway) * THRU * mix(0.45, 1.0, smoothstep(0.04, 0.40, aSunDir.y));`)
           .replace('#include <begin_vertex>', 'vec3 transformed = wp0;');
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${hi ? '#define SOFT\n' : ''}uniform sampler2D tLeaf; varying vec3 vLeaf, vTone; varying float vBloom, vThick, vHide;`)
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${hi ? '#define SOFT\n' : ''}uniform sampler2D tLeaf; uniform vec3 uPlayer; varying vec3 vLeaf, vTone; varying float vBloom, vThick, vHide;`)
+          .replace('void main() {', `${HIDE}\nvoid main() {`)
           .replace('#include <color_fragment>', /* glsl */ `${FRAG_CUT}
-            if (vLeaf.z > -0.5 && vHide > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) + 0.02) discard;
+            float hide = vHide;
+            if (vLeaf.z < -0.5) hide = skHide(vec2(0.85, 0.45), vec2(1.9, 1.1)); // wood too, pixel by pixel: a bough can cross the view with both its ends far off
+            if (hide > skGrain()) discard;
             vec3 lc = vTone * (0.16 + 1.45 * leaf.g);
             vec3 wup = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz);
             float blur = clamp(log2(max(max(fwidth(vLeaf.x), fwidth(vLeaf.y)) * 512.0, 1.0)) * 0.30, 0.0, 1.0);
@@ -351,6 +410,7 @@ export class Wilds {
       { shape: gorse, list: [], swap: hi ? 34 : 20, reach: low ? 150 : 330, top: 1.6, mat: mk(0.18, true, false, [[0.9, 0.95, 0.95], [1.2, 1.12, 0.9], [0.80, 0.50, 0.030]], 0.8, { c: [0.055, 0.076, 0.045], k: 0.55, snow: 0.45 }), seed: 'gorse' },
       { shape: bracken, list: [], swap: hi ? 24 : 14, reach: low ? 60 : 130, top: 1.2, mat: mk(0.22, true, false, [[0.080, 0.132, 0.038], [0.200, 0.150, 0.055], [1, 1, 1]], 0.45, { c: [0.125, 0.068, 0.032], k: 0.92, snow: 0.40 }), seed: 'bracken' },
       { shape: marram, list: [], swap: hi ? 13 : 8, reach: low ? 55 : 130, top: 1, mat: mk(0.30, true, false, [[0.86, 0.92, 0.90], [1.12, 1.08, 1.0], [1, 1, 1]], 0.55, { c: [0.20, 0.165, 0.095], k: 0.45, snow: 0.35 }), seed: 'marram' },
+      { shape: oldThorn, list: wish ? [{ x: wish.x, y: wish.y, z: wish.z, s: 1, yaw: 0, tint: 0.5, bloom: 1 }] : [], swap: hi ? 60 : 36, reach: 900, top: 5.6, mat: mk(0.5, false, false, [[1, 1, 1], [1, 1, 1], [0.80, 0.77, 0.72]], 0.85, { c: [0.30, 0.29, 0.28], k: 0.35, snow: 0.7 }), seed: 'oldthorn' },
     ];
     const [PINE, THORN, GORSE, BRACKEN] = [0, 1, 2, 3];
     const add = (k: number, x: number, z: number, size: number) => {

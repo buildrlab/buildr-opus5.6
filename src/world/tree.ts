@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import type { Collider, Ctx } from '../core/types';
 import { shared } from './atmosphere';
-import { ATM } from './glsl';
+import { ATM, HIDE } from './glsl';
 import { Builder, Surf } from './build';
 import type { Island } from './island';
+import { oldThorn } from './wilds';
 
 type V = [number, number, number];
 
@@ -17,6 +18,8 @@ export class WishingThorn {
   readonly position = new THREE.Vector3();
   /** Where the trail passes it */
   readonly from = new THREE.Vector3();
+  /** Whether the island had room for it */
+  stands = false;
   private mats: THREE.Material[] = [];
   private casters?: THREE.Object3D[];
 
@@ -40,54 +43,24 @@ export class WishingThorn {
     if (best < -1e8) return;
     const O = this.position;
 
-    // ---- trunk and limbs, every twig leaning away from the sea (inland, +x)
-    const b = new Builder(r);
+    this.stands = true;
+    // the tree itself grows with the rest of the wood (wilds.ts); here is what people have brought to it
+    const b = new Builder(r), hangs = oldThorn(ctx.rng('world/oldthorn'), false).hangs, up = { value: ctx.uniforms.uPlayer.value };
     b.at(O.x, O.y, O.z, 0);
-    const tips: V[] = [], hangs: V[] = [];
-    const LEAN: V = [0.92, 0.1, 0.22];
-    const norm = (v: V): V => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
-    const limb = (p: V, d: V, len: number, rad: number, depth: number) => {
-      const seg = depth > 3 ? 4 : 3;
-      let q = p, e = d, rr = rad;
-      for (let k = 0; k < seg; k++) {
-        const w = depth > 4 ? 0.16 : 0.24, up = depth > 4 ? 0.10 : 0.02;
-        e = norm([e[0] + LEAN[0] * w + (r() - 0.5) * 0.55, e[1] + up + (r() - 0.5) * 0.42, e[2] + LEAN[2] * w + (r() - 0.5) * 0.55]);
-        const n: V = [q[0] + (e[0] * len) / seg, q[1] + (e[1] * len) / seg, q[2] + (e[2] * len) / seg], r2 = rr * 0.86;
-        b.set(Surf.Wood, depth > 3 ? 0x6e6152 : 0x5a4d42);
-        b.bar(q, n, rr, depth > 3 ? 8 : depth > 1 ? 5 : 3, r2);
-        if (depth <= 2) { tips.push(n); if (depth === 2 && n[1] > 1.9) hangs.push(n); }
-        q = n; rr = r2;
-      }
-      if (depth <= 1) return;
-      const kids = depth > 4 ? 4 : low ? 2 : 3;
-      for (let k = 0; k < kids; k++) {
-        const a = (k / kids) * 6.283 + r() * 1.4, o = 0.62 + r() * 0.35;
-        limb(q, norm([e[0] + Math.cos(a) * o, e[1] + 0.12 + r() * 0.2, e[2] + Math.sin(a) * o]), len * (0.66 + r() * 0.16), rr * (0.62 + r() * 0.12), depth - 1);
-      }
-    };
-    limb([0, -0.4, 0], norm([0.12, 1, 0.05]), 2.5, 0.33, 5);
-    for (let k = 0; k < 6; k++) { const a = k * 1.05 + r(); b.set(Surf.Wood, 0x5a4d42); b.bar([Math.cos(a) * 0.12, 0.42, Math.sin(a) * 0.12], [Math.cos(a) * 0.95, h(O.x + Math.cos(a) * 0.95, O.z + Math.sin(a) * 0.95) - O.y - 0.1, Math.sin(a) * 0.95], 0.17, 5, 0.06); }
     // a ring of white quartz, as people leave
     for (let k = 0; k < 19; k++) {
       const a = (k / 19) * 6.283, q = 3.3 + r() * 0.25, x = Math.cos(a) * q, z = Math.sin(a) * q, w = 0.26 + r() * 0.24;
       if (island.pathAt(O.x + x, O.z + z) > 0.3) continue;
-      b.set(Surf.Paint, 0xe6e0d6); b.rock(x, h(O.x + x, O.z + z) - O.y - 0.06, z, w, w * 0.8, w);
+      b.set(Surf.Stone, 0xf2eee6); b.rock(x, h(O.x + x, O.z + z) - O.y - 0.10, z, w, w * 0.62, w * 0.85);
     }
     this.object.add(b.mesh(built, shadows));
     colliders.push({ kind: 'cylinder', x: O.x, z: O.z, r: 0.45, y0: O.y - 1, y1: O.y + 2.4 });
 
-    // ---- blossom: clumps of small petals on the twigs, and a drift of them fallen beneath
-    const n = low ? 1100 : ctx.quality === 'medium' ? 3800 : 9200, at = new Float32Array(n * 4), hue = new Float32Array(n * 2);
-    const fallen = Math.round(n * 0.26);
+    // ---- a drift of petals fallen beneath it
+    const n = low ? 300 : ctx.quality === 'medium' ? 1000 : 2600, at = new Float32Array(n * 4), hue = new Float32Array(n);
     for (let i = 0; i < n; i++) {
-      if (i < fallen) {
-        const a = r() * 6.283, q = 0.6 + Math.sqrt(r()) * 5.6, x = O.x + 1.4 + Math.cos(a) * q, z = O.z + Math.sin(a) * q;
-        at.set([x, h(x, z) + 0.02, z, 0.018 + r() * 0.018], i * 4); hue.set([0.2 + r() * 0.5, 0], i * 2);
-      } else {
-        const t = tips[Math.floor(r() * tips.length)], g = 0.42;
-        at.set([O.x + t[0] + (r() - 0.5) * g, O.y + t[1] + (r() - 0.35) * g * 0.8, O.z + t[2] + (r() - 0.5) * g, (low ? 0.16 : 0.07) + r() * 0.065], i * 4);
-        hue.set([r(), 1], i * 2);
-      }
+      const a = r() * 6.283, q = 0.6 + Math.sqrt(r()) * 5.6, x = O.x + 1.4 + Math.cos(a) * q, z = O.z + Math.sin(a) * q;
+      at.set([x, h(x, z) + 0.02, z, 0.012 + r() * 0.012], i * 4); hue[i] = r();
     }
     const tri: number[] = [];
     for (let k = 0; k < 4; k++) {
@@ -97,40 +70,27 @@ export class WishingThorn {
     }
     const bg = new THREE.InstancedBufferGeometry();
     bg.setAttribute('position', new THREE.Float32BufferAttribute(tri, 3));
+    bg.setAttribute('normal', new THREE.Float32BufferAttribute(tri.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); // without one, three.js shades it flat
     bg.setAttribute('aAt', new THREE.InstancedBufferAttribute(at, 4));
-    bg.setAttribute('aHue', new THREE.InstancedBufferAttribute(hue, 2));
+    bg.setAttribute('aHue', new THREE.InstancedBufferAttribute(hue, 1));
     bg.instanceCount = n;
     const bm = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
     bm.customProgramCacheKey = () => 'blossom';
     bm.onBeforeCompile = (sh) => {
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', `#include <common>\n${ATM}\nattribute vec4 aAt; attribute vec2 aHue; varying vec3 vCol, vNrm; uniform vec3 uFoot;`)
-        .replace('#include <beginnormal_vertex>', /* glsl */ `
-          vec3 out0 = normalize(aAt.xyz - (uFoot + vec3(1.8, 3.4, 0.4)));
-          vec3 objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), out0 + vec3(0.0, 0.35, 0.0), aHue.y));
-          vNrm = normalMatrix * objectNormal;
-          float deep = mix(1.0, smoothstep(0.3, 2.6, length(aAt.xyz - (uFoot + vec3(1.8, 3.4, 0.4)))), aHue.y);
-          vCol = aHue.x < 0.62 ? mix(vec3(0.94, 0.88, 0.84), vec3(1.0, 0.72, 0.76), fract(aHue.x * 7.0) * 0.7) : aHue.x < 0.80 ? vec3(0.90, 0.46, 0.56) : vec3(0.19, 0.27, 0.075);
-          vCol *= 0.62 + 0.38 * deep;`)
+        .replace('#include <common>', '#include <common>\nattribute vec4 aAt; attribute float aHue; varying vec3 vCol;')
+        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0); vCol = mix(vec3(0.94, 0.90, 0.85), vec3(0.98, 0.78, 0.78), fract(aHue * 7.0) * 0.6);')
         .replace('#include <begin_vertex>', /* glsl */ `
-          float ang = aHue.x * 40.0, ca = cos(ang), sa = sin(ang);
-          vec3 q = position * aAt.w; q.y *= mix(0.15, 1.0, aHue.y);
-          vec3 transformed = aAt.xyz + vec3(q.x * ca - q.z * sa, q.y, q.x * sa + q.z * ca);
-          float up = max(0.0, aAt.y - uFoot.y - 1.5) * aHue.y;
-          transformed.xz += (aWindDir * (0.6 + sin(aTime * 1.9 + aAt.x * 0.9)) + vec2(sin(aTime * 5.0 + ang), cos(aTime * 4.3 + ang)) * 0.4) * up * 0.012 * (0.4 + aWindPow);`);
-      sh.uniforms.uFoot = { value: O };
+          float ang = aHue * 40.0, ca = cos(ang), sa = sin(ang);
+          vec3 q = position * vec3(aAt.w, aAt.w * 0.15, aAt.w), transformed = aAt.xyz + vec3(q.x * ca - q.z * sa, q.y, q.x * sa + q.z * ca);`);
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vCol, vNrm;')
-        .replace('#include <color_fragment>', 'diffuseColor.rgb = vCol * mix(1.0, 0.75, aStorm);')
-        .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNrm); vec3 nonPerturbedNormal = normal;')
-        .replace('#include <opaque_fragment>', /* glsl */ `
-          { vec3 tv = normalize((vec4(-vViewPosition, 0.0) * viewMatrix).xyz);
-            outgoingLight += vCol * aSunCol * skSun * pow(max(dot(tv, aSunDir), 0.0), 2.5) * 0.42; }
-          #include <opaque_fragment>`);
+        .replace('#include <common>', '#include <common>\nvarying vec3 vCol;')
+        .replace('#include <color_fragment>', 'diffuseColor.rgb = vCol;')
+        .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
     };
     this.mats.push(bm);
     const blossom = new THREE.Mesh(bg, bm);
-    blossom.frustumCulled = false; blossom.receiveShadow = false;
+    blossom.frustumCulled = false;
     this.object.add(blossom);
 
     // ---- ribbons, streaming with the wind
@@ -148,15 +108,30 @@ export class WishingThorn {
     const rm = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     rm.customProgramCacheKey = () => 'ribbon';
     rm.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${ATM}\nattribute vec4 aRib;`)
-        .replace('#include <begin_vertex>', /* glsl */ `
-          float u = aRib.x, pw = min(1.4, aWindPow + 0.12), lift = clamp(pw * 0.95, 0.12, 0.95);
-          vec2 wd = normalize(aWindDir + 1e-3), sd = vec2(-wd.y, wd.x);
+      sh.uniforms.uPlayer = up;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${ATM}\nattribute vec4 aRib; varying vec3 vRag;`)
+        .replace('#include <beginnormal_vertex>', /* glsl */ `
+          // a strip of cloth: its width always lies across its length, and it turns slowly over as it streams
+          float u = aRib.x, pw = min(1.4, aWindPow + 0.12), lift = clamp(pw * 0.95 * (0.7 + 0.6 * fract(aRib.w * 3.7)), 0.08, 0.92);
+          vec2 wd = normalize(aWindDir + 1e-3); vec3 sd = vec3(-wd.y, 0.0, wd.x);
           float t = aTime * (2.6 + 2.4 * pw) - u * 5.5 + aRib.w;
-          vec3 along = normalize(vec3(wd.x * lift, -(1.05 - lift), wd.y * lift));
-          vec3 transformed = position + along * u * aRib.z + vec3(sd.x, 0.0, sd.y) * sin(t) * 0.16 * u * (0.4 + pw) + vec3(0.0, 1.0, 0.0) * (sin(t * 1.3 + 1.0) * 0.12 * u * pw);
-          transformed += normalize(vec3(sd.x * 0.5, 1.0, sd.y * 0.5)) * aRib.y * (1.0 - 0.3 * u);`);
-      sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * aSunCol * skSun * 0.10;\n#include <opaque_fragment>`);
+          vec3 along = normalize(vec3(wd.x * lift, -(1.05 - lift), wd.y * lift)), wide = normalize(cross(along, sd));
+          vec3 slope = along * aRib.z + sd * (sin(t) - u * 5.5 * cos(t)) * 0.16 * (0.4 + pw) + wide * (sin(t * 1.3 + 1.0) - u * 7.1 * cos(t * 1.3 + 1.0)) * 0.10 * pw;
+          float turn = aRib.w * 5.0 + (u * 2.2 + 0.5 * sin(aTime * 0.7 + aRib.w)) * (fract(aRib.w * 1.9) - 0.5) * 2.0;
+          vec3 way = normalize(slope), side0 = normalize(cross(way, sd)), side = side0 * cos(turn) + cross(way, side0) * sin(turn);
+          vec3 objectNormal = cross(way, side); vRag = vec3(aRib.y, u * aRib.z, aRib.w);`)
+        .replace('#include <begin_vertex>', /* glsl */ `
+          vec3 transformed = position + along * u * aRib.z + sd * sin(t) * 0.16 * u * (0.4 + pw) + wide * sin(t * 1.3 + 1.0) * 0.10 * u * pw;
+          transformed += side * aRib.y * (0.55 + 0.45 * smoothstep(0.0, 0.16, u));`);
+      sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform vec3 uPlayer; varying vec3 vRag;\n${HIDE}\nvoid main() {`)
+        .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+          if (skHide(vec2(0.9, 0.45), vec2(2.3, 1.4)) > skGrain()) discard;
+          // rags tied years apart: some still bright, most washed out by rain and salt, woven, and darker where they have been wet
+          { float age = fract(vRag.z * 7.13), eye = length(vViewPosition); vec2 th = vRag.xy * 420.0, aw = fwidth(th);
+            float g = dot(diffuseColor.rgb, vec3(0.30, 0.59, 0.11)), weave = sin(th.x) * sin(th.y) * smoothstep(1.6, 0.5, max(aw.x, aw.y));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(g) * vec3(1.05, 1.0, 0.92) + 0.05, 0.20 + 0.55 * age) * (0.80 + 0.14 * weave);
+            diffuseColor.rgb *= 0.86 + 0.14 * sin(vRag.y * 9.0 + vRag.z * 3.0) * sin(vRag.x * 60.0 + vRag.z); }`)
+        .replace('#include <opaque_fragment>', `{ vec3 wn = (vec4(normalize(vNormal), 0.0) * viewMatrix).xyz; outgoingLight += diffuseColor.rgb * aSunCol * skSun * 0.20 * abs(dot(wn, aSunDir)); }\n#include <opaque_fragment>`);
     };
     this.mats.push(rm);
     const ribbons = new THREE.Mesh(rg, rm);
@@ -165,8 +140,10 @@ export class WishingThorn {
 
     // ---- petals on the air
     const P = low ? 50 : 170, seed = new Float32Array(P * 4).map(() => r());
+    const petal: number[] = []; // a small cupped oval, narrower at the stalk
+    for (let k = 0; k < 7; k++) { petal.push(0, 0, 0); for (const j of [k, k + 1]) { const a = (j / 7) * 6.283; petal.push(Math.sin(a) * 0.62 * (1 + 0.25 * Math.cos(a)), 0.28, Math.cos(a)); } }
     const pg = new THREE.InstancedBufferGeometry();
-    pg.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, -0.6, 1, 0, -0.6, 0, 0.3, 1], 3));
+    pg.setAttribute('position', new THREE.Float32BufferAttribute(petal, 3));
     pg.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 4));
     pg.instanceCount = P;
     const pm = new THREE.ShaderMaterial({
@@ -178,7 +155,7 @@ export class WishingThorn {
           p.xz += aWindDir * pw * s * 1.7 + vec2(sin(s * 1.7 + aSeed.x * 30.0), cos(s * 1.4 + aSeed.y * 30.0)) * 0.55;
           p.y += -s * 0.42 + sin(s * 2.1 + aSeed.w * 20.0) * 0.28;
           float a = s * (2.0 + 3.0 * aSeed.x) + aSeed.y * 9.0, c = cos(a), q = sin(a);
-          vec3 o = position * 0.05 * smoothstep(0.0, 0.06, t) * smoothstep(1.0, 0.9, t);
+          vec3 o = position * 0.026 * smoothstep(0.5, 1.6, distance(p, cameraPosition)) * smoothstep(0.0, 0.06, t) * smoothstep(1.0, 0.9, t);
           o = vec3(o.x * c - o.y * q, o.x * q + o.y * c, o.z); o = vec3(o.x, o.y * c - o.z * q, o.y * q + o.z * c);
           vB = 0.75 + 0.25 * c; vP = p + o;
           gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);

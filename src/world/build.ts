@@ -43,6 +43,8 @@ export class Builder {
     this.ox = x; this.oy = y; this.oz = z; this.c = Math.cos(yaw); this.s = Math.sin(yaw);
     return this;
   }
+  /** Round a fire that never goes out: beach cobbles rather than quarried stone, and wood that chars where it is dark */
+  hearth = false;
   set(surf: Surf, hex: number) { this.surf = surf; this.color = rgb(hex); return this; }
   /** Local point to world */
   world(x: number, z: number): [number, number] { return [this.ox + x * this.c + z * this.s, this.oz - x * this.s + z * this.c]; }
@@ -52,7 +54,7 @@ export class Builder {
     this.pos.push(this.ox + p[0] * this.c + p[2] * this.s, this.oy + p[1], this.oz - p[0] * this.s + p[2] * this.c);
     this.nor.push(n[0] * this.c + n[2] * this.s, n[1], -n[0] * this.s + n[2] * this.c);
     this.col.push(this.color[0] * shade, this.color[1] * shade, this.color[2] * shade);
-    this.sur.push(this.surf + (this.surf === Surf.Glow || this.surf === Surf.Pane ? this.glow * 0.1 : this.surf !== Surf.Stone ? 0 : this.basalt ? 0.03 : this.trodden ? 0.01 : 0));
+    this.sur.push(this.surf + (this.surf === Surf.Glow || this.surf === Surf.Pane ? this.glow * 0.1 : this.surf === Surf.Wood ? (this.hearth ? 0.03 : 0) : this.surf !== Surf.Stone ? 0 : this.hearth ? 0.04 : this.basalt ? 0.03 : this.trodden ? 0.01 : 0));
   }
   tri(a: number[], b: number[], c: number[], shade = 1, na?: number[], nb?: number[], nc?: number[]) {
     let n = na;
@@ -252,11 +254,15 @@ export class Builder {
       }
       P.push(row); N.push(nor);
     });
+    const run = [0]; for (let k = 1; k <= last; k++) run.push(run[k - 1] + Math.hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1], path[k][2] - path[k - 1][2]));
+    const from = this.edge.length, girth = 6.283 * radius(0.3), lay: number[] = [];
     for (let k = 0; k < last; k++) for (let i = 0; i < seg; i++) {
+      const u0 = 100 + (i / seg) * girth, u1 = 100 + ((i + 1) / seg) * girth, v0 = run[k] + ridge[0], v1 = run[k + 1] + ridge[0]; lay.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1);
       const n = (i + 1) % seg, A = tint(k / last, i / seg), B = tint((k + 1) / last, i / seg), g = 0.9 + 0.2 * Math.abs(Math.sin(i * 2.7 + ridge[0]));
       this.vert(P[k][i], N[k][i], A * g); this.vert(P[k][n], N[k][n], A * g); this.vert(P[k + 1][n], N[k + 1][n], B * g);
       this.vert(P[k][i], N[k][i], A * g); this.vert(P[k + 1][n], N[k + 1][n], B * g); this.vert(P[k + 1][i], N[k + 1][i], B * g);
     }
+    if (this.surf === Surf.Wood) lay.forEach((q, m) => (this.edge[from + m] = q)); // grain runs along it, whichever way it lies
     for (const k of [0, last]) for (let i = 0; i < seg; i++) { const n = (i + 1) % seg; this.tri(path[k], P[k][k ? i : n], P[k][k ? n : i], tint(k / last, 0) * (0.80 + 0.05 * (i % 3))); }
   }
 
@@ -411,7 +417,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           bc = mix(bc, vec3(0.23, 0.19, 0.15), run * 0.35 * (1.0 - aRoom.w));
           bc = mix(bc, vec3(0.30, 0.28, 0.26), smoothstep(0.66, 0.70, nb * 0.6 + na * 0.4) * 0.7 * (1.0 - aRoom.w));
         } else if (sf < 1.5) { // stone: lichen on top and to the weather
-          float bas = step(1.015, vSurf), bare = 1.0 - 0.80 * step(1.005, vSurf) * (1.0 - bas); // basalt, and flags that feet keep clean
+          float cob = step(1.035, vSurf), bas = step(1.015, vSurf) * (1.0 - cob), bare = 1.0 - 0.80 * step(1.005, vSurf) * (1.0 - bas); // basalt, and flags that feet keep clean
           na = texture2D(tNoise, wrap * 0.09).r; nb = texture2D(tNoise, wrap * 0.42).a; // patches that run round a corner
           vec2 ed = abs(vEdge) + (texture2D(tNoise, tq * 0.20).r - 0.5) * 0.12;
           bc *= 1.0 - 0.72 * (1.0 - 0.8 * smoothstep(0.35, 0.8, soft.y) * (1.0 - bas)) * smoothstep(0.76, 1.06, length(pow(max(ed, 0.0), vec2(5.0))) * 0.9 + 0.12); // a joint is dark because it is shut in: not along a top open to the sky
@@ -420,9 +426,9 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
             vec3 gx = dFdx(vWP), gy = dFdy(vWP); bool lvl = am.y > max(am.x, am.z), side = am.x > am.z;
             vec2 gu = lvl ? gx.xz : side ? gx.zy : gx.xy, gv = lvl ? gy.xz : side ? gy.zy : gy.xy;
             Bit g = skGrain(tq + vColor.r * 37.0, gu, gv, 2.0, 3.1, 0.0); // each stone its own patch, by its own colour: before the seam and the weather, which change across it
-            bc *= mix(vec3(1.0), g.c / vec3(0.189, 0.186, 0.176), 0.46) * mix(0.82, 1.0, g.o); fine = mix(fine, g.h * 1.1, 0.5);
-            float close = smoothstep(2.8, 1.0, distance(vWP, cameraPosition)); vec2 dl = g.s * 0.34;
-            if (close > 0.01) { Bit g3 = skGrain(tq * 1.13 + vColor.r * 19.0, gu, gv, 2.0, 0.82, 1.0); bc *= mix(vec3(1.0), g3.c / vec3(0.189, 0.186, 0.176), 0.40 * close) * mix(1.0, g3.o, 0.4 * close); dl += g3.s * 0.12 * close; } // right beside the eye, the same again at a quarter the size
+            bc *= mix(vec3(1.0), g.c / vec3(0.189, 0.186, 0.176), mix(0.46, 0.12, cob)) * mix(0.82, 1.0, g.o); fine = mix(fine, g.h * 1.1, 0.5);
+            float close = smoothstep(2.8, 1.0, distance(vWP, cameraPosition)); vec2 dl = g.s * mix(0.34, 0.05, cob);
+            if (close > 0.01) { Bit g3 = skGrain(tq * 1.13 + vColor.r * 19.0, gu, gv, 2.0, 0.82, 1.0); bc *= mix(vec3(1.0), g3.c / vec3(0.189, 0.186, 0.176), 0.40 * close) * mix(1.0, g3.o, 0.4 * close); dl += g3.s * mix(0.12, 0.04, cob) * close; } // right beside the eye, the same again at a quarter the size
             skDent = lvl ? vec3(-dl.x, 0.0, -dl.y) : side ? vec3(0.0, -dl.y, -dl.x) : vec3(-dl.x, -dl.y, 0.0);
           }
           float dry = (1.0 - aRoom.w) * (1.0 - skTomb(vWP).z), li = smoothstep(0.55, 0.68, na * 0.7 + nb * 0.3) * dry; // nothing grows on stone indoors
@@ -452,7 +458,18 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           }
         } else if (sf < 3.5) { // boards
           float gr = texture2D(tNoise, vec2(tq.y * 0.35 + tq.x * 0.05, tq.x * 0.9)).b;
+          if (vEdge.x > 50.0) { // a log: checks open along the grain, and the light catches the ridges between
+            float ck = smoothstep(0.62, 0.74, texture2D(tNoise, vec2(tq.y * 0.42, tq.x * 3.4) + 0.2).b), fib = texture2D(tNoise, vec2(tq.y * 1.4, tq.x * 5.0)).b;
+            bc *= (0.78 + 0.44 * fib) * (1.0 - 0.45 * ck); gr = mix(gr, 0.55, 0.75);
+          }
           bc *= 0.66 + 0.62 * gr; bc = mix(bc, bc * vec3(0.55, 0.58, 0.46), damp * 0.7);
+          if (vSurf > 3.01) { // in the fire: charcoal, cracked across into little blocks, with the heat showing in the cracks and ash on the edges
+            float burn = smoothstep(0.13, 0.045, vColor.r + (nb - 0.5) * 0.05);
+            vec2 cq = vEdge.x > 50.0 ? vec2(tq.x * 2.6, tq.y * 1.7) : vWP.xz * 2.2 + vWP.y * vec2(1.3, -0.9);
+            float ridge = texture2D(tNoise, cq).g, crack = smoothstep(0.90, 1.0, ridge), breath = 0.55 + 0.45 * sin(aTime * 1.7 + nb * 14.0) * sin(aTime * 0.9 + na * 20.0);
+            bc = mix(bc, mix(vec3(0.016, 0.015, 0.015), vec3(0.24, 0.23, 0.22), smoothstep(0.45, 0.85, soft.y) * smoothstep(0.56, 0.74, nb) * 0.4), burn);
+            totalEmissiveRadiance += mix(vec3(1.0, 0.11, 0.012), vec3(1.0, 0.42, 0.08), crack * breath) * burn * (crack * crack * 2.4 + 0.012) * breath * mix(1.0, 2.6, aNight) * smoothstep(0.30, 0.62, texture2D(tNoise, vWP.xz * 0.9).r + 0.12);
+          }
         } else if (sf < 4.5) {
           bc *= 0.85 + 0.3 * nb;
           bc = mix(bc, vec3(0.27, 0.105, 0.04), smoothstep(0.58, 0.70, na) * 0.55 * (1.0 - 0.8 * aRoom.w));
