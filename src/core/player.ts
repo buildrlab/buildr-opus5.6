@@ -246,7 +246,7 @@ export class Player {
     const p = this.state.player;
     const { position: pos } = p;
     const { colliders } = this;
-    if (!p.grounded || amount < 0.7 || p.play || p.shield > 0.4 || p.gesture !== 'none') {
+    if (!p.grounded || amount < 0.7 || p.play || p.shield > 0.4 || (p.crouch ?? 0) > 0.5 || p.gesture !== 'none') {
       this.pushing = 0;
       return false;
     }
@@ -326,6 +326,7 @@ export class Player {
     let speed = run ? RUN : JOG;
     speed *= 1 - 0.45 * wading;
     speed *= 1 - 0.42 * p.shield;
+    if (p.crouch) speed = Math.min(speed, 7.2 - 4.9 * p.crouch);
     if (swimming) speed = run ? 3.1 : 2.4;
 
     // Slower uphill, a little quicker down.

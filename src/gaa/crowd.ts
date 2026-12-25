@@ -489,6 +489,8 @@ export interface Runner {
 export interface Playing {
   readonly root: THREE.Group;
   play(dt: number, time: number, r: Runner): void;
+  /** After `play`: puts a hand (1 the left, -1 the right) somewhere of the caller's choosing. */
+  hand(S: 1 | -1, h: Hold): void;
 }
 export const dancer = (rig: Rig, tall: number, n: number): Playing =>
   new Fan({ ...PEOPLE[0], tall, girth: 1, child: false }, n, false, rig);
@@ -724,6 +726,10 @@ class Fan {
   /** Where the hurley is, in the body's frame: grip, along, face. */
   readonly ash = new Float32Array(9);
   /** Running about in a game. */
+  hand(S: 1 | -1, h: Hold): void {
+    this.figure.hand(S, h);
+  }
+
   play(dt: number, time: number, r: Runner): void {
     const { rig, root, look, L, R, stride } = this;
     const t = r.t;

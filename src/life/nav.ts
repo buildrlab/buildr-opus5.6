@@ -402,6 +402,12 @@ export class Flow {
     const c = this.stand(x, z);
     return c < 0 ? Infinity : this.dist[c];
   }
+  /** All of the way from here, a square at a time. Empty when it is not known. */
+  path(x: number, z: number): { x: number; z: number }[] {
+    const out: { x: number; z: number }[] = [];
+    for (let c = this.stand(x, z); c >= 0; c = this.via[c]) out.push({ x: ((c % N) + 0.5) * CELL - HALF, z: (((c / N) | 0) + 0.5) * CELL - HALF });
+    return out;
+  }
   /** True when the last answer from `along` led round a wall, and corners must not be cut. */
   tight = false;
   /** Point `ahead` metres along the way from (x, z). False when unknown. */

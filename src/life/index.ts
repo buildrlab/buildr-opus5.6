@@ -285,6 +285,10 @@ export function create(
     object,
     internals: { breath, dog, mind, keeper, wild, roam, session, racers, puca, people, toy },
     ponies: roam,
+    way(goal: THREE.Vector3) {
+      nav.prepare(Infinity);
+      return nav.field(goal, tide);
+    },
     command(c: DogCommand) {
       mind.command(c);
     },

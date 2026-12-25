@@ -1,0 +1,124 @@
+/**
+ * Torchlight. Real lights would make every surface on the island be prepared again, so the finished picture is lit
+ * instead: each point on screen is put back in its place in the world, and brightened where a beam falls on it.
+ * The beam hanging in the damp air is added up along each line of sight, so grass and walls cut into it.
+ */
+import * as THREE from 'three';
+import type { Quality } from '../core/types';
+
+export const TORCHES = 4;
+/** How far each part of a beam gets before a wall stops it: this many slices across it. */
+export const SLICES = 9;
+
+const FRAGMENT = /* glsl */ `
+  varying vec2 vUv;
+  uniform sampler2D tMap; uniform sampler2D tDepth; uniform mat4 uBack; uniform vec3 uEye;
+  uniform vec3 uAt[${TORCHES}]; uniform vec3 uDir[${TORCHES}]; uniform float uOn[${TORCHES}]; uniform vec3 uTint[${TORCHES}];
+  uniform float uStop[${TORCHES * SLICES}]; uniform float uRange; uniform float uHalf;
+  float hash(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+  vec3 place(vec2 uv, float d) { vec4 p = uBack * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
+  // How much of the light from torch i gets to p, before it thins out with distance.
+  float cone(int i, vec3 to, float far) {
+    float k = dot(to, uDir[i]) / max(far, 0.001);
+    float edge = cos(uHalf * 1.25);
+    if (k < edge) return 0.0;
+    float spot = smoothstep(edge, cos(uHalf * 0.75), k) * (0.75 + 0.25 * smoothstep(cos(uHalf * 0.45), cos(uHalf * 0.2), k));
+    // Which slice of the beam, and whether a wall has stopped it already.
+    float round = (to.x * uDir[i].z - to.z * uDir[i].x) / max(0.001, length(to.xz) * length(uDir[i].xz));
+    float s = clamp(round / (uHalf * 1.25) * 0.5 + 0.5, 0.0, 1.0) * ${(SLICES - 1).toFixed(1)};
+    int a = int(floor(s));
+    float stop = min(uStop[i * ${SLICES} + a], uStop[i * ${SLICES} + min(a + 1, ${SLICES - 1})]);
+    return spot * (1.0 - smoothstep(stop, stop + 0.7, length(to.xz)));
+  }
+  void main() {
+    vec3 c = texture2D(tMap, vUv).rgb;
+    float d = texture2D(tDepth, vUv).r;
+    vec3 p = place(vUv, d);
+    vec3 way = p - uEye;
+    float far = length(way);
+    way /= far;
+    vec3 n = normalize(cross(dFdx(p), dFdy(p)));
+    vec3 lit = vec3(0.0), air = vec3(0.0);
+    float jump = hash(gl_FragCoord.xy);
+    for (int i = 0; i < ${TORCHES}; i++) {
+      if (uOn[i] < 0.01) continue;
+      vec3 to = p - uAt[i];
+      float m = length(to);
+      if (m < uRange * 1.7 && d < 1.0) {
+        float fall = 1.0 / (1.0 + m * m * 0.012) * (1.0 - smoothstep(uRange * 0.95, uRange * 1.5, m));
+        // Ground seen at a slant takes less, but never nothing: grass stands up in it.
+        float face = 0.4 + 0.6 * abs(dot(n, to / m));
+        lit += uTint[i] * cone(i, to, m) * fall * face * uOn[i];
+      }
+      // The nearest the line of sight comes to the torch, and a stretch either side of it.
+      float mid = dot(uAt[i] - uEye, way);
+      float a = max(0.3, mid - uRange), b = min(far, mid + uRange);
+      if (b <= a) continue;
+      float size = (b - a) / float(STEPS), sum = 0.0;
+      for (int j = 0; j < STEPS; j++) {
+        vec3 q = uEye + way * (a + (float(j) + jump) * size) - uAt[i];
+        float r = length(q);
+        sum += cone(i, q, r) / (0.35 + r * r * 0.05) * (1.0 - smoothstep(uRange * 0.4, uRange, r));
+      }
+      // Looking into the light it glares, across it it only shows.
+      float into = max(0.0, dot(uDir[i], -way));
+      air += uTint[i] * sum * size * (0.006 + 0.03 * into * into * into) * uOn[i];
+      // The glass itself.
+      vec3 e = uAt[i] - uEye;
+      float t = dot(e, way), off = length(e - way * t);
+      if (t > 0.0 && t < far + 0.25) {
+        float glare = smoothstep(0.75, 1.0, dot(uDir[i], -normalize(e)));
+        air += uTint[i] * uOn[i] * (smoothstep(0.055, 0.03, off) * (0.6 + 9.0 * glare) + glare * 0.05 / (0.02 + off * off * 9.0));
+      }
+    }
+    // Night has taken nearly all the colour: what is there is brought up, with a floor for the blackest of it.
+    float l = dot(c, vec3(0.3, 0.6, 0.1));
+    vec3 own = mix(vec3(l), c, 0.85) * 13.0 + vec3(0.035, 0.034, 0.026);
+    c += min(own, vec3(1.1)) * lit + air;
+    gl_FragColor = vec4(c, 1.0);
+  }
+`;
+
+export class Torchlight {
+  readonly material: THREE.ShaderMaterial;
+  readonly at = Array.from({ length: TORCHES }, () => new THREE.Vector3(0, -999, 0));
+  readonly dir = Array.from({ length: TORCHES }, () => new THREE.Vector3(0, 0, 1));
+  readonly on = new Float32Array(TORCHES);
+  readonly stop = new Float32Array(TORCHES * SLICES).fill(99);
+
+  constructor(quality: Quality, half: number) {
+    this.material = new THREE.ShaderMaterial({
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }',
+      fragmentShader: FRAGMENT.replaceAll('STEPS', quality === 'high' ? '12' : quality === 'medium' ? '8' : '5'),
+      uniforms: {
+        tMap: { value: null },
+        tDepth: { value: null },
+        uBack: { value: new THREE.Matrix4() },
+        uEye: { value: new THREE.Vector3() },
+        uAt: { value: this.at },
+        uDir: { value: this.dir },
+        uOn: { value: this.on },
+        uTint: { value: Array.from({ length: TORCHES }, () => new THREE.Color(1.0, 0.86, 0.6)) },
+        uStop: { value: this.stop },
+        uRange: { value: 24 },
+        uHalf: { value: half },
+      },
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    });
+  }
+
+  /** From where the picture is taken. */
+  look(camera: THREE.PerspectiveCamera, range: number): void {
+    const u = this.material.uniforms;
+    camera.updateMatrixWorld();
+    u.uBack.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
+    u.uEye.value.setFromMatrixPosition(camera.matrixWorld);
+    u.uRange.value = range;
+  }
+
+  dispose(): void {
+    this.material.dispose();
+  }
+}

@@ -305,6 +305,11 @@ export class Post {
   private lensPass: THREE.ShaderMaterial | null = null;
   private lensTarget: THREE.WebGLRenderTarget | null = null;
 
+  /** A pass over the finished scene, before the glow: given `tMap` and `tDepth`, it draws the scene again its own way. */
+  relight: THREE.ShaderMaterial | null = null;
+  private relit: THREE.WebGLRenderTarget | null = null;
+  private drawn!: THREE.WebGLRenderTarget;
+
   private target: THREE.WebGLRenderTarget;
   private chain: THREE.WebGLRenderTarget[] = [];
   private ups: THREE.WebGLRenderTarget[] = [];
@@ -391,8 +396,21 @@ export class Post {
     renderer.setRenderTarget(this.target);
     renderer.render(scene, camera);
 
+    this.drawn = this.target;
+    if (this.relight) {
+      this.relit ??= new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+      this.relit.setSize(this.width, this.height);
+      this.relight.uniforms.tMap.value = this.target.texture;
+      this.relight.uniforms.tDepth.value = this.target.depthTexture;
+      this.pass(this.relight, this.relit);
+      this.drawn = this.relit;
+    } else if (this.relit) {
+      this.relit.dispose();
+      this.relit = null;
+    }
+
     const down = this.down.uniforms;
-    let source: THREE.WebGLRenderTarget = this.target;
+    let source: THREE.WebGLRenderTarget = this.drawn;
     for (let i = 0; i < this.levels; i++) {
       down.tMap.value = source.texture;
       down.uTexel.value.set(1 / source.width, 1 / source.height);
@@ -438,7 +456,7 @@ export class Post {
     if (blur < 0.01) {
       this.lensTarget?.dispose();
       this.lensTarget = null;
-      return this.target;
+      return this.drawn;
     }
     this.lensPass ??= material(LENS, {
       tMap: { value: null }, tDepth: { value: null }, uTexel: { value: new THREE.Vector2() }, uRange: { value: new THREE.Vector2() },
@@ -447,7 +465,7 @@ export class Post {
     this.lensTarget ??= new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
     this.lensTarget.setSize(this.width, this.height);
     const u = this.lensPass.uniforms;
-    u.tMap.value = this.target.texture;
+    u.tMap.value = this.drawn.texture;
     u.tDepth.value = this.target.depthTexture;
     u.uTexel.value.set(1 / this.width, 1 / this.height);
     u.uRange.value.set(camera.near, camera.far);

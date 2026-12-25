@@ -1,0 +1,495 @@
+/**
+ * Over the island in the dark with the guards after her. It runs beside the core: she walks, runs, rides and whistles
+ * as she always does, and this puts four men with torches in her way, long grass to lie in, and Bosun to draw them off.
+ *
+ *   chase.start({ to, heat, radius })   under a dark screen, with her already standing where she sets out from
+ *   chase.state                         'running', then 'caught' or 'there'
+ *   chase.again()                       after 'caught', under a dark screen: sets her back a little way and goes on
+ *   chase.stop()                        after 'there', or to call it off
+ */
+import * as THREE from 'three';
+import type { ColliderIndex } from '../core/colliders';
+import type { Input } from '../core/input';
+import { clamp, damp } from '../core/math';
+import type { Post } from '../core/post';
+import type { Ctx, GameState, Life, World } from '../core/types';
+import { Hud, type Look } from './hud';
+import { HALF, Hunt, type Ground, type Guard, type Point, type Quarry } from './hunt';
+import { Reeds, clumps } from './reeds';
+import { Squad } from './squad';
+import { SLICES, Torchlight } from './torch';
+
+export interface ChaseDeps {
+  world: World;
+  life: Life;
+  state: GameState;
+  input: Input;
+  colliders: ColliderIndex;
+  post: Post;
+  parent: HTMLElement;
+  /** The player's own hands on her, or not. */
+  enable(on: boolean): void;
+  place(at: THREE.Vector3, yaw: number): void;
+  whistle(): void;
+  /** Nothing else is going on: no scene, no page to read. */
+  free(): boolean;
+  /** Words are up, where the tips go. */
+  speaking(): boolean;
+}
+
+const v = new THREE.Vector3();
+const w = new THREE.Vector3();
+const DOG_REST = 20;
+const NOBODY: Quarry = { x: 9e4, y: 0, z: 9e4, vx: 0, vz: 0, crouch: 0, riding: false };
+
+export class Chase {
+  state: 'idle' | 'running' | 'caught' | 'there' = 'idle';
+  /** How often she has been caught and shouted at this time. */
+  caught = 0;
+  shouts = 0;
+  hunt: Hunt | null = null;
+  private to = new THREE.Vector3();
+  /** Where the way ends: at `to`, or by it. */
+  private end = new THREE.Vector3();
+  private radius = 5;
+  private way: ReturnType<NonNullable<Life['way']>> | null = null;
+  private squad: Squad | null = null;
+  private light: Torchlight | null = null;
+  private reeds: Reeds | null = null;
+  private hud: Hud | null = null;
+  private readonly ground: Ground;
+  private readonly her: Quarry = { x: 0, y: 0, z: 0, vx: 0, vz: 0, crouch: 0, riding: false };
+  private holding: Guard | null = null;
+  private time = 0;
+  private since = 0;
+  private stray = 0;
+  private told = 0;
+  private lookFor = 0;
+  private look: Look = 'clear';
+  /** Bosun: until he may bark again, and what he is at. */
+  private dog = { rest: 0, t: -1, at: new THREE.Vector3(), eye: new THREE.Vector3(), barks: 0, used: 0, drew: 0 };
+  /** What she has shown that she knows. */
+  private knows = { hide: 0, whistle: false };
+  private rng: () => number;
+
+  constructor(
+    private ctx: Ctx,
+    private deps: ChaseDeps,
+  ) {
+    const { world, colliders, state } = deps;
+    this.rng = ctx.rng('chase');
+    this.ground = {
+      heightAt: (x, z) => world.heightAt(x, z),
+      solid: (x, y, z) => colliders.blocks(x, y, z, 0),
+      roof: (x, z) => colliders.roofAt(x, z),
+      push: (p) => colliders.resolve(p, 0.35, 1.7, 0.5),
+      cover: (x, z) => world.coverAt?.(x, z) ?? 0,
+      get sea() {
+        return state.tide;
+      },
+    };
+  }
+
+  /** Metres to where she is going, as the crow flies. */
+  private get left(): number {
+    const { to, end, her } = this;
+    return Math.min(Math.hypot(to.x - her.x, to.z - her.z), Math.hypot(end.x - her.x, end.z - her.z));
+  }
+  get running(): boolean {
+    return this.state === 'running';
+  }
+  /** 0..100, for the words after it. */
+  get score(): number {
+    return clamp(100 - this.caught * 22 - this.shouts * 4, 10, 100);
+  }
+
+  start({ to, heat, radius }: { to: THREE.Vector3; heat: 0 | 1; radius: number }): void {
+    this.stop();
+    this.clear();
+    const { life, state, post } = this.deps;
+    this.to.copy(to);
+    this.radius = radius;
+    Object.assign(this, { caught: 0, shouts: 0, time: 0, since: 0, stray: 0, told: 0, look: 'clear', lookFor: 0, holding: null });
+    Object.assign(this.dog, { rest: 4, t: -1, barks: 0, used: 0, drew: 0 });
+    this.hunt = new Hunt(this.ground, this.rng, heat);
+    this.findWay();
+    this.hunt.setRoute(this.trace());
+    const soft = (x: number, z: number) => {
+      const s = this.deps.world.surfaceAt(x, z);
+      // Marram on the sand, above where the tide comes.
+      return s === 'grass' || s === 'heather' || (s === 'sand' && this.deps.world.heightAt(x, z) > this.deps.state.tide + 1.3);
+    };
+    this.hunt.clumps = clumps(this.hunt.route, this.ground, this.rng, soft);
+    this.reeds = new Reeds(this.hunt.clumps, this.ground, this.rng, this.ctx.quality === 'low');
+    this.squad = new Squad(life);
+    this.light = new Torchlight(this.ctx.quality, HALF);
+    this.ctx.scene.add(this.reeds.object, this.squad.object);
+    post.relight = this.light.material;
+    this.hud = new Hud(this.deps.parent);
+    this.hunt.begin();
+    state.player.crouch = 0;
+    state.player.flame = 0;
+    this.state = 'running';
+  }
+
+  /** The way there, or as near to there as a path goes: a house may stand on a rock with nothing but steps up to it. */
+  private findWay(): void {
+    const { life, world } = this.deps;
+    this.end.copy(this.to);
+    for (let go = 0; go < 2; go++) {
+      const way = (this.way = life.way?.(this.end) ?? null);
+      while (way && !way.finished) way.grow(20000);
+      if (!way || this.setOut(v)) return;
+      let least = Infinity;
+      for (const { points } of world.sites.paths)
+        for (const q of points) {
+          const d = Math.hypot(q.x - this.to.x, q.z - this.to.z);
+          if (d < least) {
+            least = d;
+            this.end.copy(q);
+          }
+        }
+    }
+  }
+  /** The nearest place to her that the way can be told from. */
+  private setOut(out: THREE.Vector3): boolean {
+    const p = this.deps.state.player.position;
+    for (let r = 0; r < 80; r += 5)
+      for (let a = 0; a < (r ? 12 : 1); a++) {
+        const x = p.x + Math.sin(a * 0.5236) * r;
+        const z = p.z + Math.cos(a * 0.5236) * r;
+        if (this.way!.from(x, z) === Infinity || this.ground.heightAt(x, z) < this.ground.sea) continue;
+        out.set(x, 0, z);
+        return true;
+      }
+    return false;
+  }
+
+  /** For the arrow in the corner: the next bit of the way, and how far it is by it. */
+  readonly guide = (): { next: THREE.Vector3; left: number } | null => {
+    const { hunt } = this;
+    if (this.state !== 'running' || !hunt) return null;
+    const p = hunt.at(Math.min(hunt.length, hunt.along + 16));
+    this.next.set(p.x, 0, p.z);
+    return { next: this.next, left: hunt.length - hunt.along };
+  };
+  private next = new THREE.Vector3();
+
+  /** Her way from where she stands, a point every few metres. */
+  private trace(): Point[] {
+    const p = this.deps.state.player.position;
+    const out: Point[] = [{ x: p.x, z: p.z }];
+    let { x, z } = p;
+    // On a pier or among walls there may be no telling: then from the nearest place where there is.
+    if (this.way?.from(x, z) === Infinity && this.setOut(v)) {
+      ({ x, z } = v);
+      out.push({ x, z });
+    }
+    // Square by square is all corners: take them off.
+    const way = this.way?.path(x, z) ?? [];
+    for (let i = 0; i < way.length; i++) {
+      const a = way[Math.max(0, i - 1)];
+      const b = way[i];
+      const c = way[Math.min(way.length - 1, i + 1)];
+      out.push({ x: (a.x + b.x * 2 + c.x) / 4, z: (a.z + b.z * 2 + c.z) / 4 });
+    }
+    out.push({ x: this.end.x, z: this.end.z });
+    return out;
+  }
+
+  /** Sets her back a little way along the road she has come, with the four of them gone on ahead. */
+  again(): void {
+    const { hunt } = this;
+    if (this.state !== 'caught' || !hunt) return;
+    const s = Math.max(0, hunt.along - 32);
+    const at = hunt.at(s);
+    const on = hunt.at(s + 5);
+    v.set(at.x, this.ground.heightAt(at.x, at.z), at.z);
+    this.deps.place(v, Math.atan2(on.x - at.x, on.z - at.z));
+    hunt.scatter(at);
+    this.holding = null;
+    this.since = 0;
+    this.dog.rest = Math.min(this.dog.rest, 3);
+    this.deps.state.player.crouch = 0;
+    this.deps.enable(true);
+    this.state = 'running';
+  }
+
+  /** She is there, or it is called off. The four of them walk on for a bit, with nothing more to do with her. */
+  stop(): void {
+    if (this.state === 'idle') return;
+    if (this.state === 'caught') this.deps.enable(true);
+    const there = this.state === 'there';
+    this.state = 'idle';
+    this.hud?.dispose();
+    this.hud = null;
+    delete this.deps.state.player.crouch;
+    if (this.dog.t >= 0) this.deps.life.command({ do: 'follow' });
+    this.dog.t = -1;
+    this.leaving = there ? 12 : 0;
+    if (!there) this.clear();
+  }
+  private leaving = 0;
+
+  private clear(): void {
+    this.squad?.dispose();
+    this.reeds?.dispose();
+    this.light?.dispose();
+    this.squad = this.reeds = this.light = this.hunt = this.way = null;
+    this.deps.post.relight = null;
+  }
+
+  /** Before the core, so that the whistle is this one's to take. */
+  update(dt: number): void {
+    const { hunt, deps, her } = this;
+    if (!hunt) return;
+    if (this.state === 'idle') {
+      if ((this.leaving -= dt) < 0) return this.clear();
+      // Out of their minds as soon as she is out of their sight.
+      hunt.update(dt, NOBODY, () => {});
+      return;
+    }
+    const p = deps.state.player;
+    this.time += dt;
+    const live = this.state === 'running' && deps.free();
+    p.crouch = damp(p.crouch ?? 0, live && deps.input.shield && !p.riding && p.mode === 'walk' && p.grounded ? 1 : 0, 9, dt);
+    if (p.crouch < 0.01) p.crouch = 0;
+    Object.assign(her, {
+      x: p.position.x,
+      y: p.position.y,
+      z: p.position.z,
+      vx: p.velocity.x,
+      vz: p.velocity.z,
+      crouch: p.crouch,
+      riding: p.riding,
+    });
+
+    if (live) {
+      this.since += dt;
+      if (deps.input.take('whistle')) this.whistle();
+      hunt.update(dt, her, (e) => {
+        if (this.state !== 'running') return;
+        if (e.kind === 'shout') {
+          this.shouts++;
+          this.ctx.events.emit('chase:shout', { position: new THREE.Vector3(e.guard.x, e.guard.y + 1.6, e.guard.z) });
+        } else if (e.kind === 'grab') this.take(e.guard);
+      });
+      // A long night of it makes them tired.
+      if (this.since > 110 && hunt.mercy < 4) {
+        this.since = 60;
+        hunt.mercy++;
+      }
+      if (hunt.astray > 38 && (this.stray += dt) > 4) {
+        this.stray = 0;
+        hunt.setRoute(this.trace());
+        hunt.begin();
+      } else if (hunt.astray < 30) this.stray = 0;
+      if (this.left < this.radius && !hunt.chased) this.arrive();
+    }
+    this.bark(dt);
+    this.told -= dt;
+    if (this.told < 0) {
+      this.told = 0.2;
+      this.ctx.events.emit('chase:alert', { level: this.state === 'running' ? hunt.alert : this.state === 'caught' ? 0.5 : 0 });
+    }
+    this.reeds!.update(dt, this.time, her.x, her.z, Math.hypot(her.vx, her.vz), this.knows.hide < 3 ? 1 : 0);
+  }
+
+  /** After the core and its camera have moved: bodies, light and signs. */
+  draw(dt: number): void {
+    const { hunt, light, squad } = this;
+    if (!hunt || !light || !squad) return;
+    const { camera } = this.ctx;
+    squad.update(dt, hunt.guards, this.her, light, this.holding);
+    hunt.guards.forEach((g, i) => {
+      light.on[i] = damp(light.on[i], this.state === 'idle' && this.leaving < 3 ? 0 : 1, 4, dt);
+      this.stops(g, i);
+    });
+    light.look(camera, hunt.range);
+    this.signs(dt);
+  }
+
+  /** How far each slice of his beam gets before a wall. A few of them each time. */
+  private slice = 0;
+  private stops(g: Guard, i: number): void {
+    const { light, ground, hunt } = this;
+    for (let n = 0; n < 3; n++) {
+      const j = (this.slice + n * 3) % SLICES;
+      const a = g.torch + (j / (SLICES - 1) - 0.5) * 2 * HALF * 1.25;
+      const slope = Math.tan(g.tilt);
+      let d = 0.6;
+      for (; d < hunt!.range * 1.5; d += 0.45) {
+        const x = g.x + Math.sin(a) * d;
+        const z = g.z + Math.cos(a) * d;
+        if (ground.solid(x, Math.max(g.y + 1.2 + slope * d, ground.heightAt(x, z) + 0.5), z)) break;
+      }
+      light!.stop[i * SLICES + j] = d + 0.25;
+    }
+    if (i === 3) this.slice = (this.slice + 1) % SLICES;
+  }
+
+  private take(g: Guard): void {
+    const p = this.deps.state.player;
+    this.caught++;
+    this.holding = g;
+    g.speed = 0;
+    this.state = 'caught';
+    this.deps.enable(false);
+    p.velocity.set(0, 0, 0);
+    this.ctx.events.emit('chase:shout', { position: new THREE.Vector3(g.x, g.y + 1.6, g.z) });
+  }
+
+  private arrive(): void {
+    this.state = 'there';
+    this.hud?.show(false);
+    for (const g of this.hunt!.guards) if (g.mind !== 'beat') g.sure = 0;
+  }
+
+  /* ------------------------------------------------------------ Bosun */
+
+  private whistle(): void {
+    const { dog, hunt, deps, her } = this;
+    deps.whistle();
+    if (dog.rest > 0 || dog.t >= 0 || !hunt) return;
+    this.knows.whistle = true;
+    // Off to one side of her way, where nobody going to him would walk on her.
+    const on = hunt.at(hunt.along + 10);
+    const ahead = Math.atan2(on.x - her.x, on.z - her.z);
+    let best = -Infinity;
+    for (let i = 0; i < 16; i++) {
+      const a = ahead + (i / 16) * Math.PI * 2;
+      for (const far of [36, 27]) {
+        const x = her.x + Math.sin(a) * far;
+        const z = her.z + Math.cos(a) * far;
+        const h = this.ground.heightAt(x, z);
+        if (h < this.ground.sea + 0.3 || this.ground.roof(x, z) > h + 0.5 || Math.abs(h - her.y) > 13) continue;
+        let good = -Math.abs(Math.cos(a - ahead)) * 12 - Math.max(0, Math.cos(a - ahead)) * 14 + far * 0.2;
+        for (const g of hunt.guards) {
+          const d = Math.hypot(g.x - her.x, g.z - her.z);
+          if (d > 80) continue;
+          // How near to her the straight road from him to the dog would pass.
+          const dx = x - g.x;
+          const dz = z - g.z;
+          const k = clamp(((her.x - g.x) * dx + (her.z - g.z) * dz) / (dx * dx + dz * dz));
+          good -= Math.max(0, 14 - Math.hypot(g.x + dx * k - her.x, g.z + dz * k - her.z)) * 2.4;
+          if (Math.hypot(dx, dz) < 9) good -= 14;
+        }
+        if (good > best) {
+          best = good;
+          dog.at.set(x, h, z);
+        }
+      }
+    }
+    if (best === -Infinity) return;
+    dog.eye.copy(dog.at).y += 0.6;
+    dog.t = 0;
+    dog.barks = 0;
+    dog.used++;
+    deps.life.command({ do: 'herd', at: dog.at, eye: dog.eye, pace: 9.5 });
+  }
+
+  private bark(dt: number): void {
+    const { dog, hunt } = this;
+    dog.rest -= dt;
+    if (dog.t < 0 || !hunt) return;
+    dog.t += dt;
+    if (dog.t > 2.4 + dog.barks * 0.75 && dog.barks < 7) {
+      if (dog.barks === 0) dog.drew = hunt.distract(dog.at);
+      if (dog.barks++ % 4 !== 3) this.ctx.events.emit('dog:bark', { position: dog.at, kind: 'alert' });
+    }
+    if (dog.t > 9.5) {
+      dog.t = -1;
+      dog.rest = DOG_REST * 0.85 ** hunt.mercy;
+      this.deps.life.command({ do: 'follow' });
+    }
+  }
+
+  /* ------------------------------------------------------------ signs */
+
+  private signs(dt: number): void {
+    const { hud, hunt, her, dog } = this;
+    if (!hud || !hunt) return;
+    const { camera } = this.ctx;
+    const { input } = this.deps;
+    hud.show(this.state === 'running');
+    if (this.state !== 'running') return;
+    let sure = 0;
+    let near = Infinity;
+    let seeking = false;
+    let looking = false;
+    camera.getWorldDirection(w);
+    const facing = Math.atan2(w.x, w.z);
+    hunt.guards.forEach((g, i) => {
+      const d = Math.hypot(g.x - her.x, g.z - her.z);
+      near = Math.min(near, d);
+      sure = Math.max(sure, g.mind === 'run' ? 1 : g.sure);
+      seeking ||= g.mind === 'search' && g.t < 6;
+      looking ||= g.sees || (g.mind === 'look' && d < 30);
+      const mind = g.mind === 'run' ? 'after' : g.mind === 'beat' ? 'calm' : 'curious';
+      const at = d < 62 || mind === 'after' ? v.set(g.x, g.y + 2.35, g.z) : null;
+      hud.mark(i, at, d, g.mind === 'run' ? 1 : g.sure, mind, facing - Math.atan2(g.x - her.x, g.z - her.z), camera);
+    });
+    const now: Look = hunt.chased
+      ? 'seen'
+      : hunt.hidden
+        ? 'hidden'
+        : looking
+          ? 'looking'
+          : seeking && this.shouts
+            ? 'lost'
+            : near < 13
+              ? 'near'
+              : 'clear';
+    // A word stays long enough to be read, unless it is bad news.
+    this.lookFor -= dt;
+    if (now !== this.look && (now === 'seen' || now === 'looking' || this.lookFor < 0)) {
+      this.look = now;
+      this.lookFor = 0.6;
+      if (now === 'hidden') this.knows.hide++;
+    }
+    hud.look(this.look, sure);
+
+    const k = hud.keys(input.device);
+    // The nearest long grass, while she is still learning what it is for, and whenever somebody is after her.
+    let grass: Point | null = null;
+    let least = 24;
+    for (const c of hunt.clumps) {
+      const d = Math.hypot(c.x - her.x, c.z - her.z);
+      if (d < least) [grass, least] = [c, d];
+    }
+    const wants =
+      grass && !hunt.hidden && !her.riding && (this.knows.hide < 3 || hunt.chased || this.look === 'looking' || this.look === 'near');
+    hud.spot(
+      'grass',
+      wants ? v.set(grass!.x, this.ground.heightAt(grass!.x, grass!.z) + 1.7, grass!.z) : null,
+      camera,
+      least < 2.6 ? `Hold ${k.hide}` : 'Hide here',
+    );
+    hud.spot('dog', dog.t > 2.2 ? v.copy(dog.at).setY(dog.at.y + 1.3) : null, camera);
+
+    const ready = dog.rest <= 0 && dog.t < 0;
+    const ahead = hunt.guards.some((g) => g.mind !== 'run' && Math.hypot(g.x - her.x, g.z - her.z) < 34);
+    const there = this.left < this.radius + 14;
+    hud.say(
+      this.deps.speaking() && !hunt.chased
+        ? ''
+        : hunt.chased && there
+          ? 'Not to the door with them behind you. Lose them first.'
+          : hunt.chased
+            ? `${k.run} to run. Get out of their light, then down in the long grass.`
+            : dog.t >= 0
+              ? dog.t > 2.4
+                ? dog.drew
+                  ? 'They are going to see what he is barking at. Go now.'
+                  : 'Nobody was near enough to hear him.'
+                : 'Bosun is off to make a noise.'
+              : hunt.hidden && near < 16
+                ? 'Stay down till he goes by.'
+                : ready && ahead && (!this.knows.whistle || (this.look === 'looking' && dog.used < 3))
+                  ? `${k.whistle} Whistle, and Bosun will draw them off.`
+                  : this.knows.hide === 0 && grass && least < 18
+                    ? `Hold ${k.hide} in the long grass and they cannot see you.`
+                    : '',
+    );
+  }
+}

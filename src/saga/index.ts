@@ -250,7 +250,7 @@ export class Saga {
     const { game, state, ui } = this.deps;
     const at = game.task?.at();
     const { position } = state.player;
-    const on = !!at && game.free && !ui.reading && !state.inside && !state.player.riding && !state.player.boat && Math.hypot(at.x - position.x, at.z - position.z) > FAR;
+    const on = !!at && game.free && this.deps.chase?.state !== 'running' && !ui.reading && !state.inside && !state.player.riding && !state.player.boat && Math.hypot(at.x - position.x, at.z - position.z) > FAR;
     if (on === this.offered) return;
     this.offered = on;
     this.skip.classList.toggle('on', on);

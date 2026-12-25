@@ -754,6 +754,23 @@ export class KeeperMotion {
       W.drop = 0.018 * k;
       W.lean += 0.1 * k;
     }
+    if (P.crouch) {
+      // Down on her hunkers, back level, chin up to see over the grass; her hands go ahead of her as she creeps.
+      const k = P.crouch;
+      const go = this.moving;
+      const reach = Math.sin(this.phase * Math.PI * 2) * go;
+      W.drop = 0.36 * k;
+      W.lean = 0.62 * k;
+      W.curve += 0.34 * k;
+      W.headPitch = -0.62 * k;
+      W.rx = lerp(W.rx, -0.2, k);
+      W.ry = lerp(W.ry, 0.5 + 0.05 * reach, k);
+      W.rz = lerp(W.rz, 0.42 + 0.12 * reach, k);
+      W.lw = k;
+      W.lx = lerp(W.lx, 0.2, k);
+      W.ly = lerp(W.ly, 0.5 - 0.05 * reach, k);
+      W.lz = lerp(W.lz, 0.42 - 0.12 * reach, k);
+    }
     if (air) {
       W.air = 1;
       W.lw = 0.8;

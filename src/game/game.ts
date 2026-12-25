@@ -597,8 +597,12 @@ export class Game {
     return true;
   }
   private way = { next: new THREE.Vector3(), left: 0 };
+  /** Somebody else knows the way for now: over the island in the dark. */
+  guide: (() => { next: THREE.Vector3; left: number } | null) | null = null;
   /** Which way to go for `at`, and how far. Along the cliffs that is by the path, since straight on is over the edge. */
   private along(at: THREE.Vector3): { next: THREE.Vector3; left: number } {
+    const told = this.guide?.();
+    if (told) return told;
     const { way } = this;
     const { position: p } = this.state.player;
     way.next.copy(at);
@@ -1230,7 +1234,8 @@ export class Game {
       case 'cell-door': return sites.lockup?.door ?? null;
       case 'cell-window': return sites.lockup?.window ?? null;
       case 'cell-under': return sites.lockup?.under.position ?? null;
-      case 'ingrid-door': return sites.lighthouses[2].position;
+      // On the cliff, where she is by day. Her light is out on its rock, and nobody walks to that.
+      case 'ingrid-door': return sites.launch.position;
       default: return ruin(name);
     }
   }
@@ -2961,9 +2966,9 @@ export class Game {
     const s = this.state;
     const p = s.player;
     if (this.inWeek) {
-      // A storm lantern, lit when it gets dark. No wind puts it out.
+      // A storm lantern, lit when it gets dark. No wind puts it out. Hunted, she carries none.
       const hour = s.dayTime % 1;
-      p.flame = damp(p.flame, p.mode !== 'swim' && !s.lockup && !s.hiding && (hour < 0.24 || hour > 0.79) ? 1 : 0, s.hiding || s.lockup ? 12 : 2, dt);
+      p.flame = damp(p.flame, p.mode !== 'swim' && !s.lockup && !s.hiding && p.crouch === undefined && (hour < 0.24 || hour > 0.79) ? 1 : 0, s.hiding || s.lockup ? 12 : 2, dt);
       if (p.flame < 0.01) p.flame = 0;
       return;
     }
