@@ -264,6 +264,7 @@ export const chapters: Chapter[] = [
         ],
         last: say(felt('lying', "I'm away home on the tide. I'm a great man for my bed."), 'You have a lovely dog. If you were ever selling him.'),
       },
+      { do: 'gather', at: 'loom', who: { delia: 'stand' } },
       {
         do: 'talk', to: 'delia', goal: 'Go to Delia. She will show you what a sheep is for',
         lines: [

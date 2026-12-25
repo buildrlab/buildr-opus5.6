@@ -1326,6 +1326,11 @@ export class Game {
       // Where she stood for the sheepdog trial.
       case 'pen': return this.pastimes.find((p) => p.id === 'trial')?.position ?? null;
       case 'bench': return this.bench?.position ?? null;
+      // Outside the red door.
+      case 'loom': {
+        const loom = this.pastimes.find((p) => p.id === 'loom');
+        return loom ? new THREE.Vector3(loom.start.x, this.world.heightAt(loom.start.x, loom.start.z), loom.start.z) : null;
+      }
       case 'summit': return this.site('summit').position;
       case 'castle': return ruin('towerhouse');
       case 'farfield': return sites.farField?.position ?? ruin('towerhouse');

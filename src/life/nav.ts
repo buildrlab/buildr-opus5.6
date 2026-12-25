@@ -29,6 +29,8 @@ export class Nav {
   private weight = new Float32Array(N * N).fill(1);
   private blocked = new Uint8Array(N * N);
   private trail = new Uint8Array(N * N);
+  /** The paving of the pier, which is got on to at the landward end and nowhere else. */
+  private pier = new Uint8Array(N * N);
   private heights = 0;
   private trod = new Map<number, { sum: number; n: number }>();
   private walls = new Uint8Array(M * M);
@@ -41,7 +43,7 @@ export class Nav {
   travel(): void {
     const { world } = this;
     this.weight.fill(1);
-    for (const a of [this.blocked, this.trail, this.walls]) a.fill(0);
+    for (const a of [this.blocked, this.trail, this.walls, this.pier]) a.fill(0);
     this.trod.clear();
     this.answers.length = 0;
     this.heights = 0;
@@ -59,6 +61,10 @@ export class Nav {
       const { position: p, yaw } = pier;
       const at = (u: number) => new THREE.Vector3(p.x + Math.sin(yaw) * u, p.y, p.z + Math.cos(yaw) * u);
       ways.push([at(-4), at(29)]);
+      for (let u = 1; u < 31; u++) {
+        const c = this.cell(at(u).x, at(u).z);
+        if (c >= 0) this.pier[c] = 1;
+      }
     }
     return ways;
   }
@@ -338,6 +344,7 @@ export class Nav {
     const run = diagonal ? CELL * 1.414 : CELL;
     const ha = this.height[a];
     const hb = this.height[b];
+    if (this.pier[a] !== this.pier[b] && Math.abs(ha - hb) > 0.45) return Infinity;
     const wet = Math.min(ha, hb) < sea - 0.7;
     let c = run;
     if (wet) {

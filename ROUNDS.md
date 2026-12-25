@@ -424,3 +424,5 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 418 | The arrow and the light pointed straight at the next job, so following them led into house walls, cliffs and the sea. | They lead by the paths, the way the islanders walk, and out along the pier. |
 | 419 | Beside the boat, "Take the currach out" came up in place of the job she was there for. | The next job always comes first. |
 | 420 | On the smallest phones, held sideways, a page from the notebook covered the sign that says whether you've been seen. | Each has its own place. |
+| 421 | On Tuesday she walked 600 m to Delia, to be sent 600 m back to Delia's own loom. | Delia waits at her red door, beside it. |
+| 422 | In Saturday's gale the light led her to the side of the pier, a metre below the paving. | It leads round to where the pier can be walked on to. |
