@@ -22,6 +22,7 @@ const APART = 1.45;
 /** A game counts as gone well from here. */
 const GOOD = 60;
 const HER = 'You';
+const EVERYBODY: readonly PersonId[] = ['nora', 'packie', 'sorcha', 'tadhg', 'grainne', 'colm', 'ingrid', 'delia'];
 /** From this far she is offered a way past the walk. */
 const FAR = 70;
 const ENGLISH: Record<string, string> = { 'Dé Domhnaigh': 'Sunday', 'Dé Luain': 'Monday', 'Dé Máirt': 'Tuesday', 'Dé Céadaoin': 'Wednesday', Déardaoin: 'Thursday', 'Dé hAoine': 'Friday', 'Dé Sathairn': 'Saturday' };
@@ -85,7 +86,48 @@ export class Saga {
       if (e.code === 'KeyG' && !e.repeat && !e.ctrlKey && !e.metaKey) this.jump();
     });
     deps.ui.root.append(this.card, this.skip);
+    ctx.events.on('folk:say', ({ who }) => this.greeted(who));
   }
+
+  /** On the island afterwards she counts them, as the county man did. */
+  private greeted(who: PersonId): void {
+    const { game, ui } = this.deps;
+    if (!this.kept.done || !game.task || !EVERYBODY.includes(who) || this.kept.marks.includes(`met:${who}`)) return;
+    this.kept.marks.push(`met:${who}`);
+    this.save();
+    const met = this.met;
+    if (met < EVERYBODY.length) {
+      game.task.text = this.counting;
+      return;
+    }
+    game.task = null;
+    game.director.run((function* (): Scene {
+      yield () => !ui.speaking;
+      yield 0.8;
+      ui.say([{ who: HER, text: "That's eight. I counted.", hold: 4 }]);
+    })());
+  }
+
+  private get met(): number {
+    return EVERYBODY.filter((id) => this.kept.marks.includes(`met:${id}`)).length;
+  }
+
+  private get counting(): string {
+    return `Say good morning to everybody, ${this.met} of ${EVERYBODY.length}`;
+  }
+
+  /** Whoever is nearest that she has not said it to. */
+  private readonly nextToGreet = (): THREE.Vector3 | null => {
+    const from = this.deps.state.player.position;
+    let best: THREE.Vector3 | null = null;
+    let least = Infinity;
+    for (const p of this.deps.life.people?.list ?? []) {
+      if (!p.here || this.kept.marks.includes(`met:${p.id}`)) continue;
+      const far = p.position.distanceToSquared(from);
+      if (far < least) [least, best] = [far, p.position];
+    }
+    return best;
+  };
 
   /** What the title says about it: the day she is on, or null before the first. */
   get at(): string | null {
@@ -304,7 +346,7 @@ export class Saga {
     game.openDay(0.4, 0);
     this.dress();
     game.finished = true;
-    game.task = null;
+    game.task = this.met < EVERYBODY.length ? { text: this.counting, at: this.nextToGreet } : null;
     this.deps.life.people?.gather?.(null);
     this.wake();
     stage.camera.release(0);
@@ -696,7 +738,9 @@ export class Saga {
       // A storm belongs to the call-out alone.
       if (day.storm && id !== 'callout') game.weather.stormOverride = 0;
       yield* game.takeUp(id, how);
-      yield () => pastime.sport.active;
+      // She may have left it again before the picture was even up, and then there is nothing to wait for.
+      let idle = 0;
+      yield () => pastime.sport.active || score !== null || (game.free && (idle += game.clock.dt) > 1.5);
       inTheDay.on = true;
       // The rod can be cast all day. One fish is enough for a supper.
       let landed = 0;

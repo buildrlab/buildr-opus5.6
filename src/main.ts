@@ -860,7 +860,7 @@ async function start(): Promise<void> {
   addEventListener('keydown', wake, { once: true });
 
   const title = () => ui.title({
-    seed, tagline: story.tagline,
+    seed, tagline: saga.at === 'done' ? 'Donegal, 1980. Eight houses, and smoke from every one.' : story.tagline,
     week: { at: saga.at, begin: (fresh) => {
       wake();
       canvas.focus({ preventScroll: true });

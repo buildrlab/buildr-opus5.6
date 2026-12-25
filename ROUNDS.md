@@ -312,3 +312,7 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 306 | The last words were spoken over an empty pier. | If you stay, Nóra is there at her net. If you leave, all eight are at the end of the pier, waving until they are too small to see. |
 | 307 | The county man came with a form, and it was never seen again. | It is the last page of the week: eight houses, one line each in his handwriting, changed by what you did, and one box he drew himself. |
 | 308 | E did nothing on the last cards, and could not skip a line of a scene. | E, Enter, Space and a click all work in every scene and on every card. |
+| 309 | Clothes were smooth, with blotches painted on for folds, and collars were flat. | Cloth creases at the elbow, waist and knee. Jerseys are knitted, linen has threads, collars have points, and Colm's tie has a knot. |
+| 310 | After the week, the sun raced from noon to dusk as soon as you arrived, and there was nothing to do. | You come home to a morning that lasts, and can say good morning to all eight. The title no longer asks a question you have answered. |
+| 311 | Backing out of a game while it was still fading in left the week with no next step. | The day carries on. |
+| 312 | The sea met the sand in a flat white sheet, and the waterfall was one smooth ribbon. | Waves come in one after another, break, run up the sand and slide back, leaving it wet. The fall is broken strands down dark rock. |

@@ -739,6 +739,7 @@ export class Game {
   }
 
   private session = { on: false, heard: 0 };
+  private rambled = false;
   /** While there is music, a light on the players' barrel. */
   get candle(): THREE.Vector3 | null {
     const { cottage } = this.world.sites;
@@ -757,11 +758,16 @@ export class Game {
       return;
     }
     const away = this.state.player.position.distanceTo(cottage.position);
-    if (s.on ? away > 130 : away < 75 && !this.state.cinematic) {
+    // In the week she comes home to that very yard, in the morning: the evening waits until she has been somewhere and come back.
+    if (this.inWeek && away > 90) this.rambled = true;
+    if (s.on ? away > 130 : away < (this.inWeek ? (this.rambled ? 24 : 0) : 75) && !this.state.cinematic) {
       s.on = !s.on;
       const players = this.life.session(cottage, s.on);
       if (s.on) this.ctx.events.emit('session:start', { position: cottage.position, players: players ?? undefined });
-      else this.ctx.events.emit('session:stop', {});
+      else {
+        this.rambled = false;
+        this.ctx.events.emit('session:stop', {});
+      }
     }
     if (s.on && away < 14) s.heard += dt;
     // The hour runs on to dusk as they start, and round to morning again afterwards.

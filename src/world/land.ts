@@ -1,3 +1,4 @@
+import { SURF } from './surf';
 import { BEDS_GLSL, bedsUniform } from './beds';
 import * as THREE from 'three';
 import { CELL, M, N, type Island } from './island';
@@ -224,7 +225,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
       .replace('#include <common>', '#include <common>\nvarying vec3 vW;')
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0); vW = position;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vW;\n${main ? 'uniform sampler2D tTar;\n' : ''}${ATM}\n${LAND}\n${LANDTEX}\n${GRAIN}\n${RINGS}\n${TURF}\n${main ? QUARTZ.replace('skQuartz', 'skRock') : ROCK}\n`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vW;\n${main ? 'uniform sampler2D tTar;\n' : ''}${ATM}\n${LAND}\n${LANDTEX}\n${GRAIN}\n${RINGS}\n${SURF}\n${TURF}\n${main ? QUARTZ.replace('skQuartz', 'skRock') : ROCK}\n`)
       .replace('#include <color_fragment>', /* glsl */ `${open ? `
         { vec2 q = skCaveUW(vW.xz); if (q.x > -8.0 && q.x < 45.0 && abs(q.y) < 14.0 && vW.y > skCaveBed(q) && skHollow(vec3(q.x, vW.y, q.y)) < -0.17) discard; } // the sea cave` : ''}
         #ifdef MAIN
@@ -513,10 +514,19 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         col *= mix(0.62, 1.0, sees); // what lies deep between blades and stones sees little sky
         col *= mix(vec3(0.30, 0.34, 0.42), vec3(1.0), gnd.a);
         // wet sand shines dark where the last wave reached; rain darkens everything
+        float suds = 0.0;
         float swash = 0.35 + 0.22 * sin(aTime * 0.55 + n1 * 9.0);
+        vec2 left = vec2(0.12, 0.6); // how high the last wave ran up the sand, and how fresh it is
+        if (sd > 0.05 && sea > -0.1 && sea < 0.6) {
+          vec2 sw = skSurf(vW.xz, 0.0); left = vec2((0.05 + 0.11 * sw.y) * (1.0 + aStorm), sw.x < 0.28 ? 0.5 : smoothstep(1.15, 0.3, sw.x));
+          float bub = texture2D(tNoise, vW.xz * 0.83).g * 0.55 + texture2D(tNoise, vW.xz * 2.3).a * 0.45, rag = sea - left.x + (n2 - 0.5) * 0.02;
+          float lace = smoothstep(0.016, 0.0, abs(rag)) * smoothstep(0.36, 0.56, bub) + 0.7 * smoothstep(0.02, -0.03, rag) * smoothstep(0.54, 0.62, bub + 0.05 * left.y);
+          suds = lace * step(0.28, sw.x) * left.y * sd * smoothstep(120.0, 60.0, eye);
+        }
         float wet = smoothstep(swash + 0.5, swash - 0.1, sea);
         col *= mix(1.0, 0.50, wet);
-        { float rainW = aSoak * smoothstep(-0.5, 0.5, sea); col *= mix(1.0, 0.70, rainW); gloss = max(gloss, max(rainW * (0.07 + 0.68 * max(pt, rockK) + 0.58 * sd), wet * (0.35 + 0.65 * max(sd, rockK)) * step(-1.5, vW.y))); }
+        if (suds > 0.0) { col = mix(col, vec3(0.74, 0.76, 0.74), min(suds, 1.0) * 0.8); }
+        { float rainW = aSoak * smoothstep(-0.5, 0.5, sea); col *= mix(1.0, 0.70, rainW); gloss = max(gloss, max(rainW * (0.07 + 0.68 * max(pt, rockK) + 0.58 * sd), wet * mix(1.0, 0.28 + 0.60 * smoothstep(left.x + 0.06, left.x - 0.03, sea), sd) * (0.35 + 0.65 * max(sd, rockK)) * step(-1.5, vW.y))); }
         // in a downpour the strand holds a film of water in its shallow hollows
         if (aSoak > 0.3 && sd > 0.3) {
           float hw = texture2D(tNoise, vW.xz * 0.043).r * 0.62 + texture2D(tNoise, vW.zx * 0.17 + 0.3).r * 0.30 + (gr - 0.5) * 0.10;
@@ -546,7 +556,9 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           vec3 wn2 = normalize(mix(wn, vec3(0.0, 1.0, 0.0), glass));
           vec3 up = normalize(mix(wn2, vec3(0.0, 1.0, 0.0), 0.75));
           float fr = pow(max(1.0 - max(dot(-sv, up), 0.0), 0.0), 4.0);
-          float shine = max(wet * smoothstep(-0.4, 0.0, sea) * smoothstep(0.30, 0.75, wn.y) * 0.85, aSoak * (0.18 + 0.3 * pt) * mix(0.40, 1.0, smoothstep(0.86, 0.97, wn.y))); // it runs off a steep place
+          // on sand only what the last wave has just left shines, in the hollows of the ripples, and it drains away before the next
+          float film = mix(1.0, 0.62 * smoothstep(left.x + 0.05, left.x - 0.05, sea) * (0.35 + 0.65 * left.y) * smoothstep(0.30, 0.62, rip * 0.5 + gr * 0.2 + n2 * 0.3 + 0.1), sd);
+          float shine = max(wet * film * smoothstep(-0.4, 0.0, sea) * smoothstep(0.30, 0.75, wn.y) * 0.85, aSoak * (0.18 + 0.3 * pt) * mix(0.40, 1.0, smoothstep(0.86, 0.97, wn.y))); // it runs off a steep place
           if (gloss > 0.02) { // damp clay, wet stone and wet sand catch the sun and hold a dull sky
             vec3 hv = normalize(aSunDir - sv); float hd = max(dot(wn2, hv), 0.0), nl = max(dot(wn, aSunDir), 0.0), fre = 0.04 + 0.96 * pow(1.0 - max(dot(-sv, wn2), 0.0), 5.0);
             // whatever shades the ground shades its shine

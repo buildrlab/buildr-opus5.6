@@ -99,9 +99,10 @@ void main() {
     land = mix(land, vec3(0.30, 0.24, 0.16), sp.r * 0.7);
     if (aSnow > 0.01) land = mix(land, vec3(0.66, 0.71, 0.78), aSnow * 0.75 * smoothstep(0.60, 0.88, hn.y));
     land *= mix(0.55, 1.25, smoothstep(0.22, 0.80, cav));
-    for (int i = 0; i < 12; i++) { // the fall stands in it as a pale streak
+    float torn = smoothstep(0.34, 0.62, texture2D(tNoise, vec2(dot(p.xz, vec2(0.21, 0.17)) + rip.x * 0.05, p.y * 0.045 + aTime * 0.09)).g + rip.y * 0.10);
+    for (int i = 0; i < 12; i++) { // the fall stands in it as a pale streak, torn by the ripples
       vec3 a = uFall[i], b = uFall[i + 1] - a; float s = clamp(dot(p - a, b) / dot(b, b), 0.0, 1.0);
-      land = mix(land, vec3(0.80), 0.8 * smoothstep(1.5, 0.5, length((p - a - b * s) * vec3(1.0, 0.5, 1.0))));
+      land = mix(land, vec3(0.46, 0.50, 0.52), (0.18 + 0.62 * torn) * smoothstep(1.35, 0.25, length((p - a - b * s) * vec3(1.0, 0.5, 1.0))));
     }
     sky = land * skLit(p, hn);
     vec4 hz = skHaze(vP, p); sky = mix(sky, hz.rgb, hz.w);
@@ -148,7 +149,7 @@ void main() {
       for (let k = 0; k < n; k++) {
         const p = pts[k], a = pts[Math.max(0, k - 1)], b = pts[Math.min(n - 1, k + 1)], dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, h = Math.hypot(dx, dz) || 1, len = Math.hypot(h, dy);
         if (k) s += Math.hypot(p.x - pts[k - 1].x, p.y - pts[k - 1].y, p.z - pts[k - 1].z);
-        const drop = clamp(-dy / len, 0, 1), W = wide(k / (n - 1)) * (1 + 1.15 * smooth(0.5, 0.95, drop)), sx = -dz / h, sz = dx / h;
+        const drop = clamp(-dy / len, 0, 1), W = wide(k / (n - 1)) * (1 + 2.5 * smooth(0.5, 0.95, drop)), sx = -dz / h, sz = dx / h;
         // steep water stands off the rock a little
         const nx = (dx / h) * drop, ny = h / len, nz = (dz / h) * drop, off = 0.05 + 0.35 * smooth(0.45, 0.9, drop);
         for (const u of [-1, -0.33, 0.33, 1]) {
@@ -188,9 +189,10 @@ void main() {
           float lv = run * 0.42 + 0.30 * sin(x * 1.7 + run * 0.3) + 0.2 * mid, hit = fract(sin(floor(lv) * 12.99) * 43758.5), burst = exp(-fract(lv) * 4.5) * smoothstep(0.25, 0.8, hit);
           vec3 at = (vec3(texture2D(tNoise, vec2(0.13, run * 0.040)).r, texture2D(tNoise, vec2(0.57, run * 0.033)).r, texture2D(tNoise, vec2(0.81, run * 0.047)).r) - 0.5) * vec3(1.6, 2.6, 2.6) + vec3(0.0, 0.62, -0.58) * (0.35 + 0.65 * low);
           vec3 wide = vec3(0.40, 0.19, 0.17) * (1.0 + 0.9 * burst + 0.7 * low), g3 = (vec3(x) - at) / wide;
-          float dens = dot(exp(-g3 * g3), vec3(1.0, 0.72, 0.60)) + 0.26 * smoothstep(1.7 + 0.5 * low, 0.3, abs(x)) * (0.5 + burst);
-          float th = a * 0.55 + mid * 0.45, fallA = smoothstep(0.06, 1.20, dens * (0.10 + 1.55 * smoothstep(0.22, 0.72, th) + 0.7 * burst) * (0.55 + 0.9 * surge)) * smoothstep(1.0, 0.8, e);
-          float wet = 0.62 * smoothstep(1.0, 0.35, e + (a - 0.5) * 0.3 + (surge - 0.5) * 0.2); // the rock round it is black with spray
+          float dens = dot(exp(-g3 * g3), vec3(1.0, 0.72, 0.60)) + 0.15 * smoothstep(1.7 + 0.5 * low, 0.3, abs(x)) * (0.4 + burst);
+          float th = a * 0.55 + mid * 0.45, fallA = smoothstep(0.06, 1.20, dens * (0.015 + 1.75 * smoothstep(0.40, 0.70, th) + 0.55 * burst * smoothstep(0.30, 0.55, a)) * (0.40 + 1.0 * surge)) * smoothstep(1.0, 0.8, e);
+          float seep = texture2D(tNoise, vec2(x * 0.33 + 0.2, run * 0.022)).r * 0.6 + texture2D(tNoise, vec2(x * 1.1, run * 0.05)).g * 0.4; // it finds its way down in long dark tongues
+          float wet = 0.64 * smoothstep(1.0, 0.50, e + (seep - 0.5) * 1.1); // the rock round it is black with spray
           // on the flat: brown water over stones, broken by riffles
           float rf = texture2D(tNoise, vec2(vR.x * 0.30, vR.y * 0.11 - aTime * 0.10)).g * 0.6 + texture2D(tNoise, vec2(vR.x * 0.8, vR.y * 0.32 - aTime * 0.21)).a * 0.4;
           float broken = smoothstep(0.60 - 0.22 * smoothstep(0.08, 0.4, vR.z), 0.74, rf);
@@ -199,9 +201,16 @@ void main() {
           vec3 r = reflect(v, n); r.y = abs(r.y);
           vec3 beck = mix(vec3(0.045, 0.030, 0.016) * lit, skAir(normalize(r)) * 0.8, fr) + aSunCol * skSunAt(vW) * pow(max(dot(r, aSunDir), 0.0), 60.0) * 0.8;
           vec3 foam = vec3(0.82, 0.88, 0.90) * lit * 1.12;
-          vec3 col = mix(mix(beck, foam, broken * 0.75), mix(foam * vec3(0.52, 0.58, 0.62), foam * 1.08, smoothstep(0.15, 0.85, fallA) * (0.55 + 0.65 * th)) * mix(0.10, 1.0, smoothstep(0.0, 0.22, fallA)), steep);
+          vec3 col = mix(mix(beck, foam, broken * 0.75), mix(foam * vec3(0.30, 0.36, 0.40), foam * 0.98, smoothstep(0.20, 0.95, fallA) * (0.35 + 0.85 * smoothstep(0.38, 0.68, th))) * mix(0.03, 1.0, smoothstep(0.0, 0.22, fallA)), steep);
           float alpha = mix(smoothstep(1.0, 0.72, e + (rf - 0.5) * 0.35) * 0.86, max(fallA * 0.96, wet * (1.0 - fallA)), steep);
-          alpha = mix(alpha, mix(smoothstep(1.0, 0.5, e) * 0.35, smoothstep(0.70, 0.12, e) * 0.80, steep), smoothstep(90.0, 260.0, d));
+          // from far off: the same ropes and ledges, drawn broadly enough to be seen, with the black rock on either side
+          float away = smoothstep(55.0, 140.0, d);
+          if (away > 0.0) {
+            float knot = texture2D(tNoise, vec2(x * 0.05 + 0.2, run * 0.021 - aTime * 0.09)).r * 0.6 + texture2D(tNoise, vec2(x * 0.16, run * 0.055 - aTime * 0.21)).g * 0.4;
+            vec2 rope = (vec2(x) - at.xy) / (vec2(0.62, 0.36) * (1.0 + 0.6 * burst + 0.8 * low)); float farA = clamp(dot(exp(-rope * rope), vec2(1.0, 0.75)), 0.0, 1.0) * smoothstep(0.34, 0.60, knot + 0.16 * burst + 0.06 * low);
+            col = mix(col, mix(col, mix(vec3(0.012) * lit, foam * 0.92, smoothstep(0.05, 0.7, farA)), steep), away);
+            alpha = mix(alpha, mix(smoothstep(1.0, 0.5, e) * 0.35, max(farA, wet * 0.9), steep), away);
+          }
           vec4 hz = skHaze(cameraPosition, vW);
           gl_FragColor = vec4(mix(col, hz.rgb, hz.w), clamp(alpha, 0.0, 1.0));
           #include <tonemapping_fragment>
@@ -215,7 +224,7 @@ void main() {
   /** Spray at the foot of the fall, and the mist that lies on the water at either end of the day */
   private vapour(l: LoughPlan, r: () => number, tex: LandTextures, low: boolean) {
     const at: number[] = [], how: number[] = [], foot = l.fall[l.fall.length - 1];
-    for (let k = 0; k < (low ? 4 : 8); k++) { at.push(foot.x + (r() - 0.5) * 2.4, l.level + 0.5 + r() * 1.1, foot.z + (r() - 0.5) * 2.4, 1.1 + r() * 1.3); how.push(r(), 0.55, 1); }
+    for (let k = 0; k < (low ? 4 : 11); k++) { const up = r(); at.push(foot.x + (r() - 0.5) * (2.2 + 2.6 * (1 - up)), l.level + 0.3 + up * up * 2.2, foot.z + (r() - 0.5) * (2.2 + 2.6 * (1 - up)), 1.3 + r() * 1.9); how.push(r(), 0.62, 1); }
     const N = low ? 12 : 26;
     for (let k = 0; k < N; k++) { const a = k * 2.4, d = l.r * 0.92 * Math.sqrt((k + 0.5) / N); at.push(l.x + Math.cos(a) * d, l.level + 0.45 + r() * 0.5, l.z + Math.sin(a) * d, 6.5 + r() * 4.5); how.push(r(), 0.16 + r() * 0.06, 0); }
     const quad = new THREE.PlaneGeometry(2, 2), g = new THREE.InstancedBufferGeometry();
