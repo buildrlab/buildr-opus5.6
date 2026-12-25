@@ -50,8 +50,9 @@ const FRAGMENT = /* glsl */ `
         float face = 0.4 + 0.6 * abs(dot(n, to / m));
         lit += uTint[i] * cone(i, to, m) * fall * face * uOn[i];
       }
-      // The nearest the line of sight comes to the torch, and a stretch either side of it.
-      float mid = dot(uAt[i] - uEye, way);
+      // Steps along the line of sight, close together where it passes nearest the torch: that is where the light changes fast.
+      vec3 e = uAt[i] - uEye;
+      float mid = dot(e, way), off = max(0.25, length(e - way * mid));
       float a = max(0.3, mid - uRange), b = min(far, mid + uRange);
       // Only where that line is inside the beam, so that every step of it counts.
       vec3 o = uEye - uAt[i];
@@ -67,19 +68,20 @@ const FRAGMENT = /* glsl */ `
         else b = min(b, t0);
       } else if (qa < 0.0) b = a;
       if (b > a) {
-      float size = (b - a) / float(STEPS), sum = 0.0;
+      float k0 = atan((a - mid) / off), k1 = atan((b - mid) / off), size = (k1 - k0) / float(STEPS), sum = 0.0;
       for (int j = 0; j < STEPS; j++) {
-        vec3 q = uEye + way * (a + (float(j) + jump) * size) - uAt[i];
+        float turn = k0 + (float(j) + jump) * size, u = tan(turn);
+        vec3 q = way * (mid + off * u) - e;
         float r = length(q);
-        sum += cone(i, q, r) / (0.35 + r * r * 0.05) * (1.0 - smoothstep(uRange * 0.4, uRange, r));
+        sum += cone(i, q, r) / (0.35 + r * r * 0.05) * (1.0 - smoothstep(uRange * 0.4, uRange, r)) * off * (1.0 + u * u);
       }
       // Looking into the light it glares, across it it only shows.
       float into = max(0.0, dot(uDir[i], -way));
       air += uTint[i] * sum * size * mix(0.085, 0.05, into) * uOn[i];
       }
       // The glass itself.
-      vec3 e = uAt[i] - uEye;
-      float t = dot(e, way), off = length(e - way * t);
+      float t = mid;
+      off = length(e - way * t);
       if (t > 0.0 && t < far + 0.25) {
         float glare = smoothstep(0.75, 1.0, dot(uDir[i], -normalize(e)));
         air += uTint[i] * uOn[i] * (smoothstep(0.055, 0.03, off) * (0.6 + 9.0 * glare) + glare * 0.05 / (0.02 + off * off * 9.0));
@@ -103,7 +105,7 @@ export class Torchlight {
   constructor(quality: Quality, half: number) {
     this.material = new THREE.ShaderMaterial({
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }',
-      fragmentShader: FRAGMENT.replaceAll('STEPS', quality === 'high' ? '12' : quality === 'medium' ? '8' : '5'),
+      fragmentShader: FRAGMENT.replaceAll('STEPS', quality === 'high' ? '16' : quality === 'medium' ? '11' : '7'),
       uniforms: {
         tMap: { value: null },
         tDepth: { value: null },

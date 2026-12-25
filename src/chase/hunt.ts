@@ -115,7 +115,7 @@ export class Hunt {
   }
   /** How far his torch shows her. */
   get range(): number {
-    return (this.heat ? 23.5 : 22.5) * 0.86 ** this.mercy;
+    return (this.heat ? 23.5 : 22.5) * 0.8 ** this.mercy;
   }
   private get pace(): number {
     return 5.8 + this.heat * 0.15 - Math.min(1.6, this.mercy * 0.45);
@@ -261,7 +261,7 @@ export class Hunt {
       (pace > 5.4 ? 1.25 : 1) *
       (1 + this.heat * 0.06) *
       (g.mind === 'search' ? 0.6 : 1) *
-      0.84 ** this.mercy
+      0.78 ** this.mercy
     );
   }
 
