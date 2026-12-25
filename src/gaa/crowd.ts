@@ -280,8 +280,7 @@ class Tailor {
     body.setAttribute('aKnit', new THREE.BufferAttribute(knit, 1));
     body.setAttribute('aStuff', new THREE.BufferAttribute(stuff, 2));
     body.setAttribute('skinIndex', new THREE.BufferAttribute(idx, 4));
-    out.push(body.toNonIndexed());
-    body.dispose();
+    out.push(body);
 
     /** A hard piece that goes wherever one bone goes. */
     const piece = (
@@ -436,6 +435,8 @@ class Tailor {
         striped(tail, 'chest', (_x, y) => Math.floor((1.42 - y) / row / 2) % 2 === 1);
       }
     }
+    // The body's corners are shared, and the rest are counted off as they come, since stripes are dyed a triangle at a time.
+    for (const g of out) if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i));
     const all = mergeGeometries(out)!;
     for (const g of out) g.dispose();
     return all;

@@ -634,7 +634,7 @@ export interface Life extends Module {
     clear(): void;
   };
   /** The way to a place from anywhere, over ground that can be walked. It has to be grown until it is finished. */
-  way?(goal: THREE.Vector3): { finished: boolean; grow(steps: number): void; from(x: number, z: number): number; path(x: number, z: number): { x: number; z: number }[]; along(x: number, z: number, ahead: number, out: THREE.Vector3): boolean };
+  way?(goal: THREE.Vector3): { finished: boolean; grow(steps: number): void; from(x: number, z: number): number; path(x: number, z: number): { x: number; z: number }[]; clear(way: { x: number; z: number }[]): { x: number; z: number }[]; along(x: number, z: number, ahead: number, out: THREE.Vector3): boolean };
   command(command: DogCommand): void;
   /** He goes to whoever is lying at `at`, nudges him, and lies down beside him with his chin on his paws, whatever else he is told, until null. */
   mourn?(at: THREE.Vector3 | null): void;

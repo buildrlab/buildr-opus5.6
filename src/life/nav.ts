@@ -16,6 +16,9 @@ const M = HALF * 2 * G;
 /** How far ahead a way round walls is looked for, in squares either side. */
 const R = 28 * G;
 const W = R * 2 + 1;
+/** The square in the middle, where whoever is looking stands. */
+const START = R * W + R;
+type Spot = { x: number; z: number };
 
 const v = new THREE.Vector3();
 const square = (x: number) => Math.floor((x + HALF) * G);
@@ -44,6 +47,21 @@ export class Nav {
     this.heights = 0;
     const { road } = world.where === 'mainland' ? (world.mainland ?? {}) : { road: undefined };
     this.read(world.where === 'mainland' ? (road ? [road] : []) : world.sites.paths.map((p) => p.points));
+    if (world.where !== 'mainland') this.stand(this.things);
+  }
+
+  private things: { x: number; z: number; r: number }[] = [];
+  /** Things people have put down on the island that the world knows nothing of: a boat on trestles, a table. */
+  furnish(things: { x: number; z: number; r: number }[]): void {
+    this.things = things;
+    if (this.world.where !== 'mainland') this.stand(things);
+  }
+  private stand(things: { x: number; z: number; r: number }[]): void {
+    for (const { x, z, r } of things) {
+      const y = this.world.heightAt(x, z);
+      this.build({ kind: 'cylinder', x, z, r, y0: y, y1: y + 1 });
+    }
+    this.answers.length = 0;
   }
 
   private read(ways: THREE.Vector3[][]): void {
@@ -155,15 +173,61 @@ export class Nav {
     return known.way;
   }
 
-  private search(ax: number, az: number, bx: number, bz: number, ahead: number, out: THREE.Vector3): boolean {
+  /** Is any of the line in a wall, or in the room anybody needs beside one? */
+  private touches(a: Spot, b: Spot): boolean {
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.3));
+    for (let i = 0; i <= n; i++) if (this.wallAt(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n)) return true;
+    return false;
+  }
+
+  /** The same way, but round whatever stands in it. A stretch with no way round that is not far longer stays as it was. */
+  clear(way: Spot[]): Spot[] {
+    const out = way.slice(0, 1);
+    for (let i = 1; i < way.length; i++) {
+      const a = out[out.length - 1];
+      if (this.touches(a, way[i])) {
+        let j = i;
+        while (j < way.length && this.wallAt(way[j].x, way[j].z)) j++;
+        const about = j < way.length ? this.detour(a, way[j]) : null;
+        if (about) {
+          out.push(...about);
+          i = j;
+        }
+      }
+      out.push(way[i]);
+    }
+    return out;
+  }
+
+  /** The corners to turn between two places, or null when it is too far about. */
+  private detour(a: Spot, b: Spot): Spot[] | null {
+    const end = this.flood(a.x, a.z, b.x, b.z);
+    if (end < 0) return null;
+    const squares: Spot[] = [b];
+    for (let c = end; c !== START; c = this.from[c])
+      squares.push({ x: middle(square(a.x) - R + (c % W)), z: middle(square(a.z) - R + ((c / W) | 0)) });
+    squares.push(a);
+    squares.reverse();
+    const out: Spot[] = [];
+    let long = 0;
+    for (let i = 0; i < squares.length - 1; ) {
+      let j = squares.length - 1;
+      while (j > i + 1 && this.touches(squares[i], squares[j])) j--;
+      long += Math.hypot(squares[j].x - squares[i].x, squares[j].z - squares[i].z);
+      if (j < squares.length - 1) out.push(squares[j]);
+      i = j;
+    }
+    return long < Math.hypot(b.x - a.x, b.z - a.z) + 12 ? out : null;
+  }
+
+  /** Spreads out from one place until it comes to the other: the last square before it, or -1. */
+  private flood(ax: number, az: number, bx: number, bz: number): number {
     const ox = square(ax) - R;
     const oz = square(az) - R;
     const { from, queue } = this;
     from.fill(-1);
-    const start = R * W + R;
-    from[start] = start;
-    queue[0] = start;
-    let end = -1;
+    from[START] = START;
+    queue[0] = START;
     for (let head = 0, tail = 1; head < tail; head++) {
       const c = queue[head];
       const i = c % W;
@@ -171,8 +235,7 @@ export class Nav {
       const x = middle(ox + i);
       const z = middle(oz + j);
       if (Math.hypot(x - bx, z - bz) < 1.7 && !this.walled(x, z, bx, bz, 1)) {
-        end = c;
-        break;
+        return c;
       }
       for (const [dx, dz] of SQ) {
         const u = i + dx;
@@ -185,9 +248,17 @@ export class Nav {
         queue[tail++] = n;
       }
     }
+    return -1;
+  }
+
+  private search(ax: number, az: number, bx: number, bz: number, ahead: number, out: THREE.Vector3): boolean {
+    const end = this.flood(ax, az, bx, bz);
     if (end < 0) return false;
+    const { from } = this;
+    const ox = square(ax) - R;
+    const oz = square(az) - R;
     // Back along it: the furthest point within reach that can be walked to in a straight line.
-    for (let c = end; c !== start; c = from[c]) {
+    for (let c = end; c !== START; c = from[c]) {
       const x = middle(ox + (c % W));
       const z = middle(oz + ((c / W) | 0));
       out.set(x, 0, z);
@@ -407,6 +478,10 @@ export class Flow {
     const out: { x: number; z: number }[] = [];
     for (let c = this.stand(x, z); c >= 0; c = this.via[c]) out.push({ x: ((c % N) + 0.5) * CELL - HALF, z: (((c / N) | 0) + 0.5) * CELL - HALF });
     return out;
+  }
+  /** The same way, round whatever stands in it. */
+  clear(way: { x: number; z: number }[]): { x: number; z: number }[] {
+    return this.nav.clear(way);
   }
   /** True when the last answer from `along` led round a wall, and corners must not be cut. */
   tight = false;

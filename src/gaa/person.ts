@@ -78,12 +78,8 @@ export function person(fine: boolean): THREE.BufferGeometry {
   if (fine) add(new THREE.SphereGeometry(0.036, 7, 5).translate(0, 1.852, -0.012).deleteAttribute('uv'), CAP);
   add(loft([[1.505, 0.078, 0.084, 0, 0], [1.475, 0.096, 0.1, 0, 0.002], [1.435, 0.1, 0.106, 0, 0.004], [1.41, 0.084, 0.09, 0, 0.004]], limb), SCARF);
   add(new THREE.BoxGeometry(0.07, 0.36, 0.02, 1, 3, 1).rotateX(0.06).translate(0.045, 1.25, 0.132).deleteAttribute('uv'), SCARF);
-  const flat = parts.map((g) => {
-    const o = g.toNonIndexed();
-    g.dispose();
-    return o;
-  });
-  const g = mergeGeometries(flat)!;
-  for (const p of flat) p.dispose();
+  // Corners are shared between the triangles that meet at them: how somebody stands is worked out for every corner.
+  const g = mergeGeometries(parts)!;
+  for (const p of parts) p.dispose();
   return g;
 }

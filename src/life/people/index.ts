@@ -351,6 +351,7 @@ export class People implements Asked {
       if (p.id === 'nora') this.rounds.push({ x: one.place.at.x, z: one.place.at.z, r: 0.42, owner: one });
     });
     this.everybody.push(...this.list, ...this.guests);
+    this.nav.furnish(this.rounds);
   }
 
   /** Moves something out of people and what belongs to them. */

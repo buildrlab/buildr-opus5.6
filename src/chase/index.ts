@@ -194,7 +194,8 @@ export class Chase {
       out.push({ x: (a.x + b.x * 2 + c.x) / 4, z: (a.z + b.z * 2 + c.z) / 4 });
     }
     out.push({ x: this.end.x, z: this.end.z });
-    return out;
+    // What stands in the way is gone round: walls, and a boat on its trestles.
+    return this.way?.clear(out) ?? out;
   }
 
   /** Sets her back a little way along the road she has come, with the four of them gone on ahead. */
