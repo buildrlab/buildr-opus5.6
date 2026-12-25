@@ -72,7 +72,7 @@ const LOOK = /* glsl */ `
   if (vMade.x < 0.5) {
     // Blood near the surface: cheeks, nose, chin, ears. Thin and blue under the eyes. Sallow on the forehead.
     float red = 0.55 * exp(-pow((a - 0.044) / 0.027, 2.0) - pow((p.y + 0.016) / 0.021, 2.0)) + 0.46 * exp(-pow(p.x / 0.0165, 2.0) - pow((p.y - uMouth - 0.029) / 0.012, 2.0)) + 0.25 * exp(-pow(p.x / 0.02, 2.0) - pow((p.y - uMouth + 0.036) / 0.013, 2.0));
-    red *= (0.6 + 0.8 * blotch) * (0.72 + 0.9 * uTone.x);
+    red *= (0.6 + 0.8 * blotch) * (0.66 + 0.7 * uTone.x);
     tone *= mix(vec3(1.0), vec3(1.05, 0.66, 0.60), clamp(red, 0.0, 1.0));
     // Weathered cheeks: a flush in soft patches, with no thread of it to be told from the next.
     float flush = smoothstep(0.25, 0.8, 0.6 * cNoise(p * 85.0 + uOwn) + 0.4 * blotch);
@@ -110,6 +110,13 @@ const LOOK = /* glsl */ `
     float crease = 1.0 - smoothstep(-0.0008, 0.00004, cH);
     tone *= mix(vec3(1.0), vec3(0.74, 0.58, 0.51), crease);
     cShade = 1.0;
+    // How much of the sky each place can see: little in the sockets, beside and under the nose, below the lip and under the jaw.
+    cOpen = 1.0 - 0.5 * exp(-pow((a - 0.026) / 0.017, 2.0) - pow((p.y - 0.0175) / 0.0095, 2.0));
+    cOpen *= 1.0 - 0.34 * exp(-pow((a - 0.0185) / 0.0055, 2.0) - pow((p.y - uMouth - 0.03) / 0.016, 2.0));
+    cOpen *= 1.0 - 0.42 * exp(-pow(p.x / 0.014, 2.0) - pow((p.y - uMouth - 0.0135) / 0.0055, 2.0));
+    cOpen *= 1.0 - 0.4 * exp(-pow(p.x / 0.02, 2.0) - pow((p.y - uMouth + 0.0155) / 0.0055, 2.0));
+    cOpen *= 1.0 - 0.2 * smoothstep(0.034, 0.05, a) * smoothstep(0.0, -0.03, p.y) * smoothstep(0.075, 0.06, a);
+    cOpen *= mix(1.0, 0.8, smoothstep(uMouth - 0.04, uMouth - 0.06, p.y));
     vec2 nostril = (vec2(a, p.y) - uNose.xy) / vec2(0.0033, 0.0016);
     tone *= mix(vec3(1.0), mix(vec3(0.22, 0.09, 0.075), vec3(0.34, 0.17, 0.145), uNose.z), smoothstep(1.4 + 0.5 * uNose.z, 0.4 - 0.3 * uNose.z, length(nostril)));
     // Lips.
@@ -120,7 +127,7 @@ const LOOK = /* glsl */ `
     tone = mix(tone, lips, lip);
     cRough = mix(mix(0.56, 0.42, exp(-pow(p.x / 0.02, 2.0)) * smoothstep(-0.04, -0.02, p.y)), 0.44, lip) + 0.1 * uAge * (1.0 - lip) - 0.08 * fine;
     cRough = mix(cRough, 0.75, crease);
-    cGloss = 0.62 * (1.0 - 0.7 * crease) + 0.2 * uSoak;
+    cGloss = 0.62 * (1.0 - 0.7 * crease) * mix(0.5, 1.0, cOpen) + 0.2 * uSoak;
     // Wet, it shines in small broken pieces and not all over.
     cWet = mix(0.6, 0.2, smoothstep(0.5, 0.75, cNoise(p * vec3(260.0, 110.0, 260.0) + 3.0)));
     // In the hollow of the eye less of the sky comes in.
@@ -180,7 +187,7 @@ export function complexion(look: Complexion, skull: Skull, own: number, feel: Fe
       uniform vec3 uTone, uBeard, uBrow, uLips, uRoots;
       uniform float uBack;
       uniform vec2 uArch; uniform vec3 uNose;
-      float cGrown = 0.0;
+      float cGrown = 0.0, cOpen = 1.0;
       ${HAIRLINE}`,
     );
     fabric(s, {
@@ -190,8 +197,8 @@ export function complexion(look: Complexion, skull: Skull, own: number, feel: Fe
         `
         {
           // Above the line where the hair begins it is hair that shows, thinly at first.
-          float grown = aboveHairline(p, uBack) + 0.07 * (cNoise(p * 160.0) - 0.5) + 0.05 * (cNoise(p * vec3(700.0, 90.0, 300.0)) - 0.5);
-          cGrown = smoothstep(-0.012, 0.055, grown) * step(vMade.x, 0.5);
+          float grown = aboveHairline(p, uBack) + 0.11 * (cNoise(p * 160.0) - 0.5) + 0.09 * (cNoise(p * vec3(700.0, 90.0, 300.0)) - 0.5);
+          cGrown = smoothstep(-0.03, 0.075, grown) * step(vMade.x, 0.5);
           diffuseColor.rgb = mix(diffuseColor.rgb, uRoots, 0.95 * cGrown);
           cShade *= 1.0 - 0.45 * cGrown;
         }`,
@@ -199,7 +206,7 @@ export function complexion(look: Complexion, skull: Skull, own: number, feel: Fe
     });
     s.fragmentShader = s.fragmentShader.replace(
       '#include <lights_fragment_end>',
-      `#include <lights_fragment_end>\nif (vMade.x < 0.5) {${FLESH}\n}
+      `#include <lights_fragment_end>\nif (vMade.x < 0.5) {${FLESH}\nreflectedLight.indirectDiffuse *= cOpen; reflectedLight.directDiffuse *= mix(1.0, cOpen, 0.3);\n}
       // Nothing shines down among the roots.
       reflectedLight.directSpecular *= 1.0 - cGrown; reflectedLight.indirectSpecular *= 1.0 - cGrown;`,
     );

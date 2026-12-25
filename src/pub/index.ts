@@ -62,6 +62,10 @@ class Pub implements Sport {
   private slate: Slate;
   private shelf: Shelf;
   private near: Stop | null = null;
+  /** What she has had a look at, so that somebody can see all there is. The door does not count. */
+  private seen = new Set<Stop>();
+  private counted = 0;
+  quest: { text: string; turn: number } | null = null;
   private seat: Spot | null = null;
   private satFor = 0;
   private sitters: THREE.Vector3[] = [];
@@ -385,7 +389,35 @@ class Pub implements Sport {
     }
     const label = this.close ? null : this.near?.label ?? null;
     this.deps.prompt(typeof label === 'function' ? label() : label);
-    if (used && this.near) this.near.use();
+    if (used && this.near) {
+      this.visit(this.near);
+      this.near.use();
+    }
+    this.point();
+  }
+
+  private visit(s: Stop): void {
+    if (s !== this.stops[0]) this.seen.add(s);
+  }
+
+  /** At the nearest thing she has not been to yet. */
+  private point(): void {
+    const { position: p } = this.deps.state.player;
+    let next: Stop | null = null;
+    let best = Infinity;
+    for (const s of this.stops) {
+      if (s === this.stops[0] || this.seen.has(s)) continue;
+      const d = Math.hypot(s.spot.position.x - p.x, s.spot.position.z - p.z);
+      if (d < best) [next, best] = [s, d];
+    }
+    if (!next && !this.close && this.counted < this.seen.size) {
+      this.counted = this.seen.size;
+      this.deps.toast("That's everything there is to see in O'Boyle's");
+    }
+    if (!next || this.close) return void (this.quest = null);
+    const { position: at } = next.spot;
+    if (!this.quest || this.counted !== this.seen.size) this.quest = { text: `Look round the pub: ${(this.counted = this.seen.size)} of ${this.stops.length - 1}`, turn: 0 };
+    this.quest.turn = Math.atan2(this.aim.x - this.eye.x, this.aim.z - this.eye.z) - Math.atan2(at.x - p.x, at.z - p.z);
   }
 
   private keepIn(p: THREE.Vector3): void {

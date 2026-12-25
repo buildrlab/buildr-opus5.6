@@ -45,8 +45,9 @@ function folded(W: Posture): void {
   L.at.set(-0.115, 1.115, 0.185);
   L.fingers.set(-0.95, 0.2, -0.15);
   L.palm.set(0, -0.15, -1);
-  R.at.set(0.12, 1.065, 0.165);
-  R.fingers.set(0.9, 0.1, -0.35);
+  // This one goes in under the other elbow.
+  R.at.set(0.125, 1.1, 0.125);
+  R.fingers.set(0.85, 0.15, -0.6);
   R.palm.set(0, 0, -1);
   for (const S of HANDS) {
     W.hand(S).pole.set(0.75, -0.75, 0.05);

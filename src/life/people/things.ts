@@ -215,18 +215,15 @@ const orb = (keep: Keep, m: THREE.Material, sx: number, sy: number, sz: number, 
 
 /** Length of the currach and how far it stands off the grass on its trestles. */
 export const CURRACH = { half: 2.55, wide: 0.6, keel: 1.06 };
-/** Upside down on two trestles, half tarred, with the laths showing where she has not got to. Runs along X. */
+/** Upside down on two trestles, to be half tarred by `upturned` in game/timber.ts. Runs along X. */
 export function currach(): THREE.BufferGeometry {
   return bench((keep, m) => {
     const { half, wide, keel } = CURRACH;
     const out: THREE.Object3D[] = [];
-    const tar = new THREE.Color(0x141312);
     const bare = new THREE.Color(0x8c7f68);
     const c = new THREE.Color();
-    const COLS = 86;
+    const COLS = 60;
     const ROWS = 45;
-    /** The last column of the tar: every row of points is stretched to end it where the brush did. */
-    const WET = 52;
     const pos: number[] = [];
     const col: number[] = [];
     const idx: number[] = [];
@@ -242,14 +239,12 @@ export function currach(): THREE.BufferGeometry {
       const base = pos.length / 3;
       for (let i = 0; i <= COLS; i++)
         for (let j = 0; j <= ROWS; j++) {
-          const v = j / ROWS;
-          const edge = 0.2 + 0.07 * Math.sin(v * 21) + 0.035 * Math.sin(v * 47 + 1) + 0.03 * Math.sin(v * 117 + 2);
-          const u = i <= WET ? -1 + (i / WET) * (1 + edge) : edge + 0.005 + ((i - WET - 1) / (COLS - WET - 1)) * (0.995 - edge);
-          const wet = i <= WET;
+          const u = -1 + (i / COLS) * 1.995;
           const a = ((j / ROWS) * 2 - 1) * 1.5;
           pos.push(...shape(u, a, grow));
-          const lath = (v * 9) % 1 < 0.34 || ((u + 1) * 4.6) % 1 < 0.16;
-          c.copy(grow === 1 && wet ? tar : bare).multiplyScalar(grow < 1 ? 0.35 : wet ? 1 : lath ? 1.12 : 0.8);
+          // The outside of her is drawn by `upturned`, which knows it by being brighter than any paint.
+          if (grow === 1) c.setRGB(2, 2, 2);
+          else c.copy(bare).multiplyScalar(0.35);
           col.push(c.r, c.g, c.b);
         }
       for (let i = 0; i < COLS; i++)

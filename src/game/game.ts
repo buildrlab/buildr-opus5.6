@@ -616,6 +616,7 @@ export class Game {
       this.lastGame = null;
     }
     if (this.ordeal?.active) return ui.goal(this.ordeal.goal, this.ordeal.turn);
+    if (sport?.active && sport.quest) return ui.goal(sport.quest.text, sport.quest.turn);
     if (sport?.active || player.play || this.busy || state.cinematic || state.inside) return ui.goal(null);
     const at = this.task?.at();
     if (this.task && at) {

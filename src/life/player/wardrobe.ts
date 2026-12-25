@@ -252,7 +252,8 @@ export class Tailor {
 
   /**
    * A collar that stands and falls. `open` is half the gap at the throat, as an angle; `tall` how high it stands;
-   * `fall` how deep it turns over, and `point` how much deeper it is at the two points in front.
+   * `fall` how deep it turns over, and `point` how much deeper it is at the two points in front. `shut` is for one
+   * that is buttoned: how much higher it meets at the throat than an open one lies.
    */
   collar(o: {
     colour: number;
@@ -265,9 +266,10 @@ export class Tailor {
     out?: number;
     low?: number;
     thick?: number;
+    shut?: number;
   }): void {
     const N = this.fine ? 44 : 20;
-    const { tall, fall, point = 0, round = 0.062, out = 0.016, low = 0, thick = 0.003 } = o;
+    const { tall, fall, point = 0, round = 0.062, out = 0.016, low = 0, thick = 0.003, shut = 0 } = o;
     const s = new Skin(CLOTH[o.kind], 0, o.colour);
     const chest = this.bone('chest');
     const neck = this.bone('neck');
@@ -282,8 +284,8 @@ export class Tailor {
       const tip = clamp(1 - Math.min(u, 1 - u) / 0.2);
       const ahead = Math.max(0, Math.cos(a));
       const near = smooth(0.32, 0, Math.min(u, 1 - u));
-      const base = 1.452 - 0.034 * (0.5 + 0.5 * Math.cos(a)) - 0.012 * ahead - low * (0.5 + 0.5 * Math.cos(a));
-      const h = tall * (1 - (turnOver ? 0.6 * tip : 0.25 * near));
+      const base = 1.452 - 0.034 * (0.5 + 0.5 * Math.cos(a)) - 0.012 * ahead - (low - shut) * (0.5 + 0.5 * Math.cos(a));
+      const h = tall * (1 - (turnOver ? (shut ? 0.2 : 0.6) * tip : 0.25 * near));
       const drop = fall + point * tip;
       const spread = out + 0.004 * near;
       const row: [number, number][] = turnOver
@@ -801,6 +803,8 @@ export const collar =
   (o: Parameters<Tailor['collar']>[0]): Garment =>
   (t) =>
     t.collar(o);
+/** How much higher a collar meets at the throat when it is buttoned. */
+const SHUT = 0.02;
 /** A tie, knotted by a man who has better things to do. */
 export const tie =
   (colour: number, to = 1.12): Garment =>
@@ -808,6 +812,8 @@ export const tie =
     panel(colour, 1.4, to, (y) => 0.0125 + (1.4 - y) * 0.055, 0.0075)(t);
     const at = t.on(0, 1.402);
     if (!at) return;
+    // Up between the two points of the collar, a little out from the throat.
+    at.p.y += SHUT;
     // A wedge, wide at the top and pulled a little to one side, with the last turn lying across it.
     const g = new THREE.BoxGeometry(2, 2, 2, 8, 8, 3);
     const p = g.attributes.position;
@@ -816,11 +822,19 @@ export const tie =
       const half = lerp(0.0105, 0.0175, smooth(-1, 1, y)) * (1 - 0.1 * z * z);
       const swell = 0.0075 * Math.sqrt(1 - 0.72 * x * x) * (1 - 0.35 * y ** 4);
       const turn = 0.0012 * smooth(-0.1, 0.1, y + 0.45 * x + 0.35);
-      p.setXYZ(i, x * half + 0.0012 * y, 0.0165 * y - 0.0025 * x * x * (y > 0 ? -1 : 1), z > 0 ? z * swell + turn : z * 0.004);
+      p.setXYZ(
+        i,
+        x * half + 0.0012 * y,
+        (y > 0 ? 0.0165 : 0.027) * y - 0.0025 * x * x * (y > 0 ? -1 : 1),
+        z > 0 ? z * swell + turn : z * 0.004,
+      );
     }
     g.computeVertexNormals();
-    t.sew(g, at, 0.009, colour);
+    t.sew(g, at, 0.011, colour);
   };
+/** The same shirt with its top button done, for a tie. */
+export const buttoned = (colour: number): Garment =>
+  collar({ colour, kind: 'plain', open: 0.06, round: 0.05, tall: 0.036, fall: 0.036, point: 0.022, out: 0.012, shut: SHUT });
 /** An open shirt collar, as everybody wore under wool. */
 export const shirt = (colour: number, open = 0.32, over = 0): Garment =>
   collar({ colour, kind: 'plain', open, round: 0.058 + over * 0.4, tall: 0.03 + over, fall: 0.034, point: 0.026, out: 0.015 + over });

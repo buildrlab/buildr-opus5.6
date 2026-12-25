@@ -10,6 +10,7 @@
  *
  * The whole of the scene, with the talking, is in scene.ts.
  */
+import { Still } from '../pastime/kind';
 import * as THREE from 'three';
 import type { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
@@ -59,12 +60,13 @@ const HOLD = 1.5;
 const EVERY = 6.5;
 const ANSWER = 1.3;
 /** Seconds after which it ends by itself. */
-const LONGEST = 200;
+const LONGEST = 180;
 
 const v = new THREE.Vector3();
 
 export class Fog {
   state: 'idle' | 'running' | 'there' = 'idle';
+  private still = new Still();
   /** How often Bosun has had to hold her, and how often she called. */
   held = 0;
   called = 0;
@@ -113,6 +115,7 @@ export class Fog {
   /** False when there is no cliff to be had, and nothing has been started. */
   start(words: typeof Words, pen: THREE.Vector3): boolean {
     this.stop();
+    this.still.reset();
     const { world, life, state, colliders, post, deps } = { ...this.deps, deps: this.deps };
     const where = (this.where = findPlace(world, life, pen, state.tide, this.clear));
     if (!where) return false;
@@ -233,6 +236,7 @@ export class Fog {
     if (!deps.free()) return;
     deps.input.take('jump');
     this.rest -= dt;
+    this.still.update(dt, deps.input);
 
     // The edge, in good time: Bosun goes between her and it, and sits down.
     if ((this.look -= dt) < 0) {
@@ -295,6 +299,7 @@ export class Fog {
     }
     if (this.warned) hud?.say('Bosun has sat down. Stop, and turn away from the edge', true);
     else if (deps.speaking()) hud?.say('');
+    else if (this.still.wondering) hud?.say('Walk towards the whistle. The mark on the screen shows which side it is on');
     else if (this.leading) hud?.say('Bosun knows the way. Go with him');
     else if (this.time < 26) hud?.say(words.find.how);
     else hud?.say('');

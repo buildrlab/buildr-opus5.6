@@ -278,6 +278,11 @@ export class Ui {
   /* ------------------------------------------------------------ in play */
 
   update(dt: number): void {
+    if (this.named) {
+      this.named.left -= dt;
+      if (this.named.left <= 0) this.named = null;
+      else if (!this.speaking) this.place(this.named.irish, this.named.english);
+    }
     if (this.lineLeft > 0) {
       this.lineLeft -= dt;
       if (this.lineLeft <= 0) {
@@ -301,6 +306,7 @@ export class Ui {
         line.shown?.();
         this.el.say.classList.add('on');
         this.said = this.el.say.getBoundingClientRect();
+        this.el.place.classList.remove('on');
         this.lineLeft = (line.hold ?? 3.5) - 0.35;
       }
     }
@@ -414,6 +420,12 @@ export class Ui {
 
   /** A place's name, large, for a few seconds. */
   place(irish: string, english: string): void {
+    // They share the top of the screen. Whoever is talking finishes first.
+    if (this.speaking) {
+      this.named = { irish, english, left: 12 };
+      return;
+    }
+    this.named = null;
     const box = this.el.place;
     box.firstElementChild!.textContent = irish;
     box.lastElementChild!.textContent = english;
@@ -421,8 +433,10 @@ export class Ui {
     void box.offsetWidth;
     box.classList.add('on');
   }
+  private named: { irish: string; english: string; left: number } | null = null;
   /** She has started something else before it faded. */
   clearPlace(): void {
+    this.named = null;
     this.el.place.classList.remove('on');
   }
 

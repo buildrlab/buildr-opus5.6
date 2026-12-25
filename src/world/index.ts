@@ -42,7 +42,7 @@ const spot = (s: PSpot): Spot => ({ position: v3(s.position), yaw: s.yaw });
 const pause = () => new Promise<void>((r) => setTimeout(r, 0));
 
 /** The whole island: land, sea, sky, weather, plants and everything built on it. */
-export async function create(ctx: Ctx, progress: (p: number) => void = () => {}): Promise<World & { inCave(x: number, z: number): number; condy(on: boolean): void; coverAt(x: number, z: number): number; look(name: Look | null, seconds?: number): void }> {
+export async function create(ctx: Ctx, progress: (p: number) => void = () => {}): Promise<World & { inCave(x: number, z: number): number; condy(on: boolean): void; coverAt(x: number, z: number): number; look(name: Look | null, seconds?: number): Look | null }> {
   progress(0.02);
   await pause();
   const island = createIsland((n) => ctx.rng(`world/${n}`));
@@ -197,7 +197,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     },
     setBrazier(i, lit) { shine.setBrazier(i, lit); },
     leave(what: Left | 'week', on: boolean) { week.set(what, on); },
-    look(name: Look | null, seconds = 12) { if (name === atmosphere.looks.now) return; atmosphere.looks.set(name, seconds); if (seconds <= 0) lastDay = -1; },
+    look(name: Look | null, seconds = 12) { const was = atmosphere.looks.now; if (name === was) return was; atmosphere.looks.set(name, seconds); if (seconds <= 0) lastDay = -1; return was; },
     farField(stage: Stage) { friel.set(stage); },
     taken(clue: Clue) { friel.taken(clue); },
     rubbed(k: number) { friel.rubbed(k); },

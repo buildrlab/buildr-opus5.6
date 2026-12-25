@@ -62,6 +62,8 @@ export class Weave {
     /** 0 the first time .. 1. */
     readonly level: number,
     random: () => number,
+    /** 0 to 3, for somebody it went badly for. */
+    private help = 0,
   ) {
     // Where the paper says to turn. A plain zigzag to begin with, and then a pattern that has to be read.
     const turns = new Set<number>();
@@ -105,7 +107,7 @@ export class Weave {
   }
   /** How far out it may be: nobody could tell, and only just. */
   private get reach(): [number, number] {
-    return [lerp(0.19, 0.085, this.level), lerp(0.42, 0.21, this.level)];
+    return [lerp(0.19, 0.085, this.level) + 0.07 * this.help, lerp(0.42, 0.21, this.level) + 0.14 * this.help];
   }
 
   private grade(off: number): Grade {

@@ -376,6 +376,8 @@ const WORN: Stuff = {
     float mud = smoothstep(0.17, 0.02, p.y + 0.06 * cNoise(p * 40.0)) * hide;
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.066, 0.045), mud * 0.55);
     cShade = mix(cShade, 1.0, bare);
+    // The chin keeps the light off the throat.
+    cShade *= mix(1.0, mix(0.58, 1.0, smoothstep(1.478, 1.415, p.y + 0.35 * max(0.0, 0.02 - p.z))), bare * step(abs(p.x), 0.12) * step(1.36, p.y));
     cRough = mix(mix(0.92, 0.46 + 0.4 * mud, hide), 0.56, bare);
     if (bare < 0.5 && hide < 0.5 && !oil && (vKnit > -1.5 && vKnit < 0.4 || vKnit < -4.5)) {
       vec2 run = threads(p);

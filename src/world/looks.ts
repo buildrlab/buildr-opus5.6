@@ -55,6 +55,8 @@ const RECIPES = {
   cell: { cover: 0.86, grey: 0.4, high: [0.70, 0.76, 0.86], mid: [0.72, 0.78, 0.88], low: [0.74, 0.82, 0.90], amb: [0.75, 0.82, 0.92], lit: [0.90, 0.95, 1.0], haze: 1.6, rain: 0.75, wet: 1, race: 2, wind: 0.2 },
   /** The chase: a hard white moon with rags of cloud going over it at a run. */
   hunted: { cover: 0.43, high: [0.40, 0.46, 0.55], mid: [0.44, 0.52, 0.60], low: [0.60, 0.70, 0.78], sun: [2.5, 2.45, 2.2], amb: [0.56, 0.62, 0.72], lit: [1.9, 1.85, 1.7], shade: [0.46, 0.52, 0.58], grey: 0.42, haze: 0.8, race: 7, hunted: 1, silver: 0.62, wet: 0.85, wind: 0.55 },
+  /** Following a lantern up the dark side of the hill: a big moon behind it, and enough light off the sky to see the wall and the path by, on a phone in a bright room. */
+  lantern: { cover: 0.16, high: [1.25, 1.35, 1.50], mid: [1.35, 1.45, 1.55], low: [1.45, 1.55, 1.60], sun: [2.6, 2.6, 2.6], amb: [3.0, 3.2, 3.4], lit: [1.25, 1.28, 1.35], silver: 0.3, haze: 1.1, race: 0.7 },
   /** The dawn after it, on the pier: iron grey, with one bar of light under the lid. */
   iron: { cover: 0.80, high: [0.72, 0.70, 0.72], mid: [0.62, 0.62, 0.66], low: [0.86, 0.80, 0.78], glow: [1.15, 1.04, 0.92], sun: [1.0, 0.95, 0.88], amb: [0.82, 0.86, 0.94], lit: [0.70, 0.68, 0.70], shade: [0.58, 0.62, 0.72], grey: 0.72, haze: 1.1, race: 1.6, shafts: 0.35, wet: 0.6, wind: 0.2 },
   /** Friday, the match: a blowing blue day, big white clouds and their shadows running over the hill. */

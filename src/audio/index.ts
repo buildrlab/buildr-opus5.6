@@ -122,7 +122,16 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   const off = [
     ...pitch.off,
     ...games.off, ...bicycle.off, ...loom, ...callout.off, ...perils.off, ...wren.off, ...folk.off, ...murder.off, ...swans.off,
-    events.on('saga:shot', ({ of }) => desk?.music.onShot(of)),
+    events.on('saga:shot', ({ of }) => {
+      desk?.music.onShot(of);
+      // The sea at the foot of the cliffs: it goes into them somewhere you can't see, and then it comes down.
+      if (of === 'slieveleague') for (const [at, gain, pan] of [[0.5, 0.42, -0.35], [3.1, 0.5, 0.3], [5.9, 0.4, -0.2]] as const) {
+        play('thunder-far', gain * 0.3, { delay: at, rate: 1.5, pan, room: 0.3, lowpass: 240 });
+        play('breaker', gain, { delay: at + 0.25, rate: 0.72 * vary(0.05), pan, room: 0.35, lowpass: 5200 });
+      }
+      if (of === 'glengesh') play('wave', 0.2, { delay: 5.4, rate: 0.8, room: 0.2, lowpass: 2400 });
+      if (of === 'maghera') for (const [at, pan] of [[0.6, 0.3], [4.4, -0.25]] as const) play('wave', 0.34, { delay: at, rate: 0.82 * vary(0.05), pan, room: 0.3 });
+    }),
     events.on('place:named', () => desk?.music.onPlace()),
     events.on('pub:in', () => desk?.room.door(false)),
     events.on('pub:out', () => desk?.room.door(true)),
@@ -197,7 +206,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     }),
     events.on('player:splash', (e) => {
       // Anything that lands in the sea this far off is a whale.
-      if (desk && desk.mixer.distance(e.position) > 40) { if (!desk.music.inPeril) place('whale-fall', e.position, 0.6, 110, 0.8, vary(0.08)); }
+      if (desk && desk.mixer.distance(e.position) > 40) { if (!desk.music.inPeril && !desk.music.staged) place('whale-fall', e.position, 0.6, 110, 0.8, vary(0.08)); }
       else play('splash', 0.5, { room: 0.15 });
     }),
     events.on('player:whistle', () => {
@@ -205,6 +214,13 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       const at = 0.015;
       play('whistle', desk.music.waiting ? 0.19 : 0.14, { delay: at, room: desk.music.waiting ? 0.9 : 0.45 });
       desk.music.onWhistle(desk.ac.currentTime + at);
+    }),
+    events.on('whistle:back', ({ all }) => {
+      desk?.music.onAnswered(all);
+      if (!all) return play('whistle-back', 0.13, { delay: 1.9, room: 0.8, pan: 0.35, lowpass: 3800 });
+      // From the end of the pier, a long way back over the water: seven of them nearly together. And then the eighth, who had to go back for a note.
+      [0, 0.06, 0.13, 0.17, 0.26, 0.3, 0.41].forEach((late, i) => play('far-whistle', 0.05, { rate: 0.985 + 0.0055 * ((i * 3) % 7), delay: 0.9 + late, room: 0.9, pan: -0.3 + 0.1 * i, lowpass: 2900 }));
+      play('whistle-back', 0.05, { delay: 1.35, room: 0.9, pan: 0.12, lowpass: 2900 });
     }),
     events.on('flame:lit', () => play('flame-on', 0.34, { rate: vary(0.06), room: 0.1 })),
     events.on('flame:out', () => play('flame-off', 0.42, { rate: vary(0.05), room: 0.1 })),
@@ -238,7 +254,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     events.on('wildlife:call', (e) => {
       const c = CALLS[e.kind.toLowerCase()];
       // Nobody sings while she is in danger. And there are several whales, so between them they get one song a minute or so.
-      if (DISTANT.has(e.kind) && desk?.music.inPeril) return;
+      if (desk?.music.staged || DISTANT.has(e.kind) && desk?.music.inPeril) return;
       if (e.kind === 'whale') { const now = desk?.ac.currentTime ?? 0; if (now < nextWhale) return; nextWhale = now + 45 + 40 * rng(); }
       if (c) place(c.key, e.position, c.gain, c.reach, c.room ?? 0.35, (c.rate ?? 1) * vary(0.07));
       // Going over, you hear the wings before you hear the bird.

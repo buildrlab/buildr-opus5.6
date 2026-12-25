@@ -71,16 +71,16 @@ export class Talk {
       const u = clamp((this.t - s.at) / s.length);
       const [a, b] = [SHAPE[s.vowel], SHAPE[s.to ?? s.vowel]];
       const k = smooth(0.35, 0.8, u);
-      // Lips meet for a b or an m, and hardly close between others.
+      // Lips meet for a b or an m, and come near it between any two syllables.
       const shut = s.on === 'b' || s.on === 'm';
-      const rise = shut ? smooth(0.1, 0.34, u) : 0.35 + 0.65 * smooth(0, 0.28, u);
-      const fall = s.end === 'm' ? smooth(0.92, 0.68, u) : 0.3 + 0.7 * smooth(1, 0.62, u);
+      const rise = shut ? smooth(0.1, 0.34, u) : 0.12 + 0.88 * smooth(0, 0.32, u);
+      const fall = s.end === 'm' ? smooth(0.92, 0.68, u) : 0.1 + 0.9 * smooth(1, 0.58, u);
       open = (a[0] + (b[0] - a[0]) * k) * rise * fall * (0.5 + 0.65 * s.force);
       round = a[1] + (b[1] - a[1]) * k;
       wide = (a[2] + (b[2] - a[2]) * k) * rise;
       stress = clamp((s.force - 0.72) * 4) * Math.sin(Math.PI * u);
     }
-    this.open = damp(this.open, open, 32, dt);
+    this.open = damp(this.open, open, 42, dt);
     this.round = damp(this.round, round, 20, dt);
     this.wide = damp(this.wide, wide, 20, dt);
     this.stress = damp(this.stress, stress, 14, dt);

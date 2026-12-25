@@ -170,6 +170,11 @@ export class Hud {
     this.swatch = which;
   }
 
+  /** Under the name of what is to be picked. */
+  why(html: string): void {
+    if (this.el.why.innerHTML !== html) this.el.why.innerHTML = html;
+  }
+
   word(text: string, good = false): void {
     const e = this.el.word;
     e.classList.toggle('on', !!text);

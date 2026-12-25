@@ -3,6 +3,7 @@
  * to be at, they look up when somebody passes, and they leave off to talk. What they say
  * is somebody else's business: this is only their bodies and their days.
  */
+import { upturned } from '../../game/timber';
 import { thinned } from '../thin';
 import { Talk } from './talk';
 import * as THREE from 'three';
@@ -1077,7 +1078,7 @@ export class People implements Asked {
       top.rotation.y = tray.rotation.y + 0.5;
     }
     const stand = (name: string, g: THREE.BufferGeometry, at: THREE.Vector3, yaw: number) => {
-      const o = thing(name, g, this.wood!, this.object);
+      const o = thing(name, g, name === 'boat' ? this.own(upturned()) : this.wood!, this.object);
       o.position.copy(at);
       o.rotation.y = yaw;
     };

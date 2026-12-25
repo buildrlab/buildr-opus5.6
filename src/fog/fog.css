@@ -22,3 +22,7 @@
 }
 [data-device='touch'] .fg-tip { bottom: calc(var(--safe) + 176px); font-size: 17px; }
 @media (orientation: landscape) and (max-height: 480px) { [data-device='touch'] .fg-tip { bottom: calc(var(--safe) + 66px); max-width: calc(100% - 420px); } }
+/* His name waits until the words are out of its way. */
+#ui:has(.say.on) .fg-call b { visibility: hidden; }
+/* Upright, what can be done goes under the hint, beside the whistle. */
+@media (orientation: portrait) and (max-width: 640px) { #ui[data-device='touch']:has(.fogged.on) .prompt { translate: -8px 90px; } }

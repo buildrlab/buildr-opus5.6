@@ -40,7 +40,7 @@ export class Ear {
   private levelAt: number;
 
   /** `late` is how far behind the music her presses arrive, learned as she plays: slow headphones, or a slow screen. */
-  constructor(readonly set: Sitting, level: number, public late: number) {
+  constructor(readonly set: Sitting, level: number, public late: number, private help = 0) {
     this.taps = PATTERNS[set.kind].taps;
     this.top = Math.max(...this.taps.map((t) => t.level));
     this.level = Math.min(level, this.top);
@@ -70,7 +70,7 @@ export class Ear {
   private reach(w: Wanted): number {
     let gap = 1;
     for (const o of this.wanted) if (o !== w) gap = Math.min(gap, Math.abs(o.at - w.at));
-    return Math.min(0.15, gap * 0.48);
+    return Math.min(0.15 + 0.04 * this.help, gap * 0.48);
   }
 
   /** The stroke whose moment is nearest. */

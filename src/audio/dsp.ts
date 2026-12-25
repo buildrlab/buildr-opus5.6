@@ -453,6 +453,30 @@ export function* whistle(notes: readonly number[], sr: number, rnd: Random, shap
   return normalise([out], 0.7);
 }
 
+/** Somebody who is only learning, a field away. The first two are nearly right. The third is mostly breath. Then she goes back for it, gets it, and is not going to let go of it. */
+export function* learning(notes: readonly number[], sr: number, rnd: Random): Render {
+  const [a, b, c, d] = notes as [number, number, number, number];
+  // [starts, lasts, note, from how far off, how much of it is only breath]
+  const tries = [[0, 0.24, a, -1.4, 0.3], [0.31, 0.22, b, -0.9, 0.35], [0.62, 0.34, c - 1.2, 1.6, 0.93], [1.42, 0.24, c, -1.1, 0.4], [1.72, 1.15, d, -2.2, 0.18]] as const;
+  const out = new Float32Array(Math.floor(3.15 * sr));
+  const wet = new Biquad(sr, 'band', 1000, 5), soft = new Biquad(sr, 'band', 3000, 0.7), wobble = new Drift(rnd, 8 / sr);
+  let phase = 0;
+  for (const [at, long, note, off, breath] of tries) {
+    const from = Math.floor(at * sr), n = Math.floor((long + 0.08) * sr);
+    for (let i = 0; i < n; i++) {
+      const t = i / sr, last = long > 1;
+      const hz = midiToHz(note + off * Math.exp(-t / 0.055)) * cents(wobble.next() * 22 + (last ? 26 * Math.sin(TAU * 4.6 * t) * smooth(0.35, 0.8, t) : 0));
+      phase += (TAU * hz) / sr;
+      if ((i & 31) === 0) wet.set(hz, 5);
+      const w = rnd() * 2 - 1, env = smooth(0, 0.03, t) * (1 - smooth(long - 0.03, long + 0.07, t));
+      out[from + i]! += env * ((1 - breath) * Math.sin(phase) + (0.35 + 0.8 * breath) * wet.run(w) + (0.03 + 0.1 * breath) * soft.run(w));
+      if (i % SLICE === 0) yield;
+    }
+  }
+  tail(out, sr * 0.05);
+  return normalise([out], 0.7);
+}
+
 /** What a handler whistles to a dog a field away: [starts, lasts, from Hz, to Hz]. Every handler has their own; these are hers. */
 const ORDERS = {
   // Falling sends him left, rising sends him right.
@@ -1337,7 +1361,7 @@ export type Foley =
   | 'shoe' | 'stamp' | 'iron-road' | 'iron-grass' | 'rolling'
   | 'mud' | 'heel' | 'snow' | 'swish' | 'lantern' | 'tag' | 'slosh'
   | 'pier-bell' | 'flare-up' | 'flare-burst' | 'jacket-0' | 'jacket-1' | 'jacket-2' | 'haul' | 'gasp' | 'horn'
-  | 'putt' | 'recorder' | 'garda' | 'keys' | 'cell-shut' | 'cell-lift' | 'oar-snap' | 'scoop' | 'packie' | 'overhead' | 'rope' | 'cough' | 'growl'
+  | 'putt' | 'recorder' | 'garda' | 'keys' | 'lock' | 'cell-shut' | 'cell-lift' | 'oar-snap' | 'scoop' | 'packie' | 'overhead' | 'rope' | 'cough' | 'growl'
   | 'boot' | 'ash' | 'football' | 'sliotar' | 'hands' | 'post' | 'net' | 'referee'
   | 'hoof-grass' | 'hoof-rock' | 'hoof-sand' | 'hoof-water' | 'hooves' | 'tack' | 'clash';
 
@@ -1686,6 +1710,12 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
     }
     // Keys on a ring. They are picked up, and put in a pocket.
     case 'keys': out = make(0.8); for (let k = 0; k < 9; k++) burst(out, sr, rnd, 0.01 + 0.55 * rnd() ** 1.2, 2600 + 2600 * rnd(), 14, 0.02 + 0.03 * rnd(), 0.35 + 0.5 * rnd()); break;
+    // An old lock with a big key in it: the wards, the bolt going over, and the plate it goes into.
+    case 'lock':
+      out = make(0.75);
+      for (let k = 0; k < 5; k++) burst(out, sr, rnd, 0.01 + 0.042 * k * v(0.1), 1500 + 700 * rnd(), 9, 0.005, 0.24 + 0.05 * k);
+      burst(out, sr, rnd, 0.25, 1250, 2.2, 0.012, 1.1); thud(out, 0.252, 132, 0.045, 1.1); burst(out, sr, rnd, 0.254, 520, 5, 0.05, 0.8); burst(out, sr, rnd, 0.29, 2100, 12, 0.03, 0.22);
+      break;
     // A heavy door, into a frame that swelled years ago. Nothing is turned in the lock.
     case 'cell-shut':
       out = make(1.3);

@@ -1,4 +1,5 @@
 /** A stool in the session outside the pub, and somebody else's bodhrán. The core hands over the player and the camera while `active`. */
+import { Kind, Still } from '../pastime/kind';
 import * as THREE from 'three';
 import { guestDesk, type GuestDesk, type GuestKind, type Stick } from '../audio/guest';
 import type { ColliderIndex } from '../core/colliders';
@@ -62,6 +63,10 @@ class Drummer implements Sport {
   private kind: GuestKind = 'jig';
   private ear: Ear | null = null;
   private level = 0;
+  private still = new Still();
+  private owed = new Kind('skerrylight:bodhran');
+  private stray = 0;
+  private quiet = false;
   private late = clamp(read(LATE, 0), -0.08, 0.3);
   private sets = 0;
   private shouted = 0;
@@ -150,7 +155,9 @@ class Drummer implements Sport {
     this.ending = null;
     this.show(null);
     this.hud.share(0);
-    this.ear = new Ear(set, this.level, this.late);
+    this.ear = new Ear(set, this.level, this.late, this.owed.help);
+    this.stray = 0;
+    this.quiet = false;
     this.level = this.ear.level;
     this.players = 1;
     this.shouted = 0;
@@ -178,6 +185,7 @@ class Drummer implements Sport {
     desk?.hit(stick, force);
     const drum = this.deps.state.player.drum;
     if (drum) Object.assign(drum, { strokes: ++this.strokes, stick, force });
+    if (grade === 'stray') this.stray++;
     this.hud.hit(stick, grade);
     if (units !== null && ear) this.hud.call(this.verdict(grade, ear, stick, units), grade === 'true');
     if (ear && ear.run > 0 && ear.run % 48 === 0 && ear.run !== this.shouted) {
@@ -252,9 +260,16 @@ class Drummer implements Sport {
     // Asked every frame: the sound may only just have woken.
     desk?.seat(this.stand);
     if (this.phase === 'wait') {
-      this.hud.tip("They're tuning up.");
+      this.hud.tip(this.since < 9 ? "They're tuning up." : "No sound yet. Tap or press any key once, and check that this page isn't muted.");
       if (this.since > 1.4 && this.session && desk?.ready()) this.start(this.kind);
-    } else if (this.phase === 'play' && desk && ear) this.follow(desk, ear);
+    } else if (this.phase === 'play' && desk && ear) {
+      this.still.update(dt, input);
+      if (this.still.wondering !== this.quiet) {
+        this.quiet = this.still.wondering;
+        this.hud.tip(this.quiet ? `${this.press} once, each time a button lights up. The band is waiting on you.` : '');
+      }
+      this.follow(desk, ear);
+    }
     else if (this.phase === 'rest' && this.ending && this.since > CLAP) {
       this.hud.word(null);
       this.show(this.ending);
@@ -306,6 +321,9 @@ class Drummer implements Sport {
       again: 'Play it again',
       next: LESSONS[next].name,
     };
+    if (played && share < 45)
+      this.ending.hint = this.stray > ear.struck ? 'One press for each light, and rest your hand in between.' : 'Press just as the button lights up. The down beat alone is enough.';
+    if (!even.on) this.owed.went(share >= 60 && played ? 'well' : share < 45 ? 'badly' : 'so-so');
     if (!played) Object.assign(this.ending, { result: 'They played it anyway', hint: 'Press each time the ↓ lights up, and the others will join in.' });
     if (played) {
       desk.applaud(0.5 + ear.score * 0.5);

@@ -218,7 +218,7 @@ export class Feeling {
     const wave = 0.86 + 0.14 * Math.sin(t * 0.9 + this.n);
     const shake = now.cry * smooth(0.35, 0.9, Math.sin(t * 0.63 + this.n)) * (0.5 + 0.5 * Math.sin(t * 41));
     const said = 1 - clamp(open * 1.6);
-    m[0] = w * now.grieve * wave;
+    m[0] = w * now.grieve * wave * (1 + 0.3 * this.press);
     m[1] = w * clamp(now.fall * wave + 0.16 * shake) * (0.55 + 0.45 * said);
     m[2] = w * clamp(now.press + 0.2 * shake) * said;
     m[3] = w * now.draw * wave;
@@ -227,7 +227,7 @@ export class Feeling {
   }
   /** Brows: lifted, and knitted harder on the words that are meant. */
   get lift(): number {
-    return this.weight * this.now.lift;
+    return this.weight * this.now.lift * (1 + 0.5 * this.press);
   }
   get knit(): number {
     return this.weight * this.now.knit * (0.88 + 0.3 * this.press);

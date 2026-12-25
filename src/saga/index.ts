@@ -603,7 +603,7 @@ export class Saga {
       this.save();
       if (c.id === 'home') this.dress();
       // On the way somewhere it comes over slowly.
-      if (c.id === 'run' || c.id === 'boat') this.deps.world.look?.(this.skyAt(c, this.kept.step), c.id === 'run' ? 8 : 30);
+      if (c.id === 'run' || c.id === 'boat' || c.steps[this.kept.step]?.do === 'follow') this.deps.world.look?.(this.skyAt(c, this.kept.step), c.id === 'boat' ? 30 : 8);
       // Across a day the light moves on a little with everything she does.
       yield* this.play(c.steps[this.kept.step], c);
       this.easeFaces();
@@ -615,6 +615,7 @@ export class Saga {
   /** Wednesday goes red as Manus comes down to the landing. Thursday night has three of them: the rain on the lock-up, the moon she runs under, and what is there when it gets light. */
   private skyAt(c: Chapter, step: number): Look | null {
     if (c.id === 'boat') return step < c.steps.findIndex((s) => s.do === 'gather' && s.at === 'landing' && s.hour !== undefined) ? 'pearl' : 'ember';
+    if (c.steps[step]?.do === 'follow') return 'lantern';
     if (c.id !== 'run') return SKIES[c.id] ?? null;
     const at = (d: Step['do']) => c.steps.findIndex((s) => s.do === d);
     // And when it is over, it is only a morning.
@@ -1017,6 +1018,7 @@ export class Saga {
     ui.say(lines.slice(0, 1));
     yield () => !ui.speaking;
     yield 0.5;
+    events.emit('saga:shot', { of: 'him' });
     yield* tween(2.6, clock, (k) => (past = smooth(k)));
     ui.say(lines.slice(1, 2));
     yield* tween(5, clock, (k) => (on = smooth(k)));
@@ -1052,8 +1054,10 @@ export class Saga {
       return wide * lens();
     });
     yield 0.3;
+    events.emit('saga:shot', { of: 'kneel' });
     yield* stage.fade(0, 0.45);
     for (const [n, line] of lines.slice(2).entries()) {
+      if (n === 2) events.emit('saga:shot', { of: 'hers' });
       if (n && shots[n]) {
         [from, to, wide] = shots[n];
         gone = 0;
@@ -1486,7 +1490,7 @@ export class Saga {
     const total = step.finds.length;
     let picked: (typeof left)[number] | null = null;
     const usables = left.map((one) => ({
-      position: one.at!.clone(), radius: step.at === 'cell' ? 1.25 : 2.1, rank: -1, abroad: true,
+      position: one.at!.clone(), radius: step.at === 'cell' ? 1.25 : 3, rank: -1, abroad: true,
       label: () => (game.free ? one.find.act : null),
       act: () => { picked = one; },
     }));
@@ -1960,21 +1964,46 @@ export class Saga {
     // Out past whatever wall is in the way.
     follow.start(follow.inSight(step.clone().setY(step.y + 0.4), AHEAD));
     events.emit('peril:beat', { id: 'roof', beat: 'light' });
+    let rise = -1;
     stage.camera.play((t, position, target) => {
-      // Over her shoulder, up the road after him.
+      // From the step, up the road after him, and from high enough to see over whatever wall is between.
       const him = follow.target;
       const a = Math.atan2(him.x - step.x, him.z - step.z);
-      const side = 0.75;
-      position.set(step.x - Math.sin(a) * 1.9 + Math.cos(a) * side, step.y + 2.05, step.z - Math.cos(a) * 1.9 - Math.sin(a) * side);
-      if (colliders.blocks(position.x, position.y, position.z, 0.2)) position.set(step.x + Math.cos(a) * side + s * 0.6, step.y + 1.7, step.z - Math.sin(a) * side + c * 0.6);
+      position.set(step.x + s * 0.6 + c * 0.4, step.y + 1.7, step.z + c * 0.6 - s * 0.4);
+      if (!t || rise < 0) {
+        const far = Math.hypot(him.x - position.x, him.z - position.z);
+        for (rise = 0; rise < 4; rise += 0.35) {
+          let hidden = false;
+          for (let d = 1; d < far - 1 && !hidden; d += 0.5) {
+            const [x, z] = [position.x + Math.sin(a) * d, position.z + Math.cos(a) * d];
+            const y = position.y + rise + ((him.y + 0.9 - position.y - rise) * d) / far;
+            hidden = y < world.heightAt(x, z) + 0.2 || colliders.blocks(x, y, z, 0.12);
+          }
+          if (!hidden) break;
+        }
+      }
+      position.y += rise;
       target.set(him.x, him.y + 0.9, him.z);
       return 34 - Math.min(t, 8) * 0.8;
     });
     yield* stage.fade(0, 0.7);
     yield* this.speak('nora', roof.light.map((l) => ({ ...l, who: HER })));
     events.emit('peril:beat', { id: 'roof', beat: 'away' });
+    // And back at the two of them on the step, by what light comes out past them.
+    const out = this.clearTurn(step, yaw, 3.4, [0.35, -0.35, 0.6, -0.6, 0.1, -0.1]);
+    this.lit.set(step.x + Math.sin(yaw + out + 0.4) * 1.9, step.y + 1.6, step.z + Math.cos(yaw + out + 0.4) * 1.9);
+    this.lamplit = true;
+    stage.camera.play((t, position, target) => {
+      const a = yaw + out - 0.012 * t;
+      const far = 3.3 - 0.07 * Math.min(t, 9);
+      position.set(step.x + Math.sin(a) * far, 0, step.z + Math.cos(a) * far);
+      position.y = Math.max(step.y + 1.15, world.heightAt(position.x, position.z) + 0.7);
+      target.set(step.x + c * 0.3, step.y + 1.05, step.z - s * 0.3);
+      return innerWidth < innerHeight ? 48 : 36;
+    });
     yield* this.speak('nora', roof.away.map((l) => ({ ...l, who: HER })));
     yield* stage.fade(1, 0.5);
+    this.lamplit = false;
     follow.stop();
   }
 
@@ -2448,6 +2477,7 @@ export class Saga {
     this.speaker = 'them';
     this.voice = 'tadhg';
     const there = people.flee?.(who, edge) ?? null;
+    this.ctx.events.emit('saga:shot', { of: 'flee' });
     stage.camera.play((t, position, target) => {
       // Over everybody's shoulders, down the pier to the boat.
       const bx = from.x - edge.x;
@@ -2498,6 +2528,7 @@ export class Saga {
       sail(clock.dt);
       return time > seconds;
     };
+    this.ctx.events.emit('saga:shot', { of: 'boat' });
     yield* stage.fade(0, 0.2);
     yield until(5.2);
     for (const l of lines.slice(1)) {
@@ -2680,25 +2711,15 @@ export class Saga {
         this.lit.copy(position).lerp(face, 0.35).y += 0.4;
         return innerWidth < innerHeight ? 52 : 38;
       });
-    // The first of these with nothing standing between it and her: there are posts and creels on a pier.
     const { position: m } = boat.mooring;
-    const clear = ([along, off]: number[]) => {
-      for (let k = 0; k < 1; k += 0.04) {
-        const [a, o] = [along * (1 - k), off * (1 - k)];
-        const y = by.y + 1.75 + (state.tide + 0.75 - by.y - 1.75) * k;
-        if (colliders.blocks(m.x + s * a - c * across * o, y, m.z + c * a + s * across * o, 0.3)) return false;
-      }
-      return true;
-    };
-    const [along, off] = [[3.4, 3.9], [4.4, 3.2], [2.2, 4.2], [5.2, 2.4], [-3.4, 3.9], [-4.4, 3.2], [5.6, 1]].find(clear) ?? [5.6, 0.4];
     const wide = () =>
       stage.camera.play((t, position, target) => {
-        // Down off the stones at the boat, and all that sea on the other side of her.
+        // From off her bow, just over the water: the boat, and everybody on the stones over it.
         const near = 1 - Math.min(t, 10) * 0.012;
-        position.set(m.x + (s * along - c * across * off) * near, by.y + 1.75, m.z + (c * along + s * across * off) * near);
-        target.set(m.x + s * 0.2, state.tide + 0.75, m.z + c * 0.2);
-        this.lit.set(m.x + s * 1.6 - c * across * 1.6, state.tide + 2.2, m.z + c * 1.6 + s * across * 1.6);
-        return innerWidth < innerHeight ? 60 : 46;
+        position.set(m.x + (s * 6.2 + c * across * 2.6) * near, state.tide + 2.1, m.z + (c * 6.2 - s * across * 2.6) * near);
+        target.set(m.x - c * across * 0.7, state.tide + 1.15, m.z + s * across * 0.7);
+        this.lit.set(m.x + s * 2.2 + c * across * 1.2, state.tide + 2.4, m.z + c * 2.2 - s * across * 1.2);
+        return innerWidth < innerHeight ? 60 : 44;
       });
     this.lamplit = true;
     wide();
@@ -2819,6 +2840,26 @@ export class Saga {
     const spot = this.deps.world.mainland?.sites[({ slieveleague: 'bunglass', glengesh: 'glenTop', maghera: 'strand' } as const)[id]];
     if (spot) stage.place(spot.position, spot.yaw);
     set?.();
+    // What people come from all over to see, before she has to walk it.
+    const { from, to, at, on, seconds, lens } = SIGHTS[id];
+    const wide = innerWidth < innerHeight ? 1.25 : 1;
+    const { input, game: { clock } } = this.deps;
+    stage.camera.play((t, position, target) => {
+      const k = smooth(clamp(t / seconds));
+      position.lerpVectors(from, to, k);
+      position.y = Math.max(position.y, this.deps.state.tide + 2.5);
+      target.lerpVectors(at, on, k);
+      return lens * wide;
+    });
+    this.ctx.events.emit('saga:shot', { of: id });
+    yield 0.2;
+    yield* stage.fade(0, 1.2);
+    input.clear();
+    let left = seconds - 1.6;
+    this.deps.ui.onward();
+    yield () => (left -= clock.dt) <= 0 || input.take('use') || input.take('confirm');
+    yield* stage.fade(1, 0.5);
+    this.ctx.events.emit('saga:shot', { of: 'over' });
     stage.camera.release(0);
     stage.camera.behindPlayer();
     yield 0.2;
@@ -2967,6 +3008,9 @@ export class Saga {
     this.due.clear();
     if (world.sites.cottage) life.session?.(world.sites.cottage, false);
     game.weather.day = 0.295;
+    // Smoke from every chimney there is, hers with them.
+    world.leave?.('smoke', true);
+    world.leave?.('music', true);
     const slip = game.spot('pier') ?? world.sites.landing.position;
     const from = Math.atan2(slip.x - c.x, slip.z - c.z);
     let round: number | null = null;
@@ -3005,6 +3049,68 @@ export class Saga {
     ];
     const leaving = this.kept.marks.includes('leaving');
     const lines = leaving ? this.endings.leaving : this.endings.staying;
+    /** Which picture goes with each line. */
+    let pictures = lines.map((_, i) => Math.floor((i / lines.length) * mornings.length));
+    /** Whatever has to be in its place before a picture. */
+    const before: (() => void)[] = [];
+    let calling = -1;
+    const names = leaving ? (['away', 'house', 'chimneys', 'wall', 'away'] as const) : (['house', 'chimneys', 'net', 'wall', 'door', 'away'] as const);
+    if (lines.length === (leaving ? 9 : 8)) {
+      const homes = (world.object?.userData.ruins as { kind: string; position: { x: number; z: number }; yaw: number }[] | undefined)?.find((r) => r.kind === 'village');
+      const { farField } = world.sites;
+      const [house, net, away] = mornings;
+      const heart = homes ? new THREE.Vector3(homes.position.x, world.heightAt(homes.position.x, homes.position.z), homes.position.z) : null;
+      const chimneys: (typeof mornings)[number] = (time, position, target) => {
+        const a = homes!.yaw + 0.5 - time * 0.03;
+        position.set(heart!.x + Math.sin(a) * 31, 0, heart!.z + Math.cos(a) * 31);
+        position.y = Math.max(world.heightAt(position.x, position.z), heart!.y) + 5;
+        target.copy(heart!).setY(heart!.y + 1.6);
+        return 42;
+      };
+      let side: number | null = null;
+      const wall: (typeof mornings)[number] = (time, position, target) => {
+        const packie = this.body('packie');
+        if (!packie) return house(time, position, target);
+        const { x, y, z } = packie.position;
+        side ??= packie.yaw + this.clearTurn(packie.position, packie.yaw, 4, [2.2, -2.2, 1.8, -1.8, 2.7, -2.7, 1.3, -1.3]);
+        const a = side + 0.025 * time;
+        const far = 3.7 - 0.06 * time;
+        position.set(x + Math.sin(a) * far, 0, z + Math.cos(a) * far);
+        position.y = Math.max(y + 1.45, world.heightAt(position.x, position.z) + 0.9);
+        target.set(x, y + 1.05, z);
+        return 38;
+      };
+      // From in front of her, near the house, with him beside her: she whistles, and they both listen.
+      const door = new THREE.Vector3(c.x + Math.sin(yard.yaw) * 7.5, 0, c.z + Math.cos(yard.yaw) * 7.5);
+      door.y = world.heightAt(door.x, door.z);
+      const listen: (typeof mornings)[number] = (time, position, target) => {
+        const a = yard.yaw + 0.42 - time * 0.015;
+        const far = 4.4 - 0.9 * smooth(clamp(time / 7));
+        position.set(door.x + Math.sin(a) * far, 0, door.z + Math.cos(a) * far);
+        position.y = Math.max(door.y + 1.25, world.heightAt(position.x, position.z) + 0.8);
+        target.copy(door).setY(door.y + 1.05);
+        return 38;
+      };
+      const [smoke, field] = [heart ? chimneys : house, farField ? wall : house];
+      if (leaving) mornings.splice(0, 3, house, house, smoke, field, away);
+      else mornings.splice(0, 3, house, smoke, net, field, listen, away);
+      pictures = leaving ? [0, 0, 0, 1, 2, 3, 4, 4, 4] : [0, 0, 1, 2, 2, 3, 4, 5];
+      calling = leaving ? 7 : 6;
+      before[3] = () => {
+        if (!farField) return;
+        // At the wall that is between them, on the open side of it.
+        const { body, position: gate } = farField;
+        const [dx, dz] = [gate.x - body.x, gate.z - body.z];
+        const by = Math.hypot(dx, dz) || 1;
+        const at = new THREE.Vector3(body.x + (dx / by) * 0.5, 0, body.z + (dz / by) * 0.5);
+        at.y = world.heightAt(at.x, at.z);
+        life.people?.gather?.([{ id: 'packie', at, yaw: Math.atan2(-dx, -dz), pose: 'stand' }]);
+      };
+      if (!leaving) before[4] = () => {
+        stage.place(door, yard.yaw);
+        life.placeDog(new THREE.Vector3(door.x + Math.cos(yard.yaw) * 0.95, door.y, door.z - Math.sin(yard.yaw) * 0.95), yard.yaw + 0.2);
+      };
+    }
     if (leaving) {
       // From the boat: everybody at the end of the pier, and then the smoke, and then the island getting small.
       const out = this.seaward(slip);
@@ -3025,8 +3131,9 @@ export class Saga {
         }
       room.sort((a, b) => a.cost - b.cost);
       const all: PersonId[] = ['nora', 'tadhg', 'delia', 'packie', 'sorcha', 'colm', 'grainne', 'ingrid'];
-      life.people?.gather?.(all.slice(0, room.length).map((id, n) => ({ id, at: room[n].at, yaw: out, pose: 'wave' as const })));
-      mornings[1] = mornings[0];
+      const waving = () => life.people?.gather?.(all.slice(0, room.length).map((id, n) => ({ id, at: room[n].at, yaw: out, pose: 'wave' as const })));
+      waving();
+      before[4] = waving;
       mornings[0] = (time, position, target) => {
         const far = 4.6 + 0.55 * time;
         position.set(end.x + ox * far + oz * 1.2, state.tide + 2.1 + 0.1 * Math.sin(time * 1.1), end.z + oz * far - ox * 1.2);
@@ -3035,13 +3142,28 @@ export class Saga {
       };
     }
     stage.camera.play(mornings[0]);
+    this.ctx.events.emit('saga:shot', { of: names[0] });
     yield* stage.fade(0, 1.8);
     for (let i = 0; i < lines.length; i++) {
-      const scene = Math.floor((i / lines.length) * mornings.length);
-      if (i && scene !== Math.floor(((i - 1) / lines.length) * mornings.length)) stage.camera.play(mornings[scene]);
+      const scene = pictures[i];
+      const cut = i > 0 && scene !== pictures[i - 1];
+      if (cut) {
+        before[scene]?.();
+        stage.camera.play(mornings[scene]);
+        this.ctx.events.emit('saga:shot', { of: names[scene] ?? 'away' });
+      }
+      const calls = i === calling;
+      if (calls) {
+        yield leaving ? 0.2 : 0.9;
+        game.whistle();
+        yield 1.7;
+      }
       ui.say([lines[i]]);
       input.clear();
-      const hold = read(lines[i]) + 0.7;
+      // And up the road, badly. Or from the pier, very small, all of them at once.
+      const answered = leaving ? i === calling + 1 : calls;
+      if (answered) this.ctx.events.emit('whistle:back', { position: new THREE.Vector3(c.x + Math.sin(yard.yaw) * 60, c.y, c.z + Math.cos(yard.yaw) * 60), all: leaving });
+      const hold = read(lines[i]) + (leaving && answered ? 5 : calls ? 1.6 : 0.7);
       let left = hold;
       ui.onward();
       yield () => {
@@ -3068,3 +3190,16 @@ export class Saga {
 }
 
 const v = new THREE.Vector3();
+
+/** The first look at each place on the mainland, which is the same for everybody: where the picture starts and ends, and what it is of. */
+const sight = (from: [number, number, number], to: [number, number, number], at: [number, number, number], on: [number, number, number], seconds: number, lens: number) => ({
+  from: new THREE.Vector3(...from), to: new THREE.Vector3(...to), at: new THREE.Vector3(...at), on: new THREE.Vector3(...on), seconds, lens,
+});
+const SIGHTS = {
+  // Along the foot of the cliffs from out at sea, and up to the height she is standing at.
+  slieveleague: sight([-905, 12, 20], [-740, 70, 470], [-430, 95, 90], [-400, 90, 470], 9.5, 46),
+  // Down over the bends, to the sea at the end of the glen.
+  glengesh: sight([60, 175, 390], [135, 128, 250], [150, 60, -80], [170, 15, -330], 7.5, 50),
+  // In over the water to the strand, and the headland the caves are under.
+  maghera: sight([150, 9, -660], [20, 14, -600], [0, 18, -480], [-150, 14, -520], 7.5, 50),
+};

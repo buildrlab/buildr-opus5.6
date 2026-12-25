@@ -1,7 +1,7 @@
 /** The eight who come over once lamps are lit: what each of them looks like and wears. */
 import * as THREE from 'three';
 import type { PersonId } from '../../story/people';
-import { lerp, smooth } from '../rig';
+import { clamp, lerp, smooth } from '../rig';
 import { bake, type FolkLook } from '../player/folk';
 import type { HairLook } from '../player/hair';
 import type { Skull } from '../player/head';
@@ -139,7 +139,8 @@ const headscarf =
       const index: number[] = [];
       for (let j = 0; j <= BACK; j++)
         for (let i = 0; i <= ROUND; i++) {
-          const t = j / BACK;
+          // Closest together at the edge, which is folded under and is all that is seen from the front.
+          const t = (j / BACK) ** 1.45;
           const u = (i / ROUND) * 2 - 1;
           // Round the face from one side of the chin over the head to the other, and from its edge to the back.
           const a = u * lerp(2.5, Math.PI, smooth(0.1, 0.5, t));
@@ -160,9 +161,12 @@ const headscarf =
           edgeLine.getPoint(Math.abs(u), e);
           if (u < 0) e.x = -e.x;
           p.lerp(e, 1 - smooth(0, 0.34, t));
-          p.addScaledVector(d, -off);
+          p.addScaledVector(d, 0.0026 * Math.sin(Math.PI * clamp(t / 0.05)) - off - 0.0018 * smooth(0.012, 0, t));
           pos.push(p.x, p.y - 1.575, p.z - 0.034);
-          col.copy(t > 0.045 && t < 0.085 ? line : base).multiplyScalar(inside ? 0.4 : 0.93 + 30 * crease);
+          col
+            .copy(base)
+            .lerp(line, 0.42 * smooth(0.04, 0.052, t) * smooth(0.078, 0.066, t))
+            .multiplyScalar(inside ? 0.4 : 0.93 + 30 * crease);
           color.push(col.r, col.g, col.b);
           if (i && j) {
             const k = j * (ROUND + 1) + i;
@@ -260,10 +264,10 @@ const glasses = (keep: Keep) => {
 
 /** A carpenter's pencil, where she will look for it last. */
 const pencil = (keep: Keep) => {
-  const m = keep(new THREE.MeshStandardMaterial({ color: 0xc8452a }));
-  const o = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.0035, 0.0035, 0.115, 6)), m);
-  o.position.set(-0.088, 0.026, -0.03);
-  o.rotation.set(1.42, 0, 0.1);
+  const m = keep(new THREE.MeshStandardMaterial({ color: 0x8f4a33 }));
+  const o = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.0032, 0.0036, 0.088, 6)), m);
+  o.position.set(-0.0815, 0.03, -0.052);
+  o.rotation.set(1.3, 0, 0.02);
   return o;
 };
 
@@ -506,7 +510,7 @@ export const LOOKS: Record<PersonId, FolkLook> = {
     neck: 'none',
     wear: [
       wear.trousers(0x2a2f33, 'serge', 0.11),
-      wear.shirt(0xc9d0d6, 0.2),
+      wear.buttoned(0xc9d0d6),
       wear.tie(0x23282b),
       wear.coat({
         colour: 0x2b3d36,

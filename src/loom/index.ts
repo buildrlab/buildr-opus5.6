@@ -1,4 +1,5 @@
 /** Delia's loom, in the room at the back of the red door. The core hands over the player and the camera while `active`. */
+import { Kind, Still } from '../pastime/kind';
 import * as THREE from 'three';
 import type { Device, Input } from '../core/input';
 import { clamp, damp, lerp, smooth } from '../core/math';
@@ -24,6 +25,8 @@ export interface Deps {
 }
 
 const KEY = 'skerrylight:loom';
+/** Seconds at it before it is cut, however far it has got. */
+const LONG = 165;
 /** Which of the doors in the village it is behind: the red one. */
 const DOOR = 2;
 /** Seconds looking at what she made before the card comes up. */
@@ -90,6 +93,8 @@ class Weaving implements Sport {
   private stick = 0;
   private dark = 0;
   private missedTurns = 0;
+  private still = new Still();
+  private owed = new Kind(KEY);
   private count = { slack: 0, caught: 0, early: 0, late: 0 };
   private cut = true;
   private eye = new THREE.Vector3();
@@ -199,7 +204,9 @@ class Weaving implements Sport {
     this.stick = push;
     const yes = [input.take('use'), input.take('confirm')].some(Boolean);
     const jump = [input.take('jump'), input.take('whistle')].some(Boolean);
-    if (this.phase === 'choose') this.choose(side, yes || jump || taps.take, taps.yarn);
+    if (this.phase === 'choose' || this.phase === 'weave') this.still.update(dt, input);
+    if (this.still.gone) return this.away();
+    if (this.phase === 'choose') this.choose(side, yes || jump || taps.take, taps.yarn, input.device);
     else if (this.phase === 'weave') this.work(dt, side as -1 | 0 | 1, yes || jump || taps.throw || taps.beat, input.device);
     else if (this.phase === 'look' && this.t > LOOK) this.finish();
     hud.update(dt);
@@ -212,9 +219,26 @@ class Weaving implements Sport {
     player.mode = 'walk';
   }
 
-  private choose(side: number, take: boolean, tapped: number): void {
+  /** Nobody has touched it for a good while. */
+  private away(): void {
+    this.phase = 'over';
+    this.still.reset();
+    const { hud } = this;
+    hud.want(null, 0, false, 0);
+    hud.over({
+      title: "Delia's loom",
+      result: 'Whenever you are ready',
+      hint: 'Pick a yarn, and then press each time a button lights up.',
+    });
+  }
+
+  private choose(side: number, take: boolean, tapped: number, device: Device): void {
     const { yarns, hud, ctx } = this;
     const { cloth } = this.made!.loom;
+    if (this.still.wondering)
+      hud.why(
+        `${{ touch: 'Tap a colour, and then <b>Take it</b>', keyboard: '<kbd>A</kbd> <kbd>D</kbd> to look, and <kbd>E</kbd> to take one', gamepad: 'Stick to look, and <kbd>X</kbd> to take one' }[device]}. Any will do`,
+      );
     let at = yarns[this.asked];
     if (side) at = (at + side + YARNS.length) % YARNS.length;
     if (tapped >= 0) at = tapped;
@@ -235,7 +259,7 @@ class Weaving implements Sport {
       /* As above. */
     }
     // The same paper for everybody on Pattern Day.
-    this.weave = new Weave(this.form.level, even.on ? ctx.rng('loom-pattern') : this.random);
+    this.weave = new Weave(this.form.level, even.on ? ctx.rng('loom-pattern') : this.random, this.owed.help);
     this.phase = 'weave';
     this.t = 0;
     hud.mode('weave');
@@ -256,7 +280,8 @@ class Weaving implements Sport {
     hud.want(wants, clamp(1 - due / 0.55), due < 0.05, turn);
     hud.along(n, n < PLAIN ? 'Plain' : n < TWILL ? 'Twill' : 'Herringbone');
     this.tell(w, turn, device);
-    if (!w.done) return;
+    // Some take their time. Delia cuts it where it is, and it is still a piece of cloth.
+    if (!w.done && (this.t < LONG || even.on)) return;
     this.phase = 'look';
     this.t = 0;
     hud.want(null, 0, false, 0);
@@ -269,6 +294,12 @@ class Weaving implements Sport {
   /** The one thing she needs to know now. */
   private tell(w: Weave, turn: number, device: Device): void {
     const { hud } = this;
+    if (this.still.wondering && !turn)
+      return hud.tip(
+        device === 'touch'
+          ? 'Tap the button that is lit'
+          : `Press ${device === 'gamepad' ? '<kbd>X</kbd>' : '<kbd>E</kbd>'} once, when a button lights up`,
+      );
     const n = w.cloth.length;
     const touch = device === 'touch';
     const key = (k: string) => `<kbd>${k}</kbd>`;
@@ -350,6 +381,7 @@ class Weaving implements Sport {
     const names = this.yarns.map((y) => YARNS[y].name.toLowerCase());
     const tight = w.cloth.filter((p) => p.gap < 0.06 && Math.abs(p.edge) < 0.3).length;
     ctx.events.emit('sport:result', { id: 'loom', score, note: `${score} out of 100, in ${names[0]} and ${names[1]}` });
+    this.owed.went(score >= 60 ? 'well' : score < 45 ? 'badly' : 'so-so');
     const harder = form.raced(score >= 84 ? 1 : score >= 40 ? 2 : 3, 3);
     let best = 0;
     try {
@@ -361,7 +393,7 @@ class Weaving implements Sport {
     const { shells, hint } = reward('loom', score);
     const ending: Ending = {
       title: `${cap(names[0])} and ${names[1]}, flecked with ${names[2]}`,
-      result: `${tight} of ${PICKS} throws lie even`,
+      result: `${tight} of ${w.cloth.length} throws lie even`,
       shells,
       best: `${score} out of 100. ${score > best ? (best ? `Your best yet, by ${score - best}.` : 'That is the one to beat.') : `Your best is ${best}.`}`,
       hint: harder

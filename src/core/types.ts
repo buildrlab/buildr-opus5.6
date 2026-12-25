@@ -351,8 +351,9 @@ export interface GameEvents {
   'callout:home': { position: THREE.Vector3; saved: number };
   /** Wren Day, at a door. While `on`, the tune has stopped dead. */
   'wren:hush': { on: boolean };
-  /** Saturday's gale is shown from far away: out on the water, then Nóra on the pier, then back with the player. */
-  'saga:shot': { of: 'knot' | 'sea' | 'nora' | 'over' };
+  /** Saturday's gale is shown from far away: out on the water, then Nóra on the pier, then back with the player. Each place on the mainland opens on a view of it,
+   *  and the last morning is told in pictures: her house, the chimneys, Nóra at the net, Packie at the wall, her own door, and away over the water. */
+  'saga:shot': { of: 'knot' | 'him' | 'kneel' | 'hers' | 'flee' | 'boat' | 'sea' | 'nora' | 'over' | 'slieveleague' | 'glengesh' | 'maghera' | 'house' | 'chimneys' | 'net' | 'wall' | 'door' | 'away' };
   'wren:knock': { position: THREE.Vector3 };
   'wren:cheer': { position: THREE.Vector3; size: number };
   'wren:caught': { position: THREE.Vector3 };
@@ -391,6 +392,8 @@ export interface GameEvents {
   'lir:song': { position: THREE.Vector3; stage: 'call' | 'gather' | 'turn' | 'after' };
   /** The player whistles the three notes. Calls the dog. Audio plays it. */
   'player:whistle': { position: THREE.Vector3 };
+  /** Somebody up the road who is only learning tries the same three notes, or with `all`, everybody does. Audio plays it. */
+  'whistle:back': { position: THREE.Vector3; all: boolean };
   /** Audio: a whistle landed in the tune's three empty beats before the ending. The island answers. */
   'whistle:answered': Record<string, never>;
   /** Core: all five are lit, cards read. Audio brings the whole round in, then emits ending:gap at the silence. */
@@ -487,8 +490,8 @@ export interface World extends Module {
   /** How far into the sea cave a place is, 0 outside .. 1. */
   inCave?(x: number, z: number): number;
   /** What a day of the week leaves behind on the island: see src/saga/types.ts. */
-  /** One of the named skies in world/looks.ts, or null for the day's own, over so many seconds. */
-  look?(name: Look | null, seconds?: number): void;
+  /** One of the named skies in world/looks.ts, or null for the day's own, over so many seconds. Gives back the one it takes the place of. */
+  look?(name: Look | null, seconds?: number): Look | null;
   leave?(what: 'smoke' | 'flock' | 'boats' | 'colours' | 'fire' | 'light' | 'music' | 'week', on: boolean): void;
   /** The far field, by stage of the case. `before`: his field as he kept it. `found`: the clues are lying in it, and the keel mark is on the strand. `after`: only the field,
    *  with both sides of the wall mended and his cap on it. Null hides what belongs to the case. */
@@ -527,6 +530,8 @@ export interface Sport extends Module {
   active: boolean;
   /** Which of the instructions in ui/howto.ts fit what is being played now, when it is not the ones under its id. */
   readonly manual?: string;
+  /** What there is to do, for the top of the screen, and which way it is: 0 is up the picture, clockwise. */
+  readonly quest?: { text: string; turn: number } | null;
   /** Starts at once, for someone who came straight from the title. `how` is a short way of playing it, on Pattern Day. */
   begin?(how?: string): void | boolean;
   /** Race against this run from now on, or against her own best again. */

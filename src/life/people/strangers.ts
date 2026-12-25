@@ -250,7 +250,7 @@ const straps: wear.Garment = (t) =>
 
 const tunic: wear.Garment[] = [
   wear.trousers(0x181d2c, 'serge', 0.09),
-  wear.shirt(0x9fb7d2, 0.2),
+  wear.buttoned(0x9fb7d2),
   wear.tie(0x12172a),
   wear.coat({
     colour: NAVY,
@@ -284,7 +284,7 @@ const PROOF = 0x1d2433;
 const raincoat: wear.Garment[] = [
   wear.trousers(0x181d2c, 'serge', 0.09),
   // Only the band of the shirt collar: its points would come out through the coat.
-  wear.collar({ colour: 0x9fb7d2, kind: 'plain', open: 0.17, round: 0.056, tall: 0.036, fall: 0.022, point: 0.008, out: 0.007 }),
+  wear.collar({ colour: 0x9fb7d2, kind: 'plain', open: 0.06, round: 0.05, tall: 0.036, fall: 0.038, point: 0.004, out: 0.007, shut: 0.02 }),
   wear.tie(0x12172a),
   wear.coat({
     colour: PROOF,
@@ -401,7 +401,7 @@ export const STRANGERS: Record<GuestId, FolkLook> = {
     neck: 'none',
     wear: [
       wear.trousers(0x34343a, 'serge', 0.085),
-      wear.shirt(0xe9e5dc, 0.2),
+      wear.buttoned(0xe9e5dc),
       wear.tie(0x8a6a1f),
       wear.coat({
         colour: 0xb39468,
@@ -442,7 +442,7 @@ export const STRANGERS: Record<GuestId, FolkLook> = {
         nose: { long: 1.1, wide: 1.18, hump: 0.35 },
       },
     },
-    hair: hair(0x4d453f, 0x7d746c, 0xb0a89f, 0.06, { capped: true, fringe: false, back: 0.5, moustache: true }),
+    hair: hair(0x40352d, 0x6b5a4b, 0x9b8b7b, 0.06, { capped: true, fringe: false, back: 0.5, moustache: true }),
     hat: peaked,
     body: 0x9fb7d2,
     sleeve: 0x9fb7d2,

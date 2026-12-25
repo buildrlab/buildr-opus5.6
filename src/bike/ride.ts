@@ -103,10 +103,13 @@ export class Ride {
     /** 0 the first time out .. 1. */
     readonly level: number,
     random: () => number,
+    /** 0 to 3, for somebody it went badly for: she brakes sooner by herself, and there are fewer holes. */
+    private readonly kind = 0,
   ) {
     this.help = lerp(0.95, 0.5, level);
     this.drag = lerp(0.0104, 0.0076, level);
     this.lay(random);
+    if (kind) this.holes = this.holes.filter((_, i) => i % 4 >= kind);
     this.put(6, LANE);
   }
 
@@ -257,7 +260,7 @@ export class Ride {
 
     // She turns the pedals by herself when it has nearly stopped.
     // The first few times out she touches them herself, if she is very late about it.
-    const fright = clamp(1 - this.level * 2.5) * clamp((this.hurry() - 0.9) / 1.2);
+    const fright = clamp(1 - this.level * 2.5) * clamp((this.hurry() - 0.9 + 0.12 * this.kind) / 1.2);
     this.braking = damp(this.braking, Math.max(wish.brake, fright), 9, dt);
     const push = wish.brake > 0.1 ? 0 : Math.max(wish.pedal, clamp((this.s < 60 ? 6.5 : 4.6) - this.speed));
     this.pedalling = damp(this.pedalling, this.speed > 9.5 ? 0 : push, 6, dt);

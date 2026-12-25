@@ -239,12 +239,9 @@ export class CameraRig {
     this.focus.y = damp(this.focus.y, p.position.y, gliding ? 7 : 9, dt);
     if (this.focus.distanceToSquared(p.position) > 100) this.focus.copy(p.position);
 
-    const cy = Math.cos(this.pitch);
-    const dx = -Math.sin(this.yaw) * cy;
-    const dy = -Math.sin(this.pitch);
-    const dz = -Math.cos(this.yaw) * cy;
     // A narrow screen needs more room round the figure.
-    const room = this.camera.aspect < 1 ? 1.3 : 1;
+    const narrow = this.camera.aspect < 1;
+    const room = narrow ? 1.3 : 1;
     const riding = p.riding || !!p.boat;
     this.mounted = damp(this.mounted, riding ? 1 : 0, 2.4, dt);
     this.afloat = damp(this.afloat, p.boat ? 1 : 0, 2.4, dt);
@@ -254,37 +251,38 @@ export class CameraRig {
     const oy = this.focus.y + (gliding ? 1.5 : 1.55 + this.mounted * 0.85 - this.afloat * 1.2) + this.over * 1.9;
     const oz = this.focus.z;
 
-    // Walk outwards until something is in the way.
-    let free = wanted;
-    let lift = -1;
     const chest = this.focus.y + 0.95;
-    for (let d = 0.6; d <= wanted; d += 0.4) {
-      const x = ox + dx * d;
-      const y = oy + dy * d;
-      const z = oz + dz * d;
-      if (this.colliders.blocks(x, y, z, 0.25)) {
-        free = Math.max(0.7, d - 0.4);
-        break;
+    const open = !gliding && !p.boat;
+    // Under a roof there is no looking over the wall.
+    const upright = narrow && open && this.roofless();
+    // A wall close behind her: a narrow screen has no side to show her on, so it looks down over the wall.
+    let tilt = 0;
+    if (upright) {
+      const enough = Math.min(wanted, 2.6);
+      let most = 0;
+      for (let t = 0; t < 1.2 && most < enough; t += 0.33) {
+        const { free } = this.back(ox, oy, oz, this.pitch - t, wanted, chest, true);
+        if (free > most + 0.2) [most, tilt] = [free, t];
       }
-      // The ground behind her can stand between them. A bank is looked over, and a face of rock is a wall.
-      const rise = gliding || p.boat ? -1 : (this.floor(x, z) + 0.3 - chest) / d;
-      if (rise > 1.15) {
-        free = Math.max(0.7, d - 0.4);
-        break;
-      }
-      lift = Math.max(lift, rise);
     }
+    this.tilt = damp(this.tilt, tilt, tilt > this.tilt ? 9 : 2.5, dt);
+    const pitch = Math.max(this.pitch - this.tilt, -1.25);
+    const cy = Math.cos(pitch);
+    const dx = -Math.sin(this.yaw) * cy;
+    const dy = -Math.sin(pitch);
+    const dz = -Math.cos(this.yaw) * cy;
+    const { free, lift } = this.back(ox, oy, oz, pitch, wanted, chest, open);
     this.lift = damp(this.lift, lift, lift > this.lift ? 12 : 3, dt);
     this.reach = free < this.reach ? damp(this.reach, free, 18, dt) : damp(this.reach, free, 3, dt);
     this.wantPosition.set(ox + dx * this.reach, oy + dy * this.reach, oz + dz * this.reach);
     // With a wall close behind there is no room to stand back, so look over the keeper's shoulder instead.
-    let aside = gliding ? 0 : clamp((2.4 - this.reach) / 1.7);
+    let aside = gliding ? 0 : clamp((2.4 - this.reach) / 1.7) * (upright ? 0.3 : 1);
     const sx = -Math.cos(this.yaw) * 0.55;
     const sz = Math.sin(this.yaw) * 0.55;
     if (aside > 0 && this.colliders.blocks(this.wantPosition.x + sx, this.wantPosition.y + 0.3, this.wantPosition.z + sz, 0.2)) aside = 0;
     this.aside = damp(this.aside, aside, 7, dt);
     // Only half as far on a narrow screen, or she is out of the picture.
-    const off = this.shoulder && !riding && !gliding ? (this.camera.aspect < 1 ? 0.5 : 1.15) : 0;
+    const off = this.shoulder && !riding && !gliding ? (narrow ? 0.5 : 1.15) : 0;
     const clear = !off || !this.colliders.blocks(this.wantPosition.x + sx * 2, this.wantPosition.y, this.wantPosition.z + sz * 2, 0.25);
     this.off = damp(this.off, clear ? off : 0, 3, dt);
     const across = this.aside + this.off / 0.55;
@@ -296,12 +294,54 @@ export class CameraRig {
 
     // Look a little ahead and over the shoulder, so the player sits left of centre.
     const side = gliding ? 0 : 0.42 + this.aside * 0.5 + this.mounted * 0.35 + this.afloat * 0.35 + this.off;
+    // Close to her on a narrow screen, look at her and not past her.
+    const close = upright ? clamp((2.8 - this.reach) / 1.2) : 0;
+    const ahead = 2 * (1 - close);
     this.wantTarget.set(
-      ox + Math.sin(this.yaw) * 2 - Math.cos(this.yaw) * side,
-      oy + Math.sin(this.pitch) * 2 + 0.12 - this.over * 1.5,
-      oz + Math.cos(this.yaw) * 2 + Math.sin(this.yaw) * side,
+      ox + Math.sin(this.yaw) * ahead - Math.cos(this.yaw) * side * (1 - close),
+      oy + Math.sin(pitch) * ahead + 0.12 - this.over * 1.5 - close * 0.45,
+      oz + Math.cos(this.yaw) * ahead + Math.sin(this.yaw) * side * (1 - close),
     );
     this.talk(dt, speed);
     return BASE_FOV - this.together * 9 + clamp((speed - 5) / (gliding ? 16 : 10)) * (gliding ? 15 : 13);
+  }
+
+  /** Is there only sky over her? */
+  private roofless(): boolean {
+    const { state, world } = this;
+    if (state.inside || state.lockup) return false;
+    const { x, z } = this.focus;
+    if ((world.inCave?.(x, z) ?? 0) > 0) return false;
+    const { tomb } = world.sites;
+    if (!tomb || world.where === 'mainland') return true;
+    const { position: a, chamber: b } = tomb;
+    const [dx, dz] = [b.x - a.x, b.z - a.z];
+    const t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz));
+    return Math.hypot(x - a.x - dx * t, z - a.z - dz * t) > 4;
+  }
+  private tilt = 0;
+  private readonly found = { free: 0, lift: 0 };
+  /** Walks outwards behind her until something is in the way: how far that is, and how steep the ground behind her climbs. */
+  private back(ox: number, oy: number, oz: number, pitch: number, wanted: number, chest: number, open: boolean) {
+    const cy = Math.cos(pitch);
+    const dx = -Math.sin(this.yaw) * cy;
+    const dy = -Math.sin(pitch);
+    const dz = -Math.cos(this.yaw) * cy;
+    const { found } = this;
+    found.free = wanted;
+    found.lift = -1;
+    for (let d = 0.6; d <= wanted; d += 0.4) {
+      const x = ox + dx * d;
+      const y = oy + dy * d;
+      const z = oz + dz * d;
+      // The ground behind her can stand between them. A bank is looked over, and a face of rock is a wall.
+      const rise = open ? (this.floor(x, z) + 0.3 - chest) / d : -1;
+      if (this.colliders.blocks(x, y, z, 0.25) || rise > 1.15) {
+        found.free = Math.max(0.7, d - 0.4);
+        break;
+      }
+      found.lift = Math.max(found.lift, rise);
+    }
+    return found;
   }
 }

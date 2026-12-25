@@ -368,8 +368,10 @@ export class Skull {
     const wide = a / this.wide;
     const jaw = this.jaw(wide, y, s);
     const drop = m.open * jaw;
-    out.y -= drop * 0.0125 * (1 - 0.35 * smooth(0.02, 0.07, a));
-    out.z -= drop * 0.0045;
+    // The chin goes further than the lip, which is held at both ends.
+    const chinward = smooth(mouth - 0.008, mouth - 0.034, y);
+    out.y -= drop * lerp(0.0112, 0.0172, chinward) * (1 - 0.35 * smooth(0.02, 0.07, a));
+    out.z -= drop * lerp(0.0036, 0.0068, chinward);
     out.x *= 1 - 0.05 * drop;
     const corner = hill(a, y, this.wide, mouth, 0.013, 0.012);
     const lipward = hill(x, y, 0, mouth, 0.03, 0.017);
@@ -377,8 +379,8 @@ export class Skull {
     out.y += m.smile * (0.0048 * corner - 0.0012 * lipward * (1 - smooth(0, 1, wide)));
     out.z -= m.smile * 0.0024 * lipward;
     const cheek = hill(a, y, 0.043, lerp(this.base, 0.012, 0.36), 0.016, 0.015);
-    out.y += (0.0036 * m.smile + 0.002 * m.squint) * cheek;
-    out.z += (0.0036 * m.smile + 0.0012 * m.squint) * cheek;
+    out.y += (0.0052 * m.smile + 0.0024 * m.squint) * cheek;
+    out.z += (0.0048 * m.smile + 0.0014 * m.squint) * cheek;
     const pucker = hill(x, y, 0, mouth, 0.034, 0.02);
     out.x *= 1 - 0.36 * m.round * pucker;
     out.z += m.round * 0.0052 * pucker;
@@ -387,7 +389,7 @@ export class Skull {
     out.y += m.lift * brow * (0.0054 + 0.0012 * Math.sin(clamp(a / 0.05) * Math.PI));
     out.z -= m.lift * brow * 0.0008;
     const inner = brow * smooth(0.034, 0.012, a);
-    out.y -= m.knit * (0.0034 * inner + 0.0008 * brow);
+    out.y -= m.knit * (0.0044 * inner + 0.001 * brow);
     out.x -= side * m.knit * 0.0034 * inner * smooth(0, 0.008, a);
     out.z += m.knit * 0.0011 * inner;
     this.felt(x, y, s, m, out, { a, side, wide, corner, lipward, brow });
@@ -406,7 +408,7 @@ export class Skull {
     const { mouth, base } = this;
     const { a, side, wide, corner, lipward, brow } = at;
     const near = brow * smooth(0.036, 0.01, a);
-    out.y += m.grieve * (0.0078 * near - 0.0028 * brow * smooth(0.028, 0.05, a));
+    out.y += m.grieve * (0.0092 * near - 0.0034 * brow * smooth(0.028, 0.05, a));
     out.x -= side * m.grieve * 0.0021 * near * smooth(0, 0.008, a);
     out.z += m.grieve * 0.0006 * near;
     const chin = hill(x, y, 0, lerp(mouth, this.chin, 0.6), 0.02, 0.013);
@@ -417,6 +419,10 @@ export class Skull {
     out.z += m.fall * (0.0018 * chin + 0.0008 * lipward * smooth(0.7, 0, wide));
     const red = bell((y - mouth) / 0.0098) * smooth(1.25, 0.8, wide);
     const line = mouth + this.seam(x);
+    // With the mouth pulled down the cheeks hang; with it stretched they are drawn flat.
+    const cheek = hill(a, y, 0.046, lerp(base, mouth, 0.4), 0.017, 0.019);
+    out.y -= m.fall * 0.0026 * cheek;
+    out.z -= (0.0014 * m.fall + 0.0024 * m.draw + 0.0012 * m.press) * cheek;
     out.y += m.press * (red * 0.42 * (line - y) + 0.0016 * chin);
     out.z -= m.press * (0.0021 * red - 0.0012 * chin);
     out.x += side * m.press * 0.0012 * corner;
@@ -742,8 +748,8 @@ export function headShape(skull: Skull, quality: 'low' | 'medium' | 'high', bush
     }
   };
   sheet(Kind.Inside, 0.046, mouth + 0.02, mouth - 0.028, 0.012, false, 0);
-  sheet(Kind.Tooth, 0.0225, mouth + 0.009, mouth - 0.0034, 0, false);
-  sheet(Kind.Tooth, 0.0195, mouth - 0.012, mouth - 0.0036, 0.0022, true);
+  sheet(Kind.Tooth, 0.0225, mouth + 0.009, mouth - 0.0026, 0.0024, false);
+  sheet(Kind.Tooth, 0.0195, mouth - 0.012, mouth - 0.0044, 0.0046, true);
 
   // Hair by hair: a root on the skin, a point off it, and both go where the skin goes.
   const p1 = new THREE.Vector3();

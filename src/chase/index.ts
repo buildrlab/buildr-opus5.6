@@ -7,6 +7,7 @@
  *   chase.again()                       after 'caught', under a dark screen: sets her back a little way and goes on
  *   chase.stop()                        after 'there', or to call it off
  */
+import { Still } from '../pastime/kind';
 import * as THREE from 'three';
 import type { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
@@ -58,6 +59,11 @@ export class Chase {
   private reeds: Reeds | null = null;
   private hud: Hud | null = null;
   private readonly ground: Ground;
+  private still = new Still();
+  /** The nearest she has come to the door, seconds since it was bettered, and how long that may go on. */
+  private gain = { best: Infinity, t: 0, most: 60 };
+  /** Seconds into a short dip to dark, or -1. */
+  private dip = -1;
   private readonly down = { on: false, held: false, t: 0 };
   private readonly her: Quarry = { x: 0, y: 0, z: 0, vx: 0, vz: 0, crouch: 0, riding: false };
   private holding: Guard | null = null;
@@ -107,6 +113,9 @@ export class Chase {
   start({ to, heat, radius }: { to: THREE.Vector3; heat: 0 | 1; radius: number }): void {
     this.stop();
     this.clear();
+    this.still.reset();
+    this.gain = { best: Infinity, t: 0, most: 60 };
+    this.dip = -1;
     const { life, state, post } = this.deps;
     this.to.copy(to);
     this.radius = radius;
@@ -203,7 +212,9 @@ export class Chase {
   again(): void {
     const { hunt } = this;
     if (this.state !== 'caught' || !hunt) return;
-    const s = Math.max(0, hunt.along - 32);
+    // Whoever is caught over and over gets a bit further on each time, so that it ends for everybody.
+    const past = this.caught - 2;
+    const s = past > 0 ? Math.min(hunt.length - 24, hunt.along + 0.12 * past * hunt.length) : Math.max(0, hunt.along - 32);
     const at = hunt.at(s);
     const on = hunt.at(s + 5);
     v.set(at.x, this.ground.heightAt(at.x, at.z), at.z);
@@ -223,6 +234,11 @@ export class Chase {
     if (this.state === 'caught') this.deps.enable(true);
     const there = this.state === 'there';
     this.state = 'idle';
+    if (this.dip >= 0) {
+      this.dip = -1;
+      this.deps.post.fade = 0;
+      this.deps.enable(true);
+    }
     this.hud?.dispose();
     this.hud = null;
     delete this.deps.state.player.crouch;
@@ -286,7 +302,10 @@ export class Chase {
       riding: p.riding,
     });
 
-    if (live) {
+    if (live && this.dip >= 0) this.carry(dt);
+    else if (live) {
+      this.still.update(dt, deps.input);
+      this.dawdle(dt);
       this.since += dt;
       if (deps.input.take('whistle')) this.whistle();
       hunt.update(dt, her, (e) => {
@@ -315,6 +334,39 @@ export class Chase {
       this.ctx.events.emit('chase:alert', { level: this.state === 'running' ? hunt.alert : this.state === 'caught' ? 0.5 : 0 });
     }
     this.reeds!.update(dt, this.time, her.x, her.z, Math.hypot(her.vx, her.vz), this.knows.hide < 3 ? 1 : 0);
+  }
+
+  /** Lost, or stood there too long: after a while the night moves on by itself, so that it ends for everybody. */
+  private dawdle(dt: number): void {
+    const { gain } = this;
+    if (this.left < gain.best - 12) [gain.best, gain.t] = [this.left, 0];
+    else if (!this.hunt!.chased) gain.t += dt;
+    if (gain.t < gain.most) return;
+    this.dip = 0;
+    this.deps.enable(false);
+    this.deps.state.player.velocity.set(0, 0, 0);
+  }
+  /** A dip to dark, and she is further along the way. */
+  private carry(dt: number): void {
+    const { hunt, gain, deps } = this;
+    const was = this.dip;
+    this.dip += dt;
+    if (was < 0.8 && this.dip >= 0.8) {
+      // As far as the last of it, and from there to the door itself.
+      const last = hunt!.length - 24;
+      const at = hunt!.at(hunt!.along > last - 12 ? hunt!.length - 2 : Math.min(last, hunt!.along + Math.max(70, 0.2 * hunt!.length)));
+      const { x, z } = at;
+      const on = hunt!.at(hunt!.along + 5);
+      v.set(x, this.ground.heightAt(x, z), z);
+      deps.place(v, Math.atan2(on.x - x, on.z - z));
+      hunt!.scatter({ x, z });
+      Object.assign(gain, { best: Infinity, t: 0, most: Math.max(18, gain.most * 0.5) });
+    }
+    if (this.dip >= 1.7) {
+      this.dip = -1;
+      deps.post.fade = 0;
+      deps.enable(true);
+    } else deps.post.fade = clamp(this.dip < 0.8 ? this.dip / 0.6 : (1.7 - this.dip) / 0.7);
   }
 
   /** After the core and its camera have moved: bodies, light and signs. */
@@ -511,13 +563,15 @@ export class Chase {
                   ? 'They are going to see what he is barking at. Go now.'
                   : 'Nobody was near enough to hear him.'
                 : 'Bosun is off to make a noise.'
-              : hunt.hidden && near < 16
-                ? `Stay down till he goes by. Then ${k.hide} to get up.`
-                : ready && ahead && (!this.knows.whistle || (this.look === 'looking' && dog.used < 3))
-                  ? `${k.whistle} Whistle, and Bosun will draw them off.`
-                  : this.knows.hide === 0 && grass && least < 18
-                    ? `Press ${k.hide} in the long grass to hide.`
-                    : '',
+              : this.still.wondering && !(hunt.hidden && near < 20)
+                ? 'Go the way the arrow points. Stay out of the lights.'
+                : hunt.hidden && near < 16
+                  ? `Stay down till he goes by. Then ${k.hide} to get up.`
+                  : ready && ahead && (!this.knows.whistle || (this.look === 'looking' && dog.used < 3))
+                    ? `${k.whistle} Whistle, and Bosun will draw them off.`
+                    : this.knows.hide === 0 && grass && least < 18
+                      ? `Press ${k.hide} in the long grass to hide.`
+                      : '',
     );
   }
 }

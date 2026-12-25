@@ -358,14 +358,15 @@ function growBeard(locks: Locks, long: number, low: boolean, skull?: Skull) {
       low ? 5 : 9,
       (s, t, out) => {
         const x = lerp(0.0015 - 0.0035 * alone, 0.041 - 0.005 * alone, t);
-        const tall = (0.0088 + 0.0042 * alone) * (1 - 0.55 * t * t);
+        const tall = (0.0088 + 0.0058 * alone) * (1 - 0.55 * t * t);
         const y = face.nose - 0.006 * t - 0.017 * t * t * t - tall * (s - 0.35);
         const z = face.at(x, y) + face.off + (0.0062 + 0.003 * alone) * Math.sin(Math.PI * clamp(0.12 + s * 0.8)) * Math.sqrt(1 - 0.85 * t);
         return out.set(x * e, y + Y, z + Z);
       },
       1.3,
       2.6 + e * 0.1,
-      0.66,
+      // Alone against the lip it is the shade under it that gives it its body.
+      alone ? 0.42 : 0.66,
     );
 }
 
@@ -520,11 +521,14 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
 
   // Everything else is drawn back from the hairline to where it is tied.
   const knot = style === 'tail' ? dir(PI, 0.5) : style === 'bun' ? dir(PI, 0.2) : dir(PI, -0.42);
+  /** A young woman ties hers loosely, parted to one side. */
+  const parted = !back && !look.capped && (style === 'tail' || style === 'bun');
   for (let layer = 0; layer < 2; layer++) {
     const N = Math.round((layer ? 175 : 80) * many);
     for (let i = 0; i < N; i++) {
       const lon = ((i + 0.8 * r(1)) / N) * 2 * PI - PI;
-      if (style === 'swept' && Math.abs(lon) > 1.35) {
+      // What is parted lies over the front ones, so they would never be seen.
+      if ((style === 'swept' && Math.abs(lon) > 1.35) || (parted && layer && Math.abs(lon) < 1.2)) {
         id++;
         continue;
       }
@@ -549,10 +553,26 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
       });
     }
   }
+  // Down over the temples and back over the tops of the ears.
+  for (let i = 0; i < (parted ? 220 * many : 0); i++) {
+    const side = i % 2 ? 1 : -1;
+    const q = r(1) ** 1.3;
+    const from = dir(0.2 + side * 0.03, lerp(line(0.2) + 0.015, 1.9, q * 0.62));
+    const to = dir(side * lerp(1.62, 2.35, clamp(q + 0.25 * (r(2) - 0.5))), lerp(0.02, 0.3, clamp(q + 0.3 * (r(4) - 0.5))));
+    put(from, to, {
+      width: lerp(0.005, 0.017, r(3) ** 1.3) * wide,
+      lift: 0.0016,
+      full: 0.007 + 0.008 * r(5) + 0.004 * q,
+      // Its ends go in with the rest, or the light would come through under them.
+      close: 0.6,
+      shade: 0.34 + 0.3 * r(9),
+      pale: 0.14,
+    });
+  }
   // Fine hair from the very line, thick enough that no skin shows behind it.
   for (let i = 0; i < (low ? 40 : 170 * many); i++) {
     const lon = lerp(-1.25, 1.25, (i + r(1)) / (low ? 40 : 170 * many));
-    const from = dir(lon, line(lon) + 0.012 + 0.035 * r(2));
+    const from = dir(lon, line(lon) + 0.004 + 0.05 * r(2) + 0.012 * Math.sin(lon * 9 + 2) + 0.008 * Math.sin(lon * 23));
     const to = knot.clone().addScaledVector(dir(lon, 0), 0.05).normalize();
     to.lerp(from, 0.65 - 0.2 * r(4)).normalize();
     if (style === 'swept') tucked(from, to);
@@ -566,26 +586,26 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
     });
   }
   // Short hair at the edges, too short for the pins: it lies back with the rest and only softens the line.
-  for (let i = 0; i < (low ? 0 : 130 * many); i++) {
+  for (let i = 0; i < (low ? 0 : 260 * many); i++) {
     const lon = (i % 2 ? 1 : -1) * lerp(0.02, 1.2, r(1));
-    const from = dir(lon, line(lon) - 0.035 * r(4));
+    const from = dir(lon, line(lon) - 0.075 * r(4) ** 1.8);
     const to = from
       .clone()
       .lerp(knot, 0.12 + 0.12 * r(2))
       .normalize();
     if (style === 'swept') tucked(from, to);
-    put(from, to, { close: 1, width: lerp(0.0011, 0.0024, r(3)) * wide, lift: 0.0002, full: 0.0022, shade: 0.4 + 0.3 * r(9), pale: 0.1 });
+    put(from, to, { close: 1, width: lerp(0.0007, 0.0019, r(3)) * wide, lift: 0.0002, full: 0.0022, shade: 0.4 + 0.3 * r(9), pale: 0.1 });
   }
   // And a few wisps that have come down before the ears.
-  for (let i = 0; i < (low || style === 'swept' ? 0 : 14); i++) {
+  for (let i = 0; i < (low || style === 'swept' ? 0 : parted ? 26 : 14); i++) {
     const side = i % 2 ? 1 : -1;
-    const lon = side * lerp(1.08, 1.3, r(1));
+    const lon = side * lerp(parted ? 0.98 : 1.08, 1.3, r(1));
     put(dir(lon, line(lon) + 0.06), dir(lon + side * 0.04, line(lon) - 0.12 - 0.1 * r(4)), {
       drape: 1,
-      tail: 0.03 + 0.04 * r(6),
-      width: 0.002 * wide,
+      tail: parted ? 0.015 + 0.085 * r(6) ** 2 : 0.03 + 0.04 * r(6),
+      width: (parted ? lerp(0.0007, 0.0016, r(3)) : 0.002) * wide,
       full: 0.003,
-      flick: 0.3,
+      flick: parted ? lerp(-0.2, 0.7, r(7)) : 0.3,
       wave: 0.005,
       pale: 0.25,
     });
@@ -599,8 +619,9 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
     const [e1, e2] = [new V(1, 0, 0), new V(0, 1, 0).addScaledVector(away, -away.y).normalize()];
     const N = Math.round(64 * many) + 8;
     for (let i = 0; i < N; i++) {
-      const start = r(1) * 2 * PI;
-      const ring = 0.012 + 0.027 * Math.sqrt((i + 0.5) / N);
+      const start = i * 2.39996;
+      // From the outside in, evenly, so that nobody sees daylight through it.
+      const ring = 0.005 + 0.034 * Math.sqrt((i + 0.5) / N);
       const pts: THREE.Vector3[] = [];
       const out: THREE.Vector3[] = [];
       for (let k = 0; k <= rows; k++) {
@@ -983,6 +1004,16 @@ const SHEEN = /* glsl */ `
 // The sky slides off a sheet of cloth; between hairs most of it is lost.
 reflectedLight.indirectSpecular *= 0.3;
 reflectedLight.directSpecular *= 0.35;
+#endif
+#if NUM_DIR_LIGHTS > 0
+{
+  // Grey hair stays grey under a red sky, as skin stays skin: see FLESH in fabric.ts.
+  vec3 own = max(material.diffuseColor, vec3(1e-3)), lit = directionalLights[0].color;
+  float hue = 0.6 * smoothstep(0.35, 0.85, 1.0 - min(lit.b, lit.g) / max(max(lit.r, lit.g), 1e-4));
+  vec3 e = reflectedLight.directDiffuse / own, i = reflectedLight.indirectDiffuse / own;
+  reflectedLight.directDiffuse = own * mix(e, 1.2 * vec3(dot(e, vec3(0.3, 0.6, 0.1))), hue);
+  reflectedLight.indirectDiffuse = own * mix(i, 1.2 * vec3(dot(i, vec3(0.3, 0.6, 0.1))), hue);
+}
 #endif
 #if defined( PLAIN ) && NUM_DIR_LIGHTS > 0
 reflectedLight.indirectDiffuse += directionalLights[0].color * material.diffuseColor * RECIPROCAL_PI * 0.12;

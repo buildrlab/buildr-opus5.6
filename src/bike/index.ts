@@ -1,4 +1,5 @@
 /** Down Glengesh Pass on the postman's bicycle, with the letters in the bag on the front. The core hands over the player and the camera while `active`. */
+import { Kind, Still } from '../pastime/kind';
 import * as THREE from 'three';
 import type { Input } from '../core/input';
 import { clamp, damp, dampAngle, lerp, smooth } from '../core/math';
@@ -79,6 +80,8 @@ class BikeRide implements Sport {
   private things: Things | null = null;
   private ride: Ride | null = null;
   private form = new Form(`${KEY}:form`);
+  private still = new Still();
+  private owed = new Kind(KEY);
   private phase: Phase = 'ready';
   private t = 0;
   private counted = 9;
@@ -170,7 +173,7 @@ class BikeRide implements Sport {
   private line(): void {
     const { road, form, hud, bicycle, deps } = this;
     // The same road for everybody on Pattern Day, and a new one each time otherwise.
-    const ride = (this.ride = new Ride(road, form.level, even.on ? this.ctx.rng('bike-pattern') : this.random));
+    const ride = (this.ride = new Ride(road, form.level, even.on ? this.ctx.rng('bike-pattern') : this.random, this.owed.help));
     this.par = par(road.length - HOME, form.level);
     this.things!.lay(ride);
     deps.life.flock?.clear();
@@ -202,6 +205,7 @@ class BikeRide implements Sport {
     if (asked === 'leave') return this.stop();
     if (asked === 'again') return this.line();
 
+    this.still.update(dt, input);
     const steer = clamp(input.move.x, -1, 1);
     const wish = {
       steer: Math.sign(steer) * Math.abs(steer) ** 1.3,
@@ -298,23 +302,29 @@ class BikeRide implements Sport {
                   ? 'Too fast for this bend'
                   : r.grass
                     ? 'Back on to the road'
-                    : r.time < 7 && used.steer < 0.4
+                    : this.still.wondering
                       ? touch
-                        ? 'Left thumb steers'
+                        ? 'Slide your left thumb to steer, and hold the big button to brake'
                         : device === 'gamepad'
-                          ? 'Left stick steers'
-                          : `${key('A', '')} ${key('D', '')} to steer`
-                      : r.time < 16 && !used.brake
+                          ? 'Left stick to steer, and hold <kbd>X</kbd> to brake'
+                          : 'Steer with <kbd>A</kbd> <kbd>D</kbd> or the arrows, and hold <kbd>E</kbd> to brake'
+                      : r.time < 7 && used.steer < 0.4
                         ? touch
-                          ? 'Brake with the big button, before each bend'
-                          : `Hold ${key('E', 'X')} to brake, before each bend`
-                        : r.wet
-                          ? 'Wet. Go easy on it'
-                          : r.time > 24 && r.time < 30 && r.time / this.par > r.s / this.road.length
-                            ? touch
-                              ? 'Push the stick up to pedal'
-                              : `${key('W', 'Up')} to pedal, and catch Colm`
-                            : '',
+                          ? 'Left thumb steers'
+                          : device === 'gamepad'
+                            ? 'Left stick steers'
+                            : `${key('A', '')} ${key('D', '')} to steer`
+                        : r.time < 16 && !used.brake
+                          ? touch
+                            ? 'Brake with the big button, before each bend'
+                            : `Hold ${key('E', 'X')} to brake, before each bend`
+                          : r.wet
+                            ? 'Wet. Go easy on it'
+                            : r.time > 24 && r.time < 30 && r.time / this.par > r.s / this.road.length
+                              ? touch
+                                ? 'Push the stick up to pedal'
+                                : `${key('W', 'Up')} to pedal, and catch Colm`
+                              : '',
     );
     if (this.shoutTo && this.t > this.shoutTo) {
       this.shoutTo = 0;
@@ -367,6 +377,7 @@ class BikeRide implements Sport {
     this.t = 0;
     const points = score(letters, time, this.par);
     ctx.events.emit('sport:result', { id: 'bike', score: points, note: `${letters} of ${LETTERS} letters, in ${clock(time)}` });
+    this.owed.went(points >= 65 ? 'well' : points < 45 ? 'badly' : 'so-so');
     const harder = form.raced(points >= 86 ? 1 : points >= 45 ? 2 : 3, 3);
     let best = 0;
     try {

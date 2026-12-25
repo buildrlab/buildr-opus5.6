@@ -64,6 +64,10 @@ const FISTED = 17;
 const LONGEST = 40;
 /** The throw-in: where it leaves the referee's hands, how fast it goes up, and how high she can reach. */
 const TOSS = { y: 1.9, up: 8.6, reach: 2.75 };
+/** Before it: seconds of the two threes lined out, of the wall, and of the walk back to the goal. Then low down for the throw-in. */
+const PARADE = [3.3, 3, 3] as const;
+/** After it: seconds of those who won, and of those who did not. */
+const AFTER = [3, 2.9] as const;
 const PLACES: [Role, number][] = [
   ['mid', 0],
   ['back', 0],
@@ -123,7 +127,16 @@ export class FullMatch {
   readonly shots: [number, number] = [0, 0];
   half: 1 | 2 = 1;
   clock = HALF;
-  state: 'toss' | 'play' | 'dead' | 'half' | 'over' = 'toss';
+  state: 'parade' | 'toss' | 'play' | 'dead' | 'half' | 'over' = 'toss';
+  /** Which picture it is, of those before the throw-in or after the last whistle, and seconds into it. */
+  private frame = { n: 0, t: 0 };
+  /** The throw-in that follows the parade, seen from the grass. */
+  private low = false;
+  /** Where the winners and the losers have gathered. */
+  private camps = [
+    { x: 0, z: 0 },
+    { x: 0, z: 0 },
+  ];
   /** For the wall: what just happened as they see it, and how long ago. */
   mood: Result | null = null;
   since = 0;
@@ -168,7 +181,11 @@ export class FullMatch {
   private sight = { x: 0, z: 0, gap: 0 };
   private rings: THREE.InstancedMesh;
 
-  constructor(private host: Ground) {
+  /** `parade`: with everybody lined out first, and not straight to the throw-in. */
+  constructor(
+    private host: Ground,
+    parade: boolean,
+  ) {
     const g = new THREE.RingGeometry(0.42, 0.56, 28).rotateX(-Math.PI / 2);
     this.rings = new THREE.InstancedMesh(
       g,
@@ -186,7 +203,8 @@ export class FullMatch {
     this.rings.frustumCulled = false;
     this.rings.renderOrder = 3;
     this.object.add(this.rings);
-    this.throwIn();
+    if (parade) this.parade(0);
+    else this.throwIn();
   }
 
   get her(): Player {
@@ -250,6 +268,71 @@ export class FullMatch {
     this.mood = null;
     this.star = null;
     this.cut = true;
+  }
+
+  /** The pictures before the throw-in: `n` counts them. */
+  private parade(n: number): void {
+    const { host, bodies, referee } = this;
+    if (n >= PARADE.length) {
+      this.low = true;
+      this.throwIn();
+      // A moment for everybody to settle, and the referee to look at both of them.
+      this.toss.t = -1;
+      return;
+    }
+    if (!n) this.lineUp(0, null);
+    this.state = 'parade';
+    this.frame = { n, t: 0 };
+    this.cut = true;
+    if (n === 0) {
+      // Face to face across the halfway line, with the goalkeepers at the end of the row.
+      bodies.forEach((b, i) => {
+        const k = i % 4;
+        b.x = [0.1, 1.45, -1.3, -2.7][k];
+        b.z = b.team ? 1.15 : -1.15;
+        b.yaw = b.team ? Math.PI : 0;
+      });
+      Object.assign(referee, { x: -4.4, z: 0, yaw: Math.PI / 2, move: 'run', vx: 0, vz: 0, speed: 0 });
+    } else if (n === 1) {
+      this.mood = 'goal';
+      this.since = 0;
+      host.emit('gaa:score', { position: v.set(0, 1.5, host.line + 5), kind: 'point' });
+      host.shout('Everybody is here', 'note', 2.4);
+    } else {
+      this.mood = null;
+      const dad = this.keeper(1);
+      Object.assign(dad, { x: 0.9, z: host.line - 9.2, yaw: 0 });
+      // The rest are out where they belong by now.
+      for (const b of bodies)
+        if (b !== dad) {
+          this.home(b, 0, 0);
+          b.x = b.tx;
+          b.z = b.tz;
+        }
+      host.shout("Gráinne's father\nis in the other goal", 'note', 2.7);
+    }
+  }
+  private march(dt: number, on: boolean): void {
+    const { frame, bodies, host } = this;
+    frame.t += dt;
+    for (const b of this.runners) b.t += dt;
+    if (frame.n === 2) {
+      const dad = this.keeper(1);
+      dad.vz = 1.35;
+      dad.z = Math.min(host.line - 1, dad.z + dad.vz * dt);
+      dad.speed = 1.35;
+    }
+    for (const b of bodies) if (frame.n !== 2 || b !== this.keeper(1)) b.vx = b.vz = b.speed = 0;
+    if (on && (frame.n || frame.t > 0.4)) this.parade(PARADE.length);
+    else if (frame.t > PARADE[frame.n]) this.parade(frame.n + 1);
+  }
+  /** The pictures at the end are done, and the card may come. */
+  get told(): boolean {
+    return this.state === 'over' && this.frame.n > 1;
+  }
+  /** Something a tap would hurry along. */
+  get idle(): boolean {
+    return this.state === 'parade' || (this.state === 'over' && !this.told);
   }
 
   /** The start of a half: the referee throws it up between two from each side. */
@@ -416,6 +499,7 @@ export class FullMatch {
       return;
     }
     this.state = 'over';
+    this.frame = { n: 0, t: 0 };
     this.mood = d >= 0 ? 'goal' : 'wide';
     host.shout(d > 0 ? 'Full time\nYou win' : d < 0 ? 'Full time\nThey win' : 'Full time\nA draw', 'note', 2.6);
     this.picture(d);
@@ -434,32 +518,42 @@ export class FullMatch {
     return `${lead}You have had ${share}% of the ball`;
   }
 
-  /** Her own side round her, for half time and for the end. `d` is what they won by. */
+  /** Each side gathered, for half time and for the end. `d` is what hers won by. */
   private picture(d: number): void {
-    const { her, bodies, state } = this;
+    const { her, bodies, state, camps } = this;
+    const over = state === 'over';
     her.x = clamp(her.x, -9, 9);
     her.z = clamp(her.z, -8, 14);
+    camps[0] = { x: her.x, z: her.z };
+    camps[1] = over ? { x: her.x + (her.x > 0 ? -13 : 13), z: her.z - 4 } : { x: her.x + 5.4, z: her.z - 10 };
     const spots = [
       [0, 0],
-      [1.35, -0.35],
-      [-1.3, -0.3],
-      [2.5, -1],
-      [5.5, -9],
-      [4.2, -10],
-      [6.4, -10.6],
-      [5.2, -11.4],
+      [1.0, -0.45],
+      [-0.95, -0.25],
+      [1.75, -1.0],
     ];
     bodies.forEach((b, i) => {
-      b.x = her.x + spots[i][0];
-      b.z = her.z + spots[i][1];
-      b.yaw = b === her ? 0 : b.team ? 2.6 : -Math.sign(b.x - her.x) * 0.3;
-      b.vx = b.vz = b.speed = b.t = b.lean = 0;
+      const { x, z } = camps[b.team];
+      b.x = x + spots[i % 4][0];
+      b.z = z + spots[i % 4][1];
+      b.yaw = b === her ? 0 : -Math.sign(b.x - x) * (over ? 0.5 : 0.3);
+      if (b.team && !over) b.yaw = 2.6;
+      b.vx = b.vz = b.speed = b.lean = 0;
+      // Not all up in the air together.
+      b.t = over ? -0.17 * (i % 4) : 0;
       b.solo = -1;
-      b.move = state === 'half' ? 'run' : (b.team ? -d : d) >= 0 ? 'cheer' : 'rue';
+      const by = b.team ? -d : d;
+      // Not everybody takes losing with their head in their hands.
+      b.move = !over || !by || (by < 0 && i % 2 === 0) ? 'run' : by > 0 ? 'cheer' : 'rue';
     });
     this.referee.x = her.x - 6;
     this.referee.z = her.z - 7;
     this.cut = true;
+  }
+  /** Whose picture it is after the last whistle. */
+  private get shown(): 0 | 1 {
+    const won = this.total(0) >= this.total(1) ? 0 : 1;
+    return this.frame.n === 1 ? (won ? 0 : 1) : won;
   }
 
   /** On with the game after a stoppage. */
@@ -490,7 +584,8 @@ export class FullMatch {
     this.tip = '';
     const ball = host.ball();
 
-    if (this.state === 'toss') this.throwUp(dt, press || tapped);
+    if (this.state === 'parade') this.march(dt, press || tapped);
+    else if (this.state === 'toss') this.throwUp(dt, press || tapped);
     else if (this.state === 'play') {
       this.clock = Math.max(0, this.clock - dt);
       if (this.holder) this.had[this.holder.team] += dt;
@@ -504,6 +599,16 @@ export class FullMatch {
         this.whistle();
     } else {
       for (const b of bodies) this.drift(b, dt);
+      const { frame } = this;
+      if (this.state === 'over' && frame.n < 2) {
+        frame.t += dt;
+        if (frame.t > AFTER[frame.n] || (frame.t > 0.9 && (press || tapped))) {
+          // Back to those who won for the card, whoever they are.
+          frame.n++;
+          frame.t = 0;
+          this.cut = true;
+        }
+      }
       if (this.state === 'dead' && this.since > this.deadFor) this.resume();
       else if (this.state === 'half' && (this.since > 5.5 || (this.since > 1.2 && (press || tapped)))) this.resume();
     }
@@ -511,12 +616,30 @@ export class FullMatch {
     const h = this.holder;
     for (const b of this.runners) {
       b.eyes.copy(ball.live ? ball.position : v.set(her.x, 1.5, her.z));
+      if (this.state === 'parade') this.face(b);
+      else if (this.state === 'over') {
+        const lost = this.total(b.team) < this.total(b.team ? 0 : 1);
+        // Down at the grass, or up at the wall.
+        const far = lost ? 1.6 : 3;
+        b.eyes.set(b.x + Math.sin(b.yaw) * far, lost ? 0.5 : 1.7, b.z + Math.cos(b.yaw) * far);
+      }
       if (h === b) b.eyes.set(b.x + Math.sin(b.yaw) * 9, 1.4, b.z + Math.cos(b.yaw) * 9);
     }
     if (h) this.carry(h, ball);
     this.follow(dt);
     this.show();
     this.dress();
+  }
+
+  /** Where they look while they wait: at whoever is opposite. */
+  private face(b: Player): void {
+    const { frame, bodies, host } = this;
+    if (frame.n === 2 && b === this.keeper(1)) b.eyes.set(b.x + 1.5, 1.7, host.line + 5);
+    else if (b === this.referee) b.eyes.set(0, 1.6, 0);
+    else {
+      const o = bodies[(bodies.indexOf(b) + 4) % 8];
+      b.eyes.set(o.x, 1.62, o.z);
+    }
   }
 
   /** The ball goes up, and whoever times it best comes down with it. */
@@ -573,6 +696,7 @@ export class FullMatch {
     }
   }
   private begin(b: Player | null): void {
+    this.low = false;
     this.state = 'play';
     this.since = 0;
     if (b) this.give(b);
@@ -1425,7 +1549,7 @@ export class FullMatch {
     playing.power = her.power;
     host.put(her.x, her.z, her.yaw, her.vx, her.vz);
 
-    const live = this.state === 'play' || this.state === 'toss';
+    const live = this.state === 'play' || (this.state === 'toss' && !(this.low && this.toss.t < 0.75));
     const target = this.mine && !this.charge ? this.choose(this.push.x, this.push.y) : null;
     this.bodies.forEach((b, i) => {
       const pulse = !live ? 0 : b === target ? 1.45 + 0.14 * Math.sin(this.time * 9) : b === this.holder ? 1.25 : b === her ? 1.15 : 1;
@@ -1457,7 +1581,35 @@ export class FullMatch {
   camera(tall: boolean, eye: THREE.Vector3, target: THREE.Vector3, dt: number): number {
     const { her, host, state } = this;
     const b = host.ball().position;
-    if (state === 'half' || state === 'over') {
+    if (state === 'parade') {
+      const { n, t } = this.frame;
+      if (n === 0) {
+        // Down the gap between them.
+        const x = (tall ? 6.4 : 5.2) - t * 0.35;
+        eye.set(x, 1.5, 0.25);
+        // Room above their heads for the words, when there is not much height.
+        target.set(-3, tall ? 1.3 : 2.1, 0);
+        return tall ? 62 : 46;
+      }
+      if (n === 1) {
+        // Along the wall, from this side of it.
+        eye.set(-8.6 + t * 0.9, 1.75, host.line + 1.9);
+        target.set((tall ? -5.4 : -2.6) + t * 1.1, tall ? 1.35 : 1.75, host.line + 5.5);
+        return tall ? 60 : 46;
+      }
+      const dad = this.keeper(1);
+      eye.set(dad.x - 1.7, 1.45, host.line - 1.6);
+      // Off to one side when the screen is wide, so that the words are not across his face.
+      target.set(dad.x + (tall ? -0.1 : 1.25), 1.3, dad.z);
+      return tall ? 56 : 42;
+    }
+    if (state === 'over') {
+      const c = this.camps[this.shown];
+      eye.set(c.x + 1.1, 1.5, c.z + (tall ? 8.2 : 5) - this.frame.t * 0.18);
+      target.set(c.x + 0.45, tall ? 1.3 : 1.75, c.z - 0.4);
+      return tall ? 54 : 44;
+    }
+    if (state === 'half') {
       eye.set(her.x + 1.4, 1.75, her.z + (tall ? 8.5 : 7));
       target.set(her.x, 1.2, her.z);
       return tall ? 58 : 42;
@@ -1475,6 +1627,11 @@ export class FullMatch {
       eye.set(her.x - Math.sin(a) * back - Math.cos(a) * 1.1, 3.5, her.z - Math.cos(a) * back + Math.sin(a) * 1.1);
       target.set(her.x + Math.sin(a) * 12, 2.2, her.z + Math.cos(a) * 12);
       return tall ? 58 : 48;
+    }
+    if (state === 'toss' && this.low && this.toss.t < 0.75) {
+      eye.set(tall ? -2.5 : -1.9, 0.38, tall ? -2.9 : -2.1);
+      target.set(tall ? 0.45 : 0.5, tall ? 1.35 : 1.3, 0);
+      return tall ? 66 : 58;
     }
     if (state === 'toss') {
       eye.set(her.x - 1.6, 2.7, her.z - (tall ? 7.5 : 6));

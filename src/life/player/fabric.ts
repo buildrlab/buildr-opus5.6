@@ -78,7 +78,7 @@ float bodyFolds(vec3 p) {
     // From under the arm towards the breastbone, in rays.
     vec2 from = vec2(ax - 0.178, p.y - 1.268);
     float far = length(from), round = atan(from.y, -from.x);
-    float pull = 0.0040 * smoothstep(0.015, 0.05, far) * smoothstep(0.155, 0.06, far) * cFold(cNoise(vec3(round * 3.4, far * 5.0, way + front)));
+    float pull = 0.0024 * smoothstep(0.015, 0.05, far) * smoothstep(0.155, 0.06, far) * cFold(cNoise(vec3(round * 3.4, far * 5.0, way + front)));
     // Slack settles above the waist, across and a little downhill to the middle.
     float slack = 0.0034 * cBell(p.y - 1.055, 0.055) * cFold(cNoise(vec3(p.x * 6.0, (p.y + 0.22 * ax + 0.008 * sin(p.x * 30.0)) * 34.0, 31.0 + front)));
     float hang = 0.0014 * smoothstep(1.26, 1.14, p.y) * smoothstep(1.02, 1.1, p.y) * cFold(cNoise(vec3(p.x * 19.0 + p.y * 3.0, p.y * 2.4, 47.0 + front)));
@@ -249,7 +249,18 @@ export const FLESH = /* glsl */ `
   float ndl = dot(geometryNormal, directionalLights[0].direction);
   float reach = clamp(dot(reflectedLight.directDiffuse, vec3(1.0)) / (dot(lit * material.diffuseColor, vec3(0.32)) * max(ndl, 0.12) + 1e-4), 0.0, 1.0);
   vec3 wrap = clamp((vec3(ndl) + vec3(0.26, 0.19, 0.16)) / vec3(1.26, 1.19, 1.16), 0.0, 1.0) - clamp(ndl, 0.0, 1.0);
-  reflectedLight.directDiffuse += lit * material.diffuseColor * RECIPROCAL_PI * max(wrap, 0.0) * mix(0.35, 1.0, reach);
+  // A low sun is so red that red skin would show nothing else. Eyes and film allow for that, and so does this; and less of it creeps round into the shade.
+  float hue = smoothstep(0.35, 0.85, 1.0 - min(lit.b, lit.g) / max(max(lit.r, lit.g), 1e-4));
+  reflectedLight.directDiffuse += lit * material.diffuseColor * RECIPROCAL_PI * max(wrap, 0.0) * mix(mix(0.35, 0.12, hue), 1.0, reach);
+  vec3 skin = max(material.diffuseColor, vec3(1e-3));
+  vec3 e = reflectedLight.directDiffuse / skin;
+  reflectedLight.directDiffuse = skin * mix(e, vec3(dot(e, vec3(0.3, 0.6, 0.1))) * vec3(1.36, 1.2, 1.08), 0.5 * hue);
+  // In strong light skin goes paler no further than it does to the eye.
+  float strong = dot(reflectedLight.directDiffuse / skin, vec3(0.3, 0.6, 0.1));
+  reflectedLight.directDiffuse /= 1.0 + 0.45 * max(0.0, strong - 0.55);
+  vec3 i = reflectedLight.indirectDiffuse / skin;
+  float sky = 1.0 - min(min(i.r, i.g), i.b) / max(max(max(i.r, i.g), i.b), 1e-4);
+  reflectedLight.indirectDiffuse = skin * mix(i, vec3(1.2 * dot(i, vec3(0.3, 0.6, 0.1))), 0.5 * smoothstep(0.2, 0.6, sky));
 }
 #endif`;
 

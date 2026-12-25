@@ -23,6 +23,8 @@ interface Kept {
   struck: number;
   shells: Record<string, number>;
   level: Record<string, number>;
+  /** Times running that it has gone badly, up to three. */
+  poor?: Record<string, number>;
 }
 
 export class Way {
@@ -71,8 +73,13 @@ export class Way {
   level(id: string): number {
     return this.kept.level[id] ?? Math.min(2, this.shells(id));
   }
+  /** How much help is owed at this one. */
+  help(id: string): number {
+    return this.kept.poor?.[id] ?? 0;
+  }
   done(id: string, shells: number): void {
     const level = this.level(id);
+    this.kept.poor = { ...this.kept.poor, [id]: shells > 1 ? 0 : Math.min(3, this.help(id) + (shells ? 0 : 1)) };
     this.kept.shells[id] = Math.max(this.shells(id), shells);
     this.kept.level[id] = Math.max(0, Math.min(3, level + (shells > 1 || (shells && !level) ? 1 : shells ? 0 : -1)));
     this.save();

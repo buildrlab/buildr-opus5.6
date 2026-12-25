@@ -93,3 +93,33 @@ export function tarred(): THREE.MeshStandardMaterial {
   'roughnessFactor = clamp(0.38 + 0.4 * pool - 0.1 * brush + 0.3 * line - 0.24 * below, 0.12, 1.0);');
   return m;
 }
+
+/** A currach keel up on her trestles, being tarred: black and wet as far as the brush has got, and past that the bare canvas with her laths and ribs showing through. Runs along X. */
+export function upturned(): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+  patch(m, 'upturned', 'float gloss = 0.85;', /* glsl */ `
+    if (vColor.r > 1.5) {
+      float round = atan(vAt.z, vAt.y - 0.42);
+      float near = holds((fwidth(vAt.x) + fwidth(vAt.z)) * 420.0);
+      // Each stroke stops where it stops, and drags out dry before it does.
+      float reach = 0.55 + 0.55 * (veil(vec2(round * 5.0, 3.0)) - 0.5) + 0.42 * (veil(vec2(round * 17.0, 8.0)) - 0.5);
+      float hairs = veil(vec2(vAt.x * 5.0, round * 120.0)) * 0.6 + veil(vec2(vAt.x * 2.0 + 4.0, round * 46.0)) * 0.4;
+      float wet = smoothstep(-0.06, 0.06, (reach - vAt.x) / 0.34 + (hairs - 0.72));
+      float brush = veil(vec2(vAt.x * 1.6, round * 30.0));
+      float pool = veil(vec2(vAt.x * 4.0, round * 6.0));
+      float rib = pow(0.5 + 0.5 * cos(vAt.x * 6.2832 / 0.42), 10.0);
+      float lath = pow(0.5 + 0.5 * cos(round * 6.2832 / 0.33), 6.0);
+      float weave = sin(vAt.x * 900.0) * sin(round * 520.0) * near;
+      float seam = smoothstep(0.012, 0.0, abs(vAt.x - 0.98)) + smoothstep(0.012, 0.0, abs(vAt.x + 0.6));
+      float stain = veil(vec2(vAt.x * 1.3 + 7.0, round * 2.4));
+      vec3 canvas = vec3(0.37, 0.325, 0.245) * (0.82 + 0.3 * stain + 0.05 * weave) * (1.0 - 0.16 * max(rib, lath)) * (1.0 - 0.4 * seam);
+      vec3 black = vec3(0.012, 0.011, 0.0105) * (0.75 + 0.8 * brush);
+      diffuseColor.rgb = mix(canvas, black, wet);
+      // What was put on first has begun to dull.
+      float fresh = smoothstep(-2.4, 0.9, vAt.x);
+      gloss = mix(0.92, clamp(0.5 - 0.26 * fresh + 0.3 * (pool - 0.4) - 0.12 * brush, 0.16, 0.8), wet);
+      rise = 0.0045 * rib + 0.004 * lath + 0.0014 * seam + mix(0.00012 * weave, 0.0012 * brush + 0.0016 * pool, wet) + 0.0009 * wet;
+    }`,
+  'if (vColor.r > 1.5) roughnessFactor = gloss;');
+  return m;
+}

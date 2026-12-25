@@ -1,4 +1,5 @@
 /** The sheepdog trial: Bosun, five sheep, two gates and a pen. The core hands over the player and the camera while `active`. */
+import { Kind, Still } from '../pastime/kind';
 import * as THREE from 'three';
 import type { Input } from '../core/input';
 import { clamp, damp, lerp } from '../core/math';
@@ -88,6 +89,9 @@ class Trials implements Sport {
   private near = false;
   /** Seconds since the last order. */
   private idle = 0;
+  private still = new Still();
+  private owed = new Kind('skerrylight:trial');
+  private told = false;
   private ending: Ending | null = null;
 
   constructor(
@@ -123,12 +127,14 @@ class Trials implements Sport {
   /** Quiet sheep until she has penned some, and wilder ones for a champion. */
   private get nerve(): number {
     const was = best();
-    return even.on ? 1 : was < ASKS.trial.at[1] ? 0.35 : was < ASKS.trial.at[2] ? 0.8 : 1.6;
+    return even.on ? 1 : was < ASKS.trial.at[1] ? 0.35 - 0.09 * this.owed.help : was < ASKS.trial.at[2] ? 0.8 : 1.6;
   }
 
   private reset(): void {
     this.flock = new Flock(this.rng, this.nerve);
     this.idle = 0;
+    this.still.reset();
+    this.told = false;
     this.ending = null;
     this.work = new Work();
     this.judge = new Judge();
@@ -207,6 +213,7 @@ class Trials implements Sport {
     const ask = this.hud.finish.open || choice ? null : this.hud.ask(input);
     input.take('whistle');
     if (ask === 'leave') return this.stop();
+    this.wonder(dt, input);
     this.flanks();
     if (this.phase === 'ready' || this.phase === 'run') this.obey(ask);
 
@@ -215,6 +222,23 @@ class Trials implements Sport {
     this.stand(dt);
     this.hud.state(this.judge.part, this.judge.left, this.judge.total, this.flock.fear);
     this.hud.orders(this.work.order, this.left, this.right, this.arrow(this.left), this.arrow(this.right), this.next());
+  }
+
+  /** For somebody standing there with no notion what to press. */
+  private wonder(dt: number, input: Input): void {
+    const { still, phase, hud } = this;
+    if (phase !== 'ready' && phase !== 'run') return still.reset();
+    still.update(dt, input);
+    if (phase === 'ready' && still.gone) {
+      this.phase = 'over';
+      this.since = 0;
+      this.ending = { title: 'The sheepdog trial', result: 'Whenever you are ready', hint: 'Press left or right, and Bosun goes round behind the sheep.' };
+      hud.tip('');
+      return;
+    }
+    if (still.wondering === this.told) return;
+    this.told = still.wondering;
+    hud.tip(this.told ? 'Press the button that is lit. Bosun does the rest.' : TIPS[this.judge.part]);
   }
 
   /** The order to point out: every one, until she has penned them well, and then only when she is stuck. */
@@ -320,6 +344,7 @@ class Trials implements Sport {
     this.ctx.events.emit('sport:result', { id: 'trial', score: judge.total, note: judge.part === 'time' ? 'All five in the pen' : 'Out of time' });
     this.hud.tip('');
     const penned = judge.part === 'time';
+    this.owed.went(judge.total >= ASKS.trial.at[1] ? 'well' : penned ? 'so-so' : 'badly');
     // The worst of what she got through, or the part she was at when the clock ran out.
     const lost = (p: Part) => FULL[p] - judge.points[p];
     const worst = penned ? PARTS.reduce((a, b) => (lost(b) > lost(a) ? b : a)) : judge.part;

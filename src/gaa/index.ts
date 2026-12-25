@@ -1,4 +1,6 @@
 /** The Lightkeepers' Field: Gaelic football and hurling practice. The core hands over the player and the camera while `active`. */
+import { even } from '../game/form';
+import { Kind, Still } from '../pastime/kind';
 import * as THREE from 'three';
 import type { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
@@ -197,6 +199,7 @@ class Practice implements Gaa {
   private reach = new Reach();
   private tipped = false;
   private verdict = '';
+  private dives = 0;
   private banter = new Banter();
   private firstUp = 0;
   private swipe = 0;
@@ -204,6 +207,7 @@ class Practice implements Gaa {
   private device: Input['device'] | null = null;
   private wasHeld = true;
   private eager = false;
+  private still = new Still();
 
   private camAt = new THREE.Vector3();
   private camTo = new THREE.Vector3();
@@ -300,6 +304,7 @@ class Practice implements Gaa {
     this.crowd.come();
     this.crowded(true);
     this.camNew = true;
+    this.paraded = false;
     this.wasHeld = true;
     this.device = null;
     this.deps.state.player.flame = Math.min(this.deps.state.player.flame, 1);
@@ -405,6 +410,10 @@ class Practice implements Gaa {
     return 'Three shells. Next time there will be more wind.';
   }
 
+  /** Owed to her after going badly at this one, 0 to 3. */
+  private get help(): number {
+    return even.on || this.today ? 0 : this.way.help(this.id);
+  }
   /** Five at her, one after another. */
   private get minding(): boolean {
     return this.drill.id.endsWith(KEEP);
@@ -426,6 +435,7 @@ class Practice implements Gaa {
     this.duel = this.drill.id === SHOOT_OUT ? new Duel() : null;
     if (this.duel || this.minding) this.firstUp = Math.floor(this.rng() * 20);
     this.ending = 0;
+    this.dives = 0;
     this.verdict = '';
     this.shot = 0;
     this.streak = 0;
@@ -551,7 +561,7 @@ class Practice implements Gaa {
       p.yaw = this.yaw + this.facing(0);
       this.playing.move = 'address';
       // A little more wind as the round goes on.
-      this.breeze = this.drill.penalty ? 0 : (0.8 + this.rng() * 6.4) * (0.3 + 0.7 * Math.min(1, this.shot / 6)) * WIND[this.level];
+      this.breeze = this.drill.penalty ? 0 : (0.8 + this.rng() * 6.4) * (0.3 + 0.7 * Math.min(1, this.shot / 6)) * WIND[this.level] * (1 - 0.25 * this.help);
     } else {
       this.toField(p.position, v1);
       if (Math.abs(v1.x) > this.halfW - 1 || v1.z > this.halfL - 9 || v1.z < -this.halfL + 2 || this.shot === 0) {
@@ -860,7 +870,8 @@ class Practice implements Gaa {
       emit: (type, data) => this.emit(type, data),
       shout: (text, kind, hold) => hud.say(text, kind, hold),
       step: (dt) => this.steps(dt),
-    }));
+    }, !this.paraded && !even.on));
+    this.paraded = !even.on;
     m.level = this.level;
     this.whistled = false;
     this.target();
@@ -891,16 +902,16 @@ class Practice implements Gaa {
       this.whistled = true;
       this.fullTime(m);
     }
-    if (over && m.since > 3) this.finale();
+    if (m.told) this.finale();
     hud.clear(false);
     hud.second(m.mine ? 'Solo' : m.state === 'toss' ? 'Jump' : m.plight === 'ours' ? 'Call' : 'Tackle');
-    hud.game(!over, m.clock, m.score[0], m.score[1], m.mine && !m.aiming ? m.steps : -1, 'Them', m.half === 1 ? '1st half' : '2nd half');
+    hud.game(!over && m.state !== 'parade', m.clock, m.score[0], m.score[1], m.mine && !m.aiming ? m.steps : -1, 'Them', m.half === 1 ? '1st half' : '2nd half');
     hud.paint(HARDER);
     hud.power(m.power > 0 && m.aiming ? m.power : -1, m.over > STEADY);
     const sure = worth(this.mark.result) > 0 && m.power > 0.45;
     const cue = m.aiming ? (input.useHeld ? (sure ? 'go' : 'hold') : '') : m.cue;
     hud.cue.show(over || (this.level > 1 && m.state === 'play') ? '' : cue, input.device, m.cueWord || undefined);
-    hud.tip(over ? '' : this.fullTip(m));
+    hud.tip(m.idle ? this.onward : over ? '' : this.fullTip(m));
   }
 
   /** The result, for the card, for the shells and for whoever sent her here. */
@@ -929,6 +940,12 @@ class Practice implements Gaa {
       { score: clamp(by > 0 ? 70 + by * 6 : by === 0 ? 60 : 50 + by * 5, 5, 100), note: `${line(m.score[0])} to ${line(m.score[1])}` },
     );
   }
+
+  private get onward(): string {
+    return this.device === 'touch' ? 'Tap to go on' : `${this.device === 'gamepad' ? '<kbd>A</kbd>' : '<kbd>Space</kbd>'} to go on`;
+  }
+  /** Everybody has been lined out already since she came in: another match goes straight to the throw-in. */
+  private paraded = false;
 
   private fullTip(m: FullMatch): string {
     const touch = this.device === 'touch';
@@ -1065,7 +1082,7 @@ class Practice implements Gaa {
     const shot = (this.shotAt = plan(this.rng, round));
     // Gráinne does not miss.
     if (!duel) shot.x = clamp(shot.x, -2.95, 2.95);
-    shot.speed *= HARD[this.level] * (ash && this.level === 0 ? 0.78 : 1) * (this.duel && this.level > 2 ? 1.14 : 1);
+    shot.speed *= (1 - 0.07 * this.help) * HARD[this.level] * (ash && this.level === 0 ? 0.78 : 1) * (this.duel && this.level > 2 ? 1.14 : 1);
     // Nor does she try to fool somebody who is only learning.
     if (this.level === 0) shot.glance = shot.hips ? Math.sign(shot.hips) : 0;
     if (ash) shot.speed *= 1.42;
@@ -1293,7 +1310,7 @@ class Practice implements Gaa {
         title: this.drill.name,
         result: `${n} of ${SHOTS} saved`,
         best: this.bested(beaten),
-        hint: n > 3 ? 'Three shells. She will hit them harder next time.' : verdict && !verdict.startsWith('Gr') ? `The last one: ${verdict.charAt(0).toLowerCase()}${verdict.slice(1)}.` : 'Dive as the ball is struck. The hips point to the corner.',
+        hint: n > 3 ? 'Three shells. She will hit them harder next time.' : verdict && this.dives < 2 ? 'Pick a corner and dive, just as the ball is struck. Even the wrong one is better than none.' : verdict && !verdict.startsWith('Gr') ? `The last one: ${verdict.charAt(0).toLowerCase()}${verdict.slice(1)}.` : 'Dive as the ball is struck. The hips point to the corner.',
       },
       n,
     );
@@ -1481,7 +1498,7 @@ class Practice implements Gaa {
     const side = Math.abs(line.x) > 0.9 ? Math.sign(line.x) : 0;
     const same = side ? this.sides.filter((q) => q === side).length : 0;
     // In a game he has six pairs of legs to look through.
-    const fooled = this.match ? this.rng() < 0.5 : !!this.drill.penalty && side !== 0 && this.rng() < (this.level || this.shot ? 0 : 1) + FOOLED[this.level] - 0.17 * same;
+    const fooled = this.match ? this.rng() < 0.5 : !!this.drill.penalty && side !== 0 && this.rng() < (this.level || this.shot ? 0 : 1) + FOOLED[this.level] + 0.12 * this.help - 0.17 * same;
     if (this.drill.penalty) this.sides = [side, ...this.sides].slice(0, 2);
     const x = clamp(fooled ? -line.x : line.x, -Math.min(reach, 2.7), Math.min(reach, 2.7));
     const y = clamp(line.y, 0.3, 1.55);
@@ -1559,6 +1576,7 @@ class Practice implements Gaa {
     this.taker.glad = goal;
     this.hud.say(goal ? 'Goal' : this.tipped ? 'Fingertips! Round the post' : result === 'saved' ? 'You saved it!' : result === 'post' ? 'Off the post' : 'Wide', goal ? 'wide' : 'goal', 2);
     const said = this.crowd.visited ? `Gr\u00e1inne: <q>${this.banter.pick(goal ? 'goal' : this.tipped ? 'tipped' : 'saved', this.rng)}</q>` : '';
+    if (this.dive.way) this.dives++;
     this.verdict = goal ? this.whyNot() : said;
     if (!goal && !this.dive.way) {
       this.playing.move = 'cheer';
@@ -1639,6 +1657,7 @@ class Practice implements Gaa {
     }
     // In a game the jump button is hers, and not the way to the next drill.
     const tapped = this.game || this.show ? [this.hud.takeTap(), input.take('jump')].some(Boolean) : false;
+    const touched = this.hud.takeTouch();
     const ask = this.hud.ask(input);
     if (ask === 'leave') {
       this.stop();
@@ -1661,7 +1680,7 @@ class Practice implements Gaa {
       return;
     }
     if (this.full) {
-      this.playFull(dt, input, tapped);
+      this.playFull(dt, input, tapped || (touched && this.full.idle));
       return;
     }
     if (this.match) {
@@ -1677,6 +1696,7 @@ class Practice implements Gaa {
     input.take('jump');
     input.take('use');
     input.take('confirm');
+    this.wonder(dt, input);
     const roaming = !this.drill.spots.length;
     const { playing } = this;
 
@@ -1807,7 +1827,7 @@ class Practice implements Gaa {
     const { phase, drill, bins, good } = this;
     if (phase !== 'load' && phase !== 'ready') return;
     // To begin with, nobody misses twice running for want of timing.
-    if (phase === 'ready') this.easing = this.way.fresh || (this.level === 0 && !this.streak && this.shot > 0);
+    if (phase === 'ready') this.easing = this.way.fresh || (this.level === 0 && !this.streak && this.shot > 0) || this.shot < 3 * this.help;
     if (drill.penalty) {
       // It goes to the ring however it is struck, but he gets to the slow ones.
       good.from = 0.55;
@@ -2095,7 +2115,23 @@ class Practice implements Gaa {
     this.look.ring(this.mark, 1);
   }
 
+  /** Plain words for somebody who has stopped, and the card for somebody who has gone. */
+  private wonder(dt: number, input: Input): void {
+    const { still, phase } = this;
+    if (phase !== 'ready' && phase !== 'load') return still.reset();
+    still.update(dt, input);
+    if (!still.gone || this.today) return;
+    still.reset();
+    this.card = { title: this.drill.name, result: 'Whenever you are ready', hint: 'Hold the button, and let go in the colour. The ball goes to the ring.' };
+    this.go('rest');
+  }
+
   private tips(): void {
+    if (this.still.wondering && !this.inGoal) {
+      const { device } = this;
+      this.hud.tip(`Hold down ${device === 'touch' ? 'the round button' : device === 'gamepad' ? '<kbd>X</kbd>' : '<kbd>E</kbd>'}, and let go when the marker is in the colour`);
+      return;
+    }
     if (this.inGoal && this.phase === 'after') {
       this.hud.tip(this.verdict);
       return;

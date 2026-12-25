@@ -57,6 +57,7 @@ export class Hud {
       e.stopPropagation();
       this.tapped = true;
     });
+    addEventListener('pointerdown', this.onTouch, { capture: true, passive: true });
     this.onKey = (e) => {
       if (!this.open || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.code === 'KeyX') this.asks.push('leave');
@@ -148,6 +149,16 @@ export class Hud {
   }
 
   private tapped = false;
+  private touched = false;
+  private readonly onTouch = (e: PointerEvent) => {
+    if (!(e.target as HTMLElement | null)?.closest?.('button, a')) this.touched = true;
+  };
+  /** Anywhere on the screen has been tapped since last asked, for hurrying a picture along. */
+  takeTouch(): boolean {
+    const t = this.touched;
+    this.touched = false;
+    return t;
+  }
   /** The second touch button has been pressed since last asked. */
   takeTap(): boolean {
     const t = this.tapped;
@@ -234,6 +245,7 @@ export class Hud {
   }
 
   dispose(): void {
+    removeEventListener('pointerdown', this.onTouch, { capture: true });
     removeEventListener('keydown', this.onKey);
     this.cue.dispose();
     this.root.remove();

@@ -978,6 +978,9 @@ async function start(): Promise<void> {
   const wake = () => void audio.start().then(() => audio.setVolume(1, settings.music, settings.effects));
   addEventListener('pointerup', wake, { once: true });
   addEventListener('keydown', wake, { once: true });
+  // After a call, or another app, a phone keeps it silent until it is touched again.
+  const rouse = () => void audio.start();
+  for (const kind of ['pointerup', 'keydown'] as const) addEventListener(kind, () => addEventListener(kind, rouse), { once: true });
 
   // Two thumbs on the glass are never a pinch, and a phone should not go dark in the middle of a conversation.
   document.addEventListener('gesturestart', (e) => e.preventDefault());

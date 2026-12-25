@@ -1,4 +1,5 @@
 /** The Púca: a black horse that waits on a hill at night, and one wild ride round the island on its back. */
+import type { Look as Sky } from '../world/looks';
 import * as THREE from 'three';
 import { worth } from '../game/shells';
 import type { ColliderIndex } from '../core/colliders';
@@ -80,6 +81,8 @@ class Ride implements Sport {
   private called = false;
   private said: Partial<Record<keyof typeof WORDS, number>> = {};
   /** The hour it was before the ride, and how the sky is getting there or back. */
+  /** The sky she was under before, given back to her afterwards. */
+  private under: Sky | null = null;
   private sky: { was: number; from: number; to: number; k: number; back: boolean } | null = null;
   private fell = { at: new THREE.Vector3(), v: new THREE.Vector3(), down: false, wet: false, s: 0, next: 0 };
   private horseYaw = 0;
@@ -166,6 +169,8 @@ class Ride implements Sport {
     if (weather && !this.sky?.back && !this.sky) {
       const day = ((weather.day % 1) + 1) % 1;
       const dark = day > 0.88 || day < 0.1;
+      // Her own moon, so the ground can be seen coming.
+      this.under = this.deps.world.look?.('lantern', 2.6) ?? null;
       this.sky = { was: weather.day, from: weather.day, to: dark ? weather.day : weather.day + ((NIGHT - day + 1) % 1), k: 0, back: false };
     } else if (weather && this.sky?.back)
       Object.assign(this.sky, { from: weather.day, to: weather.day + ((NIGHT - weather.day + 1) % 1), k: 0, back: false });
@@ -541,6 +546,7 @@ class Ride implements Sport {
     this.look.show(false);
     this.hud.show(false);
     deps.life.command({ do: 'follow' });
+    deps.world.look?.(this.under, 2.6);
     if (this.sky && deps.weather) Object.assign(this.sky, { from: deps.weather.day, to: this.sky.was, k: 0, back: true });
   }
 

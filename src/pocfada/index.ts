@@ -2,6 +2,7 @@
  * The Poc Fada, the long puck: a hurley, a sliotar, and the fewest strikes over the open moor from flag to flag.
  * The core hands over the player and the camera while `active`.
  */
+import { Kind, Still } from '../pastime/kind';
 import * as THREE from 'three';
 import type { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
@@ -110,6 +111,18 @@ class PocFada implements Sport {
   private t = 0;
   private wasHeld = false;
   private early = false;
+  private still = new Still();
+  private owed = new Kind(KEY);
+  /** What has gone wrong this time out, and whether the last one did. */
+  private faults = { soon: 0, hard: 0, long: 0, wet: 0 };
+  private poor = false;
+  private carried = 0;
+  /** Soft ones by a flag that went wrong, or would have. */
+  private fumbles = 0;
+  /** She stood so long over this one that the signs came back for it. */
+  private asked = false;
+  /** Fewer for somebody who has never got home: it is a long walk. */
+  private most = MOST;
   private finish: Finish;
   private card: Ending | null = null;
   /** Pucks she has ever struck, and how many times she has beaten Packie lately: 0 to 3. */
@@ -229,6 +242,11 @@ class PocFada implements Sport {
   }
 
   private afresh(): void {
+    this.faults = { soon: 0, hard: 0, long: 0, wet: 0 };
+    this.poor = false;
+    this.carried = this.fumbles = 0;
+    this.most = this.new ? 14 : MOST;
+    this.still.reset();
     this.finish.show(null);
     this.card = null;
     this.why = '';
@@ -433,6 +451,12 @@ class PocFada implements Sport {
       return;
     }
     if (hud.ask() === 'leave') return this.stop();
+    if (this.phase === 'aim' || this.phase === 'load') this.still.update(dt, input);
+    else this.still.reset();
+    if (this.still.gone) {
+      hud.tip('');
+      return this.end({ title: 'Poc Fada', result: 'Whenever you are ready', hint: 'Hold the button, and let go in the green. It goes to the ring.' });
+    }
     // The jump button does as well: there is nothing else here for it to do.
     const held = input.useHeld || input.jumpHeld;
     const press = held && !this.wasHeld;
@@ -477,6 +501,11 @@ class PocFada implements Sport {
         this.foresee(this.power);
         hud.power(this.power);
         if (!held) {
+          // Counted where it would have gone wrong without the help, so that nobody is taken for better than they are.
+          const filled = this.t / FILL;
+          const wrong = filled < this.zone[0] - 0.02 || filled > this.zone[1] + (this.notch === null ? 0.5 : 0.03);
+          if (this.easy && wrong) this.carried++;
+          if (this.notch !== null && wrong) this.fumbles++;
           // And letting go too soon still gets it there.
           if (this.easy || (this.new && this.power >= this.zone[0] && this.power <= this.zone[1])) this.power = this.notchOr;
           this.why =
@@ -487,6 +516,10 @@ class PocFada implements Sport {
                 : this.power > this.zone[1] + 0.03 && this.notch !== null
                   ? 'A bit too hard. Let go inside the green'
                   : '';
+          this.poor = !!this.why;
+          if (this.tired > 0.3) this.faults.long++;
+          else if (this.why) this.faults[this.power < this.zone[0] ? 'soon' : 'hard']++;
+          if (this.wet) this.faults.wet++;
           if (this.kept.struck < 9) {
             this.kept.struck++;
             this.keep();
@@ -523,7 +556,7 @@ class PocFada implements Sport {
     }
     const { best, course } = this;
     const par = parOf(course);
-    const left = this.short ? 0 : this.phase === 'over' && this.pucks < MOST ? 0 : this.left(ball.position);
+    const left = this.short ? 0 : this.phase === 'over' && this.pucks < this.most ? 0 : this.left(ball.position);
     hud.state(
       this.pucks,
       this.short ? `${Math.max(0, THREE_PUCKS - this.pucks)} left after this` : best ? `Your best is ${best}` : `Packie's best is ${par}`,
@@ -722,19 +755,31 @@ class PocFada implements Sport {
       const score = 100 * clamp(metres / (THREE_PUCKS * GREAT));
       return this.end({ title: 'Three long pucks', result: `${metres} metres`, ...reward('pocfada', score) });
     }
-    if (this.pucks >= MOST) {
-      this.hud.shout(`Home for the tea\n${MOST} pucks, and ${Math.ceil(this.left(this.ball.position))} m still to go`, 5);
+    if (this.pucks >= this.most) {
+      this.hud.shout(`Home for the tea\n${this.pucks} pucks, and ${Math.ceil(this.left(this.ball.position))} m still to go`, 5);
       this.deps.say(HERS.dark);
       this.ctx.events.emit('sport:result', {
         id: 'pocfada',
         score: Math.round(40 * clamp(metres / this.course.length)),
         note: `${metres} metres, and the light went`,
       });
+      this.owed.went('badly');
+      const { soon, hard, long, wet } = this.faults;
+      const worst = Math.max(soon, hard, long, wet);
       return this.end({
         title: 'Poc Fada',
-        result: 'Home for the tea',
+        result: `${metres} of ${Math.round(this.course.length)} metres, and home for the tea`,
         shells: 0,
-        hint: 'For a shell: get home over the moor. Follow the flags, and keep the ring off the water.',
+        hint:
+          worst < 2
+            ? 'Follow the flags, and keep the ring out ahead of you.'
+            : worst === wet
+              ? 'When the ring is red it is over water. Aim to one side of it.'
+              : worst === soon
+                ? 'Hold a little longer. Let go when the marker is in the green.'
+                : worst === long
+                  ? 'Let go as soon as the marker is in the green. Her arms tire.'
+                  : 'Let go a little sooner, while the marker is still in the green.',
       });
     }
     this.go('rest');
@@ -763,13 +808,16 @@ class PocFada implements Sport {
       6,
     );
     this.ctx.events.emit('gaa:score', { position: b, kind: 'goal' });
-    const score = Math.round(clamp(100 - (pucks - par + 1) * 9, 25, 100));
+    // More help than not is worth two shells at the most.
+    const helped = this.carried * 2 > pucks || (this.carried > 0 && this.fumbles > 1);
+    const score = Math.round(clamp(100 - (pucks - par + 1) * 9, 25, helped ? 70 : 100));
     this.ctx.events.emit('sport:result', { id: 'pocfada', score, note: `${course.length.toFixed(0)} metres in ${pucks}` });
     if (this.packie) this.hear(pucks < par ? PACKIE.record : PACKIE.done, false);
     else this.deps.say(HERS.done[this.told % HERS.done.length]);
     this.gather(b);
+    this.owed.went(helped ? 'so-so' : pucks <= par + 1 ? 'well' : pucks > par + 5 ? 'badly' : 'so-so');
     if (!even.on) {
-      this.kept.form = Math.max(0, Math.min(3, this.kept.form + (pucks <= par ? 1 : pucks > par + 3 ? -1 : 0)));
+      this.kept.form = Math.max(0, Math.min(3, this.kept.form + (helped ? 0 : pucks <= par ? 1 : pucks > par + 3 ? -1 : 0)));
       this.keep();
     }
     this.end({
@@ -803,7 +851,10 @@ class PocFada implements Sport {
 
   /** The first few ever, but not where others are being given the same. */
   private get easy(): boolean {
-    return this.kept.struck < 3 && !even.on;
+    if (even.on) return false;
+    if (this.kept.struck < 3 || this.pucks <= 3 * this.owed.help) return true;
+    // Never missed twice running, nor by the flag, until she has got round in par.
+    return this.notch !== null ? this.new || this.fumbles > 1 : this.new && this.poor;
   }
   /** Has not got round in par yet: the green is wider, anywhere in it is right, and the signs stay up. */
   private get new(): boolean {
@@ -815,7 +866,8 @@ class PocFada implements Sport {
 
   private signal(device: Input['device']): void {
     const { phase, kept } = this;
-    const learning = kept.struck < 6 || this.new;
+    if (phase === 'aim') this.asked = this.t > 8;
+    const learning = kept.struck < 6 || this.new || this.asked;
     this.hud.cue.show(
       phase === 'aim' && (learning || this.t > 8)
         ? 'press'
@@ -833,6 +885,8 @@ class PocFada implements Sport {
     const { hud } = this;
     const touch = device === 'touch';
     hud.bar(device);
+    if (this.still.wondering)
+      return hud.tip(`Hold down ${touch ? 'the round button' : device === 'gamepad' ? '<kbd>X</kbd>' : '<kbd>E</kbd>'}, watch the marker, and let go in the green`);
     const use = touch ? 'the round button' : device === 'gamepad' ? '<kbd>X</kbd>' : '<kbd>E</kbd> or the mouse button';
     if (this.phase === 'aim') {
       const turn = touch

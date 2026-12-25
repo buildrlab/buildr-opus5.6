@@ -122,6 +122,8 @@ export class Bank {
     tuned('voice', 9);
     add('drum', plain, () => dsp.drum(plain, rng));
     add('far-whistle', high, () => dsp.whistle(whistleNotes(tune), high, rng, { small: true }));
+    // The same notes by somebody who is only learning.
+    add('whistle-back', high, () => dsp.learning(whistleNotes(tune), high, rng));
     // The sea floor and the ending.
     step('drip', 4); step('weed', 3); step('pool', 1); step('timber', low ? 2 : 4); step('whale-fall', 1); step('flock', 1); step('ribbons', 1);
     // Whatever lives in the hills and the trees.
@@ -144,7 +146,7 @@ export class Bank {
     // The night of a call-out.
     for (const k of ['pier-bell', 'flare-up', 'flare-burst', 'jacket-0', 'jacket-1', 'jacket-2', 'haul', 'gasp', 'horn'] as const) step(k, 1);
     // The week's bad night.
-    for (const k of ['putt', 'recorder', 'garda', 'keys', 'cell-shut', 'cell-lift', 'oar-snap', 'packie'] as const) step(k, 1);
+    for (const k of ['putt', 'recorder', 'garda', 'keys', 'lock', 'cell-shut', 'cell-lift', 'oar-snap', 'packie'] as const) step(k, 1);
     step('scoop', low ? 2 : 3); step('overhead', low ? 2 : 4); step('rope', 2); step('cough', 1); step('growl', 1);
     // The room of the pub.
     add('parlour', plain, () => dsp.parlour(plain, rng));

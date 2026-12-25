@@ -463,3 +463,27 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 457 | Condy steps back each time you prove him wrong, and by the third he had backed into Packie, whose cap then hid his whole confession. | He stops when there is somebody behind him. You see his face, and his blue hands coming up. |
 | 458 | The story opened with 20 seconds of words on a dark screen, before you had seen any of Donegal. | The same words are over the island itself, at dusk: from out at sea, then its houses with one window lit, then your own, boarded up, with the county's notice on the door. |
 | 459 | Starting the murder from the title gave you the same dark screen of words. | It opens on the houses at dusk, then the far field from the air, then the foot of the wall where you will find him. |
+| 460 | The last morning told you about the chimneys, Packie's wall and the whistle, and showed you the same house. | Each line has its own picture: every chimney smoking, hers with them, Packie at the wall, and you and Bosun at the door. When you whistle, somebody up the road tries it back, badly. |
+| 461 | If you had to leave, the ending talked about Packie and the chimneys over the same house too. | You see both. When you whistle from the boat, everybody on the pier answers at once. |
+| 462 | Slieve League, Glengesh and Maghera each just appeared around you, seen from behind her at head height. | Each opens with its own view: along the foot of the cliffs from out at sea, down over the hairpins to the water, and in over the strand to the headland with the caves. A tap skips it. |
+| 463 | Monday night, "a lantern went off up the road" was said over a dark wall with the lantern hidden behind it. | The camera rises until it can see over the wall, so you watch him go. |
+| 464 | She talks about locking her door and tells Bosun to be quiet, over the same dark wall. | You see the two of them on the step, with the window lit behind them. |
+| 465 | In the gale, the first picture of the boat was half hidden by a lamp post. | It is from the water off her bow: Sorcha in the boat, the sea coming in, and everybody on the pier above her. |
+| 466 | Rowing in to the island, she could say "Somebody carried every one of these stones. I'm only standing on them." | She only says it standing on a wall. |
+| 467 | Wednesday opens on Sorcha tarring her boat, which filled half the screen with flat black and a zigzag edge. | The tar is wet and brushed on, stroke by stroke, and past it you see the canvas, its seams, and the laths and ribs under it. |
+| 468 | On an iPhone, a call or a switch to another app could leave the game silent for good. | The next tap brings the sound back. |
+| 469 | Dancing and the drum wait for the band, and with no sound they waited for ever under "They're tuning up." | After nine seconds it tells you what to do. |
+| 470 | On a phone, the name of a place could come up underneath what somebody was saying. | The name waits until they have finished. |
+| 471 | The pub never said there was anything to do in it but go out. | It counts the thirteen things there are to find, points at the nearest you haven't seen, and tells you when you have found them all. |
+| 472 | On Monday night, following the lantern up the dark side of the hill was so dark that a phone showed almost nothing but black. | A big moon behind the hill: you can see the wall, the path and him. |
+| 473 | In the night chase, "Hide here" was printed on top of what you were being told. | The signs wait until the words are finished. |
+| 474 | Nine of the games could leave a beginner stuck or punish a bad go. | A plain hint when you stop, an easier second go, and no game that waits for ever. |
+| 475 | With a phone held upright and a wall behind her, she was off the side of the picture. The night chase began like that. | The camera looks down over a low wall, and stands close behind her at a high one. She stays in the middle. |
+| 476 | The scenes told in pictures had no music of their own: the three great views, the last morning, the body, the cell and the confession. | Each has its own, played to the picture. Your whistle on the last morning is a beginner's: she fluffs it, goes back, and gets it. |
+| 477 | With a phone held upright, five kinds of words could land on other words: the tune's name, the torn page, Packie's name, the guards' signs and the fog's hints. | Each has a place of its own, or waits its turn. |
+| 478 | Standing over a clue beside Manus, you could be a step too far away to be offered a look at it. | The reach is half as long again. |
+| 479 | The Púca's night ride was too dark to see the ground coming, on a phone most of all. | It runs under a big moon. |
+| 480 | With a phone lying down, the torn page of your notebook covered what was being said, and a place's name ran into your goal. | The page goes on the left, under the goal, and the name lower down. |
+| 481 | The islanders' faces were smooth and a little waxy up close. | Colour and creases in the skin, proper lips, and softer hair at the edges. |
+| 482 | Friday's match cut straight to a ball at your feet. | Both sides line out, the island is along the wall with its flags, Gráinne's father walks back to his goal, and the ball is thrown in. A tap skips it. |
+| 483 | The last whistle went straight to a score card. | You see who won, and how the others took it. |

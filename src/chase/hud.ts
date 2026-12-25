@@ -93,7 +93,8 @@ export class Hud {
   private over(e: HTMLElement, at: THREE.Vector3, camera: THREE.Camera): boolean {
     const v = this.v.copy(at).project(camera);
     const on = v.z < 1 && Math.abs(v.x) < 0.96 && Math.abs(v.y) < 0.94;
-    if (on) e.style.transform = `translate(clamp(42px, ${((v.x + 1) * 50).toFixed(2)}cqw, 100cqw - 42px), ${((1 - v.y) * 50).toFixed(2)}cqh)`;
+    if (on)
+      e.style.transform = `translate(clamp(42px, ${((v.x + 1) * 50).toFixed(2)}cqw, 100cqw - 42px), ${((1 - v.y) * 50).toFixed(2)}cqh)`;
     return on;
   }
 
@@ -123,7 +124,7 @@ export class Hud {
       const x = Math.sin(turn);
       const y = -Math.cos(turn);
       // Round an oval that keeps clear of the thumbs and the words.
-      e.style.transform = `translate(${(50 + x * 43).toFixed(2)}cqw, ${(46 + y * 30).toFixed(2)}cqh)`;
+      e.style.transform = `translate(${(50 + x * 43).toFixed(2)}cqw, ${(46 + y * (y < 0 ? 30 : 20)).toFixed(2)}cqh)`;
       (e.lastElementChild as HTMLElement).style.rotate = `${turn.toFixed(3)}rad`;
     }
     e.style.setProperty('--sure', (1 - sure).toFixed(3));

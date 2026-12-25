@@ -20,6 +20,7 @@ export function caseSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
   let nextDrip = 0;
   let blown = -9;
   let cell = false;
+  let here: GameState | undefined;
 
   /** Everything on the tape goes through one small speaker. */
   const load = (mixer: Mixer): Machine | undefined => {
@@ -77,11 +78,40 @@ export function caseSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
       const now = desk();
       if (!now) return;
       if (to === 'taken') { now.mixer.play('keys', 0.22, { room: 0.4, delay: 0.5 }); now.mixer.play('cell-shut', 0.4, { room: 0.5, delay: 1 }); }
-      if (to === 'cell' && !cell) { cell = true; now.mixer.play('cell-shut', 0.75, { room: 0.7 }); now.mixer.play('keys', 0.16, { room: 0.5, delay: 1.1, pan: 0.4 }); }
+      // Said once as the questions end, and again when she is in there. The door is for the second.
+      if (to === 'cell' && !cell && here?.lockup === 'cell') {
+        cell = true;
+        const { mixer } = now;
+        mixer.play('cell-shut', 0.75, { room: 0.7 });
+        mixer.play('keys', 0.12, { room: 0.5, delay: 0.95, pan: 0.3 });
+        // He turned the key twice. Then he went away, and he did not hurry.
+        mixer.play('lock', 0.5, { room: 0.6, delay: 1.5, pan: 0.25 });
+        mixer.play('lock', 0.58, { room: 0.6, delay: 2.35, pan: 0.25, rate: 0.93 });
+        for (let k = 0; k < 7; k++) mixer.play('heel', 0.2 * 0.74 ** k, { room: 0.9, delay: 3.3 + 0.66 * k + 0.03 * rng(), pan: 0.3 + 0.05 * k, lowpass: 1500 - 150 * k, rate: 0.84 * vary(0.04) });
+      }
       if (to === 'out') { cell = false; now.mixer.play('cell-lift', 0.4, { room: 0.4 }); }
       now.music.onCase(to);
     }),
-    events.on('folk:say', ({ who }) => { if (who !== 'sergeant') desk()?.music.onConfession(who); }),
+    events.on('folk:say', ({ who }) => { if (who !== 'sergeant') desk()?.music.onConfession(who); if (who === 'nora') desk()?.music.onOwned(); }),
+    events.on('saga:shot', ({ of }) => {
+      const now = desk();
+      if (!now) return;
+      const { mixer, music } = now;
+      if (of === 'flee') music.onFlight();
+      if (of !== 'boat') return;
+      // Forty horses for three seconds. Then the water gets to them, one at a time.
+      let at = 0.02;
+      for (const [rate, long, gain] of [[2.05, 0.98, 0.34], [2.2, 0.91, 0.36], [2.1, 0.95, 0.34], [1.5, 0.66, 0.3], [0.95, 0.62, 0.26], [0.62, 0.46, 0.2]] as const) {
+        const cut = mixer.ac.createGain(), from = mixer.ac.currentTime + at;
+        cut.gain.setValueAtTime(1, from + long - 0.02); cut.gain.linearRampToValueAtTime(0, from + long);
+        cut.connect(mixer.effects);
+        mixer.play('putt', gain, { rate, delay: at, lowpass: 2600, to: cut });
+        at += long;
+      }
+      mixer.play('cough', 0.2, { rate: 0.6, delay: at + 0.1, lowpass: 900 });
+      [0.4, 1.1, 1.5, 2.6, 3.9, 4.3].forEach((t) => mixer.play('plop', 0.24 * vary(0.3), { rate: 0.62 * vary(0.12), delay: at + t, pan: 0.1, room: 0.15 }));
+      mixer.play('slosh', 0.3, { delay: 2.6, rate: 0.8, room: 0.1 });
+    }),
     events.on('chase:alert', ({ level }) => desk()?.music.onChase(level)),
     events.on('chase:shout', ({ position }) => {
       const mixer = desk()?.mixer;
@@ -97,6 +127,7 @@ export function caseSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
   return {
     off,
     update(state) {
+      here = state;
       const mixer = desk()?.mixer;
       if (!mixer) return;
       const t = mixer.ac.currentTime;

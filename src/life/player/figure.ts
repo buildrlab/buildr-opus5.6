@@ -4,7 +4,7 @@
  * facing +Z with the left at +X.
  */
 import * as THREE from 'three';
-import { aim, reach, swingTo, type Rig } from '../rig';
+import { aim, reach, smooth, swingTo, type Rig } from '../rig';
 
 const v1 = new THREE.Vector3();
 const v2 = new THREE.Vector3();
@@ -138,6 +138,11 @@ export class Figure {
     const r = (k: string) => rig.rest[rig.id(k + n)];
     v2.copy(r('arm')).sub(rig.rest[rig.id('chest')]);
     v2.y += this.shrug;
+    // Reaching across, the whole shoulder comes round with the arm, or it would be left standing in a corner.
+    const across = smooth(0.2, -0.1, h.at.x * S);
+    v2.x -= S * 0.022 * across;
+    v2.y -= 0.014 * across;
+    v2.z += 0.02 * across;
     rig.get('arm' + n).position.copy(v2);
     v2.applyQuaternion(qChest).add(this.chest);
     grip(S, h, v3, qHand);
