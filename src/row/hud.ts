@@ -33,8 +33,8 @@ export class Hud {
       <div class="w-track" data-r="track" aria-hidden="true">${BOATS.map((c) => `<i style="--c:${c}"></i>`).join('')}<b data-r="wisp" hidden></b></div>
       <p class="w-shout" data-r="shout" aria-live="assertive"></p>
       <button class="w-ring" data-r="ring" aria-label="Pull"><i data-r="closing"></i><b data-r="word"></b></button>
-      <div class="w-foot">
-        <p class="w-tip" data-r="tip"></p>
+      <div class="rw-foot">
+        <p class="rw-tip" data-r="tip"></p>
       </div>`;
     parent.append(this.root);
     this.finish = new Finish(this.root);

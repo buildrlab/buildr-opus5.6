@@ -27,10 +27,10 @@ export class Hud {
       <p class="b-clock"><b data-b="clock"></b> <span data-b="par"></span></p>
       <div class="b-track" aria-hidden="true"><i class="him" data-b="him"><em>Colm</em></i><i class="her" data-b="her"></i></div>
       <p class="b-shout" data-b="shout" aria-live="assertive"></p>
-      <div class="b-foot"><p class="b-tip" data-b="tip"></p></div>`;
+      <div class="bk-foot"><p class="bk-tip" data-b="tip"></p></div>`;
     parent.append(this.root);
     this.root.querySelectorAll<HTMLElement>('[data-b]').forEach((e) => (this.el[e.dataset.b!] = e));
-    this.cue = new Cue(this.root.querySelector<HTMLElement>('.b-foot')!);
+    this.cue = new Cue(this.root.querySelector<HTMLElement>('.bk-foot')!);
     this.finish = new Finish(this.root);
     this.onKey = (e) => {
       if (this.open && e.code === 'KeyX' && !e.repeat && !e.ctrlKey && !e.metaKey) this.asked = 'leave';

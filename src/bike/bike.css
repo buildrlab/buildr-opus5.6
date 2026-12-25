@@ -20,12 +20,12 @@
 .b-shout { position: absolute; top: 20vh; left: 0; right: 0; text-align: center; font: italic clamp(40px, 7vw, 92px)/1.1 'Fell', Georgia, serif; opacity: 0; transition: opacity 0.3s; }
 .b-shout.on { opacity: 1; }
 .b-shout.small { font-size: clamp(24px, 3.2vw, 42px); }
-.b-foot { position: absolute; left: 0; right: 0; bottom: var(--safe); display: grid; justify-items: center; gap: 13px; padding-inline: var(--safe); }
-.b-foot .cue { order: -1; font-size: 26px; }
-.b-tip { font-size: 18px; text-align: center; text-wrap: balance; padding: 6px 15px; border-radius: 3px; background: rgb(7 20 25 / 0.62); text-shadow: none; }
-.b-tip:empty { display: none; }
-.bike.over :is(.b-tip, .b-shout, .cue) { visibility: hidden; }
-[data-device='touch'] .b-foot { padding-inline: 130px; }
+.bk-foot { position: absolute; left: 0; right: 0; bottom: var(--safe); display: grid; justify-items: center; gap: 13px; padding-inline: var(--safe); }
+.bk-foot .cue { order: -1; font-size: 26px; }
+.bk-tip { font-size: 18px; text-align: center; text-wrap: balance; padding: 6px 15px; border-radius: 3px; background: rgb(7 20 25 / 0.62); text-shadow: none; }
+.bk-tip:empty { display: none; }
+.bike.over :is(.bk-tip, .b-shout, .cue) { visibility: hidden; }
+[data-device='touch'] .bk-foot { padding-inline: 130px; }
 /* A second round button on glass, for the bell. */
 #ui.sport:has(.bike.on:not(.over)) .t-jump { display: block; bottom: calc(var(--safe) + 116px); right: calc(var(--safe) + 12px); }
 #ui.sport:has(.bike.on) .t-jump svg { display: none; }
@@ -40,16 +40,16 @@
   .b-clock { top: calc(var(--safe) + 84px); }
   .b-clock span { display: block; margin: 0; }
   .b-track { width: 52vw; }
-  .b-tip { font-size: 16px; }
+  .bk-tip { font-size: 16px; }
   .b-shout { top: 27vh; }
-  #ui[data-device='touch'] .bike:not(.over) .b-foot { bottom: calc(var(--safe) + 218px); padding-inline: var(--safe); }
+  #ui[data-device='touch'] .bike:not(.over) .bk-foot { bottom: calc(var(--safe) + 218px); padding-inline: var(--safe); }
 }
 @media (max-height: 480px) {
   .b-letters b { font-size: 36px; }
   .b-letters svg { width: 32px; }
   .b-clock { top: calc(var(--safe) + 38px); font-size: 17px; }
   .b-shout { top: 13vh; }
-  .b-tip { font-size: 15px; padding: 3px 11px; }
+  .bk-tip { font-size: 15px; padding: 3px 11px; }
 }
 @media (max-width: 600px) and (orientation: portrait) { #ui:has(.bike.on) .low { top: 33vh !important; } }
 @media (prefers-reduced-motion: reduce) { .b-letters.lost { animation: none; color: #ff7a4a; } }

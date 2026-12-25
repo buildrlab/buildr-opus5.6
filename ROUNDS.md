@@ -327,3 +327,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 321 | At Christmas, Slieve League and Glengesh opened from the title were under snow. | The snow is the island's own. The mainland keeps its colour all year. |
 | 322 | Nobody told a newcomer how to walk, and a phone shows no stick until your thumb is down. | The first walk says how, a drawn thumb shows where, and it stays until you do it. On a long road it then says how to run. |
 | 323 | Pushing straight ahead in the first seconds walked her off Slieve League, 78 metres into the sea. | On the mainland she stops at the brink or goes along it. Only a jump takes her over. |
+| 324 | On a phone held upright, the bodhrán's buttons were squashed to slivers, because the bicycle's panel shared a name with it. | Big round buttons under both thumbs. The rowing race and Wren Day had the same clash. |
