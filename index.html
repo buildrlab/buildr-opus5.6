@@ -6819,7 +6819,7 @@ The island is yours to walk now, and so are its games. Everybody is at home.`},`
       vec3 o = uEye - uAt[i];
       float cc = cos(uHalf * 1.25); cc *= cc;
       float wd = dot(way, uDir[i]), od = dot(o, uDir[i]);
-      float qa = wd * wd - cc, qb = wd * od - cc * mid * -1.0, qc = od * od - cc * dot(o, o);
+      float qa = wd * wd - cc, qb = wd * od + cc * mid, qc = od * od - cc * dot(o, o);
       float disc = qb * qb - qa * qc;
       if (disc > 0.0 && abs(qa) > 1e-5) {
         float root = sqrt(disc), t0 = (-qb - root) / qa, t1 = (-qb + root) / qa;
