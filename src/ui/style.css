@@ -456,3 +456,5 @@ p.kit small { display: block; font-size: 14px; line-height: 1.2; opacity: 0.8; }
 
 .onward { position: absolute; right: calc(var(--safe) + 6px); bottom: calc(var(--safe) + 4px); margin: 0; font-size: 16px; opacity: 0; transition: opacity 0.4s; pointer-events: none; text-shadow: 0 1px 4px #000; }
 .scene .onward.on { opacity: 0.85; }
+/* A phone upright: a game's own signs run along the top, so the ? goes under the menu. */
+@media (max-width: 640px) { .sport .ask { right: var(--safe); top: calc(var(--safe) + 52px); } .sport .quit { right: calc(var(--safe) + 54px); } }
