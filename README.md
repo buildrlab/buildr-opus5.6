@@ -45,13 +45,13 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 | | |
 |---|---|
 | ![The straw boys, the band and the holly bush outside the pub on St Stephen's Day](docs/screenshots/wren.jpg) | ![A game of handball in the old alley](docs/screenshots/handball.jpg) |
-
-![The long puck: driving a ball over the moor with the hurley, from flag to flag](docs/screenshots/long-puck.jpg)
+| ![Weaving a herringbone at Delia's loom](docs/screenshots/loom.jpg) | ![The long puck: driving a ball over the moor with the hurley, from flag to flag](docs/screenshots/long-puck.jpg) |
 
 ![Flying from one rising wind to the next at sunset](docs/screenshots/winds.jpg)
 
 ## What to try
 
+- **Weave Donegal tweed.** Delia's father's loom. Pick three yarns, throw the shuttle, let it land and beat it home. Turn the pattern where the paper turns, for a herringbone.
 - **Cycle down Glengesh.** Colm's post bicycle, the hairpins of the pass and a bag of letters. Lean with A and D, brake with E before the bend, and ring the bell at the sheep.
 - **Walk Slieve League.** It opens straight from the title screen, and so does Maghera strand. The places are real, drawn in to a size you can walk in a few minutes.
 - **Skip the walk.** The menu shows the day and what comes next, and will take you straight there.

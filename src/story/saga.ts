@@ -199,6 +199,27 @@ export const chapters: Chapter[] = [
           "Leave them down here on the near grass tonight. I'd like to hear them. I'll tell the man to price something else.",
         ),
       },
+      {
+        do: 'talk', to: 'delia', goal: 'Delia says she will show you what a sheep is for',
+        lines: [
+          line("Are they down? Good. Now I'll show you what they're for."),
+          you('Dinner?'),
+          line("God forgive you. Cloth. I have three winters of Packie's wool spun, and nobody to sit in to the loom."),
+          line("It was my father's. It's in my house, behind the red door. It came over in nineteen pieces, and I put up eighteen."),
+          line('He wove, and my mother spun. It was mostly the men had the looms. The rest of it was only work.'),
+          line('A woman in Dublin used to sell the homespun. She told people nine-tenths of it was done by the women.'),
+          line('I would have liked to hear her tell my father.'),
+        ],
+        replies: [
+          reply('Who taught you to weave?', 'delia-taught', 'Nobody. He went out to the hay, and I sat in.', "He came back and said the cloth was after getting better. I said it must be the weather."),
+          reply('Who gets the loom after you?', 'delia-after', "That's a question with a form attached.", "Go in and sit at it. Then neither of us has to answer."),
+        ],
+      },
+      {
+        do: 'play', id: 'loom', goal: "Weave a piece at Delia's loom, behind the red door", how: 'Pick your colours. Then throw, let it land, and beat it home.', from: 'delia',
+        good: say("My father would have found something wrong with that. He'd have had to put on his glasses.", "I'm keeping it. I'll know what it's for when I need it."),
+        poor: say('Well. Nobody could say a machine did it.', "I'm keeping it all the same. I'll know what it's for when I need it."),
+      },
       { do: 'go', to: 'well', goal: 'Bring Packie a drink of water', act: 'Fill the can', lines: say("There's a sheep looking in my window.", 'She has the look of somebody who was told about it by the others.') },
     ],
   },
@@ -492,6 +513,28 @@ export const chapters: Chapter[] = [
         poor: say('You missed one or two. Nobody was looking at your feet, love. They were looking at your face.', 'Sit down and have a bun. Then get up again.'),
       },
       {
+        do: 'talk', to: 'delia', goal: 'Delia found a use for the cloth',
+        lines: when({
+          'loom:good': [
+            line('I found out what your cloth was for. The county man was blue, in that boat. I sent Tadhg down to put it round him.'),
+            line('He sent back to ask what shop it came from.'),
+            you('What did you say?'),
+            line('I said, one of the houses on your list.'),
+          ],
+          'loom:poor': [
+            line('I found out what your cloth was for. The county man was blue, in that boat. I sent Tadhg down with it.'),
+            line('He put his head out through one of the holes. He thinks that is how we wear it.'),
+            you('Did nobody tell him?'),
+            line('He was so pleased. He asked who made it. I said, one of the houses on your list.'),
+          ],
+        }, [
+          line("The county man was blue, in that boat. I sent Tadhg down with the last piece of my father's cloth."),
+          line('He sent back to ask what shop it came from.'),
+          you('What did you say?'),
+          line('I said, one of the houses on your list.'),
+        ]),
+      },
+      {
         do: 'talk', to: 'packie', goal: 'Packie has kept you a seat by the band',
         lines: when({
           'packie-forty': [line('I told them there are forty. Out loud. You were right. It was one of the lads needed telling, and it was me.'), line("They took it very well.")],
@@ -552,7 +595,7 @@ export const chapters: Chapter[] = [
 
 /** Hers, over the last pictures, if she ticked stay. */
 export const staying: StoryLine[] = say(
-  'The county man went home in the morning, with eight forms and a loaf.',
+  'The county man went home in the morning, with eight forms and a loaf. He forgot to give back the cloth.',
   'He put us down as a village. There was no box for it. He drew one.',
   'I light the fire first thing now. You look along, and you count them. You do it without thinking.',
   'Nóra finished the net. She said it was a terrible net. She started another.',

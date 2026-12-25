@@ -21,6 +21,9 @@ export class Risers {
   readonly object = new THREE.Group();
   readonly items: Riser[] = [];
   awake = false;
+  /** On the wing the ribbons are what she steers by. On foot the petals are enough, and the ribbons only a hint in the air. */
+  flying = false;
+  private seen = 0.2;
   /** Out of sight while a scene plays on the summit. */
   hidden = false;
 
@@ -33,7 +36,7 @@ export class Risers {
       mesh.frustumCulled = false;
       mesh.renderOrder = 19;
       mesh.visible = false;
-      const blown = new THREE.Points(loose, petalMaterial(uniforms, mesh.material.uniforms.uOn));
+      const blown = new THREE.Points(loose, petalMaterial(uniforms));
       blown.position.copy(base);
       blown.frustumCulled = false;
       blown.renderOrder = 20;
@@ -44,10 +47,12 @@ export class Risers {
   }
 
   update(dt: number): void {
+    this.seen = damp(this.seen, this.flying ? 1 : 0.2, 2.2, dt);
     for (const r of this.items) {
       r.on = damp(r.on, this.awake && !this.hidden ? 1 : 0, this.hidden ? 3 : 0.8, dt);
       r.mesh.visible = r.petals.visible = r.on > 0.01;
-      r.mesh.material.uniforms.uOn.value = r.on;
+      r.petals.material.uniforms.uOn.value = r.on;
+      r.mesh.material.uniforms.uOn.value = r.on * this.seen;
     }
   }
 
@@ -127,9 +132,9 @@ function petals(rand: () => number): THREE.BufferGeometry {
   return g;
 }
 
-function petalMaterial(uniforms: SharedUniforms, on: { value: number }): THREE.ShaderMaterial {
+function petalMaterial(uniforms: SharedUniforms): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { uTime: uniforms.uTime, uOn: on },
+    uniforms: { uTime: uniforms.uTime, uOn: { value: 0 } },
     vertexShader: /* glsl */ `
       attribute vec4 aSeed; uniform float uTime; uniform float uOn;
       varying vec3 vCol; varying float vA; varying vec2 vTurn;

@@ -135,6 +135,8 @@ export interface Cycling {
   lean: number;
   /** Which way she looks, radians to the left. */
   look: number;
+  /** How far down she looks, radians, where it is not the road she is watching. At a loom she sits as she does on a bicycle. */
+  nod?: number;
   /** How hard she pedals and brakes, 0..1. */
   effort: number;
   brake: number;
@@ -340,6 +342,16 @@ export interface GameEvents {
   'bike:letters': { position: THREE.Vector3; count: number };
   /** Every frame of a ride: what the wheels, the brakes and the wind in her ears are doing. `on` false at the end. */
   'bike:roll': { position: THREE.Vector3; speed: number; brake: number; grass: number; pedal: number; on: boolean; /** Where the tractor is, while there is one. */ tractor?: THREE.Vector3 };
+  /** Delia's loom (src/loom): yarn off the shelf, the shuttle away and home, the batten, the pedals, and whatever goes wrong. `side` is 1 at her left. */
+  'loom:yarn': { position: THREE.Vector3 };
+  'loom:throw': { position: THREE.Vector3; side: number };
+  'loom:land': { position: THREE.Vector3; side: number };
+  'loom:beat': { position: THREE.Vector3; force: number; ease: number };
+  'loom:tread': { position: THREE.Vector3 };
+  'loom:tap': { position: THREE.Vector3 };
+  'loom:caught': { position: THREE.Vector3 };
+  'loom:part': { position: THREE.Vector3 };
+  'loom:cut': { position: THREE.Vector3 };
   'ui:click': Record<string, never>;
   /** The swans on the lough: they start to sing, she whistles and is answered, they turn, and the bell that turns them back. */
   'lir:song': { position: THREE.Vector3; stage: 'call' | 'gather' | 'turn' | 'after' };
@@ -723,6 +735,7 @@ export type AsideId =
   | 'wreck' | 'sheep' | 'seal' | 'hare' | 'puffin' | 'dolphin' | 'whale' | 'heather' | 'high' | 'swim' | 'rain' | 'idle' | 'dusk' | 'wall' | 'fire' | 'thorn'
   | 'pitch' | 'point' | 'two' | 'goal' | 'wide' | 'saved'
   | 'ride' | 'gallop' | 'pony' | 'stag' | 'deer' | 'goat' | 'fox' | 'eagle' | 'owl' | 'grove' | 'otter' | 'swallow' | 'lough'
+  | 'tau' | 'turf' | 'tower'
   | 'album' | 'albumFull' | 'afloat' | 'offshore' | 'shark' | 'seals' | 'rainbow';
 
 /** Where each instrument of the session is. */

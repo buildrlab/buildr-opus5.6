@@ -299,3 +299,10 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 293 | Nobody lived in the houses along Glengesh. | An old woman stands at her half-door and lifts a hand as you go by. |
 | 294 | On the big night everybody clapped the same way, with elbows out. | Eight people keep time eight ways, to the beat of the tune, and all stop at the silence. Gráinne and Nóra are in the picture now. |
 | 295 | Her parting showed white, and her hair hung in ribbons. | Dark roots, finer strands and a rounder nose. |
+| 296 | The old story went straight to a face. | It opens wide, on the fire, the three of you, and Slieve League over the water. |
+| 297 | The rising winds hung in the sky like white strings while people talked. | On foot you see the petals going up and only a hint of the wind. On the wing it is as clear as before. |
+| 298 | The gale began with her standing still in a field. | Now you're out on the water as it gets up, with lightning over it, and then with Nóra alone on the pier beside the unlit lamp. |
+| 299 | Nothing in the week was about the wool. | On Tuesday, after the sheep, Delia sits you in to her father's loom to weave a piece of Donegal tweed. By Sunday she has found a use for it. |
+| 300 | You passed the T-shaped cross, the turf and the round tower without a word. | She has something to say about each, once. At the well and the bench, the next prompt waits until she has finished her sentence. |
+| 301 | After a game in the week, the sign pointed at some other game while people were still talking, and a place name could hang over the loom. | The sign waits for the day's next step, and place names clear when a game begins. |
+| 302 | If she had just brushed against a wall as she sat down to the loom, she vanished from it. | Her seat stays where it is, at the loom, on the bicycle and in the boat. |

@@ -1,0 +1,69 @@
+/* At the loom. Sits in #ui, so it shares its type, colours and safe edges. */
+.loom { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0.4s; text-shadow: 0 1px 8px #000c, 0 0 2px #0009; }
+.loom.on { opacity: 1; visibility: visible; }
+.loom p { margin: 0; }
+#ui:has(.layer.on) .loom, .photographing .loom { visibility: hidden; }
+.lm-paper { position: absolute; top: calc(var(--safe) - 4px); left: 50%; translate: -50% 0; width: min(560px, 62vw); padding: 7px 16px 9px; box-sizing: border-box; border-radius: 2px; color: #2c251c; text-shadow: none; background: #e9dfc6; box-shadow: 0 3px 14px #0008; rotate: -0.5deg; }
+.lm-paper p { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font: italic 19px/1.2 'Fell', Georgia, serif; }
+.lm-paper b { font-weight: 400; }
+.lm-paper span { font: 500 16px/1 'Alegreya Sans', sans-serif; font-variant-numeric: lining-nums tabular-nums; }
+.lm-paper svg { display: block; width: 100%; height: 34px; margin-top: 3px; overflow: visible; }
+.lm-paper path { fill: none; stroke: #b9ab8b; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.lm-paper .done { stroke: #a3271f; stroke-width: 3; }
+.lm-paper i { position: absolute; bottom: 5px; width: 2px; height: 40px; margin-left: -1px; background: #a3271f; }
+.lm-word { position: absolute; top: 24vh; left: 0; right: 0; text-align: center; font: italic clamp(26px, 3.6vw, 44px)/1.1 'Fell', Georgia, serif; opacity: 0; transition: opacity 0.18s; }
+.lm-word.on { opacity: 1; }
+.lm-word.good { color: #ffe0a6; }
+.lm-foot { position: absolute; left: 0; right: 0; bottom: var(--safe); display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 12px; padding-inline: var(--safe); }
+.lm-tip { font-size: 18px; text-align: center; text-wrap: balance; padding: 6px 15px; border-radius: 3px; background: rgb(7 20 25 / 0.7); text-shadow: none; }
+.lm-tip:empty { display: none; }
+.lm-keys { display: flex; align-items: center; gap: 14px; pointer-events: auto; }
+.loom .lm-key { position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; width: 128px; height: 84px; padding: 0; border-radius: 12px; border: 2px solid rgb(235 230 214 / 0.45); background: rgb(7 20 25 / 0.72); touch-action: none; transition: none; }
+.lm-key b { font: italic 23px/1 'Fell', Georgia, serif; }
+.lm-key kbd { min-width: 30px; font-size: 18px; margin: 0; }
+/* The moment comes in from the ends, as the shuttle does. */
+.lm-key i { position: absolute; inset: 0; border-radius: 10px; background: linear-gradient(var(--lamp), var(--lamp)) center / calc(var(--near, 0) * 100%) 100% no-repeat; opacity: 0.34; }
+.lm-key > :not(i) { position: relative; }
+.lm-key[data-state='soon'] { border-color: var(--lamp); }
+.lm-key[data-state='now'] { color: #24170a; text-shadow: none; background: var(--lamp); border-color: #fff2d6; box-shadow: 0 0 0 5px rgb(255 207 125 / 0.45), 0 0 34px var(--lamp); }
+.lm-key[data-state='now'] kbd { color: #24170a; border-color: rgb(36 23 10 / 0.5); background: none; }
+.loom .lm-turn { width: 62px; height: 62px; padding: 0; border-radius: 50%; border: 2px solid rgb(235 230 214 / 0.4); background: rgb(7 20 25 / 0.6); font-size: 24px; flex: none; opacity: 0; visibility: hidden; touch-action: none; transition: none; }
+.loom[data-part='turns'] .lm-turn { opacity: 0.55; visibility: visible; }
+.loom[data-turn='left'] [data-tap='left'], .loom[data-turn='right'] [data-tap='right'] { opacity: 1 !important; color: #24170a; background: var(--lamp); border-color: #fff2d6; box-shadow: 0 0 0 6px rgb(255 207 125 / 0.45), 0 0 34px var(--lamp); animation: lm-turn 0.5s ease-in-out infinite alternate; }
+@keyframes lm-turn { to { scale: 1.12; } }
+.loom:not([data-mode='weave']) :is(.lm-paper, .lm-keys, .lm-tip, .lm-word) { visibility: hidden; opacity: 0; }
+.loom.over :is(.lm-paper, .lm-foot, .lm-word) { visibility: hidden; }
+.lm-choose { position: absolute; left: 50%; bottom: calc(var(--safe) + 4px); translate: -50% 0; width: max-content; max-width: calc(100vw - 2 * var(--safe)); box-sizing: border-box; padding: 16px 24px 18px; text-align: center; border-radius: 6px; background: rgb(7 20 25 / 0.82); pointer-events: auto; }
+.loom:not([data-mode='choose']) .lm-choose { display: none; }
+.lm-choose h2 { margin: 0 0 3px; font: italic 25px/1.2 'Fell', Georgia, serif; }
+.lm-choose p { font-size: 17px; }
+.lm-yarns { display: flex; justify-content: center; gap: 9px; margin: 14px 0 7px; }
+.loom .lm-yarns button { width: 50px; height: 50px; padding: 0; border-radius: 50%; border: 2px solid rgb(235 230 214 / 0.35); background: repeating-linear-gradient(48deg, #0000 0 3px, #0003 3px 5px), repeating-linear-gradient(-40deg, #0000 0 4px, #fff2 4px 5px), var(--y); }
+.loom .lm-yarns button.on { border-color: var(--lamp); box-shadow: 0 0 0 4px rgb(255 207 125 / 0.5); scale: 1.14; }
+.loom .lm-choose .lm-name { margin-bottom: 11px; font: italic 22px/1.2 'Fell', Georgia, serif; color: #ffe0a6; }
+.lm-choose .main { color: #24170a; background: var(--lamp); }
+.lm-choose .main kbd { color: #24170a; border-color: rgb(36 23 10 / 0.5); background: none; }
+#ui:has(.loom.on) .tune { bottom: auto; top: calc(var(--safe) + 92px); }
+/* It has keys of its own on the glass. */
+#ui:has(.loom.on) .touch { visibility: hidden; }
+#ui.sport:has(.loom.on:not(.over)) .low { top: calc(var(--safe) + 96px); bottom: auto; }
+@media (max-width: 600px) {
+  .lm-paper { width: calc(100vw - 2 * var(--safe) - 62px); left: var(--safe); translate: 0 0; }
+  .lm-paper p { font-size: 16px; }
+  .lm-paper span { font-size: 14px; }
+  .lm-keys { width: 100%; justify-content: center; gap: 10px; }
+  .loom .lm-key { flex: 1 1 0; min-width: 0; max-width: 138px; height: 104px; }
+  .loom .lm-turn { width: 54px; height: 54px; }
+  .lm-foot { bottom: calc(var(--safe) + 14px); }
+  .lm-yarns { flex-wrap: wrap; max-width: 260px; margin-inline: auto; }
+  .lm-word { top: 30vh; }
+}
+@media (max-height: 480px) {
+  .loom .lm-key { height: 62px; }
+  .lm-choose { padding: 9px 18px 11px; }
+  .lm-yarns { margin: 7px 0 4px; }
+  .loom .lm-yarns button { width: 44px; height: 44px; }
+  .loom .lm-choose .lm-name { margin-bottom: 6px; }
+  .lm-tip { font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) { .loom .lm-turn { animation: none !important; } }

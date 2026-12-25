@@ -15,6 +15,7 @@ export const ASKS: Readonly<Record<string, Asks>> = {
   bike: { at: [35, 68, 92], to: ['Get to the bottom with some of the letters', 'Get down with most of the letters, in fair time', 'Every letter, or near it, and as quick as Colm'] },
   trial: { at: [30, 60, 85], to: ['Get them round a gate or two', 'Get 60 out of 100', 'Get 85 out of 100'] },
   bodhran: { at: [45, 70, 90], to: ['Stay with the tune, 45% on the beat', '70% on the beat', '90% on the beat'] },
+  loom: { at: [45, 72, 90], to: ['Finish a cloth that holds together, 45 out of 100', '72 out of 100, with most of the turns', '90 out of 100, even from end to end'] },
   dance: { at: [45, 72, 90], to: ['45% in time', '72% in time', '90% in time'] },
   fish: { at: [40, 65, 88], to: ['Land one over a kilo', 'Land one over three kilos', 'Land one over eight kilos'] },
   sea: { at: [20, 60, 100], to: ['Lift one lobster pot', 'Lift three of the lobster pots', 'Lift all five'] },

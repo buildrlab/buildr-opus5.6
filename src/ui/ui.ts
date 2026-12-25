@@ -379,6 +379,10 @@ export class Ui {
     void box.offsetWidth;
     box.classList.add('on');
   }
+  /** She has started something else before it faded. */
+  clearPlace(): void {
+    this.el.place.classList.remove('on');
+  }
 
   hud(on: boolean): void {
     this.root.classList.toggle('playing', on);

@@ -302,6 +302,8 @@ export class Saga {
   /** The fire they are sitting round, if they are. */
   private hearth: THREE.Vector3 | null = null;
   private stool: THREE.Mesh | null = null;
+  /** For this long the picture stays wide before it goes in to the faces. */
+  private wide = 0;
 
   /** Down on a stool across the fire from them. */
   private settle(fire: THREE.Vector3): void {
@@ -494,6 +496,7 @@ export class Saga {
     else this.stand(body.position, body.yaw);
     this.speaker = 'them';
     this.voice = step.to;
+    this.wide = fire ? 6.5 : 0;
     stage.camera.play(this.shot, 0.7);
     this.facing = true;
     yield 0.6;
@@ -587,6 +590,17 @@ export class Saga {
   /** Over the shoulder of whoever listens, always from the same side of the two. */
   private shot = (t: number, position: THREE.Vector3, target: THREE.Vector3): number => {
     const { state, life, world } = this.deps;
+    if (t < this.wide && this.hearth) {
+      // First the whole of it: the fire, the people round it, and the land across the water.
+      const p = state.player.position;
+      const f = this.hearth;
+      v.subVectors(f, p).setY(0).normalize();
+      const out = 1.6 + t * 0.06;
+      position.set(p.x - v.x * out - v.z * 3.2, f.y + 1.5, p.z - v.z * out + v.x * 3.2);
+      target.copy(f).setY(f.y + 0.55);
+      this.glow.copy(f).setY(f.y + 1);
+      return innerWidth < innerHeight ? 58 : 44;
+    }
     const seated = state.player.gesture === 'sit';
     this.her.copy(state.player.position).setY(state.player.position.y + (seated ? 1.2 : 1.56));
     if (!life.people!.facing?.(this.them, this.voice ?? undefined)) this.them.copy(this.her).addScaledVector(v.set(Math.sin(state.player.yaw), 0, Math.cos(state.player.yaw)), APART);
@@ -652,7 +666,7 @@ export class Saga {
   }
 
   private *scene(id: string): Scene {
-    const { game, ui, state, input } = this.deps;
+    const { game, ui, state, input, life, world } = this.deps;
     const { stage } = game;
     if (id === 'boat') {
       if (!game.offshore(70)) return this.wake();
@@ -676,10 +690,52 @@ export class Saga {
       const from = weather.stormOverride ?? 0;
       const hour = weather.day;
       stage.cinematic(true);
-      yield* tween(6, game.clock, (k) => {
-        weather.stormOverride = from + (0.95 - from) * k;
-        weather.day = hour + (0.79 - hour) * k;
-      });
+      // Out over the water as it gets up, and back to the one person watching it.
+      const pier = game.spot('pier');
+      const nora = life.people?.list.find((p) => p.id === 'nora')?.position;
+      if (pier && nora) {
+        const out = this.seaward(pier);
+        const [ox, oz] = [Math.sin(out), Math.cos(out)];
+        const sea = (p: THREE.Vector3, far: number, aside: number, up: number) =>
+          p.set(pier.x + ox * far + oz * aside, state.tide + up, pier.z + oz * far - ox * aside);
+        yield* stage.fade(1, 0.5);
+        stage.camera.play((t, position, target) => {
+          sea(position, 46 + t * 5, -6, 3.4 - t * 0.12);
+          sea(target, 160, 10, 5);
+          return 52;
+        });
+        yield* stage.fade(0, 0.7);
+        yield* tween(5.2, game.clock, (k) => {
+          weather.stormOverride = from + (0.95 - from) * k;
+          weather.day = hour + (0.79 - hour) * k;
+        });
+        // From whichever side has nothing standing between.
+        const round = (p: THREE.Vector3, far: number, turn: number) =>
+          p.set(nora.x + Math.sin(out + turn) * far, nora.y + 1.7, nora.z + Math.cos(out + turn) * far);
+        const eye = new THREE.Vector3();
+        const inTheWay = (turn: number) => {
+          let n = Math.abs(Math.abs(turn) - 0.7);
+          for (let d = 1; d < 10; d += 0.4) {
+            round(eye, d, turn);
+            if (this.deps.colliders.blocks(eye.x, nora.y + 1, eye.z, 0.15) || world.heightAt(eye.x, eye.z) > nora.y + 1) n += 1;
+          }
+          return n;
+        };
+        const turn = [-0.7, 0.7, -1, 1, -0.4, 0.4, -1.4, 1.4].reduce((best, a) => (inTheWay(a) < inTheWay(best) ? a : best));
+        stage.camera.play((t, position, target) => {
+          round(position, 11 - t * 0.55, turn - t * 0.02);
+          target.set(nora.x, nora.y + 1.45, nora.z);
+          return 34 - t * 0.8;
+        });
+        yield 6;
+        yield* stage.fade(1, 0.5);
+        stage.camera.release(0);
+        stage.camera.behindPlayer();
+        yield 0.2;
+        yield* stage.fade(0, 0.8);
+      }
+      weather.stormOverride = 0.95;
+      weather.day = 0.79;
       stage.cinematic(false);
     }
     if (id === 'dawn') yield* game.tombDawn();

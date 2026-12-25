@@ -29,6 +29,7 @@ import { Keepsake, Reel } from './film';
 import { create as createPub } from './pub';
 import { create as createRace } from './race';
 import { create as createBike } from './bike';
+import { create as createLoom } from './loom';
 import { create as createTrial } from './trial';
 import { Album, KINDS, PAGES } from './game/album';
 import { distanceAhead, filmFor, type Sky } from './game/studio';
@@ -226,6 +227,8 @@ async function start(): Promise<void> {
       veil: (k) => (post.fade = k), finished: () => game.finished, par: { bowls: bowls?.par ?? 7, pocfada: pocfada?.par ?? 9 },
     }, porch));
   }
+
+  join(createLoom(ctx, { ...parts, player: game.player, say: (lines) => ui.say(lines), veil: (k) => (post.fade = k) }));
 
   const { cottage } = world.sites;
   if (cottage && life.session) {
@@ -782,7 +785,7 @@ async function start(): Promise<void> {
   ctx.events.on('sport:done', lay);
 
   /** These show no way out of their own while they are on. */
-  const NO_WAY_OUT = ['bowls', 'race', 'row', 'puca', 'callout', 'bike'];
+  const NO_WAY_OUT = ['bowls', 'race', 'row', 'puca', 'callout', 'bike', 'loom'];
   ui.onQuit = () => game.pastimes.find((p) => p.sport.active)?.sport.stop();
 
   let before = performance.now();

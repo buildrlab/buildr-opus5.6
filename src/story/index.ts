@@ -532,6 +532,18 @@ export const story: Story = {
       [{ text: 'Trees. They all lean the one way,', hold: 3.3 }, { text: 'like people listening at a wall.', hold: 3.3 }],
       [{ text: "It's quieter in here.", hold: 3.0 }, { text: 'The wind has to ask.', hold: 3.0 }],
     ],
+    tau: [
+      [{ text: 'A cross with no top to it. There is one like it on Tory.', hold: 4.6 }, { text: 'The fishermen say a prayer at that one, going out.', hold: 4.0 }],
+      [{ text: "It's a T. Bosun thinks it's a post.", hold: 3.6 }, { text: 'I had to have a word with him.', hold: 3.0 }],
+    ],
+    turf: [
+      [{ text: 'You stand the sods up against each other, and the wind goes through.', hold: 4.8 }, { text: 'They look like people telling secrets.', hold: 3.4 }],
+      [{ text: 'You lift every sod of it by hand, and then you do it again.', hold: 4.6 }, { text: "Gran said it warms you before you ever light it.", hold: 3.8 }],
+    ],
+    tower: [
+      [{ text: 'Cloigtheach, Gran called it. The bell house.', hold: 4.0 }, { text: 'There is no bell, and not much house.', hold: 3.4 }],
+      [{ text: 'They put the door up there, out of reach.', hold: 3.6 }, { text: 'Then somebody left a ladder.', hold: 3.0 }],
+    ],
   },
 
   race: {

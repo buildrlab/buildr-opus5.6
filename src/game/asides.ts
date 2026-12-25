@@ -91,6 +91,10 @@ export class Asides {
       if (pitch && Math.hypot(x - pitch.position.x, z - pitch.position.z) < pitch.width * 0.6) this.want('pitch');
       const groves = this.world.object?.userData.groves as { x: number; z: number; r: number }[] | undefined;
       if (groves?.some((g) => Math.hypot(x - g.x, z - g.z) < g.r)) this.want('grove');
+      const { week, spots } = (this.world.object?.userData ?? {}) as { week?: { object: { visible: boolean }; marks: { name: string; x: number; z: number }[] }; spots?: { tower?: { x: number; z: number } } };
+      const mark = week?.object.visible && week.marks.find((m) => Math.hypot(x - m.x, z - m.z) < (m.name === 'tau' ? 6 : 10));
+      if (mark) this.want(mark.name === 'tau' ? 'tau' : 'turf');
+      if (spots?.tower && Math.hypot(x - spots.tower.x, z - spots.tower.z) < 7) this.want('tower');
       const { lough } = this.world.sites;
       if (lough && state.lit > 0 && Math.hypot(x - lough.centre.x, z - lough.centre.z) < lough.radius + 12) this.want('lough', 14);
       if (y > this.world.heightAt(x, z) + 0.6) this.want('wall');

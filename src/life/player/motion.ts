@@ -624,15 +624,16 @@ export class KeeperMotion {
         this.now[k] = this.want[k];
       }
     const N = this.now;
+    // Always a copy: the seat of a boat or a bicycle is not hers to move.
     const base = boat
-      ? boat.position
+      ? A0.copy(boat.position)
       : bike
-        ? bike.position
+        ? A0.copy(bike.position)
         : P.drum
           ? A0.copy(P.drum.seat).setY(P.drum.seat.y - STOOL)
           : A0.copy(P.position);
     this.floorY = P.position.y;
-    if (h > 0) {
+    if (h > 0 && !boat && !bike) {
       base.x = lerp(base.x, this.bodyAt.x, h);
       base.z = lerp(base.z, this.bodyAt.z, h);
       // As high as the ground she is really over.
@@ -711,7 +712,7 @@ export class KeeperMotion {
       W.lw = W.rw = 1;
       W.curve = 0.13 + 0.05 * Q.effort + 0.1 * Q.jolt;
       // Eyes on the road ahead, into the bend, and level whatever the bicycle is doing.
-      W.headPitch = -0.1 - 0.12 * Q.effort - 0.2 * Q.jolt;
+      W.headPitch = Q.nod ?? -0.1 - 0.12 * Q.effort - 0.2 * Q.jolt;
       W.headYaw = Q.look;
       W.twist = Q.look * 0.25;
       return;

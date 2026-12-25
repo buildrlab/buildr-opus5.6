@@ -291,6 +291,7 @@ export class Game {
   private updateRisers(dt: number): void {
     this.risers.awake = this.state.lit >= 3;
     this.risers.hidden = this.state.lit >= 4 && this.state.cinematic;
+    this.risers.flying = this.state.player.mode === 'glide' || !!this.player.lofting;
     this.risers.update(dt);
     const p = this.state.player;
     if (this.busy || !this.player.hasWing || p.grounded || p.mode === 'swim' || this.player.lofting) return;
@@ -378,7 +379,7 @@ export class Game {
     const { ruins } = this;
     const add = (kind: VisitId, position: THREE.Vector3, radius: number, label: string, scene: () => Scene) => this.usables.push({
       position, radius, rank: 4,
-      label: () => (this.state.player.riding || !this.story.visits?.[kind] ? null : label),
+      label: () => (this.state.player.riding || this.ui.speaking || !this.story.visits?.[kind] ? null : label),
       act: () => this.director.run(this.visitPlace(kind, position, scene)),
     });
     /** A point of a building, from its middle: `x` along the front, `z` out of the door. */
@@ -543,7 +544,7 @@ export class Game {
     }
     if (this.currach && this.showCave()) return;
     if (this.currach?.manned) return this.showPots();
-    if (!this.next || (this.nextFor -= dt) < 0) return ui.goal(null);
+    if (state.week || !this.next || (this.nextFor -= dt) < 0) return ui.goal(null);
     const { label, position, radius } = this.next;
     const far = Math.hypot(position.x - player.position.x, position.z - player.position.z);
     if (far < radius * 0.7) {
@@ -1002,6 +1003,7 @@ export class Game {
     const taken = this.pastimes.find((p) => p.sport.active)?.sport ?? null;
     if (taken && taken !== this.sport) {
       this.sport = taken;
+      this.ui.clearPlace();
       this.ui.sport(true);
       this.ui.prompt(null);
       this.ui.hint(null);

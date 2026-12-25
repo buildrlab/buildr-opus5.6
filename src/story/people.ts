@@ -244,6 +244,7 @@ export const people: readonly Person[] = [
       say("I'm no relation to anybody here. It's a great help. I can say what I like about all of them."),
       say('The flour comes on the boat, and the boat comes when it likes. I have made a cake out of a good intention before now.'),
       say('I always put out one cup too many. You would be surprised how often it is right.'),
+      say("Mine is the red door. There's a loom at the back of it, so mind your shins."),
     ],
     after: [
       say('The county man wrote to me. He wants to know what was in the buns.', 'I wrote back: come and ask.'),
