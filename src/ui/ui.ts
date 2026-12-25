@@ -443,7 +443,7 @@ export class Ui {
         ${card.art ? `<svg class="ink" viewBox="0 0 120 90" aria-hidden="true">${card.art}</svg>` : ''}
         <h2>${escape(card.title)}</h2>
         ${card.rows ? `<ol>${card.rows.map((r, i) => `<li style="--i:${i}"><b>${escape(r.house)}</b><span>${escape(r.line)}</span></li>`).join('')}</ol>` : ''}
-        ${card.text.split('\n\n').map((p) => `<p>${escape(p).replace(/\n/g, '<br>')}</p>`).join('')}
+        ${card.text.split('\n\n').map((p) => `<p>${escape(p).replace(/\n/g, '<br>').replace(/^\[ X \]\s*/, '<i class="box" role="img" aria-label="A box, ticked"></i>')}</p>`).join('')}
         ${card.from ? `<footer>${escape(card.from)}</footer>` : ''}
         <button class="turn">${card.art ? 'Keep it' : card.rows ? 'Give it back to him' : 'Put it back'}</button>
       </article>`);
@@ -465,8 +465,10 @@ export class Ui {
     button.focus({ preventScroll: true });
     return () => {
       age += 1;
-      if (age > 12 && (this.input.take('confirm') || this.input.take('use') || this.input.take('jump'))) close();
-      else if (age <= 12) this.input.clear();
+      // Somebody skipping through the last words should not skip the form as well.
+      const early = card.rows ? 40 : 12;
+      if (age > early && (this.input.take('confirm') || this.input.take('use') || this.input.take('jump'))) close();
+      else if (age <= early) this.input.clear();
       return done;
     };
   }

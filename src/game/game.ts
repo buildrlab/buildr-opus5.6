@@ -2775,6 +2775,8 @@ export class Game {
     this.checkSea();
     this.watchGlides();
     this.director.update(dt);
+    // One the scene had no use for is not kept for when it ends.
+    if (this.busy || this.ui.reading) this.input.take('use');
 
     if (this.gestureLeft > 0) {
       this.gestureLeft -= dt;
@@ -2872,11 +2874,13 @@ export class Game {
       // No pony will go over the edge, so at the cliff the way on begins with getting off.
       const brink = this.respawn === this.world.sites.launch.position && this.respawn.distanceTo(p.position) < 16;
       this.ui.prompt((best && best.rank < 6) || tap || brink ? 'Climb down' : null);
-      if (this.input.take('use') && !this.busy) this.player.dismount();
+      if (!this.busy && this.input.take('use')) this.player.dismount();
       return;
     }
+    // In a scene the press belongs to the scene: it skips a line or closes a letter.
+    if (this.busy || this.ui.reading) return;
     const used = this.input.take('use') || (!!label && this.input.take('confirm'));
-    if (used && best && !this.busy) best.act();
+    if (used && best) best.act();
   }
 
   private updateFlame(dt: number): void {

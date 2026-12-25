@@ -1001,6 +1001,7 @@ export class Saga {
     yield 1.5;
     yield* stage.fade(1, 1.6);
     ui.quiet(false);
+    ui.say([]);
     input.releaseMouse();
     const { list } = this.endings;
     if (list) {

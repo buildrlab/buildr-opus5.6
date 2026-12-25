@@ -15,7 +15,7 @@ import { create as createRowing } from './row';
 import { create as createFishing } from './fish';
 import { CameraRig } from './core/camera';
 import { Saga } from './saga';
-import { chapters, leaving, staying } from './story/saga';
+import { chapters, forms, formsEnd, formsTitle, leaving, staying } from './story/saga';
 import { ColliderIndex } from './core/colliders';
 import { EventBus } from './core/events';
 import { Input } from './core/input';
@@ -264,7 +264,7 @@ async function start(): Promise<void> {
     beside: (who) => { rig.company = who; },
   });
   game.outOnTheSands = folk.onTheSands;
-  const saga = new Saga(ctx, { game, ui, life, world, state, camera: rig, colliders, input, click: () => events.emit('ui:click', {}), met: (id) => folk.met(id) }, chapters, { staying, leaving });
+  const saga = new Saga(ctx, { game, ui, life, world, state, camera: rig, colliders, input, click: () => events.emit('ui:click', {}), met: (id) => folk.met(id) }, chapters, { staying, leaving, list: { title: formsTitle, rows: forms, end: formsEnd } });
 
 
   game.dogTaken = () => folk.busy || finds.atWork || life.toy?.state === 'mouth';

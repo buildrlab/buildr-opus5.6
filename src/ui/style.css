@@ -187,6 +187,9 @@ h1 span { background: linear-gradient(102deg, #cfd6d3 0 38%, #fff6df 47%, #ffd99
 .card.form li span, .card.form p { color: #24365e; font-style: italic; }
 .card.form li span { animation: penned 0.7s calc(0.5s + var(--i) * 0.55s) linear both; }
 .card.form p { margin: 14px 0 0; animation: penned 1s 5.4s linear both; }
+/* Drawn without a ruler. */
+.card.form .box { position: relative; display: inline-block; width: 1em; height: 0.95em; margin: 0 0.6em -0.12em 0; border: 2px solid; border-radius: 1px 3px 2px 4px; rotate: -3deg; }
+.card.form .box::after { content: ''; position: absolute; inset: 1px 0 0 1px; background: linear-gradient(44deg, transparent 44%, currentColor 45% 55%, transparent 56%), linear-gradient(-48deg, transparent 44%, currentColor 45% 55%, transparent 56%); }
 @keyframes penned { from { clip-path: inset(-20% 100% -20% 0); } to { clip-path: inset(-20% -2% -20% 0); } }
 .card h2 { margin: 0 0 12px; font: italic 400 30px/1.1 'Fell', Georgia, serif; }
 .card.book h2 { line-height: 31px; margin-bottom: 0; padding-bottom: 31px; }
