@@ -34,7 +34,7 @@ const RELIEF = /* glsl */ `
   float old = uAge * uAge;
   if (p.z < 0.012) return 0.0002 * cNoise(p * 260.0);
   float n1 = cNoise(p * vec3(60.0, 90.0, 60.0));
-  float h = 0.00012 * cNoise(p * 620.0) + 0.00016 * cNoise(p * 260.0);
+  float h = 0.0001 * cNoise(p * 620.0) + 0.0001 * cNoise(p * 260.0);
   // Across the forehead, never quite level and never whole.
   float fy = p.y + 0.0022 * sin(p.x * 52.0 + uOwn) + 0.0014 * (cNoise(p * 70.0 + uOwn) - 0.5);
   float rows = abs(fract(fy / 0.0088 + uOwn) - 0.5);
@@ -51,7 +51,7 @@ const RELIEF = /* glsl */ `
   h -= 0.0004 * old * bag * smoothstep(0.3, 0.0, abs(fract((p.y + 5.0 * (a - 0.033) * (a - 0.033)) / 0.0024 + 0.25 * n1) - 0.5));
   // Cheeks gone soft, and lines down to the upper lip.
   float cheek = smoothstep(0.03, 0.045, a) * smoothstep(0.02, 0.0, p.y);
-  h -= 0.0005 * old * cheek * cRidge(vec3(p.x * 60.0 + p.y * 70.0, p.y * 45.0, p.z * 120.0));
+  h -= 0.0003 * old * cheek * (1.0 - smoothstep(0.0007, 0.0018, cPx)) * cRidge(vec3(p.x * 60.0 + p.y * 70.0, p.y * 45.0, p.z * 120.0));
   h -= 0.0004 * old * smoothstep(0.3, 0.75, cNoise(p * vec3(330.0, 60.0, 60.0) + uOwn)) * smoothstep(0.24, 0.0, abs(fract(p.x / 0.0034 + 0.9 * n1) - 0.5)) * smoothstep(uMouth - 0.004, uMouth + 0.004, p.y) * smoothstep(uMouth + 0.018, uMouth + 0.01, p.y) * smoothstep(0.024, 0.016, a);
   // Lips are creased from edge to edge.
   float lip = smoothstep(1.02, 0.85, vMade.y);
@@ -68,9 +68,9 @@ const LOOK = /* glsl */ `
     float red = 0.55 * exp(-pow((a - 0.044) / 0.027, 2.0) - pow((p.y + 0.016) / 0.021, 2.0)) + 0.7 * exp(-pow(p.x / 0.0145, 2.0) - pow((p.y - uMouth - 0.029) / 0.012, 2.0)) + 0.25 * exp(-pow(p.x / 0.02, 2.0) - pow((p.y - uMouth + 0.036) / 0.013, 2.0));
     red *= (0.55 + 0.9 * blotch) * (0.5 + 1.1 * uTone.x);
     tone *= mix(vec3(1.0), vec3(1.04, 0.75, 0.69), clamp(red, 0.0, 1.0));
-    // Threads of red in weathered cheeks.
-    float veins = smoothstep(0.045, 0.0, abs(cNoise(p * vec3(150.0, 190.0, 150.0) + uOwn) - 0.5)) * smoothstep(0.4, 0.7, blotch);
-    tone *= mix(vec3(1.0), vec3(0.93, 0.62, 0.58), 0.55 * veins * uTone.x * uAge * smoothstep(0.018, 0.034, a) * smoothstep(0.012, -0.004, p.y) * smoothstep(-0.045, -0.02, p.y));
+    // Weathered cheeks: a flush in soft patches, with no thread of it to be told from the next.
+    float flush = smoothstep(0.25, 0.8, 0.6 * cNoise(p * 85.0 + uOwn) + 0.4 * blotch);
+    tone *= mix(vec3(1.0), vec3(0.97, 0.76, 0.72), 0.5 * flush * uTone.x * uAge * smoothstep(0.018, 0.034, a) * smoothstep(0.012, -0.004, p.y) * smoothstep(-0.045, -0.02, p.y));
     float eye = exp(-pow((a - 0.0325) / 0.0165, 2.0) - pow((p.y - 0.006) / 0.0125, 2.0));
     tone *= mix(vec3(1.0), vec3(0.85, 0.77, 0.77), eye * (0.5 + 0.45 * uAge));
     tone *= mix(vec3(1.0), vec3(1.0, 0.985, 0.93), smoothstep(0.04, 0.06, p.y));
@@ -98,7 +98,7 @@ const LOOK = /* glsl */ `
     float under = smoothstep(-0.06, 0.08, along) * smoothstep(1.02, 0.6, along) * exp(-pow((p.y - line - 0.0012) / (0.0031 - 0.0016 * along), 2.0));
     tone = mix(tone, uBrow, 0.42 * under);
     // Lines hold the dark.
-    tone *= mix(vec3(0.84, 0.66, 0.6), vec3(1.0), smoothstep(-0.0011, 0.00005, cH));
+    tone *= mix(vec3(0.84, 0.72, 0.66), vec3(1.0), smoothstep(-0.0011, 0.00005, cH));
     cShade = 1.0;
     vec2 nostril = (vec2(a, p.y) - uNose.xy) / vec2(0.0033, 0.0016);
     tone *= mix(vec3(1.0), mix(vec3(0.22, 0.09, 0.075), vec3(0.34, 0.17, 0.145), uNose.z), smoothstep(1.4 + 0.5 * uNose.z, 0.4 - 0.3 * uNose.z, length(nostril)));

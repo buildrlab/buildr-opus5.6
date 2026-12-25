@@ -187,7 +187,7 @@ void main() {
           float x = vR.x, run = vR.y, low = smoothstep(9.0, 0.0, vW.y - uFoot);
           float a = texture2D(tNoise, vec2(x * 0.90, run * 0.045 - aTime * 0.30)).a, mid = texture2D(tNoise, vec2(x * 0.26 + 0.3, run * 0.018 - aTime * 0.125)).a, surge = texture2D(tNoise, vec2(x * 0.10 + 0.6, run * 0.030 - aTime * 0.19)).r;
           float lv = run * 0.42 + 0.30 * sin(x * 1.7 + run * 0.3) + 0.2 * mid, hit = fract(sin(floor(lv) * 12.99) * 43758.5), burst = exp(-fract(lv) * 4.5) * smoothstep(0.25, 0.8, hit);
-          vec3 at = (vec3(texture2D(tNoise, vec2(0.13, run * 0.040)).r, texture2D(tNoise, vec2(0.57, run * 0.033)).r, texture2D(tNoise, vec2(0.81, run * 0.047)).r) - 0.5) * vec3(1.6, 2.6, 2.6) + vec3(0.0, 0.62, -0.58) * (0.35 + 0.65 * low);
+          vec3 at = (vec3(texture2D(tNoise, vec2(0.13, run * 0.040)).r, texture2D(tNoise, vec2(0.57, run * 0.033)).r, texture2D(tNoise, vec2(0.81, run * 0.047)).r) - 0.5) * vec3(1.6, 2.6, 2.6) * mix(1.0, 0.30, low) + vec3(0.0, 0.62, -0.58) * (0.35 + 0.65 * low); // it comes down on the middle of the pool
           vec3 wide = vec3(0.40, 0.19, 0.17) * (1.0 + 0.9 * burst + 0.7 * low), g3 = (vec3(x) - at) / wide;
           float dens = dot(exp(-g3 * g3), vec3(1.0, 0.72, 0.60)) + 0.15 * smoothstep(1.7 + 0.5 * low, 0.3, abs(x)) * (0.4 + burst);
           float th = a * 0.55 + mid * 0.45, fallA = smoothstep(0.06, 1.20, dens * (0.015 + 1.75 * smoothstep(0.40, 0.70, th) + 0.55 * burst * smoothstep(0.30, 0.55, a)) * (0.40 + 1.0 * surge)) * smoothstep(1.0, 0.8, e);
@@ -224,7 +224,9 @@ void main() {
   /** Spray at the foot of the fall, and the mist that lies on the water at either end of the day */
   private vapour(l: LoughPlan, r: () => number, tex: LandTextures, low: boolean) {
     const at: number[] = [], how: number[] = [], foot = l.fall[l.fall.length - 1];
-    for (let k = 0; k < (low ? 4 : 11); k++) { const up = r(); at.push(foot.x + (r() - 0.5) * (2.2 + 2.6 * (1 - up)), l.level + 0.3 + up * up * 2.2, foot.z + (r() - 0.5) * (2.2 + 2.6 * (1 - up)), 1.3 + r() * 1.9); how.push(r(), 0.62, 1); }
+    // thin and wide and low, lying either side of where the water lands and drifting along the foot of the rock
+    const ax = l.x - foot.x, az = l.z - foot.z, al = Math.hypot(ax, az) || 1, out = [ax / al, az / al];
+    for (let k = 0; k < (low ? 4 : 11); k++) { const side = ((k % 2 ? 1 : -1) * (k >> 1)) / (low ? 1 : 5) * 3.6 + (r() - 0.5) * 0.7, o = 0.4 + r() * 1.5, near = 1 - Math.abs(side) / 4.6; at.push(foot.x - out[1] * side + out[0] * o, l.level + 0.15 + 0.75 * near * r(), foot.z + out[0] * side + out[1] * o, 1.7 + r() * 1.5); how.push(r(), 0.34 + 0.30 * near, 0.45 + 0.55 * near); }
     const N = low ? 12 : 26;
     for (let k = 0; k < N; k++) { const a = k * 2.4, d = l.r * 0.92 * Math.sqrt((k + 0.5) / N); at.push(l.x + Math.cos(a) * d, l.level + 0.45 + r() * 0.5, l.z + Math.sin(a) * d, 6.5 + r() * 4.5); how.push(r(), 0.16 + r() * 0.06, 0); }
     const quad = new THREE.PlaneGeometry(2, 2), g = new THREE.InstancedBufferGeometry();
@@ -237,11 +239,11 @@ void main() {
         void main() {
           vQ = position.xy; vSeed = aHow.x;
           vec3 p = aAt.xyz; float t = aTime * 0.03 + aHow.x * 6.28;
-          if (aHow.z < 0.5) p.xz += vec2(sin(t), cos(t * 0.8)) * 3.0 - aWindDir * 2.0 * aWindPow; else p.y += 0.25 * sin(aTime * 1.3 + aHow.x * 40.0);
+          if (aHow.z < 0.3) p.xz += vec2(sin(t), cos(t * 0.8)) * 3.0 - aWindDir * 2.0 * aWindPow; else p.y += 0.25 * sin(aTime * 1.3 + aHow.x * 40.0);
           vec3 rt = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), up = vec3(0.0, 1.0, 0.0);
           vW = p + (rt * position.x + up * position.y * aHow.y) * aAt.w;
-          vA = aHow.z > 0.5 ? 0.42 : uMist * 0.42;
-          { vec3 e = cameraPosition - p; float d = length(e); vA *= smoothstep(1.0, 5.0, d) * (1.0 - (1.0 - aHow.z) * smoothstep(0.10, 0.42, e.y / d)); } // seen from above it would be all edges
+          vA = aHow.z > 0.3 ? 0.34 * aHow.z : uMist * 0.42;
+          { vec3 e = cameraPosition - p; float d = length(e); vA *= smoothstep(1.0, 5.0, d) * (1.0 - (1.0 - step(0.3, aHow.z)) * smoothstep(0.10, 0.42, e.y / d)); } // seen from above it would be all edges
           gl_Position = projectionMatrix * viewMatrix * vec4(vW, step(0.003, vA));
         }`,
       fragmentShader: /* glsl */ `${ATM}\n${LAND}\n${LANDTEX}\n${LIT}\nvarying vec2 vQ; varying vec3 vW; varying float vA, vSeed;
@@ -365,6 +367,14 @@ void main() {
       if (r() > 0.42) continue;
       const p = line[k], q = line[k + 1], e = Math.hypot(q.x - p.x, q.z - p.z) || 1, d = 1.15 + r() * 0.6, x = p.x - ((q.z - p.z) / e) * d * s, z = p.z + ((q.x - p.x) / e) * d * s;
       if (island.pathAt(x, z) < 0.1 || island.loughAt(x, z) < 3) rock(x, z, 0.28 + r() * r() * 0.75);
+    }
+    // blocks split off the ledges above, square still, lying as they fell; too low to stop anyone, and drawn from dice of their own
+    let dn = 0.713; const dice = () => (dn = (dn * 89.17 + 0.41421) % 1);
+    for (let k = 0; k < (low ? 26 : 70); k++) {
+      const a = l.up + (dice() + dice() - 1) * 1.25, [x, z] = edge(a, 2.9 - Math.pow(dice(), 0.6) * 3.4), y = h(x, z), w = 0.22 + dice() * dice() * 0.62;
+      if (Math.hypot(x - foot.x, z - foot.z) < 1.7 || y > l.level + 0.9 || y < l.level - 0.5) continue;
+      b.at(x, y, z, dice() * 6.283); b.set(Surf.Stone, [0x7d7a74, 0x6d6b66, 0x8d8981][Math.floor(dice() * 3)]);
+      b.box(0, -0.12, 0, w * (1.1 + dice() * 0.7), 0.12 + w * (0.45 + dice() * 0.35), w, { round: true, jit: 0.09, worn: true });
     }
     // the flat stone by the beach, worn by sitting
     const s = l.seat, y = h(s.x, s.z);

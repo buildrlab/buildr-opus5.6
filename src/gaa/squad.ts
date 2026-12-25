@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { Borrowed, Life } from '../core/types';
 import type { Folk, FolkLook } from '../life/player/folk';
+import { strip } from '../life/player/wardrobe';
 import { dancer, type Playing } from './crowd';
 import type { Player } from './full';
 
@@ -33,6 +34,7 @@ const dress = (kit: Kit, scale: number, girth: number, h: Head, woman = false): 
   boots: 0x1b1a1c,
   gloves: kit.gloves,
   knit: false,
+  wear: [strip(kit)],
 });
 /** In the order of `runners`: two of hers, her goalkeeper, three of theirs, their goalkeeper and the referee. It is 1980, so nobody has had a haircut. */
 const LOOKS: [FolkLook, number][] = [
@@ -160,7 +162,7 @@ function shirt(n: number, colour: string, girth: number, keep: <T extends { disp
   geo.computeVertexNormals();
   const m = new THREE.Mesh(geo, keep(new THREE.MeshStandardMaterial({ map, transparent: true, alphaTest: 0.3, roughness: 0.9 })));
   m.rotation.y = Math.PI;
-  m.position.set(0, 0.075, -0.128 * girth - 0.004);
+  m.position.set(0, 0.075, -0.128 * girth - 0.0095);
   m.receiveShadow = true;
   return m;
 }

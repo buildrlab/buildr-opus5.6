@@ -49,6 +49,8 @@ export interface FolkLook {
   head?: (keep: <T extends { dispose(): void }>(t: T) => T, skull: Skull) => THREE.Object3D;
   /** Garments with a cut of their own, over all the rest, in the order they are put on. */
   wear?: Garment[];
+  /** The strap of a bag goes across this one, so the cloth is drawn towards it. */
+  strap?: boolean;
   /** What closes the body at the neck: a ribbed band, a high roll of wool, or nothing. */
   neck?: 'band' | 'roll' | 'none';
   /** Stitches of the knitting: 1 an Aran, 0.5 plain. */
@@ -344,6 +346,7 @@ const WORN: Stuff = {
     float h = 0.0003 * cNoise(p * 150.0);
     float jersey = step(0.1, vKnit) * step(vKnit, 0.4);
     if (cloth > 0.01) h += cloth * (vKnit < -3.5 && vKnit > -4.5 ? oilFolds(p) : bodyFolds(p) * (1.0 + 0.35 * jersey));
+    if (uStrap > 0.5 && vStuff.y < 0.5) h += strapFolds(p);
     if (jersey > 0.5) h += cloth * 0.0008 * stitch(threads(p)) * (1.0 - smoothstep(0.0006, 0.0017, cPx));
     else h += cloth * knit * (0.0011 * abs(sin(side * 310.0)) * (0.6 + 0.4 * sin(p.y * 620.0)) + 0.0007 * cNoise(p * 240.0));
     if (vStuff.y > 0.01) h += vStuff.y * 0.0022 * cRidge(p * vec3(14.0, 34.0, 14.0)) * smoothstep(0.02, 0.08, p.y);
@@ -357,6 +360,7 @@ const WORN: Stuff = {
     diffuseColor.rgb *= oil ? 0.93 + 0.14 * worn : hide > 0.5 ? 0.86 + 0.28 * worn : mix(0.93 + 0.06 * worn, 1.0, max(bare, pale));
     // The folds are there for the light to find. Only the foot of one is a little darker.
     if (hide < 0.5 && !oil) cShade = mix(0.93, 1.0, smoothstep(0.0, 0.0018, cH));
+    if (uStrap > 0.5 && hide < 0.5 && bare < 0.5) cShade *= mix(0.72, 1.0, smoothstep(0.0, 0.011, abs(strapAt(p).x) - 0.0155 + 0.2 * armAt(p).z));
     cFuzz = (1.0 - bare) * (1.0 - hide) * (oil ? 0.0 : 1.0);
     // Knees, elbows and the seat go pale before the rest does.
     float rub = (1.0 - bare) * (1.0 - hide) * (cBell(p.y - 0.48, 0.05) * step(0.02, p.z) * step(p.y, 0.8) + 0.6 * cBell(length(vec2(abs(p.x) - 0.29, p.y - 1.12)), 0.05)) * smoothstep(0.3, 0.7, worn);
@@ -424,7 +428,13 @@ const REDYE = /* glsl */ `{
 }`;
 
 /** Wool, linen and leather in one material: knitting shows where the wearer has it. */
-export function folkMaterial(vest?: number, over?: FolkLook['over'], plain = true, hers = false): THREE.MeshStandardMaterial {
+export function folkMaterial(
+  vest?: number,
+  over?: FolkLook['over'],
+  plain = true,
+  hers = false,
+  strap = { value: hers ? 1 : 0 },
+): THREE.MeshStandardMaterial {
   const dye = { value: new THREE.Color(over?.colour ?? vest) };
   // Drawn on in the resting pose: open at the throat, buttoned below, stitched along the edge.
   const worn =
@@ -456,6 +466,7 @@ export function folkMaterial(vest?: number, over?: FolkLook['over'], plain = tru
     'folk' + (over?.kind ?? (vest === undefined ? '' : 'vest')) + (plain ? '-plain' : '') + (hers ? '-hers' : '');
   m.onBeforeCompile = (s) => {
     s.uniforms.uCoat = dye;
+    s.uniforms.uStrap = strap;
     if (hers) Object.assign(s.uniforms, DYE);
     s.vertexShader = s.vertexShader
       .replace(
@@ -668,7 +679,9 @@ export function makeFolk(
   share(cloth, rig);
   const body = new THREE.SkinnedMesh(
     cloth,
-    look.vest === undefined && !look.over ? mats.cloth : keep(folkMaterial(look.vest, look.over, quality === 'low')),
+    look.vest === undefined && !look.over && !look.strap
+      ? mats.cloth
+      : keep(folkMaterial(look.vest, look.over, quality === 'low', false, { value: look.strap ? 1 : 0 })),
   );
   body.frustumCulled = false;
   body.bind(rig.skeleton, new THREE.Matrix4());

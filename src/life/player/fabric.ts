@@ -90,6 +90,27 @@ float bodyFolds(vec3 p) {
   return h;
 }`;
 
+/** The strap of a bag from the right shoulder to the left hip, as `sling` in wardrobe.ts cuts it: how far off its middle, and how far down it. */
+const STRAP = /* glsl */ `
+uniform float uStrap;
+vec2 strapAt(vec3 p) { return vec2((p.x + 0.085) * 0.859 + (p.y - 1.447) * 0.512, (p.x + 0.085) * 0.512 - (p.y - 1.447) * 0.859); }
+/** Pressed flat under it, puffed up along both its edges, and drawn into short slanting folds that die away from it. */
+float strapFolds(vec3 p) {
+  vec2 at = strapAt(p);
+  float off = abs(at.x) - 0.0155;
+  float on = uStrap * (1.0 - armAt(p).z) * smoothstep(0.9, 0.96, p.y);
+  if (on < 0.01 || off > 0.11) return 0.0;
+  float side = (at.x > 0.0 ? 3.0 : 13.0) + (p.z > 0.0 ? 0.0 : 20.0);
+  // It bears hardest on the shoulder and at the hip.
+  float load = 0.55 + 0.45 * smoothstep(0.12, 0.42, abs(at.y - 0.27) * 1.6);
+  float puff = 0.0026 * smoothstep(-0.004, 0.009, off) * smoothstep(0.034, 0.009, off);
+  // Few of them, unlike in length, and bare cloth between one bunch and the next.
+  float bunch = smoothstep(0.24, 0.6, cNoise(vec3(at.y * 13.0, 2.0, side + 5.0)));
+  float reach = mix(0.035, 0.1, bunch);
+  float drawn = 0.0052 * bunch * smoothstep(0.0, 0.012, off) * smoothstep(reach, 0.012, off) * cFold(cNoise(vec3(at.y * 27.0 + off * 22.0, off * 9.0, side)));
+  return on * load * (puff + drawn);
+}`;
+
 /** Waxed cotton is stiff: it hangs in a few long folds from wherever it is held up, each with a crisp edge, and hardly creases between them. */
 const OILED = /* glsl */ `
 float oilEdge(float n) { float k = 1.0 - abs(2.0 * n - 1.0); return k * k * (1.5 - 0.5 * k); }
@@ -159,7 +180,7 @@ export function fabric(s: Shader, stuff: Stuff): void {
       `#include <normal_pars_fragment>
       uniform float uSoak;
       ${NOISE}
-      ${stuff.body ? BODY + OILED : ''}
+      ${stuff.body ? BODY + STRAP + OILED : ''}
       float cH, cPx, cRough, cShade, cNear;
       float clothHeight(vec3 p) { ${stuff.height} }
       ${TILT}`,

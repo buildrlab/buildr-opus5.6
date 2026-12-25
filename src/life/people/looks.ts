@@ -478,6 +478,7 @@ export const LOOKS: Record<PersonId, FolkLook> = {
     ],
   },
   colm: {
+    strap: true,
     scale: 1.05,
     girth: 1.1,
     face: {
@@ -515,6 +516,7 @@ export const LOOKS: Record<PersonId, FolkLook> = {
           { x: 0.085, y: 1.235, wide: 0.075, deep: 0.03 },
         ],
       }),
+      wear.sling(0x55321a, 0.0215, 1, 0.086),
       // Bicycle clips.
       wear.band(0xa7abab, 0.142, 0.152, 0.0235, ['leg', 'sock'], true),
     ],

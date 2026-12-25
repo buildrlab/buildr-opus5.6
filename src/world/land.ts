@@ -156,8 +156,13 @@ vec3 skRock(vec3 p, vec3 n) {
   // at each parting: a lit lip where the lower bed stands out, a dark slot where it is weathered back
   float dp = min(fb, two * abs(fb - cut) + (1.0 - two)), up1 = min(1.0 - fb, two * (cut - fb) * step(fb, cut) + (1.0 - two * step(fb, cut)));
   float slot = smoothstep(0.035 + aa * 1.4, 0.0, min(dp, 1.0 - fb)), under = smoothstep(0.22, 0.0, up1), lip = smoothstep(0.10 + aa, 0.02, dp) * (1.0 - slot);
-  c *= 1.0 - near * (0.62 * slot + 0.26 * under * step(0.35, h.x));
-  c *= 1.0 + near * 0.32 * lip * step(h.x, 0.6);
+  // no parting runs the length of a cliff: it closes up for a stretch, or the face has come away there and left one clean block
+  float brk = texture2D(tNoise, vec2(along * 0.031 + h.x * 3.0, id * 0.37 + upper * 0.19)).r * 0.62 + texture2D(tNoise, vec2(along * 0.11 + h.y * 5.0, id * 0.23)).g * 0.38, keepB = smoothstep(0.40, 0.58, brk);
+  float slab = smoothstep(0.52, 0.64, texture2D(tNoise, vec2(along * 0.019 + 0.4, p.y * 0.034)).r);
+  keepB *= 1.0 - 0.80 * slab;
+  c *= 1.0 - near * keepB * (0.66 * slot + 0.26 * under * step(0.35, h.x));
+  c *= 1.0 + near * 0.32 * lip * step(h.x, 0.6) * keepB;
+  c = mix(c, vec3(0.232, 0.220, 0.200) * (0.72 + 0.56 * f), 0.55 * slab * (1.0 - smoothstep(0.62, 0.88, n.y)));
   c *= 1.0 - jn * near * 0.55 * max(jw.x, jw.y);
   // level rock shows its worn top, not the edges of its beds
   float flatk = smoothstep(0.62, 0.88, n.y);
@@ -166,6 +171,12 @@ vec3 skRock(vec3 p, vec3 n) {
   worn = mix(worn, vec3(0.275, 0.260, 0.235), smoothstep(0.46, 0.80, t1));
   c = mix(c, worn, flatk);
   c *= mix(0.84, 1.0, max(smoothstep(0.97, 0.80, cr), flatk));
+  { // grass, thrift and fern root on the ledges and hang from the cracks, in some reaches and not in others, never where the spray is salt
+    float ck = texture2D(tNoise, vec2(along * 0.043 + 0.7, p.y * 0.050)).r, tuft = texture2D(tNoise, vec2(along * 0.55, p.y * 0.42)).a * 0.6 + texture2D(tNoise, vec2(along * 1.7, p.y * 1.1)).a * 0.4;
+    float ledge = max(smoothstep(0.34, 0.02, dp) * near * keepB, max(jw.x, jw.y) * jn * 0.8);
+    float leaf = smoothstep(0.50, 0.66, ck + (tuft - 0.5) * 0.5 + 0.20 * ledge - 0.06) * smoothstep(0.42, 0.60, tuft * 0.55 + ledge * 0.50) * smoothstep(9.0, 16.0, p.y) * (1.0 - flatk);
+    c = mix(c, mix(vec3(0.040, 0.058, 0.022), vec3(0.120, 0.150, 0.048), tuft), 0.88 * leaf);
+  }
   // grain, laid on whichever way the face looks
   vec2 fw = abs(n.x) > abs(n.z) ? vec2(p.z, p.y) : vec2(p.x, p.y);
   float g1 = mix(texture2D(tNoise, fw * 0.45).a, texture2D(tNoise, p.xz * 0.45).a, flatk), g2 = mix(texture2D(tNoise, fw * 1.9).a, texture2D(tNoise, p.xz * 1.9).a, flatk);
@@ -190,22 +201,28 @@ export const QUARTZ = /* glsl */ `
 vec3 skQuartz(vec3 p, vec3 n) {
   float along = p.x * 0.5 + p.z * 0.86, eye = distance(p, cameraPosition);
   float w1 = texture2D(tNoise, vec2(along * 0.0021, p.y * 0.0040)).r, w2 = texture2D(tNoise, vec2(along * 0.011, p.y * 0.017)).r;
-  // the beds are folded and tipped, and slip against one another where the cliff has faulted
-  float bed = p.y + p.z * 0.14 - p.x * 0.06 + (w1 - 0.5) * 36.0 + (w2 - 0.5) * 4.5;
-  float b1 = texture2D(tNoise, vec2(bed * 0.0125, along * 0.0011)).r, b2 = texture2D(tNoise, vec2(bed * 0.047, along * 0.0032 + 0.3)).b, b3 = texture2D(tNoise, vec2(bed * 0.19, along * 0.012 + 0.6)).b, b4 = texture2D(tNoise, vec2(bed * 0.83, along * 0.05)).b;
+  // the beds are tipped and gently folded; bent any harder they turn to marble
+  float bed = p.y + p.z * 0.14 - p.x * 0.06 + (w1 - 0.5) * 17.0 + (w2 - 0.5) * 2.6;
+  float b1 = texture2D(tNoise, vec2(bed * 0.0125, along * 0.0011)).r, b2 = texture2D(tNoise, vec2(bed * 0.047, along * 0.0042 + 0.3)).r, b3 = texture2D(tNoise, vec2(bed * 0.16, along * 0.021 + 0.6)).r;
   // rain and rockfall draw their own lines down the face
-  float run = texture2D(tNoise, vec2(along * 0.034 + w2 * 0.25, p.y * 0.0042)).r, run2 = texture2D(tNoise, vec2(along * 0.13 + w2 * 0.6, p.y * 0.011)).b;
-  float tone = b1 * 0.44 + b2 * 0.40 + b3 * 0.26 + b4 * 0.14 * smoothstep(260.0, 60.0, eye) - 0.05 + (run2 - 0.5) * 0.24;
-  vec3 c = mix(vec3(0.092, 0.087, 0.086), vec3(0.150, 0.138, 0.126), smoothstep(0.32, 0.47, tone));
-  c = mix(c, vec3(0.262, 0.238, 0.205), smoothstep(0.46, 0.60, tone));
-  c = mix(c, vec3(0.430, 0.400, 0.350), smoothstep(0.62, 0.76, tone));
-  // iron: whole bays of the cliff are ochre and rust, others none at all
-  float iron = smoothstep(0.44, 0.66, texture2D(tNoise, vec2(along * 0.0043 + 0.2, p.y * 0.0063)).r * 0.62 + run * 0.38);
-  c = mix(c, c * mix(vec3(1.75, 1.05, 0.48), vec3(1.62, 0.78, 0.44), smoothstep(0.4, 0.6, b2)), iron * 0.78);
+  float run = texture2D(tNoise, vec2(along * 0.034 + w2 * 0.25, p.y * 0.0042)).r, run2 = texture2D(tNoise, vec2(along * 0.13 + w2 * 0.35, p.y * 0.016)).r;
+  // the face itself is broken stone: blocks and scars of every size, each lit along its upper edge and dark beneath
+  vec2 q = vec2(along + p.y * 0.22, p.y - along * 0.12), lift = vec2(0.35, 1.0);
+  float f1 = texture2D(tNoise, q * vec2(0.026, 0.013)).r, f2 = texture2D(tNoise, q * vec2(0.115, 0.043) + 0.3).r, f3 = texture2D(tNoise, q * vec2(0.37, 0.24) + 0.7).g;
+  float r1 = f1 - texture2D(tNoise, (q + lift * 7.0) * vec2(0.026, 0.013)).r, r2 = f2 - texture2D(tNoise, (q + lift * 2.4) * vec2(0.115, 0.043) + 0.3).r, r3 = f3 - texture2D(tNoise, (q + lift * 0.7) * vec2(0.37, 0.24) + 0.7).g;
+  float fine = smoothstep(420.0, 90.0, eye), rel = r1 * 0.95 + r2 * 0.75 + r3 * 0.80 * fine;
+  float tone = b1 * 0.30 + b2 * 0.30 + b3 * 0.17 + f1 * 0.13 + f2 * 0.09 + f3 * 0.09 * fine + 0.045 * (1.0 - fine) - 0.040 + (run2 - 0.5) * 0.12;
+  vec3 c = mix(vec3(0.112, 0.106, 0.104), vec3(0.168, 0.157, 0.146), smoothstep(0.32, 0.50, tone));
+  c = mix(c, vec3(0.240, 0.222, 0.196), smoothstep(0.44, 0.62, tone));
+  c = mix(c, vec3(0.350, 0.328, 0.290), smoothstep(0.56, 0.76, tone));
+  // iron: some bays of the cliff are stained ochre and rust, bleeding downward, and most hardly at all
+  float iron = smoothstep(0.48, 0.70, texture2D(tNoise, vec2(along * 0.0043 + 0.2, p.y * 0.0063)).r * 0.52 + run * 0.28 + f2 * 0.20);
+  c = mix(c, c * mix(vec3(1.50, 1.04, 0.62), vec3(1.44, 0.88, 0.58), smoothstep(0.35, 0.65, b1)), iron * 0.72);
+  c *= clamp(1.0 + rel * 1.35, 0.42, 1.60);
   // joints and dark clefts
-  float cl = smoothstep(0.42, 0.26, run) * 0.42 + smoothstep(0.38, 0.28, run2) * 0.35 * smoothstep(420.0, 120.0, eye);
+  float cl = smoothstep(0.42, 0.26, run) * 0.40 + smoothstep(0.38, 0.28, run2) * 0.30 * smoothstep(420.0, 120.0, eye);
   c *= 1.0 - cl;
-  c *= 0.82 + 0.36 * texture2D(tNoise, vec2(along, p.y) * 0.21).a;
+  c *= 0.86 + 0.28 * texture2D(tNoise, vec2(along, p.y) * 0.21).a;
   // black and weedy where the swell reaches, then a pale scoured band
   float up = p.y + (w2 - 0.5) * 6.0;
   c = mix(c, vec3(0.205, 0.190, 0.165), 0.45 * smoothstep(14.0, 6.0, up));
@@ -462,16 +479,16 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           trail *= 1.0 - 0.18 * rut;
           // rain left standing on the way; it dries as the lights come back
           float onT = smoothstep(0.35, 0.65, pw) * (1.0 - sd) * smoothstep(0.93, 0.975, wn.y) * smoothstep(95.0, 70.0, vW.y);
-          float pn = texture2D(tNoise, vW.xz * 0.083 + 0.17).r * 0.74 + texture2D(tNoise, vW.xz * 0.27).r * 0.26 - 0.05 * rut + (bw.h - 0.40) * 0.22;
+          float pn = texture2D(tNoise, vW.xz * 0.083 + 0.17).r * 0.74 + texture2D(tNoise, vW.xz * 0.27).r * 0.26 - 0.05 * rut + smoothstep(0.50, 0.80, bw.h) * 0.075 + (bw.h - 0.40) * 0.035; // only real stones break the water, not every grain
           float lvl = mix(0.300, 0.226, aHeal) + 0.10 * aSoak;
           // water finds its own level: stones and the grass stand out of it. Far off it melts into one soft sheen
           float deep = lvl - pn;
-          pud = smoothstep(-0.10 * farP, 0.020 + 0.09 * farP, deep) * smoothstep(0.55 - 0.3 * farP, 0.85, onT) * (1.0 - 0.45 * farP) * smoothstep(0.3, 0.7, pt) * smoothstep(0.9950, 0.9985, wn.y); // and stands only where it cannot run off
+          pud = smoothstep(-0.10 * farP, 0.032 + 0.08 * farP, deep) * smoothstep(0.55 - 0.3 * farP, 0.85, onT) * (1.0 - 0.45 * farP) * smoothstep(0.3, 0.7, pt) * smoothstep(0.9950, 0.9985, wn.y); // and stands only where it cannot run off
           mud = smoothstep(-0.13, -0.01, deep) * onT;
           trail *= 1.0 - 0.52 * mud; // soaked round the edge
-          trail = mix(trail, vec3(0.058, 0.046, 0.034) * (0.6 + 0.8 * dot(bw.c, vec3(2.0))), smoothstep(0.0, 0.05, deep) * pud * 0.85); // the bed shows through the shallows
+          trail = mix(trail, vec3(0.036, 0.028, 0.019) * (0.6 + 0.8 * dot(bw.c, vec3(2.0))), smoothstep(0.0, 0.07, deep) * pud * 0.90); // the bed shows through the shallows
           col = mix(col, trail, pt * (1.0 - sd * 0.55));
-          dent = mix(dent, bw.s, pt * (1.0 - sd * 0.55)) * (1.0 - pud); sees = mix(sees, bw.o, pt);
+          dent = mix(dent, bw.s * (1.0 - 0.62 * mud), pt * (1.0 - sd * 0.55)) * (1.0 - pud); sees = mix(sees, bw.o, pt);
           gloss = max(gloss, pt * mud * (0.55 + 0.35 * smoothstep(0.5, 0.3, bw.h)) * (1.0 - pud));
           rockK *= 1.0 - pt;
         }
@@ -566,14 +583,18 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
             float tight = mix(18.0, 260.0, gloss * gloss);
             outgoingLight += aSunCol * sunny * pow(hd, tight) * (tight + 8.0) * 0.0398 * 0.045 * gloss * nl;
             vec3 rv2 = reflect(sv, normalize(mix(wn2, vec3(0.0, 1.0, 0.0), 0.35))); rv2.y = abs(rv2.y);
-            outgoingLight += skAir(rv2) * fre * gloss * 0.55 * sees * skIn.x;
+            outgoingLight += skAir(rv2) * fre * gloss * mix(0.55, 0.26, pt) * sees * skIn.x;
           }
           if (pud > 0.01) {
             float nearP = smoothstep(26.0, 5.0, distance(vW, cameraPosition)), wetAir = max(aStorm * 0.9, aRain), drop = wetAir * (texture2D(tNoise, vW.xz * 1.9 + aTime * 0.9).a - 0.5) * 0.08 * (1.0 - 0.6 * nearP);
             vec2 ring = nearP * wetAir > 0.02 ? skRings(vW.xz) * 0.34 * nearP * wetAir : vec2(0.0);
             vec3 pr = reflect(sv, normalize(vec3((gr - 0.5) * 0.012 + drop + ring.x, 1.0, (n1 - 0.5) * 0.012 - drop + ring.y)));
             pr.y = abs(pr.y);
-            outgoingLight = mix(outgoingLight, skAir(pr) + aSunCol * pow(max(dot(pr, aSunDir), 0.0), 220.0) * 2.0, pud * (1.0 - 0.70 * farP) * (0.05 + 0.90 * pow(max(1.0 - max(-sv.y, 0.0), 0.0), 3.2)));
+            // peaty water: from above you look into it, and low down it holds the sky a good deal darker than the sky is, with the banks standing in its near-level reflections
+            float bank = smoothstep(0.02, 0.20, pr.y + (n2 - 0.5) * 0.10), road = 1.0 - sd;
+            vec3 held = skAir(pr) * mix(vec3(0.85), vec3(0.50, 0.49, 0.46), road); held = mix(held, mix(held, vec3(0.050, 0.056, 0.036) * (0.4 + 0.9 * dot(skAir(vec3(0.0, 1.0, 0.0)), vec3(0.333))), 0.72 * road), 1.0 - bank);
+            float brim = mix(1.0, smoothstep(0.30, 0.95, pud), road * (1.0 - farP)); // mud shows through where it thins
+            outgoingLight = mix(outgoingLight, held + aSunCol * pow(max(dot(pr, aSunDir), 0.0), 220.0) * 2.0 * brim, pud * brim * (1.0 - 0.70 * farP) * (0.035 + 0.85 * pow(max(1.0 - max(-sv.y, 0.0), 0.0), 4.0)));
           }
           #if NUM_POINT_LIGHTS > 0
           if (pud > 0.01) { // a fire or a lantern stands in the water as a long broken streak

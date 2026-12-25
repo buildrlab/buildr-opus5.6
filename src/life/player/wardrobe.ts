@@ -20,6 +20,8 @@ interface Piece {
   kind: ClothKind;
   /** The body under it is left out where it can't be seen. */
   hides?: boolean;
+  /** Seen from across a pitch: its edges are cut no finer than the body is. */
+  coarse?: boolean;
   /** Boots and belts shine. */
   leather?: boolean;
 }
@@ -144,7 +146,7 @@ export class Tailor {
       if (o.hides && least > 0.024) this.gone[t / 3] = 1;
       if (most < -0.02) continue;
       // Edges are halved near where it is cut. Whether one is goes by its own two ends, so the faces on both sides of it agree and no light gets through.
-      const half = (p: Corner, q: Corner) => (this.fine && Math.min(p.d, q.d) < 0.02 ? mix(p, q, 0.5, '') : null);
+      const half = (p: Corner, q: Corner) => (this.fine && !o.coarse && Math.min(p.d, q.d) < 0.02 ? mix(p, q, 0.5, '') : null);
       const [p, q, r] = [half(a, b), half(b, c), half(c, a)];
       const ring = [a, p, b, q, c, r].filter((x) => x !== null);
       if (ring.length === 6) {
@@ -537,6 +539,34 @@ export const coat =
       );
   };
 
+/** A player's jersey: sleeves of another colour set in along a seam, a band at each wrist, and socks and shorts that end in a line. */
+export const strip =
+  (kit: { body: number; sleeve: number; collar: number; shorts: number; socks: number }): Garment =>
+  (t) => {
+    // Above nought is sleeve: past the armhole, and no further in than the arm is thick.
+    const sleeve = (x: number, y: number) => {
+      const ax = Math.abs(x);
+      const down = (ax - 0.172) * 0.42 + (1.352 - y) * 0.907;
+      return Math.min(down - 0.034, (ax - 0.172) * 0.907 - (1.352 - y) * 0.42 + 0.062);
+    };
+    const cloth = (x: number, y: number, z: number, tag: Tag) =>
+      tops(tag) ? nape(x, y, z, 0.07) : isArm(x, y) && tag === 'skin' ? y - 0.922 : -1;
+    const wear = (colour: number, where: Piece['where'], out: Piece['out'], hides = false) =>
+      t.wrap({ where, out, colour, kind: 'plain', hides, coarse: true });
+    wear(
+      kit.body,
+      (x, y, z, tag) => Math.min(cloth(x, y, z, tag), y - 0.905, -sleeve(x, y)),
+      (_x, y) => 0.005 + 0.006 * smooth(1.05, 0.93, y),
+      true,
+    );
+    wear(kit.sleeve, (x, y, z, tag) => Math.min(cloth(x, y, z, tag), y - 0.922, sleeve(x, y)), 0.005, true);
+    wear(kit.collar, (x, y, z, tag) => Math.min(cloth(x, y, z, tag), 0.95 - y, y - 0.922, sleeve(x, y)), 0.0068);
+    const leg = (from: number, to: number) => (_x: number, y: number, _z: number, tag: Tag) =>
+      tag === 'leg' || tag === 'sock' ? Math.min(y - from, to - y) : -1;
+    wear(kit.socks, leg(0.34, 0.4), 0.0022, true);
+    wear(kit.collar, leg(0.396, 0.43), 0.0045);
+  };
+
 /** A plain jumper, with ribbing at the wrists and the hem. */
 export const jersey =
   (colour: number, rib: number, to = 0.9): Garment =>
@@ -747,13 +777,13 @@ export const patchPockets =
   };
 /** The strap of a bag, from one shoulder across to the other hip. */
 export const sling =
-  (colour: number, off: number, side: 1 | -1 = 1): Garment =>
+  (colour: number, off: number, side: 1 | -1 = 1, neck = 0.108): Garment =>
   (t) =>
     t.wrap({
       where: (x, y, z, tag) => {
         if (tag !== 'body' && tag !== 'leg' && !(tag === 'collar' && y > 1.3)) return -1;
         // It ends out of sight, a little way in under the collar.
-        const collar = Math.hypot(x, z + 0.008) - 0.108 + 3 * Math.max(0, 1.41 - y);
+        const collar = Math.hypot(x, z + 0.008) - neck + 3 * Math.max(0, 1.41 - y);
         return Math.min(0.0155 - Math.abs((x * side + 0.085) * 0.859 + (y - 1.447) * 0.512), y - 0.94, 0.21 - Math.abs(x), collar);
       },
       out: (_x, y) => off + 0.012 * smooth(1.02, 0.95, y),

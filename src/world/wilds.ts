@@ -45,7 +45,7 @@ class Shape {
     }
   }
   /** One unbroken limb through many points, with no seam where it bends */
-  tube(P: V[], R: number[], seg: number, c: V, s0: number, s1: number) {
+  tube(P: V[], R: number[], seg: number, c: V | ((t: number) => V), s0: number, s1: number) {
     const N = P.length, rings: [V, V][][] = [], dist = [0]; let x: V = [0.31, 0.12, 0.94];
     for (let i = 0; i < N; i++) {
       const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], t = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), k = x[0] * t[0] + x[1] * t[1] + x[2] * t[2];
@@ -54,7 +54,7 @@ class Shape {
       if (i) dist.push(dist[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2]));
       rings.push(Array.from({ length: seg }, (_, j) => { const q = (j / seg) * 6.28319, cs = Math.cos(q), sn = Math.sin(q), n: V = [x[0] * cs + y[0] * sn, x[1] * cs + y[1] * sn, x[2] * cs + y[2] * sn]; return [[P[i][0] + n[0] * R[i], P[i][1] + n[1] * R[i], P[i][2] + n[2] * R[i]], n]; }));
     }
-    const put = (i: number, j: number) => { const [p, n] = rings[i][j % seg]; this.v(p, n, c, [(j / seg) * 6.28319 * R[0], P[0][1] + dist[i], 0, 0], lerp(s0, s1, i / (N - 1))); };
+    const put = (i: number, j: number) => { const [p, n] = rings[i][j % seg]; this.v(p, n, typeof c === 'function' ? c(i / (N - 1)) : c, [(j / seg) * 6.28319 * R[0], P[0][1] + dist[i], 0, 0], lerp(s0, s1, i / (N - 1))); };
     for (let i = 0; i < N - 1; i++) for (let j = 0; j < seg; j++) { put(i, j); put(i, j + 1); put(i + 1, j + 1); put(i, j); put(i + 1, j + 1); put(i + 1, j); }
   }
 }
@@ -78,13 +78,13 @@ const BARK2: V = [0.125, 0.115, 0.102];
 
 /** Scots pine, bent and flagged by the west wind; its crown streams toward +x. */
 function pine(r: Rand, full: boolean): Shape {
-  const S = new Shape(), H = 6.2, seg = full ? 8 : 3;
+  const S = new Shape(), H = 6.2, seg = full ? 8 : 3, q: Rand = (() => { let n = 0.37; return () => (n = (n * 97.13 + 0.618034) % 1); })(); // the tufts' own dice, the same near and far
   let p: V = [0, -0.4, 0], w = 0.235; const lean = 0.17 + r() * 0.12, kink = r() * 6, K = 7;
   const T: V[] = [p];
   // grey plates at the foot, and fox-red where the bark flakes thin above
   const bark = (t: number): V => { const e = smooth(0.25, 0.75, t); return [lerp(0.150, 0.330, e), lerp(0.125, 0.168, e), lerp(0.108, 0.086, e)]; };
-  if (full) S.limb([0.02, -0.35, 0], [0, 0.35, 0], 0.36, 0.215, seg, bark(0), 0, 0.02); // the foot spreads
-  for (let k = 1; k <= K; k++) { const y = (H * k) / K, q: V = [lean * y * y * 0.105 + Math.sin(kink + k * 1.2) * 0.15, y - 0.4, Math.cos(kink + k * 0.9) * 0.17]; S.limb(p, q, w, w * 0.86, seg, bark(k / K), (k - 1) / 8, k / 8); p = q; w *= 0.86; T.push(q); }
+  for (let k = 1; k <= K; k++) { const y = (H * k) / K, q: V = [lean * y * y * 0.105 + Math.sin(kink + k * 1.2) * 0.15, y - 0.4, Math.cos(kink + k * 0.9) * 0.17]; if (!full) S.limb(p, q, w, w * 0.86, seg, bark(k / K), (k - 1) / 8, k / 8); p = q; w *= 0.86; T.push(q); }
+  if (full) S.tube([T[0], [T[1][0] * 0.3, 0.05, T[1][2] * 0.3], ...T.slice(1)], [0.40, 0.27, ...T.slice(1).map((_, k) => 0.235 * Math.pow(0.86, k + 1))], seg + 2, bark, 0, K / 8); // one unbroken stem, spreading at the foot
   const pads = ([[0.50, 2.0, 1.15, 0.2], [0.60, 1.5, 0.95, 2.6], [0.66, 1.2, 0.8, -1.7], [0.72, 2.2, 1.45, -0.35], [0.80, 1.15, 1.1, 1.9], [0.88, 1.6, 1.35, 0.6], [1.0, 0.45, 1.4, 0]] as const).map(([t, out, rad, dir]) => ({ t, out, rad, an: dir + (r() - 0.5) * 0.7, up: 0.35 + r() * 0.35 }));
   for (const { t, out, rad, an, up } of pads) {
     const f = t * K, i = Math.min(K - 1, Math.floor(f)), u = f - i, a = T[i], b = T[i + 1], o: V = [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u)];
@@ -97,7 +97,15 @@ function pine(r: Rand, full: boolean): Shape {
         for (const g of [-1, 1]) S.limb(m, [m[0] + Math.cos(an + g * 0.75) * rad * 0.75, c[1] - 0.05, m[2] + Math.sin(an + g * 0.75) * rad * 0.75], 0.035, 0.012, 4, bark(1), t * 0.9, t);
       } else S.limb(o, e, 0.075, 0.03, 2, bark(0.9), t * 0.8, t);
     }
-    puff(S, r, c, rad * 0.92, rad * 0.34, full ? 44 : 11, full ? 0.50 : 0.82, Leaf.Pine, [0.030, 0.050, 0.032], [0.108, 0.148, 0.070], H);
+    // not one flat plate but a handful of tufts, each on its own twig and at its own height; the windward ones are thin and torn
+    const tufts = full ? 6 : 4;
+    for (let k = 0; k < tufts; k++) {
+      const a2 = an + k * 2.39996 + q() * 0.7, far = k === 0 ? 0.1 : (0.50 + 0.45 * q()) * rad, dx = Math.cos(a2) * far, lee = smooth(-0.8, 0.5, dx / rad), R = rad * (0.36 + 0.24 * q()) * (0.62 + 0.38 * lee);
+      const at: V = [c[0] + dx * (1.0 + 0.25 * lee), c[1] + (q() - 0.50) * rad * 0.95 + 0.14 * lee, c[2] + Math.sin(a2) * far], n = Math.round((full ? 10.5 : 3.4) * (0.45 + 0.65 * lee));
+      if (full && k > 0) { const root: V = [lerp(o[0], c[0], 0.7), c[1] - 0.16, lerp(o[2], c[2], 0.7)]; S.limb(root, at, 0.024, 0.008, 4, bark(1), t * 0.9, t); }
+      puff(S, q, at, R, R * 0.85, n, full ? 0.43 : 0.72, Leaf.Pine, [0.030, 0.050, 0.032], [0.108, 0.148, 0.070], H, 0.12);
+      if (full && lee < 0.45) for (let e = 0; e < 2; e++) S.limb(at, [at[0] - 0.30 - q() * 0.35, at[1] + (q() - 0.3) * 0.35, at[2] + (q() - 0.5) * 0.5], 0.011, 0.003, 3, bark(0.4), t * 0.9, t); // dead twigs into the wind
+    }
   }
   return S;
 }
@@ -113,7 +121,7 @@ function thorn(r: Rand, full: boolean): Shape {
   S.limb(a, b, 0.21, 0.165, seg, BARK2, 0, 0.05); S.limb(b, c, 0.165, 0.14, seg, BARK2, 0.05, 0.12); S.limb(c, d, 0.13, 0.095, seg, BARK2, 0.12, 0.25);
   const heads = Array.from({ length: 19 }, (_, k) => {
     // the hem of the crown is sheared along one rising line; the lee end hangs in pieces
-    const u = (k + 0.5) / 19, lee = smooth(0.55, 1, u), z = Math.sin(k * 2.39996) * (0.55 + 0.75 * Math.sin(Math.min(1, u + 0.18) * 2.6)), top = 1.45 + 1.95 * Math.pow(u, 0.62) - 0.28 * z * z;
+    const u = (k + 0.5) / 19, lee = smooth(0.55, 1, u), z = Math.sin(k * 2.39996) * (0.55 + 0.75 * Math.sin(Math.min(1, u + 0.18) * 2.6)), top = 1.45 + 1.95 * Math.pow(u, 0.62) - 0.28 * z * z + 0.34 * Math.sin(k * 4.1 + 0.6);
     return { u, lee, c: [-0.75 + u * 3.9 + (r() - 0.5) * 0.3, top - (k % 3) * (0.20 + 0.26 * lee) - r() * (0.12 + 0.42 * lee), z] as V, R: (0.36 + 0.30 * Math.sin(Math.min(1, u * 1.3) * 2.4)) * (0.8 + r() * 0.4) };
   });
   // boughs fork from the trunk and lean over together, and each forks again into its part of the crown
@@ -128,13 +136,15 @@ function thorn(r: Rand, full: boolean): Shape {
       S.limb(knee, mid, 0.046, 0.030, 5, BARK2, 0.35, 0.45); S.limb(mid, [q.c[0] + 0.12, q.c[1], q.c[2]], 0.030, 0.010, 4, BARK2, 0.45, 0.6);
     }
   }
-  if (full) for (let k = 0; k < 16; k++) { // killed by the salt: bare twigs to windward, pointing the way the wind goes
-    const y = 1.15 + r() * 1.25, z = (r() - 0.5) * 1.6, x = -0.75 - r() * 0.45, L = 0.5 + r() * 0.4;
-    S.limb([x + L * 0.9, y - 0.12, z * 0.7], [x, y, z], 0.016, 0.006, 3, BARK2, 0.4, 0.6); S.limb([x + 0.05, y, z], [x + 0.10 + r() * 0.2, y + 0.22 + r() * 0.15, z + (r() - 0.5) * 0.3], 0.007, 0.003, 3, BARK2, 0.6, 0.7);
+  if (full) for (let k = 0; k < 13; k++) { // killed by the salt: crooked bare twigs to windward, each forking as it goes
+    const y = 1.15 + r() * 1.15, z = (r() - 0.5) * 1.5, L = 0.42 + r() * 0.50, up = -0.12 + r() * 0.75, side = (r() - 0.5) * 0.9;
+    const root: V = [-0.10, y - 0.10, z * 0.6], el: V = [root[0] - L * 0.55, root[1] + L * (up * 0.35 - 0.05), root[2] + L * side * 0.3], tip: V = [root[0] - L * (1.0 + 0.3 * r()), root[1] + L * up, root[2] + L * side];
+    S.limb(root, el, 0.017, 0.010, 3, BARK2, 0.4, 0.5); S.limb(el, tip, 0.010, 0.003, 3, BARK2, 0.5, 0.65);
+    for (let f = 0; f < 3; f++) { const t = 0.15 + 0.3 * f, a: V = [lerp(el[0], tip[0], t), lerp(el[1], tip[1], t), lerp(el[2], tip[2], t)]; S.limb(a, [a[0] - 0.04 - r() * 0.16, a[1] + (r() - 0.25) * 0.26, a[2] + (r() - 0.5) * 0.30], 0.006, 0.002, 3, BARK2, 0.6, 0.7); }
   }
   for (const q of heads) {
     const n = Math.round((full ? 4 + 18 * smooth(0.04, 0.42, q.u) - 7 * q.lee : 1.6 + 5 * smooth(0.04, 0.42, q.u) - q.lee)), size = full ? 0.34 : 0.56;
-    puff(S, r, q.c, q.R * (1 + 0.45 * q.lee), q.R * 0.50, n, size, Leaf.Round, dark, light, H, 0.06);
+    puff(S, r, q.c, q.R * (0.86 + 0.40 * q.lee), q.R * 0.66, Math.round(n * 0.80), size * 0.92, Leaf.Round, dark, light, H, 0.06);
     // shoots that got away to leeward, with sky between them
     if (q.lee > 0.1 || (full && r() < 0.3)) for (let e = 0; e < (full ? 3 : 1); e++) {
       const L = 0.45 + r() * 0.65, tip: V = [q.c[0] + q.R * 0.7 + L, q.c[1] + (r() - 0.62) * 0.55, q.c[2] + (r() - 0.5) * 0.9];

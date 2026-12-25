@@ -378,14 +378,6 @@ export const satchel = () =>
   bench((keep, m) => {
     const leather = m(0x7a4a26);
     const dark = m(0x55321a);
-    const strap = new THREE.Mesh(keep(new THREE.TorusGeometry(1, 0.05, 6, 48)), dark);
-    // Over the right shoulder and down to the left hip.
-    strap.scale.set(0.335, 0.168, 0.3);
-    strap.rotation.set(Math.PI / 2, 0, 0);
-    const lean = new THREE.Group();
-    lean.add(strap);
-    lean.rotation.z = Math.atan2(-0.52, 0.34);
-    lean.position.set(0.055, 1.175, -0.002);
     const bag = new THREE.Group();
     const add = (w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material) => {
       const o = new THREE.Mesh(keep(new THREE.BoxGeometry(w, h, d)), mat);
@@ -398,7 +390,7 @@ export const satchel = () =>
     for (const z of [-0.08, 0.02, 0.09]) add(0.05, 0.05, 0.075, 0, 0.13, z, m(0xefe6d0));
     bag.position.set(0.268, 0.86, 0.0);
     bag.rotation.z = 0.1;
-    return [lean, bag];
+    return [bag];
   });
 
 /** A round table with a cloth, cups for more people than there are, and a plate of scones. 0.72 high. */
