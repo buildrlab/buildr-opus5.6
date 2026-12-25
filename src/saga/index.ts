@@ -127,6 +127,8 @@ function copy(view: HTMLCanvasElement): HTMLCanvasElement {
 /** The dead of night, and how far up the road he is by the time she is out. */
 const LATE = 0.955;
 const AHEAD = 24;
+/** Metres from him at which she has lost him. */
+const ASTRAY = 110;
 const read = (l: StoryLine) => l.hold ?? 1.7 + l.text.length * 0.052;
 
 /** Plays the week, day by day, from src/story/saga.ts. */
@@ -1803,7 +1805,9 @@ export class Saga {
         stage.cinematic(false);
         yield* stage.fade(0, 1);
         if (!from) ui.say([{ text: step.how, hold: read({ text: step.how }) + 0.5 }]);
-        yield () => {
+        const over = () => follow.state === 'there' || (end < length && follow.along >= end && follow.calm);
+        const astray = () => follow.target.distanceTo(state.player.position) > ASTRAY;
+        const watch = () => {
           game.goal = follow.target;
           const done = (walked + follow.along - from) / whole;
           if (follow.turns > turns) {
@@ -1811,8 +1815,21 @@ export class Saga {
             if (said) ui.say(said);
           } else if (follow.seen > covers) ui.say([step.near[Math.min(covers++, step.near.length - 1)]]);
           else if (told < step.lines.length && done > (told + 0.6) / (step.lines.length + 0.4) && follow.calm && !ui.speaking) ui.say([step.lines[told++]]);
-          return follow.state === 'there' || (end < length && follow.along >= end && follow.calm);
+          return over() || astray();
         };
+        yield watch;
+        while (!over()) {
+          // Lost altogether, or gone off another way. She picks him up again further along the road.
+          stage.cinematic(true);
+          yield* stage.fade(1, 0.7);
+          const back = follow.point(Math.max(2, follow.along - AHEAD), at);
+          stage.place(at.clone(), back);
+          life.placeDog(at.set(at.x + Math.cos(back), 0, at.z - Math.sin(back)).setY(world.heightAt(at.x, at.z)), back);
+          stage.camera.behindPlayer();
+          stage.cinematic(false);
+          yield* stage.fade(0, 0.8);
+          yield watch;
+        }
         walked += end - from;
         game.goal = null;
         stage.cinematic(true);
