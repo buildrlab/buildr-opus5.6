@@ -1,6 +1,7 @@
 /** The currach race on screen: place, clock, how far everybody has gone, and a ring that closes on the moment to pull. */
 import type { Input } from '../core/input';
 import { Finish, type Ending } from '../pastime/finish';
+import { Nudge } from '../pastime/nudge';
 import './row.css';
 
 const PLACE = ['1<small>st</small>', '2<small>nd</small>', '3<small>rd</small>'];
@@ -15,6 +16,7 @@ export class Hud {
   private dots: HTMLElement[];
   private asked: 'again' | 'leave' | null = null;
   private finish: Finish;
+  readonly nudge: Nudge;
   /** What the card at the end will say. */
   ending: Ending | null = null;
   private open = false;
@@ -38,6 +40,7 @@ export class Hud {
       </div>`;
     parent.append(this.root);
     this.finish = new Finish(this.root);
+    this.nudge = new Nudge(this.root);
     this.root.querySelectorAll<HTMLElement>('[data-r]').forEach((e) => (this.el[e.dataset.r!] = e));
     this.dots = [...this.el.track.querySelectorAll('i')];
     this.root.addEventListener('click', (e) => {

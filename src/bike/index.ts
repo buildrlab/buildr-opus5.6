@@ -6,6 +6,7 @@ import { clamp, damp, dampAngle, lerp, smooth } from '../core/math';
 import type { Player } from '../core/player';
 import type { Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World } from '../core/types';
 import { even, Form } from '../game/form';
+import { upTo } from '../game/shells';
 import { reward } from '../pastime/finish';
 import { GLEN, TAR, VERGE } from '../world/mainland/road';
 import { Bicycle } from './bicycle';
@@ -43,7 +44,7 @@ const WORDS = {
     [{ text: 'I have delivered most of the post to Glengesh.', hold: 3.6 }],
   ],
 };
-const SHOUT: Record<Mishap, string> = { hole: 'Pothole!', sheep: 'Sorry, missus!', tractor: 'Keep left!', ditch: 'Into the ditch' };
+const SHOUT: Record<Mishap, string> = { hole: 'Pothole!', sheep: 'Sorry, missus!', tractor: 'Keep left!', ditch: 'Into the ditch!' };
 const WHY: Record<Mishap, string> = {
   hole: 'Steer round the painted rings, or take them slowly. Potholes shake the letters out.',
   sheep: 'Ring the bell well before the sheep, and brake until they have made up their minds.',
@@ -220,8 +221,10 @@ class BikeRide implements Sport {
       if (wish.steer) this.used.steer += dt;
       if (wish.bell) this.used.bell++;
       ride.step(dt, wish);
-      if (ride.s >= this.road.length - HOME) this.home();
-      else this.tell(input, wish.brake > 0.3);
+      if (ride.s >= this.road.length - HOME) {
+        hud.nudge.show('', 'keyboard');
+        this.home();
+      } else this.tell(input, wish.brake > 0.3);
     } else {
       // In to the left and pull up at the letterbox.
       const left = this.road.length - 3.6 - ride.s;
@@ -283,6 +286,8 @@ class BikeRide implements Sport {
     const hole = r.level < 0.5 && r.holes.some((w) => w.s - r.s > 2.5 && w.s - r.s < 17 && Math.abs(w.side - r.side) < w.r + 0.25);
     const { tractor } = r;
     const coming = !!tractor && !tractor.met && tractor.s - r.s < 75;
+    // The bars, drawn: either way will do until she has found them.
+    hud.nudge.show(!up && over <= 0.15 && (this.still.wondering || (r.time < 7 && used.steer < 0.4)) ? 'sides' : '', device);
     const key = (k: string, pad: string) => `<kbd>${device === 'gamepad' ? pad : k}</kbd>`;
     const touch = device === 'touch';
     hud.tip(
@@ -375,7 +380,7 @@ class BikeRide implements Sport {
     this.rides++;
     this.phase = 'home';
     this.t = 0;
-    const points = score(letters, time, this.par);
+    const points = upTo('bike', score(letters, time, this.par), !this.owed.help && !ride!.mercy);
     ctx.events.emit('sport:result', { id: 'bike', score: points, note: `${letters} of ${LETTERS} letters, in ${clock(time)}` });
     this.owed.went(points >= 65 ? 'well' : points < 45 ? 'badly' : 'so-so');
     const harder = form.raced(points >= 86 ? 1 : points >= 45 ? 2 : 3, 3);

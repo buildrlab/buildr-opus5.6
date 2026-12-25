@@ -6,6 +6,7 @@ import { clamp, damp, lerp, smooth } from '../core/math';
 import type { Player } from '../core/player';
 import type { Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World } from '../core/types';
 import { even, Form } from '../game/form';
+import { upTo } from '../game/shells';
 import { reward, type Ending } from '../pastime/finish';
 import { Hud } from './hud';
 import { Loom } from './loom';
@@ -378,9 +379,10 @@ class Weaving implements Sport {
     this.phase = 'over';
     this.cloths++;
     const { score } = w;
+    const kept = upTo('loom', score, form.level > 0 && !this.owed.help);
     const names = this.yarns.map((y) => YARNS[y].name.toLowerCase());
     const tight = w.cloth.filter((p) => p.gap < 0.06 && Math.abs(p.edge) < 0.3).length;
-    ctx.events.emit('sport:result', { id: 'loom', score, note: `${score} out of 100, in ${names[0]} and ${names[1]}` });
+    ctx.events.emit('sport:result', { id: 'loom', score: kept, note: `${score} out of 100, in ${names[0]} and ${names[1]}` });
     this.owed.went(score >= 60 ? 'well' : score < 45 ? 'badly' : 'so-so');
     const harder = form.raced(score >= 84 ? 1 : score >= 40 ? 2 : 3, 3);
     let best = 0;
@@ -390,7 +392,7 @@ class Weaving implements Sport {
     } catch {
       /* Private windows keep nothing. */
     }
-    const { shells, hint } = reward('loom', score);
+    const { shells, hint } = reward('loom', kept);
     const ending: Ending = {
       title: `${cap(names[0])} and ${names[1]}, flecked with ${names[2]}`,
       result: `${tight} of ${w.cloth.length} throws lie even`,

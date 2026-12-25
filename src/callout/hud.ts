@@ -1,6 +1,7 @@
 /** A call-out on screen: the clock, the three of them and how long they can last, and a line of help. */
 import type { Input } from '../core/input';
 import { Finish, type Ending } from '../pastime/finish';
+import { Nudge } from '../pastime/nudge';
 import { clock } from '../race/hud';
 import './callout.css';
 
@@ -12,6 +13,7 @@ export class Hud {
   private people: HTMLElement[];
   private asked: 'again' | 'leave' | null = null;
   private finish: Finish;
+  readonly nudge: Nudge;
   /** What the card at the end will say. */
   ending: Ending | null = null;
   private open = false;
@@ -32,6 +34,8 @@ export class Hud {
       </div>`;
     parent.append(this.root);
     this.finish = new Finish(this.root);
+    this.nudge = new Nudge(this.root);
+    this.root.querySelector('.o-tip')!.before(this.nudge.root);
     this.root.querySelectorAll<HTMLElement>('[data-r]').forEach((e) => (this.el[e.dataset.r!] = e));
     this.people = [...this.root.querySelectorAll('li')];
     this.root.addEventListener('click', (e) => {

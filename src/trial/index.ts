@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import type { Input } from '../core/input';
 import { clamp, damp, lerp } from '../core/math';
 import { even } from '../game/form';
-import { ASKS, worthOf } from '../game/shells';
+import { ASKS, upTo, worthOf } from '../game/shells';
 import type { Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World } from '../core/types';
 import { GATES, HOLD, PEN, penGate } from './course';
 import { Field, Frame, findField } from './field';
@@ -340,20 +340,21 @@ class Trials implements Sport {
     const { judge } = this;
     const was = best();
     const record = keepBest(judge.total);
+    const total = upTo('trial', judge.total, was >= ASKS.trial.at[1]);
     // Pattern Day adds these up.
-    this.ctx.events.emit('sport:result', { id: 'trial', score: judge.total, note: judge.part === 'time' ? 'All five in the pen' : 'Out of time' });
+    this.ctx.events.emit('sport:result', { id: 'trial', score: total, note: judge.part === 'time' ? 'All five in the pen' : 'Out of time' });
     this.hud.tip('');
     const penned = judge.part === 'time';
     this.owed.went(judge.total >= ASKS.trial.at[1] ? 'well' : penned ? 'so-so' : 'badly');
     // The worst of what she got through, or the part she was at when the clock ran out.
     const lost = (p: Part) => FULL[p] - judge.points[p];
     const worst = penned ? PARTS.reduce((a, b) => (lost(b) > lost(a) ? b : a)) : judge.part;
-    const { shells, next } = worthOf('trial', judge.total);
+    const { shells, next } = worthOf('trial', total);
     this.ending = {
       title: penned ? 'All five in the pen' : `Out of time, with ${this.flock.penned || 'none'} in the pen`,
       result: `${judge.total} points`,
       shells,
-      best: `${was === 0 ? '' : record ? 'Your best yet. ' : `Your best is ${was}. `}${next ? `Next shell at ${ASKS.trial.at[shells]}` : ''}`,
+      best: `${was === 0 ? '' : record ? 'Your best yet. ' : `Your best is ${was}. `}${next ? `Next shell at ${ASKS.trial.at[shells]}${total < judge.total ? ', with livelier sheep' : ''}` : ''}`,
       hint: lost(worst) > 0 || !penned ? WHY[worst] : 'Not a point dropped. Even Bosun is quiet.',
       again: 'Run it again',
     };
@@ -398,13 +399,14 @@ class Trials implements Sport {
     // From this side of whatever matters now, close enough to read the sheep: them, him, and the opening they are to go through.
     const f = this.flock;
     const { part } = this.judge;
+    const small = Math.min(innerWidth, innerHeight) < 500;
     const goal = part === 'lift' || part === 'fetch' ? GATES[0] : part === 'drive' ? GATES[1] : part === 'outrun' ? this.dog : PEN;
     const near = Math.min(f.z, this.dog.z, goal.z);
     const deep = Math.max(f.z, this.dog.z, goal.z) - near;
     const x0 = Math.min(f.x, this.dog.x, goal.x);
     const x1 = Math.max(f.x, this.dog.x, goal.x);
     const tall = clamp(1.5 / this.ctx.camera.aspect, 0.8, 2.6);
-    const back = 9.5 + (x1 - x0) * 0.5 * tall + Math.min(deep, 40) * 0.22 + (this.phase === 'ready' ? 4.5 : 0);
+    const back = 9.5 + (x1 - x0) * 0.5 * tall + Math.min(deep, 40) * 0.22 + (this.phase === 'ready' && !small ? 4.5 : 0);
     const mx = (x0 + x1) / 2;
     this.field.ground(mx * 0.85, near - back, v);
     v.y += 4.2 + back * 0.17 + Math.min(deep, 40) * 0.05;
@@ -421,10 +423,24 @@ class Trials implements Sport {
     this.camNew = false;
     this.camAt.lerp(v, k);
     this.camTo.lerp(v2, k);
-    this.camFov = damp(this.camFov, this.ctx.camera.aspect < 1 ? 48 : this.phase === 'ready' && this.since > 2.6 ? 44 : 33, 2, dt);
+    this.camFov = damp(this.camFov, this.ctx.camera.aspect < 1 ? 48 : this.phase === 'ready' && this.since > 2.6 && !small ? 44 : 33, 2, dt);
     position.copy(this.camAt);
     target.copy(this.camTo);
+    this.tag('sheep', f.x, f.z);
+    this.tag('dog', this.dog.x, this.dog.z);
     return this.camFov;
+  }
+
+  /** Names them while they are only a few pixels tall, which on a phone is most of the way down the field. */
+  private tag(k: 'sheep' | 'dog', x: number, z: number): void {
+    const cam = this.ctx.camera;
+    this.field.ground(x, z, v);
+    v.y += 1.7;
+    const far = v.distanceTo(cam.position);
+    const tall = innerHeight / (2 * Math.tan((cam.fov * Math.PI) / 360) * far);
+    v.project(cam);
+    const on = tall < 15 && Math.abs(v.x) < 0.94 && Math.abs(v.y) < 0.94 && v.z < 1 && (this.phase === 'run' || (this.phase === 'ready' && this.since > 4));
+    this.hud.tag(k, on, (v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight);
   }
 
   update(dt: number, st: GameState): void {

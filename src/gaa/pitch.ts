@@ -209,11 +209,15 @@ export class Pitch {
             transformed += vec3(0.0, 0.0, sign(position.z)) * uHit.w * k; }`);
       s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         { vec2 q = vUv / 0.11; q = vec2(q.x + q.y, q.x - q.y) * 0.7071; vec2 w = fwidth(q);
-          vec2 c = abs(fract(q) - 0.5); float t = 0.055;
+          vec2 c = abs(fract(q) - 0.5);
+          // As thin as cord is from close by, and thicker further off, or there would be nothing left to see.
+          float off = length(vViewPosition); float t = mix(0.016, 0.055, smoothstep(2.5, 9.0, off));
           vec2 l = 1.0 - smoothstep(vec2(t), vec2(t) + w, 0.5 - c);
           float near = max(l.x, l.y);
           // far off the cords run together into a veil
           diffuseColor.a = mix(near * 0.85, 0.2, smoothstep(0.25, 0.8, max(w.x, w.y)));
+          // Never across a face: right up against the lens it isn't there at all.
+          diffuseColor.a *= smoothstep(1.2, 4.2, off);
           if (diffuseColor.a < 0.02) discard;
           diffuseColor.a *= opacity; }`);
     };

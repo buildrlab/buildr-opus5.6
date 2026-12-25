@@ -52,3 +52,5 @@
 .rowing.over :is(.rw-tip, .w-shout) { visibility: hidden; }
 /* Phone upright: the clock has the top corner, so what is said goes under the shout. */
 @media (max-width: 600px) and (orientation: portrait) { #ui:has(.rowing.on) .low { top: 31vh !important; } }
+/* Clear of the ring. */
+.rowing .nudge:not(.thumb) { position: absolute; bottom: calc(var(--safe) + 66px); left: 50%; translate: -250px 0; }

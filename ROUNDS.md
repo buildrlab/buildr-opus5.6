@@ -514,3 +514,18 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 508 | At the party on the last night eight people stood in a row like posts. | Eight different poses to the tune, looking at the band and at one another, and only some of them clap. |
 | 509 | Ponies wandered into the party and stood in front of the band. | They keep to the edge of the yard that night. |
 | 510 | When somebody told you something hard, the camera came so close that it cut off the top of their head. | It comes as close, and the whole face stays in. |
+| 511 | Opening the instructions in the middle of the story told you the buttons, but not what had happened or what to do next. | They begin with the story so far and the next thing to do. |
+| 512 | Somebody who had lost their way was left to it. | After three quarters of a minute without getting nearer, the view turns to the way and you are told what to look for, or how to skip the walk. |
+| 513 | On the path up Slieve League some steps hung in the air, crests stood like pyramids, and the climb ran straight as a ladder. | Every step sits in the ground, the crests are worn round, and the path winds. |
+| 514 | Glengesh was a clean new road through a bare glen. | Worn and patched tar, sheep wire, white stones outside the bends, rushes, and a stream that falls down the headwall and runs beside you. |
+| 515 | Far hillsides were peppered with small black dots. | Gone: grass too thin for the screen was guessing its colour. |
+| 516 | The title of Monday read "home", in small letters. | "Home", with a capital that can be read. |
+| 517 | The pictures on the title screen, the README and the preview of a shared link showed older hills and an older face. | New ones, taken in the game as it is now. |
+| 518 | On an ordinary screen, grass, hair and wire looked ragged even on a fast computer. | A fast computer draws the picture larger than it is shown, so fine things come out fine. |
+| 519 | What to do next was often two sentences or a riddle, such as "Every chimney is smoking. Ask Packie why". | One plain action each: "Ask Packie why he lit his fire". 57 of them, and nearly 500 words of talk gone. |
+| 520 | In ten of the games a beginner had to read to know what to press. | The keys or a thumb are drawn moving, the button to press glows, and a hint comes when you stop. |
+| 521 | Down Glengesh a poor rider could be at it for nearly five minutes. | Help comes after the second fall, and the worst ride takes about three. |
+| 522 | Six games gave all three shells for only doing what the signs said. | The third shell now has to be earned. |
+| 523 | On the pitch the net hung in front of people's faces. | Thinner cord, and clear where it is close. |
+| 524 | Taking a game up again the moment you left it could make the story ask for it twice. | It counts. |
+| 525 | On a phone the sheep and Bosun were a few dots far up the field. | The camera starts closer, and while they are too small to see each has its name over it. |

@@ -69,6 +69,10 @@ export interface MainlandMap {
   tar: Uint8Array;
   /** The way up along the cliffs to the top of Slieve League */
   climb: P[];
+  /** The burn that comes down off the headwall, under the road and out to the strand; and how far a place is from it */
+  burn: P[]; burnAt(x: number, z: number): number;
+  /** Where the worn line of the climb lies, metres to the right of `climb`, by metres along it */
+  wander(s: number): number;
   sites: Record<'quay' | 'slip' | 'strand' | 'caves' | 'glenFoot' | 'glenTop' | 'bunglass' | 'summit', PSpot>;
 }
 
@@ -180,21 +184,28 @@ export function createMainland(): MainlandMap {
     if (y0 !== undefined) y[0] = y0; if (y1 !== undefined) y.fill(y1, -6);
     return line.map((p, k) => ({ x: p.x, y: y[k], z: p.z }));
   };
+  /** What feet have made of the cliff path: metres to the right of the line it was cut to, by metres along it. Where it is steep they go from side to side. */
+  const stray: { every: number; steep: number[] } = { every: 4, steep: [] };
+  const wander = (s: number) => {
+    const f = clamp(s / stray.every, 0, Math.max(0, stray.steep.length - 1.001)), k = f | 0, up = lerp(stray.steep[k] ?? 0, stray.steep[k + 1] ?? 0, f - k);
+    return (0.30 + 0.75 * up) * Math.sin(s * 0.40 + 1.5 * Math.sin(s * 0.117 + 0.6)) + 0.18 * Math.sin(s * 1.13 + 2);
+  };
   /** Cuts the ground to a line: level for `half` metres either side, then easing back over `soft`. `mark` is how worn it looks. */
-  const lay = (line: P[], half: number, soft: number, mark: number, wide: number, kept: 0 | 2 | null = null) => {
-    const R = half + soft, near = new Map<number, [number, number, number]>(), worn = new Map<number, number>();
+  const lay = (line: P[], half: number, soft: number, mark: number, wide: number, kept: 0 | 2 | null = null, but: (x: number, z: number) => boolean = () => false, bends = kept === 2) => {
+    const R = half + soft; let along = 0; const near = new Map<number, [number, number, number]>(), worn = new Map<number, number>();
     for (let k = 0; k < line.length - 1; k++) {
       const a = line[k], b = line[k + 1], ex = b.x - a.x, ez = b.z - a.z, l2 = ex * ex + ez * ez || 1;
-      const go = (n: number, c: number, rad: number, f: (o: number, d: number, y: number, side: number) => void) => {
+      const go = (n: number, c: number, rad: number, f: (o: number, d: number, y: number, side: number, s: number) => void) => {
         const i0 = Math.max(0, Math.ceil((Math.min(a.x, b.x) - rad + HALF) / c)), i1 = Math.min(n - 1, Math.floor((Math.max(a.x, b.x) + rad + HALF) / c));
         const j0 = Math.max(0, Math.ceil((Math.min(a.z, b.z) - rad + HALF) / c)), j1 = Math.min(n - 1, Math.floor((Math.max(a.z, b.z) + rad + HALF) / c));
         for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-          const x = -HALF + i * c, z = -HALF + j * c, t = clamp(((x - a.x) * ex + (z - a.z) * ez) / l2, 0, 1);
-          f(j * n + i, Math.hypot(x - a.x - ex * t, z - a.z - ez * t), a.y + (b.y - a.y) * t, (x - a.x) * -ez + (z - a.z) * ex);
+          const x = -HALF + i * c, z = -HALF + j * c; if (but(x, z)) continue; const t = clamp(((x - a.x) * ex + (z - a.z) * ez) / l2, 0, 1);
+          f(j * n + i, Math.hypot(x - a.x - ex * t, z - a.z - ez * t), a.y + (b.y - a.y) * t, (x - a.x) * -ez + (z - a.z) * ex, along + t * Math.sqrt(l2));
         }
       };
-      go(N, CELL, R, (o, d, y, side) => { const q = near.get(o); if (d < R && (!q || d < q[0])) near.set(o, [d, y, side < 0 ? -d : d]); });
-      go(M, MC, wide + 3, (o, d) => { const w = smooth(wide + 1.4, wide - 1.0, d); if (w > (worn.get(o) ?? 0)) worn.set(o, w); });
+      go(N, CELL, R, (o, d, y, side, s) => { const q = near.get(o); if (d < R && (!q || d < q[0])) near.set(o, [d, y, (side < 0 ? -d : d) - (bends ? wander(s) : 0)]); });
+      go(M, MC, wide + 3, (o, d, _y, side, s) => { const w = smooth(wide + 1.4, wide - 1.0, bends ? Math.abs((side < 0 ? -d : d) - wander(s)) : d); if (w > (worn.get(o) ?? 0)) worn.set(o, w); });
+      along += Math.sqrt(l2);
     }
     for (const [o, [d, y]] of near) heights[o] = lerp(y, heights[o], smooth(half, R, d));
     if (kept !== null) for (const [o, [d, , off]] of near) { const at = o * 4 + kept; if (d * 32 < tar[at + 1]) { tar[at] = clamp(Math.round(128 + off * 16), 0, 255); tar[at + 1] = Math.min(255, Math.round(d * 32)); } }
@@ -219,8 +230,29 @@ export function createMainland(): MainlandMap {
     lay(way.map((q, k) => ({ ...q, y: lerp(y, end, smooth(0.2, 0.95, k / (way.length - 1))) })), 0.9, 1.6, 0.9, 0.9);
   }
   { const n = 24; lay(Array.from({ length: n + 1 }, (_, k) => { const s = (k / n) * SLIP.long; return { ...slipWorld(0, s), y: slipLevel(s) - 0.22 }; }), SLIP.half + 0.2, 2.4, 0.8, 1.6); const e = down[down.length - 1]; lay([e, { ...slipWorld(0, 0.6), y: SLIP.y0 - 0.03 }], 2.4, 2.6, 1, TAR / 2 + 0.4, 0); }
+  { // how steep it is, evened out over a dozen metres
+    const at: number[] = [0]; for (let k = 1; k < climb.length; k++) at.push(at[k - 1] + Math.hypot(climb[k].x - climb[k - 1].x, climb[k].z - climb[k - 1].z));
+    const level = (s: number) => { let k = 0; while (k < at.length - 2 && at[k + 1] < s) k++; return lerp(climb[k].y, climb[k + 1].y, clamp((s - at[k]) / (at[k + 1] - at[k] || 1), 0, 1)); };
+    for (let s = 0; s <= at[at.length - 1] + 4; s += stray.every) stray.steep.push(smooth(0.18, 0.42, Math.abs(level(s + 6) - level(s - 6)) / 12) * smooth(at[at.length - 1] - 4, at[at.length - 1] - 16, s));
+  }
   lay(climb, 1.3, 3.2, 0.94, 1.7, 2);
+  { // beside it, crests as sharp as the edge of a box are worn round: the ground is drawn too coarsely to carry them, and they show as ruled lines against the sky
+    const by = new Map<number, number>(), of = new Map<number, number>(), R = 20, r = Math.ceil(R / CELL);
+    for (const p of climb) { const i0 = Math.round((p.x + HALF) / CELL), j0 = Math.round((p.z + HALF) / CELL); for (let j = j0 - r; j <= j0 + r; j++) for (let i = i0 - r; i <= i0 + r; i++) { const o = j * N + i, d = Math.hypot(-HALF + i * CELL - p.x, -HALF + j * CELL - p.z); if (d < R && d < (by.get(o) ?? R)) { by.set(o, d); of.set(o, p.y); } } }
+    for (const [o, d] of by) { const most = of.get(o)! + 0.4 + 0.72 * Math.max(0, d - 2.2), over = heights[o] - most; if (over > 0) heights[o] -= over * 0.62 * smooth(1.6, 5, d) * smooth(R, 9, d); } // where the way goes through a gap, its sides lie back
+    for (let pass = 0; pass < 10; pass++) {
+      const cut: [number, number][] = [];
+      for (const [o, d] of by) { const e = heights[o] - (heights[o - 1] + heights[o + 1] + heights[o - N] + heights[o + N]) / 4 - 0.22; if (e > 0) cut.push([o, 0.6 * e * smooth(3.0, 5.5, d) * smooth(R, 13, d)]); }
+      for (const [o, e] of cut) heights[o] -= e;
+    }
+  }
   const strandWay = grade(through([[160, -432], [142, -466], [96, -492], [40, -510]]), 10); lay(strandWay, 1.3, 3, 0.94, 1.0);
+  // the burn: off the headwall where the land gathers it, down beside the last bends, once under the road, and away to the strand
+  const burn = grade(through([[262, 186], [252, 185], [247, 176], [236, 175], [233, 165], [222, 162], [220, 150], [210, 143], [211, 130], [205, 118], [220, 88], [237, 62], [257, 40], [258, 20], [243, 2], [222, -20], [200, -44], [186, -84], [181, -122], [180, -160], [174, -200], [169, -232], [160, -262], [149, -292], [146, -336], [147, -384], [147, -424], [139, -448], [134, -480], [126, -508], [120, -534]]), 8);
+  for (let k = 0; k < burn.length; k++) burn[k].y = Math.min(burn[k].y - 0.5, k ? burn[k - 1].y - 0.012 : 1e9); // water goes down
+  const roads = [bog, GLEN, down], tarred = (x: number, z: number) => roads.some((L) => L.some((p) => Math.abs(p.x - x) < 7 && Math.hypot(p.x - x, p.z - z) < 5.3)); // there it is in a pipe
+  lay(burn, 0.5, 2.9, 1, 1.25, 2, tarred, false);
+  const burnAt = (x: number, z: number) => { let d = 1e9; for (const p of burn) d = Math.min(d, (p.x - x) ** 2 + (p.z - z) ** 2); return Math.sqrt(d); };
 
   // ---- what grows where -------------------------------------------------------------------------
   const nrm = (x: number, z: number, out: P3 = { x: 0, y: 1, z: 0 }) => {
@@ -246,7 +278,7 @@ export function createMainland(): MainlandMap {
   const spot = (x: number, z: number, tx: number, tz: number): PSpot => ({ position: { x, y: heightAt(x, z), z }, yaw: Math.atan2(tx - x, tz - z) });
   const top = climb[climb.length - 1];
   return {
-    heights, splat, heightAt, normalAt: nrm, slopeAt, pathAt, heathAt, sandAt, inland, tar, homes, bog, glen: GLEN, low: down, climb,
+    heights, splat, heightAt, normalAt: nrm, slopeAt, pathAt, heathAt, sandAt, inland, tar, homes, bog, glen: GLEN, low: down, climb, wander, burn, burnAt,
     biomeAt(x, z) {
       const h = heightAt(x, z); if (h < 0) return h > -3 ? 'seabed' : 'sea';
       const sl = slopeAt(x, z); if (sl > 0.4) return 'cliff'; if (h > 150) return 'summit'; if (sl > 0.26) return 'rock';

@@ -2,6 +2,7 @@
 import type { Device, Input } from '../core/input';
 import { Cue, type CueState } from '../pastime/cue';
 import { Finish, type Ending } from '../pastime/finish';
+import { Nudge } from '../pastime/nudge';
 import './bike.css';
 
 export const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -13,6 +14,7 @@ export class Hud {
   private el: Record<string, HTMLElement> = {};
   private asked: 'again' | 'leave' | null = null;
   private finish: Finish;
+  readonly nudge: Nudge;
   private cue: Cue;
   ending: Ending | null = null;
   private onKey: (e: KeyboardEvent) => void;
@@ -32,6 +34,8 @@ export class Hud {
     this.root.querySelectorAll<HTMLElement>('[data-b]').forEach((e) => (this.el[e.dataset.b!] = e));
     this.cue = new Cue(this.root.querySelector<HTMLElement>('.bk-foot')!);
     this.finish = new Finish(this.root);
+    this.nudge = new Nudge(this.root);
+    this.root.querySelector('.bk-tip')!.before(this.nudge.root);
     this.onKey = (e) => {
       if (this.open && e.code === 'KeyX' && !e.repeat && !e.ctrlKey && !e.metaKey) this.asked = 'leave';
     };
@@ -46,6 +50,7 @@ export class Hud {
     this.shout('');
     this.tip('');
     this.sign('', 'keyboard');
+    this.nudge.show('', 'keyboard');
     this.last.letters = this.last.second = -1;
   }
 

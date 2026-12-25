@@ -30,14 +30,15 @@
 .t-order svg { width: 100%; height: 100%; fill: var(--lamp); }
 .t-order b { font-weight: 500; text-align: left; }
 .t-order kbd { justify-self: start; }
-.t-order.now { background: var(--lamp); border-color: var(--lamp); color: #24170a; }
-.t-order.now svg { fill: #24170a; }
-.t-order.now kbd { color: #24170a; border-color: rgb(36 23 10 / 0.5); background: none; }
+/* What he is at: marked, but quiet, so that only the one to press is lit. */
+.t-order.now { border-color: rgb(235 230 214 / 0.9); box-shadow: inset 0 -4px 0 rgb(235 230 214 / 0.85); }
 .t-leave { position: absolute; right: var(--safe); bottom: 0; pointer-events: auto; }
 .trial.over :is(.t-foot, .t-tip, .t-ease, .t-clock, .t-points) { display: none; }
 [data-device='touch'] :is(.t-order, .t-leave) kbd { display: none; }
 /* The order that would do it next. */
-.t-order.next { border-color: var(--lamp); animation: t-next 1.1s ease-out infinite; }
+.t-order.next svg { fill: #24170a; }
+.t-order.next kbd { color: #24170a; border-color: rgb(36 23 10 / 0.5); background: none; }
+.t-order.next { background: var(--lamp); border-color: var(--lamp); color: #24170a; animation: t-next 1.1s ease-out infinite; }
 @keyframes t-next { from { box-shadow: 0 0 0 0 rgb(255 207 125 / 0.95); } to { box-shadow: 0 0 0 18px rgb(255 207 125 / 0); } }
 .t-steps { display: flex; gap: 7px; margin: 5px 0 1px !important; }
 .t-steps i { width: 26px; height: 6px; border-radius: 3px; background: rgb(7 20 25 / 0.6); box-shadow: 0 0 0 1px rgb(235 230 214 / 0.6); }
@@ -53,7 +54,7 @@
   .t-order { flex: 1; min-width: 0; grid-template-columns: 1fr; justify-items: center; padding: 8px 4px; font-size: 15px; }
   .t-order i { grid-row: auto; width: 24px; height: 24px; }
   .t-order kbd { display: none; }
-  .t-leave { bottom: auto; top: calc(-100vh + var(--safe) * 2 + 122px); }
+  .t-leave { bottom: auto; right: auto; left: var(--safe); top: calc(-100vh + var(--safe) * 2 + 112px); }
 }
 @media (max-height: 480px) {
   .t-clock { font-size: 34px; }
@@ -62,3 +63,8 @@
   .trial .t-tip { margin-top: 3px; font-size: 15px; padding: 3px 11px; }
 }
 @media (prefers-reduced-motion: reduce) { .t-shout.on { animation: none; } .t-order.next { animation: none; box-shadow: 0 0 0 5px var(--lamp); } }
+/* Who is who, while they are too small to make out. */
+.t-tag { position: absolute; left: 0; top: 0; padding: 1px 7px 2px; border-radius: 4px; background: #0a1a24b0; font-size: 12px; line-height: 1.35; white-space: nowrap; opacity: 0; transition: opacity 0.4s; }
+.t-tag.on { opacity: 1; }
+.t-tag::after { content: ''; position: absolute; left: 50%; top: 100%; margin-left: -4px; border: 4px solid transparent; border-top-color: #0a1a24b0; }
+.trial.over .t-tag { opacity: 0; }

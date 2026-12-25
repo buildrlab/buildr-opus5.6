@@ -8,6 +8,6 @@ export const soFar: Record<string, string> = {
   run: "Manus Friel is dead, and he left his field to you. They think it was you. A boat is coming to take you away at first light.",
   match: "Manus's killer is in a cell, and it isn't you. This evening's match is being played for him.",
   balor: "Manus's killer is caught, and the match was played for him. Nobody on the island wants to be on their own tonight.",
-  gale: "It has been a hard week, and there is a gale coming in. The county man will be here tomorrow.",
+  gale: "Now you know. Dan Coyle got Una safe to the mainland, and drowned coming home to say so. There is a gale coming in, and the county man comes tomorrow.",
   bignight: "Everybody is home out of the sea. The county man has come. If any house says it would go, there is no more boat. Tonight there is music.",
 };

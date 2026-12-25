@@ -34,6 +34,7 @@ export class Hud {
     this.root.innerHTML = /* html */ `
       <div class="t-top"><p class="t-part" data-t="part"></p><p class="t-steps" data-t="steps" aria-hidden="true">${'<i></i>'.repeat(5)}</p><p class="t-clock" data-t="clock"></p><p class="t-points" data-t="points"></p><p class="t-tip" data-t="tip" role="status"></p></div>
       <div class="t-ease" data-t="ease"><span>Fright</span><div><i data-t="fear"></i></div></div>
+ <p class="t-tag" data-t="sheep" aria-hidden="true">Sheep</p><p class="t-tag" data-t="dog" aria-hidden="true">Bosun</p>
       <p class="t-shout" data-t="shout" aria-live="assertive"></p>
       <div class="t-foot"><div class="t-orders" data-t="orders">${button('left')}${button('up')}${button('down')}${button('right')}</div>
         <button class="small t-leave" data-ask="leave"><kbd>X</kbd>Leave</button></div>`;
@@ -145,6 +146,13 @@ export class Hud {
       this.el.fear.style.transform = f;
       this.el.ease.classList.toggle('hot', fear > 0.5);
     }
+  }
+
+  /** A name over something too small to make out, at `x` and `y` in px, or none. */
+  tag(k: 'sheep' | 'dog', on: boolean, x: number, y: number): void {
+    const e = this.el[k];
+    e.classList.toggle('on', on);
+    if (on) e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
   }
 
   tip(t: string): void {

@@ -398,6 +398,9 @@ async function start(): Promise<void> {
     const within = (ms: number) => Math.sqrt(Math.max(0, (ms - fixed) / perMillion / million));
     // Sixty frames a second if the picture stays fairly sharp; otherwise nearer forty-five, rather than a blur.
     post.scale = clamp(Math.max(within(13), Math.min(0.75, within(20))), 0.5, 1);
+    // An ordinary screen on a machine with plenty to spare: drawn larger than it is shown, so grass and hair come out fine instead of ragged.
+    if (quality === 'high' && devicePixelRatio < 1.5) post.scale = ceiling = Math.max(post.scale, Math.min(1.4, within(8)));
+    ceiling = Math.max(1, ceiling);
     resize();
     return false;
   };
@@ -553,7 +556,7 @@ async function start(): Promise<void> {
       // The mouse goes back to looking about by itself.
       if (locked && !paused && input.captureMouse) input.lockMouse();
     };
-    ui.how(id, { first, close: () => helping?.(), never: () => {
+    ui.how(id, { first, about: id === 'week' ? saga.where : undefined, close: () => helping?.(), never: () => {
       see('*');
       shown.add('*');
     } });

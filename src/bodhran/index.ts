@@ -7,6 +7,7 @@ import type { Input } from '../core/input';
 import { clamp, damp } from '../core/math';
 import type { Collider, Ctx, GameState, Life, Sport, World } from '../core/types';
 import { even } from '../game/form';
+import { upTo } from '../game/shells';
 import { Finish, reward, type Ending } from '../pastime/finish';
 import { Ear, type Grade } from './ear';
 import { Hud } from './hud';
@@ -313,11 +314,12 @@ class Drummer implements Sport {
     this.hud.band([]);
     this.hud.ready(0, false);
     const next = after(this.kind);
+    const kept = upTo('bodhran', share, ear.level > 0 && !this.owed.help);
     this.ending = {
       title: LESSONS[this.kind].name,
       result: `${share}% on the beat`,
       best: before === 0 ? undefined : share > before ? 'Your best yet' : `Your best is ${before}%`,
-      ...reward('bodhran', share, 'All three shells. Try it with another tune.'),
+      ...reward('bodhran', kept, 'All three shells. Try it with another tune.'),
       again: 'Play it again',
       next: LESSONS[next].name,
     };
@@ -330,7 +332,7 @@ class Drummer implements Sport {
       desk.whoop(ear.score);
       this.hud.word(word(ear.score, this.sets));
     } else this.hud.word('They played it anyway.');
-    this.ctx.events.emit('sport:result', { id: 'bodhran', score: played ? share : 0, note: played ? `${share}% on the beat` : 'They played it anyway' });
+    this.ctx.events.emit('sport:result', { id: 'bodhran', score: played ? kept : 0, note: played ? `${share}% on the beat` : 'They played it anyway' });
     this.sets++;
     this.hud.tip('');
     this.ear = null;

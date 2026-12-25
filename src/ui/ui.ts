@@ -368,10 +368,10 @@ export class Ui {
     this.el.hint.dataset.hint = hint;
   }
 
-  toast(text: string): void {
+  toast(text: string, seconds = 2.6): void {
     this.el.toast.textContent = text;
     this.el.toast.classList.add('on');
-    this.toastLeft = 2.6;
+    this.toastLeft = seconds;
   }
 
   /** What the session is playing, small, in the corner. */

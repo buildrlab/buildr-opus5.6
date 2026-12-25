@@ -104,6 +104,11 @@ export class Hud {
     if (e.textContent !== gap) e.textContent = gap;
   }
 
+  /** Lights the round button on a phone, where there is no key to draw. */
+  prod(on: boolean): void {
+    this.root.classList.toggle('prod', on);
+  }
+
   tip(html: string): void {
     if (this.el.tip.innerHTML !== html) this.el.tip.innerHTML = html;
   }

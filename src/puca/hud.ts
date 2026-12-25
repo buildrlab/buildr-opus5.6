@@ -1,6 +1,7 @@
 /** The ride on screen: the clock, a row of lights, and when to leap. */
 import type { Input } from '../core/input';
 import { Finish, type Ending } from '../pastime/finish';
+import { Nudge } from '../pastime/nudge';
 import './puca.css';
 
 export const clock = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
@@ -11,6 +12,7 @@ export class Hud {
   private lamps: HTMLElement[];
   private asked: 'again' | 'leave' | null = null;
   private finish: Finish;
+  readonly nudge: Nudge;
   /** What the card at the end will say. */
   ending: Ending | null = null;
   private onKey: (e: KeyboardEvent) => void;
@@ -34,6 +36,8 @@ export class Hud {
       </div>`;
     parent.append(this.root);
     this.finish = new Finish(this.root);
+    this.nudge = new Nudge(this.root);
+    this.root.querySelector('.p-tip')!.before(this.nudge.root);
     this.root.querySelectorAll<HTMLElement>('[data-p]').forEach((e) => (this.el[e.dataset.p!] = e));
     this.lamps = [...this.el.lights.children] as HTMLElement[];
     this.root.addEventListener('click', (e) => {

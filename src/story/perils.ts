@@ -67,7 +67,7 @@ export const adrift: {
     sorcha("I made the boat. I didn't make the oars. I want that known."),
   ],
   hold: {
-    goal: 'Keep her bow to the waves',
+    goal: 'Turn the boat to face each wave',
     how: 'Turn her to meet each wave, and pull as it lifts her.',
     start: [sorcha("She'll go over anything as long as she's looking at it. Don't let her look away.")],
     calls: [shout("Here's one. Into it!", 'Sorcha'), shout('Another! Pull!', 'Sorcha'), shout('Up she goes!', 'Sorcha'), shout('Hold her there!', 'Sorcha')],
@@ -80,7 +80,7 @@ export const adrift: {
     done: [felt('warm', sorcha('You have her. You have her! Oh, look at my feet. We have half the sea in here.'))],
   },
   bail: {
-    goal: 'Bail her out',
+    goal: 'Throw the water out of the boat',
     how: 'Scoop it up and throw it over the side. Get ahead of what is coming in.',
     start: [sorcha("There's a tin. Throw it with the wind, or you'll only be handing it to me.")],
     slips: [
@@ -173,7 +173,7 @@ export const fog: {
     you('There was no Packie either. He had gone back up for something.'),
   ],
   find: {
-    goal: 'Packie is up there in the fog. Follow his whistle',
+    goal: "Follow Packie's whistle through the fog",
     how: 'Stand still, and listen for which side it is on. If Bosun sits down, do not take another step.',
     calls: [shout('Packie!', 'You'), shout('Packie! Where are you?', 'You'), shout('Whistle again!', 'You')],
     way: [
@@ -291,7 +291,7 @@ export const crew: {
         line("I've forty miles of coast, and a bad back. Which side do I pull?", 'The sergeant'),
       ],
       empty: [
-        sorcha("The sergeant would have come. He's above in the barracks, with your statement."),
+        sorcha("The sergeant would have come. He's over in the barracks, with your statement."),
         sorcha("He has a great deal of rubbing out to do."),
       ],
     },

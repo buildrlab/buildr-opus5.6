@@ -2207,6 +2207,8 @@ class Practice implements Gaa {
     const away = Math.hypot(player.position.x - this.object.position.x, player.position.z - this.object.position.z);
     this.object.visible = this.active || away < 900;
     if (!this.object.visible) return;
+    // When somebody is talking in front of a goal, it is their face that matters.
+    if (!this.active) this.pitch.veil(state.cinematic, 0.45);
     this.hud.update(dt);
 
     // The island's own wind, and a little of the field's.

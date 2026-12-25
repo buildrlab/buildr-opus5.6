@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { day as inTheDay } from '../pastime/finish';
-import { worth } from '../game/shells';
+import { upTo, worth } from '../game/shells';
 import type { Input } from '../core/input';
 import { angleTo, clamp, damp, dampAngle, lerp, smooth } from '../core/math';
 import type { Player } from '../core/player';
@@ -19,6 +19,7 @@ import { clock } from '../race/hud';
 import { Hud, type Fate } from './hud';
 import { Lamps } from './lamps';
 import { Kind, Still } from '../pastime/kind';
+import { wayTo } from '../pastime/nudge';
 import { findWaters, SPREAD, type Waters } from './waters';
 
 export interface Deps {
@@ -365,6 +366,10 @@ class CallOut implements Sport {
       : near && this.astray > 26 - 6 * this.owed.help ? `A whistle, ${this.toward(near.at)}`
       : '',
     );
+    // The oars, drawn, for whoever has not found them yet or has let them go.
+    const to = near?.at ?? (wet === 0 ? mooring.position : null);
+    const lost = !hauling && !(reach && slow) && to && far > 12 && (this.time < 7 || this.still.wondering);
+    hud.nudge.show(lost ? wayTo(angleTo(this.yaw, Math.atan2(to.x - afloat.position.x, to.z - afloat.position.z)), 0.3) : '', input.device);
     souls.forEach((s, i) => hud.person(i, s.fate, s.left));
     // Nobody at the oars: the others will see to it.
     if (this.still.gone && !hauling) return this.finish(aboard);
@@ -387,6 +392,7 @@ class CallOut implements Sport {
     this.phase = 'home';
     this.t = 0;
     hud.reach(null);
+    hud.nudge.show('', 'keyboard');
     hud.tip('');
     const many = ['None', 'One', 'Two', 'All three'][aboard];
     hud.shout(aboard === 3 ? 'All three home' : aboard ? `${many} home` : 'The lifeboat got there first');
@@ -399,13 +405,15 @@ class CallOut implements Sport {
       ? 'The Arranmore lifeboat has the rest. Everybody is accounted for.'
       : time < best ? (best < Infinity ? `${clock(time)}. Your quickest yet, by ${(best - time).toFixed(1)} seconds.` : `${clock(time)}, and nobody the worse for it.`)
       : `${clock(time)}. Your quickest is ${clock(best)}.`;
-    const score = [5, 45, 70, 100][aboard];
+    const cold = Math.min(...this.souls.map((s) => s.left));
+    const score = upTo('callout', [5, 45, 70, 100][aboard], best < Infinity && cold >= 0.5 && !this.owed.help);
     this.owed.went(aboard > 2 ? 'well' : aboard < 2 ? 'badly' : 'so-so');
     hud.ending = {
       title: aboard === 3 ? 'All three home' : aboard ? `${many} home` : 'The lifeboat got there first', result: aboard ? clock(time) : 'Nobody lost',
       shells: worth('callout', score),
       best: aboard === 3 ? (time < best ? (best < Infinity ? `Your quickest yet, by ${(best - time).toFixed(1)} seconds` : undefined) : `Your quickest is ${clock(best)}`) : undefined,
-      hint: aboard === 3 ? 'The bars over their names say who is coldest. Going to them first saves the most time.'
+      hint: aboard === 3 && score < 100 ? 'For the third shell, bring them all home again, with nobody\'s bar under half. Go first to whoever is coldest.'
+        : aboard === 3 ? 'The bars over their names say who is coldest. Going to them first saves the most time.'
         : 'Stop and watch: a jacket flashes when the lamp sweeps over it. Go first to whoever has the shortest bar.',
       again: 'Another call',
     };

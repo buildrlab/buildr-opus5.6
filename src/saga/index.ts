@@ -361,6 +361,12 @@ export class Saga {
     ui.quiet(false);
   }
 
+  /** For the instructions: what has happened, for somebody who has lost the thread of it, and what is to be done next. */
+  get where(): string {
+    const task = this.now?.task;
+    return `${soFar[this.chapter.replace('before-', '')] ?? ''}${task ? ` Now: ${task}.` : ''}`.trim();
+  }
+
   /** For the pause menu, while the week is under way. */
   get now(): { day: string; task: string; go: (() => void) | null; homes: string } | null {
     const { game, state } = this.deps;
@@ -383,7 +389,7 @@ export class Saga {
     const { position } = state.player;
     const on = !!at && game.free && this.deps.chase?.state !== 'running' && !ui.reading && !state.inside && !state.player.riding && !state.player.boat && Math.hypot(at.x - position.x, at.z - position.z) > FAR;
     if (on === this.offered) return;
-    this.offered = on;
+    this.offered = game.canSkip = on;
     this.skip.classList.toggle('on', on);
   }
 
@@ -580,8 +586,8 @@ export class Saga {
     if (back) won.innerHTML += `<p class="sofar">${back}</p>`;
     this.houses.innerHTML = this.alone ? '' : row(this.won);
     day.innerHTML = `<i lang="ga">${c.day}</i> ${ENGLISH[c.day] ?? ''}`;
-    // The lettering's capital H is a tall round one that reads as a D: "The Road Dome".
-    title.textContent = c.title.replace(/\bH/g, 'h');
+    // The lettering's own capital H reads as a D: "The Road Dome".
+    title.innerHTML = c.title.replace(/\bH/g, '<span class="plain">H</span>');
     title.setAttribute('aria-label', c.title);
     irish.textContent = c.irish;
     this.card.classList.add('on');
@@ -953,7 +959,7 @@ export class Saga {
   }
 
   /** Waits for E at a place, with the way there on screen. */
-  private *reach(goal: string, at: () => THREE.Vector3 | null, radius: number, label: string | null, way: StoryLine[][] = []): Scene {
+  private *reach(goal: string, at: () => THREE.Vector3 | null, radius: number, label: string | null, way: StoryLine[][] = [], over: () => boolean = () => false): Scene {
     const { game, state } = this.deps;
     game.task = { text: goal, at };
     game.goal = at();
@@ -981,7 +987,7 @@ export class Saga {
         }
       }
       if (!label && p) there = game.free && Math.hypot(p.x - state.player.position.x, p.z - state.player.position.z) < radius;
-      return there || !p;
+      return there || !p || over();
     };
     if (label) game.withdraw(usable);
     game.task = null;
@@ -1445,10 +1451,12 @@ export class Saga {
     for (let tries = 0; score === null && tries < 3; tries++) {
       // Straight out of a scene that has gone dark, there is nothing to walk to.
       if (step.near && !tries) yield* this.shorten(pastime.position, step.near);
-      if (tries || game.stage.dark < 1) yield* this.reach(step.goal, () => pastime.position, Math.max(5, Math.min(pastime.radius, 14)), step.goal);
+      if (tries || game.stage.dark < 1) yield* this.reach(step.goal, () => pastime.position, Math.max(5, Math.min(pastime.radius, 14)), step.goal, [], () => pastime.sport.active || score !== null);
+      if (score !== null) break;
       // A storm belongs to the call-out alone.
       if (day.storm && id !== 'callout') game.weather.stormOverride = 0;
-      yield* game.takeUp(id, how);
+      // She may have gone back to it by the sign that is always there, just after she left it.
+      if (!pastime.sport.active) yield* game.takeUp(id, how);
       // She may have left it again before the picture was even up, and then there is nothing to wait for.
       let idle = 0;
       yield () => pastime.sport.active || score !== null || (game.free && (idle += game.clock.dt) > 1.5);

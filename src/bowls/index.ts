@@ -3,7 +3,7 @@
  * The core hands over the player and the camera while `active`.
  */
 import * as THREE from 'three';
-import { worth } from '../game/shells';
+import { upTo, worth } from '../game/shells';
 import type { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
 import { clamp, damp, lerp, smooth } from '../core/math';
@@ -364,6 +364,7 @@ const dg = own(new THREE.BufferGeometry());
       this.stand();
       this.dotted();
     }
+    hud.prod(this.phase === 'aim' && (this.throws < 2 || this.still.wondering));
     switch (this.phase) {
       case 'aim':
         play1.t = -2;
@@ -540,11 +541,12 @@ const dg = own(new THREE.BufferGeometry());
     const said = throws < this.postman ? WORDS.record : WORDS.done;
     this.deps.say(said[this.told % said.length]);
     if (this.three) this.threeDone();
-    const score = clamp(100 - (throws - this.postman + 1) * 9, 25, 100);
+    const score = upTo('bowls', clamp(100 - (throws - this.postman + 1) * 9, 25, 100), !this.owed.help);
     if (!this.three) this.ctx.events.emit('sport:done', { id: 'bowls', score });
     this.go('over');
     const [ditch, short] = this.stops;
     const behind = throws - this.postman;
+    // After the score, which goes by how much help there was.
     this.owed.went(behind > 2 ? 'badly' : behind < 1 ? 'well' : 'so-so');
     hud.over({
       title: behind < 0 ? 'Better than the postman' : behind ? 'Home' : 'Level with the postman', result: `${throws} throws`,
@@ -657,6 +659,7 @@ const dg = own(new THREE.BufferGeometry());
     life.command({ do: 'follow' });
     this.ball.visible = this.dots.visible = this.sop.visible = this.peg.visible = false;
     this.hud.power(null);
+    this.hud.prod(false);
     this.hud.show(false);
   }
 

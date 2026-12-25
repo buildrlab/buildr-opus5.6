@@ -22,12 +22,12 @@ Inishfan and everybody on it are invented. What they were facing was real: Gola 
 
 ### [Watch the murder: 48 seconds, no spoilers](https://buildrlab.github.io/buildr-opus5.6/trailer-case.mp4)
 
-![Above Bunglass with Bosun, looking across at the cliffs of Slieve League](docs/screenshots/slieve-league.jpg)
+![Climbing the path up Slieve League with Bosun, with the sea far below](docs/screenshots/slieve-league.jpg)
 
 | | |
 |---|---|
 | ![Walking out of the Maghera cave towards the strand, with Bosun running ahead](docs/screenshots/maghera-cave.jpg) | ![Night on the slip: the island across the water, with one window lit](docs/screenshots/one-window.jpg) |
-| ![Cycling down Glengesh past the thatched houses, with the island out at sea](docs/screenshots/glengesh.jpg) | ![Nóra telling the old story across the fire, with Slieve League over the water](docs/screenshots/fireside.jpg) |
+| ![Setting off down Glengesh on the post bicycle, with the sea at the end of the glen](docs/screenshots/glengesh.jpg) | ![Nóra telling the old story across the fire, with Slieve League over the water](docs/screenshots/fireside.jpg) |
 
 It was started in one night, and is still being improved, by Claude Opus 5.6, working as several threads: one each for the engine and the game, the land and weather, the animals, the music and story, and the Gaelic pitch.
 
@@ -55,6 +55,7 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 |---|---|
 | ![The straw boys, the band and the holly bush outside the pub on St Stephen's Day](docs/screenshots/wren.jpg) | ![A game of handball in the old alley](docs/screenshots/handball.jpg) |
 | ![Weaving a herringbone at Delia's loom](docs/screenshots/loom.jpg) | ![The long puck: driving a ball over the moor with the hurley, from flag to flag](docs/screenshots/long-puck.jpg) |
+| ![Dancing on the half-door outside the pub while the band plays](docs/screenshots/dance.jpg) | ![Lining up a free, with the lighthouse behind the posts](docs/screenshots/penalty.jpg) |
 
 ![Flying from one rising wind to the next at sunset](docs/screenshots/winds.jpg)
 

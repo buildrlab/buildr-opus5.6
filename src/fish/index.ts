@@ -1,6 +1,7 @@
 /** Fishing off the rocks. The core hands over the player and the camera while `active`. */
 import * as THREE from 'three';
 import type { ColliderIndex } from '../core/colliders';
+import { insideCollider } from '../life/nav';
 import { Kind as Kindness, Still } from '../pastime/kind';
 import type { Input } from '../core/input';
 import { clamp, damp, lerp, smooth } from '../core/math';
@@ -359,6 +360,7 @@ class Angler implements Sport {
     p.play = play_;
 
     let swing = 0.62;
+    hud.prod(this.phase === 'aim' && (this.casts < 2 || this.still.wondering));
     let pull = 0;
     let lean = 0;
     switch (this.phase) {
@@ -825,10 +827,22 @@ class Angler implements Sport {
     this.active = false;
     const { state, life } = this.deps;
     state.player.play = null;
+    // Turned round to the land, and a step or two up it: straight ahead is the sea.
+    const { stand } = this;
+    state.player.yaw = stand.yaw + Math.PI;
+    for (const back of [2.4, 1.6, 0.8]) {
+      const x = stand.position.x - Math.sin(stand.yaw) * back;
+      const z = stand.position.z - Math.cos(stand.yaw) * back;
+      const y = this.deps.world.heightAt(x, z);
+      if (Math.abs(y - stand.position.y) > 0.7 || this.deps.world.colliders.some((c) => insideCollider(c, x, z, 0.5))) continue;
+      state.player.position.set(x, y, z);
+      break;
+    }
     this.fight = null;
     this.leap = 0;
     for (const o of [this.rod, this.reel, this.line, this.bob, this.fish]) o.visible = false;
     life.command({ do: 'follow' });
+    this.hud.prod(false);
     this.hud.show(false);
     this.hud.card(null);
     if (this.input) this.wasHeld = true;

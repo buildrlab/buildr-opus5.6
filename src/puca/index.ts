@@ -1,9 +1,10 @@
 /** The Púca: a black horse that waits on a hill at night, and one wild ride round the island on its back. */
 import type { Look as Sky } from '../world/looks';
 import * as THREE from 'three';
-import { worth } from '../game/shells';
+import { upTo, worth } from '../game/shells';
 import type { ColliderIndex } from '../core/colliders';
 import { Kind, Still } from '../pastime/kind';
+import { wayTo } from '../pastime/nudge';
 import type { Input } from '../core/input';
 import { angleTo, clamp, damp, dampAngle, lerp, smooth } from '../core/math';
 import type { Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World } from '../core/types';
@@ -164,7 +165,7 @@ class Ride implements Sport {
     this.gallop.help = this.owed.help;
     this.still.reset();
     this.phase = 'take';
-    this.t = this.time = this.falls = this.leaps = 0;
+    this.t = this.time = this.falls = this.leaps = this.leaned = 0;
     this.record = false;
     this.fresh = true;
     this.look.reset();
@@ -266,12 +267,24 @@ class Ride implements Sport {
     const eta = far / Math.max(8, gallop.speed);
     const must = hazard && hazard.kind !== 'hollow';
     hud.leap(!hazard || !gallop.grounded || far < 0 || eta > 1.1 || (this.leaps > 4 && !must) ? 0 : eta < 0.42 ? 2 : 1, input.device);
+    this.point(dt, input.device);
     const keys =
       input.device === 'touch'
         ? 'Lean with the stick. Press to leap, and hold for longer.'
         : 'Lean left and right through the lights. Hold the leap to go further.';
     hud.tip(this.time < 7 || this.still.wondering ? keys : gallop.missed === 1 && gallop.taken < 5 ? 'Clean through the middle makes it faster' : '');
   }
+
+  /** Which way the next light is, drawn for whoever has not found the reins yet, or has let go of them. */
+  private point(dt: number, device: Input['device']): void {
+    const { gallop, reins, hud } = this;
+    this.leaned = Math.min(1.5, this.leaned + Math.abs(reins.steer) * dt);
+    const { light } = gallop;
+    const lost = this.still.wondering || (this.leaned < 0.6 && this.time < 20);
+    const off = light && lost ? angleTo(gallop.yaw, Math.atan2(light.x - this.horse.at.x, light.z - this.horse.at.z)) : 0;
+    hud.nudge.show(light && lost && Math.abs(off) > 0.05 && Math.abs(off) < 1.6 ? wayTo(off, 0) : '', device);
+  }
+  private leaned = 0;
 
   private hear(n: News): void {
     const { gallop, horse, ctx, look, hud, run } = this;
@@ -323,6 +336,7 @@ class Ride implements Sport {
         this.phase = 'home';
         this.t = 0;
         hud.leap(0, 'keyboard');
+        hud.nudge.show('', 'keyboard');
         hud.tip('');
         break;
     }
@@ -334,6 +348,7 @@ class Ride implements Sport {
     this.t = 0;
     this.falls++;
     this.hud.leap(0, 'keyboard');
+    this.hud.nudge.show('', 'keyboard');
     this.hud.tip('');
     fell.wet = wet;
     fell.down = false;
@@ -511,7 +526,7 @@ class Ride implements Sport {
     const lights = `${gallop.taken} of ${run.lights.length} lights`;
     // Two thirds for the lights, the rest for the clock.
     const quick = clamp((105 - time) / 35);
-    const score = (67 * gallop.taken) / run.lights.length + 33 * quick;
+    const score = upTo('puca', (67 * gallop.taken) / run.lights.length + 33 * quick, !gallop.help);
     const left = run.lights.length - gallop.taken;
     const share = gallop.taken / run.lights.length;
     this.owed.went(share < 0.4 ? 'badly' : share > 0.8 && !gallop.help ? 'well' : 'so-so');

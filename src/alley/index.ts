@@ -5,6 +5,7 @@
  */
 import { Kind, Still } from '../pastime/kind';
 import { even } from '../game/form';
+import { upTo } from '../game/shells';
 import * as THREE from 'three';
 import type { Input } from '../core/input';
 import { Finish, reward, type Ending } from '../pastime/finish';
@@ -596,9 +597,10 @@ class Alley implements Sport {
     else kept.lost++;
     if (to === 7) kept.level = clamp(kept.level + (won ? 0.05 : -0.05), 0, 1);
     this.write();
+    const eased = this.mercy.help > 0;
     if (to === 7) this.mercy.went(won ? 'well' : own < 3 ? 'badly' : 'so-so');
     const margin = Math.abs(own - other);
-    const score = Math.round(won ? 64 + (27 * margin) / to + Math.min(9, 3 * this.butts) : (62 * own) / to);
+    const score = upTo('alley', Math.round(won ? 64 + (27 * margin) / to + Math.min(9, 3 * this.butts) : (62 * own) / to), kept.won > 1 && !eased);
     hud.shout(`${won ? `You win ${own}\u2013${other}` : `${name} wins ${other}\u2013${own}`}`, 2.4);
     this.card = {
       title: 'Handball',

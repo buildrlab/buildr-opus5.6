@@ -35,6 +35,7 @@
 .day-card.on { opacity: 1; }
 .day-card span { font-size: 20px; color: var(--lamp); }
 .day-card b { font: 400 clamp(42px, 8vw, 84px)/1.1 'Uncial', serif; }
+.day-card b .plain { font: 400 0.98em/1 'Fell', Georgia, serif; color: inherit; -webkit-text-stroke: 0.018em; } /* the old lettering's own capital H is a tall round one that reads as a D */
 .day-card em { font: italic 24px/1.4 'Fell', serif; }
 .answers { position: absolute; left: 50%; bottom: calc(9vh + 22px); translate: -50% 0; width: min(560px, calc(100vw - 36px)); display: grid; gap: 8px; pointer-events: auto; animation: show 0.35s both; }
 .answers button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 9px 16px; text-align: left; font-size: 19px; background: rgb(7 20 25 / 0.8); }

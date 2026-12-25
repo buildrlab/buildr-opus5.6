@@ -212,3 +212,7 @@
 .puca.over :is(.p-tip, .p-shout) {
   visibility: hidden;
 }
+/* Held upright, the words go up out of the thumbs' way. */
+@media (max-width: 600px) {
+  #ui[data-device='touch'] .puca:not(.over) .p-foot { bottom: calc(var(--safe) + 146px); padding-inline: var(--safe); }
+}

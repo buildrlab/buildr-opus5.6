@@ -1,6 +1,6 @@
 /** The strand race: four ponies up and down the sand, round two flags. The core hands over the player and the camera while `active`. */
 import * as THREE from 'three';
-import { worth } from '../game/shells';
+import { upTo, worth } from '../game/shells';
 import type { Input } from '../core/input';
 import { clamp, damp, dampAngle, lerp, smooth } from '../core/math';
 import type { Player } from '../core/player';
@@ -246,6 +246,8 @@ class Race implements Sport {
     if (asked === 'again') this.lineUp();
 
     this.device = input.device;
+    // Before the pony has its say in where she is steering.
+    if (this.phase === 'race') this.still.update(dt, input);
     const still = this.phase === 'line';
     // It runs of its own accord. They steer, hold it back, or let it go.
     const { move } = input;
@@ -330,7 +332,6 @@ class Race implements Sport {
       this.s = Math.max(this.s, near.s);
       this.wideOf = near.off;
       if (near.off > 9) this.strayed += dt;
-      this.still.update(dt, input);
       this.lost = near.off > 17 ? this.lost + dt : 0;
       if (this.lost > 4.5) {
         // Far out in the water or up among the rocks: back on the sand, no further on than she had got.
@@ -345,6 +346,7 @@ class Race implements Sport {
       }
       const touch = input.device === 'touch';
       const run = touch ? 'Hold the button' : `Hold <kbd>${input.device === 'gamepad' ? 'A' : 'Space'}</kbd>`;
+      hud.prod((this.time < 7 || this.still.wondering) && !running && !this.blown);
       hud.tip(
         this.time - this.found < 2.5 ? 'Back on the sand. Go on!'
         : this.lost > 1.2 ? 'Back between the flags'
@@ -383,6 +385,7 @@ class Race implements Sport {
   private home(): void {
     const { hud, time } = this;
     this.finished = this.rivals.filter((r) => r.time > 0).length + 1;
+    const score = upTo('race', [100, 75, 55, 40][this.finished - 1], this.form.level > 0.3 && !this.owed.help);
     this.phase = 'home';
     this.t = 0;
     this.ctx.events.emit('race:finish', { position: this.deps.state.player.position, won: this.finished === 1 });
@@ -392,7 +395,7 @@ class Race implements Sport {
       if (time < best) localStorage.setItem(KEY + this.ctx.seed, time.toFixed(2));
     } catch { /* Private windows keep nothing. */ }
     const run = this.wisp.end(time < best);
-    this.ctx.events.emit('sport:result', { id: 'race', score: [100, 75, 55, 40][this.finished - 1], note: `${['First', 'Second', 'Third', 'Last'][this.finished - 1]}, in ${clock(time)}`, run });
+    this.ctx.events.emit('sport:result', { id: 'race', score: score, note: `${['First', 'Second', 'Third', 'Last'][this.finished - 1]}, in ${clock(time)}`, run });
     // Beating them when they were going easy on her says nothing about the next time.
     const harder = this.owed.help ? false : this.form.raced(this.finished, RIVALS + 1);
     this.owed.went(this.finished > RIVALS ? 'badly' : this.finished === 1 ? 'well' : 'so-so');
@@ -400,9 +403,9 @@ class Race implements Sport {
     const button = galloper(this.device);
     hud.ending = {
       title: ['First home', 'Second', 'Third', 'Last, but home'][this.finished - 1], result: clock(time),
-      shells: worth('race', [100, 75, 55, 40][this.finished - 1]),
+      shells: worth('race', score),
       best: time < best ? (best < Infinity ? (best - time < 0.05 ? 'As quick as your best, to the blink' : `Your best yet, by ${(best - time).toFixed(1)} seconds`) : undefined) : `Your best is ${clock(best)}`,
-      hint: this.finished === 1 && harder ? 'They will ride harder for it next time.'
+      hint: this.finished === 1 && harder ? (score < 100 ? 'They will ride harder for it next time. Beat them then for the third shell.' : 'They will ride harder for it next time.')
         : this.galloped < 6 ? `Hold ${button} to gallop, and let go before the bar runs out.`
         : this.strayed > 5 ? 'The long way round, off the sand. Let go of the steering and the pony finds the way itself.'
         : this.puffed > 1.5 ? `Your pony was blown for ${Math.round(this.puffed)} seconds. Let it breathe before the bar runs out.`
@@ -528,6 +531,7 @@ class Race implements Sport {
     this.active = false;
     this.deps.player.pace = 1;
     this.deps.life.racers?.clear();
+    this.hud.prod(false);
     this.hud.show(false);
     this.wisp.hide();
   }

@@ -382,7 +382,7 @@ export class Plants {
         .replace('#include <common>', `#include <common>
           attribute vec4 aSeed; attribute vec4 aOff; ${kind > 2 ? 'attribute vec3 aBell;' : ''}
           uniform float uSize, uHeight, uWidth, uBloom, uThin, uInner; uniform vec2 uCentre; uniform vec3 uPlayer, uDog;
-          varying vec3 vCol, vNrm; varying float vThin;
+          centroid varying vec3 vCol, vNrm; centroid varying float vThin; // a far blade is thinner than a pixel, and a colour guessed from beside it comes out black
           ${ATM}\n${LAND}\n${LANDTEX}\n${TURF}`)
         .replace('#include <beginnormal_vertex>', `${plantVertex(kind)}
           vec3 objectNormal = normalize(gn + vec3(fc.y, 0.0, -fc.x) * 0.38 + vec3(0.0, 0.25, 0.0)${kind === 0 ? ' + vec3(fc.x, 0.0, fc.y) * position.x * 0.55' : kind === 3 ? ' + vec3(aOff.x, 0.0, aOff.y) * 3.0' : kind === 5 ? ' + vec3(fc.x * aBell.x - fc.y * aBell.y, 0.0, fc.y * aBell.x + fc.x * aBell.y) * (1.0 - aOff.w) * 1.3' : ''});
@@ -390,7 +390,7 @@ export class Plants {
           ${plantColor(kind)}`)
         .replace('#include <begin_vertex>', '');
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vCol, vNrm; varying float vThin;')
+        .replace('#include <common>', '#include <common>\ncentroid varying vec3 vCol, vNrm; centroid varying float vThin;')
         .replace('#include <color_fragment>', 'diffuseColor.rgb = vCol * mix(1.0, 0.8, aStorm);')
         .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNrm); vec3 nonPerturbedNormal = normal;')
         .replace('#include <opaque_fragment>', /* glsl */ `

@@ -625,6 +625,29 @@ export class Game {
     } else if (camera.turning && still) player.yaw = dampAngle(player.yaw, yaw, 3, dt);
   }
 
+  /** The nearest she has been to the goal in hand, how long ago that was, and how often she has been helped with it. */
+  private readonly astray = { task: null as object | null, best: Infinity, since: 0, told: 0 };
+  /** Three quarters of a minute without getting any nearer: the view comes round to the way, and she is told what to look for. */
+  private helpAlong({ next, left }: { next: THREE.Vector3; left: number }, dt: number): void {
+    const { astray, ui, camera, input } = this;
+    const { player } = this.state;
+    if (astray.task !== this.task || left < astray.best - 5) {
+      if (astray.task !== this.task) astray.told = 0;
+      astray.task = this.task;
+      astray.best = left;
+      astray.since = 0;
+      return;
+    }
+    if (ui.speaking || ui.promptNow || player.boat || player.riding || (astray.since += dt) < 45 || astray.told > 1) return;
+    astray.since = 0;
+    astray.told += 1;
+    if (Math.hypot(player.velocity.x, player.velocity.z) < 0.4) camera.turnTo(Math.atan2(next.x - player.position.x, next.z - player.position.z));
+    const skip = input.device === 'touch' ? 'tap “Skip the walk”' : input.device === 'keyboard' ? 'press G to skip the walk' : 'skip the walk from the menu';
+    ui.toast(this.canSkip ? `Go towards the small light, or ${skip}` : left > 12 ? 'Go towards the small light' : 'It is just there, under the small light', 6);
+  }
+  /** Whether a way past the walk is being offered. */
+  canSkip = false;
+
   private sayGoal(dt: number): void {
     const { state, ui, sport } = this;
     const { player } = state;
@@ -643,6 +666,7 @@ export class Game {
     if (this.task && at) {
       const way = this.along(at);
       this.faceWay(way, dt);
+      this.helpAlong(way, dt);
       this.marked = true;
       // Close to it the light is over the thing itself, unless there is a corner to go round first.
       const last = way.left < 48 && !way.round;

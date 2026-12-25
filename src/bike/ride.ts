@@ -94,6 +94,8 @@ export class Ride {
   private spot = { s: 0, side: 0 };
   private mark: Mark = { x: 0, y: 0, z: 0, yaw: 0 };
   private slid = 0;
+  /** 0..1, from the second fall on or once the postman is long gone: the road keeps hold of her, and the hill does the rest. */
+  mercy = 0;
   /** How much of each bend she takes by herself, and how freely it runs. */
   private help: number;
   private drag: number;
@@ -234,6 +236,18 @@ export class Ride {
       if (any) this.news.push({ what: 'moved', lost: 0 });
     }
     this.flock(dt);
+    const behind = this.time / par(road.length, this.level) - this.s / road.length;
+    this.mercy = Math.max(this.mercy, clamp((behind - 0.07 - 0.08 * this.level) / 0.1));
+    const { mercy } = this;
+    if (mercy) {
+      // The bars still answer, but they no longer take her over the edge, and the brake no longer stops her dead.
+      const out = wish.steer * (this.side - LANE);
+      wish = {
+        ...wish,
+        steer: wish.steer * (out > 0 ? 1 - mercy * clamp(Math.abs(this.side - LANE) / 1.1) : 1),
+        brake: this.speed < 9 * mercy ? 0 : wish.brake,
+      };
+    }
     const { tractor } = this;
     if (tractor) {
       const mine = Math.max(1, tractor.meet - this.s) / Math.max(2.5, this.speed);
@@ -262,7 +276,7 @@ export class Ride {
     // The first few times out she touches them herself, if she is very late about it.
     const fright = clamp(1 - this.level * 2.5) * clamp((this.hurry() - 0.9 + 0.12 * this.kind) / 1.2);
     this.braking = damp(this.braking, Math.max(wish.brake, fright), 9, dt);
-    const push = wish.brake > 0.1 ? 0 : Math.max(wish.pedal, clamp((this.s < 60 ? 6.5 : 4.6) - this.speed));
+    const push = wish.brake > 0.1 ? 0 : Math.max(wish.pedal, clamp((this.s < 60 ? 6.5 : 4.6 + 4.5 * mercy) - this.speed));
     this.pedalling = damp(this.pedalling, this.speed > 9.5 ? 0 : push, 6, dt);
     const { speed: v } = this;
     let a = G * STEEP * road.slope(this.s) - 0.09 - this.drag * v * v;
@@ -276,7 +290,8 @@ export class Ride {
     const steering = Math.abs(wish.steer) > 0.08;
     let want = this.help * road.bend(this.s + this.speed * 0.12) * this.speed - 1.5 * off - wish.steer * (0.72 - 0.018 * this.speed);
     // Hands off, it drifts back to its own side of the road.
-    if (!steering) want += (1 - this.level) * 0.16 * clamp(this.side - LANE, -1.5, 1.5);
+    if (mercy) want += mercy * 0.55 * clamp(this.side - LANE, -1.5, 1.5);
+    else if (!steering) want += (1 - this.level) * 0.16 * clamp(this.side - LANE, -1.5, 1.5);
     const most = (held * G) / Math.max(1.6, this.speed);
     // It is the road that is too much for it. Leaning on the bars as well is no crime.
     const over = Math.abs(road.bend(this.s) * this.speed) / most - 1;
@@ -327,7 +342,8 @@ export class Ride {
       }
     }
     if (Math.abs(side) > road.lip) {
-      this.down = 1.7;
+      this.mercy = Math.max(this.mercy, clamp((this.count.ditch + this.count.tractor - 1) / 2));
+      this.down = 1.7 - 0.6 * this.mercy;
       this.jolt = 1;
       this.lose('ditch', 4, 0.35);
     }
@@ -336,6 +352,15 @@ export class Ride {
   /** Out of the ditch and on her way again, from the side she went in. */
   private ready(): void {
     const { road, side, s } = this;
+    if (this.mercy) {
+      const behind = this.time / par(road.length, this.level) - s / road.length;
+      // Up on the tar again, on her own side and past the worst of the bend.
+      let on = s + 6 + 30 * clamp(behind * 6);
+      while (on < s + 60 && Math.abs(road.bend(on)) > 1 / 30) on += 2;
+      this.put(Math.min(on, road.length - 3), LANE);
+      this.speed = 1.6 + 5 * this.mercy;
+      return;
+    }
     this.put(
       Math.min(s, road.length - 3),
       clamp(side, -road.half + 0.6, road.half - 0.6) * (this.tractor && !this.tractor.met && side > 0 ? -1 : 1),

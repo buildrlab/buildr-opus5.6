@@ -1,16 +1,17 @@
 /** The currach race: out round the buoy and home against two other boats. She pulls when the ring closes. The core hands over the player and the camera while `active`. */
 import * as THREE from 'three';
-import { worth } from '../game/shells';
+import { upTo, worth } from '../game/shells';
 import type { ColliderIndex } from '../core/colliders';
-import { Form } from '../game/form';
+import { even, Form } from '../game/form';
 import type { Input } from '../core/input';
-import { clamp, damp, dampAngle, lerp, smooth } from '../core/math';
+import { angleTo, clamp, damp, dampAngle, lerp, smooth } from '../core/math';
 import type { Player } from '../core/player';
 import type { Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World } from '../core/types';
 import { Currach } from '../game/currach';
 import { pick, Throng, type Seat } from '../gaa/throng';
 import { insideCollider } from '../life/nav';
 import { Kind, Still } from '../pastime/kind';
+import { wayTo } from '../pastime/nudge';
 import { Chase, gapText } from '../race/chase';
 import { findCourse, type Course, type Mark } from './course';
 import { clock, Hud } from './hud';
@@ -239,6 +240,7 @@ class Rowing implements Sport {
 
     const still = this.phase === 'line';
     const racing = this.phase === 'race';
+    if (racing) this.still.update(dt, input);
     const down = input.useHeld || input.jumpHeld;
     const pressed = (down && !this.held) || hud.pressed || input.take('confirm');
     this.held = down;
@@ -248,12 +250,14 @@ class Rowing implements Sport {
 
     // She keeps to the course by herself, and leans on one oar when she is asked to.
     const ahead = course.at(this.s + 13, LANES[2], this.mark);
-    const want = Math.atan2(ahead.x - afloat.position.x, ahead.z - afloat.position.z) - input.move.x * 0.75;
+    // A long way behind them all, the tide is with her, and the bow is not so easily led astray.
+    const tow = racing && !even.on ? clamp((Math.max(...this.rivals.map((r) => r.s)) - this.s - 40) / 40) : 0;
+    const want = Math.atan2(ahead.x - afloat.position.x, ahead.z - afloat.position.z) - input.move.x * 0.75 * (1 - 0.7 * tow);
     const go = !still && (racing || this.t < 2.2);
     input.move.x = 0;
     input.move.y = go ? 1 : 0;
     input.run = racing;
-    boat.vigour = this.vigour;
+    boat.vigour = Math.max(this.vigour, 1.3 * tow);
     if (still) afloat.phase = 0.6 + 0.399 * smooth(clamp((this.t - COUNT + 0.7) / 0.7));
     player.enabled = true;
     player.update(dt, input, want);
@@ -275,7 +279,6 @@ class Rowing implements Sport {
     if (racing) {
       this.time += dt;
       if (this.t > 1) hud.shout('');
-      this.still.update(dt, input);
       this.pull(pressed);
       const near = course.nearest(afloat.position.x, afloat.position.z, this.s - 4, this.s + 12);
       this.s = Math.max(this.s, near.s);
@@ -283,12 +286,13 @@ class Rowing implements Sport {
       const key = input.device === 'touch' ? 'Tap the ring' : input.device === 'gamepad' ? 'Press <kbd>A</kbd>' : 'Press <kbd>Space</kbd>';
       hud.tip(
         this.lost > 1.5 ? 'Back towards the buoy'
-        : this.time < 7 || this.still.wondering ? `${key} as the ring closes`
+        : this.time < 7 || this.still.wondering ? `${key} as ${input.device === 'touch' ? 'it' : 'the ring'} closes`
         : this.time < 11 && this.wisp.on ? `The blue flame is ${this.wisp.dared ? 'your friend, rowing it' : 'you, on your best day'}`
         : this.streak > 5 && this.streak % 8 < 3 ? `${this.streak} clean strokes`
         : this.time > 11 && this.time < 16 ? 'In time is faster than hard'
         : '',
       );
+      hud.nudge.show(this.lost > 1.5 ? wayTo(angleTo(afloat.yaw, Math.atan2(ahead.x - afloat.position.x, ahead.z - afloat.position.z))) : '', input.device);
       this.wisp.track(this.time, this.s);
       if (this.s >= course.length - 1) this.home();
     }
@@ -354,8 +358,10 @@ class Rowing implements Sport {
 
   private home(): void {
     const { hud, time } = this;
+    hud.nudge.show('', 'keyboard');
     const { state, say } = this.deps;
     this.finished = this.rivals.filter((r) => r.time > 0).length + 1;
+    const score = upTo('row', [100, 70, 45][this.finished - 1], this.form.level > 0.3 && !this.owed.help);
     this.phase = 'home';
     this.t = 0;
     const won = this.finished === 1;
@@ -368,14 +374,14 @@ class Rowing implements Sport {
       if (time < best) localStorage.setItem(KEY + this.ctx.seed, time.toFixed(2));
     } catch { /* Private windows keep nothing. */ }
     const run = this.wisp.end(time < best);
-    this.ctx.events.emit('sport:result', { id: 'row', score: [100, 70, 45][this.finished - 1], note: `${['First', 'Second', 'Third'][this.finished - 1]}, in ${clock(time)}`, run });
+    this.ctx.events.emit('sport:result', { id: 'row', score: score, note: `${['First', 'Second', 'Third'][this.finished - 1]}, in ${clock(time)}`, run });
     hud.shout(['First home!', 'Second', 'Third, but home'][this.finished - 1]);
     const { crabs, late, early, idle } = this;
     hud.ending = {
       title: ['First home', 'Second', 'Third, but home'][this.finished - 1], result: clock(time),
-      shells: worth('row', [100, 70, 45][this.finished - 1]),
+      shells: worth('row', score),
       best: time < best ? (best < Infinity ? (best - time < 0.05 ? 'As quick as your best, to the blink' : `Your best yet, by ${(best - time).toFixed(1)} seconds`) : undefined) : `Your best is ${clock(best)}`,
-      hint: won && harder ? 'They will pull harder next time.'
+      hint: won && harder ? (score < 100 ? 'They will pull harder next time. Beat them then for the third shell.' : 'They will pull harder next time.')
         : idle > 5 ? `${idle} strokes went by with nobody pulling. Press once for every ring.`
         : early > late + 3 ? 'You were mostly pulling too soon. Wait until the ring meets the circle.'
         : late > early + 3 ? 'You were mostly pulling late. Press as the ring meets the circle, not after.'

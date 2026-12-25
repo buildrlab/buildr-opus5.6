@@ -85,7 +85,7 @@ kbd.k-down { animation: none; translate: 0 2px; color: #2a1a08; border-color: va
 .prompt { display: none; background: rgb(7 20 25 / 0.7); border-color: rgb(255 207 125 / 0.6); font-size: 18px; }
 .prompt.on { display: block; animation: rise 0.2s both; }
 .scene .prompt, .quiet .prompt { display: none; }
-.toast { position: absolute; top: calc(var(--safe) + 44px); left: 50%; translate: -50% 0; font: italic 21px 'Fell', Georgia, serif; text-shadow: 0 1px 6px #000; opacity: 0; transition: opacity 0.5s; white-space: nowrap; }
+.toast { position: absolute; width: max-content; max-width: calc(100vw - 2 * var(--safe)); text-align: center; text-wrap: balance; top: calc(var(--safe) + 44px); left: 50%; translate: -50% 0; font: italic 21px 'Fell', Georgia, serif; text-shadow: 0 1px 6px #000; opacity: 0; transition: opacity 0.5s;  }
 .toast.on { opacity: 1; }
 /* Upright there is no room beside the goal, so it goes under it. */
 @media (orientation: portrait) and (max-width: 640px) { .toast { top: calc(var(--safe) + 104px); width: calc(100% - 2 * var(--safe)); white-space: normal; text-align: center; } }
