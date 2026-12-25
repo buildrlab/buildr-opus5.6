@@ -365,3 +365,8 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 359 | The sergeant's head came through the top of his cap. | It has a crown. |
 | 360 | The cell was four bare walls. | Names are scratched in the plaster by moonlight. One of them is "M. Friel, 1931, for singing". |
 | 361 | Condy sank with the sea outside his boat. | It comes in. |
+| 362 | "Get to Ingrid's house, and don't be seen" was a walk with nobody to see her. | Four gardaí with torches. Lie down in the long grass, keep behind walls, whistle for Bosun, and run if you must. They have to do it twice before morning. |
+| 363 | You couldn't see a torch coming. | The beam hangs in the damp air, and it catches her from behind before he does. |
+| 364 | When he caught her, all you saw was his back. | The two of them from the side, with his light on her and his breath gone. |
+| 365 | At three in the morning Sorcha was out on the strand tarring a boat. | Everybody else is in bed. |
+| 366 | On a phone the sign that says you've been seen sat on top of the sign that says where to go. | One above the other. |

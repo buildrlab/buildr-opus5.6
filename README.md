@@ -8,6 +8,12 @@ The first day is the road home: on foot along the cliffs of Slieve League, down 
 
 Each day after that belongs to one of them. You fish for the supper, bring down Packie's sheep with your dog, Bosun, race a tarred currach against the mainland men, play a football match, hear the story of Balor by the fire, row out into a gale, and end in the pub yard on the big night, where your grandmother's whistle turns out to be the end of an old tune. What you say to people is remembered, and so is what you say when the county man asks. The week takes about an hour and a half, and saves as you go.
 
+**Halfway through the week, somebody is murdered, and you are the one they arrest.** Manus Friel is found dead at the wall of his far field. Look round him, answer the sergeant's questions, spend a night in the lock-up, and cross the island in the dark with four gardaí and their torches behind you. In the morning, on the pier, say who did it and prove it. It takes about half an hour, and "A murder to solve" on the title screen goes straight there.
+
+| | |
+|---|---|
+| ![Running over the hill at night, caught in the beam of a torch](docs/screenshots/night-chase.jpg) | ![The sergeant at his table, asking a small boy whether his mother knows he did it](docs/screenshots/questioning.jpg) |
+
 Inishfan and everybody on it are invented. What they were facing was real: Gola lost its people in the 1960s, and in the early 1980s the people of Tory were fighting to stay.
 
 ### [Play it now](https://buildrlab.github.io/buildr-opus5.6/)
