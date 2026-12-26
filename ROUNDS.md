@@ -749,3 +749,6 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 743 | At the end of a race the result, what she says and the slate's news were written on top of one another. | They take turns. |
 | 744 | After the line the camera swung through the crowd, and a stranger's face filled the corner. | It goes over their heads. |
 | 745 | The last point of a close handball game was watched looking at an empty yard. | From beyond the ball, with the two of them watching it go. |
+| 746 | Where a field wall ended, at a gate or a gap, its stones had flat black squares for ends. | Stone all the way round, in the same light as the rest. |
+| 747 | On a tablet, what Gráinne says before the match was written through its title. | The title sits under her words. |
+| 748 | On a tablet the row of eight houses lay across the end of a long goal. | It stands over beside the buttons, clear of the words. |

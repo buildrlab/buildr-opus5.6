@@ -30,6 +30,7 @@
 /* Under what is being said, and not through it. */
 @media (orientation: portrait) and (max-width: 640px) { #ui:has(.say.on) .g-shout { top: 34vh; } }
 @media (max-height: 480px) { #ui:has(.say.on) .g-shout { top: 44vh; } }
+@media (min-height: 481px) and (orientation: landscape) { [data-device='touch']#ui:has(.say.on) .g-shout { top: max(25vh, 236px); } }
 .g-shout.goal { color: #b9f5cb; }
 .g-shout.two { color: #ffc58c; }
 .g-shout:is(.wide, .short, .saved, .post, .note) { font-size: clamp(30px, 4.6vw, 58px); }

@@ -209,10 +209,11 @@ export class Builder {
   /**
    * A field stone that ice and weather have rounded, its base at y: a blunt eight-sided outline swelling to the middle of each face.
    * `lid` is how much sky gets to its top: none in the heart of a wall, where the light stops at the faces and the gaps are black.
+   * `bare` is the end of it with no stone beside it, 1 along its length or -1 against: that end is in the light like any face.
    * It draws from the same run of chance as `box`, so that nothing built after it moves.
    */
-  cobble(x: number, y: number, z: number, w: number, h: number, d: number, o: { turn?: number; roll?: number; tilt?: number; shade?: number; lid?: number; worn?: boolean } = {}) {
-    const { turn = 0, roll = 0, tilt = 0, shade = 1, lid = 1 } = o, R = Array.from({ length: o.worn ? 32 : 24 }, () => this.r());
+  cobble(x: number, y: number, z: number, w: number, h: number, d: number, o: { turn?: number; roll?: number; tilt?: number; shade?: number; lid?: number; worn?: boolean; bare?: number } = {}) {
+    const { turn = 0, roll = 0, tilt = 0, shade = 1, lid = 1, bare = 0 } = o, R = Array.from({ length: o.worn ? 32 : 24 }, () => this.r());
     const ct = Math.cos(turn), st = Math.sin(turn), cx = Math.cos(tilt), sx = Math.sin(tilt), cz = Math.cos(roll), sz = Math.sin(roll);
     const go = (px: number, py: number, pz: number) => { [py, pz] = [py * cx - pz * sx, py * sx + pz * cx]; [px, py] = [px * cz - py * sz, px * sz + py * cz]; return [px * ct + pz * st, py, -px * st + pz * ct]; };
     const at = (v: number[]) => [x + v[0], y + v[1], z + v[2]], dirOf = (a: number, b: number, c: number) => { const v = go(a, b, c), l = 1 / (Math.hypot(v[0], v[1], v[2]) || 1); return v.map((q) => q * l); };
@@ -233,8 +234,9 @@ export class Builder {
       }
     }
     // round the sides, where only the joints show them; nothing sees underneath
-    for (let i = 0; i < 5; i++) {
-      const p = ring[i], q = ring[i + 1], f = d * 0.41, way = i === 0 || i === 4 ? end : -100, dim = 0.95 - (i === 2 ? 0.95 : i === 1 || i === 3 ? 0.62 : 0.10) * lid * lid;
+    for (const i of bare > 0 ? [0, 1, 2, 3, 4, 7] : bare < 0 ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3, 4]) {
+      const p = ring[i], q = ring[(i + 1) % 8], f = d * 0.41, open = bare > 0 ? i < 2 || i === 7 : bare < 0 && i > 2, way = i === 0 || i > 3 || (open && i !== 1 && i !== 3) ? end : -100;
+      const dim = open ? [0.08, 0.1, 0, 0.1, 0.08, 0.4, 0, 0.4][i] : 0.95 - (i === 2 ? 0.95 : i === 1 || i === 3 ? 0.62 : 0.10) * lid * lid;
       const A = at(go(p[0], p[1], f)), B = at(go(p[0], p[1], -f)), C = at(go(q[0], q[1], -f)), D = at(go(q[0], q[1], f)), n0 = dirOf(p[0] / w, (p[1] - h * 0.5) / h, 0), n1 = dirOf(q[0] / w, (q[1] - h * 0.5) / h, 0);
       this.vert(A, n0, shade, way, dim); this.vert(B, n0, shade, way, dim); this.vert(C, n1, shade, way, dim); this.vert(A, n0, shade, way, dim); this.vert(C, n1, shade, way, dim); this.vert(D, n1, shade, way, dim);
     }
@@ -403,7 +405,7 @@ export class Builder {
         const open = y + rh > lim - rh * 0.4, how = { turn: yaw + (broken ? (luck(5) - 0.5) * 0.7 : 0), tilt: broken ? (luck(6) - 0.5) * 0.28 : 0, roll: broken ? (luck(7) - 0.5) * 0.34 : 0, shade: airy ? sh * (0.8 + 0.4 * luck(11)) : sh, worn: broken || (!o.cope && y + rh > lim - rh * 0.4), lid: open ? 1 : 0.12 };
         const size3: [number, number, number, number, number, number] = [x + Math.sin(turn) * proud, g + y - (row === 0 ? 0.25 + (broken ? 0.16 * luck(8) : 0) : broken ? 0.04 : 0), z + Math.cos(turn) * proud, w * (broken ? 0.72 + 0.34 * luck(3) : airy ? 1.0 : 1.08), rh * (airy ? 0.93 + 0.17 * luck(10) : 1.1) * slump + (row === 0 ? 0.25 : 0), deep * (broken ? 0.7 + 0.3 * luck(4) : 1)];
         if (!this.coarse && !broken) { const big = 0.84 + 0.44 * luck(12); size3[1] += rh * 0.16 * (luck(13) - 0.5); size3[4] *= big; } // no two the same height, so no course runs true
-        if (this.coarse) this.box(...size3, { jit: broken ? 0.3 : airy ? 0.2 : 0.16, round: true, ...how }); else this.cobble(...size3, how);
+        if (this.coarse) this.box(...size3, { jit: broken ? 0.3 : airy ? 0.2 : 0.16, round: true, ...how }); else this.cobble(...size3, { ...how, bare: m + w * 0.75 > total ? 1 : m < w * 0.75 ? -1 : 0 });
       }
     }
     if (!this.coarse && !o.hole) {
@@ -430,7 +432,7 @@ export class Builder {
         if (lim < 0.92 || o.hole?.(t, height, s)) continue;
         this.color = base;
         const tall = size * (0.5 + r() * 0.35), how = { turn: Math.atan2(-(b[1] - a[1]), b[0] - a[0]), roll: (r() - 0.5) * 0.5, shade: 0.7 + r() * 0.5, worn: true }, foot = (o.ground ? o.ground(x, z) : 0) + height * 0.97;
-        if (this.coarse) this.box(x, foot, z, size * 0.4, tall, thick * 0.95, { jit: 0.22, round: true, ...how }); else this.cobble(x, foot - tall * 0.08, z, size * 0.50, tall * 1.08, thick * 1.0, how);
+        if (this.coarse) this.box(x, foot, z, size * 0.4, tall, thick * 0.95, { jit: 0.22, round: true, ...how }); else this.cobble(x, foot - tall * 0.08, z, size * 0.50, tall * 1.08, thick * 1.0, { ...how, bare: s === 0 ? -1 : s + size * 0.42 >= total ? 1 : 0 });
       }
     }
     this.color = base;

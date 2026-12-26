@@ -14,6 +14,9 @@
 .eight { position: absolute; top: calc(var(--edge) + 9px); left: 50%; translate: -50% 0; font-size: 18px; opacity: 0; transition: opacity 0.6s; pointer-events: none; }
 .week.playing:not(.scene, .quiet, .photographing, .away) .eight { opacity: 0.95; }
 #ui:has(.layer.on) .eight { opacity: 0; }
+/* On a tablet the middle is where a long goal ends, so they go over beside the buttons. */
+@media (min-width: 641px) and (max-width: 1100px) { .eight { left: auto; right: calc(var(--safe) + 116px); translate: none; } }
+@media (min-width: 641px) and (max-width: 800px) { .eight { font-size: 15px; top: calc(var(--edge) + 12px); } }
 .day-card .won { margin-top: 26px; font-size: 32px; }
 .day-card .won p { margin: 12px 0 0; max-width: min(620px, 86vw); font: italic 21px/1.35 'Fell', Georgia, serif; }
 .day-card .won p b { font: 600 18px 'Alegreya Sans', sans-serif; color: var(--lamp); margin-inline-end: 6px; }
