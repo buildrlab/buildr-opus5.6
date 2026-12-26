@@ -398,7 +398,7 @@ export const run: Chapter = {
           proof: ['raddle'],
           broken: [
             felt('angry', law('Take your hands out of your pockets, Mr Boyce.')),
-            law('Both of them.'),
+            seen('palms', law('Both of them.')),
             you('Four fingers, in blue, on the shoulder of his good coat. He brushed that coat on Wednesday.'),
             felt('angry', you('You told me it never comes off.')),
           ],

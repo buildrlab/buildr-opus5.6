@@ -1865,6 +1865,22 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
         return him(position, target);
       });
     }
+    if (what === 'palms') {
+      // Both of them, held out, and what is on them.
+      const him = this.body('condy');
+      if (!him) return null;
+      return (position, target) => {
+        if (!t) life.people?.palms?.('condy', 'out');
+        t += clock.dt;
+        const a = him.yaw + 0.16;
+        const far = (upright ? 1.55 : 1.4) - 0.05 * Math.min(t, 4);
+        position.set(him.position.x + Math.sin(a) * far, him.position.y + 1.42, him.position.z + Math.cos(a) * far);
+        target.set(him.position.x + Math.sin(him.yaw) * 0.2, him.position.y + 1.13, him.position.z + Math.cos(him.yaw) * 0.2);
+        this.deps.camera.sharp = far - 0.3;
+        this.glow.copy(position).setY(him.position.y + 1.7);
+        return upright ? 46 : 38;
+      };
+    }
     if (what === 'grief') {
       const him = world.sites.farField?.body;
       const { position: dog } = state.dog;
@@ -3390,6 +3406,8 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     stage.cinematic(true);
     this.stand(body.position, body.yaw, 2.3);
     life.people?.talk(step.to);
+    // He has kept them where they are since he came ashore.
+    life.people?.palms?.(step.right, 'in');
     this.speaker = 'them';
     this.voice = step.to;
     this.tight = this.closer = 0;
@@ -3477,6 +3495,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
         }
       }
     }
+    life.people?.palms?.(step.right, null);
     this.kept.marks.push(slips === 0 ? 'case:clean' : slips < 4 ? 'case:good' : 'case:slow');
     events.emit('case:turn', { to: 'over' });
     const off = step.confess.findIndex((l) => l.who === 'Tadhg');

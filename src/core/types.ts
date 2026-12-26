@@ -794,6 +794,8 @@ export interface People {
   flee?(id: AnyId, to: THREE.Vector3): () => boolean;
   /** Takes the real thing out and holds it up to be seen, looking at it and at her, for as long as it is talked about. Null puts it away. Nothing happens for what nobody could hold (cups, plate, gap, statements). */
   show?(id: AnyId, what: Exhibit | null): void;
+  /** Both hands down in their pockets whatever they are saying, then out for everybody to see, slowly. Null leaves their hands to them again. */
+  palms?(id: AnyId, how: 'in' | 'out' | null): void;
   /** Gráinne has Nóra's good scarf on, or has not. */
   scarf?(on: boolean): void;
   /** Walks somebody `gather` has put somewhere to another place, round walls, at `pace` metres a second (0.8 if not given), still in the same pose. They stay there until they are gathered elsewhere; null stops them where they are. What it returns says whether they are there yet. */
@@ -905,7 +907,7 @@ export interface StoryLine {
   /** Held up for as long as this line is on. The same one on the next line stays up. */
   show?: Exhibit;
   /** Something they point at or talk about, which the picture goes to for this line. */
-  view?: 'dog' | 'homes' | 'isle' | 'name' | 'hill' | 'over' | 'cave' | 'lit' | 'dark' | 'inside' | 'asleep' | 'awake' | 'call' | 'grief' | 'county' | 'seat' | 'ewe';
+  view?: 'dog' | 'homes' | 'isle' | 'name' | 'hill' | 'over' | 'cave' | 'lit' | 'dark' | 'inside' | 'asleep' | 'awake' | 'call' | 'grief' | 'county' | 'seat' | 'ewe' | 'palms';
   /** One picture of the old story, in the smoke over the fire. The same one on the next line stays up. */
   tale?: Tale;
   /** How they look as they say it, and until they say something else. */

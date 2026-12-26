@@ -586,6 +586,31 @@ export class People implements Asked {
     }
     if (!g) p.enter(p.id === 'colm' ? 'walk' : p.id === 'tadhg' ? 'look' : 'work');
   }
+  /** Whoever has something on their hands that they would sooner nobody saw. */
+  private guilty: { id: AnyId; how: 'in' | 'out'; t: number } | null = null;
+  palms(id: AnyId, how: 'in' | 'out' | null): void {
+    this.guilty = how && { id, how, t: 0 };
+  }
+  private guilt(p: Islander<AnyId>, dt: number): void {
+    const g = this.guilty!;
+    const b = p.body!;
+    g.t += dt;
+    const out = g.how === 'out' ? smooth(0.1, 1.9, g.t) : 0;
+    for (const S of [1, -1] as const) {
+      // The left one first. He knows which is the bad one.
+      const k = g.how === 'out' ? smooth(S > 0 ? 0.1 : 0.9, S > 0 ? 1.3 : 2.3, g.t) : 0;
+      const h = b.want.hand(S);
+      const lift = Math.sin(k * Math.PI) * 0.05;
+      h.at.set((0.2 - 0.07 * k) * S, 0.9 + 0.2 * k + lift, 0.1 + 0.28 * k);
+      h.fingers.set(-0.3 * S * (1 - k) + 0.1 * S * k, -0.92 * (1 - k) + 0.05 * k, 0.2 + 0.9 * k).normalize();
+      h.palm.set(-0.7 * S * (1 - k), k, -0.6 * (1 - k) + 0.12 * k).normalize();
+      h.pole.set(0.85, -0.6, -0.6);
+      h.spread(0.1 + 0.75 * k);
+    }
+    b.want.nod += 0.2 * out;
+    b.busyHands = 1;
+    b.quick = g.how === 'in' && g.t < 0.5 ? 14 : 9;
+  }
   private scarfed = false;
   scarf(on: boolean): void {
     this.scarfed = on;
@@ -1824,6 +1849,7 @@ export class People implements Asked {
       b.at.x = p.position.x;
       b.at.z = p.position.z;
       b.yaw = p.yaw;
+      if (this.guilty?.id === p.id) this.guilt(p, dt);
       b.update(dt, this.time);
       p.position.y = b.at.y;
       tools(p);
