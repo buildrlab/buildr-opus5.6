@@ -254,7 +254,7 @@ export function earShape(e: 1 | -1, skin: THREE.ColorRepresentation, fine: boole
       const h = 0.004 + rim + fold + lobe * 0.003 - 0.0075 * hollow + 0.0035 * flap - 0.028 * smooth(0.9, 1, r);
       pos.push(e * (0.1025 + h * Math.cos(flare) - f * Math.sin(flare)), -0.008 + u, -0.03 + f * Math.cos(flare) + h * Math.sin(flare));
       const deep = clamp(0.75 * hollow + 0.35 * bell(r, 0.69, 0.08) * (1 - lobe) * (1 - front));
-      c.copy(base).multiply(new THREE.Color(1 - 0.45 * deep, 0.84 - 0.45 * deep, 0.8 - 0.42 * deep));
+      c.copy(base).multiply(new THREE.Color(1 - 0.45 * deep, 0.78 - 0.42 * deep, 0.73 - 0.4 * deep));
       col.push(c.r, c.g, c.b);
       if (i && j) {
         const k = i * (segs + 1) + j;

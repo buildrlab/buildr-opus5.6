@@ -1,12 +1,12 @@
 /* Decides what is played and when, and plays it. */
 import type { EventBus } from '../core/events';
 import type { Rng } from '../core/rng';
-import { LIGHT_IDS, type GameEvents, type GameState, type Sites, type World } from '../core/types';
+import { LIGHT_IDS, type GameEvents, type GameState, type Sites, type Tale, type World } from '../core/types';
 import type { Bank } from './bank';
 import { LAMP_CATCHES, WHISTLE_LAST } from './dsp';
 import type { Mixer } from './mixer';
 import {
-  PARTS, ROUND_CHORDS, arrival, bigRound, comingHome, crossing, gathering, landing, lastRound, listening, recognised, remembering, round, soar,
+  PARTS, ROUND_CHORDS, arrival, bigRound, comingHome, crossing, gathering, landing, lastRound, listening, recognised, remembering, round, soar, whistleNotes,
   type Instrument, type Note, type Part, type Piece, type Player,
 } from './score';
 import { Maker, phrases, type Phrase } from './lines';
@@ -44,6 +44,27 @@ const SEATS: Record<'piano' | 'drum' | Part | Player | Singer, { gain: number; p
   bodhran: { gain: 0.36, pan: 0.06, room: 0.24, tail: 0.1, held: false, early: 0 },
 };
 type Seat = keyof typeof SEATS;
+
+/** What is under each picture of the old story: [note, second, how long or how hard]. */
+const TALE: Record<Tale, { low: readonly (readonly [midi: number, at: number, length: number, force?: number])[]; harp: readonly (readonly [midi: number, at: number, force?: number])[] }> = {
+  tory: { low: [[38, 0.4, 6]], harp: [[50, 0.8], [57, 1.7], [62, 2.6], [65, 3.5], [64, 4.4]] },
+  // The one note, and the note beside it, once the lid is up.
+  eye: { low: [[38, 2.2, 5, 0.46], [39, 2.6, 4, 0.3]], harp: [[62, 0.5, 0.3], [63, 3.2], [62, 4.1], [57, 5]] },
+  foretold: { low: [[38, 0.1, 2.2, 0.3], [41, 2.1, 2, 0.4], [43, 4, 3, 0.52]], harp: [[57, 0.6, 0.34], [62, 1.7, 0.38], [65, 2.8, 0.42], [67, 3.9, 0.46]] },
+  // Round and round, and nobody to hear it.
+  tower: { low: [[45, 0.3, 6, 0.26]], harp: [[74, 0.7, 0.36], [72, 1.5, 0.34], [69, 2.3, 0.34], [67, 3.1, 0.32], [69, 3.9, 0.32], [74, 5, 0.34]] },
+  robbed: { low: [[38, 0.2, 3], [43, 3.2, 3]], harp: [[62, 0.5], [64, 0.9, 0.34], [65, 1.3], [67, 2.1], [69, 2.9], [67, 3.7, 0.36], [65, 4.1, 0.34], [62, 4.5]] },
+  over: { low: [[43, 0.2, 3.4], [48, 3.4, 3.2]], harp: [[69, 0.6], [72, 1.5], [74, 2.4, 0.44], [76, 3.5, 0.44], [74, 4.6]] },
+  // On the hammer, and between it.
+  forge: { low: [[38, 0.6, 5.5]], harp: [[50, 0.6, 0.44], [57, 1.35], [62, 2.1, 0.44], [65, 2.85], [62, 3.6, 0.44], [57, 4.35]] },
+  stranger: { low: [[45, 0.3, 6.4, 0.4]], harp: [[62, 1, 0.4], [60, 2.5, 0.4], [57, 4, 0.42]] },
+  iron: { low: [[38, 1.25, 5.5, 0.5], [45, 1.25, 5.5, 0.3]], harp: [[57, 0.2, 0.36], [62, 3.4, 0.36], [50, 4.6, 0.36]] },
+  afraid: { low: [[33, 0.3, 6.4, 0.5], [45, 0.5, 6, 0.24]], harp: [[65, 2, 0.32], [64, 3.2, 0.32], [62, 4.6, 0.3]] },
+  home: { low: [[38, 0.2, 6]], harp: [[74, 0.6], [71, 1.5, 0.36], [69, 2.4], [66, 3.3], [62, 4.2, 0.42], [50, 4.25, 0.36]] },
+  dan: { low: [[45, 0.2, 3, 0.4], [46, 2.6, 3.6, 0.42]], harp: [[57, 1], [62, 2], [65, 3, 0.44], [70, 4, 0.46]] },
+  boards: { low: [[38, 0.4, 6, 0.26]], harp: [[69, 0.9, 0.34], [65, 2.3, 0.34], [62, 3.8, 0.32], [57, 5.4, 0.3]] },
+  turned: { low: [[38, 0.3, 6.4]], harp: [[62, 0.7, 0.36], [57, 1.5, 0.32]] },
+};
 /** Thursday, when Manus Friel is found. */
 const MOURNING = 4;
 
@@ -889,6 +910,30 @@ export class Music {
     if (of !== 'nora') return;
     ([[59, 1.4, 1], [62, 2.4, 1], [66, 3.4, 1.05], [64, 4.5, 3.2]] as const).forEach(([midi, at, length], i) => this.ring({ at: 0, part: 'fiddle', midi, length, force: [0.6, 0.56, 0.58, 0.52][i]! }, now + at));
   }
+
+  /**
+   * The old story, a phrase to a picture: one harp, low down, with a bow under it. It walks up out of D as the trouble does, and stops off the note at the stranger in the door.
+   * What she says to it decides where it comes down. Whoever was playing before stops for it.
+   */
+  onTale(of: GameEvents['saga:tale']['of']) {
+    if (this.busy) return;
+    const now = this.mixer.ac.currentTime;
+    this.rest = this.stillUntil = now + 30;
+    this.sceneUntil = now + 14;
+    if (!of) {
+      // Somebody has put in a word, or she has been asked something, and it is kept warm. Once it has come down it is left alone.
+      const over = this.taleAt === 'iron' || this.taleAt === 'afraid' || this.taleAt === 'home' || this.taleAt === 'turned';
+      if (!over) this.cue([['cello', this.taleAt === 'stranger' ? 45 : 38, 0.4, 0.42, 6]], 1);
+      return;
+    }
+    this.fade(1.6);
+    this.taleAt = of;
+    const { low, harp } = TALE[of];
+    this.cue([...low.map(([midi, at, length, force = 0.36]) => ['cello', midi, at, force * 1.6, length] as const), ...harp.map(([midi, at, force = 0.4]) => ['harp', midi, at, force * 1.6, 3.2] as const)], 1);
+    // Una's whistle, as far as he got.
+    if (of === 'turned') whistleNotes(this.tune).slice(0, 3).forEach((midi, i) => this.ring({ at: 0, part: 'tin', midi, length: i === 2 ? 1.1 : 0.5, force: 0.6 }, now + 2.4 + 0.62 * i));
+  }
+  private taleAt: Tale | undefined;
 
   /** 0..1, how near the guards are, as it is heard: quick to rise, and slow to believe that they have gone. */
   private near = 0;

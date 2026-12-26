@@ -137,6 +137,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   root.userData.climb = climb;
   root.userData.wilds = wilds;
   root.userData.week = week;
+  root.userData.burning = () => shine.burning();
   root.userData.beds = beds;
   root.userData.condy = friel.boat;
   root.userData.hold = hold;

@@ -288,6 +288,8 @@ export class Shine {
   setBrazier(i: number, on: boolean) { if (i < this.own) this.lit[i] = on; }
   /** The fires of no brazier, in the order they were given */
   setFire(i: number, on: boolean) { if (this.own + i < this.nF) this.lit[this.own + i] = on; }
+  /** Every fire with a flame to it that is burning, for the sound of them */
+  burning() { return this.at.filter((f, i) => this.lit[i] && f.size > 0.1 && f.y > -100); }
   /** The nearest fire that is burning, for the ground round it */
   near(eye: THREE.Vector3, out: THREE.Vector4) {
     const p = this.at, g = this.glow.array as Float32Array; let best = 60 * 60; out.w = 0;

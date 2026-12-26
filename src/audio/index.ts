@@ -14,6 +14,7 @@ import { calloutSounds } from './callout';
 import { perilSounds } from './perils';
 import { caseSounds } from './case';
 import { Folk } from './folk';
+import { taleSounds } from './tale';
 import { bicycleSounds } from './bicycle';
 import { loomSounds } from './loom';
 import { gameSounds } from './games';
@@ -116,11 +117,12 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   const perils = perilSounds(events, () => desk, ctx.rng('peril sound'), (lines, at) => folk.dark(lines, at));
   const wren = wrenSounds(events, () => desk, ctx.rng('wren sound'));
   const swans = new Swans(events, () => desk, ctx.rng('swans'), world, whistleNotes(tune).map((n) => n - 12));
+  const tale = taleSounds(events, () => desk, ctx.rng('tale sound'));
   const folk = new Folk(events, () => desk, ctx.rng('folk'));
   const murder = caseSounds(events, () => desk, folk, ctx.rng('case sound'));
   const off = [
     ...pitch.off,
-    ...games.off, ...bicycle.off, ...loom, ...callout.off, ...perils.off, ...wren.off, ...folk.off, ...murder.off, ...swans.off,
+    ...games.off, ...bicycle.off, ...loom, ...callout.off, ...perils.off, ...wren.off, ...tale.off, ...folk.off, ...murder.off, ...swans.off,
     events.on('saga:shot', ({ of }) => {
       desk?.music.onShot(of);
       // The sea at the foot of the cliffs: it goes into them somewhere you can't see, and then it comes down.
@@ -355,6 +357,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       bicycle.update();
       callout.update(state);
       perils.update();
+      tale.update();
       folk.update();
       murder.update(state);
       swans.update(state);

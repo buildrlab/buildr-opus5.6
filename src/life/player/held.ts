@@ -52,7 +52,8 @@ export class Hands {
   update(dt: number, gesture: PlayerGesture, since: number): void {
     this.time += dt;
     const { L, R, time } = this;
-    const on = gesture === 'kneel' || gesture === 'stone' || gesture === 'table' || gesture === 'led';
+    const on =
+      gesture === 'kneel' || gesture === 'stone' || gesture === 'table' || gesture === 'led' || gesture === 'pull' || gesture === 'offer';
     this.w = damp(this.w, on ? 1 : 0, on ? 6 : 8, dt);
     if (this.block) this.block.visible = gesture === 'stone' && this.w > 0.4;
     if (!on) return;
@@ -84,6 +85,30 @@ export class Hands {
       }
       this.block.position.set(0, y, 0.445);
       this.block.rotation.set(turn, 0.15, 0);
+    } else if (gesture === 'offer') {
+      // One hand held out flat, and not quite steady. The other stays by her side.
+      const shake = 0.005 * Math.sin(time * 9.1) + 0.007 * Math.sin(time * 2.2);
+      L.at.set(0.25, 0.86, 0.04);
+      L.fingers.set(0.05, -1, 0.15);
+      L.palm.set(-1, 0, 0.1);
+      L.pole.set(0.6, -0.3, -0.9);
+      L.spread(0.55);
+      R.at.set(-0.1, 1.2 + shake, 0.52);
+      R.fingers.set(0.12, -0.05, 1);
+      R.palm.set(0, 1, 0.1);
+      R.pole.set(0.7, -0.9, -0.2);
+      R.spread(0.95);
+    } else if (gesture === 'pull') {
+      // Two fists on the edge of the canvas, and a little give in it.
+      const give = 0.012 * Math.sin(time * 2.3) + 0.006 * Math.sin(time * 5.7);
+      for (const S of [1, -1] as const) {
+        const h = S > 0 ? L : R;
+        h.at.set(0.2 * S, 0.86 + 0.01 * Math.sin(time * 1.9 + S), 0.4 + give);
+        h.fingers.set(-0.1 * S, -0.35, 0.93);
+        h.palm.set(-0.15 * S, -0.93, -0.35);
+        h.pole.set(1, -0.7, -0.4);
+        h.spread(0.25);
+      }
     } else if (gesture === 'table') {
       // One hand in the other on the boards, and the thumb that will not keep still.
       const fret = 0.004 * Math.sin(time * 3.1) * (0.5 + 0.5 * Math.sin(time * 0.37));

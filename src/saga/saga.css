@@ -45,6 +45,9 @@
 .answers kbd { flex: none; }
 #ui:not([data-device='keyboard']) .answers kbd { display: none; }
 @media (max-height: 460px) { .answers { bottom: 12px; gap: 5px; } .answers button { min-height: 44px; padding: 5px 14px; font-size: 17px; } }
+.grip { position: absolute; left: 50%; bottom: calc(9vh + 16px); translate: -50% 0; min-width: 220px; min-height: 52px; padding: 9px 24px 13px; font-size: 20px; pointer-events: auto; touch-action: none; background: linear-gradient(var(--lamp) 0 0) 0 100% / calc(var(--k, 0) * 100%) 5px no-repeat, rgb(7 20 25 / 0.82); border-color: rgb(255 207 125 / 0.6); animation: show 0.35s both; }
+.grip.on { background-color: rgb(52 44 26 / 0.92); }
+#ui.gripping .low { bottom: calc(9vh + 88px); }
 .straight.old { margin-top: 4px; }
 .week .flame, .week .t-shield { display: none; }
 .menu .now { margin: 0 0 14px; padding: 8px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; background: rgb(255 207 125 / 0.1); border-left: 3px solid var(--lamp); } .menu .now b { color: var(--lamp); }

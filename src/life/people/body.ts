@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Afloat } from '../../core/types';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../rig';
 import { Figure, Hold } from '../player/figure';
+import { sightTo } from '../player/eyes';
 import { Feeling } from '../player/mood';
 import type { Folk } from '../player/folk';
 
@@ -378,7 +379,8 @@ export class Body {
   /** Neck, eyes and mouth, on a back that is already bent and turned by so much. */
   private face(dt: number, time: number, hips: number, bent: number, twist: number): void {
     const F = this.feeling;
-    if (F.step(dt, this.stress)) this.folk.gaze.blink();
+    F.step(dt, this.stress);
+    this.folk.gaze.haste = F.haste;
     const held = this.close ? 1 : 0.4;
     // How far the eyes have been taken off whoever it is, and the head after them.
     const left = F.left * held;
@@ -408,8 +410,14 @@ export class Body {
       this.close && Math.abs(left) + Math.abs(below) < 0.05
         ? Math.floor(Math.abs(Math.sin(dart * 12.9898 + this.seed * 31) * 43758.5453) % 4)
         : -1;
-    const dy = spot === 0 ? 0.09 : spot === 1 ? -0.09 : 0;
-    const dx = spot === 2 ? 0.06 : 0;
+    let ey = yaw - this.headYaw - now.shake;
+    let ex = (pitch - this.headPitch) * 0.6;
+    if (this.close && this.look) {
+      // Near enough to be seen to miss: from where the eyes are to the very eyes they look into.
+      sightTo(rig.get('head'), this.look, v1);
+      ey = v1.x + (spot === 0 ? 0.032 : spot === 1 ? -0.032 : 0) / Math.max(v1.z, 0.5);
+      ex = v1.y + (spot === 2 ? 0.055 : 0) / Math.max(v1.z, 0.5);
+    }
     const glad = F.smile(this.glad);
     folk.gaze.lid = F.weight * F.now.lid;
     folk.gaze.narrow = F.weight * F.now.squint;
@@ -417,8 +425,8 @@ export class Body {
       dt,
       // Nobody blinks as often as the next.
       time * (0.85 + 0.35 * ((this.seed * 3.7) % 1)) + this.seed * 7.3,
-      yaw - this.headYaw - now.shake + dy + left,
-      clamp((pitch - this.headPitch) * 0.6 + dx + below, -0.3, 0.38),
+      ey + left,
+      clamp(ex + below, -0.36, 0.42),
       glad,
       this.browNow * 0.6,
     );

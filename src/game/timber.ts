@@ -1,5 +1,6 @@
 /** Boat stuff, close to: weathered wood with its grain, and canvas under coats of tar. Worked out in the shader, so there is nothing to load. */
 import * as THREE from 'three';
+import { LETTERS, painted, shows, tarred as brushed } from './lettering';
 
 let parts = 0;
 /** Marks a piece with which way its grain runs: along its longest side. The three numbers are along, across, and which piece it is. */
@@ -38,8 +39,9 @@ const BUMP = /* glsl */ `#include <normal_fragment_maps>
     normal = normalize(mix(bent, normal, smoothstep(5.0, 16.0, length(vViewPosition))));
   }`;
 
-export function patch(m: THREE.MeshStandardMaterial, key: string, head: string, color: string, rough: string): void {
+export function patch(m: THREE.MeshStandardMaterial, key: string, head: string, color: string, rough: string, uniforms: Record<string, THREE.IUniform> = {}): void {
   m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\n${key === 'timber' ? 'attribute vec3 aGrain; varying vec3 vGrain;' : ''} varying vec3 vAt;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${key === 'timber' ? 'vGrain = aGrain;' : ''} vAt = position;`);
@@ -74,9 +76,10 @@ export function timber(roughness: number): THREE.MeshStandardMaterial {
   return m;
 }
 
-export function tarred(): THREE.MeshStandardMaterial {
+/** `hers`: the one with the name on her. */
+export function tarred(hers: boolean): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide });
-  patch(m, 'tarred', '', /* glsl */ `
+  patch(m, 'tarred', LETTERS, /* glsl */ `
     // Brushed on along her, one coat over another, over canvas drawn tight on the ribs.
     float brush = veil(vec2(vAt.z * 1.4, atan(vAt.x, vAt.y - 0.4) * 34.0));
     float pool = veil(vec2(vAt.z * 5.0, atan(vAt.x, vAt.y - 0.4) * 7.0));
@@ -89,20 +92,24 @@ export function tarred(): THREE.MeshStandardMaterial {
     diffuseColor.rgb *= 0.72 + 0.5 * brush + 0.35 * patchy;
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.30, 0.27), 0.5 * line);
     diffuseColor.rgb *= 1.0 - 0.35 * below;
-    rise = 0.0016 * brush + 0.0022 * pool + 0.004 * rib + 0.00016 * weave + 0.001 * patchy;`,
-  'roughnessFactor = clamp(0.38 + 0.4 * pool - 0.1 * brush + 0.3 * line - 0.24 * below, 0.12, 1.0);');
+    // Her name on both bows, reading from left to right on each.
+    float across = (vAt.z - 0.95) / 0.95;
+    float name = lettered(vec2(vAt.x > 0.0 ? 1.0 - across : across, (vAt.y - 0.27 - 0.06 * across) / 0.178)) * (0.72 + 0.28 * brush);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.72, 0.66), name);
+    rise = 0.0016 * brush + 0.0022 * pool + 0.004 * rib + 0.00016 * weave + 0.001 * patchy + 0.0006 * name;`,
+  'roughnessFactor = clamp(0.38 + 0.4 * pool - 0.1 * brush + 0.3 * line - 0.24 * below, 0.12, 1.0);', { uName: painted, uShows: hers ? shows : { value: 0 } });
   return m;
 }
 
 /** A currach keel up on her trestles, being tarred: black and wet as far as the brush has got, and past that the bare canvas with her laths and ribs showing through. Runs along X. */
 export function upturned(): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
-  patch(m, 'upturned', 'float gloss = 0.85;', /* glsl */ `
+  patch(m, 'upturned', `uniform float uTar; float gloss = 0.85; ${LETTERS}`, /* glsl */ `
     if (vColor.r > 1.5) {
       float round = atan(vAt.z, vAt.y - 0.42);
       float near = holds((fwidth(vAt.x) + fwidth(vAt.z)) * 420.0);
       // Each stroke stops where it stops, and drags out dry before it does.
-      float reach = 0.55 + 0.55 * (veil(vec2(round * 5.0, 3.0)) - 0.5) + 0.42 * (veil(vec2(round * 17.0, 8.0)) - 0.5);
+      float reach = uTar + 0.55 * (veil(vec2(round * 5.0, 3.0)) - 0.5) + 0.42 * (veil(vec2(round * 17.0, 8.0)) - 0.5);
       float hairs = veil(vec2(vAt.x * 5.0, round * 120.0)) * 0.6 + veil(vec2(vAt.x * 2.0 + 4.0, round * 46.0)) * 0.4;
       float wet = smoothstep(-0.06, 0.06, (reach - vAt.x) / 0.34 + (hairs - 0.72));
       float brush = veil(vec2(vAt.x * 1.6, round * 30.0));
@@ -116,10 +123,15 @@ export function upturned(): THREE.MeshStandardMaterial {
       vec3 black = vec3(0.012, 0.011, 0.0105) * (0.75 + 0.8 * brush);
       diffuseColor.rgb = mix(canvas, black, wet);
       // What was put on first has begun to dull.
-      float fresh = smoothstep(-2.4, 0.9, vAt.x);
+      float fresh = smoothstep(uTar - 2.9, uTar + 0.35, vAt.x);
       gloss = mix(0.92, clamp(0.5 - 0.26 * fresh + 0.3 * (pool - 0.4) - 0.12 * brush, 0.16, 0.8), wet);
       rise = 0.0045 * rib + 0.004 * lath + 0.0014 * seam + mix(0.00012 * weave, 0.0012 * brush + 0.0016 * pool, wet) + 0.0009 * wet;
+      // Right way up for a boat the right way up, which this one is not.
+      float across = (vAt.x - 0.95) / 0.95;
+      float name = lettered(vec2(vAt.z > 0.0 ? 1.0 - across : across, (0.80 - vAt.y) / 0.178)) * (0.72 + 0.28 * brush);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.72, 0.66), name);
+      gloss = mix(gloss, 0.5, name);
     }`,
-  'if (vColor.r > 1.5) roughnessFactor = gloss;');
+  'if (vColor.r > 1.5) roughnessFactor = gloss;', { uTar: brushed, uName: painted, uShows: shows });
   return m;
 }

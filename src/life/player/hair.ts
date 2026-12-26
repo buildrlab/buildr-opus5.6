@@ -549,7 +549,7 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
       put(from, to, {
         width: (layer ? lerp(0.008, 0.02, r(3)) : 0.034) * wide,
         lift: (0.0006 + 0.0012 * layer) * (look.capped ? 0.5 : 1),
-        full: (0.0035 + layer * (0.0035 + 0.006 * r(5))) * (look.capped ? 0.3 : 1) * (style === 'swept' ? 1.6 : 1),
+        full: (0.0035 + layer * (0.0035 + 0.006 * r(5))) * (look.capped ? 0.3 : 1) * (style === 'swept' ? (low ? 0.7 : 1.6) : 1),
         // Under a scarf its ends lie flat, or they would come through at the edge.
         close: style === 'swept' ? 1 : 0,
         shade: layer ? tone() : 0.18,
@@ -593,7 +593,8 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
     });
   }
   // Short hair at the edges, too short for the pins: it lies back with the rest and only softens the line.
-  for (let i = 0; i < (low ? 0 : 260 * many); i++) {
+  // Not under a scarf, which holds the rest so flat that only the tips of these would come up through the skin.
+  for (let i = 0; i < (low || style === 'swept' ? 0 : 260 * many); i++) {
     const lon = (i % 2 ? 1 : -1) * lerp(0.02, 1.2, r(1));
     const from = dir(lon, line(lon) - 0.075 * r(4) ** 1.8);
     const to = from
@@ -601,7 +602,7 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
       .lerp(knot, 0.12 + 0.12 * r(2))
       .normalize();
     if (style === 'swept') tucked(from, to);
-    put(from, to, { close: 1, width: lerp(0.0007, 0.0019, r(3)) * wide, lift: 0.0002, full: 0.0022, shade: 0.4 + 0.3 * r(9), pale: 0.1 });
+    put(from, to, { close: 1, width: lerp(0.0007, 0.0019, r(3)) * wide, lift: 0.0011, full: 0.0028, shade: 0.4 + 0.3 * r(9), pale: 0.1 });
   }
   // And a few wisps that have come down before the ears.
   for (let i = 0; i < (low || style === 'swept' ? 0 : parted ? 26 : 14); i++) {

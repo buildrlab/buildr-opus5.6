@@ -50,7 +50,7 @@ const RELIEF = /* glsl */ `
   h -= 0.00042 * (0.25 * uAge + 0.75 * old + 0.55 * uFeel.z * (0.2 + uAge)) * crow;
   // Under the eyes, fine and crossed.
   float bag = smoothstep(0.004, -0.002, p.y) * smoothstep(-0.014, -0.006, p.y) * smoothstep(0.015, 0.022, a) * smoothstep(0.054, 0.044, a);
-  h -= 0.0002 * old * bag * smoothstep(0.42, 0.0, abs(fract((p.y + 5.0 * (a - 0.033) * (a - 0.033)) / 0.0024 + 0.25 * n1) - 0.5));
+  h -= 0.00007 * old * bag * smoothstep(0.3, 0.65, cNoise(p * 130.0)) * smoothstep(0.42, 0.0, abs(fract((p.y + 5.0 * (a - 0.033) * (a - 0.033)) / 0.0024 + 0.25 * n1) - 0.5));
   // Cheeks gone soft, and lines down to the upper lip.
   float cheek = smoothstep(0.03, 0.045, a) * smoothstep(0.02, 0.0, p.y);
   h -= 0.0003 * old * cheek * (1.0 - smoothstep(0.0007, 0.0018, cPx)) * cRidge(vec3(p.x * 60.0 + p.y * 70.0, p.y * 45.0, p.z * 120.0));
@@ -73,7 +73,7 @@ const LOOK = /* glsl */ `
   vec3 tone = diffuseColor.rgb;
   if (vMade.x < 0.5) {
     // Blood near the surface: cheeks, nose, chin, ears. Thin and blue under the eyes. Sallow on the forehead.
-    float red = 0.55 * exp(-pow((a - 0.044) / 0.027, 2.0) - pow((p.y + 0.016) / 0.021, 2.0)) + 0.46 * exp(-pow(p.x / 0.0165, 2.0) - pow((p.y - uMouth - 0.029) / 0.012, 2.0)) + 0.25 * exp(-pow(p.x / 0.02, 2.0) - pow((p.y - uMouth + 0.036) / 0.013, 2.0));
+    float red = 0.6 * exp(-pow((a - 0.044) / 0.027, 2.0) - pow((p.y + 0.016) / 0.021, 2.0)) + 0.56 * exp(-pow(p.x / 0.0165, 2.0) - pow((p.y - uMouth - 0.029) / 0.012, 2.0)) + 0.25 * exp(-pow(p.x / 0.02, 2.0) - pow((p.y - uMouth + 0.036) / 0.013, 2.0));
     red *= (0.6 + 0.8 * blotch) * (0.66 + 0.7 * uTone.x);
     tone *= mix(vec3(1.0), vec3(1.05, 0.66, 0.60), clamp(red, 0.0, 1.0));
     // Weathered cheeks: a flush in soft patches, with no thread of it to be told from the next.
@@ -85,12 +85,12 @@ const LOOK = /* glsl */ `
     float sore = 0.8 * exp(-pow((a - 0.0325) / 0.017, 2.0) - pow((p.y - 0.0095) / 0.0095, 2.0)) + 0.55 * exp(-pow(p.x / 0.014, 2.0) - pow((p.y - uMouth - 0.027) / 0.01, 2.0));
     tone *= mix(vec3(1.0), vec3(1.05, 0.72, 0.68), 0.75 * sore * uFeel.w);
     tone *= mix(vec3(1.0), vec3(1.015, 0.985, 0.87), smoothstep(0.034, 0.058, p.y));
-    tone *= mix(vec3(0.965, 0.95, 0.94), vec3(1.03, 1.02, 1.015), blotch) * mix(0.965, 1.03, fine);
+    tone *= mix(vec3(0.95, 0.915, 0.90), vec3(1.035, 1.025, 1.015), blotch) * mix(0.965, 1.03, fine);
     // Freckles, and the larger marks that years of weather leave.
     float where = exp(-pow((p.y + 0.012) / 0.024, 2.0)) * smoothstep(0.078, 0.03, a) + 0.25;
     vec3 q = p / 0.0043; vec3 id = floor(q);
     float dot1 = smoothstep(0.34, 0.16, distance(fract(q), 0.3 + 0.4 * vec3(cHash(id), cHash(id + 3.0), cHash(id + 7.0)))) * step(0.45, cHash(id + 11.0));
-    tone *= mix(vec3(1.0), vec3(0.72, 0.53, 0.42), dot1 * where * uTone.y * (0.25 + 0.6 * cHash(id + 13.0)));
+    tone *= mix(vec3(1.0), vec3(0.72, 0.53, 0.42), dot1 * where * uTone.y * (0.4 + 0.6 * cHash(id + 13.0)));
     float spot = smoothstep(0.72, 0.9, cNoise(p * 190.0 + 3.0 * uOwn)) * smoothstep(0.03, 0.055, a);
     tone *= mix(vec3(1.0), vec3(0.78, 0.63, 0.52), spot * uAge * uAge * 0.6);
     // Shaved, or not lately.
@@ -118,7 +118,7 @@ const LOOK = /* glsl */ `
     cOpen *= 1.0 - 0.42 * exp(-pow(p.x / 0.014, 2.0) - pow((p.y - uMouth - 0.0135) / 0.0055, 2.0));
     cOpen *= 1.0 - 0.4 * exp(-pow(p.x / 0.02, 2.0) - pow((p.y - uMouth + 0.0155) / 0.0055, 2.0));
     cOpen *= 1.0 - 0.2 * smoothstep(0.034, 0.05, a) * smoothstep(0.0, -0.03, p.y) * smoothstep(0.075, 0.06, a);
-    cOpen *= mix(1.0, 0.8, smoothstep(uMouth - 0.04, uMouth - 0.06, p.y));
+    cOpen *= mix(1.0, 0.7, smoothstep(uMouth - 0.036, uMouth - 0.056, p.y));
     vec2 nostril = (vec2(a, p.y) - uNose.xy) / vec2(0.0033, 0.0016);
     tone *= mix(vec3(1.0), mix(vec3(0.22, 0.09, 0.075), vec3(0.34, 0.17, 0.145), uNose.z), smoothstep(1.4 + 0.5 * uNose.z, 0.4 - 0.3 * uNose.z, length(nostril)));
     // Lips.
@@ -211,7 +211,7 @@ export function complexion(look: Complexion, skull: Skull, own: number, feel: Fe
     });
     s.fragmentShader = s.fragmentShader.replace(
       '#include <lights_fragment_end>',
-      `#include <lights_fragment_end>\nif (vMade.x < 0.5) {${FLESH}\nreflectedLight.indirectDiffuse *= cOpen; reflectedLight.directDiffuse *= mix(1.0, cOpen, 0.3);\n}
+      `#include <lights_fragment_end>\nif (vMade.x < 0.5) {${FLESH}\nreflectedLight.indirectDiffuse *= cOpen; reflectedLight.directDiffuse *= mix(1.0, cOpen, 0.45);\n}
       // Nothing shines down among the roots.
       reflectedLight.directSpecular *= 1.0 - cGrown; reflectedLight.indirectSpecular *= 1.0 - cGrown;`,
     );

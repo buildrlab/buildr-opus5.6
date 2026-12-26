@@ -4,8 +4,9 @@ import type { CameraRig } from '../core/camera';
 import type { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
 import { clamp, damp, smooth } from '../core/math';
-import { MAG } from '../world/mainland/hollows';
+import { MAG, magBed, MOUTHS } from '../world/mainland/hollows';
 import { OFFING } from '../game/offing';
+import { ACROSS } from '../world/across';
 import { tween, type Scene } from '../core/script';
 import type { Collider, Ctx, Exhibit, GameState, Life, StoryLine, World } from '../core/types';
 import type { Look } from '../world/looks';
@@ -18,7 +19,11 @@ import type { Follow } from '../follow';
 import { crew, roof, strand as shore, type Seat } from '../story/perils';
 import { shutIn } from '../story/case';
 import type { Strand } from '../strand';
+import { BARE, christen, DONE, tarred } from '../game/lettering';
 import { answers } from './answers';
+import { blackHorse } from './blackhorse';
+import { holdCanvas } from './canvas';
+import { harbourLamp } from './harbour';
 import { belief, casebook, closed, notebook, recorder, slip } from './casework';
 import { exhibit } from './exhibit';
 import { frontPage } from './paper';
@@ -28,6 +33,8 @@ import { CASE_OPENING, CROSSING, homes, HOUSES, OPENING, row, wonOn } from './ho
 import './saga.css';
 import './tale.css';
 import { TaleGlass } from './tale';
+import { CaveMouth } from './mouth';
+import { sheepAtWindow } from './window';
 import { recap } from '../story/recap';
 import type { Chapter, Clue, ClueId, If, Step } from './types';
 
@@ -577,10 +584,19 @@ export class Saga {
     } catch { /* storage is off: the week has to be done in one go */ }
   }
 
+  /** Sorcha's boat: tarred once Wednesday's canvas is held, and named once she has named it. */
+  private boat(): void {
+    const day = this.chapters.findIndex((c) => c.id === 'boat');
+    const { kept } = this;
+    const held = this.chapters[day]?.steps.findIndex((s) => s.do === 'go' && s.to === 'hull') ?? 0;
+    tarred.value = day >= 0 && (kept.done || kept.day > day || (kept.day === day && kept.step > held)) ? DONE : BARE;
+    christen(['Una', 'Dan Coyle', 'Better Late'][['boat-una', 'boat-dan', 'boat-late'].findIndex((m) => kept.marks.includes(m))] ?? '');
+  }
   /** What the days so far have left behind them. */
   private dress(): void {
     this.deps.game.days = [this.kept.done ? this.chapters.length : this.kept.day, this.chapters.length];
     if (this.chapter !== 'run') this.deps.state.hiding = false;
+    this.boat();
     this.deps.state.grave = !this.kept.done && (this.alone || ['field', 'run'].includes(this.chapter));
     // Sound goes by the day of the week, and Thursday and Friday have two chapters each.
     this.deps.state.weekDay = this.kept.done ? 8 : ({ road: 0, home: 1, 'before-home': 1, flock: 2, 'before-flock': 2, boat: 3, 'before-boat': 3, field: 4, run: 4, match: 5, balor: 5, gale: 6, bignight: 7 } as Record<string, number>)[this.chapters[this.kept.day]?.id] ?? this.kept.day;
@@ -588,6 +604,8 @@ export class Saga {
     // Her own fire is lit before she looks back at it.
     const lit = this.chapters[this.kept.day]?.id === 'home' && this.kept.step >= this.chapters[this.kept.day].steps.findIndex((s) => s.do === 'go' && s.to === 'bench');
     if (this.alone || lit) this.deps.world.leave?.('smoke', true);
+    const gale = this.chapters.findIndex((c) => c.id === 'gale');
+    if (gale === this.kept.day && this.kept.step > this.chapters[gale].steps.findIndex((s) => s.do === 'go' && s.to === 'pier')) this.deps.world.leave?.('light', true);
     const { world } = this.deps;
     const case_ = this.chapters.findIndex((c) => c.id === 'field');
     const { day, step, done } = this.kept;
@@ -1102,6 +1120,22 @@ export class Saga {
     if (!step.lines?.length) return;
     if (step.to === 'boat') return yield* this.lookAcross(step.lines);
     if (step.to === 'farfield') return yield* this.atHisGate(step.lines);
+    if (step.lines.some((l) => l.view)) return yield* this.vista(step.lines);
+    if (step.to === 'pier' && this.chapter === 'gale') {
+      yield* harbourLamp({
+        ...this.deps, scene: this.ctx.scene,
+        nora: (at, yaw) => this.bring([{ id: 'nora', at, yaw, pose: 'stand' }]),
+        light: (at) => {
+          this.lamplit = !!at;
+          if (at) this.lit.copy(at);
+        },
+        room: (at) => !this.deps.colliders.blocks(at.x, at.y + 0.9, at.z, 0.3) && Math.abs(at.y - spot!.y) < 0.5,
+      }, step.lines);
+      return;
+    }
+    if (step.to === 'well') return yield* sheepAtWindow({ ...this.deps, ctx: this.ctx }, step.lines, spot!);
+    if (step.to === 'lough') return yield* blackHorse({ ...this.deps, ctx: this.ctx }, step.lines);
+    if (step.to === 'hull') return yield* holdCanvas({ ...this.deps, people: life.people }, step.lines, called('sorcha'));
     ui.say(step.lines);
     yield () => !ui.speaking;
   }
@@ -1211,6 +1245,64 @@ export class Saga {
   }
 
   /** The end of the first day: it gets dark over the water, and one window is lit out there. */
+  /** What she says to herself somewhere, with the picture going to what she is looking at. */
+  private *vista(lines: StoryLine[]): Scene {
+    const { game, ui, state, world, life, input, colliders } = this.deps;
+    const { stage, clock } = game;
+    const p = state.player;
+    yield* stage.fade(1, 0.3);
+    stage.cinematic(true);
+    if (lines[0].view === 'inside') {
+      // At the back of the cave, looking in, with him beside her.
+      const { x, z } = MAG.room;
+      stage.place(new THREE.Vector3(x + 0.8, magBed(x + 0.8, z), z + 0.4), -Math.PI / 2 - 0.35);
+      life.placeDog(new THREE.Vector3(x + 0.6, magBed(x + 0.6, z - 0.9), z - 0.9), -Math.PI / 2);
+      life.command({ do: 'sit', at: new THREE.Vector3(x + 0.6, magBed(x + 0.6, z - 0.9), z - 0.9), yaw: -Math.PI / 2 });
+    }
+    // Her own face, from wherever there is nothing in the way.
+    const turn = [0.35, -0.35, 0.8, -0.8, 1.3].find((a) => !colliders.blocks(p.position.x + Math.sin(p.yaw + a) * 2.1, p.position.y + 1.5, p.position.z + Math.cos(p.yaw + a) * 2.1, 0.3)) ?? 0.35;
+    const face = (position: THREE.Vector3, target: THREE.Vector3) => {
+      const a = p.yaw + turn;
+      position.set(p.position.x + Math.sin(a) * 2.1, 0, p.position.z + Math.cos(a) * 2.1);
+      position.y = Math.max(p.position.y + 1.55, world.heightAt(position.x, position.z) + 0.6);
+      target.copy(p.position).setY(p.position.y + 1.5);
+      this.deps.camera.sharp = 2.1;
+      return innerWidth < innerHeight ? 44 : 34;
+    };
+    let shot: typeof this.pointed = null;
+    let was: StoryLine['view'];
+    stage.camera.play((_t, position, target) => (shot ?? face)(position, target));
+    yield 0.15;
+    for (const [n, l] of lines.entries()) {
+      if (l.view !== was) shot = l.view ? this.point(l.view) : null;
+      was = l.view;
+      if (!n) yield* stage.fade(0, 0.5);
+      if (l.mood) life.feel?.(l.mood);
+      if (l.view === 'inside' && n === 1) {
+        this.ctx.events.emit('dog:bark', { position: state.dog.position.clone(), kind: 'alert' });
+        yield 0.7;
+      }
+      if (l.view === 'inside' && n === 2) {
+        // From the far end of it, where it lets out on the sea.
+        yield 0.5;
+        this.ctx.events.emit('dog:bark', { position: new THREE.Vector3(-262, 1.5, -590), kind: 'alert' });
+        yield 1.1;
+      }
+      const hold = Math.max(2, read(l));
+      ui.say([{ ...l, hold }]);
+      input.clear();
+      let left = hold + 0.3;
+      ui.onward();
+      yield () => (left -= clock.dt) <= 0 || (left < hold - 0.4 && (input.take('use') || input.take('confirm') || input.take('jump')));
+    }
+    yield* stage.fade(1, 0.35);
+    ui.say([]);
+    life.feel?.('calm');
+    stage.camera.behindPlayer();
+    stage.camera.release(0);
+    stage.cinematic(false);
+    yield* stage.fade(0, 0.45);
+  }
   private *lookAcross(lines: StoryLine[]): Scene {
     const { game, ui, state } = this.deps;
     const { stage, weather, clock } = game;
@@ -1333,6 +1425,7 @@ export class Saga {
       ui.root.classList.remove('answering');
       const reply = step.replies[answer()!];
       if (reply.mark) this.kept.marks.push(reply.mark);
+      this.boat();
       yield* this.speak(step.to, [{ who: HER, text: reply.say }, ...reply.then]);
     }
     if (step.last) yield* this.speak(step.to, step.last);
@@ -1384,6 +1477,7 @@ export class Saga {
       if (this.opens) this.run = -1;
       this.away = this.opens ? 'both' : l.mood || l.show || this.run % 3 !== 2 ? null : (this.run % 6 === 5 || !this.beside()) && !hers && !this.round && !this.hearth ? 'listener' : this.run % 6 === 5 || !this.beside() ? null : 'both';
       this.opens = false;
+      this.mouth?.object.removeFromParent();
       this.pointed = l.tale ? this.overFire() : l.view ? this.point(l.view) : null;
       this.glance = l.tale ? 9 : 0;
       this.glass.show(l.tale ?? null);
@@ -1408,10 +1502,12 @@ export class Saga {
     this.hold();
     this.away = null;
     this.pointed = null;
+    this.mouth?.object.removeFromParent();
     this.glass.show(null);
   }
   /** The old story comes up in the smoke, so that is where everybody is looking. */
   private glass: TaleGlass;
+  private mouth: CaveMouth | null = null;
   private overFire(): typeof this.pointed {
     const { hearth } = this;
     if (!hearth) return null;
@@ -1455,6 +1551,76 @@ export class Saga {
         this.deps.camera.sharp = far;
         this.glow.copy(position).setY(by.y + 1.2);
         return upright ? 42 : 34;
+      };
+    }
+    if (what === 'name') {
+      const boat = life.people?.object?.getObjectByName('boat');
+      if (!boat) return null;
+      // On whichever side of her they are standing.
+      const by = Math.sign(boat.worldToLocal(v.copy(her)).z) || -1;
+      const at = boat.localToWorld(new THREE.Vector3(1.42, 0.72, 0.45 * by));
+      return (position, target) => {
+        t += clock.dt;
+        position.copy(boat.localToWorld(v.set(1.6, 1.25, (upright ? 2.5 : 1.85) * by - 0.05 * t * by)));
+        target.copy(at);
+        this.deps.camera.sharp = position.distanceTo(at);
+        return upright ? 44 : 38;
+      };
+    }
+    if (what === 'cave' || what === 'lit' || what === 'dark') {
+      if (world.where !== 'mainland') return null;
+      // The black mouth of it, from the strand: then with a light a long way in, and then without one.
+      const z = MOUTHS[0][0];
+      const y = world.heightAt(-216, z);
+      const mouth = (this.mouth ??= new CaveMouth(-224.5, y, z));
+      this.ctx.scene.add(mouth.object);
+      return (position, target) => {
+        t += clock.dt;
+        position.set((upright ? -196 : -203) - 0.6 * t, y + 1.4, z + 5);
+        target.set(-226, y + (upright ? 2.6 : 2.3), z + 0.4);
+        this.deps.camera.sharp = 0;
+        mouth.update(t, clock.dt, what === 'lit' && t > 0.4);
+        return upright ? 46 : 38;
+      };
+    }
+    if (what === 'inside') {
+      // From the back of the cave, with the two of them dark against the day outside.
+      const { x, z } = MAG.room;
+      const y = magBed(x, z);
+      return (position, target) => {
+        t += clock.dt;
+        position.set(x - 4.6 + 0.05 * t, y + 1.25, z - 0.6);
+        target.set(x + 6, y + (upright ? 1.9 : 1.6), z + 0.9);
+        this.deps.camera.sharp = 5.4;
+        return upright ? 62 : 48;
+      };
+    }
+    if (what === 'hill') {
+      const top = game.spot('summit');
+      if (!top) return null;
+      const from = new THREE.Vector3(her.x - top.x, 0, her.z - top.z).normalize();
+      const at = top.clone().addScaledVector(from, 150);
+      at.y = Math.max(world.heightAt(at.x, at.z) + 14, top.y * 0.55);
+      return (position, target) => {
+        t += clock.dt;
+        position.copy(at).add(v.set(from.z, 0, -from.x).multiplyScalar(4 - 1.6 * t));
+        target.copy(top).setY(top.y - 12);
+        this.deps.camera.sharp = 0;
+        return upright ? 52 : 40;
+      };
+    }
+    if (what === 'over') {
+      // From the last of the land on that side, or a little way past it.
+      const at = new THREE.Vector3(her.x, 0, her.z);
+      for (let wet = 0; wet < 4 && at.z < her.z + 600; at.z += 6) wet = world.heightAt(at.x, at.z) < -0.5 ? wet + 1 : 0;
+      at.y = 5;
+      return (position, target) => {
+        t += clock.dt;
+        position.copy(at);
+        position.x += 0.5 * t;
+        target.set(ACROSS.x, upright ? 60 : 95, ACROSS.z);
+        this.deps.camera.sharp = 0;
+        return (upright ? 40 : 24) - 0.3 * t;
       };
     }
     if (what === 'isle') {

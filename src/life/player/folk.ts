@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ease, share } from '../halfway';
+import { Scalp } from './scalp';
 import { Rig, clamp, lerp, smooth } from '../rig';
 import { mirror, sculpt, smoothWeights, toGeometry, type Prim, type Sculpt, type V3 } from '../sculpt';
 import { moonlit, settle, steady } from '../steady';
@@ -50,6 +51,8 @@ export interface FolkLook {
   /** Cloth that hangs from the waist: added to the body, and moved by the legs. */
   hem?: (skin: (name: string) => number) => THREE.BufferGeometry;
   /** Anything worn on the head, in the face's own space. */
+  /** What that is made of, if it is cloth. */
+  headCloth?: 'cotton' | 'wool';
   head?: (keep: <T extends { dispose(): void }>(t: T) => T, skull: Skull) => THREE.Object3D;
   /** Garments with a cut of their own, over all the rest, in the order they are put on. */
   wear?: Garment[];
@@ -703,6 +706,16 @@ function hatter(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
     fabric(s, {
       height: `
         if (vShine > -0.5) return (1.0 - vShine) * (0.00022 * cNoise(p * 900.0) + 0.0003 * cNoise(p * 60.0));
+        if (vShine < -2.5) {
+          // The bobble is cut ends, not stitches.
+          if (p.y > 0.136) return 0.0016 * cNoise(p * 330.0);
+          // Knitted: each stitch a pair of slanting loops, in columns round the head.
+          float round = atan(p.x, p.z + 0.034) * 19.1, up = p.y / 0.0046;
+          float loop = abs(fract(round) - 0.5);
+          return 0.0011 * abs(sin((up + 1.1 * loop) * 3.1416)) * smoothstep(0.5, 0.36, loop) + 0.0004 * cNoise(p * 420.0);
+        }
+        // Washed cotton: a fine plain weave, and the soft creases of having been folded in a drawer.
+        if (vShine < -1.5) return 0.00009 * (sin(p.x * 5200.0 + p.z * 3000.0) + sin(p.y * 6000.0)) * (1.0 - smoothstep(0.0002, 0.0006, cPx)) + 0.0011 * cNoise(p * vec3(60.0, 34.0, 60.0)) + 0.0005 * cRidge(p * 75.0);
         // A tweed cap: a seam from front to back, rows of stitching round the peak, and the slack in the crown.
         return 0.0003 * cNoise(p * 700.0) + 0.0012 * cNoise(p * vec3(34.0, 50.0, 26.0)) - 0.0009 * cBell(p.x, 0.0014) * step(p.z, 0.075);`,
       deep: 0.0005,
@@ -711,7 +724,10 @@ function hatter(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
         cShade = mix(cShade, 1.0, shine);
         diffuseColor.rgb *= mix(0.9 + 0.2 * cNoise(p * 700.0), 1.0, shine);
         cRough = mix(0.95, 0.2, shine);
-        if (vShine < -0.5) {
+        if (vShine < -1.5) {
+          cShade = mix(0.72, 1.06, cShade) * (vShine > -2.5 ? 1.4 : 1.0);
+          cRough = 0.95;
+        } else if (vShine < -0.5) {
           cShade = mix(0.9, 1.0, cShade);
           float close = 1.0 - smoothstep(0.0005, 0.0016, cPx);
           float leg = abs(fract(p.x / 0.0095) - 0.5) * 2.0;
@@ -812,16 +828,22 @@ export function makeFolk(
       face.add(ear);
     }
   }
-  if (look.head) face.add(look.head(temp, visage.skull));
   const head = new THREE.Group();
   head.add(visage.face);
+  if (look.head && look.headCloth) {
+    const g = new THREE.Group();
+    g.add(look.head(temp, visage.skull));
+    const over = new THREE.Mesh(keep(marked(bake(g), look.headCloth === 'cotton' ? -2 : -3)), mats.hat);
+    over.name = look.headCloth;
+    head.add(over);
+  } else if (look.head) face.add(look.head(temp, visage.skull));
   const worn = face.children.length ? new THREE.Mesh(keep(bake(face)), mats.face) : null;
   if (worn) head.add(worn);
   // By itself, so that it can come off.
   let cap: THREE.Mesh | undefined;
   if (look.cap !== undefined) {
     const g = new THREE.Group();
-    g.add(flatCap(temp, look.cap));
+    g.add(flatCap(temp, look.cap, visage.skull));
     cap = new THREE.Mesh(keep(tweed(bake(g))), mats.hat);
     cap.name = 'cap';
     head.add(cap);
@@ -878,12 +900,14 @@ function scalpOf({ hair, face }: { hair: HairLook; face: FaceLook }): THREE.Colo
 }
 
 /** Marks a baked shape as tweed, for the hat material. */
-export function tweed(g: THREE.BufferGeometry): THREE.BufferGeometry {
-  return g.setAttribute('aShine', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(-1), 1));
+export const tweed = (g: THREE.BufferGeometry): THREE.BufferGeometry => marked(g, -1);
+/** The same for whichever cloth it is: -1 tweed, -2 cotton, -3 knitted wool. */
+function marked(g: THREE.BufferGeometry, cloth: number): THREE.BufferGeometry {
+  return g.setAttribute('aShine', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(cloth), 1));
 }
 
 /** A tweed cap: a flat crown pulled forward over a stiff peak. In the face's own space. */
-export function flatCap(keep: <T extends { dispose(): void }>(t: T) => T, colour: number): THREE.Group {
+export function flatCap(keep: <T extends { dispose(): void }>(t: T) => T, colour: number, skull?: Skull): THREE.Group {
   const g = new THREE.Group();
   const crown = keep(new THREE.SphereGeometry(1, 40, 20));
   const p = crown.attributes.position;
@@ -891,9 +915,16 @@ export function flatCap(keep: <T extends { dispose(): void }>(t: T) => T, colour
     const x = p.getX(i);
     let y = p.getY(i);
     const z = p.getZ(i);
-    y = y > 0 ? y * (0.72 - 0.34 * z) : y * 0.28;
-    p.setXYZ(i, x * 0.104, y * 0.076, z * 0.13);
+    // Full above, and drawn in below to a band that grips the head.
+    const under = Math.max(0, -y);
+    y = y > 0 ? y * (0.78 - 0.24 * z) : y * 0.42;
+    const grip = 1 - 0.14 * smooth(0, 0.8, under);
+    // The cloth is slack, and no two sides of it hang alike.
+    const slack = 1 + 0.018 * Math.sin(Math.atan2(x, z) * 3 + 0.7) + 0.012 * Math.sin(Math.atan2(x, z) * 7);
+    p.setXYZ(i, x * 0.0935 * grip * slack, y * 0.076, z * 0.121 * grip * slack);
   }
+  crown.rotateX(0.13).translate(0, 0.066, -0.03);
+  if (skull) new Scalp(skull).clear(crown, (y) => 0.005 + 0.006 * smooth(0.04, 0.07, y));
   crown.computeVertexNormals();
   const m = keep(
     new THREE.MeshStandardMaterial({
@@ -902,12 +933,10 @@ export function flatCap(keep: <T extends { dispose(): void }>(t: T) => T, colour
     }),
   );
   const peak = new THREE.Mesh(keep(new THREE.SphereGeometry(1, 28, 10)), m);
-  peak.scale.set(0.078, 0.008, 0.062);
-  peak.position.set(0, 0.052, 0.098);
-  peak.rotation.x = 0.28;
+  peak.scale.set(0.069, 0.0065, 0.056);
+  peak.position.set(0, 0.0445, 0.084);
+  peak.rotation.x = 0.34;
   const top = new THREE.Mesh(crown, m);
-  top.position.set(0, 0.074, -0.03);
-  top.rotation.x = 0.1;
   g.add(top, peak);
   return g;
 }

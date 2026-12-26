@@ -1393,6 +1393,7 @@ export type Foley =
   | 'mud' | 'heel' | 'snow' | 'swish' | 'lantern' | 'tag' | 'slosh'
   | 'pier-bell' | 'flare-up' | 'flare-burst' | 'jacket-0' | 'jacket-1' | 'jacket-2' | 'haul' | 'gasp' | 'horn'
   | 'putt' | 'recorder' | 'garda' | 'keys' | 'lock' | 'cell-shut' | 'cell-lift' | 'oar-snap' | 'scoop' | 'packie' | 'overhead' | 'rope' | 'cough' | 'growl'
+  | 'lid' | 'moo' | 'cowbell' | 'anvil' | 'quench'
   | 'boot' | 'ash' | 'football' | 'sliotar' | 'hands' | 'post' | 'net' | 'referee'
   | 'hoof-grass' | 'hoof-rock' | 'hoof-sand' | 'hoof-water' | 'hooves' | 'tack' | 'clash';
 
@@ -1685,6 +1686,39 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
       yield* swell(out, 0.46, 0.4, 500, 1100, 0.7, 0.14);
       break;
     }
+    // Stone over stone, all the way up. It takes 1.7 seconds, as the eye does to open.
+    case 'lid':
+      out = make(2.3);
+      yield* swell(out, 0, 1.75, 150, 420, 0.8, 1.5, 1.3); yield* swell(out, 0.1, 1.6, 500, 950, 1, 0.8, 1.3);
+      for (let k = 0; k < 70; k++) { const u = k / 70; burst(out, sr, rnd, 0.06 + 1.6 * u + 0.02 * rnd(), 260 + 420 * rnd(), 3, 0.012, (0.35 + 0.7 * rnd()) * Math.sin(Math.PI * (0.1 + 0.85 * u))); }
+      thud(out, 1.7, 62, 0.12, 1.2); burst(out, sr, rnd, 1.7, 420, 1, 0.03, 1);
+      break;
+    // One, and not a long one.
+    case 'moo': {
+      out = make(1.7);
+      const f = 128 * v(0.04);
+      yield* cry(out, sr, rnd, 0.01, {
+        seconds: 1.45, rough: 0.25, breath: 0.05, slope: 0.6,
+        hz: (u) => f * (0.84 + 0.3 * smooth(0, 0.35, u) - 0.22 * smooth(0.65, 1, u)), env: (u) => bump(u, 0.18, 0.35),
+        throat: (u) => { const o = smooth(0.12, 0.4, u) * (1 - 0.5 * smooth(0.7, 1, u)); return [[260 + 260 * o, 90, 1], [700 + 330 * o, 150, 0.6 * o + 0.1], [2300, 350, 0.1 * o]]; },
+      });
+      break;
+    }
+    // Folded iron with a bolt in it. It does not ring so much as say where she is.
+    case 'cowbell': out = make(0.9); yield* modes(out, sr, [{ hz: 542, amp: 1, decay: 0.5 }, { hz: 817, amp: 0.8, decay: 0.38 }, { hz: 1290, amp: 0.35, decay: 0.2 }, { hz: 1830, amp: 0.2, decay: 0.12 }], rnd); burst(out, sr, rnd, 0, 1500, 1, 0.003, 0.5); break;
+    // The hammer falls, and hops, and falls again a good deal softer.
+    case 'anvil':
+      out = make(1.6);
+      for (const [at, amp] of [[0, 1], [0.21, 0.22]] as const) {
+        const one = make(1.6 - at);
+        yield* modes(one, sr, [{ hz: 418 * v(0.006), amp: 0.5, decay: 0.5 }, { hz: 1046, amp: 1, decay: 1.1 }, { hz: 1683, amp: 0.5, decay: 0.7 }, { hz: 2790, amp: 0.35, decay: 0.4 }], rnd);
+        thud(one, 0, 150, 0.03, 1.4); burst(one, sr, rnd, 0, 1300, 0.7, 0.006, 1.6);
+        const s = Math.floor(at * sr);
+        for (let i = 0; i < one.length && s + i < out.length; i++) out[s + i]! += one[i]! * amp;
+      }
+      break;
+    // Red iron, going where it should not.
+    case 'quench': out = make(2); thud(out, 0, 70, 0.1, 1.2); yield* swell(out, 0, 1.9, 900, 2300, 0.5, 2, 0.25); grains(out, 70, 0.02, 1.3, 900, 2600, 2, 0.5, 0.006); break;
     case 'growl': {
       // A big soft dog who has never had to do it before: low, with his mouth shut, and he runs out of breath and starts again.
       out = make(2.6);

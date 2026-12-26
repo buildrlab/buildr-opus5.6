@@ -155,7 +155,6 @@ export class Feeling {
   private n: number;
   private side = 1;
   private off = false;
-  private blinks = 0;
 
   constructor(seed: number) {
     this.n = Math.floor(seed * 997);
@@ -172,15 +171,20 @@ export class Feeling {
     this.strength = clamp(strength);
   }
 
-  /** `stress` is the weight of the syllable being said. True when it is time to blink. */
-  step(dt: number, stress: number): boolean {
+  /** How often they blink with it, against the ordinary. */
+  get haste(): number {
+    return lerp(1, this.now.haste, this.weight);
+  }
+
+  /** `stress` is the weight of the syllable being said. */
+  step(dt: number, stress: number): void {
     const { now } = this;
     const show = SHOWS[this.mood ?? 'calm'];
     const s = this.mood ? this.strength : 0;
     this.weight = damp(this.weight, this.mood ? 1 : 0, 4, dt);
     if (this.weight < 0.002 && !this.mood) {
       this.weight = this.left = this.below = this.turn = 0;
-      return false;
+      return;
     }
     this.t += dt;
     for (const k of KEYS) now[k] = damp(now[k], lerp(CALM[k], show[k], s), PACE[k] ?? 4, dt);
@@ -202,11 +206,6 @@ export class Feeling {
     this.below = damp(this.below, off * lerp(-0.03, 0.34, now.down), pace, dt);
     this.turn = damp(this.turn, off * lerp(0.35, 0.6, now.down), 3, dt);
     this.press = stress;
-
-    this.blinks -= dt * now.haste;
-    if (this.blinks > 0) return false;
-    this.blinks = 1.2 + 4.2 * hash(this.n + this.t);
-    return now.haste > 1.15;
   }
   private press = 0;
 

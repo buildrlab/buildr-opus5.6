@@ -271,14 +271,15 @@ export class Skull {
       const root = smooth(from + 0.012, from - 0.002, y);
       let h = lerp(0.0036, out, Math.pow(t, 1.12 + 0.55 * soft)) * root + (hump * 0.0032 + 0.0012) * bell((t - 0.42) / 0.23);
       // Under the tip it goes back to the lip.
-      const round = tip + 0.0024 * soft * (1 - man);
+      // The end is a ball and not a block: it draws up to either side.
+      const round = tip + (0.0034 * soft + 22 * a * a * (0.4 + soft)) * (1 - man);
       if (y < round) {
         // Lowest in the middle, between the nostrils.
         const under = round - base + 0.003 + 0.003 * soft * bell(a / 0.0048) - 0.0022 * soft * (1 - man) * smooth(0.004, 0.011, a);
         h *= Math.pow(Math.max(0, 1 - ((round - y) / under) ** 2), 0.8 + 0.75 * soft);
       }
       const w = lerp(0.0064, 0.0086 * lerp(1, wide, 0.6), smooth(0.1, 0.95, t)) * (1 + 0.24 * soft);
-      z += 0.72 * h * Math.exp(-Math.pow(a / w, 2.2 - 0.3 * soft)) + 0.4 * h * Math.exp(-Math.pow(a / (w * 1.95), 2));
+      z += 0.72 * h * Math.exp(-Math.pow(a / w, 2.2 - (man ? 0.3 : 0.55) * soft)) + 0.4 * h * Math.exp(-Math.pow(a / (w * 1.95), 2));
       z +=
         (0.004 - 0.0008 * soft) * hill(a, y, 0.0022, tip + 0.0004 - 0.001 * soft, (0.0078 + 0.0022 * soft) * wide, 0.0072 + 0.0014 * soft);
     }

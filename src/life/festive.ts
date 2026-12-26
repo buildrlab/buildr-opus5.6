@@ -161,5 +161,12 @@ export function dressed(id: PersonId, look: FolkLook, wren: boolean): FolkLook {
   const hat = HATS[id];
   if (!hat) return look;
   const wool = woolHat(...hat);
-  return { ...look, cap: undefined, bun: false, hair: { ...look.hair, capped: true }, head: look.head ? both(look.head, wool) : wool };
+  return {
+    ...look,
+    cap: undefined,
+    bun: false,
+    hair: { ...look.hair, capped: true },
+    head: look.head ? both(look.head, wool) : wool,
+    headCloth: look.head ? undefined : 'wool',
+  };
 }

@@ -594,3 +594,17 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 588 | New hair, necks and mouths: Gráinne has a fringe, Sorcha a loose bun, the brows no longer droop. | Nobody on the island looks like anybody else. |
 | 589 | Nóra's old story of Balor, by the fire on Friday, was fifteen lines of people sitting down. | It is told in moving shadows in the smoke: the eye opening, the tower, the robbed cow, the forge, the old man at the door, and an ending for each of the answers. |
 | 590 | The same night she says what became of Dan and Una, and you had to imagine it. | Three quiet pictures: the boat in the gale, the boards on the strand, and Dan turning for home. |
+| 591 | "Hold the canvas for Sorcha" was one press and a line of words. | You pull it tight and keep hold while she tars her way along to you. Let go and it sags, and she has something to say about it. |
+| 592 | The boat you named never had a name on it. | It is painted on the bow in front of you, upside down till she is turned over, and it is on the boat you row for the rest of the week. |
+| 593 | Colm told of the village that hid in the cave, and you looked at his cap. | You look at the cave: black, then one small light a long way in, then black again. |
+| 594 | "That hill", "a house over there", "the men coming from the mainland": all said to a close-up of a face. | The hill, and the mainland across the water, are shown as they are spoken of. |
+| 595 | The fires by the shore and at the tomb made no sound, and the shadow pictures were silent. | They crackle, and each picture has its own sounds and a phrase of harp and cello. |
+| 596 | "Hold out your hand" to the black horse was one press and two lines, and there was no horse there. | A child's shoe in the grass, a black horse standing in the lake that was not there before, and it walks up out of the water to her hand before it takes her. |
+| 597 | "Look into the cave" on the first day was a caption over her back. | You see the two of them from the back of it, small against the daylight. Bosun barks into the dark, and something barks back. |
+| 598 | On Monday she looks back and says "Two chimneys now", and there were no chimneys to see. | There are the houses, and there are two smokes. |
+| 599 | On Saturday you lit the harbour lamp, and it stayed dark. | The first match goes out in the wind. The second takes, and you see the one light from out in the storm, where the three of them are, and then the two faces under it. It stays lit from then on. |
+| 600 | Sorcha's tar brush and her letter hung in the air beside her in the boat. | She leaves them on the shore. |
+| 601 | On an upright phone the name of a place could be written across the instructions. | It moves down out of their way. |
+| 602 | On Tuesday night she said "There's a sheep looking in my window" over a picture of a well in daylight. | Night at her house, the lamp lit, and Packie's sheep gathered at the window. |
+| 603 | People looked past whoever they were talking to, and Sorcha blinked without stopping. | Eyes meet eyes, people blink at a calm rate, and somebody lying looks away. Rounder caps, folds in Nóra's scarf, a knitted hat for Ingrid, ruddier skin. |
+| 604 | Sitting down, she aimed her eyes from standing height, so she stared at the table while the sergeant questioned her. | She looks at him, and away when it gets hard. |

@@ -41,6 +41,19 @@ const LON = 48;
 const LAT = 40;
 
 export class Scalp {
+  /** Pushes out whatever of a hat lies closer to the head than `room`. The hat is in the face's own space. */
+  clear(g: THREE.BufferGeometry, room: (y: number) => number): void {
+    const p = g.attributes.position;
+    const off = new THREE.Vector3(0, FACE.y, FACE.z).sub(CROWN);
+    const v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).add(off);
+      const far = v.length();
+      const least = this.reach(v.divideScalar(far)) + room(p.getY(i));
+      if (far < least) p.setXYZ(i, v.x * least - off.x, v.y * least - off.y, v.z * least - off.z);
+    }
+  }
+
   private far = new Float32Array((LON + 1) * (LAT + 1));
 
   constructor(skull: Skull) {

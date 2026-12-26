@@ -9,6 +9,7 @@ import { Toy } from './dog/toy';
 import { DogMotion } from './dog/motion';
 import { Nav, insideCollider } from './nav';
 import { buildKeeper } from './player/model';
+import { eyesOf } from './player/eyes';
 import { KeeperMotion } from './player/motion';
 import { Breath } from './breath';
 import { Reins } from './player/reins';
@@ -375,6 +376,7 @@ export function create(
       roam.update(dt, st);
       racers.update(dt, st);
       puca.update(dt, st);
+      eyesOf(keeperModel.rig.get('head'), people.herEyes);
       people.update(dt, st);
       doorstep?.update(dt, st);
       flock?.update(dt, st);

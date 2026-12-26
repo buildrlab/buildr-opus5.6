@@ -77,19 +77,44 @@ export function makeLids(skin: THREE.ColorRepresentation): THREE.BufferGeometry 
   return g;
 }
 
-/** Seconds into each round of 7.3 at which they blink: uneven, now and then two together. */
-const BLINKS = [1.1, 4.6, 4.9];
-
 /** Whatever has morphs, or stands in for something that does. */
 export interface Morphs {
   morphTargetInfluences?: number[];
 }
+
+/** Between the eyes, from where the head turns on the neck. */
+const BETWEEN = new THREE.Vector3(0, 0.097, 0.095);
+/** Where somebody's eyes are, for whoever looks into them. */
+export function eyesOf(head: THREE.Object3D, out: THREE.Vector3): THREE.Vector3 {
+  head.updateWorldMatrix(true, false);
+  return out.copy(BETWEEN).applyMatrix4(head.matrixWorld);
+}
+const inHead = new THREE.Matrix4();
+/** How far eyes in this head must turn to rest on `at`: x to the left and y down, in radians, and z how far off it is. */
+export function sightTo(head: THREE.Object3D, at: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
+  head.updateWorldMatrix(true, false);
+  out.copy(at).applyMatrix4(inHead.copy(head.matrixWorld).invert()).sub(BETWEEN);
+  const far = out.length();
+  return out.set(Math.atan2(out.x, out.z), -Math.atan2(out.y, Math.hypot(out.x, out.z)), far);
+}
+
+const LONG = 0.17;
+const chance = (n: number) => {
+  const r = Math.sin(n * 91.7) * 43758.5453;
+  return r - Math.floor(r);
+};
 
 export class Gaze {
   private y = 0;
   private x = 0;
   private shut = 0;
   private flick = 0;
+  /** Seconds since the last blink, and until the next one comes by itself. */
+  private since = 9;
+  private next = -1;
+  private blinks = 0;
+  /** How often they blink, against the ordinary fifteen or so a minute. */
+  haste = 1;
   /** 0..1, shut and staying shut. */
   asleep = 0;
   /** What is felt: the upper lid hanging, or below 0 drawn up off the eye, and both lids narrowed, 0..1. */
@@ -108,7 +133,14 @@ export class Gaze {
 
   /** Shuts them for a moment, unless they have just been shut. */
   blink() {
-    if (this.flick <= -0.7) this.flick = 0.17;
+    if (this.since > 1.7 / this.haste) this.close();
+  }
+  private close() {
+    this.flick = LONG;
+    this.since = 0;
+    const n = ++this.blinks;
+    // Uneven, and now and then two together.
+    this.next = chance(n) < 0.12 ? 0.32 : (2 + 4.4 * chance(n + 0.37)) / this.haste;
   }
 
   /** `y` and `x` are how far the eyes turn from where the head points, to the left and down; `glad` is 0..1, and `wide` keeps the lids up. */
@@ -116,16 +148,18 @@ export class Gaze {
     y = clamp(y, -0.55, 0.55);
     x = clamp(x, -0.4, 0.4);
     // People blink as their eyes leap to something new.
-    if (Math.abs(y - this.y) > 0.45 && this.flick <= 0) this.flick = 0.17;
-    this.flick = Math.max(-1.5, this.flick - dt);
+    if (Math.abs(y - this.y) > 0.45) this.blink();
+    // No two people start together.
+    if (this.next < 0) this.next = 0.4 + 4 * chance(t + 0.11);
+    this.since += dt;
+    this.flick = Math.max(0, this.flick - dt);
+    if (this.since > this.next) this.close();
     this.y = damp(this.y, y, 28, dt);
     this.x = damp(this.x, x, 28, dt);
     // Never quite still, even on one thing.
     const drift = Math.sin(t * 1.7) + Math.sin(t * 2.9 + 1);
     this.look.value.set(this.y + 0.006 * drift, this.x + 0.004 * Math.sin(t * 2.3));
-    const beat = t % 7.3;
-    let shut = this.flick > 0 ? Math.sin((this.flick / 0.17) * Math.PI) : 0;
-    for (const b of BLINKS) shut = Math.max(shut, 1 - Math.abs(beat - b) / 0.09);
+    const shut = Math.sin((this.flick / LONG) * Math.PI);
     this.shut = Math.max(smooth(0, 0.62, shut), this.asleep);
     const m = this.lids.morphTargetInfluences!;
     // The upper lid rides on the eye: down when it looks down, up when it looks up.

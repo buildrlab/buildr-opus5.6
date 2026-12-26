@@ -233,7 +233,7 @@ export class Currach {
 
     const { tar, wood, lid } = hullGeometry();
     const shadows = ctx.quality !== 'low';
-    const skinMesh = new THREE.Mesh(tar, tarred());
+    const skinMesh = new THREE.Mesh(tar, tarred(!quiet));
     const woodMesh = new THREE.Mesh(wood, timber(0.82));
     // Nothing to see, but the sea is not drawn where it lies, and so never inside the boat.
     const dry = new THREE.Mesh(lid, new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true, side: THREE.DoubleSide }));

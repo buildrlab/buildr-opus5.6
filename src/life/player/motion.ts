@@ -6,7 +6,7 @@ import { waterAt } from '../../core/water';
 import { BEND, SOAK } from './fabric';
 import { DrumPlay, STOOL, type DrumKit } from './drumming';
 import { Hands } from './held';
-import { Gaze } from './eyes';
+import { Gaze, sightTo } from './eyes';
 import { Idling } from './idling';
 import type { Sign } from '../people/manner';
 import { Talk } from '../people/talk';
@@ -89,6 +89,8 @@ const KEYS = Object.keys(REST) as (keyof Pose)[];
 
 /** Height of the hips above the ground on a bench 45 cm high. */
 const SEAT = 0.585;
+/** How high her hips are on her feet. */
+const STANDING = 0.93;
 
 interface Foot {
   side: 1 | -1;
@@ -494,13 +496,15 @@ export class KeeperMotion {
     if (hears || ((this.glance !== 'ahead' || posing) && !busy && !st.cinematic)) {
       const t = this.toLocal(hears ? this.voice : posing ? this.lens : this.glance === 'dog' ? this.dogHead : this.sight, v3);
       y = Math.atan2(t.x, t.z);
-      x = -Math.atan2(t.y - 1.58, Math.hypot(t.x, t.z));
+      // From where her eyes are: lower in a chair than on her feet.
+      x = -Math.atan2(t.y - lerp(1.58, 1.58 - STANDING + SEAT, this.now.sit), Math.hypot(t.x, t.z));
       // Not over the shoulder: that far round, the way ahead matters more.
       on = 1 - smooth(1.5, 1.9, Math.abs(y));
     }
     this.feels(dt, st);
     const F = this.feeling;
-    if (F.step(dt, this.talk.stress)) this.gaze.blink();
+    F.step(dt, this.talk.stress);
+    this.gaze.haste = F.haste;
     const averted = hears ? 1 : 0;
     this.lookW = damp(this.lookW, on, 5, dt);
     if (on > 0) {
@@ -524,9 +528,16 @@ export class KeeperMotion {
       y += spot < 3 ? 0.08 : spot < 6 ? -0.08 : 0;
       if (spot > 5) x += 0.06 * smooth(0.35, 0.1, x);
     }
-    const ey = on > 0 ? y - this.lookY * this.lookW * 0.8 : 0.16 * Math.sin(dart * 2.4) * (dart % 3 ? 1 : 0);
+    let ey = on > 0 ? y - this.lookY * this.lookW * 0.8 : 0.16 * Math.sin(dart * 2.4) * (dart % 3 ? 1 : 0);
     // Down to somebody lower than she is, the whole head goes; up, the eyes do the last of it.
-    const ex = on > 0 ? x - this.lookX * this.lookW * this.dip : 0.08 * Math.sin(dart * 4.1);
+    let ex = on > 0 ? x - this.lookX * this.lookW * this.dip : 0.08 * Math.sin(dart * 4.1);
+    if (hears && on > 0 && (spot !== 8 || dogFar >= 5)) {
+      // Into the eyes of whoever it is, one and then the other, and now and then the mouth.
+      const to = sightTo(M.rig.get('head'), this.voice, v3);
+      const near = Math.max(to.z, 0.5);
+      ey = to.x + (spot < 0 ? 0 : spot < 3 ? 0.032 : spot < 6 ? -0.032 : 0) / near;
+      ex = to.y + (spot > 5 ? 0.055 : 0) / near;
+    }
     const glad = st.player.drum
       ? this.drumming.joy
       : st.player.gesture === 'pet' || st.player.riding
@@ -969,6 +980,15 @@ export class KeeperMotion {
         W.curve = 0.36;
         W.headPitch = 0.42;
         W.headYaw = -0.12 + 0.12 * Math.sin(this.time * 0.6);
+        break;
+      case 'offer':
+        W.hook = 1;
+        W.lean = 0.05;
+        break;
+      case 'pull':
+        W.hook = 1;
+        W.lean = -0.13;
+        W.headPitch = 0.3;
         break;
       case 'stone':
         W.kneel = W.hook = 1;

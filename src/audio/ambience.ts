@@ -53,6 +53,8 @@ const HOMES: Record<Biome, readonly Call[]> = {
   summit: [RAVEN, PIPIT],
 };
 
+interface Spot { x: number; y: number; z: number }
+
 export class Ambience {
   private beds = new Map<string, Bed>();
   private lit: number[] = [];
@@ -87,6 +89,9 @@ export class Ambience {
   private hard = 0;
 
   constructor(private mixer: Mixer, private bank: Bank, private rng: Rng, private world: World | undefined) {}
+
+  /** 0..1: how much of the fire is left while a story is up in the smoke of it. */
+  dim = 1;
 
   braziers(index: number) { if (!this.lit.includes(index)) this.lit.push(index); }
 
@@ -211,12 +216,15 @@ export class Ambience {
     // The lantern, close to your chest, and the nearest fire.
     const flutter = player.flame * (0.022 + 0.09 * gust * (1 - 0.7 * Math.max(player.shield, shelter)));
     this.set(this.bed('lantern', 'fire', 'lowpass', 1800, 0.5), flutter * quiet, 1500 + 2500 * gust, 0.12, t, 0.12);
-    const bowls = world?.sites.braziers;
-    let best = 1e9, at = -1;
-    if (bowls) for (const i of this.lit) { const b = bowls[i]; if (!b) continue; const d = mixer.distance(b.bowl); if (d < best) { best = d; at = i; } }
-    if (at >= 0) {
-      const b = bowls![at]!.bowl;
-      this.set(this.bed('fire', 'fire', 'lowpass', 5000, 0.5), 0.5 / (1 + (best / 4.5) ** 1.7), 700 + 7000 * Math.exp(-best / 14), mixer.side(b.x - p.x, b.z - p.z) * 0.7, t, 0.3);
+    // In the week the story lights them, and only the world knows which.
+    const burning = world?.object?.userData.burning as (() => readonly Spot[]) | undefined;
+    const bowls = burning?.() ?? this.lit.flatMap((i) => world?.sites.braziers[i]?.bowl ?? []);
+    let best = 1e9, b: Spot | undefined;
+    for (const bowl of bowls) { const d = mixer.distance(bowl); if (d < best) { best = d; b = bowl; } }
+    // One that has gone out is let die.
+    if (!b) { if (this.beds.has('fire')) this.set(this.beds.get('fire'), 0, 900, 0, t, 0.6); }
+    else {
+      this.set(this.bed('fire', 'fire', 'lowpass', 5000, 0.5), (0.5 * this.dim) / (1 + (best / 4.5) ** 1.7), 700 + 7000 * Math.exp(-best / 14), mixer.side(b.x - p.x, b.z - p.z) * 0.7, t, 0.3);
     }
 
     if (hush < 0.5 && !state.inside) {

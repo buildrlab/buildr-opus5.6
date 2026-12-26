@@ -478,7 +478,7 @@ p.kit small { display: block; font-size: 14px; line-height: 1.2; opacity: 0.8; }
 #ui.big .waypoint { max-width: 40vw; }
 /* What is said during a game keeps clear of that game's own signs: under the two corner buttons on a phone upright, and above the loom's wool sideways. */
 /* The name of a place, and the lesson in walking, come at the same moment. */
-@media (max-width: 640px) and (orientation: portrait) { [data-device="touch"] .place { top: 23vh; } }
+@media (max-width: 640px) and (orientation: portrait) { [data-device="touch"] .place { top: 23vh; } [data-device="touch"]:has(.hint.on) .place { top: 37vh; } }
 @media (max-width: 640px) and (orientation: portrait) { [data-device='touch']:has(.hint.on) .place { top: 31vh; } }
 @media (min-width: 641px) and (min-height: 481px) { [data-device='touch']:has(.hint.on) .place { top: 25vh; } }
 @media (max-width: 640px) and (orientation: portrait) { [data-device='touch'].sport.playing:not(.scene) .low { top: calc(var(--edge) + 122px); } }

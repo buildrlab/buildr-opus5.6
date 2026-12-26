@@ -29,6 +29,7 @@ const told = (tale: Tale, l: string | StoryLine): StoryLine => ({ ...(typeof l =
 const seen = (view: NonNullable<StoryLine['view']>, l: StoryLine): StoryLine => ({ ...l, view });
 /** Said with something held up to look at. */
 const shown = (show: Exhibit, l: string | StoryLine): StoryLine => { const it = typeof l === 'string' ? line(l) : l; return { ...it, show, hold: (it.hold ?? 3) + 1.2 }; };
+const UPSIDE = (): StoryLine => seen('name', line("There. It's only upside down till she's turned over."));
 const say = (...texts: (string | StoryLine)[]) => texts.map((t) => (typeof t === 'string' ? line(t) : t));
 const you = (text: string) => line(text, 'You');
 const reply = (words: string, mark: string, ...then: (string | StoryLine)[]): Reply => ({ say: words, mark, then: say(...then) });
@@ -109,16 +110,21 @@ export const chapters: Chapter[] = [
           you('How are you here first?'),
           line('The priest gave me a lift. We passed you at the second bend. He blessed you.'),
           line("The tide's out, so you can get at the caves. When it comes in, it doesn't knock."),
-          line('The story goes that a whole village hid in there once. A hundred, some say, and some say five hundred.'),
-          felt('warm', line('But they all agree on this. Somebody lit a light, and the men who were after them saw it.')),
+          seen('cave', line('The story goes that a whole village hid in there once. A hundred, some say, and some say five hundred.')),
+          seen('lit', felt('grieving', line('But they all agree on this. Somebody lit a light, and the men who were after them saw it.'))),
           you('And then?'),
-          felt('grieving', line('And then there was one man left, up on a ledge, to tell it.')),
+          seen('dark', felt('grieving', line('And then there was one man left, up on a ledge, to tell it.'))),
         ],
         last: say("There's a story about a dog as well. He went in at the back of that cave and came out in Glencolmcille.", "I'd keep yours beside you. That's a long way to go and collect him."),
       },
       {
         do: 'go', to: 'cave', goal: 'Look into the cave', act: 'Stand and listen',
-        lines: say('You can hear the sea thinking about it.', 'I had a match in my pocket. I left it there.'),
+        lines: [
+          seen('inside', line('You can hear the sea thinking about it.')),
+          seen('inside', line('Bosun said something to it.')),
+          seen('inside', line('And something said it back.')),
+          seen('inside', line('I had a match in my pocket. I left it there.')),
+        ],
       },
       {
         do: 'go', to: 'boat', goal: 'Go down to the boat', near: 130, act: 'Look across',
@@ -177,7 +183,7 @@ export const chapters: Chapter[] = [
           line("I left turf in at Una's. Go and light it."), felt('shut', line('My grandfather Dan rowed her out of that door. Ask me another day.')),
         ],
       },
-      { do: 'go', to: 'bench', goal: 'Go to the bench and look back', act: 'Look back', lines: say('The door did stick. The county had boards across it. I put them in the fire.', felt('warm', 'Two chimneys now.'), "It doesn't look like much. It looks like twice as much.") },
+      { do: 'go', to: 'bench', goal: 'Go to the bench and look back', act: 'Look back', lines: say('The door did stick. The county had boards across it. I put them in the fire.', seen('homes', felt('warm', line('Two chimneys now.'))), seen('homes', line("It doesn't look like much. It looks like twice as much."))) },
       { do: 'scene', id: 'roof' },
       {
         do: 'follow', to: 'farfield', goal: 'Follow the man with the lantern', how: 'Keep well back. When he stops, stand still or get down.',
@@ -257,7 +263,7 @@ export const chapters: Chapter[] = [
           shown('raddle', "That's raddle, for marking sheep. Packie's is red. Mine is blue, and it never comes off."),
           line('I shook hands with the bishop once. He was blue till Easter.'),
           you('Packie says he is not selling.'),
-          line("They all sell. I have five shares in that hill already."),
+          seen('hill', line("They all sell. I have five shares in that hill already.")),
           felt('angry', line("Only Manus Friel won't talk to me. He has the far field. He laughed at me.")),
         ],
         replies: [
@@ -313,7 +319,7 @@ export const chapters: Chapter[] = [
           shown('plan', 'She only wants the last of the canvas. Have you two hands?'),
         ]),
       },
-      { do: 'go', to: 'hull', goal: 'Hold the canvas for Sorcha', act: 'Hold it tight', lines: say('You can see daylight through her until the last coat of tar. Then you can put the sea on the other side of it.') },
+      { do: 'go', to: 'hull', goal: 'Hold the canvas for Sorcha', act: 'Take hold of the canvas', lines: say('Pull it till it sings. If it goes slack on us, she leaks.', 'You can see daylight through her until the last coat of tar.', 'Then you can put the sea on the other side of it.') },
       {
         do: 'talk', to: 'sorcha', goal: "Give Sorcha's boat a name",
         lines: [
@@ -321,12 +327,12 @@ export const chapters: Chapter[] = [
           line('You held the canvas, so you can name her. Before the tar dries.'),
         ],
         replies: [
-          reply('Una.', 'boat-una', 'Una. That will be a great comfort to Nóra. Or it will not.'),
-          reply('Dan Coyle.', 'boat-dan', felt('grieving', "Dan Coyle. There hasn't been a boat of that name out of here in sixty years."), 'It was time somebody was let use it.'),
-          reply('Better Late.', 'boat-late', 'Better Late. I have a clock like that.'),
+          reply('Una.', 'boat-una', 'Una. That will be a great comfort to Nóra. Or it will not.', UPSIDE()),
+          reply('Dan Coyle.', 'boat-dan', felt('grieving', "Dan Coyle. There hasn't been a boat of that name out of here in sixty years."), 'It was time somebody was let use it.', UPSIDE()),
+          reply('Better Late.', 'boat-late', 'Better Late. I have a clock like that.', UPSIDE()),
         ],
         last: say(
-          "There's three men coming out from the mainland to race us. They have a boat out of a shop.",
+          seen('over', line("There's three men coming out from the mainland to race us. They have a boat out of a shop.")),
         ),
       },
       {
@@ -479,7 +485,7 @@ export const chapters: Chapter[] = [
         body: 'As it was told on Tory Island in 1835, to a man who was going round Ireland writing down the names of places.\n\nThe daughter was Ethnea, and the tower was on the high rock of Tor Mór. The man on the mainland was Mac Kineely. A woman of the hills called Biroge carried him across to her on a storm.\n\nThe cow was the Glas Gaivlen. She could never be milked dry.\n\nThey still show you the places.',
       },
       { do: 'gather', at: 'tomb', who: { nora: 'sit', tadhg: 'sleep' }, leave: 'fire' },
-      { do: 'go', to: 'lough', goal: 'Look for Tadhg by the lake', near: 190, lines: say('One small shoe, and the other one a good bit further on.', "There's a horse. It is very black, and it is looking at me."), act: 'Hold out your hand' },
+      { do: 'go', to: 'lough', goal: 'Look for Tadhg by the lake', near: 190, lines: say('One small shoe, and the other one a good bit further on.', "There's a horse. It is very black, and it is looking at me.", 'I never saw it before in my life. It knows me, though.'), act: 'Hold out your hand' },
       {
         do: 'play', id: 'puca', goal: 'Stay on the black horse', how: 'It is the Púca, and no horse. Follow the lights and it will bring you home.',
         good: say('I asked it where he was, and it took me by every hill on the island first.', "It let me down as gently as an egg. There's smoke at the old tomb."),
@@ -620,7 +626,7 @@ export const chapters: Chapter[] = [
           shown('blank', you("There's nothing on it.")),
           line('I was never staying, you know. I was waiting. It looks the same from the road.'),
           felt('grieving', line("And he's in. You read it to me yourself. I have nobody to be at the slip for.")),
-          line("There's a house over there with a bath. I'd be let sit down."),
+          seen('over', line("There's a house over there with a bath. I'd be let sit down.")),
           line("Say nothing to them. Let them have their dance."),
         ],
         replies: [

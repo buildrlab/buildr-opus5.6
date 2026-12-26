@@ -13,6 +13,7 @@ import { dressed } from '../festive';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../rig';
 import { settle } from '../steady';
 import type { FolkShop } from '../player/folk';
+import { eyesOf } from '../player/eyes';
 import { Mien, Hold } from '../player/figure';
 import { Body } from './body';
 import { Pulse, keepTime } from './clap';
@@ -129,6 +130,8 @@ export class Islander<Id extends AnyId = PersonId> {
   wait = 0;
   /** Seconds since they were named, or -1. */
   shock = -1;
+  /** Where along the boat she is wanted. */
+  along: number | null = null;
   /** Running somewhere. */
   fled: Race | null = null;
   /** What they are sitting in, that moves and takes them with it: x is across, y up and z ahead. */
@@ -720,6 +723,10 @@ export class People implements Asked {
       p.position.distanceTo(this.talker.position) < 5.5
     );
   }
+  tar(along: number | null): void {
+    const p = this.list.find((p) => p.id === 'sorcha');
+    if (p) p.along = along;
+  }
   talk(id: AnyId | null): void {
     const next = id === null ? null : (this.find(id) ?? null);
     if (next === this.talker) return;
@@ -738,8 +745,7 @@ export class People implements Asked {
     const p = id ? this.find(id) : this.talker;
     const b = p?.here ? p.body : null;
     if (!b) return false;
-    b.folk.rig.get('head').getWorldPosition(out);
-    out.y += 0.06;
+    eyesOf(b.folk.rig.get('head'), out);
     return true;
   }
   /** They are all somewhere else for now, out in masks, and nobody is at home. */
@@ -803,7 +809,8 @@ export class People implements Asked {
         const { round, wide, on, stress } = p.words;
         const F = p.body!.feeling;
         this.feels(p, dt);
-        if (F.step(dt, stress)) folk.gaze.blink();
+        F.step(dt, stress);
+        folk.gaze.haste = F.haste;
         const open = Math.max(p.words.open, F.weight * F.now.open);
         const glad = F.smile(mien.glad);
         folk.gaze.lid = F.weight * F.now.lid;
@@ -955,6 +962,8 @@ export class People implements Asked {
     p.here = true;
     boat.getWorldPosition(p.position);
     p.post = p.now = { id: p.id, at: p.position, yaw: 0, pose: 'stand' };
+    // Brush and letter stay on the shore.
+    if (p.body) this.carrying(p);
   }
 
   private minder: Islander<AnyId> | null = null;
@@ -1410,6 +1419,8 @@ export class People implements Asked {
     b.want.nod += 0.24 * smooth(0.45, 0.7, t) * smooth(1.25, 0.9, t);
   }
 
+  /** Where her own eyes are, for whoever she is talking to. */
+  readonly herEyes = new THREE.Vector3(0, -Infinity, 0);
   /** Who somebody in a conversation looks at: whoever is speaking, and for whoever speaks, mostly her. */
   private listener(p: Islander<AnyId>, st: GameState): THREE.Vector3 {
     const other = this.voice === p.id ? null : this.voice && this.find(this.voice);
@@ -1419,14 +1430,14 @@ export class People implements Asked {
     const law = p.now?.pose === 'confess' ? this.everybody.find((q) => q.now?.pose === 'write') : undefined;
     const to = law ?? (speaking ? (p !== this.talker && Math.floor(p.said / 1.3) % 2 ? this.talker : null) : other?.line ? other : null);
     if (to?.body) {
-      to.body.folk.rig.get('head').getWorldPosition(p.eyes).y += 0.05;
-      return p.eyes;
+      return eyesOf(to.body.folk.rig.get('head'), p.eyes);
     }
-    head(st, p.eyes);
+    if (this.herEyes.y > -Infinity) p.eyes.copy(this.herEyes);
+    else head(st, p.eyes);
     // In a close shot the eyes come some of the way to the lens, as an actor's do.
     const lens = this.ctx.camera.position;
     const gap = lens.distanceTo(p.eyes);
-    if (st.cinematic && gap < 1.3) p.eyes.lerp(lens, 0.5);
+    if (st.cinematic && gap < 1.3) p.eyes.lerp(lens, 0.35);
     return p.eyes;
   }
 
@@ -1869,7 +1880,16 @@ const HABITS: Record<PersonId, Habit> = {
     const boat = p.place.mid!;
     const yaw = p.place.yaw;
     if (p.talking) return;
-    if (p.state === 'work' && p.t > 9) p.enter(pick(p.round, 1) < 0.35 ? 'brow' : 'step');
+    if (p.along !== null) {
+      const x = boat.x + Math.sin(yaw) * -0.98 + Math.cos(yaw) * p.along;
+      const z = boat.z + Math.cos(yaw) * -0.98 - Math.sin(yaw) * p.along;
+      if (Math.hypot(x - p.position.x, z - p.position.z) > (p.state === 'step' ? 0.12 : 0.34)) {
+        if (p.state !== 'step') p.enter('step');
+        stroll(p, x, z, 0.9);
+        return;
+      }
+      if (p.state !== 'work') p.enter('work');
+    } else if (p.state === 'work' && p.t > 9) p.enter(pick(p.round, 1) < 0.35 ? 'brow' : 'step');
     else if (p.state === 'brow' && p.t > 2.6) p.enter('work');
     if (p.state === 'step') {
       // Along to the next bit, by the side of it.

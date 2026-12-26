@@ -43,7 +43,7 @@ export interface Ctx {
 }
 
 export type PlayerMode = 'walk' | 'glide' | 'swim' | 'still';
-export type PlayerGesture = 'none' | 'kindle' | 'pet' | 'read' | 'ring' | 'turn' | 'lookout' | 'whistle' | 'sit' | 'kneel' | 'crouch' | 'stone' | 'table' | 'led';
+export type PlayerGesture = 'none' | 'kindle' | 'pet' | 'read' | 'ring' | 'turn' | 'lookout' | 'whistle' | 'sit' | 'kneel' | 'crouch' | 'stone' | 'table' | 'led' | 'pull' | 'offer';
 
 export interface GameState {
   time: number;
@@ -715,6 +715,8 @@ export interface People {
   facing?(out: THREE.Vector3, id?: AnyId): boolean;
   /** Puts some of them somewhere for a scene, to stay and be talked to there. Null sends everybody home. */
   gather?(places: Gathered[] | null): void;
+  /** Sorcha keeps her brush to this place along the boat, in metres from the middle of it, or goes back to where she likes with null. */
+  tar?(along: number | null): void;
   /** Who she is on her way to for the story. They stay where they work, and nobody calls on them. Null once she has been. */
   keep?(id: AnyId | null): void;
   /** With true, all eight live on the island whatever is lit. */
@@ -822,7 +824,7 @@ export interface StoryLine {
   /** Held up for as long as this line is on. The same one on the next line stays up. */
   show?: Exhibit;
   /** Something they point at or talk about, which the picture goes to for this line. */
-  view?: 'dog' | 'homes' | 'isle';
+  view?: 'dog' | 'homes' | 'isle' | 'name' | 'hill' | 'over' | 'cave' | 'lit' | 'dark' | 'inside';
   /** One picture of the old story, in the smoke over the fire. The same one on the next line stays up. */
   tale?: Tale;
   /** How they look as they say it, and until they say something else. */

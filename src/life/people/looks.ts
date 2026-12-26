@@ -108,7 +108,7 @@ const headscarf =
   (keep: Keep, skull: Skull): THREE.Object3D => {
     const g = new THREE.Group();
     const scalp = new Scalp(skull);
-    const [ROUND, BACK] = [72, 26];
+    const [ROUND, BACK] = [72, 28];
     const base = new THREE.Color(colour);
     const line = new THREE.Color(edge);
     const col = new THREE.Color();
@@ -153,7 +153,7 @@ const headscarf =
             (0.0016 * Math.sin(a * 7 + 5 * t + 2 * Math.sin(a * 3)) + 0.0012 * Math.sin(a * 13 - 9 * t)) *
             smooth(1, -0.2, top) *
             smooth(0, 0.2, t);
-          const slack = 0.013 + 0.012 * smooth(0.1, 0.7, t) * (1 - under) + crease;
+          const slack = 0.0155 + 0.011 * smooth(0.1, 0.7, t) * (1 - under) + crease;
           p.copy(d)
             .multiplyScalar(scalp.reach(d) + slack)
             .add(CROWN);
@@ -161,12 +161,21 @@ const headscarf =
           edgeLine.getPoint(Math.abs(u), e);
           if (u < 0) e.x = -e.x;
           p.lerp(e, 1 - smooth(0, 0.34, t));
-          p.addScaledVector(d, 0.0026 * Math.sin(Math.PI * clamp(t / 0.05)) - off - 0.0018 * smooth(0.012, 0, t));
+          // Folds fan out from the knot, up the cheeks and back over the ears, and are gone by the top of the head.
+          const pull = smooth(0.8, -0.45, top) * smooth(0.02, 0.1, t) * smooth(0.95, 0.6, t);
+          const gather = pull * (0.0045 + 0.0052 * Math.sin(t * 25 - 2.4 * top) + 0.0028 * Math.sin(t * 47 + 3.1 * top + 1));
+          // On top it lies in one or two loose ones across, and its edge is not cut to a line.
+          const loose = (1 - pull) * smooth(0.03, 0.2, t) * (0.0024 + 0.0034 * Math.sin(t * 17 + 1.4 * Math.sin(a * 2)));
+          const edgeways = smooth(0.12, 0, t) * (0.0011 * Math.sin(u * 17 + 1) + 0.0008 * Math.sin(u * 41));
+          p.addScaledVector(
+            d,
+            gather + loose + edgeways + 0.0017 * Math.sin(Math.PI * clamp(t / 0.07)) - off - 0.0018 * smooth(0.012, 0, t),
+          );
           pos.push(p.x, p.y - 1.575, p.z - 0.034);
           col
             .copy(base)
             .lerp(line, 0.42 * smooth(0.04, 0.052, t) * smooth(0.078, 0.066, t))
-            .multiplyScalar(inside ? 0.4 : 0.93 + 30 * crease);
+            .multiplyScalar(inside ? 0.4 : 0.93 + 30 * crease + 30 * (gather + loose - 0.0034));
           color.push(col.r, col.g, col.b);
           if (i && j) {
             const k = j * (ROUND + 1) + i;
@@ -209,36 +218,55 @@ const headscarf =
     return g;
   };
 
-export const woolHat = (colour: number, band: number) => (keep: Keep) => {
+export const woolHat = (colour: number, band: number) => (keep: Keep, skull: Skull) => {
   const g = new THREE.Group();
   const shell = keep(new THREE.SphereGeometry(1, 120, 28, 0, Math.PI * 2, 0, Math.PI * 0.5));
   const p = shell.attributes.position;
-  const c = new Float32Array(p.count * 3);
+  const CUFF = 24;
   const a = new THREE.Color(colour);
   const b = new THREE.Color(band);
   const v = new THREE.Vector3();
   const out = new THREE.Color();
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
-    const rib = 1 + 0.02 * Math.cos(Math.atan2(v.x, v.z) * 26);
-    const cuff = v.y < 0.24 ? 1.045 - 0.06 * smooth(0.14, 0, v.y) : 1;
-    p.setXYZ(i, v.x * 0.1035 * rib * cuff, 0.036 + v.y * 0.108, -0.034 + v.z * 0.122 * rib * cuff);
-    const star = v.y > 0.36 && v.y < 0.56 && Math.sin(Math.atan2(v.x, v.z) * 12) > 0 !== v.y > 0.46;
-    out.copy(v.y < 0.24 || star ? b : a).multiplyScalar(0.9 + 4 * (rib - 1));
-    out.toArray(c, i * 3);
+    const rib = 1 + 0.016 * Math.cos(Math.atan2(v.x, v.z) * 30) * smooth(0.3, 0.2, v.y);
+    const cuff = v.y < 0.24 ? 1.05 - 0.05 * smooth(0.14, 0, v.y) : 1;
+    p.setXYZ(i, v.x * 0.0945 * rib * cuff, 0.026 + v.y * 0.112, -0.034 + v.z * 0.12 * rib * cuff);
   }
-  shell.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  const scalp = new Scalp(skull);
+  shell.rotateX(-0.12);
+  scalp.clear(shell, (y) => 0.009 + 0.002 * smooth(0.06, 0.03, y));
   shell.computeVertexNormals();
+  // Coloured stitch by stitch, each a whole square of the shape, so that the pattern has clean steps to it.
+  const flat = keep(shell.toNonIndexed());
+  const at = shell.index!.array;
+  const c = new Float32Array(at.length * 3);
+  const stitch = (col: number, row: number): boolean => {
+    if (row >= CUFF) return true;
+    const along = Math.abs((col % 10) - 4.5) - 0.5;
+    const off = Math.abs(row - 18);
+    return (along + off >= 3 && along + off <= 4 && off <= 3) || (off === 0 && along === 0) || (row === 12 && col % 4 < 2);
+  };
+  for (let k = 0; k < at.length; k += 3) {
+    // Which square a triangle belongs to, from its first corner of all: 121 to a row.
+    const [i, j, l] = [at[k], at[k + 1], at[k + 2]];
+    const col = Math.min(i % 121, j % 121, l % 121);
+    const row = Math.floor(Math.min(i, j, l) / 121);
+    out.copy(stitch(col, row) ? b : a);
+    for (let n = 0; n < 3; n++) out.toArray(c, (k + n) * 3);
+  }
+  flat.setAttribute('color', new THREE.BufferAttribute(c, 3));
   const m = keep(new THREE.MeshStandardMaterial({ color: band }));
   const hat = new THREE.Group();
-  hat.add(new THREE.Mesh(shell, m), ball(keep, m, [0, 0.156, -0.036], [0.022, 0.021, 0.022]));
+  hat.add(new THREE.Mesh(flat, m), ball(keep, m, [0, 0.153, -0.054], [0.022, 0.021, 0.022]));
   // Its inside, seen from below when the head goes back.
   const lining = keep(new THREE.SphereGeometry(1, 40, 10, 0, Math.PI * 2, 0, Math.PI * 0.5));
-  lining.scale(0.103, 0.106, 0.1215).translate(0, 0.0365, -0.034);
+  lining.scale(0.0925, 0.109, 0.1175).translate(0, 0.0275, -0.034);
+  lining.rotateX(-0.12);
+  scalp.clear(lining, () => 0.0065);
   lining.setIndex([...lining.index!.array].reverse());
   lining.computeVertexNormals();
   hat.add(new THREE.Mesh(lining, keep(new THREE.MeshStandardMaterial({ color: a.clone().multiplyScalar(0.35) }))));
-  hat.rotation.x = -0.12;
   g.add(hat);
   return g;
 };
@@ -295,6 +323,7 @@ export const LOOKS: Record<PersonId, FolkLook> = {
       bones: { age: 0.95, full: 0.15, jaw: 0.96, long: 0.97, lips: 0.7, hood: 0.7, nose: { long: 1.02, wide: 1.02, hump: 0.4 } },
     },
     hair: hair(0x8f8b86, 0xb5b1aa, 0xdedad3, 0.1, { capped: true, style: 'swept' }),
+    headCloth: 'cotton',
     head: headscarf(0x7c3038, 0xcdbf9f),
     body: 0xcfc8b8,
     sleeve: 0xcfc8b8,
@@ -548,11 +577,11 @@ export const LOOKS: Record<PersonId, FolkLook> = {
       freckles: 0.3,
       bones: {
         age: 0.52,
-        full: -0.15,
-        jaw: 0.96,
+        full: 0.15,
+        jaw: 1.09,
         soft: 0.6,
         slim: 0.5,
-        taper: 0.3,
+        taper: 0.12,
         long: 1.02,
         ridge: 0.45,
         lips: 1.15,
@@ -562,6 +591,7 @@ export const LOOKS: Record<PersonId, FolkLook> = {
       },
     },
     hair: hair(0xa98a58, 0xd4ba85, 0xf3e4bd, 0.8, { capped: true, style: 'plait' }),
+    headCloth: 'wool',
     head: woolHat(0x24476b, 0xe9e2d0),
     body: 0x3f566a,
     sleeve: 0x3f566a,
