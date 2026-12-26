@@ -375,6 +375,7 @@ export class Weather {
         if (aFlakes > 0.0) { gl_FragColor = vec4(aAmbSky * 0.85 + aSunCol * 0.16 + aHorizon * 0.25 + 0.03, vA * smoothstep(0.5, 0.12, length(vQ)) * 0.85); } else
         // in a sun shower every drop is lit, and those toward the sun blaze
         gl_FragColor = vec4(aHorizon * 1.15 + aAmbSky * 0.2 + aFlash * 0.8 + aSunCol * aRain * (0.10 + 0.9 * vS * vS * vS), a * (1.0 + aRain * (0.3 + vS)));
+        if (aHold.w > 0.5 && aFlakes <= 0.0) { gl_FragColor.rgb += vec3(0.20, 0.25, 0.32); gl_FragColor.a *= 1.7; } // the moon on it, against dark ground
       }`);
     this.splash = make(Math.round(n / 7), /* glsl */ `${ATM}\n${LANDTEX}\nattribute vec4 aSeed; uniform float uRate; varying float vA, vT; varying vec2 vQ;
       void main() {
