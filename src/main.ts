@@ -75,15 +75,56 @@ function graphicsName(renderer: THREE.WebGLRenderer): string {
 }
 
 /** The tier a timed frame once settled on for this graphics chip, or else a guess from its name. */
+const OPEN = 'skerrylight:open';
+const learn = (tier: Quality, chip: string): boolean => {
+  try {
+    localStorage.setItem(LEARNED, `${tier}|${chip}|${Date.now()}`);
+    return !!localStorage.getItem(LEARNED);
+  } catch {
+    return false; // storage is off
+  }
+};
+
+/**
+ * A phone that runs out of memory shuts the page without a word and opens it again. A mark is kept while the page is being looked at,
+ * and one that is still there when the page opens means that is what happened: from then on this phone is given the lightest picture.
+ */
+function watchForLoss(chip: string): void {
+  const mark = () => {
+    try {
+      document.hidden ? localStorage.removeItem(OPEN) : localStorage.setItem(OPEN, chip);
+    } catch { /* storage is off */ }
+  };
+  const clear = () => {
+    try {
+      localStorage.removeItem(OPEN);
+    } catch { /* storage is off */ }
+  };
+  mark();
+  document.addEventListener('visibilitychange', mark);
+  addEventListener('pagehide', clear);
+  addEventListener('pageshow', mark);
+}
+
 function chooseQuality(name: string): Quality {
   const coarse = matchMedia('(pointer: coarse)').matches;
   try {
+    if (localStorage.getItem(OPEN) === name) {
+      localStorage.removeItem(OPEN);
+      learn('low', name);
+    }
     const [tier, chip, when] = (localStorage.getItem(LEARNED) ?? '').split('|');
     // Asked again after a week, in case the machine was only busy that day.
     if (chip === name && (tier === 'low' || tier === 'medium') && Date.now() - Number(when) < 6048e5) return tier;
   } catch { /* storage is off */ }
   if (/swiftshader|llvmpipe|software/i.test(name)) return 'low';
-  if (coarse) return /Apple GPU|Adreno \(TM\) [78]\d\d|Mali-G7[1-9]\d|Mali-G[89]/i.test(name) && Math.min(screen.width, screen.height) > 700 ? 'medium' : 'low';
+  if (coarse) {
+    const [narrow, long] = [screen.width, screen.height].sort((a, b) => a - b);
+    // Every iPhone gives the same name for its chip, so they are told apart by their screens: those from the 12 on, bar the small ones.
+    const apple = /Apple GPU/i.test(name) && (narrow > 700 || (devicePixelRatio >= 3 && narrow >= 390 && !(narrow === 414 && long === 896)));
+    const memory = (navigator as { deviceMemory?: number }).deviceMemory ?? 8;
+    return apple || (/Adreno \(TM\) (7[3-9]|8\d)\d|Mali-G7[1-9]\d|Mali-G[89]|Immortalis/i.test(name) && memory >= 6) ? 'medium' : 'low';
+  }
   if (/Intel/i.test(name) && !/Arc|Iris/i.test(name)) return 'medium';
   return 'high';
 }
@@ -165,6 +206,10 @@ async function start(): Promise<void> {
   const forced = new URLSearchParams(location.search).get('quality') as Quality | null;
   const chip = graphicsName(renderer);
   const quality = forced ?? (settings.quality === 'auto' ? chooseQuality(chip) : settings.quality);
+  const handheld = matchMedia('(pointer: coarse)').matches;
+  /** The picture was picked for this phone, and may be too much for it. */
+  const onTrial = handheld && !forced && settings.quality === 'auto' && quality !== 'low';
+  if (onTrial) watchForLoss(chip);
   // on the lightest setting only people and animals throw one
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -323,7 +368,7 @@ async function start(): Promise<void> {
 
   /* ------------------------------------------------ size and speed */
 
-  const cap = { low: 1.25, medium: 1.5, high: 2 }[quality];
+  const cap = { low: 1.25, medium: handheld ? 2 : 1.5, high: 2 }[quality];
   const resize = () => {
     lens.aspect = innerWidth / Math.max(1, innerHeight);
     lens.updateProjectionMatrix();
@@ -337,10 +382,15 @@ async function start(): Promise<void> {
   let sinceChange = 0;
   let grew = false;
   let ceiling = 1;
+  let struggling = 0;
+  let gaveUp = false;
   const adapt = (real: number) => {
     if (real > 0.25) return;
     average = damp(average, real, 1.2, real);
     sinceChange += real;
+    // As few pixels as there can be, and still slow after half a minute: next time it starts lighter.
+    struggling = onTrial && post.scale <= 0.5 && average > 1 / 34 ? struggling + real : 0;
+    if (struggling > 30 && !gaveUp) gaveUp = learn('low', chip);
     if (sinceChange < 2.5) return;
     const slow = average > 1 / 42;
     const fast = average < 1 / 57;
@@ -388,14 +438,9 @@ async function start(): Promise<void> {
     const fixed = Math.max(0, small - perMillion * million * 0.25);
     const lighter: Quality | null = quality === 'high' ? 'medium' : quality === 'medium' ? 'low' : null;
     // Sharp enough to look right in this tier, and still quick?
-    if (lighter && !forced && settings.quality === 'auto' && fixed + perMillion * Math.min(million, quality === 'high' ? 0.9 : 0.6) > (quality === 'high' ? 14 : 16)) {
-      try {
-        localStorage.setItem(LEARNED, `${lighter}|${chip}|${Date.now()}`);
-        if (localStorage.getItem(LEARNED)) {
-          location.reload();
-          return true;
-        }
-      } catch { /* storage is off: carry on as we are */ }
+    if (lighter && !forced && settings.quality === 'auto' && fixed + perMillion * Math.min(million, quality === 'high' ? 0.9 : 0.6) > (quality === 'high' ? 14 : handheld ? 12 : 16) && learn(lighter, chip)) {
+      location.reload();
+      return true;
     }
     const within = (ms: number) => Math.sqrt(Math.max(0, (ms - fixed) / perMillion / million));
     // Sixty frames a second if the picture stays fairly sharp; otherwise nearer forty-five, rather than a blur.

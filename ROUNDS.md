@@ -858,3 +858,5 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 852 | When the sergeant said the word murder, you saw a phone box, and when Sorcha came running, you saw the view. | You see it land on her face, and you see Sorcha's. |
 | 853 | Whatever she was told, she listened with the same small smile, even about a drowned grandfather. | What somebody feels is caught on her face as they tell her, and nobody listens smiling while there is a body in the field or a boat out in the gale. |
 | 854 | An open mouth was a black hole. | It is dark red inside, with a tongue behind the teeth. |
+| 855 | Every stone laid was remembered twice until the page was closed, over 200 MB of it: a lot to ask of a phone. | The list is handed to the graphics chip and forgotten. |
+| 856 | Every phone was given the plainest picture, however new: no cloth on the coats, no soft distance, and far fewer pixels than the screen has. | An iPhone from the 12 on, and Android phones as strong, get the fuller one. It is timed first, and a phone that is slow or runs out of memory gets the light one from then on. |

@@ -15,15 +15,42 @@ export const rgb = (hex: number): [number, number, number] => {
 type RGB = [number, number, number];
 
 /**
+ * Numbers on their way to the graphics chip. A plain list of them took twice the room, and a phone has little: the walls and
+ * boulders of the island alone came to over two hundred megabytes, kept until the page was closed.
+ */
+class Floats {
+  private a = new Float32Array(3072);
+  length = 0;
+  push(x: number, y?: number, z?: number): void {
+    if (this.length + 3 > this.a.length) {
+      const a = new Float32Array(Math.ceil(this.a.length * 1.6));
+      a.set(this.a);
+      this.a = a;
+    }
+    this.a[this.length++] = x;
+    if (y !== undefined) this.a[this.length++] = y;
+    if (z !== undefined) this.a[this.length++] = z;
+  }
+  set(i: number, x: number): void { this.a[i] = x; }
+  /** All of them, `size` to a corner, and nothing kept. */
+  take(size: number): THREE.BufferAttribute {
+    const out = new THREE.BufferAttribute(this.a.slice(0, this.length), size);
+    this.a = new Float32Array(3);
+    this.length = 0;
+    return out;
+  }
+}
+
+/**
  * Collects flat-shaded shapes into one mesh. Shapes are placed in a local frame
  * (x right, y up, z forward) set by `at`.
  */
 export class Builder {
-  private pos: number[] = [];
-  private nor: number[] = [];
-  private col: number[] = [];
-  private sur: number[] = [];
-  private edge: number[] = [];
+  private pos = new Floats();
+  private nor = new Floats();
+  private col = new Floats();
+  private sur = new Floats();
+  private edge = new Floats();
   private ox = 0; private oy = 0; private oz = 0; private c = 1; private s = 0;
   color: RGB = [1, 1, 1];
   surf: Surf = Surf.Stone;
@@ -351,7 +378,7 @@ export class Builder {
         if (this.surf !== Surf.Wash) continue;
         const turn = (a + b) / 2 > Math.PI ? 2 * Math.PI : 0, A = 100 + (a - turn) * around, B = 100 + (b - turn) * around;
         const uv = [...(r0 > 1e-3 ? [A, y0, B, y0, B, y1] : []), ...(r1 > 1e-3 ? [A, y0, B, y1, A, y1] : [])];
-        uv.forEach((q, m) => (this.edge[from + m] = q));
+        uv.forEach((q, m) => this.edge.set(from + m, q));
       }
       this.color = keep;
     }
@@ -419,7 +446,7 @@ export class Builder {
       this.vert(P[k][i], N[k][i], A * g); this.vert(P[k][n], N[k][n], A * g); this.vert(P[k + 1][n], N[k + 1][n], B * g);
       this.vert(P[k][i], N[k][i], A * g); this.vert(P[k + 1][n], N[k + 1][n], B * g); this.vert(P[k + 1][i], N[k + 1][i], B * g);
     }
-    if (this.surf === Surf.Wood) lay.forEach((q, m) => (this.edge[from + m] = q)); // grain runs along it, whichever way it lies
+    if (this.surf === Surf.Wood) lay.forEach((q, m) => this.edge.set(from + m, q)); // grain runs along it, whichever way it lies
     for (const k of [0, last]) for (let i = 0; i < seg; i++) { const n = (i + 1) % seg; this.tri(path[k], P[k][k ? i : n], P[k][k ? n : i], tint(k / last, 0) * (0.80 + 0.05 * (i % 3))); }
   }
 
@@ -537,13 +564,14 @@ export class Builder {
     }
   }
 
+  /** What has been built so far, handed over: the builder starts again from nothing. */
   mesh(mat: THREE.Material, shadows: boolean): THREE.Mesh {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    g.setAttribute('aSurf', new THREE.Float32BufferAttribute(this.sur, 1));
-    g.setAttribute('aEdge', new THREE.Float32BufferAttribute(this.edge, 2));
+    g.setAttribute('position', this.pos.take(3));
+    g.setAttribute('normal', this.nor.take(3));
+    g.setAttribute('color', this.col.take(3));
+    g.setAttribute('aSurf', this.sur.take(1));
+    g.setAttribute('aEdge', this.edge.take(2));
     const m = new THREE.Mesh(g, mat);
     m.castShadow = shadows; m.receiveShadow = true;
     m.matrixAutoUpdate = false;
