@@ -16,6 +16,7 @@ import { perilSounds } from './perils';
 import { caseSounds } from './case';
 import { Folk } from './folk';
 import { Homely } from './homely';
+import { stalkSounds } from './stalk';
 import { standSounds } from './stand';
 import { taleSounds } from './tale';
 import { beatSounds } from './beats';
@@ -132,11 +133,12 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   const homely = new Homely(events, () => desk, ctx.rng('homely'), world);
   const folk = new Folk(events, () => desk, ctx.rng('folk'));
   const turns = turnSounds(events, () => desk, folk, ctx.rng('turn sound'));
+  const stalk = stalkSounds(events, () => desk, ctx.rng('stalk sound'));
   const dark = darkSounds(events, () => desk, ctx.rng('dark sound'));
   const murder = caseSounds(events, () => desk, folk, ctx.rng('case sound'));
   const off = [
     ...pitch.off, ...stand.off, ...homely.off,
-    ...games.off, ...bicycle.off, ...loom, ...callout.off, ...perils.off, ...wren.off, ...tale.off, ...beats.off, ...turns.off, ...folk.off, ...murder.off, ...swans.off, ...dark.off,
+    ...games.off, ...bicycle.off, ...loom, ...callout.off, ...perils.off, ...wren.off, ...tale.off, ...beats.off, ...turns.off, ...stalk.off, ...folk.off, ...murder.off, ...swans.off, ...dark.off,
     events.on('saga:shot', ({ of }) => {
       desk?.music.onShot(of);
       // The sea at the foot of the cliffs: it goes into them somewhere you can't see, and then it comes down.
@@ -378,6 +380,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       tale.update();
       beats.update();
       turns.update(state);
+      stalk.update(state);
       folk.update(state.cinematic || attending(desk));
       murder.update(state);
       dark.update(state);

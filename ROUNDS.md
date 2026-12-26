@@ -772,3 +772,7 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 766 | An open mouth had a step in the lower lip, and one white strip for teeth. | Both are gone, and so is the notch between jaw and neck. |
 | 767 | The long puck could start from bare black peat. | It starts on grass, and goes round the worst of the peat. |
 | 768 | On the morning of the murder everything past 60 metres was one flat white. | The mist lies in the hollows with the ridges standing clear, and you walk down into it. |
+| 769 | Long stretches of the night chase were only walking in the dark. | Something happens every quarter of a minute or so: a light that rests on the grass she is lying in, three men abreast, one following her boot marks. |
+| 770 | The animals played no part in the chase. | A sheep gets up from under her and gives her away, and Bosun runs after a hare, barking, until she whistles him in. |
+| 771 | The way to Ingrid's house ended with nobody there. | A guard is knocking at the door. She can wait in the dark till he goes, or whistle and let Bosun draw him off. |
+| 772 | She could slip in at that door with a guard close enough to touch her. | Not while one of them is beside her. If she walks up to him, he sees her. |

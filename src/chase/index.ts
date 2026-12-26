@@ -13,7 +13,8 @@ import type { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
 import { clamp, damp, dampAngle } from '../core/math';
 import type { Post } from '../core/post';
-import type { Ctx, GameState, Life, World } from '../core/types';
+import type { Ctx, GameState, Life, StoryLine, World } from '../core/types';
+import { Beats, voice } from './beats';
 import { Hud, type Look } from './hud';
 import type { Scene } from '../core/script';
 import type { Stage } from '../nollaig/midnight';
@@ -41,6 +42,7 @@ export interface ChaseDeps {
   free(): boolean;
   /** Words are up, where the tips go. */
   speaking(): boolean;
+  say(lines: StoryLine[]): void;
 }
 
 const v = new THREE.Vector3();
@@ -64,6 +66,8 @@ export class Chase {
   turn: 'sit' | 'race' | 'away' | null = null;
   private done = { sit: false, race: false, away: false };
   private act: ((dt: number) => void) | null = null;
+  /** What happens along the way. */
+  beats: Beats | null = null;
   private wall: FieldWall | null = null;
   private soft = (_x: number, _z: number): boolean => true;
   private squad: Squad | null = null;
@@ -86,7 +90,7 @@ export class Chase {
   private lookFor = 0;
   private look: Look = 'clear';
   /** Bosun: until he may bark again, and what he is at. */
-  private dog = { rest: 0, t: -1, at: new THREE.Vector3(), eye: new THREE.Vector3(), barks: 0, used: 0, drew: 0 };
+  private dog = { rest: 0, t: -1, astray: false, at: new THREE.Vector3(), eye: new THREE.Vector3(), barks: 0, used: 0, drew: 0 };
   /** What she has shown that she knows. */
   private knows = { hide: 0, whistle: false };
   private rng: () => number;
@@ -127,6 +131,8 @@ export class Chase {
     this.clear();
     this.still.reset();
     this.gain = { best: Infinity, t: 0, most: 60 };
+    this.shut = 0;
+    this.blocked = false;
     this.dip = -1;
     const { life, state, post } = this.deps;
     this.to.copy(to);
@@ -158,9 +164,29 @@ export class Chase {
     post.relight = this.light.material;
     this.hud = new Hud(this.deps.parent);
     this.hunt.begin();
+    const { hunt } = this;
+    this.beats = new Beats(
+      {
+        ctx: this.ctx,
+        life,
+        hunt,
+        her: this.her,
+        say: (text, g) => this.speak(text, g),
+        bark: () => this.bolt(),
+        dogOut: () => this.dog.t >= 0,
+      },
+      heat,
+    );
     state.player.crouch = 0;
     state.player.flame = 0;
     this.state = 'running';
+  }
+
+  private speak(text: string, g: Guard): void {
+    const position = new THREE.Vector3(g.x, g.y + 1.6, g.z);
+    this.deps.say([
+      { text, who: 'A guard', hold: Math.max(1.7, 1 + text.length * 0.045), shown: () => this.ctx.events.emit('folk:say', { who: voice(g), text, position }) },
+    ]); // prettier-ignore
   }
 
   /** The way there, or as near to there as a path goes: a house may stand on a rock with nothing but steps up to it. */
@@ -243,6 +269,7 @@ export class Chase {
     v.set(at.x, this.ground.heightAt(at.x, at.z), at.z);
     this.deps.place(v, Math.atan2(on.x - at.x, on.z - at.z));
     hunt.scatter(at);
+    this.beats?.moved();
     if (hunt.rush >= 0) {
       const { x, y, z } = v;
       hunt.chaseHer({ x, y, z, vx: 0, vz: 0, crouch: 0, riding: false }, 24);
@@ -262,6 +289,8 @@ export class Chase {
     if (this.state === 'caught') this.deps.enable(true);
     const there = this.state === 'there';
     this.state = 'idle';
+    this.beats?.dispose();
+    this.beats = null;
     this.turn = this.act = null;
     if (this.dip >= 0) {
       this.dip = -1;
@@ -286,7 +315,8 @@ export class Chase {
     this.reeds?.dispose();
     this.light?.dispose();
     this.wall?.dispose();
-    this.wall = null;
+    this.beats?.dispose();
+    this.wall = this.beats = null;
     delete this.deps.world.object!.userData.clumps;
     this.squad = this.reeds = this.light = this.hunt = this.way = null;
     this.deps.post.relight = null;
@@ -304,6 +334,11 @@ export class Chase {
     else if (down.held && down.t > 0.45) down.on = false;
     down.held = held;
     if (!live || state.player.riding) down.on = false;
+    // Nobody near enough to hear her: she covers the ground.
+    if (live && !down.on && !held && Math.hypot(input.move.x, input.move.y) > 0.8 && !this.beats?.busy) {
+      const p = state.player.position;
+      if (this.hunt!.guards.every((g) => Math.hypot(g.x - p.x, g.z - p.z) > 27)) input.run = true;
+    }
     // With somebody after her she runs without being asked, and nobody runs bent double.
     if (live && this.hunt!.chased && !this.hunt!.hidden && Math.hypot(input.move.x, input.move.y) > 0.4 && !held) {
       input.run = true;
@@ -349,8 +384,14 @@ export class Chase {
         if (e.kind === 'shout') {
           this.shouts++;
           this.ctx.events.emit('chase:shout', { position: new THREE.Vector3(e.guard.x, e.guard.y + 1.6, e.guard.z) });
+        } else if (e.kind === 'cut') {
+          this.speak('Cut her off! Get in front of her!', e.guard);
+          const g = hunt.guards[1];
+          g.shouted = 0;
+          this.ctx.events.emit('chase:beat', { of: 'race:cut', position: new THREE.Vector3(g.x, g.y + 1.4, g.z) });
         } else if (e.kind === 'grab') this.take(e.guard);
       });
+      if (this.running) this.beats?.update(dt);
       // A long night of it makes them tired.
       if (this.since > 110 && hunt.mercy < 4) {
         this.since = 60;
@@ -359,9 +400,12 @@ export class Chase {
       if (hunt.astray > 38 && (this.stray += dt) > 4) {
         this.stray = 0;
         hunt.setRoute(this.trace());
-        if (hunt.rush < 0) hunt.begin();
+        if (hunt.rush < 0) {
+          this.beats?.stop();
+          hunt.begin();
+        }
       } else if (hunt.astray < 30) this.stray = 0;
-      if (!this.turn && this.left < this.radius && (!hunt.chased || hunt.rush >= 0)) this.arrive();
+      if (!this.turn && this.left < this.radius && (!hunt.chased || hunt.rush >= 0) && !this.barred(dt)) this.arrive();
       else this.due();
     } else if (this.act) this.act(dt);
     this.bark(dt);
@@ -397,6 +441,7 @@ export class Chase {
       v.set(x, this.ground.heightAt(x, z), z);
       deps.place(v, Math.atan2(on.x - x, on.z - z));
       hunt!.scatter({ x, z });
+      this.beats?.moved();
       Object.assign(gain, { best: Infinity, t: 0, most: Math.max(18, gain.most * 0.5) });
     }
     if (this.dip >= 1.7) {
@@ -418,7 +463,7 @@ export class Chase {
     }
     squad.update(dt, hunt.guards, this.her, light, this.holding, hunt.rush >= 0 && !this.act);
     hunt.guards.forEach((g, i) => {
-      light.on[i] = damp(light.on[i], this.state === 'idle' && this.leaving < 3 ? 0 : 1, 4, dt);
+      light.on[i] = damp(light.on[i], this.state === 'idle' && this.leaving < 3 ? 0 : 1, 4, dt) * Math.min(1, g.lit);
       this.stops(g, i);
     });
     const grip = this.state === 'caught' ? this.holding : null;
@@ -429,9 +474,37 @@ export class Chase {
       light.bounce.y = p.y + 1.25;
       light.bounce.z = p.z + (grip.z - p.z) * 0.45;
     }
+    this.beside(camera);
     light.look(camera, hunt.range);
     if (!this.act) this.signs(dt);
   }
+
+  /** While his light is on her the picture comes down into the grass beside her, and looks up at him. */
+  private beside(camera: THREE.PerspectiveCamera): void {
+    const { hunt, her, beats } = this;
+    const k = beats && !this.act ? beats.close : 0;
+    if (beats?.over) this.star = beats.over;
+    const { star } = this;
+    if (k < 0.01 || !star) return;
+    const upright = innerWidth < innerHeight;
+    const d = Math.max(1, Math.hypot(star.x - her.x, star.z - her.z));
+    const [s, c] = [(star.x - her.x) / d, (star.z - her.z) / d];
+    // Behind her from where he is, and a little to one side, so that he stands over her shoulder.
+    const back = upright ? 2.7 : 2.3;
+    v.set(her.x - s * back + c * 0.75, 0, her.z - c * back - s * 0.75);
+    v.y = Math.max(her.y + 1.35, hunt!.height(v.x, v.z) + 1.25);
+    const e = k * k * (3 - 2 * k);
+    camera
+      .getWorldDirection(w)
+      .multiplyScalar(d + 3)
+      .add(camera.position);
+    camera.position.lerp(v, e);
+    w.lerp(v.set(her.x + s * d * 0.75, her.y + 0.4 + (star.y - her.y + 1.0) * 0.75, her.z + c * d * 0.75), e);
+    camera.lookAt(w);
+    camera.fov += ((upright ? 56 : 42) - camera.fov) * e;
+    camera.updateProjectionMatrix();
+  }
+  private star: Guard | null = null;
 
   /** How far each slice of his beam gets before a wall. A few of them each time. */
   private slice = 0;
@@ -456,7 +529,17 @@ export class Chase {
   private due(): void {
     const { hunt, wall, done, turn, dog, her } = this;
     if (turn || !hunt || this.dip >= 0) return;
-    if (!done.sit && wall && hunt.along > wall.along - 7 && !hunt.chased && dog.t < 0 && !her.riding && hunt.astray < 24) this.turn = 'sit';
+    if (
+      !done.sit &&
+      wall &&
+      hunt.along > wall.along - 7 &&
+      !hunt.chased &&
+      dog.t < 0 &&
+      !her.riding &&
+      hunt.astray < 24 &&
+      !this.beats?.busy
+    )
+      this.turn = 'sit';
     if (!done.race && hunt.length - hunt.along < RACE) this.turn = 'race';
   }
   /** Runs what `turn` says is due, under whatever tells the story. */
@@ -464,6 +547,7 @@ export class Chase {
     const { hunt, hud, turn, deps, ctx, wall } = this;
     if (!turn || !hunt || !hud) return;
     const me = this;
+    this.beats?.stop();
     const night: Night = {
       ctx,
       hunt,
@@ -505,6 +589,7 @@ export class Chase {
     this.state = 'caught';
     this.deps.enable(false);
     p.velocity.set(0, 0, 0);
+    this.beats?.stop();
     this.ctx.events.emit('chase:held', { position: new THREE.Vector3(g.x, g.y + 1.3, g.z) });
     this.ctx.events.emit('chase:shout', { position: new THREE.Vector3(g.x, g.y + 1.6, g.z) });
   }
@@ -513,6 +598,15 @@ export class Chase {
   get held(): { x: number; y: number; z: number } | null {
     return this.holding;
   }
+
+  /** One of them stands between her and the way in, or could put a hand on her. He is given a while to go, or to see her. */
+  private barred(dt: number): boolean {
+    const near = this.beats?.barred || this.hunt!.guards.some((g) => Math.hypot(g.x - this.her.x, g.z - this.her.z) < 11);
+    if (this.hunt!.rush >= 0) return false;
+    return (this.blocked = near && (this.shut += dt) < 20);
+  }
+  private shut = 0;
+  private blocked = false;
 
   private arrive(): void {
     if (this.hunt!.rush >= 0) {
@@ -531,6 +625,15 @@ export class Chase {
     const { dog, hunt, deps, her } = this;
     deps.whistle();
     if (hunt && hunt.rush >= 0) return;
+    if (dog.astray && dog.t >= 0 && hunt) {
+      // Back he comes, and there is nothing over there for them to go to.
+      dog.t = -1;
+      dog.astray = false;
+      dog.rest = 5;
+      hunt.bark.left = Math.min(hunt.bark.left, 1.5);
+      deps.life.command({ do: 'follow' });
+      return;
+    }
     if (dog.rest > 0 || dog.t >= 0 || !hunt) return;
     this.knows.whistle = true;
     // Off to one side of her way, where nobody going to him would walk on her.
@@ -548,6 +651,14 @@ export class Chase {
     for (const g of hunt!.guards) [g.mind, g.sure] = ['search', 0];
     hunt!.distract(dog.at);
     this.ctx.events.emit('chase:turn', { of: 'away', position: dog.at.clone() });
+  }
+  /** After a hare, whatever anybody says: not far off, and not quietly. */
+  private bolt(): boolean {
+    if (this.dog.t >= 0 || !this.pick([15, 12, 18])) return false;
+    this.send();
+    this.dog.used--;
+    this.dog.astray = true;
+    return true;
   }
   private send(): void {
     const { dog, deps } = this;
@@ -602,6 +713,7 @@ export class Chase {
     }
     if (dog.t > 9.5) {
       dog.t = -1;
+      dog.astray = false;
       dog.rest = DOG_REST * 0.85 ** hunt.mercy;
       this.deps.life.command({ do: 'follow' });
     }
@@ -667,8 +779,22 @@ export class Chase {
       const d = Math.hypot(c.x - her.x, c.z - her.z);
       if (d < least) [grass, least] = [c, d];
     }
+    const beat = this.beats?.tip ?? null;
+    if ((beat === 'grass' || beat === 'line') && this.beats!.grass) {
+      grass = this.beats!.grass;
+      least = Math.hypot(grass.x - her.x, grass.z - her.z);
+    }
     const wants =
-      grass && !hunt.hidden && !her.riding && (this.knows.hide < 3 || hunt.chased || this.look === 'looking' || this.look === 'near');
+      grass &&
+      !hunt.hidden &&
+      !her.riding &&
+      (this.knows.hide < 3 ||
+        beat === 'grass' ||
+        beat === 'line' ||
+        beat === 'track' ||
+        hunt.chased ||
+        this.look === 'looking' ||
+        this.look === 'near');
     hud.spot(
       'grass',
       wants ? v.set(grass!.x, this.ground.heightAt(grass!.x, grass!.z) + 1.7, grass!.z) : null,
@@ -687,21 +813,46 @@ export class Chase {
           ? 'Not to the door with them behind you. Lose them first.'
           : hunt.chased
             ? 'Run for the long grass, out of their light, and get down in it.'
-            : dog.t >= 0
-              ? dog.t > 2.4
-                ? dog.drew
-                  ? 'They are going to see what he is barking at. Go now.'
-                  : 'Nobody was near enough to hear him.'
-                : 'Bosun is off to make a noise.'
-              : this.still.wondering && !(hunt.hidden && near < 20)
-                ? 'Go the way the arrow points. Stay out of the lights.'
-                : hunt.hidden && near < 16
-                  ? `Stay down till he goes by. Then ${k.hide} to get up.`
-                  : ready && ahead && (!this.knows.whistle || (this.look === 'looking' && dog.used < 3))
-                    ? `${k.whistle} Whistle, and Bosun will draw them off.`
-                    : this.knows.hide === 0 && grass && least < 18
-                      ? `Press ${k.hide} in the long grass to hide.`
-                      : '',
+            : this.blocked && there && beat !== 'door'
+              ? 'There is a guard beside you. Not in at the door till he goes.'
+            : beat
+              ? {
+                  line: hunt.hidden
+                    ? 'Stay where you are till they are past.'
+                    : 'Three of them in a line! Into the long grass, or round the end.',
+                  track: hunt.hidden ? 'Let him go by.' : 'He has found your boot marks. Run, or hide off the road!',
+                  behind: 'One of them is behind you. Go on, the way the arrow points.',
+                  grass: hunt.hidden
+                    ? 'He is coming down the road. Stay where you are.'
+                    : least < 2.6
+                      ? `Press ${k.hide} and get down in the grass.`
+                      : 'A light is coming down the road. Into the long grass!',
+                  still: hunt.hidden ? 'Do not move.' : `He is on top of you. ${k.hide} Get down!`,
+                  go: 'Now. Up, and go on.',
+                  sheep: 'The sheep has given you away. Get out of his light!',
+                  slip: 'They are all watching the sheep. Go now!',
+                  call: `Bosun is after a hare! ${k.whistle} Whistle him in.`,
+                  called: 'Good dog. Get away from here before they come.',
+                  door:
+                    this.dog.rest <= 0
+                      ? `One at the door. ${k.whistle} Whistle, or wait in the dark till he goes.`
+                      : 'One at the door. Wait in the dark till he goes.',
+                }[beat]
+              : dog.t >= 0
+                ? dog.t > 2.4
+                  ? dog.drew
+                    ? 'They are going to see what he is barking at. Go now.'
+                    : 'Nobody was near enough to hear him.'
+                  : 'Bosun is off to make a noise.'
+                : this.still.wondering && !(hunt.hidden && near < 20)
+                  ? 'Go the way the arrow points. Stay out of the lights.'
+                  : hunt.hidden && near < 16
+                    ? `Stay down till he goes by. Then ${k.hide} to get up.`
+                    : ready && ahead && (!this.knows.whistle || (this.look === 'looking' && dog.used < 3))
+                      ? `${k.whistle} Whistle, and Bosun will draw them off.`
+                      : this.knows.hide === 0 && grass && least < 18
+                        ? `Press ${k.hide} in the long grass to hide.`
+                        : '',
     );
   }
 }

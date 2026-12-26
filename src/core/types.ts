@@ -296,6 +296,8 @@ export interface GameEvents {
   /** The two moments in a chase that are staged. On the way to Ingrid's a guard sits down on her wall: he comes, sits, strikes a match, and Bosun stirs,
    *  is hushed or is not, and he gets up to look, and in the end says good night and goes. On the way to the strand she is seen, runs for it, and Bosun leads them off. */
   'chase:turn': { of: 'comes' | 'sits' | 'match' | 'draw' | 'stir' | 'hush' | 'missed' | 'settles' | 'goes' | 'seen' | 'run' | 'away'; position: THREE.Vector3 };
+  /** What happens along the way in a chase while she has her own feet under her (src/chase/beats.ts): `alarm:found`, `pass:stops`, `sheep:up`, `hare:barks`, `door:knocks` and so on, and `race:cut` when one of them tries to get in front. */
+  'chase:beat': { of: string; position: THREE.Vector3 };
   'folk:say': { who: AnyId; text: string; position: THREE.Vector3 };
   /** Said to one another and not to her: heard, if she is close enough. `hushed` is under their breath. A line of the same talk waits for the one before it. */
   'folk:murmur': { who: PersonId; text: string; position: THREE.Vector3; hushed?: boolean };

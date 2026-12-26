@@ -31,7 +31,7 @@ function chuckle(who: (typeof VOICES)[keyof typeof VOICES], rng: Rng): Syllable[
 
 export class Folk {
   private making: { said: Said; render: Render; low: number } | undefined;
-  private talking: { src: AudioBufferSourceNode; level: GainNode; pan: StereoPannerNode; dull: BiquadFilterNode; room: GainNode; at: Said['position']; low: number } | undefined;
+  private talking: { src: AudioBufferSourceNode; level: GainNode; pan: StereoPannerNode; dull: BiquadFilterNode; room: GainNode; at: Said['position']; low: number; /** To be heard across a field. */ called: boolean } | undefined;
   private aside: Aside | undefined;
   readonly off: (() => void)[];
 
@@ -127,7 +127,7 @@ export class Folk {
       } while (performance.now() < until);
     }
     if (this.talking) this.follow(mixer, 0.08);
-    mixer.giveWay(!!this.talking && !this.talking.low && mixer.distance(this.talking.at) < 12);
+    mixer.giveWay(!!this.talking && !this.talking.low && mixer.distance(this.talking.at) < (this.talking.called ? 70 : 12));
   }
 
   private speak(mixer: Mixer, said: Said, x: Float32Array, low: number) {
@@ -148,7 +148,7 @@ export class Folk {
     src.connect(near).connect(dull).connect(level).connect(pan);
     pan.connect(mixer.under(said.position) ? mixer.effects : mixer.open);
     pan.connect(room).connect(mixer.room);
-    const talking = this.talking = { src, level, pan, dull, room, at: said.position, low };
+    const talking = this.talking = { src, level, pan, dull, room, at: said.position, low, called: !low && !mixer.under(said.position) && (/^garda/.test(said.who) || (said.who === 'sergeant' && mixer.distance(said.position) > 14)) };
     this.follow(mixer, 0);
     src.onended = () => { pan.disconnect(); if (this.talking === talking) this.talking = undefined; };
     // The breath before it is silent, and has been spent already.
@@ -156,10 +156,10 @@ export class Folk {
   }
 
   private follow(mixer: Mixer, ease: number) {
-    const { level, pan, dull, room, at, low } = this.talking!, t = mixer.ac.currentTime;
+    const { level, pan, dull, room, at, low, called } = this.talking!, t = mixer.ac.currentTime;
     const d = mixer.distance(at);
     const set = (p: AudioParam, v: number) => { if (ease) p.setTargetAtTime(v, t, ease); else p.value = v; };
-    set(level.gain, (low || 0.8) * (9 / (9 + d)) ** 1.25);
+    set(level.gain, called ? 0.95 * (24 / (24 + d)) ** 1.25 : (low || 0.8) * (9 / (9 + d)) ** 1.25);
     set(pan.pan, mixer.side(at.x - mixer.at.x, at.z - mixer.at.z) * 0.7);
     // Under the breath there is less edge on it.
     set(dull.frequency, (1200 + 9000 * Math.exp(-d / 40)) * (low && low < 0.4 ? 0.5 : 1));

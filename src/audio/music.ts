@@ -998,6 +998,21 @@ export class Music {
     }
     this.snapAt = now;
   }
+  /** What happens along the way. The band gives ground for as long as she has to listen, and nothing is left of it but her own heart. */
+  onStalk(of: string) {
+    if (this.taken !== 'chase' || this.trial) return;
+    const now = this.mixer.ac.currentTime;
+    if (of === 'race:cut') {
+      this.near = this.nearing = 1;
+      this.sat = undefined;
+      this.rushUntil = Math.max(this.rushUntil, now + 7);
+    } else {
+      const quiet = ({ 'pass:stops': [1, 0.15, 6], 'pass:goes': [0.3, 0.17, 4], 'line:over': [0.9, 0.15, 6.5], 'sheep:up': [1, 0.12, 4], 'sheep:drawn': [0, 0.3, 4], 'door:knocks': [0.5, 0.17, 9] } as Record<string, [number, number, number]>)[of];
+      if (!quiet) return;
+      this.sat = { heart: quiet[0], low: quiet[1], until: now + quiet[2] };
+    }
+    this.snapAt = now;
+  }
   private sat: { heart: number; low: number; until: number } | undefined;
   private rushUntil = -9;
   private snapAt = -9;

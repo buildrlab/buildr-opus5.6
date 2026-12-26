@@ -286,7 +286,7 @@ async function start(): Promise<void> {
   });
   game.outOnTheSands = folk.onTheSands;
   const chase = new Chase(ctx, {
-    world, life, state, input, colliders, post, parent: ui.root, whistle: () => game.whistle(), free: () => !state.cinematic && !game.playing, speaking: () => ui.speaking,
+    world, life, state, input, colliders, post, parent: ui.root, whistle: () => game.whistle(), free: () => !state.cinematic && !game.playing, speaking: () => ui.speaking, say: (lines) => ui.say(lines),
     place: (at, yaw) => game.stage.place(at, yaw), enable: (on) => (game.player.enabled = on),
   });
   game.guide = chase.guide;
