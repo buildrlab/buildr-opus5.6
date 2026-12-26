@@ -512,6 +512,8 @@ export interface Sites {
   lockup?: Spot & { cell: Spot; door: THREE.Vector3; window: THREE.Vector3; /** Outside the window, where somebody can stand and be seen from the cell. */ under: Spot; wall: THREE.Vector3; bunk: THREE.Vector3; table: Spot };
   /** The blue door in the village: the house that was Una's. The spot is on its step, facing out. */
   una?: Spot;
+  /** The yellow door beside it, which is Nóra's. */
+  nora?: Spot;
   /** On open strand, above the weed: the mark of Condy's keel, and `yaw` out to sea. 60 m or more from the pier. */
   keel?: Spot;
 }

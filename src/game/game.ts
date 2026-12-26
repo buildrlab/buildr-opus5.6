@@ -1043,6 +1043,8 @@ export class Game {
   }
 
   private session = { on: false, heard: 0 };
+  /** The band plays on in the yard, however far off she goes. */
+  party = false;
   private rambled = false;
   /** While there is music, a light on the players' barrel. */
   get candle(): THREE.Vector3 | null {
@@ -1056,7 +1058,7 @@ export class Game {
     const { cottage } = this.world.sites;
     const s = this.session;
     // Somebody has the drum in her hands, or is up on the half-door. In the week that is before anything is finished, and there is no waiting for the evening.
-    const asked = this.pastimes.some(({ id, sport }) => sport.active && (id === 'bodhran' || id === 'dance'));
+    const asked = this.party || this.pastimes.some(({ id, sport }) => sport.active && (id === 'bodhran' || id === 'dance'));
     if (!cottage || !this.life.session || !(this.finished || asked || s.on) || !this.started) return;
     if (this.state.inside) {
       s.on = true;
@@ -1066,7 +1068,7 @@ export class Game {
     const away = this.state.player.position.distanceTo(cottage.position);
     // In the week she comes home to that very yard, in the morning: the evening waits until she has been somewhere and come back.
     if (this.inWeek && away > 90) this.rambled = true;
-    if (s.on ? away > 130 : (asked || away < (this.inWeek ? (this.rambled ? 24 : 0) : 75)) && !this.state.cinematic) {
+    if (s.on ? away > 130 && !this.party : (asked || away < (this.inWeek ? (this.rambled ? 24 : 0) : 75)) && !this.state.cinematic) {
       s.on = !s.on;
       const players = this.life.session(cottage, s.on);
       if (s.on) this.ctx.events.emit('session:start', { position: cottage.position, players: players ?? undefined });

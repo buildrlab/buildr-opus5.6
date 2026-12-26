@@ -132,6 +132,8 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   if (sites.farField) { const v = island.ruins.find((q) => q.kind === 'village'); atmosphere.hollow = sites.farField.position.y; if (v) atmosphere.thin = Math.min(1, Math.max(0.5, 14 / Math.max(1, atmosphere.hollow + 12 - v.position.y))); }
   const blue = places.spots.steps[1];
   if (blue) sites.una = { position: new THREE.Vector3(blue.x, blue.y, blue.z), yaw: blue.yaw };
+  const yellow = places.spots.steps[0];
+  if (yellow) sites.nora = { position: new THREE.Vector3(yellow.x, yellow.y, yellow.z), yaw: yellow.yaw };
   if (plots.far) wilds.clear(plots.far, 12.4, 10); if (plots.lockup) wilds.clear(plots.lockup, 6, 4.6);
   week.show();
   // the ground itself, once everybody's place on it is known

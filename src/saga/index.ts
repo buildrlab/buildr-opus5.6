@@ -763,6 +763,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     this.due.clear();
     const before = c.steps.slice(0, this.kept.step);
     for (const s of before) if (s.do === 'gather') this.gather(s, true);
+    this.keepParty(c, true);
     if (before.some((s) => s.do === 'scene' && s.id === 'gale')) game.weather.stormOverride = 0.95;
     yield 3.4 + fresh.length * 2 + (back ? 3.2 : 0);
     this.card.classList.remove('on');
@@ -928,10 +929,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
   /* ---------------------------------------------------------------- one step */
 
   private *play(step: Step, day: Chapter): Scene {
-    if (day.id === 'bignight' && step.do === 'talk' && this.kept.step > day.steps.findIndex((s) => s.do === 'play' && s.id === 'bodhran') && !this.body('county')) {
-      const clerk = this.clerk();
-      if (clerk) this.deps.life.people?.gather?.([clerk]);
-    }
+    this.keepParty(day);
     switch (step.do) {
       case 'talk': return yield* this.talk(step);
       case 'go': return yield* this.go(step);
@@ -1118,7 +1116,8 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     }
     if (step.leave) world.leave?.(step.leave, true);
     const by = step.at === 'fire';
-    const mid = (by ? world.sites.braziers[0].bowl : game.spot(step.at))?.clone();
+    // Round somebody at their work, or at a place.
+    const mid = (by ? world.sites.braziers[0].bowl : life.people?.list.find((p) => p.id === step.at)?.position ?? game.spot(step.at))?.clone();
     if (!mid || !life.people?.gather) return;
     if (by) world.setBrazier(0, true);
     const who = Object.entries(step.who) as [AnyId, NonNullable<(typeof step.who)[AnyId]>][];
@@ -2240,7 +2239,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       inTheDay.on = false;
       if (round) {
         yield* game.stage.fade(1, 0.5);
-        this.bring([], true);
+        this.bring(this.revellers(this.kept.step + 1), true);
         yield* game.stage.fade(0, 0.8);
       }
       yield 0.6;
@@ -3394,7 +3393,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
   /** Where each of those last brought together is to be. */
   private due = new Map<AnyId, THREE.Vector3>();
 
-  private bring(who: { id: AnyId; at: THREE.Vector3; yaw: number; pose: NonNullable<Extract<Step, { do: 'gather' }>['who'][AnyId]> }[], now = false): void {
+  private bring(who: Gathered[], now = false): void {
     this.due.clear();
     for (const w of who) if (w.pose !== 'away') this.due.set(w.id, w.at.clone());
     this.deps.life.people?.gather?.(who, now);
@@ -3865,6 +3864,39 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
   }
 
   /** Everybody in the yard with the band, and her with them. */
+  /** From the dance until the last tune nobody is at their work: they are all in the yard with the band, but Nóra. */
+  private keepParty(day: Chapter, now = false): void {
+    const { game, life } = this.deps;
+    const at = (test: (s: Step) => boolean) => day.steps.findIndex(test);
+    const on = day.id === 'bignight' && this.kept.step >= at((s) => s.do === 'play' && s.id === 'dance') && this.kept.step < at((s) => s.do === 'scene');
+    if (on !== game.party) game.party = on;
+    if (on && (now || !this.reveled)) life.people?.gather?.(this.revellers(this.kept.step), now);
+    this.reveled = on;
+  }
+  private reveled = false;
+  /** Where each of them is at the party, `step` steps into the day. */
+  private revellers(step: number): Gathered[] {
+    const { world, colliders } = this.deps;
+    const { position: c, yaw } = world.sites.cottage ?? world.sites.landing;
+    const out: Gathered[] = [];
+    for (const [id, turn] of ROUND) {
+      if (id === 'nora' && world.sites.nora) continue;
+      find: for (const far of [5.1, 5.7, 6.3, 4.5]) for (const o of [0, 0.12, -0.12, 0.24, -0.24]) {
+        const [x, z] = [c.x + Math.sin(yaw + turn + o) * far, c.z + Math.cos(yaw + turn + o) * far];
+        const at = new THREE.Vector3(x, world.heightAt(x, z), z);
+        if (Math.abs(at.y - c.y) > 0.9 || [0.4, 1].some((h) => colliders.blocks(x, at.y + h, z, 0.35)) || out.some((p) => p.at.distanceTo(at) < 1)) continue;
+        out.push({ id, at, yaw: yaw + turn + o + Math.PI, pose: id === 'tadhg' || id === 'grainne' ? 'dance' : id === 'ingrid' ? 'bun' : 'stand' });
+        break find;
+      }
+    }
+    // She has her coat on, and has got as far as her own door.
+    const { nora } = world.sites;
+    if (nora) out.push({ id: 'nora', at: nora.position.clone(), yaw: nora.yaw, pose: 'stand' });
+    const drum = this.chapters.find((d) => d.id === 'bignight')!.steps.findIndex((s) => s.do === 'play' && s.id === 'bodhran');
+    const clerk = step > drum ? this.clerk() : null;
+    return clerk ? [...out, clerk] : out;
+  }
+
   /** The county man heard the music, and got out of his boat. At the edge of things, with a bun. */
   private clerk(): Gathered | null {
     const { world, colliders } = this.deps;

@@ -776,3 +776,8 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 770 | The animals played no part in the chase. | A sheep gets up from under her and gives her away, and Bosun runs after a hare, barking, until she whistles him in. |
 | 771 | The way to Ingrid's house ended with nobody there. | A guard is knocking at the door. She can wait in the dark till he goes, or whistle and let Bosun draw him off. |
 | 772 | She could slip in at that door with a guard close enough to touch her. | Not while one of them is beside her. If she walks up to him, he sees her. |
+| 773 | On the last night, between the dance and the last tune, everybody was back at their ordinary work, on an empty beach at sunset. | From the dance until the last tune they are all in the pub yard round the band, two of them dancing, and the music goes on. |
+| 774 | The talk with Nóra that the whole week leads to was held on the beach, beside her net. | She is standing at her own door, with the room lit behind her and the music down the hill. |
+| 775 | After the match Delia said eleven people were eating, and there was nobody at her table. | Five of the islanders stand round her with a bun each. |
+| 776 | Colm, home from the gale by an hour, was alone on the open beach in the rain. | He, Packie and Ingrid are at the pub door out of the weather, being fed, when he takes out the letter. |
+| 777 | When Delia left her table, her teapot could stay behind in mid-air. | It goes when the table goes. |

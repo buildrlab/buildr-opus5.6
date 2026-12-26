@@ -1782,7 +1782,7 @@ export class People implements Asked {
           p.parts[k].visible =
             work &&
             !((p.posted || p.out) && k === 'net') &&
-            !(k === 'table' && local(p) && this.crowded(p)) &&
+            !((k === 'table' || k === 'spare') && local(p) && this.crowded(p)) &&
             !(k === 'spare' && p.parts.pot.visible);
       const pose = p.now?.pose ?? (p.out && p.visit!.kind === 'tea' ? 'sit' : null);
       this.seat(p, near && pose === 'sit');

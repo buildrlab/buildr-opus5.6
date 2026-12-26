@@ -431,6 +431,7 @@ export const chapters: Chapter[] = [
         ],
         last: say("Go on up to Delia. She's feeding both teams, and she won't sit down till somebody makes her."),
       },
+      { do: 'gather', at: 'delia', who: { colm: 'bun', packie: 'bun', sorcha: 'bun', tadhg: 'bun', ingrid: 'bun' } },
       {
         do: 'talk', to: 'delia', goal: 'Go up to Delia. She is feeding both teams',
         lines: [
@@ -566,13 +567,14 @@ export const chapters: Chapter[] = [
         good: say("Three. That's three. Sit down, the three of you, you're wasting away.", felt('grieving', 'I am not crying. It is the onions. I will be putting in onions in a minute.')),
         poor: say(felt('worried', 'The Arranmore lifeboat got whoever you did not? Then that is everybody. Say it again. Everybody.'), 'Come in. You went out in that. That is the part I will be telling people.'),
       },
-      { do: 'gather', at: 'pier', who: { nora: 'stand' } },
+      { do: 'gather', at: 'pub', who: { colm: 'stand', packie: 'bun', ingrid: 'bun', sorcha: 'stand', tadhg: 'stand' } },
       {
         do: 'talk', to: 'colm', near: 70, goal: 'Go to Colm. He has something for you',
         lines: when({
           'road-card': colmLetter('That is how I found you. I wrote the card.', felt('worried', 'You showed it to me on Slieve League, and I told a lie to your face.')),
         }, colmLetter('That is how I found you. The card was me. I am not only a pair of bicycle clips.')),
       },
+      { do: 'gather', at: 'pier', who: { nora: 'stand' } },
       {
         do: 'talk', to: 'nora', near: 90, goal: 'Bring the letter to Nóra on the pier',
         lines: when({
@@ -712,10 +714,10 @@ export const chapters: Chapter[] = [
           reply("I'll stay.", 'staying', felt('warm', "Right. Right so. I'd tick it for you, only I'm the postman."), "That's a very careful tick."),
           reply('I have to go back. But keep it lit.', 'leaving', felt('grieving', "Then I'll put it down as lived in. Tadhg can draw me a box for it."), 'And I will write to you. Do you know how long it is since I wrote to anybody?'),
         ],
-        last: say('That leaves the one.', felt('worried', "I gave it back to her. I said there was postage owing. Go in to her. She has her coat on.")),
+        last: say('That leaves the one.', felt('worried', "I gave it back to her. I said there was postage owing. Go up to her. She's standing at her own door, looking out.")),
       },
       {
-        do: 'talk', to: 'nora', goal: 'Go in to Nóra',
+        do: 'talk', to: 'nora', goal: 'Go up to Nóra at her door', near: 70,
         lines: when({
           'nora-whistle': [
             line("There's one more tune. They played it here every night at lamp-lighting, when I was small."),
