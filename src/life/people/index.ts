@@ -589,6 +589,7 @@ export class People implements Asked {
   /** Whoever has something on their hands that they would sooner nobody saw. */
   private guilty: { id: AnyId; how: 'in' | 'out'; t: number } | null = null;
   palms(id: AnyId, how: 'in' | 'out' | null): void {
+    if (!how) for (const s of ['handL', 'handR']) this.everybody.find((q) => q.id === id)?.body?.folk.rig.get(s).scale.setScalar(1);
     this.guilty = how && { id, how, t: 0 };
   }
   private guilt(p: Islander<AnyId>, dt: number): void {
@@ -601,7 +602,7 @@ export class People implements Asked {
       const k = g.how === 'out' ? smooth(S > 0 ? 0.1 : 0.9, S > 0 ? 1.3 : 2.3, g.t) : 0;
       const h = b.want.hand(S);
       const lift = Math.sin(k * Math.PI) * 0.05;
-      h.at.set((0.2 - 0.07 * k) * S, 0.9 + 0.2 * k + lift, 0.1 + 0.28 * k);
+      h.at.set((0.185 - 0.055 * k) * S, 0.92 + 0.2 * k + lift, 0.12 + 0.26 * k);
       h.fingers.set(-0.3 * S * (1 - k) + 0.1 * S * k, -0.92 * (1 - k) + 0.05 * k, 0.2 + 0.9 * k).normalize();
       h.palm.set(-0.7 * S * (1 - k), k, -0.6 * (1 - k) + 0.12 * k).normalize();
       h.pole.set(0.85, -0.6, -0.6);
@@ -610,6 +611,13 @@ export class People implements Asked {
     b.want.nod += 0.2 * out;
     b.busyHands = 1;
     b.quick = g.how === 'in' && g.t < 0.5 ? 14 : 9;
+  }
+  /** No pocket is as deep as a hand is long, so while they are in there is nothing below the cuff. */
+  private buried(p: Islander<AnyId>): void {
+    const { how, t } = this.guilty!;
+    const { rig } = p.body!.folk;
+    rig.get('handL').scale.setScalar(how === 'in' ? 0.05 : 0.05 + 0.95 * smooth(0.12, 0.5, t));
+    rig.get('handR').scale.setScalar(how === 'in' ? 0.05 : 0.05 + 0.95 * smooth(0.92, 1.3, t));
   }
   private scarfed = false;
   scarf(on: boolean): void {
@@ -1851,6 +1859,7 @@ export class People implements Asked {
       b.yaw = p.yaw;
       if (this.guilty?.id === p.id) this.guilt(p, dt);
       b.update(dt, this.time);
+      if (this.guilty?.id === p.id) this.buried(p);
       p.position.y = b.at.y;
       tools(p);
       p.shown?.carry();

@@ -1869,13 +1869,16 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       // Both of them, held out, and what is on them.
       const him = this.body('condy');
       if (!him) return null;
+      let facing = him.yaw;
       return (position, target) => {
+        if (!t) facing = him.yaw;
         if (!t) life.people?.palms?.('condy', 'out');
         t += clock.dt;
-        const a = him.yaw + 0.16;
-        const far = (upright ? 1.55 : 1.4) - 0.05 * Math.min(t, 4);
+        // From where he stood when he was told to, or it swings about with him.
+        const a = facing + 0.16;
+        const far = (upright ? 1.4 : 1.25) - 0.05 * Math.min(t, 4);
         position.set(him.position.x + Math.sin(a) * far, him.position.y + 1.42, him.position.z + Math.cos(a) * far);
-        target.set(him.position.x + Math.sin(him.yaw) * 0.2, him.position.y + 1.13, him.position.z + Math.cos(him.yaw) * 0.2);
+        target.set(him.position.x + Math.sin(facing) * 0.2, him.position.y + 1.15, him.position.z + Math.cos(facing) * 0.2);
         this.deps.camera.sharp = far - 0.3;
         this.glow.copy(position).setY(him.position.y + 1.7);
         return upright ? 46 : 38;
