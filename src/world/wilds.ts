@@ -543,6 +543,7 @@ export class Wilds {
       b.wall(pts, H, 0.52, { size: low ? 0.72 : hi ? 0.52 : 0.62, ground: h, top, cope: !low });
       // a tall stone stands at the gate
       const [gx, gz] = pts[0]; this.gates.push({ x: gx - nx * 1.6, z: gz - nz * 1.6 }); b.box(gx - nx * 0.5, h(gx, gz) - 0.3, gz - nz * 0.5, 0.42, 1.75 + r() * 0.3, 0.36, { round: true, jit: 0.12, turn: -a });
+      { const px = gx - nx * 0.5, pz = gz - nz * 0.5, g0 = h(gx, gz); colliders.push({ kind: 'cylinder', x: px, z: pz, r: 0.24, y0: g0 - 1.5, y1: g0 + 1.6 }); }
       for (let i = 1; i < pts.length; i++) {
         const [ax, az] = pts[i - 1], [bx, bz] = pts[i], hh = H * top((i - 0.5) / (pts.length - 1)), mx = (ax + bx) / 2, mz = (az + bz) / 2;
         this.shade.push([mx, mz, 1.0, 0.5]);
@@ -577,7 +578,7 @@ export class Wilds {
         const b = near(P.position.x, P.position.z), seed = r() * 20, H = 0.95;
         b.at(0, 0, 0, 0); b.set(Surf.Stone, 0xa8a49a);
         b.wall(pts, H, 0.5, { size: low ? 0.9 : hi ? 0.62 : 0.74, ground: h, top: (t) => 0.92 + 0.08 * Math.sin(t * 40 + seed), cope: !low });
-        for (const [e, f] of [[0, 1], [pts.length - 1, pts.length - 2]]) { const g = pts[e], q = pts[f]; b.box(g[0], h(g[0], g[1]) - 0.3, g[1], 0.46, 1.75, 0.42, { round: true, jit: 0.1, turn: -Math.atan2(q[1] - g[1], q[0] - g[0]) }); }
+        for (const [e, f] of [[0, 1], [pts.length - 1, pts.length - 2]]) { const g = pts[e], q = pts[f]; b.box(g[0], h(g[0], g[1]) - 0.3, g[1], 0.46, 1.75, 0.42, { round: true, jit: 0.1, turn: -Math.atan2(q[1] - g[1], q[0] - g[0]) }); colliders.push({ kind: 'cylinder', x: g[0], z: g[1], r: 0.26, y0: h(g[0], g[1]) - 1.5, y1: h(g[0], g[1]) + 1.45 }); }
         for (let i = 1; i < pts.length; i++) {
           const [ax, az] = pts[i - 1], [bx, bz] = pts[i], mx = (ax + bx) / 2, mz = (az + bz) / 2;
           this.shade.push([mx, mz, 1.0, 0.45]);
