@@ -830,3 +830,6 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 824 | A passing joke about a hare could still be on the screen when you found Tadhg asleep at the tomb. | Passing thoughts stop when a scene begins. |
 | 825 | In Saturday's gale a breaking wave rolled straight through the rescue boat at the slip, and the crew sat up to their chests in the sea with no boat to be seen. | Breakers die away round her boat, and are less jagged close in. |
 | 826 | On the way down to Nóra in the storm, with the boats missing, she stopped to make a joke about a post. | No jokes while people are out in that. |
+| 827 | After the rescue, Delia welcomed the three of them home over a picture of an empty pier. | You are brought straight to the yard, where she is counting them in herself. |
+| 828 | The county man has the last word on the last night, and for a second you saw the backs of two other people. | The picture is on him from the first word. |
+| 829 | When Nóra held up her empty form, the top of her head was cut off, and Gráinne's arm went through the sergeant's in the rescue boat. | Her face and the form are both in the picture, and the two in the boat have room. |
