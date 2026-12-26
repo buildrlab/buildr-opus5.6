@@ -1685,7 +1685,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       this.mouth?.object.removeFromParent();
     this.kiosk?.object.removeFromParent();
       this.pointed = l.tale ? this.overFire() : l.view ? this.point(l.view) : null;
-      this.glance = l.tale ? 9 : 0;
+      this.glance = l.tale || l.view === 'county' ? 9 : 0;
       this.glass.show(l.tale ?? null);
       const hold = Math.max(2, read(l)) + (l.tale ? 1.2 : 0);
       ui.say([{ ...l, hold, who: hers ? HER : l.who ?? called(who) }]);
@@ -2243,13 +2243,13 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     if (!state.lockup) position.y = Math.max(position.y, world.heightAt(position.x, position.z) + 0.5);
     target.copy(far).addScaledVector(this.side, 0.1).addScaledVector(v, -0.1);
     // This near, the top of the head would be out of it.
-    target.y -= (this.raised ? 0.34 : 0.1 - 0.065 * this.tight) + LOW * (seated ? 0.6 : 1) * this.offer;
+    target.y -= (this.raised ? 0.34 : 0.1 - 0.065 * this.tight) + LOW * (1 - 0.55 * down) * this.offer;
     this.deps.camera.sharp = position.distanceTo(far);
     // A little light from beside the lens, as if off a pale wall, so no face is lost against the sky.
     this.glow.copy(far).addScaledVector(v, -0.95).addScaledVector(this.side, 0.75);
     this.glow.y += 0.45;
     // Across a fire they are further off.
-    return (seated ? 24 : 33) * (1 - 0.2 * this.tight) + narrow * 4 + (seated ? 7 : 2) * this.offer;
+    return (seated ? 24 : 33) * (1 - 0.2 * this.tight) + narrow * 4 + (2 + 5 * down) * this.offer;
   };
 
   /* ---------------------------------------------------------------- games and scenes */
