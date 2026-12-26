@@ -11,6 +11,7 @@ import { DogMotion } from './dog/motion';
 import { Nav, insideCollider } from './nav';
 import { buildKeeper } from './player/model';
 import { eyesOf } from './player/eyes';
+import { Heed } from './player/heed';
 import { KeeperMotion } from './player/motion';
 import { Breath } from './breath';
 import { Reins } from './player/reins';
@@ -227,6 +228,8 @@ export function create(
     stop: () => (mind.racing = null),
   });
   object.add(people.object);
+  const heed = (keeper.heed = new Heed(people, wild.flocks));
+  const offWords = ctx.events.on('folk:murmur', (e) => heed.heard(e.position));
   /** Made on the first crossing, as the rest of what lives over there. */
   let doorstep: Doorstep | null = null;
   wild.raids.marks.unshift({ at: () => people.fish, taken: (thief) => people.robbed(thief) });
@@ -425,6 +428,7 @@ export function create(
       keeper.dogHead.copy(dog.headWorld);
       keeper.sight.copy(roam.sight);
       keeper.sightFar = roam.sightFar;
+      heed.update(dt, st.player.position);
       keeper.lens.copy(ctx.camera.position);
       keeper.listening = people.facing(keeper.voice, people.voice);
       keeper.holding = toy.state === 'hand' || toy.tossed >= 0;
@@ -526,6 +530,7 @@ export function create(
     dispose() {
       offSplash();
       offPot();
+      offWords();
       for (const off of offCase) off();
       offTravel();
       mind.dispose();

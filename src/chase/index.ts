@@ -158,7 +158,7 @@ export class Chase {
       this.wall.stand(this.hunt, this.ground, this.hunt.length * 0.5, soft);
       this.ctx.scene.add(this.wall.mesh);
     }
-    this.squad = new Squad(life);
+    this.squad = new Squad(life, (x, z) => this.deps.world.heightAt(x, z));
     this.light = new Torchlight(this.ctx.quality, HALF);
     this.ctx.scene.add(this.reeds.object, this.squad.object);
     post.relight = this.light.material;

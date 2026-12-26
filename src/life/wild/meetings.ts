@@ -177,7 +177,14 @@ export class Meetings {
       { name: 'gannets', day: 6, after: 40, start: (st) => this.gannets(st), who: flock(() => this.diving, 1.9), lasts: 40, size: 0.03 },
       { name: 'seal', day: 6, after: 15, fits: () => this.had.length > 0, ...seal },
       // In off the sea, out of the wind.
-      { name: 'gulls', day: 6, after: 18, fits: (st) => this.had.includes('gannets') && !NIGHT(st), start: () => !!home()?.pass(this.either()), ...pass(home, 1.35) },
+      {
+        name: 'gulls',
+        day: 6,
+        after: 18,
+        fits: (st) => this.had.includes('gannets') && !NIGHT(st),
+        start: () => !!home()?.pass(this.either()),
+        ...pass(home, 1.35),
+      },
       { name: 'hares boxing', day: 7, after: 40, ...hares(true) },
     ];
     this.off = [

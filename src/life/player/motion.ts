@@ -8,6 +8,7 @@ import { BEND, SOAK } from './fabric';
 import { DrumPlay, STOOL, type DrumKit } from './drumming';
 import { Hands, type Grasp } from './held';
 import { Gaze, sightTo } from './eyes';
+import type { Heed } from './heed';
 import { Idling } from './idling';
 import type { Sign } from '../people/manner';
 import { Talk } from '../people/talk';
@@ -236,6 +237,12 @@ export class KeeperMotion {
   }
   private swingX = new Spring(0, 1.35, 0.13);
   private swingZ = new Spring(0, 1.35, 0.13);
+  /** The bag on its strap: fore and aft, out from her side, and up and down. */
+  private slungX = new Spring(0, 1.5, 0.22);
+  private slungZ = new Spring(0, 1.7, 0.25);
+  private slungY = new Spring(0, 3.4, 0.4);
+  private slungAt = new THREE.Vector3();
+  private slungV = new THREE.Vector3();
   private lastHand = new THREE.Vector3();
   private handV = new THREE.Vector3();
   private headY = new Spring(0, 1.6, 0.9);
@@ -356,6 +363,8 @@ export class KeeperMotion {
       return c;
     };
     for (let i = 0; i < 4; i++) this.caps.push(cap(model.skirt.capsules, i < 2 ? 0.116 : 0.09, i < 2 ? 0.09 : 0.072));
+    // What she sits on: without it the back of the coat falls through her as she runs.
+    this.caps.push(cap(model.skirt.capsules, 0.118, 0.118));
     this.capeCaps.push(cap(model.cape.capsules, 0.155, 0.142)); // trunk
     this.capeCaps.push(cap(model.cape.capsules, 0.081, 0.081)); // shoulders
     this.capeCaps.push(cap(model.cape.capsules, 0.081, 0.069)); // upper arms
@@ -411,7 +420,9 @@ export class KeeperMotion {
   readonly talk = new Talk();
   private heard = 0;
   private glanceT = 1;
-  private glance: 'ahead' | 'dog' | 'beast' = 'ahead';
+  private glance: 'ahead' | 'dog' | 'beast' | 'heed' = 'ahead';
+  /** Set by the owner, who knows what goes on about her. */
+  heed: Heed | null = null;
   private glanceN = 0;
   private lookW = 0;
   private lookY = 0;
@@ -493,10 +504,23 @@ export class KeeperMotion {
     if (this.glanceT < 0) {
       const n = this.glanceN++;
       const beast = this.sightFar < 26;
-      this.glance = this.glance !== 'ahead' ? 'ahead' : beast && n % 4 !== 2 ? 'beast' : dogFar < 9 ? 'dog' : beast ? 'beast' : 'ahead';
+      // Not beside a dead man.
+      const heeds = !!this.heed && this.heed.far < Infinity && !this.bereft;
+      if (this.glance !== 'ahead') this.glance = 'ahead';
+      else if (heeds && (n % 4 === 1 || (!beast && dogFar > 9))) this.glance = 'heed';
+      else if (beast && (n % 4 !== 2 || dogFar > 9)) this.glance = 'beast';
+      else if (dogFar < 9) this.glance = 'dog';
       const r = Math.sin(n * 12.9898) * 43758.5453;
       this.glanceT = (this.glance === 'ahead' ? 1.6 : 1.3) + 2.4 * (r - Math.floor(r));
     }
+    if (this.heed?.called) {
+      this.heed.called = false;
+      if (!this.bereft && this.heed.far < Infinity) {
+        this.glance = 'heed';
+        this.glanceT = 2.2;
+      }
+    }
+    if (this.glance === 'heed' && !((this.heed?.far ?? Infinity) < Infinity)) this.glance = 'ahead';
     if (this.idling.kind === 'dog') this.glance = 'dog';
     let on = 0;
     let y = 0;
@@ -505,7 +529,19 @@ export class KeeperMotion {
     const { eyes } = st.player;
     const hears = this.listening && !posing && !eyes;
     if (eyes || hears || ((this.glance !== 'ahead' || posing) && !busy && !st.cinematic)) {
-      const t = this.toLocal(eyes ?? (hears ? this.voice : posing ? this.lens : this.glance === 'dog' ? this.dogHead : this.sight), v3);
+      const t = this.toLocal(
+        eyes ??
+          (hears
+            ? this.voice
+            : posing
+              ? this.lens
+              : this.glance === 'dog'
+                ? this.dogHead
+                : this.glance === 'heed' && this.heed
+                  ? this.heed.at
+                  : this.sight),
+        v3,
+      );
       y = Math.atan2(t.x, t.z);
       // From where her eyes are: lower in a chair than on her feet.
       x = -Math.atan2(t.y - lerp(1.58, 1.58 - STANDING + SEAT, this.now.sit), Math.hypot(t.x, t.z));
@@ -706,6 +742,7 @@ export class KeeperMotion {
       this.pole < 0 &&
       this.gusty < 0.1 &&
       !st.cinematic;
+    this.idling.wind = st.storm * (1 - st.shelter * 0.8);
     this.idling.step(dt, free, this.puffed, this.dogHead.distanceTo(P.position), P.flame > 0.3);
     const day = smooth(0.24, 0.3, st.dayTime) * smooth(0.8, 0.74, st.dayTime);
     this.arm = damp(this.arm, free ? day : 0, free ? 0.8 : 5, dt);
@@ -1349,9 +1386,11 @@ export class KeeperMotion {
     const bob = walk * 0.02 * Math.cos(mid * 2) * smooth(0, 1.2, v) - run * 0.034 * Math.cos(mid * 2);
     const sway = (walk * 0.027 + run * 0.012) * Math.cos(mid);
     // The hip comes forward with its leg; the shoulders turn the other way, with the arms.
-    const swingYaw = (walk * 0.09 + run * 0.17) * Math.sin(mid);
+    const swingYaw = (walk * 0.12 + run * 0.17) * Math.sin(mid);
+    // Over the leg she stands on the hip is high, and it drops on the side of the one that is coming through.
+    const list = (walk * 0.068 * smooth(0.2, 1.2, v) + run * 0.052) * Math.cos(mid - 0.35);
     // Into the hill going up, a little back coming down.
-    const hill = m * clamp(this.slopeAlong(M.root.position), -0.35, 0.6) * (1 - N.air) * 0.42;
+    const hill = m * clamp(this.slopeAlong(M.root.position), -0.35, 0.6) * (1 - N.air) * 0.55;
     const lean = this.lean.step(N.lean + hill + m * (0.03 + clamp(fwdV, -2, 7) * 0.028) + clamp(accF * 0.013, -0.27, 0.24), dt);
     const brace =
       this.brace.step(
@@ -1412,7 +1451,7 @@ export class KeeperMotion {
     hips.z += drift * 0.005 * Math.sin(this.time * 0.37);
     hips.z += N.hipZ - lean * 0.12 - N.kneel * 0.06;
     let pitch = lean;
-    let roll = -turnRoll - sway * 0.6 + idle * 0.085;
+    let roll = -turnRoll + list + idle * 0.085;
     let hipYaw = swingYaw + N.twist * 0.3 + idle * 0.09;
     // Flying: hung below the wing, nearly flat, banking with it.
     if (N.fly > 0.001) {
@@ -1521,11 +1560,15 @@ export class KeeperMotion {
     const heave = lerp(0.012, 0.05, this.puffed * (1 - 0.7 * run)) * upright;
     const breath = Math.sin(this.lungs) * heave;
     const curve = N.curve * upright * (1 - N.swim) - (N.fly + N.swim) * 0.12 + breath + this.rowPitch * 0.38 * N.row;
-    q1.setFromEuler(e1.set(curve * 0.5, -hipYaw * 0.9 + twist * 0.4 + swingYaw * -0.45, -roll * 0.7));
+    q1.setFromEuler(e1.set(curve * 0.5, -hipYaw * 0.9 + twist * 0.4 + swingYaw * -0.45, -roll * 0.7 - list * 0.25));
     B.spine.quaternion.copy(q1);
     qSpine.copy(qHips).multiply(q1);
     q1.setFromEuler(
-      e1.set(curve * 0.55 - breath * 0.6 + this.puffed * 0.07 * (1 - run), twist * 0.4 + swingYaw * -0.6, -roll * 0.4 - idle * 0.055),
+      e1.set(
+        curve * 0.55 - breath * 0.6 + this.puffed * 0.07 * (1 - run),
+        twist * 0.4 + swingYaw * -0.6,
+        -roll * 0.4 - list * 0.3 - idle * 0.055,
+      ),
     );
     B.chest.quaternion.copy(q1);
     qChest.copy(qSpine).multiply(q1);
@@ -1757,8 +1800,12 @@ export class KeeperMotion {
       const sh = this.shoulder(n, v2);
       // free swing, opposite to the leg on the same side
       const a = Math.sin(mid) * S;
-      const amp = walk * 0.34 * smooth(0, 1.3, v) + run * 0.62;
-      const bend = 0.16 + walk * 0.14 + run * 1.25;
+      // No two swings are the same length, and the arm with the bag under it goes less far.
+      const own = 1 + 0.09 * Math.sin(this.time * 0.83 + S) + (S > 0 ? -0.12 * walk : 0.04 * walk);
+      const amp = (walk * 0.37 * smooth(0, 1.3, v) + run * 0.62) * own;
+      // The forearm follows a little after, and folds as the arm comes forward.
+      const late = Math.sin(mid - 0.55) * S;
+      const bend = 0.16 + walk * (0.14 + 0.13 * late) + run * (1.25 + 0.16 * late);
       const ang = a * amp - run * 0.12 + 0.02 * Math.sin(this.time * 1.3);
       // hand position of a swinging arm
       const u = this.armU;
@@ -1872,6 +1919,9 @@ export class KeeperMotion {
       // relaxed hand continues the forearm; the lantern hand hangs level
       q1.copy(q2);
       if (S < 0) q1.slerp(q4.setFromEuler(e1.set(-0.3, 0, 0)), 0.55 * N.rw * (1 - N.hook));
+      // A loose hand comes last of all: trailing as the arm goes forward, and flung a little ahead as it stops.
+      const flop = (walk * 0.2 * smooth(0.3, 1.4, v) + run * 0.13) * (1 - wgt) * (O ? 0 : 1);
+      if (flop > 0.001) q1.multiply(q4.setFromAxisAngle(X, flop * Math.sin(mid - 1.35) * S));
       if (S > 0) q1.slerp(this.atFace, this.faceW);
       if (clasped > 0) q1.slerp(qClasp, clasped);
       if (S > 0 && this.gesture === 'pet') q1.setFromEuler(e1.set(-1.35, -0.2, 0));
@@ -2188,8 +2238,44 @@ export class KeeperMotion {
     // The satchel slides round to the back when it has a passenger.
     this.carry = damp(this.carry, this.riding ? 1 : 0, 6, dt);
     const k = this.carry;
-    M.satchel.position.set(lerp(0.175, 0.0, k), lerp(-0.03, 0.2, k), lerp(-0.07, -0.21, k));
-    M.satchel.rotation.set(0, lerp(1.95, Math.PI, k), 0);
+    // Between times it hangs from its strap: left behind when she sets off, thrown forward when she stops, and knocked out by each step.
+    v2.set(0.175, 0.06, -0.07).applyMatrix4(B.hips.matrixWorld);
+    if (jump) {
+      this.slungAt.copy(v2);
+      this.slungV.set(0, 0, 0);
+      this.slungX.set(0);
+      this.slungZ.set(0);
+      this.slungY.set(0);
+    }
+    v3.subVectors(v2, this.slungAt).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 14);
+    this.slungAt.copy(v2);
+    v4.subVectors(v3, this.slungV).multiplyScalar(1 - Math.exp(-22 * dt));
+    this.slungV.add(v4);
+    const cy = Math.cos(this.yaw);
+    const sy = Math.sin(this.yaw);
+    // What it is given is a change of speed, so a slow frame gives it no more than a quick one.
+    this.slungX.v += (v4.x * sy + v4.z * cy) * 1.5;
+    this.slungZ.v -= (v4.x * cy - v4.z * sy) * 1.7;
+    this.slungY.v -= v4.y * 0.32;
+    // The coat and her hip are on the inside of it, so that way it hardly goes.
+    // However far she leans, it would rather hang straight.
+    const bent = Math.asin(clamp(-v5.set(0, 0, 1).applyQuaternion(B.hips.quaternion).y, -1, 1));
+    const fore = 0.5 * Math.tanh(this.slungX.step(0, dt) / 0.5) - 0.6 * bent;
+    const out = this.slungZ.step(0, dt);
+    if (out < -0.04) this.slungZ.v -= (out + 0.04) * 60 * dt;
+    const side = 0.34 * Math.tanh((out < 0 ? out * 0.35 : out) / 0.34);
+    const drop = clamp(this.slungY.step(0, dt), -0.028, 0.022);
+    // It turns about the place where the strap comes over her hip, a hand's breadth above it.
+    q2.copy(B.hips.quaternion).invert();
+    q1.setFromEuler(e1.set(fore, 0, side))
+      .premultiply(q2)
+      .multiply(B.hips.quaternion)
+      .slerp(HOME, k);
+    M.satchel.position.set(0, -0.09 + drop * (1 - k), 0).applyQuaternion(q1);
+    M.satchel.position.x += lerp(0.178, 0, k);
+    M.satchel.position.y += lerp(-0.03, 0.2, k) + 0.09;
+    M.satchel.position.z += lerp(-0.07, -0.21, k);
+    M.satchel.quaternion.copy(q1).multiply(q3.setFromAxisAngle(Y, lerp(1.95, Math.PI, k)));
     M.pouch.visible = k > 0.4;
     M.satchel.scale.setScalar(lerp(1, 1.5, k));
     this.seat.set(0, 0.33, -0.2).applyMatrix4(B.hips.matrixWorld);
@@ -2201,11 +2287,11 @@ export class KeeperMotion {
     this.wet = P.mode === 'swim' ? 1 : falling > this.wet ? damp(this.wet, falling, 0.15, dt) : damp(this.wet, falling, 0.022, dt);
     SOAK.value = this.wet;
     // Creases deepen in the crook of an arm and behind a knee.
-    const bent = (n: string) => {
+    const crook = (n: string) => {
       const { x, y, z } = B[n].quaternion;
       return clamp(Math.hypot(x, y, z) * 1.5);
     };
-    BEND.value.set(bent('elbowL'), bent('elbowR'), bent('kneeL'), bent('kneeR'));
+    BEND.value.set(crook('elbowL'), crook('elbowR'), crook('kneeL'), crook('kneeR'));
     // The cape is out only while it is carrying her.
     const aloft = P.mode === 'glide';
     if (aloft) this.hangCloth(M.cape, M.capeRest, 'chest', dt, st, jump || !M.capeMesh.visible);
@@ -2262,10 +2348,16 @@ export class KeeperMotion {
       const a = (fwd * front + back * (1 - front)) * smooth(1.0, 0.84, y);
       const sn = Math.sin(a);
       const cs = Math.cos(a);
-      const dy = y - 0.885;
+      // Above the joint of the leg it only shares the lift, or the back of the waist would be turned out over her coat.
+      const above = Math.max(0, y - 0.885);
+      const dy = Math.min(0, y - 0.885);
       // Room for the leg: the cloth stands off a little as it is lifted.
       const dz = z + (front * 2 - 1) * 0.03 * Math.min(1, Math.abs(a));
-      v1.set(x * (1 + 0.1 * Math.min(1, Math.abs(a))), 0.885 + dy * cs + dz * sn - h.y, dz * cs - dy * sn - h.z).applyMatrix4(m);
+      v1.set(
+        x * (1 + 0.1 * Math.min(1, Math.abs(a))),
+        0.885 + above + dy * cs + dz * sn * (1 - 0.8 * smooth(0, 0.08, above)) - h.y,
+        dz * cs - dy * sn - h.z,
+      ).applyMatrix4(m);
       cl.goal[i] = v1.x;
       cl.goal[i + 1] = v1.y;
       cl.goal[i + 2] = v1.z;
@@ -2367,6 +2459,11 @@ export class KeeperMotion {
       at(B.ankleL, this.caps[2].b);
       this.caps[3].a.copy(this.caps[1].b);
       at(B.ankleR, this.caps[3].b);
+      for (const [end, x] of [
+        [this.caps[4].a, 0.045],
+        [this.caps[4].b, -0.045],
+      ] as const)
+        end.set(x, -0.02, -0.008).applyMatrix4(B.hips.matrixWorld);
     } else {
       this.lastDt = dt;
       this.stream(cl, rest, st);

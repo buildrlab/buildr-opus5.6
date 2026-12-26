@@ -55,6 +55,8 @@ export class Idling {
   right = 0;
   /** True for the one frame in which she has patted her leg. */
   called = false;
+  /** 0..1, the wind on her. It gets into her hair. Set by the owner. */
+  wind = 0;
 
   private chance(k: number) {
     const r = Math.sin(this.n * 12.9898 + k * 78.233) * 43758.5453;
@@ -119,7 +121,9 @@ export class Idling {
               ? 0
               : k === 'brow'
                 ? TABLE.brow[1] * (1 + 2 * puffed)
-                : TABLE[k][1];
+                : k === 'hair'
+                  ? TABLE.hair[1] * (1 + 9 * Math.min(0.5, this.wind))
+                  : TABLE[k][1];
     let left = KINDS.reduce((s, k) => s + odds(k), 0) * this.chance(2);
     this.kind = 'scan';
     for (const k of KINDS) {

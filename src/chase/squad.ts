@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { Borrowed, Life } from '../core/types';
 import { clamp, damp, dampAngle, lerp, smoothstep } from '../core/math';
 import { dancer, type Playing, type Runner } from '../gaa/crowd';
-import { Hold } from '../life/player/figure';
+import { Figure, Hold } from '../life/player/figure';
 import type { Folk, FolkLook } from '../life/player/folk';
 import { LENS } from '../life/people/things';
 import type { Guard, Quarry } from './hunt';
@@ -31,6 +31,8 @@ const LOOKS = [plain(1.06, 1.06, 0x3a2a1c), plain(1.1, 1.0, 0x1c1512), plain(1.0
 
 interface One {
   playing: Playing;
+  /** For what the legs still have to do on a hill. */
+  figure: Figure;
   folk: Folk | null;
   lent: Borrowed | null;
   run: Runner;
@@ -69,7 +71,11 @@ export class Squad {
   private left = new Hold();
   private cigarette = new Cigarette();
 
-  constructor(private life: Life) {
+  /** `ground` puts their boots on the hill; without it they walk as if on a level floor. */
+  constructor(
+    private life: Life,
+    private ground?: (x: number, z: number) => number,
+  ) {
     this.object.add(this.cigarette.object);
     const keep = <T extends { dispose(): void }>(t: T) => (this.trash.push(t), t);
     for (let i = 0; i < 4; i++) {
@@ -80,6 +86,7 @@ export class Squad {
       if (folk) this.object.add(folk.root);
       this.list[i] = {
         playing: dancer(rig, lent?.tall ?? LOOKS[i].scale, i + 40),
+        figure: new Figure(rig),
         folk,
         lent,
         yaw: 0,
@@ -103,6 +110,14 @@ export class Squad {
       };
     }
   }
+
+  /** Where the one being settled stands. */
+  private at = { x: 0, y: 0, z: 0, sin: 0, cos: 1, tall: 1 };
+  /** The ground beneath a place in his own space, over what is under the middle of him. */
+  private under = (x: number, z: number): number => {
+    const { at } = this;
+    return (this.ground!(at.x + x * at.cos + z * at.sin, at.z - x * at.sin + z * at.cos) - at.y) / at.tall;
+  };
 
   update(dt: number, guards: Guard[], q: Quarry, light: Torchlight, holding: Guard | null, racing = false): void {
     this.time += dt;
@@ -219,6 +234,16 @@ export class Squad {
       }
       const { position, rotation } = playing.root;
       position.y += y0;
+      if (this.ground && !rest) {
+        const tall = lent?.tall ?? LOOKS[i].scale;
+        this.at.x = position.x;
+        this.at.y = position.y;
+        this.at.z = position.z;
+        this.at.sin = Math.sin(rotation.y) * tall;
+        this.at.cos = Math.cos(rotation.y) * tall;
+        this.at.tall = tall;
+        one.figure.settle(this.under, dt);
+      }
       if (folk) {
         folk.root.position.copy(position);
         folk.root.rotation.copy(rotation);

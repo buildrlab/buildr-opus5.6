@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { drape } from './drape';
 import { easyThumb, setFingers } from './hand';
-import { aim, reach, smooth, swingTo, type Rig } from '../rig';
+import { damp, aim, reach, smooth, swingTo, type Rig } from '../rig';
 
 const v1 = new THREE.Vector3();
 const v2 = new THREE.Vector3();
@@ -97,6 +97,8 @@ export class Mien {
 /** The face that goes with this body, if it has one that moves. */
 export const mienOf = (rig: Rig): Mien | undefined => rig.get('head').userData.mien as Mien | undefined;
 
+const tilt = new THREE.Euler();
+
 export class Figure {
   private qHips = new THREE.Quaternion();
   private qChest = new THREE.Quaternion();
@@ -132,6 +134,12 @@ export class Figure {
 
   /** `S` is 1 for the left. The knee points towards `pole`; `foot` turns the sole from level. */
   foot(S: 1 | -1, ankle: THREE.Vector3, pole: THREE.Vector3, foot: THREE.Euler) {
+    this.leg(S, ankle, pole);
+    this.sole(S, q1.setFromEuler(foot));
+  }
+
+  /** Leaves the way the shin lies in `q2`, for `sole`. */
+  private leg(S: 1 | -1, ankle: THREE.Vector3, pole: THREE.Vector3): void {
     const { rig, qHips } = this;
     const n = S > 0 ? 'L' : 'R';
     const r = (k: string) => rig.rest[rig.id(k + n)];
@@ -143,11 +151,73 @@ export class Figure {
       .addScaledVector(pole, -pole.x / pole.lengthSq())
       .normalize();
     this.limb('thigh', 'knee', 'ankle', n, v2, v5, v3, qHips);
-    rig
+  }
+
+  private sole(S: 1 | -1, turn: THREE.Quaternion): void {
+    const n = S > 0 ? 'L' : 'R';
+    this.rig
       .get('ankle' + n)
       .quaternion.copy(q3.copy(q2).invert())
-      .multiply(q1.setFromEuler(foot));
-    drape(rig, n, qHips);
+      .multiply(turn);
+    drape(this.rig, n, this.qHips);
+  }
+
+  /**
+   * After a pose that was made for level ground: both feet go up and down with the hill, soles along it, and the hips come down
+   * as far as the lower one needs. `ground` is how high it lies under a place, all in the figure's own space.
+   */
+  settle(ground: (x: number, z: number) => number, dt: number): void {
+    const { rig, qHips, hips } = this;
+    const H = rig.get('hips');
+    qHips.copy(H.quaternion);
+    hips.copy(H.position);
+    let low = 0;
+    for (const S of [1, -1] as const) {
+      const leg = S > 0 ? this.legL : this.legR;
+      this.stands(S, leg);
+      const { ankle } = leg;
+      leg.lift = ground(ankle.x, ankle.z);
+      // One in the air need not go down into the dip it is passing.
+      leg.near = smooth(0.34, 0.12, ankle.y);
+      low = Math.min(low, leg.lift * leg.near);
+    }
+    // Not with every step, or the head would nod its way down a hill.
+    this.sunk = damp(this.sunk, Math.max(-0.2, low * 0.8), 5, dt);
+    hips.y += this.sunk;
+    H.position.y = hips.y;
+    for (const S of [1, -1] as const) {
+      const { ankle, pole, sole, lift, near } = S > 0 ? this.legL : this.legR;
+      const e = 0.09;
+      const along = Math.atan((ground(ankle.x, ankle.z + e) - ground(ankle.x, ankle.z - e)) / (2 * e));
+      const across = Math.atan((ground(ankle.x + e, ankle.z) - ground(ankle.x - e, ankle.z)) / (2 * e));
+      ankle.y += lift;
+      this.leg(S, ankle, pole);
+      q1.setFromEuler(tilt.set(-along * near, 0, across * near)).multiply(sole);
+      this.sole(S, q1);
+    }
+  }
+  private sunk = 0;
+  private legL = { ankle: new THREE.Vector3(), pole: new THREE.Vector3(), sole: new THREE.Quaternion(), lift: 0, near: 0 };
+  private legR = { ankle: new THREE.Vector3(), pole: new THREE.Vector3(), sole: new THREE.Quaternion(), lift: 0, near: 0 };
+
+  /** Where the pose has that ankle, which way its knee points and how the sole is turned. */
+  private stands(S: 1 | -1, out: { ankle: THREE.Vector3; pole: THREE.Vector3; sole: THREE.Quaternion }): void {
+    const { rig } = this;
+    const n = S > 0 ? 'L' : 'R';
+    const r = (k: string) => rig.rest[rig.id(k + n)];
+    q2.copy(this.qHips);
+    out.ankle.copy(r('thigh')).sub(rig.rest[0]).applyQuaternion(q2).add(this.hips);
+    v2.copy(out.ankle);
+    q2.multiply(rig.get('thigh' + n).quaternion);
+    out.ankle.add(v1.copy(r('knee')).sub(r('thigh')).applyQuaternion(q2));
+    v3.copy(out.ankle);
+    q2.multiply(rig.get('knee' + n).quaternion);
+    out.ankle.add(v1.copy(r('ankle')).sub(r('knee')).applyQuaternion(q2));
+    out.sole.copy(q2).multiply(rig.get('ankle' + n).quaternion);
+    // From the middle of the straight line between hip and ankle out to the knee; ahead, when the leg is straight.
+    out.pole.copy(v3).addScaledVector(v2, -0.5).addScaledVector(out.ankle, -0.5);
+    out.pole.normalize().multiplyScalar(0.7);
+    out.pole.z += 0.3;
   }
 
   hand(S: 1 | -1, h: Hold) {
