@@ -84,6 +84,10 @@ export class Islander<Id extends AnyId = PersonId> {
   noticed = 0;
   /** Seconds they have been looking at her, or 0 while they mind their own business, and how far off she is. */
   heed = 0;
+  /** She has come to see them, and is close: they stand and wait. */
+  waits = false;
+  /** She is on her way to them, from however far. */
+  asked = false;
   gap = Infinity;
   private rest = 0;
   talking = false;
@@ -465,6 +469,9 @@ export class People implements Asked {
   keep(id: AnyId | null): void {
     const p = id && this.find(id);
     this.company.keep(p && local(p) ? p.id : null);
+    if (this.wanted && this.wanted !== p) this.wanted.waits = this.wanted.asked = false;
+    this.wanted = p ?? null;
+    if (p) p.asked = true;
   }
   private move(p: Islander<AnyId>, dt: number): void {
     if (p.post === p.now || (p.lent && !local(p))) return;
@@ -1339,6 +1346,17 @@ export class People implements Asked {
     W.chest.y += a * 0.24;
   }
 
+  /** The one she has come to see. */
+  private wanted: Islander<AnyId> | null = null;
+  /** Whoever she has come to see stops walking when she gets near, and turns to her. */
+  private wait(p: Islander<AnyId>, st: GameState): void {
+    p.waits = !!p.way && !p.talking && !p.out && !p.posted && !p.lent && p !== this.minder && !p.fled && !st.player.play && p.gap < (p.waits ? 12 : 8.5);
+    if (!p.waits) return;
+    p.goal.speed = 0;
+    p.goal.yaw = Math.atan2(st.player.position.x - p.position.x, st.player.position.z - p.position.z);
+    p.goal.turn = 3;
+  }
+
   /** How far round from the way they face somebody else is. */
   private round(p: Islander<AnyId>, q: Islander<AnyId>): number {
     return Math.abs(wrapAngle(Math.atan2(q.position.x - p.position.x, q.position.z - p.position.z) - p.yaw));
@@ -1579,6 +1597,7 @@ export class People implements Asked {
       p.notice(dt, this.time, gap, free && !this.talker && !(p.visit?.on && gap > 6));
       this.feels(p, dt);
       this.habit(p, dt, st, this.time);
+      if (p === this.wanted) this.wait(p, st);
       if (p.shock >= 0) {
         p.shock += dt;
         if (!recoil(p, dt, this.behind(p))) p.shock = -1;
@@ -1982,8 +2001,8 @@ const HABITS: Record<PersonId, Habit> = {
     const b = p.body!;
     const W = b.want;
     const way = p.way!;
-    p.parts.letter.visible = p.state === 'read' && !p.talking;
-    if (p.talking) return;
+    p.parts.letter.visible = p.state === 'read' && !p.talking && !p.waits;
+    if (p.talking || p.waits) return;
     if (p.state === 'read') {
       // Holds one up to the light and has a guess at it.
       const up = smooth(1.6, 2.4, p.t) * (1 - smooth(4.4, 5.2, p.t));
@@ -2269,7 +2288,8 @@ const HABITS: Record<PersonId, Habit> = {
       if (p.t > 4.5) p.enter('look');
       return;
     }
-    if (p.state === 'run' && p.astray) return p.enter('beetle');
+    // Not off across the hill while she is on her way to see him.
+    if (p.state === 'run' && (p.astray || p.asked)) return p.enter('beetle');
     if (p.state === 'run') {
       const to = p.from + pick(p.round, 1) * p.far;
       const on = Math.sign(to - p.s);
@@ -2279,7 +2299,7 @@ const HABITS: Record<PersonId, Habit> = {
       if (left < 0.4) p.enter(pick(p.round, 4) < 0.65 ? 'beetle' : 'look');
       return;
     }
-    if (p.t > (p.state === 'beetle' ? 7 : 3.5) && !p.talking && p.noticed < 0.5) return p.enter('run');
+    if (p.t > (p.state === 'beetle' ? 7 : 3.5) && !p.talking && p.noticed < 0.5) return p.enter(!p.asked ? 'run' : p.state === 'beetle' ? 'look' : 'beetle');
     if (p.t > 16 && !p.talking) return p.enter('run');
     if (p.state === 'beetle') {
       // Down on his hunkers, hands on his knees, and once a finger to see will it climb on.

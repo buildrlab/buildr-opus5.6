@@ -53,15 +53,15 @@ export function makeLeafTexture(r: Rand): THREE.DataTexture {
   });
   tile(Leaf.Round, (line, oval) => {
     // thorn twigs: each carries its own spray of small lobed leaves, and you can see between the sprays
-    const N = 15, flowers: [number, number][] = [];
+    const N = 34, flowers: [number, number][] = [];
     for (let k = 0; k < N; k++) {
-      let a = k * 2.39996 + r() * 0.5; const q = Math.sqrt((k + 0.5) / N) * 158, sh0 = 0.22 + 0.60 * ((k * 0.618) % 1);
+      let a = k * 2.39996 + r() * 0.5; const q = Math.sqrt((k + 0.5) / N) * 186, sh0 = 0.22 + 0.60 * ((k * 0.618) % 1);
       let x = C + Math.cos(a) * q, y = C + Math.sin(a) * q; line(C + (x - C) * 0.1, C + (y - C) * 0.1, x, y, 2.4, 0.10, 0.6);
       a += (r() - 0.5) * 1.4;
-      for (let n = 0; n < 9; n++) {
+      for (let n = 0; n < 4; n++) {
         const X = x + Math.cos(a) * 9, Y = y + Math.sin(a) * 9; line(x, y, X, Y, 1.7, 0.13, 0.9); x = X; y = Y; a += (r() - 0.5) * 0.6;
         for (const g of [-1, 1]) {
-          const b = a + g * (0.75 + r() * 0.5), d = 11 + r() * 12, lx = x + Math.cos(b) * d, ly = y + Math.sin(b) * d, l = 7.6 + r() * 4.0, sh = clamp(sh0 * (0.70 + 0.65 * r()), 0.08, 1);
+          const b = a + g * (0.75 + r() * 0.5), d = 11 + r() * 12, lx = x + Math.cos(b) * d, ly = y + Math.sin(b) * d, l = 7.2 + r() * 4.4, sh = clamp(sh0 * (0.70 + 0.65 * r()), 0.08, 1);
           for (const [t, m] of [[-0.8, 0.72], [0.8, 0.72], [0, 1]]) oval(lx + Math.cos(b + t) * l * 0.5, ly + Math.sin(b + t) * l * 0.5, b + t, l * m, l * 0.44, sh);
           if (r() < 0.16) flowers.push([lx, ly]);
         }

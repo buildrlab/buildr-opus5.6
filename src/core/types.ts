@@ -511,7 +511,7 @@ export interface World extends Module {
   /** To be called in the dark. The ground, the colliders and the paths are the other ones once it resolves. */
   travel?(to: 'island' | 'mainland'): Promise<void>;
   /** South-west Donegal, squeezed: from the cliffs of Slieve League over Glengesh Pass to Maghera strand. */
-  mainland?: { sites: Record<'quay' | 'slip' | 'strand' | 'caves' | 'glenFoot' | 'glenTop' | 'bunglass' | 'summit', Spot>; road?: THREE.Vector3[]; /** The path up along the cliffs, ending at `summit`. */ climb?: THREE.Vector3[]; /** Doorsteps of the thatched houses, facing out. */ doors?: Spot[] };
+  mainland?: { sites: Record<'quay' | 'slip' | 'strand' | 'caves' | 'glenFoot' | 'glenTop' | 'bunglass' | 'summit', Spot>; road?: THREE.Vector3[]; /** The stream down Glengesh and out to the strand, from its top. */ burn?: { x: number; y: number; z: number }[]; /** The path up along the cliffs, ending at `summit`. */ climb?: THREE.Vector3[]; /** Doorsteps of the thatched houses, facing out. */ doors?: Spot[] };
   /** Where a brazier has been lit. */
   setBrazier(index: number, lit: boolean): void;
   /** Make a singing stone glow, 0..1 (the core animates it). */
@@ -664,6 +664,8 @@ export interface Life extends Module {
   change?(look: FolkLook | null, badge?: THREE.Object3D): void;
   /** The five keepers playing outside the pub. `spot` is the middle of the yard, facing away from the door. */
   session?(spot: Spot, on: boolean): SessionPlayers | null;
+  /** Makes one more piece of them ahead of time. True when they are all there, and can be seated without a wait. */
+  readySession?(): boolean;
   /** Where a ball sits in his mouth. */
   dogMouth?(out: THREE.Vector3): THREE.Vector3;
   /** The sheep of the trial, moved by it. `graze` 0..1 is how far down their heads are. */
@@ -809,8 +811,13 @@ export interface PubMore {
 /** What is on a face while something is said. */
 export type Mood = 'calm' | 'warm' | 'worried' | 'afraid' | 'angry' | 'grieving' | 'lying' | 'shut';
 
+/** Things held up to be looked at while they are talked about: drawn in src/saga/exhibit.ts. */
+export type Exhibit = 'hands' | 'tides' | 'statements' | 'row' | 'raddle' | 'plan' | 'order' | 'rule' | 'bundle' | 'blank' | 'gap';
+
 export interface StoryLine {
   text: string;
+  /** Held up for as long as this line is on. The same one on the next line stays up. */
+  show?: Exhibit;
   /** How they look as they say it, and until they say something else. */
   mood?: Mood;
   /** Seconds on screen. */

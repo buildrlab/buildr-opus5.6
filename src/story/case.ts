@@ -9,7 +9,7 @@
  * Why the paper with her name on it was left where it was: by the Succession Act of 1965, section 120, whoever is guilty of a murder can take
  * nothing under the dead person's will. With her convicted, the field would go to whoever held the next best paper.
  */
-import type { Mood, StoryLine } from '../core/types';
+import type { Exhibit, Mood, StoryLine } from '../core/types';
 import type { Chapter, Clue, If } from '../saga/types';
 
 const line = (text: string, who?: string): StoryLine => ({ text, hold: Math.round((1.7 + text.length * 0.052) * 10) / 10, ...(who ? { who } : {}) });
@@ -17,6 +17,8 @@ const line = (text: string, who?: string): StoryLine => ({ text, hold: Math.roun
 const felt = (mood: Mood, l: string | StoryLine): StoryLine => ({ ...(typeof l === 'string' ? line(l) : l), mood });
 const say = (...texts: (string | StoryLine)[]) => texts.map((t) => (typeof t === 'string' ? line(t) : t));
 const you = (text: string) => line(text, 'You');
+/** Said with something held up to look at. */
+const shown = (show: Exhibit, l: StoryLine): StoryLine => ({ ...l, show, hold: (l.hold ?? 3) + 1.2 });
 const law = (text: string) => line(text, 'The sergeant');
 const condy = (text: string) => line(text, 'Condy');
 const guard = (text: string) => line(text, 'A guard');
@@ -44,7 +46,7 @@ export const field: Chapter = {
     {
       do: 'go', to: 'farfield', goal: 'Go up to Manus in the far field', near: 230,
       way: [
-        say('The far field. The morning. Bring the dog. I have it here in his writing.'),
+        say('The far field, in the morning. Bring the dog. I have it in his writing.'),
         say("There's no smoke from his side of the hill. He said he had to shave."),
         say('I know that wall. That is where the lantern went out on Monday.', 'Bosun has gone on ahead. He is not barking.'),
       ],
@@ -69,9 +71,7 @@ export const field: Chapter = {
         felt('grieving', you('He is dead.')),
         felt('shut', line('He is. I can see that from here. I can see you from here as well.')),
         felt('worried', you('The moss is on the wrong side.')),
-        line('Is it.'),
-        line('Somebody rang the barracks in the dark. A man.'), line('He told the guard on the desk there was murder done on Inishfan, and he hung up.'),
-        line("You'd be the woman that came on Monday."),
+        line('Is it. A man rang the barracks in the dark. He told the guard there was murder done on Inishfan, and he hung up.'),
         felt('worried', line("I'm going to ask you to come down the hill with me. You could say no. I would sooner you didn't.")),
       ],
       last: [felt('grieving', you('Bosun would not get up. I had to ask him twice.'))],
@@ -79,37 +79,25 @@ export const field: Chapter = {
     {
       do: 'question',
       opening: [
-        line("Delia sent up tea. She sent it twice. She thinks I'm starving you."),
         line("Mulhern is my name. I've forty miles of coast and a bad back."),
-        line("You're not obliged to say anything. Whatever you do say, I'll write down. Do you understand me?"),
-        you('Yes.'),
-        line("That's the first thing written down."),
+        line("You're not obliged to say anything. Whatever you do say, I'll write down."),
       ],
       asks: [
         {
           lines: say('This is his whistle. It was in your pocket. How did you know the man?'),
           replies: [
-            { say: 'He saved my life last evening.', weight: 0, then: say("He did. Sorcha told me, and she had to stop twice.", "I've known a man killed for a field, and a man killed for a cow.", felt('grieving', 'I never knew one killed for coming out in a boat.')) },
-            { say: 'Hardly at all.', weight: 1, then: say("Hardly. That's a word with a lot of room in it.", 'He rowed out to the tide race for you, with one arm. I would call that an introduction.') },
+            { say: 'He saved my life last evening.', weight: 0, then: say("He did. I've known a man killed for a field, and a man killed for a cow.", felt('grieving', 'I never knew one killed for coming out in a boat.')) },
+            { say: 'Hardly at all.', weight: 1, then: say('He rowed out to the tide race for you, with one arm. I would call that an introduction.') },
             { say: 'I never met him.', weight: 3, mark: 'lied-met', then: say('He took you and Sorcha off the tide race last evening. Nóra Coyle counted the three of you in.', felt('shut', "I'll put a small mark beside that.")) },
-          ],
-        },
-        {
-          lines: say('What were you doing with the stone?'),
-          replies: [
-            { say: 'Looking at the moss.', weight: 0, then: say('The moss.', "Thirty years at this. I never had to spell moss before.") },
-            { say: 'I thought it fell on him.', weight: 1, then: say("And did it? You'd told me about the moss before I had my cap off.") },
-            { say: 'What stone?', weight: 3, mark: 'lied-stone', then: say('The one you put down when I asked you to.', 'Another small mark.') },
           ],
         },
         {
           lines: say(
             'This was in his pocket.', '"I leave the far field to the people of Una, that was taken from this island as a child."',
-            "That's you. There's nobody else it could be.",
-            'Did you know about it?',
+            "That's you. Did you know about it?",
           ),
           replies: [
-            { say: 'No.', weight: 0, then: say(felt('shut', "No. That's what you'd say if you didn't. It's a pity it is what you'd say if you did.")) },
+            { say: 'No.', weight: 0, then: say(felt('shut', "That's what you'd say if you didn't. It's a pity it is what you'd say if you did.")) },
             { say: 'He said he had something to show me.', weight: 1, then: say('So you knew there was something.') },
             { say: 'What would I want with a field?', weight: 2, then: say('People have been killed on this coast over the gap in one.') },
           ],
@@ -117,22 +105,20 @@ export const field: Chapter = {
         {
           lines: say(
             "If you killed him, the law won't let you have the field.",
-            felt('worried', 'Then it goes to whoever has the next best paper. And there is a man with a paper.'),
-            'He has sworn a statement as well.', '"I, Condy Boyce, dealer, saw that woman above the far field at two in the morning, with a light."',
+            felt('worried', 'It goes to a man who has a paper for it. And he has sworn me a statement.'), '"I, Condy Boyce, dealer, saw that woman above the far field at two in the morning, with a light."',
             felt('shut', 'Where were you at two in the morning?'),
           ),
           clue: 'sworn',
           replies: [
-            { say: 'Asleep.', weight: 0, then: say('Can anybody say so?', "The dog can't make a statement. I looked it up once.") },
+            { say: 'Asleep.', weight: 0, then: say("The dog can't make a statement. I looked it up once.") },
             { say: "I don't know. I had no clock.", weight: 1, then: say(felt('shut', 'He had one.')) },
-            { say: 'Out for a walk.', weight: 3, mark: 'lied-walk', then: say('Were you.', "If that's true, you're in trouble. And if it isn't, I don't know why you'd say it.") },
+            { say: 'Out for a walk.', weight: 3, mark: 'lied-walk', then: say("If that's true, you're in trouble. And if it isn't, I don't know why you'd say it.") },
           ],
         },
         {
           lines: say(
-            "And I've a witness who is honest. Tadhg Breen says you're a great person for going out at night.",
-            'He saw you from his window on Monday, with no light, creeping up to the far field.',
-            'He thought it would help you.',
+            'Tadhg Breen saw you on Monday night, with no light, creeping up to the far field.',
+            'He told me so himself. He thought it would help you.',
           ),
           replies: [
             { say: 'I was following a man with a lantern.', weight: 0, then: say('What man?', felt('worried', "Him. I see. I was afraid you'd say that.")) },
@@ -142,66 +128,60 @@ export const field: Chapter = {
         },
       ],
       straight: say(
-        felt('worried', "I had a look at that moss. I'm not saying what I saw. And the ones that did it have better answers."),
-        "But I've a dead man, and a stone, and your name on his field. I can't write down that I'm bothered.",
+        felt('worried', "I had a look at that moss. I'm not saying what I saw."),
+        "But I've a dead man, and a stone, and your name on his field.",
       ),
       crooked: say(
         "You've told me things in here that were not so. I've a small mark beside each of them.",
-        "People tell lies when they're frightened. I know that. A judge won't have met you.",
+        "People do that when they're frightened. I know that. A judge won't.",
       ),
+      // They come in one on the heels of the other, so nobody has more than one joke.
       confess: [
         {
           who: 'packie', lines: [
             felt('grieving', line('It was me, Sergeant. Nine years I have wanted to hit that man.')),
             law('What did you hit him with, Packie?'),
             line('What have you down?'),
-            law('A stone.'),
-            line('It was a stone.'),
           ],
         },
         {
           who: 'delia', lines: [
-            line("Don't mind him. He couldn't hit the floor if he fell on it. It was me. I poisoned him."),
+            line("Don't mind him. It was me. I poisoned him."),
             law('He was hit on the head, Delia.'),
             line('It was one of my scones.'),
           ],
         },
         {
           who: 'tadhg', lines: [
-            line('It was me. I ran up, and I did it, and I ran home. Nobody saw me, because I am the fastest.'),
+            line('It was me. Nobody saw me, because I am the fastest.'),
             law('Does your mother know you did it?'),
-            line("She's out there. She's next."),
+            line("She's next."),
           ],
         },
         {
           who: 'sorcha', lines: [
-            line("He's nine, he was in his bed. It was me. I did it with the hammer."),
+            line("He's nine. He was in his bed. It was me, with the hammer."),
             law('It was a stone.'),
-            line("I started with the hammer. I finished with the stone. I can't leave a thing half done."),
+            line('I finished with the stone.'),
           ],
         },
         {
           who: 'grainne', lines: [
-            line('Me. He gave a penalty against me.'),
-            law('When was this?'),
-            line('Nineteen seventy-four.'),
+            line('Me. He gave a penalty against me in nineteen seventy-four.'),
             line('It was never a penalty.'),
           ],
         },
         {
           who: 'ingrid', lines: [
-            line('I did it. I told him that if he mowed the corner where the bird is, I would kill him.'),
+            line('I told him that if he mowed the corner where the bird is, I would kill him.'),
             law('And did he mow it?'),
-            line('No. I went up to look, today. He went all round it. He left the whole corner standing.'),
-            felt('grieving', line('He did not tell me. I had not said thank you.')),
+            felt('grieving', line('No. He went all round it. I had not said thank you.')),
           ],
         },
         {
           who: 'colm', lines: [
-            line('It was me. Put down that it was me.'),
-            law('Why, Colm?'),
-            felt('worried', line("I have a letter that belongs to somebody. I've had it since the spring.")), line("I haven't the nerve to hand it to them."),
-            law("That isn't murder."),
+            felt('worried', line("It was me. I have a letter that belongs to somebody, and I haven't the nerve to hand it over.")),
+            law("That isn't murder, Colm."),
             line("It's worse. I'm the postman."),
           ],
         },
@@ -211,25 +191,32 @@ export const field: Chapter = {
             line("I'll stand."),
             felt('shut', line('When I was ten, they took a child off this island in the dark. I sat down when I was told to.')),
             line("I've been sitting down for sixty years."),
-            felt('grieving', line('Nobody ever came back to tell me was she alive.')),
             felt('angry', line("That one belongs to her. You're not taking her off in the dark as well. Write down that it was me.")),
           ],
         },
       ],
       last: [
-        law("That's eight."),
-        felt('warm', law("I've one dead man, and eight people who killed him, and no two of them agree what with.")),
+        shown('statements', felt('warm', law("That's eight of you now."))),
         law('When did you say you came here?'),
         you('Monday.'),
         law('Monday.'),
-        law('I have to do it right.'),
-        law("You can hold on to his whistle. There's a match to be started with it, whoever starts it."),
-        law("There's a blanket. Don't mind that door, it sticks. It was always a bad door."),
+        law("Hold on to his whistle. There's a match to be started with it, whoever starts it."),
+        law("Don't mind that door, it sticks. It was always a bad door."),
         felt('worried', law('The boat is coming for you at first light.')),
       ],
     },
   ],
 };
+
+/** The sergeant owns up. */
+const door = [
+  line('That door, last night.'),
+  you('It sticks.'),
+  felt('warm', line("It was never locked. I wanted to see where you'd run.")),
+  line('The guilty ones run for a boat. You ran past two of them to look at a mark on a strand.'),
+  you('I could have caught my death.'),
+  felt('warm', line('You could. So could I. I was behind you the whole way.')),
+];
 
 /** That night, and the dawn after it. */
 export const run: Chapter = {
@@ -240,23 +227,21 @@ export const run: Chapter = {
       do: 'search', at: 'cell', goal: 'Look round the cell',
       finds: [
         { spot: 'wall', act: 'Read the wall', lines: say('Names, all the way down. "M. Friel, 1931. For singing."', 'He even scratched beautifully.') },
-        { spot: 'bunk', act: 'Look at the bunk', lines: say("A blanket, and a cup of tea with three sugars. That's Delia.", "There's a scone as well. After what she said, I left it.") },
-        { spot: 'window', act: 'Look out', lines: say('Bosun is out there in the rain. I told him to go home.', 'He looked at me as if this was it.') },
-        { spot: 'door', act: 'Push the door', lines: say('I pushed it, and I pulled it, and I leaned on it.', 'It sticks. He was right about that.') },
+        { spot: 'bunk', act: 'Look at the bunk', lines: say("Tea with three sugars, and a scone. That's Delia. After what she said, I left the scone.") },
+        { spot: 'window', act: 'Look out', lines: say('Bosun is out in the rain. I told him to go home. He looked at me as if this was it.') },
+        { spot: 'door', act: 'Push the door', lines: say('It sticks. He was right about that.') },
       ],
-      done: say('It was somebody who had to have that field. It was somebody who was here at two in the morning.', 'There is somebody at the window.'),
+      done: say('It was somebody who had to have that field, and who was here at two in the morning.', 'There is somebody at the window.'),
     },
     { do: 'gather', at: 'cell-under', who: { colm: 'stand' } },
     {
       do: 'talk', to: 'colm', goal: 'Talk to Colm at the window', clue: 'hand',
       lines: [
         line("Keep your voice down. I'm delivering."),
-        line('The sergeant showed me the docket, and asked me was that his mark. An X.'),
-        line('Manus Friel had the best hand on this coast.'), line('He wrote to the newspaper about a comma. They printed him, and they fixed it.'),
-        felt('angry', line('I carried his letters for thirty years. He never made an X in his life.')),
+        shown('hands', line('That is how Manus wrote. The sergeant says this is his mark.')),
+        shown('hands', felt('angry', line('I carried his letters for thirty years. He never made an X in his life.'))),
         felt('calm', you('Then somebody else made it.')),
-        line("Somebody who didn't know him. That rules out all of us."),
-        felt('shut', line("I was out myself that night. I was on the pier at midnight. I can't tell you why. It wasn't that.")),
+        felt('shut', line("I was on the pier myself that night, at midnight. I can't tell you why. It wasn't that.")),
       ],
       last: say("There's a person here who says he has a plan."),
     },
@@ -264,14 +249,12 @@ export const run: Chapter = {
     {
       do: 'talk', to: 'tadhg', goal: 'Talk to Tadhg at the window',
       lines: [
-        line("It's a very good plan. It has three stages."),
-        line('Stage one, you get out. Stage two, you go to Ingrid.'),
-        line('She has the whole night on a tape. She has every night. She does it for the bird.'),
+        line("It's a very good plan. Stage one, you get out. Stage two, you go to Ingrid."),
+        line('She has the whole night on a tape. She does it for the bird.'),
         you('What is stage three?'),
         line("I'm not let do stage three."),
         you('How do I get out, Tadhg?'),
         line('I thought you would have that done.'),
-        line('The guards have torches. If you get down in the long grass, they walk past you.'), line('I do it when it is time for my bath.'),
       ],
       last: say(felt('warm', 'Everybody else is to stay in bed. They are all at their windows.')),
     },
@@ -281,7 +264,7 @@ export const run: Chapter = {
     },
     { do: 'scene', id: 'out' },
     {
-      do: 'chase', to: 'ingrid-door', heat: 0, goal: "Get to Ingrid's house without being seen", how: 'Stay out of the light. Get down in long grass, and keep behind walls. Whistle, and Bosun will draw them off.',
+      do: 'chase', to: 'ingrid-door', heat: 0, goal: "Get to Ingrid's house without being seen", how: 'Stay out of the light. Get down in long grass. Whistle, and Bosun will draw them off.',
       caught: [
         [guard('Got you. Now stand there till I get my breath.'), guard('I said stand there.')],
         [guard('Hands where I can see them! And the other two!'), you('That is the dog.')],
@@ -297,9 +280,9 @@ export const run: Chapter = {
       lines: [
         line('Good. You are not in prison. I have made the coffee.'),
         you('Tadhg says you have the night on a tape.'),
-        line('I have every night. It is for one bird, the corncrake. He calls from dusk until it is bright, at the edge of the far field.'),
-        line('I write down also the tides. On Wednesday night it was high at two, the biggest of this month.'), line('Nothing since came so far up.'),
-        felt('grieving', line('I have not listened to it. After this morning I did not want to.')),
+        line('It is for one bird, the corncrake. He calls until it is bright, at the edge of the far field.'),
+        shown('tides', line('Here is Wednesday night, at two. Nothing since came so far up.')),
+        felt('grieving', line('I have not listened to it. I did not want to.')),
         felt('afraid', line('We will listen for him. When he stops, somebody is walking.')),
       ],
     },
@@ -308,15 +291,14 @@ export const run: Chapter = {
       wrong: [line('That is only him. He says it twenty thousand times in a night. He has one idea.', 'Ingrid')],
       right: [
         felt('afraid', line('There. He stops.', 'Ingrid')),
-        line('And that is an engine. Ten past two.', 'Ingrid'),
-        you('It is not going to the pier.'),
-        line('No. It goes in to the strand. Who lands on a strand, when there is a good pier?', 'Ingrid'),
+        line('And that is an engine. Ten past two. It goes in to the strand.', 'Ingrid'),
+        line('Who lands on a strand, when there is a good pier?', 'Ingrid'),
         felt('worried', you('Somebody who does not want to be asked.')),
-        felt('afraid', line('If I can think of the mark of a boat, he can think of it also.', 'Ingrid')), line('The boat comes for you when it is bright. Go.', 'Ingrid'),
+        felt('afraid', line('His boat will have left a mark. If I can think of it, he can think of it also. Go.', 'Ingrid')),
       ],
     },
     {
-      do: 'chase', to: 'keel', heat: 1, goal: 'Get to the beach without being caught', how: 'They know you are out now. Keep low, and keep moving. It will be bright soon.',
+      do: 'chase', to: 'keel', heat: 1, goal: 'Get to the beach without being caught', how: 'They know you are out now. Keep low, and keep moving.',
       caught: [
         [guard("That's her! That's her, with the tail!"), you('That is the dog.')],
         [guard('The sergeant says to be polite. Stop, please.'), guard('She did not stop.')],
@@ -329,18 +311,16 @@ export const run: Chapter = {
     { do: 'scene', id: 'strand' },
     {
       do: 'search', at: 'keel', goal: 'Find the mark of a boat in the sand',
-      finds: [{ clue: 'keel', act: 'Look at the mark', lines: say('A keel. Right up here, above the weed.', 'You would only float a boat to this at the very top of the tide. That was two in the morning.') }],
+      finds: [{ clue: 'keel', act: 'Look at the mark', lines: say('A keel. Right up here, above the weed.', 'Only the very top of the tide would float a boat to this. That was two in the morning.') }],
       done: say('And then all the torches came on at once.'),
     },
     { do: 'gather', at: 'pier', who: { sergeant: 'stand', condy: 'stand', nora: 'stand', packie: 'stand', delia: 'stand', sorcha: 'stand', tadhg: 'stand', grainne: 'stand', colm: 'stand', ingrid: 'stand' }, hour: 0.247 },
     {
       do: 'accuse', to: 'sergeant', goal: 'Tell the sergeant who killed Manus',
       opening: [
-        law("That's far enough, now. You've four guards wet to the skin."),
+        law("That's far enough, now."),
         felt('lying', condy("I'm sorry for your trouble, Sergeant. You would never think it to look at her.")),
-        line("She was in her bed. I'd say so on a Bible.", 'Delia'),
-        law('Delia, you told me you killed him with a scone.'),
-        law('The boat is here. You have one minute, and I have a bad back. Who was it?'),
+        law('The boat is here. You have one minute. Who was it?'),
       ],
       ask: 'It was...',
       suspects: [
@@ -368,17 +348,16 @@ export const run: Chapter = {
         { id: 'condy', name: 'Condy Boyce' },
       ],
       right: 'condy',
-      named: [condy('Me? God love her. She has had a long night.'), law("Let her talk, Condy. It's her minute.")],
+      named: [condy('Me? God love her. She has had a long night.'), law("It's her minute, Condy.")],
       claims: [
         {
           lie: "“I was at home in my bed on Wednesday night.” What shows that he wasn't?",
-          says: [felt('lying', condy('I was at home in my bed on Wednesday night. I came over yesterday, at eight in the morning, for the sheep.'))],
+          says: [felt('lying', condy('I was at home in my bed on Wednesday night. I came over yesterday morning, for the sheep.'))],
           proof: ['sworn', 'tape', 'keel'],
           broken: [
             law('Somebody landed here on Wednesday night, at the top of the tide.'), felt('angry', law('And you swore to me that you saw her on the hill at two.')),
             law('And a man rang me with a murder, before anybody here had found one.'),
             law('What sort of a window have you in that bedroom?'),
-            felt('worried', condy('I might have been mixed up about the time.')),
           ],
           wrong: {
             moss: [condy("Moss. She's showing you moss, Sergeant.")],
@@ -391,11 +370,11 @@ export const run: Chapter = {
         },
         {
           lie: "“He sold me the field, and there's his mark.” What shows that he didn't?",
-          says: [felt('lying', condy('All right. All right. I came over to see him, and I said nothing, because I knew how it would look.')), condy("He sold me the field. I paid him fair. That's my docket he had, and there's his mark at the bottom.")],
+          says: [felt('lying', condy("All right. I came over to see him. He sold me the field. That's my docket he had, and there's his mark at the bottom."))],
           proof: ['hand'],
           broken: [
             you('He never made a mark in his life.'),
-            line('"M. Friel, 1931, for singing." It is on the wall of your own lock-up, Sergeant.', 'Packie'), line('You could hang it in a church.', 'Packie'),
+            line('His name is on the wall of your own lock-up, Sergeant. You could hang it in a church.', 'Packie'),
             felt('angry', law('So who made the X, Condy?')),
             felt('afraid', condy('How would I know? It was dark.')),
           ],
@@ -434,9 +413,9 @@ export const run: Chapter = {
       ],
       confess: [
         felt('angry', condy('He laughed at me.')),
-        condy('I offered him twice what it was worth. He said, and what would I do then, look at the money?'),
+        condy('I offered him twice what it was worth. He said, what would I do then, look at the money?'),
         felt('afraid', condy('And he laughed, and he went to close the gate.')),
-        condy("You were all going! By Sunday there wouldn't be a light in the place. It was only a field with nobody in it."),
+        condy("You were all going! It was only a field with nobody in it."),
         felt('grieving', line('There was somebody in it.', 'Nóra')),
         law('Condy Boyce, you are not obliged to say anything.'),
         line("He's away! He's gone for his boat!", 'Tadhg'),
@@ -451,40 +430,27 @@ export const run: Chapter = {
           line('You told me you never met him. I had a small mark beside that.'),
           you('I was frightened.'),
           felt('warm', line("I know. I'm rubbing it out.")),
-          line('That door, last night.'),
-          you('It sticks.'),
-          felt('warm', line('It does. It was never locked.')),
-          line("I wanted to see where you'd run. The guilty ones run for a boat."), line('You ran past two boats to look at a mark on a strand.'),
-          you('I could have caught my death.'),
-          felt('warm', line('You could. So could I. I was behind you the whole way.')),
+          ...door,
         ],
-      }, [
-        line('That door, last night.'),
-        you('It sticks.'),
-        felt('warm', line('It does. It was never locked.')),
-        line("I had eight confessions, and one person who said she didn't do it. That was the only sensible one."),
-        line("I wanted to see where you'd run. The guilty ones run for a boat."), line('You ran past two boats to look at a mark on a strand.'),
-        you('I could have caught my death.'),
-        felt('warm', line('You could. So could I. I was behind you the whole way.')),
-      ]),
+      }, door),
       last: say(
-        'I saw him at the strand with his boot. Not his face.', "I'd have had a boot, and you can't send a boot to jail.",
-        felt('grieving', "There's a doctor coming down from Dublin. We'll have Manus home to you as soon as he is done."),
-        "And tell Delia I'm keeping her confession. I'll frame it.",
+        "I saw him at the strand with his boot, but not his face. You can't send a boot to jail.",
+        felt('grieving', "We'll have Manus home to you as soon as the doctor is done."),
+        "And tell Delia I'm framing her confession.",
       ),
     },
     { do: 'gather', at: 'farfield', who: { packie: 'stand' }, hour: 0.3 },
     {
       do: 'talk', to: 'packie', goal: 'Go to Packie at the far field wall', near: 140,
       lines: [
-        felt('grieving', line("I was here on Wednesday night. Till twelve. His light was on. I didn't knock.")),
+        felt('grieving', line("I was here on Wednesday night. His light was on. I didn't knock.")),
         felt('grieving', line('I only wanted to tell him it was well rowed.')),
         you('What were you doing?'),
-        line('His side. When stones come down on his side, I put them back. He had a bad shoulder.'), felt('grieving', line("I do it in the dark, so he won't know.")),
+        felt('grieving', line("When stones come down on his side, I put them back. I do it in the dark, so he won't know.")),
         you('For how long?'),
         line('Nine years.'),
         you('Packie. When did you last mend your own side?'),
-        line("Mine never falls. I say it to everybody. That's a good bit of wall."),
+        line("Mine never falls. That's a good bit of wall."),
         felt('grieving', line("That's not my work. That's the way he turned a stone.")),
         line('Nine years.'),
       ],
@@ -492,20 +458,17 @@ export const run: Chapter = {
     },
     {
       do: 'read', title: 'The Far Field',
-      body: 'I, Manus Friel, being in good health and a better coat, leave the far field to the people of Una, that was taken from this island as a child, if any of them should ever come home to it.\n\nShe sat in front of me at school, and she let me copy.\n\nThe corner is not to be cut until the bird is finished with it.\n\nThe wall is to be kept up on both sides. I do Packie\u2019s. He is not to be told.\n\nThe thatch on Una\u2019s house is good for this winter. After that they will want a ladder. Mine is behind the turf.\n\nManus Friel\n\nWitnessed by two men who get nothing out of it:\nJ. Ward, parish priest\nT. McHugh, schoolmaster',
+      body: 'I, Manus Friel, being in good health and a better coat, leave the far field to the people of Una, if any of them should ever come home to it.\n\nThe corner is not to be cut until the bird is finished with it.\n\nThe wall is to be kept up on both sides. I do Packie\u2019s. He is not to be told.\n\nThe thatch on Una\u2019s house is good for this winter. After that they will want a ladder. Mine is behind the turf.\n\nManus Friel',
     },
     {
       do: 'talk', to: 'packie', goal: 'Ask Packie about your roof',
       lines: [
         you('On Monday night, that was Manus on my roof.'),
-        line("It was. Since he was big enough for a ladder. Twice a year, and after every storm."),
-        line('We all knew. Nobody was let say it to him.'),
-        you('There was a lamp in the window on Sunday, before I ever came. I saw it from Maghera.'),
-        felt('warm', line("That was him. He lit it every Sunday. If you asked him, he said it was for the damp.")),
-        you('For sixty years.'),
-        felt('grieving', line("He sat behind her at school. He was only waiting for her to turn round.")),
+        line('It was. Twice a year, and after every storm. We all knew. Nobody was let say it to him.'),
+        felt('warm', line('He lit the lamp in the window every Sunday for sixty years. He said it was for the damp.')),
+        felt('grieving', line('He sat behind her at school. He was only waiting for her to turn round.')),
       ],
-      last: [felt('calm', you('I followed him home, Packie. I thought he was a burglar.')), felt('warm', line('He would have been delighted.'))],
+      last: [felt('calm', you('I followed him home. I thought he was a burglar.')), felt('warm', line('He would have been delighted.'))],
     },
   ],
 };

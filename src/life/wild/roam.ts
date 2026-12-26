@@ -202,6 +202,15 @@ class Band {
     this.bolted = 5;
     this.go(to, MANNERS[this.kind].run * (this.kind === 'pony' ? 0.95 : 0.8));
   }
+  /** Not running, but on its way, with time to look about. */
+  trot(pace: number) {
+    this.bolted = 0;
+    for (const b of this.list) {
+      b.do = 'stroll';
+      b.pace = pace;
+      b.t = 20;
+    }
+  }
   private near(c: THREE.Vector3, out: THREE.Vector3, r: number) {
     for (let i = 0; i < 8; i++) {
       const a = this.rng() * 6.283;
@@ -1055,12 +1064,21 @@ export class Roam implements Ponies {
         (a, b) => Number(a.kind === 'fox') - Number(b.kind === 'fox') || a.mid.distanceTo(p.position) - b.mid.distanceTo(p.position),
       )[0];
     if (!band) return;
+    if (this.bring(band, p.position, vx, vz, false)) this.last = band;
+    // Not the ground for it. Again in a little while.
+    else this.lonely -= 1;
+  }
+
+  /** Sets a band down out of sight and sends it over the way in front of somebody at `p`, going along (vx, vz). At a trot it has time to look at her. */
+  private bring(band: Band, p: THREE.Vector3, vx: number, vz: number, trot: boolean): boolean {
     const { steep } = MANNERS[band.kind];
+    const cam = this.ctx.camera;
+    const pace = Math.hypot(vx, vz);
     const fx = vx / pace;
     const fz = vz / pace;
     const rng = this.crossing;
     // They are to pass a little in front of her as she comes up, not behind her or under her feet.
-    const speed = MANNERS[band.kind].run * 0.85;
+    const speed = trot ? 3 : MANNERS[band.kind].run * 0.85;
     const slow = speed < 6;
     const near = band.kind === 'fox' ? 7 : 11;
     for (let i = 0; i < 30; i++) {
@@ -1071,10 +1089,10 @@ export class Roam implements Ponies {
       const a0 = ahead + rng.range(-2, 6);
       const a1 = ahead + rng.range(-2, 8);
       const s1 = -side * rng.range(16, 34);
-      const x0 = p.position.x + fx * a0 - fz * s0;
-      const z0 = p.position.z + fz * a0 + fx * s0;
-      const x1 = p.position.x + fx * a1 - fz * s1;
-      const z1 = p.position.z + fz * a1 + fx * s1;
+      const x0 = p.x + fx * a0 - fz * s0;
+      const z0 = p.z + fz * a0 + fx * s0;
+      const x1 = p.x + fx * a1 - fz * s1;
+      const z1 = p.z + fz * a1 + fx * s1;
       if (!this.fit(x0, z0, steep) || !this.fit(x1, z1, steep) || this.watched(x0, z0, 240)) continue;
       // It has to pass where she will see it.
       const c = cam.position;
@@ -1086,13 +1104,26 @@ export class Roam implements Ponies {
       }
       if (seen < 3 || !this.nav.easy(x0, z0, x1, z1)) continue;
       band.cross(new THREE.Vector3(x0, this.world.heightAt(x0, z0), z0), new THREE.Vector3(x1, this.world.heightAt(x1, z1), z1));
+      if (trot) band.trot(speed);
       this.call(band.kind, band.mid);
-      this.last = band;
       this.lonely = 0;
-      return;
+      return true;
     }
-    // Not the ground for it. Again in a little while.
-    this.lonely -= 1;
+    return false;
+  }
+  /** One of this kind from far off, over the way in front of her at a trot. */
+  passing(kind: Kind, st: GameState): boolean {
+    const { position, velocity } = st.player;
+    const cam = this.ctx.camera;
+    this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const band = this.bands.find(
+      (b) => b.kind === kind && b.out && b.list.every((q) => q.q.at.distanceTo(position) > 60 && !this.watched(q.q.at.x, q.q.at.z, 240)),
+    );
+    return !!band && this.bring(band, position, velocity.x, velocity.z, true);
+  }
+  /** She has something else to look at: nothing need come over the way for a while. */
+  met(): void {
+    this.lonely = 0;
   }
 
   private swept = 0;

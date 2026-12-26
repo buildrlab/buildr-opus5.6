@@ -7,7 +7,7 @@ import { makeCloudNoise } from './noise3';
 import { CloudMap } from './clouds';
 import { Atmosphere, shared, tomb as tombLight } from './atmosphere';
 import { Grain } from './grain';
-import { makeLandTextures, shadeLand, makeTerrainMaterial, SunMap } from './land';
+import { makeLandTextures, makeWay, shadeLand, makeTerrainMaterial, SunMap } from './land';
 import { Beams, Shine, Weather } from './effects';
 import { buildPlaces } from './places';
 import { makeNoiseTexture } from './noisetex';
@@ -83,7 +83,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   await pause();
   const grain = new Grain(ctx.renderer, ctx.quality);
   tex.tGrain = grain.tGrain; tex.tGrainN = grain.tGrainN;
-  const terrain = new Terrain(island, makeTerrainMaterial(tex, false, ctx.quality === 'low'), ctx.quality === 'low' ? 0.45 : ctx.quality === 'medium' ? 0.8 : 1, true, island.cave && makeTerrainMaterial(tex, true, ctx.quality === 'low'));
+  const way = makeWay(island), terrain = new Terrain(island, makeTerrainMaterial(tex, false, ctx.quality === 'low', null, way), ctx.quality === 'low' ? 0.45 : ctx.quality === 'medium' ? 0.8 : 1, true, island.cave && makeTerrainMaterial(tex, true, ctx.quality === 'low', null, way));
   isle.add(terrain.object);
   root.add(isle);
   const heap = makeCloudNoise(ctx.rng('world/clouds'), ctx.quality === 'low' ? 32 : 64);
@@ -168,7 +168,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     object: root, sites, colliders: places.colliders, sky: atmosphere.sky,
     heightAt: (x, z) => here.heightAt(x, z), biomeAt: (x, z) => (away ? main!.map.biomeAt(x, z) : island.biomeAt(x, z)),
     get where() { return away ? 'mainland' as const : 'island' as const; },
-    get mainland() { return main ? { sites: main.sites as MainSites, road: main.road, climb: main.climb, doors: main.doors } : undefined; },
+    get mainland() { return main ? { sites: main.sites as MainSites, road: main.road, burn: main.map.burn, climb: main.climb, doors: main.doors } : undefined; },
     async travel(to) {
       if (to === 'mainland' && !main) { main = new Mainland(ctx, tex); root.add(main.object); }
       const go = to === 'mainland';
@@ -265,6 +265,6 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       weather.update(dt, state);
       terrain.update(ctx.camera.position);
     },
-    dispose() { main?.dispose(); burst.dispose(); across.dispose(); grain.dispose(); terrain.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); stair.dispose(); causeway.dispose(); tomb.dispose(); lough.dispose(); cave.dispose(); wilds.dispose(); week.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
+    dispose() { main?.dispose(); way.tWay.value.dispose(); burst.dispose(); across.dispose(); grain.dispose(); terrain.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); stair.dispose(); causeway.dispose(); tomb.dispose(); lough.dispose(); cave.dispose(); wilds.dispose(); week.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
   };
 }

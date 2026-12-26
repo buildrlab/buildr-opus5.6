@@ -10,6 +10,8 @@ export class Abroad {
   readonly sheep: Sheep;
   readonly seals: Seals;
   readonly flocks: Flock[] = [];
+  /** Which of the flocks lives on the strand. The first is the choughs that feed by the path. */
+  readonly shore: number;
 
   constructor(
     ctx: Ctx,
@@ -41,7 +43,7 @@ export class Abroad {
     this.sheep = new Sheep(ctx, world, folds, ctx.rng('abroad-sheep'));
     const shore = wild.shore(rng, caves.position, Math.round(4 * k) + 1).concat(wild.shore(rng, strand.position, Math.round(4 * k) + 1));
     this.seals = new Seals(ctx, world, shore, ctx.rng('abroad-seals'), wild.spray);
-    const flock = (sp: 'chough' | 'gull' | 'gannet', at: THREE.Vector3[], opt: ConstructorParameters<typeof Flock>[4]) => {
+    const flock = (sp: 'chough' | 'gull' | 'gannet' | 'wader', at: THREE.Vector3[], opt: ConstructorParameters<typeof Flock>[4]) => {
       const f = new Flock(ctx, sp, at, ctx.rng('abroad-' + sp + this.flocks.length), opt);
       f.onSplash = (p) => wild.spray.splash(p, p.y + 0.5, 2.2);
       this.flocks.push(f);
@@ -70,6 +72,9 @@ export class Abroad {
       flock('chough', about(at, 2 + Math.round(5 * k)), { fly: 1, low: top * 0.45, high: top * 0.95, radius: [10, 26] });
       flock('gannet', about(at, 2 + Math.round(7 * k)), { fly: 1, low: Math.min(16, top * 0.3), high: top * 0.6, radius: [16, 48] });
     }
+    // Small birds of the edge of the tide, that run before anybody walking the strand.
+    this.shore = this.flocks.length;
+    flock('wader', about(strand.position, 3 + Math.round(8 * k)), { fly: 0, low: 1.5, high: 4, radius: [8, 20] });
     this.object.add(this.sheep.mesh, this.seals.mesh);
     // She opens her eyes on them, so nobody walks in.
     for (const h of [this.sheep, this.seals]) h.presence = h.target = 1;

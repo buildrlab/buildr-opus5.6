@@ -65,6 +65,7 @@ const BEAT: Record<Species, { arm: number; hand: number; deep: number; wrist: nu
   lark: { arm: 0.12, hand: -0.15, deep: 0.75, wrist: 0.4 },
   swallow: { arm: 0.06, hand: -0.16, deep: 0.75, wrist: 0.45 },
   chough: { arm: 0.14, hand: -0.08, deep: 0.62, wrist: 0.4 },
+  crow: { arm: 0.13, hand: -0.1, deep: 0.66, wrist: 0.4 },
   petrel: { arm: 0.16, hand: -0.24, deep: 0.65, wrist: 0.45 },
   owl: { arm: 0.15, hand: -0.1, deep: 0.6, wrist: 0.35 },
   eagle: { arm: 0.12, hand: -0.05, deep: 0.55, wrist: 0.35 },
@@ -164,6 +165,96 @@ export class Flock {
   startle(at: THREE.Vector3, r: number) {
     for (const b of this.birds) if (b.plan === 'ground' && b.p.distanceTo(at) < r) this.launch(b, at);
   }
+  /** Brings as many as there are places in from `from`, on the wing, to come down there. Those already in the picture fly in from where they are. */
+  gather(places: THREE.Vector3[], from: THREE.Vector3) {
+    places.forEach((at, i) => {
+      const b = this.birds[i];
+      if (!b) return;
+      b.home.copy(at);
+      if (b.p.distanceToSquared(at) > 60 * 60) {
+        b.p.copy(from);
+        b.p.x += (this.rng() - 0.5) * 7;
+        b.p.y += this.rng() * 3;
+        b.p.z += (this.rng() - 0.5) * 7;
+        b.v.subVectors(at, b.p).setLength(9);
+        b.yaw = Math.atan2(b.v.x, b.v.z);
+      }
+      b.here = 1;
+      b.plan = 'land';
+      b.t = 40;
+      b.flapA = 1;
+      b.fold = 0;
+    });
+  }
+  /** Stands them about on the ground already, warier than most. */
+  settle(places: THREE.Vector3[], shy: number) {
+    places.forEach((at, i) => {
+      const b = this.birds[i];
+      if (!b) return;
+      b.home.copy(at);
+      b.p.copy(at);
+      b.v.set(0, 0, 0);
+      b.plan = 'ground';
+      b.here = b.fold = 1;
+      b.walk = b.flapA = 0;
+      b.shy = shy * (0.9 + 0.25 * this.rng());
+    });
+  }
+  /** Where those from the `first` on turn when they are on the wing, and how high over it. */
+  haunt(at: THREE.Vector3, low: number, high: number) {
+    for (const b of this.birds) {
+      b.home.copy(at);
+      b.alt = this.rng.range(low, high);
+    }
+  }
+  /** All of them on the wing round `at`, `room` metres about, for as long as it is called. Where there is none in the picture they come up from `from`. */
+  dance(at: THREE.Vector3, room: number, from: THREE.Vector3 | null) {
+    this.birds.forEach((b, i) => {
+      b.home.copy(at);
+      b.r = room * (0.5 + 0.13 * (i % 5));
+      b.alt = -1 + ((i * 2.7) % 5);
+      if (b.plan !== 'soar') {
+        b.plan = 'soar';
+        b.v.y = 3;
+      }
+      b.t = 6;
+      if (!from) return;
+      b.p.set(from.x + (this.rng() - 0.5) * 9, from.y - this.rng() * 5, from.z + (this.rng() - 0.5) * 9);
+      b.v.subVectors(at, b.p).setLength(9);
+      b.here = 1;
+    });
+  }
+  /** Is any of them in the air? */
+  get up(): boolean {
+    return this.birds.some((b) => b.plan !== 'ground');
+  }
+  /** That is the end of the fish. */
+  sated() {
+    if (this.feast > 0) this.feast = 0.001;
+  }
+  private feast = 0;
+  private readonly nests: THREE.Vector3[] = [];
+  /** Fish in the water at `at`: the first `n` come over to it from out of sight and dive, again and again, for `secs`. */
+  shoal(at: THREE.Vector3, n: number, secs: number) {
+    this.feast = secs;
+    if (!this.nests.length) for (const b of this.birds) this.nests.push(b.home.clone());
+    const cam = this.ctx.camera.position;
+    // In from one side, over the water.
+    const away = Math.atan2(at.x - cam.x, at.z - cam.z) + (this.rng() < 0.5 ? 1.15 : -1.15);
+    for (let i = 0; i < Math.min(n, this.birds.length); i++) {
+      const b = this.birds[i];
+      b.home.set(at.x, 0, at.z);
+      b.r = this.rng.range(6, 15);
+      b.alt = this.rng.range(12.5, 18);
+      b.plan = 'soar';
+      b.t = 3 + this.rng() * 5;
+      if (b.p.distanceToSquared(at) < 80 * 80) continue;
+      const a = away + (this.rng() - 0.5) * 0.9;
+      b.p.set(at.x + Math.sin(a) * 75, 15 + this.rng() * 5, at.z + Math.cos(a) * 75);
+      b.v.set(-Math.sin(a) * 12, 0, -Math.cos(a) * 12);
+    }
+  }
+
   private mark: THREE.Vector3 | null = null;
   private take: (() => void) | null = null;
   private thief: Bird | null = null;
@@ -315,6 +406,8 @@ export class Flock {
 
   update(dt: number, st: GameState, world: World) {
     this.time += dt;
+    // When the fish have gone, home.
+    if (this.feast > 0 && (this.feast -= dt) <= 0) this.birds.forEach((b, i) => b.home.copy(this.nests[i]));
     this.presence += clamp(this.target - this.presence, -dt * 0.4, dt * 0.09);
     const n = this.birds.length;
     const show = this.presence * n;
@@ -435,7 +528,8 @@ export class Flock {
     const near = dd < b.shy * 1.8 || dp < b.shy * 1.8;
     if (near) {
       const from = dd < dp ? dog : pl;
-      b.walk = 0.5;
+      // The small ones of the shore run, on legs too quick to see.
+      b.walk = this.sp === 'wader' ? 2.3 : 0.5;
       b.walkYaw = Math.atan2(b.p.x - from.x, b.p.z - from.z);
     }
     b.yaw = wrapAngle(b.yaw + clamp(wrapAngle(b.walkYaw - b.yaw), -3 * dt, 3 * dt));
@@ -510,17 +604,17 @@ export class Flock {
         b.v.set(Math.sin(b.yaw) * 4, 3.6, Math.cos(b.yaw) * 4);
         b.pitch = 0.4;
         b.plan = 'soar';
-        b.t = 6 + this.rng() * 12;
+        b.t = this.feast > 0 ? 3 + this.rng() * 4 : 6 + this.rng() * 12;
         this.onSplash?.(b.p);
       }
       return;
     }
-    if (this.sp === 'gannet' && b.t < 0 && b.p.y > st.tide + 14 && world.heightAt(b.p.x, b.p.z) < st.tide - 2) {
-      if (this.rng() < 0.35) {
+    if (this.sp === 'gannet' && b.t < 0 && b.p.y > st.tide + (this.feast > 0 ? 9 : 14) && world.heightAt(b.p.x, b.p.z) < st.tide - 2) {
+      if (this.rng() < (this.feast > 0 ? 0.7 : 0.35)) {
         b.plan = 'dive';
         return;
       }
-      b.t = 2 + this.rng() * 6;
+      b.t = this.feast > 0 ? 0.6 + this.rng() * 2 : 2 + this.rng() * 6;
     }
     // where to?
     const ang = Math.atan2(b.p.x - b.home.x, b.p.z - b.home.z) + 0.5 * b.dir;

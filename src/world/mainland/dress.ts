@@ -108,8 +108,8 @@ export function dress(ctx: Ctx, m: MainlandMap, colliders: Collider[], t: Tools)
   // rushes in the wet along the burn and here and there on the verge
   const u = own('rushes');
   for (let k = 0, got = 0; k < 9000 && got < (low ? 260 : hi ? 1100 : 650); k++) {
-    const wet = u() < 0.55, line = wet ? m.burn : G, p = line[1 + Math.floor(u() * (line.length - 2))], a = u() * 6.283, d = wet ? 1.5 + 3.0 * u() * u() : 4.1 + 6 * u() * u(), x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d, away = m.burnAt(x, z);
-    if (away < 1.45 || h(x, z) < 2.4 || m.slopeAt(x, z) > 0.3 || yardAt(m.homes, x, z) < 1 || road(x, z) < 4.0 || (!wet && Math.sin(p.x * 0.11) * Math.sin(p.z * 0.13 + 1) + u() * 0.7 < 0.42)) continue;
+    const wet = u() < 0.55, line = wet ? m.burn : G, p = line[1 + Math.floor(u() * (line.length - 2))], a = u() * 6.283, d = wet ? 1.9 + 2.8 * u() * u() : 4.1 + 6 * u() * u(), x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d, away = m.burnAt(x, z);
+    if (away < 1.9 || h(x, z) < 2.4 || m.slopeAt(x, z) > 0.3 || yardAt(m.homes, x, z) < 1 || road(x, z) < 4.0 || (!wet && Math.sin(p.x * 0.11) * Math.sin(p.z * 0.13 + 1) + u() * 0.7 < 0.42)) continue;
     t.marram(x, z, 0.42 + u() * 0.34); got++;
   }
   // marram on the dunes behind the strand

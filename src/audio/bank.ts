@@ -103,6 +103,7 @@ export class Bank {
     tuned('piano', 9, 4);
     for (const k of TOUCH.slice(1, 9)) step(k, 1);
     loop('fire', 5);
+    add('brook', plain, () => dsp.brook(low ? 6 : 9, plain, rng));
     step('paw', 4);
     for (const k of STEPS.slice(1)) step(k, 4);
     step('mud', 4); step('lantern', 3); step('tag', 2); step('snow', low ? 2 : 4);

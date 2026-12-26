@@ -529,3 +529,17 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 523 | On the pitch the net hung in front of people's faces. | Thinner cord, and clear where it is close. |
 | 524 | Taking a game up again the moment you left it could make the story ask for it twice. | It counts. |
 | 525 | On a phone the sheep and Bosun were a few dots far up the field. | The camera starts closer, and while they are too small to see each has its name over it. |
+| 526 | Thursday, the day of the murder, was mostly reading. | A fifth fewer words, and every clue still there. |
+| 527 | The clue in Manus's handwriting was only described. | Colm holds up the envelope and the docket, and you can see it for yourself. Ingrid shows the tide chart with Wednesday night ringed, and the sergeant his page of eight killers. |
+| 528 | The stream at Glengesh was blotchy white, with a dark crack beside it. | Clear water, with thin broken white running down it. |
+| 529 | The island's roads were plain strips. | Two wheel tracks with grass up the middle, finer leaves on the trees, and paler sand. |
+| 530 | The opening pictures and the cliff path went half a minute with nothing new to hear. | Each picture has its own sounds, and a wave breaks far below the cliffs, with gulls, ravens and larks. |
+| 531 | The stream beside the road at Glengesh made no sound. | It chatters over its stones as you pass, louder where it falls. |
+| 532 | Getting anywhere needed two thumbs, or two hands. | "Walk for me" (T on a keyboard): one tap, and she walks to the next part of the story by herself, by the paths. Push the stick and you have her back. |
+| 533 | The loading screen waited for five musicians who are not in the first picture. | They take their seats a few seconds later, and the title is up sooner. |
+| 534 | "Walk for me" stopped short when Bosun was leading, or when a ball lay near the person you wanted. | She goes right up to them. The view stands a little to one side, so she never hides the road or who is waiting on it. |
+| 535 | Colm the postman walked off round you as you came up to talk to him, and Tadhg ran away over the hill. | Whoever you have come to see stops and turns to you. |
+| 536 | You could walk for minutes on the story's roads and meet no animal. | There is something wild to meet on every day's walk: choughs over the cliffs, a seal off the pier, an owl by lantern light, a fox at dusk. |
+| 537 | On a gamepad there was no way to walk without the stick, or to skip a long walk. | Down on the arrow pad and she walks there herself; right, and you are there. |
+| 538 | Tuesday, Wednesday and the last Sunday had more talk than play. | A sixth fewer words, with the jokes and the clues still there. |
+| 539 | People told you about things you never saw. | They hold them up: the plan of Sorcha's boat, the red and blue marks on the sheep, the big man's order, the county's forms, and the tune with the gap in it. |

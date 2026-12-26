@@ -647,6 +647,30 @@ export function* shower(kind: Shower, seconds: number, sr: number, rnd: Random):
   return normalise(chans, 0.8);
 }
 
+/** A small stream among stones: air going under and coming up again, each time round the same few hollows, and only a little hiss over it. */
+export function* brook(seconds: number, sr: number, rnd: Random): Render {
+  const over = Math.floor(sr * 0.9), n = Math.floor(seconds * sr) + over;
+  // Every hollow has its own size, and so its own note. Both ears hear all of them, some nearer one than the other.
+  const hollows = Array.from({ length: 11 }, () => ({ hz: 430 * 5 ** rnd(), lean: 0.25 + 0.5 * rnd(), beat: 1.4 + 3.4 * rnd() }));
+  const chans = [new Float32Array(n), new Float32Array(n)];
+  for (const x of chans) {
+    const a = new Biquad(sr, 'band', 1250, 0.4), b = new Biquad(sr, 'low', 3300, 0.6), swell = new Drift(rnd, 5 / sr);
+    for (let i = 0; i < n; i++) { x[i] = b.run(a.run(rnd() * 2 - 1)) * 0.2 * (1 + 0.3 * swell.next()); if (i % (SLICE * 4) === 0) yield; }
+  }
+  for (const h of hollows) for (let t = rnd() * 0.3; t < n / sr - 0.2;) {
+    // They come in runs of three or four, going up as the hollow fills.
+    const run = 2 + Math.floor(3 * rnd()), loud = 0.12 + 0.5 * rnd() ** 2;
+    for (let k = 0; k < run; k++, t += 0.03 + 0.06 * rnd()) {
+      if (t > n / sr - 0.2) break;
+      const hz = h.hz * (1 + 0.07 * k) * (0.92 + 0.16 * rnd()), decay = 0.008 + 9 / hz, amp = loud * (1 - 0.15 * k);
+      bubble(chans[0]!, sr, t, hz, decay, amp * h.lean); bubble(chans[1]!, sr, t, hz, decay, amp * (1 - h.lean));
+    }
+    t += (-Math.log(1 - 0.98 * rnd()) / h.beat) * 0.8;
+    yield;
+  }
+  return normalise(chans.map((x) => loopable(x, over)), 0.8);
+}
+
 /** Water meeting something that will not move: a thump you feel, a wall of white, and what went up coming down again. */
 export function* breaker(sr: number, rnd: Random, size: number): Render {
   const seconds = 3.6 + 1.6 * size, n = Math.floor(seconds * sr), hit = 0.5 + 0.3 * rnd();

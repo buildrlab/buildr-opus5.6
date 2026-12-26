@@ -102,7 +102,7 @@ export function makeBasalt(low: boolean, wide: number): THREE.MeshLambertMateria
         if (loose > 0.5) { bc = mix(vec3(0.165, 0.170, 0.180), own < 0.35 ? vec3(0.225, 0.155, 0.125) : own > 0.8 ? vec3(0.40, 0.385, 0.35) : vec3(0.150, 0.155, 0.165), 0.75) * vC.x * (0.7 + 0.6 * g.h) * mix(1.0, 0.62, wet); heap = smoothstep(0.42, 0.08, vAt.y) * 0.8; }
         if (heap > 0.004) {
           float n1 = texture2D(tNoise, vWP.xz * 0.017).r, n2 = (texture2D(tNoise, vWP.xz * 0.061).r * 0.55 + texture2D(tNoise, vec2(dot(vWP.xz, vec2(0.81, 0.59)), dot(vWP.xz, vec2(-0.59, 0.81))) * 0.041).r * 0.45 - 0.5) * 1.35 + 0.5;
-          vec3 sand = mix(vec3(0.50, 0.385, 0.235), vec3(0.66, 0.545, 0.365), smoothstep(0.42, 0.60, n1 * 0.6 + n2 * 0.4));
+          vec3 sand = mix(vec3(0.430, 0.372, 0.280), vec3(0.590, 0.530, 0.420), smoothstep(0.42, 0.60, n1 * 0.6 + n2 * 0.4));
           // on a steep bank it is seen from the side
           vec3 fq = cross(gx, gy); fq /= max(length(fq), 1e-9); vec2 bank = abs(fq.y) < 0.75 ? normalize(fq.xz + 1e-6) : vec2(0.0);
           Bit bs = skGrain(vWP.xz + bank * y, gx.xz + bank * gx.y, gy.xz + bank * gy.y, 3.0, 2.6, 0.0); sand *= bs.c / vec3(0.221, 0.218, 0.214);

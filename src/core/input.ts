@@ -1,13 +1,13 @@
 import { clamp } from './math';
 
-export type Action = 'help' | 'jump' | 'use' | 'whistle' | 'photo' | 'pause' | 'mute' | 'confirm' | 'chart' | 'album';
+export type Action = 'help' | 'jump' | 'use' | 'whistle' | 'photo' | 'pause' | 'mute' | 'confirm' | 'chart' | 'album' | 'walk' | 'skip';
 export type Device = 'keyboard' | 'touch' | 'gamepad';
 
 const KEYS: Record<string, Action> = {
   Space: 'jump', KeyE: 'use', KeyF: 'use', Enter: 'confirm', NumpadEnter: 'confirm', KeyQ: 'whistle',
   KeyP: 'photo', Escape: 'pause', KeyM: 'mute', KeyH: 'help', Slash: 'help', Tab: 'chart', KeyB: 'album',
 };
-const PAD: Record<number, Action> = { 0: 'jump', 2: 'use', 3: 'whistle', 8: 'photo', 9: 'pause', 12: 'chart' };
+const PAD: Record<number, Action> = { 0: 'jump', 2: 'use', 3: 'whistle', 8: 'photo', 9: 'pause', 12: 'chart', 13: 'walk', 15: 'skip' };
 
 /** Keyboard and mouse, touch, and gamepad folded into one set of intentions. */
 export class Input {
@@ -45,6 +45,15 @@ export class Input {
   private padButtons: boolean[] = [];
   /** Set by scripted play, for tests. */
   script: { x: number; y: number; run: boolean; jumpHeld: boolean; shield: boolean; useHeld?: boolean } | null = null;
+
+  /** Pushes the stick for her while the player leaves it alone. */
+  auto: { x: number; y: number; run: boolean } | null = null;
+  /** The player is pushing it. */
+  pushed = false;
+  /** As if the button had been pressed. */
+  nudge(action: Parameters<Input['take']>[0]): void {
+    this.pressed.add(action);
+  }
 
   constructor(private surface: HTMLElement) {
     addEventListener('keydown', (e) => {
@@ -187,6 +196,8 @@ export class Input {
       this.shield = this.script.shield;
       this.useHeld = this.script.useHeld ?? false;
     }
+    this.pushed = Math.hypot(x, y) > 0.25;
+    if (this.auto && !this.pushed) ({ x, y, run: this.run } = this.auto);
     const length = Math.hypot(x, y);
     const scale = length > 1 ? 1 / length : 1;
     this.move.x = clamp(x * scale, -1, 1);

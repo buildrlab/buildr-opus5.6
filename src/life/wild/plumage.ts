@@ -9,7 +9,7 @@ import { steady } from '../steady';
 import { clamp, lerp, smooth } from '../rig';
 import { evenAxis, primDistance, sculpt, type Prim, type V3 } from '../sculpt';
 
-export type Species = 'gull' | 'gannet' | 'puffin' | 'wader' | 'lark' | 'owl' | 'petrel' | 'eagle' | 'swallow' | 'chough';
+export type Species = 'gull' | 'gannet' | 'puffin' | 'wader' | 'lark' | 'owl' | 'petrel' | 'eagle' | 'swallow' | 'chough' | 'crow';
 
 /** How far along a feather or a row of them: `q` 0 at the body, 1 at the wing tip; `v` 0 at the root, 1 at the end. */
 type Dye = (q: number, v: number) => number;
@@ -553,6 +553,50 @@ export const LOOKS: Record<Species, Look> = {
     tail: { long: 0.13, count: 10, spread: 0.6, width: 0.017, outer: 0.96, dye: () => 0x111118 },
     fringe: 0.05,
     gloss: 0.4,
+  },
+  // The hooded crow: grey, in a black hood, with black wings and tail.
+  crow: {
+    length: 0.47,
+    legs: 0.095,
+    cell: 0.0145,
+    prims: [P(0, [0, 0, 0.055], [0, -0.004, -0.12], 0.074, 0.034, 0.035), P(1, [0, 0.066, 0.128], [0, 0.07, 0.146], 0.044, 0.04, 0.035)],
+    neck: [0, 0.038, 0.085],
+    bill: [
+      [0.176, 0.086, 0.054, 0.0125],
+      [0.198, 0.083, 0.0525, 0.0095],
+      [0.218, 0.0765, 0.0525, 0.0062],
+      [0.234, 0.065, 0.0545, 0.002],
+    ],
+    coat: `float hood = S(0.066, 0.078, p.z + 0.1 * p.y + 0.008 * bNoise(p.xz * 90.0));
+      float bib = S(0.045, 0.06, p.z) * S(-0.005, -0.03, p.y) * S(0.04, 0.02, abs(p.x));
+      return mix(${rgb(0x8d8a86)} * (0.9 + 0.16 * bNoise(p.xz * 60.0)), ${rgb(0x15151b)}, max(hood, bib));`,
+    horn: `return mix(${rgb(0x1a1a1d)}, ${rgb(0x2c2c30)}, S(-0.4, 0.6, v));`,
+    iris: 0x120a08,
+    ring: 0x16161c,
+    eye: [0.95, 0.5, 0.2],
+    legColor: 0x1b1b1e,
+    wing: {
+      span: 0.5,
+      chord: 0.18,
+      wrist: 0.4,
+      hand: 0.68,
+      fore: 0.26,
+      sweep: 0.42,
+      arm: 9,
+      tips: 10,
+      splay: 1.18,
+      slim: 0.62,
+      reach: 1.15,
+      cover: () => 0x15151b,
+      below: 0x7d7a77,
+      second: () => 0x131318,
+      prime: () => 0x111115,
+      under: 0x2b2b30,
+      dark: 1.2,
+    },
+    tail: { long: 0.16, count: 10, spread: 0.55, width: 0.02, outer: 0.92, dye: () => 0x121216 },
+    fringe: 0.05,
+    gloss: 0.25,
   },
   petrel: {
     length: 0.18,

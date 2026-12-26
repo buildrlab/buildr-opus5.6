@@ -56,12 +56,12 @@ export const adrift: {
   home: StoryLine[];
 } = {
   out: [
-    you('Sorcha built this boat, and she had never sat in her.'), you('We went out past the point, to see the island from the sea.'),
+    you('We went out past the point, to see the island from the sea.'),
     sorcha('Look at it. You would nearly think it was a place.'),
-    sorcha("That's far enough. It's the biggest tide of the month, and it turns about now."), felt('worried', sorcha("I'd like to be in before it does.")),
+    felt('worried', sorcha("That's far enough. It's the biggest tide of the month, and it turns about now.")),
   ],
   turn: [
-    you('The water went smooth. Then all of it started to go the one way, and it was not our way.'),
+    you('Then all the water started to go the one way, and it was not our way.'),
     sorcha("That's it turning. Pull. Pull, now."),
     sorcha("That's my oar. That's half of my oar."),
     sorcha("I made the boat. I didn't make the oars. I want that known."),
@@ -77,11 +77,11 @@ export const adrift: {
       [felt('afraid', sorcha("Tadhg is up at Delia's. He has no coat with him.")), sorcha("I don't know why I'm thinking about his coat.")],
       [sorcha("Give me your hand a minute. Right. That's all I wanted. Round with her!")],
     ],
-    done: [felt('warm', sorcha('You have her. You have her! Oh, look at my feet. We have half the sea in here.'))],
+    done: [felt('warm', sorcha('You have her! Oh, look at my feet. We have half the sea in here.'))],
   },
   bail: {
     goal: 'Throw the water out of the boat',
-    how: 'Scoop it up and throw it over the side. Get ahead of what is coming in.',
+    how: 'Scoop it up and throw it over the side.',
     start: [sorcha("There's a tin. Throw it with the wind, or you'll only be handing it to me.")],
     slips: [
       [sorcha("It's coming in as fast as it's going out. Go on. Go on!")],
@@ -92,9 +92,9 @@ export const adrift: {
   },
   light: [
     you('A light, low down. Then it was gone. Then it was there.'),
-    sorcha("There's nobody out. There's nobody would be out in this."),
+    sorcha("Nobody would be out in this."),
     you('Then somebody blew a whistle, the way you would to stop a match.'),
-    sorcha("That's Manus Friel. He's sixty-eight, and he has one good shoulder. He's by himself."),
+    sorcha("That's Manus Friel. He's sixty-eight, with one good shoulder, and he's by himself."),
   ],
   rope: {
     goal: 'Catch his rope',
@@ -105,7 +105,7 @@ export const adrift: {
       [sorcha("He's hauling it back in with the one arm."), shout('Again.', 'Manus')],
       [sorcha('I have it! I have the end of it. Take a hold of me!')],
     ],
-    done: [you('He tied us on, and he turned round, and he rowed the three of us home.')],
+    done: [you('He tied us on, and he rowed the three of us home.')],
   },
   tow: [
     sorcha('What had you out in that, Manus?'),
@@ -115,8 +115,8 @@ export const adrift: {
     manus('Take this. Blow it, the next time. It was never once wrong in twenty-two years.'), felt('warm', manus("I'll want it back on Friday, for the match.")),
   ],
   home: [
-    you('There was a lantern on the slip, on a stone, and nobody with it.'),
-    you('Nóra was there with the net on her knee. She looked at the boats, and she counted us.'),
+    you('There was a lantern on the slip, and nobody with it.'),
+    you('Nóra was there with the net on her knee. She counted us.'),
     line('Three.', 'Nóra'),
     you('And she got up, and she went home.'),
   ],
@@ -152,7 +152,7 @@ export const roof: {
   ],
   morning: [
     you('There was a new rope over my thatch in the morning, and the straw was combed.'),
-    you('It was tied with a very small, tidy knot. It looked like the full stop at the end of something.'),
+    you('It was tied with a very small, tidy knot, like a full stop.'),
     you('It rained before breakfast. Not one drop came in.'),
   ],
 };
@@ -169,16 +169,16 @@ export const fog: {
   home: StoryLine[];
 } = {
   start: [
-    you('The sheep were in, and I turned round to tell Packie, and there was no hill.'),
-    you('There was no Packie either. He had gone back up for something.'),
+    you('I turned round to tell Packie the sheep were in, and there was no hill.'),
+    you('There was no Packie either.'),
   ],
   find: {
     goal: "Follow Packie's whistle through the fog",
-    how: 'Stand still, and listen for which side it is on. If Bosun sits down, do not take another step.',
+    how: 'Listen for which side it is on. If Bosun sits down, do not take another step.',
     calls: [shout('Packie!', 'You'), shout('Packie! Where are you?', 'You'), shout('Whistle again!', 'You')],
     way: [
-      [you('That is him. Two notes. He says the sheep sit down when they hear it.')],
-      [you('I can hear the sea. It is a long way down, and it is quite near.')],
+      [you('That is him. Two notes.')],
+      [you('I can hear the sea. It is a long way down, and quite near.')],
       [you('There is somebody talking. That is not Packie.')],
     ],
     edge: [
@@ -192,13 +192,13 @@ export const fog: {
     you('Packie!'),
     felt('lying', condy('Ah. Good. You can give me a hand. He was going over, and I got him by the coat.')),
     packie('I was sitting down.'),
-    felt('lying', condy("He's confused. You'd want somebody to mind him, in a place like this.")), condy("You'd want him in a nice house, in a row."),
+    felt('lying', condy("He's confused. You'd want him minded, in a nice house, in a row.")),
     felt('angry', packie("I have been sitting on that rock since before you were born. Let go of my coat.")),
     you('He let go of it. He took a moment to do it.'),
   ],
   home: [
     you("There were four blue marks on the shoulder of Packie's coat, going down the hill."), felt('worried', you('He rubbed at them the whole way.')),
-    packie("I only went up to see was she there. Don't mind me. Come on and count."),
+    packie("I only went up to see was she there. Don't mind me."),
   ],
 };
 
@@ -231,15 +231,14 @@ export const strand: {
 } = {
   start: [
     you('There was somebody there before me.'),
-    felt('worried', you('No cap, and no torch. He was going backwards up the strand, dragging one boot.')),
-    you('He was rubbing it out.'),
+    felt('worried', you('He was going backwards up the strand, dragging one boot. He was rubbing it out.')),
   ],
   stop: [
     you('Then Bosun growled. I did not know that he could.'),
   ],
   call: [
     line('Is that you, miss?', 'Somebody'),
-    line("You'd be perished. Come down out of that, and I'll see you home.", 'Somebody'),
+    line("Come down out of that, and I'll see you home.", 'Somebody'),
   ],
   stay: { goal: 'Stay down, and stay still', how: 'He has no light. If you do not move, he cannot see you.' },
   near: [
@@ -249,7 +248,7 @@ export const strand: {
     line('Ah, there you are.', 'Somebody'),
   ],
   away: [
-    you('Then there were torches at the far end, and he walked off.'), you('He did not run. He walked, like a man on his way home.'),
+    you('Then there were torches, and he walked off, like a man on his way home.'),
     felt('calm', you('He had left me the half of it.')),
   ],
 };

@@ -91,9 +91,9 @@ void main() {
   }
   vec3 sky;
   if (hit) {
-    for (int i = 0; i < 5; i++) { float m = 0.5 * (t0 + t); vec3 p = vP + rd * m; if (p.y < skHeight(p.xz)) t = m; else t0 = m; }
+    for (int i = 0; i < 8; i++) { float m = 0.5 * (t0 + t); vec3 p = vP + rd * m; if (p.y < skHeight(p.xz)) t = m; else t0 = m; }
     vec3 p = vP + rd * t, hn = skNormal(p.xz); vec4 sp = texture2D(tSplat, skTexM(p.xz)); float cav = texture2D(tGround, skTex(p.xz)).b;
-    float bed = texture2D(tNoise, vec2(dot(p.xz, vec2(0.024, -0.018)), p.y * 0.17), 1.5).b;
+    float bed = texture2D(tNoise, vec2(dot(p.xz, vec2(0.024, -0.018)), p.y * 0.17), 2.2).b; bed = mix(0.46, bed, 0.50);
     vec3 rock = mix(vec3(0.105, 0.105, 0.112), vec3(0.285, 0.265, 0.235), smoothstep(0.28, 0.66, bed));
     vec3 land = mix(skTurf(p.xz, sp.g, p.y), rock, smoothstep(0.86, 0.72, hn.y));
     land = mix(land, vec3(0.30, 0.24, 0.16), sp.r * 0.7);
@@ -190,7 +190,7 @@ void main() {
           vec3 at = (vec3(texture2D(tNoise, vec2(0.13, run * 0.040)).r, texture2D(tNoise, vec2(0.57, run * 0.033)).r, texture2D(tNoise, vec2(0.81, run * 0.047)).r) - 0.5) * vec3(1.6, 2.6, 2.6) * mix(1.0, 0.30, low) + vec3(0.0, 0.62, -0.58) * (0.35 + 0.65 * low); // it comes down on the middle of the pool
           vec3 wide = vec3(0.40, 0.19, 0.17) * (1.0 + 0.9 * burst + 0.7 * low), g3 = (vec3(x) - at) / wide;
           float dens = dot(exp(-g3 * g3), vec3(1.0, 0.72, 0.60)) + 0.15 * smoothstep(1.7 + 0.5 * low, 0.3, abs(x)) * (0.4 + burst);
-          float th = a * 0.55 + mid * 0.45, fallA = smoothstep(0.06, 1.20, dens * (0.015 + 1.75 * smoothstep(0.40, 0.70, th) + 0.55 * burst * smoothstep(0.30, 0.55, a)) * (0.40 + 1.0 * surge)) * smoothstep(1.0, 0.8, e);
+          float th = a * 0.55 + mid * 0.45, fallA = smoothstep(0.06, 1.20, dens * (0.34 + 1.30 * smoothstep(0.34, 0.72, th) + 0.55 * burst * smoothstep(0.30, 0.55, a)) * (0.40 + 1.0 * surge)) * smoothstep(1.0, 0.8, e);
           float seep = texture2D(tNoise, vec2(x * 0.33 + 0.2, run * 0.022)).r * 0.6 + texture2D(tNoise, vec2(x * 1.1, run * 0.05)).g * 0.4; // it finds its way down in long dark tongues
           float wet = 0.64 * smoothstep(1.0, 0.50, e + (seep - 0.5) * 1.1); // the rock round it is black with spray
           // on the flat: brown water over stones, broken by riffles

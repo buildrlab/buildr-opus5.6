@@ -281,7 +281,7 @@ export class Mixer {
   }
 
   /** Where the listener is. */
-  get at() { return { x: this.earX, z: this.earZ }; }
+  get at() { return { x: this.earX, y: this.earY, z: this.earZ }; }
 
   distance(p: { x: number; y: number; z: number }) { return Math.hypot(p.x - this.earX, p.y - this.earY, p.z - this.earZ); }
 }

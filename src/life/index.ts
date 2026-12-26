@@ -24,6 +24,7 @@ import { Racers } from './wild/racers';
 import { Session } from './player/session';
 import { Wild } from './wild';
 import { Roam } from './wild/roam';
+import { Meetings } from './wild/meetings';
 import { Sights } from './wild/sights';
 
 const EARTH = [new THREE.Color(0x4a3524), new THREE.Color(0x6a4c30), new THREE.Color(0x57713a)];
@@ -43,6 +44,7 @@ export interface LifeInternals {
   puca: Puca;
   people: People;
   toy: Toy;
+  meetings: Meetings;
 }
 
 export function create(
@@ -208,6 +210,8 @@ export function create(
   wild.raids.marks.unshift({ at: () => people.fish, taken: (thief) => people.robbed(thief) });
   roam.hares = wild.hares;
   wild.hares.near(roam.bands.filter((b) => b.kind === 'fox').map((b) => roam.spot(b.home, 16, 26, 0.5, ctx.rng('leverets')) ?? b.home));
+  const meetings = new Meetings(ctx, world, wild, roam);
+  object.add(meetings.object);
   const shades = new Shades(world);
   object.add(shades.mesh);
   /** Half the width and length of what each kind puts on the ground, and how high its middle rides. */
@@ -287,7 +291,7 @@ export function create(
   if (people) people.hers = keeper.talk;
   return {
     object,
-    internals: { breath, dog, mind, keeper, wild, roam, session, racers, puca, people, toy },
+    internals: { breath, dog, mind, keeper, wild, roam, session, racers, puca, people, toy, meetings },
     ponies: roam,
     way(goal: THREE.Vector3) {
       nav.prepare(Infinity);
@@ -316,6 +320,7 @@ export function create(
     folk: (look, keep) => shop.make(look, keep),
     change: (look, badge) => keeperModel.change(look, badge),
     session: (spot, on) => session.set(spot, on),
+    readySession: () => session.prepare(),
     racers,
     people,
     crews: people.crews,
@@ -434,6 +439,7 @@ export function create(
       dogModel.detail(ctx.camera.position.distanceTo(dog.headWorld));
       bits.update(dt);
       wild.flame.copy(keeper.flameWorld);
+      meetings.update(dt, st);
       wild.update(dt, st, mind);
 
       breath.weather(dt, st, (world.object?.userData.moods as { snow?: number } | undefined)?.snow ?? 0);
@@ -496,6 +502,7 @@ export function create(
       wrens.dispose();
       shop.dispose();
       bits.dispose();
+      meetings.dispose();
       wild.dispose();
       roam.dispose();
       object.removeFromParent();

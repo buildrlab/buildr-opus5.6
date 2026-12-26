@@ -14,9 +14,14 @@ const POOL_NOTES = [81, 83, 86, 88, 93] as const;
 
 /** Next to the streams, which go up to 1. */
 const LOUGH_FALL = 1.35;
+/** The stream at her feet. Under talk, and over the wind of an ordinary day. */
+const BROOK = 0.65;
 
 interface Grove { x: number; z: number; r: number }
 interface Fall { x: number; y: number; z: number; size: number }
+
+/** A piece of a stream: how steep it is there, 0 standing .. 1 falling, and whether it is under a road. */
+interface Reach { x: number; y: number; z: number; steep: number; under: boolean }
 
 interface Hum { level: GainNode; pan: StereoPannerNode }
 
@@ -33,6 +38,8 @@ export class Nearby {
   private leaves: { level: GainNode; pan: StereoPannerNode; colour: BiquadFilterNode } | undefined;
   private water: { level: GainNode; pan: StereoPannerNode; colour: BiquadFilterNode } | undefined;
   private weight: { level: GainNode; pan: StereoPannerNode; colour: BiquadFilterNode } | undefined;
+  private brook: { level: GainNode; pan: StereoPannerNode; colour: BiquadFilterNode } | undefined;
+  private reaches: Reach[] | undefined;
   private nextSong = 0;
   private nextTwig = 0;
 
@@ -59,6 +66,12 @@ export class Nearby {
   /** Ten times a second. `hush` 0..1 is the finale holding its breath. */
   update(state: GameState, hush: number) {
     const t = this.mixer.ac.currentTime;
+    // Over on the mainland, everything else here is somewhere else, though it has the same numbers.
+    if (this.world?.where === 'mainland') {
+      for (const n of [this.leaves, this.water, this.weight, this.ribbons, this.flock, ...this.hums]) n?.level.gain.setTargetAtTime(0, t, 0.3);
+      return this.stream(state, t, hush);
+    }
+    this.brook?.level.gain.setTargetAtTime(0, t, 0.3);
     if (this.onSeabed(state)) this.seabed(state, t);
     this.stones(state, t);
     this.birds(state, t, hush);
@@ -68,8 +81,8 @@ export class Nearby {
   }
 
   /** A looping noise that can be leaned on, made once its sound exists. */
-  private noise(kind: BiquadFilterType, hz: number, q: number) {
-    const buffer = this.mixer.pick('noise');
+  private noise(kind: BiquadFilterType, hz: number, q: number, of = 'noise') {
+    const buffer = this.mixer.pick(of);
     if (!buffer) return undefined;
     const { ac } = this.mixer;
     const s = ac.createBufferSource(), colour = ac.createBiquadFilter(), level = ac.createGain(), pan = ac.createStereoPanner();
@@ -123,6 +136,42 @@ export class Nearby {
       const [key, gain, reach] = night ? (['robin', 0.06, 13] as const) : who < 0.45 ? (['robin', 0.12, 15] as const) : who < 0.8 ? (['finch', 0.1, 17] as const) : (['pigeon', 0.13, 20] as const);
       if (!night || who < 0.3) this.mixer.place(key, perch(), { gain, reach, rate: 0.94 + 0.12 * this.rng(), room: 0.35 });
     }
+  }
+
+  /** The burn down Glengesh, all of it that is near enough to hear: a chatter where it is level, and white water where it falls. */
+  private stream(state: GameState, t: number, hush: number) {
+    const land = this.world?.mainland as (NonNullable<World['mainland']> & { burn?: { x: number; y: number; z: number }[] }) | undefined, burn = land?.burn;
+    if (!burn?.length) return;
+    this.reaches ??= burn.map((p, i) => {
+      const a = burn[Math.max(0, i - 3)]!, b = burn[Math.min(burn.length - 1, i + 3)]!;
+      const steep = Math.min(1, Math.max(0, (a.y - b.y) / Math.max(1, Math.hypot(a.x - b.x, a.z - b.z)) / 0.5));
+      return { x: p.x, y: p.y, z: p.z, steep, under: !!land?.road?.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 5) };
+    });
+    let talk = 0, white = 0, px = 0, pz = 0, near = 1e9;
+    const p = state.player.position;
+    for (const r of this.reaches) {
+      const d = this.mixer.distance(r);
+      if (d > 120) continue;
+      near = Math.min(near, d);
+      // What falls carries further than what runs.
+      const heard = (r.under ? 0.55 : 1) / (1 + (d / (5 + 6 * r.steep)) ** 2);
+      talk += heard * (0.55 + 0.45 * r.steep); white += heard * r.steep ** 1.5;
+      px += (r.x - p.x) * heard; pz += (r.z - p.z) * heard;
+    }
+    if (!talk && !this.brook) return;
+    const quiet = 1 - 0.8 * hush, side = this.mixer.side(px, pz) * 0.75;
+    this.brook ??= this.noise('lowpass', 5200, 0.4, 'brook');
+    if (this.brook) {
+      // Seven or so of them make the whole of what is beside her.
+      this.brook.level.gain.setTargetAtTime(BROOK * Math.min(1.25, Math.sqrt(talk / 6)) * (talk > 0.02 ? 1 : 0) * quiet, t, 0.3);
+      this.brook.pan.pan.setTargetAtTime(side, t, 0.3);
+      this.brook.colour.frequency.setTargetAtTime(1300 + 3900 * Math.exp(-near / 22), t, 0.4);
+    }
+    if (white > 0.02) this.water ??= this.noise('bandpass', 1100, 0.35);
+    if (!this.water) return;
+    this.water.level.gain.setTargetAtTime(0.6 * Math.min(1.2, Math.sqrt(white / 5)) * quiet, t, 0.3);
+    this.water.colour.frequency.setTargetAtTime(700 + 700 * Math.exp(-near / 25), t, 0.4);
+    this.water.pan.pan.setTargetAtTime(side, t, 0.3);
   }
 
   /** The nearest falling water. */

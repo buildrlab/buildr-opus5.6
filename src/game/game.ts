@@ -31,6 +31,7 @@ import { Places } from './places';
 import { RISE, Risers } from './risers';
 import { storeSave, type SaveData } from './save';
 import { Rainbow } from './rainbow';
+import { AutoWalk } from './autowalk';
 import { DAY, Weather } from './weather';
 import { MAG, magBed } from '../world/mainland/hollows';
 import type { Stage } from '../nollaig/midnight';
@@ -154,6 +155,8 @@ export class Game {
     const none: readonly { x: number; z: number; r: number }[] = [];
     this.player.also = () => this.life.people?.solid ?? none;
     this.player.pier = () => this.pierhead;
+    this.autoWalk = new AutoWalk(input, camera, state.player);
+    this.autoWalk.lost = () => ui.toast('There is something in her way. Walk her round it, and ask again', 5);
     this.weather = new Weather(state, world, colliders, ctx.rng('weather'));
     this.tune = story.tune(ctx.rng('tune'));
     this.glints = new Glints(ctx.uniforms);
@@ -645,6 +648,8 @@ export class Game {
     const skip = input.device === 'touch' ? 'tap “Skip the walk”' : input.device === 'keyboard' ? 'press G to skip the walk' : 'skip the walk from the menu';
     ui.toast(this.canSkip ? `Go towards the small light, or ${skip}` : left > 12 ? 'Go towards the small light' : 'It is just there, under the small light', 6);
   }
+  /** She goes there by herself, if she is asked to. */
+  readonly autoWalk: AutoWalk;
   /** Whether a way past the walk is being offered. */
   canSkip = false;
 
@@ -659,6 +664,8 @@ export class Game {
       this.nextFor = 60;
       this.lastGame = null;
     }
+    if (this.ordeal?.active || sport?.active || state.inside || !this.task) this.autoWalk.stop();
+    else if (this.busy || state.cinematic) this.autoWalk.pause();
     if (this.ordeal?.active) return ui.goal(this.ordeal.goal, this.ordeal.turn);
     if (sport?.active && sport.quest) return ui.goal(sport.quest.text, sport.quest.turn);
     if (sport?.active || player.play || this.busy || state.cinematic || state.inside) return ui.goal(null);
@@ -667,6 +674,7 @@ export class Game {
       const way = this.along(at);
       this.faceWay(way, dt);
       this.helpAlong(way, dt);
+      this.autoWalk.update(this.task, way, dt, way.left < 1.5 || !!ui.reading, !!ui.promptNow && way.left < 7);
       this.marked = true;
       // Close to it the light is over the thing itself, unless there is a corner to go round first.
       const last = way.left < 48 && !way.round;
@@ -1902,7 +1910,7 @@ export class Game {
       state.player.yaw = yaw;
       state.player.gesture = 'sit';
       this.life.placeDog(new THREE.Vector3(position.x + Math.sin(yaw) * 1.1 + Math.cos(yaw) * 1.1, position.y, position.z + Math.cos(yaw) * 1.1 - Math.sin(yaw) * 1.1), yaw);
-      this.life.session?.(cottage, true);
+      this.seating = 1.6;
     }
     const lamp = this.site('strand').lamp;
     const out = v1.copy(landing.position).sub(lamp).setY(0).normalize().clone();
@@ -3050,7 +3058,21 @@ export class Game {
 
   /* ---------------------------------------------------------------- every frame */
 
+  /** Seconds before the next piece of the band behind the title is made. They are not in the first picture, so the loading screen does not wait for them. */
+  private seating = 0;
+  private seatBand(dt: number): void {
+    const { cottage } = this.world.sites;
+    if (!this.state.title || !cottage) this.seating = 0;
+    if (!this.seating || (this.seating -= dt) > 0) return;
+    if (this.life.readySession?.() === false) this.seating = 0.2;
+    else {
+      this.seating = 0;
+      this.life.session?.(cottage!, true);
+    }
+  }
+
   update(dt: number): void {
+    this.seatBand(dt);
     this.clock.dt = dt;
     const s = this.state;
     const p = s.player;

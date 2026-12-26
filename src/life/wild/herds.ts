@@ -169,6 +169,31 @@ export class Sheep extends Herd {
       }
     });
   }
+  /** The fold farthest from `from` grazes at `at` instead, if any is far enough off not to be missed. */
+  flit(from: THREE.Vector3, at: THREE.Vector3): boolean {
+    let best = -1;
+    let far = 110;
+    this.mids.forEach((m, f) => {
+      if (m.distanceTo(from) > far) {
+        far = m.distanceTo(from);
+        best = f;
+      }
+    });
+    if (best < 0) return false;
+    const move = v.subVectors(at, this.homes[best]);
+    this.homes[best] = at.clone();
+    for (const e of this.ewes) {
+      if (e.flock !== best) continue;
+      e.p.x += move.x;
+      e.p.z += move.z;
+      e.p.y = this.world.heightAt(e.p.x, e.p.z);
+      e.rest = false;
+      e.lie = 0;
+      e.graze = e.g = 1;
+      e.goal = e.speed = 0;
+    }
+    return true;
+  }
   protected tick(dt: number, st: GameState) {
     const B = this.bone;
     const dog = st.dog.position;
@@ -238,6 +263,12 @@ export class Sheep extends Herd {
             e.t += 6;
           }
         }
+      } else if (dp < 21 && pace > 1.2 && !e.rest && (e.graze || e.goal > 0) && (this.time * 0.13 + i * 0.37) % 1 < 0.75) {
+        // One head comes up, and then they all do, and go round after her as she passes.
+        if (this.rng() < dt * (4 + 40 / (dp + 1))) {
+          e.graze = e.goal = 0;
+          e.t = 3 + this.rng() * 3;
+        }
       } else if (dd < 16 && e.graze) {
         // heads come up when the dog is about
         e.graze = 0;
@@ -245,6 +276,8 @@ export class Sheep extends Herd {
         e.t = 1.5 + this.rng() * 2;
         e.look = clamp(wrapAngle(Math.atan2(-dx, -dz) - e.yaw), -1.3, 1.3);
       }
+      if (dp < 24 && pace > 0.4 && e.graze === 0 && e.speed < 0.3)
+        e.look = damp(e.look, clamp(wrapAngle(Math.atan2(-px, -pz) - e.yaw), -1.5, 1.5), 4, dt);
       // keep a body's length apart
       for (let j = i - 5; j <= i + 5; j++) {
         const o = this.ewes[j];
@@ -528,6 +561,38 @@ export class Seals extends Herd {
       }),
     );
   }
+  /** The one that has come to see who is on the shore, and the place in the water it watches from. */
+  private watcher: Pup | null = null;
+  private readonly post = new THREE.Vector3();
+  private leaving = 0;
+  /** One comes up at `at` and looks at her. Called again it goes along with her, under water. Null, and it goes home. */
+  watch(at: THREE.Vector3 | null, tide: number): void {
+    if (!at) {
+      if (this.watcher) this.leaving = 3;
+      return;
+    }
+    this.post.copy(at);
+    this.leaving = 0;
+    if (this.watcher) return;
+    const eye = this.ctx.camera.position;
+    const show = this.presence * this.pups.length;
+    // Whichever is farthest off will not be missed.
+    this.watcher = this.pups.reduce<Pup | null>(
+      (m, s, i) =>
+        i < show && s.state !== 'stranded' && s.p.distanceTo(eye) > Math.max(s.under > 0.8 ? 12 : 48, m ? m.p.distanceTo(eye) : 0) ? s : m,
+      null,
+    );
+    const s = this.watcher;
+    if (!s) return;
+    s.state = 'swim';
+    s.p.set(at.x, tide - 1.4, at.z);
+    s.under = 1;
+    s.t = 1e9;
+    s.yaw = Math.atan2(eye.x - at.x, eye.z - at.z);
+  }
+  get watching(): THREE.Vector3 | null {
+    return this.watcher?.p ?? null;
+  }
   get homes(): THREE.Vector3[] {
     return this.pups.map((s) => s.home);
   }
@@ -536,6 +601,12 @@ export class Seals extends Herd {
     const B = this.bone;
     const cam = this.ctx.camera.position;
     const show = this.presence * this.pups.length;
+    if (this.leaving > 0 && (this.leaving -= dt) <= 0 && this.watcher) {
+      const s = this.watcher;
+      s.p.set(s.home.x + Math.sin(s.sea) * 9, st.tide - 1, s.home.z + Math.cos(s.sea) * 9);
+      s.t = 12;
+      this.watcher = null;
+    }
     for (let i = 0; i < this.pups.length; i++) {
       if (i >= show) break;
       const s = this.pups[i];
@@ -600,8 +671,12 @@ export class Seals extends Herd {
         }
       } else {
         // In the water: circle, bob up, stare, sink.
+        const mine = s === this.watcher;
         const cyc = (this.time * 0.09 + s.bob) % 1;
-        s.under = damp(s.under, cyc > 0.62 ? 1 : 0, 2, dt);
+        const off = mine ? Math.hypot(this.post.x - s.p.x, this.post.z - s.p.z) : 0;
+        // Its own business can wait: this one stays up as long as it is near enough to see.
+        const down = mine ? off > 7 || this.leaving > 0 || (s.under > 0.4 && off > 2) : cyc > 0.62;
+        s.under = damp(s.under, down ? 1 : 0, 2, dt);
         const out = 9;
         v.set(s.home.x + Math.sin(s.sea) * out, 0, s.home.z + Math.cos(s.sea) * out);
         for (let k = 0; k < 3 && this.world.heightAt(v.x, v.z) > st.tide - 1; k++) {
@@ -611,9 +686,10 @@ export class Seals extends Herd {
         const a = this.time * 0.14 + i * 2;
         v.x += Math.sin(a) * 4;
         v.z += Math.cos(a) * 4;
+        if (mine) v.copy(this.post);
         const goal = s.under > 0.4 ? Math.atan2(v.x - s.p.x, v.z - s.p.z) : near < 40 ? to : a;
         s.yaw = wrapAngle(s.yaw + clamp(wrapAngle(goal - s.yaw), -1, 1) * dt * 1.6);
-        speed = 0.25 + s.under * 1.4;
+        speed = mine ? 0.06 + s.under * clamp(off * 0.6, 0.4, 4.5) : 0.25 + s.under * 1.4;
         if (s.t < 0 && near > 24) s.state = 'haul';
         if (s.t < 0) s.t = 8;
       }
@@ -675,6 +751,8 @@ interface Jack {
   pitch: number;
   /** The hare it is boxing with. */
   foe: Jack | null;
+  /** Down the road towards her with its mind elsewhere: 1 coming, 2 up on its haunches and staring. Neither it nor boxers in the road mind the dog till he is on them. */
+  bold: 0 | 1 | 2;
 }
 
 export class Hares extends Herd {
@@ -712,8 +790,41 @@ export class Hares extends Herd {
         from: null,
         pitch: 0,
         foe: null,
+        bold: 0,
       });
     });
+  }
+  /** Somebody will be by here soon: the pair farthest from `from` are at these two places instead, at each other, or else the first of them is on its way down the road to her. */
+  meet(from: THREE.Vector3, one: THREE.Vector3, other: THREE.Vector3, box: boolean): boolean {
+    let far = 90;
+    let at = -1;
+    const show = this.presence * this.jacks.length;
+    for (let i = 0; i + 1 < show; i += 2) {
+      const d = Math.min(this.jacks[i].p.distanceTo(from), this.jacks[i + 1].p.distanceTo(from));
+      if (d < far) continue;
+      far = d;
+      at = i;
+    }
+    if (at < 0) return false;
+    [one, other].forEach((p, k) => {
+      const h = this.jacks[at + k];
+      h.home = p.clone();
+      h.p.copy(p);
+      h.yaw = h.want = Math.atan2(from.x - p.x, from.z - p.z) + (k ? -0.7 : 0.7);
+      h.speed = h.flee = 0;
+      h.t = 5;
+      h.up = 1;
+      h.foe = null;
+      h.bold = box || !k ? 1 : 0;
+    });
+    if (box) {
+      const [a, b] = [this.jacks[at], this.jacks[at + 1]];
+      a.foe = b;
+      b.foe = a;
+      this.round = 14;
+      this.boxT = 34;
+    } else this.boxT = Math.max(this.boxT, 25);
+    return true;
   }
   /** Moves the first pairs to where others would have them. */
   near(places: THREE.Vector3[]) {
@@ -786,7 +897,7 @@ export class Hares extends Herd {
       const pl = st.player.position;
       const dd = Math.hypot(dog.x - h.p.x, dog.z - h.p.z);
       const dp = Math.hypot(pl.x - h.p.x, pl.z - h.p.z);
-      const near = Math.min(dd, dp);
+      const near = h.bold ? Math.min(dd + 5, dp + (h.bold === 1 && !h.foe ? 5 : 0)) : Math.min(dd, dp);
       h.t -= dt;
       let fight = false;
       h.flee = Math.max(0, h.flee - dt);
@@ -794,6 +905,15 @@ export class Hares extends Herd {
         if (h.flee === 0) this.ctx.events.emit('wildlife:call', { kind: 'hare', position: h.p });
         h.flee = 2.6;
         h.from = null;
+        if (h.bold) {
+          // Across in front of her, whichever side it is on, and then away.
+          const vx = st.player.velocity.x;
+          const vz = st.player.velocity.z;
+          const side = Math.sign((h.p.x - pl.x) * vz - (h.p.z - pl.z) * vx) || 1;
+          h.want = Math.atan2(h.p.x - pl.x, h.p.z - pl.z) - side * (h.foe ? -0.7 : 1);
+          h.t = 0.9;
+          h.bold = 0;
+        }
       }
       if (h.flee > 0) {
         // jinks as it goes
@@ -804,6 +924,15 @@ export class Hares extends Herd {
         }
         h.speed = damp(h.speed, 11, 5, dt);
         if (h.foe) h.foe = h.foe.foe = null;
+      } else if (h.bold && !h.foe) {
+        // Loping along, and then it looks up.
+        h.want = Math.atan2(pl.x - h.p.x, pl.z - h.p.z);
+        if (h.bold === 1 && dp < 17) {
+          h.bold = 2;
+          h.t = 4;
+        }
+        h.speed = damp(h.speed, h.bold === 1 ? 4.2 : 0, h.bold === 1 ? 3 : 7, dt);
+        if (h.t < -6 || dp > 95) h.bold = 0;
       } else if (h.foe && this.round > 0) {
         const d = Math.hypot(h.foe.p.x - h.p.x, h.foe.p.z - h.p.z);
         h.want = Math.atan2(h.foe.p.x - h.p.x, h.foe.p.z - h.p.z);
@@ -831,7 +960,7 @@ export class Hares extends Herd {
         h.p.y = y;
       } else h.want = h.yaw + 1.8;
       h.pitch = damp(h.pitch, Math.atan2(ahead - y, 0.6), 10, dt);
-      h.up = damp(h.up, fight || (!h.foe && h.speed < 0.2 && (near < 22 || h.t % 5 < 1.6)) ? 1 : 0, 5, dt);
+      h.up = damp(h.up, fight || (!h.foe && h.speed < 0.2 && (near < 22 || h.bold || h.t % 5 < 1.6)) ? 1 : 0, 5, dt);
       const run = smooth(0.2, 5, h.speed);
       if (h.speed > 0.15) h.hop += dt * (7 + h.speed * 1.35);
       const a = Math.sin(h.hop);
@@ -868,6 +997,10 @@ export class Hares extends Herd {
 export class Dolphins extends Herd {
   private at: { lag: number; side: number; was: boolean }[] = [];
   private centre: THREE.Vector3[];
+  /** They come in to this pool, if there is one, in place of one of their own. */
+  visit(pool: THREE.Vector3 | undefined) {
+    if (pool && this.centre.length) this.centre[0] = pool;
+  }
   private p = new THREE.Vector3();
   constructor(
     ctx: Ctx,

@@ -64,6 +64,7 @@ It was started in one night, and is still being improved, by Claude Opus 5.6, wo
 - **Weave Donegal tweed.** Delia's father's loom. Pick three yarns, throw the shuttle, let it land and beat it home. Turn the pattern where the paper turns, for a herringbone.
 - **Cycle down Glengesh.** Colm's post bicycle, the hairpins of the pass and a bag of letters. Lean with A and D, brake with E before the bend, and ring the bell at the sheep.
 - **Walk Slieve League.** It opens straight from the title screen, and so does Maghera strand. The places are real, drawn in to a size you can walk in a few minutes.
+- **Walk for me.** One tap, and she walks to the next part of the story by herself, by the paths. Push the stick or a key and you have her back.
 - **Skip the walk.** The menu shows the day and what comes next, and will take you straight there.
 - **Play the old story.** Skerrylight began as another game, about a storm, five dark lighthouses and a lantern that keeps blowing out. It is still there, under the pictures on the title screen, with its gliding and its rising winds.
 - **Ride a pony.** A herd of Connemara ponies grazes by the first path. Walk up to one and climb on. Hold Shift to gallop, jump with Space, and whistle to call your pony back later.
@@ -125,6 +126,8 @@ The game shows you these itself. Press **?** beside the menu, or H on a keyboard
 | Album | B | Menu | Menu |
 | Pitch: choose a game | Q | Y | Games button |
 | Pitch: kick or strike | Hold E or the mouse button, let go | Hold X, let go | Hold the button, let go |
+| Walk for me, or stop | T | D-pad down | Button under the goal |
+| Skip a long walk | G | D-pad right | Button under the goal |
 | How to play | H | Menu | ? button |
 | Move a conversation on | Space, or click | A | Tap anywhere |
 | Menu | Esc | Start | Menu button |

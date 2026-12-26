@@ -251,7 +251,7 @@ export function createMainland(): MainlandMap {
   const burn = grade(through([[262, 186], [252, 185], [247, 176], [236, 175], [233, 165], [222, 162], [220, 150], [210, 143], [211, 130], [205, 118], [220, 88], [237, 62], [257, 40], [258, 20], [243, 2], [222, -20], [200, -44], [186, -84], [181, -122], [180, -160], [174, -200], [169, -232], [160, -262], [149, -292], [146, -336], [147, -384], [147, -424], [139, -448], [134, -480], [126, -508], [120, -534]]), 8);
   for (let k = 0; k < burn.length; k++) burn[k].y = Math.min(burn[k].y - 0.5, k ? burn[k - 1].y - 0.012 : 1e9); // water goes down
   const roads = [bog, GLEN, down], tarred = (x: number, z: number) => roads.some((L) => L.some((p) => Math.abs(p.x - x) < 7 && Math.hypot(p.x - x, p.z - z) < 5.3)); // there it is in a pipe
-  lay(burn, 0.5, 2.9, 1, 1.25, 2, tarred, false);
+  lay(burn, 0.5, 2.9, 1, 1.9, 2, tarred, false);
   const burnAt = (x: number, z: number) => { let d = 1e9; for (const p of burn) d = Math.min(d, (p.x - x) ** 2 + (p.z - z) ** 2); return Math.sqrt(d); };
 
   // ---- what grows where -------------------------------------------------------------------------

@@ -8,6 +8,7 @@ import { offerDesk } from './guest';
 import { Mixer } from './mixer';
 import { Music } from './music';
 import { Nearby } from './nearby';
+import { Setting } from './setting';
 import { Currach } from './boat';
 import { calloutSounds } from './callout';
 import { perilSounds } from './perils';
@@ -84,7 +85,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   const tune = story.tune(ctx.rng('tune'));
   const { events, world } = ctx;
   const bank = new Bank(rng, tune, ctx.quality === 'low');
-  let desk: { ac: BaseAudioContext; mixer: Mixer; music: Music; ambience: Ambience; nearby: Nearby; saddle: Saddle; currach: Currach; room: Room; places: Places; body: Body } | undefined;
+  let desk: { ac: BaseAudioContext; mixer: Mixer; music: Music; ambience: Ambience; nearby: Nearby; setting: Setting; saddle: Saddle; currach: Currach; room: Room; places: Places; body: Body } | undefined;
   let last: GameState | undefined;
   let ducked = 0;
   let volume: [number, number, number] = [1, 1, 1];
@@ -252,7 +253,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     events.on('wildlife:call', (e) => {
       const c = CALLS[e.kind.toLowerCase()];
       // Nobody sings while she is in danger. And there are several whales, so between them they get one song a minute or so.
-      if (desk?.music.staged || desk?.music.inPeril || desk?.music.busy || desk?.music.seated) return;
+      if (desk?.music.staged || desk?.music.inPeril || desk?.music.busy || desk?.music.seated || desk?.setting.telling) return;
       if (e.kind === 'whale') { const now = desk?.ac.currentTime ?? 0; if (now < nextWhale) return; nextWhale = now + 45 + 40 * rng(); }
       if (c) place(c.key, e.position, c.gain, c.reach, c.room ?? 0.35, (c.rate ?? 1) * vary(0.07));
       // Going over, you hear the wings before you hear the bird.
@@ -286,6 +287,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       music: new Music(mixer, bank, ctx.rng('music'), events, tune, world?.sites, world),
       ambience: new Ambience(mixer, bank, rng, world),
       nearby: new Nearby(mixer, rng, world),
+      setting: new Setting(mixer, ctx.rng('setting'), world),
       saddle: new Saddle(mixer, ctx.rng('saddle')),
       currach: new Currach(mixer, ctx.rng('currach')),
       places: new Places(mixer, ctx.rng('places'), world),
@@ -344,7 +346,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     update(dt, state) {
       last = state;
       if (!desk) return;
-      const { mixer, music, ambience, nearby, saddle, currach, room, places, body, ac } = desk;
+      const { mixer, music, ambience, nearby, setting, saddle, currach, room, places, body, ac } = desk;
       mixer.listen(ctx.camera);
       mixer.inside(!!state.inside || !!state.lockup);
       music.update(state);
@@ -366,11 +368,12 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
         mixer.tryRoom();
         music.balance(state, ac.currentTime);
         const here = from(state);
-        ambience.still = music.staged || music.inPeril || music.busy || music.seated;
+        ambience.still = music.staged || music.inPeril || music.busy || music.seated || setting.telling;
         ambience.update(here, hush, places.update(here));
         // It is only a storm that has to be asked.
         mixer.carve(Math.min(1, 0.25 + 1.4 * state.storm) * (mixer.spokenTo ? 10 : music.playing ? 9 : 0));
         if (!state.inside) nearby.update(here, hush);
+        setting.update(state, state.cinematic || mixer.spokenTo);
         room.update(state);
         pitch.update();
       }

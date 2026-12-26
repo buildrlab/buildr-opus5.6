@@ -1,0 +1,86 @@
+import type { Exhibit } from '../core/types';
+
+/** Things held up to be looked at while somebody talks about them, so that nobody has to describe them. */
+
+const hands = /* html */ `
+  <div class="x-post"><i class="x-stamp"><b>éire</b></i><p>The Editor,<br>The Rosses Lantern,<br>Co. Donegal.</p><small>Manus Friel’s hand</small></div>
+  <div class="x-docket"><p>...my share in the</p><p>far field, sold.</p><b>X</b><small>What was in his fist</small></div>`;
+
+/** High water at two and at two, growing towards Wednesday night and falling after it. Each is [x, height]. */
+const TIDES: [number, number][] = [[21, 44], [61, 47], [101, 52], [141, 56], [181, 60], [221, 66], [261, 92], [301, 66]];
+const curve = TIDES.map(([x, h], i) => {
+  const low = (a: number) => `${a} ${116 + (i % 2) * 2}`;
+  return `${i ? '' : `M${low(x - 20)} `}C${x - 11} 116 ${x - 10} ${128 - h} ${x} ${128 - h}S${x + 11} 116 ${low(x + 20)}`;
+}).join('');
+const tides = /* html */ `
+  <svg viewBox="0 0 340 158" role="img" aria-label="Ingrid’s tide chart. The highest tide of the month was on Wednesday night, at two in the morning.">
+    <g class="x-grid">${[34, 64, 94].map((y) => `<path d="M10 ${y}H330"/>`).join('')}</g>
+    ${['Mon', 'Tue', 'Wed', 'Thu'].map((d, i) => `<text x="${54 + i * 80}" y="149">${d}</text>${i ? `<path class="x-day" d="M${14 + i * 80} 24V134"/>` : ''}`).join('')}
+    <path class="x-tide" d="${curve}"/>
+    <ellipse class="x-ring" cx="261" cy="37" rx="19" ry="15"/><text class="x-red" x="286" y="28" text-anchor="start">2 a.m.</text>
+  </svg>`;
+
+const STATEMENTS: [string, string][] = [['Packie', '“What have you down?”'], ['Delia', 'a scone'], ['Tadhg (9)', 'very fast'], ['Sorcha', 'hammer, then stone'], ['Gráinne', 'a penalty, 1974'], ['Ingrid', 'a corncrake'], ['Colm', 'a letter'], ['Nóra', 'won’t sit down']];
+const statements = /* html */ `<h4>Killed by</h4><ol>${STATEMENTS.map(([who, what], i) => `<li style="--i:${i}"><s>${who}</s> <span>${what}</span></li>`).join('')}</ol>`;
+
+/** The photograph the county sends round. Every house the same, and one of them his. */
+const HOUSES = [11, 12, 13, 14, 15, 16, 17];
+const row = /* html */ `
+  <svg viewBox="0 0 340 150" role="img" aria-label="A photograph of a row of small houses, all the same. Number fourteen has a ring round it.">
+    <rect class="x-sky" width="340" height="104"/><rect class="x-road" y="122" width="340" height="28"/><rect class="x-lawn" y="104" width="340" height="18"/>
+    ${HOUSES.map((n, i) => `<g transform="translate(${i * 49 - 1} 0)"><path class="x-roof" d="M0 58L24.5 36L49 58Z"/><path class="x-wall" d="M2 58H47V106H2Z"/><path class="x-pane" d="M7 68H19V80H7ZM30 68H42V80H30ZM7 88H19V99H7Z"/><path class="x-leaf" d="M29 86H42V106H29Z"/><path class="x-gate" d="M29 111V121M34 111V121M39 111V121M27 114H42"/><text x="24.5" y="54">${n}</text></g>`).join('')}
+    <ellipse class="x-ring" cx="171" cy="78" rx="32" ry="50"/>
+  </svg>`;
+
+/** Four fingers of each, on wool. The blue will be seen again. */
+const wool = Array.from({ length: 48 }, (_, i) => `<circle cx="${(i % 8) * 21 + ((i >> 3) % 2) * 10}" cy="${(i >> 3) * 21 + ((i * 5) % 7)}" r="${14 + ((i * 7) % 5)}"/>`).join('');
+const mark = '<path d="M50 40l3 32M66 32l2 38M83 33l0 37M99 42l-3 30"/>';
+const raddle = ['Packie', 'Boyce']
+  .map((who, i) => /* html */ `<figure><svg viewBox="0 0 150 116" role="img" aria-label="${i ? 'Boyce’s mark, in blue' : 'Packie’s mark, in red'}"><g class="x-wool">${wool}</g><g class="${i ? 'x-blue' : 'x-rust'}">${mark}</g></svg><figcaption>${who}</figcaption></figure>`)
+  .join('');
+
+/** Drawn on a flour bag, by somebody who never needed to look at it. */
+const plan = /* html */ `
+  <svg viewBox="0 0 340 158" role="img" aria-label="Sorcha’s drawing of her boat: a frame of laths, then canvas over it, then tar.">
+    <path class="x-pencil" d="M22 48C90 66 230 68 318 34C300 76 268 98 214 102H92C52 98 32 78 22 48Z"/>
+    ${[56, 82, 108, 134, 160, 186].map((x) => `<path class="x-lath" d="M${x} ${54 + Math.sin(((x - 22) / 296) * Math.PI) * 6}Q${x - 5} 84 ${x + 5} 101"/>`).join('')}
+    <path class="x-lath" d="M30 66C98 84 236 84 306 58M42 82C104 96 232 96 288 78"/>
+    <path class="x-tar" d="M198 62.5C244 60 284 50 318 34C300 76 268 98 214 102H204Q196 82 198 62.5Z"/>
+    <path class="x-pencil" d="M96 122V106M182 122V106M262 122V90"/>
+    <text x="96" y="140">laths</text><text x="182" y="140">canvas</text><text x="262" y="140">tar</text>
+    <text x="86" y="30">16 foot, about</text>
+  </svg>`;
+
+const order = /* html */ `<p>1 boat.</p><p>The same as that one.</p><p>Not smaller.</p><small>On the back of a cigarette box</small>`;
+
+/** The county's own words, from the letter that came on Friday, and somebody's red pencil. */
+const rule = /* html */ `<h4>To the Householder</h4><p>If the whole island stays, the boat, the nurse and the teacher stay with it. <mark>If any house goes, they go too.</mark></p>`;
+
+const form = (name: string, stay: boolean, why: string, more = '') => /* html */ `<div class="x-form"><b>${name}</b><p><i></i>We would go.</p><p><i>${stay ? 'X' : ''}</i>We would stay.</p><p class="x-why">${why}</p>${more}</div>`;
+const graph = '<svg viewBox="0 0 90 34" aria-hidden="true"><path d="M3 2V31H88"/><path class="x-up" d="M6 28L22 25L38 26L54 17L70 14L86 4"/></svg>';
+const bundle = form('P. Gannon', true, 'Biddy, Nell, Big Nell, the Bishop, Mrs Kelly...') + form('D. Quill', true, 'Who would make the tea?') + form('I. Holm', true, '', graph);
+const blank = form('N. Coyle', false, '');
+
+/** The tune runs along, and stops, and there is room at the end of it for four notes. */
+const TUNE = [62, 50, 56, 44, 38, 50, 44, 56, 62, 50];
+const gap = /* html */ `
+  <svg viewBox="0 0 340 112" role="img" aria-label="A line of a tune. It stops, and there is a gap at the end the length of four notes.">
+    <g class="x-stave">${[32, 44, 56, 68, 80].map((y) => `<path d="M8 ${y}H332"/>`).join('')}</g>
+    ${TUNE.map((y, i) => `<g class="x-note"><ellipse cx="${26 + i * 19}" cy="${y}" rx="6.5" ry="4.6" transform="rotate(-20 ${26 + i * 19} ${y})"/><path d="M${32 + i * 19} ${y - 2}V${y - 29}"/></g>`).join('')}
+    <g class="x-empty">${[0, 1, 2, 3].map((i) => `<circle cx="${234 + i * 27}" cy="56" r="9"/>`).join('')}</g>
+  </svg>`;
+
+const DRAWN: Record<Exhibit, string> = { hands, tides, statements, row, raddle, plan, order, rule, bundle, blank, gap };
+
+export function exhibit(root: HTMLElement, what: Exhibit): () => void {
+  const el = document.createElement('div');
+  el.className = `exhibit x-${what}`;
+  el.innerHTML = DRAWN[what];
+  root.append(el);
+  void el.offsetWidth;
+  el.classList.add('on');
+  return () => {
+    el.classList.remove('on');
+    setTimeout(() => el.remove(), 400);
+  };
+}

@@ -1,7 +1,7 @@
 import { SURF } from './surf';
 import { BEDS_GLSL, bedsUniform } from './beds';
 import * as THREE from 'three';
-import { CELL, M, N, type Island } from './island';
+import { CELL, M, N, SIZE, type Island } from './island';
 import { shared } from './atmosphere';
 import { ATM, LAND, RINGS } from './glsl';
 import { GRAIN, GRAIN_SIZE } from './grain';
@@ -262,19 +262,35 @@ vec3 skQuartz(vec3 p, vec3 n) {
 }
 `;
 
+/** Where the middle of the road is: metres to its right (128 = on it, 16 to a metre) and how far off it is (32 to a metre), for the wheel tracks */
+export function makeWay(island: Island): { tWay: { value: THREE.DataTexture } } {
+  const d = new Uint8Array(N * N * 2).fill(255), R = 5;
+  for (const { points: L } of island.sites.paths) for (let k = 0; k < L.length - 1; k++) {
+    const a = L[k], b = L[k + 1], ex = b.x - a.x, ez = b.z - a.z, l2 = ex * ex + ez * ez || 1;
+    const i0 = Math.max(0, Math.ceil((Math.min(a.x, b.x) - R + SIZE / 2) / CELL)), i1 = Math.min(N - 1, Math.floor((Math.max(a.x, b.x) + R + SIZE / 2) / CELL)), j0 = Math.max(0, Math.ceil((Math.min(a.z, b.z) - R + SIZE / 2) / CELL)), j1 = Math.min(N - 1, Math.floor((Math.max(a.z, b.z) + R + SIZE / 2) / CELL));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = -SIZE / 2 + i * CELL - a.x, z = -SIZE / 2 + j * CELL - a.z, t = clamp((x * ex + z * ez) / l2, 0, 1), far = Math.hypot(x - ex * t, z - ez * t), o = (j * N + i) * 2;
+      if (far < R && far * 32 < d[o + 1]) { d[o] = clamp(Math.round(128 + (x * -ez + z * ex < 0 ? -far : far) * 16), 0, 255); d[o + 1] = Math.round(far * 32); }
+    }
+  }
+  const t = new THREE.DataTexture(d as never, N, N, THREE.RGFormat, THREE.UnsignedByteType); t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true;
+  return { tWay: { value: t } };
+}
+
 /** `main` is for Slieve League and the country behind it: other rock, and grass that climbs higher up it. */
-export function makeTerrainMaterial(tex: LandTextures, open = false, low = false, main: { tTar: { value: THREE.Texture } } | null = null): THREE.MeshLambertMaterial {
+export function makeTerrainMaterial(tex: LandTextures, open = false, low = false, main: { tTar: { value: THREE.Texture } } | null = null, way: { tWay: { value: THREE.Texture } } | null = null): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial();
   if (open) m.customProgramCacheKey = () => 'landopen';
   if (low) m.defines = { ...m.defines, LOW: 1 };
   if (main) { m.defines = { ...m.defines, MAIN: 1 }; m.customProgramCacheKey = () => 'landmain'; }
+  if (way) { m.defines = { ...m.defines, WAY: 1 }; m.customProgramCacheKey = () => (open ? 'landopenway' : 'landway'); }
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, tex, main);
+    Object.assign(s.uniforms, tex, main, way);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vW;')
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0); vW = position;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vW;\n${main ? 'uniform sampler2D tTar;\n' : ''}${ATM}\n${LAND}\n${LANDTEX}\n${GRAIN}\n${RINGS}\n${SURF}\n${TURF}\n${main ? QUARTZ.replace('skQuartz', 'skRock') : ROCK}\n`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vW;\n${main ? 'uniform sampler2D tTar;\n' : ''}${way ? 'uniform sampler2D tWay;\n' : ''}${ATM}\n${LAND}\n${LANDTEX}\n${GRAIN}\n${RINGS}\n${SURF}\n${TURF}\n${main ? QUARTZ.replace('skQuartz', 'skRock') : ROCK}\n`)
       .replace('#include <color_fragment>', /* glsl */ `${open ? `
         { vec2 q = skCaveUW(vW.xz); if (q.x > -8.0 && q.x < 45.0 && abs(q.y) < 14.0 && vW.y > skCaveBed(q) && skHollow(vec3(q.x, vW.y, q.y)) < -0.17) discard; } // the sea cave` : ''}
         #ifdef MAIN
@@ -436,7 +452,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
 
         // sand, shingle and the strand line
         float sea = vW.y - aTide;
-        vec3 sand = mix(vec3(0.50, 0.385, 0.235), vec3(0.66, 0.545, 0.365), smoothstep(0.42, 0.60, n1 * 0.6 + n2 * 0.4));
+        vec3 sand = mix(vec3(0.430, 0.372, 0.280), vec3(0.590, 0.530, 0.420), smoothstep(0.42, 0.60, n1 * 0.6 + n2 * 0.4));
         Bit bs = Bit(vec3(0.221, 0.218, 0.214), 0.39, vec2(0.0), 0.8, 1.0);
         if (spl.b > 0.02 || vW.y < 2.0) { // sand, and shingle thick in the middle of a bank and straying out over it
           float bank = smoothstep(0.42, 0.70, n2 * 0.5 + n1 * 0.5 + (gr - 0.5) * 0.10) * smoothstep(1.5, 3.0, vW.y);
@@ -468,7 +484,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           float wander = (n1 - 0.5) * 0.7 + (n2 - 0.5) * 0.28, th = texture2D(tNoise, vW.xz * vec2(0.83, 0.71)).a * 0.6 + texture2D(tNoise, vW.zx * 2.3).a * 0.4;
           float turned = vW.y - 1.00 - wander, wash = smoothstep(0.03, -0.10, turned + 0.05 * (gr - 0.5)) * smoothstep(-0.6, 0.0, vW.y);
           { // below the last high water the sand is still damp, dark and pressed smooth; above it the wind has dried and ruffled it
-            float gs = dot(sand, vec3(0.4, 0.45, 0.15)); sand = mix(sand, mix(vec3(0.262, 0.204, 0.134), sand * 0.55, 0.45), wash * 0.88); bs.s *= 1.0 - 0.70 * wash;
+            float gs = dot(sand, vec3(0.4, 0.45, 0.15)); sand = mix(sand, mix(vec3(0.236, 0.200, 0.150), sand * 0.55, 0.45), wash * 0.88); bs.s *= 1.0 - 0.70 * wash;
             sand *= 1.0 + 0.10 * smoothstep(0.0, 0.10, turned) * smoothstep(0.7, 0.2, turned);
           }
           float lean3 = sqrt(max(1.0 - wn.y * wn.y, 0.0)) + 0.012, fray = (th - 0.5) * 0.9; // a rope is as many strides wide on the flat as on the steep
@@ -545,7 +561,18 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         float pt = 0.0, pud = 0.0, mud = 0.0, farP = smoothstep(14.0, 46.0, eye);
         if (pw > 0.10) {
           Bit bw = skGrain(vW.xz, gx.xz, gy.xz, 0.0, ${GRAIN_SIZE[0].toFixed(2)}, lay);
-          float tall = smoothstep(60.0, 15.0, eye);
+          float tall = smoothstep(60.0, 15.0, eye), wheel1 = 0.0;
+          #ifdef WAY
+          { // a cart's two wheels keep to their own tracks: packed clay and small stones there, grass left standing between, and the side of the road going back to field
+            vec2 wy = texture2D(tWay, skTex(vW.xz)).rg; float far1 = wy.g * 7.97;
+            if (far1 < 4.4) {
+              float o1 = abs((wy.r * 255.0 - 128.0) / 16.0 + (texture2D(tNoise, vW.xz * 0.052 + 0.31).r - 0.5) * 1.1), tr = texture2D(tNoise, vW.xz * 0.57 + 0.2).a, soft1 = 0.05 + 0.10 * farP, here1 = smoothstep(4.4, 3.4, far1) * smoothstep(76.0, 56.0, vW.y);
+              wheel1 = smoothstep(0.38 + soft1, 0.20, abs(o1 - 0.80) + (tr - 0.5) * 0.22) * here1;
+              float mid1 = smoothstep(0.50 + soft1, 0.36 - soft1, o1 + (tr - 0.5) * 0.34) * smoothstep(0.30, 0.50, n1 * 0.35 + n2 * 0.65), side1 = smoothstep(1.15, 1.75, o1 + (tr - 0.5) * 0.7 + (n2 - 0.5) * 1.1);
+              crown = max(crown * (1.0 - here1), here1 * max(mid1 * 1.05, side1 * 0.80)); pw = mix(pw, max(pw, 0.92), wheel1);
+            }
+          }
+          #endif
           pt = smoothstep(-0.10, 0.10, (pw - 0.50) * 1.5 + (bw.h - 0.40) * 0.25 - (bt.h - 0.55) * 0.95 * tall - crown * 0.78);
           vec3 trail = bw.c * mix(vec3(0.72, 0.70, 0.68), vec3(1.12, 1.08, 1.02), smoothstep(0.30, 0.66, gr * 0.15 + n2 * 0.85));
           // up on the mountain: grit and peat between the flags, washed to the sides in pale drifts, with rock showing where the soil has gone
@@ -559,6 +586,9 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
             trail = mix(trail, bt.c * mix(vec3(0.95, 0.92, 0.85), vec3(1.25, 1.10, 0.90), n2), tuft * 0.9);
           }
           float rut = smoothstep(0.11, 0.03, abs(pw - 0.80));
+          #ifdef WAY
+          rut = wheel1; trail = mix(trail, vec3(0.150, 0.118, 0.084) * (0.55 + 0.9 * bw.h), wheel1 * 0.62); // ground small, and the big stones pressed out to the sides
+          #endif
           trail *= 1.0 - 0.18 * rut;
           // rain left standing on the way; it dries as the lights come back
           float onT = smoothstep(0.35, 0.65, pw) * (1.0 - sd) * smoothstep(0.93, 0.975, wn.y) * smoothstep(95.0, 70.0, vW.y);
@@ -603,7 +633,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           float by = rd.a * 7.97;
           if (by < 3.3 && vW.x > -30.0) { // the burn: brown over its stones where it is slow, white where it is steep
             float line = (rd.b * 255.0 - 128.0) / 16.0 + (texture2D(tNoise, vW.xz * 0.060 + 0.4).r - 0.5) * 1.3, nib = texture2D(tNoise, vW.xz * 0.62 + 0.1).a;
-            float into1 = 0.80 + 0.10 * farP + 1.3 * (texture2D(tNoise, vW.xz * 0.11 + 0.6).r - 0.45) + 0.40 * (nib - 0.5) - abs(line), inside = smoothstep(3.3, 2.6, by);
+            float into1 = 0.80 + 0.10 * farP + 1.3 * (texture2D(tNoise, vW.xz * 0.11 + 0.6).r - 0.45) + 0.40 * (nib - 0.5) - abs(line), inside = smoothstep(3.1, 2.3, by);
             float bankB = smoothstep(-0.75, -0.25, into1 + (n2 - 0.5) * 0.5) * inside, water = smoothstep(-0.02 - 0.12 * farP, 0.05 + 0.10 * farP, into1) * inside;
             if (bankB > 0.0) {
               Bit st = skGrain(vW.xz * 1.1, gx.xz * 1.1, gy.xz * 1.1, 0.0, ${GRAIN_SIZE[0].toFixed(2)}, lay);
@@ -611,7 +641,11 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
               // it runs down the way the ground leans, drawn twice and half a turn apart so that it never has to jump back
               vec2 dir = wn.xz / max(length(wn.xz), 0.01) * (0.55 + 1.5 * fall), q1 = vec2(fract(aTime * 0.55), fract(aTime * 0.55 + 0.5)); float turn1 = abs(q1.x * 2.0 - 1.0);
               vec2 r1 = mix(texture2D(tNoise, (vW.xz - dir * q1.x * 1.8) * 1.15).ga, texture2D(tNoise, (vW.xz - dir * q1.y * 1.8) * 1.15 + 0.37).ga, turn1);
-              float white = smoothstep(0.62 - 0.26 * fall, 0.84 - 0.26 * fall, r1.x * 0.55 + r1.y * 0.45 + 0.10 * up2 + 0.10 * smoothstep(0.22, 0.0, into1)) * (0.35 + 0.65 * fall);
+              // white water is drawn out into threads along the run of it, breaking and closing again, and thickens where it drops
+              float along = vW.z + vW.y * 0.9, th1 = texture2D(tNoise, vec2(line * 0.62 + nib * 0.10, along * 0.085 + aTime * 0.13)).r, th2 = texture2D(tNoise, vec2(line * 1.05 + 0.4, along * 0.13 + aTime * 0.19)).g, gap1 = texture2D(tNoise, vec2(line * 0.21 + 0.7, along * 0.16 + aTime * 0.10)).g;
+              float thread = smoothstep(0.055 + 0.05 * fall, 0.0, abs(th1 - 0.5)) * 0.75 + smoothstep(0.10 + 0.06 * fall, 0.0, abs(th2 - 0.5)) * 0.55;
+              float white = clamp(thread, 0.0, 1.0) * smoothstep(0.62 - 0.34 * fall, 0.80 - 0.24 * fall, gap1 + 0.22 * (r1.x - 0.5) + 0.06 * up2);
+              white = mix(white * (0.30 + 0.70 * fall), fall * mix(0.10, 0.62, smoothstep(0.36, 0.62, gap1)), farP);
               vec3 stones1 = st.c * vec3(1.05, 1.02, 0.96), bed = stones1 * mix(vec3(0.46, 0.35, 0.22), vec3(0.23, 0.165, 0.095), smoothstep(0.05, 0.55, into1));
               float dry = up2 * smoothstep(0.42, 0.10, into1) * (1.0 - farP); // stones that stand out of it near the side
               vec3 wet1 = mix(mix(bed, vec3(0.62, 0.66, 0.66), white * 0.85), stones1 * 0.55, dry), side = mix(stones1 * 0.75, turf * 0.55, smoothstep(0.35, 0.65, nib + (n2 - 0.5) * 0.5));
@@ -619,7 +653,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
               rockK *= 1.0 - bankB; pt *= 1.0 - bankB; gloss = max(gloss * (1.0 - water), bankB * (1.0 - water) * 0.22); pud = mix(pud * (1.0 - bankB), (1.0 - white * 0.9) * (1.0 - dry), water);
               dent = mix(dent, st.s * 0.7, bankB * (1.0 - water)); dent = mix(dent, (r1 - 0.5) * 0.5 * (1.0 - farP) + st.s * 0.8 * dry, water); sees = mix(sees, mix(st.o, 1.0, water), bankB);
             }
-          } else if (by < 4.2) { // the way up the cliffs: a trench worn through the turf to black peat, with stones washed clean in the bottom of it, and a lawn either side where the sheep walk too
+          } else if (by < 4.2 && vW.x < -30.0) { // the way up the cliffs: a trench worn through the turf to black peat, with stones washed clean in the bottom of it, and a lawn either side where the sheep walk too
             float line = (rd.b * 255.0 - 128.0) / 16.0 + (texture2D(tNoise, vW.xz * 0.045 + 0.2).r - 0.5) * 0.7, nib = texture2D(tNoise, vW.xz * 0.62 + 0.1).a, crumb = texture2D(tNoise, vW.xz * 1.9).a;
             float half1 = 0.56 + 1.10 * (texture2D(tNoise, vW.xz * 0.092 + 0.7).r - 0.45) + 0.55 * (nib - 0.5) + 0.22 * (crumb - 0.5), into1 = half1 - abs(line), bare = smoothstep(-0.03 - 0.10 * farP, 0.03 + 0.10 * farP, into1);
             float lawn = smoothstep(2.1, 1.1, abs(line) + (n2 - 0.5) * 1.5) * smoothstep(4.2, 3.2, by) * mix(1.0, smoothstep(0.80, 0.93, wn.y + (nib - 0.5) * 0.12), 0.8);

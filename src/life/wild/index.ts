@@ -245,7 +245,7 @@ export class Wild {
     return out;
   }
   /** The nearest pools of deep water to a place, spread round it. */
-  private deep(c: THREE.Vector3, n: number, room: number, depth: number): THREE.Vector3[] {
+  deep(c: THREE.Vector3, n: number, room: number, depth: number): THREE.Vector3[] {
     const out: { p: THREE.Vector3; d: number }[] = [];
     const h = this.world.heightAt;
     for (let i = 0; i < 40; i++) {

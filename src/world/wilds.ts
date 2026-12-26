@@ -61,8 +61,11 @@ class Shape {
 
 const unit = (v: V): V => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 
+/** Finer sprays and more of them, where the machine can draw them: big ones read as the leaves of some giant plant */
+let fine = 1;
 /** Fill a flattened ball with leaf clusters: a soft skin lit from its shape, and a dark heart behind it so the gaps look into shade. */
 function puff(S: Shape, r: Rand, c: V, rx: number, ry: number, n: number, size: number, tile: Leaf, dark: V, light: V, top: number, heart = 0.22) {
+  if (tile === Leaf.Pine || tile === Leaf.Round) { n = Math.round(n * Math.pow(fine, 1.75)); size /= fine; }
   const core = Math.round(n * heart);
   for (let i = 0; i < n; i++) {
     const inner = i < core, j = inner ? i : i - core, m = inner ? core : n - core;
@@ -381,7 +384,7 @@ export class Wilds {
               vec3 wn = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
               float back = clamp(0.5 - 0.5 * dot(wn, aSunDir), 0.0, 1.0), rim = pow(clamp(1.0 - abs(dot(wn, tv)), 0.0, 1.0), 2.0);
               // leaves pass light on: a green glow on the shaded side, sky from all round, a warm edge against the sun
-              vec3 lg = vec3(1.16, 1.06, 0.50) * aSunCol * vThick * (0.55 + 0.9 * leaf.g);
+              vec3 lg = vec3(0.80, 0.92, 0.40) * aSunCol * vThick * (0.55 + 0.9 * leaf.g);
               outgoingLight += diffuseColor.rgb * (lg * (skSun * th * (0.7 + 1.5 * rim) + (0.10 + 0.14 * skSun) * back) + aAmbSky * 0.30 * vThick); }
             #include <opaque_fragment>`);
       };
@@ -430,6 +433,7 @@ export class Wilds {
       const near = (c: Collider) => D(c, x, z) < (c.kind === 'box' ? Math.hypot(c.hx, c.hz) : c.r) + rad;
       return !(layout ? colliders.slice(0, fixed) : colliders).some(near);
     };
+    fine = hi ? 1.55 : q === 'medium' ? 1.3 : 1;
     const kinds: { shape: (r: Rand, full: boolean) => Shape; list: Plant[]; swap: number; reach: number; top: number; mat: ReturnType<typeof mk>; seed: string }[] = [
       { shape: pine, list: [], swap: hi ? 55 : 34, reach: 1100, top: 7, mat: mk(1, false, true, [[0.88, 0.94, 1.0], [1.25, 1.14, 0.88], [0.8, 0.8, 0.7]], 0.75, { c: [0.046, 0.072, 0.050], k: 0.55, snow: 0.95 }), seed: 'pine' },
       { shape: thorn, list: [], swap: hi ? 50 : 30, reach: 900, top: 4.6, mat: mk(0.6, false, false, [[0.86, 0.95, 0.95], [1.32, 1.14, 0.78], [0.80, 0.77, 0.70]], 0.85, { c: [0.098, 0.078, 0.042], k: 0.80, snow: 0.6 }), seed: 'thorn' },

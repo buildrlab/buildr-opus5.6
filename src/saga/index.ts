@@ -7,7 +7,7 @@ import { clamp, damp, smooth } from '../core/math';
 import { MAG } from '../world/mainland/hollows';
 import { OFFING } from '../game/offing';
 import { tween, type Scene } from '../core/script';
-import type { Ctx, GameState, Life, StoryLine, World } from '../core/types';
+import type { Ctx, Exhibit, GameState, Life, StoryLine, World } from '../core/types';
 import type { Look } from '../world/looks';
 import type { Game } from '../game/game';
 import { guests, people, type AnyId, type PersonId } from '../story/people';
@@ -20,6 +20,7 @@ import { shutIn } from '../story/case';
 import type { Strand } from '../strand';
 import { answers } from './answers';
 import { belief, casebook, closed, notebook, recorder, slip } from './casework';
+import { exhibit } from './exhibit';
 import { frontPage } from './paper';
 import { soFar } from '../story/sofar';
 import { keep } from '../game/postcard';
@@ -144,7 +145,7 @@ export class Saga {
   private kept: WeekSave;
   private card: HTMLElement;
   private houses: HTMLElement;
-  private skip: HTMLButtonElement;
+  private skip: HTMLElement;
   private offered = false;
   /** Whose line is up: they are looked at, and the other one listens. */
   private speaker: 'her' | 'them' = 'them';
@@ -161,12 +162,19 @@ export class Saga {
     this.card.innerHTML = '<span></span><b></b><em lang="ga"></em><div class="won"></div>';
     this.houses = document.createElement('div');
     this.houses.className = 'eight';
-    this.skip = document.createElement('button');
-    this.skip.className = 'skip-walk';
-    this.skip.innerHTML = '<kbd>G</kbd> Skip the walk';
-    this.skip.addEventListener('click', () => this.jump());
+    this.skip = document.createElement('div');
+    this.skip.className = 'walks';
+    this.skip.innerHTML = '<button class="walk-there"></button><button class="skip-walk"><kbd>G</kbd> Skip the walk</button>';
+    [this.walkThere] = this.skip.querySelectorAll('button');
+    this.skip.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest('button');
+      b?.blur();
+      if (b) b === this.walkThere ? this.stroll() : this.jump();
+    });
     addEventListener('keydown', (e) => {
-      if (e.code === 'KeyG' && !e.repeat && !e.ctrlKey && !e.metaKey) this.jump();
+      if (e.repeat || e.ctrlKey || e.metaKey) return;
+      if (e.code === 'KeyG') this.jump();
+      if (e.code === 'KeyT') this.stroll();
     });
     deps.ui.root.append(this.card, this.skip, this.houses);
     // Under what she has to do, however many lines that takes.
@@ -377,6 +385,15 @@ export class Saga {
     return { day: ENGLISH[c.day] ?? c.day, task: game.task?.text ?? '', go: far && game.free && !state.player.boat && !state.lockup && this.deps.chase?.state !== 'running' ? () => game.director.run(this.skipTo(at!.clone())) : null, homes: (state.grave || this.pages.length ? casebook(this.pages) : '') + (this.alone ? '' : homes(new Set(this.chapters.slice(0, this.kept.day).map((d) => d.id)))) };
   }
 
+  private walkThere!: HTMLButtonElement;
+  private strolling: boolean | null = null;
+  private walkable = false;
+  /** Off she goes by herself, or stops. */
+  private stroll(): void {
+    const { game } = this.deps;
+    if (game.autoWalk.on) game.autoWalk.stop();
+    else if (this.walkable && game.task) game.autoWalk.start(game.task);
+  }
   private jump(): void {
     if (!this.offered) return;
     this.now?.go?.();
@@ -384,13 +401,28 @@ export class Saga {
 
   /** Every frame. */
   update(): void {
-    const { game, state, ui } = this.deps;
+    const { game, state, ui, input } = this.deps;
     const at = game.task?.at();
     const { position } = state.player;
-    const on = !!at && game.free && this.deps.chase?.state !== 'running' && !ui.reading && !state.inside && !state.player.riding && !state.player.boat && Math.hypot(at.x - position.x, at.z - position.z) > FAR;
+    const away = at ? Math.hypot(at.x - position.x, at.z - position.z) : 0;
+    const may = !!at && game.free && this.deps.chase?.state !== 'running' && !ui.reading && !state.inside && !state.player.riding && !state.player.boat;
+    const on = may && away > FAR;
+    const near = may && (game.autoWalk.on || away > (this.walkable ? 9 : 16));
+    if (near !== this.walkable) {
+      this.walkable = near;
+      this.skip.classList.toggle('on', near);
+    }
+    // The arrows on a gamepad: down for her to walk, and right to skip it.
+    if (input.take('walk')) this.stroll();
+    if (input.take('skip')) this.jump();
+    if (this.strolling !== game.autoWalk.on) {
+      this.strolling = game.autoWalk.on;
+      this.walkThere.innerHTML = `<kbd>T</kbd> ${this.strolling ? 'Stop' : 'Walk for me'}`;
+      this.walkThere.classList.toggle('now', this.strolling);
+    }
     if (on === this.offered) return;
     this.offered = game.canSkip = on;
-    this.skip.classList.toggle('on', on);
+    this.skip.classList.toggle('far', on);
   }
 
   /** Sets her down a few steps from somewhere, facing it, wherever there is room to stand. */
@@ -1258,9 +1290,18 @@ export class Saga {
     this.moved.clear();
   }
 
+  /** What is being held up, and how to put it down. */
+  private held: { what: Exhibit; drop(): void } | null = null;
+  private hold(what?: Exhibit): void {
+    if (this.held?.what === what) return;
+    this.held?.drop();
+    this.held = what ? { what, drop: exhibit(this.deps.ui.root, what) } : null;
+  }
+
   private *speak(who: AnyId, lines: StoryLine[]): Scene {
     const { ui, input, life } = this.deps;
     for (const l of lines) {
+      this.hold(l.show);
       const hers = l.who === HER;
       // Somebody else may put in a word.
       const id = everyone.find((p) => p.called === l.who)?.id ?? who;
@@ -1288,6 +1329,7 @@ export class Saga {
         return left <= 0 || (left < hold - 0.4 && (input.take('use') || input.take('confirm') || input.take('jump')));
       };
     }
+    this.hold();
   }
 
   /** Puts her in front of them, on ground she can stand on, with room for the camera on one side. */
