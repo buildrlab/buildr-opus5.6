@@ -207,6 +207,8 @@ export interface Afloat {
   /** Which side she is bailing over, 1 for her left, while she is: her hand is off the oar and on the tin, and `scoop` is how far through a throw it is. */
   bail?: 0 | 1 | -1;
   scoop?: number;
+  /** Somebody she has by the hand over the side: where the two hands are, in the boat's own space, and 0..1 how far she has hold. */
+  reach?: { at: THREE.Vector3; side: 1 | -1; w: number };
 }
 
 export type DogMood = 'happy' | 'curious' | 'worried' | 'proud' | 'sleepy';
@@ -361,6 +363,8 @@ export interface GameEvents {
   'callout:saved': { position: THREE.Vector3; who: string };
   /** The lifeboat has got to one of them first. */
   'callout:gone': { position: THREE.Vector3; who: string };
+  /** The big moments of a call-out: a hand taken over the side (`side` 1 for the boat's left) or slipped, the great sea seen, taken on the bow or shipped, one tin of it thrown out, the last of them alone in the dark, and the way home. */
+  'callout:beat': { what: 'haul' | 'slip' | 'in' | 'sea' | 'over' | 'filled' | 'bail' | 'dry' | 'quiet' | 'relief'; position: THREE.Vector3; side?: 1 | -1; who?: string };
   'callout:home': { position: THREE.Vector3; saved: number };
   /** Wren Day, at a door. While `on`, the tune has stopped dead. */
   'wren:hush': { on: boolean };
@@ -758,7 +762,7 @@ export interface People {
   /** Walks somebody `gather` has put somewhere to another place, round walls, at `pace` metres a second (0.8 if not given), still in the same pose. They stay there until they are gathered elsewhere; null stops them where they are. What it returns says whether they are there yet. */
   stroll?(id: AnyId, to: THREE.Vector3 | null, pace?: number): () => boolean;
   /** Sits them on the middle thwart of a boat, to go wherever it goes, down included. Null gives them back. */
-  aboard?(id: AnyId, boat: THREE.Object3D | null, at?: THREE.Vector3, hold?: 'knee' | 'rail' | 'oar'): void;
+  aboard?(id: AnyId, boat: THREE.Object3D | null, at?: THREE.Vector3, hold?: 'knee' | 'rail' | 'oar' | 'coat'): void;
   /** Hands one of them over, to be placed and posed by somebody else until `back`. Null if they have not come, or are busy. */
   borrow?(id: AnyId): Borrowed | null;
   /** Tadhg against Bosun, on foot. `done` when both are there. */

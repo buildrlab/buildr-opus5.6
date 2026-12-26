@@ -653,3 +653,9 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 647 | On the day of the gale, ponies stood between you and Delia, and the button offered you a ride instead of a talk. | The herds keep clear of the pub that day, and nobody is offered a pony to cross a yard. |
 | 648 | Most mornings began with "He's got the scent of something", before you knew where you were going or who he was. | Bosun waits until you have had a while to yourself, and the words say what he has found and what you can do. |
 | 649 | Walk under a tree and the whole sky filled with black specks. | Leaves between you and the camera now go completely, not almost. |
+| 650 | In Saturday's rescue you rowed near a person and they were simply in the boat. | You take their hand and hold on while the boat rolls, and they come in over the side. |
+| 651 | The worst night of the week had no worst moment. | A wave as tall as a house comes at the boat. Turn her into it and she climbs it; miss it and you bail. |
+| 652 | All three were found the same way, by looking for a flash. | The last one's light has gone out, so everybody stops and listens for a whistle. |
+| 653 | Water thrown up by a splash or a bucket was a handful of white balls. | It is torn sheets, streaks and mist, for swimmers, dolphins and the bailing tin alike. |
+| 654 | On the Saturday of the week, the three you had rowed out to save could not be seen in the water, nor in the boat afterwards. | Colm, Ingrid and Packie are there, in their orange jackets, reaching up for your hand. |
+| 655 | Closing the game before the rescue and coming back left you on the strand, pointed away from the boat. | You are in the boat, with the crew at the oars. |

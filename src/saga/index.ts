@@ -74,8 +74,10 @@ function caseAlone(week: readonly Chapter[]): Chapter[] {
   return [...part('home', (s) => s.do === 'scene' && s.id === 'roof', 'The Lantern', 'An lóchrann'), ...part('flock', (s) => s.do === 'gather' && s.at === 'pen', 'The Dealer', 'An ceannaí'), ...part('boat', (s) => s.do === 'scene' && s.id === 'adrift', 'The Good Coat', 'An cóta maith'), ...week.filter((c) => c.id === 'field' || c.id === 'run')];
 }
 /** Where each of the four sits in the boat on Saturday. Three will be sitting between them on the way home, and the one nearest her is not taken. */
+/** Behind her at the oars, a little to the side she is leaning, and facing her back, in the space of something turned the other way round from the boat. */
+const COAT = new THREE.Vector3(0, 0.258, -1.16);
 const SEATS: Record<Seat['who'], THREE.Vector3> = {
-  sorcha: new THREE.Vector3(0, 0.258, 1.95), grainne: new THREE.Vector3(0.21, 0.258, -1.95), sergeant: new THREE.Vector3(-0.21, 0.258, -1.95), manus: new THREE.Vector3(0, 0.258, 1.22),
+  sorcha: new THREE.Vector3(0.17, 0.258, 1.98), grainne: new THREE.Vector3(0.21, 0.258, -1.95), sergeant: new THREE.Vector3(-0.21, 0.258, -1.95), manus: new THREE.Vector3(0, 0.258, 1.22),
 };
 const EVERYBODY: readonly PersonId[] = ['nora', 'packie', 'sorcha', 'tadhg', 'grainne', 'colm', 'ingrid', 'delia'];
 /** From this far she is offered a way past the walk. */
@@ -2079,8 +2081,9 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     for (let tries = 0; score === null && tries < 3; tries++) {
       // The match can be taken up from anywhere on the pitch, or she would be offered a ball to kick about on her way to it.
       // Straight out of a scene that has gone dark, there is nothing to walk to.
+      // Nor when the week is opened again here: the crew is already in the boat.
       if (step.near && !tries) yield* this.shorten(pastime.position, step.near);
-      if (tries || game.stage.dark < 1) yield* this.reach(step.goal, () => pastime.position, how ? pastime.radius : Math.max(5, Math.min(pastime.radius, 14)), step.goal, [], () => pastime.sport.active || score !== null);
+      if (tries || (game.stage.dark < 1 && !lifeboat)) yield* this.reach(step.goal, () => pastime.position, how ? pastime.radius : Math.max(5, Math.min(pastime.radius, 14)), step.goal, [], () => pastime.sport.active || score !== null);
       if (score !== null) break;
       // A storm belongs to the call-out alone.
       if (day.storm && id !== 'callout') game.weather.stormOverride = 0;
@@ -3477,6 +3480,8 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       life.people?.aboard?.(s.who, on ? boat.hull : null, SEATS[s.who], s.who === 'sorcha' ? 'rail' : 'knee');
     }
     boat.vigour = on ? 1 + 0.05 * hands : 1;
+    // Bosun and Sorcha have a side of the bow each.
+    boat.afloat.bow.set(on ? -0.23 : 0, 0.29, on ? 1.6 : 1.72);
   }
 
   /** Saturday, at the slip: who gets into the boat with her, and whose places are empty. */
@@ -3614,11 +3619,31 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
         yield after;
         ui.say(lines);
       })());
+    // Whoever is in the bow has her by the coat while she has somebody by the hand. Once Packie has that seat, he does it.
+    const people = this.deps.life.people;
+    const hull = game.berth?.boat.hull;
+    const astern = new THREE.Object3D();
+    astern.rotation.y = Math.PI;
+    hull?.add(astern);
+    let packed = false;
+    const beat = ({ what, side = 1 }: { what: string; side?: 1 | -1 }) => {
+      if (!hull || packed) return;
+      if (what === 'haul') people?.aboard?.('sorcha', astern, COAT.setX(-0.2 * side), 'coat');
+      else if (what === 'in') people?.aboard?.('sorcha', hull, SEATS.sorcha, 'rail');
+    };
     const one = (who: string | null) => {
       if (who === 'packie') over(crew.aboard.packie, 2.2);
       if (--left === 0) over(crew.home, who === 'packie' ? 10 : 4.5);
     };
-    const off = [events.on('callout:saved', ({ who }) => one(who)), events.on('callout:gone', () => one(null))];
+    const off = [
+      events.on('callout:beat', (e) => {
+        beat(e);
+        if (e.what === 'in' && e.who === 'packie') packed = true;
+      }),
+      events.on('callout:saved', ({ who }) => one(who)),
+      events.on('callout:gone', () => one(null)),
+      () => astern.removeFromParent(),
+    ];
     return () => off.forEach((f) => f());
   }
 

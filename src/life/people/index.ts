@@ -144,7 +144,7 @@ export class Islander<Id extends AnyId = PersonId> {
   seat: THREE.Object3D | null = null;
   readonly thwart = new THREE.Vector3();
   /** What their hands are doing there. */
-  hold: 'knee' | 'rail' | 'oar' = 'knee';
+  hold: 'knee' | 'rail' | 'oar' | 'coat' = 'knee';
   /** The stretch of trail that is theirs. */
   from = 0;
   far = 0;
@@ -811,8 +811,11 @@ export class People implements Asked {
   borrow(id: AnyId): Borrowed | null {
     const p = this.find(id);
     if (!p || p.lent || p.talking || !this.last) return null;
+    this.due(p);
     if (local(p)) {
-      if (!p.here || p.posted) return null;
+      // Whoever the story has sent away is free to be found somewhere else, such as in the sea.
+      const away = p.now?.pose === 'away';
+      if (!away && (!p.here || p.posted)) return null;
       this.company.drop(p);
     }
     if (!p.body) this.make(p);
@@ -861,7 +864,7 @@ export class People implements Asked {
         p.lent = false;
         for (const o of things) o.visible = true;
         this.carrying(p);
-        p.here = local(p) || (!!p.now && p.now.pose !== 'away');
+        p.here = (local(p) || !!p.now) && p.now?.pose !== 'away';
         p.position.copy(p.now?.at ?? p.place.at);
         p.yaw = p.now?.yaw ?? p.place.yaw;
         p.body!.place(p.position, p.yaw);
@@ -1035,7 +1038,7 @@ export class People implements Asked {
   }
 
   /** Sits them in something that moves, on a seat `at` in its own space, facing its bow. Null lets them out. */
-  aboard(id: AnyId, boat: THREE.Object3D | null, at?: THREE.Vector3, hold: 'knee' | 'rail' | 'oar' = 'knee'): void {
+  aboard(id: AnyId, boat: THREE.Object3D | null, at?: THREE.Vector3, hold: 'knee' | 'rail' | 'oar' | 'coat' = 'knee'): void {
     const p = this.find(id);
     if (!p || p.lent) return;
     this.due(p);

@@ -1484,6 +1484,7 @@ export class Music {
   /** 0..1: how far wind and sea stand back, for what has to be heard over them. A swell goes on for a minute after its storm, and nobody would hear an old man over that. */
   get lull(): number {
     const now = this.mixer.ac.currentTime;
+    if (this.taken === 'sea' && this.harking) return 0.55;
     if (this.perilAt !== undefined) return this.lulled && now > this.lulled.from ? this.lulled.by : 0;
     return now - this.slipAt < ASHORE + 25 ? 0.6 : 0;
   }
@@ -1522,6 +1523,7 @@ export class Music {
     this.taken = 'sea';
     this.ceremony = true;
     this.saved = this.gone = 0;
+    this.harking = this.eased = false;
     this.outSince = now;
     this.pulledAt = now;
     this.begin(this.gale(now), now + CLIMBED);
@@ -1529,6 +1531,7 @@ export class Music {
 
   onSaved() {
     if (this.taken !== 'sea') return;
+    this.harking = false;
     this.saved++;
     const now = this.mixer.ac.currentTime + 0.05;
     this.fade(0.7);
@@ -1537,10 +1540,29 @@ export class Music {
     this.begin(this.gale(now), now + LIFTED);
   }
 
+  /** What happens between one of them and the next. */
+  onRescue(what: GameEvents['callout:beat']['what']) {
+    if (this.taken !== 'sea') return;
+    const now = this.mixer.ac.currentTime;
+    this.harking = what === 'quiet';
+    this.eased = what === 'relief';
+    if (what === 'slip') this.cue([['cello', 50, 0, 0.55, 0.6], ['cello', 49, 0.3, 0.55, 1.4]]);
+    // They have all seen it, and nobody is playing anything. From here until the last of them is found, there is only the sea and what is in it.
+    if (what === 'sea') { this.fade(1); this.rest = now + 400; this.cue([['cello', 38, 0.3, 0.6, 5], ['cello', 50, 0.3, 0.4, 5], ['cello', 39, 3.2, 0.66, 5], ['cello', 51, 3.2, 0.46, 5], ['drum', 1, 0.3, 0.6, 3], ['drum', 1, 2.4, 0.7, 3], ['drum', 1, 4, 0.85, 3], ['drum', 1, 5.2, 0.95, 3]]); }
+    if (what === 'over') this.cue([['cello', 43, 0.9, 0.6, 3], ['cello', 50, 0.9, 0.5, 3], ['fiddle', 62, 0, 0.56, 0.3], ['fiddle', 67, 0.28, 0.6, 0.3], ['fiddle', 71, 0.56, 0.66, 0.36], ['fiddle', 74, 0.9, 0.7, 2], ['harp', 67, 0.9, 0.6, 3], ['harp', 74, 0.98, 0.6, 3], ['harp', 79, 1.06, 0.6, 3], ['drum', 1, 0.9, 0.9, 3]]);
+    if (what === 'filled') this.cue([['drum', 1, 0, 1, 3], ['cello', 38, 0, 0.8, 3], ['cello', 44, 0, 0.6, 3]]);
+    if (what === 'dry') this.cue([['cello', 45, 0, 0.4, 2.4], ['cello', 50, 0.1, 0.34, 2.4]]);
+  }
+  /** One whistle, a long way off: wind and sea stand back for it. */
+  private harking = false;
+  /** All aboard, and nobody in any hurry. */
+  private eased = false;
+
   /** The lifeboat has one of them. A step down, and on, unless that was the last. */
   onGone() {
     if (this.taken !== 'sea') return;
     this.gone++;
+    this.harking = false;
     const now = this.mixer.ac.currentTime + 0.05;
     const over = this.saved + this.gone >= 3;
     if (over) this.fade(1.6);
@@ -1793,7 +1815,7 @@ export class Music {
       const heard = (!this.only || this.only === name ? 1 : 0) * (this.take?.piece.melody && (name !== 'cello' && name !== 'voice') ? this.company.heard(name, this.take.piece.melody, place) : 1);
       const chair = name === 'bodhran' && this.guest?.seat ? this.guest.seat : outside ? this.yard?.seats[name] : undefined;
       // Resting on the oars to listen: the drum and the strings listen too.
-      const oars = this.taken === 'sea' && (name === 'bodhran' || name === 'bouzouki' || name === 'fiddle' || name === 'drum') && time - this.pulledAt > 2.6 ? 0.22 : this.taken === 'chase' ? this.chasing(name, time) : 1;
+      const oars = this.taken === 'sea' && this.eased ? (name === 'bodhran' || name === 'drum' || name === 'bouzouki' ? 0.4 : 1.1) : this.taken === 'sea' && (name === 'bodhran' || name === 'bouzouki' || name === 'fiddle' || name === 'drum') && time - this.pulledAt > 2.6 ? 0.22 : this.taken === 'chase' ? this.chasing(name, time) : 1;
       if (chair) {
         // Out in the open, each of them is heard from where they sit.
         const { at } = this.mixer;

@@ -195,6 +195,8 @@ export class Currach {
   shipped = false;
   /** How well it is being pulled: 1 is as usual. */
   vigour = 1;
+  /** Heeled over by something other than the sea, in radians: more than 0 lifts her left side. */
+  list = 0;
   /** How quick the stroke is: 1 is as usual. */
   tempo = 1;
   /** Where it is tied up at the pier, and the place on the pier to step in from. */
@@ -357,7 +359,7 @@ export class Currach {
     const right = height(0, -0.6);
     this.lift = damp(this.lift, (bow + stern + left + right) / 4, 9 * k, dt);
     this.pitch = damp(this.pitch, clamp((stern - bow) / 4, -0.5, 0.5) - 0.012 * a.effort * Math.sin(a.phase * 6.283), 6 * k, dt);
-    const lean = clamp((left - right) / 1.2, -0.34, 0.34) * 0.7 - this.turning * 0.05 * clamp(Math.abs(a.speed) / 3);
+    const lean = clamp((left - right) / 1.2, -0.34, 0.34) * 0.7 - this.turning * 0.05 * clamp(Math.abs(a.speed) / 3) + this.list;
     // A round hull rocks a little past where it settles.
     this.rolling += ((lean - this.roll) * 26 - this.rolling * 3.2) * dt;
     this.roll += this.rolling * dt;

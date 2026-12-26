@@ -894,7 +894,7 @@ const step = new THREE.Vector3();
 const middle = new THREE.Vector3();
 
 /** The water lying in the bottom of her: her own outline, some way up. */
-function bilge(): THREE.BufferGeometry {
+export function bilge(): THREE.BufferGeometry {
   const height = 0.2;
   const n = 22;
   const at: number[] = [];

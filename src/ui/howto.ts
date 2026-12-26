@@ -185,8 +185,8 @@ export const GUIDES: Readonly<Record<string, Guide>> = {
   callout: {
     title: 'The rescue',
     goal: 'Row out in the gale, find the men in the water, and bring them home to the light.',
-    rows: [[WALK, 'Row and steer'], [RUN, 'Pull harder'], [all('Tap the words', key('E'), key('X')), 'Haul a man in, going slowly beside him']],
-    tip: 'Listen for whistles, and watch for jackets flashing when a lamp sweeps over.',
+    rows: [[WALK, 'Row and steer'], [RUN, 'Pull harder'], [all('Tap the words', key('E'), key('X')), 'Reach for a man, going slowly beside him'], [all('Hold the button', 'Hold ' + key('E'), 'Hold ' + key('X')), 'Hold on to him while the boat rolls']],
+    tip: 'Listen for whistles, and watch for jackets flashing when a lamp sweeps over. Turn into the big wave, and it will lift you over.',
   },
   puca: {
     title: 'The Púca',

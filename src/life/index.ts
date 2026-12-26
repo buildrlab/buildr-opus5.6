@@ -105,10 +105,26 @@ export function create(
     const r = 1.6;
     bits.throw(v, -Math.sin(yaw) * r, 2.3, -Math.cos(yaw) * r, 1.6, 0.022, EARTH[Math.floor(dirt() * 3)], at.y);
   };
-  const splash = (at: THREE.Vector3, n: number, up: number, sea: number) => {
-    for (let i = 0; i < n; i++) bits.throw(at, 0, up, 0, up * 0.9, 0.03, WATER, sea, 0.9);
-  };
   const wetRng = ctx.rng('drops');
+  // Thrown water: a torn sheet or two, streaks that stretch as they fly, and a mist.
+  const splash = (at: THREE.Vector3, n: number, up: number) => {
+    const r = wetRng;
+    for (let i = 0; i < n * 1.4; i++) {
+      const sheet = i < 3;
+      const out = up * (sheet ? 0.35 : 0.75);
+      wild.spray.puff(
+        at.x + (r() - 0.5) * 0.2,
+        at.y,
+        at.z + (r() - 0.5) * 0.2,
+        (r() - 0.5) * out,
+        up * (0.55 + r() * 0.6),
+        (r() - 0.5) * out,
+        sheet ? 0.2 + r() * 0.14 : 0.01 + r() * r() * 0.022,
+        sheet ? 0.55 : 0.5 + r() * 0.45,
+        sheet ? 0.4 : 1,
+      );
+    }
+  };
   mind.onDrops = (at) => {
     // From the whole coat, flung outwards round the line of his back: a few drops
     // you can follow, many fine streaks, and a mist.
@@ -151,7 +167,7 @@ export function create(
   let tide = 0;
   let yawNow = 0;
   let aloft = 0;
-  const offSplash = ctx.events.on('player:splash', (e) => splash(e.position, 18, 2.6, tide));
+  const offSplash = ctx.events.on('player:splash', (e) => splash(e.position, 18, 2.6));
 
   const offTravel = ctx.events.on('world:travel', ({ to }) => {
     const away = to === 'mainland';

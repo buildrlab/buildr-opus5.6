@@ -22,6 +22,8 @@ export class Hud {
   private tenths = -1;
   /** The big button was tapped or clicked. */
   pressed = false;
+  /** And is still being held. */
+  holding = false;
 
   constructor(parent: HTMLElement, names: string[]) {
     this.root.className = 'callout';
@@ -31,6 +33,7 @@ export class Hud {
       ${names.map((n) => `<b class="o-tag" aria-hidden="true">${n}</b>`).join('')}
       <p class="o-shout" data-r="shout" aria-live="assertive"></p>
       <div class="o-foot">
+        <p class="o-water" data-r="water" hidden><span>Water in the boat</span><i><b></b></i></p>
         <button class="o-reach main" data-r="reach" hidden></button>
         <p class="o-tip" data-r="tip"></p>
       </div>`;
@@ -48,8 +51,9 @@ export class Hud {
     this.el.reach.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      this.pressed = true;
+      this.pressed = this.holding = true;
     });
+    for (const name of ['pointerup', 'pointercancel', 'blur'] as const) addEventListener(name, this.onUp);
     addEventListener('keydown', this.onKey);
   }
 
@@ -57,15 +61,21 @@ export class Hud {
     if (this.open && e.code === 'KeyX' && !e.repeat && !e.ctrlKey && !e.metaKey) this.asked = 'leave';
   };
 
+  private onUp = (): void => {
+    this.holding = false;
+  };
+
   show(on: boolean): void {
     this.open = on;
     this.asked = null;
-    this.pressed = false;
+    this.pressed = this.holding = false;
     this.root.classList.toggle('on', on);
     if (!on) return;
     this.over(false);
     this.shout('');
     this.reach(null);
+    this.bail(null);
+    this.scene('');
     this.tenths = -1;
   }
 
@@ -102,14 +112,27 @@ export class Hud {
     if (on) e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
   }
 
-  reach(html: string | null): void {
+  /** `full` is how much of it is done, for something that has to be held. */
+  reach(html: string | null, full = 0): void {
     const e = this.el.reach;
+    e.style.setProperty('--k', full.toFixed(3));
     e.hidden = html === null;
     if (html !== null && e.innerHTML !== html) e.innerHTML = html;
   }
 
   tip(html: string): void {
     if (this.el.tip.innerHTML !== html) this.el.tip.innerHTML = html;
+  }
+
+  /** 0..1 full, or null when she is dry. */
+  bail(level: number | null): void {
+    this.el.water.hidden = level === null;
+    if (level !== null) (this.el.water.lastElementChild!.firstElementChild as HTMLElement).style.transform = `scaleX(${level.toFixed(3)})`;
+  }
+
+  /** Which of the big moments is on, for the layout. */
+  scene(name: string): void {
+    this.root.dataset.scene = name;
   }
 
   shout(text: string): void {
@@ -125,6 +148,7 @@ export class Hud {
 
   dispose(): void {
     removeEventListener('keydown', this.onKey);
+    for (const name of ['pointerup', 'pointercancel', 'blur'] as const) removeEventListener(name, this.onUp);
     this.finish.dispose();
     this.root.remove();
   }

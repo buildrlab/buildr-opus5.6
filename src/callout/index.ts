@@ -2,16 +2,19 @@
  * The call-out. A red flare off the point on a wild night: three people in the water, and she has the only boat near them. She finds them by
  * their whistles, by the flares they have left, and by their jackets, which flash whenever one of the five lamps sweeps over them. That is what
  * the lamps are for. Nobody is lost: anyone she doesn't reach in time is picked up by the lifeboat from the mainland.
+ * Between the rowing there are four moments of its own: each of them has to be taken by the hand and held, one great sea comes when only one is
+ * still out there, that one is far off with his light going, and then it blows itself out and they are let go home.
  * The core hands over the player and the camera while `active`.
  */
 import * as THREE from 'three';
 import { day as inTheDay } from '../pastime/finish';
 import { upTo, worth } from '../game/shells';
 import type { Input } from '../core/input';
-import { angleTo, clamp, damp, dampAngle, lerp, smooth } from '../core/math';
+import { angleTo, clamp, damp, dampAngle, lerp, smooth, smoothstep } from '../core/math';
 import type { Player } from '../core/player';
-import { swellAt, type Swell } from '../core/swell';
+import { great, ROLLERS, swellAt, type Swell } from '../core/swell';
 import { LIGHT_IDS, type Borrowed, type Collider, type Ctx, type GameState, type Life, type Pastime, type Sport, type StoryLine, type World } from '../core/types';
+import { bilge } from '../adrift';
 import type { Currach } from '../game/currach';
 import { Figure, Hold } from '../life/player/figure';
 import type { PersonId } from '../story/people';
@@ -36,14 +39,16 @@ export interface Deps {
   spare(): Currach;
   /** 0..1 of the way to black. */
   veil(k: number): void;
+  /** Shakes the picture. */
+  jolt(amount: number): void;
   say(lines: StoryLine[]): void;
 }
 
 /** Who was in the boat, and where each of them ends up in hers: across, up, along, and which way they sit. */
-const LOST: { id: PersonId; name: string; seat: [number, number, number]; yaw: number }[] = [
-  { id: 'colm', name: 'Colm', seat: [0.24, 0.02, -1.36], yaw: 0 },
-  { id: 'ingrid', name: 'Ingrid', seat: [-0.24, 0.02, -1.36], yaw: 0 },
-  { id: 'packie', name: 'Packie', seat: [0, 0.02, 1.32], yaw: Math.PI },
+const LOST: { id: PersonId; name: string; his: string; seat: [number, number, number]; yaw: number }[] = [
+  { id: 'colm', name: 'Colm', seat: [0.24, 0.02, -1.36], his: 'his', yaw: 0 },
+  { id: 'ingrid', name: 'Ingrid', his: 'her', seat: [-0.24, 0.02, -1.36], yaw: 0 },
+  { id: 'packie', name: 'Packie', his: 'his', seat: [0, 0.02, 1.32], yaw: Math.PI },
 ];
 const NIGHT = 0.925;
 const DAWN = 0.262;
@@ -54,8 +59,27 @@ const COLD = 165;
 const NEAR = 4.4;
 const SLOW = 2.6;
 const HOME = 13;
-const HAUL = 1.7;
+const HAUL = 1.15;
+/** Seconds to get to somebody's hand, and to hold on to it: longer for the first. */
+const REACH = 1.25;
+const HOLD = [2.7, 1.9, 2.3];
+/** Holding nothing for this long, she loses them. */
+const LOOSE = 1.5;
+/** The great sea: how far off it is seen, how fast it comes, how high it stands, and how near to head on will do. */
+const SEEN = 92;
+const RUNS = 9.6;
+const TALL = 7.6;
+const TRUE = 0.8;
+/** Which way to look, to look at it. */
+const INTO = Math.atan2(-ROLLERS[0].x, -ROLLERS[0].z);
+/** One tin over the side, in seconds. */
+const SCOOP = 0.8;
+/** How far off the last of them is when it has gone by. */
+const APART = 50;
+/** On the way home, seconds of watching them before it is the pier. */
+const EASY = 8;
 const KEY = 'skerrylight:callout:';
+const BEST = `${KEY}2:`;
 
 const RED = new THREE.Color(1, 0.13, 0.07);
 const TAPE = new THREE.Color(0.85, 0.95, 1);
@@ -67,6 +91,7 @@ const q = new THREE.Quaternion();
 const turn = new THREE.Quaternion();
 const about = new THREE.Quaternion();
 const Y = new THREE.Vector3(0, 1, 0);
+const X = new THREE.Vector3(1, 0, 0);
 const Z = new THREE.Vector3(0, 0, 1);
 const hips = new THREE.Vector3();
 const ankle = new THREE.Vector3();
@@ -93,6 +118,7 @@ interface Soul {
   jacket: THREE.Mesh | null;
   yaw: number;
 }
+type Scene = 'haul' | 'sea' | 'bail' | null;
 type Phase = 'black' | 'call' | 'out' | 'home' | 'morning' | 'over';
 
 export function create(ctx: Ctx, deps: Deps): Pastime | null {
@@ -137,6 +163,25 @@ class CallOut implements Sport {
   private astray = 0;
   /** 0..1 how near she is to one of them. */
   private close = 0;
+  private scene: Scene = null;
+  /** Whoever she has by the hand, or is about to. `far` is how far along the holding is. */
+  private grip: { soul: Soul; t: number; far: number; loose: number; slips: number; side: 1 | -1; from: THREE.Vector3; at: THREE.Vector3 } | null = null;
+  private sea: 'none' | 'due' | 'done' = 'none';
+  private wait = 0;
+  private met = false;
+  /** 0..1 how much of it is in the boat. */
+  private level = 0;
+  private scoop = 1;
+  private idle = 0;
+  private wet: THREE.Mesh;
+  private tin: THREE.Mesh;
+  /** Seconds since there was only one of them left, or since there was nobody left to look for; -1 before. */
+  private last = -1;
+  private relief = -1;
+  /** How hard the boat pulls: more with a crew in her. */
+  private strength = 1;
+  /** While this lasts, the whistle that has just been blown is being pointed at. */
+  private heard = 0;
   private yaw = 0;
   private eye = new THREE.Vector3();
   private look = new THREE.Vector3();
@@ -161,6 +206,10 @@ class CallOut implements Sport {
     this.bell.rotation.y = deps.pier.yaw + Math.PI;
     this.colliders.push({ kind: 'cylinder', x, z, r: 0.16, y0: y - 1, y1: y + 2.3 });
     this.object.add(this.bell, this.lamps.object);
+    this.wet = new THREE.Mesh(bilge(), new THREE.MeshStandardMaterial({ color: 0x1c3a41, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.86 }));
+    this.wet.renderOrder = 8;
+    this.tin = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.07, 0.17, 16, 1, true), new THREE.MeshStandardMaterial({ color: 0xb9bdb6, roughness: 0.4, metalness: 0.7, side: THREE.DoubleSide }));
+    this.wet.visible = this.tin.visible = false;
   }
 
   prompt(): string | null {
@@ -179,6 +228,7 @@ class CallOut implements Sport {
 
   private start(fade: number): void {
     const { weather } = this.deps;
+    this.strength = this.deps.boat.vigour;
     this.was ??= { day: weather.day, storm: weather.stormOverride };
     this.active = true;
     this.dark = fade;
@@ -204,6 +254,8 @@ class CallOut implements Sport {
     this.still.reset();
     this.fresh = true;
 
+    this.settle();
+    boat.hull.add(this.wet, this.tin);
     boat.moor();
     boat.afloat.yaw = boat.mooring.yaw;
     boat.manned = true;
@@ -267,7 +319,7 @@ class CallOut implements Sport {
     state.player.flame = 1;
 
     const { move } = input;
-    const down = input.useHeld || input.jumpHeld;
+    const down = input.useHeld || input.jumpHeld || hud.holding;
     const pressed = (down && !this.held) || hud.pressed || input.take('use') || input.take('confirm');
     this.held = down;
     hud.pressed = false;
@@ -278,7 +330,7 @@ class CallOut implements Sport {
       this.phase = 'out';
       this.t = 0;
     }
-    if (this.phase === 'out') this.search(dt, input, pressed);
+    if (this.phase === 'out') this.search(dt, input, pressed, down);
     if (this.phase === 'home') {
       deps.veil(smooth(clamp((this.t - 1.6) / 1)));
       if (this.t > 2.6) this.morning();
@@ -297,7 +349,16 @@ class CallOut implements Sport {
     const { deps } = this;
     const { boat, player, state } = deps;
     const { afloat } = boat;
-    const free = this.phase === 'out' && !this.souls.some((s) => s.haul >= 0 && s.haul < HAUL);
+    const { scene, relief } = this;
+    if (scene === 'sea') {
+      // The picture looks at the sea that is coming, so forward is into it.
+      input.run = true;
+      player.enabled = true;
+      player.update(dt, input, INTO);
+      this.yaw = dampAngle(this.yaw, INTO, 2.2, dt);
+      return;
+    }
+    const free = this.phase === 'out' && !scene;
     const back = move.y < -0.3;
     let go = free && !back ? Math.max(move.y, Math.abs(move.x) * 0.45) : 0;
     let want = afloat.yaw - clamp(move.x, -1, 1) * 1.25;
@@ -305,14 +366,20 @@ class CallOut implements Sport {
     if (this.phase === 'call') {
       go = 1;
       want = this.t < 3.4 ? boat.mooring.yaw : Math.atan2(this.spot.x - afloat.position.x, this.spot.z - afloat.position.z);
-    } else if (back) afloat.speed *= Math.exp(-1.7 * dt);
+    } else if (relief >= 0 && !scene) {
+      // They all have an oar now, and she knows the way.
+      const { position } = boat.mooring;
+      go = Math.max(go, 0.62);
+      if (Math.abs(move.x) < 0.3) want = Math.atan2(position.x - afloat.position.x, position.z - afloat.position.z);
+    } else if (scene === 'haul') afloat.speed *= Math.exp(-2.4 * dt);
+    else if (back) afloat.speed *= Math.exp(-1.7 * dt);
     move.x = 0;
     move.y = go > 0.08 ? Math.max(0.35, go) : 0;
     input.run = true;
     player.enabled = true;
     player.update(dt, input, want);
     // The wind has a say in it.
-    if (this.phase === 'out') {
+    if (this.phase === 'out' && !scene && relief < 0) {
       afloat.position.x += state.wind.x * 0.42 * dt;
       afloat.position.z += state.wind.z * 0.42 * dt;
     }
@@ -320,18 +387,35 @@ class CallOut implements Sport {
     state.player.velocity.set(Math.sin(afloat.yaw) * afloat.speed, 0, Math.cos(afloat.yaw) * afloat.speed);
   }
 
-  private search(dt: number, input: Input, pressed: boolean): void {
+  private search(dt: number, input: Input, pressed: boolean, down: boolean): void {
     const { hud, souls, ctx, deps } = this;
     const { afloat, mooring } = deps.boat;
-    this.time += dt;
     this.still.update(dt, input);
-    hud.time(this.time);
     const touch = input.device === 'touch';
+    this.weather(dt);
+    if (this.scene) {
+      // Nobody gets any colder while there is only one thing to be done, and the clock waits as well.
+      this.still.reset();
+      const key = touch ? '' : `<kbd>${input.device === 'gamepad' ? 'X' : 'E'}</kbd> `;
+      hud.nudge.show(this.scene === 'sea' && !this.met && Math.abs(angleTo(afloat.yaw, INTO)) > 0.3 ? 'up' : '', input.device);
+      if (this.scene === 'haul') this.hauling(dt, down, key);
+      else if (this.scene === 'sea') this.wave(dt, touch ? 'Drag up' : input.device === 'gamepad' ? 'Push the stick up' : 'Hold <kbd>W</kbd>');
+      else this.bailing(dt, pressed, down, key);
+      souls.forEach((s, i) => hud.person(i, s.fate, s.left));
+      return;
+    }
+    if (great.high > 0 && (great.high -= dt * 1.5) <= 0) great.high = 0;
+    if (this.sea === 'due' && (this.wait -= dt) <= 0) return this.rise();
+    if (this.relief >= 0) return this.homeward(dt);
+    this.time += dt;
+    hud.time(this.time);
+    if (this.last >= 0) this.last += dt;
+    this.heard -= dt;
     let near: Soul | null = null;
     let far = Infinity;
     for (const s of souls) {
       if (s.fate !== 'water') continue;
-      if (s.haul < 0) s.left = Math.max(0, s.left - dt / s.last);
+      if (this.last < 0 || this.last > 9) s.left = Math.max(0, s.left - dt / s.last);
       if (s.left <= 0) {
         s.fate = 'gone';
         ctx.events.emit('callout:gone', { position: s.at, who: LOST[souls.indexOf(s)].id });
@@ -339,16 +423,14 @@ class CallOut implements Sport {
         continue;
       }
       const d = Math.hypot(s.at.x - afloat.position.x, s.at.z - afloat.position.z);
-      if (s.haul < 0 && d < far) [near, far] = [s, d];
+      if (d < far) [near, far] = [s, d];
     }
-    const hauling = souls.some((s) => s.haul >= 0 && s.haul < HAUL);
     this.close = damp(this.close, clamp((19 - far) / 8), 2, dt);
-    const reach = !!near && far < NEAR * (1 + 0.2 * this.owed.help) && !hauling;
+    const reach = !!near && far < NEAR * (1 + 0.2 * this.owed.help);
     const slow = Math.abs(afloat.speed) < SLOW * (1 + 0.35 * this.owed.help);
     hud.reach(reach && slow ? `${touch ? '' : `<kbd>${input.device === 'gamepad' ? 'X' : 'E'}</kbd> `}Haul ${near!.name} in` : null);
     if (reach && slow && pressed) {
-      near!.haul = 0;
-      ctx.events.emit('boat:pot', { position: near!.at, index: -1, found: false });
+      return this.take(near!);
     }
     const wet = souls.filter((s) => s.fate === 'water').length;
     const aboard = souls.filter((s) => s.fate === 'aboard').length;
@@ -356,28 +438,320 @@ class CallOut implements Sport {
       this.saidNear = true;
       deps.say([{ text: 'I hear a whistle. Keep blowing!', hold: 3 }]);
     }
-    this.astray = hauling || far < 32 ? 12 : this.astray + dt;
+    this.astray = far < 32 ? 12 : this.astray + dt;
     const steer = touch ? 'Drag to row' : input.device === 'gamepad' ? 'Row with the stick' : 'Row with <kbd>W</kbd> <kbd>A</kbd> <kbd>D</kbd>';
     hud.tip(
       reach && !slow ? `Too fast. ${touch ? 'Let go' : input.device === 'gamepad' ? 'Pull back' : 'Hold <kbd>S</kbd>'} to slow her`
       : this.time < 7 ? `${steer}. Head for the flare`
       : this.time < 15 ? 'Watch the water: their jackets flash when a lamp sweeps over them'
       : this.still.wondering ? `${steer}${near ? `. A whistle, ${this.toward(near.at)}` : ''}`
-      : wet === 0 ? `Home to the light on the pier, ${this.toward(mooring.position)}`
+      : this.last >= 0 && near && far > 9 && (this.heard > 0 || this.last > 30) ? `A whistle, ${this.toward(near.at)}`
       : near && this.astray > 26 - 6 * this.owed.help ? `A whistle, ${this.toward(near.at)}`
       : '',
     );
     // The oars, drawn, for whoever has not found them yet or has let them go.
-    const to = near?.at ?? (wet === 0 ? mooring.position : null);
-    const lost = !hauling && !(reach && slow) && to && far > 12 && (this.time < 7 || this.still.wondering);
+    const to = near?.at;
+    const lost = !(reach && slow) && to && far > 12 && (this.time < 7 || this.still.wondering);
     hud.nudge.show(lost ? wayTo(angleTo(this.yaw, Math.atan2(to.x - afloat.position.x, to.z - afloat.position.z)), 0.3) : '', input.device);
     souls.forEach((s, i) => hud.person(i, s.fate, s.left));
     // Nobody at the oars: the others will see to it.
-    if (this.still.gone && !hauling) return this.finish(aboard);
-    if (wet === 0 && !hauling) {
-      const d = Math.hypot(afloat.position.x - mooring.position.x, afloat.position.z - mooring.position.z);
-      if (d < HOME || aboard === 0) this.finish(aboard);
+    if (this.still.gone) return this.finish(aboard);
+    if (wet === 0) {
+      if (!aboard) return this.finish(0);
+      this.relief = 0;
+      this.astray = 0;
+      hud.reach(null);
+      hud.tip('');
+      hud.nudge.show('', input.device);
+      hud.scene('relief');
+      ctx.events.emit('callout:beat', { what: 'relief', position: afloat.position });
     }
+  }
+
+  /** It blows hard until there is only one left, quieter then so that he can be heard, and goes down altogether on the way home. */
+  private weather(dt: number): void {
+    const { weather, state } = this.deps;
+    const to = this.relief >= 0 ? 0.24 : this.last >= 0 ? 0.62 : GALE;
+    weather.stormOverride = state.storm = damp(state.storm, to, this.relief >= 0 ? 0.32 : 0.5, dt);
+  }
+
+  /** Alongside: she puts out her hand. */
+  private take(soul: Soul): void {
+    const { deps, ctx, hud } = this;
+    const { afloat } = deps.boat;
+    // On whichever side of her he is.
+    const side = Math.sin(angleTo(afloat.yaw, Math.atan2(soul.at.x - afloat.position.x, soul.at.z - afloat.position.z))) > 0 ? 1 : -1;
+    this.grip = { soul, t: 0, far: 0, loose: 0, slips: 0, side, from: soul.at.clone(), at: new THREE.Vector3() };
+    this.scene = 'haul';
+    deps.boat.shipped = true;
+    hud.scene('haul');
+    hud.tip('');
+    this.fresh = true;
+    ctx.events.emit('boat:pot', { position: soul.at, index: -1, found: false });
+    ctx.events.emit('callout:beat', { what: 'haul', position: soul.at, side, who: LOST[this.souls.indexOf(soul)].id });
+  }
+
+  /** The boat goes away from him and comes back, and all she has to do is not let go. After a slip or two somebody has her by the coat and it can't be lost. */
+  private hauling(dt: number, down: boolean, key: string): void {
+    const { hud, deps, ctx, souls } = this;
+    const g = this.grip!;
+    const { soul, side } = g;
+    const { boat } = deps;
+    const { afloat } = boat;
+    g.t += dt;
+    const on = clamp((g.t - 0.35) / 0.8);
+    // Between the two of them, over the rail, and further out as the boat lifts away.
+    const away = soul.haul >= 0 ? 0 : Math.sin(Math.PI * clamp(g.far * 1.45));
+    g.at.set(side * (0.74 - 0.02 * away), 0.5 + 0.02 * away, 0.1);
+    const pull = soul.haul >= 0 ? 1 - 0.6 * smooth(clamp(soul.haul / HAUL)) : 1;
+    const w = smooth(on) * pull;
+    if (afloat.reach) {
+      afloat.reach.at.copy(g.at);
+      afloat.reach.w = w;
+    } else afloat.reach = { at: g.at.clone(), side, w };
+    if (soul.haul >= 0) {
+      boat.list = damp(boat.list, 0, 1.6, dt);
+      hud.reach(null);
+      hud.tip('');
+      if (soul.haul < HAUL) return;
+      // Out of the picture and back to the oars.
+      this.scene = this.grip = null;
+      this.fresh = true;
+      afloat.reach = undefined;
+      boat.shipped = false;
+      boat.list = 0;
+      hud.scene('');
+      ctx.events.emit('callout:beat', { what: 'in', position: afloat.position, side, who: LOST[souls.indexOf(soul)].id });
+      const left = souls.filter((s) => s.fate === 'water').length;
+      if (left === 1 && this.sea === 'none') {
+        this.sea = 'due';
+        // What is said about whoever that was is let finish.
+        this.wait = this.crewed ? 6 : 4;
+      }
+      return;
+    }
+    const sure = g.slips > 1 - Math.min(1, this.owed.help);
+    const holding = down || (sure && g.t > REACH + 0.8);
+    hud.reach(g.t > 0.4 ? `${key}Hold on` : null, g.far);
+    if (g.t < REACH) {
+      hud.tip(g.slips ? (sure && this.crewed ? 'They have you by the coat' : 'Slipped. Again') : '');
+      boat.list = damp(boat.list, -side * 0.1, 3, dt);
+      return;
+    }
+    hud.tip(down ? '' : 'Hold it down');
+    if (holding) {
+      g.loose = Math.max(0, g.loose - dt * 2);
+      g.far += dt / HOLD[Math.min(2, souls.filter((s) => s.fate === 'aboard').length)] * (down ? 1 : 0.7);
+    } else if ((g.loose += dt) > LOOSE) {
+      Object.assign(g, { t: 0, far: 0, loose: 0, slips: g.slips + 1 });
+      ctx.events.emit('callout:beat', { what: 'slip', position: soul.at, side });
+      return;
+    }
+    // Away from him, and then down to him.
+    boat.list = damp(boat.list, side * (0.13 * away - 0.16 * smoothstep(0.72, 1, g.far)), 5, dt);
+    if (g.far >= 1) {
+      soul.haul = 0;
+      hud.reach(null);
+      hud.tip('');
+      deps.jolt(0.25);
+      ctx.events.emit('player:splash', { position: soul.at.clone() });
+    }
+  }
+
+  /** In the week there are three more at the oars. From the title she is on her own. */
+  private get crewed(): boolean {
+    return inTheDay.on && !this.keeper;
+  }
+
+  /** Far out, higher than anything behind it. */
+  private rise(): void {
+    const { deps, hud, ctx } = this;
+    const { position } = deps.boat.afloat;
+    const [{ x, z }] = ROLLERS;
+    this.sea = 'done';
+    this.scene = 'sea';
+    this.met = false;
+    this.fresh = true;
+    great.at = position.x * x + position.z * z - SEEN;
+    great.high = 0.01;
+    hud.reach(null);
+    hud.scene('sea');
+    const text = 'Big one! Put her nose into it!';
+    deps.say([this.crewed ? { text, hold: 3.2, who: 'Sorcha' } : { text: 'Oh, that is a big one. Put her nose into it.', hold: 3.4 }]);
+    ctx.events.emit('callout:beat', { what: 'sea', position });
+  }
+
+  private wave(dt: number, how: string): void {
+    const { deps, hud, ctx } = this;
+    const { boat } = deps;
+    const { position, yaw } = boat.afloat;
+    const [{ x, z }] = ROLLERS;
+    great.at += RUNS * dt;
+    const to = position.x * x + position.z * z - great.at;
+    if (!this.met) great.high = TALL * smooth(clamp((SEEN + 4 - to) / 34));
+    const off = Math.abs(angleTo(yaw, INTO));
+    const well = off < TRUE + 0.12 * this.owed.help;
+    if (!this.met) hud.tip(well ? 'Hold her there' : `${how} to turn her into it`);
+    if (!this.met && to < 4) {
+      this.met = true;
+      hud.tip('');
+      hud.nudge.show('', 'keyboard');
+      deps.jolt(well ? 0.5 : 1.3);
+      this.level = well ? 0 : 0.64;
+      ctx.events.emit('callout:beat', { what: well ? 'over' : 'filled', position });
+      for (const s of well ? [1.6] : [0.7, 0, -0.7]) ctx.events.emit('player:splash', { position: v.set(well ? 0 : 0.7, 0.5, s).applyMatrix4(boat.hull.matrixWorld).clone() });
+      deps.say([{ text: well ? 'Up. Up. And over.' : 'Half of it came in. Bail!', hold: 2.6 }]);
+    }
+    if (this.met) {
+      // Knocked over on her side by it, if it was not met.
+      boat.list = this.level > 0 ? 0.42 * Math.exp(-((to + 1) * (to + 1)) / 30) * Math.sign(Math.sin(angleTo(yaw, INTO)) || 1) : 0;
+      if (to < (this.level > 0 ? -12 : -20)) this.passed();
+    }
+  }
+
+  private passed(): void {
+    const { hud, deps } = this;
+    deps.boat.list = 0;
+    this.fresh = true;
+    if (this.level > 0) {
+      this.scene = 'bail';
+      this.scoop = 1;
+      this.idle = 0;
+      hud.scene('bail');
+      return;
+    }
+    this.scene = null;
+    hud.scene('');
+    this.alone();
+  }
+
+  private bailing(dt: number, pressed: boolean, down: boolean, key: string): void {
+    const { hud, deps, ctx } = this;
+    const { boat } = deps;
+    const { afloat } = boat;
+    afloat.bail = 1;
+    this.idle += dt;
+    if (great.high > 0) great.high = Math.max(0, great.high - dt * 2);
+    afloat.speed *= Math.exp(-1.2 * dt);
+    if (this.scoop < 1) {
+      this.scoop = Math.min(1, this.scoop + dt / SCOOP);
+      if (this.scoop >= 1) {
+        this.level -= 0.14;
+        ctx.events.emit('player:splash', { position: v.set(-1.1, 0.7, 0.2).applyMatrix4(boat.hull.matrixWorld).clone() });
+      }
+    } else if (pressed || down) {
+      this.scoop = 0;
+      this.idle = 0;
+      ctx.events.emit('callout:beat', { what: 'bail', position: afloat.position });
+    } else if (this.idle > 3) this.level -= 0.09 * dt; // The others have hats.
+    afloat.scoop = this.scoop;
+    hud.reach(`${key}Scoop`);
+    hud.tip(this.idle > 1 ? 'Throw it back out' : '');
+    hud.bail(Math.max(0, this.level));
+    if (this.level > 0.06) return;
+    this.level = 0;
+    afloat.bail = 0;
+    this.scene = null;
+    this.fresh = true;
+    hud.bail(null);
+    hud.reach(null);
+    hud.scene('');
+    ctx.events.emit('callout:beat', { what: 'dry', position: afloat.position });
+    this.alone();
+  }
+
+  /** It has carried the last of them off somewhere, out of sight, with his light nearly done. */
+  private alone(): void {
+    const { souls, spot, deps, ctx } = this;
+    const { position } = deps.boat.afloat;
+    const i = souls.findIndex((s) => s.fate === 'water');
+    if (i < 0) return;
+    const s = souls[i];
+    let best = Infinity;
+    const far = APART - 5 * this.owed.help;
+    for (let k = 0; k < 48; k++) {
+      const a = (k / 24) * Math.PI * 2;
+      const r = k < 24 ? SPREAD - 4 : SPREAD * 0.55;
+      const x = spot.x + Math.sin(a) * r;
+      const z = spot.z + Math.cos(a) * r;
+      const by = Math.abs(Math.hypot(x - position.x, z - position.z) - far) + 0.12 * Math.hypot(x - s.at.x, z - s.at.z);
+      if (by < best) [best, v.x, v.z] = [by, x, z];
+    }
+    s.at.set(v.x, 0, v.z);
+    s.left = Math.max(s.left, 0.3);
+    s.whistle = 1.6;
+    this.last = 0;
+    this.heard = 0;
+    const { name, his } = LOST[i];
+    deps.say([
+      { text: `Where is ${name}? I can't see ${his} light.`, hold: 3 },
+      { text: 'Whisht. Listen.', hold: 2.4 },
+    ]);
+    ctx.events.emit('callout:beat', { what: 'quiet', position: s.at, who: LOST[i].id });
+  }
+
+  /** Nothing left to find. A while of looking at them all, and then the lamp on the pier. */
+  private homeward(dt: number): void {
+    const { deps, hud, spot, relief: was } = this;
+    const { boat } = deps;
+    const { afloat, mooring } = boat;
+    this.relief += dt;
+    boat.vigour = this.strength + 0.3;
+    const t = this.relief;
+    if (t < EASY + 0.9) deps.veil(smooth(clamp((t - EASY) / 0.8)));
+    else {
+      if (was < EASY + 0.9) {
+        // The most of the way is let go by.
+        const a = Math.atan2(spot.x - mooring.position.x, spot.z - mooring.position.z);
+        const far = Math.min(52, Math.hypot(afloat.position.x - mooring.position.x, afloat.position.z - mooring.position.z));
+        afloat.position.x = mooring.position.x + Math.sin(a) * far;
+        afloat.position.z = mooring.position.z + Math.cos(a) * far;
+        this.yaw = afloat.yaw = a + Math.PI;
+        this.fresh = true;
+        hud.scene('');
+      }
+      deps.veil(1 - smooth(clamp((t - EASY - 1) / 0.9)));
+      hud.tip('Home, to the light on the pier');
+      if (Math.hypot(afloat.position.x - mooring.position.x, afloat.position.z - mooring.position.z) < HOME) this.finish(this.souls.filter((s) => s.fate === 'aboard').length);
+    }
+  }
+
+  /** The boat and the sea as they were before any of it. */
+  private settle(): void {
+    const { boat } = this.deps;
+    great.high = 0;
+    boat.list = 0;
+    boat.vigour = this.strength;
+    boat.shipped = false;
+    boat.afloat.bail = 0;
+    boat.afloat.reach = undefined;
+    this.scene = this.grip = null;
+    this.sea = 'none';
+    this.last = this.relief = -1;
+    this.level = this.heard = 0;
+    this.hud.bail(null);
+    this.hud.scene('');
+  }
+
+  /** The water in her, and the tin. */
+  private flooded(): void {
+    const { wet, tin, level, deps } = this;
+    const { hull, afloat } = deps.boat;
+    wet.visible = level > 0.02;
+    if (wet.visible) {
+      wet.position.y = -0.1 + 0.3 * level;
+      wet.scale.set(0.62 + 0.38 * level, 1, 0.78 + 0.22 * level);
+      // It runs to whichever end is down.
+      v.set(0, 1, 0).applyQuaternion(q.copy(hull.quaternion).invert());
+      wet.quaternion.setFromUnitVectors(Y, w.copy(Y).lerp(v, 0.45).normalize());
+    }
+    const { bail = 0, scoop = 0 } = afloat;
+    tin.visible = !!bail;
+    if (!bail) return;
+    // Where her hand is: she sits the other way round from the boat.
+    const up = smoothstep(0.28, 0.62, scoop) * (1 - smoothstep(0.78, 1, scoop));
+    tin.position.set(-lerp(0.12, 0.74, up) * bail, lerp(0.13, 0.7, up) + 0.12 * Math.sin(Math.PI * clamp((scoop - 0.3) / 0.4)), -lerp(0.5, 0.3, up));
+    tin.rotation.set(0.35, 0, 1.9 * bail * smoothstep(0.42, 0.62, scoop) * (1 - smoothstep(0.8, 1, scoop)));
   }
 
   /** Where somebody is, as she would say it from the bow. */
@@ -392,6 +766,7 @@ class CallOut implements Sport {
     const { hud, ctx, time } = this;
     this.phase = 'home';
     this.t = 0;
+    this.scene = null;
     hud.reach(null);
     hud.nudge.show('', 'keyboard');
     hud.tip('');
@@ -399,15 +774,15 @@ class CallOut implements Sport {
     hud.shout(aboard === 3 ? 'All three home' : aboard ? `${many} home` : 'The lifeboat got there first');
     let best = Infinity;
     try {
-      best = Number(localStorage.getItem(KEY + ctx.seed)) || Infinity;
-      if (aboard === 3 && time < best) localStorage.setItem(KEY + ctx.seed, time.toFixed(2));
+      best = Number(localStorage.getItem(BEST + ctx.seed)) || Infinity;
+      if (aboard === 3 && time < best) localStorage.setItem(BEST + ctx.seed, time.toFixed(2));
     } catch { /* Private windows keep nothing. */ }
     this.told = aboard < 3
       ? 'The Arranmore lifeboat has the rest. Everybody is accounted for.'
       : time < best ? (best < Infinity ? `${clock(time)}. Your quickest yet, by ${(best - time).toFixed(1)} seconds.` : `${clock(time)}, and nobody the worse for it.`)
       : `${clock(time)}. Your quickest is ${clock(best)}.`;
     const cold = Math.min(...this.souls.map((s) => s.left));
-    const score = upTo('callout', [5, 45, 70, 100][aboard], best < Infinity && cold >= 0.5 && !this.owed.help);
+    const score = upTo('callout', [5, 45, 70, 100][aboard], best < Infinity && cold >= 0.45 && !this.owed.help);
     this.owed.went(aboard > 2 ? 'well' : aboard < 2 ? 'badly' : 'so-so');
     hud.ending = {
       title: aboard === 3 ? 'All three home' : aboard ? `${many} home` : 'The lifeboat got there first', result: aboard ? clock(time) : 'Nobody lost',
@@ -431,6 +806,7 @@ class CallOut implements Sport {
     this.phase = 'morning';
     this.t = 0;
     this.fresh = true;
+    this.settle();
     weather.day = DAWN;
     weather.stormOverride = state.storm = 0.06;
     this.lamps.object.visible = false;
@@ -512,14 +888,27 @@ class CallOut implements Sport {
         return;
       }
       if (s.fate === 'water') {
-        // Down wind, slowly.
-        s.at.x += state.wind.x * 0.2 * dt;
-        s.at.z += state.wind.z * 0.2 * dt;
+        const g = this.grip?.soul === s ? this.grip : null;
+        if (g) {
+          // In to the side of the boat, and out again if she loses him.
+          v.set(g.side * (g.slips && g.t < 0.5 ? lerp(1.5, 1.12, g.t * 2) : 1.12), 0, 0.1).applyAxisAngle(Y, boat.afloat.yaw).add(boat.afloat.position);
+          s.at.lerpVectors(g.from, v, g.slips ? 1 : smooth(clamp(g.t / 1.05)));
+        } else {
+          // Down wind, slowly.
+          s.at.x += state.wind.x * 0.2 * dt;
+          s.at.z += state.wind.z * 0.2 * dt;
+        }
         swellAt(s.at.x, s.at.z, state.tide - world.heightAt(s.at.x, s.at.z), state, swell);
         s.at.y = state.tide + swell.height;
+        // Half out of it, as the boat lifts.
+        if (g && boat.afloat.reach) {
+          const up = w.copy(boat.afloat.reach.at).applyQuaternion(boat.afloat.quaternion).y + boat.afloat.position.y - 0.42;
+          s.at.y = lerp(s.at.y, clamp(up, s.at.y - 0.05, s.at.y + 1.1), boat.afloat.reach.w);
+        }
         s.yaw = dampAngle(s.yaw, Math.atan2(boat.afloat.position.x - s.at.x, boat.afloat.position.z - s.at.z), 1.5, dt);
-        if (this.phase === 'out' && (s.whistle -= dt) <= 0) {
-          s.whistle = 5.5 + (i + this.random()) * 1.6;
+        if (this.phase === 'out' && !this.scene && (s.whistle -= dt) <= 0) {
+          s.whistle = this.last >= 0 ? 3.6 : 5.5 + (i + this.random()) * 1.6;
+          this.heard = 2.6;
           ctx.events.emit('callout:whistle', { position: s.at });
         }
       }
@@ -540,16 +929,35 @@ class CallOut implements Sport {
       q.setFromAxisAngle(Y, s.yaw);
       if (k > 0) {
         const [x, y, z] = LOST[i].seat;
-        w.set(x, y, z).applyQuaternion(boat.afloat.quaternion).add(boat.afloat.position);
-        v.lerp(w, k).y += Math.sin(k * Math.PI) * 0.85;
-        turn.copy(boat.afloat.quaternion).multiply(about.setFromAxisAngle(Y, LOST[i].yaw));
-        q.slerp(turn, k);
+        const over = this.grip?.soul === s ? this.grip.side : 0;
+        turn.copy(boat.afloat.quaternion);
+        if (over) {
+          // In over the rail on his front, hips last.
+          const hip = 0.94 * who.tall;
+          v.y += hip;
+          w.set(over * 0.6, 0.62, 0).applyQuaternion(turn).add(boat.afloat.position);
+          v.lerp(w, k);
+          v.y += 0.12 * Math.sin(k * Math.PI);
+          q.multiply(about.setFromAxisAngle(X, 1.25 * k));
+          v.sub(w.set(0, hip, 0).applyQuaternion(q));
+        } else {
+          v.copy(w.set(x, y, z).applyQuaternion(turn).add(boat.afloat.position));
+          q.copy(turn).multiply(about.setFromAxisAngle(Y, LOST[i].yaw));
+        }
       }
       root.visible = true;
       who.stand(v, 0, dt);
       root.quaternion.copy(q);
-      if (k < 0.55) floated(figure, time + i * 1.7, s.left);
-      else seated(figure, time + i);
+      if (k < 1 || this.grip?.soul === s) {
+        floated(figure, time + i * 1.7, s.left);
+        const { reach } = boat.afloat;
+        if (this.grip?.soul === s && reach) this.clasped(figure, who, reach);
+      }
+      else {
+        seated(figure, time + i);
+        // Packie sits behind her, and has her by the coat for the next of them.
+        if (i === 2 && this.grip && this.grip.soul !== s) grabbing(figure);
+      }
     });
     if (this.keeper) {
       const { who, figure } = this.keeper;
@@ -559,6 +967,24 @@ class CallOut implements Sport {
       else beckoning(figure, time);
     }
     this.overturned(dt);
+    this.flooded();
+  }
+
+  /** His hand comes up out of the water into hers. */
+  private clasped(figure: Figure, who: Borrowed, reach: { at: THREE.Vector3; w: number }): void {
+    const root = who.rig.bones[0].parent!;
+    const { boat } = this.deps;
+    const [h] = hands;
+    // Wrist to wrist: his a little under hers, and nearer to him.
+    v.copy(reach.at);
+    v.x += Math.sign(v.x) * 0.05;
+    v.y -= 0.07;
+    v.applyQuaternion(boat.afloat.quaternion).add(boat.afloat.position).sub(root.position).applyQuaternion(q.copy(root.quaternion).invert()).divideScalar(who.tall);
+    h.at.lerp(v, reach.w);
+    h.fingers.lerp(w.set(-0.1, 0.55, 0.85), reach.w);
+    h.palm.lerp(w.set(-0.6, 0.6, -0.3), reach.w);
+    h.pole.set(0.8, -0.5, 0);
+    figure.hand(1, h);
   }
 
   /** Keel up, and rolling. */
@@ -584,6 +1010,7 @@ class CallOut implements Sport {
     souls.forEach((s, i) => {
       const l = lamps.list[i];
       let hit = 0;
+      const dying = this.last >= 0 && s.fate === 'water' ? 0.1 + 0.3 * Math.max(0, Math.sin(state.time * 7) * Math.sin(state.time * 2.3)) : 1;
       if (s.fate === 'water' && s.haul < 0) {
         LIGHT_IDS.forEach((id, j) => {
           const beam = state.lights[id];
@@ -600,6 +1027,7 @@ class CallOut implements Sport {
       // Always just enough to find them by close to, and blazing under a lamp.
       const near = Math.hypot(s.at.x - boat.afloat.position.x, s.at.z - boat.afloat.position.z);
       l.strength = s.fate === 'water' ? s.flash * 1.6 + 0.28 * clamp(1.4 - near / 45) * (0.6 + 0.4 * Math.sin(state.time * 5 + i)) : 0;
+      l.strength *= lerp(dying, 1, clamp(1.4 - near / 10));
     });
 
     const l = lamps.list[n];
@@ -617,7 +1045,7 @@ class CallOut implements Sport {
       l.strength = Math.min(1, flare.left / 2) * (0.9 + 0.22 * Math.sin(state.time * 23) * Math.sin(state.time * 13));
     } else {
       l.strength = 0;
-      if ((this.phase === 'call' || this.phase === 'out') && (flare.wait -= dt) <= 0) {
+      if ((this.phase === 'call' || (this.phase === 'out' && this.last < 0 && this.relief < 0 && !this.scene)) && (flare.wait -= dt) <= 0) {
         // The first goes up from the boat. After that it is whoever is furthest from being found.
         const next = souls.filter((s) => s.fate === 'water' && s.haul < 0).sort((a, b) => b.at.distanceTo(boat.afloat.position) - a.at.distanceTo(boat.afloat.position))[0];
         if (next || this.phase === 'call') {
@@ -645,6 +1073,8 @@ class CallOut implements Sport {
       position.y = Math.max(state.tide + 1.3, target.y + 0.35);
       return this.ctx.camera.aspect < 1 ? 62 : 44;
     }
+    const lens = this.shot(dt, position, target);
+    if (lens) return lens;
     let { yaw } = this;
     let back = 8.2;
     let up = 3.4;
@@ -675,6 +1105,61 @@ class CallOut implements Sport {
     return nearer(wide, 0.22);
   }
 
+  /** The pictures of the big moments. 0 when it is only rowing. */
+  private shot(dt: number, position: THREE.Vector3, target: THREE.Vector3): number {
+    const { state, world, boat } = this.deps;
+    const { position: p, yaw } = boat.afloat;
+    const tall = this.ctx.camera.aspect < 1;
+    const put = (x: number, y: number, z: number, out: THREE.Vector3) => out.set(x, 0, z).applyAxisAngle(Y, yaw).add(p).setY(p.y + y);
+    let lens = 0;
+    let quick = 6;
+    if (this.scene === 'haul') {
+      // Low, at the side of her, with the two of them across the rail from each other.
+      const { side } = this.grip!;
+      const k = smooth(clamp(this.grip!.t / 5));
+      put(side * (tall ? 2.0 : 1.95), 0.72, tall ? -2.45 : -1.95 + 0.25 * k, position);
+      put(side * 0.72, tall ? 0.5 : 0.56, 0.12, this.look);
+      lens = tall ? 56 : 46;
+    } else if (this.scene === 'sea') {
+      // From behind her, looking up at it.
+      const to = p.x * ROLLERS[0].x + p.z * ROLLERS[0].z - great.at;
+      const near = smooth(clamp(1 - to / 60));
+      position.set(p.x - Math.sin(INTO) * (tall ? 14 : 11.5), 0, p.z - Math.cos(INTO) * (tall ? 14 : 11.5));
+      position.y = state.tide + 1.9 + (p.y - state.tide) * 0.5;
+      this.look.set(p.x + Math.sin(INTO) * 14, state.tide + 2 + 3.6 * near, p.z + Math.cos(INTO) * 14);
+      lens = tall ? 48 : 38;
+    } else if (this.scene === 'bail') {
+      put(1.7, 1.75, -2.9, position);
+      put(0, 0.45, 0.2, this.look);
+      lens = tall ? 58 : 48;
+    } else if (this.relief >= 0 && this.relief < EASY + 0.9) {
+      // Ahead of the bow, going home with them, and the sky opening behind.
+      const k = this.relief / EASY;
+      put(2.7 - 0.6 * k, 2.1 + 0.2 * k, (tall ? 4.8 : 3.5) + 0.5 * k, position);
+      put(0, 0.5, -0.1, this.look);
+      lens = tall ? 52 : 44;
+      quick = 9;
+    }
+    if (!lens) return 0;
+    this.eye.lerp(position, this.fresh ? 1 : 1 - Math.exp(-quick * dt));
+    if (this.fresh) this.gaze.copy(this.look);
+    this.gaze.lerp(this.look, 1 - Math.exp(-quick * dt));
+    this.fresh = false;
+    const { x, z } = this.eye;
+    this.eye.y = Math.max(this.eye.y, state.tide + swellAt(x, z, state.tide - world.heightAt(x, z), state, swell).height + 0.42);
+    // Nor may a crest between it and the boat hide everybody.
+    for (let f = 0.25; f < 0.8; f += 0.25) {
+      const ax = lerp(x, p.x, f);
+      const az = lerp(z, p.z, f);
+      const top = state.tide + swellAt(ax, az, state.tide - world.heightAt(ax, az), state, swell).height + 0.25;
+      this.eye.y = Math.max(this.eye.y, Math.min(state.tide + 9, (top - f * (p.y + 0.9)) / (1 - f)));
+    }
+    position.copy(this.eye);
+    target.copy(this.gaze);
+    return lens;
+  }
+  private gaze = new THREE.Vector3();
+
   /** Names whoever she has come within sight of, while they are only a few pixels tall. */
   private name(s: Soul, i: number): void {
     const cam = this.ctx.camera;
@@ -683,7 +1168,7 @@ class CallOut implements Sport {
     v.copy(s.at).y += 1.3;
     const tall = 0.5 / across(1, cam.fov) / v.distanceTo(cam.position);
     v.project(cam);
-    const on = this.phase === 'out' && s.fate === 'water' && s.haul < 0 && near < 34 && tall < 18 && Math.abs(v.x) < 0.9 && Math.abs(v.y) < 0.8 && v.z < 1;
+    const on = this.phase === 'out' && !this.scene && s.fate === 'water' && near < (this.last >= 0 ? 15 : 34) && tall < 18 && Math.abs(v.x) < 0.9 && Math.abs(v.y) < 0.8 && v.z < 1;
     this.hud.tag(i, on, (v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight);
   }
 
@@ -696,6 +1181,9 @@ class CallOut implements Sport {
     if (!this.active) return;
     this.active = false;
     const { boat, player, state, life, weather, veil } = this.deps;
+    this.settle();
+    this.wet.removeFromParent();
+    this.tin.removeFromParent();
     if (this.was) {
       weather.day = this.was.day;
       weather.stormOverride = this.was.storm;
@@ -727,6 +1215,10 @@ class CallOut implements Sport {
   }
 
   dispose(): void {
+    for (const { geometry, material } of [this.wet, this.tin]) {
+      geometry.dispose();
+      (material as THREE.Material).dispose();
+    }
     this.hud.dispose();
     this.lamps.dispose();
   }
@@ -777,6 +1269,18 @@ function seated(f: Figure, t: number): void {
     h.fingers.set(-s, 0.25, 0);
     h.palm.set(0, 0, -1);
     h.pole.set(0.7, -0.7, -0.1);
+  });
+  f.hand(1, hands[0]);
+  f.hand(-1, hands[1]);
+}
+function grabbing(f: Figure): void {
+  f.trunk(hips.set(0, 0.38, 0.06), e1.set(0.34, 0, 0), e2.set(0.24, 0, 0), e3.set(0.1, 0, 0));
+  hands.forEach((h, i) => {
+    const s = i ? -1 : 1;
+    h.at.set(0.09 * s, 0.86, 0.66);
+    h.fingers.set(-0.25 * s, 0.1, 1);
+    h.palm.set(-0.5 * s, -0.8, 0);
+    h.pole.set(0.9, -0.4, -0.3);
   });
   f.hand(1, hands[0]);
   f.hand(-1, hands[1]);

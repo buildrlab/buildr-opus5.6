@@ -411,6 +411,8 @@ export class Weather {
     this.object.name = 'weather';
     // The one shot of the open sea has to have its lightning, early enough for the thunder to follow.
     this.ctx.events.on('saga:shot', ({ of }) => { if (of === 'sea') this.next = this.age + 1.6; });
+    // and the great sea of the call-out comes with it behind
+    this.ctx.events.on('callout:beat', ({ what }) => { if (what === 'sea') this.next = this.age + 2.2; });
   }
 
   /** Fork from cloud to ground, somewhere in front of the camera. */

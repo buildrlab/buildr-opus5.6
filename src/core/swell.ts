@@ -25,6 +25,8 @@ export const DEEP = [2.6, 7.5] as const;
 export const RISE = [0.4, 0.78] as const;
 /** How much taller than a gale's the long waves are, set by a scene: 1 except in the tide race. */
 export const race = { high: 1 };
+/** One great sea, on its own: how far its crest has run (along the way the longest roller goes), its height, and half its width. */
+export const great = { at: -1e4, high: 0, wide: 12 };
 /** Sheltered water, set by the world: the mouth of the sea cave. No storm swell within `near`, all of it beyond `far`. */
 export const lee = { x: 1e6, z: 1e6, near: 45, far: 115 };
 
@@ -68,6 +70,15 @@ export function swellAt(x: number, z: number, depth: number, state: GameState, o
       out.slopeX += r.x * steep;
       out.slopeZ += r.z * steep;
     }
+  }
+  if (great.high > 0) {
+    const [{ x: gx, z: gz }] = ROLLERS;
+    const off = (gx * x + gz * z - great.at) / great.wide;
+    const up = great.high * gale * smoothstep(DEEP[0], DEEP[1], depth) * Math.exp(-off * off);
+    out.height += up;
+    const steep = (-2 * off * up) / great.wide;
+    out.slopeX += gx * steep;
+    out.slopeZ += gz * steep;
   }
   return out;
 }

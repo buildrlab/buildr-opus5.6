@@ -119,6 +119,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   const perils = perilSounds(events, () => desk, ctx.rng('peril sound'), (lines, at) => folk.dark(lines, at));
   const wren = wrenSounds(events, () => desk, ctx.rng('wren sound'));
   const swans = new Swans(events, () => desk, ctx.rng('swans'), world, whistleNotes(tune).map((n) => n - 12));
+  let splashed = -9;
   const beats = beatSounds(events, () => desk, ctx.rng('beat sound'));
   const tale = taleSounds(events, () => desk, ctx.rng('tale sound'));
   const folk = new Folk(events, () => desk, ctx.rng('folk'));
@@ -212,7 +213,8 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     events.on('player:splash', (e) => {
       // Anything that lands in the sea this far off is a whale.
       if (desk && desk.mixer.distance(e.position) > 40) { if (!desk.music.inPeril && !desk.music.staged) place('whale-fall', e.position, 0.6, 110, 0.8, vary(0.08)); }
-      else play('splash', 0.5, { room: 0.15 });
+      // A big sea comes in over the side in several places, and it is still one sea.
+      else if (desk && desk.mixer.ac.currentTime - splashed > 0.06) { splashed = desk.mixer.ac.currentTime; play('splash', 0.5, { room: 0.15 }); }
     }),
     events.on('player:whistle', () => {
       if (!desk) return;

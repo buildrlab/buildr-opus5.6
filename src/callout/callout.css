@@ -41,3 +41,11 @@
 .o-tag.on { opacity: 1; }
 .o-tag::after { content: ''; position: absolute; left: 50%; top: 100%; margin-left: -4px; border: 4px solid transparent; border-top-color: #0a1a24b0; }
 .callout.over .o-tag { opacity: 0; }
+.callout:is([data-scene='haul'], [data-scene='relief']) .o-tag { opacity: 0; }
+#ui .o-reach { background-image: linear-gradient(90deg, rgb(127 206 146 / 0.75) calc(var(--k, 0) * 100%), transparent 0); min-height: 52px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.o-water { width: 220px; font: 500 16px/1.2 'Alegreya Sans', sans-serif; text-align: center; }
+.o-water[hidden] { display: none; }
+.o-water i { display: block; height: 9px; margin-top: 5px; border-radius: 5px; background: rgb(7 20 25 / 0.6); overflow: hidden; }
+.o-water b { display: block; height: 100%; background: #6fb7d6; transform-origin: left; }
+/* The words go over the button, so that it never moves from under a thumb. */
+.callout:is([data-scene='haul'], [data-scene='bail']) .o-tip { order: -1; }

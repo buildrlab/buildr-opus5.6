@@ -428,6 +428,19 @@ export function afloat(p: Islander<AnyId>, dt: number, now: number): void {
     }
     b.frown = 0.7;
     b.brow = 0.45;
+    if (p.hold === 'coat') {
+      // Both fists in the back of somebody's coat, and leaning against the weight of it.
+      W.spine.set(0.3 + heave, 0, 0);
+      W.chest.set(0.12, 0, 0);
+      for (const S of [1, -1] as const) {
+        const h = W.hand(S);
+        h.at.set(0.09 * S, 0.46 * k + heave, 0.5 * k);
+        h.fingers.set(-0.25 * S, 0.1, 1);
+        h.palm.set(-0.5 * S, -0.8, 0);
+        h.pole.set(0.9, -0.4, -0.3);
+        h.spread(0);
+      }
+    }
     if (!p.talking) b.look = p.eyes.set(0, 0.75, 1.75).add(p.thwart).applyMatrix4(boat.matrixWorld);
   }
   W.nod = -0.08 * down;

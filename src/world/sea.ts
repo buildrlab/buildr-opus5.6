@@ -6,17 +6,19 @@ import { LANDTEX, type LandTextures } from './land';
 import { SURF } from './surf';
 import { STIR, stirs, lamp } from './cave';
 import { CLOUDMAP, type CloudMap } from './clouds';
-import { DEEP, LEAN, lee, race, RISE, ROLLERS, SHARP } from '../core/swell';
+import { DEEP, great, LEAN, lee, race, RISE, ROLLERS, SHARP } from '../core/swell';
 
 const f = (v: number) => v.toFixed(5);
 /** the lee of the sea cave: x, z, near, far */
 const uLee = { value: new THREE.Vector4() };
 /** how much taller than a gale's the long waves are */
 const uHigh = { value: 1 };
+/** one great sea by itself: where its crest is, how high, half how wide */
+const uGreat = { value: new THREE.Vector3(0, 0, 1) };
 
 /** The long waves of a gale, the same sums as swellAt in core/swell.ts, so that boats ride on what is drawn. */
 export const ROLLING = /* glsl */ `
-uniform vec4 uLee; uniform float uHigh;
+uniform vec4 uLee; uniform float uHigh; uniform vec3 uGreat;
 float skOpen(vec2 p) { return smoothstep(uLee.z, uLee.w, distance(p, uLee.xy)); }
 /** how much of the gale's sea there is here, 0..1 */
 float skRough(vec2 p, float depth) { return aStorm > ${f(RISE[0])} ? smoothstep(${f(RISE[0])}, ${f(RISE[1])}, aStorm) * skOpen(p) * smoothstep(${f(DEEP[0])}, ${f(DEEP[1])}, depth) : 0.0; }
@@ -27,6 +29,7 @@ ${ROLLERS.map((r) => { const k = 6.2832 / r.length; return `  at = dot(p, vec2($
   o.x += a * (sin(at) - ${f(SHARP)} * c2 - ${f(LEAN)} * s2); o.yz += vec2(${f(r.x)}, ${f(r.z)}) * a * ${f(k)} * (cos(at) + ${f(2 * SHARP)} * s2 - ${f(2 * LEAN)} * c2);`; }).join('\n')}
   o.w = o.x / ${f(ROLLERS.reduce((n, r) => n + r.high, 0) * (1 + SHARP))};
   o.xyz *= uHigh;
+  if (uGreat.y > 0.0) { vec2 way = vec2(${f(ROLLERS[0].x)}, ${f(ROLLERS[0].z)}); float off = (dot(p, way) - uGreat.x) / uGreat.z, up = uGreat.y * exp(-off * off); o.x += up; o.yz -= way * 2.0 * off * up / uGreat.z; o.w = mix(o.w, 0.95, smoothstep(0.80, 0.98, up / 7.0)); }
   return o;
 }
 `;
@@ -377,7 +380,7 @@ export class Sea {
     g.setAttribute('aMesh', new THREE.Float32BufferAttribute(mesh, 1));
     g.setIndex(idx);
     const m = new THREE.ShaderMaterial({
-      uniforms: { ...shared, ...tex, ...clouds, ...stirs, ...lamp, uLantern: lantern, uCentre: this.centre, uLee, uHigh },
+      uniforms: { ...shared, ...tex, ...clouds, ...stirs, ...lamp, uLantern: lantern, uCentre: this.centre, uLee, uHigh, uGreat },
       vertexShader: vert, fragmentShader: frag({ low: 2, medium: 3, high: 5 }[quality]), transparent: true, side: THREE.DoubleSide,
     });
     this.object = new THREE.Mesh(g, m);
@@ -389,14 +392,14 @@ export class Sea {
     // an even scatter without a dice throw: each number steps round by a share of the whole that never repeats
     for (let i = 0; i < count; i++) [0.7549, 0.5698, 0.8192, 0.6711].forEach((s, k) => { seeds[i * 4 + k] = ((i + 1) * s) % 1; });
     sg.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 4)); sg.instanceCount = count;
-    this.spray = new THREE.Mesh(sg, new THREE.ShaderMaterial({ uniforms: { ...shared, ...tex, uLee, uHigh }, vertexShader: sprayV, fragmentShader: sprayF, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    this.spray = new THREE.Mesh(sg, new THREE.ShaderMaterial({ uniforms: { ...shared, ...tex, uLee, uHigh, uGreat }, vertexShader: sprayV, fragmentShader: sprayF, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
     this.spray.frustumCulled = false; this.spray.renderOrder = 12; this.spray.visible = false; this.spray.name = 'spindrift';
     this.object.add(this.spray);
   }
   update(cam: THREE.Vector3, storm: number) {
     this.spray.visible = storm > 0.45;
     uLee.value.set(lee.x, lee.z, lee.near, lee.far);
-    uHigh.value = race.high;
+    uHigh.value = race.high; uGreat.value.set(great.at, great.high, great.wide);
     this.centre.value.set(Math.round(cam.x * 2) / 2, Math.round(cam.z * 2) / 2); }
   dispose() { this.spray.geometry.dispose(); (this.spray.material as THREE.Material).dispose(); this.object.geometry.dispose(); (this.object.material as THREE.Material).dispose(); }
 }

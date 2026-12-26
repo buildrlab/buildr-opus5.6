@@ -226,7 +226,7 @@ async function start(): Promise<void> {
     const { berth } = game;
     join(createRowing(ctx, { ...parts, ...berth, player: game.player, say: (lines) => ui.say(lines) }));
     join(createCallOut(ctx, {
-      ...parts, ...berth, player: game.player, weather: game.weather, say: (lines) => ui.say(lines), veil: (k) => (post.fade = k),
+      ...parts, ...berth, player: game.player, weather: game.weather, say: (lines) => ui.say(lines), veil: (k) => (post.fade = k), jolt: (k) => (rig.shake = Math.max(rig.shake, k)),
       spare: () => new Currach(ctx, world, colliders, state, berth.pier, true),
     }));
   }
