@@ -2350,7 +2350,8 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     // Over somebody standing, down to somebody sitting: come round in front, or the coat fills the picture.
     const down = clamp((near.y - far.y - 0.15) / 0.3);
     const back = 0.2 + narrow * 0.6 - 0.12 * smooth(clamp(t / 14)) - down * 0.42;
-    position.copy(near).addScaledVector(v, -back).addScaledVector(this.side, 0.44);
+    // On a tall picture it is further behind, so further out as well, or a coat sleeve takes up a corner of it.
+    position.copy(near).addScaledVector(v, -back).addScaledVector(this.side, 0.44 + 0.17 * narrow);
     const whose = near === this.her ? this.voice : 'her';
     // Somebody's hat above her own head, or a face at his ear: a step to the side and they are apart.
     if (whose !== this.seenOf) [this.seenOf, this.slide] = [whose, state.lockup ? 0 : this.apart(position, far)];

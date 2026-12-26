@@ -865,3 +865,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 859 | Close up, Bosun was a bundle of wood shavings with two spikes for ears, and his lantern floated behind his neck. | A collie's coat in fine locks, broad ears with the tips turned over, a creased scarf, and the lantern hanging from it on his chest. |
 | 860 | "That dog is looking at me as if I owe him money," said Nóra, and he was looking at somebody else. | He is looking at her. |
 | 861 | In the gale at the slip, a seal came up through the floor of the boat and sat in the sergeant's lap. | Swimming seals keep clear of the boat, wherever it is. |
+| 862 | On an upright phone, half the close talks had a yellow sleeve and a corner of her hair across one side. | The camera stands further out, and whoever is speaking has the picture. |
