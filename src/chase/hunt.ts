@@ -93,6 +93,8 @@ export interface Guard {
 export type HuntEvent = { kind: 'shout' | 'lost' | 'grab' | 'heard' | 'cut'; guard: Guard };
 
 export const NOBODY: Quarry = { x: 9e4, y: 0, z: 9e4, vx: 0, vz: 0, crouch: 0, riding: false };
+/** Steeper than this, up or down, and he goes round. */
+const CLIFF = 1.15;
 const STROLL = 1.5;
 /** Seconds after which nobody more is sent on ahead of her: the night has gone on long enough. */
 const LONG = 120;
@@ -637,6 +639,12 @@ export class Hunt {
     );
   }
 
+  /** How steep the ground is there. */
+  private fall(x: number, z: number): number {
+    const { ground } = this;
+    return Math.hypot(ground.heightAt(x + 0.75, z) - ground.heightAt(x - 0.75, z), ground.heightAt(x, z + 0.75) - ground.heightAt(x, z - 0.75)) / 1.5;
+  }
+
   /** Walks him towards where he is going, round what he cannot climb. */
   private step(g: Guard, dt: number, pace: number, turn: number): void {
     const { ground } = this;
@@ -665,7 +673,7 @@ export class Hunt {
       g.x = p.x;
       g.z = p.z;
       const h = ground.heightAt(g.x, g.z);
-      if (h < ground.sea - 0.3 || Math.abs(h - h0) > Math.max(0.3, go * 1.6)) {
+      if (h < ground.sea - 0.3 || Math.abs(h - h0) > Math.max(0.3, go * 1.6) || (Math.abs(rise) > CLIFF && Math.abs(rise) > this.fall(ox, oz) * 0.9)) {
         g.x = ox;
         g.z = oz;
       }

@@ -1397,7 +1397,7 @@ export type Foley =
   | 'pier-bell' | 'flare-up' | 'flare-burst' | 'jacket-0' | 'jacket-1' | 'jacket-2' | 'haul' | 'gasp' | 'indraw' | 'horn'
   | 'putt' | 'recorder' | 'garda' | 'keys' | 'lock' | 'cell-shut' | 'cell-lift' | 'oar-snap' | 'scoop' | 'packie' | 'overhead' | 'rope' | 'cough' | 'growl'
   | 'match' | 'gust' | 'chew' | 'wire' | 'mutter' | 'receiver'
-  | 'lid' | 'moo' | 'cowbell' | 'anvil' | 'quench'
+  | 'china' | 'lid' | 'moo' | 'cowbell' | 'anvil' | 'quench'
   | 'boot' | 'ash' | 'football' | 'sliotar' | 'hands' | 'post' | 'net' | 'referee'
   | 'hoof-grass' | 'hoof-rock' | 'hoof-sand' | 'hoof-water' | 'hooves' | 'tack' | 'clash'
   | 'stroke' | 'at-ear' | 'cock' | 'hen' | 'cuckoo' | 'donkey' | 'axe' | 'whet' | 'pump' | 'spade' | 'mallet' | 'walling' | 'clutch' | 'torch-click' | 'long-grass' | 'bracken' | 'two-men';
@@ -1966,6 +1966,18 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
       for (const [at, amp] of [[0, 1], [0.07, 0.55]] as const) { burst(out, sr, rnd, at, 1250, 1.2, 0.007, 1.6 * amp); burst(out, sr, rnd, at, 480, 1.4, 0.014, 1.4 * amp); thud(out, at, 170, 0.02, 0.8 * amp); }
       yield* modes(out, sr, [{ hz: 1580, amp: 0.13, decay: 0.8 }, { hz: 1935, amp: 0.09, decay: 0.7 }], rnd, 0.07);
       break;
+    // A cup on a saucer, a plate on a plate, or a fork put down: glazed clay rings high and hardly at all, on a table that is wood.
+    case 'china': {
+      out = make(0.6);
+      const f = 1750 * v(0.18), taps = 1 + Math.floor(rnd() * 3);
+      for (let k = 0, t = 0; k < taps; k++) {
+        const amp = k ? 0.3 + 0.3 * rnd() : 1;
+        yield* modes(out, sr, [{ hz: f, amp: 0.5 * amp, decay: 0.06 }, { hz: f * 1.63, amp: 0.36 * amp, decay: 0.045 }, { hz: f * 2.41, amp: 0.16 * amp, decay: 0.03 }], rnd, t);
+        burst(out, sr, rnd, t, 2300, 1.2, 0.004, 0.35 * amp); thud(out, t, 210, 0.02, 0.28 * amp);
+        t += 0.05 + 0.09 * rnd();
+      }
+      break;
+    }
     // Stone over stone, all the way up. It takes 1.7 seconds, as the eye does to open.
     case 'lid':
       out = make(2.3);

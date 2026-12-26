@@ -485,9 +485,9 @@ export class People implements Asked {
     return this.all || this.lamps >= p.comes;
   }
 
-  /** Somebody has been put just where Delia's table stands, so it goes in out of the way. */
+  /** Delia's table goes in out of a gale, or out of the way of somebody put just where it stands. */
   private crowded(p: Islander): boolean {
-    return !!p.parts.table && this.list.some(({ now }) => now && now.pose !== 'away' && now.at.distanceTo(p.place.mid!) < 1.1);
+    return !!p.parts.table && ((this.last?.storm ?? 0) > 0.6 || this.list.some(({ now }) => now && now.pose !== 'away' && now.at.distanceTo(p.place.mid!) < 1.1));
   }
 
   private abroad = false;

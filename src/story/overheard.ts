@@ -92,7 +92,7 @@ export const overheard: readonly Overheard[] = [
     ['packie', 'Then you never saw it go.'],
   ]),
   between('price', 'flock', [
-    ['packie', 'What would you give for that ewe?'],
+    ['packie', 'What would you give for my old ewe?'],
     ['grainne', 'Are you selling her?'],
     ['packie', "I am not. I'd like to be able to tell her.", 'grainne'],
   ]),
@@ -107,13 +107,13 @@ export const overheard: readonly Overheard[] = [
     ['tadhg', "That's where I saw it from."],
   ]),
   between('cloth', 'flock', [
-    ['nora', 'Is that her weaving?'],
-    ['delia', "It is. It's straighter than mine."],
+    ['nora', 'Is she any use at the loom?'],
+    ['delia', "She is. Hers is straighter than mine."],
     ['nora', 'Will you tell her that?'],
     ['delia', 'I will not. She might stop.', 'nora'],
   ], { after: 'play:loom', marks: ['loom:good'] }),
   between('holes', 'flock', [
-    ['nora', 'Is that a net, Delia?'],
+    ['nora', 'What net is that on your loom, Delia?'],
     ['delia', "It's cloth. It's her first."],
     ['nora', 'Pity. I could have caught something in it.', 'delia'],
   ], { after: 'play:loom', marks: ['loom:poor'] }),
@@ -132,13 +132,13 @@ export const overheard: readonly Overheard[] = [
     ['delia', "Colm says it's in the post.", 'sorcha'],
   ]),
   between('net', 'boat', [
-    ['tadhg', 'Is it finished yet, Nóra?'],
+    ['tadhg', 'Is the net finished yet, Nóra?'],
     ['nora', 'Nearly.'],
     ['tadhg', 'You said that when I was six.'],
     ['nora', 'I was nearer then.'],
   ]),
   between('list', 'boat', [
-    ['grainne', 'Is that all of us you have in the book, or only birds?'],
+    ['grainne', 'Are we all in your book, or is it only birds?'],
     ['ingrid', 'You are under: noisy, on grass.', 'grainne'],
   ]),
   between('called-una', 'boat', [
@@ -161,7 +161,7 @@ export const overheard: readonly Overheard[] = [
     ['tadhg', "It's shut. It's only smiling.", 'grainne'],
   ], { after: 'play:row', marks: ['row:good'] }),
   between('race-lost', 'boat', [
-    ['tadhg', 'There were three of them. That is cheating.'],
+    ['tadhg', 'There were two of them. That is cheating.'],
     ['grainne', "It isn't. It's only bad manners."],
   ], { after: 'play:row', marks: ['row:poor'] }),
   between('lantern', 'boat', [
@@ -336,15 +336,15 @@ export const overheard: readonly Overheard[] = [
 
   /* ---------- Saturday: the gale, with three of them out in it ---------- */
   between('floor', 'gale', [
-    ['sorcha', 'Sit down, Delia.'],
-    ['delia', "I'm only giving the floor a wipe."],
+    ['sorcha', 'Did you wash that floor again, Delia?'],
+    ['delia', 'It was dirty.'],
     ['sorcha', 'There is hardly any of it left.'],
   ], { before: 'play:callout' }),
   between('middling', 'gale', [
     ['tadhg', 'Is it a bad one?'],
-    ['delia', "It's a middling one. Eat that."],
+    ['delia', "It's a middling one. Go in and eat."],
     ['tadhg', 'You said that the last time.'],
-    ['delia', "And you're still here. Eat."],
+    ['delia', "And you're still here. Go in and eat."],
   ], { before: 'play:callout' }),
   between('swim', 'gale', [
     ['grainne', "Packie can't swim."],
@@ -369,7 +369,7 @@ export const overheard: readonly Overheard[] = [
     ['packie', 'She came out in that for me.'],
     ['sorcha', 'There were three of you in it.'],
     ['packie', 'I was the heaviest.', 'sorcha'],
-  ], { after: 'play:callout', shy: ['packie', 'Is that wall sheltered enough for you? I can move it.'] }),
+  ], { after: 'play:callout', shy: ['packie', 'Is the wind at you there? I can build you a wall.'] }),
 
   /* ---------- Sunday: the big night ---------- */
   between('householders', 'bignight', [
@@ -415,7 +415,7 @@ export const overheard: readonly Overheard[] = [
     ['delia', "Don't be making a fuss of her."],
     ['colm', "I'm not."],
     ['delia', 'You sent her a card. She lives up the road.'],
-  ], { shy: ['colm', "There's no fuss here. Will you have my chair?"] }),
+  ], { shy: ['colm', "There's no fuss here. Will you have my coat?"] }),
 ];
 
 /** Where in the day a step is, or -1. */

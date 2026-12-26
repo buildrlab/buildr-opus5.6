@@ -5,6 +5,7 @@ import type { ColliderIndex } from '../core/colliders';
 import { angleTo, clamp, damp, smoothstep } from '../core/math';
 import { grain, tarred, timber } from './timber';
 import { Wake } from './wake';
+import { Waterline } from './waterline';
 import { swellAt, type Swell } from '../core/swell';
 import type { Afloat, Ctx, GameState, Spot, World } from '../core/types';
 
@@ -28,6 +29,10 @@ const EASY = 4.4;
 const HARD = 7.4;
 /** Water the boat needs under it. */
 const DRAUGHT = 0.32;
+/** How far down in it she sits with somebody aboard: to the scum line in `tarred`. */
+const SITS = 0.1;
+/** Rail that always shows above the sea. */
+const DRY = 0.1;
 
 /** The hull `t` of the way from stern to bow: half its width, the rail's height and the keel's. */
 export function section(t: number): { wide: number; rail: number; keel: number } {
@@ -49,6 +54,21 @@ function skin(t: number, a: number, inset: number, out: THREE.Vector3): THREE.Ve
   const px = Math.sign(x) * Math.abs(x) ** 0.72 * (wide - inset);
   const py = rail - (rail - keel - inset) * y ** 0.72;
   return out.set(px, py, STERN + t * LENGTH);
+}
+
+/** Round her as she sits in flat water, from the right of the stern by the bow to the left of it. */
+function outline(): THREE.Vector2[] {
+  const p = new THREE.Vector3();
+  const side: THREE.Vector2[] = [];
+  for (let i = 0; i <= 22; i++) {
+    // Down from the rail till it is under.
+    let a = 0;
+    while (a < 0.5 && skin(i / 22, a, 0, p).y > SITS) a += 0.01;
+    if (a >= 0.5) break;
+    side.push(new THREE.Vector2(p.x, p.z));
+  }
+  const tip = side[side.length - 1];
+  return [...side, new THREE.Vector2(0, tip.y + 0.12), ...side.map(({ x, y }) => new THREE.Vector2(-x, y)).reverse(), side[0].clone()];
 }
 
 function paint(g: THREE.BufferGeometry, color: number): THREE.BufferGeometry {
@@ -213,6 +233,8 @@ export class Currach {
   private rolling = 0;
   private turning = 0;
   private wake: Wake;
+  private waterline: Waterline;
+  private borne = 0;
   private phaseWas = 1;
   /** When she last swept her arms round. */
   private stroked = -9;
@@ -252,7 +274,8 @@ export class Currach {
     this.hull.add(skinMesh, woodMesh, dry, ...this.oars);
     for (const m of [skinMesh, woodMesh, ...this.oars]) m.castShadow = m.receiveShadow = shadows;
     this.wake = new Wake(ctx.uniforms.uTime);
-    this.object.add(this.hull, this.wake.mesh);
+    this.waterline = new Waterline(ctx.uniforms.uTime, outline());
+    this.object.add(this.hull, this.wake.mesh, this.waterline.mesh);
     this.settle(1 / 60, 1);
   }
 
@@ -365,7 +388,13 @@ export class Currach {
     // A round hull rocks a little past where it settles.
     this.rolling += ((lean - this.roll) * 26 - this.rolling * 3.2) * dt;
     this.roll += this.rolling * dt;
-    pos.y = this.state.tide + this.lift;
+    // A steep sea lifts her sooner than it comes in over her rail.
+    const down = Math.sin(this.pitch);
+    const over = Math.sin(this.roll) * 0.6;
+    const rides = this.lift - SITS - DRY;
+    const shipped = Math.max(0, bow - rides - 0.66 + down * 2, stern - rides - 0.47 - down * 2, left - rides - 0.43 - over, right - rides - 0.43 + over);
+    this.borne = Math.max(shipped, damp(this.borne, shipped, 3, dt));
+    pos.y = this.state.tide + this.lift - SITS + this.borne;
     a.quaternion.setFromEuler(euler.set(this.pitch, a.yaw, this.roll));
     this.hull.position.copy(pos);
     this.hull.quaternion.copy(a.quaternion);
@@ -385,11 +414,11 @@ export class Currach {
       if (f < PULL) {
         const k = f / PULL;
         sweep = 0.62 - 1.2 * smoothstep(0, 1, k);
-        dip = 0.33 * smoothstep(0, 0.16, k) * smoothstep(1, 0.86, k);
+        dip = 0.29 * smoothstep(0, 0.16, k) * smoothstep(1, 0.86, k);
       } else {
         const k = (f - PULL) / (1 - PULL);
         sweep = -0.58 + 1.2 * smoothstep(0, 1, k);
-        dip = -0.03 - 0.09 * Math.sin(k * Math.PI);
+        dip = -0.07 - 0.09 * Math.sin(k * Math.PI);
       }
     } else if (!this.manned || this.shipped) sweep = -1.25; // shipped along her sides
     oarAt.sweep = damp(oarAt.sweep, sweep, ease, dt);
@@ -488,7 +517,7 @@ export class Currach {
     }
     // Only worth the sums when somebody could see it.
     const far = this.afloat.position.distanceTo(this.ctx.camera.position) > 420;
-    this.hull.visible = !far;
+    this.hull.visible = this.waterline.mesh.visible = !far;
     if (far) {
       if (this.lent || this.wake.mesh.visible) this.spread();
       return;
@@ -496,5 +525,7 @@ export class Currach {
     this.settle(dt, 1);
     this.pose(dt);
     this.spread();
+    const { position, yaw, speed } = this.afloat;
+    this.waterline.update(position.x, position.z, yaw, clamp(speed / 6), this.level, light);
   }
 }

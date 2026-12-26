@@ -18,6 +18,7 @@ import { Folk } from './folk';
 import { Homely } from './homely';
 import { stalkSounds } from './stalk';
 import { standSounds } from './stand';
+import { gatheredSounds } from './gathered';
 import { taleSounds } from './tale';
 import { beatSounds } from './beats';
 import { turnSounds } from './turns';
@@ -119,6 +120,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   const attending = ({ music, setting }: NonNullable<typeof desk>) => music.staged || music.inPeril || music.busy || music.seated || setting.telling;
 
   const stand = standSounds(events, () => desk, ctx.rng('stand'));
+  const gathered = gatheredSounds(events, () => desk, ctx.rng('gathered'), world);
   const pitch = pitchSounds(events, () => desk, ctx.rng('crowd'), () => stand.burst());
   const games = gameSounds(events, () => desk, ctx.rng('games'));
   const bicycle = bicycleSounds(events, () => desk, ctx.rng('bicycle'));
@@ -137,7 +139,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   const dark = darkSounds(events, () => desk, ctx.rng('dark sound'));
   const murder = caseSounds(events, () => desk, folk, ctx.rng('case sound'));
   const off = [
-    ...pitch.off, ...stand.off, ...homely.off,
+    ...pitch.off, ...stand.off, ...gathered.off, ...homely.off,
     ...games.off, ...bicycle.off, ...loom, ...callout.off, ...perils.off, ...wren.off, ...tale.off, ...beats.off, ...turns.off, ...stalk.off, ...folk.off, ...murder.off, ...swans.off, ...dark.off,
     events.on('saga:shot', ({ of }) => {
       desk?.music.onShot(of);
@@ -381,7 +383,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       beats.update();
       turns.update(state);
       stalk.update(state);
-      folk.update(state.cinematic || attending(desk));
+      folk.update(state.cinematic || attending(desk), !!state.player.boat);
       murder.update(state);
       dark.update(state);
       swans.update(state);
@@ -404,6 +406,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
         room.update(state);
         pitch.update();
         stand.update();
+        gathered.update(state);
         homely.update(here, attending(desk) || state.cinematic, music.playing);
       }
       // Black screen: the key turns, the door gives, and somebody climbs.

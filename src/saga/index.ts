@@ -8,8 +8,9 @@ import { MAG, magBed, MOUTHS } from '../world/mainland/hollows';
 import { OFFING } from '../game/offing';
 import { ACROSS } from '../world/across';
 import { tween, type Scene } from '../core/script';
-import type { Collider, Ctx, Exhibit, Gathered, GameState, Life, StoryLine, World } from '../core/types';
+import type { Collider, Ctx, Exhibit, GameEvents, Gathered, GameState, Life, StoryLine, World } from '../core/types';
 import type { Look } from '../world/looks';
+import { Visitor } from './visitor';
 import type { Game } from '../game/game';
 import { guests, people, type AnyId, type PersonId } from '../story/people';
 import type { Ui } from '../ui/ui';
@@ -503,6 +504,8 @@ export class Saga {
   update(): void {
     const { game, state, ui, input } = this.deps;
     this.overhear.update(game.clock.dt);
+    const called = this.visitor?.calls(game.free && !ui.speaking && this.deps.quiet());
+    if (called) ui.say(called);
     const at = game.task?.at();
     const { position } = state.player;
     const away = at ? Math.hypot(at.x - position.x, at.z - position.z) : 0;
@@ -1162,6 +1165,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       return this.bring(this.crowd(mid, who.filter(([, pose]) => pose !== 'away').map(([id]) => id)).map((p) => ({ ...p, pose: step.who[p.id]! })));
     }
     // Those who are only sent away take up no room.
+    const doorway = step.door && game.porch;
     who.sort(([, a], [, b]) => +(a === 'away') - +(b === 'away'));
     let best = 0;
     let least = Infinity;
@@ -1184,7 +1188,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       if (worth < least) [least, best] = [worth, a];
     }
     if (sea !== null) best = sea - 0.475;
-    this.bring([...fallen.map(([id, pose]) => ({ id, at: farField!.body, yaw: farField!.lie, pose })), ...who.map(([id, pose], n) => ({ id, at: point(best + n * between), yaw: best + n * between + Math.PI, pose }))]);
+    this.bring([...fallen.map(([id, pose]) => ({ id, at: farField!.body, yaw: farField!.lie, pose })), ...who.map(([id, pose], n) => ({ id, at: point(best + n * between + (by && pose === 'stand' ? 1.75 : 0)), yaw: best + n * between + (by && pose === 'stand' ? 1.75 : 0) + Math.PI, pose })), ...(doorway ? [{ id: step.door!, at: doorway.position, yaw: doorway.yaw, pose: 'stand' as const }] : [])]);
     // Off the island, the postman has the post office's bicycle beside him.
     if (step.who.colm && world.where === 'mainland') {
       const by = point(best - 0.75);
@@ -2253,6 +2257,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       inTheDay.on = false;
       if (round) {
         yield* game.stage.fade(1, 0.5);
+        this.visitor?.set(this.kept.step < day.steps.findIndex((s) => s.do === 'play' && s.id === 'bodhran'));
         this.bring(this.revellers(this.kept.step + 1), true);
         yield* game.stage.fade(0, 0.8);
       }
@@ -3886,8 +3891,16 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     if (on !== game.party) game.party = on;
     if (on && (now || !this.reveled)) life.people?.gather?.(this.revellers(this.kept.step), now);
     this.reveled = on;
+    const drum = at((s) => s.do === 'play' && s.id === 'bodhran');
+    if (day.id === 'bignight') this.visitor ??= new Visitor(this.deps);
+    this.visitor?.set(day.id === 'bignight' && this.kept.step <= drum);
+    const past = (what: string) => { const i = at((s) => s.do === 'gather' && s.at === what); return i >= 0 && this.kept.step > i; };
+    const of = on ? 'party' : day.id === 'match' && past('delia') ? 'supper' : day.id === 'gale' && past('pub') ? 'shelter' : null;
+    if (of !== this.company) this.ctx.events.emit('saga:company', { of: (this.company = of) });
   }
+  private company: GameEvents['saga:company']['of'] = null;
   private reveled = false;
+  private visitor: Visitor | null = null;
   /** Where each of them is at the party, `step` steps into the day. */
   private revellers(step: number): Gathered[] {
     const { world, colliders } = this.deps;
@@ -3908,7 +3921,24 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     if (nora) out.push({ id: 'nora', at: nora.position.clone(), yaw: nora.yaw, pose: 'stand' });
     const drum = this.chapters.find((d) => d.id === 'bignight')!.steps.findIndex((s) => s.do === 'play' && s.id === 'bodhran');
     const clerk = step > drum ? this.clerk() : null;
-    return clerk ? [...out, clerk] : out;
+    if (clerk) out.push(clerk);
+    // The two from the next island, who were told to come back on Sunday, behind everybody else and with something to eat.
+    const { landing } = world.sites;
+    const from = Math.atan2(landing.position.x - c.x, landing.position.z - c.z) - yaw;
+    for (const id of ['rower1', 'rower2'] as const) {
+      seek: for (const far of [6.9, 7.5, 6.3, 8.2]) for (const o of [0, 0.2, -0.2, 0.4, -0.4, 0.6, -0.6, 0.85, -0.85, 1.1, -1.1]) {
+        const turn = clamp(Math.atan2(Math.sin(from), Math.cos(from)), -0.9, 0.9) + o;
+        const [x, z] = [c.x + Math.sin(yaw + turn) * far, c.z + Math.cos(yaw + turn) * far];
+        const at = new THREE.Vector3(x, world.heightAt(x, z), z);
+        // Side by side, but in nobody's way.
+        const other = out.find((p) => p.id === 'rower1');
+        if (other && at.distanceTo(other.at) > 1.5) continue;
+        if (Math.abs(at.y - c.y) > 1.1 || [0.4, 1].some((h) => colliders.blocks(x, at.y + h, z, 0.35)) || out.some((p) => p.at.distanceTo(at) < 0.85)) continue;
+        out.push({ id, at, yaw: yaw + turn + Math.PI, pose: id === 'rower1' ? 'bun' : 'stand' });
+        break seek;
+      }
+    }
+    return out;
   }
 
   /** The county man heard the music, and got out of his boat. At the edge of things, with a bun. */

@@ -281,7 +281,7 @@ async function start(): Promise<void> {
 
   const folk = new Folk(ctx, {
     world, life, state, say: (lines) => ui.say(lines), next: () => ui.nextLine(), speaking: () => ui.speaking,
-    read: (card) => game.show(card), toast: (text) => ui.toast(text), offer: (o) => game.offer(o), free: () => game.free, settled: () => game.finished,
+    read: (card) => game.show(card), toast: (text) => ui.toast(text), offer: (o) => game.offer(o), free: () => game.free, settled: () => game.finished, party: () => game.party,
     beside: (who) => { rig.company = who; },
   });
   game.outOnTheSands = folk.onTheSands;

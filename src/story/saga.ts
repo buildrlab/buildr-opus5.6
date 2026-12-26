@@ -49,7 +49,7 @@ const colmLetter = (...found: (string | StoryLine)[]): StoryLine[] => [
 
 /** Packie, on the big night, with an empty chair at his elbow. */
 const chair = [
-  seen('seat', line("Not that one. Sit on this side. That's Manus's.")),
+  seen('seat', line("Don't sit there. That's Manus's.")),
   you('Are you talking to him now?'),
   felt('grieving', line("I am not. I'm only letting him listen.")),
 ];
@@ -290,10 +290,10 @@ export const chapters: Chapter[] = [
       },
       {
         do: 'play', id: 'loom', goal: "Weave cloth on Delia's loom", how: 'Pick your colours. Then throw, let it land, and beat it home.', from: 'delia',
-        good: say("My father would have found something wrong with that. He'd have had to put on his glasses.", "I'm keeping it. I'll know what it's for when I need it.", "Packie is sitting up with the sheep, in case that man comes back. Would you fill a can at the well for him?"),
-        poor: say('Well. Nobody could say a machine did it.', "I'm keeping it all the same. I'll know what it's for when I need it.", "Packie is sitting up with the sheep, in case that man comes back. Would you fill a can at the well for him?"),
+        good: say("My father would have found something wrong with that. He'd have had to put on his glasses.", "I'm keeping it. I'll know what it's for when I need it.", "Packie won't leave the sheep, in case that man comes back. Would you fill a can at the well for him?"),
+        poor: say('Well. Nobody could say a machine did it.', "I'm keeping it all the same. I'll know what it's for when I need it.", "Packie won't leave the sheep, in case that man comes back. Would you fill a can at the well for him?"),
       },
-      { do: 'go', to: 'well', goal: 'Fill a can at the well for Packie', near: 110, act: 'Fill the can', lines: say(seen('ewe', line("There's a sheep on my doorstep. She looks as if she lives here.")), 'That is forty of them awake, and Packie asleep. He must have counted them.') },
+      { do: 'go', to: 'well', goal: 'Fill a can at the well for Packie', near: 110, act: 'Fill the can', lines: say(seen('ewe', line("There's a sheep on my doorstep. She looks as if she lives here.")), 'Packie is up there minding them. He has not missed her yet.') },
     ],
   },
   {
@@ -356,11 +356,12 @@ export const chapters: Chapter[] = [
           reply('The factory is steady.', 'sorcha-steady', "It is. And you can smell it in your sleep.", "I'm not saying you're wrong. I'm saying hold that hammer a minute."),
         ],
         last: say(
-          felt('warm', 'Do you know I never sat in her myself? Come out as far as the point with me, before the light goes.'),
+          felt('warm', 'Do you know I never sat in her myself? Come out as far as the point with me this evening, before the light goes.'),
         ),
       },
       { do: 'scene', id: 'adrift' },
-      { do: 'gather', at: 'landing', who: { manus: 'stand' }, hour: 0.735, storm: 0.1 },
+      // Nóra has counted them and gone home, and Sorcha is drying her feet.
+      { do: 'gather', at: 'landing', who: { manus: 'stand', nora: 'away', sorcha: 'away', colm: 'away' }, hour: 0.8, storm: 0.1 },
       {
         do: 'talk', to: 'manus', goal: 'Talk to Manus at the slip',
         lines: [
@@ -430,13 +431,13 @@ export const chapters: Chapter[] = [
           reply('Stay. Who would keep goal?', 'grainne-stay', felt('worried', "That's what I say to myself at night. It sounds better when it's somebody else.")),
           reply('Could you not do both?', 'grainne-both', "Both.", felt('warm', "There's a boat of a Friday, and there's a boat of a Sunday. Huh."), 'They all said go, or else they cried. Nobody said both.'),
         ],
-        last: say("Go on up to Delia. She's feeding both teams, and she won't sit down till somebody makes her."),
+        last: say("Go on up to Delia. She's feeding everybody, and she won't sit down till somebody makes her."),
       },
       { do: 'gather', at: 'delia', who: { colm: 'bun', packie: 'bun', sorcha: 'bun', tadhg: 'bun', ingrid: 'bun' } },
       {
-        do: 'talk', to: 'delia', goal: 'Go up to Delia. She is feeding both teams',
+        do: 'talk', to: 'delia', goal: 'Go up to Delia. She is feeding everybody',
         lines: [
-          line("Eleven people eating, and I've four plates."), shown('plate', felt('grieving', line('I put one out for Manus, and then I had to go and see to the kettle.'))),
+          line("Eleven people to feed, and I've four plates."), shown('plate', felt('grieving', line('I put one out for Manus, and then I had to go and see to the kettle.'))),
           line('I found the old flags in the cupboard, behind the good tablecloth.'), seen('homes', line('I gave one to every house.')),
           you('Did they put them up?'),
           line("Packie put his up on the sheep's side, so they'd know who won. Or who didn't."),
@@ -487,7 +488,7 @@ export const chapters: Chapter[] = [
         do: 'read', title: 'Balor of the Evil Eye',
         body: 'As it was told on Tory Island in 1835, to a man who was going round Ireland writing down the names of places.\n\nThe daughter was Ethnea, and the tower was on the high rock of Tor Mór. The man on the mainland was Mac Kineely. A woman of the hills called Biroge carried him across to her on a storm.\n\nThe cow was the Glas Gaivlen. She could never be milked dry.\n\nThey still show you the places.',
       },
-      { do: 'gather', at: 'fire', who: { sorcha: 'stand' } },
+      { do: 'gather', at: 'fire', who: { sorcha: 'stand', nora: 'away', tadhg: 'away' } },
       {
         do: 'talk', to: 'sorcha', goal: 'Somebody is calling out in the dark',
         lines: [
@@ -533,7 +534,7 @@ export const chapters: Chapter[] = [
   {
     id: 'gale', day: 'Dé Sathairn', title: 'The Gale', irish: 'An stoirm', who: 'colm', hour: 0.7, storm: 0.85, leaves: 'light',
     steps: [
-      { do: 'gather', at: 'pier', who: { nora: 'stand', colm: 'away', packie: 'away', ingrid: 'away' } },
+      { do: 'gather', at: 'pier', who: { nora: 'stand', colm: 'away', packie: 'away', ingrid: 'away', sorcha: 'away', tadhg: 'away', grainne: 'away' }, door: 'delia' },
       {
         do: 'talk', to: 'delia', goal: 'Ask Delia about the three cups',
         lines: [
@@ -549,7 +550,7 @@ export const chapters: Chapter[] = [
       {
         do: 'talk', to: 'nora', goal: 'Go down to Nóra on the pier', near: 130,
         lines: [
-          line("There's a lamp on that pier. It was lit for my grandfather, and it burned till the oil was gone."),
+          line("See that lamp? It was lit for my grandfather, and it burned till the oil was gone."),
           felt('shut', line("My father wouldn't have it lit after. He said it was no use to anybody. I kept it clean. I don't know why.")),
           felt('grieving', line("I do know why.")),
           you("They'll be looking for the harbour."),
@@ -575,7 +576,8 @@ export const chapters: Chapter[] = [
           'road-card': colmLetter('That is how I found you. I wrote the card.', felt('worried', 'You showed it to me on Slieve League, and I told a lie to your face.')),
         }, colmLetter('That is how I found you. The card was me. I am not only a pair of bicycle clips.')),
       },
-      { do: 'gather', at: 'pier', who: { nora: 'stand' } },
+      // It is still blowing. Everybody else has gone in and shut the door.
+      { do: 'gather', at: 'pier', who: { nora: 'stand', colm: 'away', packie: 'away', ingrid: 'away', sorcha: 'away', tadhg: 'away', grainne: 'away', delia: 'away' } },
       {
         do: 'talk', to: 'nora', near: 90, goal: 'Bring the letter to Nóra on the pier',
         lines: when({
@@ -633,7 +635,7 @@ export const chapters: Chapter[] = [
           'grainne-go': [felt('worried', line("I'm going. I told Nóra. She said, about time, and then she gave me her good scarf.")), line('But I ticked stay for the house. I can\u2019t have it thinking it was something it said.'), line("I'll be home for the matches. My father will row me himself, so I can't blame him for it.")],
           'grainne-stay': [line("I wrote to Dublin and said no. I said I had a team. They asked how many. I said, enough."), line('So they will ask me again next year. That suits me rightly.'), line("I ticked stay so hard it went through to the table.")],
         }, [line('Both. I rang them, and I said it. Down on a Sunday, and home on a Friday.'), felt('warm', line('The woman said, nobody ever asked us that.')), line("So I ticked stay, except Mondays to Thursdays.")]),
-        last: [line('Come on. The other crowd think they can dance.'), felt('worried', line('Bring Nóra. She has not given Colm her form.'))],
+        last: [line('Come on. Packie thinks he can dance.'), felt('worried', line('Bring Nóra. She has not given Colm her form.'))],
       },
       {
         // Saturday's letter set her free, and nobody had thought of that. What she does about it hangs over the whole of the party.
@@ -680,7 +682,7 @@ export const chapters: Chapter[] = [
         ]),
       },
       {
-        do: 'talk', to: 'packie', goal: 'Sit with Packie',
+        do: 'talk', to: 'packie', goal: 'Go over to Packie',
         lines: when({
           'packie-forty': [...chair, felt('grieving', line('I told them there are forty. Out loud. You were right.')), line("They took it very well.")],
           'packie-kind': [...chair, felt('warm', line('Forty-one, you told me. So I went over and bought one.')), seen('ewe', line("That's her. Now neither of us is a liar."))],
@@ -688,7 +690,7 @@ export const chapters: Chapter[] = [
       },
       {
         do: 'play', id: 'bodhran', goal: 'Play the drum with the band', how: 'Keep it steady and they will do the rest.', from: 'packie',
-        good: say('That was mighty. The sheep have come down to the window.', 'They never come down for me.'),
+        good: say('That was mighty. The sheep have come down to the wall.', 'They never come down for me.'),
         poor: say('You were a small bit behind, there. We went back for you.', 'I was behind once in 1954, and I never caught up. I took up sheep.'),
       },
       {
@@ -754,6 +756,9 @@ export const chapters: Chapter[] = [
     ],
   },
 ];
+
+/** What the county man calls up from his boat as she goes by. */
+export const visitor: StoryLine[] = [line('Is it moving? It feels as if it is moving.', 'The county man'), you("It's tied up."), line('That is what the postman said. I will give it another minute.', 'The county man')];
 
 /** What the county man wrote up that night, in the order he went round the doors. It sets out as a return for the Council. Under twelve words a house. */
 export const formsTitle = 'Inishfan: Intentions of Households';

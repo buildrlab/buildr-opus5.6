@@ -244,7 +244,11 @@ export class Week {
       for (let k = 0; k < 5; k++) { const x = -side * 2.05, z = 14.4 + (k % 3) * 0.78, Y = T + (k > 2 ? 0.42 : 0.02), W = 0.21, D = 0.33; b.set(Surf.Wood, 0x8a7350); b.box(x, Y, z, W * 2.1, 0.03, D * 2.1); for (const e of [-1, 0, 1]) { const P = (a: number): V3 => [x + Math.cos(a) * W, Y + Math.sin(a) * 0.38, z + e * D]; for (let i = 0; i < 6; i++) b.bar(P((i / 6) * Math.PI), P(((i + 1) / 6) * Math.PI), 0.012, 4); } b.set(Surf.Lime, 0x3a5f6d); for (let i = 1; i < 6; i++) { const a = (i / 6) * Math.PI; for (let e = 0; e < 2; e++) b.bar([x + Math.cos(a) * W, Y + Math.sin(a) * 0.38, z - D], [x + Math.cos(a + (e ? 0.4 : -0.4)) * W, Y + Math.sin(a + (e ? 0.4 : -0.4)) * 0.38, z + D], 0.005, 3); } }
     });
     // the half-decker floats, so she is a thing of her own
-    { const b = new Builder(this.ctx.rng('world/week/halfdecker'), low); b.at(0, 0, 0, 0); halfDecker(b); const o = new THREE.Group(); o.add(b.mesh(this.built, !low)); const p = world(side * 5.45, 21.5); o.position.set(p.x, 0, p.z); o.rotation.order = 'YXZ'; o.rotation.y = at.yaw; this.object.add(o); this.boat = o;
+    { const b = new Builder(this.ctx.rng('world/week/halfdecker'), low); b.at(0, 0, 0, 0); halfDecker(b); const o = new THREE.Group(); o.add(b.mesh(this.built, !low)); const p = world(side * 5.45, 21.5); o.position.set(p.x, 0, p.z); o.rotation.order = 'YXZ'; o.rotation.y = at.yaw; this.object.add(o); this.boat = o; o.name = 'halfdecker';
+      // nothing to see, but the sea is not drawn where it lies, and so never inside her
+      const dry = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 4.9), new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true, side: THREE.DoubleSide })); dry.rotation.x = -Math.PI / 2; dry.position.set(0, 0.74, -1.75); dry.renderOrder = 9; o.add(dry);
+      // on the lid of the fish hold, looking aft and in at the pier
+      const seat = new THREE.Object3D(); seat.name = 'hold'; seat.position.set(0, 0.64, -1.28); seat.rotation.y = Math.PI + side * 0.5; o.add(seat);
       const w: Collider = { kind: 'box', x: p.x, z: p.z, hx: 1.5, hz: 4.3, yaw: at.yaw, y0: -1, y1: 2.4 }; this.colliders.push(w); this.groups.set('halfdecker', { o, when: () => L.boats, walls: [[w, w.y0, w.y1]] }); }
     // the harbour lamp: an iron post with a red-roofed lantern, dark until the night of the gale
     const lamp = (lit: boolean) => (b: Builder) => {

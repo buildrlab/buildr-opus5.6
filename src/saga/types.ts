@@ -59,7 +59,7 @@ export type Step =
   /** One of the games. It counts however it goes, and the words after it know how it went (0..100, `good` from 60). */
   | { do: 'play'; id: string; goal: string; near?: number; how?: string; good: StoryLine[]; poor: StoryLine[]; from?: PersonId }
   /** Puts people round a place, out of sight. They stay there till the next `gather` or the end of the day. */
-  | { do: 'gather'; at: SagaPlace; who: Partial<Record<AnyId, 'stand' | 'sit' | 'sleep' | 'away' | 'lie' | 'bun'>>; leave?: Chapter['leaves']; /** The hour and the storm the sky has moved on to, a while after this. A day with an hour here goes only by these. */ hour?: number; storm?: number }
+  | { do: 'gather'; at: SagaPlace; who: Partial<Record<AnyId, 'stand' | 'sit' | 'sleep' | 'away' | 'lie' | 'bun'>>; leave?: Chapter['leaves']; /** Who is in the pub's doorway, looking out. */ door?: AnyId; /** The hour and the storm the sky has moved on to, a while after this. A day with an hour here goes only by these. */ hour?: number; storm?: number }
   | { do: 'read'; title: string; irish?: string; body: string; /** In crayon, by somebody of nine, with a picture. */ look?: 'crayon' }
   /** Things to find about a place, in any order. She has to look at each. */
   | { do: 'search'; at: SagaPlace; goal: string; finds: { /** Where, too, for the four in the field and the keel. */ clue?: ClueId; /** In the cell, where there is no clue. */ spot?: 'wall' | 'bunk' | 'window' | 'door'; act: string; lines: StoryLine[] }[]; /** Once she has the last of them. */ done?: StoryLine[] }

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { dampAngle } from '../core/math';
 import type { Ctx, GameState, Life, StoryLine, World } from '../core/types';
 import { favours, type Favour } from '../story/favours';
+import { occasion, onOccasion } from '../story/occasions';
 import { seen } from '../game/ledger';
 import { rescued } from '../story/callout';
 import { lir } from '../story/lir';
@@ -30,6 +31,8 @@ export interface FolkDeps {
   free(): boolean;
   /** The story is over, and they can speak of it. */
   settled(): boolean;
+  /** Everybody is in the yard with the band. */
+  party?(): boolean;
 }
 
 const KEY = 'skerrylight:folk:';
@@ -151,6 +154,8 @@ export class Folk {
     save(this.ctx.seed, this.kept);
   }
 
+  /** How often each of them has been stopped on such a day. */
+  private days: Record<string, number> = {};
   private talk(who: Person): void {
     const { kept, deps } = this;
     this.talking = who.id;
@@ -162,7 +167,14 @@ export class Folk {
     let hers: StoryLine[] = [];
     let after: (() => void) | undefined;
     const turn = (kept.turn[who.id] = (kept.turn[who.id] ?? -1) + 1);
-    if (!kept.met.includes(who.id)) {
+    const day = deps.settled() ? null : occasion(deps.state, !!deps.party?.());
+    const pulled = this.kept.sea?.[who.id]?.owes;
+    if (day && !pulled) {
+      // A day that has its own things to be said, and no favours asked.
+      if (!kept.met.includes(who.id)) kept.met.push(who.id);
+      const spoken = (this.days[`${day} ${who.id}`] = (this.days[`${day} ${who.id}`] ?? -1) + 1);
+      lines = onOccasion(day, who.id, spoken);
+    } else if (!kept.met.includes(who.id)) {
       kept.met.push(who.id);
       kept.turn[who.id] = -1;
       lines = who.first;

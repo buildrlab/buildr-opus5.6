@@ -793,3 +793,13 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 787 | On a phone held sideways, how to walk was squeezed into a column one word wide when "Skip the walk" was showing. | It is two or three lines, clear of the buttons on both sides. |
 | 788 | "Skip the walk" did nothing on the morning after the week. | It takes her to whoever is next. |
 | 789 | On a phone, a note in passing was written across the goal, the buttons and the hint. | It has a place of its own beside the buttons, and a hint waits until it has gone. |
+| 790 | From behind, where she is nearly always seen, she ran like a board with legs. | Hips and shoulders turn with each step, the satchel swings late, and she leans further into a hill. |
+| 791 | Her trousers showed through the back of her coat when she ran. | They don't. |
+| 792 | She walked past people without a look. | She glances at whoever is near, at a low bird, and at talk by the road. |
+| 793 | The guards' boots sank into a slope, and one could walk up a cliff. | They stand on the ground, and go round what is too steep. |
+| 794 | Boats seemed to hover over the sea, and a steep wave could show inside one. | They sit down in the water with a dark edge and a broken line of foam, and a wave lifts them. |
+| 795 | Thursday's supper, the gale and the party had the talk and sounds of any other day. | People have their own words for each, nobody asks a favour then, and the room can be heard from the yard. |
+| 796 | Colm said the county man would not get out of his boat, and there was nobody in it. | He sits on the fish hold with Delia's cloth round him, and asks you if it is moving. |
+| 797 | In the gale people tarred boats and played ball outside, and Delia's tea stood on a table in the rain. | They are all indoors, and she waits in her lit doorway. |
+| 798 | Friday night, Sorcha stood on a log to call for Tadhg, while Nóra sat mending her net. | She stands by the fire, and Nóra is out looking. |
+| 799 | The other island was asked to the big night, and nobody came. | The two from the boat race are there, one of them with a bun. |

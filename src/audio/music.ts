@@ -408,6 +408,15 @@ export class Music {
     this.yard = { x: at.x, z: at.z, seats };
   }
 
+  private carrying = false;
+  /** On the big night they play all evening, and are heard from one end of the island to the other. */
+  carry(on: boolean) {
+    if (this.carrying && !on) this.mixer.afar(0);
+    this.carrying = on;
+  }
+  /** What is left of them out where she is: more of it when the wind is that way. */
+  private thread(time: number) { return 0.2 + 0.07 * Math.sin(time * 0.41) + 0.05 * Math.sin(time * 0.97 + 1); }
+
   /** When the five of them got up, or 0. They may only be moving indoors, so nobody stops playing yet. */
   private leaving = 0;
   offSession() { if (this.yard) this.leaving = this.mixer.ac.currentTime; }
@@ -594,7 +603,7 @@ export class Music {
     this.yardAt = this.yard ? Math.hypot(this.yard.x - p.x, this.yard.z - p.z) : Infinity;
     if (state.title) this.mood = 'title';
     else if (state.inside) this.mood = this.yard ? 'yard' : 'room';
-    else if (this.yardAt < 70) this.mood = 'yard';
+    else if (this.yardAt < 70 || (this.carrying && this.yard)) this.mood = 'yard';
     else if (state.player.boat) this.mood = 'sea';
     else if (pitch && Math.hypot(p.x - pitch.position.x, p.z - pitch.position.z) < pitch.length * 0.62) this.mood = 'match';
     // Nobody is in there until the first lamp is lit, nor on the Saturday, when three of them are out in the gale.
@@ -774,7 +783,7 @@ export class Music {
   /** Walk onto the pitch and somebody strikes up. */
   private match(dt: number, now: number) {
     // Too far down the road to hear them any more.
-    if (!this.inside && !this.guest && (this.indoors && this.indoors === this.take && this.pubAt > 75 || this.yard && this.yardTake && this.yardTake === this.take && this.yardAt > 95)) { this.fade(3); this.rest = now + 3; }
+    if (!this.inside && !this.guest && (this.indoors && this.indoors === this.take && this.pubAt > 75 || this.yard && this.yardTake && this.yardTake === this.take && this.yardAt > 95 && !this.carrying)) { this.fade(3); this.rest = now + 3; }
     this.matchFor = this.mood === 'match' || this.mood === 'pub' || this.mood === 'yard' || this.mood === 'sea' ? this.matchFor + dt : 0;
     if (this.guest || this.taken || this.perilAt !== undefined || now < this.sceneUntil || now - this.slipAt < ASHORE + 15) return;
     if (this.matchFor < 1.5 || this.busy || this.quiet || this.galloping || this.flying) return;
@@ -1841,9 +1850,10 @@ export class Music {
         const { at } = this.mixer;
         const d = Math.hypot(chair.x - at.x, chair.z - at.z);
         // In the room, but still sitting where they sat outside: put them round the fire instead.
-        const lost = state.inside && d > 14;
+        const lost = state.inside && d > 14, near = 1 / (1 + (lost ? 0 : Math.max(0, d - 5) / 20) ** 2);
+        if (this.carrying && name === 'fiddle') this.mixer.afar(Math.min(1, Math.max(0, (d - 25) / 200)));
         seat.pan.pan.setTargetAtTime(lost ? SEATS[name].pan * 1.5 : this.mixer.side(chair.x - at.x, chair.z - at.z) * 0.75, time, 0.2);
-        seat.bus.gain.setTargetAtTime((SEATS[name].gain * (!this.guest ? 1.7 : name === 'bodhran' ? 1.9 : 1.05)) / (1 + (lost ? 0 : Math.max(0, d - 5) / 20) ** 2), time, 0.3);
+        seat.bus.gain.setTargetAtTime((SEATS[name].gain * (!this.guest ? 1.7 : name === 'bodhran' ? 1.9 : 1.05)) * (this.carrying ? Math.max(near, this.thread(time)) : near), time, 0.3);
         continue;
       }
       seat.pan.pan.setTargetAtTime(SEATS[name].pan * (1 - Math.abs(lean)) + lean * 0.7, time, 0.3);

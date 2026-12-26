@@ -55,6 +55,8 @@ export class Folk {
     this.aside = said;
   }
   private kept = false;
+  /** She is in a boat, and so whoever is not in it with her has to shout. */
+  private afloat = false;
 
   private begin({ who, position, text, hushed }: Aside) {
     const mixer = this.desk()?.mixer, voice = VOICES[who];
@@ -108,10 +110,11 @@ export class Folk {
   }
 
   /** Every frame. `kept`: she is watching a scene or listening for something, and nobody else is to be heard. */
-  update(kept: boolean) {
+  update(kept: boolean, afloat = false) {
     const mixer = this.desk()?.mixer;
     if (!mixer) return;
     this.kept = kept;
+    this.afloat = afloat;
     if (kept && (this.making?.low || this.talking?.low || this.aside)) this.hush();
     if (this.aside && !this.making && !this.talking) this.begin(this.aside);
     if (this.next[0] && mixer.ac.currentTime >= this.next[0].at) {
@@ -148,7 +151,7 @@ export class Folk {
     src.connect(near).connect(dull).connect(level).connect(pan);
     pan.connect(mixer.under(said.position) ? mixer.effects : mixer.open);
     pan.connect(room).connect(mixer.room);
-    const talking = this.talking = { src, level, pan, dull, room, at: said.position, low, called: !low && !mixer.under(said.position) && (/^garda/.test(said.who) || (said.who === 'sergeant' && mixer.distance(said.position) > 14)) };
+    const talking = this.talking = { src, level, pan, dull, room, at: said.position, low, called: !low && !mixer.under(said.position) && (/^(garda|rower)/.test(said.who) || ((said.who === 'sergeant' || this.afloat) && mixer.distance(said.position) > 14)) };
     this.follow(mixer, 0);
     src.onended = () => { pan.disconnect(); if (this.talking === talking) this.talking = undefined; };
     // The breath before it is silent, and has been spent already.

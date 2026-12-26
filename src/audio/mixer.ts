@@ -158,6 +158,9 @@ export class Mixer {
   /** Music from the next room: only the round part of it comes through. */
   behindDoor(on: boolean) { this.veil.frequency.setTargetAtTime(on ? 1500 : 20000, this.ac.currentTime, 0.15); }
 
+  /** The band from the far side of a hill, 0 beside them .. 1 as far as it goes: the top is gone from it, and then most of the middle. */
+  afar(by: number) { this.veil.frequency.setTargetAtTime(20000 * (1700 / 20000) ** by, this.ac.currentTime, 0.3); }
+
   private carved = 0;
   /** A storm makes room in its middle for whoever is speaking or playing, and keeps its weight and its hiss. In decibels. */
   carve(by: number) {

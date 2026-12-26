@@ -386,6 +386,8 @@ export interface GameEvents {
   'wren:hush': { on: boolean };
   /** Saturday's gale is shown from far away: out on the water, then Nóra on the pier, then back with the player. Each place on the mainland opens on a view of it,
    *  and the last morning is told in pictures: her house, the chimneys, Nóra at the net, Packie at the wall, her own door, and away over the water. */
+  /** Who is gathered round the pub while she comes and goes: the big night, the supper after the match, or everybody indoors out of the gale. Sent when it changes. */
+  'saga:company': { of: 'party' | 'supper' | 'shelter' | null };
   /** A picture of the old story has come up in the smoke, or the last of them has gone. */
   'saga:tale': { of: Tale | null };
   'saga:shot': { of: 'knot' | 'him' | 'kneel' | 'hers' | 'flee' | 'boat' | 'sea' | 'nora' | 'over' | 'slieveleague' | 'glengesh' | 'maghera' | 'house' | 'chimneys' | 'net' | 'wall' | 'door' | 'away' };

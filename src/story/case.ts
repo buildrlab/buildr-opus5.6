@@ -439,7 +439,7 @@ export const run: Chapter = {
       last: say(
         "I saw him at the strand with his boot, but not his face. You can't send a boot to jail.",
         felt('grieving', "We'll have Manus home to you as soon as the doctor is done."),
-        "And tell Delia I'm framing her confession.",
+        "And I'm framing Delia's confession. She needn't know.",
       ),
     },
     { do: 'gather', at: 'farfield', who: { packie: 'stand' }, hour: 0.3 },
