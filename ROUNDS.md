@@ -817,3 +817,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 811 | On some islands Sorcha was nowhere to be seen in her own boat on Wednesday evening, though she talked all the way. | She is in the stern beside you, whatever island it is. |
 | 812 | In the middle distance the hills were one plain green, with nothing on them. | Old sod banks, lines of bracken and rushes, sheep tracks and the marks of old ridges run over them, and bare rock has ragged edges. |
 | 813 | If you walked right up to the torn docket in his hand, her back covered the best clue of all. | She kneels beside it, clear of him, and you can read it. |
+| 814 | The stones along the tops of the field walls were smeared into something like planks, right behind the sergeant when he finds you with the body. | Each face of a stone is painted square on, so they look like stone. |

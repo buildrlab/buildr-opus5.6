@@ -235,7 +235,7 @@ export class Builder {
     }
     // round the sides, where only the joints show them; nothing sees underneath
     for (const i of bare > 0 ? [0, 1, 2, 3, 4, 7] : bare < 0 ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3, 4]) {
-      const p = ring[i], q = ring[(i + 1) % 8], f = d * 0.41, open = bare > 0 ? i < 2 || i === 7 : bare < 0 && i > 2, way = i === 0 || i > 3 || (open && i !== 1 && i !== 3) ? end : -100;
+      const p = ring[i], q = ring[(i + 1) % 8], f = d * 0.41, open = bare > 0 ? i < 2 || i === 7 : bare < 0 && i > 2, ex = q[0] - p[0], ey = q[1] - p[1], way = Math.abs(ex * sz + ey * cz) > 0.8 * Math.abs(ex * cz - ey * sz) ? end : -100; // by how steep it really is: a coping stone is narrow and tall, and its shoulders stand nearly upright
       const dim = open ? [0.08, 0.1, 0, 0.1, 0.08, 0.4, 0, 0.4][i] : 0.95 - (i === 2 ? 0.95 : i === 1 || i === 3 ? 0.62 : 0.10) * lid * lid;
       const A = at(go(p[0], p[1], f)), B = at(go(p[0], p[1], -f)), C = at(go(q[0], q[1], -f)), D = at(go(q[0], q[1], f)), n0 = dirOf(p[0] / w, (p[1] - h * 0.5) / h, 0), n1 = dirOf(q[0] / w, (q[1] - h * 0.5) / h, 0);
       this.vert(A, n0, shade, way, dim); this.vert(B, n0, shade, way, dim); this.vert(C, n1, shade, way, dim); this.vert(A, n0, shade, way, dim); this.vert(C, n1, shade, way, dim); this.vert(D, n1, shade, way, dim);
