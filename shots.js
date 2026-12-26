@@ -450,7 +450,9 @@
         step(1, false);
         k.input.press('use');
         const lamp = k.game.offing.window.material;
-        for (let i = 0; i < 30 * 90 && lamp.opacity < 0.01; i++) {
+        let lit = false;
+        k.ctx.events.on('saga:beat', ({ of }) => { lit ||= of === 'lamp'; });
+        for (let i = 0; i < 30 * 90 && !lit; i++) {
           if (i % 45 === 44) k.input.press('use');
           k.step(1 / 30);
         }
