@@ -771,3 +771,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 765 | Eyes were wide and glassy. | The lids sit where they should, and the eyes only widen in fear. |
 | 766 | An open mouth had a step in the lower lip, and one white strip for teeth. | Both are gone, and so is the notch between jaw and neck. |
 | 767 | The long puck could start from bare black peat. | It starts on grass, and goes round the worst of the peat. |
+| 768 | On the morning of the murder everything past 60 metres was one flat white. | The mist lies in the hollows with the ridges standing clear, and you walk down into it. |
