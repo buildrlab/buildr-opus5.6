@@ -152,7 +152,7 @@ export function heart(p: Islander<AnyId>, now: number): void {
       W.spine.z += 0.05 * Math.sin(now * 0.9 + p.n) * w;
       W.tip += 0.05 * Math.sin(now * 0.7) * w;
       if (!free) break;
-      const what = chance(spell * 3 + p.n);
+      const what = F.acting ? 1 : chance(spell * 3 + p.n);
       if (what < 0.62 && some > 0.3) {
         const S = p.id === 'condy' ? -1 : 1;
         const h = W.hand(S);

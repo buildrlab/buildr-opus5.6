@@ -127,6 +127,11 @@ const LOOK = /* glsl */ `
     float mottle = cNoise(p * 118.0 + 2.0 * uOwn);
     tone *= mix(vec3(1.0), mix(vec3(1.0, 0.88, 0.85), vec3(0.985, 1.02, 1.0), smoothstep(0.25, 0.75, mottle)), 0.55 + 0.45 * uTone.x);
     tone *= 1.0 - 0.08 * smoothstep(0.52, 0.8, cNoise(p * 760.0)) * (1.0 - smoothstep(0.0004, 0.0011, cPx)) * (0.55 + 0.45 * uAge);
+    // Weather breaks the small veins, on the cheeks and beside the nose.
+    float thread = 1.0 - smoothstep(0.012, 0.05, abs(cNoise(p * vec3(300.0, 420.0, 300.0) + 7.0 * uOwn) - 0.5));
+    thread *= smoothstep(0.42, 0.66, cNoise(p * 105.0 + 9.0)) * (1.0 - smoothstep(0.0004, 0.0012, cPx));
+    float broken = exp(-pow((a - 0.043) / 0.015, 2.0) - pow((p.y + 0.014) / 0.014, 2.0)) + 0.8 * exp(-pow((a - 0.013) / 0.005, 2.0) - pow((p.y - uMouth - 0.028) / 0.009, 2.0));
+    tone *= mix(vec3(1.0), vec3(0.92, 0.58, 0.56), thread * broken * uTone.x * uAge);
     #endif
     // Freckles, and the larger marks that years of weather leave.
     float where = exp(-pow((p.y + 0.012) / 0.024, 2.0)) * smoothstep(0.078, 0.03, a) + 0.25;
@@ -139,6 +144,8 @@ const LOOK = /* glsl */ `
     float chin = smoothstep(uMouth + 0.026 - 0.35 * a, uMouth + 0.016 - 0.35 * a, p.y) * (1.0 - lip) * smoothstep(0.0, 0.0016, abs(p.y - uMouth) + 0.05 * max(0.0, a - 0.024));
     chin = max(chin, smoothstep(0.056, 0.063, a) * smoothstep(0.016, 0.0, p.y));
     if (uTone.z > 0.0) {
+      // A jaw that is shaved every day is never the colour of the cheek above it.
+      tone *= mix(vec3(1.0), vec3(0.87, 0.95, 1.0), chin * min(1.0, 2.0 * uTone.z));
       vec3 g = p / 0.0011; vec3 gi = floor(g);
       float prick = smoothstep(0.45, 0.2, distance(fract(g), 0.3 + 0.4 * vec3(cHash(gi), cHash(gi + 5.0), cHash(gi + 9.0)))) * step(0.3, cHash(gi + 2.0));
       float soft = clamp(1.6 - cPx / 0.0009, 0.0, 1.0);

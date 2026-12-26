@@ -7,11 +7,12 @@ import { waterAt } from '../../core/water';
 import { BEND, SOAK } from './fabric';
 import { DrumPlay, STOOL, type DrumKit } from './drumming';
 import { Hands, type Grasp } from './held';
+import { heardBy, lasting, scoreOf, type Score } from './acting';
 import { Gaze, sightTo } from './eyes';
 import type { Heed } from './heed';
 import { Idling } from './idling';
 import type { Sign } from '../people/manner';
-import { Talk } from '../people/talk';
+import { HERSELF, Talk } from '../people/talk';
 import { grip, Hold } from './figure';
 import { Feeling } from './mood';
 import { Spring, aim, clamp, damp, lerp, reach, smooth, swingTo, wrapAngle } from '../rig';
@@ -444,6 +445,22 @@ export class KeeperMotion {
     this.much = strength;
     this.lasts = LASTS;
   }
+  /** Says it, with everything that goes with it. */
+  say(text: string, rnd: () => number): void {
+    const score = scoreOf(text);
+    this.talk.start(HERSELF, text, rnd, score?.still ? 0 : 0.7);
+    this.feeling.act(score, lasting(text));
+  }
+  /** Somebody else says it to her. */
+  hear(text: string): void {
+    const score = heardBy(text)?.her;
+    if (score) this.act(score, lasting(text));
+    else this.feeling.listen();
+  }
+  act(score: Score, seconds = 1): void {
+    this.lasts = LASTS;
+    this.feeling.act(score, seconds);
+  }
   /** She has found him, and nobody has come yet. Set by the owner. */
   bereft = false;
   /** 0..1, how nearly the ones hunting her have her. Set by the owner. */
@@ -453,6 +470,12 @@ export class KeeperMotion {
     const F = this.feeling;
     if (this.listening || this.talk.on) this.lasts = LASTS;
     else if ((this.lasts -= dt) < 0) this.asked = null;
+    if (F.acting) {
+      if (this.lasts < 0) F.act(null);
+      const { x, z } = this.lens;
+      const to = this.listening ? Math.atan2(this.voice.x - P.position.x, this.voice.z - P.position.z) : P.yaw;
+      F.lens = wrapAngle(Math.atan2(x - P.position.x, z - P.position.z) - to);
+    }
     if (this.asked) F.set(this.asked, this.much);
     else if (P.gesture === 'table') F.set('worried', 0.8);
     else if (P.gesture === 'led') F.set('shut', 0.85);
@@ -552,7 +575,7 @@ export class KeeperMotion {
     const F = this.feeling;
     F.step(dt, this.talk.stress);
     this.gaze.haste = F.haste;
-    const averted = hears ? 1 : 0;
+    const averted = hears || F.acting ? 1 : 0;
     this.lookW = damp(this.lookW, on, 5, dt);
     // Somebody she dares not take her eyes off is worth a stiff neck.
     const far = eyes ? 1.35 : 1.15;
@@ -565,7 +588,9 @@ export class KeeperMotion {
     // On a face they go from one eye to the other and to the mouth, and now and then away to the dog for a moment.
     const leap = Math.floor(this.time * 1.4 + 0.4 * Math.sin(this.time * 0.9));
     const spot =
-      hears && Math.abs(F.left) + Math.abs(F.below) < 0.05 ? Math.floor(Math.abs(Math.sin(leap * 12.9898) * 43758.5453) % 9) : -1;
+      hears && !F.acting && Math.abs(F.left) + Math.abs(F.below) < 0.05
+        ? Math.floor(Math.abs(Math.sin(leap * 12.9898) * 43758.5453) % 9)
+        : -1;
     if (spot === 8 && dogFar < 5) {
       const d = this.toLocal(this.dogHead, v3);
       const to = Math.atan2(d.x, d.z);
@@ -632,6 +657,7 @@ export class KeeperMotion {
     brows[1] = Math.max(Math.min(1, knit), F.knit);
     F.wear(M.feel, open);
     this.gaze.lid = F.weight * F.now.lid;
+    this.gaze.held = F.shut;
     this.gaze.narrow = F.weight * F.now.squint;
     this.gaze.update(dt, this.time, ey + averted * F.left, ex + averted * F.below, F.smile(this.joy), posing ? 0.75 : 0);
   }
@@ -1153,7 +1179,7 @@ export class KeeperMotion {
       W.headPitch -= 0.04;
     }
     // Stooping into a strong headwind
-    if (this.gesture === 'none' && wind > 0.35 && this.speed < 0.4 && P.shield < 0.1) {
+    if (this.gesture === 'none' && wind > 0.35 && this.speed < 0.4 && P.shield < 0.1 && !this.listening) {
       const k = smooth(0.35, 0.8, wind) * smooth(0.45, 0.9, st.gust);
       W.lw = this.gusty = k;
       W.lx = 0.13;
@@ -1600,7 +1626,10 @@ export class KeeperMotion {
         N.fly * 0.06,
       dt,
     );
-    q1.setFromEuler(e1.set(hp + 0.02, hy + this.talk.manner.shake, bank * 0.4 + this.talk.manner.tip, 'YXZ'));
+    const { head } = this.feeling;
+    q1.setFromEuler(
+      e1.set(hp + 0.02 + head.below, hy + this.talk.manner.shake + head.left, bank * 0.4 + this.talk.manner.tip + head.tip, 'YXZ'),
+    );
     qNeck.copy(qChest).slerp(q1, 0.5);
     B.neck.quaternion.copy(q3.copy(qChest).invert()).multiply(qNeck);
     qHead.copy(q1);

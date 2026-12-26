@@ -22,7 +22,7 @@ const SILVER = 0xb9bcc0;
 /** The cloth of the tunic. */
 const THICK = 0.012;
 /** What the peak of a guard's cap keeps the light off, for the face under it. */
-const PEAK = [0.0455, 0.117, 0.169, 0.42] as const;
+const PEAK = [0.056, 0.117, 0.166, 0.3] as const;
 
 /** Something turned on a lathe and then pushed out of round: `ring` gives the points of each row at an angle. */
 function turned(keep: Keep, rows: number, ring: (row: number, a: number) => [number, number, number], round = 56): THREE.BufferGeometry {
@@ -106,6 +106,8 @@ const peaked = (keep: Keep) => {
   );
   const peak = (under: number) => {
     const [N, M] = [30, 7];
+    /** How far it stands out in front. Any more, or any steeper, and nobody sees the eyes under it. */
+    const REACH = 0.047;
     const pos: number[] = [];
     const idx: number[] = [];
     for (let j = 0; j <= M; j++)
@@ -113,9 +115,9 @@ const peaked = (keep: Keep) => {
         const u = (i / N) * 2 - 1;
         const a = u * 1.18;
         const t = j / M;
-        const out = 0.05 * Math.sqrt(Math.max(0, 1 - u * u)) * t;
+        const out = REACH * Math.sqrt(Math.max(0, 1 - u * u)) * t;
         const [w, d] = [0.0995 + out * 0.45, 0.1195 + out];
-        const y = 0.049 - 0.024 * (out / 0.05) - 0.01 * u * u - under;
+        const y = 0.052 - 0.017 * (out / REACH) - 0.012 * u * u - under;
         pos.push(Math.sin(a) * w, y, Math.cos(a) * d - 0.026);
         if (!i || !j) continue;
         const k = j * (N + 1) + i;
@@ -161,7 +163,7 @@ const peaked = (keep: Keep) => {
   disc(0.0165, 0, 0.083, 0.0985, 0, 8);
   disc(0.0085, 0, 0.083, 0.1005, 0);
   for (const s of [1, -1]) disc(0.0046, 0.0945 * s, 0.05, 0.019, 1.25 * s);
-  g.rotation.x = 0.03;
+  g.rotation.x = -0.02;
   return g;
 };
 
@@ -481,12 +483,12 @@ export const STRANGERS: Record<GuestId, FolkLook> = {
     girth: 1.4,
     stain: 0x1d4ea6,
     face: {
-      skin: 0xe2ab92,
+      skin: 0xdcb09d,
       brow: 0x4b382c,
       iris: 0x4c4a36,
-      ruddy: 0.8,
+      ruddy: 0.72,
       brim: [0.044, 0.146, 0.166, 0.12],
-      stubble: 0.12,
+      stubble: 0.34,
       beard: 0x4a3a30,
       bushy: 1.3,
       bones: {
@@ -537,10 +539,10 @@ export const STRANGERS: Record<GuestId, FolkLook> = {
     scale: 1.05,
     girth: 1.22,
     face: {
-      skin: 0xdeae95,
+      skin: 0xd6b19e,
       brow: 0x6d625a,
       iris: 0x5d6b6e,
-      ruddy: 0.6,
+      ruddy: 0.55,
       brim: PEAK,
       stubble: 0.6,
       beard: 0x6b6058,

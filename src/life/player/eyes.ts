@@ -117,6 +117,8 @@ export class Gaze {
   haste = 1;
   /** 0..1, shut and staying shut. */
   asleep = 0;
+  /** 0..1, let down for as long as somebody needs. */
+  held = 0;
   /** What is felt: the upper lid hanging, or below 0 drawn up off the eye, and both lids narrowed, 0..1. */
   lid = 0;
   narrow = 0;
@@ -160,7 +162,7 @@ export class Gaze {
     const drift = Math.sin(t * 1.7) + Math.sin(t * 2.9 + 1);
     this.look.value.set(this.y + 0.006 * drift, this.x + 0.004 * Math.sin(t * 2.3));
     const shut = Math.sin((this.flick / LONG) * Math.PI);
-    this.shut = Math.max(smooth(0, 0.62, shut), this.asleep);
+    this.shut = Math.max(smooth(0, 0.62, shut), this.asleep, this.held);
     const m = this.lids.morphTargetInfluences!;
     // The upper lid rides on the eye: down when it looks down, up when it looks up.
     m[1] = Math.max(0.4 * glad, this.narrow) * (1 - this.shut);

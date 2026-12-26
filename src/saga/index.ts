@@ -164,6 +164,9 @@ const AHEAD = 24;
 const ASTRAY = 110;
 const read = (l: StoryLine) => l.hold ?? 1.7 + l.text.length * 0.052;
 
+/** The cell window's bars (src/world/hold.ts): metres outside the place where she stands at it, and metres from one to the next. */
+const BARS = { out: 0.925, apart: 0.135 };
+
 /** Plays the week, day by day, from src/story/saga.ts. */
 export class Saga {
   private kept: WeekSave;
@@ -1572,6 +1575,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     if (this.chapter === 'balor' && step.to === 'sorcha') this.ctx.events.emit('saga:beat', { of: 'calls', position: body.position });
     if (!step.now) yield* this.reach(step.goal, () => bars?.window ?? body.position, bars ? 1.4 : 3.6, step.act ?? `Talk to ${called(step.to).replace(/^The /, 'the ')}`);
     game.asideHush();
+    this.seenOf = null;
     stage.cinematic(true);
     life.people!.talk(step.to);
     life.people!.keep?.(null);
@@ -1589,8 +1593,9 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     this.speaker = 'them';
     this.voice = step.to;
     this.tight = this.closer = this.run = this.offer = this.inHand = 0;
-    this.wide = fire ? 6.5 : 0;
     let lines = this.chosen(step.lines);
+    // Somebody who comes running to it is looked at, and not the view.
+    this.wide = fire && lines[0]?.mood !== 'afraid' ? 6.5 : 0;
     // A talk of any length opens on the two of them, and where they are.
     this.shot(0, new THREE.Vector3(), new THREE.Vector3());
     this.opens = !fire && !bars && lines.length > 3 && !lines[0].mood && !lines[0].show && this.beside();
@@ -1691,6 +1696,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     this.kiosk?.object.removeFromParent();
       this.pointed = l.tale ? this.overFire() : l.view ? this.point(l.view) : null;
       this.glance = l.tale || l.view === 'county' ? 9 : 0;
+      this.until = l.view === 'call' ? read(l) * 0.62 : Infinity;
       this.glass.show(l.tale ?? null);
       const hold = Math.max(2, read(l)) + (l.tale ? 1.2 : 0);
       ui.say([{ ...l, hold, who: hers ? HER : l.who ?? called(who) }]);
@@ -1827,6 +1833,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
   /** The picture of what a line points at, in place of whoever says it. */
   private pointed: ((position: THREE.Vector3, target: THREE.Vector3) => number) | null = null;
   private glance = 0;
+  private until = Infinity;
   private point(what: NonNullable<StoryLine['view']>): typeof this.pointed {
     const { state, world, colliders, life, game } = this.deps;
     const her = state.player.position;
@@ -2071,7 +2078,12 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       if (this.walled(x, y, z, 0.3) || world.heightAt(x, z) > y - 0.45) return false;
       if ([...life.people!.list, ...(life.people!.guests ?? [])].some((p) => p.here && p.id !== this.voice && Math.hypot(p.position.x - x, p.position.z - z) < 0.75)) return false;
     }
-    this.from.set(mx + dx * out, y, mz + dz * out);
+    // Nor with a post coming down between them, on this side of them or just behind.
+    const [fx, fz] = [mx + dx * out, mz + dz * out];
+    for (let d = 0.6; d < out + 2.6; d += 0.12)
+      for (let a = -0.19; a < 0.2; a += 0.13 / Math.max(d, 1))
+        if (colliders.blocks(fx - (dx * Math.cos(a) - dz * Math.sin(a)) * d, y + 0.35, fz - (dz * Math.cos(a) + dx * Math.sin(a)) * d, 0.06)) return false;
+    this.from.set(fx, y, fz);
     return true;
   }
 
@@ -2169,6 +2181,58 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
   private readonly lit = new THREE.Vector3();
   private lamplit = false;
 
+  private seenOf: AnyId | 'her' | null = null;
+  private slide = 0;
+  /** How far to move the lens sideways so that no other head is right behind the face it is on. */
+  private apart(lens: THREE.Vector3, face: THREE.Vector3): number {
+    const { life, state } = this.deps;
+    const people = life.people!;
+    const heads: THREE.Vector3[] = [];
+    for (const p of [...people.list, ...(people.guests ?? [])]) {
+      const at = p.here && new THREE.Vector3();
+      if (at && people.facing?.(at, p.id) && at.distanceTo(face) > 0.4 && Math.hypot(at.x - state.player.position.x, at.z - state.player.position.z) > 0.4) heads.push(at);
+    }
+    let best = 0;
+    let most = -Infinity;
+    // Hardly any the other way, or the hair of whoever is listening is in it.
+    for (const by of [0, 0.12, -0.05, 0.24, 0.36, 0.48, 0.6]) {
+      const [x, z] = [lens.x + this.side.x * by, lens.z + this.side.z * by];
+      if (by && this.walled(x, lens.y, z, 0.25)) continue;
+      const way = Math.atan2(face.x - x, face.z - z);
+      let room = 0.2;
+      for (const h of heads) {
+        const far = Math.hypot(h.x - x, h.z - z);
+        if (far > 9 || far < 0.5) continue;
+        const off = Math.atan2(h.x - x, h.z - z) - way;
+        // Between their edges, not their middles: a head and its hat are some 15 cm either way.
+        room = Math.min(room, Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) - 0.15 / far - 0.13 / Math.hypot(face.x - x, face.z - z));
+      }
+      if (room - Math.abs(by) * 0.05 > most + 1e-3) [most, best] = [room - Math.abs(by) * 0.05, by];
+    }
+    return best;
+  }
+
+  private gap = 0;
+  private through: THREE.Vector3 | null = null;
+  /** Moves the lens along the wall until the face is seen between two of the window's bars, and never behind one. */
+  private between(lens: THREE.Vector3, face: THREE.Vector3, listener: THREE.Vector3): void {
+    const { cell, window } = this.deps.world.sites.lockup!;
+    const [s, c] = [Math.sin(cell.yaw), Math.cos(cell.yaw)];
+    const along = (p: THREE.Vector3) => (p.x - window.x) * c - (p.z - window.z) * s;
+    const out = (p: THREE.Vector3) => (p.x - window.x) * s + (p.z - window.z) * c;
+    const share = (BARS.out - out(lens)) / (out(face) - out(lens));
+    if (!(share > 0 && share < 0.9)) return;
+    const at = along(lens) + (along(face) - along(lens)) * share;
+    // One gap for as long as this face is looked at, so the picture never hops from one to the next.
+    if (this.through !== listener) {
+      this.through = listener;
+      this.gap = clamp(Math.floor(at / BARS.apart), -2, 1);
+    }
+    const shift = ((this.gap + 0.5) * BARS.apart - at) / (1 - share);
+    lens.x += shift * c;
+    lens.z -= shift * s;
+  }
+
   /** Over the shoulder of whoever listens, always from the same side of the two. */
   private shot = (t: number, position: THREE.Vector3, target: THREE.Vector3): number => {
     const { state, life, world } = this.deps;
@@ -2191,7 +2255,13 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     this.her.copy(state.player.position).setY(state.player.position.y + (state.player.gesture === 'stone' ? 1.02 : seated ? 1.2 : 1.56));
     if (!life.people!.facing?.(this.them, this.voice ?? undefined)) this.them.copy(this.her).addScaledVector(v.set(Math.sin(state.player.yaw), 0, Math.cos(state.player.yaw)), APART);
     // On whoever says it first, and then where they are looking.
-    if (this.pointed && (this.glance += this.deps.game.clock.dt) > 1.2) return this.pointed(position, target);
+    if (this.pointed && (this.glance += this.deps.game.clock.dt) > 1.2) {
+      if (this.glance < this.until) return this.pointed(position, target);
+      // And then what it does to whoever is being told.
+      this.pointed = null;
+      this.away = 'listener';
+      this.kiosk?.object.removeFromParent();
+    }
     state.overShoulder = false;
     if (this.away === 'both') {
       position.copy(this.from);
@@ -2232,10 +2302,11 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       const drift = 0.05 * Math.sin(t * 0.22);
       position.copy(this.her).addScaledVector(v, hers ? -1.42 - narrow * 0.25 : 0.12 - narrow * 0.1).addScaledVector(this.side, (hers ? 0.1 : 0.14) + drift);
       position.y = hers ? this.her.y - 0.12 : near.y * 0.5 + far.y * 0.5 - 0.02;
+      this.between(position, far, near);
       target.copy(far).addScaledVector(this.side, hers ? 0.04 : 0.05);
       target.y -= 0.1 + LOW * this.offer;
       this.deps.camera.sharp = position.distanceTo(far);
-      this.glow.copy(far).addScaledVector(v, -0.8).addScaledVector(this.side, 0.4);
+      this.glow.copy(far).addScaledVector(v, hers ? -1.15 : -0.8).addScaledVector(this.side, 0.4);
       this.glow.y += 0.4;
       return (hers ? 36 : 34) * (1 - 0.15 * this.tight) + narrow * 6 + 2 * this.offer;
     }
@@ -2244,6 +2315,10 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     const down = clamp((near.y - far.y - 0.15) / 0.3);
     const back = 0.2 + narrow * 0.6 - 0.12 * smooth(clamp(t / 14)) - down * 0.42;
     position.copy(near).addScaledVector(v, -back).addScaledVector(this.side, 0.44);
+    const whose = near === this.her ? this.voice : 'her';
+    // Somebody's hat above her own head, or a face at his ear: a step to the side and they are apart.
+    if (whose !== this.seenOf) [this.seenOf, this.slide] = [whose, state.lockup ? 0 : this.apart(position, far)];
+    position.addScaledVector(this.side, this.slide);
     position.y = near.y * 0.4 + far.y * 0.6 + 0.05;
     if (!state.lockup) position.y = Math.max(position.y, world.heightAt(position.x, position.z) + 0.5);
     target.copy(far).addScaledVector(this.side, 0.1).addScaledVector(v, -0.1);
@@ -2266,6 +2341,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     const pastime = game.pastimes.find((p) => p.id === id);
     if (!pastime) return;
     let score: number | null = null;
+    let told = false;
     if (step.how) this.deps.ui.say([{ text: step.how, hold: read({ text: step.how }) + 0.5, who: step.from && called(step.from) }]);
     const heard = (e: { id: string; score: number }) => {
       if (e.id === id) score = e.score;
@@ -2312,7 +2388,9 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
         yield* game.stage.fade(1, 0.5);
         this.visitor?.set(this.kept.step < day.steps.findIndex((s) => s.do === 'play' && s.id === 'bodhran'));
         this.bring(this.revellers(this.kept.step + 1), true);
-        yield* game.stage.fade(0, 0.8);
+        // Whoever asked her has something to say about it, face to face.
+        told = !!step.from && score !== null;
+        if (!told) yield* game.stage.fade(0, 0.8);
       }
       yield 0.6;
       // Left twice: they have had enough of it, and the day goes on.
@@ -2326,7 +2404,10 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     const went = (score ?? 0) >= (id === 'fish' ? 1 : GOOD);
     this.kept.marks.push(`${step.id}:${went ? 'good' : 'poor'}`);
     const lines = went ? step.good : step.poor;
-    if (!lines.length) return;
+    if (!lines.length) {
+      if (told) yield* game.stage.fade(0, 0.8);
+      return;
+    }
     const next = day.steps[this.kept.step + 1];
     if (lifeboat && step.from && next?.do === 'gather') {
       // Out of the sea and into the yard, where whoever sent her is counting them in.
@@ -2339,6 +2420,13 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       yield 0.3;
       game.director.run(stage.fade(0, 1));
       return yield* this.talk({ do: 'talk', to: step.from, goal: '', now: true, lines });
+    }
+    if (told) {
+      const at = this.body(step.from!)?.position;
+      if (at) this.setOnTheWay(at, 3);
+      yield 0.3;
+      game.director.run(game.stage.fade(0, 1));
+      return yield* this.talk({ do: 'talk', to: step.from!, goal: '', now: true, lines });
     }
     ui.say(lines.map((l) => ({ ...l, who: l.who === HER ? undefined : l.who ?? (step.from && called(step.from)) })));
     yield () => !ui.speaking;

@@ -14,29 +14,57 @@ const over = new THREE.Vector3();
 /** About what two hands can lift: across, high, deep. */
 const STONE = { w: 0.13, h: 0.082, d: 0.1 } as const;
 
-/** Grey, rounded, lichened on top, with the moss that grew in the shade of the wall still on one side of it. */
+/** Grey and rounded, brown where it lay in the ground, with a rag of moss still round its foot: the same stone that lies beside him. */
 function stone(): THREE.Mesh {
-  const g = new THREE.IcosahedronGeometry(1, 5);
+  const g = new THREE.SphereGeometry(1, 96, 64);
   const p = g.attributes.position;
   const c = new Float32Array(p.count * 3);
   const col = new THREE.Color();
   const grey = new THREE.Color(0x77736a);
-  const pale = new THREE.Color(0x9d998b);
-  const moss = new THREE.Color(0x50692a);
+  const pale = new THREE.Color(0xa39e90);
+  const moss = new THREE.Color(0x4a6326);
+  const lime = new THREE.Color(0x7c8f3e);
+  const earth = new THREE.Color(0x8b7a62);
   const v = new THREE.Vector3();
+  // The planes it was split along, worn until they run into one another.
+  const cuts = [
+    [1, 0.1, 0.12],
+    [-1, -0.08, 0.2],
+    [0.1, 1, 0.14],
+    [-0.06, -1, 0.1],
+    [0.14, 0.1, 1],
+    [-0.1, 0.16, -1],
+    [0.8, 0.9, 0.5],
+    [-0.8, 0.8, 0.7],
+    [0.7, -0.6, 0.9],
+    [-0.9, -0.7, 0.5],
+  ].map((q, i) => {
+    const l = Math.hypot(q[0], q[1], q[2]);
+    return { n: q.map((e) => e / l), at: i < 6 ? 0.94 + 0.05 * Math.sin(i * 4.1) : 1.08 + 0.07 * Math.sin(i * 2.7) };
+  });
+  const grain = (x: number, y: number, z: number, f: number) =>
+    Math.sin(x * f + 1.7 * Math.sin(z * f * 0.61 + 2)) *
+    Math.sin(y * f * 1.13 + 1.3 * Math.sin(x * f * 0.47)) *
+    Math.sin(z * f * 0.93 + 1.1 * Math.sin(y * f * 0.71 + 1));
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
     const { x, y, z } = v;
-    const lump = 0.09 * Math.sin(x * 2.3 + 1) * Math.sin(y * 2.9 + z * 1.7) + 0.035 * Math.sin(x * 7.1 + z * 4.3) * Math.sin(y * 6.3);
-    // Between a ball and a brick.
-    const flat = 1 / (Math.abs(x) ** 3.4 + Math.abs(y) ** 3.4 + Math.abs(z) ** 3.4) ** (1 / 3.4);
-    const r = 0.45 + 0.55 * flat + lump;
-    p.setXYZ(i, x * r * STONE.w * 0.92, y * r * STONE.h * 0.92, z * r * STONE.d * 0.92);
-    const spots = Math.sin(x * 9 + 2) * Math.sin(y * 11 + z * 8);
-    col.copy(grey).multiplyScalar(0.92 + 0.1 * Math.sin(x * 31 + z * 27) * Math.sin(y * 29));
-    if (spots > 0.55) col.lerp(pale, 0.7);
-    const green = THREE.MathUtils.smoothstep(0.5 * z + 0.65 * y + 0.25 * Math.sin(x * 5) + 0.12 * Math.sin(x * 23 + z * 19), 0.38, 0.62);
-    col.lerp(moss, 0.9 * green);
+    let sum = 0;
+    for (const q of cuts) {
+      const d = (x * q.n[0] + y * q.n[1] + z * q.n[2]) / q.at;
+      if (d > 0) sum += d ** 10;
+    }
+    const rough = grain(x, y, z, 5) * 0.03 + grain(x, y, z, 13) * 0.014;
+    // What lay in the ground is brown, and round its foot, which was in the air once, is a torn edge of moss.
+    const torn = 0.2 * grain(x, y, z, 3.7) + 0.16 * grain(x + 2, y, z, 9) + 0.1 * grain(x, y + 1, z, 23);
+    const green = THREE.MathUtils.smoothstep(torn - y, 0.16, 0.26);
+    const r = sum ** -0.1 * (1 + rough + 0.035 * green);
+    p.setXYZ(i, x * r * STONE.w * 0.88, y * r * STONE.h * 0.92, z * r * STONE.d * 0.9);
+    col.copy(grey).multiplyScalar(0.92 + 0.5 * grain(x, y, z, 17) + 0.35 * grain(y, z, x, 41));
+    if (grain(x + 5, y, z, 7) > 0.3) col.lerp(pale, 0.6);
+    col.lerp(earth, 0.6 * THREE.MathUtils.smoothstep(y + torn, 0.05, 0.4) * (0.8 + 0.6 * grain(z, x, y, 19)));
+    col.lerp(grain(x, y, z, 29) > 0.1 ? lime : moss, 0.88 * green);
+    if (green > 0.3) col.multiplyScalar(0.85 + 0.6 * grain(y, x, z, 53));
     col.toArray(c, i * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(c, 3));

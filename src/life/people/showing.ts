@@ -48,6 +48,7 @@ export class Showing {
   }
   /** At once, for when they are somewhere else, or something else is wanted in their hands. */
   drop(): void {
+    this.p.body!.peeks = false;
     for (const { object } of this.props) object.removeFromParent();
     for (const o of this.hidden) o.visible = true;
     this.hidden = [];
@@ -62,8 +63,11 @@ export class Showing {
     this.t += dt;
     if (this.going >= 0) this.going += dt;
     const { t, p, going } = this;
-    if (going > REACH + 0.1) return false;
     const b = p.body!;
+    if (going > REACH + 0.1) {
+      b.peeks = false;
+      return false;
+    }
     const W = b.want;
     const y = W.hips.y < 0.7 ? W.hips.y - 0.915 : 0;
     const pocket = t < REACH || going >= 0;
@@ -112,8 +116,10 @@ export class Showing {
       }
     }
     // Down at it first, then up to see what she makes of it, and down again every so often.
-    const turn = t < 1.5 ? t / 1.5 : ((t - 1.5) % 5.4) / 5.4 + 1;
-    if (!pocket && (turn < 1 || (turn > 1.7 && turn < 1.92)) && this.props[0].grip !== 'bare') {
+    // Under a cap that is once and no more: a line said to the thing in his hand is a line said by a hat.
+    const turn = t < 1.4 ? t / 1.4 : ((t - 1.4) % 5.4) / 5.4 + 1;
+    b.peeks = !pocket && turn < 1;
+    if (!pocket && (turn < 1 || (turn > 1.7 && turn < 1.92 && !(b.brimmed && b.talks))) && this.props[0].grip !== 'bare') {
       const o = this.props[0].object;
       b.look = o.getWorldPosition(p.eyes);
       // Eyes down to it, and only some of the head, or there is nothing to be seen of them but a hat.

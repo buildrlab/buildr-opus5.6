@@ -839,3 +839,20 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 833 | In the pitch thread's ten games on a phone, things that mattered were off the edge: the road past the bend, the next bowl, Bosun at the sheep pen, your own feet while dancing. | Each game keeps what you need in view, at a phone's size and a laptop's. |
 | 834 | The guards' feet slid as they strolled about the field. | Their boots stay where they are put. |
 | 835 | On a phone, the empty seat in the rescue boat was seen past an arm, with Sorcha's head cut off. | The camera stands back: the seat, and her beside it. |
+| 836 | Bright specks lay across the faces of people standing out of focus: a wet lip caught the light and the blur spread it into a ring. | A single bright dot no longer spreads. |
+| 837 | When Nóra gave her answer on the last night, a lamp post came down between her and you. | Two people are only filmed side by side where no post stands between them or just behind. |
+| 838 | The cliff round the sea cave was draped in sheets of turf, and the cave glowed from outside. | Bare rock down to a dark tide line, and a dark mouth to row into. |
+| 839 | The kitchen behind Delia's half-door was painted like a cartoon: flat circles for plates, flat bricks, one flat orange wall. | Willow and brown delft leaning on the shelves, a jug where a plate was broken, a glazed pot on the mantel, field stones and limewash. |
+| 840 | The sea in the old story's shadow picture stopped dead at one side. | It runs the whole way across. |
+| 841 | In the lock-up, the names on the wall looked printed on a sheet of paper. | They are scratched into old plaster that cracks and crumbles off the stones, with the moon through the bars across them. |
+| 842 | On Friday night, with a child missing, the strand was as bright as snow under a pink sunset. | It is night, with dark cloud, the northern lights, and faces lit by the fire. Still bright enough to walk by. |
+| 843 | Faint lines ran across the northern lights, like an old television. | Only the rays. |
+| 844 | At the cell window a bar often stood across the speaker's face, and the light burned hers out white. | Every face is seen between two bars, and hers keeps its colour. |
+| 845 | After the dance and the drum, what Delia and Packie thought of it was a caption over a far view of the pub, with a pole across it. | They say it to her, face to face. Nóra's door is no longer a glaring orange either. |
+| 846 | In a crowd, somebody's hat or ear often stuck out from behind the head of whoever was talking. | The camera steps to the side until they are apart. |
+| 847 | The wall where Manus is found had silver streaks on its stones and black holes between them. | Rounded stones with small ones packed in the gaps, and moss on those that fell. |
+| 848 | From above, or close by, the top of every stone wall was a row of square planks. | Each stone is rounded over from one face to the other. |
+| 849 | The stone in her hands when the sergeant finds her was a grey ball half dipped in green. | It is the stone that lay beside him: brown where it was in the ground, with a torn rag of moss. |
+| 850 | At the six biggest moments everybody wore one mood like a mask. | About forty lines are acted: where the eyes go, the brow, the mouth, the head. Condy goes from a smile to fright, hurt and anger, and then comes apart. |
+| 851 | Anybody in a cap read from the paper in their hand with their eyes hidden. | They look down at it once, lift their face, and say it. The sergeant's peak no longer covers his eyes. |
+| 852 | When the sergeant said the word murder, you saw a phone box, and when Sorcha came running, you saw the view. | You see it land on her face, and you see Sorcha's. |

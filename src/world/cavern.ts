@@ -43,6 +43,8 @@ export function bedAt(u: number, w: number): number {
 }
 
 export const toCave = (p: CavePlan, x: number, z: number) => { const dx = x - p.x, dz = z - p.z; return { u: dx * p.s + dz * p.c, w: dx * p.c - dz * p.s }; };
+/** Over the mouth of the cave the ground is only there on the map: what is set on it there would hang in the arch */
+export const overMouth = (p: CavePlan | undefined, x: number, z: number, y: number) => { if (!p || y > 10.5) return false; const e = toCave(p, x, z); return e.u > -8 && e.u < 12 && Math.abs(e.w) < 8.5; };
 export const fromCave = (p: CavePlan, u: number, w: number) => ({ x: p.x + p.s * u + p.c * w, z: p.z + p.c * u - p.s * w });
 
 const f = (v: number) => v.toFixed(3);
@@ -99,7 +101,9 @@ vec3 skCaveLight(vec3 p, vec3 n) {
   // and the cold light of whatever she has stirred
   v = aCaveGlow.xyz - p; d2 = dot(v, v);
   sum += vec3(0.05, 0.42, 1.0) * aCaveGlow.w * (0.4 + 0.6 * max(dot(n, v) * inversesqrt(d2 + 0.01), 0.0)) / (1.2 + d2 * 0.16);
-  return sum;
+  // an eye out in the daylight sees only dark in there; it opens as she comes in under the arch
+  vec2 me = skCaveUW(cameraPosition.xz); float out1 = max(smoothstep(4.0, -14.0, me.x), smoothstep(14.0, 18.0, abs(me.y))) * (1.0 - aNight);
+  return sum * (1.0 - out1 * mix(0.45, 0.80, smoothstep(-1.0, 14.0, q.x)));
 }
 #endif
 `;

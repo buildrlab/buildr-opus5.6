@@ -123,6 +123,13 @@ export class Body {
   look: THREE.Vector3 | null = null;
   /** 0..1 how pleased. */
   glad = 0.4;
+  /** They are the one talking. Somebody with a peak or a brim over their eyes keeps the chin up for it. */
+  talks = false;
+  /** There is a peak or a brim over their eyes. */
+  brimmed = false;
+  /** Set when they are to look down at something all the same. */
+  peeks = false;
+  private chin = 0;
   /** Hands do what `want` says even on the move. */
   busyHands = 0;
   /** Years in the legs, 0..1: shorter steps, a roll in the hips, a bit of a stoop, and arms that swing less. */
@@ -482,16 +489,20 @@ export class Body {
     } else pitch = 0.04;
     this.headYaw = damp(this.headYaw, yaw * 0.88 + 0.55 * F.turn * Math.sign(F.left) * held, 6, dt);
     this.headPitch = damp(this.headPitch, pitch + 0.4 * F.turn * Math.max(0, below) + F.weight * F.now.bow, 6, dt);
-    const px = this.headPitch - bent + now.nod - 0.13 * this.shaken;
-    const tilt = now.tip + this.headYaw * 0.08;
+    const { head } = F;
+    this.chin = damp(this.chin, this.brimmed && this.talks && !this.peeks && !F.acting ? 1 : 0, 6, dt);
+    const nods = this.headPitch + now.nod;
+    const px = lerp(nods, Math.min(nods, 0.35 * nods - 0.07), this.chin) - bent - 0.13 * this.shaken + head.below;
+    const tilt = now.tip + this.headYaw * 0.08 + head.tip;
+    const py = clamp(this.headYaw + head.left, -1.35, 1.35);
     const rig = folk.rig;
-    rig.get('neck').quaternion.setFromEuler(e1.set(px * 0.42, this.headYaw * 0.42 + now.shake * 0.3, tilt * 0.4, 'YXZ'));
-    rig.get('head').quaternion.setFromEuler(e1.set(px * 0.58, this.headYaw * 0.58 + now.shake * 0.7, tilt * 0.6, 'YXZ'));
+    rig.get('neck').quaternion.setFromEuler(e1.set(px * 0.42, py * 0.42 + now.shake * 0.3, tilt * 0.4, 'YXZ'));
+    rig.get('head').quaternion.setFromEuler(e1.set(px * 0.58, py * 0.58 + now.shake * 0.7, tilt * 0.6, 'YXZ'));
     e1.order = 'XYZ';
     // One eye, the other, the mouth: a little leap every second or so.
     const dart = Math.floor(time * 1.35 + this.seed * 11 + 0.4 * Math.sin(time * 0.9));
     const spot =
-      this.close && Math.abs(left) + Math.abs(below) < 0.05
+      this.close && !F.acting && Math.abs(left) + Math.abs(below) < 0.05
         ? Math.floor(Math.abs(Math.sin(dart * 12.9898 + this.seed * 31) * 43758.5453) % 4)
         : -1;
     let ey = yaw - this.headYaw - now.shake;
@@ -504,6 +515,7 @@ export class Body {
     }
     const glad = F.smile(this.glad);
     folk.gaze.lid = F.weight * F.now.lid;
+    folk.gaze.held = F.shut;
     folk.gaze.narrow = Math.max(F.weight * F.now.squint, 0.8 * this.shaken);
     folk.gaze.update(
       dt,

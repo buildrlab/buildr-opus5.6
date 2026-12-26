@@ -115,10 +115,10 @@ export class Kiosk {
     object.add(man);
     // A pole, and the wire going off to the barracks.
     const pole = plain(0x020303);
-    put(new THREE.CylinderGeometry(0.07, 0.1, 7, 10), pole, 4.2, 3.5, -4.5);
-    put(new THREE.BoxGeometry(1.1, 0.08, 0.08), pole, 4.2, 6.5, -4.5);
+    put(new THREE.CylinderGeometry(0.07, 0.1, 7, 10), pole, 3.3, 3.5, -4.5);
+    put(new THREE.BoxGeometry(1.1, 0.08, 0.08), pole, 3.3, 6.5, -4.5);
     for (const x of [-0.45, 0.45]) {
-      const wire = new THREE.CatmullRomCurve3([[4.2 + x, 6.6, -4.5], [10 + x, 5.6, -12], [17 + x, 6.4, -21]].map(([a, b, c]) => new THREE.Vector3(a, b, c)));
+      const wire = new THREE.CatmullRomCurve3([[3.3 + x, 6.6, -4.5], [10 + x, 5.6, -12], [17 + x, 6.4, -21]].map(([a, b, c]) => new THREE.Vector3(a, b, c)));
       put(new THREE.TubeGeometry(wire, 30, 0.012, 4), pole);
     }
     object.traverse((o) => (o.castShadow = o.receiveShadow = false));

@@ -5,6 +5,7 @@ import { Builder, Surf } from './build';
 import { ATM, HIDE } from './glsl';
 import type { Island, P3 } from './island';
 import { Leaf, makeLeafTexture } from './leaves';
+import { overMouth } from './cavern';
 import { clamp, lerp, smooth, type Rand } from './noise';
 
 /**
@@ -460,7 +461,7 @@ export class Wilds {
     const cells = new Map<string, Builder>(), patch = low ? 512 : 256;
     const near = (x: number, z: number) => { const key = `${Math.floor((x + 768) / patch)},${Math.floor((z + 768) / patch)}`; let b = cells.get(key); if (!b) cells.set(key, (b = new Builder(ctx.rng(`world/wilds${key}`), low))); return b; };
     const boulder = (x: number, z: number, w: number) => {
-      const y = h(x, z), b = near(x, z);
+      const y0 = h(x, z), y = overMouth(island.cave, x, z, y0) ? y0 - 30 : y0, b = near(x, z);
       b.at(x, y, z, 0); b.set(Surf.Stone, [0x85827c, 0x77756f, 0x979188][Math.floor(r() * 3)]);
       const k = 0.62 + r() * 0.4;
       b.rock(0, -0.2 * w, 0, w, w * k, w * (0.75 + r() * 0.35));
@@ -621,6 +622,7 @@ export class Wilds {
     }
     }
     for (const b of cells.values()) if (b.triangles) this.object.add(low ? parcel(b.mesh(built, false), 120) : parcel(b.mesh(built, true), 80, 3000));
+    if (island.cave) for (const k of [BRACKEN, 4]) kinds[k].list = kinds[k].list.filter((q) => !overMouth(island.cave, q.x, q.z, q.y));
     for (const k of kinds) {
       const g = ctx.rng(`world/${k.seed}`), max = Math.max(1, k.list.length), nearS = k.shape(g, !low), farS = k.shape(ctx.rng(`world/${k.seed}`), false);
       this.kinds.push({ list: k.list, near: lod(nearS, max, k.mat, k.seed !== 'marram'), far: lod(farS, max, k.mat, false), swap: low ? k.swap * 0.5 : k.swap, reach: k.reach, top: k.top });

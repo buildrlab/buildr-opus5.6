@@ -450,7 +450,7 @@ export const chapters: Chapter[] = [
     ],
   },
   {
-    id: 'balor', day: 'Oíche Aoine', title: 'The Old Story', irish: 'An seanscéal', who: 'tadhg', hour: 0.79, leaves: 'fire',
+    id: 'balor', day: 'Oíche Aoine', title: 'The Old Story', irish: 'An seanscéal', who: 'tadhg', hour: 0.86, leaves: 'fire',
     steps: [
       {
         do: 'talk', to: 'tadhg', goal: 'Go to Tadhg. He is cross about his form', near: 130,

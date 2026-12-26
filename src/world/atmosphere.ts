@@ -260,7 +260,7 @@ export class Atmosphere {
     if (look.on) look.paint(p);
     // The eye opens in the dark, and a phone is looked at in a lit room: ground in the shade never gets less light off the sky than this.
     // Out under a running moon the dark is where she hides, so there it stays dark.
-    { const least = this.least * (1 - look.dark), has = p.ambI * (p.amb.r * 0.3 + p.amb.g * 0.55 + p.amb.b * 0.15);
+    { const least = this.least * (1 - look.dark) * (1 - look.strand * smooth(13, 6, this.ctx.camera.position.y)), has = p.ambI * (p.amb.r * 0.3 + p.amb.g * 0.55 + p.amb.b * 0.15);
       if (has > 1e-3 && has < least * 2) p.ambI *= Math.pow(1 + Math.pow(least / has, 4), 0.25); }
     const sq = this.squalls; sq.update(dt, look.squalls * smooth(0.35, 0.6, storm), state);
     if (sq.hit > 0) { p.sunI *= 1 - 0.5 * sq.hit; p.ambI *= 1 - 0.28 * sq.hit; }

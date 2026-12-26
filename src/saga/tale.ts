@@ -4,7 +4,7 @@ import type { Tale } from '../core/types';
 
 const water = (y: number, n = 4) => Array.from({ length: n }, (_, i) => {
   const at = y + i * (18 + i * 7);
-  return `<path class="t-wave" style="--i:${i}" d="M-60 ${at}q25 ${-7 - i * 2} 50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0V620H-60Z"/>`;
+  return `<path class="t-wave" style="--i:${i}" d="M-60 ${at}q25 ${-7 - i * 2} 50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0t50 0V620H-60Z"/>`;
 }).join('');
 const moon = (x: number, y: number, r: number) => `<circle class="t-lit t-moon" cx="${x}" cy="${y}" r="${r}"/>`;
 /** Somebody in a cloak, `h` high, standing on x, y. */

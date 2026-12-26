@@ -42,6 +42,8 @@ vec3 aurora(vec3 d) {
   vec3 sum = vec3(0.0);
   float t = aTime * 0.012, x0 = 0.0, inv = 1.0 / (d.y + 0.10);
   vec2 dp = d.xz * (1.65 / float(AURORA)) * inv, p = d.xz * 0.7 * inv - dp;
+  // Low in the sky a step is a long way: each pixel starts at its own place in it, or the steps show as lines across the rays.
+  float start = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * smoothstep(0.75, 0.35, d.y); p += dp * start;
   // how much of the noise one pixel covers
   float fine = log2(max(0.0011 * 0.7 * 1.7 * TEX * inv * inv * 0.5, 1.0)) + 1.0;
   for (int i = -1; i <= AURORA; i++) {
@@ -56,7 +58,7 @@ vec3 aurora(vec3 d) {
         vec2 mid = p - dp * (near + 0.5 * run);
         float broad = 0.35 + 1.1 * textureLod(tNoise, mid * 0.36 + t, max(0.0, fine - 2.0)).r;
         for (int k = 0; k < 4; k++) {
-          float back = near + run * (float(k) + 0.5) * 0.25, u = (x - back * dx) / 1.7, e = clamp((float(i) - back) / float(AURORA), 0.0, 1.0);
+          float back = near + run * (float(k) + 0.5) * 0.25, u = (x - back * dx) / 1.7, e = clamp((float(i) + start - back) / float(AURORA), 0.0, 1.0);
           float thin = textureLod(tNoise, (p - dp * back) * 1.7 - t * 2.3, fine).r;
           u = 1.0 - min(1.0, u * u);
           // Some rays reach higher than their neighbours.

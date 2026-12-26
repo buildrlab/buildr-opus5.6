@@ -1,4 +1,5 @@
 import { parcel } from './thrift';
+import { overMouth } from './cavern';
 import * as THREE from 'three';
 import { shared } from './atmosphere';
 import { ATM } from './glsl';
@@ -769,7 +770,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     const stand = (x: number, z: number, turn: number): Stand => { const [wx, wz] = o.world(x, z); return { x: wx, y: h(wx, wz), z: wz, yaw: q.yaw + turn }; };
     const HOMES: [number, number, number, number, number, number, number, number, Who][] = [
       // x, z, width, depth, turned, door along the front, colour of its door, colour of its walls
-      [0, -1.2, 9.0, 5.8, 0, 0, 0xc98d12, 0xf4efe0, Who.Nora], [-12, -4, 7.8, 5.4, 0, 0.6, 0x1f6a9c, 0xf0dcc0, Who.Una], [11.5, 2.5, 8.0, 5.4, Math.PI, 0.4, 0xa3271f, 0xe9ece6, Who.Delia],
+      [0, -1.2, 9.0, 5.8, 0, 0, 0xc2a350, 0xf4efe0, Who.Nora], [-12, -4, 7.8, 5.4, 0, 0.6, 0x1f6a9c, 0xf0dcc0, Who.Una], [11.5, 2.5, 8.0, 5.4, Math.PI, 0.4, 0xa3271f, 0xe9ece6, Who.Delia],
     ];
     const wreaths: [number[], number[], number][] = [];
     for (const [x, z, w, d, turn, at, trim, wash, who] of HOMES) {
@@ -1096,10 +1097,11 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     // more of them on broken ground and along the tide line
     if (strew() > 0.12 + sl * 3.2 + (y < 3.5 ? 0.5 : 0) + (y > 80 ? 0.35 : 0) || sl > 0.42 || taken(x, z)) continue;
     const w = Math.min(0.5 + Math.pow(strew(), 3.2) * 3.6, island.strandAt(x, z) ? 1.05 : 9), b = near(x, z);
-    b.at(x, y, z, 0);
+    const low0 = overMouth(island.cave, x, z, y) ? y - 30 : y; // out of sight and out of the way, but counted: what is placed later is placed by it
+    b.at(x, low0, z, 0);
     b.set(Surf.Stone, y < 3 ? 0x6c6a68 : k % 3 ? 0x83807b : 0x97938a);
     b.rock(0, -0.22 * w, 0, w, w * (0.6 + strew() * 0.35), w * (0.7 + strew() * 0.4));
-    if (w > 1.1) colliders.push({ kind: 'cylinder', x, z, r: w * 0.44, y0: y - 1, y1: y + w * 0.45 });
+    if (w > 1.1) colliders.push({ kind: 'cylinder', x, z, r: w * 0.44, y0: low0 - 1, y1: low0 + w * 0.45 });
     k++;
   }
   cells.forEach(done);

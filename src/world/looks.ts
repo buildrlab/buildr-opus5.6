@@ -32,6 +32,8 @@ interface Recipe {
   /** By moonlight the eye sees shapes and hardly any colour: how much of that, 0 to 1 */
   silver?: number;
   aurora?: number;
+  /** Down by the shore the pale sand can be seen without help, so there a fire may have a dark night round it, 0 to 1 */
+  strand?: number;
   /** The strip of light under a gale's cloud gone the yellow-green of an old bruise, 0 to 1 */
   sick?: number;
   /** Lines of black rain coming in off the sea, 0 to 1 (squall.ts) */
@@ -67,8 +69,8 @@ const RECIPES = {
   iron: { cover: 0.80, high: [0.72, 0.70, 0.72], mid: [0.62, 0.62, 0.66], low: [0.86, 0.80, 0.78], glow: [1.15, 1.04, 0.92], sun: [1.0, 0.95, 0.88], amb: [0.82, 0.86, 0.94], lit: [0.70, 0.68, 0.70], shade: [0.58, 0.62, 0.72], grey: 0.72, haze: 1.1, race: 1.6, shafts: 0.35, wet: 0.6, wind: 0.2 },
   /** Friday, the match: a blowing blue day, big white clouds and their shadows running over the hill. */
   blowing: { cover: 0.40, high: [0.86, 0.96, 1.06], mid: [0.90, 1.0, 1.06], low: [0.98, 1.0, 1.02], sun: [1.12, 1.10, 1.02], lit: [1.14, 1.12, 1.08], shade: [0.92, 0.96, 1.0], haze: 0.6, race: 5, pools: 0.45, wind: 0.7 },
-  /** Friday night, the old story: deep blue and very still, and something moving in the north. */
-  story: { cover: 0.12, high: [0.72, 0.72, 0.98], mid: [0.80, 0.74, 1.0], low: [0.95, 0.82, 0.95], glow: [1.10, 0.86, 0.86], amb: [0.85, 0.85, 1.05], haze: 0.7, race: 0.4, aurora: 0.6 },
+  /** Friday night, the old story: dark blue and very still, so that the fire is what lights them, and something moving in the north. */
+  story: { cover: 0.12, high: [0.30, 0.38, 0.50], mid: [0.32, 0.40, 0.50], low: [0.40, 0.46, 0.54], glow: [0.80, 0.76, 0.76], sun: [0.62, 0.64, 0.66], amb: [0.32, 0.35, 0.40], lit: [0.50, 0.54, 0.62], shade: [0.34, 0.38, 0.46], silver: 0.42, haze: 0.6, race: 0.4, aurora: 0.8, strand: 0.62 },
   /** Saturday, the gale: as near black as day can be, with a strip of sick light under it. */
   black: { cover: 1, high: [0.42, 0.46, 0.54], mid: [0.46, 0.50, 0.56], low: [0.80, 0.86, 0.76], glow: [0.72, 0.78, 0.62], sun: [0.55, 0.58, 0.62], amb: [0.66, 0.72, 0.80], lit: [0.58, 0.60, 0.62], shade: [0.42, 0.46, 0.54], grey: 0.4, haze: 0.8, race: 2.6, wet: 1, wind: 0.5, sick: 1, squalls: 1 },
   /** Sunday, after it: washed, dripping and gold, and what is left of the gale lying far out over the sea. */
@@ -80,8 +82,8 @@ export const LOOKS = Object.keys(RECIPES) as Look[];
 
 const TINTS = ['high', 'mid', 'low', 'glow', 'sun', 'amb', 'lit', 'shade'] as const;
 /** where each number lives once a recipe is laid out flat, after the eight colours */
-const AT = { own: 24, cover: 25, grey: 26, haze: 27, race: 28, shafts: 29, pools: 30, rain: 31, wet: 32, mist: 33, mistTop: 34, wind: 35, hunted: 36, aurora: 37, lid: 38, sick: 39, squalls: 40, silver: 41, tails: 42, bank: 43 } as const;
-const SIZE = 44;
+const AT = { own: 24, cover: 25, grey: 26, haze: 27, race: 28, shafts: 29, pools: 30, rain: 31, wet: 32, mist: 33, mistTop: 34, wind: 35, hunted: 36, aurora: 37, lid: 38, sick: 39, squalls: 40, silver: 41, tails: 42, bank: 43, strand: 44 } as const;
+const SIZE = 45;
 const flat = (r: Recipe | null): Float32Array => {
   const a = new Float32Array(SIZE).fill(1, 0, 24);
   a[AT.haze] = a[AT.race] = 1; a[AT.mistTop] = 34; a[AT.cover] = 0.4;
@@ -144,6 +146,7 @@ export class Looks {
   get bank() { return this.a[AT.bank]; }
   /** How far this look keeps its dark places dark, whatever screen they are seen on */
   get dark() { return this.a[AT.hunted]; }
+  get strand() { return this.a[AT.strand]; }
   get lid() { return this.a[AT.lid]; }
   cover(own: number) { return lerp(own, this.a[AT.cover], this.a[AT.own]); }
   paint(p: Painted) {

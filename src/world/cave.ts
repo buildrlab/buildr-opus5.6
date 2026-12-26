@@ -126,20 +126,21 @@ export class Cave {
           vec3 wn = normalize(vWn), eye = vW - cameraPosition; vec2 q = skCaveUW(vW.xz); float ey = length(eye), sea = vW.y;
           vec2 face = abs(wn.x) > abs(wn.z) ? vec2(vW.z, vW.y) : vec2(vW.x, vW.y); if (abs(wn.y) > 0.75) face = vW.xz;
           vec4 a1 = texture2D(tNoise, face * 0.11), a2 = texture2D(tNoise, face * 0.47 + 0.3), a3 = texture2D(tNoise, face * 1.9);
+          skLichen = smoothstep(3.0, -1.0, q.x);
           vec3 c = skRock(vW, wn) * (0.95 + 0.6 * a2.a) * vec3(0.96, 0.95, 1.0);
           // rust and lime let down by the drip, green where daylight gets to it
-          float run = texture2D(tNoise, vec2(dot(face, vec2(0.23, 0.0)) + 0.02 * vW.y, vW.y * 0.018)).g;
-          c = mix(c, vec3(0.27, 0.135, 0.055) * (0.6 + a2.r), smoothstep(0.58, 0.72, run) * smoothstep(2.0, 5.0, sea) * 0.34);
-          c = mix(c, vec3(0.44, 0.43, 0.38) * (0.7 + 0.5 * a3.a), smoothstep(0.60, 0.70, 1.0 - run) * smoothstep(1.8, 4.0, sea) * 0.36);
-          float day = smoothstep(11.0, 17.0, vW.y) + smoothstep(12.0, 1.0, q.x) * smoothstep(1.5, 3.5, sea);
+          float run = texture2D(tNoise, vec2(face.x * 0.15 + (a1.r - 0.5) * 0.32, vW.y * 0.055 + (a1.g - 0.5) * 0.14)).g, lets = smoothstep(0.44, 0.60, texture2D(tNoise, face * 0.052 + 0.17).r); // in some places and not in others
+          c = mix(c, vec3(0.27, 0.135, 0.055) * (0.6 + a2.r), smoothstep(0.58, 0.72, run) * smoothstep(2.0, 5.0, sea) * 0.42 * lets);
+          c = mix(c, vec3(0.44, 0.43, 0.38) * (0.7 + 0.5 * a3.a), smoothstep(0.60, 0.70, 1.0 - run) * smoothstep(1.8, 4.0, sea) * 0.40 * lets);
+          float day = smoothstep(11.0, 17.0, vW.y) + 0.55 * smoothstep(9.0, 4.0, q.x) * smoothstep(-1.0, 3.0, q.x) * smoothstep(1.5, 3.5, sea);
           c = mix(c, mix(vec3(0.035, 0.085, 0.016), vec3(0.13, 0.20, 0.035), a3.a) * (0.6 + 0.7 * a2.g), clamp(day, 0.0, 1.0) * smoothstep(0.40, 0.62, a1.r * 0.6 + a2.a * 0.4 + 0.12 * wn.y) * 0.85);
           // the bands the tides paint: black lichen, barnacles, wrack hanging in straps, then kelp and pink crust
           float t0 = sea + (a1.g - 0.5) * 0.9, wall = smoothstep(0.75, 0.45, wn.y);
           c = mix(c, vec3(0.018, 0.022, 0.020) * (0.7 + a3.a), smoothstep(2.9, 2.0, t0) * smoothstep(1.0, 1.4, t0) * wall * 0.85);
-          vec2 bq = face * 15.0, bi = floor(bq); vec3 bh = fract(sin(vec3(dot(bi, vec2(127.1, 311.7)), dot(bi, vec2(269.5, 183.3)), dot(bi, vec2(419.2, 371.9)))) * 43758.5453);
-          float bd = length(fract(bq) - 0.5 - (bh.xy - 0.5) * 0.35), bar = smoothstep(0.36, 0.24, bd) * (1.0 - 0.75 * smoothstep(0.12, 0.07, bd)), bn = smoothstep(16.0, 6.0, ey);
+          vec2 bq = face * 15.0 + (vec2(a2.r, a2.g) - 0.5) * 2.4, bi = floor(bq); vec3 bh = fract(sin(vec3(dot(bi, vec2(127.1, 311.7)), dot(bi, vec2(269.5, 183.3)), dot(bi, vec2(419.2, 371.9)))) * 43758.5453);
+          float bd = length(fract(bq) - 0.5 - (bh.xy - 0.5) * 0.62) / (0.45 + 0.75 * bh.z), bar = smoothstep(0.40, 0.28, bd) * (0.55 + 0.45 * smoothstep(0.05, 0.30, bd)), bn = smoothstep(16.0, 6.0, ey);
           float zone = smoothstep(1.75, 1.35, t0) * smoothstep(0.35, 0.75, t0) * wall * smoothstep(0.38, 0.55, a2.r * 0.7 + a1.a * 0.3);
-          c = mix(c, vec3(0.50, 0.485, 0.43) * (0.75 + 0.4 * bh.z), zone * mix(0.55, bar * step(0.25, bh.z), bn));
+          c = mix(c, vec3(0.50, 0.485, 0.43) * (0.75 + 0.4 * bh.z), zone * mix(0.55, bar * step(0.18, bh.z) + 0.12, bn));
           float strap = texture2D(tNoise, vec2(face.x * 1.35, vW.y * 0.16 + a2.r * 0.1)).a, hang = smoothstep(0.95, 0.45, t0 + (strap - 0.5) * 1.6);
           vec3 weed = mix(vec3(0.020, 0.018, 0.005), vec3(0.150, 0.098, 0.018), smoothstep(0.35, 0.72, strap)) * (0.7 + 0.6 * a3.a);
           c = mix(c, weed, hang * wall * smoothstep(0.30, 0.42, a1.b + 0.12));

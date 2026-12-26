@@ -10,6 +10,7 @@ import { Toy } from './dog/toy';
 import { DogMotion } from './dog/motion';
 import { Nav, insideCollider } from './nav';
 import { buildKeeper } from './player/model';
+import { ALONE } from './player/acting';
 import { eyesOf } from './player/eyes';
 import { Heed } from './player/heed';
 import { KeeperMotion } from './player/motion';
@@ -19,7 +20,6 @@ import { FolkShop } from './player/folk';
 import { Wrens } from './wren';
 import { People } from './people';
 import { Doorstep } from './people/doorstep';
-import { HERSELF } from './people/talk';
 import { Swans, lough } from './lir';
 import { Flock } from './wild/herds';
 import { Puca } from './wild/puca';
@@ -193,6 +193,10 @@ export function create(
   });
 
   const offCase = [
+    ctx.events.on('folk:say', ({ text }) => keeper.hear(text)),
+    ctx.events.on('saga:shot', ({ of }) => {
+      if (of === 'kneel' || of === 'hers') keeper.act(ALONE[of]);
+    }),
     ctx.events.on('case:turn', ({ to }) => (keeper.bereft = to === 'found')),
     ctx.events.on('chase:alert', ({ level }) => (keeper.hunted = level)),
   ];
@@ -343,7 +347,10 @@ export function create(
       riding = false;
       setDown(p, yaw);
     },
-    say: (text) => keeper.talk.start(HERSELF, text, tongue, 0.7),
+    say: (text) => {
+      keeper.say(text, tongue);
+      people.hears(text);
+    },
     feel: (mood, strength) => keeper.feel(mood, strength),
     folk: (look, keep) => shop.make(look, keep),
     change: (look, badge) => keeperModel.change(look, badge),

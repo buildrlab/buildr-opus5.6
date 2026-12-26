@@ -83,7 +83,7 @@ export class Friel {
       const r = this.ctx.rng('world/friel/fallen');
       // round about him, as if they had come down on him: none on the coat or the hand he holds out, and room beside him for the dog
       const down: [number, number, number][] = [[-3.05, 0.42, 0.30], [-2.15, 0.36, 0.26], [-3.35, 0.95, 0.24], [-2.80, 1.50, 0.27], [-1.60, 2.42, 0.20], [-0.45, 2.30, 0.25], [-3.35, 1.85, 0.21], [-1.05, 2.65, 0.17], [0.85, 1.45, 0.22], [-2.45, 2.25, 0.16], [0.75, 0.45, 0.24], [-0.25, 0.30, 0.18]];
-      down.forEach(([x, d, w], k) => { const z = HEAD + d; b.set(Surf.Stone, [0xa29d93, 0x8f8b83, 0x99948a, 0xaaa59a][k % 4]); b.box(x, g(x, z) - 0.04, z, w * 1.45, w * 0.72, w, { round: true, worn: !low, jit: 0.15, turn: r() * 6, tilt: (r() - 0.5) * 0.5, roll: (r() - 0.5) * 0.6 }); });
+      down.forEach(([x, d, w], k) => { const z = HEAD + d; b.set(Surf.Stone, [0xa29d93, 0x8f8b83, 0x99948a, 0xaaa59a][k % 4]); const how = { turn: r() * 6, tilt: (r() - 0.5) * 0.5, roll: (r() - 0.5) * 0.6 }; b.loose(x, g(x, z) - 0.05, z, w * 1.5, w * 0.84, w * 1.12, how); });
     });
     week.part('far-stick', f, () => found() && !this.gone.has('stick'), (b, _y, g) => {
       // blackthorn, with the knob left on it and the stumps of its thorns
@@ -95,8 +95,8 @@ export class Friel {
     // the stone that was carried: the side that lay in the ground is up, and its moss is underneath
     week.part('far-moss', f, () => found() && !this.gone.has('moss'), (b, _y, g) => {
       const { x, z } = STONE, G = g(x, z), r = this.ctx.rng('world/friel/moss');
-      b.trodden = true; b.set(Surf.Stone, 0x9a8f7e); b.box(x, G + 0.015, z, 0.37, 0.21, 0.27, { round: true, worn: true, jit: 0.13, turn: 0.5, tilt: 0.12, taper: 0.82 }); b.trodden = false;
-      b.set(Surf.Lime, 0x4a3a28); b.rock(x + 0.02, G + 0.165, z - 0.01, 0.20, 0.075, 0.15, 0.9); // earth still on it
+      b.trodden = true; b.set(Surf.Stone, 0x9a8f7e); b.loose(x, G + 0.005, z, 0.38, 0.225, 0.29, { turn: 0.5, tilt: 0.12 }); b.trodden = false;
+      b.set(Surf.Lime, 0x7f6d55); b.rock(x + 0.02, G + 0.186, z - 0.01, 0.25, 0.046, 0.18, 0.95); // earth still on it
       // a mat of it round the foot, torn along its upper edge
       const n = low ? 26 : 44, q = 0.5, P = (k: number, out: number, up: number): V3 => { const a = (k / n) * 6.2832, c = Math.cos(a), s = Math.sin(a), u = Math.sign(c) * Math.abs(c) ** 0.5 * 0.186 * out, w = Math.sign(s) * Math.abs(s) ** 0.5 * 0.137 * out; return [x + u * Math.cos(q) + w * Math.sin(q), G + up, z - u * Math.sin(q) + w * Math.cos(q)]; };
       const top = Array.from({ length: n }, (_, k) => 0.060 + 0.022 * Math.sin(k * 0.7) + 0.012 * Math.sin(k * 1.9 + 1) + r() * 0.012);

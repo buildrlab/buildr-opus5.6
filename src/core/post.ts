@@ -146,9 +146,15 @@ const LENS = /* glsl */ `
     float z = 2.0 * uRange.x * uRange.y / (uRange.y + uRange.x - d * (uRange.y - uRange.x));
     return clamp(abs(z - uFocus) / z * 1.25 - 0.10, 0.0, 1.0) * (z < uFocus ? -1.0 : 1.0);
   }
+  // A lamp is bright all over. One bright dot, off a wet lip or a button, would be thrown about as a ring of specks.
+  vec3 lit(vec2 uv) {
+    vec3 c = min(texture2D(tMap, uv).rgb, vec3(24.0));
+    if (max(c.r, max(c.g, c.b)) > 0.6) c = min(c, 0.6 + 4.0 * min(texture2D(tMap, uv + uTexel * vec2(2.0, 1.0)).rgb, texture2D(tMap, uv - uTexel * vec2(2.0, 1.0)).rgb));
+    return c;
+  }
   void main() {
     float here = soft(vUv), most = abs(here);
-    vec3 sum = min(texture2D(tMap, vUv).rgb, vec3(24.0));
+    vec3 sum = lit(vUv);
     float n = 1.0;
     for (int i = 0; i < 72; i++) {
       if (float(i) >= uTaps) break;
@@ -158,7 +164,7 @@ const LENS = /* glsl */ `
       // Something sharp does not spill onto what is behind it, but something soft in front does.
       float reach = s < 0.0 ? -s : min(s, most);
       float w = smoothstep(r - 0.12, r + 0.04, reach);
-      sum += min(texture2D(tMap, uv).rgb, vec3(24.0)) * w; n += w;
+      sum += lit(uv) * w; n += w;
     }
     gl_FragColor = vec4(sum / n, 1.0);
   }

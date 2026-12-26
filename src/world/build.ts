@@ -213,7 +213,7 @@ export class Builder {
    * It draws from the same run of chance as `box`, so that nothing built after it moves.
    */
   cobble(x: number, y: number, z: number, w: number, h: number, d: number, o: { turn?: number; roll?: number; tilt?: number; shade?: number; lid?: number; worn?: boolean; bare?: number } = {}) {
-    const { turn = 0, roll = 0, tilt = 0, shade = 1, lid = 1, bare = 0 } = o, R = Array.from({ length: o.worn ? 32 : 24 }, () => this.r());
+    const { turn = 0, roll = 0, tilt = 0, shade = 1, lid = 1, bare = 0 } = o, cope = h > w && lid === 1, R = Array.from({ length: o.worn ? 32 : 24 }, () => this.r());
     const ct = Math.cos(turn), st = Math.sin(turn), cx = Math.cos(tilt), sx = Math.sin(tilt), cz = Math.cos(roll), sz = Math.sin(roll);
     const go = (px: number, py: number, pz: number) => { [py, pz] = [py * cx - pz * sx, py * sx + pz * cx]; [px, py] = [px * cz - py * sz, px * sz + py * cz]; return [px * ct + pz * st, py, -px * st + pz * ct]; };
     const at = (v: number[]) => [x + v[0], y + v[1], z + v[2]], dirOf = (a: number, b: number, c: number) => { const v = go(a, b, c), l = 1 / (Math.hypot(v[0], v[1], v[2]) || 1); return v.map((q) => q * l); };
@@ -225,20 +225,60 @@ export class Builder {
     // which way its face looks, in sixty-fourths of a half turn, so that the picture on it is drawn along it; -100 is seen from above
     const looks = (more: number) => { const a = (turn + Math.atan2(this.s, this.c) + more) / Math.PI; return -60 - (Math.round((a - Math.floor(a)) * 64) % 64) * 0.25; }, face = looks(0), end = looks(Math.PI / 2);
     const mx = (R[16] - 0.5) * 0.3 * w, my = h * (0.5 + (R[17] - 0.5) * 0.3), up = (v: number) => (v > 0 ? 0.50 + 0.48 * lid : 0.44);
+    // one with the sky on it is rounded over from face to face, and the rim of its top is worn lower than its back
+    const crown = lid === 1 || bare !== 0, rims: { P: number[][]; N: number[][] }[] = [], frac = (v: number) => v - Math.floor(v);
     for (const m of [1, -1]) {
-      const deep = d * (0.36 + 0.10 * R[18 + (m > 0 ? 0 : 1)]) * m, P = ring.map((p, i) => at(go(p[0], p[1], deep * (0.86 + 0.28 * R[(i + 3) % 8]))));
+      const deep = d * (0.36 + 0.10 * R[18 + (m > 0 ? 0 : 1)]) * m, P = ring.map((p, i) => at(go(p[0], p[1] - (lid === 1 && S[i][1] > 0 ? h * 0.10 * S[i][1] : 0), deep * (0.86 + 0.28 * R[(i + 3) % 8]))));
       const N = ring.map((p) => dirOf((p[0] / w) * 1.5, ((p[1] - h * 0.5) / h) * 1.5, m * 0.75)), c = at(go(mx, my, deep + d * 0.09 * m)), cn = dirOf((R[20] - 0.5) * 0.4, (R[21] - 0.5) * 0.4, m);
       for (let i = 0; i < 8; i++) {
         const j = (i + 1) % 8, [a, b] = m > 0 ? [i, j] : [j, i];
         this.vert(c, cn, shade, face, 0); this.vert(P[a], N[a], shade, face, 1 - up(S[a][1])); this.vert(P[b], N[b], shade, face, 1 - up(S[b][1]));
       }
+      rims.push({ P, N });
     }
+    const swell = crown ? [0.24, -0.20].map((k, n) => {
+      const out = 1.03 + 0.07 * frac(R[4 + n] * 7.3);
+      return { P: ring.map((q, i) => at(go(q[0] * out, h * 0.5 + (q[1] - h * 0.5) * (out + 0.06 * (frac(R[(i + n * 3) % 8] * 11.7) - 0.5)), d * (k + 0.09 * (frac(R[i] * 5.1 + n * 0.37) - 0.5))))), N: ring.map((q) => dirOf(q[0] / w, (q[1] - h * 0.5) / h, k * 0.35)) };
+    }) : [], bands = [rims[0], ...swell, rims[1]];
     // round the sides, where only the joints show them; nothing sees underneath
     for (const i of bare > 0 ? [0, 1, 2, 3, 4, 7] : bare < 0 ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3, 4]) {
-      const p = ring[i], q = ring[(i + 1) % 8], f = d * 0.41, open = bare > 0 ? i < 2 || i === 7 : bare < 0 && i > 2, ex = q[0] - p[0], ey = q[1] - p[1], way = Math.abs(ex * sz + ey * cz) > 0.8 * Math.abs(ex * cz - ey * sz) ? end : -100; // by how steep it really is: a coping stone is narrow and tall, and its shoulders stand nearly upright
-      const dim = open ? [0.08, 0.1, 0, 0.1, 0.08, 0.4, 0, 0.4][i] : 0.95 - (i === 2 ? 0.95 : i === 1 || i === 3 ? 0.62 : 0.10) * lid * lid;
-      const A = at(go(p[0], p[1], f)), B = at(go(p[0], p[1], -f)), C = at(go(q[0], q[1], -f)), D = at(go(q[0], q[1], f)), n0 = dirOf(p[0] / w, (p[1] - h * 0.5) / h, 0), n1 = dirOf(q[0] / w, (q[1] - h * 0.5) / h, 0);
-      this.vert(A, n0, shade, way, dim); this.vert(B, n0, shade, way, dim); this.vert(C, n1, shade, way, dim); this.vert(A, n0, shade, way, dim); this.vert(C, n1, shade, way, dim); this.vert(D, n1, shade, way, dim);
+      const p = ring[i], q = ring[(i + 1) % 8], open = bare > 0 ? i < 2 || i === 7 : bare < 0 && i > 2, ex = q[0] - p[0], ey = q[1] - p[1], way = Math.abs(ex * sz + ey * cz) > 0.8 * Math.abs(ex * cz - ey * sz) ? end : -100; // by how steep it really is: a coping stone is narrow and tall, and its shoulders stand nearly upright
+      const dim = cope && (i === 0 || i === 4) && !open ? 0.62 : open ? [0.08, 0.1, 0, 0.1, 0.08, 0.4, 0, 0.4][i] : 0.95 - (i === 2 ? 0.95 : i === 1 || i === 3 ? 0.62 : 0.10) * lid * lid;
+      const n = (i + 1) % 8;
+      for (let k = 1; k < bands.length; k++) for (const [e, c] of [[k - 1, i], [k, i], [k, n], [k - 1, i], [k, n], [k - 1, n]]) this.vert(bands[e].P[c], bands[e].N[c], shade, way, dim);
+    }
+  }
+
+  /**
+   * A field stone lying by itself, its base about y: split along a few planes long ago and worn round since, so that its faces run into one another.
+   * Seen from every side, underneath too.
+   */
+  loose(x: number, y: number, z: number, w: number, h: number, d: number, o: { turn?: number; roll?: number; tilt?: number; shade?: number } = {}) {
+    const { turn = 0, roll = 0, tilt = 0, shade = 1 } = o, r = this.r, seg = this.coarse ? 8 : 16, rings = this.coarse ? 5 : 10, soft = 9;
+    // the planes it is split along, each its own distance from the middle: six for the sides of a block, not quite square, and some that take off its corners
+    const cuts = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1], [1, 1, 0.4], [-1, 0.9, 0.7], [0.8, 0.8, -1], [-0.7, -0.8, 0.9], [0.9, -0.5, -0.9]].map((q, i) => {
+      const n = q.map((v) => v + (r() - 0.5) * 0.42), l = Math.hypot(n[0], n[1], n[2]); return { n: n.map((v) => v / l), at: i < 6 ? 0.92 + r() * 0.16 : 0.98 + r() * 0.26 };
+    }), phase = r() * 6.283;
+    const ct = Math.cos(turn), st = Math.sin(turn), cx = Math.cos(tilt), sx = Math.sin(tilt), cz = Math.cos(roll), sz = Math.sin(roll);
+    const P: number[][][] = [];
+    for (let j = 0; j <= rings; j++) { const a = (j / rings) * Math.PI, row: number[][] = []; for (let i = 0; i < seg; i++) {
+      const b = (i / seg) * 6.2832 + phase, v = [Math.sin(a) * Math.cos(b), Math.cos(a), Math.sin(a) * Math.sin(b)];
+      let sum = 0; for (const c of cuts) { const q = (v[0] * c.n[0] + v[1] * c.n[1] + v[2] * c.n[2]) / c.at; if (q > 0) sum += q ** soft; }
+      const k = sum ** (-1 / soft) * (1 + 0.025 * Math.sin(b * 3 + phase * 2 + a * 4)); // the nearest plane that way, blended with its neighbours
+      let px = v[0] * k * w * 0.5, py = v[1] * k * h * 0.5, pz = v[2] * k * d * 0.5;
+      [py, pz] = [py * cx - pz * sx, py * sx + pz * cx]; [px, py] = [px * cz - py * sz, px * sz + py * cz];
+      row.push([x + px * ct + pz * st, y + h * 0.5 + py, z - px * st + pz * ct]);
+    } P.push(row); }
+    const N = P.map((row, j) => row.map((_, i) => {
+      const q = row[(i + 1) % seg], l = row[(i + seg - 1) % seg], u = P[Math.max(0, j - 1)][i], v = P[Math.min(rings, j + 1)][i], A = [q[0] - l[0], q[1] - l[1], q[2] - l[2]], B = [u[0] - v[0], u[1] - v[1], u[2] - v[2]];
+      let n = [A[1] * B[2] - A[2] * B[1], A[2] * B[0] - A[0] * B[2], A[0] * B[1] - A[1] * B[0]]; const c = [P[j][i][0] - x, P[j][i][1] - y - h * 0.5, P[j][i][2] - z];
+      if (j === 0 || j === rings) n = c; const m = (n[0] * c[0] + n[1] * c[1] + n[2] * c[2] < 0 ? -1 : 1) / (Math.hypot(n[0], n[1], n[2]) || 1); return n.map((e) => e * m);
+    }));
+    // one colour all over: the picture on a stone is placed by its colour, and a shade that changed across it would draw that out into stripes
+    for (let j = 0; j < rings; j++) for (let i = 0; i < seg; i++) {
+      const n = (i + 1) % seg;
+      if (j) for (const [a, b] of [[j, i], [j, n], [j + 1, n]]) this.vert(P[a][b], N[a][b], shade);
+      if (j < rings - 1) for (const [a, b] of [[j, i], [j + 1, n], [j + 1, i]]) this.vert(P[a][b], N[a][b], shade);
     }
   }
 
@@ -425,13 +465,13 @@ export class Builder {
     }
     if (!this.coarse && !o.hole) {
       // the heart of it: what shows between the stones low down is the dark, not the field beyond
-            const G = (x: number, z: number) => (o.ground ? o.ground(x, z) : 0); let s0 = 0;
+      const G = (x: number, z: number) => (o.ground ? o.ground(x, z) : 0); let s0 = 0;
       for (let i = 1; i < pts.length; i++) {
-        const [ax, az] = pts[i - 1], [bx, bz] = pts[i], l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(l / 1.6)), side = [-(bz - az) / l, 0, (bx - ax) / l];
+        const [ax, az] = pts[i - 1], [bx, bz] = pts[i], l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(l / 1.6)), side = [-(bz - az) / l, 0, (bx - ax) / l], way = (Math.atan2(side[0], side[2]) + Math.atan2(this.s, this.c)) / Math.PI, looks = -60 - (Math.round((way - Math.floor(way)) * 64) % 64) * 0.25;
         for (let k = 0; k < n; k++) {
           const P = [k / n, (k + 1) / n].map((u) => { const x = ax + (bx - ax) * u, z = az + (bz - az) * u; return { x, z, g: G(x, z), t: height * (o.top ? o.top((s0 + l * u) / total, x, z) : 1) - rh * 1.5 }; }), [p, q] = P;
           if (p.t < 0.05 || q.t < 0.05) continue;
-          for (const m of [1, -1]) { const N = side.map((v) => v * m), V = [[p.x, p.g - 0.1, p.z], [q.x, q.g - 0.1, q.z], [q.x, q.g + q.t, q.z], [p.x, p.g + p.t, p.z]]; for (const j of m > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) this.vert(V[j], N, 1, -60, 0.93); }
+          for (const m of [1, -1]) { const N = side.map((v) => v * m), ox = N[0] * thick * 0.19, oz = N[2] * thick * 0.19, V = [[p.x + ox, p.g - 0.1, p.z + oz], [q.x + ox, q.g - 0.1, q.z + oz], [q.x + ox, q.g + q.t, q.z + oz], [p.x + ox, p.g + p.t, p.z + oz]]; for (const j of m > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) this.vert(V[j], N, 1, looks, 2); }
         }
         s0 += l;
       }
@@ -726,10 +766,14 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           vec3 th = abs(far - p0) / (abs(dv) + 1e-4);
           float t = min(th.x, min(th.y, th.z));
           vec3 q = p0 + dv * t, wall = mix(vec3(0.80, 0.70, 0.54), 0.45 + 0.4 * hue.gbr, who > 0.5 ? 0.45 : 0.0), face = vec3(0.0, 0.0, -1.0);
-          float fire = 0.0;
+          float fire = 0.0, shine = 0.0;
+          vec3 room = vec3(1.9 - abs(q.x), min(0.95 - q.y, q.y + 1.46), 3.0 - q.z); // how far to each corner: they hold the dark
+          float nook = t == th.y ? min(room.x, room.z) : t == th.x ? min(room.y, room.z) : min(room.x, room.y);
+          vec2 qw = t == th.y ? q.xz : t == th.x ? q.zy : q.xy; vec4 pn = texture2D(tNoise, qw * 0.21 + who * 0.17), pf = texture2D(tNoise, qw * 0.93 + 0.4);
+          if (t != th.y) wall *= 0.74 + 0.30 * pn.r + 0.24 * pf.a; // limewash, put on with a wide brush over an uneven wall
           if (t == th.y) { // boards overhead, flags underfoot
             face = vec3(0.0, dv.y > 0.0 ? -1.0 : 1.0, 0.0);
-            wall = dv.y > 0.0 ? vec3(0.26, 0.16, 0.09) * (0.75 + 0.25 * step(0.10, fract(q.x * 5.0))) * (1.0 - 0.55 * step(fract(q.z * 1.1), 0.14)) : vec3(0.24, 0.22, 0.20);
+            wall = dv.y > 0.0 ? vec3(0.26, 0.16, 0.09) * (0.75 + 0.25 * step(0.10, fract(q.x * 5.0))) * (1.0 - 0.55 * step(fract(q.z * 1.1), 0.14)) : vec3(0.24, 0.22, 0.20) * (0.7 + 0.6 * pn.r) * (1.0 - 0.5 * step(0.94, max(fract(q.x * 1.3), fract(q.z * 1.6 + 0.5 * floor(q.x * 1.3)))));
           } else if (t == th.x) { face = vec3(-sign(dv.x), 0.0, 0.0); wall *= 0.92 + 0.08 * sin(q.z * 9.0 + q.y * 4.0); }
           else { // the back wall: a painted dresser with its delft, and the hearth
             wall *= 0.92 + 0.08 * sin(q.x * 7.0 + 2.0 * sin(q.y * 5.0));
@@ -737,14 +781,33 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
             if (abs(dr.x) < 0.62 && dr.y < 0.62) {
               wall = who > 0.5 ? vec3(0.07, 0.10, 0.09) + 0.24 * hue * hue : vec3(0.10, 0.26, 0.24);
               float row = fract((dr.y + 0.36) / 0.32), up = step(-0.36, dr.y) * step(dr.y, 0.60) * step(abs(dr.x), 0.56);
-              vec2 pl = vec2(fract(dr.x / 0.224) - 0.5, (row - 0.42) * 1.43) * 0.224; float rim = length(pl);
-              wall = mix(wall, vec3(0.035, 0.07, 0.065), up * step(0.10, row));
-              wall = mix(wall, mix(vec3(0.82, 0.84, 0.82), vec3(0.16, 0.28, 0.52), step(0.070, rim) + step(rim, 0.028)), up * step(rim, 0.092));
+              float shelf = floor((dr.y + 0.36) / 0.32), at = floor(dr.x / 0.224), odd = fract(sin(at * 12.99 + shelf * 78.2 + who * 3.7) * 43758.5);
+              vec2 pl = vec2(fract(dr.x / 0.224) - 0.5, (row - 0.42) * 1.43) * 0.224; float big = 0.078 + 0.017 * odd;
+              pl += vec2((odd - 0.5) * 0.016, 0.092 - big); float rim = length(pl);
+              wall *= 0.80 + 0.35 * texture2D(tNoise, q.xy * vec2(1.9, 0.16)).a; // paint over the grain
+              // the back boards, darkest close under the shelf above, and the shelf's own bright edge
+              wall = mix(wall, vec3(0.035, 0.07, 0.065) * (1.5 - 1.1 * row), up * smoothstep(0.09, 0.11, row));
+              wall *= 1.0 + up * 0.7 * smoothstep(0.045, 0.085, row) * step(row, 0.095);
+              if (odd > 0.17) {
+                wall *= 1.0 - 0.6 * up * smoothstep(big + 0.022, big - 0.01, length(pl - vec2(-0.012, -0.012)));
+                float blue = max(smoothstep(0.012, 0.004, abs(rim - big * 0.84)), step(rim, big * 0.52) * smoothstep(0.46, 0.60, texture2D(tNoise, q.xy * 2.7 + odd).a * 0.6 + texture2D(tNoise, q.xy * 1.1 + odd).r * 0.4));
+                vec3 delft = mix(vec3(0.82, 0.84, 0.82), odd > 0.80 ? vec3(0.50, 0.24, 0.12) : vec3(0.16, 0.28, 0.52), blue * 0.80);
+                delft *= 0.80 + 1.7 * dot(pl, vec2(0.6, 0.8)) + 0.20 * smoothstep(big * 0.55, big * 0.64, rim); // it leans back, and the well of it is lower than the rim
+                float on = up * smoothstep(big, big - 0.005, rim);
+                wall = mix(wall, delft, on); shine = on * smoothstep(0.020, 0.006, length(pl - vec2(0.034, 0.040)));
+              } else { // a jug hung by its handle where a plate was broken
+                float jug = abs(pl.x) - 0.036 - 0.012 * sin((pl.y + 0.05) * 30.0); float on = up * step(abs(pl.y + 0.012), 0.062) * smoothstep(0.004, -0.002, jug);
+                wall = mix(wall, vec3(0.74, 0.66, 0.50) * (1.0 + 7.0 * pl.x) * (pl.y > 0.02 ? 0.55 : 1.0), on);
+              }
             }
             vec2 he = q.xy - vec2(0.85, -1.46);
             { // on the mantel, two jugs and a clock, and over it a picture of somebody's boat
               vec2 m = he - vec2(0.0, 1.30); float side = abs(abs(m.x) - 0.50);
-              wall = mix(wall, vec3(0.42, 0.20, 0.10), step(side, 0.055 + 0.022 * sin(m.y * 22.0)) * step(0.0, m.y) * step(m.y, 0.24));
+              float jw = 0.055 + 0.022 * sin(m.y * 22.0), jx = (abs(m.x) - 0.50) * sign(m.x); // round, with the lamp on the side of it nearest
+              wall *= 1.0 - 0.45 * smoothstep(jw + 0.035, jw, abs(jx + 0.02 * sign(m.x))) * step(0.0, m.y) * step(m.y, 0.22);
+              float jar = smoothstep(jw + 0.004, jw - 0.004, side) * step(0.0, m.y) * step(m.y, 0.24);
+              wall = mix(wall, vec3(0.42, 0.20, 0.10) * (0.35 + 0.85 * sqrt(max(1.0 - side * side / (jw * jw), 0.0))) * (m.y > 0.16 ? 1.25 : 0.85), jar);
+              shine = max(shine, 0.5 * jar * smoothstep(0.014, 0.003, abs(jx + 0.45 * jw)) * smoothstep(0.03, 0.0, abs(m.y - 0.10)));
               if (abs(m.x) < 0.10 && m.y > 0.0 && m.y < 0.25) wall = length(m - vec2(0.0, 0.15)) < 0.065 ? vec3(0.85, 0.80, 0.66) : vec3(0.17, 0.08, 0.04);
               vec2 f = abs(m - vec2(0.0, 0.58)) - vec2(0.27, 0.19); float edge = max(f.x, f.y);
               if (edge < 0.0) wall = edge > -0.035 ? vec3(0.16, 0.09, 0.04) : m.y > 0.56 ? vec3(0.48, 0.55, 0.56) : vec3(0.10, 0.20, 0.24);
@@ -752,16 +815,20 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
               if (edge < -0.035 && m.y > 0.56 && m.y < 0.70 - 1.6 * abs(m.x - 0.01)) wall = vec3(0.50, 0.22, 0.12);
             }
             if (abs(he.x) < 0.80 && he.y < 1.30) {
-              vec2 br = vec2(he.x * 3.0 + 0.5 * floor(he.y * 5.0), he.y * 5.0), bf = abs(fract(br) - 0.5);
-              wall = vec3(0.30, 0.27, 0.24) * (0.80 + 0.35 * fract(sin(dot(floor(br), vec2(12.9, 78.2))) * 43758.5)) * (1.0 - 0.45 * smoothstep(0.42, 0.47, max(bf.x, bf.y)));
-              if (he.y > 1.16) wall = vec3(0.30, 0.17, 0.08);
+              // field stones, no two of a size, rounded at the edges and blackened over the fire
+              vec2 hs = he + 0.022 * sin(he.yx * vec2(9.0, 7.0) + vec2(1.0, 2.4)) + (pn.rg - 0.5) * 0.05, br = vec2(hs.x * 2.7 + 0.37 * floor(hs.y * 5.0), hs.y * 5.0); float which = fract(sin(dot(floor(br), vec2(12.9, 78.2))) * 43758.5);
+              vec2 bf = abs(fract(br) - 0.5); float dome = smoothstep(0.50, 0.30, max(bf.x, bf.y));
+              wall = mix(vec3(0.34, 0.30, 0.26), vec3(0.25, 0.25, 0.26), which) * (0.65 + 0.5 * which) * (0.8 + 0.4 * texture2D(tNoise, q.xy * 0.7).a) * (0.30 + 0.70 * dome) * (1.0 + 0.35 * (fract(br.y) - 0.5));
+              wall *= 1.0 - 0.6 * smoothstep(0.42, 0.0, abs(he.x)) * smoothstep(0.90, 1.0, he.y);
+              if (he.y > 1.16) wall = vec3(0.30, 0.17, 0.08) * (0.65 + 0.7 * texture2D(tNoise, q.xy * vec2(0.18, 2.1)).a) * (he.y > 1.27 ? 1.5 : 1.0); else wall *= 1.0 - 0.5 * smoothstep(1.02, 1.16, he.y);
               if (abs(he.x) < 0.52 && he.y < 0.98) { wall = vec3(0.02); fire = exp(-dot(he - vec2(0.0, 0.22), he - vec2(0.0, 0.22)) * 9.0) * (0.85 + 0.15 * sin(aTime * 8.3) * sin(aTime * 5.1)); }
             }
           }
           vec3 lamp = vec3(0.05, 0.42, 1.75), tl = lamp - q; float dl = dot(tl, tl), al = max(dot(lamp - p0, dv), 0.0);
           float lum = (0.35 + 0.65 * max(dot(normalize(tl), face), 0.0)) / (0.55 + 0.85 * dl), globe = length(p0 + dv * al - lamp);
+          wall *= 0.42 + 0.58 * smoothstep(0.0, 0.55, nook); shine *= 0.55;
           bc = wall * 0.05;
-          totalEmissiveRadiance += (wall * vec3(1.0, 0.60, 0.27) * lum * 1.25 + vec3(1.0, 0.36, 0.08) * fire * 1.6
+          totalEmissiveRadiance += ((wall + shine) * vec3(1.0, 0.60, 0.27) * lum * 1.25 + vec3(1.0, 0.36, 0.08) * fire * 1.6
             + step(al, t) * (vec3(1.0, 0.74, 0.40) * smoothstep(0.11, 0.07, globe) * 2.2 + vec3(1.0, 0.55, 0.20) * 0.10 * exp(-globe * 5.0))) * home * mix(0.55, 1.5, max(aNight, aStorm));
         } else if (sf > 6.5) { // a cottage window: curtains, a jug of flowers on the sill, and a lamp once someone is home
           int gi = int(floor(fract(vSurf + 0.001) * 10.0 + 0.5));
@@ -869,15 +936,20 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           bc = mix(bc, vec3(0.95, 0.99, 1.02) * dot(bc, vec3(0.30, 0.58, 0.12)), 0.5 * cold * smoothstep(0.34, 0.72, bn.y) * smoothstep(1.8, 3.4, vWP.y));
           bc = mix(bc, vec3(0.80, 0.84, 0.90) * (0.92 + 0.16 * fall), lie * 0.92);
         }
+        bool heart = vEdge.x < -50.0 && vEdge.y > 1.5; float open1 = heart ? 0.0 : vEdge.x < -50.0 ? (1.0 - vEdge.y) * (1.0 - vEdge.y) : 1.0;
         if (aSoak > 0.02 && aRoom.w < 0.5 && ((sf > 0.95 && sf < 1.5) || (sf > 4.5 && sf < 5.5))) { // rain on stone and slate: darker, and what lies open to the sky holds a film of it
           float drench = aSoak * (1.0 - skTomb(vWP).z) * smoothstep(0.0, 0.6, vWP.y), film = smoothstep(0.25, 0.85, bn.y) * smoothstep(0.34, 0.62, na * 0.45 + nb * 0.55 + 0.10);
           if (sf > 4.5) film = 0.10 + 0.22 * skTile; // a pitched roof holds no puddles: every slate has its own thin shine
           vec3 vv = normalize(vWP - cameraPosition), wnn = normalize(soft + skDent * 0.7 + vec3(0.0, sf > 4.5 ? 0.0 : 0.8, 0.0) * film);
           bc *= mix(1.0, 0.70, drench);
-          totalEmissiveRadiance += skAir(reflect(vv, wnn)) * (0.05 + 0.95 * pow(1.0 - max(dot(-vv, wnn), 0.0), 5.0)) * drench * (0.18 + 0.62 * film);
+          totalEmissiveRadiance += skAir(reflect(vv, wnn)) * (0.05 + 0.95 * pow(1.0 - max(dot(-vv, wnn), 0.0), 5.0)) * drench * (0.18 + 0.62 * film) * open1; // no sky reaches what is shut in between two stones
         }
         bc *= mix(1.0, 0.76, aStorm);
-        if (vEdge.x < -50.0) bc *= 1.0 - vEdge.y; // how shut in a rounded stone is at its rim; not in its own colour, which the pictures on it are placed by
+        if (heart) { // small stones packed in behind the big ones, each in the shade of the next
+          vec2 hq = tq * vec2(8.0, 11.0), hi = floor(hq), hf = hq - hi; float d1 = 9.0, d2 = 9.0; vec2 id = vec2(0.0);
+          for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 o = vec2(float(i), float(j)), c = mod(hi + o, 233.0), h = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453), v = o + 0.12 + 0.76 * h - hf; float d = dot(v, v); if (d < d1) { d2 = d1; d1 = d; id = h; } else d2 = min(d2, d); }
+          bc = vec3(0.150, 0.146, 0.136) * (0.30 + 0.60 * id.x + 0.30 * nb) * smoothstep(0.0, 0.17, sqrt(d2) - sqrt(d1)) * (1.0 - 0.8 * d1) * 1.35;
+        } else if (vEdge.x < -50.0) bc *= 1.0 - vEdge.y; // how shut in a rounded stone is at its rim; not in its own colour, which the pictures on it are placed by
         diffuseColor.rgb = bc;
         totalEmissiveRadiance += glowCol * glowing * 2.6;`);
   };

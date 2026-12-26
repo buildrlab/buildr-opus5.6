@@ -13,6 +13,7 @@ import { dressed } from '../festive';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../rig';
 import { settle } from '../steady';
 import type { FolkShop } from '../player/folk';
+import { heardBy, lasting, scoreOf } from '../player/acting';
 import { eyesOf } from '../player/eyes';
 import { Mien, Hold, PINCH } from '../player/figure';
 import { Blanket } from './blanket';
@@ -277,7 +278,7 @@ export class People implements Asked {
     const spots = new Spots(world);
     const offs = [
       ctx.events.on('row:finish', ({ position, won }) => this.rowed(won, position)),
-      ctx.events.on('folk:say', ({ who, text }) => this.find(who)?.words.start(who, text, rnd, LIVELY[who])),
+      ctx.events.on('folk:say', ({ who, text }) => this.act(who, text, rnd)),
     ];
     this.pulse = new Pulse(ctx);
     const say = (p: Islander, text: string, hushed = false) => {
@@ -601,7 +602,12 @@ export class People implements Asked {
   /** Whoever has something on their hands that they would sooner nobody saw. */
   private guilty: { id: AnyId; how: 'in' | 'out'; t: number } | null = null;
   palms(id: AnyId, how: 'in' | 'out' | null): void {
-    if (!how) for (const s of ['handL', 'handR']) this.everybody.find((q) => q.id === id)?.body?.folk.rig.get(s).scale.setScalar(1);
+    if (!how)
+      for (const s of ['handL', 'handR'])
+        this.everybody
+          .find((q) => q.id === id)
+          ?.body?.folk.rig.get(s)
+          .scale.setScalar(1);
     this.guilty = how && { id, how, t: 0 };
   }
   private guilt(p: Islander<AnyId>, dt: number): void {
@@ -1069,9 +1075,34 @@ export class People implements Asked {
     if (p.talking || p.line > 0 || p.seat || this.within(p)) p.lasts = Math.max(p.lasts, 10);
     else if ((p.lasts -= dt) < 0) p.felt = null;
     const F = p.body!.feeling;
+    if (F.acting) {
+      if (p.lasts < 10) F.act(null);
+      const { x, z } = this.ctx.camera.position;
+      F.lens = wrapAngle(Math.atan2(x - p.position.x, z - p.position.z) - Math.atan2(p.eyes.x - p.position.x, p.eyes.z - p.position.z));
+    }
     if (p.felt) F.set(p.felt, p.keenly);
     else if ((p.fled && !p.fled.pace) || p.shock >= 0) F.set('afraid', p.fled ? 1 : 0.8);
     else F.set(null);
+  }
+
+  /** They say it, and everybody who is in on it hears it. */
+  private act(who: AnyId, text: string, rnd: () => number): void {
+    const p = this.find(who);
+    if (!p) return;
+    const score = scoreOf(text);
+    p.words.start(who, text, rnd, score?.still ? 0 : LIVELY[who]);
+    p.body?.feeling.act(score, lasting(text));
+    this.hears(text, p);
+  }
+  /** What is said, by her or by `from`, as it is taken by whoever is listening. */
+  hears(text: string, from?: Islander<AnyId>): void {
+    const by = heardBy(text);
+    for (const p of this.everybody) {
+      if (p === from || !p.body) continue;
+      const score = by?.[p.id];
+      if (score) p.body.feeling.act(score, lasting(text));
+      else p.body.feeling.listen();
+    }
   }
 
   /** A step back and a turned head, from somebody who has been named. */
@@ -1302,6 +1333,7 @@ export class People implements Asked {
     const look = this.lookOf(p);
     const folk = this.shop.make(look, this.own);
     const body = new Body(folk, look.scale, this.floor, p.n * 0.37 + 0.21);
+    body.brimmed = !!look.face?.brim || look.cap !== undefined;
     body.old = smooth(0.5, 1, look.face?.bones?.age ?? 0);
     if (local(p)) body.gait = GAITS[p.id];
     if (p.id === 'tadhg') folk.rig.get('head').scale.setScalar(1.17);
@@ -1507,6 +1539,7 @@ export class People implements Asked {
     b.round = words.round;
     b.wide = words.wide;
     b.stress = words.stress;
+    b.talks = p.line > 0;
     if (words.paused && pick(p.round, Math.floor(p.said * 10)) < 0.7) b.folk.gaze.blink();
     if (p.line > 0) {
       p.line -= dt;
@@ -1782,7 +1815,7 @@ export class People implements Asked {
       // The smile comes and goes, and there is always the dog, or their own thoughts.
       b.glad = clamp(0.5 + 0.3 * Math.sin(this.time * 0.47 + p.n * 5) + (theirs?.warm ?? 0));
       const turn = this.time * 0.17 + p.n * 0.37;
-      const aside = turn % 1 < 0.13 ? pick(Math.floor(turn), p.n + 17) : 1;
+      const aside = turn % 1 < 0.13 && !b.feeling.acting ? pick(Math.floor(turn), p.n + 17) : 1;
       if (aside < 0.45 && this.dog.position.distanceTo(p.position) < 6) {
         p.eyes.copy(this.dog.position).setY(this.dog.position.y + 0.5);
         b.glad = 1;
@@ -1798,7 +1831,7 @@ export class People implements Asked {
     // Eyes leave her while they hunt for a word, and come back to see how it went down.
     const spell = Math.floor(p.said / 0.9);
     // Somebody with a feeling to hide has their own way of looking away.
-    if (spell && b.feeling.weight <= 0.3 && (spell % 5 === (p.n % 2 ? 1 : 0) || pick(spell, p.round + 11) < 0.12)) {
+    if (spell && !b.feeling.acting && b.feeling.weight <= 0.3 && (spell % 5 === (p.n % 2 ? 1 : 0) || pick(spell, p.round + 11) < 0.12)) {
       b.close = false;
       const side = pick(spell, 5) < 0.5 ? 1 : -1;
       const away = Math.atan2(p.eyes.x - p.position.x, p.eyes.z - p.position.z) + side * 0.42;

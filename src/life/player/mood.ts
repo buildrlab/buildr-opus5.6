@@ -4,9 +4,10 @@
  */
 import { clamp, damp, lerp, smooth } from '../rig';
 import type { Mood } from '../../core/types';
+import type { Cue, Score } from './acting';
 import type { Morphs } from './eyes';
 
-interface Show {
+export interface Show {
   /** How pleased they look, in place of what they looked before. */
   glad: number;
   /** Moves of the skin, as in head.ts. */
@@ -149,6 +150,17 @@ export class Feeling {
   below = 0;
   turn = 0;
   mood: Mood | null = null;
+  /** A line with a score of its own is played by it, over whatever mood it is in. */
+  private score: Score | null = null;
+  private clock = 0;
+  private length = 1;
+  /** The eyes are left to look at whoever is talking. */
+  private lets = false;
+  /** How much of the head is turned by the score, to the left, down and over, and how far the lids are kept shut. */
+  readonly head = { left: 0, below: 0, tip: 0 };
+  shut = 0;
+  /** How far round from whoever they are looking at the lens is, in radians to the left. Set by the owner. */
+  lens = 0;
   private strength = 1;
   private t = 0;
   private spell = 0;
@@ -171,6 +183,36 @@ export class Feeling {
     this.strength = clamp(strength);
   }
 
+  /** Plays a score, over so many seconds of words. Null gives the face back to the mood. */
+  act(score: Score | null, seconds = 1): void {
+    this.score = score;
+    this.clock = 0;
+    this.length = seconds;
+    this.lets = false;
+  }
+  /** Somebody else is talking: what is on the face stays there, and the eyes go to them. */
+  listen(): void {
+    this.lets = true;
+  }
+  get acting(): boolean {
+    return !!this.score;
+  }
+  /** What the score asks for by now: whatever a cue leaves out stays as the one before it had it. */
+  private readonly aim: Show = { ...CALM };
+  private cue(dt: number): Cue | null {
+    const { score } = this;
+    if (!score) return null;
+    this.clock += dt;
+    let on: Cue | null = null;
+    Object.assign(this.aim, CALM);
+    for (const c of score.cues) {
+      if (this.clock < c.at * this.length) break;
+      on = c;
+      for (const k of KEYS) this.aim[k] = c[k] ?? this.aim[k];
+    }
+    return on;
+  }
+
   /** How often they blink with it, against the ordinary. */
   get haste(): number {
     return lerp(1, this.now.haste, this.weight);
@@ -181,13 +223,36 @@ export class Feeling {
     const { now } = this;
     const show = SHOWS[this.mood ?? 'calm'];
     const s = this.mood ? this.strength : 0;
-    this.weight = damp(this.weight, this.mood ? 1 : 0, 4, dt);
-    if (this.weight < 0.002 && !this.mood) {
-      this.weight = this.left = this.below = this.turn = 0;
+    const cue = this.cue(dt);
+    const felt = this.mood || cue;
+    const quick = cue?.pace ?? 1;
+    const { head } = this;
+    // Looking the lens's way is looking past it, never into it, and the head goes some of the way too.
+    const lens = this.lens < 0 ? -1 : 1;
+    const round = Math.min(Math.abs(this.lens), 0.9);
+    const past = !this.lets && (cue?.eyes?.[0] ?? 0) > 0.05 ? round : 0;
+    const turned = this.lets ? undefined : cue?.head;
+    head.left = damp(head.left, ((turned?.[0] ?? 0) + 0.6 * past) * lens, 4.5 * quick, dt);
+    head.below = damp(head.below, turned?.[1] ?? 0, 4 * quick, dt);
+    head.tip = damp(head.tip, (turned?.[2] ?? 0) * lens, 3 * quick, dt);
+    this.shut = damp(this.shut, this.lets ? 0 : (cue?.shut ?? 0), 9 * quick, dt);
+    this.weight = damp(this.weight, felt ? 1 : 0, 4, dt);
+    if (this.weight < 0.002 && !felt) {
+      this.weight = this.left = this.below = this.turn = this.shut = 0;
       return;
     }
     this.t += dt;
-    for (const k of KEYS) now[k] = damp(now[k], lerp(CALM[k], show[k], s), PACE[k] ?? 4, dt);
+    for (const k of KEYS) now[k] = damp(now[k], cue ? this.aim[k] : lerp(CALM[k], show[k], s), (PACE[k] ?? 4) * quick, dt);
+    this.press = stress;
+    if (cue && !this.lets) {
+      // Where the score has them, and otherwise not off whoever it is for a moment.
+      this.off = false;
+      this.spell = 0.8;
+      this.left = damp(this.left, ((cue.eyes?.[0] ?? 0) + past) * lens, 18, dt);
+      this.below = damp(this.below, cue.eyes?.[1] ?? 0, 18, dt);
+      this.turn = damp(this.turn, 0, 3, dt);
+      return;
+    }
 
     // Away and back again. Under strain both are shorter.
     this.spell -= dt;
@@ -205,7 +270,6 @@ export class Feeling {
     this.left = damp(this.left, off * this.side * lerp(0.46, 0.14, now.down), pace, dt);
     this.below = damp(this.below, off * lerp(-0.03, 0.34, now.down), pace, dt);
     this.turn = damp(this.turn, off * lerp(0.35, 0.6, now.down), 3, dt);
-    this.press = stress;
   }
   private press = 0;
 

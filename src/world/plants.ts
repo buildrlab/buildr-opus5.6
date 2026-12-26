@@ -201,6 +201,8 @@ const plantVertex = (kind: Kind) => /* glsl */ `
   float bare = smoothstep(0.05, 0.22, sp.b) * smoothstep(0.80, 0.45, sp.b) * smoothstep(9.0, 6.0, y); // sand blown in among it, as the ground is painted
   keep *= smoothstep(0.52, 0.28, sp.b + bare * (0.20 + 1.5 * (0.50 - texture2D(tNoise, root * 0.115).r)) + (fineN - 0.5) * 0.25);
   keep *= smoothstep(0.76, 0.84, gn.y + (fineN - 0.5) * 0.10) * step(1.4, y);
+  // the ground over the sea cave's mouth is only there on the map, and the spray keeps the shelf beside it bare
+  if (y < 10.5) { vec2 cq = skCaveUW(root); keep *= max(smoothstep(6.0, 9.0, y), smoothstep(30.0, 40.0, length(cq))) * (1.0 - step(-8.0, cq.x) * step(cq.x, 12.0) * step(abs(cq.y), 8.5)); }
   float aloft = step(2000.0, skPitch(root).z); // Slieve League is grass to the top; only the island's own summit is bare
   keep *= max(aloft, smoothstep(125.0, 96.0, y + (fineN - 0.5) * 40.0));
   ${kind === 0 ? /* glsl */ `
