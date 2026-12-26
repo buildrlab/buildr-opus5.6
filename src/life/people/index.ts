@@ -17,7 +17,9 @@ import { eyesOf } from '../player/eyes';
 import { Mien, Hold, PINCH } from '../player/figure';
 import { Blanket } from './blanket';
 import { Body } from './body';
+import { drawnTops } from './stones';
 import { Pulse, keepTime } from './clap';
+import { Revel } from './revel';
 import { GAITS } from './gait';
 import { Ways, hears } from './habits';
 import { Flock } from '../wild/herds';
@@ -71,6 +73,8 @@ export class Islander<Id extends AnyId = PersonId> {
   s = 0;
   way: Way | null = null;
   readonly parts: Record<string, THREE.Object3D> = {};
+  /** What is under each hand of somebody who leans on a wall, in their own space. */
+  stones: { L?: THREE.Vector3; R?: THREE.Vector3 } | null = null;
   /** What their hands do when they have nothing to do. */
   ways: Ways | null = null;
   /** Somebody else has them just now. */
@@ -139,6 +143,8 @@ export class Islander<Id extends AnyId = PersonId> {
   wait = 0;
   /** Seconds since they were named, or -1. */
   shock = -1;
+  /** There is no more tar on her brush. */
+  dry = true;
   /** Where along the boat she is wanted. */
   along: number | null = null;
   /** Running somewhere. */
@@ -244,6 +250,9 @@ export class People implements Asked {
   private off: () => void;
   private beat: { way: Way; from: number; far: number };
   private pulse: Pulse;
+  /** The players are out on their stools, whether or not there is a tune going. */
+  playing = false;
+  private readonly revel = new Revel(this.everybody, (p) => this.reveller(p));
   private contest: Race | null = null;
   private rounds: Round[] = [];
   get solid(): readonly Round[] {
@@ -286,7 +295,7 @@ export class People implements Asked {
         !this.talker &&
         !(p.talking || p.fled || p.seat || p.lent || p.shown || p.visit) &&
         p.shock < 0 &&
-        !(this.near(p) && this.pulse.on > 0.05),
+        !(this.near(p) && (this.playing || this.pulse.on > 0.05)),
       say,
     });
     const busy = (p: Islander) =>
@@ -487,7 +496,10 @@ export class People implements Asked {
 
   /** Delia's table goes in out of a gale, or out of the way of somebody put just where it stands. */
   private crowded(p: Islander): boolean {
-    return !!p.parts.table && ((this.last?.storm ?? 0) > 0.6 || this.list.some(({ now }) => now && now.pose !== 'away' && now.at.distanceTo(p.place.mid!) < 1.1));
+    return (
+      !!p.parts.table &&
+      ((this.last?.storm ?? 0) > 0.6 || this.list.some(({ now }) => now && now.pose !== 'away' && now.at.distanceTo(p.place.mid!) < 1.1))
+    );
   }
 
   private abroad = false;
@@ -628,7 +640,7 @@ export class People implements Asked {
   /** What goes with them, and what stays where they work. */
   private carrying(p: Islander<AnyId>): void {
     if (p.parts.scarf) p.parts.scarf.visible = this.scarfed;
-    for (const k of ['needle', 'net', 'letter', 'brush', 'ball', 'pot', 'glass', 'book', 'stub'])
+    for (const k of ['needle', 'thread', 'net', 'letter', 'brush', 'ball', 'pot', 'cloth', 'glass', 'book', 'stub'])
       if (p.parts[k]) p.parts[k].visible = !p.posted && !p.out;
     this.bring(p);
     // Hers is only the one Colm brings.
@@ -684,6 +696,7 @@ export class People implements Asked {
     }
     o.position.copy(p.position);
     o.rotation.y = p.yaw;
+    o.scale.setScalar(p.body!.stool);
     o.visible = p.body!.folk.root.visible;
   }
 
@@ -720,7 +733,7 @@ export class People implements Asked {
     b.kick(1, 0);
     const now = this.time;
     if (pose === 'sit') {
-      W.hips.set(0, 0.585 / Math.max(0.77, b.scale), -0.02);
+      W.hips.set(0, (0.585 * b.stool) / b.scale, -0.02);
       W.pelvis.set(0.08, 0, 0);
       W.spine.set(0.12, 0, 0);
       W.chest.set(0.08, 0, 0);
@@ -777,6 +790,7 @@ export class People implements Asked {
     } else if (pose === 'bun') {
       this.watches(p, now);
       eating(p, now, this.pulse);
+      if (!this.pulse.still && this.reveller(p)) this.revel.hear(p, now);
     } else if (pose === 'leaving') {
       laden(p, now);
     } else if (pose === 'grip') {
@@ -789,7 +803,8 @@ export class People implements Asked {
       );
     } else if (pose === 'dance') {
       // Heel and toe, on the spot, with the arms left out of it.
-      const beat = now * 2.05 + p.n * 0.5;
+      // Not both of them on the same foot, and in time with the tune when there is one.
+      const beat = (this.pulse.on > 0.3 ? this.pulse.at : now * 2.05) + p.n;
       const k = beat % 1;
       const S = Math.floor(beat) % 2 ? 1 : -1;
       b.kick(S, Math.sin(Math.PI * k) * (0.45 + 0.3 * pick(p.n, 4)));
@@ -798,11 +813,21 @@ export class People implements Asked {
       p.goal.yaw = at.yaw + 0.6 * Math.sin(now * 0.35 + p.n);
       b.glad = 1;
       b.quick = 14;
-    } else if (local(p) && this.near(p) && keepTime(p.id, b, this.pulse)) {
+    } else if (
+      local(p) &&
+      this.near(p) &&
+      this.revel.at(p, now).what === 'own' &&
+      keepTime(p.id, b, this.pulse, this.revel.at(p, now).since)
+    ) {
       // With the band playing in front of them they are part of it, and part of each other.
       this.watches(p, now);
+      this.revel.pose(p, now, this.pulse, false);
     } else if (!local(p)) {
       bearing(p, now);
+      if (this.reveller(p)) {
+        this.watches(p, now);
+        this.revel.pose(p, now, this.pulse);
+      }
     } else {
       // Standing about, each in a way of their own.
       const { mood, weight } = b.feeling;
@@ -811,10 +836,18 @@ export class People implements Asked {
       p.ways!.pose(W, dt, moved || p.line > 0);
       hears(W, now, p.n);
       b.busyHands = 1;
+      if (this.reveller(p)) {
+        this.watches(p, now);
+        this.revel.pose(p, now, this.pulse);
+      }
     }
   }
+  /** Out with the others to hear the players, who are at it or between tunes. */
+  private reveller(p: Islander<AnyId>): boolean {
+    const pose = p.now?.pose;
+    return (pose === 'stand' || pose === 'dance' || pose === 'bun') && p.here && p.line <= 0 && this.playing && this.near(p);
+  }
 
-  /** Near enough to the players to keep time with them. */
   /** At the players, mostly, and now and then at somebody across the yard, who may be looking back. */
   private watches(p: Islander<AnyId>, now: number): void {
     const b = p.body!;
@@ -832,7 +865,8 @@ export class People implements Asked {
     const at = pick(spell, p.n + 9) * 6.28;
     b.look = p.eyes.set(yard.x + Math.sin(at) * 0.8, yard.y + 1.35, yard.z + Math.cos(at) * 0.8);
   }
-  private near(p: Islander): boolean {
+  /** Near enough to the players to keep time with them. */
+  private near(p: Islander<AnyId>): boolean {
     const yard = this.world.sites.cottage?.position;
     return !p.talking && !this.abroad && !!yard && yard.distanceTo(p.position) < 9;
   }
@@ -1295,6 +1329,7 @@ export class People implements Asked {
       spread.rotation.y = p.place.yaw;
       spread.scale.setScalar(look.scale);
       thing('needle', things.needle(), this.wood, folk.root);
+      thing('thread', things.thread(), this.wood, folk.root).visible = false;
       thing('hank', things.hank(), this.wood, folk.root).visible = false;
       const tray = thing('tray', things.fishTray(), this.wood, this.object);
       const top = thing('top', things.oneFish(), this.wood, this.object);
@@ -1321,6 +1356,10 @@ export class People implements Asked {
       stand('boat', things.currach(), p.place.mid!, p.place.yaw);
       hold('brush', things.brush());
       hold('letter', things.letter()).visible = false;
+    } else if (p.id === 'tadhg') {
+      thing('beetle', things.beetle(), this.wood, this.object).visible = false;
+    } else if (p.id === 'packie') {
+      this.leans(p);
     } else if (p.id === 'grainne') {
       hold('ball', things.football());
       worn('scarf', things.goodScarf(), 'chest');
@@ -1336,6 +1375,7 @@ export class People implements Asked {
     } else if (p.id === 'delia') {
       stand('table', things.teaTable(), p.place.mid!, p.place.yaw);
       hold('pot', things.teapot());
+      hold('cloth', things.cloth()).visible = false;
       // Where the pot stands while her hands are full of something else.
       {
         const { mid, yaw } = p.place;
@@ -1352,6 +1392,29 @@ export class People implements Asked {
     folk.gaze.asleep = p.now?.pose === 'sleep' ? 1 : 0;
     this.habit(p, 0.01, this.last!, this.time);
     body.place(p.position, p.yaw);
+  }
+  /** Finds the two stones of the wall that his hands can lie on. */
+  private leans(p: Islander<AnyId>): void {
+    const { at, yaw, top } = p.place;
+    if (top === undefined || !this.world.object) return;
+    const scale = p.body!.scale;
+    const [s, c] = [Math.sin(yaw) * scale, Math.cos(yaw) * scale];
+    const tries = [0.06, 0.13, 0.2, 0.27].flatMap((x) => [0.34, 0.42, 0.48, 0.54, 0.6].map((z) => ({ x, z })));
+    for (const S of [1, -1] as const) {
+      const spots = tries.flatMap(({ x, z }) =>
+        [-0.05, 0.05].map((e) => ({ x: at.x + c * x * S + s * (z + e), z: at.z - s * x * S + c * (z + e) })),
+      );
+      const y = drawnTops(this.world.object, spots, at.y + 0.6, at.y + 1.25);
+      let least = Infinity;
+      tries.forEach((t, i) => {
+        const high = (Math.max(y[2 * i], y[2 * i + 1]) - at.y) / scale;
+        // Level under the palm, at the height of his elbow, and not too far out.
+        const cost = Math.abs(high - 0.98) * 2 + Math.abs(y[2 * i] - y[2 * i + 1]) * 3 + Math.abs(t.x - 0.13) + Math.abs(t.z - 0.44);
+        if (!(cost < least)) return;
+        least = cost;
+        (p.stones ??= {})[S > 0 ? 'L' : 'R'] = new THREE.Vector3(t.x * S, high, t.z);
+      });
+    }
   }
   private last: GameState | null = null;
   private fallen: Fallen | null = null;
@@ -1407,10 +1470,13 @@ export class People implements Asked {
     p.goal.speed = 0;
     p.goal.turn = 5;
     p.goal.most = 7;
+    const { beetle } = p.parts;
+    if (beetle) beetle.visible = false;
     if (p.posted) this.posture(p, dt);
     else if (!local(p)) bearing(p, now);
     else if (p.visit) this.company.pose(p, dt, st);
     else HABITS[p.id](p, dt, st, now);
+    if (beetle?.visible) beetle.position.y = this.world.heightAt(beetle.position.x, beetle.position.z);
     if (p.now?.pose === 'sleep') b.glad = 0;
     else if ((p.talking || this.within(p)) && p.state !== 'race') this.converse(p, dt, st);
     else if (p.cross > 0) this.shake(p, dt);
@@ -2022,6 +2088,7 @@ const HANDS: [part: string, S: 1 | -1][] = [
   ['stub', -1],
   ['hammer', -1],
   ['pot', -1],
+  ['cloth', -1],
   ['cup', -1],
   ['bun', -1],
 ];
@@ -2079,6 +2146,15 @@ function tools(p: Islander<AnyId>): void {
   LIFT.set(0.5, 0.15, 0.6).normalize();
   n.position.addScaledVector(LIFT, -0.03);
   n.quaternion.setFromUnitVectors(v2.set(0, 1, 0), LIFT);
+  const { thread } = p.parts;
+  if (!thread) return;
+  // From the knot under her left thumb to the needle.
+  const far = v2.copy(n.position).sub(LIFT.copy(L.at).add(IN.set(-0.05, 0.012, 0.03)));
+  const long = far.length();
+  thread.visible = n.visible && !p.posted && !p.talking && long > 0.03;
+  thread.position.copy(LIFT);
+  thread.quaternion.setFromUnitVectors(UP, far.divideScalar(Math.max(long, 1e-3)));
+  thread.scale.set(1, long, 1);
 }
 
 /** Those with nothing in their hands when they are stopped on an ordinary day. */
@@ -2111,6 +2187,30 @@ const UP = new THREE.Vector3(0, 1, 0);
 const DOWN = new THREE.Vector3(0, -1, 0);
 const IN = new THREE.Vector3();
 const fist = new THREE.Vector3();
+/** A place in the world as somebody has it who is as tall as the rest: x to the left, z ahead, y over the ground at their feet. */
+function inside(p: Islander<AnyId>, at: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
+  const { scale, folk } = p.body!;
+  const o = folk.root.position;
+  const [dx, dy, dz] = [at.x - o.x, at.y - o.y, at.z - o.z];
+  const [s, c] = [Math.sin(p.yaw), Math.cos(p.yaw)];
+  return out.set(dx * c - dz * s, dy, dx * s + dz * c).divideScalar(scale);
+}
+const cupAt = new THREE.Vector3();
+/** One of the cups she can reach with the pot without going round the table, the `n`th from her right, over and over. */
+function cupOf(p: Islander<AnyId>, n: number): THREE.Vector3 {
+  const { mid, yaw } = p.place;
+  let nth = ((n % 3) + 3) % 3;
+  for (let i = 0; i < things.CUPS.length; i++) {
+    inside(p, onBoat(mid!, yaw, [things.CUPS[i].x, 0.795, things.CUPS[i].z], v), cupAt);
+    if (cupAt.z < 0.6 && cupAt.z > 0.2 && Math.abs(cupAt.x) < 0.3 && nth-- === 0) break;
+  }
+  return cupAt;
+}
+/** From the boat on her trestles to the world. */
+function onBoat(mid: THREE.Vector3, yaw: number, at: readonly number[], out: THREE.Vector3): THREE.Vector3 {
+  const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+  return out.set(mid.x + c * at[0] + s * at[2], mid.y + at[1], mid.z - s * at[0] + c * at[2]);
+}
 const HABITS: Record<PersonId, Habit> = {
   /** Tars a boat, and talks to it. */
   sorcha(p, _dt, _st, now) {
@@ -2128,39 +2228,89 @@ const HABITS: Record<PersonId, Habit> = {
         return;
       }
       if (p.state !== 'work') p.enter('work');
-    } else if (p.state === 'work' && p.t > 9) p.enter(pick(p.round, 1) < 0.35 ? 'brow' : 'step');
+    } else if (p.state === 'work' && p.t > 9) p.enter(pick(p.round, 1) < 0.25 ? 'brow' : 'step');
     else if (p.state === 'brow' && p.t > 2.6) p.enter('work');
     if (p.state === 'step') {
       // Along to the next bit, by the side of it.
-      const side = (pick(p.round, 2) - 0.5) * 2.2;
+      // First to the pot, and then to where she has got to.
+      const pot = p.dry;
+      const side = pot ? things.TAR.x + 0.42 : (pick(p.round, 2) - 0.4) * 1.9;
       const x = boat.x + Math.sin(yaw) * -0.98 + Math.cos(yaw) * side;
       const z = boat.z + Math.cos(yaw) * -0.98 - Math.sin(yaw) * side;
-      if (stroll(p, x, z, 0.9) || p.t > 6) p.enter('work');
+      if (stroll(p, x, z, 0.9) || p.t > 6) {
+        p.dry = !pot;
+        p.enter(pot ? 'dip' : 'work');
+      }
       return;
     }
     p.goal.yaw = yaw;
     b.busyHands = 1;
-    p.eyes.set(boat.x, 0, boat.z);
+    W.footL.z = 0.12;
+    W.footR.z = -0.18;
+    if (p.state === 'dip') {
+      // Down to the pot, round in it, a wipe on the rim, and up.
+      const down = smooth(0.1, 0.8, p.t) * smooth(3.1, 2.4, p.t);
+      const wipe = smooth(1.5, 1.8, p.t);
+      p.eyes.set(boat.x + Math.cos(yaw) * things.TAR.x + Math.sin(yaw) * things.TAR.z, boat.y + things.TAR.rim, 0);
+      p.eyes.z = boat.z - Math.sin(yaw) * things.TAR.x + Math.cos(yaw) * things.TAR.z;
+      p.goal.yaw = Math.atan2(p.eyes.x - p.position.x, p.eyes.z - p.position.z);
+      const tar = inside(p, p.eyes, v);
+      W.pelvis.x = 0.14 + 0.8 * down;
+      W.spine.x = 0.12 + 0.36 * down;
+      W.chest.x = 0.1 + 0.12 * down;
+      W.hips.set(0, 0.92 - 0.16 * down, -0.05 - 0.14 * down);
+      const a = p.t * 7;
+      W.R.at.set(
+        tar.x + lerp(0.045 * Math.cos(a), 0.09, wipe),
+        tar.y + lerp(0.17, 0.27 - 0.05 * Math.abs(Math.sin(p.t * 5)), wipe),
+        tar.z - 0.05 + lerp(0.045 * Math.sin(a), 0, wipe),
+      );
+      W.R.at.lerp(v2.set(-0.2, 0.98, 0.28), 1 - down);
+      aimFist(W.R, -1, fist.set(-0.1, -1, 0.25), IN.set(1, 0, 0.2));
+      W.R.pole.set(0.8, 0.2, -0.6);
+      // The other hand on her knee takes the weight of it.
+      W.L.at.set(0.15, lerp(0.9, 0.6, down), lerp(0.12, 0.2, down));
+      W.L.fingers.set(-0.3, -0.7, 0.6);
+      W.L.palm.set(-0.2, -0.5, -0.9);
+      W.L.pole.set(1, 0.1, -0.2);
+      b.look = p.eyes;
+      b.quick = 9;
+      if (p.t > 3.2) p.enter('work');
+      return;
+    }
     W.pelvis.x = 0.14;
     W.spine.x = 0.16;
     W.chest.x = 0.12;
     W.hips.z = -0.07;
-    W.footL.z = 0.12;
-    W.footR.z = -0.18;
-    // A hand on the keel to steady her, or the boat.
-    W.L.at.set(0.26, 1.04, 0.42);
+    // Strokes along the boat, each below the last, the tip of the brush on the skin of her; then lifted, and back to begin the next.
+    const beat = p.t / 1.25;
+    const n = Math.floor(beat);
+    const c = beat - n;
+    const drawn = smooth(0.02, 0.62, c);
+    const back = smooth(0.66, 1, c);
+    const off = Math.sin(Math.PI * clamp((c - 0.62) / 0.38));
+    // Down the side of her in three steps, and up again.
+    const row = 3 - Math.abs(((((n + back) % 6) + 6) % 6) - 3);
+    const from = (p.position.x - boat.x) * Math.cos(yaw) - (p.position.z - boat.z) * Math.sin(yaw);
+    const long = 0.3 + 0.12 * pick(n + p.round * 7, 6);
+    const u = clamp((from - 0.02 + long * (drawn - back - 0.5)) / things.CURRACH.half, -0.93, 0.93);
+    const skin = things.hull(u, -(0.35 + 0.2 * row));
+    const tip = inside(p, onBoat(boat, yaw, skin, v), v);
+    p.eyes.copy(onBoat(boat, yaw, skin, v2));
+    fist.set(0.12, -0.42, 0.85).normalize();
+    W.R.at.copy(tip).addScaledVector(fist, -0.25 / b.scale);
+    W.R.at.z -= 0.07 * off;
+    W.R.at.y += 0.05 * off;
+    aimFist(W.R, -1, fist, IN.set(1, -0.3, 0));
+    W.R.pole.set(0.8, -0.5, -0.4);
+    W.spine.y = -0.1 * clamp(tip.x * 2, -1, 1);
+    // A hand on the keel to steady her, or the boat, moved along now and then.
+    const lean = things.hull(clamp((from + 0.24 + 0.08 * pick(p.round, 8)) / things.CURRACH.half, -0.93, 0.93), -0.12);
+    W.L.at.copy(inside(p, onBoat(boat, yaw, lean, v), v));
+    W.L.at.y += 0.03;
     W.L.fingers.set(-0.25, 0, 1);
     W.L.palm.set(0, -1, 0.1);
     W.L.pole.set(0.8, -0.6, -0.3);
-    const k = p.t * 1.9;
-    const s = Math.sin(k);
-    const lift = Math.max(0, Math.cos(k)) * 0.05;
-    W.R.at.set(-0.12 + 0.26 * s, 0.98 - 0.05 * s * s + lift, 0.36 - 0.03 * s * s);
-    aimFist(W.R, -1, fist.set(0.25 * Math.cos(k), -0.62, 0.8), IN.set(1, -0.3, 0));
-    W.R.pole.set(0.8, -0.5, -0.4);
-    p.eyes
-      .copy(p.position)
-      .add(v.set(Math.sin(yaw) * 0.6 - Math.cos(yaw) * (0.12 - 0.26 * s), 0.95, Math.cos(yaw) * 0.6 + Math.sin(yaw) * (0.12 - 0.26 * s)));
     b.look = p.noticed > 0.5 && p.t % 6 > 3.5 ? null : p.eyes;
     b.quick = 11;
     if (p.state === 'brow') {
@@ -2244,21 +2394,34 @@ const HABITS: Record<PersonId, Habit> = {
       ball.position.set(0.05, 0.11, 0.42);
       return;
     }
-    // Bounce: down from the hand, up into it.
-    const c = (p.t * 1.35) % 1;
+    // Bounce: down from the hand, up into it. Every so often it goes across in front of her to the other one.
+    const beat = p.t * 1.35;
+    const n = Math.floor(beat);
+    const c = beat - n;
+    const which = (k: number) => ((((k + p.round) % 9) + 9) % 9 < 5 ? -1 : 1);
+    const S = which(n);
+    const next = which(n + 1);
     const fall = 1 - Math.abs(2 * c - 1) ** 1.7;
     const y = lerp(1.0, 0.11, fall);
-    const push = Math.max(0, 1 - Math.min(c, 1 - c) * 5);
-    ball.position.set(-0.17, y, 0.42);
-    W.R.at.set(-0.17, 1.06 + 0.09 * push, 0.33);
-    W.R.fingers.set(0.1, -0.15 + 0.3 * push, 1);
-    W.R.palm.set(0, -1, 0);
-    W.R.pole.set(0.7, -0.8, -0.4);
-    W.R.spread(0.85);
-    W.L.at.set(0.27, 0.95, 0.24);
-    W.L.fingers.set(-0.1, -0.1, 1);
-    W.L.palm.set(-0.5, -1, 0);
+    ball.position.set(lerp(0.17 * S, 0.17 * next, c), y, 0.42);
     W.spine.x = 0.08;
+    W.spine.y = 0.09 * lerp(S, next, c);
+    for (const H of [1, -1] as const) {
+      const h = W.hand(H);
+      // Down after it as it leaves, and there with a little give when it comes back.
+      const push = Math.max(H === S ? 1 - c * 4 : 0, H === next ? 1 - (1 - c) * 4 : 0, 0);
+      const mine = H === S || H === next;
+      h.at.set((mine ? 0.17 : 0.27) * H, mine ? 1.075 + 0.055 * push : 0.95, mine ? 0.34 : 0.24);
+      h.fingers.set(-0.1 * H, mine ? -0.15 + 0.3 * push : -0.1, 1);
+      h.palm.set(mine ? 0 : -0.5 * H, -1, 0);
+      h.pole.set(0.7, -0.8, -0.4);
+      h.spread(mine ? 0.85 : 0.5);
+    }
+    // At the ball now and then, and out over the field for the rest.
+    if (n % 4 === 1 || S !== next) {
+      p.eyes.copy(p.position).add(v2.set(Math.sin(yaw) * 0.6, 0.5, Math.cos(yaw) * 0.6));
+      b.look = p.eyes;
+    }
     b.quick = 14;
   },
 
@@ -2321,7 +2484,8 @@ const HABITS: Record<PersonId, Habit> = {
         h.fingers.set(-0.45 * S, 0.8, 0.25);
         h.palm.set(-0.85 * S, -0.4, 0.1);
         h.spread(0.42, 0.42, 0.4);
-        h.pole.set(0.75, -1, 0.1);
+        // Elbows in against her, which is what keeps the glasses still.
+        h.pole.set(0.12, -1, 0.02);
       }
       W.chest.x = -0.05;
       const a = p.yaw + 0.3 * Math.sin(now * 0.47);
@@ -2355,39 +2519,71 @@ const HABITS: Record<PersonId, Habit> = {
     b.glad = 0.7;
     if (p.talking) {
       // She puts it down to talk: a hand that is saying something would wave it about.
-      pot.visible = false;
+      pot.visible = p.parts.cloth.visible = false;
       return;
     }
     pot.visible = p.state !== 'wipe';
+    p.parts.cloth.visible = p.state === 'wipe';
     if (pouring) {
-      // Lift, over to a cup, tip, and back up without a drip.
+      // Lift, over to a cup, tip, and back up without a drip. Then the next one along, and no two take as long.
+      const n = Math.floor(p.t / 4);
       const c = (p.t % 4) / 4;
-      const cup = Math.floor(p.t / 4) % 2 ? 0.12 : -0.2;
+      const cup = cupOf(p, n + p.round);
       const over = smooth(0.05, 0.3, c) * (1 - smooth(0.82, 0.98, c));
-      const tip = smooth(0.3, 0.42, c) * (1 - smooth(0.72, 0.8, c));
+      const full = 0.66 + 0.1 * pick(n + p.round * 5, 3);
+      const tip = smooth(0.3, 0.42, c) * (1 - smooth(full, full + 0.07, c));
       W.pelvis.x = 0.1 * over;
       W.spine.x = 0.05 + 0.1 * over;
       W.chest.x = 0.08;
       W.hips.z = -0.04;
-      W.R.at.set(-0.2 + (cup + 0.2) * over, table + 0.24 + 0.05 * tip, 0.25 + 0.06 * over);
-      aimFist(W.R, -1, fist.set(0, Math.cos(tip * 0.75), Math.sin(tip * 0.75)), IN.set(1, 0, 0));
+      // The spout is this far ahead of her fist and over it, so the fist is that far short of the cup.
+      const round = 0.5 * over;
+      const lean = tip * 0.75;
+      const reach = (0.285 * Math.cos(lean) + 0.056 * Math.sin(lean)) / b.scale;
+      const drop = (0.285 * Math.sin(lean) - 0.056 * Math.cos(lean)) / b.scale;
+      W.R.at.set(
+        lerp(-0.2, cup.x - Math.sin(round) * reach, over),
+        lerp(table + 0.24, cup.y + drop + 0.05, over),
+        lerp(0.25, cup.z - Math.cos(round) * reach, over),
+      );
+      fist.set(Math.sin(round) * Math.sin(lean), Math.cos(lean), Math.cos(round) * Math.sin(lean));
+      aimFist(W.R, -1, fist, IN.set(Math.cos(round), 0, -Math.sin(round)));
       W.R.pole.set(0.9, -0.5 + 0.5 * tip, -0.3);
-      // The other hand keeps the lid on.
-      W.L.at.set(0.19, table + 0.03, 0.27);
-      W.L.fingers.set(-0.2, -0.1, 1);
+      // The other hand keeps the lid on, and waits by the edge of the table between times.
+      const lid = v2
+        .copy(W.R.at)
+        .addScaledVector(fist, 0.125 / b.scale)
+        .addScaledVector(W.R.fingers, 0.135 / b.scale);
+      W.L.at.set(0.19, table + 0.03, 0.27).lerp(lid.add(v.set(0.055, 0.035, -0.03)), over);
+      W.L.fingers.set(lerp(-0.2, -0.85, over), lerp(-0.1, -0.35, over), lerp(1, 0.4, over));
       W.L.palm.set(0, -1, 0);
       W.L.pole.set(0.8, -0.6, -0.4);
+      W.L.spread(0.5);
       p.eyes
         .copy(p.position)
-        .add(v.set(Math.sin(p.yaw) * 0.5 + Math.cos(p.yaw) * cup, 0.78, Math.cos(p.yaw) * 0.5 - Math.sin(p.yaw) * cup));
+        .add(v.set(cup.x * Math.cos(p.yaw) + cup.z * Math.sin(p.yaw), 0.78, cup.z * Math.cos(p.yaw) - cup.x * Math.sin(p.yaw)));
       b.look = over > 0.3 ? p.eyes : null;
-      b.quick = 9;
+      b.quick = 11;
     } else if (p.state === 'wipe') {
       W.pelvis.x = 0.16;
       W.spine.x = 0.18;
       W.chest.x = 0.1;
       W.hips.z = -0.08;
-      W.R.at.set(-0.05 + 0.15 * Math.sin(now * 5), table + 0.035, 0.42 + 0.06 * Math.cos(now * 5));
+      // Round and round in one place, then on to the next, leaning on the other hand.
+      const place = Math.floor(p.t / 1.6);
+      const on = smooth(0.75, 1, p.t / 1.6 - place);
+      const where = (k: number) => -0.07 + 0.15 * pick(k + p.round * 3, 9);
+      const rub = 0.06 * (1 - on);
+      W.R.at.set(
+        lerp(where(place), where(place + 1), on) + rub * Math.sin(now * 6.5),
+        table + 0.045 + 0.03 * Math.sin(Math.PI * on),
+        0.4 + rub * Math.cos(now * 6.5),
+      );
+      W.L.at.set(0.24, table + 0.035, 0.27);
+      W.L.fingers.set(-0.15, -0.05, 1);
+      W.L.palm.copy(DOWN);
+      W.L.pole.set(0.9, -0.3, -0.5);
+      W.L.spread(0.7);
       W.R.fingers.set(0.1, 0, 1);
       W.R.palm.copy(DOWN);
       W.R.spread(0.6);
@@ -2425,20 +2621,36 @@ const HABITS: Record<PersonId, Habit> = {
     W.knees.set(0.16, 0.2, 1);
     W.footL.set(0.13, 0.15, 0.4);
     W.footR.set(-0.12, 0.12, 0.33);
-    // One stitch: through, draw it out to the side, and snug it down.
-    const c = (now * 0.42 + p.n) % 1;
-    const pull = looking ? 0 : smooth(0.25, 0.55, c) * (1 - smooth(0.72, 0.95, c));
+    // One stitch: through, draw it out to the side, and snug it down. Seven of them, no two as quick, and then she shakes the
+    // mesh out along her knees and takes up the next.
+    const age = now * 0.42 + p.n * 8;
+    const bout = Math.floor(age / 8);
+    const at = age - bout * 8;
+    const quick = 0.12 * Math.sin(at * 2.1 + bout);
+    const stitch = Math.floor(at + quick);
+    const c = at + quick - stitch;
+    const spread = looking ? 0 : smooth(7.05, 7.25, at) * smooth(8, 7.8, at);
+    const pull = looking ? 0 : smooth(0.25, 0.55, c) * (1 - smooth(0.72, 0.95, c)) * (1 - spread);
     const poke = looking ? 0 : smooth(0, 0.12, c) * (1 - smooth(0.16, 0.28, c));
-    W.L.at.set(0.1, 0.78 + 0.02 * pull, 0.36);
-    W.L.fingers.set(-0.75, 0.1, 0.55);
+    // Along the row a little with every one.
+    const along = 0.045 - 0.016 * Math.min(stitch, 6);
+    W.L.at.set(0.075 + along, 0.765 + 0.015 * pull, 0.35);
+    W.L.fingers.set(-0.75, 0.05, 0.55);
     W.L.palm.set(0.1, 0.5, -0.9);
     W.L.spread(0.2);
     W.L.pole.set(0.7, -0.9, -0.3);
-    W.R.at.set(-0.03 - 0.25 * pull + 0.04 * poke, 0.79 + 0.23 * pull, 0.37 - 0.08 * pull);
+    const long = 0.2 + 0.07 * pick(stitch + bout * 9, 5);
+    W.R.at.set(along - 0.055 - long * pull + 0.04 * poke, 0.775 + (0.12 + 0.4 * long) * pull, 0.36 - 0.08 * pull);
     W.R.fingers.set(0.6, 0.1, 0.7);
     W.R.palm.set(0.3, -0.8, -0.3);
     W.R.pinch();
     W.R.pole.set(0.8, -0.7, -0.3);
+    if (spread > 0) {
+      // Both hands out over it, and a small tug.
+      const tug = 0.02 * Math.sin(at * 16);
+      W.L.at.lerp(v.set(0.25, 0.755 + tug, 0.4), spread);
+      W.R.at.lerp(v.set(-0.24, 0.765 - tug, 0.4), spread);
+    }
     b.quick = 9;
     b.busyHands = 1;
     p.eyes.copy(p.position);
@@ -2463,11 +2675,17 @@ const HABITS: Record<PersonId, Habit> = {
     W.chest.set(0.1, 0, -0.02);
     W.footL.set(0.12, 0.25, -0.2);
     W.footR.set(-0.1, 0.1, -0.02);
+    // Leaning out as far as the stones are, though only so far once he has a hand up.
+    const far = clamp((Math.max(p.stones?.L?.z ?? 0, p.stones?.R?.z ?? 0) - 0.36) / 0.24) * (p.state === 'work' ? 1 : 0.7);
+    W.hips.z += 0.13 * far;
+    W.pelvis.x += 0.12 * far;
+    W.spine.x += 0.06 * far;
     for (const S of [1, -1] as const) {
       const h = W.hand(S);
-      h.at.set(0.07 * S, top + 0.045, 0.34 + 0.03 * S);
-      h.fingers.set(-0.85, 0.02, 0.35).multiplyScalar(S);
-      if (S < 0) h.fingers.z = 0.35;
+      const stone = S > 0 ? p.stones?.L : p.stones?.R;
+      if (stone) h.at.copy(stone).y += 0.03;
+      else h.at.set(0.07 * S, top + 0.045, 0.34 + 0.03 * S);
+      h.fingers.set(-0.6 * S, 0.02, 0.6);
       h.palm.set(0, -1, 0.05);
       h.spread(0.75);
       h.pole.set(1, -0.25, -0.2);
@@ -2590,7 +2808,15 @@ const HABITS: Record<PersonId, Habit> = {
         W.R.fingers.set(0.1, -0.5, 0.85);
         W.R.palm.set(0.2, -0.9, -0.3);
       }
-      p.eyes.copy(p.position).add(v.set(Math.sin(p.yaw) * 0.45, 0.05, Math.cos(p.yaw) * 0.45));
+      // There it goes, in fits and starts, across in front of him; and round his finger.
+      const { beetle } = p.parts;
+      const legs = p.t + 0.5 * Math.sin(p.t * 2.3);
+      const [s, c] = [Math.sin(p.yaw) * b.scale, Math.cos(p.yaw) * b.scale];
+      const [bx, bz] = [0.11 - 0.03 * legs, 0.56 + 0.035 * Math.sin(legs * 0.9)];
+      beetle.visible = true;
+      beetle.position.set(p.position.x + c * bx + s * bz, p.position.y, p.position.z - s * bx + c * bz);
+      beetle.rotation.y = p.yaw - Math.PI / 2 + 0.5 * Math.cos(legs * 0.9);
+      p.eyes.copy(beetle.position);
       b.look = p.noticed > 0.6 && p.t > 5.5 ? null : p.eyes;
       b.quick = 7;
       return;

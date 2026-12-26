@@ -2292,6 +2292,15 @@ export class KeeperMotion {
       return clamp(Math.hypot(x, y, z) * 1.5);
     };
     BEND.value.set(crook('elbowL'), crook('elbowR'), crook('kneeL'), crook('kneeR'));
+    for (let i = 0; i < 2; i++) {
+      // How far the forearm is out of line with the upper arm, whichever way it is twisted.
+      const bone = i ? 'elbowR' : 'elbowL';
+      v1.copy(this.rest[i ? 'handR' : 'handL'])
+        .sub(this.rest[bone])
+        .normalize();
+      const bent = Math.acos(clamp(v2.copy(v1).applyQuaternion(B[bone].quaternion).dot(v1), -1, 1));
+      M.elbows[i].scale.setScalar(lerp(0.6, 1, smooth(1, 1.9, bent)));
+    }
     // The cape is out only while it is carrying her.
     const aloft = P.mode === 'glide';
     if (aloft) this.hangCloth(M.cape, M.capeRest, 'chest', dt, st, jump || !M.capeMesh.visible);

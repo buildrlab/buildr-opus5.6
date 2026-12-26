@@ -105,6 +105,13 @@ const pole = new THREE.Vector3();
 const q1 = new THREE.Quaternion();
 const UP = new THREE.Vector3(0, 1, 0);
 
+/** How high the inside of a currach is, from her own middle: `z` ahead along her and `x` to the side. */
+function boards(x: number, z: number): number {
+  const end = Math.max(Math.abs(z) - 1, 0);
+  const side = Math.max(Math.abs(x) - 0.2, 0);
+  return -0.085 + (z > 0 ? 0.12 : 0.045) * end * end + 2.6 * side * side;
+}
+
 export class Body {
   readonly at = new THREE.Vector3();
   yaw = 0;
@@ -175,6 +182,10 @@ export class Body {
   /** How far through a stride, 0..1: the left foot comes down at 0. */
   get step(): number {
     return this.phase;
+  }
+  /** How big a stool they need: a child has a lower one, or the feet would not reach. */
+  get stool(): number {
+    return this.scale < 0.82 ? this.scale : 1;
   }
   /** A foot lifted while standing: which, and how high, 0..1. */
   kick(S: 1 | -1, k: number): void {
@@ -546,8 +557,9 @@ export class Body {
     this.face(dt, time, now.hips.y, now.pelvis.x + now.spine.x + now.chest.x, 0);
     for (const S of [1, -1] as const) {
       const f = S > 0 ? now.footL : now.footR;
-      // Heels on the boards, a good way below the seat.
-      v1.set(f.x, -0.34 / scale + 0.095, f.z);
+      // On the boards, which come up towards the bow and the sides, and not out through them.
+      const x = THREE.MathUtils.clamp(seat.x + f.x * scale, -0.27, 0.27);
+      v1.set((x - seat.x) / scale, (boards(x, seat.z + f.z * scale) - seat.y) / scale + 0.095, f.z);
       figure.foot(S, v1, pole.set(now.knees.x * S, now.knees.y, now.knees.z), e2.set(0, S * f.y, 0, 'YXZ'));
       folk.rig.get(S > 0 ? 'toeL' : 'toeR').rotation.x = 0;
       figure.hand(S, now.hand(S));

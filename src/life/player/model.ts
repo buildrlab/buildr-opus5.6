@@ -138,6 +138,8 @@ export interface KeeperModel {
   feel: Morphs;
   /** Left hand and right: how far each finger is held out straight. */
   fingers: number[][];
+  /** What fills out the sleeves at a sharp bend: left, right. It has to be small when they are straight. */
+  elbows: THREE.Object3D[];
   /** Smile, open, round. */
   lips: Morphs;
   rig: Rig;
@@ -217,16 +219,18 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   trash.push(hair.mesh.geometry, hair.mesh.material as THREE.Material, hair.mesh.customDepthMaterial!);
 
   // Inside each sleeve, where a sharp bend would otherwise pinch it flat.
-  for (const e of [1, -1]) {
-    const g = keep(new THREE.SphereGeometry(0.047, 18, 12).translate((0.292 - SLOPE.in) * e, 1.119 - SLOPE.down, -0.02));
+  const elbows = ([1, -1] as const).map((e) => {
+    const g = keep(new THREE.SphereGeometry(0.047, 18, 12));
     const { count } = g.attributes.position;
     g.setAttribute('aStuff', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
     g.setAttribute('aKnit', new THREE.BufferAttribute(new Float32Array(count).fill(CLOTH.oilskin), 1));
     const c = new Float32Array(g.attributes.position.count * 3);
     for (let i = 0; i < c.length; i += 3) OIL.toArray(c, i);
     g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-    shed.push(put(e > 0 ? 'elbowL' : 'elbowR', new THREE.Mesh(g, coat), 0, 0, 0));
-  }
+    const ball = put(e > 0 ? 'elbowL' : 'elbowR', new THREE.Mesh(g, coat), (0.292 - SLOPE.in) * e, 1.119 - SLOPE.down, -0.02);
+    shed.push(ball);
+    return ball;
+  });
   const skinM = std(SKIN, 0.6);
   if (!low) flesh(skinM);
   const scrap: { dispose(): void }[] = [];
@@ -440,6 +444,7 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
     brows,
     feel,
     fingers,
+    elbows,
     lips,
     rig,
     root,

@@ -469,7 +469,7 @@ export class Company {
       return;
     }
     p.goal.yaw = m.yaw;
-    W.hips.set(0, 0.585 / Math.max(0.77, b.scale), -0.02);
+    W.hips.set(0, (0.585 * b.stool) / b.scale, -0.02);
     W.pelvis.set(0.05, 0, 0);
     W.spine.set(0.08, 0, 0);
     W.chest.set(0.05, 0, 0);

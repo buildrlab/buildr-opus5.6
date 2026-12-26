@@ -14,6 +14,8 @@ export class Pulse {
   private slow = false;
   /** 0..1, how far they have all taken it up. */
   on = 0;
+  /** It broke off, and nobody stirs until it is taken up again. */
+  still = false;
   readonly off: () => void;
 
   constructor(ctx: Ctx) {
@@ -21,7 +23,10 @@ export class Pulse {
       ctx.events.on('music:beat', () => this.hear()),
       ctx.events.on('music:tune', ({ kind }) => (this.slow = kind === 'air')),
       // The tune has stopped short, and every hand with it.
-      ctx.events.on('ending:gap', () => (this.last = -9)),
+      ctx.events.on('ending:gap', () => {
+        this.last = -9;
+        this.still = true;
+      }),
     ];
     this.off = () => offs.forEach((f) => f());
   }
@@ -30,6 +35,7 @@ export class Pulse {
     if (gap < 0.12) return;
     if (gap < 1.3) this.gap = lerp(this.gap, gap, 0.4);
     this.last = this.time;
+    this.still = false;
     this.count++;
   }
   update(dt: number): void {
@@ -65,8 +71,8 @@ function together(b: Body, x: number, y: number, z: number, gap: number, wide: n
   }
 }
 
-/** Puts somebody who is standing in time with the music. Returns false when they would only stand there. */
-export function keepTime(id: PersonId, b: Body, pulse: Pulse): boolean {
+/** Puts somebody who is standing in time with the music, `since` seconds after they began. Returns false when they would only stand there. */
+export function keepTime(id: PersonId, b: Body, pulse: Pulse, since = 9): boolean {
   const { on } = pulse;
   if (on < 0.05) return false;
   const W = b.want;
@@ -75,7 +81,7 @@ export function keepTime(id: PersonId, b: Body, pulse: Pulse): boolean {
   const hit = Math.exp(-u * 7) * on;
   const which = Math.floor(at) % 2 ? 1 : -1;
   /** Hands still going up to where they clap move at the pace of hands; after that they must keep up. */
-  const quick = lerp(7, 45, smooth(0.25, 0.7, on));
+  const quick = lerp(7, 45, smooth(0.25, 0.7, on) * smooth(0.2, 0.9, since));
   b.busyHands = 1;
   b.glad = 0.85;
   W.nod = 0.05 * hit;

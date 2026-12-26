@@ -418,6 +418,7 @@ export function create(
       racers.update(dt, st);
       puca.update(dt, st);
       eyesOf(keeperModel.rig.get('head'), people.herEyes);
+      people.playing = session.on;
       people.update(dt, st);
       doorstep?.update(dt, st);
       flock?.update(dt, st);

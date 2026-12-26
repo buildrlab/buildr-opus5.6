@@ -135,6 +135,44 @@ export const goodScarf = () =>
     return out;
   });
 
+/** The twine from the last knot to the needle: a metre of it along +Y, to be drawn out to whatever length it is. */
+export const thread = () => bench((keep, m) => [rods(keep)([0, 0, 0], [0, 1, 0], 0.0028, m(0x3b8270))]);
+
+/** A black beetle, its head to +Z. */
+export const beetle = () =>
+  bench((keep, m) => {
+    const black = m(0x14121a);
+    const rod = rods(keep);
+    const out: THREE.Object3D[] = [
+      orb(keep, black, 0.0065, 0.005, 0.011, 0, 0.006, -0.004),
+      orb(keep, black, 0.0045, 0.0036, 0.005, 0, 0.0055, 0.009),
+    ];
+    for (const s of [1, -1]) {
+      for (const z of [-0.008, 0, 0.007]) out.push(rod([0.004 * s, 0.005, z], [0.014 * s, 0, z * 1.8], 0.0008, black));
+      out.push(rod([0.002 * s, 0.006, 0.013], [0.007 * s, 0.008, 0.022], 0.0006, black));
+    }
+    return out;
+  });
+
+/** The cloth she wipes the table with, bunched under a hand. */
+export const cloth = () =>
+  bench((keep, m) => {
+    const g = keep(new THREE.SphereGeometry(1, 28, 10));
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const a = Math.atan2(p.getX(i), p.getZ(i));
+      const k = 1 + 0.16 * Math.sin(a * 5 + 1) + 0.09 * Math.sin(a * 9);
+      p.setXYZ(i, p.getX(i) * k, p.getY(i) * (1 + 0.35 * Math.sin(p.getX(i) * 7 + p.getZ(i) * 4)), p.getZ(i) * k);
+    }
+    g.computeVertexNormals();
+    const o = new THREE.Mesh(g, m(0x9fb3c4));
+    // Flat under the palm, which is towards +X in a right hand, and out past the fingers.
+    g.rotateZ(-Math.PI / 2);
+    o.scale.set(0.011, 0.075, 0.095);
+    o.position.set(0.03, 0, 0.015);
+    return [o];
+  });
+
 /** A wooden netting needle, along its own +Y. */
 export const needle = () =>
   bench((keep, m) => {
@@ -273,10 +311,21 @@ const orb = (keep: Keep, m: THREE.Material, sx: number, sy: number, sz: number, 
 
 /** Length of the currach and how far it stands off the grass on its trestles. */
 export const CURRACH = { half: 2.55, wide: 0.6, keel: 1.06 };
+/** A point on her skin: `u` from stern to bow, -1..1, and `a` round from the keel, 1.5 at a gunwale. */
+export function hull(u: number, a: number, grow = 1): V3 {
+  const { half, wide, keel } = CURRACH;
+  // The bow sweeps, the stern is cut off nearly square.
+  const end = u > 0 ? 1 - u ** 3.2 : 1 - 0.5 * (-u) ** 7;
+  const rise = u > 0 ? 0.3 * u ** 3 : 0.05 * u * u;
+  const w = wide * Math.max(0.02, end) ** 0.75;
+  const deep = 0.52 * Math.max(0.12, end) ** 0.35;
+  return [u * half, keel - rise - (1 - Math.cos(a) ** 0.8) * deep * 1.0 - (1 - grow) * 0.02, Math.sin(a) ** 1 * w * grow];
+}
+/** Where the tar pot stands, on her own side of the boat, and how high its rim is. */
+export const TAR = { x: -1.5, z: -0.92, rim: 0.3 };
 /** Upside down on two trestles, to be half tarred by `upturned` in game/timber.ts. Runs along X. */
 export function currach(): THREE.BufferGeometry {
   return bench((keep, m) => {
-    const { half, wide, keel } = CURRACH;
     const out: THREE.Object3D[] = [];
     const bare = new THREE.Color(0x8c7f68);
     const c = new THREE.Color();
@@ -285,21 +334,13 @@ export function currach(): THREE.BufferGeometry {
     const pos: number[] = [];
     const col: number[] = [];
     const idx: number[] = [];
-    const shape = (u: number, a: number, grow: number): V3 => {
-      // The bow sweeps, the stern is cut off nearly square.
-      const end = u > 0 ? 1 - u ** 3.2 : 1 - 0.5 * (-u) ** 7;
-      const rise = u > 0 ? 0.3 * u ** 3 : 0.05 * u * u;
-      const w = wide * Math.max(0.02, end) ** 0.75;
-      const deep = 0.52 * Math.max(0.12, end) ** 0.35;
-      return [u * half, keel - rise - (1 - Math.cos(a) ** 0.8) * deep * 1.0 - (1 - grow) * 0.02, Math.sin(a) ** 1 * w * grow];
-    };
     for (const grow of [1, 0.965]) {
       const base = pos.length / 3;
       for (let i = 0; i <= COLS; i++)
         for (let j = 0; j <= ROWS; j++) {
           const u = -1 + (i / COLS) * 1.995;
           const a = ((j / ROWS) * 2 - 1) * 1.5;
-          pos.push(...shape(u, a, grow));
+          pos.push(...hull(u, a, grow));
           // The outside of her is drawn by `upturned`, which knows it by being brighter than any paint.
           if (grow === 1) c.setRGB(2, 2, 2);
           else c.copy(bare).multiplyScalar(0.35);
@@ -324,7 +365,7 @@ export function currach(): THREE.BufferGeometry {
     for (const s of [1, -1]) {
       let last: V3 | null = null;
       for (let i = 0; i <= 16; i++) {
-        const p = shape((i / 16) * 1.94 - 0.97, 1.5 * s, 1.03);
+        const p = hull((i / 16) * 1.94 - 0.97, 1.5 * s, 1.03);
         if (last) out.push(rod(last, p, 0.02, ash));
         last = p;
       }
@@ -336,9 +377,9 @@ export function currach(): THREE.BufferGeometry {
     }
     // The tar pot, on three stones.
     const iron = m(0x1b1c1e);
-    out.push(cyl(keep, iron, 0.13, 0.16, 0.26, -0.95, 0.17, 1.12), cyl(keep, m(0x060606), 0.14, 0.14, 0.01, -0.95, 0.295, 1.12));
+    out.push(cyl(keep, iron, 0.13, 0.16, 0.26, TAR.x, 0.17, TAR.z), cyl(keep, m(0x060606), 0.14, 0.14, 0.01, TAR.x, 0.285, TAR.z));
     for (let i = 0; i < 3; i++)
-      out.push(orb(keep, m(0x8d8a84), 0.09, 0.06, 0.08, -0.95 + Math.sin(i * 2.1) * 0.14, 0.03, 1.12 + Math.cos(i * 2.1) * 0.14));
+      out.push(orb(keep, m(0x8d8a84), 0.09, 0.06, 0.08, TAR.x + Math.sin(i * 2.1) * 0.14, 0.03, TAR.z + Math.cos(i * 2.1) * 0.14));
     return out;
   });
 }
@@ -578,6 +619,8 @@ export const satchel = () =>
   });
 
 /** A round table with a cloth, cups for more people than there are, and a plate of scones. 0.72 high. */
+/** Where her six cups stand on it, from the middle. */
+export const CUPS = Array.from({ length: 6 }, (_, i) => ({ x: Math.sin(i * 1.047 + 0.4) * 0.32, z: Math.cos(i * 1.047 + 0.4) * 0.32 }));
 export const teaTable = () =>
   bench((keep, m) => {
     const cloth = m(0xf3eee0);
