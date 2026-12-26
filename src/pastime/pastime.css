@@ -54,6 +54,8 @@
 @media (max-width: 600px) { #ui.sport:not(#_):has(.finish.on) .low { top: calc(var(--edge, var(--safe)) + 104px); bottom: auto; } }
 /* Under "Challenge a friend", where that shows. */
 @media (max-width: 600px) { #ui.sport:not(#_):has(.finish.on):has(.dare:not([hidden])) .low { top: calc(var(--edge, var(--safe)) + 172px); } }
+/* Held sideways, a phone has no room over the card, and what was said has been heard by then. */
+@media (max-height: 480px) { #ui.sport:has(.finish.on) .say { visibility: hidden; } }
 /* The card has its own way out. */
 #ui:has(.finish.on) .quit { visibility: hidden; }
 /* Held upright, a phone has no room beside the round button, so the words go above it. */

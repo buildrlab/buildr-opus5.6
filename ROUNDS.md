@@ -756,3 +756,6 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 750 | In a tight finish the crowd made the same cheer over and over. | One murmur that climbs, a breath as the shot leaves, silence, and then the roar. |
 | 751 | Walking the island by day, you could go a long way and hear nobody at work. | Hens, a pump, an axe, a loom, a spade: a different one each time, where it belongs. None on Friday, out of respect for Manus. |
 | 752 | A knock on a door had lost its sound of wood. | It has it back. |
+| 753 | A game ended, and its card came up over nobody. | First there is a moment with whoever you played: a handshake, a hand on the shoulder, the rider pulling up beside you, or Bosun carrying the bowl back up the road. |
+| 754 | "Challenge a friend" came up over that moment. | It waits for the card, and goes when you play again. |
+| 755 | On a phone held sideways, the last thing said ran in behind the end card. | It has been heard by then, so it gives way. |
