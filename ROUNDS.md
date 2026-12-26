@@ -866,3 +866,5 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 860 | "That dog is looking at me as if I owe him money," said Nóra, and he was looking at somebody else. | He is looking at her. |
 | 861 | In the gale at the slip, a seal came up through the floor of the boat and sat in the sergeant's lap. | Swimming seals keep clear of the boat, wherever it is. |
 | 862 | On an upright phone, half the close talks had a yellow sleeve and a corner of her hair across one side. | The camera stands further out, and whoever is speaking has the picture. |
+| 863 | Beside the body, Manus's cap was a lump with an oval stuck to it. | A tweed cap lying open on the grass, with its leather band and its lining. |
+| 864 | Close up, her coat had pinpricks along the seams and her hair ended in cut ribbons. | Soft folds in the coat, and hair that thins to its ends with loose strands against the sky. |
