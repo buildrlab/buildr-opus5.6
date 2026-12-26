@@ -6378,9 +6378,7 @@ ${t9}
       vec3 skWorld = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
       vec3 skIn = skTomb(skWorld);
       float skSun = skSunAt(skWorld) * (1.0 - skIn.z);
-      if (aSilver > 0.0) material.diffuseColor = mix(material.diffuseColor, vec3(dot(material.diffuseColor, vec3(0.28, 0.58, 0.14))) * vec3(0.94, 1.0, 1.06), aSilver * (1.0 - skIn.z));
-      // By the moon alone, behind the shut door of the cell, there is hardly any colour left in things.
-      if (aHold.w > 0.5 && skIn.z > 0.5) material.diffuseColor = mix(material.diffuseColor, vec3(dot(material.diffuseColor, vec3(0.28, 0.58, 0.14))) * vec3(0.96, 1.0, 1.05), 0.66 * smoothstep(0.62, 0.78, skHoldAt(skWorld).x) * mix(0.45, 1.0, aHoldWay.z));`).replace(`getDirectionalLightInfo( directionalLight, directLight );`,`getDirectionalLightInfo( directionalLight, directLight );
+      if (aSilver > 0.0) material.diffuseColor = mix(material.diffuseColor, vec3(dot(material.diffuseColor, vec3(0.28, 0.58, 0.14))) * vec3(0.94, 1.0, 1.06), aSilver * (1.0 - skIn.z));`).replace(`getDirectionalLightInfo( directionalLight, directLight );`,`getDirectionalLightInfo( directionalLight, directLight );
  directLight.color *= skSun;`);let n=`vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );`;if(!e.lights_fragment_begin.includes(n))throw Error(`three: ambient light has changed`);e.lights_fragment_begin=e.lights_fragment_begin.replace(n,`${n}
     #if defined( STANDARD ) && ( NUM_POINT_LIGHTS > 0 )
       { vec3 skB = pointLights[ 0 ].position - ( viewMatrix * vec4( 0.0, 0.8, 0.0, 0.0 ) ).xyz - geometryPosition;
@@ -6391,7 +6389,10 @@ ${t9}
       // lightning lights one side of things, and leaves the other black
       if (aFlash > 0.0 && aRoom.w < 0.5) reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.62, 0.76, 1.0) * aFlash * (1.0 - skIn.z) * 2.6 * max(dot(skN, normalize(aFlashPos + vec3(0.0, 160.0, 0.0) - skWorld)), 0.0);
       if (aRoom.w > 0.5) { reflectedLight.indirectDiffuse *= skRoomAO(skWorld); reflectedLight.directDiffuse += diffuseColor.rgb * skRoom(skWorld, skN) * (0.35 + 0.65 * skRoomAO(skWorld)); }
-      else if (aHold.w > 0.5 && skIn.z > 0.5 && skHoldIn(skHoldAt(skWorld))) { reflectedLight.indirectDiffuse *= skIn.x; reflectedLight.directDiffuse += diffuseColor.rgb * skHold(skWorld, skN, cameraPosition); }
+      else if (aHold.w > 0.5 && skIn.z > 0.5 && skHoldIn(skHoldAt(skWorld))) { // by the moon alone, behind the shut door of the cell, there is hardly any colour left in things
+        float moonlit = smoothstep(0.62, 0.78, skHoldAt(skWorld).x) * mix(0.45, 1.0, aHoldWay.z);
+        vec3 own = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.28, 0.58, 0.14))) * vec3(0.98, 1.0, 1.02), 0.62 * moonlit);
+        reflectedLight.indirectDiffuse *= skIn.x; reflectedLight.directDiffuse += own * skHold(skWorld, skN, cameraPosition); }
       else if (aCaveOn.y > 0.5 && skIn.z > 0.0) {
         reflectedLight.indirectDiffuse *= skIn.x;
         reflectedLight.directDiffuse += diffuseColor.rgb * mix(skBeams(skWorld, skN), aCaveOn.y > 1.5 ? skMagLight(skWorld, skN) : skCaveLight(skWorld, skN), skIn.z);
