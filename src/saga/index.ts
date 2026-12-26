@@ -79,7 +79,7 @@ function caseAlone(week: readonly Chapter[]): Chapter[] {
 /** Behind her at the oars, a little to the side she is leaning, and facing her back, in the space of something turned the other way round from the boat. */
 const COAT = new THREE.Vector3(0, 0.258, -1.16);
 const SEATS: Record<Seat['who'], THREE.Vector3> = {
-  sorcha: new THREE.Vector3(0.17, 0.258, 1.98), grainne: new THREE.Vector3(0.21, 0.258, -1.95), sergeant: new THREE.Vector3(-0.21, 0.258, -1.95), manus: new THREE.Vector3(0, 0.258, 1.22),
+  sorcha: new THREE.Vector3(0.17, 0.258, 1.98), grainne: new THREE.Vector3(0.255, 0.258, -2.04), sergeant: new THREE.Vector3(-0.25, 0.258, -1.86), manus: new THREE.Vector3(0, 0.258, 1.22),
 };
 const EVERYBODY: readonly PersonId[] = ['nora', 'packie', 'sorcha', 'tadhg', 'grainne', 'colm', 'ingrid', 'delia'];
 /** From this far she is offered a way past the walk. */
