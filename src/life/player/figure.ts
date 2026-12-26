@@ -164,14 +164,16 @@ export class Figure {
 
   /**
    * After a pose that was made for level ground: both feet go up and down with the hill, soles along it, and the hips come down
-   * as far as the lower one needs. `ground` is how high it lies under a place, all in the figure's own space.
+   * as far as the lower one needs. `ground` is how high it lies under a place, all in the figure's own space. `sure`: a boot that is
+   * down has to be reached at once, whatever that does to the hips.
    */
-  settle(ground: (x: number, z: number) => number, dt: number): void {
+  settle(ground: (x: number, z: number) => number, dt: number, sure = false): void {
     const { rig, qHips, hips } = this;
     const H = rig.get('hips');
     qHips.copy(H.quaternion);
     hips.copy(H.position);
     let low = 0;
+    let need = 0;
     for (const S of [1, -1] as const) {
       const leg = S > 0 ? this.legL : this.legR;
       this.stands(S, leg);
@@ -180,9 +182,15 @@ export class Figure {
       // One in the air need not go down into the dip it is passing.
       leg.near = smooth(0.34, 0.12, ankle.y);
       low = Math.min(low, leg.lift * leg.near);
+      if (sure && leg.near > 0) {
+        const out = Math.hypot(ankle.x - 0.09 * S, ankle.z);
+        const top = ankle.y + leg.lift + 0.045 + Math.sqrt(Math.max(0.2, 0.612 - out * out));
+        need = Math.min(need, (top - hips.y) * leg.near);
+      }
     }
     // Not with every step, or the head would nod its way down a hill.
-    this.sunk = damp(this.sunk, Math.max(-0.2, low * 0.8), 5, dt);
+    if (sure) this.sunk = damp(this.sunk, Math.max(-0.3, need), need < this.sunk ? 45 : 9, dt);
+    else this.sunk = damp(this.sunk, Math.max(-0.2, low * 0.8), 5, dt);
     hips.y += this.sunk;
     H.position.y = hips.y;
     for (const S of [1, -1] as const) {

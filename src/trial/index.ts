@@ -50,6 +50,7 @@ const PAUSE = 2.2;
 
 const v = new THREE.Vector3();
 const v2 = new THREE.Vector3();
+const v3 = new THREE.Vector3();
 const aim = { x: 0, z: 0 };
 
 /** Null when the island has no field fit for it. */
@@ -476,6 +477,13 @@ class Trials implements Sport {
       this.field.ground(f.x, f.z, v2);
       v2.y += 0.5;
     }
+    // An upright phone has height to spare and no width: from further up, and drawn in until they fill it from side to side.
+    const upright = this.ctx.camera.aspect < 1;
+    let fit = 0;
+    if (upright && (this.phase !== 'ready' || this.since >= 2.6)) {
+      v.y += back * 0.16;
+      fit = this.fill(v, v2, goal);
+    }
     let wide = 0;
     if (this.pat.on) wide = this.pat.camera(this.ctx.camera.aspect < 1, v, v2);
     else if (this.after.on) wide = this.after.camera(this.ctx.camera.aspect < 1, v, v2);
@@ -484,13 +492,46 @@ class Trials implements Sport {
     this.camNew = false;
     this.camAt.lerp(v, k);
     this.camTo.lerp(v2, k);
-    this.camFov = damp(this.camFov, wide ? wide : this.ctx.camera.aspect < 1 ? 48 : this.phase === 'ready' && this.since > 2.6 && !small ? 44 : 33, 2, dt);
+    this.camFov = damp(this.camFov, wide ? wide : fit ? fit : upright ? 48 : this.phase === 'ready' && this.since > 2.6 && !small ? 44 : 33, 2, dt);
     position.copy(this.camAt);
     target.copy(this.camTo);
     this.tag('sheep', f.x, f.z);
     this.tag('dog', this.dog.x, this.dog.z);
     this.tag('pen', PEN.x, PEN.z);
     return this.camFov;
+  }
+
+  /** Turns the view to the middle of the sheep, the dog and as much of the way to the goal as there is room for; returns how wide it need be. */
+  private fill(from: THREE.Vector3, to: THREE.Vector3, goal: { x: number; z: number }): number {
+    const f = this.flock;
+    const { dog } = this;
+    const { aspect } = this.ctx.camera;
+    const part = (to: number, of: number, most: number) => of + clamp(to - of, -most, most);
+    let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+    const mid = Math.atan2(to.x - from.x, to.z - from.z);
+    const add = (x: number, z: number, up: number) => {
+      this.field.ground(x, z, v3);
+      const a = Math.atan2(v3.x - from.x, v3.z - from.z) - mid;
+      const across = Math.atan2(Math.sin(a), Math.cos(a));
+      const down = Math.atan2(v3.y + up - from.y, Math.hypot(v3.x - from.x, v3.z - from.z));
+      x0 = Math.min(x0, across);
+      x1 = Math.max(x1, across);
+      y0 = Math.min(y0, down);
+      y1 = Math.max(y1, down);
+    };
+    for (const s of [-1, 1]) {
+      add(f.x + 2.3 * s, f.z, s > 0 ? 1.4 : 0);
+      add(dog.x + 1.5 * s, dog.z, s > 0 ? 1.4 : 0);
+      add(part(goal.x, f.x, 6.5) + 1.2 * s, part(goal.z, f.z, 13), s > 0 ? 1.4 : 0);
+    }
+    const yaw = mid + (x0 + x1) / 2;
+    // The score and the buttons lie over the top and the foot of it.
+    const wide = Math.max(2 * Math.atan(Math.tan((x1 - x0) / 2) / aspect), (y1 - y0) / 0.56);
+    const fov = clamp((wide * 180) / Math.PI, 13, 48);
+    const pitch = (y0 + y1) / 2 + ((fov * Math.PI) / 180) * 0.04;
+    const far = Math.hypot(to.x - from.x, to.z - from.z);
+    to.set(from.x + Math.sin(yaw) * far, from.y + Math.tan(pitch) * far, from.z + Math.cos(yaw) * far);
+    return fov;
   }
 
   /** Names them while they are only a few pixels tall, which on a phone is most of the way down the field. */
@@ -501,8 +542,8 @@ class Trials implements Sport {
     const far = v.distanceTo(cam.position);
     const tall = innerHeight / (2 * Math.tan((cam.fov * Math.PI) / 360) * far);
     v.project(cam);
-    const on = (k !== 'pen' || this.judge.part === 'pen') && tall < (k === 'dog' ? 32 : 15) && Math.abs(v.x) < 0.94 && Math.abs(v.y) < 0.94 && v.z < 1 && (this.phase === 'run' || (this.phase === 'ready' && this.since > 4));
-    this.hud.tag(k, on, (v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight);
+    const on = (k !== 'pen' || this.judge.part === 'pen') && tall < (k === 'dog' ? 32 : 15) && (Math.abs(v.x) < 0.94 || cam.aspect < 1) && Math.abs(v.y) < 0.94 && v.z < 1 && (this.phase === 'run' || (this.phase === 'ready' && this.since > 4));
+    this.hud.tag(k, on, (clamp(v.x, -0.86, 0.86) * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight);
   }
 
   update(dt: number, st: GameState): void {

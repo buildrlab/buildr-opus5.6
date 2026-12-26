@@ -59,3 +59,5 @@
   #ui .s-bar button { padding: 3px 10px; min-height: 34px; font-size: 14px; }
 }
 .s-note[hidden] { display: none; }
+/* Not across her face. */
+@media (min-width: 900px) { .s-top { left: var(--safe); translate: none; text-align: left; } }

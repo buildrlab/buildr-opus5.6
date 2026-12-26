@@ -32,8 +32,7 @@ export class Hud {
       </div>`;
     parent.append(this.root);
     this.root.querySelectorAll<HTMLElement>('[data-p]').forEach((e) => (this.el[e.dataset.p!] = e));
-    this.cue = new Cue(this.root.querySelector('.al-foot')!);
-    this.el.tip.before(this.cue.root);
+    this.cue = new Cue(this.root);
     this.root.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ask]');
       if (!b) return;

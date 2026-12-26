@@ -117,3 +117,5 @@
 #ui.sport .t-use[data-word] svg { display: none; }
 #ui.sport .t-use[data-word]::before { content: attr(data-word); font: italic 23px/1 'Fell', Georgia, serif; }
 #ui.sport .t-use[data-held]::after { display: block; content: attr(data-held); bottom: 20px; font: 500 13px/1 'Alegreya Sans', sans-serif; }
+/* Other people's talk can wait until the game is over: it was written up across whoever was playing. */
+#ui.sport .heard { visibility: hidden; }

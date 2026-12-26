@@ -1028,6 +1028,10 @@ class CallOut implements Sport {
       const near = Math.hypot(s.at.x - boat.afloat.position.x, s.at.z - boat.afloat.position.z);
       l.strength = s.fate === 'water' ? s.flash * 1.6 + 0.28 * clamp(1.4 - near / 45) * (0.6 + 0.4 * Math.sin(state.time * 5 + i)) : 0;
       l.strength *= lerp(dying, 1, clamp(1.4 - near / 10));
+      // From across the water it has to carry. Seen close, it is a small lamp on a jacket, and there is a face beside it.
+      const eye = clamp(l.at.distanceTo(ctx.camera.position) / 16);
+      l.size *= lerp(0.2, 1, eye);
+      l.strength *= lerp(0.45, 1, eye);
     });
 
     const l = lamps.list[n];

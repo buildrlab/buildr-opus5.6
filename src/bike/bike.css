@@ -43,7 +43,7 @@
   .bk-tip { font-size: 16px; }
   .b-shout { top: 27vh; }
   /* Behind her wheel, over the left thumb and clear of the bell. */
-  #ui[data-device='touch'] .bike:not(.over) .bk-foot { bottom: calc(var(--edge, var(--safe)) + max(112px, 17vh)); padding-inline: var(--safe) 104px; }
+  #ui[data-device='touch'] .bike:not(.over) .bk-foot { bottom: calc(var(--edge, var(--safe)) + max(112px, 17vh)); padding-inline: var(--safe) calc(var(--safe) + 96px); }
   #ui:has(.say.on) .b-shout { top: 19vh; }
 }
 @media (max-height: 480px) {

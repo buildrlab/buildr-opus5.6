@@ -37,7 +37,7 @@
   .pf-way { width: 44vw; }
   /* Under the line where people talk. */
   .pf-wind { top: calc(var(--edge, var(--safe)) + 142px); font-size: 15px; }
-  .pf-shout { top: 27vh; }
+  .pf-shout { top: 36vh; }
   .pf-tip { margin-inline: 14px; }
   /* Clear of the round button. */
   [data-device='touch'] .pf-foot { bottom: calc(var(--edge, var(--safe)) + 116px); padding-inline: 0; }

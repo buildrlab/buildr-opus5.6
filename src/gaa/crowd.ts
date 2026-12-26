@@ -2,6 +2,7 @@
  * The home crowd: a few islanders along the wall, with bunting and a banner. Everybody is one skinned mesh on one long
  * skeleton, so they cost a single draw call between them; the cloth is a second.
  */
+import { Boots, heel } from './boots';
 import { Gate } from './gate';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -487,6 +488,8 @@ export interface Runner {
   /** Sitting: 0..1 how far down, and the height of what is sat on. */
   sat?: number;
   seat?: number;
+  /** Boots that stay where they come down: for those seen close to, on their way somewhere. */
+  sure?: boolean;
 }
 
 /** Anybody who can be made to run about, whoever's bones they are. `root` says where they should stand. */
@@ -727,6 +730,8 @@ class Fan {
 
   private gait = 0;
   private moving = 0;
+  private sunk = 0;
+  private boots: Boots | null = null;
   /** Where the hurley is, in the body's frame: grip, along, face. */
   readonly ash = new Float32Array(9);
   /** Running about in a game. */
@@ -746,6 +751,11 @@ class Fan {
     this.gait = (this.gait + (v0 * dt) / span) % 1;
     this.moving = damp(this.moving, clamp(v0 / 1.4), 10, dt);
     const m = this.moving;
+    const boots = r.sure ? (this.boots ??= new Boots()) : null;
+    if (boots) {
+      boots.step(dt, r.x, r.z, r.yaw, look.tall);
+      this.gait = boots.gait;
+    }
     const run = soft((v0 - 1.2) / 2.5) * m;
     const jog = Math.sin(this.gait * Math.PI * 2);
     const kick = r.move === 'punt' ? soft((t + 0.42) / 0.12) * (1 - soft((t - 0.45) / 0.2)) : 0;
@@ -775,6 +785,12 @@ class Fan {
     );
     const sat = r.sat ?? 0;
     const seat = (r.seat ?? 0.9) / look.tall;
+    if (boots && !sat) {
+      // Quickly down when a leg needs it, and no quicker up than a body goes.
+      const want = Math.min(0, boots.hips - v.y);
+      this.sunk = damp(this.sunk, Math.max(-0.16, want), want < this.sunk ? 40 : 12, dt);
+      v.y += this.sunk;
+    }
     if (sat > 0) v.set(v.x, lerp(v.y, seat + 0.1, sat), v.z - 0.03 * sat);
     const lean = 0.05 + 0.17 * run + woe * 0.2 - joy * 0.08 + stoop * 1.0 + reach * 0.3 - block * 0.08;
     this.figure.trunk(
@@ -825,10 +841,17 @@ class Fan {
         z = lerp(z, S > 0 ? 0.42 : 0.34, sat);
         tip = lerp(tip, 0, sat);
       }
-      this.figure.foot(S, v.set(x, y + jump, z), w.set(0.12 * S, 0.1, 1), e1.set(tip, 0.12 * S, 0));
+      if (boots && !sat) {
+        const b = S > 0 ? boots.left : boots.right;
+        heel(b, v);
+        this.figure.foot(S, v, w.set(0.12 * S + Math.sin(b.turn) * 0.5, 0.1, 1), e1.set(b.tip, b.turn, 0, 'YXZ'));
+        e1.order = 'XYZ';
+      } else this.figure.foot(S, v.set(x, y + jump, z), w.set(0.12 * S, 0.1, 1), e1.set(tip, 0.12 * S, 0));
 
       const H = S > 0 ? L : R;
       H.at.set(0.29 * S, 0.88, 0.07);
+      // Walking, each arm goes with the other leg.
+      if (boots) H.at.z -= 0.13 * m * S * Math.cos(this.gait * Math.PI * 2);
       H.fingers.set(0.05 * S, -1, 0.2);
       H.palm.set(-S, 0, 0);
       H.pole.set(0.6, -0.5, -0.8);

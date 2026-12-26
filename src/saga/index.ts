@@ -896,7 +896,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       for (let d = 0.9; d < far + 0.6; d += 0.4) {
         const x = at.x + Math.sin(yaw + turn) * d;
         const z = at.z + Math.cos(yaw + turn) * d;
-        if (colliders.blocks(x, at.y + 1, z, 0.15) || world.heightAt(x, z) > at.y + 1) n += 1;
+        if (colliders.blocks(x, at.y + 1, z, 0.15) || world.heightAt(x, z) > at.y + 1) n += 3;
         // Nor with somebody else's shoulder in the way.
         if (past.some((o) => Math.hypot(o.x - x, o.z - z) < 0.6)) n += 1;
       }
@@ -1427,7 +1427,12 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       life.command({ do: 'sit', at: new THREE.Vector3(x + 0.6, magBed(x + 0.6, z - 0.9), z - 0.9), yaw: -Math.PI / 2 });
     }
     // Her own face, from wherever there is nothing in the way.
-    const turn = [0.35, -0.35, 0.8, -0.8, 1.3].find((a) => !colliders.blocks(p.position.x + Math.sin(p.yaw + a) * 2.1, p.position.y + 1.5, p.position.z + Math.cos(p.yaw + a) * 2.1, 0.3)) ?? 0.35;
+    let turn = this.clearTurn(p.position, p.yaw, 1.9, [0.35, -0.35, 0.8, -0.8, 1.3, -1.3, 1.8, -1.8, 2.4, -2.4]);
+    if (Math.abs(turn) > 1) {
+      // She would be seen from behind: while it is dark, she turns to where it is open.
+      stage.place(p.position.clone(), p.yaw + turn - Math.sign(turn) * 0.35);
+      turn = Math.sign(turn) * 0.35;
+    }
     const face = (position: THREE.Vector3, target: THREE.Vector3) => {
       const a = p.yaw + turn;
       position.set(p.position.x + Math.sin(a) * 2.1, 0, p.position.z + Math.cos(a) * 2.1);
@@ -3865,7 +3870,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
             this.lit.copy(position).lerp(target, 0.4).y += 0.5;
             return innerWidth < innerHeight ? 48 : 36;
           });
-      } else upon(SEATS[who], 0.12, 2.1);
+      } else upon(SEATS[who], 0.12, innerWidth < innerHeight ? 3 : 2.1);
       events.emit('peril:beat', { id: 'crew', beat: 'empty' });
       yield 0.7;
       yield* this.speak(who === 'manus' ? 'sorcha' : who, seat.empty!);

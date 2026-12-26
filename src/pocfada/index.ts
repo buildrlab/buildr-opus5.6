@@ -969,8 +969,8 @@ class PocFada implements Sport {
     } else {
       const { went } = this;
       const c = went ?? b;
-      const a = this.heading + 0.4 + Math.min(this.t, 9) * 0.13;
       const back = phase === 'over' ? 6.4 : 4.4;
+      const a = this.heading + this.clear(c, back) + Math.min(this.t, 9) * 0.13;
       v.set(c.x - Math.sin(a) * back, c.y + (phase === 'over' ? 2.1 : 1.7), c.z - Math.cos(a) * back);
       w.set(c.x, c.y + 0.4, c.z);
       quick = 4;
@@ -994,6 +994,20 @@ class PocFada implements Sport {
     const wide = (tall && !this.after.on ? fov + 14 : fov) * (1 - 0.05 * this.punch);
     if (phase === 'aim' || phase === 'load') keepIn(position, target, b, wide);
     return wide;
+  }
+
+  /** Where to begin going round the ball so that no flag and its heap of stones comes between, the whole way: near 0.4 if that will do. */
+  private clear(c: { x: number; z: number }, back: number): number {
+    const { flags } = this.course;
+    const free = (a: number) =>
+      flags.every((f) => {
+        const dx = f.x - c.x;
+        const dz = f.z - c.z;
+        const along = -(dx * Math.sin(a) + dz * Math.cos(a));
+        return along < 0.3 || along > back + 2 || Math.abs(dx * Math.cos(a) - dz * Math.sin(a)) > 1.5;
+      });
+    for (const o of [0.4, 0, -0.5, 0.9, -1, 1.5, -1.6, 2.2]) if ([0, 0.3, 0.6].every((k) => free(this.heading + o + k))) return o;
+    return 0.4;
   }
 
   /** The name and distance over the next flag, held to the edge of the screen when it is off it. */
@@ -1034,7 +1048,7 @@ class PocFada implements Sport {
       );
     shown.position.copy(v);
     // A sliotar is no bigger than an egg, and this is the part to watch.
-    look.least = damp(look.least, this.phase === 'fly' ? Math.max(0.0115, across(13, this.ctx.camera.fov) / 2) : across(7, this.ctx.camera.fov) / 2, 4, dt);
+    look.least = damp(look.least, this.phase === 'fly' ? Math.max(0.0115, across(13, this.ctx.camera.fov) / 2) : across(this.phase === 'rest' ? 13 : 7, this.ctx.camera.fov) / 2, 4, dt);
     look.update(
       dt,
       shown,

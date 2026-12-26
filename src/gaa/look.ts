@@ -140,12 +140,12 @@ export class Look {
         uniforms: { ...this.hoopLook, uPx: this.dotSize },
         vertexShader: /* glsl */ `varying vec2 vP;
           void main() { vP = position.xy * 1.15; vec4 v = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-            float s = max(0.24, 0.032 * -v.z / projectionMatrix[1][1]) * 1.15;
+            float s = max(0.24, 0.042 * -v.z / projectionMatrix[1][1]) * 1.15;
             v.xy += position.xy * s; gl_Position = projectionMatrix * v; }`,
         fragmentShader: /* glsl */ `varying vec2 vP; uniform vec3 uColor; uniform float uFade;
           void main() { float d = length(vP); float w = max(0.02, fwidth(d));
             float band = 1.0 - smoothstep(0.11, 0.11 + w, abs(d - 0.82)); float dot0 = 1.0 - smoothstep(0.16, 0.16 + w, d);
-            float edge = max(1.0 - smoothstep(0.2, 0.2 + w * 1.5, abs(d - 0.82)), 1.0 - smoothstep(0.26, 0.26 + w * 1.5, d));
+            float edge = max(1.0 - smoothstep(0.22, 0.22 + w * 1.5, abs(d - 0.82)), 1.0 - smoothstep(0.28, 0.28 + w * 1.5, d));
             float ink = max(band, dot0); float a = max(ink, edge * 0.8) * uFade; if (a < 0.01) discard;
             gl_FragColor = vec4(mix(vec3(0.01, 0.03, 0.03), uColor, ink), a); }`,
       }),

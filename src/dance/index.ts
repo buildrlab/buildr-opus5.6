@@ -361,7 +361,8 @@ class Dancer implements Sport {
     this.play_.power = units < set.from ? 0 : beat;
     this.hud.lane(caller.calls, units - caller.late / set.second, set.second, units < set.from ? 0 : (1 - beat) ** 3);
     const bar = (units - set.from) / set.width;
-    if (level > 0 && bar > 9) this.hud.tip('');
+    // Once she has the way of it, there are only her feet to look at.
+    if ((level > 0 && bar > 9) || (level === 0 && caller.most >= 8)) this.hud.tip('');
     else if (bar > 5) this.hud.tip(level ? 'Press each arrow as it reaches the ring.' : this.simply);
   }
 
@@ -395,14 +396,14 @@ class Dancer implements Sport {
     const tall = innerHeight > innerWidth;
     // Out in front, with the band over her shoulder, and creeping in when it is going well.
     const a = this.yaw + 0.42 * Math.sin(this.t * 0.11 + 0.6) + this.look.x;
-    const r = (tall ? 4.6 : 3.75) - this.near * 0.3;
+    const r = (tall ? 4.9 : 3.75) - this.near * 0.3;
     const { stand } = this;
     position.set(stand.x + Math.sin(a) * r, 0, stand.z + Math.cos(a) * r);
     position.y = Math.max(stand.y, this.deps.world.heightAt(position.x, position.z) + 0.1) + 0.85 - this.look.y * 1.5;
-    // At the end she stands over the card, or beside it where there is the width.
+    // Upright, her feet are kept above the steps and the buttons. At the end she stands over the card, or beside it where there is the width.
     this.drop = damp(this.drop, this.phase === 'rest' ? 1 : 0, 2, dt);
     const aside = tall ? 0 : 0.95 * Math.min(1.9, innerWidth / innerHeight) * this.drop;
-    target.set(stand.x + Math.cos(a) * aside, stand.y + (tall ? 0.45 - this.drop * 0.42 : 0.55 + this.drop * 0.2), stand.z - Math.sin(a) * aside);
+    target.set(stand.x + Math.cos(a) * aside, stand.y + (tall ? -0.06 : 0.55 + this.drop * 0.2), stand.z - Math.sin(a) * aside);
     return tall ? 56 : 48;
   }
 

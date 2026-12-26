@@ -1119,7 +1119,6 @@ class Alley implements Sport {
     let quick = 5;
     const follow = her.x * 0.34 + ball.x * 0.1;
     // Above and behind, so that the depth of the floor can be read.
-    const back = clamp(Math.min(her.z, -1.5) + 1.5, -5, 0) * (tall ? 0.3 : 0.6);
     if (tall) {
       // Upright there is little room at the sides, so it stays in behind them, low, with the front wall over their heads.
       const last = lerp(her.z, Math.min(her.z, this.him.z), 0.8);
@@ -1128,8 +1127,11 @@ class Alley implements Sport {
       this.toWorld({ x, y: 2.8, z }, v);
       this.toWorld({ x: x * 0.9, y: 0.3, z: z + 10 }, w);
     } else {
-      this.toWorld({ x: follow, y: 4.5, z: -11.6 + back }, v);
-      this.toWorld({ x: follow * 0.7, y: 0.95, z: 0.2 + back * 0.6 }, w);
+      // No further off than will keep the two of them, and the wall they play to, in the picture.
+      const last = Math.min(her.z, this.him.z);
+      const off = clamp(last, -5, 0.5);
+      this.toWorld({ x: follow * 1.15, y: 3.7, z: off - 6.4 }, v);
+      this.toWorld({ x: follow * 0.8, y: 0.75, z: off + 4.6 }, w);
     }
     if (phase === 'point' && this.closing && !this.butted) {
       this.toWorld({ x: clamp(ball.x * 0.4, -2, 2), y: 1, z: clamp(ball.z + this.beyond, BACK - 8, FRONT - 0.6) }, v);

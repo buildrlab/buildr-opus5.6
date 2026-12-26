@@ -106,6 +106,7 @@ export class Squad {
           solo: -1,
           eyes: new THREE.Vector3(),
           seat: TOP,
+          sure: true,
         },
       };
     }
@@ -242,7 +243,7 @@ export class Squad {
         this.at.sin = Math.sin(rotation.y) * tall;
         this.at.cos = Math.cos(rotation.y) * tall;
         this.at.tall = tall;
-        one.figure.settle(this.under, dt);
+        one.figure.settle(this.under, dt, true);
       }
       if (folk) {
         folk.root.position.copy(position);

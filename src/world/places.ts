@@ -638,6 +638,9 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
       const g = groundFor(b, y);
       b.set(Surf.Stone, STONE2); for (const s of [-0.75, 0.75]) b.box(s, g(s, -1.75) - 0.3, -1.75, 0.45, 1.75, 0.6, { jit: 0.09, round: true });
       b.box(0, g(0, -1.75) + 1.35, -1.75, 2.3, 0.34, 0.75, { jit: 0.08, round: true }); b.box(0, g(0, -1.9) - 0.2, -1.95, 1.2, 1.6, 0.18, { jit: 0.03, round: true });
+      // Nobody walks through it, and no picture is taken from behind it.
+      wallBox(b, -1.1, -1.8, 1.1, -1.8, 1.7, 0.7);
+      for (const s of [-1.15, 1.15]) { const [wx, wz] = b.world(s, 0); colliders.push({ kind: 'cylinder', x: wx, z: wz, r: 0.1, y0: y - 1, y1: y + 2 }); }
       b.set(Surf.Paint, 0x4a4642); b.box(0, g(0, -1.9) + 0.35, -1.85, 0.07, 0.78, 0.02); b.box(0, g(0, -1.9) + 0.82, -1.85, 0.46, 0.07, 0.02);
       b.set(Surf.Paint, 0xf3f0e8); for (let k = 0; k < 22; k++) { const a = 0.5 + (k / 22) * 5.3, R = 1.75 + r() * 0.25, x = Math.sin(a) * R, z = Math.cos(a) * R; if (z < -1.2 && Math.abs(x) < 1.2) continue; b.rock(x, g(x, z) - 0.06, z, 0.15 + r() * 0.11, 0.12, 0.15); }
       for (let k = 0; k < 16; k++) { const x = -1.2 + (k / 15) * 2.4, l = 0.22 + r() * 0.3, e = (r() - 0.5) * 0.16; if (Math.abs(x - 0.2) < 0.12) continue; b.set(Surf.Paint, [0xc8322b, 0xf0ead8, 0x2f6fb0, 0xe2a530, 0x3f8f52, 0xd77a9c][k % 6]); b.quad([x - 0.035, 1.9, 0.09], [x + 0.035, 1.9, 0.09], [x + 0.045 + e, 1.9 - l, 0.12], [x - 0.03 + e, 1.9 - l, 0.12]); }

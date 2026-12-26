@@ -47,3 +47,6 @@
 }
 
 .fish [data-ask] { min-height: 48px; }
+/* Nothing over her face, or over the fish she is holding up. */
+@media (min-width: 900px) { .f-card { max-width: 22vw; } .f-name { font-size: 50px; } #ui:has(.fish.on.over) .earned { left: 36vw; } }
+@media (max-width: 600px) and (orientation: portrait) { #ui:has(.fish.on.over) .earned { top: auto; bottom: calc(var(--edge, var(--safe)) + 112px); } }

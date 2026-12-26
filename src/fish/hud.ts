@@ -1,5 +1,6 @@
 /** Sea fishing on screen: how tight the line is, how far out the fish, and what it turned out to be. */
 import type { Input } from '../core/input';
+import { bigWord } from '../pastime/word';
 import { FISH, type FishId } from './kinds';
 import './fish.css';
 
@@ -81,6 +82,11 @@ export class Hud {
   /** Lights the round button on a phone, where there is no key to draw. */
   prod(on: boolean): void {
     this.root.classList.toggle('prod', on);
+  }
+
+  /** What the round button does just now, on a phone. */
+  word(word: string, held = ''): void {
+    bigWord(this.root, word, held);
   }
 
   tip(html: string): void {

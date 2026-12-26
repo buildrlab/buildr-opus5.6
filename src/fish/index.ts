@@ -647,7 +647,9 @@ class Angler implements Sport {
 
   private tips(device: Input['device']): void {
     const { hud } = this;
-    const use = device === 'touch' ? 'the round button' : device === 'gamepad' ? '<kbd>A</kbd>' : '<kbd>Space</kbd>';
+    const word = { aim: 'Cast', load: 'Cast', wait: 'Strike', bite: 'Strike', fight: 'Wind' }[this.phase as string] ?? '';
+    hud.word(word, word === 'Strike' ? '' : word && 'hold');
+    const use = device === 'touch' ? `<b>${word}</b>` : device === 'gamepad' ? '<kbd>A</kbd>' : '<kbd>Space</kbd>';
     switch (this.phase) {
       case 'aim':
       case 'load':
@@ -699,8 +701,9 @@ class Angler implements Sport {
       const yaw = stand.yaw + this.aim + this.round * 0.75;
       const fight = this.phase === 'fight' ? 1 : 0;
       // Further round to the side in a fight, where the bend in the rod can be seen.
-      let r = (tall ? 4.3 : 3.5) - fight * (tall ? 0.2 : 0.7);
-      const off = tall ? 0.55 + fight * 0.75 : 1.05 + fight * 0.8;
+      let r = (tall ? 4.3 : 3.5) + fight * (tall ? 0.5 : -0.7);
+      // An upright phone has not the width to go far round without losing her and the rod.
+      const off = tall ? 0.55 + fight * 0.2 : 1.05 + fight * 0.8;
       // Behind her, over the right shoulder, and closer in where the land rises at her back.
       const high = y + 2.25 - fight * 0.35;
       for (; ; r -= 0.35) {
@@ -827,6 +830,7 @@ class Angler implements Sport {
   stop(): void {
     if (!this.active) return;
     this.active = false;
+    this.hud.word('');
     const { state, life } = this.deps;
     state.player.play = null;
     // Turned round to the land, and a step or two up it: straight ahead is the sea.

@@ -835,3 +835,7 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 829 | When Nóra held up her empty form, the top of her head was cut off, and Gráinne's arm went through the sergeant's in the rescue boat. | Her face and the form are both in the picture, and the two in the boat have room. |
 | 830 | Nóra could be found standing on a sheet of white paper: one of the hidden pages, under her boots. | Pages lie clear of anybody's feet. |
 | 831 | Delia waved hello with a full teapot in her hand. | She nods, and minds the tea. |
+| 832 | At the holy well she was often filmed from behind its stones, with only the top of her hair to be seen, and she could walk straight through them. | The stones are solid, and the picture is taken from a side with nothing in the way. |
+| 833 | In the pitch thread's ten games on a phone, things that mattered were off the edge: the road past the bend, the next bowl, Bosun at the sheep pen, your own feet while dancing. | Each game keeps what you need in view, at a phone's size and a laptop's. |
+| 834 | The guards' feet slid as they strolled about the field. | Their boots stay where they are put. |
+| 835 | On a phone, the empty seat in the rescue boat was seen past an arm, with Sorcha's head cut off. | The camera stands back: the seat, and her beside it. |

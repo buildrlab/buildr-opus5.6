@@ -57,8 +57,10 @@ const WORDS = {
     [{ text: 'You throw it, and you walk after it, and you throw it again.', hold: 4.2 }, { text: 'Bosun has been training for this his whole life.', hold: 3.8 }],
   ],
   far: ['A mighty shot!', 'Look at her go!', 'Down the middle!'],
+  farGrass: ['A mighty shot!', 'Look at her go!', 'What a throw!'],
   fair: ['Good bowl', 'Grand', 'That will do'],
-  poor: ['Into the ditch', 'The road went the other way', 'We never saw that one'],
+  poor: ['A bit short', 'Not far, that one', 'It ran out of puff'],
+  poorGrass: ['Into the ditch', 'The road went the other way', 'We never saw that one'],
   record: [[{ text: 'The postman did it in one more, and he had the bicycle.', hold: 4.2 }]],
   done: [[{ text: "It's a lovely road, when you're in no hurry.", hold: 3.8 }], [{ text: 'Bosun would have carried it, he says, if anybody had asked.', hold: 4.2 }]],
 };
@@ -113,6 +115,7 @@ class Bowls implements Sport {
   private lean = 0;
   private mark = new THREE.Vector3();
   private road: Mark = { x: 0, z: 0, yaw: 0 };
+  private next: Mark = { x: 0, z: 0, yaw: 0 };
   private play1: Play;
   private wasHeld = false;
   private rolled = 0;
@@ -542,7 +545,8 @@ const dg = own(new THREE.BufferGeometry());
     else if (gone < 42) this.stops[1]++;
     this.rests.push(clamp(this.s / course.length));
     hud.rests(this.rests);
-    const said = gone > 78 ? WORDS.far : gone > 42 ? WORDS.fair : WORDS.poor;
+    const grass = this.deep > 0.5;
+    const said = gone > 78 ? (grass ? WORDS.farGrass : WORDS.far) : gone > 42 ? WORDS.fair : grass ? WORDS.poorGrass : WORDS.poor;
     hud.shout(`${said[this.throws % said.length]}`, 2);
     const ahead = Math.round(this.s - this.postmanAt(this.throws));
     // What became of a poor one, in as few words as will do.
@@ -670,11 +674,15 @@ const dg = own(new THREE.BufferGeometry());
     } else if (this.phase === 'roll') {
       // After it, low down, once it has gone past her.
       const k = smooth(clamp((this.t - 0.12) / 0.7));
-      const a = this.heading;
-      const back = lerp(6.4, 3.4, k);
       const b = iron.position;
-      v.set(b.x - Math.sin(a) * back, b.y + lerp(2.1, 1.05, k) + this.deep * 1.5, b.z - Math.cos(a) * back);
-      w.set(b.x + Math.sin(a) * 5 * k, b.y + 0.35, b.z + Math.cos(a) * 5 * k);
+      // From high enough, and turned enough, that the next of the road is seen in time to lean for it.
+      const on = this.course.at(this.s + 20, 0, this.next);
+      const bend = Math.atan2(on.x - b.x, on.z - b.z) - this.heading;
+      const a = this.heading + clamp(Math.atan2(Math.sin(bend), Math.cos(bend)), -0.7, 0.7) * 0.6 * k;
+      const back = lerp(6.4, 4.4, k);
+      v.set(b.x - Math.sin(a) * back, b.y + lerp(2.1, 1.95, k) + this.deep * 1.1, b.z - Math.cos(a) * back);
+      w.set(b.x + Math.sin(a) * 6 * k, 0, b.z + Math.cos(a) * 6 * k);
+      w.y = lerp(b.y + 0.35, world.heightAt(w.x, w.z) + 0.5, 0.6 * k);
       fov = lerp(52, 60, clamp(iron.speed / 24) * k);
     } else {
       const a = this.heading + 0.5 + this.t * 0.16;

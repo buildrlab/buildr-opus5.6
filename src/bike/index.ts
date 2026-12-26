@@ -522,7 +522,8 @@ class BikeRide implements Sport {
     const slim = clamp((1.2 - innerWidth / innerHeight) / 0.7);
     const over = 0.55 - 0.4 * slim;
     back += 1.3 * slim;
-    up += 0.35 * slim;
+    // An upright phone has room for the road over her head: from higher up it is seen going round the bend.
+    up += 1.25 * slim;
     const start = this.phase === 'ready' ? 1 - smooth(clamp(this.t / (COUNT - 0.3))) : 0;
     if (start) {
       yaw += start * 2.4;
@@ -541,7 +542,7 @@ class BikeRide implements Sport {
     v.set(mark.x, mark.y + 0.9, mark.z)
       .sub(look)
       .clampLength(0, 14);
-    look.addScaledVector(v, 0.34 * on);
+    look.addScaledVector(v, lerp(0.34, 0.6, slim) * on * on * on);
     eye.set(p.x - Math.sin(yaw) * back - Math.cos(yaw) * over * on, 0, p.z - Math.cos(yaw) * back + Math.sin(yaw) * over * on);
     eye.y = Math.max(p.y + up, deps.world.heightAt(eye.x, eye.z) + 0.9);
     near.lerp(eye, this.cut ? 1 : 1 - Math.exp(-13 * dt));

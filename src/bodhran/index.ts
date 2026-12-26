@@ -341,8 +341,8 @@ class Drummer implements Sport {
 
   camera(_dt: number, position: THREE.Vector3, target: THREE.Vector3): number {
     const { middle: c, stand } = this;
-    // Behind her shoulder, on the side her drum is, with the band beyond.
-    const a = this.yaw + Math.PI - 0.52 - 0.26 * Math.cos(this.t * 0.06) + this.look.x;
+    // Behind her shoulder, on the side her drum is and never so far round that her back hides it, with the band beyond.
+    const a = this.yaw + Math.PI - 0.68 - 0.1 * Math.cos(this.t * 0.06) + this.look.x;
     const tall = innerHeight > innerWidth;
     const r = tall ? 5.4 : 4.3;
     position.set(c.x + Math.sin(a) * r, 0, c.z + Math.cos(a) * r);
