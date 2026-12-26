@@ -2040,7 +2040,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     const [dx, dz] = [this.side.x * s + v.x * b, this.side.z * s + v.z * b];
     for (let d = upright ? 1.1 : 0.5; d <= out + 0.3; d += 0.3) {
       const [x, z] = [mx + dx * d, mz + dz * d];
-      if (colliders.blocks(x, y, z, 0.3) || world.heightAt(x, z) > y - 0.45) return false;
+      if (this.walled(x, y, z, 0.3) || world.heightAt(x, z) > y - 0.45) return false;
       if ([...life.people!.list, ...(life.people!.guests ?? [])].some((p) => p.here && p.id !== this.voice && Math.hypot(p.position.x - x, p.position.z - z) < 0.75)) return false;
     }
     this.from.set(mx + dx * out, y, mz + dz * out);
@@ -2063,6 +2063,11 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     };
     // Nor a post.
     const parted = (x: number, y: number, z: number) => [0.35, 0.5, 0.65, 0.8].some((k) => colliders.blocks(at.x + (x - at.x) * k, y + 1.3, at.z + (z - at.z) * k, 0.12));
+    // With room on one side or the other to see the two of them from.
+    const open = (a: number, x: number, y: number, z: number) => [1, -1].some((hand) => {
+      const [dx, dz] = [Math.cos(a) * hand, -Math.sin(a) * hand];
+      return !this.walled(x + dx * 0.8, y + 1.5, z + dz * 0.8, 0.3) && [0.8, 1.5, 2.15].every((d) => !this.walled((x + at.x) / 2 + dx * d, y + 1.45, (z + at.z) / 2 + dz * d, 0.3));
+    });
     let best = from;
     let least = Infinity;
     for (let i = 0; i < 16; i++) {
@@ -2070,7 +2075,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       const x = at.x + Math.sin(a) * apart;
       const z = at.z + Math.cos(a) * apart;
       const y = world.heightAt(x, z);
-      const worth = Math.abs(y - at.y) * 4 + Math.ceil(i / 2) * 0.2 + (colliders.blocks(x, y + 0.9, z, 0.38) || colliders.blocks(x, y + 0.6, z, 0.38) ? 50 : 0) + (parted(x, y, z) ? 25 : 0) + (others.some((o) => crosses(o, x, z)) ? 30 : 0);
+      const worth = Math.abs(y - at.y) * 4 + Math.ceil(i / 2) * 0.2 + (colliders.blocks(x, y + 0.9, z, 0.38) || colliders.blocks(x, y + 0.6, z, 0.38) ? 50 : 0) + (parted(x, y, z) ? 25 : 0) + (others.some((o) => crosses(o, x, z)) ? 30 : 0) + (open(a, x, y, z) ? 0 : 2);
       if (worth < least) [least, best] = [worth, a];
     }
     const x = at.x + Math.sin(best) * apart;
@@ -2110,12 +2115,18 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     return best;
   }
 
+  /** Whether something stands at the height of the lens, or so little under it that its top fills the picture. */
+  private walled(x: number, y: number, z: number, r: number): boolean {
+    const { colliders } = this.deps;
+    return colliders.blocks(x, y, z, r) || colliders.blocks(x, y - 0.4, z, r);
+  }
+
   private blocked(hand: number): boolean {
-    const { state, world, colliders } = this.deps;
+    const { state, world } = this.deps;
     const p = state.player.position;
     const x = p.x + this.side.x * hand * 0.8;
     const z = p.z + this.side.z * hand * 0.8;
-    return colliders.blocks(x, p.y + 1.5, z, 0.3) || world.heightAt(x, z) > p.y + 1;
+    return this.walled(x, p.y + 1.5, z, 0.3) || world.heightAt(x, z) > p.y + 1;
   }
 
   private facing = false;

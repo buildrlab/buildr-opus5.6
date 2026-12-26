@@ -812,3 +812,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 806 | The potato ridges at your gran's house were brown boxes. | They are heaped earth, slumped at the sides, with clods along the foot. |
 | 807 | Beside the new rope on Una's roof, the old ropes looked like flat yellow tape. | They are twisted, grey and mossy, and the new one stands out as it should. |
 | 808 | In the cell at night her coat glowed neon yellow under the moon. | The moonlight drains the colour out of everything, as it does. |
+| 809 | Talking to Packie on Tuesday, a standing stone could hide her, and then him. | A talk is filmed from a side with nothing in the way, and she stands where there is one. |
