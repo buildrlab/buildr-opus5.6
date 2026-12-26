@@ -1662,10 +1662,10 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     return (day === 4 && step > 0) || day === 5 || (day === 8 && step < 7);
   }
   /** Whoever has something on their face from what was said, and all of it gone again. */
-  private moved = new Set<string>();
+  private moved = new Map<string, [Mood, number]>();
   private easeFaces(): void {
     const { life } = this.deps;
-    for (const who of this.moved) who === HER ? life.feel?.('calm') : life.people?.feel?.(who as AnyId, 'calm');
+    for (const who of this.moved.keys()) who === HER ? life.feel?.('calm') : life.people?.feel?.(who as AnyId, 'calm');
     this.moved.clear();
   }
 
@@ -1721,14 +1721,24 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       ui.say([{ ...l, hold, who: hers ? HER : l.who ?? called(who) }]);
       if (l.mood) {
         hers ? life.feel?.(l.mood) : life.people!.feel?.(id, l.mood);
-        this.moved.add(hers ? HER : id);
+        this.moved.set(hers ? HER : id, [l.mood, 1]);
         own ||= hers;
+      } else {
+        // Gone on to something else, it goes off their face again, a good half of it with every line, and off hers if it was only caught.
+        const fades = (of: string) => {
+          const felt = this.moved.get(of);
+          if (!felt) return;
+          felt[1] *= 0.45;
+          of === HER ? life.feel?.(...felt) : life.people!.feel?.(of as AnyId, ...felt);
+        };
+        fades(hers ? HER : id);
+        if (!hers && !own && !this.grave()) fades(HER);
       }
       // What somebody feels is caught by whoever they are telling, unless she has a feeling of her own about it.
       const caught = hers || own ? null : l.mood ? CATCHES[l.mood] : !this.moved.has(HER) && this.grave() ? GRAVE : null;
       if (caught) {
         life.feel?.(...caught);
-        this.moved.add(HER);
+        this.moved.set(HER, [...caught]);
       }
       if (!hers) {
         life.people!.speak(id, hold - 0.4);

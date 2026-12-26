@@ -512,7 +512,12 @@
     gale: { seed: 'gannet-5', lit: 0, seconds: 2.4, bot: false, week: [8, 2],
       async setup() { await shown('sea'); step(1.1, false); } },
     nora: { seed: 'gannet-5', lit: 0, seconds: 2.5, bot: false, week: [8, 2],
-      async setup() { await shown('nora'); step(3.4, false); } },
+      async setup() {
+        await shown('nora');
+        // On to where she stops telling it as a story.
+        for (let i = 0; i < 900 && !/I do know why/.test(document.querySelector('.say').textContent); i++) { step(1 / 30, false); if (i % 30 === 29) await breathe(); }
+        step(0.9, false);
+      } },
     talk: { seed: 'gannet-5', lit: 0, seconds: 2.4, bot: false, week: [1, 1],
       async setup() {
         await day();
