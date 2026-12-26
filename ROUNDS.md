@@ -823,3 +823,6 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 817 | If Bosun barked twice, the guard smoking on the wall said the very same thing twice. | "There it is again. That sheep has a cough." |
 | 818 | While you listened to Ingrid's tape of the night of the murder, the picture was your own back on a cliff, and she was nowhere in it. | The two of you listen together, heads over the machine, and when the bird stops you see it on her face. |
 | 819 | "Take your hands out of your pockets, Mr Boyce." But he had been waving his blue fingers about all along, and when he was told to show them the picture was of the sergeant. | His hands stay in his pockets while he lies. Then they come out, slowly, close up, and you see the blue. |
+| 820 | The islanders' work, seen close up: Sorcha brushed the air, Delia poured tea into nothing, Packie's hands went through his stones. | Each has real things to work with. Tar pot and brush, twine, stones, cups, and a beetle for Tadhg. |
+| 821 | In the boat, boots went through the planks, and the front seat stuck out through both sides. | Feet rest inside the hull and the seat fits. |
+| 822 | On the last night, everybody not playing sat and clapped the same way. | They tap a foot, sway, and lean over with a word that ends in a laugh, and all stop at the gap in the last tune. |

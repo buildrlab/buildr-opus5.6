@@ -137,7 +137,8 @@ function hullGeometry(): { tar: THREE.BufferGeometry; wood: THREE.BufferGeometry
   parts.push(paint(new THREE.ExtrudeGeometry(board, { depth: 0.03, bevelEnabled: false }).translate(0, 0, STERN - 0.015), RAIL));
   for (const [z, deep] of [[0.42, 0.26], [-1.25, 0.24], [1.75, 0.24]]) {
     const { wide } = section((z - STERN) / LENGTH);
-    parts.push(box(wide * 1.86, 0.035, deep, 0, 0.27, z, RAIL));
+    // The one in the bow is where she narrows quickest, and it is cut to fit.
+    parts.push(box(wide * (z > 1 ? 1.68 : 1.86), 0.035, deep, 0, 0.27, z, RAIL));
   }
   for (const s of [1, -1]) {
     parts.push(box(0.1, 0.07, 0.34, s * PIN.x, PIN.y - 0.05, PIN.z, RAIL));
