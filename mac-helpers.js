@@ -105,7 +105,7 @@ globalThis.walks_=async(seed,day,step,every=7,marks=['home'],w=390,h=844)=>{awai
 // opening games from the title: await open_(['race','bowls'],390,844,'touch')
 globalThis.clk=(s)=>T.page.evaluate((s)=>{const b=document.querySelector(s);if(!b)return 'none';b.click();return b.innerText},s);
 globalThis.fr_=(n=30)=>T.page.evaluate((n)=>{const R=__sk.renderer.render;for(let i=0;i<n;i++){__sk.renderer.render=i<n-2?()=>{}:R;__sk.frame(1/30)}},n);
-globalThis.game_=async(id,w,h,dev)=>{await boot('gannet-5',w,h);await T.page.evaluate(()=>localStorage.removeItem('skerrylight:how'));if(dev!=='keyboard')await T.page.evaluate((d)=>__sk.input.setDevice(d),dev);await clk(`[data-a="${id}"]`);for(let i=0;i<7;i++){await fr_(30);await T.page.waitForTimeout(40)}};
+globalThis.game_=async(id,w,h,dev)=>{dev=dev||((h>w||h<500)?'touch':'keyboard');await boot('gannet-5',w,h);await T.page.evaluate(()=>localStorage.removeItem('skerrylight:how'));if(dev!=='keyboard')await T.page.evaluate((d)=>__sk.input.setDevice(d),dev);await clk(`[data-a="${id}"]`);for(let i=0;i<7;i++){await fr_(30);await T.page.waitForTimeout(40)}};
 globalThis.play_=()=>T.page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText.trim()=='Play')?.click());
 globalThis.touch_=()=>T.page.evaluate(()=>{__sk.input.setDevice('touch')});
 globalThis.open_=async(ids,w,h,dev)=>{for(const id of ids){try{await game_(id,w,h,dev);await on2_(1,.12,120);await play_();await on2_(1,.25,150)}catch(e){console.log(id,String(e).slice(0,100))}}console.log(ids.join(),await T.page.evaluate(()=>JSON.stringify(window.__errs??[])))};
