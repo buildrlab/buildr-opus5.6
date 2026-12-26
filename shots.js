@@ -444,6 +444,7 @@
     window: { seed: 'gannet-5', lit: 0, seconds: 4, bot: false, week: [0, 12],
       async setup() {
         await day();
+        for (let i = 0; i < 300 && !k.game.task?.at; i++) { step(0.3, false); await breathe(); }
         const at = k.game.task.at();
         k.game.stage.place(new Vector3(at.x + 1, ground(at.x + 1, at.z), at.z), 0);
         step(1, false);
@@ -505,8 +506,8 @@
     // Saturday's gale, as the game itself shows it: out on the water with the lightning, and then Nóra beside the lamp.
     gale: { seed: 'gannet-5', lit: 0, seconds: 2.4, bot: false, week: [8, 2],
       async setup() { await shown('sea'); step(1.1, false); } },
-    nora: { seed: 'gannet-5', lit: 0, seconds: 2.2, bot: false, week: [8, 2],
-      async setup() { await shown('nora'); step(2, false); } },
+    nora: { seed: 'gannet-5', lit: 0, seconds: 2.5, bot: false, week: [8, 2],
+      async setup() { await shown('nora'); step(3.4, false); } },
     talk: { seed: 'gannet-5', lit: 0, seconds: 2.4, bot: false, week: [1, 1],
       async setup() {
         await day();
@@ -773,7 +774,7 @@
 
   Object.assign(window.__shots, {
     // The last night: the band, and then the faces round it.
-    band: { seed: 'gannet-5', lit: 0, seconds: 3, bot: false, week: [9, 11], async setup() { await beat('ending:round', null, 3); } },
+    band: { seed: 'gannet-5', lit: 0, seconds: 3, bot: false, week: [9, 11], async setup() { await beat('ending:round', null, 0.6); } },
     faces: { seed: 'gannet-5', lit: 0, seconds: 4.4, bot: false, week: [9, 11], async setup() { await beat('ending:round', null, 18.5); } },
     // Saturday: the harbour lamp catches, with the two of them under it.
     harbour: { seed: 'gannet-5', lit: 0, seconds: 2.4, bot: false, week: [8, 4], async setup() { await beat('saga:beat', 'strike', 2.6); } },
