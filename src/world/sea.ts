@@ -225,6 +225,12 @@ void main() {
     }
   }
   c += aSunCol * sun * road * (1.0 - 0.88 * smoothstep(0.35, 0.8, aStorm)); // a gale's cloud lets no such light through
+  // By night, for whoever is down in the water: every ripple tips a facet of it to the sky, and round a swimmer that is most of the light there is.
+  if (aNight > 0.5 && L < 90.0 && cave < 1.0) {
+    vec2 tip = small + rip * 0.10 + vSlope * 0.6, moonward = normalize(aMoonDir.xz + 1e-4); float lift = dot(tip, moonward) * 5.0 + length(tip); lift = 0.5 + 0.5 * lift / (1.0 + abs(lift));
+    float here = smoothstep(90.0, 12.0, L) * (1.0 - cave) * smoothstep(0.5, 1.0, aNight) * (1.0 - 0.6 * gale);
+    c += vec3(0.25, 0.40, 0.60) * here * (0.020 + 0.036 * aMoon) * (0.22 + 2.0 * lift * lift * lift) * (1.0 - 0.45 * aStorm);
+  }
 
   // foam: lace at the edge, lines rolling in, whitecaps in the wind
   float lace = texture2D(tNoise, q * 0.12 + r1.ra * 0.12).g, fine = texture2D(tNoise, q * 0.41 - wd * aTime * 0.01).g;

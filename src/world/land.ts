@@ -221,6 +221,56 @@ vec3 skTurf(vec2 xz, float heath, float y) {
 }
 `;
 
+/** The hills from 30 metres off and more, for the ground and what is built out of it. */
+export const HILL = /* glsl */ `
+/** What the side of a hill is made of, seen from the next one: green where water gathers and pale on the ribs, with bracken, rushes and worn lines on it, each with its own edge */
+vec3 skHill(vec3 turf, vec3 p, vec3 wn, vec2 dn, vec4 spl, float tus, float fd, float eye) {
+  // the broad lie of it, from a map too coarse to show a hump: over 0.5 on a rib, under it in a hollow
+  vec4 wide = textureLod(tGround, skTex(p.xz), 3.6); float rib = clamp(0.5 + (wide.b - 0.5) * 2.4, 0.0, 1.0), slope = 1.0 - wn.y;
+  float open1 = fd * smoothstep(0.55, 0.25, spl.r) * smoothstep(4.0, 9.0, p.y) * smoothstep(2.0, 9.0, skPitch(p.xz).z) * smoothstep(1.0, 8.0, skField(p.xz));
+  if (open1 <= 0.0) return turf;
+  float g = dot(turf, vec3(0.35, 0.5, 0.15)), n1 = texture2D(tNoise, p.xz * 0.0125 + 0.7).r, n2 = texture2D(tNoise, p.xz * 0.055 + 0.21).r, px = max(length(dFdx(p.xz)), length(dFdy(p.xz)));
+  float lush = smoothstep(0.62, 0.30, rib + (n1 - 0.5) * 0.7 + 0.9 * slope);
+  vec3 sward = mix(vec3(0.235, 0.208, 0.092), vec3(0.108, 0.142, 0.042), lush) * (0.62 + 2.4 * g);
+  turf = mix(turf, sward, open1 * 0.84 * (1.0 - 0.75 * smoothstep(0.35, 0.65, spl.g)));
+  // bracken stands on the dry slopes, rushes in the wet: thickets with an edge, lit on the side of the sun and dark on the other
+  float at = n1 * 0.74 + n2 * 0.26, frond = texture2D(tNoise, p.xz * 0.42).a, soft = 0.012 + px * 0.022;
+  float dry = 0.605 - 0.10 * smoothstep(0.03, 0.12, slope) * smoothstep(0.34, 0.20, slope) + 0.18 * (0.5 - rib) + 0.16 * smoothstep(62.0, 88.0, p.y), damp = 0.405 - 0.20 * (rib - 0.42) - 0.16 * smoothstep(0.03, 0.10, slope);
+  float fern = smoothstep(dry - soft, dry + soft, at + (frond - 0.5) * 0.05), reed = smoothstep(damp + soft, damp - soft, at + (frond - 0.5) * 0.05);
+  if (fern + reed > 0.0) {
+    vec2 to = aSunDir.xz / max(length(aSunDir.xz), 0.05) * 2.6;
+    float a2 = texture2D(tNoise, (p.xz + to) * 0.0125 + 0.7).r * 0.74 + texture2D(tNoise, (p.xz + to) * 0.055 + 0.21).r * 0.26, lit = clamp((at - a2) * 20.0, -1.0, 1.0);
+#ifdef LOW
+    float rust = 0.35 * frond;
+#else
+    float rust = smoothstep(0.50, 0.72, texture2D(tNoise, p.xz * 0.013 + 0.4).r + (frond - 0.5) * 0.4);
+#endif
+    vec3 bk = mix(vec3(0.074, 0.098, 0.026), vec3(0.150, 0.118, 0.044), rust) * (0.66 + 0.7 * frond) * (1.0 + 0.42 * lit);
+    vec3 rs = vec3(0.066, 0.088, 0.036) * (0.70 + 0.6 * frond) * (1.0 - 0.30 * lit);
+    turf = mix(turf, bk, open1 * fern * 0.74); turf = mix(turf, rs, open1 * reed * 0.50);
+  }
+#ifndef LOW
+  // the ridges of old potato ground, straight down the hill, a plot here and a plot there; the plots keep to a rough grid as the fields did
+  if (eye < 420.0 && slope > 0.012 && slope < 0.12 && p.y < 78.0) {
+    vec2 q = vec2(p.x * 0.94 + p.z * 0.34, p.z * 0.94 - p.x * 0.34) / vec2(58.0, 74.0), id = floor(q), f = (fract(q) - 0.5) * vec2(58.0, 74.0), h2 = fract(sin(vec2(dot(id, vec2(27.1, 61.7)), dot(id, vec2(69.5, 18.3)))) * 4375.54);
+    if (h2.x < 0.44) {
+      vec2 mid = (id + 0.5) * vec2(58.0, 74.0); mid = vec2(mid.x * 0.94 - mid.y * 0.34, mid.y * 0.94 + mid.x * 0.34); vec2 fall = textureLod(tGround, skTex(mid), 4.0).rg - 0.5; float fl = length(fall);
+      vec2 half1 = vec2(13.0 + 12.0 * h2.y, 20.0 + 13.0 * fract(h2.x * 7.7)), inn = half1 - abs(f); fall = fl > 0.01 ? fall / fl : vec2(1.0, 0.0);
+      float in1 = smoothstep(0.0, 2.0, min(inn.x, inn.y) + (n2 - 0.5) * 14.0) * smoothstep(0.012, 0.03, fl), w = dot(p.xz, vec2(-fall.y, fall.x)) / 2.7 + (n2 - 0.5) * 0.5, wave = cos(w * 6.2832);
+      turf *= 1.0 + open1 * in1 * smoothstep(0.62, 0.22, px / 2.7) * (0.30 * wave + 0.05 + 0.16 * sin(w * 6.2832) * sign(dot(vec2(-fall.y, fall.x), aSunDir.xz))) * (1.0 - 0.8 * fern);
+    }
+  }
+  // where sheep go round the hill, one behind another: a pale worn line that keeps its height, not many of them, and none for long
+  if (slope > 0.02 && slope < 0.20) {
+    float tw = p.y / 6.5 + (n1 - 0.5) * 1.6 + (n2 - 0.5) * 0.25, off = abs(fract(tw) - 0.5) / max(fwidth(tw), 1e-4), here = smoothstep(0.50, 0.58, texture2D(tNoise, p.xz * 0.0092 + floor(tw) * 0.37).r);
+    turf = mix(turf, vec3(0.250, 0.212, 0.126), open1 * here * smoothstep(1.25, 0.45, off) * min(1.0, 0.55 / max(px, 0.05)) * 0.55 * (1.0 - 0.6 * fern));
+  }
+#endif
+  // and it is shaded by its own shape: hollows see less of the sky
+  return turf * mix(1.0, 0.76 + 0.44 * rib, open1);
+}
+`;
+
 /** Bare rock with painted strata. */
 export const ROCK = /* glsl */ `
 vec3 skRock(vec3 p, vec3 n) {
@@ -418,7 +468,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
       .replace('#include <common>', '#include <common>\nvarying vec3 vW;')
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0); vW = position;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vW;\nuniform vec4 uHearth;\n${main ? 'uniform sampler2D tTar;\n' : ''}${way ? 'uniform sampler2D tWay;\n' : ''}${ATM}\n${LAND}\n${LANDTEX}\n${GRAIN}\n${RINGS}\n${SURF}\n${TURF}\n${main ? QUARTZ.replace('skQuartz', 'skRock') : ROCK}\n`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vW;\nuniform vec4 uHearth;\n${main ? 'uniform sampler2D tTar;\n' : ''}${way ? 'uniform sampler2D tWay;\n' : ''}${ATM}\n${LAND}\n${LANDTEX}\n${GRAIN}\n${RINGS}\n${SURF}\n${TURF}\n${HILL}\n${main ? QUARTZ.replace('skQuartz', 'skRock') : ROCK}\n`)
       .replace('#include <color_fragment>', /* glsl */ `${open ? `
         { vec2 q = skCaveUW(vW.xz); if (q.x > -8.0 && q.x < 45.0 && abs(q.y) < 14.0 && vW.y > skCaveBed(q) && skHollow(vec3(q.x, vW.y, q.y)) < -0.17) discard; } // the sea cave` : ''}
         #ifdef MAIN
@@ -446,7 +496,12 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         Bit br = Bit(vec3(0.189), 0.416, vec2(0.0), 0.7, 1.0);
         // rock breaks through the turf along a ragged lip, with a shadow under the overhang
         float fr = (gr - 0.5) * 0.05 + (0.416 - bt.h) * 0.07 + (texture2D(tNoise, vW.xz * 1.3).a - 0.5) * 0.05 * smoothstep(90.0, 25.0, distance(vW, cameraPosition));
-        float rv = max((0.75 - wn.y - (n2 - 0.5) * 0.16 - (cav - 0.5) * 0.20) * 1.0 + fr, (min(smoothstep(88.0, 128.0, vW.y + (n1 - 0.5) * 60.0), smoothstep(0.26, 0.56, n2 + (cav - 0.5) * 1.4)) - 0.5) * 0.12 + fr);
+        // the slope is known only every stride and a half, so a small outcrop came out square: the place it is asked at is stirred about
+        float wyR = wn.y;
+        #ifndef MAIN
+        if (wn.y < 0.95) { vec2 q0 = texture2D(tGround, skTex(vW.xz + (texture2D(tNoise, vW.xz * 0.052 + 0.37).rg - 0.5) * 6.0 + (gr - 0.5) * 0.9)).rg * 2.0 - 1.0; wyR = sqrt(max(0.02, 1.0 - dot(q0, q0))); }
+        #endif
+        float rv = max((0.75 - wyR - (n2 - 0.5) * 0.16 - (cav - 0.5) * 0.20) * 1.0 + fr, (min(smoothstep(88.0, 128.0, vW.y + (n1 - 0.5) * 60.0), smoothstep(0.26, 0.56, n2 + (cav - 0.5) * 1.4)) - 0.5) * 0.12 + fr);
         #ifdef MAIN
         // grass hangs on as steep as it can root, in tongues down the ribs, and gives out toward the sea and in the wet clefts
         {
@@ -529,19 +584,24 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
             vec2 dn = wn.xz / max(length(wn.xz), 0.02);
             if (fd > 0.0${main ? ' || vW.y > 48.0' : ''}) {
             float comb = skComb(vW.xz, gx.xz, gy.xz, dn, vec2(0.115, 0.030)).b, tus = texture2D(tNoise, vW.xz * 0.15).g;
+          #ifdef LOW
+            const float track = 0.0;
+          #else
   // the tracks wander, and keep to a stretch of the hill here and there: even lines all over it look like a net from far off
             float stray = texture2D(tNoise, vW.xz * 0.0130).r - 0.5, ty = vW.y * 0.16 + stray * 0.9;
-            float track = texture2D(tNoise, vec2(ty, dot(vW.xz, vec2(0.7, 0.7)) * 0.009)).b * smoothstep(0.985, 0.93, wn.y) * smoothstep(0.47, 0.60, texture2D(tNoise, vW.xz * 0.0061 + 0.31).g + 0.5 * stray) * smoothstep(0.20, 0.05, fwidth(ty));
+            float track = texture2D(tNoise, vec2(ty, dot(vW.xz, vec2(0.7, 0.7)) * 0.009)).b * smoothstep(0.985, 0.93, wn.y) * smoothstep(0.70, 0.86, wn.y) * smoothstep(0.47, 0.60, texture2D(tNoise, vW.xz * 0.0061 + 0.31).g + 0.5 * stray) * smoothstep(0.20, 0.05, fwidth(ty));
+          #endif
             turf *= 1.0 + fd * (0.42 * (comb - 0.5) + 0.40 * (tus - 0.5) - 0.20 * smoothstep(0.52, 0.66, track));
+            turf = skHill(turf, vW, wn, dn, spl, tus, fd, eye);
           #ifdef MAIN
             float mount = smoothstep(48.0, 90.0, vW.y) * smoothstep(9.0, 34.0, eye);
             if (mount > 0.0) {
               float steep = 1.0 - wn.y, run = texture2D(tNoise, vW.xz * 0.0085 + 0.13).g, wet1 = smoothstep(0.62, 0.36, cav + (run - 0.5) * 0.5) * smoothstep(0.30, 0.12, steep), tuss = texture2D(tNoise, vW.xz * 0.36).r;
             #ifndef LOW
               // little steps in the hill, a stride apart, where the ground has crept and sheep have gone along it; they fork and die out
-              float ry = vW.y * 1.05 + (texture2D(tNoise, vW.xz * 0.028).r - 0.5) * 5.0, wr = fwidth(ry), tread = abs(fract(ry) - 0.5) * 2.0;
+              float ry = vW.y * 1.05 + (texture2D(tNoise, vW.xz * 0.028).r - 0.5) * 1.7, wr = fwidth(ry), tread = abs(fract(ry) - 0.5) * 2.0;
               float steps = smoothstep(0.08, 0.17, steep) * smoothstep(0.46, 0.40, steep) * smoothstep(0.40, 0.58, texture2D(tNoise, vW.xz * 0.019 + 0.5).b) * smoothstep(0.55, 0.18, wr);
-              turf *= 1.0 + mount * steps * (0.44 * smoothstep(0.15, 0.9, tread) - 0.24) * smoothstep(260.0, 90.0, eye);
+              turf *= 1.0 + mount * steps * (0.44 * smoothstep(0.15, 0.9, tread) - 0.24) * smoothstep(120.0, 40.0, eye) * (0.25 + 0.75 * smoothstep(0.42, 0.60, tuss));
             #endif
               turf = mix(turf, vec3(0.262, 0.226, 0.112) * (0.70 + 0.6 * tuss), mount * 0.55 * smoothstep(0.50, 0.66, run * 0.6 + tus * 0.4) * (1.0 - wet1));
               turf = mix(turf, vec3(0.070, 0.088, 0.036) * (0.6 + 0.8 * tuss), mount * 0.50 * wet1 * smoothstep(0.30, 0.62, tus));

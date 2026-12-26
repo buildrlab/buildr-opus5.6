@@ -7,7 +7,8 @@ import { Caves } from './caves';
 import { Far } from './far';
 import { Homes } from './homes';
 import { Quay, slipAt } from './quay';
-import { dress } from './dress';
+import { dress, inPins } from './dress';
+import { Mearing, spare } from '../mearing';
 import { Cotton, trail } from './trail';
 import { Gulf } from './gulf';
 import { makeLandTextures, shadeLand, makeTerrainMaterial, type LandTextures } from '../land';
@@ -26,6 +27,7 @@ export class Mainland {
   readonly road: THREE.Vector3[]; readonly climb: THREE.Vector3[];
   readonly home = { value: [1, 1, 1, 1, 1] };
   private built: THREE.MeshLambertMaterial; private wilds: Wilds; private caves: Caves; readonly quay: Quay; readonly homes: Homes; private far: Far; private cotton: Cotton; private gulf: Gulf;
+  readonly mearing: Mearing;
   private terrain: Terrain; private tar: { value: THREE.DataTexture };
 
   constructor(ctx: Ctx, tex: LandTextures) {
@@ -48,8 +50,11 @@ export class Mainland {
     this.homes = new Homes(ctx, m, m.homes, this.colliders, this.built, this.home);
     this.quay = new Quay(ctx, m, this.colliders, this.built, { heightAt: this.heightAt } as World);
     const slip = this.sites.slip.position; slip.y = slipAt(slip.x, slip.z)!;
+    const free = spare([m.bog, m.glen, m.low, m.climb, m.burn], 9, this.colliders, m.homes.map((q) => ({ x: q.x, z: q.z, r: 22 })));
+    this.mearing = new Mearing({ heightAt: m.heightAt, slopeAt: m.slopeAt, box: [-60, 400, -420, 260], from: 5, to: 130, metres: 5200, rocks: 60, steep: 0.27,
+      free: (x, z, r) => m.inland(x, z) > 14 && !inPins(m, x, z) && free(x, z, r) }, (n) => ctx.rng(`mainland/${n}`), tex, this.built, this.colliders, ctx.quality);
     this.object.name = 'mainland';
-    this.object.add(this.terrain.object, this.wilds.object, this.caves.object, this.quay.object, this.homes.object, this.far.object, this.cotton.mesh, this.gulf.mesh);
+    this.object.add(this.terrain.object, this.wilds.object, this.caves.object, this.quay.object, this.homes.object, this.far.object, this.cotton.mesh, this.gulf.mesh, this.mearing.object);
   }
 
   /** On the step of each door along the road, looking out at it: from the glen floor down to the strand */
@@ -69,5 +74,5 @@ export class Mainland {
     return b === 'rock' || b === 'cliff' ? 'rock' : b === 'moor' || b === 'summit' ? 'heather' : 'grass';
   }
   update(cam: THREE.Vector3, state: GameState) { this.terrain.update(cam); this.wilds.update(); this.quay.update(state); this.cotton.update(cam); this.gulf.update(cam, state.storm, state.dayTime); }
-  dispose() { this.terrain.dispose(); this.wilds.dispose(); this.caves.dispose(); this.quay.dispose(); this.homes.dispose(); this.far.dispose(); this.cotton.dispose(); this.gulf.dispose(); this.built.dispose(); this.tar.value.dispose(); for (const k of ['tHeight', 'tGround', 'tSplat'] as const) this.tex[k].value.dispose(); }
+  dispose() { this.mearing.dispose(); this.terrain.dispose(); this.wilds.dispose(); this.caves.dispose(); this.quay.dispose(); this.homes.dispose(); this.far.dispose(); this.cotton.dispose(); this.gulf.dispose(); this.built.dispose(); this.tar.value.dispose(); for (const k of ['tHeight', 'tGround', 'tSplat'] as const) this.tex[k].value.dispose(); }
 }

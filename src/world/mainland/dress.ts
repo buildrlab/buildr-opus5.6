@@ -130,7 +130,7 @@ export function dress(ctx: Ctx, m: MainlandMap, colliders: Collider[], t: Tools)
   void smooth; void r;
 }
 /** Among the hairpins, where nothing tall may stand: riders look across from one leg to the next. */
-function inPins(m: MainlandMap, x: number, z: number) {
+export function inPins(m: MainlandMap, x: number, z: number) {
   if (z < 8 || z > 230) return false; let a = 1e9, b = -1e9;
   for (const p of m.glen) if (Math.abs(p.z - z) < 14) { a = Math.min(a, p.x); b = Math.max(b, p.x); }
   return x > a - 9 && x < b + 9;

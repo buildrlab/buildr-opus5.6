@@ -8,6 +8,7 @@ import { makeCloudNoise } from './noise3';
 import { CloudMap } from './clouds';
 import { Atmosphere, shared, tomb as tombLight } from './atmosphere';
 import { Grain } from './grain';
+import { Mearing, spare } from './mearing';
 import { hearth, makeLandTextures, makeWay, shadeLand, wearLand, yardLand, peatLand, makeTerrainMaterial, SunMap } from './land';
 import { Beams, Shine, Weather } from './effects';
 import { buildPlaces } from './places';
@@ -137,16 +138,21 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   if (plots.far) wilds.clear(plots.far, 12.4, 10); if (plots.lockup) wilds.clear(plots.lockup, 6, 4.6);
   week.show();
   // the ground itself, once everybody's place on it is known
+  let mearing: Mearing;
   { const q = island.ruins.find((p) => p.kind === 'village'), cuts = week.marks.filter((m) => m.name.startsWith('turf')); if (q) yardLand(tex, { x: q.position.x, z: q.position.z, yaw: q.yaw });
-    root.userData.peat = peatLand(tex, island, q ? q.position : null, [
+    const keep = [
       ...island.ruins.map((p) => ({ x: p.position.x, z: p.position.z, r: p.radius + (p.kind === 'village' || p.kind === 'croft' || p.kind === 'pub' ? 14 : 3) })), ...sites.lighthouses.map((l) => ({ x: l.base.x, z: l.base.z, r: 15 })),
       ...[sites.launch, ...sites.pages, ...sites.shards, ...sites.braziers].map((p) => ({ x: p.position.x, z: p.position.z, r: 5 })), ...week.others(beds), ...(eighth ? [{ x: plots.goal!.x, z: plots.goal!.z, r: 15 }] : []),
       ...(plots.far ? [{ x: plots.far.x, z: plots.far.z, r: 26 }] : []), ...(plots.lockup ? [{ x: plots.lockup.x, z: plots.lockup.z, r: 14 }] : []),
-    ], cuts); }
+    ];
+    root.userData.peat = peatLand(tex, island, q ? q.position : null, keep, cuts);
+    const free = spare(sites.paths.map((p) => p.points), 9, places.colliders, keep);
+    mearing = new Mearing({ heightAt: island.heightAt, slopeAt: island.slopeAt, box: [-620, 620, -620, 620], from: 9, to: 66, metres: 4600, rocks: 46, steep: 0.17,
+      free: (x, z, r) => island.pitchAt(x, z) > 10 && island.fieldAt(x, z) > 8 && island.loughAt(x, z) > 9 && island.caveAt(x, z) > 8 && !island.strandAt(x, z) && free(x, z, r) }, (n) => ctx.rng(`world/${n}`), tex, places.material, places.colliders, ctx.quality); }
   const pier = island.ruins.find((q) => q.kind === 'pier'), burst = new Burst(pier ? { x: pier.position.x, z: pier.position.z, yaw: pier.yaw } : null, ctx.quality); isle.add(burst.object);
   let cover: Cover | null = null;
   const across = new Across(ctx.quality); isle.add(across.object);
-  isle.add(places.object, seabed.object, thorn.object, climb.object, stair.object, causeway.object, tomb.object, lough.object, cave.object, wilds.object, strand.object, week.object, beams.object, shine.object);
+  isle.add(places.object, seabed.object, thorn.object, climb.object, stair.object, causeway.object, tomb.object, lough.object, cave.object, wilds.object, strand.object, week.object, beams.object, shine.object, mearing.object);
   root.add(weather.object);
   root.add(atmosphere.sun, atmosphere.sun.target, atmosphere.hemi);
   root.userData.thorn = { position: thorn.position, from: thorn.from };
@@ -154,6 +160,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   root.userData.climb = climb;
   root.userData.wilds = wilds;
   root.userData.week = week;
+  root.userData.mearing = mearing;
   root.userData.burning = () => shine.burning();
   root.userData.beds = beds;
   root.userData.condy = friel.boat;
@@ -188,7 +195,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     object: root, sites, colliders: places.colliders, sky: atmosphere.sky,
     heightAt: (x, z) => here.heightAt(x, z), biomeAt: (x, z) => (away ? main!.map.biomeAt(x, z) : island.biomeAt(x, z)),
     get where() { return away ? 'mainland' as const : 'island' as const; },
-    get mainland() { return main ? { sites: main.sites as MainSites, road: main.road, burn: main.map.burn, climb: main.climb, doors: main.doors } : undefined; },
+    get mainland() { return main ? { sites: main.sites as MainSites, road: main.road, burn: main.map.burn, climb: main.climb, doors: main.doors, mearing: main.mearing } : undefined; },
     async travel(to) {
       if (to === 'mainland' && !main) { main = new Mainland(ctx, tex); root.add(main.object); }
       const go = to === 'mainland';
@@ -289,6 +296,6 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       weather.update(dt, state);
       terrain.update(ctx.camera.position);
     },
-    dispose() { eighth?.dispose(); main?.dispose(); way.tWay.value.dispose(); burst.dispose(); across.dispose(); grain.dispose(); terrain.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); stair.dispose(); causeway.dispose(); tomb.dispose(); lough.dispose(); cave.dispose(); wilds.dispose(); week.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
+    dispose() { mearing.dispose(); eighth?.dispose(); main?.dispose(); way.tWay.value.dispose(); burst.dispose(); across.dispose(); grain.dispose(); terrain.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); stair.dispose(); causeway.dispose(); tomb.dispose(); lough.dispose(); cave.dispose(); wilds.dispose(); week.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
   };
 }
