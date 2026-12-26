@@ -205,6 +205,10 @@ export class Atmosphere {
   gulf = 0;
   private shadowR = 60; private least = 0.3;
   private wasIn = false;
+  /** Metres up where the mist of a white morning lies: the far field is under it, and the ridges stand out of it */
+  hollow = 14;
+  /** Thinner, down to half, where the village lies far down in it: from its street the houses should still be seen */
+  thin = 1;
   private mistDir = new THREE.Vector2(-1, 0); private mistWas = 0; private veil = 0;
 
   strike(pos: THREE.Vector3, strength: number) {
@@ -329,7 +333,7 @@ export class Atmosphere {
     // up on the cliffs of the mainland there is always a little haze lying on the water, which is what tells how far down it is
     const gulf = this.gulf * smooth(70, 150, this.ctx.camera.position.y) * (1 - k);
     if (gulf > 0.004 && look.mist < gulf && mood.mist < gulf) { set(42, 0.0145 * gulf, 70, 34, 9); set(43, m.x, m.y, -1050, 0); }
-    else if (look.mist > 0.004 && mood.mist < 0.01) { set(42, 0.0145 * look.mist, look.mistTop, 25, 7); set(43, m.x, m.y, -1050, 0); }
+    else if (look.mist > 0.004 && mood.mist < 0.01) { set(42, 0.0145 * look.mist * this.thin, this.hollow + look.mistTop, 14, 6); set(43, m.x, m.y, -1050, 0); }
     else { set(42, 0.0145 * mood.mist * (1 - 0.7 * burn), lerp(36, 6, burn), lerp(25, 6, burn), lerp(6, 11, burn)); set(43, m.x, m.y, lerp(900, -1050, mood.come), 0); }
     // the shower is seen coming upwind, and going away downwind
     const veil = mood.now === 'shower' ? Math.min(1, mood.shower * 3) : 0;

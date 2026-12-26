@@ -129,6 +129,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   Object.assign(sites, { farField: friel.farField, keel: friel.keel, lockup: hold.site });
   const eighth = plots.goal && new Eighth(ctx, island, plots.goal, places.material, places.colliders, places.home);
   if (eighth) { isle.add(eighth.object); wilds.clear(plots.goal!, EIGHTH.x + 2.6, EIGHTH.z + 2.4); wearLand(tex, [eighth.door], []); root.userData.grainne = eighth.door; }
+  if (sites.farField) { const v = island.ruins.find((q) => q.kind === 'village'); atmosphere.hollow = sites.farField.position.y; if (v) atmosphere.thin = Math.min(1, Math.max(0.5, 14 / Math.max(1, atmosphere.hollow + 12 - v.position.y))); }
   const blue = places.spots.steps[1];
   if (blue) sites.una = { position: new THREE.Vector3(blue.x, blue.y, blue.z), yaw: blue.yaw };
   if (plots.far) wilds.clear(plots.far, 12.4, 10); if (plots.lockup) wilds.clear(plots.lockup, 6, 4.6);
