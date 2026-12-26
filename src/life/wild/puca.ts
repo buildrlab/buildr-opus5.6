@@ -232,6 +232,8 @@ export class Puca {
     const [sx, sy, sz] = STRETCH;
     const { build, geometry } = animal;
     this.geometry = geometry;
+    // Its face is all shadow, and the wrong size for a pony's.
+    geometry.userData.pony = false;
     for (const k of ['position', 'aRoot']) {
       const a = geometry.attributes[k] as THREE.BufferAttribute;
       for (let i = 0; i < a.count; i++) {
@@ -246,7 +248,12 @@ export class Puca {
       ...b,
       at: [b.at[0] * sx, longer(b.at[1], b.at[2]) * sy, b.at[2] * sz] as [number, number, number],
     }));
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide, shadowSide: THREE.BackSide });
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.5,
+      side: THREE.DoubleSide,
+      shadowSide: THREE.BackSide,
+    });
     this.crowd = new Crowd(bones, geometry, mat, 1, true, ctx.uniforms.uTime, ctx.uniforms.uWind);
     const before = mat.onBeforeCompile;
     mat.customProgramCacheKey = () => 'puca';

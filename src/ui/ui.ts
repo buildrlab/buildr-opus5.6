@@ -126,11 +126,11 @@ const HINTS: Record<Hint, (d: Device) => string> = {
   move: (d) => d === 'touch'
     ? 'Left thumb walks, right thumb looks. Go to the fire.'
     : d === 'gamepad' ? 'Left stick walks, right stick looks. Go to the fire.'
-      : `${key('W')}${key('A')}${key('S')}${key('D')} walk. Click, then move the mouse to look. Go to the fire.`,
+      : `${key('W')}${key('A')}${key('S')}${key('D')} walk. To look, click and move the mouse, or swipe two fingers on a trackpad. Go to the fire.`,
   walk: (d) => d === 'touch'
     ? 'Put your left thumb down and push to walk. Drag on the right to look around.'
     : d === 'gamepad' ? 'Left stick walks, right stick looks.'
-      : `${key('W')}${key('A')}${key('S')}${key('D')} or the arrows walk, and the view follows. Click to look about with the mouse.`,
+      : `${key('W')}${key('A')}${key('S')}${key('D')} or the arrows walk. To look about, swipe two fingers on a trackpad, or click and move the mouse.`,
   faster: (d) => (d === 'touch' ? 'Push right out to run.' : `Hold ${KEY.run[d]} to run.`),
   follow: (d) => (d === 'touch' ? 'Push the stick right out to run. Follow Bosun up the path.' : `Hold ${KEY.run[d]} to run. Follow Bosun up the path.`),
   fire: (d) => `${KEY.use[d]} Light the lantern at the driftwood fire`,
@@ -260,6 +260,7 @@ export class Ui {
     new LiveKeys(this.root);
     this.earned = new ShellCard(this.root);
     this.wireTouch();
+    this.pad = new PadMenu(this.el.layer, input);
     input.onDevice = (d) => this.setDevice(d);
     this.setDevice(input.device);
   }
@@ -993,11 +994,10 @@ export class Ui {
   }
 
   /** Title, menus and the rest, worked with a gamepad. Called every frame, paused or not. */
+  private pad: PadMenu;
   updatePad(dt: number): void {
-    this.pad ??= new PadMenu(this.el.layer, this.input);
     this.pad.update(dt);
   }
-  private pad: PadMenu | null = null;
 
   closeLayer(): void {
     this.clearLayer();

@@ -1,9 +1,13 @@
-/** Lets a gamepad work the title, the menus and anything else laid over the game: the stick or the cross moves, A presses, B goes back. */
+/**
+ * Lets a gamepad work the title, the menus and anything else laid over the game: the stick or the cross moves, A presses, B goes back.
+ * The arrow keys move about in the same way, and Enter begins from the title without having to find the button first.
+ */
 import type { Input } from '../core/input';
 
 const FIRST = 0.42;
 const NEXT = 0.15;
 type Way = 'up' | 'down' | 'left' | 'right';
+const ARROWS: Record<string, Way> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 
 export class PadMenu {
   private down: boolean[] = [];
@@ -12,7 +16,30 @@ export class PadMenu {
   /** What was last laid over the game, so that a new one starts at its own first button. */
   private shown = '';
 
-  constructor(private layer: HTMLElement, private input: Input) {}
+  constructor(private layer: HTMLElement, private input: Input) {
+    addEventListener('keydown', (e) => this.key(e));
+  }
+
+  private key(e: KeyboardEvent): void {
+    const { classList } = this.layer;
+    if (e.ctrlKey || e.metaKey || e.altKey || !classList.contains('on') || classList.contains('card-layer') || classList.contains('photo-layer')) return;
+    const on = this.focused();
+    const way = ARROWS[e.code];
+    if (way) {
+      // In a line of text these move along it, and a slider slides by itself.
+      if (on instanceof HTMLInputElement && (way === 'left' || way === 'right')) return;
+      e.preventDefault();
+      this.move(way);
+    } else if (!on && !e.repeat && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space')) {
+      e.preventDefault();
+      const [first] = this.items();
+      first?.focus();
+      if (classList.contains('title-layer')) first?.click();
+      // The same press must not also move the story on.
+      this.input.take('confirm');
+      this.input.take('jump');
+    }
+  }
 
   update(dt: number): void {
     const pad = navigator.getGamepads?.().find((p) => p && p.mapping === 'standard');
@@ -74,7 +101,7 @@ export class PadMenu {
   }
 
   private items(): HTMLElement[] {
-    return [...this.layer.querySelectorAll<HTMLElement>('button, a[href], input, select')]
+    return [...this.layer.querySelectorAll<HTMLElement>('button:not([data-turn]), a[href], input, select')]
       .filter((e) => !(e as HTMLButtonElement).disabled && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden');
   }
 
@@ -114,7 +141,8 @@ export class PadMenu {
       const ahead = side ? step * (to.left + to.width / 2 - from.left - from.width / 2) : step * (to.top + to.height / 2 - from.top - from.height / 2);
       const across = side ? dy : dx;
       if (ahead < 4 || (side && dy > from.height)) continue;
-      const c = ahead + across * 2.5;
+      // Sideways, anything in the same row comes before anything out of it.
+      const c = ahead + across * 2.5 + (side && dy > 0 ? 2000 : 0);
       if (c < cost) [best, cost] = [e, c];
     }
     best?.focus();

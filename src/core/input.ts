@@ -28,6 +28,8 @@ export class Input {
   captureMouse = false;
   /** While the chart is open, Tab closes it again. */
   tabOpensChart = false;
+  /** On foot. In a boat, on a bicycle or in a game both hands may be steering. */
+  arrowsLook = false;
   onDevice: (device: Device) => void = () => {};
 
   private pressed = new Set<Action>();
@@ -59,7 +61,7 @@ export class Input {
     addEventListener('keydown', (e) => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
-      if (target?.matches?.('input, select, textarea')) return;
+      if (target?.matches?.('input, select, textarea') && e.code !== 'Escape') return;
       this.setDevice('keyboard');
       this.keys.add(e.code);
       // In a menu, Tab moves between the buttons as it does anywhere else.
@@ -82,9 +84,22 @@ export class Input {
     addEventListener('pointerup', (e) => this.up(e));
     addEventListener('pointercancel', (e) => this.up(e));
     surface.addEventListener('wheel', (e) => {
-      this.zoom += Math.sign(e.deltaY);
       e.preventDefault();
+      this.wheel(e);
     }, { passive: false });
+    // Safari has events of its own for two fingers pinching a trackpad.
+    let pinch = 1;
+    surface.addEventListener('gesturestart', (e) => {
+      e.preventDefault();
+      pinch = 1;
+    });
+    surface.addEventListener('gesturechange', (e) => {
+      e.preventDefault();
+      const { scale } = e as Event & { scale?: number };
+      if (!scale || this.device === 'touch') return;
+      this.zoom -= Math.log(scale / pinch) * 8;
+      pinch = scale;
+    });
     document.addEventListener('pointerlockchange', () => {
       if (document.pointerLockElement !== this.surface) this.dragging = false;
     });
@@ -146,8 +161,14 @@ export class Input {
 
   update(dt: number): void {
     const k = this.keys;
-    let x = +(k.has('KeyD') || k.has('ArrowRight')) - +(k.has('KeyA') || k.has('ArrowLeft'));
-    let y = +(k.has('KeyW') || k.has('ArrowUp')) - +(k.has('KeyS') || k.has('ArrowDown'));
+    let x = +k.has('KeyD') - +k.has('KeyA');
+    let y = +k.has('KeyW') - +k.has('KeyS');
+    const [ax, ay] = [+k.has('ArrowRight') - +k.has('ArrowLeft'), +k.has('ArrowUp') - +k.has('ArrowDown')];
+    // The arrows walk by themselves. With the other hand already walking, they look about.
+    if (this.arrowsLook && (x || y)) {
+      this.lookX -= ax * 1.9 * dt * this.sensitivity;
+      this.lookY += ay * 1.1 * dt * this.sensitivity * (this.invertY ? -1 : 1);
+    } else [x, y] = [clamp(x + ax, -1, 1), clamp(y + ay, -1, 1)];
     this.run = k.has('ShiftLeft') || k.has('ShiftRight');
     this.shield = k.has('KeyC') || this.mouseShield || this.touchShield;
     this.jumpHeld = k.has('Space') || this.touchJump;
@@ -208,6 +229,23 @@ export class Input {
     if (this.device === device) return;
     this.device = device;
     this.onDevice(device);
+  }
+
+  private swiped = -Infinity;
+  /** A mouse's wheel zooms. Two fingers on a trackpad look about, as a thumb does on a phone, and pinching zooms. */
+  private wheel(e: WheelEvent): void {
+    // A wheel turns in notches of 120, or tells of whole lines. A trackpad does neither.
+    const { wheelDeltaX = 0, wheelDeltaY = 0 } = e as WheelEvent & { wheelDeltaX?: number; wheelDeltaY?: number };
+    const notch = Math.abs(wheelDeltaY || wheelDeltaX);
+    const notched = e.deltaMode !== 0 || (notch ? notch % 120 === 0 : Math.abs(e.deltaY || e.deltaX) >= 50);
+    if (e.ctrlKey) {
+      this.zoom += clamp(e.deltaY * 0.12, -1, 1);
+    } else if (notched && e.timeStamp - this.swiped > 400) {
+      this.zoom += Math.sign(e.deltaY);
+    } else if (this.captureMouse) {
+      this.swiped = e.timeStamp;
+      this.turn(-e.deltaX, -e.deltaY, 0.0032);
+    }
   }
 
   private down(e: PointerEvent): void {

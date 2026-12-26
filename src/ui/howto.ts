@@ -22,7 +22,7 @@ const all = (touch: string, keyboard: string, gamepad: string): Hands => ({ touc
 const WASD = `${key('W')}${key('A')}${key('S')}${key('D')} or arrows`;
 const AD = `${key('A')}${key('D')} or ${key('←')}${key('→')}`;
 const WALK = all('Left thumb', WASD, 'Left stick');
-const LOOK = all('Right thumb', 'Mouse or trackpad', 'Right stick');
+const LOOK = all('Right thumb', 'Mouse, or two fingers on a trackpad', 'Right stick');
 const RUN = all('Left thumb, right out', `Hold ${key('Shift')}`, `Hold ${key('RT')}`);
 const SIDES = all('Left thumb', AD, 'Left stick');
 const USE = all('Tap the words', key('E'), key('X'));

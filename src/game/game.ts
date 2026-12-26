@@ -662,6 +662,7 @@ export class Game {
   private sayGoal(dt: number): void {
     const { state, ui, sport } = this;
     const { player } = state;
+    this.input.arrowsLook = player.mode === 'walk' && !player.boat && !player.riding && !sport?.active;
     if (sport?.active) {
       this.lastGame = this.pastimes.find((p) => p.sport === sport) ?? null;
       this.next = null;

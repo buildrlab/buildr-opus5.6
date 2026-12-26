@@ -911,6 +911,8 @@ async function start(): Promise<void> {
     ui.quit(busyWith && NO_WAY_OUT.includes(busyWith.id) ? input.device : null);
     if (!busyWith && !state.player.boat) ui.earned.hide();
     const free = game.started && !state.cinematic && !ui.reading && !closeWardrobe;
+    const how = helping ? null : ui.root.querySelector<HTMLElement>('.how-layer.on [data-a=close]');
+    if (how && (input.take('pause') || input.take('help'))) how.click();
     if (input.take('pause')) {
       if (helping) helping();
       else if (closeAlbum) closeAlbum();
@@ -923,6 +925,8 @@ async function start(): Promise<void> {
     if (input.take('help')) {
       if (helping) helping();
       else if (free && !paused && !photographing) openHow();
+      // From the title or the menu it is the same as pressing the button there.
+      else ui.root.querySelector<HTMLElement>('.layer.on [data-a=how]')?.click();
     }
     if (helping && (input.take('use') || input.take('confirm') || input.take('jump'))) helping();
     if (input.take('chart')) {

@@ -214,6 +214,8 @@ export class Currach {
   private turning = 0;
   private wake: Wake;
   private phaseWas = 1;
+  /** When she last swept her arms round. */
+  private stroked = -9;
   private struck = 0;
 
   constructor(private ctx: Ctx, private world: World, private colliders: ColliderIndex, private state: GameState, pier: { position: THREE.Vector3; yaw: number }, private quiet = false) {
@@ -416,11 +418,22 @@ export class Currach {
 
   private level = (x: number, z: number): number => this.state.tide + swellAt(x, z, this.depth(x, z), this.state, swell).height;
 
+  /** She is in the water without it. */
+  private get lent(): boolean {
+    const { player } = this.state;
+    return !this.quiet && !this.manned && player.mode === 'swim' && !player.boat;
+  }
+
   private spread(): void {
     const a = this.afloat;
     const now = this.state.time;
-    const x = a.position.x + Math.sin(a.yaw) * 1.2;
-    const z = a.position.z + Math.cos(a.yaw) * 1.2;
+    // Tied up, its wake is free for her when she is in the water herself.
+    const { player } = this.state;
+    const swims = this.lent;
+    const yaw = swims ? player.yaw : a.yaw;
+    const x = swims ? player.position.x - Math.sin(yaw) * 0.25 : a.position.x + Math.sin(yaw) * 1.2;
+    const z = swims ? player.position.z - Math.cos(yaw) * 0.25 : a.position.z + Math.cos(yaw) * 1.2;
+    const way = swims ? Math.hypot(player.velocity.x, player.velocity.z) : 0;
     // In the cave it is another sort of light that she leaves behind her.
     const open = 1 - 0.85 * (this.world.inCave?.(x, z) ?? 0);
     if (this.manned && this.phaseWas < PULL && a.phase >= PULL && a.effort > 0.1)
@@ -429,12 +442,17 @@ export class Currach {
         this.wake.stroke(v1.x, v1.z, now, clamp(0.4 + a.effort * 0.6) * open);
       }
     this.phaseWas = a.phase;
+    // Both hands sweep round at once, and she treads water when she is not going anywhere.
+    if (swims && now - this.stroked > (Math.PI * 2) / (2.6 + way * 0.7)) {
+      this.stroked = now;
+      for (const side of [1, -1]) this.wake.stroke(x + Math.cos(yaw) * side * 0.52 + Math.sin(yaw) * way * 0.24, z - Math.sin(yaw) * side * 0.52 + Math.cos(yaw) * way * 0.24, now, clamp(0.45 + way * 0.16));
+    }
     const { sunColor } = this.world.sky;
     const top = Math.max(sunColor.r, sunColor.g, sunColor.b, 0.001);
     const day = this.state.dayTime % 1;
     const bright = 0.13 + 0.8 * clamp(Math.sin((day - 0.2) * Math.PI * 1.66)) * (day > 0.2 && day < 0.8 ? 1 : 0);
     light.setRGB(bright * (0.5 + (0.5 * sunColor.r) / top), bright * (0.5 + (0.5 * sunColor.g) / top), bright * (0.5 + (0.5 * sunColor.b) / top));
-    this.wake.update(x, z, a.yaw, now, this.manned ? clamp((a.speed - 0.6) / 3.4) * open : 0, this.level, light);
+    this.wake.update(x, z, yaw, now, swims ? clamp((way - 0.4) / 4) * 0.16 : this.manned ? clamp((a.speed - 0.6) / 3.4) * open : 0, this.level, light);
   }
 
   /** The nearest firm ground she could step out on to, or null. */
@@ -470,7 +488,10 @@ export class Currach {
     // Only worth the sums when somebody could see it.
     const far = this.afloat.position.distanceTo(this.ctx.camera.position) > 420;
     this.hull.visible = !far;
-    if (far) return;
+    if (far) {
+      if (this.lent || this.wake.mesh.visible) this.spread();
+      return;
+    }
     this.settle(dt, 1);
     this.pose(dt);
     this.spread();

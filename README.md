@@ -115,7 +115,8 @@ The game shows you these itself. Press **?** beside the menu, or H on a keyboard
 | | Keyboard and mouse | Gamepad | Phone or tablet |
 |---|---|---|---|
 | Move | W A S D or arrow keys | Left stick | Drag on the left side |
-| Look | Mouse | Right stick | Drag on the right side |
+| Look | Click and move the mouse, swipe two fingers on a trackpad, or use the arrows while walking with W A S D | Right stick | Drag on the right side |
+| Zoom | Mouse wheel, or pinch a trackpad | | |
 | Run | Shift | Right trigger or left stick click | Push the stick all the way |
 | Jump, then hold to glide | Space | A | Up arrow button |
 | Use, light, ring, pet, climb on or off a pony | E | X | Tap the prompt |
