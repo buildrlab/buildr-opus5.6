@@ -6998,8 +6998,8 @@ normal = normalize(normal + (viewMatrix * vec4(skDent, 0.0)).xyz);`).replace(`#i
           float out1 = vEdge.x, run = vEdge.y;
           // The lip runs aft along her, and comes and goes.
           float lap = noise(vec2(run * 1.7 + uTime * 0.5, uTime * 0.45)), fleck = noise(vec2(run * 11.0 + uTime * (0.8 + uWay), out1 * 30.0));
-          float wide = (0.025 + 0.11 * uWay) * (0.35 + 1.3 * lap);
-          float foam = (1.0 - smoothstep(wide * 0.4, wide, out1)) * smoothstep(0.25, 0.7, fleck + 0.35 * uWay) * (0.35 + 0.5 * uWay);
+          float wide = (0.03 + 0.1 * uWay) * (0.1 + 1.6 * lap * lap);
+          float foam = (1.0 - smoothstep(wide * 0.4, wide, out1)) * smoothstep(0.35, 0.8, fleck * 0.7 + lap * 0.45 + 0.12 * uWay) * (0.3 + 0.4 * uWay);
           float shiver = 0.16 * (noise(vec2(run * 3.1, uTime * 0.9)) - 0.5);
           float dark = 0.42 * (1.0 - smoothstep(0.0, 0.5 + shiver, out1));
           float a = foam + dark * (1.0 - foam);
