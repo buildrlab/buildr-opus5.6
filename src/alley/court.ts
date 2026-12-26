@@ -345,9 +345,16 @@ export class Court {
 
     // Grass and a dandelion or two, where it has cracked and along the foot of the walls.
     const roots: [number, number, number][] = [];
-    for (const [a, b] of line)
-      for (let k = 0; k < 3; k++)
-        roots.push([HALF - a / m + (rng() - 0.5) * 0.05, FRONT - b / m + (rng() - 0.5) * 0.12, 0.35 + rng() * 0.5]);
+    // In clumps, with long bare stretches where it is swept or walked on.
+    for (let i = 1; i < line.length; i++) {
+      const [a, b] = [line[i - 1], line[i]];
+      const thick = Math.max(0, 0.5 + 0.8 * Math.sin(i * 0.83 + 1.1) * Math.sin(i * 0.31) + (rng() - 0.5) * 0.7);
+      for (let k = 0, n = Math.round(thick * 11); k < n; k++) {
+        const t = (rng() + rng()) / 2;
+        const tall = 0.14 + thick * 0.5 * rng() * rng() + (rng() < 0.05 ? 0.5 : 0);
+        roots.push([HALF - (a[0] + (b[0] - a[0]) * t) / m + (rng() - 0.5) * 0.025, FRONT - (a[1] + (b[1] - a[1]) * t) / m + (rng() - 0.5) * 0.04, tall]);
+      }
+    }
     for (const s of [1, -1])
       for (let i = 0; i < 34; i++) roots.push([s * (HALF - 0.03 - rng() * 0.05), BACK + rng() * rng() * LONG, 0.5 + rng() * 0.8]);
     for (const s of [1, -1])

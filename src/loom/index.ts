@@ -484,16 +484,16 @@ class Weaving implements Sport {
       // Straight down on it from over her brow, with the cloth above the shelf of yarn.
       // On a phone on its side the yarn is at the right, so the cloth goes to the left.
       const by = innerHeight < 480 ? clamp(0.62 - 0.175 * this.ctx.camera.aspect, 0.2, 0.36) : 0;
-      put(eye, by + drift, 2.06, 0.24);
-      put(aim, by, 0.9, 0.31);
+      put(eye, by + drift, 2.06, 0.3);
+      put(aim, by + drift, 0.9, lerp(0.42, 0.36, slim));
       fov = lerp(39, 56, slim);
     } else if (this.phase === 'weave') {
-      // In over the shoulder, and closer once the way of it has been learned.
+      // In over the shoulder, and then over her brow, square to the cloth, so that left and right are left and right.
       const k = smooth(clamp(t / 4));
       // Held upright, a phone stands back until both ends of the shuttle's road are in.
-      put(eye, lerp(-1.35, -0.4 * (1 - slim), k) + drift, lerp(1.95, 2.02 + 0.5 * slim, k), lerp(-1.0, 0.16, k));
-      put(aim, lerp(0, 0.02, k), 0.86, lerp(0.5, 0.52, k));
-      fov = lerp(54, 74, slim);
+      put(eye, lerp(-1.35, drift, k), lerp(1.95, 2.12 + 0.06 * slim, k), lerp(-1.0, 0.42, k));
+      put(aim, lerp(0, drift, k), 0.86, lerp(0.5, 0.58, k));
+      fov = lerp(54, 84, slim);
     } else {
       // What she made, by the light of the window.
       const { position: at } = this.made!.shed.line;

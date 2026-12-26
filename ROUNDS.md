@@ -803,3 +803,8 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 797 | In the gale people tarred boats and played ball outside, and Delia's tea stood on a table in the rain. | They are all indoors, and she waits in her lit doorway. |
 | 798 | Friday night, Sorcha stood on a log to call for Tadhg, while Nóra sat mending her net. | She stands by the fire, and Nóra is out looking. |
 | 799 | The other island was asked to the big night, and nobody came. | The two from the boat race are there, one of them with a bun. |
+| 800 | Bare turf on the moor was one dark shape in two flat browns, like camouflage. | Sods have held on in it, with worn edges, and the peat between them is all one crumbly earth. |
+| 801 | The grass in the alley's cracked floor stood in a row like the bones of a fish. | It grows in clumps, with long bare stretches. |
+| 802 | At the loom her left hand stopped short of the bar she is meant to pull. | She sits in closer, and has hold of it. |
+| 803 | Picking colours on a phone, her head covered the cloth you were colouring. | She sits back with her hands on the beam until you have chosen. |
+| 804 | You wove looking slantwise, so left and right on the buttons were not left and right on the loom. | The view is square to the cloth, and the shuttle goes the way you send it. |

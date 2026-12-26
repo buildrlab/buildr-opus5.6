@@ -16,6 +16,7 @@ const BACK = 1.5;
 const PART = 0.062;
 /** The top the batten hangs from, and how it swings: at rest behind the shuttle, and home against the cloth. */
 const TOP = new THREE.Vector3(0, 1.72, 0.64);
+const rest = new THREE.Vector3();
 const REST = -0.135;
 const HOME = 0.145;
 /** Where the shuttle waits, in its box at either side. */
@@ -94,8 +95,8 @@ export class Loom {
     f.bar([-0.86, 0.5, 0.42], [0.86, 0.5, 0.42], 0.055, 10);
     f.bar([-0.86, 0.45, BACK - 0.06], [0.86, 0.45, BACK - 0.06], 0.1, 12);
     // Her bench, worn to the shape of the people who were on it before her.
-    beam(0, 0.62, -0.06, 0.86, 0.045, 0.27, PALE);
-    for (const x of [-0.37, 0.37]) beam(x, 0, -0.06, 0.05, 0.63, 0.22);
+    beam(0, 0.62, 0.03, 0.86, 0.045, 0.27, PALE);
+    for (const x of [-0.37, 0.37]) beam(x, 0, 0.03, 0.05, 0.63, 0.22);
     const frame = f.mesh(built, shadows);
     own(frame.geometry);
     this.object.add(frame);
@@ -209,8 +210,8 @@ export class Loom {
       effort: 0,
       brake: 0,
       foot: 0,
-      jolt: 0,
-      seat: new THREE.Vector3(0, 0.665, -0.05),
+      jolt: 0.9,
+      seat: new THREE.Vector3(0, 0.665, 0.02),
       handL: new THREE.Vector3(),
       handR: new THREE.Vector3(),
       pedalL: new THREE.Vector3(),
@@ -284,10 +285,14 @@ export class Loom {
     this.force = force;
   }
 
+  private at = 0;
+
   update(dt: number, w: Weave | null): void {
     const { cloth, pose, batten } = this;
     this.swung += dt;
     this.pulled += dt;
+    // Back on the bench with her hands on the beam until there is something to weave, so that the cloth can be seen.
+    this.at = damp(this.at, w ? 1 : 0, 3.2, dt);
 
     // Which threads are up for the throw to come. They change as the batten comes home.
     const next = w ? w.next : { twill: true, step: 0, row: 0 };
@@ -343,6 +348,10 @@ export class Loom {
     pose.handL.set(0.13, 1.115 - TOP.y, -0.004).applyMatrix4(batten.matrix);
     this.handle.updateMatrix();
     pose.handR.set(0, -0.55, 0).applyMatrix4(this.handle.matrix);
+    pose.handL.lerp(rest.set(0.2, Y + 0.02, 0.28), 1 - this.at);
+    pose.handR.lerp(rest.set(-0.2, Y + 0.02, 0.28), 1 - this.at);
+    pose.seat.z = lerp(-0.09, 0.02, this.at);
+    pose.jolt = lerp(-1.6, 0.9, this.at);
     pose.effort = 0.25 * come;
     pose.nod = damp(pose.nod!, w && w.ease > 0.75 ? 0.36 : 0.5, 1.5, dt);
     pose.look = damp(pose.look, clamp(-x * 0.32, -0.25, 0.25), 6, dt);
