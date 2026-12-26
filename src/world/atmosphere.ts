@@ -73,7 +73,9 @@ export function installAtmosphere() {
       vec3 skWorld = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
       vec3 skIn = skTomb(skWorld);
       float skSun = skSunAt(skWorld) * (1.0 - skIn.z);
-      if (aSilver > 0.0) material.diffuseColor = mix(material.diffuseColor, vec3(dot(material.diffuseColor, vec3(0.28, 0.58, 0.14))) * vec3(0.94, 1.0, 1.06), aSilver * (1.0 - skIn.z));`)
+      if (aSilver > 0.0) material.diffuseColor = mix(material.diffuseColor, vec3(dot(material.diffuseColor, vec3(0.28, 0.58, 0.14))) * vec3(0.94, 1.0, 1.06), aSilver * (1.0 - skIn.z));
+      // By the moon alone, behind the shut door of the cell, there is hardly any colour left in things.
+      if (aHold.w > 0.5 && skIn.z > 0.5) material.diffuseColor = mix(material.diffuseColor, vec3(dot(material.diffuseColor, vec3(0.28, 0.58, 0.14))) * vec3(0.96, 1.0, 1.05), 0.66 * smoothstep(0.62, 0.78, skHoldAt(skWorld).x) * mix(0.45, 1.0, aHoldWay.z));`)
     .replace('getDirectionalLightInfo( directionalLight, directLight );',
       'getDirectionalLightInfo( directionalLight, directLight );\n directLight.color *= skSun;');
   // The ground under a lantern gives its light back, up under a coat and round to the side that is turned away.
