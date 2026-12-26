@@ -6831,36 +6831,37 @@ normal = normalize(normal + (viewMatrix * vec4(skDent, 0.0)).xyz);`).replace(`#i
         // The walls between bubbles, wandering a little.
         float net(vec2 p) { p += 0.35 * vec2(noise(p * 1.7 + uTime * 0.15), noise(p * 1.7 + 9.0)); return 1.0 - smoothstep(0.0, 0.2, abs(noise(p) - 0.5)); }
         void main() {
-          float fresh = vWake.z, old = 1.0 - fresh, a;
+          float fresh = vWake.z, old = 1.0 - fresh, a, shade = 1.0;
           // Fine foam runs together into an even grey far off.
           float fine = 1.0 - smoothstep(14.0, 45.0, vFar);
-          float cells = mix(0.42, max(net(vAt * 3.1), 0.8 * net(vAt * 7.3 + 4.0)), fine);
+          float cells = mix(0.42, max(net(vAt * 5.3), 0.85 * net(vAt * 11.7 + 4.0)), fine);
           float specks = mix(0.5, noise(vAt * 19.0), fine);
           if (vWake.w < 0.0) {
-            // Pushed about by the chop, and broken where a wave crosses it, so that it never looks drawn.
-            float push = noise(vAt * 2.3 + uTime * 0.25);
-            float r = length(vWake.xy) + 0.24 * (push - 0.5) + 0.10 * (noise(vAt * 5.1 - uTime * 0.2) - 0.5), size = 0.2 + 0.72 * (1.0 - fresh * fresh), wide = 0.05 + 0.09 * old;
-            float broken = smoothstep(0.36, 0.72, noise(vAt * 1.7 + 31.0));
-            float ring = (1.0 - smoothstep(0.0, wide, abs(r - size))) + 0.5 * (1.0 - smoothstep(0.0, wide, abs(r - size * 0.62)));
-            // Where the blade came out: a small whirl of froth, wound tighter toward its middle.
-            float turn = 1.3 * (1.0 - smoothstep(0.0, 0.5, r)) + 1.5 * old, cs = cos(turn), sn = sin(turn);
-            vec2 q = mat2(cs, sn, -sn, cs) * vWake.xy;
-            float froth = mix(0.4, max(net(q * 6.5 + vAt.x * 0.01), 0.75 * net(q * 13.0 + 7.0)) * (0.55 + 0.45 * specks), fine);
-            float puddle = (1.0 - smoothstep(0.12, 0.30 + 0.30 * old, r)) * smoothstep(0.15, 0.85, froth) * fresh;
-            a = -vWake.w * fresh * (0.13 * ring * broken * (0.4 + 0.6 * specks) + 0.55 * puddle);
+            // Where the blade came out the water goes round: a smooth dimple, two arms of light winding into it, and a little froth in its eye.
+            vec2 q = vWake.xy + 0.28 * (vec2(noise(vAt * 2.3 + uTime * 0.25), noise(vAt * 2.3 + 17.0 - uTime * 0.2)) - 0.5) + 0.14 * (vec2(noise(vAt * 6.1), noise(vAt * 6.1 + 9.0)) - 0.5);
+            float r = length(q), size = 0.34 + 0.50 * sqrt(old), in1 = 1.0 - smoothstep(size * 0.55, size, r);
+            float turn = atan(q.y, q.x) * 2.0 + 5.5 * log(r + 0.10) + 6.0 * sqrt(old) + 1.0;
+            float arm = sin(turn), far = 0.35 + 0.65 * fine;
+            float light = in1 * smoothstep(0.35, 1.0, arm) * smoothstep(0.03, 0.14, r) * smoothstep(0.30, 0.75, noise(vAt * 3.7 + uTime * 0.3)) * 0.20 * fresh, dark = in1 * (0.45 + 0.55 * smoothstep(0.3, -0.9, arm)) * 0.17 * fresh;
+            float froth = (1.0 - smoothstep(0.04, 0.10 + 0.22 * fresh, r)) * mix(0.4, max(net(q * 8.0), 0.7 * specks), fine) * fresh * fresh * 0.75;
+            // and one low ring going away from it
+            float out1 = 0.30 + 0.80 * old, ring = (1.0 - smoothstep(0.0, 0.07, abs(r - out1))) * smoothstep(0.40, 0.70, noise(vAt * 1.7 + 31.0)) * 0.16 * fresh;
+            light = max(max(light, froth), ring);
+            a = -vWake.w * far * max(light, dark);
+            shade = light >= dark ? 1.0 : 0.16;
           } else {
-            float x = abs(vWake.x), wide = 0.34 + 1.05 * old;
+            float x = abs(vWake.x), wide = 0.15 + 0.42 * old;
             // Torn wider and thinner the older it is.
-            float churn = 1.0 - smoothstep(0.35 * wide, wide, x + 0.24 * (noise(vAt * 1.3) - 0.5));
-            churn *= smoothstep(0.18 + 0.75 * old, 0.75 + 0.6 * old, cells * 0.75 + specks * 0.3 + 0.35 * fresh * fresh);
+            float churn = 1.0 - smoothstep(0.30 * wide, wide, x + (0.10 + 0.25 * old) * (noise(vAt * 1.3) - 0.5));
+            churn *= smoothstep(0.18 + 0.75 * old, 0.75 + 0.6 * old, cells * 0.55 + specks * 0.42 + 0.20 * fresh * fresh);
             // Off the bow: little waves lying across one another, each with a white lip.
             float line = 0.62 + 2.2 * old, off = (x - line) / (0.1 + 0.3 * old);
             float comb = smoothstep(0.35, 0.95, sin(vWake.y * 5.2 - x * 4.4 + 1.6 * noise(vAt * 0.9)));
             float lip = exp(-off * off) * comb * (0.35 + 0.65 * specks);
-            a = vWake.w * (0.85 * churn * fresh + 0.5 * lip * fresh * fresh);
+            a = vWake.w * (0.52 * churn * fresh * fresh * smoothstep(0.20, 0.55, noise(vAt * vec2(0.9) + 5.0) + 0.45 * fresh) + 0.22 * smoothstep(0.35, 0.75, noise(vAt * 0.7 + 3.0)) * lip * fresh * fresh);
           }
           if (a < 0.01) discard;
-          gl_FragColor = vec4(uLight, min(a, 0.8));
+          gl_FragColor = vec4(uLight * shade, min(a, 0.8));
         }`})),this.mesh.frustumCulled=!1,this.mesh.renderOrder=11;for(let e=0;e<FS;e++)this.points.push({x:0,z:0,yaw:0,born:-100,strong:0,run:0});for(let e=0;e<RS;e++)this.rings.push({x:0,z:0,born:-100,strong:0})}stroke(e,t,n,r){let i=this.rings[this.next=(this.next+1)%RS];i.x=e,i.z=t,i.born=n,i.strong=r}update(e,t,n,r,i,a,o){let{points:s,rings:c}=this;if(r-this.last>zS/FS){this.last=r;let e=s.pop();e.run=s[0].run,s.unshift(e)}let l=s[0],u=s[1];l.x=e,l.z=t,l.yaw=n,l.born=r,l.strong=i;let d=Math.hypot(e-u.x,t-u.z);d>6&&(u.strong=l.strong=0),l.run=u.run+Math.min(d,6);let f=this.mesh.geometry.attributes.position,p=this.mesh.geometry.attributes.aWake,m=!1;for(let e=0;e<FS;e++){let t=s[e],n=V(1-(r-t.born)/zS),i=Math.cos(t.yaw),o=-Math.sin(t.yaw),c=t.strong*n>.01;m||=c;for(let r=0;r<IS;r++){let s=(r/6*2-1)*LS,l=t.x+i*s,u=t.z+o*s;f.setXYZ(e*IS+r,l,c?a(l,u)+.035:-50,u),p.setXYZW(e*IS+r,s,t.run,n,t.strong)}}for(let e=0;e<RS;e++){let t=c[e],n=V(1-(r-t.born)/BS),i=t.strong*n>.01?a(t.x,t.z)+.045:-50;m||=i>-50;for(let r=0;r<4;r++){let a=r%2?1.15:-1.15,o=r>1?1.15:-1.15;f.setXYZ(392+e*4+r,t.x+a,i,t.z+o),p.setXYZW(392+e*4+r,a,o,n,-t.strong-1e-4)}}return this.mesh.visible=m,this.light.copy(o),f.needsUpdate=p.needsUpdate=m,m}dispose(){this.mesh.geometry.dispose(),this.mesh.material.dispose()}},HS=2369579,US=0xa88a5c,WS=9203528,GS=5065282,KS=0xc9a878,qS=0xb59a66,JS=5.8,YS=-2.6,XS=new F(.6,.47,-.02),ZS=.45,QS=new L,$S=4.4,eC=7.4,tC=.32;function nC(e){let t=V((e-.5)/.5),n=V((.5-e)/.5);return{wide:.62*(1-.3*n*n)*Math.sqrt(Math.max(0,1-t**2.6))+.02,rail:.43+.42*t**2.2+.05*n,keel:-.13+.62*t**3+.08*n*n}}function rC(e,t,n,r){let{wide:i,rail:a,keel:o}=nC(e),s=t*Math.PI,c=Math.cos(s),l=Math.sin(s),u=Math.sign(c)*Math.abs(c)**.72*(i-n),d=a-(a-o-n)*l**.72;return r.set(u,d,YS+e*JS)}function iC(e,t){let n=e.index?e.toNonIndexed():e;n.deleteAttribute(`uv`),n.attributes.normal||n.computeVertexNormals();let r=new L(t),i=n.attributes.position.count,a=new Float32Array(i*3);for(let e=0;e<i;e++)r.toArray(a,e*3);return n.setAttribute(`color`,new yi(a,3)),Nm(n)}var aC=(e,t,n,r,i,a,o)=>iC(new as(e,t,n).translate(r,i,a),o);function oC(e,t,n,r=5){return iC(new Ec(new Es(e),e.length*2,t,r),n)}function sC(e,t){let n=[],r=[],i=new F;for(let t=0;t<=44;t++)for(let r=0;r<=26;r++)rC(t/44,r/26,e,i).toArray(n,n.length);for(let e=0;e<44;e++)for(let n=0;n<26;n++){let i=e*27+n,a=i+26+1;t?r.push(i,i+1,a,i+1,a+1,a):r.push(i,a,i+1,i+1,a,a+1)}let a=new zi;return a.setAttribute(`position`,new R(n,3)),a.setIndex(r),a.computeVertexNormals(),a}function cC(){let e=[iC(sC(.022,!0),GS)],t=()=>new F;for(let n=1;n<10;n++)e.push(oC(Array.from({length:12},(e,r)=>rC(.01+r/11*.95,n/10,.035,t())),.013,US,4));for(let n=0;n<13;n++)e.push(oC(Array.from({length:11},(e,r)=>rC(.03+n/12*.86,r/10,.055,t())),.016,US,4));for(let n of[0,1]){let r=Array.from({length:14},(e,r)=>rC(r/13,n,0,t()));e.push(oC(r,.032,WS,6)),e.push(oC(Array.from({length:14},(e,r)=>rC(.01+r/13*.93,n?.9:.1,.04,t())),.02,WS,6))}let n=[rC(.9,.5,0,t()),rC(.96,.5,0,t()),rC(1,.5,0,t()),t().set(0,nC(1).rail+.03,3.2099999999999995)];e.push(oC(n,.036,WS,6));let r=nC(0);e.push(aC(r.wide*1.9,.09,.05,0,r.rail-.02,YS,WS));let i=new Bs(Array.from({length:19},(e,n)=>rC(0,n/18,0,t())).map(e=>new kn(e.x,e.y)));e.push(iC(new hc(i,{depth:.03,bevelEnabled:!1}).translate(0,0,-2.615),WS));for(let[t,n]of[[.42,.26],[-1.25,.24],[1.75,.24]]){let{wide:r}=nC((t-YS)/JS);e.push(aC(r*1.86,.035,n,0,.27,t,WS))}for(let t of[1,-1])e.push(aC(.1,.07,.34,t*XS.x,XS.y-.05,XS.z,WS)),e.push(iC(new cs(.017,.02,.2,7).translate(t*XS.x,XS.y+.04,XS.z+.05),KS));for(let t of[1,-1]){e.push(iC(new wc(.062,.011,6,18).rotateY(Math.PI/2).rotateZ(.3*t).translate(t*XS.x,XS.y+.02,XS.z+.02),qS));for(let n of[.42,-1.25,1.75]){let{wide:r}=nC((n-YS)/JS);for(let i of[-.07,0,.07])e.push(iC(new wc(.036,.007,5,10).translate(t*r*.9,.275,n+i),qS))}}e.push(aC(.7,.05,.06,0,.02,-.52,WS));let a=Array.from({length:90},(e,t)=>{let n=t*.42,r=Math.floor(n/(Math.PI*2)),i=.2-r%3*.034+.006*Math.sin(t*1.7);return new F(.1+Math.sin(n)*i,.02+.024*Math.floor(r/3)+r%3*.012+.004*Math.sin(t*2.3),-2+Math.cos(n)*i)});e.push(iC(new Ec(new Es(a),260,.0135,6),qS));let o=[];for(let e=0;e<20;e++){let[n,r,i,a]=[rC(e/20,0,0,t()),rC(e/20,1,0,t()),rC((e+1)/20,0,0,t()),rC((e+1)/20,1,0,t())];o.push(n,i,r,r,i,a)}return{tar:iC(sC(0,!1),HS),wood:vm(e),lid:new zi().setFromPoints(o).translate(0,-.03,0)}}function lC(){let e=new as(1,1,1,14,1,6),t=e.attributes.position;for(let e=0;e<t.count;e++){let n=t.getX(e)+.5,r=t.getZ(e)*2,i=.03+.026*hm(.02,.3,n)-.012*hm(.93,1,n),a=(.026-.017*hm(.02,.4,n))*(1-.62*r*r);t.setXYZ(e,.95+n,r*i,t.getY(e)*2*a)}return e.computeVertexNormals(),e.rotateX(Math.PI/2)}function uC(){return vm([iC(new cs(.019,.019,.15,8).rotateZ(Math.PI/2).translate(-.46,0,0),KS),iC(new cs(.03,.026,1.4,8).rotateZ(Math.PI/2).translate(.32,0,0),KS),aC(.3,.075,.075,.02,0,0,WS),iC(lC(),KS),iC(new cs(.036,.035,.2,10).rotateZ(Math.PI/2).translate(.19,0,0),4861724)])}var dC=new F,fC=new F(1,0,0),pC={height:0,slopeX:0,slopeZ:0},mC=new dr(0,0,0,`YXZ`),hC=new An,gC=class{ctx;world;colliders;state;quiet;object=new I;afloat;manned=!1;shipped=!1;vigour=1;list=0;tempo=1;mooring;step;hull=new I;oars=[];oarAt={sweep:.2,dip:-.12};roll=0;pitch=0;lift=0;rolling=0;turning=0;wake;phaseWas=1;struck=0;constructor(e,t,n,r,i,a=!1){this.ctx=e,this.world=t,this.colliders=n,this.state=r,this.quiet=a;let o=Math.cos(i.yaw),s=Math.sin(i.yaw),c=(e,t)=>new F(i.position.x+e*o+t*s,0,i.position.z-e*s+t*o),l=t.heightAt(c(5.2,25).x,c(5.2,25).z)<t.heightAt(c(-5.2,25).x,c(-5.2,25).z)?1:-1;this.mooring={position:c(l*5.1,25.5),yaw:i.yaw};let u=c(l*2.1,25.5);u.y=t.heightAt(u.x,u.z),this.step={position:u,yaw:i.yaw+l*Math.PI/2},this.afloat={position:this.mooring.position.clone(),quaternion:new An,yaw:i.yaw,speed:0,phase:ZS,effort:0,seat:new F(0,.29,.42),feet:new F(0,.02,-.46),handL:new F,handR:new F,bow:new F(0,.29,1.72)};let{tar:d,wood:f,lid:p}=cC(),m=e.quality!==`low`,h=new z(d,fne(!a)),g=new z(f,Fm(.82)),_=new z(p,new ba({colorWrite:!1,transparent:!0,side:2}));_.renderOrder=9;let v=uC(),y=Fm(.7);for(let e of[1,-1]){let t=new z(v,y);t.position.set(e*XS.x,XS.y+.03,XS.z),this.oars.push(t)}this.hull.add(h,g,_,...this.oars);for(let e of[h,g,...this.oars])e.castShadow=e.receiveShadow=m;this.wake=new VS(e.uniforms.uTime),this.object.add(this.hull,this.wake.mesh),this.settle(1/60,1)}depth(e,t){return this.state.tide-this.world.heightAt(e,t)}moor(){let{afloat:e}=this;e.position.copy(this.mooring.position),e.yaw=this.mooring.yaw,e.speed=this.turning=0,e.effort=0}row(e,t,n,r,i){let a=this.afloat,o=Math.sin(i),s=Math.cos(i),c=Math.min(1,Math.hypot(t,n)),{position:l}=a,u=Math.atan2(o*n-s*t,s*n+o*t),d=Math.hypot(l.x,l.z),f=Math.atan2(-l.x,-l.z);if(d>690){let e=V((d-690)/60);u+=gm(u,f)*e,e>.6&&(c=Math.max(c,.4))}let p=c>.08?gm(a.yaw,u):0;a.effort=W(a.effort,c>.08?(r?1:.55)*(.6+.4*c):0,3,e);let m=a.phase;(c>.08||m>.02&&m<.97)&&(a.phase+=e*this.tempo/(2.3-.85*a.effort),a.phase>=1&&(--a.phase,this.struck+=1,this.quiet||this.ctx.events.emit(`boat:stroke`,{position:l,effort:a.effort})));let h=a.phase<ZS&&c>.08?Math.sin(a.phase/ZS*Math.PI):0,g=(r?eC:$S)*this.vigour*c*V(1.1-Math.abs(p)*.5,.12,1);a.speed+=h*Math.max(0,g-a.speed*.72)*1.9*e,a.speed*=Math.exp(-(.22+.035*Math.abs(a.speed))*e),a.speed+=Math.sin(this.pitch)*2.6*e,this.turning=W(this.turning,V(p*1.6,-1,1)*(.85+.25*h),2.2,e),a.yaw+=this.turning*e,this.move(e)}move(e){let t=this.afloat,{position:n}=t,r=Math.sin(t.yaw),i=Math.cos(t.yaw);n.x+=r*t.speed*e,n.z+=i*t.speed*e;for(let a of[2.5,0,-2.2]){dC.set(n.x+r*a,this.state.tide-.2,n.z+i*a);let o=dC.x,s=dC.z;this.colliders.resolve(dC,.75,1.2,0);let c=tC-this.depth(dC.x,dC.z);if(c>0){let t=1.5,n=this.depth(o+t,s)-this.depth(o-t,s),r=this.depth(o,s+t)-this.depth(o,s-t),i=Math.hypot(n,r)||1,a=Math.min(c*1.2,3*e);dC.x+=n/i*a,dC.z+=r/i*a}let l=dC.x-o,u=dC.z-s;(l||u)&&(n.x+=l,n.z+=u,t.yaw+=V((l*i-u*r)*a*.12,-.03,.03),(l*r+u*i)*t.speed<0&&(t.speed*=Math.exp(-6*e)))}}settle(e,t){let n=this.afloat,{position:r}=n,i=Math.sin(n.yaw),a=Math.cos(n.yaw),o=(e,t)=>{let n=r.x+i*e+a*t,o=r.z+a*e-i*t;return ES(n,o,this.depth(n,o),this.state,pC).height},s=o(2,0),c=o(-2,0),l=o(0,.6),u=o(0,-.6);this.lift=W(this.lift,(s+c+l+u)/4,9*t,e),this.pitch=W(this.pitch,V((c-s)/4,-.5,.5)-.012*n.effort*Math.sin(n.phase*6.283),6*t,e);let d=V((l-u)/1.2,-.34,.34)*.7-this.turning*.05*V(Math.abs(n.speed)/3)+this.list;this.rolling+=((d-this.roll)*26-this.rolling*3.2)*e,this.roll+=this.rolling*e,r.y=this.state.tide+this.lift,n.quaternion.setFromEuler(mC.set(this.pitch,n.yaw,this.roll)),this.hull.position.copy(r),this.hull.quaternion.copy(n.quaternion)}pose(e){let t=this.afloat,{oarAt:n}=this,r=t.effort>.04||t.phase>.02&&t.phase<.97,i=.12,a=this.manned?.1:.02,o=3;if(this.manned&&r){let e=t.phase;if(o=30,e<ZS){let t=e/ZS;i=.62-1.2*hm(0,1,t),a=.33*hm(0,.16,t)*hm(1,.86,t)}else{let t=(e-ZS)/.55;i=-.58+1.2*hm(0,1,t),a=-.03-.09*Math.sin(t*Math.PI)}}else(!this.manned||this.shipped)&&(i=-1.25);n.sweep=W(n.sweep,i,o,e),n.dip=W(n.dip,a,o,e),this.oars.forEach((e,i)=>{let a=i===0?1:-1,o=V(this.turning,-1,1)*a*-.12,s=n.sweep*(1+(r?o:0)),c=Math.cos(n.dip);dC.set(a*Math.cos(s)*c,-Math.sin(n.dip),Math.sin(s)*c),e.quaternion.setFromUnitVectors(fC,dC),hC.setFromAxisAngle(fC,r&&t.phase>ZS?1.2:.1),e.quaternion.multiply(hC),(a>0?t.handR:t.handL).copy(e.position).addScaledVector(dC,-.46)})}tip(e,t){let n=this.oars[e>0?0:1];return t.set(1.7,0,0).applyQuaternion(n.quaternion).add(n.position).applyQuaternion(this.hull.quaternion).add(this.hull.position)}level=(e,t)=>this.state.tide+ES(e,t,this.depth(e,t),this.state,pC).height;spread(){let e=this.afloat,t=this.state.time,n=e.position.x+Math.sin(e.yaw)*1.2,r=e.position.z+Math.cos(e.yaw)*1.2,i=1-.85*(this.world.inCave?.(n,r)??0);if(this.manned&&this.phaseWas<ZS&&e.phase>=ZS&&e.effort>.1)for(let n of[1,-1])this.tip(n,dC),this.wake.stroke(dC.x,dC.z,t,V(.4+e.effort*.6)*i);this.phaseWas=e.phase;let{sunColor:a}=this.world.sky,o=Math.max(a.r,a.g,a.b,.001),s=this.state.dayTime%1,c=.13+.8*V(Math.sin((s-.2)*Math.PI*1.66))*(s>.2&&s<.8);QS.setRGB(c*(.5+.5*a.r/o),c*(.5+.5*a.g/o),c*(.5+.5*a.b/o)),this.wake.update(n,r,e.yaw,t,this.manned?V((e.speed-.6)/3.4)*i:0,this.level,QS)}shore(e){let{position:t,yaw:n}=this.afloat;if(t.distanceTo(this.mooring.position)<7)return e.copy(this.step.position);for(let r of[2.2,3.6,5,6.4])for(let i=0;i<12;i++){let a=n+(i%2?1:-1)*Math.ceil(i/2)*(Math.PI/6);if(Math.abs(Math.sin(a-n))*r<1.3&&Math.abs(Math.cos(a-n))*r<4.2)continue;let o=t.x+Math.sin(a)*r,s=t.z+Math.cos(a)*r,c=this.world.heightAt(o,s);if(c<this.state.tide-.3||c>this.state.tide+1.4)continue;let l=this.world.heightAt(o+Math.sin(a)*2,s+Math.cos(a)*2);if(!(l-c>1.6||l<this.state.tide-.4)&&!(this.colliders.topAt(o,s,c+3)>c))return e.set(o,c,s)}return null}update(e){if(!this.manned){let t=this.afloat;t.speed*=Math.exp(-1.5*e),t.effort=0,t.phase=ZS,this.turning=W(this.turning,0,2,e)}let t=this.afloat.position.distanceTo(this.ctx.camera.position)>420;this.hull.visible=!t,t||(this.settle(e,1),this.pose(e),this.spread())}},_C=class{root=document.createElement(`div`);tipped;button;water;level;pressed=!1;constructor(e){this.root.className=`callout adrift`,this.root.innerHTML=`
       <div class="o-foot">
         <p class="a-water" hidden><span>Water in the boat</span><i><b></b></i></p>
@@ -9807,7 +9808,8 @@ ${r?XZ.replace(`skQuartz`,`skRock`):YZ}
           suds = lace * step(0.28, sw.x) * left.y * sd * smoothstep(120.0, 60.0, eye);
         }
         float wet = smoothstep(swash + 0.5, swash - 0.1, sea);
-        col *= mix(1.0, 0.50, wet);
+        float glaze = (1.0 - smoothstep(0.30, 0.60, aStorm)) * left.y * sd * smoothstep(left.x + 0.012, left.x - 0.012, sea + (n2 - 0.5) * 0.02) * step(-0.1, sea) * step(sea, 0.6); // sand a wave has only just let go of: a skin of water, darker than the rest, that sinks away
+        col *= mix(1.0, 0.50, wet) * (1.0 - 0.24 * glaze);
         if (suds > 0.0) { col = mix(col, vec3(0.74, 0.76, 0.74), min(suds, 1.0) * 0.8); }
         { float rainW = aSoak * smoothstep(-0.5, 0.5, sea); col *= mix(1.0, 0.70, rainW); gloss = max(gloss, max(rainW * (0.07 + 0.68 * max(pt, rockK) + 0.58 * sd), wet * mix(1.0, 0.28 + 0.60 * smoothstep(left.x + 0.06, left.x - 0.03, sea), sd) * (0.35 + 0.65 * max(sd, rockK)) * step(-1.5, vW.y))); }
         // in a downpour the strand holds a film of water in its shallow hollows
@@ -9843,7 +9845,7 @@ ${r?XZ.replace(`skQuartz`,`skRock`):YZ}
           vec3 up = normalize(mix(wn2, vec3(0.0, 1.0, 0.0), 0.75));
           float fr = pow(max(1.0 - max(dot(-sv, up), 0.0), 0.0), 4.0);
           // on sand only what the last wave has just left shines, in the hollows of the ripples, and it drains away before the next
-          float film = mix(1.0, 0.62 * smoothstep(left.x + 0.05, left.x - 0.05, sea) * (0.35 + 0.65 * left.y) * smoothstep(0.30, 0.62, rip * 0.5 + gr * 0.2 + n2 * 0.3 + 0.1), sd);
+          float film = mix(1.0, 0.62 * smoothstep(left.x + 0.05, left.x - 0.05, sea) * (0.35 + 0.65 * left.y) * smoothstep(0.30, 0.62, rip * 0.5 + gr * 0.2 + n2 * 0.3 + 0.1), sd); film = mix(film, 1.25, glaze);
           float shine = max(wet * film * smoothstep(-0.4, 0.0, sea) * smoothstep(0.30, 0.75, wn.y) * 0.85, aSoak * (0.18 + 0.12 * pt) * mix(0.40, 1.0, smoothstep(0.86, 0.97, wn.y))); // it runs off a steep place
           if (gloss > 0.02) { // damp clay, wet stone and wet sand catch the sun and hold a dull sky
             vec3 hv = normalize(aSunDir - sv); float hd = max(dot(wn2, hv), 0.0), nl = max(dot(wn, aSunDir), 0.0), fre = 0.04 + 0.96 * pow(1.0 - max(dot(-sv, wn2), 0.0), 5.0);
@@ -10548,6 +10550,13 @@ void main() {
   vec2 rip = vec2(r1x.r - r1.r, r1z.r - r1.r) * 5.0 + (vec2(r2.r, r2.a) - 0.5) * 0.5 * near;
   vec2 vSlopeAdd = vec2(0.0); float gale = skRough(vAt, depth); vec4 big = vec4(0.0);
   if (gale > 0.0) big = skRollers(vAt, min(L * L * 0.0009 / max(cameraPosition.y - vP.y, 1.0), L * 0.012)) * gale;
+  // On a fair day a breeze is never the same all over: where a gust has its paw down the water is roughened and dark, and between there are long smooth slicks.
+  float fair = (1.0 - gale) * (1.0 - smoothstep(0.30, 0.60, aStorm)) * (1.0 - cave), paw = 0.0, slick = 0.0;
+  if (fair > 0.0) {
+    vec4 br = texture2D(tNoise, vec2(dot(q, wd) * 0.0040 - aTime * 0.0060, dot(q, vec2(-wd.y, wd.x)) * 0.0105), 1.5);
+    paw = fair * smoothstep(0.50, 0.76, br.r) * mix(1.0, 0.55, smoothstep(120.0, 700.0, L)); slick = fair * smoothstep(0.58, 0.76, br.b) * (1.0 - paw) * (1.0 - smoothstep(0.10, 0.45, aStorm));
+    rip *= mix(1.0, (0.34 + 0.50 * paw) * (1.0 - 0.75 * slick), fair); // and the slow heave under the ripples bends the light only a little
+  }
   // how the bed rises toward the land, and the waves that feel it
   float climb = 0.0; vec2 toLand = vec2(0.0);
   if (depth < 16.0 && L < 700.0) {
@@ -10557,7 +10566,7 @@ void main() {
   float still = aTide - bed, beach = smoothstep(1.3, 0.7, climb) * (1.0 - cave) * smoothstep(0.02, 0.10, climb), fall1 = max(climb / 3.0, 0.02), behind = 99.0, gap = 12.0, bore = 0.0; vec2 surf = vec2(0.5);
   if (beach > 0.0 && still < 4.5) {
     surf = skSurf(vP.xz, still); float rate = 0.060 + 0.475 * fall1 / sqrt(max(still, 0.05)); gap = 1.0 / rate; behind = surf.x * gap; // metres since the crest went by, and to the next one
-    bore = beach * smoothstep(4.5, 2.2, still) * smoothstep(0.02, 0.35, still);
+    bore = beach * smoothstep(mix(4.5, 2.9, fair), mix(2.2, 1.3, fair), still) * smoothstep(0.02, 0.35, still); // further out it is only a swell, with no edge to it
     // steep in front of the crest, long behind it
     float up = surf.x > 0.5 ? smoothstep(min(2.2, gap * 0.4), 0.0, (1.0 - surf.x) * gap) : 0.0, dn1 = smoothstep(gap * 0.6, 0.0, behind) * smoothstep(0.0, 0.3, behind);
     vSlopeAdd = toLand * bore * (0.45 + 0.35 * surf.y) * (dn1 * 0.22 - up * 0.7) * smoothstep(400.0, 120.0, L);
@@ -10566,7 +10575,7 @@ void main() {
   vec2 small = vec2(0.0);
   if (close > 0.0) { // small wind ripples running over the swell, and rings when it rains
     // four trains of them, each a smooth ridge, bent by the slower noise so that none runs straight
-    vec2 bend = (r1.rg - 0.5) * 5.0 + (vec2(r2.r, r2.b) - 0.5) * 1.6; float puff = 0.35 + 1.1 * smoothstep(0.36, 0.64, r1.b), px = L * 0.0016 / max(0.10, -v.y);
+    vec2 bend = (r1.rg - 0.5) * 5.0 + (vec2(r2.r, r2.b) - 0.5) * 1.6; float puff = mix(0.35 + 1.1 * smoothstep(0.36, 0.64, r1.b), (0.55 + 0.35 * r1.b + 0.75 * paw) * (1.0 - 0.80 * slick), fair), px = L * 0.0016 / max(0.10, -v.y);
     vec4 kk = vec4(3.1, 5.3, 9.1, 15.0), ph = vec4(dot(q, wd), dot(q, vec2(wd.x * 0.87 - wd.y * 0.5, wd.y * 0.87 + wd.x * 0.5)), dot(q, vec2(wd.x * 0.80 + wd.y * 0.6, wd.y * 0.80 - wd.x * 0.6)), dot(q, vec2(wd.x * 0.97 - wd.y * 0.26, wd.y * 0.97 + wd.x * 0.26))) * kk
       + (bend.x + bend.y * vec4(1.0, -0.8, 0.7, -1.0)) * vec4(0.8, 1.1, 1.5, 2.1) - sqrt(kk * 9.8) * aTime;
     vec4 st4 = cos(ph) * vec4(0.060, 0.058, 0.052, 0.045) * smoothstep(vec4(1.0), vec4(0.25), kk * px * 0.5) * puff * (1.0 + 0.9 * aStorm);
@@ -10602,19 +10611,19 @@ void main() {
 
   // sky on the surface
   float nv = max(dot(n, -v), 0.0);
-  float fr = 0.025 + 0.90 * pow(max(1.0 - max(nv, 0.20 * gale), 0.0), 4.2); // rough water is never seen quite edge on
+  float fr = 0.025 + 0.90 * pow(max(1.0 - max(nv, 0.20 * gale + fair * (0.075 + 0.055 * paw - 0.045 * slick)), 0.0), 4.2); // rough water is never seen quite edge on
   fr *= mix(1.0, 0.72, smoothstep(60.0, 900.0, L)); fr *= 1.0 - beach * 0.62 * smoothstep(0.55, 0.05, depth); // the last thin sheet of it is broken and full of sand
   { float face = bore * smoothstep(1.8, 0.2, (1.0 - surf.x) * gap); fr *= 1.0 - 0.55 * face; c *= 1.0 - 0.25 * face; }
   vec3 r = reflect(v, n);
   r.y = abs(r.y) + 0.02;
-  r.y = mix(r.y, 0.26 + 0.55 * r.y, 0.85 * gale); // water this rough mirrors a wide piece of sky at once, never the bright line at its foot by itself
+  r.y = mix(r.y, 0.26 + 0.55 * r.y, 0.85 * gale); r.y = mix(r.y, 0.10 + 0.20 * paw + 0.80 * r.y, fair * (0.85 - 0.5 * slick)); // water this rough mirrors a wide piece of sky at once, never the bright line at its foot by itself
   r = normalize(r);
   vec3 sky = skAir(r);
   { // clouds in the water: many small facets blur them, more so far off, so they tint it and never lie on it like a sheet
     vec4 cl = vec4(0.0);
     for (int k = 0; k < TAPS; k++) { float a = float(k) * 2.4; cl += skCloudAt(normalize(r + vec3(cos(a), 0.45, sin(a)) * 0.045 * float(k)), 0.0); if (gale > 0.5) { cl *= float(TAPS) * 0.6; break; } }
     cl /= float(TAPS);
-    cl *= mix(0.62, 0.45, smoothstep(20.0, 300.0, L)); sky = sky * (1.0 - cl.a) + cl.rgb; }
+    cl *= mix(0.62, 0.45, smoothstep(20.0, 300.0, L)) * (1.0 - 0.42 * fair); sky = sky * (1.0 - cl.a) + cl.rgb; }
   c = mix(c, sky, fr);
 
   // the sun's (or moon's) road: a soft sheen, and on it the glint of every ripple that happens to face the right way
@@ -10630,7 +10639,7 @@ void main() {
       vec2 g = q / (cell * (k == 0 ? 1.0 : 0.62)) + small * 2.0 + float(k) * 3.7, gi = floor(g); float hh = fract(sin(dot(gi, vec2(127.1, 311.7))) * 43758.5);
       vec2 o = vec2(hh, fract(hh * 57.3)) * 0.5 + 0.25, e = fract(g) - o;
       float wink = pow(0.5 + 0.5 * sin(aTime * (2.0 + 3.0 * fract(hh * 13.7)) + hh * 60.0), 6.0);
-      road += gather * (0.30 + 2.6 * pow(fract(hh * 31.3), 5.0)) * wink * smoothstep(0.30, 0.0, length(e * vec2(1.0, 1.0))) * smoothstep(0.80 - 0.10 * far, 0.995, sp + 0.10 * (hh - 0.5)) * 3.2 * step(0.48, fract(hh * 7.9));
+      road += gather * (0.30 + 2.6 * pow(fract(hh * 31.3), 5.0)) * wink * smoothstep(mix(0.30, 0.19, fair), 0.0, length(e * vec2(1.0, 1.0))) * smoothstep(0.80 - 0.10 * far, 0.995, sp + 0.10 * (hh - 0.5)) * 3.2 * step(mix(0.48, 0.62, fair), fract(hh * 7.9));
     }
   }
   c += aSunCol * sun * road * (1.0 - 0.88 * smoothstep(0.35, 0.8, aStorm)); // a gale's cloud lets no such light through
@@ -10671,6 +10680,7 @@ void main() {
     trail = whole * smoothstep(min(6.0, gap * 0.8), thick * 0.4, behind);
     float out1 = depth / fall1, still1 = smoothstep(0.55, 0.15, surf.x + 0.12 * (lace - 0.5)); // metres from the water's edge; while it is still running up
     rim = beach * max(smoothstep(0.42 + 0.5 * lace, 0.05, out1) * mix(0.28, 1.0, still1) * smoothstep(0.22, 0.55, froth + 0.14 * still1), 0.75 * vein * smoothstep(4.5, 0.4, out1) * mix(0.35, 1.0, still1));
+    rim = max(rim, fair * beach * smoothstep(0.16 + 0.22 * fine, 0.03, out1) * (0.45 + 0.50 * still1) * smoothstep(0.10, 0.34, froth)); // and right at the lip a thin bright thread
   }
   float cap = smoothstep(mix(0.62, 0.20, aStorm), mix(0.95, 0.62, aStorm), vCrest + (lace - 0.5) * 0.7) * smoothstep(0.05, 0.5, aStorm + 0.12);
   // long threads of spume drawn out down the wind, broken and wandering
