@@ -7520,7 +7520,7 @@ The island is yours to walk now, and so are its games. Everybody is at home.`},`
   // A lamp is bright all over. One bright dot, off a wet lip or a button, would be thrown about as a ring of specks.
   vec3 lit(vec2 uv) {
     vec3 c = min(texture2D(tMap, uv).rgb, vec3(24.0));
-    if (max(c.r, max(c.g, c.b)) > 2.5) c = min(c, max(vec3(2.5), 1.5 * min(texture2D(tMap, uv + uTexel * vec2(2.0, 1.0)).rgb, texture2D(tMap, uv - uTexel * vec2(2.0, 1.0)).rgb)));
+    if (max(c.r, max(c.g, c.b)) > 0.6) c = min(c, 0.6 + 4.0 * min(texture2D(tMap, uv + uTexel * vec2(2.0, 1.0)).rgb, texture2D(tMap, uv - uTexel * vec2(2.0, 1.0)).rgb));
     return c;
   }
   void main() {
