@@ -684,7 +684,7 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
             .normalize(),
         );
       }
-      locks.lay(pts, out, rows, { width: lerp(0.011, 0.019, r(3)) * wide, shade: tone(), pale: 0.1, seed: r(12) });
+      locks.lay(pts, out, rows, { width: lerp(0.011, 0.019, r(3)) * wide, shade: tone(), pale: 0.1, seed: r(12) - 1 });
       id++;
     }
   } else if (style === 'tail') {
@@ -1111,7 +1111,8 @@ void strands(inout vec3 colour) {
     float rim = 1.0 - 0.45 * rope - 0.45 * vLock.w * hairNoise(vLock.y * 7.0 + id + vLock.x);
     cover *= 1.0 - smoothstep(-0.06, 0.06, edge - rim);
   }
-  if (vLock.z < 1.0) {
+  // Not a bun (seed under 0), which has more hair behind every side of it.
+  if (vLock.z < 1.0 && vLock.z >= 0.0) {
     // Seen edge on, a lock is only the few hairs at its side, with the sky between them.
     cover *= smoothstep(-0.14, 0.14, mix(0.5, strand, many) - 0.62 * smoothstep(0.62, 1.0, hairRim));
   }

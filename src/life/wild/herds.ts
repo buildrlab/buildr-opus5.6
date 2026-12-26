@@ -601,6 +601,8 @@ export class Seals extends Herd {
   private watcher: Pup | null = null;
   private readonly post = new THREE.Vector3();
   private leaving = 0;
+  /** A boat to keep clear of. Live. */
+  boat: THREE.Vector3 | null = null;
   /** One comes up at `at` and looks at her. Called again it goes along with her, under water. Null, and it goes home. */
   watch(at: THREE.Vector3 | null, tide: number): void {
     if (!at) {
@@ -735,6 +737,15 @@ export class Seals extends Herd {
       }
       s.p.x += sin * speed * dt;
       s.p.z += cos * speed * dt;
+      if (this.boat && s.state === 'swim') {
+        const dx = s.p.x - this.boat.x;
+        const dz = s.p.z - this.boat.z;
+        const d = Math.hypot(dx, dz) || 1;
+        if (d < 5.5) {
+          s.p.x += (dx / d) * (5.5 - d);
+          s.p.z += (dz / d) * (5.5 - d);
+        }
+      }
       y = this.world.heightAt(s.p.x, s.p.z);
       const swim = s.state === 'swim' || afloat;
       const floatY = (swim ? seaAt(this.world, s.p.x, s.p.z, st) : st.tide) - 0.3 - s.under * 0.7 + Math.sin(this.time * 1.5 + i) * 0.05;

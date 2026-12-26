@@ -472,6 +472,7 @@ export class Game {
 
   private addCurrach(pier: { position: THREE.Vector3; yaw: number }): void {
     const boat = (this.currach = new Currach(this.ctx, this.world, this.colliders, this.state, pier));
+    this.life.sea?.clearOf(boat.afloat.position);
     this.berth = { boat, pier };
     this.pots = new Pots(this.ctx, this.world, this.colliders, pier.position, this.ctx.rng('pots'));
     this.ctx.scene.add(boat.object, this.pots.object);

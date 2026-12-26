@@ -682,6 +682,8 @@ export interface Life extends Module {
   readonly sea?: {
     /** Dolphins at her bow, for so many seconds. */
     dolphins(boat: Afloat, state: GameState, seconds: number): boolean;
+    /** A boat that swimming seals are to keep clear of, wherever it goes. */
+    clearOf(boat: THREE.Vector3): void;
     /** Gannets, diving on a shoal at `at`. */
     gannets(at: THREE.Vector3, seconds: number): boolean;
   };

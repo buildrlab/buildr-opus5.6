@@ -361,6 +361,9 @@ export function create(
     crews: people.crews,
     sea: {
       dolphins: (boat, state, seconds) => wild.bow.join(boat, state, seconds),
+      clearOf(boat) {
+        wild.seals.boat = boat;
+      },
       gannets(at, seconds) {
         const flock = wild.flocks.find((f) => f.sp === 'gannet' && f.presence > 0.5);
         flock?.shoal(at, ctx.quality === 'low' ? 5 : 9, seconds);
