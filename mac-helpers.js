@@ -140,3 +140,5 @@ await T.page.evaluate((n)=>{const S=__film.shots.splice(0,n),w=375,h=Math.round(
 await T.page.setViewportSize({width:1500,height:640});
 await T.page.evaluate(()=>{const i=document.createElement('img');i.className='sheetx';i.src=__sheet;i.style.cssText='position:fixed;left:0;top:0;width:1500px;z-index:99999';document.body.append(i);return i.decode()});await T.screenshot({scale:1});
 await T.page.evaluate(()=>document.querySelectorAll('.sheetx').forEach(e=>e.remove()));await T.page.setViewportSize({width:844,height:390})};
+/* arrive_(day, step, seed, secs, w, h): presses "Walk for me" and photographs her where it leaves her. Found her standing in the fire, and people hidden behind her own back. */
+globalThis.arrive_=async(d,s,seed,secs=14,w=1280,h=720)=>{await wk_(seed,d,s,w,h,['met:packie','home']);await T.page.evaluate((secs)=>{const k=__sk;const q=()=>[...document.querySelectorAll('button')].find(b=>/Walk for me|Row for me/.test(b.textContent)&&b.offsetParent);for(let i=0;i<500;i++)k.step(1/30);for(let i=0;i<secs*30;i++){if(i%20==0)q()?.click();k.step(1/30);if(i>secs*30-20)k.draw(1/30)}},secs);await T.screenshot({scale:1})};
