@@ -814,3 +814,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 808 | In the cell at night her coat glowed neon yellow under the moon. | The moonlight drains the colour out of everything, as it does. |
 | 809 | Talking to Packie on Tuesday, a standing stone could hide her, and then him. | A talk is filmed from a side with nothing in the way, and she stands where there is one. |
 | 810 | The tall stones at the gates in the field walls were not solid: you could walk through them. | They stop you, and everything goes round them. |
+| 811 | On some islands Sorcha was nowhere to be seen in her own boat on Wednesday evening, though she talked all the way. | She is in the stern beside you, whatever island it is. |

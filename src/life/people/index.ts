@@ -1738,6 +1738,8 @@ export class People implements Asked {
         this.rowing(p, dt, st);
         continue;
       }
+      // Wherever the boat is by now, not where it lay when they got in.
+      if (p.seat) p.position.setFromMatrixPosition(p.seat.matrixWorld);
       const gap = Math.hypot(her.x - p.position.x, her.z - p.position.z);
       const eye = camera.position.distanceTo(p.position);
       this.move(p, dt);
