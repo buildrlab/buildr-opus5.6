@@ -6825,9 +6825,9 @@ normal = normalize(normal + (viewMatrix * vec4(skDent, 0.0)).xyz);`).replace(`#i
             }
             if (abs(he.x) < 0.80 && he.y < 1.30) {
               // field stones, no two of a size, rounded at the edges and blackened over the fire
-              vec2 hs = he + (vec2(pf.r, pf.b) - 0.5) * 0.10, br = vec2(hs.x * 2.7 + 0.37 * floor(hs.y * 5.0), hs.y * 5.0); float which = fract(sin(dot(floor(br), vec2(12.9, 78.2))) * 43758.5);
+              vec2 hs = he + 0.022 * sin(he.yx * vec2(9.0, 7.0) + vec2(1.0, 2.4)) + (pn.rg - 0.5) * 0.05, br = vec2(hs.x * 2.7 + 0.37 * floor(hs.y * 5.0), hs.y * 5.0); float which = fract(sin(dot(floor(br), vec2(12.9, 78.2))) * 43758.5);
               vec2 bf = abs(fract(br) - 0.5); float dome = smoothstep(0.50, 0.30, max(bf.x, bf.y));
-              wall = mix(vec3(0.34, 0.30, 0.26), vec3(0.25, 0.25, 0.26), which) * (0.65 + 0.5 * which) * (0.6 + 0.8 * pf.a) * (0.30 + 0.70 * dome) * (1.0 + 0.35 * (fract(br.y) - 0.5));
+              wall = mix(vec3(0.34, 0.30, 0.26), vec3(0.25, 0.25, 0.26), which) * (0.65 + 0.5 * which) * (0.8 + 0.4 * texture2D(tNoise, q.xy * 0.7).a) * (0.30 + 0.70 * dome) * (1.0 + 0.35 * (fract(br.y) - 0.5));
               wall *= 1.0 - 0.6 * smoothstep(0.42, 0.0, abs(he.x)) * smoothstep(0.90, 1.0, he.y);
               if (he.y > 1.16) wall = vec3(0.30, 0.17, 0.08) * (0.65 + 0.7 * texture2D(tNoise, q.xy * vec2(0.18, 2.1)).a) * (he.y > 1.27 ? 1.5 : 1.0); else wall *= 1.0 - 0.5 * smoothstep(1.02, 1.16, he.y);
               if (abs(he.x) < 0.52 && he.y < 0.98) { wall = vec3(0.02); fire = exp(-dot(he - vec2(0.0, 0.22), he - vec2(0.0, 0.22)) * 9.0) * (0.85 + 0.15 * sin(aTime * 8.3) * sin(aTime * 5.1)); }
