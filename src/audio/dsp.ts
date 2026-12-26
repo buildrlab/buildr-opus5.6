@@ -1384,6 +1384,7 @@ export const LAMP_CATCHES = 0.14;
 
 export type Foley =
   | 'applause' | 'sand' | 'grass' | 'heather' | 'rock' | 'wood' | 'shingle' | 'water' | 'paw'
+  | 'nail' | 'board-off' | 'board-down' | 'turf' | 'snore' | 'stirs' | 'hinge-cry' | 'off-pin' | 'pencil'
   | 'smoke-in' | 'smoke-out' | 'shush'
   | 'dig' | 'shake' | 'pat' | 'flame-on' | 'flame-off' | 'brazier' | 'lamp' | 'splash' | 'cloth' | 'land' | 'page' | 'click' | 'shard' | 'beam' | 'tide' | 'door'
   | 'drip' | 'weed' | 'pool' | 'timber' | 'whale-fall' | 'flock' | 'ribbons'
@@ -1697,6 +1698,85 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
       break;
     // One lump of wind, that has come round the corner of something.
     case 'gust': out = make(2); yield* swell(out, 0, 1.8, 180, 900, 0.5, 2, 0.6); yield* swell(out, 0.05, 1.1, 600, 2400, 0.7, 0.7, 0.6); break;
+    // A nail that has been in since the spring, and is being asked to come out. It gives a little, and sticks, and gives.
+    case 'nail': {
+      out = make(0.9);
+      const n = 3 + Math.floor(3 * rnd());
+      for (let k = 0, at = 0.02; k < n; k++) {
+        const lasts = 0.07 + 0.07 * rnd(), hz = (430 + 60 * k) * v(0.12);
+        yield* cry(out, sr, rnd, at, { seconds: lasts, rough: 0.5, breath: 0.08, slope: 0.6, hz: (u) => hz * (1 + 0.22 * u), env: (u) => bump(u, 0.15, 0.35) * (0.5 + 0.5 * rnd()), throat: () => [[950, 130, 1], [1900, 220, 0.7], [3100, 400, 0.25]] });
+        burst(out, sr, rnd, at, 720 * v(0.2), 2, 0.008, 0.9);
+        at += lasts + 0.03 + 0.06 * rnd();
+      }
+      thud(out, 0.05, 140, 0.02, 0.4);
+      break;
+    }
+    // Two nails let go one after the other, and the whole board says so.
+    case 'board-off':
+      out = make(1.3);
+      for (const at of [0.01, 0.075]) { burst(out, sr, rnd, at, 1500 * v(0.1), 1, 0.012, 1.7); burst(out, sr, rnd, at, 640 * v(0.1), 1.4, 0.022, 1.6); }
+      yield* cry(out, sr, rnd, 0, { seconds: 0.16, rough: 0.6, breath: 0.1, slope: 0.5, hz: (u) => 520 + 420 * u, env: (u) => bump(u, 0.1, 0.3) * 0.7, throat: () => [[1100, 180, 1], [2200, 300, 0.6]] });
+      yield* modes(out, sr, [{ hz: 172 * v(0.06), amp: 0.9, decay: 0.2 }, { hz: 418 * v(0.06), amp: 0.7, decay: 0.15 }, { hz: 871 * v(0.06), amp: 0.42, decay: 0.09 }], rnd, Math.floor(0.075 * sr));
+      break;
+    // Flat on the grass, and then the other end of it.
+    case 'board-down':
+      out = make(0.9);
+      for (const [at, amp] of [[0.01, 1], [0.13 * v(0.2), 0.5]] as const) { thud(out, at, 110 * v(0.1), 0.035, 0.5 * amp); burst(out, sr, rnd, at, 640 * v(0.12), 1, 0.022, 2.4 * amp); burst(out, sr, rnd, at, 1500 * v(0.12), 1, 0.01, 1.2 * amp); yield* modes(out, sr, [{ hz: 236 * v(0.08), amp: 0.6 * amp, decay: 0.07 }, { hz: 590 * v(0.08), amp: 0.45 * amp, decay: 0.05 }], rnd, Math.floor(at * sr)); }
+      yield* swell(out, 0.02, 0.2, 500, 1800, 0.6, 0.35, 0.3);
+      break;
+    // Damp turf, with somebody's notice under it. The paper goes up, the wet hisses, and after that it means it.
+    case 'turf':
+      out = make(6);
+      yield* swell(out, 0, 1.1, 260, 1300, 0.5, 1, 0.45); yield* swell(out, 0.5, 2.6, 2300, 3300, 1, 0.28, 0.4); yield* swell(out, 1, 4.9, 200, 760, 0.5, 1.9, 0.35);
+      grains(out, 16, 0.15, 1.2, 1300, 3800, 2, 0.6, 0.003); grains(out, 20, 1.4, 4, 700, 2600, 2, 0.75, 0.006);
+      break;
+    // One whole snore, SNORE seconds of it: in, and it rattles; a stop at the top; and out, through his lips, till there is none left.
+    case 'snore': {
+      out = make(3.6);
+      const nose = new Biquad(sr, 'band', 520, 1.6), roof = new Biquad(sr, 'band', 1250, 1.8), lips = new Biquad(sr, 'band', 880, 3.2);
+      let a = 0, b = 0;
+      for (let i = 0; i < out.length; i++) {
+        const t = i / sr, w = rnd() * 2 - 1;
+        if (t < 1.7) {
+          const u = t / 1.65, e = u < 1 ? Math.sin(Math.PI * u ** 0.75) ** 0.8 * (0.55 + 0.6 * u) : 0;
+          a += (TAU * (27 + 13 * u + 2 * Math.sin(t * 9))) / sr;
+          const flap = Math.max(0, Math.sin(a)) ** 3;
+          out[i] = (nose.run(w) * 1.5 + roof.run(w)) * (0.12 + flap) * e * 1.5;
+        } else if (t > 1.95 && t < 3.45) {
+          const u = (t - 1.95) / 1.5, e = Math.min(1, u / 0.12) * (1 - u) ** 0.8;
+          b += (TAU * (19 - 6 * u)) / sr;
+          out[i] = (lips.run(w) * 2.2 + nose.run(w) * 0.8) * (0.45 + 0.55 * Math.max(0, Math.sin(b))) * e;
+        }
+        if ((i & 8191) === 0) yield;
+      }
+      break;
+    }
+    // Asleep still, or near it. He would like it known that he heard that.
+    case 'stirs':
+      out = make(1.7);
+      for (let k = 0; k < 9; k++) burst(out, sr, rnd, 0.02 + 0.03 * k, 620 * v(0.1), 1.6, 0.012, 0.9 * Math.sin((Math.PI * (k + 0.5)) / 9));
+      yield* cry(out, sr, rnd, 0.42, { seconds: 0.42, rough: 0.6, breath: 0.3, slope: 0.4, hz: (u) => 98 + 22 * Math.sin(Math.PI * u) - 14 * u, env: (u) => bump(u, 0.2, 0.4) * 0.9, throat: () => [[420, 110, 1], [980, 170, 0.5], [2100, 300, 0.15]] });
+      burst(out, sr, rnd, 1.05, 1250, 1.5, 0.007, 0.8); yield* swell(out, 1.12, 0.5, 700, 420, 0.7, 0.5, 0.3);
+      break;
+    // An iron hinge with no oil on it, and the whole weight of the door.
+    case 'hinge-cry':
+      out = make(1.1);
+      yield* cry(out, sr, rnd, 0.01, { seconds: 0.72, rough: 0.35, breath: 0.04, slope: 0.75, hz: (u) => 610 + 330 * Math.sin(Math.PI * u * 0.8) + 26 * Math.sin(u * 60), env: (u) => bump(u, 0.08, 0.3), throat: () => [[820, 160, 1], [1700, 260, 0.8], [2900, 420, 0.3]] });
+      burst(out, sr, rnd, 0.76, 420, 2, 0.03, 1.2); thud(out, 0.76, 120, 0.04, 0.8);
+      break;
+    // A little further up off its pin: wood, and the iron under it.
+    case 'off-pin':
+      out = make(0.7);
+      yield* swell(out, 0, 0.16, 500, 1100, 0.9, 0.45, 0.6); burst(out, sr, rnd, 0.15, 760 * v(0.1), 2, 0.012, 1);
+      yield* modes(out, sr, [{ hz: 312 * v(0.05), amp: 0.5, decay: 0.05 }, { hz: 1130 * v(0.05), amp: 0.3, decay: 0.12 }, { hz: 2240 * v(0.05), amp: 0.12, decay: 0.08 }], rnd, Math.floor(0.15 * sr));
+      break;
+    // A soft pencil on the county's paper: down a little, and up a lot.
+    case 'pencil':
+      out = make(0.75);
+      thud(out, 0.005, 210, 0.012, 0.5);
+      yield* swell(out, 0, 0.15, 1500, 1050, 1, 1, 0.5); yield* swell(out, 0.19, 0.38, 1100, 2900, 0.9, 1.3, 0.55);
+      grains(out, 16, 0, 0.14, 1500, 3200, 2, 0.5, 0.002); grains(out, 40, 0.19, 0.34, 1700, 4200, 2, 0.5, 0.002);
+      break;
     // A pull on a cigarette: the end of it crackles, and his lips let go of it.
     case 'smoke-in':
       out = make(1.4);

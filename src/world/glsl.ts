@@ -335,5 +335,5 @@ export const HIDE = /* glsl */ `
     float al = clamp(dot(rel, ch) / max(dot(ch, ch), 0.01), 0.0, 1.0);
     return max(smoothstep(line.x, line.y, length(rel - ch * al)) * step(length(ch), 14.0) * smoothstep(1.0, 0.86, al), smoothstep(eye.x, eye.y, length(rel)));
   }
-  float skGrain() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) + 0.02; }
+  float skGrain() { return 0.01 + 0.98 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }
 `;

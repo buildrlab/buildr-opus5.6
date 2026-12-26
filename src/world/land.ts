@@ -313,118 +313,11 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         if (eye < 130.0) bt = skGrain(vW.xz, gx.xz, gy.xz, 1.0, ${GRAIN_SIZE[1].toFixed(2)}, lay); // farther off a tile is one flat colour
         vec2 dent = bt.s * 0.8; vec3 dent3 = vec3(0.0); float sees = bt.o, gloss = 0.0; // the slope of what lies on the ground, how much sky it sees, how it shines
 
-        vec3 rock = skRock(vW, wn);
-        vec3 turf = skTurf(vW.xz, spl.g, vW.y);
-        {
-          // far off: tussocks combed downhill, sheep tracks along the slope, and the lie of the land
-          float fd = smoothstep(30.0, 90.0, distance(vW, cameraPosition));
-          vec2 dn = wn.xz / max(length(wn.xz), 0.02);
-          float comb = skComb(vW.xz, gx.xz, gy.xz, dn, vec2(0.115, 0.030)).b, tus = texture2D(tNoise, vW.xz * 0.15).g;
-// the tracks wander, and keep to a stretch of the hill here and there: even lines all over it look like a net from far off
-          float stray = texture2D(tNoise, vW.xz * 0.0130).r - 0.5, ty = vW.y * 0.16 + stray * 0.9;
-          float track = texture2D(tNoise, vec2(ty, dot(vW.xz, vec2(0.7, 0.7)) * 0.009)).b * smoothstep(0.985, 0.93, wn.y) * smoothstep(0.47, 0.60, texture2D(tNoise, vW.xz * 0.0061 + 0.31).g + 0.5 * stray) * smoothstep(0.20, 0.05, fwidth(ty));
-          turf *= 1.0 + fd * (0.42 * (comb - 0.5) + 0.40 * (tus - 0.5) - 0.20 * smoothstep(0.52, 0.66, track));
-          #ifdef MAIN
-          float mount = smoothstep(48.0, 90.0, vW.y) * smoothstep(9.0, 34.0, eye);
-          if (mount > 0.0) {
-            float steep = 1.0 - wn.y, run = texture2D(tNoise, vW.xz * 0.0085 + 0.13).g, wet1 = smoothstep(0.62, 0.36, cav + (run - 0.5) * 0.5) * smoothstep(0.30, 0.12, steep), tuss = texture2D(tNoise, vW.xz * 0.36).r;
-            #ifndef LOW
-            // little steps in the hill, a stride apart, where the ground has crept and sheep have gone along it; they fork and die out
-            float ry = vW.y * 1.05 + (texture2D(tNoise, vW.xz * 0.028).r - 0.5) * 5.0, wr = fwidth(ry), tread = abs(fract(ry) - 0.5) * 2.0;
-            float steps = smoothstep(0.08, 0.17, steep) * smoothstep(0.46, 0.40, steep) * smoothstep(0.40, 0.58, texture2D(tNoise, vW.xz * 0.019 + 0.5).b) * smoothstep(0.55, 0.18, wr);
-            turf *= 1.0 + mount * steps * (0.44 * smoothstep(0.15, 0.9, tread) - 0.24) * smoothstep(260.0, 90.0, eye);
-            #endif
-            turf = mix(turf, vec3(0.262, 0.226, 0.112) * (0.70 + 0.6 * tuss), mount * 0.55 * smoothstep(0.50, 0.66, run * 0.6 + tus * 0.4) * (1.0 - wet1));
-            turf = mix(turf, vec3(0.070, 0.088, 0.036) * (0.6 + 0.8 * tuss), mount * 0.50 * wet1 * smoothstep(0.30, 0.62, tus));
-            #ifndef LOW
-            float hag = wet1 * smoothstep(0.60, 0.70, texture2D(tNoise, vW.xz * 0.052 + 0.77).r * 0.7 + tuss * 0.3) * smoothstep(190.0, 70.0, eye); // the turf broken, and the black peat under it
-            turf = mix(turf, vec3(0.052, 0.038, 0.028), mount * 0.62 * hag);
-            #endif
-          }
-          #endif
-          turf *= mix(vec3(1.0), mix(vec3(1.28, 1.38, 1.52), vec3(1.12, 1.05, 0.86), smoothstep(-0.28, 0.28, dot(wn, vec3(aSunDir.x, 0.0, aSunDir.z)))), fd * 0.8);
-        }
-        {
-          // close to: blade over blade, straw and moss among them; under heather, peat and old litter
-          float nd = smoothstep(60.0, 12.0, eye), hk = smoothstep(0.38, 0.62, spl.g);
-          vec3 leaf = bt.c / vec3(0.084, 0.096, 0.033); float grey = dot(leaf, vec3(0.35, 0.5, 0.15));
-          turf = mix(turf, vec3(0.138, 0.120, 0.072), nd * hk * 0.58);
-          turf *= mix(vec3(grey), leaf, 0.75 - 0.35 * hk);
-          float ms = texture2D(tNoise, vW.xz * 0.55 + 0.2).g, lie = texture2D(tNoise, vW.xz * 0.23 + 0.6).r, mo = smoothstep(0.50, 0.68, lie * 0.66 + ms * 0.34);
-          turf = mix(turf, mix(vec3(0.060, 0.085, 0.020), vec3(0.150, 0.180, 0.045), ms) * (0.55 + 0.45 * grey), nd * mo * 0.60);
-        }
-        { // grazed by the sheep: bitten close in lawns, left rank round the dung and in the damp, and trodden bare along the ways they always take
-          float fld = smoothstep(4.0, -3.0, skField(vW.xz) + (n2 - 0.5) * 6.0);
-          if (fld > 0.01) {
-            // the same damp and the same turned layer that skRush reads: one look at each serves both
-            float lawn = texture2D(tNoise, vW.xz * 0.021 + 0.3).r, turned = texture2D(tNoise, vec2(vW.x * 0.052 - vW.z * 0.071, vW.x * 0.071 + vW.z * 0.052)).r;
-            float rank = texture2D(tNoise, vW.xz * 0.145 + 0.2).r * 0.45 + turned * 0.55, bite = texture2D(tNoise, vW.xz * 0.62).a;
-            float rush = lawn > 0.50 ? smoothstep(0.50, 0.60, lawn) * smoothstep(0.53, 0.62, texture2D(tNoise, vW.xz * 0.19).r * 0.5 + turned * 0.5) : 0.0;
-            vec3 g2 = mix(vec3(0.098, 0.142, 0.043), vec3(0.158, 0.186, 0.062), smoothstep(0.70, 0.28, lawn));
-            g2 = mix(g2, vec3(0.074, 0.112, 0.030), 0.42 * smoothstep(0.48, 0.64, rank)); // the lush patches they won't touch
-            g2 = mix(g2, vec3(0.262, 0.240, 0.110), 0.42 * smoothstep(0.48, 0.32, rank)); // and the dry crowns
-            g2 *= 0.80 + 0.22 * gr + 0.50 * (bite - 0.5);
-            g2 = mix(g2, vec3(0.052, 0.078, 0.028), 0.52 * rush);
-            { // where a stone has lately been lifted out: a clean bed of wet earth, the shape of it, with white roots round its edge
-              vec2 sk = skFar(vW.xz) - vec2(-4.75, -6.2); float so = length(vec2(sk.x * 0.88 + sk.y * 0.48, (sk.y * 0.88 - sk.x * 0.48) * 1.36)) + (bite - 0.5) * 0.05;
-              if (uFar[1].x > 0.5 && so < 0.42) { g2 = mix(g2, vec3(0.235, 0.215, 0.120), smoothstep(0.36, 0.24, so) * 0.75); g2 = mix(g2, vec3(0.052, 0.034, 0.020) * (0.7 + 0.7 * gr), smoothstep(0.215, 0.180, so)); turf = mix(turf, g2, smoothstep(0.40, 0.25, so)); }
-            }
-            float way = 0.0;
-            if (eye < 110.0) {
-              float n0 = textureLod(tNoise, vW.xz * 0.0105 + 0.61, 3.0).r, n9 = 0.0;
-              #ifndef LOW
-              n9 = textureLod(tNoise, vW.zx * 0.0125 + 0.17, 3.0).r;
-              #endif
-              float rag = 0.006 * (bite - 0.5);
-              way = max(smoothstep(0.0130, 0.0030, abs(n0 - 0.50) - rag), 0.8 * smoothstep(0.0120, 0.0030, abs(n9 - 0.47) - rag)) * smoothstep(110.0, 80.0, eye);
-            }
-            g2 = mix(g2, vec3(0.215, 0.168, 0.098) * (0.75 + 0.5 * bite), way * 0.62);
-            turf = mix(turf, g2, 0.88 * fld);
-          }
-        }
-        { // lazy beds: broad ridges with a trench between, under grass this long time
-          vec3 bed = skBeds(vW.xz);
-          if (bed.x > 0.01) {
-            float wide = max(length(gx.xz), length(gy.xz)), keep = bed.x * smoothstep(1.3, 0.5, wide);
-            turf *= mix(vec3(1.0), mix(vec3(0.46, 0.56, 0.46), vec3(1.16, 1.10, 0.94), bed.y), keep * 0.85);
-            sees *= 1.0 - 0.35 * keep * (1.0 - bed.y);
-            float yawS = 0.0, yawC = 1.0; for (int k = 0; k < 2; k++) if (distance(vW.xz, uBeds[k].xy) < 29.0) { yawS = uBeds[k].z; yawC = uBeds[k].w; }
-            dent += vec2(yawC, -yawS) * bed.z * 0.55 * keep;
-          }
-        }
-        if (mown > 0.0) { // cut short and rolled, one swathe up and the next one down; worn to earth where goalkeepers stand
-          float fine = texture2D(tNoise, vW.xz * 2.3).a, swathe = smoothstep(-0.12, 0.12, sin(gp.x * 3.14159 / 5.0));
-          vec3 lawn = mix(vec3(0.080, 0.122, 0.036), vec3(0.132, 0.180, 0.058), swathe) * (0.72 + 0.56 * fine);
-          // clover, damp and thin patches, so no two strides look the same
-          float mot = texture2D(tNoise, vW.xz * 0.037 + 0.2).r * 0.6 + texture2D(tNoise, vW.xz * 0.13).a * 0.4;
-          lawn = mix(lawn * vec3(0.76, 0.86, 0.80), lawn * vec3(1.28, 1.13, 0.98), smoothstep(0.30, 0.70, mot));
-          { vec3 leaf = bt.c / vec3(0.084, 0.096, 0.033); float grey = dot(leaf, vec3(0.35, 0.5, 0.15)); lawn *= mix(1.0, mix(1.0, grey, 0.8), smoothstep(50.0, 8.0, eye)); }
-          float away = uPitchSize.x - abs(gp.x), worn = smoothstep(7.5, 1.0, length(vec2((away - 3.0) * 1.1, gp.y))) + 1.0 * smoothstep(3.0, 0.3, length(vec2(uPitchSize.x - 11.0 - abs(gp.x), gp.y))) + 0.66 * smoothstep(1.9, 0.3, abs(away - 20.6)) * smoothstep(12.0, 3.0, abs(gp.y)) + 0.5 * smoothstep(4.0, 0.5, length(gp.xy));
-          lawn = mix(lawn, vec3(0.235, 0.180, 0.095) * (0.7 + 0.6 * fine), smoothstep(0.42, 0.85, worn * (0.45 + 0.9 * n2 + 0.35 * (gr - 0.5))) * 0.72);
-          turf = mix(turf, lawn, mown);
-        }
+        vec3 rock = vec3(0.0), chipped = vec3(1.0);
         float steepR = smoothstep(0.80, 0.72, wn.y + (gr - 0.5) * 0.08);
         Bit br = Bit(vec3(0.189), 0.416, vec2(0.0), 0.7, 1.0);
-        if (eye < 280.0 && (wn.y < 0.88 || (vW.y > 60.0 && n2 > 0.3))) { // laid on whichever way the face looks
-          bool side = abs(wn.x) > abs(wn.z) + (gr - 0.5) * 0.25;
-          vec2 rm = steepR > 0.5 ? (side ? vW.zy : vW.xy) : vW.xz, rx = steepR > 0.5 ? (side ? gx.zy : gx.xy) : gx.xz, ry = steepR > 0.5 ? (side ? gy.zy : gy.xy) : gy.xz;
-          br = skGrain(rm, rx, ry, 2.0, ${GRAIN_SIZE[2].toFixed(2)}, lay);
-          rock *= mix(vec3(1.0), br.c / vec3(0.189, 0.186, 0.176), 0.85) * mix(0.7, 1.0, br.o);
-          #ifndef LOW
-          #ifdef MAIN
-          float nigh = smoothstep(13.0, 5.0, eye), much = 0.78;
-          #else
-          float nigh = smoothstep(9.0, 3.5, eye), much = 0.40;
-          #endif
-          if (nigh > 0.0) { // and again at a quarter the size for whoever stands beside it
-            Bit b9 = skGrain(rm * 1.13, rx, ry, 2.0, 1.25, 1.0);
-            rock *= mix(vec3(1.0), b9.c / vec3(0.189, 0.186, 0.176), much * nigh) * mix(1.0, b9.o, (much + 0.1) * nigh); br.s += b9.s * (much * 0.75) * nigh;
-          }
-          #endif
-          dent3 = steepR > 0.5 ? (side ? vec3(0.0, -br.s.y, -br.s.x) : vec3(-br.s.x, -br.s.y, 0.0)) : vec3(-br.s.x, 0.0, -br.s.y);
-        }
         // rock breaks through the turf along a ragged lip, with a shadow under the overhang
-        float fr = (gr - 0.5) * 0.05 + (br.h - bt.h) * 0.07 + (texture2D(tNoise, vW.xz * 1.3).a - 0.5) * 0.05 * smoothstep(90.0, 25.0, distance(vW, cameraPosition));
+        float fr = (gr - 0.5) * 0.05 + (0.416 - bt.h) * 0.07 + (texture2D(tNoise, vW.xz * 1.3).a - 0.5) * 0.05 * smoothstep(90.0, 25.0, distance(vW, cameraPosition));
         float rv = max((0.75 - wn.y - (n2 - 0.5) * 0.16 - (cav - 0.5) * 0.20) * 1.0 + fr, (min(smoothstep(88.0, 128.0, vW.y + (n1 - 0.5) * 60.0), smoothstep(0.26, 0.56, n2 + (cav - 0.5) * 1.4)) - 0.5) * 0.12 + fr);
         #ifdef MAIN
         // grass hangs on as steep as it can root, in tongues down the ribs, and gives out toward the sea and in the wet clefts
@@ -435,123 +328,253 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           if (vW.x < -222.0 && vW.z < -505.0) rv += 0.8 * smoothstep(9.0, 5.0, vW.y) * smoothstep(0.95, 0.85, wn.y); // no grass where the tide scours the foot of it
         }
         #endif
-        // seen from far off the lip frays: tongues of grass run down the clefts and thin out, stone shows through, and what grows on a steep place is poor and dull
-        float afar = smoothstep(45.0, 160.0, eye), steepG = smoothstep(0.95, 0.80, wn.y);
-        if (afar > 0.0) {
-          vec2 dn = wn.xz / max(length(wn.xz), 0.02);
-          float tong = skComb(vW.xz, gx.xz, gy.xz, dn, vec2(0.060, 0.022)).g * 0.6 + texture2D(tNoise, vW.xz * 0.19 + vW.y * 0.05).g * 0.4;
-          rv += (tong - 0.5) * 0.30 * afar * steepG;
-          turf = mix(turf, vec3(0.128, 0.130, 0.062) * (0.55 + 0.9 * tong), afar * steepG * 0.60);
-          rock = mix(rock, vec3(0.120, 0.124, 0.070) * (0.6 + 0.8 * tong), afar * smoothstep(0.16, 0.0, rv) * 0.55 * smoothstep(0.45, 0.75, wn.y));
-        }
-        float soften = fwidth(rv) * 0.7 + 0.004 + 0.035 * afar, rk = smoothstep(-soften, soften, rv) * (1.0 - mown);
-        turf *= 1.0 - 0.42 * smoothstep(-0.045, 0.0, rv);
-        rock *= 1.0 + 0.30 * smoothstep(0.05, 0.0, rv) - 0.35 * smoothstep(0.012, 0.0, rv);
-        vec3 col = mix(turf, rock, rk);
-        dent *= 1.0 - rk; sees = mix(sees, 1.0, rk); float rockK = rk;
-
-        // sand, shingle and the strand line
-        float sea = vW.y - aTide;
-        vec3 sand = mix(vec3(0.430, 0.372, 0.280), vec3(0.590, 0.530, 0.420), smoothstep(0.42, 0.60, n1 * 0.6 + n2 * 0.4));
-        Bit bs = Bit(vec3(0.221, 0.218, 0.214), 0.39, vec2(0.0), 0.8, 1.0);
-        if (spl.b > 0.02 || vW.y < 2.0) { // sand, and shingle thick in the middle of a bank and straying out over it
-          float bank = smoothstep(0.42, 0.70, n2 * 0.5 + n1 * 0.5 + (gr - 0.5) * 0.10) * smoothstep(1.5, 3.0, vW.y);
-          if (uFar[2].x < 8e3) bank *= smoothstep(5.0, 8.0, distance(vW.xz, uFar[2].xy) + (n2 - 0.5) * 3.0); // clean sand where a boat could be run up
-          if (eye < 160.0) bs = skGrain(vW.xz, gx.xz, gy.xz, 3.0, ${GRAIN_SIZE[3].toFixed(2)}, lay);
-          sand *= bs.c / vec3(0.221, 0.218, 0.214);
-          if (bank > 0.01) {
-            Bit bp = skGrain(vW.xz, gx.xz, gy.xz, 4.0, ${GRAIN_SIZE[4].toFixed(2)}, lay);
-            // where they thin out whole stones go, one here and one there, and those left lie deeper in the sand
-            float px4 = 2.0 * min(length(gx.xz), length(gy.xz)), cov = bank * (0.55 + 0.55 * bank), soft4 = mix(0.012, 0.42, smoothstep(0.02, 0.16, px4)), deep4 = 0.17 * (1.0 - bank);
-            float here = smoothstep(cov + soft4, cov - soft4, bp.r) * smoothstep(0.0, 0.05, bank), on = here * smoothstep(0.0, 0.045 + 0.2 * smoothstep(0.03, 0.16, px4), bp.h - deep4 + 0.01);
-            sand *= 1.0 - mix(0.20, 0.42, smoothstep(0.04, 0.32, aSunDir.y)) * smoothstep(-0.14, 0.0, bp.h - deep4) * (1.0 - on) * here; // damp sand drawn up round the foot of each
-            #ifndef LOW
-            if (eye < 22.0 && on < 0.98 && bank > 0.03 && aSunDir.y > 0.04) { // and its shadow: is there a taller stone a hand's breadth toward the sun?
-              vec2 to = aSunDir.xz * min(0.055 / aSunDir.y, 0.11);
-              vec2 su = (vW.xz + to) / ${GRAIN_SIZE[4].toFixed(2)}; // the height alone, from whichever laying shows here
-              if (lay > 0.5) su = vec2(su.x * 0.777 - su.y * 0.629, su.x * 0.629 + su.y * 0.777) * 0.87 + vec2(0.37, 0.71);
-              float tall = textureGrad(tGrain, vec3(su, 4.0), gx.xz * 0.43, gy.xz * 0.43).a - deep4, whose = textureGrad(tGrainN, vec3(su, 4.0), gx.xz * 0.43, gy.xz * 0.43).b;
-              sand *= 1.0 - 0.55 * smoothstep(0.04, 0.32, aSunDir.y) * (1.0 - 0.7 * aNight) * smoothstep(0.02, 0.10, tall) * smoothstep(cov + soft4, cov - soft4, whose) * (1.0 - on) * smoothstep(22.0, 12.0, eye);
-            }
-            #endif
-            // round-backed: light on the side to the sun, dark on the other, wet at the waterline of the sand
-            float up1 = smoothstep(0.04, 0.32, aSunDir.y) * (1.0 - 0.7 * aNight); // a low sun lights nothing from the side here: all is sky
-            bp.c *= clamp(1.0 - 0.55 * up1 * dot(bp.s, aSunDir.xz), 0.50, 1.45) * mix(mix(0.86, 0.62, up1), 1.0, smoothstep(0.0, 0.16, bp.h - deep4));
-            sand = mix(sand, bp.c * mix(1.45, 1.12, up1), on); bs.s = mix(bs.s, bp.s, on); bs.o = mix(bs.o, bp.o, on); bs.h = mix(bs.h, bp.h, on);
-          }
-        }
-        { // what the last tides left: ragged ropes of weed with broken shell in them, one line for each tide
-          float wander = (n1 - 0.5) * 0.7 + (n2 - 0.5) * 0.28, th = texture2D(tNoise, vW.xz * vec2(0.83, 0.71)).a * 0.6 + texture2D(tNoise, vW.zx * 2.3).a * 0.4;
-          float turned = vW.y - 1.00 - wander, wash = smoothstep(0.03, -0.10, turned + 0.05 * (gr - 0.5)) * smoothstep(-0.6, 0.0, vW.y);
-          { // below the last high water the sand is still damp, dark and pressed smooth; above it the wind has dried and ruffled it
-            float gs = dot(sand, vec3(0.4, 0.45, 0.15)); sand = mix(sand, mix(vec3(0.236, 0.200, 0.150), sand * 0.55, 0.45), wash * 0.88); bs.s *= 1.0 - 0.70 * wash;
-            sand *= 1.0 + 0.10 * smoothstep(0.0, 0.10, turned) * smoothstep(0.7, 0.2, turned);
-          }
-          float lean3 = sqrt(max(1.0 - wn.y * wn.y, 0.0)) + 0.012, fray = (th - 0.5) * 0.9; // a rope is as many strides wide on the flat as on the steep
-          float l1 = smoothstep(min(0.17, 1.05 * lean3), 0.0, abs(turned + fray * lean3)), l2 = smoothstep(min(0.12, 0.7 * lean3), 0.0, abs(vW.y - 1.55 - wander * 0.8 + fray * lean3)) * 0.8, l3 = smoothstep(min(0.10, 0.6 * lean3), 0.0, abs(vW.y - 0.62 - wander * 0.5 + fray * lean3)) * 0.6;
-          float gaps = texture2D(tNoise, vW.xz * vec2(0.041, 0.037)).g, wr = 0.0;
-          float keel0 = uFar[1].y * smoothstep(16.0, 10.0, distance(vW.xz, uFar[2].xy)); l2 *= 1.0 - keel0; // round the keel's mark one line, unbroken, so that nobody can mistake which side of it the boat came to
-          float line = max(l1 * 1.30 * max(smoothstep(0.20, 0.38, gaps), keel0), max(l2, l3) * smoothstep(0.36, 0.55, gaps));
-          if (line > 0.02) { // ribbons and threads tangled together: a mat where it is thick, single strands where it thins out
-            float bulk = texture2D(tNoise, vW.xz * 0.47 + 0.7).r; th = bulk * 0.6 + texture2D(tNoise, vW.zx * 1.3).r * 0.4;
-            vec2 wq = vW.xz * 1.35 + (vec2(n2, bulk) - 0.5) * 0.9;
-            float t1 = texture2D(tNoise, wq).g, t2 = texture2D(tNoise, wq.yx * 1.7 + 0.31).g, t3 = texture2D(tNoise, vW.xz * 4.3 + t1 * 0.25).g;
-            // strands finer than a pixel can't be drawn: give way to their average, or the blurred noise, all near its middle, reads as one dark strand
-            float px = max(length(gx.xz), length(gy.xz)), far1 = smoothstep(0.004, 0.018, px), far2 = smoothstep(0.012, 0.045, px);
-            float str = max(max(smoothstep(0.085, 0.015, abs(t1 - 0.5)), 0.92 * smoothstep(0.10, 0.02, abs(t2 - 0.5))), 0.75 * smoothstep(0.11, 0.03, abs(t3 - 0.5)) * (1.0 - far1)); str = mix(str, 0.40, far2);
-            wr = smoothstep(0.34 - 0.10 * far2, 0.56 + 0.14 * far2, line * (0.18 + 0.52 * str + 0.62 * th)) * (1.0 - 0.22 * far2);
-            sand *= 1.0 - 0.35 * smoothstep(0.20, 0.45, line * (0.34 + 0.18 * str + 0.62 * th)); // damp sand and shade under its edge
-            sand = mix(sand, mix(vec3(0.082, 0.064, 0.030), mix(vec3(0.190, 0.122, 0.046), vec3(0.128, 0.120, 0.044), t2), str * (0.45 + 0.55 * th)), wr * 0.94);
-          }
-          sand = mix(sand, vec3(0.74, 0.68, 0.60), smoothstep(0.77, 0.80, texture2D(tNoise, vW.xz * 3.1).a) * line * (1.0 - wr) * smoothstep(40.0, 12.0, distance(vW, cameraPosition)));
+        // the face of the rock, for the ground that is rock or near it: how it is chipped frays the lip a little more
+        if ((rv > -0.26 || (vW.y > 56.0 && spl.r > 0.0)) && eye < 280.0 && (wn.y < 0.88 || (vW.y > 60.0 && n2 > 0.3))) { // laid on whichever way the face looks
+          bool side = abs(wn.x) > abs(wn.z) + (gr - 0.5) * 0.25;
+          vec2 rm = steepR > 0.5 ? (side ? vW.zy : vW.xy) : vW.xz, rx = steepR > 0.5 ? (side ? gx.zy : gx.xy) : gx.xz, ry = steepR > 0.5 ? (side ? gy.zy : gy.xy) : gy.xz;
+          br = skGrain(rm, rx, ry, 2.0, ${GRAIN_SIZE[2].toFixed(2)}, lay);
+          chipped *= mix(vec3(1.0), br.c / vec3(0.189, 0.186, 0.176), 0.85) * mix(0.7, 1.0, br.o);
           #ifndef LOW
-          { // scraps of foam the last wave let go of, drying to a scum of bubbles along the line and just under it
-            float fb = smoothstep(0.10, 0.0, abs(turned + 0.075)) * smoothstep(0.50, 0.60, texture2D(tNoise, vW.xz * 0.23 + 0.31).r);
-            if (fb > 0.02) { float lace = texture2D(tNoise, vW.xz * 1.15).g * 0.6 + texture2D(tNoise, vW.zx * 2.9).g * 0.4; sand = mix(sand, vec3(0.80, 0.77, 0.70), fb * (1.0 - wr) * smoothstep(0.62, 0.76, lace) * 0.85 * smoothstep(70.0, 25.0, eye)); }
+          #ifdef MAIN
+          float nigh = smoothstep(13.0, 5.0, eye), much = 0.78;
+          #else
+          float nigh = smoothstep(9.0, 3.5, eye), much = 0.40;
+          #endif
+          if (nigh > 0.0) { // and again at a quarter the size for whoever stands beside it
+            Bit b9 = skGrain(rm * 1.13, rx, ry, 2.0, 1.25, 1.0);
+            chipped *= mix(vec3(1.0), b9.c / vec3(0.189, 0.186, 0.176), much * nigh) * mix(1.0, b9.o, (much + 0.1) * nigh); br.s += b9.s * (much * 0.75) * nigh;
           }
           #endif
-          if (uFar[1].y > 0.5) { // a boat's keel run up the sand and hauled off again, and a man's boots beside it, up and back
-            vec2 kd = vW.xz - uFar[2].xy; vec2 kq = vec2(kd.x * uFar[2].w - kd.y * uFar[2].z, dot(kd, uFar[2].zw)); // across, and down to the sea
-            if (abs(kq.x) < 3.2 && abs(kq.y) < 9.0) {
-              float wob = 0.05 * sin(kq.y * 0.9), a = abs(kq.x - wob), run2 = smoothstep(-3.4, -2.6, kq.y) * smoothstep(0.02, 0.16, turned), deep2 = 0.085 * mix(0.75, 1.0, smoothstep(-3.0, 1.0, kq.y)), cr = (gr - 0.5) * 0.02;
-              float rub2 = uFar[1].w > 0.0 ? smoothstep(-0.15, 0.25, kq.y - 6.3 + 5.8 * uFar[1].w + 0.22 * sin(kq.x * 5.0) + (gr - 0.5) * 0.5) * smoothstep(7.6, 6.6, kq.y) : 0.0; run2 *= 1.0 - rub2; // rubbed out with a boot, from the sea up
-              if (rub2 > 0.0) { float sc = sin(kq.y * 11.0 + kq.x * kq.x * 5.0 + 1.6 * sin(kq.x * 3.0)) * smoothstep(1.7, 0.7, abs(kq.x)); sand *= 1.0 - rub2 * smoothstep(1.8, 0.8, abs(kq.x)) * (0.13 - 0.12 * sc); }
-              float trench = smoothstep(deep2 + 0.022, deep2 - 0.016, a + cr), lip = smoothstep(0.10, 0.0, abs(a - deep2 - 0.075 + cr * 2.0)), sideS = sign(kq.x - wob);
-              // where her bilge lay over on the one side, pressed smooth
-              float bilge = smoothstep(0.30, 0.06, abs(kq.x - 0.56 - 0.05 * kq.y)) * smoothstep(-2.4, -1.2, kq.y) * smoothstep(3.6, 1.6, kq.y);
-              vec2 toSun = normalize(vec2(aSunDir.x * uFar[2].w - aSunDir.z * uFar[2].z, dot(aSunDir.xz, uFar[2].zw)) + 1e-4);
-              sand = mix(sand, vec3(0.215, 0.165, 0.108), trench * run2 * 0.9 * (0.78 + 0.35 * smoothstep(-deep2, deep2, (kq.x - wob) * -toSun.x))); sand *= 1.0 + run2 * lip * (0.22 + 0.42 * sideS * toSun.x); sand = mix(sand, sand * 0.72, bilge * run2 * 0.7); bs.s *= 1.0 - 0.8 * bilge * run2;
-              // boots: a sole and a heel each, studded with nails. Down the right of it he came up, down the left he went back
-              for (int g0 = 0; g0 < 2; g0++) {
-                float way = g0 == 0 ? -1.0 : 1.0, lane = g0 == 0 ? 1.25 : -0.95, st = 0.74, u2 = kq.y * way + (g0 == 0 ? 0.0 : 0.31), id = floor(u2 / st), foot = mod(id, 2.0) * 2.0 - 1.0;
-                vec2 f = vec2((kq.x - lane - 0.12 * sin(id * 1.7 + way)) * way - foot * 0.13, (fract(u2 / st) - 0.5) * st); float tw = foot * 0.16 + 0.10 * sin(id * 2.3); f = vec2(f.x * cos(tw) - f.y * sin(tw), f.x * sin(tw) + f.y * cos(tw)); f.x *= foot;
-                float sole = length(vec2(f.x - 0.006, max(abs(f.y - 0.062) - 0.045, 0.0)) * vec2(1.0, 0.94)) - 0.050, heel = max(length(vec2(f.x, f.y + 0.098)) - 0.040, -(f.y + 0.098) - 0.034), pr = min(sole, heel), on2 = (1.0 - rub2) * smoothstep(-3.1, -2.4, kq.y) * smoothstep(0.10, 0.22, turned);
-                float in2 = smoothstep(0.006, -0.006, pr + cr * 0.4) * on2; vec2 nl = f / 0.0215; nl.x += 0.5 * mod(floor(nl.y), 2.0); vec2 nc = (fract(nl) - 0.5) * 0.0215; float nails = smoothstep(0.0066, 0.0036, length(nc)) * smoothstep(-0.008, -0.014, pr);
-                sand = mix(sand, vec3(0.235, 0.182, 0.120), in2 * 0.92); sand *= 1.0 - 0.70 * nails * in2; sand *= 1.0 + on2 * 0.34 * smoothstep(0.028, 0.0, abs(pr - 0.014)) * (0.6 + 0.6 * dot(normalize(f + 1e-4) * vec2(way * foot, way), toSun));
-                bs.s *= 1.0 - 0.8 * in2;
-              }
-            }
-          }
-          // ground the ponies have galloped over: pits with a crumbled lip
-          float ch = (1.0 - keel0) * smoothstep(0.50, 0.62, texture2D(tNoise, vW.xz * vec2(0.019, 0.023) + 0.6).r) * smoothstep(0.7, 1.1, vW.y) * smoothstep(3.0, 2.2, vW.y) * smoothstep(34.0, 14.0, distance(vW, cameraPosition));
-          if (ch > 0.01) {
-            vec2 q = vW.xz * 1.7; float d = 9.0, sd2 = 0.0;
-            for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { vec2 c = floor(q - 0.5) + vec2(float(i), float(j)), hh = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453), f = q - c - 0.5 - (hh - 0.5) * 0.5; float l = length(f * vec2(1.0, 1.2)) / 0.24; if (l < d) { d = l; sd2 = dot(f, normalize(aSunDir.xz + 1e-3)) * 4.0; } }
-            sand *= 1.0 + ch * (smoothstep(1.1, 0.5, d) * (-0.30 - 0.25 * clamp(sd2, -1.0, 1.0)) + 0.16 * smoothstep(0.35, 0.0, abs(d - 1.25)));
-          }
+          rv += (br.h - 0.416) * 0.07;
+          dent3 = steepR > 0.5 ? (side ? vec3(0.0, -br.s.y, -br.s.x) : vec3(-br.s.x, -br.s.y, 0.0)) : vec3(-br.s.x, 0.0, -br.s.y);
         }
-        // the sea floor: rippled, weedy, uncovered at low tide
-        float under = smoothstep(0.0, -0.8, vW.y);
-        float rip = texture2D(tNoise, vW.xz * vec2(0.33, 0.29) + n1 * 0.25).r;
-        vec3 bed = mix(vec3(0.285, 0.240, 0.160), vec3(0.430, 0.370, 0.255), smoothstep(0.42, 0.58, rip));
-        float weed = smoothstep(0.57, 0.66, texture2D(tNoise, vW.xz * 0.028 + 0.2).r * 0.6 + n2 * 0.4);
-        bed = mix(bed, mix(vec3(0.050, 0.052, 0.016), vec3(0.145, 0.105, 0.026), smoothstep(0.4, 0.6, gr)), weed * 0.9);
-        sand = mix(sand, bed, under);
+        // seen from far off the lip frays: tongues of grass run down the clefts and thin out, stone shows through, and what grows on a steep place is poor and dull
+        float afar = smoothstep(45.0, 160.0, eye), steepG = smoothstep(0.95, 0.80, wn.y);
+        float tong = 0.5;
+        if (afar > 0.0 && (steepG > 0.0 || rv > -0.1)) {
+          vec2 dn = wn.xz / max(length(wn.xz), 0.02);
+          tong = skComb(vW.xz, gx.xz, gy.xz, dn, vec2(0.060, 0.022)).g * 0.6 + texture2D(tNoise, vW.xz * 0.19 + vW.y * 0.05).g * 0.4;
+          rv += (tong - 0.5) * 0.30 * afar * steepG;
+        }
+        float soften = fwidth(rv) * 0.7 + 0.004 + 0.035 * afar, rk = smoothstep(-soften, soften, rv) * (1.0 - mown);
+        // Turf, rock and sand each take a good deal of working out, and most ground is only one of them. So first how much of each
+        // shows, and then only those that do. A pixel beside one that needs it works it out too, for the sake of its neighbour's slopes.
+        float sea = vW.y - aTide, under = smoothstep(0.0, -0.8, vW.y);
         float sd = spl.b * (1.0 - rk * smoothstep(0.86, 0.74, wn.y));
         { float dune = smoothstep(0.05, 0.22, sd) * smoothstep(0.80, 0.45, sd) * smoothstep(9.0, 6.0, vW.y); if (dune > 0.0) sd += dune * (0.20 + 1.5 * (0.50 - texture2D(tNoise, vW.xz * 0.115).r)); } // among the marram the wind has laid bare sand
         sd = smoothstep(0.38, 0.56, sd + (n2 - 0.5) * 0.35 - (bt.h - 0.5) * 0.30 * smoothstep(40.0, 10.0, eye));
         float pool = sd * smoothstep(-0.7, -1.3, vW.y) * smoothstep(0.42, 0.39, n2) * smoothstep(0.9, 0.97, wn.y) * step(aTide + 0.1, vW.y);
         { vec3 fc = cross(dFdx(vW), dFdy(vW)); sd *= mix(1.0, smoothstep(0.50, 0.72, abs(fc.y) / max(length(fc), 1e-9)), smoothstep(-1.5, 0.4, vW.y)); } // none clings to a sheer face
+        #define TOUCHED(w) ((w) + abs(dFdx(w)) + abs(dFdy(w)) > 0.0)
+        float grassy = (1.0 - rk) * (1.0 - sd), stony1 = max(rk * (1.0 - sd), step(56.0, vW.y) * step(0.10, spl.r + (n2 - 0.5) * 0.36));
+        #ifdef MAIN
+        { vec2 rd0 = texture2D(tTar, skTex(vW.xz)).ga; grassy = max(grassy, step(min(rd0.x, rd0.y), 0.46)); } // the verges of the road and the banks of the burn are drawn with it
+        #endif
+        if (uFar[1].x > 0.5) grassy = 1.0;
+        vec3 turf = vec3(0.0);
+        if (TOUCHED(grassy)) {
+          turf = skTurf(vW.xz, spl.g, vW.y);
+          {
+            // far off: tussocks combed downhill, sheep tracks along the slope, and the lie of the land
+            float fd = smoothstep(30.0, 90.0, distance(vW, cameraPosition));
+            vec2 dn = wn.xz / max(length(wn.xz), 0.02);
+            if (fd > 0.0${main ? ' || vW.y > 48.0' : ''}) {
+            float comb = skComb(vW.xz, gx.xz, gy.xz, dn, vec2(0.115, 0.030)).b, tus = texture2D(tNoise, vW.xz * 0.15).g;
+  // the tracks wander, and keep to a stretch of the hill here and there: even lines all over it look like a net from far off
+            float stray = texture2D(tNoise, vW.xz * 0.0130).r - 0.5, ty = vW.y * 0.16 + stray * 0.9;
+            float track = texture2D(tNoise, vec2(ty, dot(vW.xz, vec2(0.7, 0.7)) * 0.009)).b * smoothstep(0.985, 0.93, wn.y) * smoothstep(0.47, 0.60, texture2D(tNoise, vW.xz * 0.0061 + 0.31).g + 0.5 * stray) * smoothstep(0.20, 0.05, fwidth(ty));
+            turf *= 1.0 + fd * (0.42 * (comb - 0.5) + 0.40 * (tus - 0.5) - 0.20 * smoothstep(0.52, 0.66, track));
+          #ifdef MAIN
+            float mount = smoothstep(48.0, 90.0, vW.y) * smoothstep(9.0, 34.0, eye);
+            if (mount > 0.0) {
+              float steep = 1.0 - wn.y, run = texture2D(tNoise, vW.xz * 0.0085 + 0.13).g, wet1 = smoothstep(0.62, 0.36, cav + (run - 0.5) * 0.5) * smoothstep(0.30, 0.12, steep), tuss = texture2D(tNoise, vW.xz * 0.36).r;
+            #ifndef LOW
+              // little steps in the hill, a stride apart, where the ground has crept and sheep have gone along it; they fork and die out
+              float ry = vW.y * 1.05 + (texture2D(tNoise, vW.xz * 0.028).r - 0.5) * 5.0, wr = fwidth(ry), tread = abs(fract(ry) - 0.5) * 2.0;
+              float steps = smoothstep(0.08, 0.17, steep) * smoothstep(0.46, 0.40, steep) * smoothstep(0.40, 0.58, texture2D(tNoise, vW.xz * 0.019 + 0.5).b) * smoothstep(0.55, 0.18, wr);
+              turf *= 1.0 + mount * steps * (0.44 * smoothstep(0.15, 0.9, tread) - 0.24) * smoothstep(260.0, 90.0, eye);
+            #endif
+              turf = mix(turf, vec3(0.262, 0.226, 0.112) * (0.70 + 0.6 * tuss), mount * 0.55 * smoothstep(0.50, 0.66, run * 0.6 + tus * 0.4) * (1.0 - wet1));
+              turf = mix(turf, vec3(0.070, 0.088, 0.036) * (0.6 + 0.8 * tuss), mount * 0.50 * wet1 * smoothstep(0.30, 0.62, tus));
+            #ifndef LOW
+              float hag = wet1 * smoothstep(0.60, 0.70, texture2D(tNoise, vW.xz * 0.052 + 0.77).r * 0.7 + tuss * 0.3) * smoothstep(190.0, 70.0, eye); // the turf broken, and the black peat under it
+              turf = mix(turf, vec3(0.052, 0.038, 0.028), mount * 0.62 * hag);
+            #endif
+            }
+          #endif
+            }
+            turf *= mix(vec3(1.0), mix(vec3(1.28, 1.38, 1.52), vec3(1.12, 1.05, 0.86), smoothstep(-0.28, 0.28, dot(wn, vec3(aSunDir.x, 0.0, aSunDir.z)))), fd * 0.8);
+          }
+          {
+            // close to: blade over blade, straw and moss among them; under heather, peat and old litter
+            float nd = smoothstep(60.0, 12.0, eye), hk = smoothstep(0.38, 0.62, spl.g);
+            vec3 leaf = bt.c / vec3(0.084, 0.096, 0.033); float grey = dot(leaf, vec3(0.35, 0.5, 0.15));
+            turf = mix(turf, vec3(0.138, 0.120, 0.072), nd * hk * 0.58);
+            turf *= mix(vec3(grey), leaf, 0.75 - 0.35 * hk);
+            if (nd > 0.0) {
+            float ms = texture2D(tNoise, vW.xz * 0.55 + 0.2).g, lie = texture2D(tNoise, vW.xz * 0.23 + 0.6).r, mo = smoothstep(0.50, 0.68, lie * 0.66 + ms * 0.34);
+            turf = mix(turf, mix(vec3(0.060, 0.085, 0.020), vec3(0.150, 0.180, 0.045), ms) * (0.55 + 0.45 * grey), nd * mo * 0.60);
+            }
+          }
+          { // grazed by the sheep: bitten close in lawns, left rank round the dung and in the damp, and trodden bare along the ways they always take
+            float fld = smoothstep(4.0, -3.0, skField(vW.xz) + (n2 - 0.5) * 6.0);
+            if (fld > 0.01) {
+              // the same damp and the same turned layer that skRush reads: one look at each serves both
+              float lawn = texture2D(tNoise, vW.xz * 0.021 + 0.3).r, turned = texture2D(tNoise, vec2(vW.x * 0.052 - vW.z * 0.071, vW.x * 0.071 + vW.z * 0.052)).r;
+              float rank = texture2D(tNoise, vW.xz * 0.145 + 0.2).r * 0.45 + turned * 0.55, bite = texture2D(tNoise, vW.xz * 0.62).a;
+              float rush = lawn > 0.50 ? smoothstep(0.50, 0.60, lawn) * smoothstep(0.53, 0.62, texture2D(tNoise, vW.xz * 0.19).r * 0.5 + turned * 0.5) : 0.0;
+              vec3 g2 = mix(vec3(0.098, 0.142, 0.043), vec3(0.158, 0.186, 0.062), smoothstep(0.70, 0.28, lawn));
+              g2 = mix(g2, vec3(0.074, 0.112, 0.030), 0.42 * smoothstep(0.48, 0.64, rank)); // the lush patches they won't touch
+              g2 = mix(g2, vec3(0.262, 0.240, 0.110), 0.42 * smoothstep(0.48, 0.32, rank)); // and the dry crowns
+              g2 *= 0.80 + 0.22 * gr + 0.50 * (bite - 0.5);
+              g2 = mix(g2, vec3(0.052, 0.078, 0.028), 0.52 * rush);
+              { // where a stone has lately been lifted out: a clean bed of wet earth, the shape of it, with white roots round its edge
+                vec2 sk = skFar(vW.xz) - vec2(-4.75, -6.2); float so = length(vec2(sk.x * 0.88 + sk.y * 0.48, (sk.y * 0.88 - sk.x * 0.48) * 1.36)) + (bite - 0.5) * 0.05;
+                if (uFar[1].x > 0.5 && so < 0.42) { g2 = mix(g2, vec3(0.235, 0.215, 0.120), smoothstep(0.36, 0.24, so) * 0.75); g2 = mix(g2, vec3(0.052, 0.034, 0.020) * (0.7 + 0.7 * gr), smoothstep(0.215, 0.180, so)); turf = mix(turf, g2, smoothstep(0.40, 0.25, so)); }
+              }
+              float way = 0.0;
+              if (eye < 110.0) {
+                float n0 = textureLod(tNoise, vW.xz * 0.0105 + 0.61, 3.0).r, n9 = 0.0;
+              #ifndef LOW
+                n9 = textureLod(tNoise, vW.zx * 0.0125 + 0.17, 3.0).r;
+              #endif
+                float rag = 0.006 * (bite - 0.5);
+                way = max(smoothstep(0.0130, 0.0030, abs(n0 - 0.50) - rag), 0.8 * smoothstep(0.0120, 0.0030, abs(n9 - 0.47) - rag)) * smoothstep(110.0, 80.0, eye);
+              }
+              g2 = mix(g2, vec3(0.215, 0.168, 0.098) * (0.75 + 0.5 * bite), way * 0.62);
+              turf = mix(turf, g2, 0.88 * fld);
+            }
+          }
+          { // lazy beds: broad ridges with a trench between, under grass this long time
+            vec3 bed = skBeds(vW.xz);
+            if (bed.x > 0.01) {
+              float wide = max(length(gx.xz), length(gy.xz)), keep = bed.x * smoothstep(1.3, 0.5, wide);
+              turf *= mix(vec3(1.0), mix(vec3(0.46, 0.56, 0.46), vec3(1.16, 1.10, 0.94), bed.y), keep * 0.85);
+              sees *= 1.0 - 0.35 * keep * (1.0 - bed.y);
+              float yawS = 0.0, yawC = 1.0; for (int k = 0; k < 2; k++) if (distance(vW.xz, uBeds[k].xy) < 29.0) { yawS = uBeds[k].z; yawC = uBeds[k].w; }
+              dent += vec2(yawC, -yawS) * bed.z * 0.55 * keep;
+            }
+          }
+          if (mown > 0.0) { // cut short and rolled, one swathe up and the next one down; worn to earth where goalkeepers stand
+            float fine = texture2D(tNoise, vW.xz * 2.3).a, swathe = smoothstep(-0.12, 0.12, sin(gp.x * 3.14159 / 5.0));
+            vec3 lawn = mix(vec3(0.080, 0.122, 0.036), vec3(0.132, 0.180, 0.058), swathe) * (0.72 + 0.56 * fine);
+            // clover, damp and thin patches, so no two strides look the same
+            float mot = texture2D(tNoise, vW.xz * 0.037 + 0.2).r * 0.6 + texture2D(tNoise, vW.xz * 0.13).a * 0.4;
+            lawn = mix(lawn * vec3(0.76, 0.86, 0.80), lawn * vec3(1.28, 1.13, 0.98), smoothstep(0.30, 0.70, mot));
+            { vec3 leaf = bt.c / vec3(0.084, 0.096, 0.033); float grey = dot(leaf, vec3(0.35, 0.5, 0.15)); lawn *= mix(1.0, mix(1.0, grey, 0.8), smoothstep(50.0, 8.0, eye)); }
+            float away = uPitchSize.x - abs(gp.x), worn = smoothstep(7.5, 1.0, length(vec2((away - 3.0) * 1.1, gp.y))) + 1.0 * smoothstep(3.0, 0.3, length(vec2(uPitchSize.x - 11.0 - abs(gp.x), gp.y))) + 0.66 * smoothstep(1.9, 0.3, abs(away - 20.6)) * smoothstep(12.0, 3.0, abs(gp.y)) + 0.5 * smoothstep(4.0, 0.5, length(gp.xy));
+            lawn = mix(lawn, vec3(0.235, 0.180, 0.095) * (0.7 + 0.6 * fine), smoothstep(0.42, 0.85, worn * (0.45 + 0.9 * n2 + 0.35 * (gr - 0.5))) * 0.72);
+            turf = mix(turf, lawn, mown);
+          }
+          turf = mix(turf, vec3(0.128, 0.130, 0.062) * (0.55 + 0.9 * tong), afar * steepG * 0.60);
+          turf *= 1.0 - 0.42 * smoothstep(-0.045, 0.0, rv);
+        }
+        if (TOUCHED(stony1)) {
+          rock = skRock(vW, wn) * chipped;
+          rock = mix(rock, vec3(0.120, 0.124, 0.070) * (0.6 + 0.8 * tong), afar * smoothstep(0.16, 0.0, rv) * 0.55 * smoothstep(0.45, 0.75, wn.y));
+          rock *= 1.0 + 0.30 * smoothstep(0.05, 0.0, rv) - 0.35 * smoothstep(0.012, 0.0, rv);
+        }
+        vec3 col = mix(turf, rock, rk);
+        dent *= 1.0 - rk; sees = mix(sees, 1.0, rk); float rockK = rk;
+
+        // sand, shingle and the strand line
+        vec3 sand = vec3(0.0); float rip = 0.5;
+        Bit bs = Bit(vec3(0.221, 0.218, 0.214), 0.39, vec2(0.0), 0.8, 1.0);
+        if (TOUCHED(sd)) {
+          sand = mix(vec3(0.430, 0.372, 0.280), vec3(0.590, 0.530, 0.420), smoothstep(0.42, 0.60, n1 * 0.6 + n2 * 0.4));
+          if (spl.b > 0.02 || vW.y < 2.0) { // sand, and shingle thick in the middle of a bank and straying out over it
+            float bank = smoothstep(0.42, 0.70, n2 * 0.5 + n1 * 0.5 + (gr - 0.5) * 0.10) * smoothstep(1.5, 3.0, vW.y);
+            if (uFar[2].x < 8e3) bank *= smoothstep(5.0, 8.0, distance(vW.xz, uFar[2].xy) + (n2 - 0.5) * 3.0); // clean sand where a boat could be run up
+            if (eye < 160.0) bs = skGrain(vW.xz, gx.xz, gy.xz, 3.0, ${GRAIN_SIZE[3].toFixed(2)}, lay);
+            sand *= bs.c / vec3(0.221, 0.218, 0.214);
+            if (bank > 0.01) {
+              Bit bp = skGrain(vW.xz, gx.xz, gy.xz, 4.0, ${GRAIN_SIZE[4].toFixed(2)}, lay);
+              // where they thin out whole stones go, one here and one there, and those left lie deeper in the sand
+              float px4 = 2.0 * min(length(gx.xz), length(gy.xz)), cov = bank * (0.55 + 0.55 * bank), soft4 = mix(0.012, 0.42, smoothstep(0.02, 0.16, px4)), deep4 = 0.17 * (1.0 - bank);
+              float here = smoothstep(cov + soft4, cov - soft4, bp.r) * smoothstep(0.0, 0.05, bank), on = here * smoothstep(0.0, 0.045 + 0.2 * smoothstep(0.03, 0.16, px4), bp.h - deep4 + 0.01);
+              sand *= 1.0 - mix(0.20, 0.42, smoothstep(0.04, 0.32, aSunDir.y)) * smoothstep(-0.14, 0.0, bp.h - deep4) * (1.0 - on) * here; // damp sand drawn up round the foot of each
+            #ifndef LOW
+              if (eye < 22.0 && on < 0.98 && bank > 0.03 && aSunDir.y > 0.04) { // and its shadow: is there a taller stone a hand's breadth toward the sun?
+                vec2 to = aSunDir.xz * min(0.055 / aSunDir.y, 0.11);
+                vec2 su = (vW.xz + to) / ${GRAIN_SIZE[4].toFixed(2)}; // the height alone, from whichever laying shows here
+                if (lay > 0.5) su = vec2(su.x * 0.777 - su.y * 0.629, su.x * 0.629 + su.y * 0.777) * 0.87 + vec2(0.37, 0.71);
+                float tall = textureGrad(tGrain, vec3(su, 4.0), gx.xz * 0.43, gy.xz * 0.43).a - deep4, whose = textureGrad(tGrainN, vec3(su, 4.0), gx.xz * 0.43, gy.xz * 0.43).b;
+                sand *= 1.0 - 0.55 * smoothstep(0.04, 0.32, aSunDir.y) * (1.0 - 0.7 * aNight) * smoothstep(0.02, 0.10, tall) * smoothstep(cov + soft4, cov - soft4, whose) * (1.0 - on) * smoothstep(22.0, 12.0, eye);
+              }
+            #endif
+              // round-backed: light on the side to the sun, dark on the other, wet at the waterline of the sand
+              float up1 = smoothstep(0.04, 0.32, aSunDir.y) * (1.0 - 0.7 * aNight); // a low sun lights nothing from the side here: all is sky
+              bp.c *= clamp(1.0 - 0.55 * up1 * dot(bp.s, aSunDir.xz), 0.50, 1.45) * mix(mix(0.86, 0.62, up1), 1.0, smoothstep(0.0, 0.16, bp.h - deep4));
+              sand = mix(sand, bp.c * mix(1.45, 1.12, up1), on); bs.s = mix(bs.s, bp.s, on); bs.o = mix(bs.o, bp.o, on); bs.h = mix(bs.h, bp.h, on);
+            }
+          }
+          { // what the last tides left: ragged ropes of weed with broken shell in them, one line for each tide
+            float wander = (n1 - 0.5) * 0.7 + (n2 - 0.5) * 0.28, th = texture2D(tNoise, vW.xz * vec2(0.83, 0.71)).a * 0.6 + texture2D(tNoise, vW.zx * 2.3).a * 0.4;
+            float turned = vW.y - 1.00 - wander, wash = smoothstep(0.03, -0.10, turned + 0.05 * (gr - 0.5)) * smoothstep(-0.6, 0.0, vW.y);
+            { // below the last high water the sand is still damp, dark and pressed smooth; above it the wind has dried and ruffled it
+              float gs = dot(sand, vec3(0.4, 0.45, 0.15)); sand = mix(sand, mix(vec3(0.236, 0.200, 0.150), sand * 0.55, 0.45), wash * 0.88); bs.s *= 1.0 - 0.70 * wash;
+              sand *= 1.0 + 0.10 * smoothstep(0.0, 0.10, turned) * smoothstep(0.7, 0.2, turned);
+            }
+            float lean3 = sqrt(max(1.0 - wn.y * wn.y, 0.0)) + 0.012, fray = (th - 0.5) * 0.9; // a rope is as many strides wide on the flat as on the steep
+            float l1 = smoothstep(min(0.17, 1.05 * lean3), 0.0, abs(turned + fray * lean3)), l2 = smoothstep(min(0.12, 0.7 * lean3), 0.0, abs(vW.y - 1.55 - wander * 0.8 + fray * lean3)) * 0.8, l3 = smoothstep(min(0.10, 0.6 * lean3), 0.0, abs(vW.y - 0.62 - wander * 0.5 + fray * lean3)) * 0.6;
+            float gaps = texture2D(tNoise, vW.xz * vec2(0.041, 0.037)).g, wr = 0.0;
+            float keel0 = uFar[1].y * smoothstep(16.0, 10.0, distance(vW.xz, uFar[2].xy)); l2 *= 1.0 - keel0; // round the keel's mark one line, unbroken, so that nobody can mistake which side of it the boat came to
+            float line = max(l1 * 1.30 * max(smoothstep(0.20, 0.38, gaps), keel0), max(l2, l3) * smoothstep(0.36, 0.55, gaps));
+            if (line > 0.02) { // ribbons and threads tangled together: a mat where it is thick, single strands where it thins out
+              float bulk = texture2D(tNoise, vW.xz * 0.47 + 0.7).r; th = bulk * 0.6 + texture2D(tNoise, vW.zx * 1.3).r * 0.4;
+              vec2 wq = vW.xz * 1.35 + (vec2(n2, bulk) - 0.5) * 0.9;
+              float t1 = texture2D(tNoise, wq).g, t2 = texture2D(tNoise, wq.yx * 1.7 + 0.31).g, t3 = texture2D(tNoise, vW.xz * 4.3 + t1 * 0.25).g;
+              // strands finer than a pixel can't be drawn: give way to their average, or the blurred noise, all near its middle, reads as one dark strand
+              float px = max(length(gx.xz), length(gy.xz)), far1 = smoothstep(0.004, 0.018, px), far2 = smoothstep(0.012, 0.045, px);
+              float str = max(max(smoothstep(0.085, 0.015, abs(t1 - 0.5)), 0.92 * smoothstep(0.10, 0.02, abs(t2 - 0.5))), 0.75 * smoothstep(0.11, 0.03, abs(t3 - 0.5)) * (1.0 - far1)); str = mix(str, 0.40, far2);
+              wr = smoothstep(0.34 - 0.10 * far2, 0.56 + 0.14 * far2, line * (0.18 + 0.52 * str + 0.62 * th)) * (1.0 - 0.22 * far2);
+              sand *= 1.0 - 0.35 * smoothstep(0.20, 0.45, line * (0.34 + 0.18 * str + 0.62 * th)); // damp sand and shade under its edge
+              sand = mix(sand, mix(vec3(0.082, 0.064, 0.030), mix(vec3(0.190, 0.122, 0.046), vec3(0.128, 0.120, 0.044), t2), str * (0.45 + 0.55 * th)), wr * 0.94);
+            }
+            sand = mix(sand, vec3(0.74, 0.68, 0.60), smoothstep(0.77, 0.80, texture2D(tNoise, vW.xz * 3.1).a) * line * (1.0 - wr) * smoothstep(40.0, 12.0, distance(vW, cameraPosition)));
+          #ifndef LOW
+            { // scraps of foam the last wave let go of, drying to a scum of bubbles along the line and just under it
+              float fb = smoothstep(0.10, 0.0, abs(turned + 0.075)) * smoothstep(0.50, 0.60, texture2D(tNoise, vW.xz * 0.23 + 0.31).r);
+              if (fb > 0.02) { float lace = texture2D(tNoise, vW.xz * 1.15).g * 0.6 + texture2D(tNoise, vW.zx * 2.9).g * 0.4; sand = mix(sand, vec3(0.80, 0.77, 0.70), fb * (1.0 - wr) * smoothstep(0.62, 0.76, lace) * 0.85 * smoothstep(70.0, 25.0, eye)); }
+            }
+          #endif
+            if (uFar[1].y > 0.5) { // a boat's keel run up the sand and hauled off again, and a man's boots beside it, up and back
+              vec2 kd = vW.xz - uFar[2].xy; vec2 kq = vec2(kd.x * uFar[2].w - kd.y * uFar[2].z, dot(kd, uFar[2].zw)); // across, and down to the sea
+              if (abs(kq.x) < 3.2 && abs(kq.y) < 9.0) {
+                float wob = 0.05 * sin(kq.y * 0.9), a = abs(kq.x - wob), run2 = smoothstep(-3.4, -2.6, kq.y) * smoothstep(0.02, 0.16, turned), deep2 = 0.085 * mix(0.75, 1.0, smoothstep(-3.0, 1.0, kq.y)), cr = (gr - 0.5) * 0.02;
+                float rub2 = uFar[1].w > 0.0 ? smoothstep(-0.15, 0.25, kq.y - 6.3 + 5.8 * uFar[1].w + 0.22 * sin(kq.x * 5.0) + (gr - 0.5) * 0.5) * smoothstep(7.6, 6.6, kq.y) : 0.0; run2 *= 1.0 - rub2; // rubbed out with a boot, from the sea up
+                if (rub2 > 0.0) { float sc = sin(kq.y * 11.0 + kq.x * kq.x * 5.0 + 1.6 * sin(kq.x * 3.0)) * smoothstep(1.7, 0.7, abs(kq.x)); sand *= 1.0 - rub2 * smoothstep(1.8, 0.8, abs(kq.x)) * (0.13 - 0.12 * sc); }
+                float trench = smoothstep(deep2 + 0.022, deep2 - 0.016, a + cr), lip = smoothstep(0.10, 0.0, abs(a - deep2 - 0.075 + cr * 2.0)), sideS = sign(kq.x - wob);
+                // where her bilge lay over on the one side, pressed smooth
+                float bilge = smoothstep(0.30, 0.06, abs(kq.x - 0.56 - 0.05 * kq.y)) * smoothstep(-2.4, -1.2, kq.y) * smoothstep(3.6, 1.6, kq.y);
+                vec2 toSun = normalize(vec2(aSunDir.x * uFar[2].w - aSunDir.z * uFar[2].z, dot(aSunDir.xz, uFar[2].zw)) + 1e-4);
+                sand = mix(sand, vec3(0.215, 0.165, 0.108), trench * run2 * 0.9 * (0.78 + 0.35 * smoothstep(-deep2, deep2, (kq.x - wob) * -toSun.x))); sand *= 1.0 + run2 * lip * (0.22 + 0.42 * sideS * toSun.x); sand = mix(sand, sand * 0.72, bilge * run2 * 0.7); bs.s *= 1.0 - 0.8 * bilge * run2;
+                // boots: a sole and a heel each, studded with nails. Down the right of it he came up, down the left he went back
+                for (int g0 = 0; g0 < 2; g0++) {
+                  float way = g0 == 0 ? -1.0 : 1.0, lane = g0 == 0 ? 1.25 : -0.95, st = 0.74, u2 = kq.y * way + (g0 == 0 ? 0.0 : 0.31), id = floor(u2 / st), foot = mod(id, 2.0) * 2.0 - 1.0;
+                  vec2 f = vec2((kq.x - lane - 0.12 * sin(id * 1.7 + way)) * way - foot * 0.13, (fract(u2 / st) - 0.5) * st); float tw = foot * 0.16 + 0.10 * sin(id * 2.3); f = vec2(f.x * cos(tw) - f.y * sin(tw), f.x * sin(tw) + f.y * cos(tw)); f.x *= foot;
+                  float sole = length(vec2(f.x - 0.006, max(abs(f.y - 0.062) - 0.045, 0.0)) * vec2(1.0, 0.94)) - 0.050, heel = max(length(vec2(f.x, f.y + 0.098)) - 0.040, -(f.y + 0.098) - 0.034), pr = min(sole, heel), on2 = (1.0 - rub2) * smoothstep(-3.1, -2.4, kq.y) * smoothstep(0.10, 0.22, turned);
+                  float in2 = smoothstep(0.006, -0.006, pr + cr * 0.4) * on2; vec2 nl = f / 0.0215; nl.x += 0.5 * mod(floor(nl.y), 2.0); vec2 nc = (fract(nl) - 0.5) * 0.0215; float nails = smoothstep(0.0066, 0.0036, length(nc)) * smoothstep(-0.008, -0.014, pr);
+                  sand = mix(sand, vec3(0.235, 0.182, 0.120), in2 * 0.92); sand *= 1.0 - 0.70 * nails * in2; sand *= 1.0 + on2 * 0.34 * smoothstep(0.028, 0.0, abs(pr - 0.014)) * (0.6 + 0.6 * dot(normalize(f + 1e-4) * vec2(way * foot, way), toSun));
+                  bs.s *= 1.0 - 0.8 * in2;
+                }
+              }
+            }
+            // ground the ponies have galloped over: pits with a crumbled lip
+            float ch = (1.0 - keel0) * smoothstep(0.50, 0.62, texture2D(tNoise, vW.xz * vec2(0.019, 0.023) + 0.6).r) * smoothstep(0.7, 1.1, vW.y) * smoothstep(3.0, 2.2, vW.y) * smoothstep(34.0, 14.0, distance(vW, cameraPosition));
+            if (ch > 0.01) {
+              vec2 q = vW.xz * 1.7; float d = 9.0, sd2 = 0.0;
+              for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { vec2 c = floor(q - 0.5) + vec2(float(i), float(j)), hh = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453), f = q - c - 0.5 - (hh - 0.5) * 0.5; float l = length(f * vec2(1.0, 1.2)) / 0.24; if (l < d) { d = l; sd2 = dot(f, normalize(aSunDir.xz + 1e-3)) * 4.0; } }
+              sand *= 1.0 + ch * (smoothstep(1.1, 0.5, d) * (-0.30 - 0.25 * clamp(sd2, -1.0, 1.0)) + 0.16 * smoothstep(0.35, 0.0, abs(d - 1.25)));
+            }
+          }
+          // the sea floor: rippled, weedy, uncovered at low tide
+          rip = texture2D(tNoise, vW.xz * vec2(0.33, 0.29) + n1 * 0.25).r;
+          vec3 bed = mix(vec3(0.285, 0.240, 0.160), vec3(0.430, 0.370, 0.255), smoothstep(0.42, 0.58, rip));
+          float weed = smoothstep(0.57, 0.66, texture2D(tNoise, vW.xz * 0.028 + 0.2).r * 0.6 + n2 * 0.4);
+          bed = mix(bed, mix(vec3(0.050, 0.052, 0.016), vec3(0.145, 0.105, 0.026), smoothstep(0.4, 0.6, gr)), weed * 0.9);
+          sand = mix(sand, bed, under);
+        }
         col = mix(col, sand, sd) * (1.0 - 0.6 * pool);
         dent = mix(dent, bs.s, sd); sees = mix(sees, bs.o, sd); rockK *= 1.0 - sd;
 
@@ -722,8 +745,9 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         // The noise comes round again every few metres, which a low sun shows from far off as a net over the hill. So the near bumps die away with distance, and broader ones, turned so that the two never line up, take over.
         float nearB = smoothstep(70.0, 14.0, eye);
         vec2 wide2 = vec2(vW.x * 0.0268 - vW.z * 0.0179, vW.x * 0.0179 + vW.z * 0.0268);
-        vec3 dn = vec3(texture2D(tNoise, vW.xz * 0.21).r - 0.5, 0.0, texture2D(tNoise, vW.zx * 0.21 + 0.5).r - 0.5) * nearB
-          + vec3(texture2D(tNoise, wide2).r - 0.5, 0.0, texture2D(tNoise, wide2.yx * 1.37 + 0.5).r - 0.5) * (1.0 - nearB) * 0.8;
+        vec3 dn = vec3(0.0);
+        if (nearB > 0.0) dn += vec3(texture2D(tNoise, vW.xz * 0.21).r - 0.5, 0.0, texture2D(tNoise, vW.zx * 0.21 + 0.5).r - 0.5) * nearB;
+        if (nearB < 1.0) dn += vec3(texture2D(tNoise, wide2).r - 0.5, 0.0, texture2D(tNoise, wide2.yx * 1.37 + 0.5).r - 0.5) * (1.0 - nearB) * 0.8;
         wn = normalize(wn + dn * (0.30 + 0.5 * rockK) * lump + vec3(-dent.x, 0.0, -dent.y) * lump + dent3 * rockK * 0.9);
         #if NUM_POINT_LIGHTS > 0
         { // a lantern stood on the sand rakes across it: sand hands light on from grain to grain, so its small lumps never go as black as the sum says
@@ -776,7 +800,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           }
           #endif
           shine = max(shine, under * step(aTide, vW.y) * (0.45 + 0.4 * n1));
-          outgoingLight += skAir(reflect(sv, up)) * fr * shine * 0.8;
+          if (shine > 0.0) outgoingLight += skAir(reflect(sv, up)) * fr * shine * 0.8;
           if (pool > 0.01) {
             vec3 rp = reflect(sv, normalize(vec3((gr - 0.5) * 0.03, 1.0, (n1 - 0.5) * 0.03)));
             float pf = 0.10 + 0.90 * pow(max(1.0 - max(-sv.y, 0.0), 0.0), 3.0);

@@ -974,10 +974,22 @@ async function start(): Promise<void> {
 
   // Compile and draw once behind the loading screen, so the first seconds do not stutter.
   step(0.016);
-  await renderer.compileAsync(scene, lens).catch(() => {});
+  // Only what the title shows: what is still hidden makes up most of the shaders, and is made ready a little at a time once the title is up.
+  const batch = (list: THREE.Object3D[]) => renderer.compileAsync({ traverse: (f: (o: THREE.Object3D) => void) => list.forEach(f), traverseVisible() {} } as unknown as THREE.Object3D, lens, scene).catch(() => {});
+  const titled = new Set<THREE.Object3D>(), known = new Set<unknown>();
+  scene.traverseVisible((o) => titled.add(o));
+  await batch([...titled]);
   draw(0.016);
   if (!new URLSearchParams(location.search).has('still') && calibrate()) return;
   bar.style.width = '100%';
+  void (async () => {
+    const later: THREE.Object3D[] = [];
+    scene.traverse((o) => { if (!titled.has(o) && (o as THREE.Mesh).material) later.push(o); });
+    titled.clear();
+    // By material, so that one shared by many is asked for once.
+    const heads = later.filter((o) => { const m = (o as THREE.Mesh).material, k = `${Array.isArray(m) ? m.map((x) => x.id) : m.id} ${o.type} ${(o as THREE.InstancedMesh).isInstancedMesh} ${o.receiveShadow} ${Object.keys((o as THREE.Mesh).geometry?.morphAttributes ?? {}).length}`; return known.has(k) ? false : known.add(k); });
+    for (let i = 0; i < heads.length; i += 4) await batch(heads.slice(i, i + 4));
+  })();
 
   // A browser stays silent until the first press, so the music begins with that, wherever it lands.
   const wake = () => void audio.start().then(() => audio.setVolume(1, settings.music, settings.effects));

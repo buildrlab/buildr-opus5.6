@@ -150,8 +150,9 @@ export class Bank {
     for (const k of ['putt', 'recorder', 'garda', 'keys', 'lock', 'cell-shut', 'cell-lift', 'oar-snap', 'packie'] as const) step(k, 1);
     step('scoop', low ? 2 : 3); step('overhead', low ? 2 : 4); step('rope', 2); step('cough', 1); step('growl', 1);
     // What the week is shown doing.
-    for (const k of ['match', 'chew', 'smoke-in'] as const) step(k, 2);
-    for (const k of ['gust', 'wire', 'mutter', 'receiver', 'smoke-out', 'shush'] as const) step(k, 1);
+    for (const k of ['match', 'chew', 'smoke-in', 'board-off', 'board-down', 'off-pin'] as const) step(k, 2);
+    step('nail', 4); step('snore', 2);
+    for (const k of ['gust', 'wire', 'mutter', 'receiver', 'turf', 'stirs', 'hinge-cry', 'pencil', 'smoke-out', 'shush'] as const) step(k, 1);
     // The old story, in the smoke.
     for (const k of ['lid', 'moo', 'cowbell', 'quench'] as const) step(k, 1);
     step('anvil', 2);

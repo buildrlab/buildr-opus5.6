@@ -49,7 +49,7 @@ const colmLetter = (...found: (string | StoryLine)[]): StoryLine[] => [
 
 /** Packie, on the big night, with an empty chair at his elbow. */
 const chair = [
-  line("Not that one. Sit on this side. That's Manus's."),
+  seen('seat', line("Not that one. Sit on this side. That's Manus's.")),
   you('Are you talking to him now?'),
   felt('grieving', line("I am not. I'm only letting him listen.")),
 ];
@@ -180,7 +180,7 @@ export const chapters: Chapter[] = [
           you('One. Yours.'),
           felt('worried', line("Nobody cuts turf for a house they're leaving. No turf, no fire. That's how a place goes.")),
           line("If you see a man shouting at sheep tomorrow, that's Packie. They don't mind him."),
-          line("I left turf in at Una's. Go and light it."), felt('shut', line('My grandfather Dan rowed her out of that door. Ask me another day.')),
+          line("I left turf in at Una's. Go and light it."), felt('shut', line('My grandfather Dan carried her out of that door to the boat. Ask me another day.')),
         ],
       },
       { do: 'go', to: 'bench', goal: 'Go to the bench and look back', act: 'Look back', lines: say(seen('homes', felt('warm', line('Two chimneys now.'))), seen('homes', line("It doesn't look like much. It looks like twice as much."))) },
@@ -729,8 +729,8 @@ export const chapters: Chapter[] = [
           line('Colm. Have you a pen? This pencil is no good.'),
           line('I have six. What will I put?', 'Colm'),
           felt('warm', line("Put down that there's somebody in.")),
-          felt('grieving', line("There's no box for that, Nóra.", 'Colm')),
-          line('Then tick the one beside it.'),
+          shown('noras', line("There's no box for that, Nóra.", 'Colm')),
+          shown('ticked', line('Then tick the one beside it.')),
         ],
         last: [line('That is the whole island.', 'Colm'), seen('county', line('All eight. They will think I made it up.', 'The county man'))],
       },
@@ -794,7 +794,7 @@ export const formsEnd = '[ X ]  Village. I drew that one myself.';
 export const boardsOff: StoryLine[] = say(
   'Vacant, it says. There is a woman mending a net who would tell you otherwise.',
   'That is the notice down. They spared no expense on the nails.',
-  felt('worried', line('So this is the door Dan rowed her out of. She never told me there was a Dan.')),
+  felt('worried', line('So this is the door Dan carried her out of. She never told me there was a Dan.')),
   'It sticks. She always said it stuck.',
   felt('warm', line('The turf was damp. So I put the county on top of it, and up it went.')),
 );

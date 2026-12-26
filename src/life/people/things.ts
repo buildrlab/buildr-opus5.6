@@ -1,7 +1,8 @@
 /** What they work with. */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rods } from '../player/model';
-import { bake } from '../player/folk';
+import { bake, flatCap } from '../player/folk';
 import type { V3 } from '../sculpt';
 
 type Keep = <T extends { dispose(): void }>(t: T) => T;
@@ -46,6 +47,18 @@ export const creepie = () =>
     }
     return out;
   });
+
+/** The same, with a man's cap left on it. */
+export const keptStool = () => {
+  const stool = creepie();
+  const cap = bench((keep) => {
+    const g = flatCap(keep, 0x57534a);
+    g.position.set(0.01, 0.434, 0);
+    g.rotation.set(-0.06, 0.4, 0.03);
+    return [g];
+  });
+  return mergeGeometries([stool, cap]);
+};
 
 /** A wooden netting needle, along its own +Y. */
 export const needle = () =>

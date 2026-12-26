@@ -5,7 +5,7 @@ import { seaAt } from '../../core/swell';
 import { waterAt } from '../../core/water';
 import { BEND, SOAK } from './fabric';
 import { DrumPlay, STOOL, type DrumKit } from './drumming';
-import { Hands } from './held';
+import { Hands, type Grasp } from './held';
 import { Gaze, sightTo } from './eyes';
 import { Idling } from './idling';
 import type { Sign } from '../people/manner';
@@ -458,6 +458,10 @@ export class KeeperMotion {
   private wasPhase = 0;
   readonly drumming = new DrumPlay();
   private readonly held: Hands;
+  /** What her hands are on, in her own space. */
+  private readonly grasp: Grasp = { at: new THREE.Vector3(), along: new THREE.Vector3(1, 0, 0), strain: 0 };
+  /** 0..1, up on the balls of her feet so as not to be heard. */
+  private tiptoe = 0;
   /** The drum and tipper, while they are lent to her. */
   kit: DrumKit | null = null;
   /** Beats a second. Set by the owner. */
@@ -492,14 +496,15 @@ export class KeeperMotion {
     let y = 0;
     let x = 0;
     const posing = !!st.player.posing;
-    const hears = this.listening && !posing;
-    if (hears || ((this.glance !== 'ahead' || posing) && !busy && !st.cinematic)) {
-      const t = this.toLocal(hears ? this.voice : posing ? this.lens : this.glance === 'dog' ? this.dogHead : this.sight, v3);
+    const { eyes } = st.player;
+    const hears = this.listening && !posing && !eyes;
+    if (eyes || hears || ((this.glance !== 'ahead' || posing) && !busy && !st.cinematic)) {
+      const t = this.toLocal(eyes ?? (hears ? this.voice : posing ? this.lens : this.glance === 'dog' ? this.dogHead : this.sight), v3);
       y = Math.atan2(t.x, t.z);
       // From where her eyes are: lower in a chair than on her feet.
       x = -Math.atan2(t.y - lerp(1.58, 1.58 - STANDING + SEAT, this.now.sit), Math.hypot(t.x, t.z));
       // Not over the shoulder: that far round, the way ahead matters more.
-      on = 1 - smooth(1.5, 1.9, Math.abs(y));
+      on = eyes ? 1 - smooth(1.9, 2.4, Math.abs(y)) : 1 - smooth(1.5, 1.9, Math.abs(y));
     }
     this.feels(dt, st);
     const F = this.feeling;
@@ -507,8 +512,10 @@ export class KeeperMotion {
     this.gaze.haste = F.haste;
     const averted = hears ? 1 : 0;
     this.lookW = damp(this.lookW, on, 5, dt);
+    // Somebody she dares not take her eyes off is worth a stiff neck.
+    const far = eyes ? 1.35 : 1.15;
     if (on > 0) {
-      this.lookY = damp(this.lookY, clamp(y + 0.55 * averted * F.turn * Math.sign(F.left), -1.15, 1.15), 7, dt);
+      this.lookY = damp(this.lookY, clamp(y + 0.55 * averted * F.turn * Math.sign(F.left), -far, far), 7, dt);
       this.lookX = damp(this.lookX, clamp(x + F.weight * F.now.bow + 0.4 * averted * F.turn * Math.max(0, F.below), -0.5, 0.85), 7, dt);
     }
     // Eyes get there first; at rest they wander a little.
@@ -538,14 +545,21 @@ export class KeeperMotion {
       ey = to.x + (spot < 0 ? 0 : spot < 3 ? 0.032 : spot < 6 ? -0.032 : 0) / near;
       ex = to.y + (spot > 5 ? 0.055 : 0) / near;
     }
+    if (eyes && on > 0) {
+      const to = sightTo(M.rig.get('head'), eyes, v3);
+      ey = to.x;
+      ex = to.y;
+    }
     const glad = st.player.drum
       ? this.drumming.joy
       : st.player.gesture === 'pet' || st.player.riding
         ? 1
         : on > 0
-          ? hears
-            ? 0.35 + 0.45 * smooth(-0.2, 0.5, Math.sin(this.time * 0.8))
-            : 0.75
+          ? eyes
+            ? 0
+            : hears
+              ? 0.35 + 0.45 * smooth(-0.2, 0.5, Math.sin(this.time * 0.8))
+              : 0.75
           : 0;
     const { talk } = this;
     if (!hears) talk.stop();
@@ -639,7 +653,14 @@ export class KeeperMotion {
       this.gestureT = 0;
     }
     this.gestureT += dt;
-    this.held.update(dt, this.gesture, this.gestureT);
+    const { grasp } = P;
+    if (grasp) {
+      this.toLocal(grasp.at, this.grasp.at);
+      this.toLocal(v1.copy(grasp.at).add(grasp.along), this.grasp.along).sub(this.grasp.at).normalize();
+      this.grasp.strain = damp(this.grasp.strain, grasp.strain, 9, dt);
+    } else this.grasp.strain = 0;
+    this.held.update(dt, this.gesture, this.gestureT, grasp ? this.grasp : null);
+    this.tiptoe = damp(this.tiptoe, this.gesture === 'creep' ? 1 : 0, 6, dt);
 
     const glide = P.mode === 'glide' && !boat;
     const swim = P.mode === 'swim' && !boat;
@@ -985,8 +1006,39 @@ export class KeeperMotion {
         W.hook = 1;
         W.lean = 0.05;
         break;
+      case 'creep':
+        W.hook = 1;
+        W.drop = 0.045;
+        W.lean = 0.14;
+        W.curve = 0.16;
+        W.headPitch = -0.05;
+        break;
+      case 'lift': {
+        // The knees do it: down to it, and up with it.
+        const { strain } = this.grasp;
+        W.hook = 1;
+        W.drop = 0.2 - 0.11 * strain;
+        W.splay = 0.07;
+        W.lean = 0.2 - 0.12 * strain;
+        W.hipZ = -0.05;
+        W.curve = 0.12;
+        W.headPitch = 0.12;
+        break;
+      }
       case 'pull':
         W.hook = 1;
+        if (P.grasp) {
+          // All her weight goes back against it, and for a low one she gets down to it.
+          const { at, strain } = this.grasp;
+          const low = clamp((1.2 - at.y) / 0.5);
+          W.lean = -0.06 - 0.2 * strain + 0.42 * low;
+          W.hipZ = -0.05 * strain - 0.08 * low;
+          W.drop = 0.03 + 0.06 * strain + 0.13 * low;
+          W.curve = 0.04 + 0.2 * low;
+          W.headPitch = clamp(1.05 * (1.42 - at.y), -0.35, 0.55);
+          W.headYaw = clamp(Math.atan2(at.x, Math.max(at.z, 0.2)), -0.5, 0.5);
+          break;
+        }
         W.lean = -0.13;
         W.headPitch = 0.3;
         break;
@@ -1109,7 +1161,7 @@ export class KeeperMotion {
     this.runK = run;
     this.dashK = smooth(4.4, 7.4, v);
     // Same stride the core counts footsteps by, so sound and sole agree.
-    const freq = lerp(0.5 + v * 0.42, v / (2.3 + v * 0.26), run);
+    const freq = lerp(0.5 + v * lerp(0.42, 0.72, this.tiptoe), v / (2.3 + v * 0.26), run);
     // How far a planted foot travels under the body: long walking steps, brief running ones.
     const contact = lerp(0.8, 0.98, this.dashK);
     const duty = lerp(0.62, Math.min(0.4, (contact * freq) / Math.max(v, 0.1)), run);
@@ -1168,7 +1220,8 @@ export class KeeperMotion {
           const u = p / duty;
           const strike = lerp(-0.3, -0.06, run) * (1 - smooth(0, 0.22, u));
           const push = smooth(lerp(0.55, 0.42, run), 1, u) * lerp(0.72, 0.95, run);
-          f.tip = strike + push;
+          // On her toes there is no heel to come down on.
+          f.tip = lerp(strike + push, 0.5 + 0.28 * push, this.tiptoe);
         } else {
           f.spent = false;
           if (!f.striding) {
@@ -1222,7 +1275,7 @@ export class KeeperMotion {
           f.t = 0;
           f.dur = clamp(0.3 - Math.abs(this.yawRate) * 0.03, 0.16, 0.3);
         }
-        const tip = kn > 0.05 && f.side < 0 ? kn * 1.25 : f.t >= 0 ? 0.35 * Math.sin(Math.PI * clamp(f.t)) : 0;
+        const tip = kn > 0.05 && f.side < 0 ? kn * 1.25 : f.t >= 0 ? 0.35 * Math.sin(Math.PI * clamp(f.t)) : 0.5 * this.tiptoe;
         f.tip = damp(f.tip, tip, 14, dt);
       }
       if (f.t < 0) f.at.y = damp(f.at.y, this.ground(f.at.x, f.at.z), 30, dt);
@@ -1862,8 +1915,10 @@ export class KeeperMotion {
     const run = this.runK;
     const dash = this.dashK;
     const at = (t: number, out: THREE.Vector3) => {
-      const th = RAD * lerp(along(WALK_THIGH, t), lerp(along(JOG_THIGH, t), along(DASH_THIGH, t), dash), run);
-      const kn = RAD * lerp(along(WALK_KNEE, t), lerp(along(JOG_KNEE, t), along(DASH_KNEE, t), dash), run);
+      // Creeping, each knee comes up high and the foot is let down again with care.
+      const high = 0.34 * this.tiptoe * Math.sin(Math.PI * clamp(t));
+      const th = high + RAD * lerp(along(WALK_THIGH, t), lerp(along(JOG_THIGH, t), along(DASH_THIGH, t), dash), run);
+      const kn = high * 1.5 + RAD * lerp(along(WALK_KNEE, t), lerp(along(JOG_KNEE, t), along(DASH_KNEE, t), dash), run);
       out.set(
         lerp(S.x, f.hx, 0.6),
         S.y - THIGH * Math.cos(th) - SHIN * Math.cos(th - kn),
@@ -1888,7 +1943,7 @@ export class KeeperMotion {
       A.addScaledVector(A2.copy(f.liftVel).multiplyScalar(T).sub(A1), h1);
     }
     const b = (t - 0.6) / 0.4;
-    const landTip = lerp(-0.3, -0.06, run);
+    const landTip = lerp(lerp(-0.3, -0.06, run), 0.5, this.tiptoe);
     if (b > 0) {
       at(1, A0);
       at(1 - e, A1);
@@ -1973,7 +2028,7 @@ export class KeeperMotion {
     const sx = 0.62 * Math.tanh(this.swingX.step(0, dt) / 0.75);
     const sz = 0.62 * Math.tanh(this.swingZ.step(0, dt) / 0.75);
     const L = M.lantern;
-    L.visible = this.bare < 0.5;
+    L.visible = this.bare < 0.5 && !(st.overShoulder && st.cinematic);
     L.position.copy(hand);
     M.root.worldToLocal(L.position);
     q1.setFromEuler(e1.set(-sx, 0, sz));

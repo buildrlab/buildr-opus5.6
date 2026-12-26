@@ -88,6 +88,7 @@ export class Terrain {
       const mesh = new THREE.Mesh(geo, skin(ci, cj, 1));
       mesh.receiveShadow = shadows;
       mesh.castShadow = false;
+      mesh.renderOrder = 4; // after everything that stands on it: what they hide of the dearest thing to paint is never painted
       mesh.matrixAutoUpdate = false;
       this.object.add(mesh);
       const c = geo.boundingSphere!.center;
@@ -96,7 +97,7 @@ export class Terrain {
       let B = byKey.get(key);
       if (!B) {
         const m = new THREE.Mesh(makeBlock(h as Float32Array, bi * 2, bj * 2), skin(bi * 2, bj * 2, 2));
-        m.receiveShadow = shadows; m.matrixAutoUpdate = false;
+        m.receiveShadow = shadows; m.matrixAutoUpdate = false; m.renderOrder = 4;
         this.object.add(m);
         B = { mesh: m, parts: [] };
         byKey.set(key, B); this.blocks.push(B);

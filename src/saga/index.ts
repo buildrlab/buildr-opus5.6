@@ -14,7 +14,7 @@ import type { Game } from '../game/game';
 import { guests, people, type AnyId, type PersonId } from '../story/people';
 import type { Ui } from '../ui/ui';
 import type { Stage } from '../nollaig/midnight';
-import { creepie } from '../life/people/things';
+import { creepie, keptStool } from '../life/people/things';
 import { Hud } from '../chase/hud';
 import type { Follow } from '../follow';
 import { crew, roof, strand as shore, type Seat } from '../story/perils';
@@ -1522,6 +1522,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     life.people!.talk(null);
     stage.camera.behindPlayer();
     stage.camera.release(0.9);
+    this.deps.state.overShoulder = false;
     stage.cinematic(false);
   }
 
@@ -1544,6 +1545,8 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     if (!what) return void (this.held = null);
     // The thing itself is in the hands of whoever is telling her about it. Anything there is to read is at the side as well.
     const drop = PLAIN.has(what) ? () => {} : exhibit(this.deps.ui.root, what);
+    // The pencil is heard as it goes over the paper.
+    if (what === 'ticked') this.deps.ui.root.querySelector('.x-tick')?.addEventListener('animationstart', () => this.ctx.events.emit('saga:beat', { of: 'tick' }), { once: true });
     const { people } = this.deps.life;
     people?.show?.(by, what);
     this.held = { what, drop: () => (drop(), people?.show?.(by, null)) };
@@ -1607,6 +1610,52 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
   private glass: TaleGlass;
   private mouth: CaveMouth | null = null;
   private kiosk: Kiosk | null = null;
+  /** Beside whoever is talking, a stool that nobody is to sit on, with the cap of whoever sat there. */
+  private saved: THREE.Mesh | null = null;
+  private keptSeat(upright: boolean): typeof this.pointed {
+    const { world, colliders, life, game } = this.deps;
+    const him = this.body(this.voice!);
+    if (!him) return null;
+    // Either side of him, and a little in front, on ground that is near enough level.
+    const spots = [1.35, -1.35, 0.9, -0.9, 1.8, -1.8].flatMap((o) => [1.05, 1.3].map((far) => {
+      const a = him.yaw + o;
+      const p = new THREE.Vector3(him.position.x + Math.sin(a) * far, 0, him.position.z + Math.cos(a) * far);
+      p.y = world.heightAt(p.x, p.z);
+      return p;
+    })).filter((p) => Math.abs(p.y - him.position.y) < 0.35 && !colliders.blocks(p.x, p.y + 0.5, p.z, 0.3) && p.distanceTo(this.deps.state.player.position) > 0.9);
+    // Low, from in front, with him behind it out of focus, and no end of a wall in the way.
+    const others = [...life.people!.list, ...(life.people!.guests ?? [])].filter((p) => p.here).map((p) => p.position);
+    let spot: THREE.Vector3 | null = null;
+    let a = 0;
+    look: for (const wall of [0.6, 0.3]) for (const o of [0.45, -0.45, 0.8, -0.8, 0.15, 1.2, -1.2, 1.7, -1.7]) for (const p of spots) {
+      a = Math.atan2(p.x - him.position.x, p.z - him.position.z) + o;
+      if (![0.9, 1.4, 1.9].every((d) => {
+        const [x, z] = [p.x + Math.sin(a) * d, p.z + Math.cos(a) * d];
+        return !colliders.blocks(x, p.y + 0.75, z, wall) && world.heightAt(x, z) < p.y + 0.55 && others.every((q) => Math.hypot(q.x - x, q.z - z) > 0.6) && Math.hypot(this.her.x - x, this.her.z - z) > 0.7;
+      })) continue;
+      spot = p;
+      break look;
+    }
+    if (!spot) return null;
+    const at = spot;
+    this.saved ??= new THREE.Mesh(keptStool(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }));
+    this.saved.castShadow = this.saved.receiveShadow = true;
+    this.saved.position.copy(spot);
+    // The peak of the cap to the lens.
+    this.saved.rotation.y = a + 0.1;
+    this.ctx.scene.add(this.saved);
+    let t = 0;
+    return (position, target) => {
+      t += game.clock.dt;
+      const far = (upright ? 2.1 : 1.8) - 0.05 * t;
+      position.set(at.x + Math.sin(a) * far, 0, at.z + Math.cos(a) * far);
+      position.y = Math.max(at.y + 0.95, world.heightAt(position.x, position.z) + 0.3);
+      target.copy(at).setY(at.y + 0.46);
+      this.deps.camera.sharp = position.distanceTo(target);
+      this.glow.lerpVectors(at, position, 0.5).setY(at.y + 1.25);
+      return upright ? 42 : 34;
+    };
+  }
   private overFire(): typeof this.pointed {
     const { hearth } = this;
     if (!hearth) return null;
@@ -1661,6 +1710,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
         return upright ? 42 : 34;
       };
     }
+    if (what === 'seat') return this.keptSeat(upright);
     if (what === 'county') {
       const him = this.clerkShot();
       return him && ((position, target) => {
@@ -1956,6 +2006,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     if (!life.people!.facing?.(this.them, this.voice ?? undefined)) this.them.copy(this.her).addScaledVector(v.set(Math.sin(state.player.yaw), 0, Math.cos(state.player.yaw)), APART);
     // On whoever says it first, and then where they are looking.
     if (this.pointed && (this.glance += this.deps.game.clock.dt) > 1.2) return this.pointed(position, target);
+    state.overShoulder = false;
     if (this.away === 'both') {
       position.copy(this.from);
       target.lerpVectors(this.her, this.them, 0.5).setY(this.from.y - 0.06);
@@ -1970,6 +2021,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     const fire = this.hearth && this.hearth.distanceTo(far) < 4 ? this.hearth : null;
     if (this.round || fire) {
       const hers = this.speaker === 'her';
+      state.overShoulder = !hers;
       const who = hers ? 'her' : this.voice!;
       const yaw = (hers ? state.player.yaw : this.body(this.voice!)?.yaw) ?? 0;
       if (this.seen !== who) [this.seen, this.slant] = [who, this.openSide(far, yaw, 1.6 + narrow * 0.12, fire)];
@@ -1987,6 +2039,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       if (fire) this.glow.copy(far).lerp(fire, 0.5).setY(far.y - 0.25);
       return 34 - 6 * this.tight + narrow * 13 + 2 * this.offer;
     }
+    state.overShoulder = near === this.her;
     // Over somebody standing, down to somebody sitting: come round in front, or the coat fills the picture.
     const down = clamp((near.y - far.y - 0.15) / 0.3);
     const back = 0.2 + narrow * 0.6 - 0.12 * smooth(clamp(t / 14)) - down * 0.42;
@@ -2024,9 +2077,10 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       off.push(this.pulledIn());
     }
     for (let tries = 0; score === null && tries < 3; tries++) {
+      // The match can be taken up from anywhere on the pitch, or she would be offered a ball to kick about on her way to it.
       // Straight out of a scene that has gone dark, there is nothing to walk to.
       if (step.near && !tries) yield* this.shorten(pastime.position, step.near);
-      if (tries || game.stage.dark < 1) yield* this.reach(step.goal, () => pastime.position, Math.max(5, Math.min(pastime.radius, 14)), step.goal, [], () => pastime.sport.active || score !== null);
+      if (tries || game.stage.dark < 1) yield* this.reach(step.goal, () => pastime.position, how ? pastime.radius : Math.max(5, Math.min(pastime.radius, 14)), step.goal, [], () => pastime.sport.active || score !== null);
       if (score !== null) break;
       // A storm belongs to the call-out alone.
       if (day.storm && id !== 'callout') game.weather.stormOverride = 0;
@@ -4093,7 +4147,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
 }
 
 /** What nobody has in their hands, though it is shown at the side. */
-const FLAT = new Set<Exhibit>(['cups', 'plate', 'gap', 'statements', 'raining', 'sunday', 'shoe', 'ticket']);
+const FLAT = new Set<Exhibit>(['cups', 'plate', 'gap', 'statements', 'raining', 'sunday', 'shoe', 'ticket', 'noras', 'ticked']);
 /** What needs no reading, so that seeing it held up is enough. */
 const PLAIN = new Set<Exhibit>(['row', 'plan', 'lantern']);
 /** How far the picture comes down, in metres, so that what is held is clear of the words. */

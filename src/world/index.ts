@@ -1,3 +1,4 @@
+import { Sieve } from './thrift';
 import * as THREE from 'three';
 import type { Ctx, GameState, Sites, Spot, Surface, World } from '../core/types';
 import { createIsland, type P3, type PSpot } from './island';
@@ -163,7 +164,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     tex.tHeight.value = to.tHeight; tex.tGround.value = to.tGround; tex.tSplat.value = to.tSplat; tex.uPitch.value = to.uPitch; tex.uPitchSize.value = to.uPitchSize; tex.uField.value = to.uField; tex.uBeds.value = to.uBeds; tex.uFar.value = to.uFar;
     shared.tHeight.value = to.tHeight;
   };
-  const isleSolid = places.colliders.slice();
+  const isleSolid = places.colliders.slice(), sieve = ctx.quality === 'low' ? new Sieve() : null;
 
   return {
     object: root, sites, colliders: places.colliders, sky: atmosphere.sky,
@@ -209,6 +210,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     setChimeGlow(i, g) { shine.setChime(i, g); },
     inCave: (x, z) => (away ? main!.inside(x, z) : cave.inside(x, z)),
     update(dt: number, state: GameState) {
+      sieve?.update(dt, ctx.scene, ctx.camera.position);
       if (away) {
         hearth.value.w = 0;
         const cavesNear = main!.where(state.player.position, ctx.camera.position);

@@ -643,3 +643,13 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 637 | Tadhg asleep at the fire was a boy sitting up with his eyes shut. | Folded over his knees in a wool blanket with real folds in it, breathing. |
 | 638 | In the run to the beach, a guard's coat could fill the whole screen. | They come up on either side of you, so you can always see where you are going. |
 | 639 | Whether you would stay or go, the question of the whole week, was two buttons. | Colm hands you the county's form for Una's house, and you tick the box yourself. You can rub it out. |
+| 640 | On a computer, the hold buttons never said which key to hold, and the chase's instructions left out how to keep Bosun quiet. | The key is on the button and lights up while you hold it, and "How to play" has the rest. |
+| 641 | While the sergeant questioned you on an upright phone, a note about your notebook sat on top of how far he believes you. | One is under the other. |
+| 642 | The week turns on whether Nóra will sign the county's form, and when she did you only heard about it. | Her form comes up, and the box beside "We would stay" is ticked while you look at it. |
+| 643 | On the last night Packie kept a seat for Manus that was not there. | There is a stool beside him with Manus's cap on it. |
+| 644 | Talking at dusk, the lit glass of your own lantern floated across whoever you were talking to. | It is out of the picture whenever you are seen from behind. |
+| 645 | On your way to the match, the button offered you a ball to kick about on your own instead. | Anywhere on the pitch, the button is "Play the match against the next island". |
+| 646 | On a weaker phone the island took a lot of drawing, and the title was slow to come up. | The land and its shadows are about a quarter lighter on the Low setting, and only what the title needs is made ready first. |
+| 647 | On the day of the gale, ponies stood between you and Delia, and the button offered you a ride instead of a talk. | The herds keep clear of the pub that day, and nobody is offered a pony to cross a yard. |
+| 648 | Most mornings began with "He's got the scent of something", before you knew where you were going or who he was. | Bosun waits until you have had a while to yourself, and the words say what he has found and what you can do. |
+| 649 | Walk under a tree and the whole sky filled with black specks. | Leaves between you and the camera now go completely, not almost. |

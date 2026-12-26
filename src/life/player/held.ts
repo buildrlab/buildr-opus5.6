@@ -4,6 +4,13 @@ import type { PlayerGesture } from '../../core/types';
 import { damp } from '../rig';
 import { Hold } from './figure';
 
+/** What she has hold of, in her own space. */
+export interface Grasp {
+  at: THREE.Vector3;
+  along: THREE.Vector3;
+  strain: number;
+}
+const over = new THREE.Vector3();
 /** About what two hands can lift: across, high, deep. */
 const STONE = { w: 0.13, h: 0.082, d: 0.1 } as const;
 
@@ -47,14 +54,24 @@ export class Hands {
   w = 0;
   private block: THREE.Mesh | null = null;
   private time = 0;
+  /** It came away in her hands, and they fly back. */
+  private let = false;
   constructor(private root: THREE.Object3D) {}
 
-  update(dt: number, gesture: PlayerGesture, since: number): void {
+  update(dt: number, gesture: PlayerGesture, since: number, grasp: Grasp | null = null): void {
     this.time += dt;
     const { L, R, time } = this;
     const on =
-      gesture === 'kneel' || gesture === 'stone' || gesture === 'table' || gesture === 'led' || gesture === 'pull' || gesture === 'offer';
-    this.w = damp(this.w, on ? 1 : 0, on ? 6 : 8, dt);
+      gesture === 'kneel' ||
+      gesture === 'stone' ||
+      gesture === 'table' ||
+      gesture === 'led' ||
+      gesture === 'pull' ||
+      gesture === 'offer' ||
+      gesture === 'creep' ||
+      gesture === 'lift';
+    this.w = damp(this.w, on ? 1 : 0, on ? 6 : gesture === 'none' && this.let ? 16 : 8, dt);
+    this.let = !!grasp || (this.let && !on);
     if (this.block) this.block.visible = gesture === 'stone' && this.w > 0.4;
     if (!on) return;
     if (gesture === 'kneel') {
@@ -98,6 +115,48 @@ export class Hands {
       R.palm.set(0, 1, 0.1);
       R.pole.set(0.7, -0.9, -0.2);
       R.spread(0.95);
+    } else if (gesture === 'creep') {
+      // Out from her sides and a little ahead, palms down, one going up as the other comes down.
+      const sway = 0.03 * Math.sin(time * 3.1) + 0.012 * Math.sin(time * 7.3);
+      for (const S of [1, -1] as const) {
+        const h = S > 0 ? L : R;
+        h.at.set(0.37 * S, 1.03 + sway * S, 0.19 - sway * 0.6 * S);
+        h.fingers.set(0.55 * S, 0.12, 0.8);
+        h.palm.set(-0.05 * S, -1, 0.1);
+        h.pole.set(0.8, -0.8, -0.6);
+        h.spread(0.85);
+      }
+    } else if (gesture === 'lift') {
+      // Both under the ring, the fingers through it and turned up.
+      const shake = grasp ? 0.004 * grasp.strain * Math.sin(time * 33) : 0;
+      if (grasp) over.copy(grasp.at);
+      else over.set(0, 0.9, 0.42);
+      for (const S of [1, -1] as const) {
+        const h = S > 0 ? L : R;
+        h.at.set(over.x + 0.042 * S, over.y - 0.045 + shake, over.z - 0.06);
+        h.fingers.set(-0.22 * S, 0.3, 0.93);
+        h.palm.set(0, 0.95, -0.3);
+        h.pole.set(0.7, -0.75, -0.6);
+        h.spread(0.22);
+      }
+    } else if (gesture === 'pull' && grasp) {
+      // Over the edge of a board, a fist each side of the place, and they go wherever it goes.
+      const { at, along, strain } = grasp;
+      const way = along.x < 0 ? -1 : 1;
+      const shake = 0.004 * strain * Math.sin(time * 29);
+      over.set(-along.y * way, along.x * way, 0).normalize();
+      for (const S of [1, -1] as const) {
+        const h = S > 0 ? L : R;
+        h.at
+          .copy(at)
+          .addScaledVector(along, 0.095 * S * way)
+          .addScaledVector(over, 0.028 + shake);
+        h.at.z -= 0.045;
+        h.fingers.copy(over).multiplyScalar(-0.35).setZ(0.93);
+        h.palm.copy(over).multiplyScalar(-0.93).setZ(-0.35);
+        h.pole.set(0.9, -0.75, -0.4);
+        h.spread(0.12);
+      }
     } else if (gesture === 'pull') {
       // Two fists on the edge of the canvas, and a little give in it.
       const give = 0.012 * Math.sin(time * 2.3) + 0.006 * Math.sin(time * 5.7);

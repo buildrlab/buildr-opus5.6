@@ -1,3 +1,4 @@
+import { plainer } from './thin';
 import * as THREE from 'three';
 import type { Collider, Ctx, DogCommand, GameState, Life, World } from '../core/types';
 import { clamp } from './rig';
@@ -68,6 +69,7 @@ export function create(
     return h;
   };
 
+  plainer.on = ctx.quality === 'low';
   const keeperModel = buildKeeper(ctx.quality);
   const keeper = new KeeperMotion(keeperModel, ctx);
   keeper.groundFn = floorAt;

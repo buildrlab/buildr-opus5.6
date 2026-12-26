@@ -1,3 +1,4 @@
+import { parcel } from './thrift';
 import * as THREE from 'three';
 import { shared } from './atmosphere';
 import { ATM } from './glsl';
@@ -43,7 +44,8 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
   const size = ctx.quality === 'low' ? 1.55 : ctx.quality === 'medium' ? 1.2 : 1;
   object.name = 'places';
   const h = island.heightAt;
-  const done = (b: Builder) => { if (b.triangles) object.add(b.mesh(mat, shadows)); };
+  const whole = (m: THREE.Mesh) => (ctx.quality === 'low' ? parcel(m) : m);
+  const done = (b: Builder) => { if (b.triangles) object.add(whole(b.mesh(mat, shadows))); };
 
   /** Small things share one mesh per patch of island, which keeps the draw calls down */
   const patch = ctx.quality === 'low' ? 512 : 256, cells = new Map<string, Builder>();
@@ -796,7 +798,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     for (const [a, c] of [[W(4.3, 2.5, 1.7), W(8.3, 2.6, 5.3)], [W(-4.3, 2.5, 1.7), W(-8.4, 2.4, -1.3)], [W(4.3, 2.45, 1.75), W(4.4, 2.0, 9.2)]]) { const c9 = strings.bunting(a, c, 0.32, FLAGS); for (let k = 0; k < 12; k++) cords.bar(c9[k], c9[k + 1], 0.008, 3); }
     b.at(q.position.x, y, q.position.z, q.yaw);
     const homes = new THREE.Group(), cloth = linen.mesh(shadows), gay = strings.mesh(shadows), festive = new THREE.Group(), ruin = o.mesh(mat, shadows);
-    homes.name = 'homes'; festive.add(gay.mesh, cords.mesh(mat, shadows)); homes.add(b.mesh(mat, shadows), cloth.mesh, festive); homes.visible = false;
+    homes.name = 'homes'; festive.add(gay.mesh, cords.mesh(mat, shadows)); homes.add(whole(b.mesh(mat, shadows)), cloth.mesh, festive); homes.visible = false;
     object.add(ruin, homes); extra.push(cloth, gay);
     { const e = new Builder(ctx.rng('world/holly'), low); e.at(0, 0, 0, 0); for (const [p, o, u] of wreaths) wreath(e, ctx.rng('world/holly/leaves'), [p[0], u, p[1]], [o[0] - p[0], 0, o[1] - p[1]], 0.19); homeHolly = e.mesh(mat, false); homeHolly.visible = false; homes.add(homeHolly); }
     // the new walls wait underground until the houses stand

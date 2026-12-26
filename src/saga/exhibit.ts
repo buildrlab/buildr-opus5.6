@@ -100,6 +100,11 @@ const dublin = /* html */ `<div class="x-sheet"><h4>Canal Gaels</h4><small>Ladie
 /** The county thought of everybody who owns a house. */
 const nobox = /* html */ `<div class="x-form"><b>Householder: <s>Tadhg</s></b><p><i></i>We would go.</p><p><i></i>We would stay.</p><small>Heads of household only</small></div>`;
 
+/** The last of them to be filled in. The box is ticked while it is being looked at. */
+const hers = (tick: string) => /* html */ `<div class="x-form"><b>N. Coyle</b><p><i></i>We would go.</p><p><i>${tick}</i>We would stay.</p><small>Donegal County Council</small></div>`;
+const noras = hers('');
+const ticked = hers('<svg viewBox="0 0 40 34" role="img" aria-label="Ticked"><path class="x-tick" pathLength="1" d="M5 18C9 20 12 25 14 30C18 18 25 9 37 3"/></svg>');
+
 /** Set for somebody who will not be in. */
 const plate = /* html */ `<svg viewBox="0 0 300 150" role="img" aria-label="A blue plate with a bun on it, and a knife and fork beside it, not touched.">
     <path class="x-cloth" d="M34 14H266L292 146H8Z"/><path class="x-check" d="M27 46H273M17 100H283M88 14L70 146M212 14L230 146"/>
@@ -125,7 +130,7 @@ const ticket = /* html */ `<svg viewBox="0 0 320 130" role="img" aria-label="A b
     <g transform="translate(182 24) scale(0.82)">${bootee}</g>
   </svg>`;
 
-const DRAWN: Record<Exhibit, string> = { raining, sunday, shoe, ticket, hands, tides, statements, row, raddle, plan, order, rule, bundle, blank, gap, whistle, will, sworn, lantern, dublin, nobox, cups, plate };
+const DRAWN: Record<Exhibit, string> = { raining, sunday, shoe, ticket, hands, tides, statements, row, raddle, plan, order, rule, bundle, blank, gap, whistle, will, sworn, lantern, dublin, nobox, noras, ticked, cups, plate };
 
 export function exhibit(root: HTMLElement, what: Exhibit): () => void {
   const el = document.createElement('div');

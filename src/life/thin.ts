@@ -152,6 +152,8 @@ export interface Thinning {
 
 /** The cut that casts the shadow is the first to stray this far: less than a point of the shadow's own picture, so nothing shades itself. */
 const SHADE = 0.004;
+/** On the lightest setting that picture is coarser than the pieces it leaves out, and a phone feels every triangle twice. */
+export const plainer = { on: false };
 
 /** Shapes that several meshes share are cut once. */
 const cut = new WeakMap<THREE.BufferGeometry, Promise<Cut[] | null>>();
@@ -166,7 +168,7 @@ export function thinned(mesh: THREE.Mesh, { at = mesh, stray = STRAY, locks, sca
   if (!ready) cut.set(geo, (ready = thin(geo, locks, stray)));
   void ready.then((cuts) => {
     if (!cuts) return;
-    const k = stray.findIndex((s) => s >= SHADE) + 1;
+    const k = stray.findIndex((s) => s >= (plainer.on ? SHADE * 3 : SHADE)) + 1;
     const plain = cuts[k || cuts.length - 1];
     const show = (c: Cut) => geo.setDrawRange(c.start, c.count);
     mesh.onBeforeRender = (_r, _s, camera) => {

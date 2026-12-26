@@ -43,7 +43,7 @@ export interface Ctx {
 }
 
 export type PlayerMode = 'walk' | 'glide' | 'swim' | 'still';
-export type PlayerGesture = 'none' | 'kindle' | 'pet' | 'read' | 'ring' | 'turn' | 'lookout' | 'whistle' | 'sit' | 'kneel' | 'crouch' | 'stone' | 'table' | 'led' | 'pull' | 'offer';
+export type PlayerGesture = 'none' | 'kindle' | 'pet' | 'read' | 'ring' | 'turn' | 'lookout' | 'whistle' | 'sit' | 'kneel' | 'crouch' | 'stone' | 'table' | 'led' | 'pull' | 'offer' | 'creep' | 'lift';
 
 export interface GameState {
   time: number;
@@ -79,6 +79,8 @@ export interface GameState {
   catching: number;
   /** True while a camera scene plays or the title shows; hide nothing, but do not grab attention. */
   cinematic: boolean;
+  /** Seen from over her shoulder: the lantern on her belt would be nothing but lit panes across whoever is talking. */
+  overShoulder?: boolean;
   /** True while the title shows. */
   title?: boolean;
   /** In the lock-up near the pier: in the outer room, or behind the door. */
@@ -125,6 +127,10 @@ export interface PlayerState {
   crouch?: number;
   /** As fast as she will go, in metres a second, where she cannot see her feet. Set by the fog. */
   pace?: number;
+  /** What both her hands are on when the gesture is 'pull' or 'lift', in the world: the place between them, which way it runs, and how hard she is at it, 0..1. */
+  grasp?: { at: THREE.Vector3; along: THREE.Vector3; strain: number } | null;
+  /** What she will not take her eyes off, in the world. */
+  eyes?: THREE.Vector3 | null;
   /** What she is doing with a ball. Set by the pitch, drawn by the life module. */
   play?: Play | null;
   /** The bodhrán, while she sits in with the band. Set by src/bodhran, drawn by the life module. */
@@ -834,7 +840,7 @@ export interface PubMore {
 export type Mood = 'calm' | 'warm' | 'worried' | 'afraid' | 'angry' | 'grieving' | 'lying' | 'shut';
 
 /** Things held up to be looked at while they are talked about: drawn in src/saga/exhibit.ts. */
-export type Exhibit = 'hands' | 'tides' | 'statements' | 'row' | 'raddle' | 'plan' | 'order' | 'rule' | 'bundle' | 'blank' | 'gap' | 'whistle' | 'will' | 'sworn' | 'lantern' | 'dublin' | 'nobox' | 'cups' | 'plate' | 'raining' | 'sunday' | 'shoe' | 'ticket';
+export type Exhibit = 'hands' | 'tides' | 'statements' | 'row' | 'raddle' | 'plan' | 'order' | 'rule' | 'bundle' | 'blank' | 'gap' | 'whistle' | 'will' | 'sworn' | 'lantern' | 'dublin' | 'nobox' | 'noras' | 'ticked' | 'cups' | 'plate' | 'raining' | 'sunday' | 'shoe' | 'ticket';
 
 export type Tale = 'tory' | 'eye' | 'foretold' | 'tower' | 'robbed' | 'over' | 'forge' | 'stranger' | 'iron' | 'afraid' | 'home' | 'dan' | 'boards' | 'turned';
 export interface StoryLine {
@@ -842,7 +848,7 @@ export interface StoryLine {
   /** Held up for as long as this line is on. The same one on the next line stays up. */
   show?: Exhibit;
   /** Something they point at or talk about, which the picture goes to for this line. */
-  view?: 'dog' | 'homes' | 'isle' | 'name' | 'hill' | 'over' | 'cave' | 'lit' | 'dark' | 'inside' | 'asleep' | 'awake' | 'call' | 'grief' | 'county';
+  view?: 'dog' | 'homes' | 'isle' | 'name' | 'hill' | 'over' | 'cave' | 'lit' | 'dark' | 'inside' | 'asleep' | 'awake' | 'call' | 'grief' | 'county' | 'seat';
   /** One picture of the old story, in the smoke over the fire. The same one on the next line stays up. */
   tale?: Tale;
   /** How they look as they say it, and until they say something else. */

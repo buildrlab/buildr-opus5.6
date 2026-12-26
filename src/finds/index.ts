@@ -30,6 +30,8 @@ export class Finds {
   private scent: Spot | null = null;
   private digging = 0;
   private told = false;
+  /** Seconds she has had to herself. */
+  private idle = 0;
 
   constructor(private ctx: Ctx, private deps: FindsDeps) {
     this.found = load(ctx.seed);
@@ -134,13 +136,15 @@ export class Finds {
       return;
     }
     // The second light is all about digging already.
-    if (state.lit < 2 || state.grave || !deps.free() || p.riding || p.mode !== 'walk') return;
+    if (state.lit < 2 || state.grave || !deps.free() || p.riding || p.mode !== 'walk') return void (this.idle = 0);
+    // Not the moment she has been told where to go.
+    if ((this.idle += dt) < 25) return;
     for (const s of this.spots) {
       s.rest = Math.max(0, s.rest - dt);
       if (s.rest || this.has(s) || s.at.distanceTo(p.position) > NOSE || state.dog.position.distanceTo(p.position) > 14) continue;
       this.scent = s;
       life.command({ do: 'lead', to: s.at });
-      if (!this.told) deps.say([{ text: "He's got the scent of something. Go on, so. Show me.", hold: 4 }]);
+      if (!this.told) deps.say([{ text: "Bosun has smelled something buried. I could follow him.", hold: 4 }]);
       this.told = true;
       break;
     }

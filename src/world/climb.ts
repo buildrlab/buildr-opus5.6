@@ -1,3 +1,4 @@
+import { parcel } from './thrift';
 import * as THREE from 'three';
 import type { Collider, Ctx, GameState } from '../core/types';
 import { shared } from './atmosphere';
@@ -18,7 +19,7 @@ export class Climb {
   lamps: { x: number; y: number; z: number; on: number; lit: boolean }[] = [];
   private on: THREE.InstancedBufferAttribute;
   private flash = { value: 0 };
-  private stones: THREE.Mesh;
+  private stones: THREE.Mesh; private heap: THREE.Object3D;
   private mats: THREE.Material[] = [];
 
   constructor(private ctx: Ctx, island: Island, built: THREE.Material, colliders: Collider[]) {
@@ -188,7 +189,7 @@ export class Climb {
     }
     this.stones = b.mesh(built, !low);
     this.stones.geometry.computeBoundingSphere();
-    this.object.add(this.stones);
+    this.object.add((this.heap = ctx.quality === 'low' ? parcel(this.stones, 60) : this.stones));
     const n = this.lamps.length, quad = new THREE.PlaneGeometry(2, 2), hg = new THREE.InstancedBufferGeometry();
     hg.setAttribute('position', quad.getAttribute('position')); hg.setIndex(quad.getIndex());
     // two sheets each: the flame, which the cage crosses, and a soft glow in front of everything
@@ -234,7 +235,7 @@ export class Climb {
   update(dt: number, state: GameState) {
     { // posts and lens are specks from the shore: leave them out, and their shadows sooner still
       const s = this.stones.geometry.boundingSphere!, away = this.ctx.camera.position.distanceTo(s.center) - s.radius;
-      this.stones.visible = away < 260; this.stones.castShadow = this.ctx.quality !== 'low' && away < 70;
+      this.heap.visible = away < 260; this.stones.castShadow = this.ctx.quality !== 'low' && away < 70;
     }
     const p = state.player.position, wake = state.lit >= 4, n = this.lamps.length, a = this.on.array as Float32Array;
     let moved = false;

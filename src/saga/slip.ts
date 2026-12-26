@@ -41,9 +41,34 @@ export function* slipOut({ game, ui, input, world, state, life, beat }: Deps, li
   const shadows = (world.object?.userData.hold as { figures?: { x: number; z: number; tall: number }[] } | undefined)?.figures;
   shadows?.splice(0, 3, { x: chair.x, z: chair.z, tall: 1.34 });
   const door = by(-1.3, -2.45, 1.1);
-  const behind = by(-1.32, -3.0);
-  stage.place(behind, Math.atan2(door.x - behind.x, door.z - behind.z));
-  p.gesture = 'pull';
+  /** The ring on her side of the door, or a place nearer the hinge: `u` metres from it, with the door so far open and so far up. */
+  const onDoor = (u: number, open: number, up: number) => {
+    const [s, c] = [Math.sin(1.75 * open), Math.cos(1.75 * open)];
+    return by(-1.79 + u * c + 0.09 * s, -2.42 + u * s - 0.09 * c, 0.24 + up);
+  };
+  const behind = by(-0.96, -3.03);
+  const through = by(-1.24, -2.66);
+  const inside = Math.atan2(Math.cos(yaw), -Math.sin(yaw));
+  stage.place(behind, inside);
+  /** Where the scene has her. Her velocity is only for her legs: the controls would add it on top. */
+  const spot = behind.clone();
+  const last = new THREE.Vector3();
+  p.gesture = 'lift';
+  p.grasp = { at: onDoor(0.84, 0, 0), along: new THREE.Vector3(), strain: 0 };
+  /** Both hands on the ring until the door swings, and then along the edge of it as she comes after it. */
+  const hold = (open: number, up: number, strain: number) => {
+    const g = p.grasp!;
+    const u = 0.84 - 0.36 * smooth(open / 0.62);
+    g.at.copy(onDoor(u, open, up));
+    g.along.copy(onDoor(u + 0.1, open, up)).sub(g.at);
+    g.strain = strain;
+    last.copy(spot);
+    spot.lerpVectors(behind, through, smooth(open / 0.62));
+    p.position.copy(spot);
+    p.position.y = world.heightAt(p.position.x, p.position.z);
+    p.velocity.set(spot.x - last.x, 0, spot.z - last.z).divideScalar(Math.max(clock.dt, 1e-3)).clampLength(0, 1.2);
+  };
+  hold(0, 0, 0);
   state.snore = 0;
 
   let k = 0;
@@ -77,12 +102,12 @@ export function* slipOut({ game, ui, input, world, state, life, beat }: Deps, li
   let quiet = QUIET;
   const loud = () => since < LOUD;
   const snore = () => {
+    if (since === 0) beat('snore', head);
     since += clock.dt;
     if (since >= LOUD + quiet) {
       since = 0;
       quiet = QUIET;
     }
-    if (since < clock.dt * 1.5) beat('snore', head);
     state.snore = loud() ? Math.sin((since / LOUD) * Math.PI) : 0;
   };
   ui.say(lines.slice(0, 1));
@@ -103,7 +128,7 @@ export function* slipOut({ game, ui, input, world, state, life, beat }: Deps, li
     const on = lift.held();
     idle = on ? 0 : idle + dt;
     const says = caught > 0 ? 'Hold still' : loud() ? 'Hold to lift, while he snores' : on ? 'Let go!' : 'Wait';
-    if (b.textContent !== says) b.textContent = says;
+    lift.say(says);
     b.classList.toggle('wait', !loud());
     caught = Math.max(0, caught - dt);
     over = on && !loud() ? over + dt : 0;
@@ -127,13 +152,17 @@ export function* slipOut({ game, ui, input, world, state, life, beat }: Deps, li
     }
     const up = smooth(clamp(k / 0.42));
     const shake = on && loud() ? 0.0025 * Math.sin(state.time * 31) : 0;
-    world.cellDoor?.(0.62 * smooth(clamp((k - 0.42) / 0.58)), 0.055 * up + shake);
+    const open = 0.62 * smooth(clamp((k - 0.42) / 0.58));
+    world.cellDoor?.(open, 0.055 * up + shake);
+    hold(open, 0.055 * up + shake, on && loud() ? 1 : 0.7 * up);
     lift.fill(k);
     return k >= 1;
   };
   lift.end();
   input.clear();
-  p.gesture = 'none';
+  p.grasp = null;
+  p.gesture = 'creep';
+  p.eyes = head;
 
   /** On the toes, from place to place; true once she is at the last of them. */
   const way = [by(-1.34, -2.35), by(-1.5, -1.9), by(-1.95, -0.9), by(-2.05, 0.3), by(-2.16, 0.55), by(-3.5, 0.55), by(-4.6, 0.4)];
@@ -142,14 +171,17 @@ export function* slipOut({ game, ui, input, world, state, life, beat }: Deps, li
   const creep = (pace: number) => {
     const to = way[leg];
     if (!to) return true;
-    step.subVectors(to, p.position).setY(0);
+    step.subVectors(to, spot).setY(0);
     const far = step.length();
     if (far < 0.06) return ++leg >= way.length;
     step.multiplyScalar(1 / far);
     p.velocity.copy(step).multiplyScalar(pace);
-    p.position.addScaledVector(step, Math.min(far, pace * clock.dt));
+    p.position.copy(spot.addScaledVector(step, Math.min(far, pace * clock.dt)));
     p.position.y = world.heightAt(p.position.x, p.position.z);
-    const turn = Math.atan2(step.x, step.z) - p.yaw;
+    // Half turned to him the whole way across, and only then to the door.
+    const course = Math.atan2(step.x, step.z);
+    const him = Math.atan2(head.x - spot.x, head.z - spot.z) - course;
+    const turn = course + (leg < 5 ? clamp(Math.atan2(Math.sin(him), Math.cos(him)), -0.55, 0.55) : 0) - p.yaw;
     p.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, 6 * clock.dt);
     return false;
   };
@@ -179,13 +211,15 @@ export function* slipOut({ game, ui, input, world, state, life, beat }: Deps, li
   world.lockup?.(true, true);
   beat('latch', by(-2.6, 0.55, 1));
   p.velocity.set(0, 0, 0);
+  p.gesture = 'none';
+  p.eyes = null;
   life.away?.(true);
   // The snoring stops with the latch. He has not been asleep at all.
   state.snore = 0;
   yield 0.9;
   state.snore = undefined;
   beat('wakes', head);
-  yield 2.6;
+  yield 3.5;
   yield* stage.fade(1, 0.6);
   life.away?.(false);
   life.people?.gather?.([]);

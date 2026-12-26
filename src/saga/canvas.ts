@@ -14,10 +14,15 @@ interface Deps { game: Game; ui: Ui; input: Input; world: World; state: GameStat
 const SLACK = ['Don\u2019t let it go!', 'I said tight. That\u2019s a curtain.', 'Hold it, or we\u2019ll be bailing.'];
 
 /** Something to press and keep pressing: a finger, the mouse, E or Space, or the gamepad's button. */
-export function grip(root: HTMLElement, input: Input, says: string): { held(): boolean; fill(k: number): void; end(): void } {
+export function grip(root: HTMLElement, input: Input, says: string): { held(): boolean; fill(k: number): void; say(text: string): void; end(): void } {
   const b = document.createElement('button');
   b.className = 'grip';
-  b.textContent = says;
+  // Which key it is, for whoever has keys.
+  const cap = document.createElement('kbd');
+  const words = document.createElement('span');
+  words.textContent = says;
+  b.append(cap, words);
+  let device = '';
   let down = false;
   let space = false;
   const press = (e: PointerEvent) => { down = true; e.preventDefault(); };
@@ -35,11 +40,18 @@ export function grip(root: HTMLElement, input: Input, says: string): { held(): b
   root.classList.add('gripping');
   return {
     held() {
+      if (device !== input.device) {
+        device = input.device;
+        cap.textContent = device === 'gamepad' ? 'X' : 'E';
+        cap.hidden = device === 'touch';
+      }
       const on = down || space || input.useHeld;
+      cap.classList.toggle('k-down', on);
       b.classList.toggle('on', on);
       return on;
     },
     fill: (k) => b.style.setProperty('--k', k.toFixed(3)),
+    say: (text) => { if (words.textContent !== text) words.textContent = text; },
     end() {
       for (const n of ['pointerup', 'pointercancel', 'blur'] as const) removeEventListener(n, off);
       removeEventListener('keydown', key);

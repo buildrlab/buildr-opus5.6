@@ -21,6 +21,8 @@ export interface Hair {
   /** Which way loose hair wants to go, in the head's own space: down, plus wind and speed. */
   pull: { value: THREE.Vector3 };
   time: { value: number };
+  /** 0..1, how far the breath coming out lifts a moustache; down to -1, how far a smile turns its ends up. */
+  puff: { value: number };
 }
 
 /** The skull the hair lies on, in body space. */
@@ -929,16 +931,21 @@ function finish(locks: Locks, quality: 'low' | 'medium' | 'high', real = false, 
   const soft = quality === 'high';
   const pull = { value: new THREE.Vector3(0, -1, 0) };
   const time = { value: 0 };
+  const puff = { value: 0 };
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide, alphaToCoverage: soft });
   const move = (s: THREE.WebGLProgramParametersWithUniforms) => {
     s.uniforms.uPull = pull;
     s.uniforms.uTime = time;
+    s.uniforms.uPuff = puff;
     s.uniforms.uSoak = SOAK;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${sizes}\n${SWAY}`).replace(
       '#include <begin_vertex>',
       `vec3 swayed = normal;
       vec3 running = aAlong;
       vec3 transformed = sway(position, swayed, running);
+      float tash = smoothstep(0.085, 0.105, position.z) * smoothstep(1.56, 1.545, position.y);
+      transformed += vec3(0.0, 0.45, 1.0) * max(uPuff, 0.0) * (0.0025 + 0.11 * abs(position.x)) * tash;
+      transformed += vec3(0.12 * sign(position.x), 0.3, -0.06) * max(-uPuff, 0.0) * abs(position.x) * smoothstep(0.004, 0.026, abs(position.x)) * tash;
       vAlong = normalize(normalMatrix * running);
       vLock = aLock;`,
     );
@@ -971,13 +978,13 @@ function finish(locks: Locks, quality: 'low' | 'medium' | 'high', real = false, 
   mesh.customDepthMaterial = depth;
   mesh.castShadow = !low;
   mesh.frustumCulled = false;
-  return { mesh, pull, time };
+  return { mesh, pull, time, puff };
 }
 
 /** Swings the loose part of a lock about the point where it leaves the head, more towards its end, and turns the normal with it. */
 const SWAY = /* glsl */ `
 attribute vec3 aRoot, aAlong; attribute vec4 aLock;
-uniform vec3 uPull; uniform float uTime, uSoak;
+uniform vec3 uPull; uniform float uTime, uSoak, uPuff;
 varying vec4 vLock; varying vec3 vAlong;
 vec3 clear(vec3 q, vec3 middle, vec3 size) {
   vec3 e = (q - middle) / size;

@@ -1,7 +1,8 @@
 /** The case, as bodies: the sergeant writing, eight people owning up, somebody named, and somebody going down with his boat. */
 import * as THREE from 'three';
 import type { AnyId, PersonId } from '../../story/people';
-import { clamp, damp, smooth } from '../rig';
+import { clamp, damp, lerp, smooth } from '../rig';
+import type { Body } from './body';
 import { aimFist } from './moves';
 import type { Islander } from './index';
 
@@ -61,42 +62,95 @@ export function write(p: Islander<AnyId>, now: number): void {
     b.brow = 0;
   }
 }
-/** At the same table with his arms folded on it and his chin on his chest. `snore` is how loud, and without it he is awake, and looking straight at us. */
+/** How somebody asleep in a chair is getting on. */
+interface Nap {
+  at: number;
+  /** 0..1, how far the chin has gone down since it last caught itself. */
+  sunk: number;
+  /** Seconds since it did, and since he was last asleep. */
+  caught: number;
+  up: number;
+  /** The snore a moment ago, and how full of air he is. */
+  was: number;
+  air: number;
+}
+const naps = new WeakMap<Body, Nap>();
+/** Seconds for a chin to go all the way down. */
+const SINK = 9;
+/**
+ * At the same table with his arms folded on it, and asleep: the chin goes down by degrees and catches, the chest fills with each
+ * snore and the moustache lifts as it goes out again. `snore` is how loud, and without it he wakes: the eyes, then the head, then the
+ * very beginning of a smile.
+ */
 export function doze(p: Islander<AnyId>, now: number, snore?: number): void {
   const b = p.body!;
   const W = b.want;
   const k = 1 / b.scale;
+  let n = naps.get(b);
+  // A new night, or he was somewhere else in between.
+  if (!n || now - n.at > 0.5) naps.set(b, (n = { at: now, sunk: 0.55, caught: 9, up: 0, was: 0, air: 0 }));
+  const dt = Math.max(1e-3, now - n.at);
+  n.at = now;
   const awake = snore === undefined;
-  const breath = Math.sin(now * 1.75) * 0.5 + 0.5;
+  const loud = snore ?? 0;
+  n.up = awake ? n.up + dt : 0;
+  n.caught += dt;
+  // In as it gets louder, and out again as it dies away; between snores he breathes like anybody.
+  const quiet = 0.22 + 0.2 * Math.sin(now * 1.75);
+  const out = clamp((n.was - loud) / dt / 0.55) * smooth(0.02, 0.2, loud);
+  n.air = damp(n.air, Math.max(loud, quiet), 5, dt);
+  if (!awake) {
+    n.sunk = Math.min(1, n.sunk + dt / SINK);
+    // It goes a bit too far, always just after a snore, and something in him pulls it back.
+    if (n.sunk >= 1 && loud < 0.05 && n.was >= 0.05) {
+      n.sunk = 0.12;
+      n.caught = 0;
+    }
+  }
+  n.was = loud;
+  const jerk = smooth(0, 0.12, n.caught) * smooth(0.9, 0.3, n.caught);
+  const eyes = smooth(0.1, 0.75, n.up);
+  const head = smooth(0.8, 1.7, n.up);
+  const sink = n.sunk ** 1.6;
+
   W.hips.set(0, 0.575 * k, -0.03);
   W.pelvis.set(0.1, 0, 0);
-  W.spine.set((awake ? 0.12 : 0.2) - 0.03 * breath, 0, 0);
-  W.chest.set((awake ? 0.06 : 0.14) - 0.05 * breath * (0.4 + (snore ?? 0)), 0, 0);
+  W.spine.set(lerp(0.17 + 0.07 * sink, 0.12, head) - 0.035 * n.air, 0, 0.03 * sink * (1 - head));
+  W.chest.set(lerp(0.13 + 0.07 * sink, 0.06, head) - 0.085 * n.air - 0.06 * jerk, 0, 0.02 * sink * (1 - head));
   W.knees.set(0.18, 0.2, 1);
   W.footL.set(0.14, 0.15, 0.34);
   W.footR.set(-0.13, 0.12, 0.4);
   const top = TABLE.top * k;
   const near = TABLE.edge * k;
   // One arm along the table and the other over it.
-  W.L.at.set(-0.04, top + 0.045, near + 0.06);
+  W.L.at.set(-0.04, top + 0.03, near + 0.14);
   W.L.fingers.set(-0.98, -0.05, 0.15);
-  W.R.at.set(0.05, top + 0.085, near + 0.02);
+  W.R.at.set(0.05, top + 0.066 + 0.006 * n.air, near + 0.1);
   W.R.fingers.set(0.98, -0.05, 0.12);
   for (const h of [W.L, W.R]) {
     h.palm.set(0, -1, -0.1);
-    h.pole.set(1, -0.4, -0.1);
-    h.spread(0.3);
+    h.pole.set(1, -0.4 + 0.12 * n.air, -0.1);
+    h.spread(0.3 + 0.25 * jerk);
   }
   b.busyHands = 1;
-  b.quick = 4;
-  W.nod = awake ? -0.04 : 0.42 - 0.06 * breath * (0.3 + (snore ?? 0));
-  W.tip = awake ? 0 : 0.1;
+  // Down like treacle, and back like a man on a bus.
+  b.quick = n.caught < 0.5 ? 13 : awake ? 5 : 4;
+  W.nod = lerp(0.3 + 0.27 * sink - 0.09 * n.air - 0.2 * jerk, -0.05, head);
+  W.tip = lerp(0.05 + 0.13 * sink, 0.03, head);
   b.look = null;
   b.close = false;
-  b.glad = awake ? 0.5 : 0;
-  b.brow = awake ? 0.5 : 0;
-  b.folk.gaze.asleep = awake ? 0 : 1;
+  // Dry lips, after a fright like that.
+  const smack = smooth(0.7, 0.9, n.caught) * smooth(2, 1.7, n.caught) * Math.max(0, Math.sin(n.caught * 9));
+  b.mouth = awake ? 0 : Math.max(0.2 * loud * (1 - out), 0.3 * out, 0.22 * smack);
+  b.round = out;
+  // The moustache gives him away before the mouth does.
+  const pleased = smooth(1.5, 2.3, n.up);
+  b.folk.hair.puff.value = damp(b.folk.hair.puff.value, awake ? -pleased : out, 14, dt);
+  b.glad = pleased;
+  b.brow = 0.35 * jerk + 0.35 * eyes * (1 - head) + 0.15 * head;
+  b.folk.gaze.asleep = awake ? 1 - eyes + 0.12 * pleased : 1 - 0.16 * jerk;
 }
+
 const LEAD = new THREE.Vector3(0.22, -0.8, 0.42).normalize();
 const UP = new THREE.Vector3(0, 1, 0);
 /** Where the stub is in a hand that writes: its point on the page, and the rest of it back over the thumb. */

@@ -1244,7 +1244,7 @@ export class Roam implements Ponies {
   /** The last night of the week belongs to the people in the yard: the herds keep off as far as the edge of the light. */
   private sweep(dt: number, st: GameState) {
     const yard = this.world.sites.cottage?.position;
-    if (st.weekDay !== 7 || !yard || (this.swept += dt) < 0.4) return;
+    if ((st.weekDay !== 7 && st.weekDay !== 6) || !yard || (this.swept += dt) < 0.4) return;
     this.swept = 0;
     const cam = this.ctx.camera;
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));

@@ -81,8 +81,10 @@ const BOARDS = [
   { y: 0.34, w: 0.19, roll: 0.03 }, { y: 0.72, w: 0.19, roll: -0.04 }, { y: 1.1, w: 0.19, roll: 0.02 }, { y: 1.48, w: 0.19, roll: 0.05 }, { y: 1.86, w: 0.19, roll: -0.02 },
   { y: 1.09, w: 0.15, roll: 0.995, long: 2.17, out: 0.035 },
 ];
-/** Which come away with each pull. The second of them goes by itself, a moment after. */
-const TURNS = [[5, 3], [4, 2], [1, 0]];
+/** Which come away with each pull, one that she can get her hands to. The second of them goes by itself, a moment after. */
+const TURNS = [[5, 4], [2, 3], [1, 0]];
+/** How far from her the board is when she has hold of it: closer for one that is over her head. */
+const arms = (high: number) => (high > 1.4 ? 0.42 : 0.54);
 
 /** Monday: her gran's door, and the boards the county put over it. Three good pulls, and then a fire. Ends with smoke from the chimney. */
 export function* takeDown({ scene, game, ui, input, world, state, life, colliders, beat, light }: Deps, door: THREE.Vector3, yaw: number, lines: StoryLine[]): Scene {
@@ -103,6 +105,8 @@ export function* takeDown({ scene, game, ui, input, world, state, life, collider
   scene.add(frame);
   const made: { dispose(): void }[] = [wood];
   const planks = BOARDS.map(({ y, w, roll, long = 1.32, out = 0 }, i) => {
+    /** Where her hands go: the top edge near the loose end, or as far up the long one as she can reach. */
+    const hands = new THREE.Vector3(long > 2 ? long / 2 + (1.52 - y) / Math.sin(roll) : long - 0.17, w / 2, 0);
     const geometry = new THREE.BoxGeometry(long, w, 0.03);
     // It swings on the nail at its left end.
     geometry.translate(long / 2, 0, 0);
@@ -113,7 +117,7 @@ export function* takeDown({ scene, game, ui, input, world, state, life, collider
     mesh.rotation.z = roll;
     mesh.position.set((-Math.cos(roll) * long) / 2, y - (Math.sin(roll) * long) / 2, 0.015 + out);
     frame.add(mesh);
-    return { mesh, roll, home: mesh.position.clone(), falling: -1, spin: i % 2 ? 1 : -1, landed: false };
+    return { mesh, hands, roll, home: mesh.position.clone(), falling: -1, spin: i % 2 ? 1 : -1, landed: false };
   });
   // The county's notice, on the board that goes across all the others.
   const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.4), new THREE.MeshStandardMaterial({ map: notice(), roughness: 1, side: THREE.DoubleSide }));
@@ -122,9 +126,37 @@ export function* takeDown({ scene, game, ui, input, world, state, life, collider
   paper.rotation.z = -0.95;
   planks[5].mesh.add(paper);
 
-  const stand = onGround(by(0.78, 0.06));
-  stage.place(stand, yaw + Math.PI);
-  state.player.gesture = 'pull';
+  const p = state.player;
+  /** How far out from the door she is, and how far along it. */
+  const her = { out: 0.78, aside: 0.2 };
+  const grasp = { at: new THREE.Vector3(), along: new THREE.Vector3(), strain: 0 };
+  /** Both hands on the board, wherever it is, so hard. */
+  const take = (board: (typeof planks)[number], strain: number) => {
+    board.mesh.updateWorldMatrix(true, false);
+    grasp.at.copy(board.hands).applyMatrix4(board.mesh.matrixWorld);
+    grasp.along.set(1, 0, 0).transformDirection(board.mesh.matrixWorld);
+    grasp.strain = strain;
+  };
+  /** Moves her there on her own feet, at `rate`. */
+  const shift = (out: number, aside: number, rate: number) => {
+    const dt = clock.dt;
+    const from = by(her.out, her.aside);
+    her.out = damp(her.out, out, rate, dt);
+    her.aside = damp(her.aside, aside, rate, dt);
+    p.position.copy(onGround(by(her.out, her.aside)));
+    p.velocity.set(p.position.x - from.x, 0, p.position.z - from.z).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 2);
+  };
+  /** Up to the board, and back with it as it comes. */
+  const follow = (rate: number) => {
+    const [dx, dz] = [grasp.at.x - door.x, grasp.at.z - door.z];
+    shift(dx * s + dz * c + arms(grasp.at.y - door.y), dx * c - dz * s, rate);
+  };
+  take(planks[TURNS[0][0]], 0);
+  her.out = 0.05 + arms(grasp.at.y - door.y);
+  her.aside = (grasp.at.x - door.x) * c - (grasp.at.z - door.z) * s;
+  stage.place(onGround(by(her.out, her.aside)), yaw + Math.PI);
+  p.gesture = 'pull';
+  p.grasp = grasp;
 
   // From the side that nothing stands in the way of, far enough round to see what her hands are doing.
   const seat = (turn: number, far: number, up: number) => {
@@ -200,7 +232,7 @@ export function* takeDown({ scene, game, ui, input, world, state, life, collider
   let first = true;
   for (const [n, [own, after]] of TURNS.entries()) {
     const board = planks[own];
-    const pull = grip(ui.root, input, first ? 'Hold to pull it off' : 'And the next');
+    const pull = grip(ui.root, input, first ? 'Hold to pull it off' : 'Hold to pull the next one');
     first = false;
     let k = 0;
     let strain = 0;
@@ -221,6 +253,8 @@ export function* takeDown({ scene, game, ui, input, world, state, life, collider
       const shake = strain * 0.012 * Math.sin(state.time * 38);
       board.mesh.rotation.y = -(0.05 * strain + 0.3 * k * k) - shake;
       board.mesh.position.z = board.home.z + 0.05 * k;
+      take(board, Math.max(strain, 0.4 * k));
+      follow(9);
       pull.fill(k);
       fall(dt);
       return k >= 1;
@@ -230,21 +264,34 @@ export function* takeDown({ scene, game, ui, input, world, state, life, collider
     jolt = 1;
     beat('plank', board.mesh.getWorldPosition(new THREE.Vector3()));
     board.falling = 0;
-    state.player.gesture = 'none';
+    p.gesture = 'none';
+    p.grasp = null;
+    // It gives all at once, and she has to take a step back or sit down.
+    const [gave, along] = [her.out + 0.42, her.aside];
     let left = 0.55;
     yield () => {
       fall(clock.dt);
+      shift(gave, along, 5.5);
       return (left -= clock.dt) <= 0;
     };
     planks[after].falling = 0;
     jolt = 0.5;
     say(lines[1 + n]);
     left = 1.1;
+    const next = TURNS[n + 1];
+    if (next) take(planks[next[0]], 0);
     yield () => {
       fall(clock.dt);
-      return (left -= clock.dt) <= 0 && !ui.speaking;
+      left -= clock.dt;
+      // A look at it, and in again for the next.
+      if (left < 0.5 && next) {
+        p.gesture = 'pull';
+        p.grasp = grasp;
+        follow(4);
+      } else shift(gave, along, 5.5);
+      return left <= -0.4 && !ui.speaking;
     };
-    if (n < 2) state.player.gesture = 'pull';
+    p.velocity.set(0, 0, 0);
   }
 
   // In she goes. It is dark, and then it is not.

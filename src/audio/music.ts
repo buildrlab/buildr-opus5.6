@@ -948,6 +948,9 @@ export class Music {
     if (of === 'sheep') this.quieten(1.2, 14);
     if (of === 'call') this.quieten(0.5, 40);
     if (of === 'dark') this.quieten(2.4, 45);
+    // There is nothing to hear but him, for as long as he is at it. And then he is not.
+    if (of === 'snore') { if (this.take) this.fade(1.2); this.hush(20); this.sceneUntil = now + 8; }
+    if (of === 'wakes') { this.sceneUntil = now + 6; this.cue([['cello', 38, 0.5, 0.7, 5], ['cello', 50, 0.5, 0.5, 5]]); }
     // The old tune, as much of it as one hand can remember.
     if (of === 'lamp') {
       this.sceneUntil = now + 14;

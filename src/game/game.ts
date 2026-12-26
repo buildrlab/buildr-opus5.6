@@ -379,7 +379,13 @@ export class Game {
     const at = new THREE.Vector3();
     this.usables.push({
       position: at, radius: 3.4, rank: 6,
-      label: () => (this.state.player.grounded && this.life.ponies.near(this.state.player.position) ? 'Ride the pony' : null),
+      label: () => {
+        const { grounded, position } = this.state.player;
+        // Nobody gets up on a pony to cross a yard to somebody.
+        const goal = this.task?.at();
+        if (goal && Math.hypot(goal.x - position.x, goal.z - position.z) < 22) return null;
+        return grounded && this.life.ponies.near(position) ? 'Ride the pony' : null;
+      },
       act: () => {
         const pony = this.life.ponies.near(this.state.player.position);
         if (!pony) return;

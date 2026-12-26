@@ -1,3 +1,4 @@
+import { parcel } from './thrift';
 import * as THREE from 'three';
 import type { Collider, Ctx } from '../core/types';
 import { Builder, Surf } from './build';
@@ -607,7 +608,7 @@ export class Wilds {
       }
     }
     }
-    for (const b of cells.values()) if (b.triangles) this.object.add(b.mesh(built, !low));
+    for (const b of cells.values()) if (b.triangles) this.object.add(low ? parcel(b.mesh(built, false), 120) : b.mesh(built, true));
     for (const k of kinds) {
       const g = ctx.rng(`world/${k.seed}`), max = Math.max(1, k.list.length), nearS = k.shape(g, !low), farS = k.shape(ctx.rng(`world/${k.seed}`), false);
       this.kinds.push({ list: k.list, near: lod(nearS, max, k.mat, k.seed !== 'marram'), far: lod(farS, max, k.mat, false), swap: low ? k.swap * 0.5 : k.swap, reach: k.reach, top: k.top });

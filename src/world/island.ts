@@ -171,7 +171,7 @@ export function createIsland(rng: RngFactory): Island {
   const warpZ = (x: number, z: number) => z + 40 * nA.fbm(x * 0.0052 - 50, z * 0.0052 + 8, 3) + 11 * nB.at(x * 0.024 + 50, z * 0.024);
   const inland = (x: number, z: number) => {
     const wx = warpX(x, z), wz = warpZ(x, z);
-    return coastR(Math.atan2(wz, wx)) - Math.hypot(wx, wz);
+    return coastR(Math.atan2(wz, wx)) - hyp(wx, wz);
   };
   const planShore = (a: number) => {
     let R = 640;
@@ -208,7 +208,7 @@ export function createIsland(rng: RngFactory): Island {
     for (let i = 0; i < M; i++) {
       const x = -HALF + i * MC;
       const wx = warpX(x, z), wz = warpZ(x, z);
-      const rad = Math.hypot(wx, wz) + 1e-6;
+      const rad = hyp(wx, wz) + 1e-6;
       const c = wx / rad, s = wz / rad;
       const d = coastR(Math.atan2(wz, wx)) - rad;
       const cl = cliffAt(c, s);
@@ -231,18 +231,18 @@ export function createIsland(rng: RngFactory): Island {
         const inl = smooth(25, 250, d);
         h += inl * (15 + 25 * nC.fbm(x * 0.0062, z * 0.0062, 4));
         // the moor: broad, rolling and open
-        const dm = Math.hypot(x - moor.x, z - moor.z);
+        const dm = hyp(x - moor.x, z - moor.z);
         h = lerp(h, 31 + 13 * nC.fbm(x * 0.011 + 9, z * 0.011, 3) + 7 * Math.exp(-((dm / 45) ** 2)), 0.85 * (1 - smooth(75, 190, dm)) * smooth(20, 110, d));
-        const d1 = Math.hypot(x - peak.x, z - peak.z) / 158, d2 = Math.hypot(x - pk2.x, z - pk2.z) / 105;
+        const d1 = hyp(x - peak.x, z - peak.z) / 158, d2 = hyp(x - pk2.x, z - pk2.z) / 105;
         const rid = nB.ridged(x * 0.0058 + 7, z * 0.0058, 4);
         if (d1 < 2.6) h += inl * 122 * Math.exp(-Math.pow(d1, 1.55) * 1.5) * lerp(1, 0.4 + 0.85 * rid, smooth(0.05, 0.5, d1));
         if (d2 < 2.4) h += inl * pk2.h * Math.exp(-d2 * d2 * 1.45) * (0.45 + 0.75 * rid);
       }
-      const ks = Math.hypot(x - strand.x, z - strand.z);
+      const ks = hyp(x - strand.x, z - strand.z);
       if (ks < 90) h = lerp(h, strand.h, Math.exp(-Math.pow(ks / 40, 3)));
-      const di = Math.hypot(x - isle.x, z - isle.z) + 11 * nC.at(x * 0.03 + 8, z * 0.03) + 5 * nC.at(x * 0.1, z * 0.1);
+      const di = hyp(x - isle.x, z - isle.z) + 11 * nC.at(x * 0.03 + 8, z * 0.03) + 5 * nC.at(x * 0.1, z * 0.1);
       if (di < 90) h = Math.max(h, (isleTop + 3) * smooth(50, 24, di) + 1 - 22 * smooth(42, 90, di));
-      const hd = Math.hypot(x - head.x, z - head.z);
+      const hd = hyp(x - head.x, z - head.z);
       if (hd < 95 && d > 0) h = lerp(h, headH, (1 - smooth(20, 95, hd)) * smooth(0, 9, d));
       H[j * M + i] = h;
     }
@@ -272,8 +272,8 @@ export function createIsland(rng: RngFactory): Island {
     const st = { x: c * (R + off), z: s * (R + off), r: 5 + r() * 9, h: 14 + r() * 30 };
     if (Math.max(Math.abs(st.x), Math.abs(st.z)) > HALF - 40) continue;
     // keep the glide to the cliff light clear, and the sunset behind it
-    if (Math.hypot(st.x - stack.x, st.z - stack.z) < 85 || Math.hypot(st.x - head.x, st.z - head.z) < 85) continue;
-    if (stacks.some((o) => Math.hypot(o.x - st.x, o.z - st.z) < 34)) continue;
+    if (hyp(st.x - stack.x, st.z - stack.z) < 85 || hyp(st.x - head.x, st.z - head.z) < 85) continue;
+    if (stacks.some((o) => hyp(o.x - st.x, o.z - st.z) < 34)) continue;
     stacks.push(st);
     k++;
   }
@@ -286,7 +286,7 @@ export function createIsland(rng: RngFactory): Island {
       const x = -HALF + i * CELL;
       const gx = heights[j * N + Math.min(N - 1, i + 1)] - heights[j * N + Math.max(0, i - 1)];
       const gz = heights[Math.min(N - 1, j + 1) * N + i] - heights[Math.max(0, j - 1) * N + i];
-      const sl = Math.hypot(gx, gz) / (2 * CELL);
+      const sl = hyp(gx, gz) / (2 * CELL);
       const rocky = smooth(0.55, 1.15, sl);
       const f1 = nA.at(x * 0.11, z * 0.11), f2 = nB.at(x * 0.27, z * 0.27);
       const calm = smooth(0.5, 6, h) * 0.75 + 0.25; // beaches stay smooth
@@ -312,7 +312,7 @@ export function createIsland(rng: RngFactory): Island {
   // clear water under the glide, then the light's own stack
   for (let t = 14; t < 62; t += 6) {
     stampDisc(heights, lc * (edgeR + t), ls * (edgeR + t), 30, (_x, _z, h, d) =>
-      (Math.hypot(_x, _z) < edgeR + 7 ? h : Math.min(h, lerp(-12, h, smooth(18, 30, d)))));
+      (hyp(_x, _z) < edgeR + 7 ? h : Math.min(h, lerp(-12, h, smooth(18, 30, d)))));
   }
   column({ x: stack.x, z: stack.z, r: stackR, h: stackTop }, 0.55, 9);
   // a crisp lip on the launch headland
@@ -340,7 +340,7 @@ export function createIsland(rng: RngFactory): Island {
   };
   /** Ground to stand on: the terrain, or the pier's paving over it */
   const floorAt = (x: number, z: number) => {
-    if (x > 880 && Math.hypot(x - SNUG_FLOOR.x, z - SNUG_FLOOR.z) < 12) return SNUG_FLOOR.y;
+    if (x > 880 && hyp(x - SNUG_FLOOR.x, z - SNUG_FLOOR.z) < 12) return SNUG_FLOOR.y;
     const y = heightAt(x, z);
     for (const f of floors) { const q = f(x, z, y); if (q !== undefined) return q; }
     if (below.on && caveAt(x, z) < 0.9) { const q = toCave(cave!, x, z); return Math.min(y, bedAt(q.u, q.w)); }
@@ -405,7 +405,7 @@ export function createIsland(rng: RngFactory): Island {
   const splat = new Uint8Array(M * M * 4);
   const seaPts: P3[] = [];
   {
-    const dx = isle.x - chime.x, dz = isle.z - chime.z, L = Math.hypot(dx, dz);
+    const dx = isle.x - chime.x, dz = isle.z - chime.z, L = hyp(dx, dz);
     const bend = (r() < 0.5 ? -1 : 1) * L * 0.1;
     const n = Math.round(L / 5);
     const yard = 11.5, y0 = chY, ph = r() * TAU;
@@ -431,22 +431,24 @@ export function createIsland(rng: RngFactory): Island {
   const keep: { x: number; z: number; r: number }[] = [
     { ...strand, r: 5.5 }, { ...moor, r: 5.5 }, { x: sum.x, z: sum.z, r: 5.5 }, { ...isle, r: 6 },
   ];
+  let cuts = 0;
   const carve = (from: P3, to: P3, names?: [string, string]) => {
+    cuts++;
     let raw = simplify(dijkstra(heightAt, G, GC, from, to, (x, z) => sampleTri(onPath, N, CELL, x, z) > 0.5,
-      (x, z) => keep.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + 1.5)));
+      (x, z) => keep.some((k) => hyp(x - k.x, z - k.z) < k.r + 1.5)));
     raw = resample(chaikin(chaikin(raw)), 2.5);
     // rounding the corners may cut across a tower's foot: walk round it
     for (let it = 0; it < 4; it++) {
       if (it) raw = resample(raw, 2.5);
       for (const p of raw) for (const k of keep) {
-        const d = Math.hypot(p.x - k.x, p.z - k.z), R = k.r + 1.4;
+        const d = hyp(p.x - k.x, p.z - k.z), R = k.r + 1.4;
         if (d < R) { const q = d > 0.01 ? R / d : 0; p.x = q ? k.x + (p.x - k.x) * q : k.x + R; p.z = q ? k.z + (p.z - k.z) * q : k.z; }
       }
     }
     const pts = raw.map((p) => p3(p.x, p.z));
     const n = pts.length, fixed = pts.map((p, k) => k === 0 || k === n - 1 || sampleTri(onPath, N, CELL, p.x, p.z) > 0.5);
     const y = pts.map((p, k) => (fixed[k] ? p.y : Math.max(p.y, 1.1)));
-    const gap = pts.map((p, k) => (k ? Math.max(0.4, Math.hypot(p.x - pts[k - 1].x, p.z - pts[k - 1].z)) : 1));
+    const gap = pts.map((p, k) => (k ? Math.max(0.4, hyp(p.x - pts[k - 1].x, p.z - pts[k - 1].z)) : 1));
     for (let it = 0; it < 26; it++) for (let k = 1; k < n - 1; k++) if (!fixed[k]) y[k] = lerp(y[k], (y[k - 1] + y[k + 1]) / 2, 0.5);
     for (let it = 0; it < 400; it++) {
       let worst = 0;
@@ -472,7 +474,7 @@ export function createIsland(rng: RngFactory): Island {
   };
   const doorR = 7;
   const toward = (c: { x: number; z: number }, t: { x: number; z: number }, d: number) => {
-    const l = Math.hypot(t.x - c.x, t.z - c.z);
+    const l = hyp(t.x - c.x, t.z - c.z);
     return p3(c.x + ((t.x - c.x) / l) * d, c.z + ((t.z - c.z) / l) * d);
   };
   const landP = p3(land.x, land.z);
@@ -487,7 +489,7 @@ export function createIsland(rng: RngFactory): Island {
   /** metres outside a rectangle, 0 within it */
   const outside = (x: number, z: number, c: { x: number; z: number }, s: number, k: number, hl: number, hw: number) => {
     const dx = x - c.x, dz = z - c.z;
-    return Math.hypot(Math.max(0, Math.abs(dx * s + dz * k) - hl), Math.max(0, Math.abs(dx * k - dz * s) - hw));
+    return hyp(Math.max(0, Math.abs(dx * s + dz * k) - hl), Math.max(0, Math.abs(dx * k - dz * s) - hw));
   };
   /** a bank no steeper than about one in three, easing into the hill */
   const banked = (h: number, y: number, d: number) => {
@@ -498,7 +500,7 @@ export function createIsland(rng: RngFactory): Island {
     const fixed = [{ ...strand, r: 14 }, { ...moor, r: 14 }, { x: sum.x, z: sum.z, r: 60 }, { ...chime, r: 40 }, { x: land.x, z: land.z, r: 25 }, { x: launchP.x, z: launchP.z, r: 60 }];
     // the walk up the beach stays open
     for (let t = 0.15; t < 0.9; t += 0.12) fixed.push({ x: lerp(land.x, strand.x, t), z: lerp(land.z, strand.z, t), r: 9 });
-    const ax = moor.x - strand.x, az = moor.z - strand.z, al = Math.hypot(ax, az);
+    const ax = moor.x - strand.x, az = moor.z - strand.z, al = hyp(ax, az);
     let best = { v: 1e9, x: 0, z: 0, yaw: 0, y: 0, len: 0, wid: 0 };
     for (const size of [1, 0.9, 0.8, 0.7]) {
       const len = 90 * size, wid = 55 * size, hl = len / 2 + EDGE, hw = wid / 2 + EDGE;
@@ -517,13 +519,13 @@ export function createIsland(rng: RngFactory): Island {
       if (best.v < 1e8) break;
     }
     if (best.v < 1e8) {
-      const { x, z, y, len, wid } = best, hl = len / 2 + EDGE, hw = wid / 2 + EDGE, R = Math.hypot(hl, hw);
+      const { x, z, y, len, wid } = best, hl = len / 2 + EDGE, hw = wid / 2 + EDGE, R = hyp(hl, hw);
       // play toward the mountain
       const yaw = best.yaw + (Math.sin(best.yaw) * (sum.x - x) + Math.cos(best.yaw) * (sum.z - z) < 0 ? Math.PI : 0), s = Math.sin(yaw), k = Math.cos(yaw);
       stampDisc(heights, x, z, R + 70, (px, pz, h, dd) => lerp(banked(h, y, outside(px, pz, { x, z }, s, k, hl, hw)), h, smooth(R + 40, R + 70, dd)));
       pitch = { position: { x, y, z }, yaw, length: len, width: wid, gate: { x, z } };
       const step = hl / 2;
-      for (let q = 0; q < 4; q++) { const e = -hl + step * (q + 0.5); keep.push({ x: x + e * s, z: z + e * k, r: Math.hypot(hw, step / 2) + 4 }); }
+      for (let q = 0; q < 4; q++) { const e = -hl + step * (q + 0.5); keep.push({ x: x + e * s, z: z + e * k, r: hyp(hw, step / 2) + 4 }); }
     }
   }
   carve(landP, strandDoor, ['landing', 'strand']);
@@ -531,7 +533,7 @@ export function createIsland(rng: RngFactory): Island {
   carve(moorDoor, launchP, ['moor', 'launch']);
   carve(moorDoor, chimeP, ['moor', 'chimes']);
   const tideDoor = toward(isle, seaPts[seaPts.length - 5], doorR);
-  routes.push({ from: 'chimes', to: 'tide', points: [...seaPts.filter((p) => Math.hypot(p.x - isle.x, p.z - isle.z) > doorR + 1), tideDoor] });
+  routes.push({ from: 'chimes', to: 'tide', points: [...seaPts.filter((p) => hyp(p.x - isle.x, p.z - isle.z) > doorR + 1), tideDoor] });
   carve(chimeP, sumDoor, ['chimes', 'summit']);
   const route = (to: string) => routes.find((q) => q.to === to)!.points;
 
@@ -557,8 +559,14 @@ export function createIsland(rng: RngFactory): Island {
     { ...strand, r: 14 }, { ...moor, r: 14 }, { x: sum.x, z: sum.z, r: 14 }, { ...isle, r: 13 },
     { ...chime, r: 13 }, { x: land.x, z: land.z, r: 7 }, { x: launchP.x, z: launchP.z, r: 6 }, { x: stack.x, z: stack.z, r: 5 },
   ];
-  const clearOf = (x: number, z: number, rad: number) => used.every((u) => Math.hypot(u.x - x, u.z - z) > u.r + rad);
+  const clearOf = (x: number, z: number, rad: number) => used.every((u) => hyp(u.x - x, u.z - z) > u.r + rad);
+  // most places asked about are nowhere near a path: squares of eight cells that have any path in them, marked again after each new one is cut
+  const BLOCK = 8, B = Math.ceil(N / BLOCK), trodden = new Uint8Array(B * B); let marked = -1;
   const offPath = (x: number, z: number, rad: number) => {
+    if (marked !== cuts) { marked = cuts; trodden.fill(0); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (onPath[j * N + i] > 0) trodden[((j / BLOCK) | 0) * B + ((i / BLOCK) | 0)] = 1; }
+    const sq = (v: number) => clamp(Math.floor((v + HALF) / CELL / BLOCK), 0, B - 1), i1 = sq(x + rad + CELL * 2), j0 = sq(z - rad - CELL * 2), j1 = sq(z + rad + CELL * 2); let any = false;
+    for (let j = j0; j <= j1 && !any; j++) for (let i = sq(x - rad - CELL * 2); i <= i1; i++) if (trodden[j * B + i]) { any = true; break; }
+    if (!any) return true;
     for (let q = rad; q > 0.8; q -= 2.6) {
       const n = Math.max(8, Math.ceil(q * 2.6));
       for (let k = 0; k < n; k++) if (sampleTri(onPath, N, CELL, x + q * Math.cos((k / n) * TAU), z + q * Math.sin((k / n) * TAU)) > 0.3) return false;
@@ -566,7 +574,7 @@ export function createIsland(rng: RngFactory): Island {
     return sampleTri(onPath, N, CELL, x, z) < 0.3;
   };
   const tilt = (x: number, z: number, e: number) =>
-    Math.hypot(heightAt(x + e, z) - heightAt(x - e, z), heightAt(x, z + e) - heightAt(x, z - e)) / (2 * e);
+    hyp(heightAt(x + e, z) - heightAt(x - e, z), heightAt(x, z + e) - heightAt(x, z - e)) / (2 * e);
 
   // ---- the trail into the Gaelic pitch --------------------------------------------------------
   if (pitch) {
@@ -582,7 +590,7 @@ export function createIsland(rng: RngFactory): Island {
     keep.push(...held);
     used.push(...held);
     // the digging since may not leave a dent in the field
-    stampDisc(heights, x, z, Math.hypot(hl, hw) + 2, (px, pz, h) => (outside(px, pz, pitch!.position, s, k, hl, hw) < 1.2 ? y : h));
+    stampDisc(heights, x, z, hyp(hl, hw) + 2, (px, pz, h) => (outside(px, pz, pitch!.position, s, k, hl, hw) < 1.2 ? y : h));
   }
 
   const braziers: PBrazier[] = [];
@@ -601,7 +609,7 @@ export function createIsland(rng: RngFactory): Island {
     const span = Math.max(3, Math.floor(pts.length * 0.1));
     for (let q = -span; q <= span; q++) for (const sd of [-1, 1]) {
       const k = clamp(Math.round(t * pts.length) + q, 2, pts.length - 3), a = pts[k - 1], b = pts[k + 1];
-      const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      const l = hyp(b.x - a.x, b.z - a.z) || 1;
       const x = pts[k].x - ((b.z - a.z) / l) * off * sd, z = pts[k].z + ((b.x - a.x) / l) * off * sd;
       if (!offPath(x, z, 1.6) || !clearOf(x, z, 5)) continue;
       const v = -tilt(x, z, 3) * 14 - Math.abs(q) / span - Math.abs(heightAt(x, z) - pts[k].y) * 1.5 + (heightAt(x, z) < 1 ? -50 : 0);
@@ -656,7 +664,7 @@ export function createIsland(rng: RngFactory): Island {
   const along = (d: number, up: number) => ({ x: land.x + lt.x * d + li.x * up, z: land.z + lt.z * d + li.z * up });
   const facing = (pts: P3[]) => (x: number, z: number) => {
     let b = pts[0];
-    for (const p of pts) if (Math.hypot(p.x - x, p.z - z) < Math.hypot(b.x - x, b.z - z)) b = p;
+    for (const p of pts) if (hyp(p.x - x, p.z - z) < hyp(b.x - x, b.z - z)) b = p;
     return faceTo({ x, z }, b);
   };
   const none: Score = () => 0;
@@ -680,7 +688,7 @@ export function createIsland(rng: RngFactory): Island {
   {
     // the painted stern board, half buried beside the seabed walk
     const k = Math.floor(seaPts.length * 0.5), p = seaPts[k], q = seaPts[k + 1];
-    const l = Math.hypot(q.x - p.x, q.z - p.z), sd = r() < 0.5 ? -1 : 1;
+    const l = hyp(q.x - p.x, q.z - p.z), sd = r() < 0.5 ? -1 : 1;
     const x = p.x - ((q.z - p.z) / l) * 5.6 * sd, z = p.z + ((q.x - p.x) / l) * 5.6 * sd;
     put('stern', x, z, 3.5, faceTo({ x, z }, p));
   }
@@ -704,7 +712,7 @@ export function createIsland(rng: RngFactory): Island {
   addRuin('towerhouse', 9, at(route('chimes'), 0.45), 85, (x, z) => prominence(heightAt, x, z) * 0.9, true, facing(route('chimes')));
   addRuin('graveyard', 11, at(route('chimes'), 0.72), 80, none, true, facing(route('chimes')));
   // close by the trail, where its windows can be seen and its music heard
-  const byTrail = (pts: P3[]): Score => (x, z) => { let d = 1e9; for (const p of pts) d = Math.min(d, Math.hypot(p.x - x, p.z - z)); return -Math.abs(d - 17) * 0.5; };
+  const byTrail = (pts: P3[]): Score => (x, z) => { let d = 1e9; for (const p of pts) d = Math.min(d, hyp(p.x - x, p.z - z)); return -Math.abs(d - 17) * 0.5; };
   addRuin('pub', 9.5, at(route('moor'), 0.2), 60, byTrail(route('moor')), true, facing(route('moor')), 0.94);
   addRuin('croft', 9, at(route('launch'), 0.22), 60, byTrail(route('launch')), true, facing(route('launch')), 0.9);
   addRuin('ringfort', 17, at(route('chimes'), 0.4), 110, (x, z, h) => prominence(heightAt, x, z) * 0.25 - Math.max(0, h - 42) * 0.5 - tilt(x, z, 9) * 60, true, facing(route('chimes')), 0.85);
@@ -747,9 +755,9 @@ export function createIsland(rng: RngFactory): Island {
   }
   // ---- something to stop at on the barest stretch of each walk ---------------------------------------
   {
-    const seen = (x: number, z: number) => ruins.some((q) => Math.hypot(q.position.x - x, q.position.z - z) < q.radius + 22)
-      || lights.some((l) => Math.hypot(l.base.x - x, l.base.z - z) < 40) || braziers.some((b) => Math.hypot(b.position.x - x, b.position.z - z) < 14)
-      || (pitch !== undefined && Math.hypot(pitch.position.x - x, pitch.position.z - z) < 60);
+    const seen = (x: number, z: number) => ruins.some((q) => hyp(q.position.x - x, q.position.z - z) < q.radius + 22)
+      || lights.some((l) => hyp(l.base.x - x, l.base.z - z) < 40) || braziers.some((b) => hyp(b.position.x - x, b.position.z - z) < 14)
+      || (pitch !== undefined && hyp(pitch.position.x - x, pitch.position.z - z) < 60);
     /** Longest run of a trail with nothing beside it, as point numbers */
     const bare = (pts: P3[]) => {
       let a = 0, best = { from: 0, to: 0 };
@@ -762,7 +770,7 @@ export function createIsland(rng: RngFactory): Island {
       let bx = 0, bz = 0, bp = pts[0], bv = -1e9;
       for (let k = Math.ceil(mid - half); k <= mid + half; k++) {
         if (k < 1 || k >= pts.length - 1) continue;
-        const p = pts[k], dx = pts[k + 1].x - pts[k - 1].x, dz = pts[k + 1].z - pts[k - 1].z, l = Math.hypot(dx, dz) || 1;
+        const p = pts[k], dx = pts[k + 1].x - pts[k - 1].x, dz = pts[k + 1].z - pts[k - 1].z, l = hyp(dx, dz) || 1;
         for (const s of [-1, 1]) for (let e = 0; e < 4; e++) {
           const d = radius + gap + e * 2.5, x = p.x - (dz / l) * d * s, z = p.z + (dx / l) * d * s, h = heightAt(x, z);
           if (h < 3.5 || !clearOf(x, z, radius + 2) || !offPath(x, z, radius)) continue;
@@ -791,12 +799,12 @@ export function createIsland(rng: RngFactory): Island {
   const q9 = rng('marvels');
   let cause: { x: number; z: number; ox: number; oz: number; sd: number; ph: number; path: P3; /** height of the grass it starts from */ top: number } | undefined;
   const byWalk = routes.filter((q) => q.to !== 'tide').flatMap((q) => q.points.filter((_, k) => k % 3 === 0));
-  const nearest = (x: number, z: number) => { let d = 1e9, b = landP; for (const p of byWalk) { const e = Math.hypot(p.x - x, p.z - z); if (e < d) { d = e; b = p; } } return { d, p: b }; };
+  const nearest = (x: number, z: number) => { let d = 1e9, b = landP; for (const p of byWalk) { const e = hyp(p.x - x, p.z - z); if (e < d) { d = e; b = p; } } return { d, p: b }; };
   {
     let bv = -1e9;
     for (let k = 0; k < 240; k++) {
       const a = (k / 240) * TAU, ox = Math.cos(a), oz = Math.sin(a), R = shoreAt(a, 1.5), x = ox * R, z = oz * R;
-      const far = (p: { x: number; z: number }, d: number) => Math.hypot(p.x - x, p.z - z) > d;
+      const far = (p: { x: number; z: number }, d: number) => hyp(p.x - x, p.z - z) > d;
       if (!far(land, 135) || !far(stack, 130) || !far(launchP, 95) || !far(isle, 95) || seaPts.some((p) => !far(p, 60)) || (deck && !far(deck, 75))) continue;
       if (!clearOf(x - ox * 4, z - oz * 4, 20)) continue;
       const w = nearest(x - ox * 14, z - oz * 14), up = heightAt(x - ox * 16, z - oz * 16);
@@ -815,7 +823,7 @@ export function createIsland(rng: RngFactory): Island {
     h = Math.round(h / 0.35) * 0.35;
     h -= 0.75 * smooth(-2.4, 0, out) * smooth(0, 10, u) + 1.1 * smooth(33, 37, u);
     // the crag: a stair of columns up one side, sheer on the other
-    const cw = c.sd * (7.6 + 0.8 * Math.sin(u * 0.45 + c.ph)), du = u - clamp(u, -8, 0.5), dw = (w - cw) * c.sd, e = Math.hypot(du * 0.92, dw > 0 ? dw * 1.7 : dw);
+    const cw = c.sd * (7.6 + 0.8 * Math.sin(u * 0.45 + c.ph)), du = u - clamp(u, -8, 0.5), dw = (w - cw) * c.sd, e = hyp(du * 0.92, dw > 0 ? dw * 1.7 : dw);
     // two heads, the taller inland, broken into clusters
     const head = 9.3 - 2.6 * smooth(-7, 1, u), rough = 0.42 * Math.sin(Math.round(u / 2.1) * 2.3 + Math.round(w / 1.9) * 4.1 + c.ph * 3);
     return Math.max(h, dw > 2.8 ? -9 : Math.min(head + rough, head + 1.1 - 1.0 * e + rough));
@@ -835,7 +843,7 @@ export function createIsland(rng: RngFactory): Island {
   let tomb: TombPlan | undefined;
   {
     // the sun when it clears the horizon: see Atmosphere
-    const l = Math.hypot(1, 0.19), ux = 1 / l, uz = -0.19 / l; // out of the door
+    const l = hyp(1, 0.19), ux = 1 / l, uz = -0.19 / l; // out of the door
     let bv = -1e9, best: { x: number; z: number } | undefined;
     for (let k = 0; k < 5200; k++) {
       const p = byWalk[Math.floor(q9() * byWalk.length)], a = q9() * TAU, R = 24 + q9() * 70, x = p.x + Math.cos(a) * R, z = p.z + Math.sin(a) * R, h = heightAt(x, z);
@@ -854,7 +862,7 @@ export function createIsland(rng: RngFactory): Island {
       // a level platform, eased into the hill all round and well out before the door
       stampDisc(heights, x, z, 40, (px, pz, h) => {
         const dx = px - x, dz = pz - z, f = dx * ux + dz * uz, g = Math.abs(dx * uz - dz * ux);
-        const d = Math.min(Math.hypot(dx, dz) - 15.5, Math.max(g - 5.5, Math.abs(f - 14) - 8));
+        const d = Math.min(hyp(dx, dz) - 15.5, Math.max(g - 5.5, Math.abs(f - 14) - 8));
         return lerp(lerp(y, h, smooth(0, 15, d)), h, near01(onPath, px, pz));
       });
       put('tomb', x, z, 19, Math.atan2(ux, uz));
@@ -866,7 +874,7 @@ export function createIsland(rng: RngFactory): Island {
   for (const l of links) {
     let bd = 1e9, bp = landP;
     for (const q of routes) if (q.to !== 'tide') for (const p of q.points) {
-      const d = Math.hypot(p.x - l.x, p.z - l.z);
+      const d = hyp(p.x - l.x, p.z - l.z);
       if (d < bd) { bd = d; bp = p; }
     }
     if (bd < l.r + 6 || bd > 220) continue;
@@ -922,7 +930,7 @@ export function createIsland(rng: RngFactory): Island {
     for (const r of [26, 23, 20]) {
       for (let k = 0; k < 4200; k++) {
         const a = q8() * TAU, R = 62 + q8() * 190, x = sum.x + Math.cos(a) * R, z = sum.z + Math.sin(a) * R, h = heightAt(x, z);
-        if (h < 34 || h > 112 || !clearOf(x, z, r + 11) || Math.hypot(x, z) > 330) continue;
+        if (h < 34 || h > 112 || !clearOf(x, z, r + 11) || hyp(x, z) > 330) continue;
         const n = nearest(x, z).d;
         if (n < r + 15 || n > 175) continue;
         const ring = around(x, z, r + 3, 16);
@@ -941,7 +949,7 @@ export function createIsland(rng: RngFactory): Island {
     if (best) {
       const { x: cx, z: cz, r: R, up, y: L } = best, pa = q8() * TAU, pb = q8() * TAU, turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
       const rim = (a: number) => R * (1 + 0.052 * Math.sin(2 * a + pa) + 0.034 * Math.sin(3 * a + pb) + 0.012 * Math.sin(7 * a + pa));
-      loughAt = (x, z) => { const d = Math.hypot(x - cx, z - cz); return d > R + 90 ? d - R : d - rim(Math.atan2(z - cz, x - cx)); };
+      loughAt = (x, z) => { const d = hyp(x - cx, z - cz); return d > R + 90 ? d - R : d - rim(Math.atan2(z - cz, x - cx)); };
       const at = (a: number, d: number) => ({ x: cx + Math.cos(a) * (rim(a) + d), z: cz + Math.sin(a) * (rim(a) + d) });
       // the trail comes in from the side of the nearest way, never through the crag
       const w0 = nearest(cx, cz).p; let beach = turn(Math.atan2(w0.z - cz, w0.x - cx) - up);
@@ -974,10 +982,10 @@ export function createIsland(rng: RngFactory): Island {
         for (const p of pts) { y = Math.min(y - 0.03, heightAt(p.x, p.z) - deep); p.y = y; }
         // where the ground heaves up the water would back up behind it, so it is cut through
         const box = { a: Math.min(...pts.map((p) => p.x)), b: Math.max(...pts.map((p) => p.x)), c: Math.min(...pts.map((p) => p.z)), d: Math.max(...pts.map((p) => p.z)) };
-        stampDisc(heights, (box.a + box.b) / 2, (box.c + box.d) / 2, Math.hypot(box.b - box.a, box.d - box.c) / 2 + soft + 2, (x, z, h) => {
+        stampDisc(heights, (box.a + box.b) / 2, (box.c + box.d) / 2, hyp(box.b - box.a, box.d - box.c) / 2 + soft + 2, (x, z, h) => {
           let bd = soft, by = 0;
           for (let k = 1; k < pts.length; k++) {
-            const p = pts[k - 1], q = pts[k], dx = q.x - p.x, dz = q.z - p.z, t = clamp(((x - p.x) * dx + (z - p.z) * dz) / (dx * dx + dz * dz), 0, 1), e = Math.hypot(p.x + dx * t - x, p.z + dz * t - z);
+            const p = pts[k - 1], q = pts[k], dx = q.x - p.x, dz = q.z - p.z, t = clamp(((x - p.x) * dx + (z - p.z) * dz) / (dx * dx + dz * dz), 0, 1), e = hyp(p.x + dx * t - x, p.z + dz * t - z);
             if (e < bd) { bd = e; by = lerp(p.y, q.y, t); }
           }
           return bd < soft && loughAt(x, z) > 0.4 ? Math.min(h, lerp(by - 0.12, h, Math.max(smooth(half, soft, bd), near01(onPath, x, z)))) : h;
@@ -996,12 +1004,12 @@ export function createIsland(rng: RngFactory): Island {
         for (; len < 420; len += 2.5) {
           if (heightAt(x, z) < 0.3 || (len > 0 && loughAt(x, z) < 1.6) || (len > 5 && (!offPath(x, z, 5) || !clearOf(x, z, 3)))) break;
           // going round in a hollow: it has gone to ground
-          if (pts.length > 5 && Math.hypot(x - pts[pts.length - 5].x, z - pts[pts.length - 5].z) < 5) break;
+          if (pts.length > 5 && hyp(x - pts[pts.length - 5].x, z - pts[pts.length - 5].z) < 5) break;
           pts.push({ x, y: 0, z });
-          const e = 5, gx = heightAt(x - e, z) - heightAt(x + e, z), gz = heightAt(x, z - e) - heightAt(x, z + e), g = Math.hypot(gx, gz);
+          const e = 5, gx = heightAt(x - e, z) - heightAt(x + e, z), gz = heightAt(x, z - e) - heightAt(x, z + e), g = hyp(gx, gz);
           if (g / (2 * e) < 0.02 && len > 30) break;
           dx = dx * 0.62 + (gx / (g + 0.01)) * 0.38; dz = dz * 0.62 + (gz / (g + 0.01)) * 0.38;
-          const l = Math.hypot(dx, dz) || 1; x += (dx / l) * 2.5; z += (dz / l) * 2.5;
+          const l = hyp(dx, dz) || 1; x += (dx / l) * 2.5; z += (dz / l) * 2.5;
           if (heightAt(x, z) > heightAt(pts[pts.length - 1].x, pts[pts.length - 1].z) + 1.6) break;
         }
         const v = Math.min(len, 200) - Math.abs(k) * 3;
@@ -1035,7 +1043,7 @@ export function createIsland(rng: RngFactory): Island {
     for (let k = -13; k <= 13; k++) {
       const a = Math.PI + k * 0.16, x = l.base.x + Math.sin(out + a) * (l.radius + 3.5), z = l.base.z + Math.cos(out + a) * (l.radius + 3.5);
       let m = 99;
-      for (const q of routes) for (const p of q.points) m = Math.min(m, Math.hypot(p.x - x, p.z - z));
+      for (const q of routes) for (const p of q.points) m = Math.min(m, hyp(p.x - x, p.z - z));
       const v = Math.min(m, 9) - Math.abs(k) * 0.08;
       if (v > bv) { bv = v; l.annex = a - Math.PI; }
     }
@@ -1049,11 +1057,11 @@ export function createIsland(rng: RngFactory): Island {
 
   // ---- shards: bare turf round the moor light -----------------------------------------------------
   const shards: PSpot[] = [];
-  const walks = [...route('moor'), ...route('launch'), ...route('chimes')].filter((p) => Math.hypot(p.x - moor.x, p.z - moor.z) < 130);
+  const walks = [...route('moor'), ...route('launch'), ...route('chimes')].filter((p) => hyp(p.x - moor.x, p.z - moor.z) < 130);
   /** Steepest metre on the straight way from the nearest trail */
   const approach = (x: number, z: number) => {
     let d = 1e9, n = walks[0];
-    for (const p of walks) { const e = Math.hypot(p.x - x, p.z - z); if (e < d) { d = e; n = p; } }
+    for (const p of walks) { const e = hyp(p.x - x, p.z - z); if (e < d) { d = e; n = p; } }
     let m = 0;
     const steps = Math.max(2, Math.ceil(d / 1.5));
     for (let k = 0; k < steps; k++) m = Math.max(m, tilt(lerp(n.x, x, k / steps), lerp(n.z, z, k / steps), 1.2));
@@ -1071,7 +1079,7 @@ export function createIsland(rng: RngFactory): Island {
   let trio: typeof pool = [], tv = -1e9;
   for (let q = 0; q < 4000 && pool.length > 2; q++) {
     const c = [0, 0, 0].map(() => pool[Math.floor(r() * pool.length)]);
-    const gaps = [[c[0], c[1]], [c[1], c[2]], [c[0], c[2]]].map(([a, b]) => Math.hypot(a.x - b.x, a.z - b.z));
+    const gaps = [[c[0], c[1]], [c[1], c[2]], [c[0], c[2]]].map(([a, b]) => hyp(a.x - b.x, a.z - b.z));
     const miss = gaps.reduce((m, g, i) => m + Math.max(0, 44 - g) + Math.max(0, g - (i < 2 ? 100 : 130)), 0);
     const v = c[0].v + c[1].v + c[2].v - miss * 0.4;
     if (v > tv) { tv = v; trio = c; }
@@ -1134,7 +1142,7 @@ export function createIsland(rng: RngFactory): Island {
     }
     if (tip) {
       // worn by all who have gone out to the end: along that line no step is too high to walk up or down
-      const ax = c.x - c.ox * 16, az = c.z - c.oz * 16, dx = tip.x - ax, dz = tip.z - az, l = Math.hypot(dx, dz);
+      const ax = c.x - c.ox * 16, az = c.z - c.oz * 16, dx = tip.x - ax, dz = tip.z - az, l = hyp(dx, dz);
       const stray = (x: number, z: number) => Math.abs((x - ax) * dz - (z - az) * dx) / l, laid = new Set(columns.map((q) => q.i * 1000 + q.j));
       // and where the paving bends away from it, the gap is filled
       for (let j = -17; j <= 44; j++) for (let i = -17; i <= 17; i++) {
@@ -1144,7 +1152,7 @@ export function createIsland(rng: RngFactory): Island {
       }
       const way = columns.filter((q) => { const t = ((q.x - ax) * dx + (q.z - az) * dz) / l, off = Math.abs((q.x - ax) * dz - (q.z - az) * dx) / l; return t < l + 0.6 && off < (uOf(q) < -9 ? 2.7 : 1.45); });
       const pairs: [Column, Column, number][] = [];
-      for (const q of way) { q.y = Math.max(q.y, 0.30); for (const p of way) if (p !== q && Math.hypot(p.x - q.x, p.z - q.z) < COLUMN * 1.1) pairs.push([q, p, lerp(0.07, 0.36, smooth(-13, -9, uOf(q)))]); }
+      for (const q of way) { q.y = Math.max(q.y, 0.30); for (const p of way) if (p !== q && hyp(p.x - q.x, p.z - q.z) < COLUMN * 1.1) pairs.push([q, p, lerp(0.07, 0.36, smooth(-13, -9, uOf(q)))]); }
       for (let k = 0, again = true; again && k < 80; k++) { again = false; for (const [q, p, most] of pairs) if (q.y > p.y + most + 1e-6) { q.y = p.y + most; again = true; } }
       causeTip = { x: tip.x, y: tip.y, z: tip.z };
     }
@@ -1152,7 +1160,7 @@ export function createIsland(rng: RngFactory): Island {
     // ground well under the tops, so that none of it shows between them
     stampDisc(heights, c.x + c.ox * 10, c.z + c.oz * 10, 42, (x, z, h) => {
       let lid = 1e9, d = 1e9, y = 0;
-      for (const q of columns) { const e = Math.hypot(q.x - x, q.z - z); if (e < 2.05) lid = Math.min(lid, q.y - 0.45); if (e < d) { d = e; y = q.y; } }
+      for (const q of columns) { const e = hyp(q.x - x, q.z - z); if (e < 2.05) lid = Math.min(lid, q.y - 0.45); if (e < d) { d = e; y = q.y; } }
       // and the ground beside it slopes down to meet it
       const u = (x - c.x) * c.ox + (z - c.z) * c.oz;
       if (lid > 1e8 && u > -11) lid = Math.max(y, 0) - 0.2 + (d - 2) * 0.32;
@@ -1177,9 +1185,9 @@ export function createIsland(rng: RngFactory): Island {
       let R = 640;
       while (R > 150 && heightAt(c * R, s * R) < 0) R -= 1;
       const x = c * R, z = s * R;
-      if (R <= 150 || R > 625 || !deck || Math.hypot(x - deck.x, z - deck.z) < 440) continue;
-      if (Math.hypot(x - stack.x, z - stack.z) < 165 || Math.hypot(x - head.x, z - head.z) < 105) continue;
-      if (cause && Math.hypot(x - cause.x, z - cause.z) < 90) continue;
+      if (R <= 150 || R > 625 || !deck || hyp(x - deck.x, z - deck.z) < 440) continue;
+      if (hyp(x - stack.x, z - stack.z) < 165 || hyp(x - head.x, z - head.z) < 105) continue;
+      if (cause && hyp(x - cause.x, z - cause.z) < 90) continue;
       for (const t of [-0.5, -0.25, 0, 0.25, 0.5]) {
         const p: CavePlan = { x, z, s: -Math.cos(a + t), c: -Math.sin(a + t), hand, lid: 0, lip: 0 };
         const H = (u: number, w: number) => { const q = fromCave(p, u, w); return heightAt(q.x, q.z); };
@@ -1191,7 +1199,7 @@ export function createIsland(rng: RngFactory): Island {
         if (skew > 6) continue;
         for (let u = -8; u > -60 && ok; u -= 3) for (let w = -8; w <= 8; w += 4) if (H(u, w) > -2) { ok = false; break; } // reefs in the way
         for (let u = face + 3; u < 45 && ok; u += 3) for (let w = -15; w <= 15; w += 3) {
-          if (u < 16 ? Math.abs(w) > 8 : Math.hypot(u - CAVE.u, w) > 16.5) continue;
+          if (u < 16 ? Math.abs(w) > 8 : hyp(u - CAVE.u, w) > 16.5) continue;
           low = Math.min(low, H(u, w) - (u < 16 ? 0 : 3));
           if (low < 12) { ok = false; break; }
         }
@@ -1199,9 +1207,9 @@ export function createIsland(rng: RngFactory): Island {
         const h = fromCave(p, CAVE.holeU, CAVE.holeW), top = heightAt(h.x, h.z);
         if (top < 17.5 || !clearOf(h.x, h.z, 14)) continue;
         let way = 1e9;
-        for (const q of trails) way = Math.min(way, Math.hypot(q.x - h.x, q.z - h.z));
-        if (way < 30 || (tomb && Math.hypot(tomb.x - x, tomb.z - z) < 120)) continue;
-        const v = Math.max(0, top - 21) + 0.02 * Math.hypot(x - deck.x, z - deck.z) + 0.4 * face + 1.6 * skew + 1.5 * Math.abs(t) + Math.max(0, 60 - way) * 0.1;
+        for (const q of trails) way = Math.min(way, hyp(q.x - h.x, q.z - h.z));
+        if (way < 30 || (tomb && hyp(tomb.x - x, tomb.z - z) < 120)) continue;
+        const v = Math.max(0, top - 21) + 0.02 * hyp(x - deck.x, z - deck.z) + 0.4 * face + 1.6 * skew + 1.5 * Math.abs(t) + Math.max(0, 60 - way) * 0.1;
         if (v < cost) { cost = v; best = p; }
       }
     }
@@ -1273,38 +1281,41 @@ export function createIsland(rng: RngFactory): Island {
     const o = j * M + i, h = low[o];
     const x = -HALF + i * MC, z = -HALF + j * MC;
     const n1 = nB.fbm(x * 0.0115 + 60, z * 0.0115, 3), n2 = nC.at(x * 0.045, z * 0.045);
-    const dm = Math.hypot(x - moor.x, z - moor.z);
+    const dm = hyp(x - moor.x, z - moor.z);
     const wild = 0.42 * (1 - smooth(60, 230, dm)) + smooth(45, 95, h) * 0.45;
     splat[o * 4 + 1] = 255 * clamp(smooth(-0.02, 0.4, n1 * 0.9 + n2 * 0.2 - 0.16 + wild), 0, 1);
-    const c = Math.atan2(z, x), cl = cliffAt(Math.cos(c), Math.sin(c));
-    splat[o * 4 + 2] = 255 * clamp(smooth(5.4 - cl * 2.5, 2.3 - cl, h + n2 * 0.9), 0, 1);
+    if (h + n2 * 0.9 < 5.4) { // higher than that there is no sand
+      const c = Math.atan2(z, x), cl = cliffAt(Math.cos(c), Math.sin(c));
+      splat[o * 4 + 2] = 255 * clamp(smooth(5.4 - cl * 2.5, 2.3 - cl, h + n2 * 0.9), 0, 1);
+    } else splat[o * 4 + 2] = 0;
     for (const q of yards) {
-      const dx = x - q.position.x, dz = z - q.position.z, s = Math.sin(q.yaw), k = Math.cos(q.yaw), a = dx * k - dz * s, f = dx * s + dz * k;
+      const dx = x - q.position.x, dz = z - q.position.z; if (dx * dx + dz * dz > 400) continue;
+      const s = Math.sin(q.yaw), k = Math.cos(q.yaw), a = dx * k - dz * s, f = dx * s + dz * k;
       // trodden earth before the door
-      splat[o * 4] = Math.max(splat[o * 4], 255 * 0.47 * smooth(1, 0.55, Math.hypot(a / 7.5, (f - 4.6) / 3.8) + n2 * 0.12));
+      splat[o * 4] = Math.max(splat[o * 4], 255 * 0.47 * smooth(1, 0.55, hyp(a / 7.5, (f - 4.6) / 3.8) + n2 * 0.12));
     }
-    if (hamlet) {
+    if (hamlet && Math.abs(x - hamlet.position.x) < 23 && Math.abs(z - hamlet.position.z) < 23) {
       const dx = x - hamlet.position.x, dz = z - hamlet.position.z, s = Math.sin(hamlet.yaw), k = Math.cos(hamlet.yaw), a = dx * k - dz * s, f = dx * s + dz * k;
-      splat[o * 4] = Math.max(splat[o * 4], 255 * 0.45 * smooth(1, 0.5, Math.hypot(a / 9, (f - 5.4) / 4.2) + n2 * 0.25));
-      splat[o * 4 + 1] *= smooth(14, 22, Math.hypot(a, f));
+      splat[o * 4] = Math.max(splat[o * 4], 255 * 0.45 * smooth(1, 0.5, hyp(a / 9, (f - 5.4) / 4.2) + n2 * 0.25));
+      splat[o * 4 + 1] *= smooth(14, 22, hyp(a, f));
     }
     if (field) splat[o * 4 + 1] *= smooth(-1, 8, fieldAt(x, z)); // grazed: no heather
-    if (cut) {
+    if (cut && Math.abs(x - cut.position.x) < 12 && Math.abs(z - cut.position.z) < 12) {
       // bare peat where the turf has been cut
       const dx = x - cut.position.x, dz = z - cut.position.z, s = Math.sin(cut.yaw), k = Math.cos(cut.yaw), a = Math.abs(dx * k - dz * s), f = dx * s + dz * k;
       splat[o * 4] = Math.max(splat[o * 4], 255 * smooth(7, 5.6, a) * smooth(-3, -1.8, f) * smooth(5, 3.4, f));
     }
-    if (cause && Math.hypot(x - cause.x - cause.ox * 10, z - cause.z - cause.oz * 10) < 32) {
+    if (cause && hyp(x - cause.x - cause.ox * 10, z - cause.z - cause.oz * 10) < 32) {
       const u = (x - cause.x) * cause.ox + (z - cause.z) * cause.oz, w = -(x - cause.x) * cause.oz + (z - cause.z) * cause.ox;
       if (u > -14 && u < 2 && heightAt(x, z) > 2 && [-4.5, 4.5].every((e) => paveAt(u, w + e) !== undefined && paveAt(u + Math.max(e, 0), w) !== undefined)) splat[o * 4] = 255; // nothing grows up between them
       if (u > -14) splat[o * 4 + 1] = 0;
     }
     if (tomb) {
       // bare earth within, close turf round about
-      const { u, w } = inTomb(x, z), d = Math.hypot(u - TOMB.mound, w);
+      const { u, w } = inTomb(x, z), d = hyp(u - TOMB.mound, w);
       if (d < 24) splat[o * 4 + 1] *= smooth(16, 24, d);
       if (d < TOMB.radius - 0.5) splat[o * 4] = d < TOMB.radius - 1.6 ? 255 : 255 * 0.46; // under the flags nothing grows
-      splat[o * 4] = Math.max(splat[o * 4], 255 * 0.46 * smooth(4.6, 2.4, Math.hypot((u + 3.4) * 0.8, w)));
+      splat[o * 4] = Math.max(splat[o * 4], 255 * 0.46 * smooth(4.6, 2.4, hyp((u + 3.4) * 0.8, w)));
     }
     if (lough) {
       // stones where the trail comes in, bare mud under the water, wet moss about it
@@ -1316,7 +1327,7 @@ export function createIsland(rng: RngFactory): Island {
       }
     }
     if (cave) { // bare rock in the funnel over the sea cave
-      const { u, w } = toCave(cave, x, z), d = Math.hypot(u - CAVE.holeU, w - CAVE.holeW);
+      const { u, w } = toCave(cave, x, z), d = hyp(u - CAVE.holeU, w - CAVE.holeW);
       if (d < cave.lip + 7) splat[o * 4 + 1] *= smooth(cave.lip + 1, cave.lip + 7, d);
     }
     if (pitch) {
@@ -1331,7 +1342,7 @@ export function createIsland(rng: RngFactory): Island {
   if (alley) gravel(splat, alley);
 
   const strandAt = (x: number, z: number) => {
-    const R = Math.hypot(x, z), a = Math.atan2(x, z) - Math.atan2(land.x, land.z), h = heightAt(x, z);
+    const R = hyp(x, z), a = Math.atan2(x, z) - Math.atan2(land.x, land.z), h = heightAt(x, z);
     // the last forty-odd metres of sand before the water
     return h > 0 && h < 4.4 && Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 1.3 && heightAt(x + (x / R) * 46, z + (z / R) * 46) < 0.28;
   };
@@ -1343,7 +1354,7 @@ export function createIsland(rng: RngFactory): Island {
   const normalAt = (x: number, z: number, out: P3 = { x: 0, y: 1, z: 0 }) => {
     const e = CELL;
     const nx = heightAt(x - e, z) - heightAt(x + e, z), nz = heightAt(x, z - e) - heightAt(x, z + e);
-    const l = 1 / Math.hypot(nx, 2 * e, nz);
+    const l = 1 / hyp(nx, 2 * e, nz);
     out.x = nx * l; out.y = 2 * e * l; out.z = nz * l;
     return out;
   };
@@ -1351,7 +1362,7 @@ export function createIsland(rng: RngFactory): Island {
   const slopeAt = (x: number, z: number) => 1 - normalAt(x, z, tmp).y;
   const biomeAt = (x: number, z: number): Biome => {
     const h = heightAt(x, z);
-    if (h < 0) return h > -4 && Math.hypot(x - (isle.x + chime.x) / 2, z - (isle.z + chime.z) / 2) < 95 ? 'seabed' : 'sea';
+    if (h < 0) return h > -4 && hyp(x - (isle.x + chime.x) / 2, z - (isle.z + chime.z) / 2) < 95 ? 'seabed' : 'sea';
     const sl = slopeAt(x, z);
     if (sl > 0.4) return 'cliff';
     if (h > 100) return 'summit';
@@ -1413,7 +1424,7 @@ function thin(p: P3[]) {
   const o = [p[0]];
   for (let i = 1; i < p.length - 1; i++) {
     const q = o[o.length - 1], e = p[p.length - 1];
-    if (Math.hypot(p[i].x - q.x, p[i].z - q.z) >= 4.6 && Math.hypot(p[i].x - e.x, p[i].z - e.z) >= 2.5) o.push(p[i]);
+    if (hyp(p[i].x - q.x, p[i].z - q.z) >= 4.6 && hyp(p[i].x - e.x, p[i].z - e.z) >= 2.5) o.push(p[i]);
   }
   o.push(p[p.length - 1]);
   return o;
@@ -1437,7 +1448,7 @@ function layAlley(
   let bv = -1e9, best: { x: number; z: number; yaw: number } | undefined;
   for (const reach of [95, 170, 330]) {
     for (let cz = -reach; cz <= reach; cz += 6) for (let cx = -reach; cx <= reach; cx += 6) {
-      const x = village.position.x + cx, z = village.position.z + cz, d = Math.hypot(cx, cz);
+      const x = village.position.x + cx, z = village.position.z + cz, d = hyp(cx, cz);
       if (d > reach || -d * 0.09 < bv || heightAt(x, z) < 5 || near01(onPath, x, z) > 0 || !clearOf(x, z, 13)) continue;
       const near = toPath(x, z);
       if (near < 9) continue;
@@ -1516,7 +1527,7 @@ function stampDisc(h: Float32Array, cx: number, cz: number, rad: number, f: (x: 
   const i0 = Math.max(0, Math.floor((cx - rad + HALF) / CELL)), i1 = Math.min(N - 1, Math.ceil((cx + rad + HALF) / CELL));
   const j0 = Math.max(0, Math.floor((cz - rad + HALF) / CELL)), j1 = Math.min(N - 1, Math.ceil((cz + rad + HALF) / CELL));
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-    const x = -HALF + i * CELL, z = -HALF + j * CELL, d = Math.hypot(x - cx, z - cz);
+    const x = -HALF + i * CELL, z = -HALF + j * CELL, d = hyp(x - cx, z - cz);
     if (d < rad) h[j * N + i] = f(x, z, h[j * N + i], d);
   }
 }
@@ -1547,14 +1558,14 @@ function easeSteep(h: Float32Array, line: P3[]) {
       const x = lerp(line[k - 1].x, line[k].x, t), z = lerp(line[k - 1].z, line[k].z, t), e = CELL;
       const gx = sampleTri(h, N, CELL, x + e, z) - sampleTri(h, N, CELL, x - e, z);
       const gz = sampleTri(h, N, CELL, x, z + e) - sampleTri(h, N, CELL, x, z - e);
-      if (Math.hypot(gx, gz) / (2 * e) < 0.57) continue;
+      if (hyp(gx, gz) / (2 * e) < 0.57) continue;
       bad++;
       let s = 0, n = 0;
       stampDisc(h, x, z, 4.6, (_x, _z, old) => { s += old; n++; return old; });
       const mean = s / n;
       stampDisc(h, x, z, 4.6, (px, pz, old, d) => {
         // toward the average plane along the trail, not flat
-        const tx = line[k].x - line[k - 1].x, tz = line[k].z - line[k - 1].z, l = Math.hypot(tx, tz) || 1;
+        const tx = line[k].x - line[k - 1].x, tz = line[k].z - line[k - 1].z, l = hyp(tx, tz) || 1;
         const g = clamp((line[k].y - line[k - 1].y) / l, -0.47, 0.47);
         const y = mean + g * (((px - x) * tx + (pz - z) * tz) / l);
         return lerp(old, y, 0.3 * (1 - smooth(1.5, 4.6, d)));
@@ -1584,7 +1595,7 @@ function stampPath(h: Float32Array | null, splat: Uint8Array | null, pts: P3[], 
       for (let j = Math.max(0, j0); j <= Math.min(n - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(n - 1, i1); i++) {
         const px = -HALF + i * cell - a.x, pz = -HALF + j * cell - a.z;
         const t = clamp((px * dx + pz * dz) / l2, 0, 1);
-        const d = Math.hypot(px - dx * t, pz - dz * t);
+        const d = hyp(px - dx * t, pz - dz * t);
         if (d > reach) continue;
         const o = j * n + i, q = best.get(o);
         const w = 1 / (d + 0.35) ** 4, y = a.y + (b.y - a.y) * t;
@@ -1633,7 +1644,7 @@ function erode(h: Float32Array, n: number, rand: Rand, drops: number) {
       const gx = (b - a) * (1 - v) + (d - c) * v, gy = (c - a) * (1 - u) + (d - b) * u;
       const h0 = a * (1 - u) * (1 - v) + b * u * (1 - v) + c * (1 - u) * v + d * u * v;
       dx = dx * 0.12 - gx * 0.88; dy = dy * 0.12 - gy * 0.88;
-      const l = Math.hypot(dx, dy);
+      const l = hyp(dx, dy);
       if (l < 1e-5) break;
       dx /= l; dy /= l;
       const nx = x + dx, ny = y + dy;
@@ -1702,10 +1713,10 @@ function fairField(open: Uint8Array, G: number, R: number, trail: P2[], heightAt
       if (!ok) continue;
       const m = sy / n, a = sa / ii, b = sb / jj, x = cx - s * 34, z = cz - c * 34; let res = 0, d = 1e9;
       for (let q = 0; q < Y.length; q += 3) res += Math.abs(Y[q + 2] - m - a * Y[q] - b * Y[q + 1]) / n;
-      const lie = -Math.hypot(a, b) * 45 - res * 5;
+      const lie = -hyp(a, b) * 45 - res * 5;
       // too steep or too rough to beat the best so far, however near the trail it is
       if (lie <= bv) continue;
-      for (const p of trail) d = Math.min(d, Math.hypot(p.x - x, p.z - z));
+      for (const p of trail) d = Math.min(d, hyp(p.x - x, p.z - z));
       const v = lie - Math.max(0, d - 14) * 0.12;
       if (v > bv) { bv = v; best = { x, z, yaw }; }
     }
@@ -1730,7 +1741,7 @@ function dijkstra(hAt: (x: number, z: number) => number, g: number, gc: number, 
   cost[start] = 0;
   const nb: [number, number, number][] = [];
   for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) {
-    if ((a || b) && (Math.abs(a) === 1 || Math.abs(b) === 1)) nb.push([a, b, Math.hypot(a, b) * gc]);
+    if ((a || b) && (Math.abs(a) === 1 || Math.abs(b) === 1)) nb.push([a, b, hyp(a, b) * gc]);
   }
   while (hc.length) {
     const c = hc[0], o = hn[0], lc = hc.pop()!, ln = hn.pop()!;
@@ -1801,12 +1812,14 @@ function resample(p: P2[], step: number) {
   const o: P2[] = [p[0]];
   let carry = 0;
   for (let i = 1; i < p.length; i++) {
-    const a = p[i - 1], b = p[i], l = Math.hypot(b.x - a.x, b.z - a.z);
+    const a = p[i - 1], b = p[i], l = hyp(b.x - a.x, b.z - a.z);
     let t = step - carry;
     while (t <= l) { o.push({ x: lerp(a.x, b.x, t / l), z: lerp(a.z, b.z, t / l) }); t += step; }
     carry = l - (t - step);
   }
   const e = p[p.length - 1], q = o[o.length - 1];
-  if (Math.hypot(e.x - q.x, e.z - q.z) > step * 0.4) o.push(e); else o[o.length - 1] = e;
+  if (hyp(e.x - q.x, e.z - q.z) > step * 0.4) o.push(e); else o[o.length - 1] = e;
   return o;
 }
+/** Math.hypot guards against overflow that no island can reach, and takes ten times as long */
+function hyp(a: number, b: number, c = 0): number { return Math.sqrt(a * a + b * b + c * c); }

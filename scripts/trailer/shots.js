@@ -546,6 +546,18 @@
     k.rig.yaw += Math.atan2(Math.sin(to), Math.cos(to)) * 0.1;
     k.input.script = { x: 0, y: 1, run: !near || h.chased || !hide, jumpHeld: false, shield: hide && near && !h.chased };
   };
+  /** Holds on to the cell door for as long as he can be heard. */
+  const lift = () => { k.input.script = { x: 0, y: 0, run: false, jumpHeld: false, shield: false, useHeld: S.snore > 0.02 }; };
+  /** From the cell, on towards the pier, until something is so. */
+  const out = async (there) => {
+    await day();
+    for (let i = 0; i < 6000 && !there(); i++) {
+      if (!S.cinematic && i % 30 === 0) k.input.press('use');
+      lift();
+      k.step(1 / 30);
+      if (i % 200 === 0) await breathe();
+    }
+  };
   const chase = async () => {
     await day();
     for (let i = 0; i < 300 && (k.chase.state !== 'running' || S.cinematic); i++) k.step(1 / 30);
@@ -659,6 +671,28 @@
           target.copy(from).lerp(v(l.window.x, y + 1.62, l.window.z), u);
           return 48;
         };
+      } },
+    // The cell door comes up off its hinge while he snores, and then he opens his eyes.
+    cslip: { seed: 'heron-3', lit: 0, seconds: 4, bot: false, hands: true, week: [5, 6], tick: lift,
+      async setup() {
+        await out(() => Number(document.querySelector('.grip')?.style.getPropertyValue('--k')) > 0.6);
+      } },
+    cwake: { seed: 'heron-3', lit: 0, seconds: 3, bot: false, hands: true, week: [5, 6], tick: lift,
+      async setup() {
+        let woke = false;
+        k.ctx.events.on('saga:beat', ({ of }) => { woke ||= of === 'wakes'; });
+        await out(() => woke);
+      } },
+    // One of them on the wall that she is behind.
+    cwall: { seed: 'heron-3', lit: 0, seconds: 4, bot: false, hands: true, week: [5, 8], tick: still,
+      async setup() {
+        let there = false;
+        k.ctx.events.on('chase:turn', ({ of }) => { there ||= of === 'stir'; });
+        await chase();
+        const { hunt, wall } = k.chase;
+        const r = hunt.at(wall.along - 5);
+        k.game.stage.place(new Vector3(r.x, ground(r.x, r.z), r.z), 0);
+        for (let i = 0; i < 1500 && !there; i++) k.step(1 / 30);
       } },
     cbeam: { seed: 'heron-3', lit: 0, seconds: 4, bot: false, hands: true, week: [5, 8], tick: run,
       async setup() {

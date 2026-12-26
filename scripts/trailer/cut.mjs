@@ -20,7 +20,7 @@ const week = {
 };
 // The murder. The cards are black, and each comes in on a blow in the score. The last shot must not show who did it.
 const murder = {
-  cuts: [['card-0', 0], ['clantern', 2], ['card-1', 6], ['cbody', 8], ['card-2', 11], ['cled', 13], ['ctable', 16], ['ccell', 19], ['card-3', 22.5], ['cbeam', 24.5],
+  cuts: [['card-0', 0], ['clantern', 2], ['card-1', 6], ['cbody', 8], ['card-2', 11], ['cled', 13], ['ctable', 16], ['ccell', 19], ['cslip', 20.75], ['card-3', 22.5], ['cbeam', 24.5], ['cwall', 26.5],
     ['ctorch', 28.5], ['cgrass', 30.5], ['crun', 33], ['ccaught', 35.5], ['cpier', 37.5], ['cend', 40.5], ['end', 48]],
   cards: { 'card-0': 'Donegal, 1980.', 'card-1': 'Somebody killed Manus Friel.', 'card-2': 'They think it was you.', 'card-3': 'You have until morning.' },
   title: 44, ink: '#fff4dc', glow: 'rgb(0 0 0/.8)', say: 'A murder on a small island. Play it free in your browser',

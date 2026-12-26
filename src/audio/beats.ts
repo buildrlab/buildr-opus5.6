@@ -15,6 +15,20 @@ export function beatSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
   let horse: At | undefined;
   /** The line to the barracks, while somebody is on it. */
   let line: { since: number; cut(): void } | undefined;
+  /** Whether the board that she had hold of has come away. */
+  let pulled = false;
+  /** The snore that he is in the middle of, and when it began. */
+  let asleep: GainNode | undefined, snored = -9;
+  /** Where the cell door hangs, and whether she has got the other one open. */
+  let hinge: number | undefined, outside = false;
+  const hushed = () => {
+    const all = asleep;
+    asleep = undefined;
+    if (!all) return;
+    const { ac } = desk()!.mixer, last = ac.createConstantSource();
+    all.gain.setTargetAtTime(0, ac.currentTime, 0.04);
+    last.onended = () => all.disconnect(); last.start(); last.stop(ac.currentTime + 1);
+  };
   /** A beat comes with a cut, and is sent before the ear has moved to the new picture. */
   const due: { beat: GameEvents['saga:beat']; frames: number }[] = [];
 
@@ -24,17 +38,30 @@ export function beatSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
     const { mixer } = now, { ac } = mixer;
     const play = (key: string, gain: number, o: Parameters<Mixer['play']>[2] = {}) => mixer.play(key, gain, o);
     const place = (key: string, gain: number, o: PlaceOptions = {}) => { if (position) mixer.place(key, position, { gain, ...o }); };
-    // The county's boards, off her gran's door: the nails give a little, and then all at once.
-    if (of === 'creak') place('timber', 0.5, { reach: 12, rate: 1.35 * vary(0.12), room: 0.05 });
-    if (of === 'plank') { place('knock', 0.6, { reach: 14, rate: 0.72 * vary(0.1), room: 0.12 }); place('timber', 0.45, { reach: 14, rate: 1.9 * vary(0.1), delay: 0.03 }); }
-    // The sergeant, asleep at his table, and a door that is older than he is.
-    if (of === 'snore') { place('snort', 0.34, { reach: 9, rate: 0.42, room: 0.25 }); place('huff', 0.3, { reach: 9, rate: 0.45, delay: 1.7, room: 0.25 }); }
-    if (of === 'latch') place('timber', 0.22, { reach: 9, rate: 0.8 * vary(0.1), room: 0.3 });
-    if (of === 'squeal') { place('timber', 0.7, { reach: 12, rate: 2.1, room: 0.35 }); place('knock', 0.3, { reach: 10, rate: 0.8, delay: 0.12, room: 0.3 }); }
-    if (of === 'stirs') place('snort', 0.5, { reach: 10, rate: 0.62, delay: 0.3, room: 0.25 });
-    // A pencil, down a little and up a lot, on the county's paper.
-    if (of === 'tick') { play('page', 0.16, { rate: 2.3 }); play('page', 0.24, { rate: 1.7, delay: 0.22 }); }
-    if (of === 'hearth') { place('flare-up', 0.4, { reach: 16, rate: 0.7, room: 0.3 }); }
+    // The county's boards, off her gran's door: the nails give a little, and then all at once. The next thing heard of any of them is the grass.
+    if (of === 'creak') { pulled = false; place('nail', 0.5, { reach: 12, rate: vary(0.08), room: 0.06 }); }
+    if (of === 'plank' && !pulled) { pulled = true; place('board-off', 0.62, { reach: 14, rate: vary(0.06), room: 0.12 }); }
+    else if (of === 'plank') place('board-down', 0.8, { reach: 14, rate: vary(0.1), room: 0.06 });
+    if (of === 'hearth') place('turf', 0.6, { reach: 14, room: 0.15 });
+    // The sergeant, asleep at his table, and a door that is older than he is. She goes by the sound of him, so a snore is played at the length it was made.
+    if (of === 'snore' && position && ac.currentTime - snored > 2) {
+      hushed();
+      const all = ac.createGain();
+      all.connect(mixer.effects);
+      mixer.place('snore', position, { gain: 0.6, reach: 9, room: 0.12, to: all });
+      asleep = all; snored = ac.currentTime;
+    }
+    if (of === 'latch' && position) {
+      hinge ??= position.x;
+      // The way out is another door, and it is latched after her. That is the end of the snoring.
+      if (Math.abs(hinge - position.x) < 0.01) place('off-pin', 0.3, { reach: 9, rate: vary(0.08), room: 0.2 });
+      else { place('off-pin', 0.36, { reach: 9, rate: 0.8 * vary(0.05), room: 0.2 }); if (outside) hushed(); outside = !outside; }
+    }
+    if (of === 'squeal') { hushed(); place('hinge-cry', 0.48, { reach: 11, rate: vary(0.05), room: 0.3 }); }
+    if (of === 'stirs') place('stirs', 0.55, { reach: 9, delay: 0.55, room: 0.15 });
+    if (of === 'wakes') { hinge = undefined; outside = false; }
+    // On the county's paper.
+    if (of === 'tick') play('pencil', 0.34, { rate: vary(0.05) });
     // In a gale, but in her own two hands.
     if (of === 'strike') play('match', 0.62, { rate: vary(0.05), pan: 0.08 });
     if (of === 'blown') { play('gust', 0.6, { pan: -0.35, rate: 1.1 }); play('flame-off', 0.4, { rate: 1.3 }); }
@@ -81,7 +108,7 @@ export function beatSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
 
   return {
     off: [
-      events.on('saga:beat', (beat) => { desk()?.music.onBeat(beat.of); due.push({ beat, frames: beat.of === 'call' ? 0 : 2 }); }),
+      events.on('saga:beat', (beat) => { desk()?.music.onBeat(beat.of); due.push({ beat, frames: beat.of === 'call' || beat.of === 'snore' ? 0 : 2 }); }),
       // Any horse on the hill has feet. This one is all there is to hear.
       events.on('pony:step', ({ position, surface }) => {
         if (horse && Math.hypot(position.x - horse.x, position.z - horse.z) < 3) desk()?.mixer.place(HOOF[surface] ?? 'hoof-grass', position, { gain: 0.55 * vary(0.12), reach: 14, rate: 0.78 * vary(0.05), room: 0.25 });
@@ -89,6 +116,6 @@ export function beatSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
       // The next thing said is said in the field again.
       events.on('folk:say', () => { const now = desk()?.mixer.ac.currentTime ?? 0; if (line && now - line.since > 0.5) { line.cut(); line = undefined; } }),
     ],
-    update() { for (let i = due.length - 1; i >= 0; i--) if (--due[i]!.frames <= 0) hear(due.splice(i, 1)[0]!.beat); },
+    update() { for (let i = 0; i < due.length;) if (--due[i]!.frames <= 0) hear(due.splice(i, 1)[0]!.beat); else i++; },
   };
 }

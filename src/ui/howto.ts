@@ -83,7 +83,7 @@ export const GUIDES: Readonly<Record<string, Guide>> = {
   chase: {
     title: 'The guards are after you',
     goal: 'Get to the arrow without being caught in a torch beam.',
-    rows: [[WALK, 'Move'], [DOWN, 'Get down, or up again. In long grass they cannot see you'], [RUN, 'Run. She does it herself once they are after her'], [WHISTLE, 'Bosun barks somewhere else, and they go to look']],
+    rows: [[WALK, 'Move'], [DOWN, 'Get down, or up again. In long grass they cannot see you'], [RUN, 'Run. She does it herself once they are after her'], [WHISTLE, 'Bosun barks somewhere else, and they go to look'], [all('Tap anywhere', key('E'), key('X')), 'Hush Bosun, when it says he is going to bark']],
     tip: 'Caught? You start again from near where it happened.',
   },
   follow: {
