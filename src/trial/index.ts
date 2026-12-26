@@ -415,9 +415,11 @@ class Trials implements Sport {
     const x0 = Math.min(f.x, this.dog.x, goal.x);
     const x1 = Math.max(f.x, this.dog.x, goal.x);
     const tall = clamp(1.5 / this.ctx.camera.aspect, 0.8, 2.6);
-    const back = 9.5 + (x1 - x0) * 0.5 * tall + Math.min(deep, 40) * 0.22 + (this.phase === 'ready' && !small ? 4.5 : 0);
+    let back = 9.5 + (x1 - x0) * 0.5 * tall + Math.min(deep, 40) * 0.22 + (this.phase === 'ready' && !small ? 4.5 : 0);
+    // Never closer than will hold them both from side to side, which an upright phone is short of.
+    if (this.phase === 'run') back = Math.max(back, Math.min(72, ((x1 - x0) / 2 + 3) / (Math.tan((this.camFov * Math.PI) / 360) * this.ctx.camera.aspect) - deep * 0.3));
     const mx = (x0 + x1) / 2;
-    this.field.ground(mx * 0.85, near - back, v);
+    this.field.ground(mx * (this.ctx.camera.aspect < 1 ? 1 : 0.85), near - back, v);
     v.y += 4.2 + back * 0.17 + Math.min(deep, 40) * 0.05;
     this.field.ground(mx, near + deep * (part === 'lift' || part === 'fetch' ? 0.56 : 0.36) - 2.2, v2);
     v2.y += 0.8;
@@ -437,18 +439,19 @@ class Trials implements Sport {
     target.copy(this.camTo);
     this.tag('sheep', f.x, f.z);
     this.tag('dog', this.dog.x, this.dog.z);
+    this.tag('pen', PEN.x, PEN.z);
     return this.camFov;
   }
 
   /** Names them while they are only a few pixels tall, which on a phone is most of the way down the field. */
-  private tag(k: 'sheep' | 'dog', x: number, z: number): void {
+  private tag(k: 'sheep' | 'dog' | 'pen', x: number, z: number): void {
     const cam = this.ctx.camera;
     this.field.ground(x, z, v);
     v.y += 1.7;
     const far = v.distanceTo(cam.position);
     const tall = innerHeight / (2 * Math.tan((cam.fov * Math.PI) / 360) * far);
     v.project(cam);
-    const on = tall < 15 && Math.abs(v.x) < 0.94 && Math.abs(v.y) < 0.94 && v.z < 1 && (this.phase === 'run' || (this.phase === 'ready' && this.since > 4));
+    const on = (k !== 'pen' || this.judge.part === 'pen') && tall < (k === 'dog' ? 32 : 15) && Math.abs(v.x) < 0.94 && Math.abs(v.y) < 0.94 && v.z < 1 && (this.phase === 'run' || (this.phase === 'ready' && this.since > 4));
     this.hud.tag(k, on, (v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight);
   }
 

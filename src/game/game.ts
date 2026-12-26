@@ -1662,6 +1662,11 @@ export class Game {
   get free(): boolean {
     return this.started && !this.busy && !this.sport && this.state.player.grounded;
   }
+  /** The name of a place over the first look at it, which then need not be told again as she walks in. */
+  title(irish: string, english: string, county: string): void {
+    this.places.told(english);
+    this.ui.place(irish, `${english}, ${county}`);
+  }
   /** Opens a page to read, here and now. */
   show(card: Card): void {
     this.director.run(this.read(card, 'paper'));

@@ -719,3 +719,9 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 713 | The murder opened over a dance tune. | Wind at the wall, two men muttering, and a stone falling. |
 | 714 | Long grass and bracken sounded the same underfoot as a lawn. | They brush against her legs, and where she hides from the guards. |
 | 715 | Monday went quiet after the man left the roof, and again on the walk home. | His steps go away over the slates, and a corncrake calls along the road. |
+| 716 | The first views of Slieve League, Glengesh and Maghera went by without saying where they were, and on an upright phone the cliffs were a strip between sky and water. | Each has its name over it in Irish and English, with "County Donegal", and the cliffs fill the phone. |
+| 717 | You rowed in to the island at the heart of the story and nothing told you its name. | "Inis Fáin. Inishfan, the island your gran left" stands over it, and then comes how to row. |
+| 718 | In the match the big button was a bare hand, with a second button beside it that did the same thing, and "Games" could drop Thursday's match half way. | The button says Pass, Shoot, Tackle, Call or Jump, whichever it will do, and "Games" is gone from Thursday's match. |
+| 719 | On an upright phone the sheep or the dog could be off the side of the picture in the trial, with a spoken line over the sheep. | Both stay in view, the dog and the pen have their names on them when they are small, and the words are clear of the flock. |
+| 720 | Tips lay across her body in the chase, over the front wheel on the bicycle, and buttons overlapped at the drum and in the fog. | Each is moved to where nothing is happening. |
+| 721 | On a phone the rescue opened on empty sea, and "Hold on" sat over the man in the water. | The first shot has the boat in it, the button is off the man, and the flare is in view. |

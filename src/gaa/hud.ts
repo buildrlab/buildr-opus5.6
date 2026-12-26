@@ -70,6 +70,7 @@ export class Hud {
     this.open = on;
     this.asks.length = 0;
     this.root.classList.toggle('on', on);
+    if (!on) this.first('');
   }
 
   /** She is between the posts. */
@@ -173,10 +174,32 @@ export class Hud {
   second(word: string): void {
     if (this.el.tap.textContent !== word) this.el.tap.textContent = word;
   }
+  /** She is here in the course of the week, and not from the list of games. */
+  get told(): boolean {
+    return !!this.root.closest('#ui.week');
+  }
+  /** A whole match, and not a drill: in the week there is no list of games to go back to from it. */
+  whole(yes: boolean): void {
+    this.root.classList.toggle('whole', yes);
+  }
+  /** The word on the big button, and under it what holding it does. Nothing puts the hand back. The second button goes when it would only do the same. */
+  first(word: string, held = '', alone = false): void {
+    const big = this.root.closest('#ui')?.querySelector<HTMLElement>('.t-use');
+    if (big && (big.dataset.word ?? '') !== word) {
+      if (word) big.dataset.word = word;
+      else delete big.dataset.word;
+    }
+    if (big && (big.dataset.held ?? '') !== held) {
+      if (held) big.dataset.held = held;
+      else delete big.dataset.held;
+    }
+    this.root.classList.toggle('alone', alone);
+  }
   private board = '';
   /** Three-a-side: the clock and both scores. `on` puts everything but the way out of sight. */
   game(on: boolean, clock = 0, hers?: Tally, theirs?: Tally, steps = 0, them = 'Islanders', half = ''): void {
     this.root.classList.toggle('game', on);
+    if (!on) this.first('');
     if (!hers || !theirs) return;
     const s = Math.ceil(clock);
     const line = (t: Tally) => `${t.goals}-${String(t.points).padStart(2, '0')}`;

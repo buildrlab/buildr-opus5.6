@@ -59,8 +59,10 @@
 [data-device='touch'] .b-play { width: 100%; justify-content: space-between; gap: 6px; }
 [data-device='touch'] #ui .b-pad, #ui[data-device='touch'] .b-pad { width: clamp(84px, 25vw, 124px); height: clamp(84px, 25vw, 124px); }
 @media (max-width: 600px) {
+  /* Clear of the two buttons in the corner. */
+  .b-top { left: calc(var(--safe) - 6px); translate: none; width: calc(100% - 2 * var(--safe) - 48px); }
   .b-title { font-size: 21px; }
-  .b-band { gap: 9px; }
+  .b-band { gap: 9px; padding-inline: 9px; }
   .b-band i { font-size: 14px; }
   .b-tip { font-size: 16px; }
   .b-play { gap: 8px; }

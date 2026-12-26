@@ -318,7 +318,7 @@ class Dancer implements Sport {
     if (this.struck > 0.4) play_.load = 0;
     desk?.seat(this.stand);
     if (this.phase === 'wait') {
-      this.hud.tip(this.since < 9 ? "They're tuning up." : "No sound yet. Tap or press any key once, and check that this page isn't muted.");
+      this.hud.tip(this.since < 9 ? "They're tuning up." : input.device === 'touch' ? "No sound yet. Tap the screen once, and check that the phone isn't on silent." : "No sound yet. Press any key once, and check that this page isn't muted.");
       play_.power = 0;
       if (this.since > 1.4 && this.session && desk?.ready()) this.start(this.kind);
     } else if (this.phase === 'play' && desk && caller) this.follow(desk, caller);

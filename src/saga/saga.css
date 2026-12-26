@@ -261,3 +261,5 @@
   .week[data-device='touch']:is(:has(.hint.on), :has(.say.on)) .place { visibility: hidden; }
 }
 @media (max-height: 480px) and (orientation: landscape) { .week.big:not(.sport)[data-device='touch'].playing:not(.scene) .low { top: calc(var(--edge) + 78px); } }
+/* The name of a place over the first look at it, wherever the light happens to be. */
+.titled .place span { color: #fff1c4; text-shadow: 0 0 3px #000c, 0 1px 10px #000c, 0 0 24px #0009; }

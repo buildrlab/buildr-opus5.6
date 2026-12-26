@@ -39,6 +39,12 @@ export class Places {
     ];
   }
 
+  /** Told already, over the first look at it. */
+  told(english: string): void {
+    this.left = this.left.filter((p) => p.english !== english);
+    if (this.there) this.there = this.there.filter((p) => p.english !== english);
+  }
+
   private wait = 0;
   /** How many there are to find, lighthouses aside. */
   readonly total: number;

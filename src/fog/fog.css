@@ -28,3 +28,4 @@
 #ui:has(.say.on) .fg-call b { visibility: hidden; }
 /* Upright, what can be done goes under the hint, beside the whistle. */
 @media (orientation: portrait) and (max-width: 640px) { #ui[data-device='touch']:has(.fogged.on) .prompt { translate: -8px 90px; } }
+@media (orientation: portrait) and (max-width: 380px) { #ui.big[data-device='touch']:has(.fogged.on) .prompt { translate: -34px 90px; } }

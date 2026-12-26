@@ -26,12 +26,14 @@
   .o-people { left: var(--safe); translate: none; gap: 12px; }
   .o-people li { width: 74px; font-size: 15px; }
   .o-tip { font-size: 16px; }
-  [data-device='touch'] .o-foot { padding-inline: 20px; bottom: calc(var(--edge, var(--safe)) + 150px); }
+  [data-device='touch'] .o-foot { padding-inline: 20px; bottom: calc(var(--edge, var(--safe)) + max(104px, 17vh)); }
 }
 @media (max-height: 480px) {
   .o-clock { font-size: 24px; }
   .o-shout { top: 14vh; }
   .o-tip { font-size: 15px; padding: 3px 11px; }
+  /* On its side the boat is right down at the bottom: words and button go to the right of it, and of whoever she has by the hand. */
+  [data-device='touch'] .o-foot { justify-items: end; padding-inline: 65vw var(--safe); }
 }
 /* Nothing to jump or whistle for out here. */
 #ui:has(.callout.on) .touch > button { visibility: hidden; }

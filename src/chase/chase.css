@@ -60,6 +60,15 @@
   #ui.big .ch-eye { top: calc(var(--edge, var(--safe)) + 104px); }
 }
 [data-device='touch'] .ch-tip { bottom: calc(var(--edge, var(--safe)) + 176px); font-size: 17px; }
+/* Upright, all the words go in the sky under the eye: she and the guards are in the middle, and lower down there are thumbs. */
+@media (max-width: 640px) and (orientation: portrait) {
+  #ui.chased { --words: calc(var(--edge, var(--safe)) + 132px); }
+  #ui.chased.big { --words: calc(var(--edge, var(--safe)) + 164px); }
+  #ui[data-device='touch'] .chase:not(.turn) .ch-tip { top: var(--words); bottom: auto; }
+  #ui.chased.playing:not(.scene, #_) .low { top: var(--words); }
+  #ui.chased.playing:not(.scene, #_) .say { margin-top: 0; }
+  #ui.chased:has(.say.on) .chase:not(.turn) .ch-tip { opacity: 0; }
+}
 @media (orientation: landscape) and (max-height: 480px) {
   [data-device='touch'] .ch-tip { bottom: calc(var(--edge, var(--safe)) + 6px); max-width: calc(100% - 370px); font-size: 16px; padding-block: 5px; }
 }

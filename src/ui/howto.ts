@@ -116,7 +116,7 @@ export const GUIDES: Readonly<Record<string, Guide>> = {
   match: {
     title: 'The match',
     goal: 'Score more than they do. Over the bar is 1 point, under it is 3.',
-    rows: [[WALK, 'Run'], [all('Tap the big button', `Tap ${key('E')}`, `Tap ${key('X')}`), 'Pass. Without the ball: tackle'], [all('Hold the big button', `Hold ${key('E')}`, `Hold ${key('X')}`), 'Shoot: steer the ring, and let go'], [all('Solo', key('Space'), key('A')), 'Play the ball to yourself every four steps, and run on. At the first level she does it for you']],
+    rows: [[WALK, 'Run'], [all('Tap the big button', `Tap ${key('E')}`, `Tap ${key('X')}`), 'Pass, tackle, call for it or jump. On a phone the button says which'], [all('Hold <b>Pass</b>', `Hold ${key('E')}`, `Hold ${key('X')}`), 'Shoot: steer the ring, and let go'], [all('Solo', key('Space'), key('A')), 'Play the ball to yourself every four steps, and run on. At the first level she does it for you']],
     tip: 'Pass before they reach you, and shoot from in front of the posts.',
   },
   pocfada: {

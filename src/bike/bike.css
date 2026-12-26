@@ -42,7 +42,9 @@
   .b-track { width: 52vw; }
   .bk-tip { font-size: 16px; }
   .b-shout { top: 27vh; }
-  #ui[data-device='touch'] .bike:not(.over) .bk-foot { bottom: calc(var(--edge, var(--safe)) + 218px); padding-inline: var(--safe); }
+  /* Behind her wheel, over the left thumb and clear of the bell. */
+  #ui[data-device='touch'] .bike:not(.over) .bk-foot { bottom: calc(var(--edge, var(--safe)) + max(112px, 17vh)); padding-inline: var(--safe) 104px; }
+  #ui:has(.say.on) .b-shout { top: 19vh; }
 }
 @media (max-height: 480px) {
   .b-letters b { font-size: 36px; }
@@ -50,8 +52,12 @@
   .b-clock { top: calc(var(--edge, var(--safe)) + 38px); font-size: 17px; }
   .b-shout { top: 13vh; }
   .bk-tip { font-size: 15px; padding: 3px 11px; }
+  /* Beside her wheel and not across it. */
+  #ui[data-device='touch'] .bike:not(.over) .bk-foot { justify-items: end; padding-right: calc(var(--safe) + 108px); }
+  #ui:has(.say.on) .b-shout { top: 36vh; }
 }
 @media (max-width: 600px) and (orientation: portrait) { #ui:has(.bike.on) .low { top: 33vh !important; } }
+@media (max-width: 600px) and (max-height: 700px) and (orientation: portrait) { #ui:has(.bike.on) .low { top: 25vh !important; } #ui:has(.say.on) .b-shout { top: 18vh; } }
 @media (prefers-reduced-motion: reduce) { .b-letters.lost { animation: none; color: #ff7a4a; } }
 /* On a phone the tune's name goes under the letters and the time. */
 @media (max-width: 640px) { #ui:has(.bike.on) .tune { bottom: auto; top: calc(var(--edge, var(--safe)) + 128px); } }

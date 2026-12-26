@@ -1083,12 +1083,16 @@ class CallOut implements Sport {
     if (this.phase === 'call') {
       // Over her shoulder, up at the flare.
       const k = 1 - smooth(clamp((this.t - 4) / 2.2));
-      yaw += 0.42 * k;
+      // An upright phone is too narrow for the boat and the flare that far apart.
+      const slim = this.ctx.camera.aspect < 1;
+      yaw += (slim ? 0.13 : 0.42) * k;
       back -= 1.2 * k;
       up -= 1.5 * k;
       wide -= 10 * k;
       this.look.lerp(w.set(this.spot.x, clamp(this.flare.at.y * 0.4, 6, 22), this.spot.z), 0.75 * k);
     }
+    // On its side a phone has no sky to spare: up a little, while the flare is all there is to go by.
+    if (this.ctx.camera.aspect > 1.9 && this.phase === 'out') this.look.y += 1.1 * (1 - smooth(clamp((this.time - 6) / 2)));
     // Close to somebody it looks down past the bow, so that she can see them.
     up += 2.6 * this.close;
     back -= 0.8 * this.close;

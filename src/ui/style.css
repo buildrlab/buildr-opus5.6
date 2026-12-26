@@ -105,7 +105,7 @@ kbd.k-down { animation: none; translate: 0 2px; color: #2a1a08; border-color: va
 .place.on { animation: place 5.2s ease-in-out both; }
 @media (max-height: 480px) { .place { top: 29vh; } }
 @keyframes place { 0% { opacity: 0; letter-spacing: 0.06em; } 18%, 72% { opacity: 1; } 100% { opacity: 0; letter-spacing: 0; } }
-.scene .place, .quiet .place, .photographing .place, .quiet .tune, .photographing .tune { visibility: hidden; }
+.scene:not(.titled) .place, .quiet .place, .photographing .place, .quiet .tune, .photographing .tune { visibility: hidden; }
 .scene .toast { top: calc(9vh + 18px); }
 .ring { position: absolute; left: 50%; top: 50%; width: 120px; margin: -60px; opacity: 0; transition: opacity 0.25s; }
 .ring.on { opacity: 1; }

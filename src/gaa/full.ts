@@ -218,6 +218,10 @@ export class FullMatch {
   get mine(): boolean {
     return this.holder === this.her;
   }
+  /** Close enough to have a shot. */
+  get near(): boolean {
+    return this.mine && this.out(this.her) < RANGE;
+  }
   /** What she could be doing about it just now. */
   get plight(): 'mine' | 'ours' | 'theirs' | 'loose' | null {
     const { holder } = this;

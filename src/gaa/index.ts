@@ -905,8 +905,11 @@ class Practice implements Gaa {
     }
     if (m.told) this.finale();
     hud.clear(false);
-    hud.second(m.mine ? 'Solo' : m.state === 'toss' ? 'Jump' : m.plight === 'ours' ? 'Call' : 'Tackle');
-    hud.game(!over && m.state !== 'parade', m.clock, m.score[0], m.score[1], m.mine && !m.aiming ? m.steps : -1, 'Them', m.half === 1 ? '1st half' : '2nd half');
+    hud.second('Solo');
+    const on = !over && m.state !== 'parade';
+    hud.game(on, m.clock, m.score[0], m.score[1], m.mine && !m.aiming ? m.steps : -1, 'Them', m.half === 1 ? '1st half' : '2nd half');
+    // One button does it all without the ball, and says what it does. With it, there is the solo too.
+    if (on) hud.first(m.aiming ? 'Shoot' : m.mine ? 'Pass' : m.state === 'toss' ? 'Jump' : m.plight === 'ours' ? 'Call' : m.plight === 'theirs' ? 'Tackle' : '', m.mine && !m.aiming && m.near ? 'hold: shoot' : '', !m.mine || m.aiming);
     hud.paint(HARDER);
     hud.power(m.power > 0 && m.aiming ? m.power : -1, m.over > STEADY);
     const sure = worth(this.mark.result) > 0 && m.power > 0.45;
@@ -951,7 +954,7 @@ class Practice implements Gaa {
   private fullTip(m: FullMatch): string {
     const touch = this.device === 'touch';
     const pad = this.device === 'gamepad';
-    const main = touch ? 'the big button' : pad ? '<kbd>X</kbd>' : '<kbd>E</kbd>';
+    const main = pad ? '<kbd>X</kbd>' : '<kbd>E</kbd>';
     const solo = touch ? '<b>Solo</b>' : pad ? '<kbd>A</kbd>' : '<kbd>Space</kbd>';
     if (m.state === 'half') return '';
     if (m.aiming) return m.half === 1 ? 'Steer the ring, and let go' : '';
@@ -960,11 +963,11 @@ class Practice implements Gaa {
     if (m.state !== 'play' || m.half > 1 || m.clock < HALF - 60) return '';
     switch (m.plight) {
       case 'mine':
-        return `Your goal is up the field. Tap ${main} to pass, hold it to shoot`;
+        return touch ? 'Your goal is up the field. Tap <b>Pass</b>, or hold it to shoot' : `Your goal is up the field. Tap ${main} to pass, hold it to shoot`;
       case 'theirs':
-        return `Get goal side of them, and tap ${main} to tackle`;
+        return touch ? 'Get goal side of them, and tap <b>Tackle</b>' : `Get goal side of them, and tap ${main} to tackle`;
       case 'ours':
-        return `Run into space, and tap ${main} to call for it`;
+        return touch ? 'Run into space, and tap <b>Call</b>' : `Run into space, and tap ${main} to call for it`;
       case 'loose':
         return 'Loose ball. Run onto it';
       default:
@@ -1023,6 +1026,7 @@ class Practice implements Gaa {
     this.hud.clear(false);
     this.hud.second(this.sport === 'football' ? 'Solo' : 'Hop');
     this.hud.game(!over, m.clock, m.score[0], m.score[1], m.mine && !m.aiming ? m.steps : -1);
+    if (!over) this.hud.first(m.aiming ? 'Shoot' : m.mine ? 'Pass' : m.theirs ? 'Tackle' : '', m.mine && !m.aiming && m.cleared ? 'hold: shoot' : '', !m.mine || m.aiming);
     // As with a penalty, it goes to the ring: the harder, the less time Bosun has.
     this.hud.paint(HARDER);
     this.hud.power(m.power > 0 && m.aiming ? m.power : -1, m.over > STEADY);
@@ -1046,14 +1050,14 @@ class Practice implements Gaa {
   private matchTip(m: Match): string {
     const touch = this.device === 'touch';
     const pad = this.device === 'gamepad';
-    const main = touch ? 'the big button' : pad ? '<kbd>X</kbd>' : '<kbd>E</kbd>';
+    const main = touch ? '<b>Tackle</b>' : pad ? '<kbd>X</kbd>' : '<kbd>E</kbd>';
     const solo = touch ? `<b>${this.sport === 'football' ? 'Solo' : 'Hop'}</b>` : pad ? '<kbd>A</kbd>' : '<kbd>Space</kbd>';
     if (m.aiming) return m.clock > LENGTH - 60 ? 'Steer the ring, and let go' : '';
     if (m.mine && m.steps > 3 && this.level) return `${solo} to ${this.sport === 'football' ? 'take it on your toe' : 'hop it on the stick'}`;
     if (m.tip) return m.tip;
     if (m.clock > LENGTH - 5) return `Most points after three minutes wins.<br>${this.mates}`;
     if (m.clock < LENGTH - 45) return '';
-    return m.mine ? `Tap ${main} to pass, hold it to shoot` : m.theirs ? `Tap ${main} to tackle, best when the ball is ${this.sport === 'football' ? 'on the toe' : 'off the stick'}` : m.state === 'play' ? 'Loose ball. Run onto it' : '';
+    return m.mine ? (touch ? 'Tap <b>Pass</b>, or hold it to shoot' : `Tap ${main} to pass, hold it to shoot`) : m.theirs ? `Tap ${main}${touch ? '' : ' to tackle'}, best when the ball is ${this.sport === 'football' ? 'on the toe' : 'off the stick'}` : m.state === 'play' ? 'Loose ball. Run onto it' : '';
   }
 
   /* ---------------------------------------------------------------- her in goal */
@@ -1633,6 +1637,7 @@ class Practice implements Gaa {
       this.device = input.device;
       this.hud.bar(input.device);
     }
+    this.hud.whole(!!this.full);
     if (this.finish.open) {
       this.since += dt;
       this.playing.t += dt;
@@ -1664,7 +1669,8 @@ class Practice implements Gaa {
       this.stop();
       return;
     }
-    if (ask) this.browse = true;
+    // The match is the day's own business: there is no swapping it for a drill half way.
+    if (ask && !(this.full && this.hud.told)) this.browse = true;
     // Once the ball is dead, or at once if there is a whole game to give up.
     if (this.browse && !this.show && (this.game || this.phase === 'ready' || this.phase === 'after' || (this.phase === 'face' && this.taker.t < -RUN_UP))) {
       this.browse = false;

@@ -3505,11 +3505,15 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       stage.cinematic(false);
       const pier = () => game.spot('pier');
       game.task = { text: 'Row in to the pier', at: pier };
+      // The island has its name over it first, and how to row to it comes after.
+      game.title('Inis Fáin', 'Inishfan', 'the island your gran left');
       yield* stage.fade(0, 1.8);
-      ui.hint('home');
       let time = 0;
+      let shown = false;
       yield () => {
-        if (ui.hintNow === 'home' && (time += game.clock.dt) > 9) ui.hint(null);
+        time += game.clock.dt;
+        if (!shown && time > 3.2) shown = (ui.hint('home'), true);
+        if (ui.hintNow === 'home' && time > 13) ui.hint(null);
         return !state.player.boat && game.free;
       };
       ui.hint(null);
@@ -3809,8 +3813,9 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     if (id === 'slieveleague') this.setOnTheClimb(335);
     set?.();
     // What people come from all over to see, before she has to walk it.
-    const { from, to, at, on, seconds, lens } = SIGHTS[id];
-    const wide = innerWidth < innerHeight ? 1.25 : 1;
+    const { from, to, at, on, seconds, lens, irish, english } = SIGHTS[id];
+    // An upright picture of the cliffs from as far off as that would be mostly sky and water.
+    const wide = innerWidth < innerHeight ? (id === 'slieveleague' ? 0.92 : 1.25) : 1;
     const { input, game: { clock } } = this.deps;
     stage.camera.play((t, position, target) => {
       const k = smooth(clamp(t / seconds));
@@ -3821,12 +3826,15 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     });
     this.ctx.events.emit('saga:shot', { of: id });
     yield 0.2;
+    this.deps.ui.titled(true);
+    this.deps.game.title(irish, english, 'County Donegal');
     yield* stage.fade(0, 1.2);
     input.clear();
     let left = seconds - 1.6;
     this.deps.ui.onward();
     yield () => (left -= clock.dt) <= 0 || input.take('use') || input.take('confirm');
     yield* stage.fade(1, 0.5);
+    this.deps.ui.titled(false);
     this.ctx.events.emit('saga:shot', { of: 'over' });
     stage.camera.release(0);
     stage.camera.behindPlayer();
@@ -4305,14 +4313,14 @@ const v = new THREE.Vector3();
 const ROUND: [PersonId, number][] = [['delia', -1.5], ['packie', -1.15], ['sorcha', -0.8], ['tadhg', -0.5], ['colm', 0.42], ['ingrid', 0.75], ['grainne', 1.1], ['nora', -0.16]];
 
 /** The first look at each place on the mainland, which is the same for everybody: where the picture starts and ends, and what it is of. */
-const sight = (from: [number, number, number], to: [number, number, number], at: [number, number, number], on: [number, number, number], seconds: number, lens: number) => ({
-  from: new THREE.Vector3(...from), to: new THREE.Vector3(...to), at: new THREE.Vector3(...at), on: new THREE.Vector3(...on), seconds, lens,
+const sight = (from: [number, number, number], to: [number, number, number], at: [number, number, number], on: [number, number, number], seconds: number, lens: number, irish: string, english: string) => ({
+  from: new THREE.Vector3(...from), to: new THREE.Vector3(...to), at: new THREE.Vector3(...at), on: new THREE.Vector3(...on), seconds, lens, irish, english,
 });
 const SIGHTS = {
   // Along the foot of the cliffs from out at sea, and up to the height she is standing at.
-  slieveleague: sight([-905, 12, 20], [-740, 70, 470], [-430, 95, 90], [-400, 90, 470], 9.5, 46),
+  slieveleague: sight([-905, 12, 20], [-740, 70, 470], [-430, 95, 90], [-400, 90, 470], 9.5, 46, 'Sliabh Liag', 'Slieve League'),
   // Down over the bends, to the sea at the end of the glen.
-  glengesh: sight([60, 175, 390], [135, 128, 250], [150, 60, -80], [170, 15, -330], 7.5, 50),
+  glengesh: sight([60, 175, 390], [135, 128, 250], [150, 60, -80], [170, 15, -330], 7.5, 50, 'Gleann Gheis', 'Glengesh Pass'),
   // In over the water to the strand, and the headland the caves are under.
-  maghera: sight([150, 9, -660], [20, 14, -600], [0, 18, -480], [-150, 14, -520], 7.5, 50),
+  maghera: sight([150, 9, -660], [20, 14, -600], [0, 18, -480], [-150, 14, -520], 7.5, 50, 'An Machaire', 'Maghera strand'),
 };

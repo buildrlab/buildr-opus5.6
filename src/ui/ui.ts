@@ -443,6 +443,11 @@ export class Ui {
     if (text) (goal.firstElementChild as HTMLElement).style.transform = `rotate(${turn.toFixed(2)}rad)`;
   }
 
+  /** A place's name may lie over a filmed view of it. Otherwise names keep out of scenes. */
+  titled(on: boolean): void {
+    this.root.classList.toggle('titled', on);
+  }
+
   /** A place's name, large, for a few seconds. */
   place(irish: string, english: string): void {
     // They share the top of the screen. Whoever is talking finishes first.
