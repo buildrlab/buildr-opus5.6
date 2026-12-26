@@ -816,3 +816,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 810 | The tall stones at the gates in the field walls were not solid: you could walk through them. | They stop you, and everything goes round them. |
 | 811 | On some islands Sorcha was nowhere to be seen in her own boat on Wednesday evening, though she talked all the way. | She is in the stern beside you, whatever island it is. |
 | 812 | In the middle distance the hills were one plain green, with nothing on them. | Old sod banks, lines of bracken and rushes, sheep tracks and the marks of old ridges run over them, and bare rock has ragged edges. |
+| 813 | If you walked right up to the torn docket in his hand, her back covered the best clue of all. | She kneels beside it, clear of him, and you can read it. |

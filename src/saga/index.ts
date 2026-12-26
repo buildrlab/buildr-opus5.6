@@ -2466,7 +2466,25 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     game.asideHush();
     stage.cinematic(true);
     const p = state.player.position;
-    const yaw = Math.hypot(at.x - p.x, at.z - p.z) > 0.25 ? Math.atan2(at.x - p.x, at.z - p.z) : state.player.yaw;
+    let yaw = Math.hypot(at.x - p.x, at.z - p.z) > 0.25 ? Math.atan2(at.x - p.x, at.z - p.z) : state.player.yaw;
+    // Too near, she would kneel on it with her back to the lens. An arm's length off, then, and never on him.
+    const his = world.sites.farField;
+    const onHim = (x: number, z: number) => {
+      if (!his || (clue !== 'raddle' && clue !== 'docket')) return false;
+      const [dx, dz] = [x - his.body.x, z - his.body.z];
+      const [s, c] = [Math.sin(his.lie), Math.cos(his.lie)];
+      return Math.abs(dx * s + dz * c) < 1.05 && Math.abs(dx * c - dz * s) < 0.42;
+    };
+    if (low && clue && clue !== 'keel' && clue !== 'stick' && (Math.hypot(at.x - p.x, at.z - p.z) < 0.6 || onHim(p.x - (p.x - at.x) * 0.2, p.z - (p.z - at.z) * 0.2))) {
+      const came = yaw;
+      for (const a of [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2, 2.6, -2.6, Math.PI]) {
+        const [x, z] = [at.x - Math.sin(came + a) * 0.78, at.z - Math.cos(came + a) * 0.78];
+        if (onHim(x, z) || colliders.blocks(x, at.y + 0.6, z, 0.22)) continue;
+        yaw = came + a;
+        p.set(x, world.heightAt(x, z), z);
+        break;
+      }
+    }
     state.player.yaw = yaw;
     // Near enough to reach it.
     if (low) {
