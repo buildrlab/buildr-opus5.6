@@ -11050,12 +11050,17 @@ uniform sampler2D tNoise; varying vec2 vQ; varying float vA, vR; varying vec3 vP
   float sprig = heath * step(fract(aSeed.w * 9.7), 0.86) * (1.0 - mown);
   H *= mix(1.0, 0.70, sprig); bend *= mix(1.0, 0.6, sprig);
   H *= uSize > 100.0 ? mix(0.5, 1.0, smoothstep(14.0, 55.0, camD)) : 1.0; // made for far off: up close it would stand like stakes
+  float close1 = uSize > 40.0 ? smoothstep(13.0, 4.0, camD) : 0.0; H *= mix(1.0, 0.45 + 0.85 * fract(position.z * 7.3 + aSeed.w * 3.1), close1); bend += (fract(vec2(position.z * 13.7, position.z * 5.9) + aSeed.zw * 7.0) - 0.5) * 1.5 * close1;
   #else
   const float sprig = 0.0;
   #endif`:``}
   float bl = length(bend), curl = bl * t * t;
   vec3 up = normalize(mix(gn, vec3(0.0, 1.0, 0.0), 0.6));
   float W = uWidth * clamp(camD / uThin, 0.16, 1.0) * (1.0 + camD * 0.011) * (0.25 + 0.75 * keep) * step(0.01, H)${e===0?` * mix(1.0, uSize < 40.0 ? mix(0.35, 1.45, smoothstep(0.1, 0.5, t)) : 1.25, sprig) * mix(1.0, 0.62, reed) * mix(1.0, t > 0.6 ? 1.25 : 0.42, bent)`:``};
+  ${e===0?`
+  #ifdef SK_SPRIG
+  W *= 1.0 - 0.52 * close1;
+  #endif`:``}
   vec3 transformed = vec3(root.x, y - 0.03, root.y);
   transformed += up * H * t / sqrt(1.0 + curl * curl * 0.8);
   transformed.xz += bend * H * t * t * 0.62;
