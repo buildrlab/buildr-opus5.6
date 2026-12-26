@@ -53,6 +53,30 @@ function through(p: [number, number][]): { x: number; z: number }[] {
   out.push({ x: at(p.length - 1)[0], z: at(p.length - 1)[1] }); return out;
 }
 
+/** The head the caves of Maghera run in under: buttresses, a leaning slab, a gully that breaks the skyline, and benches where the beds lie back. The mouths stay as they were. */
+function headland(heights: Float32Array, nA: Noise, nB: Noise) {
+  const X0 = -312, X1 = -204, Z0 = -622, Z1 = -440, i0 = Math.floor((X0 + HALF) / CELL), j0 = Math.floor((Z0 + HALF) / CELL), W = Math.ceil((X1 - X0) / CELL), H = Math.ceil((Z1 - Z0) / CELL), old = new Float32Array(W * H);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) old[j * W + i] = heights[(j0 + j) * N + i0 + i];
+  // middle, half the breadth, how far it stands out (or is cut back), and how much it leans to one side
+  const OUT: [number, number, number, number][] = [[-532, 7.5, 6.0, 0.35], [-565, 8, 4.5, -0.2], [-496, 8.5, 6.0, 0.9], [-505.5, 4.5, -11, 0], [-476, 9, 4.0, -0.3], [-486, 3.5, -5, 0], [-457, 7, 3.5, 0.3]];
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const x = -HALF + (i0 + i) * CELL, z = -HALF + (j0 + j) * CELL, w = smooth(Z1, Z1 - 18, z) * smooth(Z0, Z0 + 14, z) * smooth(X0, X0 + 40, x) * smooth(X1, X1 - 5, x); if (w <= 0) continue;
+    let free = 1; for (const [mz, half] of MOUTHS) free *= smooth(half + 2.2, half + 6.0, Math.abs(z - mz));
+    const h0 = old[j * W + i], up = clamp((h0 - 2) / 24, 0, 1); let push = 1.6 * nA.at(z * 0.16, 4.4) + 0.8 * nB.at(z * 0.41, 1.7);
+    for (const [mz, b, by, lean] of OUT) { const q = Math.abs(z - mz - lean * 6 * (up - 0.3)) / b; if (q < 1) push += by * (1 - q * q) * (1 - q * q) * (by < 0 ? 1 : 1 - 0.35 * up); }
+    // over the mouths the brow may come and go, the arch itself may not
+    push *= w * Math.max(free, smooth(15, 21, h0));
+    const u = clamp(i - push / CELL, 0, W - 1.001), a = Math.floor(u); let h = lerp(old[j * W + a], old[j * W + a + 1], u - a);
+    const high = smooth(13.5, 18, h) * w * smooth(-296, -262, x); if (high > 0) {
+      const notch = Math.exp(-(((z + 505.5) / 5.5) ** 2)) * smooth(-275, -246, x);
+      h += high * (3.4 * nB.at(z * 0.085, x * 0.03) + 1.0 * nA.at(z * 0.23, x * 0.12) - 9 * notch);
+      const T = 6.2, bed = (h + z * 0.13 - x * 0.04 + 2.2 * nA.at(x * 0.045, z * 0.045)) / T, f = bed - Math.floor(bed); h += high * T * 0.66 * (smooth(0.30, 0.68, f) - f);
+      h = Math.max(h, Math.min(old[j * W + i], 14.5));
+    }
+    heights[(j0 + j) * N + i0 + i] = h;
+  }
+}
+
 export interface MainlandMap {
   heights: Float32Array; splat: Uint8Array;
   heightAt(x: number, z: number): number;
@@ -162,6 +186,7 @@ export function createMainland(): MainlandMap {
     if (x > -230 && x < -210) for (const [mz, half] of MOUTHS) { const w = smooth(half + 3.4, half + 0.8, Math.abs(z - mz)) * smooth(-211, -219, x); if (w > 0) h = lerp(h, magBed(x, z), w); }
     heights[j * N + i] = h;
   }
+  headland(heights, nA, nB);
   const heightAt = (x: number, z: number) => {
     const fx = clamp((x + HALF) / CELL, 0, N - 1.001), fz = clamp((z + HALF) / CELL, 0, N - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, o = j * N + i;
     // the same two triangles as the drawn ground, split from b to c

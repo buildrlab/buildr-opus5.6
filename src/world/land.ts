@@ -235,6 +235,15 @@ vec3 skRock(vec3 p, vec3 n) {
 
 /** Slieve League's own rock: thin beds of quartzite, grey, white and ochre, stained with iron, with grass and scree in the clefts. */
 export const QUARTZ = /* glsl */ `
+/** How much of the wide look a face has: the head at Maghera is a tenth the height of Slieve League, and takes it on from much nearer, drawn smaller */
+bool skHead(vec3 p) { return p.x > -330.0 && p.x < -200.0 && p.z < -430.0; }
+#ifdef LOW
+#define SK_HEAD_FAR 18.0
+#else
+#define SK_HEAD_FAR 44.0
+#endif
+float skIndoors = 0.0; // the walls of the caves keep their near look
+float skWide(vec3 p, float eye) { return skHead(p) ? (1.0 - skIndoors) * smoothstep(8.0, SK_HEAD_FAR, eye) : smoothstep(90.0, 240.0, eye); }
 float skRib = 0.5; // under 0.5 down in a cleft, over it out on a buttress; whoever knows sets it first
 /** The cliff as it is from out at sea: what is hundreds of metres long comes first, then what is tens */
 vec3 skFaceFar(vec3 p, float along) {
@@ -264,12 +273,12 @@ vec3 skFaceFar(vec3 p, float along) {
 }
 vec3 skQuartz(vec3 p, vec3 n) {
   if (n.y > 0.965 && p.y > 34.0) return vec3(0.180, 0.172, 0.160); // as level as this it is all under grass or tar, and need not be worked out
-  float along = p.x * 0.5 + p.z * 0.86, eye = distance(p, cameraPosition), wideK = smoothstep(90.0, 240.0, eye);
-  vec3 afar = vec3(0.0); if (wideK > 0.0) afar = skFaceFar(p, along);
+  float along = p.x * 0.5 + p.z * 0.86, eye = distance(p, cameraPosition), wideK = skWide(p, eye);
+  vec3 afar = vec3(0.0); if (wideK > 0.0) afar = skHead(p) ? skFaceFar(p * 4.5, along * 4.5) : skFaceFar(p, along);
   if (wideK >= 1.0) { // none of the small work below would show
     vec2 q = vec2(along + p.y * 0.10, p.y - along * 0.12) * vec2(0.058, 0.082) + 0.3; float f = texture2D(tNoise, q).r;
     vec3 c = afar * (1.0 + (f - texture2D(tNoise, q + vec2(0.028, 0.131)).r) * 0.24); float up = p.y + (f - 0.5) * 2.4;
-    c = mix(c, vec3(0.205, 0.190, 0.165), 0.45 * smoothstep(14.0, 6.0, up));
+    c = mix(c, vec3(0.205, 0.190, 0.165), skHead(p) ? 0.0 : 0.45 * smoothstep(14.0, 6.0, up));
     return mix(c, vec3(0.022, 0.026, 0.026), smoothstep(4.0, 1.4, up));
   }
   float w1 = texture2D(tNoise, vec2(along * 0.0021, p.y * 0.0040)).r, w2 = texture2D(tNoise, vec2(along * 0.011, p.y * 0.017)).r;
@@ -387,14 +396,19 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           float tg = texture2D(tNoise, vec2(dot(vW.xz, vec2(0.5, 0.86)) * 0.036, vW.y * 0.0065)).r, sc = texture2D(tNoise, vW.xz * 0.023).b;
           float hold = 0.610 + 0.17 * smoothstep(95.0, 12.0, vW.y) + (0.5 - tg) * 0.42 + (sc - 0.5) * 0.18 - (cav - 0.5) * 0.10 - 0.155 * smoothstep(-120.0, -20.0, vW.x); // the glen is greener than the cliffs
           // from far off it goes by the lie of whole buttresses, not of every ledge: green on the shoulders and the upper slopes, bare in the clefts
-          float wideK = smoothstep(90.0, 240.0, eye); 
+          float wideK = skWide(vW, eye), near0 = skHead(vW) ? 1.0 : 0.0;
           float wy = wn.y;
-          if (wideK > 0.0) { vec2 bq = textureLod(tGround, skTex(vW.xz), 3.4).rg * 2.0 - 1.0; wy = mix(wy, sqrt(max(0.02, 1.0 - dot(bq, bq))), wideK * 0.85);
+          if (wideK > 0.0) { vec2 bq = textureLod(tGround, skTex(vW.xz), 3.4 - 2.0 * near0).rg * 2.0 - 1.0; wy = mix(wy, sqrt(max(0.02, 1.0 - dot(bq, bq))), wideK * 0.85);
             // how the lie of it turns from one side to the other tells a cleft from a buttress
-            #define LIE(o) (textureLod(tGround, skTex(vW.xz + o), 3.0).rg)
+            #define LIE(o) (textureLod(tGround, skTex(vW.xz + o * (1.0 - 0.72 * near0)), 3.0 - 1.8 * near0).rg)
+            #ifdef LOW
+            if (near0 < 0.5)
+            #endif
+            {
             vec2 turn = LIE(vec2(17.0, 0.0)) - LIE(vec2(-17.0, 0.0)), turn2 = LIE(vec2(0.0, 17.0)) - LIE(vec2(0.0, -17.0));
-            skRib = clamp(0.5 + turn.x + turn2.y, 0.0, 1.0);
+            skRib = clamp(0.5 + turn.x + turn2.y, 0.0, 1.0); }
             hold = mix(hold, 0.665 + (0.5 - tg) * 0.16 + (0.5 - skRib) * 0.34 + 0.10 * smoothstep(95.0, 12.0, vW.y) + 0.50 * smoothstep(-225.0, -245.0, vW.x) * smoothstep(34.0, 14.0, vW.y + (tg - 0.5) * 30.0) - 0.13 * smoothstep(-120.0, -20.0, vW.x), wideK * 0.85); }
+          hold += 0.17 * near0;
           rv = (hold - wy) * 1.0 + fr;
           if (vW.x < -222.0 && vW.z < -505.0) rv += 0.8 * smoothstep(9.0, 5.0, vW.y) * smoothstep(0.95, 0.85, wn.y); // no grass where the tide scours the foot of it
         }
@@ -542,7 +556,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           turf *= 1.0 - 0.42 * smoothstep(-0.045, 0.0, rv);
         }
         if (TOUCHED(stony1)) {
-          rock = skRock(vW, wn) * ${main ? "mix(chipped, vec3(1.0), smoothstep(70.0, 170.0, eye))" : "chipped"}; // the chips are one tile over and over, which shows as ribs on a wall seen whole
+          rock = skRock(vW, wn) * ${main ? "mix(chipped, vec3(1.0), skHead(vW) ? smoothstep(12.0, 38.0, eye) : smoothstep(70.0, 170.0, eye))" : "chipped"}; // the chips are one tile over and over, which shows as ribs on a wall seen whole
           rock = mix(rock, vec3(0.120, 0.124, 0.070) * (0.6 + 0.8 * tong), afar * smoothstep(0.16, 0.0, rv) * 0.55 * smoothstep(0.45, 0.75, wn.y));
           rock *= 1.0 + 0.30 * smoothstep(0.05, 0.0, rv) - 0.35 * smoothstep(0.012, 0.0, rv);
         }

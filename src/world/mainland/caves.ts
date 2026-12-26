@@ -72,6 +72,7 @@ export class Caves {
           vec4 a1 = texture2D(tNoise, face * 0.11), a2 = texture2D(tNoise, face * 0.47 + 0.3), a3 = texture2D(tNoise, face * 1.9);
           vec3 gx = dFdx(vW), gy = dFdy(vW);
           Bit br = skGrain(face, abs(wn.y) > 0.75 ? gx.xz : abs(wn.x) > abs(wn.z) ? gx.zy : gx.xy, abs(wn.y) > 0.75 ? gy.xz : abs(wn.x) > abs(wn.z) ? gy.zy : gy.xy, 2.0, ${GRAIN_SIZE[2].toFixed(2)}, a1.r);
+          skIndoors = max(smoothstep(-227.0, -232.0, vW.x), step(vW.z, -595.0));
           vec3 c = skQuartz(vW, wn) * mix(vec3(1.0), br.c / vec3(0.189, 0.186, 0.176), 0.75) * mix(0.55, 1.0, br.o) * (0.75 + 0.5 * a2.a);
           // green just inside where the light still reaches, purple and black weed low down, rust from the drip
           float day = smoothstep(-243.0, -230.0, vW.x) + smoothstep(-596.0, -606.0, vW.z);
@@ -80,6 +81,9 @@ export class Caves {
           c = mix(c, vec3(0.34, 0.33, 0.29) * (0.6 + 0.6 * a3.a), smoothstep(0.55, 0.0, abs(up - 1.25 + (a1.g - 0.5) * 1.2)) * smoothstep(0.52, 0.68, a3.a * 0.55 + a2.g * 0.45) * 0.55 * (1.0 - rolled));
           c = mix(c, vec3(0.150, 0.142, 0.130) * (0.45 + 1.1 * a1.b) * (0.7 + 0.6 * a3.a), rolled * 0.75);
           c = mix(c, vec3(0.022, 0.022, 0.014) * (0.7 + a3.a), smoothstep(0.8, 0.2, up + (a2.r - 0.5) * 0.7) * 0.5 * (1.0 - 0.6 * rolled));
+          c *= mix(vec3(0.36, 0.37, 0.40), vec3(1.0), max(smoothstep(-229.0, -250.0, vW.x), step(vW.z, -595.0))); // the lip is the same wet rock as the cliff over it
+          // to an eye out in the daylight it is dark in there
+          float dazzle = mix(1.0, 0.36, smoothstep(-227.0, -214.0, cameraPosition.x) * smoothstep(-228.0, -246.0, vW.x)); c *= dazzle;
           // sand, ribbed by the last tide, damp all through and standing wet at the foot of the walls
           float bank = (a2.r - 0.5) * 0.5, lie = mix(smoothstep(0.62, 0.86, wn.y + bank * 0.5) * smoothstep(0.60, 0.22, up + bank * 0.6), smoothstep(0.10, 0.02, up + bank * 0.15), rolled), pool = 0.0; vec2 dent = vec2(0.0);
           lie = max(lie, under);
@@ -94,7 +98,7 @@ export class Caves {
           float rim = smoothstep(1.6, 0.15, (skHeight(vW.xz) - vW.y) * max(skNormal(vW.xz).y, 0.13)) * step(0.5, day);
           vec3 out0 = skNormal(vW.xz); if (rim > 0.0) { c = mix(c, skQuartz(vW, out0), rim * (1.0 - lie) * (1.0 - rolled)); wn = normalize(mix(wn, out0, rim * 0.6 * (1.0 - lie))); }
           float damp0 = (smoothstep(3.4, 0.8, up) * 0.8 + 0.25 * smoothstep(0.5, 0.7, a1.a)) * (0.4 + 0.9 * a3.a) * (1.0 - rim) * (1.0 - 0.6 * lie);
-          diffuseColor.rgb = c;`)
+          diffuseColor.rgb = c * mix(1.0, dazzle, lie);`)
         .replace('#include <normal_fragment_begin>', /* glsl */ `#include <normal_fragment_begin>
           { vec3 bmp = (vec3(a2.r, a2.g, a3.a) - 0.5) * 0.9 * smoothstep(40.0, 6.0, ey) * (1.0 - lie); bmp.xz -= dent; normal = normalize((viewMatrix * vec4(wn + bmp, 0.0)).xyz); }`)
         .replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
@@ -107,7 +111,7 @@ export class Caves {
               if (rp.z < -0.01) { vec3 h = vW + rp * (-606.0 - vW.z) / rp.z; if (h.y < 9.0) open0 = max(open0, smoothstep(0.1, -0.3, skMag(h))); }
               reflectedLight.directDiffuse += pool * fr * (aAmbSky + aSunCol * 0.12) * mix(0.03 + 0.10 * texture2D(tNoise, vec2(vW.x + vW.z, vW.y) * 0.05 + rp.xy * vec2(0.5, 0.9)).a * smoothstep(0.7, 0.1, rp.y), 0.42, open0); } }`);
     };
-    const mesh = new THREE.Mesh(g, m); mesh.name = 'magwall'; mesh.receiveShadow = false; this.object.add(mesh); this.trash.push(g, m);
+    const mesh = new THREE.Mesh(g, m); mesh.name = 'magwall'; mesh.receiveShadow = true; this.object.add(mesh); this.trash.push(g, m);
     // plain darkness behind the rim, where cliff and lining do not quite meet
     const back: number[] = [], rim: number[] = []; for (let k = 0; k < pos.length; k++) back.push(pos[k] - nor[k] * 0.9);
     for (let t = 0; t < idx.length; t += 3) { const x = pos[idx[t] * 3], z = pos[idx[t] * 3 + 2]; if (x > -242 || z < -594) rim.push(idx[t], idx[t + 1], idx[t + 2]); }

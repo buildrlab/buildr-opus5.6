@@ -752,3 +752,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 746 | Where a field wall ended, at a gate or a gap, its stones had flat black squares for ends. | Stone all the way round, in the same light as the rest. |
 | 747 | On a tablet, what Gráinne says before the match was written through its title. | The title sits under her words. |
 | 748 | On a tablet the row of eight houses lay across the end of a long goal. | It stands over beside the buttons, clear of the words. |
+| 749 | The cliff at Maghera, where the caves are, was a straight wall with a smeared picture on it. | Buttresses, a leaning slab, a gully through the brow and grassy ledges, with tipped beds of rock. |
