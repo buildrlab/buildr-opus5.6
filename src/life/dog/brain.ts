@@ -185,7 +185,7 @@ export class DogBrain {
         : c.do === 'dig'
           ? { do: 'dig', at: c.at.clone() }
           : c.do === 'sit'
-            ? { do: 'sit', at: c.at?.clone(), yaw: c.yaw }
+            ? { do: 'sit', at: c.at?.clone(), yaw: c.yaw, look: c.look?.clone() }
             : c.do === 'guard'
               ? { do: 'guard', at: c.at.clone(), yaw: c.yaw, ball: c.ball }
               : c.do === 'dive'
@@ -1133,6 +1133,10 @@ export class DogBrain {
     if (this.interestHeat > 0) {
       b.gaze.copy(this.interest);
       b.want.ears = 1;
+    }
+    if (this.cmd.look) {
+      b.gaze.copy(this.cmd.look);
+      return 1;
     }
     return 0.8;
   }

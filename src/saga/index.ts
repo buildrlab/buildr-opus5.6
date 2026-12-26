@@ -1896,7 +1896,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       const { by, yaw, out, clear } = shots.sort((p, q) => Math.min(q.clear, 1.2) - Math.min(p.clear, 1.2))[0];
       if (clear < 0.75) return null;
       life.placeDog(by, yaw);
-      life.command({ do: 'sit', at: by, yaw });
+      life.command({ do: 'sit', at: by, yaw, look: new THREE.Vector3(this.them.x, this.them.y + 1.05, this.them.z) });
       return (position, target) => {
         t += clock.dt;
         const far = 1.75 - 0.05 * t;

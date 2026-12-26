@@ -862,3 +862,5 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 856 | Every phone was given the plainest picture, however new: no cloth on the coats, no soft distance, and far fewer pixels than the screen has. | An iPhone from the 12 on, and Android phones as strong, get the fuller one. It is timed first, and a phone that is slow or runs out of memory gets the light one from then on. |
 | 857 | Once anybody was sad in a talk they stayed that sad to the end of it: Gráinne picked her team with tears in her eyes. | A feeling goes off a face again as the talk moves on, hers as well. |
 | 858 | Two days after the match the board at the pitch said 0-00. | It keeps the final score of the last match played there. |
+| 859 | Close up, Bosun was a bundle of wood shavings with two spikes for ears, and his lantern floated behind his neck. | A collie's coat in fine locks, broad ears with the tips turned over, a creased scarf, and the lantern hanging from it on his chest. |
+| 860 | "That dog is looking at me as if I owe him money," said Nóra, and he was looking at somebody else. | He is looking at her. |

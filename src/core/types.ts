@@ -632,7 +632,8 @@ export type DogCommand =
   | { do: 'lead'; to: THREE.Vector3 }
   /** Go to `at`, sniff, dig for about two seconds, then emit dog:dig. */
   | { do: 'dig'; at: THREE.Vector3 }
-  | { do: 'sit'; at?: THREE.Vector3; yaw?: number }
+  /** `look` is what he keeps his eyes on, in place of her. */
+  | { do: 'sit'; at?: THREE.Vector3; yaw?: number; look?: THREE.Vector3 }
   | { do: 'howl' }
   /** Keep goal: stand at `at` facing `yaw` and shuffle across to stay in line with `ball`, which the caller keeps up to date. */
   | { do: 'guard'; at: THREE.Vector3; yaw: number; ball: THREE.Vector3 }
