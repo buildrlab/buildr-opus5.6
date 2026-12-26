@@ -65,7 +65,9 @@
     return k.game.pastimes.find((p) => p.id === id)?.sport;
   };
   /** Lets the page catch its breath, which the crossing to the mainland needs. */
-  const breathe = () => new Promise((done) => setTimeout(done, 30));
+  // A message rather than a timer, which a page out of sight only runs once a second.
+  const { port1, port2 } = new MessageChannel();
+  const breathe = () => new Promise((done) => { port1.onmessage = done; port2.postMessage(0); });
   const still = () => { k.input.script = { x: 0, y: 0, run: false, jumpHeld: false, shield: false }; };
   /** Over to the mainland and down at one of its places, with her standing there. */
   const abroad = async (id) => {
@@ -770,8 +772,6 @@
   };
 
   Object.assign(window.__shots, {
-    // The first Sunday, after dark: the one lamp on the island is lit, 1.43 s in.
-    lamp: { seed: 'gannet-5', lit: 0, seconds: 4, bot: false, week: [0, 12], async setup() { await beat('saga:beat', 'dark', 7.4); } },
     // The last night: the band, and then the faces round it.
     band: { seed: 'gannet-5', lit: 0, seconds: 3, bot: false, week: [9, 11], async setup() { await beat('ending:round', null, 10.2); } },
     faces: { seed: 'gannet-5', lit: 0, seconds: 4.4, bot: false, week: [9, 11], async setup() { await beat('ending:round', null, 18.5); } },
