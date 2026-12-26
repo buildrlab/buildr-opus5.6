@@ -818,3 +818,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 812 | In the middle distance the hills were one plain green, with nothing on them. | Old sod banks, lines of bracken and rushes, sheep tracks and the marks of old ridges run over them, and bare rock has ragged edges. |
 | 813 | At the body she walked too far and knelt on top of him, with her back over the torn docket and in front of Packie's stick, the two best clues in the murder. | She stops beside each thing and kneels clear of it, so you see what she sees. |
 | 814 | The stones along the tops of the field walls were smeared into something like planks, right behind the sergeant when he finds you with the body. | Each face of a stone is painted square on, so they look like stone. |
+| 815 | From the cell she says Bosun is out in the rain, and there was no rain to be seen. | It falls past the bars, on him too. |
