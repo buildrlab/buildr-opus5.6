@@ -2197,6 +2197,20 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       if (fire) this.glow.copy(far).lerp(fire, 0.5).setY(far.y - 0.25);
       return 34 - 6 * this.tight + narrow * 13 + 2 * this.offer;
     }
+    if (state.lockup === 'cell') {
+      // Through a window no wider than two faces: straight in at her, and straight out at them, or the wall has most of it.
+      const hers = near === this.them;
+      state.overShoulder = !hers;
+      const drift = 0.05 * Math.sin(t * 0.22);
+      position.copy(this.her).addScaledVector(v, hers ? -1.42 - narrow * 0.25 : 0.12 - narrow * 0.1).addScaledVector(this.side, (hers ? 0.1 : 0.14) + drift);
+      position.y = hers ? this.her.y - 0.12 : near.y * 0.5 + far.y * 0.5 - 0.02;
+      target.copy(far).addScaledVector(this.side, hers ? 0.04 : 0.05);
+      target.y -= 0.1 + LOW * this.offer;
+      this.deps.camera.sharp = position.distanceTo(far);
+      this.glow.copy(far).addScaledVector(v, -0.8).addScaledVector(this.side, 0.4);
+      this.glow.y += 0.4;
+      return (hers ? 36 : 34) * (1 - 0.15 * this.tight) + narrow * 6 + 2 * this.offer;
+    }
     state.overShoulder = near === this.her;
     // Over somebody standing, down to somebody sitting: come round in front, or the coat fills the picture.
     const down = clamp((near.y - far.y - 0.15) / 0.3);

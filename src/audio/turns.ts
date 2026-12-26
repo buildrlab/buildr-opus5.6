@@ -26,6 +26,8 @@ export function turnSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
   /** What she is running on, and so are they. */
   let under: Surface = 'grass';
 
+  /** Times he has heard something, this sitting. */
+  let again = 0;
   const hear = ({ of, position }: Turn) => {
     const now = desk();
     if (!now) return;
@@ -34,12 +36,12 @@ export function turnSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
     const boots = (n: number, from: number, gain: number, fade: number) => { for (let i = 0; i < n; i++) { const g = gain * fade ** i * vary(0.12), delay = from + 0.52 * i * vary(0.03); place('heel', g, { delay, rate: 0.8 * vary(0.05) }); place('grass', g * 0.8, { delay: delay + 0.02, rate: 0.85 * vary(0.08) }); } };
     if (of === 'comes') boots(4, 0.05, 0.6, 1.08);
     // A coat, a loose stone, and the breath that goes out of a man who has been on his feet since six.
-    if (of === 'sits') { place('cloth', 0.34, { delay: 0.3 }); place('rock', 0.4, { delay: 0.72, rate: 0.7 }); place('smoke-out', 0.26, { delay: 0.95, rate: 1.25 }); folk.guard('garda2', [{ text: 'Five minutes, Martin.', hold: 3 }], position); }
+    if (of === 'sits') { again = 0; place('cloth', 0.34, { delay: 0.3 }); place('rock', 0.4, { delay: 0.72, rate: 0.7 }); place('smoke-out', 0.26, { delay: 0.95, rate: 1.25 }); folk.guard('garda2', [{ text: 'Five minutes, Martin.', hold: 3 }], position); }
     if (of === 'match' && t - struck > 6) { struck = t; place('match', 0.42, { rate: vary(0.05) }); place('smoke-in', 0.22, { delay: 0.45 }); breath = { at: t + 2.4, from: position }; }
     if (of === 'draw') { place('smoke-in', 0.3, { delay: 0.3, rate: vary(0.06) }); breath = { at: t + 2.95, from: position }; }
     if (of === 'stir') place('growl', 0.22, { reach: 9, delay: 0.55, rate: 1.05 });
     if (of === 'hush') { mixer.play('shush', 0.2, { pan: -0.1, room: 0.04 }); place('pat', 0.34, { delay: 0.35, rate: 0.95 }); }
-    if (of === 'missed') { breath = undefined; place('cloth', 0.4, { delay: 0.35 }); place('rock', 0.42, { delay: 0.45, rate: 0.8 }); boots(2, 0.7, 0.34, 1); folk.guard('garda2', [{ text: "Who's there?", hold: 1.95 }, { text: 'A sheep.', hold: 2 }], position); }
+    if (of === 'missed') { breath = undefined; place('cloth', 0.4, { delay: 0.35 }); place('rock', 0.42, { delay: 0.45, rate: 0.8 }); boots(2, 0.7, 0.34, 1); folk.guard('garda2', again++ ? [{ text: 'There it is again.', hold: 1.95 }, { text: 'That sheep has a cough.', hold: 2.2 }] : [{ text: "Who's there?", hold: 1.95 }, { text: 'A sheep.', hold: 2 }], position); }
     if (of === 'settles') { place('cloth', 0.28); place('rock', 0.26, { delay: 0.2, rate: 0.75 }); }
     if (of === 'goes') { breath = undefined; place('cloth', 0.32, { delay: 0.1 }); boots(9, 1, 0.48, 0.83); folk.guard('garda2', [{ text: 'Good night to you.', hold: 2 }], position); }
     if (of === 'seen') for (let i = 0; i < 4; i++) place('cloth', 0.34, { delay: 0.35 + 0.22 * i, reach: 14, rate: 1.15 * vary(0.12) });

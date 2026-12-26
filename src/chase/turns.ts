@@ -193,6 +193,7 @@ export function* sitDown(night: Night, wall: FieldWall, stage: Stage, ui: Ui, cl
     hud.say('He has not seen you. Keep still, and keep Bosun quiet.');
     yield 2.4;
 
+    let missed = 0;
     for (const [i, most] of STIRS.entries()) {
       /* He has smelt the tobacco, or a mouse. */
       tell('stir', dog.clone());
@@ -227,7 +228,7 @@ export function* sitDown(night: Night, wall: FieldWall, stage: Stage, ui: Ui, cl
         now('look');
         still();
         hud.say('Too late, but he is looking over your head. Stay down.');
-        ui.say([said("Who's there?"), said('A sheep.')]);
+        ui.say(missed++ ? [said('There it is again.'), said('That sheep has a cough.')] : [said("Who's there?"), said('A sheep.')]);
         yield () => doing === 'smoke';
         tell('settles');
         yield 0.8;

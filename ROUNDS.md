@@ -819,3 +819,5 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 813 | At the body she walked too far and knelt on top of him, with her back over the torn docket and in front of Packie's stick, the two best clues in the murder. | She stops beside each thing and kneels clear of it, so you see what she sees. |
 | 814 | The stones along the tops of the field walls were smeared into something like planks, right behind the sergeant when he finds you with the body. | Each face of a stone is painted square on, so they look like stone. |
 | 815 | From the cell she says Bosun is out in the rain, and there was no rain to be seen. | It falls past the bars, on him too. |
+| 816 | Talking through the bars of the cell, she was half behind a blank wall, and the wall had most of the picture. | You look straight in at her and straight out at whoever has come to the window. |
+| 817 | If Bosun barked twice, the guard smoking on the wall said the very same thing twice. | "There it is again. That sheep has a cough." |
