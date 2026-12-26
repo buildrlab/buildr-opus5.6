@@ -21,6 +21,8 @@ const FACING = 0x2d3752;
 const SILVER = 0xb9bcc0;
 /** The cloth of the tunic. */
 const THICK = 0.012;
+/** What the peak of a guard's cap keeps the light off, for the face under it. */
+const PEAK = [0.0455, 0.117, 0.169, 0.42] as const;
 
 /** Something turned on a lathe and then pushed out of round: `ring` gives the points of each row at an angle. */
 function turned(keep: Keep, rows: number, ring: (row: number, a: number) => [number, number, number], round = 56): THREE.BufferGeometry {
@@ -242,8 +244,20 @@ const bars: wear.Garment = (t) =>
     narrow: 3,
   });
 /** The collar of a coat, standing a little and turned over on the shoulders, with its corners meeting the lapels. */
-const lapelled = (colour: number, fall: number, open: number, kind: 'serge' | 'tweed' = 'serge'): wear.Garment =>
-  wear.collar({ colour, kind, open: open + 0.2, round: 0.07, tall: 0.022, fall, point: 0.012, out: 0.026, low: 0.004, thick: 0.004 });
+const lapelled = (colour: number, fall: number, open: number, above: number, kind: 'serge' | 'tweed' = 'serge'): wear.Garment =>
+  wear.collar({
+    colour,
+    kind,
+    open: open + 0.2,
+    round: 0.07,
+    tall: 0.022,
+    fall,
+    point: 0.012,
+    out: 0.026,
+    low: 0.004,
+    thick: 0.004,
+    above,
+  });
 /** A strap along each shoulder, buttoned by the neck. */
 const straps: wear.Garment = (t) =>
   t.wrap({
@@ -268,21 +282,21 @@ const tunic: wear.Garment[] = [
     shut: 1.21,
     to: 0.79,
     thick: THICK,
-    lapels: { wide: 0.052, proud: 0.009, colour: FACING },
+    lapels: { wide: 0.052, proud: 0.005, colour: FACING, top: 1.36 },
     buttons: { colour: SILVER, metal: true, at: [1.19, 1.12, 1.05, 0.98], across: 0.012 },
     pockets: [
-      { x: 0.082, y: 1.215, wide: 0.072, deep: 0.034 },
-      { x: 0.108, y: 0.935, wide: 0.115, deep: 0.05 },
+      { x: 0.082, y: 1.215, wide: 0.072, deep: 0.034, flap: true },
+      { x: 0.108, y: 0.935, wide: 0.115, deep: 0.05, flap: true },
     ],
   }),
-  lapelled(FACING, 0.028, 0.3),
+  lapelled(FACING, 0.028, 0.3, 0.0065),
   straps,
   (t) => {
     for (const s of [1, -1]) {
-      t.button(0.082 * s, 1.208, 0.017, 0.006, SILVER, true);
-      t.button(0.108 * s, 0.922, 0.018, 0.0075, SILVER, true);
+      t.fasten(0.082 * s, 1.208, 0.0068, 0.006, SILVER);
+      t.fasten(0.108 * s, 0.922, 0.0078, 0.0075, SILVER);
       // The crest on each lapel.
-      t.button(0.072 * s, 1.305, 0.0195, 0.0075, SILVER, true);
+      t.fasten(0.072 * s, 1.305, 0.0062, 0.0075, SILVER);
     }
   },
   bars,
@@ -379,13 +393,13 @@ export const STRANGERS: Record<GuestId, FolkLook> = {
         shut: 1.06,
         to: 0.77,
         thick: 0.015,
-        lapels: { wide: 0.055, proud: 0.01, colour: 0x656356 },
+        lapels: { wide: 0.055, proud: 0.006, colour: 0x656356, top: 1.36 },
         pockets: [
           { x: 0.112, y: 0.935, wide: 0.12, deep: 0.05 },
           { x: 0.098, y: 1.23, wide: 0.07, deep: 0.02 },
         ],
       }),
-      lapelled(0x656356, 0.03, 0.32, 'tweed'),
+      lapelled(0x656356, 0.03, 0.32, 0.007, 'tweed'),
       wear.elbows(0x5a4128, 'plain', true),
     ],
   },
@@ -398,22 +412,23 @@ export const STRANGERS: Record<GuestId, FolkLook> = {
       brow: 0x4b382c,
       iris: 0x4c4a36,
       ruddy: 0.8,
+      brim: [0.044, 0.146, 0.166, 0.12],
       stubble: 0.12,
       beard: 0x4a3a30,
       bushy: 1.3,
       bones: {
         age: 0.55,
         man: true,
-        full: 1.6,
+        full: 1.35,
         jaw: 1.18,
         long: 0.94,
         chin: 0.85,
         ridge: 0.35,
         hood: 0.3,
         lips: 1.15,
-        calm: 0.5,
-        merry: 0.9,
-        mouth: 1.12,
+        calm: 0.8,
+        merry: 0.15,
+        mouth: 1.04,
         eyes: 0.92,
         nose: { long: 0.96, wide: 1.32, up: 0.25 },
       },
@@ -438,10 +453,10 @@ export const STRANGERS: Record<GuestId, FolkLook> = {
         shut: 1.08,
         to: 0.9,
         thick: 0.018,
-        lapels: { wide: 0.074, proud: 0.012, colour: 0xc6a97c },
+        lapels: { wide: 0.074, proud: 0.0075, colour: 0xc6a97c, top: 1.36 },
         pockets: [{ x: 0.118, y: 0.93, wide: 0.12, deep: 0.052 }],
       }),
-      lapelled(0xc6a97c, 0.042, 0.32),
+      lapelled(0xc6a97c, 0.042, 0.32, 0.0085),
     ],
     hem: hem([{ colour: 0xb39468, from: 0.985, to: 0.47, wide: [0.21, 0.255], round: -2.6, deep: 1.12, kind: 'serge' }]),
   },
@@ -453,6 +468,7 @@ export const STRANGERS: Record<GuestId, FolkLook> = {
       brow: 0x6d625a,
       iris: 0x5d6b6e,
       ruddy: 0.6,
+      brim: PEAK,
       stubble: 0.6,
       beard: 0x6b6058,
       bushy: 1.5,
@@ -489,6 +505,7 @@ export const STRANGERS: Record<GuestId, FolkLook> = {
       brow: 0x9a5a2a,
       iris: 0x6b93ad,
       ruddy: 0.5,
+      brim: PEAK,
       freckles: 0.7,
       bushy: 1,
       bones: {
@@ -522,6 +539,7 @@ export const STRANGERS: Record<GuestId, FolkLook> = {
       brow: 0x201712,
       iris: 0x4a3524,
       ruddy: 0.7,
+      brim: PEAK,
       stubble: 0.7,
       beard: 0x2c221d,
       bushy: 2,
@@ -547,6 +565,7 @@ export const STRANGERS: Record<GuestId, FolkLook> = {
       brow: 0x5c4a38,
       iris: 0x5e7a5a,
       ruddy: 0.45,
+      brim: PEAK,
       stubble: 0.2,
       beard: 0x5c4a38,
       bushy: 1.3,
@@ -612,10 +631,10 @@ export const STRANGERS: Record<GuestId, FolkLook> = {
         shut: 1.12,
         to: 0.91,
         thick: 0.009,
-        lapels: { wide: 0.04, proud: 0.005, colour: 0x7d8187 },
+        lapels: { wide: 0.04, proud: 0.004, colour: 0x7d8187, top: 1.36 },
         buttons: { colour: 0x33353a, at: [1.1, 1.0], across: 0.011 },
       }),
-      lapelled(0x7d8187, 0.024, 0.3),
+      lapelled(0x7d8187, 0.024, 0.3, 0.005),
       wear.coat({
         colour: MACINTOSH,
         kind: 'twill',

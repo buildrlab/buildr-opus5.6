@@ -1,4 +1,4 @@
-/** What a boat leaves on the water: churned foam behind the stern, a feathered line off each side, and a ring where each oar came out. */
+/** What a boat leaves on the water: a thin broken line of foam off the stern, a feathered line off each side, and a whirl where each oar came out. */
 import * as THREE from 'three';
 import { clamp } from '../core/math';
 
@@ -58,36 +58,39 @@ export class Wake {
         // The walls between bubbles, wandering a little.
         float net(vec2 p) { p += 0.35 * vec2(noise(p * 1.7 + uTime * 0.15), noise(p * 1.7 + 9.0)); return 1.0 - smoothstep(0.0, 0.2, abs(noise(p) - 0.5)); }
         void main() {
-          float fresh = vWake.z, old = 1.0 - fresh, a;
+          float fresh = vWake.z, old = 1.0 - fresh, a, shade = 1.0;
           // Fine foam runs together into an even grey far off.
           float fine = 1.0 - smoothstep(14.0, 45.0, vFar);
-          float cells = mix(0.42, max(net(vAt * 3.1), 0.8 * net(vAt * 7.3 + 4.0)), fine);
+          float cells = mix(0.42, max(net(vAt * 5.3), 0.85 * net(vAt * 11.7 + 4.0)), fine);
           float specks = mix(0.5, noise(vAt * 19.0), fine);
           if (vWake.w < 0.0) {
-            // Pushed about by the chop, and broken where a wave crosses it, so that it never looks drawn.
-            float push = noise(vAt * 2.3 + uTime * 0.25);
-            float r = length(vWake.xy) + 0.24 * (push - 0.5) + 0.10 * (noise(vAt * 5.1 - uTime * 0.2) - 0.5), size = 0.2 + 0.72 * (1.0 - fresh * fresh), wide = 0.05 + 0.09 * old;
-            float broken = smoothstep(0.36, 0.72, noise(vAt * 1.7 + 31.0));
-            float ring = (1.0 - smoothstep(0.0, wide, abs(r - size))) + 0.5 * (1.0 - smoothstep(0.0, wide, abs(r - size * 0.62)));
-            // Where the blade came out: a small whirl of froth, wound tighter toward its middle.
-            float turn = 1.3 * (1.0 - smoothstep(0.0, 0.5, r)) + 1.5 * old, cs = cos(turn), sn = sin(turn);
-            vec2 q = mat2(cs, sn, -sn, cs) * vWake.xy;
-            float froth = mix(0.4, max(net(q * 6.5 + vAt.x * 0.01), 0.75 * net(q * 13.0 + 7.0)) * (0.55 + 0.45 * specks), fine);
-            float puddle = (1.0 - smoothstep(0.12, 0.30 + 0.30 * old, r)) * smoothstep(0.15, 0.85, froth) * fresh;
-            a = -vWake.w * fresh * (0.13 * ring * broken * (0.4 + 0.6 * specks) + 0.55 * puddle);
+            // Where the blade came out the water goes round: a smooth dimple, two arms of light winding into it, and a little froth in its eye.
+            vec2 q = vWake.xy + 0.28 * (vec2(noise(vAt * 2.3 + uTime * 0.25), noise(vAt * 2.3 + 17.0 - uTime * 0.2)) - 0.5) + 0.14 * (vec2(noise(vAt * 6.1), noise(vAt * 6.1 + 9.0)) - 0.5);
+            float r = length(q), size = 0.34 + 0.50 * sqrt(old), in1 = 1.0 - smoothstep(size * 0.55, size, r);
+            float turn = atan(q.y, q.x) * 2.0 + 5.5 * log(r + 0.10) + 6.0 * sqrt(old) + 1.0;
+            float arm = sin(turn), far = 0.35 + 0.65 * fine;
+            float light = in1 * smoothstep(0.35, 1.0, arm) * smoothstep(0.03, 0.14, r) * smoothstep(0.30, 0.75, noise(vAt * 3.7 + uTime * 0.3)) * 0.20 * fresh, dark = in1 * (0.45 + 0.55 * smoothstep(0.3, -0.9, arm)) * 0.17 * fresh;
+            float froth = (1.0 - smoothstep(0.04, 0.10 + 0.22 * fresh, r)) * mix(0.4, max(net(q * 8.0), 0.7 * specks), fine) * fresh * fresh * 0.75;
+            // and one low swell going away from it: round, soft, and lit on the one side of it only
+            float r1 = length(vWake.xy) + 0.05 * (noise(vAt * 1.3 + 31.0) - 0.5), out1 = 0.30 + 0.72 * old, off1 = (r1 - out1) / (0.07 + 0.07 * old);
+            float side = 0.5 + 0.5 * dot(vWake.xy / max(r, 0.05), vec2(0.6, 0.8)), swell = exp(-off1 * off1) * (1.0 - smoothstep(0.95, 1.12, r1)) * fresh;
+            float ring = swell * side * side * 0.13; dark = max(dark, swell * (1.0 - side) * 0.12);
+            light = max(max(light, froth), ring);
+            a = -vWake.w * far * max(light, dark);
+            shade = light >= dark ? 1.0 : 0.16;
           } else {
-            float x = abs(vWake.x), wide = 0.34 + 1.05 * old;
+            float x = abs(vWake.x), wide = 0.15 + 0.42 * old;
             // Torn wider and thinner the older it is.
-            float churn = 1.0 - smoothstep(0.35 * wide, wide, x + 0.24 * (noise(vAt * 1.3) - 0.5));
-            churn *= smoothstep(0.18 + 0.75 * old, 0.75 + 0.6 * old, cells * 0.75 + specks * 0.3 + 0.35 * fresh * fresh);
+            float churn = 1.0 - smoothstep(0.30 * wide, wide, x + (0.10 + 0.25 * old) * (noise(vAt * 1.3) - 0.5));
+            churn *= smoothstep(0.18 + 0.75 * old, 0.75 + 0.6 * old, cells * 0.55 + specks * 0.42 + 0.20 * fresh * fresh);
             // Off the bow: little waves lying across one another, each with a white lip.
             float line = 0.62 + 2.2 * old, off = (x - line) / (0.1 + 0.3 * old);
             float comb = smoothstep(0.35, 0.95, sin(vWake.y * 5.2 - x * 4.4 + 1.6 * noise(vAt * 0.9)));
             float lip = exp(-off * off) * comb * (0.35 + 0.65 * specks);
-            a = vWake.w * (0.85 * churn * fresh + 0.5 * lip * fresh * fresh);
+            a = vWake.w * (0.52 * churn * fresh * fresh * smoothstep(0.20, 0.55, noise(vAt * vec2(0.9) + 5.0) + 0.45 * fresh) + 0.22 * smoothstep(0.35, 0.75, noise(vAt * 0.7 + 3.0)) * lip * fresh * fresh);
           }
           if (a < 0.01) discard;
-          gl_FragColor = vec4(uLight, min(a, 0.8));
+          gl_FragColor = vec4(uLight * shade, min(a, 0.8));
         }`,
     }));
     this.mesh.frustumCulled = false;

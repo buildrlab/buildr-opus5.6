@@ -776,7 +776,7 @@ export class Game {
       walk.left = 0;
       walk.next.copy(at);
       let [a, b] = [x, z];
-      // The furthest of it that she can walk straight to, with room to spare past any house or wall, or if not then with a little, or if not then brushing by.
+      // The furthest of it that she can walk straight to, with room to spare past any house or wall, or if not then with a little, or if not then brushing by. With something in the way of all of it, only the nearest: the furthest could be behind the house she is up against.
       let kind = -1;
       path.forEach((q, i) => {
         const far = Math.hypot(q.x - x, q.z - z);
@@ -784,8 +784,8 @@ export class Game {
         [a, b] = [q.x, q.z];
         if (far < 1.5 || walk.left > 24) return;
         // The middle of the square she is in is only for when there is nothing better: it may be behind her.
-        const is = i === 0 || !this.plain(x, z, q) ? 0 : this.open(x, z, q, 1.1) ? 3 : this.open(x, z, q, 0.4) ? 2 : 1;
-        if (is < kind || (is === 0 && kind === 0)) return;
+        const is = i === 0 || !this.plain(x, z, q) ? 0 : this.open(x, z, q, 1.1) ? 4 : this.open(x, z, q, 0.4) ? 3 : this.open(x, z, q, 0.1) ? 2 : 1;
+        if (is < kind || (is < 2 && is === kind)) return;
         kind = is;
         walk.next.set(a, 0, b);
       });

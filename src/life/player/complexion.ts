@@ -21,6 +21,8 @@ export interface Complexion {
   stubble?: number;
   beard?: THREE.ColorRepresentation;
   rouge?: number;
+  /** What is worn that shades it: how high the underside of the brim is, how far it reaches to the side and to the front, and how steeply it falls. */
+  brim?: readonly [high: number, side: number, front: number, fall: number];
 }
 
 /** What the brow and eyes are doing, for the lines that come and go with it: x lifted, y knitted, z smiling. And w, how near to tears. */
@@ -28,12 +30,45 @@ export type Felt = { value: THREE.Vector4 };
 
 const f = (n: number) => n.toFixed(5);
 
+/** How much of a light gets to `p` past the brim of a hat, and how much of the sky. Its shadow is too small and too near for a shadow map. */
+const BRIM = /* glsl */ `
+  uniform vec4 uBrim;
+  float pastBrim(vec3 p, vec3 toward) {
+    vec3 s = normalize(toward * normalMatrix);
+    if (s.y < 0.02) return 1.0;
+    float t = max(0.0, (uBrim.x - p.y - uBrim.w * (p.z - 0.09)) / max(0.05, s.y + uBrim.w * s.z));
+    vec2 q = vec2(p.x + s.x * t, p.z + s.z * t + 0.026) / uBrim.yz;
+    float soft = 0.012 + 0.3 * t;
+    return smoothstep(1.0 - soft, 1.0 + soft, length(q));
+  }
+  float underBrim(vec3 p) { return 1.0 - 0.62 * exp(-max(0.0, uBrim.x - p.y) / 0.034) * smoothstep(-0.03, 0.03, p.z); }`;
+/** Lets the shadow fall on whatever has its place on the face in `at`. The lamp in the lock-up sees to its own in lamplit(). */
+function shaded(
+  s: { uniforms: Record<string, THREE.IUniform>; fragmentShader: string },
+  brim: readonly number[] | undefined,
+  at: string,
+): void {
+  if (!brim) return;
+  s.uniforms.uBrim = { value: new THREE.Vector4().fromArray(brim) };
+  const sun = 'getDirectionalLightInfo( directionalLight, directLight );';
+  s.fragmentShader = s.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform mat3 normalMatrix;')
+    .replace('void main() {', `#define UNDER_BRIM\n${BRIM}\nvec3 cHead;\nvoid main() {\ncHead = ${at};`)
+    .replace(
+      '#include <lights_fragment_begin>',
+      THREE.ShaderChunk.lights_fragment_begin.replace(
+        sun,
+        `${sun}\n\t\tdirectLight.color *= mix(0.06, 1.0, pastBrim(cHead, directionalLight.direction));`,
+      ),
+    );
+}
+
 /** Lines and pores as heights in metres, at p of the resting face. */
 const RELIEF = /* glsl */ `
   float a = abs(p.x);
   float old = uAge * uAge;
   // The grain of it. Young skin has next to none: in low light anything more looks like clay.
-  float grain = (0.00003 + 0.00016 * old) * cNoise(p * 620.0) + (0.00001 + 0.00017 * old) * cNoise(p * 260.0);
+  float grain = (0.00003 + 0.00011 * old) * cNoise(p * 620.0) + (0.00001 + 0.00008 * old) * cNoise(p * 260.0);
   if (p.z < 0.012) return grain;
   float n1 = cNoise(p * vec3(60.0, 90.0, 60.0));
   float h = grain;
@@ -53,7 +88,7 @@ const RELIEF = /* glsl */ `
   h -= 0.00007 * old * bag * smoothstep(0.3, 0.65, cNoise(p * 130.0)) * smoothstep(0.42, 0.0, abs(fract((p.y + 5.0 * (a - 0.033) * (a - 0.033)) / 0.0024 + 0.25 * n1) - 0.5));
   // Cheeks gone soft, and lines down to the upper lip.
   float cheek = smoothstep(0.03, 0.045, a) * smoothstep(0.02, 0.0, p.y);
-  h -= 0.0003 * old * cheek * (1.0 - smoothstep(0.0007, 0.0018, cPx)) * cRidge(vec3(p.x * 60.0 + p.y * 70.0, p.y * 45.0, p.z * 120.0));
+  h -= 0.00013 * old * cheek * (1.0 - smoothstep(0.0007, 0.0018, cPx)) * cRidge(vec3(p.x * 60.0 + p.y * 70.0, p.y * 45.0, p.z * 120.0));
   h -= 0.0004 * old * smoothstep(0.3, 0.75, cNoise(p * vec3(330.0, 60.0, 60.0) + uOwn)) * smoothstep(0.24, 0.0, abs(fract(p.x / 0.0034 + 0.9 * n1) - 0.5)) * smoothstep(uMouth - 0.004, uMouth + 0.004, p.y) * smoothstep(uMouth + 0.018, uMouth + 0.01, p.y) * smoothstep(0.024, 0.016, a);
   // Lips are creased from edge to edge.
   float lip = smoothstep(1.02, 0.85, vMade.y);
@@ -126,6 +161,9 @@ const LOOK = /* glsl */ `
     cOpen *= 1.0 - 0.4 * exp(-pow(p.x / 0.02, 2.0) - pow((p.y - uMouth + 0.0155) / 0.0055, 2.0));
     cOpen *= 1.0 - 0.2 * smoothstep(0.034, 0.05, a) * smoothstep(0.0, -0.03, p.y) * smoothstep(0.075, 0.06, a);
     cOpen *= mix(1.0, 0.7, smoothstep(uMouth - 0.036, uMouth - 0.056, p.y));
+    #ifdef UNDER_BRIM
+    cOpen *= underBrim(p);
+    #endif
     vec2 nostril = (vec2(a, p.y) - uNose.xy) / vec2(0.0033, 0.0016);
     tone *= mix(vec3(1.0), mix(vec3(0.22, 0.09, 0.075), vec3(0.34, 0.17, 0.145), uNose.z), smoothstep(1.4 + 0.5 * uNose.z, 0.4 - 0.3 * uNose.z, length(nostril)));
     // Lips.
@@ -162,6 +200,7 @@ const LOOK = /* glsl */ `
 
 export function complexion(look: Complexion, skull: Skull, own: number, feel: Felt, plain: boolean): THREE.MeshStandardMaterial {
   const { bones } = look;
+  const shade = plain ? undefined : look.brim;
   const m = new THREE.MeshStandardMaterial({ color: look.skin, roughness: 0.55, emissive: 0x3a2018, emissiveIntensity: 0.16 });
   const skin = new THREE.Color(look.skin);
   const lips = skin.clone().multiply(bones.man ? new THREE.Color(0.84, 0.5, 0.46) : new THREE.Color(0.7, 0.33, 0.33));
@@ -182,7 +221,7 @@ export function complexion(look: Complexion, skull: Skull, own: number, feel: Fe
     uArch: { value: new THREE.Vector2(skull.brow(0) - skull.arch * Math.sin(0.1 * Math.PI), skull.arch) },
     uNose: { value: new THREE.Vector3(0.0066 * (bones.nose?.wide ?? 1), skull.base + 0.0004, bones.soft ?? 0) },
   };
-  m.customProgramCacheKey = () => 'life-complexion' + (plain ? '-plain' : '');
+  m.customProgramCacheKey = () => 'life-complexion' + (plain ? '-plain' : '') + (shade ? '-brim' : '');
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
@@ -223,13 +262,15 @@ export function complexion(look: Complexion, skull: Skull, own: number, feel: Fe
       reflectedLight.directSpecular *= 1.0 - cGrown; reflectedLight.indirectSpecular *= 1.0 - cGrown;`,
     );
     lamplit(s);
+    shaded(s, shade, 'vCut');
     moonlit(s);
   };
   return m;
 }
 
 /** Both eyeballs in one mesh. They never turn: the shader looks the way `look` says, x to the left and y down, in radians. */
-export function eyeballs(iris: THREE.ColorRepresentation, age: number, fine: boolean, feel: Felt) {
+export function eyeballs(iris: THREE.ColorRepresentation, age: number, fine: boolean, feel: Felt, brim?: Complexion['brim']) {
+  const shade = fine ? brim : undefined;
   const look = { value: new THREE.Vector2() };
   const lids = { value: new THREE.Vector2(0.0058, 0.0054) };
   const one = new THREE.SphereGeometry(BALL.r, fine ? 24 : 12, fine ? 18 : 9, 0, Math.PI, 0.35, Math.PI - 0.7);
@@ -255,7 +296,7 @@ export function eyeballs(iris: THREE.ColorRepresentation, age: number, fine: boo
   g.setIndex(index);
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.07 });
   const uniforms = { uLook: look, uLid: lids, uIris: { value: new THREE.Color(iris) }, uAge: { value: age }, uFeel: feel };
-  m.customProgramCacheKey = () => 'life-eye';
+  m.customProgramCacheKey = () => 'life-eye' + (shade ? '-brim' : '');
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
@@ -338,9 +379,13 @@ export function eyeballs(iris: THREE.ColorRepresentation, age: number, fine: boo
         #endif
         #include <opaque_fragment>`,
       )
-      .replace('void main() {', 'uniform mat3 normalMatrix;\nvec3 normalMatrixOf(vec3 v) { return normalMatrix * v; }\nvoid main() {')
+      .replace(
+        'void main() {',
+        `${shade ? '' : 'uniform mat3 normalMatrix;'}\nvec3 normalMatrixOf(vec3 v) { return normalMatrix * v; }\nvoid main() {`,
+      )
       .replace('(viewMatrix * vec4(0.0)).xyz + ', '');
     lamplit(s, true);
+    shaded(s, shade, `vec3(vSide * ${f(BALL.x)}, ${f(BALL.y)}, ${f(BALL.z)}) + ${f(BALL.r)} * vBall`);
     moonlit(s, 0.4);
   };
   return { geometry: g, material: m, look, lids };

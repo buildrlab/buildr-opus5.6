@@ -36,10 +36,13 @@ interface Corner {
   d: number;
   tag: Tag;
 }
+type Beside = Pick<Corner, 'p' | 'n' | 'w'>;
 const SHADE = (ny: number) => 0.84 + 0.16 * clamp(ny * 0.6 + 0.6);
 
 export class Tailor {
   readonly parts: THREE.BufferGeometry[] = [];
+  /** How far off the body the coat is, once there is one. */
+  over: ((x: number, y: number, z: number) => number) | null = null;
   /** Where each colour lies in what is made, so that it can be dyed again: part, first and how many corners. */
   readonly dyed: { colour: number; part: number }[] = [];
   private position: ArrayLike<number>;
@@ -207,6 +210,36 @@ export class Tailor {
     return best;
   }
 
+  /** The body as a smooth sheet close by: a place on it, which way it faces there and which bones carry it. */
+  private beside(q: THREE.Vector3): Beside | null {
+    const reach = 0.036;
+    const p = new THREE.Vector3();
+    const n = new THREE.Vector3();
+    const w = new Map<number, number>();
+    let all = 0;
+    for (let i = 0; i < this.position.length; i += 3) {
+      const [x, y, z] = [this.position[i], this.position[i + 1], this.position[i + 2]];
+      if (Math.abs(y - q.y) > reach) continue;
+      const near = 1 - ((x - q.x) ** 2 + (y - q.y) ** 2 + (z - q.z) ** 2) / reach ** 2;
+      if (near <= 0) continue;
+      const much = near * near;
+      all += much;
+      p.x += x * much;
+      p.y += y * much;
+      p.z += z * much;
+      n.x += this.normal[i] * much;
+      n.y += this.normal[i + 1] * much;
+      n.z += this.normal[i + 2] * much;
+      for (let k = 0; k < 4; k++) {
+        const j = (i / 3) * 4 + k;
+        if (this.sw[j] > 0) w.set(this.si[j], (w.get(this.si[j]) ?? 0) + this.sw[j] * much);
+      }
+    }
+    if (!all) return null;
+    for (const [k, v] of w) w.set(k, v / all);
+    return { p: p.divideScalar(all), n: n.normalize(), w };
+  }
+
   /** Any small thing, sewn on where the cloth is: `g` faces +z with its middle at nought. */
   sew(g: THREE.BufferGeometry, at: Corner, off: number, colour: number, o: { kind?: ClothKind; leather?: boolean } = {}): void {
     const s = new Skin(CLOTH[o.kind ?? 'plain'], o.leather ? 1 : 0, colour);
@@ -233,6 +266,12 @@ export class Tailor {
     s.index.push(...(g.index!.array as unknown as number[]));
     g.dispose();
     this.push(s);
+  }
+
+  /** One that sits `more` above the coat, wherever its folds have taken it. */
+  fasten(x: number, y: number, more: number, r: number, colour: number): void {
+    const at = this.on(x, y);
+    if (at) this.button(x, y, (this.over?.(at.p.x, at.p.y, at.p.z) ?? 0) + more, r, colour, true);
   }
 
   button(x: number, y: number, off: number, r: number, colour: number, metal = false): void {
@@ -278,9 +317,11 @@ export class Tailor {
     low?: number;
     thick?: number;
     shut?: number;
+    /** Lies over a coat this far above it, and not only over the body. */
+    above?: number;
   }): void {
     const N = this.fine ? 44 : 20;
-    const { tall, fall, point = 0, round = 0.062, out = 0.016, low = 0, thick = 0.003, shut = 0 } = o;
+    const { tall, fall, point = 0, round = 0.062, out = 0.016, low = 0, thick = 0.003, shut = 0, above } = o;
     const s = new Skin(CLOTH[o.kind], 0, o.colour);
     const chest = this.bone('chest');
     const neck = this.bone('neck');
@@ -327,6 +368,7 @@ export class Tailor {
             [0.014, 0],
             [0.014, -0.006],
           ];
+      const laid: Beside[] = [];
       for (const [k, [r, y]] of row.entries()) {
         const w = round + r;
         // The front edge slants away from the throat on its way down to the point.
@@ -335,18 +377,43 @@ export class Tailor {
         // It lies on the slope of the shoulder, so further out is lower at the sides.
         const p = new THREE.Vector3(Math.sin(b) * w * 0.98, base + y, Math.cos(b) * w * 1.04 - 0.008 + 0.006 * ahead);
         // The points lie on whatever is under them.
-        const under = deep > 0.25 && Math.cos(b) > 0.3 ? this.on(p.x, p.y) : null;
+        const under = above === undefined && deep > 0.25 && Math.cos(b) > 0.3 ? this.on(p.x, p.y) : null;
         if (under) {
           const rest = under.p.z + out * 0.55 + (k < 8 ? thick : 0);
           p.z = lerp(p.z, clamp(p.z, rest, rest + 0.004), smooth(0.25, 0.6, deep) * smooth(0.3, 0.6, Math.cos(b)));
         }
+        let held = new Map([
+          [chest, 1 - 0.35 * clamp(y / 0.05)],
+          [neck, 0.35 * clamp(y / 0.05)],
+        ]);
+        // Over a coat it goes where the coat goes, when a shoulder is lifted or an arm.
+        if (above !== undefined && k > 4 && k < 8) {
+          const flat = this.beside(p);
+          if (flat) {
+            const rest = (this.over?.(flat.p.x, flat.p.y, flat.p.z) ?? 0) + above + thick;
+            const off = side.subVectors(p, flat.p).dot(flat.n);
+            p.addScaledVector(flat.n, (clamp(off, rest, rest + 0.004) - off) * smooth(0.1, 0.5, deep));
+            laid[k] = { p: p.clone(), n: flat.n, w: flat.w };
+            held = flat.w;
+          }
+        } else if (above !== undefined && (k === 3 || k === 4)) {
+          // Where it turns over it only has to clear the coat.
+          const flat = this.beside(p);
+          if (flat) {
+            const rest = (this.over?.(flat.p.x, flat.p.y, flat.p.z) ?? 0) + above + 0.003;
+            p.addScaledVector(flat.n, Math.max(0, rest - side.subVectors(p, flat.p).dot(flat.n)));
+            held = flat.w;
+          }
+        } else if (above !== undefined && laid[15 - k]) {
+          // The underside goes with the top of it, a cloth's thickness below.
+          const top = laid[15 - k];
+          p.copy(top.p).addScaledVector(top.n, -thick);
+          held = top.w;
+        }
         s.corner(
           p,
           new THREE.Vector3(0, 1, 0),
-          new Map([
-            [chest, 1 - 0.35 * clamp(y / 0.05)],
-            [neck, 0.35 * clamp(y / 0.05)],
-          ]),
+          held,
           // Inside the fold it is always shade.
           turnOver && k > 7 ? 0.62 : 1,
         );
@@ -511,9 +578,10 @@ interface Coat {
   /** How low it comes. */
   to: number;
   thick?: number;
-  lapels?: { colour?: number; wide: number; proud?: number };
+  /** `top` is where they end above, at the front edge. */
+  lapels?: { colour?: number; wide: number; proud?: number; top?: number };
   buttons?: { colour: number; metal?: boolean; at: number[]; r?: number; across?: number };
-  pockets?: { y: number; x: number; wide: number; deep: number }[];
+  pockets?: { y: number; x: number; wide: number; deep: number; flap?: boolean }[];
   /** Colour of the bands at the cuffs and bottom edge. */
   bands?: number;
 }
@@ -584,6 +652,7 @@ export const coat =
         thick * (1 + 0.5 * smooth(1.02, o.to, y)) + 0.014 * smooth(0.97, 0.82, y) - 0.4 * thick * smooth(0.02, 0, front(x, y, z));
       return lerp(trunk + (t.fine ? drawn(x, y, z) * smooth(0, 0.05, front(x, y, z)) : 0), on, arm);
     };
+    t.over = off;
     t.wrap({ where, out: off, colour: o.colour, kind: o.kind, hides: true });
     if (o.bands !== undefined)
       t.wrap({
@@ -599,14 +668,14 @@ export const coat =
         kind: o.kind,
       });
     if (o.lapels) {
-      const { wide, colour } = o.lapels;
+      const { wide, colour, top = 1.332 } = o.lapels;
       const grow = (y: number) => wide * smooth(o.shut - 0.01, 1.31, y);
       t.wrap({
         where: (x, y, z, tag) => {
           if (tag !== 'body' && tag !== 'collar') return -1;
           if (z < 0) return -1;
           const a = Math.abs(x) - gap(y);
-          return Math.min(a, grow(y) - a, 1.332 + 0.5 * a - y, y - o.shut);
+          return Math.min(a, grow(y) - a, top + (o.lapels!.top ? 0.2 : 0.5) * a - y, y - o.shut);
         },
         out: (x, y, z) => off(x, y, z) + (o.lapels!.proud ?? 0.006),
         narrow: true,
@@ -618,7 +687,8 @@ export const coat =
       t.wrap({
         where: (x, y, z, tag) =>
           z < 0 || !tops(tag) ? -1 : Math.min(p.wide / 2 - Math.abs(Math.abs(x) - p.x), p.deep / 2 - Math.abs(y - p.y)),
-        out: (x, y, z) => off(x, y, z) + 0.0035,
+        // A flap hangs off the cloth at its lower edge.
+        out: (x, y, z) => off(x, y, z) + 0.0035 + (p.flap ? 0.0045 * clamp(0.5 - (y - p.y) / p.deep) : 0),
         narrow: true,
         colour: o.colour,
         kind: o.kind,
@@ -828,7 +898,7 @@ export const tie =
     const at = t.on(0, 1.402);
     if (!at) return;
     // Up between the two points of the collar, a little out from the throat.
-    at.p.y += SHUT;
+    at.p.y += SHUT + 0.005;
     // A wedge, wide at the top and pulled a little to one side, with the last turn lying across it.
     const g = new THREE.BoxGeometry(2, 2, 2, 8, 8, 3);
     const p = g.attributes.position;
@@ -849,7 +919,7 @@ export const tie =
   };
 /** The same shirt with its top button done, for a tie. */
 export const buttoned = (colour: number): Garment =>
-  collar({ colour, kind: 'plain', open: 0.03, round: 0.05, tall: 0.036, fall: 0.036, point: 0.022, out: 0.012, shut: SHUT });
+  collar({ colour, kind: 'plain', open: 0.012, round: 0.05, tall: 0.036, fall: 0.036, point: 0.022, out: 0.012, shut: SHUT });
 /** An open shirt collar, as everybody wore under wool. `over` lifts it over something thick, and `snug` is for a slim neck. */
 export const shirt = (colour: number, open = 0.32, over = 0, snug = 0): Garment =>
   collar({

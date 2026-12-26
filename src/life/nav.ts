@@ -114,8 +114,9 @@ export class Nav {
     const ground = this.world.heightAt(c.x, c.z);
     if (c.y1 < ground + 0.7 || c.y0 > ground + 1.4) return;
     const pad = 0.42;
-    // A thin wall has its gates, but nobody goes through a house.
-    const solid = (c.kind === 'cylinder' ? c.r : Math.min(c.hx, c.hz)) >= 1;
+    // A field wall has its gates, but nobody goes through a house, nor the walls of a room.
+    const solid =
+      (c.kind === 'cylinder' ? c.r : Math.min(c.hx, c.hz)) >= 1 || (c.kind === 'box' && Math.max(c.hx, c.hz) >= 1 && c.y1 > ground + 1.9);
     const r = (c.kind === 'cylinder' ? c.r : Math.hypot(c.hx, c.hz)) + pad;
     for (let j = square(c.z - r); j <= square(c.z + r); j++)
       for (let i = square(c.x - r); i <= square(c.x + r); i++) {
@@ -313,14 +314,23 @@ export class Nav {
     return most;
   }
 
-  /** Is there a house or a great rock on the line between the middles of two squares? */
-  private through(a: number, b: number): boolean {
-    const ax = ((a % N) + 0.5) * CELL - HALF;
-    const az = (Math.floor(a / N) + 0.5) * CELL - HALF;
-    const dx = ((b % N) + 0.5) * CELL - HALF - ax;
-    const dz = (Math.floor(b / N) + 0.5) * CELL - HALF - az;
-    for (let i = 1; i < 14; i++) if (this.walls[square(az + (dz * i) / 14) * M + square(ax + (dx * i) / 14)] === 2) return true;
+  /** Is there a house or a great rock on the straight line? The first `spare` metres of it do not count: things stand against walls. */
+  housed(ax: number, az: number, bx: number, bz: number, spare = 0): boolean {
+    const d = Math.hypot(bx - ax, bz - az);
+    const n = Math.ceil(d / 0.5);
+    for (let i = Math.max(1, Math.ceil((spare / d) * n)); i < n; i++)
+      if (this.wallKind(ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n) === 2) return true;
     return false;
+  }
+  private wallKind(x: number, z: number): number {
+    const i = square(x);
+    const j = square(z);
+    return i >= 0 && j >= 0 && i < M && j < M ? this.walls[j * M + i] : 0;
+  }
+
+  /** Is any of a house in either of two neighbouring squares, with no worn path from one to the other? */
+  tightBetween(a: number, b: number): boolean {
+    return (this.beside[a] > 0 || this.beside[b] > 0) && !(this.trail[a] && this.trail[b]);
   }
 
   /** Cost of stepping between neighbouring cells, or Infinity. */
@@ -348,8 +358,6 @@ export class Nav {
         if (step > 1.35) c += 400;
       }
     }
-    // Round the end of the house, and not from square to square across the corner of it.
-    if ((this.beside[a] || this.beside[b]) && !(this.trail[a] && this.trail[b]) && this.through(a, b)) c += 40;
     return c * this.weight[b];
   }
 }
@@ -383,6 +391,8 @@ export class Flow {
   private done = new Uint8Array(N * N);
   /** The square to go to next from each square: the one its distance was measured through. */
   private via = new Int32Array(N * N).fill(-1);
+  /** The goal's own square. */
+  private home: number;
   private heapK: number[] = [];
   private heapV: number[] = [];
   finished = false;
@@ -392,6 +402,7 @@ export class Flow {
     private sea: number,
   ) {
     const c = nav.cell(goal.x, goal.z);
+    this.home = c;
     if (c >= 0) {
       this.dist[c] = 0;
       this.push(0, c);
@@ -436,6 +447,11 @@ export class Flow {
     }
     return out;
   }
+  /** Where to stand in a square: the middle of it, or the goal itself in the goal's own, whose middle can be indoors. */
+  private middle(c: number): Spot {
+    if (c === this.home) return this.goal;
+    return { x: ((c % N) + 0.5) * CELL - HALF, z: (((c / N) | 0) + 0.5) * CELL - HALF };
+  }
   /** Do some of the work. */
   grow(steps: number) {
     while (steps-- > 0) {
@@ -455,7 +471,13 @@ export class Flow {
         if (x < 0 || z < 0 || x >= N || z >= N) continue;
         const b = z * N + x;
         if (this.done[b]) continue;
-        const d = da + this.nav.cost(a, b, i > 3, this.sea);
+        let d = da + this.nav.cost(a, b, i > 3, this.sea);
+        // Round the end of the house, and not from square to square across the corner of it.
+        if (d < this.dist[b] && this.nav.tightBetween(a, b)) {
+          const p = this.middle(a);
+          const q = this.middle(b);
+          if (this.nav.housed(p.x, p.z, q.x, q.z, a === this.home ? 1.2 : 0)) d += 40;
+        }
         if (d < this.dist[b]) {
           this.dist[b] = d;
           this.via[b] = a;
@@ -477,8 +499,7 @@ export class Flow {
     for (let i = -1; i < 8; i++) {
       const c = i < 0 ? own : nav.cell(x + SQ[i][0] * CELL, z + SQ[i][1] * CELL);
       if (c < 0 || dist[c] === Infinity) continue;
-      const cx = ((c % N) + 0.5) * CELL - HALF;
-      const cz = (((c / N) | 0) + 0.5) * CELL - HALF;
+      const { x: cx, z: cz } = this.middle(c);
       const away = Math.hypot(cx - x, cz - z);
       let total = dist[c] + away;
       if (total >= least || away > CELL * 1.3) continue;
@@ -486,6 +507,9 @@ export class Flow {
         // The middle of their own square may be up on a crag. That will do only for want of better.
         if (i >= 0 && best >= 0) continue;
         total += 15;
+        // Never the one that is only near through the wall of a house.
+        if (nav.housed(cx, cz, x, z, c === this.home ? 1.2 : 0)) total += 60;
+        if (total >= least) continue;
       }
       best = c;
       least = total;
@@ -500,8 +524,7 @@ export class Flow {
   /** All of the way from here, a square at a time. Empty when it is not known. */
   path(x: number, z: number): { x: number; z: number }[] {
     const out: { x: number; z: number }[] = [];
-    for (let c = this.stand(x, z); c >= 0; c = this.via[c])
-      out.push({ x: ((c % N) + 0.5) * CELL - HALF, z: (((c / N) | 0) + 0.5) * CELL - HALF });
+    for (let c = this.stand(x, z); c >= 0; c = this.via[c]) out.push(c === this.home ? { x: this.goal.x, z: this.goal.z } : this.middle(c));
     return out;
   }
   /** The same way, round whatever stands in it. */

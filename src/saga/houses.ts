@@ -45,7 +45,8 @@ export const CROSSING: readonly string[] = ['First you have to get there. It is 
 export const CASE_OPENING: readonly string[] = [
   'Donegal, 1980. There is an island with eight houses and one farm. You came on Monday, to the house your gran was taken from as a child.',
   'The county wants everybody to leave it. A dealer is buying the hill, one field after another.',
-  'You will meet two men before Thursday. One of them will be dead, and you will be the one they find beside him.',
+  'You will meet two men before Thursday.',
+  'One of them will be dead, and you will be the one they find beside him.',
 ];
 /** For the pause menu: what the week is for, and how it stands. */
 export const homes = (days: ReadonlySet<string>): string => {

@@ -106,7 +106,7 @@ class Locks {
 
   constructor(
     look: HairLook,
-    private rows: number,
+    readonly rows: number,
     private scalp: Scalp | null = null,
   ) {
     this.dark = new THREE.Color(look.dark);
@@ -373,8 +373,35 @@ function growBeard(locks: Locks, long: number, low: boolean, skull?: Skull) {
       1.3,
       2.6 + e * 0.1,
       // Alone against the lip it is the shade under it that gives it its body.
-      alone ? 0.42 : 0.66,
+      alone ? 0.16 : 0.66,
     );
+  if (!alone || low) return;
+  // Over that, the hairs themselves: down from under the nose and out to the ends, each a little its own way.
+  const { rows } = locks;
+  const hairs = 210;
+  const p = new THREE.Vector3();
+  for (let i = 0; i < hairs; i++) {
+    const r = (k: number) => scatter(i + 900, k);
+    const e = i % 2 ? 1 : -1;
+    const u = (i + r(1)) / hairs;
+    const from = lerp(0.0005, 0.024, u);
+    // Combed out to the side, more so the further out it grows.
+    const out = lerp(0.003, 0.0125, smooth(0, 0.7, u)) * lerp(0.7, 1.25, r(2));
+    const high = face.nose + 0.0035 - 0.0035 * u - 0.0065 * r(3);
+    const long = lerp(0.0125, 0.0095, u) * lerp(0.75, 1.15, r(4)) * (1 - 0.35 * r(3));
+    const pts: THREE.Vector3[] = [];
+    const away: THREE.Vector3[] = [];
+    for (let k = 0; k <= rows; k++) {
+      const t = k / rows;
+      const x = from + out * t ** 1.2;
+      const y = high - long * t - 0.004 * smooth(0.016, 0.036, x);
+      const off = 0.0062 * Math.sin(Math.PI * clamp(0.16 + 0.62 * t)) * (1 - 0.35 * u) + 0.0012 * r(5);
+      p.set(x * e, y, face.at(x, y) + face.off + off);
+      pts.push(new THREE.Vector3(p.x, p.y + Y, p.z + Z));
+      away.push(new THREE.Vector3(p.x * 4, 0.1, 1).normalize());
+    }
+    locks.lay(pts, away, rows, { width: lerp(0.0007, 0.0015, r(6)), shade: 0.1 + 0.4 * r(7) ** 1.5, pale: 0.05, seed: 1 + 0.9 * r(8) });
+  }
 }
 
 /** Hair that knows the head it is on: it starts at the hairline and goes where it was combed. */

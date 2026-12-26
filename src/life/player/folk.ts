@@ -7,7 +7,7 @@ import { Rig, clamp, lerp, smooth } from '../rig';
 import { mirror, sculpt, smoothWeights, toGeometry, type Prim, type Sculpt, type V3 } from '../sculpt';
 import { moonlit, settle, steady } from '../steady';
 import type { Gaze, Morphs } from './eyes';
-import { BLOOD, fabric, FLESH, lamplit, type Stuff } from './fabric';
+import { BLOOD, fabric, FLESH, indoors, lamplit, type Stuff } from './fabric';
 import { thinned } from '../thin';
 import { CROPPED, growHair, type Hair, type HairLook } from './hair';
 import { earShape } from './face';
@@ -745,6 +745,7 @@ function hatter(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
         }`,
       thirst: 'vShine > 0.1 ? 0.0 : 0.8',
     });
+    indoors(s);
     moonlit(s);
   };
   return m;

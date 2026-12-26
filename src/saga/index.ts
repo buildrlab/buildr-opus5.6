@@ -320,7 +320,7 @@ export class Saga {
    * For the murder by itself: the houses, the far field from the air, and the foot of the wall where he will be lying.
    */
   private *overIsland(lines = OPENING): Scene {
-    const { game, world, ui, state } = this.deps;
+    const { game, world, ui, state, life } = this.deps;
     const { stage } = game;
     const { una, landing } = world.sites;
     const pier = game.spot('pier') ?? landing.position;
@@ -370,19 +370,38 @@ export class Saga {
         target.copy(gate).lerp(body, 0.5).setY(body.y);
         return 44 * wide;
       },
+      // Two men at the wall, dark against the sea.
       (t, position, target) => {
-        position.lerpVectors(gate, body, 0.3 + 0.42 * smooth(clamp(t / 11)));
-        position.y = world.heightAt(position.x, position.z) + 1.3;
-        target.copy(body).setY(body.y + 0.35);
-        return 38 * wide;
+        const away = Math.atan2(gate.x - body.x, gate.z - body.z);
+        const far = 7.4 - 1.1 * smooth(clamp(t / 8));
+        position.set(body.x + Math.sin(away) * far, 0, body.z + Math.cos(away) * far);
+        position.y = world.heightAt(position.x, position.z) + 1.05;
+        target.copy(body).setY(body.y + 1.3);
+        return 36 * wide;
       },
     ];
+    const pair = (): void => {
+      if (!field) return;
+      const { body, position: gate } = field;
+      const away = Math.atan2(gate.x - body.x, gate.z - body.z);
+      const by = (side: number) => {
+        const at = new THREE.Vector3(body.x + Math.sin(away) * 1.5 + Math.cos(away) * side, 0, body.z + Math.cos(away) * 1.5 - Math.sin(away) * side);
+        return at.setY(world.heightAt(at.x, at.z));
+      };
+      const [a, b] = [by(-0.72), by(0.72)];
+      life.people?.gather?.([
+        { id: 'manus', at: a, yaw: Math.atan2(b.x - a.x, b.z - a.z), pose: 'stand' },
+        { id: 'condy', at: b, yaw: Math.atan2(a.x - b.x, a.z - b.z), pose: 'stand' },
+      ], true);
+    };
     const light = (on: boolean) => (this.lamplit = this.byFire = on);
     let dusk: (() => void) | undefined;
     if (field) {
       shots.shift();
       shots.splice(1, 1, ...over(field));
-    } else if (world.sites.farField?.lies) {
+      pair();
+    }
+    if (world.sites.farField?.lies) {
       // Nothing of him but his stick, and the stones that are off the wall.
       const { body, position: gate, lies: { stick } } = world.sites.farField;
       const out = Math.atan2(gate.x - body.x, gate.z - body.z);
@@ -395,6 +414,7 @@ export class Saga {
         return 40 * wide;
       });
       dusk = () => {
+        if (field) life.people?.gather?.(null, true);
         game.weather.day = 0.83;
         world.look?.('ember', 0);
         world.farField?.('found');
@@ -402,14 +422,14 @@ export class Saga {
         light(true);
       };
     }
-    else lines = lines.slice(0, shots.length);
+    lines = lines.slice(0, shots.length);
     yield 0.6;
     this.lit.set(una.position.x + Math.sin(una.yaw - 0.35) * 1.05, una.position.y + 1.75, una.position.z + Math.cos(una.yaw - 0.35) * 1.05);
     yield* this.opening(lines, false, function* (n) {
       if (n) yield* stage.fade(1, 0.35);
       // As if by a lantern: enough to see the county's notice by, on the boards.
       light(n === 2 && !field);
-      if (n === 3 && !field) dusk?.();
+      if (n === 3) dusk?.();
       stage.camera.play(shots[n]);
       yield 0.2;
       yield* stage.fade(0, n ? 0.6 : 1.4);
@@ -417,6 +437,7 @@ export class Saga {
     yield* stage.fade(1, 0.7);
     light(false);
     if (dusk) world.farField?.('before');
+    if (field) life.people?.gather?.(null, true);
     stage.camera.release(0);
     ui.quiet(false);
   }
@@ -614,6 +635,11 @@ export class Saga {
     // Sound goes by the day of the week, and Thursday and Friday have two chapters each.
     this.deps.state.weekDay = this.kept.done ? 8 : ({ road: 0, home: 1, 'before-home': 1, flock: 2, 'before-flock': 2, boat: 3, 'before-boat': 3, field: 4, run: 4, match: 5, balor: 5, gale: 6, bignight: 7 } as Record<string, number>)[this.chapters[this.kept.day]?.id] ?? this.kept.day;
     this.chapters.forEach((c, i) => c.leaves && this.deps.world.leave?.(c.leaves, i < this.kept.day || this.kept.done));
+    // By itself it is Thursday from the first: the flags of Friday and the lanterns of Sunday are still to come, whatever the title had up.
+    if (this.alone) {
+      for (const what of ['flock', 'boats'] as const) this.deps.world.leave?.(what, true);
+      for (const what of ['colours', 'fire', 'light', 'music'] as const) this.deps.world.leave?.(what, false);
+    }
     // Her own fire is lit before she looks back at it.
 const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.kept.day].steps.findIndex((s) => s.do === 'go' && s.to === 'bench') : -1;
     const lit = home >= 0 && (this.kept.step > home || (this.kept.step === home && this.kept.marks.includes('boards')));

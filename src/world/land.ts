@@ -726,7 +726,8 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           suds = lace * step(0.28, sw.x) * left.y * sd * smoothstep(120.0, 60.0, eye);
         }
         float wet = smoothstep(swash + 0.5, swash - 0.1, sea);
-        col *= mix(1.0, 0.50, wet);
+        float glaze = (1.0 - smoothstep(0.30, 0.60, aStorm)) * left.y * sd * smoothstep(left.x + 0.012, left.x - 0.012, sea + (n2 - 0.5) * 0.02) * step(-0.1, sea) * step(sea, 0.6); // sand a wave has only just let go of: a skin of water, darker than the rest, that sinks away
+        col *= mix(1.0, 0.50, wet) * (1.0 - 0.24 * glaze);
         if (suds > 0.0) { col = mix(col, vec3(0.74, 0.76, 0.74), min(suds, 1.0) * 0.8); }
         { float rainW = aSoak * smoothstep(-0.5, 0.5, sea); col *= mix(1.0, 0.70, rainW); gloss = max(gloss, max(rainW * (0.07 + 0.68 * max(pt, rockK) + 0.58 * sd), wet * mix(1.0, 0.28 + 0.60 * smoothstep(left.x + 0.06, left.x - 0.03, sea), sd) * (0.35 + 0.65 * max(sd, rockK)) * step(-1.5, vW.y))); }
         // in a downpour the strand holds a film of water in its shallow hollows
@@ -764,7 +765,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           vec3 up = normalize(mix(wn2, vec3(0.0, 1.0, 0.0), 0.75));
           float fr = pow(max(1.0 - max(dot(-sv, up), 0.0), 0.0), 4.0);
           // on sand only what the last wave has just left shines, in the hollows of the ripples, and it drains away before the next
-          float film = mix(1.0, 0.62 * smoothstep(left.x + 0.05, left.x - 0.05, sea) * (0.35 + 0.65 * left.y) * smoothstep(0.30, 0.62, rip * 0.5 + gr * 0.2 + n2 * 0.3 + 0.1), sd);
+          float film = mix(1.0, 0.62 * smoothstep(left.x + 0.05, left.x - 0.05, sea) * (0.35 + 0.65 * left.y) * smoothstep(0.30, 0.62, rip * 0.5 + gr * 0.2 + n2 * 0.3 + 0.1), sd); film = mix(film, 1.25, glaze);
           float shine = max(wet * film * smoothstep(-0.4, 0.0, sea) * smoothstep(0.30, 0.75, wn.y) * 0.85, aSoak * (0.18 + 0.12 * pt) * mix(0.40, 1.0, smoothstep(0.86, 0.97, wn.y))); // it runs off a steep place
           if (gloss > 0.02) { // damp clay, wet stone and wet sand catch the sun and hold a dull sky
             vec3 hv = normalize(aSunDir - sv); float hd = max(dot(wn2, hv), 0.0), nl = max(dot(wn, aSunDir), 0.0), fre = 0.04 + 0.96 * pow(1.0 - max(dot(-sv, wn2), 0.0), 5.0);

@@ -280,6 +280,11 @@ export function lamplit(s: Shader, eye = false, where = 'true'): void {
       vec3 skin = max(material.diffuseColor, vec3(1e-3)), e = reflectedLight.directDiffuse / skin;
       float grey = dot(e, vec3(0.3, 0.6, 0.1));
       e = mix(e, vec3(grey), 0.3) / (1.0 + 0.75 * grey);
+      #ifdef UNDER_BRIM
+      vec3 bulb = vec3(-1.75, 1.72, -0.45) - skHoldAt(skWorld);
+      bulb = vec3(bulb.x * aHoldWay.y + bulb.z * aHoldWay.x, bulb.y, bulb.z * aHoldWay.y - bulb.x * aHoldWay.x);
+      e *= mix(${eye ? '0.4' : '0.16'}, 1.0, pastBrim(cHead, mat3(viewMatrix) * bulb));
+      #endif
       vec3 q = skHoldAt(skWorld), up = vec3(-1.75, 0.74, -0.45) - q;
       float far = dot(up, up);
       vec3 world = inverseTransformDirection(geometryNormal, viewMatrix);
@@ -295,6 +300,16 @@ export function lamplit(s: Shader, eye = false, where = 'true'): void {
           : ''
       }
     }`,
+  );
+}
+
+/** In the lock-up there is no sky for a polished peak to show, only the lamp. */
+export function indoors(s: Shader): void {
+  if (!THREE.ShaderChunk.lights_fragment_end.includes('skHold(')) return;
+  s.fragmentShader = s.fragmentShader.replace(
+    '#include <lights_fragment_end>',
+    `#include <lights_fragment_end>
+    if (aHold.w > 0.5 && skHoldIn(skHoldAt(skWorld))) reflectedLight.indirectSpecular *= vec3(0.16, 0.11, 0.07);`,
   );
 }
 

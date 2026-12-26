@@ -183,7 +183,7 @@ export const chapters: Chapter[] = [
           line("I left turf in at Una's. Go and light it."), felt('shut', line('My grandfather Dan carried her out of that door to the boat. Ask me another day.')),
         ],
       },
-      { do: 'go', to: 'bench', goal: 'Go to the bench and look back', act: 'Look back', lines: say(seen('homes', felt('warm', line('Two chimneys now.'))), seen('homes', line("It doesn't look like much. It looks like twice as much."))) },
+      { do: 'go', to: 'bench', near: 120, goal: 'Go to the bench and look back', act: 'Look back', lines: say(seen('homes', felt('warm', line('Two chimneys now.'))), seen('homes', line("It doesn't look like much. It looks like twice as much."))) },
       { do: 'scene', id: 'roof' },
       {
         do: 'follow', to: 'farfield', goal: 'Follow the man with the lantern', how: 'Keep well back. When he stops, stand still or get down.',

@@ -155,6 +155,7 @@ export function makeSmoke(quality: Quality, smokes: number[][], home: { value: n
         float n = texture2D(tNoise, vQ * 0.09 + vR * 7.0).r, e = smoothstep(1.0, 0.15, length(vQ) + (n - 0.5) * 0.9) * smoothstep(1.0, 0.2, length(vQ));
         vec4 hz = skHaze(cameraPosition, vP);
         vec3 c = vec3(0.72, 0.74, 0.78) * (aAmbSky * 1.5 + aSunCol * 0.34);
+        c = mix(vec3(dot(c, vec3(0.3, 0.55, 0.15))), c, 0.45); // turf smoke is grey, and only a little of the sunset gets into it
         gl_FragColor = vec4(mix(c, hz.rgb, hz.w), e * vA);
       }`,
   });

@@ -239,7 +239,7 @@ export class Skull {
     z += crease * (1.2 * bell((a - fold - 0.0078) / 0.0075) - 0.85 * bell((a - fold) / 0.0034));
     const marionette = smooth(mouth - 0.002, mouth - 0.009, y) * smooth(mouth - 0.034, mouth - 0.02, y);
     z -= 0.0014 * (age + 0.7 * m.fall) * marionette * bell((a - 0.031 - 0.12 * (mouth - y)) / 0.0028);
-    z += 0.004 * clamp(age * 0.8 + 0.4 * full) * hill(a, y, 0.045, mouth - 0.027, 0.013, 0.013);
+    z += 0.004 * clamp(age * 0.8 + 0.12 * full) * hill(a, y, 0.045, mouth - 0.027, 0.013, 0.013);
     z += this.noseAt(x, a, y);
     // Lips: each swells between its edge and the line where they meet, over the round of the teeth.
     z += (0.0031 - 0.0013 * soft) * hill(x, y, 0, mouth, 0.027 + 0.006 * soft, 0.0165);

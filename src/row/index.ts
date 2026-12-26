@@ -487,7 +487,8 @@ class Rowing implements Sport {
     this.cheer(dt);
     this.buoys.update(this.ctx.camera.position);
     // Nobody is racing while there is a murder to be answered for.
-    if (this.deps.state.grave) this.buoys.object.visible = false;
+    // They are taken in before a gale, out of the way of the boat that has to go out in it.
+    if (this.deps.state.grave || this.deps.state.storm > 0.4) this.buoys.object.visible = false;
   }
 
   stop(): void {

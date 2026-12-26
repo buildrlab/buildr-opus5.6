@@ -132,6 +132,13 @@ void main() {
   vec2 rip = vec2(r1x.r - r1.r, r1z.r - r1.r) * 5.0 + (vec2(r2.r, r2.a) - 0.5) * 0.5 * near;
   vec2 vSlopeAdd = vec2(0.0); float gale = skRough(vAt, depth); vec4 big = vec4(0.0);
   if (gale > 0.0) big = skRollers(vAt, min(L * L * 0.0009 / max(cameraPosition.y - vP.y, 1.0), L * 0.012)) * gale;
+  // On a fair day a breeze is never the same all over: where a gust has its paw down the water is roughened and dark, and between there are long smooth slicks.
+  float fair = (1.0 - gale) * (1.0 - smoothstep(0.30, 0.60, aStorm)) * (1.0 - cave), paw = 0.0, slick = 0.0;
+  if (fair > 0.0) {
+    vec4 br = texture2D(tNoise, vec2(dot(q, wd) * 0.0040 - aTime * 0.0060, dot(q, vec2(-wd.y, wd.x)) * 0.0105), 1.5);
+    paw = fair * smoothstep(0.50, 0.76, br.r) * mix(1.0, 0.55, smoothstep(120.0, 700.0, L)); slick = fair * smoothstep(0.58, 0.76, br.b) * (1.0 - paw) * (1.0 - smoothstep(0.10, 0.45, aStorm));
+    rip *= mix(1.0, (0.34 + 0.50 * paw) * (1.0 - 0.75 * slick), fair); // and the slow heave under the ripples bends the light only a little
+  }
   // how the bed rises toward the land, and the waves that feel it
   float climb = 0.0; vec2 toLand = vec2(0.0);
   if (depth < 16.0 && L < 700.0) {
@@ -141,7 +148,7 @@ void main() {
   float still = aTide - bed, beach = smoothstep(1.3, 0.7, climb) * (1.0 - cave) * smoothstep(0.02, 0.10, climb), fall1 = max(climb / 3.0, 0.02), behind = 99.0, gap = 12.0, bore = 0.0; vec2 surf = vec2(0.5);
   if (beach > 0.0 && still < 4.5) {
     surf = skSurf(vP.xz, still); float rate = 0.060 + 0.475 * fall1 / sqrt(max(still, 0.05)); gap = 1.0 / rate; behind = surf.x * gap; // metres since the crest went by, and to the next one
-    bore = beach * smoothstep(4.5, 2.2, still) * smoothstep(0.02, 0.35, still);
+    bore = beach * smoothstep(mix(4.5, 2.9, fair), mix(2.2, 1.3, fair), still) * smoothstep(0.02, 0.35, still); // further out it is only a swell, with no edge to it
     // steep in front of the crest, long behind it
     float up = surf.x > 0.5 ? smoothstep(min(2.2, gap * 0.4), 0.0, (1.0 - surf.x) * gap) : 0.0, dn1 = smoothstep(gap * 0.6, 0.0, behind) * smoothstep(0.0, 0.3, behind);
     vSlopeAdd = toLand * bore * (0.45 + 0.35 * surf.y) * (dn1 * 0.22 - up * 0.7) * smoothstep(400.0, 120.0, L);
@@ -150,7 +157,7 @@ void main() {
   vec2 small = vec2(0.0);
   if (close > 0.0) { // small wind ripples running over the swell, and rings when it rains
     // four trains of them, each a smooth ridge, bent by the slower noise so that none runs straight
-    vec2 bend = (r1.rg - 0.5) * 5.0 + (vec2(r2.r, r2.b) - 0.5) * 1.6; float puff = 0.35 + 1.1 * smoothstep(0.36, 0.64, r1.b), px = L * 0.0016 / max(0.10, -v.y);
+    vec2 bend = (r1.rg - 0.5) * 5.0 + (vec2(r2.r, r2.b) - 0.5) * 1.6; float puff = mix(0.35 + 1.1 * smoothstep(0.36, 0.64, r1.b), (0.55 + 0.35 * r1.b + 0.75 * paw) * (1.0 - 0.80 * slick), fair), px = L * 0.0016 / max(0.10, -v.y);
     vec4 kk = vec4(3.1, 5.3, 9.1, 15.0), ph = vec4(dot(q, wd), dot(q, vec2(wd.x * 0.87 - wd.y * 0.5, wd.y * 0.87 + wd.x * 0.5)), dot(q, vec2(wd.x * 0.80 + wd.y * 0.6, wd.y * 0.80 - wd.x * 0.6)), dot(q, vec2(wd.x * 0.97 - wd.y * 0.26, wd.y * 0.97 + wd.x * 0.26))) * kk
       + (bend.x + bend.y * vec4(1.0, -0.8, 0.7, -1.0)) * vec4(0.8, 1.1, 1.5, 2.1) - sqrt(kk * 9.8) * aTime;
     vec4 st4 = cos(ph) * vec4(0.060, 0.058, 0.052, 0.045) * smoothstep(vec4(1.0), vec4(0.25), kk * px * 0.5) * puff * (1.0 + 0.9 * aStorm);
@@ -186,19 +193,19 @@ void main() {
 
   // sky on the surface
   float nv = max(dot(n, -v), 0.0);
-  float fr = 0.025 + 0.90 * pow(max(1.0 - max(nv, 0.20 * gale), 0.0), 4.2); // rough water is never seen quite edge on
+  float fr = 0.025 + 0.90 * pow(max(1.0 - max(nv, 0.20 * gale + fair * (0.075 + 0.055 * paw - 0.045 * slick)), 0.0), 4.2); // rough water is never seen quite edge on
   fr *= mix(1.0, 0.72, smoothstep(60.0, 900.0, L)); fr *= 1.0 - beach * 0.62 * smoothstep(0.55, 0.05, depth); // the last thin sheet of it is broken and full of sand
   { float face = bore * smoothstep(1.8, 0.2, (1.0 - surf.x) * gap); fr *= 1.0 - 0.55 * face; c *= 1.0 - 0.25 * face; }
   vec3 r = reflect(v, n);
   r.y = abs(r.y) + 0.02;
-  r.y = mix(r.y, 0.26 + 0.55 * r.y, 0.85 * gale); // water this rough mirrors a wide piece of sky at once, never the bright line at its foot by itself
+  r.y = mix(r.y, 0.26 + 0.55 * r.y, 0.85 * gale); r.y = mix(r.y, 0.10 + 0.20 * paw + 0.80 * r.y, fair * (0.85 - 0.5 * slick)); // water this rough mirrors a wide piece of sky at once, never the bright line at its foot by itself
   r = normalize(r);
   vec3 sky = skAir(r);
   { // clouds in the water: many small facets blur them, more so far off, so they tint it and never lie on it like a sheet
     vec4 cl = vec4(0.0);
     for (int k = 0; k < TAPS; k++) { float a = float(k) * 2.4; cl += skCloudAt(normalize(r + vec3(cos(a), 0.45, sin(a)) * 0.045 * float(k)), 0.0); if (gale > 0.5) { cl *= float(TAPS) * 0.6; break; } }
     cl /= float(TAPS);
-    cl *= mix(0.62, 0.45, smoothstep(20.0, 300.0, L)); sky = sky * (1.0 - cl.a) + cl.rgb; }
+    cl *= mix(0.62, 0.45, smoothstep(20.0, 300.0, L)) * (1.0 - 0.42 * fair); sky = sky * (1.0 - cl.a) + cl.rgb; }
   c = mix(c, sky, fr);
 
   // the sun's (or moon's) road: a soft sheen, and on it the glint of every ripple that happens to face the right way
@@ -214,7 +221,7 @@ void main() {
       vec2 g = q / (cell * (k == 0 ? 1.0 : 0.62)) + small * 2.0 + float(k) * 3.7, gi = floor(g); float hh = fract(sin(dot(gi, vec2(127.1, 311.7))) * 43758.5);
       vec2 o = vec2(hh, fract(hh * 57.3)) * 0.5 + 0.25, e = fract(g) - o;
       float wink = pow(0.5 + 0.5 * sin(aTime * (2.0 + 3.0 * fract(hh * 13.7)) + hh * 60.0), 6.0);
-      road += gather * (0.30 + 2.6 * pow(fract(hh * 31.3), 5.0)) * wink * smoothstep(0.30, 0.0, length(e * vec2(1.0, 1.0))) * smoothstep(0.80 - 0.10 * far, 0.995, sp + 0.10 * (hh - 0.5)) * 3.2 * step(0.48, fract(hh * 7.9));
+      road += gather * (0.30 + 2.6 * pow(fract(hh * 31.3), 5.0)) * wink * smoothstep(mix(0.30, 0.19, fair), 0.0, length(e * vec2(1.0, 1.0))) * smoothstep(0.80 - 0.10 * far, 0.995, sp + 0.10 * (hh - 0.5)) * 3.2 * step(mix(0.48, 0.62, fair), fract(hh * 7.9));
     }
   }
   c += aSunCol * sun * road * (1.0 - 0.88 * smoothstep(0.35, 0.8, aStorm)); // a gale's cloud lets no such light through
@@ -255,6 +262,7 @@ void main() {
     trail = whole * smoothstep(min(6.0, gap * 0.8), thick * 0.4, behind);
     float out1 = depth / fall1, still1 = smoothstep(0.55, 0.15, surf.x + 0.12 * (lace - 0.5)); // metres from the water's edge; while it is still running up
     rim = beach * max(smoothstep(0.42 + 0.5 * lace, 0.05, out1) * mix(0.28, 1.0, still1) * smoothstep(0.22, 0.55, froth + 0.14 * still1), 0.75 * vein * smoothstep(4.5, 0.4, out1) * mix(0.35, 1.0, still1));
+    rim = max(rim, fair * beach * smoothstep(0.16 + 0.22 * fine, 0.03, out1) * (0.45 + 0.50 * still1) * smoothstep(0.10, 0.34, froth)); // and right at the lip a thin bright thread
   }
   float cap = smoothstep(mix(0.62, 0.20, aStorm), mix(0.95, 0.62, aStorm), vCrest + (lace - 0.5) * 0.7) * smoothstep(0.05, 0.5, aStorm + 0.12);
   // long threads of spume drawn out down the wind, broken and wandering

@@ -55,7 +55,7 @@ export function makeVisage(
   const skull = new Skull(look.bones);
   const feel = { value: new THREE.Vector4() };
   const skin = new THREE.Mesh(keep(headShape(skull, quality, look.bushy)), keep(complexion(look, skull, own, feel, low)));
-  const balls = eyeballs(look.iris, look.bones.age, !low, feel);
+  const balls = eyeballs(look.iris, look.bones.age, !low, feel, look.brim);
   const eyes = new THREE.Mesh(keep(balls.geometry), keep(balls.material));
   const face = new THREE.Group();
   face.add(skin, eyes);
