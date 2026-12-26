@@ -815,6 +815,22 @@
     // The last night: the band, and then the faces round it.
     band: { seed: 'gannet-5', lit: 0, seconds: 3, bot: false, week: [9, 11], async setup() { await beat('ending:round', null, 0.6); } },
     faces: { seed: 'gannet-5', lit: 0, seconds: 4.4, bot: false, week: [9, 11], async setup() { await beat('ending:round', null, 18.5); } },
+    // Friday night: up on the black horse, and he rears under the northern lights.
+    horse: { seed: 'sedge-17', lit: 0, seconds: 3.4, bot: false, week: [7, 8],
+      async setup() {
+        await day();
+        const sport = k.game.pastimes.find((p) => p.id === 'puca').sport;
+        for (let i = 0; i < 30 * 90 && !(sport.horse?.rear > 0); i++) {
+          const at = k.game.task?.at?.();
+          const p = S.player.position;
+          if (i % 45 === 0 && !S.cinematic) {
+            if (at && Math.hypot(at.x - p.x, at.z - p.z) > 2.6) k.game.stage.place(v(at.x + 1.6, ground(at.x + 1.6, at.z), at.z), -Math.PI / 2);
+            k.input.press('use');
+          }
+          k.step(1 / 30);
+          if (i % 10 === 9) await breathe();
+        }
+      } },
     // Saturday: the harbour lamp catches, with the two of them under it.
     harbour: { seed: 'gannet-5', lit: 0, seconds: 2.4, bot: false, week: [8, 4], async setup() { await beat('saga:beat', 'strike', 2.6); } },
     // The morning after it all: her own door, and the whistle.
