@@ -6,7 +6,7 @@ import { LANDTEX, type LandTextures } from './land';
 import { SURF } from './surf';
 import { STIR, stirs, lamp } from './cave';
 import { CLOUDMAP, type CloudMap } from './clouds';
-import { DEEP, great, LEAN, lee, race, RISE, ROLLERS, SHARP } from '../core/swell';
+import { DEEP, great, hull, LEAN, lee, race, RISE, ROLLERS, SHARP } from '../core/swell';
 
 const f = (v: number) => v.toFixed(5);
 /** the lee of the sea cave: x, z, near, far */
@@ -14,6 +14,7 @@ const uLee = { value: new THREE.Vector4() };
 /** how much taller than a gale's the long waves are */
 const uHigh = { value: 1 };
 /** one great sea by itself: where its crest is, how high, half how wide */
+const uHull = { value: new THREE.Vector2(1e6, 1e6) };
 const uGreat = { value: new THREE.Vector3(0, 0, 1) };
 
 /** The long waves of a gale, the same sums as swellAt in core/swell.ts, so that boats ride on what is drawn. */
@@ -61,7 +62,7 @@ vec3 skSwell(vec2 p, float mesh, float depth, out vec2 slope, out float crest) {
 
 const vert = /* glsl */ `
 ${ATM}
-uniform vec2 uCentre;
+uniform vec2 uCentre, uHull;
 attribute float aMesh;
 varying vec3 vP; varying vec2 vSlope; varying float vCrest; varying float vMesh; varying vec2 vAt;
 ${LANDTEX}
@@ -76,7 +77,7 @@ void main() {
   if (aCaveOn.y > 0.5) { vec2 q = skCaveUW(xz); if (q.x > -2.0 && q.x < 44.0 && abs(q.y) < 14.0) bed = min(bed, skCaveBed(q)); } // under the cliff
   vec3 o = skSwell(xz, aMesh, aTide - bed, vSlope, vCrest);
   if (aCaveOn.y < 0.5 && aTide - bed < 1.1 && aMesh < 8.0) o.y += skRunUp(xz, aTide - bed) * smoothstep(8.0, 3.0, aMesh);
-  if (aCaveOn.y < 0.5 && aTide - bed < 3.6 && aMesh < 3.0) o.y += skBore(xz, aTide - bed) * smoothstep(3.0, 1.2, aMesh);
+  if (aCaveOn.y < 0.5 && aTide - bed < 3.6 && aMesh < 3.0) o.y += skBore(xz, aTide - bed) * smoothstep(3.0, 1.2, aMesh) * smoothstep(3.0, 11.0, distance(xz, uHull)); // boats do not feel these, so none goes through one
   vP = vec3(xz.x + o.x, aTide + o.y, xz.y + o.z);
   vMesh = aMesh; vAt = xz;
   // The sheet stops at the camera's reach, which from a cliff top is well short of the horizon. Its last stretch stands for all the sea beyond it.
@@ -427,7 +428,7 @@ export class Sea {
     g.setAttribute('aMesh', new THREE.Float32BufferAttribute(mesh, 1));
     g.setIndex(idx);
     const m = new THREE.ShaderMaterial({
-      uniforms: { ...shared, ...tex, ...clouds, ...stirs, ...lamp, uLantern: lantern, uCentre: this.centre, uLee, uHigh, uGreat },
+      uniforms: { ...shared, ...tex, ...clouds, ...stirs, ...lamp, uLantern: lantern, uCentre: this.centre, uHull, uLee, uHigh, uGreat },
       vertexShader: vert, fragmentShader: frag({ low: 2, medium: 3, high: 5 }[quality]), transparent: true, side: THREE.DoubleSide,
     });
     this.object = new THREE.Mesh(g, m);
@@ -445,6 +446,7 @@ export class Sea {
   }
   update(cam: THREE.Vector3, storm: number) {
     this.spray.visible = storm > 0.45;
+    uHull.value.set(hull.x, hull.z);
     uLee.value.set(lee.x, lee.z, lee.near, lee.far);
     uHigh.value = race.high; uGreat.value.set(great.at, great.high, great.wide);
     this.centre.value.set(Math.round(cam.x * 2) / 2, Math.round(cam.z * 2) / 2); }

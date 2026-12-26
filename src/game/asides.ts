@@ -2,6 +2,8 @@ import type { AsideId, Ctx, GameState, Story, StoryLine, World } from '../core/t
 import type { Rng } from '../core/rng';
 
 /** What she says, once, about things met on the way. Never while the story has something to say. */
+const dire = (s: GameState) => !!s.week && s.storm > 0.6;
+
 export class Asides {
   private said = new Set<AsideId>();
   private rowed = 0;
@@ -124,6 +126,8 @@ export class Asides {
   }
 
   want(id: AsideId, patience = id === 'wreck' ? 14 : 6): void {
+    // Nobody makes jokes with the boats out in that.
+    if (dire(this.state) && id !== 'rain') return;
     if (this.said.has(id) || (this.waiting && id !== 'wreck')) return;
     if (this.waiting?.id === id) return;
     this.waiting = { id, until: this.state.time + patience };

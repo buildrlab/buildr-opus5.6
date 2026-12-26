@@ -30,6 +30,9 @@ export const great = { at: -1e4, high: 0, wide: 12 };
 /** Sheltered water, set by the world: the mouth of the sea cave. No storm swell within `near`, all of it beyond `far`. */
 export const lee = { x: 1e6, z: 1e6, near: 45, far: 115 };
 
+/** Where her own boat lies. Waves that break on the shore are only drawn, so they die away round it. */
+export const hull = { x: 1e6, z: 1e6 };
+
 /** Height above the tide, and slope, of the water at a point `depth` metres deep. */
 export function swellAt(x: number, z: number, depth: number, state: GameState, out: Swell): Swell {
   const st = state.storm;

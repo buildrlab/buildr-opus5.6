@@ -14,7 +14,7 @@ vec2 skSurf(vec2 p, float still) {
 /** The height of those waves, metres */
 float skBore(vec2 p, float still) {
   vec2 s = skSurf(p, still); float gap = 1.0 / (0.060 + 0.024 / sqrt(max(still, 0.05)));
-  return (0.14 + 0.26 * s.y) * (1.0 + aStorm) * smoothstep(3.6, 1.6, still) * smoothstep(0.02, 0.5, still) * (smoothstep(gap * 0.55, 0.0, s.x * gap) * smoothstep(-0.02, 0.0, s.x) + smoothstep(1.3, 0.0, (1.0 - s.x) * gap));
+  return (0.14 + 0.26 * s.y) * (1.0 + 0.7 * aStorm) * smoothstep(3.6, 1.6, still) * smoothstep(0.02, 0.5, still) * (smoothstep(gap * 0.55, 0.0, s.x * gap) * smoothstep(-0.02, 0.0, s.x) + smoothstep(1.3 + 1.5 * aStorm, 0.0, (1.0 - s.x) * gap));
 }
 /** How far the last of each wave carries the edge of the sea up the sand, in metres of height: up quickly, and slowly back */
 float skRunUp(vec2 p, float still) {

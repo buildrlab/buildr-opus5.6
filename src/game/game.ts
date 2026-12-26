@@ -1,3 +1,4 @@
+import { hull } from '../core/swell';
 import { Still } from '../pastime/kind';
 import { ASKS, shellsFor } from './shells';
 import { Currach } from './currach';
@@ -540,6 +541,8 @@ export class Game {
     if (!boat || !pots) return;
     if (boat.manned && !state.player.boat) boat.manned = false;
     const { afloat } = boat;
+    hull.x = afloat.position.x;
+    hull.z = afloat.position.z;
     // Left somewhere far behind, it finds its own way home.
     if (!boat.manned && afloat.position.distanceTo(state.player.position) > 160 && afloat.position.distanceTo(boat.mooring.position) > 1) boat.moor();
     boat.update(dt);
