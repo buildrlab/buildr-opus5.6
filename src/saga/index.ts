@@ -2492,9 +2492,10 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     if (low) {
       // By how far there is still to go: her own legs carry her as well.
       let steps = 1.6;
+      let long = 0;
       yield () => {
         const left = Math.min(steps, Math.hypot(at.x - p.x, at.z - p.z) - 0.72);
-        if (left <= 0.02) return true;
+        if (left <= 0.02 || (long += game.clock.dt) > 2.5) return true;
         const pace = Math.min(1.5, left / Math.max(game.clock.dt, 1e-3));
         steps -= pace * game.clock.dt;
         const [x, z] = [p.x + Math.sin(yaw) * 0.12, p.z + Math.cos(yaw) * 0.12];
