@@ -155,7 +155,9 @@ class Alley implements Sport {
   /** How far up the alley from the ball it is watched from. */
   private beyond = 0;
   private throng: Throng | null = null;
-  private swell = 0;
+  /** How often it had bounced a moment ago, and the last point they made a noise about. */
+  private bounced = 0;
+  private cheered = 0;
   private kick = 0;
   private kept: Kept;
   private lines = 0;
@@ -302,12 +304,19 @@ class Alley implements Sport {
     }
     const close = phase !== 'over' && Math.max(own, other) >= to - 1 && Math.abs(own - other) < 3;
     throng.rouse = close ? 0.35 : 0;
-    if (!close) this.swell = 1;
-    else if (phase === 'rally' && (this.swell -= dt) <= 0) {
-      this.swell = 3.5;
-      this.ctx.events.emit('crowd:roar', { position: this.toWorld({ x: 0, y: 1.5, z: BACK - 1 }, v).clone(), size: 0.06, mood: 'joy' });
-    }
     const hers = this.winner === 'her';
+    const { events } = this.ctx;
+    const position = this.toWorld({ x: 0, y: 1.5, z: BACK - 1 }, v).clone();
+    // It goes up with every shot of a long rally, and one that has bounced has to be got to.
+    if (close && phase === 'rally') {
+      events.emit('crowd:tense', { position, size: 0.06, level: clamp(0.4 + 0.05 * this.rally) });
+      if (this.bounces === 1 && this.bounced !== 1) events.emit('crowd:breath', { position, size: 0.06 });
+    }
+    this.bounced = this.bounces;
+    if (this.cheered !== this.points) {
+      if (this.points > this.cheered) events.emit('crowd:roar', { position, size: Math.max(own, other) >= to ? 0.2 : 0.06, mood: hers ? 'joy' : 'woe' });
+      this.cheered = this.points;
+    }
     const joy = this.closing ? 0 : phase === 'over' && this.points && this.t < 6 ? (hers ? 1 : 0.4) : phase === 'point' && this.t < 1.4 ? (hers ? 0.6 : 0.3) : 0;
     throng.update(dt, joy, 0, undefined, this.toWorld(this.ball, v));
   }

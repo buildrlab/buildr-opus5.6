@@ -208,6 +208,8 @@ export class Mixer {
   /** 1 straight ahead .. -1 behind. */
   front(dx: number, dz: number) { return (dx * this.aheadX + dz * this.aheadZ) / (Math.hypot(dx, dz) || 1); }
 
+  has(key: string) { return !!this.bank.get(key)?.length; }
+
   /** One of the takes of this sound, never the same one twice running. */
   pick(key: string): AudioBuffer | undefined {
     const takes = this.bank.get(key);

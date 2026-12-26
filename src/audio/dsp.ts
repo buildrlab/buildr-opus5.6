@@ -103,9 +103,10 @@ function loopable(x: Float32Array, over: number) {
   return out;
 }
 
-/** Struck and plucked things: a sum of decaying sine waves. */
+/** Struck and plucked things: a sum of decaying sine waves, from so many seconds in. */
 interface Mode { hz: number; amp: number; decay: number }
-function* modes(out: Float32Array, sr: number, list: Mode[], rnd: Random, at = 0): Generator<void> {
+function* modes(out: Float32Array, sr: number, list: Mode[], rnd: Random, from = 0): Generator<void> {
+  const at = Math.floor(from * sr);
   let work = 0;
   for (const m of list) {
     if (m.hz > sr * 0.45 || m.amp === 0) continue;
@@ -1393,13 +1394,13 @@ export type Foley =
   | 'ratchet' | 'whip' | 'plop' | 'twang' | 'flap' | 'wellington'
   | 'shoe' | 'stamp' | 'iron-road' | 'iron-grass' | 'rolling'
   | 'mud' | 'heel' | 'snow' | 'swish' | 'lantern' | 'tag' | 'slosh'
-  | 'pier-bell' | 'flare-up' | 'flare-burst' | 'jacket-0' | 'jacket-1' | 'jacket-2' | 'haul' | 'gasp' | 'horn'
+  | 'pier-bell' | 'flare-up' | 'flare-burst' | 'jacket-0' | 'jacket-1' | 'jacket-2' | 'haul' | 'gasp' | 'indraw' | 'horn'
   | 'putt' | 'recorder' | 'garda' | 'keys' | 'lock' | 'cell-shut' | 'cell-lift' | 'oar-snap' | 'scoop' | 'packie' | 'overhead' | 'rope' | 'cough' | 'growl'
   | 'match' | 'gust' | 'chew' | 'wire' | 'mutter' | 'receiver'
   | 'lid' | 'moo' | 'cowbell' | 'anvil' | 'quench'
   | 'boot' | 'ash' | 'football' | 'sliotar' | 'hands' | 'post' | 'net' | 'referee'
   | 'hoof-grass' | 'hoof-rock' | 'hoof-sand' | 'hoof-water' | 'hooves' | 'tack' | 'clash'
-  | 'stroke' | 'at-ear' | 'clutch' | 'torch-click' | 'long-grass' | 'bracken' | 'two-men';
+  | 'stroke' | 'at-ear' | 'cock' | 'hen' | 'cuckoo' | 'donkey' | 'axe' | 'whet' | 'pump' | 'spade' | 'mallet' | 'walling' | 'clutch' | 'torch-click' | 'long-grass' | 'bracken' | 'two-men';
 
 export function* foley(kind: Foley, sr: number, rnd: Random): Render {
   const v = (spread: number) => 1 + (rnd() * 2 - 1) * spread;
@@ -1453,10 +1454,10 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
     case 'lantern': {
       out = make(0.7);
       yield* cry(out, sr, rnd, 0.01, { seconds: 0.2 * v(0.2), rough: 0.5, breath: 0.05, slope: 0.6, hz: (u) => 520 * (1 + 0.3 * Math.sin(Math.PI * u)), env: (u) => bump(u, 0.3, 0.5) * 0.3, throat: () => [[1500, 300, 1], [2700, 400, 0.6]] });
-      yield* modes(out, sr, [{ hz: 1870 * v(0.05), amp: 0.5, decay: 0.09 }, { hz: 3120 * v(0.05), amp: 0.3, decay: 0.06 }, { hz: 4350, amp: 0.12, decay: 0.04 }], rnd, Math.floor(0.16 * v(0.2) * sr));
+      yield* modes(out, sr, [{ hz: 1870 * v(0.05), amp: 0.5, decay: 0.09 }, { hz: 3120 * v(0.05), amp: 0.3, decay: 0.06 }, { hz: 4350, amp: 0.12, decay: 0.04 }], rnd, 0.16 * v(0.2));
       break;
     }
-    case 'tag': out = make(0.4); for (let k = 0, t = 0; k < 3; k++, t += 0.045 * v(0.5)) yield* modes(out, sr, [{ hz: 3350 * v(0.03), amp: 1 - 0.25 * k, decay: 0.13 }, { hz: 4870 * v(0.03), amp: 0.5, decay: 0.08 }], rnd, Math.floor(t * sr)); break;
+    case 'tag': out = make(0.4); for (let k = 0, t = 0; k < 3; k++, t += 0.045 * v(0.5)) yield* modes(out, sr, [{ hz: 3350 * v(0.03), amp: 1 - 0.25 * k, decay: 0.13 }, { hz: 4870 * v(0.03), amp: 0.5, decay: 0.08 }], rnd, t); break;
     // The sea coming a long way in under a roof, and finding the end of it.
     case 'slosh': out = make(3.4); yield* swell(out, 0, 2.2, 160, 700, 0.6, 1.3, 1.4); thud(out, 1.25, 47, 0.16, 1.3); yield* swell(out, 1.2, 1.7, 420, 1500, 0.6, 0.7, 0.5); for (let b = 0; b < 40; b++) bubble(out, sr, 1.3 + 1.8 * rnd(), 170 + 600 * rnd(), 0.05, 0.35 * rnd()); break;
     case 'rock': out = make(0.3); thud(out, 0, 130 * v(0.12), 0.018, 0.6); burst(out, sr, rnd, 0, 950 * v(0.2), 1.4, 0.011, 1.5); burst(out, sr, rnd, 0.055 * v(0.2), 1700 * v(0.2), 1.2, 0.013, 0.65); grains(out, 9, 0.01, 0.12, 2200, 5200, 2, 0.24); break;
@@ -1477,8 +1478,7 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
       for (let k = 0; k < 12; k++) burst(out, sr, rnd, 0.9 + k * 0.36, 1500 * v(0.1), 6, 0.008, 0.3 * (1 - k / 13));
       thud(out, LAMP_CATCHES, 46, 0.5, 1.5); yield* swell(out, 0.03, 2.2, 90, 1700, 0.4, 2.6, 0.35);
       yield;
-      const at = Math.floor(LAMP_CATCHES * sr);
-      yield* modes(out, sr, [73.4, 146.8, 220, 293.7, 440, 587.3, 659.3, 880].map((hz, k) => ({ hz, amp: 0.3 / (1 + k * 0.35), decay: 4.4 - k * 0.25 })), rnd, at);
+      yield* modes(out, sr, [73.4, 146.8, 220, 293.7, 440, 587.3, 659.3, 880].map((hz, k) => ({ hz, amp: 0.3 / (1 + k * 0.35), decay: 4.4 - k * 0.25 })), rnd, LAMP_CATCHES);
       level = 0.9;
       break;
     }
@@ -1487,8 +1487,8 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
     case 'land': out = make(0.5); thud(out, 0, 62, 0.075, 1.3); yield* swell(out, 0, 0.22, 260, 1300, 0.5, 1, 0.4); grains(out, 14, 0.02, 0.2, 900, 3600, 2, 0.3); break;
     case 'page': out = make(0.75); yield* swell(out, 0, 0.34, 1300, 5200, 0.5, 0.9, 0.7); grains(out, 32, 0.03, 0.45, 2300, 7500, 1.5, 0.3, 0.0025); yield* swell(out, 0.36, 0.13, 700, 2600, 0.6, 0.9, 0.5); break;
     case 'click': out = make(0.12); yield* modes(out, sr, [{ hz: 880, amp: 0.7, decay: 0.07 }, { hz: 2050, amp: 0.3, decay: 0.03 }], rnd); burst(out, sr, rnd, 0, 1800, 1, 0.003, 0.5); break;
-    case 'shard': out = make(3); for (const [k, m] of [86, 90, 93, 98].entries()) yield* modes(out, sr, [{ hz: midiToHz(m), amp: 0.7, decay: 2 }, { hz: midiToHz(m) * 2.32, amp: 0.25, decay: 0.8 }], rnd, Math.floor(k * 0.085 * sr)); break;
-    case 'beam': out = make(3.5); yield* swell(out, 0, 1.4, 200, 2600, 0.6, 1, 0.6); yield* modes(out, sr, [146.8, 293.7, 440, 587.3, 880, 1318.5].map((hz, k) => ({ hz, amp: 0.5 / (1 + k * 0.3), decay: 3 - k * 0.25 })), rnd, Math.floor(0.45 * sr)); break;
+    case 'shard': out = make(3); for (const [k, m] of [86, 90, 93, 98].entries()) yield* modes(out, sr, [{ hz: midiToHz(m), amp: 0.7, decay: 2 }, { hz: midiToHz(m) * 2.32, amp: 0.25, decay: 0.8 }], rnd, k * 0.085); break;
+    case 'beam': out = make(3.5); yield* swell(out, 0, 1.4, 200, 2600, 0.6, 1, 0.6); yield* modes(out, sr, [146.8, 293.7, 440, 587.3, 880, 1318.5].map((hz, k) => ({ hz, amp: 0.5 / (1 + k * 0.3), decay: 3 - k * 0.25 })), rnd, 0.45); break;
     case 'door': out = make(2); burst(out, sr, rnd, 0.02, 1300, 5, 0.012, 1.2); burst(out, sr, rnd, 0.2, 760, 5, 0.025, 1.7); yield* cry(out, sr, rnd, 0.45, { seconds: 1.0, rough: 0.6, breath: 0.05, slope: 0.5, hz: (u) => 92 + 60 * u + 25 * Math.sin(u * 9), env: (u) => bump(u, 0.2, 0.4) * 0.35, throat: () => [[640, 90, 1], [1330, 130, 0.7], [2100, 200, 0.3]] }); thud(out, 1.5, 58, 0.12, 1.3); burst(out, sr, rnd, 1.5, 300, 0.8, 0.05, 1.2); break;
     // One tooth of a reel going past its pawl.
     case 'ratchet': out = make(0.06); burst(out, sr, rnd, 0.002, 3100 * v(0.06), 5, 0.0028, 1); burst(out, sr, rnd, 0.0045, 1450 * v(0.05), 4, 0.004, 0.8); break;
@@ -1548,6 +1548,94 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
     }
     // Air, for somebody who had been wanting it.
     case 'gasp': out = make(2.2); yield* swell(out, 0, 0.5, 700, 2300, 1.3, 1.2, 1.3); yield* swell(out, 0.62, 0.6, 500, 1300, 1.1, 0.8, 0.5); yield* swell(out, 1.35, 0.34, 700, 1900, 1.3, 0.7, 1.2); yield* swell(out, 1.72, 0.4, 480, 1100, 1.1, 0.5, 0.5); break;
+    // Four notes, and the last of them goes on for as long as he has breath.
+    case 'cock':
+      out = make(2.3);
+      for (const [at, seconds, from, to] of [[0.02, 0.17, 520, 640], [0.25, 0.13, 700, 740], [0.42, 0.3, 800, 960], [0.76, 1.15, 900, 560]] as const)
+        yield* cry(out, sr, rnd, at, { seconds, rough: 0.4, breath: 0.07, slope: 0.5, hz: (u) => from + (to - from) * u ** (seconds > 1 ? 2.2 : 1), env: (u) => bump(u, 0.12, seconds > 1 ? 0.45 : 0.3), throat: () => [[950, 220, 1], [1900, 300, 0.8], [3300, 420, 0.35]] });
+      break;
+    // Talking to herself, and then she has found something.
+    case 'hen': {
+      const n = 4 + Math.floor(3 * rnd());
+      out = make(3.2);
+      let t = 0.02;
+      for (let i = 0; i < n; i++) {
+        const last = i === n - 1, seconds = last ? 0.5 : 0.09 * v(0.25), f = (last ? 520 : 390) * v(0.08);
+        yield* cry(out, sr, rnd, t, { seconds, rough: 0.5, breath: 0.12, slope: 0.6, hz: (u) => f * (last ? 1 + 0.35 * Math.sin(Math.PI * u) : 1.15 - 0.3 * u), env: (u) => bump(u, 0.15, 0.5), throat: () => [[880, 200, 1], [1650, 260, 0.7], [3000, 400, 0.2]] }, last ? 1 : 0.7);
+        t += seconds + (last ? 0 : 0.17 + 0.28 * rnd());
+      }
+      break;
+    }
+    // A minor third, or near enough, and he only ever has the two notes.
+    case 'cuckoo': {
+      const f = 660 * v(0.02), n = 3 + Math.floor(3 * rnd());
+      out = make(n * 1.35 + 0.3);
+      for (let i = 0; i < n; i++) for (const [at, seconds, hz] of [[0, 0.19, f], [0.36, 0.32, f / 1.2]] as const)
+        yield* cry(out, sr, rnd, 0.02 + i * 1.35 * v(0.01) + at, { seconds, rough: 0.03, breath: 0.12, slope: 2.4, hz: (u) => hz * (1 - 0.02 * u), env: (u) => bump(u, 0.2, 0.45), throat: () => [[hz, 160, 1], [hz * 2, 300, 0.12]] });
+      break;
+    }
+    // In and out on the one rusty pair of lungs, slower and slower.
+    case 'donkey': {
+      out = make(4.6);
+      let t = 0.02;
+      for (let i = 0; i < 4; i++) {
+        const slow = 1 + 0.12 * i;
+        yield* cry(out, sr, rnd, t, { seconds: 0.42 * slow, rough: 0.6, breath: 0.35, slope: 0.5, hz: (u) => 520 + 150 * u, env: (u) => 0.55 * bump(u, 0.2, 0.25), throat: () => [[900, 240, 1], [1900, 320, 0.7], [3000, 450, 0.3]] });
+        t += 0.46 * slow;
+        yield* cry(out, sr, rnd, t, { seconds: 0.5 * slow, rough: 0.75, breath: 0.12, slope: 0.35, hz: (u) => 215 - 50 * u, env: (u) => bump(u, 0.08, 0.4) * (1 - 0.12 * i), throat: () => [[640, 150, 1], [1250, 220, 0.8], [2600, 380, 0.3]] });
+        t += 0.58 * slow;
+      }
+      break;
+    }
+    // It goes in and sticks, and is lifted with the block still on it, and then the two halves are lying on the ground.
+    case 'axe':
+      out = make(3.2);
+      for (const [at, amp] of [[0.02, 0.8], [1.25, 1]] as const) { thud(out, at, 118 * v(0.06), 0.03, 0.7 * amp); burst(out, sr, rnd, at, 900 * v(0.1), 1.1, 0.016, 3.4 * amp); burst(out, sr, rnd, at, 2300, 1.4, 0.007, 2 * amp); }
+      yield* modes(out, sr, [{ hz: 430 * v(0.05), amp: 0.5, decay: 0.05 }, { hz: 910 * v(0.05), amp: 0.35, decay: 0.035 }], rnd, 1.27);
+      yield* modes(out, sr, [{ hz: 510 * v(0.05), amp: 0.35, decay: 0.05 }, { hz: 1180 * v(0.05), amp: 0.2, decay: 0.03 }], rnd, 1.62);
+      yield* modes(out, sr, [{ hz: 460 * v(0.05), amp: 0.25, decay: 0.05 }], rnd, 1.78);
+      break;
+    // A stone along a scythe, one side and then the other.
+    case 'whet':
+      out = make(2.6);
+      for (let k = 0; k < 6; k++) {
+        const at = 0.02 + k * 0.38 * v(0.03), up = k % 2 ? 1.12 : 1;
+        yield* swell(out, at, 0.24, 2100 * up, 4300 * up, 1.6, 0.8, 1.5);
+        yield* modes(out, sr, [{ hz: 1870 * up, amp: 0.1, decay: 0.22 }, { hz: 3120 * up, amp: 0.07, decay: 0.16 }], rnd, at + 0.17);
+      }
+      break;
+    // A handle that wants oil, and the water arriving late into a tin bucket.
+    case 'pump':
+      out = make(4);
+      for (let k = 0; k < 4; k++) {
+        const at = 0.02 + k * 0.82;
+        yield* cry(out, sr, rnd, at, { seconds: 0.34, rough: 0.45, breath: 0.05, slope: 0.8, hz: (u) => (520 + 210 * u) * (1 + 0.03 * k), env: (u) => 0.4 * bump(u, 0.2, 0.3), throat: () => [[900, 180, 1], [2100, 300, 0.6]] });
+        thud(out, at + 0.4, 135, 0.03, 0.5); burst(out, sr, rnd, at + 0.4, 700, 2, 0.02, 0.6);
+        if (k) { yield* swell(out, at + 0.36, 0.5, 700, 2100, 0.8, 0.8, 0.5); yield* modes(out, sr, [{ hz: 610 + 60 * k, amp: 0.12, decay: 0.18 }, { hz: 1420 + 90 * k, amp: 0.08, decay: 0.12 }], rnd, at + 0.42); }
+      }
+      break;
+    // In with a boot on it, over, and a stone in the third one, as there always is.
+    case 'spade':
+      out = make(4);
+      for (let k = 0; k < 3; k++) {
+        const at = 0.02 + k * 1.2 * v(0.05);
+        yield* swell(out, at, 0.2, 700, 2300, 0.7, 0.9, 0.5); thud(out, at + 0.14, 84, 0.04, 0.6); grains(out, 22, at + 0.55, 0.24, 700, 2600, 1.4, 0.4); thud(out, at + 0.58, 70, 0.05, 0.4);
+        if (k === 2) yield* modes(out, sr, [{ hz: 1650 * v(0.05), amp: 0.5, decay: 0.12 }, { hz: 2710, amp: 0.3, decay: 0.08 }], rnd, at + 0.08);
+      }
+      break;
+    // Wood on wood, with a hollow boat under it. Four, and a look at it, and one more.
+    case 'mallet':
+      out = make(3.4);
+      for (const at of [0.02, 0.4, 0.77, 1.16, 2.3]) { yield* modes(out, sr, [{ hz: 196 * v(0.02), amp: 0.8, decay: 0.11 }, { hz: 412 * v(0.02), amp: 0.6, decay: 0.07 }, { hz: 1010 * v(0.03), amp: 0.35, decay: 0.03 }], rnd, at); burst(out, sr, rnd, at, 1500, 1, 0.005, 0.8 * v(0.2)); }
+      break;
+    // One stone turned about on another until it sits.
+    case 'walling':
+      out = make(2.8);
+      for (const [at, amp] of [[0.02, 0.9], [0.5, 0.35], [0.74, 0.25], [1.7, 1]] as const) { thud(out, at, 105 * v(0.12), 0.028, 0.9 * amp); burst(out, sr, rnd, at, 640 * v(0.15), 1.6, 0.014, 1.5 * amp); burst(out, sr, rnd, at, 2100 * v(0.15), 1.6, 0.007, 0.9 * amp); }
+      yield* swell(out, 0.86, 0.5, 420, 1300, 1.1, 0.5);
+      break;
+    // A row of people, and the air going into every one of them. It stops all at once.
+    case 'indraw': out = make(0.62); for (let i = 0; i < 4; i++) yield* swell(out, 0.03 * i, 0.46 * v(0.1), 620 * v(0.15), 2300 * v(0.15), 1.2, 0.6, 0.35); break;
     // A ship's horn, two notes a little apart.
     case 'horn': {
       out = make(1.5);
@@ -1566,7 +1654,7 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
     // Something that would rather be in the sea.
     case 'flap': out = make(1.5); for (let k = 0, t = 0.02; k < 6; k++, t += 0.1 + 0.16 * rnd()) { const hard = 0.5 + 0.5 * rnd(); thud(out, t, 120 * v(0.2), 0.018, 0.7 * hard); yield* swell(out, t, 0.06, 700, 3000, 0.6, 1.3 * hard, 0.4); grains(out, 6, t, 0.09, 2000, 5500, 2, 0.3 * hard, 0.003); } break;
     // It is full of water, and it comes down flat.
-    case 'wellington': out = make(1.8); thud(out, 0.01, 92, 0.06, 1.4); yield* modes(out, sr, [{ hz: 143, amp: 0.9, decay: 0.09 }, { hz: 262, amp: 0.4, decay: 0.05 }], rnd, Math.floor(0.012 * sr)); burst(out, sr, rnd, 0.012, 420, 0.7, 0.02, 1.4); yield* swell(out, 0.18, 0.9, 380, 1500, 0.6, 0.7, 0.3); for (let b = 0; b < 12; b++) bubble(out, sr, 0.2 + 1.0 * rnd() ** 1.5, 260 + 500 * rnd(), 0.035, 0.4 * rnd()); break;
+    case 'wellington': out = make(1.8); thud(out, 0.01, 92, 0.06, 1.4); yield* modes(out, sr, [{ hz: 143, amp: 0.9, decay: 0.09 }, { hz: 262, amp: 0.4, decay: 0.05 }], rnd, 0.012); burst(out, sr, rnd, 0.012, 420, 0.7, 0.02, 1.4); yield* swell(out, 0.18, 0.9, 380, 1500, 0.6, 0.7, 0.3); for (let b = 0; b < 12; b++) bubble(out, sr, 0.2 + 1.0 * rnd() ** 1.5, 260 + 500 * rnd(), 0.035, 0.4 * rnd()); break;
     // An oar's collar against the pin that holds it.
     case 'oar': out = make(0.4); yield* modes(out, sr, [{ hz: 236 * v(0.05), amp: 1, decay: 0.05 }, { hz: 512 * v(0.05), amp: 0.7, decay: 0.035 }, { hz: 1130 * v(0.05), amp: 0.3, decay: 0.018 }], rnd); burst(out, sr, rnd, 0, 1500, 0.8, 0.004, 0.6); burst(out, sr, rnd, 0.075, 620, 1.1, 0.02, 0.35); break;
     // The blade takes hold, and the sea lets itself be moved.
@@ -1592,7 +1680,7 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
       break;
     }
     // The slide of a tin torch pushed down, and pushed down again because it stuck.
-    case 'torch-click': out = make(0.5); for (const [t, amp] of [[0.01, 0.55], [0.17, 1]] as const) { burst(out, sr, rnd, t, 2400, 3, 0.005, 1.5 * amp); burst(out, sr, rnd, t + 0.012, 1250, 3.5, 0.009, 1.2 * amp); yield* modes(out, sr, [{ hz: 1720, amp: 0.4 * amp, decay: 0.05 }, { hz: 2890, amp: 0.2 * amp, decay: 0.03 }], rnd, Math.floor((t + 0.012) * sr)); } break;
+    case 'torch-click': out = make(0.5); for (const [t, amp] of [[0.01, 0.55], [0.17, 1]] as const) { burst(out, sr, rnd, t, 2400, 3, 0.005, 1.5 * amp); burst(out, sr, rnd, t + 0.012, 1250, 3.5, 0.009, 1.2 * amp); yield* modes(out, sr, [{ hz: 1720, amp: 0.4 * amp, decay: 0.05 }, { hz: 2890, amp: 0.2 * amp, decay: 0.03 }], rnd, t + 0.012); } break;
     // Long dry grass drawn along a shin, and let go: a hush with a great many small stems in it.
     case 'long-grass': {
       out = make(0.7);
@@ -1638,7 +1726,7 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
         throat: () => [[560, 90, 1], [1240, 140, 0.8], [2250, 260, 0.4]],
       });
       const shut = going ? 0.95 : 1.12;
-      yield* modes(out, sr, [{ hz: 128, amp: 1, decay: 0.16 }, { hz: 254, amp: 0.75, decay: 0.12 }, { hz: 471, amp: 0.4, decay: 0.07 }], rnd, Math.floor(shut * sr));
+      yield* modes(out, sr, [{ hz: 128, amp: 1, decay: 0.16 }, { hz: 254, amp: 0.75, decay: 0.12 }, { hz: 471, amp: 0.4, decay: 0.07 }], rnd, shut);
       burst(out, sr, rnd, shut, 620, 0.7, 0.018, 1.3); burst(out, sr, rnd, shut + 0.055, 1500, 4, 0.009, 1);
       break;
     }
@@ -1769,12 +1857,12 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
       out = make(1.3);
       for (const at of [0.01, 0.075]) { burst(out, sr, rnd, at, 1500 * v(0.1), 1, 0.012, 1.7); burst(out, sr, rnd, at, 640 * v(0.1), 1.4, 0.022, 1.6); }
       yield* cry(out, sr, rnd, 0, { seconds: 0.16, rough: 0.6, breath: 0.1, slope: 0.5, hz: (u) => 520 + 420 * u, env: (u) => bump(u, 0.1, 0.3) * 0.7, throat: () => [[1100, 180, 1], [2200, 300, 0.6]] });
-      yield* modes(out, sr, [{ hz: 172 * v(0.06), amp: 0.9, decay: 0.2 }, { hz: 418 * v(0.06), amp: 0.7, decay: 0.15 }, { hz: 871 * v(0.06), amp: 0.42, decay: 0.09 }], rnd, Math.floor(0.075 * sr));
+      yield* modes(out, sr, [{ hz: 172 * v(0.06), amp: 0.9, decay: 0.2 }, { hz: 418 * v(0.06), amp: 0.7, decay: 0.15 }, { hz: 871 * v(0.06), amp: 0.42, decay: 0.09 }], rnd, 0.075);
       break;
     // Flat on the grass, and then the other end of it.
     case 'board-down':
       out = make(0.9);
-      for (const [at, amp] of [[0.01, 1], [0.13 * v(0.2), 0.5]] as const) { thud(out, at, 110 * v(0.1), 0.035, 0.5 * amp); burst(out, sr, rnd, at, 640 * v(0.12), 1, 0.022, 2.4 * amp); burst(out, sr, rnd, at, 1500 * v(0.12), 1, 0.01, 1.2 * amp); yield* modes(out, sr, [{ hz: 236 * v(0.08), amp: 0.6 * amp, decay: 0.07 }, { hz: 590 * v(0.08), amp: 0.45 * amp, decay: 0.05 }], rnd, Math.floor(at * sr)); }
+      for (const [at, amp] of [[0.01, 1], [0.13 * v(0.2), 0.5]] as const) { thud(out, at, 110 * v(0.1), 0.035, 0.5 * amp); burst(out, sr, rnd, at, 640 * v(0.12), 1, 0.022, 2.4 * amp); burst(out, sr, rnd, at, 1500 * v(0.12), 1, 0.01, 1.2 * amp); yield* modes(out, sr, [{ hz: 236 * v(0.08), amp: 0.6 * amp, decay: 0.07 }, { hz: 590 * v(0.08), amp: 0.45 * amp, decay: 0.05 }], rnd, at); }
       yield* swell(out, 0.02, 0.2, 500, 1800, 0.6, 0.35, 0.3);
       break;
     // Damp turf, with somebody's notice under it. The paper goes up, the wet hisses, and after that it means it.
@@ -1821,7 +1909,7 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
     case 'off-pin':
       out = make(0.7);
       yield* swell(out, 0, 0.16, 500, 1100, 0.9, 0.45, 0.6); burst(out, sr, rnd, 0.15, 760 * v(0.1), 2, 0.012, 1);
-      yield* modes(out, sr, [{ hz: 312 * v(0.05), amp: 0.5, decay: 0.05 }, { hz: 1130 * v(0.05), amp: 0.3, decay: 0.12 }, { hz: 2240 * v(0.05), amp: 0.12, decay: 0.08 }], rnd, Math.floor(0.15 * sr));
+      yield* modes(out, sr, [{ hz: 312 * v(0.05), amp: 0.5, decay: 0.05 }, { hz: 1130 * v(0.05), amp: 0.3, decay: 0.12 }, { hz: 2240 * v(0.05), amp: 0.12, decay: 0.08 }], rnd, 0.15);
       break;
     // A soft pencil on the county's paper: down a little, and up a lot.
     case 'pencil':
@@ -1876,7 +1964,7 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
     case 'receiver':
       out = make(1.3);
       for (const [at, amp] of [[0, 1], [0.07, 0.55]] as const) { burst(out, sr, rnd, at, 1250, 1.2, 0.007, 1.6 * amp); burst(out, sr, rnd, at, 480, 1.4, 0.014, 1.4 * amp); thud(out, at, 170, 0.02, 0.8 * amp); }
-      yield* modes(out, sr, [{ hz: 1580, amp: 0.13, decay: 0.8 }, { hz: 1935, amp: 0.09, decay: 0.7 }], rnd, Math.floor(0.07 * sr));
+      yield* modes(out, sr, [{ hz: 1580, amp: 0.13, decay: 0.8 }, { hz: 1935, amp: 0.09, decay: 0.7 }], rnd, 0.07);
       break;
     // Stone over stone, all the way up. It takes 1.7 seconds, as the eye does to open.
     case 'lid':
@@ -1971,13 +2059,13 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
     case 'lock':
       out = make(0.75);
       for (let k = 0; k < 5; k++) burst(out, sr, rnd, 0.01 + 0.042 * k * v(0.1), 1500 + 700 * rnd(), 9, 0.005, 0.24 + 0.05 * k);
-      burst(out, sr, rnd, 0.25, 1250, 2.2, 0.012, 1.1); thud(out, 0.252, 132, 0.045, 0.8); burst(out, sr, rnd, 0.254, 640, 5, 0.05, 2); yield* modes(out, sr, [{ hz: 740, amp: 0.3, decay: 0.16 }, { hz: 1180, amp: 0.24, decay: 0.12 }, { hz: 1910, amp: 0.13, decay: 0.08 }], rnd, Math.floor(0.252 * sr)); burst(out, sr, rnd, 0.29, 2100, 12, 0.03, 0.22);
+      burst(out, sr, rnd, 0.25, 1250, 2.2, 0.012, 1.1); thud(out, 0.252, 132, 0.045, 0.8); burst(out, sr, rnd, 0.254, 640, 5, 0.05, 2); yield* modes(out, sr, [{ hz: 740, amp: 0.3, decay: 0.16 }, { hz: 1180, amp: 0.24, decay: 0.12 }, { hz: 1910, amp: 0.13, decay: 0.08 }], rnd, 0.252); burst(out, sr, rnd, 0.29, 2100, 12, 0.03, 0.22);
       break;
     // A heavy door, into a frame that swelled years ago. Nothing is turned in the lock.
     case 'cell-shut':
       out = make(1.3);
       for (let k = 0; k < 7; k++) burst(out, sr, rnd, 0.02 + 0.045 * k, 380 + 60 * rnd(), 7, 0.012, 0.25);
-      thud(out, 0.4, 74, 0.09, 1.3); burst(out, sr, rnd, 0.4, 240, 0.8, 0.05, 1.7); burst(out, sr, rnd, 0.402, 1100, 0.8, 0.014, 1.9); yield* modes(out, sr, [{ hz: 560, amp: 0.34, decay: 0.3 }, { hz: 870, amp: 0.24, decay: 0.22 }, { hz: 1340, amp: 0.13, decay: 0.14 }], rnd, Math.floor(0.4 * sr));
+      thud(out, 0.4, 74, 0.09, 1.3); burst(out, sr, rnd, 0.4, 240, 0.8, 0.05, 1.7); burst(out, sr, rnd, 0.402, 1100, 0.8, 0.014, 1.9); yield* modes(out, sr, [{ hz: 560, amp: 0.34, decay: 0.3 }, { hz: 870, amp: 0.24, decay: 0.22 }, { hz: 1340, amp: 0.13, decay: 0.14 }], rnd, 0.4);
       thud(out, 0.55, 96, 0.03, 0.3);
       break;
     // The same door, lifted a half inch.

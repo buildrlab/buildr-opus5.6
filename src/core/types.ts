@@ -340,6 +340,10 @@ export interface GameEvents {
   'film:cut': { what: string; label: string };
   /** Everybody watching at once: a cheer or a groan from a crowd of `size` (0 a few, 1 some hundreds) round about `position`. */
   'crowd:roar': { position: THREE.Vector3; size: number; mood: 'joy' | 'woe' };
+  /** A close finish, sent every frame while it lasts: one steady noise from the crowd, that rises and falls with `level`, 0..1. It settles by itself once this stops coming. */
+  'crowd:tense': { position: THREE.Vector3; size: number; level: number };
+  /** A shot has left, or somebody is at the line: they breathe in, and there is not a sound out of them until the roar, or for a couple of seconds. */
+  'crowd:breath': { position: THREE.Vector3; size: number };
   /** She crosses the line at the end of the pony race. */
   'race:finish': { position: THREE.Vector3; won: boolean };
   /** Three, two, one before a start, and 0 for away. */

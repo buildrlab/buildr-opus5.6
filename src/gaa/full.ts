@@ -1389,6 +1389,7 @@ export class FullMatch {
     for (const o of this.bodies) o.tried = true;
     host.trail(from);
     host.emit('gaa:kick', { position: ball.position, power: b.power, from: 'hands' });
+    if (this.tight) host.emit('crowd:breath', { position: new THREE.Vector3(0, 1.5, host.line + 5), size: 0.5 });
     if (b === this.her) host.thump(b.power);
     this.reach(this.keeper(b.team ? 0 : 1), end);
   }

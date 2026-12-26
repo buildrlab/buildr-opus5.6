@@ -15,6 +15,8 @@ import { calloutSounds } from './callout';
 import { perilSounds } from './perils';
 import { caseSounds } from './case';
 import { Folk } from './folk';
+import { Homely } from './homely';
+import { standSounds } from './stand';
 import { taleSounds } from './tale';
 import { beatSounds } from './beats';
 import { turnSounds } from './turns';
@@ -115,7 +117,8 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   /** There is something she ought to be listening to. */
   const attending = ({ music, setting }: NonNullable<typeof desk>) => music.staged || music.inPeril || music.busy || music.seated || setting.telling;
 
-  const pitch = pitchSounds(events, () => desk, ctx.rng('crowd'));
+  const stand = standSounds(events, () => desk, ctx.rng('stand'));
+  const pitch = pitchSounds(events, () => desk, ctx.rng('crowd'), () => stand.burst());
   const games = gameSounds(events, () => desk, ctx.rng('games'));
   const bicycle = bicycleSounds(events, () => desk, ctx.rng('bicycle'));
   const loom = loomSounds(events, () => desk, ctx.rng('loom sound'));
@@ -126,12 +129,13 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   let splashed = -9;
   const beats = beatSounds(events, () => desk, ctx.rng('beat sound'));
   const tale = taleSounds(events, () => desk, ctx.rng('tale sound'));
+  const homely = new Homely(events, () => desk, ctx.rng('homely'), world);
   const folk = new Folk(events, () => desk, ctx.rng('folk'));
   const turns = turnSounds(events, () => desk, folk, ctx.rng('turn sound'));
   const dark = darkSounds(events, () => desk, ctx.rng('dark sound'));
   const murder = caseSounds(events, () => desk, folk, ctx.rng('case sound'));
   const off = [
-    ...pitch.off,
+    ...pitch.off, ...stand.off, ...homely.off,
     ...games.off, ...bicycle.off, ...loom, ...callout.off, ...perils.off, ...wren.off, ...tale.off, ...beats.off, ...turns.off, ...folk.off, ...murder.off, ...swans.off, ...dark.off,
     events.on('saga:shot', ({ of }) => {
       desk?.music.onShot(of);
@@ -396,6 +400,8 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
         setting.update(state, state.cinematic || mixer.spokenTo);
         room.update(state);
         pitch.update();
+        stand.update();
+        homely.update(here, attending(desk) || state.cinematic, music.playing);
       }
       // Black screen: the key turns, the door gives, and somebody climbs.
       const kindle = state.cinematic && state.player.gesture === 'kindle';

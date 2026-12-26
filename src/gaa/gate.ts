@@ -101,9 +101,8 @@ export class Gate {
     return throng;
   }
 
-  /** 0 to 1: how near the end of a close game it is. They get to their feet, and the noise of them comes and goes, more and more often. */
+  /** 0 to 1: how near the end of a close game it is. They get to their feet, and the noise of them rises with it. */
   rouse = 0;
-  private swell = 0;
   private last: Result | null = null;
   update(dt: number, outcome: Result | null, by?: THREE.Vector3, ball?: THREE.Vector3): void {
     if (outcome !== this.last) {
@@ -117,11 +116,9 @@ export class Gate {
       }
     }
     const count = this.throng?.count ?? 0;
-    if (!this.rouse) this.swell = 0;
-    else if (count && !outcome && (this.swell -= dt) <= 0) {
-      this.swell = 5.5 - 3 * this.rouse;
+    if (this.rouse && count && !outcome) {
       const position = this.toWorld(new THREE.Vector3(0, 1.5, this.shape.length / 2 + this.wall), new THREE.Vector3());
-      this.ctx.events.emit('crowd:roar', { position, size: (count / 460) * (0.2 + 0.35 * this.rouse), mood: 'joy' });
+      this.ctx.events.emit('crowd:tense', { position, size: count / 460, level: this.rouse });
     }
     if (this.throng) this.throng.rouse = 0.4 * this.rouse;
     const joy = outcome === 'goal' ? 1 : outcome === 'two' ? 0.85 : outcome === 'point' ? 0.55 : outcome === 'saved' ? 0.2 : 0;

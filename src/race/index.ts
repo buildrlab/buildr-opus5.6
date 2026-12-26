@@ -119,7 +119,8 @@ class Race implements Sport {
   private close = 0;
   /** Seconds left of the look at the line, once she is all but on it. */
   private photo = 0;
-  private swell = 0;
+  /** They have caught their breath for the finish. */
+  private gasped = false;
 
   constructor(private ctx: Ctx, private deps: Deps, private course: Course) {
     this.random = ctx.rng('race');
@@ -238,7 +239,8 @@ class Race implements Sport {
     this.counted = 4;
     this.t = this.time = this.s = this.finished = this.lost = this.wideOf = this.puffed = this.soft = this.tuckFor = 0;
     this.flew = false;
-    this.close = this.photo = this.swell = 0;
+    this.close = this.photo = 0;
+    this.gasped = false;
     this.deps.state.slow = undefined;
     this.strayed = 0;
     this.still.reset();
@@ -400,7 +402,7 @@ class Race implements Sport {
       if (this.tuck > 0.9 && this.time > 4) this.tuckFor += dt;
       if (this.tuckFor > 3) this.tuckedIn = true;
       this.wisp.track(this.time, this.s);
-      this.tighten(dt);
+      this.tighten();
       if (this.s >= course.length - 2) this.home();
     }
     if (this.phase === 'home' && this.t > 3.4) {
@@ -422,15 +424,19 @@ class Race implements Sport {
     return this.rivals.reduce((d, r) => Math.min(d, Math.abs(r.s - this.s)), 99);
   }
   /** The home straight, when there is somebody to beat to the end of it. */
-  private tighten(dt: number): void {
+  private tighten(): void {
     const left = this.course.length - this.s;
     const gap = this.gap();
     const on = left < STRETCH && gap < (this.close ? 11 : 7);
     this.close = on ? lerp(0.25, 1, 1 - clamp(left / STRETCH)) : 0;
     this.hud.left(on ? Math.max(0, Math.ceil(left / 5) * 5) : null);
-    if (on && this.heart && (this.swell -= dt) <= 0) {
-      this.swell = 2.4 - 1.2 * this.close;
-      this.ctx.events.emit('crowd:roar', { position: this.heart.clone(), size: 0.15 + 0.4 * this.close, mood: 'joy' });
+    if (on && this.heart) {
+      this.ctx.events.emit('crowd:tense', { position: this.heart, size: 0.5, level: this.close });
+      // Over the last few strides nobody breathes.
+      if (!this.gasped && left < 0.7 * (this.deps.player.ride?.speed ?? 12) + 2) {
+        this.gasped = true;
+        this.ctx.events.emit('crowd:breath', { position: this.heart, size: 0.5 });
+      }
     }
     if (on && left < LINE && gap < 3 && !this.photo) {
       this.photo = 2.1;
@@ -612,7 +618,7 @@ class Race implements Sport {
     // It goes up as she comes to them, and again at the line.
     const near = this.active && !!this.heart && Math.hypot(position.x - this.heart.x, position.z - this.heart.z) < 38;
     const over = home && this.finished === 1;
-    if ((near && !this.wasNear && this.phase === 'race' && this.time > 4) || (over && !this.wasOver)) {
+    if ((near && !this.wasNear && this.phase === 'race' && this.time > 4 && !this.close) || (over && !this.wasOver)) {
       this.ctx.events.emit('crowd:roar', { position: this.heart!.clone(), size: over ? 0.8 : 0.4, mood: 'joy' });
     }
     this.wasNear = near;

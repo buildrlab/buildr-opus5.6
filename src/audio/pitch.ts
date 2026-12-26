@@ -26,7 +26,7 @@ const CROWD = {
   saved: [['yip', 0.24, 0.15], ['yip', 0.2, 0.6]],
 } as const;
 
-export function pitchSounds(events: EventBus, desk: () => { mixer: Mixer; music: Music } | undefined, rng: Rng): { off: (() => void)[]; /** Ten times a second. */ update(): void } {
+export function pitchSounds(events: EventBus, desk: () => { mixer: Mixer; music: Music } | undefined, rng: Rng, burst: () => { wait: number; lift: number }): { off: (() => void)[]; /** Ten times a second. */ update(): void } {
   const vary = (by: number) => 1 + (rng() * 2 - 1) * by;
   const place = (key: string, at: Place, gain: number, o: PlaceOptions = {}) => desk()?.mixer.place(key, at, { reach: 16, room: 0.35, rate: vary(0.05), ...o, gain });
   const hit = (speed: number) => Math.min(1, speed / 16);
@@ -65,9 +65,9 @@ export function pitchSounds(events: EventBus, desk: () => { mixer: Mixer; music:
   const roar = ({ position: { x, y, z }, size, mood }: GameEvents['crowd:roar']) => {
     const big = Math.min(1, Math.max(0, size)), wide = 8 + 30 * big, glad = mood === 'joy';
     const spot = () => ({ x: x + (rng() - 0.5) * wide, y: y + 1.5, z: z + (rng() - 0.5) * wide }) as Place;
-    const n = 3 + Math.round(8 * big);
-    for (let i = 0; i < n; i++) place(glad ? (i % 4 === 3 ? 'whoop' : 'cheer') : 'ohh', spot(), (0.1 + 0.07 * big) * vary(0.3), { reach: 34, room: 0.4, delay: 0.04 + (glad ? 1.1 : 0.4) * rng() ** 1.6, rate: vary(0.1) });
-    if (glad) for (let i = 0; i < 1 + Math.round(3 * big); i++) place('applause', spot(), (0.16 + 0.12 * big) * vary(0.15), { reach: 34, room: 0.35, delay: 0.1 + 0.62 * i, rate: 0.9 + 0.2 * rng() });
+    const n = 3 + Math.round(8 * big), { wait, lift } = burst();
+    for (let i = 0; i < n; i++) place(glad ? (i % 4 === 3 ? 'whoop' : 'cheer') : 'ohh', spot(), (0.1 + 0.07 * big) * lift * vary(0.3), { reach: 34, room: 0.4, delay: wait + 0.04 + (glad ? 1.1 : 0.4) * rng() ** 1.6, rate: vary(0.1) });
+    if (glad) for (let i = 0; i < 1 + Math.round(3 * big); i++) place('applause', spot(), (0.16 + 0.12 * big) * lift * vary(0.15), { reach: 34, room: 0.35, delay: wait + 0.1 + 0.62 * i, rate: 0.9 + 0.2 * rng() });
   };
   const off = [
     events.on('crowd:roar', roar),

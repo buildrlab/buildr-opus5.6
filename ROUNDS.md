@@ -753,3 +753,6 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 747 | On a tablet, what Gráinne says before the match was written through its title. | The title sits under her words. |
 | 748 | On a tablet the row of eight houses lay across the end of a long goal. | It stands over beside the buttons, clear of the words. |
 | 749 | The cliff at Maghera, where the caves are, was a straight wall with a smeared picture on it. | Buttresses, a leaning slab, a gully through the brow and grassy ledges, with tipped beds of rock. |
+| 750 | In a tight finish the crowd made the same cheer over and over. | One murmur that climbs, a breath as the shot leaves, silence, and then the roar. |
+| 751 | Walking the island by day, you could go a long way and hear nobody at work. | Hens, a pump, an axe, a loom, a spade: a different one each time, where it belongs. None on Friday, out of respect for Manus. |
+| 752 | A knock on a door had lost its sound of wood. | It has it back. |
