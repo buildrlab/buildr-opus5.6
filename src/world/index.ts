@@ -8,7 +8,7 @@ import { makeCloudNoise } from './noise3';
 import { CloudMap } from './clouds';
 import { Atmosphere, shared, tomb as tombLight } from './atmosphere';
 import { Grain } from './grain';
-import { hearth, makeLandTextures, makeWay, shadeLand, makeTerrainMaterial, SunMap } from './land';
+import { hearth, makeLandTextures, makeWay, shadeLand, wearLand, makeTerrainMaterial, SunMap } from './land';
 import { Beams, Shine, Weather } from './effects';
 import { buildPlaces } from './places';
 import { makeNoiseTexture } from './noisetex';
@@ -113,6 +113,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     ...(roof ? [{ ...roof, r: island.cave!.lip + 2 }] : []),
   ], thorn.stands ? thorn.position : null);
   shadeLand(tex, wilds.shade);
+  wearLand(tex, [...places.spots.steps, ...(sites.cottage ? [{ x: sites.cottage.position.x, z: sites.cottage.position.z }] : [])], wilds.gates);
   const beds = findBeds(island, places.colliders); bedsUniform(beds).forEach((v, k) => tex.uBeds.value[k].set(...v));
   progress(0.93);
   await pause();

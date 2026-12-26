@@ -164,7 +164,7 @@ export class Builder {
   }
 
   /** Box centred on x,z with its base at y. jit moves the corners, tilt/turn rotate it. */
-  box(x: number, y: number, z: number, w: number, h: number, d: number, o: { jit?: number; turn?: number; tilt?: number; roll?: number; shade?: number; taper?: number; round?: boolean; worn?: boolean } = {}) {
+  box(x: number, y: number, z: number, w: number, h: number, d: number, o: { jit?: number; turn?: number; tilt?: number; roll?: number; shade?: number; taper?: number; round?: boolean; worn?: boolean; lid?: number } = {}) {
     const { jit = 0, turn = 0, tilt = 0, roll = 0, shade = 1, taper = 1 } = o, r = this.r;
     const ct = Math.cos(turn), st = Math.sin(turn), cx = Math.cos(tilt), sx = Math.sin(tilt), cz = Math.cos(roll), sz = Math.sin(roll);
     const P: number[][] = [];
@@ -190,8 +190,40 @@ export class Builder {
       for (const [a, b, c, e] of [[4, 5, 7, 6], [1, 0, 2, 3], [5, 1, 3, 7], [0, 4, 6, 2]]) this.face(P, mid, [a, b, c, e], shade);
       return;
     }
-    const f = (a: number, b: number, c: number, d: number) => (o.round ? this.face(P, mid, [a, b, c, d], shade) : this.quad(P[a], P[b], P[c], P[d], shade));
-    f(4, 5, 7, 6); f(1, 0, 2, 3); f(5, 1, 3, 7); f(0, 4, 6, 2); f(6, 7, 3, 2); f(0, 1, 5, 4);
+    const lid = o.lid ?? 1, f = (a: number, b: number, c: number, d: number, k = 1) => (o.round ? this.face(P, mid, [a, b, c, d], shade * k) : this.quad(P[a], P[b], P[c], P[d], shade * k));
+    f(4, 5, 7, 6); f(1, 0, 2, 3); f(5, 1, 3, 7, lid); f(0, 4, 6, 2, lid); f(6, 7, 3, 2, lid); f(0, 1, 5, 4, lid);
+  }
+
+  /**
+   * A field stone that ice and weather have rounded, its base at y: a blunt eight-sided outline swelling to the middle of each face.
+   * `lid` is how much sky gets to its top: none in the heart of a wall, where the light stops at the faces and the gaps are black.
+   * It draws from the same run of chance as `box`, so that nothing built after it moves.
+   */
+  cobble(x: number, y: number, z: number, w: number, h: number, d: number, o: { turn?: number; roll?: number; tilt?: number; shade?: number; lid?: number; worn?: boolean } = {}) {
+    const { turn = 0, roll = 0, tilt = 0, shade = 1, lid = 1 } = o, R = Array.from({ length: o.worn ? 32 : 24 }, () => this.r());
+    const ct = Math.cos(turn), st = Math.sin(turn), cx = Math.cos(tilt), sx = Math.sin(tilt), cz = Math.cos(roll), sz = Math.sin(roll);
+    const go = (px: number, py: number, pz: number) => { [py, pz] = [py * cx - pz * sx, py * sx + pz * cx]; [px, py] = [px * cz - py * sz, px * sz + py * cz]; return [px * ct + pz * st, py, -px * st + pz * ct]; };
+    const at = (v: number[]) => [x + v[0], y + v[1], z + v[2]], dirOf = (a: number, b: number, c: number) => { const v = go(a, b, c), l = 1 / (Math.hypot(v[0], v[1], v[2]) || 1); return v.map((q) => q * l); };
+    // blunt corners, each cut back by its own amount
+    const S = [[1, -0.52], [1, 0.52], [0.68, 1], [-0.62, 1], [-1, 0.52], [-1, -0.52], [-0.70, -1], [0.62, -1]], ring = S.map(([u, v], i) => {
+      const k = 1.04 - 0.24 * R[i], e = (R[i + 8] - 0.5) * 0.44;
+      return [(u * k + (Math.abs(u) < 1 ? e : 0)) * w * 0.5, h * 0.5 + (v * k + (Math.abs(v) < 1 ? e : 0)) * h * 0.5];
+    });
+    const mx = (R[16] - 0.5) * 0.3 * w, my = h * (0.5 + (R[17] - 0.5) * 0.3), up = (v: number) => (v > 0 ? 0.50 + 0.48 * lid : 0.44);
+    for (const m of [1, -1]) {
+      const deep = d * (0.36 + 0.10 * R[18 + (m > 0 ? 0 : 1)]) * m, P = ring.map((p, i) => at(go(p[0], p[1], deep * (0.86 + 0.28 * R[(i + 3) % 8]))));
+      const N = ring.map((p) => dirOf((p[0] / w) * 1.5, ((p[1] - h * 0.5) / h) * 1.5, m * 0.75)), c = at(go(mx, my, deep + d * 0.09 * m)), cn = dirOf((R[20] - 0.5) * 0.4, (R[21] - 0.5) * 0.4, m);
+      for (let i = 0; i < 8; i++) {
+        const j = (i + 1) % 8, [a, b] = m > 0 ? [i, j] : [j, i];
+        this.vert(c, cn, shade, -60, 0); this.vert(P[a], N[a], shade, -60, 1 - up(S[a][1])); this.vert(P[b], N[b], shade, -60, 1 - up(S[b][1]));
+      }
+    }
+    // round the sides, where only the joints show them; nothing sees underneath
+    for (let i = 0; i < 5; i++) {
+      const p = ring[i], q = ring[i + 1], f = d * 0.41, dim = 0.95 - (i === 2 ? 0.95 : i === 1 || i === 3 ? 0.62 : 0.10) * lid * lid;
+      const A = at(go(p[0], p[1], f)), B = at(go(p[0], p[1], -f)), C = at(go(q[0], q[1], -f)), D = at(go(q[0], q[1], f)), n0 = dirOf(p[0] / w, (p[1] - h * 0.5) / h, 0), n1 = dirOf(q[0] / w, (q[1] - h * 0.5) / h, 0);
+      this.vert(A, n0, shade, -60, dim); this.vert(B, n0, shade, -60, dim); this.vert(C, n1, shade, -60, dim); this.vert(A, n0, shade, -60, dim); this.vert(C, n1, shade, -60, dim); this.vert(D, n1, shade, -60, dim);
+    }
   }
 
   /** A great undressed slab, lumpy below and weathered smooth above, rising by `up` metres in each metre along z */
@@ -354,7 +386,23 @@ export class Builder {
         const deep = thick * narrow * (0.86 + r() * 0.26), yaw = turn + (r() - 0.5) * 0.07;
         if (broken && luck(1) < (row ? 0.22 : 0.3)) continue;
         const slump = broken ? 0.62 + 0.62 * luck(2) : 1;
-        this.box(x + Math.sin(turn) * proud, g + y - (row === 0 ? 0.25 + (broken ? 0.16 * luck(8) : 0) : broken ? 0.04 : 0), z + Math.cos(turn) * proud, w * (broken ? 0.72 + 0.34 * luck(3) : airy ? 1.0 : 1.08), rh * (airy ? 0.93 + 0.17 * luck(10) : 1.1) * slump + (row === 0 ? 0.25 : 0), deep * (broken ? 0.7 + 0.3 * luck(4) : 1), { jit: broken ? 0.3 : airy ? 0.2 : 0.16, turn: yaw + (broken ? (luck(5) - 0.5) * 0.7 : 0), tilt: broken ? (luck(6) - 0.5) * 0.28 : 0, roll: broken ? (luck(7) - 0.5) * 0.34 : 0, shade: airy ? sh * (0.8 + 0.4 * luck(11)) : sh, round: true, worn: broken || (!o.cope && y + rh > lim - rh * 0.4) });
+        const open = y + rh > lim - rh * 0.4, how = { turn: yaw + (broken ? (luck(5) - 0.5) * 0.7 : 0), tilt: broken ? (luck(6) - 0.5) * 0.28 : 0, roll: broken ? (luck(7) - 0.5) * 0.34 : 0, shade: airy ? sh * (0.8 + 0.4 * luck(11)) : sh, worn: broken || (!o.cope && y + rh > lim - rh * 0.4), lid: open ? 1 : 0.12 };
+        const size3: [number, number, number, number, number, number] = [x + Math.sin(turn) * proud, g + y - (row === 0 ? 0.25 + (broken ? 0.16 * luck(8) : 0) : broken ? 0.04 : 0), z + Math.cos(turn) * proud, w * (broken ? 0.72 + 0.34 * luck(3) : airy ? 1.0 : 1.08), rh * (airy ? 0.93 + 0.17 * luck(10) : 1.1) * slump + (row === 0 ? 0.25 : 0), deep * (broken ? 0.7 + 0.3 * luck(4) : 1)];
+        if (!this.coarse && !broken) { const big = 0.84 + 0.44 * luck(12); size3[1] += rh * 0.16 * (luck(13) - 0.5); size3[4] *= big; } // no two the same height, so no course runs true
+        if (this.coarse) this.box(...size3, { jit: broken ? 0.3 : airy ? 0.2 : 0.16, round: true, ...how }); else this.cobble(...size3, how);
+      }
+    }
+    if (!this.coarse && !o.hole) {
+      // the heart of it: what shows between the stones low down is the dark, not the field beyond
+            const G = (x: number, z: number) => (o.ground ? o.ground(x, z) : 0); let s0 = 0;
+      for (let i = 1; i < pts.length; i++) {
+        const [ax, az] = pts[i - 1], [bx, bz] = pts[i], l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(l / 1.6)), side = [-(bz - az) / l, 0, (bx - ax) / l];
+        for (let k = 0; k < n; k++) {
+          const P = [k / n, (k + 1) / n].map((u) => { const x = ax + (bx - ax) * u, z = az + (bz - az) * u; return { x, z, g: G(x, z), t: height * (o.top ? o.top((s0 + l * u) / total, x, z) : 1) - rh * 1.5 }; }), [p, q] = P;
+          if (p.t < 0.05 || q.t < 0.05) continue;
+          for (const m of [1, -1]) { const N = side.map((v) => v * m), V = [[p.x, p.g - 0.1, p.z], [q.x, q.g - 0.1, q.z], [q.x, q.g + q.t, q.z], [p.x, p.g + p.t, p.z]]; for (const j of m > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) this.vert(V[j], N, 1, -60, 0.93); }
+        }
+        s0 += l;
       }
     }
     if (o.cope) {
@@ -367,7 +415,8 @@ export class Builder {
         const lim = o.top ? Math.min(o.top(t, x, z), o.top(Math.max(0, t - (size * 0.8) / total), x, z), o.top(Math.min(1, t + (size * 0.8) / total), x, z)) : 1;
         if (lim < 0.92 || o.hole?.(t, height, s)) continue;
         this.color = base;
-        this.box(x, (o.ground ? o.ground(x, z) : 0) + height * 0.97, z, size * 0.4, size * (0.5 + r() * 0.35), thick * 0.95, { jit: 0.22, turn: Math.atan2(-(b[1] - a[1]), b[0] - a[0]), roll: (r() - 0.5) * 0.5, shade: 0.7 + r() * 0.5, round: true, worn: true });
+        const tall = size * (0.5 + r() * 0.35), how = { turn: Math.atan2(-(b[1] - a[1]), b[0] - a[0]), roll: (r() - 0.5) * 0.5, shade: 0.7 + r() * 0.5, worn: true }, foot = (o.ground ? o.ground(x, z) : 0) + height * 0.97;
+        if (this.coarse) this.box(x, foot, z, size * 0.4, tall, thick * 0.95, { jit: 0.22, round: true, ...how }); else this.cobble(x, foot - tall * 0.08, z, size * 0.50, tall * 1.08, thick * 1.0, how);
       }
     }
     this.color = base;
@@ -476,7 +525,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           float cob = step(1.035, vSurf), bas = step(1.015, vSurf) * (1.0 - cob), bare = 1.0 - 0.80 * step(1.005, vSurf) * (1.0 - bas); // basalt, and flags that feet keep clean
           if (abs(vEdge.x) + abs(vEdge.y) > 1e-4) wrap = tq + 0.37; // a dressed stone has faces, and on some walls the slanting picture below runs along them in stripes
           na = texture2D(tNoise, wrap * 0.09).r; nb = texture2D(tNoise, wrap * 0.42).a; // on a boulder, patches that run round a corner
-          vec2 ed = abs(vEdge) + (texture2D(tNoise, tq * 0.20).r - 0.5) * 0.12;
+          vec2 ed = (vEdge.x < -50.0 ? vec2(0.0) : abs(vEdge)) + (texture2D(tNoise, tq * 0.20).r - 0.5) * 0.12;
           bc *= 1.0 - 0.72 * (1.0 - 0.8 * smoothstep(0.35, 0.8, soft.y) * (1.0 - bas)) * smoothstep(0.76, 1.06, length(pow(max(ed, 0.0), vec2(5.0))) * 0.9 + 0.12); // a joint is dark because it is shut in: not along a top open to the sky
           float fine = texture2D(tNoise, tq * 1.3).a;
           { // the same rock the hills are made of
@@ -497,7 +546,9 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
             bc = mix(bc, mix(vec3(0.055, 0.060, 0.018), vec3(0.085, 0.120, 0.022), fine), weed * 0.85); }
           bc = mix(bc, vec3(0.095, 0.125, 0.036) * (0.7 + 0.6 * nb), step(0.9, vWP.y) * smoothstep(0.45, 0.92, soft.y + (nb - 0.5) * 0.5) * smoothstep(0.38, 0.56, na) * mix(0.28, 0.85, smoothstep(1.7, 3.2, vWP.y)) * dry * bare * (1.0 - bas * 0.72) * smoothstep(0.25, 0.60, fine));
           bc = mix(bc, mix(vec3(0.060, 0.072, 0.030), vec3(0.120, 0.140, 0.045), fine), damp * dry * bare * (1.0 - bas) * smoothstep(0.35, 0.70, nb * 0.5 + fine * 0.5) * 0.75); bc *= 1.0 - 0.30 * damp * bare;
-          bc = mix(bc, vec3(0.40, 0.41, 0.38), bas * smoothstep(0.64, 0.76, texture2D(tNoise, tq * 0.7 + 0.7).a * 0.6 + na * 0.4) * smoothstep(0.5, 0.9, soft.y) * smoothstep(1.2, 2.4, vWP.y) * 0.5); // pale lichen in coins
+          float coin = texture2D(tNoise, tq * 0.7 + 0.7).a * 0.6 + na * 0.4;
+          bc = mix(bc, vec3(0.40, 0.41, 0.38), bas * smoothstep(0.64, 0.76, coin) * smoothstep(0.5, 0.9, soft.y) * smoothstep(1.2, 2.4, vWP.y) * 0.5); // pale lichen in coins
+          bc = mix(bc, vec3(0.43, 0.44, 0.38) * (0.25 + 0.75 * smoothstep(0.02, 0.25, vColor.g)), (1.0 - bas) * bare * dry * smoothstep(0.57, 0.63, coin) * (0.30 + 0.35 * smoothstep(0.2, -0.7, soft.x)) * smoothstep(1.2, 2.4, vWP.y) * (1.0 - damp)); // and crusts of it, most to the west where the rain comes from
         } else if (sf < 2.5) { // coat over coat of whitewash on coursed blocks: the joints only ghost through it, and it has cracked and flaked
           vec2 wx = dFdx(tq), wy = dFdy(tq); float px = max(length(wx), length(wy)), close = smoothstep(0.022, 0.005, px);
           vec4 w0 = texture2D(tNoise, tq * 0.27 + 0.13), w1 = texture2D(tNoise, tq * 1.45 + 0.37);
@@ -706,6 +757,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           totalEmissiveRadiance += skAir(reflect(vv, wnn)) * (0.05 + 0.95 * pow(1.0 - max(dot(-vv, wnn), 0.0), 5.0)) * drench * (0.18 + 0.62 * film);
         }
         bc *= mix(1.0, 0.76, aStorm);
+        if (vEdge.x < -50.0) bc *= 1.0 - vEdge.y; // how shut in a rounded stone is at its rim; not in its own colour, which the pictures on it are placed by
         diffuseColor.rgb = bc;
         totalEmissiveRadiance += glowCol * glowing * 2.6;`);
   };

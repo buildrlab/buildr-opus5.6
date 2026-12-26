@@ -55,6 +55,9 @@
 @media (max-width: 640px) and (orientation: portrait) {
   .ch-eye { top: calc(var(--edge, var(--safe)) + 72px); }
   .chased .waypoint { top: var(--edge, var(--safe)); }
+  /* With bigger words the goal takes more lines, so it is given the width, and the sign goes lower. */
+  #ui.big.chased .waypoint, #ui.big .chased .waypoint { max-width: calc((100vw - 152px) / 1.22); }
+  #ui.big .ch-eye { top: calc(var(--edge, var(--safe)) + 104px); }
 }
 [data-device='touch'] .ch-tip { bottom: calc(var(--edge, var(--safe)) + 176px); font-size: 17px; }
 @media (orientation: landscape) and (max-height: 480px) {

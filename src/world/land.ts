@@ -83,6 +83,30 @@ export function shadeLand(tex: LandTextures, spots: readonly (readonly [number, 
   }
 }
 
+/**
+ * Earth trodden bare where feet and hooves have to go: before every door, at the gaps in the walls, and along the short cuts from door to road.
+ * It changes only what is drawn. The map that footsteps and planting are read from stays as it was. Call before the first frame.
+ */
+export function wearLand(tex: LandTextures, doors: readonly { x: number; z: number }[], gates: readonly { x: number; z: number }[]) {
+  const t = tex.tSplat.value, was = t.image.data as Uint8Array, d = new Uint8Array(was), C = CELL * 2, mid = (M - 1) / 2;
+  const at = (x: number, z: number) => { const i = Math.round(x / C + mid), j = Math.round(z / C + mid); return i < 0 || j < 0 || i >= M || j >= M ? 0 : was[(j * M + i) * 4] / 255; };
+  const tread = (x: number, z: number, r: number, k: number) => {
+    const ci = x / C + mid, cj = z / C + mid, n = r / C;
+    for (let j = Math.max(0, Math.ceil(cj - n)); j <= Math.min(M - 1, cj + n); j++) for (let i = Math.max(0, Math.ceil(ci - n)); i <= Math.min(M - 1, ci + n); i++) {
+      const q = Math.hypot(i - ci, j - cj) / n, o = (j * M + i) * 4;
+      d[o] = Math.max(d[o], 255 * k * (1 - q * q));
+    }
+  };
+  for (const g of gates) tread(g.x, g.z, 4.6, 0.74);
+  for (const s of doors) {
+    tread(s.x, s.z, 4.4, 0.86);
+    let best = 45, tx = 0, tz = 0;
+    for (let a = 0; a < 64; a++) for (let l = 3; l < best; l += 1.5) { const x = s.x + Math.cos(a * 0.0982) * l, z = s.z + Math.sin(a * 0.0982) * l; if (at(x, z) > 0.72) { best = l; tx = x; tz = z; break; } }
+    if (best < 45) for (let l = 0; l <= best; l += 1.2) { const u = l / best, w = Math.sin(u * 3.14) * best * 0.07; tread(s.x + (tx - s.x) * u + ((tz - s.z) / best) * w, s.z + (tz - s.z) * u - ((tx - s.x) / best) * w, 3.3, 0.66); }
+  }
+  t.image = { data: d, width: M, height: M }; t.needsUpdate = true;
+}
+
 /** Lookups into the land textures. Texel centres sit on grid vertices. */
 export const LANDTEX = /* glsl */ `
 uniform sampler2D tHeight; uniform sampler2D tGround; uniform sampler2D tSplat; uniform vec4 uPitch; uniform vec2 uPitchSize; uniform vec4 uField; uniform vec4 uBeds[2]; uniform vec4 uFar[3];
@@ -128,6 +152,9 @@ vec3 skTurf(vec2 xz, float heath, float y) {
   vec3 g = mix(vec3(0.062, 0.098, 0.028), vec3(0.122, 0.168, 0.044), smoothstep(0.34 - w * 1.8, 0.40 + w * 0.4, tone));
   g = mix(g, vec3(0.205, 0.235, 0.070), smoothstep(0.50 - w, 0.56 + w * 1.3, tone));
   g = mix(g, vec3(0.340, 0.305, 0.130), smoothstep(0.66 - w * 0.4, 0.73 + w * 2.0, tone));
+  // underfoot no sward is one green: moss and clover in the damp, thin olive turf on the dry crowns
+  float d = smoothstep(0.36, 0.62, c + (b - 0.5) * 0.30);
+  g *= mix(vec3(1.0), mix(vec3(0.84, 0.88, 1.04), vec3(1.13, 1.01, 0.96), d), 1.0 - w * 5.4);
   vec3 h = mix(vec3(0.112, 0.104, 0.052), vec3(0.176, 0.114, 0.118), smoothstep(0.33, 0.47, tone));
   h = mix(h, vec3(0.250, 0.130, 0.180), smoothstep(0.46, 0.60, tone));
   h = mix(h, vec3(0.210, 0.200, 0.060), smoothstep(0.64, 0.74, tone));
@@ -364,7 +391,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         { float dune = smoothstep(0.05, 0.22, sd) * smoothstep(0.80, 0.45, sd) * smoothstep(9.0, 6.0, vW.y); if (dune > 0.0) sd += dune * (0.20 + 1.5 * (0.50 - texture2D(tNoise, vW.xz * 0.115).r)); } // among the marram the wind has laid bare sand
         sd = smoothstep(0.38, 0.56, sd + (n2 - 0.5) * 0.35 - (bt.h - 0.5) * 0.30 * smoothstep(40.0, 10.0, eye));
         float pool = sd * smoothstep(-0.7, -1.3, vW.y) * smoothstep(0.42, 0.39, n2) * smoothstep(0.9, 0.97, wn.y) * step(aTide + 0.1, vW.y);
-        { vec3 fc = cross(dFdx(vW), dFdy(vW)); sd *= mix(1.0, smoothstep(0.50, 0.72, abs(fc.y) / max(length(fc), 1e-9)), smoothstep(-1.5, 0.4, vW.y)); } // none clings to a sheer face
+        { vec3 fc = cross(dFdx(vW), dFdy(vW)); sd *= mix(1.0, smoothstep(0.50, 0.72, abs(fc.y) / max(length(fc), 1e-9)), smoothstep(-1.5, 0.4, vW.y) * max(rk, smoothstep(0.74, 0.58, wn.y + (gr - 0.5) * 0.2))); } // none clings to a sheer face
         #define TOUCHED(w) ((w) + abs(dFdx(w)) + abs(dFdy(w)) > 0.0)
         float grassy = (1.0 - rk) * (1.0 - sd), stony1 = max(rk * (1.0 - sd), step(56.0, vW.y) * step(0.10, spl.r + (n2 - 0.5) * 0.36));
         #ifdef MAIN
@@ -519,7 +546,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
             float l1 = smoothstep(min(0.17, 1.05 * lean3), 0.0, abs(turned + fray * lean3)), l2 = smoothstep(min(0.12, 0.7 * lean3), 0.0, abs(vW.y - 1.55 - wander * 0.8 + fray * lean3)) * 0.8, l3 = smoothstep(min(0.10, 0.6 * lean3), 0.0, abs(vW.y - 0.62 - wander * 0.5 + fray * lean3)) * 0.6;
             float gaps = texture2D(tNoise, vW.xz * vec2(0.041, 0.037)).g, wr = 0.0;
             float keel0 = uFar[1].y * smoothstep(16.0, 10.0, distance(vW.xz, uFar[2].xy)); l2 *= 1.0 - keel0; // round the keel's mark one line, unbroken, so that nobody can mistake which side of it the boat came to
-            float line = max(l1 * 1.30 * max(smoothstep(0.20, 0.38, gaps), keel0), max(l2, l3) * smoothstep(0.36, 0.55, gaps));
+            float line = max(l1 * 1.30 * max(smoothstep(0.18, 0.50, gaps + (n2 - 0.5) * 0.25), keel0), max(l2, l3) * smoothstep(0.36, 0.66, gaps + (n2 - 0.5) * 0.25)); // each thins away to nothing at its ends
             if (line > 0.02) { // ribbons and threads tangled together: a mat where it is thick, single strands where it thins out
               float bulk = texture2D(tNoise, vW.xz * 0.47 + 0.7).r; th = bulk * 0.6 + texture2D(tNoise, vW.zx * 1.3).r * 0.4;
               vec2 wq = vW.xz * 1.35 + (vec2(n2, bulk) - 0.5) * 0.9;
@@ -527,7 +554,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
               // strands finer than a pixel can't be drawn: give way to their average, or the blurred noise, all near its middle, reads as one dark strand
               float px = max(length(gx.xz), length(gy.xz)), far1 = smoothstep(0.004, 0.018, px), far2 = smoothstep(0.012, 0.045, px);
               float str = max(max(smoothstep(0.085, 0.015, abs(t1 - 0.5)), 0.92 * smoothstep(0.10, 0.02, abs(t2 - 0.5))), 0.75 * smoothstep(0.11, 0.03, abs(t3 - 0.5)) * (1.0 - far1)); str = mix(str, 0.40, far2);
-              wr = smoothstep(0.34 - 0.10 * far2, 0.56 + 0.14 * far2, line * (0.18 + 0.52 * str + 0.62 * th)) * (1.0 - 0.22 * far2);
+              wr = smoothstep(0.34 - 0.10 * far2, 0.56 + 0.14 * far2, line * (0.18 + 0.52 * str + 0.62 * th)) * (1.0 - 0.48 * far2 * (1.0 - keel0));
               sand *= 1.0 - 0.35 * smoothstep(0.20, 0.45, line * (0.34 + 0.18 * str + 0.62 * th)); // damp sand and shade under its edge
               sand = mix(sand, mix(vec3(0.082, 0.064, 0.030), mix(vec3(0.190, 0.122, 0.046), vec3(0.128, 0.120, 0.044), t2), str * (0.45 + 0.55 * th)), wr * 0.94);
             }
@@ -726,10 +753,10 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           suds = lace * step(0.28, sw.x) * left.y * sd * smoothstep(120.0, 60.0, eye);
         }
         float wet = smoothstep(swash + 0.5, swash - 0.1, sea);
-        float glaze = (1.0 - smoothstep(0.30, 0.60, aStorm)) * left.y * sd * smoothstep(left.x + 0.012, left.x - 0.012, sea + (n2 - 0.5) * 0.02) * step(-0.1, sea) * step(sea, 0.6); // sand a wave has only just let go of: a skin of water, darker than the rest, that sinks away
+        float glaze = (1.0 - smoothstep(0.30, 0.60, aStorm)) * left.y * sd * smoothstep(left.x + 0.012, left.x - 0.012, sea + (n2 - 0.5) * 0.02) * smoothstep(-0.10, -0.02, sea) * step(sea, 0.6); // sand a wave has only just let go of: a skin of water, darker than the rest, that sinks away
         col *= mix(1.0, 0.50, wet) * (1.0 - 0.24 * glaze);
         if (suds > 0.0) { col = mix(col, vec3(0.74, 0.76, 0.74), min(suds, 1.0) * 0.8); }
-        { float rainW = aSoak * smoothstep(-0.5, 0.5, sea); col *= mix(1.0, 0.70, rainW); gloss = max(gloss, max(rainW * (0.07 + 0.68 * max(pt, rockK) + 0.58 * sd), wet * mix(1.0, 0.28 + 0.60 * smoothstep(left.x + 0.06, left.x - 0.03, sea), sd) * (0.35 + 0.65 * max(sd, rockK)) * step(-1.5, vW.y))); }
+        { float rainW = aSoak * smoothstep(-0.5, 0.5, sea); col *= mix(1.0, 0.70, rainW); gloss = max(gloss, max(rainW * (0.07 + 0.68 * max(pt, rockK) + 0.58 * sd), wet * mix(1.0, 0.28 + 0.60 * smoothstep(left.x + 0.06, left.x - 0.03, sea), sd) * (0.35 + 0.65 * max(sd, rockK)) * smoothstep(-0.45, -0.02, sea))); } // what lies under the water has no shine of its own
         // in a downpour the strand holds a film of water in its shallow hollows
         if (aSoak > 0.3 && sd > 0.3) {
           float hw = texture2D(tNoise, vW.xz * 0.043).r * 0.62 + texture2D(tNoise, vW.zx * 0.17 + 0.3).r * 0.30 + (gr - 0.5) * 0.10;

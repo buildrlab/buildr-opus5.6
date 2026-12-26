@@ -171,6 +171,13 @@ const plantVertex = (kind: Kind) => /* glsl */ `
   vec2 fromC = abs(xz - uCentre) / (uSize * 0.5);
   float keep = 1.0 - smoothstep(0.72, 1.0, max(fromC.x, fromC.y) + (aSeed.z - 0.5) * 0.2);
   ${kind === 2 || kind === 6 ? /* glsl */ `
+  // flowers come up where their seed fell: all the clumps of one square draw in to a drift of one kind, crowded in the middle and ragged at the rim, and many squares have none
+  vec2 sq = floor(xz / 6.5); vec3 lot = fract(sin(vec3(dot(sq, vec2(12.99, 78.23)), dot(sq, vec2(39.35, 11.14)), dot(sq, vec2(73.16, 52.24)))) * 43758.5453);
+  float stray = step(0.94, fract(aSeed.w * 17.3));
+  { vec2 p = (xz / 6.5 - sq) * 2.0 - 1.0; float far1 = length(p), way = atan(p.y, p.x + 1e-4), tilt = lot.x * 6.283;
+    p *= far1 * (0.75 + 0.40 * sin(way * 3.0 + lot.y * 20.0) * sin(way * 2.0 + lot.z * 30.0));
+    p = mat2(cos(tilt), sin(tilt), -sin(tilt), cos(tilt)) * (p * vec2(1.0, 0.55 + 0.4 * lot.y)) * (0.9 + 3.1 * lot.z * lot.z);
+    xz = mix((sq + 0.22 + 0.56 * lot.yx) * 6.5 + p, xz, stray); }
   // every clump turned its own way, some tight and some strewn about
   float spin = aSeed.z * 41.0, strewn = fract(aSeed.w * 9.7);
   vec2 root = xz + mat2(cos(spin), sin(spin), -sin(spin), cos(spin)) * aOff.xy * vec2(1.0, 1.0 + aOff.z * 0.25) * (0.7 + 4.2 * strewn * strewn);` : 'vec2 root = xz + aOff.xy * (0.8 + 0.5 * aSeed.w);'}
@@ -180,10 +187,13 @@ const plantVertex = (kind: Kind) => /* glsl */ `
   float mown = smoothstep(4.4, 3.4, skPitch(root).z);
   ${kind === 0 ? 'keep *= uSize > 40.0 ? 1.0 - mown : 1.0;' : 'keep *= 1.0 - mown;'}
   float y = skHeight(root);
-  vec3 gn = skNormal(root);
+  vec4 lie = texture2D(tGround, skTex(root));
+  vec3 gn; gn.xz = lie.rg * 2.0 - 1.0; gn.y = sqrt(max(0.02, 1.0 - dot(gn.xz, gn.xz)));
   vec4 sp = texture2D(tSplat, skTexM(root));
   float patchN = texture2D(tNoise, xz * 0.0093).r, fineN = texture2D(tNoise, xz * 0.061).r;
   float heath = smoothstep(0.40, 0.60, sp.g + (fineN - 0.5) * 0.4);
+  // bitten to the quick here, left to grow there; and where a hollow holds the rain, rushes
+  float rank = smoothstep(0.43, 0.57, patchN * 0.55 + fineN * 0.45), wet = smoothstep(0.475, 0.40, lie.b) * smoothstep(0.93, 0.975, gn.y) * (1.0 - heath) * smoothstep(0.10, 0.02, sp.b);
   // nothing grows on trails, sand, rock or under the tide
   ${kind === 4 ? 'keep *= smoothstep(0.80, 0.55, sp.r) * smoothstep(0.42, 0.56, fineN + 0.30 * smoothstep(0.05, 0.3, sp.r) + (aSeed.w - 0.5) * 0.25);'
     : kind === 5 ? 'keep *= smoothstep(0.98, 0.80, sp.r) * smoothstep(0.50, 0.62, 0.5 * smoothstep(0.04, 0.35, sp.r) + 0.5 * fineN + (aSeed.w - 0.5) * 0.5);'
@@ -194,7 +204,7 @@ const plantVertex = (kind: Kind) => /* glsl */ `
   float aloft = step(2000.0, skPitch(root).z); // Slieve League is grass to the top; only the island's own summit is bare
   keep *= max(aloft, smoothstep(125.0, 96.0, y + (fineN - 0.5) * 40.0));
   ${kind === 0 ? /* glsl */ `
-  float lush = smoothstep(0.30, 0.72, patchN) * 0.75 + 0.35;
+  float lush = mix(0.34, 1.12, rank) * mix(1.0, 0.55 + 0.95 * fract(aSeed.w * 7.9), 0.35 + 0.65 * rank); // even where it is cropped, all heights in a tussock
   lush *= mix(1.0, 0.62, heath) * mix(1.0, 0.6, smoothstep(30.0, 90.0, y));
   float H = uHeight * lush * (0.7 + 0.6 * aSeed.w) * aOff.w * mix(1.0, 0.38, smoothstep(0.08, 0.50, sp.r)); // short where feet have been` : kind === 1 ? /* glsl */ `
   keep *= step(0.5, heath + (aSeed.w - 0.5) * 0.5);
@@ -203,11 +213,14 @@ const plantVertex = (kind: Kind) => /* glsl */ `
   float H = uHeight * (0.65 + 0.6 * aSeed.z) * aOff.w * (0.7 + 0.5 * fineN);` : kind === 4 ? /* glsl */ `
   float H = uHeight * aOff.w * (0.7 + 0.6 * aSeed.z);` : kind === 5 ? /* glsl */ `
   float H = uHeight * (0.35 + 1.1 * aSeed.z * aSeed.z);` : /* glsl */ `
-  float which = fract(aSeed.z * 7.31 + patchN * 3.0);
-  float drift = texture2D(tNoise, xz * 0.027 + 0.7).r;
-  keep *= step(0.60 - uBloom * 0.14, drift);
+  // each kind in its own place: 0 sea pink by the shore, 1 daisies and 2 trefoil in bitten turf, 3 buttercups, 4 red clover and 5 scabious in the long grass, 6 tormentil on the heath, 7 bog cotton in its wet
+  float turn = fract(lot.x * 5.7 + stray * aSeed.z), sort = heath > 0.5 ? (lie.b < 0.47 ? 7.0 : 6.0) : y < 8.5 && turn < 0.55 ? 0.0 : rank < 0.5 ? (turn < 0.66 ? 1.0 : 2.0) : turn < 0.50 ? 3.0 : turn < 0.78 ? 4.0 : 5.0;
+  keep *= smoothstep(0.46, 0.30, sp.r + (aSeed.w - 0.5) * 0.2);
+  keep *= max(step(lot.y, 0.50 + uBloom * 0.22 + 0.9 * (patchN - 0.5)), stray);
   keep *= max(smoothstep(-2.0, 4.0, skField(root)), step(0.6, fract(aSeed.w * 17.3))); // the sheep have been at these
-  float H = uHeight * (0.6 + 0.6 * aSeed.w) * aOff.w * mix(1.0, 0.75, heath);`}
+  float tall = sort < 0.5 ? 0.55 : sort < 1.5 ? 0.46 : sort < 2.5 ? 0.38 : sort < 3.5 ? 1.15 : sort < 4.5 ? 0.80 : sort < 5.5 ? 1.25 : sort < 6.5 ? 0.42 : 1.0;
+  float big = sort < 0.5 ? 1.05 : sort < 1.5 ? 0.85 : sort < 2.5 ? 0.66 : sort < 3.5 ? 0.90 : sort < 4.5 ? 0.95 : sort < 5.5 ? 0.85 : sort < 6.5 ? 0.55 : 1.45;
+  float H = uHeight * tall * (0.6 + 0.6 * aSeed.w) * aOff.w; big *= 0.72 + 0.56 * fract(aSeed.w * 5.9);`}
   H *= mix(1.0, 0.62, aloft * smoothstep(110.0, 160.0, y)); // bitten short by wind and sheep
   ${kind === 0 ? 'H *= 1.0 - 0.45 * aDeep;' : kind === 2 || kind === 6 || kind === 4 ? 'keep *= step(aDeep, 0.98 * fract(aSeed.w * 23.1) + 0.02 * (1.0 - aDeep));' : ''}
   float camD = distance(vec3(xz.x, y, xz.y), cameraPosition);
@@ -227,7 +240,9 @@ const plantVertex = (kind: Kind) => /* glsl */ `
   float pp = smoothstep(1.0, 0.1, length(dp)) * step(abs(uPlayer.y - y), 1.6), pq = smoothstep(0.7, 0.05, length(dq)) * step(abs(uDog.y - y), 1.2);
   bend += normalize(dp + 1e-3) * pp * 1.5 + normalize(dq + 1e-3) * pq * 1.2;
   // at the edges of things plants get shorter and finer together, never stubby and wide
-  ${kind === 0 ? 'float rush = skField(root) < 4.0 ? skRush(root) : 0.0;' : ''}
+  ${kind === 0 ? `float rush = skField(root) < 4.0 ? skRush(root) : 0.0, reed = wet * step(0.50, fineN * 0.6 + fract(aSeed.w * 13.1) * 0.4);
+  H *= mix(1.0, 1.5 / max(0.5, lush), reed); bend *= 1.0 - 0.65 * reed; // stiff and upright
+  float bent = uSize < 40.0 ? rank * step(0.80, position.z) * (1.0 - reed) * (1.0 - heath) : 0.0; H *= 1.0 + 0.55 * bent; // bents: thin stalks gone to seed` : ''}
   { vec3 bed = skBeds(root); H *= mix(1.0, mix(0.16, 0.62, bed.y), bed.x); } // cropped on the ridges, thin and wet between them
   H *= mix(1.0, ${kind === 0 ? 'mix(0.33, 1.25, rush)' : '0.55'}, smoothstep(3.0, -1.0, skField(root))); // grazed short, all but the rushes
   { // Manus's field: trodden along the foot of the wall at its head, bare where the stone lay, and up to her waist in the corner he left
@@ -246,13 +261,13 @@ const plantVertex = (kind: Kind) => /* glsl */ `
   #endif` : ''}
   float bl = length(bend), curl = bl * t * t;
   vec3 up = normalize(mix(gn, vec3(0.0, 1.0, 0.0), 0.6));
-  float W = uWidth * clamp(camD / uThin, 0.16, 1.0) * (1.0 + camD * 0.011) * (0.25 + 0.75 * keep) * step(0.01, H)${kind === 0 ? ' * mix(1.0, uSize < 40.0 ? mix(0.35, 1.45, smoothstep(0.1, 0.5, t)) : 1.25, sprig)' : ''};
+  float W = uWidth * clamp(camD / uThin, 0.16, 1.0) * (1.0 + camD * 0.011) * (0.25 + 0.75 * keep) * step(0.01, H)${kind === 0 ? ' * mix(1.0, uSize < 40.0 ? mix(0.35, 1.45, smoothstep(0.1, 0.5, t)) : 1.25, sprig) * mix(1.0, 0.62, reed) * mix(1.0, t > 0.6 ? 1.25 : 0.42, bent)' : ''};
   vec3 transformed = vec3(root.x, y - 0.03, root.y);
   transformed += up * H * t / sqrt(1.0 + curl * curl * 0.8);
   transformed.xz += bend * H * t * t * 0.62;
   ${kind === 2 ? /* glsl */ `
   if (position.y > 1.5) {
-    float hs = W * 1.9 * step(0.01, H);
+    float hs = W * 1.9 * big * step(0.01, H);
     // heads turn a little toward the eye, so they read as dots of colour from any side
     vec3 rt = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), uv = normalize(vec3(viewMatrix[0][1], viewMatrix[1][1] + 0.7, viewMatrix[2][1]));
     transformed += (rt * position.x + uv * position.z * 0.8 + vec3(0.0, 0.3 * (position.y - 2.0), 0.0)) * hs;
@@ -261,7 +276,7 @@ const plantVertex = (kind: Kind) => /* glsl */ `
     // each head nods its own way, between the sky and the eye
     vec3 te = normalize(cameraPosition - transformed), fnN = normalize(vec3(0.0, 0.75, 0.0) + te * 0.55 + vec3(sin(position.z * 40.0 + aSeed.x * 90.0), 0.0, cos(position.z * 31.0 + aSeed.y * 90.0)) * 0.42);
     vec3 fx = normalize(cross(fnN, vec3(fc.x, 0.05, fc.y))), fy = cross(fnN, fx);
-    float hs = 0.030 * (0.75 + 0.5 * aSeed.w) * aBell.z * step(0.01, H) * min(1.0, H * 8.0);
+    float hs = 0.030 * big * aBell.z * step(0.01, H) * min(1.0, H * 8.0);
     transformed += (fx * aBell.x + fy * aBell.y) * hs + fnN * hs * (position.y > 3.5 ? 0.20 : position.y > 2.5 ? 0.34 : 0.0);
   } else transformed.xz += fc * position.x * W * 0.4;` : kind === 3 ? /* glsl */ `
   transformed.xz += fc * position.x * W * 0.32;
@@ -281,7 +296,14 @@ const plantColor = (kind: Kind) => /* glsl */ `
   ground = mix(ground, mix(vec3(0.135, 0.145, 0.045), vec3(0.30, 0.25, 0.10), aSeed.w), heath * smoothstep(26.0, 9.0, camD));
   ${kind === 0 ? /* glsl */ `
   vec3 tip = mix(ground * 1.18, vec3(0.335, 0.300, 0.140), (0.34 * smoothstep(0.35, 0.8, aSeed.w) + 0.45 * step(0.88, aSeed.z)) * mix(0.22, 1.0, smoothstep(46.0, 14.0, camD)));
+  // no two tufts of one green: blue-green, sap green and olive, old straw at the foot of the long grass
+  float hue = fract(aSeed.w * 5.3 + position.z * 0.35), near1 = smoothstep(60.0, 12.0, camD);
+  ground *= mix(vec3(1.0), mix(vec3(0.66, 0.84, 0.98), vec3(1.30, 1.10, 0.86), hue), 0.75 * near1);
+  tip = mix(tip, tip * mix(vec3(0.72, 0.90, 0.95), vec3(1.22, 1.06, 0.88), hue), near1);
   vCol = mix(ground * 0.92, tip, t * t) * bright;
+  vCol = mix(vCol, vec3(0.205, 0.165, 0.080) * bright, 0.55 * rank * near1 * (1.0 - t) * step(0.4, fract(position.z * 11.0)));
+  vCol = mix(vCol, mix(vec3(0.200, 0.200, 0.075), vec3(0.330, 0.235, 0.165), smoothstep(0.55, 0.75, t)), bent);
+  vCol = mix(vCol, mix(vec3(0.040, 0.066, 0.026), vec3(0.120, 0.150, 0.056), t) * (0.8 + 0.5 * hue), reed * 0.85);
   vCol = mix(vCol, vec3(0.40, 0.42, 0.29), gust * t * 0.30 * pw);
   { vec3 bell = mix(vec3(0.440, 0.200, 0.310), vec3(0.340, 0.215, 0.335), fract(aSeed.z * 5.3 + position.z));
     vCol = mix(vCol, mix(vec3(0.112, 0.118, 0.045), bell * (0.46 + 0.52 * fract(position.z * 17.0)), smoothstep(0.12, 0.6, t)) * (0.85 + 0.3 * fineN), sprig); }` : kind === 1 ? /* glsl */ `
@@ -298,14 +320,14 @@ const plantColor = (kind: Kind) => /* glsl */ `
   vCol *= (0.66 + 0.60 * smoothstep(0.0, 0.9, position.y)) * (0.85 + 0.3 * fineN);` : kind === 4 ? /* glsl */ `
   vCol = mix(vec3(0.060, 0.108, 0.034), vec3(0.120, 0.180, 0.058), fract(aSeed.z * 9.1 + aOff.w * 3.0)) * mix(1.25, 0.85, position.z) * (0.75 + 0.5 * fineN);` : kind === 5 ? /* glsl */ `
   vCol = aOff.w > 0.5 ? mix(vec3(0.42, 0.33, 0.16), vec3(0.27, 0.19, 0.09), aSeed.w) : mix(vec3(0.19, 0.185, 0.18), vec3(0.42, 0.39, 0.34), fract(aSeed.w * 5.3)) * (0.62 + 0.6 * position.y);` : /* glsl */ `
-  vec3 petal = which < 0.40 ? vec3(0.62, 0.30, 0.42) : which < 0.68 ? vec3(0.92, 0.90, 0.80) : which < 0.88 ? vec3(0.90, 0.66, 0.08) : vec3(0.34, 0.32, 0.62);
-  petal = mix(petal, mix(petal, vec3(0.94, 0.93, 0.88), 0.7), heath);
-  vCol = position.y > 1.5 ? (position.y > 2.5 ? petal : which < 0.68 ? vec3(0.80, 0.56, 0.08) : petal * 0.62) : ground * 1.1;
+  vec3 petal = sort < 0.5 ? vec3(0.66, 0.33, 0.45) : sort < 1.5 ? vec3(0.90, 0.89, 0.82) : sort < 2.5 ? vec3(0.88, 0.56, 0.05) : sort < 3.5 ? vec3(0.88, 0.70, 0.07) : sort < 4.5 ? vec3(0.52, 0.17, 0.30) : sort < 5.5 ? vec3(0.27, 0.25, 0.55) : sort < 6.5 ? vec3(0.86, 0.66, 0.12) : vec3(0.88, 0.88, 0.84);
+  petal *= 0.82 + 0.30 * fract(aSeed.w * 11.0);
+  vCol = position.y > 1.5 ? (position.y > 2.5 ? petal : sort > 0.5 && sort < 1.5 ? vec3(0.80, 0.56, 0.08) : petal * 0.70) : ground * 1.1;
   ${kind === 6 ? 'if (position.y > 1.5) { float out1 = min(1.0, length(aBell.xy) / aBell.z), turn1 = sin(atan(aBell.y, aBell.x + 1e-4) * 5.0 + 0.7); vCol = petal * (0.66 + 0.36 * out1 + 0.10 * turn1 * out1) * (0.88 + 0.24 * fract(aSeed.w * 31.0)); } // deep in the throat, light at the rim, one side of a petal over the next\n  if (position.y > 3.5) vCol = vec3(0.92, 0.60, 0.05); else if (position.y < 1.5) vCol = mix(vec3(0.070, 0.115, 0.032), vec3(0.160, 0.220, 0.070), position.y);' : ''}`}
   ${kind === 0 ? 'vCol = mix(vCol, mix(vec3(0.130, 0.176, 0.052) * (0.62 + 0.62 * t), mix(vec3(0.050, 0.078, 0.028), vec3(0.150, 0.150, 0.060), t * t), rush), 0.7 * smoothstep(4.0, -2.0, skField(root)));' : ''}
   ${kind === 0 ? 'vCol = mix(vCol, vec3(0.122, 0.180, 0.052) * (0.70 + 0.55 * t), mown);' : ''}
   ${kind === 5 || kind === 4 ? '' : `if (aSnow > 0.01) { vCol = mix(vCol, vec3(0.90, 0.99, 1.02) * dot(vCol, vec3(0.30, 0.58, 0.12)) + vec3(0.030, 0.036, 0.044), min(0.72, aSnow * (0.52 + 0.5 * smoothstep(5.0, 62.0, y))) * smoothstep(5.0, 13.0, y)${kind === 0 ? ' * (1.0 - mown)' : ' * 0.7'}); vCol = mix(vCol, vec3(0.66, 0.70, 0.76), aSnow * (0.25 + 0.60 * smoothstep(8.0, 60.0, y)) * smoothstep(5.0, 11.0, y) * step(0.45, fract(aSeed.z * 5.7)) * ${kind === 0 ? '(1.0 - mown) * smoothstep(0.45, 1.0, t)' : '0.45'}); vCol = mix(vCol, vec3(0.74, 0.79, 0.86), aDeep * smoothstep(1.8, 4.5, y) * ${kind === 0 ? '(1.0 - mown) * mix(0.62, 0.95, step(0.35, fract(aSeed.z * 5.7)))' : '0.8'}); }`}
-  vCol *= mix(vec3(0.42, 0.46, 0.50), vec3(1.0), texture2D(tGround, skTex(root)).a);
+  vCol *= mix(vec3(0.42, 0.46, 0.50), vec3(1.0), lie.a);
   vThin = ${kind === 2 || kind === 6 ? 'position.y > 1.5 ? 0.7 : 0.3' : kind === 5 ? '0.0' : kind === 4 ? '0.5' : 't'};
 `;
 

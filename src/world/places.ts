@@ -44,7 +44,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
   const size = ctx.quality === 'low' ? 1.55 : ctx.quality === 'medium' ? 1.2 : 1;
   object.name = 'places';
   const h = island.heightAt;
-  const whole = (m: THREE.Mesh) => (ctx.quality === 'low' ? parcel(m) : m);
+  const whole = (m: THREE.Mesh) => parcel(m, 90, ctx.quality === 'low' ? 1500 : 3000);
   const done = (b: Builder) => { if (b.triangles) object.add(whole(b.mesh(mat, shadows))); };
 
   /** Small things share one mesh per patch of island, which keeps the draw calls down */

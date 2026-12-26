@@ -61,7 +61,7 @@
 .scene .walks, .photographing .walks, .quiet .walks, #ui:has(.layer.on) .walks { display: none; }
 #ui:not([data-device='keyboard']) .walks kbd { display: none; }
 #ui:not([data-device='keyboard']) .walks button { padding-left: 11px; }
-@media (max-width: 640px) { .walks { left: auto; right: var(--safe); top: calc(var(--edge) + 56px); flex-direction: column; gap: 6px; } .walks button { min-height: 44px; } .week[data-device='touch'].playing:not(.scene) .say { margin-top: 124px; } }
+@media (max-width: 640px) { .walks { left: auto; right: var(--safe); top: calc(var(--edge) + 56px); flex-direction: column; gap: 6px; } .walks button { min-height: 44px; } .week:not(.sport)[data-device='touch'].playing:not(.scene) .say { margin-top: 124px; } }
 
 /* The far field: her notebook, the sergeant's patience, and Ingrid's recorder. */
 .slip { position: absolute; right: var(--safe); top: calc(var(--edge) + 62px); width: min(310px, 74vw); padding: 13px 18px 14px; color: var(--ink); background: repeating-linear-gradient(transparent 0 25px, rgb(58 88 120 / 0.22) 25px 26px) 0 12px, #f1ead5; border-left: 3px solid #b0413a; box-shadow: 0 10px 30px rgb(0 0 0 / 0.5); rotate: 1.2deg; animation: tuck 0.55s cubic-bezier(0.2, 0.9, 0.3, 1) both; transition: opacity 0.6s, translate 0.6s; pointer-events: none; }
@@ -245,3 +245,11 @@
 @media (max-height: 460px) { .county-form { left: 29%; width: 360px; bottom: 10px; padding: 9px 16px 10px; font-size: 20px; } .county-form .boxes button, .county-form .ticked p { min-height: 44px; } .county-form > b { font-size: 21px; margin-bottom: 3px; } .county-form h4 { margin-bottom: 3px; padding-bottom: 3px; } .county-form q { display: none; } .county-form .hand-over { margin-top: 5px; } }
 .grip kbd { margin-right: 11px; } .grip kbd[hidden] { display: none; }
 #ui.scene:has(.belief) .slip { top: calc(9vh + 58px); }
+/* On an upright phone what is said, a hint and a place's name share one spot between the goal and her head, and take turns. */
+@media (max-width: 640px) and (orientation: portrait) {
+  .week:not(.sport)[data-device='touch'].playing:not(.scene) .hint:not([data-hint='leap'], [data-hint='whistle'], [data-hint='gap'], [data-hint='snap']) { grid-area: 1 / 1; align-self: start; margin-top: 124px; }
+  .week:not(.sport)[data-device='touch'].playing:not(.scene) .say { grid-area: 1 / 1; align-self: start; }
+  .week:not(.sport)[data-device='touch'].playing:not(.scene):has(.say.on) .hint:not([data-hint='leap'], [data-hint='whistle'], [data-hint='gap'], [data-hint='snap']) { visibility: hidden; }
+  .week[data-device='touch'] .place { top: max(23vh, 196px); }
+  .week[data-device='touch']:is(:has(.hint.on), :has(.say.on)) .place { visibility: hidden; }
+}

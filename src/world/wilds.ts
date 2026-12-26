@@ -327,6 +327,8 @@ export class Wilds {
   /** Soft contact shade for things without colliders: x, z, radius, strength */
   readonly shade: [number, number, number, number][] = [];
   private kinds: Kind[] = [];
+  /** Just inside the gaps in the field walls, where every beast on the island has squeezed through */
+  readonly gates: { x: number; z: number }[] = [];
   private mats: THREE.Material[] = [];
   private tex: THREE.DataTexture;
   private eye = new THREE.Vector3(1e9, 0, 0);
@@ -540,11 +542,20 @@ export class Wilds {
       const top = (t: number) => clamp(1.0 - smooth(0.55, 1, t) * 0.9 + 0.42 * Math.sin(t * 9 + seed) * Math.sin(t * 23 + seed * 2) - (Math.sin(t * 6.5 + seed) > 0.93 ? 0.8 : 0), 0, 1);
       b.wall(pts, H, 0.52, { size: low ? 0.72 : hi ? 0.52 : 0.62, ground: h, top, cope: !low });
       // a tall stone stands at the gate
-      const [gx, gz] = pts[0]; b.box(gx - nx * 0.5, h(gx, gz) - 0.3, gz - nz * 0.5, 0.42, 1.75 + r() * 0.3, 0.36, { round: true, jit: 0.12, turn: -a });
+      const [gx, gz] = pts[0]; this.gates.push({ x: gx - nx * 1.6, z: gz - nz * 1.6 }); b.box(gx - nx * 0.5, h(gx, gz) - 0.3, gz - nz * 0.5, 0.42, 1.75 + r() * 0.3, 0.36, { round: true, jit: 0.12, turn: -a });
       for (let i = 1; i < pts.length; i++) {
         const [ax, az] = pts[i - 1], [bx, bz] = pts[i], hh = H * top((i - 0.5) / (pts.length - 1)), mx = (ax + bx) / 2, mz = (az + bz) / 2;
         this.shade.push([mx, mz, 1.0, 0.5]);
         if (hh > 0.5) colliders.push({ kind: 'box', x: mx, z: mz, hx: Math.hypot(bx - ax, bz - az) / 2, hz: 0.31, yaw: Math.atan2(-(bz - az), bx - ax), y0: h(mx, mz) - 1.5, y1: h(mx, mz) + hh });
+        // bracken crowds in along the foot of it, on whichever side is out of the wind and out of reach of the sheep
+        for (const m of [-1, 1]) for (const u of low ? [0] : [-0.3, 0.25]) {
+          const c = (k: number) => { const v = Math.sin((mx * 12.9898 + mz * 78.233 + m * 3.1 + u * 7.7) * k) * 43758.5453; return v - Math.floor(v); }, run = Math.sin(i * 0.7 + seed + m * 1.3);
+          if (c(1) > 0.34 + 0.44 * run) continue;
+          const o = 0.62 + 0.55 * c(2), sx = mx + (bx - ax) * u - ((bz - az) / 1.6) * o * m, sz = mz + (bz - az) * u + ((bx - ax) / 1.6) * o * m;
+          if (island.sandAt(sx, sz) > 0.2 || !free(sx, sz, 0.1, false, true)) continue;
+          kinds[BRACKEN].list.push({ x: sx, y: h(sx, sz) - 0.04, z: sz, s: 0.50 + 0.42 * c(3), yaw: c(4) * 6.283, tint: clamp(smooth(0.25, 0.75, island.heathAt(sx, sz)) * 0.55 + c(5) * 0.6, 0, 1), bloom: 0 });
+          this.shade.push([sx, sz, 0.6, 0.3]);
+        }
         if (r() < 0.22) { const w = 0.7 + r() * 0.5, sx = mx - (bz - az) * 0.6, sz = mz + (bx - ax) * 0.6; if (free(sx, sz, 0.2)) add(r() < 0.5 ? BRACKEN : GORSE, sx, sz, w); }
       }
     } });
@@ -608,7 +619,7 @@ export class Wilds {
       }
     }
     }
-    for (const b of cells.values()) if (b.triangles) this.object.add(low ? parcel(b.mesh(built, false), 120) : b.mesh(built, true));
+    for (const b of cells.values()) if (b.triangles) this.object.add(low ? parcel(b.mesh(built, false), 120) : parcel(b.mesh(built, true), 80, 3000));
     for (const k of kinds) {
       const g = ctx.rng(`world/${k.seed}`), max = Math.max(1, k.list.length), nearS = k.shape(g, !low), farS = k.shape(ctx.rng(`world/${k.seed}`), false);
       this.kinds.push({ list: k.list, near: lod(nearS, max, k.mat, k.seed !== 'marram'), far: lod(farS, max, k.mat, false), swap: low ? k.swap * 0.5 : k.swap, reach: k.reach, top: k.top });

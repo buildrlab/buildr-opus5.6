@@ -98,7 +98,7 @@ kbd.k-down { animation: none; translate: 0 2px; color: #2a1a08; border-color: va
 [data-device='touch'] .tune { right: 0; left: 0; text-align: center; bottom: auto; top: calc(var(--edge) + 40px); font-size: 16px; }
 /* Upright, what she has to do takes the whole of the top, so the tune goes under it. */
 @media (orientation: portrait) and (max-width: 640px) { [data-device='touch'] .tune { top: calc(var(--edge) + 160px); } }
-#ui:has(.say.on) .tune, .chased .tune { visibility: hidden; }
+#ui:has(.say.on) .tune, [data-device='touch']:has(.place.on) .tune, .chased .tune { visibility: hidden; }
 .place { position: absolute; left: 0; right: 0; top: 17vh; display: grid; justify-items: center; gap: 6px; padding: 0 20px; opacity: 0; text-align: center; text-shadow: 0 0 3px #0009, 0 2px 16px #000a; pointer-events: none; }
 .place b { font: 400 clamp(34px, 5.4vw, 66px)/1.1 'Uncial', 'Fell', serif; color: #fff6df; }
 .place span { font: italic clamp(18px, 1.8vw, 24px)/1.2 'Fell', Georgia, serif; color: var(--lamp); }
