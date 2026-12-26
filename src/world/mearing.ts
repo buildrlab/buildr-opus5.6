@@ -172,7 +172,14 @@ function bankMaterial(tex: LandTextures, low: boolean): THREE.MeshLambertMateria
           c *= 1.0 - 0.38 * close * sunk * (1.0 - body) * smoothstep(0.1, 0.5, vTall); // dark where one meets the next
         }
         st = mix(st, vec3(0.090, 0.105, 0.040), 0.45 * smoothstep(0.46, 0.60, texture2D(tNoise, vWP.xz * 0.83).r));
-        diffuseColor.rgb = mix(c, st, bare * 0.85) * mix(0.80, 1.06, smoothstep(0.0, 0.7, vTall));`)
+        c = mix(c, st, bare * 0.85) * mix(0.80, 1.06, smoothstep(0.0, 0.7, vTall));
+        if (aSnow > 0.01) { // frosted and drifted over as the field beside it is, and thickest along the top
+          float hi = smoothstep(5.0, 62.0, vWP.y + (na - 0.5) * 26.0), above = smoothstep(5.0, 13.0, vWP.y), fine = nc * 0.6 + nb * 0.4;
+          c = mix(c, vec3(0.90, 0.99, 1.02) * dot(c, vec3(0.30, 0.58, 0.12)) + vec3(0.030, 0.036, 0.044), min(0.72, aSnow * (0.52 + 0.5 * hi)) * above);
+          float up = smoothstep(0.25, 0.95, vTall + (fine - 0.5) * 0.5), lie = smoothstep(0.62 - 0.30 * aSnow * (0.4 + 0.6 * hi), 0.86 - 0.24 * aSnow, na * 0.30 + fine * 0.44 + 0.24 * up + 0.06) * above;
+          c = mix(c, vec3(0.76, 0.81, 0.88) * (0.90 + 0.20 * fine), 0.86 * max(lie, aDeep * smoothstep(0.10, 0.45, up)));
+        }
+        diffuseColor.rgb = c;`)
       .replace('#include <normal_fragment_begin>', /* glsl */ `#include <normal_fragment_begin>
         { vec3 e1 = dFdx(-vViewPosition), e2 = dFdy(-vViewPosition); vec2 a1 = vec2(dFdx(vAlong), dFdy(vAlong)), a2 = vec2(dFdx(vAcross), dFdy(vAcross)); float det = a1.x * a2.y - a1.y * a2.x;
           if (abs(det) > 1e-9) normal = normalize(normal + ((e1 * a2.y - e2 * a2.x) * lean.x + (e2 * a1.x - e1 * a1.y) * lean.y) / det); }`);

@@ -126,6 +126,15 @@ float skHeight(vec2 xz) { vec2 h = texture2D(tHeight, skTex(xz)).rg; return h.r 
 vec3 skNormal(vec2 xz) { vec2 q = texture2D(tGround, skTex(xz)).rg * 2.0 - 1.0; return vec3(q.x, sqrt(max(0.02, 1.0 - dot(q, q))), q.y); }
 `;
 
+/** Where on its sheet a point of the ground is, how that runs from pixel to pixel, and, if the sheet hangs down a steep face, which way along (skOn.z is 1) */
+const LIE = /* glsl */ `
+vec2 skP, skPx, skPy; vec3 skOn = vec3(0.0);
+// (on the flat, which is nearly everywhere, the card finds the run from pixel to pixel by itself, and sooner)
+vec4 skFine(float f, vec2 o) { return skOn.z < 0.5 ? texture2D(tNoise, vW.xz * f + o) : textureGrad(tNoise, skP * f + o, skPx * f, skPy * f); }
+vec4 skFineT(float f, vec2 o) { return skOn.z < 0.5 ? texture2D(tNoise, vW.zx * f + o) : textureGrad(tNoise, skP.yx * f + o, skPx.yx * f, skPy.yx * f); }
+Bit skLie(vec2 m, vec2 a, vec2 b, float kind, float size, float pick) { Bit o = skGrain(m, a, b, kind, size, pick); if (skOn.z > 0.5) o.s = skOn.xy * o.s.x; return o; }
+`;
+
 /** The street of the village: earth beaten hard by feet, cart and hens in front of the houses, round their gables and between them. Drawn only, as above. */
 export function yardLand(tex: LandTextures, q: { x: number; z: number; yaw: number }) {
   const t = tex.tSplat.value, d = new Uint8Array(t.image.data as Uint8Array), C = CELL * 2, mid = (M - 1) / 2, n = Math.ceil(26 / C), s = Math.sin(q.yaw), c = Math.cos(q.yaw), nA = new Noise(mulberry(3307));
@@ -479,7 +488,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
       .replace('#include <common>', `#include <common>\nvarying vec3 vW;${low || main ? '' : '\nattribute vec3 aSkin; varying vec3 vSkin;'}`)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0); vW = position;' + (low || main ? '' : ' vSkin = aSkin;'));
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vW;${low || main ? '' : '\nvarying vec3 vSkin;'}\nuniform vec4 uHearth;\n${main ? 'uniform sampler2D tTar;\n' : ''}${way ? 'uniform sampler2D tWay;\n' : ''}${ATM}\n${LAND}\n${LANDTEX}\n${GRAIN}\n${RINGS}\n${SURF}\n${TURF}\n${HILL}\n${main ? QUARTZ.replace('skQuartz', 'skRock') : ROCK}\n`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vW;${low || main ? '' : '\nvarying vec3 vSkin;'}\nuniform vec4 uHearth;\n${main ? 'uniform sampler2D tTar;\n' : ''}${way ? 'uniform sampler2D tWay;\n' : ''}${ATM}\n${LAND}\n${LANDTEX}\n${GRAIN}\n${RINGS}\n${SURF}\n${TURF}\n${HILL}\n${main ? QUARTZ.replace('skQuartz', 'skRock') : ROCK}\n${LIE}\n`)
       .replace('#include <color_fragment>', /* glsl */ `${open ? `
         { vec2 q = skCaveUW(vW.xz); if (q.x > -8.0 && q.x < 45.0 && abs(q.y) < 14.0 && vW.y > skCaveBed(q) && skHollow(vec3(q.x, vW.y, q.y)) < -0.17) discard; } // the sea cave` : ''}
         #ifdef MAIN
@@ -490,24 +499,37 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         vec2 nq = gnd.rg * 2.0 - 1.0;
         vec3 wn = vec3(nq.x, sqrt(max(0.02, 1.0 - dot(nq, nq))), nq.y);
         ${low || main ? '' : 'float skinK = length(vSkin); if (skinK > 0.001) wn = normalize(mix(wn, vSkin / skinK, skinK)); // the finer skin of the shore rocks knows its own lie: see ledges.ts'}
+        // Everything lies on the ground as a sheet laid flat over it, and where it falls away steeply under the lens that sheet would be drawn out into streaks.
+        // There it hangs down the face instead, along whichever of eight ways the face runs. The drawn face is asked, since the slopes laid over the hill are coarser than the hill.
+        vec3 gx = dFdx(vW), gy = dFdy(vW), fn = cross(dFdx(vViewPosition), dFdy(vViewPosition)) * mat3(viewMatrix); fn /= max(length(fn), 1e-12); fn *= fn.y < 0.0 ? -1.0 : 1.0; // (measured from the eye, where a millimetre still counts)
+        float eye = distance(vW, cameraPosition); skP = vW.xz; skPx = gx.xz; skPy = gy.xz;
+        vec3 wr = wn; // how the rock lies, for what is laid on it: by the slopes too, unless the face says plainly otherwise
+        if (eye < 75.0) {
+          float stir = texture2D(tNoise, vW.xz * 0.37 + vW.y * vec2(0.29, 0.23)).a - 0.5;
+          if (fn.y + stir * 0.10 < 0.71 * smoothstep(75.0, 45.0, eye)) {
+            float way = floor(atan(fn.x, fn.z) * 1.2732395 + 0.5 + stir * 0.35) * 0.7853982; skOn = vec3(cos(way), -sin(way), 1.0);
+            skP = vec2(dot(vW.xz, skOn.xy), vW.y); skPx = vec2(dot(gx.xz, skOn.xy), gx.y); skPy = vec2(dot(gy.xz, skOn.xy), gy.y);
+          }
+          vec2 fa = abs(fn.xz), wa = abs(wn.xz);
+          if ((fn.y < 0.58 && wn.y > 0.72) || (fn.y > 0.90 && wn.y < 0.76) || (fn.y < 0.58 && (wa.x > wa.y ? fa.x < 0.22 * fa.y : fa.y < 0.22 * fa.x))) wr = fn;
+        }
         float n1 = texture2D(tNoise, vW.xz * 0.017).r, n2 = (texture2D(tNoise, vW.xz * 0.061).r * 0.55 + texture2D(tNoise, vec2(vW.x * 0.81 + vW.z * 0.59, vW.z * 0.81 - vW.x * 0.59) * 0.041).r * 0.45 - 0.5) * 1.35 + 0.5;
-        float gr = texture2D(tNoise, vW.xz * 0.31).a;
+        float gr = skFine(0.31, vec2(0.0)).a;
         vec3 gp = skPitch(vW.xz);
         float mown = smoothstep(4.6, 3.2, gp.z + (gr - 0.5) * 0.8);
         float cav = gnd.b * 0.6 + spl.a * 0.4;
 
         // the tiles: which of two layings shows here, and how the ground runs from one pixel to the next
-        float eye = distance(vW, cameraPosition), lay = texture2D(tNoise, vW.xz * 0.075 + 0.4).r * 1.5 - 0.25;
-        vec3 gx = dFdx(vW), gy = dFdy(vW);
+        float lay = texture2D(tNoise, vW.xz * 0.075 + 0.4).r * 1.5 - 0.25;
         Bit bt = Bit(vec3(0.084, 0.096, 0.033), 0.55, vec2(0.0), 0.85, 0.65);
-        if (eye < 130.0) bt = skGrain(vW.xz, gx.xz, gy.xz, 1.0, ${GRAIN_SIZE[1].toFixed(2)}, lay); // farther off a tile is one flat colour
+        if (eye < 130.0) bt = skLie(skP, skPx, skPy, 1.0, ${GRAIN_SIZE[1].toFixed(2)}, lay); // farther off a tile is one flat colour
         vec2 dent = bt.s * 0.8; vec3 dent3 = vec3(0.0); float sees = bt.o, gloss = 0.0; // the slope of what lies on the ground, how much sky it sees, how it shines
 
         vec3 rock = vec3(0.0), chipped = vec3(1.0);
-        float steepR = smoothstep(0.80, 0.72, wn.y + (gr - 0.5) * 0.08);
+        float steepR = smoothstep(0.80, 0.72, wr.y + (gr - 0.5) * 0.08);
         Bit br = Bit(vec3(0.189), 0.416, vec2(0.0), 0.7, 1.0);
         // rock breaks through the turf along a ragged lip, with a shadow under the overhang
-        float fr = (gr - 0.5) * 0.05 + (0.416 - bt.h) * 0.07 + (texture2D(tNoise, vW.xz * 1.3).a - 0.5) * 0.05 * smoothstep(90.0, 25.0, distance(vW, cameraPosition));
+        float fr = (gr - 0.5) * 0.05 + (0.416 - bt.h) * 0.07 + (skFine(1.3, vec2(0.0)).a - 0.5) * 0.05 * smoothstep(90.0, 25.0, distance(vW, cameraPosition));
         // the slope is known only every stride and a half, so a small outcrop came out square: the place it is asked at is stirred about
         float wyR = wn.y;
         #ifndef MAIN
@@ -555,7 +577,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         #endif
         // the face of the rock, for the ground that is rock or near it: how it is chipped frays the lip a little more
         if ((rv > -0.26 || (vW.y > 56.0 && spl.r > 0.0)) && eye < 280.0 && (wn.y < 0.88 || (vW.y > 60.0 && n2 > 0.3))) { // laid on whichever way the face looks
-          bool side = abs(wn.x) > abs(wn.z) + (gr - 0.5) * 0.25;
+          bool side = abs(wr.x) > abs(wr.z) + (gr - 0.5) * 0.25;
           vec2 rm = steepR > 0.5 ? (side ? vW.zy : vW.xy) : vW.xz, rx = steepR > 0.5 ? (side ? gx.zy : gx.xy) : gx.xz, ry = steepR > 0.5 ? (side ? gy.zy : gy.xy) : gy.xz;
           br = skGrain(rm, rx, ry, 2.0, ${GRAIN_SIZE[2].toFixed(2)}, lay);
           chipped *= mix(vec3(1.0), br.c / vec3(0.189, 0.186, 0.176), 0.85) * mix(0.7, 1.0, br.o);
@@ -629,7 +651,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           #ifdef MAIN
             float mount = smoothstep(48.0, 90.0, vW.y) * smoothstep(9.0, 34.0, eye);
             if (mount > 0.0) {
-              float steep = 1.0 - wn.y, run = texture2D(tNoise, vW.xz * 0.0085 + 0.13).g, wet1 = smoothstep(0.62, 0.36, cav + (run - 0.5) * 0.5) * smoothstep(0.30, 0.12, steep), tuss = texture2D(tNoise, vW.xz * 0.36).r;
+              float steep = 1.0 - wn.y, run = texture2D(tNoise, vW.xz * 0.0085 + 0.13).g, wet1 = smoothstep(0.62, 0.36, cav + (run - 0.5) * 0.5) * smoothstep(0.30, 0.12, steep), tuss = skFine(0.36, vec2(0.0)).r;
             #ifndef LOW
               // little steps in the hill, a stride apart, where the ground has crept and sheep have gone along it; they fork and die out
               float ry = vW.y * 1.05 + (texture2D(tNoise, vW.xz * 0.028).r - 0.5) * 1.7, wr = fwidth(ry), tread = abs(fract(ry) - 0.5) * 2.0;
@@ -654,7 +676,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
             turf = mix(turf, vec3(0.138, 0.120, 0.072), nd * hk * 0.58);
             turf *= mix(vec3(grey), leaf, 0.75 - 0.35 * hk);
             if (nd > 0.0) {
-            float ms = texture2D(tNoise, vW.xz * 0.55 + 0.2).g, lie = texture2D(tNoise, vW.xz * 0.23 + 0.6).r, mo = smoothstep(0.50, 0.68, lie * 0.66 + ms * 0.34);
+            float ms = skFine(0.55, vec2(0.2)).g, lie = skFine(0.23, vec2(0.6)).r, mo = smoothstep(0.50, 0.68, lie * 0.66 + ms * 0.34);
             turf = mix(turf, mix(vec3(0.060, 0.085, 0.020), vec3(0.150, 0.180, 0.045), ms) * (0.55 + 0.45 * grey), nd * mo * 0.60);
             }
           }
@@ -663,8 +685,8 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
             if (fld > 0.01) {
               // the same damp and the same turned layer that skRush reads: one look at each serves both
               float lawn = texture2D(tNoise, vW.xz * 0.021 + 0.3).r, turned = texture2D(tNoise, vec2(vW.x * 0.052 - vW.z * 0.071, vW.x * 0.071 + vW.z * 0.052)).r;
-              float rank = texture2D(tNoise, vW.xz * 0.145 + 0.2).r * 0.45 + turned * 0.55, bite = texture2D(tNoise, vW.xz * 0.62).a;
-              float rush = lawn > 0.50 ? smoothstep(0.50, 0.60, lawn) * smoothstep(0.53, 0.62, texture2D(tNoise, vW.xz * 0.19).r * 0.5 + turned * 0.5) : 0.0;
+              float rank = texture2D(tNoise, vW.xz * 0.145 + 0.2).r * 0.45 + turned * 0.55, bite = skFine(0.62, vec2(0.0)).a;
+              float rush = lawn > 0.50 ? smoothstep(0.50, 0.60, lawn) * smoothstep(0.53, 0.62, skFine(0.19, vec2(0.0)).r * 0.5 + turned * 0.5) : 0.0;
               vec3 g2 = mix(vec3(0.098, 0.142, 0.043), vec3(0.158, 0.186, 0.062), smoothstep(0.70, 0.28, lawn));
               g2 = mix(g2, vec3(0.074, 0.112, 0.030), 0.42 * smoothstep(0.48, 0.64, rank)); // the lush patches they won't touch
               g2 = mix(g2, vec3(0.262, 0.240, 0.110), 0.42 * smoothstep(0.48, 0.32, rank)); // and the dry crowns
@@ -698,7 +720,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
             }
           }
           if (mown > 0.0) { // cut short and rolled, one swathe up and the next one down; worn to earth where goalkeepers stand
-            float fine = texture2D(tNoise, vW.xz * 2.3).a, swathe = smoothstep(-0.12, 0.12, sin(gp.x * 3.14159 / 5.0));
+            float fine = skFine(2.3, vec2(0.0)).a, swathe = smoothstep(-0.12, 0.12, sin(gp.x * 3.14159 / 5.0));
             vec3 lawn = mix(vec3(0.080, 0.122, 0.036), vec3(0.132, 0.180, 0.058), swathe) * (0.72 + 0.56 * fine);
             // clover, damp and thin patches, so no two strides look the same
             float mot = texture2D(tNoise, vW.xz * 0.037 + 0.2).r * 0.6 + texture2D(tNoise, vW.xz * 0.13).a * 0.4;
@@ -712,13 +734,13 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           turf *= 1.0 - 0.42 * smoothstep(-0.045, 0.0, rv);
         }
         if (TOUCHED(stony1)) {
-          rock = skRock(vW, wn) * ${main ? "mix(chipped, vec3(1.0), skHead(vW) ? smoothstep(12.0, 38.0, eye) : smoothstep(70.0, 170.0, eye))" : "chipped"}; // the chips are one tile over and over, which shows as ribs on a wall seen whole
+          rock = skRock(vW, wr) * ${main ? "mix(chipped, vec3(1.0), skHead(vW) ? smoothstep(12.0, 38.0, eye) : smoothstep(70.0, 170.0, eye))" : "chipped"}; // the chips are one tile over and over, which shows as ribs on a wall seen whole
           rock = mix(rock, vec3(0.120, 0.124, 0.070) * (0.6 + 0.8 * tong), afar * smoothstep(0.16, 0.0, rv) * 0.55 * smoothstep(0.45, 0.75, wn.y));
           rock *= 1.0 + 0.30 * smoothstep(0.05, 0.0, rv) - 0.35 * smoothstep(0.012, 0.0, rv);
         }
         vec3 col = mix(turf, rock, rk);
         if (vW.y > PEATY && spl.b > 0.04) { // a fringe of dead grass hangs over the edge; under it the peat is black where it is wet and brown where the wind has dried it
-          float crumb = texture2D(tNoise, vW.xz * 0.85).a * 0.35 + texture2D(tNoise, vW.xz * 0.31 + 0.2).r * 0.65, pud = texture2D(tNoise, vW.xz * 0.13 + 0.4).r;
+          float crumb = skFine(0.85, vec2(0.0)).a * 0.35 + skFine(0.31, vec2(0.2)).r * 0.65, pud = texture2D(tNoise, vW.xz * 0.13 + 0.4).r;
           // sods that held, each with a rim of its own dead grass, and the water's way between them
           float sods = texture2D(tNoise, vW.zx * 0.108 + 0.61).r * 0.66 + crumb * 0.34, blur = 0.05 * smoothstep(12.0, 80.0, eye); peatK *= 1.0 - (0.92 - 0.50 * smoothstep(30.0, 120.0, eye)) * smoothstep(0.575 - blur, 0.630 + blur, sods);
           col = mix(col, vec3(0.270, 0.225, 0.120) * (0.55 + 0.9 * crumb), smoothstep(0.10, 0.34, spl.b) * (1.0 - peatK) * 0.55 * (1.0 - rk));
@@ -744,10 +766,10 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
             bank *= smoothstep(0.885, 0.935, lean - (cav - 0.5) * 0.20); // a cobble rolls down until it finds a hollow
             #endif
             if (uFar[2].x < 8e3) bank *= smoothstep(5.0, 8.0, distance(vW.xz, uFar[2].xy) + (n2 - 0.5) * 3.0); // clean sand where a boat could be run up
-            if (eye < 160.0) bs = skGrain(vW.xz, gx.xz, gy.xz, 3.0, ${GRAIN_SIZE[3].toFixed(2)}, lay);
+            if (eye < 160.0) bs = skLie(skP, skPx, skPy, 3.0, ${GRAIN_SIZE[3].toFixed(2)}, lay);
             sand *= bs.c / vec3(0.221, 0.218, 0.214);
             if (bank > 0.01) {
-              Bit bp = skGrain(vW.xz, gx.xz, gy.xz, 4.0, ${GRAIN_SIZE[4].toFixed(2)}, lay);
+              Bit bp = skLie(skP, skPx, skPy, 4.0, ${GRAIN_SIZE[4].toFixed(2)}, lay);
               // where they thin out whole stones go, one here and one there, and those left lie deeper in the sand
               float px4 = 2.0 * min(length(gx.xz), length(gy.xz)), cov = bank * (0.30 + 0.80 * bank), soft4 = mix(0.012, 0.42, smoothstep(0.02, 0.16, px4)), deep4 = 0.17 * (1.0 - bank);
               float here = smoothstep(cov + soft4, cov - soft4, bp.r) * smoothstep(0.0, 0.05, bank), on = here * smoothstep(0.0, 0.045 + 0.2 * smoothstep(0.03, 0.16, px4), bp.h - deep4 + 0.01);
@@ -774,7 +796,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
             }
           }
           { // what the last tides left: ragged ropes of weed with broken shell in them, one line for each tide
-            float wander = (n1 - 0.5) * 0.7 + (n2 - 0.5) * 0.28, th = texture2D(tNoise, vW.xz * vec2(0.83, 0.71)).a * 0.6 + texture2D(tNoise, vW.zx * 2.3).a * 0.4;
+            float wander = (n1 - 0.5) * 0.7 + (n2 - 0.5) * 0.28, th = texture2D(tNoise, vW.xz * vec2(0.83, 0.71)).a * 0.6 + skFineT(2.3, vec2(0.0)).a * 0.4;
             float turned = vW.y - 1.00 - wander, wash = smoothstep(0.03, -0.10, turned + 0.05 * (gr - 0.5)) * smoothstep(-0.6, 0.0, vW.y);
             { // below the last high water the sand is still damp, dark and pressed smooth; above it the wind has dried and ruffled it
               float gs = dot(sand, vec3(0.4, 0.45, 0.15)); sand = mix(sand, mix(vec3(0.236, 0.200, 0.150), sand * 0.55, 0.45), wash * 0.88); bs.s *= 1.0 - 0.70 * wash;
@@ -786,7 +808,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
             float keel0 = uFar[1].y * smoothstep(16.0, 10.0, distance(vW.xz, uFar[2].xy)); l2 *= 1.0 - keel0; // round the keel's mark one line, unbroken, so that nobody can mistake which side of it the boat came to
             float line = max(l1 * 1.30 * max(smoothstep(0.18, 0.50, gaps + (n2 - 0.5) * 0.25), keel0), max(l2, l3) * smoothstep(0.36, 0.66, gaps + (n2 - 0.5) * 0.25)); // each thins away to nothing at its ends
             if (line > 0.02) { // ribbons and threads tangled together: a mat where it is thick, single strands where it thins out
-              float bulk = texture2D(tNoise, vW.xz * 0.47 + 0.7).r; th = bulk * 0.6 + texture2D(tNoise, vW.zx * 1.3).r * 0.4;
+              float bulk = skFine(0.47, vec2(0.7)).r; th = bulk * 0.6 + skFineT(1.3, vec2(0.0)).r * 0.4;
               vec2 wq = vW.xz * 1.35 + (vec2(n2, bulk) - 0.5) * 0.9;
               float t1 = texture2D(tNoise, wq).g, t2 = texture2D(tNoise, wq.yx * 1.7 + 0.31).g, t3 = texture2D(tNoise, vW.xz * 4.3 + t1 * 0.25).g;
               // strands finer than a pixel can't be drawn: give way to their average, or the blurred noise, all near its middle, reads as one dark strand
@@ -796,11 +818,11 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
               sand *= 1.0 - 0.35 * smoothstep(0.20, 0.45, line * (0.34 + 0.18 * str + 0.62 * th)); // damp sand and shade under its edge
               sand = mix(sand, mix(vec3(0.082, 0.064, 0.030), mix(vec3(0.190, 0.122, 0.046), vec3(0.128, 0.120, 0.044), t2), str * (0.45 + 0.55 * th)), wr * 0.94);
             }
-            sand = mix(sand, vec3(0.74, 0.68, 0.60), smoothstep(0.77, 0.80, texture2D(tNoise, vW.xz * 3.1).a) * line * (1.0 - wr) * smoothstep(40.0, 12.0, distance(vW, cameraPosition)));
+            sand = mix(sand, vec3(0.74, 0.68, 0.60), smoothstep(0.77, 0.80, skFine(3.1, vec2(0.0)).a) * line * (1.0 - wr) * smoothstep(40.0, 12.0, distance(vW, cameraPosition)));
           #ifndef LOW
             { // scraps of foam the last wave let go of, drying to a scum of bubbles along the line and just under it
-              float fb = smoothstep(0.10, 0.0, abs(turned + 0.075)) * smoothstep(0.50, 0.60, texture2D(tNoise, vW.xz * 0.23 + 0.31).r);
-              if (fb > 0.02) { float lace = texture2D(tNoise, vW.xz * 1.15).g * 0.6 + texture2D(tNoise, vW.zx * 2.9).g * 0.4; sand = mix(sand, vec3(0.80, 0.77, 0.70), fb * (1.0 - wr) * smoothstep(0.62, 0.76, lace) * 0.85 * smoothstep(70.0, 25.0, eye)); }
+              float fb = smoothstep(0.10, 0.0, abs(turned + 0.075)) * smoothstep(0.50, 0.60, skFine(0.23, vec2(0.31)).r);
+              if (fb > 0.02) { float lace = skFine(1.15, vec2(0.0)).g * 0.6 + skFineT(2.9, vec2(0.0)).g * 0.4; sand = mix(sand, vec3(0.80, 0.77, 0.70), fb * (1.0 - wr) * smoothstep(0.62, 0.76, lace) * 0.85 * smoothstep(70.0, 25.0, eye)); }
             }
           #endif
             if (uFar[1].y > 0.5) { // a boat's keel run up the sand and hauled off again, and a man's boots beside it, up and back
@@ -848,13 +870,13 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         float crown = smoothstep(0.86, 0.97, spl.r) * smoothstep(0.45, 0.30, wide) * smoothstep(0.42, 0.56, n1 * 0.4 + n2 * 0.6) * smoothstep(72.0, 50.0, vW.y);
         float pt = 0.0, pud = 0.0, mud = 0.0, farP = smoothstep(14.0, 46.0, eye);
         if (pw > 0.10) {
-          Bit bw = skGrain(vW.xz, gx.xz, gy.xz, 0.0, ${GRAIN_SIZE[0].toFixed(2)}, lay);
+          Bit bw = skLie(skP, skPx, skPy, 0.0, ${GRAIN_SIZE[0].toFixed(2)}, lay);
           float tall = smoothstep(60.0, 15.0, eye), wheel1 = 0.0;
           #ifdef WAY
           { // a cart's two wheels keep to their own tracks: packed clay and small stones there, grass left standing between, and the side of the road going back to field
             vec2 wy = texture2D(tWay, skTex(vW.xz)).rg; float far1 = wy.g * 7.97;
             if (far1 < 4.4) {
-              float o1 = abs((wy.r * 255.0 - 128.0) / 16.0 + (texture2D(tNoise, vW.xz * 0.052 + 0.31).r - 0.5) * 1.1), tr = texture2D(tNoise, vW.xz * 0.57 + 0.2).a, soft1 = 0.05 + 0.10 * farP, here1 = smoothstep(4.4, 3.4, far1) * smoothstep(76.0, 56.0, vW.y);
+              float o1 = abs((wy.r * 255.0 - 128.0) / 16.0 + (texture2D(tNoise, vW.xz * 0.052 + 0.31).r - 0.5) * 1.1), tr = skFine(0.57, vec2(0.2)).a, soft1 = 0.05 + 0.10 * farP, here1 = smoothstep(4.4, 3.4, far1) * smoothstep(76.0, 56.0, vW.y);
               wheel1 = smoothstep(0.38 + soft1, 0.20, abs(o1 - 0.80) + (tr - 0.5) * 0.22) * here1;
               float mid1 = smoothstep(0.50 + soft1, 0.36 - soft1, o1 + (tr - 0.5) * 0.34) * smoothstep(0.30, 0.50, n1 * 0.35 + n2 * 0.65), side1 = smoothstep(1.15, 1.75, o1 + (tr - 0.5) * 0.7 + (n2 - 0.5) * 1.1);
               crown = max(crown * (1.0 - here1), here1 * max(mid1 * 1.05, side1 * 0.80)); pw = mix(pw, max(pw, 0.92), wheel1);
@@ -870,7 +892,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
             vec3 peat = bw.c * mix(vec3(0.44, 0.40, 0.36), vec3(0.98, 0.96, 0.94), drift);
             trail = mix(trail, mix(peat, rock, worn), hiT);
             // cropped tufts root in the joints, thicker toward the sides
-            float tuft = smoothstep(0.50, 0.58, texture2D(tNoise, vW.xz * 0.72 + 0.37).r * 0.62 + texture2D(tNoise, vW.xz * 0.19).r * 0.38 + 0.07 * smoothstep(1.0, 0.6, pw) + (bt.h - 0.5) * 0.10) * hiT;
+            float tuft = smoothstep(0.50, 0.58, skFine(0.72, vec2(0.37)).r * 0.62 + skFine(0.19, vec2(0.0)).r * 0.38 + 0.07 * smoothstep(1.0, 0.6, pw) + (bt.h - 0.5) * 0.10) * hiT;
             trail = mix(trail, bt.c * mix(vec3(0.95, 0.92, 0.85), vec3(1.25, 1.10, 0.90), n2), tuft * 0.9);
           }
           float rut = smoothstep(0.11, 0.03, abs(pw - 0.80));
@@ -890,14 +912,14 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
                 float l = length(hp * vec2(1.25, 0.85)) / size + (gr - 0.5) * 0.5, dig = smoothstep(1.0, 0.55, l), heap1 = smoothstep(0.9, 0.2, length((hp - vec2(0.0, size * 1.5)) * vec2(0.8, 1.2)) / size + (bw.h - 0.4) * 0.8) * (1.0 - dig);
                 trail *= 1.0 - yd * dig * (0.44 + 0.18 * sin(hp.x * 95.0 + 2.0 * sin(hp.y * 14.0))); trail = mix(trail, vec3(0.215, 0.172, 0.126) * (0.55 + bw.h), 0.55 * heap1 * yd);
               }
-              float wisp = smoothstep(0.045, 0.012, abs(texture2D(tNoise, vW.xz * vec2(1.9, 0.75) + n1 * 0.4).g - 0.5)) * smoothstep(0.56, 0.68, texture2D(tNoise, vW.xz * 0.31 + 0.6).r);
+              float wisp = smoothstep(0.045, 0.012, abs(texture2D(tNoise, vW.xz * vec2(1.9, 0.75) + n1 * 0.4).g - 0.5)) * smoothstep(0.56, 0.68, skFine(0.31, vec2(0.6)).r);
               trail = mix(trail, vec3(0.360, 0.285, 0.140), 0.62 * wisp * yd * smoothstep(12.0, 5.0, eye));
             }
           }
           #endif
           // rain left standing on the way; it dries as the lights come back
           float onT = smoothstep(0.35, 0.65, pw) * (1.0 - sd) * smoothstep(0.93, 0.975, wn.y) * smoothstep(95.0, 70.0, vW.y);
-          float pn = texture2D(tNoise, vW.xz * 0.083 + 0.17).r * 0.74 + texture2D(tNoise, vW.xz * 0.27).r * 0.26 - 0.05 * rut + smoothstep(0.50, 0.80, bw.h) * 0.075 + (bw.h - 0.40) * 0.035; // only real stones break the water, not every grain
+          float pn = texture2D(tNoise, vW.xz * 0.083 + 0.17).r * 0.74 + skFine(0.27, vec2(0.0)).r * 0.26 - 0.05 * rut + smoothstep(0.50, 0.80, bw.h) * 0.075 + (bw.h - 0.40) * 0.035; // only real stones break the water, not every grain
           float lvl = mix(0.300, 0.226, aHeal) + 0.10 * aSoak;
           // water finds its own level: stones and the grass stand out of it. Far off it melts into one soft sheen
           float deep = lvl - pn;
@@ -915,8 +937,8 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         { // the county's tar: chippings rolled into it, polished where the wheels go, patched, crumbling at the edge and with grass up the middle
           vec4 rd = texture2D(tTar, skTex(vW.xz)); float away = rd.g * 7.97, off = (rd.r * 255.0 - 128.0) / 16.0;
           if (away < 3.6) {
-            float ragged = (texture2D(tNoise, vW.xz * 0.34).a - 0.5) * 0.55 + (n2 - 0.5) * 0.5, edge = 2.25 + ragged, on = smoothstep(edge + 0.05 + 0.10 * farP, edge - 0.05 - 0.10 * farP, abs(off));
-            float chip = texture2D(tNoise, vW.xz * 5.3).a * 0.5 + texture2D(tNoise, vW.zx * 2.1).a * 0.5, blot = texture2D(tNoise, vW.xz * 0.11 + 0.4).r;
+            float ragged = (skFine(0.34, vec2(0.0)).a - 0.5) * 0.55 + (n2 - 0.5) * 0.5, edge = 2.25 + ragged, on = smoothstep(edge + 0.05 + 0.10 * farP, edge - 0.05 - 0.10 * farP, abs(off));
+            float chip = skFine(5.3, vec2(0.0)).a * 0.5 + skFineT(2.1, vec2(0.0)).a * 0.5, blot = texture2D(tNoise, vW.xz * 0.11 + 0.4).r;
             float wheel = smoothstep(0.42, 0.12, abs(abs(off) - 0.86));
             vec3 t1 = mix(vec3(0.112, 0.108, 0.100), vec3(0.168, 0.160, 0.146), smoothstep(0.34, 0.66, blot)) * (0.62 + 0.76 * mix(chip, 0.5, farP));
             { // stone chippings, a finger-end across: they stand proud between the tracks, and the tyres have pressed them flush and dark in them
@@ -924,7 +946,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
               if (nigh1 > 0.0) { vec4 cg = textureGrad(tGrain, vec3(vW.xz * 6.4 / ${GRAIN_SIZE[4].toFixed(2)}, 4.0), gx.xz * 2.8, gy.xz * 2.8); t1 = mix(t1, mix(vec3(0.082, 0.079, 0.074), cg.rgb * 0.62, smoothstep(0.04, 0.24, cg.a - 0.10 * wheel)) * mix(1.0, 0.80, wheel) * (0.80 + 0.40 * blot), nigh1 * 0.60); }
               t1 *= mix(1.05, 0.80, wheel * (0.70 + 0.30 * smoothstep(0.35, 0.60, blot)));
             }
-            float worn1 = texture2D(tNoise, vW.xz * 0.23 + 0.7).a, patchy;
+            float worn1 = skFine(0.23, vec2(0.7)).a, patchy;
             { // where the county man has filled a hole: a shovelful of fresh tar, tamped down, with a rim of it standing up round the edge
               vec2 pc = vW.xz / 4.6, pi1 = floor(pc), ph = fract(sin(vec2(dot(pi1, vec2(127.1, 311.7)), dot(pi1, vec2(269.5, 183.3)))) * 43758.5453), pd = (pc - pi1 - 0.28 - 0.44 * ph) * 4.6;
               float size = (0.26 + 0.50 * ph.x) * step(0.42, fract(ph.x * 9.7 + ph.y * 5.3)), pr = length(pd * vec2(1.0, 0.72 + 0.5 * ph.y)) + (worn1 - 0.5) * 0.24 + (chip - 0.5) * 0.05 - size;
@@ -934,23 +956,23 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
             float thin1 = smoothstep(0.60, 0.70, worn1 * 0.7 + chip * 0.3 + 0.10 * smoothstep(1.2, 2.2, abs(off))) * (1.0 - patchy);
             t1 = mix(t1, vec3(0.215, 0.198, 0.170) * (0.45 + 1.1 * chip), 0.30 * thin1);
             #ifndef LOW
-            if (farP < 1.0) { float ck = abs(texture2D(tNoise, vW.xz * 0.47 + 0.21).r - 0.5), ck2 = abs(texture2D(tNoise, vW.xz * 0.95 + 0.63).g - 0.5); t1 *= 1.0 - 0.36 * (1.0 - farP) * max(smoothstep(0.012, 0.003, ck) * smoothstep(0.45, 0.62, blot + 0.10 * wheel), smoothstep(0.016, 0.004, ck2) * smoothstep(1.3, 2.0, abs(off))); }
+            if (farP < 1.0) { float ck = abs(skFine(0.47, vec2(0.21)).r - 0.5), ck2 = abs(skFine(0.95, vec2(0.63)).g - 0.5); t1 *= 1.0 - 0.36 * (1.0 - farP) * max(smoothstep(0.012, 0.003, ck) * smoothstep(0.45, 0.62, blot + 0.10 * wheel), smoothstep(0.016, 0.004, ck2) * smoothstep(1.3, 2.0, abs(off))); }
             #endif
-            float tuft1 = texture2D(tNoise, vW.xz * 0.71 + 0.5).a, strip = smoothstep(0.10, -0.06, abs(off + (n2 - 0.5) * 0.35) - 0.42 * smoothstep(0.34, 0.66, blot * 0.45 + n2 * 0.25 + tuft1 * 0.30) + (chip - 0.5) * 0.30);
+            float tuft1 = skFine(0.71, vec2(0.5)).a, strip = smoothstep(0.10, -0.06, abs(off + (n2 - 0.5) * 0.35) - 0.42 * smoothstep(0.34, 0.66, blot * 0.45 + n2 * 0.25 + tuft1 * 0.30) + (chip - 0.5) * 0.30);
             t1 = mix(t1, turf * 0.92, strip * 0.92);
             t1 = mix(t1, vec3(0.205, 0.180, 0.142) * (0.6 + 0.8 * chip), 0.55 * smoothstep(edge - 0.55, edge, abs(off))); // grit thrown to the side
             float grass = smoothstep(edge - 0.02, edge + 0.22, abs(off)); // the verge comes right up to it
             col = mix(mix(col, turf, grass * smoothstep(3.6, 3.0, away) * 0.95), t1, on);
-            dent = mix(dent, bt.s * 0.4 * strip + (vec2(chip, texture2D(tNoise, vW.xz * 5.3 + 0.03).a) - 0.5) * 0.10 * (1.0 - farP), on); sees = mix(sees, 1.0, on * (1.0 - strip)); pud *= mix(1.0 - grass, 0.35 * wheel, on); gloss = mix(gloss, 0.05 + 0.10 * wheel, on); rockK *= 1.0 - max(on, grass); pt *= 1.0 - max(on, grass);
+            dent = mix(dent, bt.s * 0.4 * strip + (vec2(chip, skFine(5.3, vec2(0.03)).a) - 0.5) * 0.10 * (1.0 - farP), on); sees = mix(sees, 1.0, on * (1.0 - strip)); pud *= mix(1.0 - grass, 0.35 * wheel, on); gloss = mix(gloss, 0.05 + 0.10 * wheel, on); rockK *= 1.0 - max(on, grass); pt *= 1.0 - max(on, grass);
           }
           if (away >= 2.9) pud *= smoothstep(4.5, 6.5, away); // no pools on the verge: they drain off into the ditch
           float by = rd.a * 7.97;
           if (by < 3.3 && vW.x > -30.0) { // the burn: brown over its stones where it is slow, white where it is steep
-            float line = (rd.b * 255.0 - 128.0) / 16.0 + (texture2D(tNoise, vW.xz * 0.060 + 0.4).r - 0.5) * 1.3, nib = texture2D(tNoise, vW.xz * 0.62 + 0.1).a;
+            float line = (rd.b * 255.0 - 128.0) / 16.0 + (texture2D(tNoise, vW.xz * 0.060 + 0.4).r - 0.5) * 1.3, nib = skFine(0.62, vec2(0.1)).a;
             float into1 = 0.80 + 0.10 * farP + 1.3 * (texture2D(tNoise, vW.xz * 0.11 + 0.6).r - 0.45) + 0.40 * (nib - 0.5) - abs(line), inside = smoothstep(3.1, 2.3, by);
             float bankB = smoothstep(-0.75, -0.25, into1 + (n2 - 0.5) * 0.5) * inside, water = smoothstep(-0.02 - 0.12 * farP, 0.05 + 0.10 * farP, into1) * inside;
             if (bankB > 0.0) {
-              Bit st = skGrain(vW.xz * 1.1, gx.xz * 1.1, gy.xz * 1.1, 0.0, ${GRAIN_SIZE[0].toFixed(2)}, lay);
+              Bit st = skLie(skP * 1.1, skPx * 1.1, skPy * 1.1, 0.0, ${GRAIN_SIZE[0].toFixed(2)}, lay);
               float fall = smoothstep(0.992, 0.925, wn.y), up2 = smoothstep(0.50, 0.60, st.h);
               // it runs down the way the ground leans, drawn twice and half a turn apart so that it never has to jump back
               vec2 dir = wn.xz / max(length(wn.xz), 0.01) * (0.55 + 1.5 * fall), q1 = vec2(fract(aTime * 0.55), fract(aTime * 0.55 + 0.5)); float turn1 = abs(q1.x * 2.0 - 1.0);
@@ -968,13 +990,13 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
               dent = mix(dent, st.s * 0.7, bankB * (1.0 - water)); dent = mix(dent, (r1 - 0.5) * 0.5 * (1.0 - farP) + st.s * 0.8 * dry, water); sees = mix(sees, mix(st.o, 1.0, water), bankB);
             }
           } else if (by < 4.2 && vW.x < -30.0) { // the way up the cliffs: a trench worn through the turf to black peat, with stones washed clean in the bottom of it, and a lawn either side where the sheep walk too
-            float line = (rd.b * 255.0 - 128.0) / 16.0 + (texture2D(tNoise, vW.xz * 0.045 + 0.2).r - 0.5) * 0.7, nib = texture2D(tNoise, vW.xz * 0.62 + 0.1).a, crumb = texture2D(tNoise, vW.xz * 1.9).a;
+            float line = (rd.b * 255.0 - 128.0) / 16.0 + (texture2D(tNoise, vW.xz * 0.045 + 0.2).r - 0.5) * 0.7, nib = skFine(0.62, vec2(0.1)).a, crumb = skFine(1.9, vec2(0.0)).a;
             float half1 = 0.56 + 1.10 * (texture2D(tNoise, vW.xz * 0.092 + 0.7).r - 0.45) + 0.55 * (nib - 0.5) + 0.22 * (crumb - 0.5), into1 = half1 - abs(line), bare = smoothstep(-0.03 - 0.10 * farP, 0.03 + 0.10 * farP, into1);
             float lawn = smoothstep(2.1, 1.1, abs(line) + (n2 - 0.5) * 1.5) * smoothstep(4.2, 3.2, by) * mix(1.0, smoothstep(0.80, 0.93, wn.y + (nib - 0.5) * 0.12), 0.8);
             vec3 crop = mix(vec3(0.078, 0.112, 0.032), vec3(0.150, 0.178, 0.056), smoothstep(0.30, 0.70, nib * 0.5 + n2 * 0.5)) * mix(vec3(1.0), bt.c / vec3(0.084, 0.096, 0.033), 0.45);
             col = mix(col, crop, lawn * 0.85); rockK *= 1.0 - lawn; pt *= 1.0 - lawn; pud *= 1.0 - lawn;
             if (bare > 0.0) {
-              Bit st = skGrain(vW.xz * 1.35, gx.xz * 1.35, gy.xz * 1.35, 0.0, ${GRAIN_SIZE[0].toFixed(2)}, lay);
+              Bit st = skLie(skP * 1.35, skPx * 1.35, skPy * 1.35, 0.0, ${GRAIN_SIZE[0].toFixed(2)}, lay);
               float stony = smoothstep(0.30, 0.62, n1 * 0.45 + n2 * 0.55), up2 = smoothstep(0.42, 0.56, st.h), damp = smoothstep(0.62, 0.40, texture2D(tNoise, vW.xz * 0.083 + 0.17).r) * (1.0 - 0.6 * up2);
               vec3 peat = mix(vec3(0.050, 0.036, 0.025), vec3(0.118, 0.088, 0.060), nib * 0.5 + crumb * 0.5) * (0.75 + 0.5 * st.h);
               vec3 stone = st.c * vec3(1.28, 1.24, 1.18), way1 = mix(peat, stone, up2 * mix(0.35, 0.95, stony));
@@ -990,7 +1012,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         #endif
 
         if (aSnow > 0.01) { // snow: more of it the higher you go, caught in the hollows, with the grass coming through
-          float hi = smoothstep(5.0, 62.0, vW.y + (n2 - 0.5) * 26.0), fine = texture2D(tNoise, vW.xz * 1.1).a * 0.5 + gr * 0.5;
+          float hi = smoothstep(5.0, 62.0, vW.y + (n2 - 0.5) * 26.0), fine = skFine(1.1, vec2(0.0)).a * 0.5 + gr * 0.5;
           float top = smoothstep(34.0, 96.0, vW.y + (n2 - 0.5) * 40.0), above = smoothstep(5.0, 13.0, vW.y);
           // a hard frost over everything first, so that the white sits on winter grass and not on June's
           float grey = dot(col, vec3(0.30, 0.58, 0.12));
@@ -1012,7 +1034,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         vec2 left = vec2(0.12, 0.6); // how high the last wave ran up the sand, and how fresh it is
         if (sd > 0.05 && sea > -0.1 && sea < 0.6) {
           vec2 sw = skSurf(vW.xz, 0.0); left = vec2((0.05 + 0.11 * sw.y) * (1.0 + aStorm), sw.x < 0.28 ? 0.5 : smoothstep(1.15, 0.3, sw.x));
-          float bub = texture2D(tNoise, vW.xz * 0.83).g * 0.55 + texture2D(tNoise, vW.xz * 2.3).a * 0.45, rag = sea - left.x + (n2 - 0.5) * 0.02;
+          float bub = skFine(0.83, vec2(0.0)).g * 0.55 + skFine(2.3, vec2(0.0)).a * 0.45, rag = sea - left.x + (n2 - 0.5) * 0.02;
           float lace = smoothstep(0.016, 0.0, abs(rag)) * smoothstep(0.36, 0.56, bub) + 0.7 * smoothstep(0.02, -0.03, rag) * smoothstep(0.54, 0.62, bub + 0.05 * left.y);
           suds = lace * step(0.28, sw.x) * left.y * sd * smoothstep(120.0, 60.0, eye);
         }

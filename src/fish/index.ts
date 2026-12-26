@@ -796,9 +796,10 @@ class Angler implements Sport {
       at.set(tip.x + Math.sin(t * 1.7) * 0.07, tip.y - 0.75, tip.z + Math.cos(t * 1.3) * 0.07);
     }
     bob.position.copy(at);
-    // Never too small to see.
+    // Never too small to see once it is out on the water. On the rod beside her it is the size a float is.
     const far = this.ctx.camera.position.distanceTo(at);
-    bob.scale.setScalar(Math.max(1, far / 11, (far * across(18, this.ctx.camera.fov)) / 0.3));
+    const near = clamp((at.distanceTo(tip) - 1) / 5);
+    bob.scale.setScalar(lerp(0.42, Math.max(1, far / 11, (far * across(18, this.ctx.camera.fov)) / 0.3), near));
     bob.rotation.set(phase === 'cast' ? this.t * 9 : this.sea.slopeZ * 0.8 + this.nibble * Math.sin(this.t * 40), 0, -this.sea.slopeX * 0.8);
     bob.visible = phase !== 'fight';
     const up = phase === 'fight' && this.leap > 0;

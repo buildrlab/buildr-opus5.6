@@ -671,6 +671,8 @@ export interface Ponies {
   near(position: THREE.Vector3, reach?: number): Pony | null;
   /** Climbs on, over about 0.9 seconds. */
   mount(pony: Pony): Ride;
+  /** Sends any animal grazing at `at` off a little way, where two people have stopped to talk. */
+  makeWay?(at: THREE.Vector3): void;
 }
 
 export interface Life extends Module {

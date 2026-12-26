@@ -71,12 +71,14 @@ export interface Places {
   yule(on: boolean): void;
   /** The painted material everything built by hand shares */
   material: THREE.Material;
+  /** For stones.ts: where walls leave their stones to it, and what it draws them with */
+  near: { value: THREE.Vector4 }; twin(table: THREE.Texture): THREE.Material;
   dispose(): void;
 }
 
 export function buildPlaces(ctx: Ctx, island: Island): Places {
   const r = ctx.rng('world/places'), object = new THREE.Group(), colliders: Collider[] = [];
-  const glow = { value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] }, home = { value: [0, 0, 0, 0, 0] }, mat = makeBuiltMaterial(glow, home), shadows = ctx.quality !== 'low';
+  const glow = { value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] }, home = { value: [0, 0, 0, 0, 0] }, round = { value: new THREE.Vector4() }, mat = makeBuiltMaterial(glow, home, round), shadows = ctx.quality !== 'low';
   const extra: { dispose(): void }[] = [];
   const size = ctx.quality === 'low' ? 1.55 : ctx.quality === 'medium' ? 1.2 : 1;
   object.name = 'places';
@@ -1133,5 +1135,5 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     village.mended = on; village.ruin.visible = !on; village.homes.visible = on;
     for (const [w, y0, y1] of village.walls) { w.y0 = on ? y0 : -500; w.y1 = on ? y1 : -500; }
   };
-  return { mend, dryWall, pierLamp, yule, object, spots, colliders, glow, home, material: mat, dispose() { extra.forEach((e) => e.dispose()); mat.dispose(); object.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); } };
+  return { mend, dryWall, pierLamp, yule, object, spots, colliders, glow, home, material: mat, near: round, twin: (table) => makeBuiltMaterial(glow, home, round, table), dispose() { extra.forEach((e) => e.dispose()); mat.dispose(); object.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); } };
 }

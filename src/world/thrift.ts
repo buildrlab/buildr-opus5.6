@@ -23,7 +23,7 @@ export function parcel(mesh: THREE.Mesh, size = 90, least = 1500): THREE.Object3
   if (kept.length < 2) return mesh;
   const all = new THREE.Group(); all.name = mesh.name; all.matrixAutoUpdate = false; all.visible = mesh.visible;
   for (const h of kept) {
-    const g = new THREE.BufferGeometry(); for (const k in from.attributes) g.setAttribute(k, from.attributes[k]);
+    const g = new THREE.BufferGeometry(); if (h === kept[0]) g.userData = from.userData; for (const k in from.attributes) g.setAttribute(k, from.attributes[k]);
     g.setIndex(at.count > 65535 ? new THREE.Uint32BufferAttribute(h, 1) : new THREE.Uint16BufferAttribute(h, 1));
     const box = new THREE.Box3(), p = new THREE.Vector3(); for (const i of h) box.expandByPoint(p.fromBufferAttribute(at as THREE.BufferAttribute, i));
     g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());

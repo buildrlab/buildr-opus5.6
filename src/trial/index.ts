@@ -483,7 +483,7 @@ class Trials implements Sport {
     if (upright && (this.phase !== 'ready' || this.since >= 2.6)) {
       v.y += back * 0.16;
       fit = this.fill(v, v2, goal);
-    }
+    } else if (small && !upright && this.phase === 'run') fit = this.fill(v, v2, goal);
     let wide = 0;
     if (this.pat.on) wide = this.pat.camera(this.ctx.camera.aspect < 1, v, v2);
     else if (this.after.on) wide = this.after.camera(this.ctx.camera.aspect < 1, v, v2);
@@ -526,7 +526,7 @@ class Trials implements Sport {
     }
     const yaw = mid + (x0 + x1) / 2;
     // The score and the buttons lie over the top and the foot of it.
-    const wide = Math.max(2 * Math.atan(Math.tan((x1 - x0) / 2) / aspect), (y1 - y0) / 0.56);
+    const wide = Math.max(2 * Math.atan(Math.tan((x1 - x0) / 2) / aspect), (y1 - y0) / (aspect < 1 ? 0.56 : 0.42));
     const fov = clamp((wide * 180) / Math.PI, 13, 48);
     const pitch = (y0 + y1) / 2 + ((fov * Math.PI) / 180) * 0.04;
     const far = Math.hypot(to.x - from.x, to.z - from.z);

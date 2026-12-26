@@ -1,4 +1,5 @@
 /** Tuesday, after the sheep are in: the whole of it, from the pen and back to the pen. `yield* fogScene(fog, deps)` from the week. */
+import { makeRng } from '../core/rng';
 import * as THREE from 'three';
 import { Builder, makeBuiltMaterial, Surf } from '../world/build';
 import type { Input } from '../core/input';
@@ -62,10 +63,10 @@ export function* fogScene(fog: Fog, { ctx, game, ui, life, world, state, input }
   const sat = { id: 'packie' as const, at: by(0, 0), yaw: him.out, pose: 'sit' as const };
   const over = by(0.5, 0.1);
   // That rock.
-  const stone = new Builder(ctx.rng('fog/rock'), ctx.quality === 'low').at(0, 0, 0);
+  const stone = new Builder(makeRng('packie', 'rock'), ctx.quality === 'low').at(0, 0, 0);
   // Knee high, flat on top, no deeper than leaves his legs out in front of it, and worn, with a smaller one fallen against it.
-  stone.set(Surf.Stone, 0x9a958a).box(0, -0.2, -0.16, 1.0, 0.7, 0.5, { round: true, worn: true, jit: 0.1, turn: 0.08 });
-  stone.box(0.62, -0.15, 0.24, 0.42, 0.36, 0.38, { round: true, worn: true, jit: 0.2, turn: 0.9, tilt: 0.12 });
+  stone.set(Surf.Stone, 0x9a958a).rock(0, -0.4, -0.2, 1.25, 1.7, 0.84, 1, { seat: 0.485, close: true });
+  stone.rock(0.68, -0.14, 0.2, 0.52, 0.5, 0.44, 1, { close: true });
   const rockSkin = makeBuiltMaterial({ value: [0, 0, 0, 0, 0] }, { value: [0, 0, 0, 0, 0] });
   const rock = stone.mesh(rockSkin, false);
   rock.castShadow = rock.receiveShadow = ctx.quality !== 'low';

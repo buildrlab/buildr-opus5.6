@@ -1,6 +1,7 @@
 import { hull } from '../core/swell';
 import { Still } from '../pastime/kind';
 import { ASKS, shellsFor } from './shells';
+import { SIGHTS, type Sight } from './sights';
 import { Currach } from './currach';
 import { Pots } from './pots';
 import type { create as createLife } from '../life';
@@ -1429,12 +1430,42 @@ export class Game {
     else yield* this.setDown(door, pastime);
   }
 
+  /** From the dark and back to it: one of the places people come from all over to see. A press moves it on. */
+  *sight(id: Sight): Scene {
+    const { from, to, at, on, seconds, lens, irish, english } = SIGHTS[id];
+    // An upright picture of the cliffs from as far off as that would be mostly sky and water.
+    const wide = innerWidth < innerHeight ? (id === 'slieveleague' ? 0.92 : 1.25) : 1;
+    const { input, clock, ui, camera } = this;
+    const { events } = this.ctx;
+    camera.play((t, position, target) => {
+      const k = smooth(clamp(t / seconds));
+      position.lerpVectors(from, to, k);
+      position.y = Math.max(position.y, this.state.tide + 2.5);
+      target.lerpVectors(at, on, k);
+      return lens * wide;
+    });
+    events.emit('saga:shot', { of: id });
+    yield 0.2;
+    ui.titled(true);
+    this.title(irish, english, 'County Donegal');
+    yield* this.fade(0, 1.2);
+    input.clear();
+    let left = seconds - 1.6;
+    ui.onward();
+    yield () => (left -= clock.dt) <= 0 || input.take('use') || input.take('confirm');
+    yield* this.fade(1, 0.5);
+    ui.titled(false);
+    events.emit('saga:shot', { of: 'over' });
+  }
+
   /** A walk over the mainland, from one place worth seeing to the next, with nothing to win. */
   private *stroll({ from, stops }: Stroll): Scene {
     const { ui } = this;
     const { sites } = this.world.mainland!;
     const { position: at, yaw } = sites[from];
     this.arrive(at.x, at.z, yaw);
+    this.cinematic(true);
+    yield* this.sight(from === 'bunglass' ? 'slieveleague' : 'maghera');
     this.camera.release(0);
     this.camera.behindPlayer();
     this.cinematic(false);

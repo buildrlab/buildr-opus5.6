@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Collider, Ctx, GameState, Spot, Surface, World } from '../../core/types';
 import { N, type Island, type PSpot } from '../island';
 import { makeBuiltMaterial } from '../build';
+import { Stones } from '../stones';
 import { Wilds } from '../wilds';
 import { Caves } from './caves';
 import { Far } from './far';
@@ -26,13 +27,13 @@ export class Mainland {
   readonly sites: Record<string, Spot> = {};
   readonly road: THREE.Vector3[]; readonly climb: THREE.Vector3[];
   readonly home = { value: [1, 1, 1, 1, 1] };
-  private built: THREE.MeshLambertMaterial; private wilds: Wilds; private caves: Caves; readonly quay: Quay; readonly homes: Homes; private far: Far; private cotton: Cotton; private gulf: Gulf;
+  private built: THREE.MeshLambertMaterial; private stones: Stones | null = null; private wilds: Wilds; private caves: Caves; readonly quay: Quay; readonly homes: Homes; private far: Far; private cotton: Cotton; private gulf: Gulf;
   readonly mearing: Mearing;
   private terrain: Terrain; private tar: { value: THREE.DataTexture };
 
   constructor(ctx: Ctx, tex: LandTextures) {
     const m = this.map, low = ctx.quality === 'low', as = { heights: m.heights, splat: m.splat, sites: {} } as unknown as Island;
-    const glow = { value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] }; this.built = makeBuiltMaterial(glow, this.home);
+    const glow = { value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] }; const near = { value: new THREE.Vector4() }; this.built = makeBuiltMaterial(glow, this.home, near);
     for (const [k, s] of Object.entries(m.sites)) this.sites[k] = spot(s);
     this.road = m.glen.map((p) => new THREE.Vector3(p.x, p.y, p.z));
     this.tex = makeLandTextures(as); this.tex.uFar.value[1].z = 1; // blanket bog on the high ground
@@ -55,6 +56,7 @@ export class Mainland {
       free: (x, z, r) => m.inland(x, z) > 14 && !inPins(m, x, z) && free(x, z, r) }, (n) => ctx.rng(`mainland/${n}`), tex, this.built, this.colliders, ctx.quality);
     this.object.name = 'mainland';
     this.object.add(this.terrain.object, this.wilds.object, this.caves.object, this.quay.object, this.homes.object, this.far.object, this.cotton.mesh, this.gulf.mesh, this.mearing.object);
+    if (!low) { this.stones = new Stones(ctx, this.object, near, (table) => makeBuiltMaterial(glow, this.home, near, table)); this.object.add(this.stones.mesh); }
   }
 
   /** On the step of each door along the road, looking out at it: from the glen floor down to the strand */
@@ -73,6 +75,6 @@ export class Mainland {
     if (b === 'beach' || b === 'seabed') return 'sand';
     return b === 'rock' || b === 'cliff' ? 'rock' : b === 'moor' || b === 'summit' ? 'heather' : 'grass';
   }
-  update(cam: THREE.Vector3, state: GameState) { this.terrain.update(cam); this.wilds.update(); this.quay.update(state); this.cotton.update(cam); this.gulf.update(cam, state.storm, state.dayTime); }
-  dispose() { this.mearing.dispose(); this.terrain.dispose(); this.wilds.dispose(); this.caves.dispose(); this.quay.dispose(); this.homes.dispose(); this.far.dispose(); this.cotton.dispose(); this.gulf.dispose(); this.built.dispose(); this.tar.value.dispose(); for (const k of ['tHeight', 'tGround', 'tSplat'] as const) this.tex[k].value.dispose(); }
+  update(cam: THREE.Vector3, state: GameState) { this.terrain.update(cam); this.wilds.update(); this.quay.update(state); this.cotton.update(cam); this.gulf.update(cam, state.storm, state.dayTime); this.stones?.update(cam); }
+  dispose() { this.stones?.dispose(); this.mearing.dispose(); this.terrain.dispose(); this.wilds.dispose(); this.caves.dispose(); this.quay.dispose(); this.homes.dispose(); this.far.dispose(); this.cotton.dispose(); this.gulf.dispose(); this.built.dispose(); this.tar.value.dispose(); for (const k of ['tHeight', 'tGround', 'tSplat'] as const) this.tex[k].value.dispose(); }
 }

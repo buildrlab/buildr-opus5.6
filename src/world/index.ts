@@ -34,6 +34,7 @@ import { Eighth } from './eighth';
 import { EIGHTH } from './plots';
 import { Feel, gustAt } from './underfoot';
 import { Week, type Left } from './week';
+import { Stones } from './stones';
 import { Friel, type Clue, type Stage } from './friel';
 import { Hold } from './hold';
 import { Cover } from './cover';
@@ -155,13 +156,14 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   let cover: Cover | null = null;
   const across = new Across(ctx.quality); isle.add(across.object);
   isle.add(places.object, seabed.object, thorn.object, climb.object, stair.object, causeway.object, tomb.object, lough.object, cave.object, wilds.object, strand.object, week.object, beams.object, shine.object, mearing.object);
+  const stones = ctx.quality === 'low' ? null : new Stones(ctx, isle, places.near, places.twin); if (stones) isle.add(stones.mesh);
   root.add(weather.object);
   root.add(atmosphere.sun, atmosphere.sun.target, atmosphere.hemi);
   root.userData.thorn = { position: thorn.position, from: thorn.from };
   root.userData.heath = island.heathAt;
   root.userData.climb = climb;
   root.userData.wilds = wilds;
-  root.userData.week = week;
+  root.userData.week = week; root.userData.stones = stones;
   root.userData.mearing = mearing;
   root.userData.burning = () => shine.burning();
   root.userData.beds = beds;
@@ -298,7 +300,8 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       burst.update(state.storm);
       weather.update(dt, state);
       terrain.update(ctx.camera.position);
+      stones?.update(ctx.camera.position); // after the days have shown or hidden their walls
     },
-    dispose() { mearing.dispose(); eighth?.dispose(); main?.dispose(); way.tWay.value.dispose(); burst.dispose(); across.dispose(); grain.dispose(); terrain.dispose(); ledges.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); stair.dispose(); causeway.dispose(); tomb.dispose(); lough.dispose(); cave.dispose(); wilds.dispose(); week.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
+    dispose() { stones?.dispose(); mearing.dispose(); eighth?.dispose(); main?.dispose(); way.tWay.value.dispose(); burst.dispose(); across.dispose(); grain.dispose(); terrain.dispose(); ledges.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); stair.dispose(); causeway.dispose(); tomb.dispose(); lough.dispose(); cave.dispose(); wilds.dispose(); week.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
   };
 }

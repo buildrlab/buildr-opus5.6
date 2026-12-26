@@ -1241,6 +1241,25 @@ export class Roam implements Ponies {
     this.lonely = 0;
   }
 
+  /** Two people have stopped to talk at `at`: whatever is grazing there moves off a little, so that it is not between them and the picture. */
+  makeWay(at: THREE.Vector3): void {
+    for (const band of this.bands) {
+      const { steep, run } = MANNERS[band.kind];
+      for (const b of band.out ? band.list : NOBODY) {
+        if (b.do === 'ridden' || b.q.at.distanceTo(at) > 5) continue;
+        const to = this.away(b.q.at, at, 13, steep, b.q.at, this.crossing);
+        if (!to) continue;
+        b.do = 'run';
+        b.q.air = b.q.rise = 0;
+        b.mate = b.prey = null;
+        b.pace = run * 0.4;
+        b.t = 8;
+        b.stuck = 0;
+        b.to.copy(to);
+      }
+    }
+  }
+
   private swept = 0;
   /** The last night of the week belongs to the people in the yard: the herds keep off as far as the edge of the light. */
   private sweep(dt: number, st: GameState) {

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { CameraRig } from '../core/camera';
 import type { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
-import { clamp, damp, smooth } from '../core/math';
+import { clamp, damp, lerp, smooth } from '../core/math';
 import { wrapAngle } from '../life/rig';
 import { MAG, magBed, MOUTHS } from '../world/mainland/hollows';
 import { OFFING } from '../game/offing';
@@ -521,6 +521,8 @@ export class Saga {
   update(): void {
     const { game, state, ui, input } = this.deps;
     this.overhear.update(game.clock.dt);
+    // Nobody looking for a lost child has anything to say about the trees.
+    if (this.grave() || (this.kept.day === 7 && this.kept.step > 5 && this.kept.step < 10)) game.asideHush();
     const called = this.visitor?.calls(game.free && !ui.speaking && this.deps.quiet());
     if (called) ui.say(called);
     const at = game.task?.at();
@@ -978,7 +980,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
         input.clear();
         return;
       }
-      case 'gather': return step === this.welcomed ? undefined : this.gather(step);
+      case 'gather': return step === this.welcomed ? undefined : yield* this.part(step);
       case 'scene': return yield* this.scene(step.id);
       case 'search': return yield* this.search(step);
       case 'question': return yield* this.question(step);
@@ -1135,6 +1137,20 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       }
     }
     this.bring(here, true);
+  }
+
+  /** Whoever is to be gone goes home. Beside her, that is in the dark between one hour and the next: nobody is looked for with them sitting there. */
+  private *part(step: Extract<Step, { do: 'gather' }>): Scene {
+    const { state, game: { stage } } = this.deps;
+    const beside = (Object.entries(step.who) as [AnyId, string][]).some(([id, pose]) => {
+      const at = pose === 'away' && this.body(id)?.position;
+      return at && at.distanceTo(state.player.position) < 14;
+    });
+    if (!beside || stage.dark > 0.9) return this.gather(step);
+    yield* stage.fade(1, 0.8);
+    this.gather(step, true);
+    yield 0.9;
+    yield* stage.fade(0, 1.2);
   }
 
   /** People she has been brought to already, straight out of a game. */
@@ -1375,9 +1391,15 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     yield () => !ui.speaking;
     yield 0.5;
     events.emit('saga:shot', { of: 'him' });
-    yield* tween(2.6, clock, (k) => (past = smooth(k)));
-    ui.say(lines.slice(1, 2));
-    yield* tween(5, clock, (k) => (on = smooth(k)));
+    // Through the gap and on in the one movement, and nothing said of him until he can be seen.
+    let told = false;
+    yield* tween(6.4, clock, (k) => {
+      past = smooth(clamp((k * 6.4) / 2.6));
+      on = smooth(clamp((k * 6.4 - 1.5) / 4.9));
+      if (told || on < 0.4) return;
+      told = true;
+      ui.say(lines.slice(1, 2));
+    });
     yield () => !ui.speaking;
     yield 0.3;
     // Down beside him, on the open side, with Bosun at his shoulder.
@@ -1591,7 +1613,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     if (this.chapter === 'balor' && step.to === 'sorcha') this.ctx.events.emit('saga:beat', { of: 'calls', position: body.position });
     if (!step.now) yield* this.reach(step.goal, () => bars?.window ?? body.position, bars ? 1.4 : 3.6, step.act ?? `Talk to ${called(step.to).replace(/^The /, 'the ')}`);
     game.asideHush();
-    this.seenOf = null;
+    this.seenOf = this.crowdOf = this.seen = null;
     stage.cinematic(true);
     life.people!.talk(step.to);
     life.people!.keep?.(null);
@@ -2163,6 +2185,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     game.stage.place(new THREE.Vector3(x, Math.max(world.heightAt(x, z), Math.abs(at.y - world.heightAt(at.x, at.z)) > 0.15 ? at.y : -1e3), z), best + Math.PI);
     this.side.set(Math.cos(best), 0, -Math.sin(best));
     if (this.blocked(1) && !this.blocked(-1)) this.side.negate();
+    if (!state.inside && !state.lockup) this.deps.life.ponies.makeWay?.(at);
   }
   /** In a crowd: the way round and how near to stand off somebody's face, so that nobody else is in the picture's way. */
   private openSide(face: THREE.Vector3, yaw: number, off: number, fire: THREE.Vector3 | null = null): { turn: number; far: number } {
@@ -2236,7 +2259,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     // Hardly any the other way, or the hair of whoever is listening is in it.
     for (const by of [0, 0.12, -0.05, 0.24, 0.36, 0.48, 0.6]) {
       const [x, z] = [lens.x + this.side.x * by, lens.z + this.side.z * by];
-      if (by && this.walled(x, lens.y, z, 0.25)) continue;
+      if (by && (this.walled(x, lens.y, z, 0.25) || this.crossed(new THREE.Vector3(x, lens.y, z), face))) continue;
       const way = Math.atan2(face.x - x, face.z - z);
       let room = 0.2;
       for (const h of heads) {
@@ -2249,6 +2272,23 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       if (room - Math.abs(by) * 0.05 > most + 1e-3) [most, best] = [room - Math.abs(by) * 0.05, by];
     }
     return best;
+  }
+
+  private crowdOf: AnyId | 'her' | null = null;
+  private crowdAt = new THREE.Vector3();
+  private crowdTo = new THREE.Vector3();
+  /** Somebody else's back is in the way of the face, over a shoulder, so it is seen from in front. */
+  private crowded = false;
+  private crossed(lens: THREE.Vector3, face: THREE.Vector3): boolean {
+    const people = this.deps.life.people!;
+    const far = Math.hypot(face.x - lens.x, face.z - lens.z);
+    const [x, z] = [(face.x - lens.x) / far, (face.z - lens.z) / far];
+    return [...people.list, ...(people.guests ?? [])].some((p) => {
+      if (!p.here || p.id === this.voice || Math.hypot(p.position.x - face.x, p.position.z - face.z) < 0.4) return false;
+      const [dx, dz] = [p.position.x - lens.x, p.position.z - lens.z];
+      const along = dx * x + dz * z;
+      return along > -0.3 && along < far - 0.5 && Math.abs(dx * z - dz * x) < 0.36 + 0.24 * Math.max(0, along);
+    });
   }
 
   private gap = 0;
@@ -2314,7 +2354,10 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     v.subVectors(far, near).setY(0).normalize();
     const narrow = clamp((1.2 - innerWidth / innerHeight) / 0.7);
     const fire = this.hearth && this.hearth.distanceTo(far) < 4 ? this.hearth : null;
-    if (this.round || fire) {
+    const whose = near === this.her ? this.voice : 'her';
+    // Looked at again when either of them has been moved, as she is at the start, to somewhere she can stand.
+    if (whose !== this.crowdOf || near.distanceToSquared(this.crowdAt) + far.distanceToSquared(this.crowdTo) > 0.06) [this.crowdOf, this.crowdAt, this.crowdTo, this.crowded] = [whose, this.crowdAt.copy(near), this.crowdTo.copy(far), !state.lockup && !fire && this.crossed(lens.copy(near).addScaledVector(v, -0.2).addScaledVector(this.side, 0.44), far)];
+    if (this.round || fire || this.crowded) {
       const hers = this.speaker === 'her';
       state.overShoulder = !hers;
       const who = hers ? 'her' : this.voice!;
@@ -2355,8 +2398,10 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     const down = clamp((near.y - far.y - 0.15) / 0.3);
     const back = 0.2 + narrow * 0.6 - 0.12 * smooth(clamp(t / 14)) - down * 0.42;
     // On a tall picture it is further behind, so further out as well, or a coat sleeve takes up a corner of it.
-    position.copy(near).addScaledVector(v, -back).addScaledVector(this.side, 0.44 + 0.17 * narrow);
-    const whose = near === this.her ? this.voice : 'her';
+    const over = (behind: number) => position.copy(near).addScaledVector(v, -behind).addScaledVector(this.side, 0.44 + 0.17 * narrow);
+    over(back);
+    // Somebody in a doorway has a wall at their back: the lens comes forward until it is out of it.
+    if (!state.lockup) for (let b = back; b > -0.75 && this.walled(position.x, near.y, position.z, 0.2); ) over((b -= 0.15));
     // Somebody's hat above her own head, or a face at his ear: a step to the side and they are apart.
     if (whose !== this.seenOf) [this.seenOf, this.slide] = [whose, state.lockup ? 0 : this.apart(position, far)];
     position.addScaledVector(this.side, this.slide);
@@ -2731,6 +2776,10 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
         p.set(x, world.heightAt(x, z), z);
         state.player.yaw = keel.yaw - side * 1.9;
       }
+      // Seen through her own eyes, so the rest of her keeps behind the lens, or her hand lies across the picture, cut off at the wrist.
+      const kneels = p.clone();
+      const eyes = clue === 'raddle' || clue === 'docket';
+      if (eyes) p.set(p.x - Math.sin(yaw) * 0.6, p.y, p.z - Math.cos(yaw) * 0.6);
       // The thing itself, as she sees it: from in front of her face, and down at it.
       stage.camera.play((t, position, target) => {
         const a = yaw + Math.PI + Math.sign(turn) * 0.35;
@@ -2758,6 +2807,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       ui.say(lines.slice(0, 1));
       input.clear();
       yield () => !ui.speaking;
+      if (eyes) p.copy(kneels);
       stage.camera.play(wide, 0);
       lines = lines.slice(1);
     }
@@ -3160,25 +3210,37 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     // Out past whatever wall is in the way.
     follow.start(follow.inSight(step.clone().setY(step.y + 0.4), AHEAD));
     events.emit('peril:beat', { id: 'roof', beat: 'light' });
-    let rise = -1;
-    stage.camera.play((t, position, target) => {
-      // From the step, up the road after him, and from high enough to see over whatever wall is between.
-      const him = follow.target;
-      const a = Math.atan2(him.x - step.x, him.z - step.z);
-      position.set(step.x + s * 0.6 + c * 0.4, step.y + 1.7, step.z + c * 0.6 - s * 0.4);
-      if (!t || rise < 0) {
-        const far = Math.hypot(him.x - position.x, him.z - position.z);
-        for (rise = 0; rise < 4; rise += 0.35) {
-          let hidden = false;
-          for (let d = 1; d < far - 1 && !hidden; d += 0.5) {
-            const [x, z] = [position.x + Math.sin(a) * d, position.z + Math.cos(a) * d];
-            const y = position.y + rise + ((him.y + 0.9 - position.y - rise) * d) / far;
-            hidden = y < world.heightAt(x, z) + 0.2 || colliders.blocks(x, y, z, 0.12);
-          }
-          if (!hidden) break;
-        }
+    let found = false;
+    const stand = new THREE.Vector3();
+    /** Whether he can be seen from `stand`. */
+    const sees = (him: THREE.Vector3): boolean => {
+      const far = Math.hypot(him.x - stand.x, him.z - stand.z);
+      for (let d = 0; d < far - 1; d += 0.5) {
+        const k = d / far;
+        const [x, y, z] = [lerp(stand.x, him.x, k), lerp(stand.y, him.y + 0.9, k), lerp(stand.z, him.z, k)];
+        if (y < world.heightAt(x, z) + 0.2 || (y < colliders.roofAt(x, z) + 0.2 && y > world.heightAt(x, z) + 2) || colliders.blocks(x, y, z, 0.12)) return false;
       }
-      position.y += rise;
+      return true;
+    };
+    const watch = (him: THREE.Vector3): void => {
+      // From out on the road behind him, wherever there is a clear view: from the step he is a spark in the grass.
+      const back = Math.atan2(step.x - him.x, step.z - him.z);
+      for (const far of [15, 12, 9]) for (const turn of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.3, -1.3]) {
+        const [x, z] = [him.x + Math.sin(back + turn) * far, him.z + Math.cos(back + turn) * far];
+        stand.set(x, world.heightAt(x, z) + 1.9, z);
+        if (sees(him)) return;
+      }
+      // Or from the step, and from high enough to see over whatever wall is between.
+      for (let rise = 0; rise < 2.5; rise += 0.35) {
+        stand.set(step.x + s * 0.6 + c * 0.4, step.y + 1.7 + rise, step.z + c * 0.6 - s * 0.4);
+        if (sees(him)) return;
+      }
+    };
+    stage.camera.play((t, position, target) => {
+      const him = follow.target;
+      if (!t || !found) watch(him);
+      found = true;
+      position.copy(stand);
       target.set(him.x, him.y + 0.9, him.z);
       return 34 - Math.min(t, 8) * 0.8;
     });
@@ -4107,30 +4169,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     // The best of the path is the end of it. The whole of it is there from the title, for whoever wants to walk it.
     if (id === 'slieveleague') this.setOnTheClimb(335);
     set?.();
-    // What people come from all over to see, before she has to walk it.
-    const { from, to, at, on, seconds, lens, irish, english } = SIGHTS[id];
-    // An upright picture of the cliffs from as far off as that would be mostly sky and water.
-    const wide = innerWidth < innerHeight ? (id === 'slieveleague' ? 0.92 : 1.25) : 1;
-    const { input, game: { clock } } = this.deps;
-    stage.camera.play((t, position, target) => {
-      const k = smooth(clamp(t / seconds));
-      position.lerpVectors(from, to, k);
-      position.y = Math.max(position.y, this.deps.state.tide + 2.5);
-      target.lerpVectors(at, on, k);
-      return lens * wide;
-    });
-    this.ctx.events.emit('saga:shot', { of: id });
-    yield 0.2;
-    this.deps.ui.titled(true);
-    this.deps.game.title(irish, english, 'County Donegal');
-    yield* stage.fade(0, 1.2);
-    input.clear();
-    let left = seconds - 1.6;
-    this.deps.ui.onward();
-    yield () => (left -= clock.dt) <= 0 || input.take('use') || input.take('confirm');
-    yield* stage.fade(1, 0.5);
-    this.deps.ui.titled(false);
-    this.ctx.events.emit('saga:shot', { of: 'over' });
+    yield* this.deps.game.sight(id);
     stage.camera.release(0);
     stage.camera.behindPlayer();
     yield 0.2;
@@ -4662,18 +4701,8 @@ const PLAIN = new Set<Exhibit>(['row', 'plan', 'lantern']);
 /** How far the picture comes down, in metres, so that what is held is clear of the words. */
 const LOW = 0.15;
 const v = new THREE.Vector3();
+const lens = new THREE.Vector3();
 /** Round the band in a horseshoe on the last night, by how far round from the door each of them is. There is a place left for her. */
 const ROUND: [PersonId, number][] = [['delia', -1.5], ['packie', -1.15], ['sorcha', -0.8], ['tadhg', -0.5], ['colm', 0.42], ['ingrid', 0.75], ['grainne', 1.1], ['nora', -0.16]];
 
 /** The first look at each place on the mainland, which is the same for everybody: where the picture starts and ends, and what it is of. */
-const sight = (from: [number, number, number], to: [number, number, number], at: [number, number, number], on: [number, number, number], seconds: number, lens: number, irish: string, english: string) => ({
-  from: new THREE.Vector3(...from), to: new THREE.Vector3(...to), at: new THREE.Vector3(...at), on: new THREE.Vector3(...on), seconds, lens, irish, english,
-});
-const SIGHTS = {
-  // Along the foot of the cliffs from out at sea, and up to the height she is standing at.
-  slieveleague: sight([-905, 12, 20], [-740, 70, 470], [-430, 95, 90], [-400, 90, 470], 9.5, 46, 'Sliabh Liag', 'Slieve League'),
-  // Down over the bends, to the sea at the end of the glen.
-  glengesh: sight([60, 175, 390], [135, 128, 250], [150, 60, -80], [170, 15, -330], 7.5, 50, 'Gleann Gheis', 'Glengesh Pass'),
-  // In over the water to the strand, and the headland the caves are under.
-  maghera: sight([150, 9, -660], [20, 14, -600], [0, 18, -480], [-150, 14, -520], 7.5, 50, 'An Machaire', 'Maghera strand'),
-};

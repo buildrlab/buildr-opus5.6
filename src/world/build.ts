@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { NEAR_COMMON, NEAR_SHAPE, REACH, WALL_COMMON, WALL_PROJECT } from './stones';
 import { shared } from './atmosphere';
 import { ATM, LAND } from './glsl';
 import { GRAIN } from './grain';
@@ -41,6 +42,17 @@ class Floats {
   }
 }
 
+/** How far each corner is from the middle of its stone, a byte each way, and nothing where there is no stone */
+class Int8s {
+  private a = new Int8Array(4096); length = 0; private any = false;
+  push(heart: number[] | null, x: number, y: number, z: number): void {
+    if (this.length + 4 > this.a.length) { const a = new Int8Array(Math.ceil(this.a.length * 1.6)); a.set(this.a); this.a = a; }
+    if (heart) { const k = 127 / REACH, i = this.length; this.a[i] = Math.round((heart[0] - x) * k); this.a[i + 1] = Math.round((heart[1] - y) * k); this.a[i + 2] = Math.round((heart[2] - z) * k); this.a[i + 3] = -127; this.any = true; }
+    this.length += 4;
+  }
+  take(): THREE.BufferAttribute | null { const out = this.any ? new THREE.BufferAttribute(this.a.slice(0, this.length), 4, true) : null; this.a = new Int8Array(4); this.length = 0; this.any = false; return out; }
+}
+
 /**
  * Collects flat-shaded shapes into one mesh. Shapes are placed in a local frame
  * (x right, y up, z forward) set by `at`.
@@ -51,6 +63,8 @@ export class Builder {
   private col = new Floats();
   private sur = new Floats();
   private edge = new Floats();
+  /** Every rounded stone in it, for stones.ts to draw again near the eye, and the middle of the one being made */
+  private stones = new Floats(); private hearts = new Int8s(); private heart: number[] | null = null;
   private ox = 0; private oy = 0; private oz = 0; private c = 1; private s = 0;
   color: RGB = [1, 1, 1];
   surf: Surf = Surf.Stone;
@@ -82,6 +96,7 @@ export class Builder {
 
   private vert(p: number[], n: number[], shade: number, eu = 0, ev = 0) {
     this.edge.push(eu, ev);
+    if (!this.coarse) this.hearts.push(this.heart, this.ox + p[0] * this.c + p[2] * this.s, this.oy + p[1], this.oz - p[0] * this.s + p[2] * this.c);
     this.pos.push(this.ox + p[0] * this.c + p[2] * this.s, this.oy + p[1], this.oz - p[0] * this.s + p[2] * this.c);
     this.nor.push(n[0] * this.c + n[2] * this.s, n[1], -n[0] * this.s + n[2] * this.c);
     this.col.push(this.color[0] * shade, this.color[1] * shade, this.color[2] * shade);
@@ -251,6 +266,7 @@ export class Builder {
       return [(u * k + (Math.abs(u) < 1 ? e : 0)) * w * 0.5, h * 0.5 + (v * k + (Math.abs(v) < 1 ? e : 0)) * h * 0.5];
     });
     // which way its face looks, in sixty-fourths of a half turn, so that the picture on it is drawn along it; -100 is seen from above
+    this.keep(x, y, z, w, h, d, turn, roll, tilt, shade, lid, bare, cope, ruin, R);
     const looks = (more: number) => { const a = (turn + Math.atan2(this.s, this.c) + more) / Math.PI; return -60 - (Math.round((a - Math.floor(a)) * 64) % 64) * 0.25; }, face = looks(0), end = looks(Math.PI / 2);
     const mx = (R[16] - 0.5) * 0.3 * w, my = h * (0.5 + (R[17] - 0.5) * 0.3), up = (v: number) => (v > 0 ? 0.50 + 0.48 * lid : 0.44);
     // one with the sky on it is rounded over from face to face, and the rim of its top is worn lower than its back
@@ -275,6 +291,18 @@ export class Builder {
       const n = (i + 1) % 8;
       for (let k = 1; k < bands.length; k++) for (const [e, c] of [[k - 1, i], [k, i], [k, n], [k - 1, i], [k, n], [k - 1, n]]) this.vert(bands[e].P[c], bands[e].N[c], shade, way, dim);
     }
+    this.heart = null;
+  }
+  /** What a rounded stone was made from, in the order stones.ts reads it, unless it is too big for the wall to say where its middle is */
+  private keep(x: number, y: number, z: number, w: number, h: number, d: number, turn: number, roll: number, tilt: number, shade: number, lid: number, bare: number, cope: boolean, ruin: boolean, R: number[]) {
+    if (Math.hypot(w * 1.2, h * 1.2, d * 1.1) / 2 > REACH) return;
+    const a = turn + Math.atan2(this.s, this.c), q = a / Math.PI, face = Math.round((q - Math.floor(q)) * 64) % 64, H = h * 0.5, c = Math.cos(tilt), px = -H * c * Math.sin(roll), pz = H * Math.sin(tilt);
+    const X = this.ox + x * this.c + z * this.s, Y = this.oy + y, Z = this.oz - x * this.s + z * this.c, S = this.stones, b = (i: number) => Math.round(R[i] * 255);
+    this.heart = [X + px * Math.cos(a) + pz * Math.sin(a), Y + H * c * Math.cos(roll), Z - px * Math.sin(a) + pz * Math.cos(a)];
+    S.push(X, Y, Z); S.push(this.surf + (this.hearth ? 0.04 : this.basalt ? 0.03 : this.trodden ? 0.01 : 0));
+    S.push(a, roll, tilt); S.push(0); S.push(w, h, d); S.push(lid);
+    S.push(this.color[0] * shade, this.color[1] * shade, this.color[2] * shade); S.push(bare + 1 + (cope ? 3 : 0) + (ruin ? 6 : 0) + (lid === 1 || bare !== 0 ? 12 : 0) + face * 24);
+    for (let i = 0; i < 24; i += 3) S.push(b(i) + b(i + 1) * 256 + b(i + 2) * 65536);
   }
 
   /**
@@ -522,8 +550,9 @@ export class Builder {
   }
 
   /** A weathered boulder: bulges and worn ledges, rounded shading, dark where it beds into the ground. */
-  rock(x: number, y: number, z: number, w: number, h: number, d: number, shade = 1) {
-    const r = this.r, big = Math.min(1, w / 1.6), huge = Math.max(0, Math.min(1, w - 1.1)), fine = this.coarse ? 0.6 : 1, seg = Math.round((7 + 7 * big + 5 * huge) * fine), rings = Math.round((4 + 4 * big + 2 * huge) * fine), turn = r() * 6.28;
+  /** `seat` wears the top of it nearly level at that height; `close` is for one the camera comes right up to. */
+  rock(x: number, y: number, z: number, w: number, h: number, d: number, shade = 1, { seat = Infinity, close = false } = {}) {
+    const r = this.r, big = Math.min(1, w / 1.6), huge = Math.max(0, Math.min(1, w - 1.1)), fine = (this.coarse ? 0.6 : 1) * (close ? 1.9 : 1), seg = Math.round((7 + 7 * big + 5 * huge) * fine), rings = Math.round((4 + 4 * big + 2 * huge) * fine), turn = r() * 6.28;
     const f = [r() * 6, r() * 6, r() * 6, r() * 6], cut = [r() * 6.28, r() * 6.28], P: number[][][] = [], N: number[][][] = [];
     for (let j = 0; j <= rings; j++) {
       const a = (j / rings) * Math.PI * 0.64, row: number[][] = [];
@@ -538,6 +567,7 @@ export class Builder {
         }
         row.push([x + Math.sin(a) * Math.cos(b) * w * 0.55 * k, y + (Math.cos(a) * 0.75 * (big > 0.35 ? 0.35 + 0.65 * k : 1) + 0.18) * h * (0.96 + 0.09 * Math.sin(b * 2 + f[3]) * Math.sin(a)), z + Math.sin(a) * Math.sin(b) * d * 0.55 * k]);
       }
+      for (const p of row) if (p[1] > seat) p[1] = seat + (p[1] - seat) * 0.16;
       P.push(row);
     }
     // the crown is one point, or the noise tears a hole there
@@ -573,6 +603,7 @@ export class Builder {
     g.setAttribute('color', this.col.take(3));
     g.setAttribute('aSurf', this.sur.take(1));
     g.setAttribute('aEdge', this.edge.take(2));
+    const hearts = this.hearts.take(); if (hearts) { g.setAttribute('aHeart', hearts); g.userData.stones = this.stones.take(1).array; }
     const m = new THREE.Mesh(g, mat);
     m.castShadow = shadows; m.receiveShadow = true;
     m.matrixAutoUpdate = false;
@@ -584,16 +615,27 @@ export class Builder {
 /** Houses whose Christmas candle may still be waiting to be lit: x, z, and 0 dark .. 1 lit. */
 export const sills = { value: [0, 1, 2].map(() => new THREE.Vector3(1e6, 1e6, 1)) };
 
-export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: number[] }): THREE.MeshLambertMaterial {
+/** `near`: where the wall leaves its stones to stones.ts. With `table` it is the material of those stones themselves. */
+export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: number[] }, near: { value: THREE.Vector4 } = { value: new THREE.Vector4(0, 0, 0, 0) }, table?: THREE.Texture): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  m.customProgramCacheKey = () => 'built';
+  m.customProgramCacheKey = () => (table ? 'built near' : 'built');
   m.onBeforeCompile = (s) => {
     s.uniforms.uGlow = uGlow;
     s.uniforms.uHome = uHome;
     s.uniforms.uSills = sills;
-    s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aSurf; attribute vec2 aEdge; varying vec2 vEdge; varying float vSurf; varying vec3 vWP, vWN;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf; vEdge = aEdge; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = mat3(modelMatrix) * normal;');
+    s.uniforms.uNear = near;
+    if (table) {
+      s.uniforms.tStones = { value: table };
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', `#include <common>\nvarying vec2 vEdge; varying float vSurf; varying vec3 vWP, vWN;\n${NEAR_COMMON}`)
+        .replace('#include <color_vertex>', `${NEAR_SHAPE}\nvColor = vec4(kHue, 1.0); vSurf = kSurf; vEdge = kEdge; vWP = kAt; vWN = objectNormal;`)
+        .replace('#include <beginnormal_vertex>', '')
+        .replace('#include <begin_vertex>', 'vec3 transformed = kAt;')
+        .replace('#include <shadowmap_vertex>', 'worldPosition.xyz += objectNormal * 0.05;\n#include <shadowmap_vertex>'); // what throws the shadow is still the wall's own stone, a little proud of this one in places
+    } else s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute float aSurf; attribute vec2 aEdge; varying vec2 vEdge; varying float vSurf; varying vec3 vWP, vWN;\n${WALL_COMMON}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf; vEdge = aEdge; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = mat3(modelMatrix) * normal;')
+      .replace('#include <project_vertex>', WALL_PROJECT);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec2 vEdge; varying float vSurf; varying vec3 vWP, vWN; uniform float uGlow[10]; uniform float uHome[5]; uniform vec3 uSills[3];\n${ATM}\n${LAND}\n${GRAIN}
         uniform sampler2D tHeight; float skTile = 0.5; vec2 roofAt = vec2(0.0); vec3 skDent, skTan = vec3(1.0, 0.0, 0.0);
@@ -605,7 +647,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
         skDent = vec3(0.0);
         vec3 bn = normalize(vWN);
         vec3 soft = bn;
-        if (vSurf > 0.95 && vSurf < 1.05) { vec3 fq = cross(dFdx(vViewPosition), dFdy(vViewPosition)); float fl = dot(fq, fq); if (fl > 1e-20) bn = normalize(fq * mat3(viewMatrix)) * (gl_FrontFacing ? 1.0 : -1.0); /* from the eye, where a millimetre still counts */ }
+        if (${table ? 'false' : 'vSurf > 0.95 && vSurf < 1.05'}) { vec3 fq = cross(dFdx(vViewPosition), dFdy(vViewPosition)); float fl = dot(fq, fq); if (fl > 1e-20) bn = normalize(fq * mat3(viewMatrix)) * (gl_FrontFacing ? 1.0 : -1.0); /* from the eye, where a millimetre still counts */ }
         vec2 tq = abs(bn.y) > 0.7 ? vWP.xz : vec2(vWP.x * bn.z - vWP.z * bn.x, vWP.y);
         // stone picks one of three flat projections: a normal from derivatives wavers from pixel to pixel and would print a grid
         // Where a boulder turns from one to the next they meet along a ragged line, not a straight one.
@@ -642,19 +684,21 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           na = texture2D(tNoise, wrap * 0.09).r; nb = texture2D(tNoise, wrap * 0.42).a; // on a boulder, patches that run round a corner
           vec2 ed = (vEdge.x < -50.0 ? vec2(0.0) : abs(vEdge)) + (texture2D(tNoise, tq * 0.20).r - 0.5) * 0.12;
           bc *= 1.0 - 0.72 * (1.0 - 0.8 * smoothstep(0.35, 0.8, soft.y) * (1.0 - bas)) * smoothstep(0.76, 1.06, length(pow(max(ed, 0.0), vec2(5.0))) * 0.9 + 0.12); // a joint is dark because it is shut in: not along a top open to the sky
+          // a boulder darkens toward the ground: going by its colour there drew its grain out into ripples
+          float own = abs(vEdge.x) + abs(vEdge.y) > 1e-4 ? vColor.r : 0.0;
           float fine = texture2D(tNoise, tq * 1.3).a;
           { // the same rock the hills are made of
             vec3 gx = dFdx(vWP), gy = dFdy(vWP); bool lvl = skTan.x == 0.0 && skTan.z == 0.0;
             vec2 gu = lvl ? gx.xz : vec2(dot(gx, skTan), gx.y), gv = lvl ? gy.xz : vec2(dot(gy, skTan), gy.y);
-            Bit g = skGrain(tq + vColor.r * 37.0, gu, gv, 2.0, 3.1, 0.0); // each stone its own patch, by its own colour: before the seam and the weather, which change across it
+            Bit g = skGrain(tq + own * 37.0, gu, gv, 2.0, 3.1, 0.0); // each stone its own patch, by its own colour: before the seam and the weather, which change across it
             bc *= mix(vec3(1.0), g.c / vec3(0.189, 0.186, 0.176), mix(0.46, 0.12, cob)) * mix(0.82, 1.0, g.o); fine = mix(fine, g.h * 1.1, 0.5);
             float close = smoothstep(2.8, 1.0, distance(vWP, cameraPosition)); vec2 dl = g.s * mix(0.34, 0.05, cob);
-            if (close > 0.01) { Bit g3 = skGrain(tq * 1.13 + vColor.r * 19.0, gu, gv, 2.0, 0.82, 1.0); bc *= mix(vec3(1.0), g3.c / vec3(0.189, 0.186, 0.176), 0.40 * close) * mix(1.0, g3.o, 0.4 * close); dl += g3.s * mix(0.12, 0.04, cob) * close; } // right beside the eye, the same again at a quarter the size
+            if (close > 0.01) { Bit g3 = skGrain(tq * 1.13 + own * 19.0, gu, gv, 2.0, 0.82, 1.0); bc *= mix(vec3(1.0), g3.c / vec3(0.189, 0.186, 0.176), 0.40 * close) * mix(1.0, g3.o, 0.4 * close); dl += g3.s * mix(0.12, 0.04, cob) * close; } // right beside the eye, the same again at a quarter the size
             skDent = lvl ? vec3(-dl.x, 0.0, -dl.y) : -skTan * dl.x - vec3(0.0, dl.y, 0.0);
           }
           float hand = smoothstep(1.25, 0.55, distance(vWP, cameraPosition)) * (1.0 - bas), crack = 0.0, chalk = 0.5; // held up to the eye, and nowhere else
           if (hand > 0.0) { // what the rock is made of: grains that locked together as it cooled, drawn out into bands, glassy or milky, and flakes of black mica that catch the light
-            float lean = vColor.r * 90.0; vec2 bq = mat2(cos(lean), -sin(lean), sin(lean), cos(lean)) * tq, cq = bq * vec2(230.0, 380.0), ci = floor(cq), cf = cq - ci; float d1 = 9.0, d2 = 9.0; vec2 id = vec2(0.0);
+            float lean = own * 90.0; vec2 bq = mat2(cos(lean), -sin(lean), sin(lean), cos(lean)) * tq, cq = bq * vec2(230.0, 380.0), ci = floor(cq), cf = cq - ci; float d1 = 9.0, d2 = 9.0; vec2 id = vec2(0.0);
             for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 o = vec2(float(i), float(j)), c = mod(ci + o, 233.0), h = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453), v = o + h - cf; float d = dot(v, v); if (d < d1) { d2 = d1; d1 = d; id = h; } else d2 = min(d2, d); }
             crack = smoothstep(0.16, 0.0, sqrt(d2) - sqrt(d1)); chalk = id.x;
             float band = texture2D(tNoise, bq * vec2(0.9, 5.5) + 0.3).r, dark = step(id.x, 0.10 + 0.34 * smoothstep(0.50, 0.66, band)), glass = step(0.74, id.x);
