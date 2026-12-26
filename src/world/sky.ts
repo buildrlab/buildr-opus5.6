@@ -121,6 +121,15 @@ void main() {
       vec2 g = d.xz / (d.y + 0.30); float fold = textureLod(tNoise, g * 0.11 + aCloudOff * 0.4, 2.0).r * 0.6 + textureLod(tNoise, g * 0.31 + aCloudOff * 0.5, 2.0).r * 0.4;
       cl = mix(cl, vec4(mix(aCloudShade, aCloudLit, clamp(0.55 + (fold - 0.5) * 0.9 + 0.35 * pow(max(dot(d, aDiscDir), 0.0), 3.0) - 0.25 * d.y, 0.0, 1.0)), 1.0), aLid * (1.0 - smoothstep(0.25, 0.78, aStorm) * 0.6));
     }
+    if (aBank > 0.01 && d.y < 0.20) { // a long bank far out over the open sea to the north-west, its heads in the light and its foot in the haze
+      vec2 dh = normalize(d.xz), sea0 = vec2(-0.71, -0.71); float s0 = dot(dh, vec2(sea0.y, -sea0.x)), out0 = smoothstep(0.05, 0.62, dot(dh, sea0) + (texture2D(tNoise, vec2(s0 * 0.4, 0.3)).r - 0.5) * 0.5);
+      vec2 bp = vec2(s0 * 2.0 + aCloudOff.x * 0.05, d.y * 3.6); float r1 = texture2D(tNoise, vec2(bp.x * 0.30 + 0.1, 0.71)).r, r2 = texture2D(tNoise, bp * 1.5 + 0.2).r, r3 = texture2D(tNoise, bp * 4.3 + 0.5).r, r4 = texture2D(tNoise, bp * 11.0).r;
+      float top0 = (0.022 + 0.100 * smoothstep(0.26, 0.76, r1)) * out0, lump = (r2 - 0.5) * 0.050 + (r3 - 0.5) * 0.024 + (r4 - 0.5) * 0.009, in0 = top0 + lump * out0 - d.y;
+      // which way each head faces: the light comes round the upper side of it
+      float up2 = texture2D(tNoise, (bp + vec2(0.015, 0.10)) * 1.5 + 0.2).r, up3 = texture2D(tNoise, (bp + vec2(0.006, 0.035)) * 4.3 + 0.5).r, face = clamp(0.88 + (r2 - up2) * 1.5 + (r3 - up3) * 0.8 - in0 * 8.5, 0.0, 1.0);
+      vec3 bc = mix(mix(mix(aCloudShade, aCloudLit, 0.35), aCloudLit, smoothstep(0.0, 1.0, face)), air, 0.26 + 0.60 * smoothstep(0.045, 0.0, d.y));
+      float ba = smoothstep(0.0, 0.009, in0) * smoothstep(0.0, 0.03, out0) * aBank * (1.0 - smoothstep(0.2, 0.7, aStorm)) * smoothstep(-0.005, 0.012, d.y); cl = vec4(cl.rgb + bc * ba * (1.0 - cl.a), cl.a + ba * (1.0 - cl.a));
+    }
     // nothing stands in front of the last sunrise
     cl *= 1.0 - aFinale * smoothstep(0.80, 0.97, dot(d, aDiscDir)) * (1.0 - aNight);
     clear = 1.0 - cl.a;
@@ -132,6 +141,11 @@ void main() {
       vec2 cq = vec2(q.x * 0.9 + q.y * 0.44, q.y * 0.9 - q.x * 0.44) + bend * vec2(0.15, 0.5);
       float ci = texture2D(tNoise, cq * vec2(0.10, 0.17) + aCloudOff * 0.12).r * 1.15 * texture2D(tNoise, q * 0.12 + 0.3).r;
       float comb = texture2D(tNoise, cq * vec2(0.21, 0.62)).r * 0.60 + texture2D(tNoise, cq * vec2(0.55, 1.30) + 0.3).r * 0.28 + texture2D(tNoise, cq * vec2(1.9, 3.1)).r * 0.12;
+      if (aTails > 0.01) { // a day of them: long hairs drawn out by the high wind, each sheaf hooked up at the end it came from
+        vec2 tq = vec2(q.x * 0.94 - q.y * 0.34, q.y * 0.94 + q.x * 0.34) + aCloudOff * 0.15; float sway = texture2D(tNoise, tq * 0.045 + 0.2).r - 0.5;
+        tq.y += sway * 0.55 + 0.045 * tq.x * tq.x * sign(tq.x + 0.3) * 0.5; float sheaf = texture2D(tNoise, tq * vec2(0.085, 0.19) + 0.45).r, hair = texture2D(tNoise, tq * vec2(0.13, 1.15)).r * 0.50 + texture2D(tNoise, tq * vec2(0.30, 2.9) + 0.4).r * 0.32 + texture2D(tNoise, tq * vec2(0.8, 6.5) + 0.7).r * 0.18;
+        float veil0 = smoothstep(0.47, 0.70, sheaf); c = mix(c, aCloudLit * 0.92 + air * 0.08, aTails * veil0 * (0.06 + 0.62 * smoothstep(0.38, 0.68, hair + (sheaf - 0.5) * 0.35)) * smoothstep(0.03, 0.22, d.y) * (1.0 - aStorm));
+      }
       c = mix(c, mix(aCloudLit, air, 0.35), smoothstep(0.18, 0.56, ci) * smoothstep(0.32, 0.86, comb) * 0.34 * smoothstep(0.02, 0.25, d.y) * (1.0 - aStorm));
     }
     float sd = dot(d, aDiscDir), md = dot(d, aMoonDir);

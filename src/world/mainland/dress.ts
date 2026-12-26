@@ -119,6 +119,12 @@ export function dress(ctx: Ctx, m: MainlandMap, colliders: Collider[], t: Tools)
     if (Math.sin(x * 0.31) * Math.sin(z * 0.37 + x * 0.05) + g() * 0.9 < 0.35) continue;
     t.marram(x, z, 0.8 + g() * 0.5); got++;
   }
+  // rushes and moor grass in tufts along the edges of the hags
+  const e2 = own('hags');
+  for (let k = 0, got = 0; k < 60000 && got < (low ? 420 : hi ? 2600 : 1500); k++) {
+    const x = -400 + e2() * 780, z = -620 + e2() * 1300, p = m.sandAt(x, z); if (p < 0.03 || p > 0.55 || h(x, z) < 36 || m.slopeAt(x, z) > 0.3) continue;
+    t.marram(x, z, 0.32 + e2() * 0.34); got++;
+  }
   // nobody walks off the edge of the map
   colliders.push({ kind: 'box', x: 700, z: 60, hx: 0.6, hz: 760, yaw: 0, y0: -40, y1: 400 });
   void smooth; void r;

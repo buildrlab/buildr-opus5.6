@@ -1195,17 +1195,22 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     if (label) game.offer(usable);
     let told = 0;
     let longest = 0;
+    let held = false;
     yield () => {
       const p = at();
       if (p) game.goal = p;
-      if (p && told < way.length && game.free && !this.deps.ui.speaking) {
+      // Not over the heads of people she is about to hear.
+      const aside = (this.deps.life.people?.aside?.() ?? Infinity) < 45;
+      held ||= aside;
+      if (p && told < way.length && game.free && !aside && !this.deps.ui.speaking) {
         const left = game.metresTo(p);
         longest = Math.max(longest, left);
         // Past one that was meant for further back, it is let go: she may have skipped the walk.
         const done = 1 - left / longest;
         if (done > (told + 1) / (way.length + 1)) {
-          if (done < (told + 1.6) / (way.length + 1)) this.deps.ui.say(way[told]);
+          if (done < (told + (held ? 1.95 : 1.6)) / (way.length + 1)) this.deps.ui.say(way[told]);
           told++;
+          held = false;
         }
       }
       if (!label && p) there = game.free && Math.hypot(p.x - state.player.position.x, p.z - state.player.position.z) < radius;

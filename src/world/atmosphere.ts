@@ -336,7 +336,7 @@ export class Atmosphere {
     this.veil += (veil - this.veil) * Math.min(1, dt * 0.35);
     set(44, mood.shower, Math.max(mood.wet, look.wet), Math.atan2(mood.going ? wx : -wx, mood.going ? wz : -wz), this.veil * (1 - 0.6 * mood.shower) * (1 - night));
     { const c = this.ctx.camera.position; set(57, sq.dir.x, sq.dir.y, sq.front(c.x, c.z), 0.026 * sq.power); set(58, sq.mid, sq.wide, look.silver * night, 0); }
-    set(56, look.shafts, look.pools, look.lid, look.sick);
+    set(56, look.shafts, look.pools, look.lid, look.sick); set(59, look.tails, look.bank, 0, 0);
     // twelve days of it, by the player's own calendar
     const yule = state.christmas ? 1 : 0;
     if (this.lying < 0) this.lying = 0.7;

@@ -4,6 +4,7 @@
  * facing +Z with the left at +X.
  */
 import * as THREE from 'three';
+import { drape } from './drape';
 import { easyThumb, setFingers } from './hand';
 import { aim, reach, smooth, swingTo, type Rig } from '../rig';
 
@@ -146,6 +147,7 @@ export class Figure {
       .get('ankle' + n)
       .quaternion.copy(q3.copy(q2).invert())
       .multiply(q1.setFromEuler(foot));
+    drape(rig, n, qHips);
   }
 
   hand(S: 1 | -1, h: Hold) {

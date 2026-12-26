@@ -195,7 +195,8 @@ export class Company {
     else if (m.kind === 'post') m.enter('leave');
   }
 
-  private free(p: Islander | undefined, st: GameState): p is Islander {
+  /** Nothing is asked of them. With `out`, a cup of tea at somebody's table can be left. */
+  free(p: Islander | undefined, st: GameState, out = false): p is Islander {
     return (
       !!p &&
       p.here &&
@@ -205,7 +206,7 @@ export class Company {
       !p.boat &&
       !p.talking &&
       !p.astray &&
-      !p.visit &&
+      (out || !p.visit) &&
       p.cross <= 0 &&
       p.id !== this.kept &&
       !this.n.busy(p) &&

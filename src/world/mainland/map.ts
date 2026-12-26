@@ -279,6 +279,19 @@ export function createMainland(): MainlandMap {
   lay(burn, 0.5, 2.9, 1, 1.9, 2, tarred, false);
   const burnAt = (x: number, z: number) => { let d = 1e9; for (const p of burn) d = Math.min(d, (p.x - x) ** 2 + (p.z - z) ** 2); return Math.sqrt(d); };
 
+  // ---- the blanket bog: where it lies wet and nearly level the peat has broken into hags, with bare black channels winding between them
+  const wetland = (x: number, z: number) => smooth(-0.02, 0.22, nA.fbm(x * 0.0085 + 21, z * 0.0085 + 4, 2) + 0.26);
+  const clearOf = (x: number, z: number) => {
+    const o = clamp(Math.round((z + HALF) / CELL), 0, N - 1) * N + clamp(Math.round((x + HALF) / CELL), 0, N - 1), s = clamp(Math.round((z + HALF) / MC), 0, M - 1) * M + clamp(Math.round((x + HALF) / MC), 0, M - 1);
+    let k = smooth(3.6, 6.8, Math.min(tar[o * 4 + 1], tar[o * 4 + 3]) / 32) * smooth(60, 8, splat[s * 4]) * smooth(0.46, 0.28, rim[s]) * smooth(10, 24, into[s]);
+    if (k > 0) for (const p of homes) k *= smooth(20, 32, Math.hypot(p.x - x, p.z - z)); if (k > 0) k *= smooth(5, 9, burnAt(x, z)) * smooth(30, 44, Math.hypot(green.x - x, green.z - z)); return k;
+  };
+  const hagAt = (x: number, z: number, h: number) => {
+    if (h < 34 || h > 185) return 0; const wet = wetland(x, z); if (wet <= 0) return 0;
+    const c = Math.abs(nB.fbm(x * 0.026 + 3, z * 0.026 + 17, 2) + 0.12 * nC.at(x * 0.11, z * 0.11)), w = smooth(0.125 + 0.04 * wet, 0.055, c); return w > 0 ? w * wet * clearOf(x, z) * smooth(34, 40, h) : 0;
+  };
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const o = j * N + i, h = heights[o]; if (h < 34 || h > 185) continue; const k = hagAt(-HALF + i * CELL, -HALF + j * CELL, h); if (k > 0) heights[o] = h - 0.85 * k; }
+
   // ---- what grows where -------------------------------------------------------------------------
   const nrm = (x: number, z: number, out: P3 = { x: 0, y: 1, z: 0 }) => {
     const nx = heightAt(x - CELL, z) - heightAt(x + CELL, z), nz = heightAt(x, z - CELL) - heightAt(x, z + CELL), l = 1 / Math.hypot(nx, 2 * CELL, nz);
@@ -288,9 +301,9 @@ export function createMainland(): MainlandMap {
     const o = j * M + i, x = -HALF + i * MC, z = -HALF + j * MC, h = heights[Math.min(N - 1, j * 2) * N + Math.min(N - 1, i * 2)];
     const n1 = nB.fbm(x * 0.0115 + 60, z * 0.0115, 3), n2 = nC.at(x * 0.045, z * 0.045), g = x > -20 && x < 330 ? smooth(150, 60, Math.abs(x - 170)) * smooth(250, 170, z) : 0;
     const wild = 0.40 * smooth(24, 70, h) - 0.75 * g * smooth(120, 80, h);
-    splat[o * 4 + 1] = 255 * smooth(-0.05, 0.42, n1 * 0.9 + n2 * 0.2 - 0.12 + wild);
+    splat[o * 4 + 1] = 255 * smooth(-0.05, 0.42, n1 * 0.9 + n2 * 0.2 - 0.12 + wild - 0.44 * smooth(34, 44, h) * wetland(x, z));
     const beach = smooth(-240, -228, x) * smooth(400, 345, x) * smooth(-440, -490, z), cove = 0;
-    splat[o * 4 + 2] = 255 * clamp(Math.max(beach * smooth(5.2, 2.2, h + n2 * 0.9), smooth(1.4, 0.2, h) , cove), 0, 1);
+    splat[o * 4 + 2] = 255 * clamp(Math.max(beach * smooth(5.2, 2.2, h + n2 * 0.9), smooth(1.4, 0.2, h) , cove, hagAt(x, z, h)), 0, 1); // high up this is bare peat, not sand
     let sum = 0; for (const [a, b] of [[-6, 0], [6, 0], [0, -6], [0, 6]]) sum += low[clamp(j + b, 0, M - 1) * M + clamp(i + a, 0, M - 1)];
     splat[o * 4 + 3] = clamp(128 + (low[o] - sum / 4) * 18, 0, 255);
   }
@@ -307,7 +320,7 @@ export function createMainland(): MainlandMap {
     biomeAt(x, z) {
       const h = heightAt(x, z); if (h < 0) return h > -3 ? 'seabed' : 'sea';
       const sl = slopeAt(x, z); if (sl > 0.4) return 'cliff'; if (h > 150) return 'summit'; if (sl > 0.26) return 'rock';
-      return sandAt(x, z) > 0.5 ? 'beach' : heathAt(x, z) > 0.5 ? 'moor' : 'meadow';
+      return h < 30 && sandAt(x, z) > 0.5 ? 'beach' : heathAt(x, z) > 0.5 ? 'moor' : 'meadow';
     },
     sites: {
       bunglass: spot(green.x, green.z - 5, -462, 60), summit: spot(top.x, top.z, green.x, green.z),

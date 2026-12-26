@@ -133,6 +133,9 @@ export class Body {
   stress = 0;
   /** Eyes that are on a face go from one part of it to another. */
   close = false;
+  /** 0..1, how much they are laughing: it shakes them. */
+  mirth = 0;
+  private shaken = 0;
   /** Eyebrows: up, and drawn together. */
   brow = 0;
   frown = 0;
@@ -352,6 +355,10 @@ export class Body {
     this.lean = damp(this.lean, clamp(this.turnRate * this.speed * 0.035, -0.25, 0.25), 5, dt);
     const forward = go * lerp(0.03 + 0.09 * old + gait.stoop, 0.15, run);
     const twist = go * Math.cos(w) * lerp(0.09, 0.17, run);
+    this.shaken = damp(this.shaken, this.mirth, 9, dt);
+    // Four and a half shakes a second, not all alike.
+    const mirth = this.shaken;
+    const ha = mirth * Math.sin(time * 28 + this.seed * 9) * (0.75 + 0.25 * Math.sin(time * 5.3 + this.seed));
     figure.trunk(
       hips,
       e1.set(
@@ -368,10 +375,14 @@ export class Body {
         now.spine.y + twist * 0.9,
         now.spine.z + go * Math.cos(beat) * 0.02 - 0.05 * sore * Math.sign(limp) - this.rest * 0.028,
       ),
-      e3.set(now.chest.x + breath, now.chest.y + twist * 1.1, now.chest.z + go * Math.cos(beat) * 0.015 - this.rest * 0.018),
+      e3.set(
+        now.chest.x + breath + 0.05 * mirth + 0.016 * ha,
+        now.chest.y + twist * 1.1,
+        now.chest.z + go * Math.cos(beat) * 0.015 - this.rest * 0.018,
+      ),
     );
     void ahead;
-    figure.shrug = 0.004 + breath * 0.45 + this.feeling.weight * this.feeling.now.shoulders;
+    figure.shrug = 0.004 + breath * 0.45 + 0.012 * mirth + 0.006 * ha + this.feeling.weight * this.feeling.now.shoulders;
 
     this.face(dt, time, hips.y, now.pelvis.x + now.spine.x + now.chest.x + forward, now.pelvis.y + now.spine.y + now.chest.y);
 
@@ -460,7 +471,7 @@ export class Body {
     } else pitch = 0.04;
     this.headYaw = damp(this.headYaw, yaw * 0.88 + 0.55 * F.turn * Math.sign(F.left) * held, 6, dt);
     this.headPitch = damp(this.headPitch, pitch + 0.4 * F.turn * Math.max(0, below) + F.weight * F.now.bow, 6, dt);
-    const px = this.headPitch - bent + now.nod;
+    const px = this.headPitch - bent + now.nod - 0.13 * this.shaken;
     const tilt = now.tip + this.headYaw * 0.08;
     const rig = folk.rig;
     rig.get('neck').quaternion.setFromEuler(e1.set(px * 0.42, this.headYaw * 0.42 + now.shake * 0.3, tilt * 0.4, 'YXZ'));
@@ -482,7 +493,7 @@ export class Body {
     }
     const glad = F.smile(this.glad);
     folk.gaze.lid = F.weight * F.now.lid;
-    folk.gaze.narrow = F.weight * F.now.squint;
+    folk.gaze.narrow = Math.max(F.weight * F.now.squint, 0.8 * this.shaken);
     folk.gaze.update(
       dt,
       // Nobody blinks as often as the next.
@@ -495,10 +506,13 @@ export class Body {
     folk.hair.time.value = time + this.seed * 3;
     const lips = folk.mouth.morphTargetInfluences!;
     const open = Math.max(this.mouth, F.weight * F.now.open);
-    lips[0] = clamp(0.75 * glad ** 1.7 * (1 - 0.7 * open) + 0.4 * this.wide);
-    lips[1] = open * (1 - this.round);
-    lips[2] = open * this.round;
-    F.wear(folk.feel, open);
+    // Out loud, it opens and all but shuts with every breath of it.
+    const laugh = this.shaken * (0.82 + 0.18 * Math.sin(time * 28 + this.seed * 9));
+    lips[0] = clamp(0.75 * glad ** 1.7 * (1 - 0.7 * open) + 0.4 * this.wide) * (1 - 0.8 * laugh);
+    lips[1] = open * (1 - this.round) * (1 - 0.7 * laugh);
+    lips[2] = open * this.round * (1 - laugh);
+    lips[3] = laugh;
+    F.wear(folk.feel, Math.max(open, laugh));
     this.browNow = damp(this.browNow, this.brow, 11, dt);
     this.frownNow = damp(this.frownNow, this.frown, 8, dt);
     const brows = folk.brows.morphTargetInfluences!;

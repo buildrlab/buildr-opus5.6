@@ -51,9 +51,11 @@ export class Way {
 export class Spots {
   readonly ways: Way[];
   private solid: Collider[];
+  private houses: Collider[];
   constructor(private world: World) {
     this.ways = world.sites.paths.map((p) => new Way(p.points));
     this.solid = world.colliders;
+    this.houses = this.solid.filter((c) => c.kind === 'box' && Math.min(c.hx, c.hz) > 1.5 && c.y1 - world.heightAt(c.x, c.z) > 2);
   }
 
   clear(x: number, z: number, y: number, pad: number, but?: Collider): boolean {
@@ -63,7 +65,7 @@ export class Spots {
     }
     return true;
   }
-  private offTrail(x: number, z: number): number {
+  offTrail(x: number, z: number): number {
     let d = Infinity;
     for (const p of this.world.sites.paths)
       for (let i = 1; i < p.points.length; i++) {
@@ -76,9 +78,40 @@ export class Spots {
       }
     return d;
   }
-  private tilt(x: number, z: number, r = 0.7): number {
+  tilt(x: number, z: number, r = 0.7): number {
     const h = this.world.heightAt;
     return Math.max(Math.abs(h(x + r, z) - h(x - r, z)), Math.abs(h(x, z + r) - h(x, z - r))) / (2 * r);
+  }
+
+  /** How far it is to the nearest wall, gate or house, and to the nearest house; no more than is worth knowing. */
+  beside(x: number, z: number, y: number): { near: number; house: number } {
+    const out = { near: 99, house: 99 };
+    for (const c of this.solid) {
+      if (c.kind !== 'box' || c.y1 < y + 0.6 || c.y0 > y + 1 || Math.hypot(c.x - x, c.z - z) > 24) continue;
+      const cos = Math.cos(c.yaw);
+      const sin = Math.sin(c.yaw);
+      const dx = x - c.x;
+      const dz = z - c.z;
+      const d = Math.hypot(Math.max(0, Math.abs(dx * cos - dz * sin) - c.hx), Math.max(0, Math.abs(dx * sin + dz * cos) - c.hz));
+      out.near = Math.min(out.near, d);
+      if (this.houses.includes(c)) out.house = Math.min(out.house, d);
+    }
+    return out;
+  }
+  /** Is there a hill or a house between the eye and somebody who stands there? */
+  hidden(eye: THREE.Vector3, at: THREE.Vector3): boolean {
+    const far = Math.hypot(at.x - eye.x, at.z - eye.z);
+    const n = Math.min(40, Math.ceil(far / 1.8));
+    const top = at.y + 1.95;
+    for (let i = 1; i < n; i++) {
+      const k = i / n;
+      const x = eye.x + (at.x - eye.x) * k;
+      const z = eye.z + (at.z - eye.z) * k;
+      const y = eye.y + (top - eye.y) * k;
+      if (this.world.heightAt(x, z) > y + 0.25) return true;
+      for (const c of this.houses) if (c.y1 > y + 0.1 && c.y0 < y && insideCollider(c, x, z, -0.35)) return true;
+    }
+    return false;
   }
 
   /** The best level, open bit of ground in a ring, near a trail but not on it. `score` is lower for better. */

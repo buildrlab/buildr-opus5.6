@@ -160,6 +160,11 @@ vec3 skTurf(vec2 xz, float heath, float y) {
   h = mix(h, vec3(0.210, 0.200, 0.060), smoothstep(0.64, 0.74, tone));
   float k = smoothstep(0.38 - w, 0.62 + w, heath + (b - 0.5) * 0.35);
   vec3 r = mix(g, h, k);
+  // the bog on the mainland is purple moor grass and deer grass: straw and fox-brown over a little green, paler the longer it has stood
+  if (uFar[1].z > 0.5) {
+    float bog = smoothstep(30.0, 62.0, y) * (1.0 - 0.55 * k); vec3 straw = mix(vec3(0.150, 0.138, 0.058), vec3(0.320, 0.262, 0.130), smoothstep(0.34, 0.62, tone + (c - 0.5) * 0.5)); straw = mix(straw, vec3(0.235, 0.140, 0.062), 0.55 * smoothstep(0.52, 0.66, b));
+    r = mix(r, straw, bog * (0.50 + 0.30 * d));
+  }
   return mix(r, vec3(0.30, 0.27, 0.16), smoothstep(85.0, 135.0, y) * 0.6);
 }
 `;
@@ -408,7 +413,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
             vec2 turn = LIE(vec2(17.0, 0.0)) - LIE(vec2(-17.0, 0.0)), turn2 = LIE(vec2(0.0, 17.0)) - LIE(vec2(0.0, -17.0));
             skRib = clamp(0.5 + turn.x + turn2.y, 0.0, 1.0); }
             hold = mix(hold, 0.665 + (0.5 - tg) * 0.16 + (0.5 - skRib) * 0.34 + 0.10 * smoothstep(95.0, 12.0, vW.y) + 0.50 * smoothstep(-225.0, -245.0, vW.x) * smoothstep(34.0, 14.0, vW.y + (tg - 0.5) * 30.0) - 0.13 * smoothstep(-120.0, -20.0, vW.x), wideK * 0.85); }
-          hold += 0.17 * near0;
+          hold += 0.17 * near0 * smoothstep(0.955, 0.86, wy); hold = mix(hold, min(hold, 0.93), near0);
           rv = (hold - wy) * 1.0 + fr;
           if (vW.x < -222.0 && vW.z < -505.0) rv += 0.8 * smoothstep(9.0, 5.0, vW.y) * smoothstep(0.95, 0.85, wn.y); // no grass where the tide scours the foot of it
         }
@@ -445,7 +450,10 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         // Turf, rock and sand each take a good deal of working out, and most ground is only one of them. So first how much of each
         // shows, and then only those that do. A pixel beside one that needs it works it out too, for the sake of its neighbour's slopes.
         float sea = vW.y - aTide, under = smoothstep(0.0, -0.8, vW.y);
-        float sd = spl.b * (1.0 - rk * smoothstep(0.86, 0.74, wn.y));
+        float sd = spl.b * (1.0 - rk * smoothstep(0.86, 0.74, wn.y)), peatK = 0.0;
+        #ifdef MAIN
+        if (vW.y > 32.0) { peatK = smoothstep(0.34, 0.58, spl.b + (n2 - 0.5) * 0.30 + (gr - 0.5) * 0.30) * (1.0 - rk); sd = 0.0; } // up on the bog there is no sand, only peat
+        #endif
         { float dune = smoothstep(0.05, 0.22, sd) * smoothstep(0.80, 0.45, sd) * smoothstep(9.0, 6.0, vW.y); if (dune > 0.0) sd += dune * (0.20 + 1.5 * (0.50 - texture2D(tNoise, vW.xz * 0.115).r)); } // among the marram the wind has laid bare sand
         sd = smoothstep(0.38, 0.56, sd + (n2 - 0.5) * 0.35 - (bt.h - 0.5) * 0.30 * smoothstep(40.0, 10.0, eye));
         float pool = sd * smoothstep(-0.7, -1.3, vW.y) * smoothstep(0.42, 0.39, n2) * smoothstep(0.9, 0.97, wn.y) * step(aTide + 0.1, vW.y);
@@ -561,6 +569,13 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           rock *= 1.0 + 0.30 * smoothstep(0.05, 0.0, rv) - 0.35 * smoothstep(0.012, 0.0, rv);
         }
         vec3 col = mix(turf, rock, rk);
+        #ifdef MAIN
+        if (vW.y > 32.0 && spl.b > 0.04) { // a fringe of dead grass hangs over the edge; under it the peat is black where it is wet and brown where the wind has dried it
+          float crumb = texture2D(tNoise, vW.xz * 0.85).a * 0.35 + texture2D(tNoise, vW.xz * 0.31 + 0.2).r * 0.65, pud = texture2D(tNoise, vW.xz * 0.13 + 0.4).r;
+          col = mix(col, vec3(0.270, 0.225, 0.120) * (0.55 + 0.9 * crumb), smoothstep(0.10, 0.34, spl.b) * (1.0 - peatK) * 0.55 * (1.0 - rk));
+          col = mix(col, mix(vec3(0.034, 0.025, 0.019), vec3(0.098, 0.070, 0.046), smoothstep(0.36, 0.60, pud * 0.6 + crumb * 0.4)) * (0.82 + 0.36 * gr), peatK);
+        }
+        #endif
         dent *= 1.0 - rk; sees = mix(sees, 1.0, rk); float rockK = rk;
 
         // sand, shingle and the strand line
@@ -568,7 +583,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         Bit bs = Bit(vec3(0.221, 0.218, 0.214), 0.39, vec2(0.0), 0.8, 1.0);
         if (TOUCHED(sd)) {
           sand = mix(vec3(0.430, 0.372, 0.280), vec3(0.590, 0.530, 0.420), smoothstep(0.42, 0.60, n1 * 0.6 + n2 * 0.4));
-          if (spl.b > 0.02 || vW.y < 2.0) { // sand, and shingle thick in the middle of a bank and straying out over it
+          if ((spl.b > 0.02 && vW.y < 32.0) || vW.y < 2.0) { // sand, and shingle thick in the middle of a bank and straying out over it
             // the sea sorts it: a broad ridge that storms have thrown up at the head of the beach, thin lines below it where lesser tides turned, each
             // broken into drifts, and clean sand between. (strand.ts works out the same in the same way, for the stones that stand out of it.)
             float bank = 0.0, wv = (n1 - 0.5) * 1.3 + (n2 - 0.5) * 0.5;

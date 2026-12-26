@@ -7,7 +7,7 @@ import { upturned } from '../../game/timber';
 import { thinned } from '../thin';
 import { Talk } from './talk';
 import * as THREE from 'three';
-import type { Afloat, Borrowed, Ctx, Exhibit, GameState, Gathered, Mood, People as Asked, World } from '../../core/types';
+import type { Afloat, Borrowed, Ctx, Exhibit, GameState, Gathered, Gossip, Mood, People as Asked, World } from '../../core/types';
 import { guests as visiting, people as story, type AnyId, type GuestId, type PersonId } from '../../story/people';
 import { dressed } from '../festive';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../rig';
@@ -32,6 +32,8 @@ import { propsFor, type Prop } from './papers';
 import { Showing } from './showing';
 import { bun, eating, flatCase, laden, loaf, luggage } from './clerk';
 import { heart } from './heart';
+import { Asides } from './asides';
+import { Circle } from './circle';
 import { Company, GUESTS, type Meeting } from './company';
 import { LIVELY, aimFist, follow, gesture, onBag, stroll } from './moves';
 
@@ -250,6 +252,8 @@ export class People implements Asked {
 
   private stray: Flock | null = null;
   private company: Company;
+  private circle: Circle;
+  private asides: Asides;
 
   constructor(
     private ctx: Ctx,
@@ -267,6 +271,42 @@ export class People implements Asked {
       ctx.events.on('folk:say', ({ who, text }) => this.find(who)?.words.start(who, text, rnd, LIVELY[who])),
     ];
     this.pulse = new Pulse(ctx);
+    const say = (p: Islander, text: string, hushed = false) => {
+      p.words.start(p.id, text, rnd, LIVELY[p.id]);
+      ctx.events.emit('folk:murmur', { who: p.id, text, position: p.position, ...(hushed ? { hushed } : {}) });
+    };
+    this.circle = new Circle({
+      list: this.list,
+      everybody: this.everybody,
+      rnd: ctx.rng('circle'),
+      idle: (p) =>
+        p.here &&
+        !!p.body?.folk.root.visible &&
+        (p.now?.pose === 'stand' || p.now?.pose === 'sit') &&
+        !this.talker &&
+        !(p.talking || p.fled || p.seat || p.lent || p.shown || p.visit) &&
+        p.shock < 0 &&
+        !(this.near(p) && this.pulse.on > 0.05),
+      say,
+    });
+    const busy = (p: Islander) =>
+      (p.id === 'packie' && this.ewe.on) || (p.id === 'tadhg' && !!this.contest) || (p.id === 'delia' && this.crowded(p));
+    this.asides = new Asides({
+      list: this.list,
+      everybody: this.everybody,
+      rnd: ctx.rng('asides'),
+      nav,
+      spots,
+      circle: this.circle,
+      height: (x, z) => world.heightAt(x, z),
+      unseen: (at) => !this.inView(at) || spots.hidden(ctx.camera.position, at),
+      free: (p, st) => !busy(p) && !p.fled && !p.seat && p !== this.wanted && p !== this.minder && this.company.free(p, st, true),
+      put: (p, g) => this.settleDown(p, g),
+      say,
+      tell: (p, text) => ctx.events.emit('folk:say', { who: p.id, text, position: p.position }),
+      laugh: (p) => ctx.events.emit('folk:laugh', { who: p.id, position: p.position }),
+      stroll: (p, to) => void this.stroll(p.id, to, 1),
+    });
     this.company = new Company({
       list: this.list,
       rnd: ctx.rng('company'),
@@ -275,11 +315,8 @@ export class People implements Asked {
       visible: (at) => this.inView(at),
       home: (p) => this.settleDown(p, null),
       habit: (p, dt, st) => HABITS[p.id](p, dt, st, this.time),
-      say: (p, text) => {
-        p.words.start(p.id, text, rnd, LIVELY[p.id]);
-        ctx.events.emit('folk:murmur', { who: p.id, text, position: p.position });
-      },
-      busy: (p) => (p.id === 'packie' && this.ewe.on) || (p.id === 'tadhg' && !!this.contest) || (p.id === 'delia' && this.crowded(p)),
+      say,
+      busy,
     });
     this.off = () => (offs.forEach((o) => o()), this.pulse.off());
     this.beat = { way: spots.ways[0], from: 26, far: Math.min(120, spots.ways[0].length - 40) };
@@ -470,6 +507,14 @@ export class People implements Asked {
     for (const p of this.everybody) {
       const g = places?.find((q) => q.id === p.id) ?? null;
       if (!g && !p.post && !p.now) continue;
+      if (local(p) && this.asides.has(p)) {
+        // Only stopped by the road: they see themselves home, out of her sight.
+        if (!g && !now) {
+          this.asides.leave();
+          continue;
+        }
+        this.asides.forget(p);
+      }
       p.post = g;
       p.wait = 0;
       if (now) this.due(p);
@@ -477,6 +522,13 @@ export class People implements Asked {
     }
     // A new day, or the end of a scene: they may be found together again.
     if (!places) this.company.afresh();
+  }
+  /** What two or three of them might be saying to each other by the road she takes. */
+  gossip(g: Gossip | null): void {
+    this.asides.listen(g);
+  }
+  aside(): number {
+    return this.asides.gap;
   }
   /** She is on her way to this one, who stays where they work until she has been. */
   keep(id: AnyId | null): void {
@@ -648,10 +700,10 @@ export class People implements Asked {
         W.spine.x = 0.3;
         W.chest.x = 0.2;
       }
-      W.L.at.set(0.045, 0.75 + y, 0.26);
+      W.L.at.set(0.045, 0.715 + y, 0.27);
       W.L.fingers.set(-0.8, -0.1, 0.55);
       W.L.palm.set(0.05, 0.8, -0.5);
-      W.R.at.set(-0.03, 0.785 + y, 0.275);
+      W.R.at.set(-0.03, 0.75 + y, 0.285);
       W.R.fingers.set(0.85, -0.12, 0.45);
       W.R.palm.set(0, -0.9, -0.2);
       for (const S of [1, -1] as const) {
@@ -1316,6 +1368,7 @@ export class People implements Asked {
     b.quick = 5;
     b.glad = 0.4;
     b.close = false;
+    b.mirth = 0;
     p.mum = 0;
     b.brow = b.frown = 0;
     p.goal.speed = 0;
@@ -1340,15 +1393,16 @@ export class People implements Asked {
     else {
       this.meet(p, dt, now);
       if (p.passing) this.pass(p);
+      else if (this.circle.has(p) && !(p.heed > 0 && p.heed < 1.3 && this.circle.spare(p))) this.circle.pose(p as Islander, dt, now);
       else if (p.heed > 0) this.heed(p, st);
     }
     if (local(p) && p.visit) this.company.hands(p);
     if (p.posted || p.talking || this.within(p)) heart(p, now);
     if (p.shown && !p.shown.pose(dt, now)) this.stow(p);
     // An empty left hand would hang inside his bag; it lies along the top of it.
-    if (p.id === 'colm' && b.speed < 0.2 && b.want.L.at.y < 0.85) onBag(b);
+    if (p.id === 'colm' && b.speed < 0.2 && b.want.hips.y > 0.7 && b.want.L.at.y < 0.85) onBag(b);
     const { words } = p;
-    if (p.line <= 0 && !p.talking && p.visit?.speaking !== p) words.stop();
+    if (p.line <= 0 && !p.talking && p.visit?.speaking !== p && this.circle.speaking !== p) words.stop();
     words.step(dt);
     b.mouth = Math.max(words.open, p.mum);
     b.round = words.round;
@@ -1675,6 +1729,8 @@ export class People implements Asked {
     this.running(dt);
     this.flock(dt, st);
     this.company.update(dt, st, this.time);
+    this.asides.update(dt, st);
+    this.circle.update(dt, st);
     let busy = this.made > 0;
     this.made = Math.max(0, this.made - 1);
     for (const p of this.everybody) {
@@ -1739,7 +1795,7 @@ export class People implements Asked {
       }
       p.t += dt;
       // Deep in talk with somebody, they see her only when she is nearly beside them.
-      p.notice(dt, this.time, gap, free && !this.talker && !(p.visit?.on && gap > 6));
+      p.notice(dt, this.time, gap, free && !this.talker && !(p.visit?.on && gap > 6) && !this.asides.deep(p, gap));
       this.feels(p, dt);
       this.habit(p, dt, st, this.time);
       if (p === this.wanted) this.wait(p, st);

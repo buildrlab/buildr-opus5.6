@@ -20,7 +20,7 @@ export interface Visage {
   face: THREE.Group;
   skull: Skull;
   gaze: Gaze;
-  /** Smile, open, round. */
+  /** Smile, open, round, and laughing out loud. */
   mouth: Morphs;
   /** Lifted, knitted. */
   brows: Morphs;
@@ -63,11 +63,11 @@ export function makeVisage(
   skin.receiveShadow = eyes.receiveShadow = !low;
   thinned(skin, { full, stray: [0.003, 0.009, 0.03] });
   const all = skin.morphTargetInfluences!;
-  const [smile, lift, knit, grieve] = (['smile', 'lift', 'knit', 'grieve'] as const).map((n) => MOVES.indexOf(n));
+  const [smile, lift, knit, grieve, laugh] = (['smile', 'lift', 'knit', 'grieve', 'laugh'] as const).map((n) => MOVES.indexOf(n));
   const felt = () => {
     feel.value.x = Math.min(1, all[lift] + 0.7 * all[grieve]);
     feel.value.y = Math.min(1, all[knit] + 0.4 * all[grieve]);
-    feel.value.z = all[smile];
+    feel.value.z = Math.min(1.4, all[smile] + 1.4 * all[laugh]);
   };
   const deep = some(all, ['grieve', 'fall', 'press', 'draw', 'sneer'], felt);
   // The last is for the colour alone.
@@ -76,7 +76,7 @@ export function makeVisage(
     face,
     skull,
     gaze: new Gaze(balls.look, some(all, ['blink', 'squint']), balls.lids),
-    mouth: some(all, ['smile', 'open', 'round'], felt),
+    mouth: some(all, ['smile', 'open', 'round', 'laugh'], felt),
     brows: some(all, ['lift', 'knit'], felt),
     feel: deep,
   };

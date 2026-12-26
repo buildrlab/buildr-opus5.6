@@ -37,22 +37,32 @@ export class Overhear implements Gossip {
     d.root.append(this.el);
     ctx.events.on('folk:murmur', ({ who, text, position }) => {
       if (d.taken() || position.distanceTo(d.state.player.position) > WORDS) return this.hide();
-      const name = document.createElement('b');
-      name.textContent = d.called(who);
-      this.el.replaceChildren(name, text);
-      this.from = position;
-      this.left = 1.1 + text.length * 0.052;
-      this.wide = this.el.offsetWidth;
-      this.place();
-      this.el.classList.add('on');
+      this.write(who, text, position);
     });
-    ctx.events.on('folk:say', () => this.hide());
+    // What they say to her when they are caught at it is written up the same way. Anything else said out loud has its own words.
+    ctx.events.on('folk:say', ({ who, text, position }) => (text === this.last?.shy?.text && !d.taken() ? this.write(who, text, position) : this.hide()));
   }
+
+  private write(who: AnyId, text: string, position: THREE.Vector3): void {
+    const name = document.createElement('b');
+    name.textContent = this.d.called(who);
+    this.el.replaceChildren(name, text);
+    this.from = position;
+    this.left = 1.1 + text.length * 0.052;
+    this.wide = this.el.offsetWidth;
+    this.place();
+    this.el.classList.add('on');
+  }
+
+  /** The last talk that was handed out. */
+  private last: Overheard | null = null;
 
   /** What two or three of those who `can` might say next. */
   next(can: (id: PersonId) => boolean): Overheard | null {
     const now = this.open ? this.d.now() : null;
-    return (now && toOverhear(now.day, now.step, now.marks).find((o) => [...o.lines, ...(o.shy ? [o.shy] : [])].every((l) => can(l.who)))) ?? null;
+    const found = (now && toOverhear(now.day, now.step, now.marks).find((o) => [...o.lines, ...(o.shy ? [o.shy] : [])].every((l) => can(l.who)))) ?? null;
+    if (found) this.last = found;
+    return found;
   }
 
   begun(o: Overheard): void {

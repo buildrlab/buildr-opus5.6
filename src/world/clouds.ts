@@ -31,8 +31,8 @@ vec4 skCloudCrisp(vec3 d) {
   if (c.a < 0.004) return vec4(0.0);
   vec2 q = d.xz / (0.35 + max(d.y, 0.0)) + aCloudOff * 0.3;
   float w = texture2D(tNoise, q * 0.9).r - 0.5;
-  float n = texture2D(tNoise, q * 1.7 + w * 0.5).g * 0.45 + texture2D(tNoise, q * vec2(4.6, 5.3) + w * 1.3).g * 0.33 + texture2D(tNoise, q * 12.0 + w * 2.0).g * 0.22;
-  float a = c.a * mix(smoothstep(0.62, 0.30, n - c.a * 0.85 + 0.05), 1.0, smoothstep(0.55, 0.95, c.a));
+  float n = texture2D(tNoise, q * 1.7 + w * 0.4).r * 0.46 + texture2D(tNoise, q * vec2(4.6, 5.3) + w * 0.6).r * 0.34 + texture2D(tNoise, q * 11.0 + w * 0.8).r * 0.20; // the billows' own channel has creases in it, which came out as threads and torn scraps
+  float a = c.a * mix(smoothstep(0.62, 0.30, n - c.a * 0.85 + 0.05), 1.0, smoothstep(0.55, 0.95, c.a)) * smoothstep(0.02, 0.26, c.a); // what is hardly there at all melts, and leaves no scrap
   vec3 col = c.rgb / max(c.a, 0.01);
   // light comes straight through where it is thin, most of all round the sun
   float mu = max(dot(d, aDiscDir), 0.0), thin = a * (1.0 - a) * 4.0;

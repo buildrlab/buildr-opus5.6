@@ -33,7 +33,7 @@ export class Mainland {
     const glow = { value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1] }; this.built = makeBuiltMaterial(glow, this.home);
     for (const [k, s] of Object.entries(m.sites)) this.sites[k] = spot(s);
     this.road = m.glen.map((p) => new THREE.Vector3(p.x, p.y, p.z));
-    this.tex = makeLandTextures(as);
+    this.tex = makeLandTextures(as); this.tex.uFar.value[1].z = 1; // blanket bog on the high ground
     const t = new THREE.DataTexture(m.tar as never, N, N, THREE.RGBAFormat, THREE.UnsignedByteType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; this.tar = { value: t };
     // the island's own slots, whose contents are changed over on the way, so everything already drawn from them goes on working
     this.terrain = new Terrain(as, makeTerrainMaterial(tex, false, low, { tTar: this.tar }), low ? 0.45 : ctx.quality === 'medium' ? 0.8 : 1, true);

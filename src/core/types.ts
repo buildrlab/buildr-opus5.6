@@ -761,6 +761,8 @@ export interface People {
   tar?(along: number | null): void;
   /** Two or three of them stand and talk along her way, and this is what about. Null leaves them to themselves. */
   gossip?(g: Gossip | null): void;
+  /** Metres to those who are about to be overheard, or are being, or infinity when there is nobody. */
+  aside?(): number;
   /** Who she is on her way to for the story. They stay where they work, and nobody calls on them. Null once she has been. */
   keep?(id: AnyId | null): void;
   /** With true, all eight live on the island whatever is lit. */

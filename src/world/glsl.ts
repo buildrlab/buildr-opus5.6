@@ -2,13 +2,15 @@
 import { CAVERN } from './cavern';
 import { HOLLOWS } from './mainland/hollows';
 
-export const ATM_SLOTS = 59;
+export const ATM_SLOTS = 60;
 
 /** Slots of the packed uniform array `uAtm` (see atmosphere.ts, which fills it). */
 export const ATM = /* glsl */ `
 #ifndef SK_ATM
 #define SK_ATM
 uniform vec4 uAtm[${ATM_SLOTS}];
+#define aTails uAtm[59].x
+#define aBank uAtm[59].y
 #define aSunDir uAtm[0].xyz
 #define aNight uAtm[0].w
 #define aSunCol uAtm[1].rgb

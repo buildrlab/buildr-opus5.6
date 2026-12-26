@@ -264,6 +264,10 @@
   .week:not(.sport)[data-device='touch'].playing:not(.scene):has(.say.on) .hint:not([data-hint='leap'], [data-hint='whistle'], [data-hint='gap'], [data-hint='snap']) { visibility: hidden; }
   .week[data-device='touch']:is(:has(.hint.on), :has(.say.on)) .place { visibility: hidden; }
 }
+/* The way to walk without walking is up there too, so a hint starts to the right of it. */
+@media (max-height: 480px) and (orientation: landscape) {
+  .week:not(.sport)[data-device='touch'].playing:not(.scene):has(.walks.on.far) .hint:not([data-hint='leap'], [data-hint='whistle'], [data-hint='gap'], [data-hint='snap']) { margin-left: 270px; margin-right: 128px; max-width: none; }
+}
 @media (max-height: 480px) and (orientation: landscape) { .week.big:not(.sport)[data-device='touch'].playing:not(.scene) .low { top: calc(var(--edge) + 78px); } }
 /* The name of a place over the first look at it, wherever the light happens to be. */
 .titled .place span { color: #fff1c4; text-shadow: 0 0 3px #000c, 0 1px 10px #000c, 0 0 24px #0009; }

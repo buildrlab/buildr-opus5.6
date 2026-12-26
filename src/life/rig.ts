@@ -41,6 +41,9 @@ export class Rig {
     if (i === undefined) throw new Error(`no bone called ${name}`);
     return i;
   }
+  has(name: string): boolean {
+    return this.ids.has(name);
+  }
   get(name: string): THREE.Bone {
     return this.bones[this.id(name)];
   }

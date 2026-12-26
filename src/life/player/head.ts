@@ -42,10 +42,25 @@ export interface Bones {
 }
 
 /**
- * What the face can do; each is a morph of the one skin, in this order. The last five are for feelings: the inner ends of the
+ * What the face can do; each is a morph of the one skin, in this order. Five are for feelings: the inner ends of the
  * brows drawn up, the corners of the mouth down over a bunched chin, lips pressed thin, lips stretched back, and a raised lip.
+ * The last is a laugh out loud, all of it at once: cheeks up, corners wide, the upper lip off the teeth and the jaw dropped.
  */
-export const MOVES = ['blink', 'squint', 'smile', 'open', 'round', 'lift', 'knit', 'grieve', 'fall', 'press', 'draw', 'sneer'] as const;
+export const MOVES = [
+  'blink',
+  'squint',
+  'smile',
+  'open',
+  'round',
+  'lift',
+  'knit',
+  'grieve',
+  'fall',
+  'press',
+  'draw',
+  'sneer',
+  'laugh',
+] as const;
 export type Moves = Record<(typeof MOVES)[number], number>;
 
 /** Between which heights each of them moves anything, in the face's own space. */
@@ -62,6 +77,7 @@ const REACH: Record<keyof Moves, readonly [number, number]> = {
   press: [-1, 0.0],
   draw: [-1, 0.0],
   sneer: [-0.12, 0.02],
+  laugh: [-1, 0.035],
 };
 
 /** The middle of each eyeball, and its size. */
@@ -197,7 +213,7 @@ export class Skull {
   /** How far the skin stands ahead at x, y. `s` is which side of a slit it is on: 1 above, -1 below. */
   private ahead(x: number, y: number, s: number, m: Moves): number {
     // Most moves carry the skin about without changing its shape, and the same places are asked for again and again.
-    if (m.smile || m.fall || m.sneer || m.press) return this.shape(x, y, s, m);
+    if (m.smile || m.fall || m.sneer || m.press || m.laugh) return this.shape(x, y, s, m);
     const key = Math.abs(x) * 7919.17 + y * 104.729 + (s > 0 ? 1e4 : 0);
     let z = this.known.get(key);
     if (z === undefined) this.known.set(key, (z = this.shape(x, y, s, m)));
@@ -232,7 +248,7 @@ export class Skull {
     const crease =
       (0.0006 * (1 - soft) +
         0.0021 * age * (1 - 0.6 * soft) +
-        0.0016 * (m.smile + 0.4 * m.fall + 0.9 * m.sneer) * (1 - 0.6 * soft) +
+        0.0016 * (m.smile + 0.4 * m.fall + 0.9 * m.sneer + 1.3 * m.laugh) * (1 - 0.6 * soft) +
         0.0003 * full) *
       here *
       (1 - 0.35 * t);
@@ -380,7 +396,7 @@ export class Skull {
     // What the muscles do.
     const wide = a / this.wide;
     const jaw = this.jaw(wide, y, s);
-    const drop = m.open * jaw;
+    const drop = (m.open + 0.62 * m.laugh) * jaw;
     // The chin goes further than the lip, which is held at both ends.
     const chinward = smooth(mouth - 0.008, mouth - 0.034, y);
     out.y -= drop * lerp(0.0112, 0.0172, chinward) * (1 - 0.35 * smooth(0.02, 0.07, a));
@@ -394,6 +410,12 @@ export class Skull {
     const cheek = hill(a, y, 0.043, lerp(this.base, 0.012, 0.36), 0.016, 0.015);
     out.y += (0.0052 * m.smile + 0.0024 * m.squint) * cheek;
     out.z += (0.0048 * m.smile + 0.0014 * m.squint) * cheek;
+    if (m.laugh) {
+      const lifted = s > 0 ? lipward * (1 - 0.55 * smooth(0.55, 1, wide)) : 0;
+      out.x += side * m.laugh * (0.0082 * corner + 0.0022 * hill(a, y, 0.042, mouth + 0.02, 0.018, 0.016));
+      out.y += m.laugh * (0.0062 * corner + 0.0046 * lifted + 0.0078 * cheek);
+      out.z += m.laugh * (0.0066 * cheek - 0.003 * lipward);
+    }
     const pucker = hill(x, y, 0, mouth, 0.034, 0.02);
     out.x *= 1 - 0.36 * m.round * pucker;
     out.z += m.round * 0.0052 * pucker;
@@ -504,6 +526,7 @@ export const REST: Moves = {
   press: 0,
   draw: 0,
   sneer: 0,
+  laugh: 0,
 };
 
 /** Steps from a to b, finer where `dense` is larger, always landing on each of `must`. */
@@ -633,7 +656,7 @@ export function headShape(skull: Skull, quality: 'low' | 'medium' | 'high', bush
         return;
       }
       out.set(x * (1 - roll), y, back * 0.072 * (1 - roll) * Math.sqrt(Math.max(0, 1 - (y / 0.112) ** 2)));
-      out.y -= m.open * 0.004 * smooth(mouth, mouth - 0.02, y) * (1 + back);
+      out.y -= (m.open + 0.62 * m.laugh) * 0.004 * smooth(mouth, mouth - 0.02, y) * (1 + back);
     };
   const between = lerp(BALL.y, mouth, 0.5);
   for (let j = 0; j < ROWS; j++)
@@ -741,8 +764,8 @@ export function headShape(skull: Skull, quality: 'low' | 'medium' | 'high', bush
           add(
             kind,
             (m, out) => {
-              const drop = moves ? m.open * 0.0118 + m.round * 0.005 : 0;
-              out.set(x, lerp(y0, y1, t) - drop, arch(x) - back - (moves ? m.open * 0.003 : 0));
+              const drop = moves ? m.open * 0.0118 + m.round * 0.005 + m.laugh * 0.0073 : 0;
+              out.set(x, lerp(y0, y1, t) - drop, arch(x) - back - (moves ? (m.open + 0.62 * m.laugh) * 0.003 : 0));
             },
             t,
             tint,

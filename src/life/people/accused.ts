@@ -406,14 +406,14 @@ export function afloat(p: Islander<AnyId>, dt: number, now: number): void {
   W.footL.set(0.13, 0.12, 0.42);
   W.footR.set(-0.13, 0.12, 0.38);
   // One hand on his knee, where it was when it was still a question of rowing.
-  W.L.at.set(0.15, 0.3 * k + 0.02, 0.36);
+  W.L.at.set(0.13, 0.262, 0.36);
   W.L.fingers.set(-0.15, -0.35, 0.9);
   W.L.palm.set(0, -1, -0.35);
   W.L.pole.set(0.9, -0.2, -0.6);
   W.L.spread(0.7);
   // The other goes up to the brim.
   const hat = clamp(down * 2.2 - 0.5);
-  W.R.at.set(-0.15 + 0.02 * hat, 0.32 * k + 0.02 + 0.45 * hat, 0.36 - 0.21 * hat);
+  W.R.at.set(-0.15 + 0.02 * hat, 0.262 + 0.45 * hat, 0.36 - 0.21 * hat);
   W.R.fingers.set(0.15 + 0.35 * hat, -0.35 + 1.1 * hat, 0.9 - 0.8 * hat);
   W.R.palm.set(0.85 * hat, -1 + hat, -0.35 - 0.2 * hat);
   W.R.pole.set(1, -0.3, -0.2);

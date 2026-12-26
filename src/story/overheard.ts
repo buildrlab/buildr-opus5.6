@@ -6,7 +6,7 @@ import type { Chapter } from '../saga/types';
 import type { PersonId } from './people';
 
 /** Metres within which it is murmured at all, within which the words are written up, and at which those who would sooner not be heard leave off. */
-export const EARSHOT = 24, WORDS = 6, SHY = 7;
+export const EARSHOT = 27, WORDS = 28, SHY = 7;
 
 /** A step of the day, as what is done and to whom: `talk:sorcha`. The second time that day is `talk:sorcha:2`. */
 export type StepRef = `${string}:${string}`;

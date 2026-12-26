@@ -65,14 +65,15 @@ export function hem(sheets: Sheet[]) {
             c.copy(t > 0.95 ? trim : base).multiplyScalar((face > 0 ? 0.92 : 0.45) + 0.1 * fold * t);
             col.push(c.r, c.g, c.b);
             knit.push(s.kind ? wear.CLOTH[s.kind] : -1);
-            // Down the leg it goes with the thigh, the front more than the back, and with the shin past the knee.
+            // Down the leg it goes with the thigh, the front more than the back, and past the knee with what hangs from there.
             const left = smooth(-0.07, 0.07, x);
-            const leg = smooth(0.92, 0.7, y) * (0.72 + 0.23 * smooth(-0.1, 0.1, z));
-            const shin = smooth(0.52, 0.38, y) * 0.45;
+            const leg = smooth(0.92, 0.7, y) * lerp(0.72 + 0.23 * smooth(-0.1, 0.1, z), 0.97, smooth(0.7, 0.5, y));
+            const past = smooth(0.545, 0.435, y);
             const side = left > 0.5 ? 'L' : 'R';
             const most = Math.max(left, 1 - left);
-            si.push(bone('hips'), bone('thigh' + side), bone('thigh' + (side === 'L' ? 'R' : 'L')), bone('knee' + side));
-            sw.push(1 - leg, leg * most * (1 - shin), leg * (1 - most), leg * most * shin);
+            const other = side === 'L' ? 'R' : 'L';
+            si.push(bone('hips'), bone('lap' + side), bone((past > 0.5 ? 'drop' : 'lap') + other), bone('drop' + side));
+            sw.push(1 - leg, leg * most * (1 - past), leg * (1 - most), leg * most * past);
           }
         }
         for (let r = 0; r < ROWS; r++)

@@ -36,13 +36,17 @@ interface Recipe {
   sick?: number;
   /** Lines of black rain coming in off the sea, 0 to 1 (squall.ts) */
   squalls?: number;
+  /** Mares' tails combed out high up, 0 to 1 */
+  tails?: number;
+  /** A bank of cloud lying far out over the open sea, 0 to 1 */
+  bank?: number;
 }
 
 const RECIPES = {
   /** Sunday, coming home: hard, clean and cold. You can see every stone on the far side. */
-  cold: { cover: 0.05, high: [0.66, 0.82, 1.06], mid: [0.74, 0.92, 1.12], low: [0.84, 0.98, 1.10], glow: [0.86, 0.98, 1.12], sun: [1.04, 1.07, 1.18], amb: [0.76, 0.93, 1.18], lit: [0.98, 1.0, 1.05], haze: 0.36, wind: 0.25 },
-  /** Monday: a soft bright day with high white cloud, and no more to it than that. */
-  soft: { cover: 0.42, high: [1.12, 1.08, 1.0], mid: [1.12, 1.07, 1.0], low: [1.04, 1.02, 0.98], sun: [1.0, 0.98, 0.92], lit: [1.04, 1.02, 0.98], haze: 0.9, race: 0.8 },
+  cold: { cover: 0.02, high: [0.66, 0.82, 1.06], mid: [0.74, 0.92, 1.12], low: [0.84, 0.98, 1.10], glow: [0.86, 0.98, 1.12], sun: [1.04, 1.07, 1.18], amb: [0.76, 0.93, 1.18], lit: [0.98, 1.0, 1.05], haze: 0.36, wind: 0.25 },
+  /** Monday: a soft bright day with mares' tails combed out high up, and no more to it than that. */
+  soft: { cover: 0.16, tails: 1, high: [1.12, 1.08, 1.0], mid: [1.12, 1.07, 1.0], low: [1.04, 1.02, 0.98], sun: [1.0, 0.98, 0.92], lit: [1.04, 1.02, 0.98], haze: 0.9, race: 0.8 },
   /** Tuesday, the sheep: a low dark ceiling with holes in it, and the light coming down through them. */
   shafts: { cover: 0.74, high: [0.60, 0.64, 0.70], mid: [0.62, 0.66, 0.70], low: [0.86, 0.84, 0.76], glow: [1.10, 1.02, 0.82], sun: [1.50, 1.34, 1.04], amb: [0.78, 0.83, 0.92], lit: [0.86, 0.84, 0.80], shade: [0.52, 0.56, 0.62], grey: 0.25, haze: 1.7, race: 1.8, shafts: 1, pools: 0.7, wind: 0.2 },
   /** Wednesday, the boat: hardly a breath, a pearl of a day with sea and sky the one colour. */
@@ -67,8 +71,8 @@ const RECIPES = {
   story: { cover: 0.12, high: [0.72, 0.72, 0.98], mid: [0.80, 0.74, 1.0], low: [0.95, 0.82, 0.95], glow: [1.10, 0.86, 0.86], amb: [0.85, 0.85, 1.05], haze: 0.7, race: 0.4, aurora: 0.6 },
   /** Saturday, the gale: as near black as day can be, with a strip of sick light under it. */
   black: { cover: 1, high: [0.42, 0.46, 0.54], mid: [0.46, 0.50, 0.56], low: [0.80, 0.86, 0.76], glow: [0.72, 0.78, 0.62], sun: [0.55, 0.58, 0.62], amb: [0.66, 0.72, 0.80], lit: [0.58, 0.60, 0.62], shade: [0.42, 0.46, 0.54], grey: 0.4, haze: 0.8, race: 2.6, wet: 1, wind: 0.5, sick: 1, squalls: 1 },
-  /** Sunday, after it: washed, dripping and gold. */
-  gold: { cover: 0.20, high: [0.86, 0.98, 0.96], mid: [1.06, 1.14, 0.84], low: [1.10, 1.06, 0.76], glow: [1.26, 1.10, 0.64], sun: [1.36, 1.16, 0.80], amb: [1.02, 1.0, 0.90], lit: [1.20, 1.12, 0.82], shade: [0.98, 1.02, 0.92], haze: 0.62, race: 0.7, shafts: 0.25, wet: 0.8 },
+  /** Sunday, after it: washed, dripping and gold, and what is left of the gale lying far out over the sea. */
+  gold: { cover: 0.0, bank: 1, high: [0.86, 0.98, 0.96], mid: [1.06, 1.14, 0.84], low: [1.10, 1.06, 0.76], glow: [1.26, 1.10, 0.64], sun: [1.36, 1.16, 0.80], amb: [1.02, 1.0, 0.90], lit: [1.20, 1.12, 0.82], shade: [0.98, 1.02, 0.92], haze: 0.62, race: 0.7, shafts: 0.25, wet: 0.8 },
 } as const satisfies Record<string, Recipe>;
 
 export type Look = keyof typeof RECIPES;
@@ -76,8 +80,8 @@ export const LOOKS = Object.keys(RECIPES) as Look[];
 
 const TINTS = ['high', 'mid', 'low', 'glow', 'sun', 'amb', 'lit', 'shade'] as const;
 /** where each number lives once a recipe is laid out flat, after the eight colours */
-const AT = { own: 24, cover: 25, grey: 26, haze: 27, race: 28, shafts: 29, pools: 30, rain: 31, wet: 32, mist: 33, mistTop: 34, wind: 35, hunted: 36, aurora: 37, lid: 38, sick: 39, squalls: 40, silver: 41 } as const;
-const SIZE = 42;
+const AT = { own: 24, cover: 25, grey: 26, haze: 27, race: 28, shafts: 29, pools: 30, rain: 31, wet: 32, mist: 33, mistTop: 34, wind: 35, hunted: 36, aurora: 37, lid: 38, sick: 39, squalls: 40, silver: 41, tails: 42, bank: 43 } as const;
+const SIZE = 44;
 const flat = (r: Recipe | null): Float32Array => {
   const a = new Float32Array(SIZE).fill(1, 0, 24);
   a[AT.haze] = a[AT.race] = 1; a[AT.mistTop] = 34; a[AT.cover] = 0.4;
@@ -136,6 +140,8 @@ export class Looks {
   get sick() { return this.a[AT.sick]; }
   get squalls() { return this.a[AT.squalls]; }
   get silver() { return this.a[AT.silver]; }
+  get tails() { return this.a[AT.tails]; }
+  get bank() { return this.a[AT.bank]; }
   /** How far this look keeps its dark places dark, whatever screen they are seen on */
   get dark() { return this.a[AT.hunted]; }
   get lid() { return this.a[AT.lid]; }

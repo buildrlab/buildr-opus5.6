@@ -16,6 +16,7 @@ import type { Skull } from './head';
 import { Tailor, neckline, opening, type Garment, type Tag } from './wardrobe';
 import { CHILD, PLAIN, makeVisage, type FaceLook } from './visage';
 import { handShape } from './hand';
+import { drapeOf } from './drape';
 import { HEAD, KEEPER_BONES, SLOPE, bonesFor } from './model';
 
 type Quality = 'low' | 'medium' | 'high';
@@ -89,7 +90,7 @@ export class FolkPattern {
   private s: Sculpt;
   private geo: THREE.BufferGeometry;
   private tag: Uint8Array;
-  private names = new Rig(KEEPER_BONES);
+  private names = new Rig([...KEEPER_BONES, ...drapeOf(KEEPER_BONES)]);
   private fine: boolean;
 
   constructor(quality: Quality) {
@@ -751,7 +752,8 @@ export function makeFolk(
   quality: Quality,
   keep: <T extends { dispose(): void }>(t: T) => T,
 ): Folk {
-  const rig = new Rig(bonesFor(look));
+  const bones = bonesFor(look);
+  const rig = new Rig(look.hem ? [...bones, ...drapeOf(bones)] : bones);
   ease(rig);
   const root = new THREE.Group();
   root.scale.setScalar(look.scale);
