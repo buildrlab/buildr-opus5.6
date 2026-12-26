@@ -623,6 +623,11 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     // The flags went up while the match was on.
     const match = this.chapters.findIndex((c) => c.id === 'match');
     if (match === this.kept.day && this.kept.step > this.chapters[match].steps.findIndex((s) => s.do === 'play')) this.deps.world.leave?.('colours', true);
+    if (this.strayed) {
+      this.strayed = false;
+      this.deps.life.people?.ewe?.stray(null);
+    }
+    this.deps.life.people?.scarf?.(this.kept.marks.includes('grainne-go') && (this.kept.done || this.chapter === 'bignight'));
     const { world } = this.deps;
     const case_ = this.chapters.findIndex((c) => c.id === 'field');
     const { day, step, done } = this.kept;
@@ -1024,6 +1029,32 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       if (sum < least) [least, best] = [sum, taken];
     }
     return best.map(({ at, a }, n) => ({ id: who[n], at, yaw: a + Math.PI }));
+  }
+
+  /** The last night: everybody is round her while she dances on the old door or plays the drum, with a gap for the picture to be taken from. */
+  private lookOn(drum: boolean): void {
+    const { world, colliders, state } = this.deps;
+    const { position: mid, yaw } = state.player;
+    // Metres to her left and in front of her. The small one gets the front, and an upright picture is so narrow that they stand behind her.
+    // With the drum she has her back to the picture and the band is in front of her, so they are beyond the band.
+    const places: [PersonId, number, number][] = drum
+      ? [['tadhg', -1.1, 4.1], ['nora', 0.1, 4.6], ['delia', -2.1, 3.4], ['grainne', -2.9, 2.5], ['colm', 1.2, 4.5], ['ingrid', -0.5, 5.2], ['sorcha', 2.2, 4.0], ['packie', -1.8, 4.6]]
+      : this.ctx.camera.aspect < 1
+      ? [['tadhg', 0.95, -1.35], ['nora', -0.95, -1.35], ['delia', -1.45, -2.05], ['grainne', 1.45, -2.05], ['colm', -0.72, -2.5], ['ingrid', 0.74, -2.5], ['sorcha', -1.95, -2.9], ['packie', 1.95, -2.9]]
+      : [['tadhg', 2, -0.1], ['nora', -2.35, 0.16], ['delia', -2.4, -0.75], ['grainne', 2.3, -0.95], ['colm', -2.1, -1.75], ['ingrid', 2.05, -1.85], ['sorcha', -3.25, -0.4], ['packie', 3.2, -0.7]];
+    const at = new THREE.Vector3();
+    const here: { id: AnyId; at: THREE.Vector3; yaw: number; pose: 'stand' }[] = [];
+    for (const [id, left, ahead] of places) {
+      const [a, r] = [Math.atan2(left, ahead), Math.hypot(left, ahead)];
+      for (const out of [0, 0.35, 0.7]) {
+        at.set(mid.x + Math.sin(yaw + a) * (r + out), 0, mid.z + Math.cos(yaw + a) * (r + out));
+        at.y = world.heightAt(at.x, at.z);
+        if (Math.abs(at.y - mid.y) > 0.6 || [0.4, 1].some((h) => colliders.blocks(at.x, at.y + h, at.z, 0.3)) || here.some((o) => o.at.distanceTo(at) < 0.7)) continue;
+        here.push({ id, at: at.clone(), yaw: yaw + a + Math.PI, pose: 'stand' });
+        break;
+      }
+    }
+    this.bring(here, true);
   }
 
   private gather(step: Extract<Step, { do: 'gather' }>, again = false): void {
@@ -1614,6 +1645,49 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
   private kiosk: Kiosk | null = null;
   /** Beside whoever is talking, a stool that nobody is to sit on, with the cap of whoever sat there. */
   private saved: THREE.Mesh | null = null;
+  /** A sheep where nobody would look for one: on the step of the blue house, or bought and paid for beside Packie. */
+  private sheep(upright: boolean): typeof this.pointed {
+    const { world, colliders, life, game } = this.deps;
+    const { una } = world.sites;
+    const ewe = life.people?.ewe;
+    const party = this.chapter === 'bignight';
+    const him = party ? this.body('packie') : undefined;
+    if (!ewe || (party ? !him : !una)) return null;
+    let at: THREE.Vector3;
+    let yaw: number;
+    if (him) {
+      const spots = [1.5, -1.5, 1.1, -1.1, 2, -2].flatMap((o) => [1.5, 1.9].map((far) => {
+        const a = him.yaw + o;
+        const p = new THREE.Vector3(him.position.x + Math.sin(a) * far, 0, him.position.z + Math.cos(a) * far);
+        p.y = world.heightAt(p.x, p.z);
+        return p;
+      })).filter((p) => Math.abs(p.y - him.position.y) < 0.35 && !colliders.blocks(p.x, p.y + 0.5, p.z, 0.5)
+        && p.distanceTo(this.deps.state.player.position) > 1.2 && life.people!.list.every((q) => !q.here || q.position.distanceTo(p) > 1));
+      if (!spots.length) return null;
+      at = spots[0];
+      yaw = him.yaw;
+    } else {
+      yaw = una!.yaw;
+      at = una!.position.clone().addScaledVector(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), -0.35);
+      at.y = world.heightAt(at.x, at.z);
+    }
+    ewe.stray(at, yaw);
+    this.strayed = true;
+    const a = yaw + this.clearTurn(at, yaw, 3, [0.6, -0.6, 0.2, 1, -1]);
+    let t = 0;
+    return (position, target) => {
+      t += game.clock.dt;
+      const far = (upright ? 3.7 : 3) - 0.08 * t;
+      position.set(at.x + Math.sin(a) * far, 0, at.z + Math.cos(a) * far);
+      position.y = Math.max(at.y + 1.15, world.heightAt(position.x, position.z) + 0.4);
+      target.copy(at).setY(at.y + (him ? 0.62 : 0.85));
+      this.deps.camera.sharp = position.distanceTo(target);
+      this.lamplit = true;
+      this.lit.lerpVectors(at, position, 0.45).setY(at.y + 1.3);
+      return upright ? 42 : 34;
+    };
+  }
+  private strayed = false;
   private keptSeat(upright: boolean): typeof this.pointed {
     const { world, colliders, life, game } = this.deps;
     const him = this.body(this.voice!);
@@ -1713,6 +1787,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       };
     }
     if (what === 'seat') return this.keptSeat(upright);
+    if (what === 'ewe') return this.sheep(upright);
     if (what === 'county') {
       const him = this.clerkShot();
       return him && ((position, target) => {
@@ -2078,6 +2153,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       this.man(true);
       off.push(this.pulledIn());
     }
+    let seen: ((out: THREE.Vector3) => number) | undefined;
     for (let tries = 0; score === null && tries < 3; tries++) {
       // The match can be taken up from anywhere on the pitch, or she would be offered a ball to kick about on her way to it.
       // Straight out of a scene that has gone dark, there is nothing to walk to.
@@ -2093,6 +2169,15 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       let idle = 0;
       yield () => pastime.sport.active || score !== null || (game.free && (idle += game.clock.dt) > 1.5);
       inTheDay.on = true;
+      const round = (id === 'dance' || id === 'bodhran') && this.chapter === 'bignight' && pastime.sport.active;
+      if (round) this.lookOn(id === 'bodhran');
+      // Packie is at the pen to see it, and says what he thinks of it there.
+      seen = id === 'trial' && step.from && pastime.sport.active ? pastime.sport.onlooker : undefined;
+      if (seen) {
+        const at = new THREE.Vector3();
+        const yaw = seen.call(pastime.sport, at);
+        this.bring([{ id: step.from!, at, yaw, pose: 'stand' }], true);
+      }
       // The rod can be cast all day. One fish is enough for a supper.
       let landed = 0;
       yield () => {
@@ -2100,6 +2185,11 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
         return !pastime.sport.active;
       };
       inTheDay.on = false;
+      if (round) {
+        yield* game.stage.fade(1, 0.5);
+        this.bring([], true);
+        yield* game.stage.fade(0, 0.8);
+      }
       yield 0.6;
       // Left twice: they have had enough of it, and the day goes on.
       if (score === null && tries > 0) score = 0;
@@ -2115,6 +2205,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     if (!lines.length) return;
     ui.say(lines.map((l) => ({ ...l, who: l.who === HER ? undefined : l.who ?? (step.from && called(step.from)) })));
     yield () => !ui.speaking;
+    if (seen) this.bring([]);
   }
 
   /* ---------------------------------------------------------------- the case */
@@ -3250,10 +3341,10 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
   /** Where each of those last brought together is to be. */
   private due = new Map<AnyId, THREE.Vector3>();
 
-  private bring(who: { id: AnyId; at: THREE.Vector3; yaw: number; pose: NonNullable<Extract<Step, { do: 'gather' }>['who'][AnyId]> }[]): void {
+  private bring(who: { id: AnyId; at: THREE.Vector3; yaw: number; pose: NonNullable<Extract<Step, { do: 'gather' }>['who'][AnyId]> }[], now = false): void {
     this.due.clear();
     for (const w of who) if (w.pose !== 'away') this.due.set(w.id, w.at.clone());
-    this.deps.life.people?.gather?.(who);
+    this.deps.life.people?.gather?.(who, now);
     this.deps.state.asleep = who.find((w) => w.pose === 'sleep')?.id ?? null;
   }
 

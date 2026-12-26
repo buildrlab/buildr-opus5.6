@@ -465,13 +465,14 @@ export class People implements Asked {
   }
 
   /** Puts some of them somewhere for a scene, and sends the rest home. Whoever she can see waits until she can't. */
-  gather(places: Gathered[] | null): void {
+  gather(places: Gathered[] | null, now = false): void {
     for (const p of this.everybody) {
       const g = places?.find((q) => q.id === p.id) ?? null;
       if (!g && !p.post && !p.now) continue;
       p.post = g;
       p.wait = 0;
-      this.move(p, 0);
+      if (now) this.due(p);
+      else this.move(p, 0);
     }
     // A new day, or the end of a scene: they may be found together again.
     if (!places) this.company.afresh();
@@ -532,8 +533,15 @@ export class People implements Asked {
     }
     if (!g) p.enter(p.id === 'colm' ? 'walk' : p.id === 'tadhg' ? 'look' : 'work');
   }
+  private scarfed = false;
+  scarf(on: boolean): void {
+    this.scarfed = on;
+    const o = this.find('grainne')?.parts.scarf;
+    if (o) o.visible = on;
+  }
   /** What goes with them, and what stays where they work. */
   private carrying(p: Islander<AnyId>): void {
+    if (p.parts.scarf) p.parts.scarf.visible = this.scarfed;
     for (const k of ['needle', 'net', 'letter', 'brush', 'ball', 'pot', 'glass', 'book', 'stub'])
       if (p.parts[k]) p.parts[k].visible = !p.posted && !p.out;
     this.bring(p);
@@ -1114,13 +1122,14 @@ export class People implements Asked {
     yaw: 0,
     speed: 0,
     t: 0,
-    stray: (at: THREE.Vector3 | null): void => {
+    stray: (at: THREE.Vector3 | null, yaw?: number): void => {
       const e = this.ewe;
       e.on = !!at;
       e.led = false;
       e.speed = 0;
       if (!at) return void this.stray?.clear();
       e.position.copy(at);
+      if (yaw !== undefined) e.yaw = yaw;
     },
     lead: (on: boolean): void => {
       this.ewe.led = on;
@@ -1215,8 +1224,10 @@ export class People implements Asked {
       stand('boat', things.currach(), p.place.mid!, p.place.yaw);
       hold('brush', things.brush());
       hold('letter', things.letter()).visible = false;
-    } else if (p.id === 'grainne') hold('ball', things.football());
-    else if (p.id === 'colm') {
+    } else if (p.id === 'grainne') {
+      hold('ball', things.football());
+      worn('scarf', things.goodScarf(), 'chest');
+    } else if (p.id === 'colm') {
       worn('bag', things.satchel(), 'chest');
       hold('letter', things.letter());
     } else if (p.id === 'ingrid') {

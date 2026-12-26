@@ -38,9 +38,9 @@ const when = (marks: Record<string, StoryLine[]>, otherwise: StoryLine[]): If =>
 /** Colm, on the night of the gale. He sent the card on the first day, and pretended he had not. */
 const colmLetter = (...found: (string | StoryLine)[]): StoryLine[] => [
   line('I saw the lamp. I said to Packie, that lamp is never lit. He said, well, it is now, so row at it.'),
-  felt('worried', line("I have something for you. I had it under my shirt. It's the only thing on me that is dry.")),
-  line('My aunt was a nurse, over at the cottage hospital. She died in the spring, and I found this in a drawer.'),
-  line("It's to Dan Coyle's people. She never posted it."), felt('worried', line("On Wednesday, at midnight, I got as far as Nóra's gate with it. And I went home.")),
+  shown('unsent', felt('worried', line("I have something for you. I had it under my shirt. It's the only thing on me that is dry."))),
+  shown('unsent', line('My aunt was a nurse, over at the cottage hospital. She died in the spring, and I found this in a drawer.')),
+  shown('unsent', line("It's to Dan Coyle's people. She never posted it.")), felt('worried', line("On Wednesday, at midnight, I got as far as Nóra's gate with it. And I went home.")),
   felt('grieving', line('She told me the name of the child, near the end. Una.')),
   ...say(...found),
   you("It isn't for me."),
@@ -293,7 +293,7 @@ export const chapters: Chapter[] = [
         good: say("My father would have found something wrong with that. He'd have had to put on his glasses.", "I'm keeping it. I'll know what it's for when I need it."),
         poor: say('Well. Nobody could say a machine did it.', "I'm keeping it all the same. I'll know what it's for when I need it."),
       },
-      { do: 'go', to: 'well', goal: 'Fill a can at the well for Packie', near: 110, act: 'Fill the can', lines: say("There's a sheep looking in my window.", 'That is forty of them awake, and Packie asleep. He must have counted them.') },
+      { do: 'go', to: 'well', goal: 'Fill a can at the well for Packie', near: 110, act: 'Fill the can', lines: say(seen('ewe', line("There's a sheep on my doorstep. She looks as if she lives here.")), 'That is forty of them awake, and Packie asleep. He must have counted them.') },
     ],
   },
   {
@@ -562,9 +562,9 @@ export const chapters: Chapter[] = [
       {
         do: 'talk', to: 'nora', goal: 'Bring the letter to Nóra on the pier',
         lines: when({
-          'lamp-nora': [line("I'm watching that lamp in case it changes its mind."), felt('grieving', you('This is for you. It is sixty years late.')), felt('grieving', line("I haven't my glasses. I have them. I can't see out of them. You read it."))],
-          'lamp-both': [line('We did that well. It only took the two of us and a box of matches.'), felt('grieving', you('This is for you. It is sixty years late.')), felt('grieving', line("I haven't my glasses. I have them. I can't see out of them. You read it."))],
-        }, [line("You trimmed that lamp too high. I fixed it. It's all right."), felt('grieving', you('This is for you. It is sixty years late.')), felt('grieving', line("I haven't my glasses. I have them. I can't see out of them. You read it."))]),
+          'lamp-nora': [line("I'm watching that lamp in case it changes its mind."), shown('unsent', felt('grieving', you('This is for you. It is sixty years late.'))), shown('unsent', felt('grieving', line("I haven't my glasses. I have them. I can't see out of them. You read it.")))],
+          'lamp-both': [line('We did that well. It only took the two of us and a box of matches.'), shown('unsent', felt('grieving', you('This is for you. It is sixty years late.'))), shown('unsent', felt('grieving', line("I haven't my glasses. I have them. I can't see out of them. You read it.")))],
+        }, [line("You trimmed that lamp too high. I fixed it. It's all right."), shown('unsent', felt('grieving', you('This is for you. It is sixty years late.'))), shown('unsent', felt('grieving', line("I haven't my glasses. I have them. I can't see out of them. You read it.")))]),
       },
       {
         do: 'read', title: "To Dan Coyle's People, Inishfan",
@@ -647,13 +647,13 @@ export const chapters: Chapter[] = [
             line('I found out what your cloth was for. The county man was blue with the cold.'),
             line('He sent back to ask what shop it came from.'),
             you('What did you say?'),
-            line('I said, one of the houses on your list.'),
+            line('I said, one of the houses on your list. Look out for him. You will know your own colours.'),
           ],
           'loom:poor': [
             line('I found out what your cloth was for. The county man was blue with the cold.'),
             line('He put his head out through one of the holes. He thinks that is how we wear it.'),
             you('Did nobody tell him?'),
-            line('He was so pleased. He asked who made it. I said, one of the houses on your list.'),
+            line('He was so pleased. Look out for him. You will know your own colours.'),
           ],
         }, [
           line("The county man was blue with the cold. I sent him down the last of my father's cloth."),
@@ -666,7 +666,7 @@ export const chapters: Chapter[] = [
         do: 'talk', to: 'packie', goal: 'Sit with Packie',
         lines: when({
           'packie-forty': [...chair, felt('grieving', line('I told them there are forty. Out loud. You were right.')), line("They took it very well.")],
-          'packie-kind': [...chair, felt('warm', line("Forty-one, you told me. So I went over and bought one. She's in the porch. Now neither of us is a liar."))],
+          'packie-kind': [...chair, felt('warm', line('Forty-one, you told me. So I went over and bought one.')), seen('ewe', line("That's her. Now neither of us is a liar."))],
         }, [...chair, line("I counted them for the county man, and I fell asleep."), line('He put down: some sheep.')]),
       },
       {

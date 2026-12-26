@@ -35,11 +35,11 @@ export class Hud {
     call.classList.add('on');
     this.aim(turn);
   }
-  /** Kept on the side it came from as she turns to it. */
+  /** Kept on the side it came from as she turns to it; from behind her, still clear of the words under the picture. */
   aim(turn: number): void {
     const x = Math.sin(turn);
     const y = -Math.cos(turn);
-    this.call.style.transform = `translate(${(50 + x * 42).toFixed(2)}cqw, ${(44 + y * 27).toFixed(2)}cqh)`;
+    this.call.style.transform = `translate(${(50 + x * 42).toFixed(2)}cqw, ${(44 + y * (y > 0 ? 17 : 27)).toFixed(2)}cqh)`;
     (this.call.firstElementChild as SVGElement).style.rotate = `${turn.toFixed(3)}rad`;
   }
   dispose(): void {

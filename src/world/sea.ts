@@ -173,21 +173,30 @@ void main() {
   vec3 c = body * light;
   c *= 1.0 - 0.45 * gale * smoothstep(0.15, -0.75, big.w); // the troughs lie in the shade of the waves on either side
   // light through the back of a wave
+  // the great sea by itself: how far ahead of its crest this is, in half widths, and how much of it there is
+  vec2 way = vec2(${f(ROLLERS[0].x)}, ${f(ROLLERS[0].z)}); float ahead = 9.0, tall = 0.0;
+  if (gale > 0.0 && uGreat.y > 0.5) { ahead = (dot(vAt, way) - uGreat.x) / uGreat.z; tall = gale * smoothstep(1.5, 6.0, uGreat.y) * exp(-ahead * ahead); }
   float thin = clamp(vCrest * 1.6 + 0.15 + max(big.w, 0.0) * 0.9, 0.0, 1.0) * pow(max(dot(v, aSunDir) * 0.5 + 0.5, 0.0), 3.0);
   c += vec3(0.05, 0.34, 0.27) * thin * aSunCol * sun * 0.35;
 
+  if (gale > 0.0) { // under a gale's sky there is no sun to do it: the top of a steep wave is thin, and the sky behind it shows through green
+    float lip = max(smoothstep(0.45, 1.05, big.w) * 0.45, smoothstep(0.50, 0.97, tall)) * smoothstep(-0.02, 0.22, dot(lean, normalize(v.xz + 1e-4))) * (0.75 + 0.5 * r1.b);
+    c += vec3(0.040, 0.150, 0.118) * lip * gale * (aAmbSky * 0.95 + aHorizon * 0.25 + aSunCol * 0.2);
+  }
+
   // sky on the surface
   float nv = max(dot(n, -v), 0.0);
-  float fr = 0.025 + 0.90 * pow(max(1.0 - nv, 0.0), 4.2);
+  float fr = 0.025 + 0.90 * pow(max(1.0 - max(nv, 0.20 * gale), 0.0), 4.2); // rough water is never seen quite edge on
   fr *= mix(1.0, 0.72, smoothstep(60.0, 900.0, L)); fr *= 1.0 - beach * 0.62 * smoothstep(0.55, 0.05, depth); // the last thin sheet of it is broken and full of sand
   { float face = bore * smoothstep(1.8, 0.2, (1.0 - surf.x) * gap); fr *= 1.0 - 0.55 * face; c *= 1.0 - 0.25 * face; }
   vec3 r = reflect(v, n);
   r.y = abs(r.y) + 0.02;
+  r.y = mix(r.y, 0.26 + 0.55 * r.y, 0.85 * gale); // water this rough mirrors a wide piece of sky at once, never the bright line at its foot by itself
   r = normalize(r);
   vec3 sky = skAir(r);
   { // clouds in the water: many small facets blur them, more so far off, so they tint it and never lie on it like a sheet
     vec4 cl = vec4(0.0);
-    for (int k = 0; k < TAPS; k++) { float a = float(k) * 2.4; cl += skCloudAt(normalize(r + vec3(cos(a), 0.45, sin(a)) * 0.045 * float(k)), 0.0); }
+    for (int k = 0; k < TAPS; k++) { float a = float(k) * 2.4; cl += skCloudAt(normalize(r + vec3(cos(a), 0.45, sin(a)) * 0.045 * float(k)), 0.0); if (gale > 0.5) { cl *= float(TAPS) * 0.6; break; } }
     cl /= float(TAPS);
     cl *= mix(0.62, 0.45, smoothstep(20.0, 300.0, L)); sky = sky * (1.0 - cl.a) + cl.rgb; }
   c = mix(c, sky, fr);
@@ -248,17 +257,36 @@ void main() {
     rim = beach * max(smoothstep(0.42 + 0.5 * lace, 0.05, out1) * mix(0.28, 1.0, still1) * smoothstep(0.22, 0.55, froth + 0.14 * still1), 0.75 * vein * smoothstep(4.5, 0.4, out1) * mix(0.35, 1.0, still1));
   }
   float cap = smoothstep(mix(0.62, 0.20, aStorm), mix(0.95, 0.62, aStorm), vCrest + (lace - 0.5) * 0.7) * smoothstep(0.05, 0.5, aStorm + 0.12);
-  if (gale > 0.0) { // the highest crests topple: white along the lip, and down the back a trail of lace
-    float tip = big.w + (texture2D(tNoise, q * 0.019 - wd * aTime * 0.02).r - 0.5) * 0.9 + (lace - 0.5) * 0.30, down = dot(big.yz, vec2(0.985, 0.17));
-    cap = max(cap * (1.0 - 0.6 * gale), gale * max(smoothstep(0.26, 0.60, tip + 0.25 * (froth - 0.5)) * (0.55 + 0.45 * smoothstep(0.04, -0.08, down)), 0.75 * smoothstep(-0.15, 0.40, tip) * smoothstep(-0.02, 0.09, down) * max(vein, smoothstep(0.52, 0.72, froth))));
-  }
   // long threads of spume drawn out down the wind, broken and wandering
-  float streak = 0.0;
-  if (aStorm > 0.3) { vec2 along = vec2(dot(q, wd), dot(q, vec2(-wd.y, wd.x)) + (r1.g - 0.5) * 7.0 + (lace - 0.5) * 2.0);
-    streak = smoothstep(0.075, 0.0, abs(texture2D(tNoise, along * vec2(0.008, 0.055)).g - 0.5)) * smoothstep(0.42, 0.62, fine * 0.6 + r2.g * 0.4) * smoothstep(0.3, 0.9, aStorm) * 0.55; }
+  float streak = 0.0, spume = 0.0;
+  if (gale > 0.0) {
+    // Two sets of long torn threads: one lies down the faces, the other down the wind. Foam is wherever a thread stands higher than the water is bare,
+    // so that as it grows scarce the wide white breaks into streaks, the streaks into threads, and the threads go out.
+    float bend = (r1.r - 0.5) * 4.0 + (r2.r - 0.5) * 0.9, down = dot(big.yz, way);
+    vec2 fa = vec2(dot(q, way), dot(q, vec2(-way.y, way.x)) + bend), wa = vec2(dot(q, wd), dot(q, vec2(-wd.y, wd.x)) + bend * 0.7);
+    float run = texture2D(tNoise, fa * vec2(0.015, 0.050)).b * 0.6 + texture2D(tNoise, fa * vec2(0.052, 0.170) + 0.37).b * 0.4;
+    float drawn = texture2D(tNoise, wa * vec2(0.006, 0.030) + 0.61).b * 0.6 + texture2D(tNoise, wa * vec2(0.021, 0.110)).b * 0.4;
+    // near to, a thread is itself a net of bubbles, whole in its middle and all holes at its edge
+    float bubbles = (clamp(froth * 1.7 - 0.25, 0.0, 1.0) - 0.45) * mix(0.35, 0.85, smoothstep(150.0, 30.0, L)), holes = 1.0 - 0.38 * (1.0 - net) * smoothstep(70.0, 12.0, L);
+    // how white it is: along the lip, and from there down the front
+    float tip = big.w + (r1.r - 0.5) * 0.7, front2 = smoothstep(0.03, -0.05, down), white = smoothstep(0.05, 0.95, tip) * mix(0.34, 0.74, front2);
+    float after = smoothstep(-0.55, 0.45, tip) * (1.0 - front2) * 0.55;
+    if (tall > 0.0) {
+      float g2 = smoothstep(2.0, 6.0, uGreat.y) * gale, edge2 = ahead + (r1.r - 0.5) * 0.30 + (run - 0.5) * 0.55;
+      white = mix(white, max(1.05 * smoothstep(0.62, 0.12, edge2), 0.62 * smoothstep(1.90, 0.30, edge2)) * smoothstep(-0.42, -0.06, edge2), g2 * smoothstep(2.6, 1.6, abs(ahead)));
+      after = max(after, g2 * 0.95 * smoothstep(-2.6, -0.25, ahead) * smoothstep(0.10, -0.20, ahead));
+    }
+    float full = clamp((run - 1.00 + 1.02 * white) * 2.0, 0.0, 1.15); spume = smoothstep(0.28, 0.88, full + bubbles * smoothstep(0.0, 0.25, full)) * mix(holes, 1.0, 0.5 * smoothstep(0.6, 0.95, white)) * mix(0.60, 1.0, smoothstep(0.25, 0.75, white));
+    spume = max(spume, after * smoothstep(0.40, 0.62, run * 0.5 + web * 0.5) * mix(max(vein, 0.35 * smoothstep(0.5, 0.75, froth)), 0.35, smoothstep(60.0, 160.0, L)) * 0.80); // what it leaves behind is a net with clear water in it
+    float thread = clamp((drawn - 0.52) * 2.6, 0.0, 1.0); streak = smoothstep(0.25, 0.95, thread + bubbles * smoothstep(0.0, 0.3, thread)) * holes * 0.60 * (1.0 - 0.6 * white);
+    // the thick of it is heaped and torn as well: ridges the wind has combed, and grey hollows between
+    spume *= 1.0 - 0.42 * smoothstep(0.55, 1.0, full) * smoothstep(0.62, 0.22, run * 0.45 + froth * 0.75) - 0.16 * smoothstep(0.55, 1.0, full) * (1.0 - r2.a);
+    spume *= gale; streak *= gale; cap *= 1.0 - gale;
+  } else if (aStorm > 0.3) { vec2 along = vec2(dot(q, wd), dot(q, vec2(-wd.y, wd.x)) + (r1.g - 0.5) * 7.0 + (lace - 0.5) * 2.0);
+    streak = web * smoothstep(0.075, 0.0, abs(texture2D(tNoise, along * vec2(0.008, 0.055)).g - 0.5)) * smoothstep(0.42, 0.62, fine * 0.6 + r2.g * 0.4) * smoothstep(0.3, 0.9, aStorm) * 0.55; }
   float foam = max(edge * max(vein * 0.8, smoothstep(0.44, 0.78, froth + (net - 0.35) * 0.30 + edge * 0.26)), max(max(front * smoothstep(0.26, 0.56, froth + front * 0.10) * (0.70 + 0.30 * fine + 0.12 * net), trail * vein * 0.85), rim));
   foam = max(foam, max(slam * smoothstep(0.75, 0.25, 1.0 - froth) * smoothstep(0.25, 0.7, slam), slam * vein * 0.9));
-  foam = max(foam, max(cap * smoothstep(0.35, 0.75, web + cap * 0.3), streak * web));
+  foam = max(foam, max(cap * smoothstep(0.35, 0.75, web + cap * 0.3), max(spume, streak)));
   foam = max(foam, apron * (0.30 + 0.85 * smoothstep(0.30, 0.62, froth * 0.5 + texture2D(tNoise, q * 0.13).r * 0.5)));
   foam *= mix(1.0, 0.35, smoothstep(250.0, 1400.0, L));
   vec3 fl = vec3(0.80, 0.86, 0.86) * (aAmbSky * 0.75 + aSunCol * sun * 0.42 * (0.35 + max(aSunDir.y, 0.0)));
@@ -298,7 +326,7 @@ void main() {
 
   // lighthouse beams sweeping the water
   vec3 bm = skBeams(vP, n);
-  c += dimly * bm * (0.055 + 0.30 * foam + 0.25 * smoothstep(0.5, 0.7, dab));
+  c += dimly * bm * (0.055 + 0.30 * foam + mix(0.25 * smoothstep(0.5, 0.7, dab), 0.05 + 0.22 * fr + 0.10 * fine * fine, gale)); // rough water scatters a beam evenly
   c += vec3(0.6, 0.75, 1.0) * aFlash * (0.04 + 0.25 * fr) * mix(0.15, 1.0, dimly);
 
   float alpha = clamp(1.0 - exp(-depth * mix(0.62, 1.3, aStorm) / max(nv, 0.35) * 0.8), 0.0, 1.0);
@@ -326,15 +354,20 @@ void main() {
   float kk = ${f(6.2832 / ROLLERS[0].length)}, w0 = ${f(Math.sqrt(9.8 * 6.2832 / ROLLERS[0].length) * 0.82)};
   float at = dot(xz, dir) * kk - w0 * t0 + ${f(ROLLERS[0].start)}, off = mod(1.95 - at + 3.14159, 6.28318) - 3.14159;
   xz += dir * (off / kk + k * per * w0 / kk);
+  // when the great sea comes, most of them are torn off its crest instead
+  float big = aSeed.y < 0.75 ? smoothstep(3.0, 6.0, uGreat.y) : 0.0, gust = 0.0;
+  if (big > 0.5) { vec2 side = vec2(-dir.y, dir.x); gust = 1.0; xz = dir * (uGreat.x + 1.0) + side * (dot(cameraPosition.xz, side) + (h.x - 0.5) * 110.0); }
   vec2 e = abs(xz) - 760.0; float bed = max(e.x, e.y) > 0.0 ? -42.0 : skHeight(xz), g = skRough(xz, aTide - bed);
   vec4 r = g > 0.0 ? skRollers(xz, 0.0) : vec4(0.0);
   float d = distance(xz, cameraPosition.xz);
-  vA = g * smoothstep(0.30, 0.65, r.w) * smoothstep(0.0, 0.18, k) * smoothstep(1.0, 0.35, k) * smoothstep(3.0, 9.0, d) * smoothstep(150.0, 80.0, d);
+  vA = g * smoothstep(0.30, 0.65, r.w) * smoothstep(0.0, 0.18, k) * smoothstep(1.0, 0.35, k) * smoothstep(3.0 + 9.0 * gust, 9.0 + 17.0 * gust, d) * smoothstep(150.0, 80.0, d);
   vQ = position.xy * 2.0; vS = aSeed.x * 7.0 + n;
-  float size = 1.3 + 2.8 * k + aSeed.y;
-  vec3 p = vec3(xz.x, aTide + g * r.x + 0.25 + 0.5 * k, xz.y) + vec3(wd.x, 0.05, wd.y) * k * (2.5 + 3.0 * aSeed.x);
+  float size = (1.3 + 2.8 * k + aSeed.y) * (1.0 + 0.5 * gust);
+  vec3 p = vec3(xz.x, aTide + g * r.x + 0.25 + 0.5 * k, xz.y) + vec3(wd.x, 0.05, wd.y) * k * (2.5 + 3.0 * aSeed.x + 5.0 * gust) + vec3(0.0, gust * (0.3 + 1.2 * k * aSeed.w), 0.0);
   vec3 run = normalize(vec3(wd.x, 0.10, wd.y)), side = vec3(0.0, 1.0, 0.0);
-  p += run * position.x * size * 1.9 + side * position.y * size * 0.55 + vec3(-wd.y, 0.0, wd.x) * (position.x * 0.3 + position.y * 0.5) * size;
+  // it blows toward whoever faces the great sea, and a card seen along its length is only a line: those turn to the eye
+  run = normalize(mix(run, vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) + vec3(0.0, 0.25, 0.0), gust));
+  p += run * position.x * size * (1.9 - 0.5 * gust) + side * position.y * size * (0.55 + 0.35 * gust) + vec3(-wd.y, 0.0, wd.x) * (1.0 - gust) * (position.x * 0.3 + position.y * 0.5) * size;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, step(0.002, vA));
 }`;
 const sprayF = /* glsl */ `
@@ -342,8 +375,8 @@ ${ATM}
 uniform sampler2D tNoise;
 varying vec2 vQ; varying float vA, vS;
 void main() {
-  float n = texture2D(tNoise, vQ * vec2(0.05, 0.13) + vS * 0.37 - vec2(aTime * 0.05, 0.0)).g * 0.6 + texture2D(tNoise, vQ * vec2(0.13, 0.31) + vS).g * 0.4;
-  float a = vA * smoothstep(1.0, 0.15, length(vQ * vec2(1.0, 0.95))) * smoothstep(0.32, 0.72, n) * 0.55;
+  float n = texture2D(tNoise, vQ * vec2(0.05, 0.13) + vS * 0.37 - vec2(aTime * 0.05, 0.0)).r * 0.6 + texture2D(tNoise, vQ * vec2(0.055, 0.11) + vS).a * 0.4;
+  float a = vA * smoothstep(1.0, 0.15, length(vQ * vec2(1.0, 0.95))) * smoothstep(0.30, 0.80, n) * 0.60;
   gl_FragColor = vec4(aAmbSky * 0.80 + aSunCol * 0.14 + aHorizon * 0.18 + vec3(0.6, 0.75, 1.0) * aFlash * 0.4, a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

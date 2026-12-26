@@ -397,6 +397,7 @@ p.kit small { display: block; font-size: 14px; line-height: 1.2; opacity: 0.8; }
 .gallery .shells { position: absolute; top: 6px; right: 7px; font-size: 17px; }
 .earned { position: absolute; left: 0; right: 0; top: 40vh; display: grid; justify-items: center; gap: 4px; padding: 0 20px; text-align: center; pointer-events: none; opacity: 0; transition: opacity 0.4s; }
 .earned.on { opacity: 1; }
+.scene .earned.on { opacity: 0; }
 .earned .shells { font-size: clamp(38px, 5.4vw, 58px); gap: 8px; }
 .earned.on .shells b { animation: lay-shell 0.5s cubic-bezier(0.2, 1.5, 0.5, 1) both; }
 .earned.on .shells b:nth-child(2) { animation-delay: 0.28s; }

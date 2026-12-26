@@ -6,7 +6,7 @@ import { clamp, damp, lerp } from '../core/math';
 import { even } from '../game/form';
 import { ASKS, upTo, worthOf } from '../game/shells';
 import type { Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World } from '../core/types';
-import { GATES, HOLD, PEN, penGate } from './course';
+import { GATES, HOLD, PEN, pen, penGate } from './course';
 import { Field, Frame, findField } from './field';
 import { Flock, Work, advice, type Dog, type Order } from './flock';
 import type { Ending } from '../pastime/finish';
@@ -394,6 +394,14 @@ class Trials implements Sport {
     p.yaw += Math.atan2(Math.sin(face - p.yaw), Math.cos(face - p.yaw)) * (1 - Math.exp(-6 * dt));
     this.blow = Math.max(0, this.blow - dt);
     p.gesture = this.blow > 0 && pace < 0.5 ? 'whistle' : 'none';
+  }
+
+  /** At the rail of the pen, on the side its gate does not swing to, looking up the field. */
+  onlooker(out: THREE.Vector3): number {
+    const by = pen(-PEN.half - 0.75, 1.1);
+    this.field.ground(by.x + 4, by.z + 12, v);
+    this.field.ground(by.x, by.z, out);
+    return Math.atan2(v.x - out.x, v.z - out.z);
   }
 
   camera(dt: number, position: THREE.Vector3, target: THREE.Vector3): number {

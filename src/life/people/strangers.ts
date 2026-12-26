@@ -9,6 +9,7 @@ import type { GuestId } from '../../story/people';
 import { lerp, smooth } from '../rig';
 import type { FolkLook } from '../player/folk';
 import * as wear from '../player/wardrobe';
+import { woven } from '../../loom/yarns';
 import { shawl } from './clerk';
 import { glasses, hair, hem } from './looks';
 
@@ -311,11 +312,18 @@ const mac = (to: number, wide = 0.176, deep = 1) =>
   hem([{ colour: PROOF, from: 1.052, to, wide: [wide, wide + 0.062], round: Math.PI, deep, kind: 'twill' }]);
 
 const MACINTOSH = 0x99917b;
-/** The skirts of his raincoat, and Delia's father's cloth, which is not his. */
+/** The colours she wove on Tuesday, long threads and cross threads together and the flecks along the end; or Delia's father's grey, if she wove none. */
+const tweedOf = (): [number, number, number] => {
+  const y = woven();
+  if (!y) return [0x8696a2, 0x566777, 0x6f7f8b];
+  const [warp, weft, fleck] = y.map((h) => new THREE.Color(h));
+  return [warp.getHex(), fleck.getHex(), weft.getHex()];
+};
+/** The skirts of his raincoat, and a cloth from Delia's loom, which is not his. */
 const tails = (bone: (name: string) => number): THREE.BufferGeometry => {
   const parts = [
     hem([{ colour: MACINTOSH, from: 0.985, to: 0.5, wide: [0.192, 0.236], round: -2.5, kind: 'twill' }])(bone),
-    shawl(0x8696a2, 0x566777)(bone),
+    shawl(...tweedOf())(bone),
   ];
   const all = mergeGeometries(parts)!;
   for (const g of parts) g.dispose();

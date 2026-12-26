@@ -299,6 +299,15 @@ const SHEETS = {
       words(g, 'éire', w - 50, 62, `26px 'Uncial', Georgia, serif`, '#eef3e6', 'center');
     },
   },
+  unsent: {
+    wide: 0.16,
+    high: 0.108,
+    paper: '#dfcfa6',
+    crumple: 0.0006,
+    draw(g) {
+      ['To Dan Coyle’s', 'people,', 'Inishfan.'].forEach((s, i) => words(g, s, 58 + i * 16, 104 + i * 50, `italic 42px ${HAND}`));
+    },
+  },
   docket: {
     wide: 0.105,
     high: 0.078,
@@ -535,6 +544,7 @@ export function propsFor(what: Exhibit, keep: Keep, solid: boolean): Prop[] | nu
     case 'plan':
     case 'tides':
       return [paper(what, 'both')];
+    case 'unsent':
     case 'dublin':
     case 'rule':
     case 'blank':

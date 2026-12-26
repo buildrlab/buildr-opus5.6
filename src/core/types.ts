@@ -548,6 +548,8 @@ export interface World extends Module {
 
 /** Football and hurling practice. The core calls it, and hands over the player and the camera while `active`. */
 export interface Sport extends Module {
+  /** Where somebody can stand and look on without being in the way: puts it in `out`, and returns which way they face. */
+  onlooker?(out: THREE.Vector3): number;
   /** Whatever stands about for it, which stops walkers too. */
   colliders: Collider[];
   /** True from taking it up until it ends. The core stops walking, jumping and following. */
@@ -737,8 +739,8 @@ export interface People {
   talk(id: AnyId | null): void;
   /** The eyes of whoever she is talking to, in `out`. False when it is nobody. */
   facing?(out: THREE.Vector3, id?: AnyId): boolean;
-  /** Puts some of them somewhere for a scene, to stay and be talked to there. Null sends everybody home. */
-  gather?(places: Gathered[] | null): void;
+  /** Puts some of them somewhere for a scene, to stay and be talked to there. Null sends everybody home. With `now` they are there at once, for while the picture is dark. */
+  gather?(places: Gathered[] | null, now?: boolean): void;
   /** Sorcha keeps her brush to this place along the boat, in metres from the middle of it, or goes back to where she likes with null. */
   tar?(along: number | null): void;
   /** Who she is on her way to for the story. They stay where they work, and nobody calls on them. Null once she has been. */
@@ -759,6 +761,8 @@ export interface People {
   flee?(id: AnyId, to: THREE.Vector3): () => boolean;
   /** Takes the real thing out and holds it up to be seen, looking at it and at her, for as long as it is talked about. Null puts it away. Nothing happens for what nobody could hold (cups, plate, gap, statements). */
   show?(id: AnyId, what: Exhibit | null): void;
+  /** Gráinne has Nóra's good scarf on, or has not. */
+  scarf?(on: boolean): void;
   /** Walks somebody `gather` has put somewhere to another place, round walls, at `pace` metres a second (0.8 if not given), still in the same pose. They stay there until they are gathered elsewhere; null stops them where they are. What it returns says whether they are there yet. */
   stroll?(id: AnyId, to: THREE.Vector3 | null, pace?: number): () => boolean;
   /** Sits them on the middle thwart of a boat, to go wherever it goes, down included. Null gives them back. */
@@ -768,7 +772,7 @@ export interface People {
   /** Tadhg against Bosun, on foot. `done` when both are there. */
   race?(to: THREE.Vector3, done: () => void): void;
   /** The ewe Packie is short of: where she strayed to, and whether she is coming along behind the dog. Null `at` puts her away. */
-  ewe?: { position: THREE.Vector3; stray(at: THREE.Vector3 | null): void; lead(on: boolean): void };
+  ewe?: { position: THREE.Vector3; stray(at: THREE.Vector3 | null, yaw?: number): void; lead(on: boolean): void };
 }
 
 /** `away` is nowhere to be found. `write` is the sergeant at the table in the lock-up; `confess` is standing in front of it, each in their own way. `grip` is standing over somebody who sits, with a hand on their shoulder. `lie` is Manus on his back under his own coat, for good. `bun` and `leaving` are the county man's: eating at the edge of the band, and stood with his case and a loaf, which he keeps when `stroll` walks him off. */
@@ -844,7 +848,7 @@ export interface PubMore {
 export type Mood = 'calm' | 'warm' | 'worried' | 'afraid' | 'angry' | 'grieving' | 'lying' | 'shut';
 
 /** Things held up to be looked at while they are talked about: drawn in src/saga/exhibit.ts. */
-export type Exhibit = 'hands' | 'tides' | 'statements' | 'row' | 'raddle' | 'plan' | 'order' | 'rule' | 'bundle' | 'blank' | 'gap' | 'whistle' | 'will' | 'sworn' | 'lantern' | 'dublin' | 'nobox' | 'noras' | 'ticked' | 'cups' | 'plate' | 'raining' | 'sunday' | 'shoe' | 'ticket';
+export type Exhibit = 'hands' | 'unsent' | 'tides' | 'statements' | 'row' | 'raddle' | 'plan' | 'order' | 'rule' | 'bundle' | 'blank' | 'gap' | 'whistle' | 'will' | 'sworn' | 'lantern' | 'dublin' | 'nobox' | 'noras' | 'ticked' | 'cups' | 'plate' | 'raining' | 'sunday' | 'shoe' | 'ticket';
 
 export type Tale = 'tory' | 'eye' | 'foretold' | 'tower' | 'robbed' | 'over' | 'forge' | 'stranger' | 'iron' | 'afraid' | 'home' | 'dan' | 'boards' | 'turned';
 export interface StoryLine {
@@ -852,7 +856,7 @@ export interface StoryLine {
   /** Held up for as long as this line is on. The same one on the next line stays up. */
   show?: Exhibit;
   /** Something they point at or talk about, which the picture goes to for this line. */
-  view?: 'dog' | 'homes' | 'isle' | 'name' | 'hill' | 'over' | 'cave' | 'lit' | 'dark' | 'inside' | 'asleep' | 'awake' | 'call' | 'grief' | 'county' | 'seat';
+  view?: 'dog' | 'homes' | 'isle' | 'name' | 'hill' | 'over' | 'cave' | 'lit' | 'dark' | 'inside' | 'asleep' | 'awake' | 'call' | 'grief' | 'county' | 'seat' | 'ewe';
   /** One picture of the old story, in the smoke over the fire. The same one on the next line stays up. */
   tale?: Tale;
   /** How they look as they say it, and until they say something else. */

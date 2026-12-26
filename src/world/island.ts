@@ -1294,10 +1294,11 @@ export function createIsland(rng: RngFactory): Island {
       // trodden earth before the door
       splat[o * 4] = Math.max(splat[o * 4], 255 * 0.47 * smooth(1, 0.55, hyp(a / 7.5, (f - 4.6) / 3.8) + n2 * 0.12));
     }
-    if (hamlet && Math.abs(x - hamlet.position.x) < 23 && Math.abs(z - hamlet.position.z) < 23) {
+    if (hamlet && Math.abs(x - hamlet.position.x) < 34 && Math.abs(z - hamlet.position.z) < 34) {
       const dx = x - hamlet.position.x, dz = z - hamlet.position.z, s = Math.sin(hamlet.yaw), k = Math.cos(hamlet.yaw), a = dx * k - dz * s, f = dx * s + dz * k;
       splat[o * 4] = Math.max(splat[o * 4], 255 * 0.45 * smooth(1, 0.5, hyp(a / 9, (f - 5.4) / 4.2) + n2 * 0.25));
       splat[o * 4 + 1] *= smooth(14, 22, hyp(a, f));
+      splat[o * 4 + 2] *= smooth(20, 33, hyp(a, f) + n2 * 6); // down on the shore they still built on turf, never on open sand
     }
     if (field) splat[o * 4 + 1] *= smooth(-1, 8, fieldAt(x, z)); // grazed: no heather
     if (cut && Math.abs(x - cut.position.x) < 12 && Math.abs(z - cut.position.z) < 12) {

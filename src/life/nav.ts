@@ -28,6 +28,8 @@ export class Nav {
   private height = new Float32Array(N * N);
   private weight = new Float32Array(N * N).fill(1);
   private blocked = new Uint8Array(N * N);
+  /** Squares with some of a house or a great rock in them, though their middles may be clear of it. */
+  private beside = new Uint8Array(N * N);
   private trail = new Uint8Array(N * N);
   private heights = 0;
   private trod = new Map<number, { sum: number; n: number }>();
@@ -41,7 +43,7 @@ export class Nav {
   travel(): void {
     const { world } = this;
     this.weight.fill(1);
-    for (const a of [this.blocked, this.trail, this.walls]) a.fill(0);
+    for (const a of [this.blocked, this.beside, this.trail, this.walls]) a.fill(0);
     this.trod.clear();
     this.answers.length = 0;
     this.heights = 0;
@@ -112,16 +114,23 @@ export class Nav {
     const ground = this.world.heightAt(c.x, c.z);
     if (c.y1 < ground + 0.7 || c.y0 > ground + 1.4) return;
     const pad = 0.42;
+    // A thin wall has its gates, but nobody goes through a house.
+    const solid = (c.kind === 'cylinder' ? c.r : Math.min(c.hx, c.hz)) >= 1;
     const r = (c.kind === 'cylinder' ? c.r : Math.hypot(c.hx, c.hz)) + pad;
     for (let j = square(c.z - r); j <= square(c.z + r); j++)
       for (let i = square(c.x - r); i <= square(c.x + r); i++) {
         if (i < 0 || j < 0 || i >= M || j >= M) continue;
-        if (insideCollider(c, middle(i), middle(j), pad)) this.walls[j * M + i] = 1;
+        if (!insideCollider(c, middle(i), middle(j), pad)) continue;
+        if (solid) {
+          this.walls[j * M + i] = 2;
+          const n = this.cell(middle(i), middle(j));
+          if (n >= 0) this.beside[n] = 1;
+        } else this.walls[j * M + i] ||= 1;
       }
   }
 
   private shut(i: number, j: number): boolean {
-    return i >= 0 && j >= 0 && i < M && j < M && this.walls[j * M + i] === 1;
+    return i >= 0 && j >= 0 && i < M && j < M && this.walls[j * M + i] > 0;
   }
 
   wallAt(x: number, z: number): boolean {
@@ -304,6 +313,16 @@ export class Nav {
     return most;
   }
 
+  /** Is there a house or a great rock on the line between the middles of two squares? */
+  private through(a: number, b: number): boolean {
+    const ax = ((a % N) + 0.5) * CELL - HALF;
+    const az = (Math.floor(a / N) + 0.5) * CELL - HALF;
+    const dx = ((b % N) + 0.5) * CELL - HALF - ax;
+    const dz = (Math.floor(b / N) + 0.5) * CELL - HALF - az;
+    for (let i = 1; i < 14; i++) if (this.walls[square(az + (dz * i) / 14) * M + square(ax + (dx * i) / 14)] === 2) return true;
+    return false;
+  }
+
   /** Cost of stepping between neighbouring cells, or Infinity. */
   cost(a: number, b: number, diagonal: boolean, sea: number): number {
     if (this.blocked[b] && !this.trail[b]) return Infinity;
@@ -329,6 +348,8 @@ export class Nav {
         if (step > 1.35) c += 400;
       }
     }
+    // Round the end of the house, and not from square to square across the corner of it.
+    if ((this.beside[a] || this.beside[b]) && !(this.trail[a] && this.trail[b]) && this.through(a, b)) c += 40;
     return c * this.weight[b];
   }
 }

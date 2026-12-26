@@ -130,7 +130,10 @@ const ticket = /* html */ `<svg viewBox="0 0 320 130" role="img" aria-label="A b
     <g transform="translate(182 24) scale(0.82)">${bootee}</g>
   </svg>`;
 
-const DRAWN: Record<Exhibit, string> = { raining, sunday, shoe, ticket, hands, tides, statements, row, raddle, plan, order, rule, bundle, blank, gap, whistle, will, sworn, lantern, dublin, nobox, noras, ticked, cups, plate };
+/** Sixty years in a drawer: addressed, sealed, and never stamped. */
+const unsent = /* html */ `<div class="x-post x-old"><i class="x-unstamped"></i><p>To Dan Coyle’s people,<br>Inishfan.</p><small>Never posted</small></div>`;
+
+const DRAWN: Record<Exhibit, string> = { unsent, raining, sunday, shoe, ticket, hands, tides, statements, row, raddle, plan, order, rule, bundle, blank, gap, whistle, will, sworn, lantern, dublin, nobox, noras, ticked, cups, plate };
 
 export function exhibit(root: HTMLElement, what: Exhibit): () => void {
   const el = document.createElement('div');

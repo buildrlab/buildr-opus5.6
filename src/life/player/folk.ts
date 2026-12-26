@@ -7,7 +7,7 @@ import { Rig, clamp, lerp, smooth } from '../rig';
 import { mirror, sculpt, smoothWeights, toGeometry, type Prim, type Sculpt, type V3 } from '../sculpt';
 import { moonlit, settle, steady } from '../steady';
 import type { Gaze, Morphs } from './eyes';
-import { fabric, FLESH, lamplit, type Stuff } from './fabric';
+import { BLOOD, fabric, FLESH, lamplit, type Stuff } from './fabric';
 import { thinned } from '../thin';
 import { CROPPED, growHair, type Hair, type HairLook } from './hair';
 import { earShape } from './face';
@@ -409,6 +409,7 @@ const WORN: Stuff = {
     float mud = smoothstep(0.17, 0.02, p.y + 0.06 * cNoise(p * 40.0)) * hide;
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.066, 0.045), mud * 0.55);
     cShade = mix(cShade, 1.0, bare);
+    if (bare > 0.5) diffuseColor.rgb *= ${BLOOD};
     // The chin keeps the light off the throat.
     cShade *= mix(1.0, mix(0.58, 1.0, smoothstep(1.478, 1.415, p.y + 0.35 * max(0.0, 0.02 - p.z))), bare * step(abs(p.x), 0.12) * step(1.36, p.y));
     cRough = mix(mix(0.92, 0.46 + 0.4 * mud, hide), 0.56, bare);
@@ -646,7 +647,7 @@ export function fingered(
   // Knuckles and finger ends are pinker than the rest.
   const { position: p, color: c } = g.attributes;
   for (let i = 0; i < p.count; i++) {
-    const red = 0.2 * Math.exp(-(((p.getY(i) - 0.853) / 0.009) ** 2)) + 0.12 * clamp((0.818 - p.getY(i)) / 0.02);
+    const red = 0.3 * Math.exp(-(((p.getY(i) - 0.853) / 0.009) ** 2)) + 0.18 * clamp((0.818 - p.getY(i)) / 0.02);
     c.setXYZ(i, c.getX(i), c.getY(i) * (1 - red), c.getZ(i) * (1 - red));
     if (!dye) continue;
     // Worked in deepest at the finger ends and the knuckles, worn thin and blotched over the back of the hand, gone at the wrist.
@@ -687,7 +688,7 @@ function living(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
       look: `
         float bare = smoothstep(1.2, 1.5, vColor.r / max(vColor.b, 1e-3));
         cShade = mix(cShade, 1.0, bare);
-        diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(1.03, 0.97, 0.955), vec3(0.98, 1.01, 1.0), cNoise(p * 48.0)), bare);
+        diffuseColor.rgb *= mix(vec3(1.0), ${BLOOD}, bare);
         cRough = mix(0.92, 0.5 + 0.14 * cNoise(p * 70.0), bare);`,
       thirst: '0.25',
     });

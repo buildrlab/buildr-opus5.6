@@ -60,6 +60,81 @@ export const keptStool = () => {
   return mergeGeometries([stool, cap]);
 };
 
+/** Nóra's good scarf, on whoever she gave it to: twice round the neck and down the front. Modelled where it lies on somebody at rest. */
+export const goodScarf = () =>
+  bench((keep, m) => {
+    const wine = m(0x7c3038);
+    const cream = m(0xcdbf9f);
+    const out: THREE.Object3D[] = [];
+    /** A soft roll along `at`, `wide` by `thick`, with creases running along it. */
+    const roll = (
+      at: (u: number) => [number, number, number],
+      wide: number,
+      thick: number,
+      n: number,
+      colour: THREE.Material,
+      seed: number,
+    ) => {
+      const ROUND = 14;
+      const pos: number[] = [];
+      const index: number[] = [];
+      const p = new THREE.Vector3();
+      const q = new THREE.Vector3();
+      const along = new THREE.Vector3();
+      const side = new THREE.Vector3();
+      const outward = new THREE.Vector3();
+      for (let i = 0; i <= n; i++) {
+        const u = i / n;
+        p.set(...at(u));
+        along
+          .set(...at(Math.min(1, u + 0.01)))
+          .sub(q.set(...at(Math.max(0, u - 0.01))))
+          .normalize();
+        outward.set(p.x, 0, p.z).normalize();
+        side.crossVectors(along, outward).normalize();
+        outward.crossVectors(side, along).normalize();
+        for (let j = 0; j <= ROUND; j++) {
+          const a = (j / ROUND) * Math.PI * 2;
+          const fold = 1 + 0.16 * Math.sin(a * 5 + seed + 2.2 * Math.sin(u * 9 + seed)) + 0.07 * Math.sin(a * 9 - u * 23);
+          q.copy(p)
+            .addScaledVector(side, Math.cos(a) * wide * fold)
+            .addScaledVector(outward, Math.sin(a) * thick * fold);
+          pos.push(q.x, q.y, q.z);
+          if (i < n && j < ROUND) {
+            const k = i * (ROUND + 1) + j;
+            index.push(k, k + 1, k + ROUND + 1, k + 1, k + ROUND + 2, k + ROUND + 1);
+          }
+        }
+      }
+      const g = keep(new THREE.BufferGeometry());
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setIndex(index);
+      g.computeVertexNormals();
+      out.push(new THREE.Mesh(g, colour));
+    };
+    const loop =
+      (y: number, r: number, dip: number) =>
+      (u: number): [number, number, number] => {
+        const a = u * Math.PI * 2 + 0.5;
+        return [Math.sin(a) * r, y - dip * (0.5 + 0.5 * Math.cos(a)), Math.cos(a) * r + 0.012 * Math.max(0, Math.cos(a)) - 0.004];
+      };
+    roll(loop(1.49, 0.076, 0.026), 0.03, 0.018, 40, wine, 0.4);
+    roll(loop(1.464, 0.106, 0.034), 0.054, 0.032, 40, wine, 2.1);
+    const tail =
+      (x: number, len: number, lean: number, z: number) =>
+      (u: number): [number, number, number] => [x + lean * u, 1.43 - len * u, 0.108 + (z - 0.108) * Math.min(1, u * 2.6) ** 0.6];
+    const part = (t: (u: number) => [number, number, number], a: number, b: number) => (u: number) => t(a + (b - a) * u);
+    for (const [t, seed] of [
+      [tail(0.022, 0.27, 0.045, 0.138), 1],
+      [tail(-0.004, 0.2, -0.03, 0.134), 3],
+    ] as const) {
+      roll(part(t, 0, 0.84), 0.034, 0.009, 14, wine, seed);
+      roll(part(t, 0.84, 0.9), 0.035, 0.0095, 2, cream, seed);
+      roll(part(t, 0.9, 1), 0.034, 0.008, 3, wine, seed);
+    }
+    return out;
+  });
+
 /** A wooden netting needle, along its own +Y. */
 export const needle = () =>
   bench((keep, m) => {

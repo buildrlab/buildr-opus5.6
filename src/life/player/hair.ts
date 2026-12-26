@@ -78,6 +78,8 @@ interface Lock {
   held?: number;
   /** 1 to lie in close to the head by its end, as cut hair does. */
   close?: number;
+  /** 1 for an end as broad as the rest of it, where the scissors went across. */
+  blunt?: number;
   /** How much lighter it is at the end. */
   pale?: number;
   seed: number;
@@ -182,7 +184,7 @@ class Locks {
   }
 
   /** A ribbon along a line of points, `out` being which way is off the head at each; the wind has it from `held` on. */
-  lay(pts: THREE.Vector3[], out: THREE.Vector3[], held: number, o: Pick<Lock, 'width' | 'shade' | 'pale' | 'seed' | 'close'>) {
+  lay(pts: THREE.Vector3[], out: THREE.Vector3[], held: number, o: Pick<Lock, 'width' | 'shade' | 'pale' | 'seed' | 'close' | 'blunt'>) {
     const { rows } = this;
     const root = pts[Math.min(rows, Math.round(held))];
     const first = this.at.position.length / 3;
@@ -199,7 +201,7 @@ class Locks {
       if (n.dot(out[i]) < 0) n.negate();
       // Hair is lit through, so its underside is never as dark as a solid's: a beard would show a black strap along the jaw.
       if (n.y < -0.15) n.setY(-0.15).normalize();
-      const w = o.width * lerp(0.3, 1, smooth(0, 0.34, t)) * (1 - 0.72 * smooth(0.6, 1, t));
+      const w = o.width * lerp(0.3, 1, smooth(0, 0.34, t)) * (1 - 0.72 * (1 - 0.8 * (o.blunt ?? 0)) * smooth(0.6, 1, t));
       const free = held >= rows ? 0 : clamp((i - held) / (rows - held));
       // Dark where it grows, light at the ends.
       const s = clamp(
@@ -407,7 +409,7 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
 
   if (style === 'short' || style === 'mop') {
     const mop = style === 'mop' ? 1 : 0;
-    const N = Math.round((mop ? 1800 : 1250) * many);
+    const N = Math.round((mop ? (low ? 1800 : 2100) : 1250) * many);
     // From everywhere on the head at once, out of a whorl behind the crown.
     const whorl = dir(PI - 0.35, 1.05);
     for (let i = 0; i < N; i++) {
@@ -428,11 +430,11 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
       flow.addScaledVector(across, front * (mop ? 0.5 : 1.5));
       flow.addScaledVector(across, Math.sign(lon) * 0.35 * smooth(0.9, 1.3, a) * smooth(0.5, 0.1, lat));
       flow.addScaledVector(across, (r(1) - 0.5) * (0.35 + 0.3 * mop)).normalize();
-      const long = (0.28 + 0.2 * r(2)) * (1 + 0.6 * mop) * (0.55 + 0.45 * smooth(-0.3, 0.6, lat)) * Math.min(1.25, 0.75 + look.long * 1.8);
+      const long = (0.28 + 0.2 * r(2)) * (1 + 0.85 * mop) * (0.55 + 0.45 * smooth(-0.3, 0.6, lat)) * Math.min(1.25, 0.75 + look.long * 1.8);
       const to = from.clone().multiplyScalar(Math.cos(long)).addScaledVector(flow, Math.sin(long)).normalize();
       // It stops a finger's breadth past the line, no more; a boy's falls over his forehead.
       const tl = Math.atan2(to.x, to.z);
-      const least = line(tl) - (mop ? 0.05 + 0.2 * smooth(0.95, 0.3, Math.abs(tl)) * r(7) : 0.035);
+      const least = line(tl) - (mop ? 0.07 + (0.1 + 0.16 * r(7)) * smooth(1.0, 0.45, Math.abs(tl)) : 0.035);
       const lt = Math.asin(clamp(to.y, -1, 1));
       const end = lt < least ? dir(tl, least) : to;
       if (end.angleTo(from) < 0.07) {
@@ -440,12 +442,12 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
         continue;
       }
       put(from, end, {
-        close: 0.85 - 0.5 * mop,
+        close: 0.85 - 0.1 * mop,
         lift: 0.001,
         full: look.capped ? 0.004 : (0.004 + 0.0055 * r(5)) * (1 + 0.7 * mop) * (0.55 + 0.45 * smooth(-0.2, 0.5, lat)),
-        width: (mop ? lerp(0.0026, 0.0062, r(3) ** 1.5) : lerp(0.0035, 0.0075, r(3))) * wide,
-        shade: 0.4 + (0.2 + 0.08 * mop) * r(9),
-        pale: 0.12 + 0.05 * mop,
+        width: (mop ? lerp(0.002, 0.0046, r(3) ** 1.3) : lerp(0.0035, 0.0075, r(3))) * wide,
+        shade: 0.4 + 0.2 * r(9),
+        pale: 0.12 - 0.08 * mop,
         seed: r(12),
       });
     }
@@ -731,14 +733,20 @@ function overForehead(
       // Longest at the temples, thin in places, and combed a little to one side.
       const lon = lerp(-0.98, 0.98, u);
       const gap = 0.5 + 0.5 * Math.sin(lon * 21 + 2 * Math.sin(lon * 7));
-      put(dir(lon * 0.42, 1.14 + 0.32 * r(2)), dir(lon + 0.07 + 0.09 * (r(4) - 0.5), line(lon) - 0.1 - 0.13 * r(5) - 0.05 * gap), {
+      const temple = smooth(0.6, 0.98, Math.abs(lon));
+      // Every fourth is broad and lies under the others, so that they have hair behind them and not skin.
+      const under = i % 4 === 0;
+      const stray = i % 16 === 5;
+      put(dir(lon * 0.42, 1.14 + 0.32 * r(2)), dir(lon + 0.07 + 0.06 * (r(4) - 0.5), line(lon) - 0.13 - 0.05 * r(5) - 0.02 * gap), {
         ...common(),
         lift: 0.0005,
-        tail: 0.012 + 0.012 * r(6) + 0.007 * gap + 0.03 * smooth(0.6, 0.98, Math.abs(lon)) * r(7),
-        width: lerp(0.0014, 0.0048, r(3) ** 1.3) * wide,
-        full: 0.008 + 0.008 * r(8),
+        tail: 0.019 + (under ? 0 : 0.005 * r(6)) + 0.003 * gap + 0.028 * temple * r(7) + (stray ? 0.009 * r(10) : 0),
+        width: (under ? 0.0135 : stray ? 0.0009 : lerp(0.0018, 0.0062, r(3) ** 1.3)) * wide,
+        full: under ? 0.006 : 0.008 + 0.007 * r(8),
+        shade: under ? 0.2 + 0.1 * r(9) : 0.24 + 0.36 * r(9),
+        blunt: stray ? 0 : 1 - temple,
         flick: 0.15,
-        wave: 0.003,
+        wave: stray ? 0.005 : 0.0015,
       });
     } else {
       // From the parting it goes across the brow and falls in a curve over either temple, most of it on the far side.
@@ -771,13 +779,14 @@ function overForehead(
     }
   }
   // Strands that have come down before the ears, one or two of them as far as the jaw.
+  const swept = front === 'swept';
   for (let i = 0; i < 130 * many; i++) {
     const side = i % 2 ? 1 : -1;
     const lon = side * lerp(1.0, 1.34, r(1));
     put(dir(side * 0.5, 0.95 + 0.25 * r(2)), dir(lon, lerp(0.06, -0.12, r(5))), {
       ...common(),
-      tail: 0.022 + 0.07 * r(6) ** 1.3,
-      width: lerp(0.0009, 0.0038, r(3)) * wide,
+      tail: swept ? 0.045 + 0.125 * r(6) ** 1.1 : 0.022 + 0.07 * r(6) ** 1.3,
+      width: (swept ? lerp(0.0014, 0.0052, r(3)) : lerp(0.0009, 0.0038, r(3))) * wide,
       full: 0.007 + 0.008 * r(8),
       flick: lerp(-0.3, 0.6, r(10)),
       wave: 0.005 + 0.006 * r(11),

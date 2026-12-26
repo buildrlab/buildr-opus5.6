@@ -58,7 +58,7 @@ const HER = {
   skin: 0xecc3aa,
   brow: 0x6b3518,
   iris: 0x4d7a56,
-  ruddy: 0.45,
+  ruddy: 0.6,
   freckles: 0.7,
   rouge: 0.22,
   bones: {

@@ -11,7 +11,7 @@ import { Still } from '../pastime/kind';
 import * as THREE from 'three';
 import type { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
-import { clamp, damp } from '../core/math';
+import { clamp, damp, dampAngle } from '../core/math';
 import type { Post } from '../core/post';
 import type { Ctx, GameState, Life, World } from '../core/types';
 import { Hud, type Look } from './hud';
@@ -409,6 +409,11 @@ export class Chase {
     const { hunt, light, squad } = this;
     if (!hunt || !light || !squad) return;
     const { camera } = this.ctx;
+    if (this.state === 'caught' && this.holding) {
+      // Round to face him, and the light.
+      const p = this.deps.state.player;
+      p.yaw = dampAngle(p.yaw, Math.atan2(this.holding.x - p.position.x, this.holding.z - p.position.z), 7, dt);
+    }
     squad.update(dt, hunt.guards, this.her, light, this.holding, hunt.rush >= 0 && !this.act);
     hunt.guards.forEach((g, i) => {
       light.on[i] = damp(light.on[i], this.state === 'idle' && this.leaving < 3 ? 0 : 1, 4, dt);

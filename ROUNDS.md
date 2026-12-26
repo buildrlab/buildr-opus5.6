@@ -659,3 +659,26 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 653 | Water thrown up by a splash or a bucket was a handful of white balls. | It is torn sheets, streaks and mist, for swimmers, dolphins and the bailing tin alike. |
 | 654 | On the Saturday of the week, the three you had rowed out to save could not be seen in the water, nor in the boat afterwards. | Colm, Ingrid and Packie are there, in their orange jackets, reaching up for your hand. |
 | 655 | Closing the game before the rescue and coming back left you on the strand, pointed away from the boat. | You are in the boat, with the crew at the oars. |
+| 656 | Gráinne said Nóra had given her a good scarf for Dublin, and she was not wearing one. | If you told her to go, she has it on for the whole of the last night. |
+| 657 | The letter that waited sixty years, which the whole of Saturday leads to, was never seen until it was open. | Colm holds it out, never stamped or posted, and Nóra has it in her hand when she asks you to read it. |
+| 658 | You crept past the sleeping sergeant on tiptoe, in boots as loud as on any walk. | On tiptoe your steps can barely be heard, and what you hear is him snoring. |
+| 659 | On the big night you danced on the old door with nobody watching. | The whole island is in a ring round you, clapping, tapping a foot or folding their arms, and Tadhg is at the front. |
+| 660 | The band played the last night to an empty yard. | The island stands in behind them while you play the drum, and you can see who has come. |
+| 661 | Packie told you how to bring in his sheep from the other end of the field, and was nowhere to be seen when you had done it. | He leans at the rail of the pen, and has his say from there. |
+| 662 | Shells and a tip for next time could land over the first words of a scene. | They stay out of the picture while a scene is on. |
+| 663 | Packie told you he had bought a sheep, and you had to take his word for it. | She is beside him on the last night, and you get a look at her. |
+| 664 | At the well you said there was a sheep at the house, and there was only the well to look at. | She is on the doorstep, and has no notion of moving. |
+| 665 | Close up, the open half-doors in the village had black, mottled strips down each side. | You see cleanly into the kitchen, dresser and all. |
+| 666 | The cloth you wove on Tuesday went to the county man, and on Sunday he had a plain grey one on. | He is wearing yours, in the colours you picked, and Delia tells you to look out for him. |
+| 667 | His third bun hung in the air behind his fingers. | It sits in the palm of his hand. |
+| 668 | On an island where the village landed near the beach, the houses stood on bare grey sand. | They stand on grass and flowers, with the beach beyond them. |
+| 669 | In the fog, a whistle from behind you drew its rings on top of the words. | The rings stay above the words. |
+| 670 | Gráinne's fringe was a row of separate spikes with skin between them, and she and Ingrid had one flat colour of skin. | Her fringe is full and soft with a few loose hairs, and both have warmth in the cheeks, nose and ears. |
+| 671 | Tadhg's hair looked like string, and at a glance Sorcha could be taken for a man. | He has a boy's mop, and she has a softer jaw and long strands beside her face. |
+| 672 | Everybody's hands were paler and smoother than their faces. | They match, and they are redder over the knuckles, as they would be by that sea. |
+| 673 | Gráinne's jersey came through the scarf Nóra gave her. | The scarf goes all the way round, and on top. |
+| 674 | When a guard caught you, his torch was a yard away and you were still in the dark with your back to him. | You turn round into the light, and his hand comes down to your shoulder. |
+| 675 | The murder trailer was from the first version of the story. | A new one, with everything the murder has had since, down to the escape and the pier. |
+| 676 | In a gale the sea was covered in pale patches all of one size, like camouflage. | Foam lies in long threads along the wind, streams down the face of each wave and leaves a net of bubbles behind it. |
+| 677 | The great wave was a dark wall with a white line on top. | Green light comes through it near the top, foam runs down it, and the wind tears the crest off as spray. |
+| 678 | From behind a cottage, the light over the next goal could lead her into its back wall, and "Walk for me" could go to and fro there for over a minute. | The way no longer cuts through the corner of a house. From five places round Monday's bench she is there in 3 to 6 seconds, and it was 86 from the worst of them. |

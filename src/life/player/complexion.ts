@@ -74,7 +74,8 @@ const LOOK = /* glsl */ `
   if (vMade.x < 0.5) {
     // Blood near the surface: cheeks, nose, chin, ears. Thin and blue under the eyes. Sallow on the forehead.
     float red = 0.6 * exp(-pow((a - 0.044) / 0.027, 2.0) - pow((p.y + 0.016) / 0.021, 2.0)) + 0.56 * exp(-pow(p.x / 0.0165, 2.0) - pow((p.y - uMouth - 0.029) / 0.012, 2.0)) + 0.25 * exp(-pow(p.x / 0.02, 2.0) - pow((p.y - uMouth + 0.036) / 0.013, 2.0));
-    red *= (0.6 + 0.8 * blotch) * (0.66 + 0.7 * uTone.x);
+    red += 0.5 * smoothstep(0.066, 0.076, a);
+    red *= (0.55 + 0.9 * blotch) * (0.72 + 0.75 * uTone.x);
     tone *= mix(vec3(1.0), vec3(1.05, 0.66, 0.60), clamp(red, 0.0, 1.0));
     // Weathered cheeks: a flush in soft patches, with no thread of it to be told from the next.
     float flush = smoothstep(0.25, 0.8, 0.6 * cNoise(p * 85.0 + uOwn) + 0.4 * blotch);
@@ -85,7 +86,13 @@ const LOOK = /* glsl */ `
     float sore = 0.8 * exp(-pow((a - 0.0325) / 0.017, 2.0) - pow((p.y - 0.0095) / 0.0095, 2.0)) + 0.55 * exp(-pow(p.x / 0.014, 2.0) - pow((p.y - uMouth - 0.027) / 0.01, 2.0));
     tone *= mix(vec3(1.0), vec3(1.05, 0.72, 0.68), 0.75 * sore * uFeel.w);
     tone *= mix(vec3(1.0), vec3(1.015, 0.985, 0.87), smoothstep(0.034, 0.058, p.y));
-    tone *= mix(vec3(0.95, 0.915, 0.90), vec3(1.035, 1.025, 1.015), blotch) * mix(0.965, 1.03, fine);
+    tone *= mix(vec3(0.95, 0.9, 0.88), vec3(1.035, 1.03, 1.02), blotch) * mix(0.955, 1.035, fine);
+    #ifndef FACE_PLAIN
+    // No two places on a face are the same colour: more blood here, less there, and a pore wherever you look closely.
+    float mottle = cNoise(p * 118.0 + 2.0 * uOwn);
+    tone *= mix(vec3(1.0), mix(vec3(1.0, 0.88, 0.85), vec3(0.985, 1.02, 1.0), smoothstep(0.25, 0.75, mottle)), 0.55 + 0.45 * uTone.x);
+    tone *= 1.0 - 0.08 * smoothstep(0.52, 0.8, cNoise(p * 760.0)) * (1.0 - smoothstep(0.0004, 0.0011, cPx)) * (0.55 + 0.45 * uAge);
+    #endif
     // Freckles, and the larger marks that years of weather leave.
     float where = exp(-pow((p.y + 0.012) / 0.024, 2.0)) * smoothstep(0.078, 0.03, a) + 0.25;
     vec3 q = p / 0.0043; vec3 id = floor(q);
@@ -183,7 +190,7 @@ export function complexion(look: Complexion, skull: Skull, own: number, feel: Fe
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = position; vMade = aFace;');
     s.fragmentShader = steady(s.fragmentShader).replace(
       '#include <common>',
-      `#include <common>
+      `#include <common>${plain ? '\n#define FACE_PLAIN' : ''}
       varying vec3 vCut, vMade;
       uniform float uAge, uOwn, uMouth, uRed;
       uniform vec4 uFeel;

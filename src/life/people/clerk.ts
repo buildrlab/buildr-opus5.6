@@ -23,19 +23,19 @@ const FALL: readonly (readonly [y: number, wide: number, front: number, back: nu
 /** Where one side lies over the other. */
 const CLASP = 1.25;
 
-/** A length of tweed worn as a shawl: over both shoulders and held together on the chest, the ends hanging. */
-export function shawl(colour: number, edge: number) {
+/** A length of tweed worn as a shawl: over both shoulders and held together on the chest, the ends hanging. A wide check of the cross thread, and two lines of the flecks along the edge. */
+export function shawl(colour: number, edge: number, cross = colour) {
   return (bone: (name: string) => number): THREE.BufferGeometry => {
-    const [COLS, ROWS] = [60, 16];
+    const [COLS, ROWS] = [96, 40];
     const pos: number[] = [];
     const col: number[] = [];
     const si: number[] = [];
     const sw: number[] = [];
     const idx: number[] = [];
-    const [base, dark, c] = [new THREE.Color(colour), new THREE.Color(edge), new THREE.Color()];
-    const add = (x: number, y: number, z: number, shade: number, trim: number) => {
+    const [base, dark, weft, c] = [new THREE.Color(colour), new THREE.Color(edge), new THREE.Color(cross), new THREE.Color()];
+    const add = (x: number, y: number, z: number, shade: number, trim: number, check = 0) => {
       pos.push(x, y, z);
-      c.lerpColors(base, dark, trim).multiplyScalar(shade);
+      c.lerpColors(base, weft, check).lerp(dark, trim).multiplyScalar(shade);
       col.push(c.r, c.g, c.b);
       const ax = Math.abs(x);
       const side = x > 0 ? 'L' : 'R';
@@ -76,8 +76,14 @@ export function shawl(colour: number, edge: number) {
           const u = (i / COLS) * 2 - 1;
           const [x, y, z, fold] = at(u, j / ROWS);
           const inside = face < 0 ? 0.007 / Math.max(0.1, Math.hypot(x, z)) : 0;
-          const rim = Math.max(smooth(0.9, 0.93, j / ROWS) * smooth(0.99, 0.96, j / ROWS), 0);
-          add(x * (1 - inside), y, z * (1 - inside), (face > 0 ? 0.94 : 0.42) + 0.13 * fold * (j / ROWS), 0.8 * rim);
+          const line = (v: number, at: number, half: number) => smooth(half + 0.012, half - 0.006, Math.abs(v - at));
+          const rim = Math.max(line(j / ROWS, 0.93, 0.028), line(j / ROWS, 0.82, 0.014));
+          const across = Math.abs(u) * 6;
+          const check =
+            0.5 *
+            (line((j / ROWS) * 3.4 - Math.floor((j / ROWS) * 3.4), 0.5, 0.2) +
+              smooth(0.27, 0.2, Math.abs(across - Math.floor(across) - 0.5)));
+          add(x * (1 - inside), y, z * (1 - inside), (face > 0 ? 0.94 : 0.42) + 0.13 * fold * (j / ROWS), 0.9 * rim, check);
           if (!i || !j) continue;
           const k = first + j * (COLS + 1) + i;
           const o = k - COLS - 1;
@@ -243,8 +249,8 @@ export function eating(p: Islander<AnyId>, now: number, pulse: Pulse): void {
   const idle = p.talking || p.line > 0;
   const up = idle ? 0 : smooth(0.1, 0.9, t) * smooth(2.2, 1.6, t);
   R.at.set(lerp(-0.15, -0.075, up), lerp(1.13, 1.43, up), lerp(0.27, 0.2, up));
-  R.fingers.set(lerp(0.72, 0.5, up), lerp(0.55, 0.62, up), lerp(0.35, -0.38, up));
-  R.palm.set(lerp(0.3, 0.3, up), lerp(-0.2, 0.25, up), lerp(-0.85, -0.85, up));
+  R.fingers.set(lerp(0.75, 0.5, up), lerp(0.12, 0.62, up), lerp(0.55, -0.38, up));
+  R.palm.set(lerp(-0.1, 0.3, up), lerp(0.9, 0.25, up), lerp(-0.3, -0.85, up));
   R.pole.set(0.6, -1, 0);
   R.spread(0.22);
   W.nod = 0.1 * up;

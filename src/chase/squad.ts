@@ -146,7 +146,7 @@ export class Squad {
         const to = Math.atan2(q.x - g.x, q.z - g.z) - one.yaw;
         const far = grab ? Math.min(0.62, Math.hypot(q.x - g.x, q.z - g.z) - 0.05) : 0.66;
         const k = one.out;
-        L.at.set(0.24 + (Math.sin(to) * far - 0.1) * k, 0.95 + (grab ? 0.42 : 0.5) * k, 0.1 + Math.cos(to) * far * k);
+        L.at.set(0.24 + (Math.sin(to) * far - 0.1) * k, 0.95 + (grab ? 0.42 + Math.max(-0.4, Math.min(0.3, q.y - g.y)) : 0.5) * k, 0.1 + Math.cos(to) * far * k);
         L.fingers.set(Math.sin(to), grab ? -0.25 : 0.05, Math.cos(to));
         L.palm.set(0, -1, 0.1);
         L.pole.set(0.7, -0.7, -0.2);
@@ -198,6 +198,8 @@ export class Squad {
       light.at[i].copy(p.copy(LENS)).applyMatrix4(hand.matrixWorld);
       // Never inside his own coat.
       light.at[i].addScaledVector(d.copy(light.dir[i]), 0.06);
+      // Got her: right in her face.
+      if (grab) light.dir[i].lerp(d.set(q.x, q.y + 1.5, q.z).sub(light.at[i]).normalize(), one.out).normalize();
     });
     const flare = this.flare as Flare | null;
     light.glass.fill(1);

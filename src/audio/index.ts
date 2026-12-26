@@ -176,7 +176,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       else if (kind === 'castle') { step('rock', 2); place('rock', at, 0.3, 14, 1.8, 0.85, 0.35); place('rock', at, 0.18, 14, 2, 0.8, 0.8); }
       else { place('timber', at, 0.34, 9, 0.12, 1.25); place('timber', at, 0.24, 9, 0.12, 1.45 * vary(0.08), 0.9); place('water', at, 0.3, 9, 0.15, 0.7, 0.35); }
     }),
-    events.on('player:step', (e) => step(e.surface, e.speed)),
+    events.on('player:step', (e) => step(e.surface, e.speed, last?.player.gesture === 'creep' ? 0.16 : 1)),
     events.on('player:jump', () => play('cloth', 0.14, { rate: 1.25 * vary(0.1) })),
     events.on('player:land', (e) => { if (last?.player.riding) { desk?.saddle.land(e.surface, e.speed); return; } step(e.surface, e.speed, 1.2); play('land', Math.min(0.5, 0.1 + 0.035 * e.speed), { rate: vary(0.08) }); }),
     events.on('pony:mount', () => desk?.saddle.mount()),

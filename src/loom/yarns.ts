@@ -19,3 +19,14 @@ export const ASKS = [
   { title: 'Pick the thread for the shuttle', say: 'The two together make the colour.' },
   { title: 'Pick the flecks', say: 'A Donegal cloth has little knots of colour all through it.' },
 ] as const;
+
+/** The three she picked, as they were kept when she sat in at the loom. Null if she never did. */
+export function woven(): number[] | null {
+  try {
+    const kept = JSON.parse(localStorage.getItem('skerrylight:loom:yarns') ?? 'null') as unknown;
+    if (Array.isArray(kept) && kept.length === 3 && kept.every((k) => Number.isInteger(k) && YARNS[k as number])) return (kept as number[]).map((k) => YARNS[k].hex);
+  } catch {
+    /* Private windows keep nothing. */
+  }
+  return null;
+}

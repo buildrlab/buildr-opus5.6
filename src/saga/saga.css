@@ -112,6 +112,9 @@
 .x-post, .x-docket { position: relative; box-shadow: 0 8px 26px #000a; }
 .x-post { padding: 48px 12px 20px 30px; background: linear-gradient(170deg, #f3ead2, #e5d8b8); rotate: -2deg; }
 .x-post p { font: italic 23px/1.3 'Fell', Georgia, serif; color: #1f2c4d; }
+.x-old { max-width: 330px; margin-inline: auto; background: radial-gradient(120% 90% at 12% 96%, #b9995f88, transparent 46%), linear-gradient(91deg, transparent 49.6%, #a88a5270 50%, transparent 50.5%), linear-gradient(170deg, #e6d7ae, #d3bf8d); }
+.x-old p { color: #33291f; }
+.x-unstamped { position: absolute; right: 12px; top: 10px; width: 29px; height: 35px; border: 1px dashed #8d7443; opacity: 0.55; }
 .x-stamp { position: absolute; right: 10px; top: 9px; width: 31px; height: 37px; display: grid; place-items: center; background: #3f7550; color: #f4efdc; outline: 2px dotted #f3ead2; outline-offset: -1px; font: 11px/1 'Fell', serif; }
 .x-docket { padding: 18px 12px 12px 22px; background: #ddd6c4; rotate: 2.5deg; clip-path: none; border-left: 5px dashed #ddd6c4; }
 .x-docket p { font: 16px/1.5 'Alegreya Sans', sans-serif; border-bottom: 1px solid #7a705e; }

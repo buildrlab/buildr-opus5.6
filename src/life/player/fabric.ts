@@ -298,6 +298,10 @@ export function lamplit(s: Shader, eye = false, where = 'true'): void {
   );
 }
 
+/** What the colour of a neck or a hand is multiplied by: blood here and there under it, most over the knuckles, and never one flat tone. */
+export const BLOOD = /* glsl */ `(mix(vec3(1.03, 0.89, 0.85), vec3(0.985, 0.985, 0.95), cNoise(p * 48.0)) * mix(vec3(1.0, 0.93, 0.91), vec3(1.01), cNoise(p * 165.0))
+  * mix(vec3(1.0), vec3(1.0, 0.86, 0.83), exp(-pow((p.y - 0.858) / 0.016, 2.0)) * step(0.3, abs(p.x))))`;
+
 /** Hands and wrists: pores, knuckles and a little red under it. */
 export function flesh<T extends THREE.MeshStandardMaterial>(m: T): T {
   m.customProgramCacheKey = () => 'life-flesh';
@@ -309,7 +313,7 @@ export function flesh<T extends THREE.MeshStandardMaterial>(m: T): T {
     fabric(s, {
       height: 'return 0.0004 * cNoise(p * 160.0);',
       deep: 0.0004,
-      look: 'cShade = 1.0; diffuseColor.rgb *= mix(vec3(1.05, 0.97, 0.95), vec3(0.98, 1.0, 1.0), cNoise(p * 55.0)); cRough = 0.56;',
+      look: 'cShade = 1.0; diffuseColor.rgb *= ' + BLOOD + '; cRough = 0.56;',
       thirst: '0.25',
     });
     s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${FLESH}`);
