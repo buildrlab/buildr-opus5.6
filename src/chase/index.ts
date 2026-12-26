@@ -419,6 +419,14 @@ export class Chase {
       light.on[i] = damp(light.on[i], this.state === 'idle' && this.leaving < 3 ? 0 : 1, 4, dt);
       this.stops(g, i);
     });
+    const grip = this.state === 'caught' ? this.holding : null;
+    light.bounce.w = damp(light.bounce.w, grip ? 0.55 : 0, 5, dt);
+    if (grip) {
+      const p = this.deps.state.player.position;
+      light.bounce.x = p.x + (grip.x - p.x) * 0.45;
+      light.bounce.y = p.y + 1.25;
+      light.bounce.z = p.z + (grip.z - p.z) * 0.45;
+    }
     light.look(camera, hunt.range);
     if (!this.act) this.signs(dt);
   }

@@ -19,7 +19,8 @@ export class AutoWalk {
   private held = false;
   /** In the boat, where she rows to it instead. */
   private afloat = false;
-  private tries = 0;
+  /** How often she has gone aside to get round something since she last got anywhere. */
+  tries = 0;
   private gained = 0;
   private was = new Vector3();
   /** The way to a goal that has only just been given may still be the way to the last one. */

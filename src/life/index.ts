@@ -34,6 +34,7 @@ const EARTH = [new THREE.Color(0x4a3524), new THREE.Color(0x6a4c30), new THREE.C
 const WATER = new THREE.Color(0xbfd6dd);
 const v = new THREE.Vector3();
 const v2 = new THREE.Vector3();
+const turned = new THREE.Quaternion();
 const shoulders = new THREE.Vector3();
 
 export interface LifeInternals {
@@ -364,6 +365,14 @@ export function create(
     sights: (each) => sights.look(each, tide),
     dogMouth(out) {
       return out.set(0, -0.045, 0.17).applyMatrix4(dog.boneById.head.matrixWorld);
+    },
+    shoulder(side, out) {
+      const arm = keeperModel.rig.get(side > 0 ? 'armL' : 'armR');
+      const chest = keeperModel.rig.get('chest');
+      arm.updateWorldMatrix(true, false);
+      // Up the way her back is up, and a little in towards the neck, whatever the arm is doing.
+      v2.set(-0.035 * side, 0.062, 0).applyQuaternion(chest.getWorldQuaternion(turned));
+      return out.setFromMatrixPosition(arm.matrixWorld).add(v2);
     },
     lanternPosition(out) {
       // In the air the lantern hangs against the coat. Taking the light a little ahead and

@@ -487,7 +487,7 @@ p.kit small { display: block; font-size: 14px; line-height: 1.2; opacity: 0.8; }
 /* The name of a place, and the lesson in walking, come at the same moment. */
 @media (max-width: 640px) and (orientation: portrait) { [data-device="touch"] .place { top: 23vh; } [data-device="touch"]:has(.hint.on) .place { top: 37vh; } }
 @media (max-width: 640px) and (orientation: portrait) { [data-device='touch']:has(.hint.on) .place { top: 31vh; } }
-@media (min-width: 641px) and (min-height: 481px) { [data-device='touch']:has(.hint.on) .place { top: 25vh; } }
+@media (min-width: 641px) and (min-height: 481px) { [data-device='touch']:has(.hint.on) .place { top: 36vh; } }
 @media (max-width: 640px) and (orientation: portrait) { [data-device='touch'].sport.playing:not(.scene) .low { top: calc(var(--edge) + 122px); } }
 @media (max-height: 480px) and (orientation: landscape) { #ui.sport[data-device='touch']:not(#_):has(.loom.on[data-mode='choose']) .low { top: calc(var(--edge) + 30px); width: min(400px, 100% - 440px); } }
 .title .premise-line .next { display: block; margin-top: 8px; }

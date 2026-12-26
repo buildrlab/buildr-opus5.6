@@ -696,6 +696,8 @@ export interface Life extends Module {
   readySession?(): boolean;
   /** Where a ball sits in his mouth. */
   dogMouth?(out: THREE.Vector3): THREE.Vector3;
+  /** The top of her left (1) or right (-1) shoulder, on the coat, as she stands now. */
+  shoulder?(side: 1 | -1, out: THREE.Vector3): THREE.Vector3;
   /** The sheep of the trial, moved by it. `graze` 0..1 is how far down their heads are. */
   flock?: { set(i: number, x: number, z: number, yaw: number, speed: number, graze: number): void; clear(): void };
   /** Three ponies with riders up, for the race on the strand. Nothing is made until the first `set`. */

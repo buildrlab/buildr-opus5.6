@@ -290,8 +290,8 @@ export const chapters: Chapter[] = [
       },
       {
         do: 'play', id: 'loom', goal: "Weave cloth on Delia's loom", how: 'Pick your colours. Then throw, let it land, and beat it home.', from: 'delia',
-        good: say("My father would have found something wrong with that. He'd have had to put on his glasses.", "I'm keeping it. I'll know what it's for when I need it."),
-        poor: say('Well. Nobody could say a machine did it.', "I'm keeping it all the same. I'll know what it's for when I need it."),
+        good: say("My father would have found something wrong with that. He'd have had to put on his glasses.", "I'm keeping it. I'll know what it's for when I need it.", "Packie is sitting up with the sheep, in case that man comes back. Would you fill a can at the well for him?"),
+        poor: say('Well. Nobody could say a machine did it.', "I'm keeping it all the same. I'll know what it's for when I need it.", "Packie is sitting up with the sheep, in case that man comes back. Would you fill a can at the well for him?"),
       },
       { do: 'go', to: 'well', goal: 'Fill a can at the well for Packie', near: 110, act: 'Fill the can', lines: say(seen('ewe', line("There's a sheep on my doorstep. She looks as if she lives here.")), 'That is forty of them awake, and Packie asleep. He must have counted them.') },
     ],
@@ -429,9 +429,10 @@ export const chapters: Chapter[] = [
           reply('Stay. Who would keep goal?', 'grainne-stay', felt('worried', "That's what I say to myself at night. It sounds better when it's somebody else.")),
           reply('Could you not do both?', 'grainne-both', "Both.", felt('warm', "There's a boat of a Friday, and there's a boat of a Sunday. Huh."), 'They all said go, or else they cried. Nobody said both.'),
         ],
+        last: say("Go on up to Delia. She's feeding both teams, and she won't sit down till somebody makes her."),
       },
       {
-        do: 'talk', to: 'delia', goal: 'Go and talk to Delia',
+        do: 'talk', to: 'delia', goal: 'Go up to Delia. She is feeding both teams',
         lines: [
           line("Eleven people eating, and I've four plates."), shown('plate', felt('grieving', line('I put one out for Manus, and then I had to go and see to the kettle.'))),
           line('I found the old flags in the cupboard, behind the good tablecloth.'), seen('homes', line('I gave one to every house.')),
@@ -449,7 +450,7 @@ export const chapters: Chapter[] = [
     id: 'balor', day: 'Oíche Aoine', title: 'The Old Story', irish: 'An seanscéal', who: 'tadhg', hour: 0.79, leaves: 'fire',
     steps: [
       {
-        do: 'talk', to: 'tadhg', goal: 'Go and talk to Tadhg', near: 200,
+        do: 'talk', to: 'tadhg', goal: 'Go to Tadhg. He is cross about his form', near: 130,
         lines: [
           shown('nobox', line("I looked at the form. There's a box for go and there's a box for stay, and there's no box for me.")),
           you('What would you put?'),
@@ -484,8 +485,20 @@ export const chapters: Chapter[] = [
         do: 'read', title: 'Balor of the Evil Eye',
         body: 'As it was told on Tory Island in 1835, to a man who was going round Ireland writing down the names of places.\n\nThe daughter was Ethnea, and the tower was on the high rock of Tor Mór. The man on the mainland was Mac Kineely. A woman of the hills called Biroge carried him across to her on a storm.\n\nThe cow was the Glas Gaivlen. She could never be milked dry.\n\nThey still show you the places.',
       },
+      { do: 'gather', at: 'fire', who: { sorcha: 'stand' } },
+      {
+        do: 'talk', to: 'sorcha', goal: 'Somebody is calling out in the dark',
+        lines: [
+          felt('afraid', line('Is he with you? Tell me he is with you.')),
+          you('Who?'),
+          felt('afraid', line('Tadhg. His bed is empty. The window is open, and his coat is on the back of the door.')),
+          felt('worried', you('He said he saw a horse. Out by the lough.')),
+          felt('afraid', line("We haven't got a black horse.")),
+          line("I'll take the shore. You take the lough. Shout if you see him. Shout anyway."),
+        ],
+      },
       { do: 'gather', at: 'tomb', who: { nora: 'sit', tadhg: 'sleep' }, leave: 'fire' },
-      { do: 'go', to: 'lough', goal: 'Look for Tadhg by the lake', near: 190, lines: say('One small shoe, and the other one a good bit further on.', "There's a horse. It is very black, and it is looking at me.", 'I never saw it before in my life. It knows me, though.'), act: 'Hold out your hand' },
+      { do: 'go', to: 'lough', goal: 'Find Tadhg. Look by the lough', near: 120, lines: say('One small shoe, and the other one a good bit further on.', "There's a horse. It is very black, and it is looking at me.", 'I never saw it before in my life. It knows me, though.'), act: 'Hold out your hand' },
       {
         do: 'play', id: 'puca', goal: 'Stay on the black horse', how: 'It is the Púca, and no horse. Follow the lights and it will bring you home.',
         good: say('I asked it where he was, and it took me by every hill on the island first.', "It let me down as gently as an egg. There's smoke at the old tomb."),
@@ -496,6 +509,7 @@ export const chapters: Chapter[] = [
       {
         do: 'talk', to: 'nora', goal: 'Sit down beside Nóra',
         lines: [
+          line('Sorcha knows. I swung the lantern from the top till I saw hers swing back.'),
           felt('grieving', line('He came up here to see if the horse would pass. I knew he would. I did it myself, when your gran went.')),
           told('dan', 'She had a fever. There was a gale. My grandfather Dan put her in the boat, and he rowed out into it.'),
           told('boards', 'In the spring the sea left boards on the strand. We never got a word, so we thought the two of them were drowned.'),
@@ -554,13 +568,13 @@ export const chapters: Chapter[] = [
       },
       { do: 'gather', at: 'pier', who: { nora: 'stand' } },
       {
-        do: 'talk', to: 'colm', goal: 'Go and talk to Colm',
+        do: 'talk', to: 'colm', near: 70, goal: 'Go to Colm. He has something for you',
         lines: when({
           'road-card': colmLetter('That is how I found you. I wrote the card.', felt('worried', 'You showed it to me on Slieve League, and I told a lie to your face.')),
         }, colmLetter('That is how I found you. The card was me. I am not only a pair of bicycle clips.')),
       },
       {
-        do: 'talk', to: 'nora', goal: 'Bring the letter to Nóra on the pier',
+        do: 'talk', to: 'nora', near: 90, goal: 'Bring the letter to Nóra on the pier',
         lines: when({
           'lamp-nora': [line("I'm watching that lamp in case it changes its mind."), shown('unsent', felt('grieving', you('This is for you. It is sixty years late.'))), shown('unsent', felt('grieving', line("I haven't my glasses. I have them. I can't see out of them. You read it.")))],
           'lamp-both': [line('We did that well. It only took the two of us and a box of matches.'), shown('unsent', felt('grieving', you('This is for you. It is sixty years late.'))), shown('unsent', felt('grieving', line("I haven't my glasses. I have them. I can't see out of them. You read it.")))],

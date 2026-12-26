@@ -683,7 +683,9 @@ export class Game {
       // In the cell it is all a step or two away, and there is no road to it but straight across.
       const cell = !!state.lockup;
       if (cell) (way.next.copy(at), (way.left = Math.hypot(at.x - player.position.x, at.z - player.position.z)));
-      this.autoWalk.update(this.task, way, dt, way.left < (cell ? 0.35 : 1.5) || !!ui.reading, !!ui.promptNow && (way.left < 7 || !!player.boat), this.task.back?.());
+      // Somebody else to talk to along the way is no reason to stop, unless there is no getting past.
+      const mine = !this.lastUse || Math.hypot(this.lastUse.position.x - at.x, this.lastUse.position.z - at.z) < 3 || this.autoWalk.tries > 2;
+      this.autoWalk.update(this.task, way, dt, way.left < (cell ? 0.35 : 1.5) || !!ui.reading, !!ui.promptNow && (player.boat ? true : mine && way.left < 7), this.task.back?.());
       this.marked = true;
       // Close to it the light is over the thing itself, unless there is a corner to go round first.
       const last = way.left < 48 && !way.round;

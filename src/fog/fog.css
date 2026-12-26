@@ -21,6 +21,8 @@
   [data-device] .fg-tip.halt { top: calc(var(--edge, var(--safe)) + 92px); }
 }
 [data-device='touch'] .fg-tip { bottom: calc(var(--edge, var(--safe)) + 176px); font-size: 17px; }
+/* On a tablet the button for calling out stands higher, and the tip goes above it. */
+@media (min-width: 641px) and (min-height: 481px) { [data-device='touch'] .fg-tip { bottom: calc(27vh + 62px); } }
 @media (orientation: landscape) and (max-height: 480px) { [data-device='touch'] .fg-tip { bottom: calc(var(--edge, var(--safe)) + 66px); max-width: calc(100% - 420px); } }
 /* His name waits until the words are out of its way. */
 #ui:has(.say.on) .fg-call b { visibility: hidden; }

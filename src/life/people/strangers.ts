@@ -319,7 +319,18 @@ const raincoat: wear.Garment[] = [
     buttons: { colour: 0x0b0d12, at: [1.27, 1.17, 1.07, 0.97], across: 0.016, r: 0.0115 },
     pockets: [{ x: 0.115, y: 0.92, wide: 0.13, deep: 0.026 }],
   }),
-  wear.collar({ colour: PROOF, kind: 'twill', open: 0.34, round: 0.072, tall: 0.034, fall: 0.05, point: 0.02, out: 0.03, thick: 0.004 }),
+  wear.collar({
+    colour: PROOF,
+    kind: 'twill',
+    open: 0.34,
+    round: 0.072,
+    tall: 0.034,
+    fall: 0.05,
+    point: 0.02,
+    out: 0.03,
+    thick: 0.004,
+    above: 0.007,
+  }),
   wear.band(PROOF, 1.022, 1.072, 0.036, ['body']),
 ];
 const mac = (to: number, wide = 0.176, deep = 1) =>
@@ -623,7 +634,7 @@ export const STRANGERS: Record<GuestId, FolkLook> = {
     wear: [
       wear.trousers(0x6d7177, 'serge', 0.105),
       wear.buttoned(0xdfe2e4),
-      wear.tie(0x54303a),
+      wear.tie(0x54303a, 1.155),
       wear.coat({
         colour: 0x73777d,
         kind: 'serge',

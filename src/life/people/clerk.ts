@@ -134,31 +134,45 @@ export function shawl(colour: number, edge: number, cross = colour) {
 /** A currant bun with a bite out of it. The palm is towards +X and the fingers along +Z, as things.teacup has it. */
 export const bun = () =>
   bench((keep, m) => {
-    const g = keep(new THREE.SphereGeometry(0.036, 26, 18));
+    const g = keep(new THREE.SphereGeometry(0.036, 44, 32));
     const p = g.attributes.position;
-    const crumb = keep(new THREE.SphereGeometry(0.0175, 16, 10));
-    const bite = new THREE.Vector3(0.008, 0.002, 0.036);
+    // Two bites, side by side, as teeth leave them.
+    const bites = [new THREE.Vector3(0.006, 0.011, 0.037), new THREE.Vector3(0.009, -0.011, 0.038)];
+    const [glaze, side, under, crumb, hole] = [0x5f3115, 0xa87a48, 0xb89a6c, 0xeadcb8, 0xc4a878].map((c) => new THREE.Color(c));
+    const c = new THREE.Color();
+    const tint = new Float32Array(p.count * 3);
     const v = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i);
+      const up = v.x / 0.036;
+      const uneven = 0.5 + 0.5 * Math.sin(v.y * 210 + 2 * Math.sin(v.z * 170)) * Math.sin(v.z * 230 + 1);
+      // Dark and shining where the egg was brushed on, paler down the sides, and flat and floury where it sat on the tin.
+      if (up > 0) c.copy(side).lerp(glaze, smooth(0.1, 0.75, up + 0.18 * (uneven - 0.5)));
+      else c.copy(side).lerp(under, smooth(0, -0.4, up));
       v.x *= v.x > 0 ? 0.78 : 0.42;
-      // Teeth went in here.
-      const d = v.distanceTo(bite);
-      if (d < 0.02) v.addScaledVector(v.clone().sub(bite).normalize(), 0.02 - d);
+      v.multiplyScalar(1 + 0.03 * (uneven - 0.5));
+      for (const bite of bites) {
+        const d = v.distanceTo(bite);
+        if (d >= 0.0185) continue;
+        const ragged = 0.0185 + 0.0011 * Math.sin(i * 2.4) + 0.0007 * Math.sin(i * 5.1);
+        v.addScaledVector(v.clone().sub(bite).normalize(), ragged - d);
+        c.copy(crumb).lerp(hole, 0.55 * (0.5 + 0.5 * Math.sin(i * 3.7)) ** 3);
+      }
       p.setXYZ(i, v.x, v.y, v.z);
+      c.toArray(tint, i * 3);
     }
+    g.setAttribute('color', new THREE.BufferAttribute(tint, 3));
     g.computeVertexNormals();
-    const out: THREE.Object3D[] = [new THREE.Mesh(g, m(0xb9783a))];
-    const soft = new THREE.Mesh(crumb, m(0xf0dfb4));
-    soft.scale.set(1, 1, 0.45);
-    soft.position.copy(bite).setZ(0.0165);
-    out.push(soft);
+    const out: THREE.Object3D[] = [new THREE.Mesh(g, m(0xffffff))];
     for (const [y, z] of [
       [0.017, -0.012],
       [-0.012, -0.016],
       [0.004, 0.004],
       [-0.02, 0.006],
       [0.022, 0.01],
+      [-0.004, -0.022],
+      [0.011, -0.001],
+      [-0.013, -0.003],
     ]) {
       const currant = new THREE.Mesh(keep(new THREE.SphereGeometry(0.0032, 7, 5)), m(0x2a1512));
       currant.position.set(0.028 * Math.sqrt(Math.max(0, 1 - (y * y + z * z) / 0.0013)), y, z);
@@ -166,7 +180,7 @@ export const bun = () =>
     }
     const whole = new THREE.Group();
     whole.add(...out);
-    whole.position.set(0.024, 0.002, 0.066);
+    whole.position.set(0.012, 0.002, 0.06);
     return [whole];
   });
 
