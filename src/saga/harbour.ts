@@ -8,6 +8,8 @@ import { Flame } from './mouth';
 
 interface Deps {
   scene: THREE.Scene; game: Game; ui: Ui; world: World; state: GameState;
+  /** Something happens at the lamp that ought to be heard. */
+  beat(of: 'strike' | 'blown' | 'lit' | 'offshore', position: THREE.Vector3): void;
   /** Puts Nóra at the foot of it. */
   nora(at: THREE.Vector3, yaw: number): void;
   /** Lights whoever is there, as if from here, or stops with null. */
@@ -17,7 +19,7 @@ interface Deps {
 }
 
 /** Saturday: the harbour lamp, dark for sixty years. The first match goes out. Ends with it lit, and everybody able to see it. */
-export function* harbourLamp({ scene, game, ui, world, state, nora, light, room }: Deps, lines: StoryLine[]): Scene {
+export function* harbourLamp({ scene, game, ui, world, state, beat, nora, light, room }: Deps, lines: StoryLine[]): Scene {
   const { stage, clock, berth } = game;
   const at = (world.object?.userData.week as { harbour?: { x: number; y: number; z: number } } | undefined)?.harbour;
   if (!at || !berth) {
@@ -78,19 +80,24 @@ export function* harbourLamp({ scene, game, ui, world, state, nora, light, room 
   yield* stage.fade(0, 0.6);
   yield 0.8;
   // The first one the wind gets.
+  beat('strike', lamp);
   yield* tween(0.5, clock, (k) => flame.set(0.32 * k * gutter()));
   yield* tween(0.7, clock, () => flame.set(0.32 * gutter()));
+  beat('blown', lamp);
   yield* tween(0.18, clock, (k) => flame.set(0.32 * (1 - k)));
   yield 1.1;
+  beat('strike', lamp);
   yield* tween(0.6, clock, (k) => flame.set(0.3 * k * gutter()));
   yield* tween(1.7, clock, (k) => flame.set((0.3 + 0.7 * smooth(clamp(k * 1.2 - 0.2))) * gutter()));
   world.leave?.('light', true);
+  beat('lit', lamp);
   light(lamp.clone().add(new THREE.Vector3(s * 0.4, -0.9, c * 0.4)));
   flame.set(0.7);
   yield 0.9;
   yield* stage.fade(1, 0.25);
   shot = 1;
   t = 0;
+  beat('offshore', lamp);
   flame.set(1, 3.4);
   yield 0.1;
   yield* stage.fade(0, 0.5);

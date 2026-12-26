@@ -33,6 +33,7 @@ import { CASE_OPENING, CROSSING, homes, HOUSES, OPENING, row, wonOn } from './ho
 import './saga.css';
 import './tale.css';
 import { TaleGlass } from './tale';
+import { Kiosk } from './kiosk';
 import { CaveMouth } from './mouth';
 import { sheepAtWindow } from './window';
 import { recap } from '../story/recap';
@@ -553,7 +554,10 @@ export class Saga {
       : next.do === 'go' ? this.body(next.to as AnyId)?.position ?? game.spot(next.to)
       : game.spot(next.at);
     if (!at || Math.hypot(at.x - player.position.x, at.z - player.position.z) < 90) return;
-    if (world.where !== 'mainland') return this.setOnTheWay(at, 45);
+    // Where she had already been standing when it was left, she is standing still.
+    const place = (s: Step | undefined) => (s?.do === 'go' ? s.to : s?.do === 'search' || s?.do === 'gather' ? s.at : null);
+    const was = c.steps.slice(0, this.kept.step).reverse().find((s) => s.do === 'go' || s.do === 'search');
+    if (world.where !== 'mainland') return this.setOnTheWay(at, was && place(was) === place(ahead ?? c.steps.slice(0, this.kept.step).reverse().find((s) => s.do === 'gather')) ? 5 : 45);
     // Along the cliffs there is the one path, and this is the last bend of it.
     const climb = world.mainland?.climb;
     const bend = climb?.slice().reverse().find((p) => p.distanceTo(at) > 18);
@@ -689,6 +693,7 @@ export class Saga {
     // Taken up again part of the way through: whoever was brought together is there still.
     this.deps.life.people?.keep?.(next?.do === 'talk' ? next.to : null);
     this.deps.life.people?.gather?.(null);
+    this.deps.state.asleep = null;
     this.due.clear();
     const before = c.steps.slice(0, this.kept.step);
     for (const s of before) if (s.do === 'gather') this.gather(s, true);
@@ -709,7 +714,11 @@ export class Saga {
     else if (!opens) {
       const start = this.kept.step === 0 ? c.steps.find((s) => s.do !== 'gather') : undefined;
       if (start?.do === 'talk') yield* this.meanwhile(start.to);
-      this.pickUp(c);
+      // The band has stopped, and nobody has gone home.
+      if (last?.id === 'bignight') {
+        this.horseshoe();
+        game.weather.day = 0.82;
+      } else this.pickUp(c);
       stage.camera.release(0);
       stage.camera.behindPlayer();
       stage.cinematic(false);
@@ -1124,6 +1133,7 @@ export class Saga {
     if (step.to === 'pier' && this.chapter === 'gale') {
       yield* harbourLamp({
         ...this.deps, scene: this.ctx.scene,
+        beat: (of, position) => this.ctx.events.emit('saga:beat', { of, position }),
         nora: (at, yaw) => this.bring([{ id: 'nora', at, yaw, pose: 'stand' }]),
         light: (at) => {
           this.lamplit = !!at;
@@ -1296,6 +1306,7 @@ export class Saga {
       yield () => (left -= clock.dt) <= 0 || (left < hold - 0.4 && (input.take('use') || input.take('confirm') || input.take('jump')));
     }
     yield* stage.fade(1, 0.35);
+    this.lamplit = this.byFire = false;
     ui.say([]);
     life.feel?.('calm');
     stage.camera.behindPlayer();
@@ -1338,14 +1349,18 @@ export class Saga {
       yield 0.2;
       yield* stage.fade(0, 0.6);
     }
-    const window = game.offing?.window.material;
+    const { offing } = game;
+    const lamp = offing?.window.getWorldPosition(new THREE.Vector3());
+    let drawn = 0;
     stage.cinematic(true);
     const eye = p.y + 1.75;
     stage.camera.play((t, position, target) => {
       const back = 2.9 - 0.5 * smooth(clamp(t / 24));
-      position.set(p.x - Math.sin(out) * back + Math.cos(out) * 0.9, eye, p.z - Math.cos(out) * back - Math.sin(out) * 0.9);
+      const aside = innerWidth < innerHeight ? 0.34 : 0.9;
+      position.set(p.x - Math.sin(out) * back + Math.cos(out) * aside, eye, p.z - Math.cos(out) * back - Math.sin(out) * aside);
       target.set(p.x + Math.sin(out) * 40, eye + 0.6, p.z + Math.cos(out) * 40);
-      return 40;
+      if (lamp && drawn > 0) target.lerp(v.subVectors(lamp, position).setLength(40).add(position), drawn);
+      return 40 - 21 * drawn;
     }, 1.6);
     const turn = Math.atan2(Math.sin(out - state.player.yaw), Math.cos(out - state.player.yaw));
     const from = state.player.yaw;
@@ -1355,16 +1370,25 @@ export class Saga {
     yield* tween(1.2, clock, (k) => (state.player.yaw = from + turn * k));
     yield () => !ui.speaking;
     const day = weather.day;
-    yield* tween(7, clock, (k) => (weather.day = day + (0.92 - day) * smooth(k)));
+    this.ctx.events.emit('saga:beat', { of: 'dark' });
+    world.look?.('lamp', 7);
+    yield* tween(7, clock, (k) => {
+      weather.day = day + (0.97 - day) * smooth(k);
+      if (offing) offing.gone = smooth(clamp(k * 2 - 1));
+    });
     ui.say(hers.slice(0, 1));
     yield () => !ui.speaking;
-    yield 0.8;
-    yield* tween(2.4, clock, (k) => window && (window.opacity = k));
+    yield 1.2;
+    this.ctx.events.emit('saga:beat', { of: 'lamp' });
+    yield* tween(2.6, clock, (k) => offing && (offing.lamp = smooth(k)));
     ui.say(hers.slice(1));
+    // Everything else in the world goes a little further off.
+    yield* tween(6.5, clock, (k) => (drawn = smooth(k)));
     yield () => !ui.speaking;
-    yield 2.2;
+    yield 1;
     yield* stage.fade(1, 1.6);
-    if (window) window.opacity = 0;
+    if (offing) offing.lamp = offing.gone = 0;
+    world.look?.(null, 0);
     stage.camera.release(0);
   }
 
@@ -1478,6 +1502,7 @@ export class Saga {
       this.away = this.opens ? 'both' : l.mood || l.show || this.run % 3 !== 2 ? null : (this.run % 6 === 5 || !this.beside()) && !hers && !this.round && !this.hearth ? 'listener' : this.run % 6 === 5 || !this.beside() ? null : 'both';
       this.opens = false;
       this.mouth?.object.removeFromParent();
+    this.kiosk?.object.removeFromParent();
       this.pointed = l.tale ? this.overFire() : l.view ? this.point(l.view) : null;
       this.glance = l.tale ? 9 : 0;
       this.glass.show(l.tale ?? null);
@@ -1503,11 +1528,13 @@ export class Saga {
     this.away = null;
     this.pointed = null;
     this.mouth?.object.removeFromParent();
+    this.kiosk?.object.removeFromParent();
     this.glass.show(null);
   }
   /** The old story comes up in the smoke, so that is where everybody is looking. */
   private glass: TaleGlass;
   private mouth: CaveMouth | null = null;
+  private kiosk: Kiosk | null = null;
   private overFire(): typeof this.pointed {
     const { hearth } = this;
     if (!hearth) return null;
@@ -1553,6 +1580,33 @@ export class Saga {
         return upright ? 42 : 34;
       };
     }
+    if (what === 'grief') {
+      const him = world.sites.farField?.body;
+      const { position: dog } = state.dog;
+      if (!him) return null;
+      if (dog.distanceTo(him) > 4) {
+        // Reopened part of the way through, he can be anywhere. He would be here.
+        const a = Math.atan2(her.x - him.x, her.z - him.z) + 1.6;
+        const by = new THREE.Vector3(him.x + Math.sin(a) * 1.2, 0, him.z + Math.cos(a) * 1.2);
+        life.placeDog(by.setY(world.heightAt(by.x, by.z)), a + Math.PI);
+        life.mourn?.(him);
+      }
+      // Low down on Bosun's side, across his back to the coat he is lying against.
+      const from = Math.atan2(dog.x - him.x, dog.z - him.z);
+      const a = [0.5, -0.5, 0.9, -0.9].map((o) => from + o)
+        .find((a) => !colliders.blocks(dog.x + Math.sin(a) * 1.9, dog.y + 0.6, dog.z + Math.cos(a) * 1.9, 0.3)
+          && Math.hypot(dog.x + Math.sin(a) * 1.9 - her.x, dog.z + Math.cos(a) * 1.9 - her.z) > 0.8) ?? from + 0.5;
+      return (position, target) => {
+        t += clock.dt;
+        const far = (upright ? 2.4 : 1.9) - 0.06 * t;
+        position.set(dog.x + Math.sin(a) * far, 0, dog.z + Math.cos(a) * far);
+        position.y = Math.max(dog.y + 0.62, world.heightAt(position.x, position.z) + 0.3);
+        target.copy(dog).lerp(him, 0.25).setY(dog.y + 0.2);
+        this.deps.camera.sharp = position.distanceTo(target);
+        this.glow.copy(position).setY(dog.y + 1.3);
+        return upright ? 48 : 38;
+      };
+    }
     if (what === 'name') {
       const boat = life.people?.object?.getObjectByName('boat');
       if (!boat) return null;
@@ -1565,6 +1619,17 @@ export class Saga {
         target.copy(at);
         this.deps.camera.sharp = position.distanceTo(at);
         return upright ? 44 : 38;
+      };
+    }
+    if (what === 'call') {
+      const kiosk = (this.kiosk ??= new Kiosk());
+      this.ctx.scene.add(kiosk.object);
+      this.ctx.events.emit('saga:beat', { of: 'call' });
+      return (position, target) => {
+        t += clock.dt;
+        const fov = kiosk.frame(t, position, target, upright);
+        this.deps.camera.sharp = position.distanceTo(target);
+        return fov;
       };
     }
     if (what === 'cave' || what === 'lit' || what === 'dark') {
@@ -1593,6 +1658,27 @@ export class Saga {
         target.set(x + 6, y + (upright ? 1.9 : 1.6), z + 0.9);
         this.deps.camera.sharp = 5.4;
         return upright ? 62 : 48;
+      };
+    }
+    if (what === 'asleep' || what === 'awake') {
+      // Down beside him, with the fire on him. Then up, to whoever has been minding it.
+      const boy = this.body('tadhg');
+      const nora = this.body('nora');
+      if (!boy || !nora) return null;
+      const on = (what === 'asleep' ? boy : nora).position;
+      const away = what === 'asleep' ? boy.yaw : Math.atan2(boy.position.x - nora.position.x, boy.position.z - nora.position.z);
+      const round = this.clearTurn(on, away, 2.6, what === 'asleep' ? [0.5, -0.5, 0.2, 0.9, -0.9, 1.4, -1.4] : [0.45, -0.45, 0.8, -0.8, 0.1, 1.2, -1.2]);
+      return (position, target) => {
+        t += clock.dt;
+        const a = away + round;
+        const far = (what === 'asleep' ? 2.7 : 2.2) - 0.07 * t;
+        position.set(on.x + Math.sin(a) * far, 0, on.z + Math.cos(a) * far);
+        position.y = Math.max(on.y + (what === 'asleep' ? 1.25 : 1.2), world.heightAt(position.x, position.z) + 0.5);
+        target.copy(on).setY(on.y + (what === 'asleep' ? 0.4 : 1.05));
+        this.lamplit = this.byFire = true;
+        this.lit.lerpVectors(on, position, 0.6).setY(on.y + 1);
+        this.deps.camera.sharp = position.distanceTo(target);
+        return upright ? 46 : 36;
       };
     }
     if (what === 'hill') {
@@ -3013,6 +3099,7 @@ export class Saga {
     this.due.clear();
     for (const w of who) if (w.pose !== 'away') this.due.set(w.id, w.at.clone());
     this.deps.life.people?.gather?.(who);
+    this.deps.state.asleep = who.find((w) => w.pose === 'sleep')?.id ?? null;
   }
 
   /** Whether they are there, and not still at home while she looks at the place. */
@@ -3448,6 +3535,20 @@ export class Saga {
     yield* stage.fade(0, 1.6);
   }
 
+  /** Everybody in the yard with the band, and her with them. */
+  private horseshoe(): void {
+    const { game, life, world } = this.deps;
+    const yard = world.sites.cottage ?? world.sites.landing;
+    const at = (turn: number) => {
+      const x = yard.position.x + Math.sin(yard.yaw + turn) * 4.3;
+      const z = yard.position.z + Math.cos(yard.yaw + turn) * 4.3;
+      return new THREE.Vector3(x, world.heightAt(x, z), z);
+    };
+    life.people?.gather?.(ROUND.map(([id, turn]) => ({ id, at: at(turn), yaw: yard.yaw + turn + Math.PI, pose: 'stand' as const })));
+    game.stage.place(at(0.14), yard.yaw + 0.14 + Math.PI);
+    if (world.sites.cottage) life.session?.(world.sites.cottage, true);
+  }
+
   /** Everybody in the yard. The tune goes round once more and stops where it always stops, and she knows what comes next. */
   private *bigNight(): Scene {
     const { game, ui, input, life, world } = this.deps;
@@ -3464,12 +3565,8 @@ export class Saga {
     stage.cinematic(true);
     yield* stage.fade(1, 1);
     game.weather.day = 0.82;
-    // Round the players in a horseshoe, with a place left for her.
-    const round: [PersonId, number][] = [['delia', -1.5], ['packie', -1.15], ['sorcha', -0.8], ['tadhg', -0.5], ['colm', 0.42], ['ingrid', 0.75], ['grainne', 1.1], ['nora', -0.16]];
-    const places = round.map(([id, turn]) => ({ id, at: at(turn, 4.3), yaw: yard.yaw + turn + Math.PI, pose: 'stand' as const }));
-    life.people?.gather?.(places);
-    stage.place(at(0.14, 4.3), yard.yaw + 0.14 + Math.PI);
-    if (world.sites.cottage) life.session?.(world.sites.cottage, true);
+    this.horseshoe();
+    const round = ROUND;
     ui.quiet(true);
     let gap = false;
     let home = false;
@@ -3478,19 +3575,32 @@ export class Saga {
 
     // Along the faces, one after another, and then the whole yard. Two of them do not fit side by side on an upright phone.
     const upright = innerWidth < innerHeight;
-    const faces = upright ? [0, 1, 2, 3, 7, 4, 5, 6].map((a) => [a, a]) : [[0, 1], [2, 3], [7, 4], [5, 6]];
-    const lasts = upright ? 3.8 : 7.5;
+    const faces = upright ? [0, 1, 2, 3, 7, 4, 5, 6].map((a) => [a, a]) : [[1, 0], [3, 2], [7, 4], [5, 6]];
+    const lasts = upright ? 3.6 : 6.4;
     const shots: ((t: number, position: THREE.Vector3, target: THREE.Vector3) => number)[] = [
       (t, position, target) => {
         position.copy(at(0.5 - t * 0.03, 8.5 - t * 0.15, 2.4));
         target.copy(c).setY(c.y + 1);
         return 46;
       },
+      // In among the players, from just over the drum.
+      (t, position, target) => {
+        position.copy(at(0.42 - t * 0.03, 4, 1.45));
+        target.copy(at(0.12, 1.2, 0.95));
+        this.lit.copy(at(0.12, 2.5, 1.9));
+        stage.camera.sharp = position.distanceTo(target);
+        return upright ? 46 : 33;
+      },
+      // Along the row, one face and then the next one past it, with their eyes on the band.
       ...faces.map(([a, b]) => (t: number, position: THREE.Vector3, target: THREE.Vector3) => {
-        const turn = (round[a][1] + round[b][1]) / 2;
-        position.copy(at(turn + 0.05 * (t - lasts / 2), 1.7, 1.55));
-        target.copy(at(turn, 4.3, round[a][0] === 'tadhg' && upright ? 1.1 : 1.4));
-        return 40;
+        const [near, next] = [round[a][1], round[b][1]];
+        const side = a === b ? Math.sign(0.14 - near) : Math.sign(near - next);
+        position.copy(at(near + side * (0.5 - 0.012 * t), 2.7, 1.5));
+        const small = round[a][0] === 'tadhg';
+        target.copy(at(near - side * (a === b ? 0 : 0.09), 4.3, small ? (a === b ? 1.12 : 1.3) : 1.45));
+        this.lit.copy(at(near + side * 0.16, 3, 1.8));
+        stage.camera.sharp = position.distanceTo(at(near, 4.3, 1.45));
+        return upright ? 34 : 30;
       }),
       (t, position, target) => {
         position.copy(at(-0.7 + t * 0.03, 7.4, 3));
@@ -3508,10 +3618,15 @@ export class Saga {
       all += game.clock.dt;
       if (t > (shot ? lasts : 7.5) && shot < shots.length - 1) {
         t = 0;
+        stage.camera.sharp = 0;
         stage.camera.play(shots[++shot]);
+        // Close to, by the light of the door.
+        this.lamplit = this.byFire = shot < shots.length - 1;
       }
       return gap || all > 62;
     };
+    this.byFire = false;
+    stage.camera.sharp = 0;
 
     // Nobody on the island has ever known what goes here, but one.
     const her = at(0.14, 4.3);
@@ -3780,6 +3895,8 @@ export class Saga {
 }
 
 const v = new THREE.Vector3();
+/** Round the band in a horseshoe on the last night, by how far round from the door each of them is. There is a place left for her. */
+const ROUND: [PersonId, number][] = [['delia', -1.5], ['packie', -1.15], ['sorcha', -0.8], ['tadhg', -0.5], ['colm', 0.42], ['ingrid', 0.75], ['grainne', 1.1], ['nora', -0.16]];
 
 /** The first look at each place on the mainland, which is the same for everybody: where the picture starts and ends, and what it is of. */
 const sight = (from: [number, number, number], to: [number, number, number], at: [number, number, number], on: [number, number, number], seconds: number, lens: number) => ({

@@ -608,3 +608,12 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 602 | On Tuesday night she said "There's a sheep looking in my window" over a picture of a well in daylight. | Night at her house, the lamp lit, and Packie's sheep gathered at the window. |
 | 603 | People looked past whoever they were talking to, and Sorcha blinked without stopping. | Eyes meet eyes, people blink at a calm rate, and somebody lying looks away. Rounder caps, folds in Nóra's scarf, a knitted hat for Ingrid, ruddier skin. |
 | 604 | Sitting down, she aimed her eyes from standing height, so she stared at the table while the sergeant questioned her. | She looks at him, and away when it gets hard. |
+| 605 | "I could not see the island at all," she said, looking at a bright green island. | It goes into the dark. Then one lamp is lit, its light comes over the water, and the picture is drawn slowly to it. |
+| 606 | On the last night the neighbours stood in pairs facing the lens, with a field between them. | The band close up, then along the row by firelight, each face turned to the music. |
+| 607 | Anybody who closed the game before the very last talk came back to an empty beach, with Colm speaking from nowhere. | Everybody is in the yard, with the band, where they were. |
+| 608 | "There's red on the handle, so it was Packie," said Manus, about a lantern nobody could see. | The lantern is held up, lit, with four red finger marks. The next day the marks are blue. |
+| 609 | Tadhg, fast asleep in his blanket, could be stood over and chatted to about how fast he is. | He is left to sleep. The two of them by the fire are a picture now: him first, then Nóra, wide awake. |
+| 610 | The sergeant told of a call in the dark, and there was only his face to look at. | A telephone kiosk on a wet road at night, and a man in it with his back to us. He hangs up. |
+| 611 | Reopened just after the search of the field, "Somebody is behind you" was fifty metres off. | She comes back where she was standing. |
+| 612 | Gráinne's letter in the glove, that decides her whole life, was only ever described. | It is held up: a goalkeeper wanted, a job in the bank, and an answer by Sunday. |
+| 613 | "Bosun would not get up. I had to ask him twice." And nobody saw him. | The last picture before the arrest is Bosun lying with his nose to Manus's hand. |

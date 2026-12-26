@@ -71,6 +71,8 @@ export interface GameState {
   week?: boolean;
   /** Which day of it she is on: 0 on the road there, 1 to 7 on the island, 8 once it is over. Sound goes by it. Undefined for anybody not playing the week. */
   weekDay?: number;
+  /** Somebody asleep, who is not to be talked to. */
+  asleep?: AnyId | null;
   /** From the morning Manus is found until it is known who did it: no games, no small talk, and she makes no jokes about goats. */
   grave?: boolean;
   /** 0..1 while the player holds a beam on what it should find. */
@@ -356,6 +358,9 @@ export interface GameEvents {
   /** A picture of the old story has come up in the smoke, or the last of them has gone. */
   'saga:tale': { of: Tale | null };
   'saga:shot': { of: 'knot' | 'him' | 'kneel' | 'hers' | 'flee' | 'boat' | 'sea' | 'nora' | 'over' | 'slieveleague' | 'glengesh' | 'maghera' | 'house' | 'chimneys' | 'net' | 'wall' | 'door' | 'away' };
+  /** A moment inside a filmed scene that ought to be heard. The harbour lamp: struck, blown out, lit, and then seen from out at sea. The black horse: there, her hand on its nose,
+   *  and up on its hind legs. The sheep at her window. The call from the kiosk, 5.2 s before he hangs up. The first Sunday: the dark, and the one lamp in it. */
+  'saga:beat': { of: 'strike' | 'blown' | 'lit' | 'offshore' | 'horse' | 'hand' | 'rear' | 'sheep' | 'call' | 'dark' | 'lamp'; position?: THREE.Vector3 };
   'wren:knock': { position: THREE.Vector3 };
   'wren:cheer': { position: THREE.Vector3; size: number };
   'wren:caught': { position: THREE.Vector3 };
@@ -816,7 +821,7 @@ export interface PubMore {
 export type Mood = 'calm' | 'warm' | 'worried' | 'afraid' | 'angry' | 'grieving' | 'lying' | 'shut';
 
 /** Things held up to be looked at while they are talked about: drawn in src/saga/exhibit.ts. */
-export type Exhibit = 'hands' | 'tides' | 'statements' | 'row' | 'raddle' | 'plan' | 'order' | 'rule' | 'bundle' | 'blank' | 'gap' | 'whistle' | 'will' | 'sworn';
+export type Exhibit = 'hands' | 'tides' | 'statements' | 'row' | 'raddle' | 'plan' | 'order' | 'rule' | 'bundle' | 'blank' | 'gap' | 'whistle' | 'will' | 'sworn' | 'lantern' | 'dublin';
 
 export type Tale = 'tory' | 'eye' | 'foretold' | 'tower' | 'robbed' | 'over' | 'forge' | 'stranger' | 'iron' | 'afraid' | 'home' | 'dan' | 'boards' | 'turned';
 export interface StoryLine {
@@ -824,7 +829,7 @@ export interface StoryLine {
   /** Held up for as long as this line is on. The same one on the next line stays up. */
   show?: Exhibit;
   /** Something they point at or talk about, which the picture goes to for this line. */
-  view?: 'dog' | 'homes' | 'isle' | 'name' | 'hill' | 'over' | 'cave' | 'lit' | 'dark' | 'inside';
+  view?: 'dog' | 'homes' | 'isle' | 'name' | 'hill' | 'over' | 'cave' | 'lit' | 'dark' | 'inside' | 'asleep' | 'awake' | 'call' | 'grief';
   /** One picture of the old story, in the smoke over the fire. The same one on the next line stays up. */
   tale?: Tale;
   /** How they look as they say it, and until they say something else. */

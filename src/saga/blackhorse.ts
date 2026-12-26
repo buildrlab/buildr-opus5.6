@@ -161,6 +161,7 @@ export function* blackHorse({ ctx, game, ui, world, state, life, colliders }: De
   t = 0;
   yield until(() => t > 0.12);
   horse.cloud();
+  ctx.events.emit('saga:beat', { of: 'horse', position: horse.at });
   yield until(() => t > 1.4);
   ui.say(lines.slice(1, 2));
   yield until(() => !ui.speaking);
@@ -171,6 +172,7 @@ export function* blackHorse({ ctx, game, ui, world, state, life, colliders }: De
   state.player.gesture = 'offer';
   yield until(() => stand.walk >= 1);
   horse.bow = 0.34;
+  ctx.events.emit('saga:beat', { of: 'hand', position: horse.at });
   fire = 0.35;
   yield* tween(1.6, clock, (k) => {
     pose();
@@ -183,6 +185,7 @@ export function* blackHorse({ ctx, game, ui, world, state, life, colliders }: De
   yield wait(0.9);
   shot = 3;
   horse.rear = 1;
+  ctx.events.emit('saga:beat', { of: 'rear', position: horse.at });
   horse.sparks(horse.at, 30, 4);
   yield wait(1.15);
   yield* stage.fade(1, 0.35);

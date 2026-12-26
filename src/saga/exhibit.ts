@@ -80,7 +80,24 @@ const whistle = /* html */ `
 const will = /* html */ `<p>I leave the far field to the people of Una, that was taken from this island as a child.</p><p class="x-sign">Manus Friel</p><small>In the dead man’s pocket</small>`;
 const sworn = /* html */ `<h4>Statement</h4><p>I, <b>Condy Boyce</b>, dealer, saw that woman above the far field at two in the morning, with a light.</p><p class="x-sign">C. Boyce</p>`;
 
-const DRAWN: Record<Exhibit, string> = { hands, tides, statements, row, raddle, plan, order, rule, bundle, blank, gap, whistle, will, sworn };
+/** Left on the slip to bring them home. Whoever carried it down has had his hands in red raddle. */
+const lantern = /* html */ `
+  <svg viewBox="0 0 220 218" role="img" aria-label="A storm lantern, lit. There are red finger marks on its handle.">
+    <defs><radialGradient id="x-glow"><stop offset="0" stop-color="#ffe9b0"/><stop offset=".45" stop-color="#ffb84e" stop-opacity=".75"/><stop offset="1" stop-color="#ff9c2e" stop-opacity="0"/></radialGradient></defs>
+    <circle class="x-halo" cx="110" cy="130" r="100" fill="url(#x-glow)"/>
+    <path class="x-bail" d="M58 92C44 10 176 10 162 92"/>
+    <g class="x-prints"><path d="M88 26l3 9M99 22l2 10M110 21l1 10M121 22l-1 10"/></g>
+    <path class="x-frame" d="M66 176C48 150 50 104 78 78M154 176C172 150 170 104 142 78"/>
+    <path class="x-iron" d="M84 62H136L142 80H78ZM94 50H126V62H94ZM70 176H150L156 206H64Z"/><path class="x-iron x-dark" d="M80 80H140V88H80ZM78 166H142V176H78Z"/>
+    <path class="x-globe" d="M84 88H136C152 112 152 144 138 166H82C68 144 68 112 84 88Z"/>
+    <path class="x-flame" d="M110 104C124 126 124 142 110 158C96 142 96 126 110 104Z"/><path class="x-heart" d="M110 126C117 138 117 147 110 155C103 147 103 138 110 126Z"/>
+    <path class="x-guard" d="M72 128H148"/>
+  </svg><small>Left on the slip</small>`;
+
+/** Folded in four, to go in the palm of a glove. */
+const dublin = /* html */ `<div class="x-sheet"><h4>Canal Gaels</h4><small>Ladies’ Football, Dublin</small><p>Dear Gráinne,</p><p>Nobody here can stop a penalty.</p><p>There is a job as well, in the bank.</p><p>We would need to know by <u>Sunday</u>.</p></div>`;
+
+const DRAWN: Record<Exhibit, string> = { hands, tides, statements, row, raddle, plan, order, rule, bundle, blank, gap, whistle, will, sworn, lantern, dublin };
 
 export function exhibit(root: HTMLElement, what: Exhibit): () => void {
   const el = document.createElement('div');

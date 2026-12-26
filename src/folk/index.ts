@@ -134,7 +134,7 @@ export class Folk {
       const who = people.find((p) => p.id === body.id)!;
       deps.offer({
         position: body.position, radius: REACH, rank: 0.5, mounted: true,
-        label: () => (!body.here || !deps.free() || this.racing > 0 ? null : this.talking === body.id && deps.speaking() ? 'Go on' : `Talk to ${who.called}`),
+        label: () => (!body.here || deps.state.asleep === body.id || !deps.free() || this.racing > 0 ? null : this.talking === body.id && deps.speaking() ? 'Go on' : `Talk to ${who.called}`),
         act: () => {
           if (this.talking === body.id && deps.speaking()) deps.next();
           else this.talk(who);

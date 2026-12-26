@@ -53,6 +53,7 @@ export function* sheepAtWindow({ ctx, game, ui, world, life }: Deps, lines: Stor
     return upright ? 58 : 36;
   });
   yield 0.6;
+  ctx.events.emit('saga:beat', { of: 'sheep', position: una.position });
   yield* stage.fade(0, 0.8);
   yield 0.9;
   for (const l of lines) {

@@ -368,7 +368,7 @@ export const chapters: Chapter[] = [
           line("You're Una's. You row like her. She never looked where she was going either."),
           felt('warm', line("I sat behind her at school. She let me copy. I've a very good hand, and it is all hers.")),
           you('Somebody left a lantern on the slip for us.'),
-          felt('shut', line("There's red on the handle, so it was Packie. We haven't spoken in nine years.")),
+          shown('lantern', felt('shut', line("There's red on the handle, so it was Packie. We haven't spoken in nine years."))),
           line("We fell out over who would mend the wall between us, at the far field."), felt('worried', line('I had a visitor about that field last night. I told him no.')),
         ],
         replies: [
@@ -419,7 +419,7 @@ export const chapters: Chapter[] = [
         do: 'talk', to: 'grainne', goal: 'Ask Gráinne what is in her glove',
         lines: [
           line("I carry this in the glove so Nóra won't see it. It's a letter."),
-          line("There's a club in Dublin wants a goalkeeper, and there's a job goes with it. In a bank. With a chair."),
+          shown('dublin', line("There's a club in Dublin wants a goalkeeper, and there's a job goes with it. In a bank. With a chair.")),
           felt('worried', line('They want to know by Sunday. Everybody wants to know by Sunday.')),
           you('What do you think?'),
           felt('grieving', line("I think if I go, there's no team. And if there's no team, what was I practising for?")),
@@ -491,7 +491,7 @@ export const chapters: Chapter[] = [
         good: say('I asked it where he was, and it took me by every hill on the island first.', "It let me down as gently as an egg. There's smoke at the old tomb."),
         poor: say('It put me down in a wet place, and it laughed.', "It put me down near the old tomb, all the same. There's smoke there."),
       },
-      { do: 'go', to: 'tomb', goal: 'Go to the fire at the old tomb', near: 110, lines: say('Tadhg, asleep in a blanket. And Nóra, wide awake.') },
+      { do: 'go', to: 'tomb', goal: 'Go to the fire at the old tomb', near: 110, lines: [seen('asleep', line('Tadhg, asleep in a blanket.')), seen('awake', line('And Nóra, wide awake.'))] },
       { do: 'scene', id: 'dawn' },
       {
         do: 'talk', to: 'nora', goal: 'Sit down beside Nóra',

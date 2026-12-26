@@ -19,6 +19,8 @@ const say = (...texts: (string | StoryLine)[]) => texts.map((t) => (typeof t ===
 const you = (text: string) => line(text, 'You');
 /** Said with something held up to look at. */
 const shown = (show: Exhibit, l: StoryLine): StoryLine => ({ ...l, show, hold: (l.hold ?? 3) + 1.2 });
+/** The picture goes to it for as long as the line is on. */
+const seen = (view: StoryLine['view'], l: StoryLine): StoryLine => ({ ...l, view, hold: (l.hold ?? 3) + 1.6 });
 const law = (text: string) => line(text, 'The sergeant');
 const condy = (text: string) => line(text, 'Condy');
 const guard = (text: string) => line(text, 'A guard');
@@ -71,10 +73,11 @@ export const field: Chapter = {
         felt('grieving', you('He is dead.')),
         felt('shut', line('He is. I can see that from here. I can see you from here as well.')),
         felt('worried', you('The moss is on the wrong side.')),
-        line('Is it. A man rang the barracks in the dark. He told the guard there was murder done on Inishfan, and he hung up.'),
+        line('Is it.'),
+        seen('call', line('A man rang the barracks in the dark. He told the guard there was murder done on Inishfan, and he hung up.')),
         felt('worried', line("I'm going to ask you to come down the hill with me. You could say no. I would sooner you didn't.")),
       ],
-      last: [felt('grieving', you('Bosun would not get up. I had to ask him twice.'))],
+      last: [felt('grieving', seen('grief', you('Bosun would not get up. I had to ask him twice.')))],
     },
     {
       do: 'question',

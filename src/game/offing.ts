@@ -20,7 +20,8 @@ const SAND = new THREE.Color(0xc9b892);
  */
 export class Offing {
   readonly object = new THREE.Group();
-  readonly window: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>;
+  readonly window: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  private land: THREE.MeshLambertMaterial;
   private smoke: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
 
   constructor(world: World) {
@@ -51,7 +52,8 @@ export class Offing {
     land.setAttribute('color', new THREE.BufferAttribute(colours, 3));
     land.setIndex(index);
     land.computeVertexNormals();
-    this.object.add(new THREE.Mesh(land, new THREE.MeshLambertMaterial({ vertexColors: true })));
+    this.land = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.object.add(new THREE.Mesh(land, this.land));
 
     const house = world.sites.cottage?.position ?? new THREE.Vector3();
     const at = house.clone().multiplyScalar(SCALE);
@@ -76,12 +78,53 @@ export class Offing {
       }),
     );
     this.smoke.position.copy(at);
-    this.window = new THREE.Mesh(new THREE.CircleGeometry(2.6, 12), new THREE.MeshBasicMaterial({ color: 0xffc46b, fog: false, transparent: true, opacity: 0, depthTest: false }));
+    // One lamp, the glow about it, and what the water makes of it as far as the shore.
+    this.window = new THREE.Mesh(
+      new THREE.PlaneGeometry(90, 180),
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        depthTest: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: { uTime: this.smoke.material.uniforms.uTime, uAmount: { value: 0 }, uSea: { value: at.y + 3 } },
+        vertexShader: 'varying vec2 vAt; void main() { vAt = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: `
+          varying vec2 vAt;
+          uniform float uTime, uAmount, uSea;
+          void main() {
+            float d = length(vAt);
+            float flame = 0.93 + 0.07 * sin(uTime * 7.0) * sin(uTime * 4.3);
+            float lamp = smoothstep(3.4, 1.8, d) + 0.5 * exp(-d * 0.11) * smoothstep(45.0, 20.0, d);
+            float down = -vAt.y - uSea;
+            float wave = 0.5 + 0.5 * sin(down * 1.7 - uTime * 1.6 + 1.5 * sin(down * 0.6 + uTime * 0.7));
+            float wide = 3.4 + down * 0.09 + 1.6 * sin(down * 0.9 + uTime * 1.1);
+            float sea = step(0.0, down) * (1.0 - smoothstep(wide * 0.3, wide + 1.5, abs(vAt.x))) * wave * (1.0 - smoothstep(5.0, 85.0, down)) * 0.8;
+            gl_FragColor = vec4(vec3(1.0, 0.72, 0.36) * (lamp + sea) * flame * uAmount, 1.0);
+            #include <colorspace_fragment>
+          }`,
+      }),
+    );
     this.window.position.copy(at).y += 3;
+    // After the sea, or its path on the water is lost under it.
+    this.window.renderOrder = 60;
     this.object.add(this.smoke, this.window);
     this.object.position.copy(OFFING);
     this.object.name = 'offing';
+    this.lamp = 0;
     this.object.traverse((o) => (o.castShadow = o.receiveShadow = false));
+  }
+
+  /** How far the night has taken it: at 1 there is nothing out there. */
+  set gone(k: number) {
+    this.land.transparent = k > 0;
+    this.land.opacity = 1 - k;
+    this.land.needsUpdate = true;
+  }
+
+  /** How bright the lamp in its window is. */
+  set lamp(k: number) {
+    this.window.material.uniforms.uAmount.value = k;
+    this.window.visible = k > 0;
   }
 
   /** Turns the smoke and the window to whoever is looking. `daylight` 1 by day, 0 at night. */
