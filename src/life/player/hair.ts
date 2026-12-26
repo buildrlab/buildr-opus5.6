@@ -55,7 +55,14 @@ export interface HairLook {
   /** Length of a beard, 0 for none. */
   beard: number;
 }
-const COPPER: HairLook = { dark: 0x35150b, mid: 0x78351b, light: 0xb06237, long: 1, fringe: true, beard: 0 };
+const COPPER: HairLook = {
+  dark: 0x35150b,
+  mid: 0x78351b,
+  light: 0xb06237,
+  long: 1,
+  fringe: true,
+  beard: 0,
+};
 
 interface Lock {
   /** Where it grows and where it leaves the head, as directions from the middle of the skull. */
@@ -138,7 +145,10 @@ class Locks {
             .multiplyScalar(this.scalp.reach(d.normalize()) + h)
             .add(CROWN),
         };
-      return { d, p: new THREE.Vector3(d.x * (SIZE.x + h), d.y * (SIZE.y + h), d.z * (SIZE.z + h)).add(SKULL) };
+      return {
+        d,
+        p: new THREE.Vector3(d.x * (SIZE.x + h), d.y * (SIZE.y + h), d.z * (SIZE.z + h)).add(SKULL),
+      };
     };
     for (let i = 0; i <= over; i++) {
       const { d, p } = skin(i / over);
@@ -400,7 +410,12 @@ function growBeard(locks: Locks, long: number, low: boolean, skull?: Skull) {
       pts.push(new THREE.Vector3(p.x, p.y + Y, p.z + Z));
       away.push(new THREE.Vector3(p.x * 4, 0.1, 1).normalize());
     }
-    locks.lay(pts, away, rows, { width: lerp(0.0007, 0.0015, r(6)), shade: 0.1 + 0.4 * r(7) ** 1.5, pale: 0.05, seed: 1 + 0.9 * r(8) });
+    locks.lay(pts, away, rows, {
+      width: lerp(0.0007, 0.0015, r(6)),
+      shade: 0.1 + 0.4 * r(7) ** 1.5,
+      pale: 0.05,
+      seed: 1 + 0.9 * r(8),
+    });
   }
 }
 
@@ -633,7 +648,14 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
       .lerp(knot, 0.12 + 0.12 * r(2))
       .normalize();
     if (style === 'swept') tucked(from, to);
-    put(from, to, { close: 1, width: lerp(0.0007, 0.0019, r(3)) * wide, lift: 0.0011, full: 0.0028, shade: 0.4 + 0.3 * r(9), pale: 0.1 });
+    put(from, to, {
+      close: 1,
+      width: lerp(0.0007, 0.0019, r(3)) * wide,
+      lift: 0.0011,
+      full: 0.0028,
+      shade: 0.4 + 0.3 * r(9),
+      pale: 0.1,
+    });
   }
   // And a few wisps that have come down before the ears.
   for (let i = 0; i < (low || style === 'swept' ? 0 : parted ? 26 : 14); i++) {
@@ -706,7 +728,12 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
         pts.push(p);
         out.push(new V(Math.cos(a), 0.15, Math.sin(a) - 0.4).normalize());
       }
-      locks.lay(pts, out, rows * 0.12, { width: lerp(0.008, 0.017, r(3)) * wide, shade: tone(), pale: 0.3, seed: r(12) });
+      locks.lay(pts, out, rows * 0.12, {
+        width: lerp(0.008, 0.017, r(3)) * wide,
+        shade: tone(),
+        pale: 0.3,
+        seed: r(12),
+      });
       id++;
     }
   } else if (style === 'plait') {
@@ -738,7 +765,12 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
             out.push(n);
           }
           // Whole along its length: its ends are hidden in the next one's beginning.
-          locks.lay(pts, out, rows, { width: 0.0085 * wide, shade: tone(), pale: 0, seed: 1 + r(12) });
+          locks.lay(pts, out, rows, {
+            width: 0.0085 * wide,
+            shade: tone(),
+            pale: 0,
+            seed: 1 + r(12),
+          });
           id++;
         }
   }
@@ -752,7 +784,14 @@ function overForehead(
   wide: number,
   r: (k: number) => number,
 ): void {
-  const common = () => ({ drape: 1, held: 0.9, lift: 0.004, shade: 0.22 + 0.4 * r(9), pale: 0.04, seed: r(12) });
+  const common = () => ({
+    drape: 1,
+    held: 0.9,
+    lift: 0.004,
+    shade: 0.22 + 0.4 * r(9),
+    pale: 0.04,
+    seed: r(12),
+  });
   const N = Math.round((front === 'fringe' ? 240 : 150) * many);
   for (let i = 0; i < N; i++) {
     const u = (i + r(1)) / N;
@@ -968,7 +1007,12 @@ function finish(locks: Locks, quality: 'low' | 'medium' | 'high', real = false, 
   const pull = { value: new THREE.Vector3(0, -1, 0) };
   const time = { value: 0 };
   const puff = { value: 0 };
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide, alphaToCoverage: soft });
+  const m = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.62,
+    side: THREE.DoubleSide,
+    alphaToCoverage: soft,
+  });
   const move = (s: THREE.WebGLProgramParametersWithUniforms) => {
     s.uniforms.uPull = pull;
     s.uniforms.uTime = time;
@@ -1011,7 +1055,10 @@ function finish(locks: Locks, quality: 'low' | 'medium' | 'high', real = false, 
   };
   m.customProgramCacheKey = () => 'keeper-hair' + (low ? '-plain' : soft ? '-soft' : '') + (real ? '-real' : '') + root;
   const mesh = new THREE.Mesh(locks.geometry(), m);
-  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
+  const depth = new THREE.MeshDepthMaterial({
+    depthPacking: THREE.RGBADepthPacking,
+    side: THREE.DoubleSide,
+  });
   depth.onBeforeCompile = move;
   depth.customProgramCacheKey = () => 'keeper-hair-depth' + (real ? '-real' : '');
   mesh.customDepthMaterial = depth;
@@ -1082,6 +1129,11 @@ void strands(inout vec3 colour) {
   float thick = hairNoise(bend * 6.0 + id);
   float thin = hairNoise(bend * 17.0 + id * 1.7);
   hairStrand = mix(0.5, thick * 0.45 + thin * 0.55, fine);
+  #if !defined(PLAIN) && !defined(CUT)
+  // Near enough, every strand is made of finer ones.
+  float finest = clamp(1.5 - fwidth(bend) * 30.0, 0.0, 1.0);
+  hairStrand = clamp(hairStrand + finest * 0.75 * (hairNoise(bend * 44.0 + id * 3.1 + 0.7 * sin(vLock.y * 5.0 + id)) - 0.5), 0.0, 1.0);
+  #endif
   // A mat has no edges of its own.
   bool mat = vLock.z > 2.0;
   float edge = mat ? 0.0 : abs(vLock.x);
@@ -1099,9 +1151,18 @@ void strands(inout vec3 colour) {
   // Wet, the ends run together into points, with gaps between one rope and the next.
   float rope = uSoak * smoothstep(0.15, 0.7, vLock.y) * vLock.w;
   float many = clamp(1.5 - fwidth(bend) * 11.0, 0.0, 1.0);
+  float hangs = smoothstep(0.15, 0.5, vLock.w);
   float strand = hairNoise(bend * 21.0 + id * 2.3) * 0.7 + hairNoise(bend * 9.0 + id) * 0.3;
+  #ifndef CUT
+  strand = mix(strand, hairNoise(bend * 38.0 + id * 1.9), 0.45 * finest * hangs);
+  #endif
   if (vLock.z < 1.0 || (mat && vLock.z < 3.0)) {
+    #ifdef CUT
     float gone = smoothstep(0.62, 1.0, vLock.y + 0.1 * (hairNoise(bend * 5.0 + id) - 0.5));
+    #else
+    // Hair that hangs free is never all one length: it thins out over the last third.
+    float gone = smoothstep(mix(0.62, 0.5, hangs), 1.0, vLock.y + mix(0.1, 0.22, hangs) * (hairNoise(bend * 5.0 + id) - 0.5));
+    #endif
     // It comes out of the skin strand by strand as well.
     gone = max(gone, 1.0 - smoothstep(0.0, mat ? 0.13 : ROOT, vLock.y + (mat ? 0.0 : 0.5 * ROOT * hairNoise(bend * 14.0 + id))));
     // Seen from too far to tell one from the next, they are a haze that gets thinner.
@@ -1114,7 +1175,7 @@ void strands(inout vec3 colour) {
   // Not a bun (seed under 0), which has more hair behind every side of it.
   if (vLock.z < 1.0 && vLock.z >= 0.0) {
     // Seen edge on, a lock is only the few hairs at its side, with the sky between them.
-    cover *= smoothstep(-0.14, 0.14, mix(0.5, strand, many) - 0.62 * smoothstep(0.62, 1.0, hairRim));
+    cover *= smoothstep(-0.14, 0.14, mix(0.5, strand, many) - 0.62 * hangs * smoothstep(0.62, 1.0, hairRim));
   }
   hairCover = cover;
   #ifdef SOFT
