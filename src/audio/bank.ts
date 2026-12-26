@@ -149,6 +149,9 @@ export class Bank {
     // The week's bad night.
     for (const k of ['putt', 'recorder', 'garda', 'keys', 'lock', 'cell-shut', 'cell-lift', 'oar-snap', 'packie'] as const) step(k, 1);
     step('scoop', low ? 2 : 3); step('overhead', low ? 2 : 4); step('rope', 2); step('cough', 1); step('growl', 1);
+    // What the week is shown doing.
+    for (const k of ['match', 'chew'] as const) step(k, 2);
+    for (const k of ['gust', 'wire', 'mutter', 'receiver'] as const) step(k, 1);
     // The old story, in the smoke.
     for (const k of ['lid', 'moo', 'cowbell', 'quench'] as const) step(k, 1);
     step('anvil', 2);

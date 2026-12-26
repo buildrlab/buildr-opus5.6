@@ -485,8 +485,8 @@ export function lastRound(rng: Rng): Piece {
   return ease({ notes: w.notes, length: GAP_AT, gap: GAP_AT, bpm: 70, pulses: counted(0, GAP_AT) }, GAP_AT - 8, GAP_AT, 1.5);
 }
 
-/** The bar in which each of them comes in, as src/saga goes along the faces: about 3.8 seconds to a face, or 7.5 to a pair of them. */
-const COMES = { packie: 4, sorcha: 6, tadhg: 7, nora: 9, colm: 10, ingrid: 12, grainne: 13 } as const;
+/** The bar in which each of them comes in, as src/saga goes from the whole yard to the drum, and then along the faces: 3.6 seconds to a face, or 6.4 to a pair of them. */
+const COMES = { packie: 3, sorcha: 8, tadhg: 9, nora: 11, colm: 12, ingrid: 13, grainne: 14 } as const;
 const VERSE = 4;
 
 /** The drum under a slow three. */
@@ -521,7 +521,7 @@ export function bigRound(rng: Rng): Piece {
   w.harp(chords('ingrid'), COMES.ingrid * BAR, 0.62, 1);
   w.line('pipes', ROUND, at, 0.6, 0, 1, from('grainne'));
   // And over the top of all of it, whoever is not holding anything.
-  w.line('voice', ROUND, at, 0.7, 0, 1.05, 10 * BAR);
+  w.line('voice', ROUND, at, 0.7, 0, 1.05, 11 * BAR);
   for (const n of w.notes) if (n.part === 'fiddle' || n.part === 'flute' || n.part === 'tin' || n.part === 'pipes') n.line = true;
   const come = [[0, 'fiddle'], [COMES.packie, 'bodhran'], [COMES.sorcha, 'flute'], [COMES.colm, 'concertina'], [COMES.grainne, 'pipes']] as const;
   const length = at + GAP_AT;

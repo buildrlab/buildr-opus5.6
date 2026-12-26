@@ -4,11 +4,13 @@
  * at the neck over a pale blue shirt and a navy tie, a cap with a hard black peak, and a sergeant's three silver bars.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { GuestId } from '../../story/people';
 import { lerp, smooth } from '../rig';
 import type { FolkLook } from '../player/folk';
 import * as wear from '../player/wardrobe';
-import { hair, hem } from './looks';
+import { shawl } from './clerk';
+import { glasses, hair, hem } from './looks';
 
 type Keep = <T extends { dispose(): void }>(t: T) => T;
 
@@ -161,58 +163,64 @@ const peaked = (keep: Keep) => {
 };
 
 /** A soft brown felt: a pinched crown, a wide band, and the brim down in front and up behind. */
-const felt = (colour: number, ribbon: number) => (keep: Keep) => {
-  const g = new THREE.Group();
-  const m = keep(new THREE.MeshStandardMaterial({ color: colour }));
-  const dark = keep(new THREE.MeshStandardMaterial({ color: ribbon }));
-  const brim =
-    (under: number) =>
-    (j: number, a: number): [number, number, number] => {
-      const t = under ? 1 - j / 5 : j / 5;
-      const [w, d] = [lerp(0.151, 0.1, t), lerp(0.171, 0.12, t)];
-      const roll = (1 - t) ** 1.5;
-      const y = 0.052 + roll * (0.024 * Math.sin(a) ** 2 - 0.016 * Math.max(0, Math.cos(a)) + 0.012 * Math.max(0, -Math.cos(a))) - under;
-      return [Math.sin(a) * w, y, Math.cos(a) * d - 0.026];
+const felt =
+  (colour: number, ribbon: number, brimmed = 1, tall = 1) =>
+  (keep: Keep) => {
+    const g = new THREE.Group();
+    const m = keep(new THREE.MeshStandardMaterial({ color: colour }));
+    const dark = keep(new THREE.MeshStandardMaterial({ color: ribbon }));
+    const brim =
+      (under: number) =>
+      (j: number, a: number): [number, number, number] => {
+        const t = under ? 1 - j / 5 : j / 5;
+        const [w, d] = [lerp(0.1 + 0.051 * brimmed, 0.1, t), lerp(0.12 + 0.051 * brimmed, 0.12, t)];
+        const roll = (1 - t) ** 1.5;
+        const y =
+          0.052 +
+          roll * brimmed * (0.024 * Math.sin(a) ** 2 - 0.016 * Math.max(0, Math.cos(a)) + 0.012 * Math.max(0, -Math.cos(a))) -
+          under;
+        return [Math.sin(a) * w, y, Math.cos(a) * d - 0.026];
+      };
+    g.add(new THREE.Mesh(turned(keep, 6, brim(0)), m), new THREE.Mesh(turned(keep, 6, brim(0.0035)), m));
+    const rows: [number, number, number][] = [
+      [0.1, 0.12, 0.05],
+      [0.0985, 0.118, 0.08],
+      [0.095, 0.113, 0.115],
+      [0.09, 0.106, 0.142],
+      [0.081, 0.096, 0.154],
+      [0.063, 0.076, 0.157],
+      [0.036, 0.046, 0.15],
+      [0.0001, 0.0001, 0.143],
+    ];
+    const at = (j: number, a: number, off = 0): [number, number, number] => {
+      const [w, d, high0] = rows[j];
+      const y = 0.05 + (high0 - 0.05) * tall;
+      const high = smooth(0.09, 0.15, high0);
+      // Pinched on both sides of the front, and creased along the top.
+      const pinch = 0.24 * high * Math.exp(-(((Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) - 0.62) / 0.36) ** 2));
+      const x = Math.sin(a) * (w + off) * (1 - pinch);
+      const z = Math.cos(a) * (d + off) * (1 - 0.5 * pinch);
+      const crease = 0.022 * high * Math.exp(-((x / 0.026) ** 2));
+      return [x, y + 0.012 * high * Math.cos(a) - crease, z - 0.026 - 0.006 * high];
     };
-  g.add(new THREE.Mesh(turned(keep, 6, brim(0)), m), new THREE.Mesh(turned(keep, 6, brim(0.0035)), m));
-  const rows: [number, number, number][] = [
-    [0.1, 0.12, 0.05],
-    [0.0985, 0.118, 0.08],
-    [0.095, 0.113, 0.115],
-    [0.09, 0.106, 0.142],
-    [0.081, 0.096, 0.154],
-    [0.063, 0.076, 0.157],
-    [0.036, 0.046, 0.15],
-    [0.0001, 0.0001, 0.143],
-  ];
-  const at = (j: number, a: number, off = 0): [number, number, number] => {
-    const [w, d, y] = rows[j];
-    const high = smooth(0.09, 0.15, y);
-    // Pinched on both sides of the front, and creased along the top.
-    const pinch = 0.24 * high * Math.exp(-(((Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) - 0.62) / 0.36) ** 2));
-    const x = Math.sin(a) * (w + off) * (1 - pinch);
-    const z = Math.cos(a) * (d + off) * (1 - 0.5 * pinch);
-    const crease = 0.022 * high * Math.exp(-((x / 0.026) ** 2));
-    return [x, y + 0.012 * high * Math.cos(a) - crease, z - 0.026 - 0.006 * high];
+    g.add(
+      new THREE.Mesh(
+        turned(keep, rows.length, (j, a) => at(j, a)),
+        m,
+      ),
+    );
+    g.add(
+      new THREE.Mesh(
+        turned(keep, 4, (j, a) => {
+          const [x, , z] = at(1, a, j === 0 || j === 3 ? 0 : 0.0022);
+          return [x * 1.004, [0.0535, 0.054, 0.0815, 0.082][j], z];
+        }),
+        dark,
+      ),
+    );
+    g.rotation.set(-0.02, 0, 0.05);
+    return g;
   };
-  g.add(
-    new THREE.Mesh(
-      turned(keep, rows.length, (j, a) => at(j, a)),
-      m,
-    ),
-  );
-  g.add(
-    new THREE.Mesh(
-      turned(keep, 4, (j, a) => {
-        const [x, , z] = at(1, a, j === 0 || j === 3 ? 0 : 0.0022);
-        return [x * 1.004, [0.0535, 0.054, 0.0815, 0.082][j], z];
-      }),
-      dark,
-    ),
-  );
-  g.rotation.set(-0.02, 0, 0.05);
-  return g;
-};
 
 /** Three bars on each sleeve, points down. */
 const bars: wear.Garment = (t) =>
@@ -301,6 +309,18 @@ const raincoat: wear.Garment[] = [
 ];
 const mac = (to: number, wide = 0.176, deep = 1) =>
   hem([{ colour: PROOF, from: 1.052, to, wide: [wide, wide + 0.062], round: Math.PI, deep, kind: 'twill' }]);
+
+const MACINTOSH = 0x99917b;
+/** The skirts of his raincoat, and Delia's father's cloth, which is not his. */
+const tails = (bone: (name: string) => number): THREE.BufferGeometry => {
+  const parts = [
+    hem([{ colour: MACINTOSH, from: 0.985, to: 0.5, wide: [0.192, 0.236], round: -2.5, kind: 'twill' }])(bone),
+    shawl(0x8696a2, 0x566777)(bone),
+  ];
+  const all = mergeGeometries(parts)!;
+  for (const g of parts) g.dispose();
+  return all;
+};
 
 export const STRANGERS: Record<GuestId, FolkLook> = {
   manus: {
@@ -535,5 +555,70 @@ export const STRANGERS: Record<GuestId, FolkLook> = {
     neck: 'none',
     wear: raincoat,
     hem: mac(0.4),
+  },
+  county: {
+    scale: 1.02,
+    girth: 0.97,
+    face: {
+      skin: 0xe6c0ab,
+      brow: 0x7b6f63,
+      iris: 0x6d7f88,
+      ruddy: 0.5,
+      stubble: 0.1,
+      beard: 0x7b6f63,
+      bushy: 0.8,
+      bones: {
+        age: 0.7,
+        man: true,
+        full: -0.1,
+        jaw: 0.93,
+        long: 1.05,
+        chin: 0.88,
+        ridge: 0.3,
+        hood: 0.5,
+        lips: 0.85,
+        calm: 0.7,
+        merry: 0.35,
+        mouth: 0.94,
+        nose: { long: 1.12, wide: 0.9, hump: 0.15 },
+      },
+    },
+    hair: hair(0x4e443b, 0x7d7268, 0xb0a79c, 0.06, { capped: true, fringe: false, back: 0.55 }),
+    hat: felt(0x55584f, 0x23241f, 0.62, 0.8),
+    head: glasses(0x2c1d14, 0.0024),
+    body: 0xdfe2e4,
+    sleeve: 0xdfe2e4,
+    collar: 0xdfe2e4,
+    trousers: 0x6d7177,
+    boots: 0x17130f,
+    knit: false,
+    neck: 'none',
+    wear: [
+      wear.trousers(0x6d7177, 'serge', 0.105),
+      wear.buttoned(0xdfe2e4),
+      wear.tie(0x54303a),
+      wear.coat({
+        colour: 0x73777d,
+        kind: 'serge',
+        gap: [0.03, 0.002, 0.05],
+        shut: 1.12,
+        to: 0.91,
+        thick: 0.009,
+        lapels: { wide: 0.04, proud: 0.005, colour: 0x7d8187 },
+        buttons: { colour: 0x33353a, at: [1.1, 1.0], across: 0.011 },
+      }),
+      lapelled(0x7d8187, 0.024, 0.3),
+      wear.coat({
+        colour: MACINTOSH,
+        kind: 'twill',
+        under: 1.1,
+        gap: [0.1, 0.092, 0.086],
+        shut: 1.1,
+        to: 0.9,
+        thick: 0.017,
+        pockets: [{ x: 0.116, y: 0.93, wide: 0.12, deep: 0.03 }],
+      }),
+    ],
+    hem: tails,
   },
 };

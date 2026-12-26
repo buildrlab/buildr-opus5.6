@@ -170,6 +170,30 @@ const LAMPS = 5;
 const FILM = 8;
 
 /** Everything drawn over the 3D view. Plain DOM, no framework. */
+/** Himself, very fast, and Bosun behind him with his box ticked. */
+const CRAYON = /* html */ `<svg class="scribble" viewBox="0 0 300 92" role="img" aria-label="A crayon drawing: a boy running, with a dog behind him, and the sun out.">
+  <g class="c-green"><path d="M4 84C60 78 120 88 180 82S270 86 296 80M20 88C70 84 150 91 240 86"/></g>
+  <g class="c-gold"><circle cx="270" cy="20" r="11"/><path d="M270 2V-4M254 10L248 5M250 24L242 26M286 32L292 37M270 38V45"/></g>
+  <g class="c-red"><path d="M176 11C184 5 194 8 197 15M178 14L174 8M184 10L183 4M191 10L193 4"/></g>
+  <g class="c-blue"><circle cx="187" cy="21" r="10"/><path d="M183 19V20M191 19V20M182 25Q187 29 192 24M185 31L178 56M183 38L200 44L208 36M182 39L166 37L160 46M178 56L196 64L190 80M178 56L164 68L148 66"/></g>
+  <g class="c-ink"><path d="M62 52H102M62 52L52 38M63 55L50 78M69 56L72 78M95 56L88 78M101 55L116 74M102 52L110 42M108 34H122L132 42L122 48H110ZM110 34L107 26L115 33"/><path d="M116 39V40"/></g>
+  <g class="c-red"><path d="M103 50L112 52M30 46H14M34 58H10M136 52H124"/></g></svg>`;
+/** Somebody of nine wrote this, pressing hard: no two letters the same size, or on the same line. */
+const scrawl = (all: NodeListOf<HTMLElement>): void => {
+  let n = 7;
+  const next = () => (n = (n * 1103515245 + 12345) % 2147483648) / 2147483648 - 0.5;
+  all.forEach((el) => {
+    const words = el.textContent!;
+    el.setAttribute('aria-label', words);
+    [...el.childNodes].filter((c) => c.nodeType === Node.TEXT_NODE).forEach((c) => {
+      const line = document.createElement('span');
+      line.setAttribute('aria-hidden', 'true');
+      line.innerHTML = c.textContent!.trim().split(' ').map((w) => `<span>${[...w].map((l) => `<i style="rotate:${(next() * 16).toFixed(1)}deg;translate:0 ${(next() * 5).toFixed(1)}px;font-size:${(1 + next() * 0.24).toFixed(2)}em">${escape(l)}</i>`).join('')}</span>`).join(' ');
+      c.replaceWith(line);
+    });
+  });
+};
+
 export class Ui {
   readonly root: HTMLElement;
   private el: Record<string, HTMLElement> = {};
@@ -504,18 +528,20 @@ export class Ui {
     return this.card({ title, text: end, rows } as Card & { rows: typeof rows }, 'form');
   }
 
-  card(card: Card & { rows?: { house: string; line: string }[] }, kind: 'paper' | 'book' | 'form'): () => boolean {
+  card(card: Card & { rows?: { house: string; line: string }[]; look?: 'crayon' }, kind: 'paper' | 'book' | 'form'): () => boolean {
     let done = false;
     let age = 0;
     const box = this.layer(`card-layer`, /* html */ `
-      <article class="card ${kind}" role="dialog" aria-label="${escape(card.title)}">
+      <article class="card ${kind} ${card.look ?? ''}" role="dialog" aria-label="${escape(card.title)}">
         ${card.art ? `<svg class="ink" viewBox="0 0 120 90" aria-hidden="true">${card.art}</svg>` : ''}
         <h2>${escape(card.title)}</h2>
         ${card.rows ? `<ol>${card.rows.map((r, i) => `<li style="--i:${i}"><b>${escape(r.house)}</b><span>${escape(r.line)}</span></li>`).join('')}</ol>` : ''}
         ${card.text.split('\n\n').map((p) => `<p>${escape(p).replace(/\n/g, '<br>').replace(/^\[ X \]\s*/, '<i class="box" role="img" aria-label="A box, ticked"></i>')}</p>`).join('')}
+        ${card.look ? CRAYON : ''}
         ${card.from ? `<footer>${escape(card.from)}</footer>` : ''}
         <button class="turn">${card.art ? 'Keep it' : card.rows ? 'Give it back to him' : 'Put it back'}</button>
       </article>`);
+    if (card.look) scrawl(box.querySelectorAll('h2, p'));
     const button = box.querySelector('button')!;
     const opened = performance.now();
     const close = () => {

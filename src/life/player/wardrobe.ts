@@ -489,6 +489,8 @@ const isArm = (x: number, y: number) => Math.abs(x) > 0.19 && y < 1.33;
 const tops = (tag: Tag) => tag === 'body' || tag === 'sleeve' || tag === 'collar' || tag === 'leg';
 
 interface Coat {
+  /** Only cut below this height, for one that is worn under something thick. */
+  under?: number;
   colour: number;
   kind: ClothKind;
   /** Half the gap in front: at the bottom edge, where it is fastened and at the throat. */
@@ -555,7 +557,9 @@ export const coat =
         ? lerp(o.gap[1], o.gap[2], Math.pow(clamp((y - o.shut) / (1.4 - o.shut)), 0.85))
         : lerp(o.gap[1], o.gap[0], smooth(Math.min(o.shut, 0.97) - 0.02, o.to, y));
     const front = (x: number, y: number, z: number) => (z > 0 && Math.abs(x) < 0.17 && y > 0.8 ? Math.abs(x) - gap(y) : 1);
-    const where = (x: number, y: number, z: number, tag: Tag) => {
+    const under = o.under ?? Infinity;
+    const where = (x: number, y: number, z: number, tag: Tag) => Math.min(cut(x, y, z, tag), under - y);
+    const cut = (x: number, y: number, z: number, tag: Tag) => {
       if (!tops(tag)) return isArm(x, y) && tag === 'skin' ? y - 0.918 : -1;
       if (isArm(x, y) && Math.abs(x) > 0.24) return y - 0.918;
       return Math.min(front(x, y, z), y - o.to, nape(x, y, z, 0.066));

@@ -6,7 +6,7 @@ import type { V3 } from '../sculpt';
 
 type Keep = <T extends { dispose(): void }>(t: T) => T;
 
-function bench(build: (keep: Keep, m: (c: number) => THREE.Material) => THREE.Object3D[]): THREE.BufferGeometry {
+export function bench(build: (keep: Keep, m: (c: number) => THREE.Material) => THREE.Object3D[]): THREE.BufferGeometry {
   const scrap: { dispose(): void }[] = [];
   const keep: Keep = (t) => (scrap.push(t), t);
   const g = new THREE.Group();
@@ -559,7 +559,8 @@ export const teapot = () =>
     ear.rotation.y = Math.PI / 2;
     ear.position.set(0, 0, 0.032);
     out.push(ear, rod([0, -0.02, 0.21], [0, 0.03, 0.26], 0.017, brown), rod([0, 0.03, 0.26], [0, 0.062, 0.285], 0.011, brown));
-    out.push(cyl(keep, m(0xe8dcc0), 0.0895, 0.0895, 0.012, 0, 0.012, 0.135, 28));
+    // No band of cream round it: held low in a picture, it was a football.
+    out.push(cyl(keep, m(0x2f1409), 0.0505, 0.0505, 0.004, 0, 0.069, 0.135, 28));
     return out;
   });
 

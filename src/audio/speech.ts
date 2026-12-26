@@ -38,6 +38,8 @@ export const VOICES: Record<AnyId | 'garda1' | 'garda2' | 'garda3' | 'somebody',
   garda1: { size: 1.02, soft: 0.05, breath: 0.6, wander: 12, gravel: 0.25, vibrato: 3, midi: 55, range: 7, tempo: 5.4, lift: 1.5 },
   garda2: { size: 0.95, soft: 0.1, breath: 0.6, wander: 10, gravel: 0.4, vibrato: 4, midi: 49, range: 6, tempo: 5, lift: -1 },
   garda3: { size: 1.08, soft: 0.1, breath: 0.65, wander: 14, gravel: 0.12, vibrato: 4, midi: 58, range: 7.5, tempo: 6, lift: 2 },
+  // Mild, dry and a little through the nose, and sorry to be troubling you.
+  county: { size: 1.04, soft: 0.45, breath: 0.5, wander: 7, gravel: 0.1, vibrato: 4, midi: 50, range: 4, tempo: 5, lift: 0.8 },
   delia: { size: 1.14, soft: 0.25, breath: 0.45, wander: 13, gravel: 0.35, vibrato: 10, midi: 57, range: 6, tempo: 5.9, lift: 1.5 },
 };
 

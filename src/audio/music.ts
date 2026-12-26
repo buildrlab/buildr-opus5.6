@@ -935,6 +935,33 @@ export class Music {
   }
   private taleAt: Tale | undefined;
 
+  /** The filmed moments that want something under them, or want everybody else to stop. */
+  onBeat(of: GameEvents['saga:beat']['of']) {
+    if (this.busy) return;
+    const now = this.mixer.ac.currentTime;
+    // The wind has the pier to itself, but for a box of matches.
+    if (of === 'strike' || of === 'lit') this.quieten(1.4, 40);
+    if (of === 'offshore') this.cue([['cello', 38, 0.3, 0.6, 7], ['cello', 45, 0.6, 0.44, 7], ['harp', 69, 0.8, 0.6, 3], ['harp', 74, 1.7, 0.6, 3], ['glass', 86, 2.6, 0.5, 4]]);
+    if (of === 'horse') { this.quieten(1.2, 40); this.cue([['cello', 38, 0.2, 0.5, 6.5], ['cello', 39, 2.4, 0.34, 5]]); }
+    if (of === 'hand') { this.quieten(0.6, 40); this.cue([['harp', 62, 0.3, 0.4, 3], ['harp', 63, 1.9, 0.36, 3], ['cello', 38, 0.2, 0.4, 6.5]]); }
+    if (of === 'rear') this.cue([['drum', 1, 0, 1, 3], ['cello', 38, 0, 0.8, 3], ['cello', 44, 0, 0.6, 3], ['bodhran', 1, 0, 0.9, 1], ['bodhran', 1, 0.42, 0.7, 1], ['bodhran', 1, 0.78, 0.8, 1], ['bodhran', 1, 1.1, 0.95, 1]]);
+    if (of === 'sheep') this.quieten(1.2, 14);
+    if (of === 'call') this.quieten(0.5, 40);
+    if (of === 'dark') this.quieten(2.4, 45);
+    // The old tune, as much of it as one hand can remember.
+    if (of === 'lamp') {
+      this.sceneUntil = now + 14;
+      this.cue([['glass', 86, 0.5, 0.5, 4], ['cello', 38, 0.9, 0.36, 6.4], ['piano', 69, 1.2, 0.62, 3], ['piano', 71, 2.55, 0.52, 1.6], ['piano', 74, 3, 0.62, 3], ['piano', 76, 4.4, 0.66, 3], ['piano', 74, 5.75, 0.52, 1.6], ['piano', 71, 6.2, 0.56, 3], ['cello', 43, 6.2, 0.32, 5], ['piano', 69, 8, 0.5, 5]]);
+      this.hush(30);
+    }
+  }
+  /** Whoever is playing stops, and nothing on the hill sings until it is over. */
+  private quieten(over: number, seconds: number) {
+    this.fade(over);
+    this.hush(seconds);
+    this.sceneUntil = this.mixer.ac.currentTime + Math.min(12, seconds);
+  }
+
   /** 0..1, how near the guards are, as it is heard: quick to rise, and slow to believe that they have gone. */
   private near = 0;
   private nearing = 0;
@@ -1548,6 +1575,7 @@ export class Music {
   }
 
   private island = false;
+  private closed = false;
 
   /** Called when the player whistles, with the moment the first note sounds. */
   onWhistle(at: number) {
@@ -1722,7 +1750,13 @@ export class Music {
         if (this.holding && (this.take?.piece.gap !== undefined || this.take?.piece.session) && !this.ceremony) { this.fade(4); this.rest = time + 2; }
       }
     }
+    // The big night is filmed from among the players, and from right across the yard. In among them it is wood and gut, and hardly any yard.
+    const yard = this.island && this.busy ? sites?.cottage?.position : undefined;
+    const close = yard ? Math.min(1, Math.max(0, (7.6 - this.mixer.distance(yard)) / 3.4)) : 0;
+    // Looking at them, and not along the faces with the band behind her.
+    const front = close && yard ? close * Math.max(0, this.mixer.front(yard.x - this.mixer.at.x, yard.z - this.mixer.at.z)) : 0;
     for (const [name, seat] of this.seats) {
+      if (yard || this.closed) seat.send.gain.setTargetAtTime(SEATS[name].room * (1 - 0.6 * front), time, 0.12);
       const i = PARTS.indexOf(name as Part);
       const site = i < 0 ? undefined : sites?.lighthouses[i];
       const near = site && !this.busy ? Math.max(0, 1 - this.mixer.distance(site.lamp) / 130) * state.lights[LIGHT_IDS[i]!].lit : 0;
@@ -1741,7 +1775,8 @@ export class Music {
         continue;
       }
       seat.pan.pan.setTargetAtTime(SEATS[name].pan * (1 - Math.abs(lean)) + lean * 0.7, time, 0.3);
-      seat.bus.gain.setTargetAtTime(SEATS[name].gain * level * (1 + 0.4 * near) * heard * oars, time, 0.5);
+      seat.bus.gain.setTargetAtTime(SEATS[name].gain * level * (1 + 0.4 * near) * heard * oars * (1 + (name === 'bodhran' ? 0.9 : 0.45) * front), time, yard ? 0.12 : 0.5);
     }
+    this.closed = !!yard;
   }
 }

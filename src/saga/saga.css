@@ -145,6 +145,17 @@
 .x-sheet h4 { text-align: center; font: 500 24px/1.2 'Alegreya Sans', sans-serif; letter-spacing: 0.04em; color: #1d4a86; }
 .exhibit .x-sheet small { position: static; display: block; font-size: 15px; text-shadow: none; margin: 0 0 10px; padding-bottom: 7px; text-align: center; border-bottom: 1.5px solid #1d4a86; color: #1d4a86; }
 .x-sheet p { font: italic 21px/1.32 'Fell', Georgia, serif; } .x-sheet p + p { margin-top: 5px; }
+.x-nobox { width: 270px; } .x-nobox .x-form { padding: 14px 18px 12px; font-size: 21px; rotate: 1.4deg; } .x-nobox .x-form > b { font-size: 22px; padding-bottom: 6px; border-bottom: 1px solid #7a705e; } .x-nobox .x-form i { width: 22px; height: 22px; }
+.x-nobox s { font-weight: 700; color: #2f55a4; text-decoration: line-through 2.5px #b0413a; }
+.exhibit .x-nobox small, .exhibit.x-nobox small { position: static; display: block; margin-top: 8px; color: #6b5f4c; text-shadow: none; }
+.x-cups { width: min(330px, calc(100vw - 48px)); } .x-cups svg { display: block; width: 100%; filter: drop-shadow(0 6px 10px #0009); }
+.x-saucer { fill: #d9d2c0; } .x-cup { fill: #efe9d9; } .x-ear { fill: none; stroke: #efe9d9; stroke-width: 6; } .x-tea { fill: #6d3b1c; } .x-band { fill: none; stroke: #3b62a6; stroke-width: 4; }
+.x-cups text { font: italic 21px 'Fell', Georgia, serif; text-anchor: middle; fill: #f6efdc; }
+.x-steam { fill: none; stroke: #fff; stroke-width: 5; stroke-linecap: round; filter: blur(2px); opacity: 0; animation: x-cool 6s var(--d) ease-out both; }
+.x-plate { width: min(320px, calc(100vw - 48px)); } .x-plate svg { display: block; width: 100%; filter: drop-shadow(0 6px 10px #0009); }
+.x-cloth { fill: #e9e2d1; } .x-check { fill: none; stroke: #b0413a66; stroke-width: 5; } .x-willow { fill: none; stroke: #3b62a6; stroke-width: 7; } .x-well { fill: #e4ddcb; } .x-bun { fill: #c98a45; stroke: #9c6229; stroke-width: 2; }
+.x-currant { stroke: #4a2614; stroke-width: 5; stroke-linecap: round; } .x-tines { fill: none; stroke: #8b8f94; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+@keyframes x-cool { 0% { opacity: 0.7; translate: 0 6px; } 100% { opacity: 0; translate: 0 -8px; } }
 .x-order { width: 250px; padding: 14px 20px 16px; background: #ece5d2; border-top: 9px solid #2f6148; box-shadow: 0 8px 26px #000a; rotate: 1.6deg; }
 .x-order p { font: italic 24px/1.3 'Fell', Georgia, serif; color: #1f2c4d; }
 .x-rule { width: min(380px, calc(100vw - 40px)); padding: 12px 18px 14px; background: #efe9d9; box-shadow: 0 8px 26px #000a; rotate: -1deg; }

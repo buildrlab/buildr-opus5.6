@@ -115,7 +115,7 @@ export const chapters: Chapter[] = [
           you('And then?'),
           seen('dark', felt('grieving', line('And then there was one man left, up on a ledge, to tell it.'))),
         ],
-        last: say("There's a story about a dog as well. He went in at the back of that cave and came out in Glencolmcille.", "I'd keep yours beside you. That's a long way to go and collect him."),
+        last: say("There's a story about a dog as well. He went in at the back of that cave and came out in Glencolmcille.", seen('dog', line("I'd keep yours beside you. That's a long way to go and collect him."))),
       },
       {
         do: 'go', to: 'cave', goal: 'Look into the cave', act: 'Stand and listen',
@@ -433,8 +433,8 @@ export const chapters: Chapter[] = [
       {
         do: 'talk', to: 'delia', goal: 'Go and talk to Delia',
         lines: [
-          line("Eleven people eating, and I've four plates."), felt('grieving', line('I put one out for Manus, and then I had to go and see to the kettle.')),
-          line('I found the old flags in the cupboard, behind the good tablecloth. I gave one to every house.'),
+          line("Eleven people eating, and I've four plates."), shown('plate', felt('grieving', line('I put one out for Manus, and then I had to go and see to the kettle.'))),
+          line('I found the old flags in the cupboard, behind the good tablecloth.'), seen('homes', line('I gave one to every house.')),
           you('Did they put them up?'),
           line("Packie put his up on the sheep's side, so they'd know who won. Or who didn't."),
           line("I told the other crowd to come back on Sunday. It was to be a big night. Now it's a bigger one."),
@@ -451,7 +451,7 @@ export const chapters: Chapter[] = [
       {
         do: 'talk', to: 'tadhg', goal: 'Go and talk to Tadhg', near: 200,
         lines: [
-          line("I looked at the form. There's a box for go and there's a box for stay, and there's no box for me."),
+          shown('nobox', line("I looked at the form. There's a box for go and there's a box for stay, and there's no box for me.")),
           you('What would you put?'),
           felt('worried', line('Nobody asked me.')), line("There's a school in Killybegs with two hundred in it. I'd only be the fastest in my class."),
           line('Here I am the fastest in the school.'),
@@ -521,7 +521,7 @@ export const chapters: Chapter[] = [
       {
         do: 'talk', to: 'delia', goal: 'Ask Delia about the three cups',
         lines: [
-          line("I've three cups poured, and nobody to put in front of them."),
+          shown('cups', line("I've three cups poured, and nobody to put in front of them.")),
           you('Who is out?'),
           line('Colm. He took the football men home, and he brought Packie to watch for rocks.'), line('And Ingrid went to see about a bird.'),
           line('They said they would be back for their tea. That was two teas ago.'),
@@ -608,7 +608,7 @@ export const chapters: Chapter[] = [
       },
       {
         do: 'read', title: 'FORM by Tadhg Breen',
-        body: 'there was no box for me so I drew one\n\n[ X ]  We would stay\n\nReason: I am the fastest\n\nother Reason: if we all go who will Nóra tell it to\n\nI also ticked for Bosun. he said yes',
+        body: 'there was no box for me so I drew one\n\n[ X ]  We would stay\n\nReason: I am the fastest\n\nother Reason: if we all go who will Nóra tell it to\n\nI also ticked for Bosun. he said yes', look: 'crayon',
       },
       {
         do: 'talk', to: 'grainne', goal: 'Ask Gráinne about her form', near: 120,
@@ -679,7 +679,7 @@ export const chapters: Chapter[] = [
         lines: when({
           'came-to-sign': [
             line('Six houses, and six for stay.'),
-            line("The county man heard the music, and he got out. He's on his third bun."),
+            seen('county', line("The county man heard the music, and he got out. He's on his third bun.")),
             shown('blank', felt('worried', line("This is Nóra's. Thirty years, and I never once looked at another person's post. I looked."))),
             shown('blank', line('He has to put down a blank as going.')),
             line("And there's the eighth house. You came here to sign a form."),
@@ -687,7 +687,7 @@ export const chapters: Chapter[] = [
           ],
         }, [
           line('Six houses, and six for stay.'),
-          line("The county man heard the music, and he got out. He's on his third bun."),
+          seen('county', line("The county man heard the music, and he got out. He's on his third bun.")),
           shown('blank', felt('worried', line("This is Nóra's. Thirty years, and I never once looked at another person's post. I looked."))),
           shown('blank', line('He has to put down a blank as going.')),
           line("And there's the eighth house. There was never anybody to ask."),
@@ -731,7 +731,7 @@ export const chapters: Chapter[] = [
           felt('grieving', line("There's no box for that, Nóra.", 'Colm')),
           line('Then tick the one beside it.'),
         ],
-        last: [line('That is the whole island.', 'Colm')],
+        last: [line('That is the whole island.', 'Colm'), seen('county', line('All eight. They will think I made it up.', 'The county man'))],
       },
     ],
   },

@@ -97,7 +97,22 @@ const lantern = /* html */ `
 /** Folded in four, to go in the palm of a glove. */
 const dublin = /* html */ `<div class="x-sheet"><h4>Canal Gaels</h4><small>Ladies’ Football, Dublin</small><p>Dear Gráinne,</p><p>Nobody here can stop a penalty.</p><p>There is a job as well, in the bank.</p><p>We would need to know by <u>Sunday</u>.</p></div>`;
 
-const DRAWN: Record<Exhibit, string> = { hands, tides, statements, row, raddle, plan, order, rule, bundle, blank, gap, whistle, will, sworn, lantern, dublin };
+/** The county thought of everybody who owns a house. */
+const nobox = /* html */ `<div class="x-form"><b>Householder: <s>Tadhg</s></b><p><i></i>We would go.</p><p><i></i>We would stay.</p><small>Heads of household only</small></div>`;
+
+/** Set for somebody who will not be in. */
+const plate = /* html */ `<svg viewBox="0 0 300 150" role="img" aria-label="A blue plate with a bun on it, and a knife and fork beside it, not touched.">
+    <path class="x-cloth" d="M34 14H266L292 146H8Z"/><path class="x-check" d="M27 46H273M17 100H283M88 14L70 146M212 14L230 146"/>
+    <ellipse class="x-saucer" cx="150" cy="88" rx="72" ry="36"/><ellipse class="x-willow" cx="150" cy="87" rx="64" ry="31"/><ellipse class="x-well" cx="150" cy="88" rx="44" ry="20"/>
+    <path class="x-bun" d="M122 86C120 62 180 62 178 86C176 96 124 96 122 86Z"/><path class="x-currant" d="M138 76v.1M152 71v.1M164 78v.1M147 84v.1M170 86v.1M131 85v.1"/>
+    <path class="x-tines" d="M62 118V84M56 62V76Q62 88 68 76V62M62 62V84M238 118V62Q250 72 246 92H238"/>
+  </svg>`;
+
+/** Three of them, going cold. */
+const cup = (x: number, d: number, who: string) => `<g transform="translate(${x} 0)"><path class="x-steam" style="--d:${d}s" d="M30 58C22 48 38 42 30 31S36 16 30 6"/><ellipse class="x-saucer" cx="30" cy="104" rx="35" ry="8"/><path class="x-cup" d="M8 66H52C52 88 45 102 30 102S8 88 8 66Z"/><path class="x-ear" d="M51 72C66 68 66 90 47 90"/><ellipse class="x-tea" cx="30" cy="67" rx="21" ry="5"/><path class="x-band" d="M9 76Q30 84 51 76"/><text x="30" y="132">${who}</text></g>`;
+const cups = /* html */ `<svg viewBox="0 0 300 140" role="img" aria-label="Three cups of tea, poured, with nobody at them: Colm, Packie and Ingrid.">${cup(12, 0, 'Colm')}${cup(114, 0.7, 'Packie')}${cup(216, 1.4, 'Ingrid')}</svg>`;
+
+const DRAWN: Record<Exhibit, string> = { hands, tides, statements, row, raddle, plan, order, rule, bundle, blank, gap, whistle, will, sworn, lantern, dublin, nobox, cups, plate };
 
 export function exhibit(root: HTMLElement, what: Exhibit): () => void {
   const el = document.createElement('div');

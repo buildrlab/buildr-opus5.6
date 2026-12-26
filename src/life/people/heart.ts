@@ -70,7 +70,14 @@ export function heart(p: Islander<AnyId>, now: number): void {
   const { stress } = p.words;
   const torch = p.id === 'garda1' || p.id === 'garda2' || p.id === 'garda3';
   const taken =
-    !!p.ways?.out || pose === 'confess' || pose === 'write' || torch || (p.id === 'grainne' && !p.posted) || (p.id === 'colm' && !p.posted);
+    !!p.ways?.out ||
+    pose === 'confess' ||
+    pose === 'write' ||
+    pose === 'bun' ||
+    pose === 'leaving' ||
+    torch ||
+    (p.id === 'grainne' && !p.posted) ||
+    (p.id === 'colm' && !p.posted);
   // A long time apart, and not in step with anybody else.
   const turn = now * 0.16 + p.n * 0.41;
   const spell = Math.floor(turn);

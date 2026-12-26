@@ -271,11 +271,12 @@ export const woolHat = (colour: number, band: number) => (keep: Keep, skull: Sku
   return g;
 };
 
-const glasses = (keep: Keep) => {
+/** Spectacles: round wire, or something heavier. */
+export const glasses = (colour: number, thick: number) => (keep: Keep) => {
   const g = new THREE.Group();
-  const m = keep(new THREE.MeshStandardMaterial({ color: 0x5a4632 }));
+  const m = keep(new THREE.MeshStandardMaterial({ color: colour }));
   for (const s of [1, -1]) {
-    const rim = new THREE.Mesh(keep(new THREE.TorusGeometry(0.0205, 0.0017, 6, 22)), m);
+    const rim = new THREE.Mesh(keep(new THREE.TorusGeometry(0.0205, thick, 6, 22)), m);
     rim.position.set(0.0335 * s, 0.008, 0.0965);
     rim.rotation.y = 0.22 * s;
     const arm = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.0015, 0.0015, 0.1, 5)), m);
@@ -648,7 +649,7 @@ export const LOOKS: Record<PersonId, FolkLook> = {
       bones: { age: 0.9, full: 0.95, jaw: 1.04, long: 0.95, lips: 0.8, hood: 0.4, nose: { long: 0.95, wide: 1.1, up: 0.4 } },
     },
     hair: hair(0xb5b0aa, 0xd9d5cf, 0xf4f1ec, 0.12, { style: 'bun', back: 0.25 }),
-    head: glasses,
+    head: glasses(0x5a4632, 0.0017),
     body: 0x54415a,
     sleeve: 0x54415a,
     collar: 0x54415a,

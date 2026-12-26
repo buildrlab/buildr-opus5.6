@@ -617,3 +617,13 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 611 | Reopened just after the search of the field, "Somebody is behind you" was fifty metres off. | She comes back where she was standing. |
 | 612 | Gráinne's letter in the glove, that decides her whole life, was only ever described. | It is held up: a goalkeeper wanted, a job in the bank, and an answer by Sunday. |
 | 613 | "Bosun would not get up. I had to ask him twice." And nobody saw him. | The last picture before the arrest is Bosun lying with his nose to Manus's hand. |
+| 614 | The new filmed scenes were silent. | A match, the wind taking it, hooves and breath by the lake, sheep at the window, the hum on the line. The receiver goes down with his arm. |
+| 615 | "There's no box for me," says Tadhg, and the form was never seen. | It is: his name crossed out, and two boxes for somebody else. |
+| 616 | His own form on Sunday was typed, like the county's, with its ticked box missing. | He wrote it in crayon, and drew himself being very fast, with Bosun after him. |
+| 617 | "Three cups poured, and nobody to put in front of them." | Three cups, going cold: Colm's, Packie's and Ingrid's. |
+| 618 | The flags Delia gave to every house went up only the day after she said so. | They are up when she says it, and we see them over the doors. |
+| 619 | Delia's teapot had a cream band, and low in a picture it was taken for a football. | A plain brown pot. |
+| 620 | Delia put a plate out for Manus, and we were only told. | One blue plate, a bun, a knife and fork, and nobody. |
+| 621 | Colm warned her about a dog that went into the cave and came out in another parish. | Bosun, looking up at him. |
+| 622 | Everybody talks about the county man all week, and he was never seen. | He is at the edge of the music on the last night, with Delia's cloth round him and a third bun, and his foot gives him away. He gets the last word. |
+| 623 | "The county man went home in the morning," over a picture of a house. | He walks away down the pier at first light, with his case, a loaf, and a cloth that is not his. |

@@ -205,8 +205,8 @@ h1 span { background: linear-gradient(102deg, #cfd6d3 0 38%, #fff6df 47%, #ffd99
 .card.form li span { animation: penned 0.7s calc(0.5s + var(--i) * 0.55s) linear both; }
 .card.form p { margin: 14px 0 0; animation: penned 1s 5.4s linear both; }
 /* Drawn without a ruler. */
-.card.form .box { position: relative; display: inline-block; width: 1em; height: 0.95em; margin: 0 0.6em -0.12em 0; border: 2px solid; border-radius: 1px 3px 2px 4px; rotate: -3deg; }
-.card.form .box::after { content: ''; position: absolute; inset: 1px 0 0 1px; background: linear-gradient(44deg, transparent 44%, currentColor 45% 55%, transparent 56%), linear-gradient(-48deg, transparent 44%, currentColor 45% 55%, transparent 56%); }
+.card:is(.form, .crayon) .box { position: relative; display: inline-block; width: 1em; height: 0.95em; margin: 0 0.6em -0.12em 0; border: 2px solid; border-radius: 1px 3px 2px 4px; rotate: -3deg; }
+.card:is(.form, .crayon) .box::after { content: ''; position: absolute; inset: 1px 0 0 1px; background: linear-gradient(44deg, transparent 44%, currentColor 45% 55%, transparent 56%), linear-gradient(-48deg, transparent 44%, currentColor 45% 55%, transparent 56%); }
 @keyframes penned { from { clip-path: inset(-20% 100% -20% 0); } to { clip-path: inset(-20% -2% -20% 0); } }
 .card h2 { margin: 0 0 12px; font: italic 400 30px/1.1 'Fell', Georgia, serif; }
 .card.book h2 { line-height: 31px; margin-bottom: 0; padding-bottom: 31px; }
@@ -216,6 +216,12 @@ h1 span { background: linear-gradient(102deg, #cfd6d3 0 38%, #fff6df 47%, #ffd99
 .card.book p { margin-bottom: 31px; }
 .card footer { font-style: italic; text-align: end; opacity: 0.85; }
 .card .turn { display: block; margin: 20px auto 0; color: var(--ink); background: none; border-color: rgb(42 33 24 / 0.4); font: 500 17px 'Alegreya Sans', sans-serif; }
+.card.crayon { font: 700 25px/1.32 'Alegreya Sans', sans-serif; color: #2c4a8a; background: #f4f0e4; }
+.card.crayon h2 { font: 700 33px/1.2 'Alegreya Sans', sans-serif; color: #b2392f; } .card.crayon p { margin-bottom: 9px; } .card.crayon p:nth-of-type(3), .card.crayon p:nth-of-type(4) { color: #2f7048; }
+.card.crayon span > span { display: inline-block; white-space: nowrap; } .card.crayon span > i { display: inline-block; font-style: normal; }
+.card.crayon .box { width: 1.25em; height: 1.15em; margin-bottom: -0.25em; border: 4px solid #c2402f; border-radius: 3px 9px 4px 8px; }
+.scribble { display: block; width: 100%; margin: 4px 0 0; overflow: visible; } .scribble path, .scribble circle { fill: none; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.c-green { stroke: #3f8a54; } .c-gold { stroke: #dfa420; } .c-red { stroke: #c2402f; } .c-blue { stroke: #2f55a4; } .c-ink { stroke: #2b2723; }
 .card.paper .turn { position: sticky; bottom: 0; margin-top: 12px; background: #e6d7b2; }
 .card .turn:hover { background: #d9c79c; border-color: var(--ink); }
 .card .turn:focus-visible { outline-color: var(--ink); }
@@ -321,7 +327,7 @@ select { font: inherit; font-size: 16px; color: var(--foam); background: #0b1d24
 @media (max-height: 480px) {
   .card.book { padding: 14px 24px; }
   .card.paper { width: min(700px, 100%); padding: 16px 30px 14px; font-size: 16px; }
-  .card.paper h2 { margin-bottom: 6px; font-size: 25px; }
+  .card.paper h2 { margin-bottom: 6px; font-size: 25px; } .card.crayon { font-size: 18px; } .card.crayon p { margin-bottom: 4px; } .scribble { position: absolute; right: 26px; top: 44%; width: 38%; }
   .card.paper p { margin-bottom: 8px; }
   .card.form { width: min(780px, 100%); padding: 10px 22px; font-size: 15px; }
   .card.form li { grid-template-columns: 7em 1fr; padding: 2px 0; }

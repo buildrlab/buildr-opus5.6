@@ -1,0 +1,83 @@
+/* The filmed moments of the week that ought to be heard: the harbour lamp, the black horse, the sheep at her window, the man in the kiosk, and the first night of all. Sent by src/saga as saga:beat. */
+import type { EventBus } from '../core/events';
+import type { Rng } from '../core/rng';
+import type { GameEvents, Surface } from '../core/types';
+import type { Mixer, PlaceOptions } from './mixer';
+import type { Music } from './music';
+
+/** What a hoof sounds like on it. */
+const HOOF: Partial<Record<Surface, string>> = { water: 'hoof-water', sand: 'hoof-sand', shingle: 'hoof-sand', rock: 'hoof-rock', wood: 'hoof-rock' };
+
+export function beatSounds(events: EventBus, desk: () => { mixer: Mixer; music: Music } | undefined, rng: Rng): { off: (() => void)[]; /** Every frame, once the listener has moved. */ update(): void } {
+  const vary = (by: number) => 1 + (rng() * 2 - 1) * by;
+  type At = NonNullable<GameEvents['saga:beat']['position']>;
+  /** Where the black horse is, for as long as it is walking to her. */
+  let horse: At | undefined;
+  /** The line to the barracks, while somebody is on it. */
+  let line: { since: number; cut(): void } | undefined;
+  /** A beat comes with a cut, and is sent before the ear has moved to the new picture. */
+  const due: { beat: GameEvents['saga:beat']; frames: number }[] = [];
+
+  const hear = ({ of, position }: GameEvents['saga:beat']) => {
+    const now = desk();
+    if (!now) return;
+    const { mixer } = now, { ac } = mixer;
+    const play = (key: string, gain: number, o: Parameters<Mixer['play']>[2] = {}) => mixer.play(key, gain, o);
+    const place = (key: string, gain: number, o: PlaceOptions = {}) => { if (position) mixer.place(key, position, { gain, ...o }); };
+    // In a gale, but in her own two hands.
+    if (of === 'strike') play('match', 0.62, { rate: vary(0.05), pan: 0.08 });
+    if (of === 'blown') { play('gust', 0.6, { pan: -0.35, rate: 1.1 }); play('flame-off', 0.4, { rate: 1.3 }); }
+    if (of === 'lit') { play('flame-on', 0.4, { rate: 0.85 }); play('lantern', 0.42, { delay: 0.55, rate: 0.9 }); }
+    // The same light, from where the three of them are.
+    if (of === 'offshore') { play('wave', 0.5, { rate: 0.72, room: 0.05 }); play('timber', 0.4, { delay: 0.7, rate: 0.85, pan: 0.25 }); play('slosh', 0.4, { delay: 1.5, rate: 0.75, pan: -0.3 }); play('timber', 0.3, { delay: 3.3, rate: 0.95, pan: -0.2 }); play('slosh', 0.3, { delay: 4.4, rate: 0.85, pan: 0.3 }); }
+
+    if (of === 'horse' && position) {
+      horse = position;
+      // It has come up out of the water without a splash, and the water is still running off it.
+      place('pull', 0.55, { reach: 26, rate: 0.6, room: 0.4 });
+      for (let i = 0; i < 7; i++) place('plop', 0.3 * vary(0.3), { reach: 20, rate: 1.1 * vary(0.25), delay: 0.5 + 0.34 * i * vary(0.2), room: 0.4 });
+      place('huff', 0.5, { reach: 24, rate: 0.62, delay: 1.5, room: 0.35 });
+    }
+    if (of === 'hand') { place('huff', 0.5, { reach: 9, rate: 0.66, delay: 0.25, room: 0.1 }); place('huff', 0.44, { reach: 9, rate: 0.6, delay: 2.2, room: 0.1 }); place('nicker', 0.32, { reach: 9, rate: 0.55, delay: 3.6, room: 0.15 }); }
+    if (of === 'rear') {
+      horse = undefined;
+      place('puca', 0.8, { reach: 24, room: 0.7, rate: 1.06 });
+      for (const [delay, gain] of [[0.02, 0.5], [0.16, 0.6], [1.3, 0.8], [1.39, 0.7]] as const) place('hoof-water', gain, { reach: 14, rate: 0.72 * vary(0.05), delay, room: 0.2 });
+    }
+
+    // Forty witnesses, and five of them have come to the window.
+    if (of === 'sheep') {
+      play('chew', 0.3, { pan: -0.2, delay: 0.3 }); play('chew', 0.22, { pan: 0.3, rate: 1.12, delay: 1.2 });
+      play('sheep', 0.17, { pan: -0.15, rate: 0.9, delay: 1.5, room: 0.08 });
+      // Somebody at the back thinks so too. Then they remember where they are.
+      play('sheep', 0.09, { pan: 0.35, rate: 0.8, delay: 4.7, room: 0.1 }); play('lamb', 0.07, { pan: 0.15, delay: 5.1, room: 0.1 });
+      play('cough', 0.14, { pan: -0.25, rate: 1.45, delay: 6.6, room: 0.08 });
+      play('chew', 0.2, { pan: -0.2, delay: 7.6, rate: 0.94 });
+    }
+
+    if (of === 'call') {
+      line?.cut();
+      const all = ac.createGain(), from = ac.currentTime;
+      all.connect(mixer.effects);
+      // The wire outside in the wind, his voice with a pane of glass and his own back in the way of it, and the receiver.
+      play('wire', 0.09, { to: all }); play('mutter', 0.17, { to: all, delay: 0.7, lowpass: 620 }); play('receiver', 0.36, { to: all, delay: 5.55, lowpass: 2600 });
+      line = { since: from, cut() { all.gain.setTargetAtTime(0, ac.currentTime, 0.12); const last = ac.createConstantSource(); last.onended = () => all.disconnect(); last.start(); last.stop(ac.currentTime + 1.5); } };
+    }
+
+    // One wave, a good while, and another. And something a long way behind her that is not asleep yet.
+    if (of === 'dark') { play('wave', 0.2, { rate: 0.75, pan: -0.3, delay: 0.4, room: 0.3 }); play('curlew', 0.1, { delay: 3, pan: 0.6, room: 0.9, rate: 0.96, lowpass: 2600 }); play('wave', 0.15, { rate: 0.7, pan: 0.35, delay: 5.4, room: 0.3 }); }
+  };
+
+  return {
+    off: [
+      events.on('saga:beat', (beat) => { desk()?.music.onBeat(beat.of); due.push({ beat, frames: beat.of === 'call' ? 0 : 2 }); }),
+      // Any horse on the hill has feet. This one is all there is to hear.
+      events.on('pony:step', ({ position, surface }) => {
+        if (horse && Math.hypot(position.x - horse.x, position.z - horse.z) < 3) desk()?.mixer.place(HOOF[surface] ?? 'hoof-grass', position, { gain: 0.55 * vary(0.12), reach: 14, rate: 0.78 * vary(0.05), room: 0.25 });
+      }),
+      // The next thing said is said in the field again.
+      events.on('folk:say', () => { const now = desk()?.mixer.ac.currentTime ?? 0; if (line && now - line.since > 0.5) { line.cut(); line = undefined; } }),
+    ],
+    update() { for (let i = due.length - 1; i >= 0; i--) if (--due[i]!.frames <= 0) hear(due.splice(i, 1)[0]!.beat); },
+  };
+}

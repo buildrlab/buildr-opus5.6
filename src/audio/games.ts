@@ -32,6 +32,8 @@ function outcome(id: string, score: number, note: string): Outcome | undefined {
 
 export function gameSounds(events: EventBus, desk: () => { mixer: Mixer; music: Music; saddle: Saddle } | undefined, rng: Rng): { off: (() => void)[]; /** Every frame. */ update(state: GameState): void } {
   const vary = (by: number) => 1 + (rng() * 2 - 1) * by;
+  /** When the black horse went up on its hind legs. */
+  let reared = -99;
   const place = (key: string, at: Place, gain: number, o: Partial<PlaceOptions> = {}) => desk()?.mixer.place(key, at, { reach: 14, room: 0.2, rate: vary(0.05), ...o, gain });
   const play = (key: string, gain: number, o?: Parameters<Mixer['play']>[2]) => desk()?.mixer.play(key, gain, o);
 
@@ -138,10 +140,13 @@ export function gameSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
       place('yip', position, 0.26, { delay: 0.35 });
       if (record) { play('applause', 0.24, { delay: 0.5, room: 0.35 }); desk()?.music.onScore('two'); }
     }),
+    events.on('saga:beat', ({ of }) => { if (of === 'rear') reared = desk()?.mixer.ac.currentTime ?? -99; }),
     events.on('puca:take', ({ position }) => {
       const now = desk();
       if (!now) return;
-      place('puca', position, 0.72, { reach: 30, room: 0.7, rate: vary(0.03) });
+      // By the lake it has had its scream already, and only wants to be off.
+      if (now.mixer.ac.currentTime - reared < 25) { place('snort', position, 0.6, { reach: 20, rate: 0.6 }); [0, 0.11, 0.3, 0.4].forEach((delay) => place('hoof-grass', position, 0.6 * vary(0.1), { reach: 16, rate: 0.75, delay: 0.15 + delay })); }
+      else place('puca', position, 0.72, { reach: 30, room: 0.7, rate: vary(0.03) });
       now.saddle.heavy = true;
       now.music.onPuca();
     }),

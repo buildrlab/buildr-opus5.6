@@ -1393,6 +1393,7 @@ export type Foley =
   | 'mud' | 'heel' | 'snow' | 'swish' | 'lantern' | 'tag' | 'slosh'
   | 'pier-bell' | 'flare-up' | 'flare-burst' | 'jacket-0' | 'jacket-1' | 'jacket-2' | 'haul' | 'gasp' | 'horn'
   | 'putt' | 'recorder' | 'garda' | 'keys' | 'lock' | 'cell-shut' | 'cell-lift' | 'oar-snap' | 'scoop' | 'packie' | 'overhead' | 'rope' | 'cough' | 'growl'
+  | 'match' | 'gust' | 'chew' | 'wire' | 'mutter' | 'receiver'
   | 'lid' | 'moo' | 'cowbell' | 'anvil' | 'quench'
   | 'boot' | 'ash' | 'football' | 'sliotar' | 'hands' | 'post' | 'net' | 'referee'
   | 'hoof-grass' | 'hoof-rock' | 'hoof-sand' | 'hoof-water' | 'hooves' | 'tack' | 'clash';
@@ -1686,6 +1687,54 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
       yield* swell(out, 0.46, 0.4, 500, 1100, 0.7, 0.14);
       break;
     }
+    // Dragged down the side of the box, and it takes.
+    case 'match':
+      out = make(1.5);
+      for (let k = 0; k < 40; k++) burst(out, sr, rnd, 0.01 + 0.19 * (k / 40), 1500 + 900 * (k / 40) + 500 * rnd(), 2, 0.004, 0.5 + 0.6 * rnd());
+      yield* swell(out, 0.18, 0.5, 900, 3600, 0.5, 1.7, 0.25); yield* swell(out, 0.25, 1.1, 260, 900, 0.5, 0.9, 0.4);
+      grains(out, 14, 0.25, 0.7, 1400, 4200, 2, 0.4, 0.003);
+      break;
+    // One lump of wind, that has come round the corner of something.
+    case 'gust': out = make(2); yield* swell(out, 0, 1.8, 180, 900, 0.5, 2, 0.6); yield* swell(out, 0.05, 1.1, 600, 2400, 0.7, 0.7, 0.6); break;
+    // A jaw going round and round with some of Una's garden in it.
+    case 'chew':
+      out = make(2.6);
+      for (let k = 0; k < 6; k++) { const at = 0.03 + 0.41 * k * v(0.03); grains(out, 13, at, 0.15, 700, 2900, 2, 0.7, 0.007); yield* swell(out, at + 0.12, 0.16, 300, 900, 0.7, 0.5); }
+      break;
+    // A long wire on poles, in a small wind, and the lamp in the roof of the kiosk.
+    case 'wire': {
+      out = make(9);
+      const sway = new Drift(rnd, 0.6 / sr), pink = new Pink(rnd), sing = new Biquad(sr, 'band', 438, 40);
+      let a = 0;
+      for (let i = 0; i < out.length; i++) {
+        const t = i / sr;
+        a += (TAU * 100) / sr;
+        const hum = Math.sin(a) * 0.5 + Math.sin(2 * a + 0.4) * 0.34 + Math.sin(3 * a) * 0.2 + Math.sin(5 * a) * 0.09;
+        out[i] = (hum * 0.3 + sing.run(pink.next()) * (1.6 + sway.next())) * smooth(0, 0.6, t) * (1 - smooth(8, 9, t));
+        if ((i & 8191) === 0) yield;
+      }
+      break;
+    }
+    // Somebody who has rehearsed it. It could be anybody, and it has to be: one note, no lilt, and no words to be had out of it.
+    case 'mutter': {
+      out = make(4.6);
+      let at = 0.02;
+      for (const [count, rest] of [[4, 0.4], [6, 0.55], [3, 0]] as const) {
+        for (let k = 0; k < count; k++) {
+          const long = 0.15 * v(0.25), hz = 108 * v(0.025) * (k === count - 1 ? 0.94 : 1), a = 330 + 160 * rnd(), b = 900 + 300 * rnd();
+          yield* cry(out, sr, rnd, at, { seconds: long + 0.05, rough: 0.2, breath: 0.12, slope: 0.6, hz: () => hz, env: (u) => bump(u, 0.25, 0.35) * v(0.12), throat: () => [[a, 110, 1], [b, 180, 0.4]] });
+          at += long + 0.04;
+        }
+        at += rest;
+      }
+      break;
+    }
+    // Bakelite on its cradle, and the bell inside not quite saying anything.
+    case 'receiver':
+      out = make(1.3);
+      for (const [at, amp] of [[0, 1], [0.07, 0.55]] as const) { burst(out, sr, rnd, at, 1250, 1.2, 0.007, 1.6 * amp); burst(out, sr, rnd, at, 480, 1.4, 0.014, 1.4 * amp); thud(out, at, 170, 0.02, 0.8 * amp); }
+      yield* modes(out, sr, [{ hz: 1580, amp: 0.13, decay: 0.8 }, { hz: 1935, amp: 0.09, decay: 0.7 }], rnd, Math.floor(0.07 * sr));
+      break;
     // Stone over stone, all the way up. It takes 1.7 seconds, as the eye does to open.
     case 'lid':
       out = make(2.3);

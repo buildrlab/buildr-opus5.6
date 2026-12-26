@@ -738,6 +738,8 @@ export interface People {
   hide?(on: boolean): void;
   /** Turns from everybody and runs flat out to a place. What it returns says whether they are there yet. */
   flee?(id: AnyId, to: THREE.Vector3): () => boolean;
+  /** Walks somebody `gather` has put somewhere to another place, round walls, at `pace` metres a second (0.8 if not given), still in the same pose. They stay there until they are gathered elsewhere; null stops them where they are. What it returns says whether they are there yet. */
+  stroll?(id: AnyId, to: THREE.Vector3 | null, pace?: number): () => boolean;
   /** Sits them on the middle thwart of a boat, to go wherever it goes, down included. Null gives them back. */
   aboard?(id: AnyId, boat: THREE.Object3D | null, at?: THREE.Vector3, hold?: 'knee' | 'rail' | 'oar'): void;
   /** Hands one of them over, to be placed and posed by somebody else until `back`. Null if they have not come, or are busy. */
@@ -748,8 +750,8 @@ export interface People {
   ewe?: { position: THREE.Vector3; stray(at: THREE.Vector3 | null): void; lead(on: boolean): void };
 }
 
-/** `away` is nowhere to be found. `write` is the sergeant at the table in the lock-up; `confess` is standing in front of it, each in their own way. `grip` is standing over somebody who sits, with a hand on their shoulder. `lie` is Manus on his back under his own coat, for good. */
-export interface Gathered { id: AnyId; at: THREE.Vector3; yaw: number; pose: 'stand' | 'sit' | 'sleep' | 'dance' | 'wave' | 'away' | 'lie' | 'write' | 'confess' | 'grip' }
+/** `away` is nowhere to be found. `write` is the sergeant at the table in the lock-up; `confess` is standing in front of it, each in their own way. `grip` is standing over somebody who sits, with a hand on their shoulder. `lie` is Manus on his back under his own coat, for good. `bun` and `leaving` are the county man's: eating at the edge of the band, and stood with his case and a loaf, which he keeps when `stroll` walks him off. */
+export interface Gathered { id: AnyId; at: THREE.Vector3; yaw: number; pose: 'stand' | 'sit' | 'sleep' | 'dance' | 'wave' | 'away' | 'lie' | 'write' | 'confess' | 'grip' | 'bun' | 'leaving' }
 
 export interface Borrowed {
   readonly rig: Rig;
@@ -821,7 +823,7 @@ export interface PubMore {
 export type Mood = 'calm' | 'warm' | 'worried' | 'afraid' | 'angry' | 'grieving' | 'lying' | 'shut';
 
 /** Things held up to be looked at while they are talked about: drawn in src/saga/exhibit.ts. */
-export type Exhibit = 'hands' | 'tides' | 'statements' | 'row' | 'raddle' | 'plan' | 'order' | 'rule' | 'bundle' | 'blank' | 'gap' | 'whistle' | 'will' | 'sworn' | 'lantern' | 'dublin';
+export type Exhibit = 'hands' | 'tides' | 'statements' | 'row' | 'raddle' | 'plan' | 'order' | 'rule' | 'bundle' | 'blank' | 'gap' | 'whistle' | 'will' | 'sworn' | 'lantern' | 'dublin' | 'nobox' | 'cups' | 'plate';
 
 export type Tale = 'tory' | 'eye' | 'foretold' | 'tower' | 'robbed' | 'over' | 'forge' | 'stranger' | 'iron' | 'afraid' | 'home' | 'dan' | 'boards' | 'turned';
 export interface StoryLine {
@@ -829,7 +831,7 @@ export interface StoryLine {
   /** Held up for as long as this line is on. The same one on the next line stays up. */
   show?: Exhibit;
   /** Something they point at or talk about, which the picture goes to for this line. */
-  view?: 'dog' | 'homes' | 'isle' | 'name' | 'hill' | 'over' | 'cave' | 'lit' | 'dark' | 'inside' | 'asleep' | 'awake' | 'call' | 'grief';
+  view?: 'dog' | 'homes' | 'isle' | 'name' | 'hill' | 'over' | 'cave' | 'lit' | 'dark' | 'inside' | 'asleep' | 'awake' | 'call' | 'grief' | 'county';
   /** One picture of the old story, in the smoke over the fire. The same one on the next line stays up. */
   tale?: Tale;
   /** How they look as they say it, and until they say something else. */
