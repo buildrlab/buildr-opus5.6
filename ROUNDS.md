@@ -826,3 +826,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 820 | The islanders' work, seen close up: Sorcha brushed the air, Delia poured tea into nothing, Packie's hands went through his stones. | Each has real things to work with. Tar pot and brush, twine, stones, cups, and a beetle for Tadhg. |
 | 821 | In the boat, boots went through the planks, and the front seat stuck out through both sides. | Feet rest inside the hull and the seat fits. |
 | 822 | On the last night, everybody not playing sat and clapped the same way. | They tap a foot, sway, and lean over with a word that ends in a laugh, and all stop at the gap in the last tune. |
+| 823 | Now and then whoever she was talking to scratched their head while she spoke, and their sleeve covered half the picture. | They keep their hands down until she has finished. |

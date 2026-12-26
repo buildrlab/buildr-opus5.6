@@ -1732,7 +1732,8 @@ export class People implements Asked {
       if (!p.posted) {
         W.stand();
         hears(W, this.time, p.n);
-        if (EASY.has(p.id)) {
+        // Not while she is the one speaking: she is seen past their shoulder, and a hand gone up to a cap would be all there is of the picture.
+        if (EASY.has(p.id) && !(p === this.talker && p.line <= 0 && this.hers?.on)) {
           p.ways!.pose(W, dt, p.line > 0);
           b.busyHands = 1;
         }
