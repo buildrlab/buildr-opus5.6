@@ -188,6 +188,11 @@ export class Hud {
     bigWord(this.root, word, held);
     this.root.classList.toggle('alone', alone);
   }
+  /** The end of a close one: the clock comes up in size, and beats for the last ten. */
+  tight(on: boolean, clock = 99): void {
+    this.root.classList.toggle('tight', on);
+    this.root.classList.toggle('last', on && clock <= 10 && clock > 0);
+  }
   private board = '';
   /** Three-a-side: the clock and both scores. `on` puts everything but the way out of sight. */
   game(on: boolean, clock = 0, hers?: Tally, theirs?: Tally, steps = 0, them = 'Islanders', half = ''): void {

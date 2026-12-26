@@ -18,7 +18,7 @@ import { add, worth, type Result, type Tally } from './score';
 /** What the ground lends the match, over what it lends a game on one goal. */
 export interface Ground extends Pick<
   Host,
-  'line' | 'half' | 'rng' | 'playing' | 'ball' | 'put' | 'held' | 'foresee' | 'ring' | 'trail' | 'emit' | 'shout' | 'step'
+  'line' | 'half' | 'rng' | 'playing' | 'ball' | 'put' | 'held' | 'foresee' | 'ring' | 'trail' | 'emit' | 'shout' | 'step' | 'knocked'
 > {
   /** As in a three-a-side, but at either end. */
   solve(from: THREE.Vector3, speed: number, x: number, y: number, end: 1 | -1, v: THREE.Vector3, spin: THREE.Vector3): void;
@@ -54,6 +54,8 @@ export interface Player extends Runner {
 
 /** Seconds of play in each half. The clock stops with the ball. */
 export const HALF = 82;
+/** The last of it, in seconds, when there is no more than a goal between them. */
+const CLOSE = 30;
 const FULL_STEPS = 4;
 const STEP = 2.3;
 const FILL = 0.95;
@@ -152,6 +154,9 @@ export class FullMatch {
   /** The last goal was hers, or one of her own side's. */
   ours = false;
 
+  /** A point worth seeing again: it drew hers level, or put them in front, with next to no time left. */
+  telling = false;
+  private warned = false;
   private extra = 0;
   private time = 0;
   private holder: Player | null = null;
@@ -446,6 +451,20 @@ export class FullMatch {
     this.holder = this.to = this.shot = this.save = null;
   }
 
+  /** 0, or how near the end of a close one it is, up to 1. */
+  get tight(): number {
+    if (this.half === 1 || this.clock > CLOSE || (this.state !== 'play' && this.state !== 'dead')) return 0;
+    return Math.abs(this.total(0) - this.total(1)) > 3 ? 0 : lerp(0.35, 1, 1 - this.clock / CLOSE);
+  }
+  /** Said once, as soon as it is so, and while there is still time to do something about it. */
+  private warn(): void {
+    if (this.warned || !this.tight || this.clock < 5) return;
+    this.warned = true;
+    const d = this.total(0) - this.total(1);
+    const s = Math.ceil(this.clock);
+    this.host.shout(`${s} seconds left\n${d ? `${d > 0 ? 'You lead' : 'They lead'} by ${Math.abs(d)}` : 'Level'}`, 'note', 1.8);
+  }
+
   /** The ball has gone over an end line. */
   settled(result: Result, end: 1 | -1): void {
     if (this.state !== 'play') return;
@@ -458,10 +477,14 @@ export class FullMatch {
       theirs: team === 1,
     });
     const by = this.shot?.team === team ? this.shot : null;
+    const behind = this.total(1) - this.total(0);
+    const tight = this.tight > 0;
+    this.telling = false;
     if (good) {
       add(this.score[team], result);
       host.flag(result, end);
       this.ours = team === 0;
+      this.telling = this.ours && tight && behind >= 0 && behind <= worth(result);
       host.shout(
         team
           ? result === 'goal'
@@ -593,6 +616,7 @@ export class FullMatch {
     else if (this.state === 'play') {
       this.clock = Math.max(0, this.clock - dt);
       if (this.holder) this.had[this.holder.team] += dt;
+      this.warn();
       this.steer(dt, input, press, release, tapped);
       for (const b of bodies) if (b !== her) this.mind(b, dt);
       for (const b of bodies) this.moveOn(b, dt);
@@ -993,6 +1017,7 @@ export class FullMatch {
     }
     this.pass = null;
     host.emit('gaa:catch', { position: host.ball().position });
+    if (by === this.her || holder === this.her) host.knocked(by === this.her);
     if (by.move !== 'block' && host.rng() < (by === this.her ? 0.75 : 0.5)) {
       this.give(by);
       return;

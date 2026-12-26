@@ -4,6 +4,7 @@
  * camera while `active`. Everything about the ball is in the alley's own frame (see ball.ts): x is to the left.
  */
 import { bigWord } from '../pastime/word';
+import { CALM, GOAL, SCORED, buzz } from '../pastime/feel';
 import { Kind, Still } from '../pastime/kind';
 import { across, nearer } from '../pastime/small';
 import { even } from '../game/form';
@@ -14,6 +15,8 @@ import { Finish, reward, type Ending } from '../pastime/finish';
 import { clamp, damp, lerp, smooth } from '../core/math';
 import type { Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World } from '../core/types';
 import type { Play } from '../gaa/play';
+import { pick, Throng, type Seat } from '../gaa/throng';
+import { insideCollider } from '../life/nav';
 import type { PersonId } from '../story/people';
 import { BACK, BUTT, DEEP, EACH, FRONT, HALF, R, STEP, foresee, low, makePath, place, step, type Path, type V3 } from './ball';
 import { Court, SLAB } from './court';
@@ -31,7 +34,6 @@ export interface Deps {
 }
 
 const KEY = 'skerrylight:alley';
-const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** Seconds either side of the ball: struck clean, struck well, and struck at all. */
 const CLEAN = 0.075;
 const FAIR = 0.17;
@@ -146,7 +148,14 @@ class Alley implements Sport {
   private playing: Play;
   private wasHeld = false;
   private jolt = 0;
+  private device: Input['device'] = 'keyboard';
   private slow = 0;
+  /** The last point of a close one is watched to the end before anybody is told the score. */
+  private closing = false;
+  /** How far up the alley from the ball it is watched from. */
+  private beyond = 0;
+  private throng: Throng | null = null;
+  private swell = 0;
   private kick = 0;
   private kept: Kept;
   private lines = 0;
@@ -234,6 +243,7 @@ class Alley implements Sport {
   private afresh(): void {
     this.finished.show(null);
     this.card = null;
+    this.closing = false;
     this.own = this.other = this.points = this.butts = 0;
     this.server = 'her';
     this.cut = true;
@@ -243,6 +253,7 @@ class Alley implements Sport {
     this.faults = { soon: 0, late: 0 };
     this.still.reset();
     this.stand();
+    this.gather();
     const { life } = this.deps;
     // Bosun by the bench, where he can see it all and be hit by none of it.
     this.toWorld({ x: HALF + 0.75, y: 0, z: BACK - 0.35 }, v);
@@ -251,6 +262,54 @@ class Alley implements Sport {
     life.command({ do: 'sit', at: v.clone(), yaw: this.yaw - 0.5 });
     this.go(this.find() ? 'serve' : 'wait');
     if (this.rival) this.hear('ready', false);
+  }
+
+  /** Whoever was passing stops to look. */
+  private gather(): void {
+    if (!this.throng) {
+      const { ctx, yaw, deps: { world } } = this;
+      const seats: Seat[] = [];
+      const want = ctx.quality === 'low' ? 10 : 18;
+      for (let i = 0; i < 90 && seats.length < want; i++) {
+        const side = i % 2 ? 1 : -1;
+        // Half of them by the walls, and half well back from the mouth of it, where the view never goes while there is play.
+        const by = i % 4 < 2;
+        const at = this.toWorld(
+          by
+            ? { x: side * (HALF + 1 + 1.7 * pick(i, 31)), y: 0, z: BACK + 3.4 - 6.4 * pick(i, 32) }
+            : { x: side * 4.6 * pick(i, 31), y: 0, z: BACK - 9.6 - 3 * pick(i, 32) },
+          new THREE.Vector3(),
+        );
+        at.y = world.heightAt(at.x, at.z);
+        if (Math.abs(at.y - this.home.y) > 1.8 || seats.some((s) => Math.hypot(s.at.x - at.x, s.at.z - at.z) < 0.7)) continue;
+        if ([...world.colliders, ...this.colliders].some((c) => insideCollider(c, at.x, at.z, 0.4))) continue;
+        seats.push({ at, yaw: by ? yaw - side * (0.75 + 0.5 * pick(i, 33)) : yaw - side * 0.2 * pick(i, 33) });
+      }
+      if (!seats.length) return;
+      this.throng = new Throng(ctx, seats);
+      this.object.add(this.throng.object);
+    }
+    this.throng.fill(1);
+    this.throng.object.visible = true;
+  }
+  /** What they make of it: up on their toes at the end of a close one. */
+  private watch(dt: number): void {
+    const { throng, phase, own, other, to } = this;
+    if (!throng?.object.visible) return;
+    if (!this.active) {
+      throng.object.visible = false;
+      return;
+    }
+    const close = phase !== 'over' && Math.max(own, other) >= to - 1 && Math.abs(own - other) < 3;
+    throng.rouse = close ? 0.35 : 0;
+    if (!close) this.swell = 1;
+    else if (phase === 'rally' && (this.swell -= dt) <= 0) {
+      this.swell = 3.5;
+      this.ctx.events.emit('crowd:roar', { position: this.toWorld({ x: 0, y: 1.5, z: BACK - 1 }, v).clone(), size: 0.06, mood: 'joy' });
+    }
+    const hers = this.winner === 'her';
+    const joy = this.closing ? 0 : phase === 'over' && this.points && this.t < 6 ? (hers ? 1 : 0.4) : phase === 'point' && this.t < 1.4 ? (hers ? 0.6 : 0.3) : 0;
+    throng.update(dt, joy, 0, undefined, this.toWorld(this.ball, v));
   }
 
   /** Somebody to play against. */
@@ -461,7 +520,7 @@ class Alley implements Sport {
     her.t = 0;
     her.power = lerp(0.35, 1, quality);
     this.learnt++;
-    navigator.vibrate?.(clean ? 34 : 18);
+    buzz(this.device, clean ? 34 : 18, 0.3 + 0.6 * quality);
     this.release('her', from, this.shot, her.power, clean);
   }
 
@@ -585,12 +644,20 @@ class Alley implements Sport {
     if (how === 'butt' && !CALM) this.slow = 1.1;
     // Matched to her as the game goes, and not only from one to the next.
     if (to === 7) kept.level = clamp(kept.level + (hers ? 0.022 : -0.026), 0, 1);
+    if (hers) buzz(this.device, how === 'butt' || done ? GOAL : SCORED);
     if (hers && how === 'butt') this.butts++;
     this.rng();
     this.ctx.events.emit('gaa:whistle', { position: this.toWorld(this.ball, v).clone() });
     if (!done) this.ctx.events.emit('sport:mark', { position: this.toWorld(this.ball, v).clone(), good: hers });
     this.go('point');
-    if (done) this.finish(hers);
+    if (!done) return;
+    if (Math.abs(this.own - this.other) < 3) {
+      this.closing = this.cut = true;
+      // From beyond the ball, whichever way it is going, so that the two of them are seen watching it.
+      const past = this.ball.z < Math.max(this.her.z, this.him.z);
+      this.beyond = past || FRONT - this.ball.z < 3.6 ? -3.6 : 3.6;
+      this.slow = 1.3;
+    } else this.finish(hers);
   }
 
   private finish(won: boolean): void {
@@ -626,6 +693,7 @@ class Alley implements Sport {
     const { hud, her, him, court } = this;
     const { state } = this.deps;
     const real = dt;
+    this.device = input.device;
     hud.update(real);
     this.kick *= Math.exp(-9 * real);
     if (this.slow > 0) {
@@ -691,7 +759,13 @@ class Alley implements Sport {
         }
         break;
       case 'point':
-        if (this.t > (this.butted ? 1.5 : 1.9) || (press && this.t > 0.7)) {
+        if (this.closing) {
+          if (this.t > 0.7 || (press && this.t > 0.2)) {
+            this.closing = false;
+            this.slow = 0;
+            this.finish(this.winner === 'her');
+          }
+        } else if (this.t > (this.butted ? 1.5 : 1.9) || (press && this.t > 0.7)) {
           this.stand();
           this.cut = true;
           this.go('serve');
@@ -1003,14 +1077,28 @@ class Alley implements Sport {
   camera(dt: number, position: THREE.Vector3, target: THREE.Vector3): number {
     const { eye, at, ball, her, phase, kick } = this;
     const tall = innerHeight > innerWidth;
-    let fov = tall ? 66 : 47;
+    let fov = tall ? 56 : 47;
     let quick = 5;
     const follow = her.x * 0.34 + ball.x * 0.1;
     // Above and behind, so that the depth of the floor can be read.
     const back = clamp(Math.min(her.z, -1.5) + 1.5, -5, 0) * (tall ? 0.3 : 0.6);
-    this.toWorld({ x: follow * (tall ? 1.1 : 1), y: tall ? 6.2 : 4.5, z: (tall ? -13.4 : -11.6) + back }, v);
-    this.toWorld({ x: follow * 0.7, y: tall ? 0.6 : 0.95, z: 0.2 + back * 0.6 }, w);
-    if (phase === 'point' && this.butted) {
+    if (tall) {
+      // Upright there is little room at the sides, so it stays in behind them, low, with the front wall over their heads.
+      const last = lerp(her.z, Math.min(her.z, this.him.z), 0.8);
+      const x = clamp(her.x * 0.65 + ball.x * 0.25, -HALF + 0.6, HALF - 0.6);
+      const z = clamp(last, -5, 1) - 5.8;
+      this.toWorld({ x, y: 2.8, z }, v);
+      this.toWorld({ x: x * 0.9, y: 0.3, z: z + 10 }, w);
+    } else {
+      this.toWorld({ x: follow, y: 4.5, z: -11.6 + back }, v);
+      this.toWorld({ x: follow * 0.7, y: 0.95, z: 0.2 + back * 0.6 }, w);
+    }
+    if (phase === 'point' && this.closing && !this.butted) {
+      this.toWorld({ x: clamp(ball.x * 0.4, -2, 2), y: 1, z: clamp(ball.z + this.beyond, BACK - 8, FRONT - 0.6) }, v);
+      this.toWorld({ x: ball.x * 0.7, y: Math.max(0.75, ball.y * 0.8), z: Math.max(ball.z, BACK - 6.4) }, w);
+      quick = 8;
+      fov = tall ? 62 : 44;
+    } else if (phase === 'point' && this.butted) {
       // Down on the floor beside it as it dies.
       this.toWorld({ x: ball.x * 0.35, y: 0.75, z: 0.9 }, v);
       this.toWorld({ x: ball.x, y: 0.25, z: Math.max(ball.z, FRONT - 1.6) }, w);
@@ -1041,7 +1129,8 @@ class Alley implements Sport {
     return nearer(fov, 0.1) * (1 - (CALM ? 0 : 0.03) * kick);
   }
 
-  update(): void {
+  update(dt: number): void {
+    this.watch(dt);
     const { player } = this.deps.state;
     this.object.visible = this.active || Math.hypot(player.position.x - this.home.x, player.position.z - this.home.z) < 620;
   }
@@ -1053,6 +1142,7 @@ class Alley implements Sport {
     this.hud.cue.show('', 'touch');
     const { state, life, world } = this.deps;
     state.slow = undefined;
+    this.closing = false;
     this.slow = this.jolt = 0;
     const p = state.player;
     p.play = null;
@@ -1071,6 +1161,7 @@ class Alley implements Sport {
   }
 
   dispose(): void {
+    this.throng?.dispose();
     this.finished.dispose();
     this.hud.dispose();
     this.court.dispose();

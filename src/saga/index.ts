@@ -39,6 +39,7 @@ import './tale.css';
 import { TaleGlass } from './tale';
 import { Kiosk } from './kiosk';
 import { CaveMouth } from './mouth';
+import { Overhear } from './overhear';
 import { sheepAtWindow } from './window';
 import { recap } from '../story/recap';
 import type { Chapter, Clue, ClueId, If, Step } from './types';
@@ -125,6 +126,8 @@ export interface SagaDeps {
   strand?: Strand;
   /** Draws what the camera sees now, and hands over the picture. */
   view(): HTMLCanvasElement;
+  /** Nobody is talking to her, and no music that matters is on. */
+  quiet(): boolean;
 }
 
 /** What the week needs of src/chase. */
@@ -164,6 +167,7 @@ const read = (l: StoryLine) => l.hold ?? 1.7 + l.text.length * 0.052;
 export class Saga {
   private kept: WeekSave;
   private card: HTMLElement;
+  private overhear: Overhear;
   private houses: HTMLElement;
   private skip: HTMLElement;
   private offered = false;
@@ -202,6 +206,17 @@ export class Saga {
     const goal = deps.ui.root.querySelector<HTMLElement>('.waypoint');
     if (goal) new ResizeObserver(() => this.skip.style.setProperty('--goal', `${goal.offsetHeight}px`)).observe(goal);
     ctx.events.on('folk:say', ({ who }) => !isGuest(who) && this.greeted(who as PersonId));
+    const { game, ui, state } = deps;
+    this.overhear = new Overhear(ctx, {
+      root: ui.root, state, camera: deps.camera.camera, called,
+      now: () => {
+        const day = this.chapters[this.kept.day];
+        return !day || this.kept.done || !game.free || !game.task || state.hiding || state.lockup || state.player.boat || deps.chase?.state === 'running' ? null : { day, step: this.kept.step, marks: this.kept.marks };
+      },
+      idle: deps.quiet, taken: () => state.cinematic || ui.speaking || ui.reading,
+      goal: () => game.task?.at() ?? null, kept: () => this.save(),
+    });
+    deps.life.people?.gossip?.(this.overhear);
   }
 
   /** On the island afterwards she counts them, as the county man did. */
@@ -478,6 +493,7 @@ export class Saga {
   /** Every frame. */
   update(): void {
     const { game, state, ui, input } = this.deps;
+    this.overhear.update(game.clock.dt);
     const at = game.task?.at();
     const { position } = state.player;
     const away = at ? Math.hypot(at.x - position.x, at.z - position.z) : 0;

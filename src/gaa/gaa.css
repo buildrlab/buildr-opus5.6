@@ -143,3 +143,8 @@
   .gaa:not(.game) .g-shout:not(#_) { top: 92px; right: auto; left: var(--safe); width: min(230px, 27vw); text-align: left; font-size: 34px; }
   .gaa:not(.game) .g-shout small { font-size: 16px; }
 }
+/* The end of a close match: how long is left is what matters. */
+.gaa.game.tight .g-title { color: #ffd25e; font-size: 27px; }
+.gaa.game.last .g-title { animation: g-beat 1s infinite; }
+@keyframes g-beat { 0% { scale: 1.22; } 40% { scale: 1; } }
+@media (prefers-reduced-motion: reduce) { .gaa.game.last .g-title { animation: none; } }

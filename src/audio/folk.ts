@@ -5,34 +5,71 @@ import type { GameEvents } from '../core/types';
 import type { Mixer } from './mixer';
 import type { Render } from './dsp';
 import { VOICES, speak } from './speech';
-import { INTAKE, sing } from './throat';
+import { INTAKE, type Syllable, sing } from './throat';
 
 const RATE = 24000;
 /** Milliseconds a frame spent finding out what they sound like. A long line takes about ten frames. */
 const WORK = 3.5;
 
 type Said = GameEvents['folk:say'];
+/** What they say among themselves: not to her, and hushed when it is about her. A laugh has no words. */
+type Aside = GameEvents['folk:laugh'] & { text?: string; hushed?: boolean };
+/** Metres at which it can still be made out that somebody is talking, and how near to each other two people talking are. */
+const CARRIES = 32, TOGETHER = 7;
 type Guard = 'garda1' | 'garda2' | 'garda3';
 
+/** Three or four on one breath, each lower and shorter than the last. */
+function chuckle(who: (typeof VOICES)[keyof typeof VOICES], rng: Rng): Syllable[] {
+  const n = 3 + Math.floor(rng() * 2), out: Syllable[] = [];
+  for (let i = 0, t = 0; i < n; i++) {
+    const length = 0.17 * (1 - 0.08 * i) * (0.9 + 0.2 * rng());
+    out.push({ at: t, length, midi: who.midi + 4 - 1.6 * i + rng(), on: 'h', vowel: 'uh', force: 0.85 - 0.13 * i, bend: -1.5 });
+    t += length + 0.03;
+  }
+  return out;
+}
+
 export class Folk {
-  private making: { said: Said; render: Render; low: boolean } | undefined;
-  private talking: { src: AudioBufferSourceNode; level: GainNode; pan: StereoPannerNode; dull: BiquadFilterNode; room: GainNode; at: Said['position']; low: boolean } | undefined;
+  private making: { said: Said; render: Render; low: number } | undefined;
+  private talking: { src: AudioBufferSourceNode; level: GainNode; pan: StereoPannerNode; dull: BiquadFilterNode; room: GainNode; at: Said['position']; low: number } | undefined;
+  private aside: Aside | undefined;
   readonly off: (() => void)[];
 
   constructor(events: EventBus, private desk: () => { mixer: Mixer } | undefined, private rng: Rng) {
     this.off = [
       events.on('folk:say', (said) => this.say(said)),
       // What they say to each other never talks over what is said to her.
-      events.on('folk:murmur', (said) => { if (!this.making && !this.talking) this.say(said, true); }),
+      events.on('folk:murmur', (said) => this.murmur(said)),
+      events.on('folk:laugh', (said) => this.murmur(said)),
     ];
   }
 
-  private say(said: Said, low = false) {
+  /** Somebody is speaking to her, or is about to. */
+  get addressing() { return !!this.next.length || this.making?.low === 0 || this.talking?.low === 0; }
+
+  private murmur(said: Aside) {
+    const at = this.making?.said.position ?? this.talking?.at;
+    if (this.kept || this.addressing) return;
+    // Two lots of people at once would be heard as neither.
+    if (at && Math.hypot(at.x - said.position.x, at.z - said.position.z) > TOGETHER) return;
+    this.aside = said;
+  }
+  private kept = false;
+
+  private begin({ who, position, text, hushed }: Aside) {
+    const mixer = this.desk()?.mixer, voice = VOICES[who];
+    this.aside = undefined;
+    if (!mixer || mixer.distance(position) > CARRIES) return;
+    const line = text === undefined ? chuckle(voice, this.rng) : speak(text, voice, this.rng, 1.1 + text.length * 0.052);
+    if (line.length) this.making = { said: { who, position, text: text ?? '' }, low: hushed ? 0.24 : 0.4, render: sing(voice, line, RATE, this.rng) };
+  }
+
+  private say(said: Said) {
     const mixer = this.desk()?.mixer, voice = VOICES[said.who];
     this.hush();
-    if (!mixer || !voice || mixer.distance(said.position) > (low ? 32 : 60)) return;
+    if (!mixer || !voice || mixer.distance(said.position) > 60) return;
     const line = speak(said.text, voice, this.rng, 1.1 + said.text.length * 0.052);
-    if (line.length) this.making = { said, low, render: sing(voice, line, RATE, this.rng) };
+    if (line.length) this.making = { said, low: 0, render: sing(voice, line, RATE, this.rng) };
   }
 
   private shouts = 0;
@@ -43,7 +80,7 @@ export class Folk {
     const n = this.shouts++, voice = VOICES[(['garda1', 'garda2', 'garda3'] as const)[n % 3]!];
     this.hush();
     const text = words ?? ['Hey! You there!', 'Stop! Stop there!', 'There she is!', 'Over here! Over here!'][n % 4]!;
-    this.making = { said: { who: 'sergeant', text, position }, low: false, render: sing(voice, speak(text, voice, this.rng, 1.5), RATE, this.rng) };
+    this.making = { said: { who: 'sergeant', text, position }, low: 0, render: sing(voice, speak(text, voice, this.rng, 1.5), RATE, this.rng) };
   }
 
   private next: { text: string; position: Said['position']; at: number; who: 'somebody' | Guard }[] = [];
@@ -64,20 +101,23 @@ export class Folk {
 
   /** Somebody else has started, or she has walked off. */
   hush() {
-    this.making = undefined;
+    this.making = this.aside = undefined;
     const { talking } = this, ac = this.desk()?.mixer.ac;
     if (talking && ac) { talking.level.gain.setTargetAtTime(0, ac.currentTime, 0.05); talking.src.stop(ac.currentTime + 0.3); }
     this.talking = undefined;
   }
 
-  /** Every frame. */
-  update() {
+  /** Every frame. `kept`: she is watching a scene or listening for something, and nobody else is to be heard. */
+  update(kept: boolean) {
     const mixer = this.desk()?.mixer;
     if (!mixer) return;
+    this.kept = kept;
+    if (kept && (this.making?.low || this.talking?.low || this.aside)) this.hush();
+    if (this.aside && !this.making && !this.talking) this.begin(this.aside);
     if (this.next[0] && mixer.ac.currentTime >= this.next[0].at) {
       const { text, position, who } = this.next.shift()!, voice = VOICES[who];
       this.hush();
-      this.making = { said: { who: 'condy', text, position }, low: false, render: sing(voice, speak(text, voice, this.rng, 1.1 + text.length * 0.052), RATE, this.rng) };
+      this.making = { said: { who: 'condy', text, position }, low: 0, render: sing(voice, speak(text, voice, this.rng, 1.1 + text.length * 0.052), RATE, this.rng) };
     }
     if (this.making) {
       const until = mixer.ac instanceof OfflineAudioContext ? Infinity : performance.now() + WORK;
@@ -90,7 +130,7 @@ export class Folk {
     mixer.giveWay(!!this.talking && !this.talking.low && mixer.distance(this.talking.at) < 12);
   }
 
-  private speak(mixer: Mixer, said: Said, x: Float32Array, low: boolean) {
+  private speak(mixer: Mixer, said: Said, x: Float32Array, low: number) {
     const { ac } = mixer;
     // As loud as each other, whatever size they are.
     let sum = 0;
@@ -119,9 +159,10 @@ export class Folk {
     const { level, pan, dull, room, at, low } = this.talking!, t = mixer.ac.currentTime;
     const d = mixer.distance(at);
     const set = (p: AudioParam, v: number) => { if (ease) p.setTargetAtTime(v, t, ease); else p.value = v; };
-    set(level.gain, (low ? 0.4 : 0.8) * (9 / (9 + d)) ** 1.25);
+    set(level.gain, (low || 0.8) * (9 / (9 + d)) ** 1.25);
     set(pan.pan, mixer.side(at.x - mixer.at.x, at.z - mixer.at.z) * 0.7);
-    set(dull.frequency, 1200 + 9000 * Math.exp(-d / 40));
+    // Under the breath there is less edge on it.
+    set(dull.frequency, (1200 + 9000 * Math.exp(-d / 40)) * (low && low < 0.4 ? 0.5 : 1));
     set(room.gain, 0.12 + Math.min(0.5, d / 60));
   }
 }

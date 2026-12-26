@@ -13,6 +13,7 @@ import { pick, Throng, type Seat } from '../gaa/throng';
 import { insideCollider } from '../life/nav';
 import { Form } from '../game/form';
 import { Kind, Still } from '../pastime/kind';
+import { CALM, GOAL, SCORED, buzz } from '../pastime/feel';
 import { nearer } from '../pastime/small';
 
 export interface Deps {
@@ -37,6 +38,13 @@ const COUNT = 3.4;
 const galloper = (device: Input['device']) => (device === 'touch' ? 'the button' : device === 'gamepad' ? 'A' : 'Space');
 
 interface Rival { s: number; side: number; speed: number; class: number; kick: number; time: number; yaw: number }
+
+/** The last stretch of a close one starts this far out, and is seen slowly from beside the line for the last few metres. */
+const STRETCH = 90;
+const LINE = 8;
+const RATE = 0.32;
+/** What they would say in the bar that it was won by, in metres. */
+const by = (gap: number): string => (gap < 0.25 ? 'a nose' : gap < 0.6 ? 'a head' : gap < 1.1 ? 'a neck' : gap < 1.9 ? 'half a length' : gap < 3 ? 'a length' : '');
 
 type Phase = 'line' | 'race' | 'home' | 'over';
 
@@ -107,6 +115,11 @@ class Race implements Sport {
   private still = new Still();
   /** Seconds spent off the course altogether. */
   private strayed = 0;
+  /** With another pony beside her on the way home: how near the line, 0 to 1, or 0 for a race that is won or lost already. */
+  private close = 0;
+  /** Seconds left of the look at the line, once she is all but on it. */
+  private photo = 0;
+  private swell = 0;
 
   constructor(private ctx: Ctx, private deps: Deps, private course: Course) {
     this.random = ctx.rng('race');
@@ -177,11 +190,24 @@ class Race implements Sport {
       seats.sort((a, b) => a.worth - b.worth);
       const some = seats.slice(0, { low: 50, medium: 120, high: 210 }[ctx.quality]);
       this.throng = new Throng(ctx, some);
+      this.stood = some.map(({ at }) => at);
       if (some.length) this.heart = some.reduce((v, { at }) => v.add(at), new THREE.Vector3()).divideScalar(some.length);
       this.object.add(this.throng.object);
     }
     this.throng.fill(1);
     this.throng.object.visible = true;
+  }
+
+  /** Where they all stand. */
+  private stood: THREE.Vector3[] = [];
+  /** How high to be at a place to look over the heads of whoever is about it. */
+  private overHeads(x: number, z: number): number {
+    let y = -Infinity;
+    for (const at of this.stood) {
+      const d = Math.hypot(at.x - x, at.z - z);
+      if (d < 4.5) y = Math.max(y, at.y + 2.5 - 1.6 * smooth(clamp((d - 2) / 2.5)));
+    }
+    return y;
   }
 
   /** Everybody back behind the rope. */
@@ -212,6 +238,8 @@ class Race implements Sport {
     this.counted = 4;
     this.t = this.time = this.s = this.finished = this.lost = this.wideOf = this.puffed = this.soft = this.tuckFor = 0;
     this.flew = false;
+    this.close = this.photo = this.swell = 0;
+    this.deps.state.slow = undefined;
     this.strayed = 0;
     this.still.reset();
     this.trust = 1;
@@ -241,6 +269,12 @@ class Race implements Sport {
     const { course, hud } = this;
     const ride = player.ride;
     if (!ride) return this.stop();
+    if (this.photo > 0) {
+      this.photo -= dt;
+      if (this.photo <= 0) this.fresh = true;
+      else dt *= RATE;
+    }
+    state.slow = this.photo > 0 ? RATE : undefined;
     this.t += dt;
     const asked = hud.ask(input);
     if (asked === 'leave') return this.stop();
@@ -366,6 +400,7 @@ class Race implements Sport {
       if (this.tuck > 0.9 && this.time > 4) this.tuckFor += dt;
       if (this.tuckFor > 3) this.tuckedIn = true;
       this.wisp.track(this.time, this.s);
+      this.tighten(dt);
       if (this.s >= course.length - 2) this.home();
     }
     if (this.phase === 'home' && this.t > 3.4) {
@@ -382,13 +417,40 @@ class Race implements Sport {
     if (this.phase === 'home' && this.t === 0 && words) say(place === 0 ? words.won : words.lost);
   }
 
+  /** Metres to the nearest of the others, ahead or behind. */
+  private gap(): number {
+    return this.rivals.reduce((d, r) => Math.min(d, Math.abs(r.s - this.s)), 99);
+  }
+  /** The home straight, when there is somebody to beat to the end of it. */
+  private tighten(dt: number): void {
+    const left = this.course.length - this.s;
+    const gap = this.gap();
+    const on = left < STRETCH && gap < (this.close ? 11 : 7);
+    this.close = on ? lerp(0.25, 1, 1 - clamp(left / STRETCH)) : 0;
+    this.hud.left(on ? Math.max(0, Math.ceil(left / 5) * 5) : null);
+    if (on && this.heart && (this.swell -= dt) <= 0) {
+      this.swell = 2.4 - 1.2 * this.close;
+      this.ctx.events.emit('crowd:roar', { position: this.heart.clone(), size: 0.15 + 0.4 * this.close, mood: 'joy' });
+    }
+    if (on && left < LINE && gap < 3 && !this.photo) {
+      this.photo = 2.1;
+      this.fresh = true;
+    }
+  }
+
   /** Over the line. */
   private home(): void {
     const { hud, time } = this;
-    this.finished = this.rivals.filter((r) => r.time > 0).length + 1;
+    this.finished = this.rivals.filter((r) => r.s > this.s).length + 1;
     const score = upTo('race', [100, 75, 55, 40][this.finished - 1], this.form.level > 0.3 && !this.owed.help);
     this.phase = 'home';
     this.t = 0;
+    // To the best of the others if she won, and otherwise to whoever was next in front of her.
+    const others = this.rivals.map((r) => r.s - this.s);
+    const gap = this.photo ? by(this.finished === 1 ? -Math.max(...others) : Math.min(...others.filter((d) => d > 0))) : '';
+    this.close = 0;
+    hud.left(null);
+    buzz(this.device, this.finished === 1 ? GOAL : SCORED);
     this.ctx.events.emit('race:finish', { position: this.deps.state.player.position, won: this.finished === 1 });
     let best = Infinity;
     try {
@@ -400,10 +462,10 @@ class Race implements Sport {
     // Beating them when they were going easy on her says nothing about the next time.
     const harder = this.owed.help ? false : this.form.raced(this.finished, RIVALS + 1);
     this.owed.went(this.finished > RIVALS ? 'badly' : this.finished === 1 ? 'well' : 'so-so');
-    hud.shout(['First home!', 'Second', 'Third', 'Last, but home'][this.finished - 1]);
+    hud.shout(gap ? (this.finished === 1 ? `First, by ${gap}!` : `Beaten by ${gap}`) : ['First home!', 'Second', 'Third', 'Last, but home'][this.finished - 1]);
     const button = galloper(this.device);
     hud.ending = {
-      title: ['First home', 'Second', 'Third', 'Last, but home'][this.finished - 1], result: clock(time),
+      title: gap ? (this.finished === 1 ? `First home, by ${gap}` : `${['', 'Second', 'Third', 'Last'][this.finished - 1]}, beaten by ${gap}`) : ['First home', 'Second', 'Third', 'Last, but home'][this.finished - 1], result: clock(time),
       shells: worth('race', score),
       best: time < best ? (best < Infinity ? (best - time < 0.05 ? 'As quick as your best, to the blink' : `Your best yet, by ${(best - time).toFixed(1)} seconds`) : undefined) : `Your best is ${clock(best)}`,
       hint: this.finished === 1 && harder ? (score < 100 ? 'They will ride harder for it next time. Beat them then for the third shell.' : 'They will ride harder for it next time.')
@@ -472,12 +534,42 @@ class Race implements Sport {
     return -(position.x - x) * Math.cos(yaw) + (position.z - z) * Math.sin(yaw);
   }
 
+  private stand = 0;
+  /** How far back from the line there is to stand with a clear view of it. */
+  private post(): number {
+    if (this.stand) return this.stand;
+    const { course, mark, deps: { world, state } } = this;
+    const high = (off: number) => {
+      course.at(course.length - 0.8, -off, mark);
+      return Math.max(world.heightAt(mark.x, mark.z), state.tide);
+    };
+    const line = high(0);
+    for (const off of [24, 20, 16, 13]) {
+      const eye = high(off) + 1.7 + off * 0.11;
+      let clear = eye - line < 8;
+      for (let d = 1; d < off && clear; d++) clear = high(d) + 0.4 < lerp(line + 0.6, eye, d / off);
+      if (clear) return (this.stand = off);
+    }
+    return (this.stand = 11);
+  }
+
   camera(dt: number, position: THREE.Vector3, target: THREE.Vector3): number {
     const { player, world, state } = this.deps;
     const ride = player.ride;
     if (!ride) return 55;
     const { eye, look } = this;
     const p = ride.position;
+    if (this.photo > 0) {
+      // Square on to the line and through a long lens, so that whoever looks to be in front is.
+      const { course, mark } = this;
+      const line = course.length - 0.8;
+      const off = this.post();
+      course.at(line, -off, mark);
+      position.set(mark.x, Math.max(world.heightAt(mark.x, mark.z), state.tide) + 1.7 + off * 0.11, mark.z);
+      course.at(clamp(this.s, line - 4, line), 0, mark);
+      target.set(mark.x, world.heightAt(mark.x, mark.z) + 1.3, mark.z);
+      return (Math.atan((innerHeight > innerWidth ? 5.8 : 3.4) / off) * 360) / Math.PI;
+    }
     const quick = clamp((ride.speed - 7) / 7);
     this.wide = damp(this.wide, quick, 2.5, dt);
     let yaw = this.yaw;
@@ -497,6 +589,7 @@ class Race implements Sport {
     look.set(p.x + Math.sin(this.yaw) * 2.6 * this.wide, p.y + 1.75, p.z + Math.cos(this.yaw) * 2.6 * this.wide);
     eye.set(p.x - Math.sin(yaw) * back, 0, p.z - Math.cos(yaw) * back);
     eye.y = Math.max(p.y + up, Math.max(world.heightAt(eye.x, eye.z), state.tide) + 0.7);
+    if (this.finished) eye.y = Math.max(eye.y, this.overHeads(eye.x, eye.z));
     const k = this.fresh ? 1 : 1 - Math.exp(-14 * dt);
     this.fresh = false;
     this.near.lerp(eye, k);
@@ -524,13 +617,16 @@ class Race implements Sport {
     }
     this.wasNear = near;
     this.wasOver = over;
-    this.throng.update(dt, this.active && home && this.t < 6 ? [1, 0.7, 0.5, 0.45][this.finished - 1] : 0, 0, position);
+    this.throng.update(dt, this.active && home && this.t < 6 ? [1, 0.7, 0.5, 0.45][this.finished - 1] : this.active ? 0.6 * this.close : 0, 0, position);
   }
 
   stop(): void {
     if (!this.active) return;
     this.active = false;
     this.deps.player.pace = 1;
+    this.deps.state.slow = undefined;
+    this.photo = this.close = 0;
+    this.hud.left(null);
     this.deps.life.racers?.clear();
     this.hud.prod(false);
     this.hud.show(false);

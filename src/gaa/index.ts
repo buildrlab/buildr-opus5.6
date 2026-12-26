@@ -9,6 +9,7 @@ import { clamp, damp, dampAngle, lerp, smooth } from '../core/math';
 import type { Rng } from '../core/rng';
 import type { Collider, Ctx, Gaa, GameEvents, GameState, Life, World } from '../core/types';
 import { Supporters, type Hush, type Taker } from './crowd';
+import { CALM, GOAL as GREAT, SCORED, buzz } from '../pastime/feel';
 import { Finish, type Ending } from '../pastime/finish';
 import { DRILLS, MATCH, ROAMING, SHOOT_OUT, THREES, type Drill } from './drills';
 import { Games } from './games';
@@ -70,7 +71,6 @@ const HARD = [0.8, 0.9, 1, 1.07];
 /** At the strike everything all but stops for an instant, so that it lands. Seconds at full power, and how slow. */
 const JOLT = 0.07;
 const HELD = 0.1;
-const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** The arrow keys and the thumb stick move the ring this fast across the goal, metres a second: at first, and once held. */
 const CREEP = [1.3, 4.6];
 
@@ -606,12 +606,17 @@ class Practice implements Gaa {
   }
 
   /** A tap in the hand, on a phone or a gamepad that can. */
-  private buzz(ms: number, strength: number): void {
-    if (this.device === 'touch') navigator.vibrate?.(ms);
-    else if (this.device === 'gamepad') {
-      const pad = navigator.getGamepads?.().find((p) => p?.vibrationActuator);
-      void pad?.vibrationActuator?.playEffect('dual-rumble', { duration: ms * 2.5, strongMagnitude: strength, weakMagnitude: strength * 0.6 }).catch(() => {});
-    }
+  private buzz(ms: number | number[], strength: number): void {
+    if (this.device) buzz(this.device, ms, strength);
+  }
+
+  /** The ball knocked out of somebody's hands: by her, or out of hers, which is only a jar. */
+  private knocked(hers: boolean): void {
+    const { position: p, velocity: v } = this.ball;
+    this.jolt = JOLT * (hers ? 0.9 : 0.5);
+    this.punch = CALM ? 0 : hers ? 0.8 : 0.4;
+    this.look.tear(t4.set(p.x, 0, p.z), v.x, v.z, hers ? 0.7 : 0.4, this.rng);
+    this.buzz(hers ? 45 : 25, hers ? 0.8 : 0.4);
   }
 
   /** What is left of a slice of time once the strike has taken its share. */
@@ -693,7 +698,7 @@ class Practice implements Gaa {
       this.deps.life.command({ do: 'dive', at: show.dive.at, seconds: show.dive.seconds });
       show.dive = null;
     }
-    if (!show.netted && this.ball.position.z > this.halfL + 0.8) {
+    if (!show.netted && this.ball.position.z > this.halfL + 0.8 && this.ball.position.y < GOAL.bar) {
       show.netted = true;
       const b = this.ball.position;
       this.pitch.hitNet(b.x, b.y, b.z, 16);
@@ -802,7 +807,9 @@ class Practice implements Gaa {
         this.save = null;
         this.guard();
       },
-      flag: (result) => {
+      knocked: (hers) => this.knocked(hers),
+      flag: (result, hers) => {
+        if (hers) this.buzz(result === 'goal' ? GREAT : SCORED, 0.7);
         this.pitch.raise(result === 'goal' ? 'green' : result === 'two' ? 'orange' : 'white', 1);
         if (this.match) this.pitch.chalk(this.match.score[0], this.drill.name);
       },
@@ -863,10 +870,14 @@ class Practice implements Gaa {
         look.startTrail(from);
       },
       thump: (power) => this.thump(power, false),
+      knocked: (hers) => this.knocked(hers),
       flag: (result, end) => {
         this.pitch.raise(result === 'goal' ? 'green' : 'white', end);
         this.pitch.chalkBoth(m.score[0], m.score[1], HOME, AWAY);
-        if (end > 0) this.crowd.gate.tell();
+        if (end > 0) {
+          this.crowd.gate.tell();
+          this.buzz(result === 'goal' ? GREAT : SCORED, 0.7);
+        }
       },
       emit: (type, data) => this.emit(type, data),
       shout: (text, kind, hold) => hud.say(text, kind, hold),
@@ -891,7 +902,7 @@ class Practice implements Gaa {
     this.wasHeld = input.useHeld;
     input.take('use');
     if (input.take('confirm') && m.state !== 'play') tapped = true;
-    if (m.state === 'dead' && m.mood === 'goal' && m.ours && m.since > 1.7 && this.again(() => m.resume())) return;
+    if (m.state === 'dead' && (m.mood === 'goal' || m.telling) && m.ours && m.since > 1.7 && this.again(() => m.resume())) return;
     m.play(dt, input, tapped);
     if (m.cut) {
       m.cut = false;
@@ -899,6 +910,8 @@ class Practice implements Gaa {
     }
     const over = m.state === 'over';
     const { hud } = this;
+    this.crowd.gate.rouse = m.state === 'play' ? m.tight : 0;
+    hud.tight(m.tight > 0, m.clock);
     if (over && !this.whistled) {
       this.whistled = true;
       this.fullTime(m);
@@ -985,6 +998,8 @@ class Practice implements Gaa {
     this.squad?.dispose();
     if (this.full) this.pitch.chalk(this.tally, 'P\u00e1irc an Phobail');
     this.match = this.full = this.squad = null;
+    this.crowd.gate.rouse = 0;
+    this.hud.tight(false);
     this.playing.taps = undefined;
     this.playing.load = 0;
     this.ball.live = false;
@@ -1558,7 +1573,10 @@ class Practice implements Gaa {
     add(this.tally, result);
     this.results.push(result);
     this.streak = scored ? this.streak + 1 : 0;
-    if (scored) this.crowd.gate.tell();
+    if (scored) {
+      this.crowd.gate.tell();
+      this.buzz(result === 'goal' ? GREAT : SCORED, 0.7);
+    }
     this.showScore();
     this.hud.shout(result, this.streak >= 3 && result !== 'goal' ? `${result === 'two' ? 'Two points' : 'Over the bar'}\n${this.streak} in a row` : undefined);
     if (scored) this.pitch.raise(result === 'goal' ? 'green' : result === 'two' ? 'orange' : 'white', end);
@@ -1614,6 +1632,7 @@ class Practice implements Gaa {
         this.playing.t = 0;
       }
     } else {
+      if (result === 'goal') this.buzz(GREAT, 0.7);
       this.hud.shout(result, over ? 'Over the bar\nOnly goals count here' : result === 'goal' ? 'Goal!' : undefined);
       this.playing.move = result === 'goal' ? 'cheer' : 'rue';
       this.playing.t = 0;
@@ -2363,7 +2382,7 @@ class Practice implements Gaa {
     this.pitch.veil(within);
     if (this.show) {
       this.pitch.veil(true, 0.035);
-      fov = lowCamera(this.halfL, b, this.show.kicked, narrow > 1, at, to);
+      fov = lowCamera(this.halfL, b, this.show.kicked, narrow > 1, this.game?.mood === 'point', at, to);
       quick = 60;
     } else if (this.full) {
       fov = this.full.camera(narrow > 1, at, to, dt);

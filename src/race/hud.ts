@@ -29,6 +29,7 @@ export class Hud {
       <p class="r-clock" data-r="clock"></p>
       <p class="r-gap" data-r="gap"></p>
       <div class="r-track" data-r="track" aria-hidden="true">${SILKS.map((c) => `<i style="--c:${c}"></i>`).join('')}<b data-r="wisp" hidden></b></div>
+      <p class="r-left" data-r="left" aria-hidden="true"></p>
       <p class="r-shout" data-r="shout" aria-live="assertive"></p>
       <div class="r-foot">
         <p class="r-tip" data-r="tip"></p>
@@ -107,6 +108,12 @@ export class Hud {
   /** Lights the round button on a phone, where there is no key to draw. */
   prod(on: boolean): void {
     this.root.classList.toggle('prod', on);
+  }
+
+  /** How many metres are left of a close one, or null. */
+  left(metres: number | null): void {
+    const text = metres === null ? '' : `${metres} m`;
+    if (this.el.left.textContent !== text) this.el.left.textContent = text;
   }
 
   tip(html: string): void {

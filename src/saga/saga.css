@@ -264,3 +264,11 @@
 @media (max-height: 480px) and (orientation: landscape) { .week.big:not(.sport)[data-device='touch'].playing:not(.scene) .low { top: calc(var(--edge) + 78px); } }
 /* The name of a place over the first look at it, wherever the light happens to be. */
 .titled .place span { color: #fff1c4; text-shadow: 0 0 3px #000c, 0 1px 10px #000c, 0 0 24px #0009; }
+
+/* What they say to each other, over their heads. */
+.heard { position: absolute; left: 0; top: 0; max-width: min(260px, 62vw); margin: 0; width: max-content; font: italic 18px/1.25 'Fell', Georgia, serif; text-align: center; text-wrap: balance; color: #f4ecd8; text-shadow: 0 0 2px #000, 0 0 6px #000c, 0 1px 12px #000a; opacity: 0; transition: opacity 0.25s; pointer-events: none; }
+.heard.on { opacity: 0.94; }
+.heard b { display: block; font: 500 14px/1.2 'Alegreya Sans', sans-serif; color: var(--lamp); }
+.scene .heard, .quiet .heard, #ui:has(.layer.on) .heard { display: none; }
+#ui.big .heard { font-size: 22px; } #ui.big .heard b { font-size: 17px; }
+#ui:has(.heard.on) :is(.place, .tune) { visibility: hidden; }

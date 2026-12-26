@@ -299,7 +299,7 @@ async function start(): Promise<void> {
   scene.add(follow.object, follow.knots.object);
   const strand = new Strand(ctx, { world, life, state, colliders });
   scene.add(strand.object);
-  const saga = new Saga(ctx, { game, ui, life, world, state, camera: rig, colliders, input, chase, follow, strand, fog: inFog, click: () => events.emit('ui:click', {}), met: (id) => folk.met(id), view: () => (draw(0), canvas) }, chapters, { staying, boards: boardsOff, leaving, list: { title: formsTitle, rows: forms, end: formsEnd } }, clues);
+  const saga = new Saga(ctx, { game, ui, life, world, state, camera: rig, colliders, input, chase, follow, strand, fog: inFog, click: () => events.emit('ui:click', {}), met: (id) => folk.met(id), view: () => (draw(0), canvas), quiet: () => audio.idle() }, chapters, { staying, boards: boardsOff, leaving, list: { title: formsTitle, rows: forms, end: formsEnd } }, clues);
 
 
   game.dogTaken = () => fog.state === 'running' || folk.busy || finds.atWork || life.toy?.state === 'mouth';

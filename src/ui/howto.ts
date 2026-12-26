@@ -32,7 +32,7 @@ const DOWN = all(`${ico('hide')} button`, key('C'), key('LT'));
 const SHIELD = all(`${ico('shield')} button`, key('C'), key('LT'));
 /** The one big button of most games, held or pressed. */
 const HOLD = all('Hold the round button', `Hold ${key('Space')}`, `Hold ${key('A')}`);
-const STRIKE = all('Hold the round button', `Hold ${key('E')}, ${key('Space')} or the mouse`, `Hold ${key('X')}`);
+const strike = (word: string): Hands => all(`Hold <b>${word}</b>`, `Hold ${key('E')}, ${key('Space')} or the mouse`, `Hold ${key('X')}`);
 
 const WALKING: Row[] = [[WALK, 'Walk'], [LOOK, 'Look around'], [RUN, 'Run'], [USE, 'Talk, open, pick up'], [JUMP, 'Jump']];
 
@@ -110,7 +110,7 @@ export const GUIDES: Readonly<Record<string, Guide>> = {
   pitch: {
     title: 'The Gaelic pitch',
     goal: 'Over the bar is 1 point. Under it, past the keeper, is a goal: 3 points.',
-    rows: [[all('Slide a thumb', `Mouse, or ${WASD}`, 'Either stick'), 'Aim. The ring is where the ball will go'], [STRIKE, 'Kick: let go in the green or the gold'], [all('Games', key('Q'), key('Y')), 'Choose a drill, penalties, hurling or a match']],
+    rows: [[all('Slide a thumb', `Mouse, or ${WASD}`, 'Either stick'), 'Aim. The ring is where the ball will go'], [strike('Kick'), 'Kick: let go in the green or the gold'], [all('Games', key('Q'), key('Y')), 'Choose a drill, penalties, hurling or a match']],
     tip: 'Low and into the corner beats the keeper.',
   },
   match: {
@@ -122,13 +122,13 @@ export const GUIDES: Readonly<Record<string, Guide>> = {
   pocfada: {
     title: 'Poc Fada',
     goal: 'Get the ball over the moor to the flag in as few pucks as you can.',
-    rows: [[all('Drag', `Mouse, or ${WASD}`, 'Stick'), 'Aim. The ring is where it will land'], [STRIKE, 'Puck: let go in the green']],
+    rows: [[all('Drag', `Mouse, or ${WASD}`, 'Stick'), 'Aim. The ring is where it will land'], [strike('Puck'), 'Puck: let go in the green']],
     tip: 'Aim higher to clear a wall, lower to run on.',
   },
   alley: {
     title: 'The handball alley',
     goal: 'Hit the ball back to the wall before its second bounce. She runs by herself: you time the hit.',
-    rows: [[all('The round button', `${key('E')} or ${key('Space')}`, key('X')), 'Hit, as the ring closes on the ball'], [SIDES, 'Choose the side']],
+    rows: [[all('Tap <b>Hit</b>', `${key('E')} or ${key('Space')}`, key('X')), 'Hit, as the ring closes on the ball'], [SIDES, 'Choose the side']],
   },
   fish: {
     title: 'Fishing',
@@ -139,7 +139,7 @@ export const GUIDES: Readonly<Record<string, Guide>> = {
   bowls: {
     title: 'Road bowling',
     goal: 'Get the iron bowl to the end of the road in fewer throws than the postman.',
-    rows: [[all('Drag', `Mouse, or ${AD}`, 'Stick'), 'Aim'], [HOLD, 'Throw: let go when the bar is full'], [SIDES, 'Bend it round the corner while it rolls']],
+    rows: [[all('Drag', `Mouse, or ${AD}`, 'Stick'), 'Aim'], [all('Hold <b>Throw</b>', `Hold ${key('Space')}`, `Hold ${key('A')}`), 'Throw: let go when the bar is full'], [SIDES, 'Bend it round the corner while it rolls']],
   },
   bodhran: {
     title: 'The bodhrán',

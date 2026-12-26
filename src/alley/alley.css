@@ -53,3 +53,6 @@
 }
 /* On a phone's side, what Colm says goes over the grass and not across the court. */
 @media (max-height: 480px) and (orientation: landscape) { #ui.sport:not(#_):has(.alley.on:not(.over)) .low { top: calc(var(--edge, var(--safe)) + 54px); bottom: auto; left: calc(var(--safe) + 112px); width: 224px; } }
+/* Match point in a close one. */
+.alley.close .al-board { box-shadow: 0 0 0 2px var(--lamp); }
+.alley.close .al-board small { color: var(--lamp); opacity: 1; font-weight: 700; font-size: 17px; }

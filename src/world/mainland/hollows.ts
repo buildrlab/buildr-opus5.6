@@ -61,9 +61,10 @@ vec3 skMagLight(vec3 p, vec3 n) {
     float sees = i == 0 ? (1.0 - cleft) * smoothstep(-572.0, -556.0, p.z) : i == 1 ? 0.75 * smoothstep(-553.0, -572.0, p.z) : 0.55 * cleft;
     if (sees <= 0.0) continue;
     vec3 v = m - p; float d2 = dot(v, v); v *= inversesqrt(d2 + 0.01);
-    sum += day * sees * (0.26 + 0.74 * max(dot(n, v), 0.0)) * 78.0 / (62.0 + d2 * 0.27);
+    float near0 = 78.0 / (62.0 + d2 * 0.27); sum += day * sees * (0.26 + 0.74 * max(dot(n, v), 0.0)) * near0;
+    sum += (aSunCol * 0.17 + aAmbSky * 0.10) * vec3(1.0, 0.88, 0.70) * mix(1.0, 0.2, aNight) * sees * max(0.35 - n.y, 0.0) * near0 * near0; // thrown up off the bright sand outside
   }
-  sum += day * (0.150 + 0.08 * max(n.y, 0.0));
+  sum += day * (0.185 + 0.08 * max(n.y, 0.0) + 0.07 * max(n.x, 0.0));
   if (aSunDir.x > 0.15 && dot(n, aSunDir) > 0.0) {
     float on = 1.0;
     for (int i = 1; i <= 9; i++) { vec3 s = p + aSunDir * (0.35 + float(i * i) * 0.52); if (s.x > -229.0) break; on = min(on, clamp(-skMag(s) * 2.2, 0.0, 1.0)); }

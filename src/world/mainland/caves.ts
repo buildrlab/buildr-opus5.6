@@ -5,7 +5,7 @@ import { ATM, LAND } from '../glsl';
 import { GRAIN, GRAIN_SIZE } from '../grain';
 import { LANDTEX, QUARTZ, type LandTextures } from '../land';
 import { Noise, lerp, mulberry, smooth } from '../noise';
-import { MAG, mag, magBed } from './hollows';
+import { MAG, MOUTHS, mag, magBed } from './hollows';
 
 /** The caves at Maghera: rock lining the hollows that the cliff is drawn open for, walls to stop at, and a floor of sand. */
 export class Caves {
@@ -55,16 +55,18 @@ export class Caves {
       vote += (e[1] * g[2] - e[2] * g[1]) * nor[a] + (e[2] * g[0] - e[0] * g[2]) * nor[a + 1] + (e[0] * g[1] - e[1] * g[0]) * nor[a + 2];
     }
     if (vote < 0) idx.reverse();
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); g.computeBoundingSphere();
+    const all = pos.slice(), nrm = nor.slice(), tri = idx.slice(), stone: number[] = new Array(pos.length / 3).fill(0); this.cobbles(all, nrm, tri, stone, S > 1); this.sills(all, nrm, tri, stone);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(all, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('aStone', new THREE.Float32BufferAttribute(stone, 1)); g.setIndex(tri); g.computeBoundingSphere();
     const m = new THREE.MeshLambertMaterial(); m.customProgramCacheKey = () => 'magwall';
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, tex);
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW, vWn;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vW = position; vWn = normal;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW, vWn;\n${ATM}\n${LAND}\n${LANDTEX}\n${GRAIN}\n${QUARTZ}`)
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aStone; varying float vStone; varying vec3 vW, vWn;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vW = position; vWn = normal; vStone = aStone;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vStone; varying vec3 vW, vWn;\n${ATM}\n${LAND}\n${LANDTEX}\n${GRAIN}\n${QUARTZ}`)
         .replace('#include <color_fragment>', /* glsl */ `
           // outside the cliff there is nothing to line
-          if (vW.z > -595.0 && (vW.x > -225.0 || (vW.x > -227.6 && vW.y < max(skMagBed(vW.xz), skHeight(vW.xz)) + 0.09))) discard;
-          { vec2 up0 = -skNormal(vW.xz).xz; float far0 = distance(vW, cameraPosition); if (vW.y > skHeight(vW.xz + up0 * inversesqrt(max(dot(up0, up0), 1e-4)) * (0.14 + 0.0015 * far0)) + 0.05 + 0.002 * far0) discard; }
+          float under = step(1.5, vStone), rolled = vStone * (1.0 - under);
+          if (under < 0.5 && vW.z > -595.0 && (vW.x > -222.0 || (vW.x > -227.6 && skNormal(vW.xz).y > 0.62 && vW.y < max(skMagBed(vW.xz), skHeight(vW.xz)) + 0.09))) discard;
+          if (under < 0.5) { vec2 up0 = -skNormal(vW.xz).xz; float far0 = distance(vW, cameraPosition); if (vW.y > skHeight(vW.xz + up0 * inversesqrt(max(dot(up0, up0), 1e-4)) * ((vW.y < skMagBed(vW.xz) + 0.62 ? 0.14 : -0.06) + 0.0015 * far0)) + (vW.y < skMagBed(vW.xz) + 0.62 ? 0.05 : -0.14) + 0.002 * far0) discard; }
           vec3 wn = normalize(vWn), eye = vW - cameraPosition; float ey = length(eye), up = vW.y - skMagBed(vW.xz);
           vec2 face = abs(wn.x) > abs(wn.z) ? vec2(vW.z, vW.y) : vec2(vW.x, vW.y); if (abs(wn.y) > 0.75) face = vW.xz;
           vec4 a1 = texture2D(tNoise, face * 0.11), a2 = texture2D(tNoise, face * 0.47 + 0.3), a3 = texture2D(tNoise, face * 1.9);
@@ -74,18 +76,23 @@ export class Caves {
           // green just inside where the light still reaches, purple and black weed low down, rust from the drip
           float day = smoothstep(-243.0, -230.0, vW.x) + smoothstep(-596.0, -606.0, vW.z);
           c = mix(c, mix(vec3(0.035, 0.085, 0.016), vec3(0.13, 0.20, 0.035), a3.a) * (0.6 + 0.7 * a2.g), clamp(day, 0.0, 1.0) * smoothstep(1.4, 2.6, up) * smoothstep(0.42, 0.62, a1.r * 0.6 + a2.a * 0.4 + 0.10 * wn.y) * 0.72);
-          c = mix(c, vec3(0.115, 0.055, 0.060) * (0.7 + 0.7 * a3.a), smoothstep(2.2, 0.9, up + (a1.g - 0.5) * 1.4) * 0.55);
-          c = mix(c, vec3(0.022, 0.022, 0.014) * (0.7 + a3.a), smoothstep(0.9, 0.3, up + (a2.r - 0.5) * 0.7) * 0.65);
+          c = mix(c, vec3(0.062, 0.048, 0.040) * (0.6 + 0.9 * a3.a), smoothstep(2.0, 0.7, up + (a1.g - 0.5) * 1.8) * 0.50 * (1.0 - rolled));
+          c = mix(c, vec3(0.34, 0.33, 0.29) * (0.6 + 0.6 * a3.a), smoothstep(0.55, 0.0, abs(up - 1.25 + (a1.g - 0.5) * 1.2)) * smoothstep(0.52, 0.68, a3.a * 0.55 + a2.g * 0.45) * 0.55 * (1.0 - rolled));
+          c = mix(c, vec3(0.150, 0.142, 0.130) * (0.45 + 1.1 * a1.b) * (0.7 + 0.6 * a3.a), rolled * 0.75);
+          c = mix(c, vec3(0.022, 0.022, 0.014) * (0.7 + a3.a), smoothstep(0.8, 0.2, up + (a2.r - 0.5) * 0.7) * 0.5 * (1.0 - 0.6 * rolled));
           // sand, ribbed by the last tide, damp all through and standing wet at the foot of the walls
-          float lie = smoothstep(0.74, 0.90, wn.y) * smoothstep(0.55, 0.25, up); vec2 dent = vec2(0.0);
+          float bank = (a2.r - 0.5) * 0.5, lie = mix(smoothstep(0.62, 0.86, wn.y + bank * 0.5) * smoothstep(0.60, 0.22, up + bank * 0.6), smoothstep(0.10, 0.02, up + bank * 0.15), rolled), pool = 0.0; vec2 dent = vec2(0.0);
+          lie = max(lie, under);
           if (lie > 0.01) {
             Bit bs = skGrain(vW.xz, gx.xz, gy.xz, 3.0, ${GRAIN_SIZE[3].toFixed(2)}, a1.g);
-            vec3 sand = mix(vec3(0.300, 0.236, 0.158), vec3(0.395, 0.322, 0.222), a1.r) * bs.c / vec3(0.221, 0.218, 0.214) * mix(0.7, 1.0, bs.o);
+            vec3 sand = mix(vec3(0.300, 0.236, 0.158), vec3(0.395, 0.322, 0.222), a1.r) * mix(vec3(1.0), bs.c / vec3(0.221, 0.218, 0.214) * mix(0.7, 1.0, bs.o), 0.22 + 0.78 * smoothstep(0.50, 0.66, a1.g)); // the grit lies in drifts
             float edge = clamp(-skMag(vec3(vW.x, 1.3, vW.z)) / 1.6, 0.0, 1.0); sand *= mix(0.42, 1.0, smoothstep(0.0, 0.8, edge + (a1.b - 0.5) * 0.4));
-            c = mix(c, sand, lie); dent = bs.s * 0.8 * lie;
+            // what the tide left behind, still as glass
+            float low0 = texture2D(tNoise, vW.xz * 0.043 + 0.17).r * 0.75 + a1.r * 0.25 + 0.10 * (1.0 - edge); pool = smoothstep(0.560, 0.585, low0 - 0.25 * smoothstep(0.03, 0.16, up) - 0.6 * smoothstep(0.985, 0.93, wn.y)) * lie * (1.0 - rolled) * (1.0 - under); sand *= mix(1.0, 0.68, smoothstep(0.49, 0.565, low0));
+            c = mix(c, mix(sand, sand * vec3(0.70, 0.76, 0.70), pool), lie); dent = bs.s * 0.8 * lie * (1.0 - pool);
           }
           float rim = smoothstep(1.6, 0.15, (skHeight(vW.xz) - vW.y) * max(skNormal(vW.xz).y, 0.13)) * step(0.5, day);
-          vec3 out0 = skNormal(vW.xz); if (rim > 0.0) { c = mix(c, skQuartz(vW, out0), rim * (1.0 - lie)); wn = normalize(mix(wn, out0, rim * 0.6 * (1.0 - lie))); }
+          vec3 out0 = skNormal(vW.xz); if (rim > 0.0) { c = mix(c, skQuartz(vW, out0), rim * (1.0 - lie) * (1.0 - rolled)); wn = normalize(mix(wn, out0, rim * 0.6 * (1.0 - lie))); }
           float damp0 = (smoothstep(3.4, 0.8, up) * 0.8 + 0.25 * smoothstep(0.5, 0.7, a1.a)) * (0.4 + 0.9 * a3.a) * (1.0 - rim) * (1.0 - 0.6 * lie);
           diffuseColor.rgb = c;`)
         .replace('#include <normal_fragment_begin>', /* glsl */ `#include <normal_fragment_begin>
@@ -93,7 +100,12 @@ export class Caves {
         .replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
           { vec3 rv = reflect(normalize(eye), (vec4(normal, 0.0) * viewMatrix).xyz); // wet rock catches the mouths
             float gl = pow(max(rv.x, 0.0), 6.0) * smoothstep(-272.0, -232.0, vW.x) * smoothstep(-566.0, -556.0, vW.z) + 0.6 * pow(max(-rv.z, 0.0), 6.0) * smoothstep(-556.0, -596.0, vW.z);
-            reflectedLight.directDiffuse += (aAmbSky + aSunCol * 0.15) * mix(1.0, 0.2, aNight) * min(damp0, 0.8) * gl * 0.085; }`);
+            reflectedLight.directDiffuse += (aAmbSky + aSunCol * 0.15) * mix(1.0, 0.2, aNight) * min(damp0, 0.8) * gl * 0.085;
+            if (pool > 0.01) { // the mouths and the lit walls, upside down in the pools
+              vec3 rp = normalize(vec3(eye.x, -eye.y, eye.z) + vec3(a3.r - 0.5, 0.0, a3.g - 0.5) * 0.02 * ey); float fr = 0.03 + 0.97 * pow(1.0 - clamp(rp.y, 0.0, 1.0), 5.0), open0 = 0.0;
+              if (rp.x > 0.01) { vec3 h = vW + rp * (-228.0 - vW.x) / rp.x; if (h.y < 11.0) open0 = smoothstep(0.1, -0.3, skMag(h)); }
+              if (rp.z < -0.01) { vec3 h = vW + rp * (-606.0 - vW.z) / rp.z; if (h.y < 9.0) open0 = max(open0, smoothstep(0.1, -0.3, skMag(h))); }
+              reflectedLight.directDiffuse += pool * fr * (aAmbSky + aSunCol * 0.12) * mix(0.03 + 0.10 * texture2D(tNoise, vec2(vW.x + vW.z, vW.y) * 0.05 + rp.xy * vec2(0.5, 0.9)).a * smoothstep(0.7, 0.1, rp.y), 0.42, open0); } }`);
     };
     const mesh = new THREE.Mesh(g, m); mesh.name = 'magwall'; mesh.receiveShadow = false; this.object.add(mesh); this.trash.push(g, m);
     // plain darkness behind the rim, where cliff and lining do not quite meet
@@ -103,6 +115,32 @@ export class Caves {
     const m2 = new THREE.ShaderMaterial({ uniforms: { ...shared, ...tex }, side: THREE.DoubleSide, vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
       fragmentShader: `${ATM}\n${LAND}\n${LANDTEX}\nvarying vec3 vP; void main() { if (vP.y > skHeight(vP.xz) - 0.25 || vP.y < skMagBed(vP.xz) + 0.1 || (vP.x > -227.8 && vP.z > -595.0)) discard; gl_FragColor = vec4(aAmbSky * 0.018, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` });
     this.object.add(new THREE.Mesh(g2, m2)); this.trash.push(g2, m2);
+  }
+
+  /** Sea-worn stones where the walls go into the sand: ankle high, nothing to stop at */
+  private cobbles(pos: number[], nor: number[], idx: number[], stone: number[], few: boolean) {
+    const r = mulberry(4177), ball = new THREE.IcosahedronGeometry(1, few ? 1 : 2), P = ball.getAttribute('position'), key = new Map<string, number>(), verts: number[][] = [], face: number[] = [];
+    for (let i = 0; i < P.count; i++) { const v = [P.getX(i), P.getY(i), P.getZ(i)], k = v.map((q) => q.toFixed(3)).join(); let n = key.get(k); if (n === undefined) { n = verts.length; key.set(k, n); verts.push(v); } face.push(n); }
+    ball.dispose();
+    for (let t = 0, made = 0; t < 16000 && made < (few ? 220 : 460); t++) {
+      const x = lerp(MAG.x0, -229, r()), z = lerp(MAG.z0 + 12, MAG.z1, r()), heap = 0.5 + 0.5 * Math.sin(x * 0.41 + 1.7 * Math.sin(z * 0.23)), pick = r(), big = r(), turn = r() * 6.28, ph = r() * 6.28;
+      const bed = magBed(x, z), d = -mag(x, bed + 0.3, z); if (d < 0.02 || d > 0.35 + 1.7 * heap * heap || pick > 0.15 + heap * 0.85) continue;
+      const s = (0.06 + 0.32 * big * big * big) * (1.15 - 0.5 * Math.min(d, 1.2)), a = s * 1.25, b = s * 0.68, c = s * 0.95, co = Math.cos(turn), si = Math.sin(turn), at = pos.length / 3; made++;
+      for (const [vx, vy, vz] of verts) {
+        const q = 1 + 0.13 * Math.sin(vx * 2.6 + ph) + 0.10 * Math.sin(vz * 3.3 - ph * 2 + vy * 2), lx = vx * a * q, lz = vz * c * q; let nx = vx / a, ny = vy / b, nz = vz / c; const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
+        pos.push(x + lx * co + lz * si, bed + b * 0.35 + vy * b * q, z - lx * si + lz * co); nor.push(nx * co + nz * si, ny, -nx * si + nz * co); stone.push(1);
+      }
+      for (const n of face) idx.push(at + n);
+    }
+  }
+
+  /** Sand a hand's breadth under the mouths, so no crack between cliff, strand and cave ever shows the sky */
+  private sills(pos: number[], nor: number[], idx: number[], stone: number[]) {
+    for (const [mz, hw] of MOUTHS) {
+      const at = pos.length / 3, nx = 26, nz = Math.ceil((hw + 4) * 2 / 0.6);
+      for (let i = 0; i <= nx; i++) for (let k = 0; k <= nz; k++) { const x = -238.5 + i * 0.6, z = mz - hw - 4 + k * 0.6; const bed = magBed(x, z), hill = this.land(x, z), rise = mag(x, 1.6, z) > 0.85 ? Math.min(3.2, Math.max(0, hill - bed - 0.5)) : 0; pos.push(x, Math.min(bed, hill) - 0.07 + rise, z); nor.push(0, 1, 0); stone.push(2); }
+      for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) { const a = at + i * (nz + 1) + k, b = a + nz + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+    }
   }
 
   /** Solid rock, for her and for the camera behind her */

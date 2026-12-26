@@ -74,7 +74,10 @@ export class Hud {
     this.text('own', String(own));
     this.text('other', String(other));
     this.text('who', who);
-    this.text('to', `First to ${to}`);
+    // One more and it is over, with nothing in it.
+    const close = Math.max(own, other) === to - 1 && Math.abs(own - other) < 3;
+    this.text('to', close ? (own === other ? 'Next point wins' : 'Match point') : `First to ${to}`);
+    this.root.classList.toggle('close', close);
     this.el.her.classList.toggle('serves', serving === 'her');
     this.el.him.classList.toggle('serves', serving === 'him');
   }

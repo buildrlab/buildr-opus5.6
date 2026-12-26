@@ -2,6 +2,7 @@
  * The Poc Fada, the long puck: a hurley, a sliotar, and the fewest strikes over the open moor from flag to flag.
  * The core hands over the player and the camera while `active`.
  */
+import { CALM, buzz } from '../pastime/feel';
 import { Kind, Still } from '../pastime/kind';
 import { across, keepIn, nearer } from '../pastime/small';
 import * as THREE from 'three';
@@ -67,7 +68,6 @@ type Phase = 'aim' | 'load' | 'run' | 'fly' | 'rest' | 'over';
 const v = new THREE.Vector3();
 const w = new THREE.Vector3();
 const u = new THREE.Vector3();
-const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const near = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** The course as something to take up, or null on an island with no room for one. */
@@ -150,6 +150,7 @@ class PocFada implements Sport {
   private wet = false;
   private jolt = 0;
   private punch = 0;
+  private device: Input['device'] = 'keyboard';
   private walls = false;
   private met = false;
   private short = false;
@@ -432,6 +433,7 @@ class PocFada implements Sport {
   play(dt: number, input: Input): void {
     const { hud, playing, ball } = this;
     const p = this.deps.state.player;
+    this.device = input.device;
     // Everything holds for a beat as it is struck.
     if (this.jolt > 0) {
       this.jolt -= dt;
@@ -596,7 +598,7 @@ class PocFada implements Sport {
     look.startTrail(shown.position);
     if (this.lie !== 'rock') look.tear(shown.position, velocity.x, velocity.z, 0.35 + 0.65 * power, this.rng);
     look.show(0);
-    navigator.vibrate?.(20 + 30 * power);
+    buzz(this.device, 20 + 30 * power, 0.35 + 0.6 * power);
     this.ctx.events.emit('gaa:puck', { position: ball.position, power });
     if (power >= SWEET[0] && this.lie !== 'soft') this.hud.shout('Clean!', 0.8);
     this.heading = Math.atan2(velocity.x, velocity.z);

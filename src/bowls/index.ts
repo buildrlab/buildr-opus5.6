@@ -12,7 +12,9 @@ import type { Play } from '../gaa/play';
 import { fieldstone, stone } from '../game/stone';
 import { patch } from '../game/timber';
 import { findCourse, type Course, type Mark } from './course';
+import { Dust } from './dust';
 import { Hud } from './hud';
+import { CALM, buzz } from '../pastime/feel';
 import { Kind, Still } from '../pastime/kind';
 import { across, nearer } from '../pastime/small';
 import { even } from '../game/form';
@@ -84,6 +86,12 @@ class Bowls implements Sport {
 
   private hud: Hud;
   private iron: Iron;
+  private dust = new Dust();
+  /** Seconds the throw is still held for as it leaves her hand, and how far the view is pushed on after it. */
+  private jolt = 0;
+  private punch = 0;
+  private device: Input['device'] = 'keyboard';
+  private rng: () => number;
   private ball: THREE.Mesh;
   private dots: THREE.Points;
   private dotSize = { value: 720 };
@@ -117,6 +125,8 @@ class Bowls implements Sport {
   /** 0 on the road, 1 in the long grass, where the camera has to look down. */
   private deep = 0;
   private cut = true;
+  /** The slice of time just played, for what only has to be drawn. */
+  private step = 0;
   private spin = new THREE.Quaternion();
   private axis = new THREE.Vector3();
   private fetching = { at: new THREE.Vector3(), yaw: 0 };
@@ -124,6 +134,8 @@ class Bowls implements Sport {
   constructor(private ctx: Ctx, private deps: Deps, private course: Course) {
     this.hud = new Hud(deps.screen);
     this.iron = new Iron(deps.world, deps.colliders);
+    this.rng = ctx.rng('bowls-dust');
+    this.object.add(this.dust.object);
     this.play1 = { sport: 'football', move: 'bowl', t: -2, load: 0, power: 0, ball: this.iron.position, hold: new THREE.Vector3() };
 
     const own = <T extends { dispose(): void }>(x: T): T => (this.trash.push(x), x);
@@ -343,6 +355,15 @@ const dg = own(new THREE.BufferGeometry());
   play(dt: number, input: Input): void {
     const { hud, iron, play1, course } = this;
     const p = this.deps.state.player;
+    this.device = input.device;
+    this.punch *= Math.exp(-7 * dt);
+    // Everything holds for a beat as it leaves her hand.
+    if (this.jolt > 0) {
+      this.jolt -= dt;
+      dt *= 0.1;
+      this.deps.state.slow = 0.1;
+    } else this.deps.state.slow = undefined;
+    this.step = dt;
     this.t += dt;
     hud.update(dt);
     const asked = hud.ask(input);
@@ -440,6 +461,12 @@ const dg = own(new THREE.BufferGeometry());
     const fall = (world.heightAt(v.x, v.z) - p.position.y) / 8;
     v.set(Math.sin(a), Math.max(-0.12, fall) + 0.07, Math.cos(a)).multiplyScalar(speed);
     iron.release(play1.hold, v);
+    this.jolt = CALM ? 0 : 0.03 + 0.045 * this.power;
+    this.punch = CALM ? 0 : 0.35 + 0.65 * this.power;
+    buzz(this.device, 20 + 30 * this.power, 0.35 + 0.6 * this.power);
+    this.dust.clear();
+    // Off the toe of her boot, on the line.
+    this.dust.burst(w.copy(p.position).setY(p.position.y + 0.05), v, 0.3 + 0.5 * this.power, true, this.rng);
     this.last.copy(iron.position);
     this.heading = a;
     this.rolled = this.deep = 0;
@@ -472,6 +499,10 @@ const dg = own(new THREE.BufferGeometry());
     iron.pull.x = (road.x - iron.position.x) * k;
     iron.pull.z = (road.z - iron.position.z) * k;
     const knock = iron.step(dt, this.lean);
+    if (knock > 0.9) {
+      this.dust.burst(iron.position, iron.velocity, clamp((knock - 0.9) / 4), near.off < HALF, this.rng);
+      if (knock > 2.2) buzz(this.device, 16, 0.4);
+    }
     if (knock > 0.9) events.emit('bowls:bounce', { position: iron.position, speed: knock });
     if ((this.rolled += dt) > 0.1) {
       this.rolled = 0;
@@ -564,10 +595,10 @@ const dg = own(new THREE.BufferGeometry());
   private tips(device: Input['device']): void {
     const { hud } = this;
     const touch = device === 'touch';
-    const use = touch ? 'the round button' : device === 'gamepad' ? '<kbd>A</kbd>' : '<kbd>Space</kbd>';
+    const use = touch ? '<b>Throw</b>' : device === 'gamepad' ? '<kbd>A</kbd>' : '<kbd>Space</kbd>';
     if (this.phase === 'aim') {
       const turn = touch ? 'Drag to aim' : device === 'gamepad' ? 'Stick to aim' : 'Look or <kbd>A</kbd><kbd>D</kbd> to aim';
-      hud.tip(this.still.wondering ? `Hold down ${use}, and let go when the bar is full` : this.throws === 2 && this.peg.visible ? "The red rag is how far the postman's second got" : this.throws < 3 ? `${turn}. Hold ${use}, and let go at the top` : `Hold ${use} to throw`);
+      hud.tip(this.still.wondering ? `Hold ${use}, and let go when the bar is full` : this.throws === 2 && this.peg.visible ? "The red rag is how far the postman's second got" : this.throws < 3 ? `${turn}. Hold ${use}, and let go at the top` : `Hold ${use} to throw`);
     } else if (this.phase === 'load') hud.tip('Let go when the bar is full');
     else if (this.phase === 'roll') hud.tip(this.t > 0.6 && this.throws < 4 ? `${touch ? 'Push left or right' : 'Lean with <kbd>A</kbd><kbd>D</kbd>'} to bend it round the corner` : '');
     else if (this.phase === 'over') hud.tip('');
@@ -630,7 +661,7 @@ const dg = own(new THREE.BufferGeometry());
     look.lerp(w, 1 - Math.exp(-(quick + 3) * dt));
     position.copy(eye);
     target.copy(look);
-    return innerHeight > innerWidth ? fov + 12 : nearer(fov, this.phase === 'roll' ? 0.22 : 0.1);
+    return (innerHeight > innerWidth ? fov + 12 : nearer(fov, this.phase === 'roll' ? 0.22 : 0.1)) * (1 - 0.055 * this.punch);
   }
 
   update(): void {
@@ -646,6 +677,7 @@ const dg = own(new THREE.BufferGeometry());
       if (d > 1e-5) ball.quaternion.premultiply(spin.setFromAxisAngle(axis.divideScalar(d), d / R));
     }
     last.copy(iron.position);
+    this.dust.update(this.step, ball.position, R * ball.scale.x, this.phase === 'roll' ? iron.speed : 0, camera.quaternion);
   }
 
   stop(): void {
@@ -653,6 +685,9 @@ const dg = own(new THREE.BufferGeometry());
     this.active = false;
     const { state, life, world } = this.deps;
     state.player.play = null;
+    state.slow = undefined;
+    this.jolt = this.punch = 0;
+    this.dust.clear();
     state.player.velocity.set(0, 0, 0);
     // She walks on from wherever the iron got to.
     if (this.phase === 'rest' || this.phase === 'over' || this.phase === 'roll') {
@@ -669,6 +704,7 @@ const dg = own(new THREE.BufferGeometry());
 
   dispose(): void {
     this.hud.dispose();
+    this.dust.dispose();
     this.trash.forEach((t) => t.dispose());
   }
 }

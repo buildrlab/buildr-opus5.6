@@ -741,3 +741,11 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 735 | The beach was dotted with evenly spaced stones, like a pattern. | Shingle lies in drifts and lines, small at the edges, with bare sand between. |
 | 736 | The islanders all walked alike, set off with a snap of the knee, and kept their arms folded as they went. | Each has a walk of their own: Packie favours a bad hip, Tadhg bounces, Ingrid has her hands in her pockets. They set off, stop and turn at a human speed. |
 | 737 | In a hurling back-swing her elbow passed through her chest. | It stays in front of her. |
+| 738 | On an upright phone the handball players were a tenth of the picture high. | The view is behind her and lower: she is twice the size, and the front wall fills the top half. |
+| 739 | A bowl, a tackle or a block landed with nothing to feel. | It is held for an instant, the view pushes in, grit or grass comes up, and a phone gives a short buzz (never for anybody who asked for less motion). |
+| 740 | How to play talked about "the round button" after the buttons had been given words. | It uses the same words: Kick, Puck, Hit, Throw. |
+| 741 | Glengesh's road was one flat grey, and the cave at Maghera had a bare floor. | Patched tar and loose chippings on the road; pools, wet stones and a black tide line in the cave. |
+| 742 | A close race, match or handball game ended the same as a hiding. | The last 90 metres are counted down, the line is seen from the side, the crowd rises, and the margin is called: "First, by a head!" |
+| 743 | At the end of a race the result, what she says and the slate's news were written on top of one another. | They take turns. |
+| 744 | After the line the camera swung through the crowd, and a stranger's face filled the corner. | It goes over their heads. |
+| 745 | The last point of a close handball game was watched looking at an empty yard. | From beyond the ball, with the two of them watching it go. |

@@ -1,4 +1,5 @@
 /** Road bowling on screen: which throw it is, how much road is left, and how hard this one will go. */
+import { bigWord } from '../pastime/word';
 import type { Input } from '../core/input';
 import { Finish, type Ending } from '../pastime/finish';
 import './bowls.css';
@@ -52,6 +53,7 @@ export class Hud {
     this.open = on;
     this.asked = null;
     this.root.classList.toggle('on', on);
+    bigWord(this.root, on ? 'Throw' : '', on ? 'hold' : '');
     if (!on) this.shout('', 0);
   }
 

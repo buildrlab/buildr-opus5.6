@@ -832,6 +832,12 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           col *= 1.0 - 0.42 * film;
           pud = max(pud, film * 0.75);
         }
+        #ifdef MAIN
+        if (vW.x > -231.0 && vW.x < -222.0 && skMagNear(vW)) { // sand banked against the foot of the cliff in the mouths of the caves
+          float sill = smoothstep(0.25, -0.12, skMag(vec3(vW.x, max(vW.y, 1.4), vW.z))) * smoothstep(0.85, 0.55, vW.y - skMagBed(vW.xz)) * smoothstep(0.80, 0.55, wn.y);
+          col = mix(col, vec3(0.200, 0.162, 0.112) * (0.75 + 0.5 * texture2D(tNoise, vW.xz * 0.47 + vW.y * 0.3).a), sill); wn = normalize(mix(wn, vec3(0.35, 0.94, 0.0), sill));
+        }
+        #endif
         diffuseColor.rgb = col;
       `)
       .replace('#include <normal_fragment_begin>', /* glsl */ `

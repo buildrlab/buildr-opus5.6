@@ -317,7 +317,7 @@ export class Ui {
         this.lineNow = null;
         gone?.();
       }
-    } else if (this.lines.length) {
+    } else if (this.lines.length && !this.crying()) {
       this.lineGap -= dt;
       if (this.lineGap <= 0) {
         const line = this.lines.shift()!;
@@ -339,7 +339,12 @@ export class Ui {
       this.onwardLeft -= dt;
       this.el.onward.classList.toggle('on', this.onwardLeft > 0 && this.onwardLeft < 1.9);
     }
-    if (this.toastLeft > 0 && (this.toastLeft -= dt) <= 0) this.el.toast.classList.remove('on');
+    if (this.toastLeft > 0) {
+      // It shares its place with the talk and the big calls, so it keeps its time until they are done.
+      const wait = this.speaking || this.crying();
+      this.el.toast.classList.toggle('on', !wait);
+      if (!wait && (this.toastLeft -= dt) <= 0) this.el.toast.classList.remove('on');
+    }
 
     const s = this.input.stick;
     this.el.stick.classList.toggle('on', !!s);
@@ -357,6 +362,11 @@ export class Ui {
       (this.el.stick.firstElementChild as HTMLElement).style.transform =
         `translate(${(s.x - s.x0) * k}px, ${(s.y - s.y0) * k}px)`;
     }
+  }
+
+  /** Is a race's result written across the picture? */
+  private crying(): boolean {
+    return !!this.root.querySelector('.race.on:not(.over) .r-shout.on:not(.small)');
   }
 
   /** Replaces whatever is being said. */

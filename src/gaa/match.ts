@@ -33,7 +33,9 @@ export interface Host {
   bosun(hers: boolean, power: number): void;
   saved(): boolean;
   guard(): void;
-  flag(result: Result): void;
+  flag(result: Result, hers: boolean): void;
+  /** The ball has been knocked out of somebody's hands, by her or out of hers. */
+  knocked(hers: boolean): void;
   /** As the game's own events, but with positions in the field's frame. */
   emit<K extends keyof GameEvents>(type: K, data: GameEvents[K]): void;
   shout(text: string, kind: string, hold: number): void;
@@ -293,7 +295,7 @@ export class Match {
     host.emit('gaa:score', { position: host.ball().position, kind: good ? (result as 'goal' | 'point' | 'two') : 'wide' });
     if (good) {
       add(this.score[team], result);
-      host.flag(result);
+      host.flag(result, !team);
       host.shout(
         team
           ? result === 'goal'
@@ -639,6 +641,7 @@ export class Match {
     }
     const ball = host.ball();
     host.emit('gaa:catch', { position: ball.position });
+    if (by === this.her || holder === this.her) host.knocked(by === this.her);
     if (by.move !== 'block' && host.rng() < (by === this.her ? 0.7 : 0.45)) {
       this.last = holder;
       this.give(by);

@@ -237,6 +237,8 @@ export class Throng {
   private who: THREE.InstancedBufferAttribute;
   private picked: Int32Array;
   private far: Float32Array;
+  /** How far up they are before anything has happened, 0 to 1. */
+  rouse = 0;
   private wait = 0;
   private eye = new THREE.Vector3();
   private home = { main: { value: new THREE.Color() }, trim: { value: new THREE.Color() } };
@@ -705,7 +707,8 @@ export class Throng {
       }
     }
     uTime.value += dt;
-    uUp.value = damp(uUp.value, joy, joy ? 5 : 1.1, dt);
+    const up = Math.max(joy, woe > 0 ? 0 : this.rouse);
+    uUp.value = damp(uUp.value, up, up > uUp.value ? (joy ? 5 : 1.5) : 1.1, dt);
     uWoe.value = damp(uWoe.value, woe, 4, dt);
     if (by) uBy.value.copy(by);
     if ((this.wait -= dt) > 0) return;

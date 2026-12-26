@@ -1,5 +1,6 @@
 import type { Look } from '../world/looks';
 import type { LirWords } from '../story/lir';
+import type { Overheard } from '../story/overheard';
 import type { AnyId, GuestId, PersonId } from '../story/people';
 import type * as THREE from 'three';
 import type { EventBus } from './events';
@@ -293,8 +294,10 @@ export interface GameEvents {
    *  is hushed or is not, and he gets up to look, and in the end says good night and goes. On the way to the strand she is seen, runs for it, and Bosun leads them off. */
   'chase:turn': { of: 'comes' | 'sits' | 'match' | 'draw' | 'stir' | 'hush' | 'missed' | 'settles' | 'goes' | 'seen' | 'run' | 'away'; position: THREE.Vector3 };
   'folk:say': { who: AnyId; text: string; position: THREE.Vector3 };
-  /** Said to one another and not to her: heard, if she is close enough, but never written up. */
-  'folk:murmur': { who: PersonId; text: string; position: THREE.Vector3 };
+  /** Said to one another and not to her: heard, if she is close enough. `hushed` is under their breath. A line of the same talk waits for the one before it. */
+  'folk:murmur': { who: PersonId; text: string; position: THREE.Vector3; hushed?: boolean };
+  /** At what somebody has just said to them. */
+  'folk:laugh': { who: PersonId; position: THREE.Vector3 };
   /** Sea fishing. `out` is line being taken, otherwise she is winding it in; sent about eight times a second. */
   'fish:cast': { position: THREE.Vector3; power: number };
   'fish:plop': { position: THREE.Vector3; size: number };
@@ -749,6 +752,8 @@ export interface People {
   gather?(places: Gathered[] | null, now?: boolean): void;
   /** Sorcha keeps her brush to this place along the boat, in metres from the middle of it, or goes back to where she likes with null. */
   tar?(along: number | null): void;
+  /** Two or three of them stand and talk along her way, and this is what about. Null leaves them to themselves. */
+  gossip?(g: Gossip | null): void;
   /** Who she is on her way to for the story. They stay where they work, and nobody calls on them. Null once she has been. */
   keep?(id: AnyId | null): void;
   /** With true, all eight live on the island whatever is lit. */
@@ -781,6 +786,20 @@ export interface People {
   ewe?: { position: THREE.Vector3; stray(at: THREE.Vector3 | null, yaw?: number): void; lead(on: boolean): void };
 }
 
+/** What the eight have to say to each other in the week, for whoever stands them together. src/saga/overhear.ts has it. */
+export interface Gossip {
+  /** The next talk whose speakers `can` all be there, or null when there is none or it is no time for it. */
+  next(can: (id: PersonId) => boolean): Overheard | null;
+  /** The first line of it has been said: it will not come round again. */
+  begun(o: Overheard): void;
+  /** False means leave off: the story is talking, or a scene is on. */
+  readonly open: boolean;
+  /** Where she is bound for, so that they can be standing somewhere on her way. */
+  readonly goal: THREE.Vector3 | null;
+  /** Metres within which it is murmured at all. */
+  readonly earshot: number;
+}
+
 /** `away` is nowhere to be found. `write` is the sergeant at the table in the lock-up; `confess` is standing in front of it, each in their own way. `grip` is standing over somebody who sits, with a hand on their shoulder. `lie` is Manus on his back under his own coat, for good. `bun` and `leaving` are the county man's: eating at the edge of the band, and stood with his case and a loaf, which he keeps when `stroll` walks him off. */
 export interface Gathered { id: AnyId; at: THREE.Vector3; yaw: number; pose: 'stand' | 'sit' | 'sleep' | 'dance' | 'wave' | 'away' | 'lie' | 'write' | 'doze' | 'confess' | 'grip' | 'bun' | 'leaving' }
 
@@ -808,6 +827,8 @@ export interface Audio extends Module {
   playChime(index: number, position: THREE.Vector3): void;
   /** Duck everything for a scene, 0 normal .. 1 silent. */
   setDuck(amount: number): void;
+  /** Nobody is talking to her, and no music is playing that a scene or a game depends on: people may talk among themselves. Always true before the first press. */
+  idle(): boolean;
   /** Everything she can hear, as a stream to record. Null before the first press. */
   stream(): MediaStream | null;
 }

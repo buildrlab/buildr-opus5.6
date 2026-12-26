@@ -112,6 +112,9 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     if (last?.inside) desk.room.step(Math.min(1.25, 0.5 + speed * 0.1) * weight);
   };
 
+  /** There is something she ought to be listening to. */
+  const attending = ({ music, setting }: NonNullable<typeof desk>) => music.staged || music.inPeril || music.busy || music.seated || setting.telling;
+
   const pitch = pitchSounds(events, () => desk, ctx.rng('crowd'));
   const games = gameSounds(events, () => desk, ctx.rng('games'));
   const bicycle = bicycleSounds(events, () => desk, ctx.rng('bicycle'));
@@ -345,6 +348,8 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
 
     setVolume(master, music, effects) { volume = [master, music, effects]; desk?.mixer.volume(master, music, effects); },
 
+    idle: () => !desk || !(last?.cinematic || folk.addressing || attending(desk)),
+
     stream: () => desk?.mixer.stream() ?? null,
 
     playChime(index, position) { place(`stone${index}`, position, 0.85, 16, 0.7); },
@@ -369,7 +374,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       tale.update();
       beats.update();
       turns.update(state);
-      folk.update();
+      folk.update(state.cinematic || attending(desk));
       murder.update(state);
       dark.update(state);
       swans.update(state);
@@ -383,7 +388,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
         mixer.tryRoom();
         music.balance(state, ac.currentTime);
         const here = from(state);
-        ambience.still = music.staged || music.inPeril || music.busy || music.seated || setting.telling;
+        ambience.still = attending(desk);
         ambience.update(here, hush, places.update(here));
         // It is only a storm that has to be asked.
         mixer.carve(Math.min(1, 0.25 + 1.4 * state.storm) * (mixer.spokenTo ? 10 : music.playing ? 9 : 0));

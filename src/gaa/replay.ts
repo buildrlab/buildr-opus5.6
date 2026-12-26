@@ -184,19 +184,21 @@ export class Tape {
   }
 }
 
-/** Low behind the net, looking out at whoever struck it, then up with the ball as it comes. Returns the lens, degrees. */
+/** Low behind the net, or for one that goes `over` the bar high enough to see past the goalkeeper, looking out at whoever struck it, then up with the ball as it comes. Returns the lens, degrees. */
 export function lowCamera(
   line: number,
   ball: THREE.Vector3,
   from: THREE.Vector3,
   tall: boolean,
+  over: boolean,
   eye: THREE.Vector3,
   target: THREE.Vector3,
 ): number {
   const far = Math.max(4, line - from.z);
   const gone = clamp((ball.z - from.z) / far);
   const side = ball.x * 0.35 + (from.x > 0 ? -0.9 : 0.9);
-  eye.set(side, 0.55, line + 3.4);
+  if (over) eye.set(side * 2, 4.6, line + 6.5);
+  else eye.set(side, 0.55, line + 3.4);
   const k = smooth(gone);
   target.set(lerp(from.x, ball.x, k), lerp(1.1, Math.max(0.7, ball.y), k), lerp(from.z, line, k));
   // Tight on the kicker from far out, and wide by the time it lands.
