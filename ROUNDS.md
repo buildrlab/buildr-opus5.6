@@ -872,3 +872,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 866 | The thatch ended in a row of fangs. | Loose straws hang from it. |
 | 867 | The shells on the strand were white pyramids. | Ribbed cockles and blue mussels, half the size. |
 | 868 | The man rubbing out the mark was a black cut-out, trotting on his toes. | Somebody in a long coat with the night sky along its edges, who steps back and drags the side of one boot after him. |
+| 869 | In the last scene of the murder, the camera swung round with a speaker's face and into the back of Condy's hat. | It finds a clear view of each speaker and keeps it. |

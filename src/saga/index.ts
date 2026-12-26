@@ -4,6 +4,7 @@ import type { CameraRig } from '../core/camera';
 import type { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
 import { clamp, damp, smooth } from '../core/math';
+import { wrapAngle } from '../life/rig';
 import { MAG, magBed, MOUTHS } from '../world/mainland/hollows';
 import { OFFING } from '../game/offing';
 import { ACROSS } from '../world/across';
@@ -1022,6 +1023,8 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
   private closer = 0;
   /** Everybody is standing round, and anybody may speak: whoever does is seen from in front, and she is as well. */
   private round = false;
+  /** Which way they faced when a place was found for the lens. */
+  private seenYaw = 0;
   private seen: AnyId | 'her' | null = null;
   private slant = { turn: 0.24, far: 1 };
 
@@ -2316,9 +2319,10 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       state.overShoulder = !hers;
       const who = hers ? 'her' : this.voice!;
       const yaw = (hers ? state.player.yaw : this.body(this.voice!)?.yaw) ?? 0;
-      if (this.seen !== who) [this.seen, this.slant] = [who, this.openSide(far, yaw, 1.6 + narrow * 0.12, fire)];
+      // Whoever it is may still be turning. The lens stays where it had a clear view, and is not swung round into somebody's hat.
+      if (this.seen !== who || Math.abs(wrapAngle(yaw - this.seenYaw)) > 0.45) [this.seen, this.seenYaw, this.slant] = [who, yaw, this.openSide(far, yaw, 1.6 + narrow * 0.12, fire)];
       const off = (1.62 + narrow * 0.12 - 0.1 * smooth(clamp(t / 14))) * this.slant.far + (this.raised ? 0.25 : 0);
-      const a = yaw + this.slant.turn;
+      const a = this.seenYaw + this.slant.turn;
       position.set(far.x + Math.sin(a) * off, far.y + 0.04, far.z + Math.cos(a) * off);
       if (!state.lockup) position.y = Math.max(position.y, world.heightAt(position.x, position.z) + 0.5);
       target.copy(far);
