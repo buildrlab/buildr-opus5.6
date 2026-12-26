@@ -4446,9 +4446,9 @@ ${i}`).replace(`#include <normal_fragment_maps>`,zne)},e.customProgramCacheKey=(
     diffuseColor.rgb *= 0.72 + 0.5 * brush + 0.35 * patchy;
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.30, 0.27), 0.5 * line);
     diffuseColor.rgb *= 1.0 - 0.35 * below;
-    // Brushed on over the ribs, gone thin along the water and knocked off in places.
-    float coat = uPaint.w * smoothstep(0.10, 0.125, vAt.y + 0.02 * pool) * (1.0 - 0.75 * smoothstep(0.71, 0.76, veil(vec2(vAt.z * 7.0, vAt.y * 13.0 + 9.0))));
-    diffuseColor.rgb = mix(diffuseColor.rgb, uPaint.rgb * (0.78 + 0.3 * brush - 0.12 * rib), coat);
+    // Brushed on over the ribs, and only chipped here and there: they are nearly new.
+    float coat = uPaint.w * smoothstep(0.10, 0.125, vAt.y + 0.02 * pool) * (1.0 - 0.6 * smoothstep(0.86, 0.9, veil(vec2(vAt.z * 24.0, vAt.y * 46.0 + 9.0))));
+    diffuseColor.rgb = mix(diffuseColor.rgb, uPaint.rgb * (0.86 + 0.18 * brush - 0.12 * rib), coat);
     // Her name on both bows, reading from left to right on each.
     float across = (vAt.z - 0.95) / 0.95;
     float name = lettered(vec2(vAt.x > 0.0 ? 1.0 - across : across, (vAt.y - 0.27 - 0.06 * across) / 0.178)) * (0.72 + 0.28 * brush);
