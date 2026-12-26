@@ -58,7 +58,7 @@ export class Hands {
   private let = false;
   constructor(private root: THREE.Object3D) {}
 
-  update(dt: number, gesture: PlayerGesture, since: number, grasp: Grasp | null = null): void {
+  update(dt: number, gesture: PlayerGesture, since: number, grasp: Grasp | null = null, meet?: { L: Hold; R: Hold }): void {
     this.time += dt;
     const { L, R, time } = this;
     const on =
@@ -69,12 +69,16 @@ export class Hands {
       gesture === 'pull' ||
       gesture === 'offer' ||
       gesture === 'creep' ||
-      gesture === 'lift';
+      gesture === 'lift' ||
+      (gesture === 'meet' && !!meet);
     this.w = damp(this.w, on ? 1 : 0, on ? 6 : gesture === 'none' && this.let ? 16 : 8, dt);
     this.let = !!grasp || (this.let && !on);
     if (this.block) this.block.visible = gesture === 'stone' && this.w > 0.4;
     if (!on) return;
-    if (gesture === 'kneel') {
+    if (gesture === 'meet') {
+      L.copy(meet!.L);
+      R.copy(meet!.R);
+    } else if (gesture === 'kneel') {
       // The left on the knee that is up, the right down among the grass, moving a little from one thing to the next.
       L.at.set(0.13, 0.6, 0.3);
       L.fingers.set(-0.25, -0.4, 0.85);

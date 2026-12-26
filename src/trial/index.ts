@@ -5,11 +5,13 @@ import type { Input } from '../core/input';
 import { clamp, damp, lerp } from '../core/math';
 import { even } from '../game/form';
 import { ASKS, upTo, worthOf } from '../game/shells';
-import type { Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World } from '../core/types';
+import type { Borrowed, Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World } from '../core/types';
 import { GATES, HOLD, PEN, pen, penGate } from './course';
 import { Field, Frame, findField } from './field';
 import { Flock, Work, advice, type Dog, type Order } from './flock';
 import type { Ending } from '../pastime/finish';
+import { Moment, Pat } from '../pastime/after';
+import { Rival } from '../alley/rival';
 import { Hud, type Ask } from './hud';
 import { FULL, Judge, PARTS, best, keepBest, type Part } from './score';
 
@@ -105,6 +107,8 @@ class Trials implements Sport {
     this.object = this.field.object;
     this.colliders = this.field.colliders;
     this.hud = new Hud(deps.screen);
+    this.pat = new Pat(ctx, deps.state, deps.world, deps.life);
+    this.after = new Moment(deps.state, deps.world, deps.life);
     this.post = this.field.ground(0, 0, new THREE.Vector3());
   }
 
@@ -131,6 +135,8 @@ class Trials implements Sport {
   }
 
   private reset(): void {
+    this.apart();
+    this.tried = false;
     this.flock = new Flock(this.rng, this.nerve);
     this.idle = 0;
     this.still.reset();
@@ -164,6 +170,7 @@ class Trials implements Sport {
   stop(): void {
     if (!this.active) return;
     this.active = false;
+    this.apart();
     this.hud.show(false);
     const p = this.deps.state.player;
     p.velocity.set(0, 0, 0);
@@ -203,7 +210,9 @@ class Trials implements Sport {
     this.since += dt;
     this.idle += dt;
     const over = this.phase === 'over';
-    if (over && this.ending && this.since > PAUSE) {
+    const press = [input.take('use'), input.take('confirm')].some(Boolean);
+    if (over && this.ending && this.tried && !this.pat.on && !this.after.on && this.since > 0.7) this.together();
+    if (over && this.ending && ((this.since > PAUSE && this.pat.told && this.after.told) || (press && this.since > 0.4))) {
       this.hud.card(this.ending);
       this.ending = null;
     }
@@ -219,7 +228,11 @@ class Trials implements Sport {
 
     if (this.phase === 'run') this.running(dt);
     if (this.phase === 'shut') this.shutting();
-    this.stand(dt);
+    if (this.pat.on) this.pat.update(dt);
+    else if (this.after.on) {
+      this.after.update(dt);
+      this.neighbour!.update(dt);
+    } else this.stand(dt);
     this.hud.state(this.judge.part, this.judge.left, this.judge.total, this.flock.fear);
     this.hud.orders(this.work.order, this.left, this.right, this.arrow(this.left), this.arrow(this.right), this.next());
   }
@@ -232,6 +245,7 @@ class Trials implements Sport {
     if (phase === 'ready' && still.gone) {
       this.phase = 'over';
       this.since = 0;
+      this.tried = false;
       this.ending = { title: 'The sheepdog trial', result: 'Whenever you are ready', hint: 'Press left or right, and Bosun goes round behind the sheep.' };
       hud.tip('');
       return;
@@ -335,7 +349,39 @@ class Trials implements Sport {
     if (say && words) say(words[k]);
   }
 
+  /** There was a run, and not only somebody standing there. */
+  private tried = false;
+  private pat: Pat;
+  private after: Moment;
+  private neighbour: Rival | null = null;
+  /** All five in: it was he that did it, and he hears so. Out of time: Packie has had days like it. */
+  private together(): void {
+    const { player } = this.deps.state;
+    const penned = this.judge.part === 'time';
+    const out = this.frame.yaw + Math.PI;
+    if (!penned) {
+      const who = this.deps.life.people?.borrow?.('packie');
+      if (who) {
+        this.lent = who;
+        this.neighbour = new Rival(who);
+        this.after.begin(this.neighbour, 'shoulder', player.position, out + 0.6, 1);
+        this.camNew = true;
+        return;
+      }
+    }
+    this.pat.begin(player.position, out + (penned ? 0.4 : 0), 1);
+    this.camNew = true;
+  }
+  private lent: Borrowed | null = null;
+  private apart(): void {
+    this.pat.end();
+    this.after.end();
+    this.lent?.back();
+    this.lent = this.neighbour = null;
+  }
+
   private finish(): void {
+    this.tried = true;
     this.phase = 'over';
     this.since = 0;
     const { judge } = this;
@@ -430,11 +476,15 @@ class Trials implements Sport {
       this.field.ground(f.x, f.z, v2);
       v2.y += 0.5;
     }
+    let wide = 0;
+    if (this.pat.on) wide = this.pat.camera(this.ctx.camera.aspect < 1, v, v2);
+    else if (this.after.on) wide = this.after.camera(this.ctx.camera.aspect < 1, v, v2);
     const k = this.camNew ? 1 : 1 - Math.exp(-(this.phase === 'ready' ? 2.1 : 1.5) * dt);
+    if (wide && this.camNew) this.camFov = wide;
     this.camNew = false;
     this.camAt.lerp(v, k);
     this.camTo.lerp(v2, k);
-    this.camFov = damp(this.camFov, this.ctx.camera.aspect < 1 ? 48 : this.phase === 'ready' && this.since > 2.6 && !small ? 44 : 33, 2, dt);
+    this.camFov = damp(this.camFov, wide ? wide : this.ctx.camera.aspect < 1 ? 48 : this.phase === 'ready' && this.since > 2.6 && !small ? 44 : 33, 2, dt);
     position.copy(this.camAt);
     target.copy(this.camTo);
     this.tag('sheep', f.x, f.z);
@@ -484,6 +534,7 @@ class Trials implements Sport {
   }
 
   dispose(): void {
+    this.pat.dispose();
     this.hud.dispose();
     this.field.dispose();
     this.deps.life.flock?.clear();

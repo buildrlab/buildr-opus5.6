@@ -49,6 +49,10 @@ export class Hud {
     addEventListener('keydown', this.onKey);
   }
 
+  /** What is written on the big button. */
+  word(word: string, held = ''): void {
+    bigWord(this.root, word, held);
+  }
   show(on: boolean): void {
     this.open = on;
     this.asked = null;

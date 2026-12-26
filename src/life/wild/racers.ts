@@ -67,6 +67,8 @@ export class Racers {
   private hold = [new Hold(), new Hold()];
   private time = 0;
   private tide = 0;
+  /** One of them, leaning over to clap the neck of her pony, or lifting a cap to her. */
+  private kindly: { i: number; at: THREE.Vector3; how: 'clap' | 'cap'; w: number; t: number; on: boolean } | null = null;
   private off: () => void;
 
   constructor(
@@ -142,7 +144,14 @@ export class Racers {
     q.speed = speed;
   }
 
+  /** `at` is where the hand is wanted, in the world, on the rider's left; for a cap it is who it is lifted to. Kept up to date by the caller. Null sits them up again. */
+  reach(i: number, at: THREE.Vector3 | null, how: 'clap' | 'cap'): void {
+    if (at && !(this.kindly?.i === i && this.kindly.on)) this.kindly = { i, at, how, w: 0, t: 0, on: true };
+    else if (!at && this.kindly) this.kindly.on = false;
+  }
+
   clear(): void {
+    this.kindly = null;
     for (const r of this.list) {
       r.on = false;
       if (r.folk) r.folk.root.visible = false;
@@ -201,26 +210,33 @@ export class Racers {
     // The winner stands in the stirrups with a fist up. The others sit back and pat a neck that did its best.
     const proud = r.result > 0 ? smooth(since / 0.5) * (1 - smooth((since - 4) / 0.8)) : 0;
     const kind = r.result < 0 ? smooth((since - 0.8) / 0.8) * (1 - smooth((since - 5) / 1)) * (1 - 0.7 * run) : 0;
+    const K = this.kindly?.i === i ? this.kindly : null;
+    if (K) {
+      K.w = damp(K.w, K.on ? 1 : 0, 5, dt);
+      K.t += dt;
+    }
+    const over = K?.how === 'clap' ? K.w : 0;
+    const cap = K?.how === 'cap' ? K.w : 0;
     const heave = Math.sin(t * (2 + 4 * r.puff)) * 0.035 * r.puff * (1 - run);
     // Now and then a look across at the others.
     const turn = Math.floor(t / 2.7);
     const pick = Math.abs(Math.sin(turn * 12.9898 + i * 78.233) * 43758.5453) % 1;
-    r.look = damp(r.look, pick > 0.72 ? (pick > 0.86 ? 0.9 : -0.9) : 0, 6, dt);
+    r.look = damp(r.look, K?.on ? (over ? 0.8 : 1.1) : pick > 0.72 ? (pick > 0.86 ? 0.9 : -0.9) : 0, 6, dt);
     r.figure!.trunk(
       v.set(0, up + 0.07 * proud, -0.03 - run * 0.14),
-      e1.set(lean * (1 - 0.6 * proud) + 0.3 * kind, 0, 0),
-      e2.set(run * 0.22 + nod * 0.03 + heave, r.look * 0.12, 0),
+      e1.set(lean * (1 - 0.6 * proud) + 0.3 * kind * (1 - over) + 0.3 * over, 0.1 * over, -0.34 * over),
+      e2.set(run * 0.22 + nod * 0.03 + heave, r.look * 0.12, -0.2 * over),
       e3.set(run * 0.14 + nod * 0.03, r.look * 0.14, 0),
     );
     const level = -(lean * (1 - 0.6 * proud) + run * 0.36) * 0.86 - nod * 0.05 - 0.12 * proud + 0.1 * kind;
     rig.get('neck').quaternion.setFromEuler(e1.set(level * 0.45, r.look * 0.3, 0));
     rig.get('head').quaternion.setFromEuler(e1.set(level * 0.55, r.look * 0.45, 0));
     const eyeing = pick > 0.72 ? (pick > 0.86 ? 0.35 : -0.35) : 0.1 * Math.sin(Math.floor(t * 0.9) * 2.4);
-    gaze.update(dt, t, eyeing, 0.05 + 0.2 * kind, clamp(0.2 + proud + 0.3 * kind));
+    gaze.update(dt, t, eyeing, 0.05 + 0.2 * kind, clamp(0.2 + proud + 0.3 * kind + 0.6 * (over + cap)));
     // Set against the wind while it lasts.
     const lips = mouth.morphTargetInfluences!;
     const frown = brows.morphTargetInfluences!;
-    lips[0] = damp(lips[0], 0.75 * clamp(0.15 + proud + 0.35 * kind) * (1 - 0.4 * run), 8, dt);
+    lips[0] = damp(lips[0], 0.75 * clamp(0.15 + proud + 0.35 * kind + 0.6 * (over + cap)) * (1 - 0.4 * run), 8, dt);
     lips[1] = damp(lips[1], clamp(0.45 * r.puff * (0.5 + 0.5 * Math.sin(t * 7)) + 0.8 * proud * (1 - smooth((since - 1.6) / 0.5))), 14, dt);
     frown[0] = damp(frown[0], 0.6 * proud + (Math.abs(r.look) > 0.4 ? 0.4 : 0), 9, dt);
     frown[1] = damp(frown[1], 0.7 * run * (1 - proud), 7, dt);
@@ -242,6 +258,24 @@ export class Racers {
         h.fingers.lerp(v.set(0, 1, 0.1), proud);
         h.palm.lerp(v.set(-1, 0, 0.2), proud);
         h.pole.lerp(v.set(0.9, -0.2, -0.2), proud);
+      } else if (S > 0 && K && over > 0.002) {
+        // Flat of the hand, three or four times.
+        root.updateMatrixWorld();
+        root.worldToLocal(v.copy(K.at));
+        v.y += 0.055 * Math.abs(Math.sin(K.t * 7));
+        h.at.lerp(v, over);
+        h.fingers.lerp(v.set(0.75, -0.25, 0.6), over);
+        h.palm.lerp(v.set(0, -1, 0.1), over);
+        h.pole.lerp(v.set(0.5, 0.2, -0.9), over);
+        h.spread(0.85 * over);
+      } else if (S < 0 && cap > 0.002) {
+        // To the peak of it, and out to her.
+        const out = smooth((K!.t - 0.75) / 0.35);
+        h.at.lerp(v.set(-0.13 - 0.06 * out, 0.77 + 0.06 * out, 0.15 + 0.13 * out), cap);
+        h.fingers.lerp(v.set(0.55 - 0.3 * out, 0.8, 0), cap);
+        h.palm.lerp(v.set(0.5, 0.1, -0.3 + 0.8 * out), cap);
+        h.pole.lerp(v.set(0.9, -0.5, 0.1), cap);
+        h.spread(0.85 * cap);
       } else if (S < 0 && kind > 0.002) {
         h.at.lerp(v.set(-0.15, 0.13 + 0.035 * Math.abs(Math.sin(since * 6)), 0.52), kind);
         h.fingers.lerp(v.set(0.1, -0.3, 0.95), kind);

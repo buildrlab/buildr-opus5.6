@@ -22,6 +22,7 @@ import { BACK, BUTT, DEEP, EACH, FRONT, HALF, R, STEP, foresee, low, makePath, p
 import { Court, SLAB } from './court';
 import { Hud } from './hud';
 import { REACH, WIND } from './palm';
+import { Moment } from '../pastime/after';
 import { Rival } from './rival';
 import { HERS, TALK, WHO } from './words';
 
@@ -144,6 +145,8 @@ class Alley implements Sport {
   private winner: Who = 'her';
   private butted = false;
   private rival: Rival | null = null;
+  /** What passes between the two of them when it is over. */
+  private after: Moment;
   private who: PersonId = 'colm';
   private playing: Play;
   private wasHeld = false;
@@ -194,6 +197,8 @@ class Alley implements Sport {
     this.object.add(this.court.object);
     this.hud = new Hud(deps.screen);
     this.finished = new Finish(this.hud.root);
+    const { world } = deps;
+    this.after = new Moment(deps.state, world, deps.life, () => this.home.y + SLAB);
     this.playing = { sport: 'football', move: 'palm', t: -9, load: -1, power: 0, ball: new THREE.Vector3(), hold: new THREE.Vector3() };
     this.kept = this.read();
   }
@@ -243,6 +248,8 @@ class Alley implements Sport {
   }
 
   private afresh(): void {
+    this.after.end();
+    this.played = false;
     this.finished.show(null);
     this.card = null;
     this.closing = false;
@@ -669,7 +676,21 @@ class Alley implements Sport {
     } else this.finish(hers);
   }
 
+  /** There was a game, and not only somebody standing there. */
+  private played = false;
+  /** On the floor of it, up from the wall, with room for the view on one side of them. */
+  private shake(rival: Rival): void {
+    const side = this.her.x > 0 ? 1 : -1;
+    const at = this.toWorld({ x: 1.1 * side, y: 0, z: clamp(this.her.z, -2.5, 0.5) }, new THREE.Vector3());
+    this.after.begin(rival, this.winner === 'him' ? 'shoulder' : this.who === 'colm' ? 'spit' : 'shake', at, this.yaw + Math.PI, side);
+    this.cut = true;
+    // Forgotten about, over by the wall.
+    this.flying = false;
+    Object.assign(this.ball, { x: -2.4 * side, y: R, z: 2.2 });
+  }
+
   private finish(won: boolean): void {
+    this.played = true;
     const { own, other, to, kept, hud, name } = this;
     if (won) kept.won++;
     else kept.lost++;
@@ -679,7 +700,7 @@ class Alley implements Sport {
     if (to === 7) this.mercy.went(won ? 'well' : own < 3 ? 'badly' : 'so-so');
     const margin = Math.abs(own - other);
     const score = upTo('alley', Math.round(won ? 64 + (27 * margin) / to + Math.min(9, 3 * this.butts) : (62 * own) / to), kept.won > 1 && !eased);
-    hud.shout(`${won ? `You win ${own}\u2013${other}` : `${name} wins ${other}\u2013${own}`}`, 2.4);
+    hud.shout(`${won ? `You win ${own}\u2013${other}` : `${name} wins ${other}\u2013${own}`}`, 1.3);
     this.card = {
       title: 'Handball',
       result: `${won ? 'You win' : `${name} wins`}, ${Math.max(own, other)}\u2013${Math.min(own, other)}`,
@@ -730,6 +751,7 @@ class Alley implements Sport {
       this.card = { title: 'Handball', result: 'Whenever you are ready', hint: 'Press to serve. Then press each time the ring closes on the ball.' };
       this.t = 9;
       this.phase = 'over';
+      this.played = false;
     }
     const held = input.useHeld;
     // Any of them will do: there is only the one thing to press.
@@ -781,7 +803,8 @@ class Alley implements Sport {
         }
         break;
       case 'over':
-        if (this.card && this.t > 2.4) {
+        if (this.card && this.played && this.rival && !this.after.on && this.t > 1.3) this.shake(this.rival);
+        if (this.card && (this.t > 2.4 && this.after.told || (press && this.t > 0.35))) {
           this.finished.show(this.card);
           this.card = null;
         }
@@ -979,6 +1002,12 @@ class Alley implements Sport {
 
   /** Puts the two bodies where this says they are. */
   private body(dt: number): void {
+    if (this.after.on) {
+      const { slow = 1 } = this.deps.state;
+      this.after.update(dt * slow);
+      this.rival?.update(dt * slow);
+      return;
+    }
     const { her, him, playing, rival, yaw, sin, cos } = this;
     const { state, world } = this.deps;
     const p = state.player;
@@ -1054,7 +1083,7 @@ class Alley implements Sport {
     hud.bar(device);
     this.signal(device);
     const serving = phase === 'serve' && this.server === 'her';
-    bigWord(hud.root, serving ? 'Serve' : 'Hit');
+    bigWord(hud.root, this.phase === 'over' ? 'Go on' : serving ? 'Serve' : 'Hit');
     if (this.still.wondering) return hud.tip(`${device === 'touch' ? 'Tap <b>Serve</b>' : `Press ${device === 'gamepad' ? '<kbd>X</kbd>' : '<kbd>E</kbd>'}`} to start. She does the running`);
     const touch = device === 'touch';
     const hit = touch ? (serving ? '<b>Serve</b>' : '<b>Hit</b>') : device === 'gamepad' ? '<kbd>X</kbd>' : '<kbd>E</kbd> or <kbd>Space</kbd>';
@@ -1124,6 +1153,10 @@ class Alley implements Sport {
       this.toWorld({ x: her.x * 0.7 + this.him.x * 0.3, y: 1.15, z: her.z * 0.7 + this.him.z * 0.3 }, w);
       quick = 3;
     }
+    if (this.after.on) {
+      fov = this.after.camera(tall, v, w);
+      quick = 9;
+    }
     if (this.cut) {
       eye.copy(v);
       at.copy(w);
@@ -1148,6 +1181,7 @@ class Alley implements Sport {
     if (!this.active) return;
     this.active = false;
     this.finished.show(null);
+    this.after.end();
     this.hud.cue.show('', 'touch');
     const { state, life, world } = this.deps;
     state.slow = undefined;

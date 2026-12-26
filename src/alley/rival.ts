@@ -41,6 +41,13 @@ export class Rival {
   mood: Mood = 'play';
   /** Between rallies they stand easy and get their breath back. */
   live = true;
+  /** Where their hands are, when it is not for the game to say, and how much they obey. */
+  readonly hands = { L: new Hold(), R: new Hold() };
+  handsW = 0;
+  lean = 0;
+  nod = 0;
+  /** A smile on top of whatever else is on the face. */
+  glad = 0;
   private figure: Figure;
   private mien: Mien;
   private L = new Hold();
@@ -73,6 +80,10 @@ export class Rival {
   constructor(private who: Borrowed) {
     this.figure = new Figure(who.rig);
     this.mien = mienOf(who.rig) ?? new Mien();
+  }
+
+  get tall(): number {
+    return this.who.tall;
   }
 
   update(dt: number): void {
@@ -153,7 +164,7 @@ export class Rival {
     );
     const tilt = clamp(this.az * 0.011, -0.24, 0.2);
     const roll = clamp(-this.ax * 0.011, -0.22, 0.22);
-    const lean = 0.05 + 0.15 * run * Math.max(0.2, gz) + 0.24 * ready + 0.06 * woe + 0.6 * knees - up * 0.08 + tilt - 0.03 * easy;
+    const lean = 0.05 + 0.15 * run * Math.max(0.2, gz) + 0.24 * ready + 0.06 * woe + 0.6 * knees - up * 0.08 + tilt - 0.03 * easy + this.lean;
     this.figure.trunk(
       v,
       e1.set(lean * 0.55 + P.pitch * 0.5, P.turn + run * 0.12 * jog, roll - 0.06 * run * gx - lazy * 0.06),
@@ -167,7 +178,7 @@ export class Rival {
     const no = way === 2 ? 0.34 * Math.sin(felt * 7.5) * clamp(1.6 - felt) * woe : 0;
     const yes = way === 1 ? 0.16 * Math.sin(felt * 9) * clamp(1.4 - felt) * up : 0;
     this.lookY = damp(this.lookY, clamp(wantY, -1.2, 1.2) * (1 - woe * 0.7) + no, 11, dt);
-    this.lookX = damp(this.lookX, clamp(wantX, -0.6, 0.6) * (1 - woe) + woe * (way === 1 ? -0.35 : 0.42) - 0.14 * spring + yes, 11, dt);
+    this.lookX = damp(this.lookX, clamp(wantX, -0.6, 0.6) * (1 - woe) + woe * (way === 1 ? -0.35 : 0.42) - 0.14 * spring + yes + this.nod, 11, dt);
     const level = lean + P.pitch;
     rig.get('neck').quaternion.setFromEuler(e1.set((this.lookX - level) * 0.4, this.lookY * 0.45, -roll * 0.2));
     rig.get('head').quaternion.setFromEuler(e1.set((this.lookX - level) * 0.6, this.lookY * 0.55, -roll * 0.2));
@@ -178,7 +189,7 @@ export class Rival {
     mien.left = clamp(wantY - this.lookY, -0.5, 0.5) * (1 - woe);
     mien.down = clamp(wantX - this.lookX, -0.35, 0.35) * (1 - woe) + 0.2 * woe;
     // They laugh at themselves in the end.
-    mien.glad = clamp(0.12 + 0.3 * easy + 0.88 * up - 0.12 * woe + 0.4 * woe * smooth((felt - 1.2) / 0.5));
+    mien.glad = clamp(0.12 + 0.3 * easy + 0.88 * up - 0.12 * woe + 0.4 * woe * smooth((felt - 1.2) / 0.5) + this.glad);
     mien.open = clamp(Math.max(pant * 0.55, blow * 0.45, up * clamp(1 - felt / 1.1) * 0.9, woe * clamp(0.8 - felt) * 0.7));
     mien.brow = clamp(up * 0.6 + woe * 0.75 * clamp(1.6 - felt) + 0.18 * ready);
     mien.frown = clamp(0.42 * ready + 0.8 * blow + 0.55 * woe - up);
@@ -283,6 +294,17 @@ export class Rival {
       open = lerp(open, 0.6, woe);
     }
     H.spread(open, Math.min(1, open * 1.12));
+    const k = this.handsW;
+    if (k > 0.002) {
+      const h = S > 0 ? this.hands.L : this.hands.R;
+      H.at.lerp(h.at, k);
+      H.fingers.lerp(h.fingers, k);
+      H.palm.lerp(h.palm, k);
+      H.pole.lerp(h.pole, k);
+      const { thumbs } = h;
+      for (let i = 0; i < 4; i++) H.open[i] = lerp(H.open[i], h.open[i], k);
+      H.thumb = thumbs;
+    }
     this.figure.hand(S, H);
   }
 

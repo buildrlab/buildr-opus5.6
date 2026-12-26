@@ -665,7 +665,7 @@ export class KeeperMotion {
       this.toLocal(v1.copy(grasp.at).add(grasp.along), this.grasp.along).sub(this.grasp.at).normalize();
       this.grasp.strain = damp(this.grasp.strain, grasp.strain, 9, dt);
     } else this.grasp.strain = 0;
-    this.held.update(dt, this.gesture, this.gestureT, grasp ? this.grasp : null);
+    this.held.update(dt, this.gesture, this.gestureT, grasp ? this.grasp : null, P.meet);
     this.tiptoe = damp(this.tiptoe, this.gesture === 'creep' ? 1 : 0, 6, dt);
 
     const glide = P.mode === 'glide' && !boat;
@@ -1007,6 +1007,10 @@ export class KeeperMotion {
         W.curve = 0.36;
         W.headPitch = 0.42;
         W.headYaw = -0.12 + 0.12 * Math.sin(this.time * 0.6);
+        break;
+      case 'meet':
+        W.hook = 1;
+        W.lean = P.meet?.lean ?? 0;
         break;
       case 'offer':
         W.hook = 1;

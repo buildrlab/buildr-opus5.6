@@ -1493,7 +1493,7 @@ export class Onlooker {
   yaw = 0;
   private fan: Fan;
   private time = 0;
-  constructor(private who: Borrowed) {
+  constructor(readonly who: Borrowed) {
     this.fan = new Fan({ ...PEOPLE[0], tall: who.tall, girth: 1, child: false }, 3, false, who.rig);
   }
   /** `outcome` is how the last one went, `since` how long ago. */

@@ -48,6 +48,9 @@ const by = (gap: number): string => (gap < 0.25 ? 'a nose' : gap < 0.6 ? 'a head
 
 type Phase = 'line' | 'race' | 'home' | 'over';
 
+/** How far to her right the next pony comes, in metres. */
+const BESIDE = 0.98;
+
 /** The race as something to take up, or null on an island with no strand long enough. */
 export function create(ctx: Ctx, deps: Deps): Pastime | null {
   const course = findCourse(deps.world, deps.world.colliders);
@@ -119,6 +122,10 @@ class Race implements Sport {
   private close = 0;
   /** Seconds left of the look at the line, once she is all but on it. */
   private photo = 0;
+  /** Whoever comes up beside her at the end of it, and how long they have been there. */
+  private friend = -1;
+  private beside = 0;
+  private hand = new THREE.Vector3();
   /** They have caught their breath for the finish. */
   private gasped = false;
 
@@ -239,7 +246,9 @@ class Race implements Sport {
     this.counted = 4;
     this.t = this.time = this.s = this.finished = this.lost = this.wideOf = this.puffed = this.soft = this.tuckFor = 0;
     this.flew = false;
-    this.close = this.photo = 0;
+    this.close = this.photo = this.beside = 0;
+    this.friend = -1;
+    this.deps.life.racers?.reach?.(0, null, 'clap');
     this.gasped = false;
     this.deps.state.slow = undefined;
     this.strayed = 0;
@@ -314,7 +323,7 @@ class Race implements Sport {
       const want = Math.atan2(ahead.x - ride.position.x, ahead.z - ride.position.z) - this.yaw;
       move.x = -Math.sin(want);
       move.y = Math.cos(want);
-      if (this.t > 2.4 || this.phase === 'over') move.x = move.y = 0;
+      if (this.t > (this.friend < 0 ? 2.4 : 1.6) || this.phase === 'over') move.x = move.y = 0;
     }
     input.run = running;
     // One button does it all in every game, so here it gallops.
@@ -405,7 +414,12 @@ class Race implements Sport {
       this.tighten();
       if (this.s >= course.length - 2) this.home();
     }
-    if (this.phase === 'home' && this.t > 3.4) {
+    if (this.phase === 'home' || this.phase === 'over') {
+      this.s = Math.max(this.s, course.nearest(ride.position.x, ride.position.z, this.s - 4, this.s + 16).s);
+      this.friendly(dt);
+    }
+    const pressed = [input.take('use'), input.take('confirm')].some(Boolean);
+    if (this.phase === 'home' && ((this.t > 3.4 && (this.friend < 0 || this.beside > 2.1)) || this.t > 6 || (pressed && this.t > 0.6))) {
       this.phase = 'over';
       hud.over(true);
     }
@@ -442,6 +456,29 @@ class Race implements Sport {
       this.photo = 2.1;
       this.fresh = true;
     }
+  }
+
+  /** Whoever was nearest rides in on her right, claps the neck of a pony that beat theirs, and lifts a cap to one that did not. */
+  private friendly(dt: number): void {
+    const { rivals, deps, hand } = this;
+    const ride = deps.player.ride!;
+    if (this.friend < 0) {
+      if (this.t > 1) return;
+      const apart = rivals.map((r) => Math.abs(r.s - this.s));
+      const near = Math.min(...apart);
+      if (near > 14) return;
+      this.friend = apart.indexOf(near);
+    }
+    const r = rivals[this.friend];
+    const { position: p, yaw } = ride;
+    const right = this.sideOf();
+    if (Math.abs(r.s - this.s) < 0.6 && Math.abs(r.side - right - BESIDE) < 0.35 && ride.speed < 5) this.beside += dt;
+    if (!this.beside) return;
+    const how = this.finished === 1 ? 'clap' : 'cap';
+    // High on the neck, just off the mane.
+    const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+    hand.set(p.x + s * 0.66 - c * 0.1, p.y + 1.36, p.z + c * 0.66 + s * 0.1);
+    deps.life.racers?.reach?.(this.friend, hand, how);
   }
 
   /** Over the line. */
@@ -510,7 +547,8 @@ class Race implements Sport {
         if (course.length - r.s < r.kick) want += 1.3;
         if (course.bend(r.s) < 16) want = Math.min(want, 8.6);
       }
-      r.speed = damp(r.speed, want, want > r.speed ? 1.05 : 0.9, dt);
+      if (i !== this.friend) r.speed = damp(r.speed, want, want > r.speed ? 1.05 : 0.9, dt);
+      else r.speed = damp(r.speed, clamp(deps.player.ride!.speed + (this.s - 0.1 - r.s) * 1.7, 0, 13), 16, dt);
       const before = r.s;
       r.s += r.speed * dt;
       if (!r.time && before < course.length && r.s >= course.length) r.time = this.time || 0.01;
@@ -526,7 +564,8 @@ class Race implements Sport {
         if (Math.abs(ds) < 6 && Math.abs(d) < 2) push -= Math.sign(d || j - i) * (2 - Math.abs(d)) * (1 - Math.abs(ds) / 6);
       }
       const lane = still ? STALLS[i] : STALLS[i] * 0.55 - 0.6 + Math.sin(r.s * 0.02 + i * 2.1) * 0.7;
-      r.side = clamp(r.side + ((lane - r.side) * 0.45 + push * 2.2) * dt * clamp(r.speed / 5), -6, 3);
+      if (i === this.friend) r.side += clamp((this.sideOf() + BESIDE - r.side) * 2.2, -2.6, 2.6) * dt;
+      else r.side = clamp(r.side + ((lane - r.side) * 0.45 + push * 2.2) * dt * clamp(r.speed / 5), -6, 3);
       course.at(r.s, r.side, mark);
       r.yaw = dampAngle(r.yaw, mark.yaw, still ? 60 : 6, dt);
       deps.life.racers?.set(i, mark.x, mark.z, r.yaw, r.speed);
@@ -581,6 +620,7 @@ class Race implements Sport {
     let yaw = this.yaw;
     let back = lerp(6.2, 5.3, this.wide);
     let up = lerp(2.7, 2.15, this.wide);
+    let aside = 0;
     if (this.phase === 'line') {
       // Along the front of the line, then round behind her as the count runs down.
       const k = smooth(clamp(this.t / (COUNT - 0.5)));
@@ -588,11 +628,14 @@ class Race implements Sport {
       back += (1 - k) * 4.5;
       up -= (1 - k) * 1;
     } else if (this.phase !== 'race') {
-      yaw += smooth(clamp(this.t / 2.6)) * 2.3 + (this.phase === 'over' ? this.t * 0.03 : 0);
-      back += 0.8;
-      up -= 0.4;
+      // Round to the front of her. If somebody is coming up on her right, by the left and in close, for both faces and the hand between them.
+      const pair = this.friend < 0 ? 0 : smooth(clamp(this.t / 2.2));
+      yaw += pair ? -2.72 * pair : smooth(clamp(this.t / 2.6)) * 2.3 + (this.phase === 'over' ? this.t * 0.03 : 0);
+      back += 0.8 - 1.9 * pair;
+      up -= 0.4 - 0.25 * pair;
+      aside = 0.45 * pair;
     }
-    look.set(p.x + Math.sin(this.yaw) * 2.6 * this.wide, p.y + 1.75, p.z + Math.cos(this.yaw) * 2.6 * this.wide);
+    look.set(p.x + Math.sin(this.yaw) * 2.6 * this.wide - Math.cos(this.yaw) * aside, p.y + 1.75, p.z + Math.cos(this.yaw) * 2.6 * this.wide + Math.sin(this.yaw) * aside);
     eye.set(p.x - Math.sin(yaw) * back, 0, p.z - Math.cos(yaw) * back);
     eye.y = Math.max(p.y + up, Math.max(world.heightAt(eye.x, eye.z), state.tide) + 0.7);
     if (this.finished) eye.y = Math.max(eye.y, this.overHeads(eye.x, eye.z));

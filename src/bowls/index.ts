@@ -14,6 +14,8 @@ import { patch } from '../game/timber';
 import { findCourse, type Course, type Mark } from './course';
 import { Dust } from './dust';
 import { Hud } from './hud';
+import { Pat } from '../pastime/after';
+import type { Ending } from '../pastime/finish';
 import { CALM, buzz } from '../pastime/feel';
 import { Kind, Still } from '../pastime/kind';
 import { across, nearer } from '../pastime/small';
@@ -133,6 +135,7 @@ class Bowls implements Sport {
 
   constructor(private ctx: Ctx, private deps: Deps, private course: Course) {
     this.hud = new Hud(deps.screen);
+    this.pat = new Pat(ctx, deps.state, deps.world, deps.life);
     this.iron = new Iron(deps.world, deps.colliders);
     this.rng = ctx.rng('bowls-dust');
     this.object.add(this.dust.object);
@@ -296,6 +299,9 @@ const dg = own(new THREE.BufferGeometry());
     this.rests.length = 0;
     this.hud.rests(this.rests);
     this.hud.over(null);
+    this.pat.end();
+    this.ending = null;
+    this.hud.word('Throw', 'hold');
     this.stops.fill(0);
     this.s = 0;
     this.toMark();
@@ -422,7 +428,18 @@ const dg = own(new THREE.BufferGeometry());
       case 'rest':
       case 'over':
         play1.t += dt;
-        if (play1.t > 0.9) p.play = null;
+        if (play1.t > 0.9 || this.pat.on) p.play = null;
+        if (this.phase === 'over' && this.ending) {
+          if (!this.pat.on && this.t > 1.1) {
+            this.bringBack();
+            this.deps.say(this.spoken);
+          }
+          if ((this.pat.on && this.pat.told) || (press && this.t > 0.4)) {
+            hud.over(this.ending);
+            this.ending = null;
+          }
+        }
+        this.pat.update(dt);
         if (this.phase === 'rest' && (this.t > 2.3 || (press && this.t > 0.5))) {
           if (this.throws >= Math.max(MOST, this.postman + 6) && !this.three) this.carried();
           else this.toMark();
@@ -539,6 +556,9 @@ const dg = own(new THREE.BufferGeometry());
 
   /** On Pattern Day it is how far three will go. */
   private three = false;
+  private pat: Pat;
+  private ending: Ending | null = null;
+  private spoken: StoryLine[] = [];
   /** How many throws finished in the grass, and how many fell short on the road. */
   private stops = [0, 0];
   private threeDone(): void {
@@ -554,6 +574,17 @@ const dg = own(new THREE.BufferGeometry());
     this.go('over');
     this.hud.over({ title: 'Road bowls', result, hint, again: 'Bowl again' });
   }
+  /** Bosun has the last of it: he brings the bowl back up the road to her. After a bad day at it he lets it lie, and she goes to him. */
+  private bringBack(): void {
+    const { iron, heading } = this;
+    const well = this.throws <= this.postman;
+    const far = well ? 4.6 : 1.7;
+    const { position: b } = iron;
+    v.set(b.x - Math.sin(heading) * far, 0, b.z - Math.cos(heading) * far);
+    this.pat.begin(v, heading, 1, well ? iron.position : null);
+    this.cut = true;
+  }
+
   private carried(): void {
     this.owed.went('badly');
     const metres = Math.round(this.s);
@@ -568,10 +599,12 @@ const dg = own(new THREE.BufferGeometry());
       if (record) localStorage.setItem(`${KEY}:${this.ctx.seed}`, String(throws));
     } catch { /* storage is off: it was still a good road */ }
     this.s = this.course.length;
-    hud.shout(throws < this.postman ? 'Better than the postman!' : `Home in ${throws}`, 5);
+    // The top line and the card both say so. This is only the first shout of it, and then it is out of the way of whatever is said.
+    hud.shout(throws < this.postman ? 'Better than the postman!' : `Home in ${throws}`, 1.1);
+    hud.word('Go on');
     this.ctx.events.emit('bowls:home', { position: this.iron.position, throws, record });
     const said = throws < this.postman ? WORDS.record : WORDS.done;
-    this.deps.say(said[this.told % said.length]);
+    this.spoken = said[this.told % said.length];
     if (this.three) this.threeDone();
     const score = upTo('bowls', clamp(100 - (throws - this.postman + 1) * 9, 25, 100), !this.owed.help);
     if (!this.three) this.ctx.events.emit('sport:done', { id: 'bowls', score });
@@ -580,7 +613,7 @@ const dg = own(new THREE.BufferGeometry());
     const behind = throws - this.postman;
     // After the score, which goes by how much help there was.
     this.owed.went(behind > 2 ? 'badly' : behind < 1 ? 'well' : 'so-so');
-    hud.over({
+    this.ending = {
       title: behind < 0 ? 'Better than the postman' : behind ? 'Home' : 'Level with the postman', result: `${throws} throws`,
       shells: worth('bowls', score),
       best: record ? (best ? 'Your best yet' : undefined) : `Your best is ${best}`,
@@ -589,7 +622,7 @@ const dg = own(new THREE.BufferGeometry());
         : short > 1 ? `${short} throws were short. Hold until the bar is all but full, then let go.`
         : `The postman does it in ${this.postman}. Aim for the inside of the bend, and let the road carry it round.`,
       again: 'Bowl again',
-    });
+    };
   }
 
   private tips(device: Input['device']): void {
@@ -650,6 +683,7 @@ const dg = own(new THREE.BufferGeometry());
       w.set(b.x, b.y + 0.35, b.z);
       fov = 46;
     }
+    if (this.pat.on) fov = this.pat.camera(innerHeight > innerWidth, v, w) - (innerHeight > innerWidth ? 12 : 0);
     v.y = Math.max(v.y, Math.max(world.heightAt(v.x, v.z), state.tide) + 0.55);
     if (this.cut) {
       eye.copy(v);
@@ -682,6 +716,8 @@ const dg = own(new THREE.BufferGeometry());
 
   stop(): void {
     if (!this.active) return;
+    this.pat.end();
+    this.ending = null;
     this.active = false;
     const { state, life, world } = this.deps;
     state.player.play = null;
@@ -703,6 +739,7 @@ const dg = own(new THREE.BufferGeometry());
   }
 
   dispose(): void {
+    this.pat.dispose();
     this.hud.dispose();
     this.dust.dispose();
     this.trash.forEach((t) => t.dispose());

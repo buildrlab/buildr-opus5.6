@@ -132,7 +132,8 @@ export class Dare {
   private button = document.createElement('button');
   private left = 0;
   private text = '';
-  constructor(screen: HTMLElement, events: EventBus, input: Input, link: string, private free: () => boolean, playing: () => boolean) {
+  private shown = false;
+  constructor(private screen: HTMLElement, events: EventBus, input: Input, link: string, private free: () => boolean, playing: () => boolean) {
     this.button.className = 'dare';
     this.button.hidden = true;
     screen.append(this.button);
@@ -147,14 +148,27 @@ export class Dare {
       this.text = dare(r, link);
       this.button.textContent = 'Challenge a friend';
       this.left = 16;
+      this.shown = false;
     });
     this.playing = playing;
   }
   private playing: () => boolean;
 
   update(dt: number): void {
+    if (this.left <= 0) {
+      this.button.hidden = true;
+      return;
+    }
+    // It comes with the card, and not over whatever passes between them first; and it goes as soon as she plays again.
+    const card = !!this.screen.querySelector('.finish.on');
+    if (this.playing() && !card) {
+      if (this.shown) this.left = 0;
+      this.button.hidden = true;
+      return;
+    }
+    this.shown = true;
     // It stays as long as the result does.
-    if (this.left > 0 && !(this.playing() && this.left < 6)) this.left -= dt;
+    if (!(this.playing() && this.left < 6)) this.left -= dt;
     this.button.hidden = this.left <= 0 || !this.free();
   }
 }

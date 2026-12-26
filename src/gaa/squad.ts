@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Borrowed, Life } from '../core/types';
 import type { Folk, FolkLook } from '../life/player/folk';
 import { strip } from '../life/player/wardrobe';
+import { Rival } from '../alley/rival';
 import { dancer, type Playing } from './crowd';
 import type { Player } from './full';
 
@@ -67,6 +68,8 @@ const LOOKS: [FolkLook, number][] = [
   [dress(BLACK, 1.0, 1.22, [0xe3bda6, 0x8c8379, 0x55708a, 0x6a645d, 0x97918a, 0xc7c2ba, 0.08]), 0],
 ];
 const GRAINNE = 2;
+/** The one of theirs who has been marking her. */
+export const LEADER = 3;
 /** Her own: only what is below the neck is used. */
 const HERS = dress(OURS, 1, 1, [0xecc9b4, 0x6b3417, 0x5b7a45, 0x54260f, 0x94501f, 0xc98040, 1], true);
 
@@ -74,6 +77,8 @@ interface One {
   playing: Playing;
   folk: Folk | null;
   lent: Borrowed | null;
+  /** Stepped out of it, to meet her. */
+  out?: Rival;
 }
 
 export class Squad {
@@ -107,7 +112,7 @@ export class Squad {
     this.time += dt;
     runners.forEach((r, i) => {
       const one = this.list[i];
-      if (!one) return;
+      if (!one || one.out) return;
       const { playing, folk, lent } = one;
       playing.play(dt * pace, this.time, r);
       const { position, rotation } = playing.root;
@@ -130,7 +135,59 @@ export class Squad {
     });
   }
 
+  /** One of them on their own two feet, to be stood somewhere in the world, until `rejoin`. */
+  step(i: number, toField: (w: THREE.Vector3, out: THREE.Vector3) => THREE.Vector3): Rival | null {
+    const one = this.list[i];
+    if (!one?.folk) return null;
+    const { folk } = one;
+    const { root } = folk;
+    return (one.out = new Rival({
+      rig: folk.rig,
+      tall: LOOKS[i][0].scale,
+      stand: (at, yaw, dt) => {
+        toField(at, root.position);
+        root.rotation.set(0, yaw - this.turned, 0);
+        this.time += dt * 0.1;
+        folk.gaze.update(dt, this.time + i * 7.3, 0, 0, 0.5);
+        const lips = folk.mouth.morphTargetInfluences!;
+        lips[0] += (0.45 - lips[0]) * Math.min(1, dt * 5);
+        lips[1] += -lips[1] * Math.min(1, dt * 6);
+      },
+      back: () => {},
+    }));
+  }
+  rejoin(): void {
+    for (const o of this.list) if (o) o.out = undefined;
+  }
+
+  /** One of their jerseys, folded. */
+  jersey(): THREE.Object3D {
+    if (this.fold) return this.fold;
+    const keep = <T extends { dispose(): void }>(t: T) => (this.trash.push(t), t);
+    const g = keep(new THREE.BoxGeometry(0.29, 0.055, 0.23, 14, 3, 11));
+    const p = g.attributes.position;
+    for (let k = 0; k < p.count; k++) {
+      const [x, y, z] = [p.getX(k), p.getY(k), p.getZ(k)];
+      // Soft at the edges, and it sags where nobody has hold of it.
+      const edge = Math.max(Math.abs(x) / 0.145, Math.abs(z) / 0.115) ** 6;
+      p.setY(k, y * (1 - 0.45 * edge) + 0.003 * Math.sin(x * 47 + z * 21) + 0.004 * Math.sin(z * 39 - x * 13) - 0.012 * (1 - (x / 0.145) ** 2));
+    }
+    g.computeVertexNormals();
+    const cloth = keep(new THREE.MeshStandardMaterial({ color: THEIRS.body, roughness: 0.95 }));
+    const trim = keep(new THREE.MeshStandardMaterial({ color: THEIRS.collar, roughness: 0.9 }));
+    const o = (this.fold = new THREE.Group());
+    const collar = new THREE.Mesh(keep(new THREE.TorusGeometry(0.052, 0.011, 6, 18, Math.PI * 1.35)), trim);
+    collar.rotation.set(-Math.PI / 2, 0, Math.PI * 0.82);
+    collar.scale.z = 0.7;
+    collar.position.set(0, 0.021, 0.05);
+    o.add(new THREE.Mesh(g, cloth), collar);
+    for (const m of o.children) m.castShadow = m.receiveShadow = true;
+    return o;
+  }
+  private fold: THREE.Group | null = null;
+
   dispose(): void {
+    this.fold?.removeFromParent();
     this.life.change?.(null);
     for (const o of this.list) {
       if (!o?.lent) continue;

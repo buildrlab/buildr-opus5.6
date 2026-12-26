@@ -339,6 +339,10 @@ export class FullMatch {
   get told(): boolean {
     return this.state === 'over' && this.frame.n > 1;
   }
+  /** The picture of her and whoever leads the others, between that of the winners and the card. */
+  get meeting(): boolean {
+    return this.state === 'over' && this.frame.n === 1;
+  }
   /** Something a tap would hurry along. */
   get idle(): boolean {
     return this.state === 'parade' || (this.state === 'over' && !this.told);
@@ -630,9 +634,11 @@ export class FullMatch {
       const { frame } = this;
       if (this.state === 'over' && frame.n < 2) {
         frame.t += dt;
-        if (frame.t > AFTER[frame.n] || (frame.t > 0.9 && (press || tapped))) {
+        // A press goes straight to the card, but not one that was meant for the ball as the whistle went.
+        const on = frame.t > (frame.n ? 0.35 : 0.9) && (press || tapped);
+        if (on || frame.t > AFTER[frame.n]) {
           // Back to those who won for the card, whoever they are.
-          frame.n++;
+          frame.n = on ? 2 : frame.n + 1;
           frame.t = 0;
           this.cut = true;
         }

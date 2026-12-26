@@ -7,6 +7,7 @@ import type { EventBus } from './events';
 import type { Input } from './input';
 import type { Rng } from './rng';
 import type { Play } from '../gaa/play';
+import type { Hold } from '../life/player/figure';
 import type { Folk, FolkLook } from '../life/player/folk';
 import type { Rig } from '../life/rig';
 
@@ -44,7 +45,7 @@ export interface Ctx {
 }
 
 export type PlayerMode = 'walk' | 'glide' | 'swim' | 'still';
-export type PlayerGesture = 'none' | 'kindle' | 'pet' | 'read' | 'ring' | 'turn' | 'lookout' | 'whistle' | 'sit' | 'kneel' | 'crouch' | 'stone' | 'table' | 'led' | 'pull' | 'offer' | 'creep' | 'lift';
+export type PlayerGesture = 'none' | 'kindle' | 'pet' | 'read' | 'ring' | 'turn' | 'lookout' | 'whistle' | 'sit' | 'kneel' | 'crouch' | 'stone' | 'table' | 'led' | 'pull' | 'offer' | 'creep' | 'lift' | 'meet';
 
 export interface GameState {
   time: number;
@@ -130,6 +131,8 @@ export interface PlayerState {
   pace?: number;
   /** What both her hands are on when the gesture is 'pull' or 'lift', in the world: the place between them, which way it runs, and how hard she is at it, 0..1. */
   grasp?: { at: THREE.Vector3; along: THREE.Vector3; strain: number } | null;
+  /** Where her hands are and how far she leans when the gesture is 'meet': somebody else's hand is in one of them. In her own space. */
+  meet?: { L: Hold; R: Hold; lean: number };
   /** What she will not take her eyes off, in the world. */
   eyes?: THREE.Vector3 | null;
   /** What she is doing with a ball. Set by the pitch, drawn by the life module. */
@@ -712,7 +715,7 @@ export interface Life extends Module {
   /** The sheep of the trial, moved by it. `graze` 0..1 is how far down their heads are. */
   flock?: { set(i: number, x: number, z: number, yaw: number, speed: number, graze: number): void; clear(): void };
   /** Three ponies with riders up, for the race on the strand. Nothing is made until the first `set`. */
-  racers?: { set(i: number, x: number, z: number, yaw: number, speed: number): void; clear(): void };
+  racers?: { set(i: number, x: number, z: number, yaw: number, speed: number): void; clear(): void; reach?(i: number, at: THREE.Vector3 | null, how: 'clap' | 'cap'): void };
   /**
    * Calls back for every animal that can be seen now, near enough to matter (about 150 m; whales 400 m).
    * `middle` is the middle of its body and is reused, `size` its largest dimension in metres. Used by the camera and its album.

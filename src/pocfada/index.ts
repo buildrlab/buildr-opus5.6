@@ -13,6 +13,9 @@ import { Finish, reward, type Ending } from '../pastime/finish';
 import { clamp, damp, lerp, smooth } from '../core/math';
 import type { Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World } from '../core/types';
 import { Onlooker } from '../gaa/crowd';
+import { Rival } from '../alley/rival';
+import { Moment } from '../pastime/after';
+import { bigWord } from '../pastime/word';
 import { Ball } from '../gaa/flight';
 import { DOTS, Look } from '../gaa/look';
 import { LEAD, LIFT_AT, MEET, type Play } from '../gaa/play';
@@ -159,6 +162,9 @@ class PocFada implements Sport {
   private outcome: Result | null = null;
   private since = 9;
   private packie: Onlooker | null = null;
+  /** Himself again, on his own two feet, for what passes between them at the end. */
+  private walker: Rival | null = null;
+  private after: Moment;
   private eye = new THREE.Vector3();
   private at = new THREE.Vector3();
   private heading = 0;
@@ -177,6 +183,7 @@ class PocFada implements Sport {
       course.along.slice(1).map((a) => a / course.length),
     );
     this.finish = new Finish(this.hud.root);
+    this.after = new Moment(deps.state, deps.world, deps.life);
     try {
       this.kept = { ...this.kept, ...JSON.parse(localStorage.getItem(`${KEY}:way`) ?? '{}') };
     } catch {
@@ -249,6 +256,8 @@ class PocFada implements Sport {
     this.carried = this.fumbles = 0;
     this.most = this.new ? 14 : MOST;
     this.still.reset();
+    this.after.end();
+    bigWord(this.hud.root, 'Puck', 'hold');
     this.finish.show(null);
     this.card = null;
     this.why = '';
@@ -550,7 +559,9 @@ class PocFada implements Sport {
         if (this.t > 2 || (press && this.t > 0.35)) this.toBall();
         break;
       case 'over':
-        if (this.card && this.t > 1.8) {
+        if (this.card && this.packie && this.pucks && !this.after.on && this.t > 1.5) this.meetPackie(this.packie);
+        this.after.update(dt);
+        if (this.card && ((this.t > 1.8 && this.after.told) || (press && this.t > 0.4))) {
           this.finish.show(this.card);
           this.card = null;
         }
@@ -808,7 +819,7 @@ class PocFada implements Sport {
     this.flags.next = this.next;
     hud.shout(
       `Home in ${pucks}\n${pucks < par ? "Better than Packie's best" : pucks === par ? "Level with Packie's best" : `Packie's best is ${par}`}`,
-      6,
+      1.4,
     );
     this.ctx.events.emit('gaa:score', { position: b, kind: 'goal' });
     // More help than not is worth two shells at the most.
@@ -831,6 +842,22 @@ class PocFada implements Sport {
       shells,
       hint: (pucks > par && this.fault()) || hint,
     });
+  }
+
+  /** He has walked every yard of it with her: his hand if she did it in par, and one on her shoulder if not. */
+  private meetPackie(packie: Onlooker): void {
+    const { heading } = this;
+    const { player } = this.deps.state;
+    const b = this.ball.position;
+    const good = this.outcome === 'goal' && this.pucks <= parOf(this.course);
+    this.walker ??= new Rival(packie.who);
+    // Clear of the ball and the flag, with the light on her face from the side she came by.
+    v.set(b.x - Math.sin(heading) * 1.4 - Math.cos(heading) * 0.9, 0, b.z - Math.cos(heading) * 1.4 + Math.sin(heading) * 0.9);
+    this.deps.colliders.resolve(v, 0.9, 1.6, 0.3);
+    player.play = null;
+    this.after.begin(this.walker, good ? 'shake' : 'shoulder', v, heading + Math.PI + 0.5, 1);
+    this.cut = true;
+    bigWord(this.hud.root, 'Go on');
   }
 
   /** The two of them beside the ball at the finish, for the picture. */
@@ -950,6 +977,10 @@ class PocFada implements Sport {
       fov = 48;
     }
     v.y = Math.max(v.y, Math.max(world.heightAt(v.x, v.z), state.tide) + 1.1);
+    if (this.after.on) {
+      fov = this.after.camera(tall, v, w);
+      quick = 9;
+    }
     if (this.cut) {
       eye.copy(v);
       at.copy(w);
@@ -960,7 +991,7 @@ class PocFada implements Sport {
     eye.y = Math.max(eye.y, Math.max(world.heightAt(eye.x, eye.z), state.tide) + 0.6);
     position.copy(eye);
     target.copy(at);
-    const wide = (tall ? fov + 14 : fov) * (1 - 0.05 * this.punch);
+    const wide = (tall && !this.after.on ? fov + 14 : fov) * (1 - 0.05 * this.punch);
     if (phase === 'aim' || phase === 'load') keepIn(position, target, b, wide);
     return wide;
   }
@@ -993,7 +1024,7 @@ class PocFada implements Sport {
     if (!this.active) return;
     const { ball, shown, origin, look } = this;
     const b = ball.position;
-    shown.live = true;
+    shown.live = !this.after.on;
     v.copy(b).sub(origin);
     // It turns over as it goes.
     const go = v.distanceTo(shown.position);
@@ -1011,7 +1042,9 @@ class PocFada implements Sport {
       this.ctx.renderer.domElement.height,
       this.deps.world.heightAt(b.x, b.z) - origin.y,
     );
-    this.packie?.update(
+    if (this.after.on) this.walker?.update(dt);
+    else
+      this.packie?.update(
       dt,
       this.phase === 'run' || this.phase === 'load' ? 'still' : this.phase === 'fly' ? 'watch' : 'easy',
       this.outcome,
@@ -1035,6 +1068,8 @@ class PocFada implements Sport {
 
   stop(): void {
     if (!this.active) return;
+    this.after.end();
+    this.walker = null;
     this.finish.show(null);
     this.hud.cue.show('', 'touch');
     this.active = false;

@@ -24,7 +24,9 @@ import { LENGTH, OUT, Match } from './match';
 import { Pitch } from './pitch';
 import { LEAD, LIFT_AT, MEET, type Play, type Sport } from './play';
 import { RATE, Tape, lowCamera, type Pose } from './replay';
-import { Squad } from './squad';
+import { Moment } from '../pastime/after';
+import type { Rival } from '../alley/rival';
+import { LEADER, Squad } from './squad';
 import { shareText, todayKey, TODAY, todaysBalls, type TodayBall } from './today';
 import { add, best, record, worth, type Result, type Tally } from './score';
 import { Way } from './way';
@@ -181,6 +183,9 @@ class Practice implements Gaa {
   /** The match against the next island, and the people in it. */
   private full: FullMatch | null = null;
   private squad: Squad | null = null;
+  /** Her and the leader of the others, when it is over. */
+  private after: Moment;
+  private leader: Rival | null = null;
   /** Whichever of the two is on. */
   private get game(): Match | FullMatch | null {
     return this.full ?? this.match;
@@ -234,6 +239,7 @@ class Practice implements Gaa {
     this.hud = new Hud(deps.screen);
     this.games = new Games(this.hud.root, this.way);
     this.finish = new Finish(this.hud.root);
+    this.after = new Moment(deps.state, deps.world, deps.life);
     this.bodies = Supporters.solids(site, !fine).map((c) => this.placed(c));
     this.colliders = [...this.pitch.solids.map((c) => this.placed(c)), ...this.bodies];
     this.crowded(false);
@@ -916,6 +922,11 @@ class Practice implements Gaa {
       this.whistled = true;
       this.fullTime(m);
     }
+    if (m.meeting !== this.after.on) this.shake(m);
+    if (this.after.on) {
+      this.after.update(dt);
+      this.leader?.update(dt);
+    }
     if (m.told) this.finale();
     hud.clear(false);
     hud.second('Solo');
@@ -923,6 +934,7 @@ class Practice implements Gaa {
     hud.game(on, m.clock, m.score[0], m.score[1], m.mine && !m.aiming ? m.steps : -1, 'Them', m.half === 1 ? '1st half' : '2nd half');
     // One button does it all without the ball, and says what it does. With it, there is the solo too.
     if (on) hud.first(m.aiming ? 'Shoot' : m.mine ? 'Pass' : m.state === 'toss' ? 'Jump' : m.plight === 'ours' ? 'Call' : m.plight === 'theirs' ? 'Tackle' : '', m.mine && !m.aiming && m.near ? 'hold: shoot' : '', !m.mine || m.aiming);
+    else if (over) hud.first('Go on');
     hud.paint(HARDER);
     hud.power(m.power > 0 && m.aiming ? m.power : -1, m.over > STEADY);
     const sure = worth(this.mark.result) > 0 && m.power > 0.45;
@@ -956,6 +968,28 @@ class Practice implements Gaa {
       by < 0 ? 0 : by === 0 ? 1 : by < 5 ? 2 : 3,
       { score: clamp(by > 0 ? 70 + by * 6 : by === 0 ? 60 : 50 + by * 5, 5, 100), note: `${line(m.score[0])} to ${line(m.score[1])}` },
     );
+  }
+
+  /** Out of the crowd of them, the two who marked each other: a hand if she won, and the jersey off the pile if she didn't. */
+  private shake(m: FullMatch): void {
+    const { squad, after } = this;
+    const { player } = this.deps.state;
+    if (!m.meeting) {
+      after.end();
+      squad?.rejoin();
+      this.leader = null;
+      player.play = this.playing;
+      squad?.jersey().removeFromParent();
+      return;
+    }
+    this.leader = squad?.step(LEADER, (w, out) => this.toField(w, out)) ?? null;
+    if (!squad || !this.leader) return;
+    const lost = m.total(0) < m.total(1);
+    this.toWorld(v1.set(m.her.x, 0, m.her.z + 5), v2);
+    const jersey = lost ? squad.jersey() : null;
+    if (jersey) this.ctx.scene.add(jersey);
+    after.begin(this.leader, lost ? 'give' : 'shake', v2, this.yaw + 0.9, -1, jersey);
+    this.camNew = true;
   }
 
   private get onward(): string {
@@ -994,6 +1028,8 @@ class Practice implements Gaa {
 
   private endMatch(): void {
     if (!this.game) return;
+    if (this.after.on) this.after.end();
+    this.leader = null;
     this.game.dispose();
     this.squad?.dispose();
     if (this.full) this.pitch.chalk(this.tally, 'P\u00e1irc an Phobail');
@@ -2384,6 +2420,11 @@ class Practice implements Gaa {
       this.pitch.veil(true, 0.035);
       fov = lowCamera(this.halfL, b, this.show.kicked, narrow > 1, this.game?.mood === 'point', at, to);
       quick = 60;
+    } else if (this.after.on) {
+      fov = this.after.camera(narrow > 1, t1, t2);
+      this.toField(t1, at);
+      this.toField(t2, to);
+      quick = 9;
     } else if (this.full) {
       fov = this.full.camera(narrow > 1, at, to, dt);
       quick = this.full.aiming ? 6 : 5;

@@ -4,11 +4,14 @@ import * as THREE from 'three';
 import type { Device, Input } from '../core/input';
 import { clamp, damp, lerp, smooth } from '../core/math';
 import type { Player } from '../core/player';
-import type { Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World } from '../core/types';
+import type { Borrowed, Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World } from '../core/types';
 import { even, Form } from '../game/form';
 import { upTo } from '../game/shells';
 import { reward, type Ending } from '../pastime/finish';
+import { Rival } from '../alley/rival';
+import { hang } from '../pastime/after';
 import { Hud } from './hud';
+import { PITCH } from './cloth';
 import { Loom } from './loom';
 import { AT, LOOM_Z, Shed } from './shed';
 import { FEEL, PICKS, PLAIN, TWILL, Weave, type News } from './weave';
@@ -147,6 +150,55 @@ class Weaving implements Sport {
     if (!this.cloths && !this.told()) deps.say(WORDS.first);
   }
 
+  /** Delia, come in to see it. */
+  private lent: Borrowed | null = null;
+  private delia: Rival | null = null;
+  private sees = 0;
+  /** She takes the edge of it between finger and thumb. After that there is no need for her to say anything. */
+  private feel(dt: number): void {
+    if (!this.lent) {
+      this.lent = this.deps.life.people?.borrow?.('delia') ?? null;
+      if (!this.lent) return;
+      this.delia = new Rival(this.lent);
+      this.sees = 0;
+    }
+    const d = this.delia!;
+    const t = (this.sees += dt);
+    const { position: line } = this.made!.shed.line;
+    const good = (this.weave?.score ?? 0) >= 45;
+    // In from the side of it, with her hand on the near edge.
+    const come = smooth(clamp(t / 0.8));
+    d.at.set(AT.x + line.x - 0.42, AT.y, AT.z + line.z + lerp(1.75, 0.8, come));
+    d.velocity.set(0, 0, come < 1 ? -1.4 * Math.sin(Math.PI * clamp(t / 0.8)) : 0);
+    d.live = false;
+    v.set(AT.x + line.x - 0.02, AT.y + line.y - 0.8 * PICKS * PITCH, AT.z + line.z + 0.43);
+    d.yaw = Math.atan2(v.x - d.at.x, v.z - d.at.z) + 0.15;
+    const on = smooth(clamp((t - 0.7) / 0.5)) * (1 - smooth(clamp((t - 2.7) / 0.5)));
+    const seen = smooth(clamp((t - 2.1) / 0.3));
+    // At the cloth, and then at whoever made it.
+    d.eyes.copy(v).lerp(this.at, seen);
+    d.nod = good ? 0.13 * Math.sin((t - 2.2) * 8) * seen * (1 - smooth(clamp((t - 3.2) / 0.3))) : 0;
+    d.glad = good ? 0.5 * seen : 0.35 * smooth(clamp((t - 2.9) / 0.4));
+    d.lean = 0.12 * on;
+    const [s, c] = [Math.sin(d.yaw), Math.cos(d.yaw)];
+    const { L, R } = d.hands;
+    hang(L, 1);
+    hang(R, -1);
+    const rub = 0.012 * Math.sin(t * 9) * on;
+    const [x, z] = [v.x - d.at.x, v.z - d.at.z + rub];
+    R.at.lerp(u.set((x * c - z * s) / d.tall, (v.y - AT.y) / d.tall, (x * s + z * c) / d.tall - 0.03), on);
+    R.fingers.lerp(u.set(0.25, 0.1, 1), on);
+    R.palm.lerp(u.set(0.8, -0.35, 0), on);
+    R.pole.lerp(u.set(0.6, -1, -0.3), on);
+    R.spread(0.5, 0.5, 0.5 - 0.5 * on);
+    d.handsW = 1;
+    d.update(dt);
+  }
+  private alone(): void {
+    this.lent?.back();
+    this.lent = this.delia = null;
+  }
+
   private build() {
     const { ctx, deps } = this;
     const shed = new Shed(ctx, deps.world);
@@ -171,6 +223,7 @@ class Weaving implements Sport {
 
   /** A new piece on the loom, and the shelf to pick from. */
   private fresh(): void {
+    this.alone();
     const { loom, hung } = this.made!;
     this.weave = null;
     this.phase = 'choose';
@@ -209,7 +262,8 @@ class Weaving implements Sport {
     if (this.still.gone) return this.away();
     if (this.phase === 'choose') this.choose(side, yes || jump || taps.take, taps.yarn, input.device);
     else if (this.phase === 'weave') this.work(dt, side as -1 | 0 | 1, yes || jump || taps.throw || taps.beat, input.device);
-    else if (this.phase === 'look' && this.t > LOOK) this.finish();
+    else if (this.phase === 'look' && (this.t > LOOK || ((yes || jump) && this.t > 1))) this.finish();
+    if (this.phase === 'look' || (this.phase === 'over' && this.delia)) this.feel(dt);
     hud.update(dt);
     made!.loom.update(dt, this.weave);
     const { player } = this.deps.state;
@@ -445,9 +499,13 @@ class Weaving implements Sport {
       const { position: at } = this.made!.shed.line;
       const k = smooth(clamp(t / LOOK));
       const over = this.phase === 'over' ? 1 : 0;
-      const near = lerp(1.75, 1.3, k) + 0.5 * slim + 0.45 * over * (1 - slim);
-      eye.set(AT.x + at.x - near, AT.y + 1.62, AT.z + at.z - 0.35 + 0.3 * k + drift);
-      aim.set(AT.x + at.x, AT.y + at.y - 0.34 - 0.1 * over * slim, AT.z + at.z - 0.66 * over * (1 - slim));
+      const near = lerp(1.75, this.delia ? 1.75 : 1.3, k) + (this.delia ? 0.75 : 0.5) * slim + 0.45 * over * (1 - slim);
+      eye.set(AT.x + at.x - near, AT.y + 1.62, AT.z + at.z - 0.35 + 0.3 * k + (this.delia ? 0.25 + 0.15 * slim : 0) + drift);
+      aim.set(
+        AT.x + at.x,
+        AT.y + at.y - 0.34 - 0.1 * over * slim,
+        AT.z + at.z - 0.66 * over * (1 - slim) + (this.delia ? 0.3 + 0.14 * slim : 0),
+      );
       fov = lerp(44, 58, slim);
     }
     const rate = this.cut ? 1 : 1 - Math.exp(-3.5 * dt);
@@ -470,6 +528,7 @@ class Weaving implements Sport {
 
   stop(): void {
     if (!this.active) return;
+    this.alone();
     this.active = false;
     const { deps, door, hud, made } = this;
     const { state, life, player, world } = deps;
@@ -499,3 +558,4 @@ class Weaving implements Sport {
   }
 }
 const v = new THREE.Vector3();
+const u = new THREE.Vector3();
