@@ -30,3 +30,20 @@ export function record(drill: string, score: number): boolean {
   } catch { /* storage is off: it was still a good round */ }
   return true;
 }
+
+const LAST = 'skerrylight:pitch:last:';
+
+/** How the last match on this island finished, which stays up on the board until somebody wants it for something else. */
+export function lastMatch(seed: string): [Tally, Tally] | null {
+  try {
+    const both = JSON.parse(localStorage.getItem(LAST + seed) ?? 'null');
+    return both?.length === 2 && both.every((t: Tally) => Number.isInteger(t.goals) && Number.isInteger(t.points)) ? both : null;
+  } catch {
+    return null;
+  }
+}
+export function keepMatch(seed: string, hers: Tally, theirs: Tally): void {
+  try {
+    localStorage.setItem(LAST + seed, JSON.stringify([hers, theirs]));
+  } catch { /* storage is off */ }
+}

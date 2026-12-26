@@ -28,7 +28,7 @@ import { Moment } from '../pastime/after';
 import type { Rival } from '../alley/rival';
 import { LEADER, Squad } from './squad';
 import { shareText, todayKey, TODAY, todaysBalls, type TodayBall } from './today';
-import { add, best, record, worth, type Result, type Tally } from './score';
+import { add, best, keepMatch, lastMatch, record, worth, type Result, type Tally } from './score';
 import { Way } from './way';
 
 export interface Deps {
@@ -255,8 +255,8 @@ class Practice implements Gaa {
     ctx.events.on('dog:pickup', () => this.errand && (this.errand.got = true));
     ctx.events.on('dog:drop', () => this.dropped());
     this.playing = { sport: 'football', move: 'address', t: 0, load: 0, power: 0, ball: new THREE.Vector3(), hold: new THREE.Vector3() };
-    this.pitch.chalk(this.tally, 'Páirc an Phobail');
-    void Promise.all([document.fonts?.load('italic 34px Fell'), document.fonts?.load("500 112px 'Alegreya Sans'")]).then(() => this.pitch.chalk(this.tally, 'Páirc an Phobail'), () => {});
+    this.idleBoard();
+    void Promise.all([document.fonts?.load('italic 34px Fell'), document.fonts?.load("500 112px 'Alegreya Sans'")]).then(() => this.idleBoard(), () => {});
   }
 
   /* ---------------------------------------------------------------- frames of reference */
@@ -1026,13 +1026,23 @@ class Practice implements Gaa {
   /** The game is over and the card is written. */
   private whistled = false;
 
+  /** What the board says when nobody is playing. */
+  private idleBoard(): void {
+    const last = lastMatch(this.ctx.seed);
+    if (last) this.pitch.chalkBoth(...last, HOME, AWAY);
+    else this.pitch.chalk(this.tally, 'P\u00e1irc an Phobail');
+  }
+
   private endMatch(): void {
     if (!this.game) return;
     if (this.after.on) this.after.end();
     this.leader = null;
     this.game.dispose();
     this.squad?.dispose();
-    if (this.full) this.pitch.chalk(this.tally, 'P\u00e1irc an Phobail');
+    if (this.full) {
+      if (this.whistled) keepMatch(this.ctx.seed, ...this.full.score);
+      this.idleBoard();
+    }
     this.match = this.full = this.squad = null;
     this.crowd.gate.rouse = 0;
     this.hud.tight(false);
