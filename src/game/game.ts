@@ -1741,6 +1741,8 @@ export class Game {
     this.ui.letterbox(on);
     this.input.captureMouse = !on;
     if (on) {
+      // A passing thought does not run on over the top of a scene.
+      if (this.asides?.lately && this.ui.speaking) this.ui.say([]);
       if (this.state.player.riding) this.player.dismount();
       this.pastimes.forEach((p) => p.sport.active && p.sport.stop());
       this.state.player.velocity.set(0, 0, 0);

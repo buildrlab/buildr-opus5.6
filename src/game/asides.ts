@@ -50,6 +50,12 @@ export class Asides {
     ctx.events.on('brazier:lit', ({ index }) => index > 0 && this.want('fire'));
   }
 
+  private spoke = -99;
+  /** Whether what is on the screen, if anything is, is one of these. */
+  get lately(): boolean {
+    return this.state.time - this.spoke < 5.5;
+  }
+
   /** Something longer was said; leave a pause after it. */
   hush(seconds = 14): void {
     this.quiet = Math.max(this.quiet, seconds);
@@ -112,6 +118,7 @@ export class Asides {
       if (!variants?.length) return;
       this.said.add(id);
       this.quiet = 22;
+      this.spoke = state.time;
       this.say(this.rng.pick(variants));
     }
   }

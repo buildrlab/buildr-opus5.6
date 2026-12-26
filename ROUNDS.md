@@ -827,3 +827,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 821 | In the boat, boots went through the planks, and the front seat stuck out through both sides. | Feet rest inside the hull and the seat fits. |
 | 822 | On the last night, everybody not playing sat and clapped the same way. | They tap a foot, sway, and lean over with a word that ends in a laugh, and all stop at the gap in the last tune. |
 | 823 | Now and then whoever she was talking to scratched their head while she spoke, and their sleeve covered half the picture. | They keep their hands down until she has finished. |
+| 824 | A passing joke about a hare could still be on the screen when you found Tadhg asleep at the tomb. | Passing thoughts stop when a scene begins. |
