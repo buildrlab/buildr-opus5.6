@@ -6391,7 +6391,7 @@ ${t9}
       if (aRoom.w > 0.5) { reflectedLight.indirectDiffuse *= skRoomAO(skWorld); reflectedLight.directDiffuse += diffuseColor.rgb * skRoom(skWorld, skN) * (0.35 + 0.65 * skRoomAO(skWorld)); }
       else if (aHold.w > 0.5 && skIn.z > 0.5 && skHoldIn(skHoldAt(skWorld))) { // by the moon alone, behind the shut door of the cell, there is hardly any colour left in things
         float moonlit = smoothstep(0.62, 0.78, skHoldAt(skWorld).x) * mix(0.45, 1.0, aHoldWay.z);
-        vec3 own = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.28, 0.58, 0.14))) * vec3(0.98, 1.0, 1.02), 0.62 * moonlit);
+        vec3 own = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.28, 0.58, 0.14))) * vec3(0.98, 1.0, 1.02), 0.45 * moonlit);
         reflectedLight.indirectDiffuse *= skIn.x; reflectedLight.directDiffuse += own * skHold(skWorld, skN, cameraPosition); }
       else if (aCaveOn.y > 0.5 && skIn.z > 0.0) {
         reflectedLight.indirectDiffuse *= skIn.x;
