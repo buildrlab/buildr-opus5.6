@@ -554,7 +554,7 @@ export class Game {
   }
 
   private oars = new Still();
-  private nudged: 'row' | 'cave' | null = null;
+  private nudged: 'row' | 'home' | 'cave' | null = null;
   /** How to row, again, for somebody who has sat a while without doing it. */
   private adrift(dt: number, speed: number): void {
     const { ui, input } = this;
@@ -568,7 +568,7 @@ export class Game {
     const { cave } = this.world.sites;
     const { position } = this.state.player;
     const near = !!cave && this.caved.told && !seen('cave') && Math.hypot(cave.mouth.position.x - position.x, cave.mouth.position.z - position.z) < 140;
-    ui.hint((this.nudged = near ? 'cave' : 'row'));
+    ui.hint((this.nudged = near ? 'cave' : this.task ? 'home' : 'row'));
   }
 
   /** The next game she might go to, for a while after she leaves one, and how much longer it is shown. */
@@ -674,7 +674,10 @@ export class Game {
       const way = this.along(at);
       this.faceWay(way, dt);
       this.helpAlong(way, dt);
-      this.autoWalk.update(this.task, way, dt, way.left < 1.5 || !!ui.reading, !!ui.promptNow && way.left < 7);
+      // In the cell it is all a step or two away, and there is no road to it but straight across.
+      const cell = !!state.lockup;
+      if (cell) (way.next.copy(at), (way.left = Math.hypot(at.x - player.position.x, at.z - player.position.z)));
+      this.autoWalk.update(this.task, way, dt, way.left < (cell ? 0.35 : 1.5) || !!ui.reading, !!ui.promptNow && (way.left < 7 || !!player.boat), this.task.back?.());
       this.marked = true;
       // Close to it the light is over the thing itself, unless there is a corner to go round first.
       const last = way.left < 48 && !way.round;
@@ -878,6 +881,12 @@ export class Game {
     return (this.world.inCave?.(x, z) ?? 0) > 0 || this.world.heightAt(x, z) > y + 4;
   }
   /** How far it is to `at`, by the path where there is one to keep to. */
+  /** Which way to set off for it, by the road she would take. */
+  wayTo(at: THREE.Vector3): number {
+    const { next } = this.along(at);
+    const { position } = this.state.player;
+    return Math.atan2(next.x - position.x, next.z - position.z);
+  }
   metresTo(at: THREE.Vector3): number {
     return this.along(at).left;
   }
@@ -1435,7 +1444,7 @@ export class Game {
   /* ---------------------------------------------------------------- the week: src/saga */
 
   /** What she is to do next in the week, and where. */
-  task: { text: string; at: () => THREE.Vector3 | null } | null = null;
+  task: { text: string; at: () => THREE.Vector3 | null; /** metres she keeps behind it, if it must not hear her */ back?: () => number } | null = null;
   private inWeek = false;
   /** Days done, and how many there are. Null in the old story. */
   days: [number, number] | null = null;
@@ -3122,20 +3131,32 @@ export class Game {
     this.kick.update(pixelHeight);
   }
 
-  private snap = { wait: 3, left: 0, told: new Set<SightKind>() };
+  private snap = { wait: 3, left: 0, gone: 0, look: 0, told: new Set<SightKind>(), kind: null as SightKind | null };
 
   /** Points out an animal in clear view that has no picture yet. */
   private watchAnimals(dt: number): void {
     const s = this.snap;
     const { ui, state } = this;
     if (ui.hintNow === 'snap' && ((s.left -= dt) <= 0 || this.busy || ui.promptNow)) ui.hint(null);
+    if (ui.hintNow === 'snap' && (s.look -= dt) <= 0) {
+      // Nothing is offered once there is nothing left to photograph, and it may be pointed out another time.
+      s.look = 0.4;
+      const still = this.album.focus(this.ctx.camera);
+      s.gone = still && !still.far && s.kind === still.kind ? 0 : s.gone + 1;
+      if (s.gone > 2) {
+        ui.hint(null);
+        if (s.kind) s.told.delete(s.kind);
+        s.wait = 8;
+      }
+    }
     if ((s.wait -= dt) > 0) return;
     s.wait = 0.5;
     if (!this.started || this.busy || this.sport?.active || state.lit < 1 || ui.hintNow || this.feet.went < 2.2 || ui.promptNow || ui.speaking || state.player.mode !== 'walk') return;
     const seen = this.album.focus(this.ctx.camera);
     if (!seen || seen.far || seen.kind === 'dog' || this.album.shots[seen.kind] || s.told.has(seen.kind)) return;
-    s.told.add(seen.kind);
+    s.told.add((s.kind = seen.kind));
     s.left = 7;
+    s.gone = 0;
     s.wait = 25;
     ui.hint('snap');
   }
@@ -3221,12 +3242,14 @@ export class Game {
         if (this.abroad && !u.abroad) continue;
         // With a man lying dead there is the business in hand, a pony if she wants one, and the dog.
         if (this.state.grave && u.rank > -1 && u.rank !== 6 && u.rank !== 9) continue;
-        // A game beside whoever she has come to see would only be taken up by mistake.
-        if (u.rank === 3 && there) continue;
+        // A game beside whoever she has come to see, or on the way there, would only be taken up by mistake.
+        if (u.rank === 3 && (there || this.autoWalk.on)) continue;
         u.near?.();
         const d = Math.hypot(u.position.x - p.position.x, u.position.z - p.position.z);
-        if (d > u.radius || Math.abs(u.position.y - p.position.y) > 4) continue;
-        const score = u.rank * 10 + d;
+        // Two people side by side: the one she has come to see, and not the one she has just spoken to.
+        const come = u.rank === 0.5 && !!goal && !this.ui.speaking && Math.hypot(goal.x - u.position.x, goal.z - u.position.z) < 0.7;
+        if (d > u.radius + (come ? 1.5 : 0) || Math.abs(u.position.y - p.position.y) > 4) continue;
+        const score = u.rank * 10 + d - (come ? 4 : 0);
         if (score < bestScore && u.label()) [best, bestScore] = [u, score];
       }
     }

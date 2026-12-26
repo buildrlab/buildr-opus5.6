@@ -160,7 +160,7 @@ export class Meetings {
       {
         name: 'fox',
         day: 5,
-        after: 60,
+        after: 25,
         fits: (st) => !st.grave && st.dayTime % 1 > 0.7,
         start: (st) => this.roam.passing('fox', st),
         who: (each) => {
@@ -168,7 +168,7 @@ export class Meetings {
             if (band.kind === 'fox' && band.out) for (const { q } of band.list) each(q.at.x, q.at.y + 0.3, q.at.z, 0.9);
         },
         lasts: 18,
-        cover: 0.45,
+        cover: 0.3,
       },
       { name: 'gannets', day: 6, after: 40, start: (st) => this.gannets(st), who: flock(() => this.diving, 1.9), lasts: 40, size: 0.03 },
       { name: 'seal', day: 6, after: 15, fits: () => this.had.length > 0, ...seal },

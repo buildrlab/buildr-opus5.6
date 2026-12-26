@@ -1,7 +1,7 @@
 /** The Lightkeepers' Field: Gaelic football and hurling practice. The core hands over the player and the camera while `active`. */
 import { even } from '../game/form';
 import { Kind, Still } from '../pastime/kind';
-import { across, nearer } from '../pastime/small';
+import { across, keepIn, nearer } from '../pastime/small';
 import * as THREE from 'three';
 import type { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
@@ -2418,12 +2418,15 @@ class Practice implements Gaa {
     this.camAt.lerp(position, k);
     this.toWorld(to, target);
     this.camTo.lerp(target, watching && !this.show ? 1 - Math.exp(-11 * dt) : k);
-    this.camFov = this.show ? fov : this.camFov + (fov - this.camFov) * (1 - Math.exp(-4 * dt));
+    this.camFov = this.show ? fov : this.camFov + (fov - this.camFov) * (1 - Math.exp(-(this.phase === 'ready' ? 10 : 4) * dt));
     position.copy(this.camAt);
     target.copy(this.camTo);
     // The view starts forward and settles back.
     this.punch *= Math.exp(-8 * dt);
-    return this.camFov * (1 - 0.055 * this.punch);
+    const wide = this.camFov * (1 - 0.055 * this.punch);
+    if ((this.phase === 'ready' || this.phase === 'load') && !roaming && !this.full && !this.match && !within)
+      keepIn(position, target, this.toWorld(b, v3), wide);
+    return wide;
   }
 
   dispose(): void {

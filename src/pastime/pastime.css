@@ -87,3 +87,25 @@
 /* The round button, lit for whoever has not pressed it yet. */
 #ui[data-device='touch']:has(.on.prod) .t-use { animation: cue-touch 1.3s ease-out infinite; }
 @media (prefers-reduced-motion: reduce) { #ui[data-device='touch']:has(.on.prod) .t-use { animation: none; box-shadow: 0 0 0 7px rgb(255 207 125 / 0.6); } }
+/* A phone on its side: the words go in a column at the left, over the thumb and short of her, and the way out goes up under the score. */
+@media (max-height: 480px) and (orientation: landscape) {
+  #ui[data-device='touch'] :is(.gaa:not(.game, .goalie) .g-foot, .pf-foot, .al-foot, .bw-foot) { left: var(--safe); right: auto; bottom: calc(var(--edge, var(--safe)) + 52px); width: min(270px, calc(33vw - var(--safe))); padding: 0; justify-items: start; }
+  #ui[data-device='touch'] :is(.gaa:not(.game, .goalie) .g-tip, .pf-tip, .al-tip, .bw-tip) { text-align: left; line-height: 1.3; }
+  #ui[data-device='touch'] :is(.gaa:not(.game) .g-meter, .pf-power, .bw-power) { width: 100%; box-sizing: border-box; }
+  #ui[data-device='touch'] :is(.gaa:not(.game, .goalie) .g-bar, .pf-bar, .al-bar, .fish:not(.over) .f-bar) { position: fixed; left: var(--safe); bottom: auto; top: calc(var(--edge, var(--safe)) + var(--way-out, 0px)); translate: none; mask-image: none; }
+  .gaa { --way-out: 52px; }
+  .pocfada { --way-out: 116px; }
+  .fish { --way-out: 44px; }
+  /* To the right of her and the rod. */
+  #ui[data-device='touch'] .fish:not(.over) .f-foot { left: 36vw; right: calc(var(--safe) + 112px); padding: 0; grid-template-columns: minmax(0, 1fr); }
+  #ui[data-device='touch'] .f-line { width: 100%; box-sizing: border-box; }
+  .f-tip { line-height: 1.3; }
+  /* With a catch in her hands: its name to the left of her, and the rest to the right. */
+  #ui .f-card { top: var(--edge, var(--safe)); max-width: calc(27vw - var(--safe)); }
+  #ui .f-card .f-name { font-size: 28px; }
+  #ui .f-card .f-kg { font-size: 21px; }
+  #ui .f-card .f-note { font-size: 16px; line-height: 1.25; }
+  #ui:has(.fish.on.over) .earned { left: 51vw; right: var(--safe); top: auto; bottom: calc(var(--edge, var(--safe)) + 84px); width: auto; translate: none; }
+  #ui:has(.fish.on.over) .earned .shells { font-size: 34px; }
+  #ui[data-device='touch'] .fish.over .f-foot { left: 51vw; right: var(--safe); padding: 0; grid-template-columns: minmax(0, 1fr); }
+}

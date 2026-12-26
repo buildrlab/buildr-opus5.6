@@ -528,6 +528,10 @@ export class Quad {
   readonly nose = new THREE.Vector3();
   crowd: Crowd | null = null;
   private base = 0;
+  /** Where a point of its head, given as it was modelled, has come to in the world. Good straight after `draw`. */
+  onHead(x: number, y: number, z: number, out: THREE.Vector3): THREE.Vector3 {
+    return this.crowd!.point(this.id.head, x, y, z, out);
+  }
 
   /** Hand the pose to the crowd. Call straight after `update`. */
   draw() {

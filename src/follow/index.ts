@@ -180,6 +180,11 @@ export class Follow {
     return this.lamps.list[0].at;
   }
 
+  /** How far back somebody with sense would stay: a good way, and not another step while he is stopping to look. */
+  get back(): number {
+    return this.mind === 'walk' ? 20 : Infinity;
+  }
+
   /** Metres along the way he is, and whether he is only walking. */
   get along(): number {
     return this.s;

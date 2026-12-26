@@ -50,4 +50,4 @@
   .al-foot { gap: 6px; }
 }
 /* On a phone's side, what Colm says goes over the grass and not across the court. */
-@media (max-height: 480px) and (orientation: landscape) { #ui.sport:not(#_):has(.alley.on:not(.over)) .low { top: calc(var(--edge, var(--safe)) + 8px); bottom: auto; left: calc(var(--safe) + 112px); width: 224px; } }
+@media (max-height: 480px) and (orientation: landscape) { #ui.sport:not(#_):has(.alley.on:not(.over)) .low { top: calc(var(--edge, var(--safe)) + 54px); bottom: auto; left: calc(var(--safe) + 112px); width: 224px; } }

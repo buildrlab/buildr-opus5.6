@@ -78,7 +78,7 @@
   /* The drum is only wanted while they play, and the choice of tune only between. */
   .bod.resting .b-drum { display: none; }
   .bod:not(.resting) .b-bar button:not(.leave) { display: none; }
-  .bod:not(.resting) .b-bar .leave { position: absolute; left: var(--safe); bottom: calc(100vh - 2 * var(--edge, var(--safe)) - 48px); }
+  .bod:not(.resting) .b-bar .leave { position: absolute; left: var(--safe); bottom: calc(100dvh - 2 * var(--edge, var(--safe)) - 48px); }
   .bod.resting .b-bar { position: absolute; bottom: 0; left: 50%; translate: -50% 0; width: calc(100% - 2 * var(--safe) - 2 * clamp(84px, 25vw, 124px) - 16px); }
   .bod.resting .b-tip { margin-bottom: 4px; }
 }

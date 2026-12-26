@@ -32,11 +32,12 @@ const house = '<svg viewBox="0 0 20 18" aria-hidden="true"><path class="wall" d=
 export const row = (lit: number, fresh = 0): string =>
   `<div class="houses" role="img" aria-label="${lit} of ${HOUSES.length} houses have a reason to stay">${HOUSES.map((_, i) => `<i class="${i < lit ? 'on' : ''}${i < lit && i >= lit - fresh ? ' fresh' : ''}" style="--i:${Math.max(0, i - (lit - fresh))}">${house}</i>`).join('')}</div>`;
 
-/** Before the first day, on a dark screen. */
+/** Before the first day. The last of them is over the far field, as it gets dark. */
 export const OPENING: readonly string[] = [
-  'Donegal, 1980. Your gran was born on a small island, out past the last of the land. She never said why she left it.',
-  'There are eight houses on that island. On Sunday the county will ask each of them one question: would you go, or would you stay?',
-  'One of the eight is yours. You have a week to find out what your gran left behind her, and to give the other seven a reason to stay.',
+  'Donegal, 1980. Your gran came from a small island, out past the last of the land. She never said why she left it.',
+  'There are eight houses on that island. On Sunday the county will ask each of them: would you go, or would you stay?',
+  'One of the eight is yours. You have a week to give the others a reason to stay.',
+  'But by Thursday a man will be lying dead in the far field, and it is you they will come for.',
 ];
 /** While the rest of Donegal is got ready, and it is dark. */
 export const CROSSING: readonly string[] = ['First you have to get there. It is a long way, on foot, by bicycle and by boat, and it starts at the cliffs of Slieve League.'];

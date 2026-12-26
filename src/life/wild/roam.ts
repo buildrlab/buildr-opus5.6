@@ -10,6 +10,7 @@ import { insideCollider, type Nav } from '../nav';
 import { clamp, damp, smooth, wrapAngle } from '../rig';
 import { Crowd } from './crowd';
 import type { Hares } from './herds';
+import { EyeShine, darkness } from './night';
 import { deer, fox, goat, pony, type Animal } from './hoofed';
 import { Quad, type Ground } from './quad';
 
@@ -79,6 +80,8 @@ export const COATS: number[][] = [
   [0.24, 0.085, 0.032, 0, 0.05, 0.023, 0.013, 0, 1, 1, 1, 0], // bay
   [0.33, 0.115, 0.042, 0, 0.6, 0.38, 0.18, 0, 1, 1, 1, 0], // flaxen chestnut
 ];
+/** How far a fox's eyes are to either side. */
+const EYES = [0.034, -0.034];
 const GOATS: number[][] = [
   [0.7, 0.67, 0.6, 0, 0.62, 0.58, 0.5, 0, 0.05, 0.04, 0.035, 0.5],
   [0.3, 0.21, 0.14, 0, 0.12, 0.08, 0.05, 0, 0.62, 0.58, 0.5, 0.36],
@@ -93,6 +96,8 @@ const CLEAR = 25;
 
 /** Seconds that a fox stays on the road in front of her. */
 const LEAD = 4;
+/** Seconds of those that it stands and looks back at her. */
+const STOP = 1.4;
 /** Metres to either side of her line where it looks for bare ground to run on. */
 const ASTRIDE = [1.8, -1.8, 3, -3, 0.6, -0.6];
 
@@ -213,12 +218,15 @@ class Band {
   /** Seconds it has left to trot along the open road before her, looking back, as a fox will; whether it has begun; and where it was going. */
   private lead = 0;
   private led = false;
+  /** Seconds left of standing in the road and looking back. */
+  private stop = 0;
   private readonly bound = new THREE.Vector3();
   /** Not running, but on its way, with time to look about. */
   trot(pace: number) {
     this.bolted = 0;
     this.lead = LEAD;
     this.led = false;
+    this.stop = STOP;
     for (const b of this.list) {
       b.do = 'stroll';
       b.pace = pace;
@@ -367,6 +375,17 @@ class Band {
     }
     // She has stopped, and so does it.
     if (pace <= 1) return 0;
+    // Well ahead of her, and near enough to her line to be in the narrowest picture, it stands and looks back until she is nearly up to it.
+    const gap = at.distanceTo(pl);
+    const on = ((at.x - pl.x) * vx + (at.z - pl.z) * vz) / pace;
+    if (this.stop > 0 && (this.stop < STOP || (gap > 15 && gap < 28 && on > gap * 0.975))) {
+      this.stop = gap < 9 ? 0 : this.stop - dt;
+      // Side on to her, by whichever way is the shorter turn, so that its head can come round and its eyes catch the light.
+      const her = Math.atan2(pl.x - at.x, pl.z - at.z);
+      const side = her + Math.sign(wrapAngle(b.q.yaw - her) || 1) * 0.9;
+      b.to.set(at.x + Math.sin(side) * 6, 0, at.z + Math.cos(side) * 6);
+      return 0.25;
+    }
     const far = 12 + pace * 0.6;
     let least = Infinity;
     for (const side of ASTRIDE) {
@@ -379,7 +398,6 @@ class Band {
       b.to.set(x, 0, z);
     }
     // It has to hurry if she has turned off some other way.
-    const on = ((at.x - pl.x) * vx + (at.z - pl.z) * vz) / pace;
     return clamp(pace * smooth(24, 9, left) + left * 0.55 + Math.min(0, 11 - on) * 0.6, 1.5, 9.5);
   }
 
@@ -779,6 +797,8 @@ export class Roam implements Ponies {
   /** The shape of a pony, for others that need one. */
   readonly pony: Animal;
   private crowds: Crowd[] = [];
+  private eyes = new EyeShine(6);
+  private spark = new THREE.Vector3();
   private geos: THREE.BufferGeometry[] = [];
   private herd: Beast[] = [];
   /** The pony being ridden. */
@@ -806,6 +826,7 @@ export class Roam implements Ponies {
     const low = ctx.quality === 'low';
     const rng = ctx.rng('roam');
     this.crossing = ctx.rng('crossing');
+    this.object.add(this.eyes.mesh);
     const hair = high ? 1 : low ? 0.5 : 0.75;
     const make = (a: Animal, max: number): [Crowd, Animal] => {
       const mat = new THREE.MeshStandardMaterial({
@@ -1301,6 +1322,8 @@ export class Roam implements Ponies {
         this.sight.y += (g.kind === 'fox' ? 0.4 : g.kind === 'goat' ? 0.8 : 1.3) * k;
       }
     for (const b of this.bands) if (b.out) b.update(dt, st);
+    const dark = darkness(st);
+    this.eyes.begin();
     for (const c of this.crowds) {
       c.begin(cam);
       c.whole = -1;
@@ -1341,15 +1364,23 @@ export class Roam implements Ponies {
         b.crowd.tint.set(b.tint);
         if (r) b.crowd.whole = b.crowd.count;
         q.draw();
+        if (band.kind === 'fox') {
+          // The moon finds the edges of its fur, or nobody would know it was there.
+          b.crowd.glow.value.setRGB(0.36, 0.29, 0.27).multiplyScalar(dark);
+          if (dark > 0 && d2 < 60 * 60)
+            for (const side of EYES) this.eyes.add(q.onHead(side, 0.459, 0.344, this.spark), q.yaw + q.now.lookYaw, cam.position, dark);
+        }
         if (r) r.seat.copy(q.saddle);
       }
     for (const c of this.crowds) c.end();
+    this.eyes.end();
   }
   private ground: Ground = (x, z) => this.world.heightAt(x, z);
 
   dispose() {
     this.off1();
     for (const c of this.crowds) c.dispose();
+    this.eyes.dispose();
     for (const g of this.geos) g.dispose();
     this.object.removeFromParent();
   }

@@ -198,7 +198,7 @@ export class Atmosphere {
     s.shadow.normalBias = ctx.quality === 'high' ? 0.04 : 0.06;
     s.shadow.radius = ctx.quality === 'low' ? 1.1 : 1.8;
     this.shadowR = r;
-    this.least = ctx.quality === 'low' ? 0.66 : ctx.quality === 'medium' ? 0.56 : 0.50;
+    this.least = ctx.quality === 'high' ? 0.76 : 0.8;
     ctx.scene.fog = new THREE.FogExp2(0xffffff, 0.001); // switches the haze on; values come from uAtm
   }
   /** Haze under the cliffs, 0 to 1 */

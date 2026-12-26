@@ -161,3 +161,8 @@
 @media (min-width: 1200px) and (min-height: 600px) { .exhibit { scale: 1.1; transform-origin: 0 0; } }
 @media (min-width: 1400px) and (min-height: 600px) { .exhibit { scale: 1.2; } }
 @media (min-width: 1600px) and (min-height: 700px) { .exhibit { scale: 1.3; } }
+/* While they are hunting her the page is only its name: the ground in front of her is what matters. All of it is in the notebook. */
+#ui:has(.chase.on) .slip { width: auto; padding: 5px 12px 6px; } #ui:has(.chase.on) .slip p { display: none; } #ui:has(.chase.on) .slip b { font-size: 19px; }
+@media (orientation: portrait) { #ui:has(.chase.on) .slip { top: calc(var(--edge) + 158px); } }
+/* One thing at a time: a new day before what was won, and words on paper before the name of a tune. */
+#ui:has(.day-card.on) .earned, #ui:has(.exhibit.on) .tune { display: none; }

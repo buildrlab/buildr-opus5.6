@@ -342,35 +342,61 @@ export class Saga {
         return 40 * wide;
       },
     ];
-    if (field) {
-      const { body, position: gate, yaw } = field;
-      shots.shift();
-      shots.splice(1, 1, (t, position, target) => {
+    const over = ({ body, position: gate, yaw }: NonNullable<typeof world.sites.farField>): typeof shots => [
+      (t, position, target) => {
         const a = yaw + 2.5 + t * 0.03;
         position.set(body.x + Math.sin(a) * 38, 0, body.z + Math.cos(a) * 38);
         position.y = Math.max(world.heightAt(position.x, position.z), body.y) + 15;
         target.copy(gate).lerp(body, 0.5).setY(body.y);
         return 44 * wide;
-      }, (t, position, target) => {
+      },
+      (t, position, target) => {
         position.lerpVectors(gate, body, 0.3 + 0.42 * smooth(clamp(t / 11)));
         position.y = world.heightAt(position.x, position.z) + 1.3;
         target.copy(body).setY(body.y + 0.35);
         return 38 * wide;
+      },
+    ];
+    const light = (on: boolean) => (this.lamplit = this.byFire = on);
+    let dusk: (() => void) | undefined;
+    if (field) {
+      shots.shift();
+      shots.splice(1, 1, ...over(field));
+    } else if (world.sites.farField?.lies) {
+      // Nothing of him but his stick, and the stones that are off the wall.
+      const { body, position: gate, lies: { stick } } = world.sites.farField;
+      const out = Math.atan2(gate.x - body.x, gate.z - body.z);
+      shots.push((t, position, target) => {
+        const far = 4.6 - 1.7 * smooth(clamp(t / 9));
+        const a = out + 0.34 - t * 0.02;
+        position.set(stick.x + Math.sin(a) * far, 0, stick.z + Math.cos(a) * far);
+        position.y = Math.max(world.heightAt(position.x, position.z), body.y) + 1.05;
+        target.copy(stick).lerp(body, wide > 1 ? 0.08 : 0.35).setY(stick.y);
+        return 40 * wide;
       });
+      dusk = () => {
+        game.weather.day = 0.83;
+        world.look?.('ember', 0);
+        world.farField?.('found');
+        this.lit.set(stick.x + Math.sin(out - 0.8) * 1.5, stick.y + 0.7, stick.z + Math.cos(out - 0.8) * 1.5);
+        light(true);
+      };
     }
+    else lines = lines.slice(0, shots.length);
     yield 0.6;
     this.lit.set(una.position.x + Math.sin(una.yaw - 0.35) * 1.05, una.position.y + 1.75, una.position.z + Math.cos(una.yaw - 0.35) * 1.05);
-    const light = (on: boolean) => (this.lamplit = this.byFire = on);
     yield* this.opening(lines, false, function* (n) {
       if (n) yield* stage.fade(1, 0.35);
       // As if by a lantern: enough to see the county's notice by, on the boards.
       light(n === 2 && !field);
+      if (n === 3 && !field) dusk?.();
       stage.camera.play(shots[n]);
       yield 0.2;
       yield* stage.fade(0, n ? 0.6 : 1.4);
     });
     yield* stage.fade(1, 0.7);
     light(false);
+    if (dusk) world.farField?.('before');
     stage.camera.release(0);
     ui.quiet(false);
   }
@@ -393,6 +419,7 @@ export class Saga {
 
   private walkThere!: HTMLButtonElement;
   private strolling: boolean | null = null;
+  private rowing = false;
   private walkable = false;
   /** Off she goes by herself, or stops. */
   private stroll(): void {
@@ -411,9 +438,10 @@ export class Saga {
     const at = game.task?.at();
     const { position } = state.player;
     const away = at ? Math.hypot(at.x - position.x, at.z - position.z) : 0;
-    const may = !!at && game.free && this.deps.chase?.state !== 'running' && !ui.reading && !state.inside && !state.player.riding && !state.player.boat;
-    const on = may && away > FAR;
-    const near = may && (game.autoWalk.on || away > (this.walkable ? 9 : 16));
+    const may = !!at && game.free && this.deps.chase?.state !== 'running' && !ui.reading && !state.inside && !state.player.riding;
+    const { boat } = state.player;
+    const on = may && !boat && away > FAR;
+    const near = may && (game.autoWalk.on || (state.lockup ? !ui.promptNow && away > 0.5 : away > (this.walkable ? 2.2 : 3)));
     if (near !== this.walkable) {
       this.walkable = near;
       this.skip.classList.toggle('on', near);
@@ -421,9 +449,10 @@ export class Saga {
     // The arrows on a gamepad: down for her to walk, and right to skip it.
     if (input.take('walk')) this.stroll();
     if (input.take('skip')) this.jump();
-    if (this.strolling !== game.autoWalk.on) {
+    if (this.strolling !== game.autoWalk.on || this.rowing !== !!boat) {
       this.strolling = game.autoWalk.on;
-      this.walkThere.innerHTML = `<kbd>T</kbd> ${this.strolling ? 'Stop' : 'Walk for me'}`;
+      this.rowing = !!boat;
+      this.walkThere.innerHTML = `<kbd>T</kbd> ${this.strolling ? 'Stop' : boat ? 'Row for me' : 'Walk for me'}`;
       this.walkThere.classList.toggle('now', this.strolling);
     }
     if (on === this.offered) return;
@@ -1924,7 +1953,14 @@ export class Saga {
     if (out || !lockup) {
       this.leaveRoom();
       if (from) stage.place(from.clone(), 0);
-      else if (lockup) stage.place(lockup.position, lockup.yaw + Math.PI);
+      else if (lockup) {
+        // Along the wall, whichever way is nearer to where she is going: with her back to it the view behind her would be of the roof.
+        const to = this.deps.game.spot('ingrid-door') ?? lockup.position;
+        stage.place(lockup.position, lockup.yaw + Math.PI);
+        const way = this.deps.game.wayTo(to);
+        const near = (a: number) => Math.cos(lockup.yaw + Math.PI + a - way);
+        stage.place(lockup.position, lockup.yaw + Math.PI + (near(1.4) > near(-1.4) ? 1.4 : -1.4));
+      }
       this.ctx.events.emit('case:turn', { to: 'out' });
       state.hiding = true;
     } else {
@@ -2343,7 +2379,7 @@ export class Saga {
     let turns = 0;
     let covers = 0;
     const at = new THREE.Vector3();
-    game.task = { text: step.goal, at: () => follow.target };
+    game.task = { text: step.goal, at: () => follow.target, back: () => follow.back };
     try {
       for (const [from, end] of legs) {
         // Out from under the eaves, so that there is a view.

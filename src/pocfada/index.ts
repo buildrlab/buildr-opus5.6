@@ -3,7 +3,7 @@
  * The core hands over the player and the camera while `active`.
  */
 import { Kind, Still } from '../pastime/kind';
-import { across, nearer } from '../pastime/small';
+import { across, keepIn, nearer } from '../pastime/small';
 import * as THREE from 'three';
 import type { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
@@ -958,7 +958,9 @@ class PocFada implements Sport {
     eye.y = Math.max(eye.y, Math.max(world.heightAt(eye.x, eye.z), state.tide) + 0.6);
     position.copy(eye);
     target.copy(at);
-    return (tall ? fov + 14 : fov) * (1 - 0.05 * this.punch);
+    const wide = (tall ? fov + 14 : fov) * (1 - 0.05 * this.punch);
+    if (phase === 'aim' || phase === 'load') keepIn(position, target, b, wide);
+    return wide;
   }
 
   /** The name and distance over the next flag, held to the edge of the screen when it is off it. */

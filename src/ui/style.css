@@ -97,7 +97,7 @@ kbd.k-down { animation: none; translate: 0 2px; color: #2a1a08; border-color: va
 @keyframes tune { 0%, 100% { opacity: 0; } 14%, 80% { opacity: 0.92; } }
 [data-device='touch'] .tune { right: 0; left: 0; text-align: center; bottom: auto; top: calc(var(--edge) + 40px); font-size: 16px; }
 /* Upright, what she has to do takes the whole of the top, so the tune goes under it. */
-@media (orientation: portrait) and (max-width: 640px) { [data-device='touch'] .tune { top: calc(var(--edge) + 106px); } }
+@media (orientation: portrait) and (max-width: 640px) { [data-device='touch'] .tune { top: calc(var(--edge) + 160px); } }
 #ui:has(.say.on) .tune, .chased .tune { visibility: hidden; }
 .place { position: absolute; left: 0; right: 0; top: 17vh; display: grid; justify-items: center; gap: 6px; padding: 0 20px; opacity: 0; text-align: center; text-shadow: 0 0 3px #0009, 0 2px 16px #000a; pointer-events: none; }
 .place b { font: 400 clamp(34px, 5.4vw, 66px)/1.1 'Uncial', 'Fell', serif; color: #fff6df; }
@@ -478,7 +478,7 @@ p.kit small { display: block; font-size: 14px; line-height: 1.2; opacity: 0.8; }
 #ui.big .waypoint { max-width: 40vw; }
 /* What is said during a game keeps clear of that game's own signs: under the two corner buttons on a phone upright, and above the loom's wool sideways. */
 /* The name of a place, and the lesson in walking, come at the same moment. */
-@media (max-width: 640px) and (orientation: portrait) { [data-device='touch']:has(.hint.on) .place { top: 31vh; } }
+@media (max-width: 640px) and (orientation: portrait) { [data-device="touch"] .place { top: 23vh; } }
 @media (max-width: 640px) and (orientation: portrait) { [data-device='touch'].sport.playing:not(.scene) .low { top: calc(var(--edge) + 122px); } }
 @media (max-height: 480px) and (orientation: landscape) { #ui.sport[data-device='touch']:not(#_):has(.loom.on[data-mode='choose']) .low { top: calc(var(--edge) + 30px); width: min(400px, 100% - 440px); } }
 .title .premise-line .next { display: block; margin-top: 8px; }

@@ -330,3 +330,53 @@ export class Owl {
     this.mesh.dispose();
   }
 }
+
+const heading = new THREE.Vector3();
+/** Light thrown back by the eyes of an animal that looks at you in the dark: a pale green spark, and nothing when it looks away. */
+export class EyeShine {
+  readonly mesh: THREE.Mesh;
+  private geo = new THREE.InstancedBufferGeometry();
+  private at: THREE.InstancedBufferAttribute;
+  private mat: THREE.ShaderMaterial;
+  private n = 0;
+  constructor(private max: number) {
+    this.geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+    this.geo.setIndex([0, 1, 2, 0, 2, 3]);
+    this.at = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    this.geo.setAttribute('aAt', this.at);
+    this.mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      // Far off it is a point of light, which does not get smaller than the eye can see.
+      vertexShader: `attribute vec4 aAt; varying vec2 vP; varying float vG;
+        void main(){ vP = position.xy; vec4 c = viewMatrix * vec4(aAt.xyz, 1.0); float d = -c.z;
+          vG = aAt.w * exp(-d * 0.016); c.xy += position.xy * (0.022 + d * 0.0034);
+          c.xyz *= 1.0 - min(0.5, 0.06 / d); gl_Position = projectionMatrix * c; }`,
+      fragmentShader: `varying vec2 vP; varying float vG; void main(){ float r = length(vP); if (r > 1.0) discard; float h = 1.0 - r;
+          gl_FragColor = vec4((vec3(0.5, 0.95, 0.42) * h * h * 0.5 + vec3(0.95, 1.0, 0.7) * smoothstep(0.5, 0.15, r) * 2.2) * vG, 1.0); }`,
+    });
+    this.mesh = new THREE.Mesh(this.geo, this.mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+  }
+  begin(): void {
+    this.n = 0;
+  }
+  /** One eye at `p`, in a head that faces `yaw`, seen from `eye` when it is as dark as `dark` says. */
+  add(p: THREE.Vector3, yaw: number, eye: THREE.Vector3, dark: number): void {
+    heading.subVectors(eye, p).normalize();
+    const g = dark * smooth(0.35, 0.8, heading.x * Math.sin(yaw) + heading.z * Math.cos(yaw));
+    if (g < 0.02 || this.n >= this.max) return;
+    this.at.setXYZW(this.n++, p.x, p.y, p.z, g);
+  }
+  end(): void {
+    this.mesh.visible = this.n > 0;
+    this.geo.instanceCount = this.n;
+    if (this.n) this.at.needsUpdate = true;
+  }
+  dispose(): void {
+    this.geo.dispose();
+    this.mat.dispose();
+  }
+}

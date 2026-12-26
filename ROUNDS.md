@@ -560,3 +560,19 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 554 | On a laptop, the drawing of the boat covered Sorcha's face while she was talking about it. Coming back, two cards said the same thing in a row. | What somebody holds up sits beside them on every width of screen, and the story so far is told once. |
 | 555 | Coming back to the last night put the sun back up: the dance and the drum were in broad daylight again. | It is as late as it was when you left. |
 | 556 | The sheep and the fox you met on the way ran off to the side before you had a right look at them. | A few sheep run on down the road in front of you, and the fox trots ahead and looks back. |
+| 557 | The opening said what the county wanted, and nothing about the murder. | It ends on a stick by lantern light at a fallen wall: by Thursday a man will be dead, and it is you they will come for. |
+| 558 | Walking to somebody, a tap in the wrong place could start a boat race or a storm rescue instead. | While she walks to somebody, the games on the way keep quiet. |
+| 559 | “Walk for me” stopped at the water: somebody who only taps could not get to the island on Monday. | “Row for me”, and she rows in to the pier. |
+| 560 | On a computer the evenings were so dark that the path, and the fox on it, could hardly be seen. | Dusk and night keep their colour, and you can see where you are walking. |
+| 561 | Six steps from the last clue, or from somebody waiting, there was nothing to tap but “Pet Bosun”. | “Walk for me” is offered all the way in. The name of a tune no longer lies on top of it. |
+| 562 | Following the man with the lantern, “Walk for me” walked straight into his back, and he stood there for ever. | She keeps a good way behind him, and stands still while he looks round. |
+| 563 | In the cell there was nothing to tap: she had to be steered to the bench, the window and the door. | “Walk for me” works in the cell too, straight across the floor. |
+| 564 | “Row for me” stopped at the shore, 155 m short of anybody up on the land, and asked for a second press. | She rows in, steps ashore and carries on up the road by herself. |
+| 565 | On Friday evening the fox was there but too dark to see, and on Tuesday the sheep only stood about. | The fox has a little moonlight on its back and eyes that shine; the sheep trot on down the road ahead of her. |
+| 566 | On a phone held sideways, the words and power bar of the ball games lay across her legs. | They stand in a column at the left, above the thumb. In the Poc Fada the ball no longer slips under the bottom of the picture. |
+| 567 | On the last morning, with two of the islanders side by side, tapping always spoke to the one already greeted. | Whoever the goal points to is asked first. |
+| 568 | “Photograph it for the album” stayed up for seven seconds, long after the animal had gone out of the picture. | It goes when the animal does, and is offered again the next time. |
+| 569 | On an upright phone, the name of a place lay under “Skip the walk”. | Place names appear a little lower, clear of the buttons. |
+| 570 | In the first seconds of the chase, a page of the notebook covered the men with the torches. | Only the name of the page shows while they are hunting her. |
+| 571 | Shells won in a game came up on top of the title of the next day. | The day's title has the picture to itself. |
+| 572 | Out of the cell and into the night, the first thing anybody saw was the roof of the lock-up, and then the view swung round. | She comes out along the wall, facing the moor she has to cross. |
