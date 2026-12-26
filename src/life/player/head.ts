@@ -753,7 +753,7 @@ export function headShape(skull: Skull, quality: 'low' | 'medium' | 'high', bush
     tri(at[0], e > 0 ? at[2] : at[3], e > 0 ? at[3] : at[2]);
   }
 
-  // The dark at the back, and the upper teeth, which stay where they are; the lower go with the jaw.
+  // The dark at the back, the tongue, and the upper teeth, which stay where they are; the lower go with the jaw.
   const arch = (x: number) => skull.rest(0, mouth) - 0.0075 - 15 * x * x;
   const sheet = (kind: Kind, half: number, y0: number, y1: number, back: number, moves: boolean, tint = 1) => {
     const N = quality === 'low' ? 8 : 24;
@@ -786,6 +786,7 @@ export function headShape(skull: Skull, quality: 'low' | 'medium' | 'high', bush
     }
   };
   sheet(Kind.Inside, 0.046, mouth + 0.02, mouth - 0.028, 0.012, false, 0);
+  if (quality !== 'low') sheet(Kind.Inside, 0.0165, mouth - 0.014, mouth - 0.0072, 0.0085, true, 0.86);
   sheet(Kind.Tooth, 0.0225, mouth + 0.009, mouth - 0.0026, 0.0024, false);
   sheet(Kind.Tooth, 0.0195, mouth - 0.012, mouth - 0.0044, 0.0046, true);
 

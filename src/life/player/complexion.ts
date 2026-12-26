@@ -197,7 +197,7 @@ const LOOK = /* glsl */ `
     tone = mix(tone, uBrow * 0.22, 0.85 * vMade.y * smoothstep(0.15, 0.7, vMade.z));
     cRough = mix(0.22, 0.05, uFeel.w); cGloss = 1.0; cShade = mix(0.5, 1.0, vMade.z);
   } else if (vMade.x < 2.5) {
-    tone = mix(vec3(0.03, 0.007, 0.006), uLips * 0.8, vMade.z * vMade.z * vMade.z);
+    tone = mix(vec3(0.105, 0.026, 0.021), uLips * 0.8, vMade.z * vMade.z * vMade.z);
     cRough = 0.24; cShade = 1.0;
   } else if (vMade.x < 3.5) {
     tone = uBrow * vMade.z * (0.8 + 0.5 * vMade.y); cRough = 0.62; cShade = 1.0;
