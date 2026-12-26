@@ -765,3 +765,9 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 759 | Skirts, coats and trousers stayed stiff when somebody sat down. | They bend over the knee. |
 | 760 | The mainland was one long flower meadow. | It is bog: channels of black peat, dead grass along their edges, fox-brown moor grass and less heather. |
 | 761 | Clouds had torn, hard edges, and every fair day had the same sky. | The edges are soft, and each fair day has clouds of its own: mare's tails, a bank far out to sea, or nearly none. |
+| 762 | The island's moor was a flower meadow. | It is moor: straw and fox-brown grass, bog cotton, black peat, and turf cut and drying with a spade left standing in it. |
+| 763 | The houses stood on a lawn. | The yards are trodden earth, stones and straw, with the marks of hens. |
+| 764 | Collars and straps had torn edges, and shirts came through coats. | Clothes lie one on top of the other, with clean edges. |
+| 765 | Eyes were wide and glassy. | The lids sit where they should, and the eyes only widen in fear. |
+| 766 | An open mouth had a step in the lower lip, and one white strip for teeth. | Both are gone, and so is the notch between jaw and neck. |
+| 767 | The long puck could start from bare black peat. | It starts on grass, and goes round the worst of the peat. |

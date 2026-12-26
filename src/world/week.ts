@@ -335,6 +335,14 @@ export class Week {
         for (let q = 0; q < rows; q++) { const u = (q + 0.5) / rows, w = W / 2 * Math.sqrt(1 - u ** 2.4), l = L / 2 - 0.35 * u ** 2;
           for (let k = 0; k <= cols; k++) { const x = -l + (2 * l * (k + (q & 1) * 0.5)) / (cols + 0.5), yy = g(x, Z) + u * H; for (const e of [-1, 1]) { pick(); b.box(x, yy - H / rows * 0.5, Z + e * w * 0.94, 2 * l / cols * 1.02, H / rows * 1.08, 0.26, { jit: 0.035, tilt: -e * 0.35 * u, roll: (q & 1 ? 1 : -1) * 0.18, shade: 0.8 + r() * 0.4 }); } }
           for (const e of [-1, 1]) for (let k = -2; k <= 2; k++) { pick(); b.box(e * l, g(e * l, Z) + u * H - H / rows * 0.5, Z + k * w * 0.4, 0.28, H / rows * 1.06, w * 0.42 + 0.04, { jit: 0.035, shade: 0.8 + r() * 0.4 }); } }
+        // the bank they were cut from: spits of black peat, wet at the foot, with the living sod still on top, and a sleán left standing in it
+        const w2 = this.ctx.rng(`world/week/bank${n}`), WET = [0x3a2e25, 0x46382d, 0x524235], X0 = 4.75, B = 0.62, bits = low ? 10 : 20, D = 4.8 / bits; b.borrow(w2, () => {
+          for (let k = 0; k < bits; k++) { const z = -2.34 + (k + 0.5) * D, t = g(X0, z); for (let j = 0; j < 3; j++) { b.set(Surf.Lime, WET[Math.min(2, Math.floor(j * 0.8 + w2() * 0.9))]); b.box(X0 + (j - 1) * 0.05 + (w2() - 0.5) * 0.06, t - (j ? 0 : 0.3) + (B * j) / 3, z, 1.0, B / 3 + (j ? 0.01 : 0.31), D + 0.02, { jit: 0.03, turn: (w2() - 0.5) * 0.05 }); }
+            b.set(Surf.Turf, [0xcfa890, 0xbd9c7c, 0xd8b098][k % 3]); b.box(X0 + 0.08, t + B - 0.02, z, 0.99 + w2() * 0.08, 0.13, D + 0.05, { jit: 0.04 }); }
+          for (let k = 0; k < 9; k++) { const x = X0 - 0.9 - w2() * 0.7, z = -2 + w2() * 4.4; b.set(Surf.Lime, WET[2]); b.box(x, g(x, z) - 0.02, z, 0.15, 0.13, 0.36, { jit: 0.03, turn: w2() * 3 }); }
+          const z = 1.2, x = X0 - 0.62, t = g(x, z); b.set(Surf.Wood, 0xa98350); b.bar([x, t + 0.2, z], [x - 0.22, t + 1.42, z + 0.10], 0.021, 6); b.set(Surf.Metal, 0x6a7076); b.box(x, t - 0.04, z, 0.13, 0.30, 0.03);
+        });
+        this.colliders.push({ kind: 'box', x: at.x + X0 * Math.cos(at.yaw), z: at.z - X0 * Math.sin(at.yaw), hx: 0.52, hz: 2.4, yaw: at.yaw, y0: y - 2, y1: y + g(X0, 0) + B + 0.1 });
         const c = Math.cos(at.yaw), s = Math.sin(at.yaw); this.colliders.push({ kind: 'box', x: at.x + Z * s, z: at.z + Z * c, hx: L / 2 + 0.05, hz: W / 2, yaw: at.yaw, y0: y - 2, y1: y + g(0, Z) + H });
       });
       this.marks.push({ name: `turf${n}`, x: at.x, y: this.island.heightAt(at.x, at.z), z: at.z, yaw: at.yaw });

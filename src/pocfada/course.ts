@@ -94,6 +94,15 @@ export function findCourse(world: World): Course | null {
 
 function search(world: World, worth: (x: number, z: number) => number, legs: number, safe: number): Course | null {
   const from = world.sites.pitch?.position ?? world.sites.landing.position;
+  // Black peat is fine to walk over. Nobody puts a ball down on it by choice.
+  const black = new Set<number>();
+  const square = (x: number, z: number) => (Math.round(x / 6) + 512) * 1024 + Math.round(z / 6) + 512;
+  for (const p of (world.object?.userData.peat ?? []) as { x: number; z: number }[]) black.add(square(p.x, p.z));
+  const bare = (x: number, z: number): number => {
+    let n = 0;
+    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if (black.has(square(x + i * 6, z + j * 6))) n++;
+    return n / 9;
+  };
   const flag = (x: number, z: number): Flag => ({ x, y: world.heightAt(x, z), z });
   /** Somewhere to stand a flag or put a ball down: open all round, and not on the side of a hill. */
   const room = (x: number, z: number): boolean => {
@@ -120,7 +129,7 @@ function search(world: World, worth: (x: number, z: number) => number, legs: num
       const a = (k * Math.PI) / 10;
       const x = from.x + Math.sin(a) * out;
       const z = from.z + Math.cos(a) * out;
-      if (room(x, z)) parts.push({ flags: [flag(x, z)], yaw: NaN, score: -out * 0.004 });
+      if (room(x, z)) parts.push({ flags: [flag(x, z)], yaw: NaN, score: -out * 0.004 - bare(x, z) * 2 });
     }
   }
   for (let leg = 0; leg < legs; leg++) {
@@ -158,7 +167,8 @@ function search(world: World, worth: (x: number, z: number) => number, legs: num
             long * 0.004 +
             (leg < legs / 2 ? rise : -rise * 0.6) * 1.6 -
             Math.max(0, Math.abs(rise) - 0.2) * 6 +
-            (turn > 0.2 && turn < 0.9 ? 0.12 : 0);
+            (turn > 0.2 && turn < 0.9 ? 0.12 : 0) -
+            bare(x, z) * 0.6;
           // Not back over ground already covered.
           if (part.flags.some((f) => f !== at && Math.hypot(f.x - x, f.z - z) < 95)) continue;
           next.push({ flags: [...part.flags, to], yaw, score: part.score + score });

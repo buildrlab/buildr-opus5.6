@@ -203,7 +203,8 @@ export class Skull {
     const a = Math.pow(1 - Math.pow(Math.abs(u + 0.12 * (1 - u * u)), 2.3), 0.72);
     const c = Math.pow(1 - Math.pow(Math.abs(u - 0.14 * (1 - u * u)), 2.4), 0.8);
     const low = 0.0047 * eyes * c * (1 - 0.42 * m.squint) + 0.0006 * this.age * c;
-    let up = 0.0044 * eyes * a * (1 - 0.3 * hood * (0.7 + 0.5 * u)) - 0.0008 * m.squint * a;
+    // At rest it covers the top of the iris.
+    let up = 0.0036 * eyes * a * (1 - 0.3 * hood * (0.7 + 0.5 * u)) - 0.0008 * m.squint * a;
     // In grief the lid is lifted at the nose and falls away to the outside; under angry brows it is the other way about.
     up *= 1 - 0.34 * m.grieve * smooth(-0.5, 0.8, u) - 0.2 * m.knit * smooth(0.3, -0.8, u);
     up = lerp(up, -low * 0.86, m.blink);
@@ -478,7 +479,8 @@ export class Skull {
     const free = smooth(mouth + 0.02, mouth - 0.014, y);
     if (wide >= 1) return free;
     // The lips part in a curve and meet at the corners.
-    const upper = y > mouth + 1e-6 || (s > 0 && y > mouth - 1e-6);
+    // The rows of the mesh climb a little towards the jaw, so the height alone does not tell which lip it is.
+    const upper = y > mouth + 0.01 || (s > 0 && y > mouth - 1e-6);
     return upper ? free * wide * wide : lerp(1, free, wide ** 1.6);
   }
 
@@ -690,8 +692,8 @@ export function headShape(skull: Skull, quality: 'low' | 'medium' | 'high', bush
       return add(Kind.Skin, (m, out) => {
         put(m, out);
         out.x *= 1 - t * 0.9;
-        // The floor of the jaw falls away to the throat, further with age and flesh.
-        out.y -= 0.0015 * Math.sin(Math.PI * Math.min(1, t * 1.6)) + (0.006 + sag) * smooth(0.15, 1, t);
+        // The floor of the jaw is all but level when young, and sinks to the throat with age and flesh. Any lower and it stands out below the jaw as a step.
+        out.y -= 0.0015 * Math.sin(Math.PI * Math.min(1, t * 1.6)) + (0.0012 + sag) * smooth(0.15, 1, t);
         out.z = lerp(out.z, -0.02, t * 0.9);
       });
     });

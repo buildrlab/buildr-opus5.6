@@ -170,7 +170,12 @@ const LOOK = /* glsl */ `
     // They have no edge of their own: the colour thins out into the skin.
     lip = smoothstep(1.16, 0.55, vMade.y + 0.22 * (fine - 0.5));
     vec3 lips = mix(tone, uLips, uRed) * mix(0.86, 1.08, fine);
-    lips *= mix(0.45, 1.0, smoothstep(0.0, 0.16, vMade.y));
+    // The line where they meet is only dark in the middle: at the corners the red runs out into the skin.
+    float side = a / uWide;
+    lips *= mix(mix(0.45, 0.8, smoothstep(0.5, 0.95, side)), 1.0, smoothstep(0.0, 0.16, vMade.y));
+    lip *= smoothstep(1.02, 0.8, side);
+    // Each corner is tucked in, and lies in its own soft shade.
+    tone *= 1.0 - 0.24 * exp(-pow((a - uWide) / 0.0042, 2.0) - pow((p.y - uMouth - 0.001) / 0.0046, 2.0));
     tone = mix(tone, lips, lip);
     cRough = mix(mix(0.56, 0.42, exp(-pow(p.x / 0.02, 2.0)) * smoothstep(-0.04, -0.02, p.y)), 0.44, lip) + 0.1 * uAge * (1.0 - lip) - 0.08 * fine;
     cRough = mix(cRough, 0.75, crease);
@@ -193,7 +198,7 @@ const LOOK = /* glsl */ `
     // Teeth, each with its own edges, and dim at the back.
     float w = 0.0072 + 0.05 * a;
     float gap = abs(fract(p.x / 0.0081) - 0.5);
-    tone = vec3(0.60, 0.545, 0.44) * mix(0.35, 1.0, smoothstep(0.5, 0.42, gap)) * smoothstep(0.024, 0.008, a) * mix(0.55, 1.0, vMade.y);
+    tone = vec3(0.53, 0.475, 0.38) * mix(0.45, 1.0, smoothstep(0.5, 0.4, gap)) * mix(0.06, 1.0, pow(smoothstep(0.022, 0.003, a), 1.4)) * mix(0.4, 1.0, vMade.y);
     cRough = 0.18; cShade = 1.0;
   }
   diffuseColor.rgb = tone;`;
@@ -217,6 +222,7 @@ export function complexion(look: Complexion, skull: Skull, own: number, feel: Fe
     uRoots: { value: new THREE.Color(look.roots) },
     uBack: { value: look.back ?? 0 },
     uMouth: { value: skull.mouth },
+    uWide: { value: skull.wide },
     uRed: { value: bones.man ? 0.62 : 0.8 },
     uArch: { value: new THREE.Vector2(skull.brow(0) - skull.arch * Math.sin(0.1 * Math.PI), skull.arch) },
     uNose: { value: new THREE.Vector3(0.0066 * (bones.nose?.wide ?? 1), skull.base + 0.0004, bones.soft ?? 0) },
@@ -231,7 +237,7 @@ export function complexion(look: Complexion, skull: Skull, own: number, feel: Fe
       '#include <common>',
       `#include <common>${plain ? '\n#define FACE_PLAIN' : ''}
       varying vec3 vCut, vMade;
-      uniform float uAge, uOwn, uMouth, uRed;
+      uniform float uAge, uOwn, uMouth, uWide, uRed;
       uniform vec4 uFeel;
       uniform vec3 uTone, uBeard, uBrow, uLips, uRoots;
       uniform float uBack;
@@ -272,7 +278,7 @@ export function complexion(look: Complexion, skull: Skull, own: number, feel: Fe
 export function eyeballs(iris: THREE.ColorRepresentation, age: number, fine: boolean, feel: Felt, brim?: Complexion['brim']) {
   const shade = fine ? brim : undefined;
   const look = { value: new THREE.Vector2() };
-  const lids = { value: new THREE.Vector2(0.0058, 0.0054) };
+  const lids = { value: new THREE.Vector2(0.0048, 0.0054) };
   const one = new THREE.SphereGeometry(BALL.r, fine ? 24 : 12, fine ? 18 : 9, 0, Math.PI, 0.35, Math.PI - 0.7);
   const g = new THREE.BufferGeometry();
   const at: number[] = [];
@@ -294,7 +300,7 @@ export function eyeballs(iris: THREE.ColorRepresentation, age: number, fine: boo
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute('aSide', new THREE.Float32BufferAttribute(side, 1));
   g.setIndex(index);
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.07 });
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.13 });
   const uniforms = { uLook: look, uLid: lids, uIris: { value: new THREE.Color(iris) }, uAge: { value: age }, uFeel: feel };
   m.customProgramCacheKey = () => 'life-eye' + (shade ? '-brim' : '');
   m.onBeforeCompile = (s) => {
@@ -331,18 +337,20 @@ export function eyeballs(iris: THREE.ColorRepresentation, age: number, fine: boo
           vec2 deep = q - vec2(dot(see, ex), dot(see, ey)) * 0.13 * smoothstep(0.62, 0.3, length(q));
           float r = length(deep), way = atan(deep.y, deep.x);
           float px = fwidth(r) + 1e-4;
-          const float R = 0.482;
+          const float R = 0.452;
           eIn = dot(b, eAxis) > 0.0 ? 1.0 - smoothstep(R - 0.03 - px, R + 0.03 + px, r) : 0.0;
           float t = r / R;
           float fibre = eNoise(vec2(way * 14.0, t * 2.2)) * 0.6 + eNoise(vec2(way * 34.0 + 9.0, t * 3.4)) * 0.4;
           vec3 iris = mix(vec3(dot(uIris, vec3(0.33))), uIris, 0.55) * (0.35 + 0.8 * fibre) * mix(1.15, 0.8, t);
           iris = mix(iris, uIris * vec3(1.5, 1.05, 0.6) * (0.6 + 0.7 * fibre), smoothstep(0.62, 0.42, t) * 0.55);
           iris *= mix(1.0, 0.22, smoothstep(0.78, 1.0, t));
+          // Out of doors an eye is darker than its colour, and never as strong.
+          iris = mix(vec3(dot(iris, vec3(0.33))), iris, 0.72) * 0.74;
           iris *= smoothstep(0.35 - px * 2.0, 0.39 + px * 2.0, t) * 0.985 + 0.015;
           // The far side of the iris is lit through the front of the eye.
           iris *= 1.0 + 0.5 * clamp(-deep.y / R, 0.0, 1.0);
           float across = b.x * vSide;
-          vec3 white = mix(vec3(0.56, 0.52, 0.485), vec3(0.53, 0.465, 0.39), uAge * 0.6);
+          vec3 white = mix(vec3(0.5, 0.455, 0.42), vec3(0.47, 0.405, 0.335), uAge * 0.6);
           float vein = smoothstep(0.07, 0.0, abs(eNoise(vec2(b.y * 26.0 + 3.0 * eNoise(b.xy * 9.0), b.x * 7.0 + vSide * 5.0)) - 0.5));
           white *= mix(vec3(1.0), vec3(0.95, 0.60, 0.55), vein * smoothstep(0.35, 0.85, abs(b.x)) * (0.35 + 0.4 * uAge + 0.5 * uFeel.w));
           white = mix(white, vec3(0.62, 0.24, 0.2), smoothstep(-0.72, -0.93, across));
@@ -350,9 +358,9 @@ export function eyeballs(iris: THREE.ColorRepresentation, age: number, fine: boo
           // The lids and lashes keep the sky off the top of the ball, and it darkens into the corners.
           float h = b.y * ${f(BALL.r)};
           float edge = max(1.0 - b.x * b.x / 0.98, 0.0);
-          float top = smoothstep(-0.0004, 0.0062, uLid.x * sqrt(edge) - h);
+          float top = smoothstep(-0.0004, 0.0068, uLid.x * sqrt(edge) - h);
           float foot = smoothstep(0.0, 0.0018, h + uLid.y * sqrt(edge) + 0.0006);
-          float shade = mix(0.13, 1.0, top) * mix(0.55, 1.0, foot) * mix(0.42, 1.0, smoothstep(1.0, 0.72, abs(b.x)));
+          float shade = mix(0.1, 1.0, top) * mix(0.55, 1.0, foot) * mix(0.42, 1.0, smoothstep(1.0, 0.72, abs(b.x)));
           diffuseColor.rgb *= shade;
           eCorner = shade;
         }`,
@@ -373,7 +381,7 @@ export function eyeballs(iris: THREE.ColorRepresentation, age: number, fine: boo
           vec3 ray = reflect(-view, normal);
           float up = inverseTransformDirection(ray, viewMatrix).y;
           float bare = 0.03 + 0.97 * pow(1.0 - clamp(dot(view, normal), 0.0, 1.0), 5.0);
-          vec3 sky = hemisphereLights[0].skyColor * smoothstep(0.08, 0.42, up) * 1.7 + hemisphereLights[0].groundColor * 0.25;
+          vec3 sky = hemisphereLights[0].skyColor * smoothstep(0.08, 0.42, up) * 1.1 + hemisphereLights[0].groundColor * 0.25;
           outgoingLight += sky * min(bare, 0.35) * smoothstep(0.3, 0.75, eCorner);
         }
         #endif

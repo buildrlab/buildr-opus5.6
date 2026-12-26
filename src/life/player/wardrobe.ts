@@ -50,6 +50,8 @@ export class Tailor {
   private si: ArrayLike<number>;
   private sw: ArrayLike<number>;
   private gone: Uint8Array;
+  /** The edges of each part that lie on something, as points along them. */
+  private readonly edges: { part: number; at: number[] }[] = [];
 
   constructor(
     private body: THREE.BufferGeometry,
@@ -67,11 +69,50 @@ export class Tailor {
 
   /** The body without what the clothes hide. */
   under(): THREE.BufferGeometry {
+    if (this.fine) this.shade();
     const index = this.body.index!.array;
     const left: number[] = [];
     for (let t = 0; t < this.gone.length; t++) if (!this.gone[t]) left.push(index[t * 3], index[t * 3 + 1], index[t * 3 + 2]);
     this.body.setIndex(left);
     return this.body;
+  }
+
+  /** The narrow shadow an edge throws on whatever it lies on: the body, or a part that was put on before it. */
+  private shade(): void {
+    const reach = 0.015;
+    const cell = (v: number) => Math.floor(v / reach) + 512;
+    const key = (x: number, y: number, z: number) => (x * 1024 + y) * 1024 + z;
+    const grid = new Map<number, number[]>();
+    const had = new Set<string>();
+    for (const { part, at } of this.edges)
+      for (let i = 0; i < at.length; i += 3) {
+        // The edges are cut far finer than a shadow this soft needs.
+        const spot = `${part},${Math.round(at[i] / 0.004)},${Math.round(at[i + 1] / 0.004)},${Math.round(at[i + 2] / 0.004)}`;
+        if (had.has(spot)) continue;
+        had.add(spot);
+        // In every cell it can reach, so that whoever asks has only one to look in.
+        const [x, y, z] = [cell(at[i]), cell(at[i + 1]), cell(at[i + 2])];
+        for (let n = 0; n < 27; n++) {
+          const k = key(x - 1 + (n % 3), y - 1 + (Math.floor(n / 3) % 3), z - 1 + Math.floor(n / 9));
+          const list = grid.get(k);
+          if (list) list.push(part, at[i], at[i + 1], at[i + 2]);
+          else grid.set(k, [part, at[i], at[i + 1], at[i + 2]]);
+        }
+      }
+    for (let own = -1; own < this.parts.length; own++) {
+      const { position: p, color: c } = (own < 0 ? this.body : this.parts[own]).attributes;
+      if (!c) continue;
+      for (let i = 0; i < p.count; i++) {
+        const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+        const list = grid.get(key(cell(x), cell(y), cell(z)));
+        if (!list) continue;
+        let near = reach * reach;
+        for (let k = 0; k < list.length; k += 4)
+          if (list[k] > own) near = Math.min(near, (list[k + 1] - x) ** 2 + (list[k + 2] - y) ** 2 + (list[k + 3] - z) ** 2);
+        const much = lerp(0.58, 1, smooth(0.004, reach, Math.sqrt(near)));
+        if (much < 1) c.setXYZ(i, c.getX(i) * much, c.getY(i) * much, c.getZ(i) * much);
+      }
+    }
   }
 
   private corner(i: number): Corner {
@@ -179,6 +220,7 @@ export class Tailor {
 
   private push(s: Skin): void {
     if (!s.index.length) return;
+    if (s.edge.length) this.edges.push({ part: this.parts.length, at: s.edge });
     this.dyed.push({ colour: s.colour, part: this.parts.length });
     this.parts.push(s.geometry());
   }
@@ -447,6 +489,8 @@ export class Tailor {
           if (turn) s.index.push(f, f + k + 1, f + k);
           else s.index.push(f, f + k, f + k + 1);
         }
+    // Only what is turned over has an edge that lies on something.
+    if (turnOver) for (let i = 0; i <= N; i++) s.edge.push(...s.position.slice((i * (M + 1) + 7) * 3, (i * (M + 1) + 7) * 3 + 3));
     const g = s.geometry();
     g.computeVertexNormals();
     this.dyed.push({ colour: o.colour, part: this.parts.length });
@@ -467,6 +511,8 @@ class Skin {
   si: number[] = [];
   sw: number[] = [];
   index: number[] = [];
+  /** Points along its cut edges. */
+  edge: number[] = [];
   private made = new Map<Corner, number>();
   private c = new THREE.Color();
 
@@ -540,6 +586,7 @@ class Skin {
     const c = this.corner(at(p, 1), side, p.w, 0.5);
     const d = this.corner(at(q, 1), side, q.w, 0.5);
     this.index.push(b, a, c, b, c, d);
+    this.edge.push(...this.position.slice(a * 3, a * 3 + 3));
   }
 
   geometry(): THREE.BufferGeometry {
@@ -814,7 +861,7 @@ export const dungarees =
       out: (_x, y) => 0.006 + 0.01 * smooth(1.04, 0.97, y),
       colour,
       kind: 'twill',
-      hides: false,
+      narrow: 2,
     });
     t.wrap({
       where: (x, y, z, tag) => (tag === 'body' && z > 0 ? Math.min(0.056 - Math.abs(x), 1.238 - y, y - 1.13) : -1),
@@ -917,11 +964,13 @@ export const tie =
     g.computeVertexNormals();
     t.sew(g, at, 0.011, colour);
   };
-/** The same shirt with its top button done, for a tie. */
-export const buttoned = (colour: number): Garment =>
-  collar({ colour, kind: 'plain', open: 0.012, round: 0.05, tall: 0.036, fall: 0.036, point: 0.022, out: 0.012, shut: SHUT });
-/** An open shirt collar, as everybody wore under wool. `over` lifts it over something thick, and `snug` is for a slim neck. */
-export const shirt = (colour: number, open = 0.32, over = 0, snug = 0): Garment =>
+/** The same shirt with its top button done, for a tie. `point` is shorter under a coat that closes high, or it comes out through it. */
+export const buttoned = (colour: number, point = 0.022): Garment =>
+  collar({ colour, kind: 'plain', open: 0.012, round: 0.05, tall: 0.036, fall: 0.036, point, out: 0.012, shut: SHUT });
+/**
+ * An open shirt collar, as everybody wore under wool. `over` lifts it over something thick, and `snug` is for a slim neck. With `above` it is
+ * laid on the coat or the straps that were put on before it, that far above them. */
+export const shirt = (colour: number, open = 0.32, over = 0, snug = 0, above?: number): Garment =>
   collar({
     colour,
     kind: 'plain',
@@ -931,6 +980,7 @@ export const shirt = (colour: number, open = 0.32, over = 0, snug = 0): Garment 
     fall: 0.034,
     point: 0.026,
     out: 0.015 + over,
+    above,
   });
 /** Darning, or leather, where the elbows went. */
 export const elbows =

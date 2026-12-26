@@ -168,6 +168,6 @@ export class Gaze {
       this.shut,
       clamp((-0.06 + this.x * this.follow + 0.04 * glad) * (1 - wide) + this.lid, -0.16 + Math.min(0, this.lid), 0.5),
     );
-    this.shade?.value.setX(0.0055 * (1 - 1.7 * m[0]));
+    this.shade?.value.setX(0.0046 * (1 - 1.7 * m[0]));
   }
 }

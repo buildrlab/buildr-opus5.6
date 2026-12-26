@@ -119,6 +119,7 @@ const HERS: FolkLook = {
       point: 0.016,
       out: 0.034,
       thick: 0.004,
+      above: 0.004,
     }),
     garb.sling(0x6b4a2e, 0.0165),
   ],

@@ -338,7 +338,6 @@ export const LOOKS: Record<PersonId, FolkLook> = {
     knit: false,
     neck: 'none',
     wear: [
-      wear.shirt(0xd8d2c4, 0.3, 0.012, 0.007),
       wear.coat({
         colour: 0x2b3850,
         kind: 'knit',
@@ -349,6 +348,7 @@ export const LOOKS: Record<PersonId, FolkLook> = {
         bands: 0x263248,
         buttons: { colour: 0x1a1d26, at: [1.225, 1.16, 1.095, 1.03, 0.965], across: 0 },
       }),
+      wear.shirt(0xd8d2c4, 0.3, 0.012, 0.007, 0.003),
     ],
     hem: hem([{ colour: 0x55544f, from: 1.0, to: 0.4, wide: [0.162, 0.235], round: Math.PI, trim: 0x4c4b47 }]),
   },
@@ -388,7 +388,6 @@ export const LOOKS: Record<PersonId, FolkLook> = {
     wear: [
       wear.trousers(0x3b3c38, 'twill', 0.3),
       wear.wellingtons(0x23302a),
-      wear.shirt(0xc9c6bb, 0.26),
       wear.coat({
         colour: 0x6b5a40,
         kind: 'tweed',
@@ -399,6 +398,7 @@ export const LOOKS: Record<PersonId, FolkLook> = {
         lapels: { wide: 0.05 },
         pockets: [{ x: 0.108, y: 0.955, wide: 0.11, deep: 0.04 }],
       }),
+      wear.shirt(0xc9c6bb, 0.26, 0.004, 0, 0.0075),
       // Tied shut with twine.
       wear.twine(0xa98d54, 1.05, 0.017),
     ],
@@ -439,7 +439,7 @@ export const LOOKS: Record<PersonId, FolkLook> = {
     boots: 0x3a2a1e,
     knit: false,
     neck: 'none',
-    wear: [wear.trousers(0x33465a), wear.shirt(0xbfbcae, 0.34, 0.004, 0.008), wear.dungarees(0x33465a)],
+    wear: [wear.trousers(0x33465a), wear.dungarees(0x33465a), wear.shirt(0xbfbcae, 0.34, 0.004, 0.008, 0.0085)],
   },
   tadhg: {
     scale: 0.77,
@@ -475,7 +475,7 @@ export const LOOKS: Record<PersonId, FolkLook> = {
     stitch: 0.5,
     neck: 'none',
     wear: [
-      wear.shirt(0xd5d2c6, 0.3, 0.011),
+      wear.shirt(0xd5d2c6, 0.3, 0.011, 0, 0.003),
       wear.elbows(0x8a6a48),
       wear.welt(0x42594a, 0.935, 0.985, 0.009),
       // One up, one down.
@@ -637,6 +637,7 @@ export const LOOKS: Record<PersonId, FolkLook> = {
         point: 0.012,
         out: 0.02,
         thick: 0.004,
+        above: 0.004,
       }),
     ],
   },
@@ -663,7 +664,6 @@ export const LOOKS: Record<PersonId, FolkLook> = {
     knit: false,
     neck: 'none',
     wear: [
-      wear.shirt(0xd9d2c4, 0.22, 0.014, 0.007),
       wear.coat({
         colour: 0x54415a,
         kind: 'jersey',
@@ -675,6 +675,7 @@ export const LOOKS: Record<PersonId, FolkLook> = {
         bands: 0x4c3a52,
         buttons: { colour: 0x2e2433, at: [1.3], across: 0 },
       }),
+      wear.shirt(0xd9d2c4, 0.22, 0.014, 0.007, 0.004),
       wear.bib(0xd8d0bd, 1.27, 0.014),
     ],
     hem: hem([
@@ -706,7 +707,6 @@ export const WATCHER: FolkLook = {
   knit: false,
   neck: 'none',
   wear: [
-    wear.shirt(0xcfc7ba, 0.24),
     wear.coat({
       colour: 0x2c2a30,
       kind: 'knit',
@@ -715,6 +715,7 @@ export const WATCHER: FolkLook = {
       to: 0.93,
       bands: 0x26242a,
     }),
+    wear.shirt(0xcfc7ba, 0.24, 0.006, 0, 0.004),
     wear.crossover(0x5b6f96, 0xd9d3c3, 0.017),
   ],
   hem: hem([

@@ -216,6 +216,7 @@ const plantVertex = (kind: Kind) => /* glsl */ `
   // each kind in its own place: 0 sea pink by the shore, 1 daisies and 2 trefoil in bitten turf, 3 buttercups, 4 red clover and 5 scabious in the long grass, 6 tormentil on the heath, 7 bog cotton in its wet
   float turn = fract(lot.x * 5.7 + stray * aSeed.z), sort = heath > 0.5 ? (lie.b < 0.47 ? 7.0 : 6.0) : y < 8.5 && turn < 0.55 ? 0.0 : rank < 0.5 ? (turn < 0.66 ? 1.0 : 2.0) : turn < 0.50 ? 3.0 : turn < 0.78 ? 4.0 : 5.0;
   keep *= smoothstep(0.46, 0.30, sp.r + (aSeed.w - 0.5) * 0.2);
+  float bogF = skBog(root, y); if (bogF > 0.0 && heath <= 0.5) { sort = mix(sort, lie.b < 0.50 || turn > 0.55 ? 7.0 : 6.0, step(0.35, bogF)); keep *= step(fract(lot.x * 3.1 + stray * aSeed.w * 7.0), 1.0 - 0.66 * bogF); } // on the bog, tormentil and bog cotton, and not many
   keep *= max(step(lot.y, 0.50 + uBloom * 0.22 + 0.9 * (patchN - 0.5)), stray);
   keep *= max(smoothstep(-2.0, 4.0, skField(root)), step(0.6, fract(aSeed.w * 17.3))); // the sheep have been at these
   float tall = sort < 0.5 ? 0.55 : sort < 1.5 ? 0.46 : sort < 2.5 ? 0.38 : sort < 3.5 ? 1.15 : sort < 4.5 ? 0.80 : sort < 5.5 ? 1.25 : sort < 6.5 ? 0.42 : 1.0;

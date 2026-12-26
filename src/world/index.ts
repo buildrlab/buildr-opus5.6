@@ -8,7 +8,7 @@ import { makeCloudNoise } from './noise3';
 import { CloudMap } from './clouds';
 import { Atmosphere, shared, tomb as tombLight } from './atmosphere';
 import { Grain } from './grain';
-import { hearth, makeLandTextures, makeWay, shadeLand, wearLand, makeTerrainMaterial, SunMap } from './land';
+import { hearth, makeLandTextures, makeWay, shadeLand, wearLand, yardLand, peatLand, makeTerrainMaterial, SunMap } from './land';
 import { Beams, Shine, Weather } from './effects';
 import { buildPlaces } from './places';
 import { makeNoiseTexture } from './noisetex';
@@ -133,6 +133,13 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   if (blue) sites.una = { position: new THREE.Vector3(blue.x, blue.y, blue.z), yaw: blue.yaw };
   if (plots.far) wilds.clear(plots.far, 12.4, 10); if (plots.lockup) wilds.clear(plots.lockup, 6, 4.6);
   week.show();
+  // the ground itself, once everybody's place on it is known
+  { const q = island.ruins.find((p) => p.kind === 'village'), cuts = week.marks.filter((m) => m.name.startsWith('turf')); if (q) yardLand(tex, { x: q.position.x, z: q.position.z, yaw: q.yaw });
+    root.userData.peat = peatLand(tex, island, q ? q.position : null, [
+      ...island.ruins.map((p) => ({ x: p.position.x, z: p.position.z, r: p.radius + (p.kind === 'village' || p.kind === 'croft' || p.kind === 'pub' ? 14 : 3) })), ...sites.lighthouses.map((l) => ({ x: l.base.x, z: l.base.z, r: 15 })),
+      ...[sites.launch, ...sites.pages, ...sites.shards, ...sites.braziers].map((p) => ({ x: p.position.x, z: p.position.z, r: 5 })), ...week.others(beds), ...(eighth ? [{ x: plots.goal!.x, z: plots.goal!.z, r: 15 }] : []),
+      ...(plots.far ? [{ x: plots.far.x, z: plots.far.z, r: 26 }] : []), ...(plots.lockup ? [{ x: plots.lockup.x, z: plots.lockup.z, r: 14 }] : []),
+    ], cuts); }
   const pier = island.ruins.find((q) => q.kind === 'pier'), burst = new Burst(pier ? { x: pier.position.x, z: pier.position.z, yaw: pier.yaw } : null, ctx.quality); isle.add(burst.object);
   let cover: Cover | null = null;
   const across = new Across(ctx.quality); isle.add(across.object);

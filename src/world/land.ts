@@ -5,7 +5,7 @@ import { CELL, M, N, SIZE, type Island } from './island';
 import { shared } from './atmosphere';
 import { ATM, LAND, RINGS } from './glsl';
 import { GRAIN, GRAIN_SIZE } from './grain';
-import { clamp } from './noise';
+import { clamp, mulberry, Noise, smooth } from './noise';
 
 export interface LandTextures {
   /** Metres, in two half floats to be added up, one texel per grid vertex */
@@ -62,7 +62,7 @@ export function makeLandTextures(island: Island): LandTextures {
   return {
     uPitch: { value: P ? new THREE.Vector4(P.position.x, P.position.z, Math.sin(P.yaw), Math.cos(P.yaw)) : new THREE.Vector4(9e3, 9e3, 0, 1) },
     uField: { value: F ? new THREE.Vector4(F.position.x, F.position.z, Math.sin(F.yaw), Math.cos(F.yaw)) : new THREE.Vector4(9e3, 9e3, 0, 1) },
-    uFar: { value: [new THREE.Vector4(9e3, 9e3, 0, 1), new THREE.Vector4(), new THREE.Vector4(9e3, 9e3, 0, 1)] },
+    uFar: { value: [new THREE.Vector4(9e3, 9e3, 0, 1), new THREE.Vector4(), new THREE.Vector4(9e3, 9e3, 0, 1), new THREE.Vector4(), new THREE.Vector4(9e3, 9e3, 1, 0)] },
     uBeds: { value: bedsUniform([]).map((v) => new THREE.Vector4(...v)) },
     uPitchSize: { value: P ? new THREE.Vector2(P.length / 2, P.width / 2) : new THREE.Vector2(0, 0) },
     tHeight: mk(half, N, THREE.RGFormat, THREE.HalfFloatType, false),
@@ -99,7 +99,7 @@ export function wearLand(tex: LandTextures, doors: readonly { x: number; z: numb
   };
   for (const g of gates) tread(g.x, g.z, 4.6, 0.74);
   for (const s of doors) {
-    tread(s.x, s.z, 4.4, 0.86);
+    tread(s.x, s.z, 5.6, 0.94);
     let best = 45, tx = 0, tz = 0;
     for (let a = 0; a < 64; a++) for (let l = 3; l < best; l += 1.5) { const x = s.x + Math.cos(a * 0.0982) * l, z = s.z + Math.sin(a * 0.0982) * l; if (at(x, z) > 0.72) { best = l; tx = x; tz = z; break; } }
     if (best < 45) for (let l = 0; l <= best; l += 1.2) { const u = l / best, w = Math.sin(u * 3.14) * best * 0.07; tread(s.x + (tx - s.x) * u + ((tz - s.z) / best) * w, s.z + (tz - s.z) * u - ((tx - s.x) / best) * w, 3.3, 0.66); }
@@ -109,7 +109,7 @@ export function wearLand(tex: LandTextures, doors: readonly { x: number; z: numb
 
 /** Lookups into the land textures. Texel centres sit on grid vertices. */
 export const LANDTEX = /* glsl */ `
-uniform sampler2D tHeight; uniform sampler2D tGround; uniform sampler2D tSplat; uniform vec4 uPitch; uniform vec2 uPitchSize; uniform vec4 uField; uniform vec4 uBeds[2]; uniform vec4 uFar[3];
+uniform sampler2D tHeight; uniform sampler2D tGround; uniform sampler2D tSplat; uniform vec4 uPitch; uniform vec2 uPitchSize; uniform vec4 uField; uniform vec4 uBeds[2]; uniform vec4 uFar[5];
 /** Within Manus Friel's field: across and up it, from its middle */
 vec2 skFar(vec2 xz) { vec2 d = xz - uFar[0].xy; return vec2(d.x * uFar[0].w - d.y * uFar[0].z, dot(d, uFar[0].zw)); }
 /** on the Gaelic pitch: along, across (metres from the middle) and how far outside the lines */
@@ -126,6 +126,51 @@ float skHeight(vec2 xz) { vec2 h = texture2D(tHeight, skTex(xz)).rg; return h.r 
 vec3 skNormal(vec2 xz) { vec2 q = texture2D(tGround, skTex(xz)).rg * 2.0 - 1.0; return vec3(q.x, sqrt(max(0.02, 1.0 - dot(q, q))), q.y); }
 `;
 
+/** The street of the village: earth beaten hard by feet, cart and hens in front of the houses, round their gables and between them. Drawn only, as above. */
+export function yardLand(tex: LandTextures, q: { x: number; z: number; yaw: number }) {
+  const t = tex.tSplat.value, d = new Uint8Array(t.image.data as Uint8Array), C = CELL * 2, mid = (M - 1) / 2, n = Math.ceil(26 / C), s = Math.sin(q.yaw), c = Math.cos(q.yaw), nA = new Noise(mulberry(3307));
+  const ci = Math.round(q.x / C + mid), cj = Math.round(q.z / C + mid);
+  // [middle, half its length, half its width]: before Nora's, between hers and Delia's, along the blue house, and round the backs
+  const worn = [[0, 5.2, 9.5, 5.0], [6.2, 0.4, 4.6, 6.0], [12, -3.4, 7.0, 3.8], [-9.0, 0.6, 7.5, 3.6], [-6.4, -4, 2.6, 6.5]] as const;
+  for (let j = cj - n; j <= cj + n; j++) for (let i = ci - n; i <= ci + n; i++) {
+    const x = (i - mid) * C, z = (j - mid) * C, dx = x - q.x, dz = z - q.z, a = dx * c - dz * s, f = dx * s + dz * c, o = (j * M + i) * 4; let k = 0;
+    for (const [x0, z0, rx, rz] of worn) k = Math.max(k, smooth(1.25, 0.55, Math.hypot((a - x0) / rx, (f - z0) / rz) + 0.22 * nA.at(x * 0.16, z * 0.16)));
+    d[o] = Math.max(d[o], 255 * 0.90 * k); d[o + 1] *= 1 - k;
+  }
+  t.image = { data: d, width: M, height: M }; t.needsUpdate = true; tex.uFar.value[4].set(q.x, q.z, 21, 1);
+}
+/** Metres up where the green fields of the island give way to bog, from the first of it to nothing else */
+const BOG = [19, 31] as const;
+/**
+ * The island's moor: black peat where the sods have been cut or the wind has got in under them, and less heather where it is wet.
+ * Like the trodden ground, it is only drawn: the lie of the land and the maps that others read stay as they were. Call before the first frame.
+ */
+export function peatLand(tex: LandTextures, island: Island, home: { x: number; z: number } | null, keep: readonly { x: number; z: number; r: number }[], cuts: readonly { x: number; z: number; yaw: number }[]) {
+  const t = tex.tSplat.value, d = new Uint8Array(t.image.data as Uint8Array), C = CELL * 2, mid = (M - 1) / 2, nA = new Noise(mulberry(7741)), nB = new Noise(mulberry(1193)), black: { x: number; z: number }[] = [];
+  for (let j = 2; j < M - 2; j++) for (let i = 2; i < M - 2; i++) {
+    const x = (i - mid) * C, z = (j - mid) * C, o = (j * M + i) * 4, h = island.heights[j * 2 * N + i * 2]; if (h < BOG[0] || h > 92) continue;
+    const on = smooth(BOG[0], BOG[1], h) * smooth(92, 74, h) * (home ? smooth(26, 44, Math.hypot(x - home.x, z - home.z)) : 1), wet = smooth(-0.10, 0.16, nA.fbm(x * 0.0105 + 21, z * 0.0105 + 4, 2));
+    d[o + 1] *= 1 - 0.62 * on * wet;
+    let k = on * wet * smooth(0.13, 0.05, Math.abs(nB.fbm(x * 0.024 + 3, z * 0.024 + 17, 2) + 0.12 * nA.at(x * 0.11, z * 0.11))) * smooth(46, 6, d[o]) * smooth(0.16, 0.08, island.slopeAt(x, z)); if (k <= 0.02) continue;
+    // never within a stride of the road, however thin the road is on the map
+    for (const [a, b] of [[-2, 0], [2, 0], [0, -2], [0, 2]] as const) k *= smooth(90, 20, d[(clamp(j + b, 0, M - 1) * M + clamp(i + a, 0, M - 1)) * 4]);
+    if (k > 0) k *= smooth(5, 11, island.pitchAt(x, z)) * smooth(4, 10, island.fieldAt(x, z)) * smooth(5, 10, island.loughAt(x, z)) * smooth(4, 10, island.caveAt(x, z));
+    for (const q of keep) { if (k <= 0) break; k *= smooth(q.r, q.r + 6, Math.hypot(q.x - x, q.z - z)); }
+    d[o + 2] = Math.max(d[o + 2], 255 * clamp(k, 0, 1)); if (k > 0.8) black.push({ x, z });
+  }
+  // the floor of a cutting, where the sods are spread
+  for (const q of cuts) {
+    const s = Math.sin(q.yaw), c = Math.cos(q.yaw), n = Math.ceil(8 / C), ci = Math.round(q.x / C + mid), cj = Math.round(q.z / C + mid);
+    for (let j = cj - n; j <= cj + n; j++) for (let i = ci - n; i <= ci + n; i++) {
+      const x = (i - mid) * C - q.x, z = (j - mid) * C - q.z, a = x * c - z * s, f = x * s + z * c, o = (j * M + i) * 4;
+      if (island.heightAt(q.x + x, q.z + z) < 9.5) continue;
+      d[o + 2] = Math.max(d[o + 2], 255 * smooth(1.15, 0.6, Math.hypot(a / 6.2, (f - 0.6) / 5.0)) * smooth(110, 60, d[o]));
+    }
+  }
+  t.image = { data: d, width: M, height: M }; t.needsUpdate = true; tex.uFar.value[3].set(BOG[0], BOG[1], home ? home.x : 9e3, home ? home.z : 9e3);
+  return black;
+}
+
 /** Painted colours of turf and heather, shared by the ground and everything that grows on it. */
 export const TURF = /* glsl */ `
 ${BEDS_GLSL}/** Rushes: dark tufts that stand together where a field is damp */
@@ -140,6 +185,12 @@ vec4 skComb(vec2 p, vec2 gx, vec2 gy, vec2 down, vec2 k) {
     r += w * textureGrad(tNoise, vec2(dot(p, e), dot(p, d)) * k + t * 0.37, vec2(dot(gx, e), dot(gx, d)) * k, vec2(dot(gy, e), dot(gy, d)) * k);
   }
   return r;
+}
+/** How much of the ground is bog: all the high ground of the mainland, and the island's own moor */
+float skBog(vec2 xz, float y) {
+  if (uFar[1].z > 0.5) return smoothstep(30.0, 62.0, y);
+  if (uFar[3].y < 1.0 || y < uFar[3].x) return 0.0; // round the houses, on the sheep's field and by the pitch it has been drained and kept green
+  return smoothstep(uFar[3].x, uFar[3].y, y) * smoothstep(26.0, 44.0, distance(xz, uFar[3].zw)) * smoothstep(3.0, 12.0, skField(xz)) * smoothstep(4.0, 16.0, skPitch(xz).z);
 }
 vec3 skTurf(vec2 xz, float heath, float y) {
   float a = texture2D(tNoise, xz * 0.0041).r;
@@ -160,9 +211,10 @@ vec3 skTurf(vec2 xz, float heath, float y) {
   h = mix(h, vec3(0.210, 0.200, 0.060), smoothstep(0.64, 0.74, tone));
   float k = smoothstep(0.38 - w, 0.62 + w, heath + (b - 0.5) * 0.35);
   vec3 r = mix(g, h, k);
-  // the bog on the mainland is purple moor grass and deer grass: straw and fox-brown over a little green, paler the longer it has stood
-  if (uFar[1].z > 0.5) {
-    float bog = smoothstep(30.0, 62.0, y) * (1.0 - 0.55 * k); vec3 straw = mix(vec3(0.150, 0.138, 0.058), vec3(0.320, 0.262, 0.130), smoothstep(0.34, 0.62, tone + (c - 0.5) * 0.5)); straw = mix(straw, vec3(0.235, 0.140, 0.062), 0.55 * smoothstep(0.52, 0.66, b));
+  // bog is purple moor grass and deer grass: straw and fox-brown over a little green, paler the longer it has stood
+  float bog = skBog(xz, y);
+  if (bog > 0.0) {
+    bog *= 1.0 - 0.55 * k; vec3 straw = mix(vec3(0.150, 0.138, 0.058), vec3(0.320, 0.262, 0.130), smoothstep(0.34, 0.62, tone + (c - 0.5) * 0.5)); straw = mix(straw, vec3(0.235, 0.140, 0.062), 0.55 * smoothstep(0.52, 0.66, b));
     r = mix(r, straw, bog * (0.50 + 0.30 * d));
   }
   return mix(r, vec3(0.30, 0.27, 0.16), smoothstep(85.0, 135.0, y) * 0.6);
@@ -450,10 +502,13 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         // Turf, rock and sand each take a good deal of working out, and most ground is only one of them. So first how much of each
         // shows, and then only those that do. A pixel beside one that needs it works it out too, for the sake of its neighbour's slopes.
         float sea = vW.y - aTide, under = smoothstep(0.0, -0.8, vW.y);
-        float sd = spl.b * (1.0 - rk * smoothstep(0.86, 0.74, wn.y)), peatK = 0.0;
         #ifdef MAIN
-        if (vW.y > 32.0) { peatK = smoothstep(0.34, 0.58, spl.b + (n2 - 0.5) * 0.30 + (gr - 0.5) * 0.30) * (1.0 - rk); sd = 0.0; } // up on the bog there is no sand, only peat
+        #define PEATY 32.0
+        #else
+        #define PEATY 9.3
         #endif
+        float sd = spl.b * (1.0 - rk * smoothstep(0.86, 0.74, wn.y)), peatK = 0.0;
+        if (vW.y > PEATY) { peatK = smoothstep(0.34, 0.58, spl.b + (n2 - 0.5) * 0.30 + (gr - 0.5) * 0.30) * (1.0 - rk); sd = 0.0; } // up on the bog there is no sand, only peat
         { float dune = smoothstep(0.05, 0.22, sd) * smoothstep(0.80, 0.45, sd) * smoothstep(9.0, 6.0, vW.y); if (dune > 0.0) sd += dune * (0.20 + 1.5 * (0.50 - texture2D(tNoise, vW.xz * 0.115).r)); } // among the marram the wind has laid bare sand
         sd = smoothstep(0.38, 0.56, sd + (n2 - 0.5) * 0.35 - (bt.h - 0.5) * 0.30 * smoothstep(40.0, 10.0, eye));
         float pool = sd * smoothstep(-0.7, -1.3, vW.y) * smoothstep(0.42, 0.39, n2) * smoothstep(0.9, 0.97, wn.y) * step(aTide + 0.1, vW.y);
@@ -569,13 +624,11 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           rock *= 1.0 + 0.30 * smoothstep(0.05, 0.0, rv) - 0.35 * smoothstep(0.012, 0.0, rv);
         }
         vec3 col = mix(turf, rock, rk);
-        #ifdef MAIN
-        if (vW.y > 32.0 && spl.b > 0.04) { // a fringe of dead grass hangs over the edge; under it the peat is black where it is wet and brown where the wind has dried it
+        if (vW.y > PEATY && spl.b > 0.04) { // a fringe of dead grass hangs over the edge; under it the peat is black where it is wet and brown where the wind has dried it
           float crumb = texture2D(tNoise, vW.xz * 0.85).a * 0.35 + texture2D(tNoise, vW.xz * 0.31 + 0.2).r * 0.65, pud = texture2D(tNoise, vW.xz * 0.13 + 0.4).r;
           col = mix(col, vec3(0.270, 0.225, 0.120) * (0.55 + 0.9 * crumb), smoothstep(0.10, 0.34, spl.b) * (1.0 - peatK) * 0.55 * (1.0 - rk));
           col = mix(col, mix(vec3(0.034, 0.025, 0.019), vec3(0.098, 0.070, 0.046), smoothstep(0.36, 0.60, pud * 0.6 + crumb * 0.4)) * (0.82 + 0.36 * gr), peatK);
         }
-        #endif
         dent *= 1.0 - rk; sees = mix(sees, 1.0, rk); float rockK = rk;
 
         // sand, shingle and the strand line
@@ -727,6 +780,23 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           rut = wheel1; trail = mix(trail, vec3(0.150, 0.118, 0.084) * (0.55 + 0.9 * bw.h), wheel1 * 0.62); // ground small, and the big stones pressed out to the sides
           #endif
           trail *= 1.0 - 0.18 * rut;
+          float yardK = 0.0;
+          #ifndef MAIN
+          { // where the hens are let out: earth packed smooth, scraped into hollows with the crumbs kicked out behind, and wisps of straw trodden in
+            float yd = uFar[4].w > 0.5 ? smoothstep(uFar[4].z, uFar[4].z * 0.75, distance(vW.xz, uFar[4].xy)) * smoothstep(26.0, 11.0, eye) : 0.0;
+            yardK = yd; if (yd > 0.0) {
+              trail = mix(trail, vec3(0.172, 0.136, 0.098) * (0.62 + 0.80 * bw.h) * (0.78 + 0.44 * n2), 0.45 * yd);
+              vec2 hc = vW.xz / 1.10, hi = floor(hc), hh = fract(sin(vec2(dot(hi, vec2(127.1, 311.7)), dot(hi, vec2(269.5, 183.3)))) * 43758.5453), hp = (hc - hi - 0.32 - 0.36 * hh) * 1.10;
+              float ha = hh.y * 6.283, hs = sin(ha), hk = cos(ha), size = (0.15 + 0.12 * hh.x) * step(0.24, fract(hh.x * 7.7 + hh.y * 3.3)); hp = vec2(hp.x * hk - hp.y * hs, hp.x * hs + hp.y * hk);
+              if (size > 0.01) {
+                float l = length(hp * vec2(1.25, 0.85)) / size + (gr - 0.5) * 0.5, dig = smoothstep(1.0, 0.55, l), heap1 = smoothstep(0.9, 0.2, length((hp - vec2(0.0, size * 1.5)) * vec2(0.8, 1.2)) / size + (bw.h - 0.4) * 0.8) * (1.0 - dig);
+                trail *= 1.0 - yd * dig * (0.44 + 0.18 * sin(hp.x * 95.0 + 2.0 * sin(hp.y * 14.0))); trail = mix(trail, vec3(0.215, 0.172, 0.126) * (0.55 + bw.h), 0.55 * heap1 * yd);
+              }
+              float wisp = smoothstep(0.045, 0.012, abs(texture2D(tNoise, vW.xz * vec2(1.9, 0.75) + n1 * 0.4).g - 0.5)) * smoothstep(0.56, 0.68, texture2D(tNoise, vW.xz * 0.31 + 0.6).r);
+              trail = mix(trail, vec3(0.360, 0.285, 0.140), 0.62 * wisp * yd * smoothstep(12.0, 5.0, eye));
+            }
+          }
+          #endif
           // rain left standing on the way; it dries as the lights come back
           float onT = smoothstep(0.35, 0.65, pw) * (1.0 - sd) * smoothstep(0.93, 0.975, wn.y) * smoothstep(95.0, 70.0, vW.y);
           float pn = texture2D(tNoise, vW.xz * 0.083 + 0.17).r * 0.74 + texture2D(tNoise, vW.xz * 0.27).r * 0.26 - 0.05 * rut + smoothstep(0.50, 0.80, bw.h) * 0.075 + (bw.h - 0.40) * 0.035; // only real stones break the water, not every grain
@@ -739,7 +809,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           trail = mix(trail, vec3(0.036, 0.028, 0.019) * (0.6 + 0.8 * dot(bw.c, vec3(2.0))), smoothstep(0.0, 0.07, deep) * pud * 0.90); // the bed shows through the shallows
           col = mix(col, trail, pt * (1.0 - sd * 0.55));
           dent = mix(dent, bw.s * (1.0 - 0.62 * mud), pt * (1.0 - sd * 0.55)) * (1.0 - pud); sees = mix(sees, bw.o, pt);
-          gloss = max(gloss, pt * mud * (0.55 + 0.35 * smoothstep(0.5, 0.3, bw.h)) * (1.0 - pud));
+          gloss = max(gloss, pt * mud * (1.0 - 0.75 * yardK) * (0.55 + 0.35 * smoothstep(0.5, 0.3, bw.h)) * (1.0 - pud));
           rockK *= 1.0 - pt;
         }
 

@@ -273,7 +273,7 @@ const straps: wear.Garment = (t) =>
 
 const tunic: wear.Garment[] = [
   wear.trousers(0x181d2c, 'serge', 0.09),
-  wear.buttoned(0x9fb7d2),
+  wear.buttoned(0x9fb7d2, 0.011),
   wear.tie(0x12172a),
   wear.coat({
     colour: NAVY,
@@ -396,7 +396,8 @@ export const STRANGERS: Record<GuestId, FolkLook> = {
     wear: [
       wear.trousers(0x4a4033, 'twill', 0.3),
       wear.wellingtons(0x1f2622),
-      wear.shirt(0xcfcabb, 0.28),
+      // Short points, that stay inside the coat.
+      wear.collar({ colour: 0xcfcabb, kind: 'plain', open: 0.28, round: 0.056, tall: 0.03, fall: 0.03, point: 0.004, out: 0.006 }),
       wear.coat({
         colour: 0x57564c,
         kind: 'tweed',
@@ -455,7 +456,7 @@ export const STRANGERS: Record<GuestId, FolkLook> = {
     neck: 'none',
     wear: [
       wear.trousers(0x34343a, 'serge', 0.085),
-      wear.buttoned(0xe9e5dc),
+      wear.buttoned(0xe9e5dc, 0.011),
       wear.tie(0x8a6a1f),
       wear.coat({
         colour: 0xb39468,
@@ -633,7 +634,7 @@ export const STRANGERS: Record<GuestId, FolkLook> = {
     neck: 'none',
     wear: [
       wear.trousers(0x6d7177, 'serge', 0.105),
-      wear.buttoned(0xdfe2e4),
+      wear.buttoned(0xdfe2e4, 0.011),
       wear.tie(0x54303a, 1.155),
       wear.coat({
         colour: 0x73777d,
