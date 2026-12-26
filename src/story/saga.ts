@@ -569,7 +569,7 @@ export const chapters: Chapter[] = [
         good: say("Three. That's three. Sit down, the three of you, you're wasting away.", felt('grieving', 'I am not crying. It is the onions. I will be putting in onions in a minute.')),
         poor: say(felt('worried', 'The Arranmore lifeboat got whoever you did not? Then that is everybody. Say it again. Everybody.'), 'Come in. You went out in that. That is the part I will be telling people.'),
       },
-      { do: 'gather', at: 'pub', who: { colm: 'stand', packie: 'bun', ingrid: 'bun', sorcha: 'stand', tadhg: 'stand' } },
+      { do: 'gather', at: 'pub', who: { delia: 'stand', colm: 'stand', packie: 'bun', ingrid: 'bun', sorcha: 'stand', tadhg: 'stand' } },
       {
         do: 'talk', to: 'colm', near: 70, goal: 'Go to Colm. He has something for you',
         lines: when({

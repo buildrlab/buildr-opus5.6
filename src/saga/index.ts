@@ -889,7 +889,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
   }
 
   /** Which of `turns`, from `yaw`, gives the clearest view of somebody `far` metres off. The first is the one that is wanted. */
-  private clearTurn(at: THREE.Vector3, yaw: number, far: number, turns: number[]): number {
+  private clearTurn(at: THREE.Vector3, yaw: number, far: number, turns: number[], past: THREE.Vector3[] = []): number {
     const { world, colliders } = this.deps;
     const cost = (turn: number) => {
       let n = 0.3 * turns.indexOf(turn);
@@ -897,6 +897,8 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
         const x = at.x + Math.sin(yaw + turn) * d;
         const z = at.z + Math.cos(yaw + turn) * d;
         if (colliders.blocks(x, at.y + 1, z, 0.15) || world.heightAt(x, z) > at.y + 1) n += 1;
+        // Nor with somebody else's shoulder in the way.
+        if (past.some((o) => Math.hypot(o.x - x, o.z - z) < 0.6)) n += 1;
       }
       return n;
     };
@@ -959,7 +961,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
         input.clear();
         return;
       }
-      case 'gather': return this.gather(step);
+      case 'gather': return step === this.welcomed ? undefined : this.gather(step);
       case 'scene': return yield* this.scene(step.id);
       case 'search': return yield* this.search(step);
       case 'question': return yield* this.question(step);
@@ -1116,6 +1118,8 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     this.bring(here, true);
   }
 
+  /** People she has been brought to already, straight out of a game. */
+  private welcomed: Step | null = null;
   private gather(step: Extract<Step, { do: 'gather' }>, again = false): void {
     const { game, life, world } = this.deps;
     const { weather } = game;
@@ -1162,7 +1166,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     }
     if (standing > 4) {
       this.hearth = null;
-      return this.bring(this.crowd(mid, who.filter(([, pose]) => pose !== 'away').map(([id]) => id)).map((p) => ({ ...p, pose: step.who[p.id]! })));
+      return this.bring(this.crowd(mid, who.filter(([, pose]) => pose !== 'away').map(([id]) => id)).map((p) => ({ ...p, pose: step.who[p.id]! })), again);
     }
     // Those who are only sent away take up no room.
     const doorway = step.door && game.porch;
@@ -2239,13 +2243,13 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     if (!state.lockup) position.y = Math.max(position.y, world.heightAt(position.x, position.z) + 0.5);
     target.copy(far).addScaledVector(this.side, 0.1).addScaledVector(v, -0.1);
     // This near, the top of the head would be out of it.
-    target.y -= (this.raised ? 0.34 : 0.1 - 0.065 * this.tight) + LOW * this.offer;
+    target.y -= (this.raised ? 0.34 : 0.1 - 0.065 * this.tight) + LOW * (seated ? 0.6 : 1) * this.offer;
     this.deps.camera.sharp = position.distanceTo(far);
     // A little light from beside the lens, as if off a pale wall, so no face is lost against the sky.
     this.glow.copy(far).addScaledVector(v, -0.95).addScaledVector(this.side, 0.75);
     this.glow.y += 0.45;
     // Across a fire they are further off.
-    return (seated ? 24 : 33) * (1 - 0.2 * this.tight) + narrow * 4 + 2 * this.offer;
+    return (seated ? 24 : 33) * (1 - 0.2 * this.tight) + narrow * 4 + (seated ? 7 : 2) * this.offer;
   };
 
   /* ---------------------------------------------------------------- games and scenes */
@@ -2318,6 +2322,19 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     this.kept.marks.push(`${step.id}:${went ? 'good' : 'poor'}`);
     const lines = went ? step.good : step.poor;
     if (!lines.length) return;
+    const next = day.steps[this.kept.step + 1];
+    if (lifeboat && step.from && next?.do === 'gather') {
+      // Out of the sea and into the yard, where whoever sent her is counting them in.
+      const { stage } = game;
+      yield* stage.fade(1, 0.8);
+      this.welcomed = next;
+      this.gather(next, true);
+      const at = this.due.get(step.from);
+      if (at) this.setOnTheWay(at, 3);
+      yield 0.3;
+      game.director.run(stage.fade(0, 1));
+      return yield* this.talk({ do: 'talk', to: step.from, goal: '', now: true, lines });
+    }
     ui.say(lines.map((l) => ({ ...l, who: l.who === HER ? undefined : l.who ?? (step.from && called(step.from)) })));
     yield () => !ui.speaking;
     if (seen) this.bring([]);
@@ -4064,7 +4081,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     const { world, game: { clock } } = this.deps;
     const upright = innerWidth < innerHeight;
     const { position: p, yaw } = him;
-    const a = yaw + this.clearTurn(p, yaw, 2.8, [-0.42, -0.7, 0.42, 0.7, 0.15, 1, -1]);
+    const a = yaw + this.clearTurn(p, yaw, 2.8, [-0.42, -0.7, 0.42, 0.7, 0.15, 1, -1, 1.3, -1.3], [...EVERYBODY.map((id) => this.body(id)?.position), this.deps.state.player.position].filter((o) => !!o));
     let t = 0;
     return (position, target) => {
       t += clock.dt;
