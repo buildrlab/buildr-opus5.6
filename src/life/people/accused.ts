@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { AnyId, PersonId } from '../../story/people';
 import { clamp, damp, lerp, smooth } from '../rig';
+import { PINCH, type Hold } from '../player/figure';
 import type { Body } from './body';
 import { aimFist } from './moves';
 import type { Islander } from './index';
@@ -43,14 +44,10 @@ export function write(p: Islander<AnyId>, now: number): void {
   const quiver = on * Math.sin(now * 19) * 0.006;
   W.R.at.set(
     -0.085 + 0.09 * (line % 1) * on + quiver,
-    top + 0.055 + 0.02 * (1 - on),
-    near + 0.12 - 0.012 * Math.floor(line) + quiver * 0.6,
+    top + 0.067 + 0.02 * (1 - on),
+    near + 0.131 - 0.012 * Math.floor(line) + quiver * 0.6,
   );
-  // On the edge of the hand, with the pencil between the first two fingers and the thumb: see `pencil`.
-  W.R.fingers.set(0.5, -0.38, 0.78);
-  W.R.palm.set(0.62, -0.75, -0.2);
-  W.R.pole.set(1, -0.5, -0.3);
-  W.R.spread(0.12, 0.3);
+  penHand(W.R);
   b.busyHands = 1;
   b.quick = 7;
   if (!asking) {
@@ -153,13 +150,22 @@ export function doze(p: Islander<AnyId>, now: number, snore?: number): void {
 
 const LEAD = new THREE.Vector3(0.22, -0.8, 0.42).normalize();
 const UP = new THREE.Vector3(0, 1, 0);
-/** Where the stub is in a hand that writes: its point on the page, and the rest of it back over the thumb. */
-export function pencil(stub: THREE.Object3D, hand: THREE.Vector3): void {
+/** A right hand on its edge with a pencil in it, between the thumb and the first two fingers, the others curled under. */
+export function penHand(h: Hold): void {
+  h.fingers.set(0.5, -0.38, 0.78);
+  h.palm.set(0.62, -0.75, -0.2);
+  h.pole.set(1, -0.5, -0.3);
+  h.spread(0.15, 0.5, 0);
+  h.open[1] = 0.42;
+}
+/** Where the stub is in such a hand: held near its point, and the rest of it back over the thumb. */
+export function pencil(stub: THREE.Object3D, h: Hold): void {
   stub.quaternion.setFromUnitVectors(UP, LEAD);
   stub.position
-    .copy(hand)
-    .add(v.set(0.045, -0.045, 0.045))
-    .addScaledVector(LEAD, -0.082);
+    .copy(h.at)
+    .addScaledVector(v.copy(h.palm).normalize(), PINCH.palm)
+    .addScaledVector(v.copy(h.fingers).normalize(), PINCH.along)
+    .addScaledVector(LEAD, 0.03 - 0.082);
 }
 /** Standing over somebody who is sitting down in front of him, with a hand on their shoulder. It could be to hold them back, and it could be the other thing. */
 export function grip(p: Islander<AnyId>, now: number, on?: Islander<AnyId>): void {
@@ -228,11 +234,12 @@ const WAYS: Record<PersonId, (p: Islander<AnyId>, now: number) => void> = {
     const W = p.body!.want;
     for (const S of [1, -1] as const) {
       const h = W.hand(S);
-      h.at.set(0.105 * S, 1.04 + 0.006 * Math.sin(now * 1.7), 0.35);
-      h.fingers.set(-0.45 * S, 0.05, 0.85);
-      h.palm.set(-0.35 * S, 0.95, 0);
+      // The fingers under the plate and the thumbs over the rim.
+      h.at.set(0.128 * S, 1.04 + 0.006 * Math.sin(now * 1.7), 0.35);
+      h.fingers.set(-0.92 * S, 0.02, 0.4);
+      h.palm.set(0, 1, 0);
       h.pole.set(0.8, -1, -0.3);
-      h.spread(0.7);
+      h.pinch();
     }
     W.chest.x = -0.05;
   },
@@ -295,9 +302,9 @@ const WAYS: Record<PersonId, (p: Islander<AnyId>, now: number) => void> = {
     W.L.fingers.set(-0.75, 0.05, 0.65);
     W.L.palm.set(0, 1, -0.25);
     W.L.pole.set(0.6, -1, -0.2);
-    W.R.at.set(-0.13, 1.11, 0.27);
-    aimFist(W.R, -1, DOWN, IN);
-    W.R.pole.set(0.8, -0.8, -0.2);
+    // The pencil is keeping her place, clear of the page.
+    W.R.at.set(-0.115, 1.2, 0.27);
+    penHand(W.R);
   },
   /** The letter flat against his chest, under both hands. */
   colm(p, now) {

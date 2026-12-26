@@ -15,7 +15,8 @@ import { DYE } from './dress';
 import type { Skull } from './head';
 import { Tailor, neckline, opening, type Garment, type Tag } from './wardrobe';
 import { CHILD, PLAIN, makeVisage, type FaceLook } from './visage';
-import { HEAD, KEEPER_BONES, SLOPE, bonesFor, makeFingers } from './model';
+import { handShape } from './hand';
+import { HEAD, KEEPER_BONES, SLOPE, bonesFor } from './model';
 
 type Quality = 'low' | 'medium' | 'high';
 
@@ -120,8 +121,8 @@ export class FolkPattern {
     pair('sleeve', 'arm', [0.163, 1.343, -0.008], [0.287, 1.128, -0.018], 0.054, 0.045, 0.04, { soft: 0.02 });
     pair('sleeve', 'elbow', [0.292, 1.119, -0.02], [0.371, 0.927, 0.008], 0.045, 0.036, 0.03, { soft: 0.015 });
     pair('collar', 'elbow', [0.369, 0.932, 0.007], [0.376, 0.915, 0.0095], 0.039, 0.039, 0.008);
-    pair('skin', 'hand', [0.383, 0.897, 0.012], [0.396, 0.862, 0.02], 0.034, 0.033, 0.01, { squash: [{ n: [0.92, 0.38, 0], s: 0.62 }] });
-    pair('skin', 'hand', [0.385, 0.88, 0.034], [0.388, 0.846, 0.058], 0.0165, 0.014, 0.012);
+    // Only the wrist, and enough inside the hand to join them: the rest of it is in hand.ts.
+    pair('skin', 'hand', [0.383, 0.897, 0.012], [0.389, 0.868, 0.018], 0.033, 0.016, 0.01, { squash: [{ n: [0.92, 0.38, 0], s: 0.62 }] });
     pair('leg', 'thigh', [0.086, 0.87, -0.006], [0.097, 0.5, 0.012], 0.089, 0.06, 0.02, { soft: 0.025 });
     pair('leg', 'knee', [0.098, 0.48, 0.011], [0.098, 0.27, -0.012], 0.057, 0.052, 0.03, { soft: 0.02 });
     pair('sock', 'knee', [0.098, 0.26, -0.012], [0.098, 0.15, -0.02], 0.049, 0.042, 0.004);
@@ -635,38 +636,6 @@ export function neckband(temp: <T extends { dispose(): void }>(t: T) => T, look:
   return bake(round);
 }
 
-/** One hand's fingers in one mesh, closed, with a morph for each that opens it. */
-export function fingered(
-  keep: <T extends { dispose(): void }>(t: T) => T,
-  skinM: THREE.Material,
-  e: 1 | -1,
-  stain?: number,
-): THREE.BufferGeometry {
-  const g = bake(makeFingers(keep, skinM, e));
-  const dye = stain === undefined ? null : new THREE.Color(stain);
-  // Knuckles and finger ends are pinker than the rest.
-  const { position: p, color: c } = g.attributes;
-  for (let i = 0; i < p.count; i++) {
-    const red = 0.3 * Math.exp(-(((p.getY(i) - 0.853) / 0.009) ** 2)) + 0.18 * clamp((0.818 - p.getY(i)) / 0.02);
-    c.setXYZ(i, c.getX(i), c.getY(i) * (1 - red), c.getZ(i) * (1 - red));
-    if (!dye) continue;
-    // Worked in deepest at the finger ends and the knuckles, worn thin and blotched over the back of the hand, gone at the wrist.
-    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
-    const blotch = 0.5 + 0.5 * Math.sin(x * 210 + 2.2 * Math.sin(z * 150 + y * 60)) * Math.sin(y * 190 + 1.7 * Math.sin(x * 130));
-    const k = lerp(0.12, 0.95, smooth(0.885, 0.825, y)) * (1 - 0.42 * blotch * smooth(0.815, 0.86, y)) * smooth(0.915, 0.88, y);
-    // A stain is on skin, and the skin still shows through it.
-    const [r, g2, b] = [c.getX(i), c.getY(i), c.getZ(i)];
-    c.setXYZ(i, lerp(r, dye.r * (0.45 + r), k), lerp(g2, dye.g * (0.45 + g2), k), lerp(b, dye.b * (0.45 + b), k));
-  }
-  g.morphAttributes = { position: [], normal: [] };
-  for (let f = 0; f < 4; f++) {
-    const open = bake(makeFingers(keep, skinM, e, f));
-    g.morphAttributes.position!.push(open.attributes.position);
-    g.morphAttributes.normal!.push(open.attributes.normal);
-  }
-  return g;
-}
-
 export interface FolkMaterials {
   cloth: THREE.Material;
   face: THREE.Material;
@@ -874,7 +843,7 @@ export function makeFolk(
   const skinM = temp(new THREE.MeshStandardMaterial({ color: look.gloves ?? look.face.skin }));
   if (look.neck !== 'none') hang('chest', new THREE.Mesh(keep(neckband(temp, look)), mats.skin), 0, 1.446, -0.003);
   for (const e of [1, -1] as const) {
-    const hand = new THREE.Mesh(keep(fingered(temp, skinM, e, look.stain)), mats.skin);
+    const hand = new THREE.Mesh(keep(handShape(e, { skin: skinM.color, glove: look.gloves !== undefined, stain: look.stain })), mats.skin);
     const bone = e > 0 ? 'handL' : 'handR';
     hang(bone, hand, woman ? -SLOPE.in * e : 0, woman ? -SLOPE.down : 0);
     rig.get(bone).userData.fingers = hand;

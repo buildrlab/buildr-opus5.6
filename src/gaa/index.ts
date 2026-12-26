@@ -2134,9 +2134,12 @@ class Practice implements Gaa {
   }
 
   private tips(): void {
+    const strike = this.sport === 'football' ? 'Kick' : 'Strike';
+    // In goal it is a swipe, and there is nothing on the button.
+    this.hud.first(this.inGoal || this.duel?.away ? '' : strike, this.inGoal || this.duel?.away ? '' : 'hold');
     if (this.still.wondering && !this.inGoal) {
       const { device } = this;
-      this.hud.tip(`Hold down ${device === 'touch' ? 'the round button' : device === 'gamepad' ? '<kbd>X</kbd>' : '<kbd>E</kbd>'}, and let go when the marker is in the colour`);
+      this.hud.tip(`Hold down ${device === 'touch' ? `<b>${strike}</b>` : device === 'gamepad' ? '<kbd>X</kbd>' : '<kbd>E</kbd>'}, and let go when the marker is in the colour`);
       return;
     }
     if (this.inGoal && this.phase === 'after') {
@@ -2167,7 +2170,7 @@ class Practice implements Gaa {
     let text = '';
     if (this.phase === 'after' && this.outcome) text = this.lesson(this.outcome);
     if (this.phase === 'ready' && results.length < 3) {
-      const hold = device === 'touch' ? 'the round button' : device === 'gamepad' ? '<kbd>X</kbd>' : '<kbd>E</kbd> or the mouse button';
+      const hold = device === 'touch' ? `<b>${strike}</b>` : device === 'gamepad' ? '<kbd>X</kbd>' : '<kbd>E</kbd> or the mouse button';
       const aim =
         device === 'touch'
           ? 'Slide either thumb to aim'

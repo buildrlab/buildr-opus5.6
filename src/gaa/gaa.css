@@ -115,10 +115,6 @@
 [data-device='touch'] .gaa.game .g-tap { display: grid; place-items: center; position: absolute; right: calc(var(--safe) + 84px); bottom: calc(var(--edge, var(--safe)) + 74px); width: 68px; height: 68px; padding: 0; border-radius: 50%; font-size: 17px; pointer-events: auto; touch-action: none; }
 [data-device='touch'] .gaa.game .g-foot { right: 175px; }
 [data-device='touch'] .gaa.game .g-meter { width: 100%; }
-/* What the big button does is written on it. */
-#ui.sport .t-use[data-word] svg { display: none; }
-#ui.sport .t-use[data-word]::before { content: attr(data-word); font: italic 23px/1 'Fell', Georgia, serif; }
-#ui.sport .t-use[data-held]::after { display: block; content: attr(data-held); bottom: 20px; font: 500 13px/1 'Alegreya Sans', sans-serif; }
 #ui .gaa.alone .g-tap { display: none; }
 #ui.week .gaa.game:has(.away) [data-ask='games'] { display: none; }
 .gaa.game .g-title { display: block; font: 500 21px/1.1 'Alegreya Sans', sans-serif; font-variant-numeric: lining-nums tabular-nums; }
@@ -136,3 +132,14 @@
 [data-device='touch'] .g-again { left: var(--safe); translate: none; }
 
 #ui.week .gaa.whole [data-ask='games'] { display: none; }
+/* In a game she is low in the middle of the picture, so the words, the key and the meter go to the left of her, and what is said goes under the score. */
+@media (min-width: 700px) and (min-height: 481px) {
+  #ui:not([data-device='touch']) .gaa.game .g-foot { justify-items: start; padding-bottom: 58px; }
+  #ui:not([data-device='touch']) .gaa.game .g-tip { text-align: left; max-width: 300px; }
+  #ui.sport:not([data-device='touch'], #_):has(.gaa.game):not(:has(.finish.on)) .low { top: calc(var(--edge, var(--safe)) + 78px); bottom: auto; }
+}
+/* On a phone's side the goal is in the middle of the picture, so the big words go beside it, above the thumb. */
+@media (max-height: 480px) and (orientation: landscape) {
+  .gaa:not(.game) .g-shout:not(#_) { top: 92px; right: auto; left: var(--safe); width: min(230px, 27vw); text-align: left; font-size: 34px; }
+  .gaa:not(.game) .g-shout small { font-size: 16px; }
+}

@@ -1,4 +1,5 @@
 /** The keeper's body: planted feet, carried hips, cloth and a swinging lantern. */
+import { easyThumb, fullLength } from './hand';
 import * as THREE from 'three';
 import type { Afloat, Cycling, Ctx, GameState, PlayerGesture, Mood } from '../../core/types';
 import { seaAt } from '../../core/swell';
@@ -10,7 +11,7 @@ import { Gaze, sightTo } from './eyes';
 import { Idling } from './idling';
 import type { Sign } from '../people/manner';
 import { Talk } from '../people/talk';
-import { grip } from './figure';
+import { grip, Hold } from './figure';
 import { Feeling } from './mood';
 import { Spring, aim, clamp, damp, lerp, reach, smooth, swingTo, wrapAngle } from '../rig';
 import type { Quad } from '../wild/quad';
@@ -38,6 +39,11 @@ const qChest = new THREE.Quaternion();
 const qNeck = new THREE.Quaternion();
 const qHead = new THREE.Quaternion();
 const qGrip = new THREE.Quaternion();
+const qClasp = new THREE.Quaternion();
+/** Moves in which `sport` says nothing about what the hands are at. */
+const HANDS_FREE: ReadonlySet<string> = new Set(['bowl', 'vault', 'dance', 'show', 'palm']);
+/** With a rod in them, or swinging. */
+const HANDS_SHUT: ReadonlySet<string> = new Set(['fish', 'dance', 'cheer', 'rue']);
 const qHeld = new THREE.Quaternion();
 const qArm = new THREE.Quaternion();
 const qFore = new THREE.Quaternion();
@@ -1491,7 +1497,9 @@ export class KeeperMotion {
       hips.x += O[AT.hx];
       hips.y += O[AT.hy];
       hips.z += O[AT.hz];
-      pitch += O[AT.pitch];
+      pitch += O[AT.pitch] + this.stoop;
+      hips.y -= 0.12 * this.stoop;
+      hips.z -= 0.16 * this.stoop;
       roll += O[AT.roll];
       hipYaw += O[AT.turn];
     }
@@ -1739,6 +1747,7 @@ export class KeeperMotion {
 
     this.hands(dt, st, N, run);
     // Arms
+    this.short = -1;
     for (const S of [1, -1] as const) {
       const n = S > 0 ? 'L' : 'R';
       const sh = this.shoulder(n, v2);
@@ -1793,6 +1802,9 @@ export class KeeperMotion {
       // hands follow the body's lean unless they hold something in front
       H.lerp(G, wgt);
       if (O) H.lerp(v5.fromArray(O, S > 0 ? AT.handL : AT.handR), clamp(O[S > 0 ? AT.holdL : AT.holdR]));
+      const clasped = O ? this.clasp(S, O, st, sh, qClasp, dt) : 0;
+      this.clasps.on[S > 0 ? 0 : 1] = clasped > 0;
+      if (clasped > 0) H.lerp(this.clasps.wrist, clasped);
       if (this.snapW > 0.001) H.lerp(v5.set(0.082 * S, 1.515, 0.265), smooth(0, 1, this.snapW));
       if (N.row > 0.01 && this.boat) {
         // Knuckles up over the grip, wrists flat.
@@ -1832,6 +1844,8 @@ export class KeeperMotion {
       if (N.fly > 0.5) elbowPole.set(S, -0.2, -0.3);
       // A hand held high keeps the elbow out to the side.
       if (!O) elbowPole.lerp(v6.set(0.9 * S, -0.7, 0), 0.8 * smooth(0, 0.25, H.y - sh.y) * upright * (1 - N.air - N.swim * (1 - N.air)));
+      // An arm that reaches across her carries its elbow in front, never back through her ribs.
+      else elbowPole.lerp(v6.set(0.45 * S, -0.75, 0.8), smooth(0.16, -0.04, H.x * S) * clamp(O[S > 0 ? AT.holdL : AT.holdR]));
       // With a hand at her face the elbow hangs, or goes out to the side; never up behind her ear.
       if (S > 0) elbowPole.lerp(v6.set(0.8, this.atFace === SHADE ? -0.45 : -1, 0.1), this.faceW);
       const lu = this.armU;
@@ -1855,6 +1869,7 @@ export class KeeperMotion {
       q1.copy(q2);
       if (S < 0) q1.slerp(q4.setFromEuler(e1.set(-0.3, 0, 0)), 0.55 * N.rw * (1 - N.hook));
       if (S > 0) q1.slerp(this.atFace, this.faceW);
+      if (clasped > 0) q1.slerp(qClasp, clasped);
       if (S > 0 && this.gesture === 'pet') q1.setFromEuler(e1.set(-1.35, -0.2, 0));
       if (N.row > 0.01 && this.boat) q1.slerp(q4.setFromEuler(e1.set(-1.2, 0, 0)).multiply(qHold.setFromAxisAngle(Y, -S * 1.45)), N.row);
       if (N.cycle > 0.01 && this.bike) {
@@ -1862,8 +1877,82 @@ export class KeeperMotion {
       }
       if (D.w > 0.01) q1.slerp(qGrip, D.w);
       if (E.w > 0.01) q1.slerp(qHeld, E.w);
-      B['hand' + n].quaternion.copy(q3.copy(q2).invert()).multiply(q1);
+      const wrist = B['hand' + n].quaternion.copy(q3.copy(q2).invert()).multiply(q1);
+      // That is as much as an arm that hangs needs; a hand on something is turned just as it was told, whatever twist is in the arm.
+      const exact = Math.max(clasped, E.w);
+      if (exact > 0.01) wrist.slerp(q4.copy(qFore).invert().multiply(q1), exact);
     }
+    // Over the ball she bends just as far as it takes to have both hands on the ash.
+    if (O && this.short > -1 && st.player.play?.move === 'address') this.stoop = clamp(this.stoop + this.short * 9 * dt, 0, 0.6);
+    else this.stoop = damp(this.stoop, 0, 9, dt);
+  }
+
+  /** How much further she is bent over than the pose says, and how far a hand was from the hurley: below 0, it has arm to spare. */
+  private stoop = 0;
+  private short = -1;
+
+  private clasps = {
+    hold: new Hold(),
+    wrist: new THREE.Vector3(),
+    axis: new THREE.Vector3(),
+    off: new THREE.Vector3(),
+    /** Which way each hand lay across the ash a moment ago, and whether it was on it. */
+    wasL: new THREE.Vector3(),
+    wasR: new THREE.Vector3(),
+    on: [false, false],
+    /** How far each has closed on it. */
+    k: [0, 0],
+  };
+  /**
+   * Round the hurley, or flat to the side of a football that is between both hands: 0..1, how much. The pose says where on it
+   * the hand is, and this where the wrist must then be, in `clasps.wrist`, and how the hand is turned.
+   */
+  private clasp(S: 1 | -1, O: Float32Array, st: GameState, shoulder: THREE.Vector3, turn: THREE.Quaternion, dt: number): number {
+    const play = st.player.play;
+    const { hold: h, wrist, axis, off } = this.clasps;
+    const w = clamp(O[S > 0 ? AT.holdL : AT.holdR]);
+    if (!play || w < 0.01) return (this.clasps.k[S > 0 ? 0 : 1] = 0);
+    h.at.fromArray(O, S > 0 ? AT.handL : AT.handR);
+    let k = 0;
+    const { move } = play;
+    if (move === 'fish' || (play.sport === 'hurling' && !HANDS_FREE.has(move))) {
+      if (move === 'fish') axis.fromArray(O, AT.handR).sub(off.fromArray(O, AT.handL)).normalize();
+      else axis.fromArray(O, AT.along).normalize();
+      off.copy(h.at).sub(wrist.fromArray(O, AT.grip));
+      const along = off.dot(axis);
+      k = move === 'fish' ? 1 : smooth(0.06, 0.02, off.addScaledVector(axis, -along).length());
+      // Knuckles in line with the arm, as near as the ash allows, and the thumb towards the blade.
+      h.fingers.copy(h.at).sub(shoulder).normalize();
+      // With the blade down by her feet the arm runs along the ash and says little: the hands come onto it from above, palms in.
+      h.fingers.y -= 1.6 * smooth(0.45, 0.7, -axis.y);
+      h.fingers.addScaledVector(axis, -h.fingers.dot(axis)).normalize();
+      // It goes round the ash no faster than a wrist can, also when the arm swings past in line with it.
+      const was = S > 0 ? this.clasps.wasL : this.clasps.wasR;
+      was.addScaledVector(axis, -was.dot(axis));
+      if (this.clasps.on[S > 0 ? 0 : 1] && was.lengthSq() > 0.01) {
+        const apart = was.normalize().angleTo(h.fingers) * Math.sign(off.crossVectors(was, h.fingers).dot(axis) || 1);
+        const most = 11 * dt;
+        h.fingers.copy(was).applyAxisAngle(axis, clamp(apart, -most, most));
+      }
+      was.copy(h.fingers);
+      if (S > 0) h.palm.crossVectors(h.fingers, axis);
+      else h.palm.crossVectors(axis, h.fingers);
+    } else if (play.sport === 'football' && (move === 'carry' || move === 'punt')) {
+      off.fromArray(O, AT.handL).sub(wrist.fromArray(O, AT.handR));
+      k = smooth(0.48, 0.38, off.length()) * clamp(O[S > 0 ? AT.holdR : AT.holdL]);
+      // Its middle is a little ahead of where the pose has the wrists.
+      off.fromArray(O, AT.handL).add(wrist).multiplyScalar(0.5);
+      h.at.set(off.x + 0.118 * S, off.y + 0.005, off.z + 0.045);
+      h.fingers.set(-0.28 * S, 0.12, 1);
+      h.palm.set(-S, 0.2, -0.28);
+    }
+    // A hand closes on a thing and lets go of it over a few frames, however fast it comes.
+    const i = S > 0 ? 0 : 1;
+    k = this.clasps.k[i] = damp(this.clasps.k[i], k, 16, dt);
+    if (k < 0.01) return 0;
+    grip(S, h, wrist, turn);
+    if (play.sport === 'hurling') this.short = Math.max(this.short, wrist.distanceTo(shoulder) - 0.985 * (this.armU + this.armF));
+    return k * w;
   }
 
   /** How the free hand is turned when it is up at her face, and how far it has got. */
@@ -1882,6 +1971,10 @@ export class KeeperMotion {
       (st.player.posing && this.gesture === 'none') ||
       N.swim > 0.5;
     const shut = this.ball.on || this.holding || this.pole >= 0 || this.snapW > 0.3 || this.gesture === 'read' || this.gesture === 'ring';
+    // Open round a football; shut on a hurley.
+    const football = st.player.play?.sport === 'football' && !HANDS_SHUT.has(st.player.play.move);
+    /** Round the strap of her bag. */
+    const hooked = this.idling.kind === 'strap' ? this.idling.w : 0;
     const whistle = this.gesture === 'whistle';
     if (whistle) this.atFace = FIFE;
     else if (this.gesture === 'lookout' || this.gusty > 0 || this.idling.kind === 'brow') this.atFace = SHADE;
@@ -1903,14 +1996,21 @@ export class KeeperMotion {
     for (let i = 0; i < 4; i++) {
       const easy = lerp(0.62 - 0.1 * i, 0.16, run) + 0.05 * Math.sin(this.time * 0.8 + i) + 0.4 * this.halt;
       const said = tells ? (sign === 'count' ? (i < many ? 1 : 0) : TELL[sign][4] - 0.08 * i) : -1;
-      const to = said >= 0 ? said : whistle ? (i < 2 ? 0.8 : 0) : flat ? 0.95 - 0.06 * i : shut ? 0 : easy * free;
+      const to = said >= 0 ? said : whistle ? (i < 2 ? 0.8 : 0) : flat ? 0.95 - 0.06 * i : football ? 0.72 : shut ? 0 : easy * free;
       L[i] = damp(L[i], clamp(to), 9, dt);
       // The other has the lantern.
-      R[i] = damp(R[i], N.swim > 0.5 ? 0.9 : easy * this.bare, 9, dt);
+      R[i] = damp(R[i], N.swim > 0.5 ? 0.9 : football ? 0.72 : this.ball.on ? 0 : easy * this.bare * (1 - hooked), 9, dt);
       if (this.held.w > 0.01) {
         L[i] = lerp(L[i], this.held.L.open[i], this.held.w);
         R[i] = lerp(R[i], this.held.R.open[i], this.held.w);
       }
+    }
+    for (const [hand, h] of [
+      [L, this.held.L],
+      [R, this.held.R],
+    ] as const) {
+      hand[4] = lerp(easyThumb(hand), h.thumbs, this.held.w);
+      fullLength(hand);
     }
   }
 

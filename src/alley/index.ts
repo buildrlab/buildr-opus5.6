@@ -3,6 +3,7 @@
  * She runs to the ball by herself; the player times the blow and says where it goes. The core hands over the player and the
  * camera while `active`. Everything about the ball is in the alley's own frame (see ball.ts): x is to the left.
  */
+import { bigWord } from '../pastime/word';
 import { Kind, Still } from '../pastime/kind';
 import { across, nearer } from '../pastime/small';
 import { even } from '../game/form';
@@ -969,14 +970,16 @@ class Alley implements Sport {
     const { hud, phase, learnt } = this;
     hud.bar(device);
     this.signal(device);
-    if (this.still.wondering) return hud.tip(`${device === 'touch' ? 'Tap the round button' : `Press ${device === 'gamepad' ? '<kbd>X</kbd>' : '<kbd>E</kbd>'}`} to hit the ball. She does the running`);
+    const serving = phase === 'serve' && this.server === 'her';
+    bigWord(hud.root, serving ? 'Serve' : 'Hit');
+    if (this.still.wondering) return hud.tip(`${device === 'touch' ? 'Tap <b>Serve</b>' : `Press ${device === 'gamepad' ? '<kbd>X</kbd>' : '<kbd>E</kbd>'}`} to start. She does the running`);
     const touch = device === 'touch';
-    const hit = touch ? 'the round button' : device === 'gamepad' ? '<kbd>X</kbd>' : '<kbd>E</kbd> or <kbd>Space</kbd>';
+    const hit = touch ? (serving ? '<b>Serve</b>' : '<b>Hit</b>') : device === 'gamepad' ? '<kbd>X</kbd>' : '<kbd>E</kbd> or <kbd>Space</kbd>';
     const steer = touch || device === 'gamepad' ? 'the stick' : '<kbd>A</kbd><kbd>D</kbd>';
     if (phase === 'serve' && this.server === 'her') {
       const n = this.points;
       if (learnt < 1 || n === 0)
-        hud.tip(`Press ${hit} to serve. ${touch || device === 'gamepad' ? 'The stick picks' : `${steer} pick`} the side`);
+        hud.tip(`Press ${hit}${touch ? '' : ' to serve'}. ${touch || device === 'gamepad' ? 'The stick picks' : `${steer} pick`} the side`);
       else if (n < 3) hud.tip('One bounce is allowed. Two, and the point is gone');
       else
         hud.tip(
@@ -991,7 +994,8 @@ class Alley implements Sport {
           ? `Press ${hit} when the ring closes on the ball`
           : `Aim away from ${this.name} with ${steer}. ${touch || device === 'gamepad' ? 'Down' : '<kbd>S</kbd>'} sends it high and deep`,
       );
-    else if (phase !== 'rally' || learnt >= 6) hud.tip('');
+    // His turn: nothing to press, and the word about the serve is out of date.
+    else hud.tip('');
   }
 
   /* ---------------------------------------------------------------- the view */
@@ -1013,9 +1017,11 @@ class Alley implements Sport {
       quick = 7;
       fov = tall ? 62 : 44;
     } else if (phase === 'over') {
-      const a = 0.5 + 0.12 * Math.min(this.t, 9);
+      // Round to the front of them, and no further: from the side there is no room to have both in the picture.
+      const a = 0.3 + 0.1 * Math.min(this.t, 3);
       this.toWorld(
-        { x: her.x + Math.sin(a) * (tall ? 4 : 3.4), y: 1.9, z: Math.min(her.z + Math.cos(a) * (tall ? 5.2 : 3.6), FRONT - 0.5) },
+        // Between the walls: from outside them there is only concrete to see.
+        { x: clamp(her.x + Math.sin(a) * (tall ? 4 : 3.4), 0.6 - HALF, HALF - 0.6), y: 1.9, z: Math.min(her.z + Math.cos(a) * (tall ? 5.2 : 3.6), FRONT - 0.5) },
         v,
       );
       this.toWorld({ x: her.x * 0.7 + this.him.x * 0.3, y: 1.15, z: her.z * 0.7 + this.him.z * 0.3 }, w);

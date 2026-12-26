@@ -2,8 +2,8 @@
 .trial { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0.4s; }
 .trial.on { opacity: 1; visibility: visible; }
 /* Captions clear the orders. */
-#ui.sport:not(#_):has(.trial.on) .low { top: auto; bottom: calc(var(--edge, var(--safe)) + 104px); }
-@media (max-width: 700px) { #ui.sport[data-device='touch']:not(#_):has(.trial.on) .low { bottom: calc(var(--edge, var(--safe)) + 54px); } }
+#ui.sport:not(#_):has(.trial.on:not(.over)) .low { top: auto; bottom: calc(var(--edge, var(--safe)) + 104px); }
+@media (max-width: 700px) { #ui.sport[data-device='touch']:not(#_):has(.trial.on:not(.over)) .low { bottom: calc(var(--edge, var(--safe)) + 54px); } }
 #ui:has(.trial.on) .t-use { display: none; }
 #ui:has(.trial.on) .tune { bottom: auto; top: calc(var(--edge, var(--safe)) + 62px); }
 .trial p { margin: 0; }
@@ -60,7 +60,7 @@
 /* On its side: an order at each thumb, and nothing over her and Bosun in the middle. */
 @media (max-height: 480px) {
   /* What Packie says goes under the sheep, and just over Leave. */
-  #ui.sport:not(#_):has(.trial.on) .low { bottom: calc(var(--edge, var(--safe)) + 52px); }
+  #ui.sport:not(#_):has(.trial.on:not(.over)) .low { bottom: calc(var(--edge, var(--safe)) + 52px); }
   .t-top { width: min(360px, 100% - 2 * var(--safe) - 236px); }
   .t-part { display: none; }
   .t-steps { grid-row: 1; }

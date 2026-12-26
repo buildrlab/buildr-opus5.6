@@ -1,4 +1,5 @@
 /** Handball on screen: the score, how long the rally has gone, and what to do next. */
+import { bigWord } from '../pastime/word';
 import type { Input } from '../core/input';
 import { Cue } from '../pastime/cue';
 import './alley.css';
@@ -50,6 +51,7 @@ export class Hud {
     this.asked = null;
     this.root.classList.toggle('on', on);
     if (!on) this.shout('', 0);
+    if (!on) bigWord(this.root);
   }
 
   ask(): 'leave' | null {

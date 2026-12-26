@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { AnyId } from '../../story/people';
 import type { Exhibit } from '../../core/types';
 import { lerp, smooth } from '../rig';
-import type { Hold } from '../player/figure';
+import { PINCH, type Hold } from '../player/figure';
 import type { Islander } from './index';
 import type { Prop } from './papers';
 
@@ -100,7 +100,7 @@ export class Showing {
         h.fingers.set(0, 0.85, 0.5);
         h.palm.set(0, -0.5, 0.85);
         h.pole.set(0.5, -1, -0.2);
-        h.spread(0.05);
+        h.pinch();
       } else {
         // The back of the hand, and then the palm of it.
         const over = smooth(1.5, 2.1, t % 5) * smooth(4.9, 4.3, t % 5);
@@ -144,11 +144,14 @@ export class Showing {
       const S = this.side(prop);
       const h = now.hand(S);
       if (grip === 'hung') {
-        o.position.copy(h.at).addScaledVector(Z.copy(h.fingers).normalize(), 0.052);
-        o.position.y -= 0.018;
+        o.position.copy(h.at).addScaledVector(Z.copy(h.fingers).normalize(), 0.006);
+        o.position.y -= 0.004;
         o.rotation.set(0.1 * Math.sin(this.t * 3.1) * Math.exp(-0.5 * this.t) + 0.02 * Math.sin(this.t * 1.9), 0.5, 0);
       } else if (grip === 'fist') {
-        o.position.copy(h.at).addScaledVector(Z.copy(h.fingers).normalize(), 0.055).addScaledVector(X.copy(h.palm).normalize(), 0.028);
+        o.position
+          .copy(h.at)
+          .addScaledVector(Z.copy(h.fingers).normalize(), PINCH.along)
+          .addScaledVector(X.copy(h.palm).normalize(), PINCH.palm);
         o.position.x -= 0.09 * S;
         o.rotation.set(0, 0, 0.1);
       } else if (grip === 'both') {
@@ -156,12 +159,12 @@ export class Showing {
         X.subVectors(now.L.at, now.R.at);
         frame(o);
         o.position.addVectors(now.L.at, now.R.at).multiplyScalar(0.5);
-        o.position.addScaledVector(Y, (prop.high / 2) * k).addScaledVector(Z, 0.011);
+        o.position.addScaledVector(Y, (prop.high / 2) * k).addScaledVector(Z, PINCH.palm);
       } else if (grip === 'corner') {
         Z.copy(h.palm).normalize();
         X.set(1, 0.07 * S, 0);
         frame(o);
-        o.position.copy(h.at).addScaledVector(Z, 0.011);
+        o.position.copy(h.at).addScaledVector(Z, PINCH.palm);
         o.position.addScaledVector(X, -S * (prop.wide / 2 - 0.026) * k).addScaledVector(Y, (prop.high / 2 + 0.008) * k);
       }
     }
@@ -180,7 +183,7 @@ function corner(h: Hold, S: 1 | -1, x: number, y: number, z: number): void {
   h.fingers.set(-0.42 * S, 0.88, -0.28);
   h.palm.set(-0.05 * S, 0.3, 0.95);
   h.pole.set(0.55, -1, -0.25);
-  h.spread(0.6);
+  h.pinch();
 }
 /** At the pocket on that side. */
 function stow(h: Hold, S: 1 | -1, y: number): void {

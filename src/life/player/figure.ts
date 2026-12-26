@@ -4,6 +4,7 @@
  * facing +Z with the left at +X.
  */
 import * as THREE from 'three';
+import { easyThumb, setFingers } from './hand';
 import { aim, reach, smooth, swingTo, type Rig } from '../rig';
 
 const v1 = new THREE.Vector3();
@@ -23,6 +24,9 @@ const qHand = new THREE.Quaternion();
 /** Middle of a closed grip, from the wrist, in the hand's resting space. */
 const GRIP = [new THREE.Vector3(-0.004, -0.05, 0.02), new THREE.Vector3(0.004, -0.05, 0.02)];
 
+/** Where thumb and fingertips meet in a hand that pinches, from the middle of a closed grip: towards the palm, and along the fingers. */
+export const PINCH = { palm: 0.024, along: 0.036 } as const;
+
 /** Where a hand holds, which way its fingers run and which way its palm looks. */
 export class Hold {
   at = new THREE.Vector3();
@@ -38,14 +42,26 @@ export class Hold {
     this.palm.copy(h.palm);
     this.pole.copy(h.pole);
     for (let i = 0; i < 4; i++) this.open[i] = h.open[i];
+    this.thumb = h.thumb;
     return this;
   }
+  /** The thumb: 0 closed over the first finger, 1 out beside it. Below 0 it goes with the fingers. */
+  thumb = -1;
+  /** Where the thumb will be. */
+  get thumbs(): number {
+    return this.thumb < 0 ? easyThumb(this.open) : this.thumb;
+  }
   /** All the fingers alike, or the first by itself. */
-  spread(k: number, first = k): this {
+  spread(k: number, first = k, thumb = -1): this {
     const o = this.open;
+    this.thumb = thumb;
     o[0] = first;
     o[1] = o[2] = o[3] = k;
     return this;
+  }
+  /** Thumb against the ends of the fingers, as for paper: it goes PINCH.palm from the middle of the grip. */
+  pinch(): this {
+    return this.spread(0.5, 0.5, 0);
   }
 }
 
@@ -155,7 +171,7 @@ export class Figure {
       .quaternion.copy(q3.copy(q2).invert())
       .multiply(qHand);
     const fingers = (rig.get('hand' + n).userData.fingers as THREE.Mesh | undefined)?.morphTargetInfluences;
-    if (fingers) for (let i = 0; i < 4; i++) fingers[i] = h.open[i];
+    if (fingers) setFingers(fingers, h.open, h.thumbs);
   }
 
   /** Points two bones from a to b to c. Leaves the lower bone's turn in q2. */

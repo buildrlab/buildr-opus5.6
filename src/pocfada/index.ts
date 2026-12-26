@@ -889,8 +889,8 @@ class PocFada implements Sport {
     const touch = device === 'touch';
     hud.bar(device);
     if (this.still.wondering)
-      return hud.tip(`Hold down ${touch ? 'the round button' : device === 'gamepad' ? '<kbd>X</kbd>' : '<kbd>E</kbd>'}, watch the marker, and let go in the green`);
-    const use = touch ? 'the round button' : device === 'gamepad' ? '<kbd>X</kbd>' : '<kbd>E</kbd> or the mouse button';
+      return hud.tip(`Hold down ${touch ? '<b>Puck</b>' : device === 'gamepad' ? '<kbd>X</kbd>' : '<kbd>E</kbd>'}, watch the marker, and let go in the green`);
+    const use = touch ? '<b>Puck</b>' : device === 'gamepad' ? '<kbd>X</kbd>' : '<kbd>E</kbd> or the mouse button';
     if (this.phase === 'aim') {
       const turn = touch
         ? 'Drag to aim'

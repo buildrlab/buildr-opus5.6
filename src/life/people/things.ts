@@ -635,14 +635,15 @@ export const teaTable = () =>
     return out;
   });
 
-/** One of Delia's cups, as a right hand has it: the hand is at the origin, with the cup beside the palm. */
+/** One of Delia's cups, held by its ear: two fingers are through it, round the origin, and the cup is beyond them. */
 export const teacup = () =>
   bench((keep, m) => {
     const white = m(0xf7f5ee);
-    const [x, y, z] = [0.052, 0.012, 0.062];
-    const ear = new THREE.Mesh(keep(new THREE.TorusGeometry(0.014, 0.0035, 6, 12)), white);
-    ear.position.set(x - 0.034, y, z - 0.026);
-    ear.rotation.y = -0.65;
+    const [x, y, z] = [0, 0.01, 0.083];
+    const ear = new THREE.Mesh(keep(new THREE.TorusGeometry(0.021, 0.0042, 7, 20)), white);
+    ear.position.set(x, y - 0.003, 0.026);
+    ear.rotation.y = Math.PI / 2;
+    ear.scale.x = 1.3;
     return [
       cyl(keep, white, 0.022, 0.039, 0.055, x, y, z, 24),
       cyl(keep, m(0x37639a), 0.0395, 0.04, 0.006, x, y + 0.023, z, 24),

@@ -1,4 +1,5 @@
 /** Score, wind, power and the choice of drill, on screen. */
+import { bigWord } from '../pastime/word';
 import type { Input } from '../core/input';
 import { Cue } from '../pastime/cue';
 import { shellRow } from '../ui/shells';
@@ -184,15 +185,7 @@ export class Hud {
   }
   /** The word on the big button, and under it what holding it does. Nothing puts the hand back. The second button goes when it would only do the same. */
   first(word: string, held = '', alone = false): void {
-    const big = this.root.closest('#ui')?.querySelector<HTMLElement>('.t-use');
-    if (big && (big.dataset.word ?? '') !== word) {
-      if (word) big.dataset.word = word;
-      else delete big.dataset.word;
-    }
-    if (big && (big.dataset.held ?? '') !== held) {
-      if (held) big.dataset.held = held;
-      else delete big.dataset.held;
-    }
+    bigWord(this.root, word, held);
     this.root.classList.toggle('alone', alone);
   }
   private board = '';

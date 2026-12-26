@@ -51,3 +51,5 @@
 .o-water b { display: block; height: 100%; background: #6fb7d6; transform-origin: left; }
 /* The words go over the button, so that it never moves from under a thumb. */
 .callout:is([data-scene='haul'], [data-scene='bail']) .o-tip { order: -1; }
+/* On a bigger screen the words go in the sky, over the flare and not over the boat. */
+@media (min-width: 601px) and (min-height: 481px) { #ui.sport:not(#_):has(.callout.on:not(.over)) .low { top: calc(var(--edge, var(--safe)) + 62px); bottom: auto; } }

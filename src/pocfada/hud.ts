@@ -1,4 +1,5 @@
 /** The long puck on screen: which puck it is, how far there is to go, the wind, and how hard this one will be struck. */
+import { bigWord } from '../pastime/word';
 import type { Input } from '../core/input';
 import { Cue } from '../pastime/cue';
 import './pocfada.css';
@@ -56,6 +57,7 @@ export class Hud {
     this.open = on;
     this.asked = null;
     this.root.classList.toggle('on', on);
+    bigWord(this.root, on ? 'Puck' : '', on ? 'hold' : '');
     if (!on) this.shout('', 0);
   }
 

@@ -9,7 +9,8 @@ import { flesh, leather as grained, woolly } from './fabric';
 import { tailor } from './dress';
 import { growHair, type Hair } from './hair';
 import { thinned } from '../thin';
-import { FolkPattern, fingered, folkMaterial, folkMaterials, neckband, type FolkLook } from './folk';
+import { handShape } from './hand';
+import { FolkPattern, folkMaterial, folkMaterials, neckband, type FolkLook } from './folk';
 import * as garb from './wardrobe';
 import { CLOTH } from './wardrobe';
 import { browShape, faceShape, lipShape } from './face';
@@ -229,7 +230,7 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   if (!low) flesh(skinM);
   const scrap: { dispose(): void }[] = [];
   const fingers = ([1, -1] as const).map((e) => {
-    const hand = new THREE.Mesh(keep(fingered((t) => (scrap.push(t), t), skinM, e)), skinM);
+    const hand = new THREE.Mesh(keep(handShape(e, { skin: skinM.color })), skinM);
     put(e > 0 ? 'handL' : 'handR', hand, -SLOPE.in * e, -SLOPE.down, 0);
     return hand.morphTargetInfluences!;
   });
@@ -775,30 +776,4 @@ export function makeFace(keep: Keep, quality: 'low' | 'medium' | 'high', look: F
     face.add(ear);
   }
   return { face, eyes, brows, pupils, lips, skinned, skin: skinned.material };
-}
-
-/** Fingers, loosely closed, or with one of them (0 the first, 3 the little one) held out straight. The palm is part of the body. */
-export function makeFingers(keep: Keep, skinM: THREE.Material, e: 1 | -1, out = -1): THREE.Group {
-  const rod = rods(keep);
-  const hand = new THREE.Group();
-  for (let f = 0; f < 4; f++) {
-    const z = 0.047 - f * 0.0175;
-    const long = [0.92, 1, 0.97, 0.8][f];
-    const k0: V3 = [0.398 * e, 0.853, z];
-    const k1: V3 = [(0.402 - 0.004 * f * 0.3) * e, 0.853 - 0.031 * long, z + 0.002];
-    const k2: V3 = [0.379 * e, 0.853 - 0.047 * long, z + 0.003];
-    const k3: V3 = [0.363 * e, 0.853 - 0.034 * long, z + 0.002];
-    if (f === out) {
-      // Fanned a little, and never quite straight.
-      const fan = (1.5 - f) * 0.0022;
-      k1[0] = 0.4 * e;
-      k1[1] = 0.853 - 0.038 * long;
-      k2.splice(0, 3, 0.3965 * e, 0.853 - 0.065 * long, z + 0.002 + fan * 1.6);
-      k3.splice(0, 3, 0.388 * e, 0.853 - 0.086 * long, z + 0.002 + fan * 2.6);
-      k1[2] += fan;
-    }
-    const r = 0.0104 - (f === 3 ? 0.0013 : 0);
-    hand.add(rod(k0, k1, r, skinM), rod(k1, k2, r * 0.95, skinM), rod(k2, k3, r * 0.88, skinM));
-  }
-  return hand;
 }

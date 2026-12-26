@@ -396,7 +396,8 @@ class Weaving implements Sport {
     const { shells, hint } = reward('loom', kept);
     const ending: Ending = {
       title: `${cap(names[0])} and ${names[1]}, flecked with ${names[2]}`,
-      result: `${tight} of ${w.cloth.length} throws lie even`,
+      // Nobody is told that none of it was any good.
+      result: tight * 4 < w.cloth.length ? `A cloth of ${w.cloth.length} throws` : `${tight} of ${w.cloth.length} throws lie even`,
       shells,
       best: `${score} out of 100. ${score > best ? (best ? `Your best yet, by ${score - best}.` : 'That is the one to beat.') : `Your best is ${best}.`}`,
       hint: harder

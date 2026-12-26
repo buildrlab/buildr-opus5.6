@@ -356,7 +356,7 @@ class Trials implements Sport {
       result: `${judge.total} points`,
       shells,
       best: `${was === 0 ? '' : record ? 'Your best yet. ' : `Your best is ${was}. `}${next ? `Next shell at ${ASKS.trial.at[shells]}${total < judge.total ? ', with livelier sheep' : ''}` : ''}`,
-      hint: !penned && judge.total < 10 ? 'Press only the button that is lit, and give him time to do it before the next.' : lost(worst) > 0 || !penned ? WHY[worst] : 'Not a point dropped. Even Bosun is quiet.',
+      hint: !penned && judge.total <= 10 ? 'Press only the button that is lit, and give him time to do it before the next.' : lost(worst) > 0 || !penned ? WHY[worst] : 'Not a point dropped. Even Bosun is quiet.',
       again: 'Run it again',
     };
   }

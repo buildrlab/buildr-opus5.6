@@ -10,6 +10,10 @@ import { bench } from './things';
 import type { Pulse } from './clap';
 import type { Islander } from './index';
 
+const v = new THREE.Vector3();
+const w = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
+
 /** From the back of the neck to the edge: height, half width, and how far it stands out before and behind. */
 const FALL: readonly (readonly [y: number, wide: number, front: number, back: number])[] = [
   [1.452, 0.098, 0.082, 0.112],
@@ -180,7 +184,7 @@ export const bun = () =>
     }
     const whole = new THREE.Group();
     whole.add(...out);
-    whole.position.set(0.012, 0.002, 0.06);
+    whole.position.set(0.022, 0.002, 0.034);
     return [whole];
   });
 
@@ -266,7 +270,7 @@ export function eating(p: Islander<AnyId>, now: number, pulse: Pulse): void {
   R.fingers.set(lerp(0.75, 0.5, up), lerp(0.12, 0.62, up), lerp(0.55, -0.38, up));
   R.palm.set(lerp(-0.1, 0.3, up), lerp(0.9, 0.25, up), lerp(-0.3, -0.85, up));
   R.pole.set(0.6, -1, 0);
-  R.spread(0.22);
+  R.spread(0.5, 0.45, 0.3);
   W.nod = 0.1 * up;
   // Eyes front for the bite: his head must be where the bun is going.
   if (up > 0.02) b.look = p.eyes.set(p.position.x + Math.sin(p.yaw) * 3, p.position.y + 1.45, p.position.z + Math.cos(p.yaw) * 3);
@@ -303,16 +307,17 @@ export function laden(p: Islander<AnyId>, now: number): void {
   // Down with the weight of it, and swinging a little with his step.
   const go = clamp(b.speed / 0.9);
   const swing = Math.sin(b.step * Math.PI * 2) * 0.055 * go;
-  R.at.set(-0.268, 0.775, 0.02 + swing);
+  R.at.set(-0.27, 0.815, 0.02 + swing);
   R.fingers.set(0.05, -1, 0.08);
   R.palm.set(1, 0, 0);
   R.pole.set(0.35, -0.2, -1);
   R.spread(0.02);
-  L.at.set(0.115, 1.045, 0.262);
-  L.fingers.set(-0.75, 0.1, 0.35);
-  L.palm.set(-0.35, 0.3, -0.9);
+  // The loaf sits on his hand, against his chest.
+  L.at.set(0.075, 1.05, 0.31);
+  L.fingers.set(-0.9, 0.12, 0.25);
+  L.palm.set(-0.05, 0.97, 0.12);
   L.pole.set(0.7, -1, -0.45);
-  L.spread(0.6);
+  L.spread(0.72, 0.72, 0.9);
   // A shoulder lower on the side of the case.
   W.spine.z = -0.035;
   W.chest.z = -0.02;
@@ -326,11 +331,12 @@ export function luggage(p: Islander<AnyId>): void {
   const { case: papers, loaf: bread } = p.parts;
   const { L, R } = p.body!.now;
   if (papers?.visible) {
-    papers.position.copy(R.at).addScaledVector(R.fingers, 0.024 / R.fingers.length());
+    papers.position.copy(R.at).addScaledVector(R.fingers, 0.008 / R.fingers.length());
     papers.rotation.set((R.at.z - 0.02) * -1.4, 0.04, 0.03);
   }
   if (bread?.visible) {
-    bread.position.set(L.at.x + 0.085, L.at.y + 0.055, L.at.z - 0.075);
-    bread.rotation.set(1.05, 0, -0.75);
+    v.copy(L.palm).normalize();
+    bread.quaternion.setFromUnitVectors(UP, v);
+    bread.position.copy(L.at).addScaledVector(v, 0.045).addScaledVector(w.copy(L.fingers).normalize(), 0.025);
   }
 }

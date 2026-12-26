@@ -7,6 +7,7 @@
 .al-board p { display: flex; align-items: baseline; gap: 12px; font: 500 20px/1.1 'Alegreya Sans', sans-serif; }
 .al-board p:first-child { justify-content: flex-end; }
 .al-board b { font: 500 40px/1 'Alegreya Sans', sans-serif; font-variant-numeric: lining-nums tabular-nums; }
+.al-board p span { white-space: nowrap; }
 .al-board .serves span { color: var(--lamp); }
 .al-board .serves span::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: currentColor; }
 .al-board small { grid-column: 1 / 3; text-align: center; font: 500 15px/1 'Alegreya Sans', sans-serif; font-variant-numeric: lining-nums; opacity: 0.85; }
@@ -44,7 +45,8 @@
   .al-board p { font-size: 16px; }
   .al-board small { font-size: 14px; }
   .al-rally { top: calc(var(--edge, var(--safe)) + 62px); font-size: 16px; }
-  .al-shout { top: 20vh; }
+  .al-shout { top: 24vh; }
+  .alley:has(.al-shout.on) .al-rally { visibility: hidden; }
   .al-tip { font-size: 15px; padding: 3px 11px; }
   .al-call { bottom: calc(var(--edge, var(--safe)) + 78px); font-size: 20px; }
   .al-foot { gap: 6px; }

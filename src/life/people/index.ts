@@ -14,7 +14,7 @@ import { clamp, damp, lerp, smooth, wrapAngle } from '../rig';
 import { settle } from '../steady';
 import type { FolkShop } from '../player/folk';
 import { eyesOf } from '../player/eyes';
-import { Mien, Hold } from '../player/figure';
+import { Mien, Hold, PINCH } from '../player/figure';
 import { Blanket } from './blanket';
 import { Body } from './body';
 import { Pulse, keepTime } from './clap';
@@ -24,7 +24,7 @@ import { insideCollider, type Flow, type Nav } from '../nav';
 import { LOOKS } from './looks';
 import { STRANGERS } from './strangers';
 import { Fallen } from './fallen';
-import { BROUGHT, admit, afloat, grip, page, pencil, recoil, doze, write } from './accused';
+import { BROUGHT, admit, afloat, grip, page, pencil, penHand, recoil, doze, write } from './accused';
 import { Spots, type Place, type Way } from './spots';
 import * as things from './things';
 import { propsFor, type Prop } from './papers';
@@ -545,8 +545,12 @@ export class People implements Asked {
     for (const k of ['needle', 'net', 'letter', 'brush', 'ball', 'pot', 'glass', 'book', 'stub'])
       if (p.parts[k]) p.parts[k].visible = !p.posted && !p.out;
     this.bring(p);
+    // Hers is only the one Colm brings.
+    if (p.id === 'sorcha' && p.parts.letter) p.parts.letter.visible = false;
     // The sergeant's torch is only for the hunt.
     if (p.id === 'sergeant' && p.parts.torch) p.parts.torch.visible = p.lent;
+    // A hand that is on somebody's shoulder has no torch in it.
+    else if (p.parts.torch) p.parts.torch.visible = p.now?.pose !== 'grip';
   }
   /** What they have in their hands to own up with, and the sergeant his notebook. */
   private bring(p: Islander<AnyId>): void {
@@ -1625,7 +1629,7 @@ export class People implements Asked {
         p.eyes.set(p.position.x + Math.sin(a) * 2.4, p.position.y + 1.05, p.position.z + Math.cos(a) * 2.4);
         b.close = false;
       }
-      if (p.id === 'grainne' && !p.posted) carry(W.L);
+      if (p.id === 'grainne' && !p.posted) carry(W.L, p.parts.ball.position);
       return;
     }
     // Eyes leave her while they hunt for a word, and come back to see how it went down.
@@ -1647,7 +1651,7 @@ export class People implements Asked {
       R.copy(kept.R);
       b.busyHands = 1;
     } else gesture(p, seated);
-    if (p.id === 'grainne' && !p.posted) carry(W.L);
+    if (p.id === 'grainne' && !p.posted) carry(W.L, p.parts.ball.position);
   }
 
   update(dt: number, st: GameState): void {
@@ -1899,13 +1903,13 @@ function behind(L: Hold, R: Hold): void {
   }
 }
 
-/** A football on the hip, with an arm round it. */
-function carry(h: Hold): void {
-  h.at.set(0.33, 0.97, 0.13);
-  h.fingers.set(-0.35, -0.25, 0.9);
-  h.palm.set(-0.9, 0.1, -0.35);
+/** A football on the hip with an arm round it, and the hand spread over the front of it. `ball` is its middle. */
+function carry(h: Hold, ball: THREE.Vector3): void {
+  h.at.set(0.0594, -0.0216, 0.0864).add(ball);
+  h.fingers.set(-0.83, 0, 0.57);
+  h.palm.set(-0.55, 0.2, -0.8);
   h.pole.set(0.9, -0.3, -0.8);
-  h.spread(0.85);
+  h.spread(0.78, 0.78, 0.95);
 }
 
 const HANDS: [part: string, S: 1 | -1][] = [
@@ -1934,8 +1938,8 @@ function tools(p: Islander<AnyId>): void {
     const o = p.parts[name];
     if (!o || !o.visible || (name === 'book' && p.now?.pose === 'write')) continue;
     const h = p.body!.now.hand(S);
-    if (name === 'stub' && p.now?.pose === 'write') {
-      pencil(o, h.at);
+    if (name === 'stub') {
+      pencil(o, h);
       continue;
     }
     az.copy(h.fingers).normalize();
@@ -1946,6 +1950,8 @@ function tools(p: Islander<AnyId>): void {
     else ay.crossVectors(h.palm, az).normalize();
     ax.crossVectors(ay, az);
     o.position.copy(h.at);
+    // Between the thumb and the fingertips, or flat under an open hand.
+    if (name === 'letter') o.position.addScaledVector(ax, Math.sign(ax.dot(h.palm)) * lerp(PINCH.palm, 0.012, h.thumbs));
     o.quaternion.setFromRotationMatrix(am.makeBasis(ax, ay, az));
   }
   luggage(p);
@@ -1957,11 +1963,19 @@ function tools(p: Islander<AnyId>): void {
     cap.rotation.set(0.35, 0, (L.at.y - R.at.y) * 5);
     cap.position.y -= 0.045;
   }
-  if (scones?.visible) scones.position.addVectors(L.at, R.at).multiplyScalar(0.5).y += 0.022;
+  if (scones?.visible)
+    scones.position
+      .addVectors(L.at, R.at)
+      .multiplyScalar(0.5)
+      .add(v2.set(0, 0.011, 0.012));
   if (!n) return;
   const h = p.body!.now.R;
-  n.position.copy(h.at);
+  n.position
+    .copy(h.at)
+    .addScaledVector(v2.copy(h.palm).normalize(), PINCH.palm)
+    .addScaledVector(v2.copy(h.fingers).normalize(), PINCH.along);
   LIFT.set(0.5, 0.15, 0.6).normalize();
+  n.position.addScaledVector(LIFT, -0.03);
   n.quaternion.setFromUnitVectors(v2.set(0, 1, 0), LIFT);
 }
 
@@ -2105,9 +2119,7 @@ const HABITS: Record<PersonId, Habit> = {
       W.R.fingers.set(-1, 0.1 + w, 0.1);
       W.R.palm.set(0, -1, 0);
       W.R.pole.set(0.3, -1, -0.4);
-      W.L.at.set(0.27, 0.98, 0.12);
-      W.L.fingers.set(-0.1, -0.3, 1);
-      W.L.palm.set(-1, 0.3, 0);
+      carry(W.L, ball.position);
       p.eyes.copy(p.position).add(v2.set(Math.sin(p.yaw) * 1.2, 0, Math.cos(p.yaw) * 1.2));
       b.look = p.eyes;
       return;
@@ -2160,6 +2172,7 @@ const HABITS: Record<PersonId, Habit> = {
       const up = smooth(1.6, 2.4, p.t) * (1 - smooth(4.4, 5.2, p.t));
       W.L.at.set(0.05, 1.2 + 0.34 * up, 0.32);
       aimFist(W.L, 1, fist.set(-0.1, 1, 0.25 - 0.3 * up), IN.set(-0.5, 0.2, -1));
+      W.L.pinch();
       W.L.pole.set(0.7, -1, -0.1);
       W.R.at.set(-0.12, 1.13, 0.2);
       W.R.fingers.set(0.7, 0.1, 0.5);
@@ -2205,7 +2218,7 @@ const HABITS: Record<PersonId, Habit> = {
         h.at.set(0.062 * S, 1.57, 0.235);
         h.fingers.set(-0.45 * S, 0.8, 0.25);
         h.palm.set(-0.85 * S, -0.4, 0.1);
-        h.spread(0.1);
+        h.spread(0.42, 0.42, 0.4);
         h.pole.set(0.75, -1, 0.1);
       }
       W.chest.x = -0.05;
@@ -2218,9 +2231,8 @@ const HABITS: Record<PersonId, Habit> = {
       W.L.fingers.set(-0.75, 0.05, 0.65);
       W.L.palm.set(0, 1, -0.25);
       W.L.pole.set(0.6, -1, -0.2);
-      W.R.at.set(-0.015 + s + 0.05 * ((p.t * 0.5) % 1), 1.205, 0.325);
-      aimFist(W.R, -1, fist.set(0.35, -0.75, 0.3), IN.set(0.6, -0.4, -0.3));
-      W.R.pole.set(0.8, -0.8, -0.2);
+      W.R.at.set(-0.06 + s + 0.05 * ((p.t * 0.5) % 1), 1.212, 0.315);
+      penHand(W.R);
       p.eyes.copy(p.position).add(v.set(Math.sin(p.yaw) * 0.35, 1.05, Math.cos(p.yaw) * 0.35));
       b.look = p.t > 4 ? null : p.eyes;
     }
@@ -2323,7 +2335,7 @@ const HABITS: Record<PersonId, Habit> = {
     W.R.at.set(-0.03 - 0.25 * pull + 0.04 * poke, 0.79 + 0.23 * pull, 0.37 - 0.08 * pull);
     W.R.fingers.set(0.6, 0.1, 0.7);
     W.R.palm.set(0.3, -0.8, -0.3);
-    W.R.spread(0, 0.25);
+    W.R.pinch();
     W.R.pole.set(0.8, -0.7, -0.3);
     b.quick = 9;
     b.busyHands = 1;

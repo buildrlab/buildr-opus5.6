@@ -137,6 +137,8 @@ kbd.k-down { animation: none; translate: 0 2px; color: #2a1a08; border-color: va
 .stick b { width: 50px; height: 50px; left: -25px; top: -25px; background: rgb(235 230 214 / 0.45); }
 [data-device='touch'] .low { bottom: 27vh; }
 [data-device='touch'].scene .low { bottom: 13vh; }
+/* A tablet on its side has room between the thumbs, below her feet. */
+@media (min-width: 900px) and (min-height: 600px) and (orientation: landscape) { [data-device='touch'].playing:not(.scene) .low { bottom: 5vh; } }
 /* On a phone the keeper stands where the words would be, so spoken lines go up into the sky. */
 [data-device='touch'].playing:not(.scene) .low { top: calc(var(--edge) + 76px); grid-template-rows: auto auto 1fr auto; }
 [data-device='touch'].playing:not(.scene) .say { grid-row: 1; }

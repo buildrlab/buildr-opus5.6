@@ -35,6 +35,10 @@ export function reward(
   return { shells, hint: next ? `${shells ? 'Next shell' : 'For a shell'}: ${next[0].toLowerCase()}${next.slice(1)}.` : all };
 }
 
+/** Milliseconds without a press before one counts as an answer, and the longest that the card holds out for them. The buttons themselves work at once. */
+const QUIET = 1000;
+const LONGEST = 3200;
+
 const plain = (t: string) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
 
 export class Finish {
@@ -44,6 +48,7 @@ export class Finish {
   private device: Device | null = null;
   private padB = true;
   private shownAt = 0;
+  private readyAt = 0;
   private onKey: (e: KeyboardEvent) => void;
 
   constructor(parent: HTMLElement) {
@@ -75,17 +80,22 @@ export class Finish {
     this.device = null;
     this.padB = true;
     this.shownAt = performance.now();
+    this.readyAt = this.shownAt + QUIET;
     this.root.classList.toggle('on', !!ending);
   }
 
-  /** What the player chose, asked every frame while it is open. A press meant for the game just over is let go by. */
-  ask(input: Input, ready = performance.now() - this.shownAt > 600): Choice | null {
+  /** What the player chose, asked every frame while it is open. */
+  ask(input: Input): Choice | null {
     const { ending } = this;
     if (!ending) return null;
     if (input.device !== this.device) this.draw(ending, (this.device = input.device));
     // Any of these is a yes, whichever the last game used.
     const yes = [input.take('use'), input.take('confirm'), input.take('jump')].some(Boolean);
     const on = input.take('whistle');
+    // Whoever was pressing in time to something is still at it when the card comes up. Those presses were for the game just over, and it waits until they stop.
+    const now = performance.now();
+    const ready = now >= this.readyAt;
+    if (!ready && yes) this.readyAt = Math.max(this.readyAt, Math.min(this.shownAt + LONGEST, now + QUIET));
     const pad = navigator.getGamepads?.().find((p) => p && p.mapping === 'standard');
     const b = !!pad?.buttons[1]?.pressed;
     if (b && !this.padB) this.asked = 'leave';

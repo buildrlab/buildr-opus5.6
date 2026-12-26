@@ -730,3 +730,10 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 724 | The eight houses were much alike, with bare walls and nothing at the door. | Each one shows who lives there: nets and a chair at Nóra's, a crook at Packie's, turf, buckets, curtains, half doors and flaking limewash, with a colour of paint each. |
 | 725 | Gráinne and her father had no house, though the story counts eight chimneys. | They have one beside the pitch, with a green door and a jersey on the wall, and its chimney is the eighth. |
 | 726 | Stones in a wall were coarse and smeared when the picture came in under a metre from them. | Grain, chipped rims and lichen appear as you come close. |
+| 727 | Hands were mitten shapes that things passed through: a cup floated in front of the fingers, and a hurley ran beside the palm. | Everybody has a palm, four fingers and a thumb in one skin, with nails and knuckles, and they close round what they hold: cups, ropes, oars, reins, a lantern, a football, a hurley, a rod. |
+| 728 | She stood up straight to the ball with the hurley and reached for it with her arms. | She bends over it until both hands are on the ash, and swings from there. |
+| 729 | On a tablet on its side, the button to talk or open sat across her body. | It is below her feet, between the thumbs. |
+| 730 | A click meant for the game could close its last card before anybody read it, and doing badly said only "0 of 80". | The card waits until you let go, and a bad go gets one useful thing to try. |
+| 731 | On a laptop, words lay across her in the match, the chase, the bicycle and the rescue. | They are clear of her, and every hold in the eight games of the week works from a key as well as the mouse. |
+| 732 | On a phone, the big button in handball, on the pitch and on the moor was a bare hand. | It says Puck, Serve, Hit, Kick or Strike, whichever comes next. |
+| 733 | How to play said to whistle for Packie in the fog, but the whistle is for the dog. | It says to call out to him, and that he whistles back. |

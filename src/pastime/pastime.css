@@ -52,6 +52,8 @@
 /* What she says at the end goes up over the card, and keeps clear of the clock and the button beside it. */
 #ui.sport:not(#_):has(.finish.on) .low { top: calc(var(--edge, var(--safe)) + 58px); bottom: auto; }
 @media (max-width: 600px) { #ui.sport:not(#_):has(.finish.on) .low { top: calc(var(--edge, var(--safe)) + 104px); bottom: auto; } }
+/* Under "Challenge a friend", where that shows. */
+@media (max-width: 600px) { #ui.sport:not(#_):has(.finish.on):has(.dare:not([hidden])) .low { top: calc(var(--edge, var(--safe)) + 172px); } }
 /* The card has its own way out. */
 #ui:has(.finish.on) .quit { visibility: hidden; }
 /* Held upright, a phone has no room beside the round button, so the words go above it. */
@@ -109,3 +111,7 @@
   #ui:has(.fish.on.over) .earned .shells { font-size: 34px; }
   #ui[data-device='touch'] .fish.over .f-foot { left: 51vw; right: var(--safe); padding: 0; grid-template-columns: minmax(0, 1fr); }
 }
+/* What the big button does is written on it. */
+#ui.sport .t-use[data-word] svg { display: none; }
+#ui.sport .t-use[data-word]::before { content: attr(data-word); font: italic 23px/1 'Fell', Georgia, serif; }
+#ui.sport .t-use[data-held]::after { display: block; content: attr(data-held); bottom: 20px; font: 500 13px/1 'Alegreya Sans', sans-serif; }

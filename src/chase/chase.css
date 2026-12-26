@@ -77,3 +77,5 @@
 .chased .place { visibility: hidden; }
 
 .t-shield.ducked { background: var(--lamp); color: #24170a; }
+/* On a bigger screen what is said goes in the sky as well, and off her back. */
+@media (min-width: 641px) and (min-height: 481px) { #ui.chased.playing:not(.scene, #_) .low { top: calc(var(--edge, var(--safe)) + 62px); bottom: auto; } }

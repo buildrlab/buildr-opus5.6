@@ -62,3 +62,5 @@
 /* On a phone the tune's name goes under the letters and the time. */
 @media (max-width: 640px) { #ui:has(.bike.on) .tune { bottom: auto; top: calc(var(--edge, var(--safe)) + 128px); } }
 #ui.sport:has(.bike.on) .t-jump::after { display: none; }
+/* With more width than a phone the words go in the sky too, off her and the road. */
+@media (min-width: 601px) and (min-height: 481px) { #ui.sport:not(#_):has(.bike.on:not(.over)) .low { top: 12vh; bottom: auto; } #ui:has(.bike.on):has(.say.on) .b-shout { top: 27vh; } }

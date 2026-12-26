@@ -49,6 +49,7 @@ export class Posture {
     h.palm.set(-S, -0.1, -0.15);
     h.pole.set(0.4, -0.3, -1);
     for (let i = 0; i < 4; i++) h.open[i] = 0.62 - 0.1 * i;
+    h.thumb = -1;
   }
   ease(to: Posture, k: number): void {
     this.hips.lerp(to.hips, k);
@@ -72,7 +73,9 @@ export class Posture {
       a.fingers.lerp(b.fingers, k);
       a.palm.lerp(b.palm, k);
       a.pole.lerp(b.pole, k);
-      for (let i = 0; i < 4; i++) a.open[i] = lerp(a.open[i], b.open[i], Math.min(1, k * 1.5));
+      const quick = Math.min(1, k * 1.5);
+      a.thumb = lerp(a.thumbs, b.thumbs, quick);
+      for (let i = 0; i < 4; i++) a.open[i] = lerp(a.open[i], b.open[i], quick);
     }
   }
 }
@@ -371,6 +374,7 @@ export class Body {
       hold.palm.lerp(h.palm, 1 - free);
       hold.pole.lerp(h.pole, 1 - free);
       for (let i = 0; i < 4; i++) hold.open[i] = lerp(h.open[i], lerp(0.55 - 0.1 * i, 0.12, run), free);
+      hold.thumb = lerp(h.thumbs, lerp(0.6, 0.15, run), free);
       figure.hand(S, hold);
     }
     e2.order = 'XYZ';

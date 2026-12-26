@@ -99,7 +99,7 @@ export const GUIDES: Readonly<Record<string, Guide>> = {
   fog: {
     title: 'Lost in the fog',
     goal: 'Stand still and listen for Packie’s whistle, then walk towards it.',
-    rows: [[WALK, 'Walk'], [LOOK, 'Turn, and listen'], [WHISTLE, 'Whistle, and he answers']],
+    rows: [[WALK, 'Walk'], [LOOK, 'Turn, and listen'], [all('Tap <b>Call out to Packie</b>', key('E'), key('X')), 'Call, and he whistles back']],
     tip: 'No sound? The screen also shows which side the whistle comes from.',
   },
   adrift: {

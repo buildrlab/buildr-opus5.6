@@ -582,6 +582,7 @@ export class Company {
   private hold(h: Hold, up: number, on: number, side = 0.1): void {
     h.at.set(side, up, on);
     aimFist(h, 1, axis.set(-0.1, 1, 0.3), IN.set(-0.5, 0.2, -1));
+    h.pinch();
     h.pole.set(0.7, -1, -0.1);
   }
   private lookAtHand(p: Islander, on: number): void {
@@ -690,8 +691,9 @@ export class Company {
     const sip = speaks ? 0 : smooth(6, 6.9, c) * smooth(9.2, 8.3, c);
     const tip = sip * smooth(6.9, 7.4, c) * smooth(8.4, 8, c);
     const low = Math.max(0.72 / b.scale + 0.11, 1.0 + up);
-    W.R.at.set(-0.13 + 0.075 * sip, low + (1.43 + up - low) * sip + 0.015 * tip, 0.3 - 0.115 * sip);
-    aimFist(W.R, -1, axis.set(0, Math.cos(tip * 0.55), -Math.sin(tip * 0.55)), IN.set(1, 0, 0));
+    // The ear of the cup is on her right, and the back of her hand is out: more so with the cup at her lips.
+    W.R.at.set(-0.144 + 0.058 * sip, low + (1.472 + up - low) * sip + 0.012 * tip, 0.313 - 0.083 * sip);
+    aimFist(W.R, -1, axis.set(0, Math.cos(tip * 0.55), -Math.sin(tip * 0.55)), IN.set(0.6 * (1 - sip), 0, -0.8));
     W.R.pole.set(0.7, -0.9, -0.2);
     b.busyHands = 1;
     b.quick = Math.max(b.quick, 5);
