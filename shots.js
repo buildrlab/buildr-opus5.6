@@ -747,6 +747,40 @@
       } },
   });
 
+  /** Runs a step of the week on until one of its moments, and then `after` seconds more. */
+  const beat = async (kind, of, after = 0) => {
+    let there = false;
+    const off = k.ctx.events.on(kind, (e) => { there ||= !of || e.of === of; });
+    document.querySelector('[data-a=week]').click();
+    still();
+    for (let i = 0; i < 6000 && !there; i++) {
+      // Words are read by pressing on, and a walk is taken as walked.
+      if (i % 45 === 0) {
+        const at = k.game.task?.at?.();
+        const p = S.player.position;
+        if (at && !there && Math.hypot(at.x - p.x, at.z - p.z) > 2.6) k.game.stage.place(v(at.x + 1.8, ground(at.x + 1.8, at.z + 0.8), at.z + 0.8), Math.PI);
+        k.input.press('use');
+      }
+      k.step(1 / 30);
+      if (i % 10 === 9) await breathe();
+    }
+    off();
+    for (let i = 0; i < after * 30; i++) k.step(1 / 30);
+    return there;
+  };
+
+  Object.assign(window.__shots, {
+    // The first Sunday, after dark: the one lamp on the island is lit, 1.43 s in.
+    lamp: { seed: 'gannet-5', lit: 0, seconds: 4, bot: false, week: [0, 12], async setup() { await beat('saga:beat', 'dark', 7.4); } },
+    // The last night: the band, and then the faces round it.
+    band: { seed: 'gannet-5', lit: 0, seconds: 3, bot: false, week: [9, 11], async setup() { await beat('ending:round', null, 10.2); } },
+    faces: { seed: 'gannet-5', lit: 0, seconds: 4.4, bot: false, week: [9, 11], async setup() { await beat('ending:round', null, 18.5); } },
+    // Saturday: the harbour lamp catches, with the two of them under it.
+    harbour: { seed: 'gannet-5', lit: 0, seconds: 2.4, bot: false, week: [8, 4], async setup() { await beat('saga:beat', 'strike', 2.6); } },
+    // The morning after it all: her own door, and the whistle.
+    home: { seed: 'gannet-5', lit: 0, seconds: 4.7, bot: false, week: [9, 12], async setup() { await beat('saga:shot', 'door'); } },
+  });
+
   /** Gets one shot ready. Afterwards each __frame(i) moves the game on by one frame and draws it. */
   window.__roll = async (name, fps = 24) => {
     const shot = window.__shots[name];
