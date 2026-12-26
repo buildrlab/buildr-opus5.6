@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { upTo, worth } from '../game/shells';
 import type { ColliderIndex } from '../core/colliders';
 import { Kind, Still } from '../pastime/kind';
+import { nearer } from '../pastime/small';
 import { wayTo } from '../pastime/nudge';
 import type { Input } from '../core/input';
 import { angleTo, clamp, damp, dampAngle, lerp, smooth } from '../core/math';
@@ -660,7 +661,7 @@ class Ride implements Sport {
     position.copy(this.near);
     target.copy(this.at);
     ctx.camera.up.copy(UP).applyAxisAngle(v.subVectors(target, position).normalize(), this.roll);
-    return fov;
+    return nearer(fov, 0.12);
   }
   private near = new THREE.Vector3();
   private at = new THREE.Vector3();

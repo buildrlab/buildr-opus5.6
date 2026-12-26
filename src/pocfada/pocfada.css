@@ -51,3 +51,6 @@
   .pf-tip { font-size: 15px; padding: 3px 11px; }
   .pf-foot { gap: 6px; }
 }
+/* What Packie says keeps off the flag's name and the wind. */
+@media (max-width: 640px) and (orientation: portrait) { #ui.sport[data-device='touch']:not(#_):has(.pocfada.on:not(.over)) .low { top: calc(var(--safe) + 188px); } }
+@media (max-height: 480px) and (orientation: landscape) { #ui.sport[data-device='touch']:not(#_):has(.pocfada.on:not(.over)) .low { top: calc(var(--safe) + 66px); left: calc(50% + 230px); width: 320px; } }

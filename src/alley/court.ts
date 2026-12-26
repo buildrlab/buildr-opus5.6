@@ -499,13 +499,13 @@ export class Court {
     this.spot.material.color.setHex(butt ? 0xffd34a : 0xfff6dc);
   }
 
-  update(dt: number, at: V3, speed: number, eye: THREE.Vector3): void {
+  update(dt: number, at: V3, speed: number, eye: THREE.Vector3, least = 0.0068): void {
     const { ball, shade, tail, trail, dust, puffs, m, p, s, q } = this;
     // Never too small to follow, however far off the view is.
     p.copy(eye);
     this.object.worldToLocal(p);
     const far = Math.hypot(p.x - at.x, p.y - at.y, p.z - at.z);
-    const r = Math.max(R, far * 0.0068);
+    const r = Math.max(R, far * least);
     this.squash *= Math.exp(-17 * dt);
     const k = this.squash * 0.5;
     ball.position.set(at.x, Math.max(at.y, r) + SLAB, at.z);

@@ -210,7 +210,7 @@ export function create(
   wild.raids.marks.unshift({ at: () => people.fish, taken: (thief) => people.robbed(thief) });
   roam.hares = wild.hares;
   wild.hares.near(roam.bands.filter((b) => b.kind === 'fox').map((b) => roam.spot(b.home, 16, 26, 0.5, ctx.rng('leverets')) ?? b.home));
-  const meetings = new Meetings(ctx, world, wild, roam);
+  const meetings = new Meetings(ctx, world, wild, roam, people.everybody);
   object.add(meetings.object);
   const shades = new Shades(world);
   object.add(shades.mesh);

@@ -19,6 +19,7 @@ import { clock } from '../race/hud';
 import { Hud, type Fate } from './hud';
 import { Lamps } from './lamps';
 import { Kind, Still } from '../pastime/kind';
+import { across, nearer } from '../pastime/small';
 import { wayTo } from '../pastime/nudge';
 import { findWaters, SPREAD, type Waters } from './waters';
 
@@ -414,6 +415,7 @@ class CallOut implements Sport {
       best: aboard === 3 ? (time < best ? (best < Infinity ? `Your quickest yet, by ${(best - time).toFixed(1)} seconds` : undefined) : `Your quickest is ${clock(best)}`) : undefined,
       hint: aboard === 3 && score < 100 ? 'For the third shell, bring them all home again, with nobody\'s bar under half. Go first to whoever is coldest.'
         : aboard === 3 ? 'The bars over their names say who is coldest. Going to them first saves the most time.'
+        : aboard === 0 ? 'Row for the nearest white flash, and let her slow down beside it. Then you can haul them in.'
         : 'Stop and watch: a jacket flashes when the lamp sweeps over it. Go first to whoever has the shortest bar.',
       again: 'Another call',
     };
@@ -670,10 +672,23 @@ class CallOut implements Sport {
     this.eye.y = Math.max(this.eye.y, state.tide + swellAt(x, z, state.tide - world.heightAt(x, z), state, swell).height + 1.1);
     position.copy(this.eye);
     target.copy(this.look);
-    return wide;
+    return nearer(wide, 0.22);
+  }
+
+  /** Names whoever she has come within sight of, while they are only a few pixels tall. */
+  private name(s: Soul, i: number): void {
+    const cam = this.ctx.camera;
+    const { position } = this.deps.boat.afloat;
+    const near = Math.hypot(s.at.x - position.x, s.at.z - position.z);
+    v.copy(s.at).y += 1.3;
+    const tall = 0.5 / across(1, cam.fov) / v.distanceTo(cam.position);
+    v.project(cam);
+    const on = this.phase === 'out' && s.fate === 'water' && s.haul < 0 && near < 34 && tall < 18 && Math.abs(v.x) < 0.9 && Math.abs(v.y) < 0.8 && v.z < 1;
+    this.hud.tag(i, on, (v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight);
   }
 
   update(): void {
+    if (this.active) this.souls.forEach((s, i) => this.name(s, i));
     this.bell.visible = this.ctx.camera.position.distanceTo(this.bell.position) < 160;
   }
 

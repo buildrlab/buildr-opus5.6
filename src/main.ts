@@ -111,6 +111,8 @@ function sailTo(seed: string): void {
 }
 
 async function start(): Promise<void> {
+  boot.classList.remove('early');
+  bar.style.width = '24%';
   const settings = loadSettings();
   const input = new Input(canvas);
   input.sensitivity = settings.sensitivity;
@@ -179,7 +181,7 @@ async function start(): Promise<void> {
     },
   };
 
-  const world = await createWorld(ctx, (p) => (bar.style.width = `${Math.round(p * 82)}%`));
+  const world = await createWorld(ctx, (p) => (bar.style.width = `${24 + Math.round(p * 58)}%`));
   ctx.world = world;
   const life = createLife(ctx);
   bar.style.width = '92%';
@@ -1046,14 +1048,8 @@ async function start(): Promise<void> {
     if (next && next !== seed && !(holiday && isPattern(next))) sailTo(next);
   });
 
-  post.fade = 1;
-  const lift = () => {
-    // Whoever has pressed something already has a fade of their own.
-    if (game.departed) return;
-    post.fade = Math.max(0, post.fade - 0.012);
-    if (post.fade > 0) requestAnimationFrame(lift);
-  };
-  lift();
+  // The picture at the top of the page gives way to the same view, alive.
+  if (!game.departed) post.fade = 0;
   boot.classList.add('gone');
   setTimeout(() => boot.remove(), 1400);
 

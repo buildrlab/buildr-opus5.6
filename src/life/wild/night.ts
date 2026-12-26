@@ -267,16 +267,12 @@ export class Owl {
     this.mesh.visible = false;
     this.path = world.sites.paths.find((p) => p.from === 'chimes' && p.to === 'summit')?.points ?? [];
   }
-  /** Cross in front of someone at `a` who is heading along (hx, hz). */
-  fly(a: THREE.Vector3, hx: number, hz: number) {
+  /** Cross in front of someone at `a` who is heading along (hx, hz), going `along` that way for each metre across. Unless asked otherwise a little toward them, so that they see her face. */
+  fly(a: THREE.Vector3, hx: number, hz: number, along = -0.16) {
     this.t = 0;
     this.done = true;
-    this.dir.set(hz, 0, -hx);
+    this.dir.set(hz + hx * along, 0, -hx + hz * along).normalize();
     this.from.set(a.x + hx * 13 - this.dir.x * 32, 0, a.z + hz * 13 - this.dir.z * 32);
-    // Turned a little toward you, so that you see her face.
-    this.dir.x -= hx * 0.16;
-    this.dir.z -= hz * 0.16;
-    this.dir.normalize();
     this.p.copy(this.from);
     this.p.y = Math.max(this.world.heightAt(a.x + hx * 13, a.z + hz * 13), this.world.heightAt(this.p.x, this.p.z)) + 4;
   }

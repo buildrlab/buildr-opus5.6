@@ -90,18 +90,18 @@ export class Hud {
   }
 
   /** Puts something over a place in the world. False when it is off the screen. */
-  private over(e: HTMLElement, at: THREE.Vector3, camera: THREE.Camera): boolean {
+  private over(e: HTMLElement, at: THREE.Vector3, camera: THREE.Camera, room = 42): boolean {
     const v = this.v.copy(at).project(camera);
     const on = v.z < 1 && Math.abs(v.x) < 0.96 && Math.abs(v.y) < 0.94;
     if (on)
-      e.style.transform = `translate(clamp(42px, ${((v.x + 1) * 50).toFixed(2)}cqw, 100cqw - 42px), ${((1 - v.y) * 50).toFixed(2)}cqh)`;
+      e.style.transform = `translate(clamp(${room}px, ${((v.x + 1) * 50).toFixed(2)}cqw, 100cqw - ${room}px), ${((1 - v.y) * 50).toFixed(2)}cqh)`;
     return on;
   }
 
   spot(which: 'grass' | 'dog', at: THREE.Vector3 | null, camera: THREE.Camera, html = ''): void {
     const e = which === 'grass' ? this.grass : this.dog;
     if (html && e.dataset.was !== html) e.innerHTML = `<span>${(e.dataset.was = html)}</span>`;
-    e.classList.toggle('on', !!at && this.over(e, at, camera));
+    e.classList.toggle('on', !!at && this.over(e, at, camera, 84));
   }
 
   /** Guard `i`: over his head, or at the edge of the screen on his side. `turn` is his way from where she looks, radians to the right. */

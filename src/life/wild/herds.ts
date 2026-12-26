@@ -593,6 +593,10 @@ export class Seals extends Herd {
   get watching(): THREE.Vector3 | null {
     return this.watcher?.p ?? null;
   }
+  /** Has it its head out? */
+  get up(): boolean {
+    return !!this.watcher && this.watcher.under < 0.5;
+  }
   get homes(): THREE.Vector3[] {
     return this.pups.map((s) => s.home);
   }
@@ -751,9 +755,22 @@ interface Jack {
   pitch: number;
   /** The hare it is boxing with. */
   foe: Jack | null;
-  /** Down the road towards her with its mind elsewhere: 1 coming, 2 up on its haunches and staring. Neither it nor boxers in the road mind the dog till he is on them. */
-  bold: 0 | 1 | 2;
+  /** Down the road towards her with its mind elsewhere: 1 coming, 2 up on its haunches and staring, 3 off along the road in front of her. Neither it nor boxers in the road mind the dog. */
+  bold: 0 | 1 | 2 | 3;
+  /** Which side of her it keeps to, 1 for her right, and for how long yet. */
+  hand: number;
+  lead: number;
 }
+
+/** Seconds that a hare will run along the road in front of her before it has had enough. */
+const LEAD = 4.5;
+/** Which side of her to try, its own first, and how far out for every metre from the camera. */
+const BESIDE = [
+  [1, 0.2],
+  [1, 0.13],
+  [-1, 0.2],
+  [-1, 0.13],
+] as const;
 
 export class Hares extends Herd {
   private jacks: Jack[] = [];
@@ -791,21 +808,26 @@ export class Hares extends Herd {
         pitch: 0,
         foe: null,
         bold: 0,
+        hand: 1,
+        lead: 0,
       });
     });
   }
   /** Somebody will be by here soon: the pair farthest from `from` are at these two places instead, at each other, or else the first of them is on its way down the road to her. */
-  meet(from: THREE.Vector3, one: THREE.Vector3, other: THREE.Vector3, box: boolean): boolean {
-    let far = 90;
+  meet(from: THREE.Vector3, one: THREE.Vector3, other: THREE.Vector3, box: boolean, hand: number): boolean {
+    // Never one that she is looking at.
+    let far = 40;
     let at = -1;
     const show = this.presence * this.jacks.length;
     for (let i = 0; i + 1 < show; i += 2) {
       const d = Math.min(this.jacks[i].p.distanceTo(from), this.jacks[i + 1].p.distanceTo(from));
-      if (d < far) continue;
+      if (d < far || this.crowd.seen(this.ctx.camera, this.jacks[i].p, 1) || this.crowd.seen(this.ctx.camera, this.jacks[i + 1].p, 1))
+        continue;
       far = d;
       at = i;
     }
     if (at < 0) return false;
+    this.met = this.jacks.slice(at, at + 2);
     [one, other].forEach((p, k) => {
       const h = this.jacks[at + k];
       h.home = p.clone();
@@ -816,6 +838,8 @@ export class Hares extends Herd {
       h.up = 1;
       h.foe = null;
       h.bold = box || !k ? 1 : 0;
+      h.hand = hand;
+      h.lead = LEAD;
     });
     if (box) {
       const [a, b] = [this.jacks[at], this.jacks[at + 1]];
@@ -825,6 +849,48 @@ export class Hares extends Herd {
       this.boxT = 34;
     } else this.boxT = Math.max(this.boxT, 25);
     return true;
+  }
+  /** The two that were put in her way last. */
+  met: readonly { p: THREE.Vector3 }[] = [];
+  /** Where one that runs before her belongs: `on` metres ahead, and to its own side of the picture, clear of her back and inside the edge however narrow it is. */
+  private before(h: Jack, pl: THREE.Vector3, vx: number, vz: number, on: number): void {
+    const { camera } = this.ctx;
+    const e = camera.matrixWorld.elements;
+    const l = Math.hypot(e[8], e[10]) || 1;
+    let fx = -e[8] / l;
+    let fz = -e[10] / l;
+    const pace = Math.hypot(vx, vz);
+    // If she is looking off to the side, it is still the way she is going that counts.
+    if (pace > 1 && (fx * vx + fz * vz) / pace < 0.75) {
+      fx = vx / pace;
+      fz = vz / pace;
+    }
+    const c = camera.position;
+    const back = Math.max(2, (pl.x - c.x) * fx + (pl.z - c.z) * fz);
+    const wide = Math.tan((camera.fov * Math.PI) / 360) * camera.aspect;
+    // On the bare road if there is any to either side of her: long grass would hide it to the ears.
+    // Near enough to fill a thirtieth of the height of the picture, or more, whatever the lens.
+    const far = h.foe ? back + on : Math.max(back + 4.5, Math.min(back + on, 7.8 / Math.tan((camera.fov * Math.PI) / 360)));
+    let best = Infinity;
+    let hand = h.hand;
+    for (const [side, part] of BESIDE) {
+      const out = side * h.hand * far * Math.min(part, wide * 0.6);
+      const x = c.x + fx * far - fz * out;
+      const z = c.z + fz * far + fx * out;
+      const deep = this.world.coverAt?.(x, z) ?? 0;
+      if (deep > best - 0.1) continue;
+      best = deep;
+      hand = side * h.hand;
+      v.set(x, 0, z);
+      if (deep < 0.12) break;
+    }
+    h.hand = hand;
+  }
+  /** Has it slipped out of the picture, by her turning off some other way? */
+  private astray(h: Jack): boolean {
+    const { camera } = this.ctx;
+    v.copy(h.p).project(camera);
+    return v.z > 1 || Math.abs(v.x) > 0.9;
   }
   /** Moves the first pairs to where others would have them. */
   near(places: THREE.Vector3[]) {
@@ -897,7 +963,7 @@ export class Hares extends Herd {
       const pl = st.player.position;
       const dd = Math.hypot(dog.x - h.p.x, dog.z - h.p.z);
       const dp = Math.hypot(pl.x - h.p.x, pl.z - h.p.z);
-      const near = h.bold ? Math.min(dd + 5, dp + (h.bold === 1 && !h.foe ? 5 : 0)) : Math.min(dd, dp);
+      const near = h.bold ? Math.min(dd + 7, h.lead > 0 ? dp + 5.5 : dp) : Math.min(dd, dp);
       h.t -= dt;
       let fight = false;
       h.flee = Math.max(0, h.flee - dt);
@@ -924,15 +990,49 @@ export class Hares extends Herd {
         }
         h.speed = damp(h.speed, 11, 5, dt);
         if (h.foe) h.foe = h.foe.foe = null;
+      } else if (h.bold === 3) {
+        // Off along the road in front of her, no faster than it need, till it thinks of the field.
+        const { x: vx, z: vz } = st.player.velocity;
+        const pace = Math.hypot(vx, vz);
+        // Boxers run on until they have room for another round.
+        const on = h.foe ? 10.5 : 7;
+        this.before(h, pl, vx, vz, on);
+        if (h.foe && h === this.met[1]) {
+          v.x -= vx * 0.13;
+          v.z -= vz * 0.13;
+        }
+        const ax = v.x - h.p.x + vx * 0.45;
+        const az = v.z - h.p.z + vz * 0.45;
+        const go = Math.hypot(ax, az);
+        const still = pace < 1 && go < 2.5;
+        if (!still) h.want = Math.atan2(ax, az);
+        h.speed = damp(h.speed, still ? 0 : clamp(go * 2.2, 0, 11.5), 7, dt);
+        if (!still) h.lead -= dt;
+        if (h.foe && ((dp > 9.8 && !this.astray(h)) || h.lead < 0)) {
+          h.bold = 1;
+          this.round = Math.max(this.round, 5);
+        }
+        if (dp > 60) h.bold = 0;
       } else if (h.bold && !h.foe) {
         // Loping along, and then it looks up.
-        h.want = Math.atan2(pl.x - h.p.x, pl.z - h.p.z);
+        this.before(h, pl, st.player.velocity.x, st.player.velocity.z, 8);
+        h.want = h.bold === 1 ? Math.atan2(v.x - h.p.x, v.z - h.p.z) : Math.atan2(pl.x - h.p.x, pl.z - h.p.z);
         if (h.bold === 1 && dp < 17) {
           h.bold = 2;
           h.t = 4;
         }
-        h.speed = damp(h.speed, h.bold === 1 ? 4.2 : 0, h.bold === 1 ? 3 : 7, dt);
+        // One look is enough, or less if she is on top of it. If she has turned off some other way it is before her there too.
+        const lost = this.astray(h);
+        if (h.bold === 2 && (dp < 9.5 || h.t < 3 || lost)) h.bold = 3;
+        h.speed = damp(h.speed, h.bold === 1 ? (lost ? 9 : 4.2) : 0, h.bold === 1 ? 3 : 7, dt);
         if (h.t < -6 || dp > 95) h.bold = 0;
+      } else if (
+        h.foe &&
+        h.bold &&
+        h.lead > 0 &&
+        (Math.min(dp, Math.hypot(pl.x - h.foe.p.x, pl.z - h.foe.p.z)) < 7 || (dp < 24 && this.astray(h)))
+      ) {
+        h.bold = h.foe.bold = 3;
       } else if (h.foe && this.round > 0) {
         const d = Math.hypot(h.foe.p.x - h.p.x, h.foe.p.z - h.p.z);
         h.want = Math.atan2(h.foe.p.x - h.p.x, h.foe.p.z - h.p.z);

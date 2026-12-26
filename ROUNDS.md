@@ -543,3 +543,10 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 537 | On a gamepad there was no way to walk without the stick, or to skip a long walk. | Down on the arrow pad and she walks there herself; right, and you are there. |
 | 538 | Tuesday, Wednesday and the last Sunday had more talk than play. | A sixth fewer words, with the jokes and the clues still there. |
 | 539 | People told you about things you never saw. | They hold them up: the plan of Sorcha's boat, the red and blue marks on the sheep, the big man's order, the county's forms, and the tune with the gap in it. |
+| 540 | On a laptop the things people held up were smaller than on a phone. | A third bigger. |
+| 541 | On a phone the ball, the bowl and the float were a few dots. | Up to twice the size, and the view comes closer. People in the water have their names over them. |
+| 542 | After a bad go at the moor, the loom, the sheep or the rescue, the card at the end had nothing useful to say. | It says how you did and gives you one thing to try. |
+| 543 | Pressing a moment early beside Gráinne at the pitch started a kicking game instead of a talk. | Games keep out of the way when you have come to see somebody. |
+| 544 | On a phone the page stayed empty until the whole game had arrived, eight seconds or more on a slow line. | The island is there in under a second, and the picture comes to life where it stands. |
+| 545 | Making the island took over four seconds of the loading on a slow machine. | It is made in half the time, and comes out exactly the same: the same hills, paths and houses for every seed. |
+| 546 | Animals written into the walks were often behind her, behind a hill, or gone in a blink. | They stay in the picture for two seconds or more, or try again: hares run ahead of her, and crows, gannets and gulls pass her low and close. |

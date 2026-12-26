@@ -334,11 +334,14 @@ export class Nav {
 }
 
 export function insideCollider(c: Collider, x: number, z: number, pad: number): boolean {
-  if (c.kind === 'cylinder') return Math.hypot(x - c.x, z - c.z) < c.r + pad;
-  const s = Math.sin(c.yaw);
-  const k = Math.cos(c.yaw);
   const dx = x - c.x;
   const dz = z - c.z;
+  // nearly all of them are far away, and this says so without any trigonometry
+  const far = c.kind === 'cylinder' ? c.r + pad : c.hx + c.hz + pad * 2;
+  if (dx > far || dx < -far || dz > far || dz < -far) return false;
+  if (c.kind === 'cylinder') return Math.hypot(dx, dz) < far;
+  const s = Math.sin(c.yaw);
+  const k = Math.cos(c.yaw);
   return Math.abs(dx * k - dz * s) < c.hx + pad && Math.abs(dx * s + dz * k) < c.hz + pad;
 }
 

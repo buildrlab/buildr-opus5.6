@@ -1,6 +1,7 @@
 /** The Lightkeepers' Field: Gaelic football and hurling practice. The core hands over the player and the camera while `active`. */
 import { even } from '../game/form';
 import { Kind, Still } from '../pastime/kind';
+import { across, nearer } from '../pastime/small';
 import * as THREE from 'three';
 import type { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
@@ -2264,6 +2265,9 @@ class Practice implements Gaa {
     if (this.quiet > 3) return;
     this.toField(this.ctx.camera.position, eye);
     this.boots();
+    // Never too small to follow, once it is off.
+    const moving = this.active && (this.phase === 'flight' || this.phase === 'after' || this.phase === 'shot' || !!this.match || !!this.full);
+    this.look.least = moving ? across(b.kind === 'football' ? 12 : 9, this.ctx.camera.fov) / 2 : this.active ? across(7, this.ctx.camera.fov) / 2 : 0;
     this.look.update(dt, this.active || rolling ? b : null, eye, this.ctx.renderer.domElement.height, this.ground(b.position.x, b.position.z));
   }
 
@@ -2374,7 +2378,7 @@ class Practice implements Gaa {
     } else if (!watching) {
       const back = (roaming ? 4.9 : this.drill.strike === 'kick' ? 7.1 : 6.2) * narrow;
       const o = roaming || this.phase === 'rest' ? p : b;
-      const right = roaming ? 0.75 : this.sport === 'football' ? 0.35 : 0.9;
+      const right = roaming ? 0.75 : this.sport === 'football' || narrow > 1 ? 0.35 : 0.9;
       const up = this.drill.penalty ? 2.0 : 2.4;
       at.set(o.x - s * back - c * right, up, o.z - c * back + s * right);
       const look = this.drill.penalty ? 0.7 + this.want.y * 0.3 : 0.75 + Math.sin(this.loft) * 2.1;
@@ -2405,6 +2409,7 @@ class Practice implements Gaa {
       else to.copy(b).setY(Math.max(0.8, b.y));
       const d = at.distanceTo(to);
       fov = clamp((2 * Math.atan(7.5 / Math.max(6, d))) / DEG, 24, 50) + (this.outcome ? 0 : 6);
+      fov = nearer(fov, 0.16);
       quick = 4.5;
     }
     const k = this.camNew ? 1 : 1 - Math.exp(-quick * dt);

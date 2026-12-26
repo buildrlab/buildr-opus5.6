@@ -202,7 +202,8 @@ export function createIsland(rng: RngFactory): Island {
 
   // ---- broad shape at half resolution --------------------------------------
   const H = new Float32Array(M * M);
-  for (let j = 0; j < M; j++) {
+  // (long loops are cut into rows, each a function of its own, because a browser won't speed up one this size)
+  const shapeRow = (j: number) => {
     const z = -HALF + j * MC;
     for (let i = 0; i < M; i++) {
       const x = -HALF + i * MC;
@@ -245,7 +246,8 @@ export function createIsland(rng: RngFactory): Island {
       if (hd < 95 && d > 0) h = lerp(h, headH, (1 - smooth(20, 95, hd)) * smooth(0, 9, d));
       H[j * M + i] = h;
     }
-  }
+  };
+  for (let j = 0; j < M; j++) shapeRow(j);
   // bring the summit to about 150 m whatever the noise did
   let top = 0;
   for (let q = 0; q < H.length; q++) top = Math.max(top, H[q]);
@@ -896,26 +898,7 @@ export function createIsland(rng: RngFactory): Island {
       open[j * W + i] = heightAt(x, z) > 5.5 && clearOf(x, z, 1) && near01(onPath, x, z) === 0 ? 1 : 0;
     }
     const trail = routes.filter((q) => q.to !== 'tide').flatMap((q) => q.points.filter((_, k) => k % 3 === 0));
-    let bv = -1e9, best: { x: number; z: number; yaw: number } | undefined;
-    for (let cz = -380; cz <= 380; cz += 10) for (let cx = -380; cx <= 380; cx += 10) {
-      if (!open[Math.round(cz / G + R) * W + Math.round(cx / G + R)]) continue;
-      for (let e = 0; e < 16; e++) {
-        const yaw = (e / 16) * TAU, s = Math.sin(yaw), c = Math.cos(yaw), Y: number[] = [];
-        let n = 0, sy = 0, sa = 0, sb = 0, ii = 0, jj = 0, ok = true;
-        for (let j = -40; j <= 40 && ok; j += 5) for (let i = -25; i <= 25; i += 5) {
-          const X = cx + c * i + s * j, Z = cz - s * i + c * j;
-          if (!open[Math.round(Z / G + R) * W + Math.round(X / G + R)]) { ok = false; break; }
-          if ((i + 25) % 10 || (j + 40) % 10) continue;
-          const h = heightAt(X, Z); Y.push(i, j, h); n++; sy += h; sa += i * h; sb += j * h; ii += i * i; jj += j * j;
-        }
-        if (!ok) continue;
-        const m = sy / n, a = sa / ii, b = sb / jj, x = cx - s * 34, z = cz - c * 34; let res = 0, d = 1e9;
-        for (let q = 0; q < Y.length; q += 3) res += Math.abs(Y[q + 2] - m - a * Y[q] - b * Y[q + 1]) / n;
-        for (const p of trail) d = Math.min(d, Math.hypot(p.x - x, p.z - z));
-        const v = -Math.hypot(a, b) * 45 - res * 5 - Math.max(0, d - 14) * 0.12;
-        if (v > bv) { bv = v; best = { x, z, yaw }; }
-      }
-    }
+    const best = fairField(open, G, R, trail, heightAt);
     if (best) {
       const f = best, s = Math.sin(f.yaw), c = Math.cos(f.yaw), cx = f.x + s * 34, cz = f.z + c * 34;
       field = { position: p3(f.x, f.z), yaw: f.yaw };
@@ -1286,7 +1269,7 @@ export function createIsland(rng: RngFactory): Island {
   const low = new Float32Array(M * M), yards = ruins.filter((q) => q.kind === 'pub' || q.kind === 'croft'), cut = ruins.find((q) => q.kind === 'bog'), hamlet = ruins.find((q) => q.kind === 'village');
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) low[j * M + i] = heights[j * 2 * N + i * 2];
   const blur = boxBlur(boxBlur(low, M, 3), M, 3);
-  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+  const coverRow = (j: number) => { for (let i = 0; i < M; i++) {
     const o = j * M + i, h = low[o];
     const x = -HALF + i * MC, z = -HALF + j * MC;
     const n1 = nB.fbm(x * 0.0115 + 60, z * 0.0115, 3), n2 = nC.at(x * 0.045, z * 0.045);
@@ -1342,7 +1325,8 @@ export function createIsland(rng: RngFactory): Island {
       if (m < 1) { splat[o * 4 + 1] *= m; splat[o * 4 + 2] *= m; if (d < 2) splat[o * 4] = 0; }
     }
     splat[o * 4 + 3] = clamp(128 + (h - blur[o]) * 26, 0, 255);
-  }
+  } };
+  for (let j = 0; j < M; j++) coverRow(j);
 
   if (alley) gravel(splat, alley);
 
@@ -1693,6 +1677,41 @@ function thermal(h: Float32Array, n: number, cell: number, its: number) {
 }
 
 type P2 = { x: number; z: number };
+/** The gentlest, smoothest 80 by 50 m of open ground, near a trail. On its own because the maker is too big for a browser to speed up. */
+function fairField(open: Uint8Array, G: number, R: number, trail: P2[], heightAt: (x: number, z: number) => number) {
+  const W = R * 2 + 1;
+  let bv = -1e9, best: { x: number; z: number; yaw: number } | undefined;
+  const Y: number[] = [];
+  for (let cz = -380; cz <= 380; cz += 10) for (let cx = -380; cx <= 380; cx += 10) {
+    if (!open[Math.round(cz / G + R) * W + Math.round(cx / G + R)]) continue;
+    for (let e = 0; e < 16; e++) {
+      const yaw = (e / 16) * Math.PI * 2, s = Math.sin(yaw), c = Math.cos(yaw);
+      let n = 0, sy = 0, sa = 0, sb = 0, ii = 0, jj = 0, ok = true;
+      // most fields fail at a corner or an end, so those are asked first
+      for (let k = 0; k < 6 && ok; k++) {
+        const i = (k % 2) * 50 - 25, j = (k >> 1) * 40 - 40;
+        ok = open[Math.round((cz - s * i + c * j) / G + R) * W + Math.round((cx + c * i + s * j) / G + R)] === 1;
+      }
+      Y.length = 0;
+      for (let j = -40; j <= 40 && ok; j += 5) for (let i = -25; i <= 25; i += 5) {
+        const X = cx + c * i + s * j, Z = cz - s * i + c * j;
+        if (!open[Math.round(Z / G + R) * W + Math.round(X / G + R)]) { ok = false; break; }
+        if ((i + 25) % 10 || (j + 40) % 10) continue;
+        const h = heightAt(X, Z); Y.push(i, j, h); n++; sy += h; sa += i * h; sb += j * h; ii += i * i; jj += j * j;
+      }
+      if (!ok) continue;
+      const m = sy / n, a = sa / ii, b = sb / jj, x = cx - s * 34, z = cz - c * 34; let res = 0, d = 1e9;
+      for (let q = 0; q < Y.length; q += 3) res += Math.abs(Y[q + 2] - m - a * Y[q] - b * Y[q + 1]) / n;
+      const lie = -Math.hypot(a, b) * 45 - res * 5;
+      // too steep or too rough to beat the best so far, however near the trail it is
+      if (lie <= bv) continue;
+      for (const p of trail) d = Math.min(d, Math.hypot(p.x - x, p.z - z));
+      const v = lie - Math.max(0, d - 14) * 0.12;
+      if (v > bv) { bv = v; best = { x, z, yaw }; }
+    }
+  }
+  return best;
+}
 /** Cheapest walk from a to b: hates steep ground and water, likes trails that exist. */
 function dijkstra(hAt: (x: number, z: number) => number, g: number, gc: number, from: P2, to: P2, trail: (x: number, z: number) => boolean, blocked: (x: number, z: number) => boolean): P2[] {
   const sx = from.x, sz = from.z;

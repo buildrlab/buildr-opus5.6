@@ -430,7 +430,10 @@ export class Wilds {
       if (s.cottage && D(s.cottage.position, x, z) < 9.5 + rad) return false; // room to play, dance and look on
       if (island.ruins.some((w) => D(w.position, x, z) < w.radius + 0.6 + rad) || clear.some((c) => D(c, x, z) < c.r + rad)) return false;
       if (tall && (off(L, K, x, z) < 16 || off(s.landing.position, first, x, z) < 7 || s.braziers.some((p) => D(p.bowl, x, z) < 7) || s.lighthouses.some((l) => off(l.position, { x: l.position.x + (l.position.x - l.base.x) * 6, z: l.position.z + (l.position.z - l.base.z) * 6 }, x, z) < 6.5))) return false;
-      const near = (c: Collider) => D(c, x, z) < (c.kind === 'box' ? Math.hypot(c.hx, c.hz) : c.r) + rad;
+      const near = (c: Collider) => {
+        const far = (c.kind === 'box' ? c.hx + c.hz : c.r) + rad;
+        return Math.abs(c.x - x) <= far && Math.abs(c.z - z) <= far && D(c, x, z) < (c.kind === 'box' ? Math.hypot(c.hx, c.hz) : c.r) + rad;
+      };
       return !(layout ? colliders.slice(0, fixed) : colliders).some(near);
     };
     fine = hi ? 1.55 : q === 'medium' ? 1.3 : 1;

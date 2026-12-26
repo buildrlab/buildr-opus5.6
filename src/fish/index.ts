@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { ColliderIndex } from '../core/colliders';
 import { insideCollider } from '../life/nav';
 import { Kind as Kindness, Still } from '../pastime/kind';
+import { across, nearer } from '../pastime/small';
 import type { Input } from '../core/input';
 import { clamp, damp, lerp, smooth } from '../core/math';
 import type { Rng } from '../core/rng';
@@ -713,6 +714,7 @@ class Angler implements Sport {
       const d = tall ? 13 : 11;
       b.set(x + Math.sin(yaw) * d, lerp(y, this.deps.state.tide, 0.7) + (tall ? -0.6 : 0.5), z + Math.cos(yaw) * d);
       if (this.phase === 'bite' || fight) fov -= 4;
+      if (this.phase !== 'aim' && this.phase !== 'load') fov = nearer(fov);
     }
     if (this.cut) {
       eye.copy(a);
@@ -793,7 +795,7 @@ class Angler implements Sport {
     bob.position.copy(at);
     // Never too small to see.
     const far = this.ctx.camera.position.distanceTo(at);
-    bob.scale.setScalar(Math.max(1, far / 11));
+    bob.scale.setScalar(Math.max(1, far / 11, (far * across(18, this.ctx.camera.fov)) / 0.3));
     bob.rotation.set(phase === 'cast' ? this.t * 9 : this.sea.slopeZ * 0.8 + this.nibble * Math.sin(this.t * 40), 0, -this.sea.slopeX * 0.8);
     bob.visible = phase !== 'fight';
     const up = phase === 'fight' && this.leap > 0;

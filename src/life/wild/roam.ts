@@ -202,9 +202,12 @@ class Band {
     this.bolted = 5;
     this.go(to, MANNERS[this.kind].run * (this.kind === 'pony' ? 0.95 : 0.8));
   }
+  /** Seconds it has left to stop on the open road and look at her, as a fox will. */
+  private stare = 0;
   /** Not running, but on its way, with time to look about. */
   trot(pace: number) {
     this.bolted = 0;
+    this.stare = 1.3;
     for (const b of this.list) {
       b.do = 'stroll';
       b.pace = pace;
@@ -429,6 +432,11 @@ class Band {
         W.graze = this.kind === 'fox' ? 0.25 : 0.3;
         speed = b.pace;
         steer = true;
+        if (this.stare > 0 && dp < 19 && (O.world.coverAt?.(q.at.x, q.at.z) ?? 0) < 0.12) {
+          this.stare -= dt;
+          speed = 0;
+          steer = false;
+        }
         break;
       case 'run': {
         steer = true;
@@ -1100,6 +1108,8 @@ export class Roam implements Ponies {
       for (let j = 3; j <= 7; j++) {
         const mx = x0 + ((x1 - x0) * j) / 10;
         const mz = z0 + ((z1 - z0) * j) / 10;
+        // Heather would close over a fox.
+        if (band.kind === 'fox' && (this.world.coverAt?.(mx, mz) ?? 0) > 0.4) continue;
         if (this.sees(c.x, c.y, c.z, mx, this.world.heightAt(mx, mz) + 0.7, mz)) seen++;
       }
       if (seen < 3 || !this.nav.easy(x0, z0, x1, z1)) continue;

@@ -3214,10 +3214,14 @@ export class Game {
     let best: Usable | null = null;
     let bestScore = Infinity;
     if (this.started && !this.busy && p.mode === 'walk') {
+      const goal = this.task?.at();
+      const there = !!goal && Math.hypot(goal.x - p.position.x, goal.z - p.position.z) < 9;
       for (const u of this.usables) {
         if (this.abroad && !u.abroad) continue;
         // With a man lying dead there is the business in hand, a pony if she wants one, and the dog.
         if (this.state.grave && u.rank > -1 && u.rank !== 6 && u.rank !== 9) continue;
+        // A game beside whoever she has come to see would only be taken up by mistake.
+        if (u.rank === 3 && there) continue;
         u.near?.();
         const d = Math.hypot(u.position.x - p.position.x, u.position.z - p.position.z);
         if (d > u.radius || Math.abs(u.position.y - p.position.y) > 4) continue;

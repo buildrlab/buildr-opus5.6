@@ -1350,7 +1350,16 @@ export class People implements Asked {
   private wanted: Islander<AnyId> | null = null;
   /** Whoever she has come to see stops walking when she gets near, and turns to her. */
   private wait(p: Islander<AnyId>, st: GameState): void {
-    p.waits = !!p.way && !p.talking && !p.out && !p.posted && !p.lent && p !== this.minder && !p.fled && !st.player.play && p.gap < (p.waits ? 12 : 8.5);
+    p.waits =
+      !!p.way &&
+      !p.talking &&
+      !p.out &&
+      !p.posted &&
+      !p.lent &&
+      p !== this.minder &&
+      !p.fled &&
+      !st.player.play &&
+      p.gap < (p.waits ? 12 : 8.5);
     if (!p.waits) return;
     p.goal.speed = 0;
     p.goal.yaw = Math.atan2(st.player.position.x - p.position.x, st.player.position.z - p.position.z);
@@ -2299,7 +2308,8 @@ const HABITS: Record<PersonId, Habit> = {
       if (left < 0.4) p.enter(pick(p.round, 4) < 0.65 ? 'beetle' : 'look');
       return;
     }
-    if (p.t > (p.state === 'beetle' ? 7 : 3.5) && !p.talking && p.noticed < 0.5) return p.enter(!p.asked ? 'run' : p.state === 'beetle' ? 'look' : 'beetle');
+    if (p.t > (p.state === 'beetle' ? 7 : 3.5) && !p.talking && p.noticed < 0.5)
+      return p.enter(!p.asked ? 'run' : p.state === 'beetle' ? 'look' : 'beetle');
     if (p.t > 16 && !p.talking) return p.enter('run');
     if (p.state === 'beetle') {
       // Down on his hunkers, hands on his knees, and once a finger to see will it climb on.

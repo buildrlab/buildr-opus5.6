@@ -71,6 +71,9 @@ const BEAT: Record<Species, { arm: number; hand: number; deep: number; wrist: nu
   eagle: { arm: 0.12, hand: -0.05, deep: 0.55, wrist: 0.35 },
 };
 
+/** Seconds that a flock takes over flying past her. */
+const PASSING = 9;
+
 export class Flock {
   readonly mesh: THREE.InstancedMesh;
   readonly birds: Bird[] = [];
@@ -186,27 +189,6 @@ export class Flock {
       b.fold = 0;
     });
   }
-  /** Stands them about on the ground already, warier than most. */
-  settle(places: THREE.Vector3[], shy: number) {
-    places.forEach((at, i) => {
-      const b = this.birds[i];
-      if (!b) return;
-      b.home.copy(at);
-      b.p.copy(at);
-      b.v.set(0, 0, 0);
-      b.plan = 'ground';
-      b.here = b.fold = 1;
-      b.walk = b.flapA = 0;
-      b.shy = shy * (0.9 + 0.25 * this.rng());
-    });
-  }
-  /** Where those from the `first` on turn when they are on the wing, and how high over it. */
-  haunt(at: THREE.Vector3, low: number, high: number) {
-    for (const b of this.birds) {
-      b.home.copy(at);
-      b.alt = this.rng.range(low, high);
-    }
-  }
   /** All of them on the wing round `at`, `room` metres about, for as long as it is called. Where there is none in the picture they come up from `from`. */
   dance(at: THREE.Vector3, room: number, from: THREE.Vector3 | null) {
     this.birds.forEach((b, i) => {
@@ -224,9 +206,53 @@ export class Flock {
       b.here = 1;
     });
   }
-  /** Is any of them in the air? */
-  get up(): boolean {
-    return this.birds.some((b) => b.plan !== 'ground');
+  /** Seconds gone of flying past her, below zero when they are not, and which side they come from. */
+  private past = -1;
+  private hand = 1;
+  private off = 9.5;
+  /** They come up low from behind her on one side, go by, and draw ahead across the picture to the other side of it, `on` metres off at first. True if they were free to. Any that she can see already come from where they are. */
+  pass(hand: number, on = 9.5): boolean {
+    if (this.past >= 0) return false;
+    this.past = 0;
+    this.hand = hand;
+    this.off = on;
+    const eye = this.ctx.camera.position;
+    const fresh = this.birds.filter((b) => b.here < 0.3 || b.p.distanceTo(eye) > 90 || !frustum.containsPoint(b.p));
+    for (const b of this.birds) {
+      b.plan = 'soar';
+      b.t = 14 + this.rng() * 6;
+    }
+    for (const b of fresh) {
+      this.slot(b, b.p);
+      b.here = b.flapA = 1;
+      b.fold = b.roll = b.pitch = 0;
+    }
+    this.past = 0.1;
+    for (const b of fresh) {
+      this.slot(b, v);
+      b.v.subVectors(v, b.p).multiplyScalar(10);
+      b.yaw = Math.atan2(b.v.x, b.v.z);
+    }
+    return true;
+  }
+  /** Where one of them belongs by now as they go by: across the picture from edge to edge, however wide it is. */
+  private slot(b: Bird, out: THREE.Vector3): void {
+    const { camera } = this.ctx;
+    const e = camera.matrixWorld.elements;
+    const l = Math.hypot(e[8], e[10]) || 1;
+    const fx = -e[8] / l;
+    const fz = -e[10] / l;
+    const wide = Math.min(0.8, Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
+    // One behind another, loosely.
+    const t = this.past - (b.i % 9) * 0.42;
+    const on = this.off + Math.max(0, t) * 2.1 + 1.2 * Math.sin(b.i * 2.4);
+    const across = this.hand * (1.35 - Math.max(t * 0.5, t) * 0.27) * wide * on;
+    const c = camera.position;
+    out.set(
+      c.x + fx * on - fz * across,
+      c.y + 1.1 + 0.05 * on + 0.8 * Math.sin(b.i * 1.9) + 0.25 * Math.sin(this.time * 1.7 + b.i),
+      c.z + fz * on + fx * across,
+    );
   }
   /** That is the end of the fish. */
   sated() {
@@ -244,8 +270,8 @@ export class Flock {
     for (let i = 0; i < Math.min(n, this.birds.length); i++) {
       const b = this.birds[i];
       b.home.set(at.x, 0, at.z);
-      b.r = this.rng.range(6, 15);
-      b.alt = this.rng.range(12.5, 18);
+      b.r = this.rng.range(4, 10);
+      b.alt = this.rng.range(9.5, 14);
       b.plan = 'soar';
       b.t = 3 + this.rng() * 5;
       if (b.p.distanceToSquared(at) < 80 * 80) continue;
@@ -406,6 +432,7 @@ export class Flock {
 
   update(dt: number, st: GameState, world: World) {
     this.time += dt;
+    if (this.past >= 0 && (this.past += dt) > PASSING) this.past = -1;
     // When the fish have gone, home.
     if (this.feast > 0 && (this.feast -= dt) <= 0) this.birds.forEach((b, i) => b.home.copy(this.nests[i]));
     this.presence += clamp(this.target - this.presence, -dt * 0.4, dt * 0.09);
@@ -609,7 +636,12 @@ export class Flock {
       }
       return;
     }
-    if (this.sp === 'gannet' && b.t < 0 && b.p.y > st.tide + (this.feast > 0 ? 9 : 14) && world.heightAt(b.p.x, b.p.z) < st.tide - 2) {
+    if (
+      this.sp === 'gannet' &&
+      b.t < 0 &&
+      b.p.y > st.tide + (this.feast > 0 ? 7 : 14) &&
+      world.heightAt(b.p.x, b.p.z) < st.tide - (this.feast > 0 ? 1.2 : 2)
+    ) {
       if (this.rng() < (this.feast > 0 ? 0.7 : 0.35)) {
         b.plan = 'dive';
         return;
@@ -641,16 +673,24 @@ export class Flock {
         b.t = 40;
       }
     }
+    const passing = this.past >= 0 && b.plan === 'soar';
+    if (passing) this.slot(b, v);
     w.subVectors(v, b.p);
     const dist = w.length() || 1;
-    w.multiplyScalar(speed / dist);
+    if (passing) {
+      const { velocity } = st.player;
+      w.multiplyScalar(1.6);
+      w.x += velocity.x;
+      w.z += velocity.z;
+      w.clampLength(0, 15);
+    } else w.multiplyScalar(speed / dist);
     // a gale tosses them about
     const toss = this.sp === 'petrel' ? 4.5 : st.storm * (this.opt.wheel ? 0.5 : 3.2);
     const drift = this.opt.wheel ? 0.1 : 0.8;
     w.x += toss * Math.sin(this.time * 1.3 + b.i * 2.1) - st.wind.x * drift;
     w.y += toss * 0.7 * Math.sin(this.time * 1.9 + b.i * 3.7);
     w.z += toss * Math.cos(this.time * 1.1 + b.i * 1.7) - st.wind.z * drift;
-    const steer = b.plan === 'land' || this.sp === 'petrel' ? 2.6 : 0.9;
+    const steer = passing ? 3 : b.plan === 'land' || this.sp === 'petrel' ? 2.6 : 0.9;
     const ox = b.v.x;
     const oz = b.v.z;
     b.v.lerp(w, 1 - Math.exp(-steer * dt));
@@ -658,7 +698,7 @@ export class Flock {
     // Never in your face: they peel away from the camera well before they reach it.
     v.subVectors(b.p, this.ctx.camera.position);
     const off = v.length() || 1;
-    if (off < 16) {
+    if (off < (passing ? 7.5 : 16)) {
       b.v.addScaledVector(v, (((16 - off) * 5) / off) * dt);
       if (off < 6.5) b.p.addScaledVector(v, ((6.5 - off) / off) * (1 - Math.exp(-14 * dt)));
       if (off < 6) b.p.addScaledVector(v, (6 - off) / off);
@@ -667,7 +707,8 @@ export class Flock {
     if (b.plan !== 'land') {
       // Over the grass, not through it, and up in time for what rises ahead.
       const ahead = Math.max(ground, world.heightAt(b.p.x + b.v.x * 0.7, b.p.z + b.v.z * 0.7));
-      if (b.p.y < ahead + 2.5) b.v.y += (ahead + 2.5 - b.p.y) * 9 * dt;
+      const over = passing ? 1.4 : 2.5;
+      if (b.p.y < ahead + over) b.v.y += (ahead + over - b.p.y) * 9 * dt;
     }
     if (b.p.y < ground + 0.15) b.p.y = ground + 0.15;
     const yaw = Math.atan2(b.v.x, b.v.z);

@@ -262,8 +262,9 @@ class Trials implements Sport {
       ask === 'left' ? this.left : ask === 'right' ? this.right : ask === 'up' ? 'walk up' : ask === 'down' ? 'lie down' : null;
     if (!o) return;
     // Straight at them from the post is no way to begin.
-    if (this.phase === 'ready' && (o === 'walk up' || o === 'lie down')) this.hud.say('Round them first', false, 1.4);
-    else this.order(o);
+    if (this.phase === 'ready' && o === 'walk up') this.hud.say('Round them first', false, 1.4);
+    // The big button is for stopping him, but there is only one thing to start with, and it is lit.
+    else this.order(this.phase === 'ready' && o === 'lie down' ? this.right : o);
     this.idle = 0;
   }
 
@@ -355,7 +356,7 @@ class Trials implements Sport {
       result: `${judge.total} points`,
       shells,
       best: `${was === 0 ? '' : record ? 'Your best yet. ' : `Your best is ${was}. `}${next ? `Next shell at ${ASKS.trial.at[shells]}${total < judge.total ? ', with livelier sheep' : ''}` : ''}`,
-      hint: lost(worst) > 0 || !penned ? WHY[worst] : 'Not a point dropped. Even Bosun is quiet.',
+      hint: !penned && judge.total < 10 ? 'Press only the button that is lit, and give him time to do it before the next.' : lost(worst) > 0 || !penned ? WHY[worst] : 'Not a point dropped. Even Bosun is quiet.',
       again: 'Run it again',
     };
   }

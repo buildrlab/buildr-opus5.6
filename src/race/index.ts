@@ -13,6 +13,7 @@ import { pick, Throng, type Seat } from '../gaa/throng';
 import { insideCollider } from '../life/nav';
 import { Form } from '../game/form';
 import { Kind, Still } from '../pastime/kind';
+import { nearer } from '../pastime/small';
 
 export interface Deps {
   state: GameState;
@@ -503,7 +504,7 @@ class Race implements Sport {
     // A little shake in the saddle at full stretch.
     position.y += Math.sin(this.time * 21) * 0.02 * this.wide;
     target.copy(look);
-    return lerp(54, 70, this.wide);
+    return nearer(lerp(54, 70, this.wide), 0.16);
   }
   private near = new THREE.Vector3();
 

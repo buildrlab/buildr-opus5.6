@@ -3,6 +3,7 @@
  * The core hands over the player and the camera while `active`.
  */
 import { Kind, Still } from '../pastime/kind';
+import { across, nearer } from '../pastime/small';
 import * as THREE from 'three';
 import type { ColliderIndex } from '../core/colliders';
 import type { Input } from '../core/input';
@@ -764,26 +765,26 @@ class PocFada implements Sport {
         note: `${metres} metres, and the light went`,
       });
       this.owed.went('badly');
-      const { soon, hard, long, wet } = this.faults;
-      const worst = Math.max(soon, hard, long, wet);
       return this.end({
         title: 'Poc Fada',
         result: `${metres} of ${Math.round(this.course.length)} metres, and home for the tea`,
         shells: 0,
-        hint:
-          worst < 2
-            ? 'Follow the flags, and keep the ring out ahead of you.'
-            : worst === wet
-              ? 'When the ring is red it is over water. Aim to one side of it.'
-              : worst === soon
-                ? 'Hold a little longer. Let go when the marker is in the green.'
-                : worst === long
-                  ? 'Let go as soon as the marker is in the green. Her arms tire.'
-                  : 'Let go a little sooner, while the marker is still in the green.',
+        hint: this.fault() ?? 'Follow the flags, and keep the ring out ahead of you.',
       });
     }
     this.go('rest');
     if (!moved) this.look.endTrail();
+  }
+
+  /** What went wrong most often, and what to do about it, if anything went wrong more than once. */
+  private fault(): string | null {
+    const { soon, hard, long, wet } = this.faults;
+    const worst = Math.max(soon, hard, long, wet);
+    if (worst < 2) return null;
+    if (worst === wet) return 'When the ring is red it is over water. Aim to one side of it.';
+    if (worst === soon) return 'Hold a little longer. Let go when the marker is in the green.';
+    if (worst === long) return 'Let go as soon as the marker is in the green. Her arms tire.';
+    return 'Let go a little sooner, while the marker is still in the green.';
   }
 
   private end(card: Ending): void {
@@ -820,11 +821,13 @@ class PocFada implements Sport {
       this.kept.form = Math.max(0, Math.min(3, this.kept.form + (helped ? 0 : pucks <= par ? 1 : pucks > par + 3 ? -1 : 0)));
       this.keep();
     }
+    const { shells, hint } = reward('pocfada', score, 'All three shells. There will be more wind the next time.');
     this.end({
       title: 'Poc Fada',
       result: `Home in ${pucks} pucks`,
       best: `${record ? 'Your best yet' : `Your best is ${best}`}. Packie's is ${par}`,
-      ...reward('pocfada', score, 'All three shells. There will be more wind the next time.'),
+      shells,
+      hint: (pucks > par && this.fault()) || hint,
     });
   }
 
@@ -933,7 +936,7 @@ class PocFada implements Sport {
       v.set(b.x - Math.sin(a) * back, b.y + high, b.z - Math.cos(a) * back);
       w.set(b.x + Math.sin(a) * 4 * k, b.y - (this.met ? 0 : 1.1 * k), b.z + Math.cos(a) * 4 * k);
       quick = this.t < 0.4 ? 5 : 8;
-      fov = 56;
+      fov = nearer(56);
     } else {
       const { went } = this;
       const c = went ?? b;
@@ -996,7 +999,7 @@ class PocFada implements Sport {
       );
     shown.position.copy(v);
     // A sliotar is no bigger than an egg, and this is the part to watch.
-    look.least = damp(look.least, this.phase === 'fly' ? 0.0115 : 0, 4, dt);
+    look.least = damp(look.least, this.phase === 'fly' ? Math.max(0.0115, across(13, this.ctx.camera.fov) / 2) : across(7, this.ctx.camera.fov) / 2, 4, dt);
     look.update(
       dt,
       shown,

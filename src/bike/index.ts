@@ -1,5 +1,6 @@
 /** Down Glengesh Pass on the postman's bicycle, with the letters in the bag on the front. The core hands over the player and the camera while `active`. */
 import { Kind, Still } from '../pastime/kind';
+import { nearer } from '../pastime/small';
 import * as THREE from 'three';
 import type { Input } from '../core/input';
 import { clamp, damp, dampAngle, lerp, smooth } from '../core/math';
@@ -550,7 +551,7 @@ class BikeRide implements Sport {
     const buzz = 0.006 * clamp((r.speed - 7) / 4);
     position.y += this.bicycle.pose.jolt * 0.03 * Math.sin(this.t * 41) + buzz * Math.sin(this.t * 53) * Math.sin(this.t * 17);
     target.copy(look);
-    return lerp(52, 76, this.wide);
+    return nearer(lerp(52, 76, this.wide), 0.16);
   }
 
   update(): void {

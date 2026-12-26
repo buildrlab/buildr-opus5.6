@@ -291,12 +291,7 @@ select { font: inherit; font-size: 16px; color: var(--foam); background: #0b1d24
 #ui:has(.layer.on:not(.photo-layer)) :is(.hud, .low, .toast, .place, .tune, .ring), #ui:has(.layer.on:not(.photo-layer)) .touch > button { visibility: hidden; }
 
 /* Before the island exists */
-#boot { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 20px; background: var(--sea); transition: opacity 1.2s; }
-#boot.gone { opacity: 0; pointer-events: none; }
-#boot p { margin: 0; font: italic 23px 'Fell', Georgia, serif; }
-#boot div { width: min(260px, 60vw); height: 2px; background: rgb(235 230 214 / 0.18); }
-#boot i { display: block; height: 100%; width: 0; background: var(--lamp); box-shadow: 0 0 14px 1px rgb(255 190 90 / 0.7); transition: width 0.25s; }
-
+/* What shows while it loads is styled in index.html, to be there before any of this. */
 @media (max-width: 600px), (max-height: 480px) {
   .say { font-size: 22px; }
   .hint { font-size: 16px; }

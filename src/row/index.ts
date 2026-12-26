@@ -11,6 +11,7 @@ import { Currach } from '../game/currach';
 import { pick, Throng, type Seat } from '../gaa/throng';
 import { insideCollider } from '../life/nav';
 import { Kind, Still } from '../pastime/kind';
+import { nearer } from '../pastime/small';
 import { wayTo } from '../pastime/nudge';
 import { Chase, gapText } from '../race/chase';
 import { findCourse, type Course, type Mark } from './course';
@@ -479,7 +480,7 @@ class Rowing implements Sport {
     this.fresh = false;
     position.copy(this.near);
     target.copy(this.look);
-    return lerp(54, 63, this.wide);
+    return nearer(lerp(54, 63, this.wide), 0.16);
   }
 
   update(dt: number): void {

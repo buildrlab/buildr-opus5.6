@@ -14,6 +14,7 @@ import { patch } from '../game/timber';
 import { findCourse, type Course, type Mark } from './course';
 import { Hud } from './hud';
 import { Kind, Still } from '../pastime/kind';
+import { across, nearer } from '../pastime/small';
 import { even } from '../game/form';
 import { HALF, Iron, R } from './iron';
 
@@ -629,13 +630,16 @@ const dg = own(new THREE.BufferGeometry());
     look.lerp(w, 1 - Math.exp(-(quick + 3) * dt));
     position.copy(eye);
     target.copy(look);
-    return innerHeight > innerWidth ? fov + 12 : fov;
+    return innerHeight > innerWidth ? fov + 12 : nearer(fov, this.phase === 'roll' ? 0.22 : 0.1);
   }
 
   update(): void {
     if (!this.active) return;
     const { iron, ball, last, axis, spin } = this;
     ball.position.copy(iron.position);
+    // Never too small to follow down the road.
+    const { camera } = this.ctx;
+    ball.scale.setScalar(this.phase === 'roll' ? Math.max(1, (across(16, camera.fov) * camera.position.distanceTo(ball.position)) / (2 * R)) : 1);
     if (iron.moving || this.phase === 'roll') {
       axis.set(iron.position.z - last.z, 0, last.x - iron.position.x);
       const d = axis.length();

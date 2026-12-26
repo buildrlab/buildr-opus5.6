@@ -22,18 +22,37 @@ interface Meeting {
   fits?: (st: GameState) => boolean;
   /** Sets it going, and says whether it could. */
   start: (st: GameState) => boolean;
+  /** Everything that belongs to it and could be seen, with the length of each. */
+  who: (each: Body) => void;
+  /** Seconds that it lasts. */
+  lasts: number;
+  /** How much of the height of the picture one of them has to fill at its nearest, if not `PLAIN`. */
+  size?: number;
+  /** The deepest cover, as `World.coverAt` has it, that it can still be seen in. */
+  cover?: number;
 }
+type Body = (x: number, y: number, z: number, long: number) => void;
+/** About 30 points of a phone held upright. */
+const PLAIN = 0.035;
+/** Seconds in the picture before it counts as met. */
+const ENOUGH = 2;
+/** How often in a day the same thing is tried. */
+const TRIES = 4;
 
 const v = new THREE.Vector3();
 const v2 = new THREE.Vector3();
-/** How far to either side of straight on something is easily seen, nearest first. */
-const ASIDE = [0.32, -0.32, 0.46, -0.46, 0.6, -0.6, 0.8, -0.8];
+/** How far out from the middle of the picture something on the water is easily seen, as parts of the way to its edge. */
+const ASIDE = [0.5, -0.5, 0.65, -0.65, 0.8, -0.8];
 const NIGHT = (st: GameState) => st.dayTime % 1 > 0.88 || st.dayTime % 1 < 0.1;
 
 export class Meetings {
   readonly object = new THREE.Group();
-  /** What she has met today. */
+  /** What she has met today, and seen for long enough to know it. */
   readonly had: string[] = [];
+  /** What is in front of her now, if anything: seconds in the picture so far, the most of its height filled, and seconds left. */
+  now: { it: Meeting; shown: number; most: number; left: number } | null = null;
+  private readonly tried = new Map<Meeting, number>();
+  private glance = 0;
   private readonly list: Meeting[];
   private readonly rng: Rng;
   private day = -1;
@@ -42,8 +61,6 @@ export class Meetings {
   private rest = 0;
   private solid: ColliderIndex;
   private crows: Flock | null = null;
-  /** Seconds they have been up. */
-  private aloft = 0;
   /** She has found him: the crows have no more business here, and nor has anything else. */
   private found = false;
   /** The gannets, while they are at the fish. */
@@ -64,27 +81,98 @@ export class Meetings {
     private world: World,
     private wild: Wild,
     private roam: Roam,
+    private folk: readonly { here: boolean; position: THREE.Vector3 }[],
   ) {
     this.rng = ctx.rng('meetings');
     this.solid = new ColliderIndex(world.colliders);
     // The mainland is only made when she first goes there, so it is asked for each time.
     const cliffs = ({ player }: GameState) => !!world.mainland?.climb?.some((p) => p.distanceToSquared(player.position) < 25 * 25);
     const strand = (st: GameState) => world.where === 'mainland' && !cliffs(st) && st.player.position.y < st.tide + 5;
+    const flock = (get: () => Flock | null | undefined, long: number) => (each: Body) => {
+      for (const { here, p } of get()?.birds ?? []) if (here > 0.3) each(p.x, p.y, p.z, long);
+    };
+    const seal = {
+      start: (st: GameState) => this.seal(st),
+      lasts: 26,
+      size: 0.02,
+      who: (each: Body) => {
+        const { watching, up } = this.seals;
+        if (watching && up) each(watching.x, watching.y + 0.3, watching.z, 0.6);
+      },
+    };
+    const hares = (box: boolean) => ({
+      start: (st: GameState) => this.hares(st, box),
+      lasts: 24,
+      cover: 0.2,
+      who: (each: Body) => {
+        for (const { p } of wild.hares.met) each(p.x, p.y + 0.3, p.z, 0.6);
+      },
+    });
+    const pass = (get: () => Flock | null | undefined, long: number) => ({ who: flock(get, long), lasts: 11, size: 0.03 });
+    const shore = () => wild.abroad?.flocks[wild.abroad.shore];
+    const gulls = () => wild.abroad?.flocks[1];
+    const boat = (st: GameState) => strand(st) && world.mainland!.sites.slip.position.distanceTo(st.player.position) < 90;
     this.list = [
-      { name: 'choughs', day: 0, after: 45, fits: cliffs, start: (st) => this.choughs(st) },
-      { name: 'shore birds', day: 0, after: 35, fits: strand, start: (st) => this.runners(st) },
-      { name: 'seal', day: 0, after: 20, fits: strand, start: (st) => this.seal(st) },
-      { name: 'seal', day: 1, after: 12, fits: (st) => !NIGHT(st), start: (st) => this.seal(st) },
-      { name: 'owl', day: 1, after: 70, fits: NIGHT, start: (st) => this.owl(st) },
-      { name: 'hares boxing', day: 2, after: 30, start: (st) => this.hares(st, true) },
-      { name: 'sheep', day: 2, after: 25, start: (st) => this.sheep(st) },
-      { name: 'hare', day: 3, after: 30, start: (st) => this.hares(st, false) },
-      { name: 'crows', day: 4, after: 40, fits: (st) => this.crowsFit(st), start: (st) => this.hoodies(st) },
-      { name: 'hare', day: 5, after: 40, fits: (st) => !st.grave, start: (st) => this.hares(st, false) },
-      { name: 'fox', day: 5, after: 60, fits: (st) => !st.grave && st.dayTime % 1 > 0.7, start: (st) => this.roam.passing('fox', st) },
-      { name: 'gannets', day: 6, after: 40, start: (st) => this.gannets(st) },
-      { name: 'seal', day: 6, after: 15, fits: () => this.had.length > 0, start: (st) => this.seal(st) },
-      { name: 'hares boxing', day: 7, after: 40, start: (st) => this.hares(st, true) },
+      {
+        name: 'choughs',
+        day: 0,
+        after: 45,
+        fits: cliffs,
+        start: (st) => this.choughs(st),
+        who: flock(() => wild.abroad?.flocks[0], 0.8),
+        lasts: 26,
+        size: 0.025,
+      },
+      {
+        name: 'shore birds',
+        day: 0,
+        after: 35,
+        fits: strand,
+        start: (st) => this.runners(st),
+        who: flock(shore, 0.4),
+        lasts: 16,
+        size: 0.02,
+      },
+      { name: 'seal', day: 0, after: 20, fits: strand, ...seal },
+      { name: 'gulls', day: 0, after: 8, fits: boat, start: () => !!gulls()?.pass(this.either()), ...pass(gulls, 1.35) },
+      { name: 'seal', day: 1, after: 12, fits: (st) => !NIGHT(st), ...seal },
+      {
+        name: 'owl',
+        day: 1,
+        after: 70,
+        fits: NIGHT,
+        start: (st) => this.owl(st),
+        who: (each) => wild.owl.mesh.visible && each(wild.owl.p.x, wild.owl.p.y, wild.owl.p.z, 1),
+        lasts: 12,
+      },
+      { name: 'hares boxing', day: 2, after: 30, ...hares(true) },
+      {
+        name: 'sheep',
+        day: 2,
+        after: 25,
+        start: (st) => this.sheep(st),
+        who: (each) => wild.sheep.each((x, y, z, size) => each(x, y + 0.5, z, size)),
+        lasts: 22,
+      },
+      { name: 'hare', day: 3, after: 30, ...hares(false) },
+      { name: 'crows', day: 4, after: 40, fits: (st) => this.crowsFit(st), start: () => this.hoodies(), ...pass(() => this.crows, 0.95) },
+      { name: 'hare', day: 5, after: 40, fits: (st) => !st.grave, ...hares(false) },
+      {
+        name: 'fox',
+        day: 5,
+        after: 60,
+        fits: (st) => !st.grave && st.dayTime % 1 > 0.7,
+        start: (st) => this.roam.passing('fox', st),
+        who: (each) => {
+          for (const band of roam.bands)
+            if (band.kind === 'fox' && band.out) for (const { q } of band.list) each(q.at.x, q.at.y + 0.3, q.at.z, 0.9);
+        },
+        lasts: 18,
+        cover: 0.45,
+      },
+      { name: 'gannets', day: 6, after: 40, start: (st) => this.gannets(st), who: flock(() => this.diving, 1.9), lasts: 40, size: 0.03 },
+      { name: 'seal', day: 6, after: 15, fits: () => this.had.length > 0, ...seal },
+      { name: 'hares boxing', day: 7, after: 40, ...hares(true) },
     ];
     this.off = [
       ctx.events.on('case:turn', ({ to }) => (this.found ||= to === 'found')),
@@ -101,12 +189,6 @@ export class Meetings {
     if (this.crows) {
       // Once he is found they are gone, and nobody sees them go.
       if (this.found && st.cinematic) this.crows.presence = this.crows.target = 0;
-      if (this.crows.presence > 0 && this.crows.up) {
-        // A turn or two over her head, and then on to the field.
-        const was = this.aloft;
-        this.aloft += dt;
-        if (was < 7 && this.aloft >= 7) this.crows.haunt(this.world.sites.farField!.position, 7, 13);
-      }
       this.crows.update(dt, st, this.world);
     }
     if (day < 0 || day > 7) return;
@@ -123,6 +205,9 @@ export class Meetings {
         this.diving = null;
       }
       this.walked = 0;
+      // Somebody spoke to her: that was no fault of theirs.
+      if (this.now) this.tried.set(this.now.it, (this.tried.get(this.now.it) ?? 1) - 1);
+      this.now = null;
       this.was.copy(p.position);
       return;
     }
@@ -132,6 +217,7 @@ export class Meetings {
     this.walked = step > 5 ? 0 : this.walked + step;
     const pace = Math.hypot(p.velocity.x, p.velocity.z);
     if (pace > 0.6) this.way.lerp(v.set(p.velocity.x / pace, 0, p.velocity.z / pace), 1 - Math.exp(-2.5 * dt)).normalize();
+    if (this.now) this.watch(this.now, dt, st);
     this.rest -= dt;
     this.dancing -= dt;
     this.wait -= dt;
@@ -139,22 +225,103 @@ export class Meetings {
     this.wait = 0.5;
     if (this.company > 0) this.beside(st);
     if (this.dancing > 0) this.dance(st);
-    if (this.rest > 0 || pace < 1 || !p.grounded) return;
+    if (this.now || this.rest > 0 || pace < 1 || !p.grounded) return;
     const { camera } = this.ctx;
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const m of this.list) {
-      if (m.day !== day || this.walked < m.after || this.had.includes(m.name) || (m.fits && !m.fits(st))) continue;
+      if (
+        m.day !== day ||
+        this.walked < m.after ||
+        this.had.includes(m.name) ||
+        (this.tried.get(m) ?? 0) >= TRIES ||
+        (m.fits && !m.fits(st))
+      )
+        continue;
       if (!m.start(st)) continue;
-      this.had.push(m.name);
-      this.rest = 14;
+      this.tried.set(m, (this.tried.get(m) ?? 0) + 1);
+      this.now = { it: m, shown: 0, most: 0, left: m.lasts };
       this.roam.met();
       return;
     }
   }
 
+  /** Has she really seen it? If not, by the time it is over, it can come again further on. */
+  private watch(now: NonNullable<Meetings['now']>, dt: number, st: GameState): void {
+    now.left -= dt;
+    this.glance += dt;
+    if (this.glance >= 0.1) {
+      const size = now.it.size ?? PLAIN;
+      const fills = this.fills(now.it, size * 0.6, st);
+      if (fills > 0) now.shown += this.glance;
+      now.most = Math.max(now.most, fills);
+      this.glance = 0;
+      if (now.shown >= ENOUGH && now.most >= size) {
+        this.had.push(now.it.name);
+        this.rest = 14;
+        this.now = null;
+        this.roam.met();
+        return;
+      }
+    }
+    if (now.left > 0) return;
+    this.rest = 5;
+    this.now = null;
+  }
+  /** How much of the height of the picture the biggest of them fills, leaving out any that fill less than `least` or have something in front of them. */
+  private fills({ who, cover }: Meeting, least: number, { player, tide }: GameState): number {
+    const { camera } = this.ctx;
+    const c = camera.position;
+    const high = 2 * Math.tan((camera.fov * Math.PI) / 360);
+    this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    let most = 0;
+    who((x, y, z, long) => {
+      const part = long / (Math.hypot(x - c.x, y - c.y, z - c.z) * high);
+      if (part < least || part <= most || y < tide - 0.1 || !this.frustum.containsPoint(v.set(x, y, z))) return;
+      if (cover && (this.world.coverAt?.(x, z) ?? 0) > cover) return;
+      if (
+        this.behind(player.position, x, y, z) ||
+        this.folk.some((f) => f.here && this.behind(f.position, x, y, z)) ||
+        !this.plain(x, y, z, false)
+      )
+        return;
+      most = part;
+    });
+    return most;
+  }
+  /** Is somebody standing at `who` between her eye and the place? */
+  private behind(who: THREE.Vector3, x: number, y: number, z: number): boolean {
+    const c = this.ctx.camera.position;
+    const dx = x - c.x;
+    const dz = z - c.z;
+    const far = dx * dx + dz * dz || 1;
+    const t = ((who.x - c.x) * dx + (who.z - c.z) * dz) / far;
+    if (t <= 0 || t >= 1) return false;
+    const up = c.y + (y - c.y) * t - who.y;
+    return up > 0 && up < 1.85 && Math.hypot(c.x + dx * t - who.x, c.z + dz * t - who.z) < 0.4;
+  }
+  /** Half the width of the picture, for something one metre off. */
+  private get wide(): number {
+    const { fov, aspect } = this.ctx.camera;
+    return Math.tan((fov * Math.PI) / 360) * aspect;
+  }
+  /** Is this place to her right, 1, or to her left, -1? */
+  private right({ player }: GameState, at: THREE.Vector3): number {
+    return (at.z - player.position.z) * this.way.x - (at.x - player.position.x) * this.way.z > 0 ? 1 : -1;
+  }
+  private either(): number {
+    return this.rng() < 0.5 ? 1 : -1;
+  }
+  private get seals() {
+    return this.wild.abroad?.seals ?? this.wild.seals;
+  }
+
   private dawn(day: number): void {
     this.day = day;
     this.had.length = 0;
+    this.now = null;
+    this.tried.clear();
+    // The world works out its cover when it is first asked, which is better done now than in front of a hare.
+    if (day > 0) this.world.coverAt?.(0, 0);
     this.walked = 0;
     this.rest = 0;
     this.found = false;
@@ -166,8 +333,8 @@ export class Meetings {
     // Made while the day is opening, and drawn once with nothing in it, so that nothing stops when they are wanted.
     const field = this.world.sites.farField?.position;
     if (day === 4 && field && !this.crows) {
-      const homes = Array.from({ length: 4 }, () => field.clone());
-      this.crows = new Flock(this.ctx, 'crow', homes, this.ctx.rng('hoodies'), { fly: 0, low: 7, high: 13, radius: [6, 11] });
+      const homes = Array.from({ length: 5 }, () => field.clone());
+      this.crows = new Flock(this.ctx, 'crow', homes, this.ctx.rng('hoodies'), { fly: 1, low: 7, high: 13, radius: [6, 11] });
       this.object.add(this.crows.mesh);
     }
     // On the last evening the dolphins are in the bay.
@@ -280,14 +447,18 @@ export class Meetings {
     }
     return out;
   }
-  /** The nearest water at least `deep` metres deep in front of her, from `near` to `far` metres off, and a little to one side, where she is not in the way of it herself. */
+  /** The nearest water at least `deep` metres deep in front of her, from `near` to `far` metres off, well inside the picture but clear of her back. */
   private water(st: GameState, near: number, far: number, deep: number): THREE.Vector3 | null {
+    const c = this.ctx.camera.position;
     const p = st.player.position;
+    const back = Math.max(0, (p.x - c.x) * this.way.x + (p.z - c.z) * this.way.z);
+    const wide = Math.min(0.75, this.wide);
     for (let r = near; r <= far; r += 3)
-      for (const side of ASIDE) {
-        const a = Math.atan2(this.way.x, this.way.z) + side;
-        const x = p.x + Math.sin(a) * r;
-        const z = p.z + Math.cos(a) * r;
+      for (const part of ASIDE) {
+        const on = r + back;
+        const side = Math.sign(part) * Math.max(0.14, Math.abs(part) * wide) * on;
+        const x = c.x + this.way.x * on - this.way.z * side;
+        const z = c.z + this.way.z * on + this.way.x * side;
         if (this.world.heightAt(x, z) < st.tide - deep && this.plain(x, st.tide + 0.5, z, false)) return new THREE.Vector3(x, st.tide, z);
       }
     return null;
@@ -299,10 +470,9 @@ export class Meetings {
   private choughs(st: GameState): boolean {
     const flock = this.wild.abroad?.flocks[0];
     if (!flock || !this.brink(st)) return false;
-    // Up from below the edge, where nobody has been looking.
-    v2.copy(this.edge).addScaledVector(this.way, 12);
-    v2.y -= 9;
-    flock.dance(this.edge, 9, v2);
+    // In off the edge of the cliff, close by her, and then they play over the drop.
+    flock.dance(this.edge, 9, null);
+    if (!flock.pass(this.right(st, this.edge))) return false;
     this.ctx.events.emit('wildlife:call', { kind: 'chough', position: this.edge });
     this.dancing = 26;
     return true;
@@ -342,8 +512,8 @@ export class Meetings {
 
   /** A seal comes up off the shore to see who it is, and goes along with her as far as it can. */
   private seal(st: GameState): boolean {
-    const seals = this.wild.abroad?.seals ?? this.wild.seals;
-    const at = this.water(st, 10, 40, 1.3);
+    const { seals } = this;
+    const at = this.water(st, 7, 34, 1.3);
     if (!at) return false;
     seals.watch(at, st.tide);
     if (!seals.watching) return false;
@@ -351,14 +521,14 @@ export class Meetings {
     return true;
   }
   private beside(st: GameState): void {
-    const seals = this.wild.abroad?.seals ?? this.wild.seals;
+    const { seals } = this;
     const at = seals.watching;
     const p = st.player.position;
     if (!at) return;
     // Not until she has nearly passed it.
     const on = (at.x - p.x) * this.way.x + (at.z - p.z) * this.way.z;
     if (on > 4) return;
-    const next = this.water(st, 10, 40, 1.3);
+    const next = this.water(st, 7, 34, 1.3);
     if (next) seals.watch(next, st.tide);
     else if (Math.hypot(at.x - p.x, at.z - p.z) > 45) this.goodbye(st);
   }
@@ -380,26 +550,39 @@ export class Meetings {
       const z = p.z + this.way.z * 13 - this.way.x * side;
       if (!this.plain(x, this.world.heightAt(x, z) + 2.2, z, false)) return false;
     }
-    owl.fly(p, this.way.x, this.way.z);
+    // Slantwise and along with her where the picture is narrow, or she would be over it in a second.
+    owl.fly(p, this.way.x, this.way.z, this.wide < 0.5 ? 0.9 : -0.16);
     return true;
   }
 
-  /** A hare coming down the road with its mind on something else, or two of them settling something in the middle of it. */
+  /** A hare coming down the road with its mind on something else, or two of them settling something by the side of it. They keep to one side, where her own back does not hide them. */
   private hares(st: GameState, box: boolean): boolean {
     // Round a bend or over a rise if there is one, and otherwise as far off as it can be made out.
     const near = (q: THREE.Vector3) => Math.hypot(q.x - st.player.position.x, q.z - st.player.position.z) < 46;
-    const at = this.ahead(st, 30, 60, 0.9, 1.9, (q) => this.plain(q.x, q.y + 0.4, q.z, true) !== near(q));
+    const clear = (q: THREE.Vector3) => !this.folk.some((f) => f.here && f.position.distanceToSquared(q) < 64);
+    const at = this.ahead(
+      st,
+      30,
+      60,
+      1.3,
+      3,
+      (q) => clear(q) && (this.world.coverAt?.(q.x, q.z) ?? 0) < 0.15 && this.plain(q.x, q.y + 0.4, q.z, true) !== near(q),
+    );
     if (!at) return false;
+    // Her right is along turned a quarter to the right.
+    const hand = (at.x - this.course.x) * -this.along.z + (at.z - this.course.z) * this.along.x > 0 ? 1 : -1;
     const other = this.about(at, 6, box ? 1.6 : 4, st.tide).find(
       (q) => q.distanceTo(at) > (box ? 0.7 : 2) && !(near(q) && this.plain(q.x, q.y + 0.4, q.z, true)),
     );
-    return !!other && this.wild.hares.meet(st.player.position, at, other, box);
+    return !!other && this.wild.hares.meet(st.player.position, at, other, box, hand);
   }
 
   /** Sheep by the side of the way, and every head comes up. */
   private sheep(st: GameState): boolean {
     const p = st.player.position;
-    const at = this.ahead(st, 55, 85, 10, 15, (q) => {
+    // As near the way as they can stand on a narrow picture, or they would be past the edge of it before they were big enough to see.
+    const off = this.wide < 0.5 ? 7.5 : 10;
+    const at = this.ahead(st, 55, 85, off, off + 4, (q) => {
       for (let i = 0; i < 6; i++) if (!this.lies(q.x + Math.sin(i * 1.047) * 6, q.z + Math.cos(i * 1.047) * 6, st.tide)) return false;
       return !this.plain(q.x, q.y + 0.7, q.z, true) || Math.hypot(q.x - p.x, q.z - p.z) > 72;
     });
@@ -408,11 +591,13 @@ export class Meetings {
 
   /** Fish close in, and the gannets have found them. */
   private gannets(st: GameState): boolean {
-    const at = this.water(st, 26, 78, 2.2);
+    const at = this.water(st, 18, 52, 1.5);
     const flock = this.wild.flocks.find((f) => f.sp === 'gannet' && f.presence > 0.5);
     if (!at || !flock) return false;
     this.diving = flock;
     flock.shoal(at, this.ctx.quality === 'low' ? 5 : 9, 60);
+    // They come over her on their way to it.
+    flock.pass(-this.right(st, at), 15);
     return true;
   }
 
@@ -424,17 +609,11 @@ export class Meetings {
     // They are on the way to it, and gone before she is there.
     return st.player.position.distanceTo(field) > 110;
   }
-  /** Hooded crows on the grass by the way. They get up as she comes, and go over to where Manus is. */
-  private hoodies(st: GameState): boolean {
-    const p = st.player.position;
-    const at = this.ahead(st, 34, 75, 2, 5, (q) => !this.plain(q.x, q.y + 0.4, q.z, true) || Math.hypot(q.x - p.x, q.z - p.z) > 60);
-    if (!at) return false;
-    const places = this.about(at, 4, 3.5, st.tide);
-    if (places.length < 3 || !this.crows) return false;
-    this.crows.presence = this.crows.target = places.length / 4;
-    this.crows.settle(places, 17);
-    this.crows.haunt(at, 3.5, 6);
-    this.aloft = 0;
+  /** Hooded crows, low out of the mist behind her, across in front, and on to where Manus is. */
+  private hoodies(): boolean {
+    if (!this.crows?.pass(this.either())) return false;
+    this.crows.presence = this.crows.target = 1;
+    this.ctx.events.emit('wildlife:call', { kind: 'crow', position: this.crows.birds[0].p });
     return true;
   }
 

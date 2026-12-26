@@ -4,6 +4,7 @@
  * camera while `active`. Everything about the ball is in the alley's own frame (see ball.ts): x is to the left.
  */
 import { Kind, Still } from '../pastime/kind';
+import { across, nearer } from '../pastime/small';
 import { even } from '../game/form';
 import { upTo } from '../game/shells';
 import * as THREE from 'three';
@@ -708,7 +709,7 @@ class Alley implements Sport {
     this.part();
     this.point();
     this.body(real);
-    court.update(dt, this.ball, this.flying ? Math.hypot(this.speed.x, this.speed.y, this.speed.z) : 0, this.ctx.camera.position);
+    court.update(dt, this.ball, this.flying ? Math.hypot(this.speed.x, this.speed.y, this.speed.z) : 0, this.ctx.camera.position, Math.max(0.0068, across(13, this.ctx.camera.fov) / 2));
     hud.score(this.own, this.other, this.name, this.to, this.server);
     hud.rally(this.phase === 'rally' || this.phase === 'point' ? this.rally : 0, this.kept.rally);
     this.tips(input.device);
@@ -1031,7 +1032,7 @@ class Alley implements Sport {
     position.copy(eye);
     target.copy(at);
     if (!CALM) position.y -= 0.05 * kick;
-    return fov * (1 - (CALM ? 0 : 0.03) * kick);
+    return nearer(fov, 0.1) * (1 - (CALM ? 0 : 0.03) * kick);
   }
 
   update(): void {

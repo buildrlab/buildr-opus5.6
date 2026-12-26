@@ -14,6 +14,7 @@ export class Hud {
   private asked: 'again' | 'leave' | null = null;
   private finish: Finish;
   readonly nudge: Nudge;
+  private tags: HTMLElement[];
   /** What the card at the end will say. */
   ending: Ending | null = null;
   private open = false;
@@ -27,6 +28,7 @@ export class Hud {
     this.root.innerHTML = /* html */ `
       <p class="o-clock" data-r="clock"></p>
       <ul class="o-people">${names.map((n) => `<li><span>${n}</span><i><b></b></i></li>`).join('')}</ul>
+      ${names.map((n) => `<b class="o-tag" aria-hidden="true">${n}</b>`).join('')}
       <p class="o-shout" data-r="shout" aria-live="assertive"></p>
       <div class="o-foot">
         <button class="o-reach main" data-r="reach" hidden></button>
@@ -38,6 +40,7 @@ export class Hud {
     this.root.querySelector('.o-tip')!.before(this.nudge.root);
     this.root.querySelectorAll<HTMLElement>('[data-r]').forEach((e) => (this.el[e.dataset.r!] = e));
     this.people = [...this.root.querySelectorAll('li')];
+    this.tags = [...this.root.querySelectorAll<HTMLElement>('.o-tag')];
     this.root.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ask]:not(.finish *)');
       if (b) this.asked = b.dataset.ask as 'again' | 'leave';
@@ -90,6 +93,13 @@ export class Hud {
     if (e.dataset.fate !== fate) e.dataset.fate = fate;
     e.classList.toggle('weak', fate === 'water' && left < 0.3);
     (e.lastElementChild!.firstElementChild as HTMLElement).style.transform = `scaleX(${(fate === 'aboard' ? 1 : left).toFixed(3)})`;
+  }
+
+  /** A name over somebody too small to make out, at `x` and `y` in px. */
+  tag(i: number, on: boolean, x: number, y: number): void {
+    const e = this.tags[i];
+    e.classList.toggle('on', on);
+    if (on) e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
   }
 
   reach(html: string | null): void {

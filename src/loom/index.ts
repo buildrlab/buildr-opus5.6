@@ -382,6 +382,7 @@ class Weaving implements Sport {
     const kept = upTo('loom', score, form.level > 0 && !this.owed.help);
     const names = this.yarns.map((y) => YARNS[y].name.toLowerCase());
     const tight = w.cloth.filter((p) => p.gap < 0.06 && Math.abs(p.edge) < 0.3).length;
+    const loose = w.cloth.filter((p) => p.gap >= 0.06).length;
     ctx.events.emit('sport:result', { id: 'loom', score: kept, note: `${score} out of 100, in ${names[0]} and ${names[1]}` });
     this.owed.went(score >= 60 ? 'well' : score < 45 ? 'badly' : 'so-so');
     const harder = form.raced(score >= 84 ? 1 : score >= 40 ? 2 : 3, 3);
@@ -400,14 +401,14 @@ class Weaving implements Sport {
       best: `${score} out of 100. ${score > best ? (best ? `Your best yet, by ${score - best}.` : 'That is the one to beat.') : `Your best is ${best}.`}`,
       hint: harder
         ? 'Delia will want it quicker the next time, with more turns.'
-        : this.missedTurns > 1
-          ? 'Where the line on the paper turns, turn the pattern before you throw.'
-          : count.caught > 3
-            ? 'Wait for the shuttle to land before you beat.'
-            : count.slack > 8
-              ? count.late >= count.early
-                ? 'Beat as soon as the shuttle lands. A late one leaves a gap.'
-                : 'Wait for the light. A hurried beat pulls the edge in.'
+        : count.caught > 3
+          ? 'Wait for the shuttle to land before you beat.'
+          : tight < w.cloth.length * 0.4
+            ? loose * 2 >= w.cloth.length - tight
+              ? 'Press as soon as a button lights up. A late one leaves a gap in the cloth.'
+              : 'Wait for the light. A hurried beat pulls the edge in.'
+            : this.missedTurns > 1
+              ? 'Where the line on the paper turns, turn the pattern before you throw.'
               : hint,
       again: 'Weave another',
     };
@@ -432,7 +433,8 @@ class Weaving implements Sport {
     } else if (this.phase === 'weave') {
       // In over the shoulder, and closer once the way of it has been learned.
       const k = smooth(clamp(t / 4));
-      put(eye, lerp(-1.35, -0.4, k) + drift, lerp(1.95, 2.02, k), lerp(-1.0, 0.16, k));
+      // Held upright, a phone stands back until both ends of the shuttle's road are in.
+      put(eye, lerp(-1.35, -0.4 * (1 - slim), k) + drift, lerp(1.95, 2.02 + 0.5 * slim, k), lerp(-1.0, 0.16, k));
       put(aim, lerp(0, 0.02, k), 0.86, lerp(0.5, 0.52, k));
       fov = lerp(54, 74, slim);
     } else {
