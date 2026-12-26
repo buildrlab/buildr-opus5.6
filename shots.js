@@ -450,7 +450,10 @@
         step(1, false);
         k.input.press('use');
         const lamp = k.game.offing.window.material;
-        for (let i = 0; i < 30 * 60 && lamp.opacity < 0.01; i++) k.step(1 / 30);
+        for (let i = 0; i < 30 * 90 && lamp.opacity < 0.01; i++) {
+          if (i % 45 === 44) k.input.press('use');
+          k.step(1 / 30);
+        }
         document.querySelector('.say')?.remove();
         // It is lit when the music says so.
         const from = S.time;
