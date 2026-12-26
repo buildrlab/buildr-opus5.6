@@ -9936,9 +9936,9 @@ ${r?VZ.replace(`skQuartz`,`skRock`):BZ}
         if (vW.y > PEATY && spl.b > 0.04) { // a fringe of dead grass hangs over the edge; under it the peat is black where it is wet and brown where the wind has dried it
           float crumb = texture2D(tNoise, vW.xz * 0.85).a * 0.35 + texture2D(tNoise, vW.xz * 0.31 + 0.2).r * 0.65, pud = texture2D(tNoise, vW.xz * 0.13 + 0.4).r;
           // sods that held, each with a rim of its own dead grass, and the water's way between them
-          float sods = texture2D(tNoise, vW.zx * 0.175 + 0.61).r * 0.72 + crumb * 0.28; peatK *= 1.0 - 0.92 * smoothstep(0.560, 0.615, sods);
+          float sods = texture2D(tNoise, vW.zx * 0.108 + 0.61).r * 0.66 + crumb * 0.34, blur = 0.05 * smoothstep(12.0, 80.0, eye); peatK *= 1.0 - (0.92 - 0.50 * smoothstep(30.0, 120.0, eye)) * smoothstep(0.575 - blur, 0.630 + blur, sods);
           col = mix(col, vec3(0.270, 0.225, 0.120) * (0.55 + 0.9 * crumb), smoothstep(0.10, 0.34, spl.b) * (1.0 - peatK) * 0.55 * (1.0 - rk));
-          col = mix(col, mix(vec3(0.034, 0.025, 0.019), vec3(0.098, 0.070, 0.046), smoothstep(0.30, 0.72, pud * 0.30 + crumb * 0.36 + n2 * 0.34)) * (0.62 + 0.76 * gr) * (1.0 - 0.45 * smoothstep(0.470, 0.545, sods) * smoothstep(0.615, 0.560, sods)), peatK);
+          col = mix(col, mix(vec3(0.046, 0.034, 0.025), vec3(0.092, 0.067, 0.045), smoothstep(0.30, 0.72, pud * 0.30 + crumb * 0.36 + n2 * 0.34)) * (0.62 + 0.76 * gr) * (1.0 - 0.45 * smoothstep(0.490, 0.560, sods) * smoothstep(0.630, 0.575, sods)), peatK);
         }
         dent *= 1.0 - rk; sees = mix(sees, 1.0, rk); float rockK = rk;
 
