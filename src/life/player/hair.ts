@@ -938,7 +938,7 @@ export function growHair(quality: 'low' | 'medium' | 'high', look: HairLook = CO
     });
   }
   // Loose strands that got away.
-  const stray = look.capped || long < 0.5 ? 0 : low ? 0 : 8;
+  const stray = look.capped || long < 0.5 ? 0 : low ? 0 : 22;
   for (let i = 0; i < stray; i++) {
     const id = i + 300;
     const lon = 1.35 + ((i + scatter(id, 1)) / stray) * (Math.PI * 2 - 2.7);
@@ -997,7 +997,10 @@ function finish(locks: Locks, quality: 'low' | 'medium' | 'high', real = false, 
         '#include <common>',
         `#include <common>\n#define ROOT ${root.toFixed(3)}\n${real ? '#define REAL\n' : ''}${root > 0.1 ? '#define CUT\n' : ''}${low ? '#define PLAIN' : soft ? '#define SOFT' : ''}\n${STRANDS}`,
       )
-      .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\nstrands(diffuseColor.rgb);\ndiffuseColor.a = hairCover;')
+      .replace(
+        '#include <alphamap_fragment>',
+        '#include <alphamap_fragment>\nhairRim = 1.0 - abs(dot(normalize(vNormal + vec3(0.0, 1e-5, 0.0)), normalize(vViewPosition)));\nstrands(diffuseColor.rgb);\ndiffuseColor.a = hairCover;',
+      )
       .replace(
         '#include <normal_fragment_maps>',
         '#include <normal_fragment_maps>\nnormal = normalize(vNormal + vec3(0.0, 1e-5, 0.0));\nnormal = comb(normal);',
@@ -1069,7 +1072,7 @@ varying vec4 vLock; varying vec3 vAlong;
 uniform float uSoak;
 float hairHash(float x) { return fract(sin(x * 127.1) * 43758.5453); }
 float hairNoise(float x) { float i = floor(x); float f = fract(x); return mix(hairHash(i), hairHash(i + 1.0), f * f * (3.0 - 2.0 * f)); }
-float hairStrand, hairCover = 1.0;
+float hairStrand, hairCover = 1.0, hairRim = 0.0;
 void strands(inout vec3 colour) {
   float x = vLock.x * 0.5 + 0.5;
   float id = floor(vLock.z * 977.0);
@@ -1108,6 +1111,10 @@ void strands(inout vec3 colour) {
     float rim = 1.0 - 0.45 * rope - 0.45 * vLock.w * hairNoise(vLock.y * 7.0 + id + vLock.x);
     cover *= 1.0 - smoothstep(-0.06, 0.06, edge - rim);
   }
+  if (vLock.z < 1.0) {
+    // Seen edge on, a lock is only the few hairs at its side, with the sky between them.
+    cover *= smoothstep(-0.14, 0.14, mix(0.5, strand, many) - 0.62 * smoothstep(0.62, 1.0, hairRim));
+  }
   hairCover = cover;
   #ifdef SOFT
   if (cover < 0.03) discard;
@@ -1127,6 +1134,10 @@ const SHEEN = /* glsl */ `
 // The sky slides off a sheet of cloth; between hairs most of it is lost.
 reflectedLight.indirectSpecular *= 0.3;
 reflectedLight.directSpecular *= 0.35;
+#endif
+#ifndef PLAIN
+// A bright sky behind it comes through where it is thinnest.
+reflectedLight.indirectDiffuse *= 1.0 + 1.3 * pow(hairRim, 4.0);
 #endif
 #if NUM_DIR_LIGHTS > 0
 {

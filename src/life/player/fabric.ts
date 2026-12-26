@@ -48,6 +48,11 @@ vec2 threads(vec3 p) {
   if (p.y < 0.84 && abs(vKnit + 1.0) > 0.4) return vec2(atan(p.z, abs(p.x) - 0.095) * 0.075, p.y);
   return vec2(atan(p.x, p.z * 1.35 + 0.008) * 0.15, p.y);
 }
+/** The front and the back are creased apart. Where they meet both come to the same middling height: a jump shows as a row of pinpricks along the shoulder, and none at all as a ditch. */
+float sides(vec3 p) { return smoothstep(0.0, 0.03, abs(p.z)); }
+float middle(vec3 p) { return smoothstep(0.0, 0.03, abs(p.x)); }
+/** The same inside a limb, where the angle round it starts again. */
+float inner(float z, float q) { return q < 0.0 ? smoothstep(0.0, 0.012, abs(z)) : 1.0; }
 float bodyFolds(vec3 p) {
   float ax = abs(p.x), way = p.x > 0.0 ? 3.0 : 11.0;
   vec2 bend = p.x > 0.0 ? uBend.xz : uBend.yw;
@@ -62,7 +67,7 @@ float bodyFolds(vec3 p) {
     float inside = smoothstep(-0.035, 0.03, p.z);
     float elbow = (0.0024 + 0.0055 * bend.x) * cBell(s - 0.258, 0.06) * mix(0.3, 1.0, inside) * cFold(cNoise(vec3((s + 0.012 * abs(round - 1.2)) * 48.0, round * 1.0, way + 5.0)));
     float cuff = 0.0030 * cBell(s - 0.425, 0.05) * cFold(cNoise(vec3((s + 0.006 * sin(round * 2.0 + way)) * 58.0, round * 0.9, way + 9.0)));
-    h += arm * (twist + elbow + cuff);
+    h += arm * (twist + (elbow + cuff) * inner(p.z + 0.01, q));
   }
   if (leg > 0.01) {
     float round = atan(p.z, ax - 0.095);
@@ -70,18 +75,18 @@ float bodyFolds(vec3 p) {
     float back = 0.45 + 0.55 * smoothstep(0.02, -0.03, p.z);
     float knee = (0.002 + 0.0055 * bend.y) * cBell(p.y - 0.47, 0.065) * back * cFold(cNoise(vec3((p.y + 0.01 * sin(round + way)) * 42.0, round * 1.1, way + 5.0)));
     float over = 0.0042 * smoothstep(0.42, 0.33, p.y) * cFold(cNoise(vec3((p.y + 0.012 * sin(round * 1.5)) * 38.0, round * 0.8, way + 8.0)));
-    h += leg * (fall + knee + over);
+    h += leg * (fall + (knee + over) * inner(p.z, ax - 0.095));
   }
   float trunk = (1.0 - arm) * (1.0 - leg);
   if (trunk > 0.01) {
-    float front = p.z > 0.0 ? 0.0 : 20.0;
+    float front = p.z > 0.0 ? 0.0 : 20.0, apart = sides(p);
     // From under the arm towards the breastbone, in rays.
     vec2 from = vec2(ax - 0.178, p.y - 1.268);
     float far = length(from), round = atan(from.y, -from.x);
-    float pull = 0.0024 * smoothstep(0.015, 0.05, far) * smoothstep(0.155, 0.06, far) * cFold(cNoise(vec3(round * 3.4, far * 5.0, way + front)));
+    float pull = 0.0024 * smoothstep(0.015, 0.05, far) * smoothstep(0.155, 0.06, far) * mix(0.5, cFold(cNoise(vec3(round * 3.4, far * 5.0, way + front))), apart * middle(p));
     // Slack settles above the waist, across and a little downhill to the middle.
-    float slack = 0.0034 * cBell(p.y - 1.055, 0.055) * cFold(cNoise(vec3(p.x * 6.0, (p.y + 0.22 * ax + 0.008 * sin(p.x * 30.0)) * 34.0, 31.0 + front)));
-    float hang = 0.0014 * smoothstep(1.26, 1.14, p.y) * smoothstep(1.02, 1.1, p.y) * cFold(cNoise(vec3(p.x * 19.0 + p.y * 3.0, p.y * 2.4, 47.0 + front)));
+    float slack = 0.0034 * cBell(p.y - 1.055, 0.055) * mix(0.5, cFold(cNoise(vec3(p.x * 6.0, (p.y + 0.22 * ax + 0.008 * sin(p.x * 30.0)) * 34.0, 31.0 + front))), apart);
+    float hang = 0.0014 * smoothstep(1.26, 1.14, p.y) * smoothstep(1.02, 1.1, p.y) * mix(0.5, cFold(cNoise(vec3(p.x * 19.0 + p.y * 3.0, p.y * 2.4, 47.0 + front))), apart);
     h += trunk * (pull + slack + hang);
   }
   // Sewn: a sleeve into its armhole, front to back under the arm.
@@ -113,7 +118,8 @@ float strapFolds(vec3 p) {
 
 /** Waxed cotton is stiff: it hangs in a few long folds from wherever it is held up, each with a crisp edge, and hardly creases between them. */
 const OILED = /* glsl */ `
-float oilEdge(float n) { float k = 1.0 - abs(2.0 * n - 1.0); return k * k * (1.5 - 0.5 * k); }
+/** A ridge with a rounded top: a sharp one breaks the cloth into flat facets. */
+float oilEdge(float n) { n = 2.0 * n - 1.0; float k = max(0.0, 1.12 - sqrt(n * n + 0.035)); return k * k * (1.5 - 0.5 * k); }
 float oilFolds(vec3 p) {
   float ax = abs(p.x), way = p.x > 0.0 ? 3.0 : 11.0;
   float bend = p.x > 0.0 ? uBend.x : uBend.y;
@@ -129,13 +135,13 @@ float oilFolds(vec3 p) {
   }
   float trunk = 1.0 - arm;
   if (trunk > 0.01) {
-    float front = p.z > 0.0 ? 0.0 : 20.0;
+    float front = p.z > 0.0 ? 0.0 : 20.0, apart = sides(p);
     // Drawn from the point of the shoulder towards the buttons.
     vec2 from = vec2(ax - 0.185, p.y - 1.425);
     float far = length(from), round = atan(from.x, -from.y);
-    float drag = 0.0036 * smoothstep(0.03, 0.1, far) * smoothstep(0.34, 0.16, far) * oilEdge(cNoise(vec3(round * 4.6, far * 3.0, way + front)));
+    float drag = 0.0036 * smoothstep(0.03, 0.1, far) * smoothstep(0.34, 0.16, far) * mix(0.5, oilEdge(cNoise(vec3(round * 4.6, far * 3.0, way + front))), apart * middle(p));
     // Then straight down, deeper the lower it gets.
-    float hang = 0.0052 * smoothstep(1.32, 1.06, p.y) * oilEdge(cNoise(vec3(p.x * 15.0 + 0.8 * sin(p.y * 7.0), p.y * 1.9, 31.0 + front)));
+    float hang = 0.0052 * smoothstep(1.32, 1.06, p.y) * mix(0.5, oilEdge(cNoise(vec3(p.x * 15.0 + 0.8 * sin(p.y * 7.0), p.y * 1.9, 31.0 + front))), apart);
     h += trunk * (drag + hang);
   }
   return h + 0.0005 * cRidge(p * 42.0);

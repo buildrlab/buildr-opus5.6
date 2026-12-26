@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { clamp, lerp, smooth } from '../rig';
-import { bake, flatCap, tweed, type Folk, type FolkLook, type FolkShop } from '../player/folk';
+import { bake, droppedCap, type Folk, type FolkLook, type FolkShop } from '../player/folk';
 import { Figure, Hold } from '../player/figure';
 import * as wear from '../player/wardrobe';
 
@@ -233,11 +233,11 @@ export class Fallen {
       return g;
     };
     if (cap !== undefined) {
-      const g = new THREE.Group();
-      g.add(flatCap(temp, cap));
-      const o = add(tweed(bake(g)), shop.mats.hat, folk.root);
-      o.position.set(0.36, -0.035, -0.62);
-      o.rotation.set(0.05, 2.3, 0.1);
+      // It rolled off, and lies on its crown, open to whoever comes.
+      const o = add(droppedCap(temp, cap), shop.mats.hat, folk.root);
+      o.name = 'dropped';
+      o.position.set(0.33, 0.012, -0.95);
+      o.rotation.set(0.12, 0.7, -0.42, 'ZXY');
     }
     const paper = add(
       dull(bake(docket(temp))),

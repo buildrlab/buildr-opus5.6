@@ -32,10 +32,15 @@ const ROWS = 4;
 export interface Strips {
   first: number[];
   rows: number;
+  /** Which of them only the finest cut has: more hair than anybody could tell from a few metres. */
+  near?: (n: number) => boolean;
 }
 export const evenly = (corners: number, rows = ROWS): Strips => {
   const each = (rows + 1) * WIDE;
-  return { rows, first: Array.from({ length: Math.floor(corners / each) }, (_, i) => i * each) };
+  return {
+    rows,
+    first: Array.from({ length: Math.floor(corners / each) }, (_, i) => i * each),
+  };
 };
 
 /** Metres from the camera, as they count for a cut: less through a long lens. */
@@ -103,9 +108,14 @@ export async function thin(geo: THREE.BufferGeometry, strips: Strips = { first: 
         'ErrorAbsolute',
       ])[0];
     const locks: number[] = [];
-    strips.first.forEach((s, n) => strand(s, n, strips.rows, k + 1, locks));
+    let n = 0;
+    strips.first.forEach((s, i) => strips.near?.(i) || strand(s, n++, strips.rows, k + 1, locks));
     parts.push(last, locks);
-    cuts.push({ start: end, count: last.length + locks.length, from: far * UNSEEN });
+    cuts.push({
+      start: end,
+      count: last.length + locks.length,
+      from: far * UNSEEN,
+    });
     end += last.length + locks.length;
   });
   const all = at.count > 65535 ? new Uint32Array(end) : new Uint16Array(end);

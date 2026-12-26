@@ -40,7 +40,10 @@ export interface FolkLook {
   /** A coat over the jumper, open at the front, or a bib and braces. */
   over?: { kind: 'jacket' | 'bib'; colour: number };
   /** Legs below the shorts: bare, or this colour. */
-  shorts?: { below?: number; /** Football shorts, cut well above the knee, and socks pulled up to it. */ kit?: boolean };
+  shorts?: {
+    below?: number;
+    /** Football shorts, cut well above the knee, and socks pulled up to it. */ kit?: boolean;
+  };
   socks?: number;
   boots?: number;
   /** Boots to the knee. */
@@ -766,7 +769,11 @@ export function makeFolk(
     cloth,
     look.vest === undefined && !look.over && !look.strap
       ? mats.cloth
-      : keep(folkMaterial(look.vest, look.over, quality === 'low', false, { value: look.strap ? 1 : 0 })),
+      : keep(
+          folkMaterial(look.vest, look.over, quality === 'low', false, {
+            value: look.strap ? 1 : 0,
+          }),
+        ),
   );
   body.frustumCulled = false;
   body.bind(rig.skeleton, new THREE.Matrix4());
@@ -787,7 +794,11 @@ export function makeFolk(
     quality,
     {
       ...look.face,
-      bones: look.face.bones ?? { ...(look.scale > 0.85 ? PLAIN : CHILD), calm: 0.7, man: !woman && look.scale > 0.85 },
+      bones: look.face.bones ?? {
+        ...(look.scale > 0.85 ? PLAIN : CHILD),
+        calm: 0.7,
+        man: !woman && look.scale > 0.85,
+      },
       roots: scalpOf(look),
       back: look.hair.back,
     },
@@ -845,7 +856,16 @@ export function makeFolk(
   const skinM = temp(new THREE.MeshStandardMaterial({ color: look.gloves ?? look.face.skin }));
   if (look.neck !== 'none') hang('chest', new THREE.Mesh(keep(neckband(temp, look)), mats.skin), 0, 1.446, -0.003);
   for (const e of [1, -1] as const) {
-    const hand = new THREE.Mesh(keep(handShape(e, { skin: skinM.color, glove: look.gloves !== undefined, stain: look.stain })), mats.skin);
+    const hand = new THREE.Mesh(
+      keep(
+        handShape(e, {
+          skin: skinM.color,
+          glove: look.gloves !== undefined,
+          stain: look.stain,
+        }),
+      ),
+      mats.skin,
+    );
     const bone = e > 0 ? 'handL' : 'handR';
     hang(bone, hand, woman ? -SLOPE.in * e : 0, woman ? -SLOPE.down : 0);
     rig.get(bone).userData.fingers = hand;
@@ -868,7 +888,16 @@ export function makeFolk(
   if (worn) thinned(worn, { at });
   if (cap) thinned(cap, { at });
   for (const bone of ['handL', 'handR']) thinned(rig.get(bone).userData.fingers, { at });
-  return { root, rig, hair, gaze: visage.gaze, mouth: visage.mouth, brows: visage.brows, feel: visage.feel, cap };
+  return {
+    root,
+    rig,
+    hair,
+    gaze: visage.gaze,
+    mouth: visage.mouth,
+    brows: visage.brows,
+    feel: visage.feel,
+    cap,
+  };
 }
 
 /** What is seen between the locks: more hair in the shade, and where it is cut short some of the skin as well. */
@@ -916,6 +945,86 @@ export function flatCap(keep: <T extends { dispose(): void }>(t: T) => T, colour
   peak.rotation.x = 0.34;
   const top = new THREE.Mesh(crown, m);
   g.add(top, peak);
+  return g;
+}
+
+/** The same cap off, and upside down: the crown squashed under it, a leather band inside the edge, and a dark lining. It lies on y = 0. */
+export function droppedCap(keep: <T extends { dispose(): void }>(t: T) => T, colour: number): THREE.BufferGeometry {
+  const cloth = new THREE.Color(colour).lerp(new THREE.Color(0x5a5348), 0.35);
+  const ROUND = 48;
+  /** Rows from one middle out over the edge: how far out, 0..1, how high, and what colour. */
+  const bowl = (rows: readonly (readonly [number, number, THREE.Color])[]) => {
+    const pos: number[] = [];
+    const col: number[] = [];
+    const idx: number[] = [];
+    for (const [j, [r, y, c]] of rows.entries())
+      for (let i = 0; i <= ROUND; i++) {
+        const a = (i / ROUND) * Math.PI * 2;
+        // Slack cloth, fallen in on one side.
+        const slack = 1 + 0.03 * Math.sin(a * 3 + 0.7) + 0.018 * Math.sin(a * 7);
+        const dent = 1 - 0.13 * Math.exp(-(((a - 3.9) / 0.6) ** 2));
+        const x = Math.sin(a) * 0.0965 * r * slack * dent;
+        const z = Math.cos(a) * 0.123 * r * slack * dent;
+        pos.push(x, y * (1 + 0.16 * Math.sin(a * 2 + 1) * r), z);
+        c.toArray(col, col.length);
+        if (!j || !i) continue;
+        const k = j * (ROUND + 1) + i;
+        const o = k - ROUND - 1;
+        idx.push(o - 1, o, k - 1, o, k, k - 1);
+      }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return keep(g);
+  };
+  const band = new THREE.Color(0x5e3a22);
+  const lining = new THREE.Color(0x6b5238);
+  const deep = lining.clone().multiplyScalar(0.55);
+  const edge = cloth.clone().multiplyScalar(0.75);
+  const outer = new THREE.Group();
+  const m = keep(new THREE.MeshStandardMaterial({ color: cloth }));
+  outer.add(
+    new THREE.Mesh(
+      bowl([
+        [0.001, 0, cloth],
+        [0.45, 0.001, cloth],
+        [0.75, 0.006, cloth],
+        [0.94, 0.018, cloth],
+        [1, 0.032, cloth],
+        [0.97, 0.045, cloth],
+        [0.9, 0.055, cloth],
+        [0.86, 0.0585, edge],
+        [0.845, 0.0575, edge],
+      ]),
+      m,
+    ),
+  );
+  const peak = new THREE.Mesh(keep(new THREE.SphereGeometry(1, 28, 10)), m);
+  peak.scale.set(0.078, 0.0055, 0.05);
+  peak.position.set(0, 0.0655, 0.13);
+  peak.rotation.x = -0.32;
+  outer.add(peak);
+  const inner = new THREE.Group();
+  inner.add(
+    new THREE.Mesh(
+      bowl([
+        [0.848, 0.0575, band],
+        [0.84, 0.054, band],
+        [0.85, 0.036, band],
+        [0.853, 0.0345, lining],
+        [0.86, 0.026, lining],
+        [0.72, 0.014, deep],
+        [0.4, 0.009, deep],
+        [0.001, 0.008, lining],
+      ]),
+      m,
+    ),
+  );
+  const parts = [marked(bake(outer), -1), marked(bake(inner), 0.18)];
+  const g = mergeGeometries(parts)!;
+  for (const p of parts) p.dispose();
   return g;
 }
 

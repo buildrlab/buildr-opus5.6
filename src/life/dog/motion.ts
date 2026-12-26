@@ -87,7 +87,12 @@ interface Foot {
   holdGoal: number;
   home: THREE.Vector3;
   bones: { up: THREE.Bone; low: THREE.Bone; ank: THREE.Bone; paw: THREE.Bone };
-  rest: { up: THREE.Vector3; low: THREE.Vector3; ank: THREE.Vector3; paw: THREE.Vector3 };
+  rest: {
+    up: THREE.Vector3;
+    low: THREE.Vector3;
+    ank: THREE.Vector3;
+    paw: THREE.Vector3;
+  };
   dUp: THREE.Vector3;
   dLow: THREE.Vector3;
   l1: number;
@@ -828,7 +833,7 @@ export class DogMotion {
       e1.set(x, S * (back * 0.7), z, 'XYZ');
       this.boneById['ear' + n].quaternion.setFromEuler(e1);
       // tips fold forward when easy, stand up when alert
-      const fold = lerp(1.75, 0.85, clamp(e)) - back * 0.75;
+      const fold = lerp(1.95, 1.3, clamp(e)) - back * 0.75;
       const x2 = this.earX[i + 2].step(fold - flap * 1.8 + blow, dt);
       const z2 = this.earZ[i + 2].step(-S * 0.2 + wv(this) * 1.1, dt);
       e1.set(x2, 0, z2, 'XYZ');
@@ -870,8 +875,14 @@ export class DogMotion {
     const sx = this.scarfSide.step(-this.yawRate * 0.05 + w.x * 0.12 * (0.4 + this.gust * Math.sin(this.time * 7)), dt);
     this.model.scarf.rotation.set(clamp(sw, -0.12, 0.22) * 0.25, 0, clamp(sx, -0.2, 0.2) * 0.3);
     this.hangBib(dt);
+    this.hangLamp(dt);
   }
-  private bibCaps = [0.118, 0.098, 0.112].map((r) => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), ra: r, rb: r }));
+  private bibCaps = [0.125, 0.104, 0.121].map((r) => ({
+    a: new THREE.Vector3(),
+    b: new THREE.Vector3(),
+    ra: r,
+    rb: r,
+  }));
   private bibLast = new THREE.Vector3();
   private hangBib(dt: number) {
     const { bib, bibRest, rig } = this.model;
@@ -904,6 +915,17 @@ export class DogMotion {
     bib.wind.z -= k * this.speed * 0.1;
     bib.gust = this.gust;
     bib.update(dt);
+  }
+  private hangLamp(dt: number) {
+    const { bib, lamp } = this.model;
+    const nape = this.boneById.nape;
+    // Which way the cloth faces, down the middle of it.
+    const top = (bib.cols >> 1) * 3;
+    const low = top + (bib.rows >> 1) * bib.cols * 3;
+    v1.fromArray(bib.p, low).sub(v2.fromArray(bib.p, top));
+    v2.setFromMatrixColumn(nape.matrixWorld, 0);
+    v3.crossVectors(v1, v2).normalize();
+    lamp.hang(dt, nape, this.headAcc, v3);
   }
   private lookGoal(): number {
     if (this.gazeWeight < 0.1) return this.lookYaw.x;

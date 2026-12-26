@@ -3,9 +3,10 @@ import * as THREE from 'three';
 import { settle } from '../steady';
 import { evenly, thinned } from '../thin';
 import { coatMaterial, coatShown, growCoat } from './coat';
+import { kerchief } from './kerchief';
 import { CollarLamp } from './lamp';
 import { furMaterial, furUniforms, shellGeometry, type FurUniforms } from '../fur';
-import { Cloth } from '../cloth';
+import { Cloth, Sheet } from '../cloth';
 import { Rig, clamp, smooth, type BoneDef } from '../rig';
 import { mirror, sculpt, smoothWeights, toGeometry, type Prim, type V3 } from '../sculpt';
 
@@ -77,7 +78,15 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
   const add = (bone: string, a: V3, b: V3, ra: number, rb: number, k = 0.03, extra: Partial<Prim> = {}) =>
     prims.push({ bone: id(bone), a, b, ra, rb, k, ...extra });
   const pair = (bone: string, a: V3, b: V3, ra: number, rb: number, k = 0.03, extra: Partial<Prim> = {}) => {
-    const p: Prim = { bone: id(bone.endsWith('_') ? bone.slice(0, -1) : bone + 'L'), a, b, ra, rb, k, ...extra };
+    const p: Prim = {
+      bone: id(bone.endsWith('_') ? bone.slice(0, -1) : bone + 'L'),
+      a,
+      b,
+      ra,
+      rb,
+      k,
+      ...extra,
+    };
     prims.push(p, mirror(p, bone.endsWith('_') ? p.bone : id(bone + 'R')));
   };
   const slim = { squash: [{ n: [1, 0, 0] as V3, s: 0.84 }], soft: 0.05 };
@@ -87,12 +96,20 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
   add('chest', [0, 0.41, 0.06], [0, 0.42, -0.01], 0.112, 0.103, 0.05, slim);
   add('loin', [0, 0.422, -0.03], [0, 0.438, -0.12], 0.1, 0.086, 0.06, slim);
   add('pelvis', [0, 0.437, -0.17], [0, 0.435, -0.25], 0.09, 0.08, 0.06, slim);
-  add('chest', [0, 0.4, 0.2], [0, 0.44, 0.22], 0.072, 0.07, 0.06, { soft: 0.04 });
+  add('chest', [0, 0.4, 0.2], [0, 0.44, 0.22], 0.072, 0.07, 0.06, {
+    soft: 0.04,
+  });
   // Neck
-  add('neck', [0, 0.475, 0.19], [0, 0.56, 0.262], 0.09, 0.074, 0.07, { soft: 0.045 });
-  add('nape', [0, 0.57, 0.27], [0, 0.645, 0.335], 0.071, 0.06, 0.05, { soft: 0.035 });
+  add('neck', [0, 0.475, 0.19], [0, 0.56, 0.262], 0.09, 0.074, 0.07, {
+    soft: 0.045,
+  });
+  add('nape', [0, 0.57, 0.27], [0, 0.645, 0.335], 0.071, 0.06, 0.05, {
+    soft: 0.035,
+  });
   // Skull, brow, cheeks, muzzle
-  add('head', [0, 0.682, 0.376], [0, 0.682, 0.398], 0.0615, 0.057, 0.045, { soft: 0.02 });
+  add('head', [0, 0.682, 0.376], [0, 0.682, 0.398], 0.0615, 0.057, 0.045, {
+    soft: 0.02,
+  });
   pair('head_', [0.026, 0.662, 0.402], [0.022, 0.652, 0.425], 0.034, 0.028, 0.03);
   add('head', [0, 0.664, 0.43], [0, 0.6505, 0.503], 0.0335, 0.0225, 0.028);
   add('head', [0, 0.676, 0.438], [0, 0.66, 0.507], 0.0165, 0.0135, 0.02);
@@ -101,18 +118,24 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
   // Sockets
   pair('head_', [0.0345, 0.689, 0.439], [0.0345, 0.689, 0.439], 0.0125, 0.0125, 0.012, { cut: true });
   // Ears: half pricked, tips folding forward
-  const earN: V3 = [0.42, 0.1, 0.9];
-  pair('ear', [0.047, 0.716, 0.368], [0.066, 0.765, 0.362], 0.0315, 0.0225, 0.012, {
-    squash: [{ n: earN, s: 0.27 }],
+  const earN: V3 = [0.5, 0.1, 0.86];
+  pair('ear', [0.046, 0.708, 0.362], [0.065, 0.764, 0.359], 0.0375, 0.0255, 0.016, {
+    squash: [{ n: earN, s: 0.46 }],
     soft: 0.008,
   });
-  pair('tip', [0.066, 0.766, 0.362], [0.078, 0.803, 0.366], 0.0215, 0.005, 0.006, {
-    squash: [{ n: earN, s: 0.27 }],
+  // The hollow, open to the front and a little to the side.
+  pair('ear', [0.058, 0.722, 0.389], [0.071, 0.764, 0.377], 0.018, 0.0125, 0.01, { cut: true });
+  pair('tip', [0.066, 0.766, 0.36], [0.077, 0.806, 0.364], 0.0255, 0.0095, 0.006, {
+    squash: [{ n: earN, s: 0.36 }],
     soft: 0.008,
   });
   // Front legs
-  pair('upper', [0.06, 0.45, 0.145], [0.068, 0.385, 0.2], 0.05, 0.052, 0.04, { soft: 0.03 });
-  pair('upper', [0.068, 0.385, 0.2], [0.076, 0.3, 0.115], 0.05, 0.037, 0.035, { soft: 0.02 });
+  pair('upper', [0.06, 0.45, 0.145], [0.068, 0.385, 0.2], 0.05, 0.052, 0.04, {
+    soft: 0.03,
+  });
+  pair('upper', [0.068, 0.385, 0.2], [0.076, 0.3, 0.115], 0.05, 0.037, 0.035, {
+    soft: 0.02,
+  });
   pair('fore', [0.076, 0.295, 0.112], [0.075, 0.2, 0.122], 0.035, 0.024, 0.025);
   pair('fore', [0.075, 0.2, 0.122], [0.074, 0.12, 0.13], 0.027, 0.0235, 0.015);
   pair('wrist', [0.074, 0.12, 0.132], [0.074, 0.045, 0.147], 0.0245, 0.0225, 0.012);
@@ -133,14 +156,25 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
   const T = DOG_BONES.filter((b) => b.name.startsWith('tail')).map((b) => b.at);
   T.push([0, 0.3, -0.615]);
   const tr = [0.03, 0.026, 0.024, 0.023, 0.019, 0.008];
-  for (let i = 0; i < 5; i++) add('tail' + i, T[i], T[i + 1], tr[i], tr[i + 1], i === 0 ? 0.03 : 0.004, { soft: 0.03 });
+  for (let i = 0; i < 5; i++)
+    add('tail' + i, T[i], T[i + 1], tr[i], tr[i + 1], i === 0 ? 0.03 : 0.004, {
+      soft: 0.03,
+    });
 
   const scale = quality === 'high' ? 1.28 : quality === 'medium' ? 1.5 : 1.95;
   const body = sculpt(
     prims,
     {
-      x: { from: -0.145, to: 0.145, cell: (v) => (Math.abs(v) < 0.085 ? 0.0062 : 0.0095) },
-      y: { from: -0.012, to: 0.835, cell: (v) => (v > 0.6 ? 0.006 : v < 0.07 ? 0.0075 : 0.0115) },
+      x: {
+        from: -0.145,
+        to: 0.145,
+        cell: (v) => (Math.abs(v) < 0.085 ? 0.0062 : 0.0095),
+      },
+      y: {
+        from: -0.012,
+        to: 0.835,
+        cell: (v) => (v > 0.6 ? 0.006 : v < 0.07 ? 0.0075 : 0.0115),
+      },
       z: { from: -0.65, to: 0.55, cell: (v) => (v > 0.33 ? 0.006 : 0.0115) },
     },
     rig.parent,
@@ -156,24 +190,35 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
   const fur = furUniforms();
   const layers = (fur.uLayers.value = quality === 'high' ? 8 : quality === 'medium' ? 5 : 3);
   const shells = shellGeometry(geo, layers);
-  const mat = furMaterial(fur);
+  const mat = quality === 'low' ? furMaterial(fur) : furMaterial(fur, 0.0027);
   const coat = new THREE.SkinnedMesh(shells, mat);
   coat.frustumCulled = false;
   coat.receiveShadow = true;
   coat.bind(rig.skeleton, new THREE.Matrix4());
   root.add(coat);
   const trash: { dispose(): void }[] = [geo, shells, mat];
-  const locks = new THREE.SkinnedMesh(growCoat(geo, quality, { ...COLLAR, wide: 1.35, drop: 0.16 }), coatMaterial(fur));
+  const grown = growCoat(geo, quality, { ...COLLAR, wide: 1.35, drop: 0.16 });
+  const locks = new THREE.SkinnedMesh(grown.geometry, coatMaterial(fur, quality));
   locks.frustumCulled = false;
   locks.receiveShadow = true;
   locks.bind(rig.skeleton, new THREE.Matrix4());
   root.add(locks);
   trash.push(locks.geometry, locks.material as THREE.Material);
-  thinned(locks, { at: rig.get('head'), locks: evenly(locks.geometry.attributes.position.count), stray: [0.004, 0.0085, 0.0135] });
+  thinned(locks, {
+    at: rig.get('head'),
+    locks: {
+      ...evenly(locks.geometry.attributes.position.count),
+      near: (n) => grown.near[n] > 0,
+    },
+    stray: [0.0027, 0.0085, 0.0135],
+  });
   let caster: THREE.SkinnedMesh | undefined;
   if (quality !== 'low') {
     // A plain copy of the skin only casts the shadow; the shells would cost too much.
-    const sm = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+    const sm = new THREE.MeshBasicMaterial({
+      colorWrite: false,
+      depthWrite: false,
+    });
     caster = new THREE.SkinnedMesh(geo, sm);
     caster.frustumCulled = false;
     caster.castShadow = true;
@@ -252,7 +297,15 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
   // Lower jaw, separate so that he can pant and bark
   const jawAt = rig.rest[id('jaw')];
   const jawPrims: Prim[] = [
-    { bone: 0, a: [0, 0.6345, 0.41], b: [0, 0.628, 0.497], ra: 0.0225, rb: 0.0118, k: 0.01, squash: [{ n: [0, 1, 0], s: 0.62 }] },
+    {
+      bone: 0,
+      a: [0, 0.6345, 0.41],
+      b: [0, 0.628, 0.497],
+      ra: 0.0225,
+      rb: 0.0118,
+      k: 0.01,
+      squash: [{ n: [0, 1, 0], s: 0.62 }],
+    },
   ];
   const js = sculpt(
     jawPrims,
@@ -294,8 +347,9 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
   rig.get('jaw').add(tongue);
 
   // A keeper's red neckerchief: a rolled band with a knot, and a bib of real cloth
-  const red = std(0xc22a1c, 0.86, { side: THREE.DoubleSide });
-  const scarf = new THREE.Mesh(neckerchief(), red);
+  const red = kerchief(quality === 'low');
+  trash.push(red);
+  const scarf = new THREE.Mesh(neckerchief(quality === 'low'), red);
   scarf.castShadow = quality !== 'low';
   scarf.receiveShadow = true;
   const nk = rig.rest[id('nape')];
@@ -303,7 +357,7 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
   trash.push(scarf.geometry);
   rig.get('nape').add(scarf);
   const lamp = new CollarLamp(fur);
-  const hook = collar(Math.PI, 0.158, 0.052);
+  const hook = collar(0, 0.139, -0.012);
   lamp.object.position.set(hook.x - nk.x, hook.y - nk.y, hook.z - nk.z);
   trash.push(lamp);
   rig.get('nape').add(lamp.object);
@@ -323,19 +377,19 @@ export function buildDog(quality: 'low' | 'medium' | 'high'): DogModel {
   };
   const bibRest = bibShape();
   const bib = new Cloth(BIB, BIB, false, bibRest);
-  const bibColor = new Float32Array(BIB * BIB * 3);
-  for (let r = 0; r < BIB; r++)
-    for (let i = 0; i < BIB; i++) {
-      const hem = r === BIB - 1 || ((i === 0 || i === BIB - 1) && r > 0);
-      col.setHex(hem ? 0xf0dcc0 : 0xffffff).multiplyScalar(hem ? 1 : 0.92 + 0.08 * ((r + i) % 2));
-      if (!hem) col.setRGB(1, 1, 1);
-      col.toArray(bibColor, (r * BIB + i) * 3);
-    }
-  bib.geometry.setAttribute('color', new THREE.BufferAttribute(bibColor, 3));
-  const bibMesh = new THREE.Mesh(bib.geometry, red);
+  // Drawn finer than it is worked out, with a few soft pleats running down from the band.
+  const drawn = new Sheet(
+    bib,
+    quality === 'low' ? 1 : 3,
+    (u, v) => 0.0035 * Math.sin(u * 19 + 0.6) * Math.sin(Math.PI * Math.min(1, 0.15 + v)) * (1 - 0.6 * v),
+  );
+  const laid = drawn.geometry.attributes.aCut;
+  for (let i = 0; i < laid.count; i++)
+    laid.setXY(i, (laid.getX(i) - 0.5) * 0.3 * (1 - 0.9 * laid.getY(i)) + 0.7, 0.03 + laid.getY(i) * 0.12);
+  const bibMesh = new THREE.Mesh(drawn.geometry, red);
   bibMesh.frustumCulled = false;
   bibMesh.castShadow = quality !== 'low';
-  trash.push(bib.geometry);
+  trash.push(bib.geometry, drawn.geometry);
 
   return {
     rig,
@@ -401,8 +455,9 @@ function paint(geo: THREE.BufferGeometry, bone: Uint16Array, rig: Rig) {
       if (z < 0.4 && ax > 0.03) len += 0.017;
       comb.set(0, 0.1, -1);
     } else if (b.startsWith('ear') || b.startsWith('tip')) {
-      len = nor.z > 0.45 ? 0.005 : 0.011;
-      if (nor.z > 0.5 && ax < 0.066) c.copy(BLACK).lerp(PINK, 0.16);
+      // Bare inside, thick behind, and feathered at the root.
+      len = nor.z > 0.45 ? 0.005 : 0.0125 + 0.009 * smooth(0.765, 0.715, y);
+      if (nor.z > 0.4 && b.startsWith('ear')) c.copy(BLACK).lerp(PINK, 0.2);
       comb.set(Math.sign(x) * 0.2, 0.7, -0.2);
     } else if (b === 'nape' || b === 'neck') {
       len = 0.042 + 0.024 * smooth(0.62, 0.5, y);
@@ -510,18 +565,22 @@ function bibShape(): Float32Array {
 }
 
 /** Rolled band round the neck, knotted at the back with two short ends. */
-function neckerchief(): THREE.BufferGeometry {
+function neckerchief(low: boolean): THREE.BufferGeometry {
   const pos: number[] = [];
+  const cut: number[] = [];
   const idx: number[] = [];
-  const N = 30;
-  const M = 8;
+  const N = low ? 30 : 72;
+  const M = low ? 8 : 16;
   for (let i = 0; i <= N; i++) {
     const a = (i / N) * Math.PI * 2;
     for (let j = 0; j <= M; j++) {
       const b = (j / M) * Math.PI * 2;
       const lump = 1 + 0.1 * Math.sin(a * 9 + b) + 0.06 * Math.sin(a * 5 - b * 2);
-      const v = collar(a, 0.116 + Math.cos(b) * 0.009 * lump, Math.sin(b) * 0.021 * lump);
+      // Rolled cloth: ridges that wind round it, and slack where it turns under his chin.
+      const roll = low ? 0 : 0.0016 * Math.sin(b * 3 + a * 4) + 0.001 * Math.sin(b * 5 - a * 7);
+      const v = collar(a, 0.116 + Math.cos(b) * (0.0105 * lump + roll), Math.sin(b) * (0.0205 * lump + roll) - 0.004 * Math.cos(a));
       pos.push(v.x, v.y, v.z);
+      cut.push(a * 0.116, (b / Math.PI) * 0.05);
     }
   }
   for (let i = 0; i < N; i++)
@@ -530,34 +589,45 @@ function neckerchief(): THREE.BufferGeometry {
       idx.push(a, a + 1, a + M + 1, a + 1, a + M + 2, a + M + 1);
     }
   // knot
-  const k = new THREE.SphereGeometry(0.021, 10, 8);
+  const k = low ? new THREE.SphereGeometry(0.021, 10, 8) : new THREE.SphereGeometry(0.021, 20, 14);
   const kc = collar(Math.PI, 0.13, 0.004);
   let base = pos.length / 3;
-  for (let i = 0; i < k.attributes.position.count; i++)
-    pos.push(k.attributes.position.getX(i) * 1.25 + kc.x, k.attributes.position.getY(i) + kc.y, k.attributes.position.getZ(i) + kc.z);
+  for (let i = 0; i < k.attributes.position.count; i++) {
+    const [x, y, z] = [k.attributes.position.getX(i), k.attributes.position.getY(i), k.attributes.position.getZ(i)];
+    const pinch = 1 - 0.16 * Math.exp(-((x / 0.005) ** 2));
+    pos.push(x * 1.25 + kc.x, y * pinch + kc.y, z * pinch + kc.z);
+    cut.push(0.4 + x, y + z);
+  }
   for (const n of k.index!.array) idx.push(base + n);
   k.dispose();
   // two ends, like rabbit ears, spread to either side
   for (const e of [1, -1]) {
     base = pos.length / 3;
-    for (let r = 0; r <= 4; r++) {
-      const t = r / 4;
+    const R = low ? 4 : 10;
+    const C = low ? 1 : 3;
+    for (let r = 0; r <= R; r++) {
+      const t = r / R;
       const w = 0.008 + 0.024 * Math.sin(t * 2.3);
-      for (const u of [-1, 0, 1])
+      for (let c = -C; c <= C; c++) {
+        const u = c / C;
         pos.push(
           kc.x + e * (0.012 + t * 0.062) + u * w * 0.35 * -e,
           kc.y + 0.012 + 0.018 * Math.sin(t * 2.6) - t * 0.034 + u * w,
-          kc.z - 0.012 - t * 0.042 + (u === 0 ? 0.007 : 0),
+          kc.z - 0.012 - t * 0.042 + 0.007 * (1 - u * u) + (low ? 0 : 0.004 * Math.sin(u * 5 + t * 4) * t),
         );
+        cut.push(0.5 + e * 0.05 + t * 0.08, u * w);
+      }
     }
-    for (let r = 0; r < 4; r++)
-      for (let c = 0; c < 2; c++) {
-        const a = base + r * 3 + c;
-        idx.push(a, a + 3, a + 1, a + 1, a + 3, a + 4);
+    const row = 2 * C + 1;
+    for (let r = 0; r < R; r++)
+      for (let c = 0; c < 2 * C; c++) {
+        const a = base + r * row + c;
+        idx.push(a, a + row, a + 1, a + 1, a + row, a + row + 1);
       }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aCut', new THREE.Float32BufferAttribute(cut, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;

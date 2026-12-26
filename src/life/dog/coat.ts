@@ -12,6 +12,8 @@ import { steady } from '../steady';
 const ROWS = 4;
 /** Shorter fur than this has no outer coat: the face, the ears and the lower legs. */
 const LEAST = 0.0165;
+/** Close to, where there is the power for it, the legs and the ears have one as well. */
+const LEAST_NEAR = 0.0088;
 
 const scatter = (i: number, k: number) => {
   const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453;
@@ -28,8 +30,13 @@ export interface Neckerchief {
   drop: number;
 }
 
-/** `skin` is the painted body: position, normal, colour, skin weights and aFur (comb and length). */
-export function growCoat(skin: THREE.BufferGeometry, quality: 'low' | 'medium' | 'high', tie: Neckerchief): THREE.BufferGeometry {
+/** `near` marks the locks that are only there close to.
+ * `skin` is the painted body: position, normal, colour, skin weights and aFur (comb and length). */
+export function growCoat(
+  skin: THREE.BufferGeometry,
+  quality: 'low' | 'medium' | 'high',
+  tie: Neckerchief,
+): { geometry: THREE.BufferGeometry; near: Uint8Array } {
   const P = skin.attributes.position;
   const N = skin.attributes.normal;
   const C = skin.attributes.color;
@@ -44,8 +51,12 @@ export function growCoat(skin: THREE.BufferGeometry, quality: 'low' | 'medium' |
   const si: number[] = [];
   const sw: number[] = [];
   const idx: number[] = [];
-  const thick = quality === 'high' ? 0.0085 : quality === 'medium' ? 0.0105 : 0.015;
+  const low = quality === 'low';
+  const thick = quality === 'high' ? 0.0066 : quality === 'medium' ? 0.0085 : 0.015;
   const perArea = quality === 'high' ? 11500 : quality === 'medium' ? 7600 : 3400;
+  /** How many more there are close to. */
+  const more = quality === 'high' ? 0.8 : quality === 'medium' ? 0.35 : 0;
+  const near: number[] = [];
 
   const a = new THREE.Vector3();
   const b = new THREE.Vector3();
@@ -61,13 +72,14 @@ export function growCoat(skin: THREE.BufferGeometry, quality: 'low' | 'medium' |
   for (let t = 0; t < index.length; t += 3) {
     const [i, j, k] = [index[t], index[t + 1], index[t + 2]];
     const len = (F.getW(i) + F.getW(j) + F.getW(k)) / 3;
-    if (len < LEAST) continue;
+    const short = len < LEAST;
+    if (short && (low || len < LEAST_NEAR)) continue;
     a.fromBufferAttribute(P, i);
     b.fromBufferAttribute(P, j);
     c.fromBufferAttribute(P, k);
     const area = v.copy(b).sub(a).cross(p.copy(c).sub(a)).length() / 2;
     // Longer hair needs fewer roots to cover the same skin.
-    owed += area * perArea * clamp(0.045 / len, 0.6, 1.25);
+    owed += area * perArea * clamp(0.045 / len, 0.6, 1.25) * (1 + more);
     while (owed > 1) {
       owed--;
       const s = count++;
@@ -96,7 +108,8 @@ export function growCoat(skin: THREE.BufferGeometry, quality: 'low' | 'medium' |
       const high = v.dot(tie.up);
       const front = v.dot(tie.fwd);
       if (root.z > 0.1 && high < 0.13 && high > -0.2) {
-        if (Math.abs(high) < 0.026) continue;
+        // When he sits up, the skin just under the band comes out from beneath it.
+        if (high < 0.026 && high > (low || Math.abs(Math.atan2(v.x, front)) < tie.wide ? -0.026 : -0.008)) continue;
         if (high > 0) {
           // Hair from the throat stops short of the band.
           long = Math.min(long, high * 1.05);
@@ -105,11 +118,16 @@ export function growCoat(skin: THREE.BufferGeometry, quality: 'low' | 'medium' |
           const down = -high / tie.drop;
           const edge = tie.wide * (1 - 0.8 * down) + 0.12;
           if (down < 1.05 && Math.abs(Math.atan2(v.x, front)) < edge) {
-            long *= 0.45;
-            flat = 0.2;
+            // Pressed flat under the middle of the bib, and free again towards its sides, which move about.
+            const under = low ? 1 : smooth(edge, edge * 0.65, Math.abs(Math.atan2(v.x, front)));
+            long *= 1 - (low ? 0.55 : 0.4) * under;
+            flat = 1 - (low ? 0.8 : 0.62) * under;
           }
         }
       }
+      near.push(short || scatter(s, 9) < more / (1 + more) ? 1 : 0);
+      // Each has a bend of its own.
+      const curl = low ? 0 : (scatter(s, 10) - 0.5) * 0.34 * long;
       const width = thick * (0.8 + 0.5 * scatter(s, 5)) * clamp(0.35 + len * 18, 0.6, 1.8);
       const shade = 0.78 + 0.42 * scatter(s, 6);
       const base = pos.length / 3;
@@ -120,6 +138,7 @@ export function growCoat(skin: THREE.BufferGeometry, quality: 'low' | 'medium' |
           .addScaledVector(n, rise * (0.62 + 0.38 * Math.sin(Math.PI * Math.min(1, 0.1 + 0.8 * q))))
           .addScaledVector(comb, long * q);
         p.y -= long * 0.22 * q * q;
+        p.addScaledVector(across, curl * Math.sin(q * 2.6));
         const wide = width * (q < 0.5 ? 0.7 + 0.6 * q : 1 - ((q - 0.5) / 0.5) * 0.85);
         for (let e = -1; e <= 1; e++) {
           pos.push(p.x + across.x * e * wide * 0.5, p.y + across.y * e * wide * 0.5, p.z + across.z * e * wide * 0.5);
@@ -152,12 +171,20 @@ export function growCoat(skin: THREE.BufferGeometry, quality: 'low' | 'medium' |
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
   g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
   g.setIndex(idx);
-  return g;
+  return { geometry: g, near: Uint8Array.from(near) };
 }
 
-export function coatMaterial(u: FurUniforms): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide });
-  m.customProgramCacheKey = () => 'dog-coat';
+export function coatMaterial(u: FurUniforms, quality: 'low' | 'medium' | 'high'): THREE.MeshStandardMaterial {
+  const low = quality === 'low';
+  // Four samples to a pixel let a hair finer than a pixel cover part of it.
+  const soft = quality === 'high';
+  const m = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.62,
+    side: THREE.DoubleSide,
+    alphaToCoverage: soft,
+  });
+  m.customProgramCacheKey = () => 'dog-coat-' + quality;
   m.onBeforeCompile = (s) => {
     s.uniforms.uLean = u.uLean;
     s.uniforms.uWet = u.uWet;
@@ -183,6 +210,7 @@ export function coatMaterial(u: FurUniforms): THREE.MeshStandardMaterial {
       .replace(
         '#include <common>',
         `#include <common>
+        ${low ? '#define PLAIN' : soft ? '#define SOFT' : ''}
         uniform float uWet;
         uniform vec4 uLamp;
         varying vec4 vLock;
@@ -198,9 +226,28 @@ export function coatMaterial(u: FurUniforms): THREE.MeshStandardMaterial {
         {
           float n = vLock.z * 97.0;
           float near = 1.0 - smoothstep(3.0, 9.0, length(vViewPosition));
+          #ifndef PLAIN
+          // Single hairs side by side, each as long as it likes, until they are finer than the pixels.
+          float x = vLock.y * 0.5 + 0.5 + 0.05 * sin(vLock.x * 6.0 + n);
+          float many = clamp(1.6 - fwidth(x) * 8.0, 0.0, 1.0);
+          float hair = lockNoise(vec2(x * 16.0 + n, n)) * 0.68 + lockNoise(vec2(x * 5.0 + n * 1.7, vLock.x * 1.5)) * 0.32;
+          float gone = max(smoothstep(0.22, 1.0, vLock.x), 0.8 * smoothstep(0.55, 1.0, abs(vLock.y)));
+          float side = 1.0 - abs(dot(normalize(vNormal + 1e-5), normalize(vViewPosition)));
+          gone = max(gone, 0.6 * smoothstep(0.7, 1.0, side));
+          float cover = mix(1.0 - 0.75 * gone, smoothstep(-0.13, 0.13, hair - gone * 1.02 + 0.1), many);
+          cover = mix(1.0, cover, near);
+          #ifdef SOFT
+          if (cover < 0.04) discard;
+          diffuseColor.a = cover;
+          #else
+          if (cover < 0.5) discard;
+          #endif
+          diffuseColor.rgb *= 1.0 + (mix(0.5, hair, many) - 0.5) * 1.45 * near;
+          #else
           float thread = lockNoise(vec2(vLock.y * 2.6 + n, vLock.x * 1.2 + n)) * 0.6 + lockNoise(vec2(vLock.y * 6.0 + n * 1.7, vLock.x * 2.0)) * 0.4;
           if (thread < (smoothstep(0.15, 1.0, vLock.x) * 0.62 + abs(vLock.y) * 0.2 - 0.08) * near) discard;
           diffuseColor.rgb *= 1.0 + (thread - 0.5) * 0.8 * near;
+          #endif
           diffuseColor.rgb *= mix(1.0, 0.55, uWet);
           float edge = 1.0 - clamp(abs(dot(normalize(vNormal + 1e-5), normalize(vViewPosition))), 0.0, 1.0);
           diffuseColor.rgb += vec3(0.03, 0.028, 0.032) * edge * edge * (0.4 + vLock.x) * (1.0 - 0.6 * uWet);
