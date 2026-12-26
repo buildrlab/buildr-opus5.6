@@ -9,6 +9,7 @@ import { Mixer } from './mixer';
 import { Music } from './music';
 import { Nearby } from './nearby';
 import { Setting } from './setting';
+import { darkSounds } from './dark';
 import { Currach } from './boat';
 import { calloutSounds } from './callout';
 import { perilSounds } from './perils';
@@ -124,10 +125,11 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   const tale = taleSounds(events, () => desk, ctx.rng('tale sound'));
   const folk = new Folk(events, () => desk, ctx.rng('folk'));
   const turns = turnSounds(events, () => desk, folk, ctx.rng('turn sound'));
+  const dark = darkSounds(events, () => desk, ctx.rng('dark sound'));
   const murder = caseSounds(events, () => desk, folk, ctx.rng('case sound'));
   const off = [
     ...pitch.off,
-    ...games.off, ...bicycle.off, ...loom, ...callout.off, ...perils.off, ...wren.off, ...tale.off, ...beats.off, ...turns.off, ...folk.off, ...murder.off, ...swans.off,
+    ...games.off, ...bicycle.off, ...loom, ...callout.off, ...perils.off, ...wren.off, ...tale.off, ...beats.off, ...turns.off, ...folk.off, ...murder.off, ...swans.off, ...dark.off,
     events.on('saga:shot', ({ of }) => {
       desk?.music.onShot(of);
       // The sea at the foot of the cliffs: it goes into them somewhere you can't see, and then it comes down.
@@ -177,6 +179,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       else { place('timber', at, 0.34, 9, 0.12, 1.25); place('timber', at, 0.24, 9, 0.12, 1.45 * vary(0.08), 0.9); place('water', at, 0.3, 9, 0.15, 0.7, 0.35); }
     }),
     events.on('player:step', (e) => step(e.surface, e.speed, last?.player.gesture === 'creep' ? 0.16 : 1)),
+    events.on('player:stroke', ({ speed }) => { if (last && !last.cinematic) desk?.body.stroke(speed); }),
     events.on('player:jump', () => play('cloth', 0.14, { rate: 1.25 * vary(0.1) })),
     events.on('player:land', (e) => { if (last?.player.riding) { desk?.saddle.land(e.surface, e.speed); return; } step(e.surface, e.speed, 1.2); play('land', Math.min(0.5, 0.1 + 0.035 * e.speed), { rate: vary(0.08) }); }),
     events.on('pony:mount', () => desk?.saddle.mount()),
@@ -368,6 +371,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       turns.update(state);
       folk.update();
       murder.update(state);
+      dark.update(state);
       swans.update(state);
       currach.update(state);
       const sunlit = (world?.object?.userData.tomb as { sunlit?: number } | undefined)?.sunlit ?? 0;

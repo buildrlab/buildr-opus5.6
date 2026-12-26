@@ -905,6 +905,7 @@ export class Roam implements Ponies {
 
     // One donkey, keeping its own company within sight of the first path.
     const A = make(pony(high ? 0.023 : low ? 0.036 : 0.028, hair, true), 1);
+    if (layers) A[0].pelt(layers, 0.0075, 14, PELTS.donkey, cut(pony(0.036, hair, true)));
     band('donkey', first, 0.22, 7, 20, 0.4)?.add(...A, 0.84, PLAIN);
 
     this.off1 = ctx.events.on('player:whistle', () => this.whistled());

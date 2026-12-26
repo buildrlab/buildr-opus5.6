@@ -776,7 +776,7 @@ export class Music {
     // Too far down the road to hear them any more.
     if (!this.inside && !this.guest && (this.indoors && this.indoors === this.take && this.pubAt > 75 || this.yard && this.yardTake && this.yardTake === this.take && this.yardAt > 95)) { this.fade(3); this.rest = now + 3; }
     this.matchFor = this.mood === 'match' || this.mood === 'pub' || this.mood === 'yard' || this.mood === 'sea' ? this.matchFor + dt : 0;
-    if (this.guest || this.taken || this.perilAt !== undefined || now - this.slipAt < ASHORE + 15) return;
+    if (this.guest || this.taken || this.perilAt !== undefined || now < this.sceneUntil || now - this.slipAt < ASHORE + 15) return;
     if (this.matchFor < 1.5 || this.busy || this.quiet || this.galloping || this.flying) return;
     const kind = this.take?.piece.session;
     if (this.mood === 'sea' && this.take ? kind === 'row' : this.mood === 'yard' && this.take ? this.take === this.yardTake : this.mood === 'pub' && this.take ? this.take === this.indoors : this.take ? kind && kind !== 'air' : now < this.rest && this.rest - now < 4) return;
@@ -945,6 +945,11 @@ export class Music {
     if (of === 'horse') { this.quieten(1.2, 40); this.cue([['cello', 38, 0.2, 0.5, 6.5], ['cello', 39, 2.4, 0.34, 5]]); }
     if (of === 'hand') { this.quieten(0.6, 40); this.cue([['harp', 62, 0.3, 0.4, 3], ['harp', 63, 1.9, 0.36, 3], ['cello', 38, 0.2, 0.4, 6.5]]); }
     if (of === 'rear') this.cue([['drum', 1, 0, 1, 3], ['cello', 38, 0, 0.8, 3], ['cello', 44, 0, 0.6, 3], ['bodhran', 1, 0, 0.9, 1], ['bodhran', 1, 0.42, 0.7, 1], ['bodhran', 1, 0.78, 0.8, 1], ['bodhran', 1, 1.1, 0.95, 1]]);
+    // Not a tune for dancing, over a field where a man is going to be found. What there is of it stops with their voices.
+    if (of === 'eight') { this.quieten(2, 60); this.rest = now + 60; this.sceneUntil = now + 45; this.cue([['cello', 38, 0.8, 0.4, 6.5], ['harp', 74, 2.2, 0.4, 3], ['harp', 69, 4.6, 0.36, 3], ['cello', 45, 6.8, 0.32, 6]]); }
+    if (of === 'hill') this.cue([['cello', 38, 0.3, 0.42, 7], ['harp', 62, 4.4, 0.3, 3]]);
+    if (of === 'stick') this.cue([['cello', 38, 0.5, 0.5, 7], ['cello', 39, 3.2, 0.36, 5.5]]);
+    if (of === 'calls') this.quieten(1.2, 40);
     if (of === 'sheep') this.quieten(1.2, 14);
     if (of === 'call') this.quieten(0.5, 40);
     if (of === 'dark') this.quieten(2.4, 45);
@@ -1078,12 +1083,12 @@ export class Music {
       if (now - this.wept > 30) { this.fade(1.2); this.grieve(); }
     } else if (to === 'taken') {
       this.fade(0.6);
-      this.rest = now + 400;
+      this.hush(400);
       this.cue([['drum', 1, 1, 0.8, 3], ['cello', 38, 1, 0.6, 5]]);
     } else if (to === 'confess') {
       this.fade(0.8);
       this.confessed.clear();
-      this.rest = now + 400;
+      this.hush(400);
     } else if (to === 'cell') {
       this.fade(1);
       this.chases = 0;

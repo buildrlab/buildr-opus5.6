@@ -320,6 +320,7 @@ export class Saga {
    * For the murder by itself: the houses, the far field from the air, and the foot of the wall where he will be lying.
    */
   private *overIsland(lines = OPENING): Scene {
+    const { events } = this.ctx;
     const { game, world, ui, state, life } = this.deps;
     const { stage } = game;
     const { una, landing } = world.sites;
@@ -429,6 +430,7 @@ export class Saga {
       if (n) yield* stage.fade(1, 0.35);
       // As if by a lantern: enough to see the county's notice by, on the boards.
       light(n === 2 && !field);
+      if (field) events.emit('saga:beat', { of: (['eight', 'hill', 'men', 'stick'] as const)[n], position: field.body.clone() });
       if (n === 3) dusk?.();
       stage.camera.play(shots[n]);
       yield 0.2;
@@ -1214,6 +1216,8 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       yield* this.reach(step.goal, at, 4, step.act ?? null);
       return yield* slipOut({ ...this.deps, beat: (of, position) => this.ctx.events.emit('saga:beat', { of, position }) }, step.lines);
     }
+    // Sorcha has taken the shore.
+    if (step.to === 'lough') this.ctx.events.emit('saga:beat', { of: 'shore', position: this.deps.world.sites.landing.position.clone() });
     yield* this.reach(step.goal, at, step.act ? 4 : 9, step.act ?? null, step.way);
     if (!step.lines?.length) return;
     if (step.to === 'boat') return yield* this.lookAcross(step.lines);
@@ -1517,6 +1521,8 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     // Through the bars of the cell: she goes to the window, and they stay where they are.
     const bars = this.deps.state.lockup === 'cell' ? this.deps.world.sites.lockup ?? null : null;
     if (step.near) yield* this.shorten(body.position, step.near);
+    // Out in the dark, looking for him. She is heard before she is seen.
+    if (this.chapter === 'balor' && step.to === 'sorcha') this.ctx.events.emit('saga:beat', { of: 'calls', position: body.position });
     if (!step.now) yield* this.reach(step.goal, () => bars?.window ?? body.position, bars ? 1.4 : 3.6, step.act ?? `Talk to ${called(step.to).replace(/^The /, 'the ')}`);
     game.asideHush();
     stage.cinematic(true);

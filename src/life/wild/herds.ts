@@ -45,7 +45,7 @@ export abstract class Herd {
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness });
     if (fur) mat.userData.fur = fur;
     mat.userData.mottled = kind === 'seal';
-    this.crowd = new Crowd(shape.bones, this.geo, mat, Math.max(1, max), shadow);
+    this.crowd = new Crowd(shape.bones, this.geo, mat, Math.max(1, max), shadow, ctx.uniforms.uTime, ctx.uniforms.uWind);
     shape.bones.forEach((b, i) => (this.bone[b.name] = i * 3));
   }
   get mesh() {
@@ -818,7 +818,7 @@ export class Hares extends Herd {
     homes: THREE.Vector3[],
     rng: Rng,
   ) {
-    super(ctx, hare(0.0165), homes.length, rng, 'hare', 0.95, true, 0.8);
+    super(ctx, hare(0.0165, ctx.quality === 'low'), homes.length, rng, 'hare', 0.95, true, 0.8);
     if (ctx.quality !== 'low') this.crowd.pelt(ctx.quality === 'high' ? 8 : 5, 0.0036, 9, PELTS.hare);
     // They live in pairs, near enough to quarrel.
     homes.forEach((at, i) => {

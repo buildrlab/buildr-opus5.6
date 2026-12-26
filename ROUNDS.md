@@ -706,3 +706,16 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 700 | The field walls were built of square blocks. | Rounded stones with black gaps and lichen, on Medium and High. |
 | 701 | A hard straight line ran through the surf at one beach, and dark patches with straight edges lay on the bluff above it. | Both are gone. |
 | 702 | On an upright phone in the week, a hint could cover her, and lie under a spoken line or on top of a place's name. | What is said, a hint and a name take turns in one spot above her head. |
+| 703 | The donkey was a smooth grey shape with dots for eyes. | A white muzzle and eye rings, an upright mane, long lined ears and a shaggy coat. |
+| 704 | The goats and deer had plain faces, and the deer's neck was covered in what looked like scales. | Lidded eyes, nostrils and mouths, ridged horns and full beards, and fur drawn as strands. |
+| 705 | The sheep, the fox and the hares had the same plain faces. | Lidded eyes, noses and lined ears for all three, at no measurable cost. |
+| 706 | On a phone held sideways, hints lay across her legs and the ground in front of her. | They take the place of the spoken lines above her head, one at a time, clear of the goal even with bigger words. |
+| 707 | Crossing the pitch to speak to Gráinne, the only button on the screen was "Kick a football", which took you out of the story. | Within sight of whoever you are going to see, games wait until you have seen them. |
+| 708 | The goat's belly hair hung like slats, the deer's rump looked stuck on, and the running fox had a tail like two sausages. | Thin strands of uneven length, a pale rump that grows out of the coat, and one full brush. |
+| 709 | The sergeant asked his questions in the lock-up without a sound: a fault had muted his voice indoors. | He is heard, with a clock ticking and his pencil on the page. |
+| 710 | Swimming was silent. | Each stroke, her breath, water at both ears, and the sea further off. |
+| 711 | A guard caught you without a sound. | A hand on wet wool, a gasp, and the torch clicking off. |
+| 712 | Sorcha called for Tadhg in the dark, and you could only read it. | You hear her by the fire until you reach her, and then far off along the shore. |
+| 713 | The murder opened over a dance tune. | Wind at the wall, two men muttering, and a stone falling. |
+| 714 | Long grass and bracken sounded the same underfoot as a lawn. | They brush against her legs, and where she hides from the guards. |
+| 715 | Monday went quiet after the man left the roof, and again on the walk home. | His steps go away over the slates, and a corncrake calls along the road. |

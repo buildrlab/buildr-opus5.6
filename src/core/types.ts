@@ -285,6 +285,10 @@ export interface GameEvents {
   /** 0..1, how near they are to having her, and a shout when she is seen. */
   'chase:alert': { level: number };
   'chase:shout': { position: THREE.Vector3 };
+  /** One of them has her by the coat. */
+  'chase:held': { position: THREE.Vector3 };
+  /** In the water: both her hands have swept round, at this many metres a second. */
+  'player:stroke': { speed: number };
   /** The two moments in a chase that are staged. On the way to Ingrid's a guard sits down on her wall: he comes, sits, strikes a match, and Bosun stirs,
    *  is hushed or is not, and he gets up to look, and in the end says good night and goes. On the way to the strand she is seen, runs for it, and Bosun leads them off. */
   'chase:turn': { of: 'comes' | 'sits' | 'match' | 'draw' | 'stir' | 'hush' | 'missed' | 'settles' | 'goes' | 'seen' | 'run' | 'away'; position: THREE.Vector3 };
@@ -375,7 +379,7 @@ export interface GameEvents {
   'saga:shot': { of: 'knot' | 'him' | 'kneel' | 'hers' | 'flee' | 'boat' | 'sea' | 'nora' | 'over' | 'slieveleague' | 'glengesh' | 'maghera' | 'house' | 'chimneys' | 'net' | 'wall' | 'door' | 'away' };
   /** A moment inside a filmed scene that ought to be heard. The harbour lamp: struck, blown out, lit, and then seen from out at sea. The black horse: there, her hand on its nose,
    *  and up on its hind legs. The sheep at her window. The call from the kiosk, 5.2 s before he hangs up. The first Sunday: the dark, and the one lamp in it. */
-  'saga:beat': { of: 'strike' | 'blown' | 'lit' | 'offshore' | 'horse' | 'hand' | 'rear' | 'sheep' | 'call' | 'dark' | 'lamp' | 'creak' | 'plank' | 'hearth' | 'snore' | 'squeal' | 'stirs' | 'latch' | 'wakes' | 'tick'; position?: THREE.Vector3 };
+  'saga:beat': { of: 'strike' | 'blown' | 'lit' | 'offshore' | 'horse' | 'hand' | 'rear' | 'sheep' | 'call' | 'dark' | 'lamp' | 'creak' | 'plank' | 'hearth' | 'snore' | 'squeal' | 'stirs' | 'latch' | 'wakes' | 'tick' | 'eight' | 'hill' | 'men' | 'stick' | 'calls' | 'shore'; position?: THREE.Vector3 };
   'wren:knock': { position: THREE.Vector3 };
   'wren:cheer': { position: THREE.Vector3; size: number };
   'wren:caught': { position: THREE.Vector3 };

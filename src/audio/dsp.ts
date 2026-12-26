@@ -1398,7 +1398,8 @@ export type Foley =
   | 'match' | 'gust' | 'chew' | 'wire' | 'mutter' | 'receiver'
   | 'lid' | 'moo' | 'cowbell' | 'anvil' | 'quench'
   | 'boot' | 'ash' | 'football' | 'sliotar' | 'hands' | 'post' | 'net' | 'referee'
-  | 'hoof-grass' | 'hoof-rock' | 'hoof-sand' | 'hoof-water' | 'hooves' | 'tack' | 'clash';
+  | 'hoof-grass' | 'hoof-rock' | 'hoof-sand' | 'hoof-water' | 'hooves' | 'tack' | 'clash'
+  | 'stroke' | 'at-ear' | 'clutch' | 'torch-click' | 'long-grass' | 'bracken' | 'two-men';
 
 export function* foley(kind: Foley, sr: number, rnd: Random): Render {
   const v = (spread: number) => 1 + (rnd() * 2 - 1) * spread;
@@ -1571,6 +1572,58 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
     // The blade takes hold, and the sea lets itself be moved.
     case 'pull': out = make(1.3); yield* swell(out, 0, 0.75, 380, 1500, 0.6, 1, 0.35); yield* swell(out, 0.3, 0.8, 900, 2600, 0.6, 0.4, 0.5); for (let b = 0; b < 14; b++) bubble(out, sr, 0.05 + 0.75 * rnd(), 300 + 700 * rnd(), 0.03, 0.32 * rnd()); break;
     case 'lap': out = make(0.7); yield* swell(out, 0, 0.4, 420, 1300, 0.7, 0.8, 0.4); for (let b = 0; b < 5; b++) bubble(out, sr, 0.02 + 0.4 * rnd(), 260 + 480 * rnd(), 0.035, 0.4 * rnd()); break;
+    // Two hands coming round through the water with her chin on it: the pull is mostly under, and what is heard is where it lets go.
+    case 'stroke': {
+      out = make(1.25);
+      yield* swell(out, 0, 0.62 * v(0.1), 320, 1150 * v(0.12), 0.7, 0.9, 0.7);
+      yield* swell(out, 0.3, 0.55, 900, 2500 * v(0.12), 0.7, 0.42, 0.45);
+      for (let b = 0; b < 15; b++) bubble(out, sr, 0.2 + 0.75 * rnd(), 340 + 820 * rnd(), 0.026, 0.34 * rnd());
+      break;
+    }
+    // Small water against the side of her own head, once at each ear or so.
+    case 'at-ear': out = make(0.55); thud(out, 0.02, 190 * v(0.15), 0.03, 0.45); yield* swell(out, 0, 0.24, 480, 1500 * v(0.2), 0.8, 0.8, 0.4); for (let b = 0; b < 6; b++) bubble(out, sr, 0.05 + 0.3 * rnd(), 420 + 700 * rnd(), 0.024, 0.45 * rnd()); break;
+    // A big hand shut on a wet coat. It creaks, and water comes out between the fingers.
+    case 'clutch': {
+      out = make(0.95);
+      thud(out, 0.005, 140, 0.03, 1.1); burst(out, sr, rnd, 0.004, 900, 0.8, 0.026, 2);
+      yield* swell(out, 0.01, 0.2, 520, 2100, 0.6, 1.3, 0.35); yield* swell(out, 0.2, 0.42, 420, 1300, 0.7, 0.6, 0.6);
+      grains(out, 24, 0.04, 0.3, 1100, 3600, 3, 0.55, 0.004);
+      for (let b = 0; b < 12; b++) bubble(out, sr, 0.09 + 0.5 * rnd(), 600 + 1000 * rnd(), 0.014, 0.4 * rnd());
+      break;
+    }
+    // The slide of a tin torch pushed down, and pushed down again because it stuck.
+    case 'torch-click': out = make(0.5); for (const [t, amp] of [[0.01, 0.55], [0.17, 1]] as const) { burst(out, sr, rnd, t, 2400, 3, 0.005, 1.5 * amp); burst(out, sr, rnd, t + 0.012, 1250, 3.5, 0.009, 1.2 * amp); yield* modes(out, sr, [{ hz: 1720, amp: 0.4 * amp, decay: 0.05 }, { hz: 2890, amp: 0.2 * amp, decay: 0.03 }], rnd, Math.floor((t + 0.012) * sr)); } break;
+    // Long dry grass drawn along a shin, and let go: a hush with a great many small stems in it.
+    case 'long-grass': {
+      out = make(0.7);
+      const long = 0.42 * v(0.15);
+      yield* swell(out, 0, long, 1500, 4300 * v(0.12), 0.6, 0.85, 1);
+      yield* swell(out, 0.03, long * 0.8, 700, 1700, 0.7, 0.4, 0.8);
+      grains(out, 46, 0.02, long, 1900, 5400, 3, 0.6, 0.0024);
+      break;
+    }
+    // Bracken in winter is all stalk. It gives, and then it breaks.
+    case 'bracken': {
+      out = make(0.75);
+      yield* swell(out, 0, 0.36 * v(0.15), 900, 2600 * v(0.15), 0.6, 0.8, 0.7);
+      grains(out, 26, 0.01, 0.4, 1000, 3400, 4, 0.8, 0.004);
+      for (let k = 0; k < 3; k++) { const t = 0.04 + 0.34 * rnd(), hz = 1100 + 900 * rnd(); burst(out, sr, rnd, t, hz, 2.4, 0.006, 1.7 * (0.5 + 0.5 * rnd())); burst(out, sr, rnd, t + 0.011, hz * 0.55, 2, 0.01, 0.8); }
+      break;
+    }
+    // Two men a long way down a field. The one who talks and the one who answers, and not a word of it to be had.
+    case 'two-men': {
+      out = make(8.6);
+      let at = 0.05;
+      for (const [who, count, rest] of [[0, 6, 0.5], [1, 2, 0.7], [0, 4, 0.22], [0, 5, 0.75], [1, 3, 0.9], [1, 1, 0]] as const) {
+        for (let k = 0; k < count; k++) {
+          const long = (who ? 0.17 : 0.14) * v(0.28) * (k === count - 1 ? 1.5 : 1), hz = (who ? 101 : 126) * v(0.05) * (1 + 0.1 * (1 - k / count)), a = 360 + 240 * rnd(), b = 900 + 650 * rnd(), c = a + 160 * (rnd() - 0.5);
+          yield* cry(out, sr, rnd, at, { seconds: long + 0.05, rough: 0.22, breath: 0.12, slope: 0.6, hz: (u) => hz * (1 - 0.06 * u), env: (u) => bump(u, 0.22, 0.35) * v(0.14) * (who ? 0.85 : 1), throat: (u) => [[a + (c - a) * u, 110, 1], [b, 170, 0.5], [2350, 260, 0.16]] });
+          at += long + 0.035;
+        }
+        at += rest;
+      }
+      break;
+    }
     // Knuckles on a thick door, with a room behind it. Three, and a wait.
     case 'knock': out = make(1.5); for (const t of [0.02, 0.24, 0.47]) { yield* modes(out, sr, [{ hz: 168 * v(0.03), amp: 1, decay: 0.09 }, { hz: 331 * v(0.03), amp: 0.7, decay: 0.06 }, { hz: 690 * v(0.04), amp: 0.4, decay: 0.03 }], rnd, t); burst(out, sr, rnd, t, 1500, 0.8, 0.004, 0.8); } break;
     // A thumb on the latch, one dry hinge, and a door that closes itself against the weather.

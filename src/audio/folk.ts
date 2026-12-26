@@ -106,7 +106,7 @@ export class Folk {
     const near = ac.createBiquadFilter();
     near.type = 'peaking'; near.frequency.value = 1900; near.Q.value = 0.7; near.gain.value = 4.5;
     src.connect(near).connect(dull).connect(level).connect(pan);
-    pan.connect(mixer.open);
+    pan.connect(mixer.under(said.position) ? mixer.effects : mixer.open);
     pan.connect(room).connect(mixer.room);
     const talking = this.talking = { src, level, pan, dull, room, at: said.position, low };
     this.follow(mixer, 0);

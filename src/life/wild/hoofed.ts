@@ -6,17 +6,13 @@ import * as THREE from 'three';
 import { clamp, smooth, type BoneDef } from '../rig';
 import type { V3 } from '../sculpt';
 import { Clay } from './beasts';
+import { COAT, Dress, ear, MANE, PLAIN, WHITE } from './dress';
 import type { Build } from './quad';
 
 export interface Animal {
   build: Build;
   geometry: THREE.BufferGeometry;
 }
-
-/** Which of the animal's own colours a point takes: none, coat, or mane. */
-const PLAIN = 0;
-const COAT = 1;
-const MANE = 2;
 
 interface Frame {
   body: V3;
@@ -136,6 +132,11 @@ function legs(c: Clay, f: Frame, r: LegSize, k: number) {
   }
 }
 
+const donkeyEar = ear([0.36, 0.3, 0.25], [0.62, 0.55, 0.47], [0.035, 0.026, 0.022], 0.3, 0.84);
+const deerEar = ear([0.2, 0.105, 0.058], [0.6, 0.48, 0.34], [0.05, 0.03, 0.02], 0.16, 0.9);
+const goatEar = ear([0.85, 0.82, 0.78], [0.5, 0.42, 0.37], [0.3, 0.28, 0.26], 0.14, 0.94);
+const foxEar = ear([0.03, 0.02, 0.018], [0.72, 0.62, 0.5], [0.02, 0.015, 0.014], 0.12, 0.93);
+
 /** A muscle standing out along a line, or with `up` below 0 the hollow between two: from, to, how broad, how high. Metres, on the left side. */
 type Sinew = [V3, V3, number, number];
 /** Raises muscles, bones and hollows on a sculpted body, both sides alike, and turns the skin to match. */
@@ -182,256 +183,6 @@ function sinews(g: THREE.BufferGeometry, list: Sinew[]): void {
   }
 }
 
-/** Adds eyes, hair and horn to a sculpted body. */
-class Dress {
-  private pos: number[];
-  private nor: number[];
-  private col: number[];
-  private si: number[];
-  private sw: number[];
-  private root: number[];
-  private hair: number[];
-  private idx: number[];
-  private names: string[];
-  private sculpted: number;
-  constructor(
-    private g: THREE.BufferGeometry,
-    bones: BoneDef[],
-    part: (x: number, y: number, z: number) => number,
-  ) {
-    this.names = bones.map((b) => b.name);
-    const a = g.attributes;
-    this.pos = Array.from(a.position.array);
-    this.nor = Array.from(a.normal.array);
-    this.col = Array.from(a.color.array);
-    this.si = Array.from(a.skinIndex.array);
-    this.sw = Array.from(a.skinWeight.array);
-    this.sculpted = this.pos.length / 3;
-    this.root = this.pos.slice();
-    this.hair = [];
-    for (let i = 0; i < this.pos.length; i += 3) this.hair.push(0, 0, part(this.pos[i], this.pos[i + 1], this.pos[i + 2]));
-    this.idx = Array.from(g.index!.array);
-  }
-  private id(n: string) {
-    const i = this.names.indexOf(n);
-    if (i < 0) throw new Error(n);
-    return i;
-  }
-  private skin(w: [string, number][]) {
-    for (let i = 0; i < 4; i++) {
-      this.si.push(w[i] ? this.id(w[i][0]) : 0);
-      this.sw.push(w[i] ? w[i][1] : 0);
-    }
-  }
-  private get count() {
-    return this.pos.length / 3;
-  }
-  /** The nearest point of the skin, so that eyes stay in their sockets however the neck bends. */
-  private like(x: number, y: number, z: number): number {
-    let best = 0;
-    let least = Infinity;
-    for (let i = 0; i < this.sculpted; i++) {
-      const d = (this.pos[i * 3] - x) ** 2 + (this.pos[i * 3 + 1] - y) ** 2 + (this.pos[i * 3 + 2] - z) ** 2;
-      if (d < least) {
-        least = d;
-        best = i;
-      }
-    }
-    return best;
-  }
-  ball(at: V3, r: number, c: THREE.Color, squash: V3 = [1, 1, 1], both = true, rows = 8) {
-    for (const s of both ? [1, -1] : [1]) {
-      const b = new THREE.SphereGeometry(r, rows + 2, rows);
-      const base = this.count;
-      const p = b.attributes.position;
-      const w = this.like(at[0] * s, at[1], at[2]);
-      for (let i = 0; i < p.count; i++) {
-        const x = at[0] * s + p.getX(i) * squash[0];
-        const y = at[1] + p.getY(i) * squash[1];
-        const z = at[2] + p.getZ(i) * squash[2];
-        this.pos.push(x, y, z);
-        this.root.push(x, y, z);
-        this.nor.push(p.getX(i) / r, p.getY(i) / r, p.getZ(i) / r);
-        this.col.push(c.r, c.g, c.b);
-        this.hair.push(0, 0, PLAIN);
-        for (let k = 0; k < 4; k++) {
-          this.si.push(this.si[w * 4 + k]);
-          this.sw.push(this.sw[w * 4 + k]);
-        }
-      }
-      for (const k of b.index!.array) this.idx.push(base + k);
-      b.dispose();
-    }
-    return this;
-  }
-  /** The lid over an eye: a cap that covers the top of it, and all of it when they blink. The second number of `hair` marks it. */
-  lid(at: V3, r: number, squash: V3, c: THREE.Color, part: number) {
-    const from = this.count;
-    this.ball(at, r * 1.09, c, squash, true, 10);
-    for (let i = from; i < this.count; i++) {
-      this.root[i * 3] = Math.sign(this.pos[i * 3]) * at[0];
-      this.root[i * 3 + 1] = at[1];
-      this.root[i * 3 + 2] = at[2];
-      this.hair[i * 3 + 1] = 2;
-      this.hair[i * 3 + 2] = part;
-    }
-    return this;
-  }
-  /** A pair of ears like rolled leaves: the edges meet at the root, stand open in front and come together at the tip. The inside is darker. */
-  ears(at: V3, up: V3, wide: number, part: number, N: number) {
-    const M = N;
-    const U = new THREE.Vector3(...up);
-    const long = U.length();
-    U.normalize();
-    // They open forwards and a little outwards.
-    const F = new THREE.Vector3(0.5, 0, 0.87);
-    F.addScaledVector(U, -F.dot(U)).normalize();
-    const W = new THREE.Vector3().crossVectors(U, F).normalize();
-    const q = new THREE.Vector3();
-    const n = new THREE.Vector3();
-    for (const s of [1, -1])
-      for (const inside of [0, 1]) {
-        const base = this.count;
-        for (let i = 0; i <= N; i++) {
-          const t = i / N;
-          const r = wide * Math.pow(Math.sin(Math.PI * Math.pow(0.16 + 0.84 * t, 0.8)), 0.75) * (1 - 0.25 * t) + 0.0012 - inside * 0.0022;
-          // Nearly a whole roll at the root, a shallow trough by the tip.
-          const round = 2.75 - 1.05 * smooth(0, 0.45, t);
-          for (let k = 0; k <= M; k++) {
-            const a = Math.PI + ((k / M) * 2 - 1) * round;
-            n.copy(W).multiplyScalar(Math.sin(a)).addScaledVector(F, Math.cos(a));
-            q.set(...at)
-              .addScaledVector(U, t * long)
-              .addScaledVector(F, 0.012 * Math.sin(Math.PI * t) - 0.004 + 0.018 * t * t)
-              .addScaledVector(W, -0.012 * t * t)
-              .addScaledVector(n, Math.max(0.0004, r));
-            if (inside) n.negate();
-            this.pos.push(q.x * s, q.y, q.z);
-            this.root.push(q.x * s, q.y, q.z);
-            this.nor.push(n.x * s, n.y, n.z);
-            const edge = Math.abs((k / M) * 2 - 1);
-            const v = inside ? 0.3 + 0.25 * edge * edge : 0.86 - 0.3 * smooth(0.75, 1, t) - 0.25 * smooth(0.8, 1, edge);
-            this.col.push(v, v * 0.95, v * 0.9);
-            this.hair.push(0, 0, part);
-            this.skin([[s > 0 ? 'earL' : 'earR', 1]]);
-          }
-        }
-        for (let i = 0; i < N; i++)
-          for (let k = 0; k < M; k++) {
-            const a = base + i * (M + 1) + k;
-            const b = a + M + 1;
-            if (s > 0 !== inside > 0) this.idx.push(a, a + 1, b, a + 1, b + 1, b);
-            else this.idx.push(a, b, a + 1, a + 1, b, b + 1);
-          }
-      }
-    return this;
-  }
-  /** Horn, antler: a round tapering tube through points. */
-  horn(points: V3[], r0: number, r1: number, bone: string, c0: THREE.Color, c1: THREE.Color, rings = 0) {
-    const n = points.length * 3;
-    const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
-    const frames = curve.computeFrenetFrames(n);
-    const p = new THREE.Vector3();
-    const d = new THREE.Vector3();
-    const c = new THREE.Color();
-    for (const s of [1, -1]) {
-      const base = this.count;
-      for (let i = 0; i <= n; i++) {
-        const t = i / n;
-        curve.getPointAt(t, p);
-        const r = (r0 + (r1 - r0) * t) * (rings ? 1 + 0.09 * Math.sin(t * rings) : 1);
-        c.copy(c0).lerp(c1, t);
-        if (rings) c.multiplyScalar(0.85 + 0.15 * Math.sin(t * rings));
-        for (let k = 0; k < 6; k++) {
-          const a = (k / 6) * Math.PI * 2;
-          d.copy(frames.normals[i]).multiplyScalar(Math.cos(a)).addScaledVector(frames.binormals[i], Math.sin(a));
-          const x = (p.x + d.x * r) * s;
-          this.pos.push(x, p.y + d.y * r, p.z + d.z * r);
-          this.root.push(x, p.y + d.y * r, p.z + d.z * r);
-          this.nor.push(d.x * s, d.y, d.z);
-          this.col.push(c.r, c.g, c.b);
-          this.hair.push(0, 0, PLAIN);
-          this.skin([[bone, 1]]);
-        }
-      }
-      for (let i = 0; i < n; i++)
-        for (let k = 0; k < 6; k++) {
-          const a = base + i * 6 + k;
-          const b = base + i * 6 + ((k + 1) % 6);
-          if (s > 0) this.idx.push(a, b, a + 6, b, b + 6, a + 6);
-          else this.idx.push(a, a + 6, b, b, a + 6, b + 6);
-        }
-    }
-    return this;
-  }
-  /**
-   * One lock of hair from `at`, falling along `fall` and curving away from `out`.
-   * `hang` is how far it keeps hanging down whatever the bone it grows on does.
-   */
-  lock(
-    at: V3,
-    fall: V3,
-    out: V3,
-    width: number,
-    skin: (t: number) => [string, number][],
-    hang: number,
-    part: number,
-    shade: number,
-    c = WHITE,
-    bow = 0.2,
-  ) {
-    const rows = 4;
-    const F = new THREE.Vector3(...fall);
-    const O = new THREE.Vector3(...out).normalize();
-    const len = F.length();
-    const A = new THREE.Vector3().crossVectors(F, O).normalize();
-    const p = new THREE.Vector3();
-    const base = this.count;
-    for (let i = 0; i <= rows; i++) {
-      const t = i / rows;
-      // Full in the middle, a point at the end.
-      const w = width * (0.75 + 0.6 * Math.sin(Math.PI * Math.min(1, t * 1.15))) * (t > 0.7 ? 1 - ((t - 0.7) / 0.3) * 0.92 : 1);
-      for (let k = -1; k <= 1; k++) {
-        p.set(...at)
-          .addScaledVector(F, t)
-          .addScaledVector(O, len * bow * Math.sin(Math.PI * t * 0.8) + (k === 0 ? width * 0.35 * (1 - t) : 0))
-          .addScaledVector(A, (k * w) / 2);
-        this.pos.push(p.x, p.y, p.z);
-        this.root.push(...at);
-        const n = O.clone()
-          .addScaledVector(A, k * 0.7)
-          .add(new THREE.Vector3(0, 0.35, 0))
-          .normalize();
-        this.nor.push(n.x, n.y, n.z);
-        const s = shade * (k === 0 ? 1.12 : 0.8) * (0.72 + 0.4 * t);
-        this.col.push(Math.min(1, c.r * s), Math.min(1, c.g * s), Math.min(1, c.b * s));
-        // The last number also says how far across the lock this is, for the strands.
-        this.hair.push(Math.max(0.001, t), hang, part + k * 0.4);
-        this.skin(skin(t));
-      }
-    }
-    for (let i = 0; i < rows; i++)
-      for (let k = 0; k < 2; k++) {
-        const a = base + i * 3 + k;
-        this.idx.push(a, a + 3, a + 1, a + 1, a + 3, a + 4);
-      }
-    return this;
-  }
-  done(): THREE.BufferGeometry {
-    const o = new THREE.BufferGeometry();
-    o.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    o.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-    o.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    o.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.si, 4));
-    o.setAttribute('skinWeight', new THREE.Float32BufferAttribute(this.sw, 4));
-    o.setAttribute('aRoot', new THREE.Float32BufferAttribute(this.root, 3));
-    o.setAttribute('aHair', new THREE.Float32BufferAttribute(this.hair, 3));
-    o.setIndex(this.idx);
-    this.g.dispose();
-    return o;
-  }
-}
-const WHITE = new THREE.Color(1, 1, 1);
 const ASS_PALE = new THREE.Color(0.72, 0.66, 0.57);
 const ASS_DARK = new THREE.Color(0.075, 0.055, 0.045);
 const EYE = new THREE.Color(0.012, 0.009, 0.008);
@@ -450,7 +201,7 @@ const PONY: Sinew[] = [
   [[0.235, 1.08, 0.14], [0.22, 0.8, 0.21], 0.034, -0.013],
   [[0.07, 0.92, 0.56], [0.1, 0.78, 0.48], 0.05, 0.014],
   [[0, 0.98, 0.6], [0, 0.72, 0.5], 0.026, -0.015],
-  [[0.09, 1.35, 0.79], [0.12, 0.98, 0.56], 0.032, -0.014],
+  [[0.09, 1.35, 0.79], [0.12, 0.98, 0.56], 0.036, -0.006],
   [[0.13, 1.24, 0.34], [0.12, 1.44, 0.62], 0.055, 0.009],
   [[0.235, 1.02, -0.17], [0.23, 0.84, -0.12], 0.045, -0.016],
   [[0.19, 1.11, -0.2], [0.18, 1.1, -0.23], 0.042, 0.013],
@@ -488,7 +239,7 @@ const DEER: Sinew[] = [
   [[0.19, 1.08, 0.14], [0.17, 0.84, 0.19], 0.028, -0.011],
   [[0, 1.0, 0.52], [0, 0.78, 0.44], 0.022, -0.011],
   [[0.05, 0.93, 0.49], [0.075, 0.82, 0.43], 0.036, 0.01],
-  [[0.07, 1.4, 0.66], [0.09, 1.06, 0.48], 0.026, -0.009],
+  [[0.07, 1.4, 0.66], [0.09, 1.06, 0.48], 0.03, -0.004],
   [[0.17, 1.05, -0.18], [0.165, 0.9, -0.13], 0.042, -0.016],
   [[0.13, 1.14, -0.24], [0.13, 1.13, -0.27], 0.034, 0.012],
   [[0.14, 1.09, -0.36], [0.17, 0.98, -0.4], 0.05, 0.01],
@@ -586,30 +337,20 @@ export function pony(cell: number, hair: number, ass = false): Animal {
     squash: thin,
     soft: 0.07,
   });
-  c.add('head', [0, 1.535, 0.85], [0, 1.48, 0.93], 0.105, ass ? 0.102 : 0.095, 0.05);
-  if (ass) {
-    c.add('head', [0, 1.48, 0.94], [0, 1.29, 1.08], 0.094, 0.066, 0.05);
-    c.add('head', [0, 1.275, 1.09], [0, 1.25, 1.1], 0.07, 0.068, 0.03);
-    c.pair('head', [0.032, 1.265, 1.12], [0.034, 1.26, 1.128], 0.043, 0.038, 0.025);
-    c.add('jaw', [0, 1.38, 0.93], [0, 1.21, 1.06], 0.064, 0.046, 0.02);
-  } else {
-    // A straight face that narrows to a soft square muzzle: two nostrils, a lip that hangs over, and a chin under it.
-    c.add('head', [0, 1.485, 0.94], [0, 1.31, 1.075], 0.09, 0.058, 0.05);
-    c.add('head', [0, 1.29, 1.09], [0, 1.262, 1.105], 0.056, 0.05, 0.03);
-    c.pair('head', [0.03, 1.283, 1.112], [0.032, 1.262, 1.126], 0.036, 0.033, 0.02);
-    c.pair('head', [0.014, 1.232, 1.118], [0.018, 1.222, 1.11], 0.03, 0.026, 0.02);
-    c.add('jaw', [0, 1.38, 0.93], [0, 1.235, 1.045], 0.066, 0.036, 0.02);
-    c.add('jaw', [0, 1.208, 1.078], [0, 1.202, 1.07], 0.03, 0.028, 0.02);
-    c.pair('head', [0.04, 1.42, 0.885], [0.044, 1.395, 0.895], 0.082, 0.074, 0.025);
-  }
+  c.add('head', [0, 1.535, 0.85], [0, 1.48, 0.93], 0.105, 0.095, 0.05);
+  // A straight face that narrows to a soft square muzzle: two nostrils, a lip that hangs over, and a chin under it.
+  c.add('head', [0, 1.485, 0.94], [0, 1.31, 1.075], 0.09, 0.058, 0.05);
+  c.add('head', [0, 1.29, 1.09], [0, 1.262, 1.105], 0.056, 0.05, 0.03);
+  c.pair('head', [0.03, 1.283, 1.112], [0.032, 1.262, 1.126], 0.036, 0.033, 0.02);
+  c.pair('head', [0.014, 1.232, 1.118], [0.018, 1.222, 1.11], 0.03, 0.026, 0.02);
+  c.add('jaw', [0, 1.38, 0.93], [0, 1.235, 1.045], 0.066, 0.036, 0.02);
+  c.add('jaw', [0, 1.208, 1.078], [0, 1.202, 1.07], 0.03, 0.028, 0.02);
+  c.pair('head', [0.04, 1.42, 0.885], [0.044, 1.395, 0.895], 0.082, 0.074, 0.025);
   c.pair('head', [0.048, 1.43, 0.9], [0.036, 1.39, 0.94], 0.083, 0.066, 0.04);
   c.pair('head', [0.072, 1.512, 0.93], [0.066, 1.49, 0.95], 0.036, 0.03, 0.03);
-  if (ass) {
-    // Ears as long as its face, and a deeper, blunter head.
-    c.pair('earL', [0.055, 1.6, 0.83], [0.092, 1.78, 0.815], 0.034, 0.05, 0.02, { squash: [{ n: [0.3, 0, 0.95], s: 0.55 }] });
-    c.pair('earL', [0.092, 1.78, 0.815], [0.112, 1.95, 0.83], 0.05, 0.014, 0.03, { squash: [{ n: [0.3, 0, 0.95], s: 0.55 }] });
-    c.add('head', [0, 1.5, 0.92], [0, 1.3, 1.07], 0.108, 0.082, 0.04);
-  } else c.pair('earL', [0.052, 1.59, 0.83], [0.056, 1.622, 0.832], 0.03, 0.022, 0.02);
+  // A donkey's face is as long as a pony's and deeper through the cheek.
+  if (ass) c.add('jaw', [0, 1.4, 0.9], [0, 1.27, 1.02], 0.082, 0.05, 0.03);
+  c.pair('earL', [0.052, 1.59, 0.83], [0.056, 1.622, 0.832], 0.03, 0.022, 0.02);
   c.add('tail0', [0, 1.1, -0.6], [0, 1.02, -0.67], 0.055, 0.04, 0.09);
   legs(
     c,
@@ -630,7 +371,7 @@ export function pony(cell: number, hair: number, ass = false): Animal {
   const s = c.build(
     [
       [-0.42, -0.05, -0.8],
-      [0.42, ass ? 2.02 : 1.78, 1.21],
+      [0.42, 1.78, 1.21],
     ],
     cell,
     (x, y, z, n, b, o) => {
@@ -651,23 +392,21 @@ export function pony(cell: number, hair: number, ass = false): Animal {
         // Soft grey-brown with a pale nose, belly and spectacles, and the cross on its back.
         o.setRGB(0.36, 0.3, 0.25).multiplyScalar(v * 1.15);
         const pale = Math.max(
-          b === 'head' || b === 'jaw' ? smooth(1.4, 1.31, y) : 0,
           smooth(-0.35, -0.75, n.y) * smooth(0.55, 0.75, y),
-          Math.exp(-(((y - 1.502) / 0.05) ** 2) - ((z - 0.957) / 0.055) ** 2) * smooth(0.05, 0.075, ax),
           0.6 * smooth(0.1, 0.03, ax) * smooth(0.8, 0.6, y) * smooth(0.3, 0.5, y),
         );
         o.lerp(ASS_PALE, clamp(pale) * 0.9);
         const spine = (b === 'body' || b === 'rump' || b === 'fore') && y > 0.95 ? smooth(0.036, 0.02, ax) : 0;
-        const yoke = y > 0.86 && z < 0.5 && b !== 'neck' ? smooth(0.036, 0.02, Math.abs(z - 0.17 - 0.12 * (1.15 - y))) : 0;
-        o.lerp(ASS_DARK, 0.8 * Math.max(spine, yoke, b.startsWith('ear') ? smooth(1.86, 1.93, y) : 0));
-        if (b.startsWith('ear') && n.z > 0.3) o.lerp(ASS_DARK, 0.45);
+        const yoke =
+          y > 0.8 && z < 0.5 && b !== 'neck' ? smooth(0.036, 0.02, Math.abs(z - 0.17 - 0.12 * (1.15 - y))) * smooth(0.8, 0.95, y) : 0;
+        o.lerp(ASS_DARK, 0.85 * Math.max(spine, yoke));
       }
       if (y < 0.075) o.setRGB(0.09, 0.075, 0.065);
       if (Math.abs(Math.abs(x) - 0.042) < 0.013 && Math.abs(y - 1.275) < 0.017 && z > 1.12) o.setRGB(0.1, 0.07, 0.07);
     },
     [],
     undefined,
-    ass || plain
+    plain
       ? undefined
       : {
           from: [-0.13, 1.17, 0.84],
@@ -675,14 +414,15 @@ export function pony(cell: number, hair: number, ass = false): Animal {
           cell: cell * (cell < 0.025 ? 0.5 : 0.6),
         },
   );
-  sinews(s.geometry, ass ? PONY : [...PONY.slice(0, -6), ...FACE]);
+  sinews(s.geometry, [...PONY.slice(0, -6), ...FACE]);
   const d = new Dress(s.geometry, bones, (_x, y) => (y < 0.075 || ass ? PLAIN : COAT));
-  const eye: V3 = [ass ? 0.097 : 0.088, 1.502, 0.957];
-  d.ball(eye, ass ? 0.029 : 0.031, EYE, [0.8, 1, 1], true, ass ? 12 : 16);
-  d.lid(eye, ass ? 0.029 : 0.031, [0.8, 1, 1], ass ? new THREE.Color(0.2, 0.16, 0.13) : new THREE.Color(0.042, 0.034, 0.032), PLAIN);
-  if (!ass) {
-    d.ears([0.054, 1.6, 0.832], [0.03, 0.142, 0.012], 0.034, COAT, plain ? 4 : 10);
-    for (const e of plain ? [] : [1, -1])
+  const eye: V3 = [0.088, 1.502, 0.957];
+  d.ball(eye, 0.031, EYE, [0.8, 1, 1], true, 16);
+  d.lid(eye, 0.031, [0.8, 1, 1], new THREE.Color(0.042, 0.034, 0.032), PLAIN);
+  if (ass) d.ears([0.054, 1.595, 0.828], [0.115, 0.35, -0.02], 0.05, PLAIN, plain ? 5 : 14, donkeyEar);
+  else d.ears([0.054, 1.6, 0.832], [0.03, 0.142, 0.012], 0.034, COAT, plain ? 4 : 10);
+  if (!plain)
+    for (const e of [1, -1])
       for (let i = 0; i < 9; i++) {
         const a = (i / 8 - 0.5) * 1.7;
         d.lock(
@@ -697,7 +437,6 @@ export function pony(cell: number, hair: number, ass = false): Animal {
           LASH,
         );
       }
-  }
   // Mane: rooted along the crest, falling mostly to the right, forward over the brow.
   const crest = (u: number): V3 =>
     u < 0.5 ? mix3([0, 1.24, 0.22], [0, 1.45, 0.53], u * 2) : mix3([0, 1.45, 0.53], [0, 1.645, 0.8], u * 2 - 1);
@@ -712,23 +451,24 @@ export function pony(cell: number, hair: number, ass = false): Animal {
       ['head', nape * head],
     ];
   };
-  const n = Math.round((ass ? 90 : 165) * hair);
+  const n = Math.round((ass ? (plain ? 90 : 360) : 165) * hair);
   const mane = ass ? new THREE.Color(0.1, 0.075, 0.06) : WHITE;
   for (let i = 0; i < n; i++) {
     const u = (i + scatter(i, 1) * 0.8) / n;
     const side = i % 3 === 2 ? 1 : -1;
     const r = crest(u);
     if (ass) {
-      // A brush, not a mane: it stands straight up.
+      // A brush, not a mane: it stands straight up, dark down the middle and frosted at the sides.
+      const out = scatter(i, 3) - 0.5;
       d.lock(
-        [(scatter(i, 3) - 0.5) * 0.045, r[1] + 0.004, r[2]],
-        [(scatter(i, 4) - 0.5) * 0.07, 0.085 + 0.035 * scatter(i, 2), 0.03 - 0.05 * u],
-        [side, 0.2, 0],
-        0.05 / Math.sqrt(hair),
+        [out * 0.05, r[1] + 0.002, r[2]],
+        [out * 0.05 + (scatter(i, 4) - 0.5) * 0.03, 0.075 + 0.04 * scatter(i, 2), 0.035 - 0.06 * u + 0.02 * (scatter(i, 5) - 0.5)],
+        [out > 0 ? 1 : -1, 0.2, 0.4 * (scatter(i, 6) - 0.5)],
+        (plain ? 0.05 : 0.02) / Math.sqrt(hair),
         on(u),
         0,
         MANE,
-        0.8 + 0.4 * scatter(i, 7),
+        (0.8 + 0.5 * scatter(i, 7)) * (1 + 1.6 * smooth(0.28, 0.48, Math.abs(out))),
         mane,
         0.05,
       );
@@ -783,7 +523,7 @@ export function pony(cell: number, hair: number, ass = false): Animal {
       0.2,
     );
   }
-  const m = Math.round((ass ? 15 : plain ? 34 : 95) * hair);
+  const m = Math.round((ass ? (plain ? 15 : 60) : plain ? 34 : 95) * hair);
   for (let i = 0; i < m; i++) {
     const a = scatter(i, 1) * 6.283;
     const r = Math.sqrt(scatter(i, 2));
@@ -792,7 +532,7 @@ export function pony(cell: number, hair: number, ass = false): Animal {
       [Math.sin(a) * 0.05 * r, 1.09 - 0.1 * scatter(i, 4), -0.63 - 0.045 * scatter(i, 5)],
       [Math.sin(a) * (ass ? 0.06 : 0.17) * r, -l, -0.07 + Math.cos(a) * 0.09 * r],
       [Math.sin(a) + 0.01, 0.25, Math.cos(a) * 0.7 - 0.6],
-      (ass || plain ? 0.075 + 0.03 * scatter(i, 6) : 0.022 + 0.045 * scatter(i, 6) ** 2) / Math.sqrt(hair),
+      (plain ? 0.075 + 0.03 * scatter(i, 6) : 0.022 + 0.045 * scatter(i, 6) ** 2) / Math.sqrt(hair),
       (t) =>
         t < 0.35
           ? [
@@ -834,7 +574,7 @@ export function pony(cell: number, hair: number, ass = false): Animal {
       }
   const geometry = d.done();
   // Its eyes, nose and lips are drawn by the hide itself: see crowd.ts.
-  geometry.userData.pony = !ass;
+  geometry.userData.hide = ass ? 'donkey' : 'pony';
   return {
     geometry,
     build: {
@@ -853,6 +593,7 @@ export function pony(cell: number, hair: number, ass = false): Animal {
 
 /** A red deer: `stag` with a ruff and twelve points, or a hind. */
 export function deer(cell: number, stag: boolean): Animal {
+  const plain = cell > 0.03;
   const g = stag ? 1 : 0.88;
   const f: Frame = {
     body: [0, 0.98, 0],
@@ -910,9 +651,7 @@ export function deer(cell: number, stag: boolean): Animal {
   c.add('head', [0, 1.45, 0.955], [0, 1.442, 0.965], 0.041, 0.038, 0.02);
   c.pair('head', [0.03, 1.565, 0.74], [0.025, 1.54, 0.78], 0.052, 0.042, 0.03);
   c.add('jaw', [0, 1.52, 0.78], [0, 1.42, 0.93], 0.038, 0.026, 0.015);
-  c.pair('earL', [0.06, 1.655, 0.655], [0.18, 1.745, 0.63], 0.044, 0.02, 0.02, {
-    squash: [{ n: [0.1, 0.1, 0.98], s: 0.55 }],
-  });
+  c.pair('earL', [0.052, 1.64, 0.66], [0.066, 1.656, 0.656], 0.024, 0.01, 0.02);
   c.add('tail0', [0, 1.1, -0.57], [0, 1.03, -0.64], 0.045, 0.036, 0.03);
   c.add('tail1', [0, 1.03, -0.64], [0, 0.97, -0.67], 0.036, 0.024, 0.02);
   legs(
@@ -935,7 +674,6 @@ export function deer(cell: number, stag: boolean): Animal {
   const side = new THREE.Color(stag ? 0x7b5238 : 0x936a4c);
   const under = new THREE.Color(0xb9a083);
   const leg = new THREE.Color(0x5d3c28);
-  const cream = new THREE.Color(0xe8d3a8);
   const s = c.build(
     [
       [-0.27, -0.05, -0.74],
@@ -946,24 +684,21 @@ export function deer(cell: number, stag: boolean): Animal {
       o.copy(side).lerp(top, smooth(0.1, 0.8, n.y));
       o.lerp(under, smooth(0.1, -0.7, n.y) * (y > 0.7 && y < 1 ? 0.85 : 0.2));
       o.lerp(leg, smooth(0.75, 0.4, y) * 0.7);
-      // The pale rump that a herd follows when it runs.
-      o.lerp(cream, smooth(0.17, 0.11, Math.hypot(x * 0.95, (y - 1.02) * 0.8)) * smooth(-0.5, -0.56, z) * smooth(0.82, 0.88, y));
       if (b === 'head' || b === 'jaw') {
         o.copy(side).lerp(top, 0.3 + 0.4 * n.y);
-        if (Math.hypot(Math.abs(x) - 0.06, y - 1.585, z - 0.78) < 0.035) o.lerp(cream, 0.5);
-        if (z > 0.9 && n.y < 0) o.lerp(cream, 0.7);
-        if (z > 0.965) o.setRGB(0.025, 0.02, 0.02);
       }
-      if (b.startsWith('ear') && n.z > 0.2) o.lerp(cream, 0.55);
       if (y < 0.055) o.setRGB(0.05, 0.04, 0.035);
       o.multiplyScalar(0.93 + 0.07 * Math.sin(z * 13 + y * 11));
     },
     [],
+    undefined,
+    plain ? undefined : { from: [-0.1, 1.38, 0.66], to: [0.1, 1.69, 1.03], cell: cell * 0.5 },
   );
   sinews(s.geometry, DEER);
   const d = new Dress(s.geometry, bones, () => PLAIN);
-  d.ball([0.057, 1.6, 0.775], 0.0185, EYE, [0.75, 1, 1], true, 12);
-  d.lid([0.057, 1.6, 0.775], 0.0185, [0.75, 1, 1], new THREE.Color(0x5a3420), PLAIN);
+  d.ball([0.066, 1.6, 0.775], 0.021, EYE, [0.75, 1, 1], true, 12);
+  d.lid([0.066, 1.6, 0.775], 0.021, [0.75, 1, 1], new THREE.Color(0x3a2216), PLAIN);
+  d.ears([0.056, 1.65, 0.655], [0.115, 0.095, -0.028], 0.037, PLAIN, plain ? 5 : 11, deerEar);
   if (stag) {
     const dark = new THREE.Color(0x4a3220);
     const tip = new THREE.Color(0xe9d9b4);
@@ -981,34 +716,40 @@ export function deer(cell: number, stag: boolean): Animal {
     tine([0.28, 1.99, 0.565], [0.31, 2.04, 0.68], [0.32, 2.15, 0.76]);
     tine([0.37, 2.22, 0.575], [0.44, 2.32, 0.55], [0.45, 2.43, 0.56]);
     tine([0.36, 2.28, 0.6], [0.36, 2.38, 0.5], [0.34, 2.49, 0.48]);
-    const ruff = new THREE.Color(0x5e3620);
-    for (let i = 0; i < 90; i++) {
+    // The ruff, deepest under the throat and thinning out round the sides, so that it has no edge.
+    const ruff = side.clone().lerp(top, 0.55);
+    const locks = plain ? 90 : 620;
+    d.wispy = !plain;
+    for (let i = 0; i < locks; i++) {
       const u = scatter(i, 1);
-      const a = (scatter(i, 2) - 0.5) * 4.2;
-      const r = 0.15 - 0.06 * u;
-      const y = 1.05 + 0.42 * u;
-      const z = 0.4 + 0.24 * u;
+      const a = (scatter(i, 2) + scatter(i, 7) - 1) * 2.3;
+      const r = 0.148 - 0.06 * u;
+      const y = 1.05 + 0.45 * u;
+      const z = 0.4 + 0.25 * u;
       const sx = Math.sin(a);
       const cz = Math.cos(a);
+      const long = (0.07 + 0.15 * scatter(i, 3)) * (1 - 0.55 * Math.min(1, Math.abs(a) / 2.1) ** 2) * (1 - 0.45 * smooth(0.8, 1, u));
       d.lock(
         [sx * r * 0.72, y - 0.35 * cz * r, z + cz * r * 0.9],
-        [sx * 0.03, -0.14 - 0.08 * scatter(i, 3), 0.02 * cz],
+        [sx * 0.02 + 0.03 * (scatter(i, 8) - 0.5), -long, -0.03 + 0.03 * cz],
         [sx, 0.1, cz],
-        0.06,
+        plain ? 0.06 : 0.012 + 0.014 * scatter(i, 6),
         () => [
           ['nape', smooth(0.3, 0.75, u)],
           ['neck', 1 - smooth(0.3, 0.75, u)],
         ],
-        0.6,
+        0.5,
         PLAIN,
-        0.7 + 0.5 * scatter(i, 5),
+        0.8 + 0.4 * scatter(i, 5),
         ruff,
-        0.1,
+        0.12,
       );
     }
   }
+  const geometry = d.done();
+  geometry.userData.hide = 'deer';
   return {
-    geometry: d.done(),
+    geometry,
     build: {
       bones,
       scale: 1,
@@ -1025,6 +766,7 @@ export function deer(cell: number, stag: boolean): Animal {
 
 /** A shaggy wild goat with long swept horns. */
 export function goat(cell: number): Animal {
+  const plain = cell > 0.02;
   const f: Frame = {
     body: [0, 0.58, 0],
     fore: [0, 0.61, 0.13],
@@ -1075,7 +817,8 @@ export function goat(cell: number): Animal {
   c.add('head', [0, 0.945, 0.46], [0, 0.925, 0.51], 0.059, 0.052, 0.03);
   c.add('head', [0, 0.92, 0.52], [0, 0.835, 0.62], 0.047, 0.033, 0.03);
   c.add('jaw', [0, 0.885, 0.51], [0, 0.812, 0.605], 0.03, 0.021, 0.012);
-  c.pair('earL', [0.05, 0.965, 0.44], [0.135, 0.965, 0.425], 0.024, 0.013, 0.015, { squash: [{ n: [0, 0.3, 0.95], s: 0.6 }] });
+  c.pair('earL', [0.042, 0.965, 0.445], [0.054, 0.966, 0.443], 0.017, 0.008, 0.012);
+  c.pair('head', [0.036, 0.953, 0.5], [0.034, 0.948, 0.525], 0.02, 0.016, 0.02);
   c.add('tail0', [0, 0.7, -0.38], [0, 0.76, -0.44], 0.035, 0.028, 0.02);
   c.add('tail1', [0, 0.76, -0.44], [0, 0.8, -0.46], 0.028, 0.02, 0.02);
   legs(
@@ -1103,16 +846,16 @@ export function goat(cell: number): Animal {
     (_x, y, z, n, b, o) => {
       const v = 0.82 + 0.15 * n.y + 0.04 * Math.sin(z * 21 + y * 15);
       o.setRGB(v, v * 0.97, v * 0.92);
-      if ((b === 'head' || b === 'jaw') && z > 0.6) o.multiplyScalar(0.35);
-      if (b.startsWith('ear') && n.z > 0.2) o.multiplyScalar(0.6);
       if (y < 0.04) o.setRGB(0.06, 0.05, 0.045);
     },
     [],
+    undefined,
+    plain ? undefined : { from: [-0.075, 0.78, 0.44], to: [0.075, 1.0, 0.68], cell: cell * 0.5 },
   );
   const d = new Dress(s.geometry, bones, (_x, y) => (y < 0.04 ? PLAIN : COAT));
-  d.lid([0.047, 0.94, 0.52], 0.0142, [0.75, 1, 1], new THREE.Color(0.5, 0.48, 0.45), COAT);
-  d.ball([0.046, 0.94, 0.52], 0.0135, new THREE.Color(0.32, 0.2, 0.05), [0.7, 1, 1]);
-  d.ball([0.053, 0.94, 0.523], 0.0075, EYE, [0.6, 0.6, 1.2]);
+  d.ball([0.0495, 0.94, 0.52], 0.0148, EYE, [0.75, 1, 1], true, 10);
+  d.lid([0.0495, 0.94, 0.52], 0.0148, [0.75, 1, 1], new THREE.Color(0.06, 0.05, 0.046), PLAIN);
+  d.ears([0.046, 0.965, 0.442], [0.125, -0.012, 0.004], 0.028, COAT, plain ? 4 : 9, goatEar);
   d.horn(
     [
       [0.026, 0.985, 0.465],
@@ -1124,31 +867,36 @@ export function goat(cell: number): Animal {
     0.025,
     0.007,
     'head',
-    new THREE.Color(0x5b4a3a),
-    new THREE.Color(0x2c241e),
-    60,
+    new THREE.Color(0x8d785f),
+    new THREE.Color(0x3a3028),
+    130,
+    plain ? 1 : 6,
+    0.17,
   );
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 8 - 0.5) * 2;
+  const beard = plain ? 9 : 44;
+  for (let i = 0; i < beard; i++) {
+    const a = (scatter(i, 4) - 0.5) * 2;
     d.lock(
-      [a * 0.016, 0.82, 0.565 + 0.02 * scatter(i, 1)],
-      [a * 0.02, -0.15 - 0.06 * scatter(i, 2), 0.0],
+      [a * 0.014, 0.812 - 0.004 * scatter(i, 6), 0.55 + 0.045 * scatter(i, 1)],
+      [a * 0.03, -0.06 - 0.17 * scatter(i, 2) * (1 - 0.65 * Math.abs(a)), -0.01 + 0.03 * (scatter(i, 5) - 0.5)],
       [a, 0, 0.7],
-      0.026,
+      plain ? 0.026 : 0.008 + 0.007 * scatter(i, 7),
       () => [['jaw', 1]],
       0.85,
       MANE,
-      0.8 + 0.3 * scatter(i, 3),
+      0.7 + 0.45 * scatter(i, 3),
       WHITE,
-      0.06,
+      0.08,
     );
   }
   // The long coat hangs in a skirt off the back.
-  for (let i = 0; i < 120; i++) {
+  const skirt = plain ? 120 : 760;
+  d.wispy = !plain;
+  for (let i = 0; i < skirt; i++) {
     const u = scatter(i, 1);
     const side = i % 2 ? 1 : -1;
     const z = 0.3 - 0.68 * u;
-    const y = 0.6 - 0.09 * scatter(i, 2) + 0.03 * Math.sin(u * 6);
+    const y = plain ? 0.6 - 0.09 * scatter(i, 2) + 0.03 * Math.sin(u * 6) : 0.63 - 0.16 * scatter(i, 2);
     const bone: [string, number][] =
       z > 0.05
         ? [
@@ -1161,20 +909,22 @@ export function goat(cell: number): Animal {
           ];
     const x = 0.158 * (1 - 0.55 * smooth(0.2, 0.31, z)) * (1 - 0.35 * smooth(-0.28, -0.4, z));
     d.lock(
-      [side * x, y, z],
-      [side * 0.012, -0.2 - 0.09 * scatter(i, 3), -0.03],
-      [side, 0.15, 0],
-      0.055,
+      [side * (x + (plain ? 0 : 0.018 * scatter(i, 12))), y + (plain ? 0 : 0.05 * scatter(i, 13)), z],
+      [side * (0.006 + 0.03 * scatter(i, 8)), -0.1 - 0.17 * scatter(i, 3) ** 1.4, -0.03 + 0.07 * (scatter(i, 9) - 0.5)],
+      [side, 0.15, 0.5 * (scatter(i, 10) - 0.5)],
+      plain ? 0.055 : 0.008 + 0.012 * scatter(i, 6),
       () => bone,
-      0.35,
+      0.6,
       COAT,
-      0.72 + 0.35 * scatter(i, 5),
+      (plain ? 0.72 : 0.42) + 0.28 * scatter(i, 5),
       WHITE,
-      0.08,
+      0.05 + 0.12 * scatter(i, 11),
     );
   }
+  const geometry = d.done();
+  geometry.userData.hide = 'goat';
   return {
-    geometry: d.done(),
+    geometry,
     build: {
       bones,
       scale: 0.6,
@@ -1191,6 +941,7 @@ export function goat(cell: number): Animal {
 
 /** A fox: low, neat and mostly tail. */
 export function fox(cell: number): Animal {
+  const plain = cell > 0.013;
   const f: Frame = {
     body: [0, 0.31, 0],
     fore: [0, 0.32, 0.09],
@@ -1236,16 +987,13 @@ export function fox(cell: number): Animal {
   c.pair('head', [0.026, 0.435, 0.29], [0.02, 0.43, 0.31], 0.032, 0.024, 0.02);
   c.add('head', [0, 0.44, 0.33], [0, 0.42, 0.405], 0.026, 0.0125, 0.02);
   c.add('jaw', [0, 0.422, 0.33], [0, 0.409, 0.385], 0.014, 0.009, 0.008);
-  c.pair('earL', [0.034, 0.485, 0.275], [0.046, 0.55, 0.268], 0.025, 0.006, 0.01, { squash: [{ n: [0.2, 0, 0.98], s: 0.5 }] });
-  c.add('tail0', [0, 0.33, -0.22], [0, 0.285, -0.38], 0.03, 0.052, 0.03, {
-    soft: 0.03,
-  });
-  c.add('tail1', [0, 0.28, -0.4], [0, 0.23, -0.54], 0.057, 0.052, 0.04, {
-    soft: 0.04,
-  });
-  c.add('tail2', [0, 0.22, -0.57], [0, 0.19, -0.67], 0.047, 0.014, 0.03, {
-    soft: 0.03,
-  });
+  c.pair('earL', [0.03, 0.476, 0.272], [0.033, 0.484, 0.27], 0.016, 0.008, 0.01);
+  // One brush, narrow where it leaves the body and thickest two thirds of the way along.
+  c.add('tail0', [0, 0.33, -0.2], [0, 0.3, -0.32], 0.034, 0.044, 0.06, { soft: 0.05 });
+  c.add('tail0', [0, 0.3, -0.32], [0, 0.275, -0.41], 0.044, 0.053, 0.06, { soft: 0.06 });
+  c.add('tail1', [0, 0.275, -0.41], [0, 0.235, -0.53], 0.053, 0.061, 0.06, { soft: 0.06 });
+  c.add('tail2', [0, 0.235, -0.53], [0, 0.205, -0.61], 0.061, 0.045, 0.05, { soft: 0.05 });
+  c.add('tail2', [0, 0.205, -0.61], [0, 0.187, -0.68], 0.045, 0.012, 0.04, { soft: 0.03 });
   legs(
     c,
     f,
@@ -1279,21 +1027,23 @@ export function fox(cell: number): Animal {
       if (z > 0.17 && y > 0.22 && y < 0.42 && n.z > 0.15) o.lerp(white, smooth(0.15, 0.5, n.z));
       if (b === 'head' || b === 'jaw') {
         if (y < 0.432 + Math.abs(x) * 0.1 && z > 0.29) o.copy(white);
-        if (z > 0.4) o.copy(sock);
       }
-      if (b.startsWith('ear')) o.copy(n.z > 0.2 ? white : y > 0.51 ? sock : red);
       if (z < -0.6) o.lerp(white, smooth(-0.6, -0.625, z));
       else if (z < -0.42) o.lerp(deep, 0.5 * smooth(-0.42, -0.58, z));
     },
     [],
+    undefined,
+    plain ? undefined : { from: [-0.065, 0.39, 0.25], to: [0.065, 0.51, 0.43], cell: cell * 0.5 },
   );
   sinews(s.geometry, FOX);
   const d = new Dress(s.geometry, bones, () => PLAIN);
-  d.lid([0.0295, 0.459, 0.334], 0.0112, [0.85, 1, 1], new THREE.Color(0x4a2010), PLAIN);
-  d.ball([0.029, 0.459, 0.333], 0.0105, new THREE.Color(0.5, 0.26, 0.04), [0.8, 1, 1]);
-  d.ball([0.032, 0.459, 0.339], 0.0066, EYE);
+  d.ball([0.0268, 0.459, 0.333], 0.0112, EYE, [0.8, 1, 1], true, 10);
+  d.lid([0.0268, 0.459, 0.333], 0.0112, [0.8, 1, 1], new THREE.Color(0.03, 0.02, 0.016), PLAIN);
+  d.ears([0.034, 0.484, 0.274], [0.014, 0.07, -0.002], 0.023, PLAIN, plain ? 4 : 9, foxEar);
+  const geometry = d.done();
+  geometry.userData.hide = 'fox';
   return {
-    geometry: d.done(),
+    geometry,
     build: {
       bones,
       scale: 0.32,

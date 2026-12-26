@@ -28,9 +28,20 @@ export function perilSounds(events: EventBus, desk: () => { mixer: Mixer; music:
       // A step or two along the thatch, a rope drawn tight, and a cough that he very nearly keeps in.
       if (beat === 'step') for (const [key, delay, gain] of [['overhead', 0, 0.5], ['overhead', 1.5, 0.42], ['rope', 3.4, 0.5], ['rope', 4.7, 0.4], ['cough', 7.4, 0.36], ['overhead', 9, 0.34]] as const) { if (position) mixer.place(key, position, { gain: gain * 1.5, reach: 30, room: 0.08, rate: vary(0.05), delay }); else play(key, gain, { lowpass: 1500, room: 0.2, rate: vary(0.05), delay }); }
       if (beat === 'light') { play('latch-out', 0.2, { room: 0.2 }); place('lantern', { gain: 0.3, reach: 16, delay: 0.6 }); }
+      // She has it to think about. He goes away up the road with it, and he is not in a hurry.
+      if (beat === 'away') {
+        for (let k = 0; k < 9; k++) play('heel', 0.25 * 0.83 ** k, { rate: 0.8 * vary(0.05), delay: 0.5 + 0.68 * k * vary(0.02), pan: 0.25 + 0.05 * k, room: 0.2, lowpass: 3400 - 240 * k });
+        play('lantern', 0.09, { delay: 2.2, pan: 0.4, lowpass: 2600, room: 0.2 }); play('cough', 0.07, { delay: 7.4, pan: 0.6, lowpass: 1700, room: 0.4 });
+        play('timber', 0.13, { delay: 4.3, rate: 1.2, pan: -0.2, room: 0.1 }); play('whine', 0.09, { delay: 6.1, pan: -0.3, room: 0.05 }); play('gust', 0.14, { delay: 8.6, rate: 0.8, pan: -0.4 });
+      }
       // A hand round the glass, and then nothing.
       if (beat === 'covered') { place('lantern', { gain: 0.34, reach: 14, rate: 1.1 }); place('cloth', { gain: 0.26, reach: 14, delay: 0.08 }); }
-      if (beat === 'out') { place('lantern', { gain: 0.3, reach: 20, rate: 0.95 }); place('breath-out', { gain: 0.3, reach: 20, delay: 0.3 }); }
+      if (beat === 'out') {
+        place('lantern', { gain: 0.3, reach: 20, rate: 0.95 }); place('breath-out', { gain: 0.3, reach: 20, delay: 0.3 });
+        // The dark, and a bird sawing away in the long grass. It never saw anybody.
+        for (let k = 0; k < 12; k++) play('corncrake', (k > 8 ? 0.05 : 0.1) * vary(0.1), { delay: 3 + 2.46 * k, pan: -0.45, room: 0.3, rate: 0.98, lowpass: 5200 });
+        play('gust', 0.16, { delay: 5.5, rate: 0.72, pan: 0.4 }); play('curlew', 0.06, { delay: 13.4, pan: 0.6, room: 0.9, lowpass: 2600 }); play('gust', 0.14, { delay: 17, rate: 0.8, pan: -0.3 });
+      }
     } else if (id === 'adrift') {
       // Everything in a canvas boat is heard through her knees.
       if (beat === 'turn') play('slosh', 0.4, { rate: 0.7, room: 0.1 });

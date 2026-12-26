@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { clamp, smooth, type BoneDef } from '../rig';
 import { mirror, sculpt, smoothWeights, toGeometry, type Axis, type Prim, type V3 } from '../sculpt';
+import { Dress, ear, PLAIN } from './dress';
 
 type Colour = (x: number, y: number, z: number, n: THREE.Vector3, bone: string, out: THREE.Color) => void;
 export interface Shape {
@@ -124,6 +125,10 @@ const legs = (n: string, x: number, y: number, yk: number, z: number, body: stri
 // knee bones end in L/R too, so pair() finds them
 const kneeFix = (b: BoneDef[]) => b;
 
+const EYE = new THREE.Color(0.012, 0.009, 0.008);
+const eweEar = ear([0.02, 0.017, 0.019], [0.12, 0.085, 0.085], [0.014, 0.012, 0.013], 0.14, 0.95);
+const hareEar = ear([0.27, 0.18, 0.1], [0.55, 0.42, 0.33], [0.012, 0.009, 0.009], 0.12, 0.72);
+
 /** A blackface ewe, about 75 cm at the shoulder, with a dab of red raddle. */
 export function sheep(cell: number, plain = false): Shape {
   const bones: BoneDef[] = [
@@ -140,7 +145,9 @@ export function sheep(cell: number, plain = false): Shape {
   c.add('neck', [0, 0.65, 0.34], [0, 0.74, 0.43], 0.15, 0.11, 0.09, { soft: 0.05 });
   c.add('head', [0, 0.81, 0.47], [0, 0.755, 0.62], 0.078, 0.05, 0.02);
   c.add('head', [0, 0.86, 0.44], [0, 0.86, 0.45], 0.075, 0.07, 0.03);
-  c.pair('head', [0.07, 0.83, 0.45], [0.155, 0.805, 0.435], 0.042, 0.03, 0.02, { squash: [{ n: [0, 0.8, 0.6], s: 0.62 }] });
+  c.pair('head', [0.06, 0.83, 0.45], [0.078, 0.826, 0.447], 0.032, 0.022, 0.02);
+  // The brow and the cheekbone.
+  c.pair('head', [0.044, 0.842, 0.52], [0.036, 0.834, 0.55], 0.026, 0.018, 0.02);
   for (const [n, z] of [
     ['f', 0.24],
     ['h', -0.3],
@@ -153,7 +160,6 @@ export function sheep(cell: number, plain = false): Shape {
   const deep = new THREE.Color(0xb7a686);
   const face = new THREE.Color(0x1f1c1e);
   const red = new THREE.Color(0xb5432e);
-  const pale = new THREE.Color(0xcdc3b6);
   const shape = c.build(
     [
       // Room to spare at the sides: the grid ends at a whole cell, and a coarse one once ended inside the flank.
@@ -162,17 +168,14 @@ export function sheep(cell: number, plain = false): Shape {
     ],
     cell,
     (x, y, z, n, b, o) => {
-      if (b === 'head' ? z > 0.47 || Math.abs(x) > 0.075 || y < 0.8 : b.length > 1 && 'fh'.includes(b[0]) && b !== 'head' && y < 0.33)
-        o.copy(face);
+      // The wool stops behind the cheeks, and lower down further forward: see `wool` in crowd.ts.
+      if ((b === 'head' || b === 'neck') && z - 0.8 * Math.max(0, 0.76 - y) > (y < 0.872 ? 0.432 : 0.475)) o.copy(face);
+      // And it leaves room for the ears.
+      else if (b === 'head' && z > 0.4 && Math.hypot(Math.abs(x) - 0.085, y - 0.828, z - 0.445) < 0.05) o.copy(face);
+      else if (b.length > 1 && 'fh'.includes(b[0]) && b !== 'head' && y < 0.33) o.copy(face);
       else {
         o.copy(deep).lerp(wool, clamp(0.55 + 0.5 * n.y + 0.25 * Math.sin(x * 60) * Math.sin(z * 55 + y * 40)));
         if (Math.hypot(z + 0.2, y - 0.78) < 0.13) o.lerp(red, 0.75);
-      }
-      // Every blackface has white about the muzzle and a blaze of it down the nose.
-      if (b === 'head' && z > 0.48) {
-        const white = Math.max(smooth(0.575, 0.605, z), smooth(0.828, 0.842, y + (z - 0.5) * 0.42) * smooth(0.03, 0.016, Math.abs(x)));
-        o.lerp(pale, white * 0.86);
-        if (z > 0.655 && y > 0.745) o.setHex(0x3a3032);
       }
     },
     [],
@@ -184,18 +187,15 @@ export function sheep(cell: number, plain = false): Shape {
     plain ? undefined : { from: [-0.17, 0.68, 0.42], to: [0.17, 0.92, 0.7], cell: cell * 0.45 },
   );
   if (plain) return shape;
-  // Amber eyes with a slot across them, which is how a sheep sees most of the way round.
-  const eye = (size: V3, out: number) =>
-    [1, -1].map((side) =>
-      new THREE.SphereGeometry(1, 10, 7)
-        .scale(...size)
-        .rotateY(side * 0.95)
-        .translate(side * (0.059 + out), 0.829 + out * 0.3, 0.525 + out * 0.6),
-    );
-  const head = bones.findIndex((b) => b.name === 'head');
-  let g = withParts(shape.geometry, eye([0.0155, 0.0135, 0.009], 0), head, (_n, o) => o.setRGB(0.52, 0.27, 0.05));
-  g = withParts(g, eye([0.0095, 0.0036, 0.004], 0.0065), head, (_n, o) => o.setRGB(0.006, 0.005, 0.006));
-  return { bones, geometry: g };
+  // Amber eyes with a slot across them, which is how a sheep sees most of the way round: see faces.ts.
+  const coarse = cell > 0.05;
+  const d = new Dress(shape.geometry, bones, () => PLAIN);
+  d.ball([0.0575, 0.829, 0.527], 0.0158, EYE, [0.7, 1, 1], true, coarse ? 7 : 10);
+  d.lid([0.0575, 0.829, 0.527], 0.0158, [0.7, 1, 1], new THREE.Color(0.03, 0.026, 0.028), PLAIN);
+  d.ears([0.066, 0.834, 0.455], [0.122, -0.022, 0.012], 0.035, PLAIN, coarse ? 5 : 8, eweEar, () => 'head');
+  const geometry = d.done();
+  geometry.userData.hide = 'ewe';
+  return { bones, geometry };
 }
 
 /** A grey seal, just over two metres. */
@@ -260,7 +260,7 @@ export function seal(cell: number): Shape {
 }
 
 /** An Irish hare: long legs, black-tipped ears. */
-export function hare(cell: number): Shape {
+export function hare(cell: number, coarse = false): Shape {
   const bones: BoneDef[] = [
     { name: 'body', parent: null, at: [0, 0.19, -0.08] },
     { name: 'chest', parent: 'body', at: [0, 0.2, 0.07] },
@@ -274,7 +274,10 @@ export function hare(cell: number): Shape {
   c.add('body', [0, 0.18, -0.11], [0, 0.2, -0.02], 0.088, 0.078, 0.04, { soft: 0.03 });
   c.add('chest', [0, 0.2, 0.04], [0, 0.22, 0.11], 0.07, 0.055, 0.04, { soft: 0.03 });
   c.add('head', [0, 0.29, 0.17], [0, 0.275, 0.225], 0.046, 0.028, 0.03);
-  c.pair('ears', [0.018, 0.33, 0.155], [0.032, 0.47, 0.13], 0.0215, 0.0165, 0.012, { squash: [{ n: [0.2, 0.1, 0.97], s: 0.72 }] });
+  c.pair('ears', [0.017, 0.325, 0.157], [0.019, 0.338, 0.155], 0.015, 0.01, 0.01);
+  // Round cheeks, a split lip and a high brow.
+  c.pair('head', [0.02, 0.272, 0.19], [0.014, 0.266, 0.225], 0.026, 0.02, 0.015);
+  c.pair('head', [0.024, 0.312, 0.18], [0.02, 0.306, 0.2], 0.022, 0.016, 0.012);
   c.pair('fore', [0.035, 0.18, 0.11], [0.032, 0.02, 0.13], 0.019, 0.0135, 0.02);
   c.pair('hind', [0.05, 0.16, -0.12], [0.058, 0.1, -0.06], 0.055, 0.035, 0.03);
   c.pair('shank', [0.058, 0.1, -0.06], [0.056, 0.024, -0.13], 0.024, 0.016, 0.015);
@@ -282,7 +285,7 @@ export function hare(cell: number): Shape {
   c.add('body', [0, 0.22, -0.2], [0, 0.24, -0.22], 0.03, 0.026, 0.015);
   const top = new THREE.Color(0x86684a);
   const under = new THREE.Color(0xe9dcc2);
-  return c.build(
+  const shape = c.build(
     [
       [-0.15, -0.01, -0.28],
       [0.15, 0.5, 0.28],
@@ -290,11 +293,19 @@ export function hare(cell: number): Shape {
     cell,
     (_x, y, z, n, b, o) => {
       o.copy(under).lerp(top, smooth(-0.6, 0.1, n.y));
-      if (b === 'ears' && y > 0.44) o.setHex(0x191516);
       if (z < -0.2 && b === 'body') o.copy(under);
     },
-    [{ at: [0.036, 0.3, 0.195], r: 0.0095 }],
+    [],
+    undefined,
+    coarse ? undefined : { from: [-0.07, 0.235, 0.13], to: [0.07, 0.36, 0.27], cell: cell * 0.4 },
   );
+  const d = new Dress(shape.geometry, bones, () => PLAIN);
+  d.ball([0.0378, 0.3, 0.195], 0.0105, EYE, [0.75, 1, 1], true, coarse ? 7 : 10);
+  d.lid([0.0378, 0.3, 0.195], 0.0105, [0.75, 1, 1], new THREE.Color(0.1, 0.065, 0.042), PLAIN);
+  d.ears([0.017, 0.33, 0.155], [0.02, 0.15, -0.028], 0.021, PLAIN, coarse ? 5 : 9, hareEar, () => 'ears');
+  const geometry = d.done();
+  geometry.userData.hide = 'hare';
+  return { bones, geometry };
 }
 
 /** A common dolphin, 2.3 m, with the pale hourglass on its side. */

@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type { BoneDef } from '../rig';
 import { steady } from '../steady';
 import { pick, reach, strips, thin, type Cut } from '../thin';
+import { EYEBALL, HIDES } from './faces';
 
 /** Which animal this is. */
 const ROW = 'int(aRow + 0.5)';
@@ -112,61 +113,6 @@ float cNoise(vec3 x) {
 }
 `;
 
-/** What years of weather do to a pony: darker points and a stripe along the back on some, a bleached flank, and dust. In `coat`. */
-const PONY_COAT = `
-              float dark = smoothstep(0.62, 0.36, dot(vT1.rgb, vec3(0.33)) / dot(vT0.rgb, vec3(0.33))) * step(0.0, vT2.w);
-              float ax = abs(vRest.x);
-              float back = smoothstep(0.98, 1.17, vRest.y) * smoothstep(0.75, 0.4, vRest.z);
-              float edge = 0.09 * (cNoise(vRest * 19.0) - 0.5);
-              coat = mix(coat, vT1.rgb * 0.9 + coat * 0.06, dark * 0.9 * smoothstep(0.68, 0.4, vRest.y + edge));
-              coat = mix(coat, vT1.rgb + coat * 0.12, dark * 0.75 * back * smoothstep(0.034, 0.014, ax + 0.3 * edge));
-              coat *= mix(vec3(0.84, 0.82, 0.8), vec3(1.14, 1.13, 1.1), cNoise(vRest * 3.3 + vT0.rgb * 7.0));
-              coat *= 1.0 - 0.2 * back;
-              // Paler under the belly, inside the legs and round the eyes.
-              coat = mix(coat, coat * 1.25 + 0.03, smoothstep(0.86, 0.7, vRest.y) * smoothstep(0.62, 0.72, vRest.y) * smoothstep(0.2, 0.1, ax));
-              float dust = smoothstep(0.46, 0.8, cNoise(vRest * 7.0 + vT0.rgb * 11.0) * 0.7 + cNoise(vRest * 27.0) * 0.3);
-              coat = mix(coat, vec3(0.30, 0.245, 0.175), dust * (0.12 + 0.3 * smoothstep(0.55, 0.15, vRest.y) + 0.12 * smoothstep(0.2, 0.25, ax) * smoothstep(0.7, 0.9, vRest.y)));
-              cTop = back * (0.5 + 0.5 * cNoise(vRest * 6.0)) * (1.0 - dust);`;
-/** Eyes, dark soft skin round them, nostrils and lips, worked out per pixel on the resting head. */
-const PONY_FACE = `
-            if (vPart.y == 0.0 && vRest.z > 0.84 && vRest.y > 1.12) {
-              vec3 r = vec3(abs(vRest.x), vRest.yz);
-              vec3 toEye = r - vec3(0.088, 1.502, 0.957);
-              if (vPart.x < 0.01 && vColor.r < 0.02 && length(toEye) < 0.036) {
-                vec3 b = normalize(toEye / vec3(0.8, 1.0, 1.0));
-                const vec3 axis = vec3(0.929, 0.02, 0.37);
-                vec2 q = vec2(dot(b, normalize(cross(vec3(0.0, 1.0, 0.0), axis))), b.y - 0.02);
-                float t = length(q);
-                float fibre = cNoise(vec3(atan(q.y, q.x) * 9.0, t * 5.0, 2.0));
-                vec3 iris = mix(vec3(0.075, 0.032, 0.013), vec3(0.19, 0.085, 0.03), fibre * smoothstep(0.75, 0.3, t)) * (0.7 + 0.9 * smoothstep(0.25, -0.5, q.y));
-                iris = mix(iris, vec3(0.03, 0.017, 0.012), smoothstep(0.62, 0.8, t));
-                iris = mix(iris, vec3(0.16, 0.12, 0.1), smoothstep(0.86, 0.96, t) * step(q.y, 0.3));
-                // The pupil lies on its side.
-                iris *= mix(0.05, 1.0, smoothstep(0.8, 1.08, length(q / vec2(0.42, 0.2))));
-                diffuseColor.rgb = iris * mix(0.3, 1.0, smoothstep(0.62, 0.3, q.y));
-                cEye = vec3(1.0);
-              } else {
-                vec3 skin = mix(vec3(0.05, 0.042, 0.042), diffuseColor.rgb * 0.4, 0.3);
-                float round = length(toEye * vec3(0.5, 1.15, 0.85));
-                diffuseColor.rgb = mix(diffuseColor.rgb, skin, 0.88 * smoothstep(0.041, 0.029, round + 0.004 * cNoise(vRest * 160.0)));
-                float muzzle = smoothstep(1.06, 1.135, r.z - 0.45 * (r.y - 1.27) + 0.02 * (cNoise(vRest * 60.0) - 0.5));
-                muzzle = max(muzzle, smoothstep(1.235, 1.2, r.y) * smoothstep(1.0, 1.06, r.z));
-                diffuseColor.rgb = mix(diffuseColor.rgb, skin * (0.8 + 0.5 * cNoise(vRest * 240.0)), 0.86 * muzzle);
-                cHair *= 1.0 - 0.75 * muzzle;
-                // A comma, wider in front.
-                vec2 n = mat2(0.80, -0.60, 0.60, 0.80) * vec2(r.z - 1.141, r.y - 1.271);
-                float hole = length(vec2(n.x, n.y + 9.0 * n.x * n.x) / vec2(0.0175, mix(0.0065, 0.0105, smoothstep(-0.015, 0.012, n.x))));
-                float front = smoothstep(0.022, 0.034, r.x);
-                diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.006, 0.004, 0.004), front * smoothstep(1.05, 0.75, hole));
-                cHair += 0.0035 * front * exp(-pow((hole - 1.35) / 0.35, 2.0)) - 0.004 * front * smoothstep(1.1, 0.7, hole);
-                // Where the lips meet, back to the corner of the mouth.
-                float lip = r.y - 1.2175 - 0.3 * max(0.0, 1.12 - r.z);
-                float line = exp(-pow(lip / 0.0022, 2.0)) * smoothstep(1.04, 1.055, r.z);
-                diffuseColor.rgb *= 1.0 - 0.85 * line;
-                cHair += -0.003 * line + 0.0016 * exp(-pow((lip - 0.007) / 0.005, 2.0)) * smoothstep(1.05, 1.08, r.z);
-              }
-            }`;
-
 /** The same animals, some of them, in one cut of their shape. */
 interface Level {
   mesh: THREE.Mesh;
@@ -260,7 +206,8 @@ export class Crowd {
     this.geo = g.geo;
     const T = this.bones * 3;
     const coat = this.coat;
-    const pony = !!base.userData.pony;
+    const own = base.userData.hide as string | undefined;
+    const hide = own ? HIDES[own] : undefined;
     const patch = (sh: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string }) => {
       sh.fragmentShader = steady(sh.fragmentShader);
       sh.uniforms.uBones = { value: this.tex };
@@ -328,7 +275,7 @@ export class Crowd {
       );
       sh.fragmentShader = sh.fragmentShader
         .replace('uniform vec3 uGlow;', 'uniform vec3 uGlow;\n' + coatFragment)
-        .replace('float cHair = 0.0;', pony ? 'float cHair = 0.0; float cTop = 0.0; vec3 cEye = vec3(0.0);' : 'float cHair = 0.0;')
+        .replace('void main() {', hide ? EYEBALL + 'void main() {' : 'void main() {')
         // Hair is lit by the side it grows from, whichever way the strand is turned.
         .replace(
           '#include <normal_fragment_maps>',
@@ -378,7 +325,7 @@ export class Crowd {
                 float legs = smoothstep(0.75, 0.4, vRest.y);
                 coat = mix(vT0.rgb, vT2.rgb, clamp(max(smoothstep(0.26, 0.7, d) * where, legs) * -vT2.w, 0.0, 1.0));
               }
-              ${pony ? PONY_COAT : ''}
+              ${hide?.coat ?? ''}
               diffuseColor.rgb *= coat;
             }
             if (near > 0.0) {
@@ -387,7 +334,7 @@ export class Crowd {
               diffuseColor.rgb *= 1.0 + ((f - 0.5) * 0.5 + (whorl - 0.5) * 0.3) * near;
               cHair = (f * 0.0011 + whorl * 0.0022) * near;
             }
-            ${pony ? PONY_FACE : ''}
+            ${hide?.face ?? ''}
           }
         }`,
         );
@@ -395,29 +342,29 @@ export class Crowd {
       sh.fragmentShader = sh.fragmentShader.replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-        if (vPart.x > 0.5) roughnessFactor = vPart.y > 0.0 ? 0.55 : 0.58;
+        if (vPart.x > 0.5) roughnessFactor = vPart.y > 0.0 ? (vPart.x > 1.5 ? 0.55 : 0.85) : 0.58;
         // Eyes are wet, and so are noses.
         float ink = max(vColor.r, max(vColor.g, vColor.b));
         if (vPart.y == 0.0 && ink < 0.027) roughnessFactor = ink < 0.0125 ? 0.07 : 0.34;
-        ${pony ? 'if (vPart.x > 0.5 && vPart.y == 0.0) roughnessFactor = mix(roughnessFactor, 0.4, cTop);' : ''}`,
+        ${hide ? 'if (vPart.y == 0.0) roughnessFactor = mix(mix(roughnessFactor, 0.4, vPart.x > 0.5 ? cTop : 0.0), 0.36, cWet);' : ''}`,
       );
-      if (pony)
+      if (hide)
         sh.fragmentShader = sh.fragmentShader.replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
           #if NUM_HEMI_LIGHTS > 0
-          if (cEye.x > 0.0) {
+          if (cEye > 0.0) {
             // The sky and the ground, as a wet thing shows them.
             vec3 look = normalize(vViewPosition);
             float up = inverseTransformDirection(reflect(-look, normal), viewMatrix).y;
             float bare = 0.05 + 0.95 * pow(1.0 - clamp(dot(look, normal), 0.0, 1.0), 5.0);
-            totalEmissiveRadiance += (hemisphereLights[0].skyColor * smoothstep(0.0, 0.7, up) + hemisphereLights[0].groundColor * 0.2) * min(bare, 0.02) * cEye.x;
+            totalEmissiveRadiance += (hemisphereLights[0].skyColor * smoothstep(0.0, 0.7, up) + hemisphereLights[0].groundColor * 0.2) * min(bare, 0.02) * cEye;
           }
           #endif`,
         );
     };
     mat.customProgramCacheKey = () =>
-      coat ? 'crowd-hide' + T + (pony ? 'pony' : '') : 'crowd' + (mat.userData.fur ?? '') + (mat.userData.mottled ? 'mottled' : '');
+      coat ? 'crowd-hide' + T + (own ?? '') : 'crowd' + (mat.userData.fur ?? '') + (mat.userData.mottled ? 'mottled' : '');
     mat.onBeforeCompile = patch;
     const add = (l: Omit<Level, 'mesh'>, parent?: THREE.Mesh): Level => {
       const mesh = new THREE.Mesh(l.geo, mat);
@@ -747,7 +694,7 @@ export class Crowd {
       vertexColors: true,
       roughness: 0.9,
     });
-    mat.customProgramCacheKey = () => `crowd-pelt${layers}/${strand}/${reach}/${this.bones}${this.coat}`;
+    mat.customProgramCacheKey = () => `crowd-pelt${layers}/${strand}/${reach}/${this.bones}${this.coat}${from.userData.hide ?? ''}`;
     mat.onBeforeCompile = (sh, renderer) => {
       this.mat.onBeforeCompile(sh, renderer);
       sh.uniforms.uWho = { value: who };
@@ -775,7 +722,9 @@ export class Crowd {
           '#include <alphatest_fragment>',
           `{
           if (vStrand.y < 0.0006) discard;
-          vec3 g = vPelt / ${strand.toFixed(5)};
+          // Drawn out along the way they are combed, or they look like scales.
+          const vec3 lie = vec3(0.0, -0.4104, -0.9119);
+          vec3 g = (vPelt - lie * dot(vPelt, lie) * 0.76) * ${(1.75 / strand).toFixed(2)};
           vec3 c = floor(g);
           vec3 f = g - c;
           float best = 9.0;
@@ -787,7 +736,7 @@ export class Crowd {
             float d = dot(j, j);
             if (d < best) { best = d; own = fract(h * 317.1); }
           }
-          float fine = clamp(1.4 - length(fwidth(vPelt)) / ${strand.toFixed(5)} * 0.8, 0.0, 1.0);
+          float fine = clamp(1.4 - length(fwidth(vPelt)) / ${strand.toFixed(5)}, 0.0, 1.0);
           float tall = mix(0.5, 1.0, own);
           float thick = mix(0.75, 0.18, vStrand.x / tall) + 0.32 - sqrt(best) * 0.95;
           if (vStrand.x > tall || mix(0.8 - vStrand.x - 0.2 * own, thick, fine) < 0.0) discard;

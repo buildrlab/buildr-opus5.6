@@ -28,6 +28,7 @@ import { CAVE, fromCave } from './cavern';
 import { Wilds } from './wilds';
 import { Across } from './across';
 import { bedsUniform, findBeds } from './beds';
+import { Feel, gustAt } from './underfoot';
 import { Week, type Left } from './week';
 import { Friel, type Clue, type Stage } from './friel';
 import { Hold } from './hold';
@@ -154,6 +155,8 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   { const q = island.ruins.find((p) => p.kind === 'pub'); if (q) root.userData.pub = { x: q.position.x, y: q.position.y, z: q.position.z, yaw: q.yaw }; }
   root.userData.spots = places.spots;
   root.userData.groves = wilds.groves;
+  // for the sound of her legs and of the wind on the water: underfoot(x, z) and gustAt(x, z), see underfoot.ts
+  { let feel: Feel | null = null; root.userData.underfoot = (x: number, z: number) => (feel ??= new Feel(island, tex, wilds.fronds)).at(x, z, away); root.userData.gustAt = gustAt; }
   root.userData.strike = () => weather.strikeNow();
   ctx.scene.add(root);
   progress(1);

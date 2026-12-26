@@ -3258,7 +3258,7 @@ export class Game {
     let bestScore = Infinity;
     if (this.started && !this.busy && p.mode === 'walk') {
       const goal = this.task?.at();
-      const there = !!goal && Math.hypot(goal.x - p.position.x, goal.z - p.position.z) < 9;
+      const there = !!goal && Math.hypot(goal.x - p.position.x, goal.z - p.position.z) < (this.inWeek ? 55 : 9);
       for (const u of this.usables) {
         if (this.abroad && !u.abroad) continue;
         // With a man lying dead there is the business in hand, a pony if she wants one, and the dog.

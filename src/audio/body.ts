@@ -41,10 +41,32 @@ export class Body {
   private panting = 0;
   private nextTag = 6;
 
+  private sweep = 1;
+
   constructor(private mixer: Mixer, private rng: Rng, private world: World | undefined) {}
 
   private vary(by: number) { return 1 + (this.rng() * 2 - 1) * by; }
   private get moods() { return this.world?.object?.userData.moods as { wet?: number; snow?: number; deep?: number } | undefined; }
+
+  /** What is against her shins, and how much of it. Nothing, where it is cropped or trodden. */
+  private sward(x: number, z: number): { stalks: boolean; deep: number } | undefined {
+    const land = this.world?.object?.userData as { underfoot?(x: number, z: number): { kind: string; tall: number }; clumps?: readonly { x: number; z: number; r: number }[] } | undefined;
+    // What she lies down in on the bad night is not part of the land.
+    if (land?.clumps?.some((c) => Math.hypot(c.x - x, c.z - z) < c.r)) return { stalks: false, deep: 1 };
+    const lie = land?.underfoot?.(x, z);
+    if (!lie || lie.tall < 0.25 || !/^(long|bracken|rushes)$/.test(lie.kind)) return undefined;
+    return { stalks: lie.kind === 'bracken', deep: Math.min(1, lie.tall) * (lie.kind === 'rushes' ? 0.8 : 1) };
+  }
+
+  /** Both arms round, in the sea. She breathes in as they come forward, and blows it out along the water. */
+  stroke(speed: number) {
+    const { mixer } = this, going = Math.min(1, speed / 2.6);
+    this.sweep = -this.sweep;
+    mixer.play('stroke', (0.13 + 0.2 * going) * this.vary(0.15), { rate: (0.86 + 0.2 * going) * this.vary(0.07), pan: 0.12 * this.sweep, room: 0.03 });
+    if (going < 0.3 && this.sweep > 0) return;
+    mixer.play('breath-in', (0.03 + 0.03 * going) * this.vary(0.15), { rate: 1.1 * this.vary(0.05), delay: 0.04 });
+    mixer.play('breath-out', (0.05 + 0.045 * going) * this.vary(0.15), { rate: 0.95 * this.vary(0.05), delay: 0.62 });
+  }
 
   /** One foot. `weight` is 1 for walking about, more for coming down from somewhere. */
   step(under: Surface, speed: number, weight: number, state: GameState | undefined, seabed: boolean) {
@@ -59,12 +81,16 @@ export class Body {
     this.worn = surface === this.ground && now - this.steppedAt < 3 ? Math.min(1, this.worn + 0.018) : this.worn * 0.35;
     this.ground = surface; this.steppedAt = now;
     const { worn } = this, ease = 1 - 0.32 * worn;
+    const p = state?.player.position, sward = !snow && p && !state.inside && (surface === 'grass' || surface === 'heather' || surface === 'sand') ? this.sward(p.x, p.z) : undefined;
+    // It is the shin that is heard and not the boot, a little before the boot is down.
+    const deep = sward?.deep ?? 0;
+    if (sward) mixer.play(sward.stalks ? 'bracken' : 'long-grass', (sward.stalks ? 0.24 : 0.2) * deep * Math.min(1.1, push) * (1 - 0.2 * worn) * this.vary(0.25), { rate: (0.86 + 0.045 * Math.min(speed, 8)) * this.vary(0.12), pan: pan * 1.6, room: 0.02 });
     const wet = state?.inside ? 0 : Math.max(this.moods?.wet ?? 0, (state?.storm ?? 0) > 0.6 ? 0.8 : 0);
 
     // Heel, and then the rest of the foot. Running, they come down together and further forward.
     mixer.play('heel', tread.heel * push * ease * (0.85 + 0.5 * run) * this.vary(0.22), { rate: tread.deep * (1 + 0.03 * foot) * this.vary(0.09), pan, room: tread.room * 0.5 });
     const key = snow ? 'snow' : surface, rate = (1 + 0.025 * foot) * this.vary(0.11);
-    mixer.play(key, tread.gain * push * ease * this.vary(0.24), { rate, lowpass: worn > 0.3 ? 9000 - 4000 * worn * rng() : undefined, pan, room: tread.room, delay: 0.004 + 0.012 * rng() });
+    mixer.play(key, tread.gain * (1 - 0.45 * deep) * push * ease * this.vary(0.24), { rate, lowpass: worn > 0.3 ? 9000 - 4000 * worn * rng() : undefined, pan, room: tread.room, delay: 0.004 + 0.012 * rng() });
     if (run < 0.5 && weight <= 1) mixer.play(key, tread.gain * 0.36 * push * ease * this.vary(0.35), { rate: rate * 1.16, lowpass: 7000, pan: pan * 1.4, delay: 0.1 * this.vary(0.2) * (5.6 / (speed + 1)) });
 
     if (--this.loose < 0) {

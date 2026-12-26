@@ -233,7 +233,7 @@ export class Puca {
     const { build, geometry } = animal;
     this.geometry = geometry;
     // Its face is all shadow, and the wrong size for a pony's.
-    geometry.userData.pony = false;
+    geometry.userData.hide = undefined;
     for (const k of ['position', 'aRoot']) {
       const a = geometry.attributes[k] as THREE.BufferAttribute;
       for (let i = 0; i < a.count; i++) {

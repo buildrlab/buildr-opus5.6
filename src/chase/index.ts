@@ -142,6 +142,7 @@ export class Chase {
       return s === 'grass' || s === 'heather' || (s === 'sand' && this.deps.world.heightAt(x, z) > this.deps.state.tide + 1.3);
     });
     this.hunt.clumps = clumps(this.hunt.route, this.ground, this.rng, soft);
+    this.deps.world.object!.userData.clumps = this.hunt.clumps;
     this.reeds = new Reeds(this.hunt.clumps, this.ground, this.rng, this.ctx.quality === 'low');
     this.turn = this.act = null;
     this.done = { sit: heat !== 0, race: heat !== 1, away: false };
@@ -286,6 +287,7 @@ export class Chase {
     this.light?.dispose();
     this.wall?.dispose();
     this.wall = null;
+    delete this.deps.world.object!.userData.clumps;
     this.squad = this.reeds = this.light = this.hunt = this.way = null;
     this.deps.post.relight = null;
   }
@@ -503,6 +505,7 @@ export class Chase {
     this.state = 'caught';
     this.deps.enable(false);
     p.velocity.set(0, 0, 0);
+    this.ctx.events.emit('chase:held', { position: new THREE.Vector3(g.x, g.y + 1.3, g.z) });
     this.ctx.events.emit('chase:shout', { position: new THREE.Vector3(g.x, g.y + 1.6, g.z) });
   }
 

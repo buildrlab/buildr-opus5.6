@@ -22,6 +22,8 @@ export function caseSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
   /** When all four of them saw her, on the way to the strand. What is shouted next is what is written up. */
   let spotted = -9;
   let cell = false;
+  /** The table in the lock-up: his clock, his pencil, and the last time he spoke. */
+  let clock = 0, tock = false, writes = 0;
   let here: GameState | undefined;
 
   /** Everything on the tape goes through one small speaker. */
@@ -94,7 +96,8 @@ export function caseSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
       if (to === 'out') { cell = false; now.mixer.play('cell-lift', 0.4, { room: 0.4 }); }
       now.music.onCase(to);
     }),
-    events.on('folk:say', ({ who }) => { if (who !== 'sergeant') desk()?.music.onConfession(who); if (who === 'nora') desk()?.music.onOwned(); }),
+    // Whatever is said to him goes down on the county's paper, and there is time to listen to it going.
+    events.on('folk:say', ({ who, text }) => { const now = desk()?.mixer.ac.currentTime ?? 0; if (here?.lockup === 'room') writes = now + 2.4 + text.length * 0.055; if (who !== 'sergeant') desk()?.music.onConfession(who); if (who === 'nora') desk()?.music.onOwned(); }),
     events.on('saga:shot', ({ of }) => {
       const now = desk();
       if (!now) return;
@@ -137,6 +140,16 @@ export function caseSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
       if (tape) {
         if (tape.next < t - 1) tape.next = t;
         while (tape.next < t + 0.2) { mixer.play('corncrake', 0.6, { to: tape.bird, delay: Math.max(0, tape.next - t) }); tape.next += CRAKE; }
+      }
+      if (state.lockup === 'room') {
+        if (clock < t - 2) { clock = t + 0.6; writes = t + 5; }
+        while (clock < t + 0.2) { tock = !tock; mixer.play(tock ? 'tock' : 'tick', 0.12 * vary(0.06), { delay: Math.max(0, clock - t), pan: -0.4, room: 0.35 }); clock += 1; }
+        if (t > writes) {
+          writes = t + 5 + 5 * rng();
+          mixer.play('pencil', 0.26 * vary(0.12), { rate: vary(0.06), pan: 0.1, room: 0.2 });
+          if (rng() < 0.4) mixer.play('timber', 0.12, { delay: 1.6, rate: 1.35 * vary(0.08), pan: 0.12, room: 0.25 });
+          if (rng() < 0.3) mixer.play('drip', 0.09, { delay: 2.6, pan: 0.6, room: 0.8, rate: 0.85 });
+        }
       }
       if (state.lockup === 'cell' && t > nextDrip) {
         // It lands in the same place every time, and never when it is expected.

@@ -701,6 +701,8 @@ export class Wilds {
   /** Sort plants into near and far shapes as the view moves. */
   /** Gorse, bracken and marram, which are thick enough to lie down behind */
   get thickets() { return this.kinds.slice(2, 5).flatMap((k) => k.list.map((q) => ({ x: q.x, z: q.z, s: q.s, tall: k.top * 0.78 }))); }
+  /** The bracken by itself, for the sound of it */
+  get fronds() { return this.kinds[3].list.map((q) => ({ x: q.x, z: q.z, s: q.s })); }
   /** Takes away what has no trunk to walk into from a piece of ground, turned as it is */
   clear(p: { x: number; z: number; yaw: number }, hx: number, hz: number) {
     const s = Math.sin(p.yaw), c = Math.cos(p.yaw), out = (q: { x: number; z: number }) => Math.abs((q.x - p.x) * c - (q.z - p.z) * s) > hx || Math.abs((q.x - p.x) * s + (q.z - p.z) * c) > hz;

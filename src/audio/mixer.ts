@@ -280,6 +280,9 @@ export class Mixer {
     return this.tap.stream;
   }
 
+  /** Whether it is under the same roof as the listener. What is outside is shut out, and this is not. */
+  under(p: { x: number; y: number; z: number }) { return this.indoors && this.distance(p) < WALLS; }
+
   /** Where the listener is. */
   get at() { return { x: this.earX, y: this.earY, z: this.earZ }; }
 

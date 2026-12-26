@@ -253,3 +253,11 @@
   .week[data-device='touch'] .place { top: max(23vh, 196px); }
   .week[data-device='touch']:is(:has(.hint.on), :has(.say.on)) .place { visibility: hidden; }
 }
+/* The same on its side, where the foot of the picture is where she stands. */
+@media (max-height: 480px) and (orientation: landscape) {
+  .week:not(.sport)[data-device='touch'].playing:not(.scene) .hint:not([data-hint='leap'], [data-hint='whistle'], [data-hint='gap'], [data-hint='snap']) { grid-area: 1 / 1; align-self: start; }
+  .week:not(.sport)[data-device='touch'].playing:not(.scene) .say { grid-area: 1 / 1; align-self: start; }
+  .week:not(.sport)[data-device='touch'].playing:not(.scene):has(.say.on) .hint:not([data-hint='leap'], [data-hint='whistle'], [data-hint='gap'], [data-hint='snap']) { visibility: hidden; }
+  .week[data-device='touch']:is(:has(.hint.on), :has(.say.on)) .place { visibility: hidden; }
+}
+@media (max-height: 480px) and (orientation: landscape) { .week.big:not(.sport)[data-device='touch'].playing:not(.scene) .low { top: calc(var(--edge) + 78px); } }

@@ -184,14 +184,19 @@ export class Ambience {
     const facing = mixer.front(this.seaX, this.seaZ);
     const pan = mixer.side(this.seaX * 8, this.seaZ * 8);
     // A scene set right out on the water has nothing else to listen to.
+    // With her chin on it the far sea is behind a hill of water, and the near sea is at both ears.
+    const swims = player.mode === 'swim' && !state.cinematic && !state.title;
     const out = state.cinematic && !state.title && this.reach.every((r) => r === RINGS[0]) ? 1.9 : 1;
-    const sea = out * back * (0.06 + 0.42 * this.coast) * (0.5 + 1.15 * swell) * (0.55 + 0.45 * high) * (1 - 0.95 * cover.tomb) * (1 - 0.3 * cover.cave);
-    this.set(this.bed('sea', 'surf', 'lowpass', 900, 0.4), sea * quiet, (230 + 2700 * this.coast ** 1.4 * high + 700 * swell) * (0.8 + 0.2 * facing) * (1 - 0.6 * cover.cave), pan * 0.55 * (1 - 0.5 * this.coast), t, 0.5);
+    const sea = out * back * (0.06 + 0.42 * this.coast) * (0.5 + 1.15 * swell) * (0.55 + 0.45 * high) * (1 - 0.95 * cover.tomb) * (1 - 0.3 * cover.cave) * (swims ? 0.62 : 1);
+    this.set(this.bed('sea', 'surf', 'lowpass', 900, 0.4), sea * quiet, (230 + 2700 * this.coast ** 1.4 * high + 700 * swell) * (0.8 + 0.2 * facing) * (1 - 0.6 * cover.cave) * (swims ? 0.55 : 1), pan * 0.55 * (1 - 0.5 * this.coast), t, 0.5);
+
+    if (swims || this.beds.has('close')) this.set(this.bed('close', 'surf', 'bandpass', 640, 0.5, 0.62), swims ? 0.3 * quiet * (0.75 + 0.25 * Math.sin(t * 1.1)) : 0, 560 + 160 * Math.sin(t * 0.83), 0.3 * Math.sin(t * 0.37), t, 0.3);
+    this.gusts(state, t, quiet * sky);
 
     // Wind. How hard it blows here: by the weather, by the height of the ground, and by what stands in front of her.
     const blow = clamp01(Math.hypot(state.wind.x, state.wind.z) / 1.4);
     const up = clamp01(height / 110);
-    const open = (1 - 0.78 * shelter) * sky;
+    const open = (1 - 0.78 * shelter) * sky * (swims ? 0.7 : 1);
     const force = clamp01((0.05 + 0.13 * blow + 0.16 * this.breeze) * (1 - 0.5 * storm) + 0.6 * storm + 0.2 * up * (0.5 + 0.5 * this.breeze) + gust * (0.1 + 0.3 * storm)) * open;
     const wide = mixer.side(-state.wind.x * 8, -state.wind.z * 8);
     // The weight of it, which is most of it; then the tearing edge of a gust, which arrives after and from one side.
@@ -239,6 +244,21 @@ export class Ambience {
         mixer.place('drip', { x: p.x + Math.sin(a) * d, y: p.y, z: p.z + Math.cos(a) * d }, { gain: 0.07 * this.after * (0.5 + rng()), reach: 6, rate: 1 + 0.9 * rng(), room: 0.1 });
       }
     }
+  }
+
+  private ear = 1;
+  /** A fair-day gust going over the water, dark where it is. From the shore it is next to nothing: a long breath in, out there, and gone along. */
+  private gusts(state: GameState, t: number, quiet: number) {
+    const { mixer } = this, p = state.player.position, afloat = state.player.boat || state.player.mode === 'swim';
+    const paw = this.world?.object?.userData.gustAt as ((x: number, z: number) => number) | undefined;
+    let most = 0, side = 0;
+    if (paw && this.coast > 0.25 && p.y - state.tide < 22 && !state.inside) for (const [out, turn] of [[0, 0], [22, 0], [45, 0.5], [45, -0.5]] as const) {
+      if (!out && !afloat) continue;
+      const c = Math.cos(turn), s = Math.sin(turn), dx = (this.seaX * c + this.seaZ * s) * out, dz = (this.seaZ * c - this.seaX * s) * out;
+      const here = paw(p.x + dx, p.z + dz) * (out ? 1 : 1.5);
+      if (here > most) { most = here; side = out ? mixer.side(dx, dz) : 0; }
+    }
+    this.set(this.bed('paw', 'noise', 'bandpass', 1500, 0.7, 0.8), (afloat ? 0.05 : 0.028) * most * this.coast * quiet, 1150 + 900 * most, side * 0.6, t, 0.9);
   }
 
   /** It is not the rain you hear but what it lands on. */
@@ -289,7 +309,9 @@ export class Ambience {
     }
     // Between the waves, at the very edge, small water has its own small say.
     if (t > this.nextLap) {
-      this.nextLap = t + 0.7 + 1.9 * rng();
+      const swims = state.player.mode === 'swim' && !state.cinematic && !state.title;
+      this.nextLap = t + (swims ? 0.45 + 0.9 * rng() : 0.7 + 1.9 * rng());
+      if (swims) { this.ear = -this.ear; mixer.play('at-ear', (0.12 + 0.1 * rng()) * (1 + 0.4 * swell), { rate: 0.85 + 0.35 * rng(), pan: this.ear * (0.5 + 0.35 * rng()) }); return; }
       if (this.coast > 0.72 && p.y - state.tide < 3 && state.player.mode !== 'glide' && !cover.tomb) mixer.play('lap', 0.11 * (0.4 + 0.6 * rng()) * back * (1 - 0.5 * swell), { rate: 0.8 + 0.5 * rng(), pan: clamp01(0.5 + 0.5 * mixer.side(this.seaX * 8, this.seaZ * 8) + 0.5 * (rng() - 0.5)) * 1.4 - 0.7, room: 0.05 });
     }
   }

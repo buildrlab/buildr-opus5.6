@@ -445,6 +445,7 @@ export class Currach {
     // Both hands sweep round at once, and she treads water when she is not going anywhere.
     if (swims && now - this.stroked > (Math.PI * 2) / (2.6 + way * 0.7)) {
       this.stroked = now;
+      this.ctx.events.emit('player:stroke', { speed: way });
       for (const side of [1, -1]) this.wake.stroke(x + Math.cos(yaw) * side * 0.52 + Math.sin(yaw) * way * 0.24, z - Math.sin(yaw) * side * 0.52 + Math.cos(yaw) * way * 0.24, now, clamp(0.45 + way * 0.16));
     }
     const { sunColor } = this.world.sky;

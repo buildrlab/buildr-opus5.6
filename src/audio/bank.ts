@@ -2,6 +2,8 @@
 import type { Rng } from '../core/rng';
 import * as dsp from './dsp';
 import { single } from './player';
+import { VOICES } from './speech';
+import { sing } from './throat';
 import type { Animal, Foley, Loop, Render } from './dsp';
 import { PARTS, STONE_NOTES, whistleNotes, type Instrument, type Player } from './score';
 
@@ -152,6 +154,11 @@ export class Bank {
     // What the week is shown doing.
     for (const k of ['match', 'chew', 'smoke-in', 'board-off', 'board-down', 'off-pin'] as const) step(k, 2);
     step('nail', 4); step('snore', 2);
+    step('stroke', low ? 3 : 5); step('at-ear', low ? 2 : 4); step('long-grass', low ? 3 : 5); step('bracken', low ? 3 : 4);
+    for (const k of ['clutch', 'torch-click', 'two-men'] as const) step(k, 1);
+    // Sorcha, in the dark, with the one name. The second time it goes up at the end.
+    for (const [first, second, long] of [[67, 64, 0.95], [67, 69, 1.1], [69, 64, 1.25]] as const)
+      add('tadhg', plain, () => sing({ ...VOICES.sorcha, soft: 0.05, breath: 0.25 }, [{ at: 0, length: 0.42, midi: first, force: 1, on: 't', vowel: 'a' }, { at: 0.42, length: long, midi: second, force: 0.95, on: '', vowel: 'a', to: 'i', bend: second > first ? 0.6 : -2.2 }], plain, rng));
     for (const k of ['gust', 'wire', 'mutter', 'receiver', 'turf', 'stirs', 'hinge-cry', 'pencil', 'smoke-out', 'shush'] as const) step(k, 1);
     // The old story, in the smoke.
     for (const k of ['lid', 'moo', 'cowbell', 'quench'] as const) step(k, 1);

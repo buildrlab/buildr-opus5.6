@@ -15,6 +15,8 @@ export function beatSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
   let horse: At | undefined;
   /** The line to the barracks, while somebody is on it. */
   let line: { since: number; cut(): void } | undefined;
+  /** The two at the wall. */
+  let men: GainNode | undefined;
   /** Whether the board that she had hold of has come away. */
   let pulled = false;
   /** The snore that he is in the middle of, and when it began. */
@@ -81,6 +83,25 @@ export function beatSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
       horse = undefined;
       place('puca', 0.8, { reach: 24, room: 0.7, rate: 1.06 });
       for (const [delay, gain] of [[0.02, 0.5], [0.16, 0.6], [1.3, 0.8], [1.39, 0.7]] as const) place('hoof-water', gain, { reach: 14, rate: 0.72 * vary(0.05), delay, room: 0.2 });
+    }
+
+    // The title, before the week begins. The eight houses with somebody in them.
+    if (of === 'eight') { play('door', 0.1, { pan: 0.35, delay: 1.1, rate: 1.15, room: 0.4 }); play('bark', 0.07, { pan: 0.55, delay: 3.2, rate: 0.95, room: 0.5 }); play('jackdaw', 0.08, { pan: -0.35, delay: 5, room: 0.5 }); }
+    // The far field is a long way from all of them, and the wind has it.
+    if (of === 'hill') { play('gust', 0.34, { pan: -0.4, rate: 0.8, delay: 0.1 }); play('sheep', 0.07, { pan: 0.4, delay: 2.4, room: 0.6 }); play('gust', 0.26, { pan: 0.35, rate: 0.7, delay: 3.8 }); }
+    // Two men, and the wall between them and anybody hearing. There is nothing in it to make out, and they stop with the picture.
+    if (of === 'men') {
+      men?.gain.setTargetAtTime(0, ac.currentTime, 0.05);
+      men = ac.createGain();
+      men.connect(mixer.effects);
+      play('two-men', 0.36, { to: men, delay: 0.5, lowpass: 1500, pan: 0.05 });
+      play('gust', 0.24, { pan: -0.45, rate: 0.75 }); play('gust', 0.2, { pan: 0.4, rate: 0.9, delay: 4.6 });
+    }
+    // And then nobody. One more stone comes down off it.
+    if (of === 'stick') {
+      men?.gain.setTargetAtTime(0, ac.currentTime, 0.02); men = undefined;
+      play('gust', 0.3, { pan: 0.3, rate: 0.62, delay: 0.2 }); play('rock', 0.26, { pan: -0.3, rate: 0.7, delay: 2.3, room: 0.1 }); play('rock', 0.12, { pan: -0.25, rate: 0.95, delay: 2.62, room: 0.1 }); play('lantern', 0.14, { pan: 0.2, delay: 3.9 });
+      play('gust', 0.24, { pan: -0.4, rate: 0.7, delay: 5 });
     }
 
     // Forty witnesses, and five of them have come to the window.
