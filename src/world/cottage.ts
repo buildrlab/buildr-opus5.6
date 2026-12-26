@@ -23,7 +23,10 @@ function geraniums(b: Builder, x: number, y: number, z: number) {
   let q = 0; const r = () => { q++; const v = Math.sin(q * 12.9898 + x * 78.233 + z * 3.7) * 43758.5453; return v - Math.floor(v); }, few = b.coarse;
   b.borrow(r, () => {
     b.set(Surf.Wood, 0x6a4b30); b.box(x, y, z, 0.95, 0.19, 0.20); b.set(Surf.Lime, 0x2c1f16); b.quad([x - 0.45, y + 0.193, z + 0.08], [x + 0.45, y + 0.193, z + 0.08], [x + 0.45, y + 0.193, z - 0.08], [x - 0.45, y + 0.193, z - 0.08]);
-    const petal = (X: number, Y: number, Z: number, w: number, a: number, t: number, shade: number) => { const c = Math.cos(a) * w, s = Math.sin(a) * w, u = Math.cos(t) * w, v = Math.sin(t) * w; b.quad([X - c, Y - v * 0.3, Z - s], [X + s * 0.6, Y - u, Z + v], [X + c, Y + v * 0.3, Z + s], [X - s * 0.6, Y + u, Z - v], shade); };
+    const petal = (X: number, Y: number, Z: number, w: number, a: number, t: number, shade: number) => { const c = Math.cos(a) * w, s = Math.sin(a) * w, u = Math.cos(t) * w, v = Math.sin(t) * w; if (few) return void b.quad([X - c, Y - v * 0.3, Z - s], [X + s * 0.6, Y - u, Z + v], [X + c, Y + v * 0.3, Z + s], [X - s * 0.6, Y + u, Z - v], shade);
+      // Six-sided, which this small is round.
+      const P = (p: number, o: number) => [X + c * p + s * 0.6 * o, Y + v * 0.3 * p - u * o, Z + s * p + v * o];
+      b.quad(P(-1, 0), P(-0.5, 0.87), P(0.5, 0.87), P(1, 0), shade); b.quad(P(1, 0), P(0.5, -0.87), P(-0.5, -0.87), P(-1, 0), shade * 0.94); };
     for (let k = 0, n = few ? 13 : 34; k < n; k++) { b.set(Surf.Lime, [0x3c6428, 0x4d7a31, 0x2f5423][k % 3]); const out = r(); petal(x + (r() - 0.5) * 0.94, y + 0.20 + r() * 0.13 - out * 0.14, z + (out - 0.35) * 0.24, (few ? 0.075 : 0.048) * (0.8 + r() * 0.5), r() * 6.28, r() * 1.4, 0.7 + r() * 0.5); }
     for (let k = 0, n = few ? 5 : 8; k < n; k++) {
       const X = x + ((k + 0.5) / n - 0.5) * 0.86 + (r() - 0.5) * 0.06, Y = y + 0.31 + r() * 0.12, Z = z + (r() - 0.3) * 0.16, hue = [0xc92f24, 0xd8412f, 0xe0798c, 0xc92f24, 0xf0e4d2][Math.floor(r() * 5)];
@@ -63,7 +66,14 @@ export function makeCottages({ r, size, groundFor, colliders, smokes }: Yard) {
       const Zr = s * (d / 2 + 0.34), Yr = R[0][1] - 0.02;
       b.roll(Array.from({ length: nx + 1 }, (_, k) => { const X = -w / 2 - 0.2 + (k / nx) * (w + 0.4); return [X, Yr + sagAt(X) + (r() - 0.5) * 0.03, Zr]; }), 0.17);
       b.roll(R.map(([z, yy], k) => [s * (w / 2 + 0.10), yy - 0.10 + (r() - 0.5) * 0.02, k === 0 ? z + 0.1 : k === 12 ? z - 0.1 : z]), 0.17);
-      const hang = (x: number, yy: number, z: number, ax: number, az: number) => { const L = 0.05 + r() * r() * 0.17, q = 0.010 + r() * 0.012, sk = (r() - 0.5) * 0.08; b.tri([x - ax * q, yy, z - az * q], [x + ax * q, yy, z + az * q], [x + ax * sk + az * 0.03 * s, yy - L, z + az * sk + ax * 0.05 * s], 0.72 + r() * 0.45); };
+      const hang = (x: number, yy: number, z: number, ax: number, az: number) => { const L = 0.05 + r() * r() * 0.17, q = 0.010 + r() * 0.012, sk = (r() - 0.5) * 0.08, tone = 0.72 + r() * 0.45;
+        // Single straws, four where there would be one spike.
+        for (let e = 0; e < (b.coarse ? 1 : 4); e++) {
+          const h = Math.abs(Math.sin((x + z) * 91.7 + e * 5.31) * 437.5) % 1, g = (h * 7.13) % 1, thick = b.coarse ? q : 0.0028 + 0.0025 * g, l = b.coarse ? L : L * (0.45 + 0.75 * h), at = b.coarse ? 0 : (e / 4 + h * 0.2 - 0.4) * 0.05, lean = sk + (b.coarse ? 0 : (g - 0.5) * 0.07);
+          const X = x + ax * at, Z = z + az * at;
+          b.tri([X - ax * thick, yy + 0.02, Z - az * thick], [X + ax * thick, yy + 0.02, Z + az * thick], [X + ax * lean + az * 0.03 * s, yy - l, Z + az * lean + ax * 0.05 * s], tone * (0.8 + 0.35 * g));
+        }
+      };
       if (size < 1.5) {
         for (let X = -w / 2 - 0.2; X < w / 2 + 0.2; X += 0.045) hang(X, Yr + sagAt(X) - 0.10, Zr + s * (0.02 + r() * 0.10), 1, 0);
         for (let k = 0; k < 12; k++) for (let u = 0; u < 1; u += 0.2) hang(s * (w / 2 + 0.14 + r() * 0.08), R[k][1] + (R[k + 1][1] - R[k][1]) * u - 0.2, R[k][0] + (R[k + 1][0] - R[k][0]) * u, 0, 1);

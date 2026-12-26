@@ -633,7 +633,8 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           float run = smoothstep(0.50, 0.72, nc) * 0.5;
           bc *= 0.90 + 0.18 * nb;
           bc = mix(bc, vec3(0.23, 0.19, 0.15), run * 0.35 * (1.0 - aRoom.w));
-          bc = mix(bc, vec3(0.30, 0.28, 0.26), smoothstep(0.66, 0.70, nb * 0.6 + na * 0.4) * 0.7 * (1.0 - aRoom.w));
+          float chip = nb * 0.6 + na * 0.4; // down to the bare wood in a few places, and thin round the edge of them
+          bc = mix(bc, mix(bc * 0.72 + 0.03, vec3(0.19, 0.165, 0.14) * (0.8 + 0.4 * nc), smoothstep(0.835, 0.86, chip)), smoothstep(0.80, 0.835, chip) * 0.8 * (1.0 - aRoom.w));
         } else if (sf < 1.5) { // stone: lichen on top and to the weather
           float cob = step(1.035, vSurf), bas = step(1.015, vSurf) * (1.0 - cob), bare = 1.0 - 0.80 * step(1.005, vSurf) * (1.0 - bas); // basalt, and flags that feet keep clean
           if (abs(vEdge.x) + abs(vEdge.y) > 1e-4) wrap = tq + 0.37; // a dressed stone has faces, and on some walls the slanting picture below runs along them in stripes
@@ -893,7 +894,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
             PUT(vec3(0.30, 0.26, 0.20), step(abs(m.x + 0.10), 0.004) * step(0.60, m.y)) PUT(vec3(0.07, 0.34, 0.24) * (0.7 + 7.0 * max(0.0, 0.08 - length(m - vec2(-0.12, 0.57)))), DISC(-0.10, 0.54, 0.075))
           } else if (who < 2.5) { // cones of dyed wool, and a cup put out for whoever is passing
             float n = clamp(floor((m.x + 0.24) / 0.105), 0.0, 3.0), c = m.x + 0.24 - (n + 0.5) * 0.105;
-            PUT((0.24 + 0.42 * cos(n * 1.9 + vec3(0.2, 2.0, 4.4))) * (0.75 + 0.25 * step(0.4, fract(m.y * 42.0 + c * 6.0))), step(abs(c), 0.046 - 0.11 * m.y) * step(m.y, 0.23))
+            PUT((0.15 + 0.09 * cos(n * 1.9 + vec3(0.2, 1.4, 3.6))) * (0.75 + 0.25 * step(0.4, fract(m.y * 42.0 + c * 6.0))), step(abs(c), 0.046 - 0.11 * m.y) * step(m.y, 0.23))
             PUT(vec3(0.75, 0.73, 0.68), BOX(0.225, 0.045, 0.034, 0.045)) PUT(vec3(0.16, 0.30, 0.52), BOX(0.225, 0.06, 0.034, 0.007))
           } else if (who < 3.5) { // a wooden curlew standing on its one leg beside the books on everything else that flies
             float n = floor((m.x + 0.03) / 0.036); vec3 back = 0.18 + 0.30 * fract(sin(n * vec3(12.9, 37.7, 61.3)) * 437.5);

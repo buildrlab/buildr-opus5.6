@@ -868,3 +868,5 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 862 | On an upright phone, half the close talks had a yellow sleeve and a corner of her hair across one side. | The camera stands further out, and whoever is speaking has the picture. |
 | 863 | Beside the body, Manus's cap was a lump with an oval stuck to it. | A tweed cap lying open on the grass, with its leather band and its lining. |
 | 864 | Close up, her coat had pinpricks along the seams and her hair ended in cut ribbons. | Soft folds in the coat, and hair that thins to its ends with loose strands against the sky. |
+| 865 | Beside her face, Delia's window looked as if it had been painted in camouflage, with bright plastic cones on the sill. | Red paint with a few chips down to the wood, and wool in the colours of tweed. |
+| 866 | The thatch ended in a row of fangs. | Loose straws hang from it. |
