@@ -10,6 +10,24 @@ import { pick, reach, strips, thin, type Cut } from '../thin';
 
 /** Which animal this is. */
 const ROW = 'int(aRow + 0.5)';
+/** What is left over of that says how much of it is not to be drawn: see `part`. */
+const LOST = 'clamp(fract(aRow + 0.5) * 2.5 - 1.25, 0.0, 1.0)';
+/** Leaves out that much of an animal in a fine even grain, whatever is behind it showing through. */
+const grain = `
+varying float vLost;
+void sparse() {
+  if (vLost > 0.004 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) < vLost) discard;
+}
+`;
+/** Puts that into a shader that has `head` in it. */
+function sparing(sh: { vertexShader: string; fragmentShader: string }): void {
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying float vLost;')
+    .replace('#include <project_vertex>', `vLost = ${LOST};\n#include <project_vertex>`);
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', '#include <common>' + grain)
+    .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nsparse();');
+}
 const head = `
 attribute vec4 skinIndex;
 attribute vec4 skinWeight;
@@ -191,6 +209,7 @@ export class Crowd {
       sh.fragmentShader = steady(sh.fragmentShader);
       sh.uniforms.uBones = { value: this.tex };
       sh.uniforms.uGlow = this.glow;
+      sparing(sh);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uGlow;').replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
@@ -381,6 +400,45 @@ export class Crowd {
     return { geo, rows, count: 0 };
   }
 
+  /** Do these fade away where they would fill the picture? Not those that carry somebody. */
+  yields = false;
+  /** Which of them is to be drawn whole all the same, as the one she is riding. */
+  whole = -1;
+  /** Where her shoulders are, for keeping what stands between her and the camera from hiding her, or null when the picture is not of her. */
+  static subject: THREE.Vector3 | null = null;
+  /** How much of one of them to leave out, from 0 to 0.4, to go with its number to the shader. */
+  private part(i: number, eye: THREE.Vector3): number {
+    if (!this.yields || i === this.whole) return 0;
+    const { spots, nose } = this;
+    const k = i * 4;
+    const size = spots[k + 3];
+    const dx = eye.x - spots[k];
+    const dz = eye.z - spots[k + 2];
+    // The body is a bar from tail to head, about two thirds as high as the nose, and a third as thick as it is long.
+    const long = nose.z * 0.85 * size;
+    const thick = nose.z * 0.33 * size;
+    if (Math.hypot(dx, dz) > long + thick + 4) return 0;
+    const sin = Math.sin(this.yaws[i]);
+    const cos = Math.cos(this.yaws[i]);
+    const middle = spots[k + 1] + nose.y * 0.68 * size;
+    const from = (x: number, y: number, z: number) => {
+      const on = Math.min(long, Math.max(-long, (x - spots[k]) * sin + (z - spots[k + 2]) * cos));
+      return Math.hypot(x - spots[k] - sin * on, y - middle, z - spots[k + 2] - cos * on) - thick;
+    };
+    const ease = (a: number, b: number, t: number) => {
+      const u = Math.min(1, Math.max(0, (t - a) / (b - a)));
+      return u * u * (3 - 2 * u);
+    };
+    let lost = 0.94 * (1 - ease(0.5, 2.1, from(eye.x, eye.y, eye.z)));
+    const her = Crowd.subject;
+    if (her)
+      for (let t = 0.15; t < 0.9; t += 0.15) {
+        const gap = from(eye.x + (her.x - eye.x) * t, eye.y + (her.y - eye.y) * t, eye.z + (her.z - eye.z) * t);
+        lost = Math.max(lost, 0.72 * (1 - ease(-0.1, 0.5, gap)));
+      }
+    return lost * 0.4;
+  }
+
   /** Who is drawn with which cut: by how far off they are, and nobody who is out of sight. */
   private sort(): void {
     const { levels, cuts, caster, camera, spots } = this;
@@ -398,7 +456,14 @@ export class Crowd {
         if (caster && far < NEAR) caster.rows.setX(caster.count++, i);
         if (!this.frustum.intersectsSphere(this.ball)) continue;
         const l = levels[cuts ? cuts.indexOf(pick(cuts, reach(camera, far - this.ball.radius) / size)) : 0];
-        l.rows.setX(l.count++, i);
+        l.rows.setX(l.count++, i + this.part(i, eye));
+      }
+      if (this.fleece && this.yields) {
+        const { who } = this.fleece;
+        for (let k = 0; k < WOOLLY; k++) {
+          const i = Math.floor(who[k] + 0.05);
+          who[k] = i + (i < this.count ? this.part(i, eye) : 0);
+        }
       }
     }
     levels.forEach((l, k) => {
@@ -491,6 +556,8 @@ export class Crowd {
         uLong: { value: long },
         uGlow: this.glow,
       });
+      sparing(sh);
+      sh.vertexShader = sh.vertexShader.replace(LOST, LOST.replace('aRow', `uWho[gl_InstanceID / ${layers}]`));
       sh.vertexShader = sh.vertexShader
         .replace(
           '#include <common>',
@@ -604,6 +671,7 @@ export class Crowd {
       sh.uniforms.uWho = { value: who };
       sh.vertexShader = sh.vertexShader
         .replaceAll(ROW, `int(uWho[gl_InstanceID / ${layers}] + 0.5)`)
+        .replace(LOST, LOST.replace('aRow', `uWho[gl_InstanceID / ${layers}]`))
         .replace(
           '#include <common>',
           `#include <common>\nuniform float uWho[${WOOLLY}];\nattribute float aDeep;\nvarying vec3 vPelt;\nvarying vec2 vStrand;`,

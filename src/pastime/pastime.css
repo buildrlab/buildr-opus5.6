@@ -11,14 +11,14 @@
 .cue[data-state='now'] kbd { translate: 0 0; color: #24170a; background: var(--lamp); border-color: var(--lamp); box-shadow: 0 0 28px var(--lamp); }
 @keyframes cue-press { 0%, 25%, 100% { translate: 0 -6px; box-shadow: 0 6px 0 rgb(235 230 214 / 0.5); } 45%, 80% { translate: 0 0; box-shadow: 0 0 0 rgb(235 230 214 / 0.5); } }
 /* Room for it under the line where people talk. */
-#ui.sport:not([data-device='touch']):has(.on :is(.cue:not([data-state='']), .pf-power.on)) .low { bottom: calc(var(--safe) + 190px); }
+#ui.sport:not([data-device='touch']):has(.on :is(.cue:not([data-state='']), .pf-power.on)) .low { bottom: calc(var(--edge, var(--safe)) + 190px); }
 /* On glass it is the round button itself that says so. */
 #ui[data-cue='press'] .t-use { animation: cue-touch 1.3s ease-out infinite; }
 #ui[data-cue='hold'] .t-use { box-shadow: 0 0 0 4px rgb(255 207 125 / 0.45); }
 #ui:is([data-cue='go'], [data-cue='now']) .t-use { background: var(--lamp); color: #24170a; box-shadow: 0 0 0 9px rgb(255 207 125 / 0.55), 0 0 34px var(--lamp); }
 @keyframes cue-touch { from { box-shadow: 0 0 0 0 rgb(255 207 125 / 0.95); } to { box-shadow: 0 0 0 26px rgb(255 207 125 / 0); } }
 
-.finish { position: absolute; left: 50%; bottom: calc(var(--safe) + 12px); translate: -50% 14px; width: max-content; max-width: min(560px, calc(100vw - 2 * var(--safe))); box-sizing: border-box; padding: 18px 26px 22px; text-align: center; border-radius: 6px; background: rgb(7 20 25 / 0.86); opacity: 0; visibility: hidden; transition: opacity 0.3s, translate 0.3s, visibility 0.3s; }
+.finish { position: absolute; left: 50%; bottom: calc(var(--edge, var(--safe)) + 12px); translate: -50% 14px; width: max-content; max-width: min(560px, calc(100vw - 2 * var(--safe))); box-sizing: border-box; padding: 18px 26px 22px; text-align: center; border-radius: 6px; background: rgb(7 20 25 / 0.86); opacity: 0; visibility: hidden; transition: opacity 0.3s, translate 0.3s, visibility 0.3s; }
 .finish.on { opacity: 1; visibility: visible; translate: -50% 0; pointer-events: auto; }
 .finish h2 { margin: 0 0 6px; font: italic 23px/1.2 'Fell', Georgia, serif; }
 .finish p { margin: 0; }
@@ -50,13 +50,13 @@
 }
 @media (prefers-reduced-motion: reduce) { .cue kbd, #ui .t-use, .finish.on .shells .got { animation: none !important; } }
 /* What she says at the end goes up over the card, and keeps clear of the clock and the button beside it. */
-#ui.sport:not(#_):has(.finish.on) .low { top: calc(var(--safe) + 58px); bottom: auto; }
-@media (max-width: 600px) { #ui.sport:not(#_):has(.finish.on) .low { top: calc(var(--safe) + 104px); bottom: auto; } }
+#ui.sport:not(#_):has(.finish.on) .low { top: calc(var(--edge, var(--safe)) + 58px); bottom: auto; }
+@media (max-width: 600px) { #ui.sport:not(#_):has(.finish.on) .low { top: calc(var(--edge, var(--safe)) + 104px); bottom: auto; } }
 /* The card has its own way out. */
 #ui:has(.finish.on) .quit { visibility: hidden; }
 /* Held upright, a phone has no room beside the round button, so the words go above it. */
 @media (max-width: 600px) {
-  #ui[data-device='touch'] .race:not(.over) .r-foot, #ui[data-device='touch'] .bowls:not(.over) .bw-foot, #ui[data-device='touch'] .fish:not(.over) .f-foot { bottom: calc(var(--safe) + 118px); padding-inline: var(--safe); }
+  #ui[data-device='touch'] .race:not(.over) .r-foot, #ui[data-device='touch'] .bowls:not(.over) .bw-foot, #ui[data-device='touch'] .fish:not(.over) .f-foot { bottom: calc(var(--edge, var(--safe)) + 118px); padding-inline: var(--safe); }
 }
 /* A thumb wants 48 pixels at the least. */
 #ui[data-device='touch'] :is(.g-bar, .g-foot, .pf-bar, .al-bar, .b-bar, .bk-foot, .t-foot, .finish, .loom) button { min-height: 48px; min-width: 64px; }
@@ -79,7 +79,7 @@
 @keyframes nudge-thumb { 0%, 15%, 100% { translate: 0 0; } 45%, 80% { translate: var(--x) var(--y); } }
 @keyframes nudge-sides { 0%, 100% { translate: -36px 0; } 50% { translate: 36px 0; } }
 /* On glass it is where the left thumb goes. */
-#ui[data-device='touch'] .nudge.thumb { position: fixed; left: calc(var(--safe) + 22px); bottom: calc(var(--safe) + 22px); }
+#ui[data-device='touch'] .nudge.thumb { position: fixed; left: calc(var(--safe) + 22px); bottom: calc(var(--edge, var(--safe)) + 22px); }
 @media (prefers-reduced-motion: reduce) {
   .nudge.thumb b { animation: none !important; translate: var(--x) var(--y); }
   .nudge:is([data-way='left'], [data-way='sides']) kbd:nth-of-type(1), .nudge[data-way='up'] kbd:nth-of-type(2), .nudge:is([data-way='right'], [data-way='sides']) kbd:nth-of-type(3) { animation: none; background: var(--lamp); color: #24170a; }

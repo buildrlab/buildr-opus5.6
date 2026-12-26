@@ -550,3 +550,13 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 544 | On a phone the page stayed empty until the whole game had arrived, eight seconds or more on a slow line. | The island is there in under a second, and the picture comes to life where it stands. |
 | 545 | Making the island took over four seconds of the loading on a slow machine. | It is made in half the time, and comes out exactly the same: the same hills, paths and houses for every seed. |
 | 546 | Animals written into the walks were often behind her, behind a hill, or gone in a blink. | They stay in the picture for two seconds or more, or try again: hares run ahead of her, and crows, gannets and gulls pass her low and close. |
+| 547 | Somebody coming back after a few days saw "Continue, Thursday" and nothing about what Thursday was. | The title and the pause menu tell the story so far in two sentences, and what is next. |
+| 548 | One careless tap on "Start the week again" threw the whole week away. | It asks first. |
+| 549 | A pony by the path stood its ground while she walked into its neck, and then filled the whole screen with hair. | Ponies and donkeys lift their heads and step out of her way, and any big animal goes see-through when it is right against the camera. |
+| 550 | Some film shots had faults: a white band over Slieve League's sea, a knife edge on the fog, a torn storm sky, flat orange on Wednesday, wet roads that glared on Sunday. | Each one mended and filmed again. |
+| 551 | At the old tomb the sun rose inside, and then she stepped out into the middle of the night. | She steps out into the morning, and sits down with Nóra as the sun comes up. |
+| 552 | With the phone sideways, the sheepdog buttons sat on top of her and the dog, the drum covered the band, and the colours covered the loom. | The buttons are at the two thumbs, and there is nothing in front of what you are looking at. |
+| 553 | A phone with a notch, held sideways, lost a wide strip at the top and bottom as well as at the sides. | Only the sides give way. |
+| 554 | On a laptop, the drawing of the boat covered Sorcha's face while she was talking about it. Coming back, two cards said the same thing in a row. | What somebody holds up sits beside them on every width of screen, and the story so far is told once. |
+| 555 | Coming back to the last night put the sun back up: the dance and the drum were in broad daylight again. | It is as late as it was when you left. |
+| 556 | The sheep and the fox you met on the way ran off to the side before you had a right look at them. | A few sheep run on down the road in front of you, and the fox trots ahead and looks back. |

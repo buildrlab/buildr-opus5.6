@@ -999,7 +999,7 @@ async function start(): Promise<void> {
   const title = () => ui.title({
     seed, tagline: saga.at === 'done' ? 'Donegal, 1980. Eight houses, and smoke from every one.' : story.tagline,
     premise: saga.at === 'done' ? 'The week is over, and the island stayed. It is yours to walk, and all its games with it.' : PREMISE,
-    week: { at: saga.at, begin: (fresh) => {
+    week: { at: saga.at, ...saga.sofar, begin: (fresh) => {
       wake();
       canvas.focus({ preventScroll: true });
       saga.begin(fresh);

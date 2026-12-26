@@ -100,7 +100,7 @@ export class Friel {
       // a mat of it round the foot, torn along its upper edge
       const n = low ? 26 : 44, q = 0.5, P = (k: number, out: number, up: number): V3 => { const a = (k / n) * 6.2832, c = Math.cos(a), s = Math.sin(a), u = Math.sign(c) * Math.abs(c) ** 0.5 * 0.186 * out, w = Math.sign(s) * Math.abs(s) ** 0.5 * 0.137 * out; return [x + u * Math.cos(q) + w * Math.sin(q), G + up, z - u * Math.sin(q) + w * Math.cos(q)]; };
       const top = Array.from({ length: n }, (_, k) => 0.060 + 0.022 * Math.sin(k * 0.7) + 0.012 * Math.sin(k * 1.9 + 1) + r() * 0.012);
-      for (let k = 0; k < n; k++) { const m = (k + 1) % n; b.set(Surf.Lime, [0x5f7a2c, 0x50691f, 0x708c38, 0x48601f][(k * 7) % 4]); b.quad(P(k + 1, 1.13, -0.03), P(k, 1.13, -0.03), P(k, 1.12, top[k] * 0.55), P(k + 1, 1.12, top[m] * 0.55), 0.8); b.quad(P(k + 1, 1.12, top[m] * 0.55), P(k, 1.12, top[k] * 0.55), P(k, 0.97, top[k]), P(k + 1, 0.97, top[m]), 1.1); }
+      for (let k = 0; k < n; k++) { const m = (k + 1) % n; b.set(Surf.Lime, [0x4b5c26, 0x455522, 0x52632b, 0x415020][(k * 7) % 4]); b.quad(P(k + 1, 1.13, -0.03), P(k, 1.13, -0.03), P(k, 1.12, top[k] * 0.55), P(k + 1, 1.12, top[m] * 0.55), 0.8); b.quad(P(k + 1, 1.12, top[m] * 0.55), P(k, 1.12, top[k] * 0.55), P(k, 0.97, top[k]), P(k + 1, 0.97, top[m]), 1.1); }
     });
     week.part('far-after', f, () => this.stage === 'after', (b, _y, g) => {
       // clean stones among the grey ones, put in from either side

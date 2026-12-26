@@ -348,7 +348,7 @@ class Drummer implements Sport {
     position.set(c.x + Math.sin(a) * r, 0, c.z + Math.cos(a) * r);
     position.y = Math.max(c.y, this.deps.world.heightAt(position.x, position.z)) + 1.75 - this.look.y;
     // Low, so that the drum on screen covers grass and not faces.
-    target.set(c.x * 0.7 + stand.x * 0.3, c.y + (tall ? 0.45 : 0.3), c.z * 0.7 + stand.z * 0.3);
+    target.set(c.x * 0.7 + stand.x * 0.3, c.y + (tall ? 0.45 : innerHeight < 480 ? -0.15 : 0.3), c.z * 0.7 + stand.z * 0.3);
     return tall ? 58 : 50;
   }
 

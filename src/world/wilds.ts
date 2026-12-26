@@ -384,7 +384,7 @@ export class Wilds {
               vec3 wn = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
               float back = clamp(0.5 - 0.5 * dot(wn, aSunDir), 0.0, 1.0), rim = pow(clamp(1.0 - abs(dot(wn, tv)), 0.0, 1.0), 2.0);
               // leaves pass light on: a green glow on the shaded side, sky from all round, a warm edge against the sun
-              vec3 lg = vec3(0.80, 0.92, 0.40) * aSunCol * vThick * (0.55 + 0.9 * leaf.g);
+              vec3 lg = vec3(0.70, 0.90, 0.38) * aSunCol / (0.72 + 0.16 * dot(aSunCol, vec3(1.0))) * vThick * (0.55 + 0.9 * leaf.g);
               outgoingLight += diffuseColor.rgb * (lg * (skSun * th * (0.7 + 1.5 * rim) + (0.10 + 0.14 * skSun) * back) + aAmbSky * 0.30 * vThick); }
             #include <opaque_fragment>`);
       };

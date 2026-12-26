@@ -55,7 +55,7 @@ export interface MenuActions {
   chart?(): void;
   album(): void;
   /** Where she is in the week: the day, what comes next, and a way straight to it. */
-  week: { day: string; task: string; go: (() => void) | null; /** What it is all for, as HTML. */ homes: string } | null;
+  week: { day: string; sofar: string; task: string; go: (() => void) | null; /** What it is all for, as HTML. */ homes: string } | null;
   /** The game she is in the middle of. */
   game: { label: string; again: (() => void) | null; leave(): void } | null;
   /** Off to one of the island's pastimes, and back again. Empty when this is no time to leave. */
@@ -75,7 +75,7 @@ export interface TitleInfo {
   /** The old story of the lamps. */
   begin(fresh: boolean): void;
   /** The main game: the day she is on, 'done', or null before the first. */
-  week: { at: string | null; begin(fresh: boolean): void };
+  week: { at: string | null; /** What has happened up to now, for somebody coming back. */ sofar: string; /** Where she was going. */ next: string; begin(fresh: boolean): void };
   /** Ways straight to one of the pleasures of the island, for those with only a few minutes. */
   doors: { id: string; label: string; /** How many of its three shells she has, or null if it has none to give. */ shells: number | null; go(): void }[];
   newIsland(): void;
@@ -565,7 +565,7 @@ export class Ui {
       <div class="title">
         <h1><span>Skerrylight</span></h1>
         <p class="tag">${escape(info.tagline)}</p>
-        <p class="premise-line">${escape(info.premise)}</p>
+        <p class="premise-line">${escape(at && at !== 'done' && info.week.sofar || info.premise)}${at && at !== 'done' && info.week.next ? `<span class="next"><b>Next</b> ${escape(info.week.next)}</span>` : ''}</p>
         <div class="row">${start}<button data-a="today">Today’s five games</button><button data-a="how">How to play</button></div>
         ${info.doors.length ? `<div class="straight"><span>Or go straight to</span><button type="button" class="small turn" data-turn="-1" aria-label="Earlier games">‹</button><button type="button" class="small turn" data-turn="1" aria-label="More games">›</button></div><div class="gallery">${info.doors.map((d) => `<button data-a="${d.id}">${picture(d.id)}${d.shells === null ? '' : shellRow(d.shells)}<span>${named(d.label)}</span></button>`).join('')}</div>` : ''}
         <form class="chart">
@@ -587,7 +587,13 @@ export class Ui {
     });
     const on = (a: string, f: () => void) => box.querySelector(`[data-a=${a}]`)?.addEventListener('click', f);
     on('week', () => this.leaveTitle(() => info.week.begin(false)));
-    on('new-week', () => this.leaveTitle(() => info.week.begin(true)));
+    // one careless tap should not cost somebody their week
+    on('new-week', () => {
+      const button = box.querySelector<HTMLButtonElement>('[data-a=new-week]')!;
+      if (button.classList.contains('sure') || at === 'done') return this.leaveTitle(() => info.week.begin(true));
+      button.classList.add('sure');
+      button.textContent = 'Yes, lose my place and start again';
+    });
     on('continue', () => this.leaveTitle(() => info.begin(false)));
     on('fresh', () => this.leaveTitle(() => info.begin(true)));
     on('new', () => info.newIsland());
@@ -658,7 +664,7 @@ export class Ui {
     const box = this.layer('menu-layer', /* html */ `
       <div class="menu" role="dialog" aria-label="Paused">
         <h2>Paused</h2>
-        ${m.week && !m.game ? `<p class="now"><b>${escape(m.week.day)}</b> ${escape(m.week.task)}${m.week.go ? ' <button class="small" data-a="there">Skip the walk</button>' : ''}</p>${m.week.homes}` : ''}
+        ${m.week && !m.game ? `<p class="now"><b>${escape(m.week.day)}</b> ${escape(m.week.task)}${m.week.go ? ' <button class="small" data-a="there">Skip the walk</button>' : ''}</p>${m.week.sofar ? `<p class="was">${escape(m.week.sofar)}</p>` : ''}${m.week.homes}` : ''}
         <div class="row"><button class="main" data-a="resume">Back to ${m.game?.label ?? 'the island'}</button><button data-a="how">How to play</button>${m.game ? `${m.game.again ? '<button data-a="again">Start it over</button>' : ''}<button data-a="leave">Leave it</button>` : m.chart ? '<button data-a="chart">Unroll the chart</button>' : ''}${document.fullscreenEnabled ? `<button data-a="fill">${document.fullscreenElement ? 'Leave full screen' : 'Fill the screen'}</button>` : ''}<button data-a="photo">Take a photograph</button><button data-a="album">Open the album</button>${m.dress ? '<button data-a="dress">Change her colours</button>' : ''}${m.game ? '' : '<button data-a="unstick">I\'m stuck, back to the path</button>'}</div>
         ${m.outings.length ? `<div class="row doors"><span>Or go off to</span>${m.outings.map((d) => `<button class="small" data-a="${d.id}">${d.label}</button>`).join('')}</div>` : ''}
         <section class="sofar" aria-label="The island so far"><p><b>${m.share}%</b> of the island</p><ul>${m.sofar.map((l) => `<li${l.have >= l.of ? ' class="full"' : ''} title="${l.hint}"><span>${l.what}</span><b>${l.have}/${l.of}</b><i style="--k:${Math.min(1, l.have / l.of)}"></i></li>`).join('')}</ul>${m.asked.length ? `<p class="asked"><b>Promised</b> ${m.asked.map(escape).join('. ')}</p>` : ''}</section>

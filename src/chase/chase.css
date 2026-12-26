@@ -1,7 +1,7 @@
 .chase { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.4s; container-type: size; color: var(--foam); }
 .chase.on { opacity: 1; }
 .scene .chase, .photographing .chase, #ui:has(.layer.on) .chase { opacity: 0; }
-.ch-eye { position: absolute; top: var(--safe); left: 50%; translate: -50% 0; display: grid; grid-template-columns: 40px auto; align-items: center; gap: 2px 10px; padding: 7px 16px 8px 12px; border-radius: 4px; background: rgb(8 22 28 / 0.72); white-space: nowrap; --c: var(--foam); }
+.ch-eye { position: absolute; top: var(--edge, var(--safe)); left: 50%; translate: -50% 0; display: grid; grid-template-columns: 40px auto; align-items: center; gap: 2px 10px; padding: 7px 16px 8px 12px; border-radius: 4px; background: rgb(8 22 28 / 0.72); white-space: nowrap; --c: var(--foam); }
 .ch-eye svg { width: 40px; display: block; overflow: visible; fill: none; stroke: var(--c); stroke-width: 2; stroke-linecap: round; }
 .ch-eye circle { fill: var(--c); stroke: none; }
 .ch-eye .shut { display: none; }
@@ -40,12 +40,12 @@
 .chased .hint, .chased .flame { display: none !important; }
 .chased .lamps { visibility: hidden; }
 @media (max-width: 640px) and (orientation: portrait) {
-  .ch-eye { top: calc(var(--safe) + 72px); }
-  .chased .waypoint { top: var(--safe); }
+  .ch-eye { top: calc(var(--edge, var(--safe)) + 72px); }
+  .chased .waypoint { top: var(--edge, var(--safe)); }
 }
-[data-device='touch'] .ch-tip { bottom: calc(var(--safe) + 176px); font-size: 17px; }
+[data-device='touch'] .ch-tip { bottom: calc(var(--edge, var(--safe)) + 176px); font-size: 17px; }
 @media (orientation: landscape) and (max-height: 480px) {
-  [data-device='touch'] .ch-tip { bottom: calc(var(--safe) + 6px); max-width: calc(100% - 420px); }
+  [data-device='touch'] .ch-tip { bottom: calc(var(--edge, var(--safe)) + 6px); max-width: calc(100% - 420px); }
 }
 .chased .eight { display: none !important; }
 .chased .t-shield { display: block !important; }

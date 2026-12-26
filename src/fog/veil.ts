@@ -23,7 +23,8 @@ const FRAGMENT = /* glsl */ `
     float far = length(way);
     way /= max(far, 1e-3);
     // The lens hangs back behind her: what lies between the two of them counts for very little.
-    float back = max(0.0, dot(uHer - uEye, way) - 0.6), d = max(0.0, far - back) + 0.12 * min(far, back);
+    // Not once it has left her to look at somebody else: she would clear one side of the picture and not the other.
+    float back = max(0.0, dot(uHer - uEye, way) - 0.6) * smoothstep(13.0, 8.0, distance(uHer, uEye)), d = max(0.0, far - back) + 0.12 * min(far, back);
     // Banks of it going by at a few distances, the nearer the bigger on the screen.
     float bank = 0.0;
     BANKS

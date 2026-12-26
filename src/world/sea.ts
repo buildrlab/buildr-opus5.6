@@ -76,7 +76,14 @@ void main() {
   if (aCaveOn.y < 0.5 && aTide - bed < 3.6 && aMesh < 3.0) o.y += skBore(xz, aTide - bed) * smoothstep(3.0, 1.2, aMesh);
   vP = vec3(xz.x + o.x, aTide + o.y, xz.y + o.z);
   vMesh = aMesh; vAt = xz;
-  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+  // The sheet stops at the camera's reach, which from a cliff top is well short of the horizon. Its last stretch stands for all the sea beyond it.
+  vec3 at = vP; vec2 off = vP.xz - cameraPosition.xz; float D = length(off);
+  if (D > 3100.0) {
+    float s = min(D, 4040.0), real = s + (s - 3100.0) * (s - 3100.0) / (4070.0 - s); off /= D;
+    at = vec3(cameraPosition.x + off.x * s, cameraPosition.y + (vP.y - cameraPosition.y) * s / real, cameraPosition.z + off.y * s);
+    vP.xz = cameraPosition.xz + off * real;
+  }
+  gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
 }`;
 
 const frag = (taps: number) => /* glsl */ `

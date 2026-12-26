@@ -581,8 +581,9 @@ export class Meetings {
   private sheep(st: GameState): boolean {
     const p = st.player.position;
     // As near the way as they can stand on a narrow picture, or they would be past the edge of it before they were big enough to see.
-    const off = this.wide < 0.5 ? 7.5 : 10;
-    const at = this.ahead(st, 55, 85, off, off + 4, (q) => {
+    // Some of them run on along the road before her when she comes, so they need not stand on it.
+    const off = this.wide < 0.5 ? 5.5 : 8;
+    const at = this.ahead(st, 45, 80, off, off + 4, (q) => {
       for (let i = 0; i < 6; i++) if (!this.lies(q.x + Math.sin(i * 1.047) * 6, q.z + Math.cos(i * 1.047) * 6, st.tide)) return false;
       return !this.plain(q.x, q.y + 0.7, q.z, true) || Math.hypot(q.x - p.x, q.z - p.z) > 72;
     });

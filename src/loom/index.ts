@@ -427,8 +427,10 @@ class Weaving implements Sport {
     const drift = 0.02 * Math.sin(t * 0.31);
     if (this.phase === 'choose') {
       // Straight down on it from over her brow, with the cloth above the shelf of yarn.
-      put(eye, drift, 2.06, 0.24);
-      put(aim, 0, 0.9, 0.31);
+      // On a phone on its side the yarn is at the right, so the cloth goes to the left.
+      const by = innerHeight < 480 ? clamp(0.62 - 0.175 * this.ctx.camera.aspect, 0.2, 0.36) : 0;
+      put(eye, by + drift, 2.06, 0.24);
+      put(aim, by, 0.9, 0.31);
       fov = lerp(39, 56, slim);
     } else if (this.phase === 'weave') {
       // In over the shoulder, and closer once the way of it has been learned.

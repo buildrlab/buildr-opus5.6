@@ -285,12 +285,12 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
   if (main) { m.defines = { ...m.defines, MAIN: 1 }; m.customProgramCacheKey = () => 'landmain'; }
   if (way) { m.defines = { ...m.defines, WAY: 1 }; m.customProgramCacheKey = () => (open ? 'landopenway' : 'landway'); }
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, tex, main, way);
+    Object.assign(s.uniforms, tex, main, way, { uHearth: hearth });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vW;')
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0); vW = position;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vW;\n${main ? 'uniform sampler2D tTar;\n' : ''}${way ? 'uniform sampler2D tWay;\n' : ''}${ATM}\n${LAND}\n${LANDTEX}\n${GRAIN}\n${RINGS}\n${SURF}\n${TURF}\n${main ? QUARTZ.replace('skQuartz', 'skRock') : ROCK}\n`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vW;\nuniform vec4 uHearth;\n${main ? 'uniform sampler2D tTar;\n' : ''}${way ? 'uniform sampler2D tWay;\n' : ''}${ATM}\n${LAND}\n${LANDTEX}\n${GRAIN}\n${RINGS}\n${SURF}\n${TURF}\n${main ? QUARTZ.replace('skQuartz', 'skRock') : ROCK}\n`)
       .replace('#include <color_fragment>', /* glsl */ `${open ? `
         { vec2 q = skCaveUW(vW.xz); if (q.x > -8.0 && q.x < 45.0 && abs(q.y) < 14.0 && vW.y > skCaveBed(q) && skHollow(vec3(q.x, vW.y, q.y)) < -0.17) discard; } // the sea cave` : ''}
         #ifdef MAIN
@@ -725,6 +725,10 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         vec3 dn = vec3(texture2D(tNoise, vW.xz * 0.21).r - 0.5, 0.0, texture2D(tNoise, vW.zx * 0.21 + 0.5).r - 0.5) * nearB
           + vec3(texture2D(tNoise, wide2).r - 0.5, 0.0, texture2D(tNoise, wide2.yx * 1.37 + 0.5).r - 0.5) * (1.0 - nearB) * 0.8;
         wn = normalize(wn + dn * (0.30 + 0.5 * rockK) * lump + vec3(-dent.x, 0.0, -dent.y) * lump + dent3 * rockK * 0.9);
+        #if NUM_POINT_LIGHTS > 0
+        { // a lantern stood on the sand rakes across it: sand hands light on from grain to grain, so its small lumps never go as black as the sum says
+          vec3 toL = pointLights[0].position + vViewPosition; wn = normalize(mix(wn, vec3(0.0, 1.0, 0.0), 0.62 * exp(-dot(toL, toL) * 0.05) * min(1.0, pointLights[0].color.r))); }
+        #endif
         vec3 normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
         vec3 nonPerturbedNormal = normal;`)
       .replace('#include <opaque_fragment>', /* glsl */ `
@@ -737,7 +741,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           float fr = pow(max(1.0 - max(dot(-sv, up), 0.0), 0.0), 4.0);
           // on sand only what the last wave has just left shines, in the hollows of the ripples, and it drains away before the next
           float film = mix(1.0, 0.62 * smoothstep(left.x + 0.05, left.x - 0.05, sea) * (0.35 + 0.65 * left.y) * smoothstep(0.30, 0.62, rip * 0.5 + gr * 0.2 + n2 * 0.3 + 0.1), sd);
-          float shine = max(wet * film * smoothstep(-0.4, 0.0, sea) * smoothstep(0.30, 0.75, wn.y) * 0.85, aSoak * (0.18 + 0.3 * pt) * mix(0.40, 1.0, smoothstep(0.86, 0.97, wn.y))); // it runs off a steep place
+          float shine = max(wet * film * smoothstep(-0.4, 0.0, sea) * smoothstep(0.30, 0.75, wn.y) * 0.85, aSoak * (0.18 + 0.12 * pt) * mix(0.40, 1.0, smoothstep(0.86, 0.97, wn.y))); // it runs off a steep place
           if (gloss > 0.02) { // damp clay, wet stone and wet sand catch the sun and hold a dull sky
             vec3 hv = normalize(aSunDir - sv); float hd = max(dot(wn2, hv), 0.0), nl = max(dot(wn, aSunDir), 0.0), fre = 0.04 + 0.96 * pow(1.0 - max(dot(-sv, wn2), 0.0), 5.0);
             // whatever shades the ground shades its shine
@@ -781,11 +785,18 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
             outgoingLight += mix(vec3(0.05, 0.62, 0.52), vec3(0.12, 0.34, 0.95), smoothstep(0.4, 0.6, n1)) * bio * pool * (0.10 + 0.55 * aNight);
             outgoingLight = mix(outgoingLight, skAir(rp) + aSunCol * pow(max(dot(rp, aSunDir), 0.0), 260.0) * 3.0, pf * pool);
           }
+          if (uHearth.w > 0.01) { // firelight lies along the ground, warm near to and gone in a few strides
+            vec3 fl = uHearth.xyz - vW; float fd = dot(fl, fl);
+            if (fd < 200.0) outgoingLight += diffuseColor.rgb * vec3(1.0, 0.40, 0.11) * uHearth.w * (0.30 + 0.70 * max(dot(normalize(wn + vec3(0.0, 1.0, 0.0)), fl * inversesqrt(fd + 1e-4)), 0.0)) * smoothstep(200.0, 60.0, fd) / (0.9 + 0.22 * fd);
+          }
         }
         #include <opaque_fragment>`);
   };
   return m;
 }
+
+/** The open fire nearest to whoever is looking: where it burns, and how strongly. The ground round it takes its colour. */
+export const hearth = { value: new THREE.Vector4(0, -99, 0, 0) };
 
 /** Shadow the mountains cast across the whole island, marched through the height map on the GPU. */
 export class SunMap {

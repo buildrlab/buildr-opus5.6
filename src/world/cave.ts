@@ -187,7 +187,7 @@ export class Cave {
             #if NUM_POINT_LIGHTS > 0
               for (int i = 0; i < NUM_POINT_LIGHTS; i++) { vec3 lv = pointLights[i].position + vViewPosition; lan += pointLights[i].color.r / (6.0 + dot(lv, lv)); }
             #endif
-            { vec3 lv = uLamp.xyz - vW; float l2 = dot(lv, lv); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.52, 0.20) * uLamp.w * (1.0 - 0.96 * smoothstep(4.5, 0.0, (skHeight(vW.xz) - vW.y) * max(out0.y, 0.13)) * smoothstep(9.0, 4.0, q.x)) * (0.25 + 0.75 * max(dot(lv * inversesqrt(l2), (vec4(normal, 0.0) * viewMatrix).xyz), 0.0)) / (1.2 + 0.55 * l2); }
+            { vec3 lv = uLamp.xyz - vW; float l2 = dot(lv, lv); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.52, 0.20) * uLamp.w * mix(0.10, 1.0, smoothstep(5.0, 12.0, q.x)) * (1.0 - 0.96 * smoothstep(4.5, 0.0, (skHeight(vW.xz) - vW.y) * max(out0.y, 0.13)) * smoothstep(9.0, 4.0, q.x)) * (0.25 + 0.75 * max(dot(lv * inversesqrt(l2), (vec4(normal, 0.0) * viewMatrix).xyz), 0.0)) / (1.2 + 0.55 * l2); }
             float show = clamp(lan * 1.6, 0.0, 1.0), day0 = clamp(show + 0.12, 0.0, 1.0);
             // cut lines hold their dark, their lower lips take the light; the flames were rubbed with something that still shines
             vec3 mul = mix(vec3(1.0), vec3(0.20, 0.10, 0.07), skCut.x * day0);

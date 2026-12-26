@@ -102,6 +102,7 @@ export class Shine {
   readonly object = new THREE.Group();
   private power = { value: [0, 0, 0, 0, 0] };
   private glow: THREE.InstancedBufferAttribute;
+  private at: { x: number; y: number; z: number; size: number }[];
   private flame: THREE.InstancedBufferAttribute;
   private fires: Float32Array;
   private lit: boolean[];
@@ -112,6 +113,7 @@ export class Shine {
   /** `more` are fires of no brazier: they burn by `setFire`. A small one gives light and no flame. */
   constructor(private ctx: Ctx, island: Island, more: { x: number; y: number; z: number; size: number }[] = []) {
     const s = island.sites, bowls = [...s.braziers.map((b) => ({ ...b.bowl, size: b.plain ? 1.35 : 1 })), ...more], F = bowls.length, n = 5 + F + 4;
+    this.at = bowls;
     this.own = s.braziers.length;
     this.nF = F;
     this.fires = new Float32Array(F);
@@ -188,7 +190,7 @@ export class Shine {
     this.glow = H.a;
     const halo = new THREE.ShaderMaterial({
       uniforms: { ...shared }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: /* glsl */ `${ATM}\nattribute vec3 aPos; attribute float aKind, aOn; varying vec2 vQ; varying vec3 vC; varying float vK;
+      vertexShader: /* glsl */ `${ATM}\nattribute vec3 aPos; attribute float aKind, aOn; varying vec2 vQ; varying vec3 vC; varying float vK, vUp;
         void main() {
           vQ = position.xy;
           float d = distance(aPos, cameraPosition);
@@ -203,9 +205,10 @@ export class Shine {
           vec3 sc = aKind < 2.05 ? vec3(1.0, 0.62, 0.20) : aKind < 2.15 ? vec3(0.16, 0.95, 0.80) : aKind < 2.25 ? vec3(0.62, 0.40, 1.0) : vec3(1.0, 0.34, 0.52);
           vK *= aKind > 0.5 && aKind < 1.2 ? 0.28 : 1.0;
           vC = (aKind < 0.5 ? vec3(1.0, 0.76, 0.44) * 2.2 : aKind < 1.5 ? vec3(1.0, 0.45, 0.14) * 0.85 : sc * 0.7) * aOn * (1.0 - hz * 0.6) * dark;
+          vUp = aKind > 0.5 && aKind < 1.5 ? position.y * size + (aKind < 1.2 ? 0.45 : 0.3) : 9.0; // over the ground: a fire's card goes down into it, and must be gone by then
           gl_Position = projectionMatrix * mv;
         }`,
-      fragmentShader: 'varying vec2 vQ; varying vec3 vC; varying float vK; void main() { float r = length(vQ); if (r > 1.0) discard; float e = 1.0 - r; gl_FragColor = vec4(vC * (0.10 * e * e + 0.9 * vK * pow(e, 7.0)), 1.0); }',
+      fragmentShader: 'varying vec2 vQ; varying vec3 vC; varying float vK, vUp; void main() { float r = length(vQ); if (r > 1.0) discard; float e = 1.0 - r; gl_FragColor = vec4(vC * (0.10 * e * e + 0.9 * vK * pow(e, 7.0)) * smoothstep(0.02, 0.85, vUp), 1.0); }',
     });
     this.mats.push(halo);
     const hm = new THREE.Mesh(H.g, halo);
@@ -285,6 +288,11 @@ export class Shine {
   setBrazier(i: number, on: boolean) { if (i < this.own) this.lit[i] = on; }
   /** The fires of no brazier, in the order they were given */
   setFire(i: number, on: boolean) { if (this.own + i < this.nF) this.lit[this.own + i] = on; }
+  /** The nearest fire that is burning, for the ground round it */
+  near(eye: THREE.Vector3, out: THREE.Vector4) {
+    const p = this.at, g = this.glow.array as Float32Array; let best = 60 * 60; out.w = 0;
+    for (let i = 0; i < this.nF; i++) { const d = (p[i].x - eye.x) ** 2 + (p[i].z - eye.z) ** 2; if (this.fires[i] > 0.01 && d < best) { best = d; out.set(p[i].x, p[i].y + 0.55, p[i].z, g[5 + i] * (p[i].size > 0.1 ? 4.2 : 1.2)); } }
+  }
   setChime(i: number, v: number) { this.stones[i] = v; }
   chime(i: number) { return this.stones[i]; }
   /** Glow of the lit fires, for the built things round them */

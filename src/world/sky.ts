@@ -94,18 +94,18 @@ void main() {
       float back = 0.5 - 0.5 * normalize(d.xz + 1e-4).y; back *= back;
       float lum = dot(aHorizon, vec3(0.3, 0.5, 0.2)), warm = smoothstep(0.55, 0.18, abs(aDiscDir.y)) * max(1.0 - aNight, smoothstep(1.1, 1.8, aHorizonSun.r / max(aHorizonSun.b, 1e-3))); // before dawn the sky knows first
       vec3 band = (mix(mix(vec3(0.92, 0.94, 0.90), vec3(0.46, 0.62, 0.86), aNight), vec3(1.42, 0.84, 0.58), warm) * lum * mix(0.60, 0.75, warm) + aHorizonSun * 0.25 * warm) * mix(0.9, 2.6, back * mix(0.45, 1.0, warm)) * (0.55 + 0.75 * exp(-max(d.y, 0.0) * 8.0));
-      band = mix(band, dot(band, vec3(0.3, 0.55, 0.15)) * vec3(1.02, 1.04, 0.70) * 0.82, aSick);
+      band = mix(band, dot(band, vec3(0.3, 0.55, 0.15)) * vec3(1.00, 1.03, 0.80) * 0.82, aSick);
       float lift = d.y + (torn - 0.5) * 0.34;
       float open = smoothstep(mix(0.13, 0.25, back), mix(0.00, 0.06, back), lift);
-      vec3 belly = mix(aCloudShade * 0.40, aCloudLit * 0.34, clamp(0.34 + (torn - 0.5) * 1.5 + fold * 5.0, 0.0, 1.0));
+      vec3 belly = mix(aCloudShade * 0.54, aCloudLit * 0.33, clamp(0.40 + (torn - 0.5) * 1.1 + fold * 3.4, 0.0, 1.0));
       // torn edges catch the light from under the lid
-      belly += band * 0.34 * smoothstep(0.42, 0.05, d.y) * clamp(0.3 + fold * 6.0, 0.0, 1.0) * smoothstep(0.40, 0.58, torn);
+      belly += band * 0.22 * smoothstep(0.42, 0.05, d.y) * clamp(0.3 + fold * 6.0, 0.0, 1.0) * smoothstep(0.40, 0.58, torn);
       vec3 st = mix(belly, band, open);
       { // scud: dark rags far below the lid, racing, thinning out as they go
         vec2 g2 = d.xz / (d.y + 0.10), s2 = vec2(dot(g2, w) * 0.62, dot(g2, across)) + aCloudOff * vec2(6.5, 0.0);
         float r0 = texture2D(tNoise, s2 * 0.21 + 0.37).r, r1 = texture2D(tNoise, s2 * 0.62 + bend0).r, r2 = texture2D(tNoise, s2 * 1.9 - bend0).g;
-        float rag = r0 * 0.50 + r1 * 0.32 + r2 * 0.18, sc = smoothstep(0.50, 0.74, rag) * smoothstep(0.02, 0.16, d.y) * 0.80;
-        st = mix(st, mix(aCloudShade * 0.24, aCloudLit * 0.20, smoothstep(0.66, 0.54, rag)) + band * 0.10 * smoothstep(0.62, 0.53, rag) * smoothstep(0.35, 0.05, d.y), sc);
+        float rag = r0 * 0.50 + r1 * 0.32 + r2 * 0.18, sc = smoothstep(0.48, 0.80, rag) * smoothstep(0.02, 0.16, d.y) * 0.62;
+        st = mix(st, mix(aCloudShade * 0.36, aCloudLit * 0.24, smoothstep(0.66, 0.54, rag)) + band * 0.10 * smoothstep(0.62, 0.53, rag) * smoothstep(0.35, 0.05, d.y), sc);
       }
       { // and far off, rain let down in curtains, slanting with the wind
         vec2 h = normalize(d.xz + 1e-4); float slant = d.y * 0.55 * (h.x * w.y - h.y * w.x);
@@ -169,7 +169,7 @@ void main() {
   if (aSquall.w > 1e-5 && d.y > -0.02) c = mix(c, skSquallCol(max(d.y, 0.0) * 900.0), 1.0 - exp(-skSquall(cameraPosition, d, 5000.0)));
   { // the lowest sky is seen through the same air as the farthest sea, so the two meet without a line; a full gale keeps its pale band
     float meet = exp(-max(d.y, 0.0) * mix(46.0, 20.0, aStorm)) * (1.0 - smoothstep(0.78, 0.95, aStorm)) * (1.0 - 0.9 * pow(max(dot(d, aDiscDir), 0.0), 40.0) * aDisc);
-    if (meet > 0.01) { vec4 hz = skHaze(cameraPosition, cameraPosition + normalize(vec3(d.x, -0.012, d.z)) * 6000.0); c = mix(c, hz.rgb, meet * hz.w); }
+    if (meet > 0.01) { vec4 hz = skHaze(cameraPosition, cameraPosition + normalize(vec3(d.x, -0.012, d.z)) * max(6000.0, cameraPosition.y * 80.0)); c = mix(c, hz.rgb, meet * hz.w); }
   }
   // below the horizon the dome only ever shows through haze
   gl_FragColor = vec4(clamp(c, 0.0, 200.0), 1.0);

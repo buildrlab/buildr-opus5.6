@@ -748,8 +748,19 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
       for (let i = 0; i < n; i++) { const z = lerp(z0, z1, (i + 0.5) / n), L = (z1 - z0) / n; b.set(Surf.Lime, i % 2 ? 0x4a3524 : 0x55402c); b.box(x, g(x, z) - 0.25, z, 0.86, 0.47, L * 1.06, { taper: 0.72, jit: 0.05 }); }
       for (let i = 0; i < 9; i++) {
         const z = lerp(z0 + 0.2, z1 - 0.2, i / 8), t = g(x, z) + 0.2;
-        if (k % 2) { b.set(Surf.Lime, 0x6f9a62); for (let e = 0; e < 6; e++) { const a = e * 1.047 + i, X = x + Math.sin(a) * 0.05, Z = z + Math.cos(a) * 0.05; b.tri([X, t, Z], [X + Math.sin(a + 0.55) * 0.24, t + 0.15, Z + Math.cos(a + 0.55) * 0.24], [X + Math.sin(a - 0.55) * 0.24, t + 0.15, Z + Math.cos(a - 0.55) * 0.24], 0.8 + 0.3 * (e % 2)); } b.set(Surf.Lime, 0x9dbd7c); b.rock(x, t + 0.05, z, 0.24, 0.2, 0.24); }
-        else for (let e = 0; e < 7; e++) { const a = e * 0.9 + i * 2, l = 0.16 + v() * 0.12; b.set(Surf.Lime, e === 6 ? 0xe9e4f2 : 0x3f6d2c); b.tri([x, t - 0.02, z], [x + Math.sin(a) * l, t + 0.16 + v() * 0.14, z + Math.cos(a) * l], [x + Math.sin(a + 0.7) * l * 0.8, t + 0.12, z + Math.cos(a + 0.7) * l * 0.8], 0.8 + v() * 0.4); }
+        if (k % 2) { // a cabbage: loose leaves lying out, others standing round, and the last few shut over the heart
+          const o = [x, t - 0.03, z], big = 0.86 + 0.28 * ((i * 7 + k * 3) % 5) / 4;
+          for (const [n, long, wide, from, to, cup, hex] of [[7, 0.30, 0.27, 0.10, 0.42, 0.30, 0x4f7560], [6, 0.25, 0.25, 0.55, 1.05, 0.45, 0x5f8868], [5, 0.24, 0.23, 0.95, 2.15, 0.6, 0x7ba176]] as const)
+            for (let e = 0; e < n; e++) { b.set(Surf.Lime, hex); b.leaf(o, (e / n) * 6.283 + i * 1.7 + n, long * big * (0.9 + 0.1 * (e % 3)), wide * big, from, to, cup, n === 5 ? 0.04 : 0.2); }
+          b.set(Surf.Lime, 0x8fb07f); b.rock(x, t + 0.03, z, 0.17 * big, 0.15 * big, 0.17 * big);
+        } else { // potatoes, well up and not yet in flower: a few stalks, leaflets in pairs along each and one at its end
+          for (let e = 0; e < 7; e++) { v(); v(); v(); }
+          for (let e = 0; e < (low ? 4 : 6); e++) {
+            const a = e * 1.1 + i * 2, tall = 0.24 + 0.1 * ((e * 3 + i) % 4) / 3, S = (q: number) => [x + Math.sin(a) * (0.03 + 0.17 * q), t - 0.03 + tall * q * (1.25 - 0.25 * q), z + Math.cos(a) * (0.03 + 0.17 * q)];
+            b.set(Surf.Lime, 0x55702f); b.bar(S(0) as [number, number, number], S(0.95) as [number, number, number], 0.007, 3);
+            for (const [q, side, l] of [[0.5, 1.25, 0.10], [0.55, -1.25, 0.10], [0.8, 1.0, 0.11], [0.85, -1.0, 0.11], [0.95, 0, 0.13]]) { b.set(Surf.Lime, (e + i) % 3 ? 0x3d6129 : 0x4b7030); b.leaf(S(q), a + side, l, l * 0.72, 0.5, -0.25, 0.25, 0.12, 2); }
+          }
+        }
       }
     }
     b.set(Surf.Wood, 0x7a5a34); { const z = 2.4, x = -14.6 + 3.1; b.bar([x, g(x, z) - 0.2, z], [x + 0.1, g(x, z) + 1.15, z + 0.12], 0.02, 5); b.set(Surf.Metal, 0x8b8f94); b.box(x, g(x, z) - 0.05, z, 0.2, 0.3, 0.03); } // the spade

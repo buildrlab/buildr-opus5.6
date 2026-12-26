@@ -3,15 +3,15 @@
 .bike.on { opacity: 1; visibility: visible; }
 .bike p { margin: 0; }
 #ui:has(.layer.on) .bike, .photographing .bike { visibility: hidden; }
-.b-letters { position: absolute; top: calc(var(--safe) - 4px); left: var(--safe); display: flex; align-items: baseline; gap: 9px; font: 500 21px/1 'Alegreya Sans', sans-serif; font-variant-numeric: lining-nums tabular-nums; }
+.b-letters { position: absolute; top: calc(var(--edge, var(--safe)) - 4px); left: var(--safe); display: flex; align-items: baseline; gap: 9px; font: 500 21px/1 'Alegreya Sans', sans-serif; font-variant-numeric: lining-nums tabular-nums; }
 .b-letters svg { width: 46px; align-self: center; fill: rgb(235 230 214 / 0.92); stroke: #2b2a26; stroke-width: 1.3; stroke-linejoin: round; filter: drop-shadow(0 1px 5px #000a); }
 .b-letters b { font-weight: 500; font-size: 54px; }
 .b-letters.lost { animation: b-lost 0.7s ease-out; }
 @keyframes b-lost { 0% { color: #ff7a4a; translate: 0 0; } 15% { translate: -7px 0; } 35% { translate: 6px 0; } 55% { translate: -3px 0; } 100% { translate: 0 0; } }
-.b-clock { position: absolute; top: calc(var(--safe) + 58px); left: calc(var(--safe) + 3px); font: 500 21px/1.2 'Alegreya Sans', sans-serif; font-variant-numeric: lining-nums tabular-nums; }
+.b-clock { position: absolute; top: calc(var(--edge, var(--safe)) + 58px); left: calc(var(--safe) + 3px); font: 500 21px/1.2 'Alegreya Sans', sans-serif; font-variant-numeric: lining-nums tabular-nums; }
 .b-clock b { font-weight: 500; }
 .b-clock span { font-size: 16px; opacity: 0.85; margin-left: 5px; }
-.b-track { position: absolute; top: calc(var(--safe) + 6px); left: 50%; translate: -50% 0; width: min(440px, 44vw); height: 4px; border-radius: 2px; background: rgb(235 230 214 / 0.55); box-shadow: 0 1px 6px #0009; }
+.b-track { position: absolute; top: calc(var(--edge, var(--safe)) + 6px); left: 50%; translate: -50% 0; width: min(440px, 44vw); height: 4px; border-radius: 2px; background: rgb(235 230 214 / 0.55); box-shadow: 0 1px 6px #0009; }
 .b-track::after { content: ''; position: absolute; right: -5px; top: -11px; width: 11px; height: 17px; border-radius: 5px 5px 2px 2px; background: #2f9e57; border: 1.5px solid #fffaf0; }
 .b-track i { position: absolute; top: 50%; border-radius: 50%; border: 2px solid #fffaf0; }
 .b-track .her { width: 19px; height: 19px; margin: -11.5px; background: #f2b632; }
@@ -20,14 +20,14 @@
 .b-shout { position: absolute; top: 20vh; left: 0; right: 0; text-align: center; font: italic clamp(40px, 7vw, 92px)/1.1 'Fell', Georgia, serif; opacity: 0; transition: opacity 0.3s; }
 .b-shout.on { opacity: 1; }
 .b-shout.small { font-size: clamp(24px, 3.2vw, 42px); }
-.bk-foot { position: absolute; left: 0; right: 0; bottom: var(--safe); display: grid; justify-items: center; gap: 13px; padding-inline: var(--safe); }
+.bk-foot { position: absolute; left: 0; right: 0; bottom: var(--edge, var(--safe)); display: grid; justify-items: center; gap: 13px; padding-inline: var(--safe); }
 .bk-foot .cue { order: -1; font-size: 26px; }
 .bk-tip { font-size: 18px; text-align: center; text-wrap: balance; padding: 6px 15px; border-radius: 3px; background: rgb(7 20 25 / 0.62); text-shadow: none; }
 .bk-tip:empty { display: none; }
 .bike.over :is(.bk-tip, .b-shout, .cue) { visibility: hidden; }
 [data-device='touch'] .bk-foot { padding-inline: 130px; }
 /* A second round button on glass, for the bell. */
-#ui.sport:has(.bike.on:not(.over)) .t-jump { display: block; bottom: calc(var(--safe) + 116px); right: calc(var(--safe) + 12px); }
+#ui.sport:has(.bike.on:not(.over)) .t-jump { display: block; bottom: calc(var(--edge, var(--safe)) + 116px); right: calc(var(--safe) + 12px); }
 #ui.sport:has(.bike.on) .t-jump svg { display: none; }
 #ui.sport:has(.bike.on) .t-jump::before { content: 'Bell'; font: italic 21px/1 'Fell', Georgia, serif; }
 #ui.sport:has(.bike.on) .t-use svg { display: none; }
@@ -36,23 +36,23 @@
 @media (max-width: 600px) {
   .b-letters b { font-size: 42px; }
   .b-letters svg { width: 36px; }
-  .b-letters { top: calc(var(--safe) + 36px); }
-  .b-clock { top: calc(var(--safe) + 84px); }
+  .b-letters { top: calc(var(--edge, var(--safe)) + 36px); }
+  .b-clock { top: calc(var(--edge, var(--safe)) + 84px); }
   .b-clock span { display: block; margin: 0; }
   .b-track { width: 52vw; }
   .bk-tip { font-size: 16px; }
   .b-shout { top: 27vh; }
-  #ui[data-device='touch'] .bike:not(.over) .bk-foot { bottom: calc(var(--safe) + 218px); padding-inline: var(--safe); }
+  #ui[data-device='touch'] .bike:not(.over) .bk-foot { bottom: calc(var(--edge, var(--safe)) + 218px); padding-inline: var(--safe); }
 }
 @media (max-height: 480px) {
   .b-letters b { font-size: 36px; }
   .b-letters svg { width: 32px; }
-  .b-clock { top: calc(var(--safe) + 38px); font-size: 17px; }
+  .b-clock { top: calc(var(--edge, var(--safe)) + 38px); font-size: 17px; }
   .b-shout { top: 13vh; }
   .bk-tip { font-size: 15px; padding: 3px 11px; }
 }
 @media (max-width: 600px) and (orientation: portrait) { #ui:has(.bike.on) .low { top: 33vh !important; } }
 @media (prefers-reduced-motion: reduce) { .b-letters.lost { animation: none; color: #ff7a4a; } }
 /* On a phone the tune's name goes under the letters and the time. */
-@media (max-width: 640px) { #ui:has(.bike.on) .tune { bottom: auto; top: calc(var(--safe) + 128px); } }
+@media (max-width: 640px) { #ui:has(.bike.on) .tune { bottom: auto; top: calc(var(--edge, var(--safe)) + 128px); } }
 #ui.sport:has(.bike.on) .t-jump::after { display: none; }

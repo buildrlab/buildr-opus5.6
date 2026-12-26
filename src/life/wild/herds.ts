@@ -11,6 +11,15 @@ import { Crowd } from './crowd';
 import type { Spray } from './spray';
 
 const v = new THREE.Vector3();
+/** Seconds a few of the sheep run on down the road before her, as sheep on a road will. */
+const DRIVEN = 4;
+/** Where each of those runs: metres to one side of her, and metres on from the first of them. */
+const RANKS: readonly (readonly [number, number])[] = [
+  [1.5, 0],
+  [-1.4, 1.2],
+  [0.3, 2.8],
+  [-2.5, 3.4],
+];
 
 export abstract class Herd {
   protected crowd: Crowd;
@@ -118,6 +127,8 @@ export class Sheep extends Herd {
   /** Nearest flock to the dog, for his herding instincts. */
   readonly nearest = new THREE.Vector3();
   nearestDistance = Infinity;
+  /** The flock last put in her way, which runs on before her a little when she comes up to it. */
+  private met = { flock: -1, left: 0, off: false };
 
   constructor(
     ctx: Ctx,
@@ -134,6 +145,7 @@ export class Sheep extends Herd {
       0.95,
     );
     fleece(ctx, this.crowd);
+    this.crowd.yields = true;
     this.solid = new ColliderIndex(world.colliders);
     this.folds = folds;
     this.homes = folds.map((f) => f.at);
@@ -180,6 +192,7 @@ export class Sheep extends Herd {
       }
     });
     if (best < 0) return false;
+    this.met = { flock: best, left: DRIVEN, off: false };
     const move = v.subVectors(at, this.homes[best]);
     this.homes[best] = at.clone();
     for (const e of this.ewes) {
@@ -193,6 +206,23 @@ export class Sheep extends Herd {
       e.goal = e.speed = 0;
     }
     return true;
+  }
+  /** Sends `e` on down the road ahead of her: which way, and how fast. */
+  private drive(e: Ewe, rank: number, pl: THREE.Vector3, vel: THREE.Vector3, pace: number): void {
+    const [side, on] = RANKS[rank];
+    const far = 10 + pace * 0.7 + on;
+    const x = pl.x + (vel.x * far + vel.z * side) / pace - e.p.x;
+    const z = pl.z + (vel.z * far - vel.x * side) / pace - e.p.z;
+    const left = Math.hypot(x, z);
+    // How far on it is already: one she is overtaking has to hurry, and one well ahead waits for her.
+    const ahead = (x * vel.x + z * vel.z) / pace;
+    // Close to its place it runs as she runs, and only drifts across to it.
+    const keep = smooth(9, 2, left) * pace;
+    if (e.wall <= 0) e.want = Math.atan2(x + (vel.x / pace) * keep, z + (vel.z / pace) * keep);
+    e.goal = clamp(pace + ahead * 0.5, 0, 9);
+    e.graze = 0;
+    e.rest = false;
+    e.t = 1 + this.rng();
   }
   protected tick(dt: number, st: GameState) {
     const B = this.bone;
@@ -213,10 +243,14 @@ export class Sheep extends Herd {
         this.nearest.copy(m);
       }
     });
+    const { met } = this;
+    if (met.off) met.left -= dt;
+    let rank = 0;
     const show = this.presence * this.ewes.length;
     for (let i = 0; i < this.ewes.length; i++) {
       const e = this.ewes[i];
       if (i >= show) break;
+      const first = e.flock === met.flock && met.left > 0 && e.size > 0.8 && rank < RANKS.length ? rank++ : -1;
       const d2 = e.p.distanceToSquared(cam);
       if (d2 > 190 * 190) continue;
       const mid = this.mids[e.flock];
@@ -229,7 +263,9 @@ export class Sheep extends Herd {
       e.t -= dt;
       e.wall -= dt;
       const { wide = 7.5, idle = 0 } = this.folds[e.flock];
-      if (dd < 9 || dp < near) {
+      if (first >= 0 && dp < 34) met.off = true;
+      if (first >= 0 && met.off && pace > 1.5 && dp > 6 && dp < 60 && dd > 2.5) this.drive(e, first, pl, vel, pace);
+      else if (dd < 9 || dp < near) {
         // Away from the dog, but staying together: that is what makes herding work.
         const k = clamp((10 - Math.min(dd, dp + 5)) / 7);
         v.set(dd < 9 ? dx / dd : 0, 0, dd < 9 ? dz / dd : 0);

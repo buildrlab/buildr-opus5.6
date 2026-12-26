@@ -1,5 +1,6 @@
 /** Tuesday, after the sheep are in: the whole of it, from the pen and back to the pen. `yield* fogScene(fog, deps)` from the week. */
 import * as THREE from 'three';
+import { Builder, makeBuiltMaterial, Surf } from '../world/build';
 import type { Input } from '../core/input';
 import type { Scene } from '../core/script';
 import type { Ctx, GameState, Life, StoryLine, World } from '../core/types';
@@ -21,19 +22,6 @@ export interface FogSceneDeps {
 
 const VOICES: Record<string, AnyId> = { Packie: 'packie', 'The man in the coat': 'condy' };
 const read = (l: StoryLine) => Math.max(2, l.hold ?? 1.7 + l.text.length * 0.052);
-
-/** Knee high, flat on top, and worn. */
-function boulder(): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(0.46, 2);
-  const at = g.attributes.position;
-  for (let i = 0; i < at.count; i++) {
-    const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)];
-    const n = 1 + 0.09 * Math.sin(x * 9 + z * 5) + 0.07 * Math.sin(y * 11 - x * 6);
-    at.setXYZ(i, x * n, Math.min(y * n + 0.16, 0.5 + 0.02 * Math.sin(x * 14 + z * 9)), z * n * 0.86);
-  }
-  g.computeVertexNormals();
-  return g;
-}
 
 export function* fogScene(fog: Fog, { ctx, game, ui, life, world, state, input }: FogSceneDeps): Scene {
   const { stage, clock } = game;
@@ -74,10 +62,16 @@ export function* fogScene(fog: Fog, { ctx, game, ui, life, world, state, input }
   const sat = { id: 'packie' as const, at: by(0, 0), yaw: him.out, pose: 'sit' as const };
   const over = by(0.5, 0.1);
   // That rock.
-  const rock = new THREE.Mesh(boulder(), new THREE.MeshStandardMaterial({ color: 0x7d7a70, roughness: 0.96, flatShading: true }));
+  const stone = new Builder(ctx.rng('fog/rock'), ctx.quality === 'low').at(0, 0, 0);
+  // Knee high, flat on top, and worn, with a smaller one fallen against it.
+  stone.set(Surf.Stone, 0x9a958a).box(0, -0.2, 0, 1.0, 0.7, 0.8, { round: true, worn: true, jit: 0.16, turn: 0.2 });
+  stone.box(0.62, -0.15, 0.24, 0.42, 0.36, 0.38, { round: true, worn: true, jit: 0.2, turn: 0.9, tilt: 0.12 });
+  const rockSkin = makeBuiltMaterial({ value: [0, 0, 0, 0, 0] }, { value: [0, 0, 0, 0, 0] });
+  const rock = stone.mesh(rockSkin, false);
   rock.castShadow = rock.receiveShadow = ctx.quality !== 'low';
   rock.position.copy(sat.at);
   rock.rotation.y = him.out;
+  rock.updateMatrix(); // built things stand still, and don't look for themselves
   ctx.scene.add(rock);
   people.gather([sat, { id: 'condy', at: over, yaw: him.out, pose: 'grip' }]);
   stage.camera.release(0);
@@ -173,7 +167,7 @@ export function* fogScene(fog: Fog, { ctx, game, ui, life, world, state, input }
   } finally {
     rock.removeFromParent();
     rock.geometry.dispose();
-    rock.material.dispose();
+    rockSkin.dispose();
     fog.lift(3);
     if (state.cinematic) stage.cinematic(false);
   }

@@ -17,7 +17,7 @@ const v = new THREE.Vector3();
 const v2 = new THREE.Vector3();
 
 type Kind = 'pony' | 'deer' | 'goat' | 'fox' | 'donkey';
-type Doing = 'graze' | 'stand' | 'stroll' | 'run' | 'spar' | 'come' | 'ridden' | 'wait' | 'follow' | 'pounce' | 'stalk' | 'rush';
+type Doing = 'graze' | 'stand' | 'aside' | 'stroll' | 'run' | 'spar' | 'come' | 'ridden' | 'wait' | 'follow' | 'pounce' | 'stalk' | 'rush';
 
 interface Manner {
   /** Heads come up when someone is this near, and off they go at this distance. */
@@ -57,6 +57,8 @@ interface Beast {
   think: number;
   hooves: number;
   stuck: number;
+  /** Which way it steps aside: 1 to the left of whoever is coming, -1 to the right. */
+  hand: number;
   /** Seconds before it tries to follow again after losing the way. */
   sulk: number;
   /** Voice: opens the mouth and lifts the head while it lasts. */
@@ -88,6 +90,11 @@ const PLAIN = [1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0];
 const NOBODY: Beast[] = [];
 /** Metres of the pub yard left to the people on the big night. */
 const CLEAR = 25;
+
+/** Seconds that a fox stays on the road in front of her. */
+const LEAD = 4;
+/** Metres to either side of her line where it looks for bare ground to run on. */
+const ASTRIDE = [1.8, -1.8, 3, -3, 0.6, -0.6];
 
 /** One group that keeps together. */
 class Band {
@@ -145,6 +152,7 @@ class Band {
       think: this.rng() * 0.3,
       hooves: this.rng() * 0.5,
       stuck: 0,
+      hand: 1,
       sulk: 0,
       cry: 0,
       round: 0,
@@ -202,12 +210,15 @@ class Band {
     this.bolted = 5;
     this.go(to, MANNERS[this.kind].run * (this.kind === 'pony' ? 0.95 : 0.8));
   }
-  /** Seconds it has left to stop on the open road and look at her, as a fox will. */
-  private stare = 0;
+  /** Seconds it has left to trot along the open road before her, looking back, as a fox will; whether it has begun; and where it was going. */
+  private lead = 0;
+  private led = false;
+  private readonly bound = new THREE.Vector3();
   /** Not running, but on its way, with time to look about. */
   trot(pace: number) {
     this.bolted = 0;
-    this.stare = 1.3;
+    this.lead = LEAD;
+    this.led = false;
     for (const b of this.list) {
       b.do = 'stroll';
       b.pace = pace;
@@ -250,7 +261,9 @@ class Band {
       for (const b of this.list) {
         const dp = Math.hypot(b.q.at.x - pl.x, b.q.at.z - pl.z);
         const dd = Math.hypot(b.q.at.x - dog.x, b.q.at.z - dog.z);
-        if (dp > M.flee * (pv > 5.5 ? 1.3 : pv < 0.5 ? 0.6 : 1) && dd > M.dog) continue;
+        // One that is keeping ahead of her knows how far off she is.
+        const bold = this.led && this.lead > 0 && dp > 6 && dd > 3;
+        if (bold || (dp > M.flee * (pv > 5.5 ? 1.3 : pv < 0.5 ? 0.6 : 1) && dd > M.dog)) continue;
         const from = dp < dd ? pl : dog;
         const to = O.away(b.q.at, from, this.kind === 'deer' ? 55 : this.kind === 'fox' ? 38 : 13, M.steep, this.home, rng);
         if (!to) break;
@@ -333,6 +346,43 @@ class Band {
     a.t = b.t = 14;
   }
 
+  /** Along the road in front of her for a while, as far off as it feels safe, and then on to where it was going. Says how fast. */
+  private before(b: Beast, dt: number, st: GameState): number {
+    const pl = st.player.position;
+    const { x: vx, z: vz } = st.player.velocity;
+    const { at } = b.q;
+    const cover = (x: number, z: number) => this.owner.world.coverAt?.(x, z) ?? 0;
+    const pace = Math.hypot(vx, vz);
+    if (!this.led) {
+      if (at.distanceTo(pl) > 42) return b.pace;
+      this.led = true;
+      this.bound.copy(b.to);
+    }
+    const left = Math.hypot(b.to.x - at.x, b.to.z - at.z);
+    // Getting there is not the same as being there, but it does not try for ever either.
+    this.lead -= left < 7 ? dt : dt * 0.25;
+    if (this.lead <= 0) {
+      b.to.copy(this.bound);
+      return b.pace;
+    }
+    // She has stopped, and so does it.
+    if (pace <= 1) return 0;
+    const far = 12 + pace * 0.6;
+    let least = Infinity;
+    for (const side of ASTRIDE) {
+      const x = pl.x + (vx * far + vz * side) / pace;
+      const z = pl.z + (vz * far - vx * side) / pace;
+      // The barest ground, but not far to one side for the sake of a little.
+      const cost = cover(x, z) + Math.abs(Math.abs(side) - 1.8) * 0.03;
+      if (cost >= least) continue;
+      least = cost;
+      b.to.set(x, 0, z);
+    }
+    // It has to hurry if she has turned off some other way.
+    const on = ((at.x - pl.x) * vx + (at.z - pl.z) * vz) / pace;
+    return clamp(pace * smooth(24, 9, left) + left * 0.55 + Math.min(0, 11 - on) * 0.6, 1.5, 9.5);
+  }
+
   private live(b: Beast, dt: number, st: GameState, pv: number) {
     const M = MANNERS[this.kind];
     const O = this.owner;
@@ -352,6 +402,13 @@ class Band {
     W.tail = 0;
     W.ears = 0;
     let steer = false;
+
+    if (b.do === 'aside' && b.t < 0) {
+      // Clear of the way. It watches her go by.
+      b.do = 'stand';
+      b.t = 3;
+      b.look = clamp(wrapAngle(Math.atan2(dx, dz) - q.yaw), -1.2, 1.2);
+    }
 
     // The pony you rode comes along behind while you are on foot, and grazes where you stop.
     const mine = O.friend === b && !st.player.riding;
@@ -419,7 +476,35 @@ class Band {
       }
     }
 
+    // Somebody coming straight at it, and not slowly: off the way in good time, to whichever side it is on already.
+    const { x: hx, z: hz } = st.player.velocity;
+    if ((this.kind === 'pony' || this.kind === 'donkey') && st.player.mode === 'walk' && pv > 1.5 && dp < 2 + pv * 2) {
+      const on = (-dx * hx - dz * hz) / pv;
+      const off = (-dx * hz + dz * hx) / pv;
+      const quiet = b.do === 'graze' || b.do === 'stand' || b.do === 'stroll';
+      // Room enough for a run, and less for somebody who may be coming to see it.
+      const room = pv > 5.5 ? 2.6 : 1.5;
+      if (on > 0 && Math.abs(off) < room && (quiet || b.do === 'aside')) {
+        if (quiet) {
+          b.do = 'aside';
+          b.hand = Math.sign(off) || 1;
+          const from = Math.atan2(hx, hz);
+          const free = (hand: number) => O.heading(q, from + hand * 1.25, 2.6, M.steep, 3);
+          let way = free(b.hand);
+          if (way === null) way = free((b.hand = -b.hand));
+          if (way !== null) b.way = way;
+        }
+        b.t = 0.4;
+      }
+    }
+
     switch (b.do) {
+      case 'aside':
+        // Head up, and a few quick steps.
+        W.alert = 1;
+        speed = 2.6;
+        yaw = b.way;
+        break;
       case 'graze':
         W.graze = 1;
         break;
@@ -432,11 +517,7 @@ class Band {
         W.graze = this.kind === 'fox' ? 0.25 : 0.3;
         speed = b.pace;
         steer = true;
-        if (this.stare > 0 && dp < 19 && (O.world.coverAt?.(q.at.x, q.at.z) ?? 0) < 0.12) {
-          this.stare -= dt;
-          speed = 0;
-          steer = false;
-        }
+        if (this.lead > 0) speed = this.before(b, dt, st);
         break;
       case 'run': {
         steer = true;
@@ -560,7 +641,7 @@ class Band {
     const range = M.alert * (st.player.riding && this.kind !== 'pony' ? 0.7 : 1);
     if (dp < range && b.do !== 'run' && b.do !== 'spar' && b.do !== 'pounce' && b.do !== 'stalk' && b.do !== 'rush') {
       const face = wrapAngle(Math.atan2(dx, dz) - q.yaw);
-      const keen = this.kind !== 'pony' || dp < 7 || (q.seed + st.time) % 9 < 3.5;
+      const keen = this.kind !== 'pony' || b.do === 'aside' || dp < 7 || (q.seed + st.time) % 9 < 3.5;
       if (keen) {
         W.lookYaw = clamp(face, -1.5, 1.5);
         W.alert = this.kind === 'pony' ? 0.5 : 1;
@@ -571,7 +652,7 @@ class Band {
           steer = false;
         }
       }
-      if (this.kind === 'pony' && b.do !== 'come' && b.do !== 'follow') {
+      if (this.kind === 'pony' && b.do !== 'come' && b.do !== 'follow' && b.do !== 'aside') {
         // Curious about someone who stands quietly, and stands for whoever comes up to it.
         if (dp < 4.5) {
           speed = 0;
@@ -660,7 +741,7 @@ class Band {
     const size = Math.sqrt(q.build.scale);
     q.speed = damp(q.speed, speed, speed > q.speed ? 1.9 : 3, dt);
     if (Math.abs(q.speed) < 0.04 && speed === 0) q.speed = 0;
-    const turn = clamp(wrapAngle(yaw - q.yaw) * 2.6, -1, 1) * M.turn * (Math.abs(q.speed) > 0.2 ? 1 : 0.42);
+    const turn = clamp(wrapAngle(yaw - q.yaw) * 2.6, -1, 1) * M.turn * (b.do === 'aside' ? 1.3 : Math.abs(q.speed) > 0.2 ? 1 : 0.42);
     b.yaw = yaw;
     q.yaw = wrapAngle(q.yaw + turn * dt * (1 - 0.35 * smooth(4, 11, q.speed / size)));
     const nx = q.at.x + Math.sin(q.yaw) * q.speed * dt;
@@ -734,6 +815,7 @@ export class Roam implements Ponies {
         shadowSide: THREE.BackSide,
       });
       const c = new Crowd(a.build.bones, a.geometry, mat, max, true, ctx.uniforms.uTime, ctx.uniforms.uWind);
+      c.yields = true;
       this.crowds.push(c);
       this.geos.push(a.geometry);
       this.object.add(c.mesh);
@@ -823,8 +905,9 @@ export class Roam implements Ponies {
     return Math.hypot(gx, gz) / 1.8 < steep;
   }
   private open(x: number, z: number, steep: number): boolean {
+    if (!this.fit(x, z, steep)) return false;
     for (let k = 0; k < 6; k++) if (!this.fit(x + Math.sin(k * 1.047) * 3, z + Math.cos(k * 1.047) * 3, steep * 1.3)) return false;
-    return this.fit(x, z, steep) && !this.world.colliders.some((c) => insideCollider(c, x, z, 2));
+    return !this.world.colliders.some((c) => insideCollider(c, x, z, 2));
   }
   /** A place beside a path, in plain sight of someone walking along it. */
   private beside(path: THREE.Vector3[], u: number, r0: number, r1: number, steep: number, rng: Rng): THREE.Vector3 | null {
@@ -838,23 +921,23 @@ export class Roam implements Ponies {
       const r = rng.range(r0, r1);
       const x = at.x + Math.sin(a) * r;
       const z = at.z + Math.cos(a) * r;
-      if (!this.open(x, z, steep)) continue;
+      // The cheap questions first: most tries fall at one of these two, before the ground is looked at.
+      if (this.bands.some((b) => Math.hypot(b.home.x - x, b.home.z - z) < 34)) continue;
       let close = Infinity;
       for (let k = 0; k < path.length; k += 2) close = Math.min(close, Math.hypot(path[k].x - x, path[k].z - z));
-      if (close < r0 * 0.75) continue;
-      if (this.bands.some((b) => Math.hypot(b.home.x - x, b.home.z - z) < 34)) continue;
+      if (close < r0 * 0.75 || !this.open(x, z, steep)) continue;
       const y = this.world.heightAt(x, z);
-      // Seen from how much of the way before it?
+      const biome = this.world.biomeAt(x, z);
+      const rest = (biome === 'meadow' || biome === 'moor' ? 1.5 : 0) - Math.abs(w - u) * 12 + rng() * 0.5;
+      // Seen from how much of the way before it? No need to finish counting once it cannot be the best.
       let seen = 0;
-      for (let k = 1; k <= 8; k++) {
+      for (let k = 1; k <= 8 && seen + 9 - k + rest > most; k++) {
         const p = path[Math.round(clamp(w - k * 0.03, 0, 1) * (path.length - 1))];
         const d = Math.hypot(p.x - x, p.z - z);
         if (d < 75 && this.sees(p.x, p.y + 1.6, p.z, x, y + 1, z)) seen++;
       }
-      const biome = this.world.biomeAt(x, z);
-      const score = seen - Math.abs(w - u) * 12 + (biome === 'meadow' || biome === 'moor' ? 1.5 : 0) + rng() * 0.5;
-      if (score > most) {
-        most = score;
+      if (seen + rest > most) {
+        most = seen + rest;
         best = new THREE.Vector3(x, y, z);
       }
     }
@@ -1218,7 +1301,10 @@ export class Roam implements Ponies {
         this.sight.y += (g.kind === 'fox' ? 0.4 : g.kind === 'goat' ? 0.8 : 1.3) * k;
       }
     for (const b of this.bands) if (b.out) b.update(dt, st);
-    for (const c of this.crowds) c.begin(cam);
+    for (const c of this.crowds) {
+      c.begin(cam);
+      c.whole = -1;
+    }
     for (const band of this.bands)
       for (const b of band.out ? band.list : NOBODY) {
         const q = b.q;
@@ -1253,6 +1339,7 @@ export class Roam implements Ponies {
         q.update(dt, r ? this.floor : this.ground);
         b.tint[3] = clamp(Math.abs(q.speed) * 0.085, 0, 1.1);
         b.crowd.tint.set(b.tint);
+        if (r) b.crowd.whole = b.crowd.count;
         q.draw();
         if (r) r.seat.copy(q.saddle);
       }

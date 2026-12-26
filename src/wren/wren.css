@@ -6,17 +6,17 @@
 #ui:has(.wren.busy) :is(.t-use, .say, .place) { display: none !important; }
 .w-veil { position: absolute; inset: -40px; background: #050a0d; opacity: 0; }
 .w-flash { position: absolute; inset: -40px; background: #fff8e6; opacity: 0; }
-.w-top { position: absolute; top: calc(var(--safe) - 2px); left: 50%; translate: -50% 0; text-align: center; text-shadow: 0 1px 8px #000c, 0 0 2px #0009; }
+.w-top { position: absolute; top: calc(var(--edge) - 2px); left: 50%; translate: -50% 0; text-align: center; text-shadow: 0 1px 8px #000c, 0 0 2px #0009; }
 .wren:not(.busy) .w-top { visibility: hidden; }
 .w-title { font: italic 26px/1.2 'Fell', Georgia, serif; white-space: nowrap; }
 .w-dots { display: flex; justify-content: center; gap: 9px; margin-top: 7px; min-height: 11px; }
 .w-dots i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid #fffaf0; box-sizing: border-box; }
 .w-dots i.good { background: var(--lamp); border-color: var(--lamp); }
 .w-dots i.bad { background: #ff7a4a; border-color: #ff7a4a; }
-.w-word { position: absolute; top: max(14vh, calc(var(--safe) + 60px)); left: var(--safe); right: var(--safe); text-align: center; text-wrap: balance; font: italic clamp(27px, 4.4vw, 52px)/1.15 'Fell', Georgia, serif; color: #fffaf0; text-shadow: 0 0 2px #000c, 0 2px 16px #000c, 0 0 40px #0009; opacity: 0; transition: opacity 0.25s; }
+.w-word { position: absolute; top: max(14vh, calc(var(--edge) + 60px)); left: var(--safe); right: var(--safe); text-align: center; text-wrap: balance; font: italic clamp(27px, 4.4vw, 52px)/1.15 'Fell', Georgia, serif; color: #fffaf0; text-shadow: 0 0 2px #000c, 0 2px 16px #000c, 0 0 40px #0009; opacity: 0; transition: opacity 0.25s; }
 .w-word.on { opacity: 1; }
 .w-word small { display: block; margin-top: 8px; font: 500 19px/1.3 'Alegreya Sans', sans-serif; }
-.w-foot { position: absolute; left: 0; right: 0; bottom: var(--safe); display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 10px; padding-inline: var(--safe); }
+.w-foot { position: absolute; left: 0; right: 0; bottom: var(--edge); display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 10px; padding-inline: var(--safe); }
 .w-tip { font-size: 19px; text-align: center; text-wrap: balance; padding: 7px 16px; border-radius: 3px; background: rgb(7 20 25 / 0.74); }
 .w-tip:empty, .w-lane[hidden], .w-hold[hidden], .w-point[hidden], #ui .w-pick[hidden] { display: none; }
 .w-lane { width: min(760px, 100%); height: 128px; border-radius: 10px; background: rgb(7 20 25 / 0.62); border: 1px solid rgb(235 230 214 / 0.35); }
@@ -37,6 +37,6 @@
   .w-lane { height: 84px; width: 66%; }
   .w-tip { font-size: 16px; padding: 3px 12px; }
   .w-foot { gap: 5px; }
-  .w-word { top: calc(var(--safe) + 50px); }
+  .w-word { top: calc(var(--edge) + 50px); }
   #ui .w-hold { position: absolute; right: var(--safe); bottom: 0; min-width: 110px; min-height: 96px; font-size: 18px; }
 }

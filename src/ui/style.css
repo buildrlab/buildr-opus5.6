@@ -11,6 +11,8 @@
   --ink: #2a2118;
   --paper: #ecdfc0;
   --safe: max(18px, env(safe-area-inset-left), env(safe-area-inset-right));
+  /* The same for top and bottom, which a notch at the side should not make any thicker. */
+  --edge: max(18px, env(safe-area-inset-top), env(safe-area-inset-bottom));
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--sea); overscroll-behavior: none; }
@@ -48,18 +50,18 @@ kbd.k-down { animation: none; translate: 0 2px; color: #2a1a08; border-color: va
 .hud button { pointer-events: none !important; }
 .playing:not(.scene, .quiet) .hud button { pointer-events: auto !important; }
 .playing:not(.scene, .quiet) .lamps, .playing:not(.scene, .quiet) .round, .playing:not(.scene, .quiet) .found, .playing:not(.scene, .quiet) .flame.on { opacity: 1; }
-.lamps { top: calc(var(--safe) + 14px); left: 50%; translate: -50% 0; display: flex; gap: 14px; }
+.lamps { top: calc(var(--edge) + 14px); left: 50%; translate: -50% 0; display: flex; gap: 14px; }
 .lamps i { width: 9px; height: 9px; rotate: 45deg; border: 1px solid rgb(235 230 214 / 0.75); background: rgb(7 20 25 / 0.4); transition: background 0.8s, box-shadow 0.8s, border-color 0.8s; }
 .lamps i.on { background: var(--lamp); border-color: #fff0cf; box-shadow: 0 0 14px 3px rgb(255 190 90 / 0.65); }
-.round { top: var(--safe); right: var(--safe); width: 48px; height: 48px; padding: 11px; border-radius: 50%; }
-.quit { position: absolute; top: calc(var(--safe) + 4px); right: calc(var(--safe) + 116px); padding: 5px 12px; font-size: 16px; pointer-events: auto; }
+.round { top: var(--edge); right: var(--safe); width: 48px; height: 48px; padding: 11px; border-radius: 50%; }
+.quit { position: absolute; top: calc(var(--edge) + 4px); right: calc(var(--safe) + 116px); padding: 5px 12px; font-size: 16px; pointer-events: auto; }
 .quit:not(:empty) { opacity: 1; }
 .ask { right: calc(var(--safe) + 56px); padding: 0; font: 500 23px/1 'Alegreya Sans', sans-serif; }
 /* On a narrow screen the course runs across the top, so it goes under the menu button. */
-@media (max-width: 640px) { .quit { top: calc(var(--safe) + 60px); right: calc(var(--safe) + 2px); } }
+@media (max-width: 640px) { .quit { top: calc(var(--edge) + 60px); right: calc(var(--safe) + 2px); } }
 .quit:empty, .scene .quit, .photographing .quit, #ui:has(.on.over) .quit { display: none; }
-.found { top: calc(var(--safe) + 10px); left: var(--safe); text-shadow: 0 1px 4px #000a; }
-.flame { left: var(--safe); bottom: var(--safe); width: 46px; }
+.found { top: calc(var(--edge) + 10px); left: var(--safe); text-shadow: 0 1px 4px #000a; }
+.flame { left: var(--safe); bottom: var(--edge); width: 46px; }
 .flame svg { width: 100%; display: block; overflow: visible; filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.6)); }
 .flame .glass { fill: rgb(7 20 25 / 0.45); }
 .flame .frame { fill: none; stroke: var(--foam); stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
@@ -85,17 +87,17 @@ kbd.k-down { animation: none; translate: 0 2px; color: #2a1a08; border-color: va
 .prompt { display: none; background: rgb(7 20 25 / 0.7); border-color: rgb(255 207 125 / 0.6); font-size: 18px; }
 .prompt.on { display: block; animation: rise 0.2s both; }
 .scene .prompt, .quiet .prompt { display: none; }
-.toast { position: absolute; width: max-content; max-width: calc(100vw - 2 * var(--safe)); text-align: center; text-wrap: balance; top: calc(var(--safe) + 44px); left: 50%; translate: -50% 0; font: italic 21px 'Fell', Georgia, serif; text-shadow: 0 1px 6px #000; opacity: 0; transition: opacity 0.5s;  }
+.toast { position: absolute; width: max-content; max-width: calc(100vw - 2 * var(--safe)); text-align: center; text-wrap: balance; top: calc(var(--edge) + 44px); left: 50%; translate: -50% 0; font: italic 21px 'Fell', Georgia, serif; text-shadow: 0 1px 6px #000; opacity: 0; transition: opacity 0.5s;  }
 .toast.on { opacity: 1; }
 /* Upright there is no room beside the goal, so it goes under it. */
-@media (orientation: portrait) and (max-width: 640px) { .toast { top: calc(var(--safe) + 104px); width: calc(100% - 2 * var(--safe)); white-space: normal; text-align: center; } }
-.tune { position: absolute; right: calc(var(--safe) + 2px); bottom: calc(var(--safe) + 6px); font: italic 18px 'Fell', Georgia, serif; opacity: 0; text-shadow: 0 1px 6px #000a; pointer-events: none; }
+@media (orientation: portrait) and (max-width: 640px) { .toast { top: calc(var(--edge) + 104px); width: calc(100% - 2 * var(--safe)); white-space: normal; text-align: center; } }
+.tune { position: absolute; right: calc(var(--safe) + 2px); bottom: calc(var(--edge) + 6px); font: italic 18px 'Fell', Georgia, serif; opacity: 0; text-shadow: 0 1px 6px #000a; pointer-events: none; }
 .tune::before { content: '\266B'; margin-right: 8px; color: var(--lamp); font-style: normal; }
 .tune.on { animation: tune 7s ease-in-out both; }
 @keyframes tune { 0%, 100% { opacity: 0; } 14%, 80% { opacity: 0.92; } }
-[data-device='touch'] .tune { right: 0; left: 0; text-align: center; bottom: auto; top: calc(var(--safe) + 40px); font-size: 16px; }
+[data-device='touch'] .tune { right: 0; left: 0; text-align: center; bottom: auto; top: calc(var(--edge) + 40px); font-size: 16px; }
 /* Upright, what she has to do takes the whole of the top, so the tune goes under it. */
-@media (orientation: portrait) and (max-width: 640px) { [data-device='touch'] .tune { top: calc(var(--safe) + 106px); } }
+@media (orientation: portrait) and (max-width: 640px) { [data-device='touch'] .tune { top: calc(var(--edge) + 106px); } }
 #ui:has(.say.on) .tune, .chased .tune { visibility: hidden; }
 .place { position: absolute; left: 0; right: 0; top: 17vh; display: grid; justify-items: center; gap: 6px; padding: 0 20px; opacity: 0; text-align: center; text-shadow: 0 0 3px #0009, 0 2px 16px #000a; pointer-events: none; }
 .place b { font: 400 clamp(34px, 5.4vw, 66px)/1.1 'Uncial', 'Fell', serif; color: #fff6df; }
@@ -118,14 +120,14 @@ kbd.k-down { animation: none; translate: 0 2px; color: #2a1a08; border-color: va
 .touch svg { width: 100%; height: 100%; display: block; }
 .touch button[aria-label]::after { content: attr(aria-label); position: absolute; left: 50%; bottom: -3px; translate: -50% 0; font: 500 13px/1 'Alegreya Sans', sans-serif; white-space: nowrap; text-shadow: 0 1px 3px #000, 0 0 6px #000; pointer-events: none; }
 .touch .t-use::after { display: none; }
-.t-jump { right: calc(var(--safe) + 4px); bottom: calc(var(--safe) + 10px); width: 76px !important; height: 76px !important; }
-.t-use { display: none; right: calc(var(--safe) + 4px); bottom: calc(var(--safe) + 10px); width: 92px !important; height: 92px !important; }
+.t-jump { right: calc(var(--safe) + 4px); bottom: calc(var(--edge) + 10px); width: 76px !important; height: 76px !important; }
+.t-use { display: none; right: calc(var(--safe) + 4px); bottom: calc(var(--edge) + 10px); width: 92px !important; height: 92px !important; }
 .sport .t-use { display: block; }
 .sport :is(.t-shield, .t-whistle, .t-jump, .flame) { display: none; }
 .afloat :is(.t-shield, .t-jump) { display: none; }
-.afloat .t-whistle { bottom: calc(var(--safe) + 10px); }
-.t-shield { right: calc(var(--safe) + 90px); bottom: calc(var(--safe) + 4px); }
-.t-whistle { right: calc(var(--safe) + 14px); bottom: calc(var(--safe) + 98px); }
+.afloat .t-whistle { bottom: calc(var(--edge) + 10px); }
+.t-shield { right: calc(var(--safe) + 90px); bottom: calc(var(--edge) + 4px); }
+.t-whistle { right: calc(var(--safe) + 14px); bottom: calc(var(--edge) + 98px); }
 .stick { position: absolute; left: 0; top: 0; opacity: 0; }
 .stick:is(.on, .show) { opacity: 1; }
 .stick.show b { animation: push 1.8s ease-in-out infinite; }
@@ -136,13 +138,13 @@ kbd.k-down { animation: none; translate: 0 2px; color: #2a1a08; border-color: va
 [data-device='touch'] .low { bottom: 27vh; }
 [data-device='touch'].scene .low { bottom: 13vh; }
 /* On a phone the keeper stands where the words would be, so spoken lines go up into the sky. */
-[data-device='touch'].playing:not(.scene) .low { top: calc(var(--safe) + 76px); grid-template-rows: auto auto 1fr auto; }
+[data-device='touch'].playing:not(.scene) .low { top: calc(var(--edge) + 76px); grid-template-rows: auto auto 1fr auto; }
 [data-device='touch'].playing:not(.scene) .say { grid-row: 1; }
 [data-device='touch'].playing:not(.scene) .hint { grid-row: 2; }
 /* The ones to tap stay by the thumbs. */
 [data-device='touch'].playing:not(.scene) .hint:is([data-hint='leap'], [data-hint='whistle'], [data-hint='gap'], [data-hint='snap']) { grid-row: 3; align-self: end; }
 [data-device='touch'].playing:not(.scene) .prompt { grid-row: 4; }
-[data-device='touch'] .flame { bottom: auto; top: calc(var(--safe) + 34px); width: 36px; }
+[data-device='touch'] .flame { bottom: auto; top: calc(var(--edge) + 34px); width: 36px; }
 
 /* Full-screen layers */
 .layer { position: absolute; inset: 0; display: none; overflow: auto; pointer-events: auto; }
@@ -398,12 +400,12 @@ p.kit small { display: block; font-size: 14px; line-height: 1.2; opacity: 0.8; }
 @media (prefers-reduced-motion: reduce) { .earned.on .shells b { animation: none; } }
 
 /* ---- what there is to do out here, and which way it is */
-.waypoint { left: var(--safe); top: var(--safe); margin: 0; display: flex; align-items: center; gap: 9px; padding: 6px 13px 6px 8px; font-size: 17px; background: rgb(8 22 28 / 0.62); border-radius: 4px; max-width: min(460px, 60vw); }
+.waypoint { left: var(--safe); top: var(--edge); margin: 0; display: flex; align-items: center; gap: 9px; padding: 6px 13px 6px 8px; font-size: 17px; background: rgb(8 22 28 / 0.62); border-radius: 4px; max-width: min(460px, 60vw); }
 .waypoint.on { opacity: 1; }
 .waypoint i { display: block; width: 24px; flex: none; color: var(--lamp); transition: transform 0.12s linear; }
 .waypoint svg { display: block; width: 100%; }
 .scene .waypoint, .photographing .waypoint { opacity: 0; }
-@media (max-width: 640px) { .waypoint { top: calc(var(--safe) + 30px); font-size: 15px; } }
+@media (max-width: 640px) { .waypoint { top: calc(var(--edge) + 30px); font-size: 15px; } }
 @media (min-width: 900px) { #ui:has(.trial.on.over) .earned { left: 34vw; } }
 
 /* How to play */
@@ -452,14 +454,14 @@ p.kit small { display: block; font-size: 14px; line-height: 1.2; opacity: 0.8; }
 /* A phone on its side: signs keep to the edges, so that nothing lies over her or over another. */
 @media (max-height: 480px) {
   [data-device='touch'].playing:not(.scene) .hint:not([data-hint='leap'], [data-hint='whistle'], [data-hint='gap'], [data-hint='snap']) { grid-row: 3; align-self: end; max-width: 46vw; }
-  [data-device='touch'].playing:not(.scene) .low { bottom: calc(var(--safe) + 6px); top: calc(var(--safe) + 60px); }
+  [data-device='touch'].playing:not(.scene) .low { bottom: calc(var(--edge) + 6px); top: calc(var(--edge) + 60px); }
   .waypoint { max-width: 34vw; }
 }
 
-.onward { position: absolute; right: calc(var(--safe) + 6px); bottom: calc(var(--safe) + 4px); margin: 0; font-size: 16px; opacity: 0; transition: opacity 0.4s; pointer-events: none; text-shadow: 0 1px 4px #000; }
+.onward { position: absolute; right: calc(var(--safe) + 6px); bottom: calc(var(--edge) + 4px); margin: 0; font-size: 16px; opacity: 0; transition: opacity 0.4s; pointer-events: none; text-shadow: 0 1px 4px #000; }
 .scene .onward.on { opacity: 0.85; }
 /* A phone upright: a game's own signs run along the top, so the ? goes under the menu. */
-@media (max-width: 640px) { .sport .ask { right: var(--safe); top: calc(var(--safe) + 56px); } .sport .quit { right: calc(var(--safe) + 58px); } }
+@media (max-width: 640px) { .sport .ask { right: var(--safe); top: calc(var(--edge) + 56px); } .sport .quit { right: calc(var(--safe) + 58px); } }
 
 /* Over whoever or whatever is next, out in the world. */
 .mark { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity 0.35s; pointer-events: none; will-change: transform; }
@@ -477,5 +479,9 @@ p.kit small { display: block; font-size: 14px; line-height: 1.2; opacity: 0.8; }
 /* What is said during a game keeps clear of that game's own signs: under the two corner buttons on a phone upright, and above the loom's wool sideways. */
 /* The name of a place, and the lesson in walking, come at the same moment. */
 @media (max-width: 640px) and (orientation: portrait) { [data-device='touch']:has(.hint.on) .place { top: 31vh; } }
-@media (max-width: 640px) and (orientation: portrait) { [data-device='touch'].sport.playing:not(.scene) .low { top: calc(var(--safe) + 122px); } }
-@media (max-height: 480px) and (orientation: landscape) { #ui.sport[data-device='touch']:not(#_):has(.loom.on[data-mode='choose']) .low { top: calc(var(--safe) + 30px); width: min(400px, 100% - 440px); } }
+@media (max-width: 640px) and (orientation: portrait) { [data-device='touch'].sport.playing:not(.scene) .low { top: calc(var(--edge) + 122px); } }
+@media (max-height: 480px) and (orientation: landscape) { #ui.sport[data-device='touch']:not(#_):has(.loom.on[data-mode='choose']) .low { top: calc(var(--edge) + 30px); width: min(400px, 100% - 440px); } }
+.title .premise-line .next { display: block; margin-top: 8px; }
+.title .premise-line .next b { font-weight: 600; color: var(--lamp); margin-right: 4px; }
+.title .sure { background: #7a2b1c; border-color: #e9a07e; }
+.menu .was { margin: 0 0 12px; max-width: 40em; font-size: 16.5px; line-height: 1.35; opacity: .86; }

@@ -2,10 +2,10 @@
 .fogged.on { opacity: 1; }
 .scene .fogged, .photographing .fogged, #ui:has(.layer.on) .fogged { opacity: 0; }
 .fg-goal, .fg-tip { position: absolute; margin: 0; background: rgb(8 22 28 / 0.68); border-radius: 4px; }
-.fg-goal { left: var(--safe); top: var(--safe); padding: 7px 14px 8px; font-size: 17px; max-width: min(460px, 60vw); }
+.fg-goal { left: var(--safe); top: var(--edge, var(--safe)); padding: 7px 14px 8px; font-size: 17px; max-width: min(460px, 60vw); }
 .fg-tip { left: 50%; translate: -50% 0; bottom: calc(5vh + 116px); padding: 8px 18px; font-size: 19px; line-height: 1.35; text-align: center; text-wrap: balance; width: max-content; max-width: min(560px, 100% - 36px); opacity: 0; transition: opacity 0.3s; }
 .fg-tip.on { opacity: 1; }
-[data-device] .fg-tip.halt, .fg-tip.halt { bottom: auto; top: calc(var(--safe) + 74px); background: rgb(150 74 14 / 0.88); font-weight: 600; }
+[data-device] .fg-tip.halt, .fg-tip.halt { bottom: auto; top: calc(var(--edge, var(--safe)) + 74px); background: rgb(150 74 14 / 0.88); font-weight: 600; }
 /* The side he whistled on: three rings opening, and the two notes. */
 .fg-call { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; }
 .fg-call.on { animation: fg-call 2.2s ease-out both; }
@@ -17,11 +17,11 @@
 @keyframes fg-call { 0% { opacity: 0; } 12%, 70% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes fg-ring { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0.25; } }
 @media (max-width: 640px) {
-  .fg-goal { font-size: 15px; top: calc(var(--safe) + 30px); }
-  [data-device] .fg-tip.halt { top: calc(var(--safe) + 92px); }
+  .fg-goal { font-size: 15px; top: calc(var(--edge, var(--safe)) + 30px); }
+  [data-device] .fg-tip.halt { top: calc(var(--edge, var(--safe)) + 92px); }
 }
-[data-device='touch'] .fg-tip { bottom: calc(var(--safe) + 176px); font-size: 17px; }
-@media (orientation: landscape) and (max-height: 480px) { [data-device='touch'] .fg-tip { bottom: calc(var(--safe) + 66px); max-width: calc(100% - 420px); } }
+[data-device='touch'] .fg-tip { bottom: calc(var(--edge, var(--safe)) + 176px); font-size: 17px; }
+@media (orientation: landscape) and (max-height: 480px) { [data-device='touch'] .fg-tip { bottom: calc(var(--edge, var(--safe)) + 66px); max-width: calc(100% - 420px); } }
 /* His name waits until the words are out of its way. */
 #ui:has(.say.on) .fg-call b { visibility: hidden; }
 /* Upright, what can be done goes under the hint, beside the whistle. */

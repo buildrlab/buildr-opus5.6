@@ -139,6 +139,30 @@ export class Builder {
     for (const i of [0, 1, 2, 0, 2, 3]) this.vert(P[i], N[i], shade, E[i][0], E[i][1]);
   }
 
+  /**
+   * One living leaf from a stalk at `o`, going out along `turn`. It leaves the ground at slope `from` and ends at `to` (radians up from level),
+   * is hollowed by `cup` and crimped along its edge by `frill`. Smooth, paler along the rib, dark where it goes in under the others.
+   */
+  leaf(o: number[], turn: number, long: number, wide: number, from: number, to: number, cup = 0.3, frill = 0.1, seg = this.coarse ? 2 : 4) {
+    const P: number[][][] = [], s = Math.sin(turn), c = Math.cos(turn), f = this.r() * 6.28; let u = 0, y = 0;
+    for (let i = 0; i <= seg; i++) {
+      const t = i / seg, a = from + (to - from) * t, w = wide * 0.5 * Math.sin(Math.PI * (0.10 + 0.78 * t ** 0.8)), row: number[][] = [];
+      if (i) { u += (Math.cos(a) * long) / seg; y += (Math.sin(a) * long) / seg; }
+      for (let j = 0; j <= seg; j++) {
+        const q = (j / seg) * 2 - 1, up = cup * w * q * q + frill * w * Math.abs(q) * Math.sin(f + t * 9 + q * 4), U = u - Math.sin(a) * up, X = q * w;
+        row.push([o[0] + s * U + c * X, o[1] + y + Math.cos(a) * up, o[2] + c * U - s * X]);
+      }
+      P.push(row);
+    }
+    const N = P.map((row, i) => row.map((_, j) => {
+      const a = P[Math.max(0, i - 1)][j], b = P[Math.min(seg, i + 1)][j], d = row[Math.max(0, j - 1)], e = row[Math.min(seg, j + 1)];
+      const A = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], B = [e[0] - d[0], e[1] - d[1], e[2] - d[2]], n = [A[1] * B[2] - A[2] * B[1], A[2] * B[0] - A[0] * B[2], A[0] * B[1] - A[1] * B[0]], l = 1 / (Math.hypot(n[0], n[1], n[2]) || 1);
+      return n.map((k) => k * l);
+    }));
+    const lit = (i: number, j: number) => (0.42 + 0.62 * Math.min(1, (i / seg) * 1.5)) * (j * 2 === seg ? 1.28 : 1);
+    for (let i = 0; i < seg; i++) for (let j = 0; j < seg; j++) for (const [k, m] of [[i, j], [i + 1, j], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i, j + 1]]) this.vert(P[k][m], N[k][m], lit(k, m));
+  }
+
   /** Box centred on x,z with its base at y. jit moves the corners, tilt/turn rotate it. */
   box(x: number, y: number, z: number, w: number, h: number, d: number, o: { jit?: number; turn?: number; tilt?: number; roll?: number; shade?: number; taper?: number; round?: boolean; worn?: boolean } = {}) {
     const { jit = 0, turn = 0, tilt = 0, roll = 0, shade = 1, taper = 1 } = o, r = this.r;
@@ -326,10 +350,11 @@ export class Builder {
         const narrow = 1 - 0.22 * (y / Math.max(height, 1.4));
         // where the wall has come down, what is left on top has settled anyhow: no two level, some gone
         const broken = o.cope && y + rh > lim - rh * 0.4 && lim < height * 0.92, luck = (k: number) => { const v = Math.sin((x * 12.9898 + z * 78.233) * k) * 43758.5453; return v - Math.floor(v); };
+        const airy = o.cope && !broken, proud = airy ? (luck(9) - 0.5) * 0.11 : 0; // a field wall is one stone thick for much of its height: no two stand level, and the sky shows between them
         const deep = thick * narrow * (0.86 + r() * 0.26), yaw = turn + (r() - 0.5) * 0.07;
         if (broken && luck(1) < (row ? 0.22 : 0.3)) continue;
         const slump = broken ? 0.62 + 0.62 * luck(2) : 1;
-        this.box(x, g + y - (row === 0 ? 0.25 + (broken ? 0.16 * luck(8) : 0) : broken ? 0.04 : 0), z, w * (broken ? 0.72 + 0.34 * luck(3) : 1.08), rh * 1.1 * slump + (row === 0 ? 0.25 : 0), deep * (broken ? 0.7 + 0.3 * luck(4) : 1), { jit: broken ? 0.3 : 0.16, turn: yaw + (broken ? (luck(5) - 0.5) * 0.7 : 0), tilt: broken ? (luck(6) - 0.5) * 0.28 : 0, roll: broken ? (luck(7) - 0.5) * 0.34 : 0, shade: sh, round: true, worn: broken || (!o.cope && y + rh > lim - rh * 0.4) });
+        this.box(x + Math.sin(turn) * proud, g + y - (row === 0 ? 0.25 + (broken ? 0.16 * luck(8) : 0) : broken ? 0.04 : 0), z + Math.cos(turn) * proud, w * (broken ? 0.72 + 0.34 * luck(3) : airy ? 1.0 : 1.08), rh * (airy ? 0.93 + 0.17 * luck(10) : 1.1) * slump + (row === 0 ? 0.25 : 0), deep * (broken ? 0.7 + 0.3 * luck(4) : 1), { jit: broken ? 0.3 : airy ? 0.2 : 0.16, turn: yaw + (broken ? (luck(5) - 0.5) * 0.7 : 0), tilt: broken ? (luck(6) - 0.5) * 0.28 : 0, roll: broken ? (luck(7) - 0.5) * 0.34 : 0, shade: airy ? sh * (0.8 + 0.4 * luck(11)) : sh, round: true, worn: broken || (!o.cope && y + rh > lim - rh * 0.4) });
       }
     }
     if (o.cope) {
@@ -338,7 +363,8 @@ export class Builder {
         let q = s, i = 1, l = 0;
         for (; i < pts.length; i++) { l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); if (q <= l || i === pts.length - 1) break; q -= l; }
         const a = pts[i - 1], b = pts[i], u = l ? q / l : 0, x = a[0] + (b[0] - a[0]) * u, z = a[1] + (b[1] - a[1]) * u, t = s / total;
-        const lim = o.top ? o.top(t, x, z) : 1;
+        // none where the stones under it have come away, or it would hang in the air
+        const lim = o.top ? Math.min(o.top(t, x, z), o.top(Math.max(0, t - (size * 0.8) / total), x, z), o.top(Math.min(1, t + (size * 0.8) / total), x, z)) : 1;
         if (lim < 0.92 || o.hole?.(t, height, s)) continue;
         this.color = base;
         this.box(x, (o.ground ? o.ground(x, z) : 0) + height * 0.97, z, size * 0.4, size * (0.5 + r() * 0.35), thick * 0.95, { jit: 0.22, turn: Math.atan2(-(b[1] - a[1]), b[0] - a[0]), roll: (r() - 0.5) * 0.5, shade: 0.7 + r() * 0.5, round: true, worn: true });
@@ -448,7 +474,8 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           bc = mix(bc, vec3(0.30, 0.28, 0.26), smoothstep(0.66, 0.70, nb * 0.6 + na * 0.4) * 0.7 * (1.0 - aRoom.w));
         } else if (sf < 1.5) { // stone: lichen on top and to the weather
           float cob = step(1.035, vSurf), bas = step(1.015, vSurf) * (1.0 - cob), bare = 1.0 - 0.80 * step(1.005, vSurf) * (1.0 - bas); // basalt, and flags that feet keep clean
-          na = texture2D(tNoise, wrap * 0.09).r; nb = texture2D(tNoise, wrap * 0.42).a; // patches that run round a corner
+          if (abs(vEdge.x) + abs(vEdge.y) > 1e-4) wrap = tq + 0.37; // a dressed stone has faces, and on some walls the slanting picture below runs along them in stripes
+          na = texture2D(tNoise, wrap * 0.09).r; nb = texture2D(tNoise, wrap * 0.42).a; // on a boulder, patches that run round a corner
           vec2 ed = abs(vEdge) + (texture2D(tNoise, tq * 0.20).r - 0.5) * 0.12;
           bc *= 1.0 - 0.72 * (1.0 - 0.8 * smoothstep(0.35, 0.8, soft.y) * (1.0 - bas)) * smoothstep(0.76, 1.06, length(pow(max(ed, 0.0), vec2(5.0))) * 0.9 + 0.12); // a joint is dark because it is shut in: not along a top open to the sky
           float fine = texture2D(tNoise, tq * 1.3).a;
@@ -490,7 +517,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           bc *= 1.0 + 0.10 * rim;
           bc = mix(bc, vec3(0.270, 0.252, 0.214) * (0.55 + 0.9 * w1.a) * (0.85 + 0.3 * hb) * (1.0 - 0.45 * max(jx, jy)), gone * 0.92);
           bc *= 1.0 - 0.34 * gone * smoothstep(0.806, 0.780, peel);
-          bc = mix(bc, bc * vec3(0.50, 0.56, 0.38), damp * smoothstep(0.25, 0.65, nb * 0.6 + streak * 0.4));
+          bc = mix(bc, bc * vec3(0.62, 0.62, 0.47), damp * 0.8 * smoothstep(0.30, 0.72, nb * 0.6 + streak * 0.4));
           // lumps the brush went over, and the dints of the joints
           vec2 e = vec2(0.035, 0.0);
           float lx = texture2D(tNoise, (tq + e.xy) * 1.45 + 0.37).r - w1.r, ly = texture2D(tNoise, (tq + e.yx) * 1.45 + 0.37).r - w1.r;

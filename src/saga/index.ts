@@ -26,6 +26,7 @@ import { soFar } from '../story/sofar';
 import { keep } from '../game/postcard';
 import { CASE_OPENING, CROSSING, homes, HOUSES, OPENING, row, wonOn } from './houses';
 import './saga.css';
+import { recap } from '../story/recap';
 import type { Chapter, Clue, ClueId, If, Step } from './types';
 
 const KEY = 'skerrylight:week:';
@@ -224,6 +225,11 @@ export class Saga {
   };
 
   /** What the title says about it: the day she is on, or null before the first. */
+  /** What has happened up to now, and what is next, for whoever comes back to it. */
+  get sofar(): { sofar: string; next: string } {
+    return recap(this.chapters, this.kept.day, this.kept.step);
+  }
+
   get at(): string | null {
     const { day, step, done } = this.kept;
     const name = this.chapters[day]?.day ?? '';
@@ -376,13 +382,13 @@ export class Saga {
   }
 
   /** For the pause menu, while the week is under way. */
-  get now(): { day: string; task: string; go: (() => void) | null; homes: string } | null {
+  get now(): { day: string; sofar: string; task: string; go: (() => void) | null; homes: string } | null {
     const { game, state } = this.deps;
     const c = this.chapters[this.kept.day];
     if (!game.days || this.kept.done || !c) return null;
     const at = game.task?.at();
     const far = !!at && at.distanceTo(state.player.position) > 25;
-    return { day: ENGLISH[c.day] ?? c.day, task: game.task?.text ?? '', go: far && game.free && !state.player.boat && !state.lockup && this.deps.chase?.state !== 'running' ? () => game.director.run(this.skipTo(at!.clone())) : null, homes: (state.grave || this.pages.length ? casebook(this.pages) : '') + (this.alone ? '' : homes(new Set(this.chapters.slice(0, this.kept.day).map((d) => d.id)))) };
+    return { day: ENGLISH[c.day] ?? c.day, sofar: this.sofar.sofar, task: game.task?.text || this.sofar.next, go: far && game.free && !state.player.boat && !state.lockup && this.deps.chase?.state !== 'running' ? () => game.director.run(this.skipTo(at!.clone())) : null, homes: (state.grave || this.pages.length ? casebook(this.pages) : '') + (this.alone ? '' : homes(new Set(this.chapters.slice(0, this.kept.day).map((d) => d.id)))) };
   }
 
   private walkThere!: HTMLButtonElement;
@@ -604,7 +610,7 @@ export class Saga {
     const first = c.id === 'road' && this.kept.step === 0;
     if (first) yield* this.overIsland();
     yield* this.deps.game.travel(c.id === 'road' ? 'mainland' : 'island', first ? this.opening(CROSSING) : undefined);
-    game.openDay(c.hour, c.storm ?? 0);
+    game.openDay(this.slept(c, this.kept.step - 1) ? 0.272 : this.hourAfter(c, this.kept.step - 1), c.storm ?? 0);
     this.deps.world.look?.(this.skyAt(c, this.kept.step), 0);
     this.dress();
     ui.say([]);
@@ -613,7 +619,7 @@ export class Saga {
     const fresh = this.kept.step === 0 ? wonOn(this.chapters[this.kept.day - 1]?.id) : [];
     won.innerHTML = c.id === 'road' || this.alone ? '' : `${row(this.won, fresh.length)}${fresh.map((h) => `<p><b>${h.name}</b> ${h.why}</p>`).join('')}`;
     // Somebody who comes back to it after a while is told where they were.
-    const back = this.resumed ? soFar[c.id.replace('before-', '')] : undefined;
+    const back = !this.resumed || fresh.length ? '' : this.alone ? soFar[c.id.replace('before-', '')] : this.sofar.sofar;
     this.resumed = false;
     if (back) won.innerHTML += `<p class="sofar">${back}</p>`;
     this.houses.innerHTML = this.alone ? '' : row(this.won);
@@ -664,13 +670,30 @@ export class Saga {
       // Across a day the light moves on a little with everything she does.
       yield* this.play(c.steps[this.kept.step], c);
       this.easeFaces();
-      if (!c.steps.some((s) => s.do === 'gather' && s.hour !== undefined)) game.weather.day = Math.min(Math.max(game.weather.day, c.hour + (this.kept.step / c.steps.length) * 0.1), 1);
+      if (!this.slept(c, this.kept.step) && !this.timed(c)) game.weather.day = Math.min(Math.max(game.weather.day, this.hourAfter(c, this.kept.step)), 1);
     }
     game.task = null;
   }
 
+  /** Some days name their own hours, and keep to them. */
+  private timed(c: Chapter): boolean {
+    return c.steps.some((s) => s.do === 'gather' && s.hour !== undefined);
+  }
+
+  /** How late it is once this step is behind her. */
+  private hourAfter(c: Chapter, step: number): number {
+    return step < 0 || this.timed(c) ? c.hour : c.hour + (step / c.steps.length) * 0.1;
+  }
+
+  /** Friday night turns into Saturday morning at the old tomb, once this step is behind her. */
+  private slept(c: Chapter, step: number): boolean {
+    const dawn = c.steps.findIndex((s) => s.do === 'scene' && s.id === 'dawn');
+    return dawn >= 0 && step >= dawn;
+  }
+
   /** Wednesday goes red as Manus comes down to the landing. Thursday night has three of them: the rain on the lock-up, the moon she runs under, and what is there when it gets light. */
   private skyAt(c: Chapter, step: number): Look | null {
+    if (this.slept(c, step - 1)) return 'pearl';
     if (c.id === 'boat') return step < c.steps.findIndex((s) => s.do === 'gather' && s.at === 'landing' && s.hour !== undefined) ? 'pearl' : 'ember';
     if (c.steps[step]?.do === 'follow') return 'lantern';
     if (c.id !== 'run') return SKIES[c.id] ?? null;
@@ -2729,7 +2752,10 @@ export class Saga {
     if (id === 'morning') yield* this.morning();
     if (id === 'strand') yield* this.strand();
     if (id === 'cell' || id === 'out') yield* this.cell(id === 'out');
-    if (id === 'dawn') yield* game.tombDawn();
+    if (id === 'dawn') {
+      world.look?.('pearl', 2);
+      yield* game.tombDawn();
+    }
     if (id === 'bignight') yield* this.bigNight();
     if (id === 'slieveleague' || id === 'glengesh' || id === 'maghera') yield* this.setDown(id, set);
   }

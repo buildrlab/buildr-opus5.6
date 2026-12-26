@@ -24,6 +24,7 @@ import { Racers } from './wild/racers';
 import { Session } from './player/session';
 import { Wild } from './wild';
 import { Roam } from './wild/roam';
+import { Crowd } from './wild/crowd';
 import { Meetings } from './wild/meetings';
 import { Sights } from './wild/sights';
 
@@ -31,6 +32,7 @@ const EARTH = [new THREE.Color(0x4a3524), new THREE.Color(0x6a4c30), new THREE.C
 const WATER = new THREE.Color(0xbfd6dd);
 const v = new THREE.Vector3();
 const v2 = new THREE.Vector3();
+const shoulders = new THREE.Vector3();
 
 export interface LifeInternals {
   breath: Breath;
@@ -440,6 +442,8 @@ export function create(
       bits.update(dt);
       wild.flame.copy(keeper.flameWorld);
       meetings.update(dt, st);
+      Crowd.subject =
+        st.cinematic || st.player.riding || st.player.boat ? null : shoulders.copy(st.player.position).setY(st.player.position.y + 0.95);
       wild.update(dt, st, mind);
 
       breath.weather(dt, st, (world.object?.userData.moods as { snow?: number } | undefined)?.snow ?? 0);
@@ -503,6 +507,7 @@ export function create(
       shop.dispose();
       bits.dispose();
       meetings.dispose();
+      Crowd.subject = null;
       wild.dispose();
       roam.dispose();
       object.removeFromParent();

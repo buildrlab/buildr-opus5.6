@@ -48,7 +48,7 @@ const RECIPES = {
   /** Wednesday, the boat: hardly a breath, a pearl of a day with sea and sky the one colour. */
   pearl: { cover: 0.30, high: [1.35, 1.14, 0.98], mid: [1.22, 1.08, 0.98], low: [1.06, 1.0, 0.95], glow: [1.05, 1.0, 0.95], sun: [0.90, 0.88, 0.84], amb: [1.12, 1.08, 1.02], grey: 0.38, haze: 2.6, race: 0.3 },
   /** Wednesday evening, before the race: the whole west on fire, and not a good red. */
-  ember: { cover: 0.55, high: [0.52, 0.50, 0.52], mid: [0.86, 0.62, 0.46], low: [0.98, 0.52, 0.32], glow: [1.22, 0.58, 0.34], sun: [1.15, 0.62, 0.44], amb: [0.82, 0.74, 0.76], lit: [1.25, 0.58, 0.40], shade: [0.62, 0.42, 0.40], grey: 0.18, haze: 1.1, race: 1.6 },
+  ember: { cover: 0.55, high: [0.52, 0.52, 0.58], mid: [0.80, 0.62, 0.56], low: [0.90, 0.58, 0.46], glow: [1.22, 0.58, 0.34], sun: [1.15, 0.62, 0.44], amb: [0.82, 0.74, 0.76], lit: [1.25, 0.58, 0.40], shade: [0.62, 0.42, 0.40], grey: 0.18, haze: 0.7, race: 1.6 },
   /** Thursday morning, when he is found: no sun, no shadow, no colour, no far side to the world. */
   white: { cover: 1, lid: 1, high: [1.7, 1.8, 1.9], mid: [1.45, 1.5, 1.56], low: [1.10, 1.14, 1.19], glow: [1.0, 1.05, 1.12], sun: [0.09, 0.09, 0.10], amb: [1.36, 1.38, 1.42], lit: [1.0, 1.03, 1.07], shade: [1.45, 1.42, 1.42], grey: 1, haze: 3.6, race: 0.3, mist: 0.55, mistTop: 62, wet: 0.45 },
   /** Thursday night, in the cell: rain, and the moon somewhere behind it. */

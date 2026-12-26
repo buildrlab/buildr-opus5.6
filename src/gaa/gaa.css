@@ -3,9 +3,9 @@
 .gaa.on { opacity: 1; visibility: visible; }
 .gaa p { margin: 0; }
 #ui.sport :is(.lamps, .found) { opacity: 0 !important; }
-#ui.sport:not([data-device='touch']) .low { bottom: calc(var(--safe) + 116px); }
+#ui.sport:not([data-device='touch']) .low { bottom: calc(var(--edge, var(--safe)) + 116px); }
 #ui:has(.layer.on) .gaa, .photographing .gaa { visibility: hidden; }
-.g-top { position: absolute; top: calc(var(--safe) - 2px); left: 50%; translate: -50% 0; text-align: center; text-shadow: 0 1px 8px #000c, 0 0 2px #0009; }
+.g-top { position: absolute; top: calc(var(--edge, var(--safe)) - 2px); left: 50%; translate: -50% 0; text-align: center; text-shadow: 0 1px 8px #000c, 0 0 2px #0009; }
 .g-title { font: italic 20px/1.2 'Fell', Georgia, serif; }
 .g-score { font: 500 58px/1 'Alegreya Sans', sans-serif; letter-spacing: 0.01em; font-variant-numeric: lining-nums tabular-nums; }
 .g-score small { margin-left: 0.35em; font-size: 0.5em; opacity: 0.85; vertical-align: 0.12em; }
@@ -20,7 +20,7 @@
 .g-dots .sides { display: grid; gap: 5px; justify-items: end; }
 .g-dots .sides span { display: flex; align-items: center; gap: 7px; }
 .g-dots .sides b { font: 500 15px/1 'Alegreya Sans', sans-serif; margin-right: 4px; }
-.g-wind { position: absolute; top: var(--safe); left: var(--safe); display: flex; align-items: center; gap: 9px; text-shadow: 0 1px 5px #000c; }
+.g-wind { position: absolute; top: var(--edge, var(--safe)); left: var(--safe); display: flex; align-items: center; gap: 9px; text-shadow: 0 1px 5px #000c; }
 .g-wind svg { width: 44px; height: 44px; }
 .g-wind circle { fill: rgb(7 20 25 / 0.5); stroke: rgb(235 230 214 / 0.45); }
 .g-wind path { fill: var(--lamp); transform-origin: 20px 20px; transition: transform 0.25s; }
@@ -33,7 +33,7 @@
 .g-shout small { display: block; font: 500 0.42em/1.3 'Alegreya Sans', sans-serif; }
 .g-shout:is(.wide, .note) small { font-size: 0.55em; }
 @keyframes g-shout { from { opacity: 0; scale: 0.7; } }
-.g-foot { position: absolute; left: 0; right: 0; bottom: var(--safe); display: grid; justify-items: center; gap: 11px; padding-inline: var(--safe); }
+.g-foot { position: absolute; left: 0; right: 0; bottom: var(--edge, var(--safe)); display: grid; justify-items: center; gap: 11px; padding-inline: var(--safe); }
 .g-tip { font-size: 18px; text-align: center; text-wrap: balance; padding: 6px 15px; border-radius: 3px; background: rgb(7 20 25 / 0.62); }
 .g-tip:empty { display: none; }
 .g-meter { position: relative; width: min(380px, 62vw); height: 20px; border: 1px solid rgb(235 230 214 / 0.75); border-radius: 5px; background: var(--paint, none) rgb(7 20 25 / 0.75); opacity: 0; transition: opacity 0.15s; }
@@ -52,7 +52,7 @@
 .g-point.left { translate: calc(-50% - min(33vw, 330px)) -50%; rotate: -90deg; }
 .g-point.right { translate: calc(-50% + min(33vw, 330px)) -50%; rotate: 90deg; }
 /* All the games, on one card. */
-.g-games { position: absolute; inset: 0; margin: auto; width: min(560px, calc(100vw - 2 * var(--safe))); height: max-content; max-height: calc(100vh - 2 * var(--safe)); max-height: calc(100dvh - 2 * var(--safe)); box-sizing: border-box; padding: 16px; display: flex; flex-direction: column; gap: 11px; border-radius: 6px; background: rgb(7 20 25 / 0.92); opacity: 0; visibility: hidden; transition: opacity 0.2s, visibility 0.2s; }
+.g-games { position: absolute; inset: 0; margin: auto; width: min(560px, calc(100vw - 2 * var(--safe))); height: max-content; max-height: calc(100vh - 2 * var(--edge, var(--safe))); max-height: calc(100dvh - 2 * var(--edge, var(--safe))); box-sizing: border-box; padding: 16px; display: flex; flex-direction: column; gap: 11px; border-radius: 6px; background: rgb(7 20 25 / 0.92); opacity: 0; visibility: hidden; transition: opacity 0.2s, visibility 0.2s; }
 .g-games.on { opacity: 1; visibility: visible; pointer-events: auto; }
 .g-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 .g-tabs button { font: italic 21px/1.2 'Fell', Georgia, serif; }
@@ -109,7 +109,7 @@
 .g-score .pair b.away:last-child { color: #ff9aa8; }
 .g-score .pair em { width: 10px; }
 .gaa .g-tap { display: none; }
-[data-device='touch'] .gaa.game .g-tap { display: grid; place-items: center; position: absolute; right: calc(var(--safe) + 84px); bottom: calc(var(--safe) + 74px); width: 68px; height: 68px; padding: 0; border-radius: 50%; font-size: 17px; pointer-events: auto; touch-action: none; }
+[data-device='touch'] .gaa.game .g-tap { display: grid; place-items: center; position: absolute; right: calc(var(--safe) + 84px); bottom: calc(var(--edge, var(--safe)) + 74px); width: 68px; height: 68px; padding: 0; border-radius: 50%; font-size: 17px; pointer-events: auto; touch-action: none; }
 [data-device='touch'] .gaa.game .g-foot { right: 175px; }
 [data-device='touch'] .gaa.game .g-meter { width: 100%; }
 .gaa.game .g-title { display: block; font: 500 21px/1.1 'Alegreya Sans', sans-serif; font-variant-numeric: lining-nums tabular-nums; }
@@ -119,7 +119,7 @@
   .g-score .pair b { font-size: 14px; }
 }
 /* A goal seen again: bars above and below, and nothing else but how to skip it. */
-.g-again { position: absolute; left: 50%; bottom: calc(var(--safe) + 4px); translate: -50% 0; display: none; align-items: center; gap: 9px; font-size: 18px; white-space: nowrap; padding: 6px 15px; border-radius: 3px; background: rgb(7 20 25 / 0.62); }
+.g-again { position: absolute; left: 50%; bottom: calc(var(--edge, var(--safe)) + 4px); translate: -50% 0; display: none; align-items: center; gap: 9px; font-size: 18px; white-space: nowrap; padding: 6px 15px; border-radius: 3px; background: rgb(7 20 25 / 0.62); }
 .g-again i { width: 11px; height: 11px; border-radius: 50%; background: #ff5a3c; animation: g-live 1.1s steps(2, jump-none) infinite; }
 @keyframes g-live { to { opacity: 0.25; } }
 .gaa.again .g-again { display: flex; }

@@ -7,7 +7,7 @@ import { makeCloudNoise } from './noise3';
 import { CloudMap } from './clouds';
 import { Atmosphere, shared, tomb as tombLight } from './atmosphere';
 import { Grain } from './grain';
-import { makeLandTextures, makeWay, shadeLand, makeTerrainMaterial, SunMap } from './land';
+import { hearth, makeLandTextures, makeWay, shadeLand, makeTerrainMaterial, SunMap } from './land';
 import { Beams, Shine, Weather } from './effects';
 import { buildPlaces } from './places';
 import { makeNoiseTexture } from './noisetex';
@@ -208,6 +208,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     inCave: (x, z) => (away ? main!.inside(x, z) : cave.inside(x, z)),
     update(dt: number, state: GameState) {
       if (away) {
+        hearth.value.w = 0;
         const cavesNear = main!.where(state.player.position, ctx.camera.position);
         tombLight.here = tombLight.on = false;
         atmosphere.update(dt, state);
@@ -261,6 +262,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       }
       beams.update(ctx.camera.position);
       shine.update(dt, atmosphere, state.time);
+      shine.near(ctx.camera.position, hearth.value);
       burst.update(state.storm);
       weather.update(dt, state);
       terrain.update(ctx.camera.position);
