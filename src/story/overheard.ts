@@ -156,7 +156,7 @@ export const overheard: readonly Overheard[] = [
     ['delia', "It's yourself, Packie. Your tea is cold.", 'packie'],
   ], { after: 'talk:sorcha:2', marks: ['boat-late'], before: 'scene:adrift' }),
   between('race-won', 'boat', [
-    ['tadhg', 'She beat three men!'],
+    ['tadhg', 'She beat two men!'],
     ['grainne', 'She did. Shut your mouth, now, till they pass.'],
     ['tadhg', "It's shut. It's only smiling.", 'grainne'],
   ], { after: 'play:row', marks: ['row:good'] }),

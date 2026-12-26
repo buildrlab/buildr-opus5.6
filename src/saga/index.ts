@@ -235,6 +235,9 @@ export class Saga {
       yield () => !ui.speaking;
       yield 0.8;
       ui.say([{ who: HER, text: "That's eight. I counted.", hold: 4 }]);
+      yield () => !ui.speaking;
+      yield 1;
+      ui.toast('The race, the pitch, the boats: they are all in the menu, any day', 6);
     })());
   }
 
@@ -470,9 +473,15 @@ export class Saga {
     const { game, state } = this.deps;
     const c = this.chapters[this.kept.day];
     if (!game.days || this.kept.done || !c) return null;
+    return { day: ENGLISH[c.day] ?? c.day, sofar: this.sofar.sofar, task: game.task?.text || this.sofar.next, go: this.shortcut, homes: (state.grave || this.pages.length ? casebook(this.pages) : '') + (this.alone ? '' : homes(new Set(this.chapters.slice(0, this.kept.day).map((d) => d.id)))) };
+  }
+
+  /** Sets her down where she is going, if it is far and nothing stands in the way of it. */
+  private get shortcut(): (() => void) | null {
+    const { game, state } = this.deps;
     const at = game.task?.at();
     const far = !!at && at.distanceTo(state.player.position) > 25;
-    return { day: ENGLISH[c.day] ?? c.day, sofar: this.sofar.sofar, task: game.task?.text || this.sofar.next, go: far && game.free && !state.player.boat && !state.lockup && this.deps.chase?.state !== 'running' ? () => game.director.run(this.skipTo(at!.clone())) : null, homes: (state.grave || this.pages.length ? casebook(this.pages) : '') + (this.alone ? '' : homes(new Set(this.chapters.slice(0, this.kept.day).map((d) => d.id)))) };
+    return far && game.free && !state.player.boat && !state.lockup && this.deps.chase?.state !== 'running' ? () => game.director.run(this.skipTo(at!.clone())) : null;
   }
 
   private walkThere!: HTMLButtonElement;
@@ -487,7 +496,7 @@ export class Saga {
   }
   private jump(): void {
     if (!this.offered) return;
-    this.now?.go?.();
+    this.shortcut?.();
   }
 
   /** Every frame. */
@@ -920,6 +929,11 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     this.deps.life.people?.gather?.(null);
     this.due.clear();
     this.wake();
+    // Facing whoever is there to be said good morning to, once they are.
+    yield 0.2;
+    const { player } = this.deps.state;
+    const near = game.task && this.nextToGreet();
+    if (near) game.stage.place(player.position.clone(), Math.atan2(near.x - player.position.x, near.z - player.position.z));
     stage.camera.release(0);
     stage.camera.behindPlayer();
     stage.cinematic(false);

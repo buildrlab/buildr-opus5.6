@@ -355,7 +355,58 @@ const tails = (bone: (name: string) => number): THREE.BufferGeometry => {
   return all;
 };
 
+/** What the two from the mainland have on: jerseys out of the same shop as the boats, with a white band across them. */
+const crew = {
+  body: 0x2c4a78,
+  sleeve: 0x2c4a78,
+  collar: 0xe6e2d6,
+  trousers: 0x23262c,
+  boots: 0x1c2024,
+  wellies: true,
+  knit: true,
+  neck: 'none',
+  wear: [
+    wear.trousers(0x23262c, 'serge', 0.2),
+    wear.wellingtons(0x1c2024),
+    wear.shirt(0xe6e2d6, 0.26, 0.004, 0, 0.0075),
+    wear.welt(0x24406a, 0.935, 0.985, 0.009),
+  ],
+} satisfies Partial<FolkLook>;
+
 export const STRANGERS: Record<GuestId, FolkLook> = {
+  rower1: {
+    ...crew,
+    scale: 1.12,
+    girth: 1.34,
+    face: {
+      skin: 0xe2b096,
+      brow: 0x3a2a1e,
+      iris: 0x5b7a8c,
+      ruddy: 0.85,
+      stubble: 0.9,
+      beard: 0x3a2a1e,
+      bushy: 1.6,
+      bones: { age: 0.4, man: true, full: 0.6, jaw: 1.16, long: 1, ridge: 0.9, hood: 0.3, lips: 1, nose: { long: 1, wide: 1.25, hump: 0.4 } },
+    },
+    hair: hair(0x2a1d14, 0x4c3626, 0x7a5f48, 0.08, { fringe: false, back: 0.6 }),
+  },
+  rower2: {
+    ...crew,
+    scale: 1.04,
+    girth: 1.04,
+    face: {
+      skin: 0xeac1a8,
+      brow: 0xa8773e,
+      iris: 0x6c8f7a,
+      ruddy: 0.7,
+      freckles: 0.4,
+      stubble: 0.3,
+      beard: 0xa8773e,
+      bushy: 1.1,
+      bones: { age: 0.25, man: true, full: -0.2, jaw: 1.02, long: 1.06, ridge: 0.5, lips: 0.9, nose: { long: 1.12, wide: 0.98 } },
+    },
+    hair: hair(0x7a5226, 0xb07f42, 0xdcb277, 0.1, { fringe: true, back: 0.8 }),
+  },
   manus: {
     scale: 1.09,
     girth: 1.03,

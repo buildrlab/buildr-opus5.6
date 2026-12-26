@@ -349,6 +349,14 @@ export function create(
     racers,
     people,
     crews: people.crews,
+    sea: {
+      dolphins: (boat, state, seconds) => wild.bow.join(boat, state, seconds),
+      gannets(at, seconds) {
+        const flock = wild.flocks.find((f) => f.sp === 'gannet' && f.presence > 0.5);
+        flock?.shoal(at, ctx.quality === 'low' ? 5 : 9, seconds);
+        return !!flock;
+      },
+    },
     wrens,
     toy,
     puca,

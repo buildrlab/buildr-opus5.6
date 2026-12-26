@@ -266,8 +266,14 @@
 }
 /* The way to walk without walking is up there too, so a hint starts to the right of it. */
 @media (max-height: 480px) and (orientation: landscape) {
-  .week:not(.sport)[data-device='touch'].playing:not(.scene):has(.walks.on.far) .hint:not([data-hint='leap'], [data-hint='whistle'], [data-hint='gap'], [data-hint='snap']) { margin-left: 270px; margin-right: 128px; max-width: none; }
+  .week:not(.sport)[data-device='touch'].playing:not(.scene):has(.walks.on.far) .hint:not([data-hint='leap'], [data-hint='whistle'], [data-hint='gap'], [data-hint='snap']) { position: relative; left: 71px; width: max-content; max-width: min(100%, 100vw - 410px); }
 }
+/* A note in passing goes where the hint would be, and a hint waits for it at any size. */
+@media (max-height: 480px) and (orientation: landscape) {
+  .week:not(.sport)[data-device='touch'].playing:not(.scene):has(.walks.on) .toast { left: calc(50% + 71px); max-width: calc(100vw - 410px); }
+  .week:not(.sport)[data-device='touch'].playing:not(.scene):has(.walks.on):not(:has(.say.on)) .toast { top: calc(var(--edge) + 70px); }
+}
+.week:not(.sport).playing:not(.scene):has(.toast.on) .hint:not([data-hint='leap'], [data-hint='whistle'], [data-hint='gap'], [data-hint='snap']) { visibility: hidden; }
 @media (max-height: 480px) and (orientation: landscape) { .week.big:not(.sport)[data-device='touch'].playing:not(.scene) .low { top: calc(var(--edge) + 78px); } }
 /* The name of a place over the first look at it, wherever the light happens to be. */
 .titled .place span { color: #fff1c4; text-shadow: 0 0 3px #000c, 0 1px 10px #000c, 0 0 24px #0009; }

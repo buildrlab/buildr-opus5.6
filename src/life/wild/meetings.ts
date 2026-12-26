@@ -111,6 +111,7 @@ export class Meetings {
     const pass = (get: () => Flock | null | undefined, long: number) => ({ who: flock(get, long), lasts: 11, size: 0.03 });
     const shore = () => wild.abroad?.flocks[wild.abroad.shore];
     const gulls = () => wild.abroad?.flocks[1];
+    const home = () => wild.flocks.find((f) => f.sp === 'gull' && f.presence > 0.5);
     const boat = (st: GameState) => strand(st) && world.mainland!.sites.slip.position.distanceTo(st.player.position) < 90;
     this.list = [
       {
@@ -155,6 +156,9 @@ export class Meetings {
         lasts: 22,
       },
       { name: 'hare', day: 3, after: 30, ...hares(false) },
+      { name: 'seal', day: 3, after: 12, fits: (st) => this.had.length > 0 && !NIGHT(st), ...seal },
+      // Down to the slip with her, for whatever is going there.
+      { name: 'gulls', day: 3, after: 70, fits: (st) => !NIGHT(st), start: () => !!home()?.pass(this.either()), ...pass(home, 1.35) },
       { name: 'crows', day: 4, after: 40, fits: (st) => this.crowsFit(st), start: () => this.hoodies(), ...pass(() => this.crows, 0.95) },
       { name: 'hare', day: 5, after: 40, fits: (st) => !st.grave, ...hares(false) },
       {
@@ -172,6 +176,8 @@ export class Meetings {
       },
       { name: 'gannets', day: 6, after: 40, start: (st) => this.gannets(st), who: flock(() => this.diving, 1.9), lasts: 40, size: 0.03 },
       { name: 'seal', day: 6, after: 15, fits: () => this.had.length > 0, ...seal },
+      // In off the sea, out of the wind.
+      { name: 'gulls', day: 6, after: 18, fits: (st) => this.had.includes('gannets') && !NIGHT(st), start: () => !!home()?.pass(this.either()), ...pass(home, 1.35) },
       { name: 'hares boxing', day: 7, after: 40, ...hares(true) },
     ];
     this.off = [

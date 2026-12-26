@@ -77,9 +77,10 @@ export function timber(roughness: number): THREE.MeshStandardMaterial {
 }
 
 /** `hers`: the one with the name on her. */
-export function tarred(hers: boolean): THREE.MeshStandardMaterial {
+/** `paint` is a coat of house paint over the tar, from the water up. */
+export function tarred(hers: boolean, paint?: number): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide });
-  patch(m, 'tarred', LETTERS, /* glsl */ `
+  patch(m, 'tarred', `uniform vec4 uPaint; ${LETTERS}`, /* glsl */ `
     // Brushed on along her, one coat over another, over canvas drawn tight on the ribs.
     float brush = veil(vec2(vAt.z * 1.4, atan(vAt.x, vAt.y - 0.4) * 34.0));
     float pool = veil(vec2(vAt.z * 5.0, atan(vAt.x, vAt.y - 0.4) * 7.0));
@@ -92,12 +93,15 @@ export function tarred(hers: boolean): THREE.MeshStandardMaterial {
     diffuseColor.rgb *= 0.72 + 0.5 * brush + 0.35 * patchy;
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.30, 0.27), 0.5 * line);
     diffuseColor.rgb *= 1.0 - 0.35 * below;
+    // Brushed on over the ribs, and only chipped here and there: they are nearly new.
+    float coat = uPaint.w * smoothstep(0.10, 0.125, vAt.y + 0.02 * pool) * (1.0 - 0.6 * smoothstep(0.86, 0.9, veil(vec2(vAt.z * 24.0, vAt.y * 46.0 + 9.0))));
+    diffuseColor.rgb = mix(diffuseColor.rgb, uPaint.rgb * (0.86 + 0.18 * brush - 0.12 * rib), coat);
     // Her name on both bows, reading from left to right on each.
     float across = (vAt.z - 0.95) / 0.95;
     float name = lettered(vec2(vAt.x > 0.0 ? 1.0 - across : across, (vAt.y - 0.27 - 0.06 * across) / 0.178)) * (0.72 + 0.28 * brush);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.72, 0.66), name);
     rise = 0.0016 * brush + 0.0022 * pool + 0.004 * rib + 0.00016 * weave + 0.001 * patchy + 0.0006 * name;`,
-  'roughnessFactor = clamp(0.38 + 0.4 * pool - 0.1 * brush + 0.3 * line - 0.24 * below, 0.12, 1.0);', { uName: painted, uShows: hers ? shows : { value: 0 } });
+  'roughnessFactor = clamp(0.38 + 0.4 * pool - 0.1 * brush + 0.3 * line - 0.24 * below, 0.12, 1.0);', { uName: painted, uShows: hers ? shows : { value: 0 }, uPaint: { value: new THREE.Vector4(...new THREE.Color(paint ?? 0).toArray(), paint === undefined ? 0 : 1) } });
   return m;
 }
 

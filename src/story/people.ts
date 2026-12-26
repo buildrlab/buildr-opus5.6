@@ -7,7 +7,7 @@ import type { StoryLine } from '../core/types';
 
 export type PersonId = 'nora' | 'packie' | 'sorcha' | 'tadhg' | 'grainne' | 'colm' | 'ingrid' | 'delia';
 /** Not of the eight: Manus Friel, who has the far field, Condy Boyce, who buys sheep, and the sergeant. And three guards who come out after her. They are only about when the week brings them in. */
-export type GuestId = 'manus' | 'condy' | 'sergeant' | 'garda1' | 'garda2' | 'garda3' | 'county';
+export type GuestId = 'manus' | 'condy' | 'sergeant' | 'garda1' | 'garda2' | 'garda3' | 'county' | 'rower1' | 'rower2';
 export type AnyId = PersonId | GuestId;
 export const guests: readonly { id: GuestId; name: string; called: string }[] = [
   { id: 'manus', name: 'Manus Friel', called: 'Manus' },
@@ -18,6 +18,9 @@ export const guests: readonly { id: GuestId; name: string; called: string }[] = 
   { id: 'garda3', name: 'Garda Kerr', called: 'Garda Kerr' },
   // He comes on the last day to ask who would leave, and nobody has thought to ask him his name.
   { id: 'county', name: 'The county man', called: 'The county man' },
+  // The two who come out on Wednesday to race her, in jerseys that match.
+  { id: 'rower1', name: 'The big one', called: 'The big one' },
+  { id: 'rower2', name: 'The other one', called: 'The other one' },
 ];
 /** Where somebody belongs. The slip is the landing; the yard is in front of the pub. */
 export type Haunt = 'slip' | 'bench' | 'moor' | 'pitch' | 'path' | 'cliff' | 'yard';

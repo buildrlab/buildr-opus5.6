@@ -1452,9 +1452,9 @@ export class People implements Asked {
   };
   /** She is over the line. The crew that is ahead of the other has beaten it, and her too unless she `won`. */
   private rowed(won: boolean, her: THREE.Vector3): void {
-    const out = this.list.filter((p) => p.boat);
+    const out: Islander<AnyId>[] = this.everybody.filter((p) => p.boat);
     // Whoever beat her has gone on past.
-    const gone = (p: Islander) => {
+    const gone = (p: Islander<AnyId>) => {
       const { position: a, yaw } = p.boat!;
       return (a.x - her.x) * Math.sin(yaw) + (a.z - her.z) * Math.cos(yaw);
     };

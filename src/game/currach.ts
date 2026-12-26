@@ -218,7 +218,7 @@ export class Currach {
   private stroked = -9;
   private struck = 0;
 
-  constructor(private ctx: Ctx, private world: World, private colliders: ColliderIndex, private state: GameState, pier: { position: THREE.Vector3; yaw: number }, private quiet = false) {
+  constructor(private ctx: Ctx, private world: World, private colliders: ColliderIndex, private state: GameState, pier: { position: THREE.Vector3; yaw: number }, private quiet = false, paint?: number) {
     const c = Math.cos(pier.yaw);
     const s = Math.sin(pier.yaw);
     const at = (x: number, z: number) => new THREE.Vector3(pier.position.x + x * c + z * s, 0, pier.position.z - x * s + z * c);
@@ -237,7 +237,7 @@ export class Currach {
 
     const { tar, wood, lid } = hullGeometry();
     const shadows = ctx.quality !== 'low';
-    const skinMesh = new THREE.Mesh(tar, tarred(!quiet));
+    const skinMesh = new THREE.Mesh(tar, tarred(!quiet, paint));
     const woodMesh = new THREE.Mesh(wood, timber(0.82));
     // Nothing to see, but the sea is not drawn where it lies, and so never inside the boat.
     const dry = new THREE.Mesh(lid, new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true, side: THREE.DoubleSide }));

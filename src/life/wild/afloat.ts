@@ -47,6 +47,20 @@ export class BowRiders extends Herd {
   private wait = 14;
   private stay = 0;
   private here = false;
+  /** Asked for: they come up close by, and at once, or stay on if they are here. False if there is not the water for them, or they are leaving. */
+  join(boat: Afloat, st: GameState, seconds: number): boolean {
+    if (st.storm > ROUGH || this.world.heightAt(boat.position.x, boat.position.z) > st.tide - 2.2) return false;
+    if (this.here) {
+      if (this.stay < 0) return false;
+      this.stay = Math.max(this.stay, seconds);
+      return true;
+    }
+    this.wait = 0;
+    this.near = seconds;
+    return true;
+  }
+  /** Seconds they will stay, when they were asked. */
+  private near = 0;
   constructor(
     ctx: Ctx,
     private world: World,
@@ -79,10 +93,15 @@ export class BowRiders extends Herd {
       if (!boat || this.wait > 0) return;
       // Out of the deep behind her, on the quarter.
       this.here = true;
-      this.stay = 34 + this.rng() * 22;
+      const { near } = this;
+      this.near = 0;
+      this.stay = near || 34 + this.rng() * 22;
       const a = boat.yaw + Math.PI + (this.rng() - 0.5) * 1.2;
       for (const d of this.pod) {
-        d.p.set(boat.position.x + Math.sin(a) * 42 + d.side, st.tide - 2.5, boat.position.z + Math.cos(a) * 42 + d.ahead * 2);
+        const off = near ? 15 : 42;
+        d.p.set(boat.position.x + Math.sin(a) * off + d.side, st.tide - 2.5, boat.position.z + Math.cos(a) * off + d.ahead * 2);
+        // On their way up, and not there all at once.
+        if (near) d.beat = 1.2 + 0.2 * d.side;
         d.yaw = a + Math.PI;
         d.v.set(0, 0, 0);
       }

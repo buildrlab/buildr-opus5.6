@@ -27,6 +27,8 @@ export const LIVELY: Record<AnyId, number> = {
   garda2: 0.5,
   garda3: 0.6,
   county: 0.45,
+  rower1: 0.9,
+  rower2: 0.8,
 };
 
 const LIFT = new THREE.Vector3();

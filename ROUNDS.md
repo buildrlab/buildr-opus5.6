@@ -781,3 +781,15 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 775 | After the match Delia said eleven people were eating, and there was nobody at her table. | Five of the islanders stand round her with a bun each. |
 | 776 | Colm, home from the gale by an hour, was alone on the open beach in the rain. | He, Packie and Ingrid are at the pub door out of the weather, being fed, when he takes out the letter. |
 | 777 | When Delia left her table, her teapot could stay behind in mid-air. | It goes when the table goes. |
+| 778 | Wednesday's race had 80 seconds of water with nothing on it. | The two men shout across at her, one goes wide at the buoy, Tadhg roars from the strand, and dolphins come up at her bow. |
+| 779 | She said gannets were diving when they were still specks behind her. | They are called in well ahead, and come down beside the way home while she says it. |
+| 780 | The men from the mainland were Sorcha and Colm, sitting in the wrong boats. | Two new men in blue jerseys row against her in the week, and the lines about three men now say two. |
+| 781 | Eight people live on the island, and nearly two hundred were on the strand for the race. | Sorcha says who came, everybody belonging to the two men, and there are far fewer of them. |
+| 782 | All three boats were the same black, and the marks along the top could not be told apart from them. | The other two are painted, green and red, the same as their marks. |
+| 783 | Held upright, a phone showed only her own boat in the race. | The camera stands further back and higher, so the boats beside her come into the picture. |
+| 784 | The walks to Sorcha on Wednesday and back to Nóra on Saturday were long and quiet. | Gulls go over with her, a seal may come up to look, and the walk after the race is shorter. |
+| 785 | The morning after the week opened on an empty road, with a prompt to talk to somebody behind her. | She wakes facing whoever is nearest to say good morning to. |
+| 786 | Once she had greeted all eight there was nothing to say what else the island had. | A note says that the race, the pitch and the boats are all in the menu. |
+| 787 | On a phone held sideways, how to walk was squeezed into a column one word wide when "Skip the walk" was showing. | It is two or three lines, clear of the buttons on both sides. |
+| 788 | "Skip the walk" did nothing on the morning after the week. | It takes her to whoever is next. |
+| 789 | On a phone, a note in passing was written across the goal, the buttons and the hint. | It has a place of its own beside the buttons, and a hint waits until it has gone. |

@@ -17,6 +17,7 @@ import { Chase, gapText } from '../race/chase';
 import { findCourse, type Course, type Mark } from './course';
 import { clock, Hud } from './hud';
 import { Buoys } from './look';
+import { Round } from './round';
 
 export interface Deps {
   state: GameState;
@@ -32,6 +33,8 @@ export interface Deps {
 }
 
 const KEY = 'skerrylight:row:';
+/** The other two boats, the same colours as their marks on the way round (see BOATS in hud.ts). */
+const PAINT = [0x1f7a45, 0xa82a25];
 /** Lanes, outwards from the middle. The last is hers. */
 const LANES = [-3.6, 4.6, 0.5];
 /** Seconds a whole stroke takes at full effort: see Currach.row. */
@@ -66,6 +69,7 @@ class Rowing implements Sport {
   private hud: Hud;
   private buoys: Buoys;
   private wisp: Chase;
+  private round: Round;
   private rivals: Rival[] = [];
   private phase: Phase = 'line';
   private t = 0;
@@ -91,6 +95,8 @@ class Rowing implements Sport {
   private held = false;
   private yaw = 0;
   private wide = 0;
+  /** How much further off the camera is on an upright phone. */
+  private stand = 1.25;
   private near = new THREE.Vector3();
   private look = new THREE.Vector3();
   private fresh = true;
@@ -107,6 +113,8 @@ class Rowing implements Sport {
     this.buoys = new Buoys(ctx, deps.world, deps.state, course);
     this.wisp = new Chase(ctx, `${KEY}run:${ctx.seed}`);
     this.object.add(this.buoys.object, this.wisp.object);
+    const { state, world, life, boat, say } = deps;
+    this.round = new Round({ ctx, state, world, life, course, rivals: this.rivals, her: boat, say, shore: this.heart.copy(deps.pier.position) });
   }
 
   prompt(): string | null {
@@ -122,7 +130,7 @@ class Rowing implements Sport {
     const { boat, player, state, pier } = deps;
     if (!this.rivals.length) {
       for (let i = 0; i < 2; i++) {
-        const other = new Currach(this.ctx, deps.world, deps.colliders, state, pier, true);
+        const other = new Currach(this.ctx, deps.world, deps.colliders, state, pier, true, PAINT[i]);
         other.manned = true;
         this.object.add(other.object);
         this.rivals.push({ boat: other, s: 0, class: 1, time: 0, beat: 0 });
@@ -137,7 +145,9 @@ class Rowing implements Sport {
     this.hud.show(true);
     this.lineUp();
     deps.say([
-      { text: 'Out round the buoy and home. Sorcha built all three boats, so nobody can blame the boat.', hold: 4 },
+      state.week
+        ? { text: 'Out round the buoy and home. Their boats came out of a shop. Yours is hardly dry.', hold: 4 }
+        : { text: 'Out round the buoy and home. Sorcha built all three boats, so nobody can blame the boat.', hold: 4 },
     ]);
   }
 
@@ -168,11 +178,12 @@ class Rowing implements Sport {
         if (!some.some(({ at }) => Math.hypot(at.x - s.at.x, at.z - s.at.z) < 0.6)) some.push(s);
       }
       if (!some.length) return;
-      this.heart = some.reduce((v, { at }) => v.add(at), new THREE.Vector3()).divideScalar(some.length);
+      some.reduce((v, { at }) => v.add(at), this.heart.set(0, 0, 0)).divideScalar(some.length);
       this.throng = new Throng(ctx, some);
       this.object.add(this.throng.object);
     }
-    this.throng.fill(1);
+    // In the week it is only who came out from the mainland with the two.
+    this.throng.fill(this.deps.state.week ? 0.4 : 1);
     this.throng.object.visible = true;
   }
 
@@ -184,13 +195,14 @@ class Rowing implements Sport {
     if (home && !this.wasHome) this.ctx.events.emit('crowd:roar', { position: this.heart.clone(), size: this.finished === 1 ? 0.7 : 0.35, mood: 'joy' });
     this.wasHome = home;
     // Up for the start, and for the last of the way in.
-    const near = this.phase === 'race' && this.course.length - this.s < 60;
+    const near = this.phase === 'race' && this.course.length - this.s < 95;
     this.throng.update(dt, home && this.t < 6 ? [1, 0.7, 0.5][this.finished - 1] : near ? 0.6 : 0, 0);
   }
 
   /** Everybody back to the line, bows level. */
   private lineUp(): void {
     const { boat, state, life } = this.deps;
+    this.round.begin();
     this.phase = 'line';
     this.counted = 4;
     this.t = this.time = this.s = this.finished = this.lost = this.streak = this.most = this.stroke = this.crabs = this.early = this.late = this.idle = 0;
@@ -202,7 +214,8 @@ class Rowing implements Sport {
     this.rivals.forEach((r, i) => {
       this.moorAt(r.boat, LANES[i]);
       Object.assign(r, { s: 0, time: 0, beat: 0, class: (i === first ? 1.075 : 0.98) + this.random() * 0.03 + this.form.level * 0.05 - this.owed.help * 0.035 });
-      life.crews?.set(i as 0 | 1, r.boat.afloat);
+      // In the week it is two from the mainland, and otherwise Sorcha and Colm.
+      life.crews?.set(state.week ? (i ? 'rower2' : 'rower1') : (i as 0 | 1), r.boat.afloat);
     });
     this.moorAt(boat, LANES[2]);
     this.yaw = boat.afloat.yaw;
@@ -295,6 +308,7 @@ class Rowing implements Sport {
       );
       hud.nudge.show(this.lost > 1.5 ? wayTo(angleTo(afloat.yaw, Math.atan2(ahead.x - afloat.position.x, ahead.z - afloat.position.z))) : '', input.device);
       this.wisp.track(this.time, this.s);
+      this.round.update(dt, this.s, !this.rivals.some((r) => r.s > this.s));
       if (this.s >= course.length - 1) this.home();
     }
     if (this.phase === 'home' && this.t > 3.6) {
@@ -392,7 +406,7 @@ class Rowing implements Sport {
     };
     hud.tip(`${clock(time)}, with ${this.most} clean strokes together. ${time < best ? (best - time < 0.05 ? 'As near your best as makes no difference.' : best < Infinity ? `Your best yet, by ${(best - time).toFixed(1)} seconds.` : 'That is the time to beat.') : `Your best is ${clock(best)}.`}${harder ? ' They will pull harder next time.' : ''}`);
     say([won
-      ? { text: "Sorcha is looking at her own oars as if they said something.", hold: 4 }
+      ? { text: `${state.week ? 'The big one is looking at his' : 'Sorcha is looking at her own'} oars as if they said something.`, hold: 4 }
       : { text: 'Your hands are in ribbons. You would do it again this minute.', hold: 4 }]);
   }
 
@@ -424,7 +438,7 @@ class Rowing implements Sport {
       // One crew pulls long and slow, the other short and quick, and neither is a machine.
       r.boat.tempo = (i ? 1.09 : 0.92) + 0.025 * Math.sin(r.beat * 0.7 + i * 2);
       if (still) a.phase = 0.6 + 0.399 * smooth(clamp((this.t - COUNT + 0.7) / 0.7));
-      course.at(r.s + 13, LANES[i] + (still ? 0 : this.apart(i)), mark);
+      course.at(r.s + 13, LANES[i] + (still ? 0 : this.apart(i) + (i ? this.round.swing(r.s) : 0)), mark);
       const want = Math.atan2(mark.x - a.position.x, mark.z - a.position.z);
       const on = !still && r.s < course.length + 4;
       r.boat.row(dt, 0, on ? 1 : 0, true, want);
@@ -472,7 +486,12 @@ class Rowing implements Sport {
       up -= 0.9;
     }
     // Upright on a phone, stand back so that the boats beside her still show.
-    if (this.ctx.camera.aspect < 1) back *= 1.25;
+    if (this.ctx.camera.aspect < 1) {
+      const more = this.phase === 'race' ? 1.7 : 1.25;
+      this.stand = this.fresh ? more : damp(this.stand, more, 1.2, dt);
+      back *= this.stand;
+      up *= 1 + (this.stand - 1.25) * 1.5;
+    }
     this.look.set(p.x + Math.sin(this.yaw) * 2.4, state.tide + 0.95, p.z + Math.cos(this.yaw) * 2.4);
     position.set(p.x - Math.sin(yaw) * back, 0, p.z - Math.cos(yaw) * back);
     position.y = Math.max(state.tide + up, world.heightAt(position.x, position.z) + 1);

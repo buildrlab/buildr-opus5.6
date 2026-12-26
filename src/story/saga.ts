@@ -332,16 +332,17 @@ export const chapters: Chapter[] = [
           reply('Better Late.', 'boat-late', 'Better Late. I have a clock like that.', UPSIDE()),
         ],
         last: say(
-          seen('over', line("There's three men coming out from the mainland to race us. They have a boat out of a shop.")),
+          seen('over', line("There's two men coming out from the mainland to race us. They have boats out of a shop.")),
+          line('And everybody belonging to them, to see them win.'),
         ),
       },
       {
         do: 'play', id: 'row', goal: 'Row a race against the mainland men', how: 'Pull when the oars come forward. Long and even beats quick and cross.', from: 'sorcha',
-        good: say('Did you hear that? Three grown men, and not a word out of them.', "They're over there now looking for the engine."),
+        good: say('Did you hear that? Two grown men, and not a word out of them.', "They're over there now looking for the engine."),
         poor: say("They'd have won that in a wardrobe. They're twice the size of you.", 'But they looked back. They never had to look back before.'),
       },
       {
-        do: 'talk', to: 'sorcha', goal: 'Ask Sorcha what the men wanted',
+        do: 'talk', to: 'sorcha', goal: 'Ask Sorcha what the men wanted', near: 60,
         lines: [
           line('The big one asked would I build him one the same.'),
           you('What did you say?'),

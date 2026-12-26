@@ -675,6 +675,13 @@ export interface Life extends Module {
   readonly people?: People;
   /** A rower in each of the two other boats of the currach race. Nobody is made until the first `set`. */
   crews?: { set(i: 0 | 1 | GuestId, boat: Afloat): void; clear(): void };
+  /** What the sea has to show somebody in a boat, when it is asked. Each says whether it could. */
+  readonly sea?: {
+    /** Dolphins at her bow, for so many seconds. */
+    dolphins(boat: Afloat, state: GameState, seconds: number): boolean;
+    /** Gannets, diving on a shoal at `at`. */
+    gannets(at: THREE.Vector3, seconds: number): boolean;
+  };
   /** A stick or a ball to throw for him, in her left hand until it is thrown. */
   readonly toy?: {
     /** Live. */
