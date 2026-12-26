@@ -759,3 +759,9 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 753 | A game ended, and its card came up over nobody. | First there is a moment with whoever you played: a handshake, a hand on the shoulder, the rider pulling up beside you, or Bosun carrying the bowl back up the road. |
 | 754 | "Challenge a friend" came up over that moment. | It waits for the card, and goes when you play again. |
 | 755 | On a phone held sideways, the last thing said ran in behind the end card. | It has been heard by then, so it gives way. |
+| 756 | You never came on two islanders talking to each other. | You do now, a few steps off the road, and their words can be read as you come up. On the morning of the murder they stop when they see you, and one of them finds something to say. Your own thoughts wait until you are past. |
+| 757 | On a phone held sideways, a hint covered the "Skip the walk" button. | It starts to the right of it. |
+| 758 | When people laughed, their faces hardly moved. | A laugh has its own shape in every face, and the others look round and join in. |
+| 759 | Skirts, coats and trousers stayed stiff when somebody sat down. | They bend over the knee. |
+| 760 | The mainland was one long flower meadow. | It is bog: channels of black peat, dead grass along their edges, fox-brown moor grass and less heather. |
+| 761 | Clouds had torn, hard edges, and every fair day had the same sky. | The edges are soft, and each fair day has clouds of its own: mare's tails, a bank far out to sea, or nearly none. |
