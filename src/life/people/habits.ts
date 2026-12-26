@@ -3,6 +3,7 @@
  * own, goes from one to the next in their own time, and keeps to them whether they are talking, listening or
  * only standing there.
  */
+import { BREEZE } from '../breeze';
 import type { PersonId } from '../../story/people';
 import { clamp, smooth } from '../rig';
 import type { Posture } from './body';
@@ -414,6 +415,12 @@ const ONE: Partial<Record<Name, Side | 0>> = { fist: 0, glasses: 0, strap: -1, t
 /** In and out of the pocket, seconds. */
 const REACH = 0.75;
 
+/** Who has a cap to lose. */
+const CAPPED: ReadonlySet<PersonId> = new Set<PersonId>(['packie', 'colm']);
+/** In a gale arms are kept in and nobody takes out their work. */
+const suits = (k: Name): number =>
+  BREEZE.force < 0.8 ? 1 : k === 'net' ? 0.05 : k === 'hugs' || k === 'folds' || k === 'pockets' || k === 'holdsWrist' ? 3 : 0.7;
+
 /** Which of their ways somebody is in. */
 export class Ways {
   private name: Name | null = null;
@@ -423,6 +430,8 @@ export class Ways {
   private turn = 0;
   /** What they work at is in their hands rather than in a pocket. */
   out = false;
+  private gusty = false;
+  private gusts = 0;
   /** Seconds left of putting it back. */
   private back = 0;
 
@@ -449,13 +458,13 @@ export class Ways {
     const last = this.name;
     this.turn++;
     let sum = 0;
-    for (const [k, , often] of all) if (k !== last) sum += often;
+    for (const [k, , often] of all) if (k !== last) sum += often * suits(k);
     let at = chance(n + 1, this.turn) * sum;
     let to = all[0];
     for (const w of all) {
       if (w[0] === last) continue;
       to = w;
-      if ((at -= w[2]) < 0) break;
+      if ((at -= w[2] * suits(w[0])) < 0) break;
     }
     this.name = to[0];
     this.long = to[1] * (0.75 + 0.5 * chance(this.turn, n + 7));
@@ -486,6 +495,15 @@ export class Ways {
     if (this.name === 'net') {
       if (this.t < REACH) return pocket(W);
       this.out = true;
+    }
+    // A gust that would have it off his head.
+    const struck = BREEZE.gust > 0.55 && !this.gusty;
+    this.gusty = BREEZE.gust > (this.gusty ? 0.3 : 0.55);
+    if (struck && this.name !== 'cap' && !busy && CAPPED.has(id) && chance(++this.gusts, n + 11) < 0.6) {
+      this.name = 'cap';
+      this.long = 3.6;
+      this.side = -1;
+      this.t = 0;
     }
     WAYS[this.name!](W, this.name === 'net' && busy ? 0.35 : this.t, n, this.side);
   }

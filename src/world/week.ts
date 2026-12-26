@@ -90,9 +90,17 @@ export class Week {
     const nettles = (b: Builder, g: (x: number, z: number) => number, r: () => number, step: boolean) => {
       for (let k = 0; k < 90; k++) { const x = -15.6 + r() * 7.4, zz = z + 0.25 + r() * r() * 1.1, t = g(x, zz), H = 0.3 + r() * 0.55, a = r() * 6.28, c = Math.cos(a), s = Math.sin(a), shades = [0, 1, 2, 3].map(() => 0.7 + r() * 0.5);
         if ((Math.abs(x - X) < 0.95) !== step) continue;
-        b.set(Surf.Lime, [0x3e5a26, 0x4a6b2c, 0x35502a][k % 3]);
-        for (let e = 0; e < 4; e++) { const yy = t + H * (0.25 + e * 0.24), l = 0.13 * (1.1 - e * 0.2); for (const d of [-1, 1]) b.tri([x, yy + 0.03, zz], [x + c * l * d + s * 0.04, yy - 0.02, zz + s * l * d - c * 0.04], [x + c * l * d * 0.6 - s * 0.03, yy + 0.06, zz + s * l * d * 0.6 + c * 0.03], shades[e]); }
-        b.bar([x, t - 0.05, zz], [x, t + H, zz], 0.006, 3); }
+        // leaves in pairs, each pair across the one below, hanging a little, with the flowers in strings under the upper ones
+        const lx = c * H * 0.10, lz = s * H * 0.10, at = (q: number): V3 => [x + lx * q * q, t + H * q, zz + lz * q * q], green = [0x4c6e2e, 0x5a7f36, 0x426330][k % 3], tiers = b.coarse ? 4 : 6;
+        b.set(Surf.Lime, 0x55662f); b.bar(at(0), at(0.6), 0.0055, 4); b.bar(at(0.6), at(1), 0.0045, 4, 0.002);
+        b.borrow(r, () => {
+          for (let e = 0; e < tiers; e++) {
+            const q = 0.24 + (e / (tiers - 1)) * 0.75, l = (0.145 - 0.10 * q ** 3) * shades[e & 3] * (0.75 + H * 0.4), turn = a + (e & 1) * 1.57;
+            b.set(Surf.Lime, green);
+            for (const d of [0, 3.14]) b.leaf(at(q), turn + d + (r() - 0.5) * 0.4, l, l * 0.62, 0.55 - 0.25 * q, -0.75 + 0.7 * q, 0.35, 0.22, b.coarse ? 2 : 3);
+            if (q > 0.5 && q < 0.95 && !b.coarse) { b.set(Surf.Lime, 0x8d9a58); for (const d of [0.8, 3.9]) { const o = at(q), dx = Math.sin(turn + d), dz = Math.cos(turn + d); b.bar(o, [o[0] + dx * 0.035, o[1] - 0.012, o[2] + dz * 0.035], 0.002, 3); b.bar([o[0] + dx * 0.035, o[1] - 0.012, o[2] + dz * 0.035], [o[0] + dx * 0.05, o[1] - 0.06, o[2] + dz * 0.05], 0.0045, 3, 0.002); } }
+          }
+        }); }
     };
     this.part('boarded', at, () => !L.smoke && !L.music, (b, _y, g) => {
       const r = this.ctx.rng('world/week/boards'), G = g(-12, z), F = z + 0.17, plank = plankers(b, r);

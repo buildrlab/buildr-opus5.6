@@ -332,6 +332,13 @@ export class Pitch {
     this.flagHold = hold;
   }
 
+  /** Flags down at once, as if nothing had happened yet. */
+  furl(): void {
+    this.flagHold = 0;
+    this.flagGoal.fill(0);
+    this.flagNow.fill(0.001);
+  }
+
   hitNet(x: number, y: number, z: number, speed: number): void {
     this.uniforms.uHit.value.set(x, y, z, Math.min(0.75, speed * 0.035));
     this.netTime = 0;

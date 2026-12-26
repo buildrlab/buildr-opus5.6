@@ -106,6 +106,17 @@ export class Terrain {
     }
   }
 
+  /** Let the drawn ground down at some of its points, where something finer lies over it (see ledges.ts). Before the first frame. */
+  sink(nodes: readonly number[], by: readonly number[]) {
+    const W = Q + 1, down = new Map(nodes.map((o, i) => [o, by[i]]));
+    if (!down.size) return;
+    for (const c of this.chunks) {
+      const p = c.geo.getAttribute('position') as THREE.BufferAttribute, a = p.array as Float32Array;
+      const ci = Math.round((a[0] + HALF) / CELL), cj = Math.round((a[2] + HALF) / CELL);
+      for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const d = down.get((cj + j) * N + ci + i); if (d) a[(j * W + i) * 3 + 1] -= d; }
+    }
+  }
+
   update(cam: THREE.Vector3) {
     for (const c of this.chunks) {
       const dx = Math.max(0, Math.abs(cam.x - c.x) - c.r), dz = Math.max(0, Math.abs(cam.z - c.z) - c.r);

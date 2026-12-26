@@ -987,6 +987,8 @@ export interface Story {
   beats: Record<BeatId, StoryLine[]>;
   /** One to three ways of saying each. */
   asides?: Partial<Record<AsideId, StoryLine[][]>>;
+  /** What she says of the same things during the week, where it differs. */
+  weekly?: Partial<Record<AsideId, StoryLine[][]>>;
   /** What she says when she does something at a place. Several variants each. */
   visits?: Partial<Record<VisitId, StoryLine[][]>>;
   boat?: BoatWords;

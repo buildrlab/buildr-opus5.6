@@ -1,6 +1,7 @@
 /** Other keepers: the same bones as the hero, in jumpers, waistcoats and caps. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { BLOWN, BREEZE } from '../breeze';
 import { ease, share } from '../halfway';
 import { Scalp } from './scalp';
 import { Rig, clamp, lerp, smooth } from '../rig';
@@ -13,7 +14,7 @@ import { CROPPED, growHair, type Hair, type HairLook } from './hair';
 import { earShape } from './face';
 import { DYE } from './dress';
 import type { Skull } from './head';
-import { Tailor, neckline, opening, type Garment, type Tag } from './wardrobe';
+import { Tailor, hangs, neckline, opening, type Garment, type Tag } from './wardrobe';
 import { CHILD, PLAIN, makeVisage, type FaceLook } from './visage';
 import { handShape } from './hand';
 import { drapeOf } from './drape';
@@ -291,6 +292,7 @@ export class FolkPattern {
     const hem = make((k) => this.names.id(k));
     if (!hem.attributes.aStuff)
       hem.setAttribute('aStuff', new THREE.BufferAttribute(new Float32Array(hem.attributes.position.count * 2), 2));
+    hangs(hem);
     for (const k of Object.keys(g.attributes)) if (!hem.attributes[k]) g.deleteAttribute(k);
     const all = mergeGeometries([evenBones(g), evenBones(hem)])!;
     g.dispose();
@@ -476,6 +478,28 @@ const REDYE = /* glsl */ `{
   diffuseColor.rgb = mix(diffuseColor.rgb, uTrim * min(1.15, vColor.r / 0.62), dyeTrim);
 }`;
 
+/**
+ * Skirts, aprons and the tails of coats stand out and beat on the side away from the wind, and lie against the legs
+ * on the other. How far below the waist each bit of them is comes in aStuff.x, below 0. On a lap it stays put.
+ */
+const SKIRTS = /* glsl */ `
+#ifdef USE_SKINNING
+if (aStuff.x < 0.0 && uAir.z > 0.02) {
+  float down = -aStuff.x;
+  vec3 w = airIn();
+  float lee = smoothstep(-0.35, 0.7, dot(normalize(position.xz + vec2(1e-5)), w.xz));
+  float hangs = smoothstep(0.55, 0.92, (skinMatrix * vec4(0.0, 1.0, 0.0, 0.0)).y);
+  float turn = min(0.62, uAir.z * (0.05 * smoothstep(0.15, 0.4, down) + 0.34 * lee));
+  turn = (turn + airBeat(down, position) * (0.02 + 0.11 * lee) * min(uAir.z, 1.3)) * hangs;
+  // Near the waist, and in a jacket, it is held in: hands rest there.
+  turn *= mix(0.45, 1.0, smoothstep(0.12, 0.36, down));
+  transformed += (w * sin(turn) + vec3(0.0, 0.9 * (1.0 - cos(turn)), 0.0)) * down;
+  #if !defined(FLAT_SHADED) && !defined(DEPTH_PACKING)
+  vNormal = normalize(vNormal + (viewMatrix * vec4(0.0, sin(turn) * dot(objectNormal, w), 0.0, 0.0)).xyz);
+  #endif
+}
+#endif`;
+
 /** Wool, linen and leather in one material: knitting shows where the wearer has it. */
 export function folkMaterial(
   vest?: number,
@@ -515,14 +539,18 @@ export function folkMaterial(
     'folk' + (over?.kind ?? (vest === undefined ? '' : 'vest')) + (plain ? '-plain' : '') + (hers ? '-hers' : '');
   m.onBeforeCompile = (s) => {
     s.uniforms.uCoat = dye;
+    s.uniforms.uAir = BREEZE.air;
     s.uniforms.uStrap = strap;
     if (hers) Object.assign(s.uniforms, DYE);
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute float aKnit; attribute vec2 aStuff; varying float vKnit; varying vec2 vStuff; varying vec3 vCut;',
+        '#include <common>\n' +
+          BLOWN +
+          '\nattribute float aKnit; attribute vec2 aStuff; varying float vKnit; varying vec2 vStuff; varying vec3 vCut;',
       )
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKnit = aKnit; vStuff = aStuff; vCut = position;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKnit = aKnit; vStuff = aStuff; vCut = position;')
+      .replace('#include <skinning_vertex>', '#include <skinning_vertex>' + SKIRTS);
     s.fragmentShader = steady(s.fragmentShader)
       .replace(
         '#include <common>',
@@ -675,12 +703,23 @@ function living(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
 }
 
 /** Felt and serge, hard shiny peaks and badges, all in one: `aShine` says which. */
+/** The two ends of a headscarf, from the knot down: aShine is as far below -2 as they are below it. The chest is behind them. */
+const ENDS = /* glsl */ `
+if (aShine < -2.001 && aShine > -2.5 && uAir.z > 0.02) {
+  float down = -2.0 - aShine;
+  vec3 w = airIn();
+  w.z = max(w.z, 0.12);
+  float turn = min(1.25, 1.0 * uAir.z) + 0.4 * min(uAir.z, 1.3) * airBeat(down * 5.0, position * 9.0);
+  transformed += (w * sin(turn) + vec3(0.0, 1.0 - cos(turn), 0.0)) * down;
+}`;
+
 function hatter(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
   m.customProgramCacheKey = () => 'folk-hat';
   m.onBeforeCompile = (s) => {
+    s.uniforms.uAir = BREEZE.air;
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aShine; varying float vShine; varying vec3 vCut;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = position; vShine = aShine;');
+      .replace('#include <common>', '#include <common>\n' + BLOWN + '\nattribute float aShine; varying float vShine; varying vec3 vCut;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = position; vShine = aShine;' + ENDS);
     s.fragmentShader = steady(s.fragmentShader).replace('#include <common>', '#include <common>\nvarying float vShine; varying vec3 vCut;');
     fabric(s, {
       height: `
@@ -822,7 +861,14 @@ export function makeFolk(
   if (look.head && look.headCloth) {
     const g = new THREE.Group();
     g.add(look.head(temp, visage.skull));
-    const over = new THREE.Mesh(keep(marked(bake(g), look.headCloth === 'cotton' ? -2 : -3)), mats.hat);
+    const all = marked(bake(g), look.headCloth === 'cotton' ? -2 : -3);
+    const { knot } = g.children[0].userData as { knot?: { y: number; z: number } };
+    if (knot) {
+      const { position: at, aShine } = all.attributes;
+      for (let i = 0; i < at.count; i++)
+        if (at.getZ(i) > knot.z - 0.004 && at.getY(i) < knot.y - 0.006) aShine.setX(i, -2 - (knot.y - at.getY(i)));
+    }
+    const over = new THREE.Mesh(keep(all), mats.hat);
     over.name = look.headCloth;
     head.add(over);
   } else if (look.head) face.add(look.head(temp, visage.skull));

@@ -4,6 +4,7 @@ import type { Ctx, GameState, Sites, Spot, Surface, World } from '../core/types'
 import { createIsland, type P3, type PSpot } from './island';
 import { Strand } from './strand';
 import { Terrain } from './terrain';
+import { Ledges } from './ledges';
 import { makeCloudNoise } from './noise3';
 import { CloudMap } from './clouds';
 import { Atmosphere, shared, tomb as tombLight } from './atmosphere';
@@ -89,7 +90,8 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   const grain = new Grain(ctx.renderer, ctx.quality);
   tex.tGrain = grain.tGrain; tex.tGrainN = grain.tGrainN;
   const way = makeWay(island), terrain = new Terrain(island, makeTerrainMaterial(tex, false, ctx.quality === 'low', null, way), ctx.quality === 'low' ? 0.45 : ctx.quality === 'medium' ? 0.8 : 1, true, island.cave && makeTerrainMaterial(tex, true, ctx.quality === 'low', null, way));
-  isle.add(terrain.object);
+  const ledges = new Ledges(ctx, island, terrain.material, (nodes, by) => terrain.sink(nodes, by));
+  isle.add(terrain.object, ledges.object);
   root.add(isle);
   const heap = makeCloudNoise(ctx.rng('world/clouds'), ctx.quality === 'low' ? 32 : 64);
   const clouds = ctx.quality === 'high' ? new CloudMap(ctx.renderer, 1536, 64, 42, 4, heap)
@@ -270,6 +272,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       plants.update(state);
       wilds.update();
       strand.update(ctx.camera.position);
+      ledges.update(ctx.camera.position);
       sea.update(ctx.camera.position, state.storm);
       for (let i = 0; i < 5; i++) places.glow.value[i] = atmosphere.lampPower[i];
       const last = state.lights[sites.lighthouses[4].id].lit;
@@ -296,6 +299,6 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       weather.update(dt, state);
       terrain.update(ctx.camera.position);
     },
-    dispose() { mearing.dispose(); eighth?.dispose(); main?.dispose(); way.tWay.value.dispose(); burst.dispose(); across.dispose(); grain.dispose(); terrain.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); stair.dispose(); causeway.dispose(); tomb.dispose(); lough.dispose(); cave.dispose(); wilds.dispose(); week.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
+    dispose() { mearing.dispose(); eighth?.dispose(); main?.dispose(); way.tWay.value.dispose(); burst.dispose(); across.dispose(); grain.dispose(); terrain.dispose(); ledges.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); stair.dispose(); causeway.dispose(); tomb.dispose(); lough.dispose(); cave.dispose(); wilds.dispose(); week.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
   };
 }

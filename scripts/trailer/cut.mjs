@@ -16,16 +16,16 @@ if (!out) throw new Error('usage: cut.mjs <film folder> <score> <trailer.mp4> [c
 const week = {
   cuts: [['cliffs', 0], ['summit', 4.375], ['window', 8.19], ['band', 12], ['maghera', 14.86], ['bike', 17.72], ['horse', 21.05], ['goal', 24.39], ['trial', 26.5],
     ['dolphins', 28.2], ['talk', 31.54], ['nora', 33.87], ['harbour', 36.25], ['faces', 38.29], ['home', 42.5], ['end', 47]],
-  cards: {}, title: 43.1, ink: '#33213c', glow: 'rgb(255 236 205/.75)', say: 'Play it free in your browser',
+  cards: {}, title: 43.1, right: true, ink: '#33213c', glow: 'rgb(255 236 205/.75)', say: 'Play it free in your browser',
 };
 // The murder. The cards are black, and each comes in on a blow in the score. The last shot must not show who did it.
 const murder = {
-  cuts: [['card-0', 0], ['clantern', 2], ['card-1', 6], ['cbody', 8], ['card-2', 11], ['cled', 13], ['ctable', 16], ['ccell', 19], ['cslip', 20.75], ['card-3', 22.5], ['cbeam', 24.5], ['cwall', 26.5],
-    ['ctorch', 28.5], ['cgrass', 30.5], ['crun', 33], ['ccaught', 35.5], ['cpier', 37.5], ['cend', 40.5], ['end', 48]],
+  cuts: [['card-0', 0], ['clantern', 2], ['card-1', 6], ['cbody', 8], ['card-2', 11], ['cled', 13], ['ctable', 16], ['ccell', 19], ['cslip', 20.75], ['card-3', 22.5], ['ctorch', 24.5], ['cwall', 26.5],
+    ['cgrass', 30.5], ['crun', 33], ['ccaught', 35.5], ['cpier', 37.5], ['cend', 40.5], ['end', 48]],
   cards: { 'card-0': 'Donegal, 1980.', 'card-1': 'Somebody killed Manus Friel.', 'card-2': 'They think it was you.', 'card-3': 'You have until morning.' },
   title: 44, ink: '#fff4dc', glow: 'rgb(0 0 0/.8)', say: 'A murder on a small island. Play it free in your browser',
 };
-const { cuts, cards, title: TITLE, ink, glow, say } = which === 'case' ? murder : week;
+const { cuts, cards, title: TITLE, right, ink, glow, say } = which === 'case' ? murder : week;
 const FPS = 24, END = cuts[cuts.length - 1][1];
 
 const font = (style) => fs.readFileSync(path.join(root, `node_modules/@fontsource/im-fell-dw-pica/files/im-fell-dw-pica-latin-400-${style}.woff2`)).toString('base64');
@@ -50,7 +50,7 @@ const listFile = path.join(film, 'frames.txt');
 fs.writeFileSync(listFile, list.map((f) => `file '${path.resolve(f)}'\nduration ${1 / FPS}`).join('\n'));
 
 await page.setContent(`<style>${faces}
-body{margin:0 0 0 72px;font-family:F;color:${ink};text-shadow:0 0 28px ${glow}}
+body{margin:0 72px;text-align:${right ? 'right' : 'left'};font-family:F;color:${ink};text-shadow:0 0 28px ${glow}}
 h1{margin:84px 0 0 -6px;font-weight:400;font-size:148px;line-height:1}
 p{margin:16px 0 0;font-style:italic;font-size:35px}
 </style><h1>Skerrylight</h1><p>${say}</p>`);

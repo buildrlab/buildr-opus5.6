@@ -822,12 +822,12 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
       for (const [x, z] of [A, B]) { const [wx, wz] = o.world(x, z); colliders.push({ kind: 'cylinder', x: wx, z: wz, r: 0.12, y0: y - 1, y1: y + g(x, z) + 2 }); }
       b.at(0, 0, 0, 0); b.set(Surf.Metal, 0xb8b4a8); for (let k = 0; k < 10; k++) b.bar(at(k / 10), at((k + 1) / 10), 0.009, 3);
       const on = (t: number, e: number, fn: (a: [number, number, number], b: [number, number, number]) => void) => fn(at(t), at(e));
-      on(0.05, 0.27, (a, c) => linen.sheet(a, c, 1.25, () => 0xf0ece2));
+      on(0.05, 0.27, (a, c) => linen.wet(a, c, 1.25, 4, () => 0xf0ece2, { nu: 24, nv: 12 }));
       on(0.31, 0.42, (a, c) => linen.shirt(a, c, 0.78, (t) => (Math.floor(t * 6) % 2 ? 0xf2efe6 : 0x1d6b3f))); // somebody plays for the island
       on(0.45, 0.53, (a, c) => linen.trousers(a, c, 0.98, 0x39475c));
       on(0.57, 0.68, (a, c) => linen.shirt(a, c, 0.72, () => 0xc4553f));
-      on(0.71, 0.74, (a, c) => linen.sheet(a, c, 0.36, () => 0xd9b35a, undefined, 1, 3)); on(0.755, 0.785, (a, c) => linen.sheet(a, c, 0.36, () => 0xd9b35a, undefined, 1, 3));
-      on(0.81, 0.96, (a, c) => linen.sheet(a, c, 1.05, (t, u) => ((Math.floor(t * 6) + Math.floor(u * 4)) % 2 ? 0x7fa6c4 : 0xe9e4d6)));
+      on(0.715, 0.735, (a, c) => linen.sock(a, c, 0.42, 0xd9b35a, 0x8a5a34)); on(0.755, 0.775, (a, c) => linen.sock(a, c, 0.42, 0xd9b35a, 0x8a5a34));
+      on(0.81, 0.96, (a, c) => linen.wet(a, c, 1.05, 3, (t, u) => ((Math.floor(t * 6) + Math.floor(u * 6)) % 2 ? 0x7fa6c4 : 0xe9e4d6), { nu: 18, nv: 12 }));
       spots.chores.push(stand(7.0, 9.6, Math.PI));
       b.at(q.position.x, y, q.position.z, q.yaw);
       const x = 6.2, z = 9.7, t = g(x, z); b.set(Surf.Wood, 0xa98350); b.lathe(x, z, [[0.2, t], [0.29, t + 0.26], [0.3, t + 0.28], [0.25, t + 0.26], [0.2, t + 0.1]], 12); b.set(Surf.Lime, 0xeae6da); b.rock(x, t + 0.14, z, 0.42, 0.22, 0.42);

@@ -237,10 +237,11 @@ export class Builder {
    * A field stone that ice and weather have rounded, its base at y: a blunt eight-sided outline swelling to the middle of each face.
    * `lid` is how much sky gets to its top: none in the heart of a wall, where the light stops at the faces and the gaps are black.
    * `bare` is the end of it with no stone beside it, 1 along its length or -1 against: that end is in the light like any face.
+   * In a `ruin` the stones about it may be gone, so its sides are never quite in the dark.
    * It draws from the same run of chance as `box`, so that nothing built after it moves.
    */
-  cobble(x: number, y: number, z: number, w: number, h: number, d: number, o: { turn?: number; roll?: number; tilt?: number; shade?: number; lid?: number; worn?: boolean; bare?: number } = {}) {
-    const { turn = 0, roll = 0, tilt = 0, shade = 1, lid = 1, bare = 0 } = o, cope = h > w && lid === 1, R = Array.from({ length: o.worn ? 32 : 24 }, () => this.r());
+  cobble(x: number, y: number, z: number, w: number, h: number, d: number, o: { turn?: number; roll?: number; tilt?: number; shade?: number; lid?: number; worn?: boolean; bare?: number; ruin?: boolean } = {}) {
+    const { turn = 0, roll = 0, tilt = 0, shade = 1, lid = 1, bare = 0, ruin = false } = o, cope = h > w && lid === 1, R = Array.from({ length: o.worn ? 32 : 24 }, () => this.r());
     const ct = Math.cos(turn), st = Math.sin(turn), cx = Math.cos(tilt), sx = Math.sin(tilt), cz = Math.cos(roll), sz = Math.sin(roll);
     const go = (px: number, py: number, pz: number) => { [py, pz] = [py * cx - pz * sx, py * sx + pz * cx]; [px, py] = [px * cz - py * sz, px * sz + py * cz]; return [px * ct + pz * st, py, -px * st + pz * ct]; };
     const at = (v: number[]) => [x + v[0], y + v[1], z + v[2]], dirOf = (a: number, b: number, c: number) => { const v = go(a, b, c), l = 1 / (Math.hypot(v[0], v[1], v[2]) || 1); return v.map((q) => q * l); };
@@ -270,7 +271,7 @@ export class Builder {
     // round the sides, where only the joints show them; nothing sees underneath
     for (const i of bare > 0 ? [0, 1, 2, 3, 4, 7] : bare < 0 ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3, 4]) {
       const p = ring[i], q = ring[(i + 1) % 8], open = bare > 0 ? i < 2 || i === 7 : bare < 0 && i > 2, ex = q[0] - p[0], ey = q[1] - p[1], way = Math.abs(ex * sz + ey * cz) > 0.8 * Math.abs(ex * cz - ey * sz) ? end : -100; // by how steep it really is: a coping stone is narrow and tall, and its shoulders stand nearly upright
-      const dim = cope && (i === 0 || i === 4) && !open ? 0.62 : open ? [0.08, 0.1, 0, 0.1, 0.08, 0.4, 0, 0.4][i] : 0.95 - (i === 2 ? 0.95 : i === 1 || i === 3 ? 0.62 : 0.10) * lid * lid;
+      const dim = cope && (i === 0 || i === 4) && !open ? 0.62 : open ? [0.08, 0.1, 0, 0.1, 0.08, 0.4, 0, 0.4][i] : (ruin ? 0.42 : 1) * (0.95 - (i === 2 ? 0.95 : i === 1 || i === 3 ? 0.62 : 0.10) * lid * lid);
       const n = (i + 1) % 8;
       for (let k = 1; k < bands.length; k++) for (const [e, c] of [[k - 1, i], [k, i], [k, n], [k - 1, i], [k, n], [k - 1, n]]) this.vert(bands[e].P[c], bands[e].N[c], shade, way, dim);
     }
@@ -487,7 +488,7 @@ export class Builder {
         const open = y + rh > lim - rh * 0.4, how = { turn: yaw + (broken ? (luck(5) - 0.5) * 0.7 : 0), tilt: broken ? (luck(6) - 0.5) * 0.28 : 0, roll: broken ? (luck(7) - 0.5) * 0.34 : 0, shade: airy ? sh * (0.8 + 0.4 * luck(11)) : sh, worn: broken || (!o.cope && y + rh > lim - rh * 0.4), lid: open ? 1 : 0.12 };
         const size3: [number, number, number, number, number, number] = [x + Math.sin(turn) * proud, g + y - (row === 0 ? 0.25 + (broken ? 0.16 * luck(8) : 0) : broken ? 0.04 : 0), z + Math.cos(turn) * proud, w * (broken ? 0.72 + 0.34 * luck(3) : airy ? 1.0 : 1.08), rh * (airy ? 0.93 + 0.17 * luck(10) : 1.1) * slump + (row === 0 ? 0.25 : 0), deep * (broken ? 0.7 + 0.3 * luck(4) : 1)];
         if (!this.coarse && !broken) { const big = 0.84 + 0.44 * luck(12); size3[1] += rh * 0.16 * (luck(13) - 0.5); size3[4] *= big; } // no two the same height, so no course runs true
-        if (this.coarse) this.box(...size3, { jit: broken ? 0.3 : airy ? 0.2 : 0.16, round: true, ...how }); else this.cobble(...size3, { ...how, bare: m + w * 0.75 > total ? 1 : m < w * 0.75 ? -1 : 0 });
+        if (this.coarse) this.box(...size3, { jit: broken ? 0.3 : airy ? 0.2 : 0.16, round: true, ...how }); else this.cobble(...size3, { ...how, bare: m + w * 0.75 > total ? 1 : m < w * 0.75 ? -1 : 0, ruin: !!o.cope && lim < height * 0.92 && y + rh * 2 > lim - rh * 0.4 });
       }
     }
     if (!this.coarse && !o.hole) {

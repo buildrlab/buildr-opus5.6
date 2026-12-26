@@ -546,6 +546,13 @@ export const story: Story = {
     ],
   },
 
+  weekly: {
+    pitch: [
+      [{ text: 'Eight people on this island, and a pitch for fifteen.', hold: 4.3 }, { text: 'Somebody was always hopeful.', hold: 3.0 }],
+      [{ text: 'The posts are painted.', hold: 2.6 }, { text: 'Half the houses have no roof, but the posts are painted.', hold: 4.3 }],
+    ],
+  },
+
   race: {
     ready: [{ text: 'They used to race the whole strand, and the tide was the referee.', hold: 4.6 }, { text: 'Hold on to the mane. Not the ears.', hold: 3.2 }],
     won: [{ text: 'First!', hold: 2.0 }, { text: "The pony did the running. I'd like it known I did the steering.", hold: 4.6 }],

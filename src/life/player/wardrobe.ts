@@ -606,6 +606,14 @@ class Skin {
   }
 }
 
+/** Marks what is loose of something below the waist by how far below it is, for the wind. Hands and sleeves are not. */
+export function hangs(g: THREE.BufferGeometry, wide = Infinity): void {
+  const { position: p, aStuff } = g.attributes;
+  if (!aStuff) return;
+  for (let i = 0; i < p.count; i++)
+    if (p.getY(i) < 0.97 && Math.abs(p.getX(i)) < wide && aStuff.getX(i) === 0) aStuff.setX(i, p.getY(i) - 0.97);
+}
+
 /* ---- What there is to wear ---- */
 
 /** How far a point is from the neck, less the size of the hole for it. */
@@ -678,6 +686,7 @@ export const coat =
   (o: Coat): Garment =>
   (t) => {
     const thick = o.thick ?? 0.011;
+    const first = t.parts.length;
     const gap = (y: number) =>
       y > o.shut
         ? lerp(o.gap[1], o.gap[2], Math.pow(clamp((y - o.shut) / (1.4 - o.shut)), 0.85))
@@ -749,6 +758,7 @@ export const coat =
         o.buttons!.colour,
         o.buttons!.metal,
       );
+    for (const g of t.parts.slice(first)) hangs(g, 0.23);
   };
 
 /** A player's jersey: sleeves of another colour set in along a seam, a band at each wrist, and socks and shorts that end in a line. */

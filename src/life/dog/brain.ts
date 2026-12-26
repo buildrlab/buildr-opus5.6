@@ -7,6 +7,7 @@ import { seaAt } from '../../core/swell';
 import { waterAt } from '../../core/water';
 import * as THREE from 'three';
 import type { Afloat, Collider, Ctx, DogCommand, DogMood, GameState, World } from '../../core/types';
+import { BREEZE } from '../breeze';
 import { insideCollider, type Flow, type Nav } from '../nav';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../rig';
 import { FL, FR, HL, HR, REST_POSE, type DogMotion, type DogPose } from './motion';
@@ -477,7 +478,7 @@ export class DogBrain {
     const rain = this.cmd.do === 'ride' ? 0 : smooth(0.35, 0.9, st.storm) * 0.55 * (1 - st.shelter * 0.5);
     this.wet += (Math.max(rain, 0) - this.wet) * (1 - Math.exp(-dt * (this.wet > rain ? 0.035 : 0.08)));
     b.model.fur.uWet.value = this.wet;
-    b.setWind(st.wind.x, st.wind.z, st.gust * (1 - st.shelter * 0.7));
+    b.setWind(BREEZE.x * BREEZE.force, BREEZE.z * BREEZE.force, BREEZE.gust);
     this.lastPlayer.copy(P.position);
   }
 
@@ -1284,7 +1285,7 @@ export class DogBrain {
     b.shake = damp(b.shake, 0, 14, dt);
     this.lastPlayer.copy(st.player.position);
     this.voice(dt);
-    b.setWind(st.wind.x, st.wind.z, Math.max(st.gust, boat ? clamp(boat.speed * 0.22) : 0));
+    b.setWind(BREEZE.x * BREEZE.force, BREEZE.z * BREEZE.force, Math.max(BREEZE.gust, boat ? clamp(boat.speed * 0.22) : 0));
     if (boat) {
       this.deck.compose(boat.position, boat.quaternion, ONE);
       if (this.sailing !== 'boat') {

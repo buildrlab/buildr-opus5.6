@@ -198,6 +198,7 @@ const headscarf =
     g.add(new THREE.Mesh(sheet(0, false), m), new THREE.Mesh(sheet(0.0022, true), m));
     const [y, z] = [knot.y - 1.575, knot.z - 0.034];
     g.add(ball(keep, m, [0, y - 0.002, z + 0.004], [0.0125, 0.0105, 0.011]));
+    g.userData.knot = { y: y - 0.004, z: z + 0.006 };
     // The two ends, flat and pointed.
     for (const s of [1, -1]) {
       const tail = keep(new THREE.PlaneGeometry(1, 1, 5, 9));
@@ -206,7 +207,7 @@ const headscarf =
         const t = 0.5 - q.getY(i);
         const w = (0.011 + 0.024 * Math.sin(Math.min(1, t * 1.5) * Math.PI * 0.75)) * (1 - smooth(0.7, 1, t) * 0.75);
         const x = q.getX(i) * w;
-        q.setXYZ(i, x + s * (0.006 + 0.03 * t), -0.062 * t, 0.006 + 0.004 * Math.sin(x * 420 + s) + 0.009 * Math.sin(t * 2.6));
+        q.setXYZ(i, x + s * (0.006 + 0.03 * t), -0.092 * t, 0.006 + 0.004 * Math.sin(x * 420 + s) + 0.009 * Math.sin(t * 2.6));
       }
       tail.computeVertexNormals();
       const back = keep(tail.clone());
@@ -616,7 +617,7 @@ export const LOOKS: Record<PersonId, FolkLook> = {
         [-0.9, 0.5],
       ]),
       wear.coat({
-        colour: 0xc99a1e,
+        colour: 0xa8382b,
         kind: 'oilskin',
         gap: [0.05, 0.035, 0.07],
         shut: 1.1,
@@ -628,7 +629,7 @@ export const LOOKS: Record<PersonId, FolkLook> = {
         ],
       }),
       wear.collar({
-        colour: 0xc99a1e,
+        colour: 0xa8382b,
         kind: 'oilskin',
         open: 0.75,
         round: 0.078,

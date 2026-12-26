@@ -274,6 +274,7 @@ vec3 skHill(vec3 turf, vec3 p, vec3 wn, vec2 dn, vec4 spl, float tus, float fd, 
 /** Bare rock with painted strata. */
 export const ROCK = /* glsl */ `
 float skLichen = 1.0; // none grows where the sun never comes; whoever knows sets it first
+float skLee = 0.0; // how sheltered the shore is: 1 among sand, 0 on the open cliffs
 vec3 skRock(vec3 p, vec3 n) {
   float along = p.x * 0.8 - p.z * 0.6;
   float bed = p.y + p.x * 0.07 - p.z * 0.05;
@@ -283,6 +284,7 @@ vec3 skRock(vec3 p, vec3 n) {
   // the beds are laid out along one line across the island, but what is finer than them goes along the face itself, or it is drawn out into streaks where the face turns away from that line
   if (abs(n.x * 0.6 + n.z * 0.8) + (g0 - 0.5) * 1.1 * length(n.xz) < abs(n.x * 0.8 - n.z * 0.6)) along = p.x * 0.6 + p.z * 0.8 + 37.0;
   float f = texture2D(tNoise, vec2(along * 0.024, bed * 0.19 + wob * 0.6)).b;
+  f = mix(0.5, f, smoothstep(1.2, 5.0, distance(p, cameraPosition))); // with her nose to it this is only a smear
   float cr = texture2D(tNoise, vec2(along * 0.05, bed * 0.018)).g;
   // beds of limestone, thick and thin, each its own grey; some weather back under the one above and some stand out as a ledge
   float by = bed / 1.9 + (s - 0.5) * 1.7 + (wob - 0.5) * 1.0, id = floor(by), fb = by - id, aa = fwidth(by) + 1e-4;
@@ -340,7 +342,7 @@ vec3 skRock(vec3 p, vec3 n) {
   c = mix(c, vec3(0.36, 0.365, 0.325), smoothstep(0.56, 0.82, lich + crust * 0.8) * smoothstep(9.0, 20.0, up) * 0.42);
   if (p.y < 9.0) { // the tide's own marks have no straight edge: black runs up the wet cracks and hangs back on the dry ribs, then barnacles, then weed
     float lift = (cr - 0.5) * 4.2 + (texture2D(tNoise, vec2(along * 0.115, p.y * 0.030)).g - 0.5) * 3.4 + (g1 - 0.5) * 1.5 + (g2 - 0.5) * 0.9, wetb = p.y + (wob - 0.5) * 3.0 + lift;
-    float blk = smoothstep(3.9, 0.9, wetb);
+    float blk = smoothstep(3.9 - 1.3 * skLee, 0.9 - 0.5 * skLee, wetb) * (1.0 - 0.18 * skLee); // the spray doesn't reach so high in from open water
     c = mix(c, vec3(0.024, 0.028, 0.027) * (0.75 + 0.6 * g2) + c * 0.10, blk * 0.94);
     c = mix(c, vec3(0.300, 0.290, 0.255) * (0.6 + 0.7 * g3), 0.55 * smoothstep(0.50, 0.66, g3 * 0.45 + g2 * 0.55) * smoothstep(1.9, 1.2, p.y + lift * 0.25) * smoothstep(0.2, 0.7, p.y + lift * 0.2));
     c = mix(c, mix(vec3(0.030, 0.026, 0.008), vec3(0.120, 0.086, 0.022), g2), 0.80 * smoothstep(0.95, 0.35, p.y + lift * 0.16));
@@ -474,10 +476,10 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, tex, main, way, { uHearth: hearth });
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vW;')
-      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0); vW = position;');
+      .replace('#include <common>', `#include <common>\nvarying vec3 vW;${low || main ? '' : '\nattribute vec3 aSkin; varying vec3 vSkin;'}`)
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0); vW = position;' + (low || main ? '' : ' vSkin = aSkin;'));
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vW;\nuniform vec4 uHearth;\n${main ? 'uniform sampler2D tTar;\n' : ''}${way ? 'uniform sampler2D tWay;\n' : ''}${ATM}\n${LAND}\n${LANDTEX}\n${GRAIN}\n${RINGS}\n${SURF}\n${TURF}\n${HILL}\n${main ? QUARTZ.replace('skQuartz', 'skRock') : ROCK}\n`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vW;${low || main ? '' : '\nvarying vec3 vSkin;'}\nuniform vec4 uHearth;\n${main ? 'uniform sampler2D tTar;\n' : ''}${way ? 'uniform sampler2D tWay;\n' : ''}${ATM}\n${LAND}\n${LANDTEX}\n${GRAIN}\n${RINGS}\n${SURF}\n${TURF}\n${HILL}\n${main ? QUARTZ.replace('skQuartz', 'skRock') : ROCK}\n`)
       .replace('#include <color_fragment>', /* glsl */ `${open ? `
         { vec2 q = skCaveUW(vW.xz); if (q.x > -8.0 && q.x < 45.0 && abs(q.y) < 14.0 && vW.y > skCaveBed(q) && skHollow(vec3(q.x, vW.y, q.y)) < -0.17) discard; } // the sea cave` : ''}
         #ifdef MAIN
@@ -487,6 +489,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         vec4 spl = texture2D(tSplat, skTexM(vW.xz));
         vec2 nq = gnd.rg * 2.0 - 1.0;
         vec3 wn = vec3(nq.x, sqrt(max(0.02, 1.0 - dot(nq, nq))), nq.y);
+        ${low || main ? '' : 'float skinK = length(vSkin); if (skinK > 0.001) wn = normalize(mix(wn, vSkin / skinK, skinK)); // the finer skin of the shore rocks knows its own lie: see ledges.ts'}
         float n1 = texture2D(tNoise, vW.xz * 0.017).r, n2 = (texture2D(tNoise, vW.xz * 0.061).r * 0.55 + texture2D(tNoise, vec2(vW.x * 0.81 + vW.z * 0.59, vW.z * 0.81 - vW.x * 0.59) * 0.041).r * 0.45 - 0.5) * 1.35 + 0.5;
         float gr = texture2D(tNoise, vW.xz * 0.31).a;
         vec3 gp = skPitch(vW.xz);
@@ -513,8 +516,17 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         float rv = max((0.75 - wyR - (n2 - 0.5) * 0.16 - (cav - 0.5) * 0.20) * 1.0 + fr, (min(smoothstep(88.0, 128.0, vW.y + (n1 - 0.5) * 60.0), smoothstep(0.26, 0.56, n2 + (cav - 0.5) * 1.4)) - 0.5) * 0.12 + fr);
         #ifndef MAIN
         // the slope laid over the hill is coarser than the hill: on a sheer face it has calm spots, which came out as sheets of turf stuck on the rock. There the face itself is asked
-        float sheer = 0.0;
-        if (wn.y < 0.93 && eye < 420.0) { vec3 fc0 = cross(gx, gy); float fy = abs(fc0.y) / max(length(fc0), 1e-9); sheer = smoothstep(0.65, 0.46, fy + (n2 - 0.5) * 0.24 + (gr - 0.5) * 0.10); rv = max(rv, mix(rv, 0.16 + (gr - 0.5) * 0.08, sheer)); }
+        // (asked of the heights themselves and not of the triangle, or every triangle's edge shows; and at a stirred place, so that no line of it runs true)
+        float sheer = 0.0, lean = wn.y;
+        if (wn.y < 0.95 && eye < 420.0) {
+          vec2 at1 = vW.xz + (texture2D(tNoise, vW.xz * 0.13 + 0.21).rg - 0.5) * 1.5 + (gr - 0.5) * 0.30; const vec2 HX = vec2(0.80, 0.0);
+          vec2 up2 = vec2(skHeight(at1 + HX) - skHeight(at1 - HX), skHeight(at1 + HX.yx) - skHeight(at1 - HX.yx)) / 1.6; lean = 1.0 / sqrt(1.0 + dot(up2, up2));
+          ${low || main ? '' : 'if (skinK > 0.001) lean = mix(lean, min(lean + 0.16, wn.y), skinK) + skinK * (texture2D(tNoise, vW.xz * 0.21 + vW.y * 0.1).r - 0.5) * 0.34; // on a ledge sand can lie, down the front of it none'}
+          sheer = smoothstep(0.65, 0.46, lean + (n2 - 0.5) * 0.24 + (gr - 0.5) * 0.10); rv = max(rv, mix(rv, 0.16 + (gr - 0.5) * 0.08, sheer));
+        }
+        // sand lies where sand would lie: it fills the hollows and is banked against the foot of a rock, but slides off a steep one and washes off a crest
+        float bare1 = smoothstep(0.865, 0.815, lean + (n2 - 0.5) * 0.12 - (cav - 0.5) * 0.22 + (gr - 0.5) * 0.05) * smoothstep(-2.6, -0.6, vW.y);
+        rv = max(rv, mix(rv, 0.16 + (gr - 0.5) * 0.06, bare1 * smoothstep(0.22, 0.45, spl.b + (gr - 0.5) * 0.2))); skLee = smoothstep(0.10, 0.45, spl.b);
         ${open ? `// the foot of the cliff each side of the cave is a wave-cut shelf, not a beach
         float shelf = smoothstep(40.0, 30.0, distance(vW.xz, aCaveAt.xy) + (n2 - 0.5) * 16.0) * smoothstep(9.0, 6.0, vW.y + (gr - 0.5) * 3.0); rv = max(rv, mix(rv, 0.16, shelf));` : ''}
         #endif
@@ -585,7 +597,11 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         ${open ? 'sd *= 1.0 - shelf;' : ''}
         float pool = sd * smoothstep(-0.7, -1.3, vW.y) * smoothstep(0.42, 0.39, n2) * smoothstep(0.9, 0.97, wn.y) * step(aTide + 0.1, vW.y);
         ${main ? 'sd *= smoothstep(-262.0, -244.0, vW.x); // the sea under the cliffs leaves none there' : ''}
+        #ifndef MAIN
+        sd *= 1.0 - bare1;
+        #else
         { vec3 fc = cross(dFdx(vW), dFdy(vW)); sd *= mix(1.0, smoothstep(0.50, 0.72, abs(fc.y) / max(length(fc), 1e-9)), smoothstep(-1.5, 0.4, vW.y) * max(rk, smoothstep(0.74, 0.58, wn.y + (gr - 0.5) * 0.2))); } // none clings to a sheer face
+        #endif
         #define TOUCHED(w) ((w) + abs(dFdx(w)) + abs(dFdy(w)) > 0.0)
         float grassy = (1.0 - rk) * (1.0 - sd), stony1 = max(rk * (1.0 - sd), step(56.0, vW.y) * step(0.10, spl.r + (n2 - 0.5) * 0.36));
         #ifdef MAIN
@@ -724,6 +740,9 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
             bank = max(smoothstep(0.75, 0.15, abs(vW.y - 3.25 - wv)), 0.86 * smoothstep(0.17, 0.03, abs(vW.y - 1.95 - wv * 0.5)));
             bank = smoothstep(0.44, 0.86, bank * 0.80 + drift * 1.35 + (gr - 0.5) * 0.10) * smoothstep(1.45, 1.75, vW.y);
             }
+            #ifndef MAIN
+            bank *= smoothstep(0.885, 0.935, lean - (cav - 0.5) * 0.20); // a cobble rolls down until it finds a hollow
+            #endif
             if (uFar[2].x < 8e3) bank *= smoothstep(5.0, 8.0, distance(vW.xz, uFar[2].xy) + (n2 - 0.5) * 3.0); // clean sand where a boat could be run up
             if (eye < 160.0) bs = skGrain(vW.xz, gx.xz, gy.xz, 3.0, ${GRAIN_SIZE[3].toFixed(2)}, lay);
             sand *= bs.c / vec3(0.221, 0.218, 0.214);

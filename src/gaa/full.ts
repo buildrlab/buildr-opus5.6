@@ -220,6 +220,10 @@ export class FullMatch {
   get inFlight(): boolean {
     return this.shot !== null || this.to !== null || this.bodies.some((b) => b.move === 'punt' && b.t < 0);
   }
+  /** The last score was her own. */
+  get hers(): boolean {
+    return this.ours && this.star === this.her;
+  }
   get mine(): boolean {
     return this.holder === this.her;
   }
@@ -504,6 +508,8 @@ export class FullMatch {
     this.star = by;
     for (const b of this.bodies) {
       if (b.team !== team && !good) continue;
+      // Full stretch, and beaten: first there is the ground to come down on.
+      if (b.move === 'dive' && b.t < 1.2) continue;
       b.move = b.team === team && good ? 'cheer' : 'rue';
       b.t = 0;
       b.solo = -1;
@@ -739,6 +745,10 @@ export class FullMatch {
 
   private drift(b: Player, dt: number): void {
     b.t += dt;
+    if (b.move === 'dive' && b.t > 1.25) {
+      b.move = 'rue';
+      b.t = b.lean = 0;
+    }
     b.vx = damp(b.vx, 0, 4, dt);
     b.vz = damp(b.vz, 0, 4, dt);
     b.x += b.vx * dt;
@@ -1689,6 +1699,11 @@ export class FullMatch {
     eye.set(sight.x * 0.94, up, Math.max(sight.z - back, -host.line - 11));
     target.set(sight.x * 0.92, 0.4, sight.z + 5 + gap * 0.42);
     return tall ? 56 : 46;
+  }
+
+  /** Takes no notice of a button that is down already. */
+  deaf(): void {
+    this.wasHeld = true;
   }
 
   marks(on: boolean): void {

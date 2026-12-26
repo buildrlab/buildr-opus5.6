@@ -75,7 +75,7 @@ export class Strand {
     // round stones standing out of the sand about the edges of the shingle
     if (q !== 'low') for (let t = 0, m = 0; t < 26000 && m < (q === 'high' ? 620 : 300); t++) {
       const a = a0 + ((r() - 0.5) * 300) / R0, R = R0 + (r() - 0.7) * 130, x = Math.cos(a) * R, z = Math.sin(a) * R, y = h(x, z);
-      if (y < 1.5 || y > 5 || island.sandAt(x, z) < 0.45 || island.pathAt(x, z) > 0.3) continue;
+      if (y < 1.5 || y > 5 || island.sandAt(x, z) < 0.45 || island.pathAt(x, z) > 0.3 || island.slopeAt(x, z) > 0.09) continue;
       const wv = (n1(x, z) - 0.5) * 1.3 + (n2(x, z) - 0.5) * 0.5, drift = noise(x * 0.037 + 0.17, z * 0.037 + 0.17, 0) * 0.62 + noise(z * 0.19, x * 0.19, 0) * 0.38 - 0.5; // as land.ts has it
       const bank = st(0.44, 0.86, 0.80 * Math.max(st(0.75, 0.15, Math.abs(y - 3.25 - wv)), 0.86 * st(0.17, 0.03, Math.abs(y - 1.95 - wv * 0.5))) + drift * 1.35) * st(1.45, 1.75, y);
       if (bank < 0.03 || bank > 0.75 || r() > 0.35 + bank) continue;

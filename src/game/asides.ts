@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import type { AsideId, Ctx, GameState, Story, StoryLine, World } from '../core/types';
 import type { Rng } from '../core/rng';
 
@@ -15,6 +16,11 @@ export class Asides {
   private waiting: { id: AsideId; until: number } | null = null;
   private wreck: { x: number; z: number } | null = null;
 
+  /** The animal she is waiting to speak of, where it is now. */
+  private beast: THREE.Vector3 | null = null;
+  private eye: THREE.PerspectiveCamera;
+  private kept: string;
+
   constructor(
     ctx: Ctx,
     private state: GameState,
@@ -29,6 +35,13 @@ export class Asides {
     /** How plainly a rainbow can be seen, 0..1. */
     private rainbow: () => number,
   ) {
+    this.eye = ctx.camera;
+    this.kept = `skerrylight:said:${ctx.seed}`;
+    try {
+      // Kept for as long as one week lasts; the next one starts afresh.
+      const week = JSON.parse(localStorage.getItem(`skerrylight:week:${ctx.seed}`) ?? 'null');
+      if (week && (week.day || week.step)) for (const id of JSON.parse(localStorage.getItem(this.kept) ?? '[]')) this.said.add(id);
+    } catch { /* she may say it twice */ }
     // The wreck lies some seven tenths of the way over the part of the crossing that the sea covers.
     const walk = world.sites.paths.find((p) => p.to === 'tide')?.points.filter((p) => p.y < -1.1);
     if (walk?.length) {
@@ -45,7 +58,10 @@ export class Asides {
       if (kind === 'pony' && state.player.riding) return;
       // On the bare seabed the wreck comes first.
       if (state.tide < -2 && !this.said.has('wreck')) return;
-      if (position.distanceTo(state.player.position) < reach) this.want(id);
+      if (position.distanceTo(state.player.position) >= reach || this.waiting || this.said.has(id)) return;
+      this.want(id, 14);
+      // An owl or a stag may be heard first; what is said of any but the owl is about the look of it.
+      if (this.waiting && kind !== 'owl') this.beast = position;
     });
     ctx.events.on('photo:taken', ({ first }) => first && this.want(this.full() ? 'albumFull' : 'album', 90));
     ctx.events.on('gaa:score', ({ kind, theirs }) => !theirs && this.want(kind));
@@ -61,7 +77,7 @@ export class Asides {
   /** Something longer was said; leave a pause after it. */
   hush(seconds = 14): void {
     this.quiet = Math.max(this.quiet, seconds);
-    this.waiting = null;
+    this.waiting = this.beast = null;
   }
 
   update(dt: number): void {
@@ -113,23 +129,42 @@ export class Asides {
 
     if (this.waiting && this.quiet <= 0) {
       const { id, until } = this.waiting;
-      this.waiting = null;
+      if (state.time <= until && this.beast && !this.seen(this.beast)) return;
+      this.waiting = this.beast = null;
       if (state.time > until) return;
       const { lir } = this.story;
-      const variants = id === 'lough' ? lir && [lir.found] : this.story.asides?.[id];
+      const variants = id === 'lough' ? lir && [lir.found] : (state.week && this.story.weekly?.[id]) || this.story.asides?.[id];
       if (!variants?.length) return;
       this.said.add(id);
+      try {
+        localStorage.setItem(this.kept, JSON.stringify([...this.said]));
+      } catch { /* only for this visit, then */ }
       this.quiet = 22;
       this.spoke = state.time;
       this.say(this.rng.pick(variants));
     }
   }
 
+  /** Whether whoever is playing can see it: on the screen, near enough, and no hill in the way. */
+  private seen(at: THREE.Vector3): boolean {
+    const { eye, spot } = this;
+    if (at.distanceTo(eye.position) > 130) return false;
+    spot.copy(at).project(eye);
+    if (spot.z > 1 || Math.abs(spot.x) > 0.85 || Math.abs(spot.y) > 0.85) return false;
+    for (let i = 1; i < 10; i++) {
+      spot.lerpVectors(eye.position, at, i / 10);
+      if (this.world.heightAt(spot.x, spot.z) > spot.y + 0.3) return false;
+    }
+    return true;
+  }
+  private spot = new THREE.Vector3();
+
   want(id: AsideId, patience = id === 'wreck' ? 14 : 6): void {
     // Nobody makes jokes with the boats out in that.
     if (dire(this.state) && id !== 'rain') return;
     if (this.said.has(id) || (this.waiting && id !== 'wreck')) return;
     if (this.waiting?.id === id) return;
+    this.beast = null;
     this.waiting = { id, until: this.state.time + patience };
   }
 }

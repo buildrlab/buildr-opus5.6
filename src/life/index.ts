@@ -1,6 +1,7 @@
 import { plainer } from './thin';
 import * as THREE from 'three';
 import type { Collider, Ctx, DogCommand, GameState, Life, World } from '../core/types';
+import { BREEZE, type Breeze } from './breeze';
 import { clamp } from './rig';
 import { Bits } from './bits';
 import { DogBrain } from './dog/brain';
@@ -51,6 +52,7 @@ export interface LifeInternals {
   people: People;
   toy: Toy;
   meetings: Meetings;
+  breeze: Breeze;
 }
 
 export function create(
@@ -320,7 +322,7 @@ export function create(
   if (people) people.hers = keeper.talk;
   return {
     object,
-    internals: { breath, dog, mind, keeper, wild, roam, session, racers, puca, people, toy, meetings },
+    internals: { breath, dog, mind, keeper, wild, roam, session, racers, puca, people, toy, meetings, breeze: BREEZE },
     ponies: roam,
     way(goal: THREE.Vector3) {
       nav.prepare(Infinity);
@@ -446,6 +448,7 @@ export function create(
       keeper.charge = toy.charge;
       keeper.toss = toy.tossed;
       keeper.shower = (world.object?.userData.moods as { shower?: number } | undefined)?.shower ?? 0;
+      BREEZE.update(dt, st, (world.inCave?.(st.player.position.x, st.player.position.z) ?? 0) > 0.3);
       keeper.update(dt, st);
       if (keeper.idling.called && !dog.carried) mind.patted();
       const mount = puca.mount ? null : (roam.ride?.beast.q ?? null);

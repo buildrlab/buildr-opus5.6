@@ -1105,6 +1105,11 @@ export class Match {
   }
 
   /** The rings on the grass are for playing by, not for looking at. */
+  /** Takes no notice of a button that is down already. */
+  deaf(): void {
+    this.wasHeld = true;
+  }
+
   marks(on: boolean): void {
     this.object.visible = on;
   }

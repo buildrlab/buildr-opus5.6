@@ -36,7 +36,7 @@ export class Hud {
       </div>
       <div class="g-wind" data-g="wind"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18"/><path data-g="vane" d="M20 6l7 12h-4.5v15h-5V18H13Z"/></svg><span data-g="windText"></span></div>
       <p class="g-shout" data-g="shout" aria-live="assertive"></p>
-      <p class="g-again" data-g="again"><i></i><span data-g="skip"></span></p>
+      <div class="g-again"><i></i><p><b data-g="whose"></b><span data-g="stands"></span></p></div>
       <p class="g-point" data-g="point" aria-hidden="true"><svg viewBox="0 0 60 60"><path d="M30 4l24 26H40v26H20V30H6Z"/></svg></p>
       <button class="g-tap" data-g="tap" type="button">Solo</button>
       <div class="g-foot">
@@ -61,6 +61,7 @@ export class Hud {
     addEventListener('pointerdown', this.onTouch, { capture: true, passive: true });
     this.onKey = (e) => {
       if (!this.open || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!/^(Arrow|Key[WASD]$|Shift|Escape)/.test(e.code)) this.any = true;
       if (e.code === 'KeyX') this.asks.push('leave');
     };
     addEventListener('keydown', this.onKey);
@@ -153,6 +154,7 @@ export class Hud {
   private tapped = false;
   private touched = false;
   private readonly onTouch = (e: PointerEvent) => {
+    this.any = true;
     if (!(e.target as HTMLElement | null)?.closest?.('button, a')) this.touched = true;
   };
   /** Anywhere on the screen has been tapped since last asked, for hurrying a picture along. */
@@ -167,10 +169,21 @@ export class Hud {
     this.tapped = false;
     return t;
   }
-  /** A goal is being shown again. */
-  again(on: boolean, how = ''): void {
-    this.root.classList.toggle('again', on);
-    if (on) this.el.skip.innerHTML = `Replay ${how}`;
+  private any = false;
+  /** Any button, or any key but those she runs with, since last asked. */
+  takeAny(): boolean {
+    const a = this.any;
+    this.any = false;
+    return a;
+  }
+  /** A score is being shown again: whose it was, and between the film bars nothing else but how things stand. */
+  again(whose: string | null): void {
+    this.root.classList.toggle('again', whose !== null);
+    if (whose === null) return;
+    this.any = this.touched = this.tapped = false;
+    this.el.whose.textContent = whose;
+    const duel = !!this.el.dots.querySelector('.sides');
+    this.el.stands.innerHTML = duel ? `You ${this.el.score.innerHTML} Islanders` : this.el.score.innerHTML;
   }
   second(word: string): void {
     if (this.el.tap.textContent !== word) this.el.tap.textContent = word;

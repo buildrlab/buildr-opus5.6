@@ -128,13 +128,26 @@
   .gaa.game .g-score .pair { gap: 7px; }
   .g-score .pair b { font-size: 14px; }
 }
-/* A goal seen again: bars above and below, and nothing else but how to skip it. */
-.g-again { position: absolute; left: 50%; bottom: calc(var(--edge, var(--safe)) + 4px); translate: -50% 0; display: none; align-items: center; gap: 9px; font-size: 18px; white-space: nowrap; padding: 6px 15px; border-radius: 3px; background: rgb(7 20 25 / 0.62); }
-.g-again i { width: 11px; height: 11px; border-radius: 50%; background: #ff5a3c; animation: g-live 1.1s steps(2, jump-none) infinite; }
-@keyframes g-live { to { opacity: 0.25; } }
-.gaa.again .g-again { display: flex; }
-.gaa.again :is(.g-foot, .g-shout, .g-wind, .g-tap) { display: none !important; }
-[data-device='touch'] .g-again { left: var(--safe); translate: none; }
+/* A score seen again: bars above and below, whose it was, and how that leaves things. */
+.g-again { position: absolute; inset: 0; display: none; }
+.g-again::before, .g-again i { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 10%; background: #000; animation: g-bar 0.22s ease-out; }
+.g-again i { top: auto; bottom: 0; animation-name: g-bar-up; }
+.g-again p { position: absolute; left: var(--safe); right: var(--safe); bottom: 0; height: 10%; margin: 0; display: flex; align-items: center; justify-content: center; gap: 0 26px; line-height: 1.15; padding-bottom: env(safe-area-inset-bottom); }
+.g-again b[data-g] { font: italic 26px/1.1 'Fell', Georgia, serif; color: #ffd98a; }
+.g-again span[data-g] { font-size: 22px; white-space: nowrap; }
+.g-again small { margin-left: 0.3em; font-size: 0.72em; opacity: 0.8; }
+.g-again small::before { content: '('; }
+.g-again small::after { content: ')'; }
+.g-again .pair { display: inline-flex; align-items: baseline; gap: 9px; }
+.g-again .pair b { font-size: 15px; font-weight: 500; opacity: 0.8; }
+@keyframes g-bar { from { transform: translateY(-100%); } }
+@keyframes g-bar-up { from { transform: translateY(100%); } }
+.gaa.again .g-again { display: block; }
+.gaa.again :is(.g-top, .g-foot, .g-shout, .g-wind, .g-tap, .g-point) { display: none !important; }
+#ui:has(.gaa.again) :is(.touch, .hud, .tune, .heard, .say, .toast, .dare, .howto-open) { visibility: hidden !important; }
+@media (orientation: portrait) { .g-again p { flex-direction: column; justify-content: center; } .g-again b[data-g] { font-size: 23px; } .g-again span[data-g] { font-size: 19px; } }
+@media (max-height: 480px) { .g-again b[data-g] { font-size: 21px; } .g-again span[data-g] { font-size: 18px; } }
+@media (prefers-reduced-motion: reduce) { .g-again::before, .g-again i { animation: none; } }
 
 #ui.week .gaa.whole [data-ask='games'] { display: none; }
 /* In a game she is low in the middle of the picture, so the words, the key and the meter go to the left of her, and what is said goes under the score. */

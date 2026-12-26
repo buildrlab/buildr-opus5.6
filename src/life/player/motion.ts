@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { Afloat, Cycling, Ctx, GameState, PlayerGesture, Mood } from '../../core/types';
 import { seaAt } from '../../core/swell';
 import { waterAt } from '../../core/water';
+import { BREEZE } from '../breeze';
 import { BEND, SOAK } from './fabric';
 import { DrumPlay, STOOL, type DrumKit } from './drumming';
 import { Hands, type Grasp } from './held';
@@ -658,7 +659,7 @@ export class KeeperMotion {
     F.wear(M.feel, open);
     this.gaze.lid = F.weight * F.now.lid;
     this.gaze.held = F.shut;
-    this.gaze.narrow = F.weight * F.now.squint;
+    this.gaze.narrow = Math.max(F.weight * F.now.squint, this.wince);
     this.gaze.update(dt, this.time, ey + averted * F.left, ex + averted * F.below, F.smile(this.joy), posing ? 0.75 : 0);
   }
 
@@ -1476,8 +1477,15 @@ export class KeeperMotion {
     hips.y -= Math.abs(idle) * 0.018;
     hips.z += drift * 0.005 * Math.sin(this.time * 0.37);
     hips.z += N.hipZ - lean * 0.12 - N.kneel * 0.06;
-    let pitch = lean;
-    let roll = -turnRoll + list + idle * 0.085;
+    // Into the wind, more in a gust, with her eyes narrowed against it.
+    const inX = BREEZE.x * Math.cos(this.yaw) - BREEZE.z * Math.sin(this.yaw);
+    const inZ = BREEZE.x * Math.sin(this.yaw) + BREEZE.z * Math.cos(this.yaw);
+    const against = clamp(BREEZE.force - 0.35) * (0.07 + 0.06 * BREEZE.gust);
+    this.windX = damp(this.windX, inX * against, 2.5, dt);
+    this.windZ = damp(this.windZ, -inZ * against, 2.5, dt);
+    this.wince = damp(this.wince, BREEZE.gust * (0.5 + 0.35 * smooth(0.3, -0.7, inZ)), 5, dt);
+    let pitch = lean + this.windZ;
+    let roll = -turnRoll + list + idle * 0.085 + this.windX;
     let hipYaw = swingYaw + N.twist * 0.3 + idle * 0.09;
     // Flying: hung below the wing, nearly flat, banking with it.
     if (N.fly > 0.001) {
@@ -1881,6 +1889,9 @@ export class KeeperMotion {
       }
       // hands follow the body's lean unless they hold something in front
       H.lerp(G, wgt);
+      // The coat blowing out on this side takes the hand that hangs there with it.
+      const flare = S * (BREEZE.x * Math.cos(this.yaw) - BREEZE.z * Math.sin(this.yaw)) * BREEZE.force;
+      if (flare > 0 && !O) H.x += S * 0.13 * Math.min(1, flare) * smooth(0.95, 0.8, H.y) * (1 - N.swim);
       if (O) H.lerp(v5.fromArray(O, S > 0 ? AT.handL : AT.handR), clamp(O[S > 0 ? AT.holdL : AT.holdR]));
       const clasped = O ? this.clasp(S, O, st, sh, qClasp, dt) : 0;
       this.clasps.on[S > 0 ? 0 : 1] = clasped > 0;
@@ -2334,12 +2345,15 @@ export class KeeperMotion {
     const aloft = P.mode === 'glide';
     if (aloft) this.hangCloth(M.cape, M.capeRest, 'chest', dt, st, jump || !M.capeMesh.visible);
     M.capeMesh.visible = aloft;
+    this.crouched = P.crouch ?? 0;
     this.hangCloth(M.skirt, M.skirtRest, 'hips', dt, st, jump);
     // Hair: down, and wherever the wind and the running send it.
     const H = M.hair;
     H.time.value = this.time;
-    const airy = (0.05 + 0.05 * st.gust) * (1 - st.shelter * 0.7);
-    v1.set(st.wind.x * airy, -1, st.wind.z * airy).addScaledVector(P.velocity, -0.1);
+    // On her hunkers in the grass she is under most of it.
+    const airy = 1.25 * Math.pow(BREEZE.force, 0.8) * (1 - 0.5 * (P.crouch ?? 0));
+    const lift = 0.3 * smooth(0.7, 1.5, BREEZE.force) * Math.sin(this.time * 6.1);
+    v1.set(BREEZE.x * airy, -1 + lift, BREEZE.z * airy).addScaledVector(P.velocity, -0.1);
     v1.y = clamp(v1.y, -2.2, 0.4);
     B.head.matrixWorld.decompose(v2, q1, v3);
     // Heavier as her head comes up, light as it drops: that is what makes it bounce at a run.
@@ -2349,6 +2363,9 @@ export class KeeperMotion {
     v1.y -= clamp((heave - this.bob) / Math.max(dt, 1e-3) / 9.8, -0.7, 0.9) * 0.7;
     this.bob = heave;
     v1.clampLength(0, 2.4).applyQuaternion(q1.invert());
+    // With the wind behind her it comes round her face for a moment in a gust, and not at all while somebody is talking to her.
+    const across = this.listening || st.cinematic ? 0.3 : 0.55 + 0.6 * BREEZE.gust;
+    if (v1.z > across) v1.z = across + 0.15 * (v1.z - across);
     // It swings past where it is going and back again.
     const pull = H.pull.value;
     const hs = Math.min(dt, 1 / 30);
@@ -2401,8 +2418,59 @@ export class KeeperMotion {
       cl.goal[i + 2] = v1.z;
     }
     cl.shape = 0.14 + 0.16 * smooth(0.3, 1.2, most);
+    this.blow(cl, rest);
   }
   private swingOf = [0, 0];
+
+  /** Down the wind the skirts stand out and beat; on the other side they lie against her legs. */
+  private blow(cl: Cloth, rest: Float32Array) {
+    const force = BREEZE.force * (1 - 0.6 * this.crouched);
+    if (force < 0.02) return;
+    const s = Math.sin(this.yaw);
+    const c = Math.cos(this.yaw);
+    // The wind in her own space: x to her left, z ahead.
+    const wx = BREEZE.x * c - BREEZE.z * s;
+    const wz = BREEZE.x * s + BREEZE.z * c;
+    // Her arms hang in front of the cloth on that side, and it cannot blow out through them.
+    const B = this.bones;
+    v3.setFromMatrixPosition(B.elbowL.matrixWorld);
+    v4.setFromMatrixPosition(B.handL.matrixWorld).addScaledVector(v1.setFromMatrixPosition(B.handL.matrixWorld).sub(v3), 0.35);
+    v5.setFromMatrixPosition(B.elbowR.matrixWorld);
+    v6.setFromMatrixPosition(B.handR.matrixWorld).addScaledVector(v1.setFromMatrixPosition(B.handR.matrixWorld).sub(v5), 0.35);
+    for (let i = 0; i < rest.length; i += 3) {
+      const down = Math.max(0, 0.97 - rest[i + 1]);
+      if (down === 0) continue;
+      const x = rest[i];
+      const z = rest[i + 2];
+      const out = (x * wx + z * wz) / Math.max(0.05, Math.hypot(x, z));
+      const lee = smooth(-0.35, 0.7, out);
+      const beat = Math.sin(this.time * (7 + 4 * force) - down * 13 + x * 7 + z * 5);
+      // How far the cloth has turned out from hanging straight.
+      const a = Math.min(0.95, force * (0.1 + 0.55 * lee)) + beat * (0.03 + 0.17 * lee) * Math.min(1.2, force);
+      let far = down * Math.sin(a) * Math.min(1, down * 6);
+      if (far > 0.02) far = this.heldBy(v3, v4, cl.goal, i, this.heldBy(v5, v6, cl.goal, i, far));
+      cl.goal[i] += BREEZE.x * far;
+      cl.goal[i + 1] += down * (1 - Math.cos(a)) * 0.9;
+      cl.goal[i + 2] += BREEZE.z * far;
+    }
+  }
+  private crouched = 0;
+  /** How far over she leans against the wind, to the side and forward, and how narrow it makes her eyes. */
+  private windX = 0;
+  private windZ = 0;
+  private wince = 0;
+  /** How far a bit of cloth can go down the wind before it meets the arm between `elbow` and `tip`. */
+  private heldBy(elbow: THREE.Vector3, tip: THREE.Vector3, at: Float32Array, i: number, far: number): number {
+    const tall = elbow.y - tip.y;
+    const t = clamp(tall > 0.02 ? (elbow.y - at[i + 1]) / tall : 1);
+    const x = lerp(elbow.x, tip.x, t) - at[i];
+    const y = lerp(elbow.y, tip.y, t) - at[i + 1];
+    const z = lerp(elbow.z, tip.z, t) - at[i + 2];
+    const along = x * BREEZE.x + z * BREEZE.z;
+    if (along < 0 || along > far + 0.08) return far;
+    const beside = Math.hypot(x * BREEZE.z - z * BREEZE.x, y);
+    return lerp(far, Math.max(0, along - 0.055), smooth(0.17, 0.07, beside));
+  }
 
   /**
    * The cape streams out behind her as she runs, in one sweep with a ripple

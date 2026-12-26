@@ -1,22 +1,27 @@
 /** Keeps the last few seconds of play, so that a goal can be seen again, slowly and from behind the net. */
 import * as THREE from 'three';
 import type { Runner } from './crowd';
-import type { Ball } from './flight';
 import type { Play } from './play';
 import { clamp, lerp, smooth } from '../core/math';
+import { GOAL, type Ball } from './flight';
 
-/** Time runs at this rate in a replay. */
-export const RATE = 0.36;
 /** Seconds of play kept, and shown before the ball is struck and after it is in the net. */
 const KEPT = 6;
-const BEFORE = 0.55;
-const AFTER = 0.75;
+const BEFORE = 0.22;
+const AFTER = 0.42;
+/** How slowly time runs as it goes in, and for how long before that. */
+const SLOWEST = 0.3;
+const CLOSING = 0.3;
+/** Seconds the first part takes to watch, from the boot until then, whatever the distance. */
+const COMING = 1;
+/** Frames kept a second, however fast the screen is. */
+const HERTZ = 75;
 
 const HER = 18;
-const EACH = 8;
+const EACH = 9;
 const PLAYERS = 10;
 const SIZE = HER + EACH * PLAYERS;
-const FRAMES = KEPT * 75;
+const FRAMES = KEPT * HERTZ;
 
 const MOVES: (Play['move'] | Runner['move'])[] = [
   'address',
@@ -56,6 +61,7 @@ export class Tape {
   private next = 0;
   private count = 0;
   private clock = 0;
+  private last = -1;
   /** When the ball was last struck and when it crossed the line. */
   private struck = -1;
   private line = -1;
@@ -81,6 +87,8 @@ export class Tape {
 
   push(dt: number, her: Pose, play: Play, ball: Ball, runners: readonly Runner[]): void {
     this.clock += dt;
+    if (this.clock - this.last < 0.9 / HERTZ) return;
+    this.last = this.clock;
     const d = this.data;
     let i = this.next * SIZE;
     this.next = (this.next + 1) % FRAMES;
@@ -113,6 +121,7 @@ export class Tape {
       d[i++] = r.t;
       d[i++] = r.carrying ? 1 : 0;
       d[i++] = r.solo;
+      d[i++] = r.lean ?? 0;
     }
   }
 
@@ -128,8 +137,15 @@ export class Tape {
     if (struck < 0 || line < struck || count < 30) return null;
     const first = this.time(0);
     const from = Math.max(struck - BEFORE, line - 3.2);
+    this.brisk = clamp((line - CLOSING - from) / COMING, SLOWEST, 1.25);
     if (first > from) return null;
-    return { from, struck, line, to: Math.min(this.clock, line + AFTER), dive: this.dive };
+    return { from, struck, line, to: Math.min(this.last, line + AFTER), dive: this.dive };
+  }
+
+  private brisk = 1;
+  /** How fast time runs at that point of the story: slowest as the ball goes in. */
+  rate(time: number): number {
+    return lerp(this.brisk, SLOWEST, smooth(clamp((time - this.line + CLOSING + 0.1) / 0.2)));
   }
 
   /** When the nth frame still kept was taken. */
@@ -179,29 +195,45 @@ export class Tape {
       r.t = d[a + o + 5] + on;
       r.carrying = d[a + o + 6] > 0.5;
       r.solo = d[a + o + 7];
+      r.lean = d[a + o + 8];
       r.eyes.copy(ball.position);
     });
   }
 }
 
-/** Low behind the net, or for one that goes `over` the bar high enough to see past the goalkeeper, looking out at whoever struck it, then up with the ball as it comes. Returns the lens, degrees. */
-export function lowCamera(
-  line: number,
-  ball: THREE.Vector3,
-  from: THREE.Vector3,
-  tall: boolean,
-  over: boolean,
-  eye: THREE.Vector3,
-  target: THREE.Vector3,
-): number {
-  const far = Math.max(4, line - from.z);
-  const gone = clamp((ball.z - from.z) / far);
-  const side = ball.x * 0.35 + (from.x > 0 ? -0.9 : 0.9);
-  if (over) eye.set(side * 2, 4.6, line + 6.5);
-  else eye.set(side, 0.55, line + 3.4);
-  const k = smooth(gone);
-  target.set(lerp(from.x, ball.x, k), lerp(1.1, Math.max(0.7, ball.y), k), lerp(from.z, line, k));
-  // Tight on the kicker from far out, and wide by the time it lands.
-  const wide = lerp(clamp((2 * Math.atan(2.4 / far) * 180) / Math.PI + 8, 16, 34), 50, k);
-  return tall ? wide * 1.35 : wide;
+const PITCH = THREE.MathUtils.degToRad(52);
+const spots = [0, 1, 2, 3].map(() => new THREE.Vector3());
+
+/**
+ * Low down behind the goal, out past the post nearest to where it comes in, so that the ball flies at the lens. For one that goes `over`
+ * the bar, in front of the wall and looking up. It turns and widens to hold the ball and that corner of the goal, however narrow the screen.
+ * `cross` is where the ball goes over the line. Returns the lens, degrees.
+ */
+export function lowCamera(line: number, ball: THREE.Vector3, from: THREE.Vector3, cross: THREE.Vector3, aspect: number, over: boolean, eye: THREE.Vector3, target: THREE.Vector3): number {
+  // The post it comes in beside, or for one down the middle the one away from whoever struck it.
+  const side = Math.abs(cross.x) > 0.4 ? Math.sign(cross.x) : from.x > 0 ? -1 : 1;
+  const post = side * GOAL.half;
+  const away = (cross.x - from.x) / Math.max(4, line - from.z);
+  eye.set(clamp(cross.x + away * 5 + side * 1.1, -5.4, 5.4), over ? 0.8 : 0.62, line + 4.9);
+  const [b, c, p, q] = spots;
+  // Once it is past the lens there is only the goal to look at.
+  b.copy(ball);
+  b.z = Math.min(b.z, line + (over ? 1 : 2));
+  b.y = Math.max(0.2, b.y);
+  c.set(cross.x, over ? GOAL.bar : 0.3, line);
+  p.set(post, GOAL.bar + 0.15, line);
+  // As much of the way to the other post as there is room for.
+  q.set(aspect < 1 ? cross.x - side * 0.8 : -post, over ? GOAL.bar + 2.4 : 0, line);
+  let [x0, x1, y0, y1] = [9, -9, 9, -9];
+  for (const o of spots) {
+    const x = Math.atan2(o.x - eye.x, eye.z - o.z);
+    const y = Math.min(PITCH, Math.atan2(o.y - eye.y, Math.hypot(o.x - eye.x, eye.z - o.z)));
+    [x0, x1, y0, y1] = [Math.min(x0, x), Math.max(x1, x), Math.min(y0, y), Math.max(y1, y)];
+  }
+  const [x, y] = [(x0 + x1) / 2, (y0 + y1) / 2];
+  target.set(eye.x + Math.sin(x) * 10, eye.y + Math.tan(y) * 10, eye.z - Math.cos(x) * 10);
+  // The film bars take a tenth above and a tenth below.
+  const tall = (y1 - y0) * 1.42 + 0.06;
+  const wide = 2 * Math.atan(Math.tan(((x1 - x0) * 1.2 + 0.07) / 2) / aspect);
+  return clamp(THREE.MathUtils.radToDeg(Math.max(tall, wide)), 30, 74);
 }

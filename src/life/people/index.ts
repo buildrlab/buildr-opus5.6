@@ -1334,6 +1334,7 @@ export class People implements Asked {
     const folk = this.shop.make(look, this.own);
     const body = new Body(folk, look.scale, this.floor, p.n * 0.37 + 0.21);
     body.brimmed = !!look.face?.brim || look.cap !== undefined;
+    body.covered = look.hair?.capped || look.hat ? 0.45 : 1;
     body.old = smooth(0.5, 1, look.face?.bones?.age ?? 0);
     if (local(p)) body.gait = GAITS[p.id];
     if (p.id === 'tadhg') folk.rig.get('head').scale.setScalar(1.17);

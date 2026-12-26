@@ -222,7 +222,7 @@ export const people: readonly Person[] = [
     id: 'ingrid', name: 'Ingrid Holm', called: 'Ingrid', age: 48,
     who: "A Norwegian who came for a fortnight to count birds, and that was six years ago. Matthias Holm, who kept a light here and never wrote home, was her great-grandfather's brother. Very dry.",
     usually: 'On the cliff with binoculars and a notebook, writing down one bird at a time.',
-    wears: 'A yellow jacket, a wool hat, sensible trousers with nine pockets.',
+    wears: 'A red jacket, a wool hat, sensible trousers with nine pockets.',
     haunt: 'cliff', home: false, comes: 0,
     first: say('Please stand still. You are in front of four hundred puffins.', 'Thank you. Now it is three hundred and ninety-nine.'),
     says: [

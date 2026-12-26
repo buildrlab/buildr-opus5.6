@@ -254,6 +254,7 @@ const plantVertex = (kind: Kind) => /* glsl */ `
       if (uFar[1].x > 0.5) H *= smoothstep(0.24, 0.40, length(fq - vec2(-4.75, -6.2))) * smoothstep(0.0, 0.35, max(abs(fq.x + 1.0) - 0.95, abs(fq.y + 7.72) - 0.36)); }
   }
   H *= keep${kind === 0 ? ' * mix(1.0, 0.045 / uHeight, mown)' : ''};
+  H *= smoothstep(0.5, 1.9, camD); // a blade right in front of the lens is as wide as a plank
   ${kind === 0 ? /* glsl */ `
   #ifdef SK_SPRIG
   // on a small machine most of the grass on a heath is heather: the same few leaves, shorter and stiffer, fat above the middle and in flower

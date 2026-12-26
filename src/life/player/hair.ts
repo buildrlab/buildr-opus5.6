@@ -1089,16 +1089,16 @@ vec3 sway(vec3 p, inout vec3 n, inout vec3 along) {
   vec3 lean = uPull - vec3(0.0, -1.0, 0.0);
   // Locks beside the face blow back and out, never across her mouth.
   float front = smoothstep(-0.02, 0.05, aRoot.z);
-  // Full of water it is too heavy for the wind.
-  lean *= 1.0 - 0.75 * uSoak;
+  // Full of water it is heavy, and takes a real wind to lift.
+  lean *= 1.0 - uSoak * mix(0.7, 0.25, smoothstep(0.4, 1.3, length(lean)));
   lean.z -= front * max(lean.z, 0.0);
   if (lean.x * aRoot.x < 0.0) lean.x *= 1.0 - 0.9 * front;
   float give = 0.75 + 0.5 * fract(aLock.z * 7.3);
   // A ripple runs down each lock, faster and wider in more wind.
   float beat = uTime * (4.0 + 3.0 * s) - free * 4.0 + f;
-  float loose = (0.04 + 0.13 * clamp(length(lean), 0.0, 1.6)) * (1.0 - 0.8 * uSoak);
+  float loose = (0.04 + 0.13 * clamp(length(lean), 0.0, 1.6)) * (1.0 - 0.45 * uSoak);
   // What stood out from the head comes down against it.
-  vec3 o = normalize(d + lean * free * (1.75 - 0.45 * free) * give + vec3(0.0, -0.7 * uSoak * free, 0.0)
+  vec3 o = normalize(d + lean * free * (1.75 - 0.45 * free) * give + vec3(0.0, -0.45 * uSoak * free, 0.0)
     + loose * free * vec3(sin(beat), 0.7 * sin(beat * 1.31 + f), cos(beat * 0.87 + f * 2.0)));
   vec3 axis = cross(d, o);
   float c = dot(d, o);

@@ -1,6 +1,7 @@
 /** One islander's body: a wished-for posture eased into, feet that stay where they are put, and a head that looks at things. */
 import * as THREE from 'three';
 import type { Afloat } from '../../core/types';
+import { BREEZE } from '../breeze';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../rig';
 import { Figure, Hold } from '../player/figure';
 import { sightTo } from '../player/eyes';
@@ -127,6 +128,8 @@ export class Body {
   talks = false;
   /** There is a peak or a brim over their eyes. */
   brimmed = false;
+  /** How much of their hair the wind can get at, 0..1. */
+  covered = 1;
   /** Set when they are to look down at something all the same. */
   peeks = false;
   private chin = 0;
@@ -377,21 +380,31 @@ export class Body {
     // Four and a half shakes a second, not all alike.
     const mirth = this.shaken;
     const ha = mirth * Math.sin(time * 28 + this.seed * 9) * (0.75 + 0.25 * Math.sin(time * 5.3 + this.seed));
+    // Into the wind, more in a gust, and the eyes narrow against it.
+    const sy = Math.sin(this.yaw);
+    const cy = Math.cos(this.yaw);
+    const inX = BREEZE.x * cy - BREEZE.z * sy;
+    const inZ = BREEZE.x * sy + BREEZE.z * cy;
+    const brace = clamp(BREEZE.force - 0.35, 0, 1) * (0.07 + 0.06 * BREEZE.gust) * (now.hips.y > 0.84 ? 1 : 0.4);
+    this.windX = damp(this.windX, inX * brace, 2.5, dt);
+    this.windZ = damp(this.windZ, -inZ * brace, 2.5, dt);
+    this.wince = damp(this.wince, BREEZE.gust * (0.5 + 0.35 * smooth(0.3, -0.7, inZ)), 5, dt);
     figure.trunk(
       hips,
       e1.set(
-        now.pelvis.x + forward * 0.4,
+        now.pelvis.x + forward * 0.4 + this.windZ * 0.4,
         now.pelvis.y - twist,
         now.pelvis.z * (1 - go) -
           go * Math.cos(beat) * (0.03 + 0.03 * old) * gait.roll -
           0.05 * sore * Math.sign(limp) -
           this.lean +
-          this.rest * 0.03,
+          this.rest * 0.03 +
+          this.windX * 0.4,
       ),
       e2.set(
-        now.spine.x + forward * 0.6 + breath,
+        now.spine.x + forward * 0.6 + breath + this.windZ * 0.6,
         now.spine.y + twist * 0.9,
-        now.spine.z + go * Math.cos(beat) * 0.02 - 0.05 * sore * Math.sign(limp) - this.rest * 0.028,
+        now.spine.z + go * Math.cos(beat) * 0.02 - 0.05 * sore * Math.sign(limp) - this.rest * 0.028 + this.windX * 0.6,
       ),
       e3.set(
         now.chest.x + breath + 0.05 * mirth + 0.016 * ha,
@@ -402,7 +415,7 @@ export class Body {
     void ahead;
     figure.shrug = 0.004 + breath * 0.45 + 0.012 * mirth + 0.006 * ha + this.feeling.weight * this.feeling.now.shoulders;
 
-    this.face(dt, time, hips.y, now.pelvis.x + now.spine.x + now.chest.x + forward, now.pelvis.y + now.spine.y + now.chest.y);
+    this.face(dt, time, hips.y, now.pelvis.x + now.spine.x + now.chest.x + forward + this.windZ, now.pelvis.y + now.spine.y + now.chest.y);
 
     for (const S of [1, -1] as const) {
       const f = S > 0 ? this.L : this.R;
@@ -516,7 +529,7 @@ export class Body {
     const glad = F.smile(this.glad);
     folk.gaze.lid = F.weight * F.now.lid;
     folk.gaze.held = F.shut;
-    folk.gaze.narrow = Math.max(F.weight * F.now.squint, 0.8 * this.shaken);
+    folk.gaze.narrow = Math.max(F.weight * F.now.squint, 0.8 * this.shaken, this.wince);
     folk.gaze.update(
       dt,
       // Nobody blinks as often as the next.
@@ -527,6 +540,7 @@ export class Body {
       this.browNow * 0.6,
     );
     folk.hair.time.value = time + this.seed * 3;
+    BREEZE.comb(folk.hair.pull.value, rig.get('head').getWorldQuaternion(q1), this.covered, this.seed * 9, dt);
     const lips = folk.mouth.morphTargetInfluences!;
     const open = Math.max(this.mouth, F.weight * F.now.open);
     // Out loud, it opens and all but shuts with every breath of it.
@@ -579,6 +593,10 @@ export class Body {
     e2.order = 'XYZ';
   }
 
+  /** How far over they are leaning against the wind, to the side and forward, and how narrow it makes their eyes. */
+  private windX = 0;
+  private windZ = 0;
+  private wince = 0;
   private lay = 0;
   private strokes = 0;
   private was = 0;
