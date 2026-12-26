@@ -2468,6 +2468,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     const p = state.player.position;
     let yaw = Math.hypot(at.x - p.x, at.z - p.z) > 0.25 ? Math.atan2(at.x - p.x, at.z - p.z) : state.player.yaw;
     // Too near, she would kneel on it with her back to the lens. An arm's length off, then, and never on him.
+    let moved = false;
     const his = world.sites.farField;
     const onHim = (x: number, z: number) => {
       if (!his || (clue !== 'raddle' && clue !== 'docket')) return false;
@@ -2475,7 +2476,8 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       const [s, c] = [Math.sin(his.lie), Math.cos(his.lie)];
       return Math.abs(dx * s + dz * c) < 1.05 && Math.abs(dx * c - dz * s) < 0.42;
     };
-    if (low && clue && clue !== 'keel' && clue !== 'stick' && (Math.hypot(at.x - p.x, at.z - p.z) < 0.6 || onHim(p.x - (p.x - at.x) * 0.2, p.z - (p.z - at.z) * 0.2))) {
+    if (low && clue && clue !== 'keel' && clue !== 'stick' && (Math.hypot(at.x - p.x, at.z - p.z) < 0.6 || onHim(p.x, p.z) || onHim(at.x - Math.sin(yaw) * 0.72, at.z - Math.cos(yaw) * 0.72))) {
+      moved = true;
       const came = yaw;
       for (const a of [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2, 2.6, -2.6, Math.PI]) {
         const [x, z] = [at.x - Math.sin(came + a) * 0.78, at.z - Math.cos(came + a) * 0.78];
@@ -2529,7 +2531,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       target.z += (p.z - at.z) * 0.14;
       return 66;
     };
-    stage.camera.play(wide, 0.9);
+    stage.camera.play(wide, moved ? 0 : 0.9);
     yield 0.7;
     // His stick is as tall as the wall, and is seen well enough from there.
     if (low && lines.length > 1 && clue !== 'stick') {
