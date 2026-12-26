@@ -1481,8 +1481,8 @@ export class People implements Asked {
     else if ((p.talking || this.within(p)) && p.state !== 'race') this.converse(p, dt, st);
     else if (p.cross > 0) this.shake(p, dt);
     else if (p.now?.pose === 'wave') wave(p, st, now + pick(p.n, 43) * 3);
-    else if (p.greet >= 0 && p.now && FULL.has(p.now.pose)) {
-      // Both hands are taken, so it is a nod.
+    else if (p.greet >= 0 && ((p.now && FULL.has(p.now.pose)) || p.parts.pot?.visible)) {
+      // Both hands are taken, or there is a pot of hot tea in one of them, so it is a nod.
       head(st, p.eyes);
       b.look = p.eyes;
       b.want.nod += 0.2 * smooth(0.4, 0.7, p.greet) * smooth(1.3, 0.9, p.greet);

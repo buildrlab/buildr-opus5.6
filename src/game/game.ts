@@ -219,6 +219,27 @@ export class Game {
 
   /* ---------------------------------------------------------------- set-up */
 
+  /** Where each of them really lies, on the ground. */
+  private pagesAt: THREE.Vector3[] = [];
+  /** Nobody is left standing on one. */
+  private clearPage(i: number): void {
+    const at = this.pagesAt[i];
+    const on = at && this.life.people?.list.find((p) => Math.abs(p.position.y - at.y) < 1 && Math.hypot(p.position.x - at.x, p.position.z - at.z) < 0.6);
+    if (!on) return;
+    const { x, z } = on.position;
+    const away = Math.atan2(at.x - x, at.z - z);
+    for (const turn of [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, Math.PI]) {
+      const [nx, nz] = [x + Math.sin(away + turn) * 1.2, z + Math.cos(away + turn) * 1.2];
+      const y = this.player.groundAt(nx, nz, at.y + 1) + 0.06;
+      if (Math.abs(y - at.y) > 0.4 || this.colliders.blocks(nx, y + 0.4, nz, 0.3)) continue;
+      at.set(nx, y, nz);
+      this.papers.setMatrixAt(i, new THREE.Matrix4().makeRotationY(this.world.sites.pages[i].yaw + 0.3).setPosition(at));
+      this.papers.instanceMatrix.needsUpdate = true;
+      this.pageGlints[i].position.copy(at).y += 0.45;
+      return;
+    }
+  }
+
   private placePages(): void {
     const m = new THREE.Matrix4();
     this.world.sites.pages.forEach((spot, i) => {
@@ -228,6 +249,7 @@ export class Game {
       at.y = this.player.groundAt(at.x, at.z, at.y + 1) + 0.06;
       m.makeRotationY(spot.yaw + 0.3).setPosition(at);
       this.papers.setMatrixAt(i, m);
+      this.pagesAt[i] = at;
       this.pageGlints.push(this.glints.add(v1.copy(at).setY(at.y + 0.45)));
       this.usables.push({
         position: at, radius: 2.3, rank: 2,
@@ -3358,7 +3380,9 @@ export class Game {
         if (g) g.target = 0;
         return;
       }
-      if (g.target < 1) g.target = spot.position.distanceTo(p) < 34 ? 0.55 : 0;
+      const near = spot.position.distanceTo(p) < 34;
+      if (g.target < 1) g.target = near ? 0.55 : 0;
+      if (near) this.clearPage(i);
     });
   }
 

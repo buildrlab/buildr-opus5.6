@@ -833,3 +833,5 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 827 | After the rescue, Delia welcomed the three of them home over a picture of an empty pier. | You are brought straight to the yard, where she is counting them in herself. |
 | 828 | The county man has the last word on the last night, and for a second you saw the backs of two other people. | The picture is on him from the first word. |
 | 829 | When Nóra held up her empty form, the top of her head was cut off, and Gráinne's arm went through the sergeant's in the rescue boat. | Her face and the form are both in the picture, and the two in the boat have room. |
+| 830 | Nóra could be found standing on a sheet of white paper: one of the hidden pages, under her boots. | Pages lie clear of anybody's feet. |
+| 831 | Delia waved hello with a full teapot in her hand. | She nods, and minds the tea. |
