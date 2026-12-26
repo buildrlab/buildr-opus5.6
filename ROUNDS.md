@@ -870,3 +870,5 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 864 | Close up, her coat had pinpricks along the seams and her hair ended in cut ribbons. | Soft folds in the coat, and hair that thins to its ends with loose strands against the sky. |
 | 865 | Beside her face, Delia's window looked as if it had been painted in camouflage, with bright plastic cones on the sill. | Red paint with a few chips down to the wood, and wool in the colours of tweed. |
 | 866 | The thatch ended in a row of fangs. | Loose straws hang from it. |
+| 867 | The shells on the strand were white pyramids. | Ribbed cockles and blue mussels, half the size. |
+| 868 | The man rubbing out the mark was a black cut-out, trotting on his toes. | Somebody in a long coat with the night sky along its edges, who steps back and drags the side of one boot after him. |

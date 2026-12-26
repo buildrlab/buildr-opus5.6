@@ -148,13 +148,25 @@ export class Strand {
   private shells(b: Builder, r: () => number, g: (x: number, z: number) => number) {
     const n = 2 + Math.floor(r() * 5);
     for (let k = 0; k < n; k++) {
-      const x = (r() - 0.5) * 0.9, z = (r() - 0.5) * 0.9, y = g(x, z), s = 0.022 + r() * 0.03, a = r() * 6.28;
-      b.set(Surf.Lime, [0xf1e4d0, 0xe7c3ac, 0xcfd3da, 0x5b5f78, 0xf6efe4][Math.floor(r() * 5)]);
-      // a ribbed fan, humped along the middle
-      const P = Array.from({ length: 5 }, (_, i) => { const q = a + (i / 4 - 0.5) * 2.5, e = s * (1 - 0.12 * Math.abs(i - 2)); return [x + Math.cos(q) * e * 1.5, y + 0.004, z + Math.sin(q) * e * 1.5]; });
-      const top = [x + Math.cos(a) * s * 0.6, y + s * 0.62, z + Math.sin(a) * s * 0.6], back = [x - Math.cos(a) * s * 0.35, y + 0.004, z - Math.sin(a) * s * 0.35];
-      for (let i = 0; i < 4; i++) b.tri(top, P[i + 1], P[i], i & 1 ? 0.86 : 1.05);
-      b.tri(top, P[0], back, 0.95); b.tri(top, back, P[4], 0.95);
+      const x = (r() - 0.5) * 0.9, z = (r() - 0.5) * 0.9, y = g(x, z), s = 0.013 + r() * 0.02, a = r() * 6.28, kind = Math.floor(r() * 5);
+      b.set(Surf.Lime, [0xc9bda9, 0xbd9c87, 0xa9adb2, 0x3a3e52, 0xcfc6b8][kind]);
+      // A cockle, or a mussel if it is blue: ribs that fan out from the hinge over a dome, darker at every winter's ring.
+      const ribs = b.coarse ? 5 : 9, rings = b.coarse ? [0.5, 1] : [0.36, 0.72, 1], narrow = kind === 3 ? 0.55 : 1, C = Math.cos(a), S = Math.sin(a);
+      const P = (t: number, i: number) => {
+        const q = (i / ribs - 0.5) * 3.0, e = 2.1 * s * Math.pow(Math.cos(q), 0.42) * t, u = Math.cos(q) * e - s, v = Math.sin(q) * e * narrow;
+        return [x + C * u - S * v, y + 0.002 + s * 0.72 * Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(t * 1.25 - 0.45) / 0.8, 2.2))) * (0.55 + 0.45 * Math.cos(q)), z + S * u + C * v];
+      };
+      const N = (p: number[]) => { const n = [p[0] - x, p[1] - y + s * 0.35, p[2] - z], l = Math.hypot(n[0], n[1], n[2]) || 1; return n.map((c) => c / l); };
+      for (let i = 0; i < ribs; i++) {
+        const sh = i & 1 ? 0.84 : 1.04;
+        let from = 0;
+        for (const to of rings) {
+          const o = P(to, i), q = P(to, i + 1), tone = sh * (to === 1 ? 0.8 : 1);
+          if (!from) { const u = P(0, i); b.tri(u, q, o, tone, N(u), N(q), N(o)); }
+          else { const c = P(from, i), d = P(from, i + 1); b.tri(c, d, q, tone, N(c), N(d), N(q)); b.tri(c, q, o, tone, N(c), N(q), N(o)); }
+          from = to;
+        }
+      }
     }
   }
 

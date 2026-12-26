@@ -40,7 +40,7 @@ export class Strand {
   readonly position = new THREE.Vector3();
   mind: 'off' | 'rub' | 'listen' | 'come' | 'near' | 'leave' = 'off';
   private lamps: Lamps;
-  private dark = new THREE.MeshLambertMaterial({ color: 0x0b0d12 });
+  private dark = night();
   private lent: Borrowed | null = null;
   private playing: Playing | null = null;
   private was: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
@@ -228,6 +228,25 @@ export class Strand {
     position.y = deps.world.heightAt(position.x, position.z);
   }
 
+  /** One boot steps back and takes his weight. The other stays behind on the mark, and is dragged up after it with its side to the sand. */
+  private scuff(playing: Playing): void {
+    const p = clamp(this.pull);
+    // How far he goes at one pull: `update` has the speed of it.
+    const far = 0.375 * PULL;
+    const gone = p - Math.sin(p * 2 * Math.PI) / (2 * Math.PI);
+    const step = smoothstep(0, 0.32, p);
+    const drag = smoothstep(0.22, 1, p);
+    this.sole(playing, 1, 0.13, 0.2 + far * (gone - step), 0.07 * Math.sin(Math.PI * step), 0.12, 0.15);
+    this.sole(playing, -1, 0.17 + 0.09 * Math.sin(Math.PI * drag), 0.16 + far * (gone - drag), 0, -0.1, 0.75);
+  }
+
+  private sole(playing: Playing, S: 1 | -1, across: number, ahead: number, up: number, tip: number, out: number): void {
+    const [s, c] = [Math.sin(this.yaw), Math.cos(this.yaw)];
+    const { position: at } = this;
+    const lie = this.deps.world.heightAt(at.x + s * ahead + c * across * S, at.z + c * ahead - s * across * S) - at.y;
+    playing.foot(S, v.set(across * S, 0.095 + up + lie, ahead).divideScalar(this.lent?.tall ?? 1), tip, out);
+  }
+
   draw(dt: number): void {
     if (this.mind === 'off') return;
     const { playing, lent, run, position, hold, lamps, ctx, site, deps } = this;
@@ -237,6 +256,7 @@ export class Strand {
       const ahead = rubbing ? 0.9 : 8;
       run.eyes.set(position.x + Math.sin(this.yaw) * ahead, rubbing ? 0 : 1.5, position.z + Math.cos(this.yaw) * ahead);
       playing.play(dt, this.time, run);
+      if (rubbing) this.scuff(playing);
       for (const s of [1, -1] as const) {
         hold.at.set(0.215 * s, 0.93, 0.06);
         hold.fingers.set(0, -1, 0.25);
@@ -266,3 +286,17 @@ export class Strand {
   }
 }
 const v = new THREE.Vector3();
+
+/** Black, with as much of the sky along its edges as shows there is somebody in it. */
+function night(): THREE.MeshLambertMaterial {
+  const m = new THREE.MeshLambertMaterial({ color: 0x11141b });
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>
+      float edge = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));
+      totalEmissiveRadiance += vec3(0.010, 0.015, 0.027) * (0.25 + pow(edge, 2.5) * (1.0 + 0.8 * normalize(vNormal).y));`,
+    );
+  };
+  return m;
+}

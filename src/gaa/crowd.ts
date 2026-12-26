@@ -498,6 +498,8 @@ export interface Playing {
   play(dt: number, time: number, r: Runner): void;
   /** After `play`: puts a hand (1 the left, -1 the right) somewhere of the caller's choosing. */
   hand(S: 1 | -1, h: Hold): void;
+  /** The same for a foot: where its ankle goes, how far the toes are tipped up, and how far they are turned out. */
+  foot(S: 1 | -1, ankle: THREE.Vector3, tip: number, out: number): void;
 }
 export const dancer = (rig: Rig, tall: number, n: number): Playing =>
   new Fan({ ...PEOPLE[0], tall, girth: 1, child: false }, n, false, rig);
@@ -737,6 +739,10 @@ class Fan {
   /** Running about in a game. */
   hand(S: 1 | -1, h: Hold): void {
     this.figure.hand(S, h);
+  }
+  foot(S: 1 | -1, ankle: THREE.Vector3, tip: number, out: number): void {
+    this.figure.foot(S, ankle, w.set(0.15 * S + Math.sin(out) * 0.4 * S, 0.1, 1), e1.set(tip, out * S, 0, 'YXZ'));
+    e1.order = 'XYZ';
   }
 
   play(dt: number, time: number, r: Runner): void {
