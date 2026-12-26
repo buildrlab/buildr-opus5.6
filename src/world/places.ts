@@ -7,6 +7,7 @@ import type { Collider, Ctx } from '../core/types';
 import { smooth } from './noise';
 import type { Island, PLight, Ruin } from './island';
 import { Linen } from './linen';
+import { makeYards, Who } from './yards';
 import { makeCottages, makeSmoke } from './cottage';
 import { wreath } from './yule';
 import { Builder, Surf, makeBuiltMaterial } from './build';
@@ -14,7 +15,7 @@ import { lerp } from './noise';
 
 const STONE = 0xa8a49a, STONE2 = 0x8e8b85, PALE = 0xaea99d, WHITE = 0xece6d6, RED = 0xb23322, BLUE = 0x2c5a86, WOOD = 0x7a6247, GREY_WOOD = 0x8b8172, IRON = 0x23282d;
 
-export interface Spots { benches: Stand[]; /** where to stand to read the ogham stone */ ogham?: Stand; /** where to stand beside a currach on the pier */ currach?: Stand; /** at the foot of the round tower */ tower?: Stand; cross?: Stand; /** in the village once it is lived in: outside each door, facing out */ steps: Stand[]; /** where hands would be at the washing line, and at the vegetables, and at the pump */ chores: Stand[]; /** seats by the doors: also only once it is lived in */ seats: Stand[] }
+export interface Spots { /** the doors of the two keepers' cottages, Sorcha's and Packie's */ keepers: Stand[]; benches: Stand[]; /** where to stand to read the ogham stone */ ogham?: Stand; /** where to stand beside a currach on the pier */ currach?: Stand; /** at the foot of the round tower */ tower?: Stand; cross?: Stand; /** in the village once it is lived in: outside each door, facing out */ steps: Stand[]; /** where hands would be at the washing line, and at the vegetables, and at the pump */ chores: Stand[]; /** seats by the doors: also only once it is lived in */ seats: Stand[] }
 type Stand = { x: number; y: number; z: number; yaw: number };
 
 export interface Places {
@@ -208,9 +209,11 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     const b = new Builder(ctx.rng('world/holly'), ctx.quality === 'low'), [wx, wz] = b0.world(x, z), [fx, fz] = b0.world(x, z + 1);
     b.at(0, 0, 0, 0); wreath(b, ctx.rng('world/holly/leaves'), [wx, up, wz], [fx - wx, 0, fz - wz], rad); to.add(b.mesh(mat, false));
   };
-  const spots: Spots = { benches: [], steps: [], chores: [], seats: [] };
+  const spots: Spots = { benches: [], steps: [], chores: [], seats: [], keepers: [] };
+  const hearths: ((typeof keepers)[number] & { yaw: number })[] = [];
+  const keepers: { who: Who; trim: number; x: number; y: number; z: number; w: number; d: number; g: number }[] = [];
   /** Keeper's cottage on the far side of the tower from the door */
-  const cottage = (b: Builder, id: number, y: number, x: number, z: number, w: number, d: number, wash: number, roof: number, trim: number) => {
+  const cottage = (b: Builder, id: number, y: number, x: number, z: number, w: number, d: number, wash: number, roof: number, trim: number, who: Who) => {
     const g = Math.min(...[[0, 0], [w / 2, d / 2], [-w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]].map(([a, c]) => groundFor(b, y)(x + a, z + c)));
     const y0 = g - 0.3, y1 = g + 2.5, yr = y1 + d * 0.42, e = 0.25;
     b.set(Surf.Wash, wash);
@@ -233,7 +236,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     for (const s of [-1, 1]) for (const k of [-0.28, 0.28]) {
       const wx = keep.x + k * w, wz = keep.z + (s * d) / 2 + s * 0.03, W = 0.42;
       const f = (a: number, q: number, dz: number) => [wx + a * s, g + q, wz + dz * s];
-      b.pane(f(-W, 0.95, 0), f(W, 0.95, 0), f(W, 1.95, 0), f(-W, 1.95, 0), id);
+      b.pane(f(-W, 0.95, 0), f(W, 0.95, 0), f(W, 1.95, 0), f(-W, 1.95, 0), id, false, s < 0 ? who : 0);
       b.set(Surf.Paint, trim);
       b.quad(f(-W - 0.1, 0.83, 0.05), f(W + 0.1, 0.83, 0.05), f(W + 0.1, 0.95, 0.05), f(-W - 0.1, 0.95, 0.05));
       const bar = (x0: number, x1: number, q0: number, q1: number) => b.quad(f(x0, q0, 0.035), f(x1, q0, 0.035), f(x1, q1, 0.035), f(x0, q1, 0.035));
@@ -241,6 +244,8 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
       bar(-W - 0.06, -W + 0.02, 0.95, 1.95); bar(W - 0.02, W + 0.06, 0.95, 1.95); bar(-W - 0.06, W + 0.06, 1.92, 2.0);
     }
     const [cx, cz] = b.world(x, z);
+    // the door is on the side away from the tower, and whoever lives there now keeps their things about it
+    keepers.push({ who, trim, x: cx, y, z: cz, w, d, g });
     colliders.push({ kind: 'box', x: cx, z: cz, hx: w / 2, hz: d / 2, yaw: 0, y0: y + y0 - 1, y1: y + yr - 0.3 });
     return colliders.length - 1;
   };
@@ -250,7 +255,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     b.at(l.base.x, y, l.base.z, out);
     const seg = ctx.quality === 'low' ? 20 : 36;
     const stain = (yy: number) => (yy > H * 0.86 ? 0.93 : 1);
-    const fixYaw = (i: number) => { const c = colliders[i]; if (c.kind === 'box') c.yaw = out + l.annex; b.at(l.base.x, y, l.base.z, out); };
+    const fixYaw = (i: number) => { const c = colliders[i], k = keepers[keepers.length - 1]; if (c.kind === 'box') c.yaw = out + l.annex; hearths.push({ ...k, yaw: out + l.annex + Math.PI }); b.at(l.base.x, y, l.base.z, out); };
     if (l.id === 'strand') {
       // the postcard lighthouse: white, one broad red band, red door
       b.set(Surf.Wash, WHITE);
@@ -260,7 +265,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
       door(b, id, R - 0.03, RED, WHITE);
       [[4.4, 2.3], [7.6, -0.9], [10.8, 2.2]].forEach(([wy, a]) => window(b, id, lerp(R, R * 0.7, wy / H) - 0.03, wy, a));
       b.at(l.base.x, y, l.base.z, out + l.annex);
-      fixYaw(cottage(b, id, y, 0, -R - 3.6, 7.2, 4.6, WHITE, 0x4e5358, RED));
+      fixYaw(cottage(b, id, y, 0, -R - 3.6, 7.2, 4.6, WHITE, 0x4e5358, RED, Who.Sorcha));
       lantern(b, H, 1.45, 2.25, 0xe9e3d3, RED, 10, 1.25);
     } else if (l.id === 'moor') {
       // Peg's: squat, thick, bare granite, a rope to follow by hand
@@ -271,7 +276,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
       door(b, id, R, BLUE, 0xc9c1ae);
       window(b, id, R * 0.95, 5.2, 1.9, 0.42, 0.7); window(b, id, R * 0.9, 9, -1.4, 0.42, 0.7);
       b.at(l.base.x, y, l.base.z, out + l.annex);
-      fixYaw(cottage(b, id, y, -1.2, -R - 3.3, 6.4, 4.4, 0xcfc7b4, 0x5b5a52, BLUE));
+      fixYaw(cottage(b, id, y, -1.2, -R - 3.3, 6.4, 4.4, 0xcfc7b4, 0x5b5a52, BLUE, Who.Packie));
       lantern(b, H, 1.5, 2.0, 0xd8d0bd, 0x3d5c55, 8, 0.95);
       const line: [number, number][] = [[1.7, R + 1], [2.2, R + 3.4], [2.9, R + 6], [3.4, R + 8.8]];
       const gd = groundFor(b, y);
@@ -707,7 +712,10 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
       for (const [px, py] of [[-0.62, 3.74], [0.62, 3.74], [0, 4.32], [0, 3.22], [-0.46, 4.2], [0.46, 4.2], [-0.46, 3.28], [0.46, 3.28]]) S(0.13, 0.13, 0.06, px, py - 0.065, f * (Math.abs(px) === 0.46 ? 0.1 : 0.16), { round: true, worn: true });
     }
   };
+  const yards = makeYards(colliders);
   const { thatched, turfStack } = makeCottages({ r, size, groundFor, colliders, smokes });
+  /** Their own things by the door and in the window, of the ones who are `who` */
+  const own = (who: Who, door: number) => (X: number, back: boolean) => (!back && Math.abs(X - door) < 3.3 ? who : 0);
   /** The village as she finds it, and as it is when the last lamp is lit and people have come home. */
   const raise = (q: Ruin, y: number) => {
     const low = ctx.quality === 'low', v = ctx.rng('world/village'), o = new Builder(v, low).at(q.position.x, y, q.position.z, q.yaw);
@@ -721,15 +729,15 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     const first = colliders.length, b = new Builder(ctx.rng('world/homes'), low), g = groundFor(o, y), linen = new Linen(), strings = new Linen(), cords = new Builder(ctx.rng('world/cords'), low);
     const W = (x: number, up: number, z: number): [number, number, number] => { const [wx, wz] = o.world(x, z); return [wx, y + g(x, z) + up, wz]; };
     const stand = (x: number, z: number, turn: number): Stand => { const [wx, wz] = o.world(x, z); return { x: wx, y: h(wx, wz), z: wz, yaw: q.yaw + turn }; };
-    const HOMES: [number, number, number, number, number, number, number, number][] = [
+    const HOMES: [number, number, number, number, number, number, number, number, Who][] = [
       // x, z, width, depth, turned, door along the front, colour of its door, colour of its walls
-      [0, -1.2, 9.0, 5.8, 0, 0, 0xc98d12, 0xf2eee2], [-12, -4, 7.8, 5.4, 0, 0.6, 0x1f6a9c, 0xf0dcc0], [11.5, 2.5, 8.0, 5.4, Math.PI, 0.4, 0xa3271f, 0xdfe9ea],
+      [0, -1.2, 9.0, 5.8, 0, 0, 0xc98d12, 0xf4efe0, Who.Nora], [-12, -4, 7.8, 5.4, 0, 0.6, 0x1f6a9c, 0xf0dcc0, Who.Una], [11.5, 2.5, 8.0, 5.4, Math.PI, 0.4, 0xa3271f, 0xe9ece6, Who.Delia],
     ];
     const wreaths: [number[], number[], number][] = [];
-    for (const [x, z, w, d, turn, at, trim, wash] of HOMES) {
+    for (const [x, z, w, d, turn, at, trim, wash, who] of HOMES) {
       const [wx, wz] = o.world(x, z);
       b.at(wx, y, wz, q.yaw + turn);
-      thatched(b, y, w, d, x < -11 ? 3 : x > 0 ? 2 : 4, trim, [at], wash); // each with its own fire: in 1980 the blue one is Una's, and only Nóra's is lit
+      thatched(b, y, w, d, x < -11 ? 3 : x > 0 ? 2 : 4, trim, [at], wash, own(who, at), who === Who.Delia); // each with its own fire: in 1980 the blue one is Una's, and only Nóra's is lit
       wreaths.push([b.world(at, d / 2 + 0.12), b.world(at, d / 2 + 1.12), y + groundFor(b, y)(at, d / 2) + 0.60]);
       const f = turn ? -1 : 1, front = z + (f * d) / 2;
       spots.steps.push(stand(x + f * at, front + f * 1.5, turn));
@@ -797,6 +805,9 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     const FLAGS = [0x1f8a4c, 0xf3efe2, 0xe07b28, 0xf0c33c, 0x3f7fb5, 0xd9485a];
     for (const [a, c] of [[W(4.3, 2.5, 1.7), W(8.3, 2.6, 5.3)], [W(-4.3, 2.5, 1.7), W(-8.4, 2.4, -1.3)], [W(4.3, 2.45, 1.75), W(4.4, 2.0, 9.2)]]) { const c9 = strings.bunting(a, c, 0.32, FLAGS); for (let k = 0; k < 12; k++) cords.bar(c9[k], c9[k + 1], 0.008, 3); }
     b.at(q.position.x, y, q.position.z, q.yaw);
+    // last, so that nothing else moves for it
+    for (const [x, z, w, d, turn, at, , , who] of HOMES) { const [wx, wz] = o.world(x, z); b.at(wx, y, wz, q.yaw + turn); yards.dress(b, y, groundFor(b, y), { w, d, door: at, wall: 2.25 }, who, ctx.rng(`world/yard${who}`), { side: who === Who.Una ? 1 : -1, gas: who === Who.Delia ? -1 : undefined }); }
+    b.at(q.position.x, y, q.position.z, q.yaw);
     const homes = new THREE.Group(), cloth = linen.mesh(shadows), gay = strings.mesh(shadows), festive = new THREE.Group(), ruin = o.mesh(mat, shadows);
     homes.name = 'homes'; festive.add(gay.mesh, cords.mesh(mat, shadows)); homes.add(whole(b.mesh(mat, shadows)), cloth.mesh, festive); homes.visible = false;
     object.add(ruin, homes); extra.push(cloth, gay);
@@ -815,7 +826,8 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     pub(b: Builder, q: Ruin, y: number) {
       const g = groundFor(b, y);
       for (const X of [2.7, -4.0]) { const [bx, bz] = b.world(X, 3.25); spots.benches.push({ x: bx, y: y + g(X, 3.25) + 0.50, z: bz, yaw: q.yaw }); }
-      thatched(b, y, 12.4, 5.2, 0, 0x1f5b3d, [-0.6]);
+      thatched(b, y, 12.4, 5.2, 0, 0x1f5b3d, [-0.6], 0xf2eee2, (X, back) => (!back && X > -4 && X < -2 ? Who.Colm : 0)); // the post office is one end of it, and the postman lives behind that
+      yards.dress(b, y, g, { w: 12.4, d: 5.2, door: -0.6, wall: 2.25 }, Who.Colm, ctx.rng('world/yard5'), { gas: -1 });
       hang(b, -0.6, y + g(-0.6, 2.6) + 0.60, 2.72, 0.21);
       // the sign swings from its own post, where the trail can see it
       const px = 6.7, pz = 5.7, pg = g(px, pz);
@@ -837,7 +849,8 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     },
     croft(b: Builder, _q: Ruin, y: number) {
       const g = groundFor(b, y);
-      thatched(b, y, 9.6, 4.8, 1, 0xa3271f, [0.8]);
+      thatched(b, y, 9.6, 4.8, 1, 0x2b5c7a, [0.8], 0xf2eee2, own(Who.Ingrid, 0.8), false);
+      yards.dress(b, y, g, { w: 9.6, d: 4.8, door: 0.8, wall: 2.25 }, Who.Ingrid, ctx.rng('world/yard3'), { side: 1 });
       turfStack(b, y, -6.8, 0.4, 3.0, 1.3, 1.3, 1.45);
       b.set(Surf.Stone, STONE);
       dryWall(b, y, [[8.4, -4.2], [8.6, 1.0], [7.4, 5.2], [4.4, 6.6]], 0.95, { cope: true });
@@ -1051,6 +1064,20 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     k++;
   }
   cells.forEach(done);
+
+  // ------------------------------------------------------------------ the keepers' cottages, lived in by somebody else now
+  for (const k of hearths) {
+    const b = new Builder(ctx.rng(`world/keeper${k.who}`), ctx.quality === 'low').at(k.x, k.y, k.z, k.yaw), g = groundFor(b, k.y), Z = k.d / 2, t = g(0, Z + 0.3);
+    b.set(Surf.Wood, k.trim); for (let e = 0; e < 5; e++) b.box(-0.36 + e * 0.18, t + 0.10, Z + 0.02, 0.176, 1.86, 0.05, { shade: 0.86 + ((e * 7) % 5) * 0.06 });
+    b.box(0, t + 1.02, Z + 0.055, 0.92, 0.05, 0.03, { shade: 0.6 }); b.set(Surf.Metal, 0x2a2623); for (const u of [0.32, 0.82, 1.24, 1.76]) b.box(-0.22, t + u, Z + 0.052, 0.44, 0.035, 0.012);
+    b.set(Surf.Paint, k.trim); for (const s of [-1, 1]) b.box(s * 0.50, t, Z + 0.03, 0.10, 2.02, 0.10, { shade: 0.85 }); b.box(0, t + 1.97, Z + 0.03, 1.12, 0.12, 0.12, { shade: 0.85 });
+    b.set(Surf.Stone, PALE); b.box(0, t - 0.35, Z + 0.42, 1.4, 0.45, 0.76, { jit: 0.05, round: true });
+    // a gutter under the slates, and a barrel for what comes down it
+    b.set(Surf.Metal, 0x4b4f50); const eave = k.g + 2.40; b.bar([-k.w / 2 - 0.1, eave + 0.03, Z + 0.29], [k.w / 2 + 0.05, eave - 0.03, Z + 0.29], 0.05, 6); b.bar([k.w / 2 - 0.12, eave - 0.03, Z + 0.28], [k.w / 2 - 0.12, eave - 0.32, Z + 0.07], 0.035, 5); b.bar([k.w / 2 - 0.12, eave - 0.32, Z + 0.07], [k.w / 2 - 0.12, g(k.w / 2, Z) + 0.75, Z + 0.10], 0.035, 5);
+    yards.dress(b, k.y, g, { w: k.w, d: k.d, door: 0, wall: 2.5 }, k.who, ctx.rng(`world/yard${k.who}`), { side: k.who === Who.Sorcha ? -1 : 1, gas: k.who === Who.Sorcha ? 1 : undefined });
+    { const [X, Z1] = b.world(0, Z + 1.5); spots.keepers.push({ x: X, y: h(X, Z1), z: Z1, yaw: k.yaw }); }
+    done(b);
+  }
 
   // ------------------------------------------------------------------ smoke from the chimneys of lit cottages
   {

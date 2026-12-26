@@ -28,6 +28,8 @@ import { CAVE, fromCave } from './cavern';
 import { Wilds } from './wilds';
 import { Across } from './across';
 import { bedsUniform, findBeds } from './beds';
+import { Eighth } from './eighth';
+import { EIGHTH } from './plots';
 import { Feel, gustAt } from './underfoot';
 import { Week, type Left } from './week';
 import { Friel, type Clue, type Stage } from './friel';
@@ -114,7 +116,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     ...(roof ? [{ ...roof, r: island.cave!.lip + 2 }] : []),
   ], thorn.stands ? thorn.position : null);
   shadeLand(tex, wilds.shade);
-  wearLand(tex, [...places.spots.steps, ...(sites.cottage ? [{ x: sites.cottage.position.x, z: sites.cottage.position.z }] : [])], wilds.gates);
+  wearLand(tex, [...places.spots.steps, ...places.spots.keepers, ...(sites.cottage ? [{ x: sites.cottage.position.x, z: sites.cottage.position.z }] : [])], wilds.gates);
   const beds = findBeds(island, places.colliders); bedsUniform(beds).forEach((v, k) => tex.uBeds.value[k].set(...v));
   progress(0.93);
   await pause();
@@ -125,6 +127,8 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   // what the murder needs, on ground that nothing else has a use for
   const plots = findPlots(island, places.colliders, week.others(beds)), friel = new Friel(ctx, island, week, places.material, places.colliders, places, plots, tex), hold = new Hold(ctx, island, week, places.colliders, plots);
   Object.assign(sites, { farField: friel.farField, keel: friel.keel, lockup: hold.site });
+  const eighth = plots.goal && new Eighth(ctx, island, plots.goal, places.material, places.colliders, places.home);
+  if (eighth) { isle.add(eighth.object); wilds.clear(plots.goal!, EIGHTH.x + 2.6, EIGHTH.z + 2.4); wearLand(tex, [eighth.door], []); root.userData.grainne = eighth.door; }
   const blue = places.spots.steps[1];
   if (blue) sites.una = { position: new THREE.Vector3(blue.x, blue.y, blue.z), yaw: blue.yaw };
   if (plots.far) wilds.clear(plots.far, 12.4, 10); if (plots.lockup) wilds.clear(plots.lockup, 6, 4.6);
@@ -275,6 +279,6 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       weather.update(dt, state);
       terrain.update(ctx.camera.position);
     },
-    dispose() { main?.dispose(); way.tWay.value.dispose(); burst.dispose(); across.dispose(); grain.dispose(); terrain.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); stair.dispose(); causeway.dispose(); tomb.dispose(); lough.dispose(); cave.dispose(); wilds.dispose(); week.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
+    dispose() { eighth?.dispose(); main?.dispose(); way.tWay.value.dispose(); burst.dispose(); across.dispose(); grain.dispose(); terrain.dispose(); sky.dispose(); seabed.dispose(); thorn.dispose(); climb.dispose(); stair.dispose(); causeway.dispose(); tomb.dispose(); lough.dispose(); cave.dispose(); wilds.dispose(); week.dispose(); sea.dispose(); plants.dispose(); places.dispose(); beams.dispose(); shine.dispose(); weather.dispose(); sunMap.dispose(); clouds.dispose(); ctx.scene.remove(root); },
   };
 }

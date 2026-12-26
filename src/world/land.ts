@@ -235,9 +235,43 @@ vec3 skRock(vec3 p, vec3 n) {
 
 /** Slieve League's own rock: thin beds of quartzite, grey, white and ochre, stained with iron, with grass and scree in the clefts. */
 export const QUARTZ = /* glsl */ `
+float skRib = 0.5; // under 0.5 down in a cleft, over it out on a buttress; whoever knows sets it first
+/** The cliff as it is from out at sea: what is hundreds of metres long comes first, then what is tens */
+vec3 skFaceFar(vec3 p, float along) {
+  float sway = texture2D(tNoise, vec2(along * 0.0010, p.y * 0.0016) + 0.4).r - 0.5;
+  // thick beds, all tipped the same way, with a thinner grain in them
+  float bed = p.y * 0.94 + along * 0.34 + sway * 46.0, d1 = texture2D(tNoise, vec2(bed * 0.0038, along * 0.00035)).r, d2 = texture2D(tNoise, vec2(bed * 0.0125 + 0.3, along * 0.0011)).r, d3 = texture2D(tNoise, vec2(bed * 0.040 + 0.7, along * 0.0045)).r;
+  // what rain has drawn down the face
+  float slip = along + (skRib - 0.5) * 14.0, s1 = texture2D(tNoise, vec2(slip * 0.0070, p.y * 0.0009 + 0.2)).r, s2 = texture2D(tNoise, vec2(slip * 0.026, p.y * 0.0026 + 0.6)).r;
+  float iron = texture2D(tNoise, vec2(along * 0.0016 + 0.15, bed * 0.0022 + 0.5)).r * 0.72 + s1 * 0.28;
+  vec3 c = mix(vec3(0.098, 0.094, 0.094), vec3(0.228, 0.210, 0.186), smoothstep(0.38, 0.60, d1 * 0.58 + d2 * 0.30 + d3 * 0.12));
+  // washes of ochre going over to rust, a whole bay at a time
+  c = mix(c, c * mix(vec3(1.40, 1.02, 0.56), vec3(1.36, 0.76, 0.45), smoothstep(0.44, 0.58, d1 * 0.4 + s1 * 0.6)), smoothstep(0.38, 0.55, iron) * 0.92);
+  // pale streaks below whatever sheds them, and dark ones where it is always wet
+  c = mix(c, vec3(0.305, 0.285, 0.250), 0.42 * smoothstep(0.56, 0.70, s2 * 0.62 + s1 * 0.38));
+  c *= 1.0 - 0.24 * smoothstep(0.46, 0.32, s2 * 0.7 + s1 * 0.3);
+  c *= 1.0 + 0.62 * (d3 - 0.5) + 0.50 * (d2 - 0.5);
+  // where one bed stops and the next stands back: a lit edge with a dark line under it, that runs a hundred metres and gives out. Three thicknesses, for the eye to measure the height by
+  for (int k = 0; k < 2; k++) {
+    float sz = k == 0 ? 17.0 : 5.6, q = (bed + (s2 - 0.5) * 7.0 + (d2 - 0.5) * sz) / sz, id = floor(q), f = q - id, aw = fwidth(q);
+    float on = smoothstep(0.45, 0.58, textureLod(tNoise, vec2(along * (k == 0 ? 0.0058 : 0.013) + id * 0.37, id * 0.19), 0.0).r) * smoothstep(0.45, 0.12, aw);
+    c *= 1.0 - on * (k == 0 ? 0.50 : 0.34) * smoothstep(0.72 - aw, 0.97, f) + on * 0.24 * smoothstep(0.30, 0.0, f);
+  }
+  // clefts lie in their own shadow; toward the foot of one what has come down it spreads out in a fan
+  float deep = smoothstep(0.50, 0.20, skRib), fan = smoothstep(0.50, 0.30, skRib + (s2 - 0.5) * 0.20) * smoothstep(120.0, 45.0, p.y + (s1 - 0.5) * 60.0) * smoothstep(12.0, 24.0, p.y);
+  c = mix(c, vec3(0.225, 0.205, 0.180), fan * 0.70);
+  return c * (1.0 - 0.60 * deep * (1.0 - fan * 0.75)) * (1.0 + 0.32 * smoothstep(0.54, 0.80, skRib));
+}
 vec3 skQuartz(vec3 p, vec3 n) {
-  if (n.y > 0.965) return vec3(0.180, 0.172, 0.160); // as level as this it is all under grass or tar, and need not be worked out
-  float along = p.x * 0.5 + p.z * 0.86, eye = distance(p, cameraPosition);
+  if (n.y > 0.965 && p.y > 34.0) return vec3(0.180, 0.172, 0.160); // as level as this it is all under grass or tar, and need not be worked out
+  float along = p.x * 0.5 + p.z * 0.86, eye = distance(p, cameraPosition), wideK = smoothstep(90.0, 240.0, eye);
+  vec3 afar = vec3(0.0); if (wideK > 0.0) afar = skFaceFar(p, along);
+  if (wideK >= 1.0) { // none of the small work below would show
+    vec2 q = vec2(along + p.y * 0.10, p.y - along * 0.12) * vec2(0.058, 0.082) + 0.3; float f = texture2D(tNoise, q).r;
+    vec3 c = afar * (1.0 + (f - texture2D(tNoise, q + vec2(0.028, 0.131)).r) * 0.24); float up = p.y + (f - 0.5) * 2.4;
+    c = mix(c, vec3(0.205, 0.190, 0.165), 0.45 * smoothstep(14.0, 6.0, up));
+    return mix(c, vec3(0.022, 0.026, 0.026), smoothstep(4.0, 1.4, up));
+  }
   float w1 = texture2D(tNoise, vec2(along * 0.0021, p.y * 0.0040)).r, w2 = texture2D(tNoise, vec2(along * 0.011, p.y * 0.017)).r;
   // the face itself is broken stone: blocks and scars of every size, wider than they are tall, each lit along its upper edge and dark beneath
   vec2 q = vec2(along + p.y * 0.10, p.y - along * 0.12), lift = vec2(0.30, 1.0);
@@ -271,7 +305,8 @@ vec3 skQuartz(vec3 p, vec3 n) {
     float hair = texture2D(tNoise, vec2(along * 0.45, p.y * 0.33)).a;
     c = mix(c, mix(vec3(0.052, 0.070, 0.026), vec3(0.142, 0.160, 0.056), hair * 0.6 + f3 * 0.4), 0.86 * runs * top);
   }
-  float lies = smoothstep(0.40, 0.66, n.y);
+  c = mix(c, afar * (1.0 + rel * 0.35 * (1.0 - wideK) + r2 * 0.24 * wideK), wideK);
+  float lies = smoothstep(0.40, 0.66, n.y) * (1.0 - wideK);
   if (lies > 0.01) { // where it lies back the beds are planed off: grey weathered backs of rock, split by frost, crusted with lichen, with moss and grit in the cracks
     float w3 = texture2D(tNoise, p.xz * 0.052).r, w4 = texture2D(tNoise, p.xz * 0.19 + 0.4).r, w5 = texture2D(tNoise, p.xz * 0.83).a, w6 = texture2D(tNoise, vec2(p.x * 0.31 + p.z * 0.12, p.z * 0.24 - p.x * 0.10) + 0.7).g;
     vec3 back = mix(vec3(0.118, 0.114, 0.112), vec3(0.236, 0.224, 0.206), smoothstep(0.34, 0.62, w3 * 0.40 + w4 * 0.38 + w5 * 0.22));
@@ -351,7 +386,16 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         {
           float tg = texture2D(tNoise, vec2(dot(vW.xz, vec2(0.5, 0.86)) * 0.036, vW.y * 0.0065)).r, sc = texture2D(tNoise, vW.xz * 0.023).b;
           float hold = 0.610 + 0.17 * smoothstep(95.0, 12.0, vW.y) + (0.5 - tg) * 0.42 + (sc - 0.5) * 0.18 - (cav - 0.5) * 0.10 - 0.155 * smoothstep(-120.0, -20.0, vW.x); // the glen is greener than the cliffs
-          rv = (hold - wn.y) * 1.0 + fr;
+          // from far off it goes by the lie of whole buttresses, not of every ledge: green on the shoulders and the upper slopes, bare in the clefts
+          float wideK = smoothstep(90.0, 240.0, eye); 
+          float wy = wn.y;
+          if (wideK > 0.0) { vec2 bq = textureLod(tGround, skTex(vW.xz), 3.4).rg * 2.0 - 1.0; wy = mix(wy, sqrt(max(0.02, 1.0 - dot(bq, bq))), wideK * 0.85);
+            // how the lie of it turns from one side to the other tells a cleft from a buttress
+            #define LIE(o) (textureLod(tGround, skTex(vW.xz + o), 3.0).rg)
+            vec2 turn = LIE(vec2(17.0, 0.0)) - LIE(vec2(-17.0, 0.0)), turn2 = LIE(vec2(0.0, 17.0)) - LIE(vec2(0.0, -17.0));
+            skRib = clamp(0.5 + turn.x + turn2.y, 0.0, 1.0);
+            hold = mix(hold, 0.665 + (0.5 - tg) * 0.16 + (0.5 - skRib) * 0.34 + 0.10 * smoothstep(95.0, 12.0, vW.y) + 0.50 * smoothstep(-225.0, -245.0, vW.x) * smoothstep(34.0, 14.0, vW.y + (tg - 0.5) * 30.0) - 0.13 * smoothstep(-120.0, -20.0, vW.x), wideK * 0.85); }
+          rv = (hold - wy) * 1.0 + fr;
           if (vW.x < -222.0 && vW.z < -505.0) rv += 0.8 * smoothstep(9.0, 5.0, vW.y) * smoothstep(0.95, 0.85, wn.y); // no grass where the tide scours the foot of it
         }
         #endif
@@ -381,7 +425,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         if (afar > 0.0 && (steepG > 0.0 || rv > -0.1)) {
           vec2 dn = wn.xz / max(length(wn.xz), 0.02);
           tong = skComb(vW.xz, gx.xz, gy.xz, dn, vec2(0.060, 0.022)).g * 0.6 + texture2D(tNoise, vW.xz * 0.19 + vW.y * 0.05).g * 0.4;
-          rv += (tong - 0.5) * 0.30 * afar * steepG;
+          rv += (tong - 0.5) * ${main ? '(0.30 - 0.17 * smoothstep(90.0, 240.0, eye))' : '0.30'} * afar * steepG;
         }
         float soften = fwidth(rv) * 0.7 + 0.004 + 0.035 * afar, rk = smoothstep(-soften, soften, rv) * (1.0 - mown);
         // Turf, rock and sand each take a good deal of working out, and most ground is only one of them. So first how much of each
@@ -391,6 +435,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         { float dune = smoothstep(0.05, 0.22, sd) * smoothstep(0.80, 0.45, sd) * smoothstep(9.0, 6.0, vW.y); if (dune > 0.0) sd += dune * (0.20 + 1.5 * (0.50 - texture2D(tNoise, vW.xz * 0.115).r)); } // among the marram the wind has laid bare sand
         sd = smoothstep(0.38, 0.56, sd + (n2 - 0.5) * 0.35 - (bt.h - 0.5) * 0.30 * smoothstep(40.0, 10.0, eye));
         float pool = sd * smoothstep(-0.7, -1.3, vW.y) * smoothstep(0.42, 0.39, n2) * smoothstep(0.9, 0.97, wn.y) * step(aTide + 0.1, vW.y);
+        ${main ? 'sd *= smoothstep(-262.0, -244.0, vW.x); // the sea under the cliffs leaves none there' : ''}
         { vec3 fc = cross(dFdx(vW), dFdy(vW)); sd *= mix(1.0, smoothstep(0.50, 0.72, abs(fc.y) / max(length(fc), 1e-9)), smoothstep(-1.5, 0.4, vW.y) * max(rk, smoothstep(0.74, 0.58, wn.y + (gr - 0.5) * 0.2))); } // none clings to a sheer face
         #define TOUCHED(w) ((w) + abs(dFdx(w)) + abs(dFdy(w)) > 0.0)
         float grassy = (1.0 - rk) * (1.0 - sd), stony1 = max(rk * (1.0 - sd), step(56.0, vW.y) * step(0.10, spl.r + (n2 - 0.5) * 0.36));
@@ -497,7 +542,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
           turf *= 1.0 - 0.42 * smoothstep(-0.045, 0.0, rv);
         }
         if (TOUCHED(stony1)) {
-          rock = skRock(vW, wn) * chipped;
+          rock = skRock(vW, wn) * ${main ? "mix(chipped, vec3(1.0), smoothstep(70.0, 170.0, eye))" : "chipped"}; // the chips are one tile over and over, which shows as ribs on a wall seen whole
           rock = mix(rock, vec3(0.120, 0.124, 0.070) * (0.6 + 0.8 * tong), afar * smoothstep(0.16, 0.0, rv) * 0.55 * smoothstep(0.45, 0.75, wn.y));
           rock *= 1.0 + 0.30 * smoothstep(0.05, 0.0, rv) - 0.35 * smoothstep(0.012, 0.0, rv);
         }
@@ -775,7 +820,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         vec2 wide2 = vec2(vW.x * 0.0268 - vW.z * 0.0179, vW.x * 0.0179 + vW.z * 0.0268);
         vec3 dn = vec3(0.0);
         if (nearB > 0.0) dn += vec3(texture2D(tNoise, vW.xz * 0.21).r - 0.5, 0.0, texture2D(tNoise, vW.zx * 0.21 + 0.5).r - 0.5) * nearB;
-        if (nearB < 1.0) dn += vec3(texture2D(tNoise, wide2).r - 0.5, 0.0, texture2D(tNoise, wide2.yx * 1.37 + 0.5).r - 0.5) * (1.0 - nearB) * 0.8;
+        if (nearB < 1.0) dn += vec3(texture2D(tNoise, wide2).r - 0.5, 0.0, texture2D(tNoise, wide2.yx * 1.37 + 0.5).r - 0.5) * (1.0 - nearB) * ${main ? '(0.8 - 0.45 * rockK)' : '0.8'};
         wn = normalize(wn + dn * (0.30 + 0.5 * rockK) * lump + vec3(-dent.x, 0.0, -dent.y) * lump + dent3 * rockK * 0.9);
         #if NUM_POINT_LIGHTS > 0
         { // a lantern stood on the sand rakes across it: sand hands light on from grain to grain, so its small lumps never go as black as the sum says

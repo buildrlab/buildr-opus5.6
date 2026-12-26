@@ -35,7 +35,9 @@ export class Builder {
   trodden = false;
 
   /** `coarse` for phones: fewer sides to a boulder, and stones without their worn tops */
-  constructor(readonly r: Rand, private coarse = false) {}
+  constructor(public r: Rand, readonly coarse = false) {}
+  /** Does something with other dice, so that whatever is built after it stays where it was */
+  borrow(r: Rand, fn: () => void) { const own = this.r; this.r = r; fn(); this.r = own; }
 
   get triangles() { return this.pos.length / 9; }
 
@@ -69,13 +71,23 @@ export class Builder {
   }
   quad(a: number[], b: number[], c: number[], d: number[], shade = 1) { this.tri(a, b, c, shade); this.tri(a, c, d, shade); }
 
-  /** A window you can see into: the shader paints the room behind it. Corners run round from bottom left. */
-  pane(a: number[], b: number[], c: number[], d: number[], id: number, door = false) {
+  /**
+   * A window you can see into: the shader paints the room behind it. Corners run round from bottom left. `what` is whose sill it is:
+   * 0 a jug of flowers, 1 Nóra's, 2 Delia's, 3 Ingrid's, 4 Gráinne's, 5 the post, 6 Sorcha and Tadhg's, 7 Packie's, 8 nobody's for sixty years.
+   */
+  pane(a: number[], b: number[], c: number[], d: number[], id: number, door = false, what = 0) {
     const hold = this.glow, x = (b[1] - a[1]) * (d[2] - a[2]) - (b[2] - a[2]) * (d[1] - a[1]), y = (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]), z = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]);
     const l = 1 / (Math.hypot(x, y, z) || 1), n = [x * l, y * l, z * l], E = [[-1, -1], [1, -1], [1, 1], [-1, 1]], P = [a, b, c, d];
     this.set(Surf.Pane, 0x050505); this.glow = id;
-    for (const i of [0, 1, 2, 0, 2, 3]) this.vert(P[i], n, 1, E[i][0] + (door ? 20 : 0), E[i][1]); // twenty over marks the open top of a half-door
+    for (const i of [0, 1, 2, 0, 2, 3]) this.vert(P[i], n, 1, E[i][0] + (door ? 20 : 0), E[i][1] + what * 4); // twenty over marks the open top of a half-door, and every four up another house
     this.glow = hold;
+  }
+
+  /** One limewashed face, bottom left round to top left: it knows how far along it the corners are, for the shader to chip them. */
+  limed(a: number[], b: number[], c: number[], d: number[], shade = 1) {
+    const x = (b[1] - a[1]) * (d[2] - a[2]) - (b[2] - a[2]) * (d[1] - a[1]), y = (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]), z = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]);
+    const l = 1 / (Math.hypot(x, y, z) || 1), n = [x * l, y * l, z * l], P = [a, b, c, d], h = Math.hypot(b[0] - a[0], b[2] - a[2]) / 2;
+    for (const i of [0, 1, 2, 0, 2, 3]) this.vert(P[i], n, shade, i === 1 || i === 2 ? h : -h, h);
   }
 
   /** Thatch laid over a rib: smooth across the slope, coordinates in metres along the ridge and down the roof. */
@@ -209,20 +221,22 @@ export class Builder {
       const k = 1.04 - 0.24 * R[i], e = (R[i + 8] - 0.5) * 0.44;
       return [(u * k + (Math.abs(u) < 1 ? e : 0)) * w * 0.5, h * 0.5 + (v * k + (Math.abs(v) < 1 ? e : 0)) * h * 0.5];
     });
+    // which way its face looks, in sixty-fourths of a half turn, so that the picture on it is drawn along it; -100 is seen from above
+    const looks = (more: number) => { const a = (turn + Math.atan2(this.s, this.c) + more) / Math.PI; return -60 - (Math.round((a - Math.floor(a)) * 64) % 64) * 0.25; }, face = looks(0), end = looks(Math.PI / 2);
     const mx = (R[16] - 0.5) * 0.3 * w, my = h * (0.5 + (R[17] - 0.5) * 0.3), up = (v: number) => (v > 0 ? 0.50 + 0.48 * lid : 0.44);
     for (const m of [1, -1]) {
       const deep = d * (0.36 + 0.10 * R[18 + (m > 0 ? 0 : 1)]) * m, P = ring.map((p, i) => at(go(p[0], p[1], deep * (0.86 + 0.28 * R[(i + 3) % 8]))));
       const N = ring.map((p) => dirOf((p[0] / w) * 1.5, ((p[1] - h * 0.5) / h) * 1.5, m * 0.75)), c = at(go(mx, my, deep + d * 0.09 * m)), cn = dirOf((R[20] - 0.5) * 0.4, (R[21] - 0.5) * 0.4, m);
       for (let i = 0; i < 8; i++) {
         const j = (i + 1) % 8, [a, b] = m > 0 ? [i, j] : [j, i];
-        this.vert(c, cn, shade, -60, 0); this.vert(P[a], N[a], shade, -60, 1 - up(S[a][1])); this.vert(P[b], N[b], shade, -60, 1 - up(S[b][1]));
+        this.vert(c, cn, shade, face, 0); this.vert(P[a], N[a], shade, face, 1 - up(S[a][1])); this.vert(P[b], N[b], shade, face, 1 - up(S[b][1]));
       }
     }
     // round the sides, where only the joints show them; nothing sees underneath
     for (let i = 0; i < 5; i++) {
-      const p = ring[i], q = ring[i + 1], f = d * 0.41, dim = 0.95 - (i === 2 ? 0.95 : i === 1 || i === 3 ? 0.62 : 0.10) * lid * lid;
+      const p = ring[i], q = ring[i + 1], f = d * 0.41, way = i === 0 || i === 4 ? end : -100, dim = 0.95 - (i === 2 ? 0.95 : i === 1 || i === 3 ? 0.62 : 0.10) * lid * lid;
       const A = at(go(p[0], p[1], f)), B = at(go(p[0], p[1], -f)), C = at(go(q[0], q[1], -f)), D = at(go(q[0], q[1], f)), n0 = dirOf(p[0] / w, (p[1] - h * 0.5) / h, 0), n1 = dirOf(q[0] / w, (q[1] - h * 0.5) / h, 0);
-      this.vert(A, n0, shade, -60, dim); this.vert(B, n0, shade, -60, dim); this.vert(C, n1, shade, -60, dim); this.vert(A, n0, shade, -60, dim); this.vert(C, n1, shade, -60, dim); this.vert(D, n1, shade, -60, dim);
+      this.vert(A, n0, shade, way, dim); this.vert(B, n0, shade, way, dim); this.vert(C, n1, shade, way, dim); this.vert(A, n0, shade, way, dim); this.vert(C, n1, shade, way, dim); this.vert(D, n1, shade, way, dim);
     }
   }
 
@@ -496,19 +510,26 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf; vEdge = aEdge; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = mat3(modelMatrix) * normal;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec2 vEdge; varying float vSurf; varying vec3 vWP, vWN; uniform float uGlow[10]; uniform float uHome[5]; uniform vec3 uSills[3];\n${ATM}\n${LAND}\n${GRAIN}
-        uniform sampler2D tHeight; float skTile = 0.5; vec2 roofAt = vec2(0.0); vec3 skDent;
+        uniform sampler2D tHeight; float skTile = 0.5; vec2 roofAt = vec2(0.0); vec3 skDent, skTan = vec3(1.0, 0.0, 0.0);
+        /** How a slope along and up a face leans in the world: from above there is no along */
+        vec3 lvlDent(vec2 d, vec3 t) { return t.x == 0.0 && t.z == 0.0 ? vec3(d.x, 0.0, d.y) : t * d.x + vec3(0.0, d.y, 0.0); }
         float skFoot(vec3 p) { return p.y - dot(texture2D(tHeight, (p.xz / ${CELL.toFixed(4)} + ${((N - 1) / 2).toFixed(1)} + 0.5) / ${N}.0).rg, vec2(1.0)); }`)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(normal + (viewMatrix * vec4(skDent, 0.0)).xyz);')
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         skDent = vec3(0.0);
         vec3 bn = normalize(vWN);
         vec3 soft = bn;
-        if (vSurf > 0.95 && vSurf < 1.05) { vec3 fq = cross(dFdx(vWP), dFdy(vWP)); float fl = dot(fq, fq); if (fl > 1e-20) bn = fq * inversesqrt(fl) * (gl_FrontFacing ? 1.0 : -1.0); }
+        if (vSurf > 0.95 && vSurf < 1.05) { vec3 fq = cross(dFdx(vViewPosition), dFdy(vViewPosition)); float fl = dot(fq, fq); if (fl > 1e-20) bn = normalize(fq * mat3(viewMatrix)) * (gl_FrontFacing ? 1.0 : -1.0); /* from the eye, where a millimetre still counts */ }
         vec2 tq = abs(bn.y) > 0.7 ? vWP.xz : vec2(vWP.x * bn.z - vWP.z * bn.x, vWP.y);
         // stone picks one of three flat projections: a normal from derivatives wavers from pixel to pixel and would print a grid
         // Where a boulder turns from one to the next they meet along a ragged line, not a straight one.
-        vec2 wrap = vWP.xz + vWP.y * vec2(0.83, 0.61); vec3 am = abs(soft);
-        if (vSurf > 0.95 && vSurf < 1.05) { vec4 rg = texture2D(tNoise, wrap * 0.55) - 0.5; am += rg.a * vec3(0.5, -0.5, 0.0) + rg.r * vec3(-0.3, 0.0, 0.3) + (texture2D(tNoise, wrap * 2.3).a - 0.5) * vec3(0.3, -0.3, 0.0); tq = am.y > max(am.x, am.z) ? vWP.xz : am.x > am.z ? vWP.zy : vWP.xy; }
+        vec2 wrap = vWP.xz + vWP.y * vec2(0.83, 0.61); 
+        if (vSurf > 0.95 && vSurf < 1.05) { float rg = texture2D(tNoise, wrap * 0.55).r - 0.5; // a face is seen straight on, or its picture is drawn out into scratches: from above, or from whichever of eight ways round is nearest
+          // (a boulder turns, and there the change is ragged; a hewn face changes only at its edge; and a rounded stone carries its own way with it)
+          vec3 fc = abs(vEdge.x) + abs(vEdge.y) > 1e-4 ? bn : soft; if (fc == bn) rg = 0.0;
+          float way = vEdge.x < -50.0 ? floor((-60.0 - vEdge.x) * 4.0 + 0.5) * 0.0490874 : floor(atan(fc.x, fc.z) * 1.27324 + 0.5 + rg * 0.6) * 0.785398;
+          skTan = (vEdge.x < -50.0 ? vEdge.x < -90.0 : abs(fc.y) + rg * 0.35 > 1.25 * length(fc.xz)) ? vec3(0.0) : vec3(cos(way), 0.0, -sin(way));
+          tq = skTan.x == 0.0 && skTan.z == 0.0 ? vWP.xz : vec2(dot(vWP, skTan), vWP.y); }
         if (vEdge.x > 50.0) tq = vEdge;
         float na = texture2D(tNoise, tq * 0.09).r, nb = texture2D(tNoise, tq * 0.42).a, nc = texture2D(tNoise, tq * vec2(0.35, 0.07)).r;
         vec3 bc = diffuseColor.rgb;
@@ -529,17 +550,35 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           bc *= 1.0 - 0.72 * (1.0 - 0.8 * smoothstep(0.35, 0.8, soft.y) * (1.0 - bas)) * smoothstep(0.76, 1.06, length(pow(max(ed, 0.0), vec2(5.0))) * 0.9 + 0.12); // a joint is dark because it is shut in: not along a top open to the sky
           float fine = texture2D(tNoise, tq * 1.3).a;
           { // the same rock the hills are made of
-            vec3 gx = dFdx(vWP), gy = dFdy(vWP); bool lvl = am.y > max(am.x, am.z), side = am.x > am.z;
-            vec2 gu = lvl ? gx.xz : side ? gx.zy : gx.xy, gv = lvl ? gy.xz : side ? gy.zy : gy.xy;
+            vec3 gx = dFdx(vWP), gy = dFdy(vWP); bool lvl = skTan.x == 0.0 && skTan.z == 0.0;
+            vec2 gu = lvl ? gx.xz : vec2(dot(gx, skTan), gx.y), gv = lvl ? gy.xz : vec2(dot(gy, skTan), gy.y);
             Bit g = skGrain(tq + vColor.r * 37.0, gu, gv, 2.0, 3.1, 0.0); // each stone its own patch, by its own colour: before the seam and the weather, which change across it
             bc *= mix(vec3(1.0), g.c / vec3(0.189, 0.186, 0.176), mix(0.46, 0.12, cob)) * mix(0.82, 1.0, g.o); fine = mix(fine, g.h * 1.1, 0.5);
             float close = smoothstep(2.8, 1.0, distance(vWP, cameraPosition)); vec2 dl = g.s * mix(0.34, 0.05, cob);
             if (close > 0.01) { Bit g3 = skGrain(tq * 1.13 + vColor.r * 19.0, gu, gv, 2.0, 0.82, 1.0); bc *= mix(vec3(1.0), g3.c / vec3(0.189, 0.186, 0.176), 0.40 * close) * mix(1.0, g3.o, 0.4 * close); dl += g3.s * mix(0.12, 0.04, cob) * close; } // right beside the eye, the same again at a quarter the size
-            skDent = lvl ? vec3(-dl.x, 0.0, -dl.y) : side ? vec3(0.0, -dl.y, -dl.x) : vec3(-dl.x, -dl.y, 0.0);
+            skDent = lvl ? vec3(-dl.x, 0.0, -dl.y) : -skTan * dl.x - vec3(0.0, dl.y, 0.0);
           }
-          float dry = (1.0 - aRoom.w) * (1.0 - skTomb(vWP).z), li = smoothstep(0.55, 0.68, na * 0.7 + nb * 0.3) * dry; // nothing grows on stone indoors
-          bc = mix(bc, vec3(0.42, 0.42, 0.36), li * 0.32);
-          bc = mix(bc, vec3(0.46, 0.30, 0.08), smoothstep(0.64, 0.72, texture2D(tNoise, wrap * 0.11 + 0.4).r * 0.75 + nb * 0.25) * 0.42 * dry * (0.3 + 0.7 * bare));
+          float hand = smoothstep(1.25, 0.55, distance(vWP, cameraPosition)) * (1.0 - bas), crack = 0.0, chalk = 0.5; // held up to the eye, and nowhere else
+          if (hand > 0.0) { // what the rock is made of: grains that locked together as it cooled, drawn out into bands, glassy or milky, and flakes of black mica that catch the light
+            float lean = vColor.r * 90.0; vec2 bq = mat2(cos(lean), -sin(lean), sin(lean), cos(lean)) * tq, cq = bq * vec2(230.0, 380.0), ci = floor(cq), cf = cq - ci; float d1 = 9.0, d2 = 9.0; vec2 id = vec2(0.0);
+            for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 o = vec2(float(i), float(j)), c = mod(ci + o, 233.0), h = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453), v = o + h - cf; float d = dot(v, v); if (d < d1) { d2 = d1; d1 = d; id = h; } else d2 = min(d2, d); }
+            crack = smoothstep(0.16, 0.0, sqrt(d2) - sqrt(d1)); chalk = id.x;
+            float band = texture2D(tNoise, bq * vec2(0.9, 5.5) + 0.3).r, dark = step(id.x, 0.10 + 0.34 * smoothstep(0.50, 0.66, band)), glass = step(0.74, id.x);
+            vec3 grain = dark > 0.5 ? vec3(0.40, 0.39, 0.40) : glass > 0.5 ? vec3(1.36, 1.34, 1.31) : mix(vec3(1.12, 1.02, 0.94), vec3(0.92, 0.94, 0.97), id.y);
+            float seen = hand * smoothstep(0.9, 0.35, max(length(dFdx(cq)), length(dFdy(cq)))); bc *= mix(vec3(1.0), grain * (1.0 - 0.30 * crack), 0.72 * seen);
+            skDent += (lvlDent(id - 0.5, skTan)) * (0.10 + 0.22 * dark) * seen;
+            crack *= seen;
+            if (vEdge.x < -50.0) { // knocked against its neighbours when it was set, and paler where a flake came off the rim
+              float rim = vEdge.y + (texture2D(tNoise, tq * 3.1 + 0.6).r - 0.5) * 0.55 + (texture2D(tNoise, tq * 11.0).a - 0.5) * 0.12, flake = smoothstep(0.30, 0.325, rim) * smoothstep(0.62, 0.50, rim);
+              bc = mix(bc, bc * 1.45 + 0.012, flake * 0.55 * hand); bc *= 1.0 - 0.35 * hand * smoothstep(0.265, 0.30, rim) * smoothstep(0.33, 0.30, rim);
+            }
+          }
+          float dry = (1.0 - aRoom.w) * (1.0 - skTomb(vWP).z), ragged = hand * (0.10 * (texture2D(tNoise, tq * 4.7 + 0.2).r - 0.5) + 0.05 * (texture2D(tNoise, tq * 17.0).a - 0.5)), li = smoothstep(mix(0.55, 0.612, hand), mix(0.68, 0.622, hand), na * 0.7 + nb * 0.3 + ragged) * dry; // nothing grows on stone indoors
+          bc = mix(bc, vec3(0.42, 0.42, 0.36) * (1.0 - 0.20 * crack + 0.22 * (chalk - 0.5) * hand), li * mix(0.32, 0.55, hand));
+          float gold = texture2D(tNoise, wrap * 0.11 + 0.4).r * 0.75 + nb * 0.25; if (hand > 0.0) gold = mix(gold, 0.40 * gold + 0.60 * texture2D(tNoise, tq * 1.05 + 0.3).r + ragged, hand); float rind = smoothstep(mix(0.67, 0.665, hand), mix(0.75, 0.673, hand), gold); // held close it is small rounds of it, not a coat of paint
+         
+          bc *= 1.0 - 0.45 * hand * (smoothstep(0.653, 0.665, gold) * (1.0 - rind) + smoothstep(0.600, 0.612, na * 0.7 + nb * 0.3 + ragged) * (1.0 - li)) * dry; // a dark line round each, where it is still growing
+          bc = mix(bc, vec3(0.43, 0.30, 0.11) * (1.0 - 0.24 * crack + 0.3 * (chalk - 0.5) * hand), rind * mix(0.42, 0.62, hand) * dry * (0.3 + 0.7 * bare));
           { // weed and wet below the tide line
             float hi = vWP.y + (nb - 0.5) * 0.7, weed = smoothstep(0.42, 0.02, hi) * smoothstep(0.30, 0.55, fine * 0.5 + nb * 0.5);
             bc *= mix(1.0, 0.50, smoothstep(0.85, 0.45, hi));
@@ -548,7 +587,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           bc = mix(bc, mix(vec3(0.060, 0.072, 0.030), vec3(0.120, 0.140, 0.045), fine), damp * dry * bare * (1.0 - bas) * smoothstep(0.35, 0.70, nb * 0.5 + fine * 0.5) * 0.75); bc *= 1.0 - 0.30 * damp * bare;
           float coin = texture2D(tNoise, tq * 0.7 + 0.7).a * 0.6 + na * 0.4;
           bc = mix(bc, vec3(0.40, 0.41, 0.38), bas * smoothstep(0.64, 0.76, coin) * smoothstep(0.5, 0.9, soft.y) * smoothstep(1.2, 2.4, vWP.y) * 0.5); // pale lichen in coins
-          bc = mix(bc, vec3(0.43, 0.44, 0.38) * (0.25 + 0.75 * smoothstep(0.02, 0.25, vColor.g)), (1.0 - bas) * bare * dry * smoothstep(0.57, 0.63, coin) * (0.30 + 0.35 * smoothstep(0.2, -0.7, soft.x)) * smoothstep(1.2, 2.4, vWP.y) * (1.0 - damp)); // and crusts of it, most to the west where the rain comes from
+          bc = mix(bc, vec3(0.43, 0.44, 0.38) * (0.25 + 0.75 * smoothstep(0.02, 0.25, vColor.g)), (1.0 - bas) * bare * dry * smoothstep(mix(0.57, 0.602, hand), mix(0.63, 0.610, hand), coin + ragged) * (1.0 - 0.5 * hand * max(crack * 0.7, step(0.955, chalk))) * (0.30 + 0.35 * smoothstep(0.2, -0.7, soft.x)) * smoothstep(1.2, 2.4, vWP.y) * (1.0 - damp)); // and crusts of it, most to the west where the rain comes from
         } else if (sf < 2.5) { // coat over coat of whitewash on coursed blocks: the joints only ghost through it, and it has cracked and flaked
           vec2 wx = dFdx(tq), wy = dFdy(tq); float px = max(length(wx), length(wy)), close = smoothstep(0.022, 0.005, px);
           vec4 w0 = texture2D(tNoise, tq * 0.27 + 0.13), w1 = texture2D(tNoise, tq * 1.45 + 0.37);
@@ -630,6 +669,16 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
             float streak = texture2D(tNoise, tq * vec2(1.3, 0.05)).r * 0.6 + texture2D(tNoise, tq * vec2(4.1, 0.13) + 0.3).a * 0.4;
             bc *= mix(vec3(1.0), vec3(0.72, 0.71, 0.65), smoothstep(0.50, 0.72, streak) * 0.42 * out0);
             bc = mix(bc, bc * vec3(0.46, 0.53, 0.33), damp * smoothstep(0.15, 0.85, nb * 0.40 + streak * 0.45 + na * 0.2) * 0.80);
+            if (vEdge.y > 0.5) { // the wall of a house: mud thrown up it by the rain, and the coats knocked off at its corners and low down, where carts and cattle go by
+              float corner = vEdge.y - abs(vEdge.x), near1 = smoothstep(46.0, 14.0, distance(vWP, cameraPosition));
+              bc = mix(bc, bc * vec3(0.66, 0.55, 0.40), smoothstep(1.15, 0.25, foot + (streak - 0.5) * 1.1) * 0.62);
+              float bite = texture2D(tNoise, tq * 0.55 + 0.17).r * 0.66 + texture2D(tNoise, tq * 2.9 + 0.4).r * 0.22 + 0.12 * texture2D(tNoise, tq * 9.0).r - 0.11 * smoothstep(0.60, 0.44, texture2D(tNoise, tq * 0.13 + 0.7).r);
+              bite += 0.21 * smoothstep(0.30, 0.0, corner) * smoothstep(1.9, 0.5, foot) + 0.055 * smoothstep(0.95, 0.25, foot) - 0.055 * smoothstep(0.8, 1.9, foot) - 0.006;
+              float off1 = smoothstep(0.716, 0.726, bite), lip = smoothstep(0.690, 0.716, bite) * (1.0 - off1);
+              bc *= 1.0 + 0.13 * lip * near1;
+              bc = mix(bc, vec3(0.330, 0.295, 0.235) * (0.45 + 1.1 * smoothstep(0.1, 0.8, g.h)) * (0.75 + 0.5 * na), off1 * mix(0.60, 0.94, near1));
+              bc *= 1.0 - 0.42 * off1 * smoothstep(0.748, 0.726, bite) * near1; // the shadow of the coats along the edge of the hole
+            }
           }
         } else if (sf > 7.5) { // straw thatch, combed down the roof and gone grey and mossy to the weather
           vec2 st = vec2(vEdge.x, vEdge.y);
@@ -647,11 +696,12 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           for (int i = 0; i < 5; i++) if (i == gi) home = uHome[i];
           if (aYule > 0.5) for (int i = 0; i < 3; i++) if (distance(vWP.xz, uSills[i].xy) < 6.2) home *= mix(0.03, 1.0, uSills[i].z);
           // metres from the middle of the opening: x along the wall, y up, z into the house
-          vec3 vv = normalize(vWP - cameraPosition), dv = vec3(dot(vv, normalize(vec3(bn.z, 0.0, -bn.x))), vv.y, max(dot(-vv, bn), 0.05)), p0 = vec3((vEdge.x - 20.0) * 0.40, vEdge.y * 0.38, 0.0);
+          vec3 vv = normalize(vWP - cameraPosition), dv = vec3(dot(vv, normalize(vec3(bn.z, 0.0, -bn.x))), vv.y, max(dot(-vv, bn), 0.05)), p0 = vec3((vEdge.x - 20.0) * 0.40, (vEdge.y - 4.0 * floor((vEdge.y + 2.0) * 0.25)) * 0.38, 0.0);
+          float who = floor((vEdge.y + 2.0) * 0.25); vec3 hue = 0.5 + 0.5 * cos(who * 2.4 + vec3(0.0, 2.1, 4.2)); // no two kitchens were painted from the one tin
           vec3 far = vec3(dv.x > 0.0 ? 1.9 : -1.9, dv.y > 0.0 ? 0.95 : -1.46, 3.0);
           vec3 th = abs(far - p0) / (abs(dv) + 1e-4);
           float t = min(th.x, min(th.y, th.z));
-          vec3 q = p0 + dv * t, wall = vec3(0.80, 0.70, 0.54), face = vec3(0.0, 0.0, -1.0);
+          vec3 q = p0 + dv * t, wall = mix(vec3(0.80, 0.70, 0.54), 0.45 + 0.4 * hue.gbr, who > 0.5 ? 0.45 : 0.0), face = vec3(0.0, 0.0, -1.0);
           float fire = 0.0;
           if (t == th.y) { // boards overhead, flags underfoot
             face = vec3(0.0, dv.y > 0.0 ? -1.0 : 1.0, 0.0);
@@ -661,7 +711,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
             wall *= 0.92 + 0.08 * sin(q.x * 7.0 + 2.0 * sin(q.y * 5.0));
             vec2 dr = q.xy - vec2(-0.72, 0.0);
             if (abs(dr.x) < 0.62 && dr.y < 0.62) {
-              wall = vec3(0.10, 0.26, 0.24);
+              wall = who > 0.5 ? vec3(0.07, 0.10, 0.09) + 0.24 * hue * hue : vec3(0.10, 0.26, 0.24);
               float row = fract((dr.y + 0.36) / 0.32), up = step(-0.36, dr.y) * step(dr.y, 0.60) * step(abs(dr.x), 0.56);
               vec2 pl = vec2(fract(dr.x / 0.224) - 0.5, (row - 0.42) * 1.43) * 0.224; float rim = length(pl);
               wall = mix(wall, vec3(0.035, 0.07, 0.065), up * step(0.10, row));
@@ -696,31 +746,77 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           vec3 vv = normalize(vWP - cameraPosition), sideV = normalize(vec3(bn.z, 0.0, -bn.x));
           float into = max(dot(-vv, bn), 0.15);
           vec2 slide = vec2(dot(vv, sideV) / 0.42, vv.y / 0.5) / into; // window halves are 0.42 by 0.50 m
-          vec2 cu = vEdge + slide * 0.05, ju = vEdge + slide * 0.12, ro = vEdge + slide * 0.9;
+          float who = floor((vEdge.y + 2.0) * 0.25); vec2 wE = vec2(vEdge.x, vEdge.y - 4.0 * who);
+          vec2 cu = wE + slide * 0.05, ju = wE + slide * 0.12, ro = wE + slide * 0.9;
           float seedW = fract(float(gi) * 0.37 + bn.x * 0.31 + bn.z * 0.17 + 0.2);
           float drape = 0.60 - 0.26 * smoothstep(0.9, -0.5, cu.y) * smoothstep(-1.2, -0.2, cu.y);
           float cur = smoothstep(drape - 0.02, drape + 0.02, abs(cu.x)) + smoothstep(0.80, 0.83, cu.y + 0.03 * sin(cu.x * 24.0));
           cur = min(cur, 1.0);
-          vec3 cloth = mix(vec3(0.62, 0.20, 0.15), vec3(0.72, 0.66, 0.52), step(0.5, seedW));
+          vec3 cloth = who < 0.5 ? mix(vec3(0.62, 0.20, 0.15), vec3(0.72, 0.66, 0.52), step(0.5, seedW)) : who < 1.5 ? vec3(0.80, 0.78, 0.72) : who < 2.5 ? vec3(0.62, 0.30, 0.10) : who < 3.5 ? vec3(0.14, 0.22, 0.38)
+            : who < 4.5 ? vec3(0.16, 0.42, 0.20) : who < 5.5 ? vec3(0.42, 0.34, 0.22) : who < 6.5 ? vec3(0.66, 0.60, 0.46) : who < 7.5 ? vec3(0.44, 0.30, 0.24) : vec3(0.30, 0.29, 0.26);
+          if (who > 7.5) cur *= step(0.30, texture2D(tNoise, cu * vec2(0.21, 0.07)).r + 0.25 * step(-0.35, cu.y)); // in rags
           cloth *= 0.70 + 0.30 * sin(cu.x * 34.0) + 0.12 * step(0.5, fract(cu.y * 4.0));
-          vec2 j = ju - vec2(0.12, -1.0);
-          float jug = step(abs(j.x), 0.15 + 0.05 * sin(j.y * 5.2)) * step(j.y, 0.55) + step(length((j - vec2(0.22, 0.30)) * vec2(1.0, 0.9)), 0.11) * step(0.07, length((j - vec2(0.22, 0.30)) * vec2(1.0, 0.9)));
-          float bloom = 0.0;
-          for (int k = 0; k < 5; k++) { float fk = float(k); bloom += step(length((j - vec2(-0.20 + 0.10 * fk, 0.82 + 0.13 * sin(fk * 2.4))) * vec2(1.0, 0.85)), 0.075); }
-          float stem = step(abs(j.x), 0.17) * step(0.5, j.y) * step(j.y, 0.85) * step(0.5, fract(j.x * 14.0));
-          vec3 day = vec3(0.012, 0.012, 0.014) + vec3(0.030, 0.022, 0.014) * smoothstep(0.2, -0.8, ro.y);
-          day = mix(day, vec3(0.05, 0.09, 0.03), stem); day = mix(day, vec3(0.62, 0.45, 0.10), min(bloom, 1.0)); day = mix(day, vec3(0.10, 0.22, 0.42) * (0.7 + 0.5 * j.x), min(jug, 1.0));
+          if (who > 3.5 && who < 4.5) cloth = mix(cloth, vec3(0.80, 0.58, 0.12) * dot(cloth, vec3(2.6)), step(0.72, fract(cu.y * 3.0))); // somebody ran them up out of the parish's own colours
+          vec3 day = vec3(0.012, 0.012, 0.014) + vec3(0.030, 0.022, 0.014) * smoothstep(0.2, -0.8, ro.y), it = vec3(0.0);
+          float on = 0.0; vec2 m = vec2(ju.x * 0.42, (ju.y + 1.0) * 0.44); // metres along the sill and up from it
+          #define PUT(C, M) { float k = clamp(M, 0.0, 1.0); it = mix(it, C, k); on = max(on, k); }
+          #define BOX(X, Y, W, H) (step(abs(m.x - (X)), W) * step(abs(m.y - (Y)), H))
+          #define DISC(X, Y, R) step(length(m - vec2(X, Y)), R)
+          if (who < 0.5) {
+            vec2 j = ju - vec2(0.12, -1.0);
+            float jug = step(abs(j.x), 0.15 + 0.05 * sin(j.y * 5.2)) * step(j.y, 0.55) + step(length((j - vec2(0.22, 0.30)) * vec2(1.0, 0.9)), 0.11) * step(0.07, length((j - vec2(0.22, 0.30)) * vec2(1.0, 0.9)));
+            PUT(vec3(0.05, 0.09, 0.03), step(abs(j.x), 0.17) * step(0.5, j.y) * step(j.y, 0.85) * step(0.5, fract(j.x * 14.0)))
+            for (int k = 0; k < 5; k++) { float fk = float(k); PUT(vec3(0.62, 0.45, 0.10), step(length((j - vec2(-0.20 + 0.10 * fk, 0.82 + 0.13 * sin(fk * 2.4))) * vec2(1.0, 0.85)), 0.075)) }
+            PUT(vec3(0.10, 0.22, 0.42) * (0.7 + 0.5 * j.x), jug)
+          } else if (who < 1.5) { // the wireless that is told the weather, and a glass float hung up to catch the light
+            PUT(vec3(0.26, 0.12, 0.05), BOX(0.05, 0.11, 0.155, 0.11)) PUT(vec3(0.52, 0.42, 0.26) * (0.6 + 0.4 * step(0.4, fract(m.y * 60.0))), BOX(0.0, 0.12, 0.085, 0.075))
+            PUT(vec3(0.80, 0.70, 0.45), DISC(0.145, 0.15, 0.036)) PUT(vec3(0.12, 0.06, 0.03), DISC(0.145, 0.06, 0.018))
+            PUT(vec3(0.30, 0.26, 0.20), step(abs(m.x + 0.10), 0.004) * step(0.60, m.y)) PUT(vec3(0.07, 0.34, 0.24) * (0.7 + 7.0 * max(0.0, 0.08 - length(m - vec2(-0.12, 0.57)))), DISC(-0.10, 0.54, 0.075))
+          } else if (who < 2.5) { // cones of dyed wool, and a cup put out for whoever is passing
+            float n = clamp(floor((m.x + 0.24) / 0.105), 0.0, 3.0), c = m.x + 0.24 - (n + 0.5) * 0.105;
+            PUT((0.24 + 0.42 * cos(n * 1.9 + vec3(0.2, 2.0, 4.4))) * (0.75 + 0.25 * step(0.4, fract(m.y * 42.0 + c * 6.0))), step(abs(c), 0.046 - 0.11 * m.y) * step(m.y, 0.23))
+            PUT(vec3(0.75, 0.73, 0.68), BOX(0.225, 0.045, 0.034, 0.045)) PUT(vec3(0.16, 0.30, 0.52), BOX(0.225, 0.06, 0.034, 0.007))
+          } else if (who < 3.5) { // a wooden curlew standing on its one leg beside the books on everything else that flies
+            float n = floor((m.x + 0.03) / 0.036); vec3 back = 0.18 + 0.30 * fract(sin(n * vec3(12.9, 37.7, 61.3)) * 437.5);
+            PUT(back * (0.8 + 0.4 * step(0.8, fract(m.y * 9.0))), step(0.0, m.x + 0.03) * step(m.x, 0.22) * step(m.y, 0.20 + 0.055 * fract(n * 0.618)))
+            vec2 b = m - vec2(-0.155, 0.25); PUT(vec3(0.36, 0.24, 0.13), step(length(b * vec2(0.62, 1.25)), 0.050) + step(length(b - vec2(-0.068, 0.085)), 0.026) + step(abs(b.x + 0.055 + b.y * 0.2), 0.013) * step(0.0, b.y) * step(b.y, 0.09) + step(abs(b.x), 0.005) * step(b.y, 0.0))
+            PUT(vec3(0.12, 0.08, 0.05), step(abs(b.y - 0.080 + 7.0 * (b.x + 0.09) * (b.x + 0.09)), 0.006) * step(b.x, -0.09) * step(-0.185, b.x))
+          } else if (who < 4.5) { // a cup won before she was born, and the ball she will win the next with
+            vec2 c = m - vec2(-0.13, 0.0); float side = 0.075 * smoothstep(0.07, 0.24, c.y) + 0.012 + 0.05 * step(c.y, 0.03);
+            PUT(vec3(0.62, 0.62, 0.60) * (0.5 + 0.7 * smoothstep(0.05, -0.04, c.x)), step(abs(c.x), side) * step(c.y, 0.27) + step(abs(length((c - vec2(0.0, 0.19)) * vec2(0.85, 1.1)) - 0.088), 0.010))
+            vec2 e = m - vec2(0.13, 0.11); PUT(vec3(0.70, 0.64, 0.52) * (1.0 - 0.55 * step(abs(e.y + 0.4 * e.x), 0.005) - 0.55 * step(abs(e.x - 0.35 * e.y), 0.005)), DISC(0.13, 0.11, 0.11))
+          } else if (who < 5.5) { // seven pigeonholes for seven doors, and one more that he has swept out
+            vec2 h = vec2((m.x + 0.28) / 0.14, m.y / 0.165), c = floor(h), f = fract(h); float has = fract(sin(dot(c, vec2(7.3, 3.1))) * 91.7);
+            vec3 w = vec3(0.30, 0.18, 0.09); if (min(f.x, f.y) > 0.09) { w = vec3(0.03, 0.02, 0.015); float lean = f.x + (f.y - 0.1) * 0.25 * (has - 0.5); if (f.y < 0.45 + 0.35 * has && lean > 0.2 && lean < 0.35 + 0.55 * has) w = mix(vec3(0.72, 0.68, 0.56), vec3(0.52, 0.38, 0.22), step(0.5, fract(lean * 6.0))); }
+            PUT(w, step(abs(m.x), 0.28) * step(m.y, 0.66))
+          } else if (who < 6.5) { // a boat whittled for somebody small, and two jars with something alive in them
+            vec2 b = m - vec2(-0.08, 0.05); PUT(vec3(0.55, 0.16, 0.10), step(abs(b.x), 0.15 - 0.6 * max(0.0, 0.05 - b.y)) * step(abs(b.y - 0.01), 0.04 + 0.6 * b.x * b.x))
+            PUT(vec3(0.72, 0.66, 0.50), step(0.012, b.x) * step(b.x, 0.12 * (1.0 - (b.y - 0.07) / 0.30)) * step(0.07, b.y) + step(0.012, -b.x) * step(-b.x, 0.075 * (1.0 - (b.y - 0.07) / 0.24)) * step(0.07, b.y)) PUT(vec3(0.16, 0.09, 0.05), step(abs(b.x), 0.005) * step(0.04, b.y) * step(b.y, 0.39))
+            for (int k = 0; k < 2; k++) { float X = 0.15 + 0.105 * float(k); PUT(vec3(0.16, 0.22, 0.20) + 0.25 * step(0.030, abs(m.x - X)), BOX(X, 0.055, 0.040, 0.055)) PUT(vec3(0.07, 0.13, 0.04), step(abs(m.x - X), 0.028) * step(m.y, 0.035)) PUT(vec3(0.55, 0.42, 0.14), BOX(X, 0.115, 0.042, 0.010)) }
+          } else if (who < 7.5) { // two china dogs that have not spoken since they were bought, and a clock between them
+            for (int k = 0; k < 2; k++) { float s = k == 0 ? -1.0 : 1.0; vec2 b = vec2((m.x - 0.17 * s) * s, m.y); vec3 w = vec3(0.72, 0.70, 0.66);
+              PUT(w, step(length((b - vec2(0.0, 0.075)) * vec2(1.35, 0.95)), 0.078) + step(length(b - vec2(-0.022, 0.175)), 0.043)) PUT(vec3(0.40, 0.18, 0.08), step(length((b - vec2(0.010, 0.170)) * vec2(1.6, 0.9)), 0.030) + step(length(b - vec2(0.030, 0.085)), 0.024)) PUT(vec3(0.02), step(length(b - vec2(-0.038, 0.182)), 0.007)) }
+            PUT(vec3(0.10, 0.20, 0.17), DISC(0.0, 0.085, 0.074)) PUT(vec3(0.74, 0.72, 0.62), DISC(0.0, 0.085, 0.056)) PUT(vec3(0.03), step(abs(m.x), 0.004) * step(0.085, m.y) * step(m.y, 0.13) + step(abs(m.y - 0.085), 0.004) * step(0.0, m.x) * step(m.x, 0.032))
+          } else { // nothing but what the spiders have done with it
+            vec2 c = vec2(1.0 - wE.x, 1.0 - wE.y); float a = atan(c.y, c.x), l = length(c);
+            PUT(vec3(0.20, 0.20, 0.19), (step(abs(fract(a * 5.1) - 0.5), 0.030 / max(l, 0.08)) * 0.8 + step(abs(fract((l + 0.05 * cos(a * 32.0)) * 7.0) - 0.5), 0.07)) * step(l, 0.95) * 0.55)
+            day += 0.045 * texture2D(tNoise, wE * 0.4).r;
+          }
+          #undef PUT
+          #undef BOX
+          #undef DISC
+          day = mix(day, it * 0.75, on);
           day = mix(day, cloth * 0.55, cur);
           bc = day;
           float lampG = 1.0 / (1.0 + 2.2 * dot(ro - vec2(0.25, 0.15), ro - vec2(0.25, 0.15)));
           vec3 lit = vec3(1.0, 0.50, 0.17) * (0.30 + 1.5 * lampG);
-          lit *= 1.0 - 0.80 * min(jug + bloom + stem, 1.0);
+          lit = mix(lit, it * vec3(1.0, 0.62, 0.30) * 0.35, on * (who < 0.5 ? 0.8 : 0.9));
           lit = mix(lit, cloth * vec3(1.0, 0.58, 0.28) * (0.35 + 0.9 * lampG), cur);
           float fr = 0.06 + 0.75 * pow(1.0 - min(into, 1.0), 3.0);
           vec3 mir = reflect(vv, bn); mir.y = abs(mir.y);
           if (aYule > 0.5) { // a candle on the sill, to light a stranger home; it burns whether or not anyone is in
             float eye = distance(vWP, cameraPosition), grow = clamp(1.0 + eye * 0.028, 1.0, 5.0), dark = max(max(aNight, aStorm), smoothstep(0.30, 0.02, aDiscDir.y)), q = seedW * 40.0 + vWP.x;
-            vec2 k = vEdge + slide * 0.05 - vec2(-0.32, -1.0), fl = k - vec2(0.012 * sin(aTime * 5.3 + q), 0.86);
+            vec2 k = wE + slide * 0.05 - vec2(-0.32, -1.0), fl = k - vec2(0.012 * sin(aTime * 5.3 + q), 0.86);
             float flick = 0.92 + 0.08 * sin(aTime * 9.1 + q) * sin(aTime * 5.7 + q), wax = step(abs(k.x), 0.05) * step(k.y, 0.70);
             float flame = smoothstep(1.0, 0.25, length(vec2(fl.x * (13.0 + 6.0 * clamp(fl.y * 6.0, 0.0, 1.0)), fl.y * 5.6) / grow));
             float candle = 1.0;

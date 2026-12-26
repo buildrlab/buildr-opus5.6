@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Collider, Ctx, Spot } from '../../core/types';
 import { Builder, Surf } from '../build';
 import { makeCottages, makeSmoke } from '../cottage';
+import { makeYards } from '../yards';
 import { lerp } from '../noise';
 import type { MainlandMap } from './map';
 
@@ -48,10 +49,11 @@ export class Homes {
     const low = ctx.quality === 'low', r = ctx.rng('mainland/homes'), smokes: number[][] = [], size = low ? 1.55 : ctx.quality === 'medium' ? 1.2 : 1;
     const groundFor = (b: Builder, y: number) => (x: number, z: number) => { const [wx, wz] = b.world(x, z); return m.heightAt(wx, wz) - y; };
     const { thatched, turfStack } = makeCottages({ r, size, groundFor, colliders: solid, smokes });
+    const yards = makeYards(solid);
     homes.forEach((h, k) => {
       // each its own mesh, so the ones out of sight cost nothing
       const b = new Builder(ctx.rng(`mainland/home${k}`), low), y = m.heightAt(h.x, h.z); b.at(h.x, y, h.z, h.yaw);
-      thatched(b, y, h.w, h.d, k % 5, h.trim, [h.door], h.wash);
+      thatched(b, y, h.w, h.d, k % 5, h.trim, [h.door], h.wash, (X, back) => (back || X === h.door ? 0 : [0, 7, 2, 0, 1, 6, 0][k]), k % 3 === 0);
       const g = groundFor(b, y), F = h.d / 2;
       { const [x, z] = b.world(h.door, F + 1.5); this.doors.push({ position: new THREE.Vector3(x, m.heightAt(x, z), z), yaw: h.yaw }); }
       // a bench under the window
@@ -68,6 +70,12 @@ export class Homes {
         b.set(Surf.Wood, h.trim); for (let q = 0; q < 5; q++) b.box(x - 0.4 + q * 0.2, t + 0.02, z + D / 2 + 0.06, 0.19, 1.1, 0.06, { shade: 0.85 + r() * 0.25 });
         const [wx, wz] = b.world(x, z); solid.push({ kind: 'box', x: wx, z: wz, hx: W / 2 + 0.1, hz: D / 2 + 0.1, yaw: h.yaw, y0: y + t - 1, y1: y + top + 0.9 });
       }
+      // turf by the door, gas at the gable, and at every other house the bicycle that the island has not got
+      b.borrow(ctx.rng(`mainland/yard${k}`), () => {
+        const T = yards.things(b, y, g, { w: h.w, d: h.d, door: h.door, wall: 2.25 }, b.r), side = h.turf === 1 ? -1 : 1;
+        T.creel(T.front(h.door - 0.86, 0, 0.32), true, 0.95); if (k % 3 !== 1) T.gas(T.gable(side, -0.9, 0, 0.24), T.gable(side, -0.4, 0.85, 0)); if (k % 2) T.wellies(T.front(h.door + 0.86, 0, 0.2), 0.2, 0x23292a); else T.bucket(T.front(h.door + 0.92, 0, 0.24));
+        if (k % 2 === 0) yards.bicycle(b, g, h.door > 0 ? h.w / 2 - 1.2 : -h.w / 2 + 1.2, F + 0.26);
+      });
       const mesh = b.mesh(mat, !low); mesh.geometry.computeBoundingSphere(); this.object.add(mesh);
     });
     this.object.add(makeSmoke(ctx.quality, smokes, lit, r)); this.object.name = 'homes';

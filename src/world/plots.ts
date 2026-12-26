@@ -4,13 +4,16 @@ import type { Island } from './island';
 
 /** A piece of ground: its middle, and the way its front faces. */
 export interface Plot { x: number; z: number; yaw: number }
-/** What the murder needs of the island: Manus's field, the place where the boat came in, and the watch-house by the pier. */
-export interface Plots { far?: Plot & { walk: number }; keel?: Plot; lockup?: Plot & { floor: number } }
+/** What the week needs of the island: Manus's field, the place where the boat came in, the watch-house by the pier, and the goalkeeper's house by the pitch. */
+export interface Plots { far?: Plot & { walk: number }; keel?: Plot; lockup?: Plot & { floor: number }; goal?: Plot }
 
 /** Half the far field, across and up it, to the middle of its walls */
 export const FAR = { x: 11, z: 8.5 } as const;
 /** Half the watch-house, outside; how thick its walls are; and where along its front the door is */
 export const HOLD = { x: 4.5, z: 2.7, wall: 0.55, door: -2.3 } as const;
+
+/** Half the goalkeeper's house, and where its door is */
+export const EIGHTH = { x: 3.8, z: 2.5, door: 0.5 } as const;
 
 /** How far it is on foot from a place to anywhere within `reach` of it, on a 2.5 m grid and by ground that is easily walked. */
 function footing(island: Island, solid: ColliderIndex, from: { x: number; z: number }, reach: number) {
@@ -97,6 +100,24 @@ export function findPlots(island: Island, colliders: Collider[], keep: readonly 
       for (let m = -5; m <= 45 && ok; m += 2.5) { const Y = h(x + ux * m, z + uz * m); if (m < 14 && Y > low + 0.12) ok = false; low = Math.min(low, Y); } if (!ok || low > -0.6) continue;
       const p: Plot = { x, z, yaw: Math.atan2(ux, uz) }; if (!bare(p, 2.6, 7) || spots.some((s) => Math.hypot(s.x - x, s.z - z) < 14) || keep.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + 4) || (S.cave && Math.hypot(S.cave.mouth.position.x - x, S.cave.mouth.position.z - z) < 25)) continue;
       const worth = -Math.abs(d - 150) * 0.01 - Math.abs(g - 0.09) * 12 - Math.abs(y - 1.8) * 2; if (worth > best) { best = worth; out.keel = p; }
+    }
+  }
+
+  // ---- the goalkeeper's house: as near the pitch as there is level ground for it, looking down on it, with room at the gable for one to stand and shoot
+  const P = S.pitch;
+  if (P) {
+    let best = -1e9; const c = P.position;
+    for (let gz = -52; gz <= 52; gz++) for (let gx = -52; gx <= 52; gx++) {
+      const x = c.x + gx * 2, z = c.z + gz * 2, off = island.pitchAt(x, z); if (off < 12 || off > 60 || h(x, z) < 4 || -off * 0.12 < best) continue;
+      if (island.pathAt(x, z) > 0.02 || !clear(x, z, 5.5, 8.5) || [out.far, out.lockup, out.keel].some((q) => q && Math.hypot(q.x - x, q.z - z) < 28)) continue;
+      const face = Math.atan2(c.x - x, c.z - z);
+      for (let e = -2; e <= 2; e++) {
+        const p: Plot = { x, z, yaw: face + e * 0.4 }; let lo = 1e9, hi = -1e9;
+        for (const u of [-1, 0, 1]) for (const w of [-1, 0, 1]) { const g = at(p, u * (EIGHTH.x + 0.3), w * (EIGHTH.z + 0.3)), y = h(g.x, g.z); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+        const door = at(p, EIGHTH.door, EIGHTH.z + 1.5), step = Math.abs(h(door.x, door.z) - h(at(p, EIGHTH.door, EIGHTH.z).x, at(p, EIGHTH.door, EIGHTH.z).z)); if (hi - lo > 1.5 || step > 0.45) continue;
+        const worth = -off * 0.12 - (hi - lo) * 3 - Math.abs(e) * 0.3; if (worth <= best || !bare(p, EIGHTH.x + 3.6, EIGHTH.z + 2.4)) continue;
+        best = worth; out.goal = p;
+      }
     }
   }
   return out;

@@ -18,13 +18,35 @@ export interface Yard {
   smokes: number[][];
 }
 
+/** A window box, with geraniums hanging over the edge of it */
+function geraniums(b: Builder, x: number, y: number, z: number) {
+  let q = 0; const r = () => { q++; const v = Math.sin(q * 12.9898 + x * 78.233 + z * 3.7) * 43758.5453; return v - Math.floor(v); }, few = b.coarse;
+  b.borrow(r, () => {
+    b.set(Surf.Wood, 0x6a4b30); b.box(x, y, z, 0.95, 0.19, 0.20); b.set(Surf.Lime, 0x2c1f16); b.quad([x - 0.45, y + 0.193, z + 0.08], [x + 0.45, y + 0.193, z + 0.08], [x + 0.45, y + 0.193, z - 0.08], [x - 0.45, y + 0.193, z - 0.08]);
+    const petal = (X: number, Y: number, Z: number, w: number, a: number, t: number, shade: number) => { const c = Math.cos(a) * w, s = Math.sin(a) * w, u = Math.cos(t) * w, v = Math.sin(t) * w; b.quad([X - c, Y - v * 0.3, Z - s], [X + s * 0.6, Y - u, Z + v], [X + c, Y + v * 0.3, Z + s], [X - s * 0.6, Y + u, Z - v], shade); };
+    for (let k = 0, n = few ? 13 : 34; k < n; k++) { b.set(Surf.Lime, [0x3c6428, 0x4d7a31, 0x2f5423][k % 3]); const out = r(); petal(x + (r() - 0.5) * 0.94, y + 0.20 + r() * 0.13 - out * 0.14, z + (out - 0.35) * 0.24, (few ? 0.075 : 0.048) * (0.8 + r() * 0.5), r() * 6.28, r() * 1.4, 0.7 + r() * 0.5); }
+    for (let k = 0, n = few ? 5 : 8; k < n; k++) {
+      const X = x + ((k + 0.5) / n - 0.5) * 0.86 + (r() - 0.5) * 0.06, Y = y + 0.31 + r() * 0.12, Z = z + (r() - 0.3) * 0.16, hue = [0xc92f24, 0xd8412f, 0xe0798c, 0xc92f24, 0xf0e4d2][Math.floor(r() * 5)];
+      if (!few) { b.set(Surf.Lime, 0x567a3a); b.bar([X, y + 0.20, z], [X, Y, Z], 0.004, 3); }
+      b.set(Surf.Lime, hue); for (let e = 0, m = few ? 3 : 7; e < m; e++) petal(X + (r() - 0.5) * 0.065, Y + (r() - 0.5) * 0.05, Z + (r() - 0.5) * 0.065, few ? 0.05 : 0.026, r() * 6.28, r() * 1.57, 0.78 + r() * 0.4);
+    }
+  });
+}
+
 /** The houses of the Donegal coast, their turf and their smoke, for the island and the mainland alike. */
 export function makeCottages({ r, size, groundFor, colliders, smokes }: Yard) {
-  /** A thatched house, whitewashed, with a half-door. Front is +z. */
-  const thatched = (b: Builder, y: number, w: number, d: number, id: number, trim: number, doors: number[], wash = 0xf2eee2) => {
+  /**
+   * A thatched house, whitewashed, with a half-door. Front is +z. `sill` says whose things stand in the window at X (see Builder.pane);
+   * `boxes` are geraniums. Gives back where its front windows are.
+   */
+  const thatched = (b: Builder, y: number, w: number, d: number, id: number, trim: number, doors: number[], wash = 0xf2eee2, sill: (X: number, back: boolean) => number = () => 0, boxes = true): number[] => {
     const g = groundFor(b, y), y0 = Math.min(g(-w / 2, d / 2), g(w / 2, d / 2), g(-w / 2, -d / 2), g(w / 2, -d / 2)) - 0.4, G = g(0, d / 2), y1 = G + 2.25, yr = y1 + d * 0.48;
     b.set(Surf.Lime, wash);
-    b.box(0, y0, 0, w, y1 - y0, d);
+    for (const s of [-1, 1]) {
+      b.limed([(-s * w) / 2, y0, (s * d) / 2], [(s * w) / 2, y0, (s * d) / 2], [(s * w) / 2, y1, (s * d) / 2], [(-s * w) / 2, y1, (s * d) / 2]);
+      b.limed([(s * w) / 2, y0, (s * d) / 2], [(s * w) / 2, y0, (-s * d) / 2], [(s * w) / 2, y1, (-s * d) / 2], [(s * w) / 2, y1, (s * d) / 2]);
+    }
+    for (let k = 0; k < 24; k++) b.r(); // (as many as a box takes)
     for (const s of [-1, 1]) b.tri([(s * w) / 2, y1, (s * d) / 2], [(s * w) / 2, y1, (-s * d) / 2], [(s * w) / 2, yr - 0.1, 0]);
     // a band of tar and grit where the rain splashes
     b.set(Surf.Lime, 0x4b4a48); b.box(0, y0 - 0.02, 0, w + 0.05, G + 0.28 - y0, d + 0.05);
@@ -58,12 +80,18 @@ export function makeCottages({ r, size, groundFor, colliders, smokes }: Yard) {
     for (const X of doors) {
       const gd = g(X, Z);
       b.set(Surf.Paint, 0x0d0a08); b.quad([X - 0.48, gd, Z + 0.03], [X + 0.48, gd, Z + 0.03], [X + 0.48, gd + 1.95, Z + 0.03], [X - 0.48, gd + 1.95, Z + 0.03]);
-      b.pane([X - 0.485, gd + 1.06, Z + 0.04], [X + 0.485, gd + 1.06, Z + 0.04], [X + 0.485, gd + 1.95, Z + 0.04], [X - 0.485, gd + 1.95, Z + 0.04], id, true);
+      b.pane([X - 0.485, gd + 1.06, Z + 0.04], [X + 0.485, gd + 1.06, Z + 0.04], [X + 0.485, gd + 1.95, Z + 0.04], [X - 0.485, gd + 1.95, Z + 0.04], id, true, sill(X, false));
       b.set(Surf.Wood, trim);
       for (let k = 0; k < 5; k++) b.box(X - 0.38 + k * 0.19, gd + 0.04, Z + 0.07, 0.18, 1.0, 0.07, { shade: 0.88 + r() * 0.24 });
       b.box(X, gd + 1.02, Z + 0.09, 1.0, 0.09, 0.13);
       // the upper half stands open against the wall
-      for (let k = 0; k < 4; k++) b.box(X + 0.70 + k * 0.2, gd + 1.12, Z + 0.10 + k * 0.035, 0.19, 0.80, 0.06, { shade: 0.88 + r() * 0.24, turn: -0.17 });
+      for (let k = 0; k < 4; k++) b.box(X + 0.70 + k * 0.2, gd + 1.12, Z + 0.10 + k * 0.034, 0.206, 0.80, 0.06, { shade: 0.88 + r() * 0.24, turn: -0.17 });
+      b.borrow(() => 0.5, () => { // what holds it together: ledges across the boards, strap hinges, a latch worn bright, and the paint kicked off along the foot
+        for (const u of [0.16, 0.62]) b.box(X + 1.0, gd + 1.12 + u, Z + 0.185, 0.76, 0.075, 0.03, { turn: -0.17, shade: 0.9 });
+        b.set(Surf.Metal, 0x2a2623); for (const u of [0.20, 0.80]) b.box(X - 0.26, gd + u, Z + 0.112, 0.46, 0.035, 0.012); for (const u of [0.185, 0.645]) b.box(X + 0.86, gd + 1.12 + u, Z + 0.186, 0.44, 0.035, 0.012, { turn: -0.17 });
+        b.box(X + 0.37, gd + 0.86, Z + 0.118, 0.05, 0.14, 0.02); b.set(Surf.Metal, 0xa59a86); b.box(X + 0.34, gd + 0.93, Z + 0.14, 0.13, 0.022, 0.03);
+        b.set(Surf.Wood, 0x8b7f6b); for (let k = 0; k < 5; k++) b.box(X - 0.38 + k * 0.19, gd + 0.035, Z + 0.108, 0.176, 0.05 + 0.07 * Math.abs(Math.sin(k * 2.7 + w)), 0.006);
+      });
       b.set(Surf.Lime, 0xf4f0e4); for (const s of [-1, 1]) b.box(X + s * 0.54, gd, Z + 0.04, 0.12, 2.05, 0.12); b.box(X, gd + 1.95, Z + 0.04, 1.2, 0.13, 0.12);
       b.set(Surf.Stone, PALE); b.box(X, gd - 0.3, Z + 0.45, 1.5, 0.4, 0.8, { jit: 0.05, round: true });
     }
@@ -72,12 +100,15 @@ export function makeCottages({ r, size, groundFor, colliders, smokes }: Yard) {
     for (const X of [-w * 0.28, w * 0.28]) wins.push([X, -1]);
     for (const [X, s] of wins) {
       const gw = Math.min(G + 0.12, Math.max(G - 0.2, g(X, s * Z))), W = 0.42, f = (a: number, q: number, e: number) => [X + a * s, gw + q, s * (Z + e)];
-      b.pane(f(-W, 0.92, 0.03), f(W, 0.92, 0.03), f(W, 1.80, 0.03), f(-W, 1.80, 0.03), id);
+      b.pane(f(-W, 0.92, 0.03), f(W, 0.92, 0.03), f(W, 1.80, 0.03), f(-W, 1.80, 0.03), id, false, sill(X * s, s < 0));
       b.set(Surf.Paint, trim);
       const bar = (a0: number, a1: number, q0: number, q1: number, e = 0.06) => b.quad(f(a0, q0, e), f(a1, q0, e), f(a1, q1, e), f(a0, q1, e));
       bar(-0.02, 0.02, 0.92, 1.80); bar(-W, W, 1.34, 1.38); bar(-W - 0.09, -W, 0.86, 1.88); bar(W, W + 0.09, 0.86, 1.88); bar(-W - 0.09, W + 0.09, 1.80, 1.89);
       b.box(X, gw + 0.80, s * (Z + 0.07), 1.15, 0.08, 0.2);
-      if (s > 0) { b.set(Surf.Wood, 0x6a4b30); b.box(X, gw + 0.60, Z + 0.17, 0.95, 0.19, 0.22); for (let k = 0; k < 9; k++) { b.set(Surf.Paint, [0xd23b2c, 0xe58a9a, 0xf2ead2][k % 3]); b.rock(X - 0.40 + k * 0.10, gw + 0.80 + (k % 2) * 0.04, Z + 0.18 + (r() - 0.5) * 0.10, 0.12, 0.12, 0.12); } }
+      if (s > 0) {
+        const old = new Builder(b.r, b.coarse); old.box(0, 0, 0, 1, 1, 1); for (let k = 0; k < 9; k++) { r(); old.rock(0, 0, 0, 0.12, 0.12, 0.12); } // (what stood here before used up so many, and the rest must not move)
+        if (boxes) geraniums(b, X, gw + 0.60, Z + 0.17);
+      }
     }
     // roped down against the Atlantic: over the roof from pin to pin, long stones built into the wall under the eaves, and along it in three or four lines
     {
@@ -107,6 +138,7 @@ export function makeCottages({ r, size, groundFor, colliders, smokes }: Yard) {
     }
     const [cx, cz] = b.world(0, 0);
     colliders.push({ kind: 'box', x: cx, z: cz, hx: w / 2 + 0.05, hz: d / 2 + 0.05, yaw: Math.atan2(b.world(0, 1)[0] - cx, b.world(0, 1)[1] - cz), y0: y + y0 - 1, y1: y + yr });
+    return wins.filter((q) => q[1] > 0).map((q) => q[0]);
   };
   /** Footed turf, built up like a loaf with a rounded top */
   const turfStack = (b: Builder, y: number, x: number, z: number, L: number, W: number, H: number, turn: number) => {

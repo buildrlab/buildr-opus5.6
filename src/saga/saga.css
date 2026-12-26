@@ -53,14 +53,15 @@
 .week .flame, .week .t-shield { display: none; }
 .menu .now { margin: 0 0 14px; padding: 8px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; background: rgb(255 207 125 / 0.1); border-left: 3px solid var(--lamp); } .menu .now b { color: var(--lamp); }
 .day-card span i { font: italic 24px/1 'Fell', serif; margin-right: 8px; color: var(--foam); }
-.walks { position: absolute; left: var(--safe); top: calc(var(--edge) + var(--goal, 37px) + 7px); display: flex; gap: 7px; opacity: 0; visibility: hidden; transition: opacity 0.4s; }
+.walks { position: absolute; left: var(--safe); top: calc(var(--edge) + var(--goal, 45px) + 7px); display: flex; gap: 7px; opacity: 0; visibility: hidden; transition: opacity 0.4s; }
 .walks button { min-height: 36px; padding: 4px 11px 4px 7px; font-size: 15px; white-space: nowrap; }
 .walks .now { color: #1c1408; background: var(--lamp); }
 .walks:not(.far) .skip-walk { display: none; }
 .walks.on { opacity: 0.88; visibility: visible; }
 .scene .walks, .photographing .walks, .quiet .walks, #ui:has(.layer.on) .walks { display: none; }
 #ui:not([data-device='keyboard']) .walks kbd { display: none; }
-#ui:not([data-device='keyboard']) .walks button { padding-left: 11px; }
+[data-device='touch'] .walks button { min-height: 44px; padding: 4px 15px; font-size: 16px; }
+#ui:not([data-device='keyboard']) .walks button { padding-left: 15px; }
 @media (max-width: 640px) { .walks { left: auto; right: var(--safe); top: calc(var(--edge) + 56px); flex-direction: column; gap: 6px; } .walks button { min-height: 44px; } .week:not(.sport)[data-device='touch'].playing:not(.scene) .say { margin-top: 124px; } }
 
 /* The far field: her notebook, the sergeant's patience, and Ingrid's recorder. */

@@ -244,7 +244,7 @@ void main() {
     float surge = 0.5 + 0.5 * sin(aTime * 0.8 + texture2D(tNoise, q * 0.011).r * 16.0);
     slam = smoothstep(1.2, 3.0, climb) * smoothstep(-0.6, 0.4, climb - depth) * (1.0 - cave) * smoothstep((1.6 + 2.6 * surge + 4.0 * aStorm), 0.2, reach + (web - 0.5) * 3.5);
     // looked down on from the cliffs it is a white skirt round every rock, drawn out and sucked back
-    float down = smoothstep(80.0, 170.0, cameraPosition.y - vP.y);
+    float down = max(smoothstep(80.0, 170.0, cameraPosition.y - vP.y), smoothstep(160.0, 320.0, L)); // and from far out along the water a white line under them
     if (down > 0.0) {
       float skirt = 3.0 + 9.0 * surge * texture2D(tNoise, q * 0.031).g + 5.0 * aStorm + (texture2D(tNoise, q * 0.09).r - 0.5) * 8.0;
       float rock = max(max(skHeight(vP.xz + vec2(skirt, 0.0)), skHeight(vP.xz - vec2(skirt, 0.0))), max(skHeight(vP.xz + vec2(0.0, skirt)), skHeight(vP.xz - vec2(0.0, skirt)))) - vP.y;
