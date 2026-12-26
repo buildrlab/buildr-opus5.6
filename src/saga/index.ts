@@ -3317,9 +3317,34 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
   }
 
   private *tape(step: Extract<Step, { do: 'tape' }>): Scene {
-    const { game, ui, input } = this.deps;
+    const { game, ui, input, life } = this.deps;
     const { stage } = game;
     stage.cinematic(true);
+    const body = this.body('ingrid');
+    if (body) {
+      // The two of them with their heads over it, above the machine itself.
+      life.people!.talk('ingrid');
+      this.stand(body.position, body.yaw);
+      this.voice = 'ingrid';
+      this.speaker = 'them';
+      this.tight = this.closer = this.run = this.offer = this.inHand = this.wide = 0;
+      this.away = null;
+      this.facing = true;
+      this.shot(0, new THREE.Vector3(), new THREE.Vector3());
+      const both = this.beside();
+      stage.camera.play((t, position, target) => {
+        if (!both) return this.shot(t, position, target);
+        position.copy(this.from);
+        target.lerpVectors(this.her, this.them, 0.5);
+        // Nearer, the longer they listen.
+        position.lerp(target, 0.012 * Math.min(t, 14));
+        target.y = this.from.y - (innerWidth < innerHeight ? 0.55 : 0.4);
+        this.deps.camera.sharp = position.distanceTo(target);
+        this.glow.copy(target).addScaledVector(this.side, 1.1).setY(this.from.y + 0.4);
+        return innerWidth < innerHeight ? 50 : 44;
+      }, 0.7);
+      this.raised = !both;
+    }
     ui.root.classList.add('answering');
     const reel = recorder(ui.root, input, this.ctx.events, step.how);
     let done = false;
@@ -3327,10 +3352,21 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       let said: 'wrong' | 'right' | null = null;
       yield () => (said = reel()) !== null;
       done = said === 'right';
-      ui.say(done ? step.right : step.wrong);
-      if (done) yield () => !ui.speaking;
+      if (!done || !body) ui.say(done ? step.right : step.wrong);
+      if (done && !body) yield () => !ui.speaking;
     }
     ui.root.classList.remove('answering');
+    this.raised = false;
+    if (body) {
+      stage.camera.play(this.shot, 0.5);
+      yield* this.speak('ingrid', step.right);
+      ui.say([]);
+      this.facing = false;
+      life.people!.talk(null);
+      stage.camera.behindPlayer();
+      stage.camera.release(0.9);
+      this.deps.state.overShoulder = false;
+    }
     this.note(step.clue);
     input.clear();
     stage.cinematic(false);

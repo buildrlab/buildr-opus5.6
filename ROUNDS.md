@@ -821,3 +821,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 815 | From the cell she says Bosun is out in the rain, and there was no rain to be seen. | It falls past the bars, on him too. |
 | 816 | Talking through the bars of the cell, she was half behind a blank wall, and the wall had most of the picture. | You look straight in at her and straight out at whoever has come to the window. |
 | 817 | If Bosun barked twice, the guard smoking on the wall said the very same thing twice. | "There it is again. That sheep has a cough." |
+| 818 | While you listened to Ingrid's tape of the night of the murder, the picture was your own back on a cliff, and she was nowhere in it. | The two of you listen together, heads over the machine, and when the bird stops you see it on her face. |
