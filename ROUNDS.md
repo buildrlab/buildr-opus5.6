@@ -856,3 +856,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 850 | At the six biggest moments everybody wore one mood like a mask. | About forty lines are acted: where the eyes go, the brow, the mouth, the head. Condy goes from a smile to fright, hurt and anger, and then comes apart. |
 | 851 | Anybody in a cap read from the paper in their hand with their eyes hidden. | They look down at it once, lift their face, and say it. The sergeant's peak no longer covers his eyes. |
 | 852 | When the sergeant said the word murder, you saw a phone box, and when Sorcha came running, you saw the view. | You see it land on her face, and you see Sorcha's. |
+| 853 | Whatever she was told, she listened with the same small smile, even about a drowned grandfather. | What somebody feels is caught on her face as they tell her, and nobody listens smiling while there is a body in the field or a boat out in the gale. |

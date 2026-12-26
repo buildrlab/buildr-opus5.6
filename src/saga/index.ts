@@ -8,7 +8,7 @@ import { MAG, magBed, MOUTHS } from '../world/mainland/hollows';
 import { OFFING } from '../game/offing';
 import { ACROSS } from '../world/across';
 import { tween, type Scene } from '../core/script';
-import type { Collider, Ctx, Exhibit, GameEvents, Gathered, GameState, Life, StoryLine, World } from '../core/types';
+import type { Collider, Ctx, Exhibit, GameEvents, Gathered, GameState, Life, Mood, StoryLine, World } from '../core/types';
 import type { Look } from '../world/looks';
 import { Visitor } from './visitor';
 import type { Game } from '../game/game';
@@ -166,6 +166,19 @@ const read = (l: StoryLine) => l.hold ?? 1.7 + l.text.length * 0.052;
 
 /** The cell window's bars (src/world/hold.ts): metres outside the place where she stands at it, and metres from one to the next. */
 const BARS = { out: 0.925, apart: 0.135 };
+
+/** How each feeling looks on the face of somebody being told of it, and how much of it. */
+const GRAVE: [Mood, number] = ['worried', 0.42];
+const CATCHES: Record<Mood, [Mood, number] | null> = {
+  calm: null,
+  warm: ['warm', 0.7],
+  worried: ['worried', 0.6],
+  afraid: ['worried', 0.95],
+  angry: ['shut', 0.55],
+  grieving: ['worried', 0.75],
+  lying: null,
+  shut: ['worried', 0.4],
+};
 
 /** Plays the week, day by day, from src/story/saga.ts. */
 export class Saga {
@@ -1643,6 +1656,11 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     stage.cinematic(false);
   }
 
+  /** A body has been found, or there are people out in the gale: nobody listens with a smile. */
+  private grave(): boolean {
+    const { day, step } = this.kept;
+    return (day === 4 && step > 0) || day === 5 || (day === 8 && step < 7);
+  }
   /** Whoever has something on their face from what was said, and all of it gone again. */
   private moved = new Set<string>();
   private easeFaces(): void {
@@ -1672,6 +1690,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
   /** One line at a time, for as long as it takes to read or until she has read it. */
   private *speak(who: AnyId, lines: StoryLine[]): Scene {
     const { ui, input, life } = this.deps;
+    let own = false;
     for (const l of lines) {
       const hers = l.who === HER;
       // Somebody else may put in a word.
@@ -1703,6 +1722,13 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       if (l.mood) {
         hers ? life.feel?.(l.mood) : life.people!.feel?.(id, l.mood);
         this.moved.add(hers ? HER : id);
+        own ||= hers;
+      }
+      // What somebody feels is caught by whoever they are telling, unless she has a feeling of her own about it.
+      const caught = hers || own ? null : l.mood ? CATCHES[l.mood] : !this.moved.has(HER) && this.grave() ? GRAVE : null;
+      if (caught) {
+        life.feel?.(...caught);
+        this.moved.add(HER);
       }
       if (!hers) {
         life.people!.speak(id, hold - 0.4);
