@@ -1,0 +1,54 @@
+/* The old story, in the smoke over the fire. */
+.tale { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+/* The strand goes dark round it, all but the fire. */
+.tale::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse 34% 30% at 50% 100%, #0a071200 30%, #0a0712e6); opacity: 0; transition: opacity 1.1s; }
+.tale.on::before { opacity: 1; }
+.t-pic { position: absolute; left: 50%; top: 45%; width: min(118vw, 124vh); aspect-ratio: 4 / 3; transform: translate(-50%, -50%) scale(1.04); opacity: 0; transition: opacity 1.1s, transform 6s ease-out; background: radial-gradient(ellipse 60% 62% at 50% 56%, #ffb45a, #e0702a 34%, #8a3319 62%, #2a1220 100%); -webkit-mask: radial-gradient(ellipse 50% 50% at 50% 50%, #000 58%, transparent 100%); mask: radial-gradient(ellipse 50% 50% at 50% 50%, #000 58%, transparent 100%); }
+.t-pic.up { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.t-pic svg { width: 100%; height: 100%; display: block; animation: t-flicker 2.3s infinite; }
+.t-near { fill: #140a10; } .t-far { fill: #45192099; } .t-skin { fill: #2a1016; } .t-lit { fill: #ffe7ab; } .t-cloth { fill: #ffb45a; }
+.t-moon { opacity: 0.85; filter: drop-shadow(0 0 26px #ffd98a); }
+.t-wave { fill: #1d0f1c; opacity: calc(0.55 + var(--i) * 0.14); animation: t-drift calc(7s - var(--i) * 1s) linear infinite; }
+.t-wave.t-high { opacity: calc(0.7 + var(--i) * 0.15); animation: t-heave calc(5.5s - var(--i) * 1s) linear infinite; }
+.t-tossed { animation: t-toss 5.5s ease-in-out infinite; transform-origin: 400px 420px; }
+.t-harbour { filter: drop-shadow(0 0 16px #ffd98a); }
+.t-flick { animation: t-flicker 1.1s infinite; }
+.t-bob { animation: t-bob 3.4s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+.t-row { animation: t-pull 2.6s ease-in-out infinite; transform-origin: -64px -14px; }
+.t-crease { fill: none; stroke: #0c0508; stroke-width: 7; stroke-linecap: round; }
+.t-iris { fill: #c22d12; }
+.t-lid { transform-origin: 400px 150px; }
+.t-opens .t-lid { animation: t-open 1.7s 0.5s cubic-bezier(0.5, 0, 0.2, 1) both; }
+.t-shuts .t-lid { transform: scaleY(0.12); animation: t-shut 1.2s 1.25s ease-in forwards; }
+.t-beam { fill: #ffdf8f; opacity: 0; animation: t-beam 2.4s 1.5s ease-out forwards; mix-blend-mode: screen; }
+.t-grows { transform-origin: 318px 566px; animation: t-grow 4.5s ease-out both; }
+.t-bird { fill: none; stroke: #140a10; stroke-width: 4; stroke-linecap: round; animation: t-fly 9s linear infinite; animation-delay: calc(var(--i, 0) * -1s); }
+.t-path { fill: #ffe7ab; opacity: 0.4; }
+.t-nears { animation: t-near 9s ease-out both; }
+.t-comes { transform-origin: 400px 566px; animation: t-come 5s ease-out both; }
+.t-walks { animation: t-walk 9s linear both; }
+.t-hammer { transform-origin: 252px 384px; animation: t-strike 1.5s infinite; }
+.t-spark { fill: #fff1c0; opacity: 0; animation: t-spark 1.5s calc(0.62s + var(--i) * 0.012s) ease-out infinite; }
+.t-iron .t-spark { animation-iteration-count: 1; animation-delay: 1.2s; }
+.t-rain { stroke: #ffd7a0; stroke-width: 2; opacity: 0.5; animation: t-rain 0.8s linear infinite; animation-delay: calc(var(--i) * -0.137s); }
+.t-glint { fill: none; stroke: #ffcf80; stroke-width: 5; stroke-linecap: round; opacity: 0.75; }
+.t-pic path.t-iron { fill: #ff5a1e; filter: drop-shadow(0 0 14px #ffb054); animation: t-thrust 1.25s cubic-bezier(0.7, 0, 1, 0.6) both; }
+@keyframes t-flicker { 0%, 100% { opacity: 1; } 23% { opacity: 0.9; } 41% { opacity: 0.98; } 62% { opacity: 0.86; } 80% { opacity: 0.96; } }
+@keyframes t-drift { to { transform: translateX(-100px); } }
+@keyframes t-heave { to { transform: translateX(-200px); } }
+@keyframes t-toss { 0%, 100% { transform: rotate(-13deg) translateY(24px); } 45% { transform: rotate(11deg) translateY(-38px); } 70% { transform: rotate(5deg) translateY(-12px); } }
+@keyframes t-bob { 0%, 100% { transform: rotate(-2.4deg) translateY(3px); } 50% { transform: rotate(2.4deg) translateY(-5px); } }
+@keyframes t-pull { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(9deg); } }
+@keyframes t-open { to { transform: scaleY(0.12); } }
+@keyframes t-shut { to { transform: none; } }
+@keyframes t-beam { 40% { opacity: 0.75; } to { opacity: 0.42; } }
+@keyframes t-grow { from { transform: scale(0.24); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes t-fly { from { transform: translate(-60px, 20px); } to { transform: translate(90px, -40px); } }
+@keyframes t-near { to { transform: translateX(120px); } }
+@keyframes t-come { from { transform: scale(0.45) translateY(-20px); } to { transform: none; } }
+@keyframes t-walk { to { transform: translateX(110px); } }
+@keyframes t-strike { 0%, 100% { transform: rotate(-46deg); } 38%, 52% { transform: rotate(22deg); } }
+@keyframes t-spark { 0% { opacity: 1; transform: none; } 45%, 100% { opacity: 0; transform: translate(var(--x), var(--y)); } }
+@keyframes t-rain { to { transform: translate(-150px, 660px); } }
+@keyframes t-thrust { from { transform: translate(-520px, 152px); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .t-pic svg, .t-flick, .t-wave { animation: none; } }

@@ -166,3 +166,15 @@
 @media (orientation: portrait) { #ui:has(.chase.on) .slip { top: calc(var(--edge) + 158px); } }
 /* One thing at a time: a new day before what was won, and words on paper before the name of a tune. */
 #ui:has(.day-card.on) .earned, #ui:has(.exhibit.on) .tune { display: none; }
+/* In a filmed picture it is only its name, up in the corner clear of what is being shown. */
+#ui.scene .slip { width: auto; top: calc(9vh + 8px); padding: 5px 12px 6px; } #ui.scene .slip p { display: none; } #ui.scene .slip b { font-size: 19px; }
+/* What the sergeant puts down in front of her. */
+.x-whistle .x-tin { fill: #b9a25a; } .x-whistle .x-shine { stroke: #f3e6b4; stroke-width: 1.6; } .x-whistle .x-lip { fill: #2f6148; } .x-whistle .x-slot { fill: #221d14; } .x-whistle .x-string { fill: none; stroke: #d9cfb4; stroke-width: 1.4; }
+.x-whistle .x-tag { fill: #ece5d2; } .x-whistle text { font: italic 17px 'Fell', Georgia, serif; fill: #1f2c4d; } .x-whistle svg { display: block; width: 100%; filter: drop-shadow(0 6px 12px #000a); }
+.x-will, .x-sworn { width: min(350px, calc(100vw - 40px)); padding: 16px 20px 14px; box-shadow: 0 8px 26px #000a; }
+.x-will { background: linear-gradient(165deg, #f3ead2, #e2d3b0); rotate: -1.4deg; } .x-will p { font: italic 22px/1.32 'Fell', Georgia, serif; color: #1f2c4d; }
+.x-sworn { background: #e9e6da; rotate: 1.1deg; } .x-sworn h4 { font: 600 17px/1.5 'Alegreya Sans', sans-serif; } .x-sworn p { font: 18px/1.4 'Alegreya Sans', sans-serif; }
+.exhibit p.x-sign { margin-top: 6px; text-align: right; } .x-will p.x-sign { font-size: 25px; } .x-sworn p.x-sign { font: italic 24px/1.2 'Fell', Georgia, serif; color: #1f2c4d; }
+@media (min-width: 700px) { .exhibit:is(.x-whistle, .x-will, .x-sworn) { width: min(350px, 32vw); } }
+@media (max-width: 699px) { #ui:has(.belief) .exhibit { top: calc(9vh + 54px); } }
+@media (max-height: 480px) { .x-will, .x-sworn { padding: 9px 14px 10px; } .x-will p { font-size: 17px; } .x-sworn p { font-size: 15px; } }

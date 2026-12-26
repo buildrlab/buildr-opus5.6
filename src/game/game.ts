@@ -737,12 +737,22 @@ export class Game {
     }
     return true;
   }
+  /** True when no wall or house stands in the way, with `room` to spare on either side of her. What is right beside either end doesn't count. */
+  private open(x: number, z: number, to: { x: number; z: number }, room: number): boolean {
+    const far = Math.hypot(to.x - x, to.z - z);
+    const y = this.state.player.position.y;
+    for (let d = 1.2; d < far - 2; d += 0.7) {
+      const [a, b] = [x + ((to.x - x) * d) / far, z + ((to.z - z) * d) / far];
+      if (this.colliders.blocks(a, Math.max(this.world.heightAt(a, b), y - 6) + 0.9, b, room)) return false;
+    }
+    return true;
+  }
   private overLand(at: THREE.Vector3, straight: number): boolean {
     const { walk, state } = this;
     const p = state.player;
     if (straight < 4 || p.boat || !this.life.way) return false;
     // Near enough to see, with nothing between: straight there.
-    if (straight < 25 && this.plain(p.position.x, p.position.z, at)) return false;
+    if (straight < 25 && this.plain(p.position.x, p.position.z, at) && this.open(p.position.x, p.position.z, at, 0.4)) return false;
     walk.age += this.clock.dt;
     // Somebody who is walking about is not looked up again at every step they take.
     const moved = walk.to.distanceTo(at);
@@ -760,18 +770,20 @@ export class Game {
       walk.left = 0;
       walk.next.copy(at);
       let [a, b] = [x, z];
-      let near = false;
-      // The furthest of it that she can walk straight to. A house on the way she goes round by herself.
-      for (const q of path) {
+      // The furthest of it that she can walk straight to, with room to spare past any house or wall, or if not then with a little, or if not then brushing by.
+      let kind = -1;
+      path.forEach((q, i) => {
         const far = Math.hypot(q.x - x, q.z - z);
         walk.left += Math.hypot(q.x - a, q.z - b);
         [a, b] = [q.x, q.z];
-        if (far < 1.5 || walk.left > 24) continue;
-        // With nothing clear in front of her, first the middle of the square she is in.
-        if (!near || this.plain(x, z, q)) walk.next.set(a, 0, b);
-        near = true;
-      }
-      if (walk.left < 24 && this.plain(x, z, at)) walk.next.copy(at);
+        if (far < 1.5 || walk.left > 24) return;
+        // The middle of the square she is in is only for when there is nothing better: it may be behind her.
+        const is = i === 0 || !this.plain(x, z, q) ? 0 : this.open(x, z, q, 1.1) ? 3 : this.open(x, z, q, 0.4) ? 2 : 1;
+        if (is < kind || (is === 0 && kind === 0)) return;
+        kind = is;
+        walk.next.set(a, 0, b);
+      });
+      if (walk.left < 24 && this.plain(x, z, at) && this.open(x, z, at, 0.4)) walk.next.copy(at);
       walk.left = Math.max(straight, walk.left + Math.hypot(at.x - a, at.z - b));
     }
     return walk.known;

@@ -810,7 +810,7 @@ export class People implements Asked {
         folk.gaze.narrow = F.weight * F.now.squint;
         folk.gaze.update(dt, time + p.n * 7.3, mien.left + 0.6 * F.left, mien.down + 0.6 * F.below, glad);
         F.wear(folk.feel, Math.max(open, mien.open));
-        lips[0] = damp(lips[0], 0.75 * glad * (1 - 0.6 * mien.open) + 0.4 * wide, on ? 20 : 8, dt);
+        lips[0] = damp(lips[0], 0.75 * glad ** 1.7 * (1 - 0.6 * mien.open) + 0.4 * wide, on ? 20 : 8, dt);
         lips[1] = damp(lips[1], Math.max(mien.open, open * (1 - round)), on ? 40 : 14, dt);
         lips[2] = damp(lips[2], open * round, 24, dt);
         brows[0] = damp(brows[0], clamp(mien.brow + F.lift), 11, dt);

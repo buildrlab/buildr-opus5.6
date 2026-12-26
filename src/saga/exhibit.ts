@@ -70,7 +70,17 @@ const gap = /* html */ `
     <g class="x-empty">${[0, 1, 2, 3].map((i) => `<circle cx="${234 + i * 27}" cy="56" r="9"/>`).join('')}</g>
   </svg>`;
 
-const DRAWN: Record<Exhibit, string> = { hands, tides, statements, row, raddle, plan, order, rule, bundle, blank, gap };
+/** What the sergeant puts down in front of her, one after another. */
+const whistle = /* html */ `
+  <svg viewBox="0 0 340 92" role="img" aria-label="A tin whistle with a paper label tied to it: Found on her.">
+    <path class="x-tin" d="M66 26H312V40H66Z"/><path class="x-shine" d="M66 29H312"/><path class="x-lip" d="M22 27Q22 24 26 24H70V42H34Q22 40 22 34Z"/><path class="x-slot" d="M80 27H89V34H80Z"/>
+    ${[140, 163, 186, 215, 238, 261].map((x, i) => `<ellipse class="x-slot" cx="${x}" cy="33" rx="${i === 2 || i === 4 ? 5 : 4}" ry="4"/>`).join('')}
+    <path class="x-string" d="M290 40C294 52 276 50 268 57"/><g transform="rotate(-4 206 68)"><path class="x-tag" d="M150 54H258L268 66L258 82H150Z"/><text x="158" y="73">Found on her</text></g>
+  </svg>`;
+const will = /* html */ `<p>I leave the far field to the people of Una, that was taken from this island as a child.</p><p class="x-sign">Manus Friel</p><small>In the dead man’s pocket</small>`;
+const sworn = /* html */ `<h4>Statement</h4><p>I, <b>Condy Boyce</b>, dealer, saw that woman above the far field at two in the morning, with a light.</p><p class="x-sign">C. Boyce</p>`;
+
+const DRAWN: Record<Exhibit, string> = { hands, tides, statements, row, raddle, plan, order, rule, bundle, blank, gap, whistle, will, sworn };
 
 export function exhibit(root: HTMLElement, what: Exhibit): () => void {
   const el = document.createElement('div');

@@ -18,7 +18,11 @@ export function hairline(lon: number, back = 0): number {
     0.45 -
     0.43 * smooth(0.55, 1.12, a) -
     0.68 * smooth(1.72, 2.5, a) -
-    0.17 * bell(1.25, 0.13) +
+    0.17 * bell(1.25, 0.13) -
+    0.035 * bell(0, 0.2) +
+    0.05 * bell(0.46, 0.17) +
+    // Nobody's is even, or the same on both sides.
+    smooth(1.3, 0.9, a) * (0.014 * Math.sin(lon * 12 + 1) + 0.009 * Math.sin(lon * 27 + 0.4)) +
     back * (0.3 * bell(0.5, 0.24) + 0.1 * bell(0, 0.4))
   );
 }
@@ -26,10 +30,11 @@ export function hairline(lon: number, back = 0): number {
 export const HAIRLINE = /* glsl */ `
 float aboveHairline(vec3 p, float back) {
   vec3 d = vec3(p.x, p.y + ${(FACE.y - CROWN.y).toFixed(4)}, p.z + ${(FACE.z - CROWN.z).toFixed(4)});
-  float a = abs(atan(d.x, d.z));
+  float lon = atan(d.x, d.z), a = abs(lon);
   float lat = atan(d.y, length(d.xz));
-  float b1 = (a - 1.25) / 0.13, b2 = (a - 0.5) / 0.24, b3 = a / 0.4;
-  return lat - (0.45 - 0.43 * smoothstep(0.55, 1.12, a) - 0.68 * smoothstep(1.72, 2.5, a) - 0.17 * exp(-b1 * b1) + back * (0.3 * exp(-b2 * b2) + 0.1 * exp(-b3 * b3)));
+  float b1 = (a - 1.25) / 0.13, b2 = (a - 0.5) / 0.24, b3 = a / 0.4, b4 = a / 0.2, b5 = (a - 0.46) / 0.17;
+  return lat - (0.45 - 0.43 * smoothstep(0.55, 1.12, a) - 0.68 * smoothstep(1.72, 2.5, a) - 0.17 * exp(-b1 * b1) - 0.035 * exp(-b4 * b4) + 0.05 * exp(-b5 * b5)
+    + smoothstep(1.3, 0.9, a) * (0.014 * sin(lon * 12.0 + 1.0) + 0.009 * sin(lon * 27.0 + 0.4)) + back * (0.3 * exp(-b2 * b2) + 0.1 * exp(-b3 * b3)));
 }`;
 
 const LON = 48;

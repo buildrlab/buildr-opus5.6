@@ -503,7 +503,7 @@ export class Player {
     }
 
     const pace = Math.hypot(vel.x, vel.z);
-    const steep = p.grounded && this.normal.y < MAX_SLOPE && ground === terrain
+    const steep = p.grounded && this.normal.y < MAX_SLOPE && ground === terrain && !this.level(pos.x, pos.z)
       && !(pace > 0.5 && this.isBank(pos.x, pos.z, vel.x / pace, vel.z / pace));
     if (steep) {
       const push = (MAX_SLOPE - this.normal.y) * 60 + 6;
@@ -776,6 +776,13 @@ export class Player {
     this.normal
       .set(h(x - e, z) - h(x + e, z), 2 * e, h(x, z - e) - h(x, z + e))
       .normalize();
+  }
+
+  /** Flat right under her feet, however far it is down beside her: the edge of a quay, which nobody slides off. */
+  private level(x: number, z: number): boolean {
+    const e = 0.14;
+    const h = this.world.heightAt;
+    return Math.hypot(h(x - e, z) - h(x + e, z), h(x, z - e) - h(x, z + e)) < e * 0.8;
   }
 
   surface(): Surface {

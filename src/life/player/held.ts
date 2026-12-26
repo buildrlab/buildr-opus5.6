@@ -15,7 +15,7 @@ function stone(): THREE.Mesh {
   const col = new THREE.Color();
   const grey = new THREE.Color(0x77736a);
   const pale = new THREE.Color(0x9d998b);
-  const moss = new THREE.Color(0x33451a);
+  const moss = new THREE.Color(0x50692a);
   const v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);

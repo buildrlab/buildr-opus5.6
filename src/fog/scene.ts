@@ -63,8 +63,8 @@ export function* fogScene(fog: Fog, { ctx, game, ui, life, world, state, input }
   const over = by(0.5, 0.1);
   // That rock.
   const stone = new Builder(ctx.rng('fog/rock'), ctx.quality === 'low').at(0, 0, 0);
-  // Knee high, flat on top, and worn, with a smaller one fallen against it.
-  stone.set(Surf.Stone, 0x9a958a).box(0, -0.2, 0, 1.0, 0.7, 0.8, { round: true, worn: true, jit: 0.16, turn: 0.2 });
+  // Knee high, flat on top, no deeper than leaves his legs out in front of it, and worn, with a smaller one fallen against it.
+  stone.set(Surf.Stone, 0x9a958a).box(0, -0.2, -0.16, 1.0, 0.7, 0.5, { round: true, worn: true, jit: 0.1, turn: 0.08 });
   stone.box(0.62, -0.15, 0.24, 0.42, 0.36, 0.38, { round: true, worn: true, jit: 0.2, turn: 0.9, tilt: 0.12 });
   const rockSkin = makeBuiltMaterial({ value: [0, 0, 0, 0, 0] }, { value: [0, 0, 0, 0, 0] });
   const rock = stone.mesh(rockSkin, false);
@@ -121,6 +121,13 @@ export function* fogScene(fog: Fog, { ctx, game, ui, life, world, state, input }
       target.copy(by(0.12, 0)).y = him_y + 1.08;
       return 33 + wide * 0.6;
     };
+    // From out over the drop, which is the only place both their faces can be seen from.
+    const out = (t: number, position: THREE.Vector3, target: THREE.Vector3) => {
+      position.copy(by(-3.4 + Math.min(t, 9) * 0.05, hand * 1.1)).y = him_y + 1.15;
+      position.y = Math.max(position.y, world.heightAt(position.x, position.z) + 0.5);
+      target.copy(by(0.3, 0)).y = him_y + 0.92;
+      return 36 + wide * 0.5;
+    };
     function* letGo(): Scene {
       yield 1.4;
       people!.gather!([sat, { id: 'condy', at: over, yaw: him.out, pose: 'stand' }]);
@@ -128,10 +135,12 @@ export function* fogScene(fog: Fog, { ctx, game, ui, life, world, state, input }
     const after = words.found.slice(1);
     stage.camera.play(three, 0);
     yield* speak(after, (i) => {
-      // The hand, while it is being asked about, and then on its way off him.
-      if (i === after.length - 2) stage.camera.play(close, 0);
-      // He takes a moment to do it.
-      if (i === after.length - 1) stage.run(letGo());
+      if (i === after.length - 3) stage.camera.play(out, 0);
+      // The hand, on its way off him. He takes a moment to do it.
+      if (i === after.length - 1) {
+        stage.camera.play(close, 0);
+        stage.run(letGo());
+      }
     });
     yield* stage.fade(1, 0.9);
 

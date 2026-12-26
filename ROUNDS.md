@@ -576,3 +576,21 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 570 | In the first seconds of the chase, a page of the notebook covered the men with the torches. | Only the name of the page shows while they are hunting her. |
 | 571 | Shells won in a game came up on top of the title of the next day. | The day's title has the picture to itself. |
 | 572 | Out of the cell and into the night, the first thing anybody saw was the roof of the lock-up, and then the view swung round. | She comes out along the wall, facing the moor she has to cross. |
+| 573 | Walking by herself, she brushed along the walls of houses and the lighthouse, with nothing in the picture but plaster. | She goes round them with room to spare. |
+| 574 | On a tablet, the name of a place lay under the lesson in walking. | They keep apart, upright and sideways. |
+| 575 | A talk was one face from one place, however long it went on. | It opens on the two of them together, and a long one goes to both of them, or to whoever is listening, and back. |
+| 576 | On the edge in the fog, nobody could see the face of the man with his hand on Packie's coat. | It is filmed from out over the drop, with Packie, the man behind him and her all facing you, and then close on the hand as it lets go. |
+| 577 | In the far field, "Blue, on the shoulder. Four fingers of it" was said over a picture of his legs. The marks were at his other end. | Each clue is now seen from close to while she talks about it: the four blue fingers beside his face, the torn paper in his hand, and the stone, which she lifts up so that the moss under it shows. |
+| 578 | On a phone held upright, the page for the last clue covered the picture of the next one. | While a scene is filmed, a page is only its name, up in the corner. |
+| 579 | The mark of the boat was hard to make out on the strand, and she knelt on top of it. | It is seen down its whole length, out to the sea it came from, with her beside it. |
+| 580 | In the cell she talked about tea and a scone, and there was none. She talked about Bosun in the rain, and he was not there. | The tea and the scone are on the bunk, Bosun is sitting outside the bars looking up at her, and the names on the wall fill the screen when she reads them. |
+| 581 | Coming back to the game just before the arrest set her down half a kilometre away, with "Turn round. Somebody is behind you, 550 m". | She is set down beside where the next person is going to be. |
+| 582 | The sergeant talked about a whistle, a will and a statement, and only his face was on the screen. | Each is put down where you can see it: the whistle with its label, Manus's will in his own hand, and what Condy swore. |
+| 583 | Tadhg was too small to be seen through the cell window, so his very good plan was told by a wall. | He has brought something to stand on, and there he is. |
+| 584 | "There. The small one, with smoke from the one chimney", and all you saw was the man saying it. The same for "That dog is looking at me" and "Look along at the chimneys". | The picture goes to it: the island out on the sea with its one thread of smoke, the dog, the chimneys. |
+| 585 | Standing still near the edge of the pier could slide her along it and into the sea, and on one island that is just where Nóra waits in the gale. | She stays where she stops. |
+| 586 | In the gale the lamp post stood between her and Nóra, with one of them looking away. | Two people talking never have a post between them, or in front of a face. |
+| 587 | "Walk for me" was still offered when she was already beside the person. | Then there is only the one thing to press. |
+| 588 | New hair, necks and mouths: Gráinne has a fringe, Sorcha a loose bun, the brows no longer droop. | Nobody on the island looks like anybody else. |
+| 589 | Nóra's old story of Balor, by the fire on Friday, was fifteen lines of people sitting down. | It is told in moving shadows in the smoke: the eye opening, the tower, the robbed cow, the forge, the old man at the door, and an ending for each of the answers. |
+| 590 | The same night she says what became of Dan and Una, and you had to imagine it. | Three quiet pictures: the boat in the gale, the boards on the strand, and Dan turning for home. |

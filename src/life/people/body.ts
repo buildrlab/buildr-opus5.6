@@ -425,7 +425,7 @@ export class Body {
     folk.hair.time.value = time + this.seed * 3;
     const lips = folk.mouth.morphTargetInfluences!;
     const open = Math.max(this.mouth, F.weight * F.now.open);
-    lips[0] = clamp(0.75 * glad * (1 - 0.7 * open) + 0.4 * this.wide);
+    lips[0] = clamp(0.75 * glad ** 1.7 * (1 - 0.7 * open) + 0.4 * this.wide);
     lips[1] = open * (1 - this.round);
     lips[2] = open * this.round;
     F.wear(folk.feel, open);

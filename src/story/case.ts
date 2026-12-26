@@ -84,7 +84,7 @@ export const field: Chapter = {
       ],
       asks: [
         {
-          lines: say('This is his whistle. It was in your pocket. How did you know the man?'),
+          lines: [shown('whistle', line('This is his whistle. It was in your pocket. How did you know the man?'))],
           replies: [
             { say: 'He saved my life last evening.', weight: 0, then: say("He did. I've known a man killed for a field, and a man killed for a cow.", felt('grieving', 'I never knew one killed for coming out in a boat.')) },
             { say: 'Hardly at all.', weight: 1, then: say('He rowed out to the tide race for you, with one arm. I would call that an introduction.') },
@@ -93,7 +93,7 @@ export const field: Chapter = {
         },
         {
           lines: say(
-            'This was in his pocket.', '"I leave the far field to the people of Una, that was taken from this island as a child."',
+            shown('will', line('This was in his pocket.')), shown('will', line('"I leave the far field to the people of Una, that was taken from this island as a child."')),
             "That's you. Did you know about it?",
           ),
           replies: [
@@ -105,7 +105,7 @@ export const field: Chapter = {
         {
           lines: say(
             "If you killed him, the law won't let you have the field.",
-            felt('worried', 'It goes to a man who has a paper for it. And he has sworn me a statement.'), '"I, Condy Boyce, dealer, saw that woman above the far field at two in the morning, with a light."',
+            felt('worried', 'It goes to a man who has a paper for it. And he has sworn me a statement.'), shown('sworn', line('"I, Condy Boyce, dealer, saw that woman above the far field at two in the morning, with a light."')),
             felt('shut', 'Where were you at two in the morning?'),
           ),
           clue: 'sworn',

@@ -38,6 +38,15 @@ export const KEEPER_BONES: BoneDef[] = [
   ...side(-1),
 ];
 
+/** How much nearer the middle, and how much lower, a woman's shoulders are than on the block that everybody is cut from. */
+export const SLOPE = { in: 0.02, down: 0.018 };
+const ARMS = /^(arm|elbow|hand)[LR]$/;
+/** The same bones with the arms hung from narrower shoulders. */
+const HER_BONES: BoneDef[] = KEEPER_BONES.map((b) =>
+  ARMS.test(b.name) ? { ...b, at: [b.at[0] - Math.sign(b.at[0]) * SLOPE.in, b.at[1] - SLOPE.down, b.at[2]] } : b,
+);
+export const bonesFor = (look: { woman?: boolean }): BoneDef[] => (look.woman ? HER_BONES : KEEPER_BONES);
+
 /** Heads are sculpted a little large, to be easy to work on, and worn at the size a head is. */
 export const HEAD = 0.9;
 
@@ -62,10 +71,10 @@ const HER = {
     soft: 1,
     chin: 0.8,
     calm: 1,
-    merry: 0.6,
+    merry: 0.2,
     hood: 0.2,
     eyes: 1.03,
-    lips: 1.02,
+    lips: 1.25,
     mouth: 0.87,
     nose: { long: 0.74, wide: 0.78, up: 1 },
   },
@@ -159,13 +168,13 @@ export interface KeeperModel {
 
 export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   const low = quality === 'low';
-  const rig = new Rig(KEEPER_BONES);
+  const rig = new Rig(bonesFor(HERS));
   ease(rig);
   const id = (n: string) => rig.id(n);
   rig.get('head').scale.setScalar(HEAD);
   // The same block as everybody else is cut from, in clothes of her own.
   const pattern = new FolkPattern(quality);
-  const geo = pattern.cut(HERS);
+  const geo = pattern.cutFor(HERS);
   share(geo, rig);
   undercut(geo);
   const trash: { dispose(): void }[] = [geo, pattern];
@@ -207,7 +216,7 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
 
   // Inside each sleeve, where a sharp bend would otherwise pinch it flat.
   for (const e of [1, -1]) {
-    const g = keep(new THREE.SphereGeometry(0.047, 18, 12).translate(0.292 * e, 1.119, -0.02));
+    const g = keep(new THREE.SphereGeometry(0.047, 18, 12).translate((0.292 - SLOPE.in) * e, 1.119 - SLOPE.down, -0.02));
     const { count } = g.attributes.position;
     g.setAttribute('aStuff', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
     g.setAttribute('aKnit', new THREE.BufferAttribute(new Float32Array(count).fill(CLOTH.oilskin), 1));
@@ -221,7 +230,7 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
   const scrap: { dispose(): void }[] = [];
   const fingers = ([1, -1] as const).map((e) => {
     const hand = new THREE.Mesh(keep(fingered((t) => (scrap.push(t), t), skinM, e)), skinM);
-    put(e > 0 ? 'handL' : 'handR', hand, 0, 0, 0);
+    put(e > 0 ? 'handL' : 'handR', hand, -SLOPE.in * e, -SLOPE.down, 0);
     return hand.morphTargetInfluences!;
   });
   // The roll of her jumper.
@@ -402,7 +411,7 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
     mesh.geometry = geo;
     mesh.material = coat;
     if (!look) return;
-    const cut = pattern.cut(look);
+    const cut = pattern.cutFor(look);
     share(cut, rig);
     const bits: { dispose(): void }[] = [];
     const band = put(

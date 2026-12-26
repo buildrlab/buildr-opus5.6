@@ -14,7 +14,7 @@ import { DYE } from './dress';
 import type { Skull } from './head';
 import { Tailor, neckline, opening, type Garment, type Tag } from './wardrobe';
 import { CHILD, PLAIN, makeVisage, type FaceLook } from './visage';
-import { HEAD, KEEPER_BONES, makeFingers } from './model';
+import { HEAD, KEEPER_BONES, SLOPE, bonesFor, makeFingers } from './model';
 
 type Quality = 'low' | 'medium' | 'high';
 
@@ -144,6 +144,27 @@ export class FolkPattern {
   /** What a corner of the pattern is part of. */
   tags = (i: number): Tag => TAGS[this.tag[i]];
 
+  /** The same for bones from `bonesFor`. Everything that hangs from the arms goes in and down with a woman's narrower shoulders, clothes and all. */
+  cutFor(look: FolkLook): THREE.BufferGeometry {
+    const g = this.cut(look);
+    if (!look.woman) return g;
+    const { position: p, skinIndex: at, skinWeight: w } = g.attributes;
+    const side = new Map<number, number>();
+    for (const n of ['arm', 'elbow', 'hand']) side.set(this.names.id(n + 'L'), 1).set(this.names.id(n + 'R'), -1);
+    for (let i = 0; i < p.count; i++) {
+      let [x, y] = [0, 0];
+      for (let k = 0; k < 4; k++) {
+        const e = side.get(at.getComponent(i, k));
+        if (!e) continue;
+        x -= e * SLOPE.in * w.getComponent(i, k);
+        y -= SLOPE.down * w.getComponent(i, k);
+      }
+      if (x || y) p.setXY(i, p.getX(i) + x, p.getY(i) + y);
+    }
+    return g;
+  }
+
+  /** Cut and dyed to one person's look, on the shoulders that everybody is made with. */
   cut(look: FolkLook): THREE.BufferGeometry {
     const g = this.geo.clone();
     const p = g.attributes.position;
@@ -188,6 +209,10 @@ export class FolkPattern {
           y,
           p.getZ(i) * (1 - 0.05 * waist) + 0.024 * bust,
         );
+      }
+      if (look.woman && t === 'skin' && Math.abs(x) < 0.12) {
+        const slim = smooth(1.385, 1.44, y);
+        p.setXYZ(i, x * (1 - 0.15 * slim), y, z * (1 - 0.1 * slim) - 0.002 * slim);
       }
       if (look.over?.kind === 'jacket' && (t === 'body' || t === 'sleeve')) {
         const f = t === 'body' ? 0.013 : 0.007;
@@ -586,7 +611,9 @@ export function neckband(temp: <T extends { dispose(): void }>(t: T) => T, look:
     const a = Math.atan2(p.getX(i), p.getZ(i));
     const rib = Math.cos(a * 48);
     const w = 1 + 0.011 * rib;
-    p.setXYZ(i, p.getX(i) * w, p.getY(i), p.getZ(i) * w * 1.03);
+    // Closer about a woman's neck, and as wide as ever where it is sewn on.
+    const close = look.woman ? 1 - 0.13 * smooth(-0.004, 0.026, p.getY(i)) : 1;
+    p.setXYZ(i, p.getX(i) * w * close, p.getY(i), p.getZ(i) * w * 1.03 * close);
     base.toArray(c, i * 3);
     for (let k = 0; k < 3; k++) c[i * 3 + k] *= 0.82 + 0.16 * rib;
   }
@@ -732,14 +759,14 @@ export function makeFolk(
   quality: Quality,
   keep: <T extends { dispose(): void }>(t: T) => T,
 ): Folk {
-  const rig = new Rig(KEEPER_BONES);
+  const rig = new Rig(bonesFor(look));
   ease(rig);
   const root = new THREE.Group();
   root.scale.setScalar(look.scale);
   root.add(rig.bones[0]);
   // A child's head is large for the body; a grown one's is not.
   if (look.scale > 0.85) rig.get('head').scale.setScalar(HEAD);
-  const cloth = keep(pattern.cut(look));
+  const cloth = keep(pattern.cutFor(look));
   share(cloth, rig);
   const body = new THREE.SkinnedMesh(
     cloth,
@@ -774,11 +801,14 @@ export function makeFolk(
   );
   // What is worn on the head, and the ears where they show, are baked into one piece.
   const face = new THREE.Group();
-  if (look.hair.long < CROPPED && look.hair.style !== 'swept') {
+  if ((look.hair.long < CROPPED && look.hair.style !== 'swept') || (!look.hair.capped && /bun|tail/.test(look.hair.style ?? ''))) {
     const m = temp(new THREE.MeshStandardMaterial());
     for (const e of [1, -1] as const) {
       const ear = new THREE.Mesh(temp(earShape(e, look.face.skin, quality !== 'low')), m);
-      ear.position.set(-0.0225 * e, 0, 0.004);
+      // Smaller on a woman, and closer to the head.
+      const small = look.woman ? 0.86 : 1;
+      ear.scale.setScalar(small);
+      ear.position.set((0.1025 * (1 - small) - 0.0225 - (look.woman ? 0.002 : 0)) * e, -0.008 * (1 - small), 0.004 - 0.03 * (1 - small));
       face.add(ear);
     }
   }
@@ -817,7 +847,7 @@ export function makeFolk(
   for (const e of [1, -1] as const) {
     const hand = new THREE.Mesh(keep(fingered(temp, skinM, e, look.stain)), mats.skin);
     const bone = e > 0 ? 'handL' : 'handR';
-    hang(bone, hand);
+    hang(bone, hand, woman ? -SLOPE.in * e : 0, woman ? -SLOPE.down : 0);
     rig.get(bone).userData.fingers = hand;
   }
   for (const s of scrap) s.dispose();

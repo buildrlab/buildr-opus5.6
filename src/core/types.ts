@@ -353,6 +353,8 @@ export interface GameEvents {
   'wren:hush': { on: boolean };
   /** Saturday's gale is shown from far away: out on the water, then Nóra on the pier, then back with the player. Each place on the mainland opens on a view of it,
    *  and the last morning is told in pictures: her house, the chimneys, Nóra at the net, Packie at the wall, her own door, and away over the water. */
+  /** A picture of the old story has come up in the smoke, or the last of them has gone. */
+  'saga:tale': { of: Tale | null };
   'saga:shot': { of: 'knot' | 'him' | 'kneel' | 'hers' | 'flee' | 'boat' | 'sea' | 'nora' | 'over' | 'slieveleague' | 'glengesh' | 'maghera' | 'house' | 'chimneys' | 'net' | 'wall' | 'door' | 'away' };
   'wren:knock': { position: THREE.Vector3 };
   'wren:cheer': { position: THREE.Vector3; size: number };
@@ -812,12 +814,17 @@ export interface PubMore {
 export type Mood = 'calm' | 'warm' | 'worried' | 'afraid' | 'angry' | 'grieving' | 'lying' | 'shut';
 
 /** Things held up to be looked at while they are talked about: drawn in src/saga/exhibit.ts. */
-export type Exhibit = 'hands' | 'tides' | 'statements' | 'row' | 'raddle' | 'plan' | 'order' | 'rule' | 'bundle' | 'blank' | 'gap';
+export type Exhibit = 'hands' | 'tides' | 'statements' | 'row' | 'raddle' | 'plan' | 'order' | 'rule' | 'bundle' | 'blank' | 'gap' | 'whistle' | 'will' | 'sworn';
 
+export type Tale = 'tory' | 'eye' | 'foretold' | 'tower' | 'robbed' | 'over' | 'forge' | 'stranger' | 'iron' | 'afraid' | 'home' | 'dan' | 'boards' | 'turned';
 export interface StoryLine {
   text: string;
   /** Held up for as long as this line is on. The same one on the next line stays up. */
   show?: Exhibit;
+  /** Something they point at or talk about, which the picture goes to for this line. */
+  view?: 'dog' | 'homes' | 'isle';
+  /** One picture of the old story, in the smoke over the fire. The same one on the next line stays up. */
+  tale?: Tale;
   /** How they look as they say it, and until they say something else. */
   mood?: Mood;
   /** Seconds on screen. */

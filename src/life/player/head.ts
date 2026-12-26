@@ -68,6 +68,8 @@ const REACH: Record<keyof Moves, readonly [number, number]> = {
 export const BALL = { x: 0.0332, y: 0.012, z: 0.0592, r: 0.0141 };
 /** Where an eyebrow begins, out from the middle, and how far it goes. */
 export const BROW = { from: 0.0118, long: 0.0385 };
+/** How far its outer end falls. Any lower than where it begins, and the face is always sorry about something. */
+export const TAIL = 0.36;
 /** Half the length of the opening between the lids. */
 const SLIT = 0.0143;
 
@@ -156,8 +158,9 @@ export class Skull {
       [this.mouth, 0.0872],
       [down(-0.074), 0.0838],
       [down(-0.092), 0.0862 + 0.0025 * (chin - 1)],
-      [down(-0.103), 0.081],
-      [this.chin, 0.07],
+      [down(-0.103), 0.0805],
+      [down(-0.1068), 0.0752],
+      [this.chin, 0.0655],
     ]);
     this.width = line([
       [TOP, 0.012],
@@ -169,8 +172,11 @@ export class Skull {
       [down(-0.03), 0.0742 * (1 - 0.085 * taper) * (1 - 0.085 * slim) + f],
       [down(-0.055), 0.0665 * lerp(1, jaw, 0.7) * (1 - 0.18 * taper) * (1 - 0.09 * slim) + 1.6 * f + 0.002 * soft],
       [down(-0.075), 0.0592 * jaw * (1 - 0.24 * taper) + 2 * f + 0.0038 * soft],
-      [down(-0.095), 0.0445 * jaw * (1 - 0.27 * taper) + 1.6 * f + 0.0042 * soft],
-      [this.chin, 0.034 * jaw * (1 - 0.22 * taper) + f],
+      [down(-0.093), 0.0465 * jaw * (1 - 0.27 * taper) + 1.6 * f + 0.0042 * soft],
+      // Rounded off below, or the chin would end like a spade.
+      [down(-0.1035), (0.0335 + 0.003 * man) * jaw * (1 - 0.25 * taper) + 1.2 * f + 0.003 * soft],
+      [down(-0.1068), (0.0262 + 0.005 * man) * jaw * (1 - 0.2 * taper) + 0.9 * f + 0.0015 * soft],
+      [this.chin, (0.0145 + 0.0075 * man) * jaw + 0.6 * f],
     ]);
   }
 
@@ -240,7 +246,7 @@ export class Skull {
     const [v, thin] = this.lip(x, y, s);
     if (v < 1.6) {
       const n = clamp(1 - v);
-      const plump = (1 - 0.6 * m.press) * lips * (1 - 0.42 * age) * (s > 0 ? 0.0034 : 0.0044) * (1 - 0.22 * soft);
+      const plump = (1 - 0.6 * m.press) * lips * (1 - 0.42 * age) * (s > 0 ? 0.0034 : 0.0044) * (1 - 0.34 * soft);
       z += plump * thin * Math.pow(Math.sin(Math.PI * Math.pow(n, 0.8) * 0.93), 0.8) - 0.0021 * Math.pow(n, 7) * Math.pow(thin, 0.4);
       z += 0.00025 * bell((v - 1.04) / 0.16) * thin * (1 - age);
     }
@@ -255,7 +261,7 @@ export class Skull {
   private noseAt(x: number, a: number, y: number): number {
     const { long, wide, hump, up } = this.nose;
     const { base, age } = this;
-    const { soft } = this.b;
+    const { soft, man } = this.b;
     const from = 0.0155;
     const tip = base + 0.0098 + 0.0022 * up - 0.0014 * age;
     let z = 0;
@@ -265,10 +271,11 @@ export class Skull {
       const root = smooth(from + 0.012, from - 0.002, y);
       let h = lerp(0.0036, out, Math.pow(t, 1.12 + 0.55 * soft)) * root + (hump * 0.0032 + 0.0012) * bell((t - 0.42) / 0.23);
       // Under the tip it goes back to the lip.
-      if (y < tip) {
+      const round = tip + 0.0024 * soft * (1 - man);
+      if (y < round) {
         // Lowest in the middle, between the nostrils.
-        const under = tip - base + 0.003 + 0.0026 * soft * bell(a / 0.0045);
-        h *= Math.pow(Math.max(0, 1 - ((tip - y) / under) ** 2), 0.8 + 0.5 * soft);
+        const under = round - base + 0.003 + 0.003 * soft * bell(a / 0.0048) - 0.0022 * soft * (1 - man) * smooth(0.004, 0.011, a);
+        h *= Math.pow(Math.max(0, 1 - ((round - y) / under) ** 2), 0.8 + 0.75 * soft);
       }
       const w = lerp(0.0064, 0.0086 * lerp(1, wide, 0.6), smooth(0.1, 0.95, t)) * (1 + 0.24 * soft);
       z += 0.72 * h * Math.exp(-Math.pow(a / w, 2.2 - 0.3 * soft)) + 0.4 * h * Math.exp(-Math.pow(a / (w * 1.95), 2));
@@ -276,8 +283,13 @@ export class Skull {
         (0.004 - 0.0008 * soft) * hill(a, y, 0.0022, tip + 0.0004 - 0.001 * soft, (0.0078 + 0.0022 * soft) * wide, 0.0072 + 0.0014 * soft);
     }
     const wing = 0.0138 * wide;
-    const k = hill(a, y, wing, base + 0.0066, 0.0056, 0.0066) * smooth(base - 0.0022, base + 0.0012, y);
-    z += 0.0104 * k;
+    // A woman's nostrils are cut higher than what lies between them, and finer.
+    const fine = man ? 0 : 0.4 + 0.6 * soft;
+    const cut = 0.0021 * fine * smooth(0.003, 0.0105, a);
+    const k =
+      hill(a, y, wing, base + 0.0066 + 0.0011 * fine, 0.0056 - 0.0006 * fine, 0.0066 - 0.0012 * fine) *
+      smooth(base - 0.0022 + cut, base + 0.0012 + 1.6 * cut, y);
+    z += (0.0104 - 0.0024 * fine) * k;
     z -= 0.0016 * bell(Math.hypot(a - wing - 0.0062, (y - base - 0.0075) * 0.55) / 0.0024);
     z -= (0.0052 - 0.0022 * soft) * hill(a, y, 0.0066 * wide, base + 0.0006 + 0.0008 * soft, 0.0034 + 0.0006 * soft, 0.0022 + 0.001 * soft);
     return z;
@@ -301,7 +313,7 @@ export class Skull {
   }
   /** How much higher the mouth is towards its corners. */
   private curl(u: number): number {
-    return (0.0012 + 0.0016 * this.b.merry) * u * u;
+    return (0.0011 + 0.0016 * this.b.merry) * u * u;
   }
   private seam(x: number): number {
     const u = Math.min(1, Math.abs(x) / this.wide);
@@ -328,7 +340,7 @@ export class Skull {
     let edge = 9;
     const eyeward = Math.abs(u) < 1.6 && y > BALL.y - 0.02 && y < BALL.y + 0.024;
     const [up, low] = eyeward ? this.lids(u, m) : [0, 0];
-    const slant = 0.0011 * clamp(u, -1.4, 1.4) * smooth(1.7, 1, Math.abs(u));
+    const slant = (this.b.man ? 0.0011 : 0.0031) * clamp(u, -1.4, 1.4) * smooth(1.7, 1, Math.abs(u));
     if (eyeward) {
       const d = y - BALL.y;
       const room = s > 0 ? 0.0165 : 0.0155;
@@ -453,7 +465,7 @@ export class Skull {
   }
   /** The middle of an eyebrow, `t` of the way from its inner end to its outer. */
   brow(t: number): number {
-    return 0.0308 - 0.0031 * this.b.calm + this.arch * (Math.sin(Math.PI * Math.min(1, 0.1 + t * 0.78)) - t * t);
+    return 0.0308 - 0.0031 * this.b.calm + this.arch * (Math.sin(Math.PI * Math.min(1, 0.1 + t * 0.78)) - TAIL * t * t);
   }
   /** How high it arches. */
   get arch(): number {
@@ -574,7 +586,7 @@ export function headShape(skull: Skull, quality: 'low' | 'medium' | 'high', bush
     Math.PI,
     (t) => {
       const x = X * Math.sin(Math.min(t, Math.PI / 2));
-      return t < turnOf(0.056) ? fine / (X * Math.cos(t)) : lerp(fine, 0.012, smooth(0.056, 0.0772, x)) / 0.05;
+      return t < turnOf(0.056) ? fine / (X * Math.cos(t)) : lerp(fine, quality === 'low' ? 0.012 : 0.0065, smooth(0.056, 0.0772, x)) / 0.05;
     },
     [Math.PI / 2],
   );

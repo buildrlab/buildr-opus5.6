@@ -14,7 +14,7 @@
  *
  * A line with no `who` belongs to whoever is being spoken to, or to her where she is alone. src/saga plays all this.
  */
-import type { Exhibit, Mood, StoryLine } from '../core/types';
+import type { Exhibit, Mood, StoryLine, Tale } from '../core/types';
 import type { Chapter, If, Reply } from '../saga/types';
 import { field, run } from './case';
 
@@ -23,6 +23,10 @@ export { adrift, crew, fog, roof, strand } from './perils';
 const line = (text: string, who?: string): StoryLine => ({ text, hold: Math.round((1.7 + text.length * 0.052) * 10) / 10, ...(who ? { who } : {}) });
 /** What is on their face from here on, until they think of something else. */
 const felt = (mood: Mood, l: string | StoryLine): StoryLine => ({ ...(typeof l === 'string' ? line(l) : l), mood });
+/** Part of the old story, told over a picture in the smoke. */
+const told = (tale: Tale, l: string | StoryLine): StoryLine => ({ ...(typeof l === 'string' ? line(l) : l), tale });
+/** Said about something the picture goes to. */
+const seen = (view: NonNullable<StoryLine['view']>, l: StoryLine): StoryLine => ({ ...l, view });
 /** Said with something held up to look at. */
 const shown = (show: Exhibit, l: string | StoryLine): StoryLine => { const it = typeof l === 'string' ? line(l) : l; return { ...it, show, hold: (it.hold ?? 3) + 1.2 }; };
 const say = (...texts: (string | StoryLine)[]) => texts.map((t) => (typeof t === 'string' ? line(t) : t));
@@ -74,7 +78,7 @@ export const chapters: Chapter[] = [
           you('Is that a bicycle?'),
           line("It's the post office's. I brought it up for the view. It has a hard week.", 'A man with a bicycle'),
           you("I'm looking for Inishfan. My gran left me a house on it."),
-          line('There. The small one, with smoke from the one chimney.', 'A man with a bicycle'),
+          seen('isle', line('There. The small one, with smoke from the one chimney.', 'A man with a bicycle')),
           line("Eight people live on it. Next Sunday the county comes to ask at every door: would you go, or would you stay?", 'A man with a bicycle'),
           line('If they say go, that is the end of it. They shut it, like a shop.', 'A man with a bicycle'),
           you('Will they go?'),
@@ -134,7 +138,7 @@ export const chapters: Chapter[] = [
       {
         do: 'talk', to: 'nora', goal: 'Say hello to the woman with the net', act: 'Say hello',
         lines: [
-          line('That dog is looking at me as if I owe him money.', 'The woman at the slip'),
+          seen('dog', line('That dog is looking at me as if I owe him money.', 'The woman at the slip')),
           you("That's Bosun. He comes to a whistle. Four notes. My gran taught me it."),
           felt('shut', line('Whistle it again.', 'The woman at the slip')),
           you('She was Una. She was born here. She never said much about it.'),
@@ -166,7 +170,7 @@ export const chapters: Chapter[] = [
       {
         do: 'talk', to: 'nora', goal: 'Go back and talk to Nóra', near: 110,
         lines: [
-          line("Look along at the chimneys. Count what's coming out of them."),
+          seen('homes', line("Look along at the chimneys. Count what's coming out of them.")),
           you('One. Yours.'),
           felt('worried', line("Nobody cuts turf for a house they're leaving. No turf, no fire. That's how a place goes.")),
           line("If you see a man shouting at sheep tomorrow, that's Packie. They don't mind him."),
@@ -218,7 +222,7 @@ export const chapters: Chapter[] = [
           felt('worried', line('Is it dry?')),
           shown('row', "That's the house the county has for me. Number fourteen."),
           felt('worried', line("There's a man coming to price the sheep, and they won't come down for me. They know why I'm asking.")),
-          line('Would the dog do it? They might think it was his idea.'),
+          seen('dog', line('Would the dog do it? They might think it was his idea.')),
         ],
       },
       {
@@ -454,19 +458,19 @@ export const chapters: Chapter[] = [
       {
         do: 'talk', to: 'nora', goal: 'Sit at the fire with Nóra', near: 120,
         lines: [
-          line("Out there, past where you can see, is Tory. That's where Balor lived."), line('He had an eye that killed whatever it looked at.'),
+          told('tory', "Out there, past where you can see, is Tory. That's where Balor lived."), told('eye', 'He had an eye that killed whatever it looked at.'),
           line('Two eyes. There was one at the back.', 'Tadhg'),
           line('One at the front, and one at the back of his head, for people like Tadhg.'),
-          felt('afraid', line('He was told his own grandson would kill him.')), line('He had only the one daughter. So he shut her up in a tower on a rock.'),
+          told('foretold', 'He was told his own grandson would kill him.'), told('tower', 'He had only the one daughter. So he shut her up in a tower on a rock.'),
           line('And then he robbed a cow.', 'Tadhg'),
-          line('He robbed a cow. The best cow in Ireland, off a man on the mainland.'), line('And the man came over the water after his cow, and he found the daughter.'),
+          told('robbed', 'He robbed a cow. The best cow in Ireland, off a man on the mainland.'), told('over', 'And the man came over the water after his cow, and he found the daughter.'),
           line('And that was the grandson.', 'Tadhg'),
-          line("That was the grandson. He grew up a blacksmith's boy."), felt('shut', line('And one day an old man with a covered eye came in out of the rain, looking for spears.')),
+          told('forge', "That was the grandson. He grew up a blacksmith's boy."), told('stranger', 'And one day an old man with a covered eye came in out of the rain, looking for spears.'),
         ],
         replies: [
-          reply('Good for the boy.', 'balor-boy', 'He put the red iron through it. Aye. Good for the boy.', felt('grieving', 'That was his grandfather, all the same.')),
-          reply('Poor Balor.', 'balor-poor', "Now. That's what I think. Nobody ever says it.", felt('grieving', 'He was so afraid of who was coming that he never met him.')),
-          reply('What happened to the cow?', 'balor-cow', 'All the people that ask me about the tower, and you are the first to ask about the cow.', "She went home. It's all she ever wanted."),
+          reply('Good for the boy.', 'balor-boy', told('iron', 'He put the red iron through it. Aye. Good for the boy.'), felt('grieving', 'That was his grandfather, all the same.')),
+          reply('Poor Balor.', 'balor-poor', "Now. That's what I think. Nobody ever says it.", told('afraid', 'He was so afraid of who was coming that he never met him.')),
+          reply('What happened to the cow?', 'balor-cow', 'All the people that ask me about the tower, and you are the first to ask about the cow.', told('home', "She went home. It's all she ever wanted.")),
         ],
         last: [line("Is that the end?", 'Tadhg'), line("It's the end for you. Bed."), line('I saw a horse out by the lough. A black one. It looked at me.', 'Tadhg'), line('You did not. Bed.')],
       },
@@ -487,12 +491,12 @@ export const chapters: Chapter[] = [
         do: 'talk', to: 'nora', goal: 'Sit down beside Nóra',
         lines: [
           felt('grieving', line('He came up here to see if the horse would pass. I knew he would. I did it myself, when your gran went.')),
-          line('She had a fever. There was a gale. My grandfather Dan put her in the boat, and he rowed out into it.'),
-          felt('grieving', line('In the spring the sea left boards on the strand. We never got a word, so we thought the two of them were drowned.')),
+          told('dan', 'She had a fever. There was a gale. My grandfather Dan put her in the boat, and he rowed out into it.'),
+          told('boards', 'In the spring the sea left boards on the strand. We never got a word, so we thought the two of them were drowned.'),
           you('She lived. She was sixty-eight. There was always a dog, and she called every one of them Bosun.'),
           felt('warm', line("I know. I knew on Monday, when you whistled. I only wanted somebody to tell me.")),
           you('He got her there, Nóra.'),
-          felt('grieving', line('He got her there. And then he turned round, to come home and say so.')),
+          felt('grieving', line('He got her there.')), told('turned', 'And then he turned round, to come home and say so.'),
           line("Well. That's said now."),
         ],
         replies: [

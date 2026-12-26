@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { clamp } from '../rig';
 import { moonlit, steady } from '../steady';
 import { FLESH, fabric, lamplit } from './fabric';
-import { BALL, BROW, type Bones, type Skull } from './head';
+import { BALL, BROW, TAIL, type Bones, type Skull } from './head';
 
 export interface Complexion {
   skin: THREE.ColorRepresentation;
@@ -32,9 +32,11 @@ const f = (n: number) => n.toFixed(5);
 const RELIEF = /* glsl */ `
   float a = abs(p.x);
   float old = uAge * uAge;
-  if (p.z < 0.012) return 0.0002 * cNoise(p * 260.0);
+  // The grain of it. Young skin has next to none: in low light anything more looks like clay.
+  float grain = (0.00003 + 0.00016 * old) * cNoise(p * 620.0) + (0.00001 + 0.00017 * old) * cNoise(p * 260.0);
+  if (p.z < 0.012) return grain;
   float n1 = cNoise(p * vec3(60.0, 90.0, 60.0));
-  float h = (0.0001 + 0.0001 * uAge) * cNoise(p * 620.0) + (0.0001 + 0.00005 * uAge) * cNoise(p * 260.0);
+  float h = grain;
   // Across the forehead, never quite level and never whole.
   float fy = p.y + 0.0022 * sin(p.x * 52.0 + uOwn) + 0.0014 * (cNoise(p * 70.0 + uOwn) - 0.5);
   float rows = abs(fract(fy / 0.0088 + uOwn) - 0.5);
@@ -103,7 +105,7 @@ const LOOK = /* glsl */ `
     }
     // Under the hairs of the brow there are finer ones.
     float along = (a - ${f(BROW.from)}) / ${f(BROW.long)};
-    float line = uArch.x + uArch.y * sin(3.1416 * min(1.0, 0.1 + along * 0.78)) - uArch.y * along * along;
+    float line = uArch.x + uArch.y * sin(3.1416 * min(1.0, 0.1 + along * 0.78)) - uArch.y * ${f(TAIL)} * along * along;
     float under = smoothstep(-0.06, 0.08, along) * smoothstep(1.02, 0.6, along) * exp(-pow((p.y - line - 0.0012) / (0.0031 - 0.0016 * along), 2.0));
     tone = mix(tone, uBrow, 0.42 * under);
     // Lines hold the dark.
@@ -122,7 +124,7 @@ const LOOK = /* glsl */ `
     // Lips.
     // They have no edge of their own: the colour thins out into the skin.
     lip = smoothstep(1.16, 0.55, vMade.y + 0.22 * (fine - 0.5));
-    vec3 lips = mix(tone, uLips, 0.62) * mix(0.86, 1.08, fine);
+    vec3 lips = mix(tone, uLips, uRed) * mix(0.86, 1.08, fine);
     lips *= mix(0.45, 1.0, smoothstep(0.0, 0.16, vMade.y));
     tone = mix(tone, lips, lip);
     cRough = mix(mix(0.56, 0.42, exp(-pow(p.x / 0.02, 2.0)) * smoothstep(-0.04, -0.02, p.y)), 0.44, lip) + 0.1 * uAge * (1.0 - lip) - 0.08 * fine;
@@ -155,7 +157,7 @@ export function complexion(look: Complexion, skull: Skull, own: number, feel: Fe
   const { bones } = look;
   const m = new THREE.MeshStandardMaterial({ color: look.skin, roughness: 0.55, emissive: 0x3a2018, emissiveIntensity: 0.16 });
   const skin = new THREE.Color(look.skin);
-  const lips = skin.clone().multiply(new THREE.Color(0.87, 0.5, 0.46));
+  const lips = skin.clone().multiply(bones.man ? new THREE.Color(0.84, 0.5, 0.46) : new THREE.Color(0.7, 0.33, 0.33));
   if (look.rouge) lips.lerp(new THREE.Color(0x9c2430), look.rouge);
   lips.lerp(skin, 0.25 * clamp(bones.age));
   const uniforms = {
@@ -169,6 +171,7 @@ export function complexion(look: Complexion, skull: Skull, own: number, feel: Fe
     uRoots: { value: new THREE.Color(look.roots) },
     uBack: { value: look.back ?? 0 },
     uMouth: { value: skull.mouth },
+    uRed: { value: bones.man ? 0.62 : 0.8 },
     uArch: { value: new THREE.Vector2(skull.brow(0) - skull.arch * Math.sin(0.1 * Math.PI), skull.arch) },
     uNose: { value: new THREE.Vector3(0.0066 * (bones.nose?.wide ?? 1), skull.base + 0.0004, bones.soft ?? 0) },
   };
@@ -182,7 +185,7 @@ export function complexion(look: Complexion, skull: Skull, own: number, feel: Fe
       '#include <common>',
       `#include <common>
       varying vec3 vCut, vMade;
-      uniform float uAge, uOwn, uMouth;
+      uniform float uAge, uOwn, uMouth, uRed;
       uniform vec4 uFeel;
       uniform vec3 uTone, uBeard, uBrow, uLips, uRoots;
       uniform float uBack;
@@ -198,6 +201,8 @@ export function complexion(look: Complexion, skull: Skull, own: number, feel: Fe
         {
           // Above the line where the hair begins it is hair that shows, thinly at first.
           float grown = aboveHairline(p, uBack) + 0.11 * (cNoise(p * 160.0) - 0.5) + 0.09 * (cNoise(p * vec3(700.0, 90.0, 300.0)) - 0.5);
+          // Hair that stands over the forehead shades the top of it.
+          cShade *= 1.0 - 0.3 * smoothstep(-0.2, 0.0, aboveHairline(p, uBack)) * step(vMade.x, 0.5) * step(p.z, 1.0);
           cGrown = smoothstep(-0.03, 0.075, grown) * step(vMade.x, 0.5);
           diffuseColor.rgb = mix(diffuseColor.rgb, uRoots, 0.95 * cGrown);
           cShade *= 1.0 - 0.45 * cGrown;
