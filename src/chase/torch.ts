@@ -13,7 +13,7 @@ export const SLICES = 9;
 const FRAGMENT = /* glsl */ `
   varying vec2 vUv;
   uniform sampler2D tMap; uniform sampler2D tDepth; uniform mat4 uBack; uniform vec3 uEye;
-  uniform vec3 uAt[${TORCHES}]; uniform vec3 uDir[${TORCHES}]; uniform float uOn[${TORCHES}]; uniform vec3 uTint[${TORCHES}];
+  uniform vec3 uAt[${TORCHES}]; uniform vec3 uDir[${TORCHES}]; uniform float uOn[${TORCHES}]; uniform vec3 uTint[${TORCHES}]; uniform float uGlass[${TORCHES}];
   uniform float uStop[${TORCHES * SLICES}]; uniform float uRange; uniform float uHalf;
   float hash(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
   vec3 place(vec2 uv, float d) { vec4 p = uBack * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
@@ -50,6 +50,8 @@ const FRAGMENT = /* glsl */ `
         float face = 0.4 + 0.6 * abs(dot(n, to / m));
         lit += uTint[i] * cone(i, to, m) * fall * face * uOn[i];
       }
+      // A match lights a face, and has no beam.
+      if (uGlass[i] < 0.5) continue;
       // Steps along the line of sight, close together where it passes nearest the torch: that is where the light changes fast.
       vec3 e = uAt[i] - uEye;
       float mid = dot(e, way), off = max(0.25, length(e - way * mid));
@@ -101,6 +103,9 @@ export class Torchlight {
   readonly material: THREE.ShaderMaterial;
   readonly at = Array.from({ length: TORCHES }, () => new THREE.Vector3(0, -999, 0));
   readonly dir = Array.from({ length: TORCHES }, () => new THREE.Vector3(0, 0, 1));
+  readonly tint = Array.from({ length: TORCHES }, () => new THREE.Color(1.0, 0.86, 0.6));
+  /** 1 for a torch, 0 while it is only a match. */
+  readonly glass = new Float32Array(TORCHES).fill(1);
   readonly on = new Float32Array(TORCHES);
   readonly stop = new Float32Array(TORCHES * SLICES).fill(99);
 
@@ -116,7 +121,8 @@ export class Torchlight {
         uAt: { value: this.at },
         uDir: { value: this.dir },
         uOn: { value: this.on },
-        uTint: { value: Array.from({ length: TORCHES }, () => new THREE.Color(1.0, 0.86, 0.6)) },
+        uTint: { value: this.tint },
+        uGlass: { value: this.glass },
         uStop: { value: this.stop },
         uRange: { value: 24 },
         uHalf: { value: half },

@@ -183,7 +183,7 @@ export const chapters: Chapter[] = [
           line("I left turf in at Una's. Go and light it."), felt('shut', line('My grandfather Dan rowed her out of that door. Ask me another day.')),
         ],
       },
-      { do: 'go', to: 'bench', goal: 'Go to the bench and look back', act: 'Look back', lines: say('The door did stick. The county had boards across it. I put them in the fire.', seen('homes', felt('warm', line('Two chimneys now.'))), seen('homes', line("It doesn't look like much. It looks like twice as much."))) },
+      { do: 'go', to: 'bench', goal: 'Go to the bench and look back', act: 'Look back', lines: say(seen('homes', felt('warm', line('Two chimneys now.'))), seen('homes', line("It doesn't look like much. It looks like twice as much."))) },
       { do: 'scene', id: 'roof' },
       {
         do: 'follow', to: 'farfield', goal: 'Follow the man with the lantern', how: 'Keep well back. When he stops, stand still or get down.',
@@ -693,6 +693,7 @@ export const chapters: Chapter[] = [
           line("And there's the eighth house. There was never anybody to ask."),
           felt('worried', line('Would you go, or would you stay?')),
         ]),
+        form: 'Una\u2019s house',
         replies: [
           reply("I'll stay.", 'staying', felt('warm', "Right. Right so. I'd tick it for you, only I'm the postman."), "That's a very careful tick."),
           reply('I have to go back. But keep it lit.', 'leaving', felt('grieving', "Then I'll put it down as lived in. Tadhg can draw me a box for it."), 'And I will write to you. Do you know how long it is since I wrote to anybody?'),
@@ -789,10 +790,19 @@ export const forms: { house: string; line: string | If }[] = [
 ];
 export const formsEnd = '[ X ]  Village. I drew that one myself.';
 
+/** Monday, at her gran's own door. The first is before she starts, then one for each pull, and the last is over the smoke. */
+export const boardsOff: StoryLine[] = say(
+  'Vacant, it says. There is a woman mending a net who would tell you otherwise.',
+  'That is the notice down. They spared no expense on the nails.',
+  felt('worried', line('So this is the door Dan rowed her out of. She never told me there was a Dan.')),
+  'It sticks. She always said it stuck.',
+  felt('warm', line('The turf was damp. So I put the county on top of it, and up it went.')),
+);
+
 /** Hers, over the last pictures, if she ticked stay. */
 export const staying: StoryLine[] = say(
   'The county man went home in the morning, with eight forms and a loaf. He forgot to give back the cloth.',
-  'He wrote to say he would bring it back himself, some Sunday. He asked would there be buns.',
+  shown('sunday', 'He wrote to say he would bring it back himself, some Sunday. He asked would there be buns.'),
   'I light the fire first thing now. You look along, and you count them. You do it without thinking.',
   'Nóra finished the net. She said it was a terrible net. She started another.',
   'She still comes down to the slip in the evening. She says it is for the air.',
@@ -804,11 +814,11 @@ export const staying: StoryLine[] = say(
 /** Hers, if she had to go. The house is still hers, and somebody lights the fire. */
 export const leaving: StoryLine[] = say(
   'They all came to the slip. Packie said the sheep would have come, only they were busy.',
-  'Nóra gave me a shoe. A small one. She said it was Una\u2019s, and she had been minding it.',
+  shown('shoe', 'Nóra gave me a shoe. A small one. She said it was Una\u2019s, and she had been minding it.'),
   'They waved the whole way. I would say they are at it yet.',
-  'Colm writes on Fridays. He writes to say it is raining. I never got better letters.',
+  shown('raining', 'Colm writes on Fridays. He writes to say it is raining. I never got better letters.'),
   "He says there's smoke from all eight chimneys. They take it in turns to do mine.",
   'He says Packie has the wall up in the far field. He does both sides now, and he does it in the daylight.',
-  'I am going back in the summer. I have the ticket on the dresser, beside the shoe.',
+  shown('ticket', 'I am going back in the summer. I have the ticket on the dresser, beside the shoe.'),
   'I whistled from the boat when I could hardly see them. And I waited.', 'And then, very small, all of them at once.',
 );

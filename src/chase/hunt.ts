@@ -41,6 +41,17 @@ export interface Clump extends Point {
 /** What he is at: on his beat, gone to see what that was, after her, searching where he lost her, or gone to a dog barking. */
 export type Mind = 'beat' | 'look' | 'run' | 'search' | 'dog';
 
+/** A guard who is being told what to do: how far down he is sitting, and what his hands are at, each 0..1. */
+export interface Rest {
+  sat: number;
+  /** The cigarette up at his mouth, and how hard he is pulling on it. */
+  smoke: number;
+  draw: number;
+  /** The light of the match on his face. */
+  match: number;
+  breathing: boolean;
+}
+
 export interface Guard {
   readonly n: number;
   x: number;
@@ -72,10 +83,12 @@ export interface Guard {
   side: number;
   /** Seconds since he shouted, or since he took hold of her: for his arms. */
   shouted: number;
+  rest: Rest | null;
 }
 
 export type HuntEvent = { kind: 'shout' | 'lost' | 'grab' | 'heard'; guard: Guard };
 
+export const NOBODY: Quarry = { x: 9e4, y: 0, z: 9e4, vx: 0, vz: 0, crouch: 0, riding: false };
 const STROLL = 1.5;
 /** Seconds after which nobody more is sent on ahead of her: the night has gone on long enough. */
 const LONG = 120;
@@ -100,6 +113,8 @@ export class Hunt {
   /** Nobody notices anything for this long after a start. */
   private grace = 0;
   private clock = 0;
+  /** They have all seen her and it is a race: seconds of it, or -1. */
+  rush = -1;
   /** The bark he is making, and how much longer it draws anybody. */
   readonly bark = { x: 0, z: 0, left: 0 };
 
@@ -113,6 +128,8 @@ export class Hunt {
   get length(): number {
     return this.lengths[this.lengths.length - 1] ?? 0;
   }
+  /** After the race: they go to the dog as fast as they came. */
+  away = false;
   /** How far his torch shows her. */
   get range(): number {
     return (this.heat ? 23.5 : 22.5) * 0.8 ** this.mercy;
@@ -156,7 +173,7 @@ export class Hunt {
     for (let n = 0; n < 4; n++) {
       const g: Guard = {
         n, x: 0, y: 0, z: 0, yaw: 0, speed: 0, torch: 0, tilt: -0.12, mind: 'beat', sure: 0, sees: false, t: 0, to: { x: 0, z: 0 },
-        blind: 0, station: 0, ends: [{ x: 0, z: 0 }, { x: 0, z: 0 }], leg: 0, wait: 0, stuck: 0, side: 1, shouted: 99,
+        blind: 0, station: 0, ends: [{ x: 0, z: 0 }, { x: 0, z: 0 }], leg: 0, wait: 0, stuck: 0, side: 1, shouted: 99, rest: null,
       }; // prettier-ignore
       this.guards.push(g);
       this.post(g, Math.min(first + gap * n, L));
@@ -282,6 +299,86 @@ export class Hunt {
     return drawn;
   }
 
+  /** Nobody is looking for her: they go on strolling, all but whoever has something else to do. */
+  idle(dt: number): void {
+    this.clock += dt;
+    for (const g of this.guards) if (!g.rest) this.think(g, dt, NOBODY, () => {});
+  }
+
+  height(x: number, z: number): number {
+    return this.ground.heightAt(x, z);
+  }
+  /** How much stands about here to get in the way of a picture: trees, walls, a gable. */
+  crowded(x: number, z: number): number {
+    let n = 0;
+    for (const r of [0, 0.8, 1.7, 2.6])
+      for (let a = 0; a < (r ? 8 : 1); a++) {
+        const px = x + Math.sin(a * 0.785) * r;
+        const pz = z + Math.cos(a * 0.785) * r;
+        if (this.ground.roof(px, pz) > this.ground.heightAt(px, pz) + 0.6) n += 3 - r;
+      }
+    return n;
+  }
+  /** Not within sight of this place, for now. */
+  away30(g: Guard, from: Point): void {
+    if (Math.hypot(g.x - from.x, g.z - from.z) > 40) return;
+    const s = Math.min(this.along + 55 + g.n * 20, this.length - 20);
+    this.post(g, s);
+    this.turnTo(g, 'beat');
+  }
+  /** Done with whatever he was told to do. He strolls off well to the side of her, and then goes back to his beat. */
+  off(g: Guard): void {
+    this.turnTo(g, 'dog');
+    g.to = { x: g.x + Math.sin(g.yaw) * 22, z: g.z + Math.cos(g.yaw) * 22 };
+    Object.assign(this.bark, { x: g.to.x, z: g.to.z, left: 6 });
+    g.sure = 0;
+    this.grace = 5;
+  }
+
+  /** All four of them close behind her, and running. */
+  chaseHer(q: Quarry, behind: number): void {
+    this.rush = 0;
+    this.follow(q);
+    const p: Point = { x: 0, z: 0 };
+    this.guards.forEach((g, i) => {
+      // On her own track, where there is sure to be ground to stand on.
+      const s = this.along - behind - i * 2.6;
+      const on = this.at(Math.max(0, s) + 2);
+      this.at(Math.max(0, s), p);
+      const yaw = Math.atan2(on.x - p.x, on.z - p.z);
+      const wide = [-1.5, 1.7, -3.4, 3.6][i];
+      const x = p.x + Math.cos(yaw) * wide;
+      const z = p.z - Math.sin(yaw) * wide;
+      if (this.stands(x, z)) [p.x, p.z] = [x, z];
+      this.turnTo(g, 'run');
+      Object.assign(g, { x: p.x, z: p.z, y: this.ground.heightAt(p.x, p.z), sure: 1, sees: true, blind: 0, speed: 0, shouted: 99 });
+      g.yaw = g.torch = Math.atan2(q.x - g.x, q.z - g.z);
+    });
+  }
+
+  /** The race. Whoever keeps going wins it, and hears them all the way. */
+  private race(g: Guard, dt: number, q: Quarry, d: number, emit: (e: HuntEvent) => void): void {
+    g.t += dt;
+    g.shouted += dt;
+    g.sees = true;
+    g.sure = 1;
+    const a = Math.atan2(q.x - g.x, q.z - g.z);
+    // To either side of her until they are all but on top of her, or all there is to see is the back of a coat.
+    const wide = clamp((d - 1.4) / 2.2) * [-1.8, 1.9, -3.2, 3.3][g.n];
+    g.to = { x: q.x + Math.cos(a) * wide, z: q.z - Math.sin(a) * wide };
+    const gap = 3.5 + g.n * 2.2;
+    const own = (this.rush < 3 ? 4.4 : 5.1) - Math.min(1.5, this.mercy * 0.4);
+    const pace = d < 1.15 ? 0 : own + clamp((d - gap) * 0.7, 0, 3);
+    if (d < 1.15 && Math.abs(q.y - g.y) < 1.8) {
+      g.shouted = 0;
+      emit({ kind: 'grab', guard: g });
+      return;
+    }
+    this.step(g, dt, pace, 9);
+    g.torch = dampAngle(g.torch, a + Math.sin(this.clock * 7 + g.n * 2) * 0.1, 9, dt);
+    g.tilt = damp(g.tilt, clamp((q.y + 0.9 - g.y - 1.2) / Math.max(4, d), -0.7, 0.6) + Math.sin(this.clock * 9 + g.n) * 0.03, 8, dt);
+  }
+
   update(dt: number, q: Quarry, emit: (e: HuntEvent) => void): void {
     this.clock += dt;
     this.grace -= dt;
@@ -291,10 +388,12 @@ export class Hunt {
       q.crouch > 0.6 &&
       (this.clumps.some((c) => Math.hypot(c.x - q.x, c.z - q.z) < c.r) || this.ground.cover(q.x, q.z) > 0.72);
     this.follow(q);
+    if (this.rush >= 0) this.rush += dt;
     let top = 0;
     for (const g of this.guards) {
-      this.think(g, dt, q, emit);
       const d = Math.hypot(q.x - g.x, q.z - g.z);
+      if (this.rush >= 0) this.race(g, dt, q, d, emit);
+      else this.think(g, dt, q, emit);
       const near = clamp(1 - d / 45) * 0.35;
       top = Math.max(top, near, g.mind === 'run' ? 1 : g.mind === 'search' ? 0.55 : Math.max(near, g.sure * 0.7));
     }
@@ -391,7 +490,7 @@ export class Hunt {
         break;
       case 'dog':
         aim = Math.atan2(this.bark.x - g.x, this.bark.z - g.z) + Math.sin(g.t * 2) * 0.12;
-        if (far() > 1.4 && g.t > 0.5) pace = 3.1;
+        if (far() > 1.4 && g.t > 0.5) pace = this.away ? 6 : 3.1;
         if ((this.bark.left < 0 && (far() < 6 || g.t > 14)) || g.stuck > 2.5) this.turnTo(g, 'beat');
         break;
       case 'run': {

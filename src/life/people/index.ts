@@ -7,7 +7,7 @@ import { upturned } from '../../game/timber';
 import { thinned } from '../thin';
 import { Talk } from './talk';
 import * as THREE from 'three';
-import type { Afloat, Borrowed, Ctx, GameState, Gathered, Mood, People as Asked, World } from '../../core/types';
+import type { Afloat, Borrowed, Ctx, Exhibit, GameState, Gathered, Mood, People as Asked, World } from '../../core/types';
 import { guests as visiting, people as story, type AnyId, type GuestId, type PersonId } from '../../story/people';
 import { dressed } from '../festive';
 import { clamp, damp, lerp, smooth, wrapAngle } from '../rig';
@@ -15,6 +15,7 @@ import { settle } from '../steady';
 import type { FolkShop } from '../player/folk';
 import { eyesOf } from '../player/eyes';
 import { Mien, Hold } from '../player/figure';
+import { Blanket } from './blanket';
 import { Body } from './body';
 import { Pulse, keepTime } from './clap';
 import { Ways, hears } from './habits';
@@ -23,9 +24,11 @@ import { insideCollider, type Flow, type Nav } from '../nav';
 import { LOOKS } from './looks';
 import { STRANGERS } from './strangers';
 import { Fallen } from './fallen';
-import { BROUGHT, admit, afloat, grip, page, pencil, recoil, write } from './accused';
+import { BROUGHT, admit, afloat, grip, page, pencil, recoil, doze, write } from './accused';
 import { Spots, type Place, type Way } from './spots';
 import * as things from './things';
+import { propsFor, type Prop } from './papers';
+import { Showing } from './showing';
 import { bun, eating, flatCase, laden, loaf, luggage } from './clerk';
 import { heart } from './heart';
 import { Company, GUESTS, type Meeting } from './company';
@@ -107,6 +110,8 @@ export class Islander<Id extends AnyId = PersonId> {
   /** Lips parted without a word. */
   mum = 0;
   readonly eyes = new THREE.Vector3();
+  /** What they have taken out to be seen. */
+  shown: Showing | null = null;
   /** What their mouth does while they speak. */
   readonly words = new Talk();
   /** Off their usual beat until nobody is looking. */
@@ -506,6 +511,7 @@ export class People implements Asked {
     p.ways?.reset();
     p.greet = p.shock = -1;
     p.fled = p.seat = null;
+    this.stow(p);
     if (p === this.minder) this.minder = null;
     p.cross = p.line = 0;
     const away = g?.pose === 'away';
@@ -562,30 +568,46 @@ export class People implements Asked {
     }
   }
   private seats = new Map<Islander<AnyId>, THREE.Mesh>();
-  private seat(p: Islander<AnyId>, kind: 'stool' | 'blanket' | null): void {
+  private seat(p: Islander<AnyId>, wants: boolean): void {
     let o = this.seats.get(p);
-    if (o && o.name !== kind) {
-      o.removeFromParent();
-      o.geometry.dispose();
-      this.seats.delete(p);
-      o = undefined;
+    if (!wants) {
+      if (o) {
+        o.removeFromParent();
+        o.geometry.dispose();
+        this.seats.delete(p);
+      }
+      return;
     }
-    if (!kind) return;
     if (!o) {
-      o = new THREE.Mesh(kind === 'stool' ? things.creepie() : things.blanket(), kind === 'blanket' ? this.wool() : this.wood!);
-      o.name = kind;
+      o = new THREE.Mesh(things.creepie(), this.wood!);
       o.castShadow = o.receiveShadow = this.ctx.quality !== 'low';
       this.object.add(o);
       this.seats.set(p, o);
     }
     o.position.copy(p.position);
     o.rotation.y = p.yaw;
-    if (kind === 'blanket') o.scale.setScalar(p.body!.scale);
     o.visible = p.body!.folk.root.visible;
   }
-  private rug: THREE.Material | null = null;
-  private wool(): THREE.Material {
-    return (this.rug ??= this.own(settle(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }))));
+
+  private blanket: Blanket | null = null;
+  /** The one asleep on the ground has a blanket round them. There is only ever one. */
+  private wrap(p: Islander<AnyId>, asleep: boolean): void {
+    if (p.id !== 'tadhg') return;
+    if (!asleep) {
+      this.blanket?.dispose();
+      this.blanket = null;
+      return;
+    }
+    if (!this.blanket) {
+      this.blanket = new Blanket(this.ctx.quality !== 'low');
+      this.object.add(this.blanket.mesh);
+    }
+    this.blanket.lay(p.position, p.yaw, p.body!.scale, this.floor);
+    this.blanket.breathe(this.breathing(p));
+    this.blanket.mesh.visible = p.body!.folk.root.visible;
+  }
+  private breathing(p: Islander<AnyId>): number {
+    return Math.sin(this.time * 1.15 + p.n);
   }
 
   /** How somebody who was put here holds themselves. */
@@ -626,18 +648,18 @@ export class People implements Asked {
       b.busyHands = 1;
       b.look = p.eyes.set(p.position.x + Math.sin(p.yaw) * 1.6, p.position.y + 0.35, p.position.z + Math.cos(p.yaw) * 1.6);
     } else if (pose === 'sleep') {
-      // Down on the ground with his knees up, gone over to one side.
-      const breath = Math.sin(now * 1.15 + p.n);
+      // Down on the ground with his knees up and his head gone down on them, over to one side.
+      const breath = this.breathing(p);
       W.hips.set(0, 0.17, -0.12);
-      W.pelvis.set(-0.05, 0, 0.04);
-      W.spine.set(0.2 + 0.012 * breath, 0, 0.06);
-      W.chest.set(0.2 + 0.016 * breath, 0, 0.05);
+      W.pelvis.set(0.04, 0, 0.05);
+      W.spine.set(0.42 + 0.012 * breath, 0, 0.07);
+      W.chest.set(0.4 + 0.016 * breath, 0, 0.06);
       W.footL.set(0.07, 0.1, 0.3);
       W.footR.set(-0.07, 0.05, 0.27);
       W.knees.set(0, 1, 0.5);
       for (const S of [1, -1] as const) {
         const h = W.hand(S);
-        h.at.set(0.06 * S, 0.4, 0.13);
+        h.at.set(0.05 * S, 0.36, 0.17);
         h.fingers.set(-0.9 * S, 0, 0.4);
         h.palm.set(0, 0, -1);
         h.pole.set(0.25, -1, 0);
@@ -650,6 +672,8 @@ export class People implements Asked {
       b.quick = 3;
     } else if (pose === 'write') {
       write(p, now);
+    } else if (pose === 'doze') {
+      doze(p, now, this.last?.snore);
     } else if (pose === 'confess') {
       admit(p, now);
     } else if (pose === 'bun') {
@@ -876,6 +900,26 @@ export class People implements Asked {
     this.contest = null;
     this.dog.stop();
     r.done();
+  }
+
+  /** Each thing is made once, by whoever takes it out first, and handed on. */
+  private props = new Map<Exhibit, Prop[] | null>();
+  /** The thing itself in their hands, held out to be seen, for as long as it is talked about. Null puts it away. */
+  show(id: AnyId, what: Exhibit | null): void {
+    const p = this.find(id);
+    if (!p?.body || p.lent) return;
+    if (!what) return p.shown?.end();
+    if (p.shown?.what === what) return p.shown.again();
+    if (!this.props.has(what)) this.props.set(what, propsFor(what, this.own, this.ctx.quality !== 'low'));
+    const props = this.props.get(what);
+    if (!props) return p.shown?.end();
+    // It may still be in somebody else's hand.
+    for (const q of this.everybody) if (q === p || q.shown?.what === what) this.stow(q);
+    p.shown = new Showing(what, props, p);
+  }
+  private stow(p: Islander<AnyId>): void {
+    p.shown?.drop();
+    p.shown = null;
   }
 
   /** Over whatever else they are doing, until something else is felt, or the talk has been over for a while. */
@@ -1273,6 +1317,7 @@ export class People implements Asked {
     }
     if (local(p) && p.visit) this.company.hands(p);
     if (p.posted || p.talking || this.within(p)) heart(p, now);
+    if (p.shown && !p.shown.pose(dt, now)) this.stow(p);
     // An empty left hand would hang inside his bag; it lies along the top of it.
     if (p.id === 'colm' && b.speed < 0.2 && b.want.L.at.y < 0.85) onBag(b);
     const { words } = p;
@@ -1657,7 +1702,8 @@ export class People implements Asked {
             !(k === 'table' && local(p) && this.crowded(p)) &&
             !(k === 'spare' && p.parts.pot.visible);
       const pose = p.now?.pose ?? (p.out && p.visit!.kind === 'tea' ? 'sit' : null);
-      this.seat(p, !near ? null : pose === 'sit' ? 'stool' : pose === 'sleep' ? 'blanket' : null);
+      this.seat(p, near && pose === 'sit');
+      this.wrap(p, near && pose === 'sleep');
       if (p.parts.top && this.time - this.stolen < 45) p.parts.top.visible = false;
       if (!near || p.lent) continue;
       if (!was) {
@@ -1696,6 +1742,7 @@ export class People implements Asked {
       b.update(dt, this.time);
       p.position.y = b.at.y;
       tools(p);
+      p.shown?.carry();
     }
     // Nobody walks through anybody.
     if (free) this.part(her, 0.32);
@@ -1705,6 +1752,7 @@ export class People implements Asked {
     this.off();
     this.stray?.dispose();
     for (const o of this.seats.values()) o.geometry.dispose();
+    this.blanket?.dispose();
     for (const t of this.trash) t.dispose();
     this.object.removeFromParent();
   }
@@ -1919,7 +1967,7 @@ const PROPS: Record<string, () => THREE.BufferGeometry> = {
 };
 const WRITING = ['book', 'stub'];
 /** Poses in which what they hold stays in their hands while they talk. */
-const FULL = new Set<Gathered['pose']>(['confess', 'write', 'grip', 'bun', 'leaving']);
+const FULL = new Set<Gathered['pose']>(['confess', 'write', 'doze', 'grip', 'bun', 'leaving']);
 const EATING = ['bun'];
 const PACKED = ['case', 'loaf'];
 
@@ -2178,7 +2226,8 @@ const HABITS: Record<PersonId, Habit> = {
     b.busyHands = 1;
     b.glad = 0.7;
     if (p.talking) {
-      pot.visible = true;
+      // She puts it down to talk: a hand that is saying something would wave it about.
+      pot.visible = false;
       return;
     }
     pot.visible = p.state !== 'wipe';

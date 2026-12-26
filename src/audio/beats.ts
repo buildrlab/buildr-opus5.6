@@ -24,6 +24,17 @@ export function beatSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
     const { mixer } = now, { ac } = mixer;
     const play = (key: string, gain: number, o: Parameters<Mixer['play']>[2] = {}) => mixer.play(key, gain, o);
     const place = (key: string, gain: number, o: PlaceOptions = {}) => { if (position) mixer.place(key, position, { gain, ...o }); };
+    // The county's boards, off her gran's door: the nails give a little, and then all at once.
+    if (of === 'creak') place('timber', 0.5, { reach: 12, rate: 1.35 * vary(0.12), room: 0.05 });
+    if (of === 'plank') { place('knock', 0.6, { reach: 14, rate: 0.72 * vary(0.1), room: 0.12 }); place('timber', 0.45, { reach: 14, rate: 1.9 * vary(0.1), delay: 0.03 }); }
+    // The sergeant, asleep at his table, and a door that is older than he is.
+    if (of === 'snore') { place('snort', 0.34, { reach: 9, rate: 0.42, room: 0.25 }); place('huff', 0.3, { reach: 9, rate: 0.45, delay: 1.7, room: 0.25 }); }
+    if (of === 'latch') place('timber', 0.22, { reach: 9, rate: 0.8 * vary(0.1), room: 0.3 });
+    if (of === 'squeal') { place('timber', 0.7, { reach: 12, rate: 2.1, room: 0.35 }); place('knock', 0.3, { reach: 10, rate: 0.8, delay: 0.12, room: 0.3 }); }
+    if (of === 'stirs') place('snort', 0.5, { reach: 10, rate: 0.62, delay: 0.3, room: 0.25 });
+    // A pencil, down a little and up a lot, on the county's paper.
+    if (of === 'tick') { play('page', 0.16, { rate: 2.3 }); play('page', 0.24, { rate: 1.7, delay: 0.22 }); }
+    if (of === 'hearth') { place('flare-up', 0.4, { reach: 16, rate: 0.7, room: 0.3 }); }
     // In a gale, but in her own two hands.
     if (of === 'strike') play('match', 0.62, { rate: vary(0.05), pan: 0.08 });
     if (of === 'blown') { play('gust', 0.6, { pan: -0.35, rate: 1.1 }); play('flame-off', 0.4, { rate: 1.3 }); }

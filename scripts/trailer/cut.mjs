@@ -14,8 +14,8 @@ if (!out) throw new Error('usage: cut.mjs <film folder> <score> <trailer.mp4> [c
 // Where each shot starts, in seconds. These sit on the music: the lamp in the window catches at 9.62, the ball leaves the boot at 24.87 and finds the net at 25.82,
 // the dolphins land at 29.63 and 30.58, and the whistle is at 43.35.
 const week = {
-  cuts: [['cliffs', 0], ['summit', 4.375], ['window', 8.19], ['session', 12], ['maghera', 14.86], ['bike', 17.72], ['trial', 21.05], ['goal', 24.39],
-    ['dolphins', 28.2], ['talk', 31.54], ['gale', 33.87], ['nora', 36.25], ['tomb', 38.29], ['sunrise', 42.5], ['end', 47]],
+  cuts: [['cliffs', 0], ['summit', 4.375], ['window', 8.19], ['band', 12], ['maghera', 14.86], ['bike', 17.72], ['trial', 21.05], ['goal', 24.39],
+    ['dolphins', 28.2], ['talk', 31.54], ['nora', 33.87], ['harbour', 36.25], ['faces', 38.29], ['home', 42.5], ['end', 47]],
   cards: {}, title: 43.1, ink: '#33213c', glow: 'rgb(255 236 205/.75)', say: 'Play it free in your browser',
 };
 // The murder. The cards are black, and each comes in on a blow in the score. The last shot must not show who did it.

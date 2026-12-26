@@ -13,6 +13,7 @@ import type { Look } from '../world/looks';
 import type { Game } from '../game/game';
 import { guests, people, type AnyId, type PersonId } from '../story/people';
 import type { Ui } from '../ui/ui';
+import type { Stage } from '../nollaig/midnight';
 import { creepie } from '../life/people/things';
 import { Hud } from '../chase/hud';
 import type { Follow } from '../follow';
@@ -22,6 +23,9 @@ import type { Strand } from '../strand';
 import { BARE, christen, DONE, tarred } from '../game/lettering';
 import { answers } from './answers';
 import { blackHorse } from './blackhorse';
+import { takeDown } from './boards';
+import { slipOut } from './slip';
+import { fillIn } from './tick';
 import { holdCanvas } from './canvas';
 import { harbourLamp } from './harbour';
 import { belief, casebook, closed, notebook, recorder, slip } from './casework';
@@ -126,6 +130,9 @@ export interface Chase {
   readonly state: 'idle' | 'running' | 'caught' | 'there';
   readonly held: { x: number; y: number; z: number } | null;
   start(run: { to: THREE.Vector3; heat: 0 | 1; radius: number }): void;
+  /** A moment in it is due that has to be staged. `scene` runs it, and she goes on from there. */
+  readonly turn: string | null;
+  scene(stage: Stage, ui: Ui, clock: { dt: number }): Scene;
   /** After she has been caught: she is somewhere she can start from again, and it is a little easier. */
   again(): void;
   stop(): void;
@@ -166,7 +173,7 @@ export class Saga {
   private them = new THREE.Vector3();
   private side = new THREE.Vector3();
 
-  constructor(private ctx: Ctx, private deps: SagaDeps, private chapters: readonly Chapter[], private endings: { staying: StoryLine[]; leaving: StoryLine[]; list?: { title: string; rows: { house: string; line: string | If }[]; end: string } }, private clues: readonly Clue[] = []) {
+  constructor(private ctx: Ctx, private deps: SagaDeps, private chapters: readonly Chapter[], private endings: { staying: StoryLine[]; leaving: StoryLine[]; boards?: StoryLine[]; list?: { title: string; rows: { house: string; line: string | If }[]; end: string } }, private clues: readonly Clue[] = []) {
     this.glass = new TaleGlass(deps.ui.root, (of) => ctx.events.emit('saga:tale', { of }));
     this.kept = loadWeek(ctx.seed) ?? { v: 2, day: 0, step: 0, marks: [], done: false };
     this.card = document.createElement('div');
@@ -606,7 +613,8 @@ export class Saga {
     this.deps.state.weekDay = this.kept.done ? 8 : ({ road: 0, home: 1, 'before-home': 1, flock: 2, 'before-flock': 2, boat: 3, 'before-boat': 3, field: 4, run: 4, match: 5, balor: 5, gale: 6, bignight: 7 } as Record<string, number>)[this.chapters[this.kept.day]?.id] ?? this.kept.day;
     this.chapters.forEach((c, i) => c.leaves && this.deps.world.leave?.(c.leaves, i < this.kept.day || this.kept.done));
     // Her own fire is lit before she looks back at it.
-    const lit = this.chapters[this.kept.day]?.id === 'home' && this.kept.step >= this.chapters[this.kept.day].steps.findIndex((s) => s.do === 'go' && s.to === 'bench');
+const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.kept.day].steps.findIndex((s) => s.do === 'go' && s.to === 'bench') : -1;
+    const lit = home >= 0 && (this.kept.step > home || (this.kept.step === home && this.kept.marks.includes('boards')));
     if (this.alone || lit) this.deps.world.leave?.('smoke', true);
     const gale = this.chapters.findIndex((c) => c.id === 'gale');
     if (gale === this.kept.day && this.kept.step > this.chapters[gale].steps.findIndex((s) => s.do === 'go' && s.to === 'pier')) this.deps.world.leave?.('light', true);
@@ -650,7 +658,11 @@ export class Saga {
       location.reload();
       return yield 60;
     }
+    // Nobody has a race on while the last of it is told.
+    this.deps.state.grave = true;
     yield* this.mornings();
+    this.deps.life.away?.(false);
+    this.deps.state.grave = false;
     kept.done = true;
     this.save();
     yield* this.home();
@@ -1133,11 +1145,16 @@ export class Saga {
       this.leant = null;
     }
     const { game, ui, life } = this.deps;
+    if (step.to === 'bench' && this.chapter === 'home') yield* this.ownDoor();
     const person = life.people?.list.find((p) => p.id === step.to);
     const spot = person ? null : game.spot(step.to);
     const at = () => person?.position ?? spot;
     if (!at()) return;
     if (step.near) yield* this.shorten(at()!, step.near);
+    if (step.to === 'cell-door' && step.lines) {
+      yield* this.reach(step.goal, at, 4, step.act ?? null);
+      return yield* slipOut({ ...this.deps, beat: (of, position) => this.ctx.events.emit('saga:beat', { of, position }) }, step.lines);
+    }
     yield* this.reach(step.goal, at, step.act ? 4 : 9, step.act ?? null, step.way);
     if (!step.lines?.length) return;
     if (step.to === 'boat') return yield* this.lookAcross(step.lines);
@@ -1161,6 +1178,28 @@ export class Saga {
     if (step.to === 'hull') return yield* holdCanvas({ ...this.deps, people: life.people }, step.lines, called('sorcha'));
     ui.say(step.lines);
     yield () => !ui.speaking;
+  }
+
+  /** Monday, before anything else can be done with the house that is hers: the county has it nailed shut. */
+  private *ownDoor(): Scene {
+    const { world, game } = this.deps;
+    const { una } = world.sites;
+    const door = (world.object?.userData.week as { door?: { x: number; y: number; z: number } } | undefined)?.door;
+    if (this.kept.marks.includes('boards') || !una || !door) return;
+    yield* this.shorten(una.position, 90);
+    yield* this.reach('Go to your gran\u2019s house', () => una.position, 4, 'Take down the boards');
+    game.asideHush();
+    yield* takeDown({
+      ...this.deps, scene: this.ctx.scene,
+      beat: (of, position) => this.ctx.events.emit('saga:beat', { of, position }),
+      light: (at) => {
+        this.lamplit = this.byFire = !!at;
+        if (at) this.lit.copy(at);
+      },
+    }, new THREE.Vector3(door.x, door.y, door.z), una.yaw, this.endings.boards ?? []);
+    this.kept.marks.push('boards');
+    this.save();
+    this.dress();
   }
 
   /** Thursday: the knot on his gate, and then past it, into the field. */
@@ -1437,7 +1476,7 @@ export class Saga {
     if (this.chapter === 'field' && step.to === 'sergeant') this.deps.state.player.gesture = 'stone';
     this.speaker = 'them';
     this.voice = step.to;
-    this.tight = this.closer = this.run = 0;
+    this.tight = this.closer = this.run = this.offer = this.inHand = 0;
     this.wide = fire ? 6.5 : 0;
     let lines = this.chosen(step.lines);
     // A talk of any length opens on the two of them, and where they are.
@@ -1457,10 +1496,17 @@ export class Saga {
     if (step.replies?.length) {
       this.speaker = 'her';
       ui.root.classList.add('answering');
-      const answer = answers(ui.root, input, step.replies.map((r) => r.say), () => this.deps.click());
-      yield () => answer() !== null;
+      let which = 0;
+      if (step.form) {
+        const { form } = step;
+        which = yield* fillIn(ui.root, input, form, step.replies.map((r) => r.say), `Hand it to ${called(step.to as PersonId)}`, () => this.deps.click(), () => this.ctx.events.emit('saga:beat', { of: 'tick' }));
+      } else {
+        const answer = answers(ui.root, input, step.replies.map((r) => r.say), () => this.deps.click());
+        yield () => answer() !== null;
+        which = answer()!;
+      }
       ui.root.classList.remove('answering');
-      const reply = step.replies[answer()!];
+      const reply = step.replies[which];
       if (reply.mark) this.kept.marks.push(reply.mark);
       this.boat();
       yield* this.speak(step.to, [{ who: HER, text: reply.say }, ...reply.then]);
@@ -1487,26 +1533,38 @@ export class Saga {
     this.moved.clear();
   }
 
+  /** Whether whoever is speaking has something in their hands to be looked at, and how far the picture has come down to it. */
+  private inHand = 0;
+  private offer = 0;
   /** What is being held up, and how to put it down. */
   private held: { what: Exhibit; drop(): void } | null = null;
-  private hold(what?: Exhibit): void {
+  private hold(what?: Exhibit, by: AnyId = this.voice ?? 'nora'): void {
     if (this.held?.what === what) return;
     this.held?.drop();
-    this.held = what ? { what, drop: exhibit(this.deps.ui.root, what) } : null;
+    if (!what) return void (this.held = null);
+    // The thing itself is in the hands of whoever is telling her about it. Anything there is to read is at the side as well.
+    const drop = PLAIN.has(what) ? () => {} : exhibit(this.deps.ui.root, what);
+    const { people } = this.deps.life;
+    people?.show?.(by, what);
+    this.held = { what, drop: () => (drop(), people?.show?.(by, null)) };
   }
 
   /** One line at a time, for as long as it takes to read or until she has read it. */
   private *speak(who: AnyId, lines: StoryLine[]): Scene {
     const { ui, input, life } = this.deps;
     for (const l of lines) {
-      this.hold(l.show);
       const hers = l.who === HER;
       // Somebody else may put in a word.
       const id = everyone.find((p) => p.called === l.who)?.id ?? who;
+      this.hold(l.show, hers ? this.voice ?? who : id);
       // A new face is cut to as near as it should be. On the same one, the lens creeps in or out.
       const cut = this.speaker !== (hers ? 'her' : 'them') || (!hers && this.voice !== id);
-      this.closer = l.mood ? 1 : 0;
-      if (cut) this.tight = this.closer * 0.75;
+      this.inHand = !hers && !!l.show && !FLAT.has(l.show) ? 1 : 0;
+      this.closer = l.mood && !this.inHand ? 1 : 0;
+      if (cut) {
+        this.tight = this.closer * 0.75;
+        this.offer = this.inHand;
+      }
       this.speaker = hers ? 'her' : 'them';
       if (!hers) this.voice = id;
       // Somebody with a lot to say is not looked at from the one place for all of it: every third line is seen from the side, with both of them in it, or on the face of whoever is listening.
@@ -1538,6 +1596,7 @@ export class Saga {
       };
     }
     this.hold();
+    this.inHand = 0;
     this.away = null;
     this.pointed = null;
     this.mouth?.object.removeFromParent();
@@ -1891,6 +1950,7 @@ export class Saga {
     }
     this.byFire = false;
     this.tight = damp(this.tight, this.closer, 0.8, this.deps.game.clock.dt);
+    this.offer = damp(this.offer, this.inHand, 2.2, this.deps.game.clock.dt);
     const seated = state.player.gesture === 'sit' || state.player.gesture === 'table';
     this.her.copy(state.player.position).setY(state.player.position.y + (state.player.gesture === 'stone' ? 1.02 : seated ? 1.2 : 1.56));
     if (!life.people!.facing?.(this.them, this.voice ?? undefined)) this.them.copy(this.her).addScaledVector(v.set(Math.sin(state.player.yaw), 0, Math.cos(state.player.yaw)), APART);
@@ -1919,13 +1979,13 @@ export class Saga {
       if (!state.lockup) position.y = Math.max(position.y, world.heightAt(position.x, position.z) + 0.5);
       target.copy(far);
       // Above a list of things to choose from, but with the top of the head still in.
-      target.y -= this.raised ? 0.13 + 0.14 * narrow : 0.1;
+      target.y -= (this.raised ? 0.13 + 0.14 * narrow : 0.1) + LOW * this.offer;
       this.deps.camera.sharp = position.distanceTo(far);
       this.glow.copy(far).add(v.set(Math.sin(yaw - 0.5) * 0.9, 0.45, Math.cos(yaw - 0.5) * 0.9));
       this.byFire = !!fire;
       // From the fire itself, and from under the chin.
       if (fire) this.glow.copy(far).lerp(fire, 0.5).setY(far.y - 0.25);
-      return 34 - 6 * this.tight + narrow * 13;
+      return 34 - 6 * this.tight + narrow * 13 + 2 * this.offer;
     }
     // Over somebody standing, down to somebody sitting: come round in front, or the coat fills the picture.
     const down = clamp((near.y - far.y - 0.15) / 0.3);
@@ -1935,13 +1995,13 @@ export class Saga {
     if (!state.lockup) position.y = Math.max(position.y, world.heightAt(position.x, position.z) + 0.5);
     target.copy(far).addScaledVector(this.side, 0.1).addScaledVector(v, -0.1);
     // This near, the top of the head would be out of it.
-    target.y -= this.raised ? 0.34 : 0.1 - 0.065 * this.tight;
+    target.y -= (this.raised ? 0.34 : 0.1 - 0.065 * this.tight) + LOW * this.offer;
     this.deps.camera.sharp = position.distanceTo(far);
     // A little light from beside the lens, as if off a pale wall, so no face is lost against the sky.
     this.glow.copy(far).addScaledVector(v, -0.95).addScaledVector(this.side, 0.75);
     this.glow.y += 0.45;
     // Across a fire they are further off.
-    return (seated ? 24 : 33) * (1 - 0.2 * this.tight) + narrow * 4;
+    return (seated ? 24 : 33) * (1 - 0.2 * this.tight) + narrow * 4 + 2 * this.offer;
   };
 
   /* ---------------------------------------------------------------- games and scenes */
@@ -2587,8 +2647,13 @@ export class Saga {
       while (chase.state !== 'there') {
         yield () => {
           game.goal = to;
-          return chase.state !== 'running';
+          return chase.state !== 'running' || !!chase.turn;
         };
+        // The moment that each of the two nights has in it.
+        if (chase.turn) {
+          yield* chase.scene(stage, ui, game.clock);
+          continue;
+        }
         if (chase.state !== 'caught') continue;
         this.kept.marks.push(`caught${heat}`);
         const said = step.caught[Math.min(caught++, step.caught.length - 1)] ?? [];
@@ -3645,6 +3710,8 @@ export class Saga {
     const upright = innerWidth < innerHeight;
     const faces = upright ? [0, 1, 2, 3, 7, 4, 5, 6].map((a) => [a, a]) : [[1, 0], [3, 2], [7, 4], [5, 6]];
     const lasts = upright ? 3.6 : 6.4;
+    // Not through a flagpole.
+    const wide = this.clearTurn(c, yard.yaw, 7.4, [-0.7, 0.7, -0.45, 0.45, -0.95, 0.95]);
     const shots: ((t: number, position: THREE.Vector3, target: THREE.Vector3) => number)[] = [
       (t, position, target) => {
         position.copy(at(0.5 - t * 0.03, 8.5 - t * 0.15, 2.4));
@@ -3676,7 +3743,7 @@ export class Saga {
         return clerk?.(position, target) ?? shots[0](t, position, target);
       }] : []),
       (t, position, target) => {
-        position.copy(at(-0.7 + t * 0.03, 7.4, 3));
+        position.copy(at(wide - Math.sign(wide) * t * 0.03, 7.4, 3));
         target.copy(c).setY(c.y + 0.9);
         return 50;
       },
@@ -3862,12 +3929,26 @@ export class Saga {
       // From in front of her, near the house, with him beside her: she whistles, and they both listen.
       const door = new THREE.Vector3(c.x + Math.sin(yard.yaw) * 7.5, 0, c.z + Math.cos(yard.yaw) * 7.5);
       door.y = world.heightAt(door.x, door.z);
+      // With the most sky behind her that still has the end of the house in it.
+      const sky = [0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2].flatMap((t) => [t, -t]).map((turn) => {
+        const a = yard.yaw + turn;
+        let up = 0;
+        // And no post growing out of her head.
+        for (let d = 1.5; d < 14; d += 0.4) {
+          const [x, z] = [door.x - Math.sin(a) * d, door.z - Math.cos(a) * d];
+          if (this.deps.colliders.blocks(x, world.heightAt(x, z) + 1.4, z, 0.4 + d * 0.05)) up = 0.25;
+        }
+        for (const spread of [-0.35, 0, 0.35])
+          for (let d = 12; d < 420; d *= 1.35) up = Math.max(up, (world.heightAt(door.x - Math.sin(a + spread) * d, door.z - Math.cos(a + spread) * d) - door.y) / d);
+        return { a, cost: up + 0.08 * Math.abs(turn) };
+      }).reduce((best, s) => (s.cost < best.cost ? s : best)).a;
       const listen: (typeof mornings)[number] = (time, position, target) => {
-        const a = yard.yaw + 0.42 - time * 0.015;
-        const far = 4.4 - 0.9 * smooth(clamp(time / 7));
+        const a = sky - time * 0.015;
+        const far = 4.6 - 0.8 * smooth(clamp(time / 7));
         position.set(door.x + Math.sin(a) * far, 0, door.z + Math.cos(a) * far);
-        position.y = Math.max(door.y + 1.25, world.heightAt(position.x, position.z) + 0.8);
-        target.copy(door).setY(door.y + 1.05);
+        position.y = Math.max(door.y + 0.85, world.heightAt(position.x, position.z) + 0.55);
+        target.copy(door).setY(door.y + 1.08);
+        stage.camera.sharp = far;
         return 38;
       };
       const [smoke, field] = [heart ? chimneys : house, farField ? wall : house];
@@ -3886,11 +3967,14 @@ export class Saga {
         life.people?.gather?.([{ id: 'packie', at, yaw: Math.atan2(-dx, -dz), pose: 'stand' }]);
       };
       if (!leaving) before[4] = () => {
-        stage.place(door, yard.yaw);
-        life.placeDog(new THREE.Vector3(door.x + Math.cos(yard.yaw) * 0.95, door.y, door.z - Math.sin(yard.yaw) * 0.95), yard.yaw + 0.2);
+        const yaw = sky - 0.25;
+        stage.place(door, yaw);
+        const near = innerWidth < innerHeight ? 0.58 : 0.8;
+        life.placeDog(new THREE.Vector3(door.x + Math.cos(yaw) * near, door.y, door.z - Math.sin(yaw) * near), yaw + 0.2);
       };
     }
     if (leaving) {
+      life.away?.(true);
       // From the boat: everybody at the end of the pier, and then the smoke, and then the island getting small.
       const out = this.seaward(slip);
       const [ox, oz] = [Math.sin(out), Math.cos(out)];
@@ -3976,6 +4060,7 @@ export class Saga {
         yield 1.7;
       }
       ui.say([lines[i]]);
+      this.hold(lines[i].show);
       input.clear();
       // And up the road, badly. Or from the pier, very small, all of them at once.
       const answered = leaving ? i === calling + 1 : calls;
@@ -3989,6 +4074,7 @@ export class Saga {
         return left <= 0 || (left < hold - 0.6 && (input.take('use') || input.take('confirm')));
       };
     }
+    this.hold();
     yield 1.5;
     yield* stage.fade(1, 1.6);
     ui.quiet(false);
@@ -4006,6 +4092,12 @@ export class Saga {
   }
 }
 
+/** What nobody has in their hands, though it is shown at the side. */
+const FLAT = new Set<Exhibit>(['cups', 'plate', 'gap', 'statements', 'raining', 'sunday', 'shoe', 'ticket']);
+/** What needs no reading, so that seeing it held up is enough. */
+const PLAIN = new Set<Exhibit>(['row', 'plan', 'lantern']);
+/** How far the picture comes down, in metres, so that what is held is clear of the words. */
+const LOW = 0.15;
 const v = new THREE.Vector3();
 /** Round the band in a horseshoe on the last night, by how far round from the door each of them is. There is a place left for her. */
 const ROUND: [PersonId, number][] = [['delia', -1.5], ['packie', -1.15], ['sorcha', -0.8], ['tadhg', -0.5], ['colm', 0.42], ['ingrid', 0.75], ['grainne', 1.1], ['nora', -0.16]];

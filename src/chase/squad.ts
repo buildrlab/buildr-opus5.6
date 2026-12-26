@@ -1,13 +1,15 @@
 /** The bodies of the four: the sergeant and his three where the island has them, plain men in dark coats until it does. */
 import * as THREE from 'three';
 import type { Borrowed, Life } from '../core/types';
-import { damp, dampAngle, smoothstep } from '../core/math';
+import { damp, dampAngle, lerp, smoothstep } from '../core/math';
 import { dancer, type Playing, type Runner } from '../gaa/crowd';
 import { Hold } from '../life/player/figure';
 import type { Folk, FolkLook } from '../life/player/folk';
 import { LENS } from '../life/people/things';
 import type { Guard, Quarry } from './hunt';
+import { Cigarette } from './smoke';
 import type { Torchlight } from './torch';
+import { TOP } from './wall';
 
 const NAMES = ['garda1', 'garda2', 'garda3', 'sergeant'] as const;
 const NAVY = 0x151b2b;
@@ -40,16 +42,29 @@ interface One {
 
 const p = new THREE.Vector3();
 const d = new THREE.Vector3();
+const mouth = new THREE.Vector3();
+const tips = new THREE.Vector3();
+const way = new THREE.Vector3();
+
+interface Flare {
+  of: number;
+  at: THREE.Vector3;
+  to: THREE.Vector3;
+  k: number;
+}
 
 export class Squad {
+  private flare: Flare | null = null;
   readonly object = new THREE.Group();
   private list: One[] = [];
   private trash: { dispose(): void }[] = [];
   private time = 0;
   private right = new Hold();
   private left = new Hold();
+  private cigarette = new Cigarette();
 
   constructor(life: Life) {
+    this.object.add(this.cigarette.object);
     const keep = <T extends { dispose(): void }>(t: T) => (this.trash.push(t), t);
     for (let i = 0; i < 4; i++) {
       const lent = life.people?.borrow?.(NAMES[i]) ?? null;
@@ -64,14 +79,28 @@ export class Squad {
         yaw: 0,
         up: 1,
         out: 0,
-        run: { x: 0, z: 0, yaw: 0, speed: 0, ash: false, move: 'run', t: 0, carrying: false, solo: -1, eyes: new THREE.Vector3() },
+        run: {
+          x: 0,
+          z: 0,
+          yaw: 0,
+          speed: 0,
+          ash: false,
+          move: 'run',
+          t: 0,
+          carrying: false,
+          solo: -1,
+          eyes: new THREE.Vector3(),
+          seat: TOP,
+        },
       };
     }
   }
 
-  update(dt: number, guards: Guard[], q: Quarry, light: Torchlight, holding: Guard | null): void {
+  update(dt: number, guards: Guard[], q: Quarry, light: Torchlight, holding: Guard | null, racing = false): void {
     this.time += dt;
     const { right: R, left: L } = this;
+    this.cigarette.object.visible = false;
+    this.flare = null;
     guards.forEach((g, i) => {
       const one = this.list[i];
       const { torch, tilt } = g;
@@ -82,10 +111,11 @@ export class Squad {
         return;
       }
       const { run, playing, folk, lent } = one;
+      const { rest } = g;
       // His shoulders come round to the light; his boots go where he is walking.
       const off = Math.atan2(Math.sin(torch - g.yaw), Math.cos(torch - g.yaw));
-      one.yaw = dampAngle(one.yaw, g.yaw + off * (g.speed > 0.4 ? 0.3 : 0.8), 9, dt);
-      Object.assign(run, { x: g.x, z: g.z, yaw: one.yaw, speed: g.speed });
+      one.yaw = dampAngle(one.yaw, g.yaw + off * (rest ? 0 : g.speed > 0.4 ? 0.3 : 0.8), 9, dt);
+      Object.assign(run, { x: g.x, z: g.z, yaw: one.yaw, speed: g.speed, sat: rest?.sat ?? 0 });
       const grab = holding === g;
       if (grab || g.mind === 'run') run.eyes.set(q.x, q.y - g.y + 1.45, q.z);
       else run.eyes.set(g.x + light.dir[i].x * 9, 1.5 + Math.sin(tilt) * 6, g.z + light.dir[i].z * 9);
@@ -102,6 +132,12 @@ export class Squad {
       R.palm.set(1, 0, 0);
       R.pole.set(0.5, -1, -0.5);
       R.spread(0.05);
+      if (rest && rest.sat > 0.01) {
+        // On his knee, shining off down the field.
+        const k = rest.sat;
+        R.at.lerp(p.set(-0.2, TOP + 0.1, 0.3), k);
+        R.fingers.lerp(d.set(s * level, Math.sin(tilt), Math.max(0.15, c) * level), k);
+      }
       playing.hand(-1, R);
       // Pointing as he shouts, or a hand on her shoulder.
       const point = grab ? 1 : g.shouted < 1.5 ? smoothstep(0, 0.2, g.shouted) * (1 - smoothstep(1.1, 1.5, g.shouted)) : 0;
@@ -117,6 +153,21 @@ export class Squad {
         L.spread(grab ? 0.7 : 0.05, 1);
         playing.hand(1, L);
       }
+      if (rest) {
+        const k = rest.smoke;
+        const { sat } = rest;
+        // Up at his mouth, or hanging off his knee between times.
+        L.at.set(
+          lerp(lerp(0.29, 0.17, sat), 0.075, k),
+          lerp(lerp(0.88, TOP + 0.17, sat), lerp(1.53, TOP + 0.56, sat), k),
+          lerp(lerp(0.07, 0.34, sat), 0.17, k),
+        );
+        L.fingers.set(lerp(-0.1, -0.45, k), lerp(-0.7, 0.72, k), lerp(0.7, 0.05, k)).normalize();
+        L.palm.set(lerp(-0.5, 0, k), lerp(-0.8, 0.1, k), lerp(0, -1, k)).normalize();
+        L.pole.set(0.7, -0.8, -0.1);
+        L.spread(0.35, 0.75);
+        playing.hand(1, L);
+      }
       const { position, rotation } = playing.root;
       position.y += g.y;
       if (folk) {
@@ -127,15 +178,53 @@ export class Squad {
         folk.hair.time.value = this.time;
         folk.root.updateMatrixWorld(true);
       } else if (lent) lent.stand(position, rotation.y, dt);
+      if (rest) {
+        const rig = folk?.rig ?? lent!.rig;
+        const fingers = rig.get('handL');
+        fingers.updateWorldMatrix(true, false);
+        const head = rig.get('head');
+        head.updateWorldMatrix(true, false);
+        mouth.set(0, 0.03, 0.14).applyMatrix4(head.matrixWorld);
+        tips.set(0.0, -0.1, 0.02).applyMatrix4(fingers.matrixWorld);
+        // Held out from the mouth when it is up there, and down over his knuckles when it is not.
+        way.set(Math.sin(one.yaw + 0.3), 0.12 - 0.5 * (1 - rest.smoke), Math.cos(one.yaw + 0.3)).normalize();
+        this.cigarette.object.visible = rest.smoke > 0.02 || rest.sat > 0.9;
+        this.cigarette.update(dt, tips, way, mouth, rest.draw, rest.match, rest.breathing);
+        // Another man's light is lent to the match, for as long as it burns.
+        this.flare = rest.match > 0.02 ? { of: i, at: tips, to: mouth, k: rest.match } : null;
+      }
       const hand = (folk?.rig ?? lent!.rig).get('handR');
       hand.updateWorldMatrix(true, false);
       light.at[i].copy(p.copy(LENS)).applyMatrix4(hand.matrixWorld);
       // Never inside his own coat.
       light.at[i].addScaledVector(d.copy(light.dir[i]), 0.06);
     });
+    const flare = this.flare as Flare | null;
+    light.glass.fill(1);
+    // Four of them on the one place would bleach it.
+    const k = racing ? 0.5 : 1;
+    light.tint.forEach((t) => t.setRGB(k, 0.86 * k, 0.6 * k));
+    if (!flare) return;
+    const i = guards.reduce(
+      (a, g, n) =>
+        n !== flare.of &&
+        (a < 0 || Math.hypot(g.x - flare.at.x, g.z - flare.at.z) > Math.hypot(guards[a].x - flare.at.x, guards[a].z - flare.at.z))
+          ? n
+          : a,
+      -1,
+    );
+    if (i < 0) return;
+    d.copy(flare.to).sub(flare.at).normalize();
+    // From a little way out, so that it takes in all of his face.
+    light.glass[i] = 0;
+    light.at[i].copy(flare.at).addScaledVector(d, -0.45);
+    light.at[i].y -= 0.05;
+    light.dir[i].copy(flare.to).sub(light.at[i]).normalize();
+    light.tint[i].setRGB(1, 0.5, 0.16).multiplyScalar(flare.k * (0.45 + 0.08 * Math.sin(this.time * 31) + 0.06 * Math.sin(this.time * 47)));
   }
 
   dispose(): void {
+    this.cigarette.dispose();
     for (const o of this.list) o?.lent?.back();
     for (const t of this.trash) t.dispose();
     this.object.removeFromParent();

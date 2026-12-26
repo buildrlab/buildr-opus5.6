@@ -63,10 +63,19 @@ export class Hold {
     ];
     const outer = box(D, Z - W, 0.53, 0.12, -1, 2.1), cell = box(H.wall, (H.door[0] + H.door[1]) / 2, 0.08, 0.49, -1, 2.0);
     this.colliders.push(...solid, outer, cell);
-    week.also('hold-walls', new THREE.Group(), () => true, solid); week.also('hold-outer', new THREE.Group(), () => !this.inside || this.shut, [outer]); week.also('hold-cell', new THREE.Group(), () => this.shut, [cell]);
+    week.also('hold-walls', new THREE.Group(), () => true, solid); week.also('hold-outer', new THREE.Group(), () => !this.inside || this.shut, [outer]); week.also('hold-cell', new THREE.Group(), () => this.shut && this.ajar < 0.5, [cell]);
   }
 
-  set(inside: boolean, shut = true) { this.inside = inside; this.shut = shut; this.week.show(); if (this.roof) this.roof.visible = !inside; }
+  /** How far the cell door stands open while it is being opened */
+  private ajar = 0;
+  /** The shut door, turned on its hinge by hand. Its boards are made where they stand in the world, so it is turned about the hinge and put back. */
+  swing(open: number, up: number) {
+    const o = this.room[0]; if (!o || !this.site) return; const was = this.ajar < 0.5; this.ajar = open; if (was !== open < 0.5) this.week.show();
+    const u = HOLDS.wall - 0.03, w = HOLDS.door[1], hx = this.x + u * this.c + w * this.s, hz = this.z - u * this.s + w * this.c, a = 1.75 * open, c = Math.cos(a), s = Math.sin(a);
+    o.rotation.y = a; o.position.set(hx - (hx * c + hz * s), up, hz - (-hx * s + hz * c));
+  }
+
+  set(inside: boolean, shut = true) { this.swing(0, 0); this.inside = inside; this.shut = shut; this.week.show(); if (this.roof) this.roof.visible = !inside; }
 
   private build(p: { x: number; z: number; yaw: number }, y: number) {
     const { week } = this, low = this.ctx.quality === 'low', H = HOLDS, X = HOLD.x, Z = HOLD.z, T = HOLD.wall, D = HOLD.door, W = H.window, r = this.ctx.rng('world/hold'), size = low ? 0.62 : 0.40;
@@ -190,7 +199,7 @@ export class Hold {
     for (const o of this.room) if (!near) o.visible = false;
     if (near && !this.room[2].visible) this.week.show(); if (this.roof) this.roof.visible = this.week.on && !this.inside;
     set(50, this.x, this.floor, this.z, near ? 1 : 0);
-    set(51, this.s, this.c, this.shut ? 1 : 0, this.inside ? 1 + 0.025 * Math.sin(t * 7.3) * Math.sin(t * 3.1) + 0.02 * Math.sin(t * 17) : 0);
+    set(51, this.s, this.c, this.shut ? 1 - this.ajar : 0, this.inside ? 1 + 0.025 * Math.sin(t * 7.3) * Math.sin(t * 3.1) + 0.02 * Math.sin(t * 17) : 0);
     for (let k = 0; k < FIGURES; k++) { const f = k ? this.figures[k - 1] : state.player.position, tall = k ? this.figures[k - 1]?.tall ?? 0 : 1.52; if (f) set(52 + k, f.x, f.z, tall, 1); else set(52 + k, 0, 0, 0, 0); }
   }
 }

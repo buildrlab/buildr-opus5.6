@@ -83,6 +83,8 @@ export interface GameState {
   title?: boolean;
   /** In the lock-up near the pier: in the outer room, or behind the door. */
   lockup?: 'room' | 'cell';
+  /** How loud whoever is asleep at the table is snoring, 0 to 1. Without a number they are awake. */
+  snore?: number;
   /** She is being looked for, and has her lantern out. */
   hiding?: boolean;
   /** In the pub, out of the weather. */
@@ -275,6 +277,9 @@ export interface GameEvents {
   /** 0..1, how near they are to having her, and a shout when she is seen. */
   'chase:alert': { level: number };
   'chase:shout': { position: THREE.Vector3 };
+  /** The two moments in a chase that are staged. On the way to Ingrid's a guard sits down on her wall: he comes, sits, strikes a match, and Bosun stirs,
+   *  is hushed or is not, and he gets up to look, and in the end says good night and goes. On the way to the strand she is seen, runs for it, and Bosun leads them off. */
+  'chase:turn': { of: 'comes' | 'sits' | 'match' | 'draw' | 'stir' | 'hush' | 'missed' | 'settles' | 'goes' | 'seen' | 'run' | 'away'; position: THREE.Vector3 };
   'folk:say': { who: AnyId; text: string; position: THREE.Vector3 };
   /** Said to one another and not to her: heard, if she is close enough, but never written up. */
   'folk:murmur': { who: PersonId; text: string; position: THREE.Vector3 };
@@ -360,7 +365,7 @@ export interface GameEvents {
   'saga:shot': { of: 'knot' | 'him' | 'kneel' | 'hers' | 'flee' | 'boat' | 'sea' | 'nora' | 'over' | 'slieveleague' | 'glengesh' | 'maghera' | 'house' | 'chimneys' | 'net' | 'wall' | 'door' | 'away' };
   /** A moment inside a filmed scene that ought to be heard. The harbour lamp: struck, blown out, lit, and then seen from out at sea. The black horse: there, her hand on its nose,
    *  and up on its hind legs. The sheep at her window. The call from the kiosk, 5.2 s before he hangs up. The first Sunday: the dark, and the one lamp in it. */
-  'saga:beat': { of: 'strike' | 'blown' | 'lit' | 'offshore' | 'horse' | 'hand' | 'rear' | 'sheep' | 'call' | 'dark' | 'lamp'; position?: THREE.Vector3 };
+  'saga:beat': { of: 'strike' | 'blown' | 'lit' | 'offshore' | 'horse' | 'hand' | 'rear' | 'sheep' | 'call' | 'dark' | 'lamp' | 'creak' | 'plank' | 'hearth' | 'snore' | 'squeal' | 'stirs' | 'latch' | 'wakes' | 'tick'; position?: THREE.Vector3 };
   'wren:knock': { position: THREE.Vector3 };
   'wren:cheer': { position: THREE.Vector3; size: number };
   'wren:caught': { position: THREE.Vector3 };
@@ -499,12 +504,14 @@ export interface World extends Module {
   /** What a day of the week leaves behind on the island: see src/saga/types.ts. */
   /** One of the named skies in world/looks.ts, or null for the day's own, over so many seconds. Gives back the one it takes the place of. */
   look?(name: Look | null, seconds?: number): Look | null;
-  leave?(what: 'smoke' | 'flock' | 'boats' | 'colours' | 'fire' | 'light' | 'music' | 'week', on: boolean): void;
+  leave?(what: 'boards' | 'smoke' | 'flock' | 'boats' | 'colours' | 'fire' | 'light' | 'music' | 'week', on: boolean): void;
   /** The far field, by stage of the case. `before`: his field as he kept it. `found`: the clues are lying in it, and the keel mark is on the strand. `after`: only the field,
    *  with both sides of the wall mended and his cap on it. Null hides what belongs to the case. */
   farField?(stage: 'before' | 'found' | 'after' | null): void;
   /** Inside the lock-up: draws the room, the lamp and the rain, and hides what is overhead. The door of the cell shut or open. */
   lockup?(inside: boolean, shut?: boolean): void;
+  /** The cell door on its way: how far open, 0 to 1, and how far up off its hinges, in metres. `lockup` puts it back. */
+  cellDoor?(open: number, up: number): void;
   /** The dealer's boat, at the pier or not. To sail it, see `world.object.userData.condy`. */
   condy?(on: boolean): void;
   /** How well she is hidden crouching at a place, 0 in the open .. 1. */
@@ -659,6 +666,8 @@ export interface Life extends Module {
   /** The way to a place from anywhere, over ground that can be walked. It has to be grown until it is finished. */
   way?(goal: THREE.Vector3): { finished: boolean; grow(steps: number): void; from(x: number, z: number): number; path(x: number, z: number): { x: number; z: number }[]; clear(way: { x: number; z: number }[]): { x: number; z: number }[]; along(x: number, z: number, ahead: number, out: THREE.Vector3): boolean };
   command(command: DogCommand): void;
+  /** Neither of them is to be seen, for pictures of the island after she has left it. */
+  away?(on: boolean): void;
   /** He goes to whoever is lying at `at`, nudges him, and lies down beside him with his chin on his paws, whatever else he is told, until null. */
   mourn?(at: THREE.Vector3 | null): void;
   /** He pricks up his ears and looks round at something heard. */
@@ -738,6 +747,8 @@ export interface People {
   hide?(on: boolean): void;
   /** Turns from everybody and runs flat out to a place. What it returns says whether they are there yet. */
   flee?(id: AnyId, to: THREE.Vector3): () => boolean;
+  /** Takes the real thing out and holds it up to be seen, looking at it and at her, for as long as it is talked about. Null puts it away. Nothing happens for what nobody could hold (cups, plate, gap, statements). */
+  show?(id: AnyId, what: Exhibit | null): void;
   /** Walks somebody `gather` has put somewhere to another place, round walls, at `pace` metres a second (0.8 if not given), still in the same pose. They stay there until they are gathered elsewhere; null stops them where they are. What it returns says whether they are there yet. */
   stroll?(id: AnyId, to: THREE.Vector3 | null, pace?: number): () => boolean;
   /** Sits them on the middle thwart of a boat, to go wherever it goes, down included. Null gives them back. */
@@ -751,7 +762,7 @@ export interface People {
 }
 
 /** `away` is nowhere to be found. `write` is the sergeant at the table in the lock-up; `confess` is standing in front of it, each in their own way. `grip` is standing over somebody who sits, with a hand on their shoulder. `lie` is Manus on his back under his own coat, for good. `bun` and `leaving` are the county man's: eating at the edge of the band, and stood with his case and a loaf, which he keeps when `stroll` walks him off. */
-export interface Gathered { id: AnyId; at: THREE.Vector3; yaw: number; pose: 'stand' | 'sit' | 'sleep' | 'dance' | 'wave' | 'away' | 'lie' | 'write' | 'confess' | 'grip' | 'bun' | 'leaving' }
+export interface Gathered { id: AnyId; at: THREE.Vector3; yaw: number; pose: 'stand' | 'sit' | 'sleep' | 'dance' | 'wave' | 'away' | 'lie' | 'write' | 'doze' | 'confess' | 'grip' | 'bun' | 'leaving' }
 
 export interface Borrowed {
   readonly rig: Rig;
@@ -823,7 +834,7 @@ export interface PubMore {
 export type Mood = 'calm' | 'warm' | 'worried' | 'afraid' | 'angry' | 'grieving' | 'lying' | 'shut';
 
 /** Things held up to be looked at while they are talked about: drawn in src/saga/exhibit.ts. */
-export type Exhibit = 'hands' | 'tides' | 'statements' | 'row' | 'raddle' | 'plan' | 'order' | 'rule' | 'bundle' | 'blank' | 'gap' | 'whistle' | 'will' | 'sworn' | 'lantern' | 'dublin' | 'nobox' | 'cups' | 'plate';
+export type Exhibit = 'hands' | 'tides' | 'statements' | 'row' | 'raddle' | 'plan' | 'order' | 'rule' | 'bundle' | 'blank' | 'gap' | 'whistle' | 'will' | 'sworn' | 'lantern' | 'dublin' | 'nobox' | 'cups' | 'plate' | 'raining' | 'sunday' | 'shoe' | 'ticket';
 
 export type Tale = 'tory' | 'eye' | 'foretold' | 'tower' | 'robbed' | 'over' | 'forge' | 'stranger' | 'iron' | 'afraid' | 'home' | 'dan' | 'boards' | 'turned';
 export interface StoryLine {

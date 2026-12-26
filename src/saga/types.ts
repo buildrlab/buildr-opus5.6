@@ -54,7 +54,7 @@ export interface Claim {
 
 export type Step =
   /** She is led to them, then the camera comes in close. A line without `who` is theirs; `who: 'You'` is hers. */
-  | { do: 'talk'; to: AnyId; goal: string; lines: StoryLine[] | If; replies?: Reply[]; last?: StoryLine[]; /** Goes in the notebook. */ clue?: ClueId; /** It begins by itself, straight out of the scene before. */ now?: true; near?: number; /** The label on E, when she would not know their name yet. */ act?: string }
+  | { do: 'talk'; to: AnyId; goal: string; lines: StoryLine[] | If; replies?: Reply[]; /** The replies are the boxes of the county's form for this house, and she puts the tick in one herself. */ form?: string; last?: StoryLine[]; /** Goes in the notebook. */ clue?: ClueId; /** It begins by itself, straight out of the scene before. */ now?: true; near?: number; /** The label on E, when she would not know their name yet. */ act?: string }
   | { do: 'go'; to: SagaPlace; goal: string; /** What she says there. */ lines?: StoryLine[]; /** The label on E, if she has to press it. */ act?: string; /** What she says on the way there, spread along the walk. */ way?: StoryLine[][]; /** Over ground she has only just crossed: the picture dips, and she has this many metres left to walk. */ near?: number }
   /** One of the games. It counts however it goes, and the words after it know how it went (0..100, `good` from 60). */
   | { do: 'play'; id: string; goal: string; near?: number; how?: string; good: StoryLine[]; poor: StoryLine[]; from?: PersonId }

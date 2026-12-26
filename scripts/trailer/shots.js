@@ -65,7 +65,9 @@
     return k.game.pastimes.find((p) => p.id === id)?.sport;
   };
   /** Lets the page catch its breath, which the crossing to the mainland needs. */
-  const breathe = () => new Promise((done) => setTimeout(done, 30));
+  // A message rather than a timer, which a page out of sight only runs once a second.
+  const { port1, port2 } = new MessageChannel();
+  const breathe = () => new Promise((done) => { port1.onmessage = done; port2.postMessage(0); });
   const still = () => { k.input.script = { x: 0, y: 0, run: false, jumpHeld: false, shield: false }; };
   /** Over to the mainland and down at one of its places, with her standing there. */
   const abroad = async (id) => {
@@ -442,12 +444,18 @@
     window: { seed: 'gannet-5', lit: 0, seconds: 4, bot: false, week: [0, 12],
       async setup() {
         await day();
+        for (let i = 0; i < 300 && !k.game.task?.at; i++) { step(0.3, false); await breathe(); }
         const at = k.game.task.at();
         k.game.stage.place(new Vector3(at.x + 1, ground(at.x + 1, at.z), at.z), 0);
         step(1, false);
         k.input.press('use');
         const lamp = k.game.offing.window.material;
-        for (let i = 0; i < 30 * 60 && lamp.opacity < 0.01; i++) k.step(1 / 30);
+        let lit = false;
+        k.ctx.events.on('saga:beat', ({ of }) => { lit ||= of === 'lamp'; });
+        for (let i = 0; i < 30 * 90 && !lit; i++) {
+          if (i % 45 === 44) k.input.press('use');
+          k.step(1 / 30);
+        }
         document.querySelector('.say')?.remove();
         // It is lit when the music says so.
         const from = S.time;
@@ -503,8 +511,8 @@
     // Saturday's gale, as the game itself shows it: out on the water with the lightning, and then Nóra beside the lamp.
     gale: { seed: 'gannet-5', lit: 0, seconds: 2.4, bot: false, week: [8, 2],
       async setup() { await shown('sea'); step(1.1, false); } },
-    nora: { seed: 'gannet-5', lit: 0, seconds: 2.2, bot: false, week: [8, 2],
-      async setup() { await shown('nora'); step(2, false); } },
+    nora: { seed: 'gannet-5', lit: 0, seconds: 2.5, bot: false, week: [8, 2],
+      async setup() { await shown('nora'); step(3.4, false); } },
     talk: { seed: 'gannet-5', lit: 0, seconds: 2.4, bot: false, week: [1, 1],
       async setup() {
         await day();
@@ -745,6 +753,38 @@
         for (let i = 0; i < 900 && !boat.held; i++) k.step(1 / 30);
         step(1.4, false);
       } },
+  });
+
+  /** Runs a step of the week on until one of its moments, and then `after` seconds more. */
+  const beat = async (kind, of, after = 0) => {
+    let there = false;
+    const off = k.ctx.events.on(kind, (e) => { there ||= !of || e.of === of; });
+    document.querySelector('[data-a=week]').click();
+    still();
+    for (let i = 0; i < 6000 && !there; i++) {
+      // Words are read by pressing on, and a walk is taken as walked.
+      if (i % 45 === 0) {
+        const at = k.game.task?.at?.();
+        const p = S.player.position;
+        if (at && !there && Math.hypot(at.x - p.x, at.z - p.z) > 2.6) k.game.stage.place(v(at.x + 1.8, ground(at.x + 1.8, at.z + 0.8), at.z + 0.8), Math.PI);
+        k.input.press('use');
+      }
+      k.step(1 / 30);
+      if (i % 10 === 9) await breathe();
+    }
+    off();
+    for (let i = 0; i < after * 30; i++) k.step(1 / 30);
+    return there;
+  };
+
+  Object.assign(window.__shots, {
+    // The last night: the band, and then the faces round it.
+    band: { seed: 'gannet-5', lit: 0, seconds: 3, bot: false, week: [9, 11], async setup() { await beat('ending:round', null, 0.6); } },
+    faces: { seed: 'gannet-5', lit: 0, seconds: 4.4, bot: false, week: [9, 11], async setup() { await beat('ending:round', null, 18.5); } },
+    // Saturday: the harbour lamp catches, with the two of them under it.
+    harbour: { seed: 'gannet-5', lit: 0, seconds: 2.4, bot: false, week: [8, 4], async setup() { await beat('saga:beat', 'strike', 2.6); } },
+    // The morning after it all: her own door, and the whistle.
+    home: { seed: 'gannet-5', lit: 0, seconds: 4.7, bot: false, week: [9, 12], async setup() { await beat('saga:shot', 'door'); } },
   });
 
   /** Gets one shot ready. Afterwards each __frame(i) moves the game on by one frame and draws it. */

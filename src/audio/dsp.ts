@@ -1384,6 +1384,7 @@ export const LAMP_CATCHES = 0.14;
 
 export type Foley =
   | 'applause' | 'sand' | 'grass' | 'heather' | 'rock' | 'wood' | 'shingle' | 'water' | 'paw'
+  | 'smoke-in' | 'smoke-out' | 'shush'
   | 'dig' | 'shake' | 'pat' | 'flame-on' | 'flame-off' | 'brazier' | 'lamp' | 'splash' | 'cloth' | 'land' | 'page' | 'click' | 'shard' | 'beam' | 'tide' | 'door'
   | 'drip' | 'weed' | 'pool' | 'timber' | 'whale-fall' | 'flock' | 'ribbons'
   | 'oar' | 'pull' | 'lap'
@@ -1696,6 +1697,15 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
       break;
     // One lump of wind, that has come round the corner of something.
     case 'gust': out = make(2); yield* swell(out, 0, 1.8, 180, 900, 0.5, 2, 0.6); yield* swell(out, 0.05, 1.1, 600, 2400, 0.7, 0.7, 0.6); break;
+    // A pull on a cigarette: the end of it crackles, and his lips let go of it.
+    case 'smoke-in':
+      out = make(1.4);
+      yield* swell(out, 0.02, 1, 900, 1900, 0.8, 0.9, 0.7); grains(out, 22, 0.1, 0.85, 1600, 4400, 2, 0.5, 0.003); burst(out, sr, rnd, 1.08, 1250, 1.2, 0.006, 0.8);
+      break;
+    // And out again, at nothing in particular.
+    case 'smoke-out': out = make(1.8); yield* swell(out, 0, 1.6, 1500, 520, 0.6, 1.1, 0.3); yield* swell(out, 0.05, 1, 2600, 1500, 0.9, 0.4, 0.3); break;
+    // Said to a dog, with her mouth at his ear.
+    case 'shush': out = make(0.9); yield* swell(out, 0, 0.75, 2300, 2900, 1, 1.2, 0.25); yield* swell(out, 0, 0.6, 3900, 4400, 1.2, 0.5, 0.25); break;
     // A jaw going round and round with some of Una's garden in it.
     case 'chew':
       out = make(2.6);

@@ -16,6 +16,7 @@ import { caseSounds } from './case';
 import { Folk } from './folk';
 import { taleSounds } from './tale';
 import { beatSounds } from './beats';
+import { turnSounds } from './turns';
 import { bicycleSounds } from './bicycle';
 import { loomSounds } from './loom';
 import { gameSounds } from './games';
@@ -121,10 +122,11 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
   const beats = beatSounds(events, () => desk, ctx.rng('beat sound'));
   const tale = taleSounds(events, () => desk, ctx.rng('tale sound'));
   const folk = new Folk(events, () => desk, ctx.rng('folk'));
+  const turns = turnSounds(events, () => desk, folk, ctx.rng('turn sound'));
   const murder = caseSounds(events, () => desk, folk, ctx.rng('case sound'));
   const off = [
     ...pitch.off,
-    ...games.off, ...bicycle.off, ...loom, ...callout.off, ...perils.off, ...wren.off, ...tale.off, ...beats.off, ...folk.off, ...murder.off, ...swans.off,
+    ...games.off, ...bicycle.off, ...loom, ...callout.off, ...perils.off, ...wren.off, ...tale.off, ...beats.off, ...turns.off, ...folk.off, ...murder.off, ...swans.off,
     events.on('saga:shot', ({ of }) => {
       desk?.music.onShot(of);
       // The sea at the foot of the cliffs: it goes into them somewhere you can't see, and then it comes down.
@@ -361,6 +363,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       perils.update();
       tale.update();
       beats.update();
+      turns.update(state);
       folk.update();
       murder.update(state);
       swans.update(state);

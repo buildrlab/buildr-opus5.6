@@ -203,6 +203,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
     taken(clue: Clue) { friel.taken(clue); },
     rubbed(k: number) { friel.rubbed(k); },
     lockup(inside: boolean, shut = true) { hold.set(inside, shut); },
+    cellDoor(open: number, up: number) { hold.swing(open, up); },
     coverAt(x: number, z: number) { return away ? 0 : (cover ??= new Cover(island, isleSolid, wilds.thickets, plots.far)).at(x, z); },
     condy(on: boolean) { friel.port(on); },
     setChimeGlow(i, g) { shine.setChime(i, g); },

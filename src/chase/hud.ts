@@ -26,6 +26,7 @@ export class Hud {
   private marks: HTMLElement[] = [];
   private grass: HTMLElement;
   private dog: HTMLElement;
+  private quiet: HTMLElement;
   private wasLook: Look | null = null;
   private wasTip = '';
   private v = new THREE.Vector3();
@@ -38,6 +39,7 @@ export class Hud {
       <div class="ch-eye" role="status"><svg viewBox="0 0 40 24" aria-hidden="true"><path class="lid" d="M2 12Q20-5 38 12 20 29 2 12Z"/><circle cx="20" cy="12" r="5.5"/><path class="shut" d="M3 11q17 14 34 0M9 16l-2 4M20 19v4M31 16l2 4"/></svg><b></b><i></i></div>
       ${'<div class="ch-mark"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="17"/><circle class="k" cx="22" cy="22" r="17" pathLength="1"/></svg><b></b><em></em><s></s></div>'.repeat(4)}
       <div class="ch-spot ch-grass"></div><div class="ch-spot ch-dog">Bosun</div>
+      <div class="ch-hush"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19"/><circle class="k" cx="22" cy="22" r="19" pathLength="1"/></svg><b></b><span>Hush</span></div>
       <p class="ch-tip" aria-live="polite"></p>`;
     parent.append(this.root);
     parent.classList.add('chased');
@@ -48,6 +50,7 @@ export class Hud {
     this.tip = q('.ch-tip');
     this.grass = q('.ch-grass');
     this.dog = q('.ch-dog');
+    this.quiet = q('.ch-hush');
     this.marks = [...this.root.querySelectorAll<HTMLElement>('.ch-mark')];
     this.button = parent.querySelector<HTMLElement>('.t-shield');
     if (this.button) {
@@ -133,6 +136,23 @@ export class Hud {
     const m = `${Math.round(metres)}\u00a0m`;
     const em = e.querySelector('em')!;
     if (em.textContent !== m) em.textContent = m;
+  }
+
+  /** A scene has the picture, and this has something to say in it. */
+  turn(on: boolean): void {
+    this.root.classList.toggle('turn', on);
+    if (!on) this.say('');
+  }
+
+  /** The thing to press, over Bosun himself, and how long is left to press it. */
+  hush(at: THREE.Vector3 | null, camera: THREE.Camera, left: number, d: Device): void {
+    const e = this.quiet;
+    e.classList.toggle('on', !!at);
+    if (!at) return;
+    this.over(e, at, camera, 60);
+    e.style.setProperty('--left', left.toFixed(3));
+    const what = d === 'touch' ? icons.use : d === 'gamepad' ? 'X' : 'E';
+    if (e.dataset.was !== what) e.querySelector('b')!.innerHTML = e.dataset.was = what;
   }
 
   dispose(): void {

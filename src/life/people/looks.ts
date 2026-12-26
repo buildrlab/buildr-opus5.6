@@ -39,14 +39,16 @@ export function hem(sheets: Sheet[]) {
     const c = new THREE.Color();
     const n = new THREE.Vector3();
     const COLS = 30;
-    const ROWS = 9;
+    const down = Array.from({ length: 10 }, (_, r) => r / 9);
     for (const s of sheets) {
       const base = new THREE.Color(s.colour);
       const trim = new THREE.Color(s.trim ?? s.colour);
+      // The trim begins along a line, so there are two rows there, one of each colour.
+      const rows = s.trim === undefined ? down : [...down.slice(0, -1), 0.95, 0.9501, 1];
+      const ROWS = rows.length - 1;
       for (const face of [1, -1]) {
         const first = pos.length / 3;
-        for (let r = 0; r <= ROWS; r++) {
-          const t = r / ROWS;
+        for (const t of rows) {
           const y = s.from + (s.to - s.from) * t;
           for (let k = 0; k <= COLS; k++) {
             const u = (k / COLS) * 2 - 1;
@@ -60,7 +62,7 @@ export function hem(sheets: Sheet[]) {
               .normalize()
               .multiplyScalar(face);
             nor.push(n.x, n.y, n.z);
-            c.copy(t > 0.93 ? trim : base).multiplyScalar((face > 0 ? 0.92 : 0.45) + 0.1 * fold * t);
+            c.copy(t > 0.95 ? trim : base).multiplyScalar((face > 0 ? 0.92 : 0.45) + 0.1 * fold * t);
             col.push(c.r, c.g, c.b);
             knit.push(s.kind ? wear.CLOTH[s.kind] : -1);
             // Down the leg it goes with the thigh, the front more than the back, and with the shin past the knee.
@@ -335,7 +337,7 @@ export const LOOKS: Record<PersonId, FolkLook> = {
     knit: false,
     neck: 'none',
     wear: [
-      wear.shirt(0xd8d2c4, 0.3, 0.018),
+      wear.shirt(0xd8d2c4, 0.3, 0.012, 0.007),
       wear.coat({
         colour: 0x2b3850,
         kind: 'knit',
@@ -397,8 +399,7 @@ export const LOOKS: Record<PersonId, FolkLook> = {
         pockets: [{ x: 0.108, y: 0.955, wide: 0.11, deep: 0.04 }],
       }),
       // Tied shut with twine.
-      wear.band(0xb79a5e, 1.05, 1.058, 0.02, ['body']),
-      wear.band(0xa98d54, 1.041, 1.0475, 0.0195, ['body']),
+      wear.twine(0xa98d54, 1.05, 0.017),
     ],
   },
   sorcha: {
@@ -436,7 +437,7 @@ export const LOOKS: Record<PersonId, FolkLook> = {
     boots: 0x3a2a1e,
     knit: false,
     neck: 'none',
-    wear: [wear.trousers(0x33465a), wear.shirt(0xbfbcae, 0.34, 0.006), wear.dungarees(0x33465a)],
+    wear: [wear.trousers(0x33465a), wear.shirt(0xbfbcae, 0.34, 0.004, 0.008), wear.dungarees(0x33465a)],
   },
   tadhg: {
     scale: 0.77,
@@ -460,7 +461,7 @@ export const LOOKS: Record<PersonId, FolkLook> = {
         nose: { long: 0.7, wide: 0.9, up: 1 },
       },
     },
-    hair: hair(0x6b2f10, 0xb4622a, 0xe39a52, 0.22, { style: 'mop' }),
+    hair: hair(0x5e3018, 0xa05c33, 0xcf955f, 0.22, { style: 'mop' }),
     body: 0x4a6650,
     sleeve: 0x4a6650,
     collar: 0x42594a,
@@ -474,6 +475,7 @@ export const LOOKS: Record<PersonId, FolkLook> = {
     wear: [
       wear.shirt(0xd5d2c6, 0.3, 0.011),
       wear.elbows(0x8a6a48),
+      wear.welt(0x42594a, 0.935, 0.985, 0.009),
       // One up, one down.
       wear.band(0xb9b4a4, 0.1, 0.42, 0.004, ['leg', 'sock'], false, 1),
       wear.band(0x7d2f2c, 0.385, 0.4, 0.006, ['leg'], false, 1),
@@ -658,13 +660,14 @@ export const LOOKS: Record<PersonId, FolkLook> = {
     knit: false,
     neck: 'none',
     wear: [
-      wear.shirt(0xd9d2c4, 0.22, 0.011),
+      wear.shirt(0xd9d2c4, 0.22, 0.014, 0.007),
       wear.coat({
         colour: 0x54415a,
         kind: 'jersey',
         gap: [0.003, 0.002, 0.05],
         shut: 1.31,
-        to: 0.93,
+        // The rest of it is under the apron.
+        to: 1.005,
         thick: 0.008,
         bands: 0x4c3a52,
         buttons: { colour: 0x2e2433, at: [1.3], across: 0 },
@@ -672,8 +675,8 @@ export const LOOKS: Record<PersonId, FolkLook> = {
       wear.bib(0xd8d0bd, 1.27, 0.014),
     ],
     hem: hem([
-      { colour: 0x54415a, from: 1.0, to: 0.4, wide: [0.168, 0.25], round: Math.PI },
-      { colour: 0xd8d0bd, from: 1.03, to: 0.48, wide: [0.172, 0.253], round: 1.15, trim: 0xa3564c },
+      { colour: 0x54415a, from: 1.02, to: 0.4, wide: [0.183, 0.25], round: Math.PI, deep: 1.1 },
+      { colour: 0xd8d0bd, from: 1.03, to: 0.48, wide: [0.187, 0.253], round: 1.15, trim: 0x8f4f47, deep: 1.1 },
     ]),
   },
 };

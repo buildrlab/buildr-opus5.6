@@ -24,7 +24,7 @@ import { fogScene } from './fog/scene';
 import { Follow } from './follow';
 import { Strand } from './strand';
 import { clues } from './story/case';
-import { adrift as adriftWords, chapters, forms, formsEnd, formsTitle, leaving, staying } from './story/saga';
+import { adrift as adriftWords, boardsOff, chapters, forms, formsEnd, formsTitle, leaving, staying } from './story/saga';
 import { ColliderIndex } from './core/colliders';
 import { EventBus } from './core/events';
 import { Input } from './core/input';
@@ -299,7 +299,7 @@ async function start(): Promise<void> {
   scene.add(follow.object, follow.knots.object);
   const strand = new Strand(ctx, { world, life, state, colliders });
   scene.add(strand.object);
-  const saga = new Saga(ctx, { game, ui, life, world, state, camera: rig, colliders, input, chase, follow, strand, fog: inFog, click: () => events.emit('ui:click', {}), met: (id) => folk.met(id), view: () => (draw(0), canvas) }, chapters, { staying, leaving, list: { title: formsTitle, rows: forms, end: formsEnd } }, clues);
+  const saga = new Saga(ctx, { game, ui, life, world, state, camera: rig, colliders, input, chase, follow, strand, fog: inFog, click: () => events.emit('ui:click', {}), met: (id) => folk.met(id), view: () => (draw(0), canvas) }, chapters, { staying, boards: boardsOff, leaving, list: { title: formsTitle, rows: forms, end: formsEnd } }, clues);
 
 
   game.dogTaken = () => fog.state === 'running' || folk.busy || finds.atWork || life.toy?.state === 'mouth';

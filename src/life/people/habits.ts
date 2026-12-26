@@ -122,7 +122,7 @@ const WAYS = {
   belt(W, t) {
     for (const S of HANDS) {
       const h = W.hand(S);
-      h.at.set(0.165 * S, 0.985, 0.115);
+      h.at.set(0.148 * S, 0.99, 0.122);
       h.fingers.set(-0.75 * S, -0.62, 0.2);
       h.palm.set(-0.3 * S, 0, -1);
       h.pole.set(1, -0.25, -0.7);

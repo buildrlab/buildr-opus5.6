@@ -19,6 +19,8 @@ export function caseSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
   let tape: Machine | undefined;
   let nextDrip = 0;
   let blown = -9;
+  /** When all four of them saw her, on the way to the strand. What is shouted next is what is written up. */
+  let spotted = -9;
   let cell = false;
   let here: GameState | undefined;
 
@@ -113,11 +115,12 @@ export function caseSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
       mixer.play('slosh', 0.3, { delay: 2.6, rate: 0.8, room: 0.1 });
     }),
     events.on('chase:alert', ({ level }) => desk()?.music.onChase(level)),
+    events.on('chase:turn', ({ of }) => { if (of === 'seen') spotted = desk()?.mixer.ac.currentTime ?? -9; }),
     events.on('chase:shout', ({ position }) => {
       const mixer = desk()?.mixer;
       if (!mixer) return;
-      folk.shout(position);
       const t = mixer.ac.currentTime;
+      folk.shout(position, t - spotted < 2 ? 'There she is! Down there!' : undefined);
       if (t - blown < 5) return;
       blown = t;
       mixer.place('garda', position, { gain: 0.5, reach: 34, room: 0.45, rate: vary(0.02), delay: 0.75 });

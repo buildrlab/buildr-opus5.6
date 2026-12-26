@@ -15,10 +15,15 @@ import { clamp, damp } from '../core/math';
 import type { Post } from '../core/post';
 import type { Ctx, GameState, Life, World } from '../core/types';
 import { Hud, type Look } from './hud';
-import { HALF, Hunt, type Ground, type Guard, type Point, type Quarry } from './hunt';
+import type { Scene } from '../core/script';
+import type { Stage } from '../nollaig/midnight';
+import type { Ui } from '../ui/ui';
+import { HALF, Hunt, NOBODY, type Ground, type Guard, type Point, type Quarry } from './hunt';
 import { Reeds, clumps } from './reeds';
 import { Squad } from './squad';
 import { SLICES, Torchlight } from './torch';
+import { ledOff, seen, sitDown, type Night } from './turns';
+import { FieldWall } from './wall';
 
 export interface ChaseDeps {
   world: World;
@@ -41,7 +46,8 @@ export interface ChaseDeps {
 const v = new THREE.Vector3();
 const w = new THREE.Vector3();
 const DOG_REST = 20;
-const NOBODY: Quarry = { x: 9e4, y: 0, z: 9e4, vx: 0, vz: 0, crouch: 0, riding: false };
+/** Metres from the end at which they all see her, on the second night. */
+const RACE = 112;
 
 export class Chase {
   state: 'idle' | 'running' | 'caught' | 'there' = 'idle';
@@ -54,6 +60,12 @@ export class Chase {
   private end = new THREE.Vector3();
   private radius = 5;
   private way: ReturnType<NonNullable<Life['way']>> | null = null;
+  /** A moment is due that has to be staged: whoever runs the scenes then runs `scene`. */
+  turn: 'sit' | 'race' | 'away' | null = null;
+  private done = { sit: false, race: false, away: false };
+  private act: ((dt: number) => void) | null = null;
+  private wall: FieldWall | null = null;
+  private soft = (_x: number, _z: number): boolean => true;
   private squad: Squad | null = null;
   private light: Torchlight | null = null;
   private reeds: Reeds | null = null;
@@ -124,13 +136,21 @@ export class Chase {
     this.hunt = new Hunt(this.ground, this.rng, heat);
     this.findWay();
     this.hunt.setRoute(this.trace());
-    const soft = (x: number, z: number) => {
+    const soft = (this.soft = (x: number, z: number) => {
       const s = this.deps.world.surfaceAt(x, z);
       // Marram on the sand, above where the tide comes.
       return s === 'grass' || s === 'heather' || (s === 'sand' && this.deps.world.heightAt(x, z) > this.deps.state.tide + 1.3);
-    };
+    });
     this.hunt.clumps = clumps(this.hunt.route, this.ground, this.rng, soft);
     this.reeds = new Reeds(this.hunt.clumps, this.ground, this.rng, this.ctx.quality === 'low');
+    this.turn = this.act = null;
+    this.done = { sit: heat !== 0, race: heat !== 1, away: false };
+    if (heat === 0) {
+      const rng = this.ctx.rng('chase/wall');
+      this.wall = new FieldWall(rng, this.ctx.quality === 'low');
+      this.wall.stand(this.hunt, this.ground, this.hunt.length * 0.5, soft);
+      this.ctx.scene.add(this.wall.mesh);
+    }
     this.squad = new Squad(life);
     this.light = new Torchlight(this.ctx.quality, HALF);
     this.ctx.scene.add(this.reeds.object, this.squad.object);
@@ -215,11 +235,18 @@ export class Chase {
     // Whoever is caught over and over gets a bit further on each time, so that it ends for everybody.
     const past = this.caught - 2;
     const s = past > 0 ? Math.min(hunt.length - 24, hunt.along + 0.12 * past * hunt.length) : Math.max(0, hunt.along - 32);
-    const at = hunt.at(s);
+    // In the race the last of it is done for her, sooner than all over again for ever.
+    const last = hunt.rush >= 0 && this.caught > 2;
+    const at = hunt.at(last ? hunt.length - 3 : s);
     const on = hunt.at(s + 5);
     v.set(at.x, this.ground.heightAt(at.x, at.z), at.z);
     this.deps.place(v, Math.atan2(on.x - at.x, on.z - at.z));
     hunt.scatter(at);
+    if (hunt.rush >= 0) {
+      const { x, y, z } = v;
+      hunt.chaseHer({ x, y, z, vx: 0, vz: 0, crouch: 0, riding: false }, 24);
+      if (!last) this.ctx.events.emit('chase:turn', { of: 'run', position: v.clone() });
+    }
     this.holding = null;
     this.since = 0;
     this.dog.rest = Math.min(this.dog.rest, 3);
@@ -234,6 +261,7 @@ export class Chase {
     if (this.state === 'caught') this.deps.enable(true);
     const there = this.state === 'there';
     this.state = 'idle';
+    this.turn = this.act = null;
     if (this.dip >= 0) {
       this.dip = -1;
       this.deps.post.fade = 0;
@@ -242,8 +270,11 @@ export class Chase {
     this.hud?.dispose();
     this.hud = null;
     delete this.deps.state.player.crouch;
-    if (this.dog.t >= 0) this.deps.life.command({ do: 'follow' });
-    this.dog.t = -1;
+    // Unless he is leading all of them off down the strand, which he may finish.
+    if (!there || !this.hunt?.away) {
+      if (this.dog.t >= 0) this.deps.life.command({ do: 'follow' });
+      this.dog.t = -1;
+    }
     this.leaving = there ? 12 : 0;
     if (!there) this.clear();
   }
@@ -253,6 +284,8 @@ export class Chase {
     this.squad?.dispose();
     this.reeds?.dispose();
     this.light?.dispose();
+    this.wall?.dispose();
+    this.wall = null;
     this.squad = this.reeds = this.light = this.hunt = this.way = null;
     this.deps.post.relight = null;
   }
@@ -284,6 +317,7 @@ export class Chase {
       if ((this.leaving -= dt) < 0) return this.clear();
       // Out of their minds as soon as she is out of their sight.
       hunt.update(dt, NOBODY, () => {});
+      this.bark(dt);
       return;
     }
     const p = deps.state.player;
@@ -323,10 +357,11 @@ export class Chase {
       if (hunt.astray > 38 && (this.stray += dt) > 4) {
         this.stray = 0;
         hunt.setRoute(this.trace());
-        hunt.begin();
+        if (hunt.rush < 0) hunt.begin();
       } else if (hunt.astray < 30) this.stray = 0;
-      if (this.left < this.radius && !hunt.chased) this.arrive();
-    }
+      if (!this.turn && this.left < this.radius && (!hunt.chased || hunt.rush >= 0)) this.arrive();
+      else this.due();
+    } else if (this.act) this.act(dt);
     this.bark(dt);
     this.told -= dt;
     if (this.told < 0) {
@@ -374,13 +409,13 @@ export class Chase {
     const { hunt, light, squad } = this;
     if (!hunt || !light || !squad) return;
     const { camera } = this.ctx;
-    squad.update(dt, hunt.guards, this.her, light, this.holding);
+    squad.update(dt, hunt.guards, this.her, light, this.holding, hunt.rush >= 0 && !this.act);
     hunt.guards.forEach((g, i) => {
       light.on[i] = damp(light.on[i], this.state === 'idle' && this.leaving < 3 ? 0 : 1, 4, dt);
       this.stops(g, i);
     });
     light.look(camera, hunt.range);
-    this.signs(dt);
+    if (!this.act) this.signs(dt);
   }
 
   /** How far each slice of his beam gets before a wall. A few of them each time. */
@@ -402,6 +437,51 @@ export class Chase {
     if (i === 3) this.slice = (this.slice + 1) % SLICES;
   }
 
+  /** Whether it is time for the moment this night has in it. */
+  private due(): void {
+    const { hunt, wall, done, turn, dog, her } = this;
+    if (turn || !hunt || this.dip >= 0) return;
+    if (!done.sit && wall && hunt.along > wall.along - 7 && !hunt.chased && dog.t < 0 && !her.riding && hunt.astray < 24) this.turn = 'sit';
+    if (!done.race && hunt.length - hunt.along < RACE) this.turn = 'race';
+  }
+  /** Runs what `turn` says is due, under whatever tells the story. */
+  *scene(stage: Stage, ui: Ui, clock: { dt: number }): Scene {
+    const { hunt, hud, turn, deps, ctx, wall } = this;
+    if (!turn || !hunt || !hud) return;
+    const me = this;
+    const night: Night = {
+      ctx,
+      hunt,
+      hud,
+      life: deps.life,
+      state: deps.state,
+      input: deps.input,
+      get act() {
+        return me.act;
+      },
+      set act(f) {
+        me.act = f;
+      },
+    };
+    this.down.on = false;
+    try {
+      if (turn === 'away') yield* ledOff(night, this.dog.at, stage, ui);
+      else if (turn === 'race') {
+        yield* seen(night, stage, ui);
+      } else if (wall) {
+        // Gone past it with somebody after her: then it is a wall further on.
+        if (Math.abs(hunt.along - wall.along) > 26) wall.stand(hunt, this.ground, hunt.along + 8, this.soft);
+        yield* sitDown(night, wall, stage, ui, clock);
+      }
+    } finally {
+      this.done[turn] = true;
+      this.turn = null;
+      Object.assign(this.gain, { t: 0 });
+      this.dog.rest = Math.max(this.dog.rest, 3);
+      if (turn === 'away') this.arrive();
+    }
+  }
+
   private take(g: Guard): void {
     const p = this.deps.state.player;
     this.caught++;
@@ -419,6 +499,11 @@ export class Chase {
   }
 
   private arrive(): void {
+    if (this.hunt!.rush >= 0) {
+      this.leadOff();
+      this.turn = 'away';
+      return;
+    }
     this.state = 'there';
     this.hud?.show(false);
     for (const g of this.hunt!.guards) if (g.mind !== 'beat') g.sure = 0;
@@ -429,15 +514,43 @@ export class Chase {
   private whistle(): void {
     const { dog, hunt, deps, her } = this;
     deps.whistle();
+    if (hunt && hunt.rush >= 0) return;
     if (dog.rest > 0 || dog.t >= 0 || !hunt) return;
     this.knows.whistle = true;
     // Off to one side of her way, where nobody going to him would walk on her.
+    if (!this.pick([36, 27])) return;
+    this.send();
+  }
+  /** At the end of the race: away down the strand with him, barking, and all four of them after him. */
+  private leadOff(): void {
+    const { hunt, dog } = this;
+    hunt!.rush = -1;
+    hunt!.away = true;
+    if (!this.pick([62, 48, 34])) dog.at.set(hunt!.guards[3].x, hunt!.guards[3].y, hunt!.guards[3].z);
+    this.send();
+    dog.t = 2.1;
+    for (const g of hunt!.guards) [g.mind, g.sure] = ['search', 0];
+    hunt!.distract(dog.at);
+    this.ctx.events.emit('chase:turn', { of: 'away', position: dog.at.clone() });
+  }
+  private send(): void {
+    const { dog, deps } = this;
+    dog.eye.copy(dog.at).y += 0.6;
+    dog.t = 0;
+    dog.barks = 0;
+    dog.used++;
+    deps.life.command({ do: 'herd', at: dog.at, eye: dog.eye, pace: 9.5 });
+  }
+  /** Somewhere for him to bark, this far off. */
+  private pick(fars: number[]): boolean {
+    const { hunt, her, dog } = this;
+    if (!hunt) return false;
     const on = hunt.at(hunt.along + 10);
     const ahead = Math.atan2(on.x - her.x, on.z - her.z);
     let best = -Infinity;
     for (let i = 0; i < 16; i++) {
       const a = ahead + (i / 16) * Math.PI * 2;
-      for (const far of [36, 27]) {
+      for (const far of fars) {
         const x = her.x + Math.sin(a) * far;
         const z = her.z + Math.cos(a) * far;
         const h = this.ground.heightAt(x, z);
@@ -459,12 +572,7 @@ export class Chase {
         }
       }
     }
-    if (best === -Infinity) return;
-    dog.eye.copy(dog.at).y += 0.6;
-    dog.t = 0;
-    dog.barks = 0;
-    dog.used++;
-    deps.life.command({ do: 'herd', at: dog.at, eye: dog.eye, pace: 9.5 });
+    return best > -Infinity;
   }
 
   private bark(dt: number): void {
@@ -528,6 +636,12 @@ export class Chase {
     }
     hud.look(this.look, sure);
     hud.low(this.down.on);
+    if (hunt.rush >= 0) {
+      hud.spot('grass', null, camera);
+      hud.spot('dog', null, camera);
+      hud.say(hunt.rush < 9 || her.vx ** 2 + her.vz ** 2 < 9 ? 'Run! The way the arrow points.' : '');
+      return;
+    }
 
     const k = hud.keys(input.device);
     // The nearest long grass, while she is still learning what it is for, and whenever somebody is after her.

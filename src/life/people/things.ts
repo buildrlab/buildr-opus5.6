@@ -47,66 +47,6 @@ export const creepie = () =>
     return out;
   });
 
-/** A grey wool blanket round somebody small who is sitting on the ground with their knees drawn up. */
-export function blanket(): THREE.BufferGeometry {
-  const [N, M] = [64, 22];
-  const pos: number[] = [];
-  const col: number[] = [];
-  const idx: number[] = [];
-  const [wool, stripe, c] = [new THREE.Color(0x8d8a80), new THREE.Color(0x7a3a38), new THREE.Color()];
-  // From the back of the neck, over the shoulders and the knees, to the ground: how wide it is, and how far in front its middle lies.
-  const line = [
-    [0.085, 0.69, -0.035],
-    [0.16, 0.66, -0.045],
-    [0.265, 0.58, -0.035],
-    [0.31, 0.44, 0.02],
-    [0.31, 0.3, 0.075],
-    [0.34, 0.14, 0.1],
-    [0.4, 0.012, 0.12],
-    [0.46, 0.006, 0.12],
-  ].map(([r, y, z]) => new THREE.Vector3(r, y, z));
-  const curve = new THREE.CatmullRomCurve3(line, false, 'centripetal');
-  const p = new THREE.Vector3();
-  for (const inside of [0, 1]) {
-    const first = pos.length / 3;
-    for (let j = 0; j <= M; j++) {
-      const t = j / M;
-      curve.getPoint(t, p);
-      for (let i = 0; i <= N; i++) {
-        // It is open a little at the throat, and one side is drawn over the other.
-        const u = i / N;
-        const a = 0.12 + u * (Math.PI * 2 + 0.25);
-        const over = u > 0.94 ? 0.012 : 0;
-        const fold =
-          (Math.sin(a * 11 + 2 * Math.sin(a * 2)) * 0.55 + Math.sin(a * 5 + 1) * 0.45) *
-          0.022 *
-          Math.min(1, t * 1.6) *
-          (t > 0.88 ? 1.5 : 1);
-        const r = p.x + fold + over - inside * 0.006;
-        pos.push(
-          Math.sin(a) * r,
-          p.y + (t > 0.88 ? Math.max(0, fold) * 0.6 : 0) - inside * 0.003,
-          p.z + Math.cos(a) * r * (0.82 + 0.25 * t),
-        );
-        c.copy(Math.abs(t - 0.8) < 0.03 || Math.abs(t - 0.7) < 0.015 ? stripe : wool).multiplyScalar(inside ? 0.45 : 0.92 + 5 * fold);
-        col.push(c.r, c.g, c.b);
-        if (i && j) {
-          const k = first + j * (N + 1) + i;
-          const o = k - N - 1;
-          if (inside) idx.push(o - 1, k - 1, o, o, k - 1, k);
-          else idx.push(o - 1, o, k - 1, o, k, k - 1);
-        }
-      }
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
-}
-
 /** A wooden netting needle, along its own +Y. */
 export const needle = () =>
   bench((keep, m) => {
@@ -454,20 +394,98 @@ export const letter = () =>
 /** A postman's bag on its strap, in the body's own space. */
 export const satchel = () =>
   bench((keep, m) => {
-    const leather = m(0x7a4a26);
-    const dark = m(0x55321a);
+    const leather = m(0x6b452a);
+    const dark = m(0x573620);
+    const brass = m(0xa88c48);
     const bag = new THREE.Group();
-    const add = (w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material) => {
-      const o = new THREE.Mesh(keep(new THREE.BoxGeometry(w, h, d)), mat);
-      o.position.set(x, y, z);
-      bag.add(o);
+    const put = (g: THREE.BufferGeometry, mat: THREE.Material) => bag.add(new THREE.Mesh(keep(g), mat));
+    const [HIGH, LONG] = [0.25, 0.33];
+    /** Half as thick as it is there: fullest low down, where the post has settled, and drawn in at the ends. */
+    const half = (u: number, v: number) =>
+      (0.024 + 0.03 * Math.sin(Math.PI * Math.min(1, 0.16 + 0.62 * (1 - v)))) * (1 - 0.42 * u ** 4) + 0.0035 * Math.sin(u * 4 + v * 5);
+    /** A sheet from numbers across and down to a place. It is seen from the side +x is on, or with `back` from the other. */
+    const sheet = (nu: number, nv: number, at: (u: number, v: number) => [number, number, number], back = false) => {
+      const g = new THREE.PlaneGeometry(1, 1, nu, nv);
+      const q = g.attributes.position;
+      for (let i = 0; i < q.count; i++) q.setXYZ(i, ...at(q.getX(i) * 2, q.getY(i) + 0.5));
+      if (back) {
+        const ix = g.index!.array;
+        for (let i = 0; i < ix.length; i += 3) [ix[i], ix[i + 1]] = [ix[i + 1], ix[i]];
+      }
+      g.computeVertexNormals();
+      return g;
     };
-    add(0.09, 0.24, 0.32, 0, 0, 0, leather);
-    add(0.012, 0.17, 0.33, 0.05, 0.04, 0, dark);
-    add(0.014, 0.05, 0.035, 0.054, -0.045, 0, m(0xc9a040));
-    for (const z of [-0.08, 0.02, 0.09]) add(0.05, 0.05, 0.075, 0, 0.13, z, m(0xefe6d0));
-    bag.position.set(0.268, 0.86, 0.0);
-    bag.rotation.z = 0.1;
+    /** Its outline: the bottom corners are round, and the top sags in the middle. */
+    const place = (u: number, v: number): [number, number] => {
+      const low = 1 - 0.13 * Math.max(0, 1 - v * 4) ** 2;
+      const y = v * HIGH - HIGH / 2 - (1 - u * u) * 0.012 * v + 0.028 * Math.abs(u) ** 5 * (1 - v);
+      return [y, (-u * low * LONG) / 2];
+    };
+    for (const side of [1, -1])
+      put(
+        sheet(
+          18,
+          12,
+          (u, v) => {
+            const [y, z] = place(u, v);
+            // The two sides are sewn together at the ends and the bottom.
+            const seam = Math.min(1, (1 - Math.abs(u)) * 7) * Math.min(1, v * 7);
+            return [side * half(u, v) * Math.sqrt(seam), y, z];
+          },
+          side < 0,
+        ),
+        leather,
+      );
+    // The flap goes over the top from behind and most of the way down the front.
+    const reach = 0.72;
+    put(
+      sheet(18, 16, (u, w) => {
+        const down = (1 - w) * (reach + 0.18) - 0.18;
+        const wide = 1.03 - 0.1 * Math.max(0, (down - reach + 0.16) / 0.16) ** 2;
+        const [y, z] = place(u * wide, 1 - Math.max(0, down));
+        const thick = half(u, 1 - Math.max(0, down)) + 0.006;
+        if (down < 0) {
+          const a = (down / -0.18) * Math.PI;
+          return [Math.cos(a) * thick, y + 0.016 * Math.sin(a), z];
+        }
+        return [thick + 0.003 * down, y - 0.012 * u ** 4 * down, z];
+      }),
+      dark,
+    );
+    // Two straps down over it, each with its buckle.
+    for (const z of [-0.085, 0.085]) {
+      const u = (-z * 2) / LONG;
+      put(
+        sheet(2, 12, (k, w) => {
+          const v = 0.98 - (1 - w) * 0.8;
+          return [half(u, v) + 0.0125, place(u, v)[0], z - k * 0.0085];
+        }),
+        leather,
+      );
+      const buckle = new THREE.TorusGeometry(0.0125, 0.0022, 6, 4).rotateZ(Math.PI / 4).rotateY(Math.PI / 2);
+      put(buckle.translate(half(u, 0.33) + 0.0155, place(u, 0.33)[0], z), brass);
+    }
+    // Two or three long envelopes that would not go down.
+    for (const [x, z, up, tilt] of [
+      [-0.008, -0.045, 0.034, 0.05],
+      [0.002, 0.03, 0.026, -0.07],
+      [0.01, 0.075, 0.018, 0.03],
+    ]) {
+      const g = new THREE.BoxGeometry(0.0025, 0.09, 0.15).rotateX(tilt);
+      put(g.translate(x - 0.028, HIGH / 2 - 0.045 + up, z), m(z > 0.05 ? 0xb99b6b : 0xd6cdb8));
+    }
+    // What it hangs by, from each end up to the strap over his shoulder.
+    for (const e of [1, -1])
+      put(
+        sheet(2, 8, (k, w) => [
+          -0.02 - 0.055 * w ** 1.5 + k * 0.004,
+          HIGH / 2 - 0.03 + 0.12 * w,
+          e * (LONG / 2 - 0.004 - 0.075 * w) - k * 0.013,
+        ]),
+        dark,
+      );
+    bag.position.set(0.262, 0.86, 0.0);
+    bag.rotation.z = 0.07;
     return [bag];
   });
 
@@ -548,19 +566,63 @@ export const teacup = () =>
 /** Held by its handle: the pot is ahead of the fist, its spout further still. */
 export const teapot = () =>
   bench((keep, m) => {
-    const rod = rods(keep);
     const brown = m(0x5c2a14);
-    const out: THREE.Object3D[] = [
-      orb(keep, brown, 0.088, 0.078, 0.088, 0, -0.005, 0.135),
-      orb(keep, brown, 0.05, 0.018, 0.05, 0, 0.068, 0.135),
-      orb(keep, brown, 0.012, 0.012, 0.012, 0, 0.092, 0.135),
-    ];
-    const ear = new THREE.Mesh(keep(new THREE.TorusGeometry(0.047, 0.009, 8, 20)), brown);
+    // Round-bellied on a small foot, with a lid that sits down into the neck.
+    const belly = new THREE.LatheGeometry(
+      (
+        [
+          [0.0001, -0.078],
+          [0.05, -0.078],
+          [0.052, -0.07],
+          [0.073, -0.052],
+          [0.087, -0.02],
+          [0.086, 0.012],
+          [0.072, 0.042],
+          [0.053, 0.06],
+          [0.052, 0.066],
+          [0.046, 0.07],
+          [0.03, 0.08],
+          [0.01, 0.085],
+          [0.007, 0.09],
+          [0.0125, 0.099],
+          [0.008, 0.106],
+          [0.0001, 0.108],
+        ] as const
+      ).map(([r, y]) => new THREE.Vector2(r, y)),
+      28,
+    ).translate(0, 0, 0.135);
+    const line = new THREE.CatmullRomCurve3(
+      [
+        [-0.035, 0.205],
+        [-0.022, 0.235],
+        [0.012, 0.253],
+        [0.042, 0.262],
+        [0.056, 0.279],
+      ].map(([y, z]) => new THREE.Vector3(0, y, z)),
+    );
+    // Wide where it leaves the pot, and narrow at the lip.
+    const spout = new THREE.TubeGeometry(line, 14, 1, 12);
+    const at = spout.attributes.position;
+    const mid = new THREE.Vector3();
+    const v = new THREE.Vector3();
+    for (let i = 0; i < at.count; i++) {
+      const t = Math.floor(i / 13) / 14;
+      line.getPointAt(t, mid);
+      v.fromBufferAttribute(at, i)
+        .sub(mid)
+        .multiplyScalar(0.0235 - 0.0145 * Math.sqrt(t))
+        .add(mid);
+      at.setXYZ(i, v.x, v.y, v.z);
+    }
+    spout.computeVertexNormals();
+    const out: THREE.Object3D[] = [new THREE.Mesh(keep(belly), brown), new THREE.Mesh(keep(spout), brown)];
+    const ear = new THREE.Mesh(keep(new THREE.TorusGeometry(0.043, 0.0075, 8, 22)), brown);
     ear.rotation.y = Math.PI / 2;
-    ear.position.set(0, 0, 0.032);
-    out.push(ear, rod([0, -0.02, 0.21], [0, 0.03, 0.26], 0.017, brown), rod([0, 0.03, 0.26], [0, 0.062, 0.285], 0.011, brown));
+    ear.scale.set(0.85, 1.12, 1);
+    ear.position.set(0, 0.002, 0.032);
+    out.push(ear);
     // No band of cream round it: held low in a picture, it was a football.
-    out.push(cyl(keep, m(0x2f1409), 0.0505, 0.0505, 0.004, 0, 0.069, 0.135, 28));
+    out.push(cyl(keep, m(0x2f1409), 0.0528, 0.0528, 0.002, 0, 0.0655, 0.135, 28));
     return out;
   });
 

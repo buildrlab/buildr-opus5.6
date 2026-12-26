@@ -1,6 +1,19 @@
 .chase { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.4s; container-type: size; color: var(--foam); }
 .chase.on { opacity: 1; }
 .scene .chase, .photographing .chase, #ui:has(.layer.on) .chase { opacity: 0; }
+.scene .chase.turn { opacity: 1; }
+.turn :is(.ch-eye, .ch-mark, .ch-spot) { display: none; }
+.turn .ch-tip, [data-device='touch'] .turn .ch-tip { top: calc(9vh + 14px); bottom: auto; font-size: 20px; }
+.ch-hush { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity 0.15s; }
+.ch-hush.on { opacity: 1; }
+.ch-hush svg { position: absolute; width: 92px; left: -46px; top: -46px; fill: rgb(8 22 28 / 0.78); animation: ch-hush 0.55s ease-in-out infinite alternate; }
+.ch-hush circle { stroke: rgb(235 230 214 / 0.3); stroke-width: 3; }
+.ch-hush .k { fill: none; stroke: var(--lamp); stroke-width: 4; stroke-dasharray: 1; stroke-dashoffset: calc(1 - var(--left, 1)); rotate: -90deg; transform-origin: center; }
+.ch-hush b { position: absolute; width: 92px; left: -46px; top: -34px; text-align: center; font-size: 32px; line-height: 40px; }
+.ch-hush b svg { position: static; width: 36px; fill: none; animation: none; }
+.ch-hush span { position: absolute; width: 92px; left: -46px; top: 8px; text-align: center; font-size: 18px; }
+@keyframes ch-hush { to { scale: 1.09; } }
+@media (prefers-reduced-motion: reduce) { .ch-hush svg { animation: none; } }
 .ch-eye { position: absolute; top: var(--edge, var(--safe)); left: 50%; translate: -50% 0; display: grid; grid-template-columns: 40px auto; align-items: center; gap: 2px 10px; padding: 7px 16px 8px 12px; border-radius: 4px; background: rgb(8 22 28 / 0.72); white-space: nowrap; --c: var(--foam); }
 .ch-eye svg { width: 40px; display: block; overflow: visible; fill: none; stroke: var(--c); stroke-width: 2; stroke-linecap: round; }
 .ch-eye circle { fill: var(--c); stroke: none; }

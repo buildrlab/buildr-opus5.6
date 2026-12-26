@@ -73,6 +73,7 @@ export function heart(p: Islander<AnyId>, now: number): void {
     !!p.ways?.out ||
     pose === 'confess' ||
     pose === 'write' ||
+    pose === 'doze' ||
     pose === 'bun' ||
     pose === 'leaving' ||
     torch ||

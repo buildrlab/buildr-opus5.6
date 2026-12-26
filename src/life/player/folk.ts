@@ -217,6 +217,11 @@ export class FolkPattern {
         const slim = smooth(1.385, 1.44, y);
         p.setXYZ(i, x * (1 - 0.15 * slim), y, z * (1 - 0.1 * slim) - 0.002 * slim);
       }
+      if (look.face.bones?.man && t === 'skin' && Math.abs(x) < 0.12) {
+        // Thicker, and thickest where it runs out into the shoulders.
+        const thick = smooth(1.36, 1.42, y);
+        p.setXYZ(i, x * (1 + 0.15 * thick), y, z * (1 + 0.1 * thick) - 0.002 * thick);
+      }
       if (look.over?.kind === 'jacket' && (t === 'body' || t === 'sleeve')) {
         const f = t === 'body' ? 0.013 : 0.007;
         p.setXYZ(i, p.getX(i) + n.getX(i) * f, y + n.getY(i) * f * 0.4, p.getZ(i) + n.getZ(i) * f);

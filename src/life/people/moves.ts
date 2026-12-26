@@ -226,7 +226,7 @@ export function follow(p: Islander, dt: number, on: number, side: number): void 
 /** The postman's left hand, on the flap of his bag. */
 export function onBag(b: Body): void {
   const { L } = b.want;
-  L.at.set(0.3, 1.0, 0.13);
+  L.at.set(0.285, 1.005, 0.015);
   L.fingers.set(-0.25, -0.15, 1);
   L.palm.set(-0.2, -1, 0);
   L.pole.set(0.7, -0.4, -0.8);

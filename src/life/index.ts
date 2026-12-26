@@ -303,6 +303,9 @@ export function create(
     command(c: DogCommand) {
       mind.command(c);
     },
+    away(on) {
+      for (const o of [keeperModel.root, dogModel.root, dogModel.bibMesh]) o.visible = !on;
+    },
     mourn(at) {
       if (!at) return mind.mourn(null);
       const bed = people?.bedside(at, dog.position);

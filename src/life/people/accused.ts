@@ -61,6 +61,42 @@ export function write(p: Islander<AnyId>, now: number): void {
     b.brow = 0;
   }
 }
+/** At the same table with his arms folded on it and his chin on his chest. `snore` is how loud, and without it he is awake, and looking straight at us. */
+export function doze(p: Islander<AnyId>, now: number, snore?: number): void {
+  const b = p.body!;
+  const W = b.want;
+  const k = 1 / b.scale;
+  const awake = snore === undefined;
+  const breath = Math.sin(now * 1.75) * 0.5 + 0.5;
+  W.hips.set(0, 0.575 * k, -0.03);
+  W.pelvis.set(0.1, 0, 0);
+  W.spine.set((awake ? 0.12 : 0.2) - 0.03 * breath, 0, 0);
+  W.chest.set((awake ? 0.06 : 0.14) - 0.05 * breath * (0.4 + (snore ?? 0)), 0, 0);
+  W.knees.set(0.18, 0.2, 1);
+  W.footL.set(0.14, 0.15, 0.34);
+  W.footR.set(-0.13, 0.12, 0.4);
+  const top = TABLE.top * k;
+  const near = TABLE.edge * k;
+  // One arm along the table and the other over it.
+  W.L.at.set(-0.04, top + 0.045, near + 0.06);
+  W.L.fingers.set(-0.98, -0.05, 0.15);
+  W.R.at.set(0.05, top + 0.085, near + 0.02);
+  W.R.fingers.set(0.98, -0.05, 0.12);
+  for (const h of [W.L, W.R]) {
+    h.palm.set(0, -1, -0.1);
+    h.pole.set(1, -0.4, -0.1);
+    h.spread(0.3);
+  }
+  b.busyHands = 1;
+  b.quick = 4;
+  W.nod = awake ? -0.04 : 0.42 - 0.06 * breath * (0.3 + (snore ?? 0));
+  W.tip = awake ? 0 : 0.1;
+  b.look = null;
+  b.close = false;
+  b.glad = awake ? 0.5 : 0;
+  b.brow = awake ? 0.5 : 0;
+  b.folk.gaze.asleep = awake ? 0 : 1;
+}
 const LEAD = new THREE.Vector3(0.22, -0.8, 0.42).normalize();
 const UP = new THREE.Vector3(0, 1, 0);
 /** Where the stub is in a hand that writes: its point on the page, and the rest of it back over the thumb. */

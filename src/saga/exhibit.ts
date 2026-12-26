@@ -112,7 +112,20 @@ const plate = /* html */ `<svg viewBox="0 0 300 150" role="img" aria-label="A bl
 const cup = (x: number, d: number, who: string) => `<g transform="translate(${x} 0)"><path class="x-steam" style="--d:${d}s" d="M30 58C22 48 38 42 30 31S36 16 30 6"/><ellipse class="x-saucer" cx="30" cy="104" rx="35" ry="8"/><path class="x-cup" d="M8 66H52C52 88 45 102 30 102S8 88 8 66Z"/><path class="x-ear" d="M51 72C66 68 66 90 47 90"/><ellipse class="x-tea" cx="30" cy="67" rx="21" ry="5"/><path class="x-band" d="M9 76Q30 84 51 76"/><text x="30" y="132">${who}</text></g>`;
 const cups = /* html */ `<svg viewBox="0 0 300 140" role="img" aria-label="Three cups of tea, poured, with nobody at them: Colm, Packie and Ingrid.">${cup(12, 0, 'Colm')}${cup(114, 0.7, 'Packie')}${cup(216, 1.4, 'Ingrid')}</svg>`;
 
-const DRAWN: Record<Exhibit, string> = { hands, tides, statements, row, raddle, plan, order, rule, bundle, blank, gap, whistle, will, sworn, lantern, dublin, nobox, cups, plate };
+/** What came in the post afterwards. */
+const note = (day: string, words: string[], by: string) => /* html */ `<p class="x-day-of">${day}</p>${words.map((w) => `<p>${w}</p>`).join('')}<p class="x-sign">${by}</p>`;
+const raining = note('Friday', ['It is raining.', 'It was raining on Thursday as well, but I kept that for this one.'], 'Colm');
+const sunday = note('Lifford, Tuesday', ['I seem to have come away with your cloth. I will bring it back myself, some Sunday.', 'Would there be buns?'], 'The county man');
+
+/** Hers, that went away in a boat with only the one on. */
+const bootee = '<path class="x-sole" d="M30 101C28 110 34 113 48 113H132C148 113 152 106 148 97Z"/><path class="x-hide" d="M32 34C46 28 62 28 76 34C78 52 86 62 104 68C130 74 148 82 148 98C120 106 60 106 30 102C28 78 36 56 32 34Z"/><path class="x-tongue" d="M66 32C76 26 86 34 84 52L78 48Z"/><path class="x-lace" d="M68 46L88 52M70 56L94 60M78 66L103 67M88 50C100 38 112 46 98 55M88 50C104 52 108 64 95 60"/><path class="x-stitch" d="M36 92C70 97 110 97 146 92"/>';
+const shoe = /* html */ `<svg viewBox="0 0 180 124" role="img" aria-label="A child’s shoe, brown, very worn, with the lace still tied.">${bootee}</svg><small>Una’s</small>`;
+const ticket = /* html */ `<svg viewBox="0 0 320 130" role="img" aria-label="A boat ticket, there and back, beside a child’s shoe.">
+    <g transform="rotate(-5 90 70)"><path class="x-stub" d="M10 34H176V108H10Z"/><path class="x-perf" d="M136 34V108"/><text x="22" y="56">Burtonport to</text><text class="x-big" x="22" y="78">INISHFAN</text><text x="22" y="98">July. 1 adult, 1 dog</text><text class="x-side" x="156" y="71" transform="rotate(-90 156 71)">RETURN</text></g>
+    <g transform="translate(182 24) scale(0.82)">${bootee}</g>
+  </svg>`;
+
+const DRAWN: Record<Exhibit, string> = { raining, sunday, shoe, ticket, hands, tides, statements, row, raddle, plan, order, rule, bundle, blank, gap, whistle, will, sworn, lantern, dublin, nobox, cups, plate };
 
 export function exhibit(root: HTMLElement, what: Exhibit): () => void {
   const el = document.createElement('div');

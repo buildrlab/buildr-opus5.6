@@ -7,8 +7,8 @@ import { Linen } from './linen';
 import { lantern } from './yule';
 
 /** What the days of the week leave behind them on the island. */
-export type Left = 'smoke' | 'flock' | 'boats' | 'colours' | 'fire' | 'light' | 'music';
-export const LEFT: readonly Left[] = ['smoke', 'flock', 'boats', 'colours', 'fire', 'light', 'music'];
+export type Left = 'boards' | 'smoke' | 'flock' | 'boats' | 'colours' | 'fire' | 'light' | 'music';
+export const LEFT: readonly Left[] = ['boards', 'smoke', 'flock', 'boats', 'colours', 'fire', 'light', 'music'];
 type V3 = [number, number, number];
 type Wall = (b: Builder, y: number, pts: [number, number][], height: number, o?: { thick?: number; top?: (t: number) => number; cope?: boolean; size?: number }) => void;
 
@@ -25,7 +25,7 @@ export class Week {
   readonly object = new THREE.Group();
   /** True once the story has asked for any of it. Before that the island keeps the old story of the lamps. */
   on = false;
-  readonly left: Record<Left, boolean> = { smoke: false, flock: false, boats: false, colours: false, fire: false, light: false, music: false };
+  readonly left: Record<Left, boolean> = { boards: false, smoke: false, flock: false, boats: false, colours: false, fire: false, light: false, music: false };
   /** The mended field, for the sheep: its middle, how far they can stand from it, and the gate. */
   readonly fold: { x: number; y: number; z: number; r: number; gate: V3; yaw: number } | null = null;
   /** The fire bowl at the tomb: where its flame stands. */
@@ -72,30 +72,44 @@ export class Week {
     cloth.sheet([wx, by + y + tall - 0.08, wz], [wx + s * long, by + y + tall - 0.12, wz + c * long], long * 0.62, (_v, u) => (u < 0.5 ? GREEN : GOLD), undefined, 6, 4);
   }
 
+  /** The middle of the foot of Una's door, on the face of the wall. */
+  door: { x: number; y: number; z: number } | null = null;
   /** Three houses standing in the village: Nóra's, one that is dark until the last night, and Una's, with boards across it until Monday. */
   private village() {
     const q = this.island.ruins.find((p) => p.kind === 'village'); if (!q) return;
     const at = { x: q.position.x, z: q.position.z, yaw: q.yaw }, L = this.left;
     // the blue door: Una's, shut up by the county until somebody comes home to it
-    this.part('boarded', at, () => !L.smoke && !L.music, (b, _y, g) => {
-      const r = this.ctx.rng('world/week/boards'), z = -4 + 2.7, G = g(-12, z), F = z + 0.17;
-      const plank = (x0: number, y0: number, x1: number, y1: number, w: number, zz: number) => {
-        const l = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / l, uy = (y1 - y0) / l, P = (a: number, e: number, d: number): V3 => [x0 + ux * a * l - uy * e * w / 2, y0 + uy * a * l + ux * e * w / 2, zz + d];
-        b.set(Surf.Wood, [0x8f8672, 0x7c7260, 0xa0947c][Math.floor(r() * 3)]); const sh = 0.8 + r() * 0.3;
-        b.quad(P(0, -1, 0.03), P(1, -1, 0.03), P(1, 1, 0.03), P(0, 1, 0.03), sh); b.quad(P(0, 1, 0.03), P(1, 1, 0.03), P(1, 1, 0), P(0, 1, 0), sh * 1.1); b.quad(P(1, -1, 0.03), P(0, -1, 0.03), P(0, -1, 0), P(1, -1, 0), sh * 0.6);
-        b.set(Surf.Metal, 0x3a2a20); for (const a of [0.06, 0.94]) { const p = P(a, 0.2, 0.034); b.box(p[0], p[1] - 0.012, p[2], 0.024, 0.024, 0.012); }
-      };
-      // the open half of the door stands back against the wall, so the boards go over the dark
-      const X = -12 + 0.6; for (let k = 0; k < 5; k++) plank(X - 0.66, G + 0.34 + k * 0.38 + (r() - 0.5) * 0.07, X + 0.66, G + 0.34 + k * 0.38 + (r() - 0.5) * 0.12, 0.19, F);
-      plank(X - 0.60, G + 0.18, X + 0.58, G + 2.0, 0.15, F + 0.035);
-      // its windows too, from outside to outside
-      for (const w of this.glass) for (let k = 0; k < 4; k++) plank(w - 0.62, G + 0.96 + k * 0.25 + (r() - 0.5) * 0.05, w + 0.62, G + 0.96 + k * 0.25 + (r() - 0.5) * 0.07, 0.20, F);
-      // the county's notice, and nettles where the step was swept
-      b.set(Surf.Lime, 0xe9e2cf); b.box(X + 0.02, G + 1.18, F + 0.075, 0.30, 0.40, 0.008, { roll: 0.05 }); b.set(Surf.Lime, 0x55524c); for (let k = 0; k < 6; k++) b.box(X + 0.02 - (k === 5 ? 0.04 : 0), G + 1.50 - k * 0.05, F + 0.081, k ? 0.22 - (k === 5 ? 0.08 : 0) : 0.14, k ? 0.012 : 0.03, 0.006, { roll: 0.05 });
-      for (let k = 0; k < 90; k++) { const x = -15.6 + r() * 7.4, zz = z + 0.25 + r() * r() * 1.1, t = g(x, zz), H = 0.3 + r() * 0.55, a = r() * 6.28, c = Math.cos(a), s = Math.sin(a);
+    const z = -4 + 2.7, X = -12 + 0.6;
+    const plankers = (b: Builder, r: () => number) => (x0: number, y0: number, x1: number, y1: number, w: number, zz: number) => {
+      const l = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / l, uy = (y1 - y0) / l, P = (a: number, e: number, d: number): V3 => [x0 + ux * a * l - uy * e * w / 2, y0 + uy * a * l + ux * e * w / 2, zz + d];
+      b.set(Surf.Wood, [0x8f8672, 0x7c7260, 0xa0947c][Math.floor(r() * 3)]); const sh = 0.8 + r() * 0.3;
+      b.quad(P(0, -1, 0.03), P(1, -1, 0.03), P(1, 1, 0.03), P(0, 1, 0.03), sh); b.quad(P(0, 1, 0.03), P(1, 1, 0.03), P(1, 1, 0), P(0, 1, 0), sh * 1.1); b.quad(P(1, -1, 0.03), P(0, -1, 0.03), P(0, -1, 0), P(1, -1, 0), sh * 0.6);
+      b.set(Surf.Metal, 0x3a2a20); for (const a of [0.06, 0.94]) { const p = P(a, 0.2, 0.034); b.box(p[0], p[1] - 0.012, p[2], 0.024, 0.024, 0.012); }
+    };
+    // nettles where the step was swept, and nobody but her to walk through them
+    const nettles = (b: Builder, g: (x: number, z: number) => number, r: () => number, step: boolean) => {
+      for (let k = 0; k < 90; k++) { const x = -15.6 + r() * 7.4, zz = z + 0.25 + r() * r() * 1.1, t = g(x, zz), H = 0.3 + r() * 0.55, a = r() * 6.28, c = Math.cos(a), s = Math.sin(a), shades = [0, 1, 2, 3].map(() => 0.7 + r() * 0.5);
+        if ((Math.abs(x - X) < 0.95) !== step) continue;
         b.set(Surf.Lime, [0x3e5a26, 0x4a6b2c, 0x35502a][k % 3]);
-        for (let e = 0; e < 4; e++) { const yy = t + H * (0.25 + e * 0.24), l = 0.13 * (1.1 - e * 0.2); for (const d of [-1, 1]) b.tri([x, yy + 0.03, zz], [x + c * l * d + s * 0.04, yy - 0.02, zz + s * l * d - c * 0.04], [x + c * l * d * 0.6 - s * 0.03, yy + 0.06, zz + s * l * d * 0.6 + c * 0.03], 0.7 + r() * 0.5); }
+        for (let e = 0; e < 4; e++) { const yy = t + H * (0.25 + e * 0.24), l = 0.13 * (1.1 - e * 0.2); for (const d of [-1, 1]) b.tri([x, yy + 0.03, zz], [x + c * l * d + s * 0.04, yy - 0.02, zz + s * l * d - c * 0.04], [x + c * l * d * 0.6 - s * 0.03, yy + 0.06, zz + s * l * d * 0.6 + c * 0.03], shades[e]); }
         b.bar([x, t - 0.05, zz], [x, t + H, zz], 0.006, 3); }
+    };
+    this.part('boarded', at, () => !L.smoke && !L.music, (b, _y, g) => {
+      const r = this.ctx.rng('world/week/boards'), G = g(-12, z), F = z + 0.17, plank = plankers(b, r);
+      // the windows, from outside to outside
+      for (const w of this.glass) for (let k = 0; k < 4; k++) plank(w - 0.62, G + 0.96 + k * 0.25 + (r() - 0.5) * 0.05, w + 0.62, G + 0.96 + k * 0.25 + (r() - 0.5) * 0.07, 0.20, F);
+      nettles(b, g, this.ctx.rng('world/week/nettles'), false);
+    });
+    // the door on its own: she takes these down herself (src/saga/boards.ts)
+    this.part('boarded-door', at, () => !L.boards && !L.smoke && !L.music, (b, _y, g) => {
+      const r = this.ctx.rng('world/week/door'), G = g(-12, z), F = z + 0.17, plank = plankers(b, r);
+      const [wx, wz] = b.world(X, F); this.door = { x: wx, y: b.height + G, z: wz };
+      // the open half of the door stands back against the wall, so the boards go over the dark
+      for (let k = 0; k < 5; k++) plank(X - 0.66, G + 0.34 + k * 0.38 + (r() - 0.5) * 0.07, X + 0.66, G + 0.34 + k * 0.38 + (r() - 0.5) * 0.12, 0.19, F);
+      plank(X - 0.60, G + 0.18, X + 0.58, G + 2.0, 0.15, F + 0.035);
+      // the county's notice
+      b.set(Surf.Lime, 0xe9e2cf); b.box(X + 0.02, G + 1.18, F + 0.075, 0.30, 0.40, 0.008, { roll: 0.05 }); b.set(Surf.Lime, 0x55524c); for (let k = 0; k < 6; k++) b.box(X + 0.02 - (k === 5 ? 0.04 : 0), G + 1.50 - k * 0.05, F + 0.081, k ? 0.22 - (k === 5 ? 0.08 : 0) : 0.14, k ? 0.012 : 0.03, 0.006, { roll: 0.05 });
+      nettles(b, g, this.ctx.rng('world/week/nettles'), true);
     });
     // green and gold from thatch to thatch, and a flag at each gable
     this.part('village-colours', at, () => L.colours, (b, y, g, cloth) => {
@@ -235,11 +249,19 @@ export class Week {
     // the harbour lamp: an iron post with a red-roofed lantern, dark until the night of the gale
     const lamp = (lit: boolean) => (b: Builder) => {
       const x = -side * 2.2, z = 28.0; b.set(Surf.Stone, 0x9a958b); b.box(x, T - 0.02, z, 0.95, 0.30, 0.95, { round: true, jit: 0.02 });
-      b.set(Surf.Lime, 0xe9e5da); b.lathe(x, z, [[0.24, T + 0.28], [0.20, T + 0.40], [0.11, T + 0.55], [0.085, T + 3.35], [0.16, T + 3.45], [0.34, T + 3.52], [0.36, T + 3.60], [0, T + 3.60]], 14);
-      b.set(Surf.Paint, 0xa62a1e); b.lathe(x, z, [[0.42, T + 4.28], [0.40, T + 4.34], [0.16, T + 4.62], [0.07, T + 4.66], [0.07, T + 4.76], [0, T + 4.80]], 14);
+      b.set(Surf.Lime, 0xe9e5da); b.lathe(x, z, [[0.24, T + 0.28], [0.20, T + 0.40], [0.11, T + 0.55], [0.085, T + 3.35], [0.16, T + 3.45], [0.34, T + 3.52], [0.36, T + 3.60], [0, T + 3.60]], 24);
+      b.set(Surf.Paint, 0xa62a1e); b.lathe(x, z, [[0.42, T + 4.28], [0.40, T + 4.34], [0.16, T + 4.62], [0.07, T + 4.66], [0.07, T + 4.76], [0, T + 4.80]], 24);
       b.set(Surf.Metal, IRON); for (let k = 0; k < 6; k++) { const a = k * 1.0472, X = x + Math.sin(a) * 0.30, Z = z + Math.cos(a) * 0.30; b.bar([X, T + 3.58, Z], [X, T + 4.30, Z], 0.014, 4); }
       b.set(Surf.Metal, IRON); for (let k = 0; k < 6; k++) { const yy = T + 1.0 + k * 0.36; b.bar([x - 0.20, yy, z], [x + 0.20, yy, z], 0.012, 4); }
-      if (lit) { b.glow = 9; b.set(Surf.Glow, 0xffc070); b.lathe(x, z, [[0.10, T + 3.66], [0.17, T + 3.78], [0.17, T + 4.08], [0.08, T + 4.22]], 10); b.glow = 0; } else { b.set(Surf.Paint, 0x39464a); b.lathe(x, z, [[0.26, T + 3.60], [0.26, T + 4.28]], 6, { flat: true }); }
+      // The lens: rings of thick glass one over the other, the middle one the biggest, in brass. Lit, each is a little dimmer than the one nearer the flame.
+      const rings: [number, number, number][] = [[3.66, 0.055, 0.15], [3.73, 0.06, 0.18], [3.81, 0.07, 0.205], [3.94, 0.17, 0.225], [4.07, 0.07, 0.205], [4.15, 0.06, 0.18], [4.22, 0.055, 0.15]];
+      rings.forEach(([y, tall, r], k) => {
+        const far = Math.abs(k - 3);
+        if (lit) { b.glow = [3.6, 2.6, 1.8, 1.2][far]; b.set(Surf.Glow, [0xffb75e, 0xffaa4c, 0xf59a40, 0xdd8030][far]); } else b.set(Surf.Metal, 0x5d7076);
+        b.lathe(x, z, [[r - 0.03, T + y - tall / 2 + 0.006], [r, T + y - tall * 0.2], [r, T + y + tall * 0.2], [r - 0.03, T + y + tall / 2 - 0.006]], 18);
+        b.glow = 0;
+        b.set(Surf.Metal, 0x8a6a34); b.lathe(x, z, [[r - 0.03, T + y + tall / 2 - 0.006], [r - 0.022, T + y + tall / 2], [r - 0.03, T + y + tall / 2 + 0.006]], 18);
+      });
     };
     this.part('lamp-dark', at, () => !L.light, lamp(false)); this.part('lamp-lit', at, () => L.light, lamp(true));
     { const p = world(-side * 2.2, 28.0); this.harbour = { x: p.x, y: 1.62 + 3.95, z: p.z }; this.colliders.push({ kind: 'cylinder', x: p.x, z: p.z, r: 0.42, y0: 0, y1: 4 }); const w = this.colliders[this.colliders.length - 1]; this.groups.set('lamp-post', { o: new THREE.Group(), when: () => true, walls: [[w, w.y0, w.y1]] }); }

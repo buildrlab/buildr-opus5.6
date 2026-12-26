@@ -12,6 +12,7 @@ const RATE = 24000;
 const WORK = 3.5;
 
 type Said = GameEvents['folk:say'];
+type Guard = 'garda1' | 'garda2' | 'garda3';
 
 export class Folk {
   private making: { said: Said; render: Render; low: boolean } | undefined;
@@ -36,22 +37,29 @@ export class Folk {
 
   private shouts = 0;
   /** A guard who has seen her. No two of them shout alike. */
-  shout(position: Said['position']) {
+  shout(position: Said['position'], words?: string) {
     const mixer = this.desk()?.mixer;
     if (!mixer || this.making) return;
     const n = this.shouts++, voice = VOICES[(['garda1', 'garda2', 'garda3'] as const)[n % 3]!];
     this.hush();
-    const text = ['Hey! You there!', 'Stop! Stop there!', 'There she is!', 'Over here! Over here!'][n % 4]!;
+    const text = words ?? ['Hey! You there!', 'Stop! Stop there!', 'There she is!', 'Over here! Over here!'][n % 4]!;
     this.making = { said: { who: 'sergeant', text, position }, low: false, render: sing(voice, speak(text, voice, this.rng, 1.5), RATE, this.rng) };
   }
 
-  private next: { text: string; position: Said['position']; at: number }[] = [];
+  private next: { text: string; position: Said['position']; at: number; who: 'somebody' | Guard }[] = [];
   /** Somebody with no name, talking to the dark. He takes his time over it, a line after a line. */
   dark(lines: readonly { text: string; hold?: number }[], position: Said['position']) {
     const now = this.desk()?.mixer.ac.currentTime;
     if (now === undefined) return;
     let at = now;
-    this.next = lines.map(({ text, hold }) => { const one = { text, position, at }; at += hold ?? 3; return one; });
+    this.next = lines.map(({ text, hold }) => { const one = { text, position, at, who: 'somebody' as const }; at += hold ?? 3; return one; });
+  }
+
+  /** One guard to another, or to nobody. He does not know that she can hear him. */
+  guard(who: Guard, lines: readonly { text: string; hold: number }[], position: Said['position']) {
+    let at = this.desk()?.mixer.ac.currentTime;
+    if (at === undefined) return;
+    this.next = lines.map(({ text, hold }) => { const one = { text, position, at: at!, who }; at! += hold; return one; });
   }
 
   /** Somebody else has started, or she has walked off. */
@@ -67,7 +75,7 @@ export class Folk {
     const mixer = this.desk()?.mixer;
     if (!mixer) return;
     if (this.next[0] && mixer.ac.currentTime >= this.next[0].at) {
-      const { text, position } = this.next.shift()!, voice = VOICES.somebody;
+      const { text, position, who } = this.next.shift()!, voice = VOICES[who];
       this.hush();
       this.making = { said: { who: 'condy', text, position }, low: false, render: sing(voice, speak(text, voice, this.rng, 1.1 + text.length * 0.052), RATE, this.rng) };
     }

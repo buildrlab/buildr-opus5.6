@@ -974,6 +974,33 @@ export class Music {
   private confessing = false;
 
   /** They are out looking for her. Sent all the while they are, and when it stops coming, so do they. */
+  /** The moment in each chase that is staged. While he is on her wall there is hardly anything, and a heart in it when Bosun stirs. When they all see her it stops dead, and starts again with her. */
+  onTurn(of: GameEvents['chase:turn']['of']) {
+    if (this.taken !== 'chase' || this.trial) return;
+    const now = this.mixer.ac.currentTime, shares = { comes: 0, sits: 0, stir: 0.75, hush: 0.1, missed: 1, settles: 0.15, goes: 0, seen: 0, away: 0.35 };
+    if (of === 'run') {
+      this.press(1, 0.03);
+      this.near = this.nearing = 1;
+      this.sat = undefined;
+      this.rushUntil = now + 15;
+    } else if (of === 'match' || of === 'draw') { if (this.sat) this.sat.until = now + 15; }
+    else {
+      this.rushUntil = -9;
+      this.sat = { heart: shares[of], until: now + (of === 'goes' ? 4 : of === 'seen' ? 4 : of === 'away' ? 6 : 15), low: of === 'seen' ? 0.8 : of === 'away' ? 0.4 : 0.17 };
+    }
+    this.snapAt = now;
+  }
+  private sat: { heart: number; low: number; until: number } | undefined;
+  private rushUntil = -9;
+  private snapAt = -9;
+  /** What is let through of each of them, chasing. */
+  private chasing(part: string, time: number) {
+    if (this.sat && time > this.sat.until) this.sat = undefined;
+    const { sat } = this;
+    if (sat) return part === 'cello' ? sat.low * (1 + sat.heart * 0.8) : part === 'bodhran' ? 0.9 * sat.heart : 0;
+    return through(part, this.near) * (time < this.rushUntil ? (part === 'drum' || part === 'bodhran' ? 1.4 : 1.2) : 1);
+  }
+
   onChase(level: number) {
     const now = this.mixer.ac.currentTime;
     this.toldAt = now;
@@ -1447,7 +1474,7 @@ export class Music {
 
   /** Whether something is happening to her that wants everything else kept out of it. */
   /** A picture with music made to it. Whatever is roaring on the hill can wait until it is over. */
-  get staged() { return !!this.dawning || !!this.arriving || this.trial || this.mixer.ac.currentTime < this.sceneUntil; }
+  get staged() { return this.taken === 'chase' || !!this.dawning || !!this.arriving || this.trial || this.mixer.ac.currentTime < this.sceneUntil; }
   private sceneUntil = 0;
   get inPeril() { return this.perilAt !== undefined; }
 
@@ -1763,7 +1790,7 @@ export class Music {
       const heard = (!this.only || this.only === name ? 1 : 0) * (this.take?.piece.melody && (name !== 'cello' && name !== 'voice') ? this.company.heard(name, this.take.piece.melody, place) : 1);
       const chair = name === 'bodhran' && this.guest?.seat ? this.guest.seat : outside ? this.yard?.seats[name] : undefined;
       // Resting on the oars to listen: the drum and the strings listen too.
-      const oars = this.taken === 'sea' && (name === 'bodhran' || name === 'bouzouki' || name === 'fiddle' || name === 'drum') && time - this.pulledAt > 2.6 ? 0.22 : this.taken === 'chase' ? through(name, this.near) : 1;
+      const oars = this.taken === 'sea' && (name === 'bodhran' || name === 'bouzouki' || name === 'fiddle' || name === 'drum') && time - this.pulledAt > 2.6 ? 0.22 : this.taken === 'chase' ? this.chasing(name, time) : 1;
       if (chair) {
         // Out in the open, each of them is heard from where they sit.
         const { at } = this.mixer;
@@ -1775,7 +1802,7 @@ export class Music {
         continue;
       }
       seat.pan.pan.setTargetAtTime(SEATS[name].pan * (1 - Math.abs(lean)) + lean * 0.7, time, 0.3);
-      seat.bus.gain.setTargetAtTime(SEATS[name].gain * level * (1 + 0.4 * near) * heard * oars * (1 + (name === 'bodhran' ? 0.9 : 0.45) * front), time, yard ? 0.12 : 0.5);
+      seat.bus.gain.setTargetAtTime(SEATS[name].gain * level * (1 + 0.4 * near) * heard * oars * (1 + (name === 'bodhran' ? 0.9 : 0.45) * front), time, yard ? 0.12 : this.taken === 'chase' && time - this.snapAt < 1.2 ? 0.1 : 0.5);
     }
     this.closed = !!yard;
   }

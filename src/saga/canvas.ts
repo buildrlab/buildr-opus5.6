@@ -14,7 +14,7 @@ interface Deps { game: Game; ui: Ui; input: Input; world: World; state: GameStat
 const SLACK = ['Don\u2019t let it go!', 'I said tight. That\u2019s a curtain.', 'Hold it, or we\u2019ll be bailing.'];
 
 /** Something to press and keep pressing: a finger, the mouse, E or Space, or the gamepad's button. */
-function grip(root: HTMLElement, input: Input, says: string): { held(): boolean; fill(k: number): void; end(): void } {
+export function grip(root: HTMLElement, input: Input, says: string): { held(): boolean; fill(k: number): void; end(): void } {
   const b = document.createElement('button');
   b.className = 'grip';
   b.textContent = says;

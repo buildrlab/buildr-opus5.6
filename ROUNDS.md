@@ -627,3 +627,19 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 621 | Colm warned her about a dog that went into the cave and came out in another parish. | Bosun, looking up at him. |
 | 622 | Everybody talks about the county man all week, and he was never seen. | He is at the edge of the music on the last night, with Delia's cloth round him and a third bun, and his foot gives him away. He gets the last word. |
 | 623 | "The county man went home in the morning," over a picture of a house. | He walks away down the pier at first light, with his case, a loaf, and a cloth that is not his. |
+| 624 | On the big night's last wide picture, a flagpole stood in the middle of it on some islands. | The picture is taken from the first side with no pole in the way. |
+| 625 | People held things up, and their hands were empty: the letter, the notice, the forms and the photograph were only pictures at the side. | The real thing is in their hands. They take it out, look down at it, and put it away again. |
+| 626 | What was held was hidden behind the words, and shown twice. | The picture comes down to it, and anything with nothing to read on it is no longer at the side as well. |
+| 627 | The last picture of the whole story was her in front of a wall, on grey ground. | Her and Bosun with the sea, the far hills and the morning sky behind them, wherever the pub stands. |
+| 628 | The harbour lamp, dark for sixty years, was a flat pale lump when it lit. | A lens of glass rings in brass, brightest in the middle. |
+| 629 | Racing flags and buoys stood along the shore in the last pictures of the story. | Nobody has a race on while it ends. |
+| 630 | If she left, the letters, the shoe and the ticket were only told, over a picture of a house she was still standing outside. | Colm's letter about the rain, Una's shoe, and a return ticket for one adult and one dog. The island is seen without her. |
+| 631 | If she stayed, we were told what the county man wrote. | His letter. He asks would there be buns. |
+| 632 | Nóra said the county had boarded up your gran's house, and that was all there was to it. | Monday: you pull the boards off the door with your own hands, go in, and light the fire. It ends with smoke from the chimney. |
+| 633 | Getting out of the cell was one press and a line of words. | The sergeant is asleep at his table. You lift the door off its hinge while he snores, stop when he stops, and creep out behind him. Then he opens his eyes. |
+| 634 | The first night chase was the same thing from one end to the other. | Half way, a guard sits on the wall you are hiding behind and lights a cigarette, and Bosun has to be kept quiet. |
+| 635 | The second chase ended when you got there. | "There she is!", and a flat-out run to the beach with four torches behind you. |
+| 636 | Up close, some of the eight had thin necks, a broken teapot spout and a box for a post bag. | Real cord, ribbed wool, a leather bag and a teapot she puts down before she waves her hands about. |
+| 637 | Tadhg asleep at the fire was a boy sitting up with his eyes shut. | Folded over his knees in a wool blanket with real folds in it, breathing. |
+| 638 | In the run to the beach, a guard's coat could fill the whole screen. | They come up on either side of you, so you can always see where you are going. |
+| 639 | Whether you would stay or go, the question of the whole week, was two buttons. | Colm hands you the county's form for Una's house, and you tick the box yourself. You can rub it out. |

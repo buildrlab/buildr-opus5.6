@@ -484,6 +484,9 @@ export interface Runner {
   eyes: THREE.Vector3;
   /** Diving: how flat out, -1..1, and negative to their own left. */
   lean?: number;
+  /** Sitting: 0..1 how far down, and the height of what is sat on. */
+  sat?: number;
+  seat?: number;
 }
 
 /** Anybody who can be made to run about, whoever's bones they are. `root` says where they should stand. */
@@ -770,6 +773,9 @@ class Fan {
       0.9 + hy * whole + 0.032 * run * Math.abs(jog) - 0.03 * run + jump - stoop * 0.24 - reach * 0.05,
       hz * whole - stoop * 0.08,
     );
+    const sat = r.sat ?? 0;
+    const seat = (r.seat ?? 0.9) / look.tall;
+    if (sat > 0) v.set(v.x, lerp(v.y, seat + 0.1, sat), v.z - 0.03 * sat);
     const lean = 0.05 + 0.17 * run + woe * 0.2 - joy * 0.08 + stoop * 1.0 + reach * 0.3 - block * 0.08;
     this.figure.trunk(
       v,
@@ -811,6 +817,13 @@ class Fan {
         y = lerp(y, 0.095 + 0.07 * soft(t / 0.15), plant);
         z = lerp(z, 0.12, plant);
         tip = lerp(tip, 0.5 * soft(t / 0.2), plant);
+      }
+      if (sat > 0) {
+        // Knees over the edge, and one heel against the stones.
+        x = lerp(x, 0.13 * S, sat);
+        y = lerp(y, Math.max(0.095, seat - 0.34), sat);
+        z = lerp(z, S > 0 ? 0.42 : 0.34, sat);
+        tip = lerp(tip, 0, sat);
       }
       this.figure.foot(S, v.set(x, y + jump, z), w.set(0.12 * S, 0.1, 1), e1.set(tip, 0.12 * S, 0));
 

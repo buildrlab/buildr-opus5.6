@@ -224,6 +224,17 @@ export class Tailor {
     this.push(s);
   }
 
+  /** Something already where it should be, carried by the same bones as this place. */
+  sewAsItIs(g: THREE.BufferGeometry, at: Corner, colour: number, kind: ClothKind = 'plain'): void {
+    const s = new Skin(CLOTH[kind], 0, colour);
+    const { position: p, normal: n } = g.attributes;
+    for (let i = 0; i < p.count; i++)
+      s.corner(new THREE.Vector3().fromBufferAttribute(p, i), new THREE.Vector3().fromBufferAttribute(n, i), at.w);
+    s.index.push(...(g.index!.array as unknown as number[]));
+    g.dispose();
+    this.push(s);
+  }
+
   button(x: number, y: number, off: number, r: number, colour: number, metal = false): void {
     const at = this.on(x, y);
     if (!at) return;
@@ -839,9 +850,18 @@ export const tie =
 /** The same shirt with its top button done, for a tie. */
 export const buttoned = (colour: number): Garment =>
   collar({ colour, kind: 'plain', open: 0.03, round: 0.05, tall: 0.036, fall: 0.036, point: 0.022, out: 0.012, shut: SHUT });
-/** An open shirt collar, as everybody wore under wool. */
-export const shirt = (colour: number, open = 0.32, over = 0): Garment =>
-  collar({ colour, kind: 'plain', open, round: 0.058 + over * 0.4, tall: 0.03 + over, fall: 0.034, point: 0.026, out: 0.015 + over });
+/** An open shirt collar, as everybody wore under wool. `over` lifts it over something thick, and `snug` is for a slim neck. */
+export const shirt = (colour: number, open = 0.32, over = 0, snug = 0): Garment =>
+  collar({
+    colour,
+    kind: 'plain',
+    open,
+    round: 0.058 + over * 0.4 - snug,
+    tall: 0.03 + over - snug * 0.6,
+    fall: 0.034,
+    point: 0.026,
+    out: 0.015 + over,
+  });
 /** Darning, or leather, where the elbows went. */
 export const elbows =
   (colour: number, kind: ClothKind = 'knit', leather = false): Garment =>
@@ -887,6 +907,66 @@ export const sling =
       kind: 'plain',
       leather: true,
       narrow: true,
+    });
+/** Twine tied round a coat: it goes straight across the gaps, as anything pulled tight does, and its two ends hang from the knot. */
+export const twine =
+  (colour: number, y: number, off: number): Garment =>
+  (t) => {
+    // The outline of the coat from above, with the hollows left out.
+    const round: THREE.Vector2[] = [];
+    for (let i = 0; i <= 24; i++)
+      for (const side of [1, -1] as const) {
+        const at = t.on(lerp(-0.24, 0.24, i / 24), y, side);
+        if (at) round.push(new THREE.Vector2(at.p.x + at.n.x * off, at.p.z + at.n.z * off));
+      }
+    if (round.length < 12) return;
+    const N = 48;
+    const ring = (lift: number, lean: number) =>
+      Array.from({ length: N }, (_, i) => {
+        const a = (i / N) * Math.PI * 2;
+        const [s, c] = [Math.sin(a), Math.cos(a)];
+        // As far out this way as the tightest line round everything goes.
+        let r = 0.4;
+        for (let k = -8; k <= 8; k++) {
+          const b = a + k * 0.09;
+          const far = Math.max(...round.map((p) => p.x * Math.sin(b) + p.y * Math.cos(b)));
+          r = Math.min(r, far / Math.cos(b - a));
+        }
+        return new THREE.Vector3(s * r, y + lift + lean * s, c * r);
+      });
+    const front = t.on(0, y)!;
+    const cord = (line: THREE.CatmullRomCurve3, bits: number) => {
+      const g = new THREE.TubeGeometry(line, bits, 0.0034, 6, line.closed);
+      t.sewAsItIs(g, front, colour);
+    };
+    cord(new THREE.CatmullRomCurve3(ring(0.004, 0.003), true), 96);
+    cord(new THREE.CatmullRomCurve3(ring(-0.0035, -0.004), true), 96);
+    const z = Math.max(...round.map((p) => p.y)) + 0.003;
+    const knot = new THREE.SphereGeometry(1, 10, 8).scale(0.0095, 0.008, 0.0075).translate(0.012, y, z);
+    t.sewAsItIs(knot, front, colour);
+    for (const [x, long] of [
+      [-0.004, 0.085],
+      [0.03, 0.062],
+    ])
+      cord(
+        new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0.012, y, z),
+          new THREE.Vector3(lerp(0.012, x, 0.6), y - 0.012, z + 0.007),
+          new THREE.Vector3(x, y - long * 0.55, z + 0.004),
+          new THREE.Vector3(x + 0.004, y - long, z + 0.003),
+        ]),
+        10,
+      );
+  };
+/** The ribbing a jumper ends in, over the waist of whatever is worn below it. */
+export const welt =
+  (colour: number, y0: number, y1: number, off: number): Garment =>
+  (t) =>
+    t.wrap({
+      where: (_x, y, _z, tag) => (tag === 'body' || tag === 'leg' ? Math.min(y1 - y, y - y0) : -1),
+      out: off,
+      colour,
+      kind: 'knit',
     });
 /** A band right round: a belt, twine, or the ribbing at the top of a sock. */
 export const band =

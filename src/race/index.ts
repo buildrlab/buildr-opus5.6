@@ -510,7 +510,7 @@ class Race implements Sport {
 
   update(dt: number): void {
     // Nobody has raised a flag on the strand until the first light is lit.
-    this.object.visible = this.active || this.deps.state.lit > 0;
+    this.object.visible = this.active || (this.deps.state.lit > 0 && !this.deps.state.grave);
     if (!this.throng?.object.visible) return;
     const { position } = this.deps.state.player;
     const { x, z } = this.course.at(0, 0, this.mark);
