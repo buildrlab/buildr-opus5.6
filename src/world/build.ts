@@ -335,6 +335,21 @@ export class Builder {
     }
   }
 
+  /** Rope through a line of local points. The paint shader draws the strands: x runs round it from 10, and y along it in metres. */
+  cord(path: number[][], rad: number, seg = 5) {
+    let run = 0;
+    const ring = path.map((p, k) => {
+      const a = path[Math.max(0, k - 1)], c = path[Math.min(path.length - 1, k + 1)], l = Math.hypot(c[0] - a[0], c[1] - a[1], c[2] - a[2]) || 1, w = [0, 1, 2].map((m) => (c[m] - a[m]) / l);
+      const t = Math.abs(w[0]) > 0.7 ? [0, 0, 1] : [1, 0, 0];
+      let u = [w[1] * t[2] - w[2] * t[1], w[2] * t[0] - w[0] * t[2], w[0] * t[1] - w[1] * t[0]]; const ul = Math.hypot(u[0], u[1], u[2]) || 1; u = u.map((q) => q / ul);
+      const v = [w[1] * u[2] - w[2] * u[1], w[2] * u[0] - w[0] * u[2], w[0] * u[1] - w[1] * u[0]];
+      if (k) run += Math.hypot(p[0] - path[k - 1][0], p[1] - path[k - 1][1], p[2] - path[k - 1][2]);
+      const at = run;
+      return Array.from({ length: seg + 1 }, (_, i) => { const q = (i / seg) * 6.28319, n = [0, 1, 2].map((m) => u[m] * Math.cos(q) + v[m] * Math.sin(q)); return { p: [0, 1, 2].map((m) => p[m] + n[m] * rad), n, x: 10 + i / seg, y: at }; });
+    });
+    for (let k = 0; k < ring.length - 1; k++) for (let i = 0; i < seg; i++) for (const q of [ring[k][i], ring[k][i + 1], ring[k + 1][i + 1], ring[k][i], ring[k + 1][i + 1], ring[k + 1][i]]) this.vert(q.p, q.n, 1, q.x, q.y);
+  }
+
   /** A bough through a line of local points, one skin from end to end: knotted, ridged along the grain, and broken off at both ends. `tint` darkens it along its length. */
   limb(path: number[][], radius: (t: number) => number, seg = 9, tint: (t: number, q: number) => number = () => 1) {
     const r = this.r, last = path.length - 1, ridge = [r() * 6, r() * 6, r() * 6];
@@ -539,7 +554,14 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
         float out0 = 1.0 - aRoom.w, foot = aRoom.w > 0.5 ? 9.0 : skFoot(vWP), damp = smoothstep(1.1, 0.05, foot + (na - 0.5) * 1.6) * smoothstep(-1.5, -0.4, foot) * step(1.6, vWP.y) * out0;
         float sf = floor(vSurf + 0.05), glowing = 0.0;
         vec3 glowCol = vec3(0.0);
-        if (sf < 0.5) { // old paint: runs, chips, salt
+        if (sf < 0.5 && vEdge.x > 9.0) { // rope of twisted straw, some winters out in the rain
+          float turn = (vEdge.x - 10.0) * 2.0 + vEdge.y * 13.0, seen = 1.0 - smoothstep(0.25, 0.9, fwidth(vEdge.y) * 13.0), lay = abs(sin(turn * 3.14159));
+          float stalk = texture2D(tNoise, vec2(turn * 0.9, vEdge.y * 0.7)).a;
+          bc *= mix(0.86, (0.42 + 0.70 * sqrt(lay)) * (0.72 + 0.56 * stalk), seen);
+          bc = mix(bc, vec3(dot(bc, vec3(0.34, 0.5, 0.16))) * vec3(1.02, 0.98, 0.90), 0.35 + 0.4 * na);
+          bc = mix(bc, vec3(0.11, 0.13, 0.06), smoothstep(0.58, 0.74, nb) * 0.45);
+          skDent = normalize(vec3(bn.z, 0.0, -bn.x) + vec3(1e-4)) * cos(turn * 3.14159) * 0.35 * seen;
+        } else if (sf < 0.5) { // old paint: runs, chips, salt
           float run = smoothstep(0.50, 0.72, nc) * 0.5;
           bc *= 0.90 + 0.18 * nb;
           bc = mix(bc, vec3(0.23, 0.19, 0.15), run * 0.35 * (1.0 - aRoom.w));

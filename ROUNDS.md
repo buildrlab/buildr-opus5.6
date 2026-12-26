@@ -808,3 +808,6 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 802 | At the loom her left hand stopped short of the bar she is meant to pull. | She sits in closer, and has hold of it. |
 | 803 | Picking colours on a phone, her head covered the cloth you were colouring. | She sits back with her hands on the beam until you have chosen. |
 | 804 | You wove looking slantwise, so left and right on the buttons were not left and right on the loom. | The view is square to the cloth, and the shuttle goes the way you send it. |
+| 805 | The knot on the gatepost, the clue the murder turns on, was on a rope that stopped short on the face of the stone. | The rope goes all the way round, and close up you can see its strands and loose straws. |
+| 806 | The potato ridges at your gran's house were brown boxes. | They are heaped earth, slumped at the sides, with clods along the foot. |
+| 807 | Beside the new rope on Una's roof, the old ropes looked like flat yellow tape. | They are twisted, grey and mossy, and the new one stands out as it should. |

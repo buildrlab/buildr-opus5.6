@@ -15,6 +15,41 @@ import { lerp } from './noise';
 
 const STONE = 0xa8a49a, STONE2 = 0x8e8b85, PALE = 0xaea99d, WHITE = 0xece6d6, RED = 0xb23322, BLUE = 0x2c5a86, WOOD = 0x7a6247, GREY_WOOD = 0x8b8172, IRON = 0x23282d;
 
+/** Earth heaped up with a spade into a long ridge: a rounded back, sides that have slumped, and clods along the foot of it. */
+function heaped(b: Builder, g: (x: number, z: number) => number, x: number, z0: number, z1: number, half: number, high: number, seed: number) {
+  const across = b.coarse ? 8 : 14, along = Math.round((z1 - z0) / (b.coarse ? 0.3 : 0.14));
+  const wave = (u: number, v: number) => Math.sin(u * 2.3 + seed) * 0.5 + Math.sin(u * 5.9 + v * 3.1 + seed * 1.7) * 0.32 + Math.sin(u * 13.7 - v * 7.3 + seed) * 0.18;
+  const at = (i: number, j: number): [number, number, number] => {
+    const t = (i / across) * 2 - 1, e = Math.min(1, Math.min(j, along - j) / along * (z1 - z0) / 0.28), end = Math.sqrt(1 - (1 - e) * (1 - e));
+    const z = z0 + (j / along) * (z1 - z0), w = half * (0.45 + 0.55 * end) * (1 + 0.09 * wave(z, Math.sign(t)));
+    const back = Math.pow(Math.max(0, 1 - Math.pow(Math.abs(t), 2.6)), 0.8);
+    const px = x + t * w;
+    return [px, g(px, z) - 0.05 + (high + 0.05) * back * (0.25 + 0.75 * end) * (1 + 0.10 * wave(z * 1.3, t)) + 0.012 * wave(z * 4.1, t * 5) * back, z];
+  };
+  const P: [number, number, number][][] = [], N: number[][][] = [];
+  for (let j = 0; j <= along; j++) P.push(Array.from({ length: across + 1 }, (_, i) => at(i, j)));
+  for (let j = 0; j <= along; j++) N.push(P[j].map((_, i) => {
+    const l = P[j][Math.max(0, i - 1)], r = P[j][Math.min(across, i + 1)], n = P[Math.max(0, j - 1)][i], f = P[Math.min(along, j + 1)][i];
+    const u = [r[0] - l[0], r[1] - l[1], r[2] - l[2]], v = [f[0] - n[0], f[1] - n[1], f[2] - n[2]];
+    const q = [v[1] * u[2] - v[2] * u[1], v[2] * u[0] - v[0] * u[2], v[0] * u[1] - v[1] * u[0]], d = 1 / (Math.hypot(q[0], q[1], q[2]) || 1);
+    return [q[0] * d, q[1] * d, q[2] * d];
+  }));
+  b.set(Surf.Lime, 0x493a2b);
+  for (let j = 0; j < along; j++) for (let i = 0; i < across; i++) {
+    const shade = (0.80 + 0.22 * Math.min(1, (P[j][i][1] - g(P[j][i][0], P[j][i][2])) / high)) * (1 + 0.10 * wave(j * 1.9, i * 1.3));
+    b.tri(P[j][i], P[j + 1][i], P[j + 1][i + 1], shade, N[j][i], N[j + 1][i], N[j + 1][i + 1]);
+    b.tri(P[j][i], P[j + 1][i + 1], P[j][i + 1], shade, N[j][i], N[j + 1][i + 1], N[j][i + 1]);
+  }
+  const own = (k: number) => { const v = Math.sin(k * 91.7 + seed * 13.1) * 43758.5; return v - Math.floor(v); };
+  b.borrow(() => own(z1 * 7), () => {
+    for (let k = 0; k < (b.coarse ? 8 : 22); k++) {
+      const z = z0 + own(k) * (z1 - z0), side = k % 2 ? 1 : -1, px = x + side * half * (0.55 + 0.55 * own(k + 40)), big = 0.035 + 0.055 * own(k + 80) ** 2;
+      const t = (px - x) / half, h = Math.abs(t) < 1 ? high * Math.pow(1 - Math.pow(Math.abs(t), 2.6), 0.8) : 0;
+      b.set(Surf.Lime, k % 3 ? 0x4d3d2d : 0x403226); b.rock(px, g(px, z) + h - big * 0.3, z, big * 1.3, big, big * 1.2);
+    }
+  });
+}
+
 export interface Spots { /** the doors of the two keepers' cottages, Sorcha's and Packie's */ keepers: Stand[]; benches: Stand[]; /** where to stand to read the ogham stone */ ogham?: Stand; /** where to stand beside a currach on the pier */ currach?: Stand; /** at the foot of the round tower */ tower?: Stand; cross?: Stand; /** in the village once it is lived in: outside each door, facing out */ steps: Stand[]; /** where hands would be at the washing line, and at the vegetables, and at the pump */ chores: Stand[]; /** seats by the doors: also only once it is lived in */ seats: Stand[] }
 type Stand = { x: number; y: number; z: number; yaw: number };
 
@@ -755,7 +790,8 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     // ridges of potatoes and cabbages in front of the blue door
     for (let k = 0; k < 5; k++) {
       const x = -14.6 + k * 1.25, z0 = 1.0, z1 = 4.4 + k * 0.45, n = 5;
-      for (let i = 0; i < n; i++) { const z = lerp(z0, z1, (i + 0.5) / n), L = (z1 - z0) / n; b.set(Surf.Lime, i % 2 ? 0x4a3524 : 0x55402c); b.box(x, g(x, z) - 0.25, z, 0.86, 0.47, L * 1.06, { taper: 0.72, jit: 0.05 }); }
+      for (let i = 0; i < n; i++) { const z = lerp(z0, z1, (i + 0.5) / n), L = (z1 - z0) / n; b.set(Surf.Lime, i % 2 ? 0x4a3524 : 0x55402c); b.box(x, g(x, z) - 0.32, z, 0.5, 0.36, L * 0.9, { taper: 0.72, jit: 0.05 }); }
+      heaped(b, g, x, z0 - 0.12, z1 + 0.12, 0.45, 0.235, k * 3.7);
       for (let i = 0; i < 9; i++) {
         const z = lerp(z0 + 0.2, z1 - 0.2, i / 8), t = g(x, z) + 0.2;
         if (k % 2) { // a cabbage: loose leaves lying out, others standing round, and the last few shut over the heart

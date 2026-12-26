@@ -113,8 +113,9 @@ export function makeCottages({ r, size, groundFor, colliders, smokes }: Yard) {
     // roped down against the Atlantic: over the roof from pin to pin, long stones built into the wall under the eaves, and along it in three or four lines
     {
       const few = size > 1.5, rope = (P: number[][], flat = [0, 0]) => {
+        if (!few) return b.cord(P, 0.017);
         for (let k = 0; k + 1 < P.length; k++) {
-          const p = P[k], q = P[k + 1]; if (!few) { b.bar(p, q, 0.018, 4); continue; }
+          const p = P[k], q = P[k + 1];
           // for small machines a flat strip lying on the straw: half the work of a round rope, and it cannot sink out of sight
           const along = Math.abs(q[0] - p[0]) > Math.abs(q[2] - p[2]) + Math.abs(q[1] - p[1]), e = along ? [0, (-Math.sign(p[2]) * 0.022 * 1.62 * (yr - y1 + 0.42) * Math.pow(Math.abs(p[2]) / (d / 2 + 0.42), 0.62)) / (d / 2 + 0.42), 0.022] : [0.026, 0, 0], u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], ny = u[2] * e[0] - u[0] * e[2], nz = u[0] * e[1] - u[1] * e[0], out = ny * (flat[1] || 1) + nz * flat[0] > 0 ? 1 : -1;
           const A = p.map((v, i) => v - e[i] * out), B = q.map((v, i) => v - e[i] * out), C = q.map((v, i) => v + e[i] * out), D = p.map((v, i) => v + e[i] * out); b.quad(A, B, C, D);
@@ -126,15 +127,15 @@ export function makeCottages({ r, size, groundFor, colliders, smokes }: Yard) {
       const over = (X: number, z: number) => Math.max(top(z), Math.abs(z) < 0.62 ? yr + 0.27 - 0.13 * (z / 0.62) ** 2 : -9) + sagAt(X) + (few ? 0.045 : 0.012);
       for (let k = 0; k <= n; k++) {
         const X = -w / 2 + 0.15 + (k / n) * (w - 0.3), P: number[][] = [], m = few ? 12 : 14;
-        if (Math.abs(Math.abs(X) - (w / 2 - 0.5)) < 0.5) for (const s of [-1, 1]) { const Q: number[][] = []; for (let i = 0; i <= m / 2; i++) { const z = s * lerp(0.42, d / 2 + 0.30, i / (m / 2)); Q.push([X, over(X, z), z]); } b.set(Surf.Paint, 0xa8905c); rope(Q); }
-        else { for (let i = 0; i <= m; i++) { const z = lerp(-1, 1, i / m) * (d / 2 + 0.30); P.push([X, over(X, z), z]); } b.set(Surf.Paint, 0xa8905c); rope(P); }
+        if (Math.abs(Math.abs(X) - (w / 2 - 0.5)) < 0.5) for (const s of [-1, 1]) { const Q: number[][] = []; for (let i = 0; i <= m / 2; i++) { const z = s * lerp(0.42, d / 2 + 0.30, i / (m / 2)); Q.push([X, over(X, z), z]); } b.set(Surf.Paint, 0x8d8063); rope(Q); }
+        else { for (let i = 0; i <= m; i++) { const z = lerp(-1, 1, i / m) * (d / 2 + 0.30); P.push([X, over(X, z), z]); } b.set(Surf.Paint, 0x8d8063); rope(P); }
         for (const s of [-1, 1]) {
           const q = clear(X, s), zc = d / 2 + 0.34, yc = y1 - 0.20 + sagAt(X), round = (a: number) => [X, yc + Math.sin(a) * 0.185, s * (zc + Math.cos(a) * 0.185)];
-          b.set(Surf.Paint, 0xa8905c); rope([[X, over(X, s * (d / 2 + 0.30)), s * (d / 2 + 0.30)], ...(few ? [1.0, 0, -0.9] : [1.35, 0.8, 0.25, -0.3, -0.85, -1.35]).map(round), [q, pin + 0.05, s * (d / 2 + 0.13)]], [s, 0.3]);
+          b.set(Surf.Paint, 0x8d8063); rope([[X, over(X, s * (d / 2 + 0.30)), s * (d / 2 + 0.30)], ...(few ? [1.0, 0, -0.9] : [1.35, 0.8, 0.25, -0.3, -0.85, -1.35]).map(round), [q, pin + 0.05, s * (d / 2 + 0.13)]], [s, 0.3]);
           if (!few) { b.set(Surf.Stone, 0x9d978a); b.box(q, pin, s * (d / 2 + 0.07), 0.10, 0.09, 0.26, { jit: 0.02, round: true, tilt: s * 0.12 }); }
         }
       }
-      b.set(Surf.Paint, 0xa8905c); for (const u of few ? [0.42, 0.80] : [0.30, 0.58, 0.86]) for (const s of [-1, 1]) { const z = s * u * (d / 2 + 0.30), J = few ? 8 : 10; rope(Array.from({ length: J + 1 }, (_, k) => { const X = lerp(-w / 2 - 0.12, w / 2 + 0.12, k / J); return [X, over(X, z) + (few ? 0.03 : 0.012), z]; })); }
+      b.set(Surf.Paint, 0x8d8063); for (const u of few ? [0.42, 0.80] : [0.30, 0.58, 0.86]) for (const s of [-1, 1]) { const z = s * u * (d / 2 + 0.30), J = few ? 8 : 10; rope(Array.from({ length: J + 1 }, (_, k) => { const X = lerp(-w / 2 - 0.12, w / 2 + 0.12, k / J); return [X, over(X, z) + (few ? 0.03 : 0.012), z]; })); }
     }
     const [cx, cz] = b.world(0, 0);
     colliders.push({ kind: 'box', x: cx, z: cz, hx: w / 2 + 0.05, hz: d / 2 + 0.05, yaw: Math.atan2(b.world(0, 1)[0] - cx, b.world(0, 1)[1] - cz), y0: y + y0 - 1, y1: y + yr });

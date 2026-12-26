@@ -1,7 +1,7 @@
 /** The one clue he leaves: new rope over her thatch, and the same small, tidy knot on his own gate. */
 import * as THREE from 'three';
 import type { Sites, World } from '../core/types';
-import { knot, roped } from './things';
+import { bound, handled, knot, roped } from './things';
 
 const down = new THREE.Vector3(0, -1, 0);
 
@@ -50,8 +50,10 @@ export class Knots {
     tied.position.copy(at).addScaledVector(out, 0.012);
     tied.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(up, out.clone().cross(up), out));
     // The rope itself, up to the knot from below, and on over the ridge from the other side of it.
-    this.over.add(roped([hits[0].p, a.p, at.clone().addScaledVector(up, -0.12)], 0.011));
-    this.over.add(roped([at.clone().addScaledVector(up, 0.12), ...hits.slice(2).map((h) => h.p)], 0.011));
+    this.over.add(handled([hits[0].p, a.p, at.clone().addScaledVector(up, -0.12)], 0.011));
+    const [c0, d, ...rest] = hits.slice(2).map((h) => h.p);
+    this.over.add(handled([at.clone().addScaledVector(up, 0.12), c0, d], 0.011));
+    if (rest.length) this.over.add(roped([d, ...rest], 0.011));
     this.over.add(tied);
     this.thatch.at.copy(at);
     this.thatch.out.copy(out);
@@ -66,22 +68,39 @@ export class Knots {
     if (on && !this.post) {
       const [s, c] = [-Math.sin(far.yaw), -Math.cos(far.yaw)];
       const y = 0.98;
-      const loop: THREE.Vector3[] = [];
-      for (let k = 0; k < 20; k++) {
-        const a = (k / 20) * Math.PI * 2;
-        const square = (u: number) => Math.sign(u) * Math.abs(u) ** 0.55;
-        loop.push(new THREE.Vector3(square(Math.cos(a)) * 0.215, y + 0.012 * Math.sin(a * 2), square(Math.sin(a)) * 0.195));
-      }
-      const post = new THREE.Group();
-      post.add(roped(loop, 0.011, true));
-      const tied = knot();
-      tied.position.set(0, y, 0.208);
-      post.add(tied);
       const x = far.position.x + s * 0.9 + c * 1.36;
       const z = far.position.z + c * 0.9 - s * 1.36;
-      post.position.set(x, this.world.heightAt(x, z), z);
+      const ground = this.world.heightAt(x, z);
+      const post = new THREE.Group();
+      post.position.set(x, ground, z);
       post.rotation.y = Math.atan2(s, c);
-      this.his.at.set(x + s * 0.208, post.position.y + y, z + c * 0.208);
+      // Feel for the stone from all round, since no two were ever cut alike.
+      const near = this.solids(new THREE.Vector3(x, ground + y, z), 1.5);
+      const ray = new THREE.Raycaster();
+      ray.far = 0.8;
+      const reaches: number[] = [];
+      let front = 0.18;
+      for (let k = 0; k < 48; k++) {
+        const a = (k / 48) * Math.PI * 2;
+        const [u, v] = [Math.sin(a), Math.cos(a)];
+        const out = new THREE.Vector3(u * c + v * s, 0, v * c - u * s);
+        ray.set(new THREE.Vector3(x, ground + y, z).addScaledVector(out, 0.7), out.clone().negate());
+        const hit = ray.intersectObjects(near, false)[0];
+        const reach = Math.min(0.34, hit ? 0.7 - hit.distance : 0.2) + 0.008;
+        if (!k) front = reach;
+        reaches.push(reach);
+      }
+      // The wall is built up to one side of it: go by the far side, not by a stone of the wall.
+      const touches = reaches.map((reach, k) => {
+        const a = (k / 48) * Math.PI * 2;
+        const own = Math.min(reach, reaches[(k + 24) % 48] * 1.12);
+        return new THREE.Vector2(Math.sin(a) * own, Math.cos(a) * own);
+      });
+      post.add(bound(touches, y));
+      const tied = knot();
+      tied.position.set(0, y, front + 0.004);
+      post.add(tied);
+      this.his.at.set(x + s * front, ground + y, z + c * front);
       this.his.out.set(s, 0, c);
       this.object.add(post);
       this.post = post;
@@ -90,7 +109,7 @@ export class Knots {
   }
 
   /** Meshes that could be the house. */
-  private solids(at: THREE.Vector3): THREE.Mesh[] {
+  private solids(at: THREE.Vector3, within = 6): THREE.Mesh[] {
     const found: THREE.Mesh[] = [];
     const sphere = new THREE.Sphere();
     this.world.object?.traverse((o) => {
@@ -98,7 +117,7 @@ export class Knots {
       if (!mesh.isMesh || (o as THREE.InstancedMesh).isInstancedMesh || !mesh.visible) return;
       mesh.geometry.computeBoundingSphere();
       sphere.copy(mesh.geometry.boundingSphere!).applyMatrix4(mesh.matrixWorld);
-      if (sphere.distanceToPoint(at) < 6 && sphere.radius < 220) found.push(mesh);
+      if (sphere.distanceToPoint(at) < within && sphere.radius < 220) found.push(mesh);
     });
     return found;
   }
