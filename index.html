@@ -9800,7 +9800,7 @@ ${r?VZ.replace(`skQuartz`,`skRock`):BZ}
           dent3 = steepR > 0.5 ? (side ? vec3(0.0, -br.s.y, -br.s.x) : vec3(-br.s.x, -br.s.y, 0.0)) : vec3(-br.s.x, 0.0, -br.s.y);
         }
         // seen from far off the lip frays: tongues of grass run down the clefts and thin out, stone shows through, and what grows on a steep place is poor and dull
-        float afar = smoothstep(45.0, 160.0, eye), steepG = smoothstep(0.95, 0.80, wn.y);
+        float afar = max(smoothstep(45.0, 160.0, eye), 0.75 * smoothstep(10.0, 55.0, eye) * smoothstep(0.90, 0.72, wn.y)), steepG = smoothstep(0.95, 0.80, wn.y);
         float tong = 0.5;
         if (afar > 0.0 && (steepG > 0.0 || rv > -0.1)) {
           vec2 dn = wn.xz / max(length(wn.xz), 0.02);
