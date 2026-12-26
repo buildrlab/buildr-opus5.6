@@ -76,7 +76,8 @@ export class Strand {
     if (q !== 'low') for (let t = 0, m = 0; t < 26000 && m < (q === 'high' ? 620 : 300); t++) {
       const a = a0 + ((r() - 0.5) * 300) / R0, R = R0 + (r() - 0.7) * 130, x = Math.cos(a) * R, z = Math.sin(a) * R, y = h(x, z);
       if (y < 1.5 || y > 5 || island.sandAt(x, z) < 0.45 || island.pathAt(x, z) > 0.3) continue;
-      const bank = st(0.42, 0.70, n2(x, z) * 0.5 + n1(x, z) * 0.5) * st(1.5, 3, y);
+      const wv = (n1(x, z) - 0.5) * 1.3 + (n2(x, z) - 0.5) * 0.5, drift = noise(x * 0.037 + 0.17, z * 0.037 + 0.17, 0) * 0.62 + noise(z * 0.19, x * 0.19, 0) * 0.38 - 0.5; // as land.ts has it
+      const bank = st(0.44, 0.86, 0.80 * Math.max(st(0.75, 0.15, Math.abs(y - 3.25 - wv)), 0.86 * st(0.17, 0.03, Math.abs(y - 1.95 - wv * 0.5))) + drift * 1.35) * st(1.45, 1.75, y);
       if (bank < 0.03 || bank > 0.75 || r() > 0.35 + bank) continue;
       const b = at(x, z); b.at(x, y, z, r() * 6.28319);
       b.trodden = true; b.set(Surf.Stone, [0x6d727a, 0x7f8287, 0x9a9890, 0x8d7468, 0x5c6169, 0xaaa79d][Math.floor(r() * 6)]);

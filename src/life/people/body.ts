@@ -6,6 +6,7 @@ import { Figure, Hold } from '../player/figure';
 import { sightTo } from '../player/eyes';
 import { Feeling } from '../player/mood';
 import type { Folk } from '../player/folk';
+import { type Gait, PLAIN } from './gait';
 
 /** Everything in metres and radians in the body's own space, facing +Z with the left at +X, as if it were 1.7 m tall. */
 export class Posture {
@@ -27,9 +28,9 @@ export class Posture {
   shake = 0;
 
   stand(): this {
-    this.hips.set(0.012, 0.915, 0);
-    this.pelvis.set(0, 0, 0.025);
-    this.spine.set(0.02, 0, -0.02);
+    this.hips.set(0.012, 0.921, 0);
+    this.pelvis.set(0, 0, 0.01);
+    this.spine.set(0.02, 0, -0.008);
     this.chest.set(0.02, 0, -0.01);
     this.footL.set(0.1, 0.16, 0.03);
     this.footR.set(-0.105, 0.2, -0.02);
@@ -99,6 +100,7 @@ const e1 = new THREE.Euler();
 const e2 = new THREE.Euler();
 const e3 = new THREE.Euler();
 const hold = new Hold();
+const kept = new Hold();
 const pole = new THREE.Vector3();
 const q1 = new THREE.Quaternion();
 const UP = new THREE.Vector3(0, 1, 0);
@@ -118,6 +120,8 @@ export class Body {
   busyHands = 0;
   /** Years in the legs, 0..1: shorter steps, a roll in the hips, a bit of a stoop, and arms that swing less. */
   old = 0;
+  /** Their own way of walking. */
+  gait: Gait = PLAIN;
   /** How quickly postures change. */
   quick = 5;
   /** 0..1, how far the mouth is open, and how round it is. */
@@ -142,6 +146,11 @@ export class Body {
   private R = new Foot();
   private phase = 0;
   private go = 0;
+  private moving = false;
+  /** `busyHands`, taken up and left off over a few frames. */
+  private busy = 0;
+  /** 0..1, how far they are into the first steps. */
+  private under = 0;
   private headYaw = 0;
   private headPitch = 0;
   private turnRate = 0;
@@ -178,6 +187,7 @@ export class Body {
     this.at.y = this.ground = this.floor(at.x, at.z, at.y + 0.3);
     this.yaw = this.lastYaw = yaw;
     this.speed = this.go = 0;
+    this.busy = this.busyHands;
     this.now.ease(this.want, 1);
     this.now.easeHands(this.want, 1);
     for (const S of [1, -1] as const) {
@@ -201,10 +211,13 @@ export class Body {
   }
 
   private walk(dt: number, S: 1 | -1, f: Foot, run: number, stride: number, duty: number): void {
-    const p = (this.phase + (S > 0 ? 0 : 0.5)) % 1;
+    const { gait } = this;
+    const p = (this.phase + (S > 0 ? 0 : 0.5 + 0.045 * gait.limp * (1 - run) + 1)) % 1;
+    // On the first steps the foot has a good way to go to where the stride would have it.
+    const near = 1 - Math.exp(-lerp(14, 160, this.under) * dt);
     const s = Math.sin(this.yaw);
     const c = Math.cos(this.yaw);
-    const wide = S * this.scale * lerp(0.085, 0.055, run);
+    const wide = S * this.scale * lerp(0.085 * gait.wide, 0.055, run);
     if (p < duty) {
       if (!f.down) {
         f.down = true;
@@ -213,7 +226,7 @@ export class Body {
       const k = p / duty;
       // Down on the heel, flat, then up on the ball of the foot as the body goes over it.
       const off = smooth(0.55, 1, k);
-      f.pitch = lerp(-0.32 * (1 - run), 0, smooth(0, 0.16, k)) + off * lerp(0.62, 0.85, run);
+      f.pitch = lerp(f.pitch, lerp(-0.32 * (1 - run), 0, smooth(0, 0.16, k)) + off * lerp(0.62, 0.85, run), near);
       f.up = 0;
       return;
     }
@@ -233,18 +246,34 @@ export class Body {
     f.at.y = lerp(f.from.y, y, smooth(0.1, 0.8, k));
     f.up =
       this.scale * (lerp(0.055, 0.17, run) * Math.sin(Math.PI * k) ** 1.2 + lerp(0, 0.16, run) * Math.sin(Math.PI * clamp(k * 1.5)) ** 2);
-    f.pitch = k < 0.6 ? lerp(lerp(0.62, 0.95, run), -0.1, smooth(0, 0.6, k)) : lerp(-0.1, -0.32 * (1 - run), smooth(0.6, 1, k));
-    f.yaw = lerp(f.yaw0, f.yaw0 + wrapAngle(this.yaw + S * 0.1 - f.yaw0), k);
-    void dt;
+    const tip = k < 0.6 ? lerp(lerp(0.62, 0.95, run), -0.1, smooth(0, 0.6, k)) : lerp(-0.1, -0.32 * (1 - run), smooth(0.6, 1, k));
+    f.pitch = lerp(f.pitch, tip, near);
+    f.yaw = f.yaw0 + wrapAngle(this.yaw + S * gait.splay - f.yaw0) * k;
+  }
+
+  /** The stride begins with whichever foot is further behind just coming up, and the other flat under them. */
+  private setOff(duty: number): void {
+    const s = Math.sin(this.yaw);
+    const c = Math.cos(this.yaw);
+    const ahead = (f: Foot) => (f.at.x - this.at.x) * s + (f.at.z - this.at.z) * c - (f.step < 1 ? 1 : 0);
+    const S = ahead(this.L) < ahead(this.R) ? 1 : -1;
+    this.phase = S > 0 ? duty : (duty + 0.5) % 1;
+    // The one that lifts first says so by being down.
+    (S > 0 ? this.L : this.R).down = true;
   }
 
   private settle(dt: number, S: 1 | -1, f: Foot, other: Foot): void {
+    // Turning on the spot, a foot is put down where it will be wanted by the time the other has been moved.
+    const facing = this.yaw;
+    this.yaw += clamp(this.turnRate * 0.24, -0.6, 0.6);
     this.spot(S, v1);
     const turn = this.yaw + (S > 0 ? this.want.footL.y : -this.want.footR.y);
+    this.yaw = facing;
     if (f.step >= 1) {
       const off = Math.hypot(v1.x - f.at.x, v1.z - f.at.z);
       const twist = Math.abs(wrapAngle(turn - f.yaw));
-      if (other.step >= 1 && (off > 0.1 * this.scale || twist > 0.4 || !f.down)) {
+      // One that was in the air when they stopped comes down first.
+      if (other.step >= 1 && (other.down || !f.down) && (off > 0.1 * this.scale || twist > 0.4 || !f.down)) {
         f.step = 0;
         f.from.copy(f.at);
         f.yaw0 = f.yaw;
@@ -266,12 +295,15 @@ export class Body {
   update(dt: number, time: number): void {
     const { folk, figure, now, want, scale } = this;
     const v = this.speed / scale;
-    const moving = v > 0.25;
+    const moving = v > (this.moving ? 0.16 : 0.26);
     this.go = damp(this.go, moving ? 1 : 0, moving ? 7 : 6, dt);
     const run = smooth(2.3, 3.3, v);
-    const { old } = this;
-    const stride = scale * lerp(0.62 + 0.5 * Math.min(v, 2), 0.9 + 0.42 * v, run) * (1 - 0.24 * old);
+    const { old, gait } = this;
+    const stride = scale * lerp((0.62 + 0.5 * Math.min(v, 2)) * gait.stride, 0.9 + 0.42 * v, run) * (1 - 0.24 * old);
     const duty = lerp(0.62, 0.36, run);
+    if (moving && !this.moving) this.setOff(duty);
+    this.moving = moving;
+    this.under = moving ? Math.min(1, this.under + dt / 0.45) : 0;
     if (moving) {
       this.phase = (this.phase + (this.speed / stride) * dt) % 1;
       this.walk(dt, 1, this.L, run, stride, duty);
@@ -284,6 +316,7 @@ export class Body {
     this.turnRate = damp(this.turnRate, wrapAngle(this.yaw - this.lastYaw) / Math.max(dt, 1e-4), 6, dt);
     this.lastYaw = this.yaw;
 
+    this.busy = damp(this.busy, this.busyHands, 7, dt);
     const k = 1 - Math.exp(-this.quick * dt);
     now.ease(want, k);
     now.easeHands(want, k);
@@ -307,22 +340,35 @@ export class Body {
     this.rest = damp(this.rest, upright * (spell % 2 ? 1 : -1) * (0.55 + 0.45 * Math.sin(spell * 12.99 + this.seed * 40)), 1.8, dt);
     const shift = this.rest * 0.04 + Math.sin(time * 0.61 + this.seed * 5) * 0.006 * (1 - go);
     const hips = v2.copy(now.hips);
-    hips.x += shift + go * Math.cos(beat) * lerp(0.022 + 0.02 * old, 0.01, run);
+    hips.x += shift + go * Math.cos(beat) * lerp((0.022 + 0.02 * old) * gait.roll, 0.01, run);
     // Walking the hips are highest over the standing foot; running they are lowest there.
-    hips.y += go * (Math.cos(beat * 2) * lerp(0.012, -0.034, run) - lerp(0.004, 0.05, run));
+    hips.y +=
+      go * (Math.cos(beat * 2) * lerp(0.012 * gait.bounce, -0.034, run) - lerp(0.004 + 0.008 * Math.max(0, gait.bounce - 1), 0.05, run));
+    // Down on the bad hip, and quickly off it: he throws himself over it to keep the leg straight.
+    const limp = go * (1 - run) * gait.limp;
+    const sore = Math.max(0, Math.cos(beat) * Math.sign(limp)) * Math.abs(limp);
+    hips.y -= 0.02 * sore;
     const ahead = go * Math.sin(w - duty * Math.PI + Math.PI / 2);
     this.lean = damp(this.lean, clamp(this.turnRate * this.speed * 0.035, -0.25, 0.25), 5, dt);
-    const forward = go * lerp(0.03 + 0.09 * old, 0.15, run);
+    const forward = go * lerp(0.03 + 0.09 * old + gait.stoop, 0.15, run);
     const twist = go * Math.cos(w) * lerp(0.09, 0.17, run);
     figure.trunk(
       hips,
       e1.set(
         now.pelvis.x + forward * 0.4,
         now.pelvis.y - twist,
-        now.pelvis.z * (1 - go) - go * Math.cos(beat) * (0.03 + 0.03 * old) - this.lean + this.rest * 0.06,
+        now.pelvis.z * (1 - go) -
+          go * Math.cos(beat) * (0.03 + 0.03 * old) * gait.roll -
+          0.05 * sore * Math.sign(limp) -
+          this.lean +
+          this.rest * 0.03,
       ),
-      e2.set(now.spine.x + forward * 0.6 + breath, now.spine.y + twist * 0.9, now.spine.z + go * Math.cos(beat) * 0.02 - this.rest * 0.05),
-      e3.set(now.chest.x + breath, now.chest.y + twist * 1.1, now.chest.z + go * Math.cos(beat) * 0.015 - this.rest * 0.03),
+      e2.set(
+        now.spine.x + forward * 0.6 + breath,
+        now.spine.y + twist * 0.9,
+        now.spine.z + go * Math.cos(beat) * 0.02 - 0.05 * sore * Math.sign(limp) - this.rest * 0.028,
+      ),
+      e3.set(now.chest.x + breath, now.chest.y + twist * 1.1, now.chest.z + go * Math.cos(beat) * 0.015 - this.rest * 0.018),
     );
     void ahead;
     figure.shrug = 0.004 + breath * 0.45 + this.feeling.weight * this.feeling.now.shoulders;
@@ -358,23 +404,35 @@ export class Body {
       folk.rig.get(S > 0 ? 'toeL' : 'toeR').rotation.x = a > 0 && f.up < 0.01 ? -a * 0.85 : 0;
 
       const h = now.hand(S);
-      const free = go * (1 - this.busyHands);
-      const swing = -Math.cos(w - (S > 0 ? 0 : Math.PI)) * (1 - 0.4 * old);
+      const free = go * (1 - this.busy);
+      const beatS = -Math.cos(w - (S > 0 ? 0 : Math.PI));
+      const swing = beatS * lerp((1 - 0.4 * old) * gait.swing, 1 - 0.4 * old, run);
+      const bend = Math.max(run, gait.bend);
       // An arm goes with the other leg: from the shoulder at a walk, bent at the elbow at a run.
       hold.at.set(
-        S * lerp(0.275, 0.2 + 0.04 * swing, run),
-        lerp(0.8 + 0.035 * swing * swing, 1.06 + 0.1 * swing, run),
-        lerp(0.05 + 0.19 * swing, 0.2 + 0.2 * swing, run),
+        S * lerp(0.275, 0.2 + 0.04 * swing, bend),
+        lerp(0.8 + 0.035 * swing * swing, 1.06 + 0.1 * swing, bend),
+        lerp(0.05 + 0.19 * swing, 0.2 + 0.2 * swing, bend),
       );
-      hold.fingers.set(-0.1 * S, lerp(-1, 0.15 + 0.4 * swing, run), lerp(0.18 + 0.3 * swing, 0.9, run));
+      hold.fingers.set(-0.1 * S, lerp(-1, 0.15 + 0.4 * swing, bend), lerp(0.18 + 0.3 * swing, 0.9, bend));
       hold.palm.set(-S, lerp(-0.1, 0, run), -0.1);
       hold.pole.set(0.45, -0.5, -1);
+      // Hands that are kept somewhere come away from there to run.
+      const holds = gait.keeps?.(S, kept, beatS) ?? false;
+      if (holds) {
+        const k = 1 - run;
+        hold.at.lerp(kept.at, k);
+        hold.fingers.lerp(kept.fingers, k);
+        hold.palm.lerp(kept.palm, k);
+        hold.pole.lerp(kept.pole, k);
+      }
       hold.at.lerp(h.at, 1 - free);
       hold.fingers.lerp(h.fingers, 1 - free);
       hold.palm.lerp(h.palm, 1 - free);
       hold.pole.lerp(h.pole, 1 - free);
-      for (let i = 0; i < 4; i++) hold.open[i] = lerp(h.open[i], lerp(0.55 - 0.1 * i, 0.12, run), free);
-      hold.thumb = lerp(h.thumbs, lerp(0.6, 0.15, run), free);
+      for (let i = 0; i < 4; i++)
+        hold.open[i] = lerp(h.open[i], holds ? lerp(kept.open[i], 0.12, run) : lerp(0.55 - 0.1 * i, 0.12, bend), free);
+      hold.thumb = lerp(h.thumbs, holds ? lerp(kept.thumbs, 0.15, run) : lerp(0.6, 0.15, bend), free);
       figure.hand(S, hold);
     }
     e2.order = 'XYZ';

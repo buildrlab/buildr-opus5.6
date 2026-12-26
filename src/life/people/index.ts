@@ -18,6 +18,7 @@ import { Mien, Hold, PINCH } from '../player/figure';
 import { Blanket } from './blanket';
 import { Body } from './body';
 import { Pulse, keepTime } from './clap';
+import { GAITS } from './gait';
 import { Ways, hears } from './habits';
 import { Flock } from '../wild/herds';
 import { insideCollider, type Flow, type Nav } from '../nav';
@@ -63,7 +64,7 @@ export class Islander<Id extends AnyId = PersonId> {
   state = 'work';
   round = 0;
   /** Wishes for this frame. */
-  goal = { yaw: 0, speed: 0, turn: 5 };
+  goal = { yaw: 0, speed: 0, turn: 5, most: 7 };
   /** On a trail: how far along, and which way they are going. */
   s = 0;
   way: Way | null = null;
@@ -1041,7 +1042,13 @@ export class People implements Asked {
   private saunter(p: Islander<AnyId>, at: THREE.Vector3, left: number, pace: number): void {
     const G = p.goal;
     G.yaw = Math.atan2(at.x - p.position.x, at.z - p.position.z);
-    G.turn = 2.6;
+    G.turn = 4;
+    G.most = 3 - p.body!.old;
+    // Whatever their hands were at when they stood, they walk as they walk.
+    if ((p.now?.pose ?? 'stand') === 'stand' && !p.shown) {
+      p.ways?.finish();
+      if (!p.ways?.out) p.body!.busyHands = 0;
+    }
     // Turned most of the way before he sets off, and slower for the last of it.
     const off = Math.abs(wrapAngle(G.yaw - p.yaw));
     G.speed = off > 0.9 ? 0 : Math.min(pace, 0.3 + left);
@@ -1177,6 +1184,7 @@ export class People implements Asked {
     const folk = this.shop.make(look, this.own);
     const body = new Body(folk, look.scale, this.floor, p.n * 0.37 + 0.21);
     body.old = smooth(0.5, 1, look.face?.bones?.age ?? 0);
+    if (local(p)) body.gait = GAITS[p.id];
     if (p.id === 'tadhg') folk.rig.get('head').scale.setScalar(1.17);
     p.body = body;
     if (local(p)) p.ways ??= new Ways(p.id, p.n);
@@ -1312,6 +1320,7 @@ export class People implements Asked {
     b.brow = b.frown = 0;
     p.goal.speed = 0;
     p.goal.turn = 5;
+    p.goal.most = 7;
     if (p.posted) this.posture(p, dt);
     else if (!local(p)) bearing(p, now);
     else if (p.visit) this.company.pose(p, dt, st);
@@ -1749,7 +1758,7 @@ export class People implements Asked {
       b.speed = damp(b.speed, G.speed, G.speed > b.speed ? 3.2 : 6, dt);
       if (b.speed < 0.02) b.speed = 0;
       const turn = wrapAngle(G.yaw - p.yaw);
-      p.yaw += clamp(turn * (1 - Math.exp(-G.turn * dt)), -7 * dt, 7 * dt);
+      p.yaw += clamp(turn * (1 - Math.exp(-G.turn * dt)), -G.most * dt, G.most * dt);
       if (p !== this.minder && (!p.way || p.talking || p.astray || p.posted || p.loose)) {
         p.position.x += Math.sin(p.yaw) * b.speed * dt;
         p.position.z += Math.cos(p.yaw) * b.speed * dt;

@@ -737,3 +737,7 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 731 | On a laptop, words lay across her in the match, the chase, the bicycle and the rescue. | They are clear of her, and every hold in the eight games of the week works from a key as well as the mouse. |
 | 732 | On a phone, the big button in handball, on the pitch and on the moor was a bare hand. | It says Puck, Serve, Hit, Kick or Strike, whichever comes next. |
 | 733 | How to play said to whistle for Packie in the fog, but the whistle is for the dog. | It says to call out to him, and that he whistles back. |
+| 734 | The mountains across the water were one flat hazy shape, in nearly every view from the beach. | Three ranges stand one behind another, each paler and bluer, with gullies, moving patches of sun, and the pale cone of Errigal. |
+| 735 | The beach was dotted with evenly spaced stones, like a pattern. | Shingle lies in drifts and lines, small at the edges, with bare sand between. |
+| 736 | The islanders all walked alike, set off with a snap of the knee, and kept their arms folded as they went. | Each has a walk of their own: Packie favours a bad hip, Tadhg bounces, Ingrid has her hands in her pockets. They set off, stop and turn at a human speed. |
+| 737 | In a hurling back-swing her elbow passed through her chest. | It stays in front of her. |
