@@ -2490,16 +2490,17 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     state.player.yaw = yaw;
     // Near enough to reach it.
     if (low) {
-      let left = Math.min(1.6, Math.hypot(at.x - p.x, at.z - p.z) - 0.72);
+      // By how far there is still to go: her own legs carry her as well.
+      let steps = 1.6;
       yield () => {
-        if (left <= 0) return true;
-        const d = Math.min(left, game.clock.dt * 1.5);
-        left -= d;
-        const [x, z] = [p.x + Math.sin(yaw) * d, p.z + Math.cos(yaw) * d];
+        const left = Math.min(steps, Math.hypot(at.x - p.x, at.z - p.z) - 0.72);
+        if (left <= 0.02) return true;
+        const pace = Math.min(1.5, left / Math.max(game.clock.dt, 1e-3));
+        steps -= pace * game.clock.dt;
+        const [x, z] = [p.x + Math.sin(yaw) * 0.12, p.z + Math.cos(yaw) * 0.12];
         if (colliders.blocks(x, p.y + 0.7, z, 0.2)) return true;
-        p.set(x, world.heightAt(x, z), z);
-        state.player.velocity.set(Math.sin(yaw) * 1.5, 0, Math.cos(yaw) * 1.5);
-        return left <= 0;
+        state.player.velocity.set(Math.sin(yaw) * pace, 0, Math.cos(yaw) * pace);
+        return false;
       };
       state.player.velocity.set(0, 0, 0);
     }
