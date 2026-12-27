@@ -72,6 +72,7 @@
   #ui.chased:has(.say.on) .chase:not(.turn) .ch-tip { opacity: 0; }
 }
 @media (orientation: landscape) and (max-height: 480px) {
+  .ch-eye { left: auto; right: calc(var(--safe) + 116px); translate: none; }
   [data-device='touch'] .ch-tip { bottom: calc(var(--edge, var(--safe)) + 6px); max-width: calc(100% - 370px); font-size: 16px; padding-block: 5px; }
 }
 .chased .eight { display: none !important; }

@@ -28,7 +28,7 @@
 .lm-key[data-state='now'] { color: #24170a; text-shadow: none; background: var(--lamp); border-color: #fff2d6; box-shadow: 0 0 0 5px rgb(255 207 125 / 0.45), 0 0 34px var(--lamp); }
 .lm-key[data-state='now'] kbd { color: #24170a; border-color: rgb(36 23 10 / 0.5); background: none; }
 .loom .lm-turn { width: 62px; height: 62px; padding: 0; border-radius: 50%; border: 2px solid rgb(235 230 214 / 0.4); background: rgb(7 20 25 / 0.6); font-size: 24px; flex: none; opacity: 0; visibility: hidden; touch-action: none; transition: none; }
-.loom[data-part='turns'] .lm-turn { opacity: 0.55; visibility: visible; }
+.loom[data-part='turns'] .lm-turn { opacity: 0.55; visibility: inherit; }
 .loom[data-turn='left'] [data-tap='left'], .loom[data-turn='right'] [data-tap='right'] { opacity: 1 !important; color: #24170a; background: var(--lamp); border-color: #fff2d6; box-shadow: 0 0 0 6px rgb(255 207 125 / 0.45), 0 0 34px var(--lamp); animation: lm-turn 0.5s ease-in-out infinite alternate; }
 @keyframes lm-turn { to { scale: 1.12; } }
 .loom:not([data-mode='weave']) :is(.lm-paper, .lm-keys, .lm-tip, .lm-word) { visibility: hidden; opacity: 0; }

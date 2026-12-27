@@ -55,6 +55,10 @@ export class Finish {
     this.root.className = 'finish';
     this.root.setAttribute('role', 'status');
     parent.append(this.root);
+    // The card goes when its game does, however that came about. Left up, it was not seen but still took every tap.
+    new MutationObserver(() => {
+      if (this.ending && !parent.classList.contains('on')) this.show(null);
+    }).observe(parent, { attributes: true, attributeFilter: ['class'] });
     this.root.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('button');
       if (!b || !this.ending) return;

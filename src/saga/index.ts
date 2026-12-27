@@ -2424,7 +2424,8 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       position.y = hers ? this.her.y - 0.12 : near.y * 0.5 + far.y * 0.5 - 0.02;
       this.between(position, far, near);
       target.copy(far).addScaledVector(this.side, hers ? 0.04 : 0.05);
-      target.y -= 0.1 + LOW * this.offer;
+      // On a tall screen what is held up is shown along the top, so the face goes under it.
+      target.y -= 0.1 + (LOW * (1 - narrow) - 0.13 * narrow) * this.offer;
       this.deps.camera.sharp = position.distanceTo(far);
       this.glow.copy(far).addScaledVector(v, hers ? -1.15 : -0.8).addScaledVector(this.side, 0.4);
       this.glow.y += 0.4;

@@ -3362,7 +3362,9 @@ export class Game {
         const d = Math.hypot(u.position.x - p.position.x, u.position.z - p.position.z);
         // Two people side by side: the one she has come to see, and not the one she has just spoken to.
         const come = u.rank === 0.5 && !!goal && !this.ui.speaking && Math.hypot(goal.x - u.position.x, goal.z - u.position.z) < 0.7;
-        if (d > u.radius + (come ? 1.5 : 0) || Math.abs(u.position.y - p.position.y) > 4) continue;
+        // What she has been sent to is met from a little farther off, or somebody running goes by just outside it.
+        const sent = come || (!!goal && !this.state.lockup && u.rank < 1 && Math.hypot(goal.x - u.position.x, goal.z - u.position.z) < 0.7);
+        if (d > u.radius + (sent ? 1.5 : 0) || Math.abs(u.position.y - p.position.y) > 4) continue;
         const score = u.rank * 10 + d - (come ? 4 : 0);
         if (score < bestScore && u.label()) [best, bestScore] = [u, score];
       }

@@ -64,7 +64,7 @@
 .g-point.right { translate: calc(-50% + min(33vw, 330px)) -50%; rotate: 90deg; }
 /* All the games, on one card. */
 .g-games { position: absolute; inset: 0; margin: auto; width: min(560px, calc(100vw - 2 * var(--safe))); height: max-content; max-height: calc(100vh - 2 * var(--edge, var(--safe))); max-height: calc(100dvh - 2 * var(--edge, var(--safe))); box-sizing: border-box; padding: 16px; display: flex; flex-direction: column; gap: 11px; border-radius: 6px; background: rgb(7 20 25 / 0.92); opacity: 0; visibility: hidden; transition: opacity 0.2s, visibility 0.2s; }
-.g-games.on { opacity: 1; visibility: visible; pointer-events: auto; }
+.g-games.on { opacity: 1; visibility: inherit; pointer-events: auto; }
 .g-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 .g-tabs button { font: italic 21px/1.2 'Fell', Georgia, serif; }
 .g-tabs .now { border-color: var(--lamp); color: var(--lamp); }

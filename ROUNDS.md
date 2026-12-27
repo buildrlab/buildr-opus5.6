@@ -1060,3 +1060,6 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 1054 | She stopped at what she was going to for just over a second, and then ran on past it. | She waits until the stick is let go, or three seconds. |
 | 1055 | Ten seconds at the top of the pass had nothing to do and no goal. | Half of what is said there is said on the way. |
 | 1056 | In Safari the eight houses still stretched over the goal, and They have lost you ran out of its box. | Both have a width of their own. |
+| 1057 | Running straight at the boat in Maghera she passed a metre outside its button, and into the sea. | What she has been sent to is met from farther off. |
+| 1058 | On a sideways phone the guards' eye touched the goal. | It stands at the other side. |
+| 1059 | The two letters covered Colm's eyes while he spoke of them. | His face goes under them. |

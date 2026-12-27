@@ -19,7 +19,7 @@
 @keyframes cue-touch { from { box-shadow: 0 0 0 0 rgb(255 207 125 / 0.95); } to { box-shadow: 0 0 0 26px rgb(255 207 125 / 0); } }
 
 .finish { position: absolute; left: 50%; bottom: calc(var(--edge, var(--safe)) + 12px); translate: -50% 14px; width: max-content; max-width: min(560px, calc(100vw - 2 * var(--safe))); box-sizing: border-box; padding: 18px 26px 22px; text-align: center; border-radius: 6px; background: rgb(7 20 25 / 0.86); opacity: 0; visibility: hidden; transition: opacity 0.3s, translate 0.3s, visibility 0.3s; }
-.finish.on { opacity: 1; visibility: visible; translate: -50% 0; pointer-events: auto; }
+.finish.on { opacity: 1; visibility: inherit; translate: -50% 0; pointer-events: auto; }
 .finish h2 { margin: 0 0 6px; font: italic 23px/1.2 'Fell', Georgia, serif; }
 .finish p { margin: 0; }
 .finish .f-result { font: 500 clamp(30px, 5vw, 44px)/1.1 'Alegreya Sans', sans-serif; font-variant-numeric: lining-nums; text-wrap: balance; }
