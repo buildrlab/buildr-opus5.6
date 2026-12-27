@@ -415,6 +415,7 @@ export const chapters: Chapter[] = [
         lines: [
           you('Did you take your good coat out in that?'),
           felt('warm', line("I left it on the wall, in a bag. It's for funerals and finals, and I wasn't sure which I would want.")),
+          line("I gave it a good brush for Friday. There isn't a mark on it."),
           line("You're Una's. You row like her. She never looked where she was going either."),
           felt('warm', line("I sat behind her at school. She let me copy. I've a very good hand, and it is all hers.")),
           you('Somebody left a lantern on the slip for us.'),

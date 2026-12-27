@@ -41,7 +41,7 @@ export function turnSounds(events: EventBus, desk: () => { mixer: Mixer; music: 
     if (of === 'draw') { place('smoke-in', 0.3, { delay: 0.3, rate: vary(0.06) }); breath = { at: t + 2.95, from: position }; }
     if (of === 'stir') place('growl', 0.22, { reach: 9, delay: 0.55, rate: 1.05 });
     if (of === 'hush') { mixer.play('shush', 0.2, { pan: -0.1, room: 0.04 }); place('pat', 0.34, { delay: 0.35, rate: 0.95 }); }
-    if (of === 'missed') { breath = undefined; place('cloth', 0.4, { delay: 0.35 }); place('rock', 0.42, { delay: 0.45, rate: 0.8 }); boots(2, 0.7, 0.34, 1); folk.guard('garda2', again++ ? [{ text: 'There it is again.', hold: 1.95 }, { text: 'That sheep has a cough.', hold: 2.2 }] : [{ text: "Who's there?", hold: 1.95 }, { text: 'A sheep.', hold: 2 }], position); }
+    if (of === 'missed') { breath = undefined; place('cloth', 0.4, { delay: 0.35 }); place('rock', 0.42, { delay: 0.45, rate: 0.8 }); boots(2, 0.7, 0.34, 1); folk.guard('garda2', again++ ? (again > 2 ? [{ text: 'Is that the same sheep?', hold: 1.95 }, { text: 'She should be in her bed.', hold: 2.1 }] : [{ text: 'There it is again.', hold: 1.95 }, { text: 'That sheep has a cough.', hold: 2.2 }]) : [{ text: "Who's there?", hold: 1.95 }, { text: 'A sheep.', hold: 2 }], position); }
     if (of === 'settles') { place('cloth', 0.28); place('rock', 0.26, { delay: 0.2, rate: 0.75 }); }
     if (of === 'goes') { breath = undefined; place('cloth', 0.32, { delay: 0.1 }); boots(9, 1, 0.48, 0.83); folk.guard('garda2', [{ text: 'Good night to you.', hold: 2 }], position); }
     if (of === 'seen') for (let i = 0; i < 4; i++) place('cloth', 0.34, { delay: 0.35 + 0.22 * i, reach: 14, rate: 1.15 * vary(0.12) });

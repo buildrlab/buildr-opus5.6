@@ -17,7 +17,7 @@ const since: Record<PersonId, readonly (StoryLine[] | Which)[]> = {
   nora: [
     by({ leaving: say('You said you would come back in the summer. Everybody says the summer.', "There's your stone. I let nobody sit on it.") },
       say('You stayed. I thought I might have dreamt it, only I dream very plain things.', "That's your own stone there. It was anybody's before.")),
-    say('We buried Manus where he can see the far field. Packie picked the place.', 'The half of the mainland came. Manus would have stood at the back.'),
+    say('We buried Manus in his own field. Packie picked the place.', 'The half of the mainland came. Manus would have stood at the back.'),
     say("My grandfather never had a grave. Now his name is on my mother's stone.", 'It says: he got her there. The man charged by the letter, so we kept it short.'),
     say("I can whistle the first two notes. I did it this morning, and Bosun came.", 'He was very polite about it when he saw it was me.'),
     say('We light the harbour lamp every night now. We take it in turns.', 'The county wrote to ask who pays for the oil. We wrote back and said: you do.'),
