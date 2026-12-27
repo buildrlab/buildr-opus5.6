@@ -486,12 +486,17 @@ export class Game {
       position: from, radius: 4.2, rank: 4,
       // Tied up, or pulled in wherever she last left it.
       near: () => from.copy(boat.afloat.position.distanceTo(boat.mooring.position) < 1 ? boat.step.position : boat.afloat.position),
-      label: () => (boat.manned || this.state.player.riding || Math.abs(this.state.tide) > 0.5 || this.wantedHere(from) ? null : 'Take the currach out'),
+      label: () => (boat.manned || this.state.player.riding || Math.abs(this.state.tide) > 0.5 || this.wantedHere(from) || this.between ? null : 'Take the currach out'),
       act: () => this.director.run(this.launch()),
     });
     this.ctx.events.on('boat:stroke', ({ effort }) => {
       for (const side of [1, -1] as const) this.kick.step(boat.tip(side, v1), 'water', 4 + effort * 5, 0.7);
     });
+  }
+
+  /** The week is on its way from one thing to the next. A press meant for the last line of a scene would otherwise put her out to sea. */
+  private get between(): boolean {
+    return !!this.state.week && this.state.weekDay !== 8 && !this.task;
   }
 
   /** The next thing to do is just here, and nothing else should be offered in its place. */

@@ -228,7 +228,7 @@ export function* sitDown(night: Night, wall: FieldWall, stage: Stage, ui: Ui, cl
         now('look');
         still();
         hud.say('Too late, but he is looking over your head. Stay down.');
-        ui.say(missed++ ? [said('There it is again.'), said('That sheep has a cough.')] : [said("Who's there?"), said('A sheep.')]);
+        ui.say(missed++ ? (missed > 2 ? [said('Is that the same sheep?'), said('She should be in her bed.')] : [said('There it is again.'), said('That sheep has a cough.')]) : [said("Who's there?"), said('A sheep.')]);
         yield () => doing === 'smoke';
         tell('settles');
         yield 0.8;
