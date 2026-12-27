@@ -152,7 +152,7 @@ void main() {
     bore = beach * smoothstep(mix(4.5, 2.9, fair), mix(2.2, 1.3, fair), still) * smoothstep(0.02, 0.35, still); // further out it is only a swell, with no edge to it
     // steep in front of the crest, long behind it
     float up = surf.x > 0.5 ? smoothstep(min(2.2, gap * 0.4), 0.0, (1.0 - surf.x) * gap) : 0.0, dn1 = smoothstep(gap * 0.6, 0.0, behind) * smoothstep(0.0, 0.3, behind);
-    vSlopeAdd = toLand * bore * (0.45 + 0.35 * surf.y) * (dn1 * 0.22 - up * 0.7) * smoothstep(400.0, 120.0, L);
+    vSlopeAdd = toLand * bore * (0.45 + 0.35 * surf.y) * (dn1 * 0.22 - up * 0.7) * mix(smoothstep(400.0, 120.0, L), 0.85 * smoothstep(75.0, 12.0, L), smoothstep(0.35, 0.65, aStorm)); // under a dark sky the front of a small breaker, seen from up the strand, is a black dash
   }
   float chop = mix(0.10, 0.34, aStorm), close = smoothstep(90.0, 20.0, L);
   vec2 small = vec2(0.0);
@@ -179,7 +179,7 @@ void main() {
   float sun = skSunAt(vP);
   vec3 light = aAmbSky * 0.62 + aSunCol * sun * (0.16 + 0.30 * max(aSunDir.y, 0.0));
   vec3 c = body * light;
-  c *= 1.0 - 0.45 * gale * smoothstep(0.15, -0.75, big.w); // the troughs lie in the shade of the waves on either side
+  c *= 1.0 - 0.45 * gale * smoothstep(0.15, -0.75, big.w) * smoothstep(240.0, 50.0, L); // the troughs lie in the shade of the waves on either side
   // light through the back of a wave
   // the great sea by itself: how far ahead of its crest this is, in half widths, and how much of it there is
   vec2 way = vec2(${f(ROLLERS[0].x)}, ${f(ROLLERS[0].z)}); float ahead = 9.0, tall = 0.0;
@@ -194,10 +194,11 @@ void main() {
 
   // sky on the surface
   float nv = max(dot(n, -v), 0.0);
+  { float rough = max(gale, smoothstep(0.35, 0.65, aStorm)) * (1.0 - cave); nv = mix(max(nv, 0.12 * rough), 0.25, rough * 0.94 * smoothstep(20.0, 130.0, L)); } // far off, one dot of the picture holds many waves, seen from before and behind: their sum, not one face of one of them, or the sea is ruled with black dashes
   float fr = 0.025 + 0.90 * pow(max(1.0 - max(nv, 0.20 * gale + fair * (0.075 + 0.055 * paw - 0.045 * slick)), 0.0), 4.2); // rough water is never seen quite edge on
   fr *= mix(1.0, 0.72, smoothstep(60.0, 900.0, L)); fr *= 1.0 - beach * 0.62 * smoothstep(0.55, 0.05, depth); // the last thin sheet of it is broken and full of sand
-  { float face = bore * smoothstep(1.8, 0.2, (1.0 - surf.x) * gap); fr *= 1.0 - 0.55 * face; c *= 1.0 - 0.25 * face; }
-  vec3 r = reflect(v, n);
+  { float face = bore * smoothstep(1.8, 0.2, (1.0 - surf.x) * gap) * (1.0 - 0.92 * smoothstep(0.35, 0.65, aStorm) * smoothstep(25.0, 110.0, L)); fr *= 1.0 - 0.55 * face; c *= 1.0 - 0.25 * face; }
+  vec3 r = reflect(v, normalize(mix(n, vec3(0.0, 1.0, 0.0), 0.85 * max(gale, smoothstep(0.35, 0.65, aStorm)) * (1.0 - cave) * smoothstep(20.0, 130.0, L))));
   r.y = abs(r.y) + 0.02;
   r.y = mix(r.y, 0.26 + 0.55 * r.y, 0.85 * gale); r.y = mix(r.y, 0.10 + 0.20 * paw + 0.80 * r.y, fair * (0.85 - 0.5 * slick)); // water this rough mirrors a wide piece of sky at once, never the bright line at its foot by itself
   r = normalize(r);

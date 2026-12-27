@@ -21,7 +21,7 @@
 #ui .o-reach { pointer-events: auto; font-size: 21px; padding: 12px 24px; }
 #ui .o-reach[hidden] { display: none; }
 [data-device='touch'] .o-foot { padding-inline: 96px; }
-@media (max-width: 600px) {
+@media (max-width: 600px) and (min-height: 361px) {
   .o-clock { top: calc(var(--edge, var(--safe)) + 46px); font-size: 26px; }
   .o-people { left: var(--safe); translate: none; gap: 12px; }
   .o-people li { width: 74px; font-size: 15px; }

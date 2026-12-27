@@ -215,11 +215,11 @@ export class Shine {
     hm.frustumCulled = false; hm.renderOrder = 30;
     this.object.add(hm);
 
-    // --- flames: a small volume of burning gas behind each card, walked through a few steps at a time, so it has a near side
-    // and a far side and changes as you go round it
+    // --- flames: a few sheets of tongues behind each card, one in front of the other, so it has a near side and a far side and
+    // changes as you go round it. Each sheet is smooth by itself: stepping through one thin skin of fire left it speckled.
     const X = inst(bowls, bowls.map((b) => b.size));
     this.flame = X.a;
-    const steps = this.ctx.quality === 'low' ? 8 : this.ctx.quality === 'medium' ? 12 : 18;
+    const sheets = this.ctx.quality === 'low' ? 5 : this.ctx.quality === 'medium' ? 6 : 8;
     const fire = new THREE.ShaderMaterial({
       uniforms: { ...shared }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       // it glows, and it also hides a little of what is behind: against a bright sky a flame is still orange
@@ -240,28 +240,31 @@ export class Shine {
           float t = aTime, seed = fract((vFoot.x + vFoot.z) * 0.173), k = vFoot.w;
           vec3 ro = (cameraPosition - vFoot.xyz) / k, rd = normalize(vP - cameraPosition);
           float flat0 = max(length(rd.xz), 0.30), y1 = (vP.y - vFoot.y) / k;
-          float mid = -dot(ro.xz - lean(y1), rd.xz) / (flat0 * flat0), span = 1.30 / flat0, ds = span / ${steps}.0;
-          float s = mid - span * 0.5 + ds * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-          vec3 sum = vec3(0.0); float solid = 0.0, tall = (0.35 + 0.65 * vOn) * (1.02 + 0.10 * sin(t * 2.1 + seed * 9.0) * sin(t * 3.7));
-          for (int i = 0; i < ${steps}; i++, s += ds) {
-            vec3 p = ro + rd * s; float y = p.y + 0.02;
+          float mid = -dot(ro.xz - lean(y1), rd.xz) / (flat0 * flat0);
+          vec3 sum = vec3(0.0); float hide = 0.0, tall = (0.35 + 0.65 * vOn) * (1.02 + 0.10 * sin(t * 2.1 + seed * 9.0) * sin(t * 3.7));
+          for (int i = 0; i < ${sheets}; i++) {
+            float at = (float(i) + 0.5) / ${sheets}.0 - 0.5;
+            vec3 p = ro + rd * (mid + at * 0.60 / flat0); float y = p.y + 0.02;
             if (y < 0.0 || y > 1.75) continue;
             p.xz -= lean(p.y);
             // hot gas rolls as it rises
-            float n1 = texture2D(tNoise, vec2(p.x * 0.34 + seed, y * 0.20 - t * 0.31)).r, n2 = texture2D(tNoise, vec2(p.z * 0.34 + 0.37, y * 0.20 - t * 0.34 + seed)).r;
-            p.xz += (vec2(n1, n2) - 0.5) * 0.80 * min(y, 0.9);
-            // and tears into tongues that come loose at the top
-            float a = texture2D(tNoise, vec2((p.x * 0.8 + p.z * 0.6) * 1.25 + seed, y * 0.36 - t * 0.62)).r, b = texture2D(tNoise, vec2((p.z * 0.8 - p.x * 0.6) * 1.25 + 0.5, y * 0.36 - t * 0.68)).r;
-            float r = length(p.xz) / mix(0.34, 0.24, min(y, 1.0));
-            float f = 0.86 - r * r * (1.05 + 0.5 * r) - y / (1.10 * tall) + ((a + b) - 1.0) * (1.6 + 2.8 * y);
+            float n1 = texture2D(tNoise, vec2(p.x * 0.30 + seed, y * 0.22 - t * 0.42)).r, n2 = texture2D(tNoise, vec2(p.z * 0.30 + 0.37, y * 0.22 - t * 0.47 + seed)).r;
+            p.xz += (vec2(n1, n2) - 0.5) * 0.80 * min(y, 1.0);
+            // and tears into tongues, with finer ones licking up between them
+            float u = p.x * 0.8 + p.z * 0.6, v = p.z * 0.8 - p.x * 0.6;
+            float a = texture2D(tNoise, vec2(u * 1.35 + seed + at, y * 0.34 - t * 0.66)).r, b = texture2D(tNoise, vec2(v * 1.35 + 0.5 - at, y * 0.36 - t * 0.74)).r;
+            float lick = texture2D(tNoise, vec2((u + v) * 2.9 + at * 3.0, y * 0.62 - t * 1.25)).r;
+            float r = length(p.xz) / mix(0.37, 0.13, smoothstep(0.0, 1.25, y));
+            float f = 0.80 - 1.15 * r * r - y / (1.12 * tall) - 1.2 * smoothstep(0.80, 1.5, y) + (a + b - 1.0) * (1.1 + 2.1 * y) + (lick - 0.5) * (0.5 + 1.1 * y);
             if (f < 0.0) continue;
-            // it burns in a thin skin, where the gas meets the air
-            float skin = smoothstep(0.0, 0.05, f) * (0.30 + 1.25 * exp(-f * 7.0)), root = smoothstep(0.0, 0.30, y);
-            float hot = clamp(1.05 - 0.75 * y + 0.35 * f, 0.0, 1.0);
-            vec3 c = mix(vec3(1.0, 0.17, 0.016), vec3(1.0, 0.40, 0.065) * 2.0, hot * hot) * mix(0.35, 1.0, root);
-            sum += c * skin * ds; solid += skin * ds * mix(0.4, 1.0, root);
+            // red where it meets the air, and yellow at the heart of it
+            float thick = smoothstep(0.0, 0.20, f), heart = smoothstep(0.25, 1.05, f) * (1.0 - 0.45 * y), root = smoothstep(0.0, 0.22, y);
+            vec3 c = mix(vec3(0.75, 0.10, 0.009), vec3(1.35, 0.324, 0.038), smoothstep(0.0, 0.40, f));
+            c = mix(c, vec3(2.6, 1.09, 0.22), heart * heart) * mix(0.55, 1.3, lick) * mix(0.35, 1.0, root);
+            sum += c * thick * (1.0 - hide * 0.75);
+            hide += (1.0 - hide) * thick * mix(0.45, 0.80, heart) * mix(0.5, 1.0, root) * ${(2.75 / sheets).toFixed(3)};
           }
-          vec3 col = sum * 2.7; float hide = 1.0 - exp(-solid * 2.6);
+          vec3 col = sum * ${(2.15 / sheets).toFixed(3)};
           // a little smoke above, seen only by day
           { float up = smoothstep(0.42, 0.62, vQ.y) * smoothstep(1.0, 0.72, vQ.y), w = vQ.x / (0.30 + 0.55 * vQ.y);
             float sm = texture2D(tNoise, vec2(vQ.x * 0.16 + seed, vQ.y * 0.30 - t * 0.10)).r * 0.6 + texture2D(tNoise, vec2(vQ.x * 0.42 + seed, vQ.y * 0.62 - t * 0.21)).r * 0.4;

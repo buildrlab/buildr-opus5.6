@@ -58,7 +58,7 @@
 /* Under the thumbs. */
 [data-device='touch'] .b-play { width: 100%; justify-content: space-between; gap: 6px; }
 [data-device='touch'] #ui .b-pad, #ui[data-device='touch'] .b-pad { width: clamp(84px, 25vw, 124px); height: clamp(84px, 25vw, 124px); }
-@media (max-width: 600px) {
+@media (max-width: 600px) and (min-height: 361px) {
   /* Clear of the two buttons in the corner. */
   .b-top { left: calc(var(--safe) - 6px); translate: none; width: calc(100% - 2 * var(--safe) - 48px); }
   .b-title { font-size: 21px; }

@@ -342,12 +342,23 @@ export class Post {
   private height = 1;
   private levels: number;
 
+  /** The first thing a slow machine does without, before the picture gets any less sharp. False if it had none. */
+  rougher(): boolean {
+    if (this.quality === 'high' || !this.target.samples) return false;
+    this.target.samples = 0;
+    this.target.dispose();
+    return true;
+  }
+
   constructor(
     private renderer: THREE.WebGLRenderer,
     private quality: Quality,
   ) {
     const type = THREE.HalfFloatType;
-    this.target = new THREE.WebGLRenderTarget(4, 4, { type, samples: quality === 'high' ? 4 : 0 });
+    // Hair, rope and fur are finer than a dot on a small screen, and tear along their edges without this. Not every phone can do it on a picture this deep.
+    const gl = renderer.getContext() as WebGL2RenderingContext;
+    const can = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) as Int32Array | null;
+    this.target = new THREE.WebGLRenderTarget(4, 4, { type, samples: quality === 'high' ? 4 : can?.includes(2) ? 2 : can?.includes(4) ? 4 : 0 });
     this.target.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
     this.levels = quality === 'low' ? 5 : 6;
     for (let i = 0; i < this.levels; i++) {

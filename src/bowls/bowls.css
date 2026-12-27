@@ -21,7 +21,7 @@
 .bw-power.on { opacity: 1; }
 .bw-power b { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #ebe6d6, var(--lamp) 85%, #ff7a4a); transform-origin: left; }
 [data-device='touch'] .bw-foot { padding-inline: 130px; }
-@media (max-width: 600px) {
+@media (max-width: 600px) and (min-height: 361px) {
   .bw-throw { font-size: 26px; top: calc(var(--edge, var(--safe)) + 26px); }
   .bw-best { top: calc(var(--edge, var(--safe)) + 56px); font-size: 16px; }
   .bw-road { width: 50vw; }

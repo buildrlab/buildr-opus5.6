@@ -38,7 +38,7 @@
 .s-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; pointer-events: auto; }
 .s-bar button.now { background: var(--lamp); border-color: var(--lamp); color: #24170a; }
 .s-bar button.now kbd { color: #24170a; border-color: rgb(36 23 10 / 0.5); background: none; }
-@media (max-width: 600px) {
+@media (max-width: 600px) and (min-height: 361px) {
   .s-title { font-size: 21px; }
   .s-tip { font-size: 16px; }
   .s-lane { height: 62px; }

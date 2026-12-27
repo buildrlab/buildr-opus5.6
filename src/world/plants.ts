@@ -200,7 +200,13 @@ const plantVertex = (kind: Kind) => /* glsl */ `
       : 'keep *= smoothstep(0.66, 0.34, sp.r + (aSeed.w - 0.5) * 0.44);'}
   float bare = smoothstep(0.05, 0.22, sp.b) * smoothstep(0.80, 0.45, sp.b) * smoothstep(9.0, 6.0, y); // sand blown in among it, as the ground is painted
   keep *= smoothstep(0.52, 0.28, sp.b + bare * (0.20 + 1.5 * (0.50 - texture2D(tNoise, root * 0.115).r)) + (fineN - 0.5) * 0.25);
-  keep *= smoothstep(0.76, 0.84, gn.y + (fineN - 0.5) * 0.10) * step(1.4, y);
+  float roots = smoothstep(0.76, 0.84, gn.y + (fineN - 0.5) * 0.10);
+  ${kind === 0 ? `if (uFar[1].z > 0.5 && gn.y < 0.90 && y > 48.0) { // on Slieve League grass stands as steep as the ground is painted green: see hold in land.ts
+    float tg = texture2D(tNoise, vec2(dot(root, vec2(0.5, 0.86)) * 0.036, y * 0.0065)).r, sc = texture2D(tNoise, root * 0.023).b;
+    float hold = 0.610 + (0.5 - tg) * 0.42 + (sc - 0.5) * 0.18 - (lie.b * 0.6 + sp.a * 0.4 - 0.5) * 0.10 - 0.155 * smoothstep(-120.0, -20.0, root.x);
+    roots = max(roots, smoothstep(0.02, 0.07, gn.y - hold) * smoothstep(0.52, 0.60, gn.y));
+  }` : ''}
+  keep *= roots * step(1.4, y);
   // the ground over the sea cave's mouth is only there on the map, and the spray keeps the shelf beside it bare
   if (y < 10.5) { vec2 cq = skCaveUW(root); keep *= max(smoothstep(6.0, 9.0, y), smoothstep(30.0, 40.0, length(cq))) * (1.0 - step(-8.0, cq.x) * step(cq.x, 12.0) * step(abs(cq.y), 8.5)); }
   float aloft = step(2000.0, skPitch(root).z); // Slieve League is grass to the top; only the island's own summit is bare
@@ -264,7 +270,7 @@ const plantVertex = (kind: Kind) => /* glsl */ `
   #ifdef SK_SPRIG
   // on a small machine most of the grass on a heath is heather: the same few leaves, shorter and stiffer, fat above the middle and in flower
   float sprig = heath * step(fract(aSeed.w * 9.7), 0.86) * (1.0 - mown);
-  H *= mix(1.0, 0.70, sprig); bend *= mix(1.0, 0.6, sprig);
+  H *= mix(1.0, 0.50 + 0.14 * fract(position.z * 23.0 + aSeed.w * 3.0), sprig); bend = mix(bend, bend * 0.6 + aOff.xy * 2.6, sprig); // low and spreading, its stems leaning out of one root: upright they stood like lavender
   H *= uSize > 100.0 ? mix(0.5, 1.0, smoothstep(14.0, 55.0, camD)) : 1.0; // made for far off: up close it would stand like stakes
   float close1 = uSize > 40.0 ? smoothstep(13.0, 4.0, camD) : 0.0; H *= mix(1.0, 0.45 + 0.85 * fract(position.z * 7.3 + aSeed.w * 3.1), close1); bend += (fract(vec2(position.z * 13.7, position.z * 5.9) + aSeed.zw * 7.0) - 0.5) * 1.5 * close1;
   #else
@@ -323,8 +329,8 @@ const plantColor = (kind: Kind) => /* glsl */ `
   vCol = mix(vCol, mix(vec3(0.200, 0.200, 0.075), vec3(0.330, 0.235, 0.165), smoothstep(0.55, 0.75, t)), bent);
   vCol = mix(vCol, mix(vec3(0.040, 0.066, 0.026), vec3(0.120, 0.150, 0.056), t) * (0.8 + 0.5 * hue), reed * 0.85);
   vCol = mix(vCol, vec3(0.40, 0.42, 0.29), gust * t * 0.30 * pw);
-  { vec3 bell = mix(vec3(0.440, 0.200, 0.310), vec3(0.340, 0.215, 0.335), fract(aSeed.z * 5.3 + position.z));
-    vCol = mix(vCol, mix(vec3(0.112, 0.118, 0.045), bell * (0.46 + 0.52 * fract(position.z * 17.0)), smoothstep(0.12, 0.6, t)) * (0.85 + 0.3 * fineN), sprig); }` : kind === 1 ? /* glsl */ `
+  { vec3 bell = mix(vec3(0.400, 0.175, 0.262), vec3(0.300, 0.175, 0.262), fract(aSeed.z * 5.3 + position.z));
+    vCol = mix(vCol, mix(vec3(0.112, 0.118, 0.045), bell * (0.46 + 0.52 * fract(position.z * 17.0)), smoothstep(0.30, 0.95, t + (fract(position.z * 29.0 + aSeed.z * 7.0) - 0.5) * 0.4)) * (0.72 + 0.42 * fineN), sprig); }` : kind === 1 ? /* glsl */ `
   vec3 bell = mix(vec3(0.350, 0.155, 0.240), vec3(0.420, 0.250, 0.345), aSeed.z);
   bell = mix(bell, vec3(0.17, 0.155, 0.05), step(0.74, fract(aSeed.w * 13.7)));
   vCol = mix(vec3(0.100, 0.108, 0.042), bell, smoothstep(0.30, 0.80, t)) * (0.96 + 0.5 * fineN);` : kind === 3 ? /* glsl */ `

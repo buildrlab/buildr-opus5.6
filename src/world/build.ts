@@ -58,6 +58,8 @@ export type Bare = [number, number, number];
 /** The eight corners a field stone is cut from */
 const SIDES = [[1, -0.52], [1, 0.52], [0.68, 1], [-0.62, 1], [-1, 0.52], [-1, -0.52], [-0.70, -1], [0.62, -1]];
 /** How dark the side of a stone is, well in between its faces, for each of its eight sides. stones.ts has the same. */
+/** And at the corner where that side meets the one before it: half way between the two, or the edge would be drawn with a ruler */
+const cornerDark = (i: number, bare: Bare, cope: boolean) => (sideDark(i % 8, bare, cope) + sideDark((i + 7) % 8, bare, cope)) / 2;
 const sideDark = (i: number, [left, right, above]: Bare, cope: boolean) => {
   const end = i === 0 || i === 1 || i === 7 ? right : i === 2 || i === 6 ? 0 : left, e = i === 2 ? above : i === 1 || i === 3 ? Math.max(end, above * 0.75) : end;
   return (cope && (i === 0 || i === 4) ? 0.62 : i === 2 ? 0.95 : 0.85) * (1 - e) + [0.08, 0.1, 0, 0.1, 0.08, 0.4, 0.4, 0.4][i] * e;
@@ -347,10 +349,10 @@ export class Builder {
     }) : [], bands = [rims[0], ...swell, rims[1]];
     // round the sides, where only the joints show them; nothing sees underneath
     for (const i of [0, 1, 2, 3, 4, ...(left > 0.25 ? [5] : []), ...(right > 0.25 ? [7] : [])]) {
-      const p = ring[i], q = ring[(i + 1) % 8], ex = q[0] - p[0], ey = q[1] - p[1], way = Math.abs(ex * sz + ey * cz) > 0.8 * Math.abs(ex * cz - ey * sz) ? end : -100; // by how steep it really is: a coping stone is narrow and tall, and its shoulders stand nearly upright
-      const dim = sideDark(i, bare, cope), rim = crown ? Math.min(dim, 0.5) : dim, last = bands.length - 1; // light comes in a little way from the front and from the back
+      const way = end; // the paint shader goes over to the picture from above by how steep it really is, along a ragged line
+      const dims = [cornerDark(i, bare, cope), cornerDark(i + 1, bare, cope)], last = bands.length - 1; // light comes in a little way from the front and from the back
       const n = (i + 1) % 8;
-      for (let k = 1; k < bands.length; k++) for (const [e, c] of [[k - 1, i], [k, i], [k, n], [k - 1, i], [k, n], [k - 1, n]]) this.vert(bands[e].P[c], bands[e].N[c], shade, way, e && e < last ? dim : rim);
+      for (let k = 1; k < bands.length; k++) for (const [e, c] of [[k - 1, i], [k, i], [k, n], [k - 1, i], [k, n], [k - 1, n]]) { const dim = dims[c === i ? 0 : 1]; this.vert(bands[e].P[c], bands[e].N[c], shade, way, e && e < last ? dim : crown ? Math.min(dim, 0.5) : dim); }
     }
     this.heart = null;
   }
@@ -375,8 +377,8 @@ export class Builder {
       const side = open ? i : [0, 2, 4, 6][i], e = side < 2 || side === 7 ? right : side === 2 || side === 6 ? 0 : left; if (side === 6 || (!o.thin && !(side === 2 ? above : side === 1 || side === 3 ? above || e : e))) continue;
       const j = (i + 1) % n, a = ring[i], b = ring[j], N = [1, -1].map((m) => [a, b].map((q) => go(q[0] / w, (q[1] - h * 0.5) / h, m * 0.42))), // at its edges it leans half way to the face it meets, so that the light runs round the corner
         up = go(b[1] - a[1], a[0] - b[0], 0)[1] / Math.hypot(b[0] - a[0], b[1] - a[1]), way = up > 0.72 ? -100 : end, // laid from above only where it lies fairly level: on a steep side that would draw one speck out into a plain patch
-        dim = Math.min(side === 2 && above ? 1 : 0.8, sideDark(side, [left, right, above], cope));
-      for (const [f, c] of [[0, i], [1, i], [1, j], [0, i], [1, j], [0, j]]) this.vert(P[f][c], N[f][c === i ? 0 : 1], shade, way, dim);
+        dims = [side, side + 1].map((k) => Math.min(side === 2 && above ? 1 : 0.8, open ? cornerDark(k, [left, right, above], cope) : sideDark(side, [left, right, above], cope)));
+      for (const [f, c] of [[0, i], [1, i], [1, j], [0, i], [1, j], [0, j]]) this.vert(P[f][c], N[f][c === i ? 0 : 1], shade, way, dims[c === i ? 0 : 1]);
     }
   }
   /** What a rounded stone was made from, in the order stones.ts reads it, unless it is too big for the wall to say where its middle is */
@@ -758,7 +760,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           // (a boulder turns, and there the change is ragged; a hewn face changes only at its edge; and a rounded stone carries its own way with it)
           vec3 fc = abs(vEdge.x) + abs(vEdge.y) > 1e-4 ? bn : soft; if (fc == bn) rg = 0.0;
           float way = vEdge.x < -50.0 ? floor((-60.0 - vEdge.x) * 4.0 + 0.5) * 0.0490874 : floor(atan(fc.x, fc.z) * 1.27324 + 0.5 + rg * 0.6) * 0.785398;
-          skTan = (vEdge.x < -50.0 ? vEdge.x < -90.0 || bn.y + (texture2D(tNoise, vWP.xz * 1.7 + vWP.y).a - 0.5) * 0.5 > 0.62 : abs(fc.y) + rg * 0.35 > 1.25 * length(fc.xz)) ? vec3(0.0) : vec3(cos(way), 0.0, -sin(way));
+          skTan = (vEdge.x < -50.0 ? vEdge.x < -90.0 || abs(bn.y) + (texture2D(tNoise, vWP.xz * 1.7 + vWP.y).a - 0.5) * 0.5 > 0.62 : abs(fc.y) + rg * 0.35 > 1.25 * length(fc.xz)) ? vec3(0.0) : vec3(cos(way), 0.0, -sin(way));
           tq = skTan.x == 0.0 && skTan.z == 0.0 ? vWP.xz : vec2(dot(vWP, skTan), vWP.y); }
         ${table ? '' : `float pebble = 0.0; if (vEdge.x > 28.0 && vEdge.x < 32.0) { // a flat front, made to look the round stone it stands for
           vec2 e = vec2(vEdge.x - 30.0, vEdge.y), odd = fract(vColor.r * vec2(913.7, 571.3)) - 0.5; float slab = max(abs(e.x), abs(e.y)); // no two the same: each leans its own way, with one end or one side fuller than the other

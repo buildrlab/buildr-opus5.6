@@ -73,7 +73,11 @@ export function installAtmosphere() {
       vec3 skWorld = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
       vec3 skIn = skTomb(skWorld);
       float skSun = skSunAt(skWorld) * (1.0 - skIn.z);
-      if (aSilver > 0.0) material.diffuseColor = mix(material.diffuseColor, vec3(dot(material.diffuseColor, vec3(0.28, 0.58, 0.14))) * vec3(0.94, 1.0, 1.06), aSilver * (1.0 - skIn.z));`)
+      float skWarm = 0.0; // where a lantern reaches, the eye sees colours again: grey ground in an orange light and a blue sky came out pink
+      #if NUM_POINT_LIGHTS > 0
+        if (aSilver > 0.0) { vec3 skL = pointLights[ 0 ].position - geometryPosition; skWarm = min(1.0, pointLights[ 0 ].color.r) * exp(-dot(skL, skL) * 0.022); }
+      #endif
+      if (aSilver > 0.0) material.diffuseColor = mix(mix(material.diffuseColor, vec3(dot(material.diffuseColor, vec3(0.28, 0.58, 0.14))) * vec3(0.94, 1.0, 1.06), aSilver * (1.0 - skIn.z)), material.diffuseColor * vec3(0.92, 1.16, 0.86), skWarm);`)
     .replace('getDirectionalLightInfo( directionalLight, directLight );',
       'getDirectionalLightInfo( directionalLight, directLight );\n directLight.color *= skSun;');
   // The ground under a lantern gives its light back, up under a coat and round to the side that is turned away.

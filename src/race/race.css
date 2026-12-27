@@ -31,7 +31,7 @@
 .r-wind span { font: italic 17px/1 'Fell', Georgia, serif; }
 .race.over .r-wind { display: none; }
 [data-device='touch'] .r-foot { padding-inline: 130px; }
-@media (max-width: 600px) {
+@media (max-width: 600px) and (min-height: 361px) {
   .r-place { font-size: 50px; top: calc(var(--edge, var(--safe)) + 14px); }
   .r-clock { white-space: pre; top: calc(var(--edge, var(--safe)) + 68px); }
   .r-track { width: 54vw; }

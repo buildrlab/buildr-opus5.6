@@ -153,7 +153,7 @@
     visibility: hidden;
   }
 }
-@media (max-width: 600px) {
+@media (max-width: 600px) and (min-height: 361px) {
   [data-device='touch'] .puca:not(.over) .p-foot {
     padding-inline: 14px 130px;
   }
@@ -213,6 +213,6 @@
   visibility: hidden;
 }
 /* Held upright, the words go up out of the thumbs' way. */
-@media (max-width: 600px) {
+@media (max-width: 600px) and (min-height: 361px) {
   #ui[data-device='touch'] .puca:not(.over) .p-foot { bottom: calc(var(--edge, var(--safe)) + 146px); padding-inline: var(--safe); }
 }

@@ -31,7 +31,7 @@
 .pf-bar { display: flex; gap: 9px; pointer-events: auto; }
 .pocfada:has(.finish.on) :is(.pf-foot, .pf-shout, .pf-flag) { visibility: hidden; }
 [data-device='touch'] .pf-foot { padding-inline: 130px; }
-@media (max-width: 600px) {
+@media (max-width: 600px) and (min-height: 361px) {
   .pf-puck { font-size: 26px; top: calc(var(--edge, var(--safe)) + 26px); }
   .pf-best { top: calc(var(--edge, var(--safe)) + 56px); font-size: 16px; }
   .pf-way { width: 44vw; }

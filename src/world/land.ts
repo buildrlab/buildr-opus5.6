@@ -216,7 +216,7 @@ vec3 skTurf(vec2 xz, float heath, float y) {
   float d = smoothstep(0.36, 0.62, c + (b - 0.5) * 0.30);
   g *= mix(vec3(1.0), mix(vec3(0.84, 0.88, 1.04), vec3(1.13, 1.01, 0.96), d), 1.0 - w * 5.4);
   vec3 h = mix(vec3(0.112, 0.104, 0.052), vec3(0.176, 0.114, 0.118), smoothstep(0.33, 0.47, tone));
-  h = mix(h, vec3(0.250, 0.130, 0.180), smoothstep(0.46, 0.60, tone));
+  h = mix(h, mix(vec3(0.168, 0.118, 0.092), vec3(0.250, 0.130, 0.180), smoothstep(0.02, 0.125, w)), smoothstep(0.46, 0.60, tone)); // the pink is in the flowers: from far off a hillside of it, and underfoot brown litter with sprigs standing in it
   h = mix(h, vec3(0.210, 0.200, 0.060), smoothstep(0.64, 0.74, tone));
   float k = smoothstep(0.38 - w, 0.62 + w, heath + (b - 0.5) * 0.35);
   vec3 r = mix(g, h, k);
@@ -418,25 +418,27 @@ vec3 skQuartz(vec3 p, vec3 n) {
     c = mix(c, vec3(0.205, 0.190, 0.165), skHead(p) ? 0.0 : 0.45 * smoothstep(14.0, 6.0, up));
     return mix(c, vec3(0.022, 0.026, 0.026), smoothstep(4.0, 1.4, up));
   }
+  // a face that looks along that line has only one place on it, and every mark would be drawn out level from end to end: there the line across is used
+  if (abs(n.x * 0.5 + n.z * 0.86) + (texture2D(tNoise, p.xz * 0.021 + p.y * 0.017).r - 0.5) * 0.7 * length(n.xz) > abs(n.x * 0.86 - n.z * 0.5)) along = p.x * 0.86 - p.z * 0.5 + 37.0;
   float w1 = texture2D(tNoise, vec2(along * 0.0021, p.y * 0.0040)).r, w2 = texture2D(tNoise, vec2(along * 0.011, p.y * 0.017)).r;
   // the face itself is broken stone: blocks and scars of every size, wider than they are tall, each lit along its upper edge and dark beneath
   vec2 q = vec2(along + p.y * 0.10, p.y - along * 0.12), lift = vec2(0.30, 1.0);
   float f1 = texture2D(tNoise, q * vec2(0.017, 0.024)).r, f2 = texture2D(tNoise, q * vec2(0.058, 0.082) + 0.3).r, f3 = texture2D(tNoise, q * vec2(0.23, 0.31) + 0.7).g;
   float r1 = f1 - texture2D(tNoise, (q + lift * 5.0) * vec2(0.017, 0.024)).r, r2 = f2 - texture2D(tNoise, (q + lift * 1.6) * vec2(0.058, 0.082) + 0.3).r, r3 = f3 - texture2D(tNoise, (q + lift * 0.6) * vec2(0.23, 0.31) + 0.7).g;
   // the beds are tipped and gently folded; bent any harder they turn to marble. Every scar has slipped them up or down a little, so no band runs clean
-  float bed = p.y + p.z * 0.14 - p.x * 0.06 + (w1 - 0.5) * 19.0 + (w2 - 0.5) * 2.6 + (f1 - 0.5) * 5.5 + (f2 - 0.5) * 1.3;
-  float b1 = texture2D(tNoise, vec2(bed * 0.0125, along * 0.0011)).r, b2 = texture2D(tNoise, vec2(bed * 0.041, along * 0.0036 + 0.3)).r, b3 = texture2D(tNoise, vec2(bed * 0.14, along * 0.017 + 0.6)).r;
+  float bed = p.y + p.z * 0.14 - p.x * 0.06 + (w1 - 0.5) * 19.0 + (w2 - 0.5) * 2.6 + (f1 - 0.5) * 6.0 + (f2 - 0.5) * 2.0;
+  float b1 = texture2D(tNoise, vec2(bed * 0.0125, along * 0.0011)).r, b2 = texture2D(tNoise, vec2(bed * 0.041, along * 0.0045 + 0.3)).r, b3 = texture2D(tNoise, vec2(bed * 0.14, along * 0.021 + 0.6)).r;
   // rain and rockfall draw their own lines down the face, faintly
   float run = texture2D(tNoise, vec2(along * 0.034 + w2 * 0.25, p.y * 0.0060)).r, run2 = texture2D(tNoise, vec2(along * 0.11 + w2 * 0.5, p.y * 0.030)).r;
   float fine = smoothstep(420.0, 90.0, eye), rel = r1 * 1.05 + r2 * 0.95 + r3 * 0.85 * fine;
-  float tone = b1 * 0.30 + b2 * 0.34 + b3 * 0.18 + f1 * 0.08 + f2 * 0.07 + f3 * 0.08 * fine + 0.04 * (1.0 - fine) - 0.025;
+  float tone = b1 * 0.27 + b2 * 0.33 + b3 * 0.21 + f1 * 0.08 + f2 * 0.08 + f3 * 0.08 * fine + 0.04 * (1.0 - fine) - 0.025;
   vec3 c = mix(vec3(0.104, 0.100, 0.102), vec3(0.168, 0.157, 0.146), smoothstep(0.34, 0.47, tone));
   c = mix(c, vec3(0.246, 0.226, 0.198), smoothstep(0.45, 0.58, tone));
   // white quartzite in its own beds
   c = mix(c, vec3(0.430, 0.408, 0.368), smoothstep(0.55, 0.68, tone));
   // iron: whole bays and beds of the cliff are ochre or rust, others none at all; and a little green where copper and damp have got in
   float bay = texture2D(tNoise, vec2(along * 0.0052 + 0.2, bed * 0.0085)).r, iron = smoothstep(0.42, 0.60, bay * 0.60 + b2 * 0.26 + f2 * 0.14);
-  c = mix(c, c * mix(vec3(1.56, 1.06, 0.50), vec3(1.40, 0.74, 0.44), smoothstep(0.42, 0.58, b3 * 0.5 + b1 * 0.5)), iron * 0.74);
+  c = mix(c, c * mix(vec3(1.34, 1.04, 0.62), vec3(1.26, 0.84, 0.56), smoothstep(0.42, 0.58, f2 * 0.5 + b1 * 0.5)), iron * 0.62);
   c = mix(c, c * vec3(0.80, 0.98, 0.74), 0.55 * (1.0 - iron) * smoothstep(0.50, 0.64, texture2D(tNoise, vec2(bed * 0.021 + 0.5, along * 0.006)).r));
   c *= clamp(1.0 + rel * 1.35, 0.42, 1.60);
   // joints and dark clefts
@@ -445,7 +447,7 @@ vec3 skQuartz(vec3 p, vec3 n) {
   c *= 0.86 + 0.28 * texture2D(tNoise, vec2(along, p.y) * 0.21).a;
   { // ledges: a shelf every eight or ten metres that runs a while and gives out, grassed along the top, in shadow under the lip
     float sh = bed / 9.0 + (b1 - 0.5) * 2.0 + (f3 - 0.5) * 0.34 * fine, sf = fract(sh), sid = floor(sh), aw = fwidth(sh);
-    float runs = smoothstep(0.47, 0.60, textureLod(tNoise, vec2(along * 0.019 + sid * 0.31, sid * 0.17), 1.0).r * 0.75 + f2 * 0.25) * smoothstep(0.5, 0.15, aw) * smoothstep(12.0, 26.0, p.y);
+    float runs = smoothstep(0.47, 0.60, textureLod(tNoise, vec2(along * 0.024 + sid * 0.31, sid * 0.17), 1.0).r * 0.72 + f2 * 0.28) * smoothstep(0.5, 0.15, aw) * smoothstep(12.0, 26.0, p.y);
     float top = smoothstep(0.30 + 0.25 * f3, 0.06, sf), lipd = smoothstep(0.80, 0.98, sf);
     c *= 1.0 - 0.48 * runs * lipd;
     float hair = texture2D(tNoise, vec2(along * 0.45, p.y * 0.33)).a;
@@ -625,7 +627,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         #define PEATY 9.3
         #endif
         float sd = spl.b * (1.0 - rk * smoothstep(0.86, 0.74, wn.y)), peatK = 0.0;
-        if (vW.y > PEATY) { peatK = smoothstep(0.34, 0.58, spl.b + (n2 - 0.5) * 0.30 + (gr - 0.5) * 0.30) * (1.0 - rk); sd = 0.0; } // up on the bog there is no sand, only peat
+        if (vW.y > PEATY) { peatK = smoothstep(0.32, 0.66, spl.b + (n2 - 0.5) * 0.44 + (gr - 0.5) * 0.52) * (1.0 - rk); sd = 0.0; } // up on the bog there is no sand, only peat
         { float dune = smoothstep(0.05, 0.22, sd) * smoothstep(0.80, 0.45, sd) * smoothstep(9.0, 6.0, vW.y); if (dune > 0.0) sd += dune * (0.20 + 1.5 * (0.50 - texture2D(tNoise, vW.xz * 0.115).r)); } // among the marram the wind has laid bare sand
         sd = smoothstep(0.38, 0.56, sd + (n2 - 0.5) * 0.35 - (bt.h - 0.5) * 0.30 * smoothstep(40.0, 10.0, eye));
         ${open ? 'sd *= 1.0 - shelf;' : ''}
@@ -747,6 +749,10 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         }
         if (TOUCHED(stony1)) {
           rock = skRock(vW, wr) * ${main ? "mix(chipped, vec3(1.0), skHead(vW) ? smoothstep(12.0, 38.0, eye) : smoothstep(70.0, 170.0, eye))" : "chipped"}; // the chips are one tile over and over, which shows as ribs on a wall seen whole
+          #ifdef MAIN
+          // a slope seen almost along itself presses its marks into streaks: they fade there, as the bumps of real stone would hide them behind one another
+          rock = mix(rock, vec3(0.150, 0.144, 0.134), 0.72 * smoothstep(0.55, 0.20, abs(dot(fn, vW - cameraPosition)) / max(eye, 0.01)) * smoothstep(3.0, 8.0, eye) * smoothstep(60.0, 30.0, eye));
+          #endif
           rock = mix(rock, vec3(0.120, 0.124, 0.070) * (0.6 + 0.8 * tong), afar * smoothstep(0.16, 0.0, rv) * 0.55 * smoothstep(0.45, 0.75, wn.y));
           rock *= 1.0 + 0.30 * smoothstep(0.05, 0.0, rv) - 0.35 * smoothstep(0.012, 0.0, rv);
         }
@@ -754,7 +760,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         if (vW.y > PEATY && spl.b > 0.04) { // a fringe of dead grass hangs over the edge; under it the peat is black where it is wet and brown where the wind has dried it
           float crumb = skFine(0.85, vec2(0.0)).a * 0.35 + skFine(0.31, vec2(0.2)).r * 0.65, pud = texture2D(tNoise, vW.xz * 0.13 + 0.4).r;
           // sods that held, each with a rim of its own dead grass, and the water's way between them
-          float sods = texture2D(tNoise, vW.zx * 0.108 + 0.61).r * 0.66 + crumb * 0.34, blur = 0.05 * smoothstep(12.0, 80.0, eye); peatK *= 1.0 - (0.92 - 0.50 * smoothstep(30.0, 120.0, eye)) * smoothstep(0.575 - blur, 0.630 + blur, sods);
+          float sods = texture2D(tNoise, vW.zx * 0.108 + 0.61).r * 0.50 + crumb * 0.30 + skFine(2.6, vec2(0.7)).a * 0.20, blur = 0.035 + 0.04 * smoothstep(12.0, 80.0, eye); peatK *= 1.0 - (0.92 - 0.50 * smoothstep(30.0, 120.0, eye)) * smoothstep(0.575 - blur, 0.630 + blur, sods);
           col = mix(col, vec3(0.270, 0.225, 0.120) * (0.55 + 0.9 * crumb), smoothstep(0.10, 0.34, spl.b) * (1.0 - peatK) * 0.55 * (1.0 - rk));
           col = mix(col, mix(vec3(0.046, 0.034, 0.025), vec3(0.092, 0.067, 0.045), smoothstep(0.30, 0.72, pud * 0.30 + crumb * 0.36 + n2 * 0.34)) * (0.62 + 0.76 * gr) * (1.0 - 0.45 * smoothstep(0.490, 0.560, sods) * smoothstep(0.630, 0.575, sods)), peatK);
         }
@@ -1054,13 +1060,13 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         float glaze = (1.0 - smoothstep(0.30, 0.60, aStorm)) * left.y * sd * smoothstep(left.x + 0.012, left.x - 0.012, sea + (n2 - 0.5) * 0.02) * smoothstep(-0.10, -0.02, sea) * step(sea, 0.6); // sand a wave has only just let go of: a skin of water, darker than the rest, that sinks away
         col *= mix(1.0, 0.50, wet) * (1.0 - 0.24 * glaze);
         if (suds > 0.0) { col = mix(col, vec3(0.74, 0.76, 0.74), min(suds, 1.0) * 0.8); }
-        { float rainW = aSoak * smoothstep(-0.5, 0.5, sea); col *= mix(1.0, 0.70, rainW); gloss = max(gloss, max(rainW * (0.07 + 0.68 * max(pt, rockK) + 0.58 * sd), wet * mix(1.0, 0.28 + 0.60 * smoothstep(left.x + 0.06, left.x - 0.03, sea), sd) * (0.35 + 0.65 * max(sd, rockK)) * smoothstep(-0.45, -0.02, sea))); } // what lies under the water has no shine of its own
+        { float rainW = aSoak * smoothstep(-0.5, 0.5, sea); col *= mix(1.0, mix(0.70, 0.54, sd), rainW); gloss = max(gloss, max(rainW * (0.07 + 0.68 * max(pt, rockK) + 0.58 * sd), wet * mix(1.0, 0.28 + 0.60 * smoothstep(left.x + 0.06, left.x - 0.03, sea), sd) * (0.35 + 0.65 * max(sd, rockK)) * smoothstep(-0.45, -0.02, sea))); } // what lies under the water has no shine of its own
         // in a downpour the strand holds a film of water in its shallow hollows
         if (aSoak > 0.3 && sd > 0.3) {
           float hw = texture2D(tNoise, vW.xz * 0.043).r * 0.62 + texture2D(tNoise, vW.zx * 0.17 + 0.3).r * 0.30 + (gr - 0.5) * 0.10;
           float film = smoothstep(0.3, 0.85, aSoak) * smoothstep(0.45, 0.9, sd) * smoothstep(0.93, 0.985, wn.y) * smoothstep(0.1, 0.5, sea) * (1.0 - under)
-            * smoothstep(0.465 + 0.12 * farP, 0.425 - 0.10 * farP, hw);
-          col *= 1.0 - 0.42 * film;
+            * smoothstep(0.515 + 0.10 * farP, 0.395 - 0.08 * farP, hw);
+          col *= 1.0 - 0.20 * film; // all of it is wet by now: what tells a pool from the sand is the sky in it, and no edge
           pud = max(pud, film * 0.75);
         }
         #ifdef MAIN

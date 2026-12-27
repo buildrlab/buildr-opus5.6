@@ -28,7 +28,7 @@
 #ui .w-pick.now { background: var(--lamp); border-color: var(--lamp); color: #24170a; }
 .w-point { position: absolute; left: 0; top: 0; width: 30px; height: 30px; margin: -15px; }
 .w-point::before { content: ''; position: absolute; inset: 7px; border-radius: 50%; background: var(--lamp); box-shadow: 0 0 0 5px rgb(255 190 80 / 0.35), 0 0 22px 8px rgb(255 190 80 / 0.4); }
-@media (max-width: 600px) {
+@media (max-width: 600px) and (min-height: 361px) {
   .w-title { font-size: 22px; }
   .w-tip { font-size: 17px; }
   .w-lane { height: 104px; }

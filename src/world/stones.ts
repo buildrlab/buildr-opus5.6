@@ -35,6 +35,8 @@ export const NEAR_COMMON = /* glsl */ `
     return (s * k + vec2(abs(s.x) < 1.0 ? e : 0.0, abs(s.y) < 1.0 ? e : 0.0)) * vec2(kW, kH) * 0.5; }
   // how much light the rim of a face has at a corner, and how dark a side is between the faces: 'up' and 'sideDark' in build.ts
   float litAt(vec2 s, vec3 bare) { float own = s.y > 0.0 ? 0.50 + 0.48 * bare.z : 0.44; return abs(s.x) < 1.0 ? own : max(own, 0.44 + (s.y > 0.0 ? 0.50 : 0.34) * (s.x > 0.0 ? bare.y : bare.x)); }
+  float sideDark(int q, vec3 bare, bool cope) { bool shoulder = q == 1 || q == 3; float end = q < 2 || q == 7 ? bare.y : q == 2 || q == 6 ? 0.0 : bare.x, e1 = q == 2 ? bare.z : shoulder ? max(end, bare.z * 0.75) : end;
+    return mix(cope && (q == 0 || q == 4) ? 0.62 : q == 2 ? 0.95 : 0.85, q == 0 || q == 4 ? 0.08 : shoulder ? 0.1 : q == 2 ? 0.0 : 0.4, e1); }
   #define WORN(k) (K[k] * 0.78 + (K[(k + 7) % 8] + K[(k + 1) % 8]) * 0.15)
   mat3 turned(vec3 a) { vec3 c = cos(a), s = sin(a);
     return mat3(c.x, 0.0, -s.x, 0.0, 1.0, 0.0, s.x, 0.0, c.x) * mat3(c.y, s.y, 0.0, -s.y, c.y, 0.0, 0.0, 0.0, 1.0) * mat3(1.0, 0.0, 0.0, 0.0, c.z, s.z, 0.0, -s.z, c.z); }`;
@@ -88,13 +90,10 @@ export const NEAR_SHAPE = /* glsl */ `
       } else { at = rim; at.z -= near * side * kD * 0.05; }
       n = normalize(n);
       // round the sides, where only the joints show them
-      int q2 = (q + 1) % 8; vec2 ea = corner(q), eb = corner(q2); ea = eb - ea; float cz = cos(b.y), sz = sin(b.y);
-      bool up1 = abs(ea.x * sz + ea.y * cz) > 0.8 * abs(ea.x * cz - ea.y * sz), shoulder = q == 1 || q == 3;
-      float end = q < 2 || q == 7 ? bare.y : q == 2 || q == 6 ? 0.0 : bare.x, e1 = q == 2 ? bare.z : shoulder ? max(end, bare.z * 0.75) : end;
-      float dim = mix(cope && (q == 0 || q == 4) ? 0.62 : q == 2 ? 0.95 : 0.85, q == 0 || q == 4 ? 0.08 : shoulder ? 0.1 : q == 2 ? 0.0 : 0.4, e1);
+      float dim = mix(0.5 * (sideDark((q + 7) % 8, bare, cope) + sideDark(q, bare, cope)), 0.5 * (sideDark(q, bare, cope) + sideDark((q + 1) % 8, bare, cope)), clamp(position.x - float(q), 0.0, 1.0)); // 'cornerDark' in build.ts
       // light comes in a little way from the front and from the back
       if (ring < 0.5 || ring > 2.5) dim = mix(dim, min(dim, 0.5), crown ? 1.0 : near);
-      kEdge = vec2(up1 ? -60.0 - mod(looks + 32.0, 64.0) * 0.25 : -100.0, dim);
+      kEdge = vec2(-60.0 - mod(looks + 32.0, 64.0) * 0.25, dim);
     }
     kAt = heart + T * at; objectNormal = T * n;
   }`;

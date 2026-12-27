@@ -29,7 +29,7 @@
 .al-bar { display: flex; gap: 9px; pointer-events: auto; }
 .alley:has(.finish.on) :is(.al-foot, .al-shout, .al-call, .al-rally, .cue) { visibility: hidden; }
 [data-device='touch'] .al-foot { padding-inline: 130px; }
-@media (max-width: 600px) {
+@media (max-width: 600px) and (min-height: 361px) {
   .al-board { top: calc(var(--edge, var(--safe)) - 2px); gap: 0 16px; padding: 4px 14px 6px; }
   .al-board b { font-size: 32px; }
   .al-board p { font-size: 18px; }

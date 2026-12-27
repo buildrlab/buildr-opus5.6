@@ -394,6 +394,10 @@ async function start(): Promise<void> {
     if (sinceChange < 2.5) return;
     const slow = average > 1 / 42;
     const fast = average < 1 / 57;
+    if (slow && post.rougher()) {
+      sinceChange = 0;
+      return;
+    }
     if (slow && post.scale > 0.5) {
       // A step up that did not hold is not tried again.
       if (grew) ceiling = post.scale / 1.08;

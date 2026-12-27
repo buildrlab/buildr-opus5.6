@@ -229,10 +229,10 @@ function bracken(r: Rand, full: boolean): Shape {
  * at the tips, with last year's bleached straw among them and round the foot.
  */
 function marram(r: Rand, full: boolean): Shape {
-  const S = new Shape(), n = full ? 44 : 13, solid: [number, number][] = [[0, 0], [0, 0], [0, 0], [0, 0]];
+  const S = new Shape(), n = full ? 44 : 23, solid: [number, number][] = [[0, 0], [0, 0], [0, 0], [0, 0]];
   for (let k = 0; k < n; k++) {
     const a = k * 2.39996 + r() * 0.8, q = Math.sqrt((k + 0.5) / n), foot = 0.17 * q, old = r() < 0.26, L = (0.95 - 0.30 * q) * (0.72 + r() * 0.5) * (old ? 0.8 : 1), out = (0.10 + 0.46 * q) * (0.7 + r() * 0.6) + (old ? 0.14 : 0);
-    const c = Math.cos(a), s = Math.sin(a), w = (full ? 0.0078 : 0.030) * (0.8 + r() * 0.5), t = a + 1.5708 + (r() - 0.5) * 1.6, wx = Math.cos(t) * w, wz = Math.sin(t) * w, droop = 0.10 + 0.34 * q + r() * 0.2;
+    const c = Math.cos(a), s = Math.sin(a), w = (full ? 0.0078 : 0.0125) * (0.8 + r() * 0.5), t = a + 1.5708 + (r() - 0.5) * 1.6, wx = Math.cos(t) * w, wz = Math.sin(t) * w, droop = 0.10 + 0.34 * q + r() * 0.2;
     const at = (u: number): V => [c * (foot + out * u * (0.55 + 0.75 * u)) + 0.10 * u * u, L * (u - droop * u * u * u) - 0.03, s * (foot + out * u * (0.55 + 0.75 * u))];
     const g = 0.75 + r() * 0.5, tone = (u: number): V => old ? [lerp(0.16, 0.68, u) * g, lerp(0.13, 0.58, u) * g, lerp(0.07, 0.36, u) * g] : [lerp(0.040, 0.310, u) * g, lerp(0.056, 0.345, u) * g, lerp(0.022, 0.150, u) * g];
     const up = unit([c * 0.35, 1, s * 0.35]), cuts = full ? [0, 0.5, 0.82, 1] : [0, 0.62, 1];

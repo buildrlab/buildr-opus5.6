@@ -47,7 +47,7 @@
 /* It has keys of its own on the glass. */
 #ui:has(.loom.on) .touch { visibility: hidden; }
 #ui.sport:has(.loom.on:not(.over)) .low { top: calc(var(--edge, var(--safe)) + 96px); bottom: auto; }
-@media (max-width: 600px) {
+@media (max-width: 600px) and (min-height: 361px) {
   .lm-paper { width: calc(100vw - 2 * var(--safe) - 62px); left: var(--safe); translate: 0 0; }
   .lm-paper p { font-size: 16px; }
   .lm-paper span { font-size: 14px; }

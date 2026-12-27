@@ -967,3 +967,20 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 961 | From the side her hair stood off her back in one stiff flap | It lies down her back, with an uneven end, and lifts a lock at a time in the wind |
 | 962 | On phones faces were pale and flat, with necks and hands yellower than the face | Darker brows and lashes, deeper hollows, a shadow under the jaw, and one skin all over |
 | 963 | On phones Bosun's coat had holes along its edges | Finer, thicker fur on his chest and tail |
+| 964 | On phones hair, fur, ropes and cap edges were ragged, as if torn | They are smooth. A slow phone gives that up first, before anything gets less sharp |
+| 965 | Every fire looked like a pale cloud of blown sand up close, with loose clumps hanging in the air. | Fires burn in tongues that tear and lick upwards, yellow at the heart and red at the edges, and they take a little less work to draw. |
+| 966 | Wednesday is meant to be a still, pearl-coloured day, but the sky was full of hard little cotton-wool clouds. | A soft high veil of cloud over the boat, with the light coming through it. |
+| 967 | A pale patch with a ruler-straight edge lay across a boulder in the knot scene. | The boulder is shaded evenly. |
+| 968 | The ground round the lantern on Monday night was pink. | It is green, with amber where the light falls. |
+| 969 | In a storm the beach looked like camouflage. | Damp sand with soft edges. |
+| 970 | The storm sea far out was rows of black dashes. | A plain swell with white crests. |
+| 971 | Patches of bog looked cut out with scissors. | Ragged edges, as if the turf had been worn away. |
+| 972 | Bare ground on the heath looked like spilt pink paint. | Brown litter under the heather. |
+| 973 | Heather stood up in spikes like lavender. | It grows low and spreads. |
+| 974 | The grass on the dunes was a few paper stars. | Clumps of thin blades. |
+| 975 | The rock at Slieve League had ruled orange stripes. | Grey broken stone with lichen on it. |
+| 976 | Grass on the steep cliffs was smeared like wet paint. | Blades stand on it. |
+| 977 | Clouds low in the sky were smooth blobs. | They are heaped, with light on their tops. |
+| 978 | On a phone held sideways, a long hint pushed every other spoken line to the right, sometimes under the buttons and off the edge. | Words stay in the middle, however long the hint is. |
+| 979 | On a small phone held sideways, half of the Scoop button was off the screen while the boat was filling. The rules for upright phones were being used at the same time. | The button and the water gauge are whole, and every game has its own sideways layout at that size. |
+| 980 | With Bigger words on a very small phone, the name of the tune was printed over what to do next, and the lines over the notebook. | The tune waits, and the words shrink back a little when something else is open. |

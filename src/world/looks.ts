@@ -52,7 +52,7 @@ const RECIPES = {
   /** Tuesday, the sheep: a low dark ceiling with holes in it, and the light coming down through them. */
   shafts: { cover: 0.74, high: [0.60, 0.64, 0.70], mid: [0.62, 0.66, 0.70], low: [0.86, 0.84, 0.76], glow: [1.10, 1.02, 0.82], sun: [1.50, 1.34, 1.04], amb: [0.78, 0.83, 0.92], lit: [0.86, 0.84, 0.80], shade: [0.52, 0.56, 0.62], grey: 0.25, haze: 1.7, race: 1.8, shafts: 1, pools: 0.7, wind: 0.2 },
   /** Wednesday, the boat: hardly a breath, a pearl of a day with sea and sky the one colour. */
-  pearl: { cover: 0.30, high: [1.35, 1.14, 0.98], mid: [1.22, 1.08, 0.98], low: [1.06, 1.0, 0.95], glow: [1.05, 1.0, 0.95], sun: [0.90, 0.88, 0.84], amb: [1.12, 1.08, 1.02], grey: 0.38, haze: 2.6, race: 0.3 },
+  pearl: { cover: 0.06, tails: 0.9, lit: [0.98, 0.95, 0.91], shade: [1.36, 1.30, 1.22], high: [1.35, 1.14, 0.98], mid: [1.22, 1.08, 0.98], low: [1.06, 1.0, 0.95], glow: [1.05, 1.0, 0.95], sun: [0.90, 0.88, 0.84], amb: [1.12, 1.08, 1.02], grey: 0.38, haze: 2.6, race: 0.3 },
   /** Wednesday evening, before the race: the whole west on fire, and not a good red. */
   ember: { cover: 0.55, high: [0.52, 0.52, 0.58], mid: [0.80, 0.62, 0.56], low: [0.90, 0.58, 0.46], glow: [1.22, 0.58, 0.34], sun: [1.15, 0.62, 0.44], amb: [0.82, 0.74, 0.76], lit: [1.25, 0.58, 0.40], shade: [0.62, 0.42, 0.40], grey: 0.18, haze: 0.7, race: 1.6 },
   /** Thursday morning, when he is found: no sun, no shadow, no colour, no far side to the world. */

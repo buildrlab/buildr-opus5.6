@@ -27,6 +27,13 @@ vec4 skCloudSoft(vec3 d) {
 }
 /** For looking straight at: thick in the middle, combed out to wisps at the rim, finer than the map's own texels. */
 vec4 skCloudCrisp(vec3 d) {
+  // low down a cloud is seen from the side, and the map, which looks up, has only a few texels for all its height: there its outline is heaped by hand
+  float low1 = smoothstep(0.42, 0.20, d.y) * smoothstep(0.015, 0.05, d.y) * (1.0 - aStorm), puff = 0.5;
+  if (low1 > 0.0) {
+    vec2 s1 = vec2(atan(d.z, d.x) * 0.15915494, d.y * 0.24) + aCloudOff * 0.02;
+    puff = textureLod(tNoise, s1 * 6.0, 0.0).r * 0.56 + textureLod(tNoise, s1 * 17.0 + 0.3, 0.0).r * 0.30 + textureLod(tNoise, s1 * 43.0 + 0.6, 0.0).r * 0.14;
+    d = normalize(vec3(d.x, max(0.004, d.y - (puff - 0.46) * 0.16 * low1 * min(1.0, d.y * 7.0)), d.z));
+  }
   vec4 c = skCloudSoft(d);
   if (c.a < 0.004) return vec4(0.0);
   vec2 q = d.xz / (0.35 + max(d.y, 0.0)) + aCloudOff * 0.3;
@@ -34,6 +41,7 @@ vec4 skCloudCrisp(vec3 d) {
   float n = texture2D(tNoise, q * 1.7 + w * 0.4).r * 0.46 + texture2D(tNoise, q * vec2(4.6, 5.3) + w * 0.6).r * 0.34 + texture2D(tNoise, q * 11.0 + w * 0.8).r * 0.20; // the billows' own channel has creases in it, which came out as threads and torn scraps
   float a = c.a * mix(smoothstep(0.62, 0.30, n - c.a * 0.85 + 0.05), 1.0, smoothstep(0.55, 0.95, c.a)) * smoothstep(0.02, 0.26, c.a); // what is hardly there at all melts, and leaves no scrap
   vec3 col = c.rgb / max(c.a, 0.01);
+  col *= 1.0 + low1 * (puff - 0.48) * 0.9; // and its heaps have a lit side and a hollow between
   // light comes straight through where it is thin, most of all round the sun
   float mu = max(dot(d, aDiscDir), 0.0), thin = a * (1.0 - a) * 4.0;
   col += (aHorizonSun * 0.55 + aCloudLit * 0.25) * thin * (0.25 * pow(mu, 4.0) + 1.1 * pow(mu, 24.0)) * aDisc * (1.0 - aStorm);

@@ -16,7 +16,7 @@
 .fg-call b { position: absolute; top: 32px; translate: -50% 0; font: italic 20px 'Fell', Georgia, serif; white-space: nowrap; text-shadow: 0 0 3px #000, 0 1px 6px #000; }
 @keyframes fg-call { 0% { opacity: 0; } 12%, 70% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes fg-ring { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0.25; } }
-@media (max-width: 640px) {
+@media (max-width: 640px) and (min-height: 361px) {
   .fg-goal { font-size: 15px; top: calc(var(--edge, var(--safe)) + 30px); }
   [data-device] .fg-tip.halt { top: calc(var(--edge, var(--safe)) + 92px); }
 }

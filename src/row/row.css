@@ -33,7 +33,7 @@
 .rw-tip:empty { display: none; }
 [data-device='touch'] .rw-foot { padding-inline: 20px; }
 [data-device='touch'] #ui .w-ring, #ui [data-device='touch'] .w-ring { width: 108px; height: 108px; margin-left: -54px; }
-@media (max-width: 600px) {
+@media (max-width: 600px) and (min-height: 361px) {
   .w-place { font-size: 50px; top: calc(var(--edge, var(--safe)) + 14px); }
   .w-clock { top: calc(var(--edge, var(--safe)) + 68px); }
   .w-track { width: 54vw; }

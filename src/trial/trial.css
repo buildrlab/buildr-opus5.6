@@ -3,7 +3,7 @@
 .trial.on { opacity: 1; visibility: visible; }
 /* Captions clear the orders. */
 #ui.sport:not(#_):has(.trial.on:not(.over)) .low { top: auto; bottom: calc(var(--edge, var(--safe)) + 104px); }
-@media (max-width: 700px) { #ui.sport[data-device='touch']:not(#_):has(.trial.on:not(.over)) .low { bottom: calc(var(--edge, var(--safe)) + 54px); } }
+@media (max-width: 700px) and (min-height: 361px) { #ui.sport[data-device='touch']:not(#_):has(.trial.on:not(.over)) .low { bottom: calc(var(--edge, var(--safe)) + 54px); } }
 #ui:has(.trial.on) .t-use { display: none; }
 #ui:has(.trial.on) .tune { bottom: auto; top: calc(var(--edge, var(--safe)) + 62px); }
 .trial p { margin: 0; }
@@ -45,7 +45,7 @@
 .t-steps i { width: 26px; height: 6px; border-radius: 3px; background: rgb(7 20 25 / 0.6); box-shadow: 0 0 0 1px rgb(235 230 214 / 0.6); }
 .t-steps .done { background: var(--lamp); }
 .t-steps .now { background: #fffaf0; }
-@media (max-width: 700px) {
+@media (max-width: 700px) and (min-height: 361px) {
   .t-clock { font-size: 42px; }
   .t-points { font-size: 15px; }
   .t-steps i { width: 17px; }

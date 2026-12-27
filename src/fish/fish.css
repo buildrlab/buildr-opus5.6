@@ -32,7 +32,7 @@
 .f-bar { display: flex; gap: 9px; pointer-events: auto; }
 .fish:not(.over) [data-ask='again'] { display: none; }
 [data-device='touch'] .fish:not(.over) .f-foot { padding-inline: 130px; }
-@media (max-width: 600px) {
+@media (max-width: 600px) and (min-height: 361px) {
   .f-tip { font-size: 16px; }
   .f-card { max-width: none; right: var(--safe); top: 9vh; }
   .f-log li { font-size: 14px; padding: 1px 7px; }
