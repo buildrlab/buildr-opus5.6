@@ -34,3 +34,24 @@ export function aloud(): void {
     if (document.hidden) under?.pause(); else void under?.play().catch(() => {});
   });
 }
+
+let early: AudioContext | null = null;
+const tapped = () => {
+  if (early) return void early.resume();
+  aloud();
+  early = new AudioContext({ latencyHint: 'interactive' });
+  void early.resume();
+};
+const TAPS = ['pointerup', 'touchend', 'click', 'keydown'];
+
+/** Somebody may tap while the island is still being made. Safari lets the sound begin only inside a tap, so that one is not wasted. */
+export function listenEarly(): void {
+  for (const kind of TAPS) addEventListener(kind, tapped, { capture: true, passive: true });
+}
+/** Hands over what an early tap began, if there was one. */
+export function takeEarly(): AudioContext | null {
+  for (const kind of TAPS) removeEventListener(kind, tapped, { capture: true });
+  const ac = early;
+  early = null;
+  return ac;
+}

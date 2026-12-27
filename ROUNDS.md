@@ -1040,3 +1040,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 1034 | The pictures before the throw-in and at half time took no notice of somebody trying to run. | A push starts play. |
 | 1035 | Nothing told a newcomer to the match which thumb runs. | Left thumb: run, until she has run. |
 | 1036 | On a small phone the list of games was squashed, with words outside their boxes. | It fits. |
+| 1037 | A tap made while the island was still being made was wasted, and an iPhone then stayed silent until the next one. | That tap starts the sound, and the music comes in with the title. |

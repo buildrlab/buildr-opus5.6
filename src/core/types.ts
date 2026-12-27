@@ -852,7 +852,8 @@ export type SightKind =
 
 export interface Audio extends Module {
   /** Call from a click or tap. */
-  start(): Promise<void>;
+  /** Call from a press. `begun` is what an earlier press already started, before there was anything to play. */
+  start(begun?: AudioContext | null): Promise<void>;
   setVolume(master: number, music: number, effects: number): void;
   /** The four stones' notes, also used when the island sings the tune. index 0..3. */
   playChime(index: number, position: THREE.Vector3): void;

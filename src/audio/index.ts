@@ -347,9 +347,9 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
     /** For the demo desk: hear one player alone. */
     solo(part) { desk?.music.solo(part); },
 
-    async start() {
+    async start(begun) {
       if (!desk) {
-        open(new AudioContext({ latencyHint: 'interactive' }));
+        open(begun ?? new AudioContext({ latencyHint: 'interactive' }));
         document.addEventListener('visibilitychange', onHide);
       }
       if (desk!.ac instanceof AudioContext) await desk!.ac.resume();
