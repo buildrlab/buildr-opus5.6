@@ -117,7 +117,7 @@ const KEY: Record<'use' | 'whistle' | 'jump' | 'shield' | 'run' | 'chart' | 'pho
 };
 
 const rowing = (d: Device): string =>
-  d === 'touch' ? 'Left thumb rows. Push right out to pull harder.'
+  d === 'touch' ? 'Left thumb rows. Push further to pull harder.'
     : d === 'gamepad' ? `Left stick rows. Hold ${KEY.run[d]} to pull harder.`
       : `${key('W')}${key('A')}${key('S')}${key('D')} row. Hold ${KEY.run[d]} to pull harder.`;
 
@@ -131,8 +131,8 @@ const HINTS: Record<Hint, (d: Device) => string> = {
     ? 'Put your left thumb down and push to walk. Drag on the right to look around.'
     : d === 'gamepad' ? 'Left stick walks, right stick looks.'
       : `${key('W')}${key('A')}${key('S')}${key('D')} or the arrows walk. To look about, swipe two fingers on a trackpad, or click and move the mouse.`,
-  faster: (d) => (d === 'touch' ? 'Push right out to run.' : `Hold ${KEY.run[d]} to run.`),
-  follow: (d) => (d === 'touch' ? 'Push the stick right out to run. Follow Bosun up the path.' : `Hold ${KEY.run[d]} to run. Follow Bosun up the path.`),
+  faster: (d) => (d === 'touch' ? 'Push further to run.' : `Hold ${KEY.run[d]} to run.`),
+  follow: (d) => (d === 'touch' ? 'Push the stick further to run. Follow Bosun up the path.' : `Hold ${KEY.run[d]} to run. Follow Bosun up the path.`),
   fire: (d) => `${KEY.use[d]} Light the lantern at the driftwood fire`,
   shield: (d) => `When the grass flattens, a gust is coming. Hold ${KEY.shield[d]} to shield the flame, or get behind a wall.`,
   relight: (d) => `The lantern is out. ${KEY.whistle[d]} and Bosun will take you to the last fire.`,
@@ -152,7 +152,7 @@ const HINTS: Record<Hint, (d: Device) => string> = {
   gap: (d) => `${KEY.whistle[d]} Whistle`,
   stay: (d) => `The island is yours. ${KEY.whistle[d]} Whistle, and Bosun will lead you to a page of the watch book.`,
   ride: (d) => d === 'touch'
-    ? `Push the stick right out to gallop. ${KEY.jump[d]} jumps. Use the prompt to climb down.`
+    ? `Push the stick further to gallop. ${KEY.jump[d]} jumps. Use the prompt to climb down.`
     : `Hold ${KEY.run[d]} to gallop. ${KEY.jump[d]} jumps, ${KEY.use[d]} climbs down.`,
   snap: (d) => `${KEY.photo[d]} Photograph it for the album`,
   session: (d) => `Somebody is playing music at the pub. ${KEY.whistle[d]} Whistle, and Bosun will take you.`,

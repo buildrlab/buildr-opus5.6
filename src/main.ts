@@ -377,7 +377,9 @@ async function start(): Promise<void> {
     lens.updateProjectionMatrix();
     post.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, cap));
   };
-  addEventListener('resize', resize);
+  // The picture is made again only right before it is drawn, or there would be nothing on the screen in between.
+  let resized = false;
+  addEventListener('resize', () => (resized = true));
   resize();
 
   // Hold the frame rate by drawing fewer pixels when a machine cannot keep up.
@@ -411,7 +413,7 @@ async function start(): Promise<void> {
       post.scale *= 1.08;
     } else return;
     sinceChange = 0;
-    resize();
+    resized = true;
   };
 
   /**
@@ -958,6 +960,12 @@ async function start(): Promise<void> {
     frame(real);
   };
   const frame = (real: number) => {
+    if (resized) {
+      resized = false;
+      resize();
+      // Behind a menu nothing else would draw it.
+      if (paused) draw(0);
+    }
     ui.updatePad(real);
     const busyWith = game.pastimes.find((p) => p.sport.active);
     ui.quit(busyWith && NO_WAY_OUT.includes(busyWith.id) ? input.device : null);

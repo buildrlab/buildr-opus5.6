@@ -391,8 +391,12 @@ export class Post {
   }
 
   resize(cssWidth: number, cssHeight: number, pixelRatio: number): void {
-    this.renderer.setPixelRatio(pixelRatio);
-    this.renderer.setSize(cssWidth, cssHeight, false);
+    // Setting a canvas's size wipes it, even to the size it has. On a slow phone that was an empty frame at every change of sharpness.
+    const { domElement } = this.renderer;
+    if (domElement.width !== Math.floor(cssWidth * pixelRatio) || domElement.height !== Math.floor(cssHeight * pixelRatio)) {
+      this.renderer.setPixelRatio(pixelRatio);
+      this.renderer.setSize(cssWidth, cssHeight, false);
+    }
     this.width = Math.max(2, Math.round(cssWidth * pixelRatio * this.scale));
     this.height = Math.max(2, Math.round(cssHeight * pixelRatio * this.scale));
     this.target.setSize(this.width, this.height);

@@ -51,7 +51,7 @@ export class Player {
   boat: { row(dt: number, mx: number, my: number, hard: boolean, cameraYaw: number): void; afloat: Afloat } | null = null;
   private stride = 0;
   /** Over a wall: from one side to the other with a hand on top. */
-  private over: { t: number; time: number; from: THREE.Vector3; to: THREE.Vector3; top: number; play: Play } | null = null;
+  private over: { t: number; time: number; from: THREE.Vector3; to: THREE.Vector3; top: number; play: Play; picks?: boolean } | null = null;
   private pushing = 0;
   /** Seconds until the pony answers, while the keeper climbs on. */
   private settling = 0;
@@ -153,6 +153,51 @@ export class Player {
       vel.x -= v * nx;
       vel.z -= v * nz;
     }
+  }
+
+  /** The path over the cliffs while she is to follow it, or null. She may go wide of it, but not off on to the rock faces. */
+  rail: readonly { x: number; z: number }[] | null = null;
+  private railed: Player['rail'] = null;
+  /** The widest she may be from it now. Somebody who starts well away has to come to it before it narrows. */
+  private berth = 0;
+  private readonly inward = { x: 0, z: 0 };
+  private hold(oldX: number, oldZ: number, going: boolean, dt: number): void {
+    const { rail } = this;
+    this.inward.x = this.inward.z = 0;
+    if (rail !== this.railed) {
+      this.railed = rail;
+      this.berth = Infinity;
+    }
+    if (!rail) return;
+    const { position: pos, velocity: vel } = this.state.player;
+    let least = Infinity;
+    let nx = 0;
+    let nz = 0;
+    for (let i = 1; i < rail.length; i++) {
+      const [a, b] = [rail[i - 1], rail[i]];
+      const [dx, dz] = [b.x - a.x, b.z - a.z];
+      const t = clamp(((pos.x - a.x) * dx + (pos.z - a.z) * dz) / (dx * dx + dz * dz || 1));
+      const [ox, oz] = [pos.x - a.x - dx * t, pos.z - a.z - dz * t];
+      const far = Math.hypot(ox, oz);
+      if (far < least) [least, nx, nz] = [far, ox / (far || 1), oz / (far || 1)];
+    }
+    this.berth = Math.min(this.berth, Math.max(13, least + 9));
+    const out = (pos.x - oldX) * nx + (pos.z - oldZ) * nz;
+    // It gets harder over the last few metres, and then she only goes along.
+    const wide = clamp((least - this.berth + 6) / 6);
+    if (!wide) return;
+    // Up against a rock or a drop out there, she works her way in past it for as long as she is trying to get on.
+    if (going && !this.fallsAway(pos.x, pos.z, pos.y, -nx, -nz)) {
+      this.inward.x = -nx * wide * 3 * dt;
+      this.inward.z = -nz * wide * 3 * dt;
+    }
+    if (out <= 0) return;
+    const back = out * wide;
+    pos.x -= nx * back;
+    pos.z -= nz * back;
+    const v = Math.max(0, vel.x * nx + vel.z * nz) * (back / out);
+    vel.x -= v * nx;
+    vel.z -= v * nz;
   }
 
   /** Where the pier is, once there is one: in from the landward end along `yaw`. */
@@ -390,13 +435,45 @@ export class Player {
     // High enough for her heels to clear it, and no higher.
     const crest = Math.max(0, top - 0.34 - Math.max(from.y, to.y) * 0.5 - Math.min(from.y, to.y) * 0.5);
     p.position.y += Math.sin(Math.PI * t) * crest;
+    if (over.picks) p.position.y = Math.max(p.position.y - Math.sin(Math.PI * t) * crest, this.world.heightAt(p.position.x, p.position.z));
     p.velocity.set((p.position.x - x) / dt, 0, (p.position.z - z) / dt);
-    p.grounded = false;
+    p.grounded = !!over.picks;
     p.mode = 'walk';
     if (t < 1) return;
     this.over = null;
     if (p.play === play) p.play = null;
-    this.land(to.y, 3);
+    this.land(to.y, over.picks ? 0 : 3);
+  }
+
+  private pinned = 0;
+  /** Held fast among the rocks beside the path, and still trying to get on: she picks her way back to it by herself. */
+  private regain(asked: number): void {
+    const rail = this.rail!;
+    const p = this.state.player;
+    const { position: pos } = p;
+    const [gx, gz] = [Math.sin(asked), Math.cos(asked)];
+    let best = Infinity;
+    const to = new THREE.Vector3();
+    for (let i = 1; i < rail.length; i++) {
+      const [a, b] = [rail[i - 1], rail[i]];
+      const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z));
+      for (let k = 0; k < n; k++) {
+        const [x, z] = [a.x + ((b.x - a.x) * k) / n, a.z + ((b.z - a.z) * k) / n];
+        const far = Math.hypot(x - pos.x, z - pos.z);
+        // The near part of the path, and sooner a bit of it that is on her way.
+        const cost = far - 0.6 * ((x - pos.x) * gx + (z - pos.z) * gz);
+        if (far < 18 && cost < best) {
+          best = cost;
+          to.set(x, 0, z);
+        }
+      }
+    }
+    if (best === Infinity) return;
+    to.y = this.groundAt(to.x, to.z, this.world.heightAt(to.x, to.z) + 0.3);
+    const far = pos.distanceTo(to);
+    this.over = { t: 0, time: Math.max(0.6, far / 3.6), from: pos.clone(), to, top: 0, picks: true, play: { sport: 'football', move: 'vault', t: 0, load: 0, power: 0, ball: new THREE.Vector3(), hold: new THREE.Vector3() } };
+    p.yaw = Math.atan2(to.x - pos.x, to.z - pos.z);
+    this.round.reset();
   }
 
   private walk(dt: number, mx: number, my: number, run: boolean, jumpHeld: boolean, cameraYaw: number): void {
@@ -516,11 +593,14 @@ export class Player {
     pos.x += vel.x * dt;
     pos.z += vel.z * dt;
     this.colliders.resolve(pos, RADIUS, HEIGHT, STEP);
+    this.hold(oldX, oldZ, amount > 0.3, dt);
 
     if (p.grounded && !jumpHeld) {
       if (this.world.where === 'mainland') this.brink(oldX, oldZ);
       else this.quayside(oldX, oldZ);
     }
+    pos.x += this.inward.x;
+    pos.z += this.inward.z;
 
     let next = this.groundAt(pos.x, pos.z, pos.y);
     // A wall of rock turns them along its foot. Only when that is blocked too do they stop.
@@ -541,6 +621,11 @@ export class Player {
     }
     // Measured from step to step, so whatever moved her back in between counts too.
     if (pushing) this.round.moved(dt, pos.x, pos.z, asked, Math.hypot(oldX - this.wasX, oldZ - this.wasZ), speed * amount * dt);
+    this.pinned = this.rail && pushing && Math.hypot(oldX - this.wasX, oldZ - this.wasZ) < 1.4 * dt ? this.pinned + dt : Math.max(0, this.pinned - dt * 0.5);
+    if (this.pinned > 1.2) {
+      this.pinned = 0;
+      this.regain(asked);
+    }
     this.wasX = oldX;
     this.wasZ = oldZ;
 

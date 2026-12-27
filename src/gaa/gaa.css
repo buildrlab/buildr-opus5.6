@@ -55,6 +55,11 @@
 .g-point { position: absolute; top: 50%; left: 50%; width: 110px; opacity: 0; filter: drop-shadow(0 2px 12px #000a); }
 .g-point svg { display: block; fill: var(--lamp); }
 .g-point.on { opacity: 1; }
+.g-stray { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: 1px; pointer-events: none; visibility: hidden; filter: drop-shadow(0 1px 5px #000c); }
+.g-stray.on { visibility: inherit; }
+.g-stray svg { width: 46px; height: 46px; fill: var(--lamp); stroke: #24170a; stroke-width: 2.5; }
+.g-stray path { transform-origin: 30px 30px; }
+.g-stray b { font: 500 18px/1.2 'Alegreya Sans', sans-serif; padding: 1px 9px; border-radius: 3px; background: rgb(7 20 25 / 0.82); white-space: nowrap; }
 .g-point.left { translate: calc(-50% - min(33vw, 330px)) -50%; rotate: -90deg; }
 .g-point.right { translate: calc(-50% + min(33vw, 330px)) -50%; rotate: 90deg; }
 /* All the games, on one card. */
@@ -73,7 +78,7 @@
 .g-games > .small { justify-self: center; align-self: center; }
 #ui:has(.g-games.on) .touch, .gaa:has(.g-games.on) > :not(.g-games) { visibility: hidden; }
 /* The card at the end says it all. */
-.gaa:has(.finish.on) :is(.g-foot, .g-shout, .g-tap, .g-goal) { visibility: hidden; }
+.gaa:has(.finish.on) :is(.g-foot, .g-shout, .g-tap, .g-goal, .g-stray) { visibility: hidden; }
 .g-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; }
 .g-bar { transition: opacity 0.25s, visibility 0.25s; }
 .gaa.bare .g-bar { opacity: 0; visibility: hidden; }
@@ -151,7 +156,7 @@
 @keyframes g-bar { from { transform: translateY(-100%); } }
 @keyframes g-bar-up { from { transform: translateY(100%); } }
 .gaa.again .g-again { display: block; }
-.gaa.again :is(.g-top, .g-foot, .g-shout, .g-wind, .g-tap, .g-point) { display: none !important; }
+.gaa.again :is(.g-top, .g-foot, .g-shout, .g-wind, .g-tap, .g-point, .g-stray) { display: none !important; }
 #ui:has(.gaa.again) :is(.touch, .hud, .tune, .heard, .say, .toast, .dare, .howto-open) { visibility: hidden !important; }
 @media (orientation: portrait) { .g-again p { flex-direction: column; justify-content: center; } .g-again b[data-g] { font-size: 23px; } .g-again span[data-g] { font-size: 19px; } }
 @media (max-height: 480px) { .g-again b[data-g] { font-size: 21px; } .g-again span[data-g] { font-size: 18px; } }

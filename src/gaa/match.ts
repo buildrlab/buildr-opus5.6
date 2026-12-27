@@ -12,6 +12,7 @@ import type { GameEvents } from '../core/types';
 import type { Runner } from './crowd';
 import type { Ball } from './flight';
 import { LEAD, MEET, type Play } from './play';
+import { BEHIND, holdHer, trail } from './astray';
 import { Fresh, jog } from './jog';
 import { worth, type Result, type Tally, add } from './score';
 
@@ -191,6 +192,10 @@ export class Match {
   /** The other side have it. */
   get theirs(): boolean {
     return this.holder?.team === 1;
+  }
+  /** One of her own two has it. */
+  get ours(): boolean {
+    return this.holder?.team === 0;
   }
   /** A kick is under way, so the wind must hold. */
   get inFlight(): boolean {
@@ -1106,7 +1111,7 @@ export class Match {
   /** Which way the stick is being pushed, for showing where a pass would go. */
   readonly push = { x: 0, y: 0 };
 
-  camera(tall: boolean, eye: THREE.Vector3, target: THREE.Vector3): number {
+  camera(tall: boolean, eye: THREE.Vector3, target: THREE.Vector3, aspect: number): number {
     const { her, host } = this;
     const b = host.ball().position;
     if (this.aiming || (this.shot === her && this.air < 0.5)) {
@@ -1124,11 +1129,13 @@ export class Match {
     // Once it is over the bar there is nothing more to follow: she is the one to look at.
     const share = this.state === 'dead' ? 0 : 0.4;
     const x = lerp(her.x, b.x, share);
-    const z = Math.min(lerp(her.z, b.z, share), host.line - 9);
+    const z = Math.min(clamp(lerp(her.z, b.z, share), her.z - trail(her.z - b.z), her.z + BEHIND), host.line - 9);
     const [back, up] = tall ? [13, 11] : [11.5, 7.2];
     eye.set(x * 0.92, up, z - back);
     target.set(x * 0.9, 0.4, z + (tall ? 4.5 : 5));
-    return tall ? 56 : 46;
+    const fov = tall ? 56 : 46;
+    holdHer(eye, target, her.x, her.z, fov, aspect);
+    return fov;
   }
 
   /** The rings on the grass are for playing by, not for looking at. */

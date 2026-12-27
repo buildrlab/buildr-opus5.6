@@ -1041,3 +1041,10 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 1035 | Nothing told a newcomer to the match which thumb runs. | Left thumb: run, until she has run. |
 | 1036 | On a small phone the list of games was squashed, with words outside their boxes. | It fits. |
 | 1037 | A tap made while the island was still being made was wasted, and an iPhone then stayed silent until the next one. | That tap starts the sound, and the music comes in with the title. |
+| 1038 | Somebody new who simply ran towards the light in the first walk ended up on a rock face, 80 m off the path, with no way back. | The view bends with the path while she is pushed on, she can go only a little wide of it, and she picks her way back by herself if she is held fast. A thumb as much as forty degrees out still gets there. |
+| 1039 | Push right out to run read like push to the right. | Push further to run. |
+| 1040 | The guards' eye covered the edge of Walk for me on a phone. | It stands beside it. |
+| 1041 | The tune's name was written across the sheepdog trial's clock, and the wren's first line touched the question mark. | No tune's name in the trial, and the wren's line is lower. |
+| 1042 | Turning the phone, or Safari's bars sliding away, with the menu open wiped the picture behind it. Every change of sharpness also touched the canvas after the frame had been drawn. | The picture is resized only when it really changes, and always just before it is drawn. |
+| 1043 | In the match the ball could go back the other way and leave her alone in the picture, a speck by the far goal, with nothing to say where it was. | She stays big enough to see, and an arrow at the edge points to the ball and says which way to run. |
+| 1044 | In the sea rescue nothing said who was being hauled in. | It says. |

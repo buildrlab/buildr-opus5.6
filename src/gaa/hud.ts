@@ -4,6 +4,7 @@ import type { Input } from '../core/input';
 import { Cue } from '../pastime/cue';
 import { shellRow } from '../ui/shells';
 import './gaa.css';
+import type { Stray } from './astray';
 import type { Result, Tally } from './score';
 
 export type HudAsk = 'games' | 'leave';
@@ -38,6 +39,7 @@ export class Hud {
       <p class="g-shout" data-g="shout" aria-live="assertive"></p>
       <div class="g-again"><i></i><p><b data-g="whose"></b><span data-g="stands"></span></p></div>
       <p class="g-point" data-g="point" aria-hidden="true"><svg viewBox="0 0 60 60"><path d="M30 4l24 26H40v26H20V30H6Z"/></svg></p>
+      <p class="g-stray" data-g="stray"><svg viewBox="0 0 60 60" aria-hidden="true"><path data-g="strayWay" d="M30 4l24 26H40v26H20V30H6Z"/></svg><b data-g="strayText"></b></p>
       <button class="g-tap" data-g="tap" type="button">Solo</button>
       <div class="g-foot">
         <p class="g-tip" data-g="tip"></p>
@@ -120,6 +122,19 @@ export class Hud {
     if (way === this.last.point) return;
     this.last.point = way;
     this.el.point.className = `g-point${way ? (way < 0 ? ' on left' : ' on right') : ''}`;
+  }
+
+  private strayed = '';
+  /** The ball is out of the picture: which way it is, and what to do about it. */
+  stray(s: Stray | null): void {
+    const sum = s ? `${s.x},${s.y},${s.deg},${s.text}` : '';
+    if (sum === this.strayed) return;
+    this.strayed = sum;
+    this.el.stray.classList.toggle('on', !!s);
+    if (!s) return;
+    this.el.stray.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -50%)`;
+    this.el.strayWay.style.transform = `rotate(${s.deg}deg)`;
+    this.el.strayText.textContent = s.text;
   }
 
   score(title: string, t: Tally, dots: Result[], total: number): void {

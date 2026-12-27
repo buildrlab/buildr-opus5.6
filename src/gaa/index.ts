@@ -18,6 +18,7 @@ import { Ball, Flight, GOAL, MAKES, fly, type BallKind, type Touch } from './fli
 import { shareLink } from '../game/seed';
 import { Hud } from './hud';
 import { DOTS, Look } from './look';
+import { pointer } from './astray';
 import { Fresh, JOG } from './jog';
 import { Banter, FINGERTIP, KEEP, NEARLY, Reach, SHOTS } from './keep';
 import { FullMatch, HALF } from './full';
@@ -971,7 +972,9 @@ class Practice implements Gaa {
     const sure = worth(this.mark.result) > 0 && m.power > 0.45;
     const cue = m.aiming ? (input.useHeld ? (sure ? 'go' : 'hold') : '') : m.cue;
     hud.cue.show(over || (this.level > 1 && m.state === 'play') ? '' : cue, input.device, m.cueWord || undefined);
-    hud.tip(m.idle ? this.onward : over ? '' : this.runFirst(dt, m) || this.fullTip(m));
+    this.seek(m, m.plight === 'ours' || m.plight === null);
+    // The pointer says what to do.
+    hud.tip(m.idle ? this.onward : over ? '' : this.runFirst(dt, m) || (this.astray && m.plight !== 'ours' ? '' : this.fullTip(m)));
   }
 
   /** The result, for the card, for the shells and for whoever sent her here. */
@@ -1028,6 +1031,31 @@ class Practice implements Gaa {
   }
   /** Everybody has been lined out already since she came in: another match goes straight to the throw-in. */
   private paraded = false;
+
+  /** The ball is out of the picture. */
+  private astray = false;
+  /** Points to it from her, for as long as it is. */
+  private seek(m: Match | FullMatch, ours: boolean): void {
+    const { camera } = this.ctx;
+    this.astray = m.state === 'play' && !m.mine && !m.aiming && !!this.ball.live && this.outside(this.ball.position, this.astray ? 0.93 : 1);
+    if (!this.astray) {
+      this.hud.stray(null);
+      return;
+    }
+    const b = this.ball.position;
+    this.toWorld(v1.set(m.her.x, 1, m.her.z), v2).project(camera);
+    const [w, h] = [innerWidth, innerHeight];
+    this.hud.stray(pointer(((v2.x + 1) * w) / 2, ((1 - v2.y) * h) / 2, m.her.x - b.x, m.her.z - b.z, w, h, this.device === 'touch', ours));
+  }
+  /** Is a place on the field beyond the edges of the picture? */
+  private outside(at: THREE.Vector3, edge: number): boolean {
+    const { camera } = this.ctx;
+    camera.updateMatrixWorld();
+    this.toWorld(at, v2).applyMatrix4(camera.matrixWorldInverse);
+    if (v2.z > -0.5) return true;
+    v2.applyMatrix4(camera.projectionMatrix);
+    return Math.abs(v2.x) > edge || Math.abs(v2.y) > edge;
+  }
 
   /** Metres she has been run in games since she came in. */
   private covered = 0;
@@ -1135,7 +1163,8 @@ class Practice implements Gaa {
     // In front of goal with nothing between them, somebody new is told when.
     const sure = worth(this.mark.result) > 0 && m.power > 0.45;
     this.hud.cue.show(this.level > 1 || over ? '' : m.aiming ? (input.useHeld ? (sure ? 'go' : 'hold') : '') : m.mine && m.cleared && this.halfL - m.her.z < 27 ? 'press' : '', input.device, 'Hold to shoot');
-    this.hud.tip(over ? '' : this.runFirst(dt, m) || this.matchTip(m));
+    this.seek(m, !!m.ours);
+    this.hud.tip(over ? '' : this.runFirst(dt, m) || (this.astray ? '' : this.matchTip(m)));
   }
 
   /** A trail of dots from her feet out to where she is free to attack, for as long as it matters. That line is often behind the camera. */
@@ -1753,6 +1782,8 @@ class Practice implements Gaa {
       this.hud.bar(input.device);
     }
     this.hud.whole(!!this.full);
+    if (!this.game || this.show) this.astray = false;
+    if (!this.astray) this.hud.stray(null);
     if (this.finish.open) {
       this.since += dt;
       this.playing.t += dt;
@@ -2507,10 +2538,10 @@ class Practice implements Gaa {
       this.toField(t2, to);
       quick = 9;
     } else if (this.full) {
-      fov = this.full.camera(narrow > 1, at, to, dt);
+      fov = this.full.camera(narrow > 1, at, to, dt, this.ctx.camera.aspect);
       quick = this.full.aiming ? 6 : 5;
     } else if (this.match) {
-      fov = this.match.camera(narrow > 1, at, to);
+      fov = this.match.camera(narrow > 1, at, to, this.ctx.camera.aspect);
       quick = this.match.aiming ? 6 : 3.5;
     } else if (within) {
       // From behind the goal, over her shoulder, with the taker between the posts.

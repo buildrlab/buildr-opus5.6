@@ -561,7 +561,7 @@ class CallOut implements Sport {
     if (soul.haul >= 0) {
       boat.list = damp(boat.list, 0, 1.6, dt);
       hud.reach(null);
-      hud.tip('');
+      hud.tip(soul.haul < HAUL ? `${soul.name} is coming in over the side` : '');
       if (soul.haul < HAUL) return;
       // Out of the picture and back to the oars.
       this.scene = this.grip = null;

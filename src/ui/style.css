@@ -527,7 +527,7 @@ p.kit small { display: block; font-size: 14px; line-height: 1.2; opacity: 0.8; }
 @media (max-width: 640px) and (min-height: 361px) {
   .sport .quit { right: calc(var(--safe) + 68px); }
   .chased .walks { top: calc(var(--edge) + 78px); }
-  [data-device='touch']:has(.trial.on) .tune { top: calc(var(--edge) + 190px); }
+  [data-device='touch']:has(.trial.on) .tune { visibility: hidden; }
   #ui .t-top { width: calc(100% - 200px); }
 }
 

@@ -16,6 +16,8 @@ const shoulder = new THREE.Vector3();
 /** Follows the player, plays scenes, and moves smoothly from one to the other. */
 export class CameraRig {
   yaw = 0;
+  /** Which way the goal is, by the path. While she is pushed on in roughly that direction, the view bends with the path and she keeps to it. */
+  guide: number | null = null;
   pitch = -0.12;
   /** Extra shake, decays by itself. */
   shake = 0;
@@ -229,7 +231,10 @@ export class CameraRig {
     } else if (this.idleLook > 1.6 && speed > 2 && input.move.y > -0.2) {
       // Whoever leaves the mouse alone is playing on the keys, and should never need it to see where they are going.
       const turn = input.device === 'touch' ? 1.3 : lerp(0.55, 1.25, clamp((this.idleLook - 4) / 3));
-      this.yaw = dampAngle(this.yaw, p.yaw, turn * Math.abs(input.move.x) + 0.12, dt);
+      const off = this.guide === null || this.wanted !== null || p.mode !== 'walk' || p.boat || p.riding ? Infinity : this.guide - this.yaw;
+      const along = input.move.y > 0.35 && Math.abs(input.move.x) < input.move.y && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 1.3;
+      if (along) this.yaw = dampAngle(this.yaw, this.guide!, 0.9, dt);
+      else this.yaw = dampAngle(this.yaw, p.yaw, turn * Math.abs(input.move.x) + 0.12, dt);
     }
 
     // The focus point lags a touch, more in height so steps and hops do not jolt.

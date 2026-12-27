@@ -14,6 +14,7 @@ import type { Runner } from './crowd';
 import { fly, MAKES, type Ball } from './flight';
 import type { Host } from './match';
 import { LEAD, MEET } from './play';
+import { holdHer, ONWARD, trail } from './astray';
 import { Fresh, jog } from './jog';
 import { add, worth, type Result, type Tally } from './score';
 
@@ -189,6 +190,8 @@ export class FullMatch {
   private restless = 0;
   private drop = new THREE.Vector3();
   private sight = { x: 0, z: 0, gap: 0 };
+  /** The view has been elsewhere, or she has: it starts from where she is, and does not glide there. */
+  private snap = true;
   private rings: THREE.InstancedMesh;
 
   /** `parade`: with everybody lined out first, and not straight to the throw-in. */
@@ -285,7 +288,7 @@ export class FullMatch {
     this.since = 0;
     this.mood = null;
     this.star = null;
-    this.cut = true;
+    this.cut = this.snap = true;
   }
 
   /** The pictures before the throw-in: `n` counts them. */
@@ -1681,7 +1684,9 @@ export class FullMatch {
     if (rings.instanceColor) rings.instanceColor.needsUpdate = true;
   }
 
-  camera(tall: boolean, eye: THREE.Vector3, target: THREE.Vector3, dt: number): number {
+  camera(tall: boolean, eye: THREE.Vector3, target: THREE.Vector3, dt: number, aspect: number): number {
+    const { snap } = this;
+    this.snap = true;
     const { her, host, state } = this;
     const b = host.ball().position;
     if (state === 'parade') {
@@ -1743,19 +1748,22 @@ export class FullMatch {
     }
     // From behind and above, far enough back to hold both her and the ball.
     const [bx, bz] = this.to ? [lerp(b.x, this.drops.x, 0.5), lerp(b.z, this.drops.z, 0.5)] : [b.x, b.z];
-    const low = Math.max(Math.min(her.z, bz), her.z - 30);
-    const high = Math.min(Math.max(her.z, bz), her.z + 34);
+    const low = her.z - trail(her.z - bz);
+    const high = Math.min(Math.max(her.z, bz), her.z + ONWARD);
     const share = state === 'dead' ? 0 : 0.45;
     const { sight } = this;
-    const k = this.cut ? 1 : 1 - Math.exp(-3 * dt);
+    const k = snap ? 1 : 1 - Math.exp(-3 * dt);
+    this.snap = false;
     sight.x += (lerp(her.x, clamp(bx, her.x - 16, her.x + 16), share) - sight.x) * k;
     sight.z += (Math.min(low, host.line - 9) - sight.z) * k;
-    sight.gap += (high - low + Math.abs(bx - her.x) * 0.5 - sight.gap) * k;
+    sight.gap += (Math.min(tall ? 32 : 24, high - low + Math.min(16, Math.abs(bx - her.x)) * 0.5) - sight.gap) * k;
     const { gap } = sight;
     const [back, up] = tall ? [12.5 + gap * 0.3, 10.5 + gap * 0.42] : [10.5 + gap * 0.28, 7 + gap * 0.36];
     eye.set(sight.x * 0.94, up, Math.max(sight.z - back, -host.line - 11));
     target.set(sight.x * 0.92, 0.4, sight.z + 5 + gap * 0.42);
-    return tall ? 56 : 46;
+    const fov = tall ? 56 : 46;
+    holdHer(eye, target, her.x, her.z, fov, aspect);
+    return fov;
   }
 
   /** Takes no notice of a button that is down already. */

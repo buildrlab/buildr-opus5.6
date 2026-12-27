@@ -698,6 +698,7 @@ export class Game {
   private sayGoal(dt: number): void {
     const { state, ui, sport } = this;
     const { player } = state;
+    this.camera.guide = this.player.rail = null;
     this.input.arrowsLook = player.mode === 'walk' && !player.boat && !player.riding && !sport?.active;
     if (sport?.active) {
       this.lastGame = this.pastimes.find((p) => p.sport === sport) ?? null;
@@ -717,6 +718,9 @@ export class Game {
       const way = this.along(at);
       this.faceWay(way, dt);
       this.helpAlong(way, dt);
+      if (way.left > 6 && !state.lockup) this.camera.guide = Math.atan2(way.next.x - player.position.x, way.next.z - player.position.z);
+      const climb = this.abroad ? this.world.mainland?.climb : undefined;
+      if (climb && climb[climb.length - 1].distanceTo(at) < 25) this.player.rail = climb;
       // In the cell it is all a step or two away, and there is no road to it but straight across.
       const cell = !!state.lockup;
       if (cell) (way.next.copy(at), (way.left = Math.hypot(at.x - player.position.x, at.z - player.position.z)));
