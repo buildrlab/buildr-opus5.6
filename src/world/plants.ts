@@ -267,6 +267,7 @@ const plantVertex = (kind: Kind) => /* glsl */ `
   { // Manus's field: trodden along the foot of the wall at its head, bare where the stone lay, and up to her waist in the corner he left
     vec2 fq = skFar(root); if (abs(fq.x) < 11.2 && abs(fq.y) < 8.7) { float corner = min(fq.x - 4.6, fq.y - 0.8);
       H *= mix(mix(0.62, 0.30, smoothstep(-3.2, -6.4, fq.y)), ${kind === 0 ? '2.3' : '1.5'}, smoothstep(-0.1, 0.5, corner));
+      if (uFar[1].x < -0.5) H *= smoothstep(0.92, 1.45, length((fq - vec2(-20.0 - uFar[1].x, -6.1)) / vec2(0.62, 1.22))); // his grave: see friel.ts
       if (uFar[1].x > 0.5) H *= smoothstep(0.24, 0.40, length(fq - vec2(-4.75, -6.2))) * smoothstep(0.0, 0.35, max(abs(fq.x + 1.0) - 0.95, abs(fq.y + 7.72) - 0.36)); }
   }
   H *= keep${kind === 0 ? ' * mix(1.0, 0.045 / uHeight, mown)' : ''};

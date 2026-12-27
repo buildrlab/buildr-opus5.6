@@ -9,18 +9,21 @@ import type { Week } from './week';
 
 type V3 = [number, number, number];
 type DryWall = (b: Builder, y: number, pts: [number, number][], height: number, o?: { thick?: number; top?: (t: number) => number; cope?: boolean; size?: number }) => void;
-export type Stage = 'before' | 'found' | 'after' | null;
+/** `buried` is `after`, and he lies there himself */
+export type Stage = 'before' | 'found' | 'after' | 'buried' | null;
 export type Clue = 'stick' | 'moss' | 'raddle' | 'docket' | 'keel';
 
 /** Where things lie in the field, across it and up it: he is along the foot of the wall at its head, which is the one between his land and Packie's */
 const HEAD = -FAR.z, LIE = { x: -1.0, z: HEAD + 0.78 } as const;
 const STAND: Record<'stick' | 'moss' | 'raddle' | 'docket', readonly [number, number]> = { moss: [-3.45, HEAD + 1.35], raddle: [-1.55, HEAD + 3.2], docket: [0.95, HEAD + 2.0], stick: [4.1, HEAD + 1.45] };
 const STONE = { x: -2.62, z: HEAD + 0.86 }, SOCKET = { x: -4.75, z: HEAD + 2.3 }, STICK = { x: 4.15, z: HEAD + 0.30 };
+/** The middle of his grave, up from the wall he was found under. How far across is chosen for each island (plants.ts keeps the grass off it) */
+const GRAVE = HEAD + 2.45;
 
 /** Manus Friel's far field, the mark on the strand, and Condy Boyce's boat. */
 export class Friel {
   /** What the story needs to know of it */
-  readonly farField: Sites['farField'];
+  readonly farField: (NonNullable<Sites['farField']> & { /** Where one stands at his grave, facing the cross, once the field is `buried` */ grave?: { position: THREE.Vector3; yaw: number } }) | undefined;
   readonly keel: Sites['keel'];
   /** Condy's boat, for whoever has to sail her or sink her. Give her back with `hold` false. Waterline at 0, bow +z. */
   readonly boat = { object: new THREE.Group() as THREE.Object3D, moored: new THREE.Vector3(), yaw: 0, held: false, /** Keeps the sea out of her. Hide it as she fills */ dry: null as THREE.Object3D | null };
@@ -57,7 +60,7 @@ export class Friel {
   /** Condy's boat lying at the pier, or away */
   port(on: boolean) { this.inPort = on; if (on) this.boat.held = false; this.show(); }
   private show() {
-    this.tex.uFar.value[1].set(this.stage === 'found' ? 1 : 0, this.stage === 'found' ? 1 : 0, this.stage === 'found' && !this.gone.has('moss') ? 1 : 0, this.rub);
+    this.tex.uFar.value[1].set(this.stage === 'found' ? 1 : this.stage === 'buried' ? -20 - this.across : 0, this.stage === 'found' ? 1 : 0, this.stage === 'found' && !this.gone.has('moss') ? 1 : 0, this.rub);
     this.week.show();
   }
 
@@ -102,13 +105,66 @@ export class Friel {
       const top = Array.from({ length: n }, (_, k) => 0.060 + 0.022 * Math.sin(k * 0.7) + 0.012 * Math.sin(k * 1.9 + 1) + r() * 0.012);
       for (let k = 0; k < n; k++) { const m = (k + 1) % n; b.set(Surf.Lime, [0x4b5c26, 0x455522, 0x52632b, 0x415020][(k * 7) % 4]); b.quad(P(k + 1, 1.13, -0.03), P(k, 1.13, -0.03), P(k, 1.12, top[k] * 0.55), P(k + 1, 1.12, top[m] * 0.55), 0.8); b.quad(P(k + 1, 1.12, top[m] * 0.55), P(k, 1.12, top[k] * 0.55), P(k, 0.97, top[k]), P(k + 1, 0.97, top[m]), 1.1); }
     });
-    week.part('far-after', f, () => this.stage === 'after', (b, _y, g) => {
+    week.part('far-after', f, () => this.stage === 'after' || this.stage === 'buried', (b, _y, g) => {
       // clean stones among the grey ones, put in from either side
       const r = this.ctx.rng('world/friel/mended');
       for (const s of [-1, 1]) for (let k = 0; k < 26; k++) { const x = -5.5 + r() * 9.5, yy = 0.12 + r() * 0.92, w = 0.2 + r() * 0.16; b.set(Surf.Stone, [0xc4bdae, 0xb8b0a0, 0xcbc6ba][k % 3]); b.box(x, g(x, HEAD) + yy - 0.07, HEAD + 0.12 * Math.sin((x + X) / (2 * X) * 14.3) + s * (0.262 - 0.05 * yy), w * 1.3, 0.17, 0.13, { round: true, worn: !low, jit: 0.12, turn: (r() - 0.5) * 0.1 }); }
       const cx = LIE.x + 0.2, cy = g(cx, HEAD) + H + 0.18, cz = HEAD + 0.12 * Math.sin((cx + X) / (2 * X) * 14.3); b.set(Surf.Stone, 0xb8b0a0); b.box(cx, cy, cz, 0.62, 0.11, 0.56, { round: true, worn: !low, jit: 0.03, turn: 0.06 }); cap(b, cx, cy + 0.115, cz);
     });
+    { // on level ground, where it is seen as soon as she stands in the gap
+      const h = this.island.heightAt, G = (x: number, z: number) => h(...spun(f, x, z)), eye = G(0, Z + 0.5) + 1.6; let best = -Infinity;
+      for (const x of [5.6, 3.6, -7.2]) {
+        let clear = 9; for (let k = 1; k < 24; k++) { const t = k / 24; clear = Math.min(clear, eye + (G(x, GRAVE) + 0.15 - eye) * t - G(x * t, Z + 0.5 + (GRAVE - Z - 0.5) * t)); }
+        const worth = Math.min(0.1, clear) * 6 - Math.abs(G(x + 0.6, GRAVE) - G(x - 0.6, GRAVE)) - Math.abs(G(x, GRAVE + 1) - G(x, GRAVE - 1)) * 0.6 + (x === 5.6 ? 0.05 : 0); if (worth > best) { best = worth; this.across = x; }
+      }
+    }
+    { const [gx, gz] = spun(f, this.across, GRAVE + 1.9); this.farField!.grave = { position: new THREE.Vector3(gx, this.island.heightAt(gx, gz), gz), yaw: f.yaw + Math.PI }; }
+    week.part('far-grave', f, () => this.stage === 'buried', (b, _y, g) => this.grave(b, g));
     week.part('far-hut', f, always, (b, y, g) => this.hut(b, y, g));
+  }
+
+  /** Low, of cut sods with field stones laid round and on them; a cross of two boards, and flowers in a jam jar. */
+  private across = 5.6;
+  private grave(b: Builder, g: (x: number, z: number) => number) {
+    const { low } = this, r = this.ctx.rng('world/friel/grave'), x = this.across, z = GRAVE, L = 1.02, W = 0.47;
+    const up = (u: number, v: number) => 0.22 * Math.max(0, 1 - Math.abs(u / W) ** 2.4) * Math.max(0, 1 - Math.abs(v / L) ** 3.4) ** 0.7;
+    // the mound, black earth where the sods have not met
+    const n = low ? 6 : 10, m = low ? 9 : 15, P = (i: number, j: number): V3 => { const u = ((i / n) * 2 - 1) * W, v = ((j / m) * 2 - 1) * L; return [x + u, g(x + u, z + v) + up(u, v) - 0.03, z + v]; };
+    b.set(Surf.Lime, 0x3a2c20); for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) b.quad(P(i, j + 1), P(i + 1, j + 1), P(i + 1, j), P(i, j));
+    // sods laid across it, cut with a spade and patted down, each a little domed and sunk at its edges, with its own grass still on it
+    for (let j = 0; j < 7; j++) for (let i = 0; i < 3; i++) {
+      const u0 = (i - 1) * 0.285 + (r() - 0.5) * 0.02, v0 = -0.84 + j * 0.28 + (r() - 0.5) * 0.02, q = low ? 3 : 4, shade = 0.80 + r() * 0.35, wry = (r() - 0.5) * 0.10, tint = [0x566233, 0x616a39, 0x4b582d, 0x686b3c][Math.floor(r() * 4)];
+      const S = (a: number, c: number): V3 => { const da = a / q - 0.5, dc = c / q - 0.5, u = u0 + da * 0.282 - dc * wry, v = v0 + dc * 0.265 + da * wry, edge = Math.max(Math.abs(da), Math.abs(dc)) * 2; return [x + u, g(x + u, z + v) + up(u, v) + 0.035 - 0.040 * edge ** 4, z + v]; };
+      b.set(Surf.Lime, tint); for (let a = 0; a < q; a++) for (let c = 0; c < q; c++) b.quad(S(a, c + 1), S(a + 1, c + 1), S(a + 1, c), S(a, c), shade * (0.9 + 0.2 * r()));
+      for (let k = low ? 11 : 20; k--; ) { const e = S(r() * q, r() * q), a = r() * 6.283, h = 0.03 + 0.045 * r(); b.set(Surf.Paint, [0x5d6a2c, 0x6f7436, 0x4b5a25, 0x8a8247][Math.floor(r() * 4)]); b.bar([e[0], e[1] - 0.012, e[2]], [e[0] + Math.cos(a) * h * 0.7, e[1] + h, e[2] + Math.sin(a) * h * 0.7], 0.0075, 3, 0.0015); }
+    }
+    // stones from the field, close round the edge, and a few of the whitest along the top
+    const around = low ? 19 : 24; for (let k = 0; k < around; k++) {
+      const a = (k / around) * 6.2832 + (r() - 0.5) * 0.1, c = Math.cos(a), s = Math.sin(a), px = x + Math.sign(c) * Math.abs(c) ** 0.6 * (W + 0.06), pz = z + Math.sign(s) * Math.abs(s) ** 0.6 * (L + 0.05), w = 0.15 + r() * 0.10;
+      b.set(Surf.Stone, [0xa29d93, 0x8f8b83, 0xb1aca0, 0x99948a][Math.floor(r() * 4)]); b.loose(px, g(px, pz) + 0.02, pz, w * 1.25, w * 0.8, w, { turn: r() * 6, tilt: (r() - 0.5) * 0.4, roll: (r() - 0.5) * 0.4, small: true, r });
+    }
+    for (let k = 0; k < 5; k++) { const v = -0.55 + k * 0.30 + (r() - 0.5) * 0.1, u = (r() - 0.5) * 0.16; b.set(Surf.Stone, 0xd8d4ca); b.loose(x + u, g(x + u, z + v) + up(u, v) + 0.035, z + v, 0.13 + r() * 0.05, 0.085, 0.11, { turn: r() * 6, small: true, r }); }
+    // the cross: two boards that were something else once, and his name cut in the one across
+    const cz = z - L - 0.14, G = g(x, cz), lean = 0.025, bx = (h: number) => x + lean * h;
+    b.set(Surf.Wood, 0xa58a63); b.box(x, G - 0.3, cz, 0.105, 1.48, 0.038, { roll: -lean, jit: 0.02 }); b.set(Surf.Wood, 0xb0946b); b.box(bx(0.84), G + 0.76, cz + 0.036, 0.72, 0.135, 0.032, { roll: -lean, jit: 0.02 });
+    b.set(Surf.Metal, 0x4a4641); for (const s of [-1, 1]) b.rock(bx(0.83) + s * 0.028, G + 0.80 + s * 0.035, cz + 0.054, 0.014, 0.014, 0.008);
+    const FONT: Record<string, [number, number, number, number][]> = {
+      M: [[0, 0, 0, 1], [0, 1, 0.5, 0.35], [0.5, 0.35, 1, 1], [1, 1, 1, 0]], '.': [[0, 0, 0, 0.09]], F: [[0, 0, 0, 1], [0, 1, 0.9, 1], [0, 0.52, 0.7, 0.52]],
+      R: [[0, 0, 0, 1], [0, 1, 0.8, 0.96], [0.8, 0.96, 0.8, 0.55], [0.8, 0.55, 0, 0.5], [0.3, 0.5, 0.95, 0]], I: [[0, 0, 0, 1]], E: [[0, 0, 0, 1], [0, 1, 0.9, 1], [0, 0.52, 0.7, 0.52], [0, 0, 0.9, 0]], L: [[0, 1, 0, 0], [0, 0, 0.85, 0]],
+    };
+    b.set(Surf.Paint, 0x1d1510); let at = -0.221; const H = 0.078, zz = cz + 0.0535;
+    for (const [q, wide, gap] of [['M', 0.066, 0.022], ['.', 0, 0.056], ['F', 0.046, 0.026], ['R', 0.050, 0.030], ['I', 0, 0.030], ['E', 0.046, 0.024], ['L', 0.046, 0]] as const) {
+      const Q = (u: number, v: number): V3 => { const X = at + u * wide, Y = 0.793 + v * H - lean * X; return [bx(0.84) + X, G + Y, zz]; };
+      for (const [a, c, d, e] of FONT[q]) b.bar(Q(a, c), Q(d, e), 0.0072, low ? 4 : 5);
+      at += wide + gap;
+    }
+    // sea pinks, daisies and a buttercup or two
+    const jx = x + 0.23, jz = cz + 0.24, jg = g(jx, jz) + up(0.23, jz - z) + 0.005, seg = low ? 8 : 12; b.set(Surf.Slate, 0xa9c2c0);
+    b.lathe(jx, jz, [[0.036, jg], [0.040, jg + 0.012], [0.040, jg + 0.095], [0.032, jg + 0.110], [0.034, jg + 0.128], [0.029, jg + 0.128], [0.028, jg + 0.09], [0, jg + 0.088]], seg);
+    for (let k = 0; k < 9; k++) {
+      const a = k * 2.4, o = 0.035 + 0.055 * r(), t = 0.24 + 0.09 * r(), e: V3 = [jx + Math.cos(a) * o, jg + t, jz + Math.sin(a) * o]; b.set(Surf.Paint, 0x4c6a2c); b.bar([jx + Math.cos(a) * 0.012, jg + 0.10, jz + Math.sin(a) * 0.012], e, 0.0035, 3);
+      const c = [0xd98aa8, 0xf2eee2, 0xd98aa8, 0xe8b923, 0xf2eee2][k % 5]; b.set(Surf.Paint, c); b.rock(e[0], e[1], e[2], c === 0xf2eee2 ? 0.052 : 0.040, c === 0xf2eee2 ? 0.014 : 0.030, c === 0xf2eee2 ? 0.052 : 0.040); if (c === 0xf2eee2) { b.set(Surf.Paint, 0xe0ac1c); b.rock(e[0], e[1] + 0.010, e[2], 0.018, 0.010, 0.018); }
+    }
   }
 
   /** Where he slept when the ewes were lambing, or when he had no wish to go home: one room of dry stone under sods. */
