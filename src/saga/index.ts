@@ -611,6 +611,23 @@ export class Saga {
     const { game, life, state, colliders, world } = this.deps;
     const { stage } = game;
     const { position } = state.player;
+    // Behind the kerb of the old tomb there is only the hill of it, and the way there goes in at the back.
+    const hill = world.where === 'mainland' ? undefined : world.sites.tomb?.chamber;
+    const buried = (x: number, z: number) => !!hill && Math.hypot(x - hill.x, z - hill.z) < 17;
+    const free = (x: number, y: number, z: number) => y >= state.tide + 0.4 && !buried(x, z) && !colliders.blocks(x, y + 0.9, z, 0.6);
+    if (left <= 5 && hill && Math.hypot(at.x - hill.x, at.z - hill.z) < 24) {
+      // Beside them, on the side away from it.
+      const out = Math.atan2(at.x - hill.x, at.z - hill.z);
+      for (const turn of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2]) {
+        const [x, z] = [at.x + Math.sin(out + turn) * 4, at.z + Math.cos(out + turn) * 4];
+        const y = world.heightAt(x, z);
+        if (Math.abs(y - at.y) > 1.2 || !free(x, y, z)) continue;
+        stage.place(new THREE.Vector3(x, y, z), Math.atan2(at.x - x, at.z - z));
+        stage.camera.release(0);
+        stage.camera.behindPlayer();
+        return;
+      }
+    }
     const flow = life.way?.(at.clone());
     if (!flow) return;
     flow.grow(1e6);
@@ -621,7 +638,7 @@ export class Saga {
       gone += Math.hypot(q.x - x, q.z - z);
       ({ x, z } = q);
       const y = world.heightAt(x, z);
-      if (gone < left || y < state.tide + 0.4 || colliders.blocks(x, y + 0.9, z, 0.6)) continue;
+      if (gone < left || !free(x, y, z)) continue;
       const on = path[Math.min(i + 3, path.length - 1)];
       stage.place(new THREE.Vector3(x, y, z), Math.atan2(on.x - x, on.z - z));
       stage.camera.release(0);
@@ -3971,7 +3988,11 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     if (id === 'cell' || id === 'out') yield* this.cell(id === 'out');
     if (id === 'dawn') {
       world.look?.('pearl', 2);
-      yield* game.tombDawn();
+      // Out of the door and round to the two of them, or on a narrow screen there is only the passage to be seen.
+      yield* game.tombDawn(() => {
+        const at = this.body('nora')?.position;
+        if (at) this.setOnTheWay(at, 5);
+      });
     }
     if (id === 'bignight') yield* this.bigNight();
     if (id === 'lamp') yield* this.lastLamp();

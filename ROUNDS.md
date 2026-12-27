@@ -1015,3 +1015,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 1009 | Condy's waistcoat and Delia's apron had ragged edges. | Clean ones. |
 | 1010 | People stood with their hands almost still, and then moved them with a snap. | Hands are seldom still, and no longer jump. |
 | 1011 | Somebody talking could stare at you for six seconds without looking away. | Four at the most. |
+| 1012 | Closing the game on the morning at the old tomb and coming back could set you down inside its hill, unable to see her. | You are beside Nóra, in front of the door. |

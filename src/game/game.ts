@@ -1229,7 +1229,7 @@ export class Game {
     if (see('lir')) this.ui.toast('New colours: the swan');
   }
 
-  private *midwinter(after?: number): Scene {
+  private *midwinter(after?: number, out?: () => void): Scene {
     const { tomb } = this.world.sites;
     const { chamber, yaw } = tomb!;
     const { weather, state } = this;
@@ -1277,6 +1277,7 @@ export class Game {
     this.player.place(put(v1, -0.6, 0, 0), yaw + Math.PI);
     this.camera.release(0);
     this.camera.behindPlayer();
+    out?.();
     this.cinematic(false);
     yield* this.fade(0, 1);
   }
@@ -1628,9 +1629,9 @@ export class Game {
   }
 
   /** The sun coming into the tomb. */
-  tombDawn(): Scene {
+  tombDawn(out: () => void): Scene {
     // In the week she waited up for it, and comes out to the morning.
-    return this.midwinter(0.272);
+    return this.midwinter(0.272, out);
   }
 
   /** Pattern Day: the island on its best day, every lamp lit, and no story to be getting on with. */
