@@ -457,7 +457,7 @@ export class Music {
     const melody = all.map((_, i) => all[(i + this.titleSets) % all.length]!);
     // Nobody lifts a bow until there is something to play. The first set needs only the two who start it; the rest are made while they do.
     const first = this.titleSets === 0;
-    if (!(first ? melody.slice(0, 1) : melody).every((p) => this.bank.note(p, 62)?.root === 62 || this.bank.note(p, 62)?.root === 63) || !this.bank.get('bodhran2')) return;
+    if (!(first ? melody.slice(0, 1) : melody).every((p) => this.bank.plays(p))) return;
     this.titleSets++;
     this.begin(playSet(names.map((name) => TUNES.find((t) => t.name === name)!), { band: { melody, drum: true, strings: false, harp: false, drones: true, reeds: false }, times: 2, quick: first }, this.rng), now + 0.1);
     this.yardTake = this.take;
@@ -482,7 +482,7 @@ export class Music {
     this.mixer.behindDoor(this.mood === 'room');
     const caught = this.take && this.take === this.indoors;
     if (this.take) this.fade(on && caught ? 0.16 : 0.7);
-    this.rest = now + (this.mood === 'yard' ? 0.9 : on ? 7 : 3.4);
+    this.rest = now + (this.mood === 'yard' ? 0.9 : 2);
   }
 
   /** Somebody in the back kitchen, going over an old one to themselves. */
@@ -620,6 +620,11 @@ export class Music {
 
   /** Each light, or each day, sends somebody down to the kitchen. */
   private band(kind: Kind, fiddle = false): Band {
+    const all = this.everybody(kind, fiddle), melody = all.melody.filter((p) => this.bank.plays(p));
+    // In the first minute some of them are still being got ready. Nobody is given a tune who would only sit there with it.
+    return melody.length ? { ...all, melody } : { ...all, melody: ['fiddle'] };
+  }
+  private everybody(kind: Kind, fiddle: boolean): Band {
     if (fiddle || this.week !== undefined) {
       const heads = this.mood === 'pub' ? Math.max(3, this.heads) : this.heads;
       const others: Instrument[] = heads < 2 ? [] : heads < 3 ? ['tin'] : heads < 4 ? ['tin', 'concertina'] : ['tin', 'concertina', 'pipes'];
@@ -786,7 +791,7 @@ export class Music {
     if (!this.inside && !this.guest && (this.indoors && this.indoors === this.take && this.pubAt > 75 || this.yard && this.yardTake && this.yardTake === this.take && this.yardAt > 95 && !this.carrying)) { this.fade(3); this.rest = now + 3; }
     this.matchFor = this.mood === 'match' || this.mood === 'pub' || this.mood === 'yard' || this.mood === 'sea' ? this.matchFor + dt : 0;
     if (this.guest || this.taken || this.perilAt !== undefined || now < this.sceneUntil || now - this.slipAt < ASHORE + 15) return;
-    if (this.matchFor < 1.5 || this.busy || this.quiet || this.galloping || this.flying) return;
+    if (this.matchFor < 1.5 || !this.tuned || this.busy || this.quiet || this.galloping || this.flying) return;
     const kind = this.take?.piece.session;
     if (this.mood === 'sea' && this.take ? kind === 'row' : this.mood === 'yard' && this.take ? this.take === this.yardTake : this.mood === 'pub' && this.take ? this.take === this.indoors : this.take ? kind && kind !== 'air' : now < this.rest && this.rest - now < 4) return;
     if (this.ceremony && this.take && now - this.take.start < 14) return;
@@ -902,8 +907,8 @@ export class Music {
       if (this.arriving && this.take === this.arriving) this.fade(3.4);
       this.arriving = undefined;
       this.ceremony = false;
-      // The walk up the cliffs is under a minute, and wants a tune from near the start of it. On the strand Colm has something to tell first.
-      this.rest = now + (this.arrived === 'slieveleague' ? 4.5 : this.arrived === 'maghera' ? 16 : 9);
+      // The walk up the cliffs is under a minute, and wants a tune from near the start of it.
+      this.rest = now + (this.arrived === 'slieveleague' ? 2.5 : 4);
       this.settingOut = this.arrived === 'slieveleague';
       this.arrived = undefined;
       return;
@@ -1404,7 +1409,11 @@ export class Music {
     if (this.busy) return;
     const at = this.mixer.ac.currentTime + 0.02, over = at + Math.max(...notes.map((n) => n[2])) + 0.45;
     for (const g of this.sounding) { g.gain.cancelScheduledValues(at); g.gain.setTargetAtTime(lean, at - 0.02, 0.03); g.gain.setTargetAtTime(1, over, 0.22); }
-    for (const [part, midi, t, force, length] of notes) this.ring({ at: 0, part, midi, length, force }, at + t);
+    for (const [part, midi, t, force, length] of notes) {
+      this.ring({ at: 0, part, midi, length, force }, at + t);
+      // A phone has nothing below the middle of a cello. The same note an octave up says where the low one is.
+      if (part === 'cello' && midi < 48 && !notes.some((n) => n[0] === 'cello' && n[1] === midi + 12 && Math.abs(n[2] - t) < 0.3)) this.ring({ at: 0, part, midi: midi + 12, length, force: force * 0.6 }, at + t + 0.02);
+    }
   }
 
   /** The end of a game, said so that nobody has to read it: up and home, or simply home, or nearly home, and never mind. */
@@ -1798,18 +1807,30 @@ export class Music {
         else {
           const out = this.mood === 'open' || this.mood === 'shore' || this.mood === 'still';
           const hers = out && session && !this.ceremony && !this.holding ? this.hum.offer(titles![titles!.length - 1]!.name) : 0;
-          this.rest = now + Math.max(hers, this.mood === 'match' || this.mood === 'pub' || this.mood === 'yard' ? 3 + 3 * this.rng() : this.mood === 'room' ? 13 + 12 * this.rng() : this.heads === 0 ? 1 + 2 * this.rng() : 6 + 6 * this.rng());
+          // Time to draw breath and no more. Nobody should have to wonder whether it is broken.
+          this.rest = now + Math.max(hers, this.mood === 'match' || this.mood === 'pub' || this.mood === 'yard' ? 1.5 + 1.5 * this.rng() : this.mood === 'room' ? 4 + 3 * this.rng() : this.heads === 0 ? 1 + 2 * this.rng() : 2.5 + 2.5 * this.rng());
         }
       }
     } else if (this.phase === 'waiting') {
       // One glass, very quietly, on the note the tune stopped on.
       if (now > this.nudgeAt) { this.nudgeAt = now + 9; this.ring({ at: 0, part: 'glass', midi: 88, length: 3, force: 0.32 }, now + 0.02); }
     } else if (this.holding && !this.quiet) { if (now > this.rest) this.begin(listening(this.parts(), this.rng), now + 0.1); }
-    else if (now > this.rest && !this.quiet && !state.title && !this.guest && this.perilAt === undefined && this.phase !== 'answered' && now - this.spokeAt > 7 && (this.turn > 0 || now > 8 || this.bank.note('cello', 50))) this.begin(this.choose(), now + 0.1);
+    else if (now > this.rest && !this.quiet && !state.title && !this.guest && this.perilAt === undefined && this.phase !== 'answered' && this.tuned && this.mayStart(state, now)) this.begin(this.choose(), now + 0.1);
   }
 
   private quietSince = Infinity;
   private enter = -99;
+
+  /** Somebody has a fiddle in tune. */
+  private get tuned() { return this.bank.plays('fiddle'); }
+
+  /** Not on top of the last thing that was said. But some people never stop talking, and after a while somebody plays away under them, low. Later in the week, when there is more in what is said, they wait. */
+  private mayStart(state: GameState, now: number) {
+    if (now - this.spokeAt > (this.week === MOURNING ? 7 : 1.5)) return true;
+    // Straight to a game from the title: whoever is there talks over it, as they would in any field.
+    if (this.week === undefined && !state.cinematic) return true;
+    return this.week !== MOURNING && !state.grave && (!state.cinematic || (this.week ?? 9) < 3) && now - Math.max(this.rest, this.quietSince) > 5;
+  }
 
   /** Ten times a second: lean toward the lighthouse you are standing at, and make room for the stones. */
   balance(state: GameState, time: number) {
@@ -1817,7 +1838,7 @@ export class Music {
     const { sites, place } = this;
     if (this.company.update(state, time, Math.min(0.5, Math.max(0, time - this.leantAt)), this.take || this.mood === 'match' ? place : 'out')) this.onView(time);
     this.leantAt = time;
-    let level = (1 - 0.1 * state.storm) * (this.galloping ? (this.slow > 1.5 ? 0.72 : 1) : this.mood === 'match' ? 0.85 : this.flying ? 0.84 : this.ceremony || this.heads === 0 ? 1 : 0.76);
+    let level = (1 - 0.1 * state.storm) * (this.galloping ? (this.slow > 1.5 ? 0.72 : 1) : state.title ? 0.92 : this.mood === 'match' ? 1.2 : this.flying ? 1.05 : this.ceremony ? 1 : this.heads === 0 ? 1.15 : 1.1);
     if (this.guest?.door) level = 1.35;
     if (this.arriving) level = 1.25;
     // Out in the gale they have to be heard over it, until everybody is found and it is only the way home.
@@ -1825,18 +1846,20 @@ export class Music {
     if (this.taken === 'sea') level *= this.saved + this.gone < 3 ? 1.85 : 1.25;
     if (this.taken === 'chase') { level = 1.15; this.pressing(time); }
     if (place !== 'other') level *= 1 + 0.5 * this.company.swell;
+    // One or two of them, slowly, are further down than a jig is.
+    if (place === 'out' && this.take?.piece.session === 'air') level *= 1.25;
     this.holding = false;
     const inside = !!this.take && this.take === this.indoors;
     // From the road it is only a thread of it. At the door it is the whole room.
-    if (inside) level = 1.05 / (1 + (Math.max(0, this.pubAt - 6) / 22) ** 2);
-    if (state.inside && this.mood === 'room') level = 0.34;
+    if (inside) level = 0.88 / (1 + (Math.max(0, this.pubAt - 6) / 22) ** 2);
+    if (state.inside && this.mood === 'room') level = 0.5;
     const pub = this.world?.object?.userData.pub as Spot | undefined;
     const lean = state.inside && this.mood === 'room' ? 0.7 : inside && pub ? this.mixer.side(pub.x - this.mixer.at.x, pub.z - this.mixer.at.z) * Math.min(1, this.pubAt / 25) : 0;
     const outside = !!this.take && this.take === this.yardTake;
     // Nobody strikes up at full strength into a quiet that has gone on for a while. It is low when they begin, and up by the end of the first line.
     if (!this.take && !this.taken && !this.ceremony && !this.guest && !state.title) this.quietSince = Math.min(this.quietSince, time); else if (this.quietSince < Infinity) { this.enter = time - this.quietSince > 1.5 ? time : -99; this.quietSince = Infinity; }
-    if (this.quietSince < Infinity) level *= 0.36;
-    else if (!this.ceremony && !this.taken && !this.guest) level *= 0.36 + 0.64 * Math.min(1, (time - this.enter) / 4);
+    if (this.quietSince < Infinity) level *= 0.55;
+    else if (!this.ceremony && !this.taken && !this.guest) level *= 0.55 + 0.45 * Math.min(1, (time - this.enter) / 2.5);
     if (this.busy) level = 1;
     else if (sites) {
       if (state.lit === 3 && state.tide > -1 && sites.chimes[0]) {

@@ -55,7 +55,7 @@
   .t-order { flex: 1; min-width: 0; grid-template-columns: 1fr; justify-items: center; padding: 8px 4px; font-size: 15px; }
   .t-order i { grid-row: auto; width: 24px; height: 24px; }
   .t-order kbd { display: none; }
-  .t-leave { bottom: auto; right: auto; left: var(--safe); top: calc(-100vh + var(--edge, var(--safe)) * 2 + 112px); }
+  .t-leave { bottom: auto; right: auto; left: var(--safe); top: calc(-100vh + var(--edge, var(--safe)) * 2 + 112px); top: calc(-100dvh + var(--edge, var(--safe)) * 2 + 112px); }
 }
 /* On its side: an order at each thumb, and nothing over her and Bosun in the middle. */
 @media (max-height: 480px) {

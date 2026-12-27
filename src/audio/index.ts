@@ -401,7 +401,7 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
         ambience.still = attending(desk);
         ambience.update(here, hush, places.update(here));
         // It is only a storm that has to be asked.
-        mixer.carve(Math.min(1, 0.25 + 1.4 * state.storm) * (mixer.spokenTo ? 10 : music.playing ? 9 : 0));
+        mixer.carve(Math.min(1, 0.25 + 1.4 * state.storm) * (mixer.spokenTo ? 10 : music.playing ? 12 : 0));
         if (!state.inside) nearby.update(here, hush);
         setting.update(state, state.cinematic || mixer.spokenTo);
         room.update(state);

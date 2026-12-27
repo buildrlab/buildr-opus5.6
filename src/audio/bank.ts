@@ -49,6 +49,9 @@ export class Bank {
   private current: { render: Render; keep(buffer: AudioBuffer): void; sr: number } | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
+  /** How many are still to be made before anybody can play a note. */
+  private first = 0;
+
   /** Samples a second for whatever has a top to it. */
   readonly rate: number;
 
@@ -73,8 +76,11 @@ export class Bank {
     // What the first half minute needs.
     add('click', high, () => dsp.foley('click', high, rng));
     // The five on the title screen, in the order they come in, with the sea behind them. Middle notes first.
-    tuned('fiddle', 5);
-    for (const n of [1, 2, 1, 2, 2, 3] as const) add(`bodhran${n}`, plain, () => dsp.bodhran(n, plain, rng));
+    tuned('fiddle', 2);
+    for (const n of [2, 1] as const) add(`bodhran${n}`, plain, () => dsp.bodhran(n, plain, rng));
+    this.first = this.queue.length;
+    tuned('fiddle', 3, 2);
+    for (const n of [1, 2, 2, 3] as const) add(`bodhran${n}`, plain, () => dsp.bodhran(n, plain, rng));
     loop('surf', low ? 9 : 14);
     tuned('flute', 9);
     // One whistle and something under it: the first air starts with the first click.
@@ -177,7 +183,8 @@ export class Bank {
   /** Keep working in the gaps between frames until everything is made. */
   begin() {
     if (this.timer !== undefined) return;
-    const pump = () => { this.timer = this.work(5) ? undefined : setTimeout(pump, 9); };
+    // A tune is wanted as soon as she touches the screen, so one fiddle and a drum come before a smooth picture. Everybody else can take their time.
+    const pump = () => { const wanted = this.first > 0; this.timer = this.work(wanted ? 22 : 5) ? undefined : setTimeout(pump, wanted ? 2 : 9); };
     this.timer = setTimeout(pump, 0);
   }
 
@@ -197,12 +204,16 @@ export class Bank {
         channels.forEach((c, i) => buffer.copyToChannel(c as Float32Array<ArrayBuffer>, i));
         this.current.keep(buffer);
         this.current = undefined;
+        this.first--;
       }
     } while (performance.now() < until);
     return false;
   }
 
   get(key: string): readonly AudioBuffer[] | undefined { return this.sounds.get(key); }
+
+  /** Whether a player has enough notes made to take a tune: two reach over the most of any of them. */
+  plays(part: Instrument): boolean { return (this.notes.get(part)?.length ?? 0) >= 2; }
 
   /** The recorded note nearest to this one. */
   note(part: Instrument, midi: number): Sample | undefined {

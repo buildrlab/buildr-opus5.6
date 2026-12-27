@@ -95,9 +95,9 @@
 .casebook { margin: 12px 0; padding: 4px 16px; color: var(--ink); background: #f1ead5; border-left: 6px solid #b0413a; } .casebook summary { min-height: 40px; display: list-item; align-content: center; font: italic 21px/1.3 'Fell', Georgia, serif; cursor: pointer; }
 .casebook ul { margin: 4px 0 12px; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px 20px; font-size: 16px; } .casebook li b { display: block; font: italic 19px 'Fell', Georgia, serif; }
 #ui:has(.menu) :is(.notebook, .recorder, .answers, .slip, .belief) { visibility: hidden; }
-.closed { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(580px, calc(100vw - 32px)); max-height: calc(100vh - 24px); overflow: auto; box-sizing: border-box; padding: 26px 34px 28px; text-align: center; color: var(--ink); background: linear-gradient(#f0e7cf, #e6dabb); border-top: 26px solid #cdb98a; box-shadow: 0 24px 80px #000; pointer-events: auto; animation: show 0.5s both; }
+.closed { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(580px, calc(100vw - 32px)); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow: auto; box-sizing: border-box; padding: 26px 34px 28px; text-align: center; color: var(--ink); background: linear-gradient(#f0e7cf, #e6dabb); border-top: 26px solid #cdb98a; box-shadow: 0 24px 80px #000; pointer-events: auto; animation: show 0.5s both; }
 .closed:has(canvas) { display: grid; grid-template-columns: auto 1fr; gap: 0 30px; align-items: center; width: min(980px, calc(100vw - 32px)); padding: 0 34px 0 0; border-top: 0; }
-.closed canvas { display: block; height: min(640px, calc(100vh - 24px)); width: auto; box-shadow: 8px 0 30px rgb(60 40 10 / 0.35); }
+.closed canvas { display: block; height: min(640px, calc(100vh - 24px)); height: min(640px, calc(100dvh - 24px)); width: auto; box-shadow: 8px 0 30px rgb(60 40 10 / 0.35); }
 .closed .told { padding: 20px 0; }
 .closed .ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; } .closed .ways button { margin: 0; }
 .closed small { font-size: 16px; opacity: 0.75; } .closed h2 { margin: 2px 0 14px; font: 46px/1 'Fell', Georgia, serif; color: #8d2f28; } .closed ul { margin: 0; padding: 0; list-style: none; text-align: left; }

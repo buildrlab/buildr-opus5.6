@@ -1022,3 +1022,15 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 1016 | She stood frozen for two and a half seconds under the throw-in, whatever you pushed. | She shuffles about under it, and at the easiest level goes up for the ball by herself. |
 | 1017 | On an iPhone in silent mode the whole game was mute. | It says it is there to be listened to, as a film does. Not yet proven on a real phone. |
 | 1018 | The first press might not start the sound, depending on the browser. | Any kind of press starts it, and wakes it again after a call. |
+| 1019 | On an iPhone, Leave and the ? overlapped at the loom, and the sheepdog's progress marks ran behind Leave. | Each has its own room. |
+| 1020 | The guard's badge covered part of Walk for me on a phone. | Walk for me sits below it. |
+| 1021 | A tune's name printed itself over the sheepdog trial's score. | It comes up lower down. |
+| 1022 | Pale scores, times and distances were hard to read on a bright sky. | A little shade along the top of the picture. The title has more behind it too. |
+| 1023 | In the long puck a flag's distance was printed across what Packie was saying. | It waits until he has finished. |
+| 1024 | On a slow phone the title was silent for nine seconds or more after the first press, because a tune was started before its players were ready. | It starts within about two seconds, with whoever is ready. |
+| 1025 | Music sat too far under the wind, sea and crowd for a phone's speaker. | Most games play it 4 to 7 dB louder. |
+| 1026 | In the first five minutes the music could be missing for almost a minute. | Eleven seconds at most. |
+| 1027 | The walk along Slieve League began with her facing the drop, so the first push on the stick took her a metre and stopped. | She faces up the path. |
+| 1028 | In iPhone Safari some things were placed by a screen height that includes what the address bar hides. | They go by what can be seen. |
+| 1029 | At the loom on a phone, Leave touched the pattern and spoken lines ran behind it. In the wren hunt one ran under the ?. | Leave has its own place, and the lines come lower. |
+| 1030 | In a match on a phone the names of the two sides were pale and squeezed against the Games button. | Each stands over its own score, in stronger letters. |

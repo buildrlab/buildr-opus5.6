@@ -515,3 +515,25 @@ p.kit small { display: block; font-size: 14px; line-height: 1.2; opacity: 0.8; }
 .title .premise-line .next b { font-weight: 600; color: var(--lamp); margin-right: 4px; }
 .title .sure { background: #7a2b1c; border-color: #e9a07e; }
 .menu .was { margin: 0 0 12px; max-width: 40em; font-size: 16.5px; line-height: 1.35; opacity: .86; }
+
+/* Scores and times are pale, and so is a bright sky: a little shade along the top lets them be read. */
+#ui.playing.sport:not(.scene)::before, #ui.week.playing:not(.scene)::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: calc(var(--edge) + 150px); background: linear-gradient(rgb(6 18 24 / 0.5), rgb(6 18 24 / 0.34) 45%, transparent); pointer-events: none; }
+#ui.week.playing:not(.sport, .scene)::before { height: calc(var(--edge) + 110px); opacity: 0.6; }
+@media (max-height: 480px) { #ui.playing::before { height: calc(var(--edge) + 104px) !important; } }
+@media (max-width: 899px), (max-height: 599px) {
+  .title h1 { filter: drop-shadow(0 1px 2px rgb(4 12 16 / 0.7)) drop-shadow(0 2px 14px rgb(4 12 16 / 0.7)); }
+  .title .tag { text-shadow: 0 0 4px #000b, 0 1px 12px #000b; }
+}
+@media (max-width: 640px) and (min-height: 361px) {
+  .sport .quit { right: calc(var(--safe) + 68px); }
+  .chased .walks { top: calc(var(--edge) + 78px); }
+  [data-device='touch']:has(.trial.on) .tune { top: calc(var(--edge) + 190px); }
+  #ui .t-top { width: calc(100% - 200px); }
+}
+
+@media (max-width: 640px) and (orientation: portrait) {
+  #ui[data-device='touch'].playing:not(.scene):has(.wren.on) .low, #ui.sport[data-device='touch']:not(#_#_):has(.loom.on:not(.over)) .low { top: calc(var(--edge) + 122px); }
+  /* The pattern runs along the top of the loom, and Leave goes between it and the menu. */
+  #ui.sport:has(.loom.on) .quit { right: calc(var(--safe) + 60px); top: calc(var(--edge) + 4px); }
+  #ui .lm-paper { width: calc(100% - 2 * var(--safe) - 152px); }
+}

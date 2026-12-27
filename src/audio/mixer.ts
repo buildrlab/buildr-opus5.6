@@ -16,7 +16,9 @@ export interface PlaceOptions {
 }
 
 /** The weather sits under the music, even at its worst. */
-const WEATHER = 0.5;
+const WEATHER = 0.42;
+/** The band is what a phone is listened to for, over the wind and over whatever is in the room. */
+const BAND = 1.4;
 const ECHO = 0.5;
 /** Indoors, anything further off than this is on the other side of a thick wall. */
 const WALLS = 11;
@@ -65,7 +67,7 @@ export class Mixer {
     this.duck = gain(1, this.master);
     const low = (to: AudioNode) => { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 20000; f.Q.value = 0.4; f.connect(to); return f; };
     this.veil = low(this.duck);
-    this.music = gain(1, this.veil);
+    this.music = gain(BAND, this.veil);
     this.wall = gain(1, this.duck);
     this.thatch = low(this.wall);
     this.gap = ac.createBiquadFilter();
@@ -80,7 +82,7 @@ export class Mixer {
     this.echo.normalize = false;
     this.echo.connect(this.outEcho);
     this.room = gain(ECHO, this.echo);
-    this.musicRoom = gain(ECHO, this.echo);
+    this.musicRoom = gain(ECHO * BAND, this.echo);
     this.tryRoom();
   }
 
@@ -175,20 +177,20 @@ export class Mixer {
   get spokenTo() { return this.manners < 1; }
   /** The band plays down while somebody is speaking to her. */
   giveWay(on: boolean) {
-    const to = on ? 0.42 : 1;
+    const to = on ? 0.34 : 1;
     if (to === this.manners) return;
     this.manners = to;
     const t = this.ac.currentTime, ease = on ? 0.12 : 0.6;
-    this.music.gain.setTargetAtTime(this.asked * to, t, ease);
-    this.musicRoom.gain.setTargetAtTime(ECHO * this.asked * to, t, ease);
+    this.music.gain.setTargetAtTime(BAND * this.asked * to, t, ease);
+    this.musicRoom.gain.setTargetAtTime(ECHO * BAND * this.asked * to, t, ease);
   }
 
   volume(master: number, music: number, effects: number) {
     const t = this.ac.currentTime;
     this.master.gain.setTargetAtTime(0.9 * master, t, 0.05);
     this.asked = music;
-    this.music.gain.setTargetAtTime(music * this.manners, t, 0.05);
-    this.musicRoom.gain.setTargetAtTime(ECHO * music * this.manners, t, 0.05);
+    this.music.gain.setTargetAtTime(BAND * music * this.manners, t, 0.05);
+    this.musicRoom.gain.setTargetAtTime(ECHO * BAND * music * this.manners, t, 0.05);
     this.room.gain.setTargetAtTime(ECHO * effects, t, 0.05);
     this.effects.gain.setTargetAtTime(effects, t, 0.05);
     this.weather.gain.setTargetAtTime(WEATHER * effects, t, 0.05);

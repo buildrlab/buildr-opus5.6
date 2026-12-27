@@ -11,7 +11,7 @@ const WORK = 1.5;
 /** Hers, with her mouth mostly shut. */
 const HER: Throat = { size: 1.15, soft: 0.7, breath: 0.5, wander: 12, gravel: 0.05, vibrato: 7 };
 /** The longest she goes on for, in seconds, before something else takes her eye. */
-const LONGEST = 11;
+const LONGEST = 5;
 
 export class Hum {
   private render: Render | undefined;
@@ -47,9 +47,9 @@ export class Hum {
     keep.slice(-4).forEach((s, i) => { s.force *= 0.86 - 0.16 * i; });
     keep[keep.length - 1]!.end = 'm';
     this.render = sing(HER, keep, RATE, this.rng);
-    this.startAt = this.mixer.ac.currentTime + 2 + 1.5 * this.rng();
+    this.startAt = this.mixer.ac.currentTime + 0.8 + 0.6 * this.rng();
     const over = keep[keep.length - 1]!;
-    return this.startAt - this.mixer.ac.currentTime + over.at + over.length + 3;
+    return this.startAt - this.mixer.ac.currentTime + over.at + over.length + 1;
   }
 
   /** Every frame. `free` is false while anything else has her attention. */

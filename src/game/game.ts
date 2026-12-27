@@ -1472,7 +1472,15 @@ export class Game {
   private *stroll({ from, stops }: Stroll): Scene {
     const { ui } = this;
     const { sites } = this.world.mainland!;
-    const { position: at, yaw } = sites[from];
+    const { position: at } = sites[from];
+    let { yaw } = sites[from];
+    // The view from the green is out over the drop. She faces the way she is to go, so that the first push takes her there.
+    const climb = from === 'bunglass' ? this.world.mainland!.climb : undefined;
+    if (climb) {
+      const near = climb.reduce((n, p, i) => (p.distanceToSquared(at) < climb[n].distanceToSquared(at) ? i : n), 0);
+      const on = climb.slice(near).find((p) => Math.hypot(p.x - at.x, p.z - at.z) > 16);
+      if (on) yaw = Math.atan2(on.x - at.x, on.z - at.z);
+    }
     this.arrive(at.x, at.z, yaw);
     this.cinematic(true);
     yield* this.sight(from === 'bunglass' ? 'slieveleague' : 'maghera');
