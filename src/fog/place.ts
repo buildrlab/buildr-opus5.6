@@ -73,14 +73,21 @@ export interface Place {
 }
 
 /** How long a way she has to go, in metres. */
-const LONG = { least: 105, best: 135, most: 175 };
+const LONG = { least: 105, best: 135, most: 175, from: [100, 118, 136], turns: 28, tries: 24 };
+/** Where the land is too broken for that anywhere, a shorter walk is better than none. */
+const SHORT = { least: 58, best: 90, most: 130, from: [88, 76, 64], turns: 40, tries: 60 };
 
-export function findPlace(
+export function findPlace(world: World, life: Life, pen: THREE.Vector3, sea: number, clear: (x: number, z: number, r: number) => boolean): Place | null {
+  return search(world, life, pen, sea, clear, LONG) ?? search(world, life, pen, sea, clear, SHORT);
+}
+
+function search(
   world: World,
   life: Life,
   pen: THREE.Vector3,
   sea: number,
   clear: (x: number, z: number, r: number) => boolean,
+  walk: typeof LONG,
 ): Place | null {
   const h = (x: number, z: number) => world.heightAt(x, z);
   const leap = world.sites.launch.position;
@@ -115,7 +122,7 @@ export function findPlace(
   edges.sort((a, b) => a.worth - b.worth);
   let tries = 0;
   for (const e of edges) {
-    if (tries > 24) break;
+    if (tries > walk.tries) break;
     // Room behind him for two more people, on much the same level.
     const y = h(e.x, e.z);
     const [s, c] = [Math.sin(e.out), Math.cos(e.out)];
@@ -135,14 +142,14 @@ export function findPlace(
     tries++;
     const goal = pen.clone().set(e.x - s * 3, 0, e.z - c * 3);
     const way = life.way?.(goal);
-    if (!way) return null;
+    if (!way) continue;
     for (let n = 0; n < 6 && !way.finished; n++) way.grow(1000);
     let best: Spot | null = null;
     let most = -Infinity;
     let long = 0;
-    for (let i = 0; i < 28; i++)
-      for (const r of [100, 118, 136]) {
-        const a = (i / 28) * Math.PI * 2;
+    for (let i = 0; i < walk.turns; i++)
+      for (const r of walk.from) {
+        const a = (i / walk.turns) * Math.PI * 2;
         const x = e.x + Math.sin(a) * r;
         const z = e.z + Math.cos(a) * r;
         if (h(x, z) < sea + 5) continue;
@@ -154,9 +161,9 @@ export function findPlace(
         let brink = 0;
         for (let k = 1; k < path.length; k++) metres += Math.hypot(path[k].x - path[k - 1].x, path[k].z - path[k - 1].z);
         for (let d = 14; d < r - 8; d += 9) if (nearest(h, x + ((e.x - x) * d) / r, z + ((e.z - z) * d) / r, 13).far < 13) brink++;
-        if (metres < LONG.least || metres > LONG.most) continue;
+        if (metres < walk.least || metres > walk.most) continue;
         // The nearer it keeps to the cliff the better, and no great way round.
-        const worth = Math.min(8, brink) * 3 - Math.abs(metres - LONG.best) * 0.15 - (metres / r - 1) * 26;
+        const worth = Math.min(8, brink) * 3 - Math.abs(metres - walk.best) * 0.15 - (metres / r - 1) * 26;
         if (worth > most) [most, best, long] = [worth, { x, z }, metres];
       }
     if (best) return { him: { x: e.x, z: e.z, out: e.out }, from: best, way, long };

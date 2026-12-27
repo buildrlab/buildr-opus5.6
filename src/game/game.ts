@@ -3345,6 +3345,8 @@ export class Game {
     if (best !== this.lastUse || label !== null) this.ui.prompt(label);
     else if (!label) this.ui.prompt(null);
     this.lastUse = best;
+    if (best && label && best.rank < 1) this.standAside(best);
+    else this.shown = null;
     if (p.riding && !(best?.mounted && label)) {
       // On the pony everything waits: climbing down comes first, and the prompt says so wherever there is something to do.
       const tap = this.input.device === 'touch' && Math.hypot(p.velocity.x, p.velocity.z) < 2.5;
@@ -3358,6 +3360,25 @@ export class Game {
     if (this.busy || this.ui.reading) return;
     const used = this.input.take('use') || (!!label && this.input.take('confirm'));
     if (used && best) best.act();
+  }
+
+  /** Who the view has been brought round to since she came up to them. After that it stays where the player puts it. */
+  private shown: Usable | null = null;
+  /** She has stopped beside whoever she has come to. Straight in front of her, her own back hides them; and on a narrow screen they may be out of the picture altogether. */
+  private standAside(who: Usable): void {
+    const { camera } = this;
+    const p = this.state.player;
+    const x = who.position.x - p.position.x;
+    const z = who.position.z - p.position.z;
+    if (camera.turning || camera.quiet < 0.8 || Math.hypot(p.velocity.x, p.velocity.z) > 0.4 || Math.hypot(x, z) < 0.8) return;
+    const to = Math.atan2(x, z);
+    const from = (yaw: number) => Math.atan2(Math.sin(yaw - camera.yaw), Math.cos(yaw - camera.yaw));
+    const off = from(to);
+    const { fov, aspect, position } = this.ctx.camera;
+    const edge = Math.atan(Math.tan((fov * Math.PI) / 360) * aspect) * 0.8;
+    const seen = Math.abs(from(Math.atan2(who.position.x - position.x, who.position.z - position.z))) < edge;
+    if (Math.abs(off) < 0.2 || (!seen && this.shown !== who)) camera.turnTo(to + (off > 0 ? -0.34 : 0.34));
+    this.shown = who;
   }
 
   private updateFlame(dt: number): void {

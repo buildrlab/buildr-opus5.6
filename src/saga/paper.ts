@@ -29,7 +29,7 @@ function report(n: Night): string[] {
   return [
     'A young woman held on Thursday for the killing of the island farmer Manus Friel (68) was let go at first light this morning, on the pier, in front of everybody who lives there. There are eight of them.',
     'On Wednesday evening Mr Friel had rowed out by himself to the tide race and brought in a boat with two women in it. She was one of the two. He told nobody about it. The islanders told us.',
-    'A dealer from the mainland has been charged. He was taken out of the water twenty metres from the slip, with his hat on. His boat had no bung in it. Nobody could say where the bung was. Several people said it without being asked.',
+    'A dealer from the mainland has been charged. He was taken out of the water twenty metres from the slip, with his hat on. His boat had no plug in it. Nobody could say where the bung was. Several people said it without being asked.',
     n.caught
       ? `The woman had left the lock-up in the night by a door that sticks. The guards had hold of her ${times(n.caught)}, and lost her ${times(n.caught)}. "It was very dark," one of them said, "and there was a dog."`
       : 'The woman had left the lock-up in the night by a door that sticks. Four guards with torches looked for her until dawn and did not find her. One of them is understood to have said good night to a gatepost.',

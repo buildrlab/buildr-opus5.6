@@ -213,7 +213,7 @@ export class Week {
     this.part('field-down', at, () => !L.flock, (b, yy, g) => {
       const r = this.ctx.rng('world/week/fallen'), run = (from: number, to: number, seed: number) => { b.set(Surf.Stone, 0x96918a); this.kit.dryWall(b, yy, ring.slice(from, to), 1.1, { top: (t) => Math.max(0.16, 0.62 + 0.42 * Math.sin(t * 9 + seed) - 0.5 * Math.max(0, Math.sin(t * 5 + seed * 2.1))) }); };
       run(0, 5, 0.6); run(6, 10, 2.4); run(11, 14, 4.0); run(14, 17, 5.1);
-      for (let k = 0; k < 70; k++) { const i = Math.floor(r() * (ring.length - 1)), t = r(), a = ring[i], e = ring[i + 1], o = (r() - 0.5) * 2.4, x = lerp(a[0], e[0], t) + o, z = lerp(a[1], e[1], t) + (r() - 0.5) * 2.4, w = 0.2 + r() * 0.3; b.set(Surf.Stone, [0x9a958b, 0x86827b, 0x8f8a80][k % 3]); b.box(x, g(x, z) - 0.06, z, w * 1.4, w * 0.7, w, { round: true, jit: 0.16, turn: r() * 6, tilt: (r() - 0.5) * 0.5, roll: (r() - 0.5) * 0.5 }); }
+      for (let k = 0; k < 70; k++) { const i = Math.floor(r() * (ring.length - 1)), t = r(), a = ring[i], e = ring[i + 1], o = (r() - 0.5) * 2.4, x = lerp(a[0], e[0], t) + o, z = lerp(a[1], e[1], t) + (r() - 0.5) * 2.4, w = 0.2 + r() * 0.3; b.set(Surf.Stone, [0x9a958b, 0x86827b, 0x8f8a80][k % 3]); const q = w * 0.5, low = Math.min(g(x, z), g(x + q, z), g(x - q, z), g(x, z + q), g(x, z - q)); b.loose(x, low - 0.04 - w * 0.26, z, w * 1.4, w * 0.85, w, { small: true, turn: r() * 6, tilt: (r() - 0.5) * 0.5, roll: (r() - 0.5) * 0.5 }); }
       // an iron bedstead for a gate, as half the country had
       const X = (u: number) => gx - 0.95 + u * 1.9, G = g(gx, HZ), z = HZ + 0.1; b.set(Surf.Metal, 0x6b3f28);
       const J = (u: number, v: number): V3 => [X(u), G + v * (1 - 0.06 * u) - 0.05, z + v * 0.18];

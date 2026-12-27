@@ -259,6 +259,11 @@ export class Saga {
     })());
   }
 
+  /** What she did and said, for whoever remembers it. */
+  get marks(): readonly string[] {
+    return this.kept.marks;
+  }
+
   private get met(): number {
     return EVERYBODY.filter((id) => this.kept.marks.includes(`met:${id}`)).length;
   }

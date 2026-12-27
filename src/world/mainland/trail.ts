@@ -26,6 +26,7 @@ export function trail(ctx: Ctx, m: MainlandMap, colliders: Collider[], t: Tools)
   const h = m.heightAt, low = ctx.quality === 'low', way = paces(m), end = way[way.length - 1].s, own = (n: string) => ctx.rng(`mainland/trail/${n}`);
   const GREY = [0x7c776d, 0x898073, 0x6d6a64, 0x8d8371], q = own('stones');
   let last = -9;
+  const lying = own('lying'), spend = (w: { r: () => number }) => { for (let k = low ? 24 : 32; k--; ) w.r(); }; // (as much of the builder's own chance as a cut stone takes, so that what comes after stays as it was)
   /** How far the ground falls below its middle under the corners of a stone */
   const under = (x: number, z: number, wide: number, deep: number, turn: number) => {
     const c = Math.cos(turn), s = Math.sin(turn), y = h(x, z); let low1 = y;
@@ -45,11 +46,11 @@ export function trail(ctx: Ctx, m: MainlandMap, colliders: Collider[], t: Tools)
       const turn = yaw - Math.atan(m.wander(p.s + 0.5) - m.wander(p.s - 0.5)) * 0.7 + (b - 0.5) * 0.7, drop = under(x, z, wide, deep, turn), show = low ? 0.10 : 0.05 + 0.05 * b;
       if (drop > 0.5) continue; // too far out on the side of the bank to be a step
       w.box(x, h(x, z) - drop - 0.14, z, wide, drop + 0.14 + show, deep, { turn, tilt: -Math.min(0.20, p.rise * 0.3), roll: (a - 0.4) * 0.14, jit: 0.20 / (1 + drop * 1.4), taper: low ? 0.80 : 1, worn: true });
-      if (e < 0.45 && !low) { const s = c < 0.5 ? -1 : 1, ox = x - p.dz * s * (wide * 0.5 + 0.14) - p.dx * 0.1, oz = z + p.dx * s * (wide * 0.5 + 0.14) - p.dz * 0.1, t2 = yaw + a * 3, d2 = under(ox, oz, 0.32, 0.28, t2); w.box(ox, h(ox, oz) - d2 - 0.12, oz, 0.32, d2 + 0.18, 0.28, { turn: t2, jit: 0.24, worn: true }); }
+      if (e < 0.45 && !low) { const s = c < 0.5 ? -1 : 1, ox = x - p.dz * s * (wide * 0.5 + 0.14) - p.dx * 0.1, oz = z + p.dx * s * (wide * 0.5 + 0.14) - p.dz * 0.1, t2 = yaw + a * 3, d2 = under(ox, oz, 0.32, 0.28, t2); spend(w); w.loose(ox, h(ox, oz) - d2 - 0.12, oz, 0.34, d2 + 0.20, 0.30, { turn: t2, small: true, r: lying }); }
     } else if (p.rise <= 0.20 && a < 0.34) {
       const off = m.wander(p.s) + (c - 0.5) * 0.7, x = p.x - p.dz * off, z = p.z + p.dx * off, r = 0.4 + 0.45 * e, turn = yaw + b * 3, c1 = Math.cos(turn), s1 = Math.sin(turn);
       const gx = (h(x + 0.4, z) - h(x - 0.4, z)) / 0.8, gz = (h(x, z + 0.4) - h(x, z - 0.4)) / 0.8; // laid to the fall of the ground, not to the level
-      w.box(x, h(x, z) - 0.16, z, r * 1.25, 0.19, r, { turn, tilt: -Math.atan(gx * s1 + gz * c1), roll: Math.atan(gx * c1 - gz * s1), jit: 0.20, worn: true });
+      spend(w); w.loose(x, h(x, z) - 0.19, z, r * 1.32, 0.235, r * 1.06, { turn, tilt: -Math.atan(gx * s1 + gz * c1), roll: Math.atan(gx * c1 - gz * s1), small: true, r: lying });
     }
     w.trodden = false;
   }

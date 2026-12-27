@@ -157,6 +157,8 @@ export class Bank {
     for (const k of ['match', 'chew', 'smoke-in', 'board-off', 'board-down', 'off-pin'] as const) step(k, 2);
     step('nail', 4); step('snore', 2);
     step('stroke', low ? 3 : 5); step('at-ear', low ? 2 : 4); step('long-grass', low ? 3 : 5); step('bracken', low ? 3 : 4);
+    for (const k of ['earth', 'peat', 'wet-sand', 'gorse', 'sleeve'] as const) step(k, low ? 3 : 4);
+    step('track', low ? 5 : 9);
     for (const k of ['clutch', 'torch-click', 'two-men'] as const) step(k, 1);
     // Sorcha, in the dark, with the one name. The second time it goes up at the end.
     for (const [first, second, long] of [[67, 64, 0.95], [67, 69, 1.1], [69, 64, 1.25]] as const)

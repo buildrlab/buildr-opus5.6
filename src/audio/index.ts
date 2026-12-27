@@ -277,7 +277,8 @@ export function create(ctx: Ctx, offline?: OfflineAudioContext): Audio & { ready
       // Nobody sings while she is in danger. And there are several whales, so between them they get one song a minute or so.
       if (desk?.music.staged || desk?.music.inPeril || desk?.music.busy || desk?.music.seated || desk?.setting.telling) return;
       if (e.kind === 'whale') { const now = desk?.ac.currentTime ?? 0; if (now < nextWhale) return; nextWhale = now + 45 + 40 * rng(); }
-      if (c) place(c.key, e.position, c.gain, c.reach, c.room ?? 0.35, (c.rate ?? 1) * vary(0.07));
+      // Whatever is being said to her comes first. They are only further off for as long as it lasts.
+      if (c) place(c.key, e.position, c.gain * (folk.addressing ? 0.4 : 1), c.reach, c.room ?? 0.35, (c.rate ?? 1) * vary(0.07));
       // Going over, you hear the wings before you hear the bird.
       if (e.kind === 'swan' && world && e.position.y > world.heightAt(e.position.x, e.position.z) + 5) for (let i = 0; i < 3; i++) place('wings', e.position, 0.3, 22, 0.3, 0.62 * vary(0.05), 0.3 + 0.62 * i);
     }),

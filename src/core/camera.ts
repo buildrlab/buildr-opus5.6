@@ -94,6 +94,10 @@ export class CameraRig {
     this.wanted = yaw;
     this.turnFor = 3;
   }
+  /** Seconds since the player last moved the view. */
+  get quiet(): number {
+    return this.idleLook;
+  }
   get turning(): boolean {
     return this.wanted !== null;
   }

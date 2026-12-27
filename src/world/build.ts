@@ -53,6 +53,63 @@ class Int8s {
   take(): THREE.BufferAttribute | null { const out = this.any ? new THREE.BufferAttribute(this.a.slice(0, this.length), 4, true) : null; this.a = new Int8Array(4); this.length = 0; this.any = false; return out; }
 }
 
+/** How much of a stone's left, its right and its top has nothing against it, 0 to 1 */
+export type Bare = [number, number, number];
+/** How dark the side of a stone is, well in between its faces, for each of its eight sides. stones.ts has the same. */
+const sideDark = (i: number, [left, right, above]: Bare, cope: boolean) => {
+  const end = i === 0 || i === 1 || i === 7 ? right : i === 2 || i === 6 ? 0 : left, e = i === 2 ? above : i === 1 || i === 3 ? Math.max(end, above * 0.75) : end;
+  return (cope && (i === 0 || i === 4) ? 0.62 : i === 2 ? 0.95 : 0.85) * (1 - e) + [0.08, 0.1, 0, 0.1, 0.08, 0.4, 0.4, 0.4][i] * e;
+};
+
+/** A stone of a wall before it is built: where it lies along the wall and how high, and all that it is made from */
+type Laid = {
+  s: number; half: number; y0: number; y1: number; /** the ground under it */ g: number; row: number; broken: boolean; along: [number, number]; size: [number, number, number, number, number, number];
+  how: { turn: number; tilt: number; roll: number; shade: number; worn: boolean; lid: number }; jit: number; color: [number, number, number]; run: number[]; on: boolean; cope?: boolean;
+};
+
+/** The stones of one wall together: which of them rests on what, and what stands beside each. */
+class Courses {
+  private bins = new Map<number, Laid[]>(); private wide: number;
+  constructor(private all: Laid[], private size: number) { this.wide = size * 2; for (const q of all) this.file(q); }
+  add(q: Laid) { this.all.push(q); this.file(q); }
+  private file(q: Laid) { const k = Math.floor(q.s / this.wide), l = this.bins.get(k); if (l) l.push(q); else this.bins.set(k, [q]); }
+  /** Those still standing that may reach a place along the wall. None is wider than a bin, and none is moved by as much as one. */
+  private *by(s: number) { const k = Math.floor(s / this.wide); for (let i = k - 1; i <= k + 1; i++) for (const q of this.bins.get(i) ?? []) if (q.on) yield q; }
+
+  /** From the bottom up: a stone with nothing under it has fallen, one that hangs out too far is pushed back over what holds it, and one with air beneath it comes down on to the next. */
+  settle(rh: number, spanned: (q: Laid) => boolean, bound: (q: Laid) => boolean) {
+    for (const q of this.all) {
+      if (!q.row || spanned(q)) continue;
+      let lo = Infinity, hi = -Infinity, top = -Infinity; const a = q.s - q.half, b = q.s + q.half;
+      for (const u of this.by(q.s)) {
+        if (u.row >= q.row || u.y1 < q.y0 - rh * 1.5) continue;
+        const from = Math.max(a, u.s - u.half * 0.86), to = Math.min(b, u.s + u.half * 0.86); if (to - from < 0.04) continue;
+        lo = Math.min(lo, from); hi = Math.max(hi, to); if (to - from > q.half * 0.3) top = Math.max(top, u.y1);
+      }
+      const most = q.half * 0.26, left = lo - a - most, right = b - hi - most, by = left > 0 ? left : right > 0 ? -right : 0;
+      if (hi >= lo && bound(q)) continue;
+      if (hi >= lo && left > 0 && right > 0 && !q.broken) continue; // balanced on its middle, with neighbours to steady it
+      if (hi < lo || (left > 0 && right > 0) || Math.abs(by) > q.half) { q.on = false; continue; }
+      q.s += by; q.size[0] += q.along[0] * by; q.size[2] += q.along[1] * by;
+      const gap = q.y0 - top; if (top > -Infinity && gap > (q.broken ? 0 : rh * 0.2)) { const down = gap + 0.02; q.y0 -= down; q.y1 -= down; q.size[1] -= down; }
+    }
+  }
+  /** Whether the course under a coping stone is still there */
+  holds(q: Laid, rh: number) { for (const u of this.by(q.s)) if (!u.cope && Math.abs(u.s - q.s) < u.half + 0.02 && u.y1 > q.y0 - rh * 0.9) return true; return false; }
+  /** The lowest that the top of the wall comes between two places along it */
+  least(from: number, to: number) {
+    let low = Infinity;
+    for (let s = from; s <= to; s += 0.1) { let top = -Infinity; for (const u of this.by(s)) if (!u.cope && Math.abs(u.s - s) < u.half) top = Math.max(top, u.y1); low = Math.min(low, top); }
+    return low;
+  }
+  bare(q: Laid, rh: number): Bare {
+    const near: Laid[] = []; for (const u of this.by(q.s)) if (u !== q) near.push(u);
+    const free = (s: number, y: number) => (y > q.g + 0.02 || q.cope) && !near.some((u) => Math.abs(u.s - s) < u.half + 0.01 && y > u.y0 - 0.02 && y < u.y1 + 0.02), y0 = q.row ? q.y0 : Math.max(q.y0, q.g), tall = q.y1 - y0, out = q.half + this.size * 0.14;
+    const end = (m: number) => [0.25, 0.5, 0.8].filter((k) => free(q.s + m * out, y0 + tall * k)).length / 3;
+    return [end(-1), end(1), [-0.64, -0.32, 0, 0.32, 0.64].filter((k) => free(q.s + k * q.half, q.y1 + rh * 0.3)).length / 5];
+  }
+}
+
 /**
  * Collects flat-shaded shapes into one mesh. Shapes are placed in a local frame
  * (x right, y up, z forward) set by `at`.
@@ -218,8 +275,8 @@ export class Builder {
   }
 
   /** Box centred on x,z with its base at y. jit moves the corners, tilt/turn rotate it. */
-  box(x: number, y: number, z: number, w: number, h: number, d: number, o: { jit?: number; turn?: number; tilt?: number; roll?: number; shade?: number; taper?: number; round?: boolean; worn?: boolean; lid?: number } = {}) {
-    const { jit = 0, turn = 0, tilt = 0, roll = 0, shade = 1, taper = 1 } = o, r = this.r;
+  box(x: number, y: number, z: number, w: number, h: number, d: number, o: { jit?: number; turn?: number; tilt?: number; roll?: number; shade?: number; taper?: number; round?: boolean; worn?: boolean; lid?: number; bare?: Bare; run?: number[] } = {}) {
+    const { jit = 0, turn = 0, tilt = 0, roll = 0, shade = 1, taper = 1 } = o; let drawn = 0; const r = o.run ? () => o.run![drawn++] : this.r;
     const ct = Math.cos(turn), st = Math.sin(turn), cx = Math.cos(tilt), sx = Math.sin(tilt), cz = Math.cos(roll), sz = Math.sin(roll);
     const P: number[][] = [];
     for (let k = 0; k < 8; k++) {
@@ -245,18 +302,19 @@ export class Builder {
       return;
     }
     const lid = o.lid ?? 1, f = (a: number, b: number, c: number, d: number, k = 1) => (o.round ? this.face(P, mid, [a, b, c, d], shade * k) : this.quad(P[a], P[b], P[c], P[d], shade * k));
-    f(4, 5, 7, 6); f(1, 0, 2, 3); f(5, 1, 3, 7, lid); f(0, 4, 6, 2, lid); f(6, 7, 3, 2, lid); f(0, 1, 5, 4, lid);
+    const [left, right, above] = o.bare ? o.bare.map((q) => 0.34 + 0.66 * q) : [lid, lid, lid];
+    f(4, 5, 7, 6); f(1, 0, 2, 3); f(5, 1, 3, 7, right); f(0, 4, 6, 2, left); f(6, 7, 3, 2, above); f(0, 1, 5, 4, o.bare ? 0.12 : lid);
   }
 
   /**
    * A field stone that ice and weather have rounded, its base at y: a blunt eight-sided outline swelling to the middle of each face.
-   * `lid` is how much sky gets to its top: none in the heart of a wall, where the light stops at the faces and the gaps are black.
-   * `bare` is the end of it with no stone beside it, 1 along its length or -1 against: that end is in the light like any face.
-   * In a `ruin` the stones about it may be gone, so its sides are never quite in the dark.
+   * `lid` is 1 for one with nothing on it, which is worn round over the top.
+   * `bare` is how much of its left, its right and its top has no stone against it: what is bare is in the light like any face, and what is not grows dark between the two.
+   * `run` is the chance it is made from, if that has been drawn already.
    * It draws from the same run of chance as `box`, so that nothing built after it moves.
    */
-  cobble(x: number, y: number, z: number, w: number, h: number, d: number, o: { turn?: number; roll?: number; tilt?: number; shade?: number; lid?: number; worn?: boolean; bare?: number; ruin?: boolean } = {}) {
-    const { turn = 0, roll = 0, tilt = 0, shade = 1, lid = 1, bare = 0, ruin = false } = o, cope = h > w && lid === 1, R = Array.from({ length: o.worn ? 32 : 24 }, () => this.r());
+  cobble(x: number, y: number, z: number, w: number, h: number, d: number, o: { turn?: number; roll?: number; tilt?: number; shade?: number; lid?: number; worn?: boolean; bare?: Bare; run?: number[] } = {}) {
+    const { turn = 0, roll = 0, tilt = 0, shade = 1, lid = 1, bare = [1, 1, 1] } = o, [left, right, above] = bare, cope = h > w && lid === 1, R = o.run ?? Array.from({ length: o.worn ? 32 : 24 }, () => this.r());
     const ct = Math.cos(turn), st = Math.sin(turn), cx = Math.cos(tilt), sx = Math.sin(tilt), cz = Math.cos(roll), sz = Math.sin(roll);
     const go = (px: number, py: number, pz: number) => { [py, pz] = [py * cx - pz * sx, py * sx + pz * cx]; [px, py] = [px * cz - py * sz, px * sz + py * cz]; return [px * ct + pz * st, py, -px * st + pz * ct]; };
     const at = (v: number[]) => [x + v[0], y + v[1], z + v[2]], dirOf = (a: number, b: number, c: number) => { const v = go(a, b, c), l = 1 / (Math.hypot(v[0], v[1], v[2]) || 1); return v.map((q) => q * l); };
@@ -266,17 +324,18 @@ export class Builder {
       return [(u * k + (Math.abs(u) < 1 ? e : 0)) * w * 0.5, h * 0.5 + (v * k + (Math.abs(v) < 1 ? e : 0)) * h * 0.5];
     });
     // which way its face looks, in sixty-fourths of a half turn, so that the picture on it is drawn along it; -100 is seen from above
-    this.keep(x, y, z, w, h, d, turn, roll, tilt, shade, lid, bare, cope, ruin, R);
+    const crown = lid === 1 || Math.max(left, right, above) > 0.25;
+    this.keep(x, y, z, w, h, d, turn, roll, tilt, shade, lid, bare, cope, crown, R);
     const looks = (more: number) => { const a = (turn + Math.atan2(this.s, this.c) + more) / Math.PI; return -60 - (Math.round((a - Math.floor(a)) * 64) % 64) * 0.25; }, face = looks(0), end = looks(Math.PI / 2);
-    const mx = (R[16] - 0.5) * 0.3 * w, my = h * (0.5 + (R[17] - 0.5) * 0.3), up = (v: number) => (v > 0 ? 0.50 + 0.48 * lid : 0.44);
+    const mx = (R[16] - 0.5) * 0.3 * w, my = h * (0.5 + (R[17] - 0.5) * 0.3), up = (k: number) => { const [u, v] = S[k], own = v > 0 ? 0.50 + 0.48 * above : 0.44; return Math.abs(u) < 1 ? own : Math.max(own, 0.44 + (v > 0 ? 0.50 : 0.34) * (u > 0 ? right : left)); };
     // one with the sky on it is rounded over from face to face, and the rim of its top is worn lower than its back
-    const crown = lid === 1 || bare !== 0, rims: { P: number[][]; N: number[][] }[] = [], frac = (v: number) => v - Math.floor(v);
+    const rims: { P: number[][]; N: number[][] }[] = [], frac = (v: number) => v - Math.floor(v);
     for (const m of [1, -1]) {
       const deep = d * (0.36 + 0.10 * R[18 + (m > 0 ? 0 : 1)]) * m, P = ring.map((p, i) => at(go(p[0], p[1] - (lid === 1 && S[i][1] > 0 ? h * 0.10 * S[i][1] : 0), deep * (0.86 + 0.28 * R[(i + 3) % 8]))));
       const N = ring.map((p) => dirOf((p[0] / w) * 1.5, ((p[1] - h * 0.5) / h) * 1.5, m * 0.75)), c = at(go(mx, my, deep + d * 0.09 * m)), cn = dirOf((R[20] - 0.5) * 0.4, (R[21] - 0.5) * 0.4, m);
       for (let i = 0; i < 8; i++) {
         const j = (i + 1) % 8, [a, b] = m > 0 ? [i, j] : [j, i];
-        this.vert(c, cn, shade, face, 0); this.vert(P[a], N[a], shade, face, 1 - up(S[a][1])); this.vert(P[b], N[b], shade, face, 1 - up(S[b][1]));
+        this.vert(c, cn, shade, face, 0); this.vert(P[a], N[a], shade, face, 1 - up(a)); this.vert(P[b], N[b], shade, face, 1 - up(b));
       }
       rims.push({ P, N });
     }
@@ -285,23 +344,23 @@ export class Builder {
       return { P: ring.map((q, i) => at(go(q[0] * out, h * 0.5 + (q[1] - h * 0.5) * (out + 0.06 * (frac(R[(i + n * 3) % 8] * 11.7) - 0.5)), d * (k + 0.09 * (frac(R[i] * 5.1 + n * 0.37) - 0.5))))), N: ring.map((q) => dirOf(q[0] / w, (q[1] - h * 0.5) / h, k * 0.35)) };
     }) : [], bands = [rims[0], ...swell, rims[1]];
     // round the sides, where only the joints show them; nothing sees underneath
-    for (const i of bare > 0 ? [0, 1, 2, 3, 4, 7] : bare < 0 ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3, 4]) {
-      const p = ring[i], q = ring[(i + 1) % 8], open = bare > 0 ? i < 2 || i === 7 : bare < 0 && i > 2, ex = q[0] - p[0], ey = q[1] - p[1], way = Math.abs(ex * sz + ey * cz) > 0.8 * Math.abs(ex * cz - ey * sz) ? end : -100; // by how steep it really is: a coping stone is narrow and tall, and its shoulders stand nearly upright
-      const dim = cope && (i === 0 || i === 4) && !open ? 0.62 : open ? [0.08, 0.1, 0, 0.1, 0.08, 0.4, 0, 0.4][i] : (ruin ? 0.42 : 1) * (0.95 - (i === 2 ? 0.95 : i === 1 || i === 3 ? 0.62 : 0.10) * lid * lid);
+    for (const i of [0, 1, 2, 3, 4, ...(left > 0.25 ? [5] : []), ...(right > 0.25 ? [7] : [])]) {
+      const p = ring[i], q = ring[(i + 1) % 8], ex = q[0] - p[0], ey = q[1] - p[1], way = Math.abs(ex * sz + ey * cz) > 0.8 * Math.abs(ex * cz - ey * sz) ? end : -100; // by how steep it really is: a coping stone is narrow and tall, and its shoulders stand nearly upright
+      const dim = sideDark(i, bare, cope), rim = crown ? Math.min(dim, 0.5) : dim, last = bands.length - 1; // light comes in a little way from the front and from the back
       const n = (i + 1) % 8;
-      for (let k = 1; k < bands.length; k++) for (const [e, c] of [[k - 1, i], [k, i], [k, n], [k - 1, i], [k, n], [k - 1, n]]) this.vert(bands[e].P[c], bands[e].N[c], shade, way, dim);
+      for (let k = 1; k < bands.length; k++) for (const [e, c] of [[k - 1, i], [k, i], [k, n], [k - 1, i], [k, n], [k - 1, n]]) this.vert(bands[e].P[c], bands[e].N[c], shade, way, e && e < last ? dim : rim);
     }
     this.heart = null;
   }
   /** What a rounded stone was made from, in the order stones.ts reads it, unless it is too big for the wall to say where its middle is */
-  private keep(x: number, y: number, z: number, w: number, h: number, d: number, turn: number, roll: number, tilt: number, shade: number, lid: number, bare: number, cope: boolean, ruin: boolean, R: number[]) {
+  private keep(x: number, y: number, z: number, w: number, h: number, d: number, turn: number, roll: number, tilt: number, shade: number, lid: number, bare: Bare, cope: boolean, crown: boolean, R: number[]) {
     if (Math.hypot(w * 1.2, h * 1.2, d * 1.1) / 2 > REACH) return;
     const a = turn + Math.atan2(this.s, this.c), q = a / Math.PI, face = Math.round((q - Math.floor(q)) * 64) % 64, H = h * 0.5, c = Math.cos(tilt), px = -H * c * Math.sin(roll), pz = H * Math.sin(tilt);
     const X = this.ox + x * this.c + z * this.s, Y = this.oy + y, Z = this.oz - x * this.s + z * this.c, S = this.stones, b = (i: number) => Math.round(R[i] * 255);
     this.heart = [X + px * Math.cos(a) + pz * Math.sin(a), Y + H * c * Math.cos(roll), Z - px * Math.sin(a) + pz * Math.cos(a)];
     S.push(X, Y, Z); S.push(this.surf + (this.hearth ? 0.04 : this.basalt ? 0.03 : this.trodden ? 0.01 : 0));
-    S.push(a, roll, tilt); S.push(0); S.push(w, h, d); S.push(lid);
-    S.push(this.color[0] * shade, this.color[1] * shade, this.color[2] * shade); S.push(bare + 1 + (cope ? 3 : 0) + (ruin ? 6 : 0) + (lid === 1 || bare !== 0 ? 12 : 0) + face * 24);
+    S.push(a, roll, tilt); S.push(bare.reduce((n, q, i) => n + Math.round(q * 15) * 16 ** i, 0)); S.push(w, h, d); S.push(lid);
+    S.push(this.color[0] * shade, this.color[1] * shade, this.color[2] * shade); S.push((cope ? 1 : 0) + (crown ? 2 : 0) + face * 4);
     for (let i = 0; i < 24; i += 3) S.push(b(i) + b(i + 1) * 256 + b(i + 2) * 65536);
   }
 
@@ -309,8 +368,8 @@ export class Builder {
    * A field stone lying by itself, its base about y: split along a few planes long ago and worn round since, so that its faces run into one another.
    * Seen from every side, underneath too.
    */
-  loose(x: number, y: number, z: number, w: number, h: number, d: number, o: { turn?: number; roll?: number; tilt?: number; shade?: number } = {}) {
-    const { turn = 0, roll = 0, tilt = 0, shade = 1 } = o, r = this.r, seg = this.coarse ? 8 : 16, rings = this.coarse ? 5 : 10, soft = 9;
+  loose(x: number, y: number, z: number, w: number, h: number, d: number, o: { turn?: number; roll?: number; tilt?: number; shade?: number; /** one of many, half in the grass */ small?: boolean; /** chance of its own */ r?: Rand } = {}) {
+    const { turn = 0, roll = 0, tilt = 0, shade = 1 } = o, r = o.r ?? this.r, seg = this.coarse ? (o.small ? 6 : 8) : o.small ? 11 : 16, rings = this.coarse ? (o.small ? 4 : 5) : o.small ? 7 : 10, soft = 9;
     // the planes it is split along, each its own distance from the middle: six for the sides of a block, not quite square, and some that take off its corners
     const cuts = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1], [1, 1, 0.4], [-1, 0.9, 0.7], [0.8, 0.8, -1], [-0.7, -0.8, 0.9], [0.9, -0.5, -0.9]].map((q, i) => {
       const n = q.map((v) => v + (r() - 0.5) * 0.42), l = Math.hypot(n[0], n[1], n[2]); return { n: n.map((v) => v / l), at: i < 6 ? 0.92 + r() * 0.16 : 0.98 + r() * 0.26 };
@@ -484,7 +543,7 @@ export class Builder {
    * ground gives local ground height; top(t) scales the height along the wall (ruined gaps).
    */
   wall(pts: [number, number][], height: number, thick: number, o: { size?: number; ground?: (x: number, z: number) => number; top?: (t: number, x: number, z: number) => number; hole?: (t: number, y: number, s: number) => boolean; cope?: boolean } = {}) {
-    const r = this.r, size = o.size ?? 0.36, base = this.color;
+    const r = this.r, size = o.size ?? 0.36, base = this.color, laid: Laid[] = [], draw = (n: number) => Array.from({ length: n }, () => r());
     let total = 0;
     for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
     const rows = Math.max(1, Math.round(height / (size * 0.62))), rh = height / rows;
@@ -508,7 +567,7 @@ export class Builder {
         this.color = [base[0] * (1 + warm), base[1], base[2] * (1 - warm)];
         const narrow = 1 - 0.22 * (y / Math.max(height, 1.4));
         // where the wall has come down, what is left on top has settled anyhow: no two level, some gone
-        const broken = o.cope && y + rh > lim - rh * 0.4 && lim < height * 0.92, luck = (k: number) => { const v = Math.sin((x * 12.9898 + z * 78.233) * k) * 43758.5453; return v - Math.floor(v); };
+        const broken = !!o.cope && y + rh > lim - rh * 0.4 && lim < height * 0.92, luck = (k: number) => { const v = Math.sin((x * 12.9898 + z * 78.233) * k) * 43758.5453; return v - Math.floor(v); };
         const airy = o.cope && !broken, proud = airy ? (luck(9) - 0.5) * 0.11 : 0; // a field wall is one stone thick for much of its height: no two stand level, and the sky shows between them
         const deep = thick * narrow * (0.86 + r() * 0.26), yaw = turn + (r() - 0.5) * 0.07;
         if (broken && luck(1) < (row ? 0.22 : 0.3)) continue;
@@ -516,16 +575,21 @@ export class Builder {
         const open = y + rh > lim - rh * 0.4, how = { turn: yaw + (broken ? (luck(5) - 0.5) * 0.7 : 0), tilt: broken ? (luck(6) - 0.5) * 0.28 : 0, roll: broken ? (luck(7) - 0.5) * 0.34 : 0, shade: airy ? sh * (0.8 + 0.4 * luck(11)) : sh, worn: broken || (!o.cope && y + rh > lim - rh * 0.4), lid: open ? 1 : 0.12 };
         const size3: [number, number, number, number, number, number] = [x + Math.sin(turn) * proud, g + y - (row === 0 ? 0.25 + (broken ? 0.16 * luck(8) : 0) : broken ? 0.04 : 0), z + Math.cos(turn) * proud, w * (broken ? 0.72 + 0.34 * luck(3) : airy ? 1.0 : 1.08), rh * (airy ? 0.93 + 0.17 * luck(10) : 1.1) * slump + (row === 0 ? 0.25 : 0), deep * (broken ? 0.7 + 0.3 * luck(4) : 1)];
         if (!this.coarse && !broken) { const big = 0.84 + 0.44 * luck(12); size3[1] += rh * 0.16 * (luck(13) - 0.5); size3[4] *= big; } // no two the same height, so no course runs true
-        if (this.coarse) this.box(...size3, { jit: broken ? 0.3 : airy ? 0.2 : 0.16, round: true, ...how }); else this.cobble(...size3, { ...how, bare: m + w * 0.75 > total ? 1 : m < w * 0.75 ? -1 : 0, ruin: !!o.cope && lim < height * 0.92 && y + rh * 2 > lim - rh * 0.4 });
+        laid.push({ s: m, half: size3[3] * 0.48, y0: size3[1], y1: size3[1] + size3[4] * 0.95, g, row, broken, along: [Math.cos(turn), -Math.sin(turn)], size: size3, how, jit: broken ? 0.3 : airy ? 0.2 : 0.16, color: this.color, run: draw(how.worn && !this.coarse ? 32 : 24), on: true });
       }
     }
+    // where a wall ends whole, every other course reaches out past it, to bind with whatever it meets there
+    const whole = [0, total].map((s) => { const p = pts[s ? pts.length - 1 : 0]; return !o.top || o.top(s ? 1 : 0, p[0], p[1]) >= 0.75; }), wall = new Courses(laid, size), bound = (q: Laid) => !q.broken && ((whole[0] && q.s < q.half * 1.7) || (whole[1] && q.s > total - q.half * 1.7)), under = (q: Laid) => !!o.hole && [-0.8, 0, 0.8].some((k) => o.hole!((q.s + k * q.half) / total, q.y0 - q.g - rh * 0.4, q.s + k * q.half));
+    wall.settle(rh, under, bound);
     if (!this.coarse && !o.hole) {
       // the heart of it: what shows between the stones low down is the dark, not the field beyond
       const G = (x: number, z: number) => (o.ground ? o.ground(x, z) : 0); let s0 = 0;
       for (let i = 1; i < pts.length; i++) {
-        const [ax, az] = pts[i - 1], [bx, bz] = pts[i], l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(l / 1.6)), side = [-(bz - az) / l, 0, (bx - ax) / l], way = (Math.atan2(side[0], side[2]) + Math.atan2(this.s, this.c)) / Math.PI, looks = -60 - (Math.round((way - Math.floor(way)) * 64) % 64) * 0.25;
+        const [ax, az] = pts[i - 1], [bx, bz] = pts[i], l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(l / (o.top ? 0.8 : 1.6))), side = [-(bz - az) / l, 0, (bx - ax) / l], way = (Math.atan2(side[0], side[2]) + Math.atan2(this.s, this.c)) / Math.PI, looks = -60 - (Math.round((way - Math.floor(way)) * 64) % 64) * 0.25;
         for (let k = 0; k < n; k++) {
           const P = [k / n, (k + 1) / n].map((u) => { const x = ax + (bx - ax) * u, z = az + (bz - az) * u; return { x, z, g: G(x, z), t: height * (o.top ? o.top((s0 + l * u) / total, x, z) : 1) - rh * 1.5 }; }), [p, q] = P;
+          // it stops well under the lowest stone left along here, or it would stand up black against the sky
+          const full = wall.least(Math.max(s0 + (l * k) / n - 0.1, size * 0.3), Math.min(s0 + (l * (k + 1)) / n + 0.1, total - size * 0.3)) - rh * 0.75; p.t = Math.min(p.t, full - p.g); q.t = Math.min(q.t, full - q.g);
           if (p.t < 0.05 || q.t < 0.05) continue;
           for (const m of [1, -1]) { const N = side.map((v) => v * m), ox = N[0] * thick * 0.19, oz = N[2] * thick * 0.19, V = [[p.x + ox, p.g - 0.1, p.z + oz], [q.x + ox, q.g - 0.1, q.z + oz], [q.x + ox, q.g + q.t, q.z + oz], [p.x + ox, p.g + p.t, p.z + oz]]; for (const j of m > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) this.vert(V[j], N, 1, looks, 2); }
         }
@@ -543,8 +607,16 @@ export class Builder {
         if (lim < 0.92 || o.hole?.(t, height, s)) continue;
         this.color = base;
         const tall = size * (0.5 + r() * 0.35), how = { turn: Math.atan2(-(b[1] - a[1]), b[0] - a[0]), roll: (r() - 0.5) * 0.5, shade: 0.7 + r() * 0.5, worn: true }, foot = (o.ground ? o.ground(x, z) : 0) + height * 0.97;
-        if (this.coarse) this.box(x, foot, z, size * 0.4, tall, thick * 0.95, { jit: 0.22, round: true, ...how }); else this.cobble(x, foot - tall * 0.08, z, size * 0.50, tall * 1.08, thick * 1.0, { ...how, bare: s === 0 ? -1 : s + size * 0.42 >= total ? 1 : 0 });
+        const run = draw(this.coarse ? 24 : 32), item: Laid = { s, half: size * 0.25, y0: foot - tall * 0.08, y1: foot + tall * 0.9, g: 0, row: rows, broken: false, along: [1, 0], size: this.coarse ? [x, foot, z, size * 0.4, tall, thick * 0.95] : [x, foot - tall * 0.08, z, size * 0.50, tall * 1.08, thick * 1.0], how: { ...how, tilt: 0, lid: 1 }, jit: 0.22, color: base, run, on: true, cope: true };
+        if (wall.holds(item, rh)) wall.add(item);
       }
+    }
+    for (const q of laid) {
+      if (!q.on) continue;
+      this.color = q.color; const bare = wall.bare(q, rh);
+      if (this.coarse) { this.box(...q.size, { jit: q.jit, round: true, ...q.how, bare: q.cope ? undefined : bare, run: q.run }); continue; }
+      const open = q.how.lid === 1 || bare[2] >= 0.5; if (open && !q.cope) bare[2] = Math.max(bare[2], 0.7);
+      this.cobble(...q.size, { ...q.how, lid: open ? 1 : 0.12, bare, run: q.run });
     }
     this.color = base;
   }
@@ -656,7 +728,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           // (a boulder turns, and there the change is ragged; a hewn face changes only at its edge; and a rounded stone carries its own way with it)
           vec3 fc = abs(vEdge.x) + abs(vEdge.y) > 1e-4 ? bn : soft; if (fc == bn) rg = 0.0;
           float way = vEdge.x < -50.0 ? floor((-60.0 - vEdge.x) * 4.0 + 0.5) * 0.0490874 : floor(atan(fc.x, fc.z) * 1.27324 + 0.5 + rg * 0.6) * 0.785398;
-          skTan = (vEdge.x < -50.0 ? vEdge.x < -90.0 : abs(fc.y) + rg * 0.35 > 1.25 * length(fc.xz)) ? vec3(0.0) : vec3(cos(way), 0.0, -sin(way));
+          skTan = (vEdge.x < -50.0 ? vEdge.x < -90.0 || bn.y + (texture2D(tNoise, vWP.xz * 1.7 + vWP.y).a - 0.5) * 0.5 > 0.62 : abs(fc.y) + rg * 0.35 > 1.25 * length(fc.xz)) ? vec3(0.0) : vec3(cos(way), 0.0, -sin(way));
           tq = skTan.x == 0.0 && skTan.z == 0.0 ? vWP.xz : vec2(dot(vWP, skTan), vWP.y); }
         if (vEdge.x > 50.0) tq = vEdge;
         float na = texture2D(tNoise, tq * 0.09).r, nb = texture2D(tNoise, tq * 0.42).a, nc = texture2D(tNoise, tq * vec2(0.35, 0.07)).r;

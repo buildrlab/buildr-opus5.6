@@ -61,7 +61,7 @@ export const favours: readonly Favour[] = [
     nudge: say('Black face. Bad attitude. You will know her by the second one.'),
     done: say('She looked at Bosun. Bosun looked at her. Then we all went home.'),
     thanks: say('Good girl. Good dog.', "That's not her, mind you. I never saw that ewe before in my life."),
-    smile: say('He has forty-two now.', 'Neither of them is going to mention it.'),
+    smile: say('So now he has one more than he had this morning.', 'Neither of them is going to mention it.'),
   },
   {
     id: 'pin', who: 'sorcha', title: 'Find a pin for the boat', todo: { kind: 'fetch', thing: 'thole-pin', place: 'wreck' },
@@ -108,7 +108,7 @@ export const favours: readonly Favour[] = [
   },
   {
     id: 'chowder', who: 'delia', title: "Catch something for Delia's pot", todo: { kind: 'fish' },
-    ask: say("I've onions, I've potatoes, I've cream. I've a pot the size of a font.", "What I haven't got is a fish. I don't mind which. I'm not proud."),
+    ask: say("I've onions, I've potatoes, I've cream. I've a pot the size of a bath.", "What I haven't got is a fish. I don't mind which. I'm not proud."),
     nudge: say('Any fish. If it looks surprised, it will do.'),
     thanks: say('Oh, look at him. He was somebody.', "Dinner's at six. Bring a chair. Bring whoever is standing near you."),
     smile: say('It was at eight. Nobody minded.', 'Everybody said they were full, and then the bread came.'),

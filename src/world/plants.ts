@@ -75,8 +75,8 @@ function flower(stems: number, r: Rand, petals = false): THREE.BufferGeometry {
     // head: a shallow four-sided cup
     const c = o + 3;
     add(0, 2, 0);
-    const rim = petals ? 10 : 5;
-    for (let k = 0; k < rim; k++) { const q = (k / rim) * 6.2832, d = petals ? (k % 2 ? 1.04 : 0.74) : 1; add(Math.cos(q) * d, 3, Math.sin(q) * d); }
+    const rim = petals ? 15 : 5;
+    for (let k = 0; k < rim; k++) { const q = (k / rim) * 6.2832, d = petals ? [0.48, 0.98, 1.02][k % 3] : 1; add(Math.cos(q) * d, 3, Math.sin(q) * d); }
     for (let k = 0; k < rim; k++) idx.push(c, c + 1 + k, c + 1 + ((k + 1) % rim));
   }
   const g = new THREE.BufferGeometry();
@@ -244,7 +244,12 @@ const plantVertex = (kind: Kind) => /* glsl */ `
   bend += normalize(dp + 1e-3) * pp * 1.5 + normalize(dq + 1e-3) * pq * 1.2;
   // at the edges of things plants get shorter and finer together, never stubby and wide
   ${kind === 0 ? `float rush = skField(root) < 4.0 ? skRush(root) : 0.0, reed = wet * step(0.50, fineN * 0.6 + fract(aSeed.w * 13.1) * 0.4);
-  H *= mix(1.0, 1.5 / max(0.5, lush), reed); bend *= 1.0 - 0.65 * reed; // stiff and upright
+  #ifdef SK_SPRIG
+  float tallest = uSize > 40.0 ? 0.72 : 1.2; // too few of them here for a stand of rushes
+  #else
+  const float tallest = 1.5;
+  #endif
+  H *= mix(1.0, tallest / max(0.5, lush), reed); bend *= 1.0 - 0.65 * reed; // stiff and upright
   float bent = uSize < 40.0 ? rank * step(0.80, position.z) * (1.0 - reed) * (1.0 - heath) : 0.0; H *= 1.0 + 0.55 * bent; // bents: thin stalks gone to seed` : ''}
   { vec3 bed = skBeds(root); H *= mix(1.0, mix(0.16, 0.62, bed.y), bed.x); } // cropped on the ridges, thin and wet between them
   H *= mix(1.0, ${kind === 0 ? 'mix(0.33, 1.25, rush)' : '0.55'}, smoothstep(3.0, -1.0, skField(root))); // grazed short, all but the rushes
@@ -260,18 +265,27 @@ const plantVertex = (kind: Kind) => /* glsl */ `
   // on a small machine most of the grass on a heath is heather: the same few leaves, shorter and stiffer, fat above the middle and in flower
   float sprig = heath * step(fract(aSeed.w * 9.7), 0.86) * (1.0 - mown);
   H *= mix(1.0, 0.70, sprig); bend *= mix(1.0, 0.6, sprig);
+  H *= uSize > 100.0 ? mix(0.5, 1.0, smoothstep(14.0, 55.0, camD)) : 1.0; // made for far off: up close it would stand like stakes
+  float close1 = uSize > 40.0 ? smoothstep(13.0, 4.0, camD) : 0.0; H *= mix(1.0, 0.45 + 0.85 * fract(position.z * 7.3 + aSeed.w * 3.1), close1); bend += (fract(vec2(position.z * 13.7, position.z * 5.9) + aSeed.zw * 7.0) - 0.5) * 1.5 * close1;
   #else
   const float sprig = 0.0;
   #endif` : ''}
   float bl = length(bend), curl = bl * t * t;
   vec3 up = normalize(mix(gn, vec3(0.0, 1.0, 0.0), 0.6));
   float W = uWidth * clamp(camD / uThin, 0.16, 1.0) * (1.0 + camD * 0.011) * (0.25 + 0.75 * keep) * step(0.01, H)${kind === 0 ? ' * mix(1.0, uSize < 40.0 ? mix(0.35, 1.45, smoothstep(0.1, 0.5, t)) : 1.25, sprig) * mix(1.0, 0.62, reed) * mix(1.0, t > 0.6 ? 1.25 : 0.42, bent)' : ''};
+  ${kind === 0 ? `
+  #ifdef SK_SPRIG
+  W *= 1.0 - 0.52 * close1;
+  #endif` : ''}
   vec3 transformed = vec3(root.x, y - 0.03, root.y);
   transformed += up * H * t / sqrt(1.0 + curl * curl * 0.8);
   transformed.xz += bend * H * t * t * 0.62;
   ${kind === 2 ? /* glsl */ `
   if (position.y > 1.5) {
     float hs = W * 1.9 * big * step(0.01, H);
+    #ifdef SK_SPRIG
+    hs *= mix(0.62, 1.0, smoothstep(3.0, 9.0, camD)); // here these are the ones at her feet as well
+    #endif
     // heads turn a little toward the eye, so they read as dots of colour from any side
     vec3 rt = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), uv = normalize(vec3(viewMatrix[0][1], viewMatrix[1][1] + 0.7, viewMatrix[2][1]));
     transformed += (rt * position.x + uv * position.z * 0.8 + vec3(0.0, 0.3 * (position.y - 2.0), 0.0)) * hs;
@@ -327,6 +341,12 @@ const plantColor = (kind: Kind) => /* glsl */ `
   vec3 petal = sort < 0.5 ? vec3(0.66, 0.33, 0.45) : sort < 1.5 ? vec3(0.90, 0.89, 0.82) : sort < 2.5 ? vec3(0.88, 0.56, 0.05) : sort < 3.5 ? vec3(0.88, 0.70, 0.07) : sort < 4.5 ? vec3(0.52, 0.17, 0.30) : sort < 5.5 ? vec3(0.27, 0.25, 0.55) : sort < 6.5 ? vec3(0.86, 0.66, 0.12) : vec3(0.88, 0.88, 0.84);
   petal *= 0.82 + 0.30 * fract(aSeed.w * 11.0);
   vCol = position.y > 1.5 ? (position.y > 2.5 ? petal : sort > 0.5 && sort < 1.5 ? vec3(0.80, 0.56, 0.08) : petal * 0.70) : ground * 1.1;
+  ${kind === 2 ? `
+  #ifdef SK_SPRIG
+  // dark where one petal meets the next, and a yellow eye in the white ones
+  if (position.y > 2.5) vCol *= length(position.xz) < 0.6 ? 0.58 : 1.04;
+  else if (position.y > 1.5) vCol = sort > 6.5 || (sort > 0.5 && sort < 1.5) ? vec3(0.62, 0.50, 0.10) : petal * 0.45;
+  #endif` : ''}
   ${kind === 6 ? 'if (position.y > 1.5) { float out1 = min(1.0, length(aBell.xy) / aBell.z), turn1 = sin(atan(aBell.y, aBell.x + 1e-4) * 5.0 + 0.7); vCol = petal * (0.66 + 0.36 * out1 + 0.10 * turn1 * out1) * (0.88 + 0.24 * fract(aSeed.w * 31.0)); } // deep in the throat, light at the rim, one side of a petal over the next\n  if (position.y > 3.5) vCol = vec3(0.92, 0.60, 0.05); else if (position.y < 1.5) vCol = mix(vec3(0.070, 0.115, 0.032), vec3(0.160, 0.220, 0.070), position.y);' : ''}`}
   ${kind === 0 ? 'vCol = mix(vCol, mix(vec3(0.130, 0.176, 0.052) * (0.62 + 0.62 * t), mix(vec3(0.050, 0.078, 0.028), vec3(0.150, 0.150, 0.060), t * t), rush), 0.7 * smoothstep(4.0, -2.0, skField(root)));' : ''}
   ${kind === 0 ? 'vCol = mix(vCol, vec3(0.122, 0.180, 0.052) * (0.70 + 0.55 * t), mown);' : ''}
@@ -353,7 +373,7 @@ export class Plants {
       // piece, stand back from it
       { size: n(36, 30, 24), count: n(7600, 4800, 4000), geo: tuft(low ? 4 : 5, 2, 0.13, r), kind: 0, height: 0.52, width: n(0.02, 0.026, 0.027), thin: n(14, 14, 10) },
       { size: n(96, 84, 64), count: n(15000, 9500, 5200), geo: tuft(4, 1, 0.34, r), kind: 0, height: 0.62, width: n(0.062, 0.068, 0.08), thin: 26, inner: low ? 0 : 7 },
-      { size: n(300, 220, 150), count: n(26000, 11000, 3000), geo: tuft(3, 1, 0.9, r), kind: 0, height: 0.85, width: n(0.13, 0.15, 0.2), thin: 60, inner: low ? 6 : 15 },
+      { size: n(300, 220, 150), count: n(26000, 11000, 3000), geo: tuft(3, 1, 0.9, r), kind: 0, height: 0.85, width: n(0.13, 0.15, 0.2), thin: 60, inner: low ? 18 : 15 },
       low ? { size: 60, count: 2200, geo: clump(4, 0.17, r), kind: 1, height: 0.25, width: 0.085, thin: 26, inner: 8 }
         : { size: n(110, 90, 60), count: n(8000, 4600, 1500), geo: tuft(9, 1, 0.42, r), kind: 1, height: 0.46, width: n(0.055, 0.06, 0.09), thin: n(22, 20, 14), inner: 8 },
       { size: n(80, 70, 44), count: n(4800, 2600, 1000), geo: flower(3, r, low), kind: 2, height: 0.36, width: 0.02, thin: 0.01, inner: low ? 0 : 11 },

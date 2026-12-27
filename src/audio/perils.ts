@@ -11,7 +11,7 @@ const SPEED_OF_SOUND = 343;
 export function perilSounds(events: EventBus, desk: () => { mixer: Mixer; music: Music } | undefined, rng: Rng, dark: (lines: readonly StoryLine[], at: GameEvents['folk:say']['position']) => void): { off: (() => void)[]; /** Every frame, once the listener has moved. */ update(): void } {
   const vary = (by: number) => 1 + (rng() * 2 - 1) * by;
   /** A beat often comes with a cut, and is sent before the ear has moved to the new picture. So what is heard waits a frame for it. */
-  let found = false;
+  let found = false, strides = 0;
   const due: { beat: GameEvents['peril:beat']; frames: number }[] = [];
   const hear = ({ id, beat, position }: GameEvents['peril:beat']) => {
     const now = desk();
@@ -33,6 +33,12 @@ export function perilSounds(events: EventBus, desk: () => { mixer: Mixer; music:
         for (let k = 0; k < 9; k++) play('heel', 0.25 * 0.83 ** k, { rate: 0.8 * vary(0.05), delay: 0.5 + 0.68 * k * vary(0.02), pan: 0.25 + 0.05 * k, room: 0.2, lowpass: 3400 - 240 * k });
         play('lantern', 0.09, { delay: 2.2, pan: 0.4, lowpass: 2600, room: 0.2 }); play('cough', 0.07, { delay: 7.4, pan: 0.6, lowpass: 1700, room: 0.4 });
         play('timber', 0.13, { delay: 4.3, rate: 1.2, pan: -0.2, room: 0.1 }); play('whine', 0.09, { delay: 6.1, pan: -0.3, room: 0.05 }); play('gust', 0.14, { delay: 8.6, rate: 0.8, pan: -0.4 });
+      }
+      // Going up the hill in front of her: two boots, the handle of the lantern, and now and then the ladder against his shoulder. Then he stops, and so do they.
+      if (beat === 'turn' && position) {
+        for (let k = 0; k < 2; k++) place('heel', { gain: 0.42 * vary(0.2), reach: 17, room: 0.12, rate: 0.8 * vary(0.06), delay: 0.42 * k });
+        if (rng() < 0.32) place('lantern', { gain: 0.36 * vary(0.25), reach: 17, room: 0.12, rate: 0.95 * vary(0.06), delay: 0.2 });
+        if (++strides % 7 === 3) place('timber', { gain: 0.4 * vary(0.2), reach: 18, room: 0.15, rate: 1.15 * vary(0.08), delay: 0.3 });
       }
       // A hand round the glass, and then nothing.
       if (beat === 'covered') { place('lantern', { gain: 0.34, reach: 14, rate: 1.1 }); place('cloth', { gain: 0.26, reach: 14, delay: 0.08 }); }

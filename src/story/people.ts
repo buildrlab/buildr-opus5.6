@@ -45,6 +45,8 @@ export interface Person {
   first: StoryLine[];
   /** Any time, one at a time, none of them twice until all have been said. */
   says: StoryLine[][];
+  /** The same, but no longer true once the week is over. */
+  week?: StoryLine[][];
   /** Mixed in with the others once the week is over, whichever way she answered. */
   after: StoryLine[][];
   /** Instead of the others, now and then, when it fits. */
@@ -66,16 +68,16 @@ export const people: readonly Person[] = [
     says: [
       say('Cad é mar atá tú? That is how are you, up here.', "Say it as if you haven't much time, and then stay an hour."),
       say('My grandfather had a boat. You would have liked him. Everybody got wet.'),
-      say("I've been at this net eleven years. There's more mend in it now than net."),
       say('We get an hour of electric light in the evening. You would want to have your good side ready.'),
       say('I was in Derry once. It was very full.'),
       say("They'll tell you a place is only stones. Pass me that stone."),
       say("There's a wireless in the house. It gives out the weather. I look out the window and tell it."),
       say('That house was built by a man with one arm. You can tell by the one side.'),
     ],
+    week: [say("I've been at this net eleven years. There's more mend in it now than net.")],
     after: [
       say('I went home early last night. I had nobody to wait for.', 'I sat there delighted with myself, with the door open.'),
-      say('I finished the net.', "Don't tell anybody. I like it here."),
+      say('I finished the net. This is another one.', "Don't tell anybody. I like it here."),
       say('Eight chimneys. I count them now instead of boats.'),
     ],
     when: {
@@ -102,7 +104,6 @@ export const people: readonly Person[] = [
       say('This wall was my father\u2019s, and that gap was my uncle\u2019s. They were not alike.'),
     ],
     after: [
-      say('The man came to price the sheep. I showed him the gate.', "He said it was a good gate. I said it was even better from the other side."),
       say('I looked at the picture of number fourteen again. It has a doorbell.', 'What would I want with a bell? I would hear you falling.'),
     ],
     when: {
@@ -157,7 +158,6 @@ export const people: readonly Person[] = [
     ],
     after: [
       say("I found marks on a doorframe in your house, going up. The last one is exactly my size."),
-      say("Mam says they'll keep the school if there's four of us. I'm asking everyone I know. What age are you?"),
     ],
     when: {
       storm: say("I leaned on the wind and it held me! Then it didn't."),
@@ -205,10 +205,10 @@ export const people: readonly Person[] = [
       say("I've been chased by better dogs than that. Hello. Hello, you. Ah, you're lovely."),
       say('They write home from Glasgow, mostly. They write to ask is it raining. I could save them the stamp.'),
       say("I know everybody's business and I never read a word. It's all in how they stand at the door."),
-      say("There are no numbers on the houses. There's seven of them. If I get it wrong, I get tea in the wrong one."),
       say('I post a card to myself now and again. It keeps the numbers up.'),
       say('I row the letters over, and I row the answers back. It would be quicker to row the people.'),
     ],
+    week: [say("There are no numbers on the houses. There's seven of them. If I get it wrong, I get tea in the wrong one.")],
     after: [
       say("Eight letters for Inishfan this morning. I carried them over the way you'd carry eggs."),
       say('Somebody sent the island a card. No name on it. It says: about time.'),
@@ -236,7 +236,6 @@ export const people: readonly Person[] = [
       say('A puffin is a serious bird. It is only the face that is against him.'),
     ],
     after: [
-      say('The county asked me how many live here. I said eight, and one dog, and one probable.', 'You are the probable. I may upgrade you.'),
       say('I wrote home. I said I am staying a little longer. My sister wrote back: we know.'),
     ],
     when: {

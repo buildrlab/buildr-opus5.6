@@ -181,7 +181,8 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
   root.userData.spots = places.spots;
   root.userData.groves = wilds.groves;
   // for the sound of her legs and of the wind on the water: underfoot(x, z) and gustAt(x, z), see underfoot.ts
-  { let feel: Feel | null = null; root.userData.underfoot = (x: number, z: number) => (feel ??= new Feel(island, tex, wilds.fronds)).at(x, z, away); root.userData.gustAt = gustAt; }
+  { let feel: Feel | null = null; root.userData.underfoot = (x: number, z: number) => (feel ??= new Feel(island, tex, wilds.fronds, way)).at(x, z, away); root.userData.gustAt = gustAt; }
+  root.userData.beside = (x: number, z: number) => (away ? null : (cover ??= new Cover(island, isleSolid, wilds.thickets, plots.far)).beside(x, z));
   root.userData.strike = () => weather.strikeNow();
   ctx.scene.add(root);
   progress(1);

@@ -261,7 +261,7 @@ export const overheard: readonly Overheard[] = [
     ['colm', 'What would you say to her?'],
     ['sorcha', 'Sorry.'],
     ['colm', 'And after that?'],
-    ['sorcha', "I'd see did it work, first."],
+    ['sorcha', "I'd wait and see if that worked."],
   ], { after: 'talk:sergeant', shy: ['colm', 'You are looking very well. For a person.'] }),
 
   /* ---------- Friday: games for Manus, and a great deal of baking ---------- */

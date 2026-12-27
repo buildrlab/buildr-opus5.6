@@ -378,6 +378,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     const by = z.bowl.y - gy;
     if (z.plain) {
       // driftwood fire in a ring of beach cobbles, sooty on the side it licks
+      colliders.push({ kind: 'cylinder', x: z.bowl.x, z: z.bowl.z, r: 0.72, y0: gy - 1, y1: gy + 1.1 }); // nobody walks through it
       b.hearth = true;
       const hues = [0x8d8a84, 0x74777b, 0x9a8c7e, 0x6b6660, 0x84807a];
       for (let k = 0; k < 13; k++) {

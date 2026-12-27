@@ -33,6 +33,8 @@ export const NEAR_COMMON = /* glsl */ `
   float hsh(float n) { return fract(sin(n) * 43758.5453); }
   vec2 corner(int i) { vec2 s = kS[i]; float k = 1.04 - 0.24 * rnd(i), e = (rnd(i + 8) - 0.5) * 0.44;
     return (s * k + vec2(abs(s.x) < 1.0 ? e : 0.0, abs(s.y) < 1.0 ? e : 0.0)) * vec2(kW, kH) * 0.5; }
+  // how much light the rim of a face has at a corner, and how dark a side is between the faces: 'up' and 'sideDark' in build.ts
+  float litAt(vec2 s, vec3 bare) { float own = s.y > 0.0 ? 0.50 + 0.48 * bare.z : 0.44; return abs(s.x) < 1.0 ? own : max(own, 0.44 + (s.y > 0.0 ? 0.50 : 0.34) * (s.x > 0.0 ? bare.y : bare.x)); }
   #define WORN(k) (K[k] * 0.78 + (K[(k + 7) % 8] + K[(k + 1) % 8]) * 0.15)
   mat3 turned(vec3 a) { vec3 c = cos(a), s = sin(a);
     return mat3(c.x, 0.0, -s.x, 0.0, 1.0, 0.0, s.x, 0.0, c.x) * mat3(c.y, s.y, 0.0, -s.y, c.y, 0.0, 0.0, 0.0, 1.0) * mat3(1.0, 0.0, 0.0, 0.0, c.z, s.z, 0.0, -s.z, c.z); }`;
@@ -46,7 +48,7 @@ export const NEAR_SHAPE = /* glsl */ `
       kR[0] = vec4(q[0], q[1].x); kR[1] = vec4(q[1].yz, q[2].xy); kR[2] = vec4(q[2].z, q[3]); kR[3] = vec4(q[4], q[5].x); kR[4] = vec4(q[5].yz, q[6].xy); kR[5] = vec4(q[6].z, q[7]); }
     ${CORNERS.map(([u, v], i) => `kS[${i}] = vec2(${u.toFixed(2)}, ${v.toFixed(2)});`).join(' ')}
     kW = c.x; kH = c.y; kD = c.z; kLid = c.w; kSurf = a.w; kHue = d.rgb;
-    float bare = mod(d.w, 3.0) - 1.0; bool cope = mod(floor(d.w / 3.0), 2.0) > 0.5, ruin = mod(floor(d.w / 6.0), 2.0) > 0.5, crown = mod(floor(d.w / 12.0), 2.0) > 0.5; float looks = floor(d.w / 24.0);
+    vec3 bare = mod(floor(b.w / vec3(1.0, 16.0, 256.0)), 16.0) / 15.0; bool cope = mod(d.w, 2.0) > 0.5, crown = mod(floor(d.w / 2.0), 2.0) > 0.5; float looks = floor(d.w / 4.0);
     mat3 T = turned(b.xyz); vec3 heart = a.xyz + T * vec3(0.0, kH * 0.5, 0.0), out0 = cameraPosition - heart;
     float m = dot(out0, T[2]) < 0.0 ? -1.0 : 1.0, near = smoothstep(5.6, 3.4, length(out0)), ring = position.y;
     bool face = position.z < -0.5;
@@ -61,7 +63,7 @@ export const NEAR_SHAPE = /* glsl */ `
     float seed = a.x * 3.1 + a.z * 7.7 + a.y * 13.3; seed = fract(seed) * 61.0;
     easy *= 0.985 + 0.075 * (hsh(seed + floor(along * 3.0 + 0.5)) - 0.5) + 0.05 * sin(along * 1.5708 + seed) * sin(along * 0.7854 * 3.0 + seed * 1.7);
     vec2 p = mix(flat1, easy, near), s = mix(kS[i], kS[j], t);
-    float wide = mix(rnd((i + 3) % 8), rnd((j + 3) % 8), t), lit = 0.5 + 0.48 * kLid, shut = 1.0 - mix(kS[i].y > 0.0 ? lit : 0.44, kS[j].y > 0.0 ? lit : 0.44, t);
+    float wide = mix(rnd((i + 3) % 8), rnd((j + 3) % 8), t), shut = 1.0 - mix(litAt(kS[i], bare), litAt(kS[j], bare), t);
     // the rim of its front, and of its back
     float side = face ? m : ring < 0.5 ? 1.0 : -1.0, deep = kD * (0.36 + 0.10 * rnd(side > 0.0 ? 18 : 19)) * side;
     vec3 rim = vec3(p.x, p.y - (kLid == 1.0 && s.y > 0.0 ? kH * 0.10 * s.y : 0.0), deep * (0.86 + 0.28 * wide)), n = vec3(p / vec2(kW, kH) * 1.5, side * 0.75), at;
@@ -87,9 +89,12 @@ export const NEAR_SHAPE = /* glsl */ `
       n = normalize(n);
       // round the sides, where only the joints show them
       int q2 = (q + 1) % 8; vec2 ea = corner(q), eb = corner(q2); ea = eb - ea; float cz = cos(b.y), sz = sin(b.y);
-      bool open = bare > 0.5 ? q < 2 || q == 7 : bare < -0.5 && q > 2 && q < 6, up1 = abs(ea.x * sz + ea.y * cz) > 0.8 * abs(ea.x * cz - ea.y * sz);
-      float dark = q == 0 || q == 4 ? 0.08 : q == 1 || q == 3 ? 0.1 : q == 2 || q == 6 ? 0.0 : 0.4, sky = q == 2 ? 0.95 : q == 1 || q == 3 ? 0.62 : 0.10;
-      kEdge = vec2(up1 ? -60.0 - mod(looks + 32.0, 64.0) * 0.25 : -100.0, cope && (q == 0 || q == 4) && !open ? 0.62 : open ? dark : (ruin ? 0.42 : 1.0) * (0.95 - sky * kLid * kLid));
+      bool up1 = abs(ea.x * sz + ea.y * cz) > 0.8 * abs(ea.x * cz - ea.y * sz), shoulder = q == 1 || q == 3;
+      float end = q < 2 || q == 7 ? bare.y : q == 2 || q == 6 ? 0.0 : bare.x, e1 = q == 2 ? bare.z : shoulder ? max(end, bare.z * 0.75) : end;
+      float dim = mix(cope && (q == 0 || q == 4) ? 0.62 : q == 2 ? 0.95 : 0.85, q == 0 || q == 4 ? 0.08 : shoulder ? 0.1 : q == 2 ? 0.0 : 0.4, e1);
+      // light comes in a little way from the front and from the back
+      if (ring < 0.5 || ring > 2.5) dim = mix(dim, min(dim, 0.5), crown ? 1.0 : near);
+      kEdge = vec2(up1 ? -60.0 - mod(looks + 32.0, 64.0) * 0.25 : -100.0, dim);
     }
     kAt = heart + T * at; objectNormal = T * n;
   }`;

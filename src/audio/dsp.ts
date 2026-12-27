@@ -1400,7 +1400,7 @@ export type Foley =
   | 'china' | 'lid' | 'moo' | 'cowbell' | 'anvil' | 'quench'
   | 'boot' | 'ash' | 'football' | 'sliotar' | 'hands' | 'post' | 'net' | 'referee'
   | 'hoof-grass' | 'hoof-rock' | 'hoof-sand' | 'hoof-water' | 'hooves' | 'tack' | 'clash'
-  | 'stroke' | 'at-ear' | 'cock' | 'hen' | 'cuckoo' | 'donkey' | 'axe' | 'whet' | 'pump' | 'spade' | 'mallet' | 'walling' | 'clutch' | 'torch-click' | 'long-grass' | 'bracken' | 'two-men';
+  | 'stroke' | 'at-ear' | 'cock' | 'hen' | 'cuckoo' | 'donkey' | 'axe' | 'whet' | 'pump' | 'spade' | 'mallet' | 'walling' | 'clutch' | 'torch-click' | 'long-grass' | 'bracken' | 'two-men' | 'earth' | 'track' | 'peat' | 'wet-sand' | 'gorse' | 'sleeve';
 
 export function* foley(kind: Foley, sr: number, rnd: Random): Render {
   const v = (spread: number) => 1 + (rnd() * 2 - 1) * spread;
@@ -1437,6 +1437,18 @@ export function* foley(kind: Foley, sr: number, rnd: Random): Render {
     case 'sand': out = make(0.35); yield* swell(out, 0, 0.17, 380, 1300, 0.6, 1, 0.6); grains(out, 26, 0.01, 0.16, 1500, 5000, 1, 0.16); thud(out, 0, 82 * v(0.1), 0.03, 0.35); break;
     case 'grass': out = make(0.36); yield* swell(out, 0, 0.13 * v(0.2), 700, 2600, 0.5, 0.8, 0.6); yield* swell(out, 0.06, 0.2, 1700, 4600 * v(0.2), 0.7, 0.45, 0.8); thud(out, 0, 74 * v(0.1), 0.035, 0.5); break;
     case 'heather': out = make(0.4); yield* swell(out, 0, 0.14, 800, 3200, 0.5, 0.6, 0.6); grains(out, 16, 0, 0.24, 1300, 5200, 3, 0.55, 0.003); thud(out, 0, 70 * v(0.1), 0.035, 0.45); break;
+    // Beaten hard at a door by a hundred years of boots, with grit on it.
+    case 'earth': out = make(0.32); thud(out, 0, 112 * v(0.1), 0.02, 0.36); burst(out, sr, rnd, 0, 560 * v(0.2), 1, 0.013, 1.9, 0.002); yield* swell(out, 0, 0.14, 550, 1500, 0.7, 0.6, 0.7); grains(out, 9, 0.01, 0.14, 1400, 3600, 2.5, 0.3, 0.003); break;
+    // A cart road: clay packed hard, and small stones that turn under a boot now and then.
+    case 'track': out = make(0.36); thud(out, 0, 112 * v(0.12), 0.02, 0.34); burst(out, sr, rnd, 0, 640 * v(0.2), 1, 0.013, 1.7, 0.002); yield* swell(out, 0, 0.16, 600, 1800, 0.6, 0.6, 0.6); grains(out, 13 + Math.floor(9 * rnd()), 0, 0.18, 1100, 3900, 4, 0.7, 0.0042); break;
+    // Black peat with nothing on it: it takes a boot like cake does.
+    case 'peat': out = make(0.5); thud(out, 0, 66 * v(0.1), 0.04, 0.55); yield* swell(out, 0, 0.2 * v(0.2), 240, 900, 0.8, 0.9, 0.6); yield* swell(out, 0.13, 0.16, 420, 1300, 1.1, 0.4, 1.2); for (let k = 0; k < 4; k++) bubble(out, sr, 0.12 + 0.22 * rnd(), 240 + 420 * rnd(), 0.013, 0.22 * rnd()); break;
+    // Sand the tide has just left: a pat, and not a hush.
+    case 'wet-sand': out = make(0.32); thud(out, 0, 116 * v(0.1), 0.018, 0.36); burst(out, sr, rnd, 0, 700 * v(0.2), 0.9, 0.015, 1.7, 0.002); yield* swell(out, 0.01, 0.12, 900, 2300, 0.7, 0.45, 0.5); for (let k = 0; k < 3; k++) bubble(out, sr, 0.05 + 0.12 * rnd(), 600 + 700 * rnd(), 0.009, 0.14 * rnd()); break;
+    // Gorse along a coat: a thousand small hooks, let go one after another, and the branch coming back.
+    case 'gorse': out = make(0.7); yield* swell(out, 0, 0.34 * v(0.2), 1300, 3200 * v(0.12), 0.7, 0.5, 0.9); grains(out, 60, 0.01, 0.38, 1700, 5000, 6, 0.8, 0.0022); for (let k = 0; k < 2; k++) burst(out, sr, rnd, 0.22 + 0.24 * rnd(), 700 + 500 * rnd(), 2, 0.008, 0.8); yield* swell(out, 0.36, 0.2, 700, 1700, 0.6, 0.25, 0.4); break;
+    // A sleeve along a stone wall, over the edges of it.
+    case 'sleeve': out = make(0.6); for (let k = 0, t = 0.01; k < 4; k++, t += 0.095 * v(0.3)) { yield* swell(out, t, 0.12 * v(0.3), 600, 2200 * v(0.2), 0.7, 0.7 - 0.12 * k); if (rnd() < 0.6) burst(out, sr, rnd, t + 0.05, 1300 * v(0.3), 1.8, 0.005, 0.4); } break;
     // Under every step there is a heel, and in a wet field there is what the heel is standing in.
     case 'heel': out = make(0.26); thud(out, 0, 88 * v(0.14), 0.024, 1); burst(out, sr, rnd, 0, 330 * v(0.2), 0.9, 0.009, 0.9, 0.0015); burst(out, sr, rnd, 0, 780 * v(0.18), 1.3, 0.008, 0.85, 0.0012); burst(out, sr, rnd, 0.085 * v(0.2), 520 * v(0.25), 0.9, 0.012, 0.32, 0.003); break;
     case 'mud': {

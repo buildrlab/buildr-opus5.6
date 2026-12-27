@@ -192,7 +192,7 @@ export const fog: {
     you('Packie!'),
     felt('lying', condy('Ah. Good. You can give me a hand. He was going over, and I got him by the coat.')),
     packie('I was sitting down.'),
-    felt('lying', condy("He's confused. You'd want him minded, in a nice house, in a row.")),
+    felt('lying', condy("He's confused. He should be in a nice house in a row, with somebody minding him.")),
     felt('angry', packie("I have been sitting on that rock since before you were born. Let go of my coat.")),
     you('He let go of it. He took a moment to do it.'),
   ],
@@ -249,7 +249,7 @@ export const strand: {
   ],
   away: [
     you('Then there were torches, and he walked off, like a man on his way home.'),
-    felt('calm', you('He had left me the half of it.')),
+    felt('calm', you('But he had not had time to rub out all of it.')),
   ],
 };
 
@@ -272,7 +272,7 @@ export const crew: {
     {
       who: 'sorcha', taken: [
         sorcha("I've new oars in her. I made them myself, this time."),
-        sorcha("You held her nose to it on Wednesday. You can do it again. Sit in."),
+        sorcha("You kept her facing the waves on Wednesday. You can do it again. Sit in."),
       ],
     },
     {

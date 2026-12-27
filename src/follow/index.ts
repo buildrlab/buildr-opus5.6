@@ -71,6 +71,8 @@ export class Follow {
   private at: number[] = [];
   private length = 0;
   private s = 0;
+  /** How far along he was the last time his boots were heard. */
+  private trod = 0;
   private speed = 0;
   private yaw = 0;
   private position = new THREE.Vector3();
@@ -137,7 +139,7 @@ export class Follow {
   start(ahead: number): void {
     const { state, parent } = this.deps;
     this.stop();
-    Object.assign(this, { s: ahead, speed: 0, mind: 'walk', t: 0, next: 9, light: 1, still: 0, sure: 0, time: 0, turns: 0, seen: 0, near: false, done: 0 });
+    Object.assign(this, { s: ahead, trod: ahead, speed: 0, mind: 'walk', t: 0, next: 9, light: 1, still: 0, sure: 0, time: 0, turns: 0, seen: 0, near: false, done: 0 });
     this.yaw = this.point(ahead, this.position);
     this.borrow();
     this.hud = new Hud(parent);
@@ -277,6 +279,11 @@ export class Follow {
     this.speed = damp(this.speed, live ? want : this.mind === 'walk' ? 1.6 : 0, 4, dt);
     this.s = Math.min(this.length, this.s + this.speed * dt);
     this.point(this.s, position);
+    // Two steps of his, to be heard. When they stop, he is about to turn round.
+    if (this.mind === 'walk' && this.s - this.trod > 1.5) {
+      this.trod = this.s;
+      this.ctx.events.emit('peril:beat', { id: 'roof', beat: 'turn', position });
+    }
     this.yaw = dampAngle(this.yaw, face, this.mind === 'look' ? 3.4 : 5, dt);
     const lit = this.mind === 'wait' ? 0.02 : this.mind === 'last' ? 1 - smoothstep(0.6, 1.3, this.t) : 1;
     this.light = damp(this.light, lit, this.mind === 'wait' ? 9 : 3, dt);

@@ -2392,6 +2392,16 @@ const HABITS: Record<PersonId, Habit> = {
       ball.position.set(0.235, 0.99, 0.06);
       return;
     }
+    if (p.asked) {
+      // Somebody is on their way to her. She comes out past the post on their side, or they would be talking through the net.
+      const side = (o: THREE.Vector3) => (o.x - post.x) * Math.cos(yaw) - (o.z - post.z) * Math.sin(yaw);
+      const mine = side(p.position);
+      across(4.9 * (Math.abs(mine) > 1.5 ? Math.sign(mine) : side(st.player.position) < 0 ? -1 : 1));
+      ball.position.set(0.235, 0.99, 0.06);
+      if (stroll(p, v.x, v.z, 2.2)) p.goal.yaw = Math.atan2(st.player.position.x - p.position.x, st.player.position.z - p.position.z);
+      b.look = head(st, p.eyes);
+      return;
+    }
     if (p.state === 'work' && p.t > 11) p.enter(pick(p.round, 1) < 0.5 ? 'line' : 'puff');
     else if (p.state === 'puff' && p.t > 3) p.enter('line');
     if (p.state === 'line') {

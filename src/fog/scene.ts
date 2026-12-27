@@ -65,7 +65,7 @@ export function* fogScene(fog: Fog, { ctx, game, ui, life, world, state, input }
   // That rock.
   const stone = new Builder(makeRng('packie', 'rock'), ctx.quality === 'low').at(0, 0, 0);
   // Knee high, flat on top, no deeper than leaves his legs out in front of it, and worn, with a smaller one fallen against it.
-  stone.set(Surf.Stone, 0x9a958a).rock(0, -0.4, -0.2, 1.25, 1.7, 0.84, 1, { seat: 0.485, close: true });
+  stone.set(Surf.Stone, 0x9a958a).rock(0, -0.43, -0.2, 1.25, 1.7, 0.84, 1, { seat: 0.45, close: true });
   stone.rock(0.68, -0.14, 0.2, 0.52, 0.5, 0.44, 1, { close: true });
   const rockSkin = makeBuiltMaterial({ value: [0, 0, 0, 0, 0] }, { value: [0, 0, 0, 0, 0] });
   const rock = stone.mesh(rockSkin, false);

@@ -4,6 +4,7 @@ import { dampAngle } from '../core/math';
 import type { Ctx, GameState, Life, StoryLine, World } from '../core/types';
 import { favours, type Favour } from '../story/favours';
 import { occasion, onOccasion } from '../story/occasions';
+import { newsFrom } from '../story/settled';
 import { seen } from '../game/ledger';
 import { rescued } from '../story/callout';
 import { lir } from '../story/lir';
@@ -11,7 +12,7 @@ import { christmas, people, type Person, type PersonId } from '../story/people';
 
 /** Asked of her, done but not told, told. */
 type Step = 'asked' | 'done' | 'told';
-interface Kept { met: PersonId[]; steps: Record<string, Step>; twist: string[]; turn: Record<string, number>; yule?: Record<string, number>; lir?: PersonId[]; /** Times she has pulled them out of the sea, and what they have still to say about the last time. */ sea?: Partial<Record<PersonId, { times: number; owes: 'aboard' | 'lifeboat' | null }>> }
+interface Kept { met: PersonId[]; steps: Record<string, Step>; twist: string[]; turn: Record<string, number>; yule?: Record<string, number>; lir?: PersonId[]; /** How many of the things that have happened since the week each has told her, and on which morning the last of them was. */ news?: Partial<Record<PersonId, { told: number; on: number }>>; mornings?: number; /** Times she has pulled them out of the sea, and what they have still to say about the last time. */ sea?: Partial<Record<PersonId, { times: number; owes: 'aboard' | 'lifeboat' | null }>> }
 
 export interface FolkDeps {
   world: World;
@@ -31,6 +32,8 @@ export interface FolkDeps {
   free(): boolean;
   /** The story is over, and they can speak of it. */
   settled(): boolean;
+  /** What she did and said in the week, if she has been through it. */
+  marks?(): readonly string[];
   /** Everybody is in the yard with the band. */
   party?(): boolean;
 }
@@ -165,10 +168,13 @@ export class Folk {
     const step = favour && kept.steps[favour.id];
     let lines: StoryLine[];
     let hers: StoryLine[] = [];
+    let news: StoryLine[] | undefined;
     let after: (() => void) | undefined;
     const turn = (kept.turn[who.id] = (kept.turn[who.id] ?? -1) + 1);
     const day = deps.settled() ? null : occasion(deps.state, !!deps.party?.());
     const pulled = this.kept.sea?.[who.id]?.owes;
+    // Nobody has to say who they are after a week of her.
+    if (deps.state.weekDay === 8 && !kept.met.includes(who.id)) kept.met.push(who.id);
     if (day && !pulled) {
       // A day that has its own things to be said, and no favours asked.
       if (!kept.met.includes(who.id)) kept.met.push(who.id);
@@ -178,6 +184,8 @@ export class Folk {
       kept.met.push(who.id);
       kept.turn[who.id] = -1;
       lines = who.first;
+    } else if (!pulled && step !== 'done' && (news = this.news(who.id))) {
+      lines = news;
     } else if (favour && step === 'done') {
       const odd = favour.twist && kept.twist.includes(favour.id);
       lines = odd ? favour.twist!.lines : favour.thanks;
@@ -217,6 +225,27 @@ export class Folk {
     return [line];
   }
 
+  /** One thing that has happened since the week, from each of them on each new morning. */
+  private news(id: PersonId): StoryLine[] | undefined {
+    const { kept, deps } = this;
+    if (deps.state.weekDay !== 8) return undefined;
+    const was = (kept.news ??= {})[id] ?? { told: 0, on: -1 };
+    if (was.on === (kept.mornings ?? 0)) return undefined;
+    const lines = newsFrom(id, was.told, deps.marks?.() ?? []);
+    if (lines) kept.news[id] = { told: was.told + 1, on: kept.mornings ?? 0 };
+    return lines;
+  }
+  /** The hour when it was last looked at, once the week is over: it is another morning whenever the sun has come up, and whenever she comes back to the island. */
+  private hour = -1;
+  private morning(): void {
+    if (this.deps.state.weekDay !== 8) return;
+    const { hour } = this;
+    this.hour = this.deps.state.dayTime % 1;
+    if (hour >= 0 && !(hour < 0.25 && this.hour >= 0.25 && this.hour < 0.5)) return;
+    this.kept.mornings = (this.kept.mornings ?? 0) + 1;
+    save(this.ctx.seed, this.kept);
+  }
+
   /** What fits the hour or the company now and then, and otherwise the next thing they have not said. */
   private chat(who: Person, turn: number): StoryLine[] {
     const sea = this.kept.sea?.[who.id];
@@ -242,7 +271,7 @@ export class Folk {
       state.dog.position.distanceTo(state.player.position) < 5 && when.dog,
     ].filter((x): x is StoryLine[] => !!x);
     if (fits.length && turn % 3 === 1) return fits[Math.floor(turn / 3) % fits.length];
-    const all = this.deps.settled() ? [...who.after, ...who.says] : who.says;
+    const all = this.deps.settled() ? [...who.after, ...who.says] : [...who.says, ...(who.week ?? [])];
     return all[Math.max(0, turn - Math.floor((turn + 1) / 3)) % all.length];
   }
 
@@ -375,6 +404,7 @@ export class Folk {
     const folk = deps.life.people;
     if (!folk) return;
     const { state } = deps;
+    this.morning();
     if (state.lit !== this.lit) {
       this.lit = state.lit;
       folk.lit(state.lit);

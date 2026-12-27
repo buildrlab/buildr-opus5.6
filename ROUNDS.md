@@ -898,4 +898,20 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 892 | On Friday night Sorcha asked was Tadhg with her, with Tadhg still sitting there on the log beside the fire | An hour goes by in the dark first, and when it lifts he and Nóra have gone home |
 | 893 | In the yard after the rescue, Colm's back filled the picture while Delia counted them in | The camera never steps into somebody's back, and where one is in the way it goes round to the front |
 | 894 | Wall stones beside her had flat, toothed outlines, which showed most where Manus was found | Each stone within six metres has its own rounded, uneven outline, and loose ones lie on the ground below |
-| 895 | Turf, path and sand were drawn out into streaks on steep ground close to the camera | They hang down the slope as they should (one patch of the fog crag on one island is still being mended) |
+| 895 | Turf, path and sand were drawn out into streaks on steep ground close to the camera | They hang down the slope as they should |
+| 896 | The house shut up for sixty years had fresh cabbages at the door, and nobody said why | Nóra has planted that garden every spring, in case somebody came |
+| 897 | Coming straight up to somebody, her own back hid them, and "Talk to Gráinne" stood over an empty field | The view moves a little to one side when she stops, and the person is there |
+| 898 | Gráinne talked about the match and the letter through the back of the goal net | She sees you coming and walks out past the post to meet you |
+| 899 | She could walk into the driftwood fire on the strand, and stood in the middle of it to hear that Tadhg was missing | She goes round it |
+| 900 | At a phone's drawing quality the flowers at her feet were big white five-cornered cut-outs | They have petals, a yellow eye and the size of a flower |
+| 901 | On an upright phone "Talk to Colm" could stand over a picture with no Colm in it, only a pole and a hill | Whoever you have come to is brought into the picture when you stop beside them |
+| 902 | On phones, grass meant for far hillsides was also drawn beside her, standing as tall as a stake | Grass close by is finer, shorter and bends |
+| 903 | On two islands of the nine tried, the search for Packie in the fog was skipped without a word, as no cliff had a long enough straight walk to it | Those islands use a shorter walk, so the search happens |
+| 904 | Broken ends of walls showed flat black slabs, and stones hung in the air | Each side of a stone is lit by what stands beside it, and unsupported stones have fallen |
+| 905 | Every road sounded like loose gravel | Roads sound like packed earth, grass and puddles, as they are drawn |
+| 906 | Peat, wet sand and seaweed had no step of their own | Each has one |
+| 907 | Pushing past gorse or along a wall was silent | You hear it |
+| 908 | The man with the lantern made almost no sound on Monday night | You hear his boots and his ladder, and they stop before he turns round |
+| 909 | Animals called out over people who were talking | They keep quieter |
+| 910 | Once the week was over, the eight islanders repeated themselves | Each has four to six new things to say, one each new morning, following from your choices |
+| 911 | Fifteen lines had to be read twice | They are plain, such as Colm's about Nóra's blank form: "If she leaves it blank, he has to put her down as going." |

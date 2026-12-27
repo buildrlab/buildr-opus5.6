@@ -284,6 +284,12 @@ vec3 skHill(vec3 turf, vec3 p, vec3 wn, vec2 dn, vec4 spl, float tus, float fd, 
 export const ROCK = /* glsl */ `
 float skLichen = 1.0; // none grows where the sun never comes; whoever knows sets it first
 float skLee = 0.0; // how sheltered the shore is: 1 among sand, 0 on the open cliffs
+// beside her no parting is ruled: it is broken out and worn, by a hand's breadth here and a thumb's there
+float skCrumb(vec3 p, vec3 n) {
+  float k = smoothstep(26.0, 9.0, distance(p, cameraPosition)); if (k <= 0.0) return 0.0;
+  vec2 q = n.y > 0.75 ? p.xz : abs(n.x) > abs(n.z) ? p.zy : p.xy;
+  return k * ((texture2D(tNoise, q * 0.21 + 0.3).r - 0.5) * 0.42 + (texture2D(tNoise, q * 0.83).a - 0.5) * 0.10);
+}
 vec3 skRock(vec3 p, vec3 n) {
   float along = p.x * 0.8 - p.z * 0.6;
   float bed = p.y + p.x * 0.07 - p.z * 0.05;
@@ -296,7 +302,7 @@ vec3 skRock(vec3 p, vec3 n) {
   f = mix(0.5, f, smoothstep(1.2, 5.0, distance(p, cameraPosition))); // with her nose to it this is only a smear
   float cr = texture2D(tNoise, vec2(along * 0.05, bed * 0.018)).g;
   // beds of limestone, thick and thin, each its own grey; some weather back under the one above and some stand out as a ledge
-  float by = bed / 1.9 + (s - 0.5) * 1.7 + (wob - 0.5) * 1.0, id = floor(by), fb = by - id, aa = fwidth(by) + 1e-4;
+  float by = bed / 1.9 + (s - 0.5) * 1.7 + (wob - 0.5) * 1.0 + skCrumb(p, n), id = floor(by), fb = by - id, aa = fwidth(by) + 1e-4;
   vec3 h = fract(sin(vec3(id * 12.99, id * 78.23, id * 39.43)) * 43758.5453);
   float cut = 0.34 + 0.32 * h.x, two = step(0.42, h.y), upper = step(cut, fb) * two;
   float bk = h.z * 0.62 + 0.38 * fract(h.z * 7.31 + upper * 0.47);
@@ -331,7 +337,11 @@ vec3 skRock(vec3 p, vec3 n) {
   c *= mix(0.84, 1.0, max(smoothstep(0.97, 0.80, cr), flatk));
   { // grass, thrift and fern root on the ledges and hang from the cracks, in some reaches and not in others, never where the spray is salt
     float ck = texture2D(tNoise, vec2(along * 0.043 + 0.7, p.y * 0.050)).r, tuft = texture2D(tNoise, vec2(along * 0.55, p.y * 0.42)).a * 0.6 + texture2D(tNoise, vec2(along * 1.7, p.y * 1.1)).a * 0.4;
-    float ledge = max(smoothstep(0.34, 0.02, dp) * near * keepB, max(jw.x, jw.y) * jn * 0.8);
+    // in an upright crack it roots where some earth has lodged, a tuft here and there and never the length of it, or the crack is a straight green line
+    vec2 jr = smoothstep(0.5 - (0.02 + 0.16 * tuft) / jl * 2.6, vec2(0.5), jf) * smoothstep(0.25, 0.7, abs(vec2(n.x, n.z).yx));
+    float lodged = smoothstep(0.52, 0.68, texture2D(tNoise, vec2(along * 0.09 + h.z, p.y * 0.21)).r + (tuft - 0.5) * 0.45);
+    vec2 fq = abs(n.x) > abs(n.z) ? p.zy : p.xy; float sprig = texture2D(tNoise, fq * 0.47 + 0.2).r * 0.5 + texture2D(tNoise, fq * 1.55).a * 0.5 - 0.5;
+    float ledge = max(smoothstep(0.34, 0.02, dp + (tuft - 0.5) * 0.30 + sprig * 1.1) * near * keepB * smoothstep(-0.10, 0.08, sprig + (ck - 0.5) * 0.5), max(jr.x, jr.y) * jn * 0.8 * lodged);
     float leaf = smoothstep(0.50, 0.66, ck + (tuft - 0.5) * 0.5 + 0.20 * ledge - 0.06) * smoothstep(0.42, 0.60, tuft * 0.55 + ledge * 0.50) * smoothstep(9.0, 16.0, p.y) * (1.0 - flatk);
     c = mix(c, mix(vec3(0.040, 0.058, 0.022), vec3(0.120, 0.150, 0.048), tuft), 0.88 * leaf);
   }
@@ -503,7 +513,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         // There it hangs down the face instead, along whichever of eight ways the face runs. The drawn face is asked, since the slopes laid over the hill are coarser than the hill.
         vec3 gx = dFdx(vW), gy = dFdy(vW), fn = cross(dFdx(vViewPosition), dFdy(vViewPosition)) * mat3(viewMatrix); fn /= max(length(fn), 1e-12); fn *= fn.y < 0.0 ? -1.0 : 1.0; // (measured from the eye, where a millimetre still counts)
         float eye = distance(vW, cameraPosition); skP = vW.xz; skPx = gx.xz; skPy = gy.xz;
-        vec3 wr = wn; // how the rock lies, for what is laid on it: by the slopes too, unless the face says plainly otherwise
+        float lieY = -1.0; vec3 wr = wn; // how the rock lies, for what is laid on it: by the slopes too, unless the face says plainly otherwise
         if (eye < 75.0) {
           float stir = texture2D(tNoise, vW.xz * 0.37 + vW.y * vec2(0.29, 0.23)).a - 0.5;
           if (fn.y + stir * 0.10 < 0.71 * smoothstep(75.0, 45.0, eye)) {
@@ -511,7 +521,9 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
             skP = vec2(dot(vW.xz, skOn.xy), vW.y); skPx = vec2(dot(gx.xz, skOn.xy), gx.y); skPy = vec2(dot(gy.xz, skOn.xy), gy.y);
           }
           vec2 fa = abs(fn.xz), wa = abs(wn.xz);
-          if ((fn.y < 0.58 && wn.y > 0.72) || (fn.y > 0.90 && wn.y < 0.76) || (fn.y < 0.58 && (wa.x > wa.y ? fa.x < 0.22 * fa.y : fa.y < 0.22 * fa.x))) wr = fn;
+          // how squarely the face meets the way the slopes would lay it, against the best it could do: beside the lens it must fit well, farther off only the worst are turned, or every triangle would show
+          float held = wn.y > 0.76 ? fn.y : wa.x > wa.y ? fa.x : fa.y, best = max(fn.y, max(fa.x, fa.y));
+          if ((fn.y < 0.58 && wn.y > 0.72) || (fn.y > 0.90 && wn.y < 0.76) || (fn.y < 0.58 && (wa.x > wa.y ? fa.x < 0.22 * fa.y : fa.y < 0.22 * fa.x)) || held < best * (0.62 + stir * 0.10) * smoothstep(34.0, 16.0, eye)) { wr = fn; if (eye < 25.0 && fn.y >= best) lieY = 1.0; } // (and a face more level than anything else is laid from above)
         }
         float n1 = texture2D(tNoise, vW.xz * 0.017).r, n2 = (texture2D(tNoise, vW.xz * 0.061).r * 0.55 + texture2D(tNoise, vec2(vW.x * 0.81 + vW.z * 0.59, vW.z * 0.81 - vW.x * 0.59) * 0.041).r * 0.45 - 0.5) * 1.35 + 0.5;
         float gr = skFine(0.31, vec2(0.0)).a;
@@ -526,7 +538,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
         vec2 dent = bt.s * 0.8; vec3 dent3 = vec3(0.0); float sees = bt.o, gloss = 0.0; // the slope of what lies on the ground, how much sky it sees, how it shines
 
         vec3 rock = vec3(0.0), chipped = vec3(1.0);
-        float steepR = smoothstep(0.80, 0.72, wr.y + (gr - 0.5) * 0.08);
+        float steepR = smoothstep(0.80, 0.72, max(wr.y, lieY) + (gr - 0.5) * 0.08);
         Bit br = Bit(vec3(0.189), 0.416, vec2(0.0), 0.7, 1.0);
         // rock breaks through the turf along a ragged lip, with a shadow under the overhang
         float fr = (gr - 0.5) * 0.05 + (0.416 - bt.h) * 0.07 + (skFine(1.3, vec2(0.0)).a - 0.5) * 0.05 * smoothstep(90.0, 25.0, distance(vW, cameraPosition));
