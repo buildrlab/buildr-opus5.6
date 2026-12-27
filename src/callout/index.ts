@@ -855,9 +855,13 @@ class CallOut implements Sport {
     const s = this.souls[i];
     s.who = who;
     s.figure = new Figure(rig);
+    // On Saturday they come dressed for it, with their own.
+    const chest = rig.get('chest');
+    s.jacket = (chest.getObjectByName('kapok') as THREE.Mesh | undefined) ?? null;
+    if (s.jacket) return;
     s.jacket = makeJacket();
     s.jacket.position.copy(rig.rest[rig.id('chest')]).negate();
-    rig.get('chest').add(s.jacket);
+    chest.add(s.jacket);
   }
 
   /** Every frame: where the three of them and Sorcha are, and how they hold themselves. */
@@ -1203,7 +1207,7 @@ class CallOut implements Sport {
     state.player.boat = null;
     player.place(boat.step.position, boat.step.yaw + Math.PI);
     for (const s of this.souls) {
-      if (s.jacket) s.jacket.removeFromParent();
+      if (s.jacket && s.jacket.name !== 'kapok') s.jacket.removeFromParent();
       const root = s.who?.rig.bones[0].parent;
       if (root) {
         root.visible = true;
