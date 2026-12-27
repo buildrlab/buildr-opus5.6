@@ -153,17 +153,35 @@ export function makeCottages({ r, size, groundFor, colliders, smokes }: Yard) {
   };
   /** Footed turf, built up like a loaf with a rounded top */
   const turfStack = (b: Builder, y: number, x: number, z: number, L: number, W: number, H: number, turn: number) => {
-    const g = groundFor(b, y), c = Math.cos(turn), s = Math.sin(turn), rows = Math.round(H / (0.17 * size)), step = 0.34 * size;
-    for (let q = 0; q < rows; q++) {
-      const t = q / rows, half = (W / 2) * Math.sqrt(1 - t * t * 0.86), end = L / 2 - t * 0.35;
-      for (const sd of [-1, 1]) for (let u = -end + (q % 2) * step * 0.5; u <= end; u += step) {
-        const a = u, e = sd * (half - 0.16), px = x + a * c + e * s, pz = z - a * s + e * c;
-        b.set(Surf.Wood, [0x6a4a33, 0x573d2b, 0x7b583c][Math.floor(r() * 3)]);
-        b.box(px, g(x, z) + t * H - 0.06, pz, step * 0.94, 0.17 * size, 0.36, { jit: 0.16, turn: turn + (r() - 0.5) * 0.12, shade: 0.75 + r() * 0.5 });
+    let own = (Math.abs(x * 71.3 + z * 37.7 + L * 11.1) * 1000) | 1;
+    const o1 = () => ((own = (own * 48271) % 2147483647) / 2147483647); // chance of its own, so that nothing built after it moves
+    const SODS = [0x6a5442, 0x77604c, 0x5a4636, 0x84705c], g = groundFor(b, y), c = Math.cos(turn), s = Math.sin(turn), dice = b.r;
+    { // it was once laid with the builder's chance, and as much of that is still used up
+      const rows = Math.round(H / (0.17 * size)), step = 0.34 * size, cut = () => { for (let k = 0; k < 24; k++) dice(); };
+      for (let q = 0; q < rows; q++) {
+        const end = L / 2 - (q / rows) * 0.35;
+        for (let sd = 0; sd < 2; sd++) for (let u = -end + (q % 2) * step * 0.5; u <= end; u += step) { r(); r(); r(); cut(); }
+        for (let sd = 0; sd < 2; sd++) { r(); cut(); }
       }
-      for (const sd of [-1, 1]) { b.set(Surf.Wood, 0x5a402d); b.box(x + sd * end * c, g(x, z) + t * H - 0.06, z - sd * end * s, 0.3, 0.17 * size, half * 1.8, { jit: 0.08, turn, shade: 0.7 + r() * 0.4 }); }
+      cut();
     }
-    b.set(Surf.Wood, 0x4c3726); b.box(x, g(x, z) + H - 0.1, z, L * 0.86, 0.14, W * 0.42, { jit: 0.1, turn });
+    b.r = o1;
+    // sods laid in courses, each a little askew, and drawn in to a rounded back; the ends are laid noses out
+    const deep = b.coarse ? 0.19 : 0.13, long = b.coarse ? 0.42 : 0.31, rows = Math.round(H / deep), base = g(x, z);
+    b.set(Surf.Lime, 0x33271d); b.box(x, base - 0.1, z, L - 0.7, H * 0.93, W * 0.74, { turn, taper: 0.62 }); // the dark between them
+    const sod = (u: number, e: number, q: number, w: number, d: number, lean: number) => {
+      b.set(Surf.Lime, SODS[Math.floor(o1() * 4)]);
+      b.box(x + u * c + e * s, base + q * deep - 0.05 + (o1() - 0.5) * 0.03, z - u * s + e * c, w, deep * (0.86 + 0.2 * o1()), d, { jit: 0.16, turn: turn + (o1() - 0.5) * 0.26, roll: lean + (o1() - 0.5) * 0.10, shade: (0.72 + 0.44 * o1()) * (0.80 + 0.24 * (q / rows)) });
+    };
+    for (let q = 0; q < rows; q++) {
+      const t = q / rows, half = (W / 2) * Math.sqrt(1 - t * t * 0.86), end = L / 2 - 0.42 * t * t, n = Math.max(3, Math.round((end * 2) / long)), m = Math.max(2, Math.round((half * 1.7) / (long * 0.62)));
+      for (const sd of [-1, 1]) {
+        for (let k = 0; k < n; k++) sod(((k + 0.5 + (q % 2 ? 0.22 : -0.22)) / n - 0.5) * end * 1.94, sd * (half - 0.15 + (o1() - 0.5) * 0.07), q, ((end * 2) / n) * 0.96, 0.34, 0);
+        for (let k = 0; k < m; k++) { const e = ((k + 0.5) / m - 0.5) * half * 1.7; sod(sd * (end - 0.06 + (o1() - 0.6) * 0.12 - 0.12 * (e / half) ** 2), e, q, 0.34, ((half * 1.7) / m) * 0.96, 0); }
+      }
+    }
+    for (let k = 0, n = Math.round((L - 0.8) / long); k < n; k++) sod(((k + 0.5) / n - 0.5) * (L - 0.8), (o1() - 0.5) * 0.12, rows, long * 1.02, W * 0.40, 0); // thrown along the back to turn the rain
+    b.r = dice;
     const [wx, wz] = b.world(x, z), [vx, vz] = b.world(x + c, z - s);
     colliders.push({ kind: 'box', x: wx, z: wz, hx: L / 2, hz: W / 2, yaw: Math.atan2(-(vz - wz), vx - wx), y0: y - 1, y1: y + g(x, z) + H });
   };

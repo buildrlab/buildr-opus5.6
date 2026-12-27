@@ -5,6 +5,7 @@ import { Builder, Surf } from './build';
 import type { Island } from './island';
 import { Linen } from './linen';
 import { lantern } from './yule';
+import { shared } from './atmosphere';
 
 /** What the days of the week leave behind them on the island. */
 export type Left = 'boards' | 'smoke' | 'flock' | 'boats' | 'colours' | 'fire' | 'light' | 'music';
@@ -129,6 +130,8 @@ export class Week {
       for (const [x, z] of [[-4.0, 10.2], [3.2, 11.6]] as const) { b.set(Surf.Wood, 0x8a6d47); b.bar([x, g(x, z) - 0.4, z], [x, g(x, z) + 3.1, z], 0.05, 6); this.post(b, x, z, 0.12, 3); }
       for (const [x, z, t] of [[4.9, 2.2, 4.8], [-7.6, -1.0, 4.4], [15.9, 5.4, 4.6]]) { this.flag(b, cloth, x, g(x, z), z, t, at.yaw + 0.7); this.post(b, x, z, 0.10, 3); }
     });
+    this.pools.push({ at, lanterns: [[-2.7, 2.2, 3.4], [2.7, 2.2, 3.4], [-2.2, 2.3, 8.6], [1.9, 2.3, 8.9], [6.4, 2.0, 4.6], [-5.9, 2.0, 1.7]],
+      panes: [[[-2.6, 1.3, 2.3], () => true], [[2.6, 1.3, 2.3], () => true], [[9.8, 1.3, -0.9], () => L.smoke], [[-14.5, 1.3, -0.6], () => L.smoke]] });
     // paper lanterns over the yard, and one by each door
     this.part('village-lanterns', at, () => L.music, (b, _y, g) => {
       const COL = [0xe8a23a, 0xd9543c, 0xf0d27a, 0xc8703a], runs: [V3, V3][] = [[[-4.4, 2.35, 1.9], [4.4, 2.35, 1.9]], [[4.4, 2.35, 1.9], [8.2, 2.4, 5.4]], [[-4.4, 2.35, 1.9], [-8.3, 2.3, -1.1]], [[-4.0, 2.75, 10.2], [3.2, 2.75, 11.6]], [[-4.4, 2.35, 1.9], [-4.0, 2.75, 10.2]], [[4.4, 2.35, 1.9], [3.2, 2.75, 11.6]]];
@@ -154,6 +157,7 @@ export class Week {
       this.post(b, -6.6, 3.3, 0.1, 3); this.post(b, 5.1, 3.4, 0.1, 3);
       b.at(0, 0, 0, 0); b.set(Surf.Metal, 0x8a8678); for (const [p, e] of runs) { const c = cloth.bunting(p, e, 0.22, [GREEN, GOLD]); for (let k = 0; k < 12; k++) b.bar(c[k], c[k + 1], 0.008, 3); }
     });
+    this.pools.push({ at, lanterns: [[-4.9, 2.0, 4.1], [-2.0, 2.1, 4.6], [1.0, 2.1, 4.6], [3.9, 2.0, 4.1]], panes: [[[-3.0, 1.3, 3.2], () => true], [[1.8, 1.3, 3.2], () => true]] });
     this.part('pub-lanterns', at, () => L.music, (b, _y, g) => {
       const COL = [0xe8a23a, 0xd9543c, 0xf0d27a, 0xc8703a], P = (t: number): V3 => { const x = lerp(X[0], X[1], t); return [x, g(x, 3.3) + 2.42 - 0.10 * Math.sin(t * Math.PI * 4) ** 2, 3.12]; };
       b.set(Surf.Metal, 0x2b2018); for (let k = 0; k < 16; k++) b.bar(P(k / 16), P((k + 1) / 16), 0.007, 3);
@@ -372,6 +376,25 @@ export class Week {
   show() {
     this.object.visible = this.on;
     for (const { o, when, walls } of this.groups.values()) { const v = this.on && when(); o.visible = v; for (const [w, a, b] of walls) { w.y0 = v ? a : -500; w.y1 = v ? b : -500; } }
+  }
+  /**
+   * The light that lit windows and lanterns throw on the yard, the walls and whoever stands there, by night.
+   * It goes in the six places the lamps of the last climb use (skBeams), which are never lit in the same place.
+   */
+  private pools: { at: { x: number; z: number; yaw: number }; lanterns: V3[]; panes: [V3, () => boolean][] }[] = [];
+  spill() { // (after the climb has had its say)
+    const A = shared.uAtm.value, S = 25 * 4; if (!this.on || A[S + 3] > 0.01) return;
+    const c = this.ctx.camera.position, night = Math.max(0, (A[3] - 0.25) / 0.75), L = this.left;
+    let best = null as null | (typeof this.pools)[number], d = 70;
+    for (const p of this.pools) { const e = Math.hypot(p.at.x - c.x, p.at.z - c.z); if (e < d) { d = e; best = p; } }
+    if (!best || night < 0.01) return;
+    const near = Math.min(1, (70 - d) / 18), s = Math.sin(best.at.yaw), k0 = Math.cos(best.at.yaw), t = this.ctx.uniforms.uTime.value; let n = 0; const most = this.ctx.quality === 'low' ? 4 : 6; // (each is worked out for every point of the picture)
+    const put = (v: V3, w: number) => {
+      if (n >= most) return; const x = best!.at.x + v[0] * k0 + v[2] * s, z = best!.at.z - v[0] * s + v[2] * k0, o = S + n * 4;
+      A[o] = x; A[o + 1] = this.island.heightAt(x, z) + v[1]; A[o + 2] = z; A[o + 3] = Math.max(0.011, w * near * night * (0.95 + 0.05 * Math.sin(t * 5.1 + n * 2.3) * Math.sin(t * 3.3 + n))); n++;
+    };
+    if (L.music) for (const v of best.lanterns) put(v, v[2] > 6 ? 1.9 : v[2] > 4.55 ? 1.1 : 0.85); // more from those that hang out over the yard, for the ground is dark and the walls are white
+    else for (const [v, lit] of best.panes) if (lit()) put(v, 0.34);
   }
   /** The boat on the water. */
   update(state: GameState) {

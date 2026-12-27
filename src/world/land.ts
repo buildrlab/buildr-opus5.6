@@ -393,9 +393,10 @@ vec3 skFaceFar(vec3 p, float along) {
   vec3 c = mix(vec3(0.098, 0.094, 0.094), vec3(0.228, 0.210, 0.186), smoothstep(0.38, 0.60, d1 * 0.58 + d2 * 0.30 + d3 * 0.12));
   // washes of ochre going over to rust, a whole bay at a time
   c = mix(c, c * mix(vec3(1.40, 1.02, 0.56), vec3(1.36, 0.76, 0.45), smoothstep(0.44, 0.58, d1 * 0.4 + s1 * 0.6)), smoothstep(0.38, 0.55, iron) * 0.92);
-  // pale streaks below whatever sheds them, and dark ones where it is always wet
-  c = mix(c, vec3(0.305, 0.285, 0.250), 0.42 * smoothstep(0.56, 0.70, s2 * 0.62 + s1 * 0.38));
-  c *= 1.0 - 0.24 * smoothstep(0.46, 0.32, s2 * 0.7 + s1 * 0.3);
+  // pale streaks below whatever sheds them, and dark ones where it is always wet: each begins at one ledge and is lost at another, for streaks from top to bottom over beds from end to end make a tartan
+  float here = smoothstep(0.44, 0.60, texture2D(tNoise, vec2(along * 0.0049 + 0.31, p.y * 0.0058 + sway * 0.6)).r);
+  c = mix(c, vec3(0.305, 0.285, 0.250), 0.42 * here * smoothstep(0.56, 0.70, s2 * 0.62 + s1 * 0.38));
+  c *= 1.0 - 0.24 * (0.25 + 0.75 * here) * smoothstep(0.46, 0.32, s2 * 0.7 + s1 * 0.3);
   c *= 1.0 + 0.62 * (d3 - 0.5) + 0.50 * (d2 - 0.5);
   // where one bed stops and the next stands back: a lit edge with a dark line under it, that runs a hundred metres and gives out. Three thicknesses, for the eye to measure the height by
   for (int k = 0; k < 2; k++) {
@@ -786,6 +787,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
             if (uFar[2].x < 8e3) bank *= smoothstep(5.0, 8.0, distance(vW.xz, uFar[2].xy) + (n2 - 0.5) * 3.0); // clean sand where a boat could be run up
             if (eye < 160.0) bs = skLie(skP, skPx, skPy, 3.0, ${GRAIN_SIZE[3].toFixed(2)}, lay);
             sand *= bs.c / vec3(0.221, 0.218, 0.214);
+            bs.s *= mix(0.42, 1.0, smoothstep(0.08, 0.50, aSunDir.y)); // with the sun low every ripple was half orange and half blue, like scales: sand is pale and hands its light on into its own shade
             if (bank > 0.01) {
               Bit bp = skLie(skP, skPx, skPy, 4.0, ${GRAIN_SIZE[4].toFixed(2)}, lay);
               // where they thin out whole stones go, one here and one there, and those left lie deeper in the sand
@@ -928,7 +930,7 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
               float ha = hh.y * 6.283, hs = sin(ha), hk = cos(ha), size = (0.15 + 0.12 * hh.x) * step(0.24, fract(hh.x * 7.7 + hh.y * 3.3)); hp = vec2(hp.x * hk - hp.y * hs, hp.x * hs + hp.y * hk);
               if (size > 0.01) {
                 float l = length(hp * vec2(1.25, 0.85)) / size + (gr - 0.5) * 0.5, dig = smoothstep(1.0, 0.55, l), heap1 = smoothstep(0.9, 0.2, length((hp - vec2(0.0, size * 1.5)) * vec2(0.8, 1.2)) / size + (bw.h - 0.4) * 0.8) * (1.0 - dig);
-                trail *= 1.0 - yd * dig * (0.44 + 0.18 * sin(hp.x * 95.0 + 2.0 * sin(hp.y * 14.0))); trail = mix(trail, vec3(0.215, 0.172, 0.126) * (0.55 + bw.h), 0.55 * heap1 * yd);
+                trail *= 1.0 - yd * dig * (0.36 + 0.10 * sin(hp.x * 62.0 + 3.0 * sin(hp.y * 11.0 + hh.x * 6.0) + 7.0 * gr) * smoothstep(7.0, 3.0, eye) + 0.20 * (0.5 - bw.h)); trail = mix(trail, vec3(0.215, 0.172, 0.126) * (0.55 + bw.h), 0.55 * heap1 * yd);
               }
               float wisp = smoothstep(0.045, 0.012, abs(texture2D(tNoise, vW.xz * vec2(1.9, 0.75) + n1 * 0.4).g - 0.5)) * smoothstep(0.56, 0.68, skFine(0.31, vec2(0.6)).r);
               trail = mix(trail, vec3(0.360, 0.285, 0.140), 0.62 * wisp * yd * smoothstep(12.0, 5.0, eye));
@@ -1079,14 +1081,18 @@ export function makeTerrainMaterial(tex: LandTextures, open = false, low = false
       `)
       .replace('#include <normal_fragment_begin>', /* glsl */ `
         float faceDirection = 1.0;
-        float lump = 1.0 - mown * 0.7;
+        float lump = (1.0 - mown * 0.7) * (1.0 - 0.66 * sd * smoothstep(0.50, 0.08, aSunDir.y));
         // The noise comes round again every few metres, which a low sun shows from far off as a net over the hill. So the near bumps die away with distance, and broader ones, turned so that the two never line up, take over.
         float nearB = smoothstep(70.0, 14.0, eye);
         vec2 wide2 = vec2(vW.x * 0.0268 - vW.z * 0.0179, vW.x * 0.0179 + vW.z * 0.0268);
         vec3 dn = vec3(0.0);
         if (nearB > 0.0) dn += vec3(texture2D(tNoise, vW.xz * 0.21).r - 0.5, 0.0, texture2D(tNoise, vW.zx * 0.21 + 0.5).r - 0.5) * nearB;
-        if (nearB < 1.0) dn += vec3(texture2D(tNoise, wide2).r - 0.5, 0.0, texture2D(tNoise, wide2.yx * 1.37 + 0.5).r - 0.5) * (1.0 - nearB) * ${main ? '(0.8 - 0.45 * rockK)' : '0.8'};
+        if (nearB < 1.0) dn += vec3(texture2D(tNoise, wide2).r - 0.5, 0.0, texture2D(tNoise, wide2.yx * 1.37 + 0.5).r - 0.5) * (1.0 - nearB) * ${main ? '(0.8 - 0.45 * rockK) * mix(0.22, 1.0, smoothstep(0.72, 0.95, wn.y))' : '0.8'};
         wn = normalize(wn + dn * (0.30 + 0.5 * rockK) * lump + vec3(-dent.x, 0.0, -dent.y) * lump + dent3 * rockK * 0.9);
+        #ifdef MAIN
+        { // high on Slieve League a low sun over every hummock dappled the next hill like camouflage: from across the gap its grass is lit by the larger shape
+          float over = smoothstep(45.0, 120.0, eye) * smoothstep(105.0, 150.0, vW.y) * (1.0 - 0.7 * rockK); if (over > 0.0) { vec2 bq = textureLod(tGround, skTex(vW.xz), 4.0).rg * 2.0 - 1.0; wn = normalize(mix(wn, vec3(bq.x, sqrt(max(0.02, 1.0 - dot(bq, bq))), bq.y), 0.72 * over)); } }
+        #endif
         #if NUM_POINT_LIGHTS > 0
         { // a lantern stood on the sand rakes across it: sand hands light on from grain to grain, so its small lumps never go as black as the sum says
           vec3 toL = pointLights[0].position + vViewPosition; wn = normalize(mix(wn, vec3(0.0, 1.0, 0.0), 0.62 * exp(-dot(toL, toL) * 0.05) * min(1.0, pointLights[0].color.r))); }

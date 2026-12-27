@@ -308,7 +308,8 @@ vec3 skBeams(vec3 p, vec3 n) {
     vec4 q = aLamp(i);
     if (q.w < 0.01) break;
     vec3 v = q.xyz - p;
-    float d2 = dot(v, v), e = max(0.0, 1.0 - d2 / 60.0);
+    float d2 = dot(v, v); if (d2 > 60.0) continue;
+    float e = 1.0 - d2 / 60.0;
     sum += vec3(2.3, 1.12, 0.36) * q.w * e * e / (0.55 + d2 * 0.42) * (0.25 + 0.75 * max(dot(n, v) * inversesqrt(max(d2, 0.01)), 0.0));
   }
   return sum;

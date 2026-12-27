@@ -26,7 +26,7 @@ export function trail(ctx: Ctx, m: MainlandMap, colliders: Collider[], t: Tools)
   const h = m.heightAt, low = ctx.quality === 'low', way = paces(m), end = way[way.length - 1].s, own = (n: string) => ctx.rng(`mainland/trail/${n}`);
   const GREY = [0x7c776d, 0x898073, 0x6d6a64, 0x8d8371], q = own('stones');
   let last = -9;
-  const lying = own('lying'), spend = (w: { r: () => number }) => { for (let k = low ? 24 : 32; k--; ) w.r(); }; // (as much of the builder's own chance as a cut stone takes, so that what comes after stays as it was)
+  const treads = own('treads'), lying = own('lying'), spend = (w: { r: () => number }) => { for (let k = low ? 24 : 32; k--; ) w.r(); }; // (as much of the builder's own chance as a cut stone takes, so that what comes after stays as it was)
   /** How far the ground falls below its middle under the corners of a stone */
   const under = (x: number, z: number, wide: number, deep: number, turn: number) => {
     const c = Math.cos(turn), s = Math.sin(turn), y = h(x, z); let low1 = y;
@@ -45,7 +45,8 @@ export function trail(ctx: Ctx, m: MainlandMap, colliders: Collider[], t: Tools)
       const steep = clamp((p.rise - 0.2) * 1.6, 0, 1), off = m.wander(p.s) + (c - 0.5) * 0.44, x = p.x - p.dz * off, z = p.z + p.dx * off, wide = 0.50 + 0.80 * e * (0.4 + 0.6 * c), deep = (0.42 + 0.24 * a) * (1 - 0.3 * steep);
       const turn = yaw - Math.atan(m.wander(p.s + 0.5) - m.wander(p.s - 0.5)) * 0.7 + (b - 0.5) * 0.7, drop = under(x, z, wide, deep, turn), show = low ? 0.10 : 0.05 + 0.05 * b;
       if (drop > 0.5) continue; // too far out on the side of the bank to be a step
-      w.box(x, h(x, z) - drop - 0.14, z, wide, drop + 0.14 + show, deep, { turn, tilt: -Math.min(0.20, p.rise * 0.3), roll: (a - 0.4) * 0.14, jit: 0.20 / (1 + drop * 1.4), taper: low ? 0.80 : 1, worn: true });
+      if (low) { spend(w); w.loose(x, h(x, z) - drop - 0.16, z, wide * 1.12, drop + 0.16 + show, deep * 1.2, { turn, tilt: -Math.min(0.20, p.rise * 0.3), roll: (a - 0.4) * 0.14, small: true, r: treads }); } // here a cut stone is six bare faces, and a flight of them a row of crates
+      else w.box(x, h(x, z) - drop - 0.14, z, wide, drop + 0.14 + show, deep, { turn, tilt: -Math.min(0.20, p.rise * 0.3), roll: (a - 0.4) * 0.14, jit: 0.20 / (1 + drop * 1.4), taper: 1, worn: true });
       if (e < 0.45 && !low) { const s = c < 0.5 ? -1 : 1, ox = x - p.dz * s * (wide * 0.5 + 0.14) - p.dx * 0.1, oz = z + p.dx * s * (wide * 0.5 + 0.14) - p.dz * 0.1, t2 = yaw + a * 3, d2 = under(ox, oz, 0.32, 0.28, t2); spend(w); w.loose(ox, h(ox, oz) - d2 - 0.12, oz, 0.34, d2 + 0.20, 0.30, { turn: t2, small: true, r: lying }); }
     } else if (p.rise <= 0.20 && a < 0.34) {
       const off = m.wander(p.s) + (c - 0.5) * 0.7, x = p.x - p.dz * off, z = p.z + p.dx * off, r = 0.4 + 0.45 * e, turn = yaw + b * 3, c1 = Math.cos(turn), s1 = Math.sin(turn);

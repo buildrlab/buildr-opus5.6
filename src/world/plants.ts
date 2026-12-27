@@ -256,7 +256,12 @@ const plantVertex = (kind: Kind) => /* glsl */ `
   const float tallest = 1.5;
   #endif
   H *= mix(1.0, tallest / max(0.5, lush), reed); bend *= 1.0 - 0.65 * reed; // stiff and upright
-  float bent = uSize < 40.0 ? rank * step(0.80, position.z) * (1.0 - reed) * (1.0 - heath) : 0.0; H *= 1.0 + 0.55 * bent; // bents: thin stalks gone to seed` : ''}
+  float bent = uSize < 40.0 ? rank * step(0.80, position.z) * (1.0 - reed) * (1.0 - heath) : 0.0; 
+  #ifdef SK_SPRIG
+  { float own1 = fract(position.z * 19.7 + aSeed.w * 11.0); H *= 1.0 + bent * (0.62 * own1 * own1 - 0.12); bend += bent * (vec2(fract(own1 * 7.1), fract(own1 * 13.3)) - 0.5) * 2.1; } // no two of a height, and each hung over its own way: few and upright they stood like canes
+  #else
+  H *= 1.0 + 0.55 * bent; // bents: thin stalks gone to seed
+  #endif` : ''}
   { vec3 bed = skBeds(root); H *= mix(1.0, mix(0.16, 0.62, bed.y), bed.x); } // cropped on the ridges, thin and wet between them
   H *= mix(1.0, ${kind === 0 ? 'mix(0.33, 1.25, rush)' : '0.55'}, smoothstep(3.0, -1.0, skField(root))); // grazed short, all but the rushes
   { // Manus's field: trodden along the foot of the wall at its head, bare where the stone lay, and up to her waist in the corner he left
@@ -281,7 +286,8 @@ const plantVertex = (kind: Kind) => /* glsl */ `
   float W = uWidth * clamp(camD / uThin, 0.16, 1.0) * (1.0 + camD * 0.011) * (0.25 + 0.75 * keep) * step(0.01, H)${kind === 0 ? ' * mix(1.0, uSize < 40.0 ? mix(0.35, 1.45, smoothstep(0.1, 0.5, t)) : 1.25, sprig) * mix(1.0, 0.62, reed) * mix(1.0, t > 0.6 ? 1.25 : 0.42, bent)' : ''};
   ${kind === 0 ? `
   #ifdef SK_SPRIG
-  W *= 1.0 - 0.52 * close1;
+  W *= 1.0 - 0.52 * close1; W *= mix(1.0, 0.52, max(reed, rush) * smoothstep(16.0, 5.0, camD)); // a rush is a wire: from near by these were strips of paper
+  W *= mix(1.0, t > 0.6 ? 0.80 : 1.15, bent);
   #endif` : ''}
   vec3 transformed = vec3(root.x, y - 0.03, root.y);
   transformed += up * H * t / sqrt(1.0 + curl * curl * 0.8);
@@ -328,7 +334,10 @@ const plantColor = (kind: Kind) => /* glsl */ `
   vCol = mix(vCol, vec3(0.205, 0.165, 0.080) * bright, 0.55 * rank * near1 * (1.0 - t) * step(0.4, fract(position.z * 11.0)));
   vCol = mix(vCol, mix(vec3(0.200, 0.200, 0.075), vec3(0.330, 0.235, 0.165), smoothstep(0.55, 0.75, t)), bent);
   vCol = mix(vCol, mix(vec3(0.040, 0.066, 0.026), vec3(0.120, 0.150, 0.056), t) * (0.8 + 0.5 * hue), reed * 0.85);
-  vCol = mix(vCol, vec3(0.40, 0.42, 0.29), gust * t * 0.30 * pw);
+  vCol = mix(vCol, vec3(0.40, 0.42, 0.29), gust * t * 0.30 * pw * (1.0 - 0.8 * max(reed, rush)));
+  #ifdef SK_SPRIG
+  vCol *= mix(1.0, 0.30 + 0.62 * t, max(reed, rush) * near1); // deep in the clump no light comes
+  #endif
   { vec3 bell = mix(vec3(0.400, 0.175, 0.262), vec3(0.300, 0.175, 0.262), fract(aSeed.z * 5.3 + position.z));
     vCol = mix(vCol, mix(vec3(0.112, 0.118, 0.045), bell * (0.46 + 0.52 * fract(position.z * 17.0)), smoothstep(0.30, 0.95, t + (fract(position.z * 29.0 + aSeed.z * 7.0) - 0.5) * 0.4)) * (0.72 + 0.42 * fineN), sprig); }` : kind === 1 ? /* glsl */ `
   vec3 bell = mix(vec3(0.350, 0.155, 0.240), vec3(0.420, 0.250, 0.345), aSeed.z);

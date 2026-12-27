@@ -47,7 +47,7 @@ function makeBlock(h: Float32Array, ci: number, cj: number): THREE.BufferGeometr
   return g;
 }
 
-interface Chunk { geo: THREE.BufferGeometry; x: number; z: number; r: number; lod: number; mesh: THREE.Mesh }
+interface Chunk { geo: THREE.BufferGeometry; x: number; z: number; r: number; top: number; lod: number; mesh: THREE.Mesh }
 
 export class Terrain {
   readonly object = new THREE.Group();
@@ -92,7 +92,7 @@ export class Terrain {
       mesh.matrixAutoUpdate = false;
       this.object.add(mesh);
       const c = geo.boundingSphere!.center;
-      this.chunks.push({ geo, mesh, x: c.x, z: c.z, r: (Q * CELL) / 2, lod: 3 });
+      this.chunks.push({ geo, mesh, x: c.x, z: c.z, r: (Q * CELL) / 2, top: Math.max(120, geo.boundingBox!.max.y + 12), lod: 3 });
       const bi = ci >> 1, bj = cj >> 1, key = `${bi},${bj}`;
       let B = byKey.get(key);
       if (!B) {
@@ -120,7 +120,7 @@ export class Terrain {
   update(cam: THREE.Vector3) {
     for (const c of this.chunks) {
       const dx = Math.max(0, Math.abs(cam.x - c.x) - c.r), dz = Math.max(0, Math.abs(cam.z - c.z) - c.r);
-      const d = Math.hypot(dx, dz, Math.max(0, cam.y - 120));
+      const d = Math.hypot(dx, dz, Math.max(0, cam.y - c.top)) * (c.top > 140 ? 1.7 : 1); // from its own top: on Slieve League the ground underfoot counted as far off, and she stood in it to the waist. The next slopes over can still be coarser there
       const f = this.far;
       const lod = d < f[0] ? 0 : d < f[1] ? 1 : d < f[2] ? 2 : 3;
       if (lod !== c.lod) { c.lod = lod; c.geo.setIndex(this.index[lod]); }

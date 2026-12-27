@@ -286,7 +286,7 @@ export async function create(ctx: Ctx, progress: (p: number) => void = () => {})
       shine.setFire(0, week.on && week.left.fire); shine.setFire(1, week.on && week.left.light);
       week.update(state); friel.update(state); hold.update(state, ctx.camera.position); places.pierLamp.visible = !week.on; across.object.visible = week.on;
       places.yule(!!state.christmas);
-      climb.update(dt, state);
+      climb.update(dt, state); week.spill();
       stair.update(ctx.camera.position.x, ctx.camera.position.z);
       seabed.update(state.tide);
       thorn.update(ctx.camera.position);
