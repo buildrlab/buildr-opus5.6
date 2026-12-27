@@ -343,7 +343,7 @@ class Dancer implements Sport {
   /** For the first steps, when one finger will do. */
   private get simply(): string {
     const device = this.input?.device;
-    const press = device === 'touch' ? 'Tap the bar' : device === 'gamepad' ? 'Press any button' : 'Press <kbd>Space</kbd>';
+    const press = device === 'touch' ? 'Tap the strip with the ring' : device === 'gamepad' ? 'Press any button' : 'Press <kbd>Space</kbd>';
     return `${press} as each step reaches the ring. Its own arrow is worth more.`;
   }
 

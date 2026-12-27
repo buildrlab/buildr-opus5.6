@@ -1,3 +1,4 @@
+
 import { ShellCard, shellRow } from './shells';
 import { LiveKeys } from './keys';
 import { PadMenu } from './pad';
@@ -8,6 +9,7 @@ import { KINDS, PAGES, type Album } from '../game/album';
 import { FILMS, SKIES, type Film, type Sky } from '../game/studio';
 import type { Settings } from '../game/save';
 import { icons } from './icons';
+import { settling } from './settle';
 import { GUIDES, guideHtml, switchHtml, ringSwitch } from './howto';
 
 /** Photographs taken in the game, one for each thing the title can go straight to. */
@@ -685,11 +687,14 @@ export class Ui {
         </div>`);
       box.querySelectorAll<HTMLButtonElement>('[data-hands]').forEach((b) => b.addEventListener('click', () => draw(b.dataset.hands as Device)));
       const close = box.querySelector<HTMLButtonElement>('[data-a=close]')!;
-      close.addEventListener('click', () => {
+      const early = settling();
+      close.addEventListener('click', (e) => {
+        if (first && early(e)) return;
         this.sound();
         opts.close();
       });
-      box.querySelector('[data-a=never]')?.addEventListener('click', () => {
+      box.querySelector<HTMLElement>('[data-a=never]')?.addEventListener('click', (e) => {
+        if (early(e)) return;
         opts.never?.();
         opts.close();
       });

@@ -2,6 +2,7 @@
 import type { Device, Input } from '../core/input';
 import { even } from '../game/form';
 import { worthOf } from '../game/shells';
+import { settling } from '../ui/settle';
 import { shellRow } from '../ui/shells';
 import './pastime.css';
 
@@ -38,8 +39,6 @@ export function reward(
 /** Milliseconds without a press before one counts as an answer, and the longest that the card holds out for them. */
 const QUIET = 1000;
 const LONGEST = 3200;
-/** The same for a tap on one of the card's own buttons, which may have come up under a thumb that was still at the game. */
-const SETTLE = 700;
 
 const plain = (t: string) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
 
@@ -51,7 +50,8 @@ export class Finish {
   private padB = true;
   private shownAt = 0;
   private readyAt = 0;
-  private tapAt = 0;
+  /** A tap that was still for the game just over. */
+  private early = settling();
   private onKey: (e: KeyboardEvent) => void;
 
   constructor(parent: HTMLElement) {
@@ -66,11 +66,7 @@ export class Finish {
       const b = (e.target as HTMLElement).closest<HTMLElement>('button');
       if (!b || !this.ending) return;
       b.blur();
-      const now = performance.now();
-      if (now < this.tapAt) {
-        this.tapAt = Math.min(this.shownAt + LONGEST, now + SETTLE);
-        return;
-      }
+      if (this.early(e)) return;
       if (b.dataset.ask === 'share') void this.send(b);
       else this.asked = b.dataset.ask as Choice;
     });
@@ -93,7 +89,7 @@ export class Finish {
     this.padB = true;
     this.shownAt = performance.now();
     this.readyAt = this.shownAt + QUIET;
-    this.tapAt = this.shownAt + SETTLE;
+    if (ending) this.early = settling();
     this.root.classList.toggle('on', !!ending);
   }
 
@@ -124,7 +120,7 @@ export class Finish {
   private draw(e: Ending, device: Device): void {
     const key = (k: string, p: string) => (device === 'keyboard' ? `<kbd>${k}</kbd>` : device === 'gamepad' && p ? `<kbd>${p}</kbd>` : '');
     this.root.innerHTML = `<h2>${plain(e.title)}</h2>${e.shells === undefined ? '' : shellRow(e.shells)}<p class="f-result">${plain(e.result)}</p>${e.best ? `<p class="f-best">${plain(e.best)}</p>` : ''}${e.hint ? `<p class="f-hint">${plain(e.hint)}</p>` : ''}
-      ${even.on ? '' : day.on ? `<div class="f-row"><button class="main" data-ask="leave">${key('E', 'X')}On with the day</button><button data-ask="again">${key('Q', 'Y')}${plain(e.again ?? 'Again')}</button></div>` : `<div class="f-row"><button class="main" data-ask="again">${key('E', 'X')}${plain(e.again ?? 'Again')}</button>${e.next ? `<button data-ask="next">${key('Q', 'Y')}${plain(e.next)}</button>` : ''}${e.share ? `<button data-ask="share">${key('C', '')}Share</button>` : ''}<button data-ask="leave">${key('X', 'B')}Leave</button></div>`}`;
+      ${even.on ? '' : day.on ? `<div class="f-row${device === 'touch' ? ' swap' : ''}"><button class="main" data-ask="leave">${key('E', 'X')}On with the day</button><button data-ask="again">${key('Q', 'Y')}${plain(e.again ?? 'Again')}</button></div>` : `<div class="f-row"><button class="main" data-ask="again">${key('E', 'X')}${plain(e.again ?? 'Again')}</button>${e.next ? `<button data-ask="next">${key('Q', 'Y')}${plain(e.next)}</button>` : ''}${e.share ? `<button data-ask="share">${key('C', '')}Share</button>` : ''}<button data-ask="leave">${key('X', 'B')}Leave</button></div>`}`;
   }
 
   private async send(button: HTMLElement): Promise<void> {

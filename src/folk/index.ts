@@ -142,13 +142,28 @@ export class Folk {
       const who = people.find((p) => p.id === body.id)!;
       deps.offer({
         position: body.position, radius: REACH, rank: 0.5, mounted: true,
-        label: () => (!body.here || deps.awaited?.() === body.id || deps.state.asleep === body.id || !deps.free() || this.racing > 0 ? null : this.talking === body.id && deps.speaking() ? 'Go on' : this.fresh(who.id) ? `Hear ${who.called}’s news` : `Talk to ${who.called}`),
+        label: () => (!body.here || deps.awaited?.() === body.id || deps.state.asleep === body.id || !deps.free() || this.racing > 0 || this.said(body.id) ? null : this.talking === body.id && deps.speaking() ? 'Go on' : this.fresh(who.id) ? `Hear ${who.called}’s news` : `Talk to ${who.called}`),
         act: () => {
           if (this.talking === body.id && deps.speaking()) deps.next();
           else this.talk(who);
         },
       });
     }
+  }
+
+  private saidAt = -99;
+  /**
+   * In the week, somebody who has just had their say is not to be asked for it again at once: a thumb that only taps
+   * went round and round the same two lines, and never on with the day.
+   */
+  private said(id: PersonId): boolean {
+    const { deps } = this;
+    if (!deps.state.week || this.talking !== id) return false;
+    if (deps.speaking()) {
+      this.saidAt = deps.state.time;
+      return false;
+    }
+    return deps.state.time - this.saidAt < 25;
   }
 
   /** The story has introduced them. */

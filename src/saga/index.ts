@@ -3628,10 +3628,10 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     const reel = recorder(ui.root, input, this.ctx.events, step.how);
     let done = false;
     while (!done) {
-      let said: 'wrong' | 'right' | null = null;
+      let said: 'wrong' | 'quiet' | 'right' | null = null;
       yield () => (said = reel()) !== null;
       done = said === 'right';
-      if (!done || !body) ui.say(done ? this.chosen(step.right) : step.wrong);
+      if (!done || !body) ui.say(done ? this.chosen(step.right) : said === 'quiet' ? step.quiet : step.wrong);
       if (done && !body) yield () => !ui.speaking;
     }
     ui.root.classList.remove('answering');

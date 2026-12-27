@@ -71,7 +71,7 @@ export type Step =
   /** Over the island in the dark with the guards after her: see src/chase. */
   | { do: 'chase'; to: SagaPlace; goal: string; how: string; /** Said when they get her, one lot at a time, before she slips them again. */ caught: StoryLine[][]; good: StoryLine[]; poor: StoryLine[]; /** 0 the first time, 1 once they are stirred up. */ heat: 0 | 1 }
   /** Ingrid's recorder: she winds through the night and stops it where something is wrong. */
-  | { do: 'tape'; goal: string; how: string; /** Stopped at the wrong place. */ wrong: StoryLine[]; right: StoryLine[] | If; clue: ClueId }
+  | { do: 'tape'; goal: string; how: string; /** Stopped at the wrong place. */ wrong: StoryLine[]; /** Or after it, where there is only the sea. */ quiet: StoryLine[]; right: StoryLine[] | If; clue: ClueId }
   /** Who, and then how she knows. */
   | { do: 'accuse'; to: AnyId; goal: string; opening: StoryLine[]; ask: string; suspects: Suspect[]; right: AnyId; named: StoryLine[]; claims: Claim[]; confess: StoryLine[] }
   | { do: 'scene'; id: 'boat' | 'gale' | 'dawn' | 'bignight' | 'cell' | 'out' | 'taken' | 'slieveleague' | 'glengesh' | 'maghera' | 'fog' | 'roof' | 'morning' | 'adrift' | 'crew' | 'strand' }

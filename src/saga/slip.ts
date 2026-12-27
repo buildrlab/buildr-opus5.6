@@ -127,7 +127,7 @@ export function* slipOut({ game, ui, input, world, state, life, beat }: Deps, li
     snore();
     const on = lift.held();
     idle = on ? 0 : idle + dt;
-    const says = caught > 0 ? 'Hold still' : loud() ? 'Hold to lift, while he snores' : on ? 'Let go!' : 'Wait';
+    const says = caught > 0 ? 'Let go, and wait' : loud() ? 'Hold to lift, while he snores' : on ? 'Let go!' : 'Wait';
     lift.say(says);
     b.classList.toggle('wait', !loud());
     caught = Math.max(0, caught - dt);

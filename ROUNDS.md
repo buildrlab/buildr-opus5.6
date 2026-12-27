@@ -1072,3 +1072,12 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 1066 | The race said nobody had pulled when she had only been out of time. | It counts only the strokes without a press. |
 | 1067 | Smaller things: a lantern's glow cut off along the ground, blue arrows on the loom, a doubled tip on the fog card, Packie's words about an empty pen. | All put right. |
 | 1068 | She said there was nobody with the lantern on the slip, with Nóra sitting beside it. | It says whose it was not. |
+| 1069 | A thumb still tapping when a game ended pressed Again and wiped out the win, or turned off all the first-time cards. | Cards that come up in a game wait until the tapping stops, and the way on is on the thumb's side. |
+| 1070 | Tapping Gráinne or Nóra went round the same two lines for ever. | In the week, whoever has had their say is not offered again at once. |
+| 1071 | After the week the sky ran through a whole day in half a minute. | The mornings after it stay mornings. |
+| 1072 | Fallen into the sea in the night chase, she was counted as arrived half way there, still swimming. | She is put back on the path, and only the door is the door. |
+| 1073 | Case closed had its way on far below the picture. | It stays in sight. |
+| 1074 | "Hold still" at the cell door was taken to mean hold the button. Ingrid's answer was wrong where the tape had only the sea. The dance's bar was not where people tapped. Ingrid was one of the men in the water. | Plainer words for all four. |
+| 1075 | Nothing said how long the drum had left to go. | It says about how many seconds. |
+| 1076 | The sign for how far he believes you lay on the sergeant's name, Leave on the match's title, the guards' metres on their arrows, a hint against Solo. | All moved apart. |
+| 1077 | Pet Bosun was offered in the cell, and the wren at Nóra's door on Sunday. | Neither is. |

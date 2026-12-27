@@ -290,7 +290,10 @@ class Drummer implements Sport {
     const { set } = ear;
     this.hud.missed(ear.update(units));
     this.hud.turn(units, ear.level);
-    this.hud.share(Math.round(ear.score * 100));
+    // How long there is to go, once there is enough of it behind her to tell by.
+    const gone = units - set.from;
+    const left = this.since > 6 && gone > 0 ? (this.since / gone) * (set.to - units) : 0;
+    this.hud.share(Math.round(ear.score * 100), left);
     desk.drive = ear.drive;
     const bar = (units - set.from) / set.width;
     if (ear.level > this.level) this.hud.tip(MORE[set.kind][ear.level - 1] ?? '');

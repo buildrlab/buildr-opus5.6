@@ -127,7 +127,8 @@ export class Hud {
       const x = Math.sin(turn);
       const y = -Math.cos(turn);
       // Round an oval that keeps clear of the thumbs and the words.
-      e.style.transform = `translate(${(50 + x * 43).toFixed(2)}cqw, ${(46 + y * (y < 0 ? 30 : 20)).toFixed(2)}cqh)`;
+      e.style.transform = `translate(${(50 + x * 43).toFixed(2)}cqw, ${(46 + y * (y < 0 ? (innerWidth < innerHeight ? 15 : 30) : 20)).toFixed(2)}cqh)`;
+      e.classList.toggle('under', y > 0.2);
       (e.lastElementChild as HTMLElement).style.rotate = `${turn.toFixed(3)}rad`;
     }
     e.style.setProperty('--sure', (1 - sure).toFixed(3));

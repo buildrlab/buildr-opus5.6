@@ -82,6 +82,8 @@
 .notebook button b { display: block; font: italic 20px/1.15 'Fell', Georgia, serif; } .notebook button span { display: block; margin-top: 3px; font-size: 14.5px; line-height: 1.25; }
 #ui.answering:has(.notebook) .low, #ui.answering:has(.answers) .low, #ui:has(.recorder) .low { bottom: auto; top: calc(9vh + 14px); }
 .belief { position: absolute; left: 50%; top: calc(9vh + 14px); translate: -50% 0; width: min(280px, 60vw); display: grid; gap: 6px; text-align: center; font-size: 15px; text-shadow: 0 1px 6px #000; }
+/* A question goes to the top of the picture when there are answers under it, and the sign goes above that. */
+#ui.answering .belief { top: calc(9vh - 26px); gap: 3px; }
 .belief i { height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--lamp) calc(var(--k) * 100%), rgb(235 230 214 / 0.2) 0); transition: --k 0.5s; }
 .belief.weak i { background: linear-gradient(90deg, #e0674a calc(var(--k) * 100%), rgb(235 230 214 / 0.2) 0); }
 .recorder { position: absolute; left: 50%; bottom: calc(var(--edge) + 8px); translate: -50% 0; width: min(720px, calc(100vw - 28px)); box-sizing: border-box; padding: 16px 22px 20px; display: grid; gap: 10px; justify-items: center; background: linear-gradient(#23302f, #141d1f); border: 1px solid rgb(235 230 214 / 0.3); border-radius: 8px; box-shadow: 0 18px 60px rgb(0 0 0 / 0.6); pointer-events: auto; animation: show 0.4s both; }
@@ -100,7 +102,9 @@
 .closed:has(canvas) { display: grid; grid-template-columns: auto 1fr; gap: 0 30px; align-items: center; width: min(980px, calc(100vw - 32px)); padding: 0 34px 0 0; border-top: 0; }
 .closed canvas { display: block; height: min(640px, calc(100vh - 24px)); height: min(640px, calc(100dvh - 24px)); width: auto; box-shadow: 8px 0 30px rgb(60 40 10 / 0.35); }
 .closed .told { padding: 20px 0; }
-.closed .ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; } .closed .ways button { margin: 0; }
+.closed .ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+/* Upright the front page fills the screen, and the way on stays in sight under it. */
+@media (max-width: 820px) and (orientation: portrait) { .closed .ways { position: sticky; bottom: -20px; margin: 0 -18px; padding: 12px 18px 20px; background: linear-gradient(transparent, var(--sheet, #efe6cf) 14px); } } .closed .ways button { margin: 0; }
 .closed small { font-size: 16px; opacity: 0.75; } .closed h2 { margin: 2px 0 14px; font: 46px/1 'Fell', Georgia, serif; color: #8d2f28; } .closed ul { margin: 0; padding: 0; list-style: none; text-align: left; }
 .closed li { display: grid; grid-template-columns: 34px 150px 1fr; gap: 4px 10px; padding: 10px 0; border-top: 1px solid rgb(42 33 24 / 0.25); font-size: 18px; line-height: 1.3; } .closed li::before { content: ''; width: 20px; height: 20px; margin-top: 1px; border: 2px solid rgb(42 33 24 / 0.5); border-radius: 50%; } .closed li.good::before { background: #b0413a; border-color: #b0413a; }
 .closed li b { font: italic 20px/1.2 'Fell', Georgia, serif; } .closed p { margin: 12px 0 18px; font: italic 20px/1.35 'Fell', Georgia, serif; }

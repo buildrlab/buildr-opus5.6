@@ -152,7 +152,7 @@ class WrenDay implements Sport {
 
   prompt(at: THREE.Vector3): string | null {
     const { state } = this.deps;
-    if (state.player.gesture !== 'none' || state.lit < 5) return null;
+    if (state.player.gesture !== 'none' || state.lit < 5 || state.week) return null;
     if (this.phase === 'off') return Math.hypot(at.x - this.steps[0].x, at.z - this.steps[0].z) < 9 ? 'Go out with the wren' : null;
     if (this.phase !== 'walk') return null;
     const d = this.doors[this.door];

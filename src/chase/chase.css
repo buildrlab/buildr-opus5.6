@@ -35,6 +35,8 @@
 .ch-mark .k { fill: none; stroke: var(--c); stroke-width: 5; stroke-dasharray: 1; stroke-dashoffset: var(--sure, 1); rotate: -90deg; transform-origin: center; }
 .ch-mark b { position: absolute; width: 38px; left: -19px; top: -14px; text-align: center; font-size: 24px; line-height: 28px; color: var(--c); }
 .ch-mark em { position: absolute; width: 60px; left: -30px; top: 19px; text-align: center; font-style: normal; font-size: 15px; text-shadow: 0 0 3px #000, 0 1px 4px #000; }
+/* Pointing down, the arrow is where the metres were. */
+.ch-mark.edge.under em { top: -40px; }
 .ch-mark[data-mind='calm']:not(.edge) { opacity: 0.75; }
 .ch-mark[data-mind='calm']:not(.edge) svg { scale: 0.42; }
 .ch-mark[data-mind='calm']:not(.edge) em { top: 9px; }

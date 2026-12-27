@@ -373,6 +373,9 @@ export class Chase {
       riding: p.riding,
     });
 
+    // Off the edge and into the sea: she is back on the way before she has swum anywhere.
+    this.wet = live && p.mode === 'swim' ? this.wet + dt : 0;
+    if (this.wet > 1.4 && this.dip < 0) this.lift(true);
     if (live && this.dip >= 0) this.carry(dt);
     else if (live) {
       this.still.update(dt, deps.input);
@@ -405,7 +408,7 @@ export class Chase {
           hunt.begin();
         }
       } else if (hunt.astray < 30) this.stray = 0;
-      if (!this.turn && this.left < this.radius && (!hunt.chased || hunt.rush >= 0) && !this.barred(dt)) this.arrive();
+      if (!this.turn && this.left < this.radius && Math.hypot(her.x - this.end.x, her.z - this.end.z) < this.radius + 14 && (!hunt.chased || hunt.rush >= 0) && !this.barred(dt)) this.arrive();
       else this.due();
     } else if (this.act) this.act(dt);
     this.bark(dt);
@@ -427,6 +430,13 @@ export class Chase {
     if (this.left < gain.best - 12) [gain.best, gain.t] = [this.left, Math.max(0, gain.t - (late ? 0 : 12))];
     else if (!this.hunt!.chased) gain.t += dt;
     if (gain.t < gain.most) return;
+    this.lift(false);
+  }
+  private wet = 0;
+  /** Out of the sea she is only put back where she went in. */
+  private back = false;
+  private lift(back: boolean): void {
+    this.back = back;
     this.dip = 0;
     this.deps.enable(false);
     this.deps.state.player.velocity.set(0, 0, 0);
@@ -439,7 +449,7 @@ export class Chase {
     if (was < 0.8 && this.dip >= 0.8) {
       // As far as the last of it, and from there to the door itself.
       const last = hunt!.length - 24;
-      const at = hunt!.at(hunt!.along > last - 12 ? hunt!.length - 2 : Math.min(last, hunt!.along + Math.max(70, 0.2 * hunt!.length)));
+      const at = hunt!.at(this.back ? hunt!.along : hunt!.along > last - 12 ? hunt!.length - 2 : Math.min(last, hunt!.along + Math.max(70, 0.2 * hunt!.length)));
       const { x, z } = at;
       const on = hunt!.at(hunt!.along + 5);
       v.set(x, this.ground.heightAt(x, z), z);

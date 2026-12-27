@@ -27,6 +27,8 @@
 .finish .f-hint { margin-top: 9px; font-size: 18px; text-wrap: balance; }
 .f-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; margin-top: 16px; }
 .f-row button { padding-inline: 16px; }
+/* The way on is on the side the thumb is on, and not Again. */
+.f-row.swap { flex-direction: row-reverse; }
 .f-row .main kbd { color: #24170a; border-color: rgb(36 23 10 / 0.5); background: none; }
 .finish .shells { gap: 9px; margin-bottom: 6px; font-size: 44px; }
 .finish.on .shells .got { animation: shell-in 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) backwards; }

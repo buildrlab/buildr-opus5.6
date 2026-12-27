@@ -150,7 +150,7 @@ export const GUIDES: Readonly<Record<string, Guide>> = {
   dance: {
     title: 'Step dancing',
     goal: 'Step each time an arrow reaches the ring.',
-    rows: [[all('Tap the bar', key('Space'), 'Any button'), 'Step, and let her find the foot'], [all('The arrows', `${key('←')}${key('↓')}${key('↑')}${key('→')}`, 'The arrows, or the stick'), 'Pick the foot yourself, for a better score']],
+    rows: [[all('Tap the strip with the ring', key('Space'), 'Any button'), 'Step, and let her find the foot'], [all('The arrows', `${key('←')}${key('↓')}${key('↑')}${key('→')}`, 'The arrows, or the stick'), 'Pick the foot yourself, for a better score']],
     tip: 'Listen for the beat rather than watching your feet.',
   },
   trial: {
@@ -184,8 +184,8 @@ export const GUIDES: Readonly<Record<string, Guide>> = {
   },
   callout: {
     title: 'The rescue',
-    goal: 'Row out in the gale, find the men in the water, and bring them home to the light.',
-    rows: [[WALK, 'Row and steer'], [RUN, 'Pull harder'], [all('Tap the words', key('E'), key('X')), 'Reach for a man, going slowly beside him'], [all('Hold the button', 'Hold ' + key('E'), 'Hold ' + key('X')), 'Hold on to him while the boat rolls']],
+    goal: 'Row out in the gale, find the three in the water, and bring them home to the light.',
+    rows: [[WALK, 'Row and steer'], [RUN, 'Pull harder'], [all('Tap the words', key('E'), key('X')), 'Reach for them, going slowly beside them'], [all('Hold the button', 'Hold ' + key('E'), 'Hold ' + key('X')), 'Hold on while the boat rolls']],
     tip: 'Listen for whistles, and watch for jackets flashing when a lamp sweeps over. Turn into the big wave, and it will lift you over.',
   },
   puca: {

@@ -141,8 +141,8 @@ export function loud(at: number): number {
   return Math.min(1, sea + bird + engine);
 }
 
-/** Her thumb on the reel. Gives 'wrong' each time she stops it in the wrong place, and 'right' once. */
-export function recorder(root: HTMLElement, input: Input, events: EventBus, how: string): () => 'wrong' | 'right' | null {
+/** Her thumb on the reel. Gives 'wrong' each time she stops it in the wrong place, 'quiet' where there is only the sea, and 'right' once. */
+export function recorder(root: HTMLElement, input: Input, events: EventBus, how: string): () => 'wrong' | 'quiet' | 'right' | null {
   const box = el('recorder', `
     <p>${esc(how)}</p>
     <div class="deck"><i class="reel"></i><canvas width="720" height="130" aria-hidden="true"></canvas><i class="reel"></i></div>
@@ -155,7 +155,7 @@ export function recorder(root: HTMLElement, input: Input, events: EventBus, how:
   const canvas = box.querySelector('canvas')!;
   const g = canvas.getContext('2d')!;
   const [time, heard] = [box.querySelector('b')!, box.querySelector('.when span')!];
-  let answer: 'wrong' | 'right' | null = null;
+  let answer: 'wrong' | 'quiet' | 'right' | null = null;
   let over = false;
   const at = () => Number(range.value) / 1000;
   const draw = () => {
@@ -189,7 +189,7 @@ export function recorder(root: HTMLElement, input: Input, events: EventBus, how:
       removeEventListener('keydown', key, true);
       events.emit('tape:stop', {});
       setTimeout(() => box.remove(), 500);
-    } else answer = 'wrong';
+    } else answer = a > 0.628 && a < 0.8 ? 'quiet' : 'wrong';
   };
   const wind = (by: number) => {
     range.value = String(Number(range.value) + by);

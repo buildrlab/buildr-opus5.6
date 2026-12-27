@@ -1122,7 +1122,8 @@ export class Game {
     }
     if (s.on && away < 14) s.heard += dt;
     // The story keeps its own hours.
-    if (!this.finished) return;
+    // After the week the mornings are for going round the houses, and a day that was over in half a minute was no use for that.
+    if (!this.finished || this.state.weekDay === 8) return;
     // The hour runs on to dusk as they start, and round to morning again afterwards.
     const day = this.weather.day % 1;
     if (s.on && Math.abs(day - EVENING) > 0.02) this.weather.day = day + dt * 0.045;
@@ -1760,7 +1761,7 @@ export class Game {
   private addPetting(): void {
     this.usables.push({
       position: this.state.dog.position, radius: 1.9, rank: 9,
-      abroad: true, label: () => (this.state.player.grounded && !this.state.cinematic && !this.state.hiding && !this.dogTaken() ? `Pet ${this.story.dogName}` : null),
+      abroad: true, label: () => (this.state.player.grounded && !this.state.cinematic && !this.state.hiding && !this.state.lockup && !this.dogTaken() ? `Pet ${this.story.dogName}` : null),
       act: () => this.director.run(this.pet()),
     });
   }

@@ -118,9 +118,10 @@ export class Hud {
     if (text) e.innerHTML = `${text}<small>${small}</small>`;
   }
 
-  /** The share on the beat so far, against what each shell takes. */
-  share(n: number | null): void {
-    const text = n === null ? '' : `${n}% on the beat`;
+  /** The share on the beat so far, against what each shell takes, and about how many seconds are left. */
+  share(n: number | null, left = 0): void {
+    const to = Math.ceil(left / 10) * 10;
+    const text = n === null ? '' : `${n}% on the beat${to >= 10 ? `, ${to} seconds to go` : ''}`;
     if (this.el.share!.textContent === text) return;
     this.el.share!.textContent = text;
     this.el.fill!.style.width = `${n ?? 0}%`;

@@ -316,6 +316,7 @@ export const run: Chapter = {
     {
       do: 'tape', goal: "Listen to Ingrid's tape", how: 'Wind through the night. Stop it where something is wrong.', clue: 'tape',
       wrong: [line('That is only him. He says it twenty thousand times in a night. He has one idea.', 'Ingrid')],
+      quiet: [line('Nothing. He has stopped, and he never stops. Go back a little.', 'Ingrid')],
       // She has heard it twice, if she was here on Monday and Tuesday to hear it. Somebody who came straight to the murder was not.
       right: { marks: { 'fish:good': onTape(BEFORE), 'fish:poor': onTape(BEFORE) }, else: onTape([]) },
     },

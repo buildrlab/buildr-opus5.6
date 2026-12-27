@@ -123,7 +123,7 @@
 .g-score .pair em { width: 10px; }
 .gaa .g-tap { display: none; }
 [data-device='touch'] .gaa.game .g-tap { display: grid; place-items: center; position: absolute; right: calc(var(--safe) + 84px); bottom: calc(var(--edge, var(--safe)) + 74px); width: 68px; height: 68px; padding: 0; border-radius: 50%; font-size: 17px; pointer-events: auto; touch-action: none; }
-[data-device='touch'] .gaa.game .g-foot { right: 175px; }
+[data-device='touch'] .gaa.game .g-foot { right: calc(var(--safe) + 164px); }
 [data-device='touch'] .gaa.game .g-meter { width: 100%; }
 /* She is run about with the left thumb, so nothing to press lies under it. */
 [data-device='touch'] .gaa.game .g-bar { position: fixed; left: var(--safe); top: calc(var(--edge, var(--safe)) + 4px); flex-direction: column; padding: 0; overflow: visible; mask-image: none; pointer-events: none; }
@@ -172,6 +172,8 @@
 /* On a phone's side the goal is in the middle of the picture, so the big words go beside it, above the thumb. */
 @media (max-height: 480px) and (orientation: landscape) {
   .gaa:not(.game) .g-shout:not(#_) { top: 92px; right: auto; left: var(--safe); width: min(230px, 27vw); text-align: left; font-size: 34px; }
+  /* Under the button to leave by. */
+  [data-device='touch'] .gaa:not(.game) .g-shout:not(#_) { top: 122px; }
   .gaa:not(.game) .g-shout small { font-size: 16px; }
 }
 /* The end of a close match: how long is left is what matters. */
