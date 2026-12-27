@@ -1016,3 +1016,9 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 1010 | People stood with their hands almost still, and then moved them with a snap. | Hands are seldom still, and no longer jump. |
 | 1011 | Somebody talking could stare at you for six seconds without looking away. | Four at the most. |
 | 1012 | Closing the game on the morning at the old tomb and coming back could set you down inside its hill, unable to see her. | You are beside Nóra, in front of the door. |
+| 1013 | On some visits iPhone Safari gives fingers negative numbers, and the game took those to mean no finger. The thumb stick was dead until the page was loaded again, here and in every game. | Any number counts. Reproduced and tested in iPhone Safari on Apple's simulator. |
+| 1014 | A thumb that landed on a button near the left of the screen moved nothing. | It slides off the button and walks her. A tap still presses it. |
+| 1015 | Games and Leave lay under the left thumb during a match. | They are at the top left. |
+| 1016 | She stood frozen for two and a half seconds under the throw-in, whatever you pushed. | She shuffles about under it, and at the easiest level goes up for the ball by herself. |
+| 1017 | On an iPhone in silent mode the whole game was mute. | It says it is there to be listened to, as a film does. Not yet proven on a real phone. |
+| 1018 | The first press might not start the sound, depending on the browser. | Any kind of press starts it, and wakes it again after a call. |
