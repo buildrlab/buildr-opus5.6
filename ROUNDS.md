@@ -984,3 +984,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 978 | On a phone held sideways, a long hint pushed every other spoken line to the right, sometimes under the buttons and off the edge. | Words stay in the middle, however long the hint is. |
 | 979 | On a small phone held sideways, half of the Scoop button was off the screen while the boat was filling. The rules for upright phones were being used at the same time. | The button and the water gauge are whole, and every game has its own sideways layout at that size. |
 | 980 | With Bigger words on a very small phone, the name of the tune was printed over what to do next, and the lines over the notebook. | The tune waits, and the words shrink back a little when something else is open. |
+| 981 | In the instructions, two rows said only "Tap it, top of the screen", and you had to read on to find out what. | They start with the button’s own name: "Walk for me", "Skip the walk". |
