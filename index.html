@@ -6782,12 +6782,12 @@ normal = normalize(normal + (viewMatrix * vec4(skDent, 0.0)).xyz);`).replace(`#i
           }
           float hand = smoothstep(1.25, 0.55, distance(vWP, cameraPosition)) * (1.0 - bas), crack = 0.0, chalk = 0.5; // held up to the eye, and nowhere else
           if (hand > 0.0) { // what the rock is made of: grains that locked together as it cooled, drawn out into bands, glassy or milky, and flakes of black mica that catch the light
-            float lean = own * 90.0; vec2 bq = mat2(cos(lean), -sin(lean), sin(lean), cos(lean)) * tq, cq = bq * vec2(230.0, 380.0), ci = floor(cq), cf = cq - ci; float d1 = 9.0, d2 = 9.0; vec2 id = vec2(0.0);
+            float lean = own * 90.0; vec2 bq = mat2(cos(lean), -sin(lean), sin(lean), cos(lean)) * tq, cq = bq * vec2(340.0, 540.0), ci = floor(cq), cf = cq - ci; float d1 = 9.0, d2 = 9.0; vec2 id = vec2(0.0);
             for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 o = vec2(float(i), float(j)), c = mod(ci + o, 233.0), h = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453), v = o + h - cf; float d = dot(v, v); if (d < d1) { d2 = d1; d1 = d; id = h; } else d2 = min(d2, d); }
             crack = smoothstep(0.16, 0.0, sqrt(d2) - sqrt(d1)); chalk = id.x;
             float band = texture2D(tNoise, bq * vec2(0.9, 5.5) + 0.3).r, dark = step(id.x, 0.10 + 0.34 * smoothstep(0.50, 0.66, band)), glass = step(0.74, id.x);
-            vec3 grain = dark > 0.5 ? vec3(0.40, 0.39, 0.40) : glass > 0.5 ? vec3(1.36, 1.34, 1.31) : mix(vec3(1.12, 1.02, 0.94), vec3(0.92, 0.94, 0.97), id.y);
-            float seen = hand * smoothstep(0.9, 0.35, max(length(dFdx(cq)), length(dFdy(cq)))); bc *= mix(vec3(1.0), grain * (1.0 - 0.30 * crack), 0.72 * seen);
+            vec3 grain = dark > 0.5 ? vec3(0.60, 0.59, 0.60) : glass > 0.5 ? vec3(1.22, 1.21, 1.19) : mix(vec3(1.12, 1.02, 0.94), vec3(0.92, 0.94, 0.97), id.y);
+            float seen = hand * smoothstep(0.9, 0.35, max(length(dFdx(cq)), length(dFdy(cq)))); bc *= mix(vec3(1.0), grain * (1.0 - 0.22 * crack), 0.60 * seen);
             skDent += (lvlDent(id - 0.5, skTan)) * (0.10 + 0.22 * dark) * seen;
             crack *= seen;
             if (vEdge.x < -50.0) { // knocked against its neighbours when it was set, and paler where a flake came off the rim
