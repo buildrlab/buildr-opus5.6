@@ -277,7 +277,7 @@ class Locks {
       const w =
         o.width *
         lerp(0.3, 1, smooth(0, 0.34, t)) *
-        (1 - this.point * (1 - 0.8 * (o.blunt ?? 0)) * smooth(this.point > 0.8 ? 0.5 : 0.6, 1, t));
+        (1 - this.point * (1 - 0.8 * (o.blunt ?? 0)) * smooth(this.point > 0.8 ? 0.42 : 0.6, 1, t));
       const free = held >= rows ? 0 : clamp((i - held) / (rows - held));
       // Dark where it grows, light at the ends.
       const s = clamp(
@@ -608,7 +608,7 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
       put(from, dir(lon + (r(4) - 0.5) * 0.16, lerp(0.08, -0.4, behind) - 0.5 * r(5)), {
         drape: ahead,
         tail: (0.1 + 0.03 * ahead + 0.045 * behind + (low ? 0.052 : 0.075) * r(6)) * look.long,
-        width: lerp(low ? 0.0032 : 0.002, 0.0066, r(3) ** 1.4) * wide * (low ? 1.1 : 1),
+        width: lerp(low ? 0.0028 : 0.002, 0.0066, r(3) ** 1.4) * wide * (low ? 1.1 : 1),
         lift: 0.006,
         // Fullest over the crown, where it is lifted by what is under it.
         full: 0.014 + 0.011 * r(8) * (1 - 0.3 * ahead) - 0.003 * ahead - (low ? 0.003 : 0),
@@ -627,7 +627,7 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
       put(part((r(2) - 0.2) * 0.2, side), dir(side * lerp(0.7, 1.12, near) + 0.05 * (r(4) - 0.5), lerp(0.1, -0.3, r(5))), {
         drape: 1,
         tail: (0.07 + 0.08 * r(6)) * look.long,
-        width: lerp(0.0016, 0.0048, r(3)) * wide,
+        width: lerp(low ? 0.0026 : 0.0016, 0.0048, r(3)) * wide,
         lift: 0.0015,
         full: 0.003 + 0.005 * r(8),
         shade: tone(),
@@ -643,7 +643,7 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
       const lon = 0.16 + side * lerp(0.1, 0.75, r(1));
       put(dir(lon, line(lon) + 0.02), dir(lon + side * 0.35, line(lon) + 0.12 + 0.2 * r(2)), {
         close: 1,
-        width: lerp(0.0016, 0.004, r(3)) * wide,
+        width: lerp(low ? 0.0026 : 0.0016, 0.004, r(3)) * wide,
         full: 0.004,
         lift: 0.0004,
       });
@@ -717,7 +717,7 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
       pale: 0.14,
     });
   }
-  if (parted) overForehead(put, line, look.front ?? 'swept', low ? 0.24 : many, wide, r);
+  if (parted) overForehead(put, line, look.front ?? 'swept', low ? 0.24 : many, wide, r, low ? 0.003 : 0);
   // Fine hair from the very line, thick enough that no skin shows behind it.
   for (let i = 0; i < (low ? 40 : 170 * many); i++) {
     const lon = lerp(-1.25, 1.25, (i + r(1)) / (low ? 40 : 170 * many));
@@ -746,7 +746,7 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
     if (style === 'swept') tucked(from, to);
     put(from, to, {
       close: 1,
-      width: lerp(0.0007, 0.0019, r(3)) * wide,
+      width: lerp(low ? 0.0022 : 0.0007, low ? 0.0032 : 0.0019, r(3)) * wide,
       lift: 0.0011,
       full: 0.0028,
       shade: 0.4 + 0.3 * r(9),
@@ -879,6 +879,8 @@ function overForehead(
   many: number,
   wide: number,
   r: (k: number) => number,
+  /** The narrowest one that can still be drawn as a line and not as a row of dots. */
+  least: number,
 ): void {
   const common = () => ({
     drape: 1,
@@ -903,7 +905,7 @@ function overForehead(
         ...common(),
         lift: 0.0005,
         tail: 0.019 + (under ? 0 : 0.005 * r(6)) + 0.003 * gap + 0.028 * temple * r(7) + (stray ? 0.009 * r(10) : 0),
-        width: (under ? 0.0135 : stray ? 0.0009 : lerp(0.0018, 0.0062, r(3) ** 1.3)) * wide,
+        width: Math.max(least, (under ? 0.0135 : stray ? 0.0009 : lerp(0.0018, 0.0062, r(3) ** 1.3)) * wide),
         full: under ? 0.006 : 0.008 + 0.007 * r(8),
         shade: under ? 0.2 + 0.1 * r(9) : 0.24 + 0.36 * r(9),
         blunt: stray ? 0 : 1 - temple,
@@ -919,7 +921,7 @@ function overForehead(
         put(dir(0.42, line(0.42) + 0.03 + 0.2 * r(2)), dir(lon, line(lon) + 0.03 - (0.08 + 0.34 * r(5) ** 1.4) * smooth(-0.1, 0.8, q)), {
           ...common(),
           tail: 0.004 + 0.03 * q * r(6),
-          width: lerp(0.0011, 0.0042, r(3) ** 1.3) * wide,
+          width: Math.max(least, lerp(0.0011, 0.0042, r(3) ** 1.3) * wide),
           full: 0.007 + 0.009 * r(8),
           flick: 0.8,
           drape: 0.6,
@@ -932,7 +934,7 @@ function overForehead(
       put(dir(0.4 + 0.03 * over, lerp(line(0.4) + 0.05, 1.25, u * 0.6 + 0.12 * r(2))), dir(lon, line(lon) + 0.1 - 0.1 * r(5)), {
         ...common(),
         tail: 0.016 + 0.034 * u + 0.016 * r(6),
-        width: lerp(0.0014, 0.0056, r(3) ** 1.3) * wide,
+        width: Math.max(least, lerp(0.0014, 0.0056, r(3) ** 1.3) * wide),
         full: 0.009 + 0.011 * r(8),
         flick: 0.9,
         drape: 0.75,
@@ -948,7 +950,7 @@ function overForehead(
     put(dir(side * 0.5, 0.95 + 0.25 * r(2)), dir(lon, lerp(0.06, -0.12, r(5))), {
       ...common(),
       tail: swept ? 0.045 + 0.125 * r(6) ** 1.1 : 0.022 + 0.07 * r(6) ** 1.3,
-      width: (swept ? lerp(0.0014, 0.0052, r(3)) : lerp(0.0009, 0.0038, r(3))) * wide,
+      width: Math.max(least, (swept ? lerp(0.0014, 0.0052, r(3)) : lerp(0.0009, 0.0038, r(3))) * wide),
       full: 0.007 + 0.008 * r(8),
       flick: lerp(-0.3, 0.6, r(10)),
       wave: 0.005 + 0.006 * r(11),
@@ -979,7 +981,7 @@ export function growHair(quality: 'low' | 'medium' | 'high', look: HairLook = CO
   const low = quality === 'low';
   if (skull) {
     const short = (look.style ?? (look.long < CROPPED ? 'short' : 'loose')) === 'short' || look.style === 'mop';
-    const locks = new Locks(look, low || short ? 6 : 12, new Scalp(skull), low && !short ? 0.84 : 0.72);
+    const locks = new Locks(look, low || short ? 6 : 12, new Scalp(skull), low && !short ? 0.94 : 0.72);
     wearHair(locks, quality, look);
     if (look.beard > 0 || look.moustache) growBeard(locks, look.beard, low, skull);
     // Of a long lock only the first centimetre is where it comes out of the skin.

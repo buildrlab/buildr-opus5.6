@@ -18,6 +18,7 @@ import { KeeperMotion } from './player/motion';
 import { Breath } from './breath';
 import { Reins } from './player/reins';
 import { FolkShop } from './player/folk';
+import { HerJacket } from './people/storm';
 import { Wrens } from './wren';
 import { People } from './people';
 import { Doorstep } from './people/doorstep';
@@ -76,6 +77,7 @@ export function create(
   plainer.on = ctx.quality === 'low';
   const keeperModel = buildKeeper(ctx.quality);
   const keeper = new KeeperMotion(keeperModel, ctx);
+  const jacket = new HerJacket(keeperModel.rig, ctx.quality !== 'low');
   keeper.groundFn = floorAt;
   const reins = new Reins();
   object.add(keeperModel.root, keeperModel.loose, reins.mesh);
@@ -459,6 +461,7 @@ export function create(
         if (reins.mesh.visible) reins.update(mount.halter, grip('L', rein0), grip('R', rein1));
       }
       wrens.carry(dt, keeperModel.rig.get('handL'), st.player.yaw);
+      jacket.update(st);
       if (ride) {
         dog.carried = true;
         dog.seat.copy(keeper.seat);
@@ -550,6 +553,7 @@ export function create(
       mind.dispose();
       dogModel.dispose();
       keeper.dispose();
+      jacket.dispose();
       reins.dispose();
       breath.dispose();
       keeperModel.dispose();

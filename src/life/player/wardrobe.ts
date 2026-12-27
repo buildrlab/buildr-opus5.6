@@ -944,6 +944,21 @@ export const crossover =
       kind: 'plain',
     });
   };
+/** A strip down the front that covers the buttons, on whatever coat is under it. */
+export const fly =
+  (colour: number, from: number, to: number, half: number): Garment =>
+  (t) => {
+    const over = t.over;
+    t.wrap({
+      where: (x, y, z, tag) =>
+        z > 0 && (tag === 'body' || tag === 'collar' || tag === 'leg') ? Math.min(half - Math.abs(x - 0.006), from - y, y - to) : -1,
+      // The free edge stands off a little.
+      out: (x, y, z) => (over?.(x, y, z) ?? 0) + 0.0065 + 0.003 * smooth(half * 0.3, -half, x),
+      narrow: true,
+      colour,
+      kind: 'oilskin',
+    });
+  };
 export const collar =
   (o: Parameters<Tailor['collar']>[0]): Garment =>
   (t) =>

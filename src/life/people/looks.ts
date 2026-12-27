@@ -106,7 +106,7 @@ const ball = (keep: Keep, m: THREE.Material, at: [number, number, number], size:
 };
 
 /** A square of cotton folded in two, close over the hair, drawn along the jaw and knotted under the chin. */
-const headscarf =
+export const headscarf =
   (colour: number, edge: number) =>
   (keep: Keep, skull: Skull): THREE.Object3D => {
     const g = new THREE.Group();

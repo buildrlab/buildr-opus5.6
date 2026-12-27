@@ -337,6 +337,8 @@ const raincoat: wear.Garment[] = [
 ];
 const mac = (to: number, wide = 0.176, deep = 1) =>
   hem([{ colour: PROOF, from: 1.052, to, wide: [wide, wide + 0.062], round: Math.PI, deep, kind: 'twill' }]);
+/** The sergeant has one as well, for when he has to. */
+export const waterproof = (look: FolkLook): FolkLook => ({ ...look, wear: raincoat, hem: mac(0.46, 0.194, 1.08) });
 
 const MACINTOSH = 0x99917b;
 /** The colours she wove on Tuesday, long threads and cross threads together and the flecks along the end; or Delia's father's grey, if she wove none. */

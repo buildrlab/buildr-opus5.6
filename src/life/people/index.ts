@@ -27,6 +27,7 @@ import { Flock } from '../wild/herds';
 import { insideCollider, type Flow, type Nav } from '../nav';
 import { LOOKS } from './looks';
 import { STRANGERS } from './strangers';
+import { BY_THE_FIRE, dressesForStorm, inOilskins, kapok } from './storm';
 import { Fallen } from './fallen';
 import { BROUGHT, admit, afloat, grip, page, pencil, penHand, recoil, doze, write } from './accused';
 import { Spots, type Place, type Way } from './spots';
@@ -57,6 +58,12 @@ const pick = (n: number, k: number) => {
   return s - Math.floor(s);
 };
 
+/** Somebody in one set of clothes, and the things that hang on them. */
+interface Outfit {
+  body: Body;
+  parts: Record<string, THREE.Object3D>;
+  trash: { dispose(): void }[];
+}
 /** One of the eight, or with `AnyId` anybody at all. */
 export class Islander<Id extends AnyId = PersonId> {
   readonly position = new THREE.Vector3();
@@ -73,13 +80,19 @@ export class Islander<Id extends AnyId = PersonId> {
   /** On a trail: how far along, and which way they are going. */
   s = 0;
   way: Way | null = null;
-  readonly parts: Record<string, THREE.Object3D> = {};
+  parts: Record<string, THREE.Object3D> = {};
+  /** The clothes they are not wearing, for as long as they will be wanted again. */
+  spare: Outfit | null = null;
+  /** In what they wear for a storm. */
+  foul = false;
   /** What is under each hand of somebody who leans on a wall, in their own space. */
   stones: { L?: THREE.Vector3; R?: THREE.Vector3 } | null = null;
   /** What their hands do when they have nothing to do. */
   ways: Ways | null = null;
   /** Somebody else has them just now. */
   lent = false;
+  /** What the clothes they have on are made of. */
+  cloth: { dispose(): void }[] = [];
   greet = -1;
   /** What they are rowing, and whether they are at home when they are not. */
   boat: Afloat | null = null;
@@ -113,6 +126,11 @@ export class Islander<Id extends AnyId = PersonId> {
   lasts = 0;
   /** Seconds since they last nodded at what somebody else said. */
   agree = 9;
+  /** Seconds they have kept their eyes on whoever they are with, how long they mean to, and what is left of a look elsewhere. */
+  held = 0;
+  keep = 2;
+  aside = 0;
+  asides = 0;
   /** How many times, for the last of those. */
   nods = 2;
   /** Lips parted without a word. */
@@ -701,6 +719,10 @@ export class People implements Asked {
   /** What goes with them, and what stays where they work. */
   private carrying(p: Islander<AnyId>): void {
     if (p.parts.scarf) p.parts.scarf.visible = this.scarfed;
+    // The post does not go out in this.
+    if (p.parts.bag) p.parts.bag.visible = !p.foul;
+    // For the boat, and Sorcha has hers on before anybody asks.
+    if (p.parts.kapok) p.parts.kapok.visible = !!p.seat || p.id === 'sorcha';
     for (const k of ['needle', 'thread', 'net', 'letter', 'brush', 'ball', 'pot', 'cloth', 'glass', 'book', 'stub'])
       if (p.parts[k]) p.parts[k].visible = !p.posted && !p.out;
     this.bring(p);
@@ -897,6 +919,7 @@ export class People implements Asked {
       const moved = !!mood && mood !== 'calm' && mood !== 'warm' && weight > 0.2;
       if (moved) p.ways!.finish();
       p.ways!.pose(W, dt, moved || p.line > 0);
+      p.body!.borne = 1;
       hears(W, now, p.n);
       b.busyHands = 1;
       if (this.reveller(p)) {
@@ -1014,6 +1037,7 @@ export class People implements Asked {
       this.company.drop(p);
     }
     if (!p.body) this.make(p);
+    if (p.foul !== this.rough(p)) this.change(p);
     const { folk, scale } = p.body!;
     p.lent = p.here = true;
     folk.gaze.asleep = 0;
@@ -1021,7 +1045,7 @@ export class People implements Asked {
     p.line = 0;
     for (const toe of ['toeL', 'toeR']) folk.rig.get(toe).rotation.x = 0;
     const things = Object.values(p.parts);
-    for (const o of things) o.visible = o.name === 'torch';
+    for (const o of things) o.visible = o.name === 'torch' || o.name === 'kapok';
     let time = 0;
     const mien = new Mien();
     folk.rig.get('head').userData.mien = mien;
@@ -1057,7 +1081,7 @@ export class People implements Asked {
       },
       back: () => {
         p.lent = false;
-        for (const o of things) o.visible = true;
+        for (const o of things) o.visible = o.name !== 'kapok';
         this.carrying(p);
         p.here = (local(p) || !!p.now) && p.now?.pose !== 'away';
         p.position.copy(p.now?.at ?? p.place.at);
@@ -1385,13 +1409,93 @@ export class People implements Asked {
 
   private own = <T extends { dispose(): void }>(t: T): T => (this.trash.push(t), t);
 
+  /** All of Saturday outdoors they are dressed for the storm, and no longer once they are together by the fire. */
+  private rough(p: Islander<AnyId>): boolean {
+    const st = this.last;
+    return !!st?.week && st.weekDay === 6 && dressesForStorm(p.id) && !(this.sheltered && this.byTheFire(p));
+  }
+  private sheltered = false;
+  private byTheFire(p: Islander<AnyId>): boolean {
+    const yard = this.world.sites.cottage?.position;
+    return !!yard && !!p.post && p.post.pose !== 'away' && Math.hypot(p.post.at.x - yard.x, p.post.at.z - yard.z) < 9;
+  }
+  /** Their other clothes, cut before they are wanted. */
+  private cutSpare(p: Islander<AnyId>): void {
+    const { body, parts, foul } = p;
+    p.foul = !foul;
+    p.spare = this.cut(p);
+    p.spare.body.folk.root.visible = false;
+    p.foul = foul;
+    p.body = body;
+    p.parts = parts;
+  }
+  private change(p: Islander<AnyId>): void {
+    const to = p.spare;
+    if (!to || !p.body) return;
+    const { body, parts } = p;
+    const { visible } = body.folk.root;
+    body.folk.root.visible = false;
+    p.spare = { body, parts, trash: p.cloth };
+    p.cloth = to.trash;
+    p.body = to.body;
+    p.parts = to.parts;
+    p.foul = !p.foul;
+    p.body.want.ease(body.want, 1);
+    p.body.want.easeHands(body.want, 1);
+    p.body.look = body.look;
+    p.body.folk.root.visible = visible;
+    this.start(p);
+  }
+  /** Seconds till the next of them is dressed. */
+  private hanger = 0;
+  /**
+   * Saturday's clothes and the ones for afterwards are cut while the day's card is up, one at a time, and put on where nobody
+   * sees it done. By Sunday there is only one set again.
+   */
+  private wardrobe(dt: number, st: GameState): void {
+    const storm = !!st.week && st.weekDay === 6;
+    this.sheltered = storm && this.list.filter((p) => this.byTheFire(p)).length > 2;
+    this.hanger -= dt;
+    for (const p of this.everybody) {
+      if (!dressesForStorm(p.id) || p.lent || p.boat) continue;
+      if (p.body && p.foul !== this.rough(p) && p.spare && (!p.body.folk.root.visible || !this.inView(p.position))) this.change(p);
+      if (!storm && p.spare && !p.foul) {
+        p.spare.body.folk.root.removeFromParent();
+        for (const t of p.spare.trash) t.dispose();
+        p.spare = null;
+      }
+      if (this.hanger > 0 || !local(p)) continue;
+      // Whoever still has the wrong things on needs the right ones first, on whichever day that is.
+      const wrong = p.body && p.foul !== this.rough(p);
+      if (!p.spare && (storm ? !p.body || !p.foul || BY_THE_FIRE.includes(p.id) : wrong)) {
+        if (p.body) this.cutSpare(p);
+        else this.make(p);
+        this.hanger = 0.12;
+      }
+    }
+  }
+
   private lookOf(p: Islander<AnyId>) {
+    if (p.foul) return inOilskins(p.id);
     if (!local(p)) return STRANGERS[p.id as GuestId];
     return this.last?.christmas ? dressed(p.id, LOOKS[p.id], !!this.last.wrenDay) : LOOKS[p.id];
   }
   private make(p: Islander<AnyId>): void {
+    p.foul = this.rough(p);
+    p.cloth = this.cut(p).trash;
+    p.body!.folk.root.visible = p.here;
+    this.start(p);
+  }
+  /** A body in the clothes that `p.foul` says, with everything they carry. Leaves them in it. */
+  private cut(p: Islander<AnyId>): Outfit {
     const look = this.lookOf(p);
-    const folk = this.shop.make(look, this.own);
+    const trash: { dispose(): void }[] = [];
+    const own = <T extends { dispose(): void }>(t: T): T => (trash.push(t), t);
+    // What stands about the place is not put there twice.
+    const about = p.parts;
+    p.parts = {};
+    for (const k in about) if (about[k].parent === this.object) p.parts[k] = about[k];
+    const folk = this.shop.make(look, own);
     const body = new Body(folk, look.scale, this.floor, p.n * 0.37 + 0.21);
     body.brimmed = !!look.face?.brim || look.cap !== undefined;
     body.covered = look.hair?.capped || look.hat ? 0.45 : 1;
@@ -1403,12 +1507,16 @@ export class People implements Asked {
     this.wood ??= this.own(settle(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 })));
     const solid = this.ctx.quality !== 'low';
     const thing = (name: string, g: THREE.BufferGeometry, m: THREE.Material, on: THREE.Object3D) => {
-      const o = new THREE.Mesh(this.own(g), m);
+      if (on === this.object && p.parts[name]) {
+        g.dispose();
+        return p.parts[name] as THREE.Mesh;
+      }
+      const o = new THREE.Mesh(on === this.object ? this.own(g) : own(g), m);
       o.name = name;
       o.castShadow = o.receiveShadow = solid;
       on.add(o);
       // Not the net: what is printed on it would slide about.
-      if (!g.attributes.uv) thinned(o);
+      if (!g.attributes.uv && name !== 'kapok') thinned(o);
       p.parts[name] = o;
       return o;
     };
@@ -1480,9 +1588,20 @@ export class People implements Asked {
     if (p.id === 'manus') worn('whistle', things.whistle(), 'chest');
     if (p.id === 'sergeant' || p.id.startsWith('garda')) thing('torch', things.torch(), this.wood, folk.rig.get('handR'));
     if (p.id === 'delia' || (local(p) && GUESTS.includes(p.id))) hold('cup', things.teacup()).visible = false;
+    if (p.foul) {
+      const { x, y, z } = folk.rig.rest[folk.rig.id('chest')];
+      const vest = thing('kapok', kapok(look.girth), this.wood, folk.rig.get('chest'));
+      vest.position.set(-x, -y, -z);
+      vest.visible = false;
+    }
     this.object.add(folk.root);
+    return { body, parts: p.parts, trash };
+  }
+  /** Into it, wherever they are and whatever they are doing. */
+  private start(p: Islander<AnyId>): void {
+    const body = p.body!;
     this.carrying(p);
-    folk.gaze.asleep = p.now?.pose === 'sleep' ? 1 : 0;
+    body.folk.gaze.asleep = p.now?.pose === 'sleep' ? 1 : 0;
     this.habit(p, 0.01, this.last!, this.time);
     body.place(p.position, p.yaw);
   }
@@ -1813,6 +1932,24 @@ export class People implements Asked {
     return p.eyes;
   }
 
+  /**
+   * True while their eyes are somewhere else for a moment. They hold for `least` seconds and up to `more` on top,
+   * and one who has stopped for breath may go sooner: that is when people look away.
+   */
+  private glances(p: Islander<AnyId>, dt: number, least: number, more: number, breath: boolean): boolean {
+    if (p.aside > 0) {
+      p.aside -= dt;
+      p.held = 0;
+      return p.aside > 0;
+    }
+    p.held += dt;
+    if (p.held < p.keep && !(breath && p.held > 0.6 * least && pick(p.asides, p.n + 23) < 0.5)) return false;
+    p.asides++;
+    p.aside = 0.45 + 0.7 * pick(p.asides, p.n + 29);
+    p.keep = least + more * pick(p.asides, p.n + 31);
+    return true;
+  }
+
   private converse(p: Islander<AnyId>, dt: number, st: GameState): void {
     const b = p.body!;
     const W = b.want;
@@ -1830,6 +1967,7 @@ export class People implements Asked {
         // Not while she is the one speaking: she is seen past their shoulder, and a hand gone up to a cap would be all there is of the picture.
         if (EASY.has(p.id) && !(p === this.talker && p.line <= 0 && this.hers?.on)) {
           p.ways!.pose(W, dt, p.line > 0);
+          p.body!.borne = 1;
           b.busyHands = 1;
         }
       }
@@ -1876,14 +2014,14 @@ export class People implements Asked {
       p.mum = 0.16 * yes * smooth(0.2, 0.7, beat);
       // The smile comes and goes, and there is always the dog, or their own thoughts.
       b.glad = clamp(0.5 + 0.3 * Math.sin(this.time * 0.47 + p.n * 5) + (theirs?.warm ?? 0));
-      const turn = this.time * 0.17 + p.n * 0.37;
-      const aside = turn % 1 < 0.13 && !b.feeling.acting ? pick(Math.floor(turn), p.n + 17) : 1;
-      if (aside < 0.45 && this.dog.position.distanceTo(p.position) < 6) {
+      // Those who listen look longer than those who talk, but not for ever.
+      const off = !b.feeling.acting && this.glances(p, dt, 3.2, 3, false);
+      if (off && pick(p.asides, p.n + 17) < 0.6 && this.dog.position.distanceTo(p.position) < 6) {
         p.eyes.copy(this.dog.position).setY(this.dog.position.y + 0.5);
         b.glad = 1;
         b.close = false;
-      } else if (aside < 0.75) {
-        const a = p.yaw + (pick(Math.floor(turn), 3) < 0.5 ? 0.5 : -0.5);
+      } else if (off) {
+        const a = p.yaw + (pick(p.asides, 3) < 0.5 ? 0.5 : -0.5);
         p.eyes.set(p.position.x + Math.sin(a) * 2.4, p.position.y + 1.05, p.position.z + Math.cos(a) * 2.4);
         b.close = false;
       }
@@ -1891,13 +2029,12 @@ export class People implements Asked {
       return;
     }
     // Eyes leave her while they hunt for a word, and come back to see how it went down.
-    const spell = Math.floor(p.said / 0.9);
     // Somebody with a feeling to hide has their own way of looking away.
-    if (spell && !b.feeling.acting && b.feeling.weight <= 0.3 && (spell % 5 === (p.n % 2 ? 1 : 0) || pick(spell, p.round + 11) < 0.12)) {
+    if (!b.feeling.acting && b.feeling.weight <= 0.3 && this.glances(p, dt, 1.9, 2.1, !!p.words.paused)) {
       b.close = false;
-      const side = pick(spell, 5) < 0.5 ? 1 : -1;
+      const side = pick(p.asides, 5) < 0.5 ? 1 : -1;
       const away = Math.atan2(p.eyes.x - p.position.x, p.eyes.z - p.position.z) + side * 0.42;
-      p.eyes.set(p.position.x + Math.sin(away) * 3, p.position.y + 1.2 + 0.9 * pick(spell, 2), p.position.z + Math.cos(away) * 3);
+      p.eyes.set(p.position.x + Math.sin(away) * 3, p.position.y + 1.2 + 0.9 * pick(p.asides, 2), p.position.z + Math.cos(away) * 3);
     }
     // Whoever has come to own up says it with what is in their hands, and one who is writing goes on writing.
     if (p.now && FULL.has(p.now.pose)) {
@@ -1919,6 +2056,7 @@ export class People implements Asked {
     if (this.lamps < 0) this.lit(st.lit);
     const { camera } = this.ctx;
     frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    this.wardrobe(dt, st);
     const her = st.player.position;
     const free = !st.cinematic && (st.player.mode === 'walk' || st.player.mode === 'still') && !st.player.play;
     this.running(dt);
@@ -2041,6 +2179,7 @@ export class People implements Asked {
     this.stray?.dispose();
     for (const o of this.seats.values()) o.geometry.dispose();
     this.blanket?.dispose();
+    for (const p of this.everybody) for (const t of [...p.cloth, ...(p.spare?.trash ?? [])]) t.dispose();
     for (const t of this.trash) t.dispose();
     this.object.removeFromParent();
   }

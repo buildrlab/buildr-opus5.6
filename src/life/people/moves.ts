@@ -66,6 +66,7 @@ export function gesture(p: Islander<AnyId>, seated: boolean): void {
   const W = b.want;
   const { words } = p;
   const M = words.manner;
+  if (!seated) b.borne = 1;
   const y = seated ? W.hips.y - 0.915 : 0;
   W.nod = M.nod + 0.02;
   W.tip = M.tip;

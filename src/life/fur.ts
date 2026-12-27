@@ -52,7 +52,10 @@ export function furMaterial(u: FurUniforms, strand = 0.0036, rough = 0.78): THRE
         `vRest = position;
         float aShell = float(gl_InstanceID) / uLayers;
         vShell = aShell;
-        float len = aFur.w * mix(1.0, 0.5, uWet);
+        float len = aFur.w;
+        // With few shells they stand so far apart on a deep chest that its edge is all holes. The locks over it make up the depth.
+        if (uLayers < 4.5) len = min(len, mix(len, 0.032, smoothstep(0.08, 0.16, position.z)));
+        len *= mix(1.0, 0.5, uWet);
         vLen = len;
         float h2 = aShell * aShell;
         vec3 bend = aFur.xyz * mix(0.75, 1.1, uWet) + uLean;
@@ -97,7 +100,9 @@ export function furMaterial(u: FurUniforms, strand = 0.0036, rough = 0.78): THRE
           float keep = mix(1.0 - vShell * 0.95 - st.y * 0.12, thick + 0.35 - st.x * 0.95, fine);
           if (vShell > reachH * mix(1.15, 1.0, fine) || keep < mix(0.22, 0.0, fine)) discard;
         }
-        float shade = mix(0.42, 1.12, smoothstep(0.0, 0.9, vShell + (1.0 - smoothstep(0.0, 0.012, vLen)) * 0.8));
+        // Light goes on bouncing about in white hair, so its roots are never the dark specks that black ones are.
+        float pale = smoothstep(0.25, 0.7, dot(vColor.rgb, vec3(0.33)));
+        float shade = mix(mix(0.42, 0.86, pale), mix(1.12, 1.04, pale), smoothstep(0.0, 0.9, vShell + (1.0 - smoothstep(0.0, 0.012, vLen)) * 0.8));
         shade *= mix(1.0, 0.82 + 0.36 * st.y, fine);
         diffuseColor.rgb *= shade * mix(1.0, 0.55, uWet);
         // sun catching the tips of the coat at the edges of the figure

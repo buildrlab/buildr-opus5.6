@@ -119,6 +119,16 @@ export class Body {
   speed = 0;
   readonly want = new Posture().stand();
   readonly now = new Posture().stand();
+  /** Half way from what is wanted to what is: a hand sets off gently and does not start at full speed. */
+  private readonly via = new Posture().stand();
+  /**
+   * 1 for a frame in which the hands are on the body, or in the air before it, and go with every breath and
+   * every change of weight. Left at 0 they stay where they were put, as on a table.
+   */
+  borne = 0;
+  private carried = 0;
+  /** What that has added to where the hands are, to be taken off again before the next step. */
+  private readonly wafted = { L: new THREE.Vector3(), R: new THREE.Vector3() };
   readonly figure: Figure;
   /** What the eyes are on, in the world, or null to look ahead. */
   look: THREE.Vector3 | null = null;
@@ -173,6 +183,8 @@ export class Body {
   private under = 0;
   private headYaw = 0;
   private headPitch = 0;
+  private aimYaw = 0;
+  private aimPitch = 0;
   private turnRate = 0;
   private lastYaw = 0;
   private ground = 0;
@@ -216,8 +228,12 @@ export class Body {
     this.yaw = this.lastYaw = yaw;
     this.speed = this.go = 0;
     this.busy = this.busyHands;
+    this.via.ease(this.want, 1);
+    this.via.easeHands(this.want, 1);
     this.now.ease(this.want, 1);
     this.now.easeHands(this.want, 1);
+    this.wafted.L.setScalar(0);
+    this.wafted.R.setScalar(0);
     for (const S of [1, -1] as const) {
       const f = S > 0 ? this.L : this.R;
       this.spot(S, f.at);
@@ -236,6 +252,30 @@ export class Body {
     out.set(this.at.x + c * w.x + s * w.z, 0, this.at.z - s * w.x + c * w.z);
     out.y = this.floor(out.x, out.z, this.at.y + 0.3);
     return out;
+  }
+
+  /** What is wanted, taken up in two steps: it comes to the same in the end, and neither starts nor stops with a jerk. */
+  private ease(dt: number): void {
+    const { now, via, want, wafted } = this;
+    now.L.at.sub(wafted.L);
+    now.R.at.sub(wafted.R);
+    wafted.L.setScalar(0);
+    wafted.R.setScalar(0);
+    const k = 1 - Math.exp(-2 * this.quick * dt);
+    via.ease(want, k);
+    via.easeHands(want, k);
+    // Sitting down and getting up have a pace of their own, and the head has been eased already.
+    via.hips.copy(want.hips);
+    via.nod = want.nod;
+    via.tip = want.tip;
+    const one = 1 - Math.exp(-this.quick * dt);
+    const { x, y, z } = now.hips;
+    const { nod, tip } = now;
+    now.ease(via, k);
+    now.easeHands(via, k);
+    now.hips.set(lerp(x, want.hips.x, one), lerp(y, want.hips.y, one), lerp(z, want.hips.z, one));
+    now.nod = lerp(nod, want.nod, one);
+    now.tip = lerp(tip, want.tip, one);
   }
 
   /** A hand on each knee to get up by, whatever the hands are wanted for once they are standing. */
@@ -362,11 +402,9 @@ export class Body {
     this.lastYaw = this.yaw;
 
     this.busy = damp(this.busy, this.busyHands, 7, dt);
-    const k = 1 - Math.exp(-this.quick * dt);
     const was = now.hips.y;
     if (want.hips.y - was > 0.07 && was < 0.82 && this.go < 0.1) this.push();
-    now.ease(want, k);
-    now.easeHands(want, k);
+    this.ease(dt);
     // Down on to a stool, or up off it, with the weight brought over the feet on the way.
     const most = (0.55 - 0.2 * old) * dt;
     if (dt < 0.1) now.hips.y = was + clamp(now.hips.y - was, -most, most);
@@ -459,6 +497,8 @@ export class Body {
       now.pelvis.y + now.spine.y + now.chest.y,
     );
 
+    this.carried = damp(this.carried, this.borne * (1 - go), 5, dt);
+    this.borne = 0;
     for (const S of [1, -1] as const) {
       const f = S > 0 ? this.L : this.R;
       // From the world into the body's space.
@@ -517,6 +557,16 @@ export class Body {
       for (let i = 0; i < 4; i++)
         hold.open[i] = lerp(h.open[i], holds ? lerp(kept.open[i], 0.12, run) : lerp(0.55 - 0.1 * i, 0.12, bend), free);
       hold.thumb = lerp(h.thumbs, holds ? lerp(kept.thumbs, 0.15, run) : lerp(0.6, 0.15, bend), free);
+      if (this.carried > 0.001) {
+        const high = clamp((hold.at.y - 0.85) / 0.3);
+        const drift = Math.sin(time * 0.83 + S * 1.3 + this.seed * 17) * 0.6 + Math.sin(time * 0.47 + S * 2.9 + this.seed * 5) * 0.4;
+        const { carried } = this;
+        const waft = S > 0 ? this.wafted.L : this.wafted.R;
+        waft.set(carried * shift, carried * (breath * 0.9 * high + 0.0035 * drift), carried * breath * 0.7 * high);
+        hold.at.add(waft);
+        // Whatever is in the hand goes by this.
+        h.at.add(waft);
+      }
       figure.hand(S, hold);
     }
     e2.order = 'XYZ';
@@ -542,8 +592,11 @@ export class Body {
       yaw = clamp(wrapAngle(Math.atan2(v1.x, v1.z) - this.yaw - twist), -1.35, 1.35);
       pitch = clamp(-Math.atan2(v1.y - (hips + 0.66) * scale, Math.max(flat, 0.3)), -0.7, 0.9);
     } else pitch = 0.04;
-    this.headYaw = damp(this.headYaw, yaw * 0.88 + 0.55 * F.turn * Math.sign(F.left) * held, 6, dt);
-    this.headPitch = damp(this.headPitch, pitch + 0.4 * F.turn * Math.max(0, below) + F.weight * F.now.bow, 6, dt);
+    // The eyes are there at once; the head gathers itself, and comes after them.
+    this.aimYaw = damp(this.aimYaw, yaw * 0.88 + 0.55 * F.turn * Math.sign(F.left) * held, 12, dt);
+    this.aimPitch = damp(this.aimPitch, pitch + 0.4 * F.turn * Math.max(0, below) + F.weight * F.now.bow, 12, dt);
+    this.headYaw = damp(this.headYaw, this.aimYaw, 12, dt);
+    this.headPitch = damp(this.headPitch, this.aimPitch, 12, dt);
     const { head } = F;
     this.chin = damp(this.chin, this.brimmed && this.talks && !this.peeks && !F.acting ? 1 : 0, 6, dt);
     const nods = this.headPitch + now.nod;
@@ -557,7 +610,7 @@ export class Body {
     // One eye, the other, the mouth: a little leap every second or so.
     const dart = Math.floor(time * 1.35 + this.seed * 11 + 0.4 * Math.sin(time * 0.9));
     const spot =
-      this.close && !F.acting && Math.abs(left) + Math.abs(below) < 0.05
+      this.close && Math.abs(left) + Math.abs(below) < 0.05
         ? Math.floor(Math.abs(Math.sin(dart * 12.9898 + this.seed * 31) * 43758.5453) % 4)
         : -1;
     let ey = yaw - this.headYaw - now.shake;
@@ -603,10 +656,8 @@ export class Body {
   private readonly bow = new THREE.Vector3();
   /** Sitting on something that moves, `seat` in its space, facing its bow. The posture is measured from the seat. */
   ride(dt: number, time: number, on: THREE.Object3D, seat: THREE.Vector3): void {
-    const { folk, figure, now, want, scale } = this;
-    const k = 1 - Math.exp(-this.quick * dt);
-    now.ease(want, k);
-    now.easeHands(want, k);
+    const { folk, figure, now, scale } = this;
+    this.ease(dt);
     const root = folk.root;
     root.position.copy(seat).applyMatrix4(on.matrixWorld);
     on.getWorldQuaternion(root.quaternion);
