@@ -995,3 +995,5 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 989 | The last tune just began. | Packie starts it with Manus's whistle, the once. |
 | 990 | The count of the forms ended at eight. | There is a ninth, for M. Friel, the far field, and Packie answers for him. |
 | 991 | The week ended with the forms. | One thing is left to do: light Manus's Sunday lamp in your own window, and see it from the other side of the water. |
+| 992 | On Saturday they went out in a gale in their shirt sleeves. | Oilskins to the neck, sou'westers, a shawl over Delia's head, and the old orange jackets for the boat. |
+| 993 | On phones the tips of the women's hair looked like rope, and Bosun's white chest had dark specks on it. | Finer tips, and a clean chest. |
