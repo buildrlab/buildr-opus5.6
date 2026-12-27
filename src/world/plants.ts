@@ -416,7 +416,7 @@ export class Plants {
     });
     const u: Uniforms = {
       ...tex, uSize: { value: L.size }, uCentre: { value: new THREE.Vector2() }, uHeight: { value: L.height },
-      uWidth: { value: L.width }, uThin: { value: L.thin }, uInner: { value: L.inner ?? 0 }, uBloom: this.bloom, uPlayer: this.ctx.uniforms.uPlayer, uDog: this.ctx.uniforms.uDog,
+      uWidth: { value: L.width }, uThin: { value: L.thin }, uInner: { value: L.inner ?? 0 }, uFrom: { value: L.inner ?? 0 }, uBloom: this.bloom, uPlayer: this.ctx.uniforms.uPlayer, uDog: this.ctx.uniforms.uDog,
     };
     const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
     const kind = L.kind;
@@ -466,6 +466,7 @@ export class Plants {
     cam.updateMatrixWorld();
     this.view.setFromProjectionMatrix(this.m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     for (const L of this.layers) {
+      L.u.uInner.value = state.lockup ? Math.max(9, L.u.uFrom.value) : L.u.uFrom.value; // none comes up through the floor of the lock-up
       const k = (L.ahead * Math.min(1, l * 1.4)) / l;
       (L.u.uCentre.value as THREE.Vector2).set(cam.position.x + f.x * k, cam.position.z + f.z * k);
       if (L.heath) {

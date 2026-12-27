@@ -3199,11 +3199,19 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     events.emit('peril:beat', { id: 'roof', beat: 'start' });
     yield 0.8;
     yield* this.speak('nora', roof.start.map((l) => ({ ...l, who: HER })));
+    // From across the yard, with the sky behind whoever is up there, and high enough that no wall stands between.
+    const yard = (near: number, position: THREE.Vector3): THREE.Vector3 => position.set(step.x + s * near + c * 4.4, 0, step.z + c * near - s * 4.4);
+    const walled = (up: number): boolean =>
+      [11.5, 10.5, 9.5].some((near) => {
+        const from = yard(near, new THREE.Vector3());
+        from.y = world.heightAt(from.x, from.z) + up;
+        for (let k = 0; k < 0.8; k += 0.04) if (colliders.blocks(lerp(from.x, step.x, k), lerp(from.y, step.y + 1.3, k), lerp(from.z, step.z, k), 0.2)) return true;
+        return false;
+      });
+    const eye = [1.1, 1.5, 1.9, 2.3, 2.7, 3.1].find((up) => !walled(up)) ?? 2.3;
     stage.camera.play((t, position, target) => {
-      // From across the yard, with the sky behind whoever is up there.
-      const near = 11.5 - Math.min(t, 9) * 0.22;
-      position.set(step.x + s * near + c * 4.4, 0, step.z + c * near - s * 4.4);
-      position.y = world.heightAt(position.x, position.z) + 1.1;
+      yard(11.5 - Math.min(t, 9) * 0.22, position);
+      position.y = world.heightAt(position.x, position.z) + eye;
       target.set(step.x - s * 2, step.y + 2.7, step.z - c * 2);
       return innerWidth < innerHeight ? 58 : 40;
     });

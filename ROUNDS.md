@@ -931,3 +931,6 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 925 | On phones, stone walls were built of square blocks like teeth | Their stones are rounded and uneven, for 2% more to draw at most |
 | 926 | The paving at the end of the pier stopped in square dark slabs on the sand, like loose tiles | The slabs sink into the sand, and drifts cover their edges |
 | 927 | Manus's gatepost, filmed close up with the clue on it, looked like camouflage cloth | It has the fine grain of real stone, with small patches of lichen |
+| 928 | On some islands, Monday night's shot of the man on your roof was mostly a stone wall | The camera rises until it sees over the wall: you at the door, the ladder, and him above you with the lantern |
+| 929 | On some islands, grass grew up through the stone floor of the cell | Nothing grows in there |
+| 930 | Beside Manus's body and in the cell, she wiped her brow, played with her hair and stretched like on any other day | On the days somebody has died she only looks about, or holds on to her strap or her scarf |
