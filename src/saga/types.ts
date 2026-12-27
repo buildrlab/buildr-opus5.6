@@ -74,7 +74,9 @@ export type Step =
   | { do: 'tape'; goal: string; how: string; /** Stopped at the wrong place. */ wrong: StoryLine[]; right: StoryLine[] | If; clue: ClueId }
   /** Who, and then how she knows. */
   | { do: 'accuse'; to: AnyId; goal: string; opening: StoryLine[]; ask: string; suspects: Suspect[]; right: AnyId; named: StoryLine[]; claims: Claim[]; confess: StoryLine[] }
-  | { do: 'scene'; id: 'boat' | 'gale' | 'dawn' | 'bignight' | 'cell' | 'out' | 'taken' | 'slieveleague' | 'glengesh' | 'maghera' | 'fog' | 'roof' | 'morning' | 'adrift' | 'crew' | 'strand' };
+  | { do: 'scene'; id: 'boat' | 'gale' | 'dawn' | 'bignight' | 'cell' | 'out' | 'taken' | 'slieveleague' | 'glengesh' | 'maghera' | 'fog' | 'roof' | 'morning' | 'adrift' | 'crew' | 'strand' }
+  /** The last of Sunday. The goal is for whoever comes back to it. */
+  | { do: 'scene'; id: 'lamp'; goal: string };
 
 export interface Chapter {
   id: string;

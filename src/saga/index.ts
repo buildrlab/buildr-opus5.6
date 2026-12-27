@@ -21,6 +21,7 @@ import { Hud } from '../chase/hud';
 import type { Follow } from '../follow';
 import { crew, roof, strand as shore, type Seat } from '../story/perils';
 import { shutIn } from '../story/case';
+import { sunday } from '../story/saga';
 import type { Strand } from '../strand';
 import { BARE, christen, DONE, tarred } from '../game/lettering';
 import { answers } from './answers';
@@ -43,6 +44,7 @@ import { Kiosk } from './kiosk';
 import { CaveMouth } from './mouth';
 import { Overhear } from './overhear';
 import { sheepAtWindow } from './window';
+import { lampInWindow } from './lamplight';
 import { recap } from '../story/recap';
 import type { Chapter, Clue, ClueId, If, Step } from './types';
 
@@ -289,6 +291,12 @@ export class Saga {
   /** What has happened up to now, and what is next, for whoever comes back to it. */
   get sofar(): { sofar: string; next: string } {
     return recap(this.chapters, this.kept.day, this.kept.step);
+  }
+
+  /** Who the next thing in the story is to be heard from. */
+  get awaited(): AnyId | null {
+    const next = this.kept.done || !this.deps.state.week ? undefined : this.chapters[this.kept.day]?.steps.slice(this.kept.step).find((s) => s.do !== 'gather');
+    return next?.do === 'talk' ? next.to : null;
   }
 
   get at(): string | null {
@@ -790,7 +798,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     this.card.classList.add('on');
     const next = c.steps[this.kept.step];
     // Some days open on their own scene, which sees to where she is.
-    const opens = next?.do === 'scene' && next.id !== 'gale' && next.id !== 'dawn';
+    const opens = next?.do === 'scene' && next.id !== 'gale' && next.id !== 'dawn' && next.id !== 'lamp';
     if (!opens) this.wake();
     // Taken up again part of the way through: whoever was brought together is there still.
     this.deps.life.people?.keep?.(next?.do === 'talk' ? next.to : null);
@@ -3964,6 +3972,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       yield* game.tombDawn();
     }
     if (id === 'bignight') yield* this.bigNight();
+    if (id === 'lamp') yield* this.lastLamp();
     if (id === 'slieveleague' || id === 'glengesh' || id === 'maghera') yield* this.setDown(id, set);
   }
 
@@ -4460,6 +4469,31 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
       stage.cinematic(false);
     }
     ui.quiet(false);
+  }
+
+  /** Everybody is in, and it is Sunday. Somebody has to light the lamp. */
+  private *lastLamp(): Scene {
+    const { game, life, world } = this.deps;
+    const { una } = world.sites;
+    if (una) {
+      yield* this.shorten(una.position, 45);
+      yield* this.reach('Light the lamp in your window', () => una.position, 4, 'Light the lamp');
+    }
+    game.asideHush();
+    const { before, stay, go, after } = sunday;
+    yield* lampInWindow({
+      ...this.deps, scene: this.ctx.scene,
+      beat: (of, position) => this.ctx.events.emit('saga:beat', { of, position }),
+      nora: (at, yaw) => this.bring([{ id: 'nora', at, yaw, pose: 'stand' }], true),
+      feel: (mood) => life.people?.feel?.('nora', mood),
+      light: (at) => {
+        this.lamplit = this.byFire = !!at;
+        if (at) this.lit.copy(at);
+      },
+      room: (at) => !this.deps.colliders.blocks(at.x, at.y + 0.9, at.z, 0.3),
+      seaward: (from) => this.seaward(from),
+      spoken: (lines) => this.speak('nora', lines),
+    }, { before, asked: this.kept.marks.includes('leaving') ? go : stay, after });
   }
 
   /** And in the morning. What she says over it depends on the box she ticked. */

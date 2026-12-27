@@ -34,6 +34,8 @@ export interface FolkDeps {
   settled(): boolean;
   /** What she did and said in the week, if she has been through it. */
   marks?(): readonly string[];
+  /** Whoever the story has something to say through next. They have no small talk until they have said it. */
+  awaited?(): string | null;
   /** Everybody is in the yard with the band. */
   party?(): boolean;
 }
@@ -140,7 +142,7 @@ export class Folk {
       const who = people.find((p) => p.id === body.id)!;
       deps.offer({
         position: body.position, radius: REACH, rank: 0.5, mounted: true,
-        label: () => (!body.here || deps.state.asleep === body.id || !deps.free() || this.racing > 0 ? null : this.talking === body.id && deps.speaking() ? 'Go on' : this.fresh(who.id) ? `Hear ${who.called}’s news` : `Talk to ${who.called}`),
+        label: () => (!body.here || deps.awaited?.() === body.id || deps.state.asleep === body.id || !deps.free() || this.racing > 0 ? null : this.talking === body.id && deps.speaking() ? 'Go on' : this.fresh(who.id) ? `Hear ${who.called}’s news` : `Talk to ${who.called}`),
         act: () => {
           if (this.talking === body.id && deps.speaking()) deps.next();
           else this.talk(who);
