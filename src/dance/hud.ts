@@ -147,6 +147,11 @@ export class Hud {
     this.el.ring.style.setProperty('--beat', beat.toFixed(2));
   }
 
+  /** In the thick of it there are only the steps to press. */
+  busy(on: boolean): void {
+    this.root.classList.toggle('busy', on);
+  }
+
   hitting(grade: Grade): void {
     this.el.ring.className = `s-ring ${grade}`;
     this.flash = 0.16;

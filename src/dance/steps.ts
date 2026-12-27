@@ -16,11 +16,14 @@ export interface Call {
 /** Within this many seconds, nobody could tell. */
 const TRUE = 0.07;
 const REACH = 0.17;
+/** At the easiest, somebody who waits to see it land and then presses is still dancing. */
+const AFTER = 0.34;
 const PHRASE = 2;
+export const HARDEST = 4;
 
 export class Caller {
   readonly calls: Call[] = [];
-  /** 0 a step to each half bar .. 3 quick ones in between. */
+  /** 0 a step to each half bar .. 3 quick ones in between, and at 4 hardly a gap anywhere. */
   level: number;
   drive = 0.3;
   run = 0;
@@ -31,13 +34,18 @@ export class Caller {
   private sum = 0;
   private count = 0;
   /** How many steps were danced a little off the beat, on the wrong foot, or not at all. */
-  readonly slips = { loose: 0, wrong: 0, gone: 0 };
+  readonly slips = { loose: 0, wrong: 0, gone: 0, behind: 0 };
+  /** How far after the beat she has been landing lately, in seconds. */
+  behind = 0;
   private bars: number;
+  /** As far as it will go in one tune: she has to come back for the rest. */
+  private top: number;
   private seen = 0;
   private phrase: { unit: number; step: Step }[] = [];
 
   constructor(readonly set: Sitting, level: number, private random: Rng, public late: number) {
     this.level = level;
+    this.top = Math.min(HARDEST, level + 2);
     this.bars = Math.round((set.to - set.from) / set.width);
   }
 
@@ -58,6 +66,7 @@ export class Caller {
       if (this.level === 0 && last) continue;
       // A stamp or a leap finishes it.
       out.push({ unit: bar * width + half, step: last ? (this.random() < 0.5 ? 4 : 3) : (foot = other(foot)) });
+      if (this.level >= HARDEST && !last) out.push({ unit: bar * width + half + 2, step: (foot = other(foot)) });
       if (this.level >= 2 && this.random() < 0.3 + 0.2 * (this.level - 1)) {
         // The quick one before the beat: the last note of the jig's three, or half way in a reel.
         out.push({ unit: bar * width + (width === 6 ? 2 : 2), step: (foot = other(foot)) });
@@ -84,12 +93,17 @@ export class Caller {
     }
   }
 
+  /** Seconds after a step that it can still be danced. */
+  private get after(): number {
+    return this.level === 0 ? AFTER : REACH;
+  }
+
   /** Moves on to `units`, and returns how many steps have gone by without her. */
   update(units: number): number {
     const { set, calls } = this;
     this.write(Math.floor((units - set.from) / set.width) + 5);
     let missed = 0;
-    while (this.seen < calls.length && (units - calls[this.seen].at) * set.second - this.late > REACH) {
+    while (this.seen < calls.length && (units - calls[this.seen].at) * set.second - this.late > this.after) {
       const c = calls[this.seen++];
       if (c.done) continue;
       c.done = 'miss';
@@ -104,12 +118,13 @@ export class Caller {
   hit(units: number, step: Step | 0): { grade: Grade; call: Call | null } {
     const { set } = this;
     let best: Call | null = null;
-    let near = REACH;
+    let near = Infinity;
     for (let i = Math.max(0, this.seen - 1); i < this.calls.length; i++) {
       const c = this.calls[i];
-      const off = Math.abs((units - c.at) * set.second - this.late);
+      const from = (units - c.at) * set.second - this.late;
+      const off = Math.abs(from);
       if ((c.at - units) * set.second > 0.5) break;
-      if (!c.done && off < near) {
+      if (!c.done && off < near && from > -REACH && from < this.after) {
         near = off;
         best = c;
       }
@@ -117,7 +132,10 @@ export class Caller {
     if (!best) return { grade: 'miss', call: null };
     const off = (units - best.at) * set.second;
     // Slow headphones and slow screens are learned, not blamed.
-    this.late += (off - this.late) * 0.08;
+    const from = off - this.late;
+    this.behind += (from - this.behind) * 0.25;
+    if (Math.abs(from) < REACH) this.late += from * 0.08;
+    else this.slips.behind++;
     const right = best.step === step;
     const easy = this.level === 0;
     best.done = right ? (near < TRUE ? 'true' : 'near') : easy ? 'near' : 'miss';
@@ -135,7 +153,7 @@ export class Caller {
     this.most = Math.max(this.most, this.run);
     this.drive += (worth - this.drive) * 0.14;
     // Harder steps are for somebody who has been finding the right ones.
-    if (this.run && this.run % 12 === 0 && this.sure >= 12) this.level = Math.min(3, this.level + 1);
+    if (this.run && this.run % 12 === 0 && this.sure >= 12) this.level = Math.min(this.top, this.level + 1);
     else if (this.drive < 0.35 && this.level > 0) {
       this.level -= 1;
       this.drive = 0.5;

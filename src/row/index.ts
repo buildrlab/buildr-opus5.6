@@ -10,6 +10,7 @@ import type { Collider, Ctx, GameState, Life, Pastime, Sport, StoryLine, World }
 import { Currach } from '../game/currach';
 import { pick, Throng, type Seat } from '../gaa/throng';
 import { insideCollider } from '../life/nav';
+import { hands } from '../pastime/hands';
 import { Kind, Still } from '../pastime/kind';
 import { nearer } from '../pastime/small';
 import { wayTo } from '../pastime/nudge';
@@ -316,7 +317,8 @@ class Rowing implements Sport {
       hud.over(true);
     }
     const wait = this.wasPhase * STROKE;
-    hud.ring(dt, clamp((STROKE - wait) / STROKE), this.phase === 'race');
+    // It closes that bit sooner for a hand that comes down late.
+    hud.ring(dt, clamp((STROKE - wait - hands.lead) / STROKE), this.phase === 'race');
 
     this.runRivals(dt, still);
     const place = this.finished ? this.finished - 1 : this.rivals.filter((r) => r.time || r.s > this.s).length;
@@ -349,6 +351,7 @@ class Rowing implements Sport {
     // Long before the time is no attempt at it at all.
     if (off < -0.62) return;
     this.answered = which;
+    hands.pressed(off);
     // Wider for a while, for hands that are still learning it.
     const easy = 1 + 0.25 * this.owed.help;
     if (Math.abs(off) > CRAB * easy) {

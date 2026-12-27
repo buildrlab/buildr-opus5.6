@@ -8,9 +8,10 @@ import type { Rng } from '../core/rng';
 import type { Collider, Ctx, GameState, Life, Pastime, Sport, World } from '../core/types';
 import type { Play } from '../gaa/play';
 import type { Ending } from '../pastime/finish';
-import { worth } from '../game/shells';
+import { even } from '../game/form';
+import { upTo, worth } from '../game/shells';
 import { Hud, NAMES, TUNES } from './hud';
-import { Caller, type Grade, type Step } from './steps';
+import { Caller, HARDEST, type Grade, type Step } from './steps';
 
 export interface Deps {
   state: GameState;
@@ -26,8 +27,8 @@ const DOOR = { x: 1.05, z: 0.62, top: 0.13 };
 /** Metres from the middle of the ring of players. */
 const OUT = 4.1;
 /** The one thing that cost her most, and what to do about it. */
-function advice({ slips: { loose, wrong, gone }, most }: Caller, share: number): string {
-  if (share > 0.9) return `${most} steps in a row. Every twelve, the band hands you something harder.`;
+function advice({ slips: { loose, wrong, gone, behind } }: Caller): string {
+  if (behind > 8 && behind >= gone) return 'You were mostly a little late. Press as the arrow touches the ring, before it is in the middle.';
   if (gone >= wrong && gone * 4 >= loose) return `${gone} ${gone === 1 ? 'step' : 'steps'} went by without you. Even the wrong foot is better than none.`;
   if (wrong * 3 >= loose) return 'You have the beat. Now try the arrows themselves: look at the next one, not the one in the ring.';
   return 'You have the feet. Now listen for the beat, and press as the arrow fills the ring.';
@@ -229,7 +230,7 @@ class Dancer implements Sport {
     const set = this.desk?.play(kind);
     // Asked again in a moment, if they are still putting down their glasses.
     if (!set) return this.enter('wait');
-    this.caller = new Caller(set, this.level, this.random, this.late);
+    this.caller = new Caller(set, even.on ? 0 : this.level, this.random, this.late);
     this.shouted = 0;
     this.hud.word(null);
     this.hud.tip(this.level ? TIPS[kind] : this.simply);
@@ -273,12 +274,15 @@ class Dancer implements Sport {
     const turn = pressed(5) ? 1 : pressed(4) ? 3 : 0;
     this.pad = now;
     if (leave) return this.stop();
-    if (turn) return this.change(TUNES[(TUNES.indexOf(this.kind) + turn) % TUNES.length]!);
+    // Well into a tune, a stray thumb shouldn't start it all over again.
+    const busy = this.phase === 'play' && this.since > 8;
+    this.hud.busy(busy);
+    if (turn && !busy) return this.change(TUNES[(TUNES.indexOf(this.kind) + turn) % TUNES.length]!);
     const chosen = this.hud.chosen(input);
     if (chosen === 'leave') return this.stop();
     if (chosen) return this.change(chosen === 'next' ? this.following : this.kind);
     const ask = this.hud.ask();
-    if (ask) return ask === 'leave' ? this.stop() : this.change(ask);
+    if (ask && (ask === 'leave' || !busy)) return ask === 'leave' ? this.stop() : this.change(ask);
     this.hud.buttons(this.kind, input.device);
   }
 
@@ -362,14 +366,17 @@ class Dancer implements Sport {
     this.hud.lane(caller.calls, units - caller.late / set.second, set.second, units < set.from ? 0 : (1 - beat) ** 3);
     const bar = (units - set.from) / set.width;
     // Once she has the way of it, there are only her feet to look at.
-    if ((level > 0 && bar > 9) || (level === 0 && caller.most >= 8)) this.hud.tip('');
+    if (level === 0 && caller.behind > 0.14) this.hud.tip('A little sooner. Press as it <b>touches</b> the ring.');
+    else if ((level > 0 && bar > 9) || (level === 0 && caller.most >= 8)) this.hud.tip('');
     else if (bar > 5) this.hud.tip(level ? 'Press each arrow as it reaches the ring.' : this.simply);
   }
 
   private finish(desk: GuestDesk, caller: Caller): void {
     const share = caller.score;
+    const quick = caller.level >= HARDEST;
     const best = read<Record<string, number>>(BEST, {});
     const now = Math.round(share * 100);
+    const score = upTo('dance', now, quick);
     const record = now > (best[this.kind] ?? 0);
     if (record) write(BEST, { ...best, [this.kind]: now });
     this.late = caller.late;
@@ -381,14 +388,14 @@ class Dancer implements Sport {
     this.hud.word(share > 0.9 ? 'They’re standing on the benches.' : share > 0.72 ? 'Mind the hinges!' : share > 0.45 ? 'You’ll be sore tomorrow.' : 'The door has seen worse.');
     const before = best[this.kind];
     this.ending = {
-      title: `The ${NAMES[this.kind].toLowerCase()}`, result: `${now}% in time`, shells: worth('dance', now),
+      title: `The ${NAMES[this.kind].toLowerCase()}`, result: `${now}% in time`, shells: worth('dance', score),
       best: before === undefined ? undefined : record ? 'Your best yet' : `Your best is ${before}%`,
-      hint: advice(caller, share), again: 'Dance again', next: NAMES[this.following],
+      hint: share > 0.9 ? (quick ? `${caller.most} steps in a row, and those were the quickest they have.` : 'They saw that. The next one will have quicker steps in it, for the third shell.') : advice(caller), again: 'Dance again', next: NAMES[this.following],
     };
     desk.applaud(clamp(0.35 + share * 0.7));
     if (share > 0.7) desk.whoop(share);
     this.ctx.events.emit('dance:done', { position: this.stand, share, best: record });
-    this.ctx.events.emit('sport:result', { id: 'dance', score: now, note: `${caller.most} steps in a row` });
+    this.ctx.events.emit('sport:result', { id: 'dance', score, note: `${caller.most} steps in a row` });
     this.enter('rest');
   }
 

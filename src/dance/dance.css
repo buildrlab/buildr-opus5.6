@@ -36,6 +36,7 @@
 .s-pad.k4 { background: rgb(106 74 140 / 0.85); }
 [data-device='touch'] .s-pads { display: flex; }
 .s-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; pointer-events: auto; }
+.step.busy .s-bar button:not([data-ask='leave']) { opacity: 0; pointer-events: none; }
 .s-bar button.now { background: var(--lamp); border-color: var(--lamp); color: #24170a; }
 .s-bar button.now kbd { color: #24170a; border-color: rgb(36 23 10 / 0.5); background: none; }
 @media (max-width: 600px) and (min-height: 361px) {

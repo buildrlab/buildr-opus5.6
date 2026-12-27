@@ -55,13 +55,15 @@ export class Fight {
     this.tension = damp(this.tension, want, want > this.tension ? 3.6 : 4.4, dt);
     this.wind = clamp(this.wind - (dt / kind.wind) * (0.2 + 0.8 * this.tension) * (1 + 0.5 * Math.max(0, against)));
     this.out += (reeling ? -2.9 * (1 - 0.92 * clamp(strength)) : strength * (this.running ? 3.1 : 0.5)) * dt;
+    // One that is done in comes in on the swell by itself, for whoever has lost a few.
+    if (!this.running) this.out -= 1.1 * this.help * (1 - this.wind) * dt;
     this.round = clamp(this.round + this.side * strength * 0.34 * dt * (1 - 0.7 * Math.max(0, against)), -0.8, 0.8);
     if (this.out < 9) this.round = damp(this.round, 0, 0.6, dt);
 
     this.over = this.tension > 0.97 ? this.over + dt : Math.max(0, this.over - dt * 2);
     this.slack = this.tension < 0.075 ? this.slack + dt : 0;
     if (this.over > 0.32 + 0.3 * this.help || this.out > LINE) return 'snapped';
-    if (this.slack > 3.2) return 'slipped';
+    if (this.slack > 3.2 + 3 * this.help) return 'slipped';
     return this.out < HOME ? 'landed' : null;
   }
 }

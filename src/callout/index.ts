@@ -21,6 +21,7 @@ import type { PersonId } from '../story/people';
 import { clock } from '../race/hud';
 import { Hud, type Fate } from './hud';
 import { Lamps } from './lamps';
+import { even, Form } from '../game/form';
 import { Kind, Still } from '../pastime/kind';
 import { across, nearer } from '../pastime/small';
 import { wayTo } from '../pastime/nudge';
@@ -247,6 +248,9 @@ class CallOut implements Sport {
     const others = this.waters.filter((s) => s !== before || this.calls === 0);
     this.spot = others.length ? others[Math.floor(this.random() * others.length)] : before;
     this.calls++;
+    try {
+      this.brought = !!localStorage.getItem(BEST + this.ctx.seed);
+    } catch { /* storage is off: it stays gentle */ }
     this.time = this.t = this.close = 0;
     this.phase = 'call';
     this.saidNear = false;
@@ -277,7 +281,7 @@ class CallOut implements Sport {
       const a = first + (i / souls.length) * Math.PI * 2 + (this.random() - 0.5) * 0.7;
       const r = lerp(13, (SPREAD - 6) * (1 - 0.22 * this.owed.help), (i + this.random() * 0.6) / souls.length);
       s.at.set(this.spot.x + Math.sin(a) * r, 0, this.spot.z + Math.cos(a) * r);
-      s.last = COLD * (1 + 0.1 * this.owed.help) * (0.94 + 0.12 * this.random());
+      s.last = COLD * (1 + 0.15 * this.gentle - 0.4 * this.form.level) * (0.94 + 0.12 * this.random());
       Object.assign(s, { fate: 'water', left: 1, haul: -1, flash: 0, whistle: 1.5 + i * 2.3, yaw: a });
     });
     this.lamps.clear();
@@ -345,6 +349,27 @@ class CallOut implements Sport {
     this.lights(dt);
   }
 
+  /** How gently it goes with her: until she has brought all three home once, and after a bad night of it. */
+  private get gentle(): number {
+    return even.on ? 0 : Math.max(this.owed.help, this.brought ? 0 : 1);
+  }
+  private brought = false;
+  /** Seconds somebody has been within reach. */
+  private beside = 0;
+  /** Every night that goes well, the next one is colder and blows harder. */
+  private form = new Form(`${KEY}form`);
+  /** Whoever is nearest in the water. */
+  private nearest(): { soul: Soul; far: number } | null {
+    const { position } = this.deps.boat.afloat;
+    let best: { soul: Soul; far: number } | null = null;
+    for (const soul of this.souls) {
+      if (soul.fate !== 'water') continue;
+      const far = Math.hypot(soul.at.x - position.x, soul.at.z - position.z);
+      if (!best || far < best.far) best = { soul, far };
+    }
+    return best;
+  }
+
   private rowing(dt: number, input: Input, move: { x: number; y: number }): void {
     const { deps } = this;
     const { boat, player, state } = deps;
@@ -373,6 +398,20 @@ class CallOut implements Sport {
       if (Math.abs(move.x) < 0.3) want = Math.atan2(position.x - afloat.position.x, position.z - afloat.position.z);
     } else if (scene === 'haul') afloat.speed *= Math.exp(-2.4 * dt);
     else if (back) afloat.speed *= Math.exp(-1.7 * dt);
+    else if (go > 0) {
+      // A late hand turns too far, and goes round and round somebody. The bow stops at them, and for a beginner she eases off beside them.
+      const near = this.nearest();
+      if (near) {
+        const { at } = near.soul;
+        const off = angleTo(afloat.yaw, Math.atan2(at.x - afloat.position.x, at.z - afloat.position.z));
+        const asked = angleTo(afloat.yaw, want);
+        if (Math.abs(asked) < 0.35 ? this.gentle && Math.abs(off) < 0.8 : asked * off > 0 && Math.abs(off) < Math.abs(asked)) want = afloat.yaw + off;
+        if (this.gentle && near.far < 12 && Math.abs(off) < 0.9) {
+          go = near.far < NEAR ? 0 : Math.min(go, 0.4);
+          if (afloat.speed > SLOW * 0.8) afloat.speed *= Math.exp(-1.7 * dt);
+        }
+      }
+    }
     move.x = 0;
     move.y = go > 0.08 ? Math.max(0.35, go) : 0;
     input.run = true;
@@ -380,8 +419,9 @@ class CallOut implements Sport {
     player.update(dt, input, want);
     // The wind has a say in it.
     if (this.phase === 'out' && !scene && relief < 0) {
-      afloat.position.x += state.wind.x * 0.42 * dt;
-      afloat.position.z += state.wind.z * 0.42 * dt;
+      const by = (0.42 + 0.7 * this.form.level) * dt;
+      afloat.position.x += state.wind.x * by;
+      afloat.position.z += state.wind.z * by;
     }
     this.yaw = dampAngle(this.yaw, afloat.yaw, 2.2, dt);
     state.player.velocity.set(Math.sin(afloat.yaw) * afloat.speed, 0, Math.cos(afloat.yaw) * afloat.speed);
@@ -424,12 +464,21 @@ class CallOut implements Sport {
       }
       const d = Math.hypot(s.at.x - afloat.position.x, s.at.z - afloat.position.z);
       if (d < far) [near, far] = [s, d];
+      // The swell sets towards the boat, for a beginner.
+      if (this.gentle && d > 3) {
+        const by = ((this.time > 35 && souls.every((o) => o.fate !== 'aboard') ? 1.4 : 0.3 * this.gentle) * dt) / d;
+        s.at.x += (afloat.position.x - s.at.x) * by;
+        s.at.z += (afloat.position.z - s.at.z) * by;
+      }
     }
     this.close = damp(this.close, clamp((19 - far) / 8), 2, dt);
     const reach = !!near && far < NEAR * (1 + 0.2 * this.owed.help);
     const slow = Math.abs(afloat.speed) < SLOW * (1 + 0.35 * this.owed.help);
     hud.reach(reach && slow ? `${touch ? '' : `<kbd>${input.device === 'gamepad' ? 'X' : 'E'}</kbd> `}Haul ${near!.name} in` : null);
-    if (reach && slow && pressed) {
+    // Left beside her long enough, they get a hand to the side by themselves.
+    this.beside = reach && slow && this.gentle ? this.beside + dt : 0;
+    if (reach && slow && (pressed || this.beside > 3.5)) {
+      this.beside = 0;
       return this.take(near!);
     }
     const wet = souls.filter((s) => s.fate === 'water').length;
@@ -451,7 +500,7 @@ class CallOut implements Sport {
     );
     // The oars, drawn, for whoever has not found them yet or has let them go.
     const to = near?.at;
-    const lost = !(reach && slow) && to && far > 12 && (this.time < 7 || this.still.wondering);
+    const lost = !(reach && slow) && to && far > 12 && (this.time < 7 || this.still.wondering || this.gentle > 0);
     hud.nudge.show(lost ? wayTo(angleTo(this.yaw, Math.atan2(to.x - afloat.position.x, to.z - afloat.position.z)), 0.3) : '', input.device);
     souls.forEach((s, i) => hud.person(i, s.fate, s.left));
     // Nobody at the oars: the others will see to it.
@@ -782,13 +831,14 @@ class CallOut implements Sport {
       : time < best ? (best < Infinity ? `${clock(time)}. Your quickest yet, by ${(best - time).toFixed(1)} seconds.` : `${clock(time)}, and nobody the worse for it.`)
       : `${clock(time)}. Your quickest is ${clock(best)}.`;
     const cold = Math.min(...this.souls.map((s) => s.left));
-    const score = upTo('callout', [5, 45, 70, 100][aboard], best < Infinity && cold >= 0.45 && !this.owed.help);
+    const score = upTo('callout', [5, 45, 70, 100][aboard], this.form.level > 0.3 && cold >= 0.45 && !this.owed.help);
+    if (!this.owed.help || aboard < 2) this.form.raced(aboard === 3 ? 1 : aboard < 2 ? 3 : 2, 3);
     this.owed.went(aboard > 2 ? 'well' : aboard < 2 ? 'badly' : 'so-so');
     hud.ending = {
       title: aboard === 3 ? 'All three home' : aboard ? `${many} home` : 'The lifeboat got there first', result: aboard ? clock(time) : 'Nobody lost',
       shells: worth('callout', score),
       best: aboard === 3 ? (time < best ? (best < Infinity ? `Your quickest yet, by ${(best - time).toFixed(1)} seconds` : undefined) : `Your quickest is ${clock(best)}`) : undefined,
-      hint: aboard === 3 && score < 100 ? 'For the third shell, bring them all home again, with nobody\'s bar under half. Go first to whoever is coldest.'
+      hint: aboard === 3 && score < 100 && !this.deps.state.week ? this.form.level > 0.3 ? 'For the third shell, bring all three home again with nobody\'s bar under half. The nights are getting colder.' : 'The next night is colder, and blows harder. Bring all three home from it.'
         : aboard === 3 ? 'The bars over their names say who is coldest. Going to them first saves the most time.'
         : aboard === 0 ? 'Row for the nearest white flash, and let her slow down beside it. Then you can haul them in.'
         : 'Stop and watch: a jacket flashes when the lamp sweeps over it. Go first to whoever has the shortest bar.',

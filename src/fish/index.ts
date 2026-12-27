@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { ColliderIndex } from '../core/colliders';
 import { insideCollider } from '../life/nav';
 import { Kind as Kindness, Still } from '../pastime/kind';
+import { even } from '../game/form';
 import { across, nearer } from '../pastime/small';
 import type { Input } from '../core/input';
 import { clamp, damp, lerp, smooth } from '../core/math';
@@ -531,7 +532,7 @@ class Angler implements Sport {
     // Small ones are common.
     const size = random() ** 1.6;
     this.kg = lerp(...this.kind.kg, size);
-    this.fight = new Fight(this.kind, size, this.out, random, this.owed.help);
+    this.fight = new Fight(this.kind, size, this.out, random, this.help);
     this.fish.geometry = this.shape(this.kind.id);
     const scale = this.kind.long * (this.kg / this.kind.kg[1]) ** (1 / 3);
     this.fish.scale.setScalar(scale);
@@ -593,6 +594,10 @@ class Angler implements Sport {
   }
 
   private why = '';
+  /** Nobody loses their first ever for not knowing how. */
+  private get help(): number {
+    return even.on ? 0 : Math.max(this.owed.help, Object.keys(this.best).length ? 0 : 1);
+  }
   private land(): void {
     const { kind, hud, best, kg } = this;
     // The next one pulls as it should again, once two running have come in.

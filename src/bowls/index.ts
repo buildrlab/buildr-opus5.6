@@ -19,7 +19,7 @@ import type { Ending } from '../pastime/finish';
 import { CALM, buzz } from '../pastime/feel';
 import { Kind, Still } from '../pastime/kind';
 import { across, nearer } from '../pastime/small';
-import { even } from '../game/form';
+import { even, Form } from '../game/form';
 import { HALF, Iron, R } from './iron';
 
 export interface Deps {
@@ -248,15 +248,25 @@ const dg = own(new THREE.BufferGeometry());
       return 0;
     }
   }
-  private get postman(): number {
-    return Math.ceil(this.course.length / POSTMAN);
+  /** Once she has beaten him he goes out at dawn, and does it in one fewer. */
+  private form = new Form(`${KEY}:form`);
+  private get keen(): boolean {
+    return this.form.level > 0;
   }
+  private get postman(): number {
+    return Math.ceil(this.course.length / POSTMAN) - (this.keen ? 1 : 0);
+  }
+  /** Which day of his is being thrown against: no two of them went the same way. */
+  private day = 0;
+  private goes = 0;
+  /** His best as it stood when she set out. */
+  private rival = 0;
 
   /** Where the postman got to with throw number `n` on his best day, metres along. His third found the ditch. */
   private postmanAt(n: number): number {
     const { postman, course } = this;
     if (n >= postman) return course.length;
-    const share = (k: number): number => 1 + 0.16 * Math.sin(k * 2.3 + 0.7) - (k === 3 ? 0.3 : 0);
+    const share = (k: number): number => 1 + 0.16 * Math.sin(k * 2.3 + 0.7 + this.day * 1.9) - (k === 3 - (this.day % 2) ? 0.3 : 0);
     let all = 0;
     let his = 0;
     for (let k = 1; k <= postman; k++) {
@@ -298,6 +308,8 @@ const dg = own(new THREE.BufferGeometry());
 
   private afresh(): void {
     this.throws = 0;
+    this.day = even.on ? 0 : this.goes++;
+    this.rival = this.postman;
     this.still.reset();
     this.rests.length = 0;
     this.hud.rests(this.rests);
@@ -451,7 +463,7 @@ const dg = own(new THREE.BufferGeometry());
     }
     if (this.phase === 'aim' || this.phase === 'load' || this.phase === 'run') iron.position.copy(play1.hold);
     const best = this.best;
-    hud.state(this.throws, best ? `Your best is ${best}` : `The postman's best is ${this.postman}`, course.length - this.s, this.s / course.length);
+    hud.state(this.throws, best && !this.keen ? `Your best is ${best}` : `The postman's best is ${this.rival}`, course.length - this.s, this.s / course.length);
     this.tips(input.device);
   }
 
@@ -610,21 +622,26 @@ const dg = own(new THREE.BufferGeometry());
     const said = throws < this.postman ? WORDS.record : WORDS.done;
     this.spoken = said[this.told % said.length];
     if (this.three) this.threeDone();
-    const score = upTo('bowls', clamp(100 - (throws - this.postman + 1) * 9, 25, 100), !this.owed.help);
+    const score = upTo('bowls', clamp(100 - (throws - this.postman + (this.keen ? 0 : 1)) * 9, 25, 100), this.keen && !this.owed.help);
     if (!this.three) this.ctx.events.emit('sport:done', { id: 'bowls', score });
     this.go('over');
     const [ditch, short] = this.stops;
     const behind = throws - this.postman;
     // After the score, which goes by how much help there was.
+    const { postman, keen } = this;
+    const dawn = behind < 0 && !this.keen && !this.owed.help && this.form.raced(1, 3);
+    if (behind > 2) this.form.raced(3, 3);
     this.owed.went(behind > 2 ? 'badly' : behind < 1 ? 'well' : 'so-so');
     this.ending = {
       title: behind < 0 ? 'Better than the postman' : behind ? 'Home' : 'Level with the postman', result: `${throws} throws`,
       shells: worth('bowls', score),
       best: record ? (best ? 'Your best yet' : undefined) : `Your best is ${best}`,
-      hint: behind < 0 ? 'The fewer throws, the longer they will talk about it.'
+      hint: dawn ? `He heard. He will be out at dawn, and do it in ${postman - 1}. Match that for the third shell.`
+        : keen && behind < 1 ? `That was the best he has in him. Nobody has ever done it in ${Math.min(throws, best || throws) - 1}.`
+        : behind < 0 ? 'The fewer throws, the longer they will talk about it.'
         : ditch > 1 && ditch >= short ? `${ditch} throws finished in the grass. Lean on it as it comes to the corner, before it gets there.`
         : short > 1 ? `${short} throws were short. Hold until the bar is all but full, then let go.`
-        : `The postman does it in ${this.postman}. Aim for the inside of the bend, and let the road carry it round.`,
+        : `The postman does it in ${postman}. Aim for the inside of the bend, and let the road carry it round.`,
       again: 'Bowl again',
     };
   }
