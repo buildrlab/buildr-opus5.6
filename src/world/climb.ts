@@ -237,12 +237,12 @@ export class Climb {
       const s = this.stones.geometry.boundingSphere!, away = this.ctx.camera.position.distanceTo(s.center) - s.radius;
       this.heap.visible = away < 260; this.stones.castShadow = this.ctx.quality !== 'low' && away < 70;
     }
-    const p = state.player.position, wake = state.lit >= 4, n = this.lamps.length, a = this.on.array as Float32Array;
+    const p = state.player.position, wake = state.lit >= 4 && !state.week, n = this.lamps.length, a = this.on.array as Float32Array;
     let moved = false;
     for (let i = 0; i < this.lamps.length; i++) {
       const l = this.lamps[i], dx = l.x - p.x, dz = l.z - p.z;
-      if (!l.lit && ((wake && dx * dx + dz * dz < 64) || state.lit >= 5)) l.lit = true;
-      if (l.lit && !wake) l.lit = false; // a new night on the same island
+      if (!l.lit && ((wake && dx * dx + dz * dz < 64) || (wake && state.lit >= 5))) l.lit = true;
+      if (l.lit && !wake) l.lit = false; // a new night on the same island, or the week, in which nobody lights the way to the lens
       const to = l.lit ? 1 : 0;
       if (l.on === to) continue;
       l.on = Math.abs(to - l.on) < 0.004 ? to : l.on + (to - l.on) * Math.min(1, dt * 1.6);

@@ -1002,3 +1002,4 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 996 | Long grass stood up like bamboo, and at night the rushes were strips of paper. | It grows unevenly and hangs over, and the rushes are thinner. |
 | 997 | At night the lamps in the village and at the pub lit nothing. | They light the walls and the yard. |
 | 998 | They said they had carried Manus up the hill, but there was nothing to see there. | There is a grave in the far field, with his name on a plain cross and flowers in a jam jar. |
+| 999 | On Monday night a string of lamps burned along the hill while she followed one man's lantern through the dark. | His is the only light on the hill. |
