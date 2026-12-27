@@ -387,7 +387,7 @@ export class Week {
     const c = this.ctx.camera.position, night = Math.max(0, (A[3] - 0.25) / 0.75), L = this.left;
     let best = null as null | (typeof this.pools)[number], d = 70;
     for (const p of this.pools) { const e = Math.hypot(p.at.x - c.x, p.at.z - c.z); if (e < d) { d = e; best = p; } }
-    if (!best || night < 0.01) return;
+    if (!best || night < 0.03) return;
     const near = Math.min(1, (70 - d) / 18), s = Math.sin(best.at.yaw), k0 = Math.cos(best.at.yaw), t = this.ctx.uniforms.uTime.value; let n = 0; const most = this.ctx.quality === 'low' ? 4 : 6; // (each is worked out for every point of the picture)
     const put = (v: V3, w: number) => {
       if (n >= most) return; const x = best!.at.x + v[0] * k0 + v[2] * s, z = best!.at.z - v[0] * s + v[2] * k0, o = S + n * 4;

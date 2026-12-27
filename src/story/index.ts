@@ -544,6 +544,10 @@ export const story: Story = {
       [{ text: 'Cloigtheach, Gran called it. The bell house.', hold: 4.0 }, { text: 'There is no bell, and not much house.', hold: 3.4 }],
       [{ text: 'They put the door up there, out of reach.', hold: 3.6 }, { text: 'Then somebody left a ladder.', hold: 3.0 }],
     ],
+    grave: [
+      [{ text: 'M. Friel. He would have said the M was plenty.', hold: 4.2 }, { text: 'Sixty years he minded this field. It can mind him now.', hold: 4.4 }],
+      [{ text: 'They put him in his own field, with his back to his own wall.', hold: 4.4 }, { text: 'Nobody will move him off it now.', hold: 3.2 }],
+    ],
   },
 
   weekly: {

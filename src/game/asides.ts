@@ -111,6 +111,8 @@ export class Asides {
       if (this.wreck && state.tide < -2 && Math.hypot(x - this.wreck.x, z - this.wreck.z) < 9) this.want('wreck');
       const thorn = this.world.object?.userData.thorn?.position as { x: number; z: number } | undefined;
       if (thorn && Math.hypot(x - thorn.x, z - thorn.z) < 13) this.want('thorn');
+      const lies = this.state.buried ? this.world.sites.farField?.grave?.position : null;
+      if (lies && Math.hypot(x - lies.x, z - lies.z) < 7) this.want('grave');
       const pitch = this.world.sites.pitch;
       if (pitch && Math.hypot(x - pitch.position.x, z - pitch.position.z) < pitch.width * 0.6) this.want('pitch');
       const groves = this.world.object?.userData.groves as { x: number; z: number; r: number }[] | undefined;

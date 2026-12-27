@@ -77,6 +77,8 @@ export interface GameState {
   asleep?: AnyId | null;
   /** From the morning Manus is found until it is known who did it: no games, no small talk, and she makes no jokes about goats. */
   grave?: boolean;
+  /** Manus is home, and lies in his own field. */
+  buried?: boolean;
   /** 0..1 while the player holds a beam on what it should find. */
   catching: number;
   /** True while a camera scene plays or the title shows; hide nothing, but do not grab attention. */
@@ -508,7 +510,7 @@ export interface Sites {
   alley?: Spot;
   /** Manus Friel's field on the north side. The spot is where she comes in to it, facing him. He lies at `body`, turned `lie`, along the foot of the wall between
    *  his land and Packie's. Each clue is where she has to stand near to look at it, all within 14 m of him and at least 2.5 m apart. */
-  farField?: Spot & { body: THREE.Vector3; lie: number; clues: Record<'stick' | 'moss' | 'raddle' | 'docket', THREE.Vector3>; /** The things themselves, where `clues` is where to stand for them */ lies?: { stick: THREE.Vector3; moss: THREE.Vector3 } };
+  farField?: Spot & { body: THREE.Vector3; lie: number; clues: Record<'stick' | 'moss' | 'raddle' | 'docket', THREE.Vector3>; /** The things themselves, where `clues` is where to stand for them */ lies?: { stick: THREE.Vector3; moss: THREE.Vector3 }; /** Where one stands at his grave, facing the cross, once he is `buried` */ grave?: { position: THREE.Vector3; yaw: number } };
   /** The old coastguard lock-up near the pier: outside its door, `yaw` in to it. `cell` is where she stands inside, with the door shut; `table` the middle of the table in the outer room,
    *  she sits on the side at `yaw`. The spots inside are where she has to stand. */
   lockup?: Spot & { cell: Spot; door: THREE.Vector3; window: THREE.Vector3; /** Outside the window, where somebody can stand and be seen from the cell. */ under: Spot; wall: THREE.Vector3; bunk: THREE.Vector3; table: Spot };
@@ -941,7 +943,7 @@ export type AsideId =
   | 'wreck' | 'sheep' | 'seal' | 'hare' | 'puffin' | 'dolphin' | 'whale' | 'heather' | 'high' | 'swim' | 'rain' | 'idle' | 'dusk' | 'wall' | 'fire' | 'thorn'
   | 'pitch' | 'point' | 'two' | 'goal' | 'wide' | 'saved'
   | 'ride' | 'gallop' | 'pony' | 'stag' | 'deer' | 'goat' | 'fox' | 'eagle' | 'owl' | 'grove' | 'otter' | 'swallow' | 'lough'
-  | 'tau' | 'turf' | 'tower'
+  | 'tau' | 'turf' | 'tower' | 'grave'
   | 'album' | 'albumFull' | 'afloat' | 'offshore' | 'shark' | 'seals' | 'rainbow';
 
 /** Where each instrument of the session is. */
