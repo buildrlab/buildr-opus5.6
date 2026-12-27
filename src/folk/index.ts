@@ -140,7 +140,7 @@ export class Folk {
       const who = people.find((p) => p.id === body.id)!;
       deps.offer({
         position: body.position, radius: REACH, rank: 0.5, mounted: true,
-        label: () => (!body.here || deps.state.asleep === body.id || !deps.free() || this.racing > 0 ? null : this.talking === body.id && deps.speaking() ? 'Go on' : `Talk to ${who.called}`),
+        label: () => (!body.here || deps.state.asleep === body.id || !deps.free() || this.racing > 0 ? null : this.talking === body.id && deps.speaking() ? 'Go on' : this.fresh(who.id) ? `Hear ${who.called}’s news` : `Talk to ${who.called}`),
         act: () => {
           if (this.talking === body.id && deps.speaking()) deps.next();
           else this.talk(who);
@@ -227,14 +227,21 @@ export class Folk {
 
   /** One thing that has happened since the week, from each of them on each new morning. */
   private news(id: PersonId): StoryLine[] | undefined {
-    const { kept, deps } = this;
-    if (deps.state.weekDay !== 8) return undefined;
+    const { kept } = this;
     const was = (kept.news ??= {})[id] ?? { told: 0, on: -1 };
-    if (was.on === (kept.mornings ?? 0)) return undefined;
-    const lines = newsFrom(id, was.told, deps.marks?.() ?? []);
+    const lines = this.fresh(id);
     if (lines) kept.news[id] = { told: was.told + 1, on: kept.mornings ?? 0 };
     return lines;
   }
+  /** What they have to tell her this morning, if she has not heard it yet. */
+  private fresh(id: PersonId): StoryLine[] | undefined {
+    const { kept, deps } = this;
+    if (deps.state.weekDay !== 8) return undefined;
+    const was = kept.news?.[id] ?? { told: 0, on: -1 };
+    return was.on === (kept.mornings ?? 0) ? undefined : newsFrom(id, was.told, deps.marks?.() ?? []);
+  }
+  /** A new morning she has not been told about yet. */
+  private woke = false;
   /** The hour when it was last looked at, once the week is over: it is another morning whenever the sun has come up, and whenever she comes back to the island. */
   private hour = -1;
   private morning(): void {
@@ -243,6 +250,7 @@ export class Folk {
     this.hour = this.deps.state.dayTime % 1;
     if (hour >= 0 && !(hour < 0.25 && this.hour >= 0.25 && this.hour < 0.5)) return;
     this.kept.mornings = (this.kept.mornings ?? 0) + 1;
+    this.woke = true;
     save(this.ctx.seed, this.kept);
   }
 
@@ -405,6 +413,10 @@ export class Folk {
     if (!folk) return;
     const { state } = deps;
     this.morning();
+    if (this.woke && deps.free()) {
+      this.woke = false;
+      if (folk.list.some((p) => this.fresh(p.id))) deps.toast('A new morning. Your neighbours have news');
+    }
     if (state.lit !== this.lit) {
       this.lit = state.lit;
       folk.lit(state.lit);

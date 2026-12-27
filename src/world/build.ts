@@ -55,6 +55,8 @@ class Int8s {
 
 /** How much of a stone's left, its right and its top has nothing against it, 0 to 1 */
 export type Bare = [number, number, number];
+/** The eight corners a field stone is cut from */
+const SIDES = [[1, -0.52], [1, 0.52], [0.68, 1], [-0.62, 1], [-1, 0.52], [-1, -0.52], [-0.70, -1], [0.62, -1]];
 /** How dark the side of a stone is, well in between its faces, for each of its eight sides. stones.ts has the same. */
 const sideDark = (i: number, [left, right, above]: Bare, cope: boolean) => {
   const end = i === 0 || i === 1 || i === 7 ? right : i === 2 || i === 6 ? 0 : left, e = i === 2 ? above : i === 1 || i === 3 ? Math.max(end, above * 0.75) : end;
@@ -319,7 +321,7 @@ export class Builder {
     const go = (px: number, py: number, pz: number) => { [py, pz] = [py * cx - pz * sx, py * sx + pz * cx]; [px, py] = [px * cz - py * sz, px * sz + py * cz]; return [px * ct + pz * st, py, -px * st + pz * ct]; };
     const at = (v: number[]) => [x + v[0], y + v[1], z + v[2]], dirOf = (a: number, b: number, c: number) => { const v = go(a, b, c), l = 1 / (Math.hypot(v[0], v[1], v[2]) || 1); return v.map((q) => q * l); };
     // blunt corners, each cut back by its own amount
-    const S = [[1, -0.52], [1, 0.52], [0.68, 1], [-0.62, 1], [-1, 0.52], [-1, -0.52], [-0.70, -1], [0.62, -1]], ring = S.map(([u, v], i) => {
+    const S = SIDES, ring = S.map(([u, v], i) => {
       const k = 1.04 - 0.24 * R[i], e = (R[i + 8] - 0.5) * 0.44;
       return [(u * k + (Math.abs(u) < 1 ? e : 0)) * w * 0.5, h * 0.5 + (v * k + (Math.abs(v) < 1 ? e : 0)) * h * 0.5];
     });
@@ -351,6 +353,30 @@ export class Builder {
       for (let k = 1; k < bands.length; k++) for (const [e, c] of [[k - 1, i], [k, i], [k, n], [k - 1, i], [k, n], [k - 1, n]]) this.vert(bands[e].P[c], bands[e].N[c], shade, way, e && e < last ? dim : rim);
     }
     this.heart = null;
+  }
+  /**
+   * The same stone for a phone, for no more than a box would cost. Shut in on every side it is only its front and its back, and the paint shader rounds them
+   * and darkens the joint; what shows against the sky has its corners cut and its sides closed. `thin` is for a wall with nothing dark in the heart of it: there every side is closed.
+   */
+  pebble(x: number, y: number, z: number, w: number, h: number, d: number, o: { turn: number; roll: number; tilt: number; shade: number; bare: Bare; run: number[]; cope?: boolean; thin?: boolean }) {
+    const { turn, roll, tilt, shade, run: R, cope = false } = o, [left, right, above] = o.bare.map((q) => (q > 0.15 ? q : 0)), open = left + right + above > 0;
+    const ct = Math.cos(turn), st = Math.sin(turn), cx = Math.cos(tilt), sx = Math.sin(tilt), cz = Math.cos(roll), sz = Math.sin(roll);
+    const go = (px: number, py: number, pz: number) => { [py, pz] = [py * cx - pz * sx, py * sx + pz * cx]; [px, py] = [px * cz - py * sz, px * sz + py * cz]; return [px * ct + pz * st, py, -px * st + pz * ct]; };
+    const S = open ? SIDES : [[1.02, -1.02], [1.02, 1.02], [-1.02, 1.02], [-1.02, -1.02]], n = S.length;
+    const ring = S.map(([u, v], i) => { const k = open ? 1.05 - 0.17 * R[i] : 1 + 0.05 * R[i]; return [u * k * w * 0.5, h * 0.5 + v * k * h * 0.5 - (above && v > 0 ? h * 0.08 * v : 0)]; });
+    const looks = (more: number) => { const a = (turn + Math.atan2(this.s, this.c) + more) / Math.PI; return -60 - (Math.round((a - Math.floor(a)) * 64) % 64) * 0.25; };
+    // how far across it each corner is, for the rounding: less where nothing stands against it, for there is no joint there to be dark
+    const at = S.map(([u, v]) => [Math.max(-1, Math.min(1, u)) * (1 - 0.24 * (u > 0 ? right : left)), Math.max(-1, Math.min(1, v)) * (v > 0 ? 1 - 0.24 * above : 1)]);
+    const P = [1, -1].map((m) => { const deep = d * (0.37 + 0.10 * R[m > 0 ? 18 : 19]) * m; return ring.map((q) => { const v = go(q[0], q[1], deep); return [x + v[0], y + v[1], z + v[2]]; }); });
+    for (const m of [0, 1]) { const N = go(0, 0, m ? -1 : 1), e = m ? -1 : 1; for (let k = 1; k < n - 1; k++) for (const i of m ? [0, k + 1, k] : [0, k, k + 1]) this.vert(P[m][i], N, shade, 30 + at[i][0] * e, at[i][1]); }
+    if (!open && !o.thin) return;
+    const end = looks(Math.PI / 2);
+    for (let i = 0; i < n; i++) {
+      const side = open ? i : [0, 2, 4, 6][i], e = side < 2 || side === 7 ? right : side === 2 || side === 6 ? 0 : left; if (side === 6 || (!o.thin && !(side === 2 ? above : side === 1 || side === 3 ? above || e : e))) continue;
+      const j = (i + 1) % n, a = ring[i], b = ring[j], N = [a, b].map((q) => go(q[0] / w, (q[1] - h * 0.5) / h, 0)), up = go(b[1] - a[1], a[0] - b[0], 0)[1] / Math.hypot(b[0] - a[0], b[1] - a[1]), way = up > 0.72 ? -100 : end, // laid from above only where it lies fairly level: on a steep side that would draw one speck out into a plain patch
+        dim = Math.min(side === 2 && above ? 1 : 0.8, sideDark(side, [left, right, above], cope));
+      for (const [f, c] of [[0, i], [1, i], [1, j], [0, i], [1, j], [0, j]]) this.vert(P[f][c], N[c === i ? 0 : 1], shade, way, dim);
+    }
   }
   /** What a rounded stone was made from, in the order stones.ts reads it, unless it is too big for the wall to say where its middle is */
   private keep(x: number, y: number, z: number, w: number, h: number, d: number, turn: number, roll: number, tilt: number, shade: number, lid: number, bare: Bare, cope: boolean, crown: boolean, R: number[]) {
@@ -581,15 +607,15 @@ export class Builder {
     // where a wall ends whole, every other course reaches out past it, to bind with whatever it meets there
     const whole = [0, total].map((s) => { const p = pts[s ? pts.length - 1 : 0]; return !o.top || o.top(s ? 1 : 0, p[0], p[1]) >= 0.75; }), wall = new Courses(laid, size), bound = (q: Laid) => !q.broken && ((whole[0] && q.s < q.half * 1.7) || (whole[1] && q.s > total - q.half * 1.7)), under = (q: Laid) => !!o.hole && [-0.8, 0, 0.8].some((k) => o.hole!((q.s + k * q.half) / total, q.y0 - q.g - rh * 0.4, q.s + k * q.half));
     wall.settle(rh, under, bound);
-    if (!this.coarse && !o.hole) {
+    if (!o.hole) {
       // the heart of it: what shows between the stones low down is the dark, not the field beyond
       const G = (x: number, z: number) => (o.ground ? o.ground(x, z) : 0); let s0 = 0;
       for (let i = 1; i < pts.length; i++) {
-        const [ax, az] = pts[i - 1], [bx, bz] = pts[i], l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(l / (o.top ? 0.8 : 1.6))), side = [-(bz - az) / l, 0, (bx - ax) / l], way = (Math.atan2(side[0], side[2]) + Math.atan2(this.s, this.c)) / Math.PI, looks = -60 - (Math.round((way - Math.floor(way)) * 64) % 64) * 0.25;
+        const [ax, az] = pts[i - 1], [bx, bz] = pts[i], l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(l / (o.top && !this.coarse ? 0.8 : 1.6))), side = [-(bz - az) / l, 0, (bx - ax) / l], way = (Math.atan2(side[0], side[2]) + Math.atan2(this.s, this.c)) / Math.PI, looks = -60 - (Math.round((way - Math.floor(way)) * 64) % 64) * 0.25;
         for (let k = 0; k < n; k++) {
-          const P = [k / n, (k + 1) / n].map((u) => { const x = ax + (bx - ax) * u, z = az + (bz - az) * u; return { x, z, g: G(x, z), t: height * (o.top ? o.top((s0 + l * u) / total, x, z) : 1) - rh * 1.5 }; }), [p, q] = P;
+          const P = [k / n, (k + 1) / n].map((u) => { const x = ax + (bx - ax) * u, z = az + (bz - az) * u; return { x, z, g: G(x, z), t: height * (o.top ? o.top((s0 + l * u) / total, x, z) : 1) - rh * (this.coarse ? 1 : 1.5) }; }), [p, q] = P;
           // it stops well under the lowest stone left along here, or it would stand up black against the sky
-          const full = wall.least(Math.max(s0 + (l * k) / n - 0.1, size * 0.3), Math.min(s0 + (l * (k + 1)) / n + 0.1, total - size * 0.3)) - rh * 0.75; p.t = Math.min(p.t, full - p.g); q.t = Math.min(q.t, full - q.g);
+          const full = wall.least(Math.max(s0 + (l * k) / n - 0.1, size * 0.3), Math.min(s0 + (l * (k + 1)) / n + 0.1, total - size * 0.3)) - rh * (this.coarse ? 0.45 : 0.75); p.t = Math.min(p.t, full - p.g); q.t = Math.min(q.t, full - q.g);
           if (p.t < 0.05 || q.t < 0.05) continue;
           for (const m of [1, -1]) { const N = side.map((v) => v * m), ox = N[0] * thick * 0.19, oz = N[2] * thick * 0.19, V = [[p.x + ox, p.g - 0.1, p.z + oz], [q.x + ox, q.g - 0.1, q.z + oz], [q.x + ox, q.g + q.t, q.z + oz], [p.x + ox, p.g + p.t, p.z + oz]]; for (const j of m > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) this.vert(V[j], N, 1, looks, 2); }
         }
@@ -607,14 +633,14 @@ export class Builder {
         if (lim < 0.92 || o.hole?.(t, height, s)) continue;
         this.color = base;
         const tall = size * (0.5 + r() * 0.35), how = { turn: Math.atan2(-(b[1] - a[1]), b[0] - a[0]), roll: (r() - 0.5) * 0.5, shade: 0.7 + r() * 0.5, worn: true }, foot = (o.ground ? o.ground(x, z) : 0) + height * 0.97;
-        const run = draw(this.coarse ? 24 : 32), item: Laid = { s, half: size * 0.25, y0: foot - tall * 0.08, y1: foot + tall * 0.9, g: 0, row: rows, broken: false, along: [1, 0], size: this.coarse ? [x, foot, z, size * 0.4, tall, thick * 0.95] : [x, foot - tall * 0.08, z, size * 0.50, tall * 1.08, thick * 1.0], how: { ...how, tilt: 0, lid: 1 }, jit: 0.22, color: base, run, on: true, cope: true };
+        const run = draw(this.coarse ? 24 : 32), item: Laid = { s, half: size * 0.25, y0: foot - tall * 0.08, y1: foot + tall * 0.9, g: 0, row: rows, broken: false, along: [1, 0], size: this.coarse ? [x, foot - tall * 0.08, z, size * 0.52, tall * 1.08, thick * 0.95] : [x, foot - tall * 0.08, z, size * 0.50, tall * 1.08, thick * 1.0], how: { ...how, roll: how.roll * (this.coarse ? 0.6 : 1), tilt: 0, lid: 1 }, jit: 0.22, color: base, run, on: true, cope: true };
         if (wall.holds(item, rh)) wall.add(item);
       }
     }
     for (const q of laid) {
       if (!q.on) continue;
       this.color = q.color; const bare = wall.bare(q, rh);
-      if (this.coarse) { this.box(...q.size, { jit: q.jit, round: true, ...q.how, bare: q.cope ? undefined : bare, run: q.run }); continue; }
+      if (this.coarse) { this.pebble(...q.size, { ...q.how, bare, run: q.run, cope: q.cope, thin: !!o.hole || (!q.cope && (q.broken || !!o.top && (bare[0] + bare[1] + bare[2] > 0 || q.y1 - q.g > (o.top(q.s / total, q.size[0], q.size[2]) * height - rh * 1.4)))) }); continue; }
       const open = q.how.lid === 1 || bare[2] >= 0.5; if (open && !q.cope) bare[2] = Math.max(bare[2], 0.7);
       this.cobble(...q.size, { ...q.how, lid: open ? 1 : 0.12, bare, run: q.run });
     }
@@ -730,6 +756,9 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           float way = vEdge.x < -50.0 ? floor((-60.0 - vEdge.x) * 4.0 + 0.5) * 0.0490874 : floor(atan(fc.x, fc.z) * 1.27324 + 0.5 + rg * 0.6) * 0.785398;
           skTan = (vEdge.x < -50.0 ? vEdge.x < -90.0 || bn.y + (texture2D(tNoise, vWP.xz * 1.7 + vWP.y).a - 0.5) * 0.5 > 0.62 : abs(fc.y) + rg * 0.35 > 1.25 * length(fc.xz)) ? vec3(0.0) : vec3(cos(way), 0.0, -sin(way));
           tq = skTan.x == 0.0 && skTan.z == 0.0 ? vWP.xz : vec2(dot(vWP, skTan), vWP.y); }
+        ${table ? '' : `float pebble = 0.0; if (vEdge.x > 28.0 && vEdge.x < 32.0) { // a flat front, made to look the round stone it stands for
+          vec2 e = vec2(vEdge.x - 30.0, vEdge.y), odd = fract(vColor.r * vec2(913.7, 571.3)) - 0.5; float slab = max(abs(e.x), abs(e.y)); // no two the same: each leans its own way, with one end or one side fuller than the other
+          e *= 1.0 + e.yx * odd * 0.42; e += (texture2D(tNoise, tq * 0.62 + odd).rg - 0.5) * 0.30; vec2 e2 = abs(e); e2 *= e2 * sqrt(e2); pebble = max(pow(e2.x + e2.y, 0.4), smoothstep(0.84, 0.99, slab)); soft = normalize(bn + (skTan * e.x + vec3(0.0, e.y, 0.0)) * smoothstep(0.35, 1.0, pebble) * 0.95); }`}
         if (vEdge.x > 50.0) tq = vEdge;
         float na = texture2D(tNoise, tq * 0.09).r, nb = texture2D(tNoise, tq * 0.42).a, nc = texture2D(tNoise, tq * vec2(0.35, 0.07)).r;
         vec3 bc = diffuseColor.rgb;
@@ -754,7 +783,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           float cob = step(1.035, vSurf), bas = step(1.015, vSurf) * (1.0 - cob), bare = 1.0 - 0.80 * step(1.005, vSurf) * (1.0 - bas); // basalt, and flags that feet keep clean
           if (abs(vEdge.x) + abs(vEdge.y) > 1e-4) wrap = tq + 0.37; // a dressed stone has faces, and on some walls the slanting picture below runs along them in stripes
           na = texture2D(tNoise, wrap * 0.09).r; nb = texture2D(tNoise, wrap * 0.42).a; // on a boulder, patches that run round a corner
-          vec2 ed = (vEdge.x < -50.0 ? vec2(0.0) : abs(vEdge)) + (texture2D(tNoise, tq * 0.20).r - 0.5) * 0.12;
+          vec2 ed = (vEdge.x < -50.0 || vEdge.x > 28.0 ? vec2(0.0) : abs(vEdge)) + (texture2D(tNoise, tq * 0.20).r - 0.5) * 0.12;
           bc *= 1.0 - 0.72 * (1.0 - 0.8 * smoothstep(0.35, 0.8, soft.y) * (1.0 - bas)) * smoothstep(0.76, 1.06, length(pow(max(ed, 0.0), vec2(5.0))) * 0.9 + 0.12); // a joint is dark because it is shut in: not along a top open to the sky
           // a boulder darkens toward the ground: going by its colour there drew its grain out into ripples
           float own = abs(vEdge.x) + abs(vEdge.y) > 1e-4 ? vColor.r : 0.0;
@@ -766,7 +795,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
             bc *= mix(vec3(1.0), g.c / vec3(0.189, 0.186, 0.176), mix(0.46, 0.12, cob)) * mix(0.82, 1.0, g.o); fine = mix(fine, g.h * 1.1, 0.5);
             float close = smoothstep(2.8, 1.0, distance(vWP, cameraPosition)); vec2 dl = g.s * mix(0.34, 0.05, cob);
             if (close > 0.01) { Bit g3 = skGrain(tq * 1.13 + own * 19.0, gu, gv, 2.0, 0.82, 1.0); bc *= mix(vec3(1.0), g3.c / vec3(0.189, 0.186, 0.176), 0.40 * close) * mix(1.0, g3.o, 0.4 * close); dl += g3.s * mix(0.12, 0.04, cob) * close; } // right beside the eye, the same again at a quarter the size
-            skDent = lvl ? vec3(-dl.x, 0.0, -dl.y) : -skTan * dl.x - vec3(0.0, dl.y, 0.0);
+            skDent = lvl ? vec3(-dl.x, 0.0, -dl.y) : -skTan * dl.x - vec3(0.0, dl.y, 0.0);${table ? '' : ' if (pebble > 0.0) skDent += soft - bn;'}
           }
           float hand = smoothstep(1.25, 0.55, distance(vWP, cameraPosition)) * (1.0 - bas), crack = 0.0, chalk = 0.5; // held up to the eye, and nowhere else
           if (hand > 0.0) { // what the rock is made of: grains that locked together as it cooled, drawn out into bands, glassy or milky, and flakes of black mica that catch the light
@@ -1096,6 +1125,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 o = vec2(float(i), float(j)), c = mod(hi + o, 233.0), h = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453), v = o + 0.12 + 0.76 * h - hf; float d = dot(v, v); if (d < d1) { d2 = d1; d1 = d; id = h; } else d2 = min(d2, d); }
           bc = vec3(0.150, 0.146, 0.136) * (0.30 + 0.60 * id.x + 0.30 * nb) * smoothstep(0.0, 0.17, sqrt(d2) - sqrt(d1)) * (1.0 - 0.8 * d1) * 1.35;
         } else if (vEdge.x < -50.0) bc *= 1.0 - vEdge.y; // how shut in a rounded stone is at its rim; not in its own colour, which the pictures on it are placed by
+        ${table ? '' : 'bc *= 1.0 - 0.84 * smoothstep(0.80, 1.02, pebble + (nb - 0.5) * 0.12);'}
         diffuseColor.rgb = bc;
         totalEmissiveRadiance += glowCol * glowing * 2.6;`);
   };

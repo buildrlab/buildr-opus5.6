@@ -65,7 +65,7 @@
 #ui:not([data-device='keyboard']) .walks kbd { display: none; }
 [data-device='touch'] .walks button { min-height: 44px; padding: 4px 15px; font-size: 16px; }
 #ui:not([data-device='keyboard']) .walks button { padding-left: 15px; }
-@media (max-width: 640px) { .walks { left: auto; right: var(--safe); top: calc(var(--edge) + 56px); flex-direction: column; gap: 6px; } .walks button { min-height: 44px; } .week:not(.sport)[data-device='touch'].playing:not(.scene) .say { margin-top: 124px; } }
+@media (max-width: 640px) { .walks { left: auto; right: var(--safe); top: calc(var(--edge) + 56px); flex-direction: column; gap: 6px; } .walks button { min-height: 44px; } .week:not(.sport)[data-device='touch'].playing:not(.scene) .say { margin-top: 96px; min-height: 106px; align-content: end; } } /* three lines grow upwards, off the face of whoever is talking */
 
 /* The far field: her notebook, the sergeant's patience, and Ingrid's recorder. */
 .slip { position: absolute; right: var(--safe); top: calc(var(--edge) + 62px); width: min(310px, 74vw); padding: 13px 18px 14px; color: var(--ink); background: repeating-linear-gradient(transparent 0 25px, rgb(58 88 120 / 0.22) 25px 26px) 0 12px, #f1ead5; border-left: 3px solid #b0413a; box-shadow: 0 10px 30px rgb(0 0 0 / 0.5); rotate: 1.2deg; animation: tuck 0.55s cubic-bezier(0.2, 0.9, 0.3, 1) both; transition: opacity 0.6s, translate 0.6s; pointer-events: none; }

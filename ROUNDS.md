@@ -915,3 +915,6 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 909 | Animals called out over people who were talking | They keep quieter |
 | 910 | Once the week was over, the eight islanders repeated themselves | Each has four to six new things to say, one each new morning, following from your choices |
 | 911 | Fifteen lines had to be read twice | They are plain, such as Colm's about Nóra's blank form: "If she leaves it blank, he has to put her down as going." |
+| 912 | After the week nothing showed that anybody had something new to say, so it was easy to miss | A new morning says so, and the button reads "Hear Nóra's news" until you have heard it |
+| 913 | On phones, grass across a field came in short thick clumps | More blades and thinner ones, for about 1% more to draw |
+| 914 | On an upright phone, a line three rows long came down over the face of whoever said it | Long lines grow upwards, and faces stay clear |

@@ -372,7 +372,7 @@ export class Plants {
       // three finenesses of grass, each finer as it comes to the eye; the coarse ones, whose blades are one stiff
       // piece, stand back from it
       { size: n(36, 30, 24), count: n(7600, 4800, 4000), geo: tuft(low ? 4 : 5, 2, 0.13, r), kind: 0, height: 0.52, width: n(0.02, 0.026, 0.027), thin: n(14, 14, 10) },
-      { size: n(96, 84, 64), count: n(15000, 9500, 5200), geo: tuft(4, 1, 0.34, r), kind: 0, height: 0.62, width: n(0.062, 0.068, 0.08), thin: 26, inner: low ? 0 : 7 },
+      { size: n(96, 84, 64), count: n(15000, 9500, 7200), geo: tuft(4, 1, 0.34, r), kind: 0, height: n(0.62, 0.62, 0.56), width: n(0.062, 0.068, 0.056), thin: 26, inner: low ? 0 : 7 },
       { size: n(300, 220, 150), count: n(26000, 11000, 3000), geo: tuft(3, 1, 0.9, r), kind: 0, height: 0.85, width: n(0.13, 0.15, 0.2), thin: 60, inner: low ? 18 : 15 },
       low ? { size: 60, count: 2200, geo: clump(4, 0.17, r), kind: 1, height: 0.25, width: 0.085, thin: 26, inner: 8 }
         : { size: n(110, 90, 60), count: n(8000, 4600, 1500), geo: tuft(9, 1, 0.42, r), kind: 1, height: 0.46, width: n(0.055, 0.06, 0.09), thin: n(22, 20, 14), inner: 8 },
