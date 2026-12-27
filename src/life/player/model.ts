@@ -5,7 +5,7 @@ import { Rig, clamp, smooth, type BoneDef } from '../rig';
 import { ease, share } from '../halfway';
 import { mirror, sculpt, smoothWeights, toGeometry, type Prim, type V3 } from '../sculpt';
 import { Cloth, Sheet } from '../cloth';
-import { flesh, leather as grained, woolly } from './fabric';
+import { flesh, plainFlesh, leather as grained, woolly } from './fabric';
 import { tailor } from './dress';
 import { growHair, type Hair } from './hair';
 import { thinned } from '../thin';
@@ -232,7 +232,8 @@ export function buildKeeper(quality: 'low' | 'medium' | 'high'): KeeperModel {
     return ball;
   });
   const skinM = std(SKIN, 0.6);
-  if (!low) flesh(skinM);
+  if (low) plainFlesh(skinM);
+  else flesh(skinM);
   const scrap: { dispose(): void }[] = [];
   const fingers = ([1, -1] as const).map((e) => {
     const hand = new THREE.Mesh(keep(handShape(e, { skin: skinM.color })), skinM);

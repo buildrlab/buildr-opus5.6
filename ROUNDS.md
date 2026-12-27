@@ -963,3 +963,7 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 957 | A tap as Friday night opened could start a game of road bowling and hold up the story | No game starts until the day has told you what to do |
 | 958 | On an upright phone a wall hid half of the roof scene, and all of you but your head | The view rises till you, Bosun, the ladder and whoever is on the roof are all in it |
 | 959 | On an upright phone, stopping beside Delia's house on Tuesday tipped the view over the thatch to look straight down on two heads | When there is a house close behind, the view swings round to a side with room, and you see the village |
+| 960 | When somebody walked on after you stopped beside them, they left the picture and it stayed where it was | The view follows them round, unless you are looking about yourself |
+| 961 | From the side her hair stood off her back in one stiff flap | It lies down her back, with an uneven end, and lifts a lock at a time in the wind |
+| 962 | On phones faces were pale and flat, with necks and hands yellower than the face | Darker brows and lashes, deeper hollows, a shadow under the jaw, and one skin all over |
+| 963 | On phones Bosun's coat had holes along its edges | Finer, thicker fur on his chest and tail |

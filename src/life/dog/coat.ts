@@ -52,8 +52,8 @@ export function growCoat(
   const sw: number[] = [];
   const idx: number[] = [];
   const low = quality === 'low';
-  const thick = quality === 'high' ? 0.0066 : quality === 'medium' ? 0.0085 : 0.015;
-  const perArea = quality === 'high' ? 11500 : quality === 'medium' ? 7600 : 3400;
+  const thick = quality === 'high' ? 0.0066 : quality === 'medium' ? 0.0085 : 0.0165;
+  const perArea = quality === 'high' ? 11500 : quality === 'medium' ? 7600 : 2900;
   /** How many more there are close to. */
   const more = quality === 'high' ? 0.8 : quality === 'medium' ? 0.35 : 0;
   const near: number[] = [];
@@ -79,7 +79,9 @@ export function growCoat(
     c.fromBufferAttribute(P, k);
     const area = v.copy(b).sub(a).cross(p.copy(c).sub(a)).length() / 2;
     // Longer hair needs fewer roots to cover the same skin.
-    owed += area * perArea * clamp(0.045 / len, 0.6, 1.25) * (1 + more);
+    // Where it hangs long on a phone, on the tail and the chest, it takes finer locks and more of them to look like hair.
+    const fine = low ? smooth(0.03, 0.055, len) : 0;
+    owed += area * perArea * clamp(0.045 / len, 0.6, 1.25) * (1 + more) * (1 + 0.6 * fine);
     while (owed > 1) {
       owed--;
       const s = count++;
@@ -128,7 +130,7 @@ export function growCoat(
       near.push(short || scatter(s, 9) < more / (1 + more) ? 1 : 0);
       // Each has a bend of its own.
       const curl = low ? 0 : (scatter(s, 10) - 0.5) * 0.34 * long;
-      const width = thick * (0.8 + 0.5 * scatter(s, 5)) * clamp(0.35 + len * 18, 0.6, 1.8);
+      const width = thick * (0.8 + 0.5 * scatter(s, 5)) * clamp(0.35 + len * 18, 0.6, 1.8) * (1 - 0.5 * fine);
       const shade = 0.78 + 0.42 * scatter(s, 6);
       const base = pos.length / 3;
       const rise = flat * len * (0.86 + 0.26 * scatter(s, 7));
@@ -139,7 +141,7 @@ export function growCoat(
           .addScaledVector(comb, long * q);
         p.y -= long * 0.22 * q * q;
         p.addScaledVector(across, curl * Math.sin(q * 2.6));
-        const wide = width * (q < 0.5 ? 0.7 + 0.6 * q : 1 - ((q - 0.5) / 0.5) * 0.85);
+        const wide = width * (q < 0.5 ? 0.7 + 0.6 * q : 1 - ((q - 0.5) / 0.5) * (low ? 0.94 : 0.85));
         for (let e = -1; e <= 1; e++) {
           pos.push(p.x + across.x * e * wide * 0.5, p.y + across.y * e * wide * 0.5, p.z + across.z * e * wide * 0.5);
           v.copy(n)
@@ -245,7 +247,7 @@ export function coatMaterial(u: FurUniforms, quality: 'low' | 'medium' | 'high')
           diffuseColor.rgb *= 1.0 + (mix(0.5, hair, many) - 0.5) * 1.45 * near;
           #else
           float thread = lockNoise(vec2(vLock.y * 2.6 + n, vLock.x * 1.2 + n)) * 0.6 + lockNoise(vec2(vLock.y * 6.0 + n * 1.7, vLock.x * 2.0)) * 0.4;
-          if (thread < (smoothstep(0.15, 1.0, vLock.x) * 0.62 + abs(vLock.y) * 0.2 - 0.08) * near) discard;
+// Each lock comes to a point by its shape. Holes in it would only tear the edge, with no smoothing to mend them.
           diffuseColor.rgb *= 1.0 + (thread - 0.5) * 0.8 * near;
           #endif
           diffuseColor.rgb *= mix(1.0, 0.55, uWet);

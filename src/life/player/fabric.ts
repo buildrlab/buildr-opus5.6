@@ -344,6 +344,20 @@ export function flesh<T extends THREE.MeshStandardMaterial>(m: T): T {
   return m;
 }
 
+/** Skin with none of that on it, but lit as every face is: without it, hands and ears turn yellow under a lamp and the face does not. */
+export function plainFlesh<T extends THREE.MeshStandardMaterial>(m: T, where = 'true'): T {
+  m.customProgramCacheKey = () => 'life-flesh-plain' + where;
+  m.onBeforeCompile = (s) => {
+    s.fragmentShader = steady(s.fragmentShader).replace(
+      '#include <lights_fragment_end>',
+      `#include <lights_fragment_end>\nif (${where}) {${FLESH}\n}`,
+    );
+    lamplit(s, false, where);
+    moonlit(s);
+  };
+  return m;
+}
+
 /** Thick knitted wool or fleece. */
 export function woolly<T extends THREE.MeshStandardMaterial>(m: T): T {
   m.customProgramCacheKey = () => 'life-woolly';

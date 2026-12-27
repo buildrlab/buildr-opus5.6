@@ -101,6 +101,9 @@ const RELIEF = /* glsl */ `
   }
   return h;`;
 
+/** How far above the middle of the eye the edge of the upper lid lies at rest. */
+const LID = 0.0048;
+
 const LOOK = /* glsl */ `
   float a = abs(p.x);
   float lip = smoothstep(1.06, 0.86, vMade.y);
@@ -156,7 +159,15 @@ const LOOK = /* glsl */ `
     float along = (a - ${f(BROW.from)}) / ${f(BROW.long)};
     float line = uArch.x + uArch.y * sin(3.1416 * min(1.0, 0.1 + along * 0.78)) - uArch.y * ${f(TAIL)} * along * along;
     float under = smoothstep(-0.06, 0.08, along) * smoothstep(1.02, 0.6, along) * exp(-pow((p.y - line - 0.0012) / (0.0031 - 0.0016 * along), 2.0));
+    #ifdef FACE_PLAIN
+    // On a phone nothing finer than this is left of a brow, nor of the lashes that make an eye look open.
+    tone = mix(tone, uBrow * 0.7, min(0.95, 1.5 * under));
+    vec2 lash = vec2((a - ${f(BALL.x)}) / 0.0155, p.y - ${f(BALL.y)});
+    float lid = ${f(LID)} * sqrt(max(0.0, 1.0 - lash.x * lash.x));
+    tone = mix(tone, uBrow * 0.3, 0.9 * smoothstep(1.02, 0.86, abs(lash.x)) * exp(-pow((lash.y - lid - 0.0012) / 0.0018, 2.0)));
+    #else
     tone = mix(tone, uBrow, 0.42 * under);
+    #endif
     // Lines hold the dark.
     float crease = 1.0 - smoothstep(-0.0008, 0.00004, cH);
     tone *= mix(vec3(1.0), vec3(0.74, 0.58, 0.51), crease);
@@ -168,6 +179,10 @@ const LOOK = /* glsl */ `
     cOpen *= 1.0 - 0.4 * exp(-pow(p.x / 0.02, 2.0) - pow((p.y - uMouth + 0.0155) / 0.0055, 2.0));
     cOpen *= 1.0 - 0.2 * smoothstep(0.034, 0.05, a) * smoothstep(0.0, -0.03, p.y) * smoothstep(0.075, 0.06, a);
     cOpen *= mix(1.0, 0.7, smoothstep(uMouth - 0.036, uMouth - 0.056, p.y));
+    #ifdef FACE_PLAIN
+    // There is no shading of what lies close together there either, so the hollows carry it all.
+    cOpen *= sqrt(cOpen);
+    #endif
     #ifdef UNDER_BRIM
     cOpen *= underBrim(p);
     #endif
@@ -181,6 +196,9 @@ const LOOK = /* glsl */ `
     float side = a / uWide;
     lips *= mix(mix(0.45, 0.8, smoothstep(0.5, 0.95, side)), 1.0, smoothstep(0.0, 0.16, vMade.y));
     lip *= smoothstep(1.02, 0.8, side);
+    #ifdef FACE_PLAIN
+    lips *= vec3(0.9, 0.8, 0.8);
+    #endif
     // Each corner is tucked in, and lies in its own soft shade.
     tone *= 1.0 - 0.24 * exp(-pow((a - uWide) / 0.0042, 2.0) - pow((p.y - uMouth - 0.001) / 0.0046, 2.0));
     tone = mix(tone, lips, lip);

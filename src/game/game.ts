@@ -3384,14 +3384,14 @@ export class Game {
     // A house close behind her, and the view would climb over it to look down on them both: round to a side with room for it.
     if (camera.room(camera.yaw) < 2.6) {
       const near = off > 0 ? -1 : 1;
-      const way = [0.34, 0.6, 0.85, 1.1].flatMap((a) => [near * a, -near * a]).find((a) => camera.room(to + a) > 3.2);
-      if (way !== undefined) {
+      const way = [0.34, 0.6, 0.85, 1.1].flatMap((a) => [near * a, -near * a]).sort((a, b) => Math.min(camera.room(to + b), 3.2) - Math.min(camera.room(to + a), 3.2))[0];
+      if (camera.room(to + way) > camera.room(camera.yaw) + 0.6) {
         this.shown = who;
         return camera.turnTo(to + way);
       }
     }
     const seen = Math.abs(from(Math.atan2(at.x - position.x, at.z - position.z))) < edge;
-    if (Math.abs(off) < 0.2 || (!seen && this.shown !== who)) camera.turnTo(to + (off > 0 ? -0.34 : 0.34));
+    if (Math.abs(off) < 0.2 || (!seen && (this.shown !== who || camera.quiet > 3))) camera.turnTo(to + (off > 0 ? -0.34 : 0.34));
     this.shown = who;
   }
 

@@ -97,6 +97,9 @@ interface Lock {
 const dir = (lon: number, lat: number) => new THREE.Vector3(Math.sin(lon) * Math.cos(lat), Math.sin(lat), Math.cos(lon) * Math.cos(lat));
 
 /** Everything a lock's vertices need, gathered as they are laid. */
+/** How far down the body of the hair is whole, 0..1. Below that it comes apart into strands. */
+const CURTAIN_END = 0.74;
+
 class Locks {
   private at: Record<'position' | 'normal' | 'color' | 'aRoot' | 'aLock' | 'aAlong', number[]> = {
     position: [],
@@ -194,10 +197,12 @@ class Locks {
   /**
    * One unbroken sheet of hair through a row of neighbouring locks: the body of a head of hair, which the locks
    * over it only give a surface. It moves with them. Its end is ragged, but nothing above that can be seen through.
+   * `pointed` cuts the end into points, for the shader that has no strands to fray it with.
    */
-  curtain(across: Lock[], rows: number, strands: number, seed: number) {
+  curtain(across: Lock[], rows: number, strands: number, seed: number, pointed: boolean) {
     const over = Math.round(rows * 0.45);
     const lines = across.map((o) => this.path(o, rows, over).pts);
+    if (pointed) for (const [i, p] of lines.entries()) p[rows].lerpVectors(p[rows - 1], p[rows], 1.7 + 0.9 * Math.sin(i * 2.4));
     const cols = lines.length - 1;
     const first = this.at.position.length / 3;
     const [along, wide, n, a] = Array.from({ length: 4 }, () => new THREE.Vector3());
@@ -221,10 +226,10 @@ class Locks {
         this.at.normal.push(n.x, n.y, n.z);
         this.at.color.push(c.r, c.g, c.b);
         this.at.aRoot.push(root.x, root.y, root.z);
-        // The shader thins a lock out from half way down; here that is only the last of it.
+        // The shader thins a lock out from half way down; here that is only the end of it.
         this.at.aLock.push(
           ((i / cols) * 2 - 1) * strands,
-          t < 0.84 ? (t / 0.84) * 0.5 : 0.5 + ((t - 0.84) / 0.16) * 0.5,
+          t < CURTAIN_END ? (t / CURTAIN_END) * 0.5 : 0.5 + ((t - CURTAIN_END) / (1 - CURTAIN_END)) * 0.5,
           seed,
           clamp((j - held) / (rows - held)),
         );
@@ -232,7 +237,8 @@ class Locks {
         if (i && j) {
           const k = first + i * (rows + 1) + j;
           const b = k - rows - 1;
-          this.index.push(b - 1, k - 1, b, b, k - 1, k);
+          this.index.push(b - 1, k - 1, b);
+          if (!pointed || j < rows) this.index.push(b, k - 1, k);
         }
       }
     });
@@ -574,7 +580,8 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
         from: part(clamp(behind * 0.95 - 0.03), clamp((PI - lon) * 4, -1, 1)),
         to: dir(lon, lerp(0.08, -0.4, behind) - 0.2),
         drape: ahead,
-        tail: (0.112 + 0.03 * ahead + 0.05 * behind + 0.017 * uneven(lon)) * look.long,
+        // Shorter than the locks, so that the ends anybody sees are theirs, and every other point of its edge is higher.
+        tail: (0.078 + 0.03 * ahead + 0.04 * behind + 0.014 * uneven(lon) - (i % 2) * (0.012 + 0.01 * Math.sin(i * 2.7))) * look.long,
         width: 0,
         lift: 0.003,
         full: 0.0085 + 0.002 * lump * (1 - ahead),
@@ -582,12 +589,12 @@ function wearHair(locks: Locks, quality: 'low' | 'medium' | 'high', look: HairLo
         flick: 0.2,
         wave: 0.019 * Math.min(1.3, look.long),
         phase: wave(lon),
-        pale: 0.2,
+        pale: 0.08,
         held: 0.86,
         seed: 0,
       });
     }
-    locks.curtain(body, low ? 10 : 16, 15, 2.4);
+    locks.curtain(body, low ? 10 : 16, 15, 2.4, low);
     const N = Math.round((low ? 500 : 640) * many);
     for (let i = 0; i < N; i++) {
       const u = (i + 0.8 * r(1)) / N;
@@ -1183,6 +1190,11 @@ vec3 sway(vec3 p, inout vec3 n, inout vec3 along) {
   lean.z -= front * max(lean.z, 0.0);
   if (lean.x * aRoot.x < 0.0) lean.x *= 1.0 - 0.9 * front;
   float give = 0.75 + 0.5 * fract(aLock.z * 7.3);
+  // The body of the hair stays under the locks when the wind has them up, and does not rise all in one piece.
+  if (aLock.z > 2.0 && aLock.z < 3.0) {
+    give = 0.62 + 0.09 * sin(aLock.x * 0.7) + 0.05 * sin(aLock.x * 1.9);
+    f = aLock.x * 0.35;
+  }
   // A ripple runs down each lock, faster and wider in more wind.
   float beat = uTime * (4.0 + 3.0 * s) - free * 4.0 + f;
   float loose = (0.04 + 0.13 * clamp(length(lean), 0.0, 1.6)) * (1.0 - 0.45 * uSoak);

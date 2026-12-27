@@ -8,7 +8,7 @@ import { Rig, clamp, lerp, smooth } from '../rig';
 import { mirror, sculpt, smoothWeights, toGeometry, type Prim, type Sculpt, type V3 } from '../sculpt';
 import { moonlit, settle, steady } from '../steady';
 import type { Gaze, Morphs } from './eyes';
-import { BLOOD, fabric, FLESH, indoors, lamplit, type Stuff } from './fabric';
+import { BLOOD, fabric, FLESH, indoors, lamplit, plainFlesh, type Stuff } from './fabric';
 import { thinned } from '../thin';
 import { CROPPED, growHair, type Hair, type HairLook } from './hair';
 import { earShape } from './face';
@@ -591,7 +591,24 @@ export function folkMaterial(
         if (vKnit > -0.5) { ${worn.replace('smoothstep(-w, w, d));', 'smoothstep(-w, w, d));\ncOver = smoothstep(-w, w, d);')} }
         #include <alphamap_fragment>`,
       );
-    if (plain) return;
+    if (plain) {
+      // Where the hair begins at the nape it is part cloth by its numbers, and skin to look at.
+      const bare = '(vStuff.x > 0.5 || vCut.y > 1.44 && vColor.r > vColor.b * 1.3)';
+      // The neck and arms are lit as the face is, or the head looks borrowed.
+      s.fragmentShader = s.fragmentShader.replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+        if (${bare}) {
+          ${FLESH}
+          // The chin keeps the light off the throat.
+          float under = 1.0 - 0.4 * smoothstep(1.4, 1.47, vCut.y) * smoothstep(0.09, 0.06, abs(vCut.x));
+          reflectedLight.directDiffuse *= under;
+          reflectedLight.indirectDiffuse *= under;
+        }`,
+      );
+      lamplit(s, false, bare);
+      return;
+    }
     fabric(s, hers ? { ...WORN, body: 'keeper' } : WORN);
     s.fragmentShader = s.fragmentShader.replace(
       '#include <lights_fragment_end>',
@@ -782,7 +799,7 @@ function hatter(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
 }
 
 export function folkMaterials(plain = false): FolkMaterials {
-  const skin = plain ? settle : living;
+  const skin = plain ? (m: THREE.MeshStandardMaterial) => plainFlesh(m, 'vColor.r > vColor.b * 1.3') : living;
   return {
     cloth: folkMaterial(undefined, undefined, plain),
     shade: shade(),
