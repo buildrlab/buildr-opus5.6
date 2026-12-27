@@ -9,6 +9,13 @@ const KEYS: Record<string, Action> = {
 };
 const PAD: Record<number, Action> = { 0: 'jump', 2: 'use', 3: 'whistle', 8: 'photo', 9: 'pause', 12: 'chart', 13: 'walk', 15: 'skip' };
 
+/** No finger. Any number at all can be a finger's, so this is one that never is. */
+const NONE = Infinity;
+/** Pixels a thumb slides on a button before it is walking her, and no longer pressing. */
+const SLIDE = 12;
+/** Where a touch is always for what is under it. */
+const THEIRS = '.layer, .menu, .card, .answers, .g-games, input, select, textarea';
+
 /** Keyboard and mouse, touch, and gamepad folded into one set of intentions. */
 export class Input {
   /** Movement in the camera's frame: x right, y forward, length 0..1. */
@@ -35,8 +42,12 @@ export class Input {
   private pressed = new Set<Action>();
   private keys = new Set<string>();
   private dragging = false;
-  private touchMove = { id: -1, x0: 0, y0: 0, x: 0, y: 0 };
-  private touchLook = { id: -1, x: 0, y: 0 };
+  private touchMove = { id: NONE, x0: 0, y0: 0, x: 0, y: 0 };
+  private touchLook = { id: NONE, x: 0, y: 0 };
+  /** A left thumb that came down on a button over the picture. */
+  private onButton = { id: NONE, x: 0, y: 0 };
+  /** It slid away to walk, so letting go of it presses nothing. */
+  private slid = false;
   private touchShield = false;
   private touchJump = false;
   private touchUse = false;
@@ -80,6 +91,13 @@ export class Input {
 
     surface.addEventListener('contextmenu', (e) => e.preventDefault());
     surface.addEventListener('pointerdown', (e) => this.down(e));
+    addEventListener('pointerdown', (e) => this.downOnButton(e), { capture: true, passive: true });
+    addEventListener('click', (e) => {
+      if (!this.slid) return;
+      this.slid = false;
+      e.preventDefault();
+      e.stopPropagation();
+    }, { capture: true });
     addEventListener('pointermove', (e) => this.moved(e));
     addEventListener('pointerup', (e) => this.up(e));
     addEventListener('pointercancel', (e) => this.up(e));
@@ -156,7 +174,7 @@ export class Input {
 
   /** Where the thumb stick is, for drawing it. Null when not touched. */
   get stick(): { x0: number; y0: number; x: number; y: number } | null {
-    return this.touchMove.id >= 0 ? this.touchMove : null;
+    return this.touchMove.id !== NONE ? this.touchMove : null;
   }
 
   update(dt: number): void {
@@ -174,7 +192,7 @@ export class Input {
     this.jumpHeld = k.has('Space') || this.touchJump;
     this.useHeld = k.has('KeyE') || k.has('KeyF') || this.mouseUse || this.touchUse;
 
-    if (this.touchMove.id >= 0) {
+    if (this.touchMove.id !== NONE) {
       x = (this.touchMove.x - this.touchMove.x0) / 52;
       y = -(this.touchMove.y - this.touchMove.y0) / 52;
       this.run = Math.hypot(x, y) > 1.25;
@@ -251,9 +269,9 @@ export class Input {
   private down(e: PointerEvent): void {
     if (e.pointerType === 'touch') {
       this.setDevice('touch');
-      if (e.clientX < innerWidth * 0.45 && this.touchMove.id < 0) {
+      if (e.clientX < innerWidth * 0.45 && this.touchMove.id === NONE) {
         Object.assign(this.touchMove, { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY });
-      } else if (this.touchLook.id < 0) {
+      } else if (this.touchLook.id === NONE) {
         Object.assign(this.touchLook, { id: e.pointerId, x: e.clientX, y: e.clientY });
       }
       return;
@@ -269,6 +287,18 @@ export class Input {
     }
   }
 
+  /** Buttons lie where a left thumb lands. Pressed, they are buttons. Pushed, they are the stick. */
+  private downOnButton(e: PointerEvent): void {
+    this.slid = false;
+    if (e.pointerType !== 'touch' || e.target === this.surface || e.clientX >= innerWidth * 0.45 || this.touchMove.id !== NONE) return;
+    const at = e.target as Element;
+    if (!at.closest?.('#ui.playing:not(.scene, .quiet)') || at.closest(THEIRS)) return;
+    // Pads that are held or drummed on say so themselves.
+    const button = at.closest('button');
+    if (button && getComputedStyle(button).touchAction === 'none') return;
+    Object.assign(this.onButton, { id: e.pointerId, x: e.clientX, y: e.clientY });
+  }
+
   lockMouse(): void {
     // Refused in some embedded frames; dragging works there instead.
     try {
@@ -279,6 +309,12 @@ export class Input {
 
   private moved(e: PointerEvent): void {
     if (e.pointerType === 'touch') {
+      const { onButton } = this;
+      if (e.pointerId === onButton.id && this.touchMove.id === NONE && Math.hypot(e.clientX - onButton.x, e.clientY - onButton.y) > SLIDE) {
+        Object.assign(this.touchMove, { id: onButton.id, x0: onButton.x, y0: onButton.y });
+        onButton.id = NONE;
+        this.slid = true;
+      }
       if (e.pointerId === this.touchMove.id) {
         this.touchMove.x = e.clientX;
         this.touchMove.y = e.clientY;
@@ -300,8 +336,9 @@ export class Input {
   }
 
   private up(e: PointerEvent): void {
-    if (e.pointerId === this.touchMove.id) this.touchMove.id = -1;
-    if (e.pointerId === this.touchLook.id) this.touchLook.id = -1;
+    if (e.pointerId === this.touchMove.id) this.touchMove.id = NONE;
+    if (e.pointerId === this.onButton.id) this.onButton.id = NONE;
+    if (e.pointerId === this.touchLook.id) this.touchLook.id = NONE;
     if (e.pointerType !== 'touch') {
       if (e.button === 2) this.mouseShield = false;
       if (e.button === 0) this.mouseUse = false;
@@ -312,6 +349,6 @@ export class Input {
   private releaseAll(): void {
     this.keys.clear();
     this.mouseShield = this.touchShield = this.touchJump = this.mouseUse = this.touchUse = this.dragging = false;
-    this.touchMove.id = this.touchLook.id = -1;
+    this.touchMove.id = this.touchLook.id = this.onButton.id = NONE;
   }
 }

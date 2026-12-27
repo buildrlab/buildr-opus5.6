@@ -27,6 +27,7 @@ import { clues } from './story/case';
 import { adrift as adriftWords, boardsOff, chapters, forms, formsEnd, formsTitle, leaving, staying } from './story/saga';
 import { ColliderIndex } from './core/colliders';
 import { EventBus } from './core/events';
+import { aloud } from './core/aloud';
 import { Input } from './core/input';
 import { clamp, damp, smoothstep } from './core/math';
 import { Post } from './core/post';
@@ -1045,12 +1046,15 @@ async function start(): Promise<void> {
   })();
 
   // A browser stays silent until the first press, so the music begins with that, wherever it lands.
-  const wake = () => void audio.start().then(() => audio.setVolume(1, settings.music, settings.effects));
-  addEventListener('pointerup', wake, { once: true });
-  addEventListener('keydown', wake, { once: true });
-  // After a call, or another app, a phone keeps it silent until it is touched again.
-  const rouse = () => void audio.start();
-  for (const kind of ['pointerup', 'keydown'] as const) addEventListener(kind, () => addEventListener(kind, rouse), { once: true });
+  let woken = false;
+  const wake = () => {
+    aloud();
+    woken = true;
+    void audio.start().then(() => audio.setVolume(1, settings.music, settings.effects));
+  };
+  // Which of these counts as a press differs between browsers. After a call, or another app, a phone keeps it silent until it is touched again.
+  const rouse = () => (woken ? void audio.start() : wake());
+  for (const kind of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(kind, rouse, { capture: true, passive: true });
 
   // Two thumbs on the glass are never a pinch, and a phone should not go dark in the middle of a conversation.
   document.addEventListener('gesturestart', (e) => e.preventDefault());

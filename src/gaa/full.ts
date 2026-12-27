@@ -626,7 +626,7 @@ export class FullMatch {
     const ball = host.ball();
 
     if (this.state === 'parade') this.march(dt, press || tapped);
-    else if (this.state === 'toss') this.throwUp(dt, press || tapped);
+    else if (this.state === 'toss') this.throwUp(dt, press || tapped, input);
     else if (this.state === 'play') {
       this.clock = Math.max(0, this.clock - dt);
       if (this.holder) this.had[this.holder.team] += dt;
@@ -687,15 +687,23 @@ export class FullMatch {
   }
 
   /** The ball goes up, and whoever times it best comes down with it. */
-  private throwUp(dt: number, press: boolean): void {
+  private throwUp(dt: number, press: boolean, input: Input): void {
     const { toss, her, host, bodies } = this;
     const ball = host.ball();
     toss.t += dt;
     for (const b of bodies) {
       b.t += dt;
       if (b.move !== 'run' && b.t > 0.7) b.move = 'run';
+      if (b === her) continue;
       b.vx = b.vz = b.speed = 0;
     }
+    // She can shuffle about under it, so that a push on the stick is never met with nothing.
+    her.vx = damp(her.vx, -input.move.x * 2.2, 9, dt);
+    her.vz = damp(her.vz, input.move.y * 2.2, 9, dt);
+    const [x0, z0] = [her.x, her.z];
+    her.x = clamp(her.x + her.vx * dt, 0.1, 1.5);
+    her.z = clamp(her.z + her.vz * dt, -2, -0.75);
+    her.speed = dt > 0 ? Math.hypot(her.x - x0, her.z - z0) / dt : 0;
     const t = toss.t - 1.1;
     ball.live = ball.resting = true;
     ball.netted = false;
@@ -708,7 +716,8 @@ export class FullMatch {
     const now = fall && y < TOSS.reach && y > 1.35;
     this.cue = this.level > 1 ? '' : now ? 'now' : toss.mine ? '' : 'wait';
     this.tip = t < 1.2 && !toss.mine ? 'Press as it drops, and jump for it' : '';
-    if (press && !toss.mine && t > 0) {
+    // At the easiest level she goes up for it by herself, in case nobody has seen what the button is for.
+    if ((press || (this.level === 0 && now && y < TOSS.reach - 0.1)) && !toss.mine && t > 0) {
       her.move = 'block';
       her.t = 0;
       // A shade early is as good as on time: she is still in the air.

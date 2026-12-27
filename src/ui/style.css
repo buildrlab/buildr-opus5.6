@@ -49,6 +49,9 @@ kbd.k-down { animation: none; translate: 0 2px; color: #2a1a08; border-color: va
 .hud > * { position: absolute; opacity: 0; transition: opacity 0.6s; }
 .hud button { pointer-events: none !important; }
 .playing:not(.scene, .quiet) .hud button { pointer-events: auto !important; }
+/* A thumb may slide off a button and walk her, and the browser is to leave that alone. Not `none`, which marks a pad to be held. */
+:where(.playing) button { touch-action: pinch-zoom; }
+:where(.layer, .menu, .card, .answers, .g-games) button { touch-action: auto; }
 .playing:not(.scene, .quiet) .lamps, .playing:not(.scene, .quiet) .round, .playing:not(.scene, .quiet) .found, .playing:not(.scene, .quiet) .flame.on { opacity: 1; }
 .lamps { top: calc(var(--edge) + 14px); left: 50%; translate: -50% 0; display: flex; gap: 14px; }
 .lamps i { width: 9px; height: 9px; rotate: 45deg; border: 1px solid rgb(235 230 214 / 0.75); background: rgb(7 20 25 / 0.4); transition: background 0.8s, box-shadow 0.8s, border-color 0.8s; }

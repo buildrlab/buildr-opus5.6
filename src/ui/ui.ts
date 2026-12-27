@@ -617,7 +617,7 @@ export class Ui {
           <button type="submit" class="small" data-a="go" hidden>Sail there</button>
           <button type="button" class="small" data-a="new">Try another</button>
         </form>
-        <p class="note">Every name makes a different island. Share the link and a friend lands on the same one. Best with sound${ringSwitch() ? ', so turn on the ring switch at the side of your iPhone' : ''}.</p>
+        <p class="note">Every name makes a different island. Share the link and a friend lands on the same one. Best with sound${ringSwitch() ? ', so turn the volume up' : ''}.</p>
       </div>`);
     const seed = box.querySelector<HTMLInputElement>('#seed')!;
     const go = box.querySelector<HTMLButtonElement>('[data-a=go]')!;
