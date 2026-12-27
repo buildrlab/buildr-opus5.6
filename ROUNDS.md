@@ -928,3 +928,9 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 922 | Running sheep sank into a hill going up and floated coming down | Their feet stay on the grass |
 | 923 | Bosun's paws sank up to 19 cm into steep ground | Nine at the very worst |
 | 924 | In Friday's chase a guard twelve metres in front of you could be moved to a new place while you watched | Only guards out of your sight are ever moved, and the next moment waits until there are enough of them |
+| 925 | On phones, stone walls were built of square blocks like teeth | Their stones are rounded and uneven, for 2% more to draw at most |
+| 926 | The paving at the end of the pier stopped in square dark slabs on the sand, like loose tiles | The slabs sink into the sand, and drifts cover their edges |
+| 927 | Manus's gatepost, filmed close up with the clue on it, looked like camouflage cloth | It has the fine grain of real stone, with small patches of lichen |
+| 928 | On some islands, Monday night's shot of the man on your roof was mostly a stone wall | The camera rises until it sees over the wall: you at the door, the ladder, and him above you with the lantern |
+| 929 | On some islands, grass grew up through the stone floor of the cell | Nothing grows in there |
+| 930 | Beside Manus's body and in the cell, she wiped her brow, played with her hair and stretched like on any other day | On the days somebody has died she only looks about, or holds on to her strap or her scarf |

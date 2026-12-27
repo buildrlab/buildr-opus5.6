@@ -358,12 +358,12 @@ export class Builder {
    * The same stone for a phone, for no more than a box would cost. Shut in on every side it is only its front and its back, and the paint shader rounds them
    * and darkens the joint; what shows against the sky has its corners cut and its sides closed. `thin` is for a wall with nothing dark in the heart of it: there every side is closed.
    */
-  pebble(x: number, y: number, z: number, w: number, h: number, d: number, o: { turn: number; roll: number; tilt: number; shade: number; bare: Bare; run: number[]; cope?: boolean; thin?: boolean }) {
+  pebble(x: number, y: number, z: number, w: number, h: number, d: number, o: { turn: number; roll: number; tilt: number; shade: number; bare: Bare; run: number[]; cope?: boolean; thin?: boolean; /** ends of the wall, built up square of the straightest stones */ cheek?: [boolean, boolean] }) {
     const { turn, roll, tilt, shade, run: R, cope = false } = o, [left, right, above] = o.bare.map((q) => (q > 0.15 ? q : 0)), open = left + right + above > 0;
     const ct = Math.cos(turn), st = Math.sin(turn), cx = Math.cos(tilt), sx = Math.sin(tilt), cz = Math.cos(roll), sz = Math.sin(roll);
     const go = (px: number, py: number, pz: number) => { [py, pz] = [py * cx - pz * sx, py * sx + pz * cx]; [px, py] = [px * cz - py * sz, px * sz + py * cz]; return [px * ct + pz * st, py, -px * st + pz * ct]; };
     const S = open ? SIDES : [[1.02, -1.02], [1.02, 1.02], [-1.02, 1.02], [-1.02, -1.02]], n = S.length;
-    const ring = S.map(([u, v], i) => { const k = open ? 1.05 - 0.17 * R[i] : 1 + 0.05 * R[i]; return [u * k * w * 0.5, h * 0.5 + v * k * h * 0.5 - (above && v > 0 ? h * 0.08 * v : 0)]; });
+    const ring = S.map(([u, v], i) => { const k = open ? 1.05 - 0.17 * R[i] : 1 + 0.05 * R[i]; if (open && o.cheek?.[u > 0 ? 1 : 0]) { u = Math.sign(u) * (0.86 + 0.14 * Math.abs(u)); v = Math.sign(v) * (0.80 + 0.20 * Math.abs(v)); } return [u * k * w * 0.5, h * 0.5 + v * k * h * 0.5 - (above && v > 0 ? h * 0.08 * v : 0)]; });
     const looks = (more: number) => { const a = (turn + Math.atan2(this.s, this.c) + more) / Math.PI; return -60 - (Math.round((a - Math.floor(a)) * 64) % 64) * 0.25; };
     // how far across it each corner is, for the rounding: less where nothing stands against it, for there is no joint there to be dark
     const at = S.map(([u, v]) => [Math.max(-1, Math.min(1, u)) * (1 - 0.24 * (u > 0 ? right : left)), Math.max(-1, Math.min(1, v)) * (v > 0 ? 1 - 0.24 * above : 1)]);
@@ -373,9 +373,10 @@ export class Builder {
     const end = looks(Math.PI / 2);
     for (let i = 0; i < n; i++) {
       const side = open ? i : [0, 2, 4, 6][i], e = side < 2 || side === 7 ? right : side === 2 || side === 6 ? 0 : left; if (side === 6 || (!o.thin && !(side === 2 ? above : side === 1 || side === 3 ? above || e : e))) continue;
-      const j = (i + 1) % n, a = ring[i], b = ring[j], N = [a, b].map((q) => go(q[0] / w, (q[1] - h * 0.5) / h, 0)), up = go(b[1] - a[1], a[0] - b[0], 0)[1] / Math.hypot(b[0] - a[0], b[1] - a[1]), way = up > 0.72 ? -100 : end, // laid from above only where it lies fairly level: on a steep side that would draw one speck out into a plain patch
+      const j = (i + 1) % n, a = ring[i], b = ring[j], N = [1, -1].map((m) => [a, b].map((q) => go(q[0] / w, (q[1] - h * 0.5) / h, m * 0.42))), // at its edges it leans half way to the face it meets, so that the light runs round the corner
+        up = go(b[1] - a[1], a[0] - b[0], 0)[1] / Math.hypot(b[0] - a[0], b[1] - a[1]), way = up > 0.72 ? -100 : end, // laid from above only where it lies fairly level: on a steep side that would draw one speck out into a plain patch
         dim = Math.min(side === 2 && above ? 1 : 0.8, sideDark(side, [left, right, above], cope));
-      for (const [f, c] of [[0, i], [1, i], [1, j], [0, i], [1, j], [0, j]]) this.vert(P[f][c], N[c === i ? 0 : 1], shade, way, dim);
+      for (const [f, c] of [[0, i], [1, i], [1, j], [0, i], [1, j], [0, j]]) this.vert(P[f][c], N[f][c === i ? 0 : 1], shade, way, dim);
     }
   }
   /** What a rounded stone was made from, in the order stones.ts reads it, unless it is too big for the wall to say where its middle is */
@@ -640,7 +641,7 @@ export class Builder {
     for (const q of laid) {
       if (!q.on) continue;
       this.color = q.color; const bare = wall.bare(q, rh);
-      if (this.coarse) { this.pebble(...q.size, { ...q.how, bare, run: q.run, cope: q.cope, thin: !!o.hole || (!q.cope && (q.broken || !!o.top && (bare[0] + bare[1] + bare[2] > 0 || q.y1 - q.g > (o.top(q.s / total, q.size[0], q.size[2]) * height - rh * 1.4)))) }); continue; }
+      if (this.coarse) { this.pebble(...q.size, { ...q.how, bare, run: q.run, cope: q.cope, cheek: [whole[0] && q.s < q.half * 1.7 && !q.cope, whole[1] && q.s > total - q.half * 1.7 && !q.cope], thin: !!o.hole || (!q.cope && (q.broken || !!o.top && (bare[0] + bare[1] + bare[2] > 0 || q.y1 - q.g > (o.top(q.s / total, q.size[0], q.size[2]) * height - rh * 1.4)))) }); continue; }
       const open = q.how.lid === 1 || bare[2] >= 0.5; if (open && !q.cope) bare[2] = Math.max(bare[2], 0.7);
       this.cobble(...q.size, { ...q.how, lid: open ? 1 : 0.12, bare, run: q.run });
     }
@@ -711,6 +712,8 @@ export class Builder {
 
 /** One painted material for everything built by hand. uGlow: brightness of each tower's lit windows. */
 /** Houses whose Christmas candle may still be waiting to be lit: x, z, and 0 dark .. 1 lit. */
+/** The landward end of the pier, where sand blows over the paving: its x and z, and the way it runs out */
+export const quayEnd = { value: new THREE.Vector4(1e6, 1e6, 0, 1) };
 export const sills = { value: [0, 1, 2].map(() => new THREE.Vector3(1e6, 1e6, 1)) };
 
 /** `near`: where the wall leaves its stones to stones.ts. With `table` it is the material of those stones themselves. */
@@ -721,6 +724,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
     s.uniforms.uGlow = uGlow;
     s.uniforms.uHome = uHome;
     s.uniforms.uSills = sills;
+    s.uniforms.uQuay = quayEnd;
     s.uniforms.uNear = near;
     if (table) {
       s.uniforms.tStones = { value: table };
@@ -735,7 +739,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf; vEdge = aEdge; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = mat3(modelMatrix) * normal;')
       .replace('#include <project_vertex>', WALL_PROJECT);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vEdge; varying float vSurf; varying vec3 vWP, vWN; uniform float uGlow[10]; uniform float uHome[5]; uniform vec3 uSills[3];\n${ATM}\n${LAND}\n${GRAIN}
+      .replace('#include <common>', `#include <common>\nvarying vec2 vEdge; varying float vSurf; varying vec3 vWP, vWN; uniform float uGlow[10]; uniform float uHome[5]; uniform vec3 uSills[3]; uniform vec4 uQuay;\n${ATM}\n${LAND}\n${GRAIN}
         uniform sampler2D tHeight; float skTile = 0.5; vec2 roofAt = vec2(0.0); vec3 skDent, skTan = vec3(1.0, 0.0, 0.0);
         /** How a slope along and up a face leans in the world: from above there is no along */
         vec3 lvlDent(vec2 d, vec3 t) { return t.x == 0.0 && t.z == 0.0 ? vec3(d.x, 0.0, d.y) : t * d.x + vec3(0.0, d.y, 0.0); }
@@ -758,7 +762,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           tq = skTan.x == 0.0 && skTan.z == 0.0 ? vWP.xz : vec2(dot(vWP, skTan), vWP.y); }
         ${table ? '' : `float pebble = 0.0; if (vEdge.x > 28.0 && vEdge.x < 32.0) { // a flat front, made to look the round stone it stands for
           vec2 e = vec2(vEdge.x - 30.0, vEdge.y), odd = fract(vColor.r * vec2(913.7, 571.3)) - 0.5; float slab = max(abs(e.x), abs(e.y)); // no two the same: each leans its own way, with one end or one side fuller than the other
-          e *= 1.0 + e.yx * odd * 0.42; e += (texture2D(tNoise, tq * 0.62 + odd).rg - 0.5) * 0.30; vec2 e2 = abs(e); e2 *= e2 * sqrt(e2); pebble = max(pow(e2.x + e2.y, 0.4), smoothstep(0.84, 0.99, slab)); soft = normalize(bn + (skTan * e.x + vec3(0.0, e.y, 0.0)) * smoothstep(0.35, 1.0, pebble) * 0.95); }`}
+          e *= 1.0 + e.yx * odd * 0.42; e += (texture2D(tNoise, tq * 0.62 + odd).rg - 0.5) * 0.30; vec2 e2 = abs(e); e2 *= e2 * sqrt(e2); pebble = max(pow(e2.x + e2.y, 0.4), smoothstep(0.84, 0.99, slab)); soft = normalize(bn + (skTan * e.x + vec3(0.0, e.y, 0.0)) * smoothstep(0.35, 0.90, pebble) * 1.10); }`}
         if (vEdge.x > 50.0) tq = vEdge;
         float na = texture2D(tNoise, tq * 0.09).r, nb = texture2D(tNoise, tq * 0.42).a, nc = texture2D(tNoise, tq * vec2(0.35, 0.07)).r;
         vec3 bc = diffuseColor.rgb;
@@ -799,12 +803,12 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           }
           float hand = smoothstep(1.25, 0.55, distance(vWP, cameraPosition)) * (1.0 - bas), crack = 0.0, chalk = 0.5; // held up to the eye, and nowhere else
           if (hand > 0.0) { // what the rock is made of: grains that locked together as it cooled, drawn out into bands, glassy or milky, and flakes of black mica that catch the light
-            float lean = own * 90.0; vec2 bq = mat2(cos(lean), -sin(lean), sin(lean), cos(lean)) * tq, cq = bq * vec2(230.0, 380.0), ci = floor(cq), cf = cq - ci; float d1 = 9.0, d2 = 9.0; vec2 id = vec2(0.0);
+            float lean = own * 90.0; vec2 bq = mat2(cos(lean), -sin(lean), sin(lean), cos(lean)) * tq, cq = bq * vec2(340.0, 540.0), ci = floor(cq), cf = cq - ci; float d1 = 9.0, d2 = 9.0; vec2 id = vec2(0.0);
             for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 o = vec2(float(i), float(j)), c = mod(ci + o, 233.0), h = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453), v = o + h - cf; float d = dot(v, v); if (d < d1) { d2 = d1; d1 = d; id = h; } else d2 = min(d2, d); }
             crack = smoothstep(0.16, 0.0, sqrt(d2) - sqrt(d1)); chalk = id.x;
             float band = texture2D(tNoise, bq * vec2(0.9, 5.5) + 0.3).r, dark = step(id.x, 0.10 + 0.34 * smoothstep(0.50, 0.66, band)), glass = step(0.74, id.x);
-            vec3 grain = dark > 0.5 ? vec3(0.40, 0.39, 0.40) : glass > 0.5 ? vec3(1.36, 1.34, 1.31) : mix(vec3(1.12, 1.02, 0.94), vec3(0.92, 0.94, 0.97), id.y);
-            float seen = hand * smoothstep(0.9, 0.35, max(length(dFdx(cq)), length(dFdy(cq)))); bc *= mix(vec3(1.0), grain * (1.0 - 0.30 * crack), 0.72 * seen);
+            vec3 grain = dark > 0.5 ? vec3(0.60, 0.59, 0.60) : glass > 0.5 ? vec3(1.22, 1.21, 1.19) : mix(vec3(1.12, 1.02, 0.94), vec3(0.92, 0.94, 0.97), id.y);
+            float seen = hand * smoothstep(0.9, 0.35, max(length(dFdx(cq)), length(dFdy(cq)))); bc *= mix(vec3(1.0), grain * (1.0 - 0.22 * crack), 0.60 * seen);
             skDent += (lvlDent(id - 0.5, skTan)) * (0.10 + 0.22 * dark) * seen;
             crack *= seen;
             if (vEdge.x < -50.0) { // knocked against its neighbours when it was set, and paler where a flake came off the rim
@@ -813,11 +817,21 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
             }
           }
           float dry = (1.0 - aRoom.w) * (1.0 - skTomb(vWP).z), ragged = hand * (0.10 * (texture2D(tNoise, tq * 4.7 + 0.2).r - 0.5) + 0.05 * (texture2D(tNoise, tq * 17.0).a - 0.5)), li = smoothstep(mix(0.55, 0.612, hand), mix(0.68, 0.622, hand), na * 0.7 + nb * 0.3 + ragged) * dry; // nothing grows on stone indoors
-          bc = mix(bc, vec3(0.42, 0.42, 0.36) * (1.0 - 0.20 * crack + 0.22 * (chalk - 0.5) * hand), li * mix(0.32, 0.55, hand));
+          bc = mix(bc, vec3(0.42, 0.42, 0.36) * (1.0 - 0.20 * crack + 0.22 * (chalk - 0.5) * hand), li * 0.32 * (1.0 - hand));
           float gold = texture2D(tNoise, wrap * 0.11 + 0.4).r * 0.75 + nb * 0.25; if (hand > 0.0) gold = mix(gold, 0.40 * gold + 0.60 * texture2D(tNoise, tq * 1.05 + 0.3).r + ragged, hand); float rind = smoothstep(mix(0.67, 0.665, hand), mix(0.75, 0.673, hand), gold); // held close it is small rounds of it, not a coat of paint
          
-          bc *= 1.0 - 0.45 * hand * (smoothstep(0.653, 0.665, gold) * (1.0 - rind) + smoothstep(0.600, 0.612, na * 0.7 + nb * 0.3 + ragged) * (1.0 - li)) * dry; // a dark line round each, where it is still growing
-          bc = mix(bc, vec3(0.43, 0.30, 0.11) * (1.0 - 0.24 * crack + 0.3 * (chalk - 0.5) * hand), rind * mix(0.42, 0.62, hand) * dry * (0.3 + 0.7 * bare));
+          float gather = hand > 0.0 ? smoothstep(0.30, 0.52, na) * smoothstep(0.30, 0.60, texture2D(tNoise, tq * 0.45 + 0.2).r) * dry : 0.0; if (gather > 0.08) { // held close it is colonies, each grown out from a speck: many small, a few as broad as a hand, crazed like old glaze, and thickest where the stone stays damp
+            vec2 lq = tq * 10.0 + own * 53.0 + (vec2(texture2D(tNoise, tq * 1.9).r, texture2D(tNoise, tq * 1.9 + 0.37).r) - 0.5) * 1.5 + (vec2(texture2D(tNoise, tq * 7.0).r, texture2D(tNoise, tq * 7.0 + 0.37).r) - 0.5) * 0.45, li0 = floor(lq), lf = lq - li0;
+            float grown = 0.0; vec3 who = vec3(0.0);
+            for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 o = vec2(float(i), float(j)), c = mod(li0 + o, 233.0); vec3 h = fract(sin(vec3(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)))) * 43758.5453);
+              float wide = 0.06 + 0.86 * h.z * h.z * gather + 0.06 * h.x, in1 = 1.0 - length(o + 0.2 + 0.6 * h.xy - lf) / wide; if (in1 > grown) { grown = in1; who = h; } }
+            float sharp = max(fwidth(grown), 0.02), on1 = smoothstep(0.0, 0.05 + sharp, grown - 0.10 * texture2D(tNoise, tq * 17.0).a), rim = smoothstep(0.30, 0.04, grown);
+            float pock = smoothstep(0.62, 0.70, texture2D(tNoise, tq * 13.0 + who.xy).a) * smoothstep(0.12, 0.35, grown); // its fruits, dark specks in the middle of it
+            vec3 kind = who.x < 0.20 ? vec3(0.42, 0.285, 0.085) : who.x < 0.60 ? vec3(0.44, 0.455, 0.40) : who.x < 0.82 ? vec3(0.31, 0.33, 0.30) : vec3(0.35, 0.37, 0.23);
+            kind *= (0.72 + 0.34 * rim + 0.5 * (fine - 0.5)) * (1.0 - 0.45 * crack) * (0.86 + 0.28 * chalk) * (1.0 - 0.55 * pock);
+            bc = mix(bc, kind, smoothstep(0.08, 0.16, gather) * on1 * hand * dry * (0.3 + 0.7 * bare) * (0.50 + 0.34 * who.y));
+          }
+          bc = mix(bc, vec3(0.43, 0.30, 0.11) * (1.0 - 0.24 * crack + 0.3 * (chalk - 0.5) * hand), rind * 0.42 * (1.0 - hand) * dry * (0.3 + 0.7 * bare));
           { // weed and wet below the tide line
             float hi = vWP.y + (nb - 0.5) * 0.7, weed = smoothstep(0.42, 0.02, hi) * smoothstep(0.30, 0.55, fine * 0.5 + nb * 0.5);
             bc *= mix(1.0, 0.50, smoothstep(0.85, 0.45, hi));
@@ -826,7 +840,15 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           bc = mix(bc, mix(vec3(0.060, 0.072, 0.030), vec3(0.120, 0.140, 0.045), fine), damp * dry * bare * (1.0 - bas) * smoothstep(0.35, 0.70, nb * 0.5 + fine * 0.5) * 0.75); bc *= 1.0 - 0.30 * damp * bare;
           float coin = texture2D(tNoise, tq * 0.7 + 0.7).a * 0.6 + na * 0.4;
           bc = mix(bc, vec3(0.40, 0.41, 0.38), bas * smoothstep(0.64, 0.76, coin) * smoothstep(0.5, 0.9, soft.y) * smoothstep(1.2, 2.4, vWP.y) * 0.5); // pale lichen in coins
-          bc = mix(bc, vec3(0.43, 0.44, 0.38) * (0.25 + 0.75 * smoothstep(0.02, 0.25, vColor.g)), (1.0 - bas) * bare * dry * smoothstep(mix(0.57, 0.602, hand), mix(0.63, 0.610, hand), coin + ragged) * (1.0 - 0.5 * hand * max(crack * 0.7, step(0.955, chalk))) * (0.30 + 0.35 * smoothstep(0.2, -0.7, soft.x)) * smoothstep(1.2, 2.4, vWP.y) * (1.0 - damp)); // and crusts of it, most to the west where the rain comes from
+          bc = mix(bc, vec3(0.43, 0.44, 0.38) * (0.25 + 0.75 * smoothstep(0.02, 0.25, vColor.g)), (1.0 - bas) * bare * dry * (1.0 - hand) * smoothstep(0.57, 0.63, coin) * (0.30 + 0.35 * smoothstep(0.2, -0.7, soft.x)) * smoothstep(1.2, 2.4, vWP.y) * (1.0 - damp)); // and crusts of it, most to the west where the rain comes from
+          vec2 qd = vWP.xz - uQuay.xy, qa = vec2(dot(qd, uQuay.zw), dot(qd, vec2(uQuay.w, -uQuay.z)));
+          if (qa.x > -3.0 && qa.x < 15.0 && abs(qa.y) < 3.9 && vWP.y > 1.0) { // sand blown over the end of the pier: over everything at first, then in drifts, along the joints last, and a dusting of it beyond
+            float g1 = texture2D(tNoise, vWP.xz * 0.21).r, g2 = texture2D(tNoise, vWP.xz * 0.83 + 0.4).r, g3 = texture2D(tNoise, vWP.xz * 3.7).a, n1 = texture2D(tNoise, vWP.xz * 0.017).r, n2 = (texture2D(tNoise, vWP.xz * 0.061).r * 0.55 + texture2D(tNoise, vec2(vWP.x * 0.81 + vWP.z * 0.59, vWP.z * 0.81 - vWP.x * 0.59) * 0.041).r * 0.45 - 0.5) * 1.35 + 0.5;
+            float joint = smoothstep(0.72, 1.0, max(abs(vEdge.x), abs(vEdge.y))) * step(abs(vEdge.x), 1.5), deep = 1.15 - qa.x * 0.20 + (g1 - 0.5) * 2.6 + (g2 - 0.5) * 0.8 + 0.30 * joint + 0.35 * smoothstep(2.2, 3.4, abs(qa.y)) * smoothstep(9.0, 4.0, qa.x);
+            deep = max(deep, 1.0 - smoothstep(0.2, 1.3, qa.x + (g2 - 0.5) * 1.6)); float lies = smoothstep(0.30, 0.84, deep + (g3 - 0.5) * 0.55) * max(smoothstep(0.5, 0.8, bn.y), smoothstep(3.6, 1.6, qa.x + (g2 - 0.5) * 2.0));
+            vec3 sand = mix(vec3(0.430, 0.372, 0.280), vec3(0.590, 0.530, 0.420), smoothstep(0.42, 0.60, n1 * 0.6 + n2 * 0.4)) * (0.86 + 0.28 * g3);
+            bc = mix(bc, sand, max(lies * 0.96, 0.34 * smoothstep(14.0, 3.0, qa.x) * smoothstep(0.35, 0.65, g2 * 0.6 + g3 * 0.4) * smoothstep(0.5, 0.8, bn.y))); skDent = mix(skDent, vec3((g2 - 0.5) * 0.25, 0.0, (g1 - 0.5) * 0.25), lies);
+          }
         } else if (sf < 2.5) { // coat over coat of whitewash on coursed blocks: the joints only ghost through it, and it has cracked and flaked
           vec2 wx = dFdx(tq), wy = dFdy(tq); float px = max(length(wx), length(wy)), close = smoothstep(0.022, 0.005, px);
           vec4 w0 = texture2D(tNoise, tq * 0.27 + 0.13), w1 = texture2D(tNoise, tq * 1.45 + 0.37);
@@ -1111,7 +1133,7 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
           bc = mix(bc, vec3(0.95, 0.99, 1.02) * dot(bc, vec3(0.30, 0.58, 0.12)), 0.5 * cold * smoothstep(0.34, 0.72, bn.y) * smoothstep(1.8, 3.4, vWP.y));
           bc = mix(bc, vec3(0.80, 0.84, 0.90) * (0.92 + 0.16 * fall), lie * 0.92);
         }
-        bool heart = vEdge.x < -50.0 && vEdge.y > 1.5; float open1 = heart ? 0.0 : vEdge.x < -50.0 ? (1.0 - vEdge.y) * (1.0 - vEdge.y) : 1.0;
+        bool heart = vEdge.x < -50.0 && vEdge.y > 1.5; float open1 = heart ? 0.0 : vEdge.x < -50.0 ? (1.0 - vEdge.y) * (1.0 - vEdge.y) : 1.0;${table ? '' : ' open1 *= 1.0 - smoothstep(0.66, 0.94, pebble);'}
         if (aSoak > 0.02 && aRoom.w < 0.5 && ((sf > 0.95 && sf < 1.5) || (sf > 4.5 && sf < 5.5))) { // rain on stone and slate: darker, and what lies open to the sky holds a film of it
           float drench = aSoak * (1.0 - skTomb(vWP).z) * smoothstep(0.0, 0.6, vWP.y), film = smoothstep(0.25, 0.85, bn.y) * smoothstep(0.34, 0.62, na * 0.45 + nb * 0.55 + 0.10);
           if (sf > 4.5) film = 0.10 + 0.22 * skTile; // a pitched roof holds no puddles: every slate has its own thin shine
@@ -1123,9 +1145,9 @@ export function makeBuiltMaterial(uGlow: { value: number[] }, uHome: { value: nu
         if (heart) { // small stones packed in behind the big ones, each in the shade of the next
           vec2 hq = tq * vec2(8.0, 11.0), hi = floor(hq), hf = hq - hi; float d1 = 9.0, d2 = 9.0; vec2 id = vec2(0.0);
           for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 o = vec2(float(i), float(j)), c = mod(hi + o, 233.0), h = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453), v = o + 0.12 + 0.76 * h - hf; float d = dot(v, v); if (d < d1) { d2 = d1; d1 = d; id = h; } else d2 = min(d2, d); }
-          bc = vec3(0.150, 0.146, 0.136) * (0.30 + 0.60 * id.x + 0.30 * nb) * smoothstep(0.0, 0.17, sqrt(d2) - sqrt(d1)) * (1.0 - 0.8 * d1) * 1.35;
+          bc = vec3(0.150, 0.146, 0.136) * (0.30 + 0.60 * id.x + 0.30 * nb) * smoothstep(0.0, 0.17, sqrt(d2) - sqrt(d1)) * (1.0 - 0.8 * d1) * ${table ? '1.35' : '0.5'};
         } else if (vEdge.x < -50.0) bc *= 1.0 - vEdge.y; // how shut in a rounded stone is at its rim; not in its own colour, which the pictures on it are placed by
-        ${table ? '' : 'bc *= 1.0 - 0.84 * smoothstep(0.80, 1.02, pebble + (nb - 0.5) * 0.12);'}
+        ${table ? '' : 'bc *= 1.0 - 0.74 * smoothstep(0.82, 1.04, pebble + (nb - 0.5) * 0.12);'}
         diffuseColor.rgb = bc;
         totalEmissiveRadiance += glowCol * glowing * 2.6;`);
   };

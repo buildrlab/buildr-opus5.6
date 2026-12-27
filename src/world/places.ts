@@ -11,7 +11,7 @@ import { Linen } from './linen';
 import { makeYards, Who } from './yards';
 import { makeCottages, makeSmoke } from './cottage';
 import { wreath } from './yule';
-import { Builder, Surf, makeBuiltMaterial } from './build';
+import { Builder, Surf, makeBuiltMaterial, quayEnd } from './build';
 import { lerp } from './noise';
 
 const STONE = 0xa8a49a, STONE2 = 0x8e8b85, PALE = 0xaea99d, WHITE = 0xece6d6, RED = 0xb23322, BLUE = 0x2c5a86, WOOD = 0x7a6247, GREY_WOOD = 0x8b8172, IRON = 0x23282d;
@@ -1006,6 +1006,9 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
     },
     pier(b: Builder, q0: Ruin, y: number) {
       const g = groundFor(b, y), T = 1.62 - y;
+      quayEnd.value.set(q0.position.x, q0.position.z, Math.sin(q0.yaw), Math.cos(q0.yaw));
+      /** The last of the paving has gone down into the sand, as far as the ground that is walked on does (see floorAt in island.ts) */
+      const sunk = (z: number, k: number) => Math.min(0.42, Math.max(0, 0.9 - z) * 0.3) + (z < 3 ? 0.02 + 0.035 * Math.abs(Math.sin(k * 91.7 + z * 13.1)) : 0);
       { const [cx, cz] = b.world(0.5, 11.5); spots.currach = { x: cx, y: h(cx, cz), z: cz, yaw: q0.yaw - Math.PI / 2 }; }
       b.set(Surf.Stone, STONE);
       // two walls of old masonry, no two stones alike, with the deck paved level between them
@@ -1017,7 +1020,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
           z += len;
           if (top < g(s * 4.8, m) - 0.15) continue;
           tone();
-          b.box(s * (3.0 + row * 0.10 + (r() - 0.5) * 0.10), top - hh, m, len * 1.01, hh * 1.03, 1.0, { jit: row ? 0.10 : 0.035, turn: 1.571 + (r() - 0.5) * 0.04, round: true, worn: row > 0 && size < 1.5 && r() < 0.35, shade: 0.70 + r() * 0.42 });
+          b.box(s * (3.0 + row * 0.10 + (r() - 0.5) * 0.10), top - hh - (row ? 0 : sunk(m, s)), m, len * 1.01, hh * 1.03, 1.0, { jit: row ? 0.10 : 0.035, turn: 1.571 + (r() - 0.5) * 0.04, round: true, worn: row > 0 && size < 1.5 && r() < 0.35, shade: 0.70 + r() * 0.42 });
         }
       }
       for (let row = 0; row < 4; row++) for (let x = -3.4; x < 3.3;) {
@@ -1029,7 +1032,7 @@ export function buildPlaces(ctx: Ctx, island: Island): Places {
         const dep = Math.min((0.75 + r() * 0.5) * size, 30.0 - z);
         for (let x = -2.52; x < 2.5;) {
           let len = (0.7 + r() * 0.8) * size; if (2.52 - x - len < 0.4) len = 2.52 - x;
-          tone(); b.box(x + len / 2, T - 0.40 - r() * 0.012, z + dep / 2, len * 1.005, 0.40, dep * 1.005, { jit: 0.02, round: true, shade: 0.80 + r() * 0.36 });
+          tone(); b.box(x + len / 2, T - 0.40 - r() * 0.012 - sunk(z + dep / 2, x), z + dep / 2, len * 1.005, 0.40, dep * 1.005, { jit: 0.02, round: true, shade: 0.80 + r() * 0.36 });
           x += len;
         }
         z += dep;
