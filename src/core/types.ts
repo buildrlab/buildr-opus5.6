@@ -89,6 +89,8 @@ export interface GameState {
   title?: boolean;
   /** In the lock-up near the pier: in the outer room, or behind the door. */
   lockup?: 'room' | 'cell';
+  /** The guards are out after her, and the chase has its own signs. */
+  hunted?: boolean;
   /** How loud whoever is asleep at the table is snoring, 0 to 1. Without a number they are awake. */
   snore?: number;
   /** She is being looked for, and has her lantern out. */

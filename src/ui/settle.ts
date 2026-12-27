@@ -1,6 +1,20 @@
-/** Milliseconds without a tap before one counts, and the longest that anybody is kept waiting for that. */
-const QUIET = 1100;
-const LONGEST = 6000;
+/** Milliseconds without a tap before one counts; how long for somebody who was tapping when it came up; and the longest that anybody is kept waiting. */
+const QUIET = 1000;
+const BUSY = 2100;
+const LONGEST = 6500;
+
+/** When the last finger, or mouse button, went down, and the one before it. */
+let last = -Infinity;
+let before = -Infinity;
+if (typeof addEventListener === 'function')
+  addEventListener(
+    'pointerdown',
+    () => {
+      before = last;
+      last = performance.now();
+    },
+    true,
+  );
 
 /**
  * Whatever comes up in the middle of a game may come up under a thumb that is still at it, and those taps were not for it.
@@ -8,11 +22,10 @@ const LONGEST = 6000;
  */
 export function settling(): (e: MouseEvent) => boolean {
   const shown = performance.now();
-  let ready = shown + QUIET;
+  const quiet = shown - last < BUSY ? BUSY : QUIET;
   return (e) => {
-    const now = performance.now();
-    if (e.detail === 0 || now >= ready) return false;
-    ready = Math.min(shown + LONGEST, now + QUIET);
-    return true;
+    if (e.detail === 0) return false;
+    // By when the finger came down: a slow press is not a pause.
+    return last < shown || (last < shown + LONGEST && last - Math.max(shown, before) < quiet);
   };
 }

@@ -1639,7 +1639,8 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     const { stage } = game;
     // Somebody who has only been sent for is not put there while she is looking at the place.
     let waited = 0;
-    yield () => this.come(step.to) || (waited += game.clock.dt) > 11;
+    yield () => this.come(step.to) || (waited += game.clock.dt) > (this.deps.state.lockup === 'cell' ? 3 : 11);
+    this.hurry(step.to);
     const body = this.body(step.to);
     if (!body) return;
     life.people!.keep?.(step.to);
@@ -3658,6 +3659,7 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     const { events } = this.ctx;
     let waited = 0;
     yield () => this.come(step.to) || (waited += game.clock.dt) > 11;
+    this.hurry(step.to);
     const body = this.body(step.to);
     if (!body) return;
     yield* this.reach(step.goal, () => body.position, 4.5, null);
@@ -3777,7 +3779,9 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
   /** Where each of those last brought together is to be. */
   private due = new Map<AnyId, THREE.Vector3>();
 
+  private brought: Gathered[] = [];
   private bring(who: Gathered[], now = false): void {
+    this.brought = who;
     this.due.clear();
     for (const w of who) if (w.pose !== 'away') this.due.set(w.id, w.at.clone());
     this.deps.life.people?.gather?.(who, now);
@@ -3789,6 +3793,13 @@ const home = this.chapters[this.kept.day]?.id === 'home' ? this.chapters[this.ke
     const body = this.body(id);
     const at = this.due.get(id);
     return !!body && (!at || Math.hypot(body.position.x - at.x, body.position.z - at.z) < 1.5);
+  }
+
+  /** She has been kept waiting long enough: whoever is still a good way off, on foot, is there now. Otherwise the talk is had with nobody in the picture. */
+  private hurry(id: AnyId): void {
+    const body = this.body(id);
+    const at = this.due.get(id);
+    if (body && at && Math.hypot(body.position.x - at.x, body.position.z - at.z) > 6) this.bring(this.brought, true);
   }
 
   /** He runs for his boat, and gets a little way out in it. Whoever is speaking says what is on the first line, then the rest. */

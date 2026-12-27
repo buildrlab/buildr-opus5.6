@@ -137,6 +137,9 @@ export class Chase {
     const { life, state, post } = this.deps;
     this.to.copy(to);
     this.radius = radius;
+    this.dry.copy(state.player.position);
+    this.moved.t = 0;
+    this.returned = 0;
     Object.assign(this, { caught: 0, shouts: 0, time: 0, since: 0, stray: 0, told: 0, look: 'clear', lookFor: 0, holding: null });
     Object.assign(this.dog, { rest: 4, t: -1, barks: 0, used: 0, drew: 0 });
     this.hunt = new Hunt(this.ground, this.rng, heat);
@@ -180,6 +183,7 @@ export class Chase {
     state.player.crouch = 0;
     state.player.flame = 0;
     this.state = 'running';
+    this.deps.state.hunted = true;
   }
 
   private speak(text: string, g: Guard): void {
@@ -281,6 +285,7 @@ export class Chase {
     this.deps.state.player.crouch = 0;
     this.deps.enable(true);
     this.state = 'running';
+    this.deps.state.hunted = true;
   }
 
   /** She is there, or it is called off. The four of them walk on for a bit, with nothing more to do with her. */
@@ -289,6 +294,7 @@ export class Chase {
     if (this.state === 'caught') this.deps.enable(true);
     const there = this.state === 'there';
     this.state = 'idle';
+    this.deps.state.hunted = false;
     this.beats?.dispose();
     this.beats = null;
     this.turn = this.act = null;
@@ -375,6 +381,8 @@ export class Chase {
 
     // Off the edge and into the sea: she is back on the way before she has swum anywhere.
     this.wet = live && p.mode === 'swim' ? this.wet + dt : 0;
+    if (live && this.dip < 0 && p.mode === 'walk' && p.grounded && hunt.astray < 14 && p.position.y > this.ground.sea + 0.7) this.dry.copy(p.position);
+    this.moved.t -= dt;
     if (this.wet > 1.4 && this.dip < 0) this.lift(true);
     if (live && this.dip >= 0) this.carry(dt);
     else if (live) {
@@ -430,10 +438,16 @@ export class Chase {
     if (this.left < gain.best - 12) [gain.best, gain.t] = [this.left, Math.max(0, gain.t - (late ? 0 : 12))];
     else if (!this.hunt!.chased) gain.t += dt;
     if (gain.t < gain.most) return;
-    this.lift(false);
+    // Off the way altogether, she is only put back on it. If that is no help she is taken on.
+    this.lift(this.hunt!.astray > 20 && this.returned++ < 2);
   }
   private wet = 0;
-  /** Out of the sea she is only put back where she went in. */
+  private returned = 0;
+  /** The last of the way that she stood on. */
+  private dry = new THREE.Vector3();
+  /** What has been done with her, in words, and for how much longer it is said. */
+  private moved = { said: '', t: 0 };
+  /** Out of the sea, or from far off it, she is only put back where she left the way. */
   private back = false;
   private lift(back: boolean): void {
     this.back = back;
@@ -449,10 +463,11 @@ export class Chase {
     if (was < 0.8 && this.dip >= 0.8) {
       // As far as the last of it, and from there to the door itself.
       const last = hunt!.length - 24;
-      const at = hunt!.at(this.back ? hunt!.along : hunt!.along > last - 12 ? hunt!.length - 2 : Math.min(last, hunt!.along + Math.max(70, 0.2 * hunt!.length)));
+      const at = this.back ? { x: this.dry.x, z: this.dry.z } : hunt!.at( hunt!.along > last - 12 ? hunt!.length - 2 : Math.min(last, hunt!.along + Math.max(70, 0.2 * hunt!.length)));
       const { x, z } = at;
-      const on = hunt!.at(hunt!.along + 5);
+      const on = this.back ? hunt!.at(hunt!.where({ x, z }) + 6) : hunt!.at(hunt!.along + 5);
       v.set(x, this.ground.heightAt(x, z), z);
+      this.moved = { said: !this.back ? 'You were a long time there, so you are farther on. Go the way the arrow points.' : deps.state.player.mode === 'swim' ? 'The sea is no way to go. You are back on the path.' : 'You had gone astray. You are back on the path.', t: 7 };
       deps.place(v, Math.atan2(on.x - x, on.z - z));
       hunt!.scatter({ x, z });
       this.beats?.moved();
@@ -823,7 +838,9 @@ export class Chase {
     hud.say(
       this.deps.speaking() && !hunt.chased
         ? ''
-        : hunt.chased && there
+        : this.moved.t > 0 && !hunt.chased
+          ? this.moved.said
+          : hunt.chased && there
           ? 'Not to the door with them behind you. Lose them first.'
           : hunt.chased
             ? 'Run for the long grass, out of their light, and get down in it.'

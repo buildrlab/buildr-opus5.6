@@ -1081,3 +1081,8 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 1075 | Nothing said how long the drum had left to go. | It says about how many seconds. |
 | 1076 | The sign for how far he believes you lay on the sergeant's name, Leave on the match's title, the guards' metres on their arrows, a hint against Solo. | All moved apart. |
 | 1077 | Pet Bosun was offered in the cell, and the wren at Nóra's door on Sunday. | Neither is. |
+| 1078 | On some islands Colm talked at the cell window while he was still walking there from home, and the picture was of a wall. | Kept waiting long enough, whoever is far off is there. |
+| 1079 | A thumb tapping about once a second still closed the match's card before it was read, and a first-time card. | Judged by when the finger came down, and longer for somebody who was tapping as it came up. |
+| 1080 | After Friday's match one more tap began another. | A game just played is not offered again until she has been away from it. |
+| 1081 | Out of the sea in the chase she was put far nearer the door, without a word. | Back where she left the path, and it says what happened. |
+| 1082 | "Go towards the small light" ran behind the chase's own signs. | Not said there. |

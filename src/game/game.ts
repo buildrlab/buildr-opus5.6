@@ -686,7 +686,7 @@ export class Game {
       astray.since = 0;
       return;
     }
-    if (ui.speaking || ui.promptNow || player.boat || player.riding || (astray.since += dt) < 45 || astray.told > 1) return;
+    if (this.state.hunted || ui.speaking || ui.promptNow || player.boat || player.riding || (astray.since += dt) < 45 || astray.told > 1) return;
     astray.since = 0;
     astray.told += 1;
     if (Math.hypot(player.velocity.x, player.velocity.z) < 0.4) camera.turnTo(Math.atan2(next.x - player.position.x, next.z - player.position.z));
@@ -1347,6 +1347,8 @@ export class Game {
   }
 
   readonly pastimes: Pastime[] = [];
+  /** In the week, where the game just over was. It is not offered again until she has been away from it, or a thumb still tapping starts it all again. */
+  private played: THREE.Vector3 | null = null;
   /** The one they are playing at, if any. */
   private sport: Sport | null = null;
   /** Something the story makes a game of, that is nowhere on the island to be found. It takes the controls while it is active. */
@@ -1380,6 +1382,8 @@ export class Game {
         return taken.camera(step, position, target);
       }, 0.8);
     } else if (!taken && this.sport) {
+      const over = this.pastimes.find((p) => p.sport === this.sport);
+      this.played = this.inWeek && over ? over.position : null;
       this.sport = null;
       this.ui.sport(false);
       this.camera.behindPlayer();
@@ -3351,11 +3355,13 @@ export class Game {
     }
     let best: Usable | null = null;
     let bestScore = Infinity;
+    if (this.played && (!this.inWeek || Math.hypot(this.played.x - p.position.x, this.played.z - p.position.z) > 90)) this.played = null;
     if (this.started && !this.busy && p.mode === 'walk') {
       const goal = this.task?.at();
       const there = !!goal && Math.hypot(goal.x - p.position.x, goal.z - p.position.z) < (this.inWeek ? 55 : 9);
       for (const u of this.usables) {
         if (this.abroad && !u.abroad) continue;
+        if (u.pastime && u.position === this.played) continue;
         // With a man lying dead there is the business in hand, a pony if she wants one, and the dog.
         if (this.state.grave && u.rank > -1 && u.rank !== 6 && u.rank !== 9) continue;
         // A game beside whoever she has come to see, or on the way there, or as a day opens, would only be taken up by mistake.
