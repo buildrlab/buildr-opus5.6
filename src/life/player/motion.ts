@@ -769,7 +769,6 @@ export class KeeperMotion {
       this.pole < 0 &&
       this.gusty < 0.1 &&
       !st.cinematic;
-    this.idling.grave = !!st.grave;
     this.idling.wind = st.storm * (1 - st.shelter * 0.8);
     this.idling.step(dt, free, this.puffed, this.dogHead.distanceTo(P.position), P.flame > 0.3);
     const day = smooth(0.24, 0.3, st.dayTime) * smooth(0.8, 0.74, st.dayTime);

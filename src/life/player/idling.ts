@@ -21,8 +21,6 @@ const TABLE: Record<Kind, readonly [number, number]> = {
   hair: [3.4, 1.6],
 };
 const KINDS = Object.keys(TABLE) as Kind[];
-/** What she still does when somebody is dead. */
-const GRAVE: Kind[] = ['scan', 'lantern', 'scarf', 'strap', 'winded'];
 /** Those that need her head; in the others she may look at whatever she likes. */
 const HEAD: Kind[] = ['scan', 'lantern', 'back', 'sky', 'winded', 'scarf', 'brow', 'strap', 'hair'];
 
@@ -64,9 +62,6 @@ export class Idling {
     const r = Math.sin(this.n * 12.9898 + k * 78.233) * 43758.5453;
     return r - Math.floor(r);
   }
-
-  /** Something terrible has happened: she stands and looks about her, holds on to her strap or her scarf, and does not fuss with her hair. */
-  grave = false;
 
   /** True for what her hands do on her own body, and not to something beside it. */
   get near(): boolean {
@@ -114,7 +109,7 @@ export class Idling {
       return;
     }
     const odds = (k: Kind) =>
-      k === this.last || (this.grave && !GRAVE.includes(k))
+      k === this.last
         ? 0
         : k === 'dog'
           ? dog < 3.5
