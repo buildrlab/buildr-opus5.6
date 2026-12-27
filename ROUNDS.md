@@ -1048,3 +1048,9 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 1042 | Turning the phone, or Safari's bars sliding away, with the menu open wiped the picture behind it. Every change of sharpness also touched the canvas after the frame had been drawn. | The picture is resized only when it really changes, and always just before it is drawn. |
 | 1043 | In the match the ball could go back the other way and leave her alone in the picture, a speck by the far goal, with nothing to say where it was. | She stays big enough to see, and an arrow at the edge points to the ball and says which way to run. |
 | 1044 | In the sea rescue nothing said who was being hauled in. | It says. |
+| 1045 | One corner of rock by the cliff path held her again and again: she stepped back and ran into it once more. | Held twice in one place, she goes farther along the path before she is let go. |
+| 1046 | The view swung back to the path when somebody had turned to go another way, and holding left ran her in a tight circle. | Turned away, the view is left alone until the way is ahead again, and a push to one side makes a wide ring. |
+| 1047 | The corner by the cliff path still held somebody whose thumb was a little off: she went back and forth in it, which didn't count as being stuck. | Three seconds without getting anywhere, and she picks her way back to the path and some way along it. |
+| 1048 | Running, she was past the man with the bicycle, the cave and the boat before their buttons had been read. | She stops for a moment at whatever she was going to, once. |
+| 1049 | Get on, at the top of the pass, did not get her on the bicycle. That button came next. | It says Look down the pass. |
+| 1050 | On an iPhone on its side the row of eight houses lay over the distance to go. | It keeps to its own width in Safari too. |

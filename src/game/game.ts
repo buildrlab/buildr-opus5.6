@@ -3330,6 +3330,8 @@ export class Game {
     }
   }
 
+  /** The goal she has already stopped at. */
+  private reached: object | null = null;
   private updateUse(): void {
     const p = this.state.player;
     if (this.sitting) {
@@ -3367,6 +3369,12 @@ export class Game {
     if (best !== this.lastUse || label !== null) this.ui.prompt(label);
     else if (!label) this.ui.prompt(null);
     this.lastUse = best;
+    // Running, she would be past it before the button had been read. So she stops at what she was going to, once.
+    const to = this.task?.at();
+    if (label && best && to && this.task !== this.reached && Math.hypot(to.x - best.position.x, to.z - best.position.z) < 3) {
+      this.reached = this.task!;
+      if (!p.riding && Math.hypot(p.velocity.x, p.velocity.z) > 2) this.player.halt = 1.4;
+    }
     if (best && label && best.rank < 1) this.standAside(best);
     else this.shown = null;
     if (p.riding && !(best?.mounted && label)) {

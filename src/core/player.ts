@@ -51,7 +51,7 @@ export class Player {
   boat: { row(dt: number, mx: number, my: number, hard: boolean, cameraYaw: number): void; afloat: Afloat } | null = null;
   private stride = 0;
   /** Over a wall: from one side to the other with a hand on top. */
-  private over: { t: number; time: number; from: THREE.Vector3; to: THREE.Vector3; top: number; play: Play; picks?: boolean } | null = null;
+  private over: { t: number; time: number; from: THREE.Vector3; to: THREE.Vector3; top: number; play: Play; picks?: boolean; by?: THREE.Vector3 } | null = null;
   private pushing = 0;
   /** Seconds until the pony answers, while the keeper climbs on. */
   private settling = 0;
@@ -432,6 +432,13 @@ export class Player {
     play.t = t;
     const { x, z } = p.position;
     p.position.lerpVectors(from, to, t);
+    if (over.by) {
+      // Down to the path, and then along it, in one curve.
+      const [a, b, c] = [(1 - t) * (1 - t), 2 * t * (1 - t), t * t];
+      p.position.x = a * from.x + b * over.by.x + c * to.x;
+      p.position.z = a * from.z + b * over.by.z + c * to.z;
+      p.yaw = dampAngle(p.yaw, Math.atan2(p.position.x - x, p.position.z - z), 8, dt);
+    }
     // High enough for her heels to clear it, and no higher.
     const crest = Math.max(0, top - 0.34 - Math.max(from.y, to.y) * 0.5 - Math.min(from.y, to.y) * 0.5);
     p.position.y += Math.sin(Math.PI * t) * crest;
@@ -446,39 +453,62 @@ export class Player {
   }
 
   private pinned = 0;
-  /** Held fast among the rocks beside the path, and still trying to get on: she picks her way back to it by herself. */
+  /** Where she was when she last got anywhere, and how long she has been pushing since. */
+  private readonly stay = { x: Infinity, z: 0, t: 0 };
+  /** Where she was last held fast, and how often there: each time she goes farther along before she is let go again. */
+  private readonly snag = { x: Infinity, z: 0, times: 0 };
+  /** Held fast among the rocks beside the path, and still trying to get on: she picks her way back to it by herself, and some way along it. */
   private regain(asked: number): void {
     const rail = this.rail!;
     const p = this.state.player;
     const { position: pos } = p;
-    const [gx, gz] = [Math.sin(asked), Math.cos(asked)];
-    let best = Infinity;
-    const to = new THREE.Vector3();
+    let least = Infinity;
+    let leg = 1;
+    let part = 0;
     for (let i = 1; i < rail.length; i++) {
       const [a, b] = [rail[i - 1], rail[i]];
-      const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z));
-      for (let k = 0; k < n; k++) {
-        const [x, z] = [a.x + ((b.x - a.x) * k) / n, a.z + ((b.z - a.z) * k) / n];
-        const far = Math.hypot(x - pos.x, z - pos.z);
-        // The near part of the path, and sooner a bit of it that is on her way.
-        const cost = far - 0.6 * ((x - pos.x) * gx + (z - pos.z) * gz);
-        if (far < 18 && cost < best) {
-          best = cost;
-          to.set(x, 0, z);
-        }
-      }
+      const [dx, dz] = [b.x - a.x, b.z - a.z];
+      const t = clamp(((pos.x - a.x) * dx + (pos.z - a.z) * dz) / (dx * dx + dz * dz || 1));
+      const far = Math.hypot(pos.x - a.x - dx * t, pos.z - a.z - dz * t);
+      if (far < least) [least, leg, part] = [far, i, t];
     }
-    if (best === Infinity) return;
+    if (least > 25) return;
+    const { snag } = this;
+    snag.times = Math.hypot(pos.x - snag.x, pos.z - snag.z) < 12 ? snag.times + 1 : 0;
+    [snag.x, snag.z] = [pos.x, pos.z];
+    // Along the path the way she was making for, and farther each time it is the same place.
+    const at = (i: number, t: number) => new THREE.Vector3(rail[i - 1].x + (rail[i].x - rail[i - 1].x) * t, 0, rail[i - 1].z + (rail[i].z - rail[i - 1].z) * t);
+    const by = at(leg, part);
+    const on = (rail[leg].x - rail[leg - 1].x) * Math.sin(asked) + (rail[leg].z - rail[leg - 1].z) * Math.cos(asked) >= 0 ? 1 : -1;
+    let left = 3 + Math.min(18, snag.times * 9);
+    const to = by.clone();
+    for (;;) {
+      const long = Math.hypot(rail[leg].x - rail[leg - 1].x, rail[leg].z - rail[leg - 1].z) || 1;
+      const room = (on > 0 ? 1 - part : part) * long;
+      if (left <= room || leg + on < 1 || leg + on >= rail.length) {
+        to.copy(at(leg, clamp(part + (on * left) / long)));
+        break;
+      }
+      left -= room;
+      leg += on;
+      part = on > 0 ? 0 : 1;
+    }
     to.y = this.groundAt(to.x, to.z, this.world.heightAt(to.x, to.z) + 0.3);
-    const far = pos.distanceTo(to);
-    this.over = { t: 0, time: Math.max(0.6, far / 3.6), from: pos.clone(), to, top: 0, picks: true, play: { sport: 'football', move: 'vault', t: 0, load: 0, power: 0, ball: new THREE.Vector3(), hold: new THREE.Vector3() } };
-    p.yaw = Math.atan2(to.x - pos.x, to.z - pos.z);
+    const far = Math.hypot(by.x - pos.x, by.z - pos.z) + Math.hypot(to.x - by.x, to.z - by.z);
+    this.over = { t: 0, time: Math.max(0.6, far / 4.4), from: pos.clone(), to, by, top: 0, picks: true, play: { sport: 'football', move: 'vault', t: 0, load: 0, power: 0, ball: new THREE.Vector3(), hold: new THREE.Vector3() } };
     this.round.reset();
   }
+
+  /** Seconds for which she stands, whatever the stick says: she has come to what she was going to. */
+  halt = 0;
 
   private walk(dt: number, mx: number, my: number, run: boolean, jumpHeld: boolean, cameraYaw: number): void {
     const p = this.state.player;
     const { position: pos, velocity: vel } = p;
+    if (this.halt > 0) {
+      this.halt -= dt;
+      mx = my = 0;
+    }
     const s = Math.sin(cameraYaw);
     const c = Math.cos(cameraYaw);
     // Screen right is -X when looking along +Z.
@@ -622,8 +652,12 @@ export class Player {
     // Measured from step to step, so whatever moved her back in between counts too.
     if (pushing) this.round.moved(dt, pos.x, pos.z, asked, Math.hypot(oldX - this.wasX, oldZ - this.wasZ), speed * amount * dt);
     this.pinned = this.rail && pushing && Math.hypot(oldX - this.wasX, oldZ - this.wasZ) < 1.4 * dt ? this.pinned + dt : Math.max(0, this.pinned - dt * 0.5);
-    if (this.pinned > 1.2) {
-      this.pinned = 0;
+    const { stay } = this;
+    if (!this.rail || !pushing || Math.hypot(pos.x - stay.x, pos.z - stay.z) > 6) [stay.x, stay.z, stay.t] = [pos.x, pos.z, 0];
+    else stay.t += dt;
+    // Going back and forth in a corner is no better than standing in it.
+    if (this.pinned > 1.2 || stay.t > 3) {
+      this.pinned = stay.t = 0;
       this.regain(asked);
     }
     this.wasX = oldX;

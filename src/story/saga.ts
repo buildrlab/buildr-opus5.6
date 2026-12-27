@@ -120,7 +120,7 @@ export const chapters: Chapter[] = [
       },
       { do: 'scene', id: 'glengesh' },
       {
-        do: 'go', to: 'glen-top', goal: 'Bring the bicycle to the top of Glengesh Pass', act: 'Get on',
+        do: 'go', to: 'glen-top', goal: 'Bring the bicycle to the top of Glengesh Pass', act: 'Look down the pass',
         lines: say('Glengesh. People will tell you it means the glen of the swans. I did not see one swan.', 'The bicycle has two brakes. One of them is a rumour.'),
       },
       {
