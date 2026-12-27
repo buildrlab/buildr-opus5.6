@@ -8,6 +8,8 @@ The first day is the road home: on foot along the cliffs of Slieve League, down 
 
 Each day after that belongs to one of them. You fish for the supper, bring down Packie's sheep with your dog, Bosun, race a tarred currach against the mainland men, play a football match, hear the story of Balor by the fire, row out into a gale, and end in the pub yard on the big night, where your grandmother's whistle turns out to be the end of an old tune. What you say to people is remembered, and so is what you say when the county man asks. The week takes about an hour and a half, and saves as you go.
 
+![Following a man with a lantern along a wall at night, with the sea below](docs/screenshots/lantern.jpg)
+
 **Halfway through the week, somebody is murdered, and you are the one they arrest.** Manus Friel is found dead at the wall of his far field. Look round him, answer the sergeant's questions, spend a night in the lock-up, and cross the island in the dark with four gardaí and their torches behind you. In the morning, on the pier, say who did it and prove it. It takes about half an hour, and "A murder to solve" on the title screen goes straight there.
 
 | | |
@@ -27,11 +29,11 @@ Inishfan and everybody on it are invented. What they were facing was real: Gola 
 | | |
 |---|---|
 | ![Walking out of the Maghera cave towards the strand, with Bosun running ahead](docs/screenshots/maghera-cave.jpg) | ![Night on the slip: the island across the water, with one window lit](docs/screenshots/one-window.jpg) |
-| ![Setting off down Glengesh on the post bicycle, with the sea at the end of the glen](docs/screenshots/glengesh.jpg) | ![Nóra telling the old story across the fire, with Slieve League over the water](docs/screenshots/fireside.jpg) |
+| ![Setting off down Glengesh on the post bicycle, with the sea at the end of the glen](docs/screenshots/glengesh.jpg) | ![Sitting down with Nóra and Tadhg at the fire on the strand, under the northern lights](docs/screenshots/fireside.jpg) |
 
 It was started in one night, and is still being improved, by Claude Opus 5.6, working as several threads: one each for the engine and the game, the land and weather, the animals, the music and story, and the Gaelic pitch.
 
-**Everything you see and hear is code.** There are no 3D models, no textures loaded from files and no sound recordings. The only pictures in it are the small photographs on the title screen, taken in the game itself. The island, the sea, the grass, the dog's coat, the lighthouses and the music are all worked out on your computer when the page opens. The whole game is a single web page of under 4 MB. One thing was not made here: the shape of Slieve League itself, which follows real survey heights (EU-DEM, produced using Copernicus data and information funded by the European Union).
+**Everything you see and hear is code.** There are no 3D models, no textures loaded from files and no sound recordings. The only pictures in it are the small photographs on the title screen, taken in the game itself. The island, the sea, the grass, the dog's coat, the lighthouses and the music are all worked out on your computer when the page opens. The whole game is a single web page of about 5 MB. One thing was not made here: the shape of Slieve League itself, which follows real survey heights (EU-DEM, produced using Copernicus data and information funded by the European Union).
 
 | | |
 |---|---|
