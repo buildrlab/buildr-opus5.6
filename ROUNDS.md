@@ -1005,3 +1005,8 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 999 | On Monday night a string of lamps burned along the hill while she followed one man's lantern through the dark. | His is the only light on the hill. |
 | 1000 | Somebody still tapping after Wednesday's rescue was put straight back out to sea in a currach, and could lose four minutes getting home. | The boat is not offered between one part of the story and the next. |
 | 1001 | The murder turns on Manus's coat having been clean the evening before, and nobody had said it was. | Manus says it himself, at the slip on Wednesday. |
+| 1002 | A small child pressing everything fished for seven minutes and landed nothing. | One comes in within about half a minute to three minutes. |
+| 1003 | Once the postman was beaten at road bowling there was nobody left to beat. | He comes back a throw better. |
+| 1004 | A small child in the rescue boat saved nobody, and a good player had seen all of it in one night. | The child brings two of the three home, and each later night is colder. |
+| 1005 | Step dancing punished slow feet: a beginner was in time for less than one step in ten. | More than half are in time, and the third shell now takes the quickest steps. |
+| 1006 | A beginner came last in the currach race. | They come first or second, and it still takes a good rower to win it three times. |
