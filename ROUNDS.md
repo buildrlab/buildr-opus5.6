@@ -985,3 +985,13 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 979 | On a small phone held sideways, half of the Scoop button was off the screen while the boat was filling. The rules for upright phones were being used at the same time. | The button and the water gauge are whole, and every game has its own sideways layout at that size. |
 | 980 | With Bigger words on a very small phone, the name of the tune was printed over what to do next, and the lines over the notebook. | The tune waits, and the words shrink back a little when something else is open. |
 | 981 | In the instructions, two rows said only "Tap it, top of the screen", and you had to read on to find out what. | They start with the button’s own name: "Walk for me", "Skip the walk". |
+| 982 | Nóra burnt her form, and a few days later she had one again. | She owns up to burning it, and Colm brought her another. |
+| 983 | If you made things up in the cell, nobody ever mentioned it. | The sergeant has your answers and a rubber. |
+| 984 | Nobody ever said how Packie's stick came to be in the field, and Colm's letter disagreed with what he said in the cell. | It is explained, and the two agree. |
+| 985 | Sorcha chatted calmly, and then remembered that Tadhg was missing. | She calls for him first. |
+| 986 | Monday's supper was only supper. | A plate goes up the hill, and nobody will say whose it is. |
+| 987 | The weaving was a lesson. | A museum in Dublin is coming for the loom on Monday. |
+| 988 | Friday's old story ended with being sent to bed. | It ends with why Nóra owed it to somebody. |
+| 989 | The last tune just began. | Packie starts it with Manus's whistle, the once. |
+| 990 | The count of the forms ended at eight. | There is a ninth, for M. Friel, the far field, and Packie answers for him. |
+| 991 | The week ended with the forms. | One thing is left to do: light Manus's Sunday lamp in your own window, and see it from the other side of the water. |

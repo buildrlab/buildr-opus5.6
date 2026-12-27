@@ -917,7 +917,7 @@ export const boardsOff: StoryLine[] = say(
 
 /** Hers, over the last pictures, if she ticked stay. */
 export const staying: StoryLine[] = say(
-  'The county man went home in the morning, with eight forms and a loaf. He forgot to give back the cloth.',
+  'The county man went home in the morning, with eight forms, one over, and a loaf. He forgot to give back the cloth.',
   shown('sunday', 'He wrote to say he would bring it back himself, some Sunday. He asked would there be buns.'),
   'I light the fire first thing now. You look along, and you count them. You do it without thinking.',
   'Nóra finished the net. She said it was a terrible net. She started another.',
