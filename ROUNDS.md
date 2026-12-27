@@ -1034,3 +1034,9 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 1028 | In iPhone Safari some things were placed by a screen height that includes what the address bar hides. | They go by what can be seen. |
 | 1029 | At the loom on a phone, Leave touched the pattern and spoken lines ran behind it. In the wren hunt one ran under the ?. | Leave has its own place, and the lines come lower. |
 | 1030 | In a match on a phone the names of the two sides were pale and squeezed against the Games button. | Each stands over its own score, in stronger letters. |
+| 1031 | After every kick in a drill, pushing the stick did nothing for three to five seconds. | A push brings the next ball as soon as the last one is dead. |
+| 1032 | After every whistle in a match she stood still for up to two seconds. | She runs. |
+| 1033 | In goal a thumb held to one side made her dive far too soon, and then she couldn't be moved for up to eight seconds. | She goes as the ball is struck, and can move along the line. |
+| 1034 | The pictures before the throw-in and at half time took no notice of somebody trying to run. | A push starts play. |
+| 1035 | Nothing told a newcomer to the match which thumb runs. | Left thumb: run, until she has run. |
+| 1036 | On a small phone the list of games was squashed, with words outside their boxes. | It fits. |

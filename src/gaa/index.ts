@@ -18,6 +18,7 @@ import { Ball, Flight, GOAL, MAKES, fly, type BallKind, type Touch } from './fli
 import { shareLink } from '../game/seed';
 import { Hud } from './hud';
 import { DOTS, Look } from './look';
+import { Fresh, JOG } from './jog';
 import { Banter, FINGERTIP, KEEP, NEARLY, Reach, SHOTS } from './keep';
 import { FullMatch, HALF } from './full';
 import { LENGTH, OUT, Match } from './match';
@@ -517,7 +518,14 @@ class Practice implements Gaa {
   private go(phase: Phase): void {
     this.phase = phase;
     this.since = 0;
+    if (phase === 'flight') this.fresh.begin();
+    if (phase === 'after') this.onwards.begin();
   }
+
+  private fresh = new Fresh();
+  private keen = new Fresh();
+  /** Once the ball is dead a new push is as good as a press for going on. */
+  private onwards = new Fresh();
 
   private nextBall(): void {
     if (this.minding) {
@@ -926,6 +934,10 @@ class Practice implements Gaa {
     this.wasHeld = input.useHeld;
     input.take('use');
     if (input.take('confirm') && m.state !== 'play') tapped = true;
+    // Whoever is trying to run is done with looking at pictures.
+    const looking = m.state === 'parade' || m.state === 'half';
+    if (!looking) this.keen.begin();
+    else if (this.keen.ask(Math.hypot(input.move.x, input.move.y), dt, m.state === 'half' ? 2.6 : 0.9)) tapped = true;
     // Three at most, and the last of those is kept for the one that wins it.
     if (m.state === 'dead' && m.since > 1.5 && this.shown < (m.telling && m.total(0) > m.total(1) ? 3 : 2) && (m.telling || (m.mood === 'goal' && m.hers)) && this.again(`${m.hers ? 'Your' : 'Your team-mate\u2019s'} ${m.mood === 'goal' ? 'goal' : 'point'}`, () => m.resume())) return;
     m.play(dt, input, tapped);
@@ -959,7 +971,7 @@ class Practice implements Gaa {
     const sure = worth(this.mark.result) > 0 && m.power > 0.45;
     const cue = m.aiming ? (input.useHeld ? (sure ? 'go' : 'hold') : '') : m.cue;
     hud.cue.show(over || (this.level > 1 && m.state === 'play') ? '' : cue, input.device, m.cueWord || undefined);
-    hud.tip(m.idle ? this.onward : over ? '' : this.fullTip(m));
+    hud.tip(m.idle ? this.onward : over ? '' : this.runFirst(dt, m) || this.fullTip(m));
   }
 
   /** The result, for the card, for the shells and for whoever sent her here. */
@@ -1016,6 +1028,16 @@ class Practice implements Gaa {
   }
   /** Everybody has been lined out already since she came in: another match goes straight to the throw-in. */
   private paraded = false;
+
+  /** Metres she has been run in games since she came in. */
+  private covered = 0;
+  /** The first thing to know in a game, until it has been done. */
+  private runFirst(dt: number, m: Match | FullMatch): string {
+    if (this.way.ran || m.state !== 'play') return '';
+    this.covered += m.her.speed * dt;
+    if (this.covered > 5) this.way.running();
+    return this.device === 'touch' ? '<b>Left thumb</b>: run' : this.device === 'gamepad' ? '<b>Left stick</b>: run' : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows: run';
+  }
 
   private fullTip(m: FullMatch): string {
     const touch = this.device === 'touch';
@@ -1113,7 +1135,7 @@ class Practice implements Gaa {
     // In front of goal with nothing between them, somebody new is told when.
     const sure = worth(this.mark.result) > 0 && m.power > 0.45;
     this.hud.cue.show(this.level > 1 || over ? '' : m.aiming ? (input.useHeld ? (sure ? 'go' : 'hold') : '') : m.mine && m.cleared && this.halfL - m.her.z < 27 ? 'press' : '', input.device, 'Hold to shoot');
-    this.hud.tip(over ? '' : this.matchTip(m));
+    this.hud.tip(over ? '' : this.runFirst(dt, m) || this.matchTip(m));
   }
 
   /** A trail of dots from her feet out to where she is free to attack, for as long as it matters. That line is often behind the camera. */
@@ -1198,10 +1220,11 @@ class Practice implements Gaa {
   }
 
   /** Puts her where the dive has got to. */
+  private sidle = 0;
   private stance(): void {
     const p = this.deps.state.player;
     const { dive, playing } = this;
-    this.toWorld(v1.set(dive.x, 0, this.halfL - 0.4), p.position);
+    this.toWorld(v1.set(dive.x + this.sidle, 0, this.halfL - 0.4), p.position);
     p.position.y = this.deps.world.heightAt(p.position.x, p.position.z) + dive.y;
     p.velocity.set(0, 0, 0);
     p.yaw = this.yaw + Math.PI;
@@ -1235,6 +1258,14 @@ class Practice implements Gaa {
     const { dive, taker, playing } = this;
     const shot = this.shotAt!;
     const before = -taker.t;
+    // Until the run begins she can go from foot to foot along the line, and she is back in the middle for it.
+    const waiting = this.phase === 'face' && before > RUN_UP && !dive.gone;
+    // And again when it is over, once she is up.
+    const up = this.phase === 'after' && (!dive.way || dive.risen >= 1);
+    this.sidle = waiting || up ? clamp(this.sidle + input.move.x * 1.6 * dt, -1.5, 1.5) : damp(this.sidle, 0, 4, dt);
+    if (waiting) this.fresh.begin();
+    // A push begun since says now. A thumb that was over that way already says where, and she goes as the ball is struck.
+    const now = this.fresh.ask(Math.abs(input.move.x), dt, Infinity) || before < 0.1;
     if ((this.phase === 'face' || this.phase === 'shot') && !this.duel) {
       const { reach } = this;
       const go = !dive.gone && (reach.steer(dt, input) || press);
@@ -1245,7 +1276,7 @@ class Practice implements Gaa {
     } else if (this.phase === 'face' || this.phase === 'shot') {
       // A key, a stick or a swipe: whichever says left or right first.
       this.swipe = this.swipe * Math.exp(-dt * 9) + input.look.x;
-      const push = Math.abs(input.move.x) > 0.55 ? -Math.sign(input.move.x) : Math.abs(this.swipe) > 0.1 ? Math.sign(this.swipe) : 0;
+      const push = now && Math.abs(input.move.x) > 0.55 ? -Math.sign(input.move.x) : Math.abs(this.swipe) > 0.1 ? Math.sign(this.swipe) : 0;
       // She looks out from the goal, so her left is the field's right. Nothing counts while they are still standing there.
       if (push && !dive.gone && before < RUN_UP) this.leap(-push, before, shot);
       if (playing.move === 'keep') playing.load = 1 - ease(0.2, RUN_UP, before);
@@ -1851,7 +1882,7 @@ class Practice implements Gaa {
         break;
       case 'flight':
         playing.t += dt;
-        this.follow(dt);
+        this.follow(dt, input);
         this.watch();
         break;
       case 'shot':
@@ -1860,18 +1891,19 @@ class Practice implements Gaa {
       case 'after':
         if (keeping) {
           this.taker.after = this.since;
-          if (this.since > 3 || (press && this.since > 0.9)) this.turnOver();
+          if (this.since > 3 || ((press || this.onwards.ask(Math.hypot(input.move.x, input.move.y), dt, Infinity)) && this.since > 0.9)) this.turnOver();
           break;
         }
         playing.t += dt;
-        this.follow(dt);
+        this.follow(dt, input);
         // A keen player can have the next one at once.
         if (this.outcome === 'goal' && this.since > 0.9 && !this.idle && !this.worthAgain()) {
           // Beaten, and he wants the whole island to know.
           this.idle = true;
           this.deps.life.command({ do: 'howl' });
         }
-        if (press && this.since > 0.7) this.moveOn();
+        // The picture is of the ball by now, so a push that is meant for her brings the next one.
+        if ((press || this.onwards.ask(Math.hypot(input.move.x, input.move.y), dt, 1.2)) && this.since > 0.7) this.moveOn();
         else if (this.outcome === 'goal' && this.worthAgain() && this.since > 1.7) {
           if (!this.again(this.duel ? 'Your winning goal' : 'Your goal', () => this.moveOn())) this.shown += 1;
         } else if (this.since > (this.outcome === 'goal' ? 3.6 : 2.2)) this.moveOn();
@@ -2114,9 +2146,20 @@ class Practice implements Gaa {
   }
 
   /** Carried on by the kick, then standing to watch it. */
-  private follow(dt: number): void {
+  private follow(dt: number, input: Input): void {
     if (!this.drill.spots.length) return;
     const p = this.deps.state.player;
+    const { playing, fresh } = this;
+    const { move } = input;
+    // Her foot has to come down first. After that she goes where she is pushed.
+    if (fresh.ask(Math.hypot(move.x, move.y), dt) && (this.phase === 'after' || playing.t > 0.4)) {
+      if (playing.move !== 'free') {
+        playing.move = 'free';
+        playing.t = 0;
+      }
+      this.run(dt, input);
+      return;
+    }
     const k = Math.exp(-dt * (this.drill.strike === 'kick' ? 5.5 : 20));
     p.velocity.multiplyScalar(k);
     p.position.addScaledVector(p.velocity, dt);
@@ -2139,11 +2182,11 @@ class Practice implements Gaa {
     const wx = s * my - c * mx;
     const wz = c * my + s * mx;
     const loading = this.phase === 'load';
-    const pace = free ? (input.run ? 6.9 : 4.7) : loading ? 2.6 : this.phase === 'run' ? 1.7 : this.phase === 'after' ? 3 : 1.2;
+    const pace = free ? (input.run ? 6.9 : 4.7) : this.drill.spots.length ? JOG : loading ? 2.6 : this.phase === 'run' ? 1.7 : this.phase === 'after' ? 3 : 1.2;
     p.velocity.x = damp(p.velocity.x, wx * pace, 8, dt);
     p.velocity.z = damp(p.velocity.z, wz * pace, 8, dt);
     if (loading) p.yaw = dampAngle(p.yaw, this.yaw + this.facing(0.35), 9, dt);
-    else if (this.phase !== 'run' && this.phase !== 'flight' && amount > 0.08) p.yaw = dampAngle(p.yaw, Math.atan2(wx, wz), 10, dt);
+    else if (this.phase !== 'run' && (this.phase !== 'flight' || this.drill.spots.length) && amount > 0.08) p.yaw = dampAngle(p.yaw, Math.atan2(wx, wz), 10, dt);
     p.position.addScaledVector(p.velocity, dt);
     this.deps.colliders.resolve(p.position, 0.36, 1.7, 0.55);
     this.toField(p.position, v1);
@@ -2271,8 +2314,13 @@ class Practice implements Gaa {
       else if (!bends) text = penalty ? '' : colours;
       else if (device !== 'touch') text = `${device === 'gamepad' ? '<kbd>RT</kbd> and left or right bends' : '<kbd>Shift</kbd> with <kbd>A</kbd><kbd>D</kbd> bends'} the ball`;
     }
+    // Somebody shoving at her to make her run is told what that does here, and where the running is.
+    if (this.phase === 'ready' && spots.length && results.length < 3 && this.keyed > 1) this.shoved = true;
+    if (this.phase !== 'ready') this.shoved = false;
+    if (this.shoved) text = `That moves the ring, not your feet. For a game where you run, ${device === 'touch' ? 'tap <b>Games</b>' : `press ${device === 'gamepad' ? '<kbd>Y</kbd>' : '<kbd>Q</kbd>'}`}`;
     this.hud.tip(text);
   }
+  private shoved = false;
 
   /** What went wrong, once for each way of missing. */
   private lesson(r: Result): string {

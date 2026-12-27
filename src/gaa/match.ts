@@ -12,6 +12,7 @@ import type { GameEvents } from '../core/types';
 import type { Runner } from './crowd';
 import type { Ball } from './flight';
 import { LEAD, MEET, type Play } from './play';
+import { Fresh, jog } from './jog';
 import { worth, type Result, type Tally, add } from './score';
 
 /** What the practice ground lends the game. */
@@ -275,6 +276,7 @@ export class Match {
     this.next = next;
     this.mood = mood;
     this.deadFor = wait;
+    this.fresh.begin();
     this.charge = false;
     if (this.holder) this.holder.carrying = false;
     this.holder = null;
@@ -341,7 +343,8 @@ export class Match {
     const ball = host.ball();
 
     if (this.state === 'dead') {
-      for (const b of bodies) this.drift(b, dt);
+      this.stroll(dt);
+      for (const b of bodies) if (b !== her || !this.strolling) this.drift(b, dt);
       if (this.since > this.deadFor) {
         this.resume();
       }
@@ -415,6 +418,21 @@ export class Match {
     this.host.ball().live = false;
     this.cut = true;
   }
+
+  /** While the ball is out she can be run about all the same, and leaves off cheering for it. */
+  private stroll(dt: number): void {
+    const { her, push, fresh, host } = this;
+    this.strolling = fresh.ask(Math.hypot(push.x, push.y), dt) && this.since > 0.3;
+    if (!this.strolling) return;
+    if (her.move !== 'run') {
+      her.move = 'run';
+      her.t = 0;
+    }
+    her.solo = -1;
+    jog(her, push, host.half, host.line, dt);
+  }
+  private strolling = false;
+  private fresh = new Fresh();
 
   private drift(b: Body, dt: number): void {
     b.t += dt;

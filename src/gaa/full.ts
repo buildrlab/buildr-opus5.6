@@ -14,6 +14,7 @@ import type { Runner } from './crowd';
 import { fly, MAKES, type Ball } from './flight';
 import type { Host } from './match';
 import { LEAD, MEET } from './play';
+import { Fresh, jog } from './jog';
 import { add, worth, type Result, type Tally } from './score';
 
 /** What the ground lends the match, over what it lends a game on one goal. */
@@ -458,6 +459,8 @@ export class FullMatch {
     this.next = next;
     this.mood = mood;
     this.deadFor = wait;
+    this.strolled = false;
+    this.fresh.begin();
     this.charge = false;
     if (this.holder) this.holder.carrying = false;
     this.holder = this.to = this.shot = this.save = null;
@@ -640,7 +643,8 @@ export class FullMatch {
       if (this.state === 'play' && ((this.clock <= 0 && this.holder && !this.aiming && this.holder.move !== 'punt') || this.extra > 8))
         this.whistle();
     } else {
-      for (const b of bodies) this.drift(b, dt);
+      this.stroll(dt);
+      for (const b of bodies) if (b !== her || !this.strolling) this.drift(b, dt);
       const { frame } = this;
       if (this.state === 'over' && frame.n < 2) {
         frame.t += dt;
@@ -755,6 +759,24 @@ export class FullMatch {
     if (b) this.give(b);
     for (const o of this.bodies) if (o !== b && o.team === 1) o.cool = 0.9;
   }
+
+  /** While the ball is out she can be run about all the same, and leaves off cheering for it. */
+  private stroll(dt: number): void {
+    const { her, push, fresh, host } = this;
+    this.strolling = this.state === 'dead' && fresh.ask(Math.hypot(push.x, push.y), dt) && this.since > 0.3 && her.move !== 'dive';
+    if (!this.strolling) return;
+    this.strolled = true;
+    if (her.move !== 'run') {
+      her.move = 'run';
+      her.t = 0;
+    }
+    her.solo = -1;
+    jog(her, push, host.half, host.line, dt);
+  }
+  private strolling = false;
+  /** Since the ball went out. */
+  private strolled = false;
+  private fresh = new Fresh();
 
   private drift(b: Player, dt: number): void {
     b.t += dt;
@@ -1695,7 +1717,7 @@ export class FullMatch {
       target.set(her.x, 1.2, her.z);
       return tall ? 58 : 42;
     }
-    if (state === 'dead' && this.star && this.star !== her && this.since > 0.5) {
+    if (state === 'dead' && this.star && this.star !== her && this.since > 0.5 && !this.strolled) {
       const s = this.star;
       const d = this.way(s);
       eye.set(s.x * 0.9 + 1.5, 1.9, s.z + d * (tall ? 7 : 5.6));

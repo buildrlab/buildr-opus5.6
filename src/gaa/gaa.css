@@ -63,7 +63,7 @@
 .g-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 .g-tabs button { font: italic 21px/1.2 'Fell', Georgia, serif; }
 .g-tabs .now { border-color: var(--lamp); color: var(--lamp); }
-.g-list { display: grid; gap: 5px; min-height: 0; overflow-y: auto; touch-action: pan-y; }
+.g-list { display: grid; grid-auto-rows: max-content; gap: 5px; min-height: 0; overflow-y: auto; touch-action: pan-y; }
 .g-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 10px; padding: 7px 13px; text-align: left; }
 .g-row b { font-weight: 500; }
 .g-row small { grid-column: 1 / -1; font-size: 15px; opacity: 0.85; }

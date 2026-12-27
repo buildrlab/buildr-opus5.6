@@ -25,6 +25,8 @@ interface Kept {
   level: Record<string, number>;
   /** Times running that it has gone badly, up to three. */
   poor?: Record<string, number>;
+  /** She has been run about in a game. */
+  ran?: boolean;
 }
 
 export class Way {
@@ -56,6 +58,16 @@ export class Way {
   struck(): void {
     if (this.kept.struck > 20) return;
     this.kept.struck += 1;
+    this.save();
+  }
+
+  /** Knows how to run her about: nobody who does needs telling. */
+  get ran(): boolean {
+    return !!this.kept.ran;
+  }
+  running(): void {
+    if (this.kept.ran) return;
+    this.kept.ran = true;
     this.save();
   }
 
