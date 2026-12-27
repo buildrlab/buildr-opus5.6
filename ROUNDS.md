@@ -1010,3 +1010,8 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 1004 | A small child in the rescue boat saved nobody, and a good player had seen all of it in one night. | The child brings two of the three home, and each later night is colder. |
 | 1005 | Step dancing punished slow feet: a beginner was in time for less than one step in ten. | More than half are in time, and the third shell now takes the quickest steps. |
 | 1006 | A beginner came last in the currach race. | They come first or second, and it still takes a good rower to win it three times. |
+| 1007 | The storm hats were smooth domes, like helmets. | Sewn from six pieces with a button on top, long at the back and turned up clear of the eyes. |
+| 1008 | Nóra's skirt came through her cardigan in the wind and when she sat. | It stays underneath. |
+| 1009 | Condy's waistcoat and Delia's apron had ragged edges. | Clean ones. |
+| 1010 | People stood with their hands almost still, and then moved them with a snap. | Hands are seldom still, and no longer jump. |
+| 1011 | Somebody talking could stare at you for six seconds without looking away. | Four at the most. |
