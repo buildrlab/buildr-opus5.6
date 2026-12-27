@@ -1384,6 +1384,7 @@ export class Game {
       this.camera.behindPlayer();
       this.camera.release(0.8);
       this.input.clear();
+      this.input.settle();
     }
     taken?.play(dt, this.input);
     this.ordeal?.update(dt, this.state);

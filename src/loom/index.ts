@@ -366,12 +366,12 @@ class Weaving implements Sport {
     const which =
       turn > 0
         ? touch
-          ? 'the <b>▶</b> button'
+          ? 'the <b>▶︎</b> button'
           : pad
             ? 'the stick right'
             : key('D')
         : touch
-          ? 'the <b>◀</b> button'
+          ? 'the <b>◀︎</b> button'
           : pad
             ? 'the stick left'
             : key('A');

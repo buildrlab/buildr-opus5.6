@@ -88,6 +88,8 @@ class Rowing implements Sport {
   private early = 0;
   private late = 0;
   private idle = 0;
+  /** She has pressed since the last ring, in time or not. */
+  private tried = false;
   private most = 0;
   /** Strokes begun, and the one last pressed for. */
   private stroke = 0;
@@ -339,11 +341,13 @@ class Rowing implements Sport {
     if (phase > 0.25 && this.wasPhase <= 0.25 && this.answered < this.stroke) {
       this.answered = this.stroke;
       this.streak = 0;
-      this.idle++;
+      if (!this.tried) this.idle++;
+      this.tried = false;
       this.vigour = Math.max(0.74, this.vigour - 0.09);
     }
     this.wasPhase = phase;
     if (!pressed) return;
+    this.tried = true;
     const early = phase > 0.5;
     const which = early ? this.stroke + 1 : this.stroke;
     const off = early ? (phase - 1) * STROKE : phase * STROKE;

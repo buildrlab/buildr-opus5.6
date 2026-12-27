@@ -72,6 +72,19 @@ const plate: (string | StoryLine)[] = [
   felt('shut', 'We never say whose it is.'),
 ];
 
+/** Nóra, on Monday evening, once the supper is settled. */
+const lampSeen: StoryLine[] = [
+  you('Somebody had a lamp in my window last night.'),
+  felt('lying', line('Had they? It would be for the damp.')),
+  seen('homes', line("Look along at the chimneys. Count what's coming out of them.")),
+  you('One. Yours.'),
+  felt('worried', line("Nobody cuts turf for a house they're leaving. No turf, no fire. That's how a place goes.")),
+  line("If you see a man shouting at sheep tomorrow, that's Packie. They don't mind him."),
+  line("I left turf in at Una's. Go and light it."),
+  felt('warm', line("Mind the cabbages. I plant that garden every spring. Somebody might have come.")),
+  felt('shut', line('My grandfather Dan carried her out of that door to the boat. Ask me another day.')),
+];
+
 /** Nóra, on Sunday, with her form in her hand. */
 const waiting: StoryLine[] = [
   line('I was never staying, you know. I was waiting. It looks the same from the road.'),
@@ -204,22 +217,15 @@ export const chapters: Chapter[] = [
       },
       {
         do: 'play', id: 'fish', goal: 'Catch a fish for supper', near: 170, how: 'I have potatoes. All they want is a fish beside them.', from: 'nora',
-        good: say("That's a supper. You've done that before.", "You haven't? Don't tell anybody.", ...plate),
-        poor: say("Never mind. There's always an egg.", "The hens don't care how you got on.", ...plate),
+        // What she makes of it waits until they are face to face.
+        good: [],
+        poor: [],
       },
       {
         do: 'talk', to: 'nora', goal: 'Go back and talk to Nóra', near: 110,
-        lines: [
-          you('Somebody had a lamp in my window last night.'),
-          felt('lying', line('Had they? It would be for the damp.')),
-          seen('homes', line("Look along at the chimneys. Count what's coming out of them.")),
-          you('One. Yours.'),
-          felt('worried', line("Nobody cuts turf for a house they're leaving. No turf, no fire. That's how a place goes.")),
-          line("If you see a man shouting at sheep tomorrow, that's Packie. They don't mind him."),
-          line("I left turf in at Una's. Go and light it."),
-          felt('warm', line("Mind the cabbages. I plant that garden every spring. Somebody might have come.")),
-          felt('shut', line('My grandfather Dan carried her out of that door to the boat. Ask me another day.')),
-        ],
+        lines: when({
+          'fish:good': [...say("That's a supper. You've done that before.", "You haven't? Don't tell anybody.", ...plate), ...lampSeen],
+        }, [...say("Never mind. There's always an egg.", "The hens don't care how you got on.", ...plate), ...lampSeen]),
       },
       { do: 'go', to: 'bench', near: 120, goal: 'Go to the bench and look back', act: 'Look back', lines: say(seen('homes', felt('warm', line('Two chimneys now.'))), heard('engine', seen('homes', line("It doesn't look like much. It looks like twice as much."))), seen('homes', felt('worried', line("There's an engine out there, close in. It misses a beat. I can't see a boat.")))) },
       { do: 'scene', id: 'roof' },
@@ -275,11 +281,11 @@ export const chapters: Chapter[] = [
       {
         do: 'play', id: 'trial', goal: 'Bring the sheep down to the pen', how: 'Two gates, then the pen. Go slowly. They can smell a hurry.', from: 'packie',
         good: say("Would you look at that. They walked in like people going to Mass.", "Thirty years, and I never once got the last one in without language."),
-        poor: say("Well. Some of them are in, and some of them are thinking about it.", "That's better than I do. When I whistle they sit down."),
+        poor: say("Well. They had a good look at the pen, anyway.", "That's better than I do. When I whistle they sit down."),
       },
       { do: 'scene', id: 'fog' },
       {
-        do: 'talk', to: 'packie', goal: 'Tell Packie how many sheep you counted',
+        do: 'talk', to: 'packie', goal: 'Talk to Packie about his sheep',
         lines: [
           line("There should be forty-one. I tell everybody forty-one."),
           line('How many did you get?'),

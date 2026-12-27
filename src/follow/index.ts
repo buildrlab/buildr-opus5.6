@@ -42,6 +42,8 @@ const FAR = 46;
 const HEARD = 8;
 /** Nearer than this he makes her out even if she stands as still as a post. */
 const NEAR = 14;
+/** Nobody gets this close to him. He is off again, whatever he was doing. */
+const REACH = 6.5;
 /** Further off than this she is part of the hill. */
 const SEES = 44;
 const v = new THREE.Vector3();
@@ -241,10 +243,10 @@ export class Follow {
     const back = Math.atan2(dx, dz);
     if (this.mind === 'walk') {
       // As quick as she is, inside reason: he slows for a light step behind him, and hurries from a near one.
-      want = far > FAR * 1.3 ? 0 : far > FAR ? 0.6 : clamp(2.1 + (GAP - far) * 0.06, 1.5, 3.4);
+      want = far > FAR * 1.3 ? 0 : far > FAR ? 0.6 : far < NEAR ? 3.4 + (NEAR - far) * 0.55 : clamp(2.1 + (GAP - far) * 0.06, 1.5, 3.4);
       const left = this.length - this.s;
       if (left < 1) this.go('last');
-      else if (this.next < 0 && far < SEES && left > 14 && live) this.go('stop');
+      else if (this.next < 0 && far < SEES && far > NEAR && left > 14 && live) this.go('stop');
     } else if (this.mind === 'stop') {
       // The light stops swinging before he turns. That is her warning.
       if (this.t > 1.35) {
@@ -275,6 +277,7 @@ export class Follow {
       }
       if (this.t > 2.6 && far < 34) this.state = 'there';
     }
+    if (far < REACH && live && this.mind !== 'walk' && this.mind !== 'last') this.go('walk');
     if (this.mind !== 'look') this.sure = Math.max(0, this.sure - dt * 0.6);
     this.speed = damp(this.speed, live ? want : this.mind === 'walk' ? 1.6 : 0, 4, dt);
     this.s = Math.min(this.length, this.s + this.speed * dt);

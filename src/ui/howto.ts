@@ -100,7 +100,7 @@ export const GUIDES: Readonly<Record<string, Guide>> = {
     title: 'Lost in the fog',
     goal: 'Stand still and listen for Packie’s whistle, then walk towards it.',
     rows: [[WALK, 'Walk'], [LOOK, 'Turn, and listen'], [all('Tap <b>Call out to Packie</b>', key('E'), key('X')), 'Call, and he whistles back']],
-    tip: 'No sound? The screen also shows which side the whistle comes from.',
+    tip: 'The screen also shows which side the whistle comes from.',
   },
   adrift: {
     title: 'The tide race',
@@ -156,7 +156,7 @@ export const GUIDES: Readonly<Record<string, Guide>> = {
   trial: {
     title: 'The sheepdog trial',
     goal: 'Send Bosun round the sheep and bring them through the gates to the pen.',
-    rows: [[all('◀', key('A'), 'Stick left'), 'Bosun circles one way'], [all('▶', key('D'), 'Stick right'), 'Bosun circles the other way'], [all('▲', key('W'), 'Stick up'), 'Walk on, towards the sheep'], [all('▼', key('S'), 'Stick down'), 'Lie down, and let them settle']],
+    rows: [[all('◀︎', key('A'), 'Stick left'), 'Bosun circles one way'], [all('▶︎', key('D'), 'Stick right'), 'Bosun circles the other way'], [all('▲', key('W'), 'Stick up'), 'Walk on, towards the sheep'], [all('▼', key('S'), 'Stick down'), 'Lie down, and let them settle']],
     tip: 'Sheep run straight away from the dog. Get him behind them.',
   },
   bike: {
@@ -168,7 +168,7 @@ export const GUIDES: Readonly<Record<string, Guide>> = {
   loom: {
     title: 'The loom',
     goal: 'Weave Delia’s pattern: throw the shuttle, then beat the thread home.',
-    rows: [[all('The lit button', key('E'), key('X')), 'Throw, then beat, as each one lights up'], [all('◀ ▶', `${key('A')}${key('D')}`, 'Stick left or right'), 'Turn the pattern, when it says to']],
+    rows: [[all('The lit button', key('E'), key('X')), 'Throw, then beat, as each one lights up'], [all('◀︎ ▶︎', `${key('A')}${key('D')}`, 'Stick left or right'), 'Turn the pattern, when it says to']],
     tip: 'Keep an even time, and the cloth comes out even.',
   },
   race: {

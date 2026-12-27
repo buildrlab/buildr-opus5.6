@@ -29,10 +29,10 @@ export class Hud {
       <p class="lm-word" data-l="word" aria-live="polite"></p>
       <div class="lm-foot"><p class="lm-tip" data-l="tip"></p>
         <div class="lm-keys">
-          <button class="lm-turn" data-tap="left" aria-label="Turn the pattern left"><b>◀</b></button>
+          <button class="lm-turn" data-tap="left" aria-label="Turn the pattern left"><b>◀︎</b></button>
           <button class="lm-key" data-tap="throw"><i></i><span data-l="kThrow"></span><b>Throw</b></button>
           <button class="lm-key" data-tap="beat"><i></i><span data-l="kBeat"></span><b>Beat</b></button>
-          <button class="lm-turn" data-tap="right" aria-label="Turn the pattern right"><b>▶</b></button>
+          <button class="lm-turn" data-tap="right" aria-label="Turn the pattern right"><b>▶︎</b></button>
         </div></div>
       <div class="lm-choose"><h2 data-l="ask"></h2><p data-l="why"></p>
         <div class="lm-yarns">${YARNS.map((y, i) => `<button data-yarn="${i}" aria-label="${y.name}" style="--y:#${y.hex.toString(16).padStart(6, '0')}"></button>`).join('')}</div>

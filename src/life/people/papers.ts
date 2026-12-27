@@ -211,11 +211,10 @@ const SHEETS = {
     down: [0.33, 0.68],
     crumple: 0.0055,
     draw(g, w, h) {
-      // The miller's name, showing through from the other side.
+      // The miller's name, faint, and the right way round: back to front it looked like a mistake.
       g.save();
       g.globalAlpha = 0.16;
-      g.scale(-1, 1);
-      words(g, 'PLÚR', -w / 2, h * 0.56, `700 210px ${PRINT}`, '#a23a2c', 'center');
+      words(g, 'PLÚR', w / 2, h * 0.56, `700 210px ${PRINT}`, '#a23a2c', 'center');
       g.restore();
       const dark = '#3b342b';
       const at = (x: number, y: number): [number, number] => [x * 2.72 + 6, y * 3.7 + 50];

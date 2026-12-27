@@ -35,9 +35,11 @@ export function reward(
   return { shells, hint: next ? `${shells ? 'Next shell' : 'For a shell'}: ${next[0].toLowerCase()}${next.slice(1)}.` : all };
 }
 
-/** Milliseconds without a press before one counts as an answer, and the longest that the card holds out for them. The buttons themselves work at once. */
+/** Milliseconds without a press before one counts as an answer, and the longest that the card holds out for them. */
 const QUIET = 1000;
 const LONGEST = 3200;
+/** The same for a tap on one of the card's own buttons, which may have come up under a thumb that was still at the game. */
+const SETTLE = 700;
 
 const plain = (t: string) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
 
@@ -49,6 +51,7 @@ export class Finish {
   private padB = true;
   private shownAt = 0;
   private readyAt = 0;
+  private tapAt = 0;
   private onKey: (e: KeyboardEvent) => void;
 
   constructor(parent: HTMLElement) {
@@ -63,6 +66,11 @@ export class Finish {
       const b = (e.target as HTMLElement).closest<HTMLElement>('button');
       if (!b || !this.ending) return;
       b.blur();
+      const now = performance.now();
+      if (now < this.tapAt) {
+        this.tapAt = Math.min(this.shownAt + LONGEST, now + SETTLE);
+        return;
+      }
       if (b.dataset.ask === 'share') void this.send(b);
       else this.asked = b.dataset.ask as Choice;
     });
@@ -85,6 +93,7 @@ export class Finish {
     this.padB = true;
     this.shownAt = performance.now();
     this.readyAt = this.shownAt + QUIET;
+    this.tapAt = this.shownAt + SETTLE;
     this.root.classList.toggle('on', !!ending);
   }
 

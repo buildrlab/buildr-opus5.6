@@ -58,6 +58,8 @@ export class Hud {
     addEventListener('keydown', this.onKey);
     this.text('upName', 'Walk up');
     this.text('downName', 'Lie down');
+    this.text('leftName', 'Round left');
+    this.text('rightName', 'Round right');
   }
 
   show(on: boolean): void {
@@ -111,8 +113,6 @@ export class Hud {
 
   /** `turn` is which way each flank would take him on the screen, radians from straight up. */
   orders(now: Order, left: Order, right: Order, turnLeft: number, turnRight: number, advice: Order | null): void {
-    this.text('leftName', left === 'come by' ? 'Come by' : 'Away');
-    this.text('rightName', right === 'come by' ? 'Come by' : 'Away');
     const is: Record<Way, boolean> = { left: now === left, right: now === right, up: now === 'walk up', down: now === 'lie down' };
     for (const w of Object.keys(is) as Way[]) this.el[w].classList.toggle('now', is[w]);
     // The one to press next, unless he is at it already.

@@ -155,7 +155,14 @@ export class Input {
     this.touchShield = on;
   }
 
+  /** After a game the jump button is back where the game's own was, with a thumb still going on it. */
+  settle(ms = 900): void {
+    this.calmAt = performance.now() + ms;
+  }
+  private calmAt = 0;
+
   setTouchJump(on: boolean): void {
+    if (on && performance.now() < this.calmAt) return;
     this.touchJump = on;
     if (on) this.pressed.add('jump');
   }

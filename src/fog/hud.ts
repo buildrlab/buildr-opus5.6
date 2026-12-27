@@ -39,7 +39,7 @@ export class Hud {
   aim(turn: number): void {
     const x = Math.sin(turn);
     const y = -Math.cos(turn);
-    this.call.style.transform = `translate(${(50 + x * 42).toFixed(2)}cqw, ${(44 + y * (y > 0 ? 17 : 27)).toFixed(2)}cqh)`;
+    this.call.style.transform = `translate(${(50 + x * 42).toFixed(2)}cqw, ${(44 + y * (y > 0 ? 17 : 22)).toFixed(2)}cqh)`;
     (this.call.firstElementChild as SVGElement).style.rotate = `${turn.toFixed(3)}rad`;
   }
   dispose(): void {

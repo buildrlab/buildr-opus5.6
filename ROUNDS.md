@@ -1064,3 +1064,10 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 1058 | On a sideways phone the guards' eye touched the goal. | It stands at the other side. |
 | 1059 | The two letters covered Colm's eyes while he spoke of them. | His face goes under them. |
 | 1060 | On Tuesday, after the sheepdog trial, the result card stayed in the way unseen and took every tap meant for the next card. The story could not go on by finger. | The card goes when its game does, in all fourteen games that have one. |
+| 1061 | On the hill at night she could run into the man with the lantern, who then turned up behind her. | He keeps his distance, and is off again if she gets near. |
+| 1062 | The sheepdog buttons swapped their names as the view turned. | Round left is always on the left, and Round right on the right. |
+| 1063 | The name on the back of Sorcha's paper showed through back to front and looked like a mistake. | It reads the right way round. |
+| 1064 | Nóra talked about the fish while she was a long way off. | She says it when they are face to face. |
+| 1065 | The last taps of the loom landed on Weave another, and the last pull on a fish made her jump. | The card and the jump button wait for the thumb to finish. |
+| 1066 | The race said nobody had pulled when she had only been out of time. | It counts only the strokes without a press. |
+| 1067 | Smaller things: a lantern's glow cut off along the ground, blue arrows on the loom, a doubled tip on the fog card, Packie's words about an empty pen. | All put right. |

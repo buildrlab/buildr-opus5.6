@@ -36,6 +36,9 @@ export class Lamps {
         void main() {
           vec4 v = modelViewMatrix * vec4(position, 1.0);
           gl_Position = projectionMatrix * v;
+          // Stood a little nearer than it is, or the ground in front of a lamp cuts the glow off in a straight line.
+          vec4 near = projectionMatrix * vec4(v.xy, v.z + min(aSize * 0.6, -v.z * 0.4), 1.0);
+          gl_Position.z = near.z / near.w * gl_Position.w;
           float px = aSize * projectionMatrix[1][1] * uHeight * 0.5 / max(0.5, -v.z);
           vColor = aColor;
           gl_PointSize = aSize > 0.0 ? clamp(px, uHeight * 0.012, uHeight * 0.6) : 0.0;
