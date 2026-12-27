@@ -505,8 +505,9 @@ export class Player {
   private walk(dt: number, mx: number, my: number, run: boolean, jumpHeld: boolean, cameraYaw: number): void {
     const p = this.state.player;
     const { position: pos, velocity: vel } = p;
+    // Until the stick is let go, or it is plain that she is meant to go on.
     if (this.halt > 0) {
-      this.halt -= dt;
+      this.halt = Math.hypot(mx, my) < 0.15 ? 0 : this.halt - dt;
       mx = my = 0;
     }
     const s = Math.sin(cameraYaw);

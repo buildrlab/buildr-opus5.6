@@ -1054,3 +1054,9 @@ Damien asked on 24 December 2026 for 25 rounds, then 100, then 1,000. In each on
 | 1048 | Running, she was past the man with the bicycle, the cave and the boat before their buttons had been read. | She stops for a moment at whatever she was going to, once. |
 | 1049 | Get on, at the top of the pass, did not get her on the bicycle. That button came next. | It says Look down the pass. |
 | 1050 | On an iPhone on its side the row of eight houses lay over the distance to go. | It keeps to its own width in Safari too. |
+| 1051 | At the cell window big stones from the wall lay across the opening on some islands, so nobody could be seen talking through it. | The stones beside it are cut to its edge. |
+| 1052 | In the cell her coat looked cream and her hair pink. | More of their own colour is left in the moonlight. |
+| 1053 | Out of the cell, the view turned with its back to the wall, climbed over it and looked down at the ground. | It turns only as far as there is room behind her. |
+| 1054 | She stopped at what she was going to for just over a second, and then ran on past it. | She waits until the stick is let go, or three seconds. |
+| 1055 | Ten seconds at the top of the pass had nothing to do and no goal. | Half of what is said there is said on the way. |
+| 1056 | In Safari the eight houses still stretched over the goal, and They have lost you ran out of its box. | Both have a width of their own. |

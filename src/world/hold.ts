@@ -84,7 +84,7 @@ export class Hold {
     const doorway = (x: number, half: number, top: number) => (m: number, yy: number) => Math.abs(m - x) < half && yy < top;
     week.part('hold', p, always, (b) => {
       const G = () => up(0), stone = () => b.set(Surf.Stone, 0x7f7d78);
-      const run = (a: [number, number], c: [number, number], tall: number, hole?: (t: number, yy: number, s: number) => boolean, top?: (t: number) => number, thick: number = T) => { stone(); b.wall([a, c], tall, thick, { size, ground: G, hole, top }); };
+      const run = (a: [number, number], c: [number, number], tall: number, hole?: (t: number, yy: number, s: number) => boolean, top?: (t: number) => number, thick: number = T) => { stone(); b.wall([a, c], tall, thick, { size, ground: G, hole, top, trim: true }); };
       const inner = X - T / 2, z = Z - T / 2, front = doorway(X + D - T / 2, 0.60, 2.02), win = doorway(X + W.x - T / 2, W.w + 0.10, W.y1 + 0.06);
       // the walls, with a dark heart to them so that no light comes through between the stones
       run([-inner, z], [inner, z], H.eave, (_t, yy, s) => front(s, yy)); run([-inner, -z], [inner, -z], H.eave, (_t, yy, s) => yy > W.y0 - 0.12 && win(s, yy));

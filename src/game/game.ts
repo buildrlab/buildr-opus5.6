@@ -665,7 +665,10 @@ export class Game {
       else if ((this.facedFor -= dt) <= 0 || pushed) {
         this.facedFor = 0;
         const off = Math.abs(Math.atan2(Math.sin(yaw - camera.yaw), Math.cos(yaw - camera.yaw)));
-        if (left > 14 && off > 0.6) camera.turnTo(yaw);
+        // With a wall right behind her that way, the view would climb over it and look down at the ground: as near to it as there is room for.
+        const side = Math.sin(camera.yaw - yaw) > 0 ? 1 : -1;
+        const to = [0, 0.4, 0.8, 1.2, 1.6].map((a) => yaw + side * a).find((a) => camera.room(a) > 3);
+        if (left > 14 && off > 0.6 && to !== undefined && Math.cos(to - camera.yaw) < 0.95) camera.turnTo(to);
       }
     } else if (camera.turning && still) player.yaw = dampAngle(player.yaw, yaw, 3, dt);
   }
@@ -3373,7 +3376,7 @@ export class Game {
     const to = this.task?.at();
     if (label && best && to && this.task !== this.reached && Math.hypot(to.x - best.position.x, to.z - best.position.z) < 3) {
       this.reached = this.task!;
-      if (!p.riding && Math.hypot(p.velocity.x, p.velocity.z) > 2) this.player.halt = 1.4;
+      if (!p.riding && Math.hypot(p.velocity.x, p.velocity.z) > 2) this.player.halt = 3;
     }
     if (best && label && best.rank < 1) this.standAside(best);
     else this.shown = null;

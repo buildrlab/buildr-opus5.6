@@ -571,7 +571,7 @@ export class Builder {
    * Dry stone wall along a line of local points, laid stone by stone.
    * ground gives local ground height; top(t) scales the height along the wall (ruined gaps).
    */
-  wall(pts: [number, number][], height: number, thick: number, o: { size?: number; ground?: (x: number, z: number) => number; top?: (t: number, x: number, z: number) => number; hole?: (t: number, y: number, s: number) => boolean; cope?: boolean } = {}) {
+  wall(pts: [number, number][], height: number, thick: number, o: { size?: number; ground?: (x: number, z: number) => number; top?: (t: number, x: number, z: number) => number; hole?: (t: number, y: number, s: number) => boolean; cope?: boolean; trim?: boolean } = {}) {
     const r = this.r, size = o.size ?? 0.36, base = this.color, laid: Laid[] = [], draw = (n: number) => Array.from({ length: n }, () => r());
     let total = 0;
     for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
@@ -579,8 +579,15 @@ export class Builder {
     for (let row = 0; row < rows; row++) {
       let s = row % 2 ? -size * 0.5 : 0;
       while (s < total) {
-        const w = size * (0.7 + r() * 0.8), m = Math.min(Math.max(s + w / 2, 0), total);
+        let w = size * (0.7 + r() * 0.8), m = Math.min(Math.max(s + w / 2, 0), total);
         s += w * 0.97;
+        if (o.trim && o.hole && !o.hole(m / total, row * rh + rh / 2, m)) {
+          // a stone beside a small window is cut to the edge of it, or a big one would lie across the half of it
+          let lo = m, hi = m; const at = (q: number) => o.hole!(q / total, row * rh + rh / 2, q);
+          while (lo > m - w / 2 && !at(lo - 0.02)) lo -= 0.02;
+          while (hi < m + w / 2 && !at(hi + 0.02)) hi += 0.02;
+          if (hi - lo < w - 0.05) { w = Math.max(hi - lo, 0.08); m = (lo + hi) / 2; }
+        }
         let q = m, i = 1, l = 0;
         for (; i < pts.length; i++) {
           l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
